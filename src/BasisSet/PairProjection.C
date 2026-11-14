@@ -30,6 +30,7 @@ module;
 #include <complex>    // std::operator*(double,complex) -- std header, not a Blaze dep
 #include <functional>
 #include <map>
+#include <memory>     // pointTable: the point realization's shared table
 #include <type_traits> // std::type_identity_t (ContractAdjoint's non-deduced field parameter)
 #include <vector>
 #include <utility>
@@ -147,6 +148,19 @@ template <class T> struct PairProjection
     //! rank memo and the pays-for-itself test are all density-matrix state (ChargeDensity::FactoredRho).
     //! Empty unless the producing basis realises the raw pair over a value table it can left-multiply.
     std::function<rvec_t(const mat_t<T>& L)> applyRawFactored;
+
+    //! \brief POINT realization (a \f$\delta\f$ fit basis on a mesh, doc/IntegralCacheOwnershipPlan.md S3c): the value table
+    //! \f$\Phi_{gi}=\chi_i(r_g)\f$ the raw closures above contract over.  The record OWNS it, so the table lives exactly as long as
+    //! the record does (in the orbital parent's cache, keyed by the fit's instance token).  Its producer's other questions (the
+    //! \f$(k+q,k)\f$ transition pair takes two blocks' tables) read it back through \ref PointTable; NO other client does: they
+    //! contract through the closures.  Null for every other realization.
+    std::shared_ptr<const mat_t<T>> pointTable;
+    //! The point table, for the PRODUCER of a point realization only (V-ONE-OF-N's typed accessor): throws on any other record.
+    const mat_t<T>& PointTable() const
+    {
+        if (!pointTable) throw std::logic_error("PairProjection::PointTable: this record is not the point (delta-fit) realization");
+        return *pointTable;
+    }
 };
 
 //! \brief G-space FORWARD contraction: \f$\tilde\rho(\Delta m)=\frac1\Omega\sum_{(i,j)\in

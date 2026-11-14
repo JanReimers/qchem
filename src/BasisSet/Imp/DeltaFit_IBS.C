@@ -23,7 +23,7 @@ module;
 #include <cmath>       // std::abs (the Phi-sparsity magnitude screen)
 #include <complex>     // std::abs on a complex table entry
 #include <map>
-#include <mutex>       // std::lock_guard over itsTableLock / itsTensorLock         // the per-block table caches
+#include <memory>      // the point table, shared by the record's closures
 #include <exception>
 #include <stdexcept>   // std::invalid_argument (the transition pair's shape checks)
 #include <iostream>
@@ -163,46 +163,37 @@ template <class U> static mat_t<U> MakePhiAt(const Orbital_1E_IBS<U>* bs, const 
     return P;
 }
 
-// The two Collocation::Values overloads: same body, own cache per scalar.
-template <class T> template <class U> const mat_t<U>& DeltaFit_IBS<T>::Table(SymMap<mat_t<U>>& cache, const Orbital_1E_IBS<U>& orb) const
-{
-    // Locked (2026-11-02, the threaded multi-k hang): every fitter and the density's forward reach these maps per block from the
-    // parallel Fock pass.  The serial cold assembly normally fills them, but a contract nothing enforces is not a guard.
-    std::lock_guard<std::mutex> lock(itsTableLock.m);
-    const sym_t& id=orb.GetSymt();                 // the block's SPATIAL symmetry: the two spin channels share one table
-    auto it=cache.find(id);
-    if (it!=cache.end()) return it->second;
-    mat_t<U> P=MakePhiAt<U>(&orb, itsQuad.GetMesh()->Points(), "setup: XC-mesh Phi tables");
-    ReportPhiSparsity(P, *itsQuad.GetMesh());           // mesh-aware (it reports SITE batching), hence outside the builder
-    return cache.emplace(id, std::move(P)).first->second;
-}
-
 // THE 3-CENTRE OVERLAP <chi_i|delta_g|chi_j> = w_g conj(chi_i(r_g)) chi_j(r_g), as the house CONTRACTIBLE
 // object: rank-3 and never materialised, so what the caller gets is the two contractions of it (three, once
-// the density's factored form is counted -- one integral, two representations of D).  Phi and w stay in
-// here; the caller supplies only what it owns, its coefficients or its density matrix.
-template <class T> template <class U> const PairProjection<U>& DeltaFit_IBS<T>::Tensor(SymMap<PairProjection<U>>& cache,
-                                                             SymMap<mat_t<U>>& phis,
-                                                             const Orbital_1E_IBS<U>& orb) const
+// the density's factored form is counted -- one integral, two representations of D).  w stays in here; Phi rides
+// in the record (its point realization, S3c), so the orbital block's cache holds the table over its own functions
+// and it dies with the record.  UNCACHED: the orbital's slot (or RealTensor's) is the one cache.
+template <class T> template <class U> PairProjection<U> DeltaFit_IBS<T>::MakeTensor(const Orbital_1E_IBS<U>& orb) const
 {
-    std::lock_guard<std::mutex> lock(itsTensorLock.m);   // order: tensor, then (inside Table) table -- Table never takes this one
-    const sym_t& id=orb.GetSymt();                 // the block's SPATIAL symmetry, as for the table itself
-    auto it=cache.find(id);
-    if (it!=cache.end()) return it->second;
-    // Bind the table ONCE here: std::map nodes are address-stable, so the closures may capture it by
-    // reference and no contraction re-does the lookup.
-    const mat_t<U>& P=Table(phis, orb);
+    auto P=std::make_shared<const mat_t<U>>(MakePhiAt<U>(&orb, itsQuad.GetMesh()->Points(), "setup: XC-mesh Phi tables"));
+    ReportPhiSparsity(*P, *itsQuad.GetMesh());           // mesh-aware (it reports SITE batching), hence outside the builder
     PairProjection<U> g;
-    g.applyRawAdjoint  =[this,&P](const rvec_t& c)   {return AdjointT<U>(P, c);};
-    g.applyRaw         =[this,&P](const hmat_t<U>& D){return ForwardT<U>(P, D);};
-    g.applyRawFactored =[this,&P](const mat_t<U>& L) {return ForwardFactoredT<U>(P, L);};
-    return cache.emplace(id, std::move(g)).first->second;
+    g.applyRawAdjoint  =[this,P](const rvec_t& c)   {return AdjointT<U>(*P, c);};
+    g.applyRaw         =[this,P](const hmat_t<U>& D){return ForwardT<U>(*P, D);};
+    g.applyRawFactored =[this,P](const mat_t<U>& L) {return ForwardFactoredT<U>(*P, L);};
+    g.pointTable=P;
+    return g;
 }
 
-template <class T> const PairProjection<T>& DeltaFit_IBS<T>::Overlap3C(const Orbital_DFT_IBS<T,T>& orb) const
+// The real TRIM block's record (3c-3): typed by the BLOCK's scalar, so no orbital accessor returns it, and it is stored here in
+// the block's own parent cache under my instance token (S3c: a table over orbital functions is the orbital's to hold).
+template <class T> const PairProjection<double>& DeltaFit_IBS<T>::RealTensor(const Orbital_DFT_IBS<double,dcmplx>& orb) const
 {
-    if constexpr (std::is_same_v<T,double>) return Tensor(itsO3R, itsPhiR, orb);   // a block's table is typed by the BLOCK's scalar
-    else                                    return Tensor(itsO3 , itsPhi , orb);
+    return IrrepBasisSet_IDs::CacheOf(orb).template Get<double>(BasisCache::Three::Overlap, IrrepBasisSet_IDs::CacheIndexOf(orb),
+                                                                this->Instance(), this->Name(), [this,&orb]{ return MakeTensor<double>(orb); });
+}
+
+// A Bloch block's table, from its record in its own cache (filled through MakeOverlap3C if the ground state has not asked yet).
+// The producer reading its own realization back (V-ONE-OF-N's typed accessor).
+template <class T> const mat_t<dcmplx>& DeltaFit_IBS<T>::PointTableOf(const Orbital_DFT_IBS<dcmplx,dcmplx>& orb) const
+{
+    if constexpr (std::is_same_v<T,dcmplx>) return orb.Overlap3C(static_cast<const FIT_SF_ABS<dcmplx>&>(*this)).PointTable();
+    else throw std::logic_error("DeltaFit_IBS<double>::PointTableOf: a Bloch block's table on the molecular delta basis");
 }
 
 // THE TRANSITION PAIR (doc/LinearResponsePlan.md §3d B2, finding 4): the ground-state forward and adjoint with the
@@ -214,8 +205,8 @@ template <class T> cvec_t DeltaFit_IBS<T>::TransitionForwardImp(const Orbital_DF
                                        const mat_t<dcmplx>& dD) const
 {
     qchem::report::Timed timed("response: XC-mesh transition forward");
-    const mat_t<dcmplx>& Pb=Table(itsPhi, bra);
-    const mat_t<dcmplx>& Pk=Table(itsPhi, ket);
+    const mat_t<dcmplx>& Pb=PointTableOf(bra);
+    const mat_t<dcmplx>& Pk=PointTableOf(ket);
     if (dD.rows()!=Pb.columns() || dD.columns()!=Pk.columns())
         throw std::invalid_argument("DeltaFit_IBS::TransitionForward: δD is not bra x ket");
     const mat_t<dcmplx> PD=Pb*dD;                           // (npts x n_ket)
@@ -233,8 +224,8 @@ template <class T> mat_t<dcmplx> DeltaFit_IBS<T>::TransitionAdjointImp(const Orb
                                               const cvec_t& v) const
 {
     qchem::report::Timed timed("response: XC-mesh transition adjoint");
-    const mat_t<dcmplx>& Pb=Table(itsPhi, bra);
-    const mat_t<dcmplx>& Pk=Table(itsPhi, ket);
+    const mat_t<dcmplx>& Pb=PointTableOf(bra);
+    const mat_t<dcmplx>& Pk=PointTableOf(ket);
     const rvec_t& w=itsQuad.GetMesh()->Weights();
     if (v.size()!=Pk.rows()) throw std::invalid_argument("DeltaFit_IBS::TransitionAdjoint: the field is not on my points");
     mat_t<dcmplx> WP(Pk.rows(), Pk.columns());

@@ -26,7 +26,6 @@
 // because here n_functions == n_points, so the wrong accessor returned the right number.
 module;
 #include <memory>
-#include <mutex>
 #include <cassert>
 #include <map>
 #include <ostream>
@@ -42,7 +41,6 @@ import qchem.BasisSet.Internal.IrrepBasisSetImp;         // GetSymmetry/GetSymt/
 import qchem.Symmetry;                                   // sym_t (the Bloch irrep)
 import qchem.Types;                                      // dcmplx, rvec3_t, vec_t
 import qchem.Mesh.Quadrature;                            // qcMesh::SiteIntegrals (the atomic-partition observable)
-import qchem.Parallel;                                   // LazyLock -- the per-block caches' guards
 import qchem.Reporting;                                  // EmitFold -- this basis announces its own star-average
 
 export namespace qchem::BasisSet
@@ -60,9 +58,13 @@ template <class Self> class DeltaPeriodicFaces<Self,dcmplx>
 {
 public:
     //! \copydoc BasisSet::Integrals_Overlap3C::Overlap3C
+    //! The REAL TRIM block's record lives in THAT block's parent cache (S3c), typed by the block's scalar.
     const PairProjection<double>& Overlap3C(const Orbital_DFT_IBS<double,dcmplx>& orb) const override {return Self_().RealTensor(orb);}
+    //! \copydoc BasisSet::Integrals_Overlap3C::MakeOverlap3C
+    PairProjection<double> MakeOverlap3C(const Orbital_DFT_IBS<double,dcmplx>& orb) const override
+        {return Self_().template MakeTensor<double>(orb);}
     //! \copydoc BasisSet::Transition_Overlap3C::TransitionForward
-    //! Two Φ tables from the same per-block cache the ground state fills, so a response adds no table build.
+    //! Two Φ tables from the records the ground state filled in the blocks' caches, so a response adds no table build.
     cvec_t TransitionForward(const Orbital_DFT_IBS<dcmplx,dcmplx>& bra, const Orbital_DFT_IBS<dcmplx,dcmplx>& ket,
                              const mat_t<dcmplx>& dD) const override {return Self_().TransitionForwardImp(bra,ket,dD);}
     //! \copydoc BasisSet::Transition_Overlap3C::TransitionAdjoint
@@ -122,12 +124,13 @@ public:
                                 (itsQuad.NumSpinOps()==0) ? std::string() : std::string("magnetic (Shubnikov)"));
     }
 
-    //! \copydoc BasisSet::Integrals_Overlap3C::Overlap3C
+    //! \copydoc BasisSet::Integrals_Overlap3C::MakeOverlap3C
     //! \f$\langle\chi_i|\delta_g|\chi_j\rangle=w_g\overline{\chi_i(r_g)}\chi_j(r_g)\f$, built from the
     //! orbital basis's own \c op(r) -- no orbital-side 3-centre machinery is asked for or needed.  The SAME-scalar block
     //! here; on the periodic axis a real TRIM block takes \c DeltaPeriodicFaces' overload, through the same templated
-    //! body (its \f$\Phi\f$ table is typed by the ORBITAL block, so a real block contracts in real arithmetic).
-    const PairProjection<T>& Overlap3C(const Orbital_DFT_IBS<T,T>& orb) const override;
+    //! body (its \f$\Phi\f$ table is typed by the ORBITAL block, so a real block contracts in real arithmetic).  The CACHED
+    //! \c Overlap3C is FIT_SF_ABS's default: the orbital's slot, filled through this (S3c; I hold no table over orbital functions).
+    PairProjection<T> MakeOverlap3C(const Orbital_DFT_IBS<T,T>& orb) const override {return MakeTensor<T>(orb);}
 
     // ---- the integrals over my own functions, one entry per FUNCTION (FIT_SF_ABS) ---------------------
     //! \copydoc BasisSet::FIT_SF_ABS::OverlapDiagonal
@@ -189,34 +192,25 @@ private:
         for (size_t g=0; g<r.size(); g++) c[g]=T(r[g]);
         return c;
     }
-    //! The real-block tensor (\c DeltaPeriodicFaces' 3c-3 overload) and the transition pair's bodies: periodic-axis work,
-    //! reached only through that base.
-    const PairProjection<double>& RealTensor(const Orbital_DFT_IBS<double,dcmplx>& orb) const {return Tensor(itsO3R, itsPhiR, orb);}
+    //! The real-block tensor (\c DeltaPeriodicFaces' 3c-3 overload), stored in the BLOCK's parent cache under my token (no orbital
+    //! accessor returns a record typed by the block's scalar), and the transition pair's bodies: periodic-axis work, reached only
+    //! through that base.
+    const PairProjection<double>& RealTensor(const Orbital_DFT_IBS<double,dcmplx>& orb) const;
     cvec_t        TransitionForwardImp(const Orbital_DFT_IBS<dcmplx,dcmplx>& bra, const Orbital_DFT_IBS<dcmplx,dcmplx>& ket,
                                        const mat_t<dcmplx>& dD) const;
     mat_t<dcmplx> TransitionAdjointImp(const Orbital_DFT_IBS<dcmplx,dcmplx>& bra, const Orbital_DFT_IBS<dcmplx,dcmplx>& ket,
                                        const cvec_t& v) const;
-    //! ONE body for both \c Overlap3C overloads, each with its own typed cache.  R2.9(i) idiom: the
-    //! accessor is const and the tensor is a lazily-built, geometry-fixed cache, so the maps are \c mutable.
-    template <class U> const PairProjection<U>& Tensor(SymMap<PairProjection<U>>& cache,
-                                                   SymMap<mat_t<U>>& phis,
-                                                   const Orbital_1E_IBS<U>& orb) const;
-    //! \f$\Phi_{gi}=\chi_i(r_g)\f$ -- HOW this class evaluates its own 3-centre integral, cached per block.
-    //! Entirely private since 2026-08-23: a table of values is not an integral and has no business in an
-    //! interface (user).  The three contractions below are what leaves.
-    template <class U> const mat_t<U>& Table(SymMap<mat_t<U>>& cache, const Orbital_1E_IBS<U>& orb) const;
+    //! ONE body for both \c MakeOverlap3C overloads: \f$\Phi_{gi}=\chi_i(r_g)\f$ for \a orb on my points (HOW this class evaluates
+    //! its own 3-centre integral), held by the returned record (its point realization), which the orbital's cache keeps.  Uncached.
+    template <class U> PairProjection<U> MakeTensor(const Orbital_1E_IBS<U>& orb) const;
+    //! The point table of \a orb's record in its cache (built through it if absent): the transition pair's two tables.
+    const mat_t<dcmplx>& PointTableOf(const Orbital_DFT_IBS<dcmplx,dcmplx>& orb) const;
     //! \f$\langle\chi_i|\sum_g c_g\delta_g|\chi_j\rangle=\Phi^\dagger\mathrm{diag}(w\,c)\Phi\f$
     template <class U> hmat_t<U> AdjointT(const mat_t<U>& P, const rvec_t& c) const;
     //! \f$\langle\delta_g|\rho[D]\rangle/w_g=[\Phi D\Phi^\dagger]_{gg}\f$ -- the full quadratic form
     template <class U> rvec_t ForwardT(const mat_t<U>& P, const hmat_t<U>& D) const;
     //! ...and the same thing for a caller holding \f$D=LL^\dagger\f$: \f$\sum_m|[\Phi L]_{gm}|^2\f$
     template <class U> rvec_t ForwardFactoredT(const mat_t<U>& P, const mat_t<U>& L) const;
-    mutable SymMap<mat_t<dcmplx>> itsPhi;    //!< Bloch blocks' tables (npts x n), keyed by the block's SPATIAL symmetry
-    mutable SymMap<mat_t<double>> itsPhiR;   //!< real TRIM blocks' tables (disjoint symmetries -- 3c-3)
-    mutable SymMap<PairProjection<dcmplx>> itsO3;   //!< the Bloch blocks' 3-centre tensors
-    mutable SymMap<PairProjection<double>> itsO3R;  //!< ...and the real TRIM blocks'
-    qchem::LazyLock itsTableLock;    //!< itsPhi / itsPhiR: filled per block, reachable from the parallel Fock pass
-    qchem::LazyLock itsTensorLock;   //!< itsO3 / itsO3R (taken BEFORE itsTableLock, never after)
     FitQuadrature itsQuad;   //!< the mesh + its orbit fold + the Shubnikov spin tags
 };
 

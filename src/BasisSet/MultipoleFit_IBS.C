@@ -29,7 +29,7 @@ export import qchem.Mesh.SiteMultipoles;
 export import qchem.BasisSet.CoulombDeltaFit_IBS;   // PointCoulombIntegrals: this basis answers its own Coulomb integrals
 import qchem.BasisSet.Internal.IrrepBasisSetImp;
 import qchem.Blaze;
-import qchem.Parallel;   // LazyLock -- the per-block cache's guard
+import qchem.Parallel;   // LazyLock -- itsCoulomb's guard
 import qchem.Symmetry;
 import qchem.Types;
 
@@ -69,19 +69,18 @@ public:
         for (size_t a=0; a<c.size(); a+=nLM) c[a]=2.0*std::sqrt(std::numbers::pi)*itsDiagonal[a];
         return c;
     }
-    //! \copydoc BasisSet::Integrals_Overlap3C::Overlap3C
-    const PairProjection<double>& Overlap3C(const Orbital_DFT_IBS<double,double>& orb) const override
+    //! \copydoc BasisSet::Integrals_Overlap3C::MakeOverlap3C
+    //! The δ basis's record for \a orb (in \a orb's cache under the δ's token), with my channel transform on each side.  The CACHED
+    //! \c Overlap3C is FIT_SF_ABS's default (the orbital's slot under MY token, S3c).  The composed record holds a reference to the δ
+    //! record: both live in the same cache, and the δ (which I own) dies no earlier than I do, so mine is evicted no later.
+    PairProjection<double> MakeOverlap3C(const Orbital_DFT_IBS<double,double>& orb) const override
     {
-        const PairProjection<double>& d=itsDelta->Overlap3C(orb);   // the δ basis's own lock, taken before mine
-        std::lock_guard<std::mutex> lock(itsLock.m);
-        const sym_t& id=orb.GetSymt();
-        auto it=itsO3.find(id);
-        if (it!=itsO3.end()) return it->second;
+        const PairProjection<double>& d=orb.Overlap3C(*itsDelta);
         PairProjection<double> g;
         g.applyRaw       =[this,&d](const hmat_t<double>& D) {return Channels(d.applyRaw(D));};
         g.applyRawAdjoint=[this,&d](const rvec_t& c) {return d.applyRawAdjoint(itsSites->Synthesize(itsSites->Split(c)));};
         if (d.applyRawFactored) g.applyRawFactored=[this,&d](const mat_t<double>& L) {return Channels(d.applyRawFactored(L));};
-        return itsO3.emplace(id,std::move(g)).first->second;
+        return g;
     }
 
     size_t GetNumFunctions() const override {return itsSites->NumChannels();}
@@ -125,8 +124,7 @@ private:
     rvec_t itsW;          //!< the mesh's weights
     rvec_t itsDiagonal;   //!< the shell weight of each channel
     mutable std::unique_ptr<qcMesh::CoulombOperator> itsCoulomb;   //!< its Coulomb integrals, built on first use (Coulomb())
-    mutable SymMap<PairProjection<double>> itsO3;   //!< the composed pairs, by SPATIAL symmetry
-    qchem::LazyLock itsLock;
+    qchem::LazyLock itsLock;   //!< itsCoulomb's first build
 };
 
 } //namespace

@@ -2,6 +2,7 @@
 module;
 #include <memory>
 #include <cassert>
+#include <type_traits>
 module qchem.BasisSet.Orbital_DFT_IBS;
 import qchem.BasisSet.BasisCache;
 
@@ -13,8 +14,16 @@ namespace qchem::BasisSet
 // (a real TRIM block sharing the run's complex G-space fit basis -- doc/RealComplexPlan.md).
 template <class T, class TFit> const PairProjection<TFit>& Orbital_DFT_IBS<T,TFit>::Overlap3C  (const FIT_SF_ABS<TFit>& c) const
 {
+    // THE DOUBLE DISPATCH (S3c, user ruling 2026-11-13): the fit chooses who builds -- its default hands back to MakeOverlap3C(c),
+    // a δ or multipole basis builds from my values itself -- and I store the result either way.  A real TRIM block against the
+    // complex fit (T != TFit) has no same-scalar fit face to dispatch through: the δ basis serves that block through its own
+    // Integrals_Overlap3C<double,dcmplx> face (a record typed by the BLOCK's scalar), so this route stays mine.
     return this->Cache().template Get<TFit>(BasisCache::Three::Overlap, this->CacheIndex(), c.Instance(), c.Name(),
-        [this,&c]{ return MakeOverlap3C(c); });
+        [this,&c]
+        {
+            if constexpr (std::is_same_v<T,TFit>) return c.MakeOverlap3C(*this);
+            else                                  return MakeOverlap3C(c);
+        });
 }
 //! 3 centre repulsion used for DFT \f$\left\langle a\left(1\right)b\left(1\right)\left|\frac{1}{r_{12}}\right|c\left(2\right)\right\rangle =\int d^{3}\vec{r}_{1}\:d^{3}\vec{r}_{2}\:g_{a}\left(\vec{r}_{1}\right)g_{b}\left(\vec{r}_{1}\right)\frac{1}{r_{12}}f_{c}\left(\vec{r}_{2}\right) \f$
 template <class T, class TFit> const PairProjection<TFit>& Orbital_DFT_IBS<T,TFit>::Repulsion3C(const FIT_CD_ABS<TFit>& c) const

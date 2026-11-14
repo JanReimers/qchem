@@ -40,7 +40,14 @@ template <class U, class TFit> class Integrals_Overlap3C
 {
 public:
     virtual ~Integrals_Overlap3C() = default;
+    //! The CACHED \f$\langle\chi_i|f|\chi_j\rangle\f$: served from \a orb's parent cache, keyed by (\a orb's slot, my instance
+    //! token).  A table over ORBITAL functions is the orbital's to hold, never mine (doc/IntegralCacheOwnershipPlan.md ruling 8).
     virtual const PairProjection<U>& Overlap3C(const Orbital_DFT_IBS<U,TFit>& orb) const=0;
+    //! The UNCACHED build of the same tensor: DOUBLE DISPATCH (user ruling 2026-11-13, "One decl", S3c).  The orbital's cached
+    //! \c Overlap3C(c) fills its slot with \c c.MakeOverlap3C(*this); the DEFAULT (\c FIT_SF_ABS) hands straight back to the orbital
+    //! family's own builder, and only a fit that builds the tensor ITSELF from the orbital's values (the \f$\delta\f$ and
+    //! multipole bases) overrides.  The orbital builders never call back into a fit, so the default cannot recurse.
+    virtual PairProjection<U> MakeOverlap3C(const Orbital_DFT_IBS<U,TFit>& orb) const=0;
 };
 
 
@@ -101,6 +108,8 @@ public:
     //! complete.  That is the whole reason this file became a partition of it (2026-08-24): the body needs
     //! the orbital face, which used to be a different module and therefore a cycle.
     const PairProjection<T>& Overlap3C(const Orbital_DFT_IBS<T,T>& orb) const override;
+    //! DEFAULT: \c orb's own uncached builder (a Gaussian's or a plane wave's evaluator), defined out-of-line like \c Overlap3C.
+    PairProjection<T> MakeOverlap3C(const Orbital_DFT_IBS<T,T>& orb) const override;
 
     
     virtual vec_t<T> Charge() const=0; //!< \copydoc BasisSet::FIT_SF_ABS::Charge 

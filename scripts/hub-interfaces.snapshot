@@ -50,6 +50,7 @@ namespace qchem::BasisSet {
         virtual FIT_CD_ABS<TFit>* CreateCDFitBasisSet (const Structure*) const=0;
         virtual FIT_SF_ABS<TFit>* CreateVxcFitBasisSet(const Structure*, const qcMesh::MeshParams&) const=0;
     protected:
+        template <class> friend class FIT_SF_ABS;
         virtual PairProjection<TFit> MakeOverlap3C (const FIT_SF_ABS<TFit>& c) const=0;
         virtual PairProjection<TFit> MakeRepulsion3C(const FIT_CD_ABS<TFit>& c) const=0;
     };
@@ -57,6 +58,9 @@ namespace qchem::BasisSet {
     template <class T> const PairProjection<T>& FIT_SF_ABS<T>::Overlap3C(const Orbital_DFT_IBS<T,T>& orb) const;
     template const PairProjection<double>& FIT_SF_ABS<double>::Overlap3C(const Orbital_DFT_IBS<double,double>&) const;
     template const PairProjection<dcmplx>& FIT_SF_ABS<dcmplx>::Overlap3C(const Orbital_DFT_IBS<dcmplx,dcmplx>&) const;
+    template <class T> PairProjection<T> FIT_SF_ABS<T>::MakeOverlap3C(const Orbital_DFT_IBS<T,T>& orb) const;
+    template PairProjection<double> FIT_SF_ABS<double>::MakeOverlap3C(const Orbital_DFT_IBS<double,double>&) const;
+    template PairProjection<dcmplx> FIT_SF_ABS<dcmplx>::MakeOverlap3C(const Orbital_DFT_IBS<dcmplx,dcmplx>&) const;
 }
 
 ### qchem.BasisSet.Orbital_DFT_IBS:Fit_IBS   (src/BasisSet/Fit_IBS.C)
@@ -71,6 +75,7 @@ namespace qchem::BasisSet {
     public:
         virtual ~Integrals_Overlap3C() = default;
         virtual const PairProjection<U>& Overlap3C(const Orbital_DFT_IBS<U,TFit>& orb) const=0;
+        virtual PairProjection<U> MakeOverlap3C(const Orbital_DFT_IBS<U,TFit>& orb) const=0;
     };
     template <class T> class FIT_CD_ABS : public virtual IrrepBasisSet<T> {
     public:
@@ -92,6 +97,7 @@ namespace qchem::BasisSet {
         virtual bool isOrtho() const=0;
         virtual vec_t<T> Overlap(const ScalarFunction<double>& f) const=0;
         const PairProjection<T>& Overlap3C(const Orbital_DFT_IBS<T,T>& orb) const override;
+        PairProjection<T> MakeOverlap3C(const Orbital_DFT_IBS<T,T>& orb) const override;
         virtual vec_t<T> Charge() const=0;
         virtual vec_t<T> OverlapDiagonal() const=0;
     };

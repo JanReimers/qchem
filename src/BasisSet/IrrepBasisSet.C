@@ -28,7 +28,7 @@ export namespace qchem::BasisSet
 //  A CACHE CLIENT (doc/IntegralCacheOwnershipPlan.md S3a; the user's ruling 5, 2026-11-12, "Approve S3 and S4"): every block is built
 //  with its parent's cache (a constructor argument, never null: the parent BasisSet's factory makes it, a unit test holds one), and its
 //  cached accessors (Overlap, Kinetic, RestMass, the RKB cross, ERI4, ⟨ab|c⟩) read through it under the block's index.  BasisSetID
-//  stays for the entries still in the process-wide cache (the Nuclear / PP blocks until S4, the fit-side tables until S3c).
+//  stays for the entries still in the process-wide cache (the Nuclear / PP blocks until S4).
 class IrrepBasisSet_IDs : public virtual DBCacheClient
 {
 public:
@@ -43,6 +43,12 @@ protected:
     //! block's own accessors read through it (an ERI4 pair asks its partner, a block of the same face, for the partner's index).
     virtual const BasisCache& Cache     () const=0;
     virtual size_t      CacheIndex() const=0;
+    //! ANOTHER block's cache and index.  CLIENT: a fit basis storing a table over THAT block's functions in that block's cache where no
+    //! orbital accessor returns the record: the δ basis's real-TRIM face (\c Integrals_Overlap3C<double,dcmplx>, a record typed by the
+    //! BLOCK's scalar, S3c).  Static, because the protected rule lets a derived class reach a non-static protected member only through
+    //! its OWN type, and the fit and the orbital block are different types.
+    static const BasisCache& CacheOf     (const IrrepBasisSet_IDs& b) {return b.Cache();}
+    static size_t            CacheIndexOf(const IrrepBasisSet_IDs& b) {return b.CacheIndex();}
 };
 
 //! The one-line refusal of a family with no geometry derivative yet (GeometryOptimizationPlan §13.2): \a family names the block, \a what

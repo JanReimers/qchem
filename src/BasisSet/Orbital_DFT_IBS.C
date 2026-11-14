@@ -66,6 +66,9 @@ public:
     // unified PairProjection<TFit> (dense realization for the finite lineages, delta/matrix-free for the
     // reciprocal-space ones) -- the reconciliation that let the old Band_FT_IBS become an INSTANTIATION of this face.
 protected:
+    //! FIT_SF_ABS's DEFAULT \c MakeOverlap3C(orb) hands back to this builder (the S3c double dispatch, user ruling 2026-11-13): the
+    //! one client outside the family that may ask it, so a friend rather than a public builder every caller could bypass the cache with.
+    template <class> friend class FIT_SF_ABS;
     virtual PairProjection<TFit> MakeOverlap3C  (const FIT_SF_ABS<TFit>& c) const=0;
     virtual PairProjection<TFit> MakeRepulsion3C(const FIT_CD_ABS<TFit>& c) const=0;
 };
@@ -88,5 +91,12 @@ template <class T> const PairProjection<T>& FIT_SF_ABS<T>::Overlap3C(const Orbit
 // does not instantiate the out-of-line member on demand in a downstream TU.  Two scalars, two lines.
 template const PairProjection<double>& FIT_SF_ABS<double>::Overlap3C(const Orbital_DFT_IBS<double,double>&) const;
 template const PairProjection<dcmplx>& FIT_SF_ABS<dcmplx>::Overlap3C(const Orbital_DFT_IBS<dcmplx,dcmplx>&) const;
+// The double dispatch's DEFAULT (S3c): the orbital family builds it.  Never the orbital's CACHED Overlap3C, which would ask me again.
+template <class T> PairProjection<T> FIT_SF_ABS<T>::MakeOverlap3C(const Orbital_DFT_IBS<T,T>& orb) const
+{
+    return orb.MakeOverlap3C(*this);
+}
+template PairProjection<double> FIT_SF_ABS<double>::MakeOverlap3C(const Orbital_DFT_IBS<double,double>&) const;
+template PairProjection<dcmplx> FIT_SF_ABS<dcmplx>::MakeOverlap3C(const Orbital_DFT_IBS<dcmplx,dcmplx>&) const;
 
 } //namespace
