@@ -132,6 +132,9 @@ const auto kAcc    = NAMES(AccType, {"DIIS",AccType::DIIS}, {"GDM",AccType::GDM}
 const auto kRecipe = NAMES(SCFRecipe, {"Auto",SCFRecipe::Auto}, {"Insulator",SCFRecipe::Insulator},
                          {"MagneticInsulator",SCFRecipe::MagneticInsulator}, {"Metal",SCFRecipe::Metal});
 const auto kSignal = NAMES(SCFAccelerators::ScheduleSignal, {"Error",SCFAccelerators::ScheduleSignal::Error}, {"EnergyChange",SCFAccelerators::ScheduleSignal::EnergyChange});
+using GDMP = SCFAccelerators::GDMParams;
+const auto kGdmDirection = NAMES(GDMP::Direction, {"PolakRibiereCG",GDMP::Direction::PolakRibiereCG}, {"LBFGS",GDMP::Direction::LBFGS});
+const auto kGdmPartition = NAMES(GDMP::Partition, {"PerBlock",GDMP::Partition::PerBlock}, {"Joint",GDMP::Partition::Joint});
 const auto kSeed   = NAMES(SeedStrategy, {"Default",SeedStrategy::Default}, {"CoreGuess",SeedStrategy::CoreGuess}, {"Uniform",SeedStrategy::Uniform},
                                          {"SAD",SeedStrategy::SAD}, {"IonicSAD",SeedStrategy::IonicSAD});
 const auto kOrtho  = NAMES(Ortho, {"Cholesky",Cholesky}, {"Eigen",Eigen}, {"SVD",SVD}, {"Auto",Auto}, {"CholeskyPivoted",CholeskyPivoted}, {"Orthonormal",Orthonormal});
@@ -269,12 +272,15 @@ static void DiisFromJson(const json& j, SCFAccelerators::DIISParams& d, const st
 static json GdmJson(const SCFAccelerators::GDMParams& g)
 {
     return {{"engageBelowFD",g.EngageBelowFD},{"trust",g.Trust},{"trustBackoff",g.TrustBackoff},{"trustMin",g.TrustMin},{"pcFloor",g.PCFloor},
-            {"aufbauTol",g.AufbauTol},{"aufbauMaxRepicks",g.AufbauMaxRepicks}};
+            {"aufbauTol",g.AufbauTol},{"aufbauMaxRepicks",g.AufbauMaxRepicks},
+            {"direction",NameOf(g.DirectionModel,kGdmDirection)},{"partition",NameOf(g.BlockPartition,kGdmPartition)},{"lbfgsDepth",g.LBFGSDepth}};
 }
 static void GdmFromJson(const json& j, SCFAccelerators::GDMParams& g, const std::string& path)
 {
     Fields f(j,path); f.Get("engageBelowFD",g.EngageBelowFD); f.Get("trust",g.Trust); f.Get("trustBackoff",g.TrustBackoff); f.Get("trustMin",g.TrustMin);
-    f.Get("pcFloor",g.PCFloor); f.Get("aufbauTol",g.AufbauTol); f.Get("aufbauMaxRepicks",g.AufbauMaxRepicks); f.Done();
+    f.Get("pcFloor",g.PCFloor); f.Get("aufbauTol",g.AufbauTol); f.Get("aufbauMaxRepicks",g.AufbauMaxRepicks);
+    f.GetEnum("direction",g.DirectionModel,kGdmDirection); f.GetEnum("partition",g.BlockPartition,kGdmPartition); f.Get("lbfgsDepth",g.LBFGSDepth);
+    f.Done();
 }
 json ToJson(const SCFAccelerators::SolidAcceleratorOptions& o)
 {

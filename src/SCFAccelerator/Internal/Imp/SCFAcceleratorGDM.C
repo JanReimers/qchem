@@ -15,6 +15,8 @@ module;
 #include <vector>
 #include <algorithm>   // std::stable_sort (the aufbau re-pick)
 #include <utility>     // std::pair
+#include <memory>
+#include <stdexcept>
 module qchem.SCFAccelerator.Internal.SCFAcceleratorGDM;
 import qchem.SCFAccelerator.Internal.SCFIrrepAcceleratorNull;
 import qchem.Reporting;   // the accelerator files what it was BUILT with, one level into its builder's context
@@ -66,11 +68,42 @@ template <class T> static mat_t<T> TransportOp(const mat_t<T>& Y, const mat_t<T>
     return Tm;
 }
 
-template <class T> tSCFIrrepAcceleratorGDM<T>::tSCFIrrepAcceleratorGDM(const GDMParams& p,const LASolver<T>* las,const Irrep& ir,int /*occ: the RESERVOIR count -- see UseFD*/)
-: itsParams(p), itsLASolver(las), itsIrrep(ir), itsNocc(0), itsHaveC(false), itsEn(0.0), itsActive(false)
+//! A GDM_TangentSpace over a set of blocks: component k of every Tangent belongs to itsBlocks[k].  A cheap VIEW (a vector of pointers),
+//! built where it is used: the manager's Directions (one per partition cell) and a block stepping alone (one block).
+class BlockSpace : public GDM_TangentSpace
+{
+public:
+    explicit BlockSpace(std::vector<GDM_Block*> b) : itsBlocks(std::move(b)) {}
+    bool AnyActive() const {for (auto k:itsBlocks) if (k->Active()) return true; return false;}
+    virtual bool Continues() const {for (auto k:itsBlocks) if (!k->Continues()) return false; return true;}
+    virtual Tangent Gradient() const              {return Each([](const GDM_Block* k){return k->Gradient();});}
+    virtual Tangent PreconditionedGradient() const{return Each([](const GDM_Block* k){return k->PreconditionedGradient();});}
+    virtual Tangent LastStep() const              {return Each([](const GDM_Block* k){return k->LastStep();});}
+    virtual Tangent Precondition(const Tangent& x) const
+    {
+        Tangent r(x.size()); for (size_t k=0;k<x.size();k++) r[k]=itsBlocks[k]->Precondition(x[k]); return r;
+    }
+    virtual Tangent Transport(const Tangent& x) const
+    {
+        Tangent r(x.size()); for (size_t k=0;k<x.size();k++) r[k]=itsBlocks[k]->Transport(x[k]); return r;
+    }
+    virtual double ModelCurvature(const Tangent& d) const
+    {
+        double c=0.0; for (size_t k=0;k<d.size();k++) c+=itsBlocks[k]->ModelCurvature(d[k]); return c;
+    }
+    virtual void SetDirection(const Tangent& d) {for (size_t k=0;k<d.size();k++) itsBlocks[k]->SetDirection(d[k]);}
+private:
+    template <class F> Tangent Each(F f) const {Tangent r; r.reserve(itsBlocks.size()); for (auto k:itsBlocks) r.push_back(f(k)); return r;}
+    std::vector<GDM_Block*> itsBlocks;
+};
+
+template <class T> tSCFIrrepAcceleratorGDM<T>::tSCFIrrepAcceleratorGDM(const GDMParams& p,const LASolver<T>* las,const Irrep& ir,int /*occ: the RESERVOIR count -- see UseFD*/,
+                                                    std::shared_ptr<GDM_DirectionModel> solo, bool soloKeepsHistory)
+: itsParams(p), itsSolo(std::move(solo)), itsSoloKeepsHistory(soloKeepsHistory), itsLASolver(las), itsIrrep(ir), itsNocc(0), itsHaveC(false), itsEn(0.0), itsActive(false)
 , itsTrust(p.Trust)
 {
     assert(itsLASolver);
+    if (!itsSolo) throw std::invalid_argument("tSCFIrrepAcceleratorGDM: no solo direction model (the manager's factory must wire one)");
 }
 template <class T> tSCFIrrepAcceleratorGDM<T>::~tSCFIrrepAcceleratorGDM() {}
 
@@ -147,12 +180,18 @@ template <class T> typename LASolver<T>::UUd_t tSCFIrrepAcceleratorGDM<T>::NextO
         auto t   = itsLASolver->SolveOrtho(itsFp);
         itsCp    = std::get<1>(t);               // orthonormal-basis orbitals (n x n)
         itsHaveC = true;
-        itsHavePrev = false;                     // restart CG after any diagonalizing step
+        itsHavePrev = false; itsPrevPassive=false;   // a diagonalizing step breaks every direction model's history
         itsForceDiag = false;                    // the forced diagonalize has now HAPPENED: re-arm the geodesic
         itsTrust = itsParams.Trust;              // and give the fresh direction the full trust radius back
         return t;
     }
-    return OrbitalsAt(1.0,true);                 // take the full (diagonal-model) step and commit
+    // A step OUTSIDE the direct-min loop (a fixed-point step: another block not ready, or the mixing phase): no manager hands this
+    // block a direction here, so it steps ALONE on its solo model.  Under PerBlock that is its partition model, and the history runs
+    // on into the next direct-min step exactly as GDM's per-block CG always did; under Joint the lone step breaks it.
+    StepAlone();
+    auto r=OrbitalsAt(1.0,true);
+    if (!itsSoloKeepsHistory) { itsHavePrev=false; itsPrevPassive=false; }
+    return r;
 }
 
 // Compute the search direction and geodesic for the current Fock, WITHOUT moving the
@@ -243,53 +282,91 @@ template <class T> bool tSCFIrrepAcceleratorGDM<T>::ComputeStep()
     }
     mat_t<T> g = blazem::ctrans(Rv)*Fov*Ro;      // nv x no  orbital gradient (o-v block)
 
-    // (2) Preconditioned gradient; lift gradient and PG to full ambient tangents at CoccPC.
-    // The gap is FLOORED to keep the preconditioner positive-definite (GDMParams::PCFloor): it vanishes on a
-    // near-degenerate pair and goes NEGATIVE on a non-aufbau one (a hole), and an unfloored quotient then
-    // either explodes or flips sign into an ascent direction.  A preconditioner is a metric, not the Hessian,
-    // so flooring rescales stiff modes and never costs the descent property.
+    // (2) Preconditioned gradient (compact).  The gap is FLOORED to keep the preconditioner positive-definite
+    // (GDMParams::PCFloor): it vanishes on a near-degenerate pair and goes NEGATIVE on a non-aufbau one (a hole), and an
+    // unfloored quotient then either explodes or flips sign into an ascent direction.  A preconditioner is a metric, not the
+    // Hessian, so flooring rescales stiff modes and never costs the descent property.
     mat_t<T> PG(nv,no);
     for (size_t a=0;a<nv;a++)
         for (size_t i=0;i<no;i++)
             PG(a,i) = g(a,i)/std::max(ev[a]-eo[i], itsParams.PCFloor);
-    mat_t<T> Gfull  = CvirPC*g;
-    mat_t<T> PGfull = CvirPC*PG;
-    double denom  = ReDot<T>(g,PG);
 
-    // (3) Conjugate-gradient direction (Polak-Ribiere) with parallel transport.
-    mat_t<T> Dfull;
-    if (itsHavePrev)
-    {
-        mat_t<T> Tr  = TransportOp<T>(itsYprev,itsUgeo,itsSgeo,itsVtgeo);
-        mat_t<T> PGt = Tr*itsPGprev*Ro;
-        mat_t<T> Dt  = Tr*itsDprev *Ro;
-        double beta = (ReDot<T>(Gfull,PGfull) - ReDot<T>(Gfull,PGt))/itsDenomPrev;
-        if (beta<0.0) beta=0.0;
-        Dfull = -PGfull + beta*Dt;
-        if (ReDot<T>(Gfull,Dfull) >= 0.0) Dfull = -PGfull;
-    }
-    else
-        Dfull = -PGfull;
+    // (3) The transport from the last point, when a committed geodesic connects us to it (the direction model's history
+    // crosses it through Transport/LastStep).  Built here, at the point, because it is a pure function of this point.
+    if (itsHavePrev) itsSTr = TransportOp<T>(itsYprev,itsUgeo,itsSgeo,itsVtgeo);
 
-    // (4) Default step length from the diagonal quadratic model:  t* = -<g,d>/<d,H d>.
-    mat_t<T> d = blazem::ctrans(CvirPC)*Dfull;
-    double gd=ReDot<T>(g,d), dHd=0.0;
-    // Same floor as the preconditioner above: an indefinite <d,Hd> makes the quadratic-model step length
-    // -gd/dHd meaningless (the dHd>0 guard below then discards it entirely and falls back to t=1), so a
-    // hole would cost the model step rather than merely bias it.
-    for (size_t a=0;a<nv;a++)
-        for (size_t i=0;i<no;i++) dHd += Abs2(d(a,i))*std::max(ev[a]-eo[i], itsParams.PCFloor);
-    double t = (dHd>0.0) ? -gd/dHd : 1.0;
-    if (t<=0.0) { Dfull=-PGfull; d=blazem::ctrans(CvirPC)*Dfull; t=1.0; }
-
-    // (5) SVD of the tangent H=Dfull -> geodesic factors.
-    mat_t<T> H = CvirPC*d;
-    mat_t<T> U,Vt; rvec_t s;
-    blazem::svd(H,U,s,Vt);
-
-    itsScoccPC=CoccPC; itsScvirPC=CvirPC; itsSU=U; itsSVt=Vt; itsSs=s;
-    itsSeo=eo; itsSev=ev; itsSPGfull=PGfull; itsSDfull=Dfull; itsSdenom=denom; itsStdef=t;
+    itsScoccPC=CoccPC; itsScvirPC=CvirPC; itsSeo=eo; itsSev=ev; itsSRo=Ro; itsSg=g; itsSPG=PG;
+    itsHaveDir=false;   // the direction comes from the manager (ComputeDirection) or StepAlone
     return true;
+}
+
+//=== The tangent face (GDMDirection): what a space asks of this block at its current point ===================================
+template <class T> bool tSCFIrrepAcceleratorGDM<T>::Continues() const
+{
+    return itsActive ? itsHavePrev : itsPrevPassive;
+}
+template <class T> BlockTangent tSCFIrrepAcceleratorGDM<T>::Gradient() const
+{
+    if (!itsActive) return BlockTangent(mat_t<T>());
+    return BlockTangent(mat_t<T>(itsScvirPC*itsSg));
+}
+template <class T> BlockTangent tSCFIrrepAcceleratorGDM<T>::PreconditionedGradient() const
+{
+    if (!itsActive) return BlockTangent(mat_t<T>());
+    return BlockTangent(mat_t<T>(itsScvirPC*itsSPG));
+}
+template <class T> BlockTangent tSCFIrrepAcceleratorGDM<T>::Precondition(const BlockTangent& x) const
+{
+    if (!itsActive) return BlockTangent(mat_t<T>());
+    const size_t no=itsSeo.size(), nv=itsSev.size();
+    mat_t<T> c = blazem::ctrans(itsScvirPC)*x.As<T>();
+    for (size_t a=0;a<nv;a++)
+        for (size_t i=0;i<no;i++)
+            c(a,i) /= std::max(itsSev[a]-itsSeo[i], itsParams.PCFloor);
+    return BlockTangent(mat_t<T>(itsScvirPC*c));
+}
+// The diagonal model's curvature <d, P^-1 d>, with the SAME floor as the preconditioner: an indefinite <d,Hd> would make the
+// model step -<g,d>/<d,Hd> meaningless, so a hole would cost the model step rather than merely bias it.
+template <class T> double tSCFIrrepAcceleratorGDM<T>::ModelCurvature(const BlockTangent& x) const
+{
+    if (!itsActive) return 0.0;
+    const size_t no=itsSeo.size(), nv=itsSev.size();
+    const mat_t<T> d = blazem::ctrans(itsScvirPC)*x.As<T>();
+    double dHd=0.0;
+    for (size_t a=0;a<nv;a++)
+        for (size_t i=0;i<no;i++) dHd += Abs2(d(a,i))*std::max(itsSev[a]-itsSeo[i], itsParams.PCFloor);
+    return dHd;
+}
+// Parallel transport along the last committed geodesic, then into this point's pseudo-canonical occupied frame (Ro).
+template <class T> BlockTangent tSCFIrrepAcceleratorGDM<T>::Transport(const BlockTangent& x) const
+{
+    if (!itsActive) return BlockTangent(mat_t<T>());
+    if (!itsHavePrev) throw std::logic_error("GDM Transport: no committed geodesic connects this point to the last one");
+    return BlockTangent(mat_t<T>(itsSTr*x.As<T>()*itsSRo));
+}
+// The committed step s = frac * H at the last point, carried here (a geodesic's own tangent transported along it).
+template <class T> BlockTangent tSCFIrrepAcceleratorGDM<T>::LastStep() const
+{
+    if (!itsActive) return BlockTangent(mat_t<T>());
+    if (!itsHavePrev) throw std::logic_error("GDM LastStep: no committed geodesic");
+    return BlockTangent(mat_t<T>(itsFracPrev*(itsSTr*itsHprev*itsSRo)));
+}
+// Take d (ambient, any components outside the virtual span drop out) as the line search's t = 1: project, SVD -> geodesic.
+template <class T> void tSCFIrrepAcceleratorGDM<T>::SetDirection(const BlockTangent& x)
+{
+    if (!itsActive) return;
+    const mat_t<T> d = blazem::ctrans(itsScvirPC)*x.As<T>();
+    itsSH = itsScvirPC*d;
+    blazem::svd(itsSH,itsSU,itsSs,itsSVt);
+    itsHaveDir=true;
+}
+// A block on its own: the diagonal-model steepest-descent step, t* = <g,Pg>/<Pg,P^-1 Pg> (= 1 for this pure diagonal model).
+template <class T> void tSCFIrrepAcceleratorGDM<T>::StepAlone()
+{
+    if (!itsActive) { itsSolo->Reset(); return; }   // passive: it diagonalizes (as Directions resets an all-passive space's model)
+    if (!itsSoloKeepsHistory) itsSolo->Reset();      // Joint: the solo model never carries history from step to step
+    BlockSpace sp({this});
+    itsSolo->Step(sp);
 }
 
 // BAIL-OUT (the RejectStep contract): the caller evaluated the step we proposed and it was NOT acceptable.
@@ -304,16 +381,23 @@ template <class T> bool tSCFIrrepAcceleratorGDM<T>::ComputeStep()
 // points (measured on MnO: the best of 12 backtracks still +14.5 Ha at t=2.4e-4, which is a DISCONTINUITY in
 // t, not a bad direction; doc/SymmetryUpgradePlan.md 7 step 7).  No trust radius can fix that, so we stop
 // pretending and declare EXHAUSTED -- arming itsForceDiag, which is what makes the caller's fallback safe.
-template <class T> bool tSCFIrrepAcceleratorGDM<T>::RejectStep()
+template <class T> bool tSCFIrrepAcceleratorGDM<T>::ShrinkTrust()
 {
-    itsHavePrev = false;                 // (1) the CG history produced a rejected direction -- restart it
+    itsHavePrev = false;                 // (1) the history produced a rejected direction -- every model restarts
     itsTrust   *= itsParams.TrustBackoff;// (2) and probe a smaller neighbourhood
     if (itsTrust < itsParams.TrustMin)
     {
         itsForceDiag = true;             // EXHAUSTED: Ready()/ComputeStep() now false => caller may fall back
         return false;
     }
-    return ComputeStep();                // rebuild (steepest descent, tighter trust); false => also exhausted
+    return true;
+}
+template <class T> bool tSCFIrrepAcceleratorGDM<T>::RejectStep()
+{
+    if (!ShrinkTrust()) return false;
+    if (!ComputeStep()) return false;    // rebuild the point (unchanged orbitals); false => also exhausted
+    StepAlone();                         // ShrinkTrust broke the history: the solo model restarts (-Pg, tighter trust)
+    return true;
 }
 
 // Orbitals at geodesic fraction t of the default step (subject to the trust radius).  With
@@ -324,11 +408,12 @@ template <class T> typename LASolver<T>::UUd_t tSCFIrrepAcceleratorGDM<T>::Orbit
     size_t n=itsCp.rows(), no=itsNocc, nv=n-no;
     if (no==0 || no>=n)   // PASSIVE (see ComputeStep): the diagonalization, at every t
     {
-        if (commit) itsCp = std::get<1>(itsPassiveStep);
+        if (commit) { itsCp = std::get<1>(itsPassiveStep); itsHavePrev=false; itsPrevPassive=true; }
         return itsPassiveStep;
     }
+    if (!itsHaveDir) throw std::logic_error("GDM OrbitalsAt: no direction for this point (the manager's ComputeDirection was not called)");
     rvec_t s=itsSs;
-    double frac = itsStdef*t;          // t is a fraction of the default (quadratic-model) step
+    double frac = t;                   // t is a fraction of the direction model's step
     // Trust radius: cap the largest principal rotation angle (cf. ComputeStep).
     double amax = (s.size()>0) ? blazem::max(s)*frac : 0.0;
     if (amax>itsTrust) frac *= itsTrust/amax;
@@ -360,8 +445,8 @@ template <class T> typename LASolver<T>::UUd_t tSCFIrrepAcceleratorGDM<T>::Orbit
     if (commit)
     {
         itsTrust = itsParams.Trust;   // an ACCEPTED step earns the full trust radius back (see RejectStep)
-        itsPGprev=itsSPGfull; itsDprev=itsSDfull; itsDenomPrev=itsSdenom; itsYprev=itsScoccPC;
-        itsUgeo=itsSU; itsVtgeo=itsSVt; itsSgeo=theta; itsHavePrev=true;
+        itsYprev=itsScoccPC; itsUgeo=itsSU; itsVtgeo=itsSVt; itsSgeo=theta;
+        itsHprev=itsSH; itsFracPrev=frac; itsHavePrev=true; itsPrevPassive=false;
         itsCp = Cnew;
     }
     mat_t<T> Uao = itsLASolver->BackTransform(Cnew);
@@ -371,14 +456,21 @@ template <class T> typename LASolver<T>::UUd_t tSCFIrrepAcceleratorGDM<T>::Orbit
 //----------------------------------------------------------------------------------------
 // Non-irrep (aggregate) code
 //
-SCFAcceleratorGDM::SCFAcceleratorGDM(const GDMParams& p) : itsParams(p), itsEn(0.0)
+SCFAcceleratorGDM::SCFAcceleratorGDM(const GDMParams& p, GDMParams::Partition part, GDM_ModelFactory models)
+    : itsParams(p), itsPartition(part), itsModelFactory(std::move(models)), itsEn(0.0)
 {
+    if (!itsModelFactory) throw std::invalid_argument("SCFAcceleratorGDM: no direction-model factory (the seam is not optional)");
+    auto probe=itsModelFactory();
+    if (!probe) throw std::invalid_argument("SCFAcceleratorGDM: the direction-model factory made a null model");
     // Cursor-relative, at its own construction (as DIIS): the builder opened the context; inert outside a run.
     report::Set("type",          "GDM");
     report::Set("engageBelowFD", p.EngageBelowFD);
     report::Set("trust",         p.Trust);
     report::Set("trustBackoff",  p.TrustBackoff);
     report::Set("trustMin",      p.TrustMin);
+    report::Set("direction",     probe->Name());
+    report::Set("partition",     part==GDMParams::Partition::Joint ? "Joint" : "PerBlock");
+    if (part==GDMParams::Partition::Joint) itsJointModel=std::move(probe);
 }
 SCFAcceleratorGDM::~SCFAcceleratorGDM() {}
 
@@ -388,8 +480,11 @@ template <class T> tSCFIrrepAccelerator<T>* SCFAcceleratorGDM::CreateT(const LAS
 {
     if (occ>0)
     {
-        auto* irrep=new tSCFIrrepAcceleratorGDM<T>(itsParams,las,qns,occ);
+        std::shared_ptr<GDM_DirectionModel> model(itsModelFactory());
+        if (!model) throw std::invalid_argument("SCFAcceleratorGDM: the direction-model factory made a null model");
+        auto* irrep=new tSCFIrrepAcceleratorGDM<T>(itsParams,las,qns,occ,model,itsPartition==GDMParams::Partition::PerBlock);
         itsIrreps.push_back(irrep);
+        itsBlockModels.push_back(std::move(model));
         return irrep;
     }
     return new tSCFIrrepAcceleratorNull<T>(las,qns);
@@ -406,22 +501,47 @@ double SCFAcceleratorGDM::GetError() const
     return e;
 }
 
+// The DIRECTION phase (every block has its gradient): each partition cell's model Steps over a view of its blocks.  A cell whose blocks
+// are all passive diagonalizes, so its model resets.
+void SCFAcceleratorGDM::ComputeDirection() {Directions();}
+void SCFAcceleratorGDM::Directions()
+{
+    if (itsPartition==GDMParams::Partition::Joint)
+    {
+        BlockSpace sp(itsIrreps);
+        if (sp.AnyActive()) itsJointModel->Step(sp); else itsJointModel->Reset();
+        return;
+    }
+    for (size_t k=0;k<itsIrreps.size();k++)
+    {
+        if (!itsIrreps[k]->Active()) { itsBlockModels[k]->Reset(); continue; }
+        BlockSpace sp({itsIrreps[k]});
+        itsBlockModels[k]->Step(sp);
+    }
+}
+
 // The direct-min driver runs only when EVERY irrep can take a geodesic step; if any is still seeding or
 // above EngageBelowFD, the iterator falls back to a stable MIXED fixed-point step instead.
 bool SCFAcceleratorGDM::RejectStep()
 {
     // Reject in EVERY irrep -- they all contributed to the step the caller rejected, and every one of them
     // must arm its own forced diagonalize if it is exhausted, or the fallback is unsafe for that block.
-    // Deliberately NOT short-circuited: `all &= k->RejectStep()` would skip the rest on the first false.
+    // Deliberately NOT short-circuited: `all &= k->ShrinkTrust()` would skip the rest on the first false.
     // A PASSIVE block (no occupied-virtual pair: its step is a diagonalization) took no geodesic, so it has nothing to shrink and
     // casts no vote -- it would otherwise "retry" forever and an all-passive composite would never fall back.  So: at least one
     // block that stepped (Active), and every one of those can retry.
     bool all=false;
     for (auto k:itsIrreps) if (k->Active()) all=true;
-    for (auto k:itsIrreps) if (k->Active()) { const bool retry=k->RejectStep(); all = all && retry; }
+    for (auto k:itsIrreps) if (k->Active()) { const bool retry=k->ShrinkTrust(); all = all && retry; }
     // A retry is offered only if EVERY irrep can still retry: the line search takes ONE t across all of
     // them, so a retry is only meaningful when they all still hold a usable direction.
-    return all;
+    if (!all) return false;
+    // The retry's directions: every model restarts (the shrink broke each block's history), so this is the diagonal-model
+    // steepest-descent step in every space, under the tighter trust radius.
+    for (auto& m:itsBlockModels) m->Reset();
+    if (itsJointModel) itsJointModel->Reset();
+    Directions();
+    return true;
 }
 
 bool SCFAcceleratorGDM::CanLineSearch() const

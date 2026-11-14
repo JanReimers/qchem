@@ -18,6 +18,24 @@ using json = nlohmann::json;
 namespace qchem::SCFAccelerators
 {
 
+//! THE ONE PLACE the GDM direction seam is wired (DIP: the manager demands a model factory, this chooses it from the user's
+//! vocabulary GDMParams::DirectionModel / BlockPartition).
+static SCFAccelerator* MakeGDM(const GDMParams& p)
+{
+    GDM_ModelFactory models;
+    switch (p.DirectionModel)
+    {
+        case GDMParams::Direction::PolakRibiereCG: models=[]{return std::unique_ptr<GDM_DirectionModel>(new PolakRibiereCG());}; break;
+        case GDMParams::Direction::LBFGS:
+        {
+            const size_t m=p.LBFGSDepth;
+            models=[m]{return std::unique_ptr<GDM_DirectionModel>(new LBFGS(m));};
+            break;
+        }
+    }
+    return new SCFAcceleratorGDM(p, p.BlockPartition, models);
+}
+
 SCFAccelerator* Factory(Type type,const nlohmann::json& js)
 {
     SCFAccelerator* acc=0;
@@ -38,7 +56,7 @@ SCFAccelerator* Factory(Type type,const nlohmann::json& js)
         {
             double EMax  = js.contains("EMax")  ? js["EMax"].template get<double>()  : 1e10;
             double Trust = js.contains("Trust") ? js["Trust"].template get<double>() : 0.1;
-            acc=new SCFAcceleratorGDM({.EngageBelowFD=EMax, .Trust=Trust});
+            acc=MakeGDM({.EngageBelowFD=EMax, .Trust=Trust});
             break;
         }
         case Type::Ladder:
@@ -63,7 +81,7 @@ SCFAccelerator* Factory(Type type,const nlohmann::json& js)
             }
             std::vector<std::unique_ptr<SCFAccelerator>> rungs;
             { report::Row r("rungs"); rungs.emplace_back(new SCFAcceleratorDIIS({.Nproj=Nproj, .EngageBelowFD=EMax, .SVTol=SVTol, .SVTolRel=SVTolRel})); }
-            { report::Row r("rungs"); rungs.emplace_back(new SCFAcceleratorGDM ({.EngageBelowFD=1e10, .Trust=Trust})); } //always steps once it is the active rung
+            { report::Row r("rungs"); rungs.emplace_back(MakeGDM({.EngageBelowFD=1e10, .Trust=Trust})); } //always steps once it is the active rung
             // "startOnGDM": the seed is a RESTORED state (a molecule's or an atom's exact resume): start on the GDM rung, as the solid
             // door's ladderStartOnGDM does, so DIIS does not step the restored density away (NaF, 2026-10-02).
             const size_t start = js.contains("startOnGDM") && js["startOnGDM"].template get<bool>() ? rungs.size()-1 : 0;
@@ -89,7 +107,7 @@ SCFAccelerator* Factory(Type type, const SolidAcceleratorOptions& o)
         case Type::Auto: throw std::invalid_argument("SCFAccelerators::Factory: Type::Auto must be resolved by the caller's policy first");
         case Type::Null: return new SCFAcceleratorNull();
         case Type::DIIS: return new SCFAcceleratorDIIS(o.diis);
-        case Type::GDM : return new SCFAcceleratorGDM (o.gdm);
+        case Type::GDM : return MakeGDM(o.gdm);
         case Type::Ladder:
         {
             // DIIS does the heavy lifting; GDM finishes once DIIS runs out of steam.  The hand-off watches
@@ -97,7 +115,7 @@ SCFAccelerator* Factory(Type type, const SolidAcceleratorOptions& o)
             // above the fit floor while E settles, so the residual never signals the switch.
             std::vector<std::unique_ptr<SCFAccelerator>> rungs;
             { report::Row r("rungs"); rungs.emplace_back(new SCFAcceleratorDIIS(o.diis)); }
-            { report::Row r("rungs"); rungs.emplace_back(new SCFAcceleratorGDM (o.ladderGdm)); }
+            { report::Row r("rungs"); rungs.emplace_back(MakeGDM(o.ladderGdm)); }
             const size_t start=o.ladderStartOnGDM ? rungs.size()-1 : 0;
             if (start>0) std::cout << "  *** SCF accelerator ladder: starting on rung " << start
                                    << " (GDM) -- the seed is a restored state ***" << std::endl;

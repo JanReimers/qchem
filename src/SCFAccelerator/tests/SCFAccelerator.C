@@ -31,6 +31,15 @@ import qchem.SCFAccelerator.Internal.SCFIrrepAcceleratorNull;   // rung 0 of the
 import qchem.LASolver;
 import qchem.Blaze;      // blazem::eigen (the passive block's diagonalization)
 import qchem.Symmetry;
+
+namespace
+{
+// The direction seam (GDMDirection) is injected: these tests drive GDM as it was before the seam, PR-CG per block.
+qchem::SCFAccelerators::GDM_ModelFactory PRCG()
+{ return []{return std::unique_ptr<qchem::SCFAccelerators::GDM_DirectionModel>(new qchem::SCFAccelerators::PolakRibiereCG());}; }
+constexpr auto PerBlock=qchem::SCFAccelerators::GDMParams::Partition::PerBlock;
+}
+
 using namespace qchem;
 using namespace qchem::SCFAccelerators;
 
@@ -102,7 +111,7 @@ struct Rig
 {
     GDMParams                    params{ .EngageBelowFD=1e30, .Trust=0.1, .TrustBackoff=0.25, .TrustMin=1e-4 };
     LASolver<double>*            las = LASolver<double>::Factory(qchem::Cholesky);
-    SCFAcceleratorGDM            acc{params};
+    SCFAcceleratorGDM            acc{params, PerBlock, PRCG()};
     tSCFIrrepAccelerator<double>* irrep=nullptr;
 
     rsmat_t F2=MakeFock2();   // the Fock the accelerator is CURRENTLY on (see MakeFock's note)
@@ -124,6 +133,7 @@ TEST(SCFAcceleratorGDM, RigHoldsALiveGeodesicStep)
     Rig r;
     EXPECT_TRUE(r.acc.CanLineSearch()) << "the [F,D] gate should be open (EngageBelowFD=1e30)";
     EXPECT_TRUE(r.irrep->ComputeStep()) << "a seeded GDM must offer a step";
+    r.acc.ComputeDirection();
     // ...and the step must be REAL: on a Fock the orbitals do not diagonalize, the band energy
     // must actually move.  Without this the whole file could pass on a zero gradient.
     auto [U0,Cp0,e0] = r.irrep->OrbitalsAt(0.0,false);
@@ -139,17 +149,19 @@ TEST(SCFAcceleratorGDM, AFoldedDoubletEngagesAndStepsLikeItsPolarizedTwin)
 {
     Rig twin;
     ASSERT_TRUE(twin.irrep->ComputeStep());
+    twin.acc.ComputeDirection();
 
     GDMParams params{ .EngageBelowFD=1e30, .Trust=0.1, .TrustBackoff=0.25, .TrustMin=1e-4 };
     std::unique_ptr<LASolver<double>> las(LASolver<double>::Factory(qchem::Cholesky));
     las->SetBasisOverlap(Identity(N));
-    SCFAcceleratorGDM acc{params};
+    SCFAcceleratorGDM acc{params, PerBlock, PRCG()};
     auto* irrep = acc.Create(las.get(), Irrep(), (int)(2*NOCC));
     auto Fold=[](rsmat_t D){ rsmat_t R(N); for (size_t i=0;i<N;i++) for (size_t j=0;j<=i;j++) R(i,j)=2.0*D(i,j); return R; };
     irrep->UseFD(MakeFock(), Fold(MakeDPrime(rmat_t(Identity(N)))));
     auto [U,Up,e] = irrep->NextOrbitals();
     irrep->UseFD(MakeFock2(), Fold(MakeDPrime(Up)));
     ASSERT_TRUE(irrep->ComputeStep()) << "a folded doublet must not be declined";
+    acc.ComputeDirection();
 
     auto [U1,Cp1,e1] = irrep->OrbitalsAt(1.0,false);
     auto [Ut,Cpt,et] = twin.irrep->OrbitalsAt(1.0,false);
@@ -164,17 +176,19 @@ TEST(SCFAcceleratorGDM, TheBlockCountIsReadOffTheDensityNotTheReservoir)
 {
     Rig own;
     ASSERT_TRUE(own.irrep->ComputeStep());
+    own.acc.ComputeDirection();
 
     GDMParams params{ .EngageBelowFD=1e30, .Trust=0.1, .TrustBackoff=0.25, .TrustMin=1e-4 };
     std::unique_ptr<LASolver<double>> las(LASolver<double>::Factory(qchem::Cholesky));
     las->SetBasisOverlap(Identity(N));
-    SCFAcceleratorGDM acc{params};
+    SCFAcceleratorGDM acc{params, PerBlock, PRCG()};
     auto* irrep = acc.Create(las.get(), Irrep(), (int)(5*NOCC));   // the reservoir's count, > N orbitals
     irrep->UseFD(MakeFock(), MakeDPrime(rmat_t(Identity(N))));
     auto [U,Up,e] = irrep->NextOrbitals();
     irrep->UseFD(MakeFock2(), MakeDPrime(Up));
     EXPECT_TRUE(acc.Engageable());
     ASSERT_TRUE(irrep->ComputeStep()) << "a block holding NOCC of a larger reservoir's electrons must not be declined";
+    acc.ComputeDirection();
     auto [U1,Cp1,e1] = irrep->OrbitalsAt(1.0,false);
     auto [Uo,Cpo,eo] = own.irrep->OrbitalsAt(1.0,false);
     for (size_t i=0;i<N;i++) for (size_t j=0;j<N;j++) EXPECT_NEAR(Cp1(i,j),Cpo(i,j),1e-12);
@@ -196,13 +210,14 @@ TEST(SCFAcceleratorGDM, AnEmptyBlockIsPassiveAndDoesNotVetoTheStep)
     EXPECT_TRUE(r.acc.CanLineSearch()) << "an empty block must not veto the live block's geodesic";
     ASSERT_TRUE(empty->ComputeStep());
     ASSERT_TRUE(r.irrep->ComputeStep());
+    r.acc.ComputeDirection();
     auto [U,Cp,e] = empty->OrbitalsAt(0.5,false);
     rvec_t ev; rmat_t R; blazem::eigen(MakeFock2(), ev, R);
     for (size_t i=0;i<N;i++) EXPECT_NEAR(e[i], ev[i], 1e-12) << "the passive step is F' diagonalized";
     EXPECT_TRUE(r.acc.RejectStep()) << "the live block still holds a direction to shrink";
 
     GDMParams params{ .EngageBelowFD=1e30, .Trust=0.1, .TrustBackoff=0.25, .TrustMin=1e-4 };
-    SCFAcceleratorGDM lone{params};
+    SCFAcceleratorGDM lone{params, PerBlock, PRCG()};
     auto* only = lone.Create(las.get(), Irrep(), (int)NOCC);
     only->UseFD(MakeFock(), rsmat_t(N));
     (void)only->NextOrbitals();
@@ -218,7 +233,7 @@ TEST(SCFAcceleratorGDM, AMomOccupationStillDeclines)
     GDMParams params{ .EngageBelowFD=1e30, .Trust=0.1, .TrustBackoff=0.25, .TrustMin=1e-4 };
     std::unique_ptr<LASolver<double>> las(LASolver<double>::Factory(qchem::Cholesky));
     las->SetBasisOverlap(Identity(N));
-    SCFAcceleratorGDM acc{params};
+    SCFAcceleratorGDM acc{params, PerBlock, PRCG()};
     auto* irrep = acc.Create(las.get(), Irrep(), (int)NOCC);
     irrep->UseFD(MakeFock(), MakeDPrime(rmat_t(Identity(N))));
     auto [U,Up,e] = irrep->NextOrbitals();
@@ -284,6 +299,7 @@ TEST(SCFAcceleratorGDM, AnAcceptedStepRestoresTheTrustRadius)
     auto [U0,Up0,e0] = r.irrep->NextOrbitals();            // clear the forced diagonalize
     r.irrep->UseFD(r.F2, MakeDPrime(Up0));
     ASSERT_TRUE(r.irrep->ComputeStep());
+    r.acc.ComputeDirection();
     r.irrep->OrbitalsAt(1.0,/*commit*/true);               // an ACCEPTED step
     ASSERT_TRUE(r.irrep->ComputeStep());
 
@@ -311,6 +327,7 @@ TEST(SCFAcceleratorGDM, TheGeodesicStepDescendsTheBandEnergy)
 {
     Rig r;
     ASSERT_TRUE(r.irrep->ComputeStep());
+    r.acc.ComputeDirection();
 
     auto [U0,Cp0,e0] = r.irrep->OrbitalsAt(0.0,/*commit*/false);   // t=0 IS the pre-step point
     const double E0=BandEnergy(Cp0,r.F2);
@@ -327,6 +344,7 @@ TEST(SCFAcceleratorGDM, TheModelStepStillDescendsOnAWellGappedProblem)
 {
     Rig r;
     ASSERT_TRUE(r.irrep->ComputeStep());
+    r.acc.ComputeDirection();
     auto [U0,Cp0,e0] = r.irrep->OrbitalsAt(0.0,false);
     auto [U1,Cp1,e1] = r.irrep->OrbitalsAt(1.0,false);
     EXPECT_LT(BandEnergy(Cp1,r.F2), BandEnergy(Cp0,r.F2))
@@ -359,7 +377,7 @@ TEST(SCFAcceleratorGDM, ASmearedDensityIsNotEngageable)
     GDMParams params{ .EngageBelowFD=1e30, .Trust=0.1, .TrustBackoff=0.25, .TrustMin=1e-4 };
     LASolver<double>* las = LASolver<double>::Factory(qchem::Cholesky);
     las->SetBasisOverlap(Identity(N));
-    SCFAcceleratorGDM acc{params};
+    SCFAcceleratorGDM acc{params, PerBlock, PRCG()};
     auto* irrep = acc.Create(las, Irrep(), (int)NOCC);
 
     EXPECT_TRUE(acc.Engageable()) << "optimistically true before any UseFD (nothing is known yet)";
@@ -394,7 +412,7 @@ struct CrossedRig
     rsmat_t Fx=MakeCrossedFock();
     explicit CrossedRig(int maxRepicks)
     : params{ .EngageBelowFD=1e30, .Trust=0.1, .TrustBackoff=0.25, .TrustMin=1e-4, .AufbauTol=1e-5, .AufbauMaxRepicks=maxRepicks }   // the re-pick is OFF by default
-    , acc{params}
+    , acc{params, PerBlock, PRCG()}
     {
         las->SetBasisOverlap(Identity(N));
         irrep = acc.Create(las, Irrep(), (int)NOCC);
@@ -413,6 +431,7 @@ TEST(SCFAcceleratorGDM, ACrossedFrontierIsRepickedByAufbau)
     ASSERT_NE(r.gdm, nullptr);
     ASSERT_TRUE(r.irrep->ComputeStep());
     EXPECT_EQ(r.gdm->Repicks(), 1) << "a virtual 1.3 Ha below an occupied level of the same block must be re-picked";
+    r.acc.ComputeDirection();
     // The block the step starts from (t=0) is now the lowest-energy pair: band energy ~ -2.0 + -0.5.
     auto [U0,Cp0,e0] = r.irrep->OrbitalsAt(0.0,false);
     EXPECT_NEAR(BandEnergy(Cp0,r.Fx), -2.5, 1e-2) << "the re-picked block is {-2.0, -0.5}, not the held {-2.0, +0.8}";
@@ -425,6 +444,7 @@ TEST(SCFAcceleratorGDM, TheRepickCapLeavesTheBlockAlone)
 {
     CrossedRig r(0);   // AufbauMaxRepicks=0: "no integer aufbau solution" already declared
     ASSERT_TRUE(r.irrep->ComputeStep());
+    r.acc.ComputeDirection();
     auto [U0,Cp0,e0] = r.irrep->OrbitalsAt(0.0,false);
     EXPECT_NEAR(BandEnergy(Cp0,r.Fx), -1.2, 1e-2) << "past the cap the held (non-aufbau) block is kept";
 }
@@ -434,7 +454,7 @@ TEST(SCFAcceleratorLadder, HandOffIsVetoedAndRetreatsOnANonEngageableRung)
     std::vector<std::unique_ptr<SCFAccelerator>> rungs;
     rungs.emplace_back(new SCFAcceleratorNull);
     rungs.emplace_back(new SCFAcceleratorGDM(
-        GDMParams{ .EngageBelowFD=1e30, .Trust=0.1, .TrustBackoff=0.25, .TrustMin=1e-4 }));
+        GDMParams{ .EngageBelowFD=1e30, .Trust=0.1, .TrustBackoff=0.25, .TrustMin=1e-4 }, PerBlock, PRCG()));
     SCFAcceleratorLadder lad(std::move(rungs), /*ethresh*/1e-8, /*stall*/5, /*floor*/1e-8,
                                       /*switchat*/1e-3, ScheduleSignal::EnergyChange);
     LASolver<double>* las = LASolver<double>::Factory(qchem::Cholesky);
