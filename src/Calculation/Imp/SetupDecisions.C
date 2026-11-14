@@ -38,6 +38,9 @@ SCFAccelerators::AcceleratorParams ResolveAcceleratorParams(const AcceleratorOpt
         if (g.pcFloor)       o.PCFloor=*g.pcFloor;
         if (g.aufbauTol)     o.AufbauTol=*g.aufbauTol;
         if (g.aufbauMaxRepicks) o.AufbauMaxRepicks=*g.aufbauMaxRepicks;
+        if (g.direction)     o.DirectionModel=*g.direction;
+        if (g.partition)     o.BlockPartition=*g.partition;
+        if (g.lbfgsDepth)    o.LBFGSDepth=*g.lbfgsDepth;
     };
     // A stated knob lands on the kind's default, or on a value-initialized record where the kind left that part of the chain unstated.
     auto at=[](auto& opt) -> auto& { if (!opt) opt.emplace(); return *opt; };
@@ -46,7 +49,8 @@ SCFAccelerators::AcceleratorParams ResolveAcceleratorParams(const AcceleratorOpt
     if (acc.diis.svTol)         at(p.diis).SVTol=*acc.diis.svTol;
     if (acc.diis.svTolRel)      at(p.diis).SVTolRel=*acc.diis.svTolRel;
     auto anyStated=[](const AcceleratorOptions::GDM& g)
-    { return g.engageBelowFD || g.trust || g.trustBackoff || g.trustMin || g.pcFloor || g.aufbauTol || g.aufbauMaxRepicks; };
+    { return g.engageBelowFD || g.trust || g.trustBackoff || g.trustMin || g.pcFloor || g.aufbauTol || g.aufbauMaxRepicks
+             || g.direction || g.partition || g.lbfgsDepth; };
     if (p.gdm       || anyStated(acc.gdm))        gdm(acc.gdm, at(p.gdm));
     if (p.ladderGdm || anyStated(acc.ladder.gdm)) gdm(acc.ladder.gdm, at(p.ladderGdm));
     if (acc.ladder.eThresh)  p.ladderEThresh=*acc.ladder.eThresh;

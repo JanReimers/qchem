@@ -122,6 +122,11 @@ public:
     // Should the SCF iterator run its direct-minimization loop (geodesic line search, no
     // density mixing)?  True for a GDM-style minimizer; the ladder reports its active rung's.
     virtual bool WantsLineSearch() const {return false;}
+    //! \brief The direct-min loop's SECOND phase: every block's \c ComputeStep() has built its gradient; now choose the search
+    //! direction(s) and hand each block its part, so the line search can call \c OrbitalsAt.  A direction may span blocks (GDM's
+    //! Joint partition), which is why it is the manager's call, made once all the blocks' gradients exist.  Default: nothing (a
+    //! non-minimizer never line-searches); the ladder forwards to its active rung.
+    virtual void ComputeDirection() {}
     //! MAY this accelerator ever run the direct-min loop in this run (any rung of a ladder, not only the active one)?  Asked once,
     //! when the iterator lays out its trace: a run that may line-search shows the line search's t column.  Default false.
     virtual bool MayLineSearch() const {return WantsLineSearch();}
@@ -261,6 +266,15 @@ struct GDMParams
     //! degenerate pair that crosses back after every swap -- the ground state is then fractional, i.e. needs
     //! smearing) and stops re-picking, loudly.
     int    AufbauMaxRepicks=8;
+    //! THE SEARCH DIRECTION (lane A, 2026-11-13; qchem.SCFAccelerator.Internal.GDMDirection).  Two INDEPENDENT choices:
+    //! the MODEL that turns gradients into a direction, and the PARTITION of the blocks into spaces (one model per space).
+    //! PolakRibiereCG x PerBlock is GDM as it was; LBFGS x Joint learns the curvature across the spin/irrep blocks with ONE
+    //! step length (the Mn-O dimer: per-block CG 2-cycled in the minority spin and pinned the shared t, OpenWork §3).
+    enum class Direction { PolakRibiereCG, LBFGS };
+    enum class Partition { PerBlock, Joint };
+    Direction DirectionModel=Direction::PolakRibiereCG;
+    Partition BlockPartition=Partition::PerBlock;
+    size_t    LBFGSDepth=8;   //!< stored (s,y) pairs (LBFGS only)
 };
 
 //! Which convergence signal drives the TAIL hand-off (see the design notes above + doc/SCFStrategyPlan.md).

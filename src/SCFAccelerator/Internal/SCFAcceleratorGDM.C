@@ -20,6 +20,7 @@
 export module qchem.SCFAccelerator.Internal.SCFAcceleratorGDM;
 import std.compat;
 export import qchem.SCFAccelerator;
+export import qchem.SCFAccelerator.Internal.GDMDirection;
 
 export namespace qchem::SCFAccelerators
 {
@@ -41,6 +42,18 @@ public:
     virtual bool   Active()     const=0;   //!< contributing to the current step (the Nactive display)
     virtual bool   SawADensity() const=0;  //!< the last UseFD read [F',D'] against a density (orbitals held or D' != 0), not the zero placeholder
     virtual bool   RejectStep()      =0;   //!< bail-out (same final overrider as tSCFIrrepAccelerator's)
+    //! The tangent face (GDMDirection): what the manager's spaces ask of one block, AFTER its ComputeStep built the gradient.
+    //! Every BlockTangent is ambient (n x nocc) at the block's current point; a passive block's is empty.
+    virtual bool         Continues() const=0;                              //!< committed its last direction, history unbroken
+    virtual BlockTangent Gradient() const=0;
+    virtual BlockTangent PreconditionedGradient() const=0;
+    virtual BlockTangent Precondition(const BlockTangent&) const=0;
+    virtual double       ModelCurvature(const BlockTangent&) const=0;
+    virtual BlockTangent Transport(const BlockTangent&) const=0;
+    virtual BlockTangent LastStep() const=0;
+    virtual void         SetDirection(const BlockTangent&)=0;
+    //! RejectStep's per-block half: break the history and shrink the trust radius; false = EXHAUSTED (a diagonalize is armed).
+    virtual bool         ShrinkTrust()=0;
 };
 
 template <class T> class tSCFIrrepAcceleratorGDM
@@ -48,7 +61,12 @@ template <class T> class tSCFIrrepAcceleratorGDM
     , public virtual GDM_Block
 {
 public:
-    tSCFIrrepAcceleratorGDM(const GDMParams&,const LASolver<T>*,const Irrep&,int occ);
+    //! \a solo is the direction model this block steps with when it steps ALONE (a fixed-point step, a block-local retry): under
+    //! the PerBlock partition it is the very model the manager steps this block's space with, so the history runs on unbroken
+    //! across both kinds of step (\a soloKeepsHistory); under Joint it serves solo steps only, restarts for each, and breaks the
+    //! history after it (the joint model cannot follow one block's lone step).  Demanded, never null (the manager's factory wires it).
+    tSCFIrrepAcceleratorGDM(const GDMParams&,const LASolver<T>*,const Irrep&,int occ,
+                            std::shared_ptr<GDM_DirectionModel> solo, bool soloKeepsHistory);
     virtual ~tSCFIrrepAcceleratorGDM();
 
     virtual void UseFD(const hmat_t<T>& F, const hmat_t<T>& DPrime);
@@ -57,7 +75,7 @@ public:
     //! forced or declined step); nothing when \c ComputeStep built one, which \c SelfStep then takes at full length.
     virtual std::optional<hmat_t<T>> DiagonalisingFock();
     virtual void AdoptDiagonalised(const typename LASolver<T>::UUd_t&);
-    virtual typename LASolver<T>::UUd_t SelfStep() {return OrbitalsAt(1.0,true);}
+    virtual typename LASolver<T>::UUd_t SelfStep();   //the full step on this block's solo model (see the definition)
     // Direct-minimization line-search hooks (see the base interface):
     //   ComputeStep() does gradient -> CG direction -> geodesic SVD (no orbital change), and
     //     returns false in the seed/diagonalize case (the caller should diagonalize);
@@ -65,9 +83,8 @@ public:
     // NextOrbitals() == ComputeStep() ? OrbitalsAt(default_t,true) : diagonalize.
     virtual bool ComputeStep();
     virtual typename LASolver<T>::UUd_t OrbitalsAt(double t, bool commit);
-    //! Bail-out callback (see the base contract): drop the CG history, shrink the trust radius, rebuild a
-    //! steepest-descent direction, and report whether a retry is worth it.  false => EXHAUSTED, and this
-    //! object has armed itsForceDiag so ComputeStep()/Ready() go false and the caller's fallback is safe.
+    //! Bail-out callback (see the base contract), for a block driven ALONE: ShrinkTrust, then a fresh steepest-descent step
+    //! of its own.  The manager's RejectStep does the same for every block and asks its models for the new directions.
     virtual bool RejectStep();
 private:
     // The GDM_Block scalar face (private overrides; the manager calls through GDM_Block*).
@@ -89,8 +106,20 @@ private:
     virtual bool Engageable() const { return itsIdempotent && itsBlockOccupied; }
     virtual bool Active()     const { return itsActive; }
     virtual bool SawADensity() const { return itsSawADensity; }
+    virtual bool         Continues() const;
+    virtual BlockTangent Gradient() const;
+    virtual BlockTangent PreconditionedGradient() const;
+    virtual BlockTangent Precondition(const BlockTangent&) const;
+    virtual double       ModelCurvature(const BlockTangent&) const;
+    virtual BlockTangent Transport(const BlockTangent&) const;
+    virtual BlockTangent LastStep() const;
+    virtual void         SetDirection(const BlockTangent&);
+    virtual bool         ShrinkTrust();
+    void                 StepAlone();   //this block's direction from its solo model over a one-block space (no manager in the loop)
 
     GDMParams               itsParams;
+    std::shared_ptr<GDM_DirectionModel> itsSolo;   //see the constructor
+    bool                    itsSoloKeepsHistory;
     const LASolver<T>*      itsLASolver;
     Irrep                   itsIrrep;
     size_t                  itsCap=1;   //level capacity g read off D' (2 unpolarized folded doublet, else 1)
@@ -127,21 +156,28 @@ public:
     int Repicks() const {return itsRepicks;}
 private:
 
-    // Conjugate-gradient state (Polak-Ribiere + parallel transport on the manifold).
+    // The LAST COMMITTED geodesic: what Transport and LastStep carry vectors along (the direction model's history lives in the
+    // model; only the geometry of the step it took lives here).  itsHavePrev = a geodesic was committed from a direction the
+    // manager handed us, and no diagonalize / re-pick / rejection has broken the chain since.
     bool     itsHavePrev=false;
-    mat_t<T> itsPGprev, itsDprev; //prev preconditioned gradient & search direction (full tangents at itsYprev)
     mat_t<T> itsYprev;            //prev pseudo-canonical occupied orbitals (start of last geodesic)
     mat_t<T> itsUgeo, itsVtgeo;   //SVD factors of last geodesic tangent (H = Ugeo diag Vtgeo)
     rvec_t   itsSgeo;             //last geodesic angles (singular values * step length)
-    double   itsDenomPrev=0.0;    //Re<G_old, P G_old> for the Polak-Ribiere denominator
+    mat_t<T> itsHprev;            //the last committed tangent, projected (ambient at itsYprev), BEFORE the step fraction
+    double   itsFracPrev=0.0;     //the fraction of it committed (line-search t after the trust cap)
+    bool     itsPrevPassive=false; //the last committed step was a PASSIVE one (so a passive block Continues: nothing to carry)
 
-    // Step state cached by ComputeStep() and consumed by OrbitalsAt().
+    // The CURRENT point, built by ComputeStep() (the gradient phase): pseudo-canonical frame, gradient, transport.
     mat_t<T> itsScoccPC, itsScvirPC; //pseudo-canonical occupied/virtual orbitals
-    mat_t<T> itsSU, itsSVt;          //SVD factors of the tangent H = itsSU diag(itsSs) itsSVt
-    rvec_t   itsSs, itsSeo, itsSev;  //singular values; pc occupied/virtual orbital energies
-    mat_t<T> itsSPGfull, itsSDfull;  //full tangents for the CG history
-    double   itsSdenom=0.0;          //Re<G,PG> for this step
-    double   itsStdef=1.0;           //default (diagonal quadratic-model) step length
+    rvec_t   itsSeo, itsSev;         //pc occupied/virtual orbital energies
+    mat_t<T> itsSRo;                 //occupied rotation into this point's pc frame (the transport's right factor)
+    mat_t<T> itsSg, itsSPG;          //compact (nv x no) gradient and preconditioned gradient
+    mat_t<T> itsSTr;                 //transport operator from the last point (valid when itsHavePrev)
+    // The DIRECTION handed in by SetDirection, consumed by OrbitalsAt.
+    bool     itsHaveDir=false;
+    mat_t<T> itsSH;                  //the projected tangent H (ambient), t = 1 of the line search
+    mat_t<T> itsSU, itsSVt;          //its SVD H = itsSU diag(itsSs) itsSVt
+    rvec_t   itsSs;
 };
 
 //! The GDM MANAGER -- non-template (doc/RealComplexPlan.md §6): "no global coupling, each irrep steps
@@ -150,7 +186,10 @@ private:
 class SCFAcceleratorGDM : public virtual SCFAccelerator
 {
 public:
-    SCFAcceleratorGDM(const GDMParams&);
+    //! The DIRECTION is injected (DIP): a model FACTORY, because the PerBlock partition needs one model per block.  No default,
+    //! no null -- the factory (qchem.SCFAccelerator.Factory) is the one place that chooses it.  GDMParams::DirectionModel /
+    //! BlockPartition are the user's vocabulary that factory reads; this constructor takes the partition explicitly.
+    SCFAcceleratorGDM(const GDMParams&, GDMParams::Partition, GDM_ModelFactory);
     ~SCFAcceleratorGDM();
     virtual tSCFIrrepAccelerator<double>* Create(const LASolver<double>*,const Irrep&, int occ);
     virtual tSCFIrrepAccelerator<dcmplx>* Create(const LASolver<dcmplx>*,const Irrep&, int occ);
@@ -168,12 +207,22 @@ public:
     //! usable direction.  One exhausted irrep exhausts the whole accelerator (and each irrep has armed its
     //! own forced diagonalize, so the caller's fallback is safe for all of them).
     virtual bool   RejectStep();
+    //! The direction phase: build the spaces over the blocks per the partition (once, on first use: the block set is fixed by
+    //! then), and let each space's model Step.  Passive blocks belong to no space (they diagonalize).
+    virtual void   ComputeDirection();
 private:
     template <class T> tSCFIrrepAccelerator<T>* CreateT(const LASolver<T>*,const Irrep&, int occ);
+    void           Directions();          //every model Steps over its space (fresh after a reset)
 
     GDMParams itsParams;
+    GDMParams::Partition itsPartition;
+    GDM_ModelFactory     itsModelFactory;
     std::vector<GDM_Block*> itsIrreps;   // the scalar aggregation face -- children may differ in T
     double itsEn;
+    // The models.  One per block, shared with that block (its solo model, see the block's constructor): under PerBlock these ARE the
+    // partition's models.  Under Joint one more model steps the space over every block.  Spaces are cheap views, built per use.
+    std::vector<std::shared_ptr<GDM_DirectionModel>> itsBlockModels;   // parallel to itsIrreps
+    std::unique_ptr<GDM_DirectionModel>              itsJointModel;    // Joint only
 };
 
 using SCFIrrepAcceleratorGDM  = tSCFIrrepAcceleratorGDM<double>;  using cSCFIrrepAcceleratorGDM = tSCFIrrepAcceleratorGDM<dcmplx>;

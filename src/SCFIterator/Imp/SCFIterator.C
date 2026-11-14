@@ -1135,6 +1135,9 @@ template <class T> typename tSCFIterator<T>::cd_t tSCFIterator<T>::DirectMinStep
         }
         return mixedStep("no geodesic step (seed, or [F,D] above the engage threshold)");
     }
+    // The DIRECTION phase: every block built its gradient above; a direction may span blocks (GDM's Joint partition), so the
+    // accelerator chooses it now, once all of them exist, and hands each block its part (qchem.SCFAccelerator.Internal.GDMDirection).
+    itsAccelerator->ComputeDirection();
 
     // THE LINE-SEARCH REFERENCE MUST BE MEASURED IN THE TRIALS' OWN OCCUPATION CONVENTION.
     // \a Ecur is the PREVIOUS iteration's energy, and that iteration may have filled by a different rule --

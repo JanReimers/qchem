@@ -130,6 +130,7 @@ public:
     virtual bool   CanLineSearch() const;   //delegates to the active rung's readiness
     virtual bool   RetreatedOffDirectMin() const {return itsRetreatedOffDirectMin;}
     virtual double DirectMinEngageGate() const {return Active()->DirectMinEngageGate();}   //the live rung's gate
+    virtual void   ComputeDirection();      //the direction phase belongs to the active rung
     //! Bail-out: the ACTIVE rung proposed the step, so it is the one that must degrade or declare itself
     //! exhausted.  A rung that cannot retry leaves ITSELF forced-to-diagonalize; the ladder does not hand
     //! off on a rejected step (a hand-off is an ENERGY-progress decision, made in SetEnergy, not a
