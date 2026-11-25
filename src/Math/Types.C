@@ -1,10 +1,10 @@
 // File: Types.C  Some common types used everywhere in the code
 module;
-#include <blaze/Math.h>
 #include <complex>
 #include <ranges>
 #include <type_traits>
 export module qchem.Types;
+import qchem.Blaze.Core;   // Blaze has ONE owner (BlazeCore.C); the aliases below name its exported types
 export import qchem.Vector3D;
 export import qchem.Matrix3D;   // fixed 3x3 (brings Vector3D too)
 export import qchem.Matrix2D;   // brings in Vector2D too (fixed 2x2 / 2-vector)
@@ -22,15 +22,15 @@ template <typename T> using vec3_t = qchem::Vector3D<T>;
 template <typename T> using mat3d_t = qchem::Matrix3D<T>;
 template <typename T> using vec2_t = qchem::Vector2D<T>;
 template <typename T> using mat2d_t = qchem::Matrix2D<T>;
-template <typename T> using  mat_t = blaze::DynamicMatrix<T,blaze::columnMajor>;
+template <typename T> using  mat_t = blaze::DynamicMatrix<T,qchem::blazeflags::columnMajor>;
 template <typename T> using smat_t = blaze::SymmetricMatrix<mat_t<T>>;
 template <typename T> using hmat_t = std::conditional_t<
     std::is_floating_point_v<T>,
     blaze::SymmetricMatrix<mat_t<T>>,
     blaze::HermitianMatrix<mat_t<T>>>;
 template <typename T> using  vec_t = blaze::DynamicVector<T>;
-template <typename T> using  row_t = blaze::DynamicVector<T,blaze::rowVector>;
-template <typename T> using  col_t = blaze::DynamicVector<T,blaze::columnVector>;
+template <typename T> using  row_t = blaze::DynamicVector<T,qchem::blazeflags::rowVector>;
+template <typename T> using  col_t = blaze::DynamicVector<T,qchem::blazeflags::columnVector>;
 template <typename T> using vec3vec_t = vec_t<vec3_t<T>>;
 template <typename T> using vec3mat_t = mat_t<vec3_t<T>>;
 

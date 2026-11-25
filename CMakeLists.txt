@@ -40,7 +40,8 @@ endif()
 # so it stays off the link line.
 include(CheckCXXCompilerFlag)
 check_cxx_compiler_flag(-fno-modules-reduced-bmi QCHEM_CXX_HAS_NO_REDUCED_BMI)
-if(QCHEM_CXX_HAS_NO_REDUCED_BMI)
+option(QCHEM_FULL_BMI "spike: write full BMIs (OFF = clang 23's reduced default)" ON)
+if(QCHEM_CXX_HAS_NO_REDUCED_BMI AND QCHEM_FULL_BMI)
     add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-fno-modules-reduced-bmi>)
 endif()
 # The Python bindings are a shared module, so every object linked into it is position independent: QCHEM_PYBIND implies PIC
