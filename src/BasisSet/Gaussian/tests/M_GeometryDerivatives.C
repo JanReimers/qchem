@@ -24,6 +24,7 @@
 #include "forward.H"
 import qchem.StructureData;
 import qchem.BasisSet.IrrepBasisSet;
+import qchem.BasisSet.PointSetPullback;                   // the δ XC quadrature derivative face (and its GGA sibling)
 import qchem.BasisSet.Orbital_1E_IBS;
 import qchem.BasisSet.Orbital_HF_IBS;                     // the ERI4 contractions + their pullbacks (the HF pieces)
 import qchem.BasisSet.Orbital_DFT_IBS;                    // Repulsion3C + the Coulomb-fit faces (the Dunlap pieces)
@@ -323,6 +324,75 @@ TEST(GeometryDerivatives, PG_CartsJetsAreTheFiniteDifferenceInTheAtomPositionsWi
             EXPECT_NEAR(C(F[A],k), sumFD, 1e-7*std::max(1.0,std::fabs(sumFD))) << "pullback owner " << owner << " atom " << A << " axis " << k;
         }
     }
+}
+
+// GATE 3b, PG_Cart's GGA point-set pullback (stage 5b, lane S 2026-11-27): E = Σ_q [c_q ρ(r_q) + b_q·∇ρ(r_q)], ρ = φᵀDφ and ∇ρ = 2 Σ_i (Dφ)_i ∇φ_i
+// (Gradient(r), itself FD-gated by GATE 2), against central differences: `gradient` with the ATOMS moved and the points held, `perPoint`
+// with ONE point moved, `moment` with every position (atoms and points) strained, x -> (1+ε)x.  Points off-axis near each atom and one far.
+// Step h = 1e-5, gate 1e-7 (relative above 1), as GATE 3.  And b = 0 is MakePointSetPullback bit for bit.
+TEST(GeometryDerivatives, PG_CartsGGAPointSetPullbackIsTheFiniteDifferenceOfItsEnergy)
+{
+    const auto h2o=Water();
+    const auto R=Sites(*h2o);
+    const auto ibs=Dzvp(h2o.get());
+    const BasisSet::PointSetPullback<double>& face=*ibs;
+    ASSERT_TRUE(face.CanPointSetPullbackGGA());
+    const size_t n=ibs->GetNumFunctions();
+    rmat_t D(n,n); std::mt19937 rng(5); std::uniform_real_distribution<double> U(-0.5,0.5);
+    for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++) D(i,j)=D(j,i)=U(rng);
+    std::vector<rvec3_t> pv;
+    for (const rvec3_t& r : R) for (const rvec3_t& off : {rvec3_t(0.21,-0.17,0.09), rvec3_t(-0.5,0.45,0.35)}) pv.push_back(r+off);
+    pv.push_back(rvec3_t(1.9,-1.4,1.6));
+    rvec3vec_t pts(pv.size()); for (size_t q=0;q<pv.size();q++) pts[q]=pv[q];
+    rvec_t c(pts.size()); rvec3vec_t b(pts.size());
+    for (size_t q=0;q<pts.size();q++) { c[q]=U(rng); b[q]=rvec3_t(U(rng),U(rng),U(rng)); }
+    const auto energy=[&](const std::vector<rvec3_t>& Rs, const rvec3vec_t& P)
+    {
+        std::shared_ptr<Structure> st=h2o->Clone(); st->MoveSites(Rs);
+        const auto blk=Dzvp(st.get());
+        double E=0.0;
+        for (size_t q=0;q<P.size();q++)
+        {
+            const rvec_t phi=(*blk)(P[q]); const rvec3vec_t G=blk->Gradient(P[q]);
+            double rho=0.0; rvec3_t grho(0,0,0);
+            for (size_t i=0;i<n;i++) { double z=0.0; for (size_t j=0;j<n;j++) z+=D(i,j)*phi[j]; rho+=phi[i]*z; grho+=(2.0*z)*G[i]; }
+            E+=c[q]*rho+b[q]*grho;
+        }
+        return E;
+    };
+    const auto res=face.MakePointSetPullbackGGA(pts, c, b, D, h2o.get());
+    ASSERT_TRUE(res) << res.Error().why;
+    const double h=1e-5;
+    for (size_t A=0;A<R.size();A++) for (int k=0;k<3;k++)
+    {
+        auto Rp=R, Rm=R; C(Rp[A],k)+=h; C(Rm[A],k)-=h;
+        const double fd=(energy(Rp,pts)-energy(Rm,pts))/(2*h);
+        EXPECT_NEAR(C(res->gradient[A],k), fd, 1e-7*std::max(1.0,std::fabs(fd))) << "gradient atom " << A << " axis " << k;
+    }
+    for (size_t q=0;q<pts.size();q++) for (int k=0;k<3;k++)
+    {
+        auto Pp=pts, Pm=pts; C(Pp[q],k)+=h; C(Pm[q],k)-=h;
+        const double fd=(energy(R,Pp)-energy(R,Pm))/(2*h);
+        EXPECT_NEAR(C(res->perPoint[q],k), fd, 1e-7*std::max(1.0,std::fabs(fd))) << "perPoint " << q << " axis " << k;
+    }
+    for (int a=0;a<3;a++) for (int bb=0;bb<3;bb++)
+    {
+        auto strained=[&](double e)
+        {
+            auto map=[&](rvec3_t x){ const double xb=C(x,bb); C(x,a)+=e*xb; return x; };
+            std::vector<rvec3_t> Rs; for (const auto& r : R) Rs.push_back(map(r));
+            rvec3vec_t P(pts.size()); for (size_t q=0;q<pts.size();q++) P[q]=map(pts[q]);
+            return energy(Rs,P);
+        };
+        const double fd=(strained(h)-strained(-h))/(2*h);
+        EXPECT_NEAR(res->moment(a+1,bb+1), fd, 1e-7*std::max(1.0,std::fabs(fd))) << "moment " << a << bb;
+    }
+    // b = 0: the LDA pullback bit for bit (the LDA arithmetic is a separate branch, untouched)
+    const auto lda=face.MakePointSetPullback(pts, c, D, h2o.get());
+    const auto gga0=face.MakePointSetPullbackGGA(pts, c, rvec3vec_t(pts.size(), rvec3_t(0,0,0)), D, h2o.get());
+    ASSERT_TRUE(lda); ASSERT_TRUE(gga0);
+    for (size_t A=0;A<R.size();A++) for (int k=0;k<3;k++) EXPECT_NEAR(C(gga0->gradient[A],k), C(lda->gradient[A],k), 1e-14*std::max(1.0,std::fabs(C(lda->gradient[A],k))));
+    EXPECT_THROW((void)face.MakePointSetPullbackGGA(pts, c, rvec3vec_t(2), D, h2o.get()), std::invalid_argument);
 }
 
 // GATE 4, the refusals: a family with no derivative yet answers Can...() false AND its methods refuse with a reason (the Outcome); a family

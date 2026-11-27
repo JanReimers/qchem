@@ -454,8 +454,23 @@ Gaussian::LatticeCollocation::PointPullback Orbital_IBS::BlochPointPullbackFolde
 //   gradient[atom(i)] -= w ∇χ_i,   perPoint[q] += w ∇χ_i,   moment += w ∇χ_i ⊗ (r_q - X_i),   w = 2 c_q z_qi.
 // The per-function reach screen is operator()'s (the value is 0 there, so is its gradient).  Points are chunked over threads, each chunk
 // writing its own perPoint rows and a private gradient/moment, reduced in chunk order: bit-identical at any thread count.
+//
+// THE GGA SIBLING (stage 5b, lane S 2026-11-27; the derivation at PointSetPullback::MakePointSetPullbackGGA): E_q also carries b_q·∇ρ(r_q),
+// ∇ρ = 2 Σ_i z_i ∇χ_i, so with y_qi = Σ_j D_ij (b_q·∇χ_j(r_q)) the per-function vector is
+//   g = 2[(c_q z_qi + y_qi) ∇χ_i + z_qi (∇∇χ_i) b_q],
+// used exactly as w ∇χ_i above (gradient -= g, perPoint += g, moment += g ⊗ (r_q - X_i)).  ∇∇χ_i b_q is HessianTimes (Enzyme's).  The
+// reach screen still holds: beyond it χ, ∇χ and ∇∇χ are all below the value screen.
 Outcome<::qchem::BasisSet::PointSetPullback<double>::Result,AD::NoGradient>
 Orbital_IBS::MakePointSetPullback(const rvec3vec_t& pts, const rvec_t& c, const hmat_t<double>& D, const Structure* st) const
+{return PointSetPullbackOn(pts, c, nullptr, D, st);}
+Outcome<::qchem::BasisSet::PointSetPullback<double>::Result,AD::NoGradient>
+Orbital_IBS::MakePointSetPullbackGGA(const rvec3vec_t& pts, const rvec_t& c, const rvec3vec_t& b, const hmat_t<double>& D, const Structure* st) const
+{
+    if (b.size()!=pts.size()) throw std::invalid_argument("MakePointSetPullbackGGA: the gradient adjoints are "+std::to_string(b.size())+" for "+std::to_string(pts.size())+" points");
+    return PointSetPullbackOn(pts, c, &b, D, st);
+}
+Outcome<::qchem::BasisSet::PointSetPullback<double>::Result,AD::NoGradient>
+Orbital_IBS::PointSetPullbackOn(const rvec3vec_t& pts, const rvec_t& c, const rvec3vec_t* bq, const hmat_t<double>& D, const Structure* st) const
 {
     using Res=::qchem::BasisSet::PointSetPullback<double>::Result;
     using R=Outcome<Res,AD::NoGradient>;
@@ -476,9 +491,35 @@ Orbital_IBS::MakePointSetPullback(const rvec3vec_t& pts, const rvec_t& c, const 
     auto run=[&](size_t b)
     {
         Part& P=parts[b];
-        rvec_t z(n);
+        rvec_t z(n), y(n), bg(n);
         for (size_t q=b*chunk; q<std::min(npts,(b+1)*chunk); q++)
         {
+            if (bq)
+            {   // THE GGA BODY (the comment above MakePointSetPullback)
+                const rvec3_t& bv=(*bq)[q];
+                if (c[q]==0.0 && bv.x==0.0 && bv.y==0.0 && bv.z==0.0) continue;
+                const rvec_t     phi=(*this)(pts[q]);
+                const rvec3vec_t G  =Gradient(pts[q]);
+                const rvec3vec_t Hb =HessianTimes(pts[q], bv);
+                for (size_t i=0;i<n;i++) bg[i]=bv*G[i];
+                for (size_t i=0;i<n;i++)
+                {
+                    double s=0.0, t=0.0;
+                    for (size_t j=0;j<n;j++) { s+=Dm(i,j)*phi[j]; t+=Dm(i,j)*bg[j]; }
+                    z[i]=s; y[i]=t;
+                }
+                for (size_t i=0;i<n;i++)
+                {
+                    const rvec3_t dr=pts[q]-radials[i]->GetCenter();
+                    if (dr.x*dr.x+dr.y*dr.y+dr.z*dr.z > reach[i]*reach[i]) continue;   // operator()'s screen
+                    const rvec3_t wg=(2.0*(c[q]*z[i]+y[i]))*G[i] + (2.0*z[i])*Hb[i];
+                    P.g[atom[i]]-=wg;
+                    out.perPoint[q]+=wg;
+                    const double gg[3]={wg.x,wg.y,wg.z}, dd[3]={dr.x,dr.y,dr.z};
+                    for (int a=0;a<3;a++) for (int bb=0;bb<3;bb++) P.M[a][bb]+=gg[a]*dd[bb];
+                }
+                continue;
+            }
             if (c[q]==0.0) continue;
             const rvec_t phi=(*this)(pts[q]);
             for (size_t i=0;i<n;i++) { double s=0.0; for (size_t j=0;j<n;j++) s+=Dm(i,j)*phi[j]; z[i]=s; }

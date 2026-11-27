@@ -126,6 +126,15 @@ public:
     //! The MOLECULAR twin (BasisSet::PointSetPullback): the same jets with no images, the functions at their own centres.
     virtual Outcome<::qchem::BasisSet::PointSetPullback<double>::Result,AD::NoGradient>
             MakePointSetPullback(const rvec3vec_t& pts, const rvec_t& c, const hmat_t<double>& D, const Structure* st) const override;
+    //! The GGA sibling (stage 5b): \c HessianTimes supplies \f$(\nabla\nabla\phi)\,\mathbf b_q\f$.
+    virtual Outcome<::qchem::BasisSet::PointSetPullback<double>::Result,AD::NoGradient>
+            MakePointSetPullbackGGA(const rvec3vec_t& pts, const rvec_t& c, const rvec3vec_t& b, const hmat_t<double>& D, const Structure* st) const override;
+    virtual bool CanPointSetPullbackGGA() const override {return true;}
+private:
+    //! The ONE body of both point-set pullbacks: \a b == nullptr is \c MakePointSetPullback, bit for bit (the LDA arithmetic untouched).
+    Outcome<::qchem::BasisSet::PointSetPullback<double>::Result,AD::NoGradient>
+            PointSetPullbackOn(const rvec3vec_t& pts, const rvec_t& c, const rvec3vec_t* b, const hmat_t<double>& D, const Structure* st) const;
+public:
     //! \copydoc BasisSet::PointCoulomb::MakePointCoulomb -- the M&D kernel (\c NR_Evaluator::PointCoulombPass), point chunks on
     //! \c InnerThreads workers, bit-identical at any thread count (fixed chunks, the adjoint's chunk partials reduced in chunk order).
     virtual PairProjection<double> MakePointCoulomb(const rvec3vec_t& pts) const override;

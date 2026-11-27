@@ -375,6 +375,10 @@ public:
     const rvec_t& Rho(const tChargeDensity<T>* cd) const override;
     const rvec3vec_t& GradRhoPol(const tChargeDensity<T>* cd, const Spin& s) const override;
     hmat_t<T> Matrix(const tobs_t<T>* bs, const rvec_t& v, const rvec3vec_t& w) const override;
+    //! The GGA force's orbital side: the LDA pullback's route (\c PointSetOf) with the gradient adjoints beside the weights.
+    bool CanPullbackMatrixGGA(const tobs_t<T>* bs) const override;
+    Outcome<rvec3vec_t,AD::NoGradient> MakeMatrixPullbackGGA(const tobs_t<T>* bs, const rvec_t& v, const rvec3vec_t& w, const hmat_t<T>& D,
+                                                             const Structure* st) const override;
     //! Warms ρ AND ∇ρ, spin-resolved, whatever \a polarized says (the run's shape is the term's collapse, not this cache's).
     void WarmForDensity(const tChargeDensity<T>* cd, bool polarized) const override;
 protected:

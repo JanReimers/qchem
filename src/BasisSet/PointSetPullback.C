@@ -31,6 +31,21 @@ public:
     //! \brief THE k-FOLD (user ruling 2026-11-22 "yes"): the SUM of \c MakePointSetPullback over \a terms, blocks of MY fold domain (me
     //! among them; \c KFoldable), each with its own D -- the functions evaluated once at each point for all of them.  CLIENT: the XC
     //! sampler's multi-block pullback, which groups the blocks.  Default: a named refusal (a block that does not fold).
+    //! \brief THE GGA SIBLING (GGA stage 5b, lane S 2026-11-27): the same three results for
+    //! \f$E=\sum_q\left[c_q\,\rho(r_q)+\mathbf b_q\cdot\nabla\rho(r_q)\right]\f$, \f$\rho=\sum_{ij}D_{ij}\phi_i\phi_j\f$, at FIXED \a c and \a b.
+    //! With \f$z=D\phi\f$ and \f$y=D\,(\mathbf b\cdot\nabla\phi)\f$ (D symmetric), \f$\nabla\rho=2\sum_i z_i\nabla\phi_i\f$ and each function's
+    //! contribution at a point is the vector
+    //! \f[ \mathbf g_{qi}=2\left[(c_q z_i+y_i)\,\nabla\phi_i+z_i\,(\nabla\nabla\phi_i)\,\mathbf b_q\right], \f]
+    //! \f$\partial E/\partial r_q\f$ (centres held) summing \f$+\mathbf g\f$ and the centre's gradient \f$-\mathbf g\f$ (\f$\partial_C\phi=-\nabla\phi\f$,
+    //! \f$\partial_C\nabla\phi=-\nabla\nabla\phi\f$).  At \a b = 0 it is \c MakePointSetPullback.  The XC sampler's GGA caller passes
+    //! \f$c=w\,v\f$ and \f$\mathbf b=w\,\mathbf w\f$, \f$\mathbf w_\sigma=\partial e/\partial\nabla\rho_\sigma=2v_{\sigma\sigma\sigma}\nabla\rho_\sigma+v_{\sigma\uparrow\downarrow}\nabla\rho_{\bar\sigma}\f$.
+    //! The \c moment omits the strain of the gradient operator itself (\f$-\sum_q\mathbf b_q\otimes\nabla\rho_q\f$): that is the sampler's,
+    //! which owns \f$\nabla\rho\f$ (stage 5c).  Default: a named refusal (a family with no basis Hessian yet).
+    virtual Outcome<Result,AD::NoGradient> MakePointSetPullbackGGA(const rvec3vec_t& /*pts*/, const rvec_t& /*c*/, const rvec3vec_t& /*b*/,
+                                                                  const hmat_t<T>& /*D*/, const Structure* /*st*/) const
+    {return Outcome<Result,AD::NoGradient>::Fail({"this block's point-set pullback has no density-gradient (GGA) part: its family has no basis Hessian yet"});}
+    //! Can \c MakePointSetPullbackGGA answer?  CLIENT: the GGA sampler's \c CanPullbackMatrixGGA (the GGA term's MissingGradients entry).
+    virtual bool CanPointSetPullbackGGA() const {return false;}
     virtual Outcome<Result,AD::NoGradient> MakePointSetPullbackFolded(const rvec3vec_t& /*pts*/, const rvec_t& /*c*/,
                                                                      const std::vector<KFoldTerm>& /*terms*/, const Structure* /*st*/) const
     {return Outcome<Result,AD::NoGradient>::Fail({"this block's point-set pullback does not fold over k"});}
