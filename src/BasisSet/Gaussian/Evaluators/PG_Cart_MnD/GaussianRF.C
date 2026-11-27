@@ -540,6 +540,13 @@ public:
     //! Imp/GaussianRF_AD.C, gated against the central difference of the values in tests/M_GeometryDerivatives.C).  Every Cartesian
     //! evaluator (PG_Cart, PG_LibCint, PG_Spherical) takes its basis gradient from here; there is no hand derivative.
     rvec3_t         Gradient  (const Polarization& p, const rvec3_t& r) const;
+    //! \brief THE HESSIAN-VECTOR PRODUCT \f$(\nabla_r\nabla_r\chi)\,\mathbf v\f$, \f$\chi=p(r-C)\,g(r)\f$ (GGA stage 5a, lane S 2026-11-27).
+    //! It is \f$\nabla_r(\mathbf v\cdot\nabla_r\chi)\f$, the directional derivative of \c Gradient along \a v: Enzyme's FORWARD mode over the
+    //! reverse-mode \c Gradient above (Imp/GaussianRF_AD.C), so it differentiates the same value leaves and there is no hand derivative.
+    //! CLIENT: the GGA point-set pullback, where the density gradient's own geometry derivative needs \f$H_\chi\,\mathbf b_q\f$ at each
+    //! point with \f$\mathbf b_q=\partial E/\partial\nabla\rho_q\f$ (one direction per point, so the product, never the 3x3 Hessian).
+    //! Gated against the central difference of \c Gradient along \a v (tests/M_GeometryDerivatives.C).
+    rvec3_t         HessianTimes(const Polarization& p, const rvec3_t& r, const rvec3_t& v) const;
 
 private:
     rvec3_t                                    itsCenter;

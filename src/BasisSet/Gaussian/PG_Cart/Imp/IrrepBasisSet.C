@@ -205,6 +205,14 @@ rvec3vec_t IrrepBasisSet::Gradient   (const rvec3_t& r) const
     return ret;
 }
 
+rvec3vec_t IrrepBasisSet::HessianTimes(const rvec3_t& r, const rvec3_t& v) const
+{
+    const size_t n=size();
+    rvec3vec_t ret(n);
+    for (size_t i=0;i<n;i++) ret[i]=ns[i]*radials[i]->HessianTimes(pols[i], r, v);   // Enzyme's (GaussianRF_AD.C)
+    return ret;
+}
+
 // THE JETS of this block's functions on a slab of points riding with atom `owner` (GeometryOptimizationPlan §13.2): φ from operator(), ∇φ
 // from Gradient(r) (the user's ruling, 2026-11-08; Enzyme's since 2026-11-09, GaussianRF_AD.C), and each function's centre matched to an atom of `st`.  The jet itself
 // (φ, (centre, -∇φ), (owner, +∇φ)) is PointJets' to assemble.

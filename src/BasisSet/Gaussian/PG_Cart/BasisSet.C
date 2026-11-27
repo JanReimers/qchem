@@ -56,6 +56,9 @@ class IrrepBasisSet
         virtual bool CanGiveJets() const override {return true;}
         virtual Outcome<size_t,AD::NoGradient> JetsOn(const rvec3vec_t& pts, size_t owner, const Structure* st, qchem::BasisSet::PointJets<double>& out) const override;
         virtual rvec3vec_t Gradient   (const rvec3_t&) const override;
+        //! \f$(\nabla\nabla\phi_i)(r)\,\mathbf v\f$ for every function i of the block, one direction \a v for all (GaussianRF::HessianTimes, Enzyme's).
+        //! CLIENT: this block's GGA point-set pullback (GGA stage 5).  Not on a face: no other family has it yet.
+        rvec3vec_t HessianTimes(const rvec3_t& r, const rvec3_t& v) const;
 
         virtual std::string BasisSetID() const override {return PGData::BasisSetID();} // geometry-aware cache identity (molecular: no RadialID/AngularID)
         virtual std::string Name     () const override;

@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <iostream>
 #include <memory>
 #include <random>
 #include <stdexcept>
@@ -239,6 +240,40 @@ TEST(GeometryDerivatives, PG_CartsGradientIsTheFiniteDifferenceOfItsValuesForEve
                     }
                 }
             }
+}
+
+// GATE 2b, PG_Cart's HessianTimes(r, v) (GGA stage 5a, lane S 2026-11-27; Enzyme forward over reverse, GaussianRF_AD.C): against the
+// central difference of Gradient(r) along v, at the same shells and points as GATE 2 and two directions (one off-axis, one along z, so a
+// p_x function on the z axis through its centre is probed).  Step h = 1e-5: the FD error is h²/6 |∂³(v·∇χ)|, one derivative above GATE 2's.
+// Gate 1e-6 (relative above 1); measured worst 9.1e-9 (2026-11-27), so the gate has two orders of headroom and still catches a wrong term.
+TEST(GeometryDerivatives, PG_CartsHessianTimesIsTheFiniteDifferenceOfItsGradientForEveryShellType)
+{
+    const auto h2o=Water();
+    const auto R=Sites(*h2o);
+    std::vector<std::unique_ptr<Orbital_IBS>> blocks;
+    blocks.push_back(std::make_unique<Orbital_IBS>(std::make_shared<::qchem::BasisSet::BasisCache>(), rvec_t{1.3, 0.35}, 4, h2o.get()));   // s, p, d, f, g
+    blocks.push_back(Dzvp(h2o.get()));                                                 // contracted s, p, d
+    const double h=1e-5;
+    double worst=0.0;
+    for (const auto& b : blocks)
+        for (const rvec3_t& base : R)
+            for (const rvec3_t& off : {rvec3_t(0.17,-0.21,0.12), rvec3_t(1.9,1.2,-1.8), rvec3_t(0.0,0.0,0.4)})
+                for (const rvec3_t& v : {rvec3_t(0.6,-0.3,0.74), rvec3_t(0.0,0.0,1.0)})
+                {
+                    const rvec3_t r=base+off;
+                    const rvec3vec_t Hv=b->HessianTimes(r, v);
+                    const rvec3vec_t gp=b->Gradient(r+h*v), gm=b->Gradient(r-h*v);
+                    ASSERT_EQ(Hv.size(), b->GetNumFunctions());
+                    for (size_t i=0;i<b->GetNumFunctions();i++)
+                        for (int k=0;k<3;k++)
+                        {
+                            const double fd=(C(gp[i],k)-C(gm[i],k))/(2*h);
+                            const double tol=1e-6*std::max(1.0,std::fabs(fd));
+                            worst=std::max(worst, std::fabs(C(Hv[i],k)-fd)/std::max(1.0,std::fabs(fd)));
+                            EXPECT_NEAR(C(Hv[i],k), fd, tol) << "function " << i << " axis " << k << " at " << r << " along " << v;
+                        }
+                }
+    std::cout << "[HessianTimes] worst |Hv - FD| (relative above 1) = " << worst << std::endl;
 }
 
 // GATE 3, PG_Cart's jets: JetsOn's φ jets, ρ's jet and the density pullback against central differences in the ATOM positions, the block
