@@ -30,6 +30,12 @@ import qchem.Reporting;
 // "A Δρ-only stop certifies an unconverged iterate") -- the case for ruling (b).
 // The state's OWNER is decks/panel/NiO_k222_MagneticInsulator_Cold.json (~1.5 h, run by hand, not a gtest).  REFRESH IT ONLY WHEN THIS GATE'S
 // CLAIM REQUIRES IT (controller ruling 2026-11-13), never as routine: every refresh adds the full 6.4 MB to git history.
+// RE-JUDGED 2026-11-28 (lane A, pin 10; OpenWork §3 "Six SCF-panel anchors moved"): lane A's absolute pair routing (4cb017f0) moved the first
+// iterate -106.351421843 -> -106.3510376504 and E -106.3514254919 -> -106.3510376538 (+384 / +388 uHa).  Independent routes, same deck:
+// pairRoutingEps 1e-12 gives -106.3510376540 / -106.3510376568, EVERY pair on the finest level (1e-300) -106.3510376546 / -106.3510376574,
+// 3.6 nHa from the new values (the +-1e-8 gate holds).  The state is NOT refreshed (the claim does not need it): the restore still takes 8
+// iterations (>= 2), but on the new routing the pilot-sized state's grids and these agree, so the first iterate opens 3.4 nHa (not 3.6 uHa)
+// above E; [F,D] 3.1e-5 at iteration 1 still moves.  ~/Code/qchem6-runs/NiO/lanea_pin10_routing/nio_{def,e12,fin}.log.
 TEST(GPW_NiO, k222_Pol_Smear_Kerker_Pulay_Null_Saved_RestoresOnItsOwnHistory_Panel_Long)
 {
     qchem::deck::RunSpec spec;
@@ -49,9 +55,9 @@ TEST(GPW_NiO, k222_Pol_Smear_Kerker_Pulay_Null_Saved_RestoresOnItsOwnHistory_Pan
     ASSERT_FALSE(E.empty());
     std::printf("[Q-R] iterations %zu  first iterate %.12f  E %.12f\n", used, E.front(), calc->Result()->Energy());
     // The FIRST iterate (CLAUDE.md: pin a restart's first iterate): the restored D's energy on these grids, before any mixing.
-    EXPECT_NEAR(E.front(), -106.351421843, 1e-8) << "the first iterate of the warm restore";
+    EXPECT_NEAR(E.front(), -106.3510376504, 1e-8) << "the first iterate of the warm restore";
     EXPECT_GE(used, 2u) << "a moved density cannot be certified at iteration 1 (row 4 stopped there, 147 nHa high)";
-    EXPECT_NEAR(calc->Result()->Energy(), -106.3514254919, 1e-8) << "the fixed point on these grids (densityEps 1e-12 route: -106.3514253456)";
+    EXPECT_NEAR(calc->Result()->Energy(), -106.3510376538, 1e-8) << "the fixed point on these grids (pairRoutingEps 1e-12 route: -106.3510376568)";
     const auto mu=calc->LastIterateTerms().charge.siteMoments;
     ASSERT_EQ(mu.size(), 4u) << "one Becke basin per site (Ni, Ni, O, O)";
     EXPECT_NEAR(mu[0],  1.376, 0.01) << "AFM-II survives the restore";

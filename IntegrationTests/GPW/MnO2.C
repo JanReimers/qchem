@@ -14,7 +14,12 @@ import qchem.Tests.Panel;   // panel::LoadDeck / panel::Run (decks/panel/, under
 namespace {
 // The control-basis U = 1 eV state, plain Kerker 0.1 warm from U = 0.5 (`~/Code/qchem6-runs/MnO2/uscan/control_U1a.log`, r018,
 // 2026-10-29): the fixed point both U = 1 cases must land on.
-constexpr double kE_U1=-93.36627498;
+// RE-JUDGED 2026-11-28 (lane A, doc/Pins.md pin 10; OpenWork §3 "Six SCF-panel anchors moved by grid landings that ran no panel"): lane A's
+// absolute pair routing (4cb017f0) moved it -93.36627498 -> -93.36595056 (+324.4 uHa).  Independent routes, the same cold deck: routing eps
+// 1e-12 and EVERY pair on the finest level (pairRoutingEps 1e-300, no routing at all) both give -93.365950560, 4 nHa from the panel's
+// -93.3659505637.  So the old value carried the RELATIVE pair rule's lean tail on the control basis's diffuse pairs.
+// ~/Code/qchem6-runs/MnO2/lanea_pin10_routing/u1_{e12,fin}.log.
+constexpr double kE_U1=-93.36595056;
 }
 
 // RED (QCHEM_PANEL_RED): Kerker+Pulay (history 8, alpha 0.45) from the seed reaches -93.3663 at drho 4.5e-4 and then runs away
@@ -56,7 +61,11 @@ TEST(GPW_MnO2, Γ_U_Shub_Pol_Smear_Kerker_Pulay_Saved_eqExactResume_Panel_Long)
                                    "beta-MnO2 U = 0 exact resume of the vendored r015 state (regime 4; 4 measured, 2026-10-29)");
     ASSERT_TRUE(o.run.converged) << o.run.summary;
     ASSERT_TRUE(o.run.energy);
-    EXPECT_NEAR(*o.run.energy, -93.3837082, 1e-6) << "an exact resume lands on the state it resumed";
+    // RE-JUDGED 2026-11-28 (lane A, pin 10): the absolute pair routing (4cb017f0) moved the fixed point -93.3837082 -> -93.3833863 (+321.9 uHa).
+    // Routes: pairRoutingEps 1e-12 and every pair on the finest level (1e-300) both give -93.383386292, 3 nHa from -93.383386295.  The vendored
+    // r015 state needs no refresh: iteration 1 opens at -93.383386039, 0.26 uHa from the new fixed point (the claim), 5 iterations.
+    // ~/Code/qchem6-runs/MnO2/lanea_pin10_routing/u0_{def,e12,fin}.log.
+    EXPECT_NEAR(*o.run.energy, -93.3833863, 1e-6) << "an exact resume lands on the state it resumed";
 }
 
 // The DENSE-d basis (lane H's p5f3_dD, Mn d midpoints 0.56 ... 24.66, vendored): S's smallest eigenvalue is 6.75e-7, and the orthonormal frame
@@ -106,11 +115,14 @@ TEST(GPW_MnO2, Γ_U_Shub_Pol_Smear_Kerker_Pulay_LadderStopsWhenARungStopsHelping
 //     So the old anchor was the entry mesh's quadrature error, not the state.
 //   - the UNIFORM XC route (xc.mesh Uniform): -93.44073782, SETTLED, 8.7 uHa from the climbed Becke value.
 // The routes agree well inside the target; the climbed value is re-banked.  Decks and logs: ~/Code/qchem6-runs/MnO2/laneB_pin10/.
+// RE-JUDGED 2026-11-28 (lane A, pin 10): lane B's two routes above ran before the absolute pair routing (4cb017f0) reached them; on it the
+// state reads -93.4406998826 (+46.7 uHa).  Independent routes, same deck, same pilot: pairRoutingEps 1e-12 gives -93.440699887 and EVERY pair
+// on the finest level (1e-300) -93.440699886, 4-5 nHa away, 43 iterations each.  ~/Code/qchem6-runs/MnO2/lanea_pin10_routing/dd_{e12,fin}.log.
 TEST(GPW_MnO2, Γ_U_Shub_Pol_Smear_Kerker_Pulay_ConvergesThroughARefusedFirstIterate_Panel_Long)
 {
     const auto o=qchem::panel::Run(qchem::panel::LoadDeck("MnO2_dD_Default.json"), 59,
                                    "beta-MnO2 dense-d, default accuracy: refused on the ball rasters, restarted on conditioned ones, one ball doubling (47 measured, 2026-11-03)");
     ASSERT_TRUE(o.run.converged) << o.run.summary;
     ASSERT_TRUE(o.run.energy);
-    EXPECT_NEAR(*o.run.energy, -93.4407465622, 1e-5) << "the dense-d A1AFM U = 0 state (re-judged 2026-11-25 on the climbed Becke mesh, uniform route 8.7 uHa away; was -93.4416050775 on (40,L29))";
+    EXPECT_NEAR(*o.run.energy, -93.4406998826, 1e-5) << "the dense-d A1AFM U = 0 state (re-judged 2026-11-28 on the absolute pair routing, eps 1e-12 / all-finest routes 5 nHa away; 2026-11-25 -93.4407465622 on the climbed Becke mesh)";
 }
