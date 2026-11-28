@@ -686,11 +686,14 @@ template <size_t N> std::optional<int> RungAbove(const int (&rungs)[N], int n)
 void AtomCalculation::ResolveGrids()
 {
     namespace H = qchem::Hamiltonian;
-    if (!itsDFT) return;   // HF, Dirac, 1-electron: no mesh, no Hartree route
+    itsGrids.coulomb=itsSetup->opts.coulomb;
+    // The atom's Hartree routes are all fits (Multipole, Auxiliary; HF's unstated fit is its own exact J): an unstated route is the fit one,
+    // resolved HERE (the policy layer) for every model, so the library never sees HartreeRoute::Auto (it throws on one).
+    if (itsGrids.coulomb.route==H::HartreeRoute::Auto) itsGrids.coulomb.route=H::HartreeRoute::Fit;
+    if (!itsDFT) return;   // HF, Dirac, 1-electron: no mesh, no Hartree grid to size
     const bool sized=itsSetup->opts.accuracy.eps>0.0;
     itsGrids.xcStated=itsSetup->opts.xcMesh->nRadial>0;
     itsGrids.xcRadial=itsGrids.xcStated ? itsSetup->opts.xcMesh->nRadial : kAtomXCRadials[0];
-    itsGrids.coulomb=itsSetup->opts.coulomb;
     using CF=H::CoulombFit;
     if (itsGrids.coulomb.fit==CF::Delta)
         policy::Refuse("AtomHartreeRoute", "the δ Hartree route on an atom",

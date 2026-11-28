@@ -6,6 +6,7 @@
 // it files a `policy` row, BasisCoverage, before it throws.
 module;
 #include <algorithm>
+#include <memory>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -14,6 +15,7 @@ export module qchem.BasisCoverage;
 import qchem.BasisSet.Gaussian.Point.BasisFiles;        // BasisFile, BasisNames
 import qchem.BasisSet.Gaussian.Point.Factory;           // RegisteredBasis: the orbital bases worth suggesting
 import qchem.BasisSet.Gaussian.Point.Readers.Gaussian94; // Gaussian94Reader::FindAtom: the build's own test
+import qchem.BasisSet.Gaussian.Point.Reader;            // GaussianRF: what ReadNext hands back (CountBasisFunctions owns it)
 import qchem.PeriodicTable;
 import qchem.Policy;
 import qchem.Structure;
@@ -31,6 +33,23 @@ inline bool BasisCovers(const std::string& bsdFile, int Z)
         return true;
     }
     catch (const std::runtime_error&) { return false; }
+}
+
+//! The number of basis FUNCTIONS element \a Z has in \a bsdFile (Cartesian components, or 2l+1 when \a spherical), read by the build's own
+//! reader: what a setup-time cost prediction counts before any basis is built (policy CoulombRoute).  0 when the file has no block for Z.
+inline size_t CountBasisFunctions(const std::string& bsdFile, int Z, bool spherical)
+{
+    try
+    {
+        BasisSet::Gaussian::Gaussian94Reader reader(BasisSet::Gaussian::BasisFile(bsdFile));
+        const Site atom{Z};
+        reader.FindAtom(atom);
+        size_t n=0;
+        while (std::unique_ptr<BasisSet::Gaussian::Evaluators::PG_Cart_MnD::GaussianRF> rf{reader.ReadNext(atom)})
+            for (int l : reader.GetLs()) n+= spherical ? size_t(2*l+1) : size_t((l+1)*(l+2)/2);
+        return n;
+    }
+    catch (const std::runtime_error&) { return 0; }
 }
 
 //! The registered orbital bases (fit and test files are not suggested) that hold a block for every element of \a elements, comma

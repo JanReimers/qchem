@@ -286,11 +286,17 @@ rgmesh_t MolecularGradientMesh(const st_t& st, MolecularTermContext& share, XCRo
 //! \a coulombFit: the run's Coulomb-fit slot (S2b): filled here on the first build, read on every later one.
 rTerm MakeCoulombTerm(MolecularTermContext& share, const CoulombRoute& coulomb, const CoulombFitSlot<double>& coulombFit)
 {
+    if (coulomb.route==HartreeRoute::Auto)   // a broken invariant: the policy layer resolves the route, never this library
+        throw std::logic_error("MakeCoulombTerm: the Coulomb route is unresolved (HartreeRoute::Auto) -- the caller must resolve it first "
+                               "(the policy layer, policy CoulombRoute, or a stated coulomb.route Fit / Exact)");
     if (share.HasMesh()) share.Quadrature();   // the nonlinear mesh's points, built BEFORE its first client term (its report scope first)
     const st_t& st=share.St();
     const rbs_t* bs=share.Basis();
     if (coulomb.route==HartreeRoute::Exact)   // HF's own four-centre J: a whole-system term, so the Hamiltonian then RequiresDensityMatrix
     {
+        // Filed as a TERM under "Hartree", as the fitted routes are (a member of the Hamiltonian's report is a mesh or a term): its route,
+        // and no fit basis, for it fits nothing.
+        qchem::report::Scope hartree("Hartree");
         qchem::report::Set("coulombRoute", "exact four-centre J");
         return rTerm::Of(new Vee_HF);
     }

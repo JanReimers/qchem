@@ -241,8 +241,16 @@ namespace qchem::Hamiltonian
     //! The factories' half of \c AdmitCoulomb.
     bool UsesCoulombFitBasis(const CoulombRoute& coulomb) {return coulomb.route==HartreeRoute::Fit && coulomb.fit!=CoulombFit::Delta && coulomb.fit!=CoulombFit::Multipole;}
 
+    //! An unresolved route is a caller that skipped the policy layer (MoleculeSetup / AtomSetup resolve it): a broken invariant, so a throw.
+    static void RequireResolvedRoute(const CoulombRoute& coulomb, const char* who)
+    {
+        if (coulomb.route==HartreeRoute::Auto)
+            throw std::logic_error(std::string(who)+": the Coulomb route is unresolved (HartreeRoute::Auto) -- the caller must resolve it first "
+                                   "(the policy layer, policy CoulombRoute, or a stated coulomb.route Fit / Exact)");
+    }
     static void RequireAdmitted(const Structure& st, const CoulombRoute& coulomb, const qcMesh::MeshParams& mp, VxcFit fit)
     {
+        RequireResolvedRoute(coulomb, "Hamiltonian::Factory");
         const auto a=AdmitCoulomb(st,coulomb,mp,fit);
         if (!a) throw std::invalid_argument("Hamiltonian::Factory: refused Coulomb route -- "+a.Error());
     }
@@ -358,12 +366,13 @@ namespace qchem::Hamiltonian
     }
 
     //! \brief HARTREE-FOCK ON THE MOLECULAR FACTORY'S INPUTS: the exact four-centre J (the model's own Coulomb term), or -- a stated
-    //! Gaussian fit -- RI-J HF (a fitted J, the exchange exact).  An UNRESOLVED \c Auto (a caller that skipped the policy layer) is the
-    //! model's own J, exact.  A δ or multipole Hartree puts ρ on a mesh, so the context then carries the one \a mp names (the policy layer
+    //! Gaussian fit -- RI-J HF (a fitted J, the exchange exact).  An UNRESOLVED route THROWS (\c RequireResolvedRoute); route Fit with the
+    //! fit unstated is the model's own J, exact (the pre-2026-11-27 spelling of "nothing stated").  A δ or multipole Hartree puts ρ on a mesh, so the context then carries the one \a mp names (the policy layer
     //! refuses that pairing for now: an HF run sizes no mesh; the library builds it).
     static rHamiltonian* FactoryHF(SpinGroup p, const st_t& st, const qcMesh::MeshParams& mp, const qcMesh::MeshMaker& meshMaker,
                                    const qcMesh::SymmetrySource& symmetry, const rbs_t* bs, const CoulombFitSlot<double>& coulombFit, CoulombRoute coulomb)
     {
+        RequireResolvedRoute(coulomb, "Hamiltonian::Factory (HF)");
         if (coulomb.route==HartreeRoute::Fit && coulomb.fit==CoulombFit::Auto) coulomb.route=HartreeRoute::Exact;
         const bool onMesh=coulomb.route==HartreeRoute::Fit && !UsesCoulombFitBasis(coulomb);
         if (onMesh)

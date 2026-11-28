@@ -1273,16 +1273,18 @@ TEST(HamiltonianForces, TheDunlapHartreesForceAtFixedDIsItsEnergysFiniteDifferen
 TEST(HamiltonianForces, TheBeckeXCForceAtFixedDIsItsEnergysFiniteDifference)
 {
     const Molecule h2o=GetMolecule("H2O");
-    // The δ default Hartree (nothing stated): it has its force since lane S 2026-11-23 (TheDeltaHartreeForceAtFixedDIsItsEnergysFiniteDifference).
+    // Nothing stated about the Hartree: the route policy's pick (exact J for water); every route has its force.
     auto c=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(h2o, {.model=Model::LDA, .scf=AnyD(), .molecule={.basis="dzvp"}})).TakeValue(); (void)c->Converge();
     ASSERT_TRUE(c->IsConverged());
     EXPECT_TRUE(ForceFacadeTests::MissingGradients(*c).empty()) << "LDA water: every term has its force";
     const auto D=ForceFacadeTests::Carry(*c);
     const auto Ft=ForceFacadeTests::TermForcesAt(c->SizedSetup(), ForceFacadeTests::Structure_(*c), D);
     const auto Et=ForceFacadeTests::TermEnergiesAt(c->SizedSetup(), ForceFacadeTests::Structure_(*c), D);
-    ASSERT_EQ(Ft.size(), Et.size());
+    // MakeTermForces lists MakeTermEnergies' terms index for index, THEN the whole-system HF terms it leaves out (an exact J: the route
+    // policy picks it for small molecules), so the XC term is found among the first Et.size().
+    ASSERT_GE(Ft.size(), Et.size());
     size_t t=Ft.size();
-    for (size_t i=0;i<Ft.size();i++) if (Et[i].entries=="Exc") t=i;
+    for (size_t i=0;i<Et.size();i++) if (Et[i].entries=="Exc") t=i;
     ASSERT_LT(t, Ft.size()) << "no XC (Exc) term";
     ASSERT_TRUE(Ft[t].missing.empty()) << Ft[t].missing;
     const double h=1e-4;
@@ -1318,9 +1320,11 @@ static void ExpectTheGGAXCForceIsItsEnergysFiniteDifference(const Molecule& mol,
     const auto D=ForceFacadeTests::Carry(*c);
     const auto Ft=ForceFacadeTests::TermForcesAt(c->SizedSetup(), ForceFacadeTests::Structure_(*c), D);
     const auto Et=ForceFacadeTests::TermEnergiesAt(c->SizedSetup(), ForceFacadeTests::Structure_(*c), D);
-    ASSERT_EQ(Ft.size(), Et.size());
+    // MakeTermForces lists MakeTermEnergies' terms index for index, THEN the whole-system HF terms it leaves out (an exact J: the route
+    // policy picks it for small molecules), so the XC term is found among the first Et.size().
+    ASSERT_GE(Ft.size(), Et.size());
     size_t t=Ft.size();
-    for (size_t i=0;i<Ft.size();i++) if (Et[i].entries=="Exc") t=i;
+    for (size_t i=0;i<Et.size();i++) if (Et[i].entries=="Exc") t=i;
     ASSERT_LT(t, Ft.size()) << what << ": no XC (Exc) term";
     ASSERT_TRUE(Ft[t].missing.empty()) << Ft[t].missing;
     const double h=1e-4;
@@ -1419,15 +1423,15 @@ TEST(HamiltonianForces, WithTheBeckeXCTheLDAForceIsTheFiniteDifferenceOfTheRecon
 // on the Hamiltonian's nonlinear mesh (shared with Vxc), K the radial Poisson solve.  Its three legs: the weights' response (lane B's mesh
 // face), ρ at the moving points (lane B's block face), and the operator's cross-site reads (K's own pullback).  Legs 1-2 read v̄ = ½(K + Kᵀ)q,
 // which the operator answers itself (user ruling 2026-11-23).  With v = Kq in its place this gate missed by 7e-5 Ha/bohr (K's asymmetry on a
-// converged all-electron density, 100x the synthetic estimate); with v̄, 1.1e-8.  All-electron LDA water, DZVP, the δ default Hartree
-// (nothing stated): the term's force against the central difference of its own energy entry ("Eee") with the converged D frozen and the
+// converged all-electron density, 100x the synthetic estimate); with v̄, 1.1e-8.  All-electron LDA water, DZVP, the δ Hartree
+// STATED (coulomb.fit Delta: the route policy would pick exact J for water): the term's force against the central difference of its own energy entry ("Eee") with the converged D frozen and the
 // mesh REBUILT at R ± h.  2e-6 (relative above 1), as the Dunlap and Becke XC gates.
 TEST(HamiltonianForces, TheDeltaHartreeForceAtFixedDIsItsEnergysFiniteDifference)
 {
     const Molecule h2o=GetMolecule("H2O");
-    auto c=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(h2o, {.model=Model::LDA, .scf=AnyD(), .molecule={.basis="dzvp"}})).TakeValue(); (void)c->Converge();
+    auto c=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(h2o, {.model=Model::LDA, .coulomb={.fit=Hamiltonian::CoulombFit::Delta}, .scf=AnyD(), .molecule={.basis="dzvp"}})).TakeValue(); (void)c->Converge();
     ASSERT_TRUE(c->IsConverged());
-    EXPECT_TRUE(ForceFacadeTests::MissingGradients(*c).empty()) << "LDA water on the δ default: every term has its force";
+    EXPECT_TRUE(ForceFacadeTests::MissingGradients(*c).empty()) << "LDA water on the δ Hartree: every term has its force";
     const auto D=ForceFacadeTests::Carry(*c);
     const auto Ft=ForceFacadeTests::TermForcesAt(c->SizedSetup(), ForceFacadeTests::Structure_(*c), D);
     const auto Et=ForceFacadeTests::TermEnergiesAt(c->SizedSetup(), ForceFacadeTests::Structure_(*c), D);
@@ -1457,14 +1461,14 @@ TEST(HamiltonianForces, TheDeltaHartreeForceAtFixedDIsItsEnergysFiniteDifference
 }
 
 // THE WHOLE LDA FORCE ON THE δ DEFAULT (lane S 2026-11-23): the δ Hartree's force (above) with lane B's δ XC, the 1E terms, the ion-ion sum
-// and the Pulay sum against the central difference of the RE-CONVERGED energy, all-electron LDA water, DZVP, nothing stated.  Here the
+// and the Pulay sum against the central difference of the RE-CONVERGED energy, all-electron LDA water, DZVP, the δ Hartree stated.  Here the
 // SCF's own stationarity enters: the Fock is built from v̄ = ½(K + Kᵀ)q, so H = ∂E/∂D and the converged D is stationary for the energy the
 // FD differentiates (with v = Kq it missed by 7e-5; measured 6e-9 now).  Each displaced point is a full SCF (MinΔρ/N 1e-9); h = 1e-4, so
 // 2e-6 (relative above 1).  _Long: 18 SCFs.
 TEST(HamiltonianForces, OnTheDeltaHartreeTheLDAForceIsTheFiniteDifferenceOfTheReconvergedEnergy_Long)
 {
     const Molecule h2o=GetMolecule("H2O");
-    RunOptions opts{.model=Model::LDA, .molecule={.basis="dzvp"}};
+    RunOptions opts{.model=Model::LDA, .coulomb={.fit=Hamiltonian::CoulombFit::Delta}, .molecule={.basis="dzvp"}};   // δ STATED (the route policy would pick exact J)
     opts.scf=Tight(); auto c=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(h2o, opts)).TakeValue(); (void)c->Converge();
     ASSERT_TRUE(c->IsConverged());
     ASSERT_TRUE(ForceFacadeTests::MissingGradients(*c).empty());
@@ -1589,8 +1593,9 @@ TEST(HamiltonianForces, ASymmetryBlockedRunsForceIsTheUnblockedRunsForce)
     const std::vector<RunOptions> cases{{.model=Model::E1, .molecule={.basis="dzvp"}}, {.model=Model::HF, .molecule={.basis="dzvp"}},
                                          {.spin=SpinGroup::Polarized, .model=Model::HF, .molecule={.basis="dzvp"}}, {.model=Model::LDA, .coulomb={.auxBasis="A1_coul"}, .molecule={.basis="dzvp"}},
                                          {.model=Model::LDA, .pp="gth-lda-valence", .coulomb={.auxBasis="A1_coul"}, .molecule={.basis="dzvp"}},   // LDA: the Dunlap 3-centre STATED
-                                         {.model=Model::LDA, .molecule={.basis="dzvp"}},                                // and the δ default Hartree (lane S 2026-11-23)
-                                         {.model=Model::LDA, .pp="gth-lda-valence", .molecule={.basis="dzvp"}}};
+                                         {.model=Model::LDA, .coulomb={.fit=Hamiltonian::CoulombFit::Delta}, .molecule={.basis="dzvp"}},   // and the δ Hartree, STATED (lane S 2026-11-23)
+                                         {.model=Model::LDA, .pp="gth-lda-valence", .coulomb={.fit=Hamiltonian::CoulombFit::Delta}, .molecule={.basis="dzvp"}},
+                                         {.model=Model::LDA, .molecule={.basis="dzvp"}}};                               // nothing stated: the route policy's pick (exact J)
     for (RunOptions free : cases)
     {
         RunOptions blocked=free; blocked.imposeSymmetry=true;

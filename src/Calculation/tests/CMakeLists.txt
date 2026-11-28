@@ -7,6 +7,7 @@ add_executable(UTCalculation ../../Common/tests/gtestmain.C
     ValenceBasisGen.C   # the valence-basis generator (from IntegrationTests 2026-09-15, TE phase 5)
     SolidState.C        # saved periodic SCF states: save / exact resume / warm start / refusal (CK-1)
     MoleculeSetup.C     # the molecular run setup: spin promotion, valence count, refusals (step 7)
+    CoulombRoutePolicy.C # the molecular Coulomb-route heuristic's pick at its deciding corners (lane S 2026-11-27)
     AtomSetup.C         # the radial atom's run setup: the accelerator by name, the seed and its key (V-FACADE-PARITY P1)
     GGARoute.C          # GGA stage 1: the GGA models, their libxc ids, and every route's refusal until it samples the gradient (2026-11-20)
     SetupDecisions.C    # the structure-neutral setup decisions, one rule for every structure (V-FACADE-SETUP)

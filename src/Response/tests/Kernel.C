@@ -230,7 +230,8 @@ TEST(ResponseKernel, MissingCapabilityThrowsAtConstruction)
     std::unique_ptr<Hamiltonian::rHamiltonian> H(Hamiltonian::Factory(Hamiltonian::Model::LDA, SpinGroup::UnPolarized, st,
         qcMesh::MeshParams{.radial=qcMesh::RadialKind::MHL, .nRadial=30, .mhl_m=3, .mhl_alpha=2.0,
                            .angular=qcMesh::AngularKind::Lebedev, .angularDegree=5, .beckeOrder=2},
-        *MakeMeshMaker(dynamic_cast<const Molecule&>(*st)), qcMesh::NoSymmetry(), bs.get(), coulombFit, 0.7));
+        *MakeMeshMaker(dynamic_cast<const Molecule&>(*st)), qcMesh::NoSymmetry(), bs.get(), coulombFit, 0.7,
+        {}, Hamiltonian::CoulombRoute{.route=Hamiltonian::HartreeRoute::Fit}));   // the delta Hartree, STATED (a library factory refuses HartreeRoute::Auto)
     try
     {
         (void)H->MakeResponseKernel(bs.get(), nullptr);

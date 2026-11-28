@@ -226,7 +226,10 @@ TEST(M_Calculation, WaterLDA)
     // Coulomb fit and exact XC, -75.879447 (8 μHa); PySCF exact J -75.877299 (the Coulomb fit itself lowers 2.1 mHa).
     // RE-JUDGED 2026-11-22 (pin 10, lane S; user ruling "Yes, δ default"): the Hartree is the δ fit.  From -75.8794551388 (the A1_coul
     // Coulomb fit); PySCF EXACT J and XC -75.87729931, 9.3 μHa away.
-    const double E_ref = -75.8773086479;
+    // RE-JUDGED 2026-11-28 (pin 10, lane S; user ruling 2026-11-27, policy CoulombRoute): nothing stated now takes the route heuristic's pick, exact J.
+    // From -75.8773086479 (δ): +8.92 μHa = -ΔE_H(δ audit) +9.53 + the XC mesh ((100, 29) -> (80, 29)) -0.61; PySCF exact J 0.43 μHa away,
+    // the XC mesh's alone (== M_DFT.WaterLDA_ExactCoulomb's anchor, to the bit).
+    const double E_ref = -75.8772997308;
     EXPECT_LT(std::fabs((E_ref - calc->Energy()) / E_ref), 1e-5);
     EXPECT_NEAR(calc->Energy(), -75.87729931, 3e-5) << "ORACLE: PySCF lda,vwn/dzvp, exact J and XC";
     EXPECT_GT(calc->IterationCount(), 0u);

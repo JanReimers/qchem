@@ -22,6 +22,10 @@ import qchem.SetupDecisions;  // the structure-neutral decisions (spin channels,
 import qchem.BasisSet.Gaussian.Point.Factory; // RegisteredBasis, BasisSetData: which registered files are all-electron
 import qchem.BasisSet.Gaussian.Point.BasisFiles; // BasisFileOfName: the basis name's file, for the coverage pre-flight
 import qchem.BasisCoverage;   // RequireBasisCovers, BasisCovers, ElementsOf: a basis lacking an element is refused before anything is built
+import qchem.CoulombRoutePolicy;   // policy CoulombRoute: the molecular Hartree route's cost heuristic and its calibration
+import qchem.ERI4MemoryPolicy;     // PredictERI4Bytes / CountERI4Bytes: the exact-J tensor's count
+import qchem.AuditFootprint;       // QueryMemoryBudget: the deterministic RAM the exact-J tensor is judged against
+import qchem.Reporting;            // report::json: the candidates' detail
 import qchem.Structure.MeshFactory;   // StructureMeshMaker<S>: each geometry point's mesh maker, typed where S is known (V-MESH-FACTORY)
 import qchem.Symmetry.Molecule.PointGroup;     // DetectPointGroup: the point group the mesh's policy names (policy MeshSymmetry)
 import qchem.Symmetry.Molecule.AbelianGroup;   // BuildAbelianGroup: its D2h-type subgroup, the ops the mesh is made invariant under
@@ -94,7 +98,55 @@ RunOptions MoleculeOptions(const RunOptions& asked)
 constexpr const char* kMolecularCoulombFitDefault ="A2_coul";
 constexpr const char* kMolecularCoulombFitFallback="A1_coul";
 
-static void ResolveCoulombFit(Hamiltonian::CoulombRoute& c, const Structure& point, bool densityModel)
+//! What the route heuristic counts (policy CoulombRoute): the orbital basis file and its angular form, the mesh's entry rung, all-electron or not.
+struct RouteSizes { std::string bsdFile; bool spherical=false; int nRadial=0, angularDegree=0; bool allElectron=true; };
+
+//! THE COULOMB-ROUTE HEURISTIC's door (policy CoulombRoute, src/Calculation/CoulombRoutePolicy.C): the counts from the basis FILE (no basis is
+//! built yet: one block, so the exact-J count is an upper bound on a symmetry-blocked run's) and the entry mesh, the calibration's pick, and
+//! the row with every candidate.  Sets \a c to the pick.
+static void ChooseCoulombRoute(Hamiltonian::CoulombRoute& c, const Structure& point, const RouteSizes& z)
+{
+    using CF=Hamiltonian::CoulombFit;
+    policy::CoulombRouteInputs in;
+    size_t N=0; int Zmax=0; size_t atoms=0;
+    point.ForEachSite([&](int Z, const auto&, bool){ N+=CountBasisFunctions(z.bsdFile, Z, z.spherical); Zmax=std::max(Zmax,Z); atoms++; });
+    in.blockSizes={N};
+    const double L=z.angularDegree;
+    in.meshPoints=double(atoms)*z.nRadial*(L+1.0)*(L+1.0)/3.0;   // the delta-J audit's predictor (MoleculeCalculation::CheckCoulombFit)
+    in.allElectron=z.allElectron; in.Zmax=Zmax;
+    in.exactBytes=policy::PredictERI4Bytes(in.blockSizes, policy::ERI4Tensors::DirectOnly).high;
+    // The DETERMINISTIC budget (QueryMemoryBudget: the nearest cgroup limit, else MemTotal), never the live figure: this choice changes the
+    // numbers, so the same deck must pick the same route whatever else the box is running (controller 2026-11-27).
+    const MemoryBudget budget=QueryMemoryBudget();
+    in.availableBytes=budget.bytes;
+    const policy::CoulombRouteCalibration& cal=policy::kCoulombRouteCalibration;
+    const policy::CoulombRouteChoice pick=policy::PredictRouteCosts(in, policy::CountERI4Bytes(in.blockSizes, policy::ERI4Tensors::DirectOnly), cal);
+    qchem::report::json cands=qchem::report::json::array();
+    for (const auto& x : pick.candidates)
+        cands.push_back({{"route",x.name},{"predictedOps",x.ops},{"predictedSeconds",x.seconds},{"predictedBytes",x.bytes},
+                         {"eligible",x.eligible},{"whyNot",x.whyNot}});
+    const qchem::report::json detail={{"candidates",cands},{"functions",N},{"meshPointsEntry",in.meshPoints},{"Zmax",Zmax},
+        {"allElectron",in.allElectron},{"budgetBytes",in.availableBytes},{"budgetSource",budget.source},
+        {"calibration",{{"secondsPerReferenceOp",cal.secondsPerReferenceOp},
+                        {"quartetBuildRatio",cal.quartetBuildRatio},{"quartetBuildRatioStatus",cal.quartetBuildRatioMeasured ? "measured" : "uncalibrated"},
+                        {"xcPerMeshPoint",cal.xcPerMeshPoint},{"poissonPerMeshPoint",cal.poissonPerMeshPoint},{"poissonMeshGrowth",cal.poissonMeshGrowth},
+                        {"iterationsGuess",cal.iterationsGuess},{"poissonAllElectronZCeiling",cal.poissonAllElectronZCeiling},
+                        {"exactRamFraction",cal.exactRamFraction},{"record","src/Calculation/CoulombRoutePolicy.C (Q2, busy box)"}}}};
+    const bool exact=pick.route==policy::PickedCoulombRoute::Exact;
+    const auto& chosen=pick.candidates[exact ? 0 : 1];
+    if (exact) c.route=Hamiltonian::HartreeRoute::Exact;
+    else { c.route=Hamiltonian::HartreeRoute::Fit; c.fit=CF::Delta; }
+    std::string costs;
+    for (size_t i=0;i<2;i++) costs+=(i ? ", " : "")+pick.candidates[i].name+" ~"+std::to_string(int(std::lround(pick.candidates[i].seconds)))+" s"
+                                    +(pick.candidates[i].eligible ? "" : " (not eligible: "+pick.candidates[i].whyNot+")");
+    policy::Report("CoulombRoute", "the Hartree term: "+chosen.name+", the heuristic's pick (no route stated)",
+                   pick.warn ? policy::Verdict::Warn : policy::Verdict::Choose,
+                   pick.why+"; predicted "+costs+" (build ratio uncalibrated: "+std::string(cal.quartetBuildRatioMeasured ? "no" : "yes")
+                   +"); state coulomb.route Exact or coulomb.fit Delta / Auxiliary to choose",
+                   policy::Cost{.wallSeconds=chosen.seconds, .memoryBytes=exact ? std::optional<double>(chosen.bytes) : std::nullopt}, detail);
+}
+
+static void ResolveCoulombFit(Hamiltonian::CoulombRoute& c, const Structure& point, bool densityModel, const RouteSizes& sizes)
 {
     using CF=Hamiltonian::CoulombFit;
     const std::string stated=c.auxBasis;
@@ -107,7 +159,7 @@ static void ResolveCoulombFit(Hamiltonian::CoulombRoute& c, const Structure& poi
         if (c.solver!=Hamiltonian::CoulombSolver::Auto)
             policy::Refuse("CoulombSolverUnused", "coulomb.solver stated on a Hartree-Fock run",
                            "the solvers are the δ route's, which an HF run does not take -- drop coulomb.solver (state coulomb.fit Auxiliary for RI-J HF)");
-        if (c.route!=Hamiltonian::HartreeRoute::Fit)
+        if (c.route!=Hamiltonian::HartreeRoute::Auto)
             policy::Refuse("CoulombRouteUnused", "coulomb.route stated on a Hartree-Fock run",
                            "HF's J is already the exact four-centre one; the key chooses a density model's Hartree -- drop coulomb.route");
         if (c.fit==CF::Delta || c.fit==CF::Multipole)
@@ -115,6 +167,7 @@ static void ResolveCoulombFit(Hamiltonian::CoulombRoute& c, const Structure& poi
                            "that route puts rho on the XC mesh, and an HF run sizes no mesh -- state coulomb.fit Auxiliary for RI-J HF, or drop coulomb.fit "
                            "for the exact J");
         if (!gaussianFitStated) { c.route=Hamiltonian::HartreeRoute::Exact; return; }   // the model's own J: no choice was made, nothing to report
+        c.route=Hamiltonian::HartreeRoute::Fit;   // RI-J HF: the stated fit, resolved below
     }
     if (c.route==Hamiltonian::HartreeRoute::Exact)   // AdmitCoulomb refused every fit key beside it; the cost row is MoleculeCalculation's (ExactCoulomb)
     {
@@ -122,6 +175,13 @@ static void ResolveCoulombFit(Hamiltonian::CoulombRoute& c, const Structure& poi
                        "coulomb.route Exact: HF's J in the density model, no fit, the accuracy oracle of the fitted routes (Q2)");
         return;
     }
+    // THE HEURISTIC (policy CoulombRoute, user 2026-11-27): a density model with NOTHING about its Hartree stated gets the predicted
+    // cheapest route that meets eps.  A stated route or fit key is honoured below as before.
+    const bool anyFitKey=c.fit!=CF::Auto || !stated.empty() || c.metric!=Hamiltonian::CoulombMetric::Auto
+                      || c.constraint!=Hamiltonian::ChargeConstraint::Auto || c.solver!=Hamiltonian::CoulombSolver::Auto
+                      || c.lMax!=0 || c.nRadial!=0;   // a stated Hartree grid (lMax, nRadial) is a statement about a fit
+    if (c.route==Hamiltonian::HartreeRoute::Auto && !anyFitKey) { ChooseCoulombRoute(c, point, sizes); return; }
+    c.route=Hamiltonian::HartreeRoute::Fit;   // a fit key or route Fit stated: the fit resolution below
     if (c.fit==CF::Delta || c.fit==CF::Multipole)
     {
         if (!stated.empty())
@@ -137,8 +197,8 @@ static void ResolveCoulombFit(Hamiltonian::CoulombRoute& c, const Structure& poi
         const bool analytic=c.solver==Hamiltonian::CoulombSolver::Analytic;
         policy::Report("CoulombFit", std::string("the Hartree term: delta (rho on the XC mesh, ")+(analytic ? "analytic (ij|delta), as stated)" : "radial Poisson)"),
                        policy::Verdict::Choose,
-                       "no Hartree route stated: the molecular default (user ruling 2026-11-22), the one route that meets eps -- the DGauss "
-                       "fits are mHa low on every molecule measured; state coulomb.fit Auxiliary (A2) or coulomb.auxBasis for the faster fit");
+                       "coulomb.route Fit with no fit stated (or only coulomb.solver): the delta fit, the fitted route that meets eps -- the "
+                       "DGauss fits are mHa low on every molecule measured; state coulomb.fit Auxiliary (A2) or coulomb.auxBasis for the faster fit");
         return;
     }
     const bool fitStated=c.fit==CF::Auxiliary;
@@ -437,7 +497,14 @@ std::shared_ptr<const MoleculeSetup> MoleculeSetup::Decide(std::shared_ptr<Molec
             policy::Refuse("AdmitCoulomb", "the stated Hartree route on this molecule", a.Error());
         ReportXCRho(opts.vxcFit, opts.xcRho);   // the ρ axis (user ruling 2026-11-09): warns on the Gaussian x δ cell
     }
-    ResolveCoulombFit(s->opts.coulomb, *point, dft || !opts.pp->empty());   // policy CoulombFit: the Hartree fit named here, never in a library
+    {
+        RouteSizes sizes;
+        sizes.bsdFile=!opts.molecule.basisFile.empty() ? opts.molecule.basisFile : BasisSet::Gaussian::BasisFileOfName(opts.molecule.basis);
+        sizes.spherical=opts.molecule.angular==Angular::Spherical;
+        sizes.nRadial=s->xcMesh.nRadial; sizes.angularDegree=s->xcMesh.angularDegree;
+        sizes.allElectron=opts.pp->empty();
+        ResolveCoulombFit(s->opts.coulomb, *point, dft || !opts.pp->empty(), sizes);   // policies CoulombFit / CoulombRoute: named here, never in a library
+    }
 
     // THE MESHES' SYMMETRY SOURCE (policy MeshSymmetry): decided per geometry point by MakePoint; the reference's files its row here, and
     // its group is kept so a later point reports only a CHANGE of group.

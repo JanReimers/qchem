@@ -330,7 +330,8 @@ TEST(VxcProductSpace, TheProductionsBuildTheOneTerm)
                                           BasisSet::Gaussian::Angular::Cartesian));
         Hamiltonian::CoulombFitSlot<double> coulombFit;
         std::unique_ptr<Hamiltonian::rHamiltonian> ham(Hamiltonian::Factory(Hamiltonian::Model::LDA, SpinGroup::UnPolarized, st, mesh, *MeshMakerFor(*st), qcMesh::NoSymmetry(), bs.get(),
-                                                                              coulombFit, 0.0, Hamiltonian::XCRoute(fit)));
+                                                                              coulombFit, 0.0, Hamiltonian::XCRoute(fit),
+                                                                              Hamiltonian::CoulombRoute{.route=Hamiltonian::HartreeRoute::Fit}));   // STATED: a library factory refuses HartreeRoute::Auto
         EXPECT_TRUE(HoldsTheOneTerm(*ham)) << name;
     }
     // The solid through the periodic factory: one Si in a cubic 8-bohr cell at Γ, the cheapest periodic structure with a PP
@@ -424,7 +425,8 @@ TEST(VxcProductSpace, ARefusalNamesBothGroupsAndTheFactoryRefusesTheSame)
         {
             Hamiltonian::CoulombFitSlot<double> coulombFit;
             std::unique_ptr<Hamiltonian::rHamiltonian> ham(Hamiltonian::Factory(Hamiltonian::Model::LDA, SpinGroup::UnPolarized,
-                                                                                  st, PointsFor(points), *MeshMakerFor(*st), qcMesh::NoSymmetry(), bs.get(), coulombFit, 0.0, fit));
+                                                                                  st, PointsFor(points), *MeshMakerFor(*st), qcMesh::NoSymmetry(), bs.get(), coulombFit, 0.0, fit,
+                                                                                  Hamiltonian::CoulombRoute{.route=Hamiltonian::HartreeRoute::Fit}));
             ADD_FAILURE() << Name(fit) << " x " << Name(points) << ": the factory built a refused cell";
         }
         catch (const std::invalid_argument& e)

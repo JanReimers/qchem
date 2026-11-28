@@ -46,6 +46,7 @@ target_sources(qchem PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES
     AuditFootprint.C
     PhiTablesPolicy.C                     # the δ fit's XC orbital tables: dense or shared images, a memory-vs-speed choice (lane S 2026-11-19)
     ERI4MemoryPolicy.C                    # the ERI4 RAM cap as a setup policy (IntegralCacheOwnershipPlan S6, ruling 6)
+    CoulombRoutePolicy.C                  # the molecular Hartree route's cost heuristic + its calibration (policy CoulombRoute, lane S 2026-11-27)
 )
 target_include_directories(qchem PRIVATE
     ${PROJECT_SOURCE_DIR}/src                       # forward.H (the unit-test friend declarations)
