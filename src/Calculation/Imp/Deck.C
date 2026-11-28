@@ -132,6 +132,8 @@ using qcMesh::UnitCellKind; using qcMesh::RadialKind; using qcMesh::AngularKind;
 const auto kImages = NAMES(CellImages,   {"Periodic",CellImages::Periodic}, {"HomeCellOnly",CellImages::HomeCellOnly});
 const auto kOrbitalTables = NAMES(policy::XCOrbitalTables, {"auto",policy::XCOrbitalTables::Auto}, {"dense",policy::XCOrbitalTables::Dense},
                                 {"images",policy::XCOrbitalTables::Images});
+const auto kXCRungFeed = NAMES(policy::XCRungRoute, {"auto",policy::XCRungRoute::Auto}, {"pairsOnL0",policy::XCRungRoute::PairsOnL0},
+                                {"rungMultiple",policy::XCRungRoute::RungMultiple});
 const auto kAngularForm = NAMES(BasisSet::Gaussian::Angular, {"cartesian",BasisSet::Gaussian::Angular::Cartesian}, {"spherical",BasisSet::Gaussian::Angular::Spherical});
 const auto kFamily = NAMES(RunOptions::Solid::OrbitalBasis, {"gaussian",RunOptions::Solid::OrbitalBasis::GPW}, {"planeWave",RunOptions::Solid::OrbitalBasis::PlaneWave});
 const auto kCoulFit= NAMES(Hamiltonian::CoulombFit, {"Auto",Hamiltonian::CoulombFit::Auto}, {"Auxiliary",Hamiltonian::CoulombFit::Auxiliary}, {"Delta",Hamiltonian::CoulombFit::Delta}, {"Multipole",Hamiltonian::CoulombFit::Multipole});
@@ -485,6 +487,7 @@ json ToJson(const RunOptions& o)
             {"tolerances",ToJson(o.solid.tolerances)},{"policy",ToJson(o.solid.policy)},{"hubbard",hub},
             {"perKFermiLevels",o.solid.perKFermiLevels},{"xcMeshSymmetric",o.solid.xcMeshSymmetric},
             {"xcOrbitalTables",NameOf(o.solid.xcOrbitalTables,kOrbitalTables)},
+            {"xcRungFeed",NameOf(o.solid.xcRungFeed,kXCRungFeed)},
             {"numBands",o.solid.numBands},
             {"spinsShareFermi",o.solid.spinsShareFermi},{"greyImposition",o.solid.greyImposition},{"momFromSeed",o.solid.momFromSeed},
             {"siteCharges",o.solid.siteCharges}};
@@ -612,6 +615,7 @@ static void SolidBlockFromJson(const json& j, RunOptions& o)
     f.Get("perKFermiLevels",o.solid.perKFermiLevels);
     f.Get("xcMeshSymmetric",o.solid.xcMeshSymmetric);   // false = the plain atom-centred mesh: a displacement path needs it (RunOptions)
     f.GetEnum("xcOrbitalTables",o.solid.xcOrbitalTables,kOrbitalTables);   // dense | images | auto: a memory-vs-speed trade-off (RunOptions)
+    f.GetEnum("xcRungFeed",o.solid.xcRungFeed,kXCRungFeed);   // auto | pairsOnL0 (B) | rungMultiple (C): a cost choice (qchem.XCRungPolicy)
     if (j.contains("forceComplex"))          // RETIRED 2026-11-19 (OpenWork G4, the user: "we can prove rigorously whether it is needed or not")
         throw std::runtime_error("deck: solid.forceComplex is RETIRED -- real vs complex is decided by the setup from k and the planned "
                                  "responses (a postSCF hubbardLinearResponse, linear-response hubbardLoop or hubbardFiniteDifference builds "
@@ -1884,7 +1888,7 @@ RunOutcome Run(RunSpec spec, Provenance prov, const std::filesystem::path& outDi
             if (!O)
             {   // REFUSED ON RESOURCES (the audit RSS policy): nothing was built; the record carries the numbers and the escape
                 const ResourceRefusal& r=O.Error();
-                rj["refused"]=Describe(r.footprint, r.available); rj["escape"]=r.escape;
+                rj["refused"]=Describe(r.footprint, r.room); rj["escape"]=r.escape;
                 pr.ok=false; pr.summary="REFUSED ON RESOURCES: "+r.Summary(); break;
             }
             const auto& R=O.Value();
@@ -1919,7 +1923,7 @@ RunOutcome Run(RunSpec spec, Provenance prov, const std::filesystem::path& outDi
     {   // fold the results into the record (the revision written before the run keeps the deck; `results` is what the run produced)
         std::ifstream in(out.revision); json rec=json::parse(in); in.close();
         rec["results"]={{"converged",out.converged},{"postSCF",results}};
-        if (refused) rec["results"]["refusedOnResources"]=Describe(refused->footprint, refused->available);
+        if (refused) rec["results"]["refusedOnResources"]=Describe(refused->footprint, refused->room);
         if (out.energy) rec["results"]["energy"]=*out.energy;
         if (out.stopped) rec["results"]["stopped"]=out.summary;   // run control: resumable, and where the state went
         std::ofstream os(out.revision,std::ios::trunc); os<<rec.dump(2)<<"\n";
