@@ -228,6 +228,7 @@ set(QCHEM_PANEL_RED
 #      lists them.  A sweep report lists them separately with their reason.  When one goes red (fixed), remove it and close the row.
 set(QCHEM_KNOWN_RED
     "GPW_TiO2.k222_CP2KsCellIsStationary_Long"                 # OpenWork §3 "TiO2 k222 energy vs CP2K is MESH-limited on the stated (40,29) Becke mesh": the ENERGY line fails (-142 uHa), stationarity passes
+    "GPW_TiO2.k222_RelaxesToCP2KsCell_Long"                    # the same row (controller ruling 2026-11-28): u +2.6e-4 and E -163 uHa off CP2K on the stated mesh, routing converged; also PERIODIC
 )
 list(JOIN QCHEM_KNOWN_RED ":" _qchemKnownRed)
 set(_qchemKnownRedFast ${QCHEM_KNOWN_RED})        # a _Long known-red case keeps the long label and timeout
@@ -235,7 +236,6 @@ list(FILTER _qchemKnownRedFast EXCLUDE REGEX "_Long$")
 set(_qchemKnownRedLong ${QCHEM_KNOWN_RED})
 list(FILTER _qchemKnownRedLong INCLUDE REGEX "_Long$")
 list(JOIN _qchemKnownRedFast ":" _qchemKnownRedFast)
-list(JOIN _qchemKnownRedLong ":" _qchemKnownRedLong)
 set(QCHEM_PERIODIC
     "GPW_MnO.Γ_U_Shub_Pol_Smear_CP2K_Long"                                   # twin: GPW_MnO.Γ_U_Shub_Pol_Smear_Saved_CP2K_Long (vendored states)
     "GPW_MnO.k222_Shub_Pol_Smear_CP2K_Long"                                  # cold k-mesh oracle (~2 h serial); twin: GPW_Mn2Box.k211_Becke_Pol_Smear_EqualsItsSupercellAtGamma_Long (the k-phase identity)
@@ -247,7 +247,20 @@ set(QCHEM_PERIODIC
     "GPW_Si.k333_RelaxesToCP2KsCell_Long"                                   # cold Si relaxation on the DEFAULT accuracy (33 min, the pilot); twin: GPW_Si.k333_CP2KsCellIsStationary_Long
     "GPW_AlN.k222_CP2KsCellIsStationary_Long"                               # NOT a cheap twin: ONE point on stated grids is 3205 s on 4 threads (lane B 2026-11-22), 89% of the long TIMEOUT; no cold k222 gate (OpenWork §3 AlN row)
 )
-list(JOIN QCHEM_PERIODIC ":" _qchemPeriodic)
+# A case on BOTH lists runs once, in a known-red PERIODIC tier (labels long;periodic;knownRed, the periodic TIMEOUT): the periodic and the
+# long known-red tiers exclude it, so it is never discovered twice.
+set(_qchemPeriodicOnly ${QCHEM_PERIODIC})
+set(_qchemKnownRedPeriodicBoth "")
+foreach(_t IN LISTS QCHEM_KNOWN_RED)
+    if("${_t}" IN_LIST QCHEM_PERIODIC)
+        list(APPEND _qchemKnownRedPeriodicBoth "${_t}")
+        list(REMOVE_ITEM _qchemKnownRedLong "${_t}")
+        list(REMOVE_ITEM _qchemPeriodicOnly "${_t}")
+    endif()
+endforeach()
+list(JOIN _qchemKnownRedLong ":" _qchemKnownRedLong)
+list(JOIN _qchemPeriodicOnly ":" _qchemPeriodic)
+list(JOIN _qchemKnownRedPeriodicBoth ":" _qchemKnownRedPeriodic)
 list(JOIN QCHEM_PANEL_RED ":" _qchemPanelRed)
 set(_qchemPanelRedFast ${QCHEM_PANEL_RED})
 list(FILTER _qchemPanelRedFast EXCLUDE REGEX "_Panel_Long$")
@@ -303,6 +316,12 @@ function(qchem_discover_tests target)
             TEST_FILTER ${_qchemKnownRedFast}
             DISCOVERY_EXTRA_ARGS --gtest_output=
             PROPERTIES PASS_REGULAR_EXPRESSION "\\[  FAILED  \\] 1 test" FAIL_REGULAR_EXPRESSION "C\\+\\+ exception with description" LABELS knownRed)
+    endif()
+    if(NOT "${_qchemKnownRedPeriodic}" STREQUAL "")
+        gtest_discover_tests(${target}
+            TEST_FILTER ${_qchemKnownRedPeriodic}
+            DISCOVERY_EXTRA_ARGS --gtest_output=
+            PROPERTIES PASS_REGULAR_EXPRESSION "\\[  FAILED  \\] 1 test" FAIL_REGULAR_EXPRESSION "C\\+\\+ exception with description" LABELS "long\;periodic\;knownRed" TIMEOUT 14400 ${_sig})
     endif()
     if(NOT "${_qchemKnownRedLong}" STREQUAL "")
         gtest_discover_tests(${target}
