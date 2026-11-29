@@ -157,6 +157,13 @@ struct RunOptions
     //! an atom's radial-only set climbed from 50, a solid's \c qcMesh::XCMeshDefault (cellKind Auto: the cheaper of a uniform and a
     //! Becke mesh).  A stated mesh is honoured (audited, never raised).
     std::optional<qcMesh::MeshParams> xcMesh;
+    //! \brief THE KIND STATED, THE RECIPE SIZED (controller ruling 2026-11-26, lane B selector A): \c xcMesh states \c cellKind Becke and NO
+    //! recipe field (the deck's `xc.mesh {"cellKind": "Becke"}`), so a SOLID runs the Becke route with its mesh sized by eps -- entered at
+    //! the calibrated recipe and climbed by the raster pilot as an unstated mesh is (policy SolidXCRoute: "Becke stated; mesh sized by eps").
+    //! Any stated recipe field keeps a stated mesh's meaning: audited, WARN on a miss, never raised.  The deck reader sets it; a library
+    //! caller states the kind alone by setting it beside \c xcMesh = \c qcMesh::BeckeXCParams().  (A molecule reads its own rule: an
+    //! unstated recipe field there is a zero nRadial / angularDegree.)
+    bool xcMeshKindOnly = false;
     //! WHICH fit basis represents v_xc -- ORTHOGONAL to the grid above.  \c Auto picks Delta whenever the
     //! plane-wave fit cannot serve (Becke grid, or a polarized run).
     Hamiltonian::VxcFit vxcFit = Hamiltonian::VxcFit::Auto;

@@ -14,6 +14,7 @@ import qchem.SolidCalculation;
 import qchem.SCFParams;
 import qchem.SCFAccelerator.Factory;   // AcceleratorParams (the acceleratorOptions round trip)
 import qchem.Mesh;
+import qchem.Mesh.Recipe;          // UnitCellKind (the kind-alone xc.mesh test)
 import qchem.Materials;
 import qchem.StructureData;   // MoleculeNames
 import qchem.ChargeDensity.Seed;
@@ -72,6 +73,26 @@ TEST(Deck, TheXCObjectHoldsTheFitAndTheRhoAndTheFlatVxcFitIsRetired)
         EXPECT_NE(w.find("solid.vxcFit"),std::string::npos) << w;
         EXPECT_NE(w.find("\"xc\": {\"fit\": \"Delta\"}"),std::string::npos) << "the refusal spells the replacement: " << w;
     }
+}
+
+// xc.mesh's KIND ALONE (controller ruling 2026-11-26): {"cellKind": "Becke"} with no recipe field is the Becke route sized by eps
+// (RunOptions::xcMeshKindOnly), and the record writes it back as the kind alone; any recipe field beside it is a stated mesh.
+TEST(Deck, TheBeckeKindAloneIsSizedByEpsAndRoundTripsAsTheKindAlone)
+{
+    deck::RunSpec k; deck::FromJson(json{{"structure","Si_diamond"},{"xc",{{"mesh",{{"cellKind","Becke"}}}}}}, k);
+    EXPECT_TRUE(k.opts.xcMeshKindOnly);
+    ASSERT_TRUE(k.opts.xcMesh);
+    EXPECT_EQ(qcMesh::UnitCellKind(k.opts.xcMesh->cellKind), qcMesh::UnitCellKind::Becke);
+    const json j=deck::ToJson(k);
+    EXPECT_EQ(j.at("xc").at("mesh"), (json{{"cellKind","Becke"}})) << "the kind alone, not a recipe that would read back as stated";
+    deck::RunSpec back; deck::FromJson(j, back); EXPECT_TRUE(back.opts.xcMeshKindOnly); EXPECT_EQ(deck::ToJson(back), j);
+
+    deck::RunSpec r; deck::FromJson(json{{"structure","Si_diamond"},{"xc",{{"mesh",{{"cellKind","Becke"},{"nRadial",40}}}}}}, r);
+    EXPECT_FALSE(r.opts.xcMeshKindOnly) << "a recipe field beside the kind: a stated mesh";
+    deck::RunSpec u; deck::FromJson(json{{"structure","Si_diamond"},{"xc",{{"mesh",{{"cellKind","Uniform"}}}}}}, u);
+    EXPECT_FALSE(u.opts.xcMeshKindOnly) << "the kind-alone form is Becke's (a uniform mesh has no climb)";
+    deck::RunSpec d; deck::FromJson(json{{"structure","Si_diamond"}}, d);
+    EXPECT_FALSE(d.opts.xcMeshKindOnly) << "unstated is not the kind alone";
 }
 
 // SCFParams gates (2026-11-02): an OFF gate is spelled "off" -- in the deck and in the record it writes (the 1e30 sentinel is retired);

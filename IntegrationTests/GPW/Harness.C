@@ -564,4 +564,29 @@ void Instrumentation(const MnOArm& arm, const std::string& label)
              <<" charge="<<arm.result->TotalCharge()<<std::endl;
 }
 
+
+// The policy rows of a filed run, read back from the run report (the deck gates' check that a POLICY reported itself).  Moved here from
+// NaF.C 2026-11-28 (lane B selector A) when the route-switch gate moved to Si.
+//! The policy rows named \a name* (default: the XC-mesh rows SolidXCMeshSettled / NotSettled) of the LAST run filed under \a prefix.
+std::vector<qchem::report::json> XCMeshRows(const std::string& prefix, const std::string& name="SolidXCMesh")
+{
+    const auto& G=qchem::report::GlobalReport();
+    const qchem::report::json* last=nullptr;
+    for (auto it=G.begin(); it!=G.end(); ++it) if (it.key().rfind(prefix,0)==0) last=&it.value();
+    if (!last) throw std::logic_error("no filed run "+prefix);
+    std::vector<qchem::report::json> rows;
+    std::function<void(const qchem::report::json&)> walk=[&](const qchem::report::json& x)
+    {
+        if (x.is_object())
+            for (auto it=x.begin(); it!=x.end(); ++it)
+            {
+                if (it.key()=="policy" && it.value().is_array())
+                    for (const auto& r : it.value()) if (r.contains("name") && r["name"].get<std::string>().rfind(name,0)==0) rows.push_back(r);
+                walk(it.value());
+            }
+        else if (x.is_array()) for (const auto& y : x) walk(y);
+    };
+    walk(*last);
+    return rows;
+}
 } // namespace qchem::tests::gpw

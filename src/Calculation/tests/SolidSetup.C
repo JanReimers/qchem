@@ -515,3 +515,29 @@ TEST(SolidSetup, APlannedResponseBuildsEveryBlockComplexAndSaysWhy)
     ASSERT_FALSE(rows.empty()) << "a planned response files its policy row";
     for (const auto& r : rows) EXPECT_NE(r.value("decided","").find("[1,1,1]"), std::string::npos) << "it names the q-mesh: " << r.dump();
 }
+
+// SELECTOR A's HOME-CELL RULE (lane B, 2026-11-28): an unstated xc.mesh on an energy run the pilot measures tries the uniform route first,
+// EXCEPT on a home-cell-only basis (solid.images HomeCellOnly, the finite-molecule mode), which keeps Becke: the uniform XC raster is
+// periodic and does not honour that model (the Si atom in a box: 151 uHa from Becke and the finite molecule; Periodic images agree to
+// 0.4 uHa).  One row each, and the setup's mesh is the route the row names.
+TEST(SolidSetup, AHomeCellOnlyEnergyRunKeepsTheBeckeXCRouteAndAPeriodicOneTriesUniformFirst)
+{
+    const auto si=Materials::Get("Si_diamond");
+    auto route=[&](BasisSet::Gaussian::CellImages images, const std::string& tag)
+    {
+        RunOptions o; o.solid.densityEcut=20.0; o.solid.images=images;   // xc.mesh unstated, accuracy at its default: the pilot measures
+        qcMesh::UnitCellKind kind;
+        { report::Run run(tag);
+          kind=SolidSetup::Resolve(Lattice_3D(*si.cell, ivec3_t(1,1,1)), GaussianBasisRecipe{.data=BasisSetData::SIPP}, o)->xcMesh.cellKind; }
+        const auto rows=PolicyRows(tag, "SolidXCRoute");
+        EXPECT_EQ(rows.size(), 1u) << tag;
+        return std::make_pair(kind, rows.empty() ? report::json() : rows[0]);
+    };
+    const auto [kHome, rHome]=route(BasisSet::Gaussian::CellImages::HomeCellOnly, "Si home cell only");
+    EXPECT_EQ(kHome, qcMesh::UnitCellKind::Becke);
+    EXPECT_EQ(rHome.value("decided",""), "the Becke XC route") << rHome.dump();
+    EXPECT_NE(rHome.value("reason","").find("HomeCellOnly"), std::string::npos) << "the row says why: " << rHome.dump();
+    const auto [kPer, rPer]=route(BasisSet::Gaussian::CellImages::Periodic, "Si periodic");
+    EXPECT_EQ(kPer, qcMesh::UnitCellKind::Uniform);
+    EXPECT_NE(rPer.value("decided","").find("the uniform XC route"), std::string::npos) << rPer.dump();
+}

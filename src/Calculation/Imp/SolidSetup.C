@@ -134,6 +134,107 @@ static void RefuseUnrealizedRoutes(const RunOptions& o)
 
 // THE PERIODIC GGA ROUTE (declared in the interface): the density gradient sampled through the δ basis's gradient 3-centre overlap over its
 // dense Φ tables; every other periodic route refuses with what to state instead.  An admitted GGA files a "choose" row.
+// SELECTOR A, THE ENTRY (user ruling 2026-11-25, relayed: "I agree for 1. uniform first for LDA energy runs"; the rule, kept neutral to the
+// structure and the functional: THE CHEAPEST ROUTE THAT CAN MEET EPS, the uniform route tried first where it is the cheap one).  Under an
+// unstated xc.mesh the point-count selector (qcMesh::ResolveXCMesh) picks Becke for every system with sharp cores, but its count is not the
+// run's cost: the uniform XC rides the raster the Hartree term builds anyway.  MEASURED (lane B, same decks, the uniform route against
+// the Becke climb): on main fb77 MnO eps 1e-5 179 vs 992 s, eps 1e-6 394 vs 2605 s; on main 6002b2492 (lane A's routing) NaF Γ eps 1e-5
+// 181 s NOT SETTLED vs 79 s, so the claim is per system and re-measured on the six-case table (doc: the selector-A design note) before
+// it is relied on.  RE-MEASURED on main 8b37c715f (lane A's one-arm L0 demand, 4 threads): MnO 1e-5 165 vs 893 s and the O2 box pilot 65 vs
+// 228 s favour uniform; NaF 1e-5 SETTLES on uniform but at 123 vs 46 s (1e-6: 975 vs 337 s); Si switches at round 1, cost neutral.  Every
+// pair meets eps against its Becke-stated twin.  So "uniform first" is a FIXED RULE, not a cost prediction, and point counts do not rank the
+// routes (NaF 3.1x the points and slower, MnO 5.9x and faster): the predictor is OpenWork §4 (controller 2026-11-28, land with the row).
+// Where uniform CANNOT meet eps, the pilot sees it: the XC term stays over eps with no uniform knob left, and the pilot
+// switches to the Becke mesh (SolidCalculation::CalibrateRasters, qchem.XCRoutePolicy, policy SolidXCRouteSwitched).  So:
+//   - a pilot will measure the run (the rasters unresolved: eps > 0 and no stated calibration) -- without one there is no measurement and no
+//     fallback, so the point-count selector stays;
+//   - the functional's route admits uniform: a gradient functional's Auto is the Becke delta route (ggaChoseBecke, a feasibility rule about
+//     grad rho, not the word "LDA": a GGA on the raster joins here the day GGA stage 4 admits it);
+//   - the Becke mesh is admitted (policy.beckeXC), so the fallback exists (under the CP2K veto the route is uniform anyway);
+//   - the basis sharpness is known (the uniform cutoff is sized from it).
+// A GEOMETRY run's factory still switches an unstated mesh to Becke afterwards (the XC must follow the atoms) and clears the fallback.
+static void ResolveXCRoute(SolidSetup& s, const qcMesh::MeshParams& asked, const qcMesh::XCMeshSharpness& sharp, bool beckeKindOnly, bool homeCellOnly)
+{
+    using qcMesh::UnitCellKind;
+    if (beckeKindOnly)
+    {
+        const std::string entry="(nR="+std::to_string(s.xcMesh.nRadial)+", L="+std::to_string(s.xcMesh.angularDegree)+")";
+        const std::string decided="the Becke XC route (stated); its mesh sized by eps from "+entry;
+        const std::string reason = !s.rastersResolved
+            ? "xc.mesh states cellKind Becke and no recipe field: the raster pilot climbs the mesh from its entry until both axes meet eps, as it climbs an unstated one"
+            : "xc.mesh states cellKind Becke and no recipe field, and no pilot measures this run (accuracy 0, or a stated calibration): the entry recipe is the mesh";
+        std::cout<<"[XC grid choice] policy SolidXCRoute: Becke stated; mesh sized by eps -- "<<decided<<std::endl;
+        policy::Report("SolidXCRoute", decided, policy::Verdict::Choose, reason);
+        return;
+    }
+    const bool decidedElsewhere = asked.cellKind!=UnitCellKind::Auto || s.ggaChoseBecke || s.planeWave;   // stated, a GGA's Becke, or PW's FFT raster
+    if (decidedElsewhere) return;
+    const bool pilotWillMeasure = !s.rastersResolved;
+    const bool beckeIsAFallback = s.policy.BeckeXC();
+    // A HOME-CELL-ONLY basis (solid.images HomeCellOnly, the finite-molecule mode) keeps the Becke route: the uniform XC raster is periodic
+    // and does not honour that model.  MEASURED 2026-11-28 (lane B, selector A's landing sweep, GPW_SiBox.Γ_Imp_Smear_eqFinite's deck,
+    // ~/Code/qchem6-runs/anchors/selA/sibox): each route converged on its own grid, uniform -3.7817315 Ha (eps 1e-5 and 1e-7 agree to
+    // 0.9 uHa), Becke -3.7818825 ((120, L29) and (150, L59) agree to 0.3 uHa): 151 uHa apart, the finite molecule's -3.781860 beside Becke;
+    // with Periodic images the two routes agree to 0.4 uHa.  A STATED uniform mesh is honoured (OpenWork §3 row on the raster's images).
+    if (homeCellOnly && beckeIsAFallback)
+    {
+        if (s.xcMesh.cellKind!=UnitCellKind::Becke) s.xcMesh=qcMesh::BeckeXCParams();
+        const std::string decided="the Becke XC route";
+        const std::string reason ="xc.mesh is unstated and the orbital basis is home-cell-only (solid.images HomeCellOnly): the uniform XC raster "
+                                  "is periodic and does not honour that model (the Si atom in a box: 151 uHa from Becke, which the finite molecule "
+                                  "confirms; with Periodic images the routes agree to 0.4 uHa, 2026-11-28)";
+        std::cout<<"[XC grid choice] policy SolidXCRoute: "<<decided<<" -- "<<reason<<std::endl;
+        policy::Report("SolidXCRoute", decided, policy::Verdict::Choose, reason);
+        return;
+    }
+    const long nUniform=sharp.Known() ? qcMesh::UniformMeshCost(sharp) : 0, nBecke=sharp.Known() ? qcMesh::BeckeMeshCost(qcMesh::BeckeXCParams(), sharp) : 0;
+    const std::string counts="uniform "+std::to_string(nUniform)+" vs Becke "+std::to_string(nBecke)+" points";
+    if (pilotWillMeasure && beckeIsAFallback && sharp.Known())
+    {
+        if (s.xcMesh.cellKind!=UnitCellKind::Uniform)
+        {
+            qcMesh::MeshParams u=asked;   // as the selector's own uniform branch sizes it
+            u.cellKind=UnitCellKind::Uniform;
+            u.eCut    =qcMesh::RequiredUniformCutoff(sharp);
+            s.xcMesh=u;
+        }
+        s.xcUniformFirst=true;
+        std::ostringstream e; e<<std::defaultfloat<<std::setprecision(6)<<s.xcMesh.eCut;
+        const std::string decided="the uniform XC route (eCut "+e.str()+" Ha), measured by the raster pilot";
+        const std::string reason ="xc.mesh is unstated and a pilot will measure this energy run: the uniform route is tried first, a FIXED rule "
+                                  "and not yet a cost prediction (the XC rides the Hartree raster: measured faster on MnO 165 vs 893 s and the "
+                                  "O2 box 65 vs 228 s, slower on NaF 123 vs 46 s, eps 1e-5, 2026-11-28; the point counts do not rank the routes: "
+                                  +counts+"); if its XC term stays over eps with no uniform knob left, the pilot switches to the Becke mesh";
+        std::cout<<"[XC grid choice] policy SolidXCRoute: "<<decided<<" -- "<<reason<<std::endl;
+        policy::Report("SolidXCRoute", decided, policy::Verdict::Choose, reason);
+        return;
+    }
+    const std::string kind = s.xcMesh.cellKind==UnitCellKind::Becke ? "Becke" : "uniform";
+    policy::Report("SolidXCRoute", "the "+kind+" XC route", policy::Verdict::Choose,
+                   std::string("xc.mesh is unstated and ")+(!beckeIsAFallback ? "the Becke mesh is vetoed (policy.beckeXC)"
+                                                          : !pilotWillMeasure ? "no pilot measures this run (accuracy 0, or a stated calibration)"
+                                                          :                     "the basis sharpness is unknown")
+                   +": the point-count selector picks ("+counts+", uniform must win by "+std::to_string(qcMesh::kUniformMargin)+"x)");
+}
+
+void ResolveRasterRouting(SolidSetup& s, Hamiltonian::VxcFit asked)
+{
+    using Hamiltonian::VxcFit; using BasisSet::PlaneWave::RasterFields;
+    const bool becke=s.xcMesh.cellKind==qcMesh::UnitCellKind::Becke;
+    const VxcFit fit= asked==VxcFit::Auto ? (becke ? VxcFit::Delta : VxcFit::PlaneWave) : asked;   // as the Hamiltonian resolves it (Ham_PW_DFT)
+    const bool hartreeOnly = becke && fit==VxcFit::Delta;
+    if (hartreeOnly)
+        policy::Report("RasterRouting", "the GPW raster serves V_H only: every pair routes on its own bound, 2 p ln(1/eps)",
+                       policy::Verdict::Choose, "V_xc is sampled on the Becke points through the delta fit, so no field on the raster "
+                       "is sharper than the pair itself (V_H(G) ~ rho(G)/G^2)");
+    else
+        policy::Report("RasterRouting", "the GPW raster serves V_H + V_xc: the V_xc core floor seats every pair on the reference grid or finer",
+                       policy::Verdict::Choose, "V_xc ~ rho^{1/3} is gathered through the raster, and its core sharpness ~ (2/3) alpha_max "
+                       "outruns a diffuse pair's own bandwidth");
+    s.rasterFields  = hartreeOnly ? RasterFields::HartreeOnly : RasterFields::HartreeXC;
+    s.xcFitOnRaster = fit==VxcFit::PlaneWave;
+}
+
 void RouteSolidGradient(const RunOptions& o, const qcMesh::MeshParams& xcMesh, bool imposed, bool choseBecke)
 {
     using Hamiltonian::VxcFit; using M=SCFParams::Mixing;
@@ -574,12 +675,19 @@ std::shared_ptr<SolidSetup> SolidSetup::Decide(const Lattice_3D& lat, std::share
         // A GGA with the XC mesh UNSTATED: the code picks the route that samples grad rho, the Becke delta point route (GGA stage 3),
         // rather than make the user state it (CLAUDE.md priority 3, controller 2026-11-21); RouteSolidGradient reports the choice.
         qcMesh::MeshParams asked=*opts.xcMesh;
+        // THE KIND STATED, THE RECIPE SIZED (RunOptions::xcMeshKindOnly, controller ruling 2026-11-26): the Becke route at its calibrated
+        // recipe, which the pilot then climbs as it climbs an unstated mesh (the pilot's role reads the same flag).
+        const bool beckeKindOnly = opts.xcMeshKindOnly && asked.cellKind==qcMesh::UnitCellKind::Becke && !s->planeWave;
+        if (beckeKindOnly) asked=qcMesh::BeckeXCParams();
         const bool gga=Hamiltonian::IsDFT(*opts.model) && Hamiltonian::ConsumesDensityGradient(Hamiltonian::ModelToXC(*opts.model));
         if (gga && !s->planeWave && asked.cellKind==qcMesh::UnitCellKind::Auto) {asked.cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke); s->ggaChoseBecke=true;}   // the default IS the Becke recipe under Auto
-        s->xcMesh = qcMesh::ResolveXCMesh(asked, GatherSharpness(lat, *s->mol, *s->pp, s->imposed), s->policy.BeckeXC());
+        const qcMesh::XCMeshSharpness sharp=GatherSharpness(lat, *s->mol, *s->pp, s->imposed);
+        s->xcMesh = qcMesh::ResolveXCMesh(asked, sharp, s->policy.BeckeXC());
+        ResolveXCRoute(*s, asked, sharp, beckeKindOnly, opts.solid.images==BasisSet::Gaussian::CellImages::HomeCellOnly);   // selector A: an energy run with a pilot tries the uniform route first (policy SolidXCRoute)
         // ...AND SIZED FROM EPS (controller ruling 2026-11-21, pin 31): a pilot to come climbs this mesh as a geometry run's does, so it ENTERS at
         // the calibrated rung for the per-element target, not at the energy-calibrated (40, 29), which left NaF PBE 29 uHa short (L47 vs L65).
-        if (s->ggaChoseBecke && !s->rastersResolved && opts.accuracy.eps>0.0 && s->xcMesh.cellKind==qcMesh::UnitCellKind::Becke)
+        const bool ggaBeckeSizedByEps = s->ggaChoseBecke || (gga && beckeKindOnly);
+        if (ggaBeckeSizedByEps && !s->rastersResolved && opts.accuracy.eps>0.0 && s->xcMesh.cellKind==qcMesh::UnitCellKind::Becke)
         {
             s->xcMesh=qcMesh::BeckeEntryRung(s->xcMesh, opts.solid.grid.Target(BasisSet::Gaussian::ClientConsumes::MatrixElements, lat.GetUnitCell().GetNumAtoms()),
                                              opts.solid.beckeLadder, s->imposed);
@@ -597,21 +705,7 @@ std::shared_ptr<SolidSetup> SolidSetup::Decide(const Lattice_3D& lat, std::share
         const VxcFit fit= opts.vxcFit==VxcFit::Auto ? (becke ? VxcFit::Delta : VxcFit::PlaneWave) : opts.vxcFit;
         ReportSolidXCRho(fit, opts.xcRho, s->planeWave, becke);
         // THE RASTER'S FIELDS (policy RasterRouting): which terms the GPW raster gathers decides the pair routing's field floor.
-        if (!s->planeWave)
-        {
-            using BasisSet::PlaneWave::RasterFields;
-            const bool hartreeOnly = becke && fit==VxcFit::Delta;
-            s->rasterFields = hartreeOnly ? RasterFields::HartreeOnly : RasterFields::HartreeXC;
-            s->xcFitOnRaster = fit==VxcFit::PlaneWave;
-            if (hartreeOnly)
-                policy::Report("RasterRouting", "the GPW raster serves V_H only: every pair routes on its own bound, 2 p ln(1/eps)",
-                               policy::Verdict::Choose, "V_xc is sampled on the Becke points through the delta fit, so no field on the raster "
-                               "is sharper than the pair itself (V_H(G) ~ rho(G)/G^2)");
-            else
-                policy::Report("RasterRouting", "the GPW raster serves V_H + V_xc: the V_xc core floor seats every pair on the reference grid or finer",
-                               policy::Verdict::Choose, "V_xc ~ rho^{1/3} is gathered through the raster, and its core sharpness ~ (2/3) alpha_max "
-                               "outruns a diffuse pair's own bandwidth");
-        }
+        if (!s->planeWave) ResolveRasterRouting(*s, opts.vxcFit);
     }
 
     // DECISION 2 -- the spin bookkeeping.  multiplicity -> (nUp,nDown), with the parity check that catches

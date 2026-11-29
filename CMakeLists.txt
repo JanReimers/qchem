@@ -242,7 +242,7 @@ include(GoogleTest)
 #      2026-10-30): the routine long tier is `ctest -j3 -L long -LE "panel|periodic"` (item 5), and a landing adds `-L panel` only when it
 #      touches the SCF path (SCFAccelerator / SCFIterator / mixers / Calculation's SCF).  The `_Panel_Long` passes carry TIMEOUT
 #      14400 (4 h): serial `GPW_MnO2.Γ_U_Shub_Pol_Smear_Kerker_Converges_Panel_Long` outran 7200 s (4268 s at 4 threads).  The
-#      plain `_Long` pass carries TIMEOUT 3600: its slowest case, `GPW_MnO.Γ_U_Shub_Pol_Smear_CP2K_Long`, took 1294-1347 s serial,
+#      plain `_Long` pass carries TIMEOUT 3600: its slowest case, `GPW_MnO.Γ_Becke_U_Shub_Pol_Smear_CP2K_Long`, took 1294-1347 s serial,
 #      too close to ctest's 1500 s default -- an explicit margin until the cheap twins replace these (OpenWork §3 "Every `_Long`
 #      test re-proves its claim at the cheapest resolution").
 #   5. THE PERIODIC TIER (OpenWork §3 "Every `_Long` test re-proves its claim at the cheapest resolution", controller ruling
@@ -282,8 +282,8 @@ set(_qchemKnownRedLong ${QCHEM_KNOWN_RED})
 list(FILTER _qchemKnownRedLong INCLUDE REGEX "_Long$")
 list(JOIN _qchemKnownRedFast ":" _qchemKnownRedFast)
 set(QCHEM_PERIODIC
-    "GPW_MnO.Γ_U_Shub_Pol_Smear_CP2K_Long"                                   # twin: GPW_MnO.Γ_U_Shub_Pol_Smear_Saved_CP2K_Long (vendored states)
-    "GPW_MnO.k222_Shub_Pol_Smear_CP2K_Long"                                  # cold k-mesh oracle (~2 h serial); twin: GPW_Mn2Box.k211_Becke_Pol_Smear_EqualsItsSupercellAtGamma_Long (the k-phase identity)
+    "GPW_MnO.Γ_Becke_U_Shub_Pol_Smear_CP2K_Long"                                   # twin: GPW_MnO.Γ_Becke_U_Shub_Pol_Smear_Saved_CP2K_Long (vendored states)
+    "GPW_MnO.k222_Becke_Shub_Pol_Smear_CP2K_Long"                                  # cold k-mesh oracle (~2 h serial); twin: GPW_Mn2Box.k211_Becke_Pol_Smear_EqualsItsSupercellAtGamma_Long (the k-phase identity)
     "ResponseLittleGroup.GPW_Si_k222_q222_Becke_ReducedEqualsFull_Long"     # twin: ResponseLittleGroup.GPW_Si_k222_q211_Becke_ReducedEqualsFull
     "ResponseLittleGroup.GPW_Si_k222_q211_ReducedEqualsFull_Long"           # (uniform raster) same twin: the cost is per q per solve
     "GPW_TiO2.k222_RelaxesToCP2KsCell_Long"                                 # cold rutile relaxation (55 min, 4 threads); twin: GPW_TiO2.k222_CP2KsCellIsStationary_Long (one point)
@@ -319,7 +319,7 @@ list(JOIN _qchemPanelRedLong ":" _qchemPanelRedLong)
 # the case still FAILS as a Timeout, but its state is saved and the failure names where.  THE GRACE must cover one iteration plus the
 # save, but ctest REFUSES a grace of 60 s or more (measured, ctest 4.2.3: "TIMEOUT_SIGNAL_GRACE_PERIOD "300" is not less than the maximum
 # of "60" seconds" -- and the case is then Not Run), so 59 s, ctest's ceiling.  The slowest per-iteration walls in the banked logs are up
-# to ~193 s (an upper bound, setup included: test time / SCF iterations; GPW_MnO.Γ_U_Shub_Pol_Smear_Saved_CP2K_Long, MnO eqSAD 177 s in
+# to ~193 s (an upper bound, setup included: test time / SCF iterations; GPW_MnO.Γ_Becke_U_Shub_Pol_Smear_Saved_CP2K_Long, MnO eqSAD 177 s in
 # main-5cbd0f67_long.log), so on THOSE gates the kill can land before the iteration ends and nothing is saved: the case fails as a plain
 # Timeout, exactly as before.  The fix for them is a watchdog that signals at (TIMEOUT - one iteration) -- an OpenWork row, not this one.
 set(QCHEM_ITMAIN_TIMEOUT_GRACE 59)

@@ -293,31 +293,6 @@ TEST(GPW_NaF, Γ_Becke_Imp_eqUni)   // RE-ENABLED 2026-09-15: 24 s, Becke intern
 // kept (40, L29) whatever eps said -- on MnO FM that mesh was 161 uHa low at its own D (OpenWork §3 "Becke vs uniform XC").
 // MEASURED 2026-11-24 (rundeck, `~/Code/qchem6-runs/NaF/laneB_becke_eps/`): eps 1e-4 and 1e-5 settle on (40, L29) (radial |dE_xc| 1.44e-5
 // against 2e-5 at 1e-5), 5e-6 climbs to (60, L29) in one raise, 1e-6 to (60, GL41) in three.  Two arms here, ~2 + ~3.5 min.
-namespace
-{
-//! The XC-mesh policy rows (SolidXCMeshSettled / NotSettled) of the LAST run filed under \a prefix.
-std::vector<qchem::report::json> XCMeshRows(const std::string& prefix)
-{
-    const auto& G=qchem::report::GlobalReport();
-    const qchem::report::json* last=nullptr;
-    for (auto it=G.begin(); it!=G.end(); ++it) if (it.key().rfind(prefix,0)==0) last=&it.value();
-    if (!last) throw std::logic_error("no filed run "+prefix);
-    std::vector<qchem::report::json> rows;
-    std::function<void(const qchem::report::json&)> walk=[&](const qchem::report::json& x)
-    {
-        if (x.is_object())
-            for (auto it=x.begin(); it!=x.end(); ++it)
-            {
-                if (it.key()=="policy" && it.value().is_array())
-                    for (const auto& r : it.value()) if (r.contains("name") && r["name"].get<std::string>().rfind("SolidXCMesh",0)==0) rows.push_back(r);
-                walk(it.value());
-            }
-        else if (x.is_array()) for (const auto& y : x) walk(y);
-    };
-    walk(*last);
-    return rows;
-}
-} // namespace
 TEST(GPW_NaF, Γ_Imp_EnergyRunSizesItsBeckeMeshFromEps_Long)
 {
     namespace fs=std::filesystem;
@@ -325,7 +300,8 @@ TEST(GPW_NaF, Γ_Imp_EnergyRunSizesItsBeckeMeshFromEps_Long)
     {
         const nlohmann::json deck={
             {"structure","NaF_rocksalt"}, {"kmesh",{1,1,1}}, {"basis",{{"data","VALENCE_LOWQ_SR2"}}}, {"seed","IonicSAD"},
-            {"ortho","CholeskyPivoted"}, {"orthoTol",1e-4}, {"accelerator","Ladder"}, {"imposeSymmetry",true}, {"accuracy",eps},   // NO xc mesh: the facade's choice
+            {"ortho","CholeskyPivoted"}, {"orthoTol",1e-4}, {"accelerator","Ladder"}, {"imposeSymmetry",true}, {"accuracy",eps},
+            {"xc",{{"mesh",{{"cellKind","Becke"}}}}},   // the KIND stated, the recipe sized by eps (since selector A an unstated mesh tries uniform first)
             {"scf",{{"NMaxIter",100},{"minDeltaRhoPerElectron",1e-7},{"minFD",1e-7},{"minDeltaE","off"},{"minDeltaFD","off"},{"minVirial","off"}}}};
         qchem::deck::RunSpec spec; qchem::deck::FromJson(deck, spec);
         const fs::path dir=fs::temp_directory_path()/("qchem_it_naf_becke_eps_"+std::to_string(::getpid()));
@@ -349,6 +325,45 @@ TEST(GPW_NaF, Γ_Imp_EnergyRunSizesItsBeckeMeshFromEps_Long)
     EXPECT_EQ(tight.find("nR=40"), std::string::npos) << "eps 5e-6 raises the radial axis (measured (60, L29)): " << tight;
 }
 
+
+// CLAIM (selector A, user ruling 2026-11-25 relayed: "I agree for 1. uniform first for LDA energy runs"; gate ruled by the controller the same
+// day): an ENERGY run with its XC mesh unstated tries the uniform route first (policy SolidXCRoute), and where lane A's one-arm L0 demand
+// (qchem.RasterPilotXC) can meet eps there, the pilot SETTLES on uniform, files no switch, and reaches the Becke route's energy to eps (pin 10,
+// the two routes judged against each other).  The switch itself is gated on Si (GPW_Si.k222_Imp_EnergyRunSwitchesToBeckeWhenUniformStalls_Long).
+// HISTORY: on main 6002b2492 the uniform raster XC read 1.2e-4, 7.0e-5, 5.3e-5, 2.6e-5 over rounds 0-3 with no L0 knob and ended over, so
+// this case was the switch's gate; under lane A's L0 demand (main 8b37c715f) it reads 8.1e-4, 1.6e-4, 1.4e-5 at L0 x 4.0, 8.4, 18.9 and
+// settles (`~/Code/qchem6-runs/anchors/selA/naf5_A.r2.log`, 123 s against the Becke route's 46 s: the cost-predictor row, OpenWork §4).
+//! NaF Γ (this deck) on the Becke route at eps 1e-5, its kind stated alone, settled at its (40, L29) entry: the energy the uniform route must
+//! reach.  MEASURED 2026-11-28 on main 8b37c715f + selector A (`~/Code/qchem6-runs/anchors/selA/naf5_Bk.r2.log`; -24.43107413 on main fb77).
+constexpr double kNaFBeckeE_eps1e5=-24.4310716159;
+TEST(GPW_NaF, Γ_Imp_EnergyRunSettlesOnUniform_Long)
+{
+    namespace fs=std::filesystem;
+    const nlohmann::json deck={
+        {"structure","NaF_rocksalt"}, {"kmesh",{1,1,1}}, {"basis",{{"data","VALENCE_LOWQ_SR2"}}}, {"seed","IonicSAD"},
+        {"ortho","CholeskyPivoted"}, {"orthoTol",1e-4}, {"accelerator","Ladder"}, {"imposeSymmetry",true}, {"accuracy",1e-5},   // NO xc mesh
+        {"scf",{{"NMaxIter",100},{"minDeltaRhoPerElectron",1e-7},{"minFD",1e-7},{"minDeltaE","off"},{"minDeltaFD","off"},{"minVirial","off"}}}};
+    qchem::deck::RunSpec spec; qchem::deck::FromJson(deck, spec);
+    const fs::path dir=fs::temp_directory_path()/("qchem_it_naf_xc_uniform_"+std::to_string(::getpid()));
+    fs::remove_all(dir);
+    qchem::deck::Provenance pv; pv.codeVersion="it";
+    const auto out=qchem::deck::Run(spec, pv, dir);
+    fs::remove_all(dir);
+    ASSERT_TRUE(out.converged) << out.summary;
+    ASSERT_TRUE(out.energy);
+    auto named=[](const std::string& n)
+    {
+        std::vector<qchem::report::json> r;
+        for (const auto& x : XCMeshRows("NaF_rocksalt", n)) if (x["name"]==n) r.push_back(x);
+        return r;
+    };
+    const auto route=named("SolidXCRoute"), switched=named("SolidXCRouteSwitched");
+    ASSERT_EQ(route.size(), 1u) << "the setup files its XC route once";
+    EXPECT_NE(route[0]["decided"].get<std::string>().find("uniform XC route"), std::string::npos) << route[0].dump();
+    EXPECT_NE(route[0]["reason"].get<std::string>().find("FIXED rule"), std::string::npos) << "the row says the rule is not a cost prediction: " << route[0].dump();
+    EXPECT_TRUE(switched.empty()) << "the L0 demand meets eps on uniform, so the pilot does not switch: " << (switched.empty() ? "" : switched[0].dump());
+    EXPECT_NEAR(*out.energy, kNaFBeckeE_eps1e5, 2e-5) << "the energy the Becke route reaches at this eps (target eps x 2 atoms)";
+}
 
 // CLAIM (user ruling 2026-11-01, pin 31): a geometry point with NO XC-mesh choice -- xcMesh Auto -- takes the atom-centred Becke mesh and
 // its pilot sizes that mesh on the nested ladder (qcMesh::BeckeAngularRungAbove, BeckeRadialRungAbove) to max|dH_xc| <= eps per element; gated by an INDEPENDENT
