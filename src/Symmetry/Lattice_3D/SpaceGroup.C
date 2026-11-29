@@ -149,6 +149,11 @@ public:
     //! \a W is kept (since 4d4c3d515, 2026-09-07), so a non-primitive cell's internal translations are ops.
     static SpaceGroup Detect(const Matrix3D<double>& A,
                              const std::vector<AtomSite>& basis, double tol=1e-4);
+    //! \brief \c Detect with a CARTESIAN length tolerance (lane B 2026-11-29): an op is kept when every site maps onto a same-species
+    //! site within \a tolLength bohr (|A d|, d the wrapped fractional difference), the unit \c Symmetry::GroupTolerance::length
+    //! means.  \c Detect's box is per FRACTIONAL component, ~|a| times looser in bohr on a 10-bohr cell and anisotropic on a skewed
+    //! one.  CLIENT: \c UnitCell::MakeSymmetry, whose group compares at the same Cartesian tolerance.
+    static SpaceGroup DetectWithin(const Matrix3D<double>& A, const std::vector<AtomSite>& basis, double tolLength);
 
     size_t Order() const {return itsOps.size();}                   //!< Number of \f${W|\tau}\f$ operations.
     const std::vector<SpaceGroupOp>& Ops() const {return itsOps;}  //!< The space-group operations.
