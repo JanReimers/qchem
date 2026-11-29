@@ -65,7 +65,8 @@ forces Polarized.  An AFM crystal states `"spin": "Polarized", "multiplicity": 1
   "Nelec": 0, "charge": 0,                // Nelec 0 = derived (Σ species valence - charge); a stated Nelec must equal that or the run is REFUSED
   "species": [["Na",9]],                  // per-element valence overrides of the pp set (empty = the material's)
   "pp": "gth-lda-valence",                // the pseudopotential set (absent = the material's)
-  "model": "LDA",                         // the XC functional: LDA (Dirac + VWN5, default) | PADE (libxc LDA_XC_TETER93 = CP2K's PADE, the GTH-PADE PPs' own); a PP fitted with another functional = a warn-and-run policy row
+  "model": "LDA",                         // the model: a solid LDA (Dirac + VWN5, default) | PADE (libxc LDA_XC_TETER93 = CP2K's PADE, the GTH-PADE PPs' own); a PP fitted with another functional = a warn-and-run policy row;
+                                          // a molecule (Deck NonPeriodicJson) PBE0 (default) | HF | LDA | PBE | ..., an atom HF (default)
   "spin": "Polarized", "multiplicity": 1, // R6: the spin group and S (above)
   "seed": "IonicSAD", "ortho": "CholeskyPivoted", "orthoTol": 1e-4,
   "accelerator": "Null",                  // EVERY kind, its one home (P2): Auto (default: a solid's per-stage policy; DIIS on a molecule
