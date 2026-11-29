@@ -1208,7 +1208,7 @@ constexpr double kNoValue=std::numeric_limits<double>::quiet_NaN();
 
 // --- THE INVARIANT FRAME (2026-10-31: these were the fixed writers WriteRowPrefix / WriteMixAccelCfg / WriteGapColumn /
 //     WriteOrderColumn; each is now one cell of the same list, its text writer the old writer's exact output, so the console
-//     is byte-identical -- SCFTrace.*ConsoleIsByteIdentical) ---------------------------------------------------------------
+//     is unchanged -- SCFTrace.*ConsoleIsTheGoldenTrace) ----------------------------------------------------------------------
 //! Etotal (fixed, 12 dp).  Sets the fixed float field itself, as the old row prefix did before "#".
 ColumnData EtotalCol()
 {

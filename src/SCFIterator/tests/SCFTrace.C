@@ -24,6 +24,7 @@
 #include <algorithm>
 #include <cmath>
 #include <vector>
+#include <regex>
 #include <type_traits>
 import qchem.AtomCalculation;        // AtomCalculation, AtomType, BasisSetAccuracy, SpinGroup
 import qchem.ElectronConfiguration;
@@ -215,6 +216,76 @@ std::string TraceBlock(const std::string& trace)
     while (out.size()>=2 && out.compare(out.size()-2, 2, "\n\n")==0) out.pop_back();   // ...and the blank line the breakdown opens with
     return out;
 }
+// WHAT THE GOLDEN TRACES CLAIM (lane S 2026-11-29; OpenWork "MolecularConsoleIsByteIdentical fails on another CPU"): the console LAYOUT
+// and the run SEQUENCE are deterministic -- every column, header, label, handoff line and table cell byte for byte, every integer
+// (iteration, DIIS count, occupation, gate label) exactly -- and every printed NUMBER is the golden's to its last printed digit.  NOT
+// bit-identical digits across CPUs: under -march=native a sum's order moves its roundoff (CLAUDE.md, tests tolerate thread count and
+// CPU; gates absorb ROUNDOFF only), and the cloud cpx62 (AMD Genoa) moved Etotal by one unit in its 12th decimal, ΔE/E at 1e-15 and
+// svMin at 1e-17 on the O2 trace.  So a number with decimals may differ by ONE UNIT in its last printed place (it straddled a rounding
+// edge), and two numbers both under kTraceNoiseFloor agree: those are roundoff of O(10^2) Ha sums (ΔE/E past convergence ~1e-15, the
+// DIIS svMin ~1e-17), far below every gate these runs print (MinFD 1e-6, MinΔFD 1e-8, MinΔρ 1e-6), so the floor hides no gated value.
+// A layout change, a new or missing line, an extra iteration, a different accelerator or a moved number still fails.
+constexpr double kTraceNoiseFloor = 1e-12;
+
+//! A printed number: digits with optional decimals and exponent, with its sign -- or, unsigned, the one blank right-aligned printing
+//! leaves in a sign's place, so a sign flip at roundoff (-3.80e-16 / 3.80e-16) keeps the same span.
+const std::regex& PrintedNumber()
+{
+    static const std::regex re(R"((?:-| (?=\d))?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)");   // a cache of a fixed pattern (CLAUDE.md statics)
+    return re;
+}
+
+//! One unit in the last printed place of \a t ("-1.23e-04" -> 1e-6, "-149.604239974139" -> 1e-12).
+double LastPlace(const std::string& t)
+{
+    const size_t dot=t.find('.'), e=t.find_first_of("eE");
+    const size_t decimals=(e==std::string::npos ? t.size() : e)-dot-1;
+    const int exponent = e==std::string::npos ? 0 : std::stoi(t.substr(e+1));
+    return std::pow(10.0, exponent-int(decimals));
+}
+
+bool SameNumber(const std::string& a, const std::string& b)
+{
+    if (a==b) return true;
+    const bool decimal = a.find('.')!=std::string::npos && b.find('.')!=std::string::npos;
+    if (!decimal) return false;   // integers and gate labels ("1e-06") are exact
+    const double x=std::stod(a), y=std::stod(b);
+    if (std::fabs(x)<=kTraceNoiseFloor && std::fabs(y)<=kTraceNoiseFloor) return true;
+    return std::fabs(x-y) <= 1.000001*LastPlace(b);
+}
+
+//! \a got against \a golden line by line: the layout (each number masked to '#' over its span) byte for byte, then each number by
+//! SameNumber.  Returns every line that differs, with both lines; EMPTY = the same trace.
+std::string TraceDifferences(const std::string& got, const std::string& golden)
+{
+    auto lines=[](const std::string& s){ std::vector<std::string> v; std::istringstream is(s); for (std::string l; std::getline(is, l); ) v.push_back(l); return v; };
+    auto mask=[](const std::string& l, std::vector<std::string>& nums)
+    {
+        std::string m=l;
+        for (auto it=std::sregex_iterator(l.begin(), l.end(), PrintedNumber()); it!=std::sregex_iterator(); ++it)
+        {
+            nums.push_back(it->str());
+            std::fill(m.begin()+it->position(), m.begin()+it->position()+it->length(), '#');
+        }
+        return m;
+    };
+    const auto g=lines(got), w=lines(golden);
+    if (g.size()!=w.size())
+        return "a line was added or lost ("+std::to_string(g.size())+" lines, the golden "+std::to_string(w.size())+")\n--- got:\n"+got+"--- golden:\n"+golden;
+    std::string diff;
+    for (size_t i=0; i<g.size(); ++i)
+    {
+        std::vector<std::string> gn, wn;
+        const bool sameLayout = mask(g[i], gn)==mask(w[i], wn) && gn.size()==wn.size();
+        bool sameNumbers=sameLayout;
+        for (size_t k=0; sameNumbers && k<gn.size(); ++k) sameNumbers=SameNumber(gn[k], wn[k]);
+        if (!(sameLayout && sameNumbers))
+            diff+="line "+std::to_string(i+1)+(sameLayout ? " (a number moved past its last printed place)" : " (the layout)")
+                 +"\n  got:    "+g[i]+"\n  golden: "+w[i]+"\n";
+    }
+    return diff;
+}
+
 // RE-BANKED 2026-11-11 (lane A, the molecular DIIS prune scale-free + no downward mixer move while DIIS extrapolates; user ruling "Yes,
 // both"): iterations 1-9 unchanged; at 10 the old ABSOLUTE prune (svTol 5e-9) purged DIIS and the tail ran Lin 0.50 to 20 iterations,
 // now DIIS keeps extrapolating to 16.  E_tot identical to 1e-13; orbital energies move <= 2e-8 (the gate's level); one [handoff] line.
@@ -294,7 +365,7 @@ Virial               V/K  :  -2.63127590744  Eee/Exc:  -0.35418556170
 //! The molecular layout (O2 HF triplet, polarized: m_site; virial; the cfg column; DIIS counts and svMin).  No cfg '*': one
 //! no-symmetry block per spin always fills its lowest orbitals.  (Iterations 2 and 3 used to flag, an ↑ level crossing a ↓ level in an
 //! energy-ordered label string -- OpenWork cfg row, 2026-11-03.)
-TEST(SCFTrace, MolecularConsoleIsByteIdentical)
+TEST(SCFTrace, MolecularConsoleIsTheGoldenTrace)
 {
     const std::string got=TraceBlock(CapturedTrace([]{
         Molecule o2;
@@ -304,12 +375,12 @@ TEST(SCFTrace, MolecularConsoleIsByteIdentical)
                           .StartingRelaxRo = 0.5, .MergeTol = 1e-4, .Verbose = true}, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
         (void)calc->Result();
     }));
-    EXPECT_EQ(got, std::string(kMolecularGolden));
+    EXPECT_EQ(TraceDifferences(got, kMolecularGolden), "");
 }
 
 //! The solid layout (Si Γ, 4 bounded iterations: ΔE/E, ρ_lost/N, XC ρ, samp/τ ("----": D mixing samples no ρ̃), the permanent gap,
 //! PulD mixing, the Null accelerator).
-TEST(SCFTrace, SolidConsoleIsByteIdentical)
+TEST(SCFTrace, SolidConsoleIsTheGoldenTrace)
 {
     // The bounded scope wraps the CAPTURE, so its own markers ([bounded SCF] ... [bounded SCF end]) stay out of the golden trace.
     qchem::BoundedSCF bounded("the golden trace: 4 iterations print every solid column");
@@ -327,7 +398,30 @@ TEST(SCFTrace, SolidConsoleIsByteIdentical)
         auto calc=SolidCalculation::Prepare(SolidSetup::Resolve(lat, mol, {.Nelec=8, .species={{"Si",4}}, .scf=par, .solid={.densityEcut=20.0}})).TakeValue(); (void)calc->Converge();
         (void)calc->Result();
     }));
-    EXPECT_EQ(got, std::string(kSolidGolden));
+    EXPECT_EQ(TraceDifferences(got, kSolidGolden), "");
+}
+
+// THE COMPARATOR ITSELF: the cloud cpx62's O2 rows (roundoff in the last place, ΔE/E and svMin under the floor, a sign flip at 1e-16)
+// agree with the golden's; a DIIS count, a number two units off in its last place, a gated value above the floor, a widened column and
+// a lost line each differ.
+TEST(SCFTrace, TheGoldenComparatorAbsorbsRoundoffAndCatchesAChange)
+{
+    const std::string golden=
+        "  3    -149.604239974139   2.96e-01  -2.34e-03  -9.11e-01  2.12e-02   5.55e-04  Lin 0.93      ----    ----                 ----\n"
+        " 13    -149.629547027645   1.15e-07   3.80e-16  -3.77e-07  5.59e-09  -4.08e-03  Lin 1.00      DIIS:4  3.3e-14              ----\n"
+        " 16    -149.629547027645   2.99e-09  -7.60e-16  -8.47e-09  2.35e-10  -4.08e-03  Lin 1.00      DIIS:4  2.0e-18              ----\n";
+    const std::string cloud=
+        "  3    -149.604239974138   2.96e-01  -2.34e-03  -9.11e-01  2.12e-02   5.55e-04  Lin 0.93      ----    ----                 ----\n"
+        " 13    -149.629547027645   1.15e-07  -3.80e-16  -3.77e-07  5.59e-09  -4.08e-03  Lin 1.00      DIIS:4  3.3e-14              ----\n"
+        " 16    -149.629547027646   2.99e-09  -1.33e-15  -8.47e-09  2.35e-10  -4.08e-03  Lin 1.00      DIIS:4  2.4e-17              ----\n";
+    EXPECT_EQ(TraceDifferences(cloud, golden), "") << "the cloud CPU's roundoff is the same trace";
+    auto with=[&](const std::string& from, const std::string& to){ std::string t=golden; t.replace(t.find(from), from.size(), to); return t; };
+    for (const std::string& changed : {with("DIIS:4  3.3e-14", "DIIS:3  3.3e-14"),        // the accelerator's history
+                                       with("-149.604239974139", "-149.604239974137"),     // two units in the last place
+                                       with("2.35e-10", "2.37e-10"),                       // a small value above the floor
+                                       with("Lin 0.93 ", "Lin 0.930"),                     // a widened column
+                                       golden.substr(0, golden.rfind('\n', golden.size()-2)+1)})   // a lost line
+        EXPECT_NE(TraceDifferences(changed, golden), "") << changed;
 }
 
 // THE cfg '*' IS AN OCCUPATION CHANGE, NOT A REORDERING (OpenWork cfg row, 2026-11-03): CH₄ HF in C2v puts t2 on a₁ + b₁ + b₂, three
