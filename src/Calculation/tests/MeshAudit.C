@@ -253,6 +253,7 @@ Molecule MakeCH4()   // Td; H's D2h-type subgroup is the C2v BuildAbelianGroup p
 void ExpectTheFoldIsExact(const Molecule& mol, RunOptions o, const char* what)
 {
     o.imposeSymmetry=true; o.scf=Tight(); o.molecule.basis="dzvp";
+    o.coulomb.fit=Hamiltonian::CoulombFit::Delta;   // the claim reads the δ Hartree's fold (Eee): STATED, never the route policy's pick
     auto c=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(mol, o)).TakeValue(); (void)c->Converge();
     ASSERT_TRUE(c->Result()) << what;
     const GridAuditResult R=c->FoldAudit();

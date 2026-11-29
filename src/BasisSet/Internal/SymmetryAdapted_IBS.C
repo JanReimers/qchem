@@ -98,6 +98,10 @@ public:
     virtual bool CanPointSetPullback() const override;
     virtual Outcome<PointSetPullback<double>::Result,AD::NoGradient>
             MakePointSetPullback(const rvec3vec_t& pts, const rvec_t& c, const hmat_t<double>& D, const Structure* st) const override;
+    //! The GGA sibling, forwarded to the raw AO block as \c MakePointSetPullback is (D folded up).
+    virtual bool CanPointSetPullbackGGA() const override;
+    virtual Outcome<PointSetPullback<double>::Result,AD::NoGradient>
+            MakePointSetPullbackGGA(const rvec3vec_t& pts, const rvec_t& c, const rvec3vec_t& b, const hmat_t<double>& D, const Structure* st) const override;
     //! The point-charge Coulomb integrals (PointCoulomb), the raw basis's through the SALC columns: (Γ_iΓ_j|δ_g) = (Oᵀ A_raw(g) O)_ij, so the
     //! forward is the raw forward on the folded-up D (Σ_ij D_ij (Oᵀ A O)_ij = Tr(O D Oᵀ A)) and the adjoint the raw adjoint transformed.  The
     //! raw pass runs per block, so k irreps pay k raw passes (a whole-system pass, built once and sliced, is the later lever).

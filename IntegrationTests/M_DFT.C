@@ -55,7 +55,10 @@ TEST(M_DFT, N2)
     // RE-JUDGED 2026-11-22 (pin 10, lane S; user ruling "Yes, δ default"): the Hartree is the δ fit now, not A1_coul.  From -109.2281129068
     // (the A1_coul Coulomb fit, 0.92 mHa low); PySCF EXACT J and XC -109.22719891, 6.1 μHa away.  Earlier: -109.225960 (A1 Vxc fit, d-less
     // Coulomb fit) and -109.21679 at 2e-3 RELATIVE (0.2 Ha!) on the 30/5 mesh.
-    EXPECT_NEAR(calc->Energy(), -109.2271928297, 1e-5);
+    // RE-JUDGED 2026-11-28 (pin 10, lane S; user ruling 2026-11-27, policy CoulombRoute): nothing stated now takes the route heuristic's pick, exact J.
+    // From -109.2271928297 (δ): -9.19 μHa = -ΔE_H(δ audit) -6.50 + the XC mesh (the δ run's Poisson audit climbed to (120, 35)) -2.69;
+    // PySCF exact J 3.1 μHa away (was 6.1).
+    EXPECT_NEAR(calc->Energy(), -109.2272020160, 1e-5);
     EXPECT_NEAR(calc->Energy(), -109.22719891, 2e-5) << "ORACLE: PySCF, exact J and XC";
 }
 
@@ -68,7 +71,9 @@ TEST(M_DFT, Water)
     // the old 2e-3 relative -- and -76.100897 on the A1 Vxc fit with a d-less Coulomb fit.)
     // RE-JUDGED 2026-11-22 (pin 10, lane S; user ruling "Yes, δ default"): from -76.1069880486 (the A1_coul Coulomb fit, 2.2 mHa low);
     // PySCF EXACT J and XC -76.10476847, 9.6 μHa away.
-    EXPECT_NEAR(calc->Energy(), -76.1047780883, 1e-5);
+    // RE-JUDGED 2026-11-28 (pin 10, lane S; user ruling 2026-11-27, policy CoulombRoute): nothing stated now takes the route heuristic's pick, exact J.
+    // From -76.1047780883 (δ): +9.29 μHa = -ΔE_H(δ audit) +9.74 + the XC mesh ((100, 29) -> (80, 29)) -0.45; PySCF exact J 0.33 μHa away.
+    EXPECT_NEAR(calc->Energy(), -76.1047687980, 1e-5);
     EXPECT_NEAR(calc->Energy(), -76.10476847, 3e-5) << "ORACLE: PySCF, exact J and XC";
 }
 
@@ -86,7 +91,9 @@ TEST(M_DFT, WaterSpherical)
     // RE-JUDGED 2026-11-22 (pin 10, lane S; user ruling "Yes, δ default"): the Hartree is the δ fit, so no spherical view of a Cartesian fit
     // file is involved any more.  From -76.1075980849 (the spherical A1_coul view, 3.5 mHa low); PySCF spherical dzvp, EXACT J and XC
     // -76.10410443, 9.8 μHa away.  0.66 mHa ABOVE the Cartesian (the spherical orbital space is the smaller one).
-    EXPECT_NEAR(calc->Energy(), -76.1041141992, 1e-5);
+    // RE-JUDGED 2026-11-28 (pin 10, lane S; user ruling 2026-11-27, policy CoulombRoute): nothing stated now takes the route heuristic's pick, exact J.
+    // From -76.1041141992 (δ): +9.44 μHa = -ΔE_H(δ audit) +9.89 + the XC mesh ((100, 29) -> (80, 29)) -0.45; PySCF exact J 0.33 μHa away.
+    EXPECT_NEAR(calc->Energy(), -76.1041047565, 1e-5);
     EXPECT_NEAR(calc->Energy(), -76.10410443, 3e-5) << "ORACLE: PySCF spherical, exact J and XC";
 }
 
@@ -109,7 +116,7 @@ TEST(M_DFT, WaterPolarizedSAD)
     // iterations + damping than the facade's quick default, so re-Converge with tight params (DIIS already
     // drives from the start for DFT).
     ASSERT_TRUE(calc->Converge());
-    EXPECT_NEAR(calc->Energy(), -76.1047780883, 1e-5);   // == the unpolarized Xalpha anchor (re-judged 2026-11-22, δ default)
+    EXPECT_NEAR(calc->Energy(), -76.1047687980, 1e-5);   // == the unpolarized Xalpha anchor (re-judged 2026-11-28, the route heuristic's exact J)
 }
 
 // Spin-native (polarized) parameter-free LDA water (Dirac exchange + spin-native VWN5 correlation) through
@@ -121,7 +128,7 @@ TEST(M_DFT, WaterPolarizedLDA)
 {
     auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.spin=SpinGroup::Polarized, .model=Model::LDA, .scf=kTight60, .molecule={.basis="dzvp"}})).TakeValue();
     ASSERT_TRUE(calc->Converge());
-    EXPECT_NEAR(calc->Energy(), -75.8773086479, 1e-6);   // collapses to the unpolarized LDA anchor (closed shell; re-judged 2026-11-22, δ default)
+    EXPECT_NEAR(calc->Energy(), -75.8772997308, 1e-6);   // collapses to the unpolarized LDA anchor (closed shell; re-judged 2026-11-28, the route heuristic's exact J)
 }
 
 // OPEN-SHELL through the facade multiplicity knob (OpenWork B4): triplet O2 (16 e-, multiplicity 3 =>
@@ -136,7 +143,10 @@ TEST(M_DFT, OxygenTripletLDA)
     // RE-JUDGED 2026-11-22 (pin 10, lane S; user ruling "Yes, δ default"): from -149.3006843396 (the A1_coul Coulomb fit, 1.5 mHa low);
     // PySCF UKS EXACT J and XC -149.29917753, 20 μHa away (eps x N_atoms = 2e-5).  Earlier -149.263716 on the A1 per-spin Vxc fit with a
     // d-less Coulomb fit -- 35.5 mHa above PySCF exact, which a row once blamed on the polarized machinery; it was the fit.
-    EXPECT_NEAR(calc->Energy(), -149.2991575707, 1e-4);
+    // RE-JUDGED 2026-11-28 (pin 10, lane S; user ruling 2026-11-27, policy CoulombRoute): nothing stated now takes the route heuristic's pick, exact J.
+    // From -149.2991575707 (δ): -25.5 μHa = -ΔE_H(δ audit) -20.1 + the XC mesh ((120, 47) -> (80, 29)) -5.2 (+0.2 left, second order in
+    // D); PySCF UKS exact J 5.5 μHa away (was 20).
+    EXPECT_NEAR(calc->Energy(), -149.2991830548, 1e-4);
     EXPECT_NEAR(calc->Energy(), -149.29917753, 3e-5) << "ORACLE: PySCF UKS, exact J and XC";
 }
 
@@ -309,7 +319,7 @@ TEST(M_DFT, WaterLDA_AuxiliaryFit_TheChargeConstraintAxisReachesTheRun)
     auto run=[](Hamiltonian::ChargeConstraint con)
     {
         auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"),
-                      {.model=Model::LDA, .coulomb={.fit=Hamiltonian::CoulombFit::Auxiliary, .auxBasis="A1_coul", .constraint=con},
+                      {.model=Model::LDA, .coulomb={.fit=Hamiltonian::CoulombFit::Auxiliary, .constraint=con, .auxBasis="A1_coul"},
                        .molecule={.basis="dzvp"}})).TakeValue();
         (void)calc->Converge();
         EXPECT_TRUE(calc->IsConverged());
@@ -342,7 +352,9 @@ TEST(M_DFT, F2_PP)
     // RE-JUDGED 2026-11-22 (pin 10, lane S; user ruling "Yes, δ default"): the Hartree is the δ fit.  From -48.2018945557 (the A1_coul Coulomb
     // fit, 1.35 mHa low); PySCF EXACT J and XC -48.20054460, 1.6 μHa away; CP2K -48.20058, 37 μHa.  (2026-11-05: the closed-form PP
     // integrals moved it +4.2e-5.)
-    EXPECT_NEAR(calc->Energy(), -48.2005429519, 1e-5);   // anchor (δ default)
+    // RE-JUDGED 2026-11-28 (pin 10, lane S; user ruling 2026-11-27, policy CoulombRoute): nothing stated now takes the route heuristic's pick, exact J.
+    // From -48.2005429519 (δ): -3.86 μHa = -ΔE_H(δ audit) -1.20 + the XC mesh ((120, 35) -> (80, 29)) -2.66; PySCF exact J 2.2 μHa away.
+    EXPECT_NEAR(calc->Energy(), -48.2005468142, 1e-5);   // anchor (the route heuristic's exact J)
     EXPECT_NEAR(calc->Energy(), -48.20054460, 2e-5) << "ORACLE: PySCF, exact J and XC (CP2K -48.20058)";
 }
 TEST(M_DFT, F2_PP_AuxiliaryFit)
@@ -433,12 +445,12 @@ TEST(M_DFT, WaterLDAHybrid_ExactCoulomb)
     }
 }
 
-// The hybrid on the molecular DEFAULT Hartree route (delta, radial Poisson): the same functional, its J the fitted one, so it sits within
+// The hybrid on the delta Hartree route (radial Poisson, STATED: the route policy picks exact J for water): the same functional, its J the fitted one, so it sits within
 // the Poisson route's own J error of the exact-J hybrid above (the audit gate below bounds that at 3e-5 on water).
 TEST(M_DFT, WaterLDAHybrid_DeltaCoulomb)
 {
     auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"),
-        {.model=Model::LDA, .exactExchange=0.25, .molecule={.basis="dzvp"}})).TakeValue();
+        {.model=Model::LDA, .exactExchange=0.25, .coulomb={.fit=Hamiltonian::CoulombFit::Delta}, .molecule={.basis="dzvp"}})).TakeValue();   // δ STATED
     (void)calc->Converge();
     ASSERT_TRUE(calc->Result());
     EXPECT_NEAR(calc->Energy(), -76.0785074238, 3e-5) << "ORACLE: PySCF's exact-J hybrid, within the Poisson route's J error";
@@ -487,6 +499,7 @@ TEST(M_DFT, WaterLDA_MultipoleCoulomb_eqLCut_Long)
 }
 
 // Multipole for Vxc, through the fitter as the A1 route is.  The Hartree stays on the default route, so only the XC term changed.
+// 2026-11-28 (lane S, policy CoulombRoute): that default is now the route heuristic's pick, exact J for water; -0.6 μHa off the oracle.
 // RE-JUDGED 2026-11-22 (pin 10, lane S; user ruling "Yes, δ default"): the default Hartree is the δ fit now, so the oracle is PySCF's EXACT J
 // (-75.87729931); this run sits -9.3 μHa off it (it sat -2.14 mHa off it, i.e. on the A1_coul J-fit value, before the flip).
 // RE-JUDGED 2026-11-08 (pin 10, lane B): the gap was the MESH's, not the multipole Vxc's.  At (80, 29) this run sat -140 μHa off the

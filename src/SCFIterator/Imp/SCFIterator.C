@@ -228,8 +228,11 @@ template <class T> void tSCFIterator<T>::Initialize(tChargeDensity<T>* seed, con
             H::CoulombFitSlot<double> seedFit;   // the sibling's own Coulomb fit: it lives as long as the sibling, and an HF run has no fit to share
             std::unique_ptr<H::rHamiltonian> dftSibling=[&]{ qchem::report::Scope here("seedHamiltonian");
                 // Its XC quadrature is the plain mesh of the run's point (a molecule or an atom: no symmetry source), built by the seed's maker.
-                return std::unique_ptr<H::rHamiltonian>(H::Factory(pol, stView, 2.0/3.0, *itsSeedMesh, *itsSeedMeshMaker, qcMesh::NoSymmetry(),
-                                                                   bs, seedFit)); }();   // Dirac exchange (alpha=2/3)
+                // Its Hartree is STATED, the delta route on that mesh (rho on the XC mesh): a seed is a cheap guess and never an N^4 tensor, and
+                // a library factory refuses an unresolved route (HartreeRoute::Auto is the policy layer's, policy CoulombRoute).
+                return std::unique_ptr<H::rHamiltonian>(H::Factory(pol, stView, H::XCFunctional{H::XC::SlaterXalpha, 2.0/3.0}, *itsSeedMesh,
+                                                                   *itsSeedMeshMaker, qcMesh::NoSymmetry(), bs, seedFit, H::XCRoute{},
+                                                                   H::CoulombRoute{.route=H::HartreeRoute::Fit})); }();   // Dirac exchange (alpha=2/3)
             SetWorkingCD(cd_t(itsWaveFunction->Init(*dftSibling, seed, *itsOccPolicy, 0.0001)));  // D0: a real (matrix-backed) density
             RecordFockInput(nullptr);   // the sibling's Fock: not this run's F, so no D_in of this run
             assert(itsCD);

@@ -898,6 +898,35 @@ template <class T, class Base> hmat_t<T> tSinglesGradientSampler<T,Base>::Matrix
     return MatrixVW<T>(bs, v, w);
 }
 
+// THE GGA FORCE's orbital side (stage 5b): c = w v and b = w 𝐰 on the mesh, the block's GGA point-set pullback, the points riding their owners
+// (FinishPullback, as the LDA pullback).  On a representatives mesh the A1 projection follows, as the LDA path's (ProjectOntoA1): b_g = w_g 𝐰_g
+// is carried by each edge op exactly as ∇ρ is, so a member's contribution is the representative's rotated, as for the scalar terms.
+template <class T, class Base> bool tSinglesGradientSampler<T,Base>::CanPullbackMatrixGGA(const tobs_t<T>* bs) const
+{
+    if (!this->MeshDerivativeGap().empty()) return false;
+    const auto* face=dynamic_cast<const BasisSet::PointSetPullback<T>*>(bs);   // abstract -> abstract, as CanT
+    return face && face->CanPointSetPullbackGGA();
+}
+template <class T, class Base> Outcome<rvec3vec_t,AD::NoGradient>
+tSinglesGradientSampler<T,Base>::MakeMatrixPullbackGGA(const tobs_t<T>* bs, const rvec_t& v, const rvec3vec_t& w, const hmat_t<T>& D, const Structure* st) const
+{
+    using R=Outcome<rvec3vec_t,AD::NoGradient>;
+    if (const std::string gap=this->MeshDerivativeGap(); !gap.empty()) return R::Fail({gap});
+    const auto* face=dynamic_cast<const BasisSet::PointSetPullback<T>*>(bs);
+    if (!face || !face->CanPointSetPullbackGGA()) return R::Fail({"the orbital block "+bs->Name()+" gives no GGA point-set pullback (its family has no basis Hessian yet)"});
+    const qcMesh::Mesh& m=*this->itsQuad.GetMesh();
+    if (v.size()!=m.size() || w.size()!=m.size()) return R::Fail({"the GGA XC field {v, w} is not on the mesh"});
+    if (!st || st->GetNumAtoms()!=m.NSites()) return R::Fail({"the XC mesh's site blocks are not the structure's atoms"});
+    rvec_t c(m.size()); rvec3vec_t b(m.size());
+    const rvec_t& wt=m.Weights();
+    for (size_t g=0; g<c.size(); g++) { c[g]=wt[g]*v[g]; b[g]=wt[g]*w[g]; }
+    const auto p=face->MakePointSetPullbackGGA(m.Points(), c, b, D, st);
+    if (!p) return R::Fail(p.Error());
+    rvec3vec_t g=this->FinishPullback(*p);
+    ProjectOntoA1(this->itsQuad, g);
+    return R::Ok(std::move(g));
+}
+
 template class DeltaGradientProjector<double>;
 template class DeltaGradientProjector<dcmplx>;
 template class tSinglesGradientSampler<double>;                          // stage 2: the molecular point route

@@ -161,9 +161,14 @@ TEST(MoleculeSetup, TheRetiredEMaxKeyIsRefusedNamingEngageBelowFD)
 TEST(MoleculeSetup, AnUnstatedCoulombFitIsNamedByTheSetup)
 {
     using CF=Hamiltonian::CoulombFit;
+    // Nothing stated: the route heuristic picks (policy CoulombRoute, lane S 2026-11-27) -- on one light atom, exact J (the cheaper route
+    // that meets eps); route Fit stated with no fit: the delta fit, the fitted route that meets eps.
     const auto s=MoleculeSetup::Resolve(OneAtom(8), {.model=Model::LDA, .molecule={.basis="dzvp"}});
-    EXPECT_EQ(s->opts.coulomb.fit, CF::Delta) << "the molecular default (user ruling 2026-11-22): the route that meets eps";
+    EXPECT_EQ(s->opts.coulomb.route, Hamiltonian::HartreeRoute::Exact) << "the heuristic's pick on a small molecule";
     EXPECT_TRUE(s->opts.coulomb.auxBasis.empty());
+    const auto f=MoleculeSetup::Resolve(OneAtom(8), {.model=Model::LDA, .coulomb={.route=Hamiltonian::HartreeRoute::Fit}, .molecule={.basis="dzvp"}});
+    EXPECT_EQ(f->opts.coulomb.fit, CF::Delta) << "route Fit, no fit stated: the delta fit (user ruling 2026-11-22)";
+    EXPECT_TRUE(f->opts.coulomb.auxBasis.empty());
     const auto aux=MoleculeSetup::Resolve(OneAtom(8), {.model=Model::LDA, .coulomb={.fit=CF::Auxiliary}, .molecule={.basis="dzvp"}});
     EXPECT_EQ(aux->opts.coulomb.auxBasis, "A2_coul") << "Auxiliary stated without a file: A2, the best Gaussian fit measured";
     const auto te=MoleculeSetup::Resolve(OneAtom(52), {.model=Model::LDA, .coulomb={.fit=CF::Auxiliary}, .molecule={.basis="dzvp"}});
@@ -308,6 +313,37 @@ Molecule Water(double dy=0.0)
     return h2o;
 }
 } //anon
+
+// THE ROUTE HEURISTIC REPORTS ITSELF (policy CoulombRoute, lane S 2026-11-27): an unstated Hartree files ONE row naming its pick, every
+// candidate with its predicted cost and why it is or is not eligible, the calibration it priced them with (the build ratio marked
+// "uncalibrated" until measured), and the DETERMINISTIC budget it judged RAM against.  A stated route, or any fit key (a Hartree grid
+// included), files no row: the stated choice is honoured, nothing was chosen.
+TEST(MoleculeSetup, TheCoulombRouteHeuristicFilesItsCandidatesAndCalibration)
+{
+    { report::Run run("CoulombRoute unstated"); (void)MoleculeSetup::Resolve(Water(), {.model=Model::LDA, .molecule={.basis="dzvp"}}); }
+    const auto rows=PolicyRows("CoulombRoute unstated", "CoulombRoute");
+    ASSERT_EQ(rows.size(), 1u);
+    const auto& d=rows[0]["detail"];
+    ASSERT_TRUE(d.contains("candidates") && d["candidates"].is_array()) << rows[0].dump(1);
+    bool sawExact=false, sawDelta=false;
+    for (const auto& c : d["candidates"])
+    {
+        for (const char* k : {"route", "predictedOps", "eligible", "whyNot"}) EXPECT_TRUE(c.contains(k)) << k << " in " << c.dump();
+        if (!c["eligible"].get<bool>()) EXPECT_FALSE(c["whyNot"].get<std::string>().empty()) << "an ineligible route says why: " << c.dump();
+        const std::string r=c["route"];
+        sawExact = sawExact || r.rfind("exact",0)==0;
+        sawDelta = sawDelta || r.rfind("delta, radial",0)==0;
+    }
+    EXPECT_TRUE(sawExact && sawDelta);
+    EXPECT_EQ(d["calibration"]["quartetBuildRatioStatus"], "uncalibrated");
+    EXPECT_FALSE(d["budgetSource"].get<std::string>().empty()) << "the deterministic budget names its source";
+    EXPECT_GT(d["budgetBytes"].get<double>(), 0.0);
+
+    { report::Run run("CoulombRoute stated");
+      (void)MoleculeSetup::Resolve(Water(), {.model=Model::LDA, .coulomb={.route=Hamiltonian::HartreeRoute::Exact}, .molecule={.basis="dzvp"}});
+      (void)MoleculeSetup::Resolve(Water(), {.model=Model::LDA, .coulomb={.nRadial=90}, .molecule={.basis="dzvp"}}); }
+    EXPECT_TRUE(PolicyRows("CoulombRoute stated", "CoulombRoute").empty()) << "a stated route or Hartree grid: nothing was chosen";
+}
 
 TEST(MoleculeSetup, AMoleculesMeshIsInvariantUnderItsD2hTypeSubgroupAndSaysSo)
 {

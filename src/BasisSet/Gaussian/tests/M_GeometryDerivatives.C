@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <iostream>
 #include <memory>
 #include <random>
 #include <stdexcept>
@@ -23,6 +24,7 @@
 #include "forward.H"
 import qchem.StructureData;
 import qchem.BasisSet.IrrepBasisSet;
+import qchem.BasisSet.PointSetPullback;                   // the δ XC quadrature derivative face (and its GGA sibling)
 import qchem.BasisSet.Orbital_1E_IBS;
 import qchem.BasisSet.Orbital_HF_IBS;                     // the ERI4 contractions + their pullbacks (the HF pieces)
 import qchem.BasisSet.Orbital_DFT_IBS;                    // Repulsion3C + the Coulomb-fit faces (the Dunlap pieces)
@@ -241,6 +243,40 @@ TEST(GeometryDerivatives, PG_CartsGradientIsTheFiniteDifferenceOfItsValuesForEve
             }
 }
 
+// GATE 2b, PG_Cart's HessianTimes(r, v) (GGA stage 5a, lane S 2026-11-27; Enzyme forward over reverse, GaussianRF_AD.C): against the
+// central difference of Gradient(r) along v, at the same shells and points as GATE 2 and two directions (one off-axis, one along z, so a
+// p_x function on the z axis through its centre is probed).  Step h = 1e-5: the FD error is h²/6 |∂³(v·∇χ)|, one derivative above GATE 2's.
+// Gate 1e-6 (relative above 1); measured worst 9.1e-9 (2026-11-27), so the gate has two orders of headroom and still catches a wrong term.
+TEST(GeometryDerivatives, PG_CartsHessianTimesIsTheFiniteDifferenceOfItsGradientForEveryShellType)
+{
+    const auto h2o=Water();
+    const auto R=Sites(*h2o);
+    std::vector<std::unique_ptr<Orbital_IBS>> blocks;
+    blocks.push_back(std::make_unique<Orbital_IBS>(std::make_shared<::qchem::BasisSet::BasisCache>(), rvec_t{1.3, 0.35}, 4, h2o.get()));   // s, p, d, f, g
+    blocks.push_back(Dzvp(h2o.get()));                                                 // contracted s, p, d
+    const double h=1e-5;
+    double worst=0.0;
+    for (const auto& b : blocks)
+        for (const rvec3_t& base : R)
+            for (const rvec3_t& off : {rvec3_t(0.17,-0.21,0.12), rvec3_t(1.9,1.2,-1.8), rvec3_t(0.0,0.0,0.4)})
+                for (const rvec3_t& v : {rvec3_t(0.6,-0.3,0.74), rvec3_t(0.0,0.0,1.0)})
+                {
+                    const rvec3_t r=base+off;
+                    const rvec3vec_t Hv=b->HessianTimes(r, v);
+                    const rvec3vec_t gp=b->Gradient(r+h*v), gm=b->Gradient(r-h*v);
+                    ASSERT_EQ(Hv.size(), b->GetNumFunctions());
+                    for (size_t i=0;i<b->GetNumFunctions();i++)
+                        for (int k=0;k<3;k++)
+                        {
+                            const double fd=(C(gp[i],k)-C(gm[i],k))/(2*h);
+                            const double tol=1e-6*std::max(1.0,std::fabs(fd));
+                            worst=std::max(worst, std::fabs(C(Hv[i],k)-fd)/std::max(1.0,std::fabs(fd)));
+                            EXPECT_NEAR(C(Hv[i],k), fd, tol) << "function " << i << " axis " << k << " at " << r << " along " << v;
+                        }
+                }
+    std::cout << "[HessianTimes] worst |Hv - FD| (relative above 1) = " << worst << std::endl;
+}
+
 // GATE 3, PG_Cart's jets: JetsOn's φ jets, ρ's jet and the density pullback against central differences in the ATOM positions, the block
 // rebuilt at each displaced geometry and each point riding with its owner.  Step h = 1e-5, the error as GATE 2: 1e-7 (relative above 1).
 TEST(GeometryDerivatives, PG_CartsJetsAreTheFiniteDifferenceInTheAtomPositionsWithThePointRidingItsOwner)
@@ -288,6 +324,75 @@ TEST(GeometryDerivatives, PG_CartsJetsAreTheFiniteDifferenceInTheAtomPositionsWi
             EXPECT_NEAR(C(F[A],k), sumFD, 1e-7*std::max(1.0,std::fabs(sumFD))) << "pullback owner " << owner << " atom " << A << " axis " << k;
         }
     }
+}
+
+// GATE 3b, PG_Cart's GGA point-set pullback (stage 5b, lane S 2026-11-27): E = Σ_q [c_q ρ(r_q) + b_q·∇ρ(r_q)], ρ = φᵀDφ and ∇ρ = 2 Σ_i (Dφ)_i ∇φ_i
+// (Gradient(r), itself FD-gated by GATE 2), against central differences: `gradient` with the ATOMS moved and the points held, `perPoint`
+// with ONE point moved, `moment` with every position (atoms and points) strained, x -> (1+ε)x.  Points off-axis near each atom and one far.
+// Step h = 1e-5, gate 1e-7 (relative above 1), as GATE 3.  And b = 0 is MakePointSetPullback bit for bit.
+TEST(GeometryDerivatives, PG_CartsGGAPointSetPullbackIsTheFiniteDifferenceOfItsEnergy)
+{
+    const auto h2o=Water();
+    const auto R=Sites(*h2o);
+    const auto ibs=Dzvp(h2o.get());
+    const BasisSet::PointSetPullback<double>& face=*ibs;
+    ASSERT_TRUE(face.CanPointSetPullbackGGA());
+    const size_t n=ibs->GetNumFunctions();
+    rmat_t D(n,n); std::mt19937 rng(5); std::uniform_real_distribution<double> U(-0.5,0.5);
+    for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++) D(i,j)=D(j,i)=U(rng);
+    std::vector<rvec3_t> pv;
+    for (const rvec3_t& r : R) for (const rvec3_t& off : {rvec3_t(0.21,-0.17,0.09), rvec3_t(-0.5,0.45,0.35)}) pv.push_back(r+off);
+    pv.push_back(rvec3_t(1.9,-1.4,1.6));
+    rvec3vec_t pts(pv.size()); for (size_t q=0;q<pv.size();q++) pts[q]=pv[q];
+    rvec_t c(pts.size()); rvec3vec_t b(pts.size());
+    for (size_t q=0;q<pts.size();q++) { c[q]=U(rng); b[q]=rvec3_t(U(rng),U(rng),U(rng)); }
+    const auto energy=[&](const std::vector<rvec3_t>& Rs, const rvec3vec_t& P)
+    {
+        std::shared_ptr<Structure> st=h2o->Clone(); st->MoveSites(Rs);
+        const auto blk=Dzvp(st.get());
+        double E=0.0;
+        for (size_t q=0;q<P.size();q++)
+        {
+            const rvec_t phi=(*blk)(P[q]); const rvec3vec_t G=blk->Gradient(P[q]);
+            double rho=0.0; rvec3_t grho(0,0,0);
+            for (size_t i=0;i<n;i++) { double z=0.0; for (size_t j=0;j<n;j++) z+=D(i,j)*phi[j]; rho+=phi[i]*z; grho+=(2.0*z)*G[i]; }
+            E+=c[q]*rho+b[q]*grho;
+        }
+        return E;
+    };
+    const auto res=face.MakePointSetPullbackGGA(pts, c, b, D, h2o.get());
+    ASSERT_TRUE(res) << res.Error().why;
+    const double h=1e-5;
+    for (size_t A=0;A<R.size();A++) for (int k=0;k<3;k++)
+    {
+        auto Rp=R, Rm=R; C(Rp[A],k)+=h; C(Rm[A],k)-=h;
+        const double fd=(energy(Rp,pts)-energy(Rm,pts))/(2*h);
+        EXPECT_NEAR(C(res->gradient[A],k), fd, 1e-7*std::max(1.0,std::fabs(fd))) << "gradient atom " << A << " axis " << k;
+    }
+    for (size_t q=0;q<pts.size();q++) for (int k=0;k<3;k++)
+    {
+        auto Pp=pts, Pm=pts; C(Pp[q],k)+=h; C(Pm[q],k)-=h;
+        const double fd=(energy(R,Pp)-energy(R,Pm))/(2*h);
+        EXPECT_NEAR(C(res->perPoint[q],k), fd, 1e-7*std::max(1.0,std::fabs(fd))) << "perPoint " << q << " axis " << k;
+    }
+    for (int a=0;a<3;a++) for (int bb=0;bb<3;bb++)
+    {
+        auto strained=[&](double e)
+        {
+            auto map=[&](rvec3_t x){ const double xb=C(x,bb); C(x,a)+=e*xb; return x; };
+            std::vector<rvec3_t> Rs; for (const auto& r : R) Rs.push_back(map(r));
+            rvec3vec_t P(pts.size()); for (size_t q=0;q<pts.size();q++) P[q]=map(pts[q]);
+            return energy(Rs,P);
+        };
+        const double fd=(strained(h)-strained(-h))/(2*h);
+        EXPECT_NEAR(res->moment(a+1,bb+1), fd, 1e-7*std::max(1.0,std::fabs(fd))) << "moment " << a << bb;
+    }
+    // b = 0: the LDA pullback bit for bit (the LDA arithmetic is a separate branch, untouched)
+    const auto lda=face.MakePointSetPullback(pts, c, D, h2o.get());
+    const auto gga0=face.MakePointSetPullbackGGA(pts, c, rvec3vec_t(pts.size(), rvec3_t(0,0,0)), D, h2o.get());
+    ASSERT_TRUE(lda); ASSERT_TRUE(gga0);
+    for (size_t A=0;A<R.size();A++) for (int k=0;k<3;k++) EXPECT_NEAR(C(gga0->gradient[A],k), C(lda->gradient[A],k), 1e-14*std::max(1.0,std::fabs(C(lda->gradient[A],k))));
+    EXPECT_THROW((void)face.MakePointSetPullbackGGA(pts, c, rvec3vec_t(2), D, h2o.get()), std::invalid_argument);
 }
 
 // GATE 4, the refusals: a family with no derivative yet answers Can...() false AND its methods refuse with a reason (the Outcome); a family

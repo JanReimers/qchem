@@ -108,12 +108,14 @@ enum class ChargeConstraint {Auto, Charge, None};
 //!  - \c Exact: the four-centre \f$J_{ij}=\sum_{kl}(ij|kl)D_{kl}\f$, HF's own Coulomb term in the density model's Hamiltonian.  No fit basis,
 //!    mesh, solver, metric or constraint: a stated one is refused by name (\c AdmitCoulomb).  Finite structures only (no lattice sum).  Never a
 //!    default: its ERI4 tensor is WARNED on every use with its predicted RAM, and refused on resources past the budget (policy ExactCoulomb).
-enum class HartreeRoute {Fit, Exact};
+//!  - \c Auto (lane S 2026-11-27): UNSTATED, the policy layer's to resolve (MoleculeSetup, policy CoulombRoute: the cheapest route that
+//!    meets eps).  A library factory handed an unresolved \c Auto THROWS: a policy never lives inside a library (controller 2026-11-27).
+enum class HartreeRoute {Auto, Fit, Exact};
 
 //! \brief The whole Hartree choice, one value through the factories.
 struct CoulombRoute
 {
-    HartreeRoute  route  = HartreeRoute::Fit;
+    HartreeRoute  route  = HartreeRoute::Auto;
     CoulombFit    fit    = CoulombFit::Auto;
     CoulombSolver solver = CoulombSolver::Auto;
     CoulombMetric    metric     = CoulombMetric::Auto;      //!< the Gaussian fit's metric (V-FIT-AXES)

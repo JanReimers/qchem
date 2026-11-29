@@ -49,6 +49,22 @@ rvec3_t GaussianRF::Gradient(const rvec3_t& r) const
     return Gradient(Polarization(0,0,0), r);
 }
 
+// THE HESSIAN-VECTOR PRODUCT: forward mode over the reverse-mode gradient (Enzyme's documented nesting).  The inner kernel writes ∇χ into
+// g (zeroed first: the reverse sweep ACCUMULATES into its shadow); the outer forward sweep, seeded with dx = v, carries dg = H v.
+void PolarizedGradientAt(const double* x, double* g, const PolarizedRadialCtx* c)
+{
+    g[0]=0.0; g[1]=0.0; g[2]=0.0;
+    __enzyme_autodiff<void>(reinterpret_cast<void*>(PolarizedRadialAt), enzyme_dup, x, g, enzyme_const, c);
+}
+
+rvec3_t GaussianRF::HessianTimes(const Polarization& p, const rvec3_t& r, const rvec3_t& v) const
+{
+    double x[3]={r.x,r.y,r.z}, dx[3]={v.x,v.y,v.z}, g[3]={0.0,0.0,0.0}, dg[3]={0.0,0.0,0.0};
+    const PolarizedRadialCtx c{this, p};
+    __enzyme_fwddiff<void>(reinterpret_cast<void*>(PolarizedGradientAt), enzyme_dup, x, dx, enzyme_dup, g, dg, enzyme_const, &c);
+    return rvec3_t(dg[0],dg[1],dg[2]);
+}
+
 
 // THE 2-CENTRE KERNELS' KET-CENTRE DERIVATIVE (lane B 2026-11-13; it replaced the libcint seam LibcintPullbackWorkaround, the user's
 // 2026-11-10 ruling: "libCint and our own MnD code should not be entangled").  The value is the cache-free twin of GaussianRF::Overlap2C /

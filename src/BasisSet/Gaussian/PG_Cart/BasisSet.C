@@ -56,6 +56,9 @@ class IrrepBasisSet
         virtual bool CanGiveJets() const override {return true;}
         virtual Outcome<size_t,AD::NoGradient> JetsOn(const rvec3vec_t& pts, size_t owner, const Structure* st, qchem::BasisSet::PointJets<double>& out) const override;
         virtual rvec3vec_t Gradient   (const rvec3_t&) const override;
+        //! \f$(\nabla\nabla\phi_i)(r)\,\mathbf v\f$ for every function i of the block, one direction \a v for all (GaussianRF::HessianTimes, Enzyme's).
+        //! CLIENT: this block's GGA point-set pullback (GGA stage 5).  Not on a face: no other family has it yet.
+        rvec3vec_t HessianTimes(const rvec3_t& r, const rvec3_t& v) const;
 
         virtual std::string BasisSetID() const override {return PGData::BasisSetID();} // geometry-aware cache identity (molecular: no RadialID/AngularID)
         virtual std::string Name     () const override;
@@ -123,6 +126,15 @@ public:
     //! The MOLECULAR twin (BasisSet::PointSetPullback): the same jets with no images, the functions at their own centres.
     virtual Outcome<::qchem::BasisSet::PointSetPullback<double>::Result,AD::NoGradient>
             MakePointSetPullback(const rvec3vec_t& pts, const rvec_t& c, const hmat_t<double>& D, const Structure* st) const override;
+    //! The GGA sibling (stage 5b): \c HessianTimes supplies \f$(\nabla\nabla\phi)\,\mathbf b_q\f$.
+    virtual Outcome<::qchem::BasisSet::PointSetPullback<double>::Result,AD::NoGradient>
+            MakePointSetPullbackGGA(const rvec3vec_t& pts, const rvec_t& c, const rvec3vec_t& b, const hmat_t<double>& D, const Structure* st) const override;
+    virtual bool CanPointSetPullbackGGA() const override {return true;}
+private:
+    //! The ONE body of both point-set pullbacks: \a b == nullptr is \c MakePointSetPullback, bit for bit (the LDA arithmetic untouched).
+    Outcome<::qchem::BasisSet::PointSetPullback<double>::Result,AD::NoGradient>
+            PointSetPullbackOn(const rvec3vec_t& pts, const rvec_t& c, const rvec3vec_t* b, const hmat_t<double>& D, const Structure* st) const;
+public:
     //! \copydoc BasisSet::PointCoulomb::MakePointCoulomb -- the M&D kernel (\c NR_Evaluator::PointCoulombPass), point chunks on
     //! \c InnerThreads workers, bit-identical at any thread count (fixed chunks, the adjoint's chunk partials reduced in chunk order).
     virtual PairProjection<double> MakePointCoulomb(const rvec3vec_t& pts) const override;

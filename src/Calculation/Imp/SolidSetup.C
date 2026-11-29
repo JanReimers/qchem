@@ -228,6 +228,7 @@ RunOptions SolidOptions(const RunOptions& asked)
     if (!o.pp)     o.pp=std::string("gth-lda-valence");
     if (!o.xcMesh) o.xcMesh=qcMesh::XCMeshDefault();
     if (!o.ortho)  o.ortho=qchem::Cholesky;
+    o.coulomb.route=Hamiltonian::HartreeRoute::Fit;   // the density ball is a fit: resolved HERE, the library never sees HartreeRoute::Auto
     o.solid.grid.eps=o.accuracy.eps;
     return o;
 }

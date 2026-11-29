@@ -90,9 +90,11 @@ TEST(MoleculeSession, EveryStepsFirstIterateStartsNearItsAnswer)
 
 TEST(MoleculeSession, RefusalsAreOutcomesAndAWrongCountThrows)
 {
-    // PBE: the GGA XC term has no analytic force yet, so a forces request is refused BY NAME before any point is built or converged.
-    // (LDA was the refused model until its δ XC on the Becke mesh gained its force, lane B 2026-11-22.)
-    MoleculeSession pes(MoleculeSetup::Resolve(GetMolecule("H2O"), {.model=Model::PBE, .imposeSymmetry=true, .molecule={.basis="dzvp"}}), Tight());
+    // The ANALYTIC (ij|δ_g) Hartree has no fixed-D force yet (its fitter's CanPullbackRepulsion says no), so a forces request is refused BY
+    // NAME before any point is built or converged.  (PBE was the refused model until GGA stage 5b gave its XC term a force, lane S
+    // 2026-11-27; LDA before that, until lane B 2026-11-22.)
+    MoleculeSession pes(MoleculeSetup::Resolve(GetMolecule("H2O"), {.model=Model::LDA, .coulomb={.fit=Hamiltonian::CoulombFit::Delta, .solver=Hamiltonian::CoulombSolver::Analytic},
+                                                                   .imposeSymmetry=true, .molecule={.basis="dzvp"}}), Tight());
     const std::vector<rvec3_t> R=pes.Reference().R;
     auto F=pes.ConvergeAt(std::nullopt, R, {.forces=true});
     ASSERT_FALSE(F); EXPECT_EQ(F.Error().why, PESFailure::Why::NoGradient);

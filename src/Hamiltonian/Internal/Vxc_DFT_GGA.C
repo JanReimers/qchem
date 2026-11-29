@@ -9,7 +9,10 @@
 // always and its field {v, w} always: there is no "gradients present only when" branch.  An unpolarized run is the ρ/2, ∇ρ/2 collapse the
 // sampler applies (pin 5), fed to the same spin-native libxc call.
 //
-// Not yet here (named refusals elsewhere): forces and the virial (stage 5: the pullback needs ∇∇φ), the response kernel (stage 6).
+// THE FORCE AT FIXED D (stage 5b, lane S 2026-11-27).  dE/dR|_D = Σ_g ∂w_g e_g + Σ_g w_g [v ∂ρ_g + 𝐰·∂∇ρ_g]: the second sum per block is the
+// sampler's MakeMatrixPullbackGGA at the FIXED {v, 𝐰} the refresh built (the {v, 𝐰} gather's adjoint, so ∇∇φ enters through the block's
+// Hessian), the first the mesh's weight response contracted with e.  The MOLECULAR term only: the periodic one refuses by name (a GPW
+// block has no basis Hessian yet).  Not yet here: the virial (stage 5c) and the response kernel (stage 6).
 // The Bloch axis (stage 3) is the same term on <dcmplx>, with the real TRIM blocks' cache beside it.
 module;
 #include <iosfwd>
@@ -20,6 +23,9 @@ module;
 #include <vector>
 export module qchem.Hamiltonian.Internal.Vxc_DFT_GGA;
 import qchem.Hamiltonian.Internal.Term;            // tDynamic_HT_Imp: the refresh-built block cache
+import qchem.Hamiltonian.Internal.GeometryGradient; // the force face (stage 5b)
+import qchem.ChargeDensity;                        // tStatic_PC: the per-block pullback client DM_Pullback walks
+import qchem.Structure;
 import qchem.Hamiltonian.Internal.GGAFunctional;   // GGAFunctional, GGAInput / GGAOutput, RequireGradientSampled
 import qchem.ChargeDensity.DensitySampler;         // tDensityGradientSampler: the (ρ, ∇ρ) quadrature and its {v, w} gather
 import qchem.Hamiltonian.Types;
@@ -47,6 +53,8 @@ template <class T, class D> using GGA_BlochBase = std::conditional_t<std::is_sam
 template <class T> class tVxc_DFT_GGA
     : public virtual tDynamic_HT<T>
     , protected      tDynamic_HT_Imp<T>
+    , public virtual tGeometryGradient_HT<T>           // its force at fixed D (stage 5b): Imp/Vxc_DFT_GGA.C
+    , public virtual tStatic_PC<T>                     // the per-block pullback client DM_Pullback walks
     , public         GGA_BlochBase<T,tVxc_DFT_GGA<T>>   // on <dcmplx>: the real TRIM block's cache
 {
 public:
@@ -64,6 +72,18 @@ public:
     virtual void          GetEnergy(EnergyBreakdown&, const tDM_CD<T>*) const override;
     virtual std::vector<Spin> BlockSpins() const override {return SpinIrreps(itsGroup);}
     virtual std::ostream& Write(std::ostream&) const override;
+    //! \name THE FORCE AT FIXED D (GGA stage 5b).  \f$E_{xc}=\sum_g w_g\,e(\rho,\sigma)\f$, so at fixed D
+    //! \f[ \frac{\partial E_{xc}}{\partial R}=\sum_g \frac{\partial w_g}{\partial R}e_g+\sum_{g,\sigma}w_g\left[v^\sigma_g\frac{\partial\rho_{\sigma g}}{\partial R}
+    //!     +\mathbf w^\sigma_g\cdot\frac{\partial\nabla\rho_{\sigma g}}{\partial R}\right],\qquad
+    //!     \mathbf w_\sigma=\frac{\partial e}{\partial\nabla\rho_\sigma}=2v_{\sigma\sigma\sigma}\nabla\rho_\sigma+v_{\sigma\uparrow\downarrow}\nabla\rho_{\bar\sigma}, \f]
+    //! the second sum block by block at the FIXED \f$\{v,\mathbf w\}\f$ the refresh built (the sampler's \c MakeMatrixPullbackGGA), the first
+    //! the mesh's weight response against \f$e\f$.  A folded (unpolarized) block reads the Up field, as \c MakeMatrix does (\f$\zeta=0\f$).
+    //! The periodic term refuses by name.
+    //!@{
+    virtual std::string MissingGradient(const tbs_t<T>* bs, const Structure* st) const override;
+    virtual void        AddForces(rvec3vec_t& F, const tDM_CD<T>* D, const Structure* st) const override;
+    virtual rvec3vec_t  Pullback(const tobs_t<T>* bs, const Spin& s, const hmat_t<T>& D, const Structure* st) const override;
+    //!@}
 protected:
     virtual hmat_t<T> MakeMatrix(const tobs_t<T>*, const Spin&, DensityID) const override;
     friend class GGA_BlochFaces<tVxc_DFT_GGA<T>>;

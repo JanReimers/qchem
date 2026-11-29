@@ -588,10 +588,14 @@ std::string RouteName(const qchem::Hamiltonian::CoulombRoute& c)
 }
 } //anon
 
-MoleculeCalculation::CoulombAuditResult MoleculeCalculation::CoulombAudit(const qchem::Hamiltonian::CoulombRoute& reference) const
+MoleculeCalculation::CoulombAuditResult MoleculeCalculation::CoulombAudit(const qchem::Hamiltonian::CoulombRoute& stated) const
 {
     namespace rpt=qchem::report;
     namespace H=qchem::Hamiltonian;
+    // The reference is a STATED route: an unstated HartreeRoute is the fit one (the reference names its fit, e.g. {.fit=Auxiliary}), resolved
+    // HERE (the policy layer), so the library factory never sees HartreeRoute::Auto; the route heuristic (policy CoulombRoute) is the RUN's.
+    H::CoulombRoute reference=stated;
+    if (reference.route==H::HartreeRoute::Auto) reference.route=H::HartreeRoute::Fit;
     const auto* wf = itsScf ? itsScf->GetWaveFunction() : nullptr;
     if (!wf || !itsDensity) throw std::logic_error("qchem::MoleculeCalculation::CoulombAudit before a converged density (the audit runs at a fixed D)");
     // An HF run sizes no mesh, so its references are the mesh-free routes: the exact J, or a Gaussian fit (RI-J HF).

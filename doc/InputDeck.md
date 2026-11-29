@@ -77,11 +77,15 @@ forces Polarized.  An AFM crystal states `"spin": "Polarized", "multiplicity": 1
                                           //   models only for now (a GGA / PBE / PADE hybrid is REFUSED, policy row Hybrid); a solid or an atom
                                           //   refuses the key.  Needs the four-index tensor (the ERI4 RAM check fires).  V-HAM-COMPOSE step 3, lane S 2026-11-27
           "mesh": { "cellKind": "Auto|Uniform|Becke", "nRadial": 40, "angularDegree": 29, "beckeEps": 1e-6, ... } },   // was solid.xcMesh
-  "coulomb": { "route": "Fit",             // Fit (the fit / solver keys below) | Exact (the four-centre J through the ERI4 tensor, the fit keys refused;
+  "coulomb": { "route": "Auto",            // Auto (UNSTATED: a molecular density model takes the ROUTE HEURISTIC's pick, policy row CoulombRoute -- the
+                                          //   predicted cheapest route that meets eps, today Exact or Delta, its counts x the named calibration in
+                                          //   src/Calculation/CoulombRoutePolicy.C; any fit key, a Hartree grid included, means Fit; an atom and a solid
+                                          //   resolve it to Fit, as before; user ruling 2026-11-27, lane S) |
+                                          //   Fit (the fit / solver keys below) | Exact (the four-centre J through the ERI4 tensor, the fit keys refused;
                                           //   "exact-J DFT", policy row ExactCoulomb: Direct-only RAM, warned on every use).  HF: an unstated route is
                                           //   Exact (plain HF); a stated Gaussian fit (fit Auxiliary, auxBasis, metric or constraint) is "RI-J HF" (fitted J,
                                           //   exact K; policy row CoulombFit); Delta / Multipole on HF are refused (CoulombRouteForHF).  V-HAM-COMPOSE, lane S 2026-11-25
-               "fit": "Auto",             // a MOLECULE's Hartree route: Auto (the policy picks: Delta, user ruling 2026-11-22) | Auxiliary (a Dunlap fit) | Delta (rho on the XC mesh,
+               "fit": "Auto",             // a MOLECULE's fitted Hartree: Auto (route Fit stated, no fit: Delta, user ruling 2026-11-22) | Auxiliary (a Dunlap fit) | Delta (rho on the XC mesh,
                                           //   radial Poisson) | Multipole; a solid refuses the block (its Hartree is its density ball)
                "solver": "Auto",          // how the Delta route finds v at its points: Auto (= RadialPoisson) | RadialPoisson | DirectSum |
                                           //   Analytic (v_g = sum D_kl (kl|delta_g), the COSX / sn-K kernel; Delta fit, finite structures only;
