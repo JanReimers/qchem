@@ -4257,6 +4257,22 @@ Original row:
 
 | **A panel case's resource check reads a SHARED scope** (controller 2026-11-14, S3a landing) | The audit's admission headroom is `memory.high − memory.current` of the WHOLE memsafe scope, which holds both `ctest -j2` panel cases.  `GPW_TiO2.k222_Pol_Smear_Kerker_Pulay_Converges_Panel_Long` was REFUSED ON RESOURCES at pilot round 1 (2.28 GB available, needs 2.88-5.54) because the MnO2 neighbour was at its setup peak; alone it has 5.2 GB and passes, and S3a costs +30-50 MB (lane H's solo A/B).  So a panel verdict can depend on test scheduling.  SECOND occurrence 2026-11-14 (S4 landing): `GPW_MnO2…ConvergesThroughARefusedFirstIterate_Panel_Long` refused at 0.58 GB headroom, finished NOT SETTLED at −3.5e-4 Ha off; alone it passes with 0 moved.  THIRD 2026-11-15 (lane B, ion seed library): TiO₂ refused in the -j2 panel (2.57 GB) and AGAIN ALONE under `memsafe -H 6G` (2.38 GB headroom at pilot round 1: the run's own footprint is in the same scope), and passed alone under `-H 8G` with energy and iterations identical to main-a7da749a, so -H 6G no longer fits this case even solo | Decide what the panel should measure: a per-test scope (memsafe per ctest test), a panel at -j1, or the audit's admission reading its OWN process (RSS) against a stated budget · this row |
 
+## ✅ The default Becke energy climb refuses TiO₂ k222 on resources (closed 2026-11-28, lane B selector A)
+
+The row's next action was "re-measure the default route after selector A (uniform first should avoid the climb)".  It does.  The panel
+case's own deck (`decks/campaigns/TiO2/tio2_k222_q222_littleGroupGate.json`, postSCF dropped, grids UNSTATED, the default accuracy) on main
+8b37c715f + selector A, `QCHEM_OPENMP_THREADS=4`, `memsafe -H 9G`: policy SolidXCRoute picks the uniform route (343000 vs 72480 points),
+the pilot SETTLES after 2 re-convergences on x(density, V_long, XC L0) = (0, 0, 12.04) at the 6e-5 Ha target, 33 re-convergence
+iterations, 720 s wall, peak RSS 1.55 GB.  E = -71.3095335767 against the panel case's stated-Becke point -71.3095597901 (main's
+pilotxc panel): 26 μHa, inside the target (pin 10, the two routes judged against each other).  Log:
+`~/Code/qchem6-runs/anchors/selA/tio2_A.r2.log`.
+
+Left by design: a run that STATES the Becke kind alone still climbs that mesh and can still be refused on resources; that is the
+resource policy doing its job, not this defect.  The panel case keeps its stated grids (its claim is the SCF recipe).
+
+Original row:
+
+· **The default Becke energy climb refuses TiO₂ k222 on resources** (lane B, 2026-11-25; D-BECKE-ENERGY-AUDIT fallout, controller: "that is what a user gets").  `GPW_TiO2.k222_Pol_Smear_Kerker_Pulay_Converges_Panel_Long` at the default accuracy: round 0 climbs the XC mesh (40,L29) → (60,L35) and the density ball cf 2 → 4; round 1's audit reference (x + 8 rasters, Becke (60,L41 GL)) needs 5.58–10.73 GB BESIDE the run (estimate 7.16), judged against memsafe's 8 G memory.high minus the 4.07 GB the run held = 3.93 GB: REFUSED ON RESOURCES, NOT SETTLED, run alone.  Predicted peak ≈ 11.2 GB (band 9.7–14.8): under the box's ~12 G it fits only on the estimate; without a cgroup the budget is MemTotal, so the same run WARNs and proceeds.  The panel case now STATES round 0's grids (its claim is the SCF recipe).  Next action: re-measure the default route after selector A (uniform first should avoid the climb); if it still climbs, size the audit reference (a smaller reference step, or the climb's own round-0 references reused).  Log: `~/Code/qchem6-runs/anchors/lane-b-drho2_GPW_TiO2.k222_Pol_Smear_Kerker_Pulay_Converges_Panel_Long.log`.
 
 ## ✅ 2026-11-29 Absolute deck paths (closed by lane S 3f92c2f66, landed on main as 3f92c2f66)
 
