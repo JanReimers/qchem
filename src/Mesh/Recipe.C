@@ -113,10 +113,40 @@ struct MeshParams
     //! (a cell mesh imposes a translation group the structure lacks).  Default \c Auto (2026-10-31; was \c Uniform, which every
     //! molecular run carried while building Becke anyway -- the default could not be told from a request).
     CellKind cellKind;
-    //! \brief Becke competitor-series TOLERANCE (periodic Becke only): the magnitude screen that fixes how many cell images each
-    //! partition weight sums.  1e-6 holds the equivalent-site-share gate (site shares equal to 1e-8 relative) with a decade of
-    //! margin; 1e-5 breaks it.  A TOLERANCE trade, not a bit-identical restructuring -- the weights move at ~1e-6 relative.
-    //! Was the env override GPW_BECKE_EPS read inside the mesh build; typed here (D-ENV step 5).
+    //! \brief THE PERIODIC BECKE PARTITION'S DEFINING TOLERANCE (periodic Becke only; user ruling 2026-11-29, "eps defines it").  The
+    //! partition IS the one this eps builds: the gather keeps the images its two magnitude screens admit (\c GatherBeckeImages), and
+    //! w = P_t / Sum P over the kept set is an exact partition of unity of THAT set.  It is not a truncation of an infinite-image
+    //! partition to be corrected: one image's own P converges slowly (the factors from shells >= 5 still move P by 1e-5..1e-2 for
+    //! members 2-4 bohr away, decaying as s^-5), and the weights agree with a far-gathered run to ~1e-7 only because members of
+    //! comparable weight sit at comparable distances (common-mode cancellation).  So no far-field correction is applied.
+    //!
+    //! What eps does, MEASURED ONCE on Si and MnO (lane B 2026-11-29; scratch gtests and logs in ~/Code/qchem6-runs/anchors/epsruling/):
+    //!  - JUMPS.  The kept set changes where r crosses a cell face (the shells centre on r's own cell) or an image crosses a screen,
+    //!    and w jumps there.  The cell-face scan: random points 0.3-3 bohr from each atom projected onto each nearest face, w > 1e-6,
+    //!    the jump across the face (the smooth slope removed):
+    //!        eps      Si diamond, max (mean)     MnO AFM-II, max (mean)
+    //!        1e-6     1.4e-8  (4e-10)            5.5e-7  (8e-9)
+    //!        1e-8     1.5e-10 (5e-12)            1.6e-9  (7e-11)
+    //!        1e-10    1.6e-12 (9e-14)            4.4e-11 (1e-12)
+    //!    The jump scales as eps.  A P-set threshold crossing moves w by <~ eps/Sum P.
+    //!  - THE STAIRCASE.  E(R) is an integral on a mesh rebuilt at R, so a jump crossed between R and R + h is a step in E.  At a fixed
+    //!    geometry the force is the exact derivative of the energy on THAT geometry's partition (the sets held:
+    //!    \c PeriodicBeckeWeightGradient); a central difference that straddles a step reads step/2h.  The XC term at fixed D, the mesh
+    //!    rebuilt at R +- h, h shrinking:
+    //!      Si, the sheared distorted cell, the default mesh (16428 points): |F - FD| falls as h^2 to 6e-10 Ha/bohr at h = 3e-4, then
+    //!        an h-independent floor of 1e-10..2.5e-9 down to h = 1e-6 (roundoff below that).  The floor is IDENTICAL at eps 1e-10, so on
+    //!        Si eps's steps sit under the other screens' and roundoff.
+    //!      MnO AFM-II, free, the (20, L11) mesh (2576 points), Mn 0.05 bohr off its site: at eps 1e-6 the FD is flat to 3e-9 for
+    //!        h <= 1e-3 and crosses a step of ~4e-9 Ha from h = 3e-3 (7e-7 Ha/bohr there); at eps 1e-10 there is no step out to
+    //!        h = 3e-3 (h^2 only) and it is flat to 2e-9.
+    //!    So a finite-difference gate states eps 1e-10.  An optimizer sees forces consistent with E to the floor, and E to ~1e-8 Ha.
+    //!  - THE ANSWER MOVES WITH eps (it is a different partition): the XC force by 9e-9 (Si) and 2.9e-8 (MnO) Ha/bohr from 1e-6 to 1e-10,
+    //!    and partition-defined site moments by ~1e-7.  The uniform and Becke routes read the same partition, so they agree at any eps.
+    //!  - The Chebyshev shells are invariant only under signed permutations of the lattice axes, so a FREE run is equivariant to the
+    //!    jump scale under other operations (FCC primitive, hexagonal); an imposed run copies weights from its orbit representatives.
+    //! Default 1e-6: it holds the equivalent-site-share gate (site shares equal to 1e-8 relative) with a decade of margin, and 1e-5
+    //! breaks it (the cost table in qcStructure's MakePeriodicBeckeMesh, 2026-08-20).  Was the env override GPW_BECKE_EPS read inside
+    //! the mesh build; typed here (D-ENV step 5).
     double      beckeEps  = 1.0e-6;
     //! \brief The accuracy a Fourier series sampled on this mesh must meet (the rho-tilde sampler's step 2; \c qchem::SamplingAccuracy):
     //! stated by the run for its XC quadrature, unset everywhere else.  It sizes a sampler ON the points, never the points.
