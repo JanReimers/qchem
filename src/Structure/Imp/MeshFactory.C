@@ -47,9 +47,11 @@ namespace qchem {
 // exactly -- the per-cell weighted grids ARE the cell quadrature.  Points are wrapped into the home cell
 // on emission (the weight is lattice-invariant, so wrapping is free).
 //
-// The image series is an epsilon-CONVERGED series, never radius-truncated (GPWPlan durable pin: magnitude
-// screening is the only truncation mechanism).  Competitors are gathered in expanding Chebyshev cell shells
-// around the point's own cell until BOTH tails are provably below eps:
+// The image series is MAGNITUDE-SCREENED, never radius-truncated (GPWPlan durable pin: magnitude screening is
+// the only truncation mechanism), and eps DEFINES the partition it gathers (user ruling 2026-11-29: each bound
+// below is ONE unseen image's, not their sum; MeshParams::beckeEps records what eps does, measured).
+// Competitors are gathered in expanding Chebyshev cell shells around the point's own cell until BOTH
+// per-image bounds are below eps:
 //   (i)  any unseen image's own cell function:  P  <=  s((D-dn)/(D+dn))            (opposite-side collinear
 //        bound; dn = distance to the nearest seen competitor, D = shell distance floor), and
 //   (ii) any unseen image's FACTOR on a retained P_b:  P_b-bound * (1 - s((d_b-D)/(d_b+D)))  <  eps
@@ -202,11 +204,12 @@ qcMesh::Mesh MakePeriodicBeckeMesh(const UnitCell& cell, const qcMesh::MeshParam
     qchem::report::Timed timed("setup: becke mesh build");
     using qcMesh::BeckeCutoff;
     const int    k  =mp.beckeOrder;
-    // Magnitude screen: the weights are eps-converged.  The tail bounds are worst-case-COLLINEAR (attained
-    // only on the exact line through two images), so the TRUE neglected mass is far below eps -- while the
-    // quadrature error itself sits at ~1e-4.  eps therefore has two decades of headroom, and it is the one
-    // parameter that scales the dominant loop rather than shaving it: eps fixes |im|, the competitor count,
-    // and the partition costs O(|P-set| x |im|) per point.
+    // Magnitude screen: eps DEFINES the partition (user ruling 2026-11-29; MeshParams::beckeEps holds the ruling
+    // and its measured effects -- the face jumps, the force staircase, the answer's own eps dependence).  The
+    // weights are NOT eps-converged image by image: one image's P still moves by 1e-5..1e-2 from shells >= 5,
+    // and the kept-set weights sit within ~1e-7 of a far gather by cancellation.  The quadrature error itself
+    // sits at ~1e-4, and eps is the one parameter that scales the dominant loop rather than shaving it: eps
+    // fixes |im|, the competitor count, and the partition costs O(|P-set| x |im|) per point.
     //
     // 1e-6, MEASURED 2026-08-20 (doc/OpenWork.md Step 3).  This had only ever been probed TIGHTER -- 1e-10
     // was known to inflate the sets several-fold for no accuracy gain -- and the sweep in the other
