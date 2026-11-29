@@ -364,6 +364,25 @@ Gaussian::LatticeCollocation::PointPullback Orbital_IBS::BlochPointPullbackFolde
                                               const std::vector<std::pair<const chmat_t*, const cellphase_t*>>& terms,
                                               const UnitCell& A, const Structure* st) const
 {
+    return BlochPointPullbackOn(pts, c, nullptr, terms, A, st);
+}
+
+// THE GGA SIBLING (stage 5c, lane S 2026-11-28; the derivation at LatticeCollocation::BlochPointPullbackGGA): E_q also carries b_q·∇ρ(r_q),
+// ∇ρ = 2 Re Σ_i z_i ∇Φ_i, so with y_qi = Σ_j D_ij conj(b_q·∇Φ_qj) (∇Φ_qj = Σ_k phase_k ∇χ_j(r_q - R_k)) each (image, function) carries
+//   g = a ∇χ_i + h (∇∇χ_i) b_q,   a = Σ_t 2 Re((c_q z_qi + y_qi) phase_k),   h = Σ_t 2 Re(z_qi phase_k),
+// used exactly as w ∇χ_i (gradient -= g, perPoint += g, moment += g ⊗ dr).  ∇∇χ_i b_q is HessianTimes (Enzyme's), per image.  The reach
+// screen still holds: beyond it χ, ∇χ and ∇∇χ are all below the value screen.
+Gaussian::LatticeCollocation::PointPullback Orbital_IBS::BlochPointPullbackGGA(const rvec3vec_t& pts, const rvec_t& c, const rvec3vec_t& b,
+                                              const chmat_t& D, const cellphase_t& phase, const UnitCell& A, const Structure* st) const
+{
+    if (b.size()!=pts.size()) throw std::invalid_argument("BlochPointPullbackGGA: the gradient adjoints are "+std::to_string(b.size())+" for "+std::to_string(pts.size())+" points");
+    return BlochPointPullbackOn(pts, c, &b, {{&D,&phase}}, A, st);
+}
+
+Gaussian::LatticeCollocation::PointPullback Orbital_IBS::BlochPointPullbackOn(const rvec3vec_t& pts, const rvec_t& c, const rvec3vec_t* bq,
+                                              const std::vector<std::pair<const chmat_t*, const cellphase_t*>>& terms,
+                                              const UnitCell& A, const Structure* st) const
+{
     const size_t n=GetNumFunctions(), npts=pts.size(), nT=terms.size();
     if (nT==0) throw std::invalid_argument("BlochPointPullback: no density to pull back");
     if (c.size()!=npts) throw std::invalid_argument("BlochPointPullback: the weights are "+std::to_string(c.size())+" for "+std::to_string(npts)+" points");
@@ -397,6 +416,75 @@ Gaussian::LatticeCollocation::PointPullback Orbital_IBS::BlochPointPullbackFolde
     double M[3][3]={{0,0,0},{0,0,0},{0,0,0}};
     std::vector<cvec_t> Phi(nT, cvec_t(n)), z(nT, cvec_t(n));
     std::vector<size_t> live; std::vector<rvec_t> chiK;                 // this point's reaching images and their values (k-independent)
+    if (bq)
+    {   // THE GGA BODY (the comment above BlochPointPullbackGGA); the LDA body below stays as it was.
+        std::vector<cvec_t> y(nT, cvec_t(n)), bG(nT, cvec_t(n));
+        std::vector<rvec3vec_t> gK, hK;                                 // per live image: ∇χ and (∇∇χ) b for every function
+        for (size_t q=0;q<npts;q++)
+        {
+            const rvec3_t& bv=(*bq)[q];
+            if (c[q]==0.0 && bv.x==0.0 && bv.y==0.0 && bv.z==0.0) continue;
+            live.clear(); chiK.clear(); gK.clear(); hK.clear();
+            for (size_t k=0;k<nK;k++)
+            {
+                const rvec3_t d=pts[q]-Rc[k]-ctr;
+                if (d.x*d.x+d.y*d.y+d.z*d.z > rr*rr) continue;
+                live.push_back(k);
+                const rvec3_t r=pts[q]-Rc[k];
+                chiK.push_back((*this)(r));
+                rvec3vec_t g(n, rvec3_t(0,0,0)), h(n, rvec3_t(0,0,0));   // operator()'s reach screen: 0 beyond it, as the value
+                for (size_t i=0;i<n;i++)
+                {
+                    const GaussianRF& rf=*radials[i];
+                    const rvec3_t dr=r-rf.GetCenter();
+                    if (dr.x*dr.x+dr.y*dr.y+dr.z*dr.z > reach[i]*reach[i]) continue;
+                    g[i]=ns[i]*rf.Gradient(pols[i], r);           // Enzyme's, as IrrepBasisSet::Gradient
+                    h[i]=ns[i]*rf.HessianTimes(pols[i], r, bv);   // Enzyme's, as IrrepBasisSet::HessianTimes
+                }
+                gK.push_back(std::move(g)); hK.push_back(std::move(h));
+            }
+            for (size_t t=0;t<nT;t++)
+            {
+                cvec_t& P=Phi[t]; cvec_t& B=bG[t];
+                for (size_t i=0;i<n;i++) { P[i]=dcmplx(0.0); B[i]=dcmplx(0.0); }
+                for (size_t m=0;m<live.size();m++)
+                {
+                    const dcmplx p=ph[t*nK+live[m]];
+                    for (size_t i=0;i<n;i++) { P[i]+=p*chiK[m][i]; B[i]+=p*(bv*gK[m][i]); }
+                }
+                for (size_t i=0;i<n;i++)
+                {
+                    dcmplx s(0.0), u(0.0);
+                    for (size_t j=0;j<n;j++) { s+=Dm[t](i,j)*std::conj(P[j]); u+=Dm[t](i,j)*std::conj(B[j]); }
+                    z[t][i]=s; y[t][i]=u;
+                }
+            }
+            for (size_t m=0;m<live.size();m++)
+            {
+                const size_t k=live[m];
+                const rvec3_t r=pts[q]-Rc[k];
+                for (size_t i=0;i<n;i++)
+                {
+                    const rvec3_t dr=r-radials[i]->GetCenter();
+                    if (dr.x*dr.x+dr.y*dr.y+dr.z*dr.z > reach[i]*reach[i]) continue;   // operator()'s screen
+                    double a=0.0, h=0.0;
+                    for (size_t t=0;t<nT;t++)
+                    {
+                        const dcmplx p=ph[t*nK+k];
+                        a+=2.0*std::real((c[q]*z[t][i]+y[t][i])*p);
+                        h+=2.0*std::real(z[t][i]*p);
+                    }
+                    const rvec3_t wg=a*gK[m][i]+h*hK[m][i];
+                    out.gradient[atom[i]]-=wg;
+                    out.perPoint[q]+=wg;
+                    const double gg[3]={wg.x,wg.y,wg.z}, dd[3]={dr.x,dr.y,dr.z};
+                    for (int aa=0;aa<3;aa++) for (int bb=0;bb<3;bb++) M[aa][bb]+=gg[aa]*dd[bb];
+                }
+            }
+        }
+        out.moment=rmat3d_t(M[0][0],M[0][1],M[0][2], M[1][0],M[1][1],M[1][2], M[2][0],M[2][1],M[2][2]);
+        return out;
+    }
     for (size_t q=0;q<npts;q++)
     {
         if (c[q]==0.0) continue;

@@ -28,6 +28,8 @@ import qchem.StructureData;
 import qchem.Structure;
 import qchem.SCFParams;
 import qchem.SCFAccelerator.Factory;   // SCFAccelerators::Type (the stress gates' session stages)
+import qchem.LASolver;                 // CholeskyPivoted (the NaF PBE gate's recipe)
+import qchem.ChargeDensity.Seed;       // SeedStrategy::IonicSAD (the NaF PBE gate's recipe)
 import qchem.Types;
 import qchem.BasisSet;
 import qchem.Hamiltonian;
@@ -507,22 +509,16 @@ TEST(HamiltonianForces, WithThePulayTermItIsTheFiniteDifferenceOfTheReconvergedE
 
 TEST(HamiltonianForces, MissingGradientsNamesTheTermsWithoutAForce)
 {
-    // Every MOLECULAR DFT and HF term has its force since GGA stage 5b (lane S 2026-11-27: TheGGAXCForceAtFixedDIsItsEnergysFiniteDifference),
-    // so the refusal this gate holds is the PERIODIC GGA one: PBE on a free GPW Becke run, where a GPW block has no basis Hessian yet.  It is
-    // the ONLY entry (every other GPW term has its force on a free run: OnAGPWBlockEveryTermWithoutAPullbackNamesItself), and Forces refuses.
-    const auto mat=Materials::Get("Si_diamond");
-    SCFParams p; p.NMaxIter=100; p.MinΔρPerElectron=1e-6; p.MinΔE=std::nullopt; p.MinΔFD=std::nullopt; p.MinVirial=std::nullopt; p.MinFD=std::nullopt;
-    RunOptions o; o.Nelec=8; o.solid.densityEcut=20.0; o.label="gpw PBE forces"; o.accuracy.eps=0.0; o.model=Model::PBE;
-    o.xcMesh=qcMesh::BeckeXCParams();
-    o.scf=p; auto c=SolidCalculation::Prepare(SolidSetup::Resolve(Lattice_3D(UnitCell(*mat.cell), ivec3_t(1,1,1)), {.data=BasisSet::Gaussian::BasisSetData::SIPP_SR}, o)).TakeValue(); (void)c->Converge();
-    ASSERT_TRUE(c->Result());
+    // Every DFT and HF XC term has its force since GGA stage 5c (lane S 2026-11-28: the periodic GGA through the GPW block's Bloch Hessian,
+    // TheGGAXCForceAndVirialOnAGPWBasis...), so the refusal this gate holds is the ANALYTIC (ij|δ_g) Hartree's: its fitter has no repulsion
+    // pullback yet.  It is the ONLY entry on that water run, and it names its term.
+    auto c=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(GetMolecule("H2O"), {.model=Model::LDA,
+        .coulomb={.fit=Hamiltonian::CoulombFit::Delta, .solver=Hamiltonian::CoulombSolver::Analytic}, .molecule={.basis="dzvp"}})).TakeValue();
+    // No SCF: MissingGradients reads the built Hamiltonian and basis only (a converged water here cost 160 s on this solver).
     const auto missing=ForceFacadeTests::MissingGradients(*c);
     for (const auto& m : missing) std::cout << "[forces] missing: " << m << std::endl;
-    ASSERT_EQ(missing.size(), 1u) << "exactly the GGA XC term refuses on a periodic run";
-    EXPECT_NE(missing[0].find("Vxc_DFT_GGA: no geometry gradient on a periodic run"), std::string::npos) << missing[0];
-    for (const auto& t : ForceFacadeTests::TermForces(*c))   // the refusing term computes nothing; the others answer
-        if (t.label.rfind("XC-mesh",0)==0) { EXPECT_EQ(t.missing, missing[0]); EXPECT_EQ(t.F.size(), 0u); }
-        else EXPECT_TRUE(t.missing.empty()) << t.label;
+    ASSERT_EQ(missing.size(), 1u) << "exactly the analytic delta Hartree refuses";
+    EXPECT_NE(missing[0].find("Hartree"), std::string::npos) << missing[0];
 }
 
 //! NO SILENT INCOMPLETE FORCE ON A GPW BLOCK (controller request 2026-11-09, from lane H's factory wiring).  The danger is a term WITHOUT a
@@ -920,6 +916,106 @@ TEST(HamiltonianForces, OnAFreeBeckeMeshEachTermsForceAndVirialAtFixedDAreItsEne
     EXPECT_TRUE(sawXC);
     EXPECT_GT(bigF, 1e-3) << "the XC force is not trivially small";
     EXPECT_GT(bigV, 0.1)  << "the XC term is stressed";
+}
+
+// THE PBE XC TERM ON A GPW BASIS AT FIXED D (GGA stage 5c, lane S 2026-11-28): the periodic GGA force and virial, the Bloch blocks' {v, w}
+// pullback through the GPW block's Hessian-vector product plus the Becke weights' response against e, against the finite difference of each
+// term's own energy with D frozen and the mesh rebuilt -- the LDA Becke gate above, on PBE.  Two cells:
+//   - Si, the sheared distorted cell of the raster gates at k311: its k = ±1/3 blocks are COMPLEX Bloch blocks and Γ a real TRIM block, so
+//     both of the term's block paths run;
+//   - NaF rocksalt, distorted the same way with F pulled off its centre, at Γ (two species, a semicore-free cation and a hard anion).
+// The coarse (20, 11) mesh and beckeEps 1e-10 of the LDA gate (the claim holds on any mesh; the cost is mesh builds).  One atom's three
+// axes and the six strain components each.
+namespace
+{
+struct PBEGateCell { Matrix3D<double> A; std::vector<std::pair<int,rvec3_t>> atoms; };   //!< fractional atoms
+UnitCell MakeGateCell(const PBEGateCell& g, const Matrix3D<double>& A)
+{
+    UnitCell cell(A);
+    for (const auto& [Z,f] : g.atoms) cell.AddAtom(Z, f);
+    return cell;
+}
+//! \a minF / \a minV: the floors the largest XC force / virial component must clear, so the 1e-6 gate is not trivially met (each cell's
+//! own: measured 2026-11-28, Si k311 0.045 / 0.36, NaF 9.6e-4 / 0.028).
+void PBEForceAndVirialAtFixedDAreTheFiniteDifference(const char* what, const PBEGateCell& g, RunOptions o, GaussianBasisRecipe basis,
+                                                     ivec3_t kmesh, size_t atom, double minF, double minV)
+{
+    o.model=Hamiltonian::Model::PBE; o.pp=std::string("gth-pbe-valence"); o.accuracy.eps=0.0;   // stated rasters and mesh: no pilot
+    o.xcMesh=qcMesh::BeckeXCParams(/*nRadial*/20, /*mhlAlpha: default*/-1.0, /*angularDegree*/11); o.xcMesh->beckeEps=1e-10;
+    o.solid.xcMeshSymmetric=false; o.solid.cellStrainAllowance=kPWStressAllowance; o.solid.tolerances.screenEps=1e-12;
+    o.scf=PWStressParams(); o.scf.MinΔρPerElectron=1e-6; o.scf.KerkerG0=0.0;   // D is frozen: its convergence is not the subject
+    const auto setup=SolidSetup::Resolve(Lattice_3D(MakeGateCell(g, g.A), kmesh), basis, o);
+    auto c0=SolidCalculation::Prepare(setup).TakeValue(); (void)c0->Converge();
+    ASSERT_TRUE(c0->Result()) << what;
+    EXPECT_TRUE(ForceFacadeTests::MissingGradients(*c0).empty()) << what << ": every term has its force under PBE";
+    EXPECT_TRUE(ForceFacadeTests::MissingVirials(*c0).empty())   << what << ": every term has its virial under PBE";
+    const auto F=ForceFacadeTests::TermForces(*c0);
+    const auto V=ForceFacadeTests::TermVirials(*c0);
+    ASSERT_EQ(F.size(), V.size());
+    std::vector<rvec3_t> f0; MakeGateCell(g, g.A).ForEachSite([&](int, const rvec3_t& r, bool){ f0.push_back(r); });   // Cartesian
+    const double h=1e-4;
+    auto moved=[&](int k, double s)
+    {
+        UnitCell cell=MakeGateCell(g, g.A);
+        std::vector<rvec3_t> R=f0; (k==0 ? R[atom].x : k==1 ? R[atom].y : R[atom].z)+=s;
+        cell.MoveSites(R);
+        cell.SetSizingCell((1.0+kPWStressAllowance)*g.A);
+        return ForceFacadeTests::FrozenAt(*c0, cell);
+    };
+    auto strained=[&](size_t i, size_t j, double s)
+    {
+        Matrix3D<double> E; E(i,j)+=s;
+        UnitCell cell=MakeGateCell(g, E*g.A);
+        cell.SetSizingCell((1.0+kPWStressAllowance)*g.A);
+        return ForceFacadeTests::FrozenAt(*c0, cell);
+    };
+    bool sawXC=false;
+    double bigF=0.0, bigV=0.0;
+    for (int k=0;k<3;k++)
+    {
+        const auto Ep=moved(k,h), Em=moved(k,-h);
+        ASSERT_EQ(Ep.size(), F.size());
+        for (size_t t=0;t<F.size();t++)
+        {
+            ASSERT_TRUE(F[t].missing.empty()) << F[t].label;
+            const double fd=-(Ep[t].E-Em[t].E)/(2*h), an=C(F[t].F[atom],k);
+            std::cout << "[forces] " << what << " " << F[t].label.substr(0,30) << " axis " << k << ": analytic " << an << "  FD " << fd << "  diff " << an-fd << std::endl;
+            EXPECT_NEAR(an, fd, 1e-6) << what << " " << F[t].label << " axis " << k;
+            if (F[t].label.rfind("XC-mesh GGA",0)==0) { sawXC=true; bigF=std::max(bigF, std::fabs(fd)); }
+        }
+    }
+    const std::pair<size_t,size_t> comps[]={{1,1},{2,2},{3,3},{1,2},{2,3},{3,1}};
+    for (const auto& [i,j] : comps)
+    {
+        const auto Ep=strained(i,j, h), Em=strained(i,j,-h);
+        for (size_t t=0;t<V.size();t++)
+        {
+            ASSERT_TRUE(V[t].missing.empty()) << V[t].label;
+            const double fd=(Ep[t].E-Em[t].E)/(2*h), an=V[t].V(i,j);
+            std::cout << "[stress] " << what << " " << V[t].label.substr(0,30) << " (" << i << "," << j << "): analytic " << an << "  FD " << fd << "  diff " << an-fd << std::endl;
+            EXPECT_NEAR(an, fd, 1e-6) << what << " " << V[t].label << " (" << i << "," << j << ")";
+            if (V[t].label.rfind("XC-mesh GGA",0)==0) bigV=std::max(bigV, std::fabs(fd));
+        }
+    }
+    EXPECT_TRUE(sawXC) << what << ": the GGA XC term was gated";
+    EXPECT_GT(bigF, minF) << what << ": the XC force is not trivially small";
+    EXPECT_GT(bigV, minV) << what << ": the XC term is stressed";
+}
+} // namespace
+TEST(HamiltonianForces, OnAGPWBasisThePBEForceAndVirialAtFixedDAreTheirEnergysFiniteDifference_Si_k311_Long)
+{
+    RunOptions o; o.Nelec=8; o.species={{"Si",4}}; o.solid.densityEcut=20.0; o.label="gpw PBE Si k311";
+    PBEForceAndVirialAtFixedDAreTheFiniteDifference("Si k311", {PWStressA(), {{14,rvec3_t(0,0,0)}, {14,rvec3_t(0.27,0.24,0.26)}}}, o,
+                                                    {.data=BasisSet::Gaussian::BasisSetData::SIPP_SR}, ivec3_t(3,1,1), 1, 1e-2, 0.1);
+}
+TEST(HamiltonianForces, OnAGPWBasisThePBEForceAndVirialAtFixedDAreTheirEnergysFiniteDifference_NaF_Long)
+{
+    const Matrix3D<double> A0=Materials::Get("NaF_rocksalt").cell->GetCellMatrix();
+    const Matrix3D<double> dist(1.01,0.02,-0.01,  0.02,0.99,0.015,  -0.01,0.015,1.0);   // the Si gate's shear and distortion
+    RunOptions o; o.Nelec=8; o.species={{"Na",1},{"F",7}}; o.solid.densityEcut=40.0; o.label="gpw PBE NaF";
+    o.seed=ChargeDensity::SeedStrategy::IonicSAD; o.ortho=CholeskyPivoted; o.orthoTol=1e-4;   // the NaF recipe (IntegrationTests/GPW/Harness.C)
+    PBEForceAndVirialAtFixedDAreTheFiniteDifference("NaF", {dist*A0, {{11,rvec3_t(0,0,0)}, {9,rvec3_t(0.52,0.49,0.51)}}}, o,
+                                                    {.data=BasisSet::Gaussian::BasisSetData::VALENCE_LOWQ_SR2}, ivec3_t(1,1,1), 1, 5e-4, 1e-2);
 }
 
 // THE SESSION'S FORCE ON PLANE WAVES: a forces request on the sheared, distorted Si cell carries −dE/dR at the converged D and its

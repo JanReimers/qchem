@@ -387,11 +387,19 @@ public:
     bool CanPullbackMatrixGGA(const tobs_t<T>* bs) const override;
     Outcome<rvec3vec_t,AD::NoGradient> MakeMatrixPullbackGGA(const tobs_t<T>* bs, const rvec_t& v, const rvec3vec_t& w, const hmat_t<T>& D,
                                                              const Structure* st) const override;
+    Outcome<rmat3d_t,AD::NoGradient> MakeMatrixVirialGGA(const tobs_t<T>* bs, const rvec_t& v, const rvec3vec_t& w, const hmat_t<T>& D,
+                                                         const Structure* st) const override;
     //! Warms ρ AND ∇ρ, spin-resolved, whatever \a polarized says (the run's shape is the term's collapse, not this cache's).
     void WarmForDensity(const tChargeDensity<T>* cd, bool polarized) const override;
 protected:
     //! The {v, w} gather on a block of scalar \a U (a Bloch block, or the periodic run's real TRIM block).
     template <class U> hmat_t<U> MatrixVW(const tobs_t<U>* bs, const rvec_t& v, const rvec3vec_t& w) const;
+    //! The GGA force and virial on a block of scalar \a U (either lineage's block, or the periodic run's real TRIM block).
+    template <class U> bool CanGGA(const tobs_t<U>* bs) const;
+    template <class U> Outcome<typename BasisSet::PointSetPullback<U>::Result,AD::NoGradient>
+        GGAPointSetOf(const tobs_t<U>* bs, const rvec_t& v, const rvec3vec_t& w, const hmat_t<U>& D, const Structure* st) const;
+    template <class U> Outcome<rvec3vec_t,AD::NoGradient> PullbackGGAT(const tobs_t<U>* bs, const rvec_t& v, const rvec3vec_t& w, const hmat_t<U>& D, const Structure* st) const;
+    template <class U> Outcome<rmat3d_t,AD::NoGradient>   VirialGGAT  (const tobs_t<U>* bs, const rvec_t& v, const rvec3vec_t& w, const hmat_t<U>& D, const Structure* st) const;
 private:
     rvec3vec_t ProjectGradDM(const tDM_CD<T>& dm) const;
     rvec3vec_t ProjectGradField(const tChargeDensity<T>& cd) const;
@@ -413,7 +421,17 @@ class SinglesGradientSampler
 public:
     using tSinglesGradientSampler<dcmplx, SinglesDensitySampler>::tSinglesGradientSampler;
     using tSinglesGradientSampler<dcmplx, SinglesDensitySampler>::Matrix;
+    using tSinglesGradientSampler<dcmplx, SinglesDensitySampler>::CanPullbackMatrixGGA;
+    using tSinglesGradientSampler<dcmplx, SinglesDensitySampler>::MakeMatrixPullbackGGA;
+    using tSinglesGradientSampler<dcmplx, SinglesDensitySampler>::MakeMatrixVirialGGA;
     rsmat_t Matrix(const robs_t* bs, const rvec_t& v, const rvec3vec_t& w) const override {return this->template MatrixVW<double>(bs, v, w);}
+    bool CanPullbackMatrixGGA(const robs_t* bs) const override {return this->template CanGGA<double>(bs);}
+    Outcome<rvec3vec_t,AD::NoGradient> MakeMatrixPullbackGGA(const robs_t* bs, const rvec_t& v, const rvec3vec_t& w, const hmat_t<double>& D,
+                                                             const Structure* st) const override
+    {return this->template PullbackGGAT<double>(bs, v, w, D, st);}
+    Outcome<rmat3d_t,AD::NoGradient> MakeMatrixVirialGGA(const robs_t* bs, const rvec_t& v, const rvec3vec_t& w, const hmat_t<double>& D,
+                                                         const Structure* st) const override
+    {return this->template VirialGGAT<double>(bs, v, w, D, st);}
 };
 
 //! \brief THE PAIR STRATEGY: \f$\rho\f$ COLLOCATED from the density-matrix through the orbital-pair

@@ -141,64 +141,121 @@ template <class T> std::ostream& tVxc_DFT_GGA<T>::Write(std::ostream& os) const
     return os << std::endl;
 }
 
-// THE FORCE AT FIXED D (stage 5b; the physics at the declarations).
-template <class T> std::string tVxc_DFT_GGA<T>::MissingGradient(const tbs_t<T>* bs, const Structure*) const
+// THE FORCE AT FIXED D (stage 5b; the physics at the declarations).  Both lineages (stage 5c): a block of the run's own scalar through the
+// sampler, a periodic run's real TRIM block through its periodic face.
+template <class T> template <class U> bool tVxc_DFT_GGA<T>::CanBlock(const tobs_t<U>* b) const
 {
-    if constexpr (std::is_same_v<T,dcmplx>)
-        return "Vxc_DFT_GGA: no geometry gradient on a periodic run yet (GGA stage 5: a GPW block has no basis Hessian for the {v, w} pullback)";
-    else
-    {
-        if (!bs) return "Vxc_DFT_GGA: no basis to differentiate";
-        std::string why;
-        ForEachBlock(bs, [&](const auto* b)
-        {
-            if (!why.empty()) return;
-            // The ROUTE refuses, not the block: one wording, so a symmetry-blocked run lists the entry its unblocked twin does.
-            if (!itsSampler->CanPullbackMatrixGGA(b))
-                why="Vxc_DFT_GGA: no geometry gradient (its XC quadrature gives no GGA matrix pullback on this run: an IMPOSED-symmetry or "
-                    "folded mesh, a mesh without owners or a weight response, or a basis family without a Hessian)";
-        });
-        return why;
-    }
+    if constexpr (std::is_same_v<U,T>) return itsSampler->CanPullbackMatrixGGA(b);
+    else return itsPeriodic && itsPeriodic->CanPullbackMatrixGGA(b);
 }
 
-template <class T> rvec3vec_t tVxc_DFT_GGA<T>::Pullback(const tobs_t<T>* bs, const Spin& s, const hmat_t<T>& D, const Structure* st) const
+template <class T> std::string tVxc_DFT_GGA<T>::MissingGradient(const tbs_t<T>* bs, const Structure*) const
+{
+    if (!bs) return "Vxc_DFT_GGA: no basis to differentiate";
+    std::string why;
+    ForEachBlock(bs, [&](const auto* b)
+    {
+        if (!why.empty()) return;
+        // The ROUTE refuses, not the block: one wording, so a symmetry-blocked run lists the entry its unblocked twin does.
+        if (!CanBlock(b))
+            why="Vxc_DFT_GGA: no geometry gradient (its XC quadrature gives no GGA matrix pullback on this run: an IMPOSED-symmetry or "
+                "folded mesh, a mesh without owners or a weight response, or a basis family without a Hessian)";
+    });
+    return why;
+}
+
+template <class T> int tVxc_DFT_GGA<T>::FieldChannel(const Spin& s, const char* who) const
+{
+    const int c = s==Spin::Down ? 1 : 0;   // a folded doublet (Spin::None) reads Up, as MakeMatrix
+    if (itsRefreshed.v[c].size()==0)
+        throw std::logic_error(std::string("tVxc_DFT_GGA::")+who+": the refresh built no {v, w} for spin "+std::to_string(int(s))+" (check the density first)");
+    return c;
+}
+
+template <class T> template <class U> rvec3vec_t tVxc_DFT_GGA<T>::PullbackBlock(const tobs_t<U>* bs, const Spin& s, const hmat_t<U>& D, const Structure* st) const
 {
     const Refreshed& R=itsRefreshed;
-    const int c = s==Spin::Down ? 1 : 0;   // a folded doublet (Spin::None) reads Up, as MakeMatrix
-    if (R.v[c].size()==0) throw std::logic_error("tVxc_DFT_GGA::Pullback: the refresh built no {v, w} for spin "+std::to_string(int(s))+" (AddForces checks the density first)");
-    const auto r=itsSampler->MakeMatrixPullbackGGA(bs, R.v[c], R.w[c], D, st);
+    const int c=FieldChannel(s, "Pullback");
+    const auto r=[&]
+    {
+        if constexpr (std::is_same_v<U,T>) return itsSampler->MakeMatrixPullbackGGA(bs, R.v[c], R.w[c], D, st);
+        else
+        {
+            if (!itsPeriodic) throw std::logic_error("tVxc_DFT_GGA::Pullback: a real TRIM block needs the periodic sampler's real-block face");
+            return itsPeriodic->MakeMatrixPullbackGGA(bs, R.v[c], R.w[c], D, st);
+        }
+    }();
     if (!r) throw std::logic_error("tVxc_DFT_GGA::Pullback: "+r.Error().why+" (MissingGradients() names it before a force is asked)");
     return *r;
 }
 
 template <class T> void tVxc_DFT_GGA<T>::AddForces(rvec3vec_t& F, const tDM_CD<T>* D, const Structure* st) const
 {
-    if constexpr (std::is_same_v<T,dcmplx>)
-        throw std::logic_error("tVxc_DFT_GGA::AddForces: "+MissingGradient(nullptr, st));
-    else
+    // A READ of what the refresh built: {v, w} at THIS density (RefreshForDensity + BuildBlocks ran for D).
+    if (!(DensityID(D)==itsRefreshed.id))
+        throw std::logic_error("tVxc_DFT_GGA::AddForces: the refresh built {v, w} for another density (refresh with the basis for D first)");
+    const rvec3vec_t g=D->DM_Pullback(this, st);
+    if (g.size()!=F.size()) throw std::logic_error("tVxc_DFT_GGA::AddForces: the pullback and the force array differ in atom count");
+    for (size_t A=0;A<F.size();A++) F[A]-=g[A];
+    // The atom-centred mesh's weights move with the atoms: their response against e (the LDA term's split, lane B 2026-11-19).
+    if (itsSampler->HasQuadratureResponse())
     {
-        // A READ of what the refresh built: {v, w} at THIS density (RefreshForDensity + BuildBlocks ran for D).
-        if (!(DensityID(D)==itsRefreshed.id))
-            throw std::logic_error("tVxc_DFT_GGA::AddForces: the refresh built {v, w} for another density (refresh with the basis for D first)");
-        const rvec3vec_t g=D->DM_Pullback(this, st);
-        if (g.size()!=F.size()) throw std::logic_error("tVxc_DFT_GGA::AddForces: the pullback and the force array differ in atom count");
-        for (size_t A=0;A<F.size();A++) F[A]-=g[A];
-        // The atom-centred mesh's weights move with the atoms: their response against e (the LDA term's split, lane B 2026-11-19).
-        if (itsSampler->HasQuadratureResponse())
-        {
-            const GGAInput in=InputAt(D);
-            GGAOutput out(in);
-            itsXc->Evaluate(in, out);
-            const auto q=itsSampler->MakeQuadraturePullback(out.e, st);
-            if (!q) throw std::logic_error("tVxc_DFT_GGA::AddForces: "+q.Error().why+" (MissingGradients() names it before a force is asked)");
-            if (q->gradient.size()!=F.size()) throw std::logic_error("tVxc_DFT_GGA::AddForces: the weight response and the force array differ in atom count");
-            for (size_t A=0;A<F.size();A++) F[A]-=q->gradient[A];
-        }
+        const GGAInput in=InputAt(D);
+        GGAOutput out(in);
+        itsXc->Evaluate(in, out);
+        const auto q=itsSampler->MakeQuadraturePullback(out.e, st);
+        if (!q) throw std::logic_error("tVxc_DFT_GGA::AddForces: "+q.Error().why+" (MissingGradients() names it before a force is asked)");
+        if (q->gradient.size()!=F.size()) throw std::logic_error("tVxc_DFT_GGA::AddForces: the weight response and the force array differ in atom count");
+        for (size_t A=0;A<F.size();A++) F[A]-=q->gradient[A];
     }
 }
 
+// THE VIRIAL AT FIXED D (stage 5c; the physics at the declarations).  The GGA runs only on an atom-centred mesh (GGARoute), whose points
+// ride their owners: no dilation branch (the LDA term's raster one), so a quadrature without a weight response refuses.
+template <class T> std::string tVxc_DFT_GGA<T>::MissingVirial(const tbs_t<T>* bs, const Structure* st) const
+{
+    if (!itsSampler->HasQuadratureResponse())
+        return "Vxc_DFT_GGA: no virial (its XC quadrature's weights give no strain response: a GGA virial needs the atom-centred mesh)";
+    const std::string g=MissingGradient(bs, st);
+    return g.empty() ? g : "Vxc_DFT_GGA: no virial (its XC quadrature gives no GGA matrix virial on this run)";
+}
+
+template <class T> template <class U> rmat3d_t tVxc_DFT_GGA<T>::VirialBlock(const tobs_t<U>* bs, const Spin& s, const hmat_t<U>& D, const Structure* st) const
+{
+    const Refreshed& R=itsRefreshed;
+    const int c=FieldChannel(s, "Virial");
+    const auto r=[&]
+    {
+        if constexpr (std::is_same_v<U,T>) return itsSampler->MakeMatrixVirialGGA(bs, R.v[c], R.w[c], D, st);
+        else
+        {
+            if (!itsPeriodic) throw std::logic_error("tVxc_DFT_GGA::Virial: a real TRIM block needs the periodic sampler's real-block face");
+            return itsPeriodic->MakeMatrixVirialGGA(bs, R.v[c], R.w[c], D, st);
+        }
+    }();
+    if (!r) throw std::logic_error("tVxc_DFT_GGA::Virial: "+r.Error().why+" (MissingVirials() names it before a stress is asked)");
+    return *r;
+}
+
+template <class T> void tVxc_DFT_GGA<T>::AddVirial(rmat3d_t& V, const tDM_CD<T>* D, const Structure* st) const
+{
+    if (!(DensityID(D)==itsRefreshed.id))
+        throw std::logic_error("tVxc_DFT_GGA::AddVirial: the refresh built {v, w} for another density (refresh with the basis for D first)");
+    if (!itsSampler->HasQuadratureResponse())
+        throw std::logic_error("tVxc_DFT_GGA::AddVirial: "+MissingVirial(nullptr, st));
+    const rmat3d_t orb=D->DM_Virial(this, st);   // the orbital side, block by block and spin by spin
+    for (size_t a=1;a<=3;a++) for (size_t b=1;b<=3;b++) V(a,b)+=orb(a,b);
+    const GGAInput in=InputAt(D);
+    GGAOutput out(in);
+    itsXc->Evaluate(in, out);
+    const auto q=itsSampler->MakeQuadraturePullback(out.e, st);   // the weights' strain response, against e
+    if (!q) throw std::logic_error("tVxc_DFT_GGA::AddVirial: "+q.Error().why+" (MissingVirials() names it before a stress is asked)");
+    for (size_t a=1;a<=3;a++) for (size_t b=1;b<=3;b++) V(a,b)+=q->virial(a,b);
+}
+
 template class tVxc_DFT_GGA<double>;   // stage 2: the molecular point route
-template class tVxc_DFT_GGA<dcmplx>;   // stage 3: the periodic point route
+template class tVxc_DFT_GGA<dcmplx>;
+template rvec3vec_t tVxc_DFT_GGA<dcmplx>::PullbackBlock<double>(const tobs_t<double>*, const Spin&, const hmat_t<double>&, const Structure*) const;
+template rmat3d_t   tVxc_DFT_GGA<dcmplx>::VirialBlock<double>  (const tobs_t<double>*, const Spin&, const hmat_t<double>&, const Structure*) const;   // stage 3: the periodic point route
 
 } //namespace

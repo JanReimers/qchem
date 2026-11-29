@@ -11,8 +11,12 @@
 //
 // THE FORCE AT FIXED D (stage 5b, lane S 2026-11-27).  dE/dR|_D = Σ_g ∂w_g e_g + Σ_g w_g [v ∂ρ_g + 𝐰·∂∇ρ_g]: the second sum per block is the
 // sampler's MakeMatrixPullbackGGA at the FIXED {v, 𝐰} the refresh built (the {v, 𝐰} gather's adjoint, so ∇∇φ enters through the block's
-// Hessian), the first the mesh's weight response contracted with e.  The MOLECULAR term only: the periodic one refuses by name (a GPW
-// block has no basis Hessian yet).  Not yet here: the virial (stage 5c) and the response kernel (stage 6).
+// Hessian), the first the mesh's weight response contracted with e.  Both lineages (stage 5c, lane S 2026-11-28: a GPW block's Bloch GGA
+// pullback), a periodic run's real TRIM blocks through the sampler's periodic face.
+//
+// THE VIRIAL AT FIXED D (stage 5c).  On the atom-centred mesh the GGA route runs on, the points ride their owners: the orbital side is each
+// block's GGA moment (the sampler's MakeMatrixVirialGGA), the quadrature side the weights' strain response against e.  Not yet here: the
+// response kernel (stage 6).
 // The Bloch axis (stage 3) is the same term on <dcmplx>, with the real TRIM blocks' cache beside it.
 module;
 #include <iosfwd>
@@ -55,6 +59,10 @@ template <class T> class tVxc_DFT_GGA
     , protected      tDynamic_HT_Imp<T>
     , public virtual tGeometryGradient_HT<T>           // its force at fixed D (stage 5b): Imp/Vxc_DFT_GGA.C
     , public virtual tStatic_PC<T>                     // the per-block pullback client DM_Pullback walks
+    , public         RealPullbackBase<T,tVxc_DFT_GGA<T>> // ... and on <dcmplx> the real TRIM block's (stage 5c)
+    , public virtual tStrainGradient_HT<T>             // its virial at fixed D (stage 5c): Imp/Vxc_DFT_GGA.C
+    , public virtual tStatic_VC<T>                     // the per-block virial client DM_Virial walks
+    , public         RealVirialBase<T,tVxc_DFT_GGA<T>>  // ... and on <dcmplx> the real TRIM block's
     , public         GGA_BlochBase<T,tVxc_DFT_GGA<T>>   // on <dcmplx>: the real TRIM block's cache
 {
 public:
@@ -78,11 +86,23 @@ public:
     //!     \mathbf w_\sigma=\frac{\partial e}{\partial\nabla\rho_\sigma}=2v_{\sigma\sigma\sigma}\nabla\rho_\sigma+v_{\sigma\uparrow\downarrow}\nabla\rho_{\bar\sigma}, \f]
     //! the second sum block by block at the FIXED \f$\{v,\mathbf w\}\f$ the refresh built (the sampler's \c MakeMatrixPullbackGGA), the first
     //! the mesh's weight response against \f$e\f$.  A folded (unpolarized) block reads the Up field, as \c MakeMatrix does (\f$\zeta=0\f$).
-    //! The periodic term refuses by name.
+    //! A periodic run's real TRIM block goes through the sampler's periodic face (\c PullbackBlock<double>).
     //!@{
     virtual std::string MissingGradient(const tbs_t<T>* bs, const Structure* st) const override;
     virtual void        AddForces(rvec3vec_t& F, const tDM_CD<T>* D, const Structure* st) const override;
-    virtual rvec3vec_t  Pullback(const tobs_t<T>* bs, const Spin& s, const hmat_t<T>& D, const Structure* st) const override;
+    virtual rvec3vec_t  Pullback(const tobs_t<T>* bs, const Spin& s, const hmat_t<T>& D, const Structure* st) const override
+    {return PullbackBlock<T>(bs, s, D, st);}
+    template <class U> rvec3vec_t PullbackBlock(const tobs_t<U>* bs, const Spin& s, const hmat_t<U>& D, const Structure* st) const;
+    //!@}
+    //! \name THE VIRIAL AT FIXED D (GGA stage 5c).  \f$\partial E_{xc}/\partial\varepsilon_{ab}\f$ = the weights' strain response against
+    //! \f$e\f$ (\c MakeQuadraturePullback's virial) + every block's GGA moment at the fixed \f$\{v,\mathbf w\}\f$ (\c MakeMatrixVirialGGA).
+    //! A quadrature whose weights give no response refuses by name (a GGA runs only on the atom-centred δ route, GGARoute).
+    //!@{
+    virtual std::string MissingVirial(const tbs_t<T>* bs, const Structure* st) const override;
+    virtual void        AddVirial(rmat3d_t& V, const tDM_CD<T>* D, const Structure* st) const override;
+    virtual rmat3d_t    Virial(const tobs_t<T>* bs, const Spin& s, const hmat_t<T>& D, const Structure* st) const override
+    {return VirialBlock<T>(bs, s, D, st);}
+    template <class U> rmat3d_t VirialBlock(const tobs_t<U>* bs, const Spin& s, const hmat_t<U>& D, const Structure* st) const;
     //!@}
 protected:
     virtual hmat_t<T> MakeMatrix(const tobs_t<T>*, const Spin&, DensityID) const override;
@@ -92,6 +112,10 @@ protected:
 private:
     //! The functional's input at my points for \a cd: the sampler's channels and the σ triple built from their gradients.
     GGAInput InputAt(const tChargeDensity<T>* cd) const;
+    //! The refreshed {v, w} channel a block of spin \a s reads (a folded doublet reads Up, as \c MakeMatrix); THROWS if the refresh built none.
+    int  FieldChannel(const Spin& s, const char* who) const;
+    //! Whether the sampler can pull back / strain this block (either scalar: a real TRIM block through the periodic face).
+    template <class U> bool CanBlock(const tobs_t<U>* b) const;
 
     gga_t     itsXc;
     sampler_t itsSampler;   //!< the Hamiltonian's nonlinear integration mesh (V-NONLINEAR-MESH): I am one client of it

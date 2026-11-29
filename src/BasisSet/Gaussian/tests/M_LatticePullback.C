@@ -413,6 +413,104 @@ TEST(M_LatticePullback, ThePointSetPullbackIsItsFiniteDifference_Uncontracted) {
 TEST(M_LatticePullback, ThePointSetPullbackIsItsFiniteDifference_Contracted)   {PointPullbackIsTheFiniteDifference(H3());}
 TEST(M_LatticePullback, ThePointSetPullbackIsItsFiniteDifference_Spherical)    {PointPullbackIsTheFiniteDifference(MnO());}
 
+// THE GGA SIBLING (GGA stage 5c, lane S 2026-11-28): LatticeCollocation::BlochPointPullbackGGA against the central difference of
+// E = Σ_q [c_q ρ(r_q) + b_q·∇ρ(r_q)], ρ = Re Σ_ij D_ji conj(Φ_qi) Φ_qj on BlochPointValues, at the non-TRIM k (complex phases: the Bloch
+// arithmetic the real TRIM blocks never reach).  ∇ρ in the reference is the LDA pullback's per-point term (no Hessian), so the GGA part
+// under test -- the ∇∇χ b jets and the y = D conj(b·∇Φ) weights -- shares no code with it.  The same three results as the LDA test (gradient, per point,
+// moment with b held), and b = 0 is BlochPointPullback.
+namespace {
+void PointPullbackGGAIsTheFiniteDifference(const Fixture& x)
+{
+    const UnitCell cell=CellOf(x);
+    const Block b=Make(x, cell, 1e-14);
+    ASSERT_TRUE(b.ls);
+    const auto* lc=dynamic_cast<const LatticeCollocation*>(b.ls);
+    ASSERT_TRUE(lc) << x.what << ": the block realises no collocation face";
+    const chmat_t D=RandomHermitian(b.n, 0xBADC0DEULL+b.n);
+    std::vector<rvec3_t> fpts;
+    unsigned long long r=0x9E3779B97F4A7C15ULL;
+    auto next=[&]{ r^=r<<13; r^=r>>7; r^=r<<17; return double(r%100000)/100000.0; };
+    for (int q=0;q<16;q++) fpts.push_back(rvec3_t(next(),next(),next()));
+    rvec_t c(fpts.size()); rvec3vec_t bq(fpts.size());
+    for (size_t q=0;q<c.size();q++) { c[q]=0.3+next(); bq[q]=rvec3_t(next()-0.5, next()-0.5, next()-0.5); }
+    auto Cart=[&](const UnitCell& cc){ rvec3vec_t p(fpts.size()); for (size_t q=0;q<fpts.size();q++) p[q]=cc.ToCartesian(fpts[q]); return p; };
+    auto rhoAt=[&](const LatticeCollocation* l, const UnitCell& cc, size_t n, const rvec3vec_t& pts)
+    {
+        mat_t<dcmplx> Phi; l->BlochPointValues(pts, PhaseOf(kNonTRIM), cc, Phi);
+        rvec_t rho(pts.size());
+        for (size_t q=0;q<pts.size();q++)
+        {
+            dcmplx s(0.0);
+            for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++) s+=dcmplx(D(j,i))*std::conj(Phi(q,i))*Phi(q,j);
+            rho[q]=std::real(s);
+        }
+        return rho;
+    };
+    // ∇ρ off the LDA pullback: its perPoint is c_q ∇ρ(r_q) exactly (LatticeCollocation's doc), on the same images and screens, and is
+    // itself FD-gated above.  (A finite-difference ∇ρ straddles the basis's fixed 1e-10 value screen and reads its step / δ, ~1e-7:
+    // measured 2026-11-28 at δ 5e-4 / 1e-3 / 2e-3, the reference wandering by 1e-7 while the analytic value held.)
+    auto energy=[&](const UnitCell& cc, const rvec3vec_t& pts)
+    {
+        const Block bb=Make(x, cc, 1e-14);
+        const auto* l=dynamic_cast<const LatticeCollocation*>(bb.ls);
+        const rvec_t rho=rhoAt(l, cc, bb.n, pts);
+        const auto g=l->BlochPointPullback(pts, rvec_t(pts.size(), 1.0), D, PhaseOf(kNonTRIM), cc, &cc);
+        double e=0.0;
+        for (size_t q=0;q<pts.size();q++) e+=c[q]*rho[q]+bq[q]*g.perPoint[q];
+        return e;
+    };
+    const rvec3vec_t P0=Cart(cell);
+    const auto pb=lc->BlochPointPullbackGGA(P0, c, bq, D, PhaseOf(kNonTRIM), cell, &cell);
+    ASSERT_EQ(pb.gradient.size(), x.atoms.size());
+    ASSERT_EQ(pb.perPoint.size(), P0.size());
+    // b = 0 is the LDA pullback (the GGA body with its extra terms zero; the LDA body is a separate loop, so agreement is to roundoff).
+    {
+        const auto g0=lc->BlochPointPullbackGGA(P0, c, rvec3vec_t(P0.size(), rvec3_t(0,0,0)), D, PhaseOf(kNonTRIM), cell, &cell);
+        const auto l0=lc->BlochPointPullback(P0, c, D, PhaseOf(kNonTRIM), cell, &cell);
+        double d=0.0, s=0.0;
+        for (size_t a=0;a<x.atoms.size();a++) for (int k=0;k<3;k++) { d=std::max(d,std::fabs(Comp(g0.gradient[a],k)-Comp(l0.gradient[a],k))); s=std::max(s,std::fabs(Comp(l0.gradient[a],k))); }
+        for (int u=1;u<=3;u++) for (int v=1;v<=3;v++) d=std::max(d,std::fabs(g0.moment(u,v)-l0.moment(u,v)));
+        EXPECT_LT(d, 1e-13*std::max(1.0,s)) << x.what << ": at b = 0 the GGA pullback is not the LDA one";
+    }
+    const double h=1e-3;
+    double big=0.0, worst=0.0;
+    auto tally=[&](const char* what, double an, double fd)
+    {
+        std::printf("  [GGA point pullback] %-22s %-14s analytic % .10e  FD % .10e  diff %.2e\n", x.what, what, an, fd, an-fd);
+        big=std::max(big,std::fabs(fd)); worst=std::max(worst,std::fabs(an-fd));
+    };
+    auto rich=[](auto E, double hh){ auto ce=[&](double s){ return (E(s)-E(-s))/(2*s); }; return (4.0*ce(0.5*hh)-ce(hh))/3.0; };
+    for (size_t a=0;a<x.atoms.size();a++)
+        for (int k=0;k<3;k++)
+        {
+            const double fd=rich([&](double s){ rvec3_t e(0,0,0); (k==0 ? e.x : k==1 ? e.y : e.z)=s; return energy(CellOf(x,a,e), P0); }, h);
+            char what[16]; std::snprintf(what, sizeof what, "atom %zu %c", a, "xyz"[k]);
+            tally(what, Comp(pb.gradient[a],k), fd);
+        }
+    for (size_t q : {size_t(0), size_t(7)})
+        for (int k=0;k<3;k++)
+        {
+            const double fd=rich([&](double s){ rvec3vec_t P=P0; (k==0 ? P[q].x : k==1 ? P[q].y : P[q].z)+=s; return energy(cell, P); }, h);
+            char what[16]; std::snprintf(what, sizeof what, "point %zu %c", q, "xyz"[k]);
+            tally(what, Comp(pb.perPoint[q],k), fd);
+        }
+    for (int u=0;u<3;u++)
+        for (int v=0;v<3;v++)
+        {
+            const double fd=rich([&](double s){ const UnitCell cc=CellOf(x,size_t(-1),rvec3_t(0,0,0),u,v,s); return energy(cc, Cart(cc)); }, h);
+            char what[16]; std::snprintf(what, sizeof what, "strain %c%c", "xyz"[u], "xyz"[v]);
+            tally(what, pb.moment(u+1,v+1), fd);
+        }
+    ASSERT_GT(big, 1e-4) << x.what << ": a vanishing pullback cannot show the walk is wired";
+    // The LDA test's gate (its + 2e-9 is the value screen's step under a strain).
+    EXPECT_LT(worst, 1e-7*big+2e-9) << x.what << ": the GGA point-set pullback is not the finite difference of its quadrature";
+    EXPECT_THROW((void)lc->BlochPointPullbackGGA(P0, c, rvec3vec_t(2), D, PhaseOf(kNonTRIM), cell, &cell), std::invalid_argument);
+}
+} // namespace
+TEST(M_LatticePullback, TheGGAPointSetPullbackIsItsFiniteDifference_Uncontracted) {PointPullbackGGAIsTheFiniteDifference(Si());}
+TEST(M_LatticePullback, TheGGAPointSetPullbackIsItsFiniteDifference_Contracted)   {PointPullbackGGAIsTheFiniteDifference(H3());}
+TEST(M_LatticePullback, TheGGAPointSetPullbackIsItsFiniteDifference_Spherical)    {PointPullbackGGAIsTheFiniteDifference(MnO());}
+
 TEST(M_LatticePullback, RefusesAMisSizedAdjointAndAMissingStructure)
 {
     const Fixture x=Si();

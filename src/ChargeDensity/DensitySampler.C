@@ -310,6 +310,13 @@ public:
     virtual bool CanPullbackMatrixGGA(const tobs_t<T>* bs) const=0;
     virtual Outcome<rvec3vec_t,AD::NoGradient> MakeMatrixPullbackGGA(const tobs_t<T>* bs, const rvec_t& v, const rvec3vec_t& w, const hmat_t<T>& D,
                                                                      const Structure* st) const=0;
+    //! \brief THE GGA VIRIAL's orbital side (GGA stage 5c, lane S 2026-11-28), the twin of \c MakeMatrixPullbackGGA as \c MakeMatrixVirial is
+    //! of \c MakeMatrixPullback: the block's GGA point-set moment with the points riding their owners.  With rigid Gaussians every centre
+    //! and point strains with the cell, so the moment holds the whole strain of \f$\mathbf b\cdot\nabla\rho\f$ (no separate
+    //! \f$-\sum_g\mathbf b_g\otimes\nabla\rho_g\f$: that is a STRAINED FIELD's term, the raster route's).  Refused where the pullback is
+    //! (\c CanPullbackMatrixGGA).  CLIENT: the GGA term's \c AddVirial.
+    virtual Outcome<rmat3d_t,AD::NoGradient> MakeMatrixVirialGGA(const tobs_t<T>* bs, const rvec_t& v, const rvec3vec_t& w, const hmat_t<T>& D,
+                                                                 const Structure* st) const=0;
 };
 
 //! \brief The PERIODIC quadrature: \c tDensitySampler<dcmplx> plus the faces only a Bloch run has -- the linear-response
@@ -413,8 +420,17 @@ class DensityGradientSampler
 public:
     using tDensityGradientSampler<dcmplx>::Matrix;
     using DensitySampler::Matrix;
+    using tDensityGradientSampler<dcmplx>::CanPullbackMatrixGGA;
+    using tDensityGradientSampler<dcmplx>::MakeMatrixPullbackGGA;
+    using tDensityGradientSampler<dcmplx>::MakeMatrixVirialGGA;
     //! \copydoc tDensityGradientSampler::Matrix -- on a real TRIM block.
     virtual rsmat_t Matrix(const robs_t* bs, const rvec_t& v, const rvec3vec_t& w) const=0;
+    //! The GGA force and virial faces on a real TRIM block (GGA stage 5c): \c tDensityGradientSampler's, in real arithmetic.
+    virtual bool CanPullbackMatrixGGA(const robs_t* bs) const=0;
+    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeMatrixPullbackGGA(const robs_t* bs, const rvec_t& v, const rvec3vec_t& w, const hmat_t<double>& D,
+                                                                     const Structure* st) const=0;
+    virtual Outcome<rmat3d_t,AD::NoGradient> MakeMatrixVirialGGA(const robs_t* bs, const rvec_t& v, const rvec3vec_t& w, const hmat_t<double>& D,
+                                                                 const Structure* st) const=0;
 };
 
 //! \brief Pick the assembly strategy for \a fb -- CAPABILITY decides, and the answer is fixed for the run.
