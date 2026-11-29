@@ -125,11 +125,13 @@ template <class Cell, class Drop> bool GatherBeckeImages(const Cell& cell, const
 
 //! \brief The cell function \f$P_i(r)=\prod_{j\ne i}s(\mu_{ij})\f$ of gathered image \a i over every gathered image (the partition's
 //! numerator).  \a census counts the inner loop into \a pc.
-inline double BeckeCellFunction(const std::vector<BeckeImage>& im, size_t i, int k, BeckePointCost& pc, bool census)
+//! \a floor > 0: stop once the partial product falls to \a floor or below and return it (every factor is <= 1, so the full product is no
+//! larger): the RELATIVE SCREEN's early exit (\c kBeckeRelativeScreen).  0: the full product.
+inline double BeckeCellFunction(const std::vector<BeckeImage>& im, size_t i, int k, BeckePointCost& pc, bool census, double floor=0.0)
 {
     double P=1.0;
     unsigned jThis=0;
-    for (size_t j=0; j<im.size() && P>0; j++)
+    for (size_t j=0; j<im.size() && P>floor; j++)
     {
         if (j==i) continue;
         double Rij=norm(im[i].R-im[j].R);
@@ -141,6 +143,14 @@ inline double BeckeCellFunction(const std::vector<BeckeImage>& im, size_t i, int
     if (census && P==0.0) { pc.dead++; pc.deadWork+=jThis; }
     return P;
 }
+
+//! \brief THE RELATIVE SCREEN of the periodic partition's products (a bound, not a calibration; the share build's since 2026-11-28, the weight
+//! build's since 2026-11-29).  The P-set's admission bound is the collinear worst case, so it admits every image out to ~13x the nearest
+//! distance (s >= eps at mu <= 0.86 for k = 3): ~70 members per point of which ~4 matter (doc/OpenWork.md §4), each costing a product over
+//! every gathered image.  Every factor is <= 1, so a partial product only falls; and the sum is >= P_near (the nearest member's, computed in
+//! full).  A member whose partial product falls below delta*P_near therefore contributes < delta*sum, and dropping all of them moves a weight
+//! or a share by < |P-set|*delta relative: below 1e-12 for a thousand members at delta = 1e-15, roundoff beside the gather's eps.
+inline constexpr double kBeckeRelativeScreen=1e-15;
 
 //! \brief The periodic Becke partition weight of cell atom \a ia's template point \a r (unwrapped: \a r = R[ia] + its template offset), over
 //! the images of the cell atoms \a R in \a cell (a type with \c ToFractional / \c ToCartesian), \a dPlane the cell's minimum interplanar
@@ -163,14 +173,25 @@ template <class Cell> double PeriodicBeckeWeight(const Cell& cell, const std::ve
     // ~0 weight.
     if (target<0 || !im[target].inPSet) return 0.0;
 
+    // THE RELATIVE SCREEN (kBeckeRelativeScreen; the share build's, 2026-11-28, here since 2026-11-29): the nearest member and the point's
+    // own centre in full, every other member stopped once its partial product falls below delta*P_near.  The point's own P stays exact, so
+    // the mesh keeps exactly the points it kept; the gather and the P-set marks are untouched, so the gradient re-forms the same sets.
+    size_t iNear=im.size();
+    for (size_t i=0; i<im.size(); i++)
+        if (im[i].inPSet && (iNear==im.size() || im[i].d<im[iNear].d)) iNear=i;
+    assert(iNear<im.size());
+    const double Pnear=BeckeCellFunction(im, iNear, k, pc, census);
+    const double Pfloor=kBeckeRelativeScreen*Pnear;
     double sum=0, Pt=0;
     for (size_t i=0; i<im.size(); i++)
     {
         if (!im[i].inPSet) continue;
         pc.pset++;
-        const double P=BeckeCellFunction(im, i, k, pc, census);
+        const bool own=long(i)==target;
+        const double P= i==iNear ? Pnear : BeckeCellFunction(im, i, k, pc, census, own ? 0.0 : Pfloor);
+        if (own) Pt=P;
+        else if (P<=Pfloor) continue;
         sum+=P;
-        if (long(i)==target) Pt=P;
     }
     assert(sum>0);
     return Pt/sum;
@@ -201,35 +222,20 @@ template <class Cell> void PeriodicBeckeShares(const Cell& cell, const std::vect
             return;
         }
     }
-    // THE RELATIVE SCREEN (a bound, not a calibration).  The P-set's bound is the collinear worst case, so it admits every image out to
-    // ~13x the nearest distance (s >= eps at mu <= 0.86 for k = 3): hundreds of members whose true P is negligible, each costing a product
-    // over every gathered image.  Every factor is <= 1, so a partial product only falls; and the sum is >= P_near (the nearest image's,
-    // computed in full).  A member whose partial product falls below delta*P_near therefore contributes < delta*sum, and dropping all of them
-    // moves a share by < |P-set|*delta relative.  delta = 1e-15 keeps that below 1e-12 for a thousand members: six decades under the gather's
-    // own eps.  The weight build (PeriodicBeckeWeight) keeps its unscreened products; the two agree to the gather's eps (the unit test).
-    constexpr double delta=1e-15;
+    // THE RELATIVE SCREEN (kBeckeRelativeScreen, its bound at the declaration): the nearest member in full, every other one stopped once its
+    // partial product falls below delta*P_near (the weight build applies the same screen).
     size_t iNear=im.size();
     for (size_t i=0; i<im.size(); i++)
         if (im[i].inPSet && (iNear==im.size() || im[i].d<im[iNear].d)) iNear=i;
     assert(iNear<im.size());
     const double Pnear=BeckeCellFunction(im, iNear, k, pc, false);
-    const double Pfloor=delta*Pnear;
+    const double Pfloor=kBeckeRelativeScreen*Pnear;
     double sum=0.0;
     for (size_t i=0; i<im.size(); i++)
     {
         if (!im[i].inPSet) continue;
-        double P=Pnear;
-        if (i!=iNear)
-        {
-            P=1.0;
-            for (size_t j=0; j<im.size() && P>=Pfloor; j++)
-            {
-                if (j==i) continue;
-                const double Rij=norm(im[i].R-im[j].R);
-                P*=BeckeCutoff((Rij>0.0) ? (im[i].d-im[j].d)/Rij : 0.0, k);
-            }
-            if (P<Pfloor) continue;
-        }
+        const double P= i==iNear ? Pnear : BeckeCellFunction(im, i, k, pc, false, Pfloor);
+        if (P<=Pfloor) continue;
         share[im[i].atom]+=P;
         sum+=P;
     }

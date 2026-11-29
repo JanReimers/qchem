@@ -225,3 +225,35 @@ TEST(BeckePartition, ThePeriodicWeightsGradientIsItsFiniteDifferencePerAtomAndPe
     std::printf("  [periodic Becke] w %.6f  %zu images  max|dw| %.3e  worst |analytic - FD| %.2e\n", w0, im.size(), big, worst);
     EXPECT_GT(big, 1e-3) << "a flat partition cannot show the gradient is wired";
 }
+
+// THE RELATIVE SCREEN of the periodic weight (kBeckeRelativeScreen, lane B 2026-11-29): the weight build stops a P-set member's product once
+// it falls below delta*P_near.  It is a bound, so the screened weight is the unscreened one -- the same gathered images, every member's
+// product in full -- to |P-set|*delta relative (roundoff); and it must actually cut the work, or it is not the lever it claims to be.
+TEST(BeckePartition, ThePeriodicWeightsRelativeScreenMovesItByRoundoffAndCutsTheWork)
+{
+    const TestCell cell{{{6.0,0.9,0.4},{0.3,5.5,0.7},{-0.2,0.5,6.4}}};
+    const std::vector<rvec3_t> R={cell.ToCartesian(rvec3_t(0.12,0.21,0.08)), cell.ToCartesian(rvec3_t(0.47,0.55,0.61))};
+    const int k=3; const double eps=1e-6;
+    double worst=0.0; size_t screened=0, full=0, n=0;
+    for (size_t ia=0; ia<2; ia++)
+        for (const rvec3_t& u : {rvec3_t(0.3,0.1,-0.2), rvec3_t(0.9,-0.6,1.3), rvec3_t(-1.7,1.1,0.6), rvec3_t(2.2,2.0,-1.9), rvec3_t(0.05,-0.04,0.02)})
+        {
+            std::vector<qcMesh::BeckeImage> im; long t=-1; qcMesh::BeckePointCost pc;
+            const double w=qcMesh::PeriodicBeckeWeight(cell, R, cell.DPlane(), ia, R[ia]+u, k, eps, im, t, pc, true);
+            if (!(w>0.0)) continue;
+            double sum=0.0, Pt=0.0; qcMesh::BeckePointCost pf;
+            for (size_t i=0; i<im.size(); i++)
+            {
+                if (!im[i].inPSet) continue;
+                const double P=qcMesh::BeckeCellFunction(im, i, k, pf, true);   // floor 0: the full product
+                sum+=P; if (long(i)==t) Pt=P;
+            }
+            worst=std::max(worst, std::fabs(w-Pt/sum)/(Pt/sum));
+            screened+=pc.final_; full+=pf.final_; n++;
+        }
+    ASSERT_GT(n, 5u) << "too few live points to test the screen";
+    std::printf("  [relative screen] %zu points: worst |w - w_full|/w %.2e;  product factors %zu screened vs %zu in full (%.1fx)\n",
+                n, worst, screened, full, double(full)/double(std::max<size_t>(screened,1)));
+    EXPECT_LT(worst, 1e-12) << "the screen is a bound: |P-set| x 1e-15 relative";
+    EXPECT_LT(2*screened, full) << "the screen must cut the product work at least in half, or it is not a lever";
+}

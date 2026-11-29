@@ -37,6 +37,9 @@ import qchem.Mesh.Angular;    // MakeAngular -- the shared directions of the FRE
 import qchem.Mesh.XCPolicy;   // BeckeXCParams: ask for the RECIPE, never for cellKind alone
 import qchem.Types;
 import qchem.Structure.MeshFactory;   // MakeMesh: the geometry's mesh, by overload on its concrete type (V-MESH-FACTORY step 4)
+import qchem.Mesh.BeckePartition;     // PeriodicBeckeWeight / BeckeCellFunction: the relative screen against the full products
+import qchem.StructureData;           // the real cells the screen is gated on (Si_diamond, NaF_rocksalt, MnO_AFM2)
+import qchem.Matrix3D;                // Invert / Transpose: the cell's interplanar floor, as the build computes it
 
 using namespace qchem;
 using qcMesh::Mesh;
@@ -439,4 +442,42 @@ TEST(BeckeMesh, SupercellSiteBlocksCarryTheRightAtom)
     std::cout<<"[becke label 2x2x2] 16 sites, each "<<(m.SiteEnd(0)-m.SiteBegin(0))
              <<" pts, all on their own atom's radial nodes;  best WRONG-atom match: "
              <<worstOther<<" pts"<<std::endl;
+}
+
+// THE RELATIVE SCREEN (qcMesh::kBeckeRelativeScreen, lane B 2026-11-29): the weight build stops a P-set member's product once it falls
+// below 1e-15 of the nearest member's.  A bound, so at a real mesh's own points -- each site block's template points R_a + u, every 23rd
+// -- the screened weight is the unscreened one (the same gathered images, every member's product in full) to |P-set| x 1e-15 relative:
+// roundoff.  Gated on three real cells, the corner atom included.
+TEST(BeckeMesh, TheWeightsRelativeScreenIsTheFullProductToRoundoffAtTheMeshsOwnPoints)
+{
+    for (const char* name : {"Si_diamond", "NaF_rocksalt", "MnO_AFM2"})
+    {
+        const UnitCell c=StructureData::GetCell(name);
+        const qcMesh::MeshParams mp=qcMesh::BeckeXCParams();
+        const Mesh mesh=MakeMesh(c, mp);
+        std::vector<rvec3_t> R; for (const Site& a : c.Sites()) R.push_back(a.R);
+        const Matrix3D<double>& A=c.GetCellMatrix();
+        const Matrix3D<double> Minv=Invert(Transpose(A)*A);
+        const double dPlane=1.0/std::sqrt(std::max(Minv(1,1),std::max(Minv(2,2),Minv(3,3))));
+        double worst=0.0; size_t n=0;
+        for (size_t a=0; a<mesh.NSites(); a++)
+            for (size_t q=mesh.SiteBegin(a); q<mesh.SiteEnd(a); q+=23)
+            {
+                std::vector<qcMesh::BeckeImage> im; long t=-1; qcMesh::BeckePointCost pc;
+                const double w=qcMesh::PeriodicBeckeWeight(c, R, dPlane, a, R[a]+mesh.OwnerOffsets()[q], mp.beckeOrder, mp.beckeEps, im, t, pc, false);
+                ASSERT_GT(w, 0.0) << name << ": a kept mesh point re-forms a positive weight";
+                double sum=0.0, Pt=0.0;
+                for (size_t i=0; i<im.size(); i++)
+                {
+                    if (!im[i].inPSet) continue;
+                    const double P=qcMesh::BeckeCellFunction(im, i, mp.beckeOrder, pc, false);   // floor 0: the full product
+                    sum+=P; if (long(i)==t) Pt=P;
+                }
+                worst=std::max(worst, std::fabs(w-Pt/sum)/(Pt/sum));
+                n++;
+            }
+        std::cout << "[relative screen] " << name << ": " << n << " mesh points, worst |w - w_full|/w " << worst << std::endl;
+        EXPECT_GT(n, 500u) << name << ": enough live points to test the screen";
+        EXPECT_LT(worst, 1e-12) << name << ": the screen is a bound, |P-set| x 1e-15 relative";
+    }
 }
