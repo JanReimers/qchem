@@ -371,7 +371,7 @@ TEST(SCFTrace, MolecularConsoleIsTheGoldenTrace)
         Molecule o2;
         o2.Insert(Site{8, Vector3D<double>(0, 0,  1.141)});
         o2.Insert(Site{8, Vector3D<double>(0, 0, -1.141)});
-        auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(o2, {.multiplicity=3, .scf={.NMaxIter = 80, .MinΔρPerElectron = 1e-6, .MinΔFD = 1e-8, .MinVirial = 1e2, .MinFD = 1e-6,
+        auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(o2, {.multiplicity=3, .model=Model::HF, .scf={.NMaxIter = 80, .MinΔρPerElectron = 1e-6, .MinΔFD = 1e-8, .MinVirial = 1e2, .MinFD = 1e-6,
                           .StartingRelaxRo = 0.5, .MergeTol = 1e-4, .Verbose = true}, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
         (void)calc->Result();
     }));
@@ -438,7 +438,7 @@ TEST(SCFTrace, ADegenerateClosedShellAcrossIrrepsNeverFlagsCfg)
     ch4.Insert(Site{1, Vector3D<double>( a,-a,-a)});
     std::vector<double> cfg;
     auto sink=[&cfg](const SCFIterator::IterationRow& r){ cfg.push_back(r.ValueOf("cfg")); };
-    auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(ch4, {.imposeSymmetry=true, .scf={.NMaxIter = 80, .Verbose = false}, .molecule={.basis="dzvp"}}), sink).TakeValue(); (void)calc->Converge();
+    auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(ch4, {.model=Model::HF, .imposeSymmetry=true, .scf={.NMaxIter = 80, .Verbose = false}, .molecule={.basis="dzvp"}}), sink).TakeValue(); (void)calc->Converge();
     (void)calc->Result();
     ASSERT_GT(cfg.size(), 3u);
     for (size_t i=0;i<cfg.size();++i) EXPECT_EQ(cfg[i], 0.0) << "iteration " << i+1 << " flagged an occupation change";
@@ -455,7 +455,7 @@ TEST(SCFTrace, AnElectronMovingBetweenIrrepsFlagsCfg)
     qchem::BoundedSCF bounded("six iterations of NO: the π* electron's move between irreps is the subject");
     std::vector<double> cfg;
     auto sink=[&cfg](const SCFIterator::IterationRow& r){ cfg.push_back(r.ValueOf("cfg")); };
-    auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(no, {.multiplicity=2, .imposeSymmetry=true, .scf={.NMaxIter = 6, .Verbose = false}, .molecule={.basis="dzvp"}}), sink).TakeValue(); (void)calc->Converge();
+    auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(no, {.multiplicity=2, .model=Model::HF, .imposeSymmetry=true, .scf={.NMaxIter = 6, .Verbose = false}, .molecule={.basis="dzvp"}}), sink).TakeValue(); (void)calc->Converge();
     (void)calc->Result();
     ASSERT_EQ(cfg.size(), 6u);
     EXPECT_EQ(cfg[0], 0.0) << "iteration 1 has no previous configuration to differ from";
@@ -504,7 +504,7 @@ TEST(SCFTrace, AnObserverExceptionLeavesConvergeUntouched)
         Molecule o2;
         o2.Insert(Site{8, Vector3D<double>(0, 0,  1.141)});
         o2.Insert(Site{8, Vector3D<double>(0, 0, -1.141)});
-        auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(o2, {.multiplicity=3, .scf={.NMaxIter = 80, .Verbose = false}, .molecule={.basis="dzvp"}}), throwAt2).TakeValue(); (void)calc->Converge();
+        auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(o2, {.multiplicity=3, .model=Model::HF, .scf={.NMaxIter = 80, .Verbose = false}, .molecule={.basis="dzvp"}}), throwAt2).TakeValue(); (void)calc->Converge();
         (void)calc->Result();
         ADD_FAILURE() << "the molecular run did not stop";
     }
@@ -622,7 +622,7 @@ TEST(SCFTrace, AMolecularLadderEngagesGDMOnASymmetryBlockedMolecule)
     ch4.Insert(Site{1, Vector3D<double>( a,-a,-a)});
     auto run=[&ch4](const char* accel, std::vector<SCFIterator::IterationRow>& rows)
     {
-        auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(ch4, {.accelerator=AcceleratorTypeByName(accel, "the test"), .imposeSymmetry=true, .scf={.NMaxIter = 80, .Verbose = false}, .molecule={.basis="dzvp"}}), [&rows](const SCFIterator::IterationRow& r){ rows.push_back(r); }).TakeValue(); (void)calc->Converge();
+        auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(ch4, {.model=Model::HF, .accelerator=AcceleratorTypeByName(accel, "the test"), .imposeSymmetry=true, .scf={.NMaxIter = 80, .Verbose = false}, .molecule={.basis="dzvp"}}), [&rows](const SCFIterator::IterationRow& r){ rows.push_back(r); }).TakeValue(); (void)calc->Converge();
         auto r=calc->Result();
         EXPECT_TRUE(r) << accel << " did not converge";
         return r ? r->Energy() : 0.0;
@@ -653,7 +653,7 @@ TEST(SCFTrace, TheObserverReceivesTheConsoleRow)
         Molecule o2;
         o2.Insert(Site{8, Vector3D<double>(0, 0,  1.141)});
         o2.Insert(Site{8, Vector3D<double>(0, 0, -1.141)});
-        auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(o2, {.multiplicity=3, .scf={.NMaxIter = 80, .MinΔρPerElectron = 1e-6, .MinΔFD = 1e-8, .MinVirial = 1e2, .MinFD = 1e-6,
+        auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(o2, {.multiplicity=3, .model=Model::HF, .scf={.NMaxIter = 80, .MinΔρPerElectron = 1e-6, .MinΔFD = 1e-8, .MinVirial = 1e2, .MinFD = 1e-6,
                           .StartingRelaxRo = 0.5, .MergeTol = 1e-4, .Verbose = true}, .molecule={.basis="dzvp"}}), [&rows](const SCFIterator::IterationRow& r){ rows.push_back(r); }).TakeValue(); (void)calc->Converge();
         (void)calc->Result();
     });

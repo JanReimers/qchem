@@ -31,14 +31,14 @@ static Molecule MakeN2()
 // not a physical-accuracy claim).
 TEST(M_HF_U, N2)            // slow in Debug (~80s); Release-only
 {
-    auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(MakeN2(), {.molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
+    auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(MakeN2(), {.model=Model::HF, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
     EXPECT_LT(fabs(RelativeError(calc->Energy(), -108.94524)), 1e-4);
 }
 #endif
 
 TEST(M_HF_U, Water)
 {
-    auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
+    auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::HF, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
     EXPECT_LT(fabs(RelativeError(calc->Energy(), -76.022903)), 1e-5);
 }
 
@@ -50,7 +50,7 @@ TEST(M_HF_U, Water)
 // the bootstrap produced a valid density.  See project_numericcd_refactor.
 TEST(M_HF_U, WaterSADseed)
 {
-    auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.seed=ChargeDensity::SeedStrategy::SAD, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
+    auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::HF, .seed=ChargeDensity::SeedStrategy::SAD, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
     EXPECT_LT(fabs(RelativeError(calc->Energy(), -76.022903)), 1e-5);  // identical converged E to CoreGuess
 }
 
@@ -61,7 +61,7 @@ TEST(M_HF_U, WaterSADseed)
 // external engine through a real SCF.
 TEST(M_HF_U, WaterLibCint)
 {
-    auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.molecule={.basis="dzvp", .engine=Engine::LibCint}})).TakeValue(); (void)calc->Converge();
+    auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::HF, .molecule={.basis="dzvp", .engine=Engine::LibCint}})).TakeValue(); (void)calc->Converge();
     EXPECT_LT(fabs(RelativeError(calc->Energy(), -76.022903)), 1e-5);  // same converged E as the M&D path
 }
 
@@ -71,7 +71,7 @@ TEST(M_HF_U, WaterLibCint)
 // value), validating the spherical basis end-to-end against a second engine.
 TEST(M_HF_U, WaterLibCintSpherical)
 {
-    auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.molecule={.basis="dzvp", .engine=Engine::LibCint, .angular=Angular::Spherical}})).TakeValue(); (void)calc->Converge();
+    auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::HF, .molecule={.basis="dzvp", .engine=Engine::LibCint, .angular=Angular::Spherical}})).TakeValue(); (void)calc->Converge();
     EXPECT_LT(fabs(RelativeError(calc->Energy(), -76.020277)), 1e-5);  // == PG_Spherical (M&D) spherical HF
 }
 
@@ -83,7 +83,7 @@ TEST(M_HF_U, WaterLibCintSpherical)
 // usual "did E move" regression anchor.
 TEST(M_HF_U, WaterSpherical)
 {
-    auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.molecule={.basis="dzvp", .angular=Angular::Spherical}})).TakeValue(); (void)calc->Converge();
+    auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::HF, .molecule={.basis="dzvp", .angular=Angular::Spherical}})).TakeValue(); (void)calc->Converge();
     const double E_cart = -76.022903;          // the Cartesian-DZVP anchor (water has one O d shell)
     const double E_sph  = calc->Energy();
     EXPECT_GT(E_sph, E_cart);                  // variational subset: dropping the d contaminant raises E
@@ -98,7 +98,7 @@ TEST(M_HF_U, WaterSpherical)
 TEST(M_HF_U, Water_RIJ_eqExactJAtFixedD)
 {
     using CF=Hamiltonian::CoulombFit;
-    auto exact=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.molecule={.basis="dzvp"}})).TakeValue();
+    auto exact=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::HF, .molecule={.basis="dzvp"}})).TakeValue();
     (void)exact->Converge();
     ASSERT_TRUE(exact->Result());
     const auto self=exact->CoulombAudit({.route=Hamiltonian::HartreeRoute::Exact});
@@ -111,7 +111,7 @@ TEST(M_HF_U, Water_RIJ_eqExactJAtFixedD)
     EXPECT_THROW(exact->CoulombAudit({.fit=CF::Delta}), std::invalid_argument) << "an HF run sizes no mesh for a δ reference";
 
     auto fitted=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"),
-                                                                    {.coulomb={.fit=CF::Auxiliary}, .molecule={.basis="dzvp"}})).TakeValue();
+                                                                    {.model=Model::HF, .coulomb={.fit=CF::Auxiliary}, .molecule={.basis="dzvp"}})).TakeValue();
     (void)fitted->Converge();
     ASSERT_TRUE(fitted->Result());
     EXPECT_LT(fitted->Energy(), exact->Energy()) << "the fitted J is variationally low";

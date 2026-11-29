@@ -31,7 +31,7 @@ static rmat_t Alpha(const MoleculeCalculation& calc)
 
 TEST(M_Response, HF_Water_PolarizabilityIsPySCF)
 {
-    auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.scf=tight, .molecule={.basis="dzvp"}})).TakeValue();
+    auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::HF, .scf=tight, .molecule={.basis="dzvp"}})).TakeValue();
     ASSERT_TRUE(calc->Converge());   // on the setup's tight scf
     const rmat_t a=Alpha(*calc);
     for (size_t i=0;i<3;i++)
@@ -45,8 +45,8 @@ TEST(M_Response, HF_Water_PolarizabilityIsPySCF)
 //! spin-resolved transition density -- must give the same polarisability as the folded doublet.
 TEST(M_Response, HF_Water_Pol_eqUnPol)
 {
-    auto unpol=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.scf=tight, .molecule={.basis="dzvp"}})).TakeValue();
-    auto pol=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.spin=SpinGroup::Polarized, .scf=tight, .molecule={.basis="dzvp"}})).TakeValue();
+    auto unpol=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::HF, .scf=tight, .molecule={.basis="dzvp"}})).TakeValue();
+    auto pol=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.spin=SpinGroup::Polarized, .model=Model::HF, .scf=tight, .molecule={.basis="dzvp"}})).TakeValue();
     ASSERT_TRUE(unpol->Converge());
     ASSERT_TRUE(pol  ->Converge());
     const rmat_t a=Alpha(*unpol), b=Alpha(*pol);
@@ -65,7 +65,7 @@ TEST(M_Response, HF_Water_Pol_eqUnPol)
 //! a bigger mesh.
 TEST(M_Response, HF_Water_DipoleMeshConverged)
 {
-    auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.scf=tight, .molecule={.basis="dzvp"}})).TakeValue();
+    auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::HF, .scf=tight, .molecule={.basis="dzvp"}})).TakeValue();
     ASSERT_TRUE(calc->Converge());   // on the setup's tight scf
     const rmat_t a=Alpha(*calc);
     auto fine=calc->StaticPolarizability({.radial=qcMesh::RadialKind::MHL, .nRadial=120, .mhl_m=3, .mhl_alpha=2.0,
@@ -78,6 +78,6 @@ TEST(M_Response, HF_Water_DipoleMeshConverged)
 //! different irreps, and without the point-group product selection rule their response would be silently zero.
 TEST(M_Response, HF_Water_SymmetryAdaptedIsRefused)
 {
-    auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.imposeSymmetry=true, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
+    auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::HF, .imposeSymmetry=true, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
     EXPECT_THROW((void)calc->StaticPolarizability(), std::logic_error);
 }

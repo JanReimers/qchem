@@ -980,7 +980,7 @@ static void MoleculeBasisFromJson(const json& j, RunOptions::Molecule& m)
 static json NonPeriodicJson(const RunOptions& o, RunKind kind)
 {
     const bool atom = kind==RunKind::Atom;
-    json j={{"spin",NameOf(o.spin,kSpin)},{"model",Hamiltonian::Name(o.model.value_or(Hamiltonian::Model::HF))},{"xalpha",o.xalpha},
+    json j={{"spin",NameOf(o.spin,kSpin)},{"model",Hamiltonian::Name(o.model.value_or(atom ? kAtomDefaultModel : kMoleculeDefaultModel))},{"xalpha",o.xalpha},
             {"seed",NameOf(o.seed,kSeed)},{"accuracy",o.accuracy.eps},{"accelerator",NameOf(o.accelerator,kAcc)},
             {"xc",{{"fit",NameOf(o.vxcFit,kVxc)},{"rho",NameOf(o.xcRho,kRho)},
                    {"mesh",ToJson(o.xcMesh.value_or(atom ? kAtomMeshDefault : kMolecularMeshDefault))}}}};

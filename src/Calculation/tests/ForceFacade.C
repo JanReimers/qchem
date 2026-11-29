@@ -1056,7 +1056,8 @@ TEST(HamiltonianForces, OnPlaneWavesTheSessionsForceIsTheFiniteDifferenceOfItsEn
 // molecular facade's own W, block for block: RHF and UHF water, free and SALC-blocked (several blocks, both spins).
 TEST(ForceFacade, TheSharedEnergyWeightedSnapshotIsTheFacadesW)
 {
-    const std::vector<RunOptions> cases{{.molecule={.basis="dzvp"}}, {.imposeSymmetry=true, .molecule={.basis="dzvp"}}, {.spin=SpinGroup::Polarized, .imposeSymmetry=true, .molecule={.basis="dzvp"}}};
+    const std::vector<RunOptions> cases{{.model=Model::HF, .molecule={.basis="dzvp"}}, {.model=Model::HF, .imposeSymmetry=true, .molecule={.basis="dzvp"}},
+                                        {.spin=SpinGroup::Polarized, .model=Model::HF, .imposeSymmetry=true, .molecule={.basis="dzvp"}}};
     for (RunOptions o : cases)
     {
         o.scf=Tight(); auto c=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(GetMolecule("H2O"), o)).TakeValue(); (void)c->Converge();

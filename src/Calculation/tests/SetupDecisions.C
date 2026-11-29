@@ -52,7 +52,7 @@ TEST(SetupDecisions, TheMoleculeAndTheSolidCountSpinTheSameWay)
         for (int m : {0, 1, 2, 3, 4})
         {
             Molecule atom; atom.Insert(Site{Z, rvec3_t(0,0,0)});
-            const auto mol=MoleculeSetup::Admit(atom, {.multiplicity=m, .molecule={.basis="dzvp"}});
+            const auto mol=MoleculeSetup::Admit(atom, {.multiplicity=m, .model=Model::HF, .molecule={.basis="dzvp"}});
             bool solidOK=true; std::pair<int,int> solid{0,0};
             try { solid=SpinChannelCounts(RunOptions{.multiplicity=m}, Z); } catch (const std::invalid_argument&) { solidOK=false; }
             ASSERT_EQ(bool(mol), solidOK) << "Z " << Z << ", m " << m;
@@ -92,6 +92,8 @@ TEST(SetupDecisions, EachKindRefusesAnotherKindsBlockAndFillsItsOwnDefaults)
     EXPECT_NE(refusal([&]{ (void)SolidOptions(molBlock); }).find("`molecule` block"), std::string::npos);
     EXPECT_NE(refusal([&]{ (void)AtomOptions(molBlock); }).find("`molecule` block"), std::string::npos);
     EXPECT_NE(refusal([&]{ (void)AtomOptions(solidBlock); }).find("`solid` block"), std::string::npos);
+    // a hybrid MODEL is a molecule's too: no periodic exact exchange, so a solid refuses PBE0 and names its semilocal parent
+    EXPECT_NE(refusal([&]{ (void)SolidOptions(RunOptions{.model=Hamiltonian::Model::PBE0}); }).find("PBE0 -> PBE"), std::string::npos);
     // ... and through the Admit door, as an Outcome
     const Molecule h2=StructureData::GetMolecule("H2O");
     RunOptions m=solidBlock; m.molecule.basis="dzvp";
@@ -99,7 +101,8 @@ TEST(SetupDecisions, EachKindRefusesAnotherKindsBlockAndFillsItsOwnDefaults)
     ASSERT_FALSE(admitted) << "a stated solid block is refused at the door";
     EXPECT_EQ(admitted.Error().policy, "ForeignOption");
     // the defaults each kind fills
-    EXPECT_EQ(*MoleculeOptions(RunOptions{}).model, Hamiltonian::Model::HF);
+    EXPECT_EQ(*MoleculeOptions(RunOptions{}).model, Hamiltonian::Model::PBE0);
+    EXPECT_EQ(*MoleculeOptions(RunOptions{}).exactExchange, 0.25) << "the default hybrid's own a, written where the ERI4 policy reads it";
     EXPECT_EQ(*SolidOptions(RunOptions{}).model,    Hamiltonian::Model::LDA);
     EXPECT_EQ(*AtomOptions(RunOptions{}).model,     Hamiltonian::Model::HF);
     EXPECT_EQ(*SolidOptions(RunOptions{}).pp, "gth-lda-valence"); EXPECT_EQ(*MoleculeOptions(RunOptions{}).pp, "");

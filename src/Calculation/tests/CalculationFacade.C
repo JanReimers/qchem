@@ -37,7 +37,7 @@ using StructureData::GetMolecule;
 TEST(CalculationFacade, ThePreparedObserverSeesTheSCFFromTheFirstIteration)
 {
     std::vector<SCFIterator::IterationRow> steps;
-    auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(GetMolecule("H2O"), {.molecule={.basis="dzvp"}}), [&steps](const SCFIterator::IterationRow& p){ steps.push_back(p); }).TakeValue(); (void)calc->Converge();
+    auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(GetMolecule("H2O"), {.model=Model::HF, .molecule={.basis="dzvp"}}), [&steps](const SCFIterator::IterationRow& p){ steps.push_back(p); }).TakeValue(); (void)calc->Converge();
     ASSERT_TRUE(calc->IsConverged());
     ASSERT_FALSE(steps.empty()) << "the observer handed to Prepare must see the first Converge";
     EXPECT_EQ(steps.front().iteration, 1u) << "iteration 1: the SCF from its start";
@@ -129,7 +129,7 @@ TEST(CalculationFacade, AGTHPseudopotentialOnGPWBuildsNoPPNonLocalMesh)
 
 TEST(CalculationFacade, LevelsListEveryMOAscendingAndTheOccupiedOnesAreTheOrbitals)
 {
-    auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(GetMolecule("H2O"), {.molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
+    auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(GetMolecule("H2O"), {.model=Model::HF, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
     ASSERT_TRUE(calc->IsConverged());
     const auto& levels=calc->GetLevels();
     ASSERT_GT(levels.size(), calc->NumOccupied()) << "the virtuals are listed too";
@@ -150,11 +150,11 @@ TEST(CalculationFacade, LevelsListEveryMOAscendingAndTheOccupiedOnesAreTheOrbita
 
 TEST(CalculationFacade, AnUnpolarizedSpinDensityIsTheZeroFieldAndAPolarizedOneIsNot)
 {
-    auto closed=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(GetMolecule("H2O"), {.molecule={.basis="dzvp"}})).TakeValue(); (void)closed->Converge();
+    auto closed=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(GetMolecule("H2O"), {.model=Model::HF, .molecule={.basis="dzvp"}})).TakeValue(); (void)closed->Converge();
     ASSERT_TRUE(closed->IsConverged());
     EXPECT_EQ(closed->GetSpinDensity()(rvec3_t(0.0, 0.0, 0.3)), 0.0);
 
-    auto triplet=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(GetMolecule("O2"), {.multiplicity=3, .molecule={.basis="dzvp"}})).TakeValue(); (void)triplet->Converge();
+    auto triplet=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(GetMolecule("O2"), {.multiplicity=3, .model=Model::HF, .molecule={.basis="dzvp"}})).TakeValue(); (void)triplet->Converge();
     ASSERT_TRUE(triplet->IsConverged());
     // The two unpaired π* electrons put the moment off the bond axis, around the atoms.
     EXPECT_GT(triplet->GetSpinDensity()(rvec3_t(0.8, 0.0, 1.141)), 1e-3);
@@ -172,7 +172,7 @@ TEST(CalculationFacade, AnUnpolarizedSpinDensityIsTheZeroFieldAndAPolarizedOneIs
 // carries the SCFFailure both facades share -- never a plausible energy as "the answer".
 TEST(CalculationFacade, ConvergeIsAnOutcomeTheAnswersLiveOnTheProof)
 {
-    auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(GetMolecule("H2O"), {.molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
+    auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(GetMolecule("H2O"), {.model=Model::HF, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
     auto R=calc->Result();
     ASSERT_TRUE(R) << R.Error().details;
     EXPECT_EQ(R->Energy(), calc->Energy());
@@ -184,7 +184,7 @@ TEST(CalculationFacade, ConvergeIsAnOutcomeTheAnswersLiveOnTheProof)
     EXPECT_NEAR(again->Energy(), R->Energy(), 1e-8) << "a re-converge from the converged state stays there";
 
     qchem::BoundedSCF bounded("the failure arm is the subject: one iteration cannot converge water");
-    auto cut=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(GetMolecule("H2O"), {.scf={.NMaxIter=1},.molecule={.basis="dzvp"}})).TakeValue(); (void)cut->Converge();
+    auto cut=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(GetMolecule("H2O"), {.model=Model::HF, .scf={.NMaxIter=1},.molecule={.basis="dzvp"}})).TakeValue(); (void)cut->Converge();
     auto F=cut->Result();
     ASSERT_FALSE(F);
     EXPECT_EQ(F.Error().why, SCFFailure::Why::NotConverged);
@@ -278,7 +278,7 @@ TEST(CalculationFacade, PrepareFilesTheWholeSetupInItsCallersBuildRunBeforeAnySC
 //! not yet the answer; after the last iteration it IS the converged \c Density(), point for point.
 TEST(CalculationFacade, TheCurrentIteratesDensityIsSampledFromTheObserverAndEndsAsTheConvergedOne)
 {
-    const auto setup=MoleculeSetup::Resolve(GetMolecule("H2O"), {.molecule={.basis="dzvp"}});
+    const auto setup=MoleculeSetup::Resolve(GetMolecule("H2O"), {.model=Model::HF, .molecule={.basis="dzvp"}});
     const rvec3_t on(0.0, 0.0, 0.3), off(0.0, 1.0, 1.2);
     std::vector<double> mid;
     std::unique_ptr<MoleculeCalculation> calc;
@@ -304,11 +304,12 @@ TEST(CalculationFacade, TheCurrentIteratesDensityIsSampledFromTheObserverAndEnds
 //! refused at Resolve, naming the registered bases that cover the structure.
 TEST(CalculationFacade, EveryDefaultBuildsAndAnUnstatedBasisIsRefusedNamingTheBasesThatCoverIt)
 {
-    for (const RunOptions& opts : {RunOptions{.molecule={.basis="dzvp"}}, RunOptions{.model=Model::LDA, .molecule={.basis="dzvp"}}})
+    for (const RunOptions& opts : {RunOptions{.molecule={.basis="dzvp"}}, RunOptions{.model=Model::HF, .molecule={.basis="dzvp"}},
+                                   RunOptions{.model=Model::LDA, .molecule={.basis="dzvp"}}})   // the unstated model first (the kind's default)
     {
         std::unique_ptr<MoleculeCalculation> calc;
         EXPECT_NO_THROW(calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(GetMolecule("H2O"), opts)).TakeValue())
-            << "model " << int(opts.model.value_or(Model::HF)) << ": a default failed to build";
+            << "model " << (opts.model ? Hamiltonian::Name(*opts.model) : std::string("unstated")) << ": a default failed to build";
     }
     try
     {
@@ -339,9 +340,9 @@ TEST(CalculationFacade, AStatedBasisFileIsItsContentsAndASavedStateRefusesAnEdit
     fs::copy_file(copy, edited, fs::copy_options::overwrite_existing);
     std::ofstream(edited, std::ios::app) << "\nan edit after the last block\n";
 
-    auto named=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(GetMolecule("H2O"), {.molecule={.basis="dzvp"}})).TakeValue(); (void)named->Converge();
+    auto named=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(GetMolecule("H2O"), {.model=Model::HF, .molecule={.basis="dzvp"}})).TakeValue(); (void)named->Converge();
     std::unique_ptr<MoleculeCalculation> mine;
-    { qchem::report::Run run("H2O basisFile"); mine=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(GetMolecule("H2O"), {.molecule={.basis="dzvp", .basisFile=copy.string()}})).TakeValue(); (void)mine->Converge(); }
+    { qchem::report::Run run("H2O basisFile"); mine=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(GetMolecule("H2O"), {.model=Model::HF, .molecule={.basis="dzvp", .basisFile=copy.string()}})).TakeValue(); (void)mine->Converge(); }
     ASSERT_TRUE(named->IsConverged() && mine->IsConverged());
     EXPECT_DOUBLE_EQ(mine->Energy(), named->Energy()) << "the same contents are the same basis";
     EXPECT_EQ(mine->IterationCount(), named->IterationCount());
@@ -450,7 +451,7 @@ TEST(CalculationFacade, EveryFacadeCarriesTheAccuracyTargetAndSaysWhoConsumesIt)
     expectReported("eps atom", 3e-6);
     {
         qchem::report::Run run("eps molecule");
-        auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(GetMolecule("H2O"), {.accuracy={.eps=4e-6}, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
+        auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(GetMolecule("H2O"), {.model=Model::HF, .accuracy={.eps=4e-6}, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
         const Calculation& base=*calc;
         EXPECT_EQ(base.Consumes(), ClientConsumes::Energy);
     }

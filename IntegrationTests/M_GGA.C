@@ -61,3 +61,24 @@ TEST(M_GGA, H2O_PBEsol_PySCF) {EXPECT_NEAR(Converged(H2O(), Model::PBEsol), -76.
 TEST(M_GGA, H2O_BLYP_PySCF)   {EXPECT_NEAR(Converged(H2O(), Model::BLYP),   -76.4215162911, kOracleTol);}
 // A closed shell run POLARIZED is the same state: the spin-native path at zeta = 0 equals the collapse.
 TEST(M_GGA, H2O_Pol_PBE_EqUnPol) {EXPECT_NEAR(Converged(H2O(), Model::PBE, 1, SpinGroup::Polarized), Converged(H2O(), Model::PBE), 1e-8);}
+
+// THE GGA HYBRID, PBE0 = 0.25 K_HF + 0.75 E_x^PBE + E_c^PBE (lane S 2026-11-29): the GGA term with its exchange part scaled inside the one
+// composite (ScaledGGAFunctional) and 0.25 K beside it.  On the EXACT J and K, so no fit sits between the two codes and what is left is the XC
+// grids'.  ORACLE: PySCF 2.14, xc "0.25*HF + 0.75*GGA_X_PBE, GGA_C_PBE", our DZVP file, Cartesian, exact J/K, unpruned (250, 974)
+// (scripts/pbe0_pyscf_oracle.py; ~/Code/pyscf-runs/PBE0/pbe0_oracle.out, 2026-11-29: its (150, 590) rung agrees to 3e-8 / 7e-8).
+namespace
+{
+double ConvergedPBE0(const Molecule& m, int mult=1, SpinGroup spin=SpinGroup::UnPolarized)
+{
+    RunOptions o{.multiplicity=mult, .spin=spin, .model=Model::PBE0, .coulomb={.route=Hamiltonian::HartreeRoute::Exact}, .scf=kTight,
+                 .molecule={.basis="dzvp"}};
+    qcMesh::MeshParams mp=qcMesh::BeckeXCParams();
+    mp.nRadial=120; mp.angularDegree=41;
+    o.xcMesh=mp;
+    auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(m, o)).TakeValue();
+    EXPECT_TRUE(calc->Converge());
+    return calc->Energy();
+}
+} //anon
+TEST(M_GGA, H2O_PBE0_PySCF)         {EXPECT_NEAR(ConvergedPBE0(H2O()),    -76.3491522676,  kOracleTol);}
+TEST(M_GGA, O2_Triplet_PBE0_PySCF)  {EXPECT_NEAR(ConvergedPBE0(O2(), 3),  -150.1956350491, kOracleTol);}

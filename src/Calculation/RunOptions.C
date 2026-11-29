@@ -132,7 +132,7 @@ struct RunOptions
     //! (multiplicity 1 with \c Polarized is the explicit two-channel singlet, the ζ=0 cross-check of the polarized machinery against the
     //! unpolarized anchors).  A multiplicity > 1 forces it.  Until R6 the solid had no such knob and read multiplicity >= 1 as polarized.
     SpinGroup spin = SpinGroup::UnPolarized;
-    //! The Hamiltonian MODEL.  UNSTATED = the kind's default: a molecule's and an atom's HF, a solid's LDA (a \c policy row).  A solid
+    //! The Hamiltonian MODEL.  UNSTATED = the kind's default: a molecule's PBE0, an atom's HF, a solid's LDA (a \c policy row).  A solid
     //! takes LDA (Dirac + VWN5) or PADE (the GTH-PADE PPs' own, user ruling 2026-11-12), STATED, never switched for you: a PP fitted
     //! with another functional is a warn-and-run row (\c PPFittedFunctional).
     std::optional<Hamiltonian::Model> model;

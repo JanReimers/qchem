@@ -7,6 +7,7 @@
 #include <stdexcept>
 #include <string>
 #include <type_traits>
+#include <utility>
 #include <vector>
 #include "gtest/gtest.h"
 
@@ -187,4 +188,22 @@ TEST(LibxcGGA, AZeroedSigmaOverAVaryingDensityThrows)
     }
     EXPECT_NO_THROW(RequireGradientSampled(GGAInput(up, dn, rvec_t{1e-3, 2e-4, 0.0}, zero, zero), "real sigma"));
     EXPECT_NO_THROW(RequireGradientSampled(GGAInput(rvec_t(3, 0.2), rvec_t(3, 0.2), zero, zero, zero), "the uniform gas"));
+}
+
+// PBE0's exchange part (lane S 2026-11-29): ScaledGGAFunctional(w, f) is w times f in every output -- the energy density and all five
+// derivatives -- and it ACCUMULATES like every Evaluate (it adds to what the record already holds, the composite's other parts).
+TEST(LibxcGGA, AScaledPartIsItsWeightTimesThePartAndAccumulates)
+{
+    const auto x=std::make_shared<const Libxc_GGA>(101);
+    const ScaledGGAFunctional scaled(0.75, x);
+    const GGAInput in=Input(Points());
+    const GGAOutput one=Eval(*x, in);
+    GGAOutput out(in);
+    scaled.Evaluate(in, out);
+    scaled.Evaluate(in, out);   // twice: 1.5 times the part
+    for (size_t i=0; i<in.size(); ++i)
+        for (auto [a, b] : {std::pair{out.e[i], one.e[i]}, {out.vUp[i], one.vUp[i]}, {out.vDn[i], one.vDn[i]},
+                            {out.vsUU[i], one.vsUU[i]}, {out.vsUD[i], one.vsUD[i]}, {out.vsDD[i], one.vsDD[i]}})
+            EXPECT_NEAR(a, 1.5*b, 1e-13*std::max(1.0, std::abs(b))) << "point " << i;
+    EXPECT_THROW(ScaledGGAFunctional(0.5, nullptr), std::invalid_argument);
 }

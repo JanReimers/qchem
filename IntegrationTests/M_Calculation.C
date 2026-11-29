@@ -34,7 +34,7 @@ using qchem::MoleculeCalculation;
 TEST(M_Calculation, WaterEnergy)
 {
     Molecule water = qchem::StructureData::GetMolecule("H2O");
-    auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(water, {.molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();            // Setup -> Prepare -> Converge
+    auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(water, {.model=Model::HF, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();            // Setup -> Prepare -> Converge
 
     const double E_ref = -76.022903;
     EXPECT_LT(std::fabs((E_ref - calc->Energy()) / E_ref), 1e-5);
@@ -47,7 +47,7 @@ TEST(M_Calculation, WaterEnergy)
 TEST(M_Calculation, ScfReportSchema)
 {
     Molecule water = qchem::StructureData::GetMolecule("H2O");
-    { report::Run run(water.ID()); auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(water, {.molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge(); }   // the test opens the run (user ruling D, 2026-11-02); Converge files scf into it
+    { report::Run run(water.ID()); auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(water, {.model=Model::HF, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge(); }   // the test opens the run (user ruling D, 2026-11-02); Converge files scf into it
 
     // Find this run's scf section (the run key carries a timestamp, so scan for it).
     const report::json* scf = nullptr;
@@ -80,7 +80,7 @@ TEST(M_Calculation, ScfReportSchema)
 TEST(M_Calculation, BasisReportSchema)
 {
     report::ClearGlobal();                                // isolate: only this test's run(s) remain
-    { report::Run run("H2O"); auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.imposeSymmetry=true, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge(); }
+    { report::Run run("H2O"); auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::HF, .imposeSymmetry=true, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge(); }
 
     const report::json& all = report::GlobalReport();
     const report::json* basis = nullptr;
@@ -123,7 +123,7 @@ TEST(M_Calculation, BasisReportSchema)
 TEST(M_Calculation, CacheReportSchema)
 {
     report::ClearGlobal();
-    { report::Run run("H2O"); auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge(); }
+    { report::Run run("H2O"); auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::HF, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge(); }
 
     std::map<std::string,double> total;   // every key of every `cache` object in the run, summed over the scopes it landed in
     size_t nCache=0;
@@ -261,7 +261,7 @@ TEST(M_Calculation, WaterLDA_eqRotated)
 // converged total energy must match the un-blocked run -- the M_Sym invariant, now through the facade.
 TEST(M_Calculation, WaterSymmetry)
 {
-    auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.imposeSymmetry=true, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
+    auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::HF, .imposeSymmetry=true, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
 
     const double E_ref = -76.022903;                       // identical to the un-blocked WaterEnergy anchor
     EXPECT_LT(std::fabs((E_ref - calc->Energy()) / E_ref), 1e-5);
@@ -275,7 +275,7 @@ TEST(M_Calculation, WaterSymmetry)
 // cast); this test locks it in.
 TEST(M_Calculation, WaterSymmetryLibCint)
 {
-    auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.imposeSymmetry=true, .molecule={.basis="dzvp", .engine=Engine::LibCint}})).TakeValue(); (void)calc->Converge();
+    auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::HF, .imposeSymmetry=true, .molecule={.basis="dzvp", .engine=Engine::LibCint}})).TakeValue(); (void)calc->Converge();
 
     const double E_ref = -76.022903;                       // same anchor as WaterSymmetry (MnD)
     EXPECT_LT(std::fabs((E_ref - calc->Energy()) / E_ref), 1e-5);
@@ -285,7 +285,7 @@ TEST(M_Calculation, WaterSymmetryLibCint)
 // The caller's Molecule is deep-copied: it survives being passed in and may be used afterwards.
 TEST(M_Calculation, OwnsItsOwnStructure)
 {
-    auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();      // temporary destroyed at the semicolon
+    auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::HF, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();      // temporary destroyed at the semicolon
     EXPECT_EQ(calc->GetStructure().GetNumAtoms(), 3u);
     EXPECT_NEAR(calc->GetStructure().GetNumElectrons(), 10.0, 1e-12);
 }
@@ -293,7 +293,7 @@ TEST(M_Calculation, OwnsItsOwnStructure)
 // Density and every occupied MO are sampleable ScalarFunction<double>s through one interface.
 TEST(M_Calculation, SamplingSurface)
 {
-    auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
+    auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::HF, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
 
     // Water has 10 electrons -> 5 doubly-occupied MOs in the unpolarized wave function.
     EXPECT_EQ(calc->NumOccupied(), 5u);
@@ -320,7 +320,7 @@ static Molecule MakeBoron()
 
 TEST(M_Calculation, BoronUHFLadderGDM)
 {
-    auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(MakeBoron(), {.multiplicity=2, .accelerator=qchem::SCFAccelerators::Type::Ladder, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
+    auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(MakeBoron(), {.multiplicity=2, .model=Model::HF, .accelerator=qchem::SCFAccelerators::Type::Ladder, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
 
     const double E_ref = -24.525932;   // pinned converged UHF/dzvp did-E-move anchor (measured 2026-08-17;
                                        // ~3 mHa above the HF limit -24.529061 = dzvp basis incompleteness)
@@ -332,7 +332,7 @@ TEST(M_Calculation, BoronUHFLadderGDM)
 // on the same UHF energy.  Locks the second previously-uncovered accelerator type.
 TEST(M_Calculation, BoronUHFPureGDM)
 {
-    auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(MakeBoron(), {.multiplicity=2, .accelerator=qchem::SCFAccelerators::Type::GDM, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
+    auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(MakeBoron(), {.multiplicity=2, .model=Model::HF, .accelerator=qchem::SCFAccelerators::Type::GDM, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
 
     const double E_ref = -24.525932;   // same anchor as the Ladder run (the two agree to ~1e-12 Ha)
     EXPECT_LT(std::fabs((E_ref - calc->Energy()) / std::fabs(E_ref)), 1e-5);
@@ -347,7 +347,7 @@ TEST(M_Calculation, BoronUHFPureGDM)
 TEST(M_Calculation, BoronUHFStatedSharedTakesTheSharedState)
 {
     SCFParams shared; shared.DegenerateLevels=SCFParams::DegenerateLevelFill::Shared;
-    auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(MakeBoron(), {.multiplicity=2, .seed=qchem::ChargeDensity::SeedStrategy::SAD, .scf=shared, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
+    auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(MakeBoron(), {.multiplicity=2, .model=Model::HF, .seed=qchem::ChargeDensity::SeedStrategy::SAD, .scf=shared, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
     ASSERT_TRUE(calc->Result());
     EXPECT_NEAR(calc->Energy(), -24.40769, 1e-5) << "the shared state, not the integer one (-24.525932)";
 }
@@ -377,7 +377,7 @@ static void ExpectO2SharedFromBothSeeds(const Molecule& o2, bool symmetry)
     SCFParams shared; shared.DegenerateLevels=SCFParams::DegenerateLevelFill::Shared;
     for (auto seed : {qchem::ChargeDensity::SeedStrategy::SAD, qchem::ChargeDensity::SeedStrategy::CoreGuess})
     {
-        auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(o2, {.imposeSymmetry=symmetry, .seed=seed, .scf=shared, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
+        auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(o2, {.model=Model::HF, .imposeSymmetry=symmetry, .seed=seed, .scf=shared, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
         ASSERT_TRUE(calc->Result());
         EXPECT_NEAR(calc->Energy(), -149.2962220, 1e-6)
             << (seed==qchem::ChargeDensity::SeedStrategy::SAD ? "SAD" : "core") << " seed: the shared state, not the broken -149.5438874";
@@ -419,7 +419,7 @@ TEST(M_Calculation, BoronLDASharedLevelGDMDeclines)
 // the energy alone cannot tell; the console must carry no "DECLINING" line (checked by hand via ITMain -v).
 TEST(M_Calculation, WaterPureGDM)
 {
-    auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.accelerator=qchem::SCFAccelerators::Type::GDM, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
+    auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::HF, .accelerator=qchem::SCFAccelerators::Type::GDM, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
 
     const double E_ref = -76.022903;                       // same anchor as WaterSymmetry
     EXPECT_LT(std::fabs((E_ref - calc->Energy()) / E_ref), 1e-5);
@@ -446,7 +446,7 @@ struct Iterates
 TEST(M_Calculation, BoronUHFExactResumeStartsAtTheSavedAnswer)
 {
     const std::string path=StatePath("boron_uhf.h5");
-    const auto setup=[]{ return MoleculeSetup::Resolve(MakeBoron(), {.multiplicity=2, .accelerator=qchem::SCFAccelerators::Type::Ladder, .molecule={.basis="dzvp"}}); };
+    const auto setup=[]{ return MoleculeSetup::Resolve(MakeBoron(), {.multiplicity=2, .model=Model::HF, .accelerator=qchem::SCFAccelerators::Type::Ladder, .molecule={.basis="dzvp"}}); };
     auto calc=MoleculeCalculation::Prepare(setup()).TakeValue(); (void)calc->Converge();
     ASSERT_TRUE(calc->Result());
     calc->SaveState(path);
@@ -494,7 +494,7 @@ TEST(M_Calculation, ASymmetryBlockedStateIdentifiesItsBasisByItsShells)
     const auto shellKeys=[](bool symmetry)
     {
         const std::string path=StatePath(symmetry ? "h2o_salc_id.h5" : "h2o_ao_id.h5");
-        auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.imposeSymmetry=symmetry, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
+        auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::HF, .imposeSymmetry=symmetry, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
         EXPECT_TRUE(calc->Result());
         calc->SaveState(path);
         auto st=qchem::ReadState(path);
@@ -520,7 +520,7 @@ TEST(M_Calculation, WaterRestartAtMovedAtomsStartsNearItsAnswer)
 {
     const std::string path=StatePath("h2o_moved.h5");
     const Molecule water=qchem::StructureData::GetMolecule("H2O");
-    auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(water, {.molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
+    auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(water, {.model=Model::HF, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
     ASSERT_TRUE(calc->Result());
     calc->SaveState(path);
 
@@ -530,7 +530,7 @@ TEST(M_Calculation, WaterRestartAtMovedAtomsStartsNearItsAnswer)
     R[1]=R[1]+Vector3D<double>(0.0, 0.05, -0.04);   // one hydrogen, 0.064 bohr
     Molecule moved=water;   // the concrete geometry: a Molecule copies, and Molecule(const Structure&) is explicit (ruling 2026-11-23)
     moved.MoveSites(R);
-    const auto setupMoved=MoleculeSetup::Resolve(moved, {.molecule={.basis="dzvp"}});
+    const auto setupMoved=MoleculeSetup::Resolve(moved, {.model=Model::HF, .molecule={.basis="dzvp"}});
 
     std::vector<double> E;
     auto r=MoleculeCalculation::PrepareRestart(path, setupMoved, {},
@@ -562,7 +562,7 @@ TEST(M_Calculation, ASavedStateIsJudgedByClass)
 {
     const std::string path=StatePath("h2o_judged.h5");
     const Molecule water=qchem::StructureData::GetMolecule("H2O");
-    auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(water, {.molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
+    auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(water, {.model=Model::HF, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
     ASSERT_TRUE(calc->Result());
     calc->SaveState(path);
 
@@ -570,7 +570,7 @@ TEST(M_Calculation, ASavedStateIsJudgedByClass)
     ASSERT_TRUE(same) << same.Error().details;
     EXPECT_TRUE(same->empty()) << "the run that saved it judges it an exact resume";
 
-    auto otherBasis=MoleculeCalculation::Restart(path, MoleculeSetup::Resolve(water, {.molecule={.basis="dzvp2"}}));
+    auto otherBasis=MoleculeCalculation::Restart(path, MoleculeSetup::Resolve(water, {.model=Model::HF, .molecule={.basis="dzvp2"}}));
     ASSERT_FALSE(otherBasis);
     EXPECT_EQ(otherBasis.Error().why, qchem::RestartRefusal::Why::Mismatch);
     EXPECT_NE(otherBasis.Error().details.find("basis.name"), std::string::npos) << otherBasis.Error().details;

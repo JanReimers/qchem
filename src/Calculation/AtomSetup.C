@@ -21,7 +21,9 @@ export namespace qchem
 //! because the atom's density is spherical by construction; \c nRadial 0 = unstated: the run enters at 50 MHL points and climbs to eps.
 inline const qcMesh::MeshParams kAtomMeshDefault = {.radial = qcMesh::RadialKind::MHL, .nRadial = 0, .mhl_m = 3, .mhl_alpha = 2.0,
                                                     .angular = qcMesh::AngularKind::None, .angularDegree = 0, .beckeOrder = 2};
-//! THE ATOM'S VIEW of the options tree: \a asked with the atom's defaults filled (model HF, \c kAtomMeshDefault, ortho Auto) and what an
+//! The atom's DEFAULT MODEL (unstated \c RunOptions::model).  The deck writer reads it too, so a record reloads to the same run.
+inline constexpr Hamiltonian::Model kAtomDefaultModel = Hamiltonian::Model::HF;
+//! THE ATOM'S VIEW of the options tree: \a asked with the atom's defaults filled (\c kAtomDefaultModel, \c kAtomMeshDefault, ortho Auto) and what an
 //! atom does not consume REFUSED (policy ForeignOption): the molecule and solid blocks, Nelec / charge / multiplicity (the atom's Z and
 //! charge are its structure's, its spin from the configuration), pp / species (the atom block's pseudopotential + valence), the
 //! imposition, spins, orthoTol, label.  (\c saveStateTo is every kind's checkpoint, V-FACADE-PARITY P3.)

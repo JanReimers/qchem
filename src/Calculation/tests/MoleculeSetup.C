@@ -29,14 +29,14 @@ Molecule OneAtom(int Z)
 
 TEST(MoleculeSetup, AnOpenShellIsPromotedToPolarizedAndItsParityIsChecked)
 {
-    const auto s=MoleculeSetup::Resolve(OneAtom(7), {.multiplicity=4, .molecule={.basis="dzvp"}});
+    const auto s=MoleculeSetup::Resolve(OneAtom(7), {.multiplicity=4, .model=Model::HF, .molecule={.basis="dzvp"}});
     EXPECT_EQ(s->opts.spin, SpinGroup::Polarized);
     EXPECT_EQ(s->Ne, 7);
     EXPECT_FALSE(s->pp) << "no pp named: all-electron";
-    const auto refused=MoleculeSetup::Admit(OneAtom(7), {.multiplicity=3, .molecule={.basis="dzvp"}});
+    const auto refused=MoleculeSetup::Admit(OneAtom(7), {.multiplicity=3, .model=Model::HF, .molecule={.basis="dzvp"}});
     ASSERT_FALSE(refused) << "a triplet of 7 electrons";
     EXPECT_EQ(refused.Error().policy, "SpinMultiplicity");
-    EXPECT_THROW((void)MoleculeSetup::Resolve(OneAtom(7), {.multiplicity=3, .molecule={.basis="dzvp"}}), std::invalid_argument) << "the code door throws it";
+    EXPECT_THROW((void)MoleculeSetup::Resolve(OneAtom(7), {.multiplicity=3, .model=Model::HF, .molecule={.basis="dzvp"}}), std::invalid_argument) << "the code door throws it";
 }
 
 TEST(MoleculeSetup, APseudopotentialSetGivesTheValenceCountAndTheValenceStructure)
@@ -102,7 +102,7 @@ TEST(MoleculeSetup, ABasisWithoutAnElementIsRefusedAtResolveNamingTheBasesThatCo
 {
     try
     {
-        (void)MoleculeSetup::Resolve(OneAtom(6), {.molecule={.basis="sipp"}});
+        (void)MoleculeSetup::Resolve(OneAtom(6), {.model=Model::HF, .molecule={.basis="sipp"}});
         FAIL() << "sipp has no carbon: the setup must refuse it before anything is built";
     }
     catch (const std::invalid_argument& e)
@@ -118,7 +118,7 @@ TEST(MoleculeSetup, ABasisWithoutAnElementIsRefusedAtResolveNamingTheBasesThatCo
 // at Admit.
 TEST(MoleculeSetup, AnAcceleratorAMoleculeCannotRunIsRefusedAtResolve)
 {
-    const auto refused=MoleculeSetup::Admit(OneAtom(2), {.accelerator=SCFAccelerators::Type::Null, .molecule={.basis="dzvp"}});
+    const auto refused=MoleculeSetup::Admit(OneAtom(2), {.model=Model::HF, .accelerator=SCFAccelerators::Type::Null, .molecule={.basis="dzvp"}});
     ASSERT_FALSE(refused);
     EXPECT_EQ(refused.Error().policy, "AcceleratorType");
     EXPECT_NE(refused.Error().reason.find("Null"), std::string::npos) << refused.Error().reason;
@@ -222,7 +222,7 @@ TEST(MoleculeSetup, ACoulombFitFileTheRunCannotUseIsRefusedByName)
         {{.model=Model::LDA,  .exactExchange=1.5,  .molecule={.basis="dzvp"}}, "Hybrid", 8},
         {{.model=Model::HF,   .exactExchange=0.25, .molecule={.basis="dzvp"}}, "Hybrid", 8},
         {{.model=Model::PADE, .exactExchange=0.25, .molecule={.basis="dzvp"}}, "Hybrid", 8},
-        {{.model=Model::PBE,  .exactExchange=0.25, .molecule={.basis="dzvp"}}, "Hybrid", 8},
+        {{.model=Model::PBE0, .exactExchange=0.3,  .molecule={.basis="dzvp"}}, "Hybrid", 8},   // PBE0's a is its own 0.25
     };
     for (const Case& c : cases)
     {
@@ -230,6 +230,20 @@ TEST(MoleculeSetup, ACoulombFitFileTheRunCannotUseIsRefusedByName)
         ASSERT_FALSE(r) << c.policy;
         EXPECT_EQ(r.Error().policy, c.policy);
     }
+}
+
+// PBE0 carries its own a (ModelToXC: 0.25): Resolve writes it into xc.exactExchange, so the ERI4 policy and the Hamiltonian read ONE a; a
+// stated a that agrees is admitted.  A GGA with a stated a is a GGA hybrid of the user's own making (the refusal that stood before PBE0).
+TEST(MoleculeSetup, PBE0ResolvesItsOwnExactExchangeAndAGGAAdmitsAStatedOne)
+{
+    const auto pbe0=MoleculeSetup::Resolve(OneAtom(8), {.model=Model::PBE0, .molecule={.basis="dzvp"}});
+    ASSERT_TRUE(pbe0->opts.exactExchange.has_value());
+    EXPECT_EQ(*pbe0->opts.exactExchange, 0.25);
+    EXPECT_TRUE(MoleculeSetup::Admit(OneAtom(8), {.model=Model::PBE0, .exactExchange=0.25, .molecule={.basis="dzvp"}}));
+    const auto pbeHybrid=MoleculeSetup::Resolve(OneAtom(8), {.model=Model::PBE, .exactExchange=0.4, .molecule={.basis="dzvp"}});
+    EXPECT_EQ(*pbeHybrid->opts.exactExchange, 0.4);
+    EXPECT_FALSE(MoleculeSetup::Resolve(OneAtom(8), {.model=Model::PBE, .molecule={.basis="dzvp"}})->opts.exactExchange.value_or(0.0)!=0.0)
+        << "plain PBE is not a hybrid";
 }
 
 // RI-J HF (V-HAM-COMPOSE step 2): HF's J is the exact four-centre one unless a Gaussian fit is stated (the fit, a file or a fit axis); then

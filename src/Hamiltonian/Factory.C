@@ -37,7 +37,7 @@ export namespace qchem::Hamiltonian
     //! PADE (2026-11-12, user ruling on the OpenWork PADE row, option a): the Goedecker-Teter-Hutter Padé LDA (libxc
     //! LDA_XC_TETER93, id 20; CP2K's XC_FUNCTIONAL PADE), the functional every GTH-PADE pseudopotential was fitted with.  A run
     //! STATES it; LDA (Dirac + VWN5) stays the default, and a PP fitted with another functional than the run's is a WARN AND RUN.
-    enum class Model {E1,HF,DE1,DHF, Xalpha,LDA,PADE, PBE,PBEsol,BLYP};
+    enum class Model {E1,HF,DE1,DHF, Xalpha,LDA,PADE, PBE,PBEsol,BLYP, PBE0};   //!< PBE0: the GGA hybrid 0.25 K_HF + 0.75 E_x^PBE + E_c^PBE
     // (The Hamiltonian's polarization is qchem::SpinGroup -- the imposed spin subgroup, one currency for the
     //  Hamiltonian, the wave function and the density, V1.37.  The old Pol enum is gone.)
 
@@ -68,13 +68,13 @@ export namespace qchem::Hamiltonian
         int    libxcCorrId = 0;     //!< XC::LibXCGGA only: the correlation part's libxc id (0: none, e.g. an exchange-correlation id)
         //! THE HYBRID (V-HAM-COMPOSE step 3, lane S 2026-11-26): the fraction \f$a\f$ of exact (HF) exchange, \f$aK_{HF}+(1-a)E_x^{DFT}+E_c^{DFT}\f$
         //! through the mixer term.  0 = pure DFT (no mixer is built).  Needs a SEPARABLE exchange part to scale (Slater / Xalpha / a libxc
-        //! exchange id); the setup refuses a combined XC id, a GGA (not wired yet) and a non-molecule (policy Hybrid).
+        //! exchange id, LDA or GGA: PBE0 = PBE at a = 1/4); the setup refuses a combined XC id and a non-molecule (policy Hybrid).
         double exactExchange = 0.0;
         bool operator==(const XCFunctional&) const = default;
     };
 
     //! The DFT \a m as its functional (LDA -> DiracVWN, PADE -> libxc 20, Xalpha -> SlaterXalpha at \a xalpha, PBE -> libxc GGA {101,130},
-    //! PBEsol -> {116,133}, BLYP -> {106,131}).  THROWS for a non-DFT model.
+    //! PBEsol -> {116,133}, BLYP -> {106,131}, PBE0 -> PBE's ids at exactExchange 1/4).  THROWS for a non-DFT model.
     XCFunctional ModelToXC(Model m, double xalpha=2.0/3.0);
     //! Does the CHOICE \a xc name a GGA (a \c GGAFunctional, whose input TYPE carries \f$\sigma\f$)?  A question about the deck's
     //! choice, not about a functional object.  What the CLIENT does with it: the setup -- the factory side, the ONE run-time check --

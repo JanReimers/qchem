@@ -304,7 +304,7 @@ rmat_t FD_Polarizability(MoleculeCalculation& calc, double h)
 //! The FD kernel INSIDE the solver reproduces the analytic HF polarisability (and so PySCF's).
 TEST(ResponsePolarizability, HF_FD_Kernel_eqAnalytic)
 {
-    auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(*Water(), {.scf=tight, .molecule={.basis="dzvp"}})).TakeValue();
+    auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(*Water(), {.model=Model::HF, .scf=tight, .molecule={.basis="dzvp"}})).TakeValue();
     ASSERT_TRUE(calc->Converge());   // on the setup's tight scf
     auto analytic=calc->StaticPolarizability(dipoleMesh);
     ASSERT_TRUE(analytic.IsOk()) << analytic.Error().detail;

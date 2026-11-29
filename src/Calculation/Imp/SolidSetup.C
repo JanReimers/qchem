@@ -225,6 +225,10 @@ RunOptions SolidOptions(const RunOptions& asked)
     if (asked.solid.grid.eps!=def.solid.grid.eps)
         refuse("solid.grid.eps", "the grid's eps is the run's ONE accuracy target -- state `accuracy`");
     if (!o.model)  o.model=Hamiltonian::Model::LDA;
+    const bool modelIsAHybrid = Hamiltonian::IsDFT(*o.model) && Hamiltonian::ModelToXC(*o.model).exactExchange!=0.0;
+    if (modelIsAHybrid)
+        refuse("model "+Hamiltonian::Name(*o.model), "a hybrid's exact exchange is a molecule's (no periodic exact exchange) -- state its "
+                                                    "semilocal parent (PBE0 -> PBE)");
     if (!o.pp)     o.pp=std::string("gth-lda-valence");
     if (!o.xcMesh) o.xcMesh=qcMesh::XCMeshDefault();
     if (!o.ortho)  o.ortho=qchem::Cholesky;

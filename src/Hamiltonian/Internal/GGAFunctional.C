@@ -92,4 +92,36 @@ private:
     std::vector<std::shared_ptr<const GGAFunctional>> itsParts;
 };
 
+//! \brief \f$w\,f\f$: one GGA part at a FIXED weight, the GGA twin of \c ScaledExFunctional -- a GGA hybrid's \f$(1-a)E_x^{GGA}\f$ (PBE0:
+//! \f$0.75\,E_x^{PBE}\f$), so the weighted parts stay inside ONE composite (one gather).  Every output is \a w times the part's: \f$e\f$,
+//! \f$v_\rho\f$ and \f$v_\sigma\f$ are all linear in the weight.
+class ScaledGGAFunctional
+    : public virtual GGAFunctional
+{
+public:
+    //! THROWS on a null part (a user-reachable choice builds it: a throw, not an assert).
+    ScaledGGAFunctional(double w, std::shared_ptr<const GGAFunctional> part) : itsW(w), itsPart(std::move(part))
+    {
+        if (!itsPart) throw std::invalid_argument("ScaledGGAFunctional: no functional to scale");
+    }
+    //! The part's batch into a zeroed scratch record, then \a w times it into \a out (an Evaluate ACCUMULATES: \a out may already hold
+    //! the composite's other parts, so the part cannot write it directly).
+    virtual void Evaluate(const GGAInput& in, GGAOutput& out) const
+    {
+        GGAOutput mine(in);
+        itsPart->Evaluate(in, mine);
+        for (size_t g=0; g<in.size(); g++)
+        {
+            out.e  [g]+=itsW*mine.e  [g];
+            out.vUp[g]+=itsW*mine.vUp[g];  out.vDn[g]+=itsW*mine.vDn[g];
+            out.vsUU[g]+=itsW*mine.vsUU[g]; out.vsUD[g]+=itsW*mine.vsUD[g]; out.vsDD[g]+=itsW*mine.vsDD[g];
+        }
+    }
+    virtual std::ostream& Write(std::ostream& os) const {os << itsW << " x "; return itsPart->Write(os);}
+
+private:
+    double                               itsW;
+    std::shared_ptr<const GGAFunctional> itsPart;
+};
+
 } //namespace

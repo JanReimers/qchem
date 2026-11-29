@@ -50,7 +50,11 @@ using Hamiltonian::Model;          // {E1, HF, DE1, DHF}
 //! the run climbs the Becke ladder from the entry rung below (pin 31 rule 1).  Was \c CalcOptions::mesh's member default.
 inline const qcMesh::MeshParams kMolecularMeshDefault = {.radial = qcMesh::RadialKind::MHL, .nRadial = 0, .mhl_m = 3, .mhl_alpha = 2.0,
                                                          .angular = qcMesh::AngularKind::Lebedev, .angularDegree = 0, .beckeOrder = 2};
-//! THE MOLECULE'S VIEW of the options tree: \a asked with the molecule's defaults filled (model HF, all-electron, \c kMolecularMeshDefault)
+//! The molecule's DEFAULT MODEL (unstated \c RunOptions::model; policy DefaultModel): PBE0 (user ruling 2026-11, relayed by the
+//! controller: "molecules default to PBE0"; atoms keep HF, solids LDA -- a solid has no exact exchange).  Gated against PySCF before
+//! the flip (M_GGA.*_PBE0_PySCF, H2O and the O2 triplet to 1e-7).  The deck writer reads it too, so a record reloads to the same run.
+inline constexpr Hamiltonian::Model kMoleculeDefaultModel = Hamiltonian::Model::PBE0;
+//! THE MOLECULE'S VIEW of the options tree: \a asked with the molecule's defaults filled (\c kMoleculeDefaultModel, all-electron, \c kMolecularMeshDefault)
 //! and what a molecule does not consume REFUSED (policy ForeignOption): the `solid` block, Nelec / charge, ortho, spins, the top-level
 //! accelerator / recipe.
 RunOptions MoleculeOptions(const RunOptions& asked);

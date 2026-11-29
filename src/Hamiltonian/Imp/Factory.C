@@ -22,13 +22,15 @@ import qchem.Symmetry.Group;                             // the pre-flight asks 
 namespace qchem::Hamiltonian
 {
 
-    bool IsDFT(Model m) {return m==Model::Xalpha || m==Model::LDA || m==Model::PADE || m==Model::PBE || m==Model::PBEsol || m==Model::BLYP;}
+    bool IsDFT(Model m) {return m==Model::Xalpha || m==Model::LDA || m==Model::PADE || m==Model::PBE || m==Model::PBEsol || m==Model::BLYP || m==Model::PBE0;}
 
     //! libxc's id for the Goedecker-Teter-Hutter Padé LDA (LDA_XC_TETER93): CP2K's XC_FUNCTIONAL PADE, the GTH-PADE PPs' own.
     static constexpr int kLibxcPADE=20;
     //! The GGAs' libxc ids (xc_funcs.h): PBE = GGA_X_PBE 101 + GGA_C_PBE 130; PBEsol = GGA_X_PBE_SOL 116 + GGA_C_PBE_SOL 133;
     //! BLYP = GGA_X_B88 106 + GGA_C_LYP 131 -- the same pairs the GTH table's "fitted" names map to (LibxcIDsOfFitted).
     static constexpr int kLibxcPBEx=101, kLibxcPBEc=130, kLibxcPBEsolx=116, kLibxcPBEsolc=133, kLibxcB88=106, kLibxcLYP=131;
+    //! PBE0's exact-exchange fraction (Perdew, Ernzerhof & Burke, J. Chem. Phys. 105, 9982 (1996): a = 1/4 from fourth-order perturbation theory).
+    static constexpr double kPBE0ExactExchange=0.25;
 
     std::string Name(Model m)
     {
@@ -37,12 +39,13 @@ namespace qchem::Hamiltonian
             case Model::E1: return "E1"; case Model::HF: return "HF"; case Model::DE1: return "DE1"; case Model::DHF: return "DHF";
             case Model::Xalpha: return "Xalpha"; case Model::LDA: return "LDA"; case Model::PADE: return "PADE";
             case Model::PBE: return "PBE"; case Model::PBEsol: return "PBEsol"; case Model::BLYP: return "BLYP";
+            case Model::PBE0: return "PBE0";
         }
         throw std::logic_error("Hamiltonian::Name: a Model with no name");
     }
     std::optional<Model> ModelFromName(const std::string& n)
     {
-        for (Model m : {Model::E1, Model::HF, Model::DE1, Model::DHF, Model::Xalpha, Model::LDA, Model::PADE, Model::PBE, Model::PBEsol, Model::BLYP})
+        for (Model m : {Model::E1, Model::HF, Model::DE1, Model::DHF, Model::Xalpha, Model::LDA, Model::PADE, Model::PBE, Model::PBEsol, Model::BLYP, Model::PBE0})
             if (Name(m)==n) return m;
         return std::nullopt;
     }
@@ -54,6 +57,13 @@ namespace qchem::Hamiltonian
             case XC::DiracVWN:     return "LDA (Dirac + VWN5)";
             case XC::LibXC:        return xc.libxcId==kLibxcPADE ? "PADE (libxc LDA_XC_TETER93)" : "libxc LDA id "+std::to_string(xc.libxcId);
             case XC::LibXCGGA:
+                if (xc.exactExchange!=0.0)
+                {
+                    XCFunctional pure=xc; pure.exactExchange=0.0;
+                    if (xc.libxcId==kLibxcPBEx && xc.libxcCorrId==kLibxcPBEc && xc.exactExchange==kPBE0ExactExchange)
+                        return "PBE0 (0.25 K_HF + 0.75 libxc GGA_X_PBE + GGA_C_PBE)";
+                    return "hybrid "+std::to_string(xc.exactExchange)+" K_HF + "+Describe(pure);
+                }
                 if (xc.libxcId==kLibxcPBEx    && xc.libxcCorrId==kLibxcPBEc)    return "PBE (libxc GGA_X_PBE + GGA_C_PBE)";
                 if (xc.libxcId==kLibxcPBEsolx && xc.libxcCorrId==kLibxcPBEsolc) return "PBEsol (libxc GGA_X_PBE_SOL + GGA_C_PBE_SOL)";
                 if (xc.libxcId==kLibxcB88     && xc.libxcCorrId==kLibxcLYP)     return "BLYP (libxc GGA_X_B88 + GGA_C_LYP)";
@@ -291,6 +301,7 @@ namespace qchem::Hamiltonian
             case Model::PBE:
             case Model::PBEsol:
             case Model::BLYP:
+            case Model::PBE0:
                 NeedsResolver();
         }
         assert(false); return nullptr;
@@ -307,15 +318,26 @@ namespace qchem::Hamiltonian
             case Model::PBE:    return {.kind=XC::LibXCGGA, .libxcId=kLibxcPBEx,    .libxcCorrId=kLibxcPBEc};
             case Model::PBEsol: return {.kind=XC::LibXCGGA, .libxcId=kLibxcPBEsolx, .libxcCorrId=kLibxcPBEsolc};
             case Model::BLYP:   return {.kind=XC::LibXCGGA, .libxcId=kLibxcB88,     .libxcCorrId=kLibxcLYP};
+            //! PBE0 (Adamo & Barone 1999; Perdew, Ernzerhof & Burke 1996): a = 1/4, the PBE exchange's coefficient from the adiabatic
+            //! connection argument.  libxc's HYB_GGA_XC_PBEH is the same sum; ours is built from its parts so the 0.75 scales OUR exchange.
+            case Model::PBE0:   return {.kind=XC::LibXCGGA, .libxcId=kLibxcPBEx,    .libxcCorrId=kLibxcPBEc, .exactExchange=kPBE0ExactExchange};
             default: throw std::invalid_argument("Hamiltonian::ModelToXC: "+Name(m)+" is not a DFT model, so it has no functional");
         }
     }
 
     //! A GGA choice as its functional: one \c Libxc_GGA per part (THROWS for an id that is not a pure GGA), summed.  GGA stage 2's term
     //! factory takes it from here; until then only the query below asks it.
+    //! A GGA HYBRID (exactExchange a != 0) scales its EXCHANGE part by 1-a here (ScaledGGAFunctional, one composite, one gather); the
+    //! exact a*K is the term factory's mixer beside it.  An exchange-correlation id has no separable exchange to scale: THROWS (the
+    //! setup's policy Hybrid refuses it first; the factory checks again because the id is user-reachable).
     static std::shared_ptr<const GGAFunctional> MakeGGAFunctional(const XCFunctional& xc)
     {
-        std::vector<std::shared_ptr<const GGAFunctional>> parts{std::make_shared<Libxc_GGA>(xc.libxcId)};
+        auto x=std::make_shared<Libxc_GGA>(xc.libxcId);
+        if (xc.exactExchange!=0.0 && x->IsExchangeCorrelation())
+            throw std::invalid_argument("Hamiltonian::MakeGGAFunctional: "+Describe(xc)+": libxc id "+std::to_string(xc.libxcId)+" is a whole "
+                                        "exchange-correlation functional, with no separable exchange part for a hybrid's (1-a)");
+        std::vector<std::shared_ptr<const GGAFunctional>> parts{
+            xc.exactExchange==0.0 ? std::shared_ptr<const GGAFunctional>(x) : std::make_shared<ScaledGGAFunctional>(1.0-xc.exactExchange, x)};
         if (xc.libxcCorrId) parts.push_back(std::make_shared<Libxc_GGA>(xc.libxcCorrId));
         return std::make_shared<CompositeGGAFunctional>(std::move(parts));
     }
@@ -364,7 +386,7 @@ namespace qchem::Hamiltonian
         const double a=xc.exactExchange;
         std::vector<std::shared_ptr<ExFunctional>> parts=MakeXCParts(xc);
         const bool combinedXC = xc.kind==XC::LibXC && parts.size()==1;
-        if (combinedXC || xc.kind==XC::LibXCGGA)
+        if (combinedXC)
             throw std::logic_error("Hamiltonian::MakeXCChoice: "+Describe(xc)+" has no separable exchange part for a hybrid's (1-a) -- the setup "
                                    "should have refused it (policy Hybrid)");
         parts[0]=std::make_shared<ScaledExFunctional>(1.0-a, parts[0]);
@@ -372,8 +394,8 @@ namespace qchem::Hamiltonian
     }
     static XCChoice MakeXCChoice(const XCFunctional& xc)
     {
+        if (xc.kind==XC::LibXCGGA) return XCChoice{.gga=MakeGGAFunctional(xc), .exactExchange=xc.exactExchange};   // GGA stage 2; PBE0
         if (xc.exactExchange!=0.0) return XCChoice{.parts=HybridParts(xc), .exactExchange=xc.exactExchange};
-        if (xc.kind==XC::LibXCGGA) return XCChoice{.gga=MakeGGAFunctional(xc)};   // GGA stage 2
         return XCChoice{.parts=MakeXCParts(xc)};
     }
 
@@ -461,6 +483,10 @@ namespace qchem::Hamiltonian
                           ChargeDensity::LatticeSummedSet vxcAux)
     {
         RequireAdmitted(*st,fit.fit,xcMesh);
+        // A hybrid needs its a*K beside the (1-a)-scaled exchange; the periodic route has no exact exchange, so building the DFT side alone
+        // would be a SILENT substitution (0.75 E_x and nothing else).  The setup refuses it first (SolidOptions); this is the library's check.
+        if (xc.exactExchange!=0.0)
+            throw std::invalid_argument("Hamiltonian::Factory (solid): "+Describe(xc)+" is a hybrid, and there is no periodic exact exchange");
         if (xc.kind==XC::LibXCGGA)   // GGA stage 3: the periodic point route (the setup admitted it: policy GGARoute)
             return new Ham_PW_DFT(st, bs, coulombFit, numElectrons, meshMaker, symmetry, pp.Species(*st), pp.Functional(), xcMesh, fit, p, std::move(hubbard), {},
                                   std::move(vxcAux), MakeGGAFunctional(xc));
