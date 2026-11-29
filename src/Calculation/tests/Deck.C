@@ -285,7 +285,7 @@ TEST(Deck, TheStructureDecidesTheKindAndEachKindReadsItsOwnKeys)
     const deck::RunSpec m=read({{"structure","H2O"},{"basis",{{"data","dzvp"},{"engine","LibCint"}}},{"symmetryTol",1e-3}});
     EXPECT_EQ(m.opts.molecule.basis,"dzvp"); EXPECT_EQ(m.opts.molecule.engine,Engine::LibCint); EXPECT_EQ(m.opts.symmetryTol,1e-3);
     const json mj=deck::ToJson(m);
-    EXPECT_EQ(mj.at("model"),"HF") << "the molecule's record writes ITS default model";
+    EXPECT_EQ(mj.at("model"),"PBE0") << "the molecule's record writes ITS default model";
     EXPECT_EQ(mj.at("pp"),"") << "...and all-electron";
     for (const char* k : {"solid","kmesh","Nelec","charge","ortho","orthoTol","spins","atom"}) EXPECT_FALSE(mj.contains(k)) << k << ": a molecule refuses it, so its record never writes it";
     EXPECT_EQ(deck::ToJson(read(mj)), mj) << "the molecule's record reloads to itself";

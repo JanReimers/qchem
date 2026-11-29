@@ -353,13 +353,13 @@ TEST(CalculationFacade, AStatedBasisFileIsItsContentsAndASavedStateRefusesAnEdit
 
     mine->SaveState(state.string());
     auto judged=[&](const RunOptions& o){ return MoleculeCalculation::Prepare(MoleculeSetup::Resolve(GetMolecule("H2O"), o)).TakeValue()->JudgeState(state.string()); };
-    const auto same=judged({.molecule={.basis="dzvp", .basisFile=copy.string()}});
+    const auto same=judged({.model=Model::HF, .molecule={.basis="dzvp", .basisFile=copy.string()}});
     ASSERT_TRUE(same) << same.Error().details;
     EXPECT_TRUE(same->empty()) << "the same file: an exact resume";
-    const auto ed=judged({.molecule={.basis="dzvp", .basisFile=edited.string()}});
+    const auto ed=judged({.model=Model::HF, .molecule={.basis="dzvp", .basisFile=edited.string()}});
     ASSERT_FALSE(ed) << "an edited file passed as the same basis";
     EXPECT_NE(ed.Error().details.find("basis.fileChecksum"), std::string::npos) << ed.Error().details;
-    const auto shipped=judged({.molecule={.basis="dzvp"}});
+    const auto shipped=judged({.model=Model::HF, .molecule={.basis="dzvp"}});
     ASSERT_FALSE(shipped) << "a state made on a stated file restarted a run on the shipped name";
     EXPECT_NE(shipped.Error().details.find("basis.fileChecksum"), std::string::npos) << shipped.Error().details;
     fs::remove_all(dir);
