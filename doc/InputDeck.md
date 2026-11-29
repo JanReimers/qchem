@@ -58,7 +58,7 @@ forces Polarized.  An AFM crystal states `"spin": "Polarized", "multiplicity": 1
   // "structure": {"name":"NiO_mine", "lattice":{"vectors_bohr":[[a1],[a2],[a3]]}, "atoms":[{"el":"Ni","frac":[0,0,0]}, ...]},
   "kmesh": [2,2,2],
   "basis": { "data": "VALENCE_LOWQ_VA",   // a BasisSetData name: SIPP_SR, VALENCE_LOWQ_{SR,SR2,SPH,VA,VB}, DZVP, ...
-             "file": "/path/x.bsd",         // OVERRIDE: a .bsd path used instead of the file "data" names (no registry entry, no rebuild); `--set basis.file=...`
+             "file": "x.bsd",               // OVERRIDE: a .bsd used instead of the file "data" names (no registry entry, no rebuild); `--set basis.file=...`.  A bare name is a shipped BasisSetData file; a relative path resolves beside the deck, then from the repo root; an ABSOLUTE path into the repo (or any checkout's BasisSetData/) is REFUSED with its portable spelling (2026-11-28: a deck must run on any machine)
              "angular": "spherical",      // "cartesian" (default) | "spherical": the spherical lattice view (contaminant-free d/f); refused with VALENCE_LOWQ_SR on a transition-metal cell; the old bool "spherical": true still reads (2026-11-12)
              "trim": [{"Z":28,"l":0,"alpha":0.06}],   // a STATED shell trim (exclusive with autoTrim)
              "autoTrim": true },           // the pin-22 vet-stage trim at orthoTol (needs it > 0; orthoTol alone never trims)
@@ -128,7 +128,7 @@ forces Polarized.  An AFM crystal states `"spin": "Polarized", "multiplicity": 1
     "diis":   {"nProj":8, "engageBelowFD":0.1, "svTol":1e-9, "svTolRel":1e-4},
     "gdm":    {"engageBelowFD":1.0, "trust":0.1, "trustBackoff":0.25, "trustMin":1e-4, "pcFloor":0.1, "aufbauTol":0.0, "aufbauMaxRepicks":8},
     "ladder": {"gdm":{...same keys, trust 0.5...}, "eThresh":1e-8, "stall":5, "floor":1e-8, "switchAt":1e-6, "signal":"EnergyChange|Error"} },
-  "state":   { "save": "auto", "restartFrom": "NiO_AFM2.r003" },       // CK-1: auto = <outDir>/states/<stem>.h5; restartFrom = a revision stem (lineage) or a path; runs the FINAL stage only
+  "state":   { "save": "auto", "restartFrom": "NiO_AFM2.r003" },       // CK-1: auto = <outDir>/states/<stem>.h5; a bare NAME (no '/', no .h5) = <outDir>/states/<name>.h5 for save and restartFrom alike (restartFrom's revision stem keeps its lineage); anything else is a path; runs the FINAL stage only.  A shipped deck names its states, never an absolute path: run it with `--out $(scripts/rundir qchem6 <Material>)`
   "postSCF": [                            // post-convergence actions on the converged calculation, IN ORDER; each reports itself; results go in the revision
     {"estimateHubbardU": {}},                                            // ACBN0 (U,J) from the last iterate
     {"hubbardLoop": {"maxOuter":8, "tolU_eV":1e-3}},                     // ACBN0 outer loop
