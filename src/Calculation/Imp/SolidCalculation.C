@@ -255,6 +255,9 @@ struct SolidCalculation::Imp
     SCFAccelerators::Type                       stageAccel = SCFAccelerators::Type::DIIS;  //!< the CURRENT stage's, RESOLVED (banner, [F,D])
     SCFAccelerators::Type                       stageAccelAsked = SCFAccelerators::Type::Auto;  //!< ...as ASKED: what an FD/U-loop stage re-resolves
     std::optional<RestartSummary>               restartedFrom;          //!< what PrepareRestart did (RestartedFrom), empty otherwise
+    //! The D \c PrepareRestart restored (after the judge's carry), kept for a fixed-D audit BEFORE the first iteration (\c ToleranceAudit):
+    //! no wave function exists yet to snapshot.  Read only by \c FixedD; empty for a fresh run.
+    std::optional<SavedState>                   restoredD;
     SCFRecipe                                   stageRecipe = SCFRecipe::Auto;  //!< the CURRENT stage's recipe, as asked (qchem.SCFRecipe)
     double                                      stageKT = 0.0;  //!< the CURRENT stage's kT, as built (a schedule's stage 0 runs on it only at this kT)
     bool                                        stageIterated = false;  //!< the current stage's graph has iterated (a schedule's stage 0 then rebuilds)
@@ -1759,6 +1762,7 @@ SolidCalculation::PrepareRestartAs(const std::string& path, std::shared_ptr<cons
     if (!cd) return refuse(cd.Error());
     const bool exact=judged->exact;
     c->itsImp->restartedFrom=*judged;
+    c->itsImp->restoredD=state;
     c->BuildRun(cd.TakeValue(), params, accel, recipe, /*restored*/true, exact, adopt);
     // The restored stage's accelerator is BUILT (BuildRun consumed the GDM-rung start); later stages on this calculation start as asked.
     c->itsImp->accOpts.ladderStartOnGDM=c->itsImp->setup->accParams.ladderStartOnGDM;
@@ -2637,6 +2641,26 @@ Outcome<SolidCalculation::GridAuditResult, ResourceRefusal> SolidCalculation::XC
     return O::Ok(CompareAtFixedD(itsImp->setup->opts.solid.tolerances, rvec3_t(0,0,0), name, &reference));
 }
 
+Outcome<SolidCalculation::GridAuditResult, ResourceRefusal>
+SolidCalculation::ToleranceAudit(const BasisSet::Gaussian::GPWTolerances& reference, const std::string& name) const
+{
+    using O=Outcome<GridAuditResult, ResourceRefusal>;
+    if (itsImp->setup->planeWave) throw std::invalid_argument("SolidCalculation::ToleranceAudit: a plane-wave run has no GPW evaluator to re-tolerance");
+    qchem::report::Timed timed("postSCF: tolerance audit (reference Hamiltonian + term matrices)");
+    if (auto r=AdmitReference(SizeReference(name, reference, 1.0, nullptr), "tolerance audit", kAuditEscape))
+        return O::Fail(std::move(*r));
+    return O::Ok(CompareAtFixedD(reference, rvec3_t(0,0,0), name));
+}
+
+SavedState SolidCalculation::FixedD() const
+{
+    const SpinGroup g = itsImp->setup->Polarized() ? SpinGroup::Polarized : SpinGroup::UnPolarized;
+    const bool iterated = itsImp->scf && itsImp->scf->GetIterationCount()>0;   // a built stage's wave function holds no orbitals before its first step
+    if (const auto* wf=iterated ? itsImp->scf->GetWaveFunction() : nullptr) return SnapshotState(*itsImp->bs, *wf);
+    if (itsImp->restoredD) return WithOverlaps(*itsImp->restoredD, SolidStateBlocks(*itsImp->bs, g));
+    throw std::logic_error("SolidCalculation: no D yet (a fixed-D audit runs on the last iterate, or on a state PrepareRestart restored)");
+}
+
 Outcome<SolidCalculation::GridAuditResult, ResourceRefusal> SolidCalculation::EggBox(const rvec3_t& shift) const
 {
     using O=Outcome<GridAuditResult, ResourceRefusal>;
@@ -2818,8 +2842,6 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const BasisS
     const SolidSetup&       S    = *itsImp->setup;
     const RunOptions& opts = S.opts;
     const bool eggBox = norm(shift)>0.0;
-    const auto* wf=itsImp->scf ? itsImp->scf->GetWaveFunction() : nullptr;
-    if (!wf) throw std::logic_error("SolidCalculation: no wave function yet (the audits run on a converged D)");
     const SpinGroup g = S.Polarized() ? SpinGroup::Polarized : SpinGroup::UnPolarized;
     // The grid-audit verdicts of each side's rasters, ASKED of the basis that owns them (V-REPORT-WRITEONLY: never read back out of the
     // run report): the run's own here, the reference's once its V_long has run below (both are printed, so the predicted alias of
@@ -2833,7 +2855,7 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const BasisS
     const rpt::json verdicts=verdictsOf(*itsImp->ladder);
     rpt::json refVerdicts=rpt::json::object();
 
-    const SavedState st=SnapshotState(*itsImp->bs, *wf);
+    const SavedState st=FixedD();
     std::unique_ptr<BasisSet::Complex_BS> bsRef;
     qchem::Hamiltonian::CoulombFitSlot<dcmplx> coulombFitRef;   // the reference basis's own Coulomb fit (S2b): not the run's, a different basis
     std::shared_ptr<const BasisSet::Gaussian::GpwRasterLadder> ladderRef;
@@ -2847,6 +2869,16 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const BasisS
     // The reference's GEOMETRY: the run's, or every atom translated rigidly by `shift` (the egg-box), its molecular basis remade from
     // the frozen recipe there (as SolidSession builds a moved point).  Held to the end: the reference basis and Hamiltonian borrow them.
     std::optional<Lattice_3D> latShifted;
+    // The molecular basis is BUILT with its pair-loop tolerances (GaussianBasisRecipe::Make binds them; the GPW evaluator only checks),
+    // so a reference that moves one of them (the fixed-D probe's every-pair routing, its tighter collocation floor) needs its own basis
+    // remade from the frozen recipe at the reference's tolerances -- the same remake the egg-box does at moved atoms.
+    const BasisSet::Gaussian::GPWTolerances& runTol=opts.solid.tolerances;
+    const bool referencePairLoopDiffers = raster.screenEps!=runTol.screenEps || raster.fieldSharp!=runTol.fieldSharp
+                                       || raster.relCutoff!=runTol.relCutoff || raster.densityEps!=runTol.densityEps
+                                       || raster.relCutoffSafety!=runTol.relCutoffSafety || raster.pairRoutingEps!=runTol.pairRoutingEps;
+    if ((eggBox || referencePairLoopDiffers) && !S.recipe)
+        throw std::invalid_argument("SolidCalculation: the reference '"+referenceName+"' needs its molecular basis remade (moved atoms or other "
+                                    "pair-loop tolerances), and this run's basis was pre-built, not made from a GaussianBasisRecipe");
     std::shared_ptr<const BasisSet::Real_BS> molRef=itsImp->mol;
     if (eggBox)
     {
@@ -2854,10 +2886,15 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const BasisS
         std::vector<rvec3_t> Rs; for (const Site& s : cellR.Sites()) Rs.push_back(s.R+shift);
         cellR.MoveSites(Rs);
         latShifted.emplace(cellR, S.lattice.GetLimits());
-        molRef=S.recipe->Make(*latShifted->GetStructure(), *S.pp);
     }
     const Lattice_3D& latRef = eggBox ? *latShifted : *itsImp->lat;
     const auto        stRef  = eggBox ? latShifted->GetStructure() : itsImp->st;
+    if (eggBox || referencePairLoopDiffers)
+    {
+        GaussianBasisRecipe recipeRef=*S.recipe;
+        recipeRef.tolerances=raster;
+        molRef=recipeRef.Make(*stRef, *S.pp);
+    }
     {
         namespace L3 = BasisSet::Lattice;
         // The density ball: the run's, or ballScale x it -- on the knob that sets it (an auto ball is cutoffFactor x alpha_max).

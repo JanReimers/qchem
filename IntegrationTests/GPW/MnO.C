@@ -44,6 +44,7 @@ import qchem.BasisSet.Gaussian.Lattice.SphericalLatticeView;  // MakeSphericalLa
 import qchem.Outcome;                           // Outcome<Converged,SCFFailure> -- the facade's result
 import qchem.SolidCalculation;                    // the NAMED periodic facade (Step 4 3/3)
 import qchem.Deck;                            // deck::Run -- the AFM arm below is run FROM A DECK (D-ENV step 6d.3)
+import qchem.Tests.FixedD;                       // the fixed-D probe (IntegrationTests/GPW/FixedD.C): a vendored state checked with no SCF
 import qchem.Tests.Panel;                        // the convergence PANEL's deck runner (doc/SCFRobustnessPlan.md §4)
 import qchem.Tests.GPW_Harness;                   // THE HARNESS (IntegrationTests/GPW/Harness.C): Materials cells, gates, recipes, the XC probes
 import qchem.Materials;                           // Materials::Get -- the cells come from src/Structure/Data/materials.json (row MD)
@@ -925,4 +926,62 @@ TEST(GPW_MnO, Γ_Uni_Shub_Pol_Smear_Kerker_Pulay_eqBecke_Long)
     }
     EXPECT_GT(std::fabs(mu[0]), 4.0) << "the d^5 moment, not a cancelled pair";
     EXPECT_NEAR(mu[0], -mu[1], kMnOPairTol) << "AFM-II: the imposed Shubnikov group holds the pair opposite (to the partition's eps)";
+}
+
+
+// ============================ THE SHORT FIXED-D STATE (lane A 2026-11-29; controller ruling, option C; doc/OpenWork.md §3 "Tier escapes") ============================
+// CLAIM (the twin): at the vendored converged D of MnO AFM-II k222 on the UNIFORM XC mesh, the SCF's first iterate holds its banked E and
+// [F,D], and the pair routing agrees with every pair on the finest level to its calibration (IntegrationTests/GPW/FixedD.C says why).
+// Why this cell: the escapes of 2026-11 (the absolute pair routing 4cb017f0, the k-fold's D-aware screen 3c973a2b8) moved TMO anchors at
+// k222 and only the panel saw them, because their states sit on the Becke mesh, whose Phi tables make a SETUP cost minutes (NiO k222: 280 s,
+// OpenWork §4).  The same chemistry on the uniform mesh -- Mn 3d and semicore, the O 2p, a magnetic d shell, eight k-blocks -- costs seconds
+// of setup.  THE MODEL: the site-partition deck's (above), LOWQ_SR, imposed Shubnikov, kT 5e-3, k222, grids stated (accuracy 0: no pilot).
+// THE OWNER, GPW_MnO.k222_Uni_Shub_Pol_Smear_Kerker_Pulay_Anchor_Long (periodic tier), writes the state; refresh it only by the cp it prints.
+namespace
+{
+const char* kMnOUniState="MnO_AFM2_k222_Uni_SR";
+nlohmann::json MnOUniK222Deck()
+{
+    nlohmann::json deck=MnOSitePartitionDeck(true);
+    deck["kmesh"]={2,2,2};
+    deck["scf"]["minDeltaRhoPerElectron"]=1e-8;   // max|dD| 1e-8: the state is a fixed point to well inside the twin's gates
+    return deck;
+}
+} // namespace
+
+TEST(GPW_MnO, k222_Uni_Shub_Pol_Smear_Kerker_Pulay_Anchor_Long)   // ~3.5 min serial, 17 iterations: the periodic tier (it owns the vendored state)
+{
+    nlohmann::json deck=MnOUniK222Deck();
+    const std::string written=qchem::panel::RefreshPath(kMnOUniState);
+    deck["state"]={{"save",written}};
+    qchem::deck::RunSpec spec; qchem::deck::FromJson(deck, spec);
+    const qchem::report::Run run("MnO_k222_uniform_cold");
+    auto calc=qchem::deck::Build(spec);
+    ASSERT_TRUE(calc);
+    ASSERT_TRUE(bool(calc->Converge(qchem::deck::ScheduleToRun(spec))));
+    auto R=calc->Result();
+    ASSERT_TRUE(R) << Why(R);
+    EXPECT_NEAR(R->TotalCharge(), 26.0, 1e-6);
+    // Banked 2026-11-29 (lane A, serial, max|dD| 1e-8): -61.3325920728.  A move is re-judged by pin 10 on the twin's own routes (every
+    // pair on the finest level, the tighter collocation floor), never refreshed.
+    EXPECT_NEAR(R->Energy(), -61.3325920728, 1e-7) << "the cold k222 uniform anchor";
+    qchem::panel::PrintRefresh(kMnOUniState, written);
+    // THE ROUTES at the converged D (the twin's pins leave them here): measured 2026-11-29 routing dE -5.5e-9, screening dE -6.4e-7.
+    // The screen is ungated: it has no stated energy bound, and per-block collocation reads 4.5e-8 against the same floor (OpenWork §3
+    // "Tier escapes"), so it is printed for the pin-10 re-judge.
+    const auto routes=qchem::fixedD::AuditRoutes(*calc);
+    EXPECT_LT(std::fabs(routes.routingΔE), qchem::fixedD::kRoutingDelivered) << "the pair routing against every pair on the finest level";
+}
+
+TEST(GPW_MnO, k222_Uni_Shub_Pol_Smear_Saved_FixedDHoldsItsAnchor)
+{
+    nlohmann::json deck=MnOUniK222Deck();
+    deck["state"]={{"restartFrom",qchem::panel::VendoredState(kMnOUniState)}};
+    // The twin's deck IS the owner's: an exact restore, no stated difference.  PINS ONLY (withRoutes false): each route rebuilds a
+    // Hamiltonian (~30 s here), and the owner audits both at its converged D.  RED ON REVERT, measured 2026-11-29: the relative pair rule
+    // (4cb017f0 reverted) moves E1 -170 uHa; the per-block collocation instead of the k-fold (3c973a2b8) +0.67 uHa.
+    const auto p=qchem::fixedD::MeasureDeck(deck, {}, /*withRoutes*/false);
+    EXPECT_NEAR(p.E1, -61.3325920728, 1e-8) << "the first iterate's energy at the vendored D";
+    // [F,D] 5.0224e-8 measured (the state's max|dD| 1e-8 convergence); a weak detector beside E1 (the routing revert moved it 0.07%).
+    EXPECT_NEAR(p.FD1, 5.022352e-8, 1e-3*5.022352e-8) << "the first iterate's [F,D] at the vendored D";
 }

@@ -290,6 +290,9 @@ set(QCHEM_PERIODIC
     "GPW_NaF.k222_RelaxesToCP2KsCell_Long"                                  # cold NaF relaxation (2.4 h, 4 threads); twin: GPW_NaF.k222_CP2KsCellIsStationary_Long (one point)
     "GPW_NaF.k222_CP2KsCellIsStationary_Long"                               # NOT a cheap twin: ONE point is 2328 s alone (OpenWork §4, the Becke force), past 3600 s beside two others
     "GPW_Si.k333_RelaxesToCP2KsCell_Long"                                   # cold Si relaxation on the DEFAULT accuracy (33 min, the pilot); twin: GPW_Si.k333_CP2KsCellIsStationary_Long
+    "GPW_MnO.k222_Uni_Shub_Pol_Smear_Kerker_Pulay_Anchor_Long"             # cold owner of decks/states/MnO_AFM2_k222_Uni_SR.h5 (~3.5 min); twin: GPW_MnO.k222_Uni_Shub_Pol_Smear_Saved_FixedDHoldsItsAnchor (short)
+    "GPW_MnO2.Γ_U_Shub_Pol_Smear_Saved_FixedDHoldsItsAnchor_Long"          # fixed-D probe of a panel state (~6 min): with the panel, the tier of grid / routing / screen landings (controller 2026-11-29)
+    "GPW_NiO.k222_Pol_Smear_Saved_FixedDHoldsItsAnchor_Long"               # same, NiO k222 (~15 min: the Becke Phi tables, OpenWork §4); short twin: GPW_MnO.k222_Uni_..._FixedDHoldsItsAnchor
     "GPW_AlN.k222_CP2KsCellIsStationary_Long"                               # NOT a cheap twin: ONE point on stated grids is 3205 s on 4 threads (lane B 2026-11-22), 89% of the long TIMEOUT; no cold k222 gate (OpenWork §3 AlN row)
 )
 # A case on BOTH lists runs once, in a known-red PERIODIC tier (labels long;periodic;knownRed, the periodic TIMEOUT): the periodic and the

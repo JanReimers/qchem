@@ -5,6 +5,7 @@
 // a vendored pilot-sized state restored onto other grids, so the density MOVES.  An EXACT resume of the same state converges in 1
 // iteration under either recipe (measured 2026-11-13), so it cannot tell them apart and is not the gate.
 #include "gtest/gtest.h"
+#include <cmath>
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -15,6 +16,7 @@ import qchem.Deck;          // deck::Build / deck::ScheduleToRun (the observer s
 import qchem.SCFCap;        // IterationBudget
 import qchem.SCFIterator;   // IterationRow (the first-iterate probe)
 import qchem.SolidCalculation;
+import qchem.Tests.FixedD;  // fixedD::Measure: the energy at a vendored D and its independent routes, no SCF (tier escapes)
 import qchem.Reporting;
 
 // Vendored state decks/states/NiO_AFM2_k222_MagneticInsulator.h5: saved by ~/Code/qchem6-runs/NiO/laneA_qr_cold.json (MagneticInsulator
@@ -62,4 +64,23 @@ TEST(GPW_NiO, k222_Pol_Smear_Kerker_Pulay_Null_Saved_RestoresOnItsOwnHistory_Pan
     ASSERT_EQ(mu.size(), 4u) << "one Becke basin per site (Ni, Ni, O, O)";
     EXPECT_NEAR(mu[0],  1.376, 0.01) << "AFM-II survives the restore";
     EXPECT_NEAR(mu[1], -1.376, 0.01);
+}
+
+// THE FIXED-D TWIN of the warm restore above (lane A 2026-11-29, doc/OpenWork.md §3 "Tier escapes"): the vendored state restored onto the
+// same deck's grids and NOT iterated -- the restore's first iterate, in the SHORT tier.  Two November changes moved this deck's panel
+// numbers and only the panel saw them: the k-fold collocation's D-aware screen on |P(R)| (3c973a2b8, +1.28 uHa) and the absolute pair
+// routing (4cb017f0).  At this D each moves the energy, so the pin goes red here; the routing and screening routes beside it are pin 10's
+// independent routes for the re-judge.
+TEST(GPW_NiO, k222_Pol_Smear_Saved_FixedDHoldsItsAnchor_Long)   // ~15 min serial: 280 s of Becke Phi tables per Hamiltonian (OpenWork §4)
+{
+    const auto p=qchem::fixedD::MeasureDeck(qchem::panel::LoadDeck("NiO_k222_MagneticInsulator_WarmRestore.json"),
+        // the deck restores WARM by design (its panel twin's claim): the producer ran the pilot (accuracy 1e-5, its sized rasters, ball
+        // x4) before pairRoutingEps was recorded; the deck states its grids and no target.  Each stated, so any OTHER difference refuses.
+        {"grids.cutoffFactor", "grids.raster", "gpw.accuracyEps", "gpw.pairRoutingEps", "gpw.relFieldSharp", "gpw.vlocRasterX"});
+    EXPECT_NEAR(p.E1, -106.3510376504, 1e-8) << "the first iterate's energy at the vendored D";
+    // [F,D] measured 3.0553e-5 (2026-11-29, serial): a WARM restore onto other grids, so F at the saved D is off its fixed point by that.
+    // Gate 1e-3 relative: roundoff in F is ~1e-13, a rule change worth 1e-7 Ha moves [F,D] by ~1e-8 -- inside 3e-8, so the E1 pin is the sharper one.
+    EXPECT_NEAR(p.FD1, 3.0553e-5, 1e-3*3.0553e-5) << "the first iterate's [F,D] at the vendored D";
+    ASSERT_TRUE(p.routes);
+    EXPECT_LT(std::fabs(p.routes->routingΔE), qchem::fixedD::kRoutingDelivered) << "the pair routing against every pair on the finest level";
 }

@@ -550,6 +550,20 @@ SavedState SnapshotState(const std::vector<StateBlock>& blocks, const std::strin
     return st;
 }
 
+SavedState WithOverlaps(SavedState st, const std::vector<StateBlock>& blocks)
+{
+    if (st.blocks.size()!=blocks.size())
+        throw std::logic_error("WithOverlaps: "+std::to_string(st.blocks.size())+" saved blocks for "+std::to_string(blocks.size())+" basis blocks");
+    for (size_t b=0;b<blocks.size();b++)
+    {
+        if (st.blocks[b].D.rows()!=blocks[b].n())
+            throw std::logic_error("WithOverlaps: saved block "+std::to_string(b)+" is "+std::to_string(st.blocks[b].D.rows())
+                                   +" functions, the basis block "+std::to_string(blocks[b].n()));
+        st.blocks[b].S=BlockOverlap(blocks[b]);
+    }
+    return st;
+}
+
 void CarryToMovedAtoms(SavedState& carry, const std::vector<StateBlock>& blocks)
 {
     if (blocks.size()!=carry.blocks.size())

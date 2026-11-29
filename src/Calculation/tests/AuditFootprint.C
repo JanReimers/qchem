@@ -3,6 +3,9 @@
 // preflight, before any SCF; a postSCF audit).
 #include <gtest/gtest.h>
 #include <cmath>
+#include <filesystem>
+#include <fstream>
+#include <unistd.h>    // getpid: a per-PROCESS mock tree (ctest runs each case as its own process, in parallel)
 #include <functional>
 #include <string>
 #include <vector>
@@ -136,6 +139,95 @@ TEST(AuditFootprint, TheMemoryAvailableNamesItsSource)
     EXPECT_GT(r.ownBytes, 0.0) << r.ownSource;
     EXPECT_GT(r.limit.bytes, r.ownBytes) << r.limit.source;
     EXPECT_GT(r.Fixed(), 0.0);
+}
+
+namespace
+{
+//! A MOCKED proc + cgroup v2 tree under a per-process temp dir: /proc/self/cgroup names \a scope, /proc/self/status holds \a ownKB of
+//! RssAnon, and each entry of \a files is written under the cgroup mount (path relative to it, text).  Removed with the object.
+struct MockTree
+{
+    std::filesystem::path root;
+    MemorySources src;
+    MockTree(const std::string& scope, double ownKB, const std::vector<std::pair<std::string,std::string>>& files)
+        : root(std::filesystem::temp_directory_path()/("qchem_memmock_"+std::to_string(getpid())))
+    {
+        std::filesystem::remove_all(root);
+        src.proc=(root/"proc").string(); src.cgroup=(root/"cg").string();
+        Put("proc/self/cgroup", "0::"+scope+"\n");
+        Put("proc/self/status", "Name:\tUTCalculation\nRssAnon:\t"+std::to_string(long(ownKB))+" kB\nRssFile:\t  500000 kB\nRssShmem:\t       0 kB\n");
+        Put("proc/meminfo", "MemTotal:       14000000 kB\nMemAvailable:    6000000 kB\n");
+        for (const auto& [f, text] : files) Put("cg"+f, text);
+    }
+    ~MockTree() {std::filesystem::remove_all(root);}
+    void Put(const std::string& rel, const std::string& text)
+    {
+        const std::filesystem::path p=root/rel;
+        std::filesystem::create_directories(p.parent_path());
+        std::ofstream(p) << text;
+    }
+};
+}
+
+// THE TWO RESOURCE-CHECK DEFECTS OF 0ed6e0df0, through the WALK and the ARITHMETIC over a mocked scope (the parsers alone were tested;
+// the files' combination was not, and both defects lived there).  Lane H's panel, 2026-11-26: a 9G memsafe scope whose memory.current
+// was mostly the page cache of its own logs read "0.00 GB is available" and REFUSED NaF k222 relax, a 0.40 GB reference.
+//   defect 1: memory.current counted the page cache as used (the live figure read 0.1 GB here, not 7.2);
+//   defect 2: the refusal read that LIVE figure, not the fixed limit less the run's own memory.
+TEST(AuditFootprint, AMockedScopeFullOfPageCacheReadsItsLimitLessItsOwnMemory)
+{
+    const std::string scope="/user.slice/memsafe-1.scope";
+    const MockTree t(scope, 1000000.0, {   // RssAnon 1 000 000 kB = 1.024e9 bytes (a whole kB count, as the kernel writes it)
+        {"/user.slice/memory.max",              "max\n"},
+        {scope+"/memory.high",                  "9000000000\n"},
+        {scope+"/memory.current",               "8900000000\n"},
+        {scope+"/memory.stat",                  "anon 1700000000\nfile 7200000000\nactive_file 100000000\ninactive_file 7000000000\n"
+                                                "slab_reclaimable 100000000\nslab_unreclaimable 5000000\n"}});
+    const AvailableMemory live=QueryAvailableMemory(t.src);
+    EXPECT_DOUBLE_EQ(live.bytes, 9.0e9-(8.9e9-7.1e9)) << "defect 1: the page cache is reclaimable, not used -- " << live.source;
+    EXPECT_NE(live.source.find("memory.high"), std::string::npos) << live.source;
+    EXPECT_NE(live.source.find(scope), std::string::npos)         << "the nearest limit is the scope's own: " << live.source;
+    const MemoryBudget limit=QueryMemoryBudget(t.src);
+    EXPECT_DOUBLE_EQ(limit.bytes, 9.0e9) << limit.source;
+    const ResourceRoom room=QueryResourceRoom(t.src);
+    EXPECT_DOUBLE_EQ(room.ownBytes, 1.024e9) << "RssAnon + RssShmem: RssFile is page cache -- " << room.ownSource;
+    EXPECT_DOUBLE_EQ(room.Fixed(), 9.0e9-1.024e9) << "defect 2: the refusal's room is the limit less the run's own memory";
+    const double GB=1.0e9;
+    AuditFootprint naf; naf.estimate=0.40*GB; naf.cal={.eta=1.0, .kappa=0.0, .bandLow=0.8, .bandHigh=1.5};
+    EXPECT_EQ(Judge(naf, room), FootprintVerdict::Fits) << "lane H's NaF k222 relax reference fits this scope";
+}
+
+// The same scope with its neighbours' memory in it (no page cache to reclaim): the live figure falls to 0.1 GB, and that WARNS; it never
+// refuses a reference the fixed room holds.  And the walk: a scope with no limit of its own reads its parent's; no memory.stat counts the
+// whole of memory.current, and the source says so.
+TEST(AuditFootprint, AMockedScopeFullOfNeighboursWarnsAndTheWalkFindsTheNearestLimit)
+{
+    const std::string scope="/user.slice/memsafe-2.scope";
+    {
+        const MockTree t(scope, 1.0e9/1024.0, {
+            {scope+"/memory.high",    "9000000000\n"},
+            {scope+"/memory.current", "8900000000\n"},
+            {scope+"/memory.stat",    "anon 8900000000\nfile 0\ninactive_file 0\nslab_reclaimable 0\n"}});
+        const ResourceRoom room=QueryResourceRoom(t.src);
+        EXPECT_NEAR(room.live.bytes, 0.1e9, 1.0) << room.live.source;
+        AuditFootprint f; f.estimate=0.40e9; f.cal={.eta=1.0, .kappa=0.0, .bandLow=0.8, .bandHigh=1.5};
+        EXPECT_EQ(Judge(f, room), FootprintVerdict::Warn) << "a scope full of neighbours warns; the fixed room (8 GB) holds it";
+    }
+    {
+        const MockTree t(scope, 1.0e9/1024.0, {
+            {"/user.slice/memory.max",  "12000000000\n"},
+            {"/user.slice/memory.current", "3000000000\n"},
+            {scope+"/memory.current",   "1000000000\n"}});
+        const AvailableMemory live=QueryAvailableMemory(t.src);
+        EXPECT_DOUBLE_EQ(live.bytes, 12.0e9-3.0e9) << "the parent's limit against the PARENT's usage -- " << live.source;
+        EXPECT_NE(live.source.find("no memory.stat"), std::string::npos) << live.source;
+        EXPECT_DOUBLE_EQ(QueryMemoryBudget(t.src).bytes, 12.0e9);
+    }
+    {
+        const MockTree t(scope, 1.0e9/1024.0, {});
+        EXPECT_EQ(QueryAvailableMemory(t.src).source, "MemAvailable (/proc/meminfo)") << "no limit anywhere up the tree";
+        EXPECT_DOUBLE_EQ(QueryMemoryBudget(t.src).bytes, 14000000.0*1024.0);
+    }
 }
 
 namespace

@@ -492,6 +492,14 @@ public:
     //! term -- the gate of an atom-centred mesh, which the egg-box cannot see (the mesh moves with the atoms).  The pilot's nested Becke
     //! ladder is this comparison against \c qcMesh::BeckeAngularRungAbove and \c BeckeRadialRungAbove; a test gates a settled mesh against a rung of its own choosing.
     Outcome<GridAuditResult, ResourceRefusal> XCMeshAudit(const qcMesh::MeshParams& reference) const;   //!< refused on resources as \c GridAudit
+    //! \brief THE TOLERANCE AUDIT (lane A 2026-11-29, the tier-escape gates; controller, from the user: "can a short test capture it?"): the
+    //! run against the SAME rasters, ball and XC mesh with the GPW evaluator's tolerances replaced by \a reference, at the same D, term by
+    //! term -- one independent route per tolerance a change can move a number through: every pair on the finest level (\c pairRoutingEps
+    //! 1e-300) against the pair routing, a tighter collocation floor (\c densityEps) against the D-aware screen.  \a name names the
+    //! reference in the report.  THE D: the last iterate's when the run has iterated, else -- straight after \c PrepareRestart -- the
+    //! RESTORED D, so a saved state is probed at its own density with NO SCF iteration (the short tier's fixed-D gates; doc/OpenWork.md
+    //! §3 "Tier escapes").  THROWS on a plane-wave run, or before any D (a \c Prepare that has not iterated).
+    Outcome<GridAuditResult, ResourceRefusal> ToleranceAudit(const BasisSet::Gaussian::GPWTolerances& reference, const std::string& name) const;   //!< refused on resources as \c GridAudit
     //! \brief The SELF-CONSISTENT channel response at q = 0 over the run's Hubbard manifolds
     //! (doc/LinearResponsePlan.md stage R2): \f$(1-\mathcal R_0\mathcal K)\,\delta D=\mathcal R_0V_J\f$ with the
     //! Hamiltonian's ANALYTIC kernel (Hartree + ALDA f_xc; +U frozen or at U = 0 answers zero, H4), linearised
@@ -735,6 +743,9 @@ private:
     GridAuditResult CompareAtFixedD(const BasisSet::Gaussian::GPWTolerances& raster, const rvec3_t& shift, const std::string& reference,
                                     const qcMesh::MeshParams* xcMesh=nullptr, double ballScale=1.0,
                                     std::vector<hmat_t<dcmplx>>* xcΔH=nullptr) const;
+    //! The D every fixed-D audit compares at, with each block's overlap on the run's basis: the last iterate's (its wave function), else
+    //! the D \c PrepareRestart restored.  THROWS when the run has neither.
+    SavedState FixedD() const;
     //! The reference tolerances of a grid audit: every raster demand at what the run's raster DELIVERS plus \a margin.
     BasisSet::Gaussian::GPWTolerances ReferenceRasters(double margin) const;
     //! \brief What a \c CompareAtFixedD reference on (\a raster, \a ballScale, \a xcMesh) will build, in sizes known BEFORE building it:
