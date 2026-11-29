@@ -130,7 +130,7 @@ RESOLVED 2026-10-21: `SolidCalculation::Restart` enters the Ladder at its GDM ru
 - An SCF test is a POINT in a product space and is named as one:
     `TEST(<Basis>_<Material>, <k>_[<Grid>_][<Fit>_][<Model>_][<Sym>_][<Spin>_][<Occ>_][<Reservoir>_][<Machinery>_][<Ansatz>_][<Seed>_]<Claim>)`
     — axis tokens in the fixed axis order, the facade's DEFAULTS elided (so "no tokens" = what a user gets),
-    k always named (`Γ` spelled `Γ`, `k222` lower-case; `<Model>` = `U` for DFT+U, default LDA, added 2026-09-20), ONE claim per test (`CP2K` | `Anchor` | `eq<Token>`
+    k always named (`Γ` spelled `Γ`, `k222` lower-case; `<Model>` = the kind's default when elided: a molecule PBE0, an atom HF, a solid LDA; `U` for DFT+U (added 2026-09-20; molecular default PBE0 2026-11-29; molecular and atom SCF tests ENTER the grammar as `<Basis>_<Molecule>` / `<Basis>_<Atom>`, user 2026-11-29: "the a naming convention is very useful.  Especially with 2x10^3 tests."), ONE claim per test (`CP2K` | `Anchor` | `eq<Token>`
     for a twin | a verb).  `scripts/testgrid` renders the grid from the binaries and CHECKS the grammar; a
     name that does not parse is a naming defect.  Files: `IntegrationTests/<Basis>/<Material>.C`.  Unit tests
     under `src/<lib>/tests` keep class-named suites; the grammar is for SCF tests only.
