@@ -9,7 +9,7 @@
 import qchem;   // <-- the umbrella, nothing else
 using namespace qchem;
 
-TEST(M_Umbrella, FrontDoorViaUmbrella)
+TEST(DZVP_H2O, HF_ConvergesThroughTheUmbrellaImport)
 {
     // Molecule / Atom / Vector3D  (qchem.Structure + qchem.Types, re-exported)
     Molecule water;
