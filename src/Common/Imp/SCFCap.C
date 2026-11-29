@@ -19,14 +19,33 @@ SCFCapHook& Hook() {static SCFCapHook h; return h;}
 thread_local int g_bounded=0;   //!< live BoundedSCF scopes on this thread (the SCF and its test share the thread)
 thread_local IterationBudget* g_budget=nullptr;   //!< the innermost live IterationBudget on this thread
 thread_local int g_audit=0;   //!< live AuditSCF scopes on this thread
+thread_local ExpectedCapHits* g_expected=nullptr;   //!< the innermost live ExpectedCapHits scope on this thread (RAII, like g_budget)
 } // namespace
 
 void SetSCFCapHook(SCFCapHook hook) {Hook()=std::move(hook);}
 
-void ReportSCFCapHit(const std::string& what)
+void ReportSCFCapHit(const SCFCapHit& hit)
 {
-    if (g_bounded>0 || !Hook()) return;
-    Hook()(what);
+    if (g_bounded>0) return;
+    if (g_expected)
+    {
+        std::cout << "[known red] cap hit recorded: " << hit.what << std::endl;
+        g_expected->itsHits.push_back(hit);
+        return;
+    }
+    if (Hook()) Hook()(hit.what);
+}
+
+ExpectedCapHits::ExpectedCapHits(const char* what) : itsOuter(g_expected)
+{
+    assert(what && *what && "ExpectedCapHits: name the known-red case");
+    std::cout << "[known red] " << (what ? what : "") << std::endl;
+    g_expected=this;
+}
+ExpectedCapHits::~ExpectedCapHits()
+{
+    assert(g_expected==this && "ExpectedCapHits: scopes must nest");
+    g_expected=itsOuter;
 }
 
 void ReportSCFStopped(const std::string& what)

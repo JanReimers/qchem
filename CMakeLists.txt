@@ -252,35 +252,26 @@ include(GoogleTest)
 #      effect), so it is labelled `long;periodic` and runs with the panel: `ctest -L "panel|periodic"`.  The routine long tier
 #      is `ctest -j3 -L long -LE "panel|periodic"`.
 #      Its TIMEOUT is 14400 (the panel's 4 h): the cold NaF relaxation takes 8659 s alone on 4 threads, rutile 3320 s (lane B 2026-11-21).
-#      A panel case that FAILS today (an open tracker row) is listed in QCHEM_PANEL_RED below, with its row: it runs every time and PASSES only while gtest reports it failed -- the WILL_FAIL semantics (CLAUDE.md), but
-#      as a PASS_REGULAR_EXPRESSION on gtest's own "[  FAILED  ] 1 test", so a red case whose filter matched nothing, or that
-#      crashed, is red too (bare WILL_FAIL would invert "no tests were run" into a pass).  When one is fixed it goes red: remove
-#      it from the list and close its row.
-#      ⚠ A RED CASE PASSES ON AN ASSERTION FAILURE, NEVER ON A THROW (lane B 2026-11-09): both red tiers also carry
-#      FAIL_REGULAR_EXPRESSION "C++ exception with description" (ctest's FAIL regex wins over PASS), so a case that throws for an
-#      unrelated reason -- a deck refusal, a rotted setup -- reads Failed, not Passed.  Earned by GPW_MnO's ordering gate: disabled
-#      since 2026-10-04, it had rotted (R2.5 made it state siteSpins) and threw in 43 ms, which the PASS regex alone read as Passed.
-set(QCHEM_PANEL_RED
-    "GPW_Na2Box.Γ_Pol_Null_Linear_SpinSeed_Converges_Panel"                # OpenWork §3 "Na₂ polarized singlet won't converge from AFM seed"
-    "GPW_MnOBox.Γ_M6_GDM_Converges_Panel_Long"                # OpenWork §3 "GDM crawls at a near-degenerate frontier"
-    "GPW_MnO2.Γ_U_Shub_Pol_Smear_Kerker_Pulay_Converges_Panel_Long" # OpenWork §3 "Kerker+Pulay overshoots β-MnO₂'s U = 1 eV basin"
-    "GPW_MnO2.Γ_U_Shub_Pol_Smear_Kerker_ConvergesAtU2eV_Panel_Long"     # same row: control U = 2 eV limit-cycles under plain Kerker
+#   6. THE NIGHTLY TIER: KNOWN RED (user rulings 2026-11-08 and 2026-11-29: "Yes, specific asserts and move to nightly").  A case that FAILS
+#      today for a reason an open OpenWork §3 row names, and whose gate must NOT be loosened -- a panel case or any other -- is listed in
+#      QCHEM_NIGHTLY with its row.  EACH ONE ASSERTS ITS OWN KNOWN FAILURE: its gate is evaluated as stated, the test expects it to FAIL,
+#      and then asserts the failure is the known one, by the known amounts (which cap the SCF stops at and its residuals there, through a
+#      qchem::ExpectedCapHits scope; a moment; an energy offset inside a stated band).  So it is an ORDINARY test: it passes only on that
+#      exact failure, and a fix, a different failure, a throw or an assert is red.  (The old red tiers passed on ANY "[  FAILED  ] 1 test",
+#      so a new failure inside one read green: the defect the 2026-11-29 ruling closes.)  When one goes red because it is FIXED, its
+#      message says so: take it off this list, restore the plain gate, and close the row.
+#      Labels `long;nightly;knownRed`, TIMEOUT 14400: OUT of the landing sweep (`-LE long`) and of the panel (`-L "panel|periodic"`);
+#      `scripts/nightly` runs them with the long tier (`-L long -LE "panel|periodic"`), and `ctest -L nightly` lists them.
+#      A case also on QCHEM_PERIODIC is taken off the periodic tier: the nightly tier is where it runs.
+set(QCHEM_NIGHTLY
+    "GPW_Na2Box.Γ_Pol_Null_Linear_SpinSeed_Converges_Panel"                  # OpenWork §3 "Na₂ polarized singlet won't converge from AFM seed"
+    "GPW_MnOBox.Γ_M6_GDM_Converges_Panel_Long"                               # OpenWork §3 "GDM crawls at a near-degenerate frontier"
+    "GPW_MnO2.Γ_U_Shub_Pol_Smear_Kerker_Pulay_Converges_Panel_Long"          # OpenWork §3 "Kerker+Pulay overshoots β-MnO₂'s U = 1 eV basin"
+    "GPW_MnO2.Γ_U_Shub_Pol_Smear_Kerker_ConvergesAtU2eV_Panel_Long"          # same row: control U = 2 eV limit-cycles under plain Kerker
     "ResponsePolarizability.GPW_Si_Γ_Pol_OneSpinAlpha_KeepsZeroMoment_Panel" # OpenWork §3 "Polarized Γ Si JUMPS" (panel #10)
+    "GPW_TiO2.k222_CP2KsCellIsStationary_Long"                               # OpenWork §3 "TiO2 k222 energy vs CP2K is MESH-limited on the stated (40,29) Becke mesh": E -142 uHa, stationarity passes
+    "GPW_TiO2.k222_RelaxesToCP2KsCell_Long"                                  # the same row (controller ruling 2026-11-28): u +2.6e-4 and E -163 uHa off CP2K on the stated mesh, routing converged
 )
-#   6. KNOWN RED (user ruling 2026-11-08, CLAUDE.md DISABLED_/WILL_FAIL rule): a NON-panel case that fails today for a reason an
-#      open OpenWork §3 row names, and whose gate must NOT be loosened, is listed in QCHEM_KNOWN_RED with its row.  It runs in its
-#      own tier as the panel-red cases do (PASSES only on gtest's "[  FAILED  ] 1 test", never on a throw), label `knownRed` (a `_Long` one also `long`): `ctest -L knownRed`
-#      lists them.  A sweep report lists them separately with their reason.  When one goes red (fixed), remove it and close the row.
-set(QCHEM_KNOWN_RED
-    "GPW_TiO2.k222_CP2KsCellIsStationary_Long"                 # OpenWork §3 "TiO2 k222 energy vs CP2K is MESH-limited on the stated (40,29) Becke mesh": the ENERGY line fails (-142 uHa), stationarity passes
-    "GPW_TiO2.k222_RelaxesToCP2KsCell_Long"                    # the same row (controller ruling 2026-11-28): u +2.6e-4 and E -163 uHa off CP2K on the stated mesh, routing converged; also PERIODIC
-)
-list(JOIN QCHEM_KNOWN_RED ":" _qchemKnownRed)
-set(_qchemKnownRedFast ${QCHEM_KNOWN_RED})        # a _Long known-red case keeps the long label and timeout
-list(FILTER _qchemKnownRedFast EXCLUDE REGEX "_Long$")
-set(_qchemKnownRedLong ${QCHEM_KNOWN_RED})
-list(FILTER _qchemKnownRedLong INCLUDE REGEX "_Long$")
-list(JOIN _qchemKnownRedFast ":" _qchemKnownRedFast)
 set(QCHEM_PERIODIC
     "GPW_MnO.Γ_U_Shub_Pol_Smear_CP2K_Long"                                   # twin: GPW_MnO.Γ_U_Shub_Pol_Smear_Saved_CP2K_Long (vendored states)
     "GPW_MnO.k222_Shub_Pol_Smear_CP2K_Long"                                  # cold k-mesh oracle (~2 h serial); twin: GPW_Mn2Box.k211_Becke_Pol_Smear_EqualsItsSupercellAtGamma_Long (the k-phase identity)
@@ -292,27 +283,10 @@ set(QCHEM_PERIODIC
     "GPW_Si.k333_RelaxesToCP2KsCell_Long"                                   # cold Si relaxation on the DEFAULT accuracy (33 min, the pilot); twin: GPW_Si.k333_CP2KsCellIsStationary_Long
     "GPW_AlN.k222_CP2KsCellIsStationary_Long"                               # NOT a cheap twin: ONE point on stated grids is 3205 s on 4 threads (lane B 2026-11-22), 89% of the long TIMEOUT; no cold k222 gate (OpenWork §3 AlN row)
 )
-# A case on BOTH lists runs once, in a known-red PERIODIC tier (labels long;periodic;knownRed, the periodic TIMEOUT): the periodic and the
-# long known-red tiers exclude it, so it is never discovered twice.
 set(_qchemPeriodicOnly ${QCHEM_PERIODIC})
-set(_qchemKnownRedPeriodicBoth "")
-foreach(_t IN LISTS QCHEM_KNOWN_RED)
-    if("${_t}" IN_LIST QCHEM_PERIODIC)
-        list(APPEND _qchemKnownRedPeriodicBoth "${_t}")
-        list(REMOVE_ITEM _qchemKnownRedLong "${_t}")
-        list(REMOVE_ITEM _qchemPeriodicOnly "${_t}")
-    endif()
-endforeach()
-list(JOIN _qchemKnownRedLong ":" _qchemKnownRedLong)
+list(REMOVE_ITEM _qchemPeriodicOnly ${QCHEM_NIGHTLY})
 list(JOIN _qchemPeriodicOnly ":" _qchemPeriodic)
-list(JOIN _qchemKnownRedPeriodicBoth ":" _qchemKnownRedPeriodic)
-list(JOIN QCHEM_PANEL_RED ":" _qchemPanelRed)
-set(_qchemPanelRedFast ${QCHEM_PANEL_RED})
-list(FILTER _qchemPanelRedFast EXCLUDE REGEX "_Panel_Long$")
-set(_qchemPanelRedLong ${QCHEM_PANEL_RED})
-list(FILTER _qchemPanelRedLong INCLUDE REGEX "_Panel_Long$")
-list(JOIN _qchemPanelRedFast ":" _qchemPanelRedFast)
-list(JOIN _qchemPanelRedLong ":" _qchemPanelRedLong)
+list(JOIN QCHEM_NIGHTLY ":" _qchemNightly)
 # RUN CONTROL AT A ctest TIMEOUT (ITMain only; user 2026-11-25: "for ctest runs it would be useful to be able to control ITMain ... we don't
 # need it for the UT* tests").  By default ctest KILLS a timed-out case (SIGKILL: nothing can save); with these properties it sends SIGTERM,
 # waits the grace, then kills.  ITMain's main maps SIGTERM to save-and-stop at the next SCF iteration's end (qchem.FrontEnd.RunControl):
@@ -329,11 +303,11 @@ function(qchem_discover_tests target)
         set(_sig TIMEOUT_SIGNAL_NAME SIGTERM TIMEOUT_SIGNAL_GRACE_PERIOD ${QCHEM_ITMAIN_TIMEOUT_GRACE})
     endif()
     gtest_discover_tests(${target}
-        TEST_FILTER -*_Long:*_Panel:${_qchemKnownRed}
+        TEST_FILTER -*_Long:*_Panel:${_qchemNightly}
         DISCOVERY_EXTRA_ARGS --gtest_output=
         PROPERTIES FAIL_REGULAR_EXPRESSION "no tests were run" ${_sig})
     gtest_discover_tests(${target}
-        TEST_FILTER *_Long-*_Panel_Long:${_qchemPeriodic}:${_qchemKnownRed}
+        TEST_FILTER *_Long-*_Panel_Long:${_qchemPeriodic}:${_qchemNightly}
         DISCOVERY_EXTRA_ARGS --gtest_output=
         PROPERTIES FAIL_REGULAR_EXPRESSION "no tests were run" LABELS long TIMEOUT 3600 ${_sig})
     gtest_discover_tests(${target}
@@ -341,39 +315,17 @@ function(qchem_discover_tests target)
         DISCOVERY_EXTRA_ARGS --gtest_output=
         PROPERTIES FAIL_REGULAR_EXPRESSION "no tests were run" LABELS "long\;periodic" TIMEOUT 14400 ${_sig})
     gtest_discover_tests(${target}
-        TEST_FILTER *_Panel-${_qchemPanelRed}
+        TEST_FILTER *_Panel-${_qchemNightly}
         DISCOVERY_EXTRA_ARGS --gtest_output=
         PROPERTIES FAIL_REGULAR_EXPRESSION "no tests were run" LABELS panel ${_sig})
     gtest_discover_tests(${target}
-        TEST_FILTER *_Panel_Long-${_qchemPanelRed}
+        TEST_FILTER *_Panel_Long-${_qchemNightly}
         DISCOVERY_EXTRA_ARGS --gtest_output=
         PROPERTIES FAIL_REGULAR_EXPRESSION "no tests were run" LABELS "long\;panel" TIMEOUT 14400 ${_sig})
-    gtest_discover_tests(${target}
-        TEST_FILTER ${_qchemPanelRedFast}
+    gtest_discover_tests(${target}   # item 6, the nightly tier: ordinary tests, each asserting its own known failure
+        TEST_FILTER ${_qchemNightly}
         DISCOVERY_EXTRA_ARGS --gtest_output=
-        PROPERTIES PASS_REGULAR_EXPRESSION "\\[  FAILED  \\] 1 test" FAIL_REGULAR_EXPRESSION "C\\+\\+ exception with description" LABELS "panel\;panelRed" ${_sig})
-    gtest_discover_tests(${target}
-        TEST_FILTER ${_qchemPanelRedLong}
-        DISCOVERY_EXTRA_ARGS --gtest_output=
-        PROPERTIES PASS_REGULAR_EXPRESSION "\\[  FAILED  \\] 1 test" FAIL_REGULAR_EXPRESSION "C\\+\\+ exception with description" LABELS "long\;panel\;panelRed" TIMEOUT 14400 ${_sig})
-    if(NOT "${_qchemKnownRedFast}" STREQUAL "")   # an EMPTY filter would discover every test as known-red
-        gtest_discover_tests(${target}
-            TEST_FILTER ${_qchemKnownRedFast}
-            DISCOVERY_EXTRA_ARGS --gtest_output=
-            PROPERTIES PASS_REGULAR_EXPRESSION "\\[  FAILED  \\] 1 test" FAIL_REGULAR_EXPRESSION "C\\+\\+ exception with description" LABELS knownRed)
-    endif()
-    if(NOT "${_qchemKnownRedPeriodic}" STREQUAL "")
-        gtest_discover_tests(${target}
-            TEST_FILTER ${_qchemKnownRedPeriodic}
-            DISCOVERY_EXTRA_ARGS --gtest_output=
-            PROPERTIES PASS_REGULAR_EXPRESSION "\\[  FAILED  \\] 1 test" FAIL_REGULAR_EXPRESSION "C\\+\\+ exception with description" LABELS "long\;periodic\;knownRed" TIMEOUT 14400 ${_sig})
-    endif()
-    if(NOT "${_qchemKnownRedLong}" STREQUAL "")
-        gtest_discover_tests(${target}
-            TEST_FILTER ${_qchemKnownRedLong}
-            DISCOVERY_EXTRA_ARGS --gtest_output=
-            PROPERTIES PASS_REGULAR_EXPRESSION "\\[  FAILED  \\] 1 test" FAIL_REGULAR_EXPRESSION "C\\+\\+ exception with description" LABELS "long\;knownRed" TIMEOUT 3600)
-    endif()
+        PROPERTIES FAIL_REGULAR_EXPRESSION "no tests were run" LABELS "long\;nightly\;knownRed" TIMEOUT 14400 ${_sig})
 endfunction()
 # THE SOURCE DEPENDENCIES: one pin table (cmake/Dependencies.cmake, doc/SharedDependenciesPlan.md); submodules/ is no longer read (step 3 deletes it).
 include(${PROJECT_SOURCE_DIR}/cmake/Dependencies.cmake)

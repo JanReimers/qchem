@@ -805,8 +805,14 @@ TEST(GPW_Na2Box, Γ_Uni_Shub_Pol_OrderLostThrows)
 // 144 Ry -30.34790 (the old provisional target) is GRID-LIMITED (doc/Records/CP2Kresults.md, Mn-O dimer box16, 2026-11-13).
 // MEASURED with the parabolic line minimum (1c3ec5b81) at the default PCFloor 0.1: A at iteration 16, then a crawl that never
 // leaves it in 60+; at PCFloor 1e-3, A at 16, out at ~60, B at ~100 (SCFRobustnessPlan B6(b) decides the floor on the whole panel).
+// KNOWN RED (root CMakeLists QCHEM_NIGHTLY, user ruling 2026-11-29 "Yes, specific asserts and move to nightly"): the gate below is the
+// claim as stated, never loosened, and this case asserts that it still FAILS AS KNOWN: GDM stops at its cap of 15 on state A (Mn 5.35),
+// ~7 mHa above B, its density still moving.  Measured on main 662b1164 / 7cc66bd3 / 9acca3c3 (panel, 4 threads), identical in all three:
+// drho/N 1.97e-3, [F,D] 3.44e-3, E -30.341605123, Mn 5.3473.  Converged (fixed) or failing any other way (another state, another
+// cap, a throw) is red.
 TEST(GPW_MnOBox, Γ_M6_GDM_Converges_Panel_Long)
 {
+    qchem::ExpectedCapHits red("OpenWork §3 \"GDM crawls at a near-degenerate frontier\": GDM stops at its cap on state A");
     const auto o=qchem::panel::Run(qchem::panel::LoadDeck("MnO_box16_GDM.json"), 15,
                                    "Mn-O dimer, kT 0, multiplicity 6, GDM (regime 2'; OpenWork §3 GDM crawls)");
     // The STATE first: a run that stops on A fails because it is in the wrong state, not merely because it is 7 mHa high.
@@ -817,10 +823,20 @@ TEST(GPW_MnOBox, Γ_M6_GDM_Converges_Panel_Long)
     ASSERT_TRUE(last->contains("scf") && (*last)["scf"].contains("siteMoments")) << "a Becke run reports its site moments";
     const auto& mu=(*last)["scf"]["siteMoments"]["mu"];
     ASSERT_EQ(mu.size(), 2u) << "one Becke basin per site (Mn, O)";
-    EXPECT_NEAR(mu[0].get<double>(), 4.948, 0.05) << "state B's Mn moment (state A, the slope GDM crawls on, has 5.35)";
-    ASSERT_TRUE(o.run.converged) << o.run.summary;
-    ASSERT_TRUE(o.run.energy);
-    EXPECT_NEAR(*o.run.energy, -30.34914696, 1e-4) << "state B (CP2K's state; the independent route is in the comment above)";
+    const double muMn=mu[0].get<double>();
+    // THE GATE, as stated: state B's Mn moment (state A, the slope GDM crawls on, has 5.35), converged, at state B's energy (CP2K's
+    // state; the independent route is in the comment above).
+    const bool gate=std::fabs(muMn-4.948)<=0.05 && o.run.converged && o.run.energy && std::fabs(*o.run.energy-(-30.34914696))<=1e-4;
+    EXPECT_FALSE(gate) << "FIXED: GDM reaches state B -- take this case off QCHEM_NIGHTLY, restore the plain gate and close the row";
+    // THE KNOWN FAILURE.
+    ASSERT_EQ(red.Hits().size(), 1u) << "known: the ONE SCF ends at its cap (" << o.run.summary << ")";
+    const qchem::SCFCapHit& h=red.Hits()[0];
+    EXPECT_EQ(h.nMaxIter, 15u)                     << "known: the cap is the budget, 15";
+    EXPECT_NEAR(muMn, 5.347, 0.03)                 << "known: stopped on state A (Mn 5.35), not B (4.948)";
+    EXPECT_NEAR(h.energy, -30.341605, 5e-4)        << "known: state A's slope, ~7.5 mHa above B";
+    EXPECT_NEAR(h.dRhoPerElectron, 1.97e-3, 1e-3)  << "known: the density still moving, ~2000x its gate 1e-6";
+    std::cout << "[known red] GPW_MnOBox.Γ_M6_GDM_Converges_Panel_Long: cap " << h.nMaxIter << ", Mn " << muMn << ", E "
+              << std::setprecision(10) << h.energy << std::setprecision(3) << ", drho/N " << h.dRhoPerElectron << ", [F,D] " << h.fd << std::endl;
 }
 
 // PANEL case 8, RED (OpenWork §3 "Na₂ polarized singlet won't converge from AFM seed at α=0.3"): the two-channel singlet of a
@@ -858,8 +874,22 @@ TEST(GPW_Na2Box, Γ_Pol_Null_Linear_SpinSeed_Converges_Panel)
     qchem::IterationBudget budget(38, "Na2 box, polarized singlet from the AFM seed, linear 0.3 (OpenWork §3 Na2 row)");
     qchem::RunOptions o=options(1, "Na2 AFM-seeded singlet, free");   // 1 = the EXPLICIT two-channel singlet
     o.spins={1,-1};                                                       // the +m/-m seed, stated
-    o.scf=par; auto calc=qchem::SolidCalculation::Prepare(SolidSetup::Resolve(lat, MakeBasisLowQ(*box.cell, BasisSetData::VALENCE_LOWQ_SR), o)).TakeValue(); (void)calc->Converge();
+    o.scf=par;
+    qchem::ExpectedCapHits red("OpenWork §3 \"Na₂ polarized singlet won't converge from AFM seed\": the staggered moment flips sign every iteration");
+    auto calc=qchem::SolidCalculation::Prepare(SolidSetup::Resolve(lat, MakeBasisLowQ(*box.cell, BasisSetData::VALENCE_LOWQ_SR), o)).TakeValue(); (void)calc->Converge();
     auto r=calc->Result();
-    ASSERT_TRUE(r) << Why(r);
-    EXPECT_NEAR(r->Energy(), Eunpol, 1e-6) << "a zeta = 0 singlet's polarized fixed point is its unpolarized one";
+    // THE GATE, as stated: the polarized run converges, and a zeta = 0 singlet's polarized fixed point is its unpolarized one.
+    const bool gate=bool(r) && std::fabs(r->Energy()-Eunpol)<=1e-6;
+    // KNOWN RED (root CMakeLists QCHEM_NIGHTLY, user ruling 2026-11-29 "Yes, specific asserts and move to nightly"): the polarized run
+    // ends at its cap of 38 in a period-2 cycle -- the staggered moment flips sign every iteration (+-0.035) -- with drho/N parked at
+    // ~2.4e-3 and the energy 3 uHa above the unpolarized twin's.  Measured on main 662b1164 / 7cc66bd3 / 9acca3c3 (panel, 4 threads),
+    // identical: drho/N 2.44e-3, E -0.3299810832 vs the twin's -0.3299841177.  Converged, or failing any other way, is red.
+    EXPECT_FALSE(gate) << "FIXED: the AFM-seeded singlet converges to the twin -- take this case off QCHEM_NIGHTLY, restore the plain gate and close the row";
+    ASSERT_EQ(red.Hits().size(), 1u) << "known: the polarized SCF ends at its cap (" << Why(r) << ")";
+    const qchem::SCFCapHit& h=red.Hits()[0];
+    EXPECT_EQ(h.nMaxIter, 38u)                     << "known: the cap, 38 (1.25x the twin's 30)";
+    EXPECT_NEAR(h.dRhoPerElectron, 2.44e-3, 1e-3)  << "known: drho/N parked at ~2.4e-3, ~2400x its gate";
+    EXPECT_NEAR(h.energy-Eunpol, 3.0e-6, 1.5e-6)   << "known: the energy a few uHa above the twin's (the density cycles, E is nearly flat)";
+    std::cout << "[known red] GPW_Na2Box.Γ_Pol_Null_Linear_SpinSeed_Converges_Panel: cap " << h.nMaxIter << ", drho/N " << h.dRhoPerElectron
+              << ", E - E_twin " << h.energy-Eunpol << std::endl;
 }

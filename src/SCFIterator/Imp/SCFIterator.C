@@ -849,7 +849,7 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
            << std::scientific << std::setprecision(2) << ChargeDensityChange << " (gate " << gate(ipar.MinΔρPerElectron) << "), [F,D] "
            << FD << " (gate " << gate(ipar.MinFD) << "), E " << std::setprecision(10) << E
            << " -- assert convergence with gates the run can meet, or wrap a deliberately bounded loop in qchem::BoundedSCF";
-        qchem::ReportSCFCapHit(os.str());
+        qchem::ReportSCFCapHit({ipar.NMaxIter, ChargeDensityChange, FD, E, os.str()});
     }
     size_t nprec=12,ndigits=log10(-eb["Een"])+1,w=1+ndigits+1+nprec;
     nprec-=ndigits;

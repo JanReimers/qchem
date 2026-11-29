@@ -6,6 +6,9 @@
 // vendored deck in decks/panel/ run COLD from IonicSAD, with its cap at the target budget: a red case fails fast.
 // Full tier (_Panel_Long): ~20 s/iteration at 8 threads.
 #include "gtest/gtest.h"
+#include <cmath>
+#include <iomanip>
+#include <iostream>
 #include <string>
 #include <nlohmann/json.hpp>
 
@@ -22,15 +25,27 @@ namespace {
 constexpr double kE_U1=-93.36595056;
 }
 
-// RED (QCHEM_PANEL_RED): Kerker+Pulay (history 8, alpha 0.45) from the seed reaches -93.3663 at drho 4.5e-4 and then runs away
+// RED: Kerker+Pulay (history 8, alpha 0.45) from the seed reaches -93.3663 at drho 4.5e-4 and then runs away
 // (E UP 0.1 Ha, repeatedly; `uscan/prefix_restartbug/control_U1a.pulay8.log`).  Target: U = 0 / 4.62 eV converge in 16-24.
+// KNOWN RED (root CMakeLists QCHEM_NIGHTLY, user ruling 2026-11-29 "Yes, specific asserts and move to nightly"): the gate below is the
+// claim as stated, never loosened, and this case asserts that it still FAILS AS KNOWN: the SCF ends at its cap of 40 RUN AWAY, its
+// last iterate ~83 mHa above the basin with drho/N ~4.5e-2.  Measured on main 662b1164 / 7cc66bd3 / 9acca3c3 (panel, 4 threads),
+// identical: drho/N 4.51e-2, [F,D] 1.12e-3, E -93.283088641.  Converged, or failing any other way, is red.
 TEST(GPW_MnO2, Γ_U_Shub_Pol_Smear_Kerker_Pulay_Converges_Panel_Long)
 {
+    qchem::ExpectedCapHits red("OpenWork §3 \"Kerker+Pulay overshoots β-MnO₂'s U = 1 eV basin\": the SCF runs away and ends at its cap");
     const auto o=qchem::panel::Run(qchem::panel::LoadDeck("MnO2_U1_KerkerPulay.json"), 40,
                                    "beta-MnO2 U(O p_z) = 1 eV, Kerker+Pulay, cold (regime 2''; OpenWork §3 overshoot row)");
-    ASSERT_TRUE(o.run.converged) << o.run.summary;
-    ASSERT_TRUE(o.run.energy);
-    EXPECT_NEAR(*o.run.energy, kE_U1, 1e-4) << "the U = 1 eV A1AFM basin";
+    // THE GATE, as stated: converged, in the U = 1 eV A1AFM basin.
+    const bool gate=o.run.converged && o.run.energy && std::fabs(*o.run.energy-kE_U1)<=1e-4;
+    EXPECT_FALSE(gate) << "FIXED: Kerker+Pulay converges into the basin -- take this case off QCHEM_NIGHTLY, restore the plain gate and close the row";
+    ASSERT_EQ(red.Hits().size(), 1u) << "known: the ONE SCF ends at its cap (" << o.run.summary << ")";
+    const qchem::SCFCapHit& h=red.Hits()[0];
+    EXPECT_EQ(h.nMaxIter, 40u)                     << "known: the cap is the budget, 40";
+    EXPECT_NEAR(h.energy-kE_U1, 0.083, 0.03)       << "known: run away, ~83 mHa ABOVE the basin";
+    EXPECT_NEAR(h.dRhoPerElectron, 4.5e-2, 2e-2)   << "known: drho/N ~4.5e-2, ~1500x its gate 3e-5";
+    std::cout << "[known red] GPW_MnO2.Γ_U_Shub_Pol_Smear_Kerker_Pulay_Converges_Panel_Long: cap " << h.nMaxIter << ", E - basin "
+              << h.energy-kE_U1 << ", drho/N " << h.dRhoPerElectron << ", [F,D] " << h.fd << std::endl;
 }
 
 // Plain Kerker alpha 0.1 held the U = 1 eV basin WARM; this is the COLD start (143 measured, 2026-10-29 panel baseline; the +U pseudo-atom solves are setup, not counted).
@@ -45,11 +60,23 @@ TEST(GPW_MnO2, Γ_U_Shub_Pol_Smear_Kerker_Converges_Panel_Long)
 
 // RED: plain Kerker 0.1 at U = 2 eV limit-cycles (E -93.336 ... -93.352, cell moment 3.35-3.44, 300 iterations, warm;
 // `uscan/control_U2a.log`); the p5f3_Od basis converged there in 78.  No fixed point is banked on this basis: convergence only.
+// KNOWN RED (root CMakeLists QCHEM_NIGHTLY, user ruling 2026-11-29 "Yes, specific asserts and move to nightly"): the SCF ends at its cap
+// of 80 inside the limit cycle's energy window, drho/N ~1.7e-3.  Measured on main 662b1164 / 7cc66bd3 / 9acca3c3 (panel, 4 threads),
+// identical: drho/N 1.69e-3, [F,D] 3.89e-4, E -93.352046482.  Converged, or failing any other way, is red.
 TEST(GPW_MnO2, Γ_U_Shub_Pol_Smear_Kerker_ConvergesAtU2eV_Panel_Long)
 {
+    qchem::ExpectedCapHits red("OpenWork §3 \"Kerker+Pulay overshoots β-MnO₂'s U = 1 eV basin\" (U = 2 eV control): plain Kerker limit-cycles to its cap");
     const auto o=qchem::panel::Run(qchem::panel::LoadDeck("MnO2_U2_Kerker.json"), 80,
                                    "beta-MnO2 U(O p_z) = 2 eV, plain Kerker 0.1, cold (regime 2''; OpenWork §3 overshoot row)");
-    ASSERT_TRUE(o.run.converged) << o.run.summary;
+    const bool gate=o.run.converged;   // THE GATE, as stated: convergence only
+    EXPECT_FALSE(gate) << "FIXED: plain Kerker converges at U = 2 eV -- take this case off QCHEM_NIGHTLY, restore the plain gate and close the row";
+    ASSERT_EQ(red.Hits().size(), 1u) << "known: the ONE SCF ends at its cap (" << o.run.summary << ")";
+    const qchem::SCFCapHit& h=red.Hits()[0];
+    EXPECT_EQ(h.nMaxIter, 80u)                     << "known: the cap is the budget, 80";
+    EXPECT_NEAR(h.energy, -93.344, 0.012)          << "known: inside the limit cycle's window, -93.336 ... -93.352";
+    EXPECT_NEAR(h.dRhoPerElectron, 1.7e-3, 1e-3)   << "known: drho/N ~1.7e-3, ~60x its gate 3e-5";
+    std::cout << "[known red] GPW_MnO2.Γ_U_Shub_Pol_Smear_Kerker_ConvergesAtU2eV_Panel_Long: cap " << h.nMaxIter << ", E "
+              << std::setprecision(10) << h.energy << std::setprecision(3) << ", drho/N " << h.dRhoPerElectron << ", [F,D] " << h.fd << std::endl;
 }
 
 // PANEL case 19 (regime 4, EXACT RESUME): the control-basis U = 0 state r015, vendored (decks/states/), resumed on its own recipe.  Iteration 1 must
