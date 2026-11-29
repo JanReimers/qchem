@@ -4,6 +4,7 @@ target_sources(qcMesh PRIVATE
     Imp/Mesh.C
     Imp/Recipe.C
     Imp/SiteMultipoles.C
+    Imp/SitePartition.C
     Internal/MHLRadialMesh.C
     Internal/LogRadialMesh.C
     Internal/LinearRadialMesh.C
@@ -34,6 +35,7 @@ target_sources(qcMesh PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
     FoldedMesh.C
     Integrator.C
     SiteMultipoles.C
+    SitePartition.C   # qchem.Mesh.SitePartition: the site shares of any point set (a uniform raster's site moments)
     CoulombOperator.C
     Internal/DirectSumCoulomb.C
     Internal/RadialPoissonCoulomb.C

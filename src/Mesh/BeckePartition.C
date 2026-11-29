@@ -58,12 +58,14 @@ struct BeckePointCost
     unsigned im=0, pset=0, shells=0, retest=0, final_=0, bound=0, dead=0, deadWork=0;
 };
 
-//! \brief The periodic Becke partition weight of cell atom \a ia's template point \a r (unwrapped: \a r = R[ia] + its template offset), over
-//! the images of the cell atoms \a R in \a cell (a type with \c ToFractional / \c ToCartesian), \a dPlane the cell's minimum interplanar
-//! spacing.  Fills \a im (every gathered competitor, P-set marked) and \a target (this point's own centre, R[ia] at L = 0, or -1), and
-//! returns w (0 for a dropped tail).  \a census: count the inner loop's work into \a pc.
-template <class Cell> double PeriodicBeckeWeight(const Cell& cell, const std::vector<rvec3_t>& R, double dPlane, size_t ia, const rvec3_t& r,
-                                                 int k, double eps, std::vector<BeckeImage>& im, long& target, BeckePointCost& pc, bool census)
+//! \brief THE COMPETITOR GATHER the periodic partition rides (one home for the weight and the shares below): every image R_b + L of the
+//! cell atoms \a R gathered around \a r in expanding Chebyshev cell shells of \a cell until both tails are provably below \a eps, the
+//! P-set marked in \a im.  \a ia: the cell atom whose L = 0 image is the point's own centre (its index lands in \a target), or
+//! \c size_t(-1) for a point with no owner (a raster point: \a target stays -1).  \a dropAfterShellOne(dNear) is asked once, after
+//! shells 0 and 1: true abandons the gather (a radial-tail point whose own cell function is already below eps).  Returns false then.
+template <class Cell, class Drop> bool GatherBeckeImages(const Cell& cell, const std::vector<rvec3_t>& R, double dPlane, size_t ia, const rvec3_t& r,
+                                                         int k, double eps, std::vector<BeckeImage>& im, long& target, BeckePointCost& pc,
+                                                         const Drop& dropAfterShellOne)
 {
     im.clear();
     target=-1;
@@ -93,11 +95,7 @@ template <class Cell> double PeriodicBeckeWeight(const Cell& cell, const std::ve
     };
     AddShell(0);
     AddShell(1);
-    // Early drop of far radial-tail points: dNear over shells 0..1 only DECREASES as more shells arrive, and s((da-dn)/(da+dn)) is
-    // increasing in dn, so this is a valid upper bound on the point's own cell function.
-    const double da=norm(r-R[ia]);
-    pc.bound++;
-    if (BeckeCutoff((da-dNear)/(da+dNear),k)<eps) return 0.0;
+    if (dropAfterShellOne(dNear)) return false;
 
     for (int s=2; ; s++)
     {
@@ -122,6 +120,44 @@ template <class Cell> double PeriodicBeckeWeight(const Cell& cell, const std::ve
         AddShell(s);
         assert(s<100);                    // physically unreachable; guards a runaway series
     }
+    return true;
+}
+
+//! \brief The cell function \f$P_i(r)=\prod_{j\ne i}s(\mu_{ij})\f$ of gathered image \a i over every gathered image (the partition's
+//! numerator).  \a census counts the inner loop into \a pc.
+inline double BeckeCellFunction(const std::vector<BeckeImage>& im, size_t i, int k, BeckePointCost& pc, bool census)
+{
+    double P=1.0;
+    unsigned jThis=0;
+    for (size_t j=0; j<im.size() && P>0; j++)
+    {
+        if (j==i) continue;
+        double Rij=norm(im[i].R-im[j].R);
+        double mu = (Rij>0.0) ? (im[i].d-im[j].d)/Rij : 0.0;  // coincident atoms -> mu=0
+        P*=BeckeCutoff(mu,k);
+        if (census) { pc.final_++; jThis++; }   // ONE predictable branch; nothing when off
+        if (P<1e-300) P=0.0;          // underflow guard, not a screen
+    }
+    if (census && P==0.0) { pc.dead++; pc.deadWork+=jThis; }
+    return P;
+}
+
+//! \brief The periodic Becke partition weight of cell atom \a ia's template point \a r (unwrapped: \a r = R[ia] + its template offset), over
+//! the images of the cell atoms \a R in \a cell (a type with \c ToFractional / \c ToCartesian), \a dPlane the cell's minimum interplanar
+//! spacing.  Fills \a im (every gathered competitor, P-set marked) and \a target (this point's own centre, R[ia] at L = 0, or -1), and
+//! returns w (0 for a dropped tail).  \a census: count the inner loop's work into \a pc.
+template <class Cell> double PeriodicBeckeWeight(const Cell& cell, const std::vector<rvec3_t>& R, double dPlane, size_t ia, const rvec3_t& r,
+                                                 int k, double eps, std::vector<BeckeImage>& im, long& target, BeckePointCost& pc, bool census)
+{
+    // Early drop of far radial-tail points: dNear over shells 0..1 only DECREASES as more shells arrive, and s((da-dn)/(da+dn)) is
+    // increasing in dn, so this is a valid upper bound on the point's own cell function.
+    auto tailDrop=[&](double dNear)
+    {
+        const double da=norm(r-R[ia]);
+        pc.bound++;
+        return BeckeCutoff((da-dNear)/(da+dNear),k)<eps;
+    };
+    if (!GatherBeckeImages(cell, R, dPlane, ia, r, k, eps, im, target, pc, tailDrop)) return 0.0;
 
     // If the point's own centre was never gathered, its cell function is below the unseen-image bound (< eps) -- the partition assigns it
     // ~0 weight.
@@ -132,24 +168,78 @@ template <class Cell> double PeriodicBeckeWeight(const Cell& cell, const std::ve
     {
         if (!im[i].inPSet) continue;
         pc.pset++;
-        double P=1.0;
-        unsigned jThis=0;
-        for (size_t j=0; j<im.size() && P>0; j++)
-        {
-            if (j==i) continue;
-            double Rij=norm(im[i].R-im[j].R);
-            double mu = (Rij>0.0) ? (im[i].d-im[j].d)/Rij : 0.0;  // coincident atoms -> mu=0
-            P*=BeckeCutoff(mu,k);
-            if (census) { pc.final_++; jThis++; }   // ONE predictable branch; nothing when off
-            if (P<1e-300) P=0.0;          // underflow guard, not a screen
-        }
-        if (census && P==0.0) { pc.dead++; pc.deadWork+=jThis; }
+        const double P=BeckeCellFunction(im, i, k, pc, census);
         sum+=P;
         if (long(i)==target) Pt=P;
     }
     assert(sum>0);
     return Pt/sum;
 }
+
+//! \brief THE SITE SHARES of a point \a r anywhere in the crystal: \f$s_a(r)=\sum_L w_{a+L}(r)\f$, the periodic partition summed over each
+//! cell atom's images, into \a share (one entry per cell atom, \f$\sum_a s_a=1\f$ to roundoff).  The same gather and cell functions as
+//! \c PeriodicBeckeWeight, with no owner (every P-set image enters its atom's share).  So \f$\int_{cell}s_a f=\int w_{a,0}f\f$ over all
+//! space for a periodic \a f: the integral an atom-centred Becke mesh's site block takes, read off any point set that covers the cell.
+//! CLIENT: \c SitePartition (a uniform raster's site integrals: the integrated site moments and charges).
+template <class Cell> void PeriodicBeckeShares(const Cell& cell, const std::vector<rvec3_t>& R, double dPlane, const rvec3_t& r, int k, double eps,
+                                               std::vector<BeckeImage>& im, std::vector<double>& share)
+{
+    long target=-1;
+    BeckePointCost pc;
+    (void)GatherBeckeImages(cell, R, dPlane, size_t(-1), r, k, eps, im, target, pc, [](double){return false;});
+    share.assign(R.size(), 0.0);
+    // A POINT ON A NUCLEUS (a raster voxel at an atom: MnO's corner Mn on a 40^3 raster).  There mu_ij = -1 for the image under the point
+    // and +1 for every other, so its cell function is 1 and theirs 0: the share is 1 for that atom, exactly.  It is stated, not computed,
+    // because the gather's P-set bound reads (d - dNear)/(d + dNear) = 0/0 for that image (a mesh build never meets it: no radial node
+    // sits at r = 0).  Coincident images (a degenerate structure) split it evenly, as mu = 0 between them does in the products.
+    {
+        size_t onNucleus=0;
+        for (const BeckeImage& b : im) if (b.d==0.0) onNucleus++;
+        if (onNucleus>0)
+        {
+            for (const BeckeImage& b : im) if (b.d==0.0) share[b.atom]+=1.0/double(onNucleus);
+            return;
+        }
+    }
+    // THE RELATIVE SCREEN (a bound, not a calibration).  The P-set's bound is the collinear worst case, so it admits every image out to
+    // ~13x the nearest distance (s >= eps at mu <= 0.86 for k = 3): hundreds of members whose true P is negligible, each costing a product
+    // over every gathered image.  Every factor is <= 1, so a partial product only falls; and the sum is >= P_near (the nearest image's,
+    // computed in full).  A member whose partial product falls below delta*P_near therefore contributes < delta*sum, and dropping all of them
+    // moves a share by < |P-set|*delta relative.  delta = 1e-15 keeps that below 1e-12 for a thousand members: six decades under the gather's
+    // own eps.  The weight build (PeriodicBeckeWeight) keeps its unscreened products; the two agree to the gather's eps (the unit test).
+    constexpr double delta=1e-15;
+    size_t iNear=im.size();
+    for (size_t i=0; i<im.size(); i++)
+        if (im[i].inPSet && (iNear==im.size() || im[i].d<im[iNear].d)) iNear=i;
+    assert(iNear<im.size());
+    const double Pnear=BeckeCellFunction(im, iNear, k, pc, false);
+    const double Pfloor=delta*Pnear;
+    double sum=0.0;
+    for (size_t i=0; i<im.size(); i++)
+    {
+        if (!im[i].inPSet) continue;
+        double P=Pnear;
+        if (i!=iNear)
+        {
+            P=1.0;
+            for (size_t j=0; j<im.size() && P>=Pfloor; j++)
+            {
+                if (j==i) continue;
+                const double Rij=norm(im[i].R-im[j].R);
+                P*=BeckeCutoff((Rij>0.0) ? (im[i].d-im[j].d)/Rij : 0.0, k);
+            }
+            if (P<Pfloor) continue;
+        }
+        share[im[i].atom]+=P;
+        sum+=P;
+    }
+    assert(sum>0);
+    for (double& s : share) s/=sum;
+}
+
+//! \brief The molecular sibling: \f$s_a(r)=w_a(r)\f$ for every atom at once (\c BeckePartitionWeight's arithmetic, its cell functions
+//! computed once instead of once per owner).  One atom: {1}.
+std::vector<double> BeckePartitionShares(const std::vector<rvec3_t>& R, const rvec3_t& r, int k);
 
 //! \brief THE DERIVATIVE of \c PeriodicBeckeWeight beside it (GeometryOptimizationPlan §13.2; lane B 2026-11-19): ∂w/∂X for every gathered
 //! image X in \a im (P-set marked, as the weight left them), the point riding its own centre im[\a target] at the fixed \a offset (r =
@@ -183,6 +273,29 @@ double BeckePartitionWeight(const std::vector<rvec3_t>& R, size_t owner, const r
     double sum=0.0;
     for (size_t i=0; i<natom; i++) sum+=P[i];
     return (sum>0.0) ? P[owner]/sum : 0.0;
+}
+
+std::vector<double> BeckePartitionShares(const std::vector<rvec3_t>& R, const rvec3_t& r, int k)
+{
+    const size_t natom=R.size();
+    if (natom==1) return {1.0};
+    std::vector<double> dist(natom), P(natom);
+    for (size_t i=0; i<natom; i++) dist[i]=norm(r-R[i]);
+    double sum=0.0;
+    for (size_t i=0; i<natom; i++)
+    {
+        double Pi=1.0;
+        for (size_t j=0; j<natom; j++) if (j!=i)
+        {
+            double Rij=norm(R[i]-R[j]);
+            double mu = (Rij>0.0) ? (dist[i]-dist[j])/Rij : 0.0;  // coincident atoms -> mu=0
+            Pi *= BeckeCutoff(mu,k);
+        }
+        P[i]=Pi;
+        sum+=Pi;
+    }
+    if (sum>0.0) for (double& p : P) p/=sum;
+    return P;
 }
 
 // THE LEAF'S DERIVATIVE, registered right below it.  Enzyme's entry takes the weight as a function of the positions alone (flattened,

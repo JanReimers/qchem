@@ -93,8 +93,8 @@ public:
     //! \name The ORDER (magnetic) channel
     //!@{
     //! Did this run have any order to lose?  False on an unpolarized run, on a run whose XC quadrature
-    //! owns no site basins (a uniform mesh -- \c SiteMoments correctly returns empty and the detectors
-    //! SKIP rather than guess), and on a genuinely closed-shell one.
+    //! answered no site moments (\c SiteMoments empty: the detectors SKIP rather than guess -- since 2026-11-28 every route answers,
+    //! a uniform raster through the structure's site partition), and on a genuinely closed-shell one.
     bool   HasOrder() const;
     //! \brief The YARDSTICK: the largest integrated site moment this run ever carried -- the RAW SEED's,
     //! or any iteration's, whichever is bigger.

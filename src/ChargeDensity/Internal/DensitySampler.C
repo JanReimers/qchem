@@ -36,6 +36,7 @@ import qchem.ChargeDensity;
 import qchem.RunPolicy;                      // XCSourceRoute (the singles strategy holds it)
 import qchem.Mesh;                          // qcMesh::Mesh/MeshParams (the quadrature the engine integrates on)
 import qchem.Mesh.SiteMultipoles;           // MultipoleFitSpace: the site multipole transforms
+import qchem.Mesh.SitePartition;            // SitePartition / SiteShares: the raster's site integrals (no site blocks on a raster)
 import qchem.Symmetry.Lattice_3D.Fold;      // Fold + SymmetrizeValues (the Becke rho star-average, §6a W1)
 import qchem.Symmetry;                      // sym_t / SymMap
 import qchem.SlotMap;                       // InstanceSlotMap: the per-block adjoint views, by the block's instance
@@ -124,7 +125,10 @@ public:
     //! Empty (default-constructed) => a free run with no partition: no star-average, and \c SiteIntegrals
     //! answers empty -- exactly as a raster quadrature does.
     //! \a source: the XC-from-D route (policy.xcFromDM + its controls), resolved by the run's setup.  Default = off.
-    tSinglesDensitySampler(fit_t, BasisSet::FitQuadrature quad={}, const XCSourceRoute& source={});
+    //! \a sites: the structure's site partition, read at the mesh's own points when the mesh carries no site blocks (a uniform mesh under
+    //! the delta fit), so \c SiteIntegrals still answers; an atom-centred mesh answers from its blocks and never asks it.
+    tSinglesDensitySampler(fit_t, BasisSet::FitQuadrature quad={}, const XCSourceRoute& source={},
+                           std::shared_ptr<const qcMesh::SitePartition> sites={});
     double Integrate(const rvec_t& f) const override;
     size_t NumPoints() const override;
     //! My mesh's sampling slot (the δ basis samples a field ON that mesh: \c DeltaFit_IBS::Overlap -> \c SampleOn).
@@ -280,6 +284,10 @@ protected:   // the periodic subclass contracts through the same fitter and tabl
     //! (1-a)rho[D_n] + a rho[D_n] = rho[D_n] and the damping silently becomes the identity.  Measured
     //! 2026-08-21: alpha=0.25 and alpha=1.0 produced bit-identical runs before this was separated out.
     mutable rvec_t itsXCMix, itsXCMixUp, itsXCMixDn;
+    //! The structure's site partition, and its shares at MY points (built on the first SiteIntegrals of a mesh with no site blocks).
+    std::shared_ptr<const qcMesh::SitePartition> itsSites;
+    mutable std::optional<qcMesh::SiteShares>   itsShares;
+    qchem::LazyLock                              itsSharesLock;
 };
 
 //! \brief The PERIODIC singles strategy: \c tSinglesDensitySampler<dcmplx> plus the faces only a Bloch run has -- the
@@ -430,6 +438,22 @@ public:
 //! ball holds every pair, no longer reaches this class: \c ProjectedDensitySampler, V-XC-ONE-TERM step 2, 2026-11-09.)  These minimise DIFFERENT functionals, so the route is latched
 //! on the first matrix-backed density and any later change THROWS.  Iteration 0 is the one unavoidable
 //! exception -- with no \f$D\f$ there is nothing to collocate -- and its energy is discarded anyway.
+//! \brief THE SITE INTEGRALS OF A RASTER (controller ruling 2026-11-28): a uniform raster has no site blocks, so a raster strategy answers
+//! \c DensitySampler::SiteIntegrals through the structure's site partition read at its voxels -- the shares an atom-centred Becke mesh
+//! builds into its site blocks, times the raster's own weight \f$\Omega/N\f$.  The shares are a pure function of the geometry and the
+//! raster, so they are built on the first ask and kept (the CLAUDE.md lazy-caching rule).  Held by both raster strategies (pair, projected).
+class RasterSiteIntegrals
+{
+public:
+    explicit RasterSiteIntegrals(std::shared_ptr<const qcMesh::SitePartition> sites) : itsSites(std::move(sites)) {}
+    //! \f$\int s_A f\f$ per site for \a f on \a raster's voxels; empty with no partition.
+    rvec_t operator()(const BasisSet::G_RasterTransform& raster, const rvec_t& f) const;
+private:
+    std::shared_ptr<const qcMesh::SitePartition> itsSites;
+    mutable std::optional<qcMesh::SiteShares>   itsShares;
+    qchem::LazyLock                              itsLock;
+};
+
 class PairDensitySampler
     : public virtual DensitySampler
 {
@@ -437,8 +461,10 @@ public:
     typedef std::shared_ptr<const BasisSet::cFIT_SF_ABS> fbs_t;
     //! \a fb is the raster-backed \f$v_{xc}\f$ fit basis from \c CreateVxcFitBasisSet: it supplies the
     //! quadrature (\c BasisSet::Quadrature), keys the density's collocation and the orbital's
-    //! \c Overlap3C, and -- on the BALL fallback -- backs the ortho scalar fitter built here.
-    explicit PairDensitySampler(fbs_t fb);
+    //! \c Overlap3C, and -- on the BALL fallback -- backs the ortho scalar fitter built here.  \a sites: the structure's site
+    //! partition (its \c qcMesh::MeshMaker's), through which \c SiteIntegrals answers on a raster that has no site blocks; null = no
+    //! partition known, and \c SiteIntegrals answers empty (the caller treats that as "this run cannot answer").
+    explicit PairDensitySampler(fbs_t fb, std::shared_ptr<const qcMesh::SitePartition> sites={});
     ~PairDensitySampler();
     double Integrate(const rvec_t& f) const override;
     size_t NumPoints() const override;
@@ -464,6 +490,11 @@ public:
     //! R2.1: the raster route does not star-average \f$\rho\f$ at all, so it cannot say how far from the group its input sat --
     //! and an imposed run on this route feeds XC an UNPROJECTED density (the Becke singles route is the one that projects).
     std::optional<double> GroupResidual() const override {return std::nullopt;}
+    //! \brief \f$\int s_A f\f$ per site for a field on MY raster, through the structure's site partition (controller ruling 2026-11-28:
+    //! the uniform route answers the integrated site moments as the Becke mesh's site blocks do -- the same partition, read at the voxels,
+    //! times the raster's own weight \f$\Omega/N\f$).  The shares are a pure function of the geometry and the raster, built on the first
+    //! call and cached (CLAUDE.md lazy-caching rule).  Empty with no partition.
+    rvec_t SiteIntegrals(const rvec_t& f) const override;
     //! δρ_σ on the raster through the transition density's G-space face (RAW collocation, else the BALL).
     //! The periodic part \f$e^{-iq\cdot r}\delta\rho_\sigma\f$ on my raster, pair by pair through each KET block's RAW
     //! transition collocation (\c Transition_DFT_IBS::TransitionOnGrid) -- the RAW route the ground state latched;
@@ -506,6 +537,7 @@ private:
     void LatchRoute(const cChargeDensity* cd, bool isRaw) const;
 
     fbs_t itsFitBasis;      //!< the raster fit basis: quadrature, collocation key, Overlap3C key
+    RasterSiteIntegrals itsSiteIntegrals;   //!< the site partition at my voxels (no partition: SiteIntegrals answers empty)
     //! The seed's ρ̃ on this basis (iteration 0 only: a matrix-free seed has no D to collocate).  The ball ADJOINT is gone from this
     //! strategy (V-XC-ONE-TERM step 2): a plane-wave lineage runs on \c ProjectedDensitySampler.
     std::unique_ptr<BasisSet::PairProjector<dcmplx>> itsRhoProjector;
@@ -571,7 +603,9 @@ class ProjectedDensitySampler
 public:
     typedef std::shared_ptr<const BasisSet::cFIT_SF_ABS> fbs_t;
     //! \a fb must be raster-backed (\c G_RasterTransform): the raster is where \f$P\rho\f$ is evaluated and integrated.
-    explicit ProjectedDensitySampler(fbs_t fb);
+    explicit ProjectedDensitySampler(fbs_t fb, std::shared_ptr<const qcMesh::SitePartition> sites={});
+    //! \copydoc PairDensitySampler::SiteIntegrals
+    rvec_t SiteIntegrals(const rvec_t& f) const override;
     ~ProjectedDensitySampler();
     double Integrate(const rvec_t& f) const override;
     size_t NumPoints() const override;
@@ -628,6 +662,7 @@ private:
     mutable rvec_t itsRhoUp, itsRhoDn;
     mutable size_t itsPolVersion=size_t(-1);
     mutable XCRhoSource itsSource=XCRhoSource::Fitted;
+    RasterSiteIntegrals itsSiteIntegrals;                       //!< the site partition at my voxels
 };
 
 

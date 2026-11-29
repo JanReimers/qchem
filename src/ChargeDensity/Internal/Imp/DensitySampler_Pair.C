@@ -44,8 +44,9 @@ namespace qchem::ChargeDensity
 // It carries the fit basis (quadrature + collocation key + Overlap3C key) and, for the BALL fallback only,
 // an ortho scalar fitter over it.  No grid announcement here: the fit basis self-reports at ITS
 // construction, role-labeled (user ruling 2026-08-16).
-PairDensitySampler::PairDensitySampler(fbs_t fb)
+PairDensitySampler::PairDensitySampler(fbs_t fb, std::shared_ptr<const qcMesh::SitePartition> sites)
     : itsFitBasis(std::move(fb))
+    , itsSiteIntegrals(std::move(sites))
     , itsRhoProjector(BasisSet::MakeGSpaceDensityProjector(itsFitBasis, "xc: rho-tilde IBZ star-average (SymmetrizeGMap)"))
     , itsRasterProjector(BasisSet::MakeRasterDensityProjector(itsFitBasis))
 {
@@ -304,6 +305,42 @@ const BasisSet::G_RasterTransform& PairDensitySampler::Raster() const
 }
 double PairDensitySampler::Integrate(const rvec_t& f) const {return Raster().Integral(f);}
 size_t PairDensitySampler::NumPoints() const {return Raster().RasterSize();}
+
+namespace
+{
+//! One Cartesian coordinate of the point, as a field: sampling x, y, z on the raster hands back its voxel positions in raster order,
+//! through the raster's own face (\c G_RasterTransform::Sample), so no second notion of "where the voxels are" exists.
+class CoordinateField : public ScalarFunction<double>
+{
+public:
+    explicit CoordinateField(int axis) : itsAxis(axis) {}
+    double  operator()(const rvec3_t& r) const override {return itsAxis==0 ? r.x : itsAxis==1 ? r.y : r.z;}
+    rvec3_t Gradient  (const rvec3_t&)   const override {return rvec3_t(itsAxis==0 ? 1.0 : 0.0, itsAxis==1 ? 1.0 : 0.0, itsAxis==2 ? 1.0 : 0.0);}
+private:
+    int itsAxis;
+};
+} // namespace
+
+rvec_t RasterSiteIntegrals::operator()(const BasisSet::G_RasterTransform& raster, const rvec_t& f) const
+{
+    if (!itsSites) return rvec_t();
+    {
+        std::lock_guard<std::mutex> lock(itsLock.m);
+        if (!itsShares)
+        {
+            const rvec_t x=raster.Sample(CoordinateField(0)), y=raster.Sample(CoordinateField(1)), z=raster.Sample(CoordinateField(2));
+            rvec3vec_t pts(x.size());
+            for (size_t g=0; g<pts.size(); g++) pts[g]=rvec3_t(x[g], y[g], z[g]);
+            itsShares=itsSites->Shares(pts);
+        }
+    }
+    const size_t n=raster.RasterSize();
+    if (f.size()!=n) throw std::invalid_argument("RasterSiteIntegrals: the field must be sampled on this raster's voxels");
+    const double w=raster.Integral(rvec_t(n, 1.0))/double(n);   // the raster's own weight Omega/N (its rule, not a second one)
+    return itsShares->Integrals(f, w);
+}
+
+rvec_t PairDensitySampler::SiteIntegrals(const rvec_t& f) const {return itsSiteIntegrals(Raster(), f);}
 
 const rvec_t& PairDensitySampler::Rho(const cChargeDensity* cd) const {Refresh(cd); return itsRho;}
 

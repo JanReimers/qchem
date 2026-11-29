@@ -27,7 +27,7 @@ namespace qchem::ChargeDensity
 // raster-backed one carries the FFT transforms and keys the 3-centre tensor -> pair.  One decision, taken
 // once, and latched for the run by the simple fact that the Hamiltonian builds this object once.
 std::shared_ptr<const DensitySampler>
-MakeDensitySampler(const fitbasis_t& fb, BasisSet::FitQuadrature quad, const XCSourceRoute& source)
+MakeDensitySampler(const fitbasis_t& fb, BasisSet::FitQuadrature quad, const XCSourceRoute& source, std::shared_ptr<const qcMesh::SitePartition> sites)
 {
     assert(fb);
     // CAPABILITY decides.  A basis that carries the {r}<->{G} transforms is raster-backed, so its
@@ -46,8 +46,8 @@ MakeDensitySampler(const fitbasis_t& fb, BasisSet::FitQuadrature quad, const XCS
         if (source.fromDM)
             throw std::invalid_argument("MakeDensitySampler: policy.xcFromDM is not wired on the raster (pair / projected) route -- its rho "
                 "comes from the ball, not from a projector, so the retained-D repair needs its own design.  Use the delta/singles quadrature for it.");
-        if (ball && ball->HoldsEveryOrbitalPair()) raster=std::make_shared<const ProjectedDensitySampler>(fb);
-        else                                       raster=std::make_shared<const PairDensitySampler>(fb);
+        if (ball && ball->HoldsEveryOrbitalPair()) raster=std::make_shared<const ProjectedDensitySampler>(fb, sites);
+        else                                       raster=std::make_shared<const PairDensitySampler>(fb, std::move(sites));
         // A POINT SET handed in with a ball (a Becke mesh, I3): XC is evaluated there, on top of the raster strategy's exact pair -- ONLY where
         // the ball holds every pair, so its synthesis IS rho[D].  Over GPW orbitals it would be the raster's rho[D] truncated to the ball: no
         // path may project rho before XC (pin 28, the rho axis retired 2026-11-15).
@@ -60,7 +60,7 @@ MakeDensitySampler(const fitbasis_t& fb, BasisSet::FitQuadrature quad, const XCS
         }
         return raster;
     }
-    return std::make_shared<const SinglesDensitySampler>(fb, std::move(quad), source);
+    return std::make_shared<const SinglesDensitySampler>(fb, std::move(quad), source, std::move(sites));
 }
 
 std::shared_ptr<const DensitySampler>

@@ -33,11 +33,12 @@ bool HasXCCorrection(const qchem::ChargeDensity::tChargeDensity<dcmplx>* cd);
 void ReportNegativeRho(const DensitySamplerBase& q, const rvec_t& rho, const char* route);
 bool BallHoldsPairs(const BasisSet::cFIT_SF_ABS& fit);
 
-ProjectedDensitySampler::ProjectedDensitySampler(fbs_t fb)
+ProjectedDensitySampler::ProjectedDensitySampler(fbs_t fb, std::shared_ptr<const qcMesh::SitePartition> sites)
     : itsFitBasis(std::move(fb))
     , itsExact(BallHoldsPairs(*itsFitBasis))
     , itsScalarFitter(Fitting::Factory(itsFitBasis))
     , itsRhoProjector(BasisSet::MakeGSpaceDensityProjector(itsFitBasis, "xc: rho-tilde IBZ star-average (SymmetrizeGMap)"))
+    , itsSiteIntegrals(std::move(sites))
 {
     assert(itsFitBasis);
     if (!dynamic_cast<const BasisSet::G_RasterTransform*>(itsFitBasis.get()))
@@ -47,6 +48,7 @@ ProjectedDensitySampler::ProjectedDensitySampler(fbs_t fb)
 }
 ProjectedDensitySampler::~ProjectedDensitySampler() = default;
 
+rvec_t ProjectedDensitySampler::SiteIntegrals(const rvec_t& f) const {return itsSiteIntegrals(Raster(), f);}
 const BasisSet::G_RasterTransform& ProjectedDensitySampler::Raster() const
 {
     return dynamic_cast<const BasisSet::G_RasterTransform&>(*itsFitBasis);   // checked at construction

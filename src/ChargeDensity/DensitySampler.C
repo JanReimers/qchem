@@ -44,6 +44,7 @@ import qchem.ChargeDensity;
 export import qchem.ChargeDensity.TransitionDensity;   // Sample: δρ of a linear response (R2)
 import qchem.Mesh;                          // qcMesh::Mesh/MeshParams (the quadrature the engine integrates on)
 import qchem.Mesh.SiteMultipoles;           // the multipole fitted-potential cell's channels
+export import qchem.Mesh.SitePartition;     // qcMesh::SitePartition: MakeDensitySampler's site-partition argument
 export import qchem.Mesh.Integrator;        // qcMesh::MatrixAdjoint -- the ONE face this engine names
 import qchem.Types;
 import qchem.RunPolicy;                      // XCSourceRoute: the XC-from-D route the singles strategy is handed
@@ -427,8 +428,12 @@ public:
 //! client that has to spell it should not have to reach into a concrete strategy for the spelling.
 typedef std::shared_ptr<const BasisSet::cFIT_SF_ABS> fitbasis_t;
 
+//! \a sites: the structure's site partition (its \c qcMesh::MeshMaker's), handed to a RASTER strategy, whose voxels carry no site blocks,
+//! so it can answer \c SiteIntegrals (the integrated site moments); an atom-centred quadrature answers from its own site blocks and
+//! ignores it.  Null: a raster strategy answers \c SiteIntegrals empty.
 std::shared_ptr<const DensitySampler>
-MakeDensitySampler(const fitbasis_t& fb, BasisSet::FitQuadrature quad={}, const XCSourceRoute& source={});
+MakeDensitySampler(const fitbasis_t& fb, BasisSet::FitQuadrature quad={}, const XCSourceRoute& source={},
+                   std::shared_ptr<const qcMesh::SitePartition> sites={});
 
 //! \brief The REAL path's strategy (V-XC-ONE-TERM, 2026-10-31): a molecule's or an atom's δ basis -- points and nothing else,
 //! so SINGLES.  A non-orthogonal (A1 Gaussian) fit THROWS \c invalid_argument: its projection \f$P\rho\f$ is not \f$\rho[D]\f$ and never
