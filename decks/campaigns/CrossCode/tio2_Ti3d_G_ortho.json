@@ -18,7 +18,7 @@
  ],
  "basis": {
   "data": "VALENCE_LOWQ_VA",
-  "file": "/home/janr/Code/qchem6/BasisSetData/valence_lowq_tm.bsd",
+  "file": "valence_lowq_tm.bsd",
   "angular": "spherical"
  },
  "solid": {
@@ -116,6 +116,6 @@
   }
  ],
  "state": {
-  "save": "/home/janr/Code/qchem6-runs/TiO2/states/tio2_lowqtm_G_U0.h5"
+  "save": "tio2_lowqtm_G_U0"
  }
 }

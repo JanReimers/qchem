@@ -105,6 +105,6 @@
     }
   ],
   "state": {
-    "restartFrom": "/home/janr/Code/qchem6-runs/NiO/states/nio_afm2_k222_U3_vet1e-3_complex_FREE.h5"
+    "restartFrom": "nio_afm2_k222_U3_vet1e-3_complex_FREE"
   }
 }

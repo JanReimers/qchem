@@ -2,6 +2,7 @@
 #include <gtest/gtest.h>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <iostream>
 #include <map>
 #include <set>
@@ -595,13 +596,15 @@ TEST(Deck, ASavedStateRestartsAndTheRevisionNamesItsParent)
     ASSERT_TRUE(r1.converged) << r1.summary;
     ASSERT_TRUE(fs::exists(dir/"states"/"Si_diamond.r001.h5")) << "save:auto writes states/<stem>.h5";
 
-    json d2=base; d2["state"]={{"restartFrom","Si_diamond.r001"}}; d2.erase("scf");
+    // ... and a bare save NAME (restartFrom's rule: no '/', no .h5) is <out>/states/<name>.h5, the portable spelling (OpenWork §3, 2026-11-28).
+    json d2=base; d2["state"]={{"restartFrom","Si_diamond.r001"},{"save","si_named"}}; d2.erase("scf");
     d2["schedule"]={{{"accelerator","GDM"},{"scf",base.at("scf")}}};          // a restart runs the FINAL stage; GDM starts at the answer
     deck::RunSpec s2; deck::FromJson(d2,s2);
     const auto r2=deck::Run(s2,pv,dir);
     ASSERT_TRUE(r2.converged) << r2.summary;
     EXPECT_EQ(r2.revision.filename(),"Si_diamond.r002.json");
     EXPECT_NEAR(*r2.energy,*r1.energy,1e-8) << "a restart from the converged state stays at the answer";
+    EXPECT_TRUE(fs::exists(dir/"states"/"si_named.h5")) << "a bare save name writes states/<name>.h5";
     EXPECT_EQ(json::parse(std::ifstream(r2.revision)).at("provenance").at("restartedFrom"),"Si_diamond.r001.json");
     // D-BASIS-REGISTRY: the record names the basis FILE and the checksum of its contents (a name is not an identity).
     const json pv2=json::parse(std::ifstream(r2.revision)).at("provenance");
@@ -727,6 +730,59 @@ TEST(Deck, ARelativeBasisFileResolvesBesideTheDeck)
     EXPECT_EQ(none, json::object());
     { std::ofstream(dir/"deck.json")<<R"({"structure":"Si_diamond","basis":{"file":"beside.bsd"}})"; }
     EXPECT_EQ(deck::LoadDeck(dir/"deck.json","any")["basis"]["file"], (dir/"beside.bsd").string()) << "a load applies the rule";
+    // A path with a directory part resolves from the REPO ROOT next; a shipped one stays its bare name (no machine path in a record).
+    json repo={{"basis",{{"file","BasisSetData/valence_lowq_va.bsd"}}}};
+    deck::ResolveBasisFile(repo, dir);
+    EXPECT_EQ(repo["basis"]["file"], "valence_lowq_va.bsd");
+}
+
+// OpenWork §3 (2026-11-28): 11 campaign decks named /home/janr/Code/qchem6/BasisSetData/... or a per-user states directory, and
+// failed on the cloud cpx62.  A load REFUSES an absolute path into the repo, or into any checkout's BasisSetData/, naming the
+// portable spelling; an absolute path elsewhere (a downloaded basis, a run-data state) is the user's to state.
+TEST(Deck, AnAbsolutePathIntoTheRepoIsRefusedWithItsPortableSpelling)
+{
+    const fs::path dir=TmpDir("abspath"), repo=fs::weakly_canonical(fs::path(DECKS_DIR).parent_path());
+    auto load=[&](const json& payload) -> std::string
+    {
+        { std::ofstream(dir/"d.json")<<payload.dump(); }
+        try { deck::LoadDeck(dir/"d.json","x"); return ""; }
+        catch (const std::runtime_error& e) { return e.what(); }
+    };
+    const json base={{"structure","Si_diamond"}};
+    json other=base; other["basis"]={{"file","/elsewhere/qchem-old/BasisSetData/valence_lowq_tm.bsd"}};
+    const std::string w1=load(other);
+    EXPECT_NE(w1.find("To fix this"), std::string::npos) << w1;
+    EXPECT_NE(w1.find("\"valence_lowq_tm.bsd\""), std::string::npos) << "another checkout's shipped file: the bare name. " << w1;
+    json inRepo=base; inRepo["basis"]={{"file",(repo/"decks"/"panel"/"x.bsd").string()}};
+    const std::string w2=load(inRepo);
+    EXPECT_NE(w2.find("\"decks/panel/x.bsd\""), std::string::npos) << "a repo file: its repo-relative path. " << w2;
+    json st=base; st["state"]={{"restartFrom",(repo/"decks"/"states"/"x.h5").string()}};
+    EXPECT_NE(load(st).find("state.restartFrom"), std::string::npos);
+    json outside=base; outside["basis"]={{"file","/tmp/downloaded.bsd"}}; outside["state"]={{"save","/tmp/runs/states/x.h5"}};
+    EXPECT_EQ(load(outside), "") << "outside the repo is not refused";
+    json revision={{"deck",{{"schema",1}}},{"run",other}};
+    EXPECT_NE(load(revision).find("To fix this"), std::string::npos) << "a revision record is held to the same rule";
+}
+
+// The shipped decks carry NO absolute path at all (file / save / restartFrom, at any depth): an absolute run-data path outside the repo
+// is legal for a user's own deck, but a shipped one must run on any machine.
+TEST(Deck, NoShippedDeckStatesAnAbsolutePath)
+{
+    size_t n=0;
+    std::function<void(const json&, const fs::path&)> scan=[&](const json& j, const fs::path& deck)
+    {
+        if (j.is_object())
+            for (const auto& [k,v] : j.items())
+            {
+                if ((k=="file" || k=="save" || k=="restartFrom") && v.is_string())
+                    EXPECT_FALSE(fs::path(v.get<std::string>()).is_absolute()) << deck << ": " << k << " = " << v;
+                scan(v, deck);
+            }
+        else if (j.is_array()) for (const auto& v : j) scan(v, deck);
+    };
+    for (const auto& e : fs::recursive_directory_iterator(fs::path(DECKS_DIR)))
+        if (e.path().extension()==".json") { scan(json::parse(std::ifstream(e.path())), e.path()); ++n; }
+    EXPECT_GE(n,1u);
 }
 
 // C2 step 3: its reference is the run's own rasters plus an alias-exponent MARGIN (the named BallOnly/AliasFree rasters are gone).

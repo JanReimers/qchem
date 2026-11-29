@@ -230,11 +230,15 @@ struct Provenance
 //! Write \a resolved + header + provenance to \a path (a claimed revision).  Header: schema version, \c codeVersion, the input
 //! deck's checksum.  The file is the COMPLETE record: loading it reproduces the run with no \c --set.
 void WriteRevision(const std::filesystem::path& path, const json& resolved, const Provenance& prov);
-//! THE RULE for a relative \c basis.file: a file beside the deck wins; otherwise the name stays, and the basis reader looks in the
-//! shipped directory.  An absolute path, or no \c basis.file, is untouched.
+//! THE RULE for a relative \c basis.file: a file beside the deck wins, then a path with a directory part found under the repo root
+//! (e.g. \c BasisSetData/x.bsd); otherwise the name stays, and the basis reader looks in the shipped directory (a bare name).  An
+//! absolute path, or no \c basis.file, is untouched.
 void ResolveBasisFile(json& payload, const std::filesystem::path& deckDir);
 //! Load a deck file (hand-written or a revision): strips the header/provenance, WARNS on stderr when its \c codeVersion differs
-//! from \a currentCodeVersion, and returns the option payload, its \c basis.file resolved (\c ResolveBasisFile).  THROWS if the schema version is newer than \c kSchemaVersion.
+//! from \a currentCodeVersion, and returns the option payload, its \c basis.file resolved (\c ResolveBasisFile).  THROWS if the schema version is newer than \c kSchemaVersion,
+//! and REFUSES an ABSOLUTE \c basis.file / \c state.save / \c state.restartFrom that points into the repo (or into any checkout's
+//! \c BasisSetData/): such a deck runs on one machine only (OpenWork §3, the cloud cpx62 2026-11-28), so the refusal names the
+//! portable spelling.
 json LoadDeck(const std::filesystem::path& path, const std::string& currentCodeVersion);
 
 //! \brief VET a deck without running it: resolve it (the postSCF pre-flight included), build the lattice, and build the basis (a stated trim applied; the

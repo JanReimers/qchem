@@ -1433,11 +1433,69 @@ void WriteRevision(const std::filesystem::path& path, const json& resolved, cons
     os<<out.dump(2)<<"\n";
 }
 
+//! The repo this build reads its shipped data from: the parent of BasisSetData (BASISSET_DATA_PATH, fixed at configure time).
+static std::filesystem::path RepoRoot()
+{
+    return std::filesystem::path(BasisSet::Gaussian::BasisFile("dzvp.bsd")).parent_path().parent_path();
+}
+
+//! Whether \a p lies inside \a root (both made canonical as far as they exist; neither need exist).
+static bool IsUnder(const std::filesystem::path& p, const std::filesystem::path& root)
+{
+    std::error_code ec;
+    const std::filesystem::path a=std::filesystem::weakly_canonical(p,ec), r=std::filesystem::weakly_canonical(root,ec);
+    auto ai=a.begin();
+    for (auto ri=r.begin(); ri!=r.end(); ++ri, ++ai)
+        if (ri->empty()) break;                         // a trailing separator
+        else if (ai==a.end() || *ai!=*ri) return false;
+    return true;
+}
+
+//! A deck that states an ABSOLUTE path into the repo runs on one machine only: the 11 campaign decks that named
+//! /home/janr/Code/qchem6/BasisSetData/... or a per-user states directory failed `Deck.EveryShippedDeckVets` on the cloud cpx62
+//! (OpenWork §3, 2026-11-28).  Refused here, on the RAW payload, because ResolveBasisFile then makes a deck-relative path absolute.
+//! A basis.file whose directory is ANY checkout's BasisSetData/ is refused too (another tree's copy of a shipped file).
+static void RefuseAbsolutePathIntoTheRepo(const json& payload, const std::filesystem::path& deckPath)
+{
+    namespace fs=std::filesystem;
+    const fs::path root=RepoRoot();
+    auto refuse=[&](const std::string& key, const fs::path& p, const std::string& instead)
+    {
+        throw std::runtime_error("deck: "+deckPath.string()+": "+key+" '"+p.string()+"' is an absolute path into the repo, so the deck "
+                                 "runs on this machine only -- To fix this, please state "+key+" "+instead);
+    };
+    if (payload.contains("basis") && payload["basis"].contains("file") && payload["basis"]["file"].is_string())
+    {
+        const fs::path f=payload["basis"]["file"].get<std::string>();
+        const bool sharedFile = f.parent_path().filename()=="BasisSetData";
+        if (f.is_absolute() && (sharedFile || IsUnder(f,root)))
+            refuse("basis.file", f, sharedFile ? "\""+f.filename().string()+"\" (a bare name is a shipped BasisSetData file)"
+                                               : "\""+fs::weakly_canonical(f).lexically_relative(fs::weakly_canonical(root)).string()+"\" (a relative path resolves from the deck's "
+                                                 "directory, then the repo root)");
+    }
+    if (payload.contains("state") && payload["state"].is_object())
+        for (const char* key : {"save","restartFrom"})
+            if (payload["state"].contains(key) && payload["state"][key].is_string())
+            {
+                const fs::path s=payload["state"][key].get<std::string>();
+                if (s.is_absolute() && IsUnder(s,root))
+                    refuse(std::string("state.")+key, s, "\""+s.lexically_relative(deckPath.parent_path()).string()+"\" (relative to the deck), "
+                           "or a bare name for <out>/states/<name>.h5");
+            }
+}
+
 void ResolveBasisFile(json& payload, const std::filesystem::path& deckDir)
 {
     if (!payload.contains("basis") || !payload["basis"].contains("file")) return;
     const std::filesystem::path f=payload["basis"]["file"].get<std::string>();
-    if (f.is_relative() && std::filesystem::exists(deckDir/f)) payload["basis"]["file"]=(deckDir/f).string();
+    if (!f.is_relative()) return;
+    if (std::filesystem::exists(deckDir/f)) payload["basis"]["file"]=(deckDir/f).string();
+    else if (f.has_parent_path() && std::filesystem::exists(RepoRoot()/f))
+    {
+        // A shipped file stays its BARE name, so the resolved deck (the revision record) never holds this machine's repo path.
+        const bool shipped = f.parent_path()=="BasisSetData";
+        payload["basis"]["file"] = shipped ? f.filename().string() : (RepoRoot()/f).string();
+    }
 }
 
 json LoadDeck(const std::filesystem::path& path, const std::string& currentCodeVersion)
@@ -1446,7 +1504,7 @@ json LoadDeck(const std::filesystem::path& path, const std::string& currentCodeV
     if (!in) throw std::runtime_error("deck: cannot read "+path.string());
     json j;
     try { j=json::parse(in); } catch (const json::exception& e) { throw std::runtime_error("deck: "+path.string()+": "+e.what()); }
-    if (!j.contains("run")) { ResolveBasisFile(j,path.parent_path()); return j; }   // a hand-written deck: the payload IS the file
+    if (!j.contains("run")) { RefuseAbsolutePathIntoTheRepo(j,path); ResolveBasisFile(j,path.parent_path()); return j; }   // a hand-written deck: the payload IS the file
     const json& h=j.value("deck",json::object());
     if (h.value("schema",0) > kSchemaVersion)
         throw std::runtime_error("deck: "+path.string()+" has schema "+std::to_string(h.value("schema",0))+", newer than this code's "+std::to_string(kSchemaVersion));
@@ -1454,6 +1512,7 @@ json LoadDeck(const std::filesystem::path& path, const std::string& currentCodeV
         std::fprintf(stderr,"[deck] WARNING: %s was written by code version '%s', this is '%s' -- the run may not reproduce\n",
                      path.c_str(), h.value("codeVersion",std::string()).c_str(), currentCodeVersion.c_str());
     json payload=j.at("run");
+    RefuseAbsolutePathIntoTheRepo(payload,path);
     ResolveBasisFile(payload,path.parent_path());
     return payload;
 }
@@ -1662,6 +1721,13 @@ RunOutcome Run(RunSpec spec, Provenance prov, const std::filesystem::path& outDi
     if (!spec.state.save.empty())
     {
         if (spec.state.save=="auto") { fs::create_directories(outDir/"states"); spec.state.save=(outDir/"states"/(stem+".h5")).string(); }
+        // A bare NAME (no '/', no .h5 suffix: restartFrom's rule) is <outDir>/states/<name>.h5, so a deck names its state portably and
+        // `--out $(scripts/rundir qchem6 <Material>)` puts it in the run-data home on any machine (OpenWork §3, 2026-11-28).
+        else if (const std::string& s=spec.state.save; s.find('/')==std::string::npos && !(s.size()>3 && s.substr(s.size()-3)==".h5"))
+        {
+            fs::create_directories(outDir/"states");
+            spec.state.save=(outDir/"states"/(s+".h5")).string();
+        }
         // A STATED path's directory too: a missing one made the save WARN after the whole SCF and the run read CONVERGED with no state
         // written (OpenWork §3, TiO₂ 2026-11-18: a 26-min run lost).
         else if (const fs::path dir=fs::path(spec.state.save).parent_path(); !dir.empty()) fs::create_directories(dir);
