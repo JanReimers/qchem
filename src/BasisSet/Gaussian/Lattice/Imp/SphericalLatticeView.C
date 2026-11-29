@@ -312,6 +312,10 @@ public:
         for (size_t b=0;b<terms.size();b++) cart.push_back({&expanded[b], terms[b].second});
         return itsLat->BlochPointPullbackFolded(pts,c,cart,A,st);
     }
+    //! Through T, as BlochPointPullback: ∇Φ_sph = ∇Φ_cart T too, so the GGA term's trace is the Cartesian one at T D T†.
+    virtual PointPullback BlochPointPullbackGGA(const rvec3vec_t& pts, const rvec_t& c, const rvec3vec_t& b, const chmat_t& D,
+                                                const cellphase_t& phase, const UnitCell& A, const Structure* st) const override
+    { return itsLat->BlochPointPullbackGGA(pts,c,b,Expand(D),phase,A,st); }
     //! Through T, as IntegratePotentialPullback: Re Tr(Ā_sph† TᵀMT) = Re Tr((TĀTᵀ)† M), and T is geometry-free.
     virtual GeometryPullback MakeLatticeOverlapPullback(const chmat_t& Abar, const cellphase_t& phase, const UnitCell& A, const Structure* st) const override
     { return itsLat->MakeLatticeOverlapPullback(Expand(Abar),phase,A,st); }

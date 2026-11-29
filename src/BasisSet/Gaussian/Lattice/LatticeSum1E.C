@@ -305,6 +305,15 @@ public:
     virtual PointPullback BlochPointPullbackFolded(const rvec3vec_t& pts, const rvec_t& c,
                                                    const std::vector<std::pair<const chmat_t*, const cellphase_t*>>& terms,
                                                    const UnitCell& A, const Structure* st) const = 0;
+    //! \brief THE GGA SIBLING of \c BlochPointPullback (GGA stage 5c, lane S 2026-11-28; the molecular form is
+    //! \c BasisSet::PointSetPullback::MakePointSetPullbackGGA): the same three results for
+    //! \f$E=\sum_q\left[c_q\,\rho(r_q)+\mathbf b_q\cdot\nabla\rho(r_q)\right]\f$, \f$\rho=\mathrm{Re}\sum_{ij}D_{ij}\overline{\Phi_{qj}}\Phi_{qi}\f$, at
+    //! FIXED \a c, \a b and Hermitian \a D.  With \f$z_i=\sum_jD_{ij}\overline{\Phi_j}\f$ and \f$y_i=\sum_jD_{ij}\overline{\mathbf b\cdot\nabla\Phi_j}\f$,
+    //! each (point, image k, function i) carries
+    //! \f[ \mathbf g=2\,\mathrm{Re}\!\left[(c_qz_i+y_i)\,e_k\right]\nabla\chi_i+2\,\mathrm{Re}\!\left[z_i\,e_k\right](\nabla\nabla\chi_i)\,\mathbf b_q, \f]
+    //! \f$e_k\f$ the image's phase, used exactly as \c BlochPointPullback's \f$w\nabla\chi_i\f$.  At \a b = 0 it is \c BlochPointPullback.
+    virtual PointPullback BlochPointPullbackGGA(const rvec3vec_t& pts, const rvec_t& c, const rvec3vec_t& b, const chmat_t& D,
+                                                const cellphase_t& phase, const UnitCell& A, const Structure* st) const = 0;
 
     //! \brief ANALYTIC per-pair density collocation on a MULTI-GRID ladder (CP2K GPW / Quickstep): the grid
     //! density \f$\rho(r)=\sum_{ij}\sum_{R}\,\mathrm{Re}[D_{ij}e^{-ik\cdot R}]\,\chi_i(r)\chi_j(r-R)\f$ --

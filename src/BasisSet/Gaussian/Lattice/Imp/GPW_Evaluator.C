@@ -1246,6 +1246,11 @@ Gaussian::LatticeCollocation::PointPullback GPW_Evaluator::PointSetPullback(cons
 {
     return itsLat->BlochPointPullback(pts, c, D, CellPhase(), itsCell, st);
 }
+Gaussian::LatticeCollocation::PointPullback GPW_Evaluator::PointSetPullbackGGA(const rvec3vec_t& pts, const rvec_t& c, const rvec3vec_t& b,
+                                                                              const chmat_t& D, const Structure* st) const
+{
+    return itsLat->BlochPointPullbackGGA(pts, c, b, D, CellPhase(), itsCell, st);
+}
 dcmplx GPW_Evaluator::FoldPhase(const ivec3_t& n) const {return CellPhase()(n);}
 Gaussian::LatticeCollocation::PointPullback GPW_Evaluator::PointSetPullbackFolded(const rvec3vec_t& pts, const rvec_t& c,
                                                                                  const std::vector<BasisSet::KFoldTerm>& terms, const Structure* st) const

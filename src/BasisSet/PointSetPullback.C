@@ -39,8 +39,10 @@ public:
     //! \f$\partial E/\partial r_q\f$ (centres held) summing \f$+\mathbf g\f$ and the centre's gradient \f$-\mathbf g\f$ (\f$\partial_C\phi=-\nabla\phi\f$,
     //! \f$\partial_C\nabla\phi=-\nabla\nabla\phi\f$).  At \a b = 0 it is \c MakePointSetPullback.  The XC sampler's GGA caller passes
     //! \f$c=w\,v\f$ and \f$\mathbf b=w\,\mathbf w\f$, \f$\mathbf w_\sigma=\partial e/\partial\nabla\rho_\sigma=2v_{\sigma\sigma\sigma}\nabla\rho_\sigma+v_{\sigma\uparrow\downarrow}\nabla\rho_{\bar\sigma}\f$.
-    //! The \c moment omits the strain of the gradient operator itself (\f$-\sum_q\mathbf b_q\otimes\nabla\rho_q\f$): that is the sampler's,
-    //! which owns \f$\nabla\rho\f$ (stage 5c).  Default: a named refusal (a family with no basis Hessian yet).
+    //! With rigid Gaussians every centre and point strains with the cell, so the \c moment is the WHOLE strain derivative of
+    //! \f$\mathbf b\cdot\nabla\rho\f$: there is no separate \f$-\sum_q\mathbf b_q\otimes\nabla\rho_q\f$ (that is a strained FIELD's term, the raster
+    //! route's; GGA stage 5c, gated by M_LatticePullback.TheGGAPointSetPullbackIsItsFiniteDifference).  Default: a named refusal (a family
+    //! with no basis Hessian yet).
     virtual Outcome<Result,AD::NoGradient> MakePointSetPullbackGGA(const rvec3vec_t& /*pts*/, const rvec_t& /*c*/, const rvec3vec_t& /*b*/,
                                                                   const hmat_t<T>& /*D*/, const Structure* /*st*/) const
     {return Outcome<Result,AD::NoGradient>::Fail({"this block's point-set pullback has no density-gradient (GGA) part: its family has no basis Hessian yet"});}

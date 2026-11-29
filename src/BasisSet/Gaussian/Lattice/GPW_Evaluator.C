@@ -127,6 +127,9 @@ public:
     bool CanOneElectronPullback() const {return !itsHomeOnly;}
     //! \c LatticeCollocation::BlochPointPullback at this block's phase and cell (the δ XC quadrature's derivative; READY 4).
     Gaussian::LatticeCollocation::PointPullback PointSetPullback(const rvec3vec_t& pts, const rvec_t& c, const chmat_t& D, const Structure* st) const;
+    //! \c LatticeCollocation::BlochPointPullbackGGA at this block's phase and cell (the GGA δ XC quadrature's derivative; GGA stage 5c).
+    Gaussian::LatticeCollocation::PointPullback PointSetPullbackGGA(const rvec3vec_t& pts, const rvec_t& c, const rvec3vec_t& b, const chmat_t& D,
+                                                                    const Structure* st) const;
     //! The k-fold domain (PairProjection::foldDomain, BasisSet::KFoldable): my lattice basis's and my ladder's instance serials.
     std::array<uint64_t,2> FoldDomain() const;
     //! My Bloch phase on \a n (\c CellPhase's value): what a fold lead applies to my D (BasisSet::KFoldable::FoldPhase).

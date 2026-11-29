@@ -205,6 +205,11 @@ public:
     //! home-only mode refuses (its functions are the finite molecule's).
     virtual Outcome<typename BasisSet::PointSetPullback<T>::Result,AD::NoGradient>
         MakePointSetPullback(const rvec3vec_t& pts, const rvec_t& c, const hmat_t<T>& D, const Structure* st) const override;
+    //! \copydoc BasisSet::PointSetPullback::MakePointSetPullbackGGA -- \c GPW_Evaluator::PointSetPullbackGGA (the Bloch GGA jets, GGA
+    //! stage 5c); a real TRIM block's D widened.  The home-only mode refuses, as \c MakePointSetPullback.
+    virtual Outcome<typename BasisSet::PointSetPullback<T>::Result,AD::NoGradient>
+        MakePointSetPullbackGGA(const rvec3vec_t& pts, const rvec_t& c, const rvec3vec_t& b, const hmat_t<T>& D, const Structure* st) const override;
+    virtual bool CanPointSetPullbackGGA() const override {return GPW_Evaluator::CanOneElectronPullback();}
     //! \copydoc BasisSet::PointSetPullback::MakePointSetPullbackFolded -- \c GPW_Evaluator::PointSetPullbackFolded.
     virtual Outcome<typename BasisSet::PointSetPullback<T>::Result,AD::NoGradient>
         MakePointSetPullbackFolded(const rvec3vec_t& pts, const rvec_t& c, const std::vector<BasisSet::KFoldTerm>& terms,
