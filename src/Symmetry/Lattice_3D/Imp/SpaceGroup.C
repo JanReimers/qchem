@@ -2,6 +2,8 @@
 module;
 #include <vector>
 #include <cassert>
+#include <cmath>
+#include <algorithm>
 module qchem.Symmetry.Lattice_3D.SpaceGroup;
 
 namespace qchem::Symmetry::Lattice_3D
@@ -40,6 +42,22 @@ static bool SameSiteModLattice(const rvec3_t& a, const rvec3_t& b, double tol)
     }
     return true;
 }
+
+//! How Detect compares two fractional sites mod the lattice: a FRACTIONAL box (\c Detect: every component within \a tol), or a
+//! CARTESIAN ball (\c DetectWithin: |A d| within \a tol bohr, d the nearest-integer-wrapped fractional difference).
+struct SiteMatch
+{
+    const Matrix3D<double>* A;   //!< null: the fractional box
+    double                  tol;
+    bool operator()(const rvec3_t& a, const rvec3_t& b) const
+    {
+        if (!A) return SameSiteModLattice(a, b, tol);
+        rvec3_t d(a.x-b.x, a.y-b.y, a.z-b.z);
+        d=rvec3_t(d.x-floor(d.x+0.5), d.y-floor(d.y+0.5), d.z-floor(d.z+0.5));
+        const rvec3_t c=(*A)*d;
+        return dot(c,c) <= tol*tol;
+    }
+};
 
 //! Are two matrices equal to within \a tol (entrywise)?
 static bool MatEqual(const Matrix3D<double>& a, const Matrix3D<double>& b, double tol)
@@ -122,7 +140,7 @@ static std::vector<Matrix3D<double>> Holohedry(const Matrix3D<double>& A, double
 //  (ShubnikovOps has always enumerated all cosets -- it needed the anti-translation on a magnetically
 //  doubled cell.  This brings Detect into line with the function that already knew better.)
 static void FindAllTau(const Matrix3D<double>& W, const std::vector<AtomSite>& basis,
-                       double tol, std::vector<rvec3_t>& tausOut)
+                       double tol, const SiteMatch& same, std::vector<rvec3_t>& tausOut)
 {
     tausOut.clear();
     if (basis.empty()) { tausOut.push_back(rvec3_t(0,0,0)); return; }
@@ -137,7 +155,7 @@ static void FindAllTau(const Matrix3D<double>& W, const std::vector<AtomSite>& b
                     Frac1(aj.f.y - Wf0.y, tol),
                     Frac1(aj.f.z - Wf0.z, tol));
         bool dup = false;                                  // two atoms can give the SAME tau
-        for (const rvec3_t& t : tausOut) if (SameSiteModLattice(t, tau, tol)) { dup = true; break; }
+        for (const rvec3_t& t : tausOut) if (same(t, tau)) { dup = true; break; }
         if (dup) continue;
 
         bool ok = true;
@@ -146,7 +164,7 @@ static void FindAllTau(const Matrix3D<double>& W, const std::vector<AtomSite>& b
             rvec3_t g = W * ak.f + tau;
             bool matched = false;
             for (const AtomSite& am : basis)
-                if (am.species == ak.species && SameSiteModLattice(g, am.f, tol))
+                if (am.species == ak.species && same(g, am.f))
                     { matched = true; break; }
             if (!matched) { ok = false; break; }
         }
@@ -162,7 +180,25 @@ SpaceGroup SpaceGroup::Detect(const Matrix3D<double>& A,
     std::vector<rvec3_t> taus;
     for (const Matrix3D<double>& W : Holohedry(A, tol))
     {
-        FindAllTau(W, basis, tol, taus);                   // every coset, not the first (see FindAllTau)
+        FindAllTau(W, basis, tol, SiteMatch{nullptr, tol}, taus);   // every coset, not the first (see FindAllTau)
+        for (const rvec3_t& tau : taus) ops.push_back({W, tau});
+    }
+    assert(!ops.empty());   // the identity is always a symmetry
+    return SpaceGroup(A, std::move(ops));
+}
+
+SpaceGroup SpaceGroup::DetectWithin(const Matrix3D<double>& A, const std::vector<AtomSite>& basis, double tolLength)
+{
+    // The fractional tolerance the holohedry's metric test and the tau snap read: tolLength over the longest edge (a lattice
+    // vector's image moves by <= tolLength in length, |a|^2 by <= 2|a| tolLength, which the holohedry's 2 tol trace(M) covers).
+    double longest=0.0;
+    for (int j=1;j<=3;j++) longest=std::max(longest, std::sqrt(A(1,j)*A(1,j)+A(2,j)*A(2,j)+A(3,j)*A(3,j)));
+    const double fracTol=tolLength/longest;
+    std::vector<SpaceGroupOp> ops;
+    std::vector<rvec3_t> taus;
+    for (const Matrix3D<double>& W : Holohedry(A, fracTol))
+    {
+        FindAllTau(W, basis, fracTol, SiteMatch{&A, tolLength}, taus);
         for (const rvec3_t& tau : taus) ops.push_back({W, tau});
     }
     assert(!ops.empty());   // the identity is always a symmetry

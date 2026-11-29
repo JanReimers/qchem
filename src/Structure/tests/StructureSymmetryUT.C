@@ -3,6 +3,9 @@
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <cstdio>
+#include <cmath>
+#include <vector>
 #include "gtest/gtest.h"
 
 import qchem.Structure;
@@ -11,6 +14,7 @@ import qchem.Matrix3D;
 import qchem.Types;
 import qchem.Symmetry.Group;    // Group::Contains, Generator, CrystalGroup
 import qchem.Symmetry.Lattice_3D.SpaceGroup;
+import qchem.StructureData;   // the MnO AFM-II cell (the displaced-site gate)
 using namespace qchem;
 using Symmetry::Generator;
 using Mat=Matrix3D<double>;
@@ -117,4 +121,40 @@ TEST(StructureSymmetry, EachKindsGroupAnswersPin30sQuestions)
         EXPECT_EQ  (G->Contains(Generator::FullRotations(st->Sites()[0].R)), o3) << name;
     }
     EXPECT_THROW(Molecule().MakeSymmetry(tol), std::invalid_argument);
+}
+
+//! A NEAR-SYMMETRIC CELL ISSUES A GROUP (lane B 2026-11-29; a relaxation's or a finite difference's step near a symmetric geometry).
+//! MnO AFM-II with one Mn moved by d, along x and along a generic direction, at the admission tolerance and at 1e-6: the group is
+//! always CLOSED and never throws (it threw "a crystal's pure translation is irrational" at d = 2e-4 bohr, and gave 16 to 20 "cosets"
+//! of a group of 12 or 24 between 1e-4 and 3e-4).  Its contract, the length tolerance being Cartesian (bohr): d well below tol keeps
+//! the higher group (the [111] doubling's centring translation joins the lattice, as for the undisplaced cell); d well above tol drops
+//! it.  In between, either, but a group: the coset count divides the parent's (24 cosets of the AFM cell's lattice, or 12 of the
+//! centred one).
+TEST(StructureSymmetry, ANearSymmetricCellIssuesAGroupAndNeverThrows)
+{
+    const UnitCell base=StructureData::GetCell("MnO_AFM2");
+    std::vector<rvec3_t> R0; for (const Site& s : base.Sites()) R0.push_back(s.R);
+    const Mat& A=base.GetCellMatrix();
+    const double det0=std::fabs(Determinant(A));
+    const auto G0=base.MakeSymmetry(Symmetry::kAdmissionTolerance);
+    const rvec3_t centring(0.5*(A(1,1)+A(1,2)+A(1,3)), 0.5*(A(2,1)+A(2,2)+A(2,3)), 0.5*(A(3,1)+A(3,2)+A(3,3)));   // the rhombohedral [111] doubling's half-body diagonal
+    ASSERT_TRUE(G0->Contains(Op(I3, centring))) << "the undisplaced AFM cell's spatial group holds its doubling's centring: " << G0->Describe();
+    for (const Symmetry::GroupTolerance t : {Symmetry::kAdmissionTolerance, tol})
+        for (const rvec3_t dir : {rvec3_t(1,0,0), rvec3_t(0.3,-0.7,0.648)})
+            for (double d : {1e-2, 3e-3, 1e-3, 3e-4, 2e-4, 1e-4, 5e-5, 3e-5, 1e-5, 3e-6, 1e-6, 1e-7, 1e-8})
+            {
+                UnitCell c=base; std::vector<rvec3_t> R=R0; R[0]+=d*(dir/norm(dir)); c.MoveSites(R);
+                Symmetry::GroupPtr G;
+                ASSERT_NO_THROW(G=c.MakeSymmetry(t)) << "tol " << t.length << ", d " << d;
+                // "a crystal group with N cosets of its lattice (det V bohr^3)": the coset count divides the parent's.
+                const std::string desc=G->Describe();
+                const size_t n=std::stoul(desc.substr(desc.find("with ")+5));
+                const double det=std::stod(desc.substr(desc.find("(det ")+5));
+                const size_t parent= std::fabs(det-det0)<1e-6*det0 ? 24 : 12;
+                EXPECT_EQ(parent % n, 0u) << "tol " << t.length << ", d " << d << ": not a group, " << desc;
+                const bool centred=G->Contains(Op(I3, centring));
+                if (d<=0.1*t.length) EXPECT_TRUE (centred) << "tol " << t.length << ", d " << d << ": well inside tol keeps the higher group, " << desc;
+                if (d>=10*t.length)  EXPECT_FALSE(centred) << "tol " << t.length << ", d " << d << ": well outside tol drops the centring, " << desc;
+                std::printf("[near-symmetric] tol %.0e dir (%.2f,%.2f,%.2f) d %.0e: %s\n", t.length, dir.x, dir.y, dir.z, d, desc.c_str());
+            }
 }

@@ -349,7 +349,27 @@ Symmetry::GroupPtr UnitCell::MakeSymmetry(const Symmetry::GroupTolerance& tol) c
     std::vector<SL::AtomSite> sites;
     for (const Site& a:Sites()) sites.push_back({a.Z, ToFractional(a.R)});   // spin 0: the SPATIAL group (see Structure::MakeSymmetry)
     // Detect keeps every coset {W|τ}, so a centred cell's centring translations reach the group, which joins them to the lattice.
-    return Symmetry::CrystalGroup(SL::SpaceGroup::Detect(GetCellMatrix(), sites, tol.length), tol);
+    //
+    // UNITS: tol.length is a Cartesian length (GroupTolerance, bohr), so the detection compares sites in bohr too (DetectWithin).
+    // Until 2026-11-29 tol.length went into Detect, which reads it per FRACTIONAL component: ~10x looser than the group's own
+    // comparisons on a 10-bohr cell.
+    //
+    // A NEAR-symmetric geometry: ops accepted one at a time need not close (each moves a displaced site by up to the tolerance, a
+    // product by up to twice that), and a near-centring need not be rational in the cell's frame.  So the detection tolerance HALVES
+    // until the detected set is a group at tol (DetectedCrystalGroup): the answer is the higher group when it holds within tol, a
+    // lower closed group otherwise -- never a non-group, never a throw.  (Lane B 2026-11-29: MnO AFM-II with one Mn moved 2e-4 bohr
+    // threw "a crystal's pure translation is irrational", and moves of 1e-4 to 3e-4 bohr gave 16 to 20 "cosets" of a group of 12 or
+    // 24; every solid build reaches here through AdmitVxc.)  An exact geometry closes at the first pass.
+    const Matrix3D<double>& A=GetCellMatrix();
+    std::string why;
+    for (double t=tol.length; t>=0.5*Symmetry::kExactTolerance.length; t*=0.5)
+    {
+        auto G=Symmetry::DetectedCrystalGroup(SL::SpaceGroup::DetectWithin(A, sites, t), tol);
+        if (G) return G.TakeValue();
+        why=G.Error();
+    }
+    // A detection at roundoff tolerance keeps only exact symmetries, which always form a group: this is a broken invariant.
+    throw std::logic_error("UnitCell::MakeSymmetry: the detected ops are not a group even at the exact tolerance: "+why);
 }
 
 std::ostream& UnitCell::Write(std::ostream& os) const

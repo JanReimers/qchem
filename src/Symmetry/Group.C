@@ -174,6 +174,11 @@ GroupPtr FiniteGroup(const std::vector<Molecule::SymOp>& ops, const rvec3_t& ori
 //! The space group of a crystal: \a sg's {W|tau} on the cell \a A (columns, a.u.).  A centring translation among the ops (a
 //! non-primitive cell) joins the lattice, so the group's translations are its FULL translation subgroup.
 GroupPtr CrystalGroup(const Lattice_3D::SpaceGroup& sg, const GroupTolerance& tol);
+//! \brief The space group of a DETECTED op set, which a near-symmetric geometry can make a non-group (lane B 2026-11-29): \a sg's
+//! ops accepted one by one within a detection tolerance need not close at \a tol, and a centring among them need not be rational
+//! in the cell's frame.  FAILS (with the reason) in either case, where \c CrystalGroup trusts its ops; ok, it is \c CrystalGroup.
+//! CLIENT: \c UnitCell::MakeSymmetry, which retries the detection tighter until the detected set is a group.
+Outcome<GroupPtr,std::string> DetectedCrystalGroup(const Lattice_3D::SpaceGroup& sg, const GroupTolerance& tol);
 //! A magnetic (Shubnikov) crystal group: the DIRECT-frame {W|tau, σ} from \c SpaceGroup::ShubnikovOps on the cell \a A.  It acts on
 //! (r, spin) jointly when any op carries a flip.
 GroupPtr CrystalGroup(const std::vector<SymOp>& fractionalOps, const Matrix3D<double>& A, const GroupTolerance& tol);
