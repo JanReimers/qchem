@@ -54,6 +54,14 @@ qcMesh::Mesh MakeMesh(const Molecule&, const qcMesh::MeshParams&, const std::vec
 //! +infinity for ops outside D2h type.
 double PointGroupGeometryError(const Structure&, const std::vector<Symmetry::SymOp>& ops);
 
+//! \brief THE SITE PARTITION of a structure at \a mp's partition parameters (\c beckeOrder, \c beckeEps; \c qcMesh::MeshMaker::MakeSitePartition):
+//! the shares an atom-centred mesh at \a mp builds into its site blocks, at ANY point.  A cell: the periodic Becke partition summed over each
+//! cell atom's images (\c qcMesh::PeriodicBeckeShares); a molecule: the Becke partition (\c qcMesh::BeckePartitionShares); an atom: its one
+//! site.  CLIENT: a quadrature with no site blocks (the uniform raster's integrated site moments, controller ruling 2026-11-28).
+std::shared_ptr<const qcMesh::SitePartition> MakeSitePartition(const Atom&,     const qcMesh::MeshParams&);
+std::shared_ptr<const qcMesh::SitePartition> MakeSitePartition(const Molecule&, const qcMesh::MeshParams&);
+std::shared_ptr<const qcMesh::SitePartition> MakeSitePartition(const UnitCell&, const qcMesh::MeshParams&);
+
 //! The mesh \c MakeMesh(cell, mp, ops) builds, ORBIT-FOLDED: the orbit partition (fractional, torus-metric point matching), and on a
 //! Shubnikov op set the per-op spin actions and the flip-fixed points (m = 0 there exactly).
 qcMesh::FoldedMesh MakeFoldedMesh(const UnitCell&, const qcMesh::MeshParams&, const std::vector<Symmetry::SymOp>& ops);
@@ -74,6 +82,8 @@ public:
     }
     using qcMesh::MeshMaker::Make;   // the symmetric overload, the face's template method
     qcMesh::Mesh Make(const qcMesh::MeshParams& mp) const override {return MakeMesh(*itsStructure, mp);}
+    std::shared_ptr<const qcMesh::SitePartition> MakeSitePartition(const qcMesh::MeshParams& mp) const override
+        {return ::qchem::MakeSitePartition(*itsStructure, mp);}
 protected:
     qcMesh::Mesh MakeInvariant(const qcMesh::MeshParams& mp, const std::vector<Symmetry::SymOp>& ops) const override
         {return MakeMesh(*itsStructure, mp, ops);}

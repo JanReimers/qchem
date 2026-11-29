@@ -459,8 +459,8 @@ public:
     //! HF term, or is relativistic) -- no concrete Hamiltonian declares it.  See project_numericcd_refactor.
     virtual bool            RequiresDensityMatrix() const {return false;}
     //! \brief The INTEGRATED per-site spin moments of \a cd, \f$\mu_A=\int w_A(\rho_\uparrow-\rho_\downarrow)\f$, on the Hamiltonian's
-    //! NONLINEAR INTEGRATION MESH (V-NONLINEAR-MESH).  EMPTY when it holds no mesh, its mesh has no atom-centred partition (a
-    //! uniform raster has no basins), or the run resolves no spin.
+    //! NONLINEAR INTEGRATION MESH (V-NONLINEAR-MESH): its site blocks, or (a uniform raster) the structure's site partition read at its
+    //! points.  EMPTY when it holds no mesh, its quadrature answers no partition, or the run resolves no spin.
     //!
     //! WHY THE HAMILTONIAN ANSWERS IT.  The partition belongs to the mesh the Hamiltonian holds, which lives behind an
     //! \c .Internal. module a facade may not import (CLAUDE.md).  Folding it here keeps the capability

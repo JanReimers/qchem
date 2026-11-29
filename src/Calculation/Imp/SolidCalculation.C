@@ -925,12 +925,11 @@ void SolidCalculation::BuildRun(std::unique_ptr<qchem::ChargeDensity::cChargeDen
                                                          itsImp->ec.get(), itsImp->setup->densityMaker, polarizedHam,
                                                          itsImp->setup->seedKey));
     }
-    // MEASURED ONLY WHERE IT CAN MEAN SOMETHING.  SiteMoments rasters BOTH spin channels before it can
-    // discover it has no basins to integrate over, and unlike the per-iteration probe -- which rides a
-    // raster the Fock build has already made for this density serial -- nothing has been built yet at
-    // seed time, so this one would be paid in full.  An unpolarized run has m == 0 identically and a
-    // uniform XC mesh has no basins at all, and the facade knows both facts here without asking.
-    if (seed && polarizedHam && itsImp->setup->xcMesh.cellKind==qcMesh::UnitCellKind::Becke)
+    // MEASURED ONLY WHERE IT CAN MEAN SOMETHING.  SiteMoments rasters BOTH spin channels, and unlike the per-iteration probe -- which
+    // rides a raster the Fock build has already made for this density serial -- nothing has been built yet at seed time, so this one is
+    // paid in full.  An unpolarized run has m == 0 identically, and the facade knows that here without asking.  Every XC route answers
+    // the moments since 2026-11-28 (a uniform raster through the structure's site partition, controller ruling), so the route is not asked.
+    if (seed && polarizedHam)
     {
         // "paid in full" (see above) -- so it gets its own bucket rather than hiding inside the seed's.
         qchem::report::Timed timed("setup: seed order probe (site moments)");
@@ -1101,7 +1100,7 @@ std::string RunDiagnostics::Summary() const
     }
     else if (itsHasBasins) os<<"order: none to lose (peak "<<OrderPeak()<<" e, below the "
                              <<RunDiagnostics::kOrderFloor<<" e floor)";
-    else                   os<<"order: not measurable (no atom-centred basins on this XC mesh)";
+    else                   os<<"order: not measurable (the XC quadrature answered no site moments)";
     if (HasHartree())
         os<<"; Eee "<<HartreeFloor()<<" -> "<<itsEee.back()<<" Ha (peak "<<HartreePeak()
           <<", end/floor "<<SloshRatio()<<")";
@@ -1172,7 +1171,7 @@ std::optional<SCFFailure> SolidCalculation::MakeFailure() const
     // worse answer -- it has answered a DIFFERENT QUESTION than it was asked, and its energy is not
     // comparable with the one that was wanted.  So it is a FAILURE, not a diagnostic.
     // Gated three ways so it cannot false-positive: the run must have IMPOSED, the order must have been
-    // MEASURABLE (Becke basins; a uniform mesh has none and the check correctly skips), and the run must
+    // MEASURABLE (site moments: a Becke mesh's site blocks, or the site partition at a uniform raster's points), and the run must
     // have CARRIED order at some point.  A FREE run that finds m=0 is PHYSICS and is never touched.
     // T4 is the same detector doing the second half of its job: the trajectory rule ("rose, then stayed
     // below 1% of its peak") is what the MnO test used to compute for itself, so a moment that dies
@@ -1576,10 +1575,9 @@ Outcome<SolidCalculation::Converged, SCFFailure> SolidCalculation::IterateStage(
                 std::cout<<"   net="<<std::showpos<<net<<std::noshowpos<<std::defaultfloat<<std::setprecision(prec0)<<std::endl;
             }
             else if (mu.size()==0)
-                std::cout<<"["<<Tag()<<"] site moments: "
-                         <<(itsImp->setup->xcMesh.cellKind==qcMesh::UnitCellKind::Becke
-                            ? "UNAVAILABLE -- the atom-centred (Becke) XC mesh carries no site blocks: a DEFECT, not a configuration"
-                            : "n/a (the uniform XC mesh has no site partition)")<<std::endl;
+                std::cout<<"["<<Tag()<<"] site moments: UNAVAILABLE -- the XC quadrature answered no site partition (every route has one since "
+                           "2026-11-28: the atom-centred mesh's site blocks, or the structure's partition at the raster's points): a DEFECT, not a "
+                           "configuration"<<std::endl;
         }
     }
     if (auto v=qchem::Diagnostics::Value("u_bands"))

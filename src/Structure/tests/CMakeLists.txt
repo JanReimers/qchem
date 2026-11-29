@@ -14,6 +14,7 @@ add_executable(UTStructure ../../Common/tests/gtestmain.C
     PointSamplingUT.C   # the point set chooses how a Fourier series is sampled on it (the rho-tilde sampler)
     CacheKeysUT.C       # a cache key is exact, never a printed double (KeyString, Structure::ID; 2026-11-12)
     StructureSymmetryUT.C   # Structure::MakeSymmetry: each kind issues its own Group (Group face step 2)
+    SitePartitionUT.C   # the structure's site partition at any point: the uniform raster's site moments (2026-11-28)
 )
 
 target_compile_definitions(UTStructure PRIVATE ${CXX_COMMON_COMPILE_DEFINITIONS} STRUCTURE_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/data")

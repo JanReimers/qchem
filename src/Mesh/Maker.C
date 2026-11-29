@@ -18,6 +18,7 @@ export import qchem.Mesh;          // qcMesh::Mesh, the built object Make return
 export import qchem.Mesh.Recipe;   // qcMesh::MeshParams, the recipe Make reads
 export import qchem.Mesh.Folded;   // qcMesh::FoldedMesh, what the symmetric Make returns (BasisSet::FitQuadrature)
 export import qchem.Symmetry.SymOp;   // Symmetry::SymOp, what a SymmetrySource hands the maker
+export import qchem.Mesh.SitePartition;   // qcMesh::SitePartition, what MakeSitePartition returns
 
 export namespace qchem::qcMesh
 {
@@ -56,6 +57,10 @@ public:
     virtual ~MeshMaker()=default;
     //! The mesh of the bound structure at recipe \a mp.  Throws what the structure's builder throws (a pin-30 refusal, a broken invariant).
     virtual Mesh Make(const MeshParams& mp) const=0;
+    //! \brief The bound structure's SITE PARTITION at the recipe's partition parameters (\a mp's \c beckeOrder and \c beckeEps): the share
+    //! of each site at any point, the partition an atom-centred mesh at \a mp builds into its site blocks.  CLIENT: a quadrature with no
+    //! site blocks (the uniform raster) that must still answer the integrated site moments (controller ruling 2026-11-28).
+    virtual std::shared_ptr<const SitePartition> MakeSitePartition(const MeshParams& mp) const=0;
     //! The mesh at \a mp that \a sym asks for: plain when it has no ops; invariant under them, unfolded, when the run does not average
     //! the density; invariant AND orbit-folded when it does.
     FoldedMesh Make(const MeshParams& mp, const SymmetrySource& sym) const

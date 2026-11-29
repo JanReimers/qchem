@@ -55,10 +55,12 @@ double GroupResidualOf(const rvec_t& rho0, const rvec_t& rho, const rvec_t& m0, 
 
 // ---- SinglesDensitySampler: the pair-shared mesh + Phi tables + per-serial rho ----------------------------------
 
-template <class T> tSinglesDensitySampler<T>::tSinglesDensitySampler(fit_t fit, BasisSet::FitQuadrature quad, const XCSourceRoute& source)
+template <class T> tSinglesDensitySampler<T>::tSinglesDensitySampler(fit_t fit, BasisSet::FitQuadrature quad, const XCSourceRoute& source,
+                                                                     std::shared_ptr<const qcMesh::SitePartition> sites)
     : itsFit(std::move(fit))
     , itsXCSource(source)
     , itsQuad(std::move(quad))
+    , itsSites(std::move(sites))
 {
     // A delta basis, so the delta fitter, by type (V1.34).  A named lvalue because the factory takes its argument by non-const
     // reference, as its siblings do.
@@ -460,10 +462,17 @@ template <class T> const rvec_t& tSinglesDensitySampler<T>::RhoPol(const tCharge
 // so this and the basis index the SAME points in the SAME order (one object, two collaborators).
 template <class T> rvec_t tSinglesDensitySampler<T>::SiteIntegrals(const rvec_t& f) const
 {
-    if (!itsQuad.GetMesh() || itsQuad.GetMesh()->NSites()==0)
-    {   // No site partition on this mesh -- legitimate for a uniform grid, a DEFECT for an atom-centred one.  The facade's
-        // result line says which (SolidCalculation::Converge), so the sampler stays silent: it only answers "none".
-        return rvec_t();
+    if (!itsQuad.GetMesh()) return rvec_t();
+    const qcMesh::Mesh& m=*itsQuad.GetMesh();
+    if (m.NSites()==0)
+    {   // No site blocks on this mesh (a uniform mesh under the delta fit): the structure's partition at my points, when the factory handed
+        // one in (controller ruling 2026-11-28), else "none" -- the facade's result line says which.
+        if (!itsSites) return rvec_t();
+        {
+            std::lock_guard<std::mutex> lock(itsSharesLock.m);
+            if (!itsShares) itsShares=itsSites->Shares(m.Points());
+        }
+        return itsShares->Integrals(f, m.Weights());
     }
     assert(f.size()==itsQuad.GetMesh()->size() && "SinglesDensitySampler: the injected quadrature and the fit "
            "basis must be the same object -- one field value per mesh point");

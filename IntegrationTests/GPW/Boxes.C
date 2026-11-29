@@ -15,6 +15,7 @@
 //   GPW_Mn2Box.Γ_Becke_Shub_Pol_Smear_KeepsOrder
 //   GPW_Mn2Box.Γ_Becke_Shub_Pol_Smear_RowMomentsAreTheIterates
 //   GPW_Na2Box.Γ_Becke_Shub_Pol_OrderLostThrows
+//   GPW_Na2Box.Γ_Uni_Shub_Pol_OrderLostThrows
 
 #include "gtest/gtest.h"
 #include <optional>   // std::nullopt: an OFF SCF gate
@@ -408,6 +409,61 @@ TEST(GPW_O2Box, Γ_Imp_M3_Pulay_PilotSizesTheRaster)
     EXPECT_NEAR(R->Energy(), kO2PulayE, 1e-6) << "the pilot's re-converged point is the stated-grid panel case's";
 }
 
+// THE SITE PARTITION ON THE UNIFORM ROUTE (controller ruling 2026-11-28, gate i): the uniform XC raster answers the integrated site moments
+// through the structure's site partition (qcMesh::SitePartition: the periodic Becke partition at the voxels), so they must be the
+// Becke mesh's site-block moments of the same model.  The O2 triplet: two parallel moments, each exactly 1 by symmetry (both routes,
+// any partition), so the case checks the WIRING (a site per atom, the sum, no NaN) and the two quadratures' agreement; the AFM case
+// whose moments a broken partition cannot fake is GPW_MnO's twin.
+// The model: the box's triplet with PERIODIC images (HomeCellOnly is the uniform route's open defect, OpenWork §3), densityEcut 60 Ha
+// (the box's measured near-converged cutoff: -29.998793, 32 uHa from 120 Ha's), grids stated (accuracy 0).  Only the XC mesh differs.
+namespace
+{
+// MEASURED 2026-11-28 (lane B): uniform 0.9999999876 x2 (E -29.9988207776), Becke 0.9999992664 x2 (E -29.9987930716): 7.2e-7 e apart,
+// most of it the Becke mesh's own quadrature (its moments sum 1.5e-6 short of 2; the raster's tile the cell, 2.5e-8).  The tolerance 1e-5
+// is 14x that; a thread-count change moves the moments ~1e-9 e (SCF roundoff), four decades inside.
+constexpr double kO2SiteMomentTol=1e-5;
+rvec_t O2BoxSiteMoments(bool uniform)
+{
+    const Material box=qchem::Materials::Get("O2_box16");
+    const Lattice_3D lat=LatticeOf(box);
+    RunOptions o=OptionsFor(box, uniform ? "O2 box triplet, uniform XC" : "O2 box triplet, Becke XC");
+    o.imposeSymmetry=true; o.multiplicity=3; o.spins={+1,+1};
+    o.solid.images=BasisSet::Gaussian::CellImages::Periodic;
+    o.solid.densityEcut=60.0;
+    o.accuracy.eps=0.0;
+    if (uniform) SolidXCMesh(o).cellKind=qcMesh::UnitCellKind::Uniform;
+    else
+    {
+        o.xcMesh=qcMesh::BeckeXCParams(40, -1.0, 29);
+        SolidXCMesh(o).cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke);
+    }
+    GpwReport report("O "+o.label, false);
+    o.scf=TightGates(60);
+    auto calc=qchem::SolidCalculation::Prepare(SolidSetup::Resolve(lat, MakeBasis(*box.cell), o)).TakeValue();
+    (void)calc->Converge();
+    auto R=calc->Result();
+    EXPECT_TRUE(R) << o.label << ": " << Why(R);
+    const rvec_t mu=calc->LastIterateTerms().charge.siteMoments;
+    std::printf("[O2 site moments] %s:", o.label.c_str());
+    for (size_t a=0; a<mu.size(); a++) std::printf(" %.10f", mu[a]);
+    std::printf("  E %.10f\n", calc->LastIterateTerms().GetTotalEnergy());
+    return mu;
+}
+} // namespace
+TEST(GPW_O2Box, Γ_Uni_Imp_M3_eqBecke_Long)
+{
+    const rvec_t mu=O2BoxSiteMoments(true), mb=O2BoxSiteMoments(false);
+    ASSERT_EQ(mu.size(), 2u) << "the uniform raster answers one integrated moment per site";
+    ASSERT_EQ(mb.size(), 2u);
+    for (size_t a=0; a<2; a++)
+    {
+        EXPECT_TRUE(std::isfinite(mu[a]));
+        EXPECT_NEAR(mu[a], mb[a], kO2SiteMomentTol) << "site " << a << ": the uniform route's moment is the Becke route's";
+    }
+    EXPECT_NEAR(mu[0]+mu[1], 2.0, 1e-6) << "the shares tile the cell: the moments sum to the triplet's 2 unpaired electrons";
+}
+
+
 // Mn PSEUDO-ATOM IN A BOX through the CRYSTAL (GPW) path vs the molecular facade -- the d-channel sibling
 // of GPW_SiBox.Γ_Uni_Imp_eqFinite, and the cheap localiser for MnO's ~356 Ha over-binding.  Both
 // real-space KB routes are now oracle-matched on this very PP (atomic radial -14.230 unpolarised /
@@ -642,15 +698,15 @@ TEST(GPW_Mn2Box, k211_Becke_Pol_Smear_EqualsItsSupercellAtGamma_Long)   // ~4.5 
 //   - AFM FLIP on the second atom -- without it the decoration is ferromagnetic and the seed carries no
 //     STAGGERING for the imposed Shubnikov group to preserve.
 //   - imposeSymmetry -- T2 is gated on it (a FREE run finding m=0 is physics and must never be touched).
-//   - A BECKE mesh, PINNED.  The postcondition reads the INTEGRATED site moment, and the integration
-//     basins are the Becke site blocks; a uniform mesh has none and SiteMoments correctly returns empty,
-//     so the check silently skips.  Auto would route this soft cell to the uniform mesh.
+//   - The XC mesh STATED, on BOTH routes.  The postcondition reads the INTEGRATED site moment: on a Becke mesh its site blocks, on the
+//     uniform raster the structure's site partition read at the voxels (since 2026-11-28, controller ruling: before it the raster had
+//     none, SiteMoments returned empty and the check silently skipped).  So the gate runs twice, one arm per route.
 // The mirror-image gate is GPW_Mn2Box.Γ_Becke_Shub_Pol_Smear_KeepsOrder above: same shape, real magnet,
 // order SURVIVES.  The two together say the detector discriminates rather than always firing.
-TEST(GPW_Na2Box, Γ_Becke_Shub_Pol_OrderLostThrows_Panel)   // PANEL case 9: a cheap witness of the linear step (G3)
+namespace {
+void Na2OrderLostGate(bool uniform)
 {
-    qchem::IterationBudget budget(290, "Na2 box Shubnikov order-lost (232 measured, 2026-10-29 panel baseline)");
-    // THIS GATE NEEDS THE BECKE MESH (the header above says why).  It once skipped when the PROCESS policy vetoed Becke (QCHEM_BECKE_XC=0 /
+    // THE MESH IS STATED PER ARM (the header above says why).  The Becke arm once skipped when the PROCESS policy vetoed Becke (QCHEM_BECKE_XC=0 /
     // CP2K_COMPAT=1); the run now states its own policy in \c o below (the default: Becke allowed), and there is no process policy to veto it.
     const Material box=qchem::Materials::Get("Na2_box16");   // Na2 at d=5.8 in the Si gate's 16-bohr box, +m/-m: the AFM flip the SAD seed plants
     const Lattice_3D lat=LatticeOf(box);
@@ -683,8 +739,19 @@ TEST(GPW_Na2Box, Γ_Becke_Shub_Pol_OrderLostThrows_Panel)   // PANEL case 9: a c
     o.species={{"Na",1}};
     o.seed=qchem::ChargeDensity::SeedStrategy::SAD;           // neutral Na: the library's 3s^1 spin pair
     o.imposeSymmetry=true;                                    // S3 resolves the SHUBNIKOV group from the flips
-    o.xcMesh=qcMesh::BeckeXCParams(20, -1.0, 11);             // coarse: this gate tests the POSTCONDITION
-    SolidXCMesh(o).cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke);            // PINNED -- see the header (Auto would pick Uniform)
+    if (uniform)
+    {
+        SolidXCMesh(o).cellKind=qcMesh::UnitCellKind::Uniform;   // the raster: its moments through the structure's site partition
+        // ...and its grids STATED (no raster pilot), as the Becke arm states its mesh: a piloted run re-converges on each finer raster
+        // FROM the carried density, so the diagnostics' seed would be the last stage's (the dead order, 1.4e-5 e, MEASURED 2026-11-28),
+        // not the raw SAD seed's staggering (+-0.47 e on this raster, as on the Becke mesh) this gate asserts below.
+        o.accuracy.eps=0.0;
+    }
+    else
+    {
+        o.xcMesh=qcMesh::BeckeXCParams(20, -1.0, 11);             // coarse: this gate tests the POSTCONDITION
+        SolidXCMesh(o).cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke);            // PINNED -- see the header
+    }
 
     o.scf=par; auto calc=qchem::SolidCalculation::Prepare(SolidSetup::Resolve(lat, MakeBasisLowQ(*box.cell, BasisSetData::VALENCE_LOWQ_SR), o)).TakeValue(); (void)calc->Converge();
     auto r=calc->Result();
@@ -709,6 +776,18 @@ TEST(GPW_Na2Box, Γ_Becke_Shub_Pol_OrderLostThrows_Panel)   // PANEL case 9: a c
     // The charge channel must stay QUIET on a run that is merely non-magnetic -- the two detectors have
     // to discriminate, or the more specific one is worthless.
     EXPECT_FALSE(diag.ChargeSloshed()) << "a healthy converged run must not read as a charge runaway";
+}
+} // namespace
+TEST(GPW_Na2Box, Γ_Becke_Shub_Pol_OrderLostThrows_Panel)   // PANEL case 9: a cheap witness of the linear step (G3)
+{
+    qchem::IterationBudget budget(290, "Na2 box Shubnikov order-lost (232 measured, 2026-10-29 panel baseline)");
+    Na2OrderLostGate(false);
+}
+// The same postcondition on the UNIFORM route (controller ruling 2026-11-28, gate ii of the site-partition step): the collapse detector
+// fires there too, on the integrated moment the raster now answers.
+TEST(GPW_Na2Box, Γ_Uni_Shub_Pol_OrderLostThrows)
+{
+    Na2OrderLostGate(true);
 }
 
 

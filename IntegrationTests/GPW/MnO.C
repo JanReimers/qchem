@@ -823,8 +823,9 @@ TEST(GPW_MnO, Γ_Uni_Shub_Pol_Smear_CP2K_Long)
         auto R=arms.back()->Result();
         if (!R) { ADD_FAILURE() << label << ": " << Why(R); return std::nullopt; }
         EXPECT_NEAR(R->TotalCharge(), 26.0, 1e-6) << label;
-        // No site-moment check here: the uniform XC mesh has no atom-centred basins, so m_site is not measurable (the run says so).  A
-        // collapsed arm cannot pass anyway: losing the d^5 moments costs far more than the oracle tolerance below.
+        // No site-moment check here: this gate's claim is the oracle energy difference (the uniform route's moments are gated against the
+        // Becke route's elsewhere, by the site partition).  A collapsed arm cannot pass anyway: losing the d^5 moments costs far more
+        // than the oracle tolerance below.
         return R->Energy();
     };
     const auto afm=run(LatticeOf(mno),                      CP2KPlusUBasis(mno), false, "MnO AFM-II VA sph Gamma uniform XC (imposed)");
@@ -859,4 +860,69 @@ TEST(GPW_MnO, Γ_Pol_Smear_Kerker_Pulay_Converges_Panel_Long)
     ASSERT_TRUE(o.run.converged) << o.run.summary;
     ASSERT_TRUE(o.run.energy);
     EXPECT_NEAR(*o.run.energy, -61.3031871331, 1e-5) << "the AFM-II fixed point of the imposed arm (re-banked 2026-11-25, re-judged 2026-11-26)";
+}
+
+
+// ============================ THE SITE PARTITION ON THE UNIFORM ROUTE (controller ruling 2026-11-28, gate i) ============================
+// CLAIM: the uniform XC route's integrated site moments are the Becke route's, on one model.  The raster has no site blocks, so it answers
+// mu_A = Integral s_A (rho_up - rho_dn) through the structure's site partition read at its voxels (qcMesh::SitePartition: the periodic
+// Becke partition at the mesh's own order and image eps, summed over each atom's images); the Becke mesh answers the same integral from its
+// site blocks.  AFM-II is the case a broken partition cannot fake: the moments cancel in pairs, so a partition read at the wrong points
+// (or a NaN read as zero, the 2026-11-28 on-nucleus defect: a 40^3 raster puts every MnO site on a voxel) gives ~0, not +-4.46.
+// THE MODEL (one deck, two arms; only xc.mesh differs): MnO AFM-II LOWQ_SR, imposed (Shubnikov), IonicSAD, Kerker + Pulay 8/5, kT 5e-3,
+// grids stated (accuracy 0: no pilot).  The Becke arm states the production entry mesh (40, L29).
+namespace
+{
+nlohmann::json MnOSitePartitionDeck(bool uniform)
+{
+    nlohmann::json deck={
+        {"structure","MnO_AFM2"}, {"basis",{{"data","VALENCE_LOWQ_SR"}}}, {"multiplicity",1}, {"spin","Polarized"}, {"seed","IonicSAD"},
+        {"spins",{1,-1,0,0}}, {"ortho","CholeskyPivoted"}, {"orthoTol",1e-4}, {"accelerator","Null"}, {"imposeSymmetry",true},
+        {"scf",{{"NMaxIter",200},{"minDeltaRhoPerElectron",1e-6},{"deltaRhoMeasure","MaxDeltaD"},{"minDeltaE","off"},{"minDeltaFD","off"},
+                {"minVirial","off"},{"minFD","off"},{"startingRelaxRo",0.45},{"mergeTol",1e-4},{"pulayDepth",8},{"pulayStart",5},
+                {"kerkerG0",1.0},{"useMOM",false},{"smearingkT",0.005}}},
+        {"accuracy",0}};
+    deck["xc"]["mesh"]=uniform ? nlohmann::json{{"cellKind","Uniform"}} : nlohmann::json{{"cellKind","Becke"},{"nRadial",40},{"angularDegree",29}};
+    return deck;
+}
+rvec_t MnOSiteMoments(bool uniform)
+{
+    qchem::deck::RunSpec spec; qchem::deck::FromJson(MnOSitePartitionDeck(uniform), spec);
+    const qchem::report::Run run(uniform ? "MnO_sitePartition_uniform" : "MnO_sitePartition_becke");
+    auto calc=qchem::deck::Build(spec);
+    EXPECT_TRUE(calc);
+    if (!calc) return {};
+    const bool converged=bool(calc->Converge(qchem::deck::ScheduleToRun(spec)));
+    EXPECT_TRUE(converged) << (uniform ? "uniform" : "Becke") << " arm";
+    const rvec_t mu=calc->LastIterateTerms().charge.siteMoments;
+    std::printf("[MnO site moments] %s:", uniform ? "uniform" : "Becke  ");
+    for (size_t a=0; a<mu.size(); a++) std::printf(" %+.10f", mu[a]);
+    std::printf("  E %.10f\n", calc->LastIterateTerms().GetTotalEnergy());
+    return mu;
+}
+// THE TOLERANCES, MEASURED 2026-11-28 (lane B, both arms serial-equivalent at 4 threads):
+//   uniform  +4.4587334010  -4.4587334514  +0.0000000392  +0.0000000253   E -61.3035913735
+//   Becke    +4.4587312078  -4.4587312078  +0.0000000387  -0.0000000387   E -61.3031120635
+// The routes differ by 2.2e-6 e on Mn (the two XC quadratures converge slightly different densities, 0.48 mHa apart, and integrate them by
+// two partitions' quadratures) and by <= 6.4e-8 e on O.  kMnOSiteMomentTol = 1e-5 is 4.5x that: a broken partition is wrong by O(1) e
+// (a cancelled AFM pair reads 0), and a change of thread count moves an SCF density at roundoff (Li's gate: 1e-8 Ha in E), which moves a
+// moment ~1e-9 e -- four decades inside.  The shares themselves are bit-identical at any thread count (per-point, compressed in order).
+// THE PAIR: the Becke mesh copies a site's orbit representative (exact), the raster computes each voxel's share from a gather centred on
+// that voxel's cell, so the two Mn shares agree to the partition's image eps (1e-6 relative), not bitwise: |mu_0 + mu_1| = 5.0e-8 e
+// MEASURED; kMnOPairTol = 1e-5 is eps x the integrated |m| (~10 e).
+constexpr double kMnOSiteMomentTol=1e-5;
+constexpr double kMnOPairTol=1e-5;
+} // namespace
+TEST(GPW_MnO, Γ_Uni_Shub_Pol_Smear_Kerker_Pulay_eqBecke_Long)
+{
+    const rvec_t mu=MnOSiteMoments(true), mb=MnOSiteMoments(false);
+    ASSERT_EQ(mu.size(), 4u) << "the uniform raster answers one integrated moment per site (Mn, Mn, O, O)";
+    ASSERT_EQ(mb.size(), 4u);
+    for (size_t a=0; a<4; a++)
+    {
+        EXPECT_TRUE(std::isfinite(mu[a])) << "site " << a;
+        EXPECT_NEAR(mu[a], mb[a], kMnOSiteMomentTol) << "site " << a << ": the uniform route's moment is the Becke route's";
+    }
+    EXPECT_GT(std::fabs(mu[0]), 4.0) << "the d^5 moment, not a cancelled pair";
+    EXPECT_NEAR(mu[0], -mu[1], kMnOPairTol) << "AFM-II: the imposed Shubnikov group holds the pair opposite (to the partition's eps)";
 }

@@ -19,6 +19,7 @@ module;
 #include <limits>    // PointGroupGeometryError: an op set outside D2h type is infinitely far
 #include <utility>
 #include <memory>    // the scoped-but-early-stopped Timed on the site-adapted angular build (1.1(b))
+#include <chrono>    // the site partition's one-time cost line
 module qchem.Structure.MeshFactory;
 import qchem.Diagnostics;                     // the ONE diagnostics registry (D-ENV)
 import qchem.Parallel;       // WorkerThreads (QCHEM_OPENMP_THREADS: the Becke mesh build)
@@ -185,6 +186,15 @@ void RequireSiteBlocks(const qcMesh::Mesh& m, const char* who)
 //! invariant under that space-group op -- so member point q carries EXACTLY the representative's weight and keep decision
 //! (V1.22, anchor batch 2026-10-21).  Partitioned once per orbit: the mesh is orbit-consistent BY CONSTRUCTION (the eps-tail
 //! drops used to be bit-different per member, so the caller post-filtered orbit-incomplete points) and ~|orbit| x cheaper.
+// Minimum interplanar spacing d_i = 1/sqrt((M^-1)_ii): a point in cell n0 is at least s*dPlane from anything at Chebyshev cell distance > s
+// (s whole cell layers in between) -- the periodic partition's shell-tail floor (the mesh build and the site partition below).
+static double MinInterplanarSpacing(const UnitCell& cell)
+{
+    const Matrix3D<double>& A=cell.GetCellMatrix();
+    Matrix3D<double> Minv=Invert(Transpose(A)*A);
+    return 1.0/sqrt(max(Minv(1,1),max(Minv(2,2),Minv(3,3))));
+}
+
 qcMesh::Mesh MakePeriodicBeckeMesh(const UnitCell& cell, const qcMesh::MeshParams& mp,
                                    const std::vector<qcMesh::AngularMesh>* angPerAtom = nullptr,
                                    const std::vector<size_t>* repOf = nullptr)
@@ -221,11 +231,7 @@ qcMesh::Mesh MakePeriodicBeckeMesh(const UnitCell& cell, const qcMesh::MeshParam
     const size_t natom=R.size();
     assert(natom>0);
 
-    // Minimum interplanar spacing d_i = 1/sqrt((M^-1)_ii): a point in cell n0 is at least s*dPlane from
-    // anything at Chebyshev cell distance > s (s whole cell layers in between) -- the shell-tail floor.
-    const Matrix3D<double>& A=cell.GetCellMatrix();
-    Matrix3D<double> Minv=Invert(Transpose(A)*A);
-    const double dPlane=1.0/sqrt(max(Minv(1,1),max(Minv(2,2),Minv(3,3))));
+    const double dPlane=MinInterplanarSpacing(cell);
 
     qcMesh::RadialMesh  rad=qcMesh::MakeRadial(mp);   // one single-centre template reused (ShiftOrigin per atom)
     qcMesh::AngularMesh ang=qcMesh::MakeAngular(mp);
@@ -1346,6 +1352,119 @@ qcMesh::FoldedMesh MakeFoldedMesh(const Molecule& mol, const qcMesh::MeshParams&
     std::cout << "[Becke grid] molecular point group (" << ops.size() << " ops): invariant mesh " << mesh.size() << " points in "
               << fold.Reps() << " orbits; rho star-averaged each iteration" << std::endl;
     return {std::make_shared<const qcMesh::Mesh>(std::move(mesh)), std::move(fold), std::move(act)};
+}
+
+// ------------------------------------------------------------------ the site partition (qcMesh::MeshMaker::MakeSitePartition)
+
+namespace
+{
+//! \brief A partition whose shares at one point come from \a SharesAt(r, out) (one entry per site; it returns the competitor images it gathered).  The points are independent, so they
+//! run threaded in BLOCKS (a dense nSites-wide scratch per block, compressed in point order): the result is bit-identical at any thread
+//! count and the scratch stays bounded on a big cell.
+template <class F> class PointwiseSitePartition : public qcMesh::SitePartition
+{
+public:
+    PointwiseSitePartition(size_t nSites, std::string what, F sharesAt) : itsNSites(nSites), itsWhat(std::move(what)), itsSharesAt(std::move(sharesAt)) {}
+    size_t      NSites  () const override {return itsNSites;}
+    std::string Describe() const override {return itsWhat;}
+    qcMesh::SiteShares Shares(const rvec3vec_t& pts) const override
+    {
+        qchem::report::Timed timed("setup: site partition at the XC points (the site moments)");
+        const auto t0=std::chrono::steady_clock::now();
+        const size_t n=pts.size(), ns=itsNSites, block=4096;
+        std::vector<size_t> competitors(block, 0);   // per point of the block: the images its share gathered (the cost census)
+        size_t competitorSum=0;
+        std::vector<size_t> begin(1,0); begin.reserve(n+1);
+        std::vector<uint32_t> site; std::vector<double> share;
+        site.reserve(n); share.reserve(n);
+        std::vector<double> scratch(block*ns);
+        for (size_t b0=0; b0<n; b0+=block)
+        {
+            const size_t nb=std::min(block, n-b0);
+            auto one=[&](size_t q)
+            {
+                thread_local std::vector<double> out;
+                competitors[q]=itsSharesAt(pts[b0+q], out);
+                std::copy(out.begin(), out.end(), scratch.begin()+q*ns);
+            };
+#ifdef QCHEM_OPENMP
+            const int nthreads=qchem::InnerThreads();
+            if (nthreads>1)
+            {
+                #pragma omp parallel for schedule(dynamic, 16) num_threads(nthreads)
+                for (size_t q=0; q<nb; q++) one(q);
+            }
+            else
+                for (size_t q=0; q<nb; q++) one(q);
+#else
+            for (size_t q=0; q<nb; q++) one(q);
+#endif
+            for (size_t q=0; q<nb; q++)
+            {
+                competitorSum+=competitors[q];
+                for (size_t a=0; a<ns; a++)
+                    if (const double w=scratch[q*ns+a]; w!=0.0) {site.push_back(uint32_t(a)); share.push_back(w);}
+                begin.push_back(site.size());
+            }
+        }
+        // THE ONE-TIME COST (controller 2026-11-28: is it eroding the uniform route's win?): wall, the record's RAM, and the competitor images
+        // per point (the partition's cost driver, O(|P-set| x |images|) per point).  Console, beside the run's ledger bucket above.
+        const double wall=std::chrono::duration<double>(std::chrono::steady_clock::now()-t0).count();
+        const double mb=double(begin.size()*sizeof(size_t)+site.size()*(sizeof(uint32_t)+sizeof(double)))/1048576.0;
+        std::cout<<"[site partition] "<<n<<" points x "<<ns<<" sites: "<<double(site.size())/double(std::max<size_t>(n,1))
+                 <<" shares/point, "<<double(competitorSum)/double(std::max<size_t>(n,1))<<" competitor images/point, "
+                 <<std::fixed<<std::setprecision(1)<<mb<<" MB, "<<std::setprecision(2)<<wall<<" s"<<std::defaultfloat<<std::setprecision(6)
+                 <<" -- "<<itsWhat<<std::endl;
+        return qcMesh::SiteShares(ns, std::move(begin), std::move(site), std::move(share));
+    }
+private:
+    size_t      itsNSites;
+    std::string itsWhat;
+    F           itsSharesAt;
+};
+template <class F> std::shared_ptr<const qcMesh::SitePartition> MakePointwise(size_t nSites, std::string what, F f)
+{
+    return std::make_shared<const PointwiseSitePartition<F>>(nSites, std::move(what), std::move(f));
+}
+std::vector<rvec3_t> SitePositions(const Structure& st)
+{
+    std::vector<rvec3_t> R;
+    for (const Site& a : st.Sites()) R.push_back(a.R);
+    if (R.empty()) throw std::invalid_argument("MakeSitePartition: a structure with no sites has nothing to partition");
+    return R;
+}
+} // namespace
+
+std::shared_ptr<const qcMesh::SitePartition> MakeSitePartition(const Atom& atom, const qcMesh::MeshParams&)
+{
+    (void)SitePositions(atom);
+    return MakePointwise(1, "the atom's one site (share 1 everywhere)", [](const rvec3_t&, std::vector<double>& out){out.assign(1, 1.0); return size_t(1);});
+}
+
+std::shared_ptr<const qcMesh::SitePartition> MakeSitePartition(const Molecule& mol, const qcMesh::MeshParams& mp)
+{
+    const std::vector<rvec3_t> R=SitePositions(mol);
+    const int k=mp.beckeOrder;
+    if (k<0) throw std::invalid_argument("MakeSitePartition: a negative Becke order");
+    return MakePointwise(R.size(), "the molecular Becke partition (order "+std::to_string(k)+") at the points",
+                         [R,k](const rvec3_t& r, std::vector<double>& out){out=qcMesh::BeckePartitionShares(R, r, k); return R.size();});
+}
+
+std::shared_ptr<const qcMesh::SitePartition> MakeSitePartition(const UnitCell& cell, const qcMesh::MeshParams& mp)
+{
+    const std::vector<rvec3_t> R=SitePositions(cell);
+    const int k=mp.beckeOrder;
+    const double eps=mp.beckeEps;
+    if (k<0 || !(eps>0.0)) throw std::invalid_argument("MakeSitePartition: the periodic partition needs a Becke order >= 0 and an image eps > 0");
+    const double dPlane=MinInterplanarSpacing(cell);
+    std::ostringstream what;
+    what<<"the periodic Becke partition (order "<<k<<", image eps "<<eps<<"), summed over each cell atom's images, at the points";
+    return MakePointwise(R.size(), what.str(), [cell,R,dPlane,k,eps](const rvec3_t& r, std::vector<double>& out)
+    {
+        thread_local std::vector<qcMesh::BeckeImage> im;
+        qcMesh::PeriodicBeckeShares(cell, R, dPlane, r, k, eps, im, out);
+        return im.size();
+    });
 }
 
 } // namespace qchem

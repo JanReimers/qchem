@@ -92,7 +92,7 @@ VxcFit MolecularVxcFit(VxcFit fit);
 //! The site structure of an atom-centred mesh built from \a mp, in the structure's own site order.
 std::shared_ptr<const qcMesh::SiteMultipoles> MakeSiteMultipoles(const st_t& st, const qcMesh::Mesh& mesh, const qcMesh::MeshParams& mp, int lMax);
 //! THE NONLINEAR MESH'S CLIENTS, listed under its report scope (V-NONLINEAR-MESH).
-void ReportMeshClients(bool ppQuadrature, const char* xcClient="Vxc_DFT");
+void ReportMeshClients(bool ppQuadrature, const char* xcClient="Vxc_DFT", const std::string& siteMoments="the XC mesh's own site blocks (its atom-centred partition)");
 //! The run's nonlinear-integral quadrature at \a mp, under the "nonlinearMesh" scope.
 BasisSet::FitQuadrature BuildMeshQuadrature(const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry, const qcMesh::MeshParams& mp);
 

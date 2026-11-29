@@ -258,11 +258,16 @@ void Ham_PW_DFT::BuildTerms(const st_t& st, const cbs_t* bs, const CoulombFitSlo
         }
         else
         {
+        // THE SITE PARTITION (controller ruling 2026-11-28): a raster's voxels carry no site blocks, so the raster strategies answer the
+        // integrated site moments through the structure's own partition, the one the Becke mesh at these parameters builds in.
+        const bool noSiteBlocks = !xcPoints || xcPoints->NSites()==0;   // a raster, or a uniform mesh under the delta fit
+        const auto sites = noSiteBlocks ? meshMaker.MakeSitePartition(xc) : nullptr;
         std::shared_ptr<const ChargeDensity::DensitySampler> sampler=a1Sampler ? a1Sampler
-                                                                    : ChargeDensity::MakeDensitySampler(XFitBasis, std::move(quadrature), route.xcSource);
+                                                                    : ChargeDensity::MakeDensitySampler(XFitBasis, std::move(quadrature), route.xcSource, sites);
         RequireForcedWithinG(*sampler, xcPoints.get(), *st);
         HoldNonlinearMesh(sampler);   // the Hamiltonian's nonlinear mesh (V-NONLINEAR-MESH): the XC term is one client of it
-        ReportMeshClients(false);
+        ReportMeshClients(false, "Vxc_DFT", sites ? sites->Describe()+" (the XC points carry no site blocks)"
+                                                  : std::string("the XC mesh's own site blocks (its atom-centred partition)"));
         Add(new cVxc_DFT(std::make_shared<CompositeExFunctional>(parts), std::move(sampler), GetSpinGroup()));
         }
     }

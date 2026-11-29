@@ -94,9 +94,10 @@ TEST_F(RunDiagnosticsTests, OrderThatDipsAndRecoversIsNotACollapse)
 
 TEST_F(RunDiagnosticsTests, NoSiteBasinsMeansTheCheckSkipsRatherThanGuesses)
 {
-    // A uniform XC mesh owns no atom-centred basins, so SiteMoments returns empty and the INTEGRATED
-    // moment is not measurable at all.  The detector must decline, never read the absence as m=0 --
-    // that would convict every uniform-mesh run of losing order it never had.
+    // A quadrature that answers no site partition returns empty SiteMoments, and the INTEGRATED moment is
+    // not measurable at all (since 2026-11-28 the uniform raster answers through the structure's site
+    // partition; an empty answer is now a defect the run report names).  The detector must still decline,
+    // never read the absence as m=0 -- that would convict a run of losing order it was never seen to have.
     const RunDiagnostics d=Make({}, 0.0, false, {}, true);
     EXPECT_FALSE(d.HasOrder());
     EXPECT_FALSE(d.OrderCollapsed()) << "no basins must SKIP, not fire";
