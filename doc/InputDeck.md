@@ -78,6 +78,14 @@ forces Polarized.  An AFM crystal states `"spin": "Polarized", "multiplicity": 1
                                           //   models only for now (a GGA / PBE / PADE hybrid is REFUSED, policy row Hybrid); a solid or an atom
                                           //   refuses the key.  Needs the four-index tensor (the ERI4 RAM check fires).  V-HAM-COMPOSE step 3, lane S 2026-11-27
           "mesh": { "cellKind": "Auto|Uniform|Becke", "nRadial": 40, "angularDegree": 29, "beckeEps": 1e-6, ... } },   // was solid.xcMesh
+          // A SOLID's xc.mesh, three forms (2026-11-26):
+          //   unstated (or cellKind Auto): the policy picks the route.  An energy run its raster pilot measures tries UNIFORM first and switches
+          //     to the Becke mesh when the uniform XC term stalls over eps (policy rows SolidXCRoute, SolidXCRouteSwitched); a GGA takes Becke;
+          //     a geometry run takes Becke; with no pilot (accuracy 0) the point-count selector picks.
+          //   {"cellKind": "Becke"} and NOTHING else: the Becke route STATED, its mesh SIZED BY EPS -- entered at the calibrated (40, L29) and
+          //     climbed by the pilot like an unstated one (row SolidXCRoute: "Becke stated; mesh sized by eps").
+          //   any recipe field beside the kind (nRadial, angularDegree, angular, ...): that mesh STATED -- audited against eps, a WARN row on a
+          //     miss, never raised.  (Before 2026-11-26 the kind alone meant this, with the (40, L29) recipe.)
   "coulomb": { "route": "Auto",            // Auto (UNSTATED: a molecular density model takes the ROUTE HEURISTIC's pick, policy row CoulombRoute -- the
                                           //   predicted cheapest route that meets eps, today Exact or Delta, its counts x the named calibration in
                                           //   src/Calculation/CoulombRoutePolicy.C; any fit key, a Hartree grid included, means Fit; an atom and a solid

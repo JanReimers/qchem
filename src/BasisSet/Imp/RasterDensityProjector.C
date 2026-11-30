@@ -16,11 +16,15 @@ import qchem.Symmetry;                     // StarGroup, StarField
 import qchem.SlotMap;                      // InstanceSlotMap: the per-block forwards, by the block's instance
 import qchem.Parallel;                     // LazyLock
 import qchem.Mesh.Integrator;              // MatrixForward<U>
+import qchem.Reporting;                    // report::Timed (the raster star-average's ledger row)
 
 namespace qchem::BasisSet
 {
 
 namespace {
+
+//! The raster star-average's ledger row (every raw-rho client shares it: one raster, one average per density build).
+constexpr const char* kRasterStarAverageBucket="scf: raster rho star-average (RasterStarField)";
 
 //! One block's RAW forward: \f$D\mapsto\rho_{DM}(r_g)\f$ on the raster, through the block's own collocation (\c applyRaw).  The
 //! factored overload is the face's default (form \f$LL^\dagger\f$, delegate): a raster collocation has no thin-factor kernel.
@@ -67,7 +71,11 @@ public:
     {
         rvec_t rho=std::move(p).Vector();   // moved out, averaged in place, moved back
         if (rho.size()==0) {p=Projections(std::move(rho)); return;}   // "none" (a field with no raster values) has nothing to average
+        if (!group.IsTrivial())
         {
+            // ITS OWN LEDGER ROW (lane B star-table landing, controller 2026-11-28): it hid inside the density-build buckets (line search
+            // E(t), residual), and its cost grows with the raster (L0^3 voxels x |G| ops), so the route predictor needs it named.
+            qchem::report::Timed timed(kRasterStarAverageBucket);
             const std::unique_ptr<Symmetry::StarField> f=itsStar->MakeStarField(rho);
             group.StarAverage(*f);
         }

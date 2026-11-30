@@ -10,7 +10,7 @@
 //   GPW_MnO.Γ_Shub_Pol_SeedDecoration
 //   GPW_MnO.Γ_Shub_Pol_SeedReadsTheStatedOrdering
 //   GPW_MnO.Γ_Shub_Pol_Smear_Anchor_Long      (LONG: ~2.5 min; `ctest -L long` -- the converged AFM-II gate)
-//   GPW_MnO.Γ_U_Shub_Pol_Smear_CP2K_Long      (LONG: two ~6 min arms; the shell-averaged DFT+U oracle gate, VA span)
+//   GPW_MnO.Γ_Becke_U_Shub_Pol_Smear_CP2K_Long      (LONG: two ~6 min arms; the shell-averaged DFT+U oracle gate, VA span)
 //   GPW_MnO.Γ_Uni_Shub_Pol_Smear_CP2K_Long    (LONG: two ~7 min arms; FM - AFM-II against CP2K on its own model: VA, uniform XC)
 
 #include "gtest/gtest.h"
@@ -53,6 +53,7 @@ import qchem.ChargeDensity.DensitySampler;  // the XC sampling engine (its own m
                                                   // never re-exported, so name it directly)
 import qchem.BasisSet.G_FieldEvaluator;           // G_RasterTransform -- the uniform probe's own point count
 import qchem.Mesh.Angular;                        // MakeAngular (the rotated-Lebedev bond-angle probe)
+import qchem.Mesh.XCPolicy;                       // BeckeXCParams (the +U oracle recipe states the Becke kind)
 import qchem.Hamiltonian.Internal.SlaterExchange; // SlaterExchange (Dirac exchange, for the Becke XC gate)
 import qchem.Hamiltonian.Internal.VWN_Correlation;// VWN_Correlation (VWN5, for the Becke XC gate)
 import qchem.Mesh;                                // qcMesh::MeshParams / UnitCellKind (the Becke XC quadrature)
@@ -631,6 +632,12 @@ std::pair<RunOptions,SCFParams> CP2KPlusURecipe(const Material& mno, double U_eV
     o.accelerator=qchem::SCFAccelerators::Type::Null;
     o.imposeSymmetry=true;
     o.solid.policy.hubbardEigen=false;   // CP2K's form, a declared deviation: stated in the options (D-ENV 6b), not in the environment
+    // THE BECKE KIND STATED (lane B selector A, controller 2026-11-28): these gates claim the +U Hamiltonian against CP2K (0.05 Ha), not the
+    // default XC route, and the vendored states of the Saved twin were written on Becke.  Since selector A an unstated mesh on an energy run
+    // tries the uniform route first; a resume of a Becke state on uniform is a changed Hamiltonian (5-6 iterations against the budget of 3,
+    // dE vs CP2K unchanged), and the route predictor will move the default again.  So the recipe states the route its states were saved on:
+    // Becke's kind alone, sized by eps, as main's Auto -> Becke was.
+    o.xcMesh=qcMesh::BeckeXCParams(); o.xcMeshKindOnly=true;
     if (U_eV>0.0) o.solid.hubbard={HubbardU_SiteShells(0,2,U_eV), HubbardU_SiteShells(1,2,U_eV)};
     SCFParams par=Gates(200, 1e-6, std::nullopt);
     par.Δρmeasure=SCFParams::Measure::MaxΔD;             // CP2K's EPS_SCF measure (doc/Benchmark.md rule 3f)
@@ -654,7 +661,7 @@ const char* CP2KPlusUState(double U_eV) { return U_eV>0.0 ? "MnO_AFM2_VA_sph_Shu
 // (CP2K) vs -29.52 mHa (ours) on the SAME basis -- which is what cleared the NiO
 // "k-step" suspicion (QE's complete-basis step is ~5x larger: the VA basis's own error is k-dependent).  ~20 min wall at 6 threads
 // (~2 h serial): the PERIODIC tier (QCHEM_PERIODIC in the root CMakeLists), not the long one.
-TEST(GPW_MnO, k222_Shub_Pol_Smear_CP2K_Long)
+TEST(GPW_MnO, k222_Becke_Shub_Pol_Smear_CP2K_Long)
 {
     const Material mno=qchem::Materials::Get("MnO_AFM2");
     auto [o,par]=CP2KPlusURecipe(mno, 0.0, "MnO AFM-II VA k222 (CP2K same-basis)");
@@ -666,7 +673,7 @@ TEST(GPW_MnO, k222_Shub_Pol_Smear_CP2K_Long)
     EXPECT_NEAR(R->Energy(), -61.332954361, 5e-4) << "ORACLE: CP2K, the same VA basis and deck, Γ-centred 2x2x2 (measured 0.42 mHa apart, delivered energy)";
 }
 
-TEST(GPW_MnO, Γ_U_Shub_Pol_Smear_CP2K_Long)
+TEST(GPW_MnO, Γ_Becke_U_Shub_Pol_Smear_CP2K_Long)
 {
     const Material mno=qchem::Materials::Get("MnO_AFM2");   // sites 0,1 = Mn (+m, -m); 2,3 = O
     const Lattice_3D lat=LatticeOf(mno);
@@ -709,7 +716,7 @@ TEST(GPW_MnO, Γ_U_Shub_Pol_Smear_CP2K_Long)
 // gate's own business.  STALENESS is caught, not assumed: a vendored D is a fixed point only of the Hamiltonian that wrote it, so
 // a changed operator shows up as the resume's first iterate leaving the answer (and as a blown budget) -- re-judge the anchor
 // (pin 10), run the cold gate, copy the state it prints.
-TEST(GPW_MnO, Γ_U_Shub_Pol_Smear_Saved_CP2K_Long)   // ~5.5 min serial: ~150 s of setup per arm (the cold gate: ~22 min)
+TEST(GPW_MnO, Γ_Becke_U_Shub_Pol_Smear_Saved_CP2K_Long)   // ~5.5 min serial: ~150 s of setup per arm (the cold gate: ~22 min)
 {
     const Material mno=qchem::Materials::Get("MnO_AFM2");
     const Lattice_3D lat=LatticeOf(mno);

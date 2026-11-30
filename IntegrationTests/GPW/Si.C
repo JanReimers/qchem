@@ -1988,3 +1988,47 @@ TEST(GPW_Si, Γ_Becke_PBE_ForcesAndStressAreCP2Ks_Long)
     EXPECT_EQ(ForceAndStressMisfit(*P, cp2k, 2e-5, 3e-7, "Si PBE"), "");
     EXPECT_NEAR(P->energy, -7.063401042, 2e-5);
 }
+
+// CLAIM (selector A, user ruling 2026-11-25 relayed: "I agree for 1. uniform first for LDA energy runs"; trigger re-ruled 2026-11-26): an ENERGY
+// run with its XC mesh unstated tries the uniform route first, and when the uniform XC term is over eps with no uniform knob left (lane A's
+// L0 demand refuted: L0 rose and the error did not fall, or the pilot's own end over eps; qchem.XCRoutePolicy) the pilot switches to the
+// Becke mesh, says so in a SolidXCRouteSwitched row naming the reading, the target and the rasters, and climbs it to the energy a Becke run
+// reaches.  Moved here from NaF 2026-11-28: under lane A's L0 demand NaF settles on uniform (GPW_NaF.Γ_Imp_EnergyRunSettlesOnUniform_Long).
+// MEASURED 2026-11-28 on main 8b37c715f + selector A (`~/Code/qchem6-runs/anchors/selA/si5_A.r2.log`): the uniform XC reads 4.3e-6 at L0 x 6
+// in round 0, then 3.2e-4 at x 7.6 once the density raster rises (x 7.445): refuted, the switch fires at round 1, and the climb settles on
+// Becke (80, L41 GL), the stated-Becke twin's mesh, at its energy to 1e-10 (si5_Bk.r2.log); 291 s against the twin's 300 s, 4 threads.
+//! Si k222 (this deck) on the Becke route at eps 1e-5, its kind stated alone: the energy the switched run must reach (si5_Bk.r2.log, 2026-11-28).
+constexpr double kSiBeckeE_eps1e5=-7.7784712735;
+TEST(GPW_Si, k222_Imp_EnergyRunSwitchesToBeckeWhenUniformStalls_Long)
+{
+    namespace fs=std::filesystem;
+    const nlohmann::json deck={
+        {"structure","Si_diamond"}, {"kmesh",{2,2,2}}, {"basis",{{"data","SIPP_SR"}}}, {"imposeSymmetry",true}, {"accuracy",1e-5},   // NO xc mesh
+        {"scf",{{"NMaxIter",100},{"minDeltaRhoPerElectron",1e-7},{"minFD",1e-7},{"minDeltaE","off"},{"minDeltaFD","off"},{"minVirial","off"}}}};
+    qchem::deck::RunSpec spec; qchem::deck::FromJson(deck, spec);
+    const fs::path dir=fs::temp_directory_path()/("qchem_it_si_xc_switch_"+std::to_string(::getpid()));
+    fs::remove_all(dir);
+    qchem::deck::Provenance pv; pv.codeVersion="it";
+    const auto out=qchem::deck::Run(spec, pv, dir);
+    fs::remove_all(dir);
+    ASSERT_TRUE(out.converged) << out.summary;
+    ASSERT_TRUE(out.energy);
+    auto named=[](const std::string& n)
+    {
+        std::vector<qchem::report::json> r;
+        for (const auto& x : XCMeshRows("Si_diamond", n)) if (x["name"]==n) r.push_back(x);
+        return r;
+    };
+    const auto route=named("SolidXCRoute"), switched=named("SolidXCRouteSwitched"), mesh=named("SolidXCMeshSettled");
+    ASSERT_EQ(route.size(), 1u) << "the setup files its XC route once";
+    EXPECT_NE(route[0]["decided"].get<std::string>().find("uniform XC route"), std::string::npos) << route[0].dump();
+    ASSERT_EQ(switched.size(), 1u) << "the pilot switches once";
+    const std::string why=switched[0]["reason"];
+    const bool noKnobLeft = why.find("raising L0")!=std::string::npos || why.find("NOT SETTLED on the uniform route")!=std::string::npos;
+    EXPECT_TRUE(noKnobLeft) << "the demand stalled, or the pilot's end over eps: " << why;
+    EXPECT_NE(why.find("against the target 2.000e-05 Ha"), std::string::npos) << "the reading against the target: " << why;
+    EXPECT_NE(why.find("rasters "), std::string::npos) << "the rasters at both rounds: " << why;
+    ASSERT_EQ(mesh.size(), 1u) << "the climbed Becke mesh then settles";
+    EXPECT_NE(mesh[0]["decided"].get<std::string>().find("after the uniform route"), std::string::npos) << mesh[0].dump();
+    EXPECT_NEAR(*out.energy, kSiBeckeE_eps1e5, 2e-5) << "the energy a Becke run reaches at this eps (target eps x 2 atoms)";
+}

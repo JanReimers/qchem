@@ -161,11 +161,17 @@ TEST(GPW_MnO2, Γ_U_Shub_Pol_Smear_Kerker_Pulay_LadderStopsWhenARungStopsHelping
 // RE-JUDGED 2026-11-28 (lane A, pin 10): lane B's two routes above ran before the absolute pair routing (4cb017f0) reached them; on it the
 // state reads -93.4406998826 (+46.7 uHa).  Independent routes, same deck, same pilot: pairRoutingEps 1e-12 gives -93.440699887 and EVERY pair
 // on the finest level (1e-300) -93.440699886, 4-5 nHa away, 43 iterations each.  ~/Code/qchem6-runs/MnO2/lanea_pin10_routing/dd_{e12,fin}.log.
+// RE-JUDGED 2026-11-29 (lane B, pin 10; selector A): the unstated mesh now takes the UNIFORM XC route first and settles there, -93.4407464331
+// (+3 rounds, x(XC L0) 14.44).  The 2026-11-28 Becke value above is NOT the state: it carries a density-ball error its pilot does not see.
+// Three independent routes at eps 1e-6 agree to 1.4 uHa: uniform -93.4407498718 (cutoffFactor 4, x 8.52/8.07/33.1), Becke (80, GL41) with
+// cutoffFactor 4 -93.4407486183, the same Becke mesh on the uniform rasters -93.4407485200.  Becke at eps 1e-6 that keeps cutoffFactor 2
+// reads -93.4406648729 (84 uHa high) while its ball audit reports 2.2e-6 [Eee]: OpenWork §3 "the Becke route's density ball miss".  So the
+// uniform eps-1e-5 value is 3.4 uHa from the reference and is banked.  Decks and logs: ~/Code/qchem6-runs/MnO2/laneB_selA_pin10/.
 TEST(GPW_MnO2, Γ_U_Shub_Pol_Smear_Kerker_Pulay_ConvergesThroughARefusedFirstIterate_Panel_Long)
 {
     const auto o=qchem::panel::Run(qchem::panel::LoadDeck("MnO2_dD_Default.json"), 59,
                                    "beta-MnO2 dense-d, default accuracy: refused on the ball rasters, restarted on conditioned ones, one ball doubling (47 measured, 2026-11-03)");
     ASSERT_TRUE(o.run.converged) << o.run.summary;
     ASSERT_TRUE(o.run.energy);
-    EXPECT_NEAR(*o.run.energy, -93.4406998826, 1e-5) << "the dense-d A1AFM U = 0 state (re-judged 2026-11-28 on the absolute pair routing, eps 1e-12 / all-finest routes 5 nHa away; 2026-11-25 -93.4407465622 on the climbed Becke mesh)";
+    EXPECT_NEAR(*o.run.energy, -93.4407464331, 1e-5) << "the dense-d A1AFM U = 0 state (re-judged 2026-11-29 on the uniform XC route, 3.4 uHa from three eps-1e-6 routes that agree to 1.4 uHa; 2026-11-28 -93.4406998826 on Becke at cutoffFactor 2, 49 uHa high)";
 }

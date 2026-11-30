@@ -15,8 +15,10 @@ import qchem.Deck;     // deck::Run -- the gate is run FROM A DECK, so it also g
 namespace
 {
 namespace fs=std::filesystem;
-// Li q1 (lane B's light-PP config) at Γ, the plain atom-centred mesh (a displacement path needs it), cellKind Becke with NO recipe fields =
-// BeckeXCParams() (40, 2.0, Lebedev 29) since 2026-11-01.  The vet-stage trim (pin 22) is STATED so both geometries carry the same basis.
+// Li q1 (lane B's light-PP config) at Γ, the plain atom-centred mesh (a displacement path needs it), the Becke recipe BeckeXCParams() (40, 2.0,
+// Lebedev 29) STATED field by field: the audit reads THIS mesh's curvature error.  (Until 2026-11-26 the deck said cellKind Becke alone, which
+// then meant this recipe stated; the kind alone now means "sized by eps" (RunOptions::xcMeshKindOnly), which would climb the mesh away.)
+// The vet-stage trim (pin 22) is STATED so both geometries carry the same basis.
 nlohmann::json LiFDeck(double dx)
 {
     const double a=3.8, f=dx/(2.0*a);   // frac (-f, f, f) of the fcc vectors (0,a,a),(a,0,a),(a,a,0) = Cartesian (dx, 0, 0)
@@ -25,7 +27,8 @@ nlohmann::json LiFDeck(double dx)
                       {"atoms",{{{"el","Li"},{"frac",{-f,f,f}}},{{"el","F"},{"frac",{0.5,0.5,0.5}}}}}}},
         {"kmesh",{1,1,1}}, {"basis",{{"data","VALENCE_LOWQ_VA"},{"trim",{{{"Z",3},{"l",0},{"alpha",0.03}}}}}},
         {"seed","IonicSAD"},{"imposeSymmetry",false},{"species",nlohmann::json::array({nlohmann::json::array({"Li",1}),nlohmann::json::array({"F",7})})},
-        {"xc",{{"mesh",{{"cellKind","Becke"}}}}},{"ortho","CholeskyPivoted"},{"orthoTol",1e-4},
+        {"xc",{{"mesh",{{"cellKind","Becke"},{"radial","MHL"},{"nRadial",40},{"mhlM",2},{"mhlAlpha",2.0},{"angular","Lebedev"},{"angularDegree",29},
+                         {"angRot",0.5},{"beckeOrder",3}}}}},{"ortho","CholeskyPivoted"},{"orthoTol",1e-4},
         {"solid",{{"xcMeshSymmetric",false}}},
         {"scf",{{"NMaxIter",100},{"minDeltaRhoPerElectron",1e-7},{"minDeltaE",1e-10}}},
         {"postSCF",{{{"xcMeshAudit",nlohmann::json::object()}}}}};   // default reference (80, 48)

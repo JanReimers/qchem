@@ -4257,6 +4257,22 @@ Original row:
 
 | **A panel case's resource check reads a SHARED scope** (controller 2026-11-14, S3a landing) | The audit's admission headroom is `memory.high − memory.current` of the WHOLE memsafe scope, which holds both `ctest -j2` panel cases.  `GPW_TiO2.k222_Pol_Smear_Kerker_Pulay_Converges_Panel_Long` was REFUSED ON RESOURCES at pilot round 1 (2.28 GB available, needs 2.88-5.54) because the MnO2 neighbour was at its setup peak; alone it has 5.2 GB and passes, and S3a costs +30-50 MB (lane H's solo A/B).  So a panel verdict can depend on test scheduling.  SECOND occurrence 2026-11-14 (S4 landing): `GPW_MnO2…ConvergesThroughARefusedFirstIterate_Panel_Long` refused at 0.58 GB headroom, finished NOT SETTLED at −3.5e-4 Ha off; alone it passes with 0 moved.  THIRD 2026-11-15 (lane B, ion seed library): TiO₂ refused in the -j2 panel (2.57 GB) and AGAIN ALONE under `memsafe -H 6G` (2.38 GB headroom at pilot round 1: the run's own footprint is in the same scope), and passed alone under `-H 8G` with energy and iterations identical to main-a7da749a, so -H 6G no longer fits this case even solo | Decide what the panel should measure: a per-test scope (memsafe per ctest test), a panel at -j1, or the audit's admission reading its OWN process (RSS) against a stated budget · this row |
 
+## ✅ The default Becke energy climb refuses TiO₂ k222 on resources (closed 2026-11-28, lane B selector A)
+
+The row's next action was "re-measure the default route after selector A (uniform first should avoid the climb)".  It does.  The panel
+case's own deck (`decks/campaigns/TiO2/tio2_k222_q222_littleGroupGate.json`, postSCF dropped, grids UNSTATED, the default accuracy) on main
+8b37c715f + selector A, `QCHEM_OPENMP_THREADS=4`, `memsafe -H 9G`: policy SolidXCRoute picks the uniform route (343000 vs 72480 points),
+the pilot SETTLES after 2 re-convergences on x(density, V_long, XC L0) = (0, 0, 12.04) at the 6e-5 Ha target, 33 re-convergence
+iterations, 720 s wall, peak RSS 1.55 GB.  E = -71.3095335767 against the panel case's stated-Becke point -71.3095597901 (main's
+pilotxc panel): 26 μHa, inside the target (pin 10, the two routes judged against each other).  Log:
+`~/Code/qchem6-runs/anchors/selA/tio2_A.r2.log`.
+
+Left by design: a run that STATES the Becke kind alone still climbs that mesh and can still be refused on resources; that is the
+resource policy doing its job, not this defect.  The panel case keeps its stated grids (its claim is the SCF recipe).
+
+Original row:
+
+· **The default Becke energy climb refuses TiO₂ k222 on resources** (lane B, 2026-11-25; D-BECKE-ENERGY-AUDIT fallout, controller: "that is what a user gets").  `GPW_TiO2.k222_Pol_Smear_Kerker_Pulay_Converges_Panel_Long` at the default accuracy: round 0 climbs the XC mesh (40,L29) → (60,L35) and the density ball cf 2 → 4; round 1's audit reference (x + 8 rasters, Becke (60,L41 GL)) needs 5.58–10.73 GB BESIDE the run (estimate 7.16), judged against memsafe's 8 G memory.high minus the 4.07 GB the run held = 3.93 GB: REFUSED ON RESOURCES, NOT SETTLED, run alone.  Predicted peak ≈ 11.2 GB (band 9.7–14.8): under the box's ~12 G it fits only on the estimate; without a cgroup the budget is MemTotal, so the same run WARNs and proceeds.  The panel case now STATES round 0's grids (its claim is the SCF recipe).  Next action: re-measure the default route after selector A (uniform first should avoid the climb); if it still climbs, size the audit reference (a smaller reference step, or the climb's own round-0 references reused).  Log: `~/Code/qchem6-runs/anchors/lane-b-drho2_GPW_TiO2.k222_Pol_Smear_Kerker_Pulay_Converges_Panel_Long.log`.
 
 ## ✅ 2026-11-29 Absolute deck paths (closed by lane S 3f92c2f66, landed on main as 3f92c2f66)
 
@@ -4282,3 +4298,39 @@ Original row:
 | **`SCFTrace.MolecularConsoleIsByteIdentical` fails on another CPU** (cloud cpx62, AMD Genoa, `-march=native`, 2026-11-28) | A byte-for-byte console gate cannot hold across CPUs (a last digit of a printed number moves).  Results dir `~/Code/qchem6-runs/cloud/20261128-203435`. | Find the differing field; gate the trace's STRUCTURE byte-for-byte and its numbers at their tolerance. |
 
 VERDICT: the test claimed bit-identical digits, which no CPU-independent run can (the cloud cpx62 moved Etotal one unit in its 12th decimal, ΔE/E at 1e-15, svMin at 1e-17).  Its claim is now the LAYOUT and the run SEQUENCE byte for byte and each printed number to its last printed place, numbers under 1e-12 (roundoff of O(10²) Ha sums, below every printed gate) equal; both golden tests are renamed `*ConsoleIsTheGoldenTrace`, the golden text unchanged, and `SCFTrace.TheGoldenComparatorAbsorbsRoundoffAndCatchesAChange` feeds the comparator the cloud's rows (same) and five real changes (each caught).  The locale row (tabulate's width under `LANG=C`) is separate and still open: the comparator masks numbers, not column widths.
+
+### ✅ 2026-11-29 — NaF uniform spends 130-200 s in the ρ̃ IBZ star-average (lane B star-table landing)
+
+VERDICT: the two star averages (the ρ̃ G map, `GMapStarField`, and the raster ρ, `PlaneWaveFit_IBS::RasterStarField`) now read a flat,
+cached star table that the GROUP owns, one per (index space, group) (`Symmetry::StarTable`, `StarGroup::StarsOf`); the T1 {G}-star fold
+(`EvaluateOnGStars`, V_loc long) and `CountGStars` read the same tables, so `FoldGVectors` is no longer rebuilt per call.  Gate
+(`UTSymmetry` `StarTable.*`): the table equals the per-op scatter / gather to roundoff (|G| u max|f| x4) on O_h and on diamond Fd-3m
+(24 glide ops, extinct stars included); the energies of the four decks below agree to every printed digit.  Measured on main 99a41ebc5
++ selector A, Γ ε 1e-5, 4 threads, one rundeck at a time (`~/Code/qchem6-runs/anchors/selA/startable/*.st[01].log`; st0 ran beside a
+-j4 build, so its walls are compared through r3, run alone):
+
+| per call (s) | before (st0) | after (st1) |
+|---|---|---|
+| NaF uniform, ρ̃ G map (253 / 235 calls) | 0.099 | 0.00037 |
+| NaF uniform, raster ρ (295 / 273 calls; its ledger row is new) | 0.093 | 0.00016 |
+| NaF uniform, V_loc long (`EvaluateOnGStars`) | 0.39 | 0.12 |
+| MnO uniform, ρ̃ G map scf / mixer | 0.050 / 0.043 | 0.0007 / 0.0006 |
+| MnO uniform, raster ρ (148 calls) | 0.037 | 0.0003 |
+
+| wall (s) | r3 (alone) | st1 (alone) | table builds |
+|---|---|---|---|
+| NaF Γ uniform | 63 | 21 | 60 x 0.080 = 4.8 s |
+| NaF Γ Becke | 16 | 9.1 | 17 x 0.040 = 0.7 s |
+| MnO Γ uniform | 125 | 83 | 46 x 0.034 = 1.6 s |
+| MnO Γ Becke | 426 | 341 | 84 x 0.014 = 1.2 s |
+| NaF Γ ε 1e-6 uniform (r2 ran contended) | 975 | 43 | 74 x 0.195 = 14.4 s |
+| NaF Γ ε 1e-6 Becke (r2 ran contended) | 337 | 61 | 68 x 0.060 = 4.1 s |
+
+At ε 1e-6 the uniform route now BEATS Becke on NaF (43 against 61 s), energies unchanged (-24.43104246 / -24.43104448).
+Does a Becke run pay the raster average?  NaF Becke: no (no raster row).  MnO Becke: yes, 88 calls, 1.55 s before, 0.009 s after.
+What is left is the table BUILDS: each pilot round resolves its imposition afresh, so every round's new group rebuilds its 6-7 tables
+(an open row).
+
+Original row:
+
+· **NaF uniform spends 130-200 s in the ρ̃ IBZ star-average (`SymmetrizeGMap`)**, 454 calls at ε 1e-6 (lane B 2026-11-25, seen in passing).  RE-MEASURED 2026-11-28 (selector A, 4 threads): 657 of NaF's 975 s at ε 1e-6 (1112 calls, 0.59 s/call at L0 x 36), 42 of 123 s at 1e-5 (253 calls, 0.17 s at x 17): per call it is the same on both routes; uniform calls it 4-8× more (more density builds), so it is the per-build cost behind selector A's NaF loss (the XC route predictor row above, with the star-table lever).  Next: measure alone, then cache or batch; record: `laneB-PROPOSAL-becke-entry-and-selector.md` (shared notes).

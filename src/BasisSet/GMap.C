@@ -8,6 +8,9 @@ module;
 #include <cassert>
 #include <complex>   // std::operator*(double,complex) / operator/(complex,double) -- std header, not a Blaze dep
 #include <map>
+#include <optional>
+#include <stdexcept>
+#include <span>
 #include <vector>
 #include <functional>
 #include <utility>
@@ -51,10 +54,37 @@ inline ΔG_Map SymmetrizeGMap(const ΔG_Map& rg, const std::vector<Symmetry::Lat
 //! \f$\tilde\rho(m)\f$ onto \f$W^\top m\f$ with the input-index glide phase (\c Symmetry::Lattice_3D::ImageOfGIndex, the one
 //! plane-wave rule).  What a k-composite's GROUP averages ρ̃ through (\c StarGroup::StarAverage): the group owns the ops, this
 //! field owns how a G-map transforms.  Wraps the map by reference; the map is replaced at \c FinishStar.
+//!
+//! THE TABLE ROUTE (lane B star-table landing, 2026-11-29): the map's keys, in its own sorted order, are the index space
+//! (\c Symmetry::GIndexSpace), so the group averages through that space's cached star table: ONE walk out to a flat value
+//! vector, the average on flat arrays, one walk back OVERWRITING the values in place (no lookup, no insert; the key set is the
+//! table's by the key compare).  The per-op scatter below stays the general route (an op set that is not a closed group, a key
+//! set that is not a union of whole stars).
 class GMapStarField : public Symmetry::StarField
 {
 public:
     explicit GMapStarField(ΔG_Map& f) : itsField(&f) {}
+    //! My keys and values, gathered in the map's order: the space the group looks its table up by.
+    const Symmetry::StarIndexSpace* IndexSpace() override
+    {
+        std::vector<ivec3_t> gs;
+        gs.reserve(itsField->size());
+        itsValues.clear();
+        itsValues.reserve(itsField->size());
+        for (const auto& [m, val] : *itsField) {gs.push_back(m); itsValues.push_back(val);}
+        itsSpace.emplace(std::move(gs));
+        return &*itsSpace;
+    }
+    //! The table's average of the gathered values, written back over the map's own entries in the same order.
+    void AverageOn(const Symmetry::StarTable& t) override
+    {
+        if (!itsSpace) throw std::logic_error("GMapStarField::AverageOn: no index space was gathered (IndexSpace)");
+        t.Average(std::span<dcmplx>(itsValues));
+        size_t i=0;
+        for (auto& kv : *itsField) kv.second=itsValues[i++];
+        itsSpace.reset();
+        itsValues.clear();
+    }
     void StartStar() override {itsOps.clear();}
     //! DEFERRED: the op joins the list and the scatter runs once at FinishStar, sweeping MY entries once with the ops
     //! inner -- the loop order (and so the summation order, bit for bit) the op-vector average always had, and one map
@@ -85,6 +115,8 @@ public:
 private:
     ΔG_Map*                      itsField;   //!< the field averaged in place (not owned)
     std::vector<Symmetry::SymOp> itsOps;     //!< the ops met since StartStar (the group's, in its order)
+    std::optional<Symmetry::GIndexSpace> itsSpace;   //!< my keys as an index space (the table route), between IndexSpace and AverageOn
+    std::vector<dcmplx>          itsValues;  //!< ...and my values in the same order
 };
 
 //! The op-vector spelling of the same average (unit tests and oracles): the group of \a ops, averaged through \c GMapStarField.
