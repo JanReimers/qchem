@@ -120,6 +120,15 @@ struct AuditFootprint
 };
 AuditFootprint EstimateAuditFootprint(const AuditReferenceSize&, const AuditFootprintCalibration& = kAuditFootprintCalibration);
 
+//! \brief WHERE the memory queries read: the proc filesystem and the cgroup v2 mount.  Production reads the defaults; a unit test points
+//! them at a MOCKED tree it wrote (a scope's memory.high / memory.current / memory.stat, /proc/self/cgroup and /proc/self/status), since
+//! the walk up the tree and the arithmetic over those files are the code under test (lane A 2026-11-29: both 0ed6e0df0 defects lived there).
+struct MemorySources
+{
+    std::string proc   = "/proc";
+    std::string cgroup = "/sys/fs/cgroup";
+};
+
 //! \brief The memory the run may still grow into RIGHT NOW (a LIVE figure), and WHERE it came from.
 //! Under a cgroup v2 limit (scripts/memsafe's scope: MemoryHigh) it is the nearest limit (memory.high, else memory.max) minus that
 //! cgroup's NON-RECLAIMABLE usage: memory.current less the reclaimable part memory.stat names (inactive_file + slab_reclaimable, the
@@ -133,7 +142,7 @@ struct AvailableMemory
     double      bytes  = 0.0;
     std::string source;   //!< "cgroup memory.high - (memory.current - reclaimable) (<path>): ..." | "MemAvailable (/proc/meminfo)" | ...
 };
-AvailableMemory QueryAvailableMemory();
+AvailableMemory QueryAvailableMemory(const MemorySources& = {});
 //! \brief A DETERMINISTIC memory budget: the nearest cgroup v2 limit itself (memory.high, else memory.max), or with no limit anywhere up the
 //! tree /proc/meminfo's MemTotal -- never what happens to be free right now.  CLIENT: a policy whose CHOICE changes the numbers (the δ
 //! fit's orbital tables), which must give the same answer for the same input on the same machine (controller 2026-11-19: a live-headroom
@@ -143,7 +152,7 @@ struct MemoryBudget
     double      bytes  = 0.0;
     std::string source;   //!< "cgroup memory.high (<path>)" | "cgroup memory.max (<path>)" | "MemTotal (/proc/meminfo)"
 };
-MemoryBudget QueryMemoryBudget();
+MemoryBudget QueryMemoryBudget(const MemorySources& = {});
 //! MemTotal from /proc/meminfo text, in bytes; nothing if the line is absent.
 std::optional<double> ParseMemTotal(const std::string& meminfo);
 //! A cgroup v2 limit file's value: bytes, or nothing for "max" (no limit).  Throws on text that is neither.
@@ -176,7 +185,7 @@ struct ResourceRoom
     //! The tighter of the two: what a warning reads (the live figure is the smaller unless the scope's neighbours are idle).
     double Warn() const {return live.bytes<Fixed() ? live.bytes : Fixed();}
 };
-ResourceRoom QueryResourceRoom();
+ResourceRoom QueryResourceRoom(const MemorySources& = {});
 //! One line naming both figures and their sources, for a policy row's reason and a refusal's summary.
 std::string DescribeRoom(const ResourceRoom&);
 
