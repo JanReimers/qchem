@@ -14,6 +14,7 @@
 
 import qchem.Tests.Panel;   // panel::LoadDeck / panel::Run (decks/panel/, under an IterationBudget)
 import qchem.Tests.FixedD;  // fixedD::Measure: the energy at a vendored D and its independent routes, no SCF (tier escapes)
+import qchem.SCFParams;     // SCFParams::MinFD: the stage gate the ball-raster fixed-D gate judges stationarity against
 
 namespace {
 // The control-basis U = 1 eV state, plain Kerker 0.1 warm from U = 0.5 (`~/Code/qchem6-runs/MnO2/uscan/control_U1a.log`, r018,
@@ -109,6 +110,36 @@ TEST(GPW_MnO2, Γ_U_Shub_Pol_Smear_Saved_FixedDHoldsItsAnchor_Long)   // ~6 min 
     EXPECT_NEAR(p.FD1, 2.1257e-8, 1e-3*2.1257e-8) << "the first iterate's [F,D] at the vendored D";
     ASSERT_TRUE(p.routes);
     EXPECT_LT(std::fabs(p.routes->routingΔE), qchem::fixedD::kRoutingDelivered) << "the pair routing against every pair on the finest level";
+}
+
+// THE BALL-RASTER FIXED-D GATE (lane B 2026-11-30, doc/OpenWork.md §3 "the Becke route's density-raster miss"; a TIER ESCAPE: only the panel's
+// dense-d anchor saw it).  The eps-1e-6 Becke pilot settled the dense-d run on the ball's own rasters (x 0) and landed 84 uHa above six
+// independent eps-1e-6 routes that agree to 1.4 uHa, while its audit read |dE| 1.5e-7 at its own D.  Restored at the RIGHT D (the vendored
+// state of one of those routes), the ball's rasters give the energy to 1 uHa but the matrix 1.3 Ha (Hartree) / 0.55 Ha (V_long) wrong on the
+// tightest Mn d (alpha 36, |D| 1e-7): [dH, D] ~1e-3 in the orthonormal frame, which the SCF exploits (a linear mixer from the right D falls
+// 112 mHa below the minimum in 5 iterations; Pulay stops in a false stationary point 84 uHa high).  THE CLAIM: the pilot's own verdict
+// (SolidCalculation::JudgeRasterTerm, on its own audit, GridAudit at x + 8) at that D demands a finer raster for those terms -- so a piloted run
+// cannot settle there.  On main 64e866857 the verdict read |dE| alone and said "meets": this gate was red.  ~2 min: one setup, one reference.
+TEST(GPW_MnO2, Γ_Becke_U_Shub_Pol_Smear_Saved_PilotSeesTheBallRasterMissAtFixedD)
+{
+    qchem::deck::RunSpec spec;
+    qchem::deck::FromJson(qchem::panel::LoadDeck("MnO2_dD_BallRasters_FixedD.json"), spec);
+    const auto c=qchem::deck::Build(spec);
+    auto R=c->GridAudit();
+    ASSERT_TRUE(R) << "the audit reference was refused on resources";
+    constexpr double eps=1e-5, nAtoms=6;                 // doc/Pins.md pin 31: an energy run holds each raster term to eps x atoms
+    const std::optional<double> minFD=qchem::SCFParams{}.MinFD;   // the stage's [F,D] gate (the deck leaves it at its default)
+    size_t judged=0;
+    for (const auto& t : R.Value().terms)
+    {
+        const bool rasterTerm = t.label.find("LONG-range")!=std::string::npos || t.entries=="Eee";
+        if (!rasterTerm) continue;
+        ++judged;
+        const auto v=qchem::SolidCalculation::JudgeRasterTerm(t, t.x, eps*nAtoms, /*onH*/false, minFD, /*xConditioning*/0.0);
+        EXPECT_GT(v.need, 0.0) << t.label << ": the pilot must demand a finer raster at the right D ([dH,D] " << t.fdΔ << ", dE " << t.ΔE << ")";
+        EXPECT_TRUE(v.unstationary) << t.label << ": the demand is the STATIONARITY condition's (the energy meets: dE " << t.ΔE << ")";
+    }
+    ASSERT_GT(judged, 0u) << "the audit listed no raster term (V_long, Hartree) to judge";
 }
 
 // The DENSE-d basis (lane H's p5f3_dD, Mn d midpoints 0.56 ... 24.66, vendored): S's smallest eigenvalue is 6.75e-7, and the orthonormal frame
