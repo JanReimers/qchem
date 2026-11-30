@@ -26,10 +26,11 @@ namespace qchem {
 //     , itsTolerence(0.0001      )
 // {}
 
-Lattice_3D::Lattice_3D(const UnitCell& cell, const Vector3D<int>& Limits)
+Lattice_3D::Lattice_3D(const UnitCell& cell, const Vector3D<int>& Limits, double symmetryTol)
     : itsUnitCell (cell        )
     , itsLimits   (Limits      )
     , itsTolerence(0.0001      )
+    , itsSymmetryTol(symmetryTol)
 {}
 
 
@@ -48,38 +49,34 @@ std::shared_ptr<const Structure> Lattice_3D::GetStructure() const
     return std::make_shared<UnitCell>(itsUnitCell); // deep-copies the atom basis (Cartesian a.u.)
 }
 
-const Symmetry::Lattice_3D::SpaceGroup& Lattice_3D::GetSpaceGroup(double tol) const
+const Symmetry::Lattice_3D::SpaceGroup& Lattice_3D::GetSpaceGroup(std::optional<double> tolLength) const
 {
     namespace SL = Symmetry::Lattice_3D;
+    const double tol=tolLength.value_or(itsSymmetryTol);
     std::shared_ptr<const SL::SpaceGroup>& sg = itsSpaceGroups[tol];   // keyed by the EXACT tolerance asked
-    if (!sg)
-    {
-        // The UnitCell -> {A, fractional sites} adapter (formerly private to the GPW factory).
-        const Structure& st = itsUnitCell;   // iterate atoms via the PUBLIC Structure interface
-        std::vector<SL::AtomSite> sites;
-        for (const Site& a : st.Sites())
-            sites.push_back({a.Z, itsUnitCell.ToFractional(a.R)});
-        sg = std::make_shared<const SL::SpaceGroup>(SL::SpaceGroup::Detect(itsUnitCell.GetCellMatrix(), sites, tol));
-    }
+    if (!sg) sg = std::make_shared<const SL::SpaceGroup>(itsUnitCell.DetectSpaceGroup(tol));
     return *sg;
 }
 
 std::vector<Symmetry::Lattice_3D::SymOp> Lattice_3D::ShubnikovOps(const std::vector<int>& spins,
-                                                                  double tol) const
+                                                                  std::optional<double> tolLength) const
 {
     namespace SL = Symmetry::Lattice_3D;
+    const double tol=tolLength.value_or(itsSymmetryTol);
     const Structure& st = itsUnitCell;
     assert(spins.size()==st.GetNumAtoms() && "ShubnikovOps: one collinear label per atom, in atom order");
     std::vector<SL::AtomSite> decorated;
     size_t i=0;
     for (const Site& a : st.Sites())
         decorated.push_back({a.Z, itsUnitCell.ToFractional(a.R), spins[i++]});
-    return GetSpaceGroup(tol).ShubnikovOps(decorated, tol);
+    // SpaceGroup::ShubnikovOps matches sites per FRACTIONAL component: the Cartesian tolerance over the longest edge, as DetectWithin.
+    return GetSpaceGroup(tol).ShubnikovOps(decorated, tol/std::max(1.0, itsUnitCell.GetMaximumCellEdge()));
 }
 
-std::vector<rmat3d_t> Lattice_3D::SiteRotations(size_t atom, const std::vector<int>& spins, double tol) const
+std::vector<rmat3d_t> Lattice_3D::SiteRotations(size_t atom, const std::vector<int>& spins, std::optional<double> tolLength) const
 {
     namespace SL = Symmetry::Lattice_3D;
+    const double tol=tolLength.value_or(itsSymmetryTol);
     const Structure& st = itsUnitCell;
     assert(atom<st.GetNumAtoms() && "SiteRotations: atom index outside the cell");
     std::vector<int> sp = spins.empty() ? std::vector<int>(st.GetNumAtoms(),0) : spins;
@@ -91,9 +88,10 @@ std::vector<rmat3d_t> Lattice_3D::SiteRotations(size_t atom, const std::vector<i
     for (const SL::SymOp& op : ShubnikovOps(sp, tol))
     {
         if (op.sigma!=Symmetry::SpinAction::None) continue;
+        // The op fixes the site when W f + τ - f is a lattice vector, to within tol bohr (Cartesian).
         const rvec3_t d = op.W*f + op.tau - f;
-        auto integral=[tol](double x){ return std::abs(x-std::round(x))<=tol; };
-        if (!(integral(d.x) && integral(d.y) && integral(d.z))) continue;
+        const rvec3_t off = d - rvec3_t(std::round(d.x), std::round(d.y), std::round(d.z));
+        if (norm(A*off)>tol) continue;
         R.push_back(A*op.W*Ainv);
     }
     assert(!R.empty() && "SiteRotations: the identity fixes every site");

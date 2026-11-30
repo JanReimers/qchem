@@ -10,6 +10,7 @@ target_sources(qcStructure PRIVATE
     Lattice_3D/Imp/Lattice_3D.C
     Lattice_3D/Imp/Imposition.C
     Lattice_3D/Imp/SymmetrizeMesh.C
+    Lattice_3D/Imp/SymmetrySnap.C
     )
 target_sources(qcStructure PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
     Structure.C
@@ -22,6 +23,7 @@ target_sources(qcStructure PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
     Lattice_3D/KMesh.C
     Lattice_3D/Lattice_3D.C
     Lattice_3D/SymmetrizeMesh.C
+    Lattice_3D/SymmetrySnap.C   # qchem.Lattice_3D.SymmetrySnap: a cell moved onto its space group's exact geometry (user ruling 2026-11-30)
     Lattice_3D/Imposition.C     # qchem.Lattice_3D.Imposition: the run's symmetry imposition (V-BS-SYMMETRY)
     MeshFactory.C               # qchem.Structure.MeshFactory: MakeMesh per concrete structure + StructureMeshMaker<S> (V-MESH-FACTORY)
     )

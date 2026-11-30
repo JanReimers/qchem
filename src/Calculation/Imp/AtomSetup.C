@@ -29,8 +29,8 @@ RunOptions AtomOptions(const RunOptions& asked)
         refuse("Nelec / charge / multiplicity", "an atom's Z and charge are its structure's and its spin is the configuration's");
     if (asked.pp || !asked.species.empty())
         refuse("pp / species", "an atom states its pseudo-atom in the `atom` block (pseudopotential, valence)");
-    if (asked.imposeSymmetry || asked.symmetryTol!=def.symmetryTol || !asked.spins.empty())
-        refuse("imposeSymmetry / symmetryTol / spins", "an atom's symmetry is spherical by construction");
+    if (asked.imposeSymmetry || asked.symmetryTol!=def.symmetryTol || asked.snapToSymmetry!=def.snapToSymmetry || !asked.spins.empty())
+        refuse("imposeSymmetry / symmetryTol / snapToSymmetry / spins", "an atom's symmetry is spherical by construction");
     if (asked.orthoTol!=def.orthoTol) refuse("orthoTol", "the atom's solver takes no truncation floor");
     if (asked.exactExchange) refuse("xc.exactExchange", "a hybrid is a molecule's for now (the radial atom's XC factory builds no mixer)");
     if (asked.label!=def.label) refuse("label", "an atom names itself by its element in its own output");

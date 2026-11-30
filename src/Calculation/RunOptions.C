@@ -210,7 +210,15 @@ struct RunOptions
     //! so star-averaging each channel under it averages the magnetic sublattices together and silently
     //! demagnetises the run (doc/CleanupCandidates.md V1.28).
     bool imposeSymmetry = false;
-    double symmetryTol = 1e-4;   //!< geometry tolerance for point-group detection (a molecule's imposition)
+    //! THE symmetry tolerance, a Cartesian length (bohr), for molecules and solids alike (user ruling 2026-11-30: "Can we harmonize
+    //! Molecules and solids so that they share one tolerance parameter?"): an atom within it of an op's image counts as symmetric.  A
+    //! molecule's point group and a solid's space group are detected at it.  Default = \c kDefaultSymmetryTol (qchem.UnitCell).
+    double symmetryTol = 1e-4;
+    //! SNAP the structure onto the exact geometry of the group detected at \c symmetryTol before anything is built (user ruling
+    //! 2026-11-30: "I agree I think we should snap.  99% of time this works towards priority 1 not against it."; the GUI may turn it off).
+    //! A solid only, so far (a molecule refuses \c false: its geometry is used as stated).  Off, a cell not exactly symmetric runs the
+    //! plain XC mesh, and an imposed run on it is refused naming the measured error.
+    bool snapToSymmetry = true;
     //! The SCF seed.  \c Default = THE Auto rule both setups share (\c qchem.SeedPolicy, user 2026-11-12): on a lattice that is
     //! \c IonicSAD (V2.2, 2026-09-14), a superposition of the library's per-species
     //! valence densities at their formal charges (Na+ F-, Mn2+ O2-; an elemental solid is the neutral SAD).
