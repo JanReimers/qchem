@@ -4298,3 +4298,36 @@ Original row:
 | **`SCFTrace.MolecularConsoleIsByteIdentical` fails on another CPU** (cloud cpx62, AMD Genoa, `-march=native`, 2026-11-28) | A byte-for-byte console gate cannot hold across CPUs (a last digit of a printed number moves).  Results dir `~/Code/qchem6-runs/cloud/20261128-203435`. | Find the differing field; gate the trace's STRUCTURE byte-for-byte and its numbers at their tolerance. |
 
 VERDICT: the test claimed bit-identical digits, which no CPU-independent run can (the cloud cpx62 moved Etotal one unit in its 12th decimal, ΔE/E at 1e-15, svMin at 1e-17).  Its claim is now the LAYOUT and the run SEQUENCE byte for byte and each printed number to its last printed place, numbers under 1e-12 (roundoff of O(10²) Ha sums, below every printed gate) equal; both golden tests are renamed `*ConsoleIsTheGoldenTrace`, the golden text unchanged, and `SCFTrace.TheGoldenComparatorAbsorbsRoundoffAndCatchesAChange` feeds the comparator the cloud's rows (same) and five real changes (each caught).  The locale row (tabulate's width under `LANG=C`) is separate and still open: the comparator masks numbers, not column widths.
+
+### ✅ 2026-11-29 — NaF uniform spends 130-200 s in the ρ̃ IBZ star-average (lane B star-table landing)
+
+VERDICT: the two star averages (the ρ̃ G map, `GMapStarField`, and the raster ρ, `PlaneWaveFit_IBS::RasterStarField`) now read a flat,
+cached star table that the GROUP owns, one per (index space, group) (`Symmetry::StarTable`, `StarGroup::StarsOf`); the T1 {G}-star fold
+(`EvaluateOnGStars`, V_loc long) and `CountGStars` read the same tables, so `FoldGVectors` is no longer rebuilt per call.  Gate
+(`UTSymmetry` `StarTable.*`): the table equals the per-op scatter / gather to roundoff (|G| u max|f| x4) on O_h and on diamond Fd-3m
+(24 glide ops, extinct stars included); the energies of the four decks below agree to every printed digit.  Measured on main 99a41ebc5
++ selector A, Γ ε 1e-5, 4 threads, one rundeck at a time (`~/Code/qchem6-runs/anchors/selA/startable/*.st[01].log`; st0 ran beside a
+-j4 build, so its walls are compared through r3, run alone):
+
+| per call (s) | before (st0) | after (st1) |
+|---|---|---|
+| NaF uniform, ρ̃ G map (253 / 235 calls) | 0.099 | 0.00037 |
+| NaF uniform, raster ρ (295 / 273 calls; its ledger row is new) | 0.093 | 0.00016 |
+| NaF uniform, V_loc long (`EvaluateOnGStars`) | 0.39 | 0.12 |
+| MnO uniform, ρ̃ G map scf / mixer | 0.050 / 0.043 | 0.0007 / 0.0006 |
+| MnO uniform, raster ρ (148 calls) | 0.037 | 0.0003 |
+
+| wall (s) | r3 (alone) | st1 (alone) | table builds |
+|---|---|---|---|
+| NaF Γ uniform | 63 | 21 | 60 x 0.080 = 4.8 s |
+| NaF Γ Becke | 16 | 9.1 | 17 x 0.040 = 0.7 s |
+| MnO Γ uniform | 125 | 83 | 46 x 0.034 = 1.6 s |
+| MnO Γ Becke | 426 | 341 | 84 x 0.014 = 1.2 s |
+
+Does a Becke run pay the raster average?  NaF Becke: no (no raster row).  MnO Becke: yes, 88 calls, 1.55 s before, 0.009 s after.
+What is left is the table BUILDS: each pilot round resolves its imposition afresh, so every round's new group rebuilds its 6-7 tables
+(an open row).
+
+Original row:
+
+· **NaF uniform spends 130-200 s in the ρ̃ IBZ star-average (`SymmetrizeGMap`)**, 454 calls at ε 1e-6 (lane B 2026-11-25, seen in passing).  RE-MEASURED 2026-11-28 (selector A, 4 threads): 657 of NaF's 975 s at ε 1e-6 (1112 calls, 0.59 s/call at L0 x 36), 42 of 123 s at 1e-5 (253 calls, 0.17 s at x 17): per call it is the same on both routes; uniform calls it 4-8× more (more density builds), so it is the per-build cost behind selector A's NaF loss (the XC route predictor row above, with the star-table lever).  Next: measure alone, then cache or batch; record: `laneB-PROPOSAL-becke-entry-and-selector.md` (shared notes).
