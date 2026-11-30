@@ -192,36 +192,6 @@ static void EvalRealYlm(const rvec3_t& n, int L, std::vector<double>& out)
     }
 }
 
-//! Solve the (small, SPD after a tiny ridge) normal equations G w = g by Cholesky in place.
-static std::vector<double> SolveSPD(std::vector<double> G, std::vector<double> g)
-{
-    const int K = int(g.size());
-    double tr = 0.0;
-    for (int i = 0; i < K; ++i) tr += G[i*K+i];
-    for (int i = 0; i < K; ++i) G[i*K+i] += 1e-14*tr;     // ridge: rank-deficiency guard
-    for (int i = 0; i < K; ++i)                            // Cholesky G = L L^T
-    {
-        for (int k = 0; k < i; ++k) G[i*K+i] -= G[i*K+k]*G[i*K+k];
-        G[i*K+i] = sqrt(G[i*K+i]);
-        for (int jj = i+1; jj < K; ++jj)
-        {
-            for (int k = 0; k < i; ++k) G[jj*K+i] -= G[jj*K+k]*G[i*K+k];
-            G[jj*K+i] /= G[i*K+i];
-        }
-    }
-    for (int i = 0; i < K; ++i)                            // forward
-    {
-        for (int k = 0; k < i; ++k) g[i] -= G[i*K+k]*g[k];
-        g[i] /= G[i*K+i];
-    }
-    for (int i = K-1; i >= 0; --i)                         // backward
-    {
-        for (int k = i+1; k < K; ++k) g[i] -= G[k*K+i]*g[k];
-        g[i] /= G[i*K+i];
-    }
-    return g;
-}
-
 //! The axis of a (non-identity, non-inversion) orthogonal op: the eigenvector for eigenvalue +1
 //! (proper rotation) / -1 (mirror or rotoreflection), i.e. a null vector of \f$R \mp I\f$ -- taken
 //! as the largest cross product of two of its rows.  False for E and the inversion (no axis).
@@ -244,8 +214,21 @@ static bool OpAxis(const Matrix3D<double>& R, rvec3_t& axis)
 //! orbit size), so cheap special orbits win over generic full-size orbits when comparable -- the
 //! Lebedev-efficiency bias of the §6a mixed rule.  True when the sup-norm residual reaches \a tol;
 //! the returned \a w is nonnegative with a sparse (<= #independent moment conditions) support.
+//!
+//! THE FACTORIZATION IS UPDATED, NEVER RE-FORMED (OpenWork §3, the LiCoO2 setup hang, 2026-11-29).  The passive-set normal equations
+//! \f$G_{ab} = A_{:,P_a}\cdot A_{:,P_b}\f$ used to be rebuilt from A, and Cholesky-factored from scratch, at every solve: m^2 nY/2
+//! multiply-adds through a stride-K column walk plus m^3/3 for the factor, per active-set step.  On a C3v site at L=53 (nY 2916, a pool of
+//! ~1000 orbits, m ~ 500) the builder sat 2h20 in setup.  Now the Cholesky factor of \f$G + \delta I\f$ is held in passive-set order: an
+//! entering column appends one row (m dot products against a contiguous K x nY copy of A, and one triangular solve, O(m nY + m^2)), a
+//! dropped column deletes its row and is retriangularized by Givens rotations (O(m^2)), and each solve is two triangular sweeps.
+//!
+//! THE RIDGE \f$\delta\f$ is the rank-deficiency guard the re-forming solver applied as 1e-14 tr(G_P), a trace that grows with every
+//! entering column and so cannot be carried by an updated factor.  It is FIXED for the solve at the same size class: 1e-14 x (the
+//! expected support, nY / nOps ~ the invariant moment count) x the pool's largest column norm^2 -- the re-forming ridge at a full
+//! support.  It sits ~12 decades below the moments, so it moves the rule by roundoff only; the Td/Oh fingerprints in SymmetrizeMeshUT
+//! (taken from the re-forming solver) hold that.
 static bool SolveNNLS(const std::vector<double>& A, int nY, int K, const std::vector<double>& cost,
-                      std::vector<double>& w, double tol)
+                      std::vector<double>& w, double tol, int expectedSupport)
 {
     const double b0 = sqrt(4.0*Pi);
     w.assign(K, 0.0);
@@ -253,30 +236,81 @@ static bool SolveNNLS(const std::vector<double>& A, int nY, int K, const std::ve
     std::vector<char>   inP(K, 0);
     std::vector<double> r(nY);
 
-    auto solveP = [&]() -> std::vector<double>            // unconstrained LS on the passive set
+    std::vector<double> At(size_t(K)*nY);                 // column k of A, contiguous: At[k*nY + j] = A[j*K + k]
+    for (int j = 0; j < nY; ++j)
+        for (int k = 0; k < K; ++k) At[size_t(k)*nY + j] = A[size_t(j)*K + k];
+    auto col = [&](int k) {return &At[size_t(k)*nY];};
+    auto dot = [&](int k, int l)
+    {
+        const double* a = col(k); const double* b = col(l);
+        double s = 0.0;
+        for (int j = 0; j < nY; ++j) s += a[j]*b[j];
+        return s;
+    };
+    double maxNorm2 = 0.0;
+    for (int k = 0; k < K; ++k) maxNorm2 = std::max(maxNorm2, dot(k, k));
+    const double delta = 1e-14*double(std::max(expectedSupport, 1))*maxNorm2;
+
+    // L: the lower Cholesky factor of G_P + delta I, rows in P order, stored row by row (row a holds a+1 entries).
+    std::vector<std::vector<double>> L;
+    auto append = [&](int k)                              // P has just had k pushed onto its end
+    {
+        const int m = int(L.size());
+        std::vector<double> row(m+1);
+        for (int a = 0; a < m; ++a)                       // forward solve L l = G_{P,k}
+        {
+            double v = dot(P[a], k);
+            for (int c = 0; c < a; ++c) v -= L[a][c]*row[c];
+            row[a] = v/L[a][a];
+        }
+        double d = dot(k, k) + delta;
+        for (int c = 0; c < m; ++c) d -= row[c]*row[c];
+        row[m] = sqrt(std::max(d, delta));                // a (numerically) dependent column keeps the ridge's pivot
+        L.push_back(std::move(row));
+    };
+    auto remove = [&](int a)                              // delete passive entry a: drop its row, then rotate columns a.. back to triangular
+    {
+        L.erase(L.begin()+a);
+        const int m = int(L.size());
+        for (int i = a; i < m; ++i)                       // row i (old i+1) has one entry past the diagonal, at column i+1
+        {
+            const double x = L[i][i], y = L[i][i+1];
+            const double h = std::hypot(x, y), c = h>0.0 ? x/h : 1.0, sn = h>0.0 ? y/h : 0.0;
+            for (int t = i; t < m; ++t)                   // the rotation acts on columns (i, i+1) of every row from i down
+            {
+                const double u = L[t][i], v = L[t][i+1];
+                L[t][i]   =  c*u + sn*v;
+                L[t][i+1] = -sn*u + c*v;
+            }
+            L[i].pop_back();                              // column i+1 of row i is now zero
+        }
+    };
+    auto solveP = [&]() -> std::vector<double>            // unconstrained LS on the passive set: L L^T z = A_P^T b
     {
         const int m = int(P.size());
-        std::vector<double> G(size_t(m)*m, 0.0), g(m, 0.0);
-        for (int a = 0; a < m; ++a)
+        std::vector<double> z(m);
+        for (int a = 0; a < m; ++a)                       // b is nonzero only on the Y00 row
         {
-            g[a] = A[size_t(0)*K + P[a]]*b0;              // b is nonzero only on the Y00 row
-            for (int bb = a; bb < m; ++bb)
-            {
-                double s = 0.0;
-                for (int j = 0; j < nY; ++j) s += A[size_t(j)*K+P[a]]*A[size_t(j)*K+P[bb]];
-                G[size_t(a)*m+bb] = G[size_t(bb)*m+a] = s;
-            }
+            double v = col(P[a])[0]*b0;
+            for (int c = 0; c < a; ++c) v -= L[a][c]*z[c];
+            z[a] = v/L[a][a];
         }
-        return SolveSPD(std::move(G), std::move(g));
+        for (int a = m-1; a >= 0; --a)
+        {
+            double v = z[a];
+            for (int t = a+1; t < m; ++t) v -= L[t][a]*z[t];
+            z[a] = v/L[a][a];
+        }
+        return z;
     };
 
     for (int iter = 0; iter < 3*K + 100; ++iter)
     {
-        for (int j = 0; j < nY; ++j)                      // residual r = b - A w (drift-free recompute)
+        for (int j = 0; j < nY; ++j) r[j] = (j == 0) ? b0 : 0.0;   // residual r = b - A w (drift-free recompute)
+        for (int k : P)
         {
-            double s = (j == 0) ? b0 : 0.0;
-            for (int k : P) s -= A[size_t(j)*K+k]*w[k];
-            r[j] = s;
+            const double* a = col(k);
+            for (int j = 0; j < nY; ++j) r[j] -= a[j]*w[k];
         }
         double rmax = 0.0;
         for (double x : r) rmax = std::max(rmax, fabs(x));
@@ -286,12 +320,14 @@ static bool SolveNNLS(const std::vector<double>& A, int nY, int K, const std::ve
         for (int k = 0; k < K; ++k)
         {
             if (inP[k]) continue;
+            const double* a = col(k);
             double g = 0.0;
-            for (int j = 0; j < nY; ++j) g += A[size_t(j)*K+k]*r[j];
+            for (int j = 0; j < nY; ++j) g += a[j]*r[j];
             if (g/cost[k] > best) {best = g/cost[k]; jin = k;}
         }
         if (jin < 0) return false;                        // gradient exhausted: the pool is too small
         P.push_back(jin); inP[jin] = 1;
+        append(jin);
 
         for (;;)                                          // inner: restore strict positivity on P
         {
@@ -303,9 +339,14 @@ static bool SolveNNLS(const std::vector<double>& A, int nY, int K, const std::ve
             for (size_t a = 0; a < P.size(); ++a)
                 if (z[a] <= 0.0) alpha = std::min(alpha, w[P[a]]/(w[P[a]] - z[a]));
             for (size_t a = 0; a < P.size(); ++a) w[P[a]] += alpha*(z[a] - w[P[a]]);
-            std::vector<int> Pn;
-            for (int k : P) {if (w[k] > 1e-14) Pn.push_back(k); else {w[k] = 0.0; inP[k] = 0;}}
-            P.swap(Pn);
+            for (int a = int(P.size())-1; a >= 0; --a)    // drop from the back, so the factor's earlier rows keep their places
+            {
+                const int k = P[a];
+                if (w[k] > 1e-14) continue;
+                w[k] = 0.0; inP[k] = 0;
+                P.erase(P.begin()+a);
+                remove(a);
+            }
             if (P.empty()) break;
         }
     }
@@ -427,7 +468,7 @@ qcMesh::Mesh MakeInvariantAngularMesh(const std::vector<Matrix3D<double>>& ops, 
                 for (int j = 0; j < nY; ++j) A[size_t(j)*nOrb + k] += Y[j];
             }
         }
-        const bool ok = SolveNNLS(A, nY, nOrb, cost, w, 1e-9);
+        const bool ok = SolveNNLS(A, nY, nOrb, cost, w, 1e-9, nY/nG);
         if (qchem::Diagnostics::Enabled("angmesh_debug"))
         {
             int    sup = 0; size_t nd = 0;
@@ -452,10 +493,9 @@ qcMesh::Mesh MakeInvariantAngularMesh(const std::vector<Matrix3D<double>>& ops, 
         if (nOrb < K) break;                              // seed pool exhausted (assert below)
     }
     // D5: a REAL error, not a bare assert (compiled out in Release, where it returned an EMPTY mesh): a low-symmetry site
-    // (C1/Cs) can exhaust the generic seed pool at high L.  The caller can choose a lower degree or a free run.
+    // (C1/Cs) can exhaust the generic seed pool at high L, and so can ops orthogonal only to a deck's stated digits (MakeMesh says which).
     throw std::runtime_error("MakeInvariantAngularMesh: no positive exact rule of degree "+std::to_string(L)+" for a site group of "
-                             +std::to_string(ops.size())+" ops (generic seed pool exhausted) -- lower xcMesh.angularDegree, "
-                             "or run this structure FREE (imposeSymmetry false)");
+                             +std::to_string(ops.size())+" ops (generic seed pool exhausted)");   // the caller names the way out (it knows why the mesh is invariant)
 }
 
 } // namespace
