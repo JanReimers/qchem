@@ -1,0 +1,80 @@
+{
+ "structure": {
+  "name": "LiCoO2_R3m",
+  "lattice": {
+   "vectors_bohr": [
+    [
+     2.65771281,
+     -1.53443121,
+     8.83585468
+    ],
+    [
+     0.0,
+     3.06886242,
+     8.83585468
+    ],
+    [
+     -2.65771281,
+     -1.53443121,
+     8.83585468
+    ]
+   ]
+  },
+  "atoms": [
+   {
+    "el": "Co",
+    "frac": [
+     0.5,
+     0.5,
+     0.5
+    ]
+   },
+   {
+    "el": "Li",
+    "frac": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   {
+    "el": "O",
+    "frac": [
+     0.2396,
+     0.2396,
+     0.2396
+    ]
+   },
+   {
+    "el": "O",
+    "frac": [
+     0.7604,
+     0.7604,
+     0.7604
+    ]
+   }
+  ]
+ },
+ "model": "PBE",
+ "pp": "gth-pbe-valence",
+ "kmesh": [
+  4,
+  4,
+  4
+ ],
+ "basis": {
+  "data": "DZVP_MOLOPT_SR_PBE",
+  "angular": "spherical"
+ },
+ "solid": {
+  "hubbard": [
+   {
+    "site": 0,
+    "l": 2,
+    "U_eV": 3.32
+   }
+  ],
+  "xcMeshSymmetric": false
+ },
+ "label": "LiCoO2 R-3m PBE+U (U_Co3d 3.32 eV, MP value), Pinsard-Gaudart 2011 cell; xcMeshSymmetric false: the invariant L=53 mesh build hangs on D3d/C3v sites (OpenWork 3930cbcad); oracle QE ~/Code/qe-runs/LiCoO2"
+}
