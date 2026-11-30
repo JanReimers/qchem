@@ -144,6 +144,9 @@ public:
     //! The GGA sibling (LatticeCollocation's doc; stage 5c): \c HessianTimes at each image supplies \f$(\nabla\nabla\chi)\,\mathbf b_q\f$.
     virtual PointPullback BlochPointPullbackGGA(const rvec3vec_t& pts, const rvec_t& c, const rvec3vec_t& b, const chmat_t& D,
                                                 const cellphase_t& phase, const UnitCell& A, const Structure* st) const override;
+    virtual PointPullback BlochPointPullbackGGAFolded(const rvec3vec_t& pts, const rvec_t& c, const rvec3vec_t& b,
+                                                      const std::vector<std::pair<const chmat_t*, const cellphase_t*>>& terms,
+                                                      const UnitCell& A, const Structure* st) const override;
 private:
     //! The ONE body of the Bloch pullbacks: \a b == nullptr is \c BlochPointPullbackFolded, bit for bit (the LDA arithmetic untouched).
     PointPullback BlochPointPullbackOn(const rvec3vec_t& pts, const rvec_t& c, const rvec3vec_t* b,

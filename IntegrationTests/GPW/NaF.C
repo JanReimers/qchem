@@ -565,3 +565,48 @@ TEST(GPW_NaF, Γ_Becke_PBE_CP2K_Long)
     EXPECT_NEAR(R->TotalCharge(), 8.0, 1e-6);
     EXPECT_NEAR(R->Energy(), -24.4525727, 2e-5) << "PBE on the mesh the run sized from eps (1e-5 x 2 atoms) vs CP2K at 1600 Ry";
 }
+
+// THE RE-CONVERGED PBE FORCE AND STRESS ON NaF (the PBE row's "re-converged solid force/stress gate", lane S 2026-11-29): the Si gate's
+// claim (GPW/Si.C Γ_Becke_PBE_ForcesAndStressAreCP2Ks_Long) on two species, the PBE energy gate's recipe above.  The cell is the fixed-D
+// gate's: NaF_rocksalt (a 8.73) strained by the shear D, F moved to (0.52, 0.49, 0.51).  Γ, SR2, GTH-PBE q1 Na / q7 F, Becke (120, L65) stated.
+// The oracle: `~/Code/cp2k-runs/NaF/naf_pbe_dist_c{1000,1600}` (naf_sr2_pbe_c1000.inp with this cell, ENERGY_FORCE, STRESS_TENSOR
+// ANALYTICAL, EPS_SCF 1e-8).  1000 -> 1600 Ry moves the stress by <= 5 bar (1.8e-8 Ha/bohr^3) and E by 1.1e-7 Ha, but CP2K's FORCES carry
+// its egg-box: the net force is 2e-5 Ha/bohr at 1000 Ry and 8e-5 at 1600 (F's x moves 1.43e-4 -> 7.1e-5), so the gate removes the
+// oracle's mean (OracleForcesAndStress::Translated) and the force tolerance sits above that noise.  The 1000 Ry numbers below (net 2e-5).
+TEST(GPW_NaF, Γ_Becke_PBE_ForcesAndStressAreCP2Ks_Long)
+{
+    using namespace qchem;
+    const Material naf=Materials::Get("NaF_rocksalt");
+    const Matrix3D<double> D(1.01,0.02,-0.01,  0.02,0.99,0.015,  -0.01,0.015,1.0);   // the fixed-D gate's shear and distortion
+    UnitCell cell(D*naf.cell->GetCellMatrix());
+    cell.AddAtom(11, rvec3_t(0.0,0.0,0.0));
+    cell.AddAtom( 9, rvec3_t(0.52,0.49,0.51));
+    RunOptions o=NaFOptions(naf, "NaF Gamma Becke PBE forces");
+    o.model=Hamiltonian::Model::PBE; o.pp=std::string("gth-pbe-valence");
+    o.imposeSymmetry=false; o.solid.xcMeshSymmetric=false;   // a SolidSession point: the plain atom-centred mesh
+    // THE XC MESH STATED.  A geometry point settles its mesh on max|dH_xc| <= eps, which NaF under PBE cannot meet (OpenWork §3 "The NaF
+    // max|dH_xc| floor under a GGA": ~3.5e-5 between angular rungs, flat to GL89), so the pilot climbs past 650k points (measured
+    // 2026-11-29, stopped).  The floor shows in the derivatives too (2026-11-29, 4 threads): at (100, L53), the PBE ENERGY gate's settled
+    // rung, the forces sit 6.8e-5 Ha/bohr from CP2K's; one rung up each way, (120, L65), they move 5.4e-5 and sit 1.4e-5 from CP2K's
+    // (CP2K's own 1000 -> 1600 Ry spread is 3.6e-5); the stress moves 0.4-1.0e-6 Ha/bohr^3 between the two in both directions, the
+    // floor's orientation noise, not a converging tail.  So this rung, 374 s.
+    o.xcMesh=qcMesh::BeckeXCParams(120, 2.0, 65);
+    SCFParams par=NaFGates(); par.KerkerG0=0.0; par.MinΔρPerElectron=1e-7;   // a GGA refuses Kerker (the energy gate's recipe)
+    o.scf=par;
+    SolidSession pes(SolidSetup::Resolve(Lattice_3D(cell, ivec3_t(1,1,1)), {.data=BasisSetData::VALENCE_LOWQ_SR2}, o), {SCFStage{par, o.accelerator}});
+    const PESGeometry ref=pes.Reference();
+    auto P=pes.ConvergeAt(ref.cell, ref.R, PESRequest{.forces=true, .stress=true});
+    ASSERT_TRUE(P) << P.Error().details;
+    std::cout<<std::setprecision(10)<<"[NaF PBE forces] E "<<P->energy<<"  (CP2K 1000 Ry -24.452163010)"<<std::endl;
+    const OracleForcesAndStress cp2k{
+        .F={rvec3_t(-1.46303580e-04, -2.07572810e-03, -9.34293270e-04), rvec3_t(1.43449307e-04, 2.09265177e-03, 9.54015642e-04)},
+        .Pbar=Matrix3D<double>( 2.70401019297e+05, -1.97312274872e+04,  8.66815970370e+03,
+                               -1.97312274872e+04,  2.85010433396e+05, -1.42972893138e+04,
+                                8.66815970370e+03, -1.42972893138e+04,  2.75260222819e+05)};
+    // MEASURED at (120, L65): forces within 1.4e-5 Ha/bohr (|F| 2.3e-3), the stress within 8.2e-7 Ha/bohr^3 (of 9.7e-4), E 1.7e-6 Ha.
+    // The force gate is CP2K's own spread (3.6e-5, its egg-box: the oracle, not us, limits it); the stress gate is the floor's measured
+    // rung-to-rung noise (1.0e-6) plus the CP2K spread (2e-8): the open floor row's accuracy, stated, never the run's eps -- it tightens
+    // when that row closes.
+    EXPECT_EQ(ForceAndStressMisfit(*P, cp2k, 4e-5, 1.5e-6, "NaF PBE"), "");
+    EXPECT_NEAR(P->energy, -24.452163010, 2e-5);
+}

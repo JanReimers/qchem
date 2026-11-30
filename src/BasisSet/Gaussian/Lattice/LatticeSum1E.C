@@ -314,6 +314,13 @@ public:
     //! \f$e_k\f$ the image's phase, used exactly as \c BlochPointPullback's \f$w\nabla\chi_i\f$.  At \a b = 0 it is \c BlochPointPullback.
     virtual PointPullback BlochPointPullbackGGA(const rvec3vec_t& pts, const rvec_t& c, const rvec3vec_t& b, const chmat_t& D,
                                                 const cellphase_t& phase, const UnitCell& A, const Structure* st) const = 0;
+    //! \brief THE k-FOLD of \c BlochPointPullbackGGA (the PBE row's "k-folded GGA pullback", lane S 2026-11-29), as \c BlochPointPullbackFolded
+    //! is of \c BlochPointPullback: the SUM over several blocks of this basis, each its own (D, phase), at ONE field \a c, \a b (one spin's
+    //! {v, w}), with the functions' values, gradients and Hessian products at each (point, image) evaluated ONCE for all of them.  One term
+    //! is \c BlochPointPullbackGGA exactly.
+    virtual PointPullback BlochPointPullbackGGAFolded(const rvec3vec_t& pts, const rvec_t& c, const rvec3vec_t& b,
+                                                      const std::vector<std::pair<const chmat_t*, const cellphase_t*>>& terms,
+                                                      const UnitCell& A, const Structure* st) const = 0;
 
     //! \brief ANALYTIC per-pair density collocation on a MULTI-GRID ladder (CP2K GPW / Quickstep): the grid
     //! density \f$\rho(r)=\sum_{ij}\sum_{R}\,\mathrm{Re}[D_{ij}e^{-ik\cdot R}]\,\chi_i(r)\chi_j(r-R)\f$ --

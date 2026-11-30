@@ -51,6 +51,12 @@ public:
     virtual Outcome<Result,AD::NoGradient> MakePointSetPullbackFolded(const rvec3vec_t& /*pts*/, const rvec_t& /*c*/,
                                                                      const std::vector<KFoldTerm>& /*terms*/, const Structure* /*st*/) const
     {return Outcome<Result,AD::NoGradient>::Fail({"this block's point-set pullback does not fold over k"});}
+    //! \brief THE k-FOLD OF THE GGA SIBLING (lane S 2026-11-29): the SUM of \c MakePointSetPullbackGGA over \a terms, blocks of MY fold
+    //! domain, at ONE field {\a c, \a b} (one spin's), each term with its own D.  CLIENT: the GGA sampler's multi-block pullback.  Default: a
+    //! named refusal (a block that does not fold, or has no GGA pullback).
+    virtual Outcome<Result,AD::NoGradient> MakePointSetPullbackGGAFolded(const rvec3vec_t& /*pts*/, const rvec_t& /*c*/, const rvec3vec_t& /*b*/,
+                                                                        const std::vector<KFoldTerm>& /*terms*/, const Structure* /*st*/) const
+    {return Outcome<Result,AD::NoGradient>::Fail({"this block's GGA point-set pullback does not fold over k"});}
 };
 
 } // namespace qchem::BasisSet

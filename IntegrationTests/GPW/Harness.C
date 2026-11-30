@@ -22,6 +22,7 @@ module;
 #include <string>
 #include <iostream>
 #include <iomanip>      // setprecision (the order-parameter trajectory line)
+#include <sstream>      // ForceAndStressMisfit's list
 export module qchem.Tests.GPW_Harness;
 export import qchem.SolidCalculation;                    // SolidCalculation, RunOptions, SCFStage
 export import qchem.Materials;                           // Materials::Material / Get
@@ -562,6 +563,63 @@ void Instrumentation(const MnOArm& arm, const std::string& label)
     if (!arm.result) { std::cout<<"["<<label<<"] NO ANSWER: "<<arm.result.Error().details<<std::endl; return; }
     std::cout<<"["<<label<<"] Etot="<<std::setprecision(10)<<arm.result->Energy()
              <<" charge="<<arm.result->TotalCharge()<<std::endl;
+}
+
+//! THE RE-CONVERGED FORCE AND STRESS AGAINST AN ORACLE (GGA, lane S 2026-11-29: the PBE row's "re-converged solid force/stress gate").
+//! An oracle's numbers as it prints them: forces in Ha/bohr (atom order = the setup's), the stress tensor in bar with the oracle's
+//! sign.  CP2K prints the PRESSURE convention (1/3 trace = P, compressive positive), the negative of PESPoint's tensile-positive
+//! sigma, so \c Sigma() flips it.
+struct OracleForcesAndStress
+{
+    std::vector<rvec3_t> F;      //!< Ha/bohr
+    rmat3d_t             Pbar;   //!< the printed tensor, bar, compressive positive
+    static constexpr double kBarPerHaBohr3=2.9421015697e8;   //!< 1 Ha/bohr^3 = 29421.015697 GPa (CODATA 2018)
+    rmat3d_t Sigma() const { return -(1.0/kBarPerHaBohr3)*Pbar; }   //!< Ha/bohr^3, tensile positive (PESPoint::stress)
+    //! The forces with their mean removed.  The exact forces sum to zero (translation invariance); a raster oracle's do not (its egg-box:
+    //! CP2K's NaF net force is 2e-5 Ha/bohr at 1000 Ry, 8e-5 at 1600), and the mean is that noise, so it is not part of the claim.
+    std::vector<rvec3_t> Translated() const
+    {
+        rvec3_t mean(0.0,0.0,0.0);
+        for (const auto& f : F) mean+=f;
+        mean*=1.0/double(F.size());
+        std::vector<rvec3_t> out=F;
+        for (auto& f : out) f-=mean;
+        return out;
+    }
+};
+//! Every force component of \a p against the oracle's \c Translated() forces and every stress component against its \c Sigma(): prints the comparison table, and returns one line per component
+//! further than \a tolF (Ha/bohr) or \a tolS (Ha/bohr^3) from the oracle -- EMPTY when they all agree.
+std::string ForceAndStressMisfit(const PESPoint& p, const OracleForcesAndStress& oracle, double tolF, double tolS, const std::string& label)
+{
+    std::ostringstream bad;
+    report::FormatGuard keep(std::cout);
+    std::cout<<std::scientific<<std::setprecision(6);
+    if (!p.forces || p.forces->size()!=oracle.F.size()) bad<<"forces: "<<(p.forces ? p.forces->size() : 0)<<" atoms, the oracle "<<oracle.F.size()<<"\n";
+    else
+    {
+        const std::vector<rvec3_t> Fo=oracle.Translated();
+        for (size_t a=0;a<oracle.F.size();a++)
+            for (int k=0;k<3;k++)
+            {
+                const double ours=k==0 ? (*p.forces)[a].x : k==1 ? (*p.forces)[a].y : (*p.forces)[a].z;
+                const double ref =k==0 ? Fo[a].x          : k==1 ? Fo[a].y          : Fo[a].z;
+                std::cout<<"["<<label<<" force] atom "<<a<<" axis "<<k<<"  ours "<<ours<<"  oracle "<<ref<<"  diff "<<ours-ref<<std::endl;
+                if (!(std::fabs(ours-ref)<=tolF)) bad<<"force atom "<<a<<" axis "<<k<<": "<<ours<<" vs "<<ref<<"\n";
+            }
+    }
+    if (!p.stress) bad<<"no stress\n";
+    else
+    {
+        const rmat3d_t S=oracle.Sigma();
+        for (size_t i=1;i<=3;i++)
+            for (size_t j=i;j<=3;j++)
+            {
+                const double ours=(*p.stress)(i,j), ref=S(i,j);
+                std::cout<<"["<<label<<" stress] ("<<i<<","<<j<<")  ours "<<ours<<"  oracle "<<ref<<"  diff "<<ours-ref<<std::endl;
+                if (!(std::fabs(ours-ref)<=tolS)) bad<<"stress ("<<i<<","<<j<<"): "<<ours<<" vs "<<ref<<"\n";
+            }
+    }
+    return bad.str();
 }
 
 } // namespace qchem::tests::gpw

@@ -1949,3 +1949,42 @@ TEST(GPW_Si, Γ_Becke_PBE_CP2K_Long)
     EXPECT_NEAR(R->TotalCharge(), 8.0, 1e-6);
     EXPECT_NEAR(R->Energy(), -7.068464765, 2e-5) << "PBE on the mesh the run sized from eps vs CP2K's converged raster";
 }
+
+// THE RE-CONVERGED PBE FORCE AND STRESS (the PBE row's "re-converged solid force/stress gate", lane S 2026-11-29): one SolidSession point,
+// SCF converged, forces and stress requested, against CP2K on the same model.  The fixed-D gates (UTCalculation HamiltonianForces
+// ...PBEForceAndVirialAtFixedD...) prove each term is its own energy's derivative; this proves the whole converged answer is the same
+// number another code gets.  The cell is the fixed-D gate's: Si_diamond (a 10.26) strained by its shear D, the second atom moved to
+// (0.27, 0.24, 0.26), so both the forces and the off-diagonal stress are nonzero.  Γ, SIPP_SR, GTH-PBE q4 (gth-pbe-valence), the XC
+// mesh UNSTATED (the GGA route picks Becke and the pilot sizes it from eps).  The oracle: `~/Code/cp2k-runs/Si/si_pbe_dist_c{400,800}`
+// (si_gga_pbe.inp, the energy gate's deck, with this cell, ENERGY_FORCE, STRESS_TENSOR ANALYTICAL, EPS_SCF 1e-8): 400 -> 800 Ry moves a
+// force by <= 6e-8 Ha/bohr and the stress by <= 1.4e2 bar (5e-7 Ha/bohr^3), the energy by 2.5e-9 Ha.  The 800 Ry numbers below.
+TEST(GPW_Si, Γ_Becke_PBE_ForcesAndStressAreCP2Ks_Long)
+{
+    using namespace qchem;
+    const Material si=Materials::Get("Si_diamond");
+    const Matrix3D<double> D(1.01,0.02,-0.01,  0.02,0.99,0.015,  -0.01,0.015,1.0);   // the fixed-D gate's shear and distortion
+    UnitCell cell(D*si.cell->GetCellMatrix());
+    cell.AddAtom(14, rvec3_t(0.0,0.0,0.0));
+    cell.AddAtom(14, rvec3_t(0.27,0.24,0.26));
+    RunOptions o=OptionsFor(si, "Si Gamma Becke PBE forces");
+    o.solid.densityEcut=20.0;   // the energy gate's
+    o.model=Hamiltonian::Model::PBE; o.pp=std::string("gth-pbe-valence");
+    o.imposeSymmetry=false; o.solid.xcMeshSymmetric=false;   // a SolidSession point: the plain atom-centred mesh
+    SCFParams par=TightGates(60); par.MinΔρPerElectron=1e-7;
+    o.scf=par;
+    SolidSession pes(SolidSetup::Resolve(Lattice_3D(cell, ivec3_t(1,1,1)), {.data=BasisSetData::SIPP_SR}, o), {SCFStage{par, o.accelerator}});
+    const PESGeometry ref=pes.Reference();
+    auto P=pes.ConvergeAt(ref.cell, ref.R, PESRequest{.forces=true, .stress=true});
+    ASSERT_TRUE(P) << P.Error().details;
+    std::cout<<std::setprecision(10)<<"[Si PBE forces] E "<<P->energy<<"  (CP2K 800 Ry -7.063401042)"<<std::endl;
+    const OracleForcesAndStress cp2k{
+        .F={rvec3_t(1.81011476e-02, 3.91652445e-02, 4.54749115e-02), rvec3_t(-1.81011369e-02, -3.91652457e-02, -4.54748988e-02)},
+        .Pbar=Matrix3D<double>( 5.79890572023e+05, -5.86144287817e+04, -9.21679054183e+04,
+                               -5.86144287817e+04,  5.32732733836e+05, -1.63744261286e+04,
+                               -9.21679054183e+04, -1.63744261286e+04,  5.67657601677e+05)};
+    // MEASURED 2026-11-29 (4 threads, 143 s): forces within 6.2e-6 Ha/bohr of CP2K's (|F| 6.3e-2), the stress within 8.5e-8 Ha/bohr^3
+    // (25 bar of 5.6e5), E 1.6e-7 Ha.  The gates are twice what the run's eps (1e-5 Ha) promises: 2 eps per bohr for a force, and 2 eps / Omega
+    // for the stress (sigma = (1/Omega) dE/d(strain), Omega 75 bohr^3: eps under a unit strain is 1.3e-7 Ha/bohr^3).
+    EXPECT_EQ(ForceAndStressMisfit(*P, cp2k, 2e-5, 3e-7, "Si PBE"), "");
+    EXPECT_NEAR(P->energy, -7.063401042, 2e-5);
+}
