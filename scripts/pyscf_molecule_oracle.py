@@ -56,7 +56,7 @@ O2X   = [['O', (-1.141, 0, 0)], ['O', (1.141, 0, 0)]]                           
 SI    = [['Si', (0, 0, 0)]]
 
 w, o2 = mol(WATER, 'dzvp.bsd'), mol(O2, 'dzvp.bsd', spin=2)
-print('H2O  HF            %.8f   (ours M_Calculation.WaterEnergy -76.022903)' % scf.RHF(w).run(conv_tol=1e-11).e_tot)
+print('H2O  HF            %.8f   (ours DZVP_H2O.HF_Anchor -76.022903)' % scf.RHF(w).run(conv_tol=1e-11).e_tot)
 print('O2   UHF triplet   %.8f   (ours M_DFT.OxygenTripletHF -149.6295470276)' % scf.UHF(o2).run(conv_tol=1e-11).e_tot)
 for name, m, xc in [('H2O  LDA (vwn5)   ', w, 'lda,vwn'), ('H2O  Xa 0.74      ', w, xa(0.74)),
                     ('H2O  Xa 0.74 sph  ', mol(WATER, 'dzvp.bsd', cart=False), xa(0.74)),

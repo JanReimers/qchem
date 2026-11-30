@@ -9,7 +9,7 @@
 # Run with the PySCF venv:   ~/Code/pyscf-env/bin/python scripts/r1_h2o_polarizability.py
 #
 # BANKED 2026-09-28 (PySCF 2.14.0):
-#   HF  E = -76.02290319593      (== our M_Calculation.WaterEnergy anchor -76.022903: the basis MATCHES)
+#   HF  E = -76.02290319593      (== our DZVP_H2O.HF_Anchor anchor -76.022903: the basis MATCHES)
 #   HF  alpha_xx, yy, zz = 3.19770284  7.11975051  5.54545175   (CPHF; finite field agrees to ~1e-4, its step noise)
 #   LDA E = -75.87729931 (PySCF lda,vwn5, grid level 5)
 #   LDA alpha_xx, yy, zz = 3.44581010  7.33075620  5.91599197   (CPKS; finite field agrees to ~1e-4, its step noise)

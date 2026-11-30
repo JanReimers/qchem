@@ -2,7 +2,7 @@
 // (doc/LinearResponsePlan.md stage R1: CPHF static polarisability).
 //
 // THE ORACLE is PySCF on the SAME molecule, geometry and basis (scripts/r1_h2o_polarizability.py, banked
-// 2026-09-28): dzvp Cartesian, whose HF energy matches ours to 1e-9 (M_Calculation.WaterEnergy), so the HF
+// 2026-09-28): dzvp Cartesian, whose HF energy matches ours to 1e-9 (DZVP_H2O.HF_Anchor), so the HF
 // polarisability is a TIGHT gate -- analytic CPHF and finite field agree there.
 #include "gtest/gtest.h"
 #include <cmath>
@@ -29,7 +29,7 @@ static rmat_t Alpha(const MoleculeCalculation& calc)
     return a ? a.Value() : rmat_t(3,3,0.0);
 }
 
-TEST(M_Response, HF_Water_PolarizabilityIsPySCF)
+TEST(DZVP_H2O, HF_PolarizabilityIsPySCF)
 {
     auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::HF, .scf=tight, .molecule={.basis="dzvp"}})).TakeValue();
     ASSERT_TRUE(calc->Converge());   // on the setup's tight scf
@@ -43,7 +43,7 @@ TEST(M_Response, HF_Water_PolarizabilityIsPySCF)
 
 //! Pol is the PRIMARY formulation (CLAUDE.md): the same closed shell imposed POLARIZED -- per-channel exchange,
 //! spin-resolved transition density -- must give the same polarisability as the folded doublet.
-TEST(M_Response, HF_Water_Pol_eqUnPol)
+TEST(DZVP_H2O, HF_Pol_eqUnPol)
 {
     auto unpol=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::HF, .scf=tight, .molecule={.basis="dzvp"}})).TakeValue();
     auto pol=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.spin=SpinGroup::Polarized, .model=Model::HF, .scf=tight, .molecule={.basis="dzvp"}})).TakeValue();
@@ -63,7 +63,7 @@ TEST(M_Response, HF_Water_Pol_eqUnPol)
 //! trend.  Gated at 1e-6 relative (4x the largest move seen).  ⚠ If a gate ever needs better than ~1e-7, the
 //! cure is ANALYTIC dipole integrals (user, 2026-09-28: MnD Hermite set-up, libcint int1e_r as the oracle), not
 //! a bigger mesh.
-TEST(M_Response, HF_Water_DipoleMeshConverged)
+TEST(DZVP_H2O, HF_PolarizabilityIsDipoleMeshConverged)
 {
     auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::HF, .scf=tight, .molecule={.basis="dzvp"}})).TakeValue();
     ASSERT_TRUE(calc->Converge());   // on the setup's tight scf
@@ -76,7 +76,7 @@ TEST(M_Response, HF_Water_DipoleMeshConverged)
 
 //! A SYMMETRY-ADAPTED molecule is REFUSED, loudly: x and y are not totally symmetric in C2v, so they couple
 //! different irreps, and without the point-group product selection rule their response would be silently zero.
-TEST(M_Response, HF_Water_SymmetryAdaptedIsRefused)
+TEST(DZVP_H2O, HF_Imp_PolarizabilityIsRefused)
 {
     auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::HF, .imposeSymmetry=true, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
     EXPECT_THROW((void)calc->StaticPolarizability(), std::logic_error);

@@ -1,71 +1,163 @@
 #!/usr/bin/env python3
 """testgrid -- render the SCF test suite as the PRODUCT-SPACE GRID its names encode, and CHECK the names.
 
-doc/Records/TestSuitePlan.md §3: every solid-state SCF test is named
-    <Basis>_<Material>.<k>[_<Grid>][_<Fit>][_<Sym>][_<Spin>][_<Occ>][_<Reservoir>][_<Machinery>...][_<Ansatz>][_<Seed>]_<Claim>
-with the axis tokens in that FIXED ORDER, the facade's defaults elided (k always named), and the claim one of
-CP2K (oracle anchor) | Anchor (did-E-move) | eq<Token> (a one-axis twin) | a property verb.  This script
-parses those names, prints one row per test with every axis filled in (defaults included), and exits 1 on any
-GPW_*/PW_* name that does not parse -- so the convention is a checked contract, not a habit.
+doc/Records/TestSuitePlan.md §3 + CLAUDE.md (molecules and atoms entered the grammar 2026-11-29, user: "the a naming
+convention is very useful.  Especially with 2x10^3 tests."): every SCF test is a POINT, named
+    solid     <Basis>_<Material>.<k>[_<Grid>][_<Fit>][_<Model>][_<Sym>][_<Spin>][_<Occ>][_<Reservoir>][_<Machinery>...][_<Ansatz>][_<Seed>]_<Claim>
+    molecule  <Basis>_<Molecule>.[<Engine>_][<Angular>_][<Grid>_][<Fit>_][<Model>_][<Sym>_][<Spin>_][<Occ>_][<Machinery>..._][<Seed>_]<Claim>
+    atom      <Basis>_<Atom>.[<Grid>_][<Model>_][<Spin>_][<Occ>_][<Machinery>..._][<Seed>_]<Claim>
+with the axis tokens in that FIXED ORDER, the KIND's defaults elided (k always named for a solid; a molecule has no k), and
+the claim one of CP2K (oracle anchor) | Anchor (did-E-move) | eq<Token> (a one-axis twin) | a property verb.  The <Basis>
+token says the kind: GPW / PW / LAPW a solid; a molecular basis file (DZVP, DZVP2, TZVP, ...) a molecule; a radial family
+(SL Slater, SG Gaussian, BS B-spline, BSR B-spliner, SLRKB / SGRKB Dirac) an atom.  The MODEL default is per kind: a solid
+LDA, a molecule PBE0, an atom HF.
+
+Two checks, both naming defects (exit 1):
+  * the NAME parses (a suite whose basis token is a known kind);
+  * the SOURCE agrees with the name: a test body (IntegrationTests/**/*.C) that states a model (`Model::X`, or a deck's
+    "model" key) must state the NAME's model among them (its token, else the kind's default); a partner model beside it is a
+    twin's or a restart's.  It sees what the TEST body states, not a
+    helper it calls (a model set inside a helper is invisible), and it skips a parameterized (TEST_P) body.
+Suites whose first token is no known basis are NOT in the grammar yet: --census lists them (not a failure).
 
 Usage:
-    scripts/testgrid [--exe build/Release/IntegrationTests/ITMain] [--check] [--cost build/Release/Testing/Temporary/CTestCostData.txt]
+    scripts/testgrid [--exe build/Release/IntegrationTests/ITMain] [--src IntegrationTests] [--check] [--census]
+                     [--cost build/Release/Testing/Temporary/CTestCostData.txt]
       (default: run the exe with --gtest_list_tests; --check prints nothing but the violations)
 """
 import argparse, re, subprocess, sys, os
 
-# ---- the vocabulary (doc/Records/TestSuitePlan.md §1), in axis order.  A token appears under exactly one axis. ----
-AXES = [
-    ("k",        {"Γ":"Γ", "k211":"2x1x1", "k222":"2x2x2", "k222s":"2x2x2 shifted", "k311":"3x1x1"}, "Γ"),
-    ("grid",     {"Uni":"uniform", "Becke":"Becke"},                                        "Auto"),
-    ("fit",      {"PWFit":"PW fit", "DeltaFit":"delta fit"},                                "Auto"),
-    ("model",    {"U":"DFT+U", "PADE":"PADE LDA (the GTH-PADE PPs' own)", "PBE":"PBE GGA", "PBEsol":"PBEsol GGA", "BLYP":"BLYP GGA"}, "LDA"),
-    ("sym",      {"Imp":"imposed", "Shub":"Shubnikov", "Grey":"grey (control)"},            "free"),
-    ("spin",     {"Pol":"2-channel singlet", "M2":"doublet", "M3":"triplet", "M6":"sextet"},   "unpolarized"),
-    ("occ",      {"Smear":"smeared", "Anneal":"annealed"},                                 "kT=0 aufbau"),
-    ("reservoir",{"GlobalMu":"one μ over k", "ShFermi":"one μ over spin"},                   "per block/channel"),
-    ("machinery",{"GDM":"GDM", "Ladder":"Ladder", "Kerker":"Kerker", "FitXC":"XC on the fitted ρ̃ (pre-pin-28 control)", "Pulay":"Pulay", "MOM":"MOM", "SeedMOM":"seed MOM", "Prototype":"prototype loop", "Null":"no Fock accelerator", "Linear":"linear D-mixing"}, "DIIS"),
-    ("ansatz",   {"Cplx":"complex"},                                                        "real TRIM"),
-    ("seed",     {"UniSeed":"uniform seed", "SpinSeed":"spin-SAD seed", "Saved":"a vendored converged state (decks/states/)"},                    "IonicSAD"),
-]
-K_TOKENS   = set(AXES[0][1])
-MULTI      = {"machinery"}                       # axes that may carry more than one token
-CLAIM_RE   = re.compile(r"^(CP2K|Anchor|eq[A-Z]\w*|[A-Z]\w*)$")
+# ---- the vocabulary (doc/Records/TestSuitePlan.md §1), in axis order.  A token appears under exactly one axis per kind. ----
+K      = ("k",        {"Γ":"Γ", "k211":"2x1x1", "k222":"2x2x2", "k222s":"2x2x2 shifted", "k311":"3x1x1"}, "Γ")
+ENGINE = ("engine",   {"LibCint":"libcint integrals"},                                        "M&D")
+ANG    = ("angular",  {"Sph":"spherical"},                                                    "Cartesian")
+GRID   = ("grid",     {"Uni":"uniform", "Becke":"Becke"},                                     "Auto")
+FIT    = ("fit",      {"PWFit":"PW fit", "DeltaFit":"delta fit", "RIJ":"Gaussian Coulomb fit (RI-J)"}, "Auto")
+SYM    = ("sym",      {"Imp":"imposed", "Shub":"Shubnikov", "Grey":"grey (control)"},         "free")
+SPIN   = ("spin",     {"Pol":"2-channel singlet", "M2":"doublet", "M3":"triplet", "M4":"quartet", "M6":"sextet"}, "unpolarized")
+OCC    = ("occ",      {"Smear":"smeared", "Anneal":"annealed", "Shared":"shared degenerate fill"}, "kT=0 aufbau")
+RES    = ("reservoir",{"GlobalMu":"one μ over k", "ShFermi":"one μ over spin"},               "per block/channel")
+MACH   = ("machinery",{"GDM":"GDM", "Ladder":"Ladder", "Kerker":"Kerker", "FitXC":"XC on the fitted ρ̃ (pre-pin-28 control)", "Pulay":"Pulay", "MOM":"MOM", "SeedMOM":"seed MOM", "Prototype":"prototype loop", "Null":"no Fock accelerator", "Linear":"linear D-mixing"}, "DIIS")
+ANSATZ = ("ansatz",   {"Cplx":"complex"},                                                     "real TRIM")
+
+# the models by the code's own enum names (Hamiltonian::Model): the name token IS the enum name; the kind's default is elided
+MODELS = {"HF":"Hartree-Fock", "LDA":"LDA (Dirac + VWN5)", "PADE":"PADE LDA", "Xalpha":"Xα", "PBE":"PBE GGA", "PBEsol":"PBEsol GGA",
+          "BLYP":"BLYP GGA", "PBE0":"PBE0 hybrid", "E1":"one-electron", "DE1":"Dirac one-electron", "DHF":"Dirac-Hartree-Fock"}
+def MODEL(default, extra={}):
+    vocab = {t:d for t,d in MODELS.items() if t != default}; vocab.update(extra)
+    return ("model", vocab, default)
+
+KINDS = {
+    "solid":    {"bases": {"GPW", "PW", "LAPW"}, "k": True, "modelDefault": "LDA", "seedDefault": "IonicSAD",
+                 "axes": [K, GRID, FIT, MODEL("LDA", {"U":"DFT+U"}), SYM, SPIN, OCC, RES, MACH, ANSATZ,
+                          ("seed", {"UniSeed":"uniform seed", "SpinSeed":"spin-SAD seed", "Saved":"a vendored converged state (decks/states/)"}, "IonicSAD")]},
+    "molecule": {"bases": {"DZVP", "DZVP2", "TZVP", "SIPP", "ORB"}, "k": False, "modelDefault": "PBE0",
+                 "axes": [ENGINE, ANG, GRID, FIT, MODEL("PBE0"), SYM, SPIN, OCC, MACH,
+                          ("seed", {"SAD":"SAD seed", "UniSeed":"uniform seed", "Saved":"a saved state"}, "core guess")]},
+    "atom":     {"bases": {"SL", "SG", "BS", "BSR", "SLRKB", "SGRKB"}, "k": False, "modelDefault": "HF",
+                 "axes": [GRID, MODEL("HF"), SPIN, OCC, MACH, ("seed", {"SAD":"SAD seed"}, "core guess")]},
+}
+def kind_of(suite):
+    if "/" in suite: return None               # a parameterized instance (Prefix/Suite): not in the grammar yet
+    head = suite.split("_", 1)[0]
+    for name, k in KINDS.items():
+        if head in k["bases"]: return name
+    return None
+
+MULTI    = {"machinery"}                     # axes that may carry more than one token
+CLAIM_RE = re.compile(r"^(CP2K|Anchor|eq[A-Z]\w*|[A-Z]\w*)$")
 
 def parse(suite, name):
     """-> (row dict, error or None)."""
+    kind = kind_of(suite)
+    K_ = KINDS[kind]; axes = K_["axes"]
     disabled = name.startswith("DISABLED_")
     if disabled: name = name[len("DISABLED_"):]
-    long_ = name.endswith("_Long")                # the cost tier (D-LONG): a SUFFIX, not an axis token
+    long_ = name.endswith("_Long")              # the cost tier (D-LONG): a SUFFIX, not an axis token
     if long_: name = name[:-len("_Long")]
-    panel = name.endswith("_Panel")               # the convergence PANEL (doc/SCFRobustnessPlan.md §4): a SUFFIX too
+    panel = name.endswith("_Panel")             # the convergence PANEL (doc/SCFRobustnessPlan.md §4): a SUFFIX too
     if panel: name = name[:-len("_Panel")]
-    m = re.match(r"^(GPW|PW|LAPW)_(\w+)$", suite)
-    if not m: return None, f"suite '{suite}' is not <Basis>_<Material>"
+    m = re.match(r"^([A-Za-z0-9]+)_(\w+)$", suite)
+    if not m: return None, f"suite '{suite}' is not <Basis>_<{'Material' if kind=='solid' else kind.capitalize()}>"
     basis, material = m.groups()
     toks = name.split("_")
-    if not toks or toks[0] not in K_TOKENS:
-        return None, f"'{suite}.{name}': the first token must name k ({', '.join(K_TOKENS)}), got '{toks[0] if toks else ''}'"
+    if K_["k"] and (not toks or toks[0] not in K[1]):
+        return None, f"'{suite}.{name}': the first token must name k ({', '.join(K[1])}), got '{toks[0] if toks else ''}'"
     claim = toks[-1]
-    if not CLAIM_RE.match(claim) or claim in K_TOKENS:
+    if not CLAIM_RE.match(claim) or claim in K[1]:
         return None, f"'{suite}.{name}': the last token '{claim}' is not a claim (CP2K | Anchor | eq<Token> | Verb)"
-    row = {"basis": basis, "material": material, "disabled": disabled, "long": long_, "panel": panel, "claim": claim}
-    for ax, vocab, default in AXES: row[ax] = [] if ax in MULTI else None
-    pos = 0                                       # the axis the previous token belonged to (order check)
+    row = {"kind": kind, "basis": basis, "material": material, "disabled": disabled, "long": long_, "panel": panel, "claim": claim}
+    for ax, vocab, default in axes: row[ax] = [] if ax in MULTI else None
+    pos = 0                                     # the axis the previous token belonged to (order check)
     for t in toks[:-1]:
-        hit = [i for i,(ax,vocab,_) in enumerate(AXES) if t in vocab]
-        if not hit: return None, f"'{suite}.{name}': unknown token '{t}'"
-        i = hit[0]; ax = AXES[i][0]
+        hit = [i for i,(ax,vocab,_) in enumerate(axes) if t in vocab]
+        if not hit: return None, f"'{suite}.{name}': unknown {kind} token '{t}'"
+        i = hit[0]; ax = axes[i][0]
         if i < pos: return None, f"'{suite}.{name}': token '{t}' ({ax}) is out of axis order"
         if i == pos and ax not in MULTI and row[ax] is not None:
             return None, f"'{suite}.{name}': axis '{ax}' named twice"
         pos = i
         if ax in MULTI: row[ax].append(t)
         else: row[ax] = t
-    for ax, vocab, default in AXES:
+    row["modelToken"] = row.get("model")
+    for ax, vocab, default in axes:
         v = row[ax]
         row[ax] = (", ".join(vocab[t] for t in v) if v else default) if ax in MULTI else (vocab[v] if v else default)
     return row, None
+
+# ---- the SOURCE check: what each TEST body states about its model ----
+TEST_RE  = re.compile(r"^TEST(_F|_P)?\(\s*([^\s,()]+)\s*,\s*([^\s,()]+)\s*\)", re.M)
+MODEL_RE = re.compile(r"\bModel::(\w+)|\"model\"\s*[,:]\s*\"(\w+)\"")
+
+def brace_body(text, i):
+    """The code of the brace block that opens at or after \a i, its // and /* */ comments dropped (a comment naming a model is
+    not a statement), string literals kept (a deck's "model" key lives in one)."""
+    i = text.find("{", i)
+    if i < 0: return ""
+    out, depth, j, n = [], 0, i, len(text)
+    while j < n:
+        c = text[j]
+        if text.startswith("//", j):  j = text.find("\n", j); j = n if j < 0 else j; continue
+        if text.startswith("/*", j):  j = text.find("*/", j); j = n if j < 0 else j+2; continue
+        if c == '"':                                   # a string literal, kept whole
+            k = j+1
+            while k < n and text[k] != '"': k += 2 if text[k] == "\\" else 1
+            out.append(text[j:k+1]); j = k+1; continue
+        if c == "{": depth += 1
+        elif c == "}":
+            depth -= 1
+            if depth == 0: return "".join(out)
+        out.append(c); j += 1
+    return "".join(out)
+
+def source_models(src):
+    """-> {suite.name: (path, line, {models the body states}, parameterized)} for every TEST in src/**/*.C."""
+    out = {}
+    for root, _, files in os.walk(src):
+        for f in sorted(files):
+            if not f.endswith(".C"): continue
+            path = os.path.join(root, f)
+            text = open(path, encoding="utf-8").read()
+            for m in TEST_RE.finditer(text):
+                body = brace_body(text, m.end())
+                stated = {a or b for a, b in MODEL_RE.findall(body)}
+                out[f"{m.group(2)}.{m.group(3)}"] = (path, text.count("\n", 0, m.start())+1, stated, m.group(1) == "_P")
+    return out
+
+def source_error(test, row, src):
+    """The name's model (its token, else the kind's default) must be one the body STATES whenever the body states any: a twin or
+    a restart test may state a partner model beside its own point's (an HF state judged by an LDA restart), but a body that states
+    only other models is a point the name does not describe."""
+    hit = src.get(test)
+    if not hit or hit[3]: return None
+    path, line, stated, _ = hit
+    kind = row["kind"]; default = KINDS[kind]["modelDefault"]
+    stated = {s for s in stated if s in MODELS}
+    if not stated or stated == {default}: return None
+    own = row["modelToken"] or default
+    if own in stated: return None
+    named = f"carries {row['modelToken']}" if row["modelToken"] else f"has no model token (a {kind}'s default is {default})"
+    return f"'{test}' ({path}:{line}): the body states model {', '.join(sorted(stated))} but the name {named}"
 
 def kind(claim):
     if claim == "CP2K": return "oracle"
@@ -95,30 +187,44 @@ def read_cost(path):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--exe", default="build/Release/IntegrationTests/ITMain")
+    ap.add_argument("--src", default="IntegrationTests", help="the SCF test sources the SOURCE check reads")
     ap.add_argument("--cost", default="build/Release/Testing/Temporary/CTestCostData.txt")
     ap.add_argument("--check", action="store_true", help="print only the naming violations")
+    ap.add_argument("--census", action="store_true", help="list the suites not in the grammar yet (not a failure)")
     a = ap.parse_args()
     cost = read_cost(a.cost)
-    rows, errors = [], []
+    src = source_models(a.src) if os.path.isdir(a.src) else {}
+    rows, errors, outside = [], [], {}
     for suite, name in list_tests(a.exe):
-        if not re.match(r"^(GPW|PW|LAPW)_", suite): continue
+        if kind_of(suite) is None:
+            outside[suite] = outside.get(suite, 0) + 1; continue
         row, err = parse(suite, name)
         if err: errors.append(err); continue
         row["test"] = f"{suite}.{name}"
+        serr = source_error(row["test"], row, src)
+        if serr: errors.append(serr)
         row["s"] = cost.get(row["test"])
         rows.append(row)
     if not a.check:
-        cols = ["test","k","grid","fit","sym","spin","occ","reservoir","machinery","ansatz","seed","claim"]
-        head = ["TEST","k","grid","fit","symmetry","spin","occupation","reservoir","machinery","ansatz","seed","claim","s"]
-        widths = [max(len(h), max((len(str(r[c])) for r in rows), default=0)) for h,c in zip(head,cols)]
-        print("  ".join(h.ljust(w) for h,w in zip(head,widths)) + "  wall s")
-        for r in sorted(rows, key=lambda r:(r["basis"], r["material"], r["test"])):
-            cells = [str(r[c]) for c in cols]
-            cells[0] = ("(off) " if r["disabled"] else "") + ("(long) " if r.get("long") else "") + ("(panel) " if r.get("panel") else "") + cells[0]
-            cells[-1] = kind(r["claim"])
-            print("  ".join(c.ljust(w) for c,w in zip(cells,widths)) + ("  %.1f" % r["s"] if r["s"] is not None else ""))
+        for kname in KINDS:
+            krows = [r for r in rows if r["kind"] == kname]
+            if not krows: continue
+            cols = ["test"] + [ax for ax,_,_ in KINDS[kname]["axes"]] + ["claim"]
+            widths = [max(len(c), max((len(str(r[c])) for r in krows), default=0)) for c in cols]
+            print(f"--- {kname} ---")
+            print("  ".join(c.upper().ljust(w) for c,w in zip(cols,widths)) + "  wall s")
+            for r in sorted(krows, key=lambda r:(r["basis"], r["material"], r["test"])):
+                cells = [str(r[c]) for c in cols]
+                cells[0] = ("(off) " if r["disabled"] else "") + ("(long) " if r.get("long") else "") + ("(panel) " if r.get("panel") else "") + cells[0]
+                cells[-1] = kind(r["claim"])
+                print("  ".join(c.ljust(w) for c,w in zip(cells,widths)) + ("  %.1f" % r["s"] if r["s"] is not None else ""))
+            print()
         n_on = sum(1 for r in rows if not r["disabled"])
-        print(f"\n{len(rows)} grid tests ({n_on} enabled), {len(errors)} naming violation(s)")
+        print(f"{len(rows)} grid tests ({n_on} enabled), {len(errors)} naming violation(s), "
+              f"{sum(outside.values())} tests in {len(outside)} suites not in the grammar yet (--census)")
+    if a.census:
+        print("NOT IN THE GRAMMAR YET (suite: tests):")
+        for s in sorted(outside): print(f"  {s}: {outside[s]}")
     for e in errors: print("NAMING VIOLATION:", e, file=sys.stderr)
     return 1 if errors else 0
 

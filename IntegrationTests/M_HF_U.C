@@ -29,18 +29,13 @@ static Molecule MakeN2()
 #ifndef DEBUG
 // Anchors are the converged HF/DZVP total energies (pinned to catch movement -- "did E move",
 // not a physical-accuracy claim).
-TEST(M_HF_U, N2)            // slow in Debug (~80s); Release-only
+TEST(DZVP_N2, HF_Anchor)            // slow in Debug (~80s); Release-only
 {
     auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(MakeN2(), {.model=Model::HF, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
     EXPECT_LT(fabs(RelativeError(calc->Energy(), -108.94524)), 1e-4);
 }
 #endif
 
-TEST(M_HF_U, Water)
-{
-    auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::HF, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
-    EXPECT_LT(fabs(RelativeError(calc->Energy(), -76.022903)), 1e-5);
-}
 
 // --- HF from a SAD seed: the matrix-free-seed bootstrap --------------------------------------------
 // HF's exact-exchange K needs the density MATRIX, so a matrix-free SAD (superposition-of-atomic-densities)
@@ -48,7 +43,7 @@ TEST(M_HF_U, Water)
 // a default LDA DFT sibling for one step to manufacture a real D0, then seeds HF with D0.  The converged
 // energy is seed-independent, so it must land on the SAME CoreGuess anchor -- that equality is the proof
 // the bootstrap produced a valid density.  See project_numericcd_refactor.
-TEST(M_HF_U, WaterSADseed)
+TEST(DZVP_H2O, HF_SAD_eqCoreGuess)
 {
     auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::HF, .seed=ChargeDensity::SeedStrategy::SAD, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
     EXPECT_LT(fabs(RelativeError(calc->Energy(), -76.022903)), 1e-5);  // identical converged E to CoreGuess
@@ -59,7 +54,7 @@ TEST(M_HF_U, WaterSADseed)
 // component set as the M&D path).  Since libcint's integrals match M&D to <1e-10 element-wise (M_LibCint
 // guard), the converged HF energy must equal the Cartesian anchor -- the end-to-end cross-check of the
 // external engine through a real SCF.
-TEST(M_HF_U, WaterLibCint)
+TEST(DZVP_H2O, LibCint_HF_eqMnD)
 {
     auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::HF, .molecule={.basis="dzvp", .engine=Engine::LibCint}})).TakeValue(); (void)calc->Converge();
     EXPECT_LT(fabs(RelativeError(calc->Energy(), -76.022903)), 1e-5);  // same converged E as the M&D path
@@ -69,7 +64,7 @@ TEST(M_HF_U, WaterLibCint)
 // oracle PG_Spherical lacked.  The HF energy is basis-ordering invariant, so even though libcint's harmonic
 // order/convention differs from PG_Spherical's it must converge to the same -76.020277 (the M&D spherical
 // value), validating the spherical basis end-to-end against a second engine.
-TEST(M_HF_U, WaterLibCintSpherical)
+TEST(DZVP_H2O, LibCint_Sph_HF_eqMnD)
 {
     auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::HF, .molecule={.basis="dzvp", .engine=Engine::LibCint, .angular=Angular::Spherical}})).TakeValue(); (void)calc->Converge();
     EXPECT_LT(fabs(RelativeError(calc->Energy(), -76.020277)), 1e-5);  // == PG_Spherical (M&D) spherical HF
@@ -81,7 +76,7 @@ TEST(M_HF_U, WaterLibCintSpherical)
 // variationally a SUBSET: E_sph >= E_cart, by only the small contaminant gap.  That inequality
 // (oracle-free) validates the new basis end-to-end through the production SCF; the pinned value is the
 // usual "did E move" regression anchor.
-TEST(M_HF_U, WaterSpherical)
+TEST(DZVP_H2O, Sph_HF_Anchor)
 {
     auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::HF, .molecule={.basis="dzvp", .angular=Angular::Spherical}})).TakeValue(); (void)calc->Converge();
     const double E_cart = -76.022903;          // the Cartesian-DZVP anchor (water has one O d shell)
@@ -95,7 +90,7 @@ TEST(M_HF_U, WaterSpherical)
 // one while the exchange stays exact.  At the exact-J run's converged D, the audit rebuilds the Hamiltonian on the RI-J route and THROWS if any
 // term but the Hartree moves (so K is identical), and the Hartree moves by the Dunlap fit's error: second order and one-signed, J_fit <= J.
 // Then the RI-J run converges on its own, and lands within the fit's error of the exact one.
-TEST(M_HF_U, Water_RIJ_eqExactJAtFixedD)
+TEST(DZVP_H2O, RIJ_HF_eqExactJAtFixedD)
 {
     using CF=Hamiltonian::CoulombFit;
     auto exact=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::HF, .molecule={.basis="dzvp"}})).TakeValue();

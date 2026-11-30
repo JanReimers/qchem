@@ -30,8 +30,9 @@ using namespace qchem;
 
 using qchem::MoleculeCalculation;
 
-// Regression anchor: identical converged HF/dzvp total energy to M_HF_U_Water (-76.022903).
-TEST(M_Calculation, WaterEnergy)
+// Regression anchor: the converged HF/dzvp total energy (-76.022903; PySCF agrees, scripts/pyscf_molecule_oracle.py).  The exact
+// duplicate M_HF_U.Water was deleted when molecules entered the test grammar (2026-11-29).
+TEST(DZVP_H2O, HF_Anchor)
 {
     Molecule water = qchem::StructureData::GetMolecule("H2O");
     auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(water, {.model=Model::HF, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();            // Setup -> Prepare -> Converge
@@ -44,7 +45,7 @@ TEST(M_Calculation, WaterEnergy)
 // The scf run-report SCHEMA CHECK (RunReportPlan step 1).  The provider (MoleculeCalculation::Converge)
 // builds the `scf` section json directly; here we drive one Converge and assert the emitted shape --
 // this is the typo-catcher that replaces the compile-time key-safety we traded for "the report IS json".
-TEST(M_Calculation, ScfReportSchema)
+TEST(DZVP_H2O, HF_ReportsItsScfSchema)
 {
     Molecule water = qchem::StructureData::GetMolecule("H2O");
     { report::Run run(water.ID()); auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(water, {.model=Model::HF, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge(); }   // the test opens the run (user ruling D, 2026-11-02); Converge files scf into it
@@ -77,7 +78,7 @@ TEST(M_Calculation, ScfReportSchema)
 // the orchestrator stamps the scalars, while basis.perIrrep is filled by the LASolver's conditioning
 // write five layers down (MakeIrrepWFs owns the row).  Symmetry ON so C2v water yields several irreps
 // -> perIrrep is a genuine multi-row table, and each row must carry the LASolver-supplied conditioning.
-TEST(M_Calculation, BasisReportSchema)
+TEST(DZVP_H2O, HF_Imp_ReportsItsBasisSchema)
 {
     report::ClearGlobal();                                // isolate: only this test's run(s) remain
     { report::Run run("H2O"); auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::HF, .imposeSymmetry=true, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge(); }
@@ -120,7 +121,7 @@ TEST(M_Calculation, BasisReportSchema)
 // table reports its OWN bytes as it is filled, under `cache` at whatever scope its caller had open (the run-report rule: the callee writes one
 // level in, as it runs).  So the check walks the run's tree for every `cache` object and requires, for HF over dzvp: the ERI4 Coulomb and
 // exchange bytes, the overlap and the primitive store's growth, each a positive number, with a positive entry count beside each table kind.
-TEST(M_Calculation, CacheReportSchema)
+TEST(DZVP_H2O, HF_ReportsItsCacheSchema)
 {
     report::ClearGlobal();
     { report::Run run("H2O"); auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::HF, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge(); }
@@ -259,11 +260,11 @@ TEST(M_Calculation, WaterLDA_eqRotated)
 
 // {.imposeSymmetry=true} SALC-blocks the (Cartesian PG) basis + does global aufbau across irreps.  The
 // converged total energy must match the un-blocked run -- the M_Sym invariant, now through the facade.
-TEST(M_Calculation, WaterSymmetry)
+TEST(DZVP_H2O, HF_Imp_eqFree)
 {
     auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::HF, .imposeSymmetry=true, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
 
-    const double E_ref = -76.022903;                       // identical to the un-blocked WaterEnergy anchor
+    const double E_ref = -76.022903;                       // identical to the un-blocked DZVP_H2O.HF_Anchor
     EXPECT_LT(std::fabs((E_ref - calc->Energy()) / E_ref), 1e-5);
     EXPECT_GT(calc->IterationCount(), 0u);
 }
@@ -273,7 +274,7 @@ TEST(M_Calculation, WaterSymmetry)
 // same energy as the MnD/un-blocked run.  Guards the {engine=libcint}x{symmetry} combination, previously
 // untested -- a symmetry-adaptation refactor once silently regressed it (libcint adapted via the old PGData
 // cast); this test locks it in.
-TEST(M_Calculation, WaterSymmetryLibCint)
+TEST(DZVP_H2O, LibCint_HF_Imp_eqMnD)
 {
     auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::HF, .imposeSymmetry=true, .molecule={.basis="dzvp", .engine=Engine::LibCint}})).TakeValue(); (void)calc->Converge();
 
@@ -283,7 +284,7 @@ TEST(M_Calculation, WaterSymmetryLibCint)
 }
 
 // The caller's Molecule is deep-copied: it survives being passed in and may be used afterwards.
-TEST(M_Calculation, OwnsItsOwnStructure)
+TEST(DZVP_H2O, HF_OwnsItsOwnStructure)
 {
     auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::HF, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();      // temporary destroyed at the semicolon
     EXPECT_EQ(calc->GetStructure().GetNumAtoms(), 3u);
@@ -291,7 +292,7 @@ TEST(M_Calculation, OwnsItsOwnStructure)
 }
 
 // Density and every occupied MO are sampleable ScalarFunction<double>s through one interface.
-TEST(M_Calculation, SamplingSurface)
+TEST(DZVP_H2O, HF_SamplesItsDensityAndOrbitals)
 {
     auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::HF, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
 
@@ -318,7 +319,7 @@ static Molecule MakeBoron()
     return b;
 }
 
-TEST(M_Calculation, BoronUHFLadderGDM)
+TEST(DZVP_B, HF_M2_Ladder_Anchor)
 {
     auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(MakeBoron(), {.multiplicity=2, .model=Model::HF, .accelerator=qchem::SCFAccelerators::Type::Ladder, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
 
@@ -330,7 +331,7 @@ TEST(M_Calculation, BoronUHFLadderGDM)
 
 // The same anchor under standalone GDM (no DIIS rung in front): the direct minimizer alone must land
 // on the same UHF energy.  Locks the second previously-uncovered accelerator type.
-TEST(M_Calculation, BoronUHFPureGDM)
+TEST(DZVP_B, HF_M2_GDM_eqLadder)
 {
     auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(MakeBoron(), {.multiplicity=2, .model=Model::HF, .accelerator=qchem::SCFAccelerators::Type::GDM, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
 
@@ -344,7 +345,7 @@ TEST(M_Calculation, BoronUHFPureGDM)
 // sibling whose own fill is integer; the stated rule must refill that seed, or the run starts symmetry-broken and STAYS there.
 // DISCRIMINATES (lane A 2026-11-09): without the sibling's refill this run lands on the integer state -24.5259316 (8 iterations).
 // The seed must be stated: HF's default seed is the core guess, which never takes the sibling path.
-TEST(M_Calculation, BoronUHFStatedSharedTakesTheSharedState)
+TEST(DZVP_B, HF_M2_Shared_SAD_TakesTheSharedState)
 {
     SCFParams shared; shared.DegenerateLevels=SCFParams::DegenerateLevelFill::Shared;
     auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(MakeBoron(), {.multiplicity=2, .model=Model::HF, .seed=qchem::ChargeDensity::SeedStrategy::SAD, .scf=shared, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
@@ -383,11 +384,11 @@ static void ExpectO2SharedFromBothSeeds(const Molecule& o2, bool symmetry)
             << (seed==qchem::ChargeDensity::SeedStrategy::SAD ? "SAD" : "core") << " seed: the shared state, not the broken -149.5438874";
     }
 }
-TEST(M_Calculation, OxygenSingletHFStatedSharedFromBothSeedsAligned)
+TEST(DZVP_O2, HF_Imp_Shared_ReachesTheSharedStateFromBothSeeds)
 {
     ExpectO2SharedFromBothSeeds(MakeO2Along(Vector3D<double>(0, 0, 1)), true);
 }
-TEST(M_Calculation, OxygenSingletHFStatedSharedFromBothSeedsOffAxis)
+TEST(DZVP_O2, HF_Shared_ReachesTheSharedStateFromBothSeedsOffAxis)
 {
     ExpectO2SharedFromBothSeeds(MakeO2Along(Vector3D<double>(1, 2, 3)), false);
 }
@@ -417,7 +418,7 @@ TEST(M_Calculation, BoronLDASharedLevelGDMDeclines)
 // Unpolarized (folded-doublet D'=2P) GDM: closed-shell water under standalone GDM must reach the DIIS
 // anchor.  GDM used to decline every unpolarized run and silently diagonalize (same energy, no GDM) -- so
 // the energy alone cannot tell; the console must carry no "DECLINING" line (checked by hand via ITMain -v).
-TEST(M_Calculation, WaterPureGDM)
+TEST(DZVP_H2O, HF_GDM_eqDIIS)
 {
     auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::HF, .accelerator=qchem::SCFAccelerators::Type::GDM, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
 
@@ -443,7 +444,7 @@ struct Iterates
 // CLAIM: an EXACT resume starts AT the saved answer -- the saved D drives the first Fock (SeedRole::ExactResume) and the Ladder
 // starts on its GDM rung -- so its first iterate is the saved energy, as the NaF gates show for the solid.  Boron UHF/dzvp is the
 // open shell (a degenerate 2p level filled by the integer rule).
-TEST(M_Calculation, BoronUHFExactResumeStartsAtTheSavedAnswer)
+TEST(DZVP_B, HF_M2_Ladder_AnExactResumeStartsAtTheSavedAnswer)
 {
     const std::string path=StatePath("boron_uhf.h5");
     const auto setup=[]{ return MoleculeSetup::Resolve(MakeBoron(), {.multiplicity=2, .model=Model::HF, .accelerator=qchem::SCFAccelerators::Type::Ladder, .molecule={.basis="dzvp"}}); };
@@ -489,7 +490,7 @@ TEST(M_Calculation, WaterLDASymmetryExactResumeStartsAtTheSavedAnswer)
 // the shells and cannot report them, so the state used to record only the basis name, irreps and sizes: a .bsd edited under the same
 // name with the same block sizes restarted without a refusal.  Now the facade records its unsymmetrized basis's shells, the very keys
 // that refuse an edited basis on an AO run -- so the two states of one basis carry them EQUAL.
-TEST(M_Calculation, ASymmetryBlockedStateIdentifiesItsBasisByItsShells)
+TEST(DZVP_H2O, HF_ASymmetryBlockedStateIdentifiesItsBasisByItsShells)
 {
     const auto shellKeys=[](bool symmetry)
     {
@@ -516,7 +517,7 @@ TEST(M_Calculation, ASymmetryBlockedStateIdentifiesItsBasisByItsShells)
 // carries started further away, the table at its declaration), its FIRST iterate is within 1e-5 Ha of the converged energy, and it
 // converges to the fresh run's energy.  Tr(D S') is a diagnostic: 9.99506086599 at this 0.064 bohr step.  DISCRIMINATING: a run
 // seeded afresh at the displaced atoms starts 4.1 Ha out (MoleculeSession.EveryStepsFirstIterateStartsNearItsAnswer, carry off).
-TEST(M_Calculation, WaterRestartAtMovedAtomsStartsNearItsAnswer)
+TEST(DZVP_H2O, HF_ARestartAtMovedAtomsStartsNearItsAnswer)
 {
     const std::string path=StatePath("h2o_moved.h5");
     const Molecule water=qchem::StructureData::GetMolecule("H2O");
@@ -558,7 +559,7 @@ TEST(M_Calculation, WaterRestartAtMovedAtomsStartsNearItsAnswer)
 // The refusals and the warm differences a binding reads back (JudgeState), one per class: another BASIS is refused (the saved D is
 // a matrix over other functions), another MODEL is a warm start (named), and a molecule's state offered to an atom run is refused
 // by KIND.
-TEST(M_Calculation, ASavedStateIsJudgedByClass)
+TEST(DZVP_H2O, HF_ASavedStateIsJudgedByClass)
 {
     const std::string path=StatePath("h2o_judged.h5");
     const Molecule water=qchem::StructureData::GetMolecule("H2O");
