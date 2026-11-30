@@ -336,7 +336,10 @@ degenerate frontier), R4.2 (a direct minimiser gates on its gradient).
   the state is how F5 "improved" the dimer onto a different state.
 - **GREEN cases** pass today; budget = baseline iterations × 1.25, rounded up, set by C1's first panel run.  **RED cases** are the
   open rows; each names its row and its TARGET budget, and is marked `WILL_FAIL` in CMake so the panel is green while it fails and
-  goes red the day it is fixed — forcing the bookkeeping (remove `WILL_FAIL`, close the row).  (§6 Q2.)
+  goes red the day it is fixed — forcing the bookkeeping (remove `WILL_FAIL`, close the row).  (§6 Q2.)  **Superseded 2026-11-29**
+  (user: "Yes, specific asserts and move to nightly"; main ceec474d2): a RED case now asserts its SPECIFIC known failure (its gate
+  EXPECTed false, then the cap / energy / moment in a stated band), is listed in the root CMakeLists `QCHEM_NIGHTLY` and runs in the
+  nightly tier (labels `long;nightly;knownRed`, `scripts/nightly`), not on the panel.
 - Panel decks live IN THE TREE (`decks/panel/`), self-contained: every case below that today reads a basis or a state from
   `~/Code/qchem6-runs` gets that `.bsd` vendored (or registered) and starts cold or from a committed small state.
 
@@ -417,7 +420,7 @@ Each step: one commit (or a short series), sweep-green, panel re-run, `anchordif
 | step | what | rows closed / advanced (§9 tags) | gate |
 |---|---|---|---|
 | **B0** | Re-measure the check-first row: `m0_imp_Op018_PA` stage 2 virtual slot weights after `7fb46357` | "`u_bands` after a GDM stage" (F) — close if fixed | virtuals carry slot weight |
-| **B1** | **The panel**: `_Panel` discovery pass + label; `qchem::IterationBudget`; vendor the out-of-tree bases/decks into `decks/panel/`; write cases 1–21; first baseline run sets the GREEN budgets; RED cases `WILL_FAIL` | instrument for everything below | panel green with the RED list as expected |
+| **B1** | **The panel**: `_Panel` discovery pass + label; `qchem::IterationBudget`; vendor the out-of-tree bases/decks into `decks/panel/`; write cases 1–21; first baseline run sets the GREEN budgets; RED cases `WILL_FAIL` (since 2026-11-29: specific asserts, `QCHEM_NIGHTLY`) | instrument for everything below | panel green with the RED list as expected |
 | **B2** | **P2 invariants** R2.1–R2.7 (each a throw; R2.1 first — it is E1) | "an IMPOSED polarized run without +U derives its decoration" (S) via R2.5 | each throw has a UT that breaks the invariant on purpose (the `Pin28Throws` pattern); panel unmoved |
 | **B3** | **P1**: R1.1 throw in `ResolveMixing`; R1.3 `HandOff`; R1.4 Kerker as a decorator (D9); ~~R1.5~~ (→ C2, 2026-10-30); delete `DIISParams::FDMin` (D-DIIS-FDMIN); rename `FDMax` → `EngageBelowFD` (V1.24(i)) | D9, V-MIXER-GBALL, D-DIIS-FDMIN, V1.24(i) (S) | bit-identical on the sweep except where a test used an illegal pair (each judged); panel unmoved |
 | **B4** | **R4.2** — a direct-min stage gates on worst-irrep [F,D] | "GDM false-converges" (F) → panel #6 GREEN | #6 within #5's budget at #5's fixed point |
@@ -486,7 +489,7 @@ deck already vets.  The plan's second clause (the seed's site moments match the 
 **#10 (the polarized Si jump)**: the readout is `SolidCalculation::MakeHubbardMoments()` -- each +U manifold's Tr n↑ − Tr n↓
 through the term's own projectors, hoisted from `ConvergeHubbardU`'s [U table] snapshot (one walk, both callers), because the
 UTResponse Si fixture runs a UNIFORM XC mesh (no Becke basins, so `RunDiagnostics::OrderFinal` reads 0 by absence -- the first
-draft of the case caught that).  RED as recorded: 0.191 e (n↑ 1.59 / n↓ 1.41), listed in `QCHEM_PANEL_RED`.
+draft of the case caught that).  RED as recorded: 0.191 e (n↑ 1.59 / n↓ 1.41), listed in `QCHEM_PANEL_RED` (since 2026-11-29 `QCHEM_NIGHTLY`: it asserts m = 0.1906 ± 0.01).
 
 ---
 
@@ -496,7 +499,8 @@ draft of the case caught that).  RED as recorded: 0.191 e (n↑ 1.59 / n↓ 1.41
    CLAUDE.md change), with the full tier as `_Panel_Long`?  Or should fast panel cases stay in the regular sweep too (they are
    mostly existing tests) and only the full tier be excluded?
 2. **Known-failing panel cases: `WILL_FAIL` (run every time, turn red when fixed) or `DISABLED_` (the current rule for a failing
-   claim with an open row)?**  Recommendation: `WILL_FAIL` — a fix is then announced by the panel itself.
+   claim with an open row)?**  Recommendation: `WILL_FAIL` — a fix is then announced by the panel itself.  (Ruled below; superseded 2026-11-29 by the nightly tier's
+   specific asserts, which also go red when a case fails a DIFFERENT way.)
 3. **GDM line search exhausted below the energy-noise floor** (OpenWork row): end the stage?  Recommendation: end it with a
    DISTINCT outcome (`NoiseFloor`, not `Converged`), which fails a test unless the gate was met or a `BoundedSCF` says why.
 4. **Metals in `Auto`**: should `Auto` detect a metal (stage gap / kT) and add Kerker, or must a deck say `Metal`?  Unmeasured
@@ -536,7 +540,7 @@ draft of the case caught that).  RED as recorded: 0.191 e (n↑ 1.59 / n↓ 1.41
 ### Rulings (user via the controller, 2026-10-29: "Everything looks good")
 
 1. RULED 2026-10-29: fast panel cases (`_Panel`) STAY in the regular sweep; the full tier is `_Panel_Long`, which is `long`-labelled and so excluded from `-LE long`.  Both carry the label `panel` (`ctest -L panel`).
-2. RULED 2026-10-29: a known-failing panel case is `WILL_FAIL` with its open tracker row, not `DISABLED_` (CLAUDE.md's DISABLED_ rule says so).
+2. RULED 2026-10-29: a known-failing panel case is `WILL_FAIL` with its open tracker row, not `DISABLED_` (CLAUDE.md's DISABLED_ rule says so).  SUPERSEDED 2026-11-29 (user: "Yes, specific asserts and move to nightly"): it asserts its specific failure and runs in the nightly tier (`QCHEM_NIGHTLY`, `scripts/nightly`).
 3. RULED 2026-10-29: an exhausted GDM line search below the noise floor ends the stage with a distinct `NoiseFloor` outcome, which fails a test unless the gate was met or a `BoundedSCF` says why (B6(b)).
 4. RULED 2026-10-29 (pending a measurement): B1 measures Pulay-D vs K+P on Al (SrVO₃ if affordable) and brings it back; leaning: `Auto` detects a metal.
 5. RULED 2026-10-29: MOM beside kT > 0 is refused.
