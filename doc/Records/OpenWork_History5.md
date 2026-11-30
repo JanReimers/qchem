@@ -4323,7 +4323,10 @@ cached star table that the GROUP owns, one per (index space, group) (`Symmetry::
 | NaF Γ Becke | 16 | 9.1 | 17 x 0.040 = 0.7 s |
 | MnO Γ uniform | 125 | 83 | 46 x 0.034 = 1.6 s |
 | MnO Γ Becke | 426 | 341 | 84 x 0.014 = 1.2 s |
+| NaF Γ ε 1e-6 uniform (r2 ran contended) | 975 | 43 | 74 x 0.195 = 14.4 s |
+| NaF Γ ε 1e-6 Becke (r2 ran contended) | 337 | 61 | 68 x 0.060 = 4.1 s |
 
+At ε 1e-6 the uniform route now BEATS Becke on NaF (43 against 61 s), energies unchanged (-24.43104246 / -24.43104448).
 Does a Becke run pay the raster average?  NaF Becke: no (no raster row).  MnO Becke: yes, 88 calls, 1.55 s before, 0.009 s after.
 What is left is the table BUILDS: each pilot round resolves its imposition afresh, so every round's new group rebuilds its 6-7 tables
 (an open row).
