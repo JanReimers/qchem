@@ -26,6 +26,7 @@ import qchem.LASolver;                 // qchem::CholeskyPivoted (the Q3 conditi
 import qchem.Types;
 import qchem.Blaze;                    // rvec_t arithmetic (q0 + step)
 import qchem.SCFIterator;              // IterationRow (the observer counts SCF iterations)
+import qchem.SCFCap;                   // IterationBudget: the pilot's re-convergence is counted apart (the budget gate)
 
 using namespace qchem;
 
@@ -192,6 +193,28 @@ TEST(SolidSession, SessionSizesItsRastersOnMatrixElements)
     R[1].x+=0.05;
     ASSERT_TRUE(pes.ConvergeAt(ref.cell, R));
     EXPECT_TRUE(pes.Current()->SizedSetup()->opts.solid.tolerances==tH) << "a later point samples on the rasters the first point settled";
+}
+
+// THE PILOT'S RE-CONVERGENCE IS NOT THE RECIPE'S (lane A 2026-11-29, a tier escape: doc/OpenWork.md §3 "Tier escapes").  A panel budget
+// gates the SCF recipe; a raster pilot that raises a raster re-converges from the carried D, and that is the GRID's cost (reported under
+// `rasterPilot`), which the facade wraps in an AuditSCF scope.  Only the panel saw it go wrong: TiO2 k222 converged in 43 of its 49, then
+// the pilot found Hartree under-resolved and its 17 re-convergence iterations failed the case.  Here, in seconds: Si Γ on the AUTO density
+// floor, whose Hartree raster the energy run's pilot raises once.
+TEST(SolidSession, ThePilotsReconvergenceIsCountedApartFromTheRunsBudget)
+{
+    const auto mat=Materials::Get("Si_diamond");
+    RunOptions o=SiGamma(false, /*statedRasters*/false);
+    o.solid.densityEcut=-1.0;
+    o.scf=Tight(1e-7);   // above GDM's roundoff floor on a re-convergence (SessionSizesItsRastersOnMatrixElements says why)
+    const auto setup=SolidSetup::Resolve(Lattice_3D(*mat.cell, ivec3_t(1,1,1)), kSiBasis, o);
+    ASSERT_FALSE(setup->rastersResolved) << "the premise: the run self-calibrates";
+    IterationBudget budget(1000, "Si Gamma auto floor: the run's own iterations, the pilot's apart (UT)");
+    auto c=SolidCalculation::Prepare(setup).TakeValue(); (void)c->Converge();
+    ASSERT_TRUE(c->Result());
+    const auto cost=c->PilotCost();
+    ASSERT_GT(cost.reconvergeIterations, 0u) << "the premise: the pilot raised a raster and re-converged";
+    EXPECT_EQ(budget.Audit(), cost.reconvergeIterations) << "every re-convergence iteration is the audit's, counted apart";
+    EXPECT_GT(budget.Used(), 0u) << "the run's own SCF is the budget's";
 }
 
 // THE XC ROUTE FOLLOWS THE CONSUMER (user ruling 2026-11-01, pin 31): with NO deck change -- XC Auto, which routes a Si energy run to the

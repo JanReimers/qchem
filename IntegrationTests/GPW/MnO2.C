@@ -13,6 +13,7 @@
 #include <nlohmann/json.hpp>
 
 import qchem.Tests.Panel;   // panel::LoadDeck / panel::Run (decks/panel/, under an IterationBudget)
+import qchem.Tests.FixedD;  // fixedD::Measure: the energy at a vendored D and its independent routes, no SCF (tier escapes)
 
 namespace {
 // The control-basis U = 1 eV state, plain Kerker 0.1 warm from U = 0.5 (`~/Code/qchem6-runs/MnO2/uscan/control_U1a.log`, r018,
@@ -95,6 +96,21 @@ TEST(GPW_MnO2, Γ_U_Shub_Pol_Smear_Kerker_Pulay_Saved_eqExactResume_Panel_Long)
     EXPECT_NEAR(*o.run.energy, -93.3833863, 1e-6) << "an exact resume lands on the state it resumed";
 }
 
+// THE FIXED-D TWIN of the exact resume above (lane A 2026-11-29, doc/OpenWork.md §3 "Tier escapes"): the vendored r015 state restored on the
+// same deck and NOT iterated, so its claim costs one setup in the SHORT tier.  The routing change 4cb017f0 moved this deck's panel anchor
+// +321.9 uHa and only the panel saw it; at this D it moves the energy by the same amount, so the pin goes red here, and the routing route
+// beside it says whether the new number is the right one (pin 10's instrument, in the same test).
+TEST(GPW_MnO2, Γ_U_Shub_Pol_Smear_Saved_FixedDHoldsItsAnchor_Long)   // ~6 min serial: setup 90 s + three Becke-mesh builds (OpenWork §4)
+{
+    const auto p=qchem::fixedD::MeasureDeck(qchem::panel::LoadDeck("MnO2_U0_ExactResume.json"), {});
+    EXPECT_NEAR(p.E1, -93.383386039, 1e-8) << "the first iterate's energy at the vendored D";
+    // [F,D] measured 2.1257e-8 (2026-11-29, serial).  Gate 1e-3 relative = 2e-11 absolute: roundoff in F's elements is ~1e-13 (O(1) entries,
+    // summation order over ~1e4 terms), while a rule change worth 1e-7 Ha moves F, and so [F,D], by ~1e-8 -- three decades apart.
+    EXPECT_NEAR(p.FD1, 2.1257e-8, 1e-3*2.1257e-8) << "the first iterate's [F,D] at the vendored D";
+    ASSERT_TRUE(p.routes);
+    EXPECT_LT(std::fabs(p.routes->routingΔE), qchem::fixedD::kRoutingDelivered) << "the pair routing against every pair on the finest level";
+}
+
 // The DENSE-d basis (lane H's p5f3_dD, Mn d midpoints 0.56 ... 24.66, vendored): S's smallest eigenvalue is 6.75e-7, and the orthonormal frame
 // amplifies a raster alias by up to 1/lambda_min.  On main 0fab43d6 both decks below DIVERGED from iteration 1 (+4.2e4 / +845 Ha) and ran 300
 // iterations to +4.7e3 Ha (OpenWork_History5 "Dense Mn d midpoints").  Measured 2026-11-01 (lane A), first iterate vs raster x: 8 -> +41888,
@@ -145,11 +161,18 @@ TEST(GPW_MnO2, Γ_U_Shub_Pol_Smear_Kerker_Pulay_LadderStopsWhenARungStopsHelping
 // RE-JUDGED 2026-11-28 (lane A, pin 10): lane B's two routes above ran before the absolute pair routing (4cb017f0) reached them; on it the
 // state reads -93.4406998826 (+46.7 uHa).  Independent routes, same deck, same pilot: pairRoutingEps 1e-12 gives -93.440699887 and EVERY pair
 // on the finest level (1e-300) -93.440699886, 4-5 nHa away, 43 iterations each.  ~/Code/qchem6-runs/MnO2/lanea_pin10_routing/dd_{e12,fin}.log.
+// RE-JUDGED 2026-11-29 (lane B, pin 10; selector A): the unstated mesh now takes the UNIFORM XC route first and settles there, -93.4407464331
+// (+3 rounds, x(XC L0) 14.44).  The 2026-11-28 Becke value above is NOT the state: it carries a density-raster error its pilot does not see.
+// Independent routes on eps-1e-6 grids agree to 1.4 uHa: uniform -93.4407498718 (cutoffFactor 4, x 8.52/8.07/33.1), Becke (80, GL41) with
+// cutoffFactor 4 -93.4407486183, that Becke mesh on the uniform rasters -93.4407485200 (cutoffFactor 2: -93.4407483044, V_long raster at the
+// ball's own: the same), the uniform grids at cutoffFactor 2 -93.4407496500.  Becke at eps 1e-6 on the ball's own DENSITY raster (x 4.008)
+// reads -93.4406648729 (84 uHa high) while its Hartree audit there reports 1.5e-7: OpenWork §3 "the Becke route's density-raster miss".
+// So the uniform eps-1e-5 value is 3.4 uHa from the reference and is banked.  Decks and logs: ~/Code/qchem6-runs/MnO2/laneB_selA_pin10/.
 TEST(GPW_MnO2, Γ_U_Shub_Pol_Smear_Kerker_Pulay_ConvergesThroughARefusedFirstIterate_Panel_Long)
 {
     const auto o=qchem::panel::Run(qchem::panel::LoadDeck("MnO2_dD_Default.json"), 59,
                                    "beta-MnO2 dense-d, default accuracy: refused on the ball rasters, restarted on conditioned ones, one ball doubling (47 measured, 2026-11-03)");
     ASSERT_TRUE(o.run.converged) << o.run.summary;
     ASSERT_TRUE(o.run.energy);
-    EXPECT_NEAR(*o.run.energy, -93.4406998826, 1e-5) << "the dense-d A1AFM U = 0 state (re-judged 2026-11-28 on the absolute pair routing, eps 1e-12 / all-finest routes 5 nHa away; 2026-11-25 -93.4407465622 on the climbed Becke mesh)";
+    EXPECT_NEAR(*o.run.energy, -93.4407464331, 1e-5) << "the dense-d A1AFM U = 0 state (re-judged 2026-11-29 on the uniform XC route, 3.4 uHa from three eps-1e-6 routes that agree to 1.4 uHa; 2026-11-28 -93.4406998826 on Becke on the ball's own density raster, 49 uHa high)";
 }

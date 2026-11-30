@@ -10,7 +10,7 @@
 //   GPW_MnO.Γ_Shub_Pol_SeedDecoration
 //   GPW_MnO.Γ_Shub_Pol_SeedReadsTheStatedOrdering
 //   GPW_MnO.Γ_Shub_Pol_Smear_Anchor_Long      (LONG: ~2.5 min; `ctest -L long` -- the converged AFM-II gate)
-//   GPW_MnO.Γ_U_Shub_Pol_Smear_CP2K_Long      (LONG: two ~6 min arms; the shell-averaged DFT+U oracle gate, VA span)
+//   GPW_MnO.Γ_Becke_U_Shub_Pol_Smear_CP2K_Long      (LONG: two ~6 min arms; the shell-averaged DFT+U oracle gate, VA span)
 //   GPW_MnO.Γ_Uni_Shub_Pol_Smear_CP2K_Long    (LONG: two ~7 min arms; FM - AFM-II against CP2K on its own model: VA, uniform XC)
 
 #include "gtest/gtest.h"
@@ -44,6 +44,7 @@ import qchem.BasisSet.Gaussian.Lattice.SphericalLatticeView;  // MakeSphericalLa
 import qchem.Outcome;                           // Outcome<Converged,SCFFailure> -- the facade's result
 import qchem.SolidCalculation;                    // the NAMED periodic facade (Step 4 3/3)
 import qchem.Deck;                            // deck::Run -- the AFM arm below is run FROM A DECK (D-ENV step 6d.3)
+import qchem.Tests.FixedD;                       // the fixed-D probe (IntegrationTests/GPW/FixedD.C): a vendored state checked with no SCF
 import qchem.Tests.Panel;                        // the convergence PANEL's deck runner (doc/SCFRobustnessPlan.md §4)
 import qchem.Tests.GPW_Harness;                   // THE HARNESS (IntegrationTests/GPW/Harness.C): Materials cells, gates, recipes, the XC probes
 import qchem.Materials;                           // Materials::Get -- the cells come from src/Structure/Data/materials.json (row MD)
@@ -52,6 +53,7 @@ import qchem.ChargeDensity.DensitySampler;  // the XC sampling engine (its own m
                                                   // never re-exported, so name it directly)
 import qchem.BasisSet.G_FieldEvaluator;           // G_RasterTransform -- the uniform probe's own point count
 import qchem.Mesh.Angular;                        // MakeAngular (the rotated-Lebedev bond-angle probe)
+import qchem.Mesh.XCPolicy;                       // BeckeXCParams (the +U oracle recipe states the Becke kind)
 import qchem.Hamiltonian.Internal.SlaterExchange; // SlaterExchange (Dirac exchange, for the Becke XC gate)
 import qchem.Hamiltonian.Internal.VWN_Correlation;// VWN_Correlation (VWN5, for the Becke XC gate)
 import qchem.Mesh;                                // qcMesh::MeshParams / UnitCellKind (the Becke XC quadrature)
@@ -630,6 +632,12 @@ std::pair<RunOptions,SCFParams> CP2KPlusURecipe(const Material& mno, double U_eV
     o.accelerator=qchem::SCFAccelerators::Type::Null;
     o.imposeSymmetry=true;
     o.solid.policy.hubbardEigen=false;   // CP2K's form, a declared deviation: stated in the options (D-ENV 6b), not in the environment
+    // THE BECKE KIND STATED (lane B selector A, controller 2026-11-28): these gates claim the +U Hamiltonian against CP2K (0.05 Ha), not the
+    // default XC route, and the vendored states of the Saved twin were written on Becke.  Since selector A an unstated mesh on an energy run
+    // tries the uniform route first; a resume of a Becke state on uniform is a changed Hamiltonian (5-6 iterations against the budget of 3,
+    // dE vs CP2K unchanged), and the route predictor will move the default again.  So the recipe states the route its states were saved on:
+    // Becke's kind alone, sized by eps, as main's Auto -> Becke was.
+    o.xcMesh=qcMesh::BeckeXCParams(); o.xcMeshKindOnly=true;
     if (U_eV>0.0) o.solid.hubbard={HubbardU_SiteShells(0,2,U_eV), HubbardU_SiteShells(1,2,U_eV)};
     SCFParams par=Gates(200, 1e-6, std::nullopt);
     par.Δρmeasure=SCFParams::Measure::MaxΔD;             // CP2K's EPS_SCF measure (doc/Benchmark.md rule 3f)
@@ -653,7 +661,7 @@ const char* CP2KPlusUState(double U_eV) { return U_eV>0.0 ? "MnO_AFM2_VA_sph_Shu
 // (CP2K) vs -29.52 mHa (ours) on the SAME basis -- which is what cleared the NiO
 // "k-step" suspicion (QE's complete-basis step is ~5x larger: the VA basis's own error is k-dependent).  ~20 min wall at 6 threads
 // (~2 h serial): the PERIODIC tier (QCHEM_PERIODIC in the root CMakeLists), not the long one.
-TEST(GPW_MnO, k222_Shub_Pol_Smear_CP2K_Long)
+TEST(GPW_MnO, k222_Becke_Shub_Pol_Smear_CP2K_Long)
 {
     const Material mno=qchem::Materials::Get("MnO_AFM2");
     auto [o,par]=CP2KPlusURecipe(mno, 0.0, "MnO AFM-II VA k222 (CP2K same-basis)");
@@ -665,7 +673,7 @@ TEST(GPW_MnO, k222_Shub_Pol_Smear_CP2K_Long)
     EXPECT_NEAR(R->Energy(), -61.332954361, 5e-4) << "ORACLE: CP2K, the same VA basis and deck, Γ-centred 2x2x2 (measured 0.42 mHa apart, delivered energy)";
 }
 
-TEST(GPW_MnO, Γ_U_Shub_Pol_Smear_CP2K_Long)
+TEST(GPW_MnO, Γ_Becke_U_Shub_Pol_Smear_CP2K_Long)
 {
     const Material mno=qchem::Materials::Get("MnO_AFM2");   // sites 0,1 = Mn (+m, -m); 2,3 = O
     const Lattice_3D lat=LatticeOf(mno);
@@ -708,7 +716,7 @@ TEST(GPW_MnO, Γ_U_Shub_Pol_Smear_CP2K_Long)
 // gate's own business.  STALENESS is caught, not assumed: a vendored D is a fixed point only of the Hamiltonian that wrote it, so
 // a changed operator shows up as the resume's first iterate leaving the answer (and as a blown budget) -- re-judge the anchor
 // (pin 10), run the cold gate, copy the state it prints.
-TEST(GPW_MnO, Γ_U_Shub_Pol_Smear_Saved_CP2K_Long)   // ~5.5 min serial: ~150 s of setup per arm (the cold gate: ~22 min)
+TEST(GPW_MnO, Γ_Becke_U_Shub_Pol_Smear_Saved_CP2K_Long)   // ~5.5 min serial: ~150 s of setup per arm (the cold gate: ~22 min)
 {
     const Material mno=qchem::Materials::Get("MnO_AFM2");
     const Lattice_3D lat=LatticeOf(mno);
@@ -925,4 +933,62 @@ TEST(GPW_MnO, Γ_Uni_Shub_Pol_Smear_Kerker_Pulay_eqBecke_Long)
     }
     EXPECT_GT(std::fabs(mu[0]), 4.0) << "the d^5 moment, not a cancelled pair";
     EXPECT_NEAR(mu[0], -mu[1], kMnOPairTol) << "AFM-II: the imposed Shubnikov group holds the pair opposite (to the partition's eps)";
+}
+
+
+// ============================ THE SHORT FIXED-D STATE (lane A 2026-11-29; controller ruling, option C; doc/OpenWork.md §3 "Tier escapes") ============================
+// CLAIM (the twin): at the vendored converged D of MnO AFM-II k222 on the UNIFORM XC mesh, the SCF's first iterate holds its banked E and
+// [F,D], and the pair routing agrees with every pair on the finest level to its calibration (IntegrationTests/GPW/FixedD.C says why).
+// Why this cell: the escapes of 2026-11 (the absolute pair routing 4cb017f0, the k-fold's D-aware screen 3c973a2b8) moved TMO anchors at
+// k222 and only the panel saw them, because their states sit on the Becke mesh, whose Phi tables make a SETUP cost minutes (NiO k222: 280 s,
+// OpenWork §4).  The same chemistry on the uniform mesh -- Mn 3d and semicore, the O 2p, a magnetic d shell, eight k-blocks -- costs seconds
+// of setup.  THE MODEL: the site-partition deck's (above), LOWQ_SR, imposed Shubnikov, kT 5e-3, k222, grids stated (accuracy 0: no pilot).
+// THE OWNER, GPW_MnO.k222_Uni_Shub_Pol_Smear_Kerker_Pulay_Anchor_Long (periodic tier), writes the state; refresh it only by the cp it prints.
+namespace
+{
+const char* kMnOUniState="MnO_AFM2_k222_Uni_SR";
+nlohmann::json MnOUniK222Deck()
+{
+    nlohmann::json deck=MnOSitePartitionDeck(true);
+    deck["kmesh"]={2,2,2};
+    deck["scf"]["minDeltaRhoPerElectron"]=1e-8;   // max|dD| 1e-8: the state is a fixed point to well inside the twin's gates
+    return deck;
+}
+} // namespace
+
+TEST(GPW_MnO, k222_Uni_Shub_Pol_Smear_Kerker_Pulay_Anchor_Long)   // ~3.5 min serial, 17 iterations: the periodic tier (it owns the vendored state)
+{
+    nlohmann::json deck=MnOUniK222Deck();
+    const std::string written=qchem::panel::RefreshPath(kMnOUniState);
+    deck["state"]={{"save",written}};
+    qchem::deck::RunSpec spec; qchem::deck::FromJson(deck, spec);
+    const qchem::report::Run run("MnO_k222_uniform_cold");
+    auto calc=qchem::deck::Build(spec);
+    ASSERT_TRUE(calc);
+    ASSERT_TRUE(bool(calc->Converge(qchem::deck::ScheduleToRun(spec))));
+    auto R=calc->Result();
+    ASSERT_TRUE(R) << Why(R);
+    EXPECT_NEAR(R->TotalCharge(), 26.0, 1e-6);
+    // Banked 2026-11-29 (lane A, serial, max|dD| 1e-8): -61.3325920728.  A move is re-judged by pin 10 on the twin's own routes (every
+    // pair on the finest level, the tighter collocation floor), never refreshed.
+    EXPECT_NEAR(R->Energy(), -61.3325920728, 1e-7) << "the cold k222 uniform anchor";
+    qchem::panel::PrintRefresh(kMnOUniState, written);
+    // THE ROUTES at the converged D (the twin's pins leave them here): measured 2026-11-29 routing dE -5.5e-9, screening dE -6.4e-7.
+    // The screen is ungated: it has no stated energy bound, and per-block collocation reads 4.5e-8 against the same floor (OpenWork §3
+    // "Tier escapes"), so it is printed for the pin-10 re-judge.
+    const auto routes=qchem::fixedD::AuditRoutes(*calc);
+    EXPECT_LT(std::fabs(routes.routingΔE), qchem::fixedD::kRoutingDelivered) << "the pair routing against every pair on the finest level";
+}
+
+TEST(GPW_MnO, k222_Uni_Shub_Pol_Smear_Saved_FixedDHoldsItsAnchor)
+{
+    nlohmann::json deck=MnOUniK222Deck();
+    deck["state"]={{"restartFrom",qchem::panel::VendoredState(kMnOUniState)}};
+    // The twin's deck IS the owner's: an exact restore, no stated difference.  PINS ONLY (withRoutes false): each route rebuilds a
+    // Hamiltonian (~30 s here), and the owner audits both at its converged D.  RED ON REVERT, measured 2026-11-29: the relative pair rule
+    // (4cb017f0 reverted) moves E1 -170 uHa; the per-block collocation instead of the k-fold (3c973a2b8) +0.67 uHa.
+    const auto p=qchem::fixedD::MeasureDeck(deck, {}, /*withRoutes*/false);
+    EXPECT_NEAR(p.E1, -61.3325920728, 1e-8) << "the first iterate's energy at the vendored D";
+    // [F,D] 5.0224e-8 measured (the state's max|dD| 1e-8 convergence); a weak detector beside E1 (the routing revert moved it 0.07%).
+    EXPECT_NEAR(p.FD1, 5.022352e-8, 1e-3*5.022352e-8) << "the first iterate's [F,D] at the vendored D";
 }

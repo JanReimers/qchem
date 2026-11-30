@@ -168,6 +168,10 @@ Outcome<SavedState, RestartRefusal> ReadState(const std::string& path);
 //! \a energyWeighted: each block's D slot holds the ENERGY-WEIGHTED density W = Σ f ε c c^† instead (the Pulay term of a force or a
 //! stress), so the same restore path that rebuilds a density from a snapshot rebuilds W on any basis.
 SavedState SnapshotState(const std::vector<StateBlock>& blocks, const std::string& kind, bool energyWeighted=false);
+//! \brief A RESTORED state's D with each block's overlap read off \a blocks' basis (a fixed-D probe of a saved state, which holds no
+//! wave function to snapshot): block b's S is \a blocks[b]'s, its D the state's.  A 1.x state recorded no S; a 2.x state's S is replaced
+//! by the basis's own (the same function for function, the fingerprint judged it).  THROWS when the block counts or sizes differ.
+SavedState WithOverlaps(SavedState st, const std::vector<StateBlock>& blocks);
 
 //! \brief THE MOVED-ATOM CARRY, shared by a file restart at moved atoms and a geometry session's step: each block's D goes to
 //! \a blocks' basis (the SAME recipe at moved atoms) AS AO COEFFICIENTS, unchanged -- the AOs follow their atoms -- and the carry

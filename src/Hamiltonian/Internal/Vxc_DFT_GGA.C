@@ -93,6 +93,9 @@ public:
     virtual rvec3vec_t  Pullback(const tobs_t<T>* bs, const Spin& s, const hmat_t<T>& D, const Structure* st) const override
     {return PullbackBlock<T>(bs, s, D, st);}
     template <class U> rvec3vec_t PullbackBlock(const tobs_t<U>* bs, const Spin& s, const hmat_t<U>& D, const Structure* st) const;
+    //! The whole density's pullback at once (the PBE row's k-fold, lane S 2026-11-29; the LDA term's since 2026-11-22): the sampler's
+    //! \c MakeMatrixPullbackBlocksGGA, which walks the blocks of one lattice basis and one spin together.
+    virtual rvec3vec_t  PullbackBlocks(const ChargeDensity::DensityBlocks<T>& b, const Structure* st) const override;
     //!@}
     //! \name THE VIRIAL AT FIXED D (GGA stage 5c).  \f$\partial E_{xc}/\partial\varepsilon_{ab}\f$ = the weights' strain response against
     //! \f$e\f$ (\c MakeQuadraturePullback's virial) + every block's GGA moment at the fixed \f$\{v,\mathbf w\}\f$ (\c MakeMatrixVirialGGA).
@@ -103,6 +106,8 @@ public:
     virtual rmat3d_t    Virial(const tobs_t<T>* bs, const Spin& s, const hmat_t<T>& D, const Structure* st) const override
     {return VirialBlock<T>(bs, s, D, st);}
     template <class U> rmat3d_t VirialBlock(const tobs_t<U>* bs, const Spin& s, const hmat_t<U>& D, const Structure* st) const;
+    //! ... and its virial twin (\c MakeMatrixVirialBlocksGGA).
+    virtual rmat3d_t    VirialBlocks(const ChargeDensity::DensityBlocks<T>& b, const Structure* st) const override;
     //!@}
 protected:
     virtual hmat_t<T> MakeMatrix(const tobs_t<T>*, const Spin&, DensityID) const override;
@@ -114,6 +119,8 @@ private:
     GGAInput InputAt(const tChargeDensity<T>* cd) const;
     //! The refreshed {v, w} channel a block of spin \a s reads (a folded doublet reads Up, as \c MakeMatrix); THROWS if the refresh built none.
     int  FieldChannel(const Spin& s, const char* who) const;
+    //! Every block of \a b with the refreshed {v, w} its spin reads (\c FieldChannel): the k-fold's input.
+    ChargeDensity::SampledBlocksGGA<T> SampledGGA(const ChargeDensity::DensityBlocks<T>& b, const char* who) const;
     //! Whether the sampler can pull back / strain this block (either scalar: a real TRIM block through the periodic face).
     template <class U> bool CanBlock(const tobs_t<U>* b) const;
 

@@ -48,7 +48,7 @@ add_executable(ITMain gtestmain.C
 target_compile_definitions(ITMain PRIVATE ${CXX_COMMON_COMPILE_DEFINITIONS})
 target_compile_definitions(ITMain PRIVATE ${BasisDataPath})
 # THE CONVERGENCE PANEL's deck runner (doc/SCFRobustnessPlan.md §4): a module of ITMain itself (it needs BASISSET_DATA_PATH).
-target_sources(ITMain PRIVATE FILE_SET panel_modules TYPE CXX_MODULES FILES GPW/Panel.C)
+target_sources(ITMain PRIVATE FILE_SET panel_modules TYPE CXX_MODULES FILES GPW/Panel.C GPW/FixedD.C)   # FixedD: the short tier's fixed-D probe (tier escapes)
 set_property(TARGET ITMain PROPERTY CXX_STANDARD 23)
 
 target_include_directories(ITMain PRIVATE

@@ -187,6 +187,10 @@ struct SolidSetup : Setup
     //! library energy (its \c basis says which).  The iterator refuses a first iterate below it as a collapse.
     FirstIterateFloor firstIterateFloor;
     bool ggaChoseBecke = false;   //!< a GGA with the XC mesh unstated: the setup chose the Becke delta route (policy GGARoute, GGA stage 3)
+    //! \brief SELECTOR A (policy SolidXCRoute): the XC mesh is unstated and this run's raster pilot measures it, so the setup chose the UNIFORM
+    //! route FIRST, with the Becke mesh as the fallback the pilot switches to when the uniform XC term stays over eps with no uniform knob left
+    //! (\c SolidCalculation::CalibrateRasters, policy SolidXCRouteSwitched).  Cleared by whoever changes the route (a geometry factory, the switch).
+    bool xcUniformFirst = false;
     //! \brief THE ANSATZ, decided ONCE from k and q (user ruling 2026-11-18): a TRIM block may run REAL (\c GPWParams::hamPreservesReal;
     //! a non-TRIM block is complex regardless).  False exactly when \c opts.solid.responseQMeshes plans a response.  The run's ONE source
     //! of the decision; there is no user knob (\c forceComplex retired 2026-11-19).  A test comparing real against complex on purpose sets
@@ -234,5 +238,13 @@ private:
     static std::shared_ptr<SolidSetup> Decide(const Lattice_3D&, std::shared_ptr<const BasisSet::Real_BS> mol,
                                               const RunOptions&, const AcceleratorOptions&);
 };
+
+//! \brief HOW THE GPW RASTER IS ROUTED on \a s's XC route (\c s.xcMesh) under the asked fit \a asked (policy RasterRouting, filed here).  It
+//! sets both facts the ladder reads from the route: \c s.rasterFields (\c HartreeOnly exactly when the mesh is Becke and the fit resolves
+//! to the delta fit, V_xc sampled at the Becke points; else \c HartreeXC) and \c s.xcFitOnRaster (the fit resolves to the plane-wave fit,
+//! the one case lane A's XC rung feed policy decides).  CLIENTS: the setup (\c Resolve), and the two places that change the route AFTER it
+//! -- a geometry run's factory (an unstated mesh -> Becke) and the raster pilot's switch uniform -> Becke (selector A) -- so a route changed
+//! later routes the raster as one chosen at setup, and a run switched to Becke is never given the uniform feed's raised rung.
+void ResolveRasterRouting(SolidSetup& s, Hamiltonian::VxcFit asked);
 
 } //export namespace qchem

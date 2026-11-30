@@ -513,7 +513,8 @@ json ToJson(const RunOptions& o)
             {"imposeSymmetry",o.imposeSymmetry},{"spins",o.spins},{"accelerator",NameOf(o.accelerator,kAcc)},
             {"label",o.label},{"saveStateTo",o.saveStateTo},
             {"accuracy",o.accuracy.eps},
-            {"xc",{{"fit",NameOf(o.vxcFit,kVxc)},{"rho",NameOf(o.xcRho,kRho)},{"mesh",ToJson(o.xcMesh.value_or(qcMesh::XCMeshDefault()))}}},
+            {"xc",{{"fit",NameOf(o.vxcFit,kVxc)},{"rho",NameOf(o.xcRho,kRho)},
+                   {"mesh",o.xcMeshKindOnly ? json{{"cellKind","Becke"}} : ToJson(o.xcMesh.value_or(qcMesh::XCMeshDefault()))}}},   // the kind alone round-trips as the kind alone
             {"solid",solid}};
 }
 
@@ -766,7 +767,15 @@ void ReadRunOptions(Fields& f, const json& j, RunOptions& o)
     {
         Fields xf(f.At("xc"),"xc"); xf.GetEnum("fit",o.vxcFit,kVxc); xf.GetEnum("rho",o.xcRho,kRho);
         GetOpt(xf,j.at("xc"),"exactExchange",o.exactExchange);   // the hybrid's exact-exchange fraction (a molecule's; policy Hybrid)
-        if (j.at("xc").contains("mesh")) { qcMesh::MeshParams m=o.xcMesh.value_or(qcMesh::XCMeshDefault()); FromJson(xf.At("mesh"),m); o.xcMesh=m; } else xf.At("mesh");
+        if (j.at("xc").contains("mesh"))
+        {
+            qcMesh::MeshParams m=o.xcMesh.value_or(qcMesh::XCMeshDefault()); FromJson(xf.At("mesh"),m); o.xcMesh=m;
+            // `{"cellKind": "Becke"}` and nothing else: the Becke route, its mesh sized by eps (RunOptions::xcMeshKindOnly)
+            const auto& jm=j.at("xc").at("mesh");
+            const bool onlyTheKind = jm.is_object() && jm.size()==1 && jm.contains("cellKind");
+            o.xcMeshKindOnly = onlyTheKind && m.cellKind==qcMesh::UnitCellKind::Becke;
+        }
+        else xf.At("mesh");
         xf.Done();
     }
     else f.At("xc");
