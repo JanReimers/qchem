@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# nightly -- the NIGHTLY tier of main: the long tier plus the known-red cases (user rulings 2026-11-29: "Yes, specific asserts and
+# move to nightly", and the long tier moves to nightly the same day).
+#
+# The known-red cases (root CMakeLists QCHEM_NIGHTLY: each asserts its OWN known failure, so it passes only on that failure) carry the
+# labels `long;nightly`, so ONE ctest selection runs both: `-L long -LE "panel|periodic"`.  One run, not two, because ctest balances
+# longest-first across -j4 and the rutile relaxation alone outlasts the rest of both tiers: run apart, three slots would sit idle.
+# It builds main's tip in its OWN worktree (~/Code/qchem-nightly, detached at the local `main` ref), never qchem-main, which the
+# controller leaves on unlanded merges.  Serial OpenMP, like a landing sweep.  The run goes through snaprun (one frozen build for the
+# whole run), heavy (a heavy slot) and memsafe (a RAM squeeze swaps, it does not kill).
+# Verdict: pass/fail, the known-red cases listed apart with the line each printed, a throw count, and anchordiff against the newest
+# banked main-<sha>_long.log.
+#
+# Usage:  scripts/nightly                 (cron nightly; fine by hand.  NIGHTLY_SRC overrides the worktree, e.g. for a dry run)
+# Output: ~/Code/qchem6-runs/nightly/<date>_<sha>_nightly.{out,log,summary}
+set -u
+R="$HOME/Code/qchem6-runs"
+SRC="${NIGHTLY_SRC:-$HOME/Code/qchem-nightly}"; B="$SRC/build/Release"
+OUT="$R/nightly"; mkdir -p "$OUT"
+export PATH="/opt/LLVM-23.1.4-Linux-X64/bin:$PATH"
+unset QCHEM_OPENMP_THREADS                        # serial, like every landing sweep
+D=$(date +%F)
+if [ -z "${NIGHTLY_SRC:-}" ]; then
+    git -C "$SRC" checkout -q --detach main || { echo "CHECKOUT FAILED" > "$OUT/${D}_nightly.summary"; exit 1; }
+fi
+SHA=$(git -C "$SRC" rev-parse --short=8 HEAD); TAG="$OUT/${D}_${SHA}_nightly"
+if [ ! -f "$B/build.ninja" ]; then
+    # One input, the compiler: CMake derives the rest (CLAUDE.md).  A tree configured before a toolchain switch is refused at configure:
+    # wipe it (rm -rf "$B") and this reconfigures.
+    cmake -S "$SRC" -B "$B" -G Ninja -DCMAKE_CXX_COMPILER=/opt/LLVM-23.1.4-Linux-X64/bin/clang++ > "$TAG.configure" 2>&1 \
+        || { echo "CONFIGURE FAILED at $SHA (see $TAG.configure)" > "$TAG.summary"; cat "$TAG.summary"; exit 1; }
+fi
+flock "$R/.build.lock" "$SRC/scripts/memsafe" -H 8G ninja -C "$B" -j4 allTests > "$TAG.out" 2>&1 \
+    || { echo "BUILD FAILED at $SHA (see $TAG.out)" > "$TAG.summary"; cat "$TAG.summary"; exit 1; }
+cd "$B" && "$SRC/scripts/snaprun" "$R/heavy" "$SRC/scripts/memsafe" -H 6G ctest -j4 -L long -LE "panel|periodic" >> "$TAG.out" 2>&1
+cp "$B/Testing/Temporary/LastTest.log" "$TAG.log" 2>/dev/null
+BASE=$(ls -t "$R"/anchors/main-*_long.log 2>/dev/null | head -1)
+{ echo "nightly $SHA $(date -Is)"
+  grep -E "tests passed|tests failed" "$TAG.out" | tail -1
+  echo "throws: $(grep -c 'C++ exception with description' "$TAG.log" 2>/dev/null)"
+  sed -n '/The following tests FAILED/,/Errors while/p' "$TAG.out"
+  echo "known red (label nightly; each passes only on its own known failure):"
+  ( cd "$B" && ctest -N -L nightly | sed -n 's/^ *Test *#[0-9]*: /  /p' ) | while read -r t; do
+      st=$(grep -E "Test +#[0-9]+: $t " "$TAG.out" | grep -oE "(Passed|Failed|\*\*\*[A-Za-z]+|Not Run)" | tail -1)
+      echo "  ${st:-NOT IN THIS RUN}  $t"
+      grep -F "[known red] $t" "$TAG.log" 2>/dev/null | head -1 | sed 's/^\[known red\] /      /'
+  done
+  [ -n "$BASE" ] && { echo "anchordiff vs $(basename "$BASE"):"; "$SRC/scripts/anchordiff" "$BASE" "$TAG.log" --tol 1e-10 | head -20; }
+} > "$TAG.summary"
+cat "$TAG.summary"

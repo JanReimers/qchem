@@ -115,8 +115,18 @@ void RelaxRutileToCP2KsCell(double a0, double c0, double u0, const char* label)
         // the stated mesh's luck: (80, 41) puts the same point 152 μHa above CP2K's.
         EXPECT_NEAR(a, 8.209552, 3e-3);
         EXPECT_NEAR(c, 5.422002, 1.5e-2);
-        EXPECT_NEAR(u, 0.301844, 2e-4);
-        EXPECT_NEAR(r->value, -71.337813131, 1e-4);
+        // KNOWN RED (root CMakeLists QCHEM_NIGHTLY; the row is the twin's, OpenWork §3 "TiO2 k222 energy vs CP2K is MESH-limited on the
+        // stated (40,29) Becke mesh"; controller ruling 2026-11-28; user ruling 2026-11-29 "Yes, specific asserts and move to nightly"):
+        // since the absolute pair routing (2026-11-24) the relaxed u sits 2.6e-4 long and E 163 uHa below CP2K's, both just outside
+        // their gates, a and c inside theirs.  Measured on main 662b1164 / 7cc66bd3 / 9acca3c3 (panel, 4 threads): u 0.3021069632,
+        // E -71.3379763292 (all three to 1e-12).  THE GATE stays as stated; the case asserts that it fails BY THE KNOWN AMOUNTS, so a fix,
+        // or any other shift, is red.
+        const bool gate=std::fabs(u-0.301844)<=2e-4 && std::fabs(r->value-(-71.337813131))<=1e-4;
+        EXPECT_FALSE(gate) << "FIXED: rutile relaxes onto CP2K's u and E -- take this case off QCHEM_NIGHTLY, restore the plain gate and close the row";
+        EXPECT_NEAR(u-0.301844, 2.63e-4, 0.3e-4)                << "known: u 2.6e-4 long (gate 2e-4)";
+        EXPECT_NEAR(r->value-(-71.337813131), -163.2e-6, 10e-6) << "known: E 163 uHa below CP2K's (gate 100 uHa), the stated mesh";
+        std::cout << std::setprecision(10) << "[known red] GPW_TiO2.k222_RelaxesToCP2KsCell_Long: u - CP2K " << u-0.301844
+                  << "  E - CP2K " << r->value-(-71.337813131) << std::endl;
     });
 }
 } // namespace
@@ -148,10 +158,16 @@ TEST(GPW_TiO2, k222_CP2KsCellIsStationary_Long)
         for (size_t i=0;i<grad.size();++i) std::cout<<" "<<grad[i];
         std::cout<<std::defaultfloat<<std::endl;
         EXPECT_LT(gmax, 3e-3);
-        // KNOWN RED (root CMakeLists QCHEM_KNOWN_RED, controller ruling 2026-11-24): the absolute pair routing (2026-11-24) removed 68 uHa of
-        // routing error, E -71.3378876 -> -71.33795527 (routing converged to 1e-8 from ln(1/eps) 16 to 32), 142 uHa below CP2K.  This line
-        // is MESH-limited: the stated (40,29) Becke mesh was luck, (80,41) puts the point 152 uHa above CP2K.  The gate stays; the claim
+        // KNOWN RED (root CMakeLists QCHEM_NIGHTLY, controller ruling 2026-11-24; user ruling 2026-11-29 "Yes, specific asserts and move to
+        // nightly"): the absolute pair routing (2026-11-24) removed 68 uHa of routing error, E -71.3378876 -> -71.33795527 (routing converged
+        // to 1e-8 from ln(1/eps) 16 to 32), 142 uHa below CP2K.  This line is MESH-limited: the stated (40,29) Becke mesh was luck, (80,41)
+        // puts the point 152 uHa above CP2K.  THE GATE stays as stated (|E - CP2K| <= 1e-4); the case asserts that it fails BY THE KNOWN
+        // AMOUNT (-142.1 uHa, lane H's long sweeps 2026-11-26 / 2026-11-27: -71.337955272), so a fix, or any other shift, is red.  The claim
         // moves to CP2K's own quadrature (a Uni twin), then this comes off the list (OpenWork §3 "TiO2 k222 energy vs CP2K is MESH-limited").
-        EXPECT_NEAR(point->energy, -71.337813131, 1e-4);
+        const bool gate=std::fabs(point->energy-(-71.337813131))<=1e-4;
+        EXPECT_FALSE(gate) << "FIXED: the point's energy is within 1e-4 of CP2K's -- take this case off QCHEM_NIGHTLY, restore the plain gate and close the row";
+        EXPECT_NEAR(point->energy-(-71.337813131), -142.1e-6, 10e-6) << "known: 142 uHa below CP2K's, the stated (40,29) mesh";
+        std::cout << std::setprecision(10) << "[known red] GPW_TiO2.k222_CP2KsCellIsStationary_Long: E - CP2K "
+                  << point->energy-(-71.337813131) << "  max|g| " << gmax << std::endl;
     });
 }

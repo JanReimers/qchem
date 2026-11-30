@@ -16,6 +16,7 @@ module;
 #include <cstddef>
 #include <functional>
 #include <string>
+#include <vector>
 export module qchem.SCFCap;
 
 export namespace qchem
@@ -25,8 +26,18 @@ export namespace qchem
 using SCFCapHook = std::function<void(const std::string& what)>;
 //! Install (or clear, with an empty function) the process-wide hook.  The test mains install ADD_FAILURE.
 void SetSCFCapHook(SCFCapHook hook);
-//! Called by the SCF when an Iterate ends at NMaxIter WITHOUT converging.  Suppressed inside a BoundedSCF scope.
-void ReportSCFCapHit(const std::string& what);
+//! One SCF that ENDED AT ITS CAP unconverged, as the SCF reports it: the cap and the last iterate's residuals and energy.
+struct SCFCapHit
+{
+    std::size_t nMaxIter=0;          //!< the cap it ended at
+    double      dRhoPerElectron=0;   //!< the last iterate's drho/N
+    double      fd=0;                //!< the last iterate's [F,D]
+    double      energy=0;            //!< the last iterate's total energy (Ha)
+    std::string what;                //!< the one-line report (the run's label, the cap, the residuals against their gates)
+};
+//! Called by the SCF when an Iterate ends at NMaxIter WITHOUT converging.  Suppressed inside a BoundedSCF scope; RECORDED, not
+//! reported, inside an ExpectedCapHits scope.
+void ReportSCFCapHit(const SCFCapHit& hit);
 //! \brief Called by a calculation when a RUN CONTROL command stopped its SCF (qchem.RunControl: stop, save-and-stop, the ctest TIMEOUT
 //! signal).  Reported through the SAME hook as a cap hit, so a test main makes it a failure of the running test even when the test
 //! ignores its Outcome.  NOT suppressed by a BoundedSCF scope: a stop is never the bounded loop's subject.
@@ -70,6 +81,26 @@ public:
     ~BoundedSCF();
     BoundedSCF(const BoundedSCF&)=delete;
     BoundedSCF& operator=(const BoundedSCF&)=delete;
+};
+
+//! \brief A KNOWN-RED case's SCF, for this scope (user ruling 2026-11-29: "Yes, specific asserts and move to nightly"): the case's
+//! KNOWN failure is that this SCF ends at its cap, so a cap hit is RECORDED here for the test to assert (which cap, how far from its
+//! gates, at what energy) instead of failing the test through the hook.  The case then passes only on THAT failure: converged, or
+//! capped with other residuals, or a cap hit somewhere else, is red.  \a what names the case; the scope prints `[known red] <what>`
+//! when it opens and each recorded hit's report line.  A run-control stop is never recorded (ReportSCFStopped still fails the test).
+//! Innermost scope wins; a BoundedSCF inside one still suppresses.  Rare by design: the root CMakeLists QCHEM_NIGHTLY list.
+class ExpectedCapHits
+{
+public:
+    explicit ExpectedCapHits(const char* what);
+    ~ExpectedCapHits();
+    ExpectedCapHits(const ExpectedCapHits&)=delete;
+    ExpectedCapHits& operator=(const ExpectedCapHits&)=delete;
+    const std::vector<SCFCapHit>& Hits() const {return itsHits;}
+private:
+    friend void ReportSCFCapHit(const SCFCapHit&);
+    std::vector<SCFCapHit> itsHits;
+    ExpectedCapHits*       itsOuter;   //!< the enclosing scope on this thread (a stack)
 };
 
 //! \brief SETUP SCFs, for this scope: the iterations of an Iterate run inside are not a panel case's to count (no live
