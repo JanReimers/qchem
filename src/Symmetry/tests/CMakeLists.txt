@@ -11,6 +11,7 @@ add_executable(UTSymmetry ../../Common/tests/gtestmain.C
    L_Fold.C
    G_Group.C            # the Group face: Contains / Intersect, the continuous-family table, T(L1) ∩ T(L2) (Group-face step 1)
    RepresentationUT.C   # Representation<T> + the spin-pair projector on hand-built reps (V-BS-SYMMETRY S3)
+   StarTableUT.C        # the cached star table against the per-op averages it replaces (lane B star-table landing)
 )
 
 target_compile_definitions(UTSymmetry PRIVATE ${CXX_COMMON_COMPILE_DEFINITIONS})
