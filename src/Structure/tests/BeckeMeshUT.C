@@ -248,7 +248,7 @@ TEST(BeckeMesh, ImposedSiteBlockDecomposesOntoTheRadialNodesOfItsOwnAtom)
 {
     const UnitCell cell=SiPrimitive();
     const qcMesh::MeshParams mp=Recipe();
-    const Mesh m=MakeMesh(cell, mp, Ops(cell));
+    const Mesh m=MakeMesh(cell, mp, Ops(cell), qcMesh::MeshInvariance::ImposedSymmetry);
     const rvec_t nodes=qcMesh::MakeRadial(mp).R();
     const std::vector<rvec3_t> L=LatticeBox(cell);
     std::vector<rvec3_t> R; for (const Site& a : cell.Sites()) R.push_back(a.R);
@@ -388,8 +388,8 @@ TEST(BeckeMesh, ImposedSupercellMeshIsThePrimitiveMeshReplicated)
     const UnitCell sup =Supercell(prim, ivec3_t(2,2,2));
     const qcMesh::MeshParams mp=Recipe();
 
-    const Mesh mP=MakeMesh(prim, mp, Ops(prim));
-    const Mesh mS=MakeMesh(sup, mp, Ops(sup));
+    const Mesh mP=MakeMesh(prim, mp, Ops(prim), qcMesh::MeshInvariance::ImposedSymmetry);
+    const Mesh mS=MakeMesh(sup, mp, Ops(sup), qcMesh::MeshInvariance::ImposedSymmetry);
     EXPECT_EQ(mS.size(), 8*mP.size()) << "the supercell grid is not the primitive grid replicated";
 
     const CellCompare c=CompareSupercell(prim, sup, mP, mS);
@@ -414,7 +414,7 @@ TEST(BeckeMesh, SupercellSiteBlocksCarryTheRightAtom)
     const UnitCell prim=SiPrimitive();
     const UnitCell sup =Supercell(prim, ivec3_t(2,2,2));
     const qcMesh::MeshParams mp=Recipe();
-    const Mesh m=MakeMesh(sup, mp, Ops(sup));
+    const Mesh m=MakeMesh(sup, mp, Ops(sup), qcMesh::MeshInvariance::ImposedSymmetry);
     const rvec_t nodes=qcMesh::MakeRadial(mp).R();
     // N=5 over the SUPERCELL lattice reaches ~59 a.u., past any surviving offset (10.9) plus the cell
     // diameter -- the own-atom assertion below is what proves the reach is enough.
