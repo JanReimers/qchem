@@ -189,6 +189,27 @@ template <class T> template <class U> rvec3vec_t tVxc_DFT_GGA<T>::PullbackBlock(
     return *r;
 }
 
+template <class T> ChargeDensity::SampledBlocksGGA<T> tVxc_DFT_GGA<T>::SampledGGA(const ChargeDensity::DensityBlocks<T>& b, const char* who) const
+{
+    const Refreshed& R=itsRefreshed;
+    ChargeDensity::SampledBlocksGGA<T> s;
+    for (const auto& x : b.blocks) { const int c=FieldChannel(x.s, who); s.blocks.push_back({x.bs, &R.v[c], &R.w[c], x.D}); }
+    for (const auto& x : b.real)   { const int c=FieldChannel(x.s, who); s.real  .push_back({x.bs, &R.v[c], &R.w[c], x.D}); }
+    return s;
+}
+template <class T> rvec3vec_t tVxc_DFT_GGA<T>::PullbackBlocks(const ChargeDensity::DensityBlocks<T>& b, const Structure* st) const
+{
+    const auto r=itsSampler->MakeMatrixPullbackBlocksGGA(SampledGGA(b, "PullbackBlocks"), st);
+    if (!r) throw std::logic_error("tVxc_DFT_GGA::PullbackBlocks: "+r.Error().why+" (MissingGradients() names it before a force is asked)");
+    return *r;
+}
+template <class T> rmat3d_t tVxc_DFT_GGA<T>::VirialBlocks(const ChargeDensity::DensityBlocks<T>& b, const Structure* st) const
+{
+    const auto r=itsSampler->MakeMatrixVirialBlocksGGA(SampledGGA(b, "VirialBlocks"), st);
+    if (!r) throw std::logic_error("tVxc_DFT_GGA::VirialBlocks: "+r.Error().why+" (MissingVirials() names it before a stress is asked)");
+    return *r;
+}
+
 template <class T> void tVxc_DFT_GGA<T>::AddForces(rvec3vec_t& F, const tDM_CD<T>* D, const Structure* st) const
 {
     // A READ of what the refresh built: {v, w} at THIS density (RefreshForDensity + BuildBlocks ran for D).

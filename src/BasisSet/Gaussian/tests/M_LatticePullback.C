@@ -520,3 +520,40 @@ TEST(M_LatticePullback, RefusesAMisSizedAdjointAndAMissingStructure)
     EXPECT_THROW((void)b.ls->MakeLatticeOverlapPullback(chmat_t(b.n+1), PhaseOf(kNonTRIM), cell, &cell), std::invalid_argument);
     EXPECT_THROW((void)b.ls->MakeLatticeKineticPullback(chmat_t(b.n), PhaseOf(kNonTRIM), cell, nullptr), std::invalid_argument);
 }
+
+// THE k-FOLD OF THE GGA POINT PULLBACK (the PBE row's "k-folded GGA pullback", lane S 2026-11-29): BlochPointPullbackGGAFolded over two
+// blocks of one basis at two k, each its own D, is the SUM of the two single-block BlochPointPullbackGGA calls (the functions, gradients and
+// Hessian products evaluated once for both is an optimisation, never a different number).  The single call is FD-gated above.
+namespace {
+void FoldedGGAPullbackIsTheSumOfItsBlocks(const Fixture& x)
+{
+    const UnitCell cell=CellOf(x);
+    const Block b=Make(x, cell, 1e-14);
+    const auto* lc=dynamic_cast<const LatticeCollocation*>(b.ls);
+    ASSERT_TRUE(lc) << x.what << ": the block realises no collocation face";
+    const chmat_t D1=RandomHermitian(b.n, 0xFEEDULL+b.n), D2=RandomHermitian(b.n, 0xBEEFULL+b.n);
+    const auto P1=PhaseOf(kNonTRIM), P2=PhaseOf(rvec3_t(-0.125,0.375,0.0));
+    unsigned long long r=0x9E3779B97F4A7C15ULL;
+    auto next=[&]{ r^=r<<13; r^=r>>7; r^=r<<17; return double(r%100000)/100000.0; };
+    rvec3vec_t pts(16); for (size_t q=0;q<pts.size();q++) pts[q]=cell.ToCartesian(rvec3_t(next(),next(),next()));
+    rvec_t c(pts.size()); rvec3vec_t bq(pts.size());
+    for (size_t q=0;q<c.size();q++) { c[q]=0.3+next(); bq[q]=rvec3_t(next()-0.5, next()-0.5, next()-0.5); }
+    const auto s1=lc->BlochPointPullbackGGA(pts, c, bq, D1, P1, cell, &cell);
+    const auto s2=lc->BlochPointPullbackGGA(pts, c, bq, D2, P2, cell, &cell);
+    const auto f =lc->BlochPointPullbackGGAFolded(pts, c, bq, {{&D1,&P1}, {&D2,&P2}}, cell, &cell);
+    double d=0.0, s=0.0;
+    for (size_t a=0;a<x.atoms.size();a++) for (int k=0;k<3;k++)
+    { d=std::max(d,std::fabs(Comp(f.gradient[a],k)-Comp(s1.gradient[a],k)-Comp(s2.gradient[a],k))); s=std::max(s,std::fabs(Comp(s1.gradient[a],k))); }
+    for (size_t q=0;q<pts.size();q++) for (int k=0;k<3;k++)
+        d=std::max(d,std::fabs(Comp(f.perPoint[q],k)-Comp(s1.perPoint[q],k)-Comp(s2.perPoint[q],k)));
+    for (int u=1;u<=3;u++) for (int v=1;v<=3;v++) { d=std::max(d,std::fabs(f.moment(u,v)-s1.moment(u,v)-s2.moment(u,v))); s=std::max(s,std::fabs(s1.moment(u,v))); }
+    ASSERT_GT(s, 1e-4) << x.what << ": a vanishing pullback cannot show the fold is wired";
+    // Roundoff only: the fold sums its terms' weights per (point, image) before one multiply, the two calls multiply then add, over
+    // ~16 points x the images x the functions (~1e4 terms of eps 1e-16 each).
+    EXPECT_LT(d, 1e-12*std::max(1.0,s)) << x.what << ": the folded GGA pullback is not the sum of its blocks'";
+    EXPECT_THROW((void)lc->BlochPointPullbackGGAFolded(pts, c, rvec3vec_t(2), {{&D1,&P1}}, cell, &cell), std::invalid_argument);
+}
+} // namespace
+TEST(M_LatticePullback, TheFoldedGGAPointSetPullbackIsTheSumOfItsBlocks_Uncontracted) {FoldedGGAPullbackIsTheSumOfItsBlocks(Si());}
+TEST(M_LatticePullback, TheFoldedGGAPointSetPullbackIsTheSumOfItsBlocks_Contracted)   {FoldedGGAPullbackIsTheSumOfItsBlocks(H3());}
+TEST(M_LatticePullback, TheFoldedGGAPointSetPullbackIsTheSumOfItsBlocks_Spherical)    {FoldedGGAPullbackIsTheSumOfItsBlocks(MnO());}

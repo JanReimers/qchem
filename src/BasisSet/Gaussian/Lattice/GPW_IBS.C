@@ -214,6 +214,10 @@ public:
     virtual Outcome<typename BasisSet::PointSetPullback<T>::Result,AD::NoGradient>
         MakePointSetPullbackFolded(const rvec3vec_t& pts, const rvec_t& c, const std::vector<BasisSet::KFoldTerm>& terms,
                                    const Structure* st) const override;
+    //! \copydoc BasisSet::PointSetPullback::MakePointSetPullbackGGAFolded -- \c GPW_Evaluator::PointSetPullbackGGAFolded.
+    virtual Outcome<typename BasisSet::PointSetPullback<T>::Result,AD::NoGradient>
+        MakePointSetPullbackGGAFolded(const rvec3vec_t& pts, const rvec_t& c, const rvec3vec_t& b, const std::vector<BasisSet::KFoldTerm>& terms,
+                                      const Structure* st) const override;
     //! \copydoc BasisSet::KFoldable::FoldDomain
     virtual std::array<uint64_t,2> FoldDomain() const override {return GPW_Evaluator::FoldDomain();}
     //! \copydoc BasisSet::KFoldable::FoldPhase
