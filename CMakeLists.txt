@@ -573,6 +573,24 @@ add_custom_target(allTests
     COMMENT "Build all unit test executables"
 )
 add_dependencies(allTests allApps allBenches ITMain UTAD UTCommon UTOptimize UTCalculation UTHamiltonian UTChargeDensity UTPseudopotential UTMesh UTStructure UTSymmetry UTElConfig UTRadial_BS UTGaussian_BS UTLattice_BS UTLASolver UTSCFAccelerator UTSCFIterator UTResponse UTWaveFunction)   # add_dependencies, not DEPENDS: the executable audit below reads it
+# THE TEST EXECUTABLES' OWN TUs compile at -O1 in Release; the library they link stays at -O3 (user ruling 2026-12-01: "The -O1
+# proposal sounds like a good idea.").  Why: lane G's -ftime-trace census (laneG-ftime-trace-census.md): the 249 test TUs were
+# 58% of a full build's compile time, 763 s of it -O3 optimisation of TEST code (test bodies 64% of it); library templates
+# instantiated in tests were ~1%.  The physics a test checks runs in the library's -O3 objects.  Clang's -Og is "like -O1",
+# so -O1 it is.  The list is read from allTests' own dependencies, so a new test executable is covered with no second list;
+# allApps / allBenches are custom targets and are skipped.  A target option follows CMAKE_CXX_FLAGS_<CONFIG> on the command
+# line, so it wins over -O3; Debug trees (-O0) are untouched by the generator expression.  QCHEM_TEST_OPT="" restores -O3.
+set(QCHEM_TEST_OPT "-O1" CACHE STRING "optimisation flags for the test executables' own TUs in Release (empty = the build type's -O3)")
+if(QCHEM_TEST_OPT)
+    get_property(_qchemTestExes TARGET allTests PROPERTY MANUALLY_ADDED_DEPENDENCIES)
+    foreach(t IN LISTS _qchemTestExes)
+        get_target_property(_kind ${t} TYPE)
+        if(_kind STREQUAL "EXECUTABLE")
+            target_compile_options(${t} PRIVATE $<$<CONFIG:Release>:${QCHEM_TEST_OPT}>)
+        endif()
+    endforeach()
+    message(STATUS "test executables' own TUs: ${QCHEM_TEST_OPT} in Release (QCHEM_TEST_OPT); the library keeps the build type's flags")
+endif()
 # libxc and libcint (cmake/Dependencies.cmake), after the project's own targets, their tests off.
 qchem_build_c_dependencies()
 
