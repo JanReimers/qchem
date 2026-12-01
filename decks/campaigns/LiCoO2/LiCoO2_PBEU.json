@@ -1,0 +1,80 @@
+{
+ "structure": {
+  "name": "LiCoO2_R3m",
+  "lattice": {
+   "vectors_bohr": [
+    [
+     2.6577108216736836,
+     -1.5344300583214827,
+     8.835855431783534
+    ],
+    [
+     0.0,
+     3.0688601166429654,
+     8.835855431783534
+    ],
+    [
+     -2.6577108216736836,
+     -1.5344300583214827,
+     8.835855431783534
+    ]
+   ]
+  },
+  "atoms": [
+   {
+    "el": "Co",
+    "frac": [
+     0.5,
+     0.5,
+     0.5
+    ]
+   },
+   {
+    "el": "Li",
+    "frac": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   {
+    "el": "O",
+    "frac": [
+     0.2396,
+     0.2396,
+     0.2396
+    ]
+   },
+   {
+    "el": "O",
+    "frac": [
+     0.7604,
+     0.7604,
+     0.7604
+    ]
+   }
+  ]
+ },
+ "model": "PBE",
+ "pp": "gth-pbe-valence",
+ "kmesh": [
+  4,
+  4,
+  4
+ ],
+ "basis": {
+  "data": "DZVP_MOLOPT_SR_PBE",
+  "angular": "spherical"
+ },
+ "solid": {
+  "hubbard": [
+   {
+    "site": 0,
+    "l": 2,
+    "U_eV": 3.32
+   }
+  ],
+  "xcMeshSymmetric": false
+ },
+ "label": "LiCoO2 R-3m PBE+U (U_Co3d 3.32 eV, MP value), Pinsard-Gaudart 2011 cell; lattice vectors at full precision from hex a, c (an 8-digit lattice is R-3m only to 4e-9, so no invariant angular rule exists: lane A); xcMeshSymmetric false kept for the relax path; oracle QE ~/Code/qe-runs/LiCoO2"
+}
