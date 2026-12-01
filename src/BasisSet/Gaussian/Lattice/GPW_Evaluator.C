@@ -236,6 +236,14 @@ public:
     //! \brief The set's own Bloch overlap \f$O_{ab}=\sum_Re^{ik\cdot R}\langle\chi_a|\chi_b(\cdot-R)\rangle\f$ (D3), from the
     //! engine's pair kernel (\c LatticeSum1E::MakeOverlap(phase,A,g,h)); the orbitals do not enter.
     chmat_t MakeSetOverlap(const AtomCentredSet_Gaussian& set) const;
+    //! \brief THE DERIVATIVE of \c MakeAtomCentredOverlap (the +U force and stress, lane A 2026-12-01): \f$E=\mathrm{Re}\sum\overline{G}\,B\f$
+    //! at the fixed weight \a G, its gradient per atom of \a cl and its virial in ONE walk -- each column's radial terms through the lattice
+    //! overlap pullback, exactly as \c SeparablePPPullback walks the KB columns, manifold \f$M\f$'s terms on atom \a centreAtom[M].
+    //! Refuses a home-only block and a set without the closed-Gaussian face.
+    bool CanPullbackAtomCentredOverlap(const AtomCentredSet& set) const;
+    Outcome<Gaussian::LatticeSum1E::GeometryPullback,AD::NoGradient> AtomCentredOverlapPullback(const Structure* cl, const AtomCentredSet& set,
+                                                                                                const std::vector<size_t>& centreAtom,
+                                                                                                const mat_t<dcmplx>& G) const;
 
     //! \brief The density/collocation grid engine — ONE object carrying TWO layers (don't let the member
     //! name mislead): it IS-A \c PlaneWave::PW_Evaluator = the Ecut BALL \f$\{G:\tfrac12|G|^2<E_{cut}\}\f$ (its

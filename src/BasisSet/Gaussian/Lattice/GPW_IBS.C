@@ -130,6 +130,14 @@ public:
     //! it); THROWS for a set without the closed-Gaussian face.  Real on a TRIM block (the exact narrow).
     virtual mat_t<T> MakeAtomCentredOverlap(const BasisSet::AtomCentredSet& set) const override;
     virtual hmat_t<T> MakeSetOverlap(const BasisSet::AtomCentredSet& set) const override;
+    //! \copydoc BasisSet::AtomCentredOverlapSource::MakeAtomCentredOverlapPullback
+    //! The evaluator's lattice walk (\c GPW_Evaluator::AtomCentredOverlapPullback), one walk giving the gradient and the virial; a real TRIM
+    //! block hands its G over widened (its Bloch sums are real).
+    virtual bool CanPullbackAtomCentredOverlap(const BasisSet::AtomCentredSet& set) const override {return GPW_Evaluator::CanPullbackAtomCentredOverlap(set);}
+    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeAtomCentredOverlapPullback(const Structure* cl, const BasisSet::AtomCentredSet& set,
+                                                                              const std::vector<size_t>& centreAtom, const mat_t<T>& G) const override;
+    virtual Outcome<rmat3d_t,AD::NoGradient> MakeAtomCentredOverlapVirial(const Structure* cl, const BasisSet::AtomCentredSet& set,
+                                                                            const std::vector<size_t>& centreAtom, const mat_t<T>& G) const override;
     // (The old MakeOverlap overload-set merge is gone with the field bridge -- V1.1(iii): only the no-arg
     //  <i|j> build exists now, and the 1E mixin's override dominates the shared virtual base's.)
 

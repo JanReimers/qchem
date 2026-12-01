@@ -149,6 +149,12 @@ template <class T> chmat_t WidenD(const hmat_t<T>& D)
     if constexpr (std::is_same_v<T,dcmplx>) return D;
     else { chmat_t c(D.rows()); for (size_t i=0;i<D.rows();i++) for (size_t j=i;j<D.rows();j++) c(i,j)=dcmplx(D(i,j),0.0); return c; }
 }
+//! A block's weight G as the evaluator's complex one (a real TRIM block's widened, as \c WidenD).
+template <class T> mat_t<dcmplx> WidenG(const mat_t<T>& G)
+{
+    if constexpr (std::is_same_v<T,dcmplx>) return G;
+    else { mat_t<dcmplx> c(G.rows(), G.columns()); for (size_t i=0;i<G.rows();i++) for (size_t j=0;j<G.columns();j++) c(i,j)=dcmplx(G(i,j),0.0); return c; }
+}
 template <class V> Outcome<V,AD::NoGradient> Part(const Outcome<Gaussian::LatticeSum1E::GeometryPullback,AD::NoGradient>& r, V Gaussian::LatticeSum1E::GeometryPullback::* m)
 {
     if (!r) return Outcome<V,AD::NoGradient>::Fail(r.Error());
@@ -211,6 +217,13 @@ template <class T> std::map<int,hmat_t<T>> tGPW_IBS<T>::MakeProjectorMatrixByL(c
     for (auto& [l,m] : GPW_Evaluator::MakeSeparablePPByL(cl, *sepR)) out.emplace(l, Lattice::ToScalar<T>(m));
     return out;
 }
+
+template <class T> Outcome<rvec3vec_t,AD::NoGradient> tGPW_IBS<T>::MakeAtomCentredOverlapPullback(const Structure* cl, const BasisSet::AtomCentredSet& set,
+                                                                                                const std::vector<size_t>& centreAtom, const mat_t<T>& G) const
+{return Part(GPW_Evaluator::AtomCentredOverlapPullback(cl, set, centreAtom, WidenG<T>(G)), &Gaussian::LatticeSum1E::GeometryPullback::gradient);}
+template <class T> Outcome<rmat3d_t,AD::NoGradient> tGPW_IBS<T>::MakeAtomCentredOverlapVirial(const Structure* cl, const BasisSet::AtomCentredSet& set,
+                                                                                              const std::vector<size_t>& centreAtom, const mat_t<T>& G) const
+{return Part(GPW_Evaluator::AtomCentredOverlapPullback(cl, set, centreAtom, WidenG<T>(G)), &Gaussian::LatticeSum1E::GeometryPullback::virial);}
 
 template <class T> mat_t<T> tGPW_IBS<T>::MakeAtomCentredOverlap(const BasisSet::AtomCentredSet& set) const
 {

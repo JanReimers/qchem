@@ -42,6 +42,7 @@
 export module qchem.Hamiltonian.Internal.Hubbard;
 import std.compat;
 import qchem.Hamiltonian.Internal.Term;        // cDynamic_HT + the _Imp cache mixins (Bloch + real TRIM)
+import qchem.Hamiltonian.Internal.GeometryGradient;   // the force and virial faces (lane A 2026-12-01)
 export import qchem.Hamiltonian.Factory;        // HubbardManifold (the public input vocabulary)
 import qchem.Hamiltonian.Types;                 // cobs_t / robs_t / tobs_t<U>
 export import qchem.Hamiltonian.HubbardChannels; // the public projector face HubbardProjection extends (LinearResponsePlan R0)
@@ -237,8 +238,31 @@ class Hubbard_U
     , public virtual BasisSet::PairProjector<dcmplx>   //!< the FORWARD vendor the density projects onto
     , public virtual HubbardProjection             //!< what the ACBN0 estimator consumes (increment 3)
     , public virtual tResponse_HT<dcmplx>          //!< its linearisation: ZERO when frozen or U = 0 (R2, H4)
+    , public virtual tGeometryGradient_HT<dcmplx>, public virtual tStatic_PC<dcmplx>   //!< its force (lane A 2026-12-01), after the private base
+    , public virtual tStatic_PC<double>                                                //!< ... and a real TRIM block's
+    , public virtual tStrainGradient_HT<dcmplx>, public virtual tStatic_VC<dcmplx>     //!< its virial
+    , public virtual tStatic_VC<double>                                                //!< ... and a real TRIM block's
 {
 public:
+    //! \name THE FORCE AND THE VIRIAL AT FIXED D (lane A 2026-12-01; OpenWork 3I "+U has no force and no stress", lane H's row).
+    //! At fixed D the term's energy moves only through its projector T: \f$dE_U=\sum_{\sigma,M}\mathrm{Tr}[W\,dn]\f$ with
+    //! \f$W=\partial E_U/\partial n\f$ the refresh's own (Dudarev on the eigenvalues, the population form, the alpha shifts, and the
+    //! frozen W0 alike: each is the derivative of the energy \c GetEnergy reports), and \f$n=\sum_kT_k^\dagger D_kT_k\f$, so per block
+    //! \f$dE=\mathrm{Re}\sum\overline{G}\,dT\f$ with \f$G=2DTW\f$.  On the PSEUDO-ATOMIC projector \f$T=B\f$, the block's overlap with the
+    //! set, so the block's \c AtomCentredOverlapSource pullback / virial at that G is the whole answer (the set rides its atoms; an
+    //! overlap has no explicit cell dependence).  An unpolarized run's \f$E=2E_\sigma(n_{tot}/2)\f$ gives the same G on the total D.
+    //! The site-shell (LOWDIN, \f$T=S^{1/2}[:,M]\f$) and ORTHO-ATOMIC (\f$T=BO^{-1/2}\f$) projectors need the derivative of a matrix
+    //! square root: not implemented, so \c MissingGradient / \c MissingVirial NAME them (never a silent zero).
+    //!@{
+    virtual std::string MissingGradient(const tbs_t<dcmplx>* bs, const Structure* st) const override;
+    virtual void        AddForces(rvec3vec_t& F, const cDM_CD* D, const Structure* st) const override;
+    virtual rvec3vec_t  Pullback(const cobs_t* bs, const Spin& s, const chmat_t& D, const Structure* st) const override;
+    virtual rvec3vec_t  Pullback(const robs_t* bs, const Spin& s, const hmat_t<double>& D, const Structure* st) const override;
+    virtual std::string MissingVirial(const tbs_t<dcmplx>* bs, const Structure* st) const override;
+    virtual void        AddVirial(rmat3d_t& V, const cDM_CD* D, const Structure* st) const override;
+    virtual rmat3d_t    Virial(const cobs_t* bs, const Spin& s, const chmat_t& D, const Structure* st) const override;
+    virtual rmat3d_t    Virial(const robs_t* bs, const Spin& s, const hmat_t<double>& D, const Structure* st) const override;
+    //!@}
     //! \name THE RESPONSE (doc/LinearResponsePlan.md R2 / H4).  With the occupations FROZEN (Timrov eq 20:
     //! V_Hub held at its ground-state value) or every U zero -- the U_0 case -- the term's first-order Fock
     //! change is exactly ZERO, by its own state: the kernel needs no "exclude +U" flag.  The UNFROZEN kernel
@@ -347,6 +371,12 @@ private:
     bool PseudoAtomic() const {return bool(itsSet);}
     template <class U> LowdinProjector<U> AtomicProjector(const BasisSet::Orbital_DFT_IBS<U,dcmplx>&) const;
     std::vector<Symmetry::Molecule::AoShell> SetShells(size_t M) const;
+    //!@}
+    //! \name The derivative's pieces (Imp/Hubbard_Forces.C)
+    //!@{
+    std::string MissingDerivative(const tbs_t<dcmplx>* bs, const char* what) const;   //!< the force's and the virial's shared reason
+    template <class U> mat_t<U> DerivativeWeight(const tobs_t<U>* bs, const Spin& s, const hmat_t<U>& D) const;   //!< \f$G=2DBW\f$
+    std::vector<size_t> CentreAtoms() const;   //!< per manifold, the atom its projector rides (the manifold's site)
     //!@}
     //! Build \c itsSym[M] from the manifold's shells and its \c siteOps / \c greyOps (once, in BuildBlocks),
     //! and say the slot table once (pin 17).
