@@ -55,8 +55,9 @@ public:
 
     const rvec3vec_t& Points () const override; //!< r_i, for the phi(r) evaluators.
     //! \copydoc PointSampling::MakeFourierSampler
-    //! The builder's installed strategy when there is one (the uniform raster's exact inverse FFT), else the NUFFT default.
-    std::unique_ptr<FourierSampler> MakeFourierSampler(const FourierBox& b) const override;
+    //! The builder's installed strategy when there is one (the uniform raster's exact inverse FFT), else the NUFFT default at \a target.
+    using PointSampling::MakeFourierSampler;
+    std::unique_ptr<FourierSampler> MakeFourierSampler(const FourierBox& b, SamplingTarget* target) const override;
     //! A BUILDER records a structure of its points the series can exploit.  \c Append and \c ShiftOrigin drop it (the
     //! points are then no longer the ones it described).
     void InstallFourierSampling(std::shared_ptr<const FourierSamplingStrategy> s);
@@ -71,9 +72,6 @@ public:
     //! \c Append and \c ShiftOrigin drop the stamp, as they drop the sampling strategy: the points are no longer the ones it described.
     void               InstallForces(Symmetry::GroupPtr g);
     Symmetry::GroupPtr Forces() const;
-    //! \copydoc PointSampling::FourierTarget
-    //! Every mesh has one, SHARED by its copies (a copy is the same points, so the same consumer's tolerance and calibration).
-    SamplingTarget* FourierTarget() const override;
     //! INLINE BY DESIGN (D-BUILD-BLAST, lane B 2026-11-18): \c Weights, \c size and the site-block bounds are read inside point loops,
     //! and the build has no LTO, so an out-of-line body would cost a call per loop test in every importer.  Bodies that a loop does
     //! not call live in Imp/Mesh.C.
@@ -117,7 +115,6 @@ private:
     std::shared_ptr<const FourierSamplingStrategy> itsSampling;   //!< null = the NUFFT default
     std::shared_ptr<const MeshWeightResponse> itsWeightResponse;  //!< null = no weight derivative installed
     Symmetry::GroupPtr  itsForces;      //!< what the builder stamped (null = a plain point cloud: {e})
-    std::shared_ptr<SamplingTarget> itsTarget=std::make_shared<SamplingTarget>();   //!< the sampling slot (unset = step-1 tolerance)
 };
 
 //! \brief The per-site integrals \f$\int w_A(r)f(r)\,d^3r\f$ of a field \a f sampled on \a m's points —

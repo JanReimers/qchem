@@ -359,11 +359,55 @@ LASolverCholesky<T>::BackTransform(const mat_t<T>& Uprime) const
 //  LASolverCholeskyPivoted -- rank-revealing pivoted Cholesky: SELECT m independent AOs, DROP the redundant k.
 //=============================================================================
 
+// Right-looking outer-product form on the full Hermitian matrix (n is a basis block, ~10^2: O(n^3/3), one-time).  Step k: the
+// residual diagonal of the trailing block, the tie band around its largest, the lowest original index in the band swapped to k,
+// row k of U formed, the trailing block downdated.
+template <class T> size_t PivotedCholeskyTieStable(mat_t<T>& A, std::vector<size_t>& piv, double tol)
+{
+    const size_t n=A.rows();
+    assert(A.columns()==n);
+    piv.resize(n);
+    for (size_t j=0;j<n;++j) piv[j]=j;
+    double maxDiag=0.0;
+    for (size_t j=0;j<n;++j) maxDiag=std::max(maxDiag, std::real(A(j,j)));
+    const double eps=std::numeric_limits<double>::epsilon();
+    const double stop=(tol<0.0) ? n*eps*maxDiag : tol;
+    const double tieBand=kTieRoundoff*n*eps*maxDiag;
+    size_t k=0;
+    for (;k<n;++k)
+    {
+        double dmax=-std::numeric_limits<double>::infinity();
+        for (size_t j=k;j<n;++j) dmax=std::max(dmax, std::real(A(j,j)));
+        if (!(dmax>stop) || dmax<=0.0) break;             // rank revealed (or a non-PSD residual: stop, as pstrf does)
+        size_t p=n;                                       // the tie: the LOWEST original index within the band wins
+        for (size_t j=k;j<n;++j)
+            if (std::real(A(j,j))>=dmax-tieBand && (p==n || piv[j]<piv[p])) p=j;
+        if (p!=k)                                         // symmetric swap of rows and columns k, p (U rows above k swap columns)
+        {
+            for (size_t c=0;c<n;++c) std::swap(A(k,c), A(p,c));
+            for (size_t r=0;r<n;++r) std::swap(A(r,k), A(r,p));
+            std::swap(piv[k], piv[p]);
+        }
+        const double ukk=std::sqrt(std::real(A(k,k)));
+        A(k,k)=T(ukk);
+        for (size_t j=k+1;j<n;++j) A(k,j)/=ukk;
+        for (size_t i=k+1;i<n;++i)                        // trailing downdate, kept FULL Hermitian (the swaps need both halves)
+        {
+            const T uki=A(k,i);
+            if constexpr (std::is_floating_point_v<T>) for (size_t j=k+1;j<n;++j) A(i,j)-=uki*A(k,j);
+            else                                       for (size_t j=k+1;j<n;++j) A(i,j)-=std::conj(uki)*A(k,j);
+        }
+    }
+    return k;
+}
+template size_t PivotedCholeskyTieStable<double>(mat_t<double>&, std::vector<size_t>&, double);
+template size_t PivotedCholeskyTieStable<dcmplx>(mat_t<dcmplx>&, std::vector<size_t>&, double);
+
 template <class T> void LASolverCholeskyPivoted<T>::SetBasisOverlap(const hmat_t<T>& S)
 {
     const size_t n = S.rows();
-    mat_t<T> Sm(S);                                       // plain copy: pstrf requires a non-adaptor matrix
-    std::vector<blazem::blas_int_t> piv(n);
+    mat_t<T> Sm(S);                                       // plain copy: the factor is written in place
+    std::vector<size_t> piv(n);
     double tol = itsTruncationTolerance;
     if (tol < 0.0)                                        // AUTO: pivot floor at the MIDDLE of the eigenvalue gap
     {
@@ -382,13 +426,14 @@ template <class T> void LASolverCholeskyPivoted<T>::SetBasisOverlap(const hmat_t
             tol = (lo > 0.0) ? std::sqrt(lo*hi) : hi*1e-3;   // geometric middle of the gap (or a decade below hi)
         }
     }
-    // Pivoted Cholesky: P^T S P = U^H U, greedy largest-residual pivoting; rank m = where the residual pivot
-    // falls below tol.  piv[k] = the ORIGINAL AO index now at permuted position k (blaze pstrf returns 0-based).
-    const size_t m = (size_t)blazem::pstrf(Sm, 'U', piv.data(), tol);
+    // Pivoted Cholesky: P^T S P = U^H U, greedy largest-residual pivoting with a DETERMINISTIC tie rule (roundoff-equal
+    // residuals: the lowest AO index is kept first); rank m = where the residual pivot falls below tol.  piv[k] = the ORIGINAL
+    // AO index now at permuted position k.
+    const size_t m = PivotedCholeskyTieStable(Sm, piv, tol);
     assert(m>0 && m<=n);
     // U_1 = leading m×m factor of the m kept (permuted) functions.  Orthonormalise: V_1 = U_1^{-1} (V_1^H S_11 V_1 = I).
     mat_t<T> V1 = blazem::submatrix(Sm, 0, 0, m, m);
-    for (size_t i=0;i<m;++i) for (size_t j=i+1;j<m;++j) V1(j,i)=T(0);   // pstrf leaves the strict-lower undefined
+    for (size_t i=0;i<m;++i) for (size_t j=i+1;j<m;++j) V1(j,i)=T(0);   // the factor's strict-lower is undefined
     if constexpr (std::is_floating_point_v<T>) itsD = blazem::diagonal(V1);   // the kept pivots' Cholesky diagonal
     else                                       itsD = blazem::real(blazem::diagonal(V1));
     blazem::trtri(V1, 'U', 'N');

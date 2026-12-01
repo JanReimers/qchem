@@ -44,12 +44,14 @@ double GroupResidualOf(const rvec_t& rho0, const rvec_t& rho, const rvec_t& m0, 
 // ---- SinglesDensitySampler: the pair-shared mesh + Phi tables + per-serial rho ----------------------------------
 
 template <class T> tSinglesDensitySampler<T>::tSinglesDensitySampler(fit_t fit, BasisSet::FitQuadrature quad, const XCSourceRoute& source,
-                                                                     std::shared_ptr<const qcMesh::SitePartition> sites)
+                                                                     std::shared_ptr<const qcMesh::SitePartition> sites,
+                                                                     const SamplingAccuracy& accuracy)
     : itsFit(std::move(fit))
     , itsXCSource(source)
     , itsQuad(std::move(quad))
     , itsSites(std::move(sites))
 {
+    itsTarget.accuracy=accuracy;
     // A delta basis, so the delta fitter, by type (V1.34).  A named lvalue because the factory takes its argument by non-const
     // reference, as its siblings do.
     std::shared_ptr<const BasisSet::FIT_SF_ABS<T>> fb=itsFit;
@@ -84,7 +86,11 @@ template <class T> const Fitting::FieldProjector& tSinglesDensitySampler<T>::Fie
 template <class T> rvec_t tSinglesDensitySampler<T>::ProjectDM(const tDM_CD<T>& dm) const
 {
     if (const BasisSet::PairProjector<T>* sp=MatrixProjector()) return dm.Project(*sp).Vector();   // the paired sampler: a delta fit's values
-    return FieldProjection().Project(dm);
+    return ProjectField(dm);
+}
+template <class T> rvec_t tSinglesDensitySampler<T>::ProjectField(const ScalarFunction<double>& f) const
+{
+    return FieldProjection().Project(SizedField<double>(f, FourierTarget()));
 }
 
 // The quadrature questions go THROUGH the basis, and since 2026-08-23 in its own FUNCTION vocabulary:
@@ -248,7 +254,7 @@ template <class T> const rvec_t& tSinglesDensitySampler<T>::Rho(const tChargeDen
         if (ex.corr)
         {   // N4: exact cusps + the band-limited difference.  No damping decision exists here by design.
             itsRho=ProjectDM(*ex.cd);
-            const rvec_t c=FieldProjection().Project(*ex.corr);
+            const rvec_t c=ProjectField(*ex.corr);
             assert(c.size()==itsRho.size() && "XC cusp-deficit: correction and rho must share the mesh");
             for (size_t g=0; g<itsRho.size(); ++g) itsRho[g]+=c[g];
             NoteRoute("cusp-deficit", XCRhoSource::CuspDeficit);
@@ -264,7 +270,7 @@ template <class T> const rvec_t& tSinglesDensitySampler<T>::Rho(const tChargeDen
     }
     else
     {
-        itsRho=FieldProjection().Project(*cd);   // non-DM (mixed rho-tilde / seed): the fitter projects the FIELD
+        itsRho=ProjectField(*cd);   // non-DM (mixed rho-tilde / seed): the fitter projects the FIELD
         NoteRoute("matrix-free", XCRhoSource::Fitted);
         ReportNegativeRho(*this, itsRho, "matrix-free");
     }
@@ -382,7 +388,7 @@ template <class T> const rvec_t& tSinglesDensitySampler<T>::RhoPol(const tCharge
                 if (exUp.corr && exDn.corr)
                 {   // N4, per channel: each channel's own rho_mix - rho[D] (the polarized split gives the
                     // mixer one FourierMixCD per spin, so the corrections are already channel-private).
-                    const rvec_t cu=FieldProjection().Project(*exUp.corr), cd_=FieldProjection().Project(*exDn.corr);
+                    const rvec_t cu=ProjectField(*exUp.corr), cd_=ProjectField(*exDn.corr);
                     assert(cu.size()==up.size() && cd_.size()==dn.size());
                     for (size_t g=0; g<up.size(); ++g) {up[g]+=cu[g]; dn[g]+=cd_[g];}
                     itsRhoUp=up; itsRhoDn=dn;
@@ -405,8 +411,8 @@ template <class T> const rvec_t& tSinglesDensitySampler<T>::RhoPol(const tCharge
             else
             {
             qchem::report::Timed seed("scf: XC-mesh rho sampling (matrix-free density)");
-            itsRhoUp=FieldProjection().Project(*up);
-            itsRhoDn=FieldProjection().Project(*dn);
+            itsRhoUp=ProjectField(*up);
+            itsRhoDn=ProjectField(*dn);
             NoteRoute("matrix-free(up)", XCRhoSource::Fitted);
             ReportNegativeRho(*this, itsRhoUp, "matrix-free(up)");
             NoteRoute("matrix-free(dn)", XCRhoSource::Fitted);
@@ -422,7 +428,7 @@ template <class T> const rvec_t& tSinglesDensitySampler<T>::RhoPol(const tCharge
             }
             else
             {
-                itsRhoUp=FieldProjection().Project(*cd);
+                itsRhoUp=ProjectField(*cd);
                 itsSource=XCRhoSource::Fitted;
             }
             itsRhoUp*=0.5;

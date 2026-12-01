@@ -19,9 +19,9 @@ Mesh::Mesh(rvec3vec_t r, rvec_t w, std::vector<size_t> siteStart, rvec3vec_t own
 
 const rvec3vec_t& Mesh::Points() const {return itsR;}
 
-std::unique_ptr<FourierSampler> Mesh::MakeFourierSampler(const FourierBox& b) const
+std::unique_ptr<FourierSampler> Mesh::MakeFourierSampler(const FourierBox& b, SamplingTarget* target) const
 {
-    return itsSampling ? itsSampling->Make(itsR, b) : PointSampling::MakeFourierSampler(b);
+    return itsSampling ? itsSampling->Make(itsR, b) : PointSampling::MakeFourierSampler(b, target);
 }
 
 void Mesh::InstallFourierSampling(std::shared_ptr<const FourierSamplingStrategy> s) {itsSampling=std::move(s);}
@@ -33,7 +33,6 @@ void Mesh::InstallForces(Symmetry::GroupPtr g)
 }
 Symmetry::GroupPtr Mesh::Forces() const {return itsForces ? itsForces : Symmetry::TrivialGroup();}
 
-SamplingTarget* Mesh::FourierTarget() const {return itsTarget.get();}
 
 rvec_t SiteIntegrals(const Mesh& m, const rvec_t& f)
 {

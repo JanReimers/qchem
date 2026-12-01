@@ -151,6 +151,8 @@ struct MeshParams
     //! stated by the run for its XC quadrature, unset everywhere else.  It sizes a sampler ON the points, never the points.
     SamplingAccuracy sampling;
 
+    //! EXACT equality, field by field: "was this mesh built from THIS recipe?" (the handed-in XC quadrature's check, \c Hamiltonian::Factory).
+    bool operator==(const MeshParams&) const = default;
 };
 
 //-- What a point set FORCES (doc/Pins.md pin 30) -----------------------------------------------------------------------------------

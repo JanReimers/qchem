@@ -101,6 +101,21 @@ private:
     size_t itsNumBands=0;
 };
 
+//! \brief Rank-revealing PIVOTED Cholesky with a DETERMINISTIC tie rule: P^T A P = U^H U, \a A overwritten with U in its leading
+//! rank x rank upper triangle (the strict lower is undefined), \a piv[k] = the ORIGINAL index at permuted position k (0-based, the
+//! full permutation), returns the rank: the step at which the largest residual diagonal falls to <= \a tol (\a tol < 0: LAPACK's
+//! default n eps max_j A(j,j)).  The contract of LAPACK pstrf, which this replaces for the BASIS SELECTION.
+//!
+//! WHY (controller ruling 2026-12-01, the NiO.C:83 [F,D] move): pstrf pivots on the largest residual, so two residuals that are
+//! EQUAL up to roundoff -- symmetry-equivalent AOs, the NORMAL case once a solid is snapped onto its space group (ed77b0353) -- are
+//! ordered by noise, and which AO the trim DROPS is chosen by noise: a different basis, a different [F,D].  Here residuals within
+//! the roundoff band of the largest are a TIE, and the LOWEST original index wins (is kept first), so the selection is a function
+//! of the overlap and the AO order alone.  The band: kTieRoundoff n eps max_j A(j,j) (absolute: a residual is a difference of
+//! O(max diag) entries summed over <= n eliminations, so its roundoff is ~n eps max diag; kTieRoundoff = 64 covers the summation
+//! order of a threaded or vectorised build).  A pair of genuinely different pivots that close is equally independent either way.
+export template <class T> size_t PivotedCholeskyTieStable(mat_t<T>& A, std::vector<size_t>& piv, double tol);
+inline constexpr double kTieRoundoff=64.0;
+
 // PIVOTED Cholesky (rank-revealing, LAPACK pstrf): SELECTS the m most-independent raw AO functions and DROPS
 // the k redundant ones outright, so the transform V is SPARSE (zero rows on the dropped AOs).  Unlike Eigen/SVD
 // (which rotate -> dense V -> same collocation cost), dropping functions makes D=V·D'·Vᵀ exactly zero on the
