@@ -3,6 +3,7 @@
 // (user 2026-11-20): a GGA has no rho-only face and its input cannot be made without sigma -- checked at COMPILE time.
 #include <algorithm>
 #include <cmath>
+#include <iostream>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -92,6 +93,81 @@ TEST(LibxcGGA, EachDerivativeIsItsEnergysFiniteDifference)
                 const double scale=std::max(std::abs(v[a]), std::abs(out.e[g]/x[a]));
                 EXPECT_NEAR(v[a], fd, 1e-9*scale) << "libxc id " << id << ", point " << g << ", argument " << a;
             }
+        }
+    }
+}
+
+namespace
+{
+//! The first derivative \a b (0 v_up, 1 v_dn, 2-4 v_sigma uu/ud/dd) at one point with argument \a arg displaced by \a h.
+double VAt(const GGAFunctional& f, P p, int b, int arg, double h)
+{
+    double* a[5]={&p.up, &p.dn, &p.uu, &p.ud, &p.dd};
+    *a[arg]+=h;
+    const GGAOutput o=Eval(f, Input({p}));
+    const double v[5]={o.vUp[0], o.vDn[0], o.vsUU[0], o.vsUD[0], o.vsDD[0]};
+    return v[b];
+}
+//! The kernel's \f$\partial v_b/\partial x_a\f$ (the 5x5 Hessian of e) read off the GGAKernel layout.
+double KernelEntry(const GGAKernel& k, size_t g, int b, int a)
+{
+    if (b>a) std::swap(a,b);
+    if (a<2) return k.rr[b+a][g];                              // (0,0) uu, (0,1) ud, (1,1) dd
+    if (b<2) return k.rs[GGAKernel::RS(size_t(b), size_t(a-2))][g];
+    return k.ss[GGAKernel::SS(size_t(b-2), size_t(a-2))][g];
+}
+} // namespace
+
+// THE SECOND DERIVATIVES libxc hands the response kernel (GGA stage 6; user ruling 2026-11-19, "trust but verify"): every entry of the 5x5
+// Hessian of e in (ρ↑, ρ↓, σ↑↑, σ↑↓, σ↓↓) is the four-point central difference of libxc's own FIRST derivative, at every test point, for
+// every GGA part the models use -- both halves of each off-diagonal pair, so the layout (which index is which) is checked as well as the
+// values.  MEASURED 2026-11-30 (libxc d00e5d0e): worst |f - fd|/scale = 4.4e-11 over the set.  Gate 1e-9: 20x that; a slipped index or a
+// factor of two fails by O(1).
+TEST(LibxcGGA, EachSecondDerivativeIsItsFirstDerivativesFiniteDifference)
+{
+    double worst=0.0;
+    for (int id : {101, 130, 116, 133, 106, 131})   // PBE x/c, PBEsol x/c, B88, LYP
+    {
+        const Libxc_GGA f(id);
+        const std::vector<P> ps=Points();
+        const GGAInput in=Input(ps);
+        GGAKernel k(in); f.EvaluateKernel(in, k);
+        const GGAOutput out=Eval(f, in);
+        for (size_t g=0;g<ps.size();++g)
+        {
+            const double x[5]={ps[g].up, ps[g].dn, ps[g].uu, ps[g].ud, ps[g].dd};
+            const double v[5]={out.vUp[g], out.vDn[g], out.vsUU[g], out.vsUD[g], out.vsDD[g]};
+            for (int b=0;b<5;++b) for (int a=0;a<5;++a)
+            {
+                const double h=1e-4*std::abs(x[a]);
+                if (!(h>0.0)) continue;
+                const double fd=(8.0*(VAt(f,ps[g],b,a,h)-VAt(f,ps[g],b,a,-h))-(VAt(f,ps[g],b,a,2*h)-VAt(f,ps[g],b,a,-2*h)))/(12.0*h);
+                const double kk=KernelEntry(k, g, b, a);
+                // The scale: this entry, or the first derivative over the argument (where the entry vanishes: exchange's σ↑↓ rows).
+                const double scale=std::max({std::abs(kk), std::abs(v[b]/x[a]), std::abs(out.e[g]/(x[a]*x[b]))});
+                worst=std::max(worst, std::abs(kk-fd)/scale);
+                EXPECT_NEAR(kk, fd, 1e-9*scale) << "libxc id " << id << ", point " << g << ", d v_" << b << " / d x_" << a;
+            }
+        }
+    }
+    std::cout << "[LibxcGGA kernel] worst |f - fd|/scale = " << worst << std::endl;
+}
+
+// A COMPOSITE AND A SCALED PART SUM AND SCALE THE KERNEL as they do the first derivatives: PBE0's 0.75 x PBE exchange + PBE correlation.
+TEST(LibxcGGA, ACompositesKernelIsItsPartsWeightedSum)
+{
+    auto x=std::make_shared<Libxc_GGA>(101), c=std::make_shared<Libxc_GGA>(130);
+    const CompositeGGAFunctional sum({std::make_shared<ScaledGGAFunctional>(0.75, x), c});
+    const GGAInput in=Input(Points());
+    GGAKernel ks(in), kx(in), kc(in);
+    sum.EvaluateKernel(in, ks); x->EvaluateKernel(in, kx); c->EvaluateKernel(in, kc);
+    for (size_t g=0; g<in.size(); g++)
+    {
+        for (size_t i=0;i<3;i++) EXPECT_NEAR(ks.rr[i][g], 0.75*kx.rr[i][g]+kc.rr[i][g], 1e-13*(std::abs(kx.rr[i][g])+std::abs(kc.rr[i][g])));
+        for (size_t i=0;i<6;i++)
+        {
+            EXPECT_NEAR(ks.rs[i][g], 0.75*kx.rs[i][g]+kc.rs[i][g], 1e-13*(std::abs(kx.rs[i][g])+std::abs(kc.rs[i][g])));
+            EXPECT_NEAR(ks.ss[i][g], 0.75*kx.ss[i][g]+kc.ss[i][g], 1e-13*(std::abs(kx.ss[i][g])+std::abs(kc.ss[i][g])));
         }
     }
 }

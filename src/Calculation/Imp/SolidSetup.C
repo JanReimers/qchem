@@ -261,8 +261,6 @@ void RouteSolidGradient(const RunOptions& o, const qcMesh::MeshParams& xcMesh, b
     if (o.scf.Mixer==M::Kerker || o.scf.KerkerG0>0.0)
         refuse("with Kerker mixing", "a Kerker-mixed density reaches XC as rho_mix + a cusp-deficit G-series, whose gradient no field gives "
                "yet -- state Pulay on D (the default: mixer Auto, KerkerG0 0)");
-    if (!o.solid.responseQMeshes.empty())
-        refuse("with a linear response", "the GGA response kernel (v2sigma, delta grad rho) is GGA stage 6 -- state an LDA for a response run");
     if (choseBecke)
         policy::Report("GGARoute", what+": chose the Becke delta point route (the XC mesh was not stated)", policy::Verdict::Choose,
             "a GGA needs grad rho at the XC points and the raster route samples none yet (GGA stage 4), so the run takes the free Becke delta "

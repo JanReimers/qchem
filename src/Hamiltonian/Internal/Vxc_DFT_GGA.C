@@ -16,9 +16,17 @@
 //
 // THE VIRIAL AT FIXED D (stage 5c).  On the atom-centred mesh the GGA route runs on, the points ride their owners: the orbital side is each
 // block's GGA moment (the sampler's MakeMatrixVirialGGA), the quadrature side the weights' strain response against e.  Not yet here: the
-// response kernel (stage 6).
+// response kernel (stage 6, below).
+//
+// THE RESPONSE (GGA stage 6, lane S 2026-11-30).  The first-order change of H^σ under a transition density δD is the same {v, w} gather of
+// the first-order field:  δv_σ = Σ_τ ∂²e/∂ρ_σ∂ρ_τ δρ_τ + Σ_c ∂²e/∂ρ_σ∂σ_c δσ_c,  δ𝐰_σ = δ(2v_σσσ)∇ρ_σ + 2v_σσσ δ∇ρ_σ + δv_σ↑↓ ∇ρ_σ̄ + v_σ↑↓ δ∇ρ_σ̄,
+// with δσ_στ = ∇ρ_σ·δ∇ρ_τ + ∇ρ_τ·δ∇ρ_σ and δv_σc = Σ_τ ∂²e/∂ρ_τ∂σ_c δρ_τ + Σ_c' ∂²e/∂σ_c∂σ_c' δσ_c'.  δρ and δ∇ρ come off the sampler's
+// transition faces (Sample, SampleGradient), complex Bloch-q functions; the kernel arrays (ρ0's ∇ρ, v_σ and libxc's second derivatives) are
+// periodic, so the pointwise products are too, and the sampler's transition {v, W} adjoint gathers them.  So δF is the derivative of exactly
+// the operator the SCF used, as the LDA term's ALDA response is.
 // The Bloch axis (stage 3) is the same term on <dcmplx>, with the real TRIM blocks' cache beside it.
 module;
+#include <array>
 #include <iosfwd>
 #include <memory>
 #include <optional>
@@ -40,11 +48,20 @@ export namespace qchem::Hamiltonian
 {
 
 //! \brief WHAT ONLY A BLOCH RUN HAS, on \c tVxc_DFT_GGA<dcmplx> (GGA stage 3): the real TRIM block's cache (Step 3c), its blocks the periodic
-//! sampler's real {v, w} gather.  No response face: a GGA response is stage 6, refused by name above.  (The LDA term's twin is
+//! sampler's real {v, w} gather; and the response face (stage 6).  (The LDA term's twin is
 //! \c Vxc_DFT_BlochFaces; a virtual cannot carry a \c requires clause, so the body is the term's, constrained, and this routes to it.)
 template <class D> class GGA_BlochFaces
     : public Dynamic_HT_RealBlock_Imp
+    , public virtual tResponse_HT<dcmplx>   // the GGA response kernel (stage 6): f_xc with its gradient terms, on the same quadrature
 {
+public:
+    //! \name THE RESPONSE (GGA stage 6): see the file note.  The kernel arrays are built once per \a D0 serial, δv and δ𝐰 once per δ.
+    //!@{
+    virtual void RefreshForDensity(const cbs_t*, const cChargeDensity* D0, const TransitionDensity<dcmplx>& delta) const override
+    {static_cast<const D&>(*this).RefreshResponse(D0, delta);}
+    virtual mat_t<dcmplx> GetMatrix(const cobs_t* bra, const cobs_t* ket, const Spin& s, const TransitionDensity<dcmplx>& delta) const override
+    {return static_cast<const D&>(*this).ResponseMatrix(bra, ket, s, delta);}
+    //!@}
 protected:
     virtual rsmat_t MakeMatrix(const robs_t* bs, const Spin& s, DensityID id) const override
     {return static_cast<const D&>(*this).RealBlock(bs, s, id);}
@@ -114,6 +131,12 @@ protected:
     friend class GGA_BlochFaces<tVxc_DFT_GGA<T>>;
     //! A real TRIM block's {v, w} gather (Step 3c), through the periodic face.
     rsmat_t RealBlock(const robs_t* bs, const Spin& s, DensityID id) const requires std::is_same_v<T,dcmplx>;
+    //! \name The response's bodies (\c GGA_BlochFaces routes to them; GGA stage 6)
+    //!@{
+    void          RefreshResponse(const cChargeDensity* D0, const TransitionDensity<dcmplx>& delta) const requires std::is_same_v<T,dcmplx>;
+    mat_t<dcmplx> ResponseMatrix(const cobs_t* bra, const cobs_t* ket, const Spin& s, const TransitionDensity<dcmplx>& delta) const
+        requires std::is_same_v<T,dcmplx>;
+    //!@}
 private:
     //! The functional's input at my points for \a cd: the sampler's channels and the σ triple built from their gradients.
     GGAInput InputAt(const tChargeDensity<T>* cd) const;
@@ -144,6 +167,21 @@ private:
     qchem::LazyLock itsFockSourceLock;   //!< every Fock block writes the source (the same value): concurrent blocks take turns
     //! The block path's read of \c itsRefreshed: throws if the refresh never saw the density; records the Fock pass's pin-28 source.
     const Refreshed& RefreshedFor(DensityID id) const;
+    //! \brief The response state (GGA stage 6, <dcmplx> only): at the linearisation density, ∇ρ per channel, v_σ and the second derivatives;
+    //! for the last δ, δv and δ𝐰 per channel and the wave vector they were sampled at.
+    struct ResponseState
+    {
+        size_t                   kernelVersion=size_t(-1);
+        rvec3vec_t               grad[2];
+        rvec_t                   vs[3];          //!< v_σ: uu, ud, dd
+        std::optional<GGAKernel> f;
+        size_t                   deltaVersion=size_t(-1);
+        cvec_t                   dv[2];
+        std::array<cvec_t,3>     dW[2];
+        rvec3_t                  deltaQ{0,0,0};
+    };
+    struct NoResponseState {};
+    [[no_unique_address]] mutable std::conditional_t<std::is_same_v<T,dcmplx>, ResponseState, NoResponseState> itsResponse;
 };
 
 } //namespace

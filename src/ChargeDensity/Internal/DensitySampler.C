@@ -10,6 +10,7 @@
 // basis functions Phi_gi, versus rho collocated from the density matrix through the orbital-PAIR 3-centre
 // tensor.
 module;
+#include <array>
 #include <cassert>
 #include <cstddef>
 #include <complex>
@@ -444,6 +445,10 @@ public:
     using tSinglesGradientSampler<dcmplx, SinglesDensitySampler>::MakeMatrixPullbackGGA;
     using tSinglesGradientSampler<dcmplx, SinglesDensitySampler>::MakeMatrixVirialGGA;
     rsmat_t Matrix(const robs_t* bs, const rvec_t& v, const rvec3vec_t& w) const override {return this->template MatrixVW<double>(bs, v, w);}
+    //! ∇δρ through the δ basis's transition gradient pair (\c BasisSet::Transition_GradOverlap3C), pair by pair as \c Sample.
+    std::array<cvec_t,3> SampleGradient(const TransitionDensity<dcmplx>& delta, const Spin& s) const override;
+    //! The value adjoint plus the gradient adjoint, on the same tables (\a q unused: the point route samples the Bloch-q function itself).
+    mat_t<dcmplx> Matrix(const cobs_t* bra, const cobs_t* ket, const cvec_t& v, const std::array<cvec_t,3>& W, const rvec3_t& q) const override;
     bool CanPullbackMatrixGGA(const robs_t* bs) const override {return this->template CanGGA<double>(bs);}
     Outcome<rvec3vec_t,AD::NoGradient> MakeMatrixPullbackGGA(const robs_t* bs, const rvec_t& v, const rvec3vec_t& w, const hmat_t<double>& D,
                                                              const Structure* st) const override

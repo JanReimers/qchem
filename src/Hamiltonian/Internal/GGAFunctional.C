@@ -49,6 +49,27 @@ struct GGAOutput
     rvec_t vsUU, vsUD, vsDD;       //!< \f$\partial e/\partial\sigma_{\uparrow\uparrow},\ \partial e/\partial\sigma_{\uparrow\downarrow},\ \partial e/\partial\sigma_{\downarrow\downarrow}\f$
 };
 
+//! \brief THE SECOND DERIVATIVES of a GGA (GGA stage 6, the response kernel), in libxc's polarized layout: \f$\partial^2e/\partial\rho\partial\rho\f$
+//! (\c rr: \f$\uparrow\uparrow,\uparrow\downarrow,\downarrow\downarrow\f$), \f$\partial^2e/\partial\rho_s\partial\sigma_c\f$ (\c rs, index \c RS(s,c): s = 0 up, 1 down;
+//! c = 0 \f$\sigma_{\uparrow\uparrow}\f$, 1 \f$\sigma_{\uparrow\downarrow}\f$, 2 \f$\sigma_{\downarrow\downarrow}\f$) and \f$\partial^2e/\partial\sigma_c\partial\sigma_{c'}\f$ (\c ss, index \c SS(c,c'), symmetric).
+//! A composite SUMS them, as \c GGAOutput.
+struct GGAKernel
+{
+    //! Zeroed, one entry per point of \a in: what an \c EvaluateKernel accumulates into.
+    explicit GGAKernel(const GGAInput& in)
+    {
+        for (auto& a : rr) a=rvec_t(in.size(),0.0);
+        for (auto& a : rs) a=rvec_t(in.size(),0.0);
+        for (auto& a : ss) a=rvec_t(in.size(),0.0);
+    }
+    static constexpr size_t RS(size_t s, size_t c) {return 3*s+c;}
+    static constexpr size_t SS(size_t c, size_t d) {return c<=d ? (c==0 ? d : c==1 ? 2+d : 5) : SS(d,c);}
+
+    rvec_t rr[3];   //!< v2rho2: uu, ud, dd
+    rvec_t rs[6];   //!< v2rhosigma, \c RS(s,c)
+    rvec_t ss[6];   //!< v2sigma2, \c SS(c,c'): uu_uu, uu_ud, uu_dd, ud_ud, ud_dd, dd_dd
+};
+
 //! \brief A GGA exchange-correlation functional: ONE face, the batch over a \c GGAInput (GGA design note §2, revised 2026-11-20).
 //!
 //! It is deliberately NOT an \c ExFunctional: that face's scalar \f$\rho\mapsto v\f$ cannot be answered without \f$\sigma\f$, and a
@@ -60,6 +81,8 @@ class GGAFunctional
 public:
     //! ADDS this functional's \f$e\f$, \f$v_\rho\f$, \f$v_\sigma\f$ to \a out (one entry per point of \a in), so a composite is a loop.
     virtual void Evaluate(const GGAInput& in, GGAOutput& out) const=0;
+    //! ADDS this functional's second derivatives (\c GGAKernel) to \a out: the response kernel's input (GGA stage 6).
+    virtual void EvaluateKernel(const GGAInput& in, GGAKernel& out) const=0;
     //! TRUE: what the factory asks (user, 2026-11-20: "the sampler should know (or be able to ask) Exc if σ are needed or not") to
     //! build the GGA term with a density-gradient sampler, which then builds and caches \f$\nabla\rho\f$ at \c RefreshForDensity.
     //! The TYPE already says it (an \c ExFunctional answers false); the query lets a factory or a report ask either face the same way.
@@ -86,6 +109,7 @@ public:
         if (itsParts.empty()) throw std::invalid_argument("CompositeGGAFunctional: a sum of no functionals is not a functional");
     }
     virtual void Evaluate(const GGAInput& in, GGAOutput& out) const {for (const auto& p : itsParts) p->Evaluate(in,out);}
+    virtual void EvaluateKernel(const GGAInput& in, GGAKernel& out) const {for (const auto& p : itsParts) p->EvaluateKernel(in,out);}
     virtual std::ostream& Write(std::ostream& os) const {for (const auto& p : itsParts) p->Write(os); return os;}
 
 private:
@@ -115,6 +139,17 @@ public:
             out.e  [g]+=itsW*mine.e  [g];
             out.vUp[g]+=itsW*mine.vUp[g];  out.vDn[g]+=itsW*mine.vDn[g];
             out.vsUU[g]+=itsW*mine.vsUU[g]; out.vsUD[g]+=itsW*mine.vsUD[g]; out.vsDD[g]+=itsW*mine.vsDD[g];
+        }
+    }
+    //! The same for the second derivatives (linear in the weight too).
+    virtual void EvaluateKernel(const GGAInput& in, GGAKernel& out) const
+    {
+        GGAKernel mine(in);
+        itsPart->EvaluateKernel(in, mine);
+        for (size_t g=0; g<in.size(); g++)
+        {
+            for (size_t i=0;i<3;i++) out.rr[i][g]+=itsW*mine.rr[i][g];
+            for (size_t i=0;i<6;i++) {out.rs[i][g]+=itsW*mine.rs[i][g]; out.ss[i][g]+=itsW*mine.ss[i][g];}
         }
     }
     virtual std::ostream& Write(std::ostream& os) const {os << itsW << " x "; return itsPart->Write(os);}

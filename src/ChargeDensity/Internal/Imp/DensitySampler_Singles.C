@@ -9,7 +9,8 @@
 // exactly what module-internal linkage is for -- they are visible to every unit of this module and to
 // nothing outside it.
 module;
-#include <algorithm>   // std::min (the threaded quadrature's output-column blocking)
+#include <algorithm>
+#include <array>   // std::min (the threaded quadrature's output-column blocking)
 #include <cassert>
 #include <cmath>       // std::abs (GroupResidualOf)
 #include <complex>
@@ -995,6 +996,57 @@ tSinglesGradientSampler<T,Base>::MakeMatrixVirialBlocksGGA(const SampledBlocksGG
     rmat3d_t V=*r;
     ProjectOntoA1(this->itsQuad, V);
     return Outcome<rmat3d_t,AD::NoGradient>::Ok(V);
+}
+
+// THE GGA RESPONSE'S SAMPLING (GGA stage 6): ∇δρ pair by pair through the δ basis's transition gradient pair, the 3N vector split into its
+// components; the {v, W} adjoint is the value pair's plus the gradient pair's, on the same tables.
+namespace {
+class DeltaTransitionGradProjector : public TransitionProjector
+{
+public:
+    DeltaTransitionGradProjector(const BasisSet::Transition_GradOverlap3C& f, size_t n) : itsF(f), itsN(n) {}
+    virtual cvec_t Forward(const cobs_t& bra, const cobs_t& ket, const mat_t<dcmplx>& dD, const rvec3_t&) const override
+    {
+        return itsF.TransitionGradForward(dynamic_cast<const BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>&>(bra),
+                                          dynamic_cast<const BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>&>(ket), dD);
+    }
+    virtual size_t NumCoefficients() const override {return 3*itsN;}
+private:
+    const BasisSet::Transition_GradOverlap3C& itsF;
+    size_t                                    itsN;
+};
+const BasisSet::Transition_GradOverlap3C& TransitionGradFace(const BasisSet::cFIT_SF_ABS& fit)
+{
+    auto* f=dynamic_cast<const BasisSet::Transition_GradOverlap3C*>(&fit);   // abstract -> abstract
+    if (!f) throw std::logic_error("SinglesGradientSampler: this point fit basis has no Transition_GradOverlap3C face (a GGA response needs it)");
+    return *f;
+}
+} // namespace
+
+std::array<cvec_t,3> SinglesGradientSampler::SampleGradient(const TransitionDensity<dcmplx>& delta, const Spin& s) const
+{
+    const auto* ch=delta.Channel(s);
+    if (!ch) throw std::logic_error("SinglesGradientSampler::SampleGradient: the transition density does not resolve this spin channel");
+    auto* p=dynamic_cast<const ProjectableTransition*>(ch);
+    if (!p) throw std::logic_error("SinglesGradientSampler::SampleGradient: this transition density cannot be projected pair by pair");
+    qchem::report::Timed timed("response: XC-mesh delta-grad-rho sampling");
+    const size_t n=NumPoints();
+    const cvec_t c=p->ProjectOnto(DeltaTransitionGradProjector(TransitionGradFace(*itsFit), n));
+    std::array<cvec_t,3> out;
+    for (size_t a=0; a<3; a++) out[a]=blazem::subvector(c, a*n, n);
+    return out;
+}
+
+mat_t<dcmplx> SinglesGradientSampler::Matrix(const cobs_t* bra, const cobs_t* ket, const cvec_t& v, const std::array<cvec_t,3>& W, const rvec3_t& q) const
+{
+    const size_t n=NumPoints();
+    if (v.size()!=n || W[0].size()!=n || W[1].size()!=n || W[2].size()!=n)
+        throw std::invalid_argument("SinglesGradientSampler::Matrix: v and the three components of W must be one entry per point");
+    cvec_t c(3*n);
+    for (size_t a=0; a<3; a++) blazem::subvector(c, a*n, n)=W[a];
+    const auto& b=dynamic_cast<const BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>&>(*bra);
+    const auto& k=dynamic_cast<const BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>&>(*ket);
+    return mat_t<dcmplx>(SinglesDensitySampler::Matrix(bra, ket, v, q)+TransitionGradFace(*itsFit).TransitionGradAdjoint(b, k, c));
 }
 
 template class DeltaGradientProjector<double>;

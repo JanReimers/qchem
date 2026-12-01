@@ -54,6 +54,31 @@ void Libxc_GGA::Evaluate(const GGAInput& in, GGAOutput& out) const
     }
 }
 
+// libxc's polarized second-derivative layout: v2rho2[3g+{uu,ud,dd}], v2rhosigma[6g+3s+c], v2sigma2[6g+{uu_uu,uu_ud,uu_dd,ud_ud,ud_dd,dd_dd}]
+// -- the GGAKernel layout, so the copy is index for index.
+void Libxc_GGA::EvaluateKernel(const GGAInput& in, GGAKernel& out) const
+{
+    if (!(itsPol.info->flags & XC_FLAGS_HAVE_FXC))
+        throw std::invalid_argument(std::string("Libxc_GGA: libxc has no second derivative (fxc) for ")+itsPol.info->name);
+    const size_t n=in.size();
+    if (n==0) return;
+    std::vector<double> rho(2*n), sigma(3*n), v2rr(3*n), v2rs(6*n), v2ss(6*n);
+    for (size_t g=0;g<n;++g)
+    {
+        rho[2*g  ]=in.up[g]>0.0 ? in.up[g] : 0.0;
+        rho[2*g+1]=in.dn[g]>0.0 ? in.dn[g] : 0.0;
+        sigma[3*g  ]=in.sigUU[g];
+        sigma[3*g+1]=in.sigUD[g];
+        sigma[3*g+2]=in.sigDD[g];
+    }
+    xc_gga_fxc(&itsPol, n, rho.data(), sigma.data(), v2rr.data(), v2rs.data(), v2ss.data());
+    for (size_t g=0;g<n;++g)
+    {
+        for (size_t i=0;i<3;i++) out.rr[i][g]+=v2rr[3*g+i];
+        for (size_t i=0;i<6;i++) {out.rs[i][g]+=v2rs[6*g+i]; out.ss[i][g]+=v2ss[6*g+i];}
+    }
+}
+
 std::ostream& Libxc_GGA::Write(std::ostream& os) const
 {
     return os << itsPol.info->name << " (libxc thresholds: density " << itsPol.dens_threshold << ", sigma " << itsPol.sigma_threshold << ")";

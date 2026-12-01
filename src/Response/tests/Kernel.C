@@ -452,6 +452,78 @@ TEST(ResponseKernel, GPW_Si_AnalyticEqualsFiniteDifference_UnPol) {PeriodicAnaly
 TEST(ResponseKernel, GPW_Si_AnalyticEqualsFiniteDifference_Pol)   {PeriodicAnalyticEqualsFD(SpinGroup::Polarized);}
 
 //=====================================================================================================
+//  GGA STAGE 6: THE PBE KERNEL (Hartree + the GGA f_xc with its gradient terms) against the same FD oracle, on a PBE Si at Γ on the
+//  free Becke δ route (the only one a GGA takes).  The state is the bounded SiState: the identity holds about ANY positive ρ0, and an
+//  unstated GGA mesh would make the pilot climb it (8-14 min a test, measured; this is ~1.5 min).  δD is the OCCUPIED-SUBSPACE rotation C_occ X C_occ† (X random Hermitian): its
+//  |δρ| ≤ ||X|| ρ0/2 point by point (Cauchy-Schwarz), so the displaced densities stay positive on the Becke mesh's far tail, where a
+//  random AO δD drives h·δρ past ρ0 and the FD saturates on libxc's ρ and σ guards (an ORACLE limit, the R2 note above).
+//=====================================================================================================
+namespace {
+// The bounded Si state the q != 0 Hermiticity gates use (defined with them, below).
+std::unique_ptr<SolidCalculation> SiState(ivec3_t kmesh, qcMesh::UnitCellKind xc, SpinGroup g, bool coarseBecke=false, bool pbe=false);
+
+//! Per block, C_occ X C_occ† with X random Hermitian (entries in ±\a amp) over the block's occupied orbitals.
+std::vector<GroundBlock<dcmplx>> OccupiedRotation(const WaveFunction::cWaveFunction& wf, std::mt19937& rng, double amp)
+{
+    std::uniform_real_distribution<double> u(-amp, amp);
+    std::vector<GroundBlock<dcmplx>> out;
+    for (const Irrep& ir : wf.GetQNs())
+    {
+        const auto* os=dynamic_cast<const Orbitals::TOrbitals<dcmplx>*>(wf.GetOrbitals(ir));
+        const auto* bs=dynamic_cast<const Hamiltonian::cobs_t*>(os->GetBasisSet());
+        std::vector<cvec_t> occ;
+        for (const auto* o : os->Iterate<Orbitals::TOrbital<dcmplx>>()) if (o->GetOccupation()>0.0) occ.push_back(o->GetCoeff());
+        const size_t n=bs->GetNumFunctions(), m=occ.size();
+        mat_t<dcmplx> X(m, m);
+        for (size_t a=0;a<m;a++) {X(a,a)=u(rng); for (size_t b=a+1;b<m;b++) {X(a,b)=dcmplx(u(rng),u(rng)); X(b,a)=std::conj(X(a,b));}}
+        chmat_t D(n);
+        for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++)
+        {
+            dcmplx s=0.0;
+            for (size_t a=0;a<m;a++) for (size_t b=0;b<m;b++) s+=occ[a][i]*X(a,b)*std::conj(occ[b][j]);
+            D(i,j)=s;
+        }
+        out.push_back({ir, bs, D});
+    }
+    return out;
+}
+
+void PBEAnalyticEqualsFD(SpinGroup g)
+{
+    auto calc=SiState(ivec3_t(1,1,1), qcMesh::UnitCellKind::Becke, g, false, true);
+    const auto& wf=ResponseFacadeTests::WF(*calc);
+    auto& H=ResponseFacadeTests::Ham(*calc);
+    const auto D0=GroundDensity(wf);
+    std::mt19937 rng(20261130);
+    const auto dD=OccupiedRotation(wf, rng, 0.05);
+    const auto D0cd=wf.GetChargeDensity();
+    auto analytic=H.MakeResponseKernel(&calc->Basis(), D0cd.get());
+    auto delta=ChargeDensity::AO_TransitionDensity_Factory<dcmplx>(AsTransition(dD), std::make_shared<Symmetry::Invariant>());
+    auto A=analytic->InducedFock(*delta);
+    // The FD step: the oracle's Fock build carries small FIXED jumps (its D-aware screens switch as D moves), so its error goes as
+    // jump/h and a SMALL step is the bad one.  Measured on this state (2026-11-30), max|analytic-FD|/max|FD| at h = 4e-3, 1.6e-2,
+    // 3.2e-2, 6.4e-2, 1.28e-1: polarized 2.1e-5, 1.6e-5, 1.9e-6, 5.9e-7, 6.4e-7 (↓; ↑ alike); on the converged PBE state the
+    // unpolarized gap went as 1/h from 1.25e-4 (4.2e-4) to 8e-3 (7.6e-6).  So h = 6.4e-2 (h*amp 3.2e-3) sits on the floor, where the
+    // O(h^4) truncation has not yet set in (there: unpolarized 2.9e-6, polarized 5.9e-7 / 6.7e-7).  An ORACLE setting; the gate is the LDA kernel's.
+    FD_ResponseKernel<dcmplx> fd(H, &calc->Basis(), D0, 6.4e-2);
+    auto F=fd.InducedFock(*delta);
+    for (const auto& b : dD)
+    {
+        const mat_t<dcmplx> a=A->Matrix(b.irrep, b.irrep), f=F->Matrix(b.irrep, b.irrep);
+        double diff=0, scale=0;
+        for (size_t i=0;i<f.rows();i++)
+            for (size_t j=0;j<f.columns();j++) {diff=std::max(diff, std::abs(a(i,j)-f(i,j))); scale=std::max(scale, std::abs(f(i,j)));}
+        std::cout << "[GGA6 kernel] " << b.irrep << "  max|FD| " << scale << "  max|analytic-FD| " << diff << "  rel " << diff/scale << std::endl;
+        EXPECT_GT(scale, 1e-3) << b.irrep;
+        EXPECT_LT(diff/scale, 1e-5) << b.irrep << ": analytic Hartree + PBE kernel vs finite difference";
+    }
+}
+} // namespace
+
+TEST(ResponseKernel, GPW_Si_PBE_AnalyticEqualsFiniteDifference_UnPol) {PBEAnalyticEqualsFD(SpinGroup::UnPolarized);}
+TEST(ResponseKernel, GPW_Si_PBE_AnalyticEqualsFiniteDifference_Pol)   {PBEAnalyticEqualsFD(SpinGroup::Polarized);}
+
+//=====================================================================================================
 //  THE KERNEL IS LINEAR -- at every SCALE of δD (LinearResponsePlan §3e open item).  GMRES assumes a fixed linear
 //  map, and on NiO its recurrence estimate ran 100x below the TRUE residual.  Suspect: a screen with an ABSOLUTE
 //  tolerance (the D-aware collocation screen), which a Krylov solve probes with unit-norm vectors of tiny
@@ -857,7 +929,7 @@ TEST(ResponsePolarizability, GPW_Si_k211_U2_FrozenChi_eqFiniteDifferenceLRT_Long
 //  what then checks the VALUES.)
 //=====================================================================================================
 namespace {
-std::unique_ptr<SolidCalculation> SiState(ivec3_t kmesh, qcMesh::UnitCellKind xc, SpinGroup g, bool coarseBecke=false)
+std::unique_ptr<SolidCalculation> SiState(ivec3_t kmesh, qcMesh::UnitCellKind xc, SpinGroup g, bool coarseBecke, bool pbe)
 {
     FCCUnitCell cell(10.26);
     cell.AddAtom(14, {0,0,0});
@@ -873,6 +945,7 @@ std::unique_ptr<SolidCalculation> SiState(ivec3_t kmesh, qcMesh::UnitCellKind xc
     // The pre-2026-11-01 bare-Becke mesh (30, 1.0, Lebedev 5), stated: the Fock thread identity holds bit for bit only there -- on the
     // calibrated BeckeXCParams() mesh 21 of 1728 near-zero elements differ at 5e-30 (an order-dependent sum, doc/OpenWork.md §3).
     if (coarseBecke) { SolidXCMesh(o).nRadial=30; SolidXCMesh(o).mhl_alpha=1.0; SolidXCMesh(o).angularDegree=5; }
+    if (pbe) {o.model=Hamiltonian::Model::PBE; o.pp=std::string("gth-pbe-valence");}   // GGA stage 6: the GGA kernel (Becke only)
     qchem::BoundedSCF bounded("the kernel identities (Hermiticity, linearity, thread identity) hold about ANY positive rho0: "
                               "12 iterations only supply one");
     o.scf=par;
@@ -881,9 +954,9 @@ std::unique_ptr<SolidCalculation> SiState(ivec3_t kmesh, qcMesh::UnitCellKind xc
     return calc;
 }
 
-void KernelIsHermitianAtNonTrimQ(qcMesh::UnitCellKind xc, SpinGroup g)
+void KernelIsHermitianAtNonTrimQ(qcMesh::UnitCellKind xc, SpinGroup g, bool pbe=false)
 {
-    auto calc=SiState(ivec3_t(3,1,1), xc, g);
+    auto calc=SiState(ivec3_t(3,1,1), xc, g, false, pbe);
     const auto& wf=ResponseFacadeTests::WF(*calc);
     auto& H=ResponseFacadeTests::Ham(*calc);
     const auto D0cd=wf.GetChargeDensity();
@@ -1278,6 +1351,9 @@ TEST(ResponseQStars, SiQ222FoldsIntoThreeStars)
 TEST(ResponseKernel, GPW_Si_k311_q13_KernelIsHermitian_Raster_UnPol) {KernelIsHermitianAtNonTrimQ(qcMesh::UnitCellKind::Uniform, SpinGroup::UnPolarized);}
 TEST(ResponseKernel, GPW_Si_k311_q13_KernelIsHermitian_Raster_Pol)   {KernelIsHermitianAtNonTrimQ(qcMesh::UnitCellKind::Uniform, SpinGroup::Polarized);}
 TEST(ResponseKernel, GPW_Si_k311_q13_KernelIsHermitian_Becke_UnPol)  {KernelIsHermitianAtNonTrimQ(qcMesh::UnitCellKind::Becke,   SpinGroup::UnPolarized);}
+// GGA stage 6: the PBE kernel's gradient terms (the transition gradient pair and the σ blocks of f_xc) keep it Hermitian at q != 0.
+TEST(ResponseKernel, GPW_Si_k311_q13_PBE_KernelIsHermitian_Becke_UnPol) {KernelIsHermitianAtNonTrimQ(qcMesh::UnitCellKind::Becke, SpinGroup::UnPolarized, true);}
+TEST(ResponseKernel, GPW_Si_k311_q13_PBE_KernelIsHermitian_Becke_Pol)   {KernelIsHermitianAtNonTrimQ(qcMesh::UnitCellKind::Becke, SpinGroup::Polarized,   true);}
 
 //! §3d FINDING 5, CLOSED (R3 step 3): an IMPOSED Γ run on the uniform raster -- the T3 stream fold and the raster
 //! star-average both armed -- gives the FREE run's chi.  Before step 3 the transition density rode the ground-state
