@@ -1,0 +1,179 @@
+{
+ "_doc": [
+  "THE BALL-RASTER FIXED-D GATE (lane B 2026-11-30; doc/OpenWork.md \u00a73 \"the Becke route's density-raster miss\"): beta-MnO2 A1AFM, U = 0,",
+  "dense-d basis p5f3_dD (S's smallest eigenvalue 6.75e-7), Becke XC, cutoffFactor 2, EVERY raster the ball's own (x 0): the grids the eps-1e-6",
+  "Becke pilot settled on (2026-11-29, 84 uHa above six eps-1e-6 routes).  Restores the VENDORED converged state MnO2_beta_A1AFM_dD_U0.h5",
+  "(produced on the Becke mesh (80, GL41) with the density raster raised, x(8.52, 8.07, 33.1): E -93.4407483044, one of the six routes) and",
+  "audits its Hamiltonian at that D against raised rasters -- no SCF.  The Becke mesh is the cheap (40, L29): the claim is raster against raster",
+  "on one mesh, and the L41 site-adapted rule costs 300 s of setup."
+ ],
+ "structure": "MnO2_beta_A1AFM",
+ "schema": 2,
+ "multiplicity": 1,
+ "spin": "Polarized",
+ "seed": "IonicSAD",
+ "ortho": "CholeskyPivoted",
+ "orthoTol": 1e-07,
+ "imposeSymmetry": true,
+ "spins": [
+  1,
+  -1,
+  0,
+  0,
+  0,
+  0
+ ],
+ "kmesh": [
+  1,
+  1,
+  1
+ ],
+ "basis": {
+  "data": "VALENCE_LOWQ_VA",
+  "file": "MnO2_p5f3_dD.bsd",
+  "angular": "spherical",
+  "autoTrim": false
+ },
+ "solid": {
+  "hubbard": [
+   {
+    "site": 0,
+    "l": 2,
+    "U_eV": 0.0,
+    "orthoAtomic": true,
+    "projector": "pseudoAtomic"
+   },
+   {
+    "site": 1,
+    "l": 2,
+    "U_eV": 0.0,
+    "orthoAtomic": true,
+    "projector": "pseudoAtomic"
+   },
+   {
+    "site": 0,
+    "l": 0,
+    "U_eV": 0.0,
+    "orthoAtomic": true,
+    "projector": "pseudoAtomic"
+   },
+   {
+    "site": 1,
+    "l": 0,
+    "U_eV": 0.0,
+    "orthoAtomic": true,
+    "projector": "pseudoAtomic"
+   },
+   {
+    "site": 2,
+    "l": 0,
+    "U_eV": 0.0,
+    "orthoAtomic": true,
+    "projector": "pseudoAtomic"
+   },
+   {
+    "site": 2,
+    "l": 1,
+    "U_eV": 0.0,
+    "orthoAtomic": true,
+    "Uirrep_eV": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "projector": "pseudoAtomic"
+   },
+   {
+    "site": 3,
+    "l": 0,
+    "U_eV": 0.0,
+    "orthoAtomic": true,
+    "projector": "pseudoAtomic"
+   },
+   {
+    "site": 3,
+    "l": 1,
+    "U_eV": 0.0,
+    "orthoAtomic": true,
+    "Uirrep_eV": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "projector": "pseudoAtomic"
+   },
+   {
+    "site": 4,
+    "l": 0,
+    "U_eV": 0.0,
+    "orthoAtomic": true,
+    "projector": "pseudoAtomic"
+   },
+   {
+    "site": 4,
+    "l": 1,
+    "U_eV": 0.0,
+    "orthoAtomic": true,
+    "Uirrep_eV": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "projector": "pseudoAtomic"
+   },
+   {
+    "site": 5,
+    "l": 0,
+    "U_eV": 0.0,
+    "orthoAtomic": true,
+    "projector": "pseudoAtomic"
+   },
+   {
+    "site": 5,
+    "l": 1,
+    "U_eV": 0.0,
+    "orthoAtomic": true,
+    "Uirrep_eV": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "projector": "pseudoAtomic"
+   }
+  ],
+  "cutoffFactor": 2.0,
+  "tolerances": {
+   "rasterX": 0.0,
+   "vlocRasterX": 0.0,
+   "xcRasterX": 0.0,
+   "vlocEps": 1e-07
+  }
+ },
+ "postSCF": [],
+ "schedule": [
+  {
+   "accelerator": "Null",
+   "scf": {
+    "NMaxIter": 1,
+    "minDeltaRhoPerElectron": 3e-05,
+    "pulayDepth": 8,
+    "kerkerG0": 1.0,
+    "startingRelaxRo": 0.45,
+    "useMOM": false,
+    "smearingkT": 0.001,
+    "pulayStart": 5
+   }
+  }
+ ],
+ "accuracy": 0,
+ "xc": {
+  "mesh": {
+   "cellKind": "Becke",
+   "nRadial": 40,
+   "angularDegree": 29
+  }
+ },
+ "state": {
+  "restartFrom": "MnO2_beta_A1AFM_dD_U0.h5"
+ }
+}

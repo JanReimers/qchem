@@ -403,10 +403,15 @@ public:
     //! cancels and never carries a verdict alone; and not ΔE term by term (Hartree and XC are not linear in D).
     //! \c sNormDH = the largest channel's S-metric norm ‖V†ΔHV‖_F in the run's orthonormal frame (= sqrt(Tr(S⁻¹ΔH S⁻¹ΔH)) when VV† = S⁻¹, the
     //! dual of \c tDensityMatrixDistance's), which bounds the trace: |Tr(D ΔH)| ≤ sqrt(Σf²)·sNormDH.  Report only: no gate reads either yet.
+    //! \c fdΔ = THE STATIONARITY READING (lane B 2026-11-30, doc/OpenWork.md §3 "the Becke route's density-raster miss"): the largest
+    //! channel's ‖[ΔH', D']‖_F in the run's orthonormal frame -- the SCF's own [F,D] measure (\c OrbitalGradient, Frobenius, worst block)
+    //! applied to the term's difference.  At a D the run converged, [F_run, D] ≈ 0, so this is what the REFERENCE's [F,D] reads there: how far
+    //! the D is from stationary on the reference.  It sees what |ΔE| cannot: a matrix error on functions D barely populates, which the SCF
+    //! is free to exploit (β-MnO₂ dense-d on the ball's rasters: ΔE 1e-6 at the right D, this 1.8e-1, the SCF 84 uHa off).
     struct GridAuditTerm
     {
         std::string label, entries; double maxAbsΔH=0.0, ΔE=0.0, E=0.0, x=0.0, bound=0.0, eta=0.0; std::string etaOn;
-        std::vector<double> trDdH; double sNormDH=0.0; GridAuditElement maxElement;
+        std::vector<double> trDdH; double sNormDH=0.0, fdΔ=0.0; GridAuditElement maxElement;
     };
     struct GridAuditVerdict { std::string audit, status; double alias=0.0; };   //!< one grids.audit* entry (audit = its key)
     struct GridAuditResult
@@ -415,10 +420,21 @@ public:
         std::vector<GridAuditVerdict> runVerdicts, referenceVerdicts;   //!< each side's own grid-audit verdicts
         std::vector<GridAuditTerm> terms;      //!< every term, in the Hamiltonian's order (analytic terms read 0)
         double maxAbsΔH=0.0, ΔE=0.0;           //!< the whole Hamiltonian's (ΔE = E_run - E_reference)
+        double fdΔ=0.0;                        //!< the whole Hamiltonian's stationarity reading (\c GridAuditTerm::fdΔ of ΣΔH)
     };
     static constexpr double kReferenceMargin=8.0;   //!< EMPIRICAL: the audit's default x_ref - x_run, chosen for the tail ratio \c GridAudit derives
     static constexpr int    kPilotRounds=4;         //!< the pilot's cap on audit + re-convergence rounds (\c CalibrateRasters)
     Outcome<GridAuditResult, ResourceRefusal> GridAudit(double referenceMargin = kReferenceMargin) const;
+    //! \brief THE RASTER PILOT'S VERDICT on one raster term (V_long, Hartree) of an audit at a D: what it demands of the term's raster.
+    //! \c need = the raster exponent x it demands (0 = the term meets both conditions at \a xRun, its delivered x):
+    //!   - the ENERGY (or, \a onH, the matrix element) against \a target, through the rigorous shape (\c GridAccuracy::MeasuredDemand);
+    //!   - STATIONARITY (lane B 2026-11-30, controller design): the term's \c fdΔ against the stage's own [F,D] gate \a minFD; an unstationary
+    //!     term demands the conditioning bound \a xConditioning = ln(1/lambda_min(S)) (the alias e^-x no larger than the frame's
+    //!     amplification), or one rung (\c kQuotientRasterRung) above \a xRun once it is past that.
+    //! Public so a fixed-D gate asks the pilot's own question (GPW_MnO2 ..._PilotSeesTheBallRasterMissAtFixedD).
+    struct RasterTermVerdict { double need=0.0; bool energyOver=false, unstationary=false; };
+    static RasterTermVerdict JudgeRasterTerm(const GridAuditTerm& T, double xRun, double target, bool onH, const std::optional<double>& minFD,
+                                             double xConditioning);
     //! \brief THE XC SAMPLER'S INTERPOLATION AUDIT (controller design 2026-11-26, from the user: "we need somehow independently measure
     //! that interpolation on its own merits ... We still need to pump it through Vxc to get an epsilon comparison"; pins 28 + 31).
     //!
