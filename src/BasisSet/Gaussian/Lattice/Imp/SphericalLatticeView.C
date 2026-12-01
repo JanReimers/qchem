@@ -280,6 +280,26 @@ public:
                 Phi(q,s)=a;
             }
     }
+    //! Its gradient, the same way: the inner Cartesian sum, then T once per POINT over T's nonzeros (the pointwise \c Gradient above
+    //! transforms once per image, through every entry of T).
+    virtual void BlochPointGradients(const rvec3vec_t& pts, const cellphase_t& phase, const UnitCell& A,
+                                     std::array<mat_t<dcmplx>,3>& G) const override
+    {
+        std::array<mat_t<dcmplx>,3> C;                    // the inner CARTESIAN Bloch gradient tables
+        itsLat->BlochPointGradients(pts,phase,A,C);
+        const size_t npts=C[0].rows(), nS=itsT.columns();
+        for (size_t a=0;a<3;a++)
+        {
+            G[a]=mat_t<dcmplx>(npts,nS,dcmplx(0.0));
+            for (size_t q=0;q<npts;q++)
+                for (size_t s=0;s<nS;s++)
+                {
+                    dcmplx v(0.0);
+                    for (const auto& [c,t] : itsTnz[s]) v+=t*C[a](q,c);
+                    G[a](q,s)=v;
+                }
+        }
+    }
     //! The inner CARTESIAN images with my sparse transform on top, applied after the phase sum exactly as \c BlochPointValues
     //! above applies it -- so the record's Bloch rows equal that table bit for bit.
     virtual BasisSet::PointImages MakePointImages(const rvec3vec_t& pts, const UnitCell& A) const override

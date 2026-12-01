@@ -2541,6 +2541,92 @@ TEST(GPW, TransitionGradPair_ExactAdjointAndQ0Reduction)
     EXPECT_LT(dh, 1e-12*sh) << "q = 0 transition gradient gather != the ground-state gradient gather";
 }
 
+// THE POINT-SET GRADIENT (lane S 2026-12-01, OpenWork "GGA XC-mesh cost" item 1): the GGA ∇Φ tables are built from the basis's point-SET
+// gradient (VectorFunction::Gradients -> GPW_Evaluator::EvalGradientMany -> LatticeCollocation::BlochPointGradients), which sums the Φ
+// table's own images and reach screens, and a spherical view transforms once per point.  Gates, at a non-TRIM k and on a real TRIM block:
+//  (1) it is the pointwise Gradient (the former route) to the reach screen's tail;
+//  (2) it is the derivative of the point-set Φ the run uses (central FD of op(rs), Richardson);
+//  (3) the real block narrows exactly.
+// Both routes' timings print (the item's timing line).
+namespace
+{
+template <class T> double MaxAbs(const mat_t<T>& m) {double x=0; for (size_t i=0;i<m.rows();i++) for (size_t j=0;j<m.columns();j++) x=std::max(x, std::abs(m(i,j))); return x;}
+
+template <class T> void PointSetGradientGate(const char* what, const BasisSet::Orbital_1E_IBS<T>& bs, const rvec3vec_t& pts)
+{
+    const size_t n=bs.GetNumFunctions(), np=pts.size();
+    auto tv=std::chrono::steady_clock::now();
+    const mat_t<T> Phi=bs(pts);                                  // the Φ build's own call: the target's yardstick (∇Φ ≤ 4x it)
+    auto t0=std::chrono::steady_clock::now();
+    const std::array<mat_t<T>,3> G=bs.Gradients(pts);
+    auto t1=std::chrono::steady_clock::now();
+    std::array<mat_t<T>,3> P{mat_t<T>(np,n), mat_t<T>(np,n), mat_t<T>(np,n)};
+    for (size_t q=0;q<np;q++)
+    {
+        const vec3vec_t<T> g=bs.Gradient(pts[q]);
+        for (size_t i=0;i<n;i++) {P[0](q,i)=g[i].x; P[1](q,i)=g[i].y; P[2](q,i)=g[i].z;}
+    }
+    auto t2=std::chrono::steady_clock::now();
+    const double tSet=std::chrono::duration<double>(t1-t0).count(), tPt=std::chrono::duration<double>(t2-t1).count();
+    const double tPhi=std::chrono::duration<double>(t0-tv).count();
+    double d1=0, sc=0;
+    for (size_t a=0;a<3;a++) {d1=std::max(d1, MaxAbs(mat_t<T>(G[a]-P[a]))); sc=std::max(sc, MaxAbs(P[a]));}
+    // (2) Richardson central FD of the point-set Φ (the screen the run's Φ uses): D(h) = [Φ(r+h) - Φ(r-h)]/2h, (4 D(h/2) - D(h))/3.
+    const double h=2e-3;
+    double d2=0;
+    for (size_t a=0;a<3;a++)
+    {
+        auto shifted=[&](double s){rvec3vec_t r=pts; for (auto& x : r) {if (a==0) x.x+=s; else if (a==1) x.y+=s; else x.z+=s;} return bs(r);};
+        const mat_t<T> Dh =(shifted( h  )-shifted(-h  ))/(2*h);
+        const mat_t<T> Dh2=(shifted( h/2)-shifted(-h/2))/h;
+        const mat_t<T> R=(4.0*Dh2-Dh)/3.0;
+        d2=std::max(d2, MaxAbs(mat_t<T>(G[a]-R)));
+    }
+    std::cout << "[GradPhi] " << what << ": " << np << " pts x " << n << " fns  point-set " << tSet << " s, pointwise " << tPt << " s ("
+              << tPt/std::max(tSet,1e-9) << "x); Phi " << tPhi << " s, grad/Phi " << tSet/std::max(tPhi,1e-9) << "  max|set-pointwise| " << d1/sc << "  max|set-FD| " << d2/sc << "  (relative to max|grad| " << sc << ")" << std::endl;
+    EXPECT_LT(d1, 1e-8*sc) << what << ": the point-set gradient is not the pointwise one beyond the reach screen's tail";
+    EXPECT_LT(d2, 1e-6*sc) << what << ": the point-set gradient is not the derivative of the point-set values";
+}
+}
+
+TEST(GPW, PointSetGradientIsThePointwiseOneAndTheDerivativeOfPhi)
+{
+    using BasisSet::Gaussian::tGPW_IBS;
+    {   // Si, SIPP Cartesian, a non-TRIM k (1/3,0,0) and the real Γ block
+        FCCUnitCell cell(10.26);
+        cell.AddAtom(14,{0,0,0});
+        cell.AddAtom(14,{0.25,0.25,0.25});
+        std::shared_ptr<const Real_BS> mol=MakeBasis(cell);
+        qcMesh::MeshParams mp;
+        const rvec3vec_t pts=MakeMeshMaker(cell)->Make(mp, qcMesh::NoSymmetry()).GetMesh()->Points();
+        rvec3vec_t sub(std::min<size_t>(pts.size(), 4000));
+        for (size_t q=0;q<sub.size();q++) sub[q]=pts[q];
+        GPW_IBS cx(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(3,1,1), ivec3_t(1,0,0), mol, 0.0);
+        PointSetGradientGate<dcmplx>("Si SIPP Cartesian k=(1/3,0,0)", cx, sub);
+        tGPW_IBS<double>  re(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(1,1,1), ivec3_t(0,0,0), mol, 0.0);
+        tGPW_IBS<dcmplx>  rc(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(1,1,1), ivec3_t(0,0,0), mol, 0.0);
+        PointSetGradientGate<double>("Si SIPP Cartesian Γ real block", re, sub);
+        const auto Gr=re.Gradients(sub);
+        const auto Gc=rc.Gradients(sub);
+        for (size_t a=0;a<3;a++) for (size_t q=0;q<sub.size();q++) for (size_t i=0;i<Gr[a].columns();i++)
+            ASSERT_EQ(Gr[a](q,i), std::real(Gc[a](q,i))) << "(3) the real TRIM block's gradient must narrow the complex one exactly";
+    }
+    {   // Mn, VALENCE_LOWQ_SR through the SPHERICAL view (d shells: the transform is not the identity), k=(1/4,0,0)
+        const double a=8.40;
+        FCCUnitCell cell(a);
+        cell.AddAtom(25, {0,0,0});
+        std::shared_ptr<const Real_BS> cart(BasisSet::Gaussian::Factory(BasisSetData::VALENCE_LOWQ_SR, &cell,
+                                            BasisSet::Gaussian::Engine::MnD, BasisSet::Gaussian::Angular::Cartesian));
+        auto view=BasisSet::Gaussian::PG_Spherical::MakeSphericalLatticeView(cart);
+        qcMesh::MeshParams mp;
+        const rvec3vec_t pts=MakeMeshMaker(cell)->Make(mp, qcMesh::NoSymmetry()).GetMesh()->Points();
+        rvec3vec_t sub(std::min<size_t>(pts.size(), 4000));
+        for (size_t q=0;q<sub.size();q++) sub[q]=pts[q];
+        GPW_IBS gpw(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(4,4,4), ivec3_t(1,0,0), view, 0.0);
+        PointSetGradientGate<dcmplx>("Mn VALENCE_LOWQ_SR spherical k=(1/4,0,0)", gpw, sub);
+    }
+}
+
 //------------------------------------------------------------------------------------------------------------
 // THE TIGHT-PRIMITIVE V_long ORACLE (2026-10-25, OpenWork §3 "GPW local-PP matrix elements wrong for a tight
 // primitive").  beta-MnO2 + ONE Mn d at alpha = 76.7 collapsed the SCF to Eloc = -8764 Ha.  Mn q7's GTH local is a

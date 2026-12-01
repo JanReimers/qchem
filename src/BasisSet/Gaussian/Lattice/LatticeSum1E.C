@@ -279,6 +279,12 @@ public:
     //! ~1e-16 of summing before transforming instead of after.
     virtual void BlochPointValues(const rvec3vec_t& pts, const cellphase_t& phase, const UnitCell& A,
                                   mat_t<dcmplx>& Phi) const = 0;
+    //! \brief ITS GRADIENT, beside it (lane S 2026-12-01; the "derivative beside" ruling of 2026-11-08): \f$G_a(q,i)=\sum_R
+    //! \mathrm{phase}_R\,\partial_a\chi_i(r_q-R)\f$ over EXACTLY the images and per-function reach screens \c BlochPointValues sums, in its
+    //! point-outer / offset-inner order, so \f$\nabla\Phi\f$ is the derivative of the \f$\Phi\f$ the run uses (a function the value screen
+    //! drops at a point carries no gradient there either).  CLIENT: the δ fit's GGA \f$\nabla\Phi\f$ tables (\c DeltaFit_IBS).
+    virtual void BlochPointGradients(const rvec3vec_t& pts, const cellphase_t& phase, const UnitCell& A,
+                                     std::array<mat_t<dcmplx>,3>& G) const = 0;
     //! \brief The SAME sum before the phases: every nonzero image value \f$\chi_i(r_q-R)\f$ that \c BlochPointValues adds, in its
     //! order, so \c PointImages::Bloch at the phases of any k reproduces \c BlochPointValues at that k BIT FOR BIT.  k-independent:
     //! one record serves every k-block over this basis (the shared δ-fit \f$\Phi\f$, lane S 2026-11-19).

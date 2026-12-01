@@ -335,6 +335,49 @@ void Orbital_IBS::BlochPointValues(const rvec3vec_t& pts, const cellphase_t& pha
     return im;
 }
 
+// THE GRADIENT TABLES beside BlochPointValues (LatticeCollocation::BlochPointGradients; lane S 2026-12-01).  MakePointImages' images and
+// bounding-sphere screen, operator()'s per-function reach screen, point-outer / offset-inner: so a function the value table drops at a point
+// carries no gradient there, and ∇Φ is the derivative of the Φ the run uses.  The pointwise route (GPW_Evaluator::EvalGradient) asked every
+// function of every image for its Enzyme gradient and, through a spherical view, transformed per IMAGE: ~19x the Φ build on LiCoO₂.
+void Orbital_IBS::BlochPointGradients(const rvec3vec_t& pts, const cellphase_t& phase, const UnitCell& A,
+                                      std::array<mat_t<dcmplx>,3>& G) const
+{
+    const size_t n=GetNumFunctions(), npts=pts.size();
+    for (auto& g : G) g=mat_t<dcmplx>(npts, n, dcmplx(0.0));
+    if (npts==0) return;
+    const double maxReach=sqrt(-log(1e-10)/MinExponent());          // MakePointImages' enumeration, verbatim
+    const rvec3_t ctr=A.ToCartesian(rvec3_t(0.5,0.5,0.5));
+    double cellRad=0.0;
+    for (int cx=0;cx<=1;cx++) for (int cy=0;cy<=1;cy++) for (int cz=0;cz<=1;cz++)
+        cellRad=std::max(cellRad, norm(A.ToCartesian(rvec3_t(double(cx),double(cy),double(cz)))-ctr));
+    const double Rcut=std::max(2.0*maxReach+2.0*A.GetMaximumCellEdge(), maxReach+2.0*cellRad);
+    const double rr  =cellRad+maxReach;
+    const std::vector<ivec3_t> offs=LatticePointsInSphere(A, Rcut);
+    std::vector<rvec3_t> Rc(offs.size());
+    std::vector<dcmplx>  ph(offs.size());
+    for (size_t k=0;k<offs.size();k++)
+    {
+        Rc[k]=A.ToCartesian(rvec3_t(double(offs[k].x),double(offs[k].y),double(offs[k].z)));
+        ph[k]=phase(offs[k]);
+    }
+    const rvec_t& reach=Reaches();
+    for (size_t q=0;q<npts;q++)
+        for (size_t k=0;k<Rc.size();k++)
+        {
+            const rvec3_t d=pts[q]-Rc[k]-ctr;
+            if (d.x*d.x+d.y*d.y+d.z*d.z > rr*rr) continue;          // image cannot reach this point
+            const rvec3_t r=pts[q]-Rc[k];
+            for (size_t i=0;i<n;i++)
+            {
+                const GaussianRF& rf=*radials[i];
+                const rvec3_t dr=r-rf.GetCenter();
+                if (dr.x*dr.x+dr.y*dr.y+dr.z*dr.z > reach[i]*reach[i]) continue;   // operator()'s screen: 0 beyond it, as the value
+                const rvec3_t g=ns[i]*rf.Gradient(pols[i], r);       // Enzyme's, as IrrepBasisSet::Gradient
+                G[0](q,i)+=ph[k]*g.x; G[1](q,i)+=ph[k]*g.y; G[2](q,i)+=ph[k]*g.z;
+            }
+        }
+}
+
 // THE DERIVATIVE of a point-set quadrature over BlochPointValues (LatticeCollocation::BlochPointPullback; lane B 2026-11-19).  Per point q,
 // E_q = c_q Re Σ_ij D_ji conj(Φ_qi) Φ_qj, so dE_q = 2 c_q Re Σ_i z_qi dΦ_qi with z_qi = Σ_j D_ij conj(Φ_qj).  Φ_qi = Σ_k phase_k χ_i(r_q - R_k)
 // (BlochPointValues: the same images, bounding-sphere screen and per-function reach), and dΦ_qi/d(centre) = -phase_k ∇χ_i(d), d = r_q - C:

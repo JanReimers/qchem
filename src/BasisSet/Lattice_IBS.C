@@ -147,6 +147,17 @@ public:
             return this->VectorFunction<T>::operator()(rs);
     }
     virtual vec3vec_t<T> Gradient  (const rvec3_t& r) const override {return ToScalar<T>(Cast().EvalGradient(r));}
+    //! Batch gradient: the evaluator's point-SET sum where it has one (GPW), as the batch \c op() above; else the pointwise default.
+    virtual std::array<mat_t<T>,3> Gradients(const rvec3vec_t& rs) const override
+    {
+        if constexpr (requires (const E& e) { e.EvalGradientMany(rs); })
+        {
+            std::array<mat_t<dcmplx>,3> C=Cast().EvalGradientMany(rs);
+            return {ToScalar<T>(C[0]), ToScalar<T>(C[1]), ToScalar<T>(C[2])};
+        }
+        else
+            return this->VectorFunction<T>::Gradients(rs);
+    }
 protected:
     const E& Cast() const {return dynamic_cast<const E&>(*this);}
 };

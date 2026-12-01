@@ -101,6 +101,9 @@ public:
     //! running it here, which is what lets a TRANSFORMED basis apply its transform once per POINT rather
     //! than once per image -- impossible from this side, which holds an abstract basis (OpenWork Step 3).
     mat_t<dcmplx> EvalMany(const rvec3vec_t& pts) const;
+    //! \brief \c EvalGradient on a POINT SET, one (npts x n) table per direction: \c EvalMany's twin, delegating to
+    //! \c LatticeCollocation::BlochPointGradients (the images and reach screens of the \f$\Phi\f$ table; a view transforms once per point).
+    std::array<mat_t<dcmplx>,3> EvalGradientMany(const rvec3vec_t& pts) const;
     //! \name THE SHARED-Φ FACE's engine side (\c BasisSet::BlochImageSource, lane S 2026-11-19): \c EvalMany's image sum split at the phase.
     //! The images are the molecular block's (k-independent, so every k-block over it shares one record); the phases are mine.
     //!@{

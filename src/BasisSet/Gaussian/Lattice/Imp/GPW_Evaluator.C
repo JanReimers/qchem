@@ -1166,6 +1166,24 @@ mat_t<dcmplx> GPW_Evaluator::EvalMany(const rvec3vec_t& pts) const
     return Phi;
 }
 
+// The gradient on a POINT SET: EvalMany's twin (the GGA ∇Φ tables, lane S 2026-12-01).
+std::array<mat_t<dcmplx>,3> GPW_Evaluator::EvalGradientMany(const rvec3vec_t& pts) const
+{
+    std::array<mat_t<dcmplx>,3> G;
+    if (itsHomeOnly)     // molecule-in-a-box: image-free, the raw home orbital's gradient widened (as EvalMany)
+    {
+        for (auto& g : G) g=mat_t<dcmplx>(pts.size(), itsN);
+        for (size_t q=0;q<pts.size();q++)
+        {
+            const rvec3vec_t gq=itsOrb->Gradient(pts[q]);
+            for (size_t i=0;i<itsN;i++) {G[0](q,i)=gq[i].x; G[1](q,i)=gq[i].y; G[2](q,i)=gq[i].z;}
+        }
+        return G;
+    }
+    itsLat->BlochPointGradients(pts, CellPhase(), itsCell, G);
+    return G;
+}
+
 // The shared-Φ face's engine side: EvalMany's image sum split at the phase (the molecular seam's own record, so Bloch(ImagePhases) is
 // EvalMany bit for bit).  Home-only has no images: the caller asks CanMakePointImages first and keeps a dense table.
 const InstanceToken& GPW_Evaluator::ImageSource() const {return itsOrb->Instance();}
