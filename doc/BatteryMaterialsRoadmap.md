@@ -4,6 +4,8 @@ The connective tissue above the individual plans ([[doc/SCFSeedingPlan]],
 [[doc/MolecularPseudopotentialPlan]], [[doc/GaussianPlaneWavePlan]]). North-star:
 Li/Na cathode voltage curves (LiCoO₂ / LiMn₂O₄ / LiNiO₂) — [[project_battery_voltage_goal]].
 
+**Executing plan:** `doc/Records/BatteryPlan.md` (lane H, 2026-12-01): the material order, the oracle for each, what our code must do, and the obstacles filed as OpenWork rows "(for lane H)".
+
 **Detail decreases outward on purpose.** Near stages are specced; far stages are sketched, because
 implementing the near ones will reshape the far ones. The value of the far sketches is *forward
 visibility* — §"Forward-design hooks" lets the near-term implementer design better interfaces today
