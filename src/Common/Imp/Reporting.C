@@ -6,11 +6,11 @@
 //   table | indented tree -- no section ever names its own layout.
 module;
 #include <cassert>
-#include <nlohmann/json.hpp>
 #include "tabulate/table.hpp"
 
 module qchem.Reporting;
 import std.compat;
+import qchem.Json;   // nlohmann::json, from its ONE owner (Common/Json.C)
 
 using namespace tabulate;
 

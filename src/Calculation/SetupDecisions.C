@@ -9,10 +9,9 @@
 //
 // Each decision is a policy of the policy layer: a refusal files its row (policy::RefuseAs) at the caller's report cursor, as before.
 // The bodies live in Imp/SetupDecisions.C.
-module;
-#include <nlohmann/json.hpp>
 export module qchem.SetupDecisions;
 import std.compat;
+import qchem.Json;   // nlohmann::json, from its ONE owner (Common/Json.C)
 export import qchem.SeedPolicy;              // ResolveSeed, SeedKeyOf, SeedLibraryCovers: the seed's Auto rule (re-exported: one door)
 import qchem.ChargeDensity.Seed;             // SeedStrategy
 import qchem.ChargeDensity.AtomicDensity;    // SeedKey

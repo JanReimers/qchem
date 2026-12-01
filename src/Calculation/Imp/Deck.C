@@ -3,9 +3,9 @@ module;
 #include <cstdio>
 #include <fcntl.h>
 #include <unistd.h>
-#include <nlohmann/json.hpp>
 module qchem.Deck;
 import std.compat;
+import qchem.Json;   // nlohmann::json, from its ONE owner (Common/Json.C)
 
 import qchem.BasisSet.Lattice.BasisSet;    // CellImages, GPWTolerances
 import qchem.Hamiltonian.Factory;           // VxcFit, HubbardManifold

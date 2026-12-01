@@ -8,11 +8,9 @@
 //   Typed physics, schemaless display: a report is display, not physics, so we
 //   trade compile-time key-safety for an extensible schema and recover it with
 //   thin typed writer helpers + a schema-check unit test.
-module;
-#include <nlohmann/json.hpp>
-
 export module qchem.Reporting;
 import std.compat;
+import qchem.Json;   // nlohmann::json, from its ONE owner (Common/Json.C)
 
 export namespace qchem::report {
 

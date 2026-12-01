@@ -1,8 +1,9 @@
 // File: Structure/Imp/CrystalFiles.C  CIF / POSCAR / extended xyz <-> one materials.json entry (the translators).
 module;
-#include <nlohmann/json.hpp>
+#include <time.h>   // localtime_r (the CIF date stamp): POSIX, so not in std.compat (it used to arrive through json's header)
 module qchem.CrystalFiles;
 import std.compat;
+import qchem.Json;   // nlohmann::json, from its ONE owner (Common/Json.C)
 import qchem.PeriodicTable;
 import qchem.Matrix3D;
 import qchem.Types;

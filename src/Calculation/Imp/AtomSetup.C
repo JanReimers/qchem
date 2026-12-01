@@ -1,8 +1,7 @@
 // File: Calculation/Imp/AtomSetup.C  The radial atom's run setup: every decision made ONCE, before its graph is built.
-module;
-#include <nlohmann/json.hpp>
 module qchem.AtomSetup;
 import std.compat;
+import qchem.Json;   // nlohmann::json, from its ONE owner (Common/Json.C)
 
 import qchem.Policy;            // policy::Refuse / Report: each policy files its row where it fires
 import qchem.SetupDecisions;    // AcceleratorTypeByName, DIISEngageGate, ResolveAcceleratorParams: the decisions every setup shares
