@@ -4,15 +4,8 @@
 // from PG_Cart so the (radial, polarization) component set -- and therefore the component ORDER -- is
 // identical; only the integral ENGINE differs.  After PGData::Init flattens the components, NR_Evaluator::
 // Init(cl) packs them into libcint's atm/bas/env.
-module;
-#include <cassert>
-#include <algorithm> //std::max, std::find
-#include <string>
-#include <memory>
-#include <vector>
-#include <stdexcept>
-
 module qchem.BasisSet.Gaussian.Point.PG_LibCint;
+import std.compat;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.GaussianRF;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Internal.Block;
 import qchem.BasisSet.Gaussian.Point.Reader;

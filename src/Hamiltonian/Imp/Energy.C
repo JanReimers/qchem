@@ -1,12 +1,6 @@
 // File: Hamiltonian/Imp/Energy.C  The energy breakdown's sums, merges and display.
-module;
-#include <iomanip>
-#include <iostream>
-#include <optional>
-#include <stdexcept>
-#include <string>
-#include <string_view>
 module qchem.Energy;
+import std.compat;
 
 namespace qchem
 {

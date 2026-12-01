@@ -1,13 +1,9 @@
 // File: src/BasisSet/Internal/BasisSetImp.C  Common implementation for a full basis set.
 module;
-#include <memory>
-#include <vector>
 #include <cassert>
-#include <variant>
-#include <stdexcept>
-#include <type_traits>
 #include "forward.H"
 export module qchem.BasisSet.Internal.BasisSetImp;
+import std.compat;
 export import qchem.Types;
 export import qchem.BasisSet;
 export import qchem.BasisSet.BasisCache;   // the cache this set MAKES for its blocks (IntegralCacheOwnershipPlan S3a)

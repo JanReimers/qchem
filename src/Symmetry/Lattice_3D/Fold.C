@@ -13,11 +13,9 @@
 //  - No weights and no phases: quadrature weights stay real and stay with the client's
 //    container; phases are EDGE data recovered from (member, opIndex).
 module;
-#include <vector>
-#include <utility>
-#include <unordered_map>
 #include <cassert>   // the SymmetrizeValuesSigned edge-op guard
 export module qchem.Symmetry.Lattice_3D.Fold;
+import std.compat;
 export import qchem.Types;       // ivec3_t, rvec3_t
 export import qchem.Matrix3D;    // Matrix3D
 export import qchem.Symmetry.SymOp;   // SymOp / SpinAction (structure-neutral; aliased below)

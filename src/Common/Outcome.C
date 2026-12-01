@@ -22,12 +22,8 @@
 // forget, because the accessor is not reachable without the proof.  Outcome carries the WHY of the
 // transition; the proof type carries the capability.  (CLAUDE.md: give capabilities only to types that
 // have them.)
-module;
-#include <string>
-#include <utility>
-#include <variant>
-#include <stdexcept>
 export module qchem.Outcome;
+import std.compat;
 
 export namespace qchem
 {

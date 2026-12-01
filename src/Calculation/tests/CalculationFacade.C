@@ -7,6 +7,7 @@
 #include <type_traits>
 #include <vector>
 #include <set>
+#include <map>
 #include <memory>
 #include <string>
 #include <stdexcept>
@@ -217,6 +218,54 @@ const qchem::report::json* FiledRun(const std::string& prefix)
     for (auto it=G.begin(); it!=G.end(); ++it) if (it.key().rfind(prefix,0)==0) last=&it.value();
     return last;
 }
+}
+
+//! THE RESULT FILES EVERY GATE, OFF ONES INCLUDED (lane G, 2026-11-30; OpenWork "GUI: teach the difference between ENERGY convergence and
+//! STATIONARITY", user: the grad student learns E vs [F,D]/ρ convergence, and the GUI guides them).  result.gates is
+//! {name, threshold, last, met} for each gate cell of the last iterate; a gate that is OFF has a null threshold and a null met, and
+//! still files its last value -- a run converged on ΔE/E alone says what its [F,D] was.  Water LDA dzvp: the default ([F,D] 1e-5 on)
+//! and an energy-only run ([F,D] and Δρ off, ΔE/E 1e-9).
+TEST(CalculationFacade, TheResultFilesEveryGateAndAnEnergyOnlyRunsFDAsOff)
+{
+    auto gatesOf=[](const std::string& id, const SCFParams& p)
+    {
+        {
+            qchem::report::Run run(id);
+            auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(GetMolecule("H2O"), {.model=Model::LDA, .scf=p, .molecule={.basis="dzvp"}})).TakeValue();
+            EXPECT_TRUE(calc->Converge()) << id;
+        }
+        const auto* filed=FiledRun(id+"@");
+        EXPECT_TRUE(filed) << id;
+        qchem::report::json result;
+        std::function<void(const qchem::report::json&)> find=[&](const qchem::report::json& x)
+        {
+            if (!x.is_object()) return;
+            for (auto it=x.begin(); it!=x.end(); ++it) { if (it.key()=="result" && it.value().is_object()) result=it.value(); find(it.value()); }
+        };
+        if (filed) find(*filed);
+        std::map<std::string, qchem::report::json> byName;
+        if (result.contains("gates")) for (const auto& g : result["gates"]) byName[g.at("name").get<std::string>()]=g;
+        return byName;
+    };
+    const auto on=gatesOf("gates FD on", SCFParams{});
+    ASSERT_TRUE(on.count("[F,D]") && on.count("ΔE/E")) << "result.gates lists [F,D] and ΔE/E";
+    EXPECT_EQ(on.at("[F,D]")["threshold"].get<double>(), 1e-5);
+    EXPECT_TRUE(on.at("[F,D]")["met"].get<bool>());
+    EXPECT_LT(on.at("[F,D]")["last"].get<double>(), 1e-5);
+    EXPECT_TRUE(on.at("ΔE/E")["threshold"].is_null()) << "ΔE/E is off by default";
+    EXPECT_TRUE(on.at("ΔE/E")["met"].is_null());
+    EXPECT_TRUE(on.at("ΔE/E")["last"].is_number()) << "an off gate still files its last value";
+
+    SCFParams energyOnly; energyOnly.MinFD=std::nullopt; energyOnly.MinΔρPerElectron=std::nullopt; energyOnly.MinΔE=1e-9;
+    const auto off=gatesOf("gates FD off", energyOnly);
+    ASSERT_TRUE(off.count("[F,D]") && off.count("ΔE/E"));
+    EXPECT_TRUE(off.at("[F,D]")["threshold"].is_null()) << "[F,D] is off: the run converged on the energy alone";
+    EXPECT_TRUE(off.at("[F,D]")["met"].is_null());
+    ASSERT_TRUE(off.at("[F,D]")["last"].is_number()) << "the energy-only run still says what its [F,D] was";
+    EXPECT_GT(off.at("[F,D]")["last"].get<double>(), 0.0);
+    EXPECT_EQ(off.at("ΔE/E")["threshold"].get<double>(), 1e-9);
+    EXPECT_TRUE(off.at("ΔE/E")["met"].get<bool>());
+    for (const auto& [name, g] : off) if (g["threshold"].is_null()) EXPECT_TRUE(g["met"].is_null()) << name;
 }
 
 //! BUILD, THEN RUN (OpenWork "A molecule has no build-only step", user 2026-11-02: "the GUI needs a trigger to read all setup

@@ -1,11 +1,6 @@
 // File: Hermite3.C   Class for managing 3 function Hermite coefficients.
-module;
-
-#include <iostream>
-#include <cassert>
-#include <vector>
-
 module qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Internal.Hermite;
+import std.compat;
 namespace qchem::BasisSet::Gaussian::Evaluators::PG_Cart_MnD
 {
 //----------------------------------------------------------------------------------------

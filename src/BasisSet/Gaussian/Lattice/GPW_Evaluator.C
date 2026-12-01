@@ -17,16 +17,8 @@
 // SCOPE (first increment): the GAMMA point (k=0).  The lattice sums are real (rsmat_t from the molecular side,
 // widened to chmat_t here); general-k Bloch phases, the DFT tier (isLattice_DFT_Evaluator: Hartree/XC by
 // collocation) and a rigorous periodic nuclear attraction (Ewald) are later increments.
-module;
-#include <cstddef>
-#include <functional>
-#include <map>       // std::map<int,chmat_t> (MakeSeparablePPByL, the per-l KB diagnostic)
-#include <memory>
-#include <string>
-#include <vector>
-#include <array>      // FoldDomain
-#include <cstdint>
 export module qchem.BasisSet.Gaussian.Lattice.GPW_Evaluator;
+import std.compat;
 export import qchem.BasisSet.KFoldable;   // KFoldTerm (the k-fold of the pullbacks)
 export import qchem.BasisSet.Gaussian.Lattice.GPWTolerances;   // the typed tolerances (D-ENV step 5)
 export import qchem.BasisSet.Gaussian.Lattice.RasterLadder;    // GpwRasterLadder: the density grid + its levels, shared by every block (V-BS-RASTER)

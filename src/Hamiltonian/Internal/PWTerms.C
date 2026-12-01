@@ -5,20 +5,8 @@
 // it UP to the abstract BasisSet::Orbital_DFT_IBS<dcmplx> (G-space) capability (in qcBasisSet), and asks that high-
 // level question -- "the external matrix", "the Hartree matrix for this density".  The basis owns the
 // integration; the term owns no G-vectors or mesh.  Energies delegate to the density's DM_Contract.
-module;
-#include <algorithm>   // std::min/max (the XC range audit)
-#include <cassert>    // NarrowExact / SampledField (the module-internal helpers at the foot of this file)
-#include <complex>   // std::real/std::imag in NarrowExact
-#include <cstddef>
-#include <stdexcept>
-#include <iosfwd>
-#include <map>
-#include <set>      // Ven_PP_NonLocal::itsByLSeen (the GPW_NL_PER_L diagnostic)
-#include <vector>   // SinglesDensitySampler sigmas/flipFixed (Shubnikov S3)
-#include <memory>
-#include <optional>
-#include <string>
 export module qchem.Hamiltonian.Internal.PWTerms;
+import std.compat;
 import qchem.Hamiltonian.Internal.Term;        // cStatic_HT / cDynamic_HT + their _Imp cache bases
 import qchem.Hamiltonian.Internal.GeometryGradient;   // the PP terms' force face (GeometryOptimizationPlan §13.2; lane B)
 import qchem.Parallel;                          // LazyLock (per-block writes from concurrent Fock blocks)

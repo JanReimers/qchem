@@ -13,13 +13,9 @@
 //  - a mesh node of zero template weight (MHL's r = 0 node) is skipped BEFORE any distance is taken: |r - R_owner| = 0 there, and the
 //    derivative of a square root at zero, times a zero weight, is a NaN in the reverse pass.
 module;
-#include <cmath>
-#include <cstddef>
-#include <stdexcept>
-#include <string>
-#include <vector>
 #include <enzyme/enzyme>
 module qchem.AD.XCKernel;
+import std.compat;
 
 namespace qchem::AD
 {

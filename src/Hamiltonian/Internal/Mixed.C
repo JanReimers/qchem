@@ -22,12 +22,8 @@
 // WHAT IT DOES NOT (yet): the linear response (tResponse_HT): a mixer has no response face, so tHamiltonian::MakeResponseKernel NAMES it as a
 // term that cannot be linearised -- never a silent zero.  Nor the real-TRIM-block faces of a complex run (tStatic_CC<double> /
 // tDynamic_CC<double>): a mixer on a periodic Hamiltonian throws loudly at its first real block (the RealComplexPlan wiring check).
-module;
-#include <memory>
-#include <ostream>
-#include <string>
-#include <vector>
 export module qchem.Hamiltonian.Internal.Mixed;
+import std.compat;
 export import qchem.Hamiltonian.Internal.Hamiltonian;   // tTerm, the record a mixer is returned in
 import qchem.Hamiltonian.Internal.Term;                  // DensityMatrixRequirement, tStatic_HT_Imp, tDynamic_HT_Imp
 import qchem.Hamiltonian.Internal.GeometryGradient;      // the force / virial faces it forwards

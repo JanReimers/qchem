@@ -1,13 +1,6 @@
 // File: BasisSet/Gaussian/Lattice/Imp/GPWTolerances.C  See the interface.
-module;
-#include <algorithm>
-#include <cmath>
-#include <iomanip>
-#include <sstream>
-#include <stdexcept>
-#include <string>
-#include <vector>
 module qchem.BasisSet.Gaussian.Lattice.GPWTolerances;
+import std.compat;
 import qchem.Vector3D;   // KeyString (the exact key form of a double)
 
 namespace qchem::BasisSet::Gaussian

@@ -1,7 +1,6 @@
 // File: DiracKinetic.C  Kinetic energy term for the Dirac hamiltonian.
-module;
-#include <iostream>
 module qchem.Hamiltonian.Internal.Terms;
+import std.compat;
 import qchem.ChargeDensity;
 import qchem.Energy;
 

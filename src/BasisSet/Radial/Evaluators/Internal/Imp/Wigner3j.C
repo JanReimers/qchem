@@ -1,10 +1,8 @@
 // File: src/BasisSet/Radial/Evaluators/Internal/Imp/Wigner3j.C
 module;
-#include <cmath>      // std::sqrt (runtime reconstruction of the signed value)
 #include <cassert>
-#include <stdexcept>
-#include <string>
 module qchem.BasisSet.Radial.Evaluators.Internal.Wigner3j;
+import std.compat;
 
 namespace qchem {
 

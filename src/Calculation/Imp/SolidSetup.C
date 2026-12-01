@@ -1,19 +1,8 @@
 // File: Calculation/Imp/SolidSetup.C  The periodic run setup: every decision made ONCE, before a geometry point is built.
 module;
-#include <algorithm>   // std::max (alpha_pp)
 #include <cassert>
-#include <cmath>       // std::pow (the strain allowance's cost)
-#include <iomanip>
-#include <sstream>
-#include <iostream>    // the stated-trim line
-#include <memory>
-#include <optional>    // the what-if's recipe
-#include <stdexcept>
-#include <string>
-#include <tuple>       // std::tie (decision 2)
-#include <utility>
-#include <vector>
 module qchem.SolidSetup;
+import std.compat;
 
 import qchem.BasisSet.Gaussian.Lattice.LatticeSum1E;   // ToleranceBinding (the recipe binds the run's pair-loop tolerances)
 import qchem.BasisSet.Gaussian.Lattice.RasterLadder;   // ExponentAtCutoff, kResolutionEps: alpha_max from the basis's Resolution

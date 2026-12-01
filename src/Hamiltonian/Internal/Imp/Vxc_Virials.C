@@ -8,11 +8,8 @@
 //     so ∂E/∂ε_ab = δ_ab (E_xc − Σ_σ Σ_g w_g v^σ_g ρ^σ_g), v^σ = ∂e/∂ρ_σ -- the pure dilation (a sampler whose points move refuses);
 //   - the ORBITAL side: Σ_g w_g v_g ∂ρ_g at the fixed raster and v = Σ_blocks,σ the sampler's MakeMatrixVirial (its Matrix is the exact
 //     adjoint of its Rho) -- a plane-wave block's is an exact zero, its pair counts being fixed by its G indices.
-module;
-#include <stdexcept>
-#include <string>
-#include <type_traits>
 module qchem.Hamiltonian.Internal.PWTerms;
+import std.compat;
 import qchem.ChargeDensity;
 import qchem.ChargeDensity.DensitySampler;
 import qchem.Structure;

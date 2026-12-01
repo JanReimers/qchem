@@ -1,13 +1,9 @@
 // File: Mesh/Imp/Mesh.C  The qcMesh::Mesh value type's bodies and the free helpers declared in Mesh.C (D-BUILD-BLAST, lane B
 // 2026-11-18: an edit here recompiles this TU, not the ~490 importers of qchem.Mesh).
 module;
-#include <utility>
 #include <cassert>
-#include <stdexcept>
-#include <string>
-#include <vector>
-#include <memory>
 module qchem.Mesh;
+import std.compat;
 
 namespace qchem::qcMesh
 {

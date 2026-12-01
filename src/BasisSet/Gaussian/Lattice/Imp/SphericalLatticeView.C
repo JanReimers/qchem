@@ -4,17 +4,9 @@
 // holds its inner basis through the ABSTRACT faces alone (Gaussian::Orbital_1E_IBS + LatticeSum1E),
 // so it is engine-blind (MnD today, libCint tomorrow) and family-loose by construction.
 module;
-#include <algorithm>   // std::find (BareCoulomb's component gather)
 #include <cassert>
-#include <cmath>       // std::sqrt (the column normalisation)
-#include <complex>     // std::real/std::conj (the Hermitian packs)
-#include <functional>
-#include <memory>
-#include <ostream>
-#include <stdexcept>
-#include <string>
-#include <vector>
 module qchem.BasisSet.Gaussian.Lattice.SphericalLatticeView;
+import std.compat;
 import qchem.BasisSet;                        // Real_BS / tBasisSet<double>
 import qchem.BasisSet.Orbital_1E_IBS;         // Real_OIBS faces (IDs, 1E integrals, VectorFunction)
 import qchem.BasisSet.Gaussian.Point.IBS;           // Gaussian::Orbital_1E_IBS (GetAoShells -- the inner shell source)

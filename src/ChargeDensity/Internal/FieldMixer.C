@@ -3,15 +3,9 @@
 // extrapolation protocol, the raster-space Kerker step and the ΔG_Map arithmetic.  Internal: the only
 // consumers are the concrete mixers (and their unit tests).
 module;
-#include <memory>
-#include <complex>
-#include <cmath>
-#include <algorithm>
 #include <cassert>
-#include <deque>
-#include <stdexcept>
-#include <vector>
 export module qchem.ChargeDensity.Internal.FieldMixer;
+import std.compat;
 export import qchem.ChargeDensity;                        // tChargeDensity<dcmplx>::Project, ΔG_Map + its field algebra
 import qchem.BasisSet.GSpaceDensityProjector;             // the ρ̃ projector factory (V-ONE-OF-N 3c; it returns the PairProjector face)
 export import qchem.ChargeDensity.FourierMixCD;           // FourierMixCD (the field's PRESENTATION as a density)

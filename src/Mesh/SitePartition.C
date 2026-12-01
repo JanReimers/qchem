@@ -8,12 +8,8 @@
 //
 // One partition, two homes for its arithmetic (qchem.Mesh.BeckePartition): the molecular Becke weights and the periodic ones summed over
 // each cell atom's images.  The atom-centred mesh and this face therefore integrate the SAME observable by two quadratures.
-module;
-#include <cstdint>
-#include <memory>
-#include <string>
-#include <vector>
 export module qchem.Mesh.SitePartition;
+import std.compat;
 export import qchem.Types;   // rvec_t, rvec3vec_t
 export namespace qchem::qcMesh
 {

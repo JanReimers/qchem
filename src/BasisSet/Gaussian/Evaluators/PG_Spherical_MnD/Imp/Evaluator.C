@@ -1,10 +1,6 @@
 // File: BasisSet/Gaussian/Evaluators/PG_Spherical_MnD/Imp/Evaluator.C
-module;
-#include <string>
-#include <sstream>
-#include <memory>
-#include <stdexcept>
 module qchem.BasisSet.Gaussian.Evaluators.PG_Spherical_MnD;
+import std.compat;
 
 namespace qchem::BasisSet::Gaussian::Evaluators::PG_Spherical_MnD
 {

@@ -1,12 +1,6 @@
 // File: Optimize/Imp/L_BFGS.C  Limited-memory BFGS + trust radius (the header says why).
-module;
-#include <cmath>
-#include <deque>
-#include <optional>
-#include <stdexcept>
-#include <string>
-#include <vector>
 module qchem.Optimize.L_BFGS;
+import std.compat;
 import qchem.Blaze;
 
 namespace qchem::Optimize

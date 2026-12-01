@@ -25,11 +25,8 @@
 // for now: the mesh's charge error is reported instead (Vee_DFT, as a diagnostic).  So Integral() is the mesh's charge, not N.
 //
 // The bodies are in Internal/Imp/DeltaDensityFitter.C.
-module;
-#include <functional>
-#include <memory>
-#include <string>
 export module qchem.Fitting.Internal.DeltaDensityFitter;
+import std.compat;
 export import qchem.Fitting.CoulombOperator;
 import qchem.BasisSet.CoulombDeltaFit_IBS;   // PointCoulombIntegrals (the basis answers its Coulomb integrals)
 import qchem.Fitting.Types;           // robs_t

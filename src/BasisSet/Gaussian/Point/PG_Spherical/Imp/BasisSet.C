@@ -1,9 +1,6 @@
 // File: BasisSet/Gaussian/Point/PG_Spherical/Imp/BasisSet.C  Spherical-Gaussian basis-set container.
-module;
-#include <memory>
-#include <vector>
-
 module qchem.BasisSet.Gaussian.Point.PG_Spherical;
+import std.compat;
 import qchem.BasisSet.Gaussian.Point.Reader;
 import qchem.Structure;
 

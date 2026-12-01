@@ -1,13 +1,6 @@
 // File: Response/Imp/OrbitalFrame.C  The AO <-> MO bridge.
-module;
-#include <cmath>
-#include <complex>
-#include <memory>
-#include <sstream>
-#include <stdexcept>
-#include <type_traits>
-#include <vector>
 module qchem.Response.OrbitalFrame;
+import std.compat;
 import qchem.Blaze;
 
 namespace qchem::Response

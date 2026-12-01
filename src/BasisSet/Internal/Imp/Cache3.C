@@ -1,13 +1,8 @@
 // File: Cache3Imp.C  Cache object based on three unsigned integer indices.
 module;
-#include <map>
-#include <memory>
 #include <cassert>
-#include <functional>
-#include <iostream>
-#include <iomanip>
-#include <string>
 module qchem.BasisSet.Internal.Cache3;
+import std.compat;
 import qchem.Reporting;   // FormatGuard
 
 namespace qchem {

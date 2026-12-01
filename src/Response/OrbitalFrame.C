@@ -13,10 +13,8 @@
 // REAL block (T = double) the MO δD must be real: its imaginary part is checked, not dropped silently (the
 // real-TRIM rule, doc/RealComplexPlan.md).  At q != 0 (R3) a ket block k pairs with its bra k+q, and
 // δD_AO = w C_{k+q} δD_MO C_k^† is bra x ket and NOT Hermitian -- complex blocks only (ruling Q8).
-module;
-#include <memory>
-#include <vector>
 export module qchem.Response.OrbitalFrame;
+import std.compat;
 export import qchem.Response.Reference;
 export import qchem.ChargeDensity.TransitionDensity;
 export import qchem.Hamiltonian.TransitionFock;

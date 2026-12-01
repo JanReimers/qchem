@@ -1,12 +1,11 @@
 // File::BasisSet/Radial/Factory.C  Factory function for atom basis sets.
 module;
-#include <ostream>   // R1.9: free operator<<(ostream&,const char*) is NOT visible via a module import
 #include <cassert>
-#include <map>
 #include <nlohmann/json.hpp>
 #include <blaze/math/dense/DenseIterator.h> //In order for std::sort to work.
 
 module qchem.BasisSet.Radial.Factory;
+import std.compat;
 import qchem.ElectronConfiguration.AtomNR;
 import qchem.ElectronConfiguration.AtomDirac;
 import qchem.BasisSet.Radial.BasisSet;

@@ -14,10 +14,8 @@
 // Hamiltonian hands out ACBN0's estimator (tHamiltonian::MakeACBN0Estimator, null when it carries no +U
 // term), the driver FEEDS it the orbitals block by block, and asks for the estimate -- the same shape as the
 // forward/adjoint pair: the data crosses the library boundary, the mechanism does not.
-module;
-#include <iosfwd>
-#include <vector>
 export module qchem.Hamiltonian.HubbardEstimator;
+import std.compat;
 import qchem.BasisSet.Orbital_DFT_IBS;   // the block an orbital set lives on
 import qchem.Symmetry.Irrep;             // Spin
 import qchem.Types;

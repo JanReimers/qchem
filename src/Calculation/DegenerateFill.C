@@ -6,12 +6,8 @@
 // invariant to the eigensolver's rotation inside the level).  The caller states it (SCFParams::DegenerateLevels, deck key
 // degenerateLevelFill); when it states Auto, the FACADE chooses here -- the one place the choice lives.  Either way the
 // calculation files ONE `choose` row naming the rule that fills and why (user: no further warning rows, "C will confuse users").
-module;
-#include <algorithm>
-#include <optional>
-#include <sstream>
-#include <string>
 export module qchem.DegenerateFillReport;
+import std.compat;
 export import qchem.SCFParams;
 import qchem.Policy;
 

@@ -62,11 +62,8 @@
 // Hermitian (chmat_t) -- at Gamma every phase is 1 and the result is real (imaginary part exactly zero).
 // A physically rigorous periodic nuclear attraction (Ewald, vs. this large-cell single-image limit) is a
 // later increment.
-module;
-#include <cmath>        // std::log / std::sqrt (GaussianSharpness::MakeResolution, inline in this interface)
-#include <functional>   // cellphase_t (the Bloch phase of an integer cell offset -- k stays lattice-side)
-#include <vector>
 export module qchem.BasisSet.Gaussian.Lattice.LatticeSum1E;
+import std.compat;
 import qchem.Structure;      // Structure (the nuclear-attraction centres)
 import qchem.UnitCell;       // UnitCell (the cell geometry the internal enumeration walks)
 import qchem.Types;          // rvec3_t, cvec_t, chmat_t, rmat_t, ivec3_t

@@ -1,18 +1,9 @@
 // File: ElectronConfigurations/Imp/Atom_EC.C  Electron configuration for atoms.
 module;
 #include <cassert>
-#include <iostream>
-#include <initializer_list>
-#include <vector>
-#include <algorithm>
-#include <stdexcept>
-#include <string>
-#include <map>
-#include <sstream>
-#include <cctype>
-#include <cstring>
 
 module qchem.ElectronConfiguration.AtomNR;
+import std.compat;
 import qchem.PeriodicTable;
 import qchem.Symmetry.Irrep;
 import qchem.Symmetry.Factory;

@@ -1,13 +1,10 @@
 // File: BasisSet/Gaussian/PG_Cart/Imp/BasisSet.C  Polarized Gaussian (Cartesian) basis set.
 module;
-#include <memory>
-#include <cassert>
-#include <variant>
-#include <vector>
 
 // namespace qchem::BasisSet::Gaussian::PG_Cart{class Reader;} /* g++-15.2 BUG? not handling forward class decs as well as clang++ 20,21*/
 
 module qchem.BasisSet.Gaussian.PG_Cart;
+import std.compat;
 import qchem.BasisSet.Gaussian.Point.Reader;
 import qchem.Structure;
 

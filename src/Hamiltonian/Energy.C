@@ -6,15 +6,8 @@
 // totals, op+= and Display.  Now a term INSERTS its contribution under a unique name with a ROLE, and the
 // totals are role sums -- a relativistic Hamiltonian adds "RestMass", a DFT one "Exc" (or "Eex"+"Ecorr"),
 // +U adds "E_U", and nothing here changes.
-module;
-#include <map>
-#include <optional>
-#include <stdexcept>
-#include <string>
-#include <string_view>
-#include <utility>
-#include <vector>
 export module qchem.Energy;
+import std.compat;
 import qchem.Types;   // rvec_t -- the per-site moments
 
 export namespace qchem

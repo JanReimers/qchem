@@ -5,10 +5,8 @@
 // imposes, and on what (the k fold, the density star-average, the raster, the XC mesh, the spin pair) -- was resolved
 // inside the GPW basis factory (DetectPointOps), and the plane-wave factory resolved its Shubnikov group a second time.  It
 // lives here now, beside detection, so a basis is HANDED the ops it is built under instead of deciding them.
-module;
-#include <memory>
-#include <vector>
 export module qchem.Lattice_3D.Imposition;
+import std.compat;
 export import qchem.Lattice_3D;
 export import qchem.Symmetry.Lattice_3D.SpaceGroup;   // SymmetryPolicy, ReciprocalOp, DirectOp, SymOp
 export import qchem.Symmetry.Imposition;              // SymmetryImposition: the face its consumers ask (S3)

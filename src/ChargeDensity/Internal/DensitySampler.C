@@ -10,19 +10,9 @@
 // basis functions Phi_gi, versus rho collocated from the density matrix through the orbital-PAIR 3-centre
 // tensor.
 module;
-#include <array>
 #include <cassert>
-#include <cstddef>
-#include <complex>
-#include <stdexcept>
-#include <iosfwd>
-#include <map>
-#include <optional>   // GroupResidual (R2.1)
-#include <memory>
-#include <string>
-#include <functional>   // GaussianFitSpace::Evaluator
-#include <vector>   // SinglesDensitySampler sigmas/flipFixed (Shubnikov S3)
 export module qchem.ChargeDensity.Internal.DensitySampler;
+import std.compat;
 export import qchem.ChargeDensity.DensitySampler;   // the abstract face these realise
 import qchem.BasisSet.Fit_Types;
 import qchem.BasisSet.Orbital_DFT_IBS;      // the fit-basis faces + FitQuadrature

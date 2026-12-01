@@ -9,14 +9,10 @@
 //   trade compile-time key-safety for an extensible schema and recover it with
 //   thin typed writer helpers + a schema-check unit test.
 module;
-#include <string>
-#include <cstddef>
-#include <map>       // TimingWindow: its snapshot of the ledger
-#include <ios>
-#include <ostream>
 #include <nlohmann/json.hpp>
 
 export module qchem.Reporting;
+import std.compat;
 
 export namespace qchem::report {
 

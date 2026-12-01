@@ -1,10 +1,6 @@
 // File: Structure/Lattice_3D/ReciprocalLattice.C  The reciprocal lattice dual to a Lattice_3D.
-module;
-#include <vector>
-#include <iosfwd>
-#include <cassert>
-#include <typeinfo>   // std::bad_cast (thrown by the reference dynamic_cast in the pry-out helpers)
 export module qchem.ReciprocalLattice;
+import std.compat;
 export import qchem.UnitCell;
 import qchem.Streamable;
 import qchem.Vector3D;    // rvec3_t + its dot product (G*G)

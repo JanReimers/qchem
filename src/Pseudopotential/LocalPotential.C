@@ -17,16 +17,10 @@
 // qcBasisSet as SpeciesRadialField / SpeciesRadialField_Gaussian; this library implements them and depends on
 // qcBasisSet, which no longer depends on it.
 module;
-#include <cmath>
-#include <functional>
-#include <map>
-#include <memory>
-#include <stdexcept>
-#include <string>
-#include <vector>
 #include <cassert>
 
 export module qchem.Pseudopotential.LocalPotential;
+import std.compat;
 export import qchem.BasisSet.Orbital_PP_IBS;   // SpeciesRadialField(+_Gaussian), FieldRange, Math::Gaussian
 import qchem.Math; // FourPi, Pi
 

@@ -1,13 +1,8 @@
 module;
-#include <ostream>   // R1.9: free operator<<(ostream&,const char*) is NOT visible via a module import
-#include <iomanip>
 #include <cassert>
-#include <memory>
-#include <vector>
-#include <stdexcept>
-#include <string>
 
 module qchem.Structure;
+import std.compat;
 import qchem.Streamable;
 import qchem.Symmetry.Molecule.AbelianGroup;   // BuildAbelianGroup, Centroid (MakeSymmetry)
 

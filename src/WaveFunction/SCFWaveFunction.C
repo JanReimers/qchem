@@ -8,10 +8,8 @@
 //
 // Virtual inheritance: CompositeWF reaches WaveFunction along more than one path, so
 // SCFWaveFunction inherits it virtually to keep a single shared WaveFunction subobject.
-module;
-#include <memory>   // unique_ptr: Init BUILDS the first density (V1.25)
-#include <vector>
 export module qchem.WaveFunction.SCF;
+import std.compat;
 export import qchem.WaveFunction;
 export import qchem.Hamiltonian;
 export import qchem.ChargeDensity;

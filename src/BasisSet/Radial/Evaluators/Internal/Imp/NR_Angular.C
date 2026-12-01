@@ -1,7 +1,6 @@
 // File: BasisSet/Radial/Evaluators/Internal/Imp/NR_Angular.C
-module;
-#include <sstream>
 module qchem.BasisSet.Radial.Evaluators.Internal.NR_Angular;
+import std.compat;
 import qchem.BasisSet.Radial.Evaluators.Internal.AngularIntegrals;
 import qchem.Blaze;
 

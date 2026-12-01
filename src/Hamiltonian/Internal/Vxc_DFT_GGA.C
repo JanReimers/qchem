@@ -25,15 +25,8 @@
 // periodic, so the pointwise products are too, and the sampler's transition {v, W} adjoint gathers them.  So δF is the derivative of exactly
 // the operator the SCF used, as the LDA term's ALDA response is.
 // The Bloch axis (stage 3) is the same term on <dcmplx>, with the real TRIM blocks' cache beside it.
-module;
-#include <array>
-#include <iosfwd>
-#include <memory>
-#include <optional>
-#include <type_traits>
-#include <complex>
-#include <vector>
 export module qchem.Hamiltonian.Internal.Vxc_DFT_GGA;
+import std.compat;
 import qchem.Hamiltonian.Internal.Term;            // tDynamic_HT_Imp: the refresh-built block cache
 import qchem.Hamiltonian.Internal.GeometryGradient; // the force face (stage 5b)
 import qchem.ChargeDensity;                        // tStatic_PC: the per-block pullback client DM_Pullback walks

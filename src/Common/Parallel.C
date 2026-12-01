@@ -17,13 +17,8 @@
 //! A caller that partitions by OUTPUT ELEMENT (each element still accumulated in one thread, in the
 //! serial order) is bit-identical at any thread count; one that partitions a REDUCTION is not, and
 //! must say so where it does it.
-module;
-#include <cstdlib>   // std::getenv/std::atoi
-#include <string>    // ThreadSummary
-#include <cstddef>
-#include <exception> // OuterFor carries a worker's exception back to the caller
-#include <mutex>     // LazyLock
 export module qchem.Parallel;
+import std.compat;
 
 export namespace qchem {
 

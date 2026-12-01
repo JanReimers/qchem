@@ -1,19 +1,9 @@
 // File: Calculation/Imp/SolidState.C  The saved periodic SCF state: the solid's fingerprint, block walk and density restore.
 // (The framing, the writer and reader, the comparison and the Löwdin carry are qchem.SCFState's since 2026-11-09.)
 module;
-#include <algorithm>
 #include <cassert>
-#include <cmath>
-#include <complex>
-#include <cstdint>
-#include <iomanip>
-#include <map>
-#include <memory>
-#include <sstream>
-#include <stdexcept>
-#include <string>
-#include <vector>
 module qchem.SolidState;
+import std.compat;
 
 import qchem.BasisSet.Gaussian.Lattice.GPWTolerances;   // kRungGateC: what a state with no gpw.rungGateC was built on
 import qchem.Symmetry.Irrep;                    // Irrep, Spin, SpinIrreps

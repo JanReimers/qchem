@@ -5,13 +5,8 @@
 // the magnetic decoration, the XC quadrature (Auto resolved), the spin counts.  An immutable value, shared: a geometry point
 // (a SolidCalculation) is built FROM it and changes none of it, which is what lets a geometry optimizer move the atoms under one
 // fixed setup (step 8).  RunOptions lives here because the setup is what reads it; qchem.SolidCalculation re-exports it.
-module;
-#include <memory>
-#include <optional>
-#include <string>
-#include <utility>
-#include <vector>
 export module qchem.SolidSetup;
+import std.compat;
 
 import qchem.Lattice_3D;                      // Lattice_3D (crystal + BZ mesh)
 import qchem.Structure;                       // Structure

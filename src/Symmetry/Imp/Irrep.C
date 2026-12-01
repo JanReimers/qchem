@@ -1,8 +1,8 @@
 // File: Irrep.C  Combine Symmetry with Spin.
 module;
 #include <cassert>
-#include <iostream>
 module qchem.Symmetry.Irrep;
+import std.compat;
 import qchem.Streamable;
 import qchem.Strings;
 

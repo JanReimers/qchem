@@ -13,13 +13,8 @@
 //
 // A TRANSFORMED basis (the spherical lattice view) keeps its images in the INNER (Cartesian) functions and its real sparse transform
 // beside them, applied after the phase sum exactly as its \c BlochPointValues applies it -- the transform is linear, so once per point.
-module;
-#include <cstddef>
-#include <cstdint>
-#include <functional>
-#include <utility>
-#include <vector>
 export module qchem.BasisSet.PointImages;
+import std.compat;
 export import qchem.Types;            // ivec3_t, rvec3vec_t, cvec_t, rvec_t, mat_t
 export import qchem.InstanceToken;    // the image source's identity (shared by every k-block over one lattice basis)
 

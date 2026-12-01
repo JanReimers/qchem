@@ -1,8 +1,6 @@
 // File: EnergyLevel.C  Energy level with degeneracy and orbital list.
-module;
-#include <iosfwd>
-#include <map>
 export module qchem.EnergyLevel;
+import std.compat;
 export import qchem.Symmetry.Orbital;
 export import qchem.Orbitals;
 

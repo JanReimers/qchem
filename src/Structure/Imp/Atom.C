@@ -1,10 +1,7 @@
 module;
 #include <cassert>
-#include <memory>
-#include <sstream>
-#include <string>
-#include <iomanip>
 module qchem.Structure;
+import std.compat;
 import qchem.Reporting;   // FormatGuard
 import qchem.Vector3D;
 

@@ -11,20 +11,10 @@
 // handler is SA_RESETHAND); SIGUSR1 = save-and-stop, repeatable.  A stop is STICKY for the process: every later poll answers stop, so
 // a test binary's later SCFs end at their first boundary and a deck's later stages never start.
 module;
-#include <atomic>
-#include <chrono>
 #include <csignal>
-#include <ctime>
-#include <filesystem>
-#include <fstream>
-#include <iostream>
-#include <memory>
-#include <mutex>
-#include <sstream>
-#include <string>
-#include <vector>
 #include <unistd.h>   // getpid
 export module qchem.FrontEnd.RunControl;
+import std.compat;
 export import qchem.RunControl;
 
 export namespace qchem::frontend

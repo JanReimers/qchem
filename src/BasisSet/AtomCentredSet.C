@@ -16,11 +16,8 @@
 // (l=1: y, z, x; l=2: xy, yz, 3z²-r², xz, x²-y²), each scaled by a POSITIVE factor to unit norm on the sphere
 // (the GPW KB projectors' RealYlm table up to a sign per m).  A consumer that needs the site-group action on the
 // set (+U slots) builds it from (centre, l) and this convention: a SphericalShellRep over the same raw harmonic.
-module;
-#include <cstddef>
-#include <stdexcept>
-#include <vector>
 export module qchem.BasisSet.AtomCentredSet;
+import std.compat;
 export import qchem.Math.Gaussian;            // Math::Gaussian -- one c r^{2n} e^{-alpha r^2} term
 export import qchem.BasisSet.BareCoulombSource; // the set's own bare integrals (ACBN0 over a pseudo-atomic manifold, HubbardProjectorPlan D6)
 import qchem.Types;                           // rvec3_t, mat_t<T>

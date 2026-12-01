@@ -1,14 +1,9 @@
 // File: BasisSet/Lattice/Imp/APW_IBS.C  Augmented Plane Wave secular-matrix assembly.
 module;
-#include <memory>
 #include <cassert>
-#include <complex>
-#include <cmath>
-#include <iostream>
-#include <string>
-#include <vector>
 
 module qchem.BasisSet.Lattice.APW_IBS;
+import std.compat;
 import qchem.Symmetry.Factory;   // BlochFactory
 import qchem.SpecialFunctions;   // SphericalBessel, SphericalBessel1, SphericalBesselPrime, LegendreP
 import qchem.BasisSet.PlaneWave.Internal.GVectors;   // BuildGs

@@ -1,9 +1,8 @@
 // File: EnergyLevel.C  Energy level with degeneracy and orbital list.
 module;
 #include <cassert>
-#include <iostream>
-#include <iomanip>
 module qchem.EnergyLevel;
+import std.compat;
 import qchem.Reporting;   // FormatGuard
 
 namespace qchem::Orbitals

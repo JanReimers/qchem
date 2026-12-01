@@ -9,22 +9,9 @@
 // exactly what module-internal linkage is for -- they are visible to every unit of this module and to
 // nothing outside it.
 module;
-#include <algorithm>
-#include <array>   // std::min (the threaded quadrature's output-column blocking)
 #include <cassert>
-#include <cmath>       // std::abs (GroupResidualOf)
-#include <complex>
-#include <cstdlib>
-#include <exception>   // std::exception_ptr (throw containment across the threaded Phi build)
-#include <functional>
-#include <iomanip>
-#include <iostream>
-#include <memory>
-#include <type_traits>
-#include <mutex>     // FitFor: the field-fit pool is shared by concurrent Fock blocks
-#include <optional>    // the conditionally-charged sub-buckets of the H_xc quadrature
-#include <stdexcept>
 module qchem.ChargeDensity.Internal.DensitySampler;
+import std.compat;
 import qchem.Diagnostics;                     // the ONE diagnostics registry (D-ENV)
 import qchem.RunPolicy;   // XCSourceRoute -- the declared XC-feed deviation (N5), handed in by the setup
 import qchem.ChargeDensity;

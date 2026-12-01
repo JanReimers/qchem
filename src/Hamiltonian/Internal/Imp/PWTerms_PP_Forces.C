@@ -6,10 +6,8 @@
 // D and a fixed cell leave constant), so ∂E/∂τ_a = Tr(D ∂V/∂τ_a): each block's from its Orbital_PP_IBS pullback (the basis owns the
 // structure factor), summed by the density walk.  A real TRIM block inside a complex run is walked through the term's tStatic_PC<double>
 // face, the same body on the real scalar; a basis whose pullback refuses (GPW, a Bloch Gaussian) is a MissingGradients() entry.
-module;
-#include <stdexcept>
-#include <string>
 module qchem.Hamiltonian.Internal.PWTerms;
+import std.compat;
 import qchem.ChargeDensity;
 import qchem.BasisSet.Orbital_PP_IBS;
 import qchem.Structure;

@@ -11,10 +11,8 @@
 // Gaussian FourC mixin), FORWARDED by a Bloch block to its molecular block (a Bloch sum of an AO is the AO in
 // the central cell), TRANSFORMED by a spherical view through its own cart->sphere map.  A block that cannot
 // answer does not derive the face; a consumer cross-casts abstract->abstract and throws with a clear message.
-module;
-#include <cstddef>
-#include <vector>
 export module qchem.BasisSet.BareCoulombSource;
+import std.compat;
 import qchem.Types;
 
 export namespace qchem::BasisSet

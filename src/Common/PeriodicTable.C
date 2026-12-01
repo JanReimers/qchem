@@ -1,15 +1,12 @@
 // File: PeriodicTable.C  Implement a periodic table.
 module;
-#include <string>
 #include <cassert>
-#include <cmath>      // std::fabs (the oracle helpers below); a std header, NOT qchem.Math -- qcCommon stays math-free
-#include <iostream>   // the oracle helpers' ppm/ppb/ppt reporter (module TUs must include <ostream>/<iostream> THEMSELVES to stream literals -- the R1.9 lesson)
-#include <vector>
 // #include <fstream>
 #include <nlohmann/json.hpp>
 
 
 export module qchem.PeriodicTable;
+import std.compat;
 import qchem.Reporting;   // FormatGuard (RelativeError prints)
 // (no math import: the periodic table is pure data -- string/double/json -- so qcCommon stays math-free.)
 

@@ -1,18 +1,6 @@
 // File: BasisSet.C  Polarized Gaussian basis set, for MO calculations.
-module;
-#include <cassert>
-#include <stdexcept>
-#include <complex>   // dcmplx operators (phase*chi in BlochPointValues); same as GPW's Evaluator.C
-#include <algorithm> //Need std::max
-#include <iostream>
-#include <fstream>
-#include <string>
-#include <memory>
-#include <vector>
-#include <functional>
-#include <exception>
-
 module qchem.BasisSet.Gaussian.PG_Cart;
+import std.compat;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.GaussianRF;
 import qchem.BasisSet.Gaussian.Point.Readers.Gaussian94;
 import qchem.BasisSet.Gaussian.Point.BasisFiles;   // the auto fit-basis files (path owned by BasisFiles)

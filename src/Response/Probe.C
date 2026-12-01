@@ -14,12 +14,8 @@
 // (atom positions) differs in \f$\chi_{IJ}(\mathbf q)\f$ by \f$e^{i\mathbf q\cdot(\tau_I-\tau_J)}\f$; the
 // diagonal and every REAL-SPACE element \f$\chi_{I\mathbf R,J\mathbf R'}\f$ are convention-free, so those are
 // what an oracle comparison uses.
-module;
-#include <iosfwd>
-#include <memory>
-#include <string>
-#include <vector>
 export module qchem.Response.Probe;
+import std.compat;
 export import qchem.Response.Reference;
 
 export namespace qchem::Response

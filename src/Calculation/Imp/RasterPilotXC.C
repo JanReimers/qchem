@@ -1,8 +1,6 @@
 // File: Calculation/Imp/RasterPilotXC.C  The uniform XC term's L0 demand (the interface says why).
-module;
-#include <algorithm>
-#include <optional>
 module qchem.RasterPilotXC;
+import std.compat;
 import qchem.BasisSet.Gaussian.Lattice.GPWTolerances;   // GridAccuracy::MeasuredDemand / MeasuredPowerDemand
 
 namespace qchem

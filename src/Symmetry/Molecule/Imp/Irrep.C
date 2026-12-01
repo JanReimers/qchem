@@ -1,7 +1,6 @@
 // File: Symmetry/Molecule/Imp/Irrep.C
-module;
-#include <ostream>
 module qchem.Symmetry.Molecule.Irrep;
+import std.compat;
 
 namespace qchem::Symmetry::Molecule {
 

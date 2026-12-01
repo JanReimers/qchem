@@ -1,19 +1,9 @@
 // File: BasisSet/PlaneWave/Evaluators/Imp/Evaluator.C  PW_Evaluator implementation.
 module;
 #include <cassert>
-#include <algorithm>
-#include <cmath>
-#include <stdexcept>
-#include <cstdlib>    // getenv (GPW_FIELD_SPECTRUM)
-#include <iostream>
-#include <complex>
-#include <functional>
-#include <map>
-#include <memory>
-#include <string>
-#include <vector>
 
 module qchem.BasisSet.PlaneWave.Evaluators;
+import std.compat;
 import qchem.Diagnostics;                     // the ONE diagnostics registry (D-ENV)
 import qchem.BasisSet.PlaneWave.Internal.GVectors;   // BuildGs
 import qchem.FFT;                // NextPow2 (the XC grid geometry)

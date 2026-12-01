@@ -1,12 +1,6 @@
 // File: BasisSet/Gaussian/Point/PG_Spherical/Imp/IrrepBasisSet.C  Spherical-Gaussian basis set, for MO calcs.
-module;
-#include <cassert>
-#include <algorithm> //std::max, std::find
-#include <string>
-#include <memory>
-#include <vector>
-
 module qchem.BasisSet.Gaussian.Point.PG_Spherical;
+import std.compat;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.GaussianRF;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Polarization;
 import qchem.Math.Angular;                                                   // SphericalShell, CartTerm

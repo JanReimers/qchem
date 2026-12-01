@@ -8,9 +8,9 @@
 // collapse, libxc pointwise).  #3747's trigger, a loop-local array filled through an inner loop with a data-dependent trip
 // count, is absent: the value is straight-line scalar code.
 module;
-#include <cmath>
 #include <enzyme/enzyme>
 module qchem.Hamiltonian.Internal.VWN_Correlation;
+import std.compat;
 
 namespace qchem::Hamiltonian
 {

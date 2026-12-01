@@ -12,13 +12,8 @@
 // no exponent of any block.  The pair rule's stiffness is the run's \c GPWTolerances::relCutoffSafety (a named calibration), the
 // same value the basis's own pair->level assignment is bound with.
 // MULTIGRID-READY: the pair -> level cap (\c PairCap) is the ladder's, so a per-primitive level scheme replaces only its internals.
-module;
-#include <cstddef>
-#include <iosfwd>
-#include <memory>
-#include <string>
-#include <vector>
 export module qchem.BasisSet.Gaussian.Lattice.RasterLadder;
+import std.compat;
 export import qchem.BasisSet.Gaussian.Lattice.GPWTolerances;   // the typed tolerances the ladder is sized by
 export import qchem.BasisSet.PlaneWave.Evaluators;             // PlaneWave::PW_Grid_Evaluator (a level) + RasterFields
 export import qchem.BasisSet.GridResolution;                     // Resolution: the basis's answer the ladder is sized from

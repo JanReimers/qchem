@@ -17,11 +17,9 @@
 //   weight; see kLeb0038 below for the arithmetic that identifies it.  Now in canonical form and
 //   verified by the degree measurement rather than by citation.
 module;
-#include <cmath>
 #include <cassert>
-#include <stdexcept>
-#include <utility>
 module qchem.Mesh.Angular;
+import std.compat;
 
 namespace qchem::qcMesh
 {

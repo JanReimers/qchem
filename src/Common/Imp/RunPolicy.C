@@ -15,12 +15,8 @@
 // beside these, so the printed table is still complete even though the mechanism differs.
 // (xcMesh WAS a third such typed option; 2026-08-28 promoted it to the table above -- it is 43% of the
 // MnO row, which is far too large a difference to leave resting on caller discipline.)
-module;
-#include <optional>
-#include <string>
-#include <sstream>
-#include <vector>
 module qchem.RunPolicy;
+import std.compat;
 
 namespace qchem
 {

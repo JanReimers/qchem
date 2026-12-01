@@ -1,15 +1,8 @@
 // File: Pseudopotential/Imp/PseudopotentialSet.C  The reader behind qchem.Pseudopotential.Set.
 module;
-#include <algorithm>
-#include <fstream>
-#include <filesystem>
-#include <map>
-#include <stdexcept>
-#include <string>
-#include <utility>
-#include <vector>
 #include <nlohmann/json.hpp>
 module qchem.Pseudopotential.Set;
+import std.compat;
 
 import qchem.PeriodicTable;   // GetSymbol(Z)
 import qchem.Structure;

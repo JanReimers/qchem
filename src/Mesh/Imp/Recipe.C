@@ -1,8 +1,8 @@
 // File: Mesh/Imp/Recipe.C  The bodies of qchem.Mesh.Recipe: the pin-30 descriptor of a stated point set and the uniform-mesh resolution bridge.
 module;
 #include <cassert>
-#include <string>
 module qchem.Mesh.Recipe;
+import std.compat;
 import qchem.Symmetry.Group;
 
 namespace qchem::qcMesh

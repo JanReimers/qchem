@@ -1,9 +1,6 @@
 // File: ChargeDensity/Imp/TransitionDensity.C  The factory of the AO-matrix transition density.
-module;
-#include <memory>
-#include <stdexcept>
-#include <vector>
 module qchem.ChargeDensity.TransitionDensity;
+import std.compat;
 import qchem.ChargeDensity.Internal.TransitionDensity;   // the concrete
 
 namespace qchem::ChargeDensity

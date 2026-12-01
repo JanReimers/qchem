@@ -1,15 +1,8 @@
 // File: ChargeDensity.C  Interface for a charge density
 module;
-#include <type_traits>
-#include <cstddef>
-#include <atomic>
-#include <memory>
-#include <vector>
-#include <map>
-#include <string>
 #include <cassert>
-#include <stdexcept>
 export module qchem.ChargeDensity;
+import std.compat;
 export import qchem.Symmetry.Spin;
 export import qchem.BasisSet.PairProjection;        // ΔG_Map algebra + Contract (was re-exported through the retired FourierDensity module)
 import qchem.ScalarFunction;

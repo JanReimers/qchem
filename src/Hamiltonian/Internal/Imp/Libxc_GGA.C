@@ -1,11 +1,8 @@
 // File: src/Hamiltonian/Internal/Imp/Libxc_GGA.C  One GGA functional (exchange OR correlation) from libxc.
 module;
-#include <ostream>
-#include <stdexcept>
-#include <string>
-#include <vector>
 #include <src/xc.h>
 module qchem.Hamiltonian.Internal.Libxc_GGA;
+import std.compat;
 
 namespace qchem::Hamiltonian
 {

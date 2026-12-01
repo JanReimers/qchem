@@ -1,8 +1,8 @@
 // File: BasisSet/Imp/Orbital_DHF_IBS.C
 module;
-#include <memory>
 #include <cassert>
 module qchem.BasisSet.Internal.Orbital_DHF_IBS;
+import std.compat;
 import qchem.BasisSet.BasisCache;
 import qchem.Blaze;
 

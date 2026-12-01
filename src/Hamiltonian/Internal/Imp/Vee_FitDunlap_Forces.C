@@ -12,10 +12,8 @@
 // So the per-term fixed-D finite difference is exactly this (HamiltonianForces.TheDunlapHartreesForceAtFixedDIsItsEnergysFiniteDifference),
 // and the whole-force gate is against the re-converged energy (Calculation/tests/ForceFacade.C, Xα at α = 0: Dunlap is the only
 // electron-electron term).
-module;
-#include <stdexcept>
-#include <string>
 module qchem.Hamiltonian.Internal.Terms;
+import std.compat;
 import qchem.ChargeDensity;
 import qchem.Structure;
 import qchem.BasisSet.Orbital_DFT_IBS;   // the block's DFT face (what the fitter's pullback takes)

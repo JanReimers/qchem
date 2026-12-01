@@ -1,16 +1,8 @@
 // File: Hamiltonian/Internal/Imp/Vxc_DFT_GGA.C  The GGA XC term's bodies (GGA stage 2; the declarations and the physics are in the interface).
 module;
-#include <array>
 #include <cassert>
-#include <complex>
-#include <memory>
-#include <mutex>
-#include <optional>
-#include <ostream>
-#include <stdexcept>
-#include <string>
-#include <type_traits>
 module qchem.Hamiltonian.Internal.Vxc_DFT_GGA;
+import std.compat;
 import qchem.Energy;
 import qchem.ChargeDensity;
 import qchem.Reporting;   // Timed (the response's kernel build)

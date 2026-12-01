@@ -17,15 +17,9 @@
 // production norm-conserving / PAW route obtains it from a spherical-Bessel transform j_l of beta_l(r)).
 module;
 #include <cassert>
-#include <cmath>
-#include <map>
-#include <memory>
-#include <stdexcept>
-#include <string>
-#include <utility>
-#include <vector>
 
 export module qchem.Pseudopotential.SeparablePotential;
+import std.compat;
 export import qchem.BasisSet.Orbital_PP_IBS;   // SpeciesProjectorSet(+_R,+_Gaussian), Math::Gaussian
 import qchem.Math;   // Pi, FourPi
 

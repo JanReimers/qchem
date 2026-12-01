@@ -3,9 +3,8 @@
 // The setup tries the uniform XC route first on an energy run its pilot measures (SolidSetup's ResolveXCRoute, policy SolidXCRoute); this
 // module holds the ONE rule that says when the pilot gives it up (policy SolidXCRouteSwitched).  The rule is a pure function of what the
 // pilot measured, so it is unit-tested here and called from SolidCalculation::CalibrateRasters.
-module;
-#include <string>
 export module qchem.XCRoutePolicy;
+import std.compat;
 
 export namespace qchem::policy
 {

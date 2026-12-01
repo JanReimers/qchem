@@ -1,17 +1,10 @@
 // File: GaussianRF.C  Implementation of the single radial type (contracted Gaussian) + the internal
 // primitive helper PrimGaussian that carries the M&D integral kernels.
 module;
-#include <iostream>
-#include <iomanip>
-#include <stdexcept>   // R2.5b: a non-physical exponent THROWS
 #include <cassert>
-#include <string>
-#include <vector>
-#include <memory>
-#include <map>
-#include <utility>
 
 module qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.GaussianRF;
+import std.compat;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Internal.Hermite;   // Hermite1/2/3
 import qchem.BasisSet.Gaussian.Evaluators.Internal.MnD;   // generic MnD core (RNLM, ...)
 import qchem.BasisSet.Gaussian.Evaluators.Internal.MnD.Index3;   // Index3

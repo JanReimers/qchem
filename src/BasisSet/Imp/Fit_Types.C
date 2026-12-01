@@ -1,8 +1,6 @@
 // File: BasisSet/Imp/Fit_Types.C  What a Vxc fit family forces (Forces; doc/Pins.md pin 30, Group face step 3b).
-module;
-#include <string>
-#include <stdexcept>
 module qchem.BasisSet.Fit_Types;
+import std.compat;
 import qchem.Symmetry.Group;
 
 namespace qchem::BasisSet

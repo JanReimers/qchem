@@ -23,8 +23,8 @@
 // is UNREPRESENTABLE here rather than guarded against.
 module;
 #include <cassert>
-#include <vector>
 export module qchem.BasisSet.Gaussian.Lattice.LatticeScreener;
+import std.compat;
 import qchem.Types;      // ivec3_t, rmat_t
 import qchem.Blaze;      // the rmat_t block's element access
 

@@ -1,11 +1,6 @@
 // File: BasisSet/Gaussian/Point/PG_Spherical/Imp/Symmetry.C
-module;
-#include <vector>
-#include <string>
-#include <map>
-#include <memory>
-#include <utility>
 module qchem.BasisSet.Gaussian.Point.PG_Spherical.Symmetry;
+import std.compat;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.GaussianRF;           // Cart::GaussianRF (TypeID/GetCenter)
 import qchem.Symmetry.Molecule.SphericalRep;   // HarmonicC2S, CartTerm, SphericalShellRep (the concrete ShellRep this basis produces)
 import qchem.Blaze;                   // blazem::VecBuilder (accumulate the per-shell norms into an rvec_t)

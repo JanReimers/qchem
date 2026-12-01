@@ -1,10 +1,8 @@
 // File: Calculation/Imp/SetupDecisions.C  The bodies of the structure-neutral setup decisions (interface and docs: ../SetupDecisions.C).
 module;
-#include <optional>
-#include <string>
-#include <vector>
 #include <nlohmann/json.hpp>
 module qchem.SetupDecisions;
+import std.compat;
 import qchem.Policy;                         // policy::Refuse / RefuseAs: each refusal files its row
 import qchem.PeriodicTable;                  // GetZ: the seed library is keyed by Z
 

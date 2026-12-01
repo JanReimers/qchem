@@ -7,16 +7,9 @@
 // basis states (its ball holds every orbital pair), and each strategy carries one route.  The arithmetic is the old ball
 // route's, call for call, so every plane-wave number is unchanged.
 module;
-#include <mutex>
 #include <cassert>
-#include <complex>
-#include <iomanip>
-#include <iostream>
-#include <memory>
-#include <optional>
-#include <stdexcept>
-#include <string>
 module qchem.ChargeDensity.Internal.DensitySampler;
+import std.compat;
 import qchem.Diagnostics;
 import qchem.ChargeDensity;
 import qchem.BasisSet.Orbital_DFT_IBS;

@@ -24,16 +24,9 @@
 // energy and [F,D] at a fixed D, so the pins see it; the two routes say whether the new number is the right one.  The routes are audited
 // OUTSIDE the one step's BoundedSCF scope, so scripts/anchordiff compares what they print.
 module;
-#include <chrono>
-#include <cmath>
-#include <cstdio>
-#include <limits>
-#include <optional>
-#include <stdexcept>
-#include <string>
-#include <vector>
 #include <nlohmann/json.hpp>
 export module qchem.Tests.FixedD;
+import std.compat;
 export import qchem.SolidCalculation;
 export import qchem.Deck;
 import qchem.SCFCap;          // BoundedSCF: the one step is a bounded loop by design

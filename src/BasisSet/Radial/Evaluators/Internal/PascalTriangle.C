@@ -1,8 +1,6 @@
 // File: BasisSet/Radial/Evaluators/Internal/PascalTriangle.C
-module;
-#include <array>
-#include <cstddef>
 export module qchem.BasisSet.Radial.Internal.PascalTriangle;
+import std.compat;
 
 namespace qchem {
 

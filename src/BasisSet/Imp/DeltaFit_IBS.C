@@ -18,20 +18,9 @@
 // by the block's spatial Irrep (never a pointer), with the real and complex tables in separate maps --
 // their key sets are disjoint, because a real TRIM block is its own irrep (doc/RealComplexPlan.md 3c-3).
 module;
-#include <array>
-#include <memory>
-#include <cstdint>
-#include <algorithm>
 #include <cassert>
-#include <cmath>       // std::abs (the Phi-sparsity magnitude screen)
-#include <complex>     // std::abs on a complex table entry
-#include <map>
-#include <exception>
-#include <stdexcept>   // std::invalid_argument (the transition pair's shape checks)
-#include <iostream>
-#include <type_traits> // std::is_same_v (the real/complex contraction bodies)
-#include <vector>
 module qchem.BasisSet.DeltaFit_IBS;
+import std.compat;
 import qchem.Diagnostics;                     // the ONE diagnostics registry (D-ENV)
 import qchem.Blaze;
 import qchem.Reporting;   // report::Timed -- the setup timing bucket

@@ -1,14 +1,9 @@
 // File: Structure/Lattice_3D/Imp/Lattice_3D.C Define a 3D infinite lattice.
 module;
-#include <iostream>
 #include <cassert>
-#include <algorithm> //sort
-#include <cmath>     //round, abs (SiteRotations), pow (SiteEnvironmentRotations)
-#include <stdexcept>
-#include <vector>
-#include <memory>    //make_shared (GetStructure)
 
 module qchem.Lattice_3D;
+import std.compat;
 
 import qchem.Blaze; //for op!= on blaze iterators (range-for over rvec3vec_t)
 import qchem.LatticePoints;   // LatticePointsInSphere (V-STRUCTURE-ISP F2: images off the cell)

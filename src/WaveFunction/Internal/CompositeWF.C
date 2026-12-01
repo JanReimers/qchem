@@ -1,11 +1,6 @@
 // File: CompositeWF.H  Wave function as a list of Irrep wave functions.
-module;
-#include <vector>
-#include <map>
-#include <memory>
-#include <variant>
-#include <string>
 export module qchem.WaveFunction.Internal.CompositeWF;
+import std.compat;
 export import qchem.WaveFunction.SCF;
 import qchem.SCFAccelerator;
 import qchem.ElectronConfiguration;

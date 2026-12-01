@@ -5,9 +5,8 @@
 // later (V-FACADE-PARITY) -- a run without one hands nullptr, which is a stage, not a design.
 module;
 #include <cassert>
-#include <memory>
-#include <vector>
 export module qchem.Symmetry.Imposition;
+import std.compat;
 export import qchem.Symmetry.Representation;
 export import qchem.Symmetry.StarGroup;   // StarGroup (the density star average)
 import qchem.Blaze;

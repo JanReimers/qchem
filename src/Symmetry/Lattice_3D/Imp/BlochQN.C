@@ -1,11 +1,8 @@
 // File: Symmetry/Lattice_3D/Imp/BlochQN.C  A Quantum Number translational symmetry, i.e. a wave vector.
 module;
-#include <iostream>
-#include <sstream>
 #include <cassert>
-#include <string>
-#include <vector>
 module qchem.Symmetry.Lattice_3D.BlochQN;
+import std.compat;
 
 namespace qchem::Symmetry::Lattice_3D {
 

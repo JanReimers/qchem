@@ -9,9 +9,8 @@
 //! with the same transform convention as \c CartesianShellRep: \f$\chi_m(R^{-1}r)=\sum_n D(n,m)\,\chi_n(r)\f$,
 //! and \f$R\mapsto D_{sph}(R)\f$ a faithful representation.  Pure math: the c2s coefficients are supplied by
 //! the caller (the molecular basis passes its SolidHarmonics), so qcSymmetry stays self-contained + LAPACK-free.
-module;
-#include <vector>
 export module qchem.Symmetry.Molecule.SphericalRep;
+import std.compat;
 export import qchem.Symmetry.Molecule.CartesianRep;   // IVec3(=Monomial), CartesianShellRep, ShellRep; re-exports qcMath Angular
 
 export namespace qchem::Symmetry::Molecule

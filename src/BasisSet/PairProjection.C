@@ -23,19 +23,7 @@
 //   - apply*   : the matrix-free GPW realization -- closures that collocate/integrate on grids
 //                without ever materializing a per-column tensor.
 module;
-#include <stdexcept>   // the realization-mismatch throws (Contract, ContractAdjoint, the integrators)
 #include <cassert>
-#include <algorithm>   // std::max (MaxAbs)
-#include <cmath>       // std::abs (MaxAbs)
-#include <complex>    // std::operator*(double,complex) -- std header, not a Blaze dep
-#include <functional>
-#include <map>
-#include <type_traits> // std::type_identity_t (ContractAdjoint's non-deduced field parameter)
-#include <vector>
-#include <memory>
-#include <utility>
-#include <array>      // PairProjection::foldDomain
-#include <cstdint>    // uint64_t (foldDomain: two instance serials)
 // ★ IT IS DELIBERATELY NOT `.Internal.` (promoted 2026-09-10) -- and the label was not merely unhelpful,
 // it was ILLEGAL.  CLAUDE.md: *"Only re-export modules that don't have `.Internal.` in the module name; the
 // goal is to avoid importing internals across library boundaries."*  Two PUBLIC modules were re-exporting
@@ -53,6 +41,7 @@ module;
 // `Overlap3C` family has to return SOMETHING and that something varies with the basis
 // (`doc/CleanupCandidates.md` D2 + V1.20b).  The visibility is the deliverable here, not the cure.
 export module qchem.BasisSet.PairProjection;
+import std.compat;
 export import qchem.Types;
 export import qchem.Projections;  // ΔG_Map, its field algebra, and the one-of-N record (moved there, V-ONE-OF-N 2/4)
 export import qchem.Mesh.Integrator;   // MatrixForward<T>/MatrixAdjoint<T> -- the two halves the raw pair realises
