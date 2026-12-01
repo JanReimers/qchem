@@ -1,9 +1,9 @@
 // File: Calculation/Imp/MoleculeCalculation.C  Implementation of the qchem::MoleculeCalculation facade.
 module;
 #include <cassert>
-#include <nlohmann/json.hpp>
 module qchem.MoleculeCalculation;
 import std.compat;
+import qchem.Json;   // nlohmann::json, from its ONE owner (Common/Json.C)
 
 import qchem.BasisSet.Gaussian.Point.Factory;             // BasisSet::Gaussian::Factory
 import qchem.BasisSet.Gaussian.Point.BasisFiles;          // BasisFileChecksum: a stated basis file's identity (report, fingerprint)

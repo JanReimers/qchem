@@ -10,6 +10,7 @@ target_sources(qcCommon PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
     stl_io.C
     stream.C
     Strings.C
+    Json.C                                # the ONE owner of nlohmann/json (BlazeCore.C pattern)
     Reporting.C
     Parallel.C
     Diagnostics.C

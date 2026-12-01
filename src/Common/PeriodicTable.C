@@ -2,11 +2,11 @@
 module;
 #include <cassert>
 // #include <fstream>
-#include <nlohmann/json.hpp>
 
 
 export module qchem.PeriodicTable;
 import std.compat;
+import qchem.Json;   // nlohmann::json, from its ONE owner (Common/Json.C)
 import qchem.Reporting;   // FormatGuard (RelativeError prints)
 // (no math import: the periodic table is pure data -- string/double/json -- so qcCommon stays math-free.)
 

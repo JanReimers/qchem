@@ -1,11 +1,11 @@
 // File::BasisSet/Radial/Factory.C  Factory function for atom basis sets.
 module;
 #include <cassert>
-#include <nlohmann/json.hpp>
 #include <blaze/math/dense/DenseIterator.h> //In order for std::sort to work.
 
 module qchem.BasisSet.Radial.Factory;
 import std.compat;
+import qchem.Json;   // nlohmann::json, from its ONE owner (Common/Json.C)
 import qchem.ElectronConfiguration.AtomNR;
 import qchem.ElectronConfiguration.AtomDirac;
 import qchem.BasisSet.Radial.BasisSet;

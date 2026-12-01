@@ -1,10 +1,10 @@
 // File: Common/Imp/PeriodicTable.C
 module;
 #include <cassert>
-#include <nlohmann/json.hpp>
 
 module qchem.PeriodicTable;
 import std.compat;
+import qchem.Json;   // nlohmann::json, from its ONE owner (Common/Json.C)
 import qchem.Reporting;   // FormatGuard
 
 

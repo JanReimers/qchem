@@ -12,10 +12,9 @@
 //     units where it matters are in the key name: energies a person quotes are eV (`U_eV`, converted at the boundary -- RAM is atomic units).
 //
 // This unit is the DATA LAYER: the typed option structs <-> JSON, the dotted-path `--set`, the revision claim.
-module;
-#include <nlohmann/json.hpp>
 export module qchem.Deck;
 import std.compat;
+import qchem.Json;   // nlohmann::json, from its ONE owner (Common/Json.C)
 
 import qchem.SolidCalculation;     // RunOptions
 export import qchem.Calculation;   // Calculation: what \c Prepare builds, whatever the structure

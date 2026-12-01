@@ -1,8 +1,7 @@
 // File: Pseudopotential/Imp/PseudopotentialSet.C  The reader behind qchem.Pseudopotential.Set.
-module;
-#include <nlohmann/json.hpp>
 module qchem.Pseudopotential.Set;
 import std.compat;
+import qchem.Json;   // nlohmann::json, from its ONE owner (Common/Json.C)
 
 import qchem.PeriodicTable;   // GetSymbol(Z)
 import qchem.Structure;

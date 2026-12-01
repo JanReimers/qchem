@@ -1,10 +1,8 @@
 // File: BasisSet/Gaussian/Point/Imp/Factory.C  Factory function for molecular basis sets (see Factory.C for the
 // three orthogonal axes: BasisSetData x Engine x Angular).
-module;
-#include <nlohmann/json.hpp>
-
 module qchem.BasisSet.Gaussian.Point.Factory;
 import std.compat;
+import qchem.Json;   // nlohmann::json, from its ONE owner (Common/Json.C)
 import qchem.BasisSet.Gaussian.Point.Readers.Gaussian94;
 import qchem.BasisSet.Gaussian.Point.BasisFiles;
 import qchem.BasisSet.Gaussian.PG_Cart;

@@ -3,10 +3,9 @@
 // geometry (`molecule`, `solid`; `atom` in step iii) and the accelerator block.  A kind REFUSES what it does not consume (a stated
 // field or block another kind owns), never ignores it.  Defaults that differ by kind are UNSTATED here (std::optional) and each kind's
 // setup fills its own, filing a `policy` row (OpenWork "Per-kind defaults: harmonize where the physics allows").
-module;
-#include <nlohmann/json.hpp>
 export module qchem.RunOptions;
 import std.compat;
+import qchem.Json;   // nlohmann::json, from its ONE owner (Common/Json.C)
 export import qchem.Symmetry.Spin;              // SpinGroup
 export import qchem.Hamiltonian.Factory;        // Model, VxcFit, XCρ, CoulombRoute, HubbardManifold
 export import qchem.Mesh;                       // qcMesh::MeshParams

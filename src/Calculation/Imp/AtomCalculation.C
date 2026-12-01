@@ -1,9 +1,9 @@
 // File: Calculation/Imp/AtomCalculation.C  Implementation of the qchem::AtomCalculation facade.
 module;
 #include <cassert>
-#include <nlohmann/json.hpp>
 module qchem.AtomCalculation;
 import std.compat;
+import qchem.Json;   // nlohmann::json, from its ONE owner (Common/Json.C)
 
 import qchem.SetupDecisions;   // DIISEngageGate: the engage gate every setup shares (V-FACADE-SETUP)
 import qchem.Hamiltonian.Factory;                   // Factory(...), IsDFT, XCFunctional (XC selector)

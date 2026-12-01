@@ -10,10 +10,9 @@
 // consumed by the GUI team and must stay stable, and atoms genuinely differ (atomic exponent-pool bases,
 // atomic / Dirac / pseudo ECs, the degree-0 (1-direction) atomic mesh, relativistic + PP models the molecule facade
 // has no business expressing).  The two share the SCFIterator converge machinery and AcceleratorOptions.
-module;
-#include <nlohmann/json.hpp>
 export module qchem.AtomCalculation;
 import std.compat;
+import qchem.Json;   // nlohmann::json, from its ONE owner (Common/Json.C)
 
 import qchem.Structure;             // Structure, Atom
 import qchem.Types;                 // hmat_t (a restored block density)

@@ -23,10 +23,9 @@
 // bound (4cb017f0), the k-fold's D-aware screen on |P(R)| (3c973a2b8) -- and those are exactly the escapes.  A rule change moves the
 // energy and [F,D] at a fixed D, so the pins see it; the two routes say whether the new number is the right one.  The routes are audited
 // OUTSIDE the one step's BoundedSCF scope, so scripts/anchordiff compares what they print.
-module;
-#include <nlohmann/json.hpp>
 export module qchem.Tests.FixedD;
 import std.compat;
+import qchem.Json;   // nlohmann::json, from its ONE owner (Common/Json.C)
 export import qchem.SolidCalculation;
 export import qchem.Deck;
 import qchem.SCFCap;          // BoundedSCF: the one step is a bounded loop by design

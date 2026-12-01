@@ -6,9 +6,9 @@
 // qchem::IterationBudget (qchem.SCFCap).  It is a helper, not a test: the cases are in their material files.
 module;
 #include <unistd.h>          // getpid: one scratch directory per process
-#include <nlohmann/json.hpp>
 export module qchem.Tests.Panel;
 import std.compat;
+import qchem.Json;   // nlohmann::json, from its ONE owner (Common/Json.C)
 export import qchem.Deck;     // deck::RunOutcome
 export import qchem.SCFCap;   // IterationBudget
 
