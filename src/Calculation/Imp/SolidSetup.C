@@ -26,7 +26,8 @@ import qchem.Policy;                           // policy::Refuse: each refusal f
 import qchem.Reporting;                         // report::Scope: the vet-stage trim files under basisTrim
 import qchem.XCRhoPolicy;                      // ReportSolidXCRho: the XC rho-axis decision
 import qchem.BasisCoverage;                    // RequireBasisCovers: a basis lacking an element is refused before the build
-import qchem.Structure.MeshFactory;   // MakeMeshMaker (a GPW basis demands its cell's mesh maker, V-MESH-FACTORY §4.4)
+import qchem.Structure.MeshFactory;   // MakeMeshMaker (a GPW basis demands its cell's mesh maker, V-MESH-FACTORY §4.4); kMeshGeometryTol
+import qchem.Lattice_3D.SymmetrySnap; // SnapToSpaceGroup: the symmetry snap policy
 
 namespace qchem
 {
@@ -282,6 +283,99 @@ std::pair<int,int> SpinChannelCounts(const RunOptions& o, int nel)
 //  build half (the Bloch basis, its report, the electron configuration) is SolidCalculation::BuildPoint.
 namespace
 {
+//! THE SNAP's WARNING THRESHOLD (bohr; user ruling 2026-11-30 via the controller, "WARN above ~1e-6 bohr"): a snap that moves an atom or a
+//! lattice vector further than this changes the model the user stated (a deck typed to 6 digits moves by ~1e-6 a.u.), so it is said
+//! out loud.  Below it the snap only completes what the deck's digits could not state (a √3 ratio to 8 digits moves by ~1e-8).
+inline constexpr double kSnapWarnMove = 1e-6;
+
+//! The cell's lengths (bohr) and angles (degrees), for the snap's report.
+qchem::report::json CellParameters(const UnitCell& c)
+{
+    const Matrix3D<double>& A=c.GetCellMatrix();
+    auto col=[&](size_t j){ return A.GetCol(j); };
+    auto deg=[](const rvec3_t& u, const rvec3_t& v){ return std::acos(u*v/(norm(u)*norm(v)))*180.0/Pi; };
+    return {{"a",norm(col(1))},{"b",norm(col(2))},{"c",norm(col(3))},
+            {"alpha",deg(col(2),col(3))},{"beta",deg(col(1),col(3))},{"gamma",deg(col(1),col(2))}};
+}
+
+//! \brief THE SYMMETRY SNAP POLICY (user ruling 2026-11-30: "I agree I think we should snap.  99% of time this works towards priority 1
+//! not against it. Especially for root(x) lattice constant relations."; "(I think we can set and override in the in GUI app if the user
+//! does not like the result)").  The cell is moved onto the exact geometry of the space group it carries within \c symmetryTol
+//! (\c SnapToSpaceGroup) before anything is built, so every consumer of the group -- the site-adapted mesh, the imposition's star
+//! average, the k fold, the +U site groups -- sees it exact.  The lattice comes back carrying \c symmetryTol as its own tolerance.
+//!
+//! Reported under policy: the group's order, the largest atom move and lattice-vector change, and the cell before and after; a move
+//! above \c kSnapWarnMove WARNS.  A cell that moved is printed at full precision (an oracle deck copies it).
+//!
+//! NOT SNAPPED (\c snapToSymmetry false, or \a basisBuilt: a caller-built basis is centred on the stated atoms, so they cannot move): a
+//! cell exactly symmetric anyway (within \c kMeshGeometryTol) runs as usual.  Otherwise an IMPOSED run is refused naming the measured
+//! error (it would enforce a group the cell does not carry), and a FREE run's XC mesh is the plain one (\a opts.solid.xcMeshSymmetric is
+//! cleared: no exact invariant rule exists for inexact ops, so the symmetric numerics would fail to build).
+Lattice_3D SnappedToSymmetry(const Lattice_3D& lat0, RunOptions& opts, bool basisBuilt)
+{
+    const double tol=opts.symmetryTol;
+    const UnitCell& stated=lat0.GetUnitCell();
+    const SymmetrySnap snap=SnapToSpaceGroup(stated, tol);
+    const double moved=std::max(snap.maxAtomMove, snap.maxCellMove);
+    const bool exact = moved<=kMeshGeometryTol;
+    std::ostringstream measured;
+    measured<<std::setprecision(3)<<"the group of order "<<snap.order<<" at symmetryTol "<<tol<<" bohr; snapping onto it moves an atom by "
+            <<snap.maxAtomMove<<" bohr and a lattice vector by "<<snap.maxCellMove<<" bohr";
+    const qchem::report::json detail={{"order",snap.order},{"symmetryTol",tol},{"maxAtomMove",snap.maxAtomMove},
+                                      {"maxLatticeVectorMove",snap.maxCellMove},{"cellStated",CellParameters(stated)},
+                                      {"cellSnapped",CellParameters(snap.cell)}};
+    if (opts.snapToSymmetry && !basisBuilt)
+    {
+        std::cout<<"[symmetry snap] "<<measured.str()<<std::endl;
+        if (!exact)
+        {
+            // The snapped cell at full precision, as a deck states it (vectors_bohr: one lattice vector per row; fractional atoms).
+            const Matrix3D<double>& A=snap.cell.GetCellMatrix();
+            std::cout<<std::setprecision(17)<<"[symmetry snap] the snapped cell, vectors_bohr (one lattice vector per row):"<<std::endl;
+            for (size_t j=1;j<=3;j++) std::cout<<"[symmetry snap]   ["<<A(1,j)<<", "<<A(2,j)<<", "<<A(3,j)<<"]"<<std::endl;
+            const Structure& st=snap.cell;
+            for (const Site& s : st.Sites())
+            {
+                const rvec3_t f=snap.cell.ToFractional(s.R);
+                std::cout<<"[symmetry snap]   Z "<<s.Z<<" at fractional ("<<f.x<<", "<<f.y<<", "<<f.z<<")"<<std::endl;
+            }
+            std::cout<<std::setprecision(6);
+        }
+        if (moved>kSnapWarnMove)
+        {
+            const std::string decided="snapped onto the detected group: the structure moved by more than "+std::to_string(kSnapWarnMove)+" bohr";
+            const std::string reason=measured.str()+" -- this changes the model the deck states; tighten symmetryTol to keep the lower group, "
+                                     "or state snapToSymmetry false";
+            policy::Report("SymmetrySnap", decided, policy::Verdict::Warn, reason, std::nullopt, detail);
+            std::cout<<"[policy] WARNING "<<decided<<" -- "<<reason<<std::endl;
+        }
+        else
+            policy::Report("SymmetrySnap", "snapped onto the detected group", policy::Verdict::Choose,
+                           measured.str()+" (every consumer of the group needs it exact)", std::nullopt, detail);
+        return Lattice_3D(snap.cell, lat0.GetLimits(), tol);
+    }
+    const Lattice_3D lat(stated, lat0.GetLimits(), tol);
+    const std::string why = basisBuilt ? "the caller built the basis over the stated atoms" : "snapToSymmetry is false";
+    if (exact)
+    {
+        policy::Report("SymmetrySnap", "not snapped: the cell is exactly symmetric", policy::Verdict::Choose, why+"; "+measured.str(), std::nullopt, detail);
+        return lat;
+    }
+    if (opts.imposeSymmetry)
+        policy::Refuse("SymmetrySnap", "imposeSymmetry on a cell that is not exactly symmetric",
+                       why+", and "+measured.str()+": imposing would enforce a group the cell carries only to that.  Snap it (snapToSymmetry "
+                       "true), state it symmetric to full precision, or run without imposeSymmetry");
+    if (opts.solid.xcMeshSymmetric)
+    {
+        opts.solid.xcMeshSymmetric=false;
+        policy::Report("SymmetrySnap", "not snapped: the FREE run's XC mesh is the plain one", policy::Verdict::Choose,
+                       why+", and "+measured.str()+": no exact invariant mesh exists for ops the cell carries only that far", std::nullopt, detail);
+    }
+    else
+        policy::Report("SymmetrySnap", "not snapped", policy::Verdict::Choose, why+"; "+measured.str(), std::nullopt, detail);
+    return lat;
+}
+
 //! THE STRAIN-ALLOWANCE POLICY (the cell half's frozen rule): the reference lattice with its sizing box set to (1+s) A_ref, reported
 //! under policy.  s = 0 returns the lattice untouched (every size decided on the cell itself, bit for bit as before).
 Lattice_3D SizedForStrain(const Lattice_3D& lat, const RunOptions& opts)
@@ -298,7 +392,7 @@ Lattice_3D SizedForStrain(const Lattice_3D& lat, const RunOptions& opts)
          "rule; CP2K's CELL_REF): E(cell) stays smooth for any cell whose largest principal stretch is <= "<<1.0+s<<", and the reference point "
          "runs on sets ~"<<std::setprecision(3)<<std::pow(1.0+s, 3.0)<<"x the fixed-cell size";
     policy::Report("SolidSetup.CellStrainAllowance", "sizing box (1+"+std::to_string(s)+") A_ref", policy::Verdict::Choose, why.str());
-    return Lattice_3D(cell, lat.GetLimits());
+    return lat.WithCell(cell);
 }
 }
 
@@ -322,7 +416,7 @@ RunOptions SolidOptions(const RunOptions& asked)
     if (asked.xalpha!=def.xalpha)        refuse("xalpha", "a periodic run is LDA or PADE; Xalpha is the molecular facade's");
     if (asked.exactExchange)             refuse("xc.exactExchange", "a hybrid's exact exchange is a molecule's (no periodic exact exchange)");
     if (!(asked.coulomb==def.coulomb))   refuse("coulomb", "a periodic run's Hartree route is its density ball, not a stated route");
-    if (asked.symmetryTol!=def.symmetryTol) refuse("symmetryTol", "a periodic run detects its space group at the lattice's own tolerance");
+    if (!(asked.symmetryTol>0.0)) policy::RefuseAs("SymmetryTol", "RunOptions: symmetryTol must be > 0 (bohr)");
     if (asked.solid.grid.eps!=def.solid.grid.eps)
         refuse("solid.grid.eps", "the grid's eps is the run's ONE accuracy target -- state `accuracy`");
     if (!o.model)  o.model=Hamiltonian::Model::LDA;
@@ -355,18 +449,19 @@ std::shared_ptr<const SolidSetup> SolidSetup::Resolve(const Lattice_3D& lat0, st
                                                       const RunOptions& asked,
                                                       const AcceleratorOptions& acc)
 {
-    const RunOptions opts=SolidOptions(asked);   // the kind's defaults filled, what a solid does not consume refused (P0b-2)
+    RunOptions opts=SolidOptions(asked);   // the kind's defaults filled, what a solid does not consume refused (P0b-2)
     RefuseUnrealizedRoutes(opts);
-    return Decide(SizedForStrain(lat0, opts), std::move(mol), opts, acc);
+    const Lattice_3D lat1=SnappedToSymmetry(lat0, opts, /*basisBuilt=*/true);
+    return Decide(SizedForStrain(lat1, opts), std::move(mol), opts, acc);
 }
 
 std::shared_ptr<const SolidSetup> SolidSetup::Resolve(const Lattice_3D& lat0, const GaussianBasisRecipe& recipe,
                                                       const RunOptions& asked,
                                                       const AcceleratorOptions& acc)
 {
-    const RunOptions opts=SolidOptions(asked);   // the kind's defaults filled, what a solid does not consume refused (P0b-2)
+    RunOptions opts=SolidOptions(asked);   // the kind's defaults filled, what a solid does not consume refused (P0b-2)
     RefuseUnrealizedRoutes(opts);      // before the basis is built: nothing is spent on a run that cannot go
-    const Lattice_3D lat=SizedForStrain(lat0, opts);   // the vet loop's Bloch blocks are sized as every later point's will be
+    const Lattice_3D lat=SizedForStrain(SnappedToSymmetry(lat0, opts, /*basisBuilt=*/false), opts);   // snapped before anything is built   // the vet loop's Bloch blocks are sized as every later point's will be
     const auto pp=Pseudopotential::PseudopotentialSet::Get(*opts.pp).With(opts.species);
     // THE BASIS, made over a structure the setup will hold (Decide's setup keeps its own copy of the same cell, and the basis is
     // built over THAT copy below so it cannot outlive its atoms).

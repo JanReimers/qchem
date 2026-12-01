@@ -510,7 +510,8 @@ json ToJson(const RunOptions& o)
     return {{"Nelec",o.Nelec},{"charge",o.charge},{"multiplicity",o.multiplicity},{"spin",NameOf(o.spin,kSpin)},
             {"pp",o.pp.value_or("gth-lda-valence")},{"species",species},{"model",Hamiltonian::Name(o.model.value_or(Hamiltonian::Model::LDA))},
             {"seed",NameOf(o.seed,kSeed)},{"ortho",NameOf(o.ortho.value_or(qchem::Cholesky),kOrtho)},{"orthoTol",o.orthoTol},
-            {"imposeSymmetry",o.imposeSymmetry},{"spins",o.spins},{"accelerator",NameOf(o.accelerator,kAcc)},
+            {"imposeSymmetry",o.imposeSymmetry},{"symmetryTol",o.symmetryTol},{"snapToSymmetry",o.snapToSymmetry},
+            {"spins",o.spins},{"accelerator",NameOf(o.accelerator,kAcc)},
             {"label",o.label},{"saveStateTo",o.saveStateTo},
             {"accuracy",o.accuracy.eps},
             {"xc",{{"fit",NameOf(o.vxcFit,kVxc)},{"rho",NameOf(o.xcRho,kRho)},
@@ -731,7 +732,7 @@ void ReadRunOptions(Fields& f, const json& j, RunOptions& o)
     f.GetEnum("seed",o.seed,kSeed); if (j.contains("ortho")) { qchem::Ortho x{}; f.GetEnum("ortho",x,kOrtho); o.ortho=x; } else f.At("ortho"); f.Get("orthoTol",o.orthoTol);
     f.Get("imposeSymmetry",o.imposeSymmetry); f.Get("spins",o.spins); f.GetEnum("accelerator",o.accelerator,kAcc);
     f.Get("label",o.label); f.Get("saveStateTo",o.saveStateTo);
-    f.Get("xalpha",o.xalpha); f.Get("symmetryTol",o.symmetryTol);   // a molecule's (and the atom's xalpha); a solid refuses them (ForeignOption)
+    f.Get("xalpha",o.xalpha); f.Get("symmetryTol",o.symmetryTol); f.Get("snapToSymmetry",o.snapToSymmetry);   // xalpha: a molecule's or an atom's; symmetryTol: every kind but the atom; snapToSymmetry: a solid's (ForeignOption)
     if (j.contains("coulomb"))   // the Hartree route (a molecule's; an atom refuses auxBasis, a solid any of it -- ForeignOption)
     {
         Fields cf(f.At("coulomb"),"coulomb"); cf.GetEnum("route",o.coulomb.route,kHartreeRoute); cf.GetEnum("fit",o.coulomb.fit,kCoulFit); cf.Get("auxBasis",o.coulomb.auxBasis); cf.GetEnum("solver",o.coulomb.solver,kCoulSolver);

@@ -2,6 +2,8 @@
 // freezes the vet-stage trim at the reference geometry, and checks the basis's pseudopotential provenance with no deck.
 #include <gtest/gtest.h>
 #include <unistd.h>    // getpid: per-PROCESS temp names (ctest runs each case as its own process, in parallel)
+#include <algorithm>
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -540,4 +542,119 @@ TEST(SolidSetup, AHomeCellOnlyEnergyRunKeepsTheBeckeXCRouteAndAPeriodicOneTriesU
     const auto [kPer, rPer]=route(BasisSet::Gaussian::CellImages::Periodic, "Si periodic");
     EXPECT_EQ(kPer, qcMesh::UnitCellKind::Uniform);
     EXPECT_NE(rPer.value("decided","").find("the uniform XC route"), std::string::npos) << rPer.dump();
+}
+
+//---------------------------------------------------------------------------------------------------
+//  THE SYMMETRY SNAP POLICY (user ruling 2026-11-30): one Cartesian symmetryTol, and the cell snapped onto the group it carries within it
+//  before anything is built.
+namespace
+{
+//! Lane H's LiCoO₂ geometry (R-3m) as its deck stated it on 2026-11-29, to 8 digits (√3 to 4e-9), with Na on the cation sites and F on
+//! the anion sites so a cheap valence basis covers it (the group depends only on the geometry and which sites share a species).
+UnitCell EightDigitR3m(const rvec3_t& moveF={0,0,0})
+{
+    Matrix3D<double> A;   // columns are the lattice vectors
+    const double v[3][3]={{2.65771281,-1.53443121,8.83585468},{0.0,3.06886242,8.83585468},{-2.65771281,-1.53443121,8.83585468}};
+    for (int i=0;i<3;i++) for (int j=0;j<3;j++) A(j+1,i+1)=v[i][j];
+    UnitCell cell(A);
+    cell.AddAtom(11, {0.5,0.5,0.5}); cell.AddAtom(11, {0.0,0.0,0.0});
+    cell.Insert(Site{9, cell.ToCartesian({0.2396,0.2396,0.2396})+moveF});
+    cell.AddAtom(9,  {0.7604,0.7604,0.7604});
+    return cell;
+}
+const GaussianBasisRecipe kNaF{.data=BasisSetData::VALENCE_LOWQ_VA};
+RunOptions NaFOn(const UnitCell&) {RunOptions o; o.pp="gth-lda-valence"; o.solid.densityEcut=20.0; return o;}
+
+//! max |RᵀR - I| over the lattice's Cartesian ops.
+double OrthogonalityError(const Lattice_3D& lat)
+{
+    const Matrix3D<double>& A=lat.GetUnitCell().GetCellMatrix();
+    const Matrix3D<double> Ainv=Invert(A);
+    double e=0.0;
+    for (const auto& op : lat.GetSpaceGroup().Ops())
+    {
+        const Matrix3D<double> R=A*op.W*Ainv, RtR=Transpose(R)*R;
+        for (size_t i=1;i<=3;i++) for (size_t j=1;j<=3;j++) e=std::max(e, std::abs(RtR(i,j)-(i==j ? 1.0 : 0.0)));
+    }
+    return e;
+}
+
+//! The SymmetrySnap policy rows of the filed run \a runName (the report's \c policy arrays, any depth).
+std::vector<report::json> SnapRows(const std::string& runName)
+{
+    const auto& G=report::GlobalReport();
+    const report::json* last=nullptr;
+    for (auto it=G.begin(); it!=G.end(); ++it) if (it.key().rfind(runName+"@",0)==0) last=&it.value();
+    if (!last) throw std::logic_error("no filed run "+runName);
+    std::vector<report::json> out;
+    std::function<void(const report::json&)> walk=[&](const report::json& x)
+    {
+        if (x.is_object())
+            for (auto it=x.begin(); it!=x.end(); ++it)
+            {
+                if (it.key()=="policy" && it.value().is_array())
+                    for (const auto& r : it.value()) if (r.contains("name") && r["name"]=="SymmetrySnap") out.push_back(r);
+                walk(it.value());
+            }
+        else if (x.is_array()) for (const auto& y : x) walk(y);
+    };
+    walk(*last);
+    return out;
+}
+} // namespace
+
+// THE CASE THE SNAP EXISTS FOR: a cell symmetric only to its stated 8 digits is snapped onto R-3m before anything is built, so the setup's
+// lattice carries the group EXACTLY (its Cartesian ops orthogonal to roundoff; the stated cell's are off by 3.6e-9), the move is reported
+// as a choice (it is below the warning), and a free run keeps its symmetric numerics.
+TEST(SolidSetup, ACellSymmetricToItsStatedDigitsIsSnappedBeforeAnythingIsBuilt)
+{
+    const UnitCell stated=EightDigitR3m();
+    ASSERT_GT(OrthogonalityError(Lattice_3D(stated, ivec3_t(1,1,1))), 1e-9) << "the stated cell must be inexact, or this test proves nothing";
+    report::Begin("SnapEightDigit");
+    const auto setup=SolidSetup::Resolve(Lattice_3D(stated, ivec3_t(1,1,1)), kNaF, NaFOn(stated));
+    report::End();
+    EXPECT_EQ(setup->lattice.GetSpaceGroup().Order(), 12u) << "R-3m";
+    EXPECT_LT(OrthogonalityError(setup->lattice), 1e-14) << "the setup's lattice carries the group exactly";
+    EXPECT_EQ(setup->lattice.GetSymmetryTol(), RunOptions{}.symmetryTol) << "the lattice carries the run's tolerance";
+    EXPECT_TRUE(setup->opts.solid.xcMeshSymmetric) << "a snapped free run keeps its symmetric numerics";
+    const auto rows=SnapRows("SnapEightDigit");
+    ASSERT_EQ(rows.size(), 1u);
+    EXPECT_EQ(rows[0]["verdict"], "choose") << rows[0].dump();
+    EXPECT_LT(rows[0]["detail"]["maxLatticeVectorMove"].get<double>(), 1e-7) << rows[0].dump();
+    EXPECT_GT(rows[0]["detail"]["maxLatticeVectorMove"].get<double>(), 1e-10) << rows[0].dump();
+}
+
+// A snap that moves the structure by more than 1e-6 bohr changes the model the deck states, so it WARNS: an F moved 1e-5 bohr (below
+// symmetryTol 1e-4) snaps back, with a warning row.
+TEST(SolidSetup, ASnapThatMovesAnAtomPastAMicroBohrWarns)
+{
+    const UnitCell stated=EightDigitR3m({1e-5, 0.0, 0.0});
+    report::Begin("SnapWarns");
+    const auto setup=SolidSetup::Resolve(Lattice_3D(stated, ivec3_t(1,1,1)), kNaF, NaFOn(stated));
+    report::End();
+    EXPECT_EQ(setup->lattice.GetSpaceGroup().Order(), 12u);
+    const auto rows=SnapRows("SnapWarns");
+    ASSERT_EQ(rows.size(), 1u);
+    EXPECT_EQ(rows[0]["verdict"], "warn") << rows[0].dump();
+    EXPECT_GT(rows[0]["detail"]["maxAtomMove"].get<double>(), 1e-6) << rows[0].dump();
+}
+
+// NOT SNAPPED (snapToSymmetry false, the GUI's override): a cell that is not exactly symmetric runs the PLAIN XC mesh on a free run (no
+// exact invariant rule exists for its ops), and an IMPOSED run is refused naming the measured error.  A stated symmetryTol is the
+// lattice's own (the solid no longer refuses the key).
+TEST(SolidSetup, AnUnsnappedInexactCellRunsThePlainMeshAndRefusesImposition)
+{
+    const UnitCell stated=EightDigitR3m();
+    RunOptions o=NaFOn(stated); o.snapToSymmetry=false; o.symmetryTol=2e-4;
+    const auto setup=SolidSetup::Resolve(Lattice_3D(stated, ivec3_t(1,1,1)), kNaF, o);
+    EXPECT_FALSE(setup->opts.solid.xcMeshSymmetric) << "no exact invariant rule for an inexact cell: the plain mesh";
+    EXPECT_EQ(setup->lattice.GetSymmetryTol(), 2e-4) << "the stated tolerance is the lattice's";
+    EXPECT_GT(OrthogonalityError(setup->lattice), 1e-9) << "not snapped: the stated cell";
+    RunOptions imposed=o; imposed.imposeSymmetry=true;
+    const auto refused=SolidSetup::Admit(Lattice_3D(stated, ivec3_t(1,1,1)), kNaF, imposed);
+    ASSERT_FALSE(refused) << "imposing a group the cell carries only to 4e-9 must be refused";
+    EXPECT_EQ(refused.Error().policy, "SymmetrySnap");
+    EXPECT_NE(refused.Error().reason.find("bohr"), std::string::npos) << "names the measured error: " << refused.Error().reason;
+    imposed.snapToSymmetry=true;
+    EXPECT_TRUE(SolidSetup::Admit(Lattice_3D(stated, ivec3_t(1,1,1)), kNaF, imposed)) << "snapped, the same imposition is admitted";
 }

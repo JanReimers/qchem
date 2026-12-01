@@ -1245,7 +1245,7 @@ static qcMesh::Mesh InvariantMolecularMesh(const Molecule& mol, const qcMesh::Me
     const std::vector<int>&     Z =sites.Z;
     rvec3vec_t R(natom);
     for (size_t i=0; i<natom; i++) R[i]=Rv[i];
-    const double atomTol=kMolecularMeshGeometryTol;
+    const double atomTol=kMeshGeometryTol;
     {
         EuclideanIndex index(R, atomTol);
         for (size_t k=0; k<opsC.size(); k++)
@@ -1355,7 +1355,7 @@ qcMesh::FoldedMesh MakeFoldedMesh(const Molecule& mol, const qcMesh::MeshParams&
                                    +" atoms -- not a mesh MakeMesh(Molecule, ops) built");
         rvec3vec_t R(natom);
         for (size_t i=0; i<natom; i++) R[i]=sites.R[i];
-        EuclideanIndex index(R, kMolecularMeshGeometryTol);
+        EuclideanIndex index(R, kMeshGeometryTol);
         for (const Symmetry::SymOp& op : opsC)
         {
             std::vector<size_t> img(natom);

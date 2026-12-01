@@ -2935,7 +2935,7 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const BasisS
         UnitCell cellR(S.lattice.GetUnitCell());
         std::vector<rvec3_t> Rs; for (const Site& s : cellR.Sites()) Rs.push_back(s.R+shift);
         cellR.MoveSites(Rs);
-        latShifted.emplace(cellR, S.lattice.GetLimits());
+        latShifted.emplace(S.lattice.WithCell(cellR));
     }
     const Lattice_3D& latRef = eggBox ? *latShifted : *itsImp->lat;
     const auto        stRef  = eggBox ? latShifted->GetStructure() : itsImp->st;
@@ -3623,7 +3623,7 @@ std::vector<Hamiltonian::TermEnergy> SolidCalculation::FrozenTermEnergiesAt(cons
 {
     const SavedState D=Carry();
     const SolidSetup& S=*itsImp->setup;
-    const Lattice_3D lat(cell, S.lattice.GetLimits());
+    const Lattice_3D lat=S.lattice.WithCell(cell);
     // The molecular basis AT the strained centres (a Gaussian's centre moves, its shape is kept): the setup's frozen recipe, as a session
     // step makes it.  A plane-wave basis does not read it.
     std::shared_ptr<const BasisSet::Real_BS> mol=itsImp->mol;
@@ -3959,7 +3959,7 @@ Outcome<PESPoint, PESFailure> SolidSession::ConvergeAt(const std::optional<rmat3
     const UnitCell& cellR=followed->cell;
     double moved=0.0;
     for (size_t a=0;a<nAtoms;a++) moved=std::max(moved, norm(R[a]-ref.Sites()[a].R));
-    const Lattice_3D latR(cellR, S.lattice.GetLimits());
+    const Lattice_3D latR=S.lattice.WithCell(cellR);
 
     // THE IMPOSED GROUP must survive (Q4): a geometry that lowers it is a NEW setup, the user's choice -- never a silent re-fold.  A
     // THROW, not an Outcome: every driver that moves atoms off the group runs a lower-group setup, so this is a wiring defect.

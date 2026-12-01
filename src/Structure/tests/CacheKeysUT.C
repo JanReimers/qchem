@@ -55,7 +55,9 @@ TEST(CacheKeys, ASpaceGroupIsCachedPerTolerance)
         cell.AddAtom(14, {0.251,0.25,0.25});
         return Lattice_3D(cell, ivec3_t(1,1,1));
     };
-    const double loose=1e-2, tight=1e-5;
+    // Cartesian bohr (GetSpaceGroup's unit since 2026-11-30): the move is 1e-3 of a 7.25-bohr edge, ~7e-3 bohr, so the loose tolerance
+    // must also close the group (a product of two near-ops moves the site by twice that).
+    const double loose=5e-2, tight=1e-5;
     const size_t nLoose=lattice().GetSpaceGroup(loose).Order(), nTight=lattice().GetSpaceGroup(tight).Order();
     ASSERT_GT(nLoose, nTight) << "the displaced atom must separate the two tolerances, or this test proves nothing";
 

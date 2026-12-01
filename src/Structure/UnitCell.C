@@ -11,8 +11,14 @@ export import qchem.Types;
 import qchem.Structure;
 import qchem.Matrix3D;
 import qchem.Symmetry.Group;              // GroupPtr (MakeSymmetry)
+import qchem.Symmetry.Lattice_3D.SpaceGroup;   // SpaceGroup (DetectSpaceGroup)
 
 namespace qchem {
+
+//! \brief THE default symmetry tolerance, a Cartesian length (bohr): how far an atom may sit from an op's image and still count as
+//! symmetric.  ONE tolerance for molecules and solids (user ruling 2026-11-30: "Can we harmonize Molecules and solids so that they share
+//! one tolerance parameter?"); a run states its own as \c symmetryTol (RunOptions, whose default is this value).
+export inline constexpr double kDefaultSymmetryTol = 1e-4;
 
 //! \brief The INTRINSIC geometry of one parallelepiped cell, a VALUE type with no sites (V-STRUCTURE-ISP F2): the cell
 //! matrix \f$A\f$ (columns = the lattice vectors \f$a_i\f$, a.u.) and its metric \f$M=A^\top A\f$.  Everything here
@@ -125,6 +131,11 @@ public:
 
     //! The space group \c SpaceGroup::Detect finds, every coset translation included (a centred cell's centring joins the lattice).
     Symmetry::GroupPtr MakeSymmetry(const Symmetry::GroupTolerance& tol) const override;
+    //! \brief The SPACE GROUP this cell carries within \a tolLength bohr (a Cartesian length: an atom within that distance of an op's
+    //! image counts as symmetric), every coset included.  Closed by construction: the detection tolerance halves until the detected set
+    //! is a group (see \c MakeSymmetry).  The closure's angle tolerance is derived from the length: \a tolLength over the longest edge
+    //! (an angular error δ moves a point a cell edge away by that edge times δ).  Spin is ignored: the SPATIAL group.
+    Symmetry::Lattice_3D::SpaceGroup DetectSpaceGroup(double tolLength) const;
 
     //! \brief Add an atom of nuclear charge \a Z at FRACTIONAL cell coordinates \a f (\f$r=Af\f$).
     //! Convenience over Insert(Site{Z, ToCartesian(f)}) so a crystal basis can be specified in
