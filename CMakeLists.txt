@@ -330,7 +330,7 @@ function(qchem_discover_tests target)
         DISCOVERY_EXTRA_ARGS --gtest_output=
         PROPERTIES FAIL_REGULAR_EXPRESSION "no tests were run" LABELS "long\;nightly\;knownRed" TIMEOUT 14400 ${_sig})
 endfunction()
-# THE SOURCE DEPENDENCIES: one pin table (cmake/Dependencies.cmake, doc/SharedDependenciesPlan.md); submodules/ is no longer read (step 3 deletes it).
+# THE SOURCE DEPENDENCIES: one pin table (cmake/Dependencies.cmake, doc/SharedDependenciesPlan.md); the submodules were retired in step 3 (2026-12-01).
 include(${PROJECT_SOURCE_DIR}/cmake/Dependencies.cmake)
 link_directories(${PROJECT_BINARY_DIR}/lib)
 list(APPEND CMAKE_MODULE_PATH ${QCHEM_BLAZE_DIR}/cmake )

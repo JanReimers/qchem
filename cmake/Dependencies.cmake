@@ -3,7 +3,7 @@
 #
 # Each dependency is fetched by GIT at its pinned commit, named by its full 40-character SHA: the commit hash IS the integrity
 # check (a GitHub archive is NOT byte-stable over time -- its compression changed in Jan 2023 and broke archive checksums across
-# the ecosystem -- so no archive hash is pinned; controller, 2026-11-10).  The pins are the commits the retiring submodules held.
+# the ecosystem -- so no archive hash is pinned; controller, 2026-11-10).  The pins began as the commits the retired submodules held (step 3, 2026-12-01).
 # The FORKS (blaze, libxc) are the user's: change the fork, push, bump the commit here.  To build against a LOCAL checkout while a
 # fork patch is unpushed: -DFETCHCONTENT_SOURCE_DIR_<NAME>=/path (CMake's own override; NAME upper-case, e.g. LIBXC).
 #
