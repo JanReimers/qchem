@@ -10,7 +10,10 @@ Brief notes about module/library conventions, naming, and includes.
        and where it can see the choice is poor (basis trim, a broken-symmetry probe) it WARNS, it does not substitute (pin 31: model
        choices are exempt from ε).  "Right" means right in ABSOLUTE terms, not bit-stable across a refactor (user, 2026-11-08): clean
        code outranks pinning an old number to 1e-10.  A refactor may move numbers by roundoff; judge them against ε and an
-       independent route (`doc/Pins.md` pin 10), and never contort a design to keep the old bits.
+       independent route (`doc/Pins.md` pin 10), and never contort a design to keep the old bits.  Refactor movers are judged CASE BY
+       CASE (user, 2026-12-01): a re-ordered sum is the common one ("I think all codes in the business just have to live with that"), and
+       the test gates are sized to it; but a sum with alternating signs and a huge variance "suggest[s] a bad algo and should be trapped
+       by the test gates" (CleanCode D-CANCELLATION-GATE).
     2. **Do it quickly** (CPU, threads) **and efficiently** (threads, RAM).
     3. **Put the burden in the code, not on the user**, as far as possible: be kind to the new grad student.  (Inspiration: the ISO C++
        committee's philosophy of putting the burden on the compiler writers.)  So the run picks its own grids from ε, refuses a bad
