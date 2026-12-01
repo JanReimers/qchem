@@ -125,8 +125,12 @@ protected:
     //! A Hartree route whose fit basis sits on a mesh (a δ fit, GPW's raster) adds what that mesh lost of the charge, and that charge's energy against \a energyTarget when one is
     //! stated (user ruling 2026-11-06: reported against eps, not rescaled away).  \a iterations is the RUN's total; \a pilotIterations
     //! is the share a grid pilot spent re-converging on the grids it raised, printed beside it and filed as \c pilotIterations.
+    //! \a lastRow (null before any iteration) files \c gates: every convergence gate of the last iterate, off ones included, as
+    //! {name, threshold (null = off), last, met (null = off)} -- so a reader can tell a run converged on the ENERGY alone from one
+    //! that certified a stationary density (user 2026-11-30, OpenWork "GUI: teach the difference between ENERGY convergence and
+    //! STATIONARITY").  Written from \c IterationRow::Gates, the formatter the failure text uses too.
     static void ReportResult(const std::string& label, bool converged, size_t iterations, double charge, const EnergyBreakdown& E,
-                             double energyTarget=0.0, size_t pilotIterations=0);
+                             const SCFIterator::IterationRow* lastRow, double energyTarget=0.0, size_t pilotIterations=0);
 
     //! \name THE STATE HOOKS each facade answers (the template method's steps)
     //!@{
@@ -352,6 +356,8 @@ protected:
     RowObserver KeepingLastRow(RowObserver forward);
     void KeepLastRow(const SCFIterator::IterationRow& row) {itsLastRow=row;}
     void ForgetLastRow() {itsLastRow.reset();}   //!< a new iterator: its rows, not the previous one's
+    //! The last iterate's row for \c ReportResult's \c gates; null before any iteration.
+    const SCFIterator::IterationRow* LastRow() const {return itsLastRow ? &*itsLastRow : nullptr;}
     //! "; the last iterate: <every gated cell, met or missed>" for a failure's details, or "" before any iteration.
     std::string LastIterateGates() const;
     //! The saved state's residual: the last row's [F,D] and the cell titled \a densityLabel (the Hamiltonian's \c DeltaRhoLabel).

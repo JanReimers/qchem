@@ -206,7 +206,7 @@ std::string ScfHeaderFiled(const rjson* run, const std::string& prefix)
     if (!run) return "no filed '"+prefix+"' run; filed runs:"+FiledKeys();
     if (!run->contains("scf") || !(*run)["scf"].contains("standard") || (*run)["scf"]["standard"].empty()) return "the run report has no scf.standard";
     if (!run->contains("result")) return "the run report has no result section";
-    for (const char* k : {"converged", "iterations", "charge", "Eelec", "Etot"})
+    for (const char* k : {"converged", "iterations", "charge", "Eelec", "Etot", "gates"})
         if (!(*run)["result"].contains(k)) return std::string("result has no ")+k;
     return "";
 }

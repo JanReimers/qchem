@@ -1206,7 +1206,7 @@ ColumnData FDCol(const SCFParams& p)
     return {"[F,D]", W_FD, p.MinFD,
             [](std::ostream& os, const IterationTrace& tr)
             {os << std::scientific << setw(W_FD) << setprecision(2) << tr.FD << " ";},
-            [](const IterationTrace& tr){return tr.FD;}, Scale::Log};
+            [](const IterationTrace& tr){return tr.FD;}, Scale::Log, true};
 }
 //! ρ_mix: "Lin 1.00" (Lin/Ker/Pul + α) -- or "----" under direct-min (GDM/OT own the density update; NO mixing).
 ColumnData MixCol()
@@ -1301,7 +1301,7 @@ ColumnData GateFD(const SCFParams& p)
     return {"Δ[F,D]", W_DELTA, p.MinΔFD,
             [](std::ostream& os, const IterationTrace& tr)
             {os << std::scientific << setw(W_DELTA) << setprecision(2) << tr.dFD << " ";},
-            [](const IterationTrace& tr){return tr.dFD;}, Scale::Log};
+            [](const IterationTrace& tr){return tr.dFD;}, Scale::Log, true};
 }
 //! The relative energy change, in EVERY layout (2026-11-02; molecular was Δ[F,D]): what a reader watches settle, and the gate of
 //! a NON-variational SCF (density-fit / GPW), whose [F,D]/Δρ limit-cycle above the fit floor while the energy is settled.
@@ -1310,7 +1310,7 @@ ColumnData GateDE(const SCFParams& p)
     return {"ΔE/E", W_DELTA, p.MinΔE,
             [](std::ostream& os, const IterationTrace& tr)
             {os << std::scientific << setw(W_DELTA) << setprecision(2) << tr.dE << " ";},
-            [](const IterationTrace& tr){return tr.dE;}, Scale::Log};
+            [](const IterationTrace& tr){return tr.dE;}, Scale::Log, true};
 }
 //! Density change -- in every layout, hence no axis of its own.
 ColumnData RhoCol(const SCFParams& p, const std::string& label)
@@ -1318,7 +1318,7 @@ ColumnData RhoCol(const SCFParams& p, const std::string& label)
     return {label, W_RHO, p.MinΔρPerElectron,
             [](std::ostream& os, const IterationTrace& tr)
             {os << std::scientific << setw(W_RHO) << setprecision(2) << tr.dRho << " ";},
-            [](const IterationTrace& tr){return tr.dRho;}, Scale::Log};
+            [](const IterationTrace& tr){return tr.dRho;}, Scale::Log, true};
 }
 //! The virial.  Present iff the theorem is MEANINGFUL for this Hamiltonian -- a derived bool, not a class
 //! axis (user 2026-08-12): PP-ness is not the discriminator, IsVirialValid() is, and it already answers it.
@@ -1328,7 +1328,7 @@ ColumnData VirialCol(const SCFParams& p, size_t ideal)
             [](std::ostream& os, const IterationTrace& tr)
             {os << std::scientific << setw(W_VIR) << setprecision(2)
                 << (tr.eb.GetVirial()+(double)tr.idealVirial) << " ";},
-            [](const IterationTrace& tr){return tr.eb.GetVirial()+(double)tr.idealVirial;}};
+            [](const IterationTrace& tr){return tr.eb.GetVirial()+(double)tr.idealVirial;}, Scale::Linear, true};
 }
 //! The collocation charge leak per electron.  A GRID column, NOT a PP one (user 2026-08-12): only the
 //! grid-based XC terms set GridChargeLost, and it is ∫ρ̃−Tr(DS), i.e. what a finite grid loses.  Today every
@@ -1417,16 +1417,29 @@ double IterationRow::ValueOf(std::string_view title) const
     return std::numeric_limits<double>::quiet_NaN();
 }
 
+std::vector<GateReading> IterationRow::Gates() const
+{
+    std::vector<GateReading> g;
+    for (const auto& c : cells)
+    {
+        if (!c.gate) continue;
+        const double v=std::abs(c.value);   // NaN stays NaN
+        std::optional<bool> met;
+        if (c.tolerance && std::isfinite(v)) met = v<*c.tolerance;
+        g.push_back({c.title, c.tolerance, v, met});
+    }
+    return g;
+}
+
 std::string IterationRow::GatesText() const
 {
     std::ostringstream os;
     os<<std::scientific<<std::setprecision(2);
     bool first=true;
-    for (const auto& c : cells)
+    for (const auto& r : Gates())
     {
-        if (!c.tolerance || !std::isfinite(c.value)) continue;
-        const bool met=std::abs(c.value)<*c.tolerance;
-        os<<(first ? "" : ", ")<<c.title<<" "<<std::abs(c.value)<<(met ? " < " : " > ")<<*c.tolerance<<(met ? " (met)" : " (missed)");
+        if (!r.met) continue;   // an OFF gate, or a cell with no number
+        os<<(first ? "" : ", ")<<r.title<<" "<<r.last<<(*r.met ? " < " : " > ")<<*r.threshold<<(*r.met ? " (met)" : " (missed)");
         first=false;
     }
     return first ? std::string("no gated column") : os.str();
@@ -1454,7 +1467,7 @@ template <class T> IterationRow tSCFIterator<T>::MakeRow(const SCFParams& ipar, 
         std::string t=os.str();
         const size_t b=t.find_first_not_of(' '), e=t.find_last_not_of(' ');
         t = b==std::string::npos ? std::string() : t.substr(b, e-b+1);
-        row.cells.push_back({c.title, c.tolerance, c.number ? c.number(tr) : kNoValue, std::move(t), c.scale});
+        row.cells.push_back({c.title, c.tolerance, c.number ? c.number(tr) : kNoValue, std::move(t), c.scale, c.gate});
     }
     return row;
 }
