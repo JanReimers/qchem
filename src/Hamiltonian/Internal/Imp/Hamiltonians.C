@@ -107,7 +107,7 @@ bool SameOps(const std::vector<Symmetry::SymOp>& a, const std::vector<Symmetry::
 }
 } //anon
 
-void RequireBuiltFrom(const XCQuadrature& q, const qcMesh::MeshParams& mp, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry)
+std::string QuadratureDifferences(const XCQuadrature& q, const qcMesh::MeshParams& mp, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry)
 {
     // The POINTS recipe: every field but sampling, which sizes the CONSUMER (the XC sampler's own SamplingTarget), never the points.
     qcMesh::MeshParams a=q.params, b=mp;
@@ -117,6 +117,12 @@ void RequireBuiltFrom(const XCQuadrature& q, const qcMesh::MeshParams& mp, const
     if (!(a==b))                             why+=" the mesh recipe differs;";
     if (!SameOps(q.ops, symmetry.MeshOps())) why+=" the symmetry ops differ;";
     if (q.averaged!=symmetry.AveragesDensityOverOrbits()) why+=" the density averaging differs;";
+    return why;
+}
+
+void RequireBuiltFrom(const XCQuadrature& q, const qcMesh::MeshParams& mp, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry)
+{
+    const std::string why=QuadratureDifferences(q, mp, meshMaker, symmetry);
     if (!why.empty())
         throw std::logic_error("Hamiltonian::Factory: the handed-in XC quadrature (built by "+q.builtBy+") is not the one this call would build:"
                                +why+" a caller hands in a quadrature only for the geometry, XC mesh and ops it was built on");

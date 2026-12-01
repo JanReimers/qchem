@@ -228,7 +228,8 @@ struct SolidCalculation::Imp
     std::unique_ptr<qchem::Hamiltonian::cHamiltonian>     ham;
     //! The XC quadrature \c ham was built on (null on a route that builds none): built ONCE with it, and HANDED IN to every fixed-D reference
     //! at the run's geometry and XC mesh (\c CompareAtFixedD), which would otherwise rebuild the Becke mesh, its partition and its fold
-    //! (hub option B stage 1).  Replaced with \c ham.
+    //! (hub option B stage 1).  KEPT across a pilot round's rebuild when the factory's rule says it is the one the round would build
+    //! (stage 3 (1): \c BuildRun asks \c XCQuadratureDiffers); replaced otherwise.
     std::shared_ptr<const qchem::Hamiltonian::XCQuadrature> xcQuadrature;
     //! OWNED HERE, and deliberately REPLACED per stage: a stage invalidates the Pulay/DIIS history and may
     //! change the accelerator TYPE outright (anneal on Ladder, finish on GDM).  Cheap to build, so that is
@@ -814,13 +815,30 @@ void SolidCalculation::BuildRun(std::unique_ptr<qchem::ChargeDensity::cChargeDen
         const bool gga=qchem::Hamiltonian::IsDFT(*opts.model) && qchem::Hamiltonian::ConsumesDensityGradient(qchem::Hamiltonian::ModelToXC(*opts.model));
         route.phiTables= gga ? qchem::policy::MakeGGAOrbitalTablesChooser()   // the image tables have no gradient yet (GGA stage 3)
                              : qchem::policy::MakeXCOrbitalTablesChooser(opts.solid.xcOrbitalTables);
-        // THE XC QUADRATURE, built here (not inside the factory) so the fixed-D references at this geometry and XC mesh share it.
-        itsImp->xcQuadrature=qchem::Hamiltonian::MakeXCQuadrature(xc, route, qchem::Hamiltonian::ModelToXC(*opts.model), *itsImp->meshMaker,
-                                                                  *itsImp->symmetry, "the run");
+        // THE XC QUADRATURE, built here (not inside the factory) so the fixed-D references at this geometry and XC mesh share it -- and
+        // KEPT across a pilot round whose geometry, points recipe, ops and averaging are unchanged (hub option B stage 3 (1), lane A
+        // 2026-12-01): a round raises rasters and the Hartree ball, not the XC mesh, so on LiCoO2 PBE+U k222 2 of every 3 builds were the
+        // same points.  The keep is DECIDED by the factory's own rule (XCQuadratureDiffers, the one RequireBuiltFrom applies), never assumed,
+        // and the factory then checks it again as a handed-in quadrature.  A Becke climb that raises the mesh rebuilds it.
+        const auto xcKind=qchem::Hamiltonian::ModelToXC(*opts.model);
+        std::string why=itsImp->xcQuadrature ? qchem::Hamiltonian::XCQuadratureDiffers(*itsImp->xcQuadrature, xc, route, xcKind, *itsImp->meshMaker, *itsImp->symmetry)
+                                              : std::string(" none built yet;");
+        {
+            qchem::report::Scope here("xcQuadratureReuse");
+            qchem::report::Set("kept", why.empty());
+            if (!why.empty()) qchem::report::Set("rebuiltBecause", why);
+        }
+        if (!why.empty())
+        {
+            itsImp->xcQuadrature=qchem::Hamiltonian::MakeXCQuadrature(xc, route, xcKind, *itsImp->meshMaker, *itsImp->symmetry,
+                                                                      itsImp->xcQuadrature ? "the run (a later pilot round)" : "the run");
+            if (itsImp->xcQuadrature) itsImp->pilotCost.xcQuadratureBuilds++;
+        }
+        else std::cout<<"["<<Tag()<<" XC quadrature] kept from the previous pilot round ("<<itsImp->xcQuadrature->builtBy<<"): not rebuilt"<<std::endl;
         itsImp->ham.reset(qchem::Hamiltonian::Factory(
             polarized ? qchem::SpinGroup::Polarized : qchem::SpinGroup::UnPolarized,
             itsImp->st, itsImp->bs.get(), itsImp->coulombFit, double(itsImp->setup->opts.Nelec), *itsImp->setup->pp, xc, *itsImp->meshMaker, *itsImp->symmetry, route, hubbard,
-            qchem::Hamiltonian::ModelToXC(*opts.model), a1, {.xcQuadrature=itsImp->xcQuadrature}));
+            xcKind, a1, {.xcQuadrature=itsImp->xcQuadrature}));
     }
     // The forecast crosscheck: the basis was built on the promise that every term preserves realness
     // (the AND's term half, above); the constructed Hamiltonian must agree, or real blocks were built

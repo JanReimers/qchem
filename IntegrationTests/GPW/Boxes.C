@@ -409,6 +409,7 @@ TEST(GPW_O2Box, Γ_Becke_Imp_M3_Pulay_PilotSizesTheRaster)
     // pair routing the pilot SETTLES in 3 rounds on cutoffFactor 8, 22 re-convergence iterations.
     EXPECT_TRUE(cost.settled) << "the raster and the ball both meet the 2e-5 target";
     EXPECT_EQ(cost.rounds, 3);
+    EXPECT_EQ(cost.xcQuadratureBuilds, 1u) << "the Becke mesh never moves in this pilot, so its rounds keep the run's one quadrature (hub option B stage 3 (1))";
     EXPECT_LE(cost.reconvergeIterations, 30u) << "two re-convergences from the audited D (22 measured 2026-11-24; 37 under the relative rule)";
     EXPECT_NEAR(calc->SizedSetup()->opts.solid.tolerances.rasterX, kO2PulayRasterX, 1e-6) << "the panel case states what this settles on";
     EXPECT_EQ(calc->SizedSetup()->opts.solid.cutoffFactor, kO2PulayCutoffFactor) << "and the ball it ends on";
