@@ -342,9 +342,20 @@ void Orbital_IBS::BlochPointValues(const rvec3vec_t& pts, const cellphase_t& pha
 void Orbital_IBS::BlochPointGradients(const rvec3vec_t& pts, const cellphase_t& phase, const UnitCell& A,
                                       std::array<mat_t<dcmplx>,3>& G) const
 {
+    // ONE enumeration, as BlochPointValues: the dense tables ARE the gradient image records phased at this k, so the shared route (the
+    // δ fit holding the records once for every k-block) and this one cannot drift apart.
+    const std::array<::qchem::BasisSet::PointImages,3> im=MakePointGradientImages(pts, A);
+    cvec_t ph(im[0].Offsets().size());
+    for (size_t k=0;k<ph.size();k++) ph[k]=phase(im[0].Offsets()[k]);
+    for (size_t a=0;a<3;a++) G[a]=im[a].Bloch(ph, 0, im[a].NumPoints());
+}
+
+// The gradient image terms with no phase: MakePointImages' images and bounding-sphere screen, operator()'s per-function reach screen (0
+// beyond it, as the value), one record per Cartesian direction.  Point-outer / offset-inner, so PointImages::Bloch at any k's phases is
+// BlochPointGradients' table bit for bit.  Serial: the caller chunks the points and threads over the chunks.
+std::array<::qchem::BasisSet::PointImages,3> Orbital_IBS::MakePointGradientImages(const rvec3vec_t& pts, const UnitCell& A) const
+{
     const size_t n=GetNumFunctions(), npts=pts.size();
-    for (auto& g : G) g=mat_t<dcmplx>(npts, n, dcmplx(0.0));
-    if (npts==0) return;
     const double maxReach=sqrt(-log(1e-10)/MinExponent());          // MakePointImages' enumeration, verbatim
     const rvec3_t ctr=A.ToCartesian(rvec3_t(0.5,0.5,0.5));
     double cellRad=0.0;
@@ -354,14 +365,13 @@ void Orbital_IBS::BlochPointGradients(const rvec3vec_t& pts, const cellphase_t& 
     const double rr  =cellRad+maxReach;
     const std::vector<ivec3_t> offs=LatticePointsInSphere(A, Rcut);
     std::vector<rvec3_t> Rc(offs.size());
-    std::vector<dcmplx>  ph(offs.size());
-    for (size_t k=0;k<offs.size();k++)
-    {
-        Rc[k]=A.ToCartesian(rvec3_t(double(offs[k].x),double(offs[k].y),double(offs[k].z)));
-        ph[k]=phase(offs[k]);
-    }
+    for (size_t k=0;k<offs.size();k++) Rc[k]=A.ToCartesian(rvec3_t(double(offs[k].x),double(offs[k].y),double(offs[k].z)));
+    std::array<::qchem::BasisSet::PointImages,3> im{::qchem::BasisSet::PointImages(n, offs), ::qchem::BasisSet::PointImages(n, offs),
+                                                    ::qchem::BasisSet::PointImages(n, offs)};
     const rvec_t& reach=Reaches();
+    rvec_t gx(n), gy(n), gz(n);
     for (size_t q=0;q<npts;q++)
+    {
         for (size_t k=0;k<Rc.size();k++)
         {
             const rvec3_t d=pts[q]-Rc[k]-ctr;
@@ -371,11 +381,15 @@ void Orbital_IBS::BlochPointGradients(const rvec3vec_t& pts, const cellphase_t& 
             {
                 const GaussianRF& rf=*radials[i];
                 const rvec3_t dr=r-rf.GetCenter();
-                if (dr.x*dr.x+dr.y*dr.y+dr.z*dr.z > reach[i]*reach[i]) continue;   // operator()'s screen: 0 beyond it, as the value
+                if (dr.x*dr.x+dr.y*dr.y+dr.z*dr.z > reach[i]*reach[i]) {gx[i]=gy[i]=gz[i]=0.0; continue;}   // operator()'s screen
                 const rvec3_t g=ns[i]*rf.Gradient(pols[i], r);       // Enzyme's, as IrrepBasisSet::Gradient
-                G[0](q,i)+=ph[k]*g.x; G[1](q,i)+=ph[k]*g.y; G[2](q,i)+=ph[k]*g.z;
+                gx[i]=g.x; gy[i]=g.y; gz[i]=g.z;
             }
+            im[0].AddImage(k, gx); im[1].AddImage(k, gy); im[2].AddImage(k, gz);
         }
+        for (auto& r : im) r.EndPoint();
+    }
+    return im;
 }
 
 // THE DERIVATIVE of a point-set quadrature over BlochPointValues (LatticeCollocation::BlochPointPullback; lane B 2026-11-19).  Per point q,

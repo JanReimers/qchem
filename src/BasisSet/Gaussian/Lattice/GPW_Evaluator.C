@@ -110,6 +110,7 @@ public:
     bool CanMakePointImages() const {return !itsHomeOnly;}
     const InstanceToken& ImageSource() const;
     BasisSet::PointImages MakePointImages(const rvec3vec_t& pts) const;   //!< THROWS in the home-only mode (no images)
+    std::array<BasisSet::PointImages,3> MakePointGradientImages(const rvec3vec_t& pts) const;   //!< the gradient's, one record per direction
     cvec_t ImagePhases(const BasisSet::PointImages& images) const;
     //!@}
     chmat_t    OverlapMatrix()                 const;   //!< \f$\sum_R\langle i|j(\cdot-R)\rangle\f$

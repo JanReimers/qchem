@@ -165,9 +165,20 @@ inline PhiDecision Decide(XCOrbitalTables stated, const BasisSet::PhiFootprint& 
 //! \brief The policy door the solid setup hands the δ fit's factory (\c PhiChooser): decides, prints the [policy] line, files the row,
 //! and REFUSES ON RESOURCES (throws) when the chosen realization cannot fit at all.  \a budget: the run's deterministic memory budget (the
 //! choice); \a available: the memory this run may still take (the refusal).
-inline BasisSet::PhiRealization XCOrbitalTablesPolicy(XCOrbitalTables stated, const BasisSet::PhiFootprint& f, const MemoryBudget& budget,
-                                                      const AvailableMemory& available)
+//! \brief A GGA's tables (lane S 2026-12-01): \f$\Phi\f$ and its three \f$\partial_a\Phi\f$ beside it, in the SAME realization, so every byte
+//! count of the footprint is 4x.  Dense: a COUNT (each \f$\partial_a\Phi\f$ is npts x n like \f$\Phi\f$).  Images: an ESTIMATE, each direction's
+//! record taken at the value record's size (its entries are the value's images and reach screens; a component that is exactly 0 is
+//! dropped, so the gradient records are at most that).  The build and per-contraction working sets carry the three batches too.
+inline BasisSet::PhiFootprint WithGradientTables(BasisSet::PhiFootprint f)
 {
+    constexpr double kTables=4.0;   // Phi + dPhi/dx, dPhi/dy, dPhi/dz
+    f.denseBytes*=kTables; f.imagesBytes*=kTables; f.imagesBuildBytes*=kTables; f.imagesWorkBytes*=kTables;
+    return f;
+}
+inline BasisSet::PhiRealization XCOrbitalTablesPolicy(XCOrbitalTables stated, const BasisSet::PhiFootprint& f0, const MemoryBudget& budget,
+                                                      const AvailableMemory& available, bool gradientTables=false)
+{
+    const BasisSet::PhiFootprint f = gradientTables ? WithGradientTables(f0) : f0;
     const PhiDecision dec=Decide(stated, f, budget.bytes, available.bytes);
     const PhiPrediction d=PredictDense(f), im=PredictImages(f);
     const double GB=1073741824.0;
@@ -179,17 +190,19 @@ inline BasisSet::PhiRealization XCOrbitalTablesPolicy(XCOrbitalTables stated, co
                          {"budgetBytes", budget.bytes}, {"budgetSource", budget.source},
                          {"availableBytes", available.bytes}, {"availableSource", available.source},
                          {"speedGainThreshold", kPhiSpeedGainThreshold}, {"peakHeadroom", kPhiPeakHeadroom},
-                         {"imagesWallRatio", kPhiImagesWallRatio}, {"imagesWallRatioMinComplexBlocks", kPhiImagesWallRatioMinComplexBlocks}};
+                         {"imagesWallRatio", kPhiImagesWallRatio}, {"imagesWallRatioMinComplexBlocks", kPhiImagesWallRatioMinComplexBlocks},
+                         {"gradientTables", gradientTables}};
+    const std::string tables = gradientTables ? "the XC orbital tables (a GGA: Phi and its three gradient tables)" : "the XC orbital tables";
     const double chosenPeak = dec.realization==BasisSet::PhiRealization::Images ? im.peakBytes : d.peakBytes;
     if (dec.refuse)
     {
-        const std::string what=std::format("the XC orbital tables need {:.2f} GB at their peak ({}) and {:.2f} GB is available [{}]",
-                                           chosenPeak/GB, NameOf(dec.realization), available.bytes/GB, available.source);
+        const std::string what=std::format("{} need {:.2f} GB at their peak ({}) and {:.2f} GB is available [{}]",
+                                           tables, chosenPeak/GB, NameOf(dec.realization), available.bytes/GB, available.source);
         Report("XCOrbitalTables", "refused: the XC orbital tables cannot be held in RAM", Verdict::Resource,
                what+" -- use fewer k-points, a coarser XC mesh, or a machine with more memory", Cost{.memoryBytes=chosenPeak}, detail);
         throw std::runtime_error("REFUSED ON RESOURCES: "+what);
     }
-    Report("XCOrbitalTables", std::string("the XC orbital tables are held as ")+NameOf(dec.realization),
+    Report("XCOrbitalTables", tables+" are held as "+NameOf(dec.realization),
            dec.warn ? Verdict::Warn : Verdict::Choose, dec.why, Cost{.memoryBytes=chosenPeak}, detail);
     return dec.realization;
 }
@@ -199,33 +212,10 @@ inline BasisSet::PhiChooser MakeXCOrbitalTablesChooser(XCOrbitalTables stated)
     return [stated](const BasisSet::PhiFootprint& f){return XCOrbitalTablesPolicy(stated, f, QueryMemoryBudget(), QueryAvailableMemory());};
 }
 
-//! \brief THE GGA RULE (GGA stage 3, the periodic point route): the shared-Φ IMAGES realization has no gradient yet, so a GGA's δ tables are
-//! DENSE -- the Φ tables and the three ∂Φ tables beside them, 4x the dense count.  A stated \c images is refused before this, by the setup
-//! (\c RouteSolidGradient); here the dense tables are taken with a WARN AND RUN row carrying the predicted RAM (4x the dense count), and
-//! refused on resources when they cannot be held, exactly as \c XCOrbitalTablesPolicy refuses its own pick.
-inline BasisSet::PhiRealization GGAOrbitalTablesPolicy(const BasisSet::PhiFootprint& f, const MemoryBudget& budget, const AvailableMemory& available)
+//! The door for a GGA: the same judgement on the 4x footprint (\c WithGradientTables), a stated value honoured as for an LDA.
+inline BasisSet::PhiChooser MakeGGAOrbitalTablesChooser(XCOrbitalTables stated)
 {
-    constexpr double GB=1024.0*1024.0*1024.0;
-    const double bytes=4.0*f.denseBytes;   // Phi + dPhi/dx, dPhi/dy, dPhi/dz
-    const report::json detail={{"denseBytes", f.denseBytes}, {"gradientTablesBytes", bytes}, {"complexBlocks", f.complexBlocks},
-                               {"realBlocks", f.realBlocks}, {"points", f.points}, {"budgetBytes", budget.bytes},
-                               {"availableBytes", available.bytes}, {"availableSource", available.source}};
-    if (available.bytes>0.0 && bytes>available.bytes)
-    {
-        const std::string what=std::format("a GGA's dense XC orbital tables (Phi and its gradient) need {:.2f} GB and {:.2f} GB is available [{}]",
-                                           bytes/GB, available.bytes/GB, available.source);
-        Report("XCOrbitalTables", "refused: a GGA's XC orbital tables cannot be held in RAM", Verdict::Resource,
-               what+" -- use fewer k-points or a coarser XC mesh", Cost{.memoryBytes=bytes}, detail);
-        throw std::runtime_error("REFUSED ON RESOURCES: "+what);
-    }
-    Report("XCOrbitalTables", "the XC orbital tables are held as dense (a GGA: Phi and its gradient)", Verdict::Warn,
-           "the shared-image realization has no gradient tables yet (GGA stage 3), so a GGA takes the dense Phi with its three gradient "
-           "tables beside it: 4x the dense count", Cost{.memoryBytes=bytes}, detail);
-    return BasisSet::PhiRealization::Dense;
-}
-inline BasisSet::PhiChooser MakeGGAOrbitalTablesChooser()
-{
-    return [](const BasisSet::PhiFootprint& f){return GGAOrbitalTablesPolicy(f, QueryMemoryBudget(), QueryAvailableMemory());};
+    return [stated](const BasisSet::PhiFootprint& f){return XCOrbitalTablesPolicy(stated, f, QueryMemoryBudget(), QueryAvailableMemory(), true);};
 }
 
 } // namespace qchem::policy

@@ -115,6 +115,7 @@ public:
     virtual bool CanMakePointImages() const override {return GPW_Evaluator::CanMakePointImages();}
     virtual const InstanceToken& ImageSource() const override {return GPW_Evaluator::ImageSource();}
     virtual BasisSet::PointImages MakePointImages(const rvec3vec_t& pts) const override {return GPW_Evaluator::MakePointImages(pts);}
+    virtual std::array<BasisSet::PointImages,3> MakePointGradientImages(const rvec3vec_t& pts) const override {return GPW_Evaluator::MakePointGradientImages(pts);}
     virtual cvec_t ImagePhases(const BasisSet::PointImages& images) const override {return GPW_Evaluator::ImagePhases(images);}
     //!@}
     //! \copydoc BasisSet::BareCoulombSource::BareCoulomb

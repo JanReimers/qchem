@@ -241,9 +241,6 @@ void RouteSolidGradient(const RunOptions& o, const qcMesh::MeshParams& xcMesh, b
     if (imposed)
         refuse("with imposed symmetry", "the imposed fold star-averages rho over orbits, and the density gradient is a vector field the fold "
                "would have to rotate -- no fold does that yet, so a GGA runs free: state imposeSymmetry false (the default)");
-    if (o.solid.xcOrbitalTables==policy::XCOrbitalTables::Images)
-        refuse("with the shared-image orbital tables", "the image realization has no gradient tables yet -- state xcOrbitalTables dense or "
-               "auto (a GGA takes the dense tables)");
     if (o.scf.Mixer==M::Kerker || o.scf.KerkerG0>0.0)
         refuse("with Kerker mixing", "a Kerker-mixed density reaches XC as rho_mix + a cusp-deficit G-series, whose gradient no field gives "
                "yet -- state Pulay on D (the default: mixer Auto, KerkerG0 0)");

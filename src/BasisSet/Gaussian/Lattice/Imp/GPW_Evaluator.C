@@ -1192,6 +1192,11 @@ BasisSet::PointImages GPW_Evaluator::MakePointImages(const rvec3vec_t& pts) cons
     if (itsHomeOnly) throw std::logic_error("GPW_Evaluator::MakePointImages: a home-cell-only block has no lattice images (ask CanMakePointImages)");
     return itsLat->MakePointImages(pts, itsCell);
 }
+std::array<BasisSet::PointImages,3> GPW_Evaluator::MakePointGradientImages(const rvec3vec_t& pts) const
+{
+    if (itsHomeOnly) throw std::logic_error("GPW_Evaluator::MakePointGradientImages: a home-cell-only block has no lattice images (ask CanMakePointImages)");
+    return itsLat->MakePointGradientImages(pts, itsCell);
+}
 cvec_t GPW_Evaluator::ImagePhases(const BasisSet::PointImages& images) const
 {
     const auto phase=CellPhase();
