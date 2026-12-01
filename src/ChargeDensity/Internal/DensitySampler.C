@@ -11,17 +11,8 @@
 // tensor.
 module;
 #include <cassert>
-#include <cstddef>
-#include <complex>
-#include <stdexcept>
-#include <iosfwd>
-#include <map>
-#include <optional>   // GroupResidual (R2.1)
-#include <memory>
-#include <string>
-#include <functional>   // GaussianFitSpace::Evaluator
-#include <vector>   // SinglesDensitySampler sigmas/flipFixed (Shubnikov S3)
 export module qchem.ChargeDensity.Internal.DensitySampler;
+import std.compat;
 export import qchem.ChargeDensity.DensitySampler;   // the abstract face these realise
 import qchem.BasisSet.Fit_Types;
 import qchem.BasisSet.Orbital_DFT_IBS;      // the fit-basis faces + FitQuadrature
@@ -192,7 +183,22 @@ protected:   // the periodic subclass contracts through the same fitter and tabl
     //! The two finishes of a point-set result: the points ride their owners (pullback), or the moment less perPoint (x) u (virial).
     template <class P> rvec3vec_t FinishPullback(const P& p) const;
     template <class P> rmat3d_t   FinishVirial  (const P& p) const;
+    //! The GGA sibling of \c PointSetOf: \f$c_g=w_gv_g\f$, \f$\mathbf b_g=w_g\mathbf w_g\f$ through the block's \c MakePointSetPullbackGGA.
+    template <class U> Outcome<typename BasisSet::PointSetPullback<U>::Result,AD::NoGradient>
+        GGAPointSetOf(const tobs_t<U>* bs, const rvec_t& v, const rvec3vec_t& w, const hmat_t<U>& D, const Structure* st) const;
+    //! ONE block of a whole-density call, either scalar (exactly one of the two (block, D) pairs set); \c w null is an LDA field.
+    struct FoldEntry
+    {
+        const tobs_t<T>*      bs=nullptr;  const hmat_t<T>*      D=nullptr;
+        const tobs_t<double>* rbs=nullptr; const hmat_t<double>* rD=nullptr;
+        const rvec_t*     v=nullptr;
+        const rvec3vec_t* w=nullptr;
+        const BasisSet::KFoldable* kf=nullptr;
+    };
     //! The fold of the whole-density calls: \a finish turns each group's or block's point-set result into the answer (summed by \a add).
+    //! Entries of one fold domain and one field go through the lead's folded face together (the GGA one when \c w is set).
+    template <class Res, class Finish, class Add> Outcome<Res,AD::NoGradient>
+        FoldedEntriesT(const std::vector<FoldEntry>& e, const Structure* st, Res zero, Finish finish, Add add) const;
     template <class Res, class Finish, class Add> Outcome<Res,AD::NoGradient>
         FoldedBlocksT(const SampledBlocks<T>& b, const Structure* st, Res zero, Finish finish, Add add) const;
     // ⛔ Symmetrize / SymmetrizeSpin ARE GONE FROM THIS CLASS (2026-09-09, user).  They were two members
@@ -389,6 +395,10 @@ public:
                                                              const Structure* st) const override;
     Outcome<rmat3d_t,AD::NoGradient> MakeMatrixVirialGGA(const tobs_t<T>* bs, const rvec_t& v, const rvec3vec_t& w, const hmat_t<T>& D,
                                                          const Structure* st) const override;
+    //! THE k-FOLD of the two above (lane S 2026-11-29), as \c MakeMatrixPullbackBlocks is of \c MakeMatrixPullback: the base's fold with each
+    //! block's {v, w}.
+    Outcome<rvec3vec_t,AD::NoGradient> MakeMatrixPullbackBlocksGGA(const SampledBlocksGGA<T>& b, const Structure* st) const override;
+    Outcome<rmat3d_t,AD::NoGradient>   MakeMatrixVirialBlocksGGA  (const SampledBlocksGGA<T>& b, const Structure* st) const override;
     //! Warms ρ AND ∇ρ, spin-resolved, whatever \a polarized says (the run's shape is the term's collapse, not this cache's).
     void WarmForDensity(const tChargeDensity<T>* cd, bool polarized) const override;
 protected:
@@ -396,11 +406,11 @@ protected:
     template <class U> hmat_t<U> MatrixVW(const tobs_t<U>* bs, const rvec_t& v, const rvec3vec_t& w) const;
     //! The GGA force and virial on a block of scalar \a U (either lineage's block, or the periodic run's real TRIM block).
     template <class U> bool CanGGA(const tobs_t<U>* bs) const;
-    template <class U> Outcome<typename BasisSet::PointSetPullback<U>::Result,AD::NoGradient>
-        GGAPointSetOf(const tobs_t<U>* bs, const rvec_t& v, const rvec3vec_t& w, const hmat_t<U>& D, const Structure* st) const;
     template <class U> Outcome<rvec3vec_t,AD::NoGradient> PullbackGGAT(const tobs_t<U>* bs, const rvec_t& v, const rvec3vec_t& w, const hmat_t<U>& D, const Structure* st) const;
     template <class U> Outcome<rmat3d_t,AD::NoGradient>   VirialGGAT  (const tobs_t<U>* bs, const rvec_t& v, const rvec3vec_t& w, const hmat_t<U>& D, const Structure* st) const;
 private:
+    //! The fold engine's entries for \a b (THROWS on a block without its w).
+    static std::vector<typename Base::FoldEntry> GGAEntries(const SampledBlocksGGA<T>& b);
     rvec3vec_t ProjectGradDM(const tDM_CD<T>& dm) const;
     rvec3vec_t ProjectGradField(const tChargeDensity<T>& cd) const;
     rvec3vec_t Unpack(const rvec_t& c) const;   //!< component-major 3N -> one 3-vector per point

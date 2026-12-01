@@ -3,25 +3,9 @@
 // Imports ZERO .Internal. modules -- the same discipline Imp/Calculation.C and Imp/AtomCalculation.C
 // already keep, and the reason Step 4 had to open two public doors before this file could exist.
 module;
-#include <type_traits>
-#include <algorithm>   // std::max (the T2 site-moment scan)
-#include <cmath>       // std::fabs
-#include <complex>     // the response U table (chi0^-1 - chi^-1)
-#include <limits>      // quiet_NaN (lastCommutator before any iteration)
-#include <map>         // the magnetic decoration's IonicSAD targets
-#include <iomanip>     // the stage summary's stated precision
-#include <iostream>    // the per-stage anneal banner
 #include <cassert>
-#include <cstdlib>   // std::getenv -- the banner's thread state
-#include <memory>
-#include <optional>
-#include <set>         // the audit RSS policy's filed rows
-#include <stdexcept>
-#include <sstream>
-#include <string>
-#include <utility>
-#include <vector>
 module qchem.SolidCalculation;
+import std.compat;
 
 import qchem.BasisSet.Gaussian.Point.Factory;     // FactoryFromFile: the A1_exch set on the cell's sites (the periodic A1 Vxc fit)
 import qchem.BasisSet.Gaussian.Lattice.GPW_IBS;   // tGPW_IBS<double>: the real Gamma block over it
@@ -46,6 +30,7 @@ import qchem.BasisSet.Orbital_DFT_IBS;         // the block an orbital set lives
 import qchem.Environment;                   // WarnRetiredEnvironment (D-ENV step 6a)
 import qchem.SetupDecisions;                 // ResolveSpinGroup: the banner states the spin group the setup resolved (R6)
 import qchem.Mesh.XCPolicy;                     // BeckeXCParams / BeckeEntryRung and the rungs above (a geometry run's XC route and its nested ladder)
+import qchem.XCRoutePolicy;                     // JudgeUniformXC: selector A's switch uniform -> Becke
 import qchem.Mesh.BeckeClimb;                   // ClimbBeckeLadder: the pilot's one-round Becke climb at a fixed D
 import qchem.Policy;                            // policy::Report: a stated grid that misses eps reports itself (StatedDensityEcutMissesEps)
 import qchem.PhiTablesPolicy;                    // MakeXCOrbitalTablesChooser: the δ fit's orbital tables (dense | images | auto)
@@ -255,6 +240,9 @@ struct SolidCalculation::Imp
     SCFAccelerators::Type                       stageAccel = SCFAccelerators::Type::DIIS;  //!< the CURRENT stage's, RESOLVED (banner, [F,D])
     SCFAccelerators::Type                       stageAccelAsked = SCFAccelerators::Type::Auto;  //!< ...as ASKED: what an FD/U-loop stage re-resolves
     std::optional<RestartSummary>               restartedFrom;          //!< what PrepareRestart did (RestartedFrom), empty otherwise
+    //! The D \c PrepareRestart restored (after the judge's carry), kept for a fixed-D audit BEFORE the first iteration (\c ToleranceAudit):
+    //! no wave function exists yet to snapshot.  Read only by \c FixedD; empty for a fresh run.
+    std::optional<SavedState>                   restoredD;
     SCFRecipe                                   stageRecipe = SCFRecipe::Auto;  //!< the CURRENT stage's recipe, as asked (qchem.SCFRecipe)
     double                                      stageKT = 0.0;  //!< the CURRENT stage's kT, as built (a schedule's stage 0 runs on it only at this kT)
     bool                                        stageIterated = false;  //!< the current stage's graph has iterated (a schedule's stage 0 then rebuilds)
@@ -1549,7 +1537,7 @@ Outcome<SolidCalculation::Converged, SCFFailure> SolidCalculation::IterateStage(
     const auto* wf = itsImp->scf->GetWaveFunction();
     itsImp->spin.reset();   // built on demand by Converged::SpinDensity()
     const bool polarizedRun = wf->GetSpinGroup()==SpinGroup::Polarized;
-    ReportResult(Tag(), itsImp->converged, itsImp->scf->GetIterationCount(), itsImp->charge, itsImp->scf->GetEnergy());
+    ReportResult(Tag(), itsImp->converged, itsImp->scf->GetIterationCount(), itsImp->charge, itsImp->scf->GetEnergy(), LastRow());
     {
         const qchem::EnergyBreakdown& E=itsImp->scf->GetEnergy();
         const std::streamsize prec0=std::cout.precision();
@@ -1759,6 +1747,7 @@ SolidCalculation::PrepareRestartAs(const std::string& path, std::shared_ptr<cons
     if (!cd) return refuse(cd.Error());
     const bool exact=judged->exact;
     c->itsImp->restartedFrom=*judged;
+    c->itsImp->restoredD=state;
     c->BuildRun(cd.TakeValue(), params, accel, recipe, /*restored*/true, exact, adopt);
     // The restored stage's accelerator is BUILT (BuildRun consumed the GDM-rung start); later stages on this calculation start as asked.
     c->itsImp->accOpts.ladderStartOnGDM=c->itsImp->setup->accParams.ladderStartOnGDM;
@@ -1967,6 +1956,8 @@ qchem::report::json RestateKeys(const BasisSet::Gaussian::GPWTolerances& t, doub
         j["xc"]["mesh"]={{"cellKind","Becke"},{"nRadial",m.nRadial},{"angularDegree",m.angularDegree},
                               {"angular",m.angular==qcMesh::AngularKind::Lebedev ? "Lebedev" : "GaussLegendre"},{"angRot",m.angRot},
                               {"beckeOrder",m.beckeOrder},{"mhlM",m.mhl_m}};
+    else   // the uniform route, sized: under accuracy 0 an unstated mesh is the point-count selector's (no pilot), which may pick Becke (selector A)
+        j["xc"]["mesh"]={{"cellKind","Uniform"},{"eCut",m.eCut}};
     return j;
 }
 //! One function of a block as a human reads it: its atom, its shell and l.  The shells' order is the block's function order (\c AoShellSource).
@@ -1989,13 +1980,25 @@ std::string FunctionName(const std::vector<Symmetry::Molecule::AoShell>& shells,
     }
     throw std::logic_error("GridAudit: function "+std::to_string(f)+" is in no shell");
 }
+//! The SCF's [F,D] measure (\c OrbitalGradient's Frobenius norm) of \a Xp against \a Dp, both already in the orthonormal frame.
+double FrameCommutator(const hmat_t<dcmplx>& Xp, const hmat_t<dcmplx>& Dp)
+{
+    const mat_t<dcmplx> G(Xp*Dp-Dp*Xp);
+    double f2=0.0;
+    for (size_t i=0;i<G.rows();i++) for (size_t j=0;j<G.columns();j++) f2+=std::norm(G(i,j));
+    return std::sqrt(f2);
+}
 //! Two term lists of one (spin, block) channel, folded into \a terms (by position: one term order on both Hamiltonians): the largest
 //! |a_ij - b_ij| and where it sits, and beside it the D-weighted Re Tr(D ΔH) and the S-metric norm.  \a frame = the run's own orthonormal
 //! frame V for this block: an explicit S⁻¹ loses digits at small λ_min, and would count directions the run dropped.
+//! \a Dp = the channel's D in the run's orthonormal frame (V⁻¹ D V⁻†): the stationarity reading's right-hand side (\c GridAuditTerm::fdΔ).
+//! \a fdTotal: raised to this channel's reading of ΣΔH over the terms.
 template <class M> void FoldΔH(const std::vector<M>& a, const std::vector<M>& b, const SavedBlock& sb, const LASolver<dcmplx>& frame,
-                               const std::string& spin, size_t block, std::vector<SolidCalculation::GridAuditTerm>& terms)
+                               const hmat_t<dcmplx>& Dp, const std::string& spin, size_t block, std::vector<SolidCalculation::GridAuditTerm>& terms,
+                               double& fdTotal)
 {
     if (a.size()!=terms.size() || b.size()!=terms.size()) throw std::logic_error("GridAudit: a block's term list differs from the energies'");
+    std::optional<hmat_t<dcmplx>> sum;   // ΣΔH' over the terms, in the frame
     for (size_t t=0;t<a.size();t++)
     {
         if (a[t].rows()!=b[t].rows() || a[t].columns()!=b[t].columns())
@@ -2022,7 +2025,18 @@ template <class M> void FoldΔH(const std::vector<M>& a, const std::vector<M>& b
         double f2=0.0;
         for (size_t i=0;i<X.rows();i++) for (size_t j=0;j<X.columns();j++) f2+=std::norm(X(i,j));
         T.sNormDH=std::max(T.sNormDH, std::sqrt(f2));
+        T.fdΔ=std::max(T.fdΔ, FrameCommutator(X, Dp));
+        if (sum) *sum+=X; else sum=X;
     }
+    if (sum) fdTotal=std::max(fdTotal, FrameCommutator(*sum, Dp));
+}
+//! The channel's D in the run's orthonormal frame: V⁻¹ D V⁻† = V†(S D S)V (V†SV = 1), the D' the SCF's [F,D] reads.
+hmat_t<dcmplx> FrameDensity(const SavedBlock& sb, const hmat_t<dcmplx>& S, const LASolver<dcmplx>& frame)
+{
+    const mat_t<dcmplx> SDS(S*sb.D*S);
+    hmat_t<dcmplx> h(SDS.rows());
+    for (size_t i=0;i<h.rows();i++) for (size_t j=i;j<h.rows();j++) h(i,j)=SDS(i,j);
+    return frame.Transform(h);
 }
 } //anon
 
@@ -2224,8 +2238,23 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
     bool ballStatedOver=false;                          // a STATED densityEcut was over its target in the last round (honoured, reported)
     double ballStatedMiss=0.0;                          // ... its tail estimate there
     bool metEveryTarget=false;                          // the SETTLED line, not the round cap, ended the ladder
+    // SELECTOR A (policy SolidXCRouteSwitched, qchem.XCRoutePolicy): a run whose setup tried the uniform XC route first leaves it for the Becke
+    // mesh when its XC term is over eps with no uniform knob left.  The switch starts a NEW ladder: the Becke climb's round-0 rule (a full climb at this D) and the round
+    // budget count from it, so a route is never starved by the rounds the other spent (2 x kPilotRounds in all, at most).
+    int  routeRound0=0;                                 // the round at which the current XC route entered
+    bool switchedToBecke=false;                         // the pilot left the uniform route (the policy rows below say so)
+    std::string rastersBefore;                          // the rasters of that round (the switch row names both)
+    // The conditioning bound ln(1/lambda_min(S)) an unstationary raster term jumps to (JudgeRasterTerm): S's eigenvalues once a round at
+    // most, and only when a term asks (a lazy local: the basis is rebuilt when a raster rises, so it is never cached across rounds).
+    std::optional<double> xCond;
+    auto xConditioning=[&]
+    {
+        if (!xCond) { const double l=BasisSet::MinOverlapEigenvalue(*itsImp->bs); xCond = l>0.0 ? std::log(1.0/l) : 0.0; }
+        return *xCond;
+    };
     for (int round=0;; ++round)
     {
+        xCond.reset();
         xcStatedOver=false; xcStatedMiss=0.0; ballStatedOver=false; ballStatedMiss=0.0;   // a stated grid is judged at the round that ends the pilot
         const G::RasterExponents x=itsImp->ladder->DeliveredRasterExponents();
         const double xV = x.vlocLong>0.0 ? x.vlocLong : x.density;   // no own V_long ladder (the kappa-sweep path): the density's
@@ -2274,6 +2303,7 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
         }
         G::GPWTolerances t=itsImp->setup->opts.solid.tolerances;
         double dDens=0.0, dV=0.0, dXC=0.0;
+        double xcUniformRaster=0.0;   // the uniform XC term's raster-reference reading this round (selector A reads it; 0 on Becke)
         rpt::json terms=rpt::json::array();
         std::cout<<std::scientific<<std::setprecision(3);
         for (const auto& T : R.terms)
@@ -2292,6 +2322,7 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
                     std::cout<<tag<<"round "<<round<<"  XC: L0 rose and the error did not fall (now "<<d<<"): raising L0 does not answer it"<<std::endl;
                 xcOver=v.over;
                 xcStalled=xcDemand.Stalled();
+                xcUniformRaster=std::max(xcUniformRaster, d);   // selector A's raster-reference reading of the uniform XC term
                 dXC=std::max(dXC, v.needL0);
                 const double C=d/(std::pow(x.xcL0,3.0)*std::exp(-x.xcL0));   // the measured scale under the rigorous shape (a report column)
                 const char* which=xcDemand.L0Refuted() ? "XC on L0 (refuted)" : "XC on L0 (MEASURED)";
@@ -2305,14 +2336,19 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
             }
             if (!demand) continue;   // an analytic term: nothing on a raster
             const double d   =onH ? T.maxAbsΔH : std::fabs(T.ΔE);
-            double need=G::GridAccuracy::MeasuredDemand(d, xRun, target);   // 0 = meets the target here
+            if (T.entries=="Exc") xcUniformRaster=std::max(xcUniformRaster, d);
             const double C   =d/(std::pow(xRun,3.0)*std::exp(-xRun));             // the measured scale under the rigorous shape
+            const bool askConditioning = params.MinFD && T.fdΔ>*params.MinFD;   // only an unstationary term needs the bound
+            const RasterTermVerdict v=JudgeRasterTerm(T, xRun, target, onH, params.MinFD, askConditioning ? xConditioning() : 0.0);
+            const double need=v.need;
+            const bool unstationary=v.unstationary;
             *demand=std::max(*demand, need);
             std::cout<<tag<<"round "<<round<<"  "<<std::setw(24)<<std::left<<which<<std::right<<" delivered "<<d<<" at x "<<std::defaultfloat
-                     <<std::setprecision(4)<<xRun<<std::scientific<<std::setprecision(3)<<"  (C = "<<C<<" Ha)  ";
-            if (need>0.0) std::cout<<"OVER: demands x "<<std::defaultfloat<<std::setprecision(4)<<need<<std::scientific<<std::setprecision(3)<<std::endl;
+                     <<std::setprecision(4)<<xRun<<std::scientific<<std::setprecision(3)<<"  (C = "<<C<<" Ha)  [ΔH,D] "<<T.fdΔ<<"  ";
+            if (need>0.0) std::cout<<"OVER"<<(unstationary ? " (stationarity: [ΔH,D] above the stage's [F,D] gate)" : "")<<": demands x "
+                                   <<std::defaultfloat<<std::setprecision(4)<<need<<std::scientific<<std::setprecision(3)<<std::endl;
             else          std::cout<<"meets "<<target<<std::endl;
-            terms.push_back({{"term",which},{"delivered",d},{"x",xRun},{"C",C},{"demand",need}});
+            terms.push_back({{"term",which},{"delivered",d},{"x",xRun},{"C",C},{"fdDelta",T.fdΔ},{"stationary",!unstationary},{"demand",need}});
         }
         // THE BECKE XC MESH on a run whose client consumes H (no raster: its own nested ladder).  BeckeXCParams() is calibrated on the
         // ENERGY; a displacement reads H (lane B, NaF/LiF 2026-11-01: (20, 2, 24) 4-10x wrong on a 0.1 bohr curvature), so the mesh is held
@@ -2331,7 +2367,7 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
             // cached (the round's two references seed the cache, so a mesh that meets the target at once costs no extra build).  The XC term on
             // Becke depends on the mesh alone (above), so a reference on the run's own rasters isolates it.  A confirming round has no ratio from
             // the round before (that was another D): its estimate is d alone, as the addendum's replay ran it.
-            const bool stated=itsImp->setup->opts.xcMesh->cellKind!=qcMesh::UnitCellKind::Auto;
+            const bool stated=itsImp->setup->opts.xcMesh->cellKind!=qcMesh::UnitCellKind::Auto && !itsImp->setup->opts.xcMeshKindOnly;   // the kind alone: sized
             auto key=[](const qcMesh::MeshParams& m)
             {
                 std::ostringstream os; os<<BeckeName(m)<<" rot "<<std::setprecision(17)<<m.angRot<<" kind "<<int(m.angular);
@@ -2387,7 +2423,7 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
             };
             const qcMesh::BeckeRungDistance& distance = onH ? distanceH : distanceE;
             const char* measure = onH ? "max|dH_xc|" : "|dE_xc|";
-            const int cap = qcMesh::BeckePilotMaxRaises(qcMesh::BeckePilotRoleOf(stated), round);   // THE rule (qchem.Mesh.BeckeClimb), as the molecule
+            const int cap = qcMesh::BeckePilotMaxRaises(qcMesh::BeckePilotRoleOf(stated), round-routeRound0);   // THE rule (qchem.Mesh.BeckeClimb), as the molecule; a switched route's first round climbs
             qcMesh::BeckeClimbResult climb;
             try { climb=qcMesh::ClimbBeckeLadder(xcCur, xcTarget, itsImp->setup->opts.solid.beckeLadder, itsImp->setup->imposed, distance, cap); }
             catch (ClimbRefused& c)
@@ -2426,7 +2462,7 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
             {
                 if (climb.raises>0) xcMeshNext=climb.mesh;
                 if (climb.end==qcMesh::BeckeClimbResult::End::AxisEnd) xcLadderEnd=climb.why;
-                std::cout<<tag<<"round "<<round<<"  XC mesh "<<(round==0 ? "climb" : "confirming audit")<<" at this D: "<<BeckeName(xcCur);
+                std::cout<<tag<<"round "<<round<<"  XC mesh "<<(round==routeRound0 ? "climb" : "confirming audit")<<" at this D: "<<BeckeName(xcCur);
                 if (climb.raises>0) std::cout<<" -> "<<BeckeName(climb.mesh)<<" in "<<climb.raises<<" raise(s)";
                 std::cout<<", "<<built<<" reference(s) built beyond the round's two; "
                          <<(climb.end==qcMesh::BeckeClimbResult::End::Settled  ? std::string("both axes meet the target")
@@ -2434,7 +2470,7 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
                           :                                                      std::string("one raise, audited at the next round's D"))<<std::endl;
             }
             terms.push_back({{"term","XC Becke climb"},{"from",BeckeName(xcCur)},{"to",BeckeName(climb.mesh)},{"raises",climb.raises},
-                             {"referencesBuilt",built},{"end",end},{"stated",stated},{"confirming",round>0}});
+                             {"referencesBuilt",built},{"end",end},{"stated",stated},{"confirming",round>routeRound0}});
         }
         // THE DENSITY BALL (2026-11-02, OpenWork F "density ball unjudged"): the G-ball the density is collocated into is NOT a raster --
         // the x + 8 reference above keeps the run's ball, so its truncation sat on BOTH sides and cancelled (lane B: H2O MOLOPT O, auto
@@ -2444,6 +2480,7 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
         // (cutoffFactor x alpha_max) is only where it begins: a better start -- a basis Resolution(eps) query -- changes no answer.
         std::optional<double> ballNext;
         std::string ballOtherOver;   // a term the ball audit finds OVER that a bigger ball does not cure (it blocks SETTLED, honestly)
+        double xcUniformBeside=0.0;  // the uniform XC term against twice the ball (selector A's d_k; 0 on Becke)
         {
             const RunOptions& o=itsImp->setup->opts;
             // THE BALL'S OWN TERM is Hartree (the ball is its quadrature): it alone decides whether the ball doubles.  EVERY OTHER TERM is judged
@@ -2455,6 +2492,7 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
             for (const auto& T : Bl.terms)
             {
                 const double v = onH ? T.maxAbsΔH : std::fabs(T.ΔE);
+                if (!xcOnBecke && T.entries=="Exc") xcUniformBeside=std::max(xcUniformBeside, v);   // read as well as judged below
                 if (T.entries=="Eee") d=std::max(d, v);
                 else if (xcOnBecke && T.entries=="Exc") continue;   // the radial rung's row, read above
                 else if (v>dOther) { dOther=v; otherTerm=T.entries+": "+T.label.substr(0, T.label.find('('));}
@@ -2487,6 +2525,36 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
         t.rasterX    =std::max(t.rasterX,     dDens);
         t.vlocRasterX=std::max(t.vlocRasterX, dV);
         t.xcRasterX  =std::max(t.xcRasterX,   dXC);
+        // SELECTOR A, THE SWITCH (the rule and its measurement: qchem.XCRoutePolicy's JudgeUniformXC).  Only a route the setup chose uniform
+        // FIRST may leave it; a stated uniform mesh is the deck's, and the point-count selector's no-pilot uniform has no fallback to take.
+        bool switchNow=false;
+        if (itsImp->setup->xcUniformFirst && !xcOnBecke)
+        {
+            const bool nothingLeftToRaise = t==was && !ballNext;
+            const bool routeRoundCap      = round-routeRound0+1>=kPilotRounds;
+            const double xcUniform        = std::max(xcUniformRaster, xcUniformBeside);   // every reading the pilot takes of the uniform XC term
+            const bool uniformXCOver      = xcUniform>target;
+            // THE ONE PREDICATE ON THE UNIFORM XC DEMAND (controller 2026-11-26): lane A's UniformXCDemand::Stalled() -- over the target AND the
+            // L0 arm refuted (L0 rose and the error did not fall below 0.9x the previous round's).  A round that raised only the ball or the
+            // density raster is never a stall, which retires the raw d_k >= d_{k-1} rule's false fires (Si k222, the ball doubling the reference).
+            const policy::UniformXCJudgement j=policy::JudgeUniformXC(uniformXCOver, xcDemand.Stalled(), nothingLeftToRaise || routeRoundCap, xcUniform, target);
+            if (j.Switch())
+            {
+                switchNow=true; switchedToBecke=true;
+                xcMeshNext=qcMesh::BeckeXCParams();   // the energy-calibrated entry; the next round climbs it at the re-converged D
+                t.xcRasterX=was.xcRasterX;            // the uniform XC raster's demand is moot: on Becke the delta fit samples V_xc at the mesh points
+                const std::string decided="the XC route switches uniform -> "+BeckeName(*xcMeshNext)+", which the pilot climbs from the next round";
+                const std::string reason =j.why+(rastersBefore.empty() ? "" : "; rasters "+rastersBefore+" at round "+std::to_string(round-1)+", ")
+                                          +RasterName(was)+" at round "+std::to_string(round)+": no knob of the uniform route answers it";
+                std::cout<<tag<<"round "<<round<<"  policy SolidXCRouteSwitched: "<<decided<<" -- "<<reason<<std::endl;
+                policy::Report("SolidXCRouteSwitched", decided, policy::Verdict::Choose, reason);
+                rounds.back()["xcRouteSwitched"]={{"to",BeckeName(*xcMeshNext)},{"delivered",xcUniform},{"rasterReading",xcUniformRaster},
+                                                  {"besideTheBall",xcUniformBeside},{"why",j.why}};
+                routeRound0=round+1;
+                xcDemand=UniformXCDemand{}; xcOver=false; xcStalled=false;   // the uniform XC term's L0 history ends with its route
+            }
+            rastersBefore=RasterName(was);
+        }
         if (t==was && !xcMeshNext && !ballNext && !xcLadderEnd.empty())
         {   // nothing left to climb, and one axis of the XC mesh unchecked
             std::cout<<tag<<"NOT SETTLED after "<<round<<" re-convergence(s): "<<xcLadderEnd<<" -- the run keeps these grids and says so"<<std::endl;
@@ -2518,7 +2586,7 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
             metEveryTarget=!statedOver;
             break;
         }
-        if (round+1>=kPilotRounds)
+        if (!switchNow && round-routeRound0+1>=kPilotRounds)   // per route: a switch starts the Becke ladder's own budget
         {
             std::cout<<tag<<"NOT SETTLED after "<<kPilotRounds<<" rounds: a term still over its target on "<<RasterName(was)
                      <<(xcMeshNext ? ", the XC on "+BeckeName(xcCur) : std::string())<<" (the XC raster has no bound: its measured tail can fall slower than the shape the pilot fits) -- the run keeps "
@@ -2540,6 +2608,11 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
         if (!(t==itsImp->setup->opts.solid.tolerances)) sized->rasterSource=SolidSetup::RasterSource::Pilot;   // only xcMesh / the ball rising leaves the rasters' source
         sized->opts.solid.tolerances=t;
         if (xcMeshNext) sized->xcMesh=*xcMeshNext;
+        if (switchNow)
+        {   // the route changed after the setup: the raster now serves V_H alone, as a setup that chose Becke routes it
+            sized->xcUniformFirst=false;
+            ResolveRasterRouting(*sized, sized->opts.vxcFit);
+        }
         if (ballNext)   sized->opts.solid.cutoffFactor=*ballNext;
         const Lattice_3D lat=*itsImp->lat;
         const auto mol=itsImp->mol;
@@ -2597,13 +2670,14 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
     }
     // AN UNSTATED BECKE MESH REPORTS WHERE EPS PUT IT (the molecule's MolecularXCMeshSettled / NotSettled, the same rule): the row a user reads
     // to see that eps moved the mesh, and why.
-    const bool xcMeshStated=itsImp->setup->opts.xcMesh->cellKind!=qcMesh::UnitCellKind::Auto;
-    const bool pilotSizedABeckeMesh=xcEntry.cellKind==qcMesh::UnitCellKind::Becke && qcMesh::BeckePilotRoleOf(xcMeshStated)==qcMesh::BeckePilotRole::Climb;
+    const bool xcMeshStated=itsImp->setup->opts.xcMesh->cellKind!=qcMesh::UnitCellKind::Auto && !itsImp->setup->opts.xcMeshKindOnly;
+    const bool pilotSizedABeckeMesh=(xcEntry.cellKind==qcMesh::UnitCellKind::Becke || switchedToBecke) && qcMesh::BeckePilotRoleOf(xcMeshStated)==qcMesh::BeckePilotRole::Climb;
     if (pilotSizedABeckeMesh)
     {
         std::ostringstream tg; tg<<std::defaultfloat<<std::setprecision(3)<<target;
         const std::string measure = onH ? "max|ΔH_xc|" : "|ΔE_xc|";
-        const std::string mesh=BeckeName(itsImp->setup->xcMesh), entered=BeckeName(xcEntry);
+        const std::string mesh=BeckeName(itsImp->setup->xcMesh),
+                          entered=switchedToBecke ? BeckeName(qcMesh::BeckeXCParams())+" after the uniform route" : BeckeName(xcEntry);
         const bool settled=itsImp->pilotCost.settled;
         const std::string name   = settled ? "SolidXCMeshSettled" : "SolidXCMeshNotSettled";
         const std::string decided= settled ? "the Becke XC mesh "+mesh+" (entered at "+entered+")" : "the Becke XC mesh stops at "+mesh+" (entered at "+entered+")";
@@ -2626,6 +2700,29 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
                                              {"refusedOnResources",itsImp->resourceRefusal ? rpt::json(itsImp->resourceRefusal->Summary()) : rpt::json(nullptr)}});
 }
 
+SolidCalculation::RasterTermVerdict SolidCalculation::JudgeRasterTerm(const GridAuditTerm& T, double xRun, double target, bool onH,
+                                                                       const std::optional<double>& minFD, double xConditioning)
+{
+    namespace G = BasisSet::Gaussian;
+    RasterTermVerdict v;
+    v.need=G::GridAccuracy::MeasuredDemand(onH ? T.maxAbsΔH : std::fabs(T.ΔE), xRun, target);   // 0 = meets the target here
+    v.energyOver=v.need>0.0;
+    // THE STATIONARITY CONDITION, beside the energy (lane B 2026-11-30, controller design; doc/OpenWork.md §3 "the Becke route's density-raster
+    // miss").  |dE| at the run's own D cannot see a matrix error on functions that D barely populates, and the SCF is free to exploit one:
+    // beta-MnO2 dense-d on the ball's rasters read |dE| 1.5e-7 at its own D and landed 84 uHa off, because at the RIGHT D the ball's Hartree
+    // and V_long were 1.3 / 0.55 Ha wrong on the tightest Mn d (|D| 1e-7) -- [dH, D] 1.8e-1 in the frame (the SCF's first step there: [F,D] 1e-3).  So the term's stationarity reading
+    // (GridAuditTerm::fdΔ: the reference's [F,D] at this D, the SCF's own measure) must also meet the stage's own [F,D] gate: a D the
+    // reference would not call converged is not this run's answer.  No calibration: the reading and the gate are one measure in one frame.
+    // THE STEP: the reading has no rigorous shape in x to predict from, so the first demand is the setup ladder's own rigorous stop, the
+    // conditioning bound x = ln(1/lambda_min) (the alias e^-x then does not exceed the frame's 1/lambda_min amplification); past it, one rung
+    // a round.  Measured on that run at the right D (lane B, 2026-11-30, the pilot's x + 8 reference): [dH,D] 1.8e-1 at the ball's x 4.0,
+    // 8.1e-5 at x 8.5, 2.0e-5 at x 12, 2.8e-6 at x 14.2 = ln(1/6.75e-7) -- the first that meets 1e-5; one rung a round from x 4 would have
+    // ended at the pilot's round cap short of it.
+    v.unstationary = minFD && T.fdΔ>*minFD;
+    if (v.unstationary) v.need=std::max(v.need, std::max(xRun+kQuotientRasterRung, xConditioning));
+    return v;
+}
+
 Outcome<SolidCalculation::GridAuditResult, ResourceRefusal> SolidCalculation::XCMeshAudit(const qcMesh::MeshParams& reference) const
 {
     using O=Outcome<GridAuditResult, ResourceRefusal>;
@@ -2635,6 +2732,26 @@ Outcome<SolidCalculation::GridAuditResult, ResourceRefusal> SolidCalculation::XC
     if (auto r=AdmitReference(SizeReference(name, itsImp->setup->opts.solid.tolerances, 1.0, &reference), "postSCF xcMeshAudit", kAuditEscape))
         return O::Fail(std::move(*r));
     return O::Ok(CompareAtFixedD(itsImp->setup->opts.solid.tolerances, rvec3_t(0,0,0), name, &reference));
+}
+
+Outcome<SolidCalculation::GridAuditResult, ResourceRefusal>
+SolidCalculation::ToleranceAudit(const BasisSet::Gaussian::GPWTolerances& reference, const std::string& name) const
+{
+    using O=Outcome<GridAuditResult, ResourceRefusal>;
+    if (itsImp->setup->planeWave) throw std::invalid_argument("SolidCalculation::ToleranceAudit: a plane-wave run has no GPW evaluator to re-tolerance");
+    qchem::report::Timed timed("postSCF: tolerance audit (reference Hamiltonian + term matrices)");
+    if (auto r=AdmitReference(SizeReference(name, reference, 1.0, nullptr), "tolerance audit", kAuditEscape))
+        return O::Fail(std::move(*r));
+    return O::Ok(CompareAtFixedD(reference, rvec3_t(0,0,0), name));
+}
+
+SavedState SolidCalculation::FixedD() const
+{
+    const SpinGroup g = itsImp->setup->Polarized() ? SpinGroup::Polarized : SpinGroup::UnPolarized;
+    const bool iterated = itsImp->scf && itsImp->scf->GetIterationCount()>0;   // a built stage's wave function holds no orbitals before its first step
+    if (const auto* wf=iterated ? itsImp->scf->GetWaveFunction() : nullptr) return SnapshotState(*itsImp->bs, *wf);
+    if (itsImp->restoredD) return WithOverlaps(*itsImp->restoredD, SolidStateBlocks(*itsImp->bs, g));
+    throw std::logic_error("SolidCalculation: no D yet (a fixed-D audit runs on the last iterate, or on a state PrepareRestart restored)");
 }
 
 Outcome<SolidCalculation::GridAuditResult, ResourceRefusal> SolidCalculation::EggBox(const rvec3_t& shift) const
@@ -2818,8 +2935,6 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const BasisS
     const SolidSetup&       S    = *itsImp->setup;
     const RunOptions& opts = S.opts;
     const bool eggBox = norm(shift)>0.0;
-    const auto* wf=itsImp->scf ? itsImp->scf->GetWaveFunction() : nullptr;
-    if (!wf) throw std::logic_error("SolidCalculation: no wave function yet (the audits run on a converged D)");
     const SpinGroup g = S.Polarized() ? SpinGroup::Polarized : SpinGroup::UnPolarized;
     // The grid-audit verdicts of each side's rasters, ASKED of the basis that owns them (V-REPORT-WRITEONLY: never read back out of the
     // run report): the run's own here, the reference's once its V_long has run below (both are printed, so the predicted alias of
@@ -2833,7 +2948,7 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const BasisS
     const rpt::json verdicts=verdictsOf(*itsImp->ladder);
     rpt::json refVerdicts=rpt::json::object();
 
-    const SavedState st=SnapshotState(*itsImp->bs, *wf);
+    const SavedState st=FixedD();
     std::unique_ptr<BasisSet::Complex_BS> bsRef;
     qchem::Hamiltonian::CoulombFitSlot<dcmplx> coulombFitRef;   // the reference basis's own Coulomb fit (S2b): not the run's, a different basis
     std::shared_ptr<const BasisSet::Gaussian::GpwRasterLadder> ladderRef;
@@ -2847,17 +2962,32 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const BasisS
     // The reference's GEOMETRY: the run's, or every atom translated rigidly by `shift` (the egg-box), its molecular basis remade from
     // the frozen recipe there (as SolidSession builds a moved point).  Held to the end: the reference basis and Hamiltonian borrow them.
     std::optional<Lattice_3D> latShifted;
+    // The molecular basis is BUILT with its pair-loop tolerances (GaussianBasisRecipe::Make binds them; the GPW evaluator only checks),
+    // so a reference that moves one of them (the fixed-D probe's every-pair routing, its tighter collocation floor) needs its own basis
+    // remade from the frozen recipe at the reference's tolerances -- the same remake the egg-box does at moved atoms.
+    const BasisSet::Gaussian::GPWTolerances& runTol=opts.solid.tolerances;
+    const bool referencePairLoopDiffers = raster.screenEps!=runTol.screenEps || raster.fieldSharp!=runTol.fieldSharp
+                                       || raster.relCutoff!=runTol.relCutoff || raster.densityEps!=runTol.densityEps
+                                       || raster.relCutoffSafety!=runTol.relCutoffSafety || raster.pairRoutingEps!=runTol.pairRoutingEps;
+    if ((eggBox || referencePairLoopDiffers) && !S.recipe)
+        throw std::invalid_argument("SolidCalculation: the reference '"+referenceName+"' needs its molecular basis remade (moved atoms or other "
+                                    "pair-loop tolerances), and this run's basis was pre-built, not made from a GaussianBasisRecipe");
     std::shared_ptr<const BasisSet::Real_BS> molRef=itsImp->mol;
     if (eggBox)
     {
         UnitCell cellR(S.lattice.GetUnitCell());
         std::vector<rvec3_t> Rs; for (const Site& s : cellR.Sites()) Rs.push_back(s.R+shift);
         cellR.MoveSites(Rs);
-        latShifted.emplace(cellR, S.lattice.GetLimits());
-        molRef=S.recipe->Make(*latShifted->GetStructure(), *S.pp);
+        latShifted.emplace(S.lattice.WithCell(cellR));
     }
     const Lattice_3D& latRef = eggBox ? *latShifted : *itsImp->lat;
     const auto        stRef  = eggBox ? latShifted->GetStructure() : itsImp->st;
+    if (eggBox || referencePairLoopDiffers)
+    {
+        GaussianBasisRecipe recipeRef=*S.recipe;
+        recipeRef.tolerances=raster;
+        molRef=recipeRef.Make(*stRef, *S.pp);
+    }
     {
         namespace L3 = BasisSet::Lattice;
         // The density ball: the run's, or ballScale x it -- on the knob that sets it (an auto ball is cutoffFactor x alpha_max).
@@ -2922,9 +3052,10 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const BasisS
             const std::unique_ptr<LASolver<dcmplx>> frame(LASolver<dcmplx>::Factory(*opts.ortho, opts.SolverTruncation()));
             frame->SetBasisOverlap(S);
             const std::string spin = s==Spin::Up ? "up" : s==Spin::Down ? "down" : "none";
+            const hmat_t<dcmplx> Dp=FrameDensity(sb, S, *frame);
             auto fold=[&](const auto& a, const auto& b)
             {
-                FoldΔH(a, b, sb, *frame, spin, i, R.terms);
+                FoldΔH(a, b, sb, *frame, Dp, spin, i, R.terms, R.fdΔ);
                 if (xcΔH) for (size_t t=0;t<a.size();t++) if (R.terms[t].entries=="Exc")   // the climb's cache: H_run - H_reference, as FoldΔH reads it
                 {
                     const size_t n=a[t].rows();
@@ -2993,19 +3124,19 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const BasisS
         else if (t.etaOn=="measured")          std::cout<<"[MEASURED: no rigorous bound for the XC raster]  ";
         std::cout<<t.label<<" ["<<t.entries<<"]"<<std::endl;
         rows.push_back({{"term",t.label},{"entries",t.entries},{"maxAbsDH",t.maxAbsΔH},{"dE",t.ΔE},{"E",t.E},
-                        {"x",t.x},{"bound",t.bound},{"eta",t.eta},{"etaOn",t.etaOn},{"trDdH",t.trDdH},{"sNormDH",t.sNormDH}});
+                        {"x",t.x},{"bound",t.bound},{"eta",t.eta},{"etaOn",t.etaOn},{"trDdH",t.trDdH},{"sNormDH",t.sNormDH},{"fdDelta",t.fdΔ}});
         if (t.maxAbsΔH>0.0)
         {
             const auto& m=t.maxElement;
             double sum=0.0; for (double c : t.trDdH) sum+=c;
             std::cout<<"[grid audit]     Tr(D ΔH) "<<sum<<" = channels";
             for (double c : t.trDdH) std::cout<<" "<<c;
-            std::cout<<"  S-norm "<<t.sNormDH<<"  max element: spin "<<m.spin<<" block "<<m.block<<" ("<<m.i<<","<<m.j<<") |D_ij| "<<m.absD
+            std::cout<<"  S-norm "<<t.sNormDH<<"  [ΔH,D] "<<t.fdΔ<<"  max element: spin "<<m.spin<<" block "<<m.block<<" ("<<m.i<<","<<m.j<<") |D_ij| "<<m.absD
                      <<": ["<<m.functionI<<"] x ["<<m.functionJ<<"]"<<std::endl;
             rows.back()["maxElement"]={{"spin",m.spin},{"block",m.block},{"i",m.i},{"j",m.j},{"absD",m.absD},{"functionI",m.functionI},{"functionJ",m.functionJ}};
         }
     }
-    std::cout<<"[grid audit]   max|ΔH_ij| "<<std::setw(10)<<R.maxAbsΔH<<"  ΔE "<<std::setw(11)<<R.ΔE<<" Ha  TOTAL"<<std::endl;
+    std::cout<<"[grid audit]   max|ΔH_ij| "<<std::setw(10)<<R.maxAbsΔH<<"  ΔE "<<std::setw(11)<<R.ΔE<<" Ha  [ΔH,D] "<<R.fdΔ<<"  TOTAL"<<std::endl;
     for (const auto& [who,vs] : {std::pair<const char*,const rpt::json*>{"the run's own",&verdicts},{"the reference's",&refVerdicts}})
         for (auto it=vs->begin(); it!=vs->end(); ++it)
             std::cout<<"[grid audit]   "<<who<<" "<<it.key()<<": "<<it.value().value("status",std::string())
@@ -3536,7 +3667,7 @@ std::vector<Hamiltonian::TermEnergy> SolidCalculation::FrozenTermEnergiesAt(cons
 {
     const SavedState D=Carry();
     const SolidSetup& S=*itsImp->setup;
-    const Lattice_3D lat(cell, S.lattice.GetLimits());
+    const Lattice_3D lat=S.lattice.WithCell(cell);
     // The molecular basis AT the strained centres (a Gaussian's centre moves, its shape is kept): the setup's frozen recipe, as a session
     // step makes it.  A plane-wave basis does not read it.
     std::shared_ptr<const BasisSet::Real_BS> mol=itsImp->mol;
@@ -3610,13 +3741,18 @@ std::unique_ptr<SolidCalculation> SolidCalculation::AtGeometry(std::shared_ptr<c
     // to come, and that audit stays the gate.  A later point keeps the mesh the first one settled.  What stays at (40, 29) is an ENERGY point, not a
     // geometry one: a deck's own run before its `displace` builds that mesh seven times on MnO, once for its SCF and the rest for its raster pilot's
     // rebuilds of the same mesh, and no ladder is involved there.
-    if (!setup->planeWave && setup->opts.xcMesh->cellKind==qcMesh::UnitCellKind::Auto && setup->policy.BeckeXC())
+    const bool xcRecipeUnstated = setup->opts.xcMesh->cellKind==qcMesh::UnitCellKind::Auto || setup->opts.xcMeshKindOnly;   // the kind alone: sized too
+    if (!setup->planeWave && xcRecipeUnstated && setup->policy.BeckeXC())
     {
         const bool toBecke=setup->xcMesh.cellKind!=qcMesh::UnitCellKind::Becke;
         if (toBecke || !setup->rastersResolved)
         {
             auto becke=std::make_shared<SolidSetup>(*setup);
             if (toBecke) becke->xcMesh=qcMesh::BeckeXCParams();
+            becke->xcUniformFirst=false;   // the geometry run's route is Becke: no uniform-first fallback (selector A is an energy run's)
+            // The raster then serves V_H alone, as a setup that chose Becke routes it (lane A's RasterRouting): until 2026-11-26 a mesh switched
+            // here kept the uniform route's HartreeXC field floor.
+            if (toBecke) ResolveRasterRouting(*becke, becke->opts.vxcFit);
             const double target=setup->opts.accuracy.eps;   // per matrix element on this consumer (GridAccuracy::Target)
             if (!setup->rastersResolved) becke->xcMesh=qcMesh::BeckeEntryRung(becke->xcMesh, target, setup->opts.solid.beckeLadder, setup->imposed);
             const auto& b=setup->opts.solid.beckeLadder;
@@ -3867,7 +4003,7 @@ Outcome<PESPoint, PESFailure> SolidSession::ConvergeAt(const std::optional<rmat3
     const UnitCell& cellR=followed->cell;
     double moved=0.0;
     for (size_t a=0;a<nAtoms;a++) moved=std::max(moved, norm(R[a]-ref.Sites()[a].R));
-    const Lattice_3D latR(cellR, S.lattice.GetLimits());
+    const Lattice_3D latR=S.lattice.WithCell(cellR);
 
     // THE IMPOSED GROUP must survive (Q4): a geometry that lowers it is a NEW setup, the user's choice -- never a silent re-fold.  A
     // THROW, not an Outcome: every driver that moves atoms off the group runs a lower-group setup, so this is a wiring defect.

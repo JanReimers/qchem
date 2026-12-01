@@ -1,21 +1,9 @@
 // File: Structure/UnitCell.C  Unit cell for a lattice.  Symbol/units conventions: see Lattice.C.
 module;
-#include <cstdio>
-#include <iomanip>
 #include <cassert>
-#include <cstdlib>
-#include <cmath>
-#include <algorithm>
-#include <stdexcept> // RequireSiteBlocks -- a Becke-mesh invariant that must survive NDEBUG
-#include <iostream>
-#include <string>
-#include <vector>
-#include <functional>
-#include <optional>
-#include <exception> // std::exception_ptr (the threaded weight response)
-#include <memory>    // the scoped-but-early-stopped Timed on the site-adapted angular build (1.1(b))
 
 module qchem.UnitCell;
+import std.compat;
 import qchem.Diagnostics;                     // the ONE diagnostics registry (D-ENV)
 import qchem.Structure;      // Atom (AddAtom inserts atoms given in fractional coordinates)
 import qchem.Vector3D;       // norm(rvec3_t)
@@ -343,11 +331,14 @@ double CellGeometry::GetDistance(const rvec3_t& f) const
     return sqrt(f*itsM*f); // ‖A f‖ for fractional f
 }
 
-Symmetry::GroupPtr UnitCell::MakeSymmetry(const Symmetry::GroupTolerance& tol) const
+namespace
+{
+// The detection both MakeSymmetry and DetectSpaceGroup ask: the space group within tol.length, closed at tol.
+std::pair<Symmetry::Lattice_3D::SpaceGroup, Symmetry::GroupPtr> DetectClosed(const UnitCell& cell, const Symmetry::GroupTolerance& tol)
 {
     namespace SL=Symmetry::Lattice_3D;
     std::vector<SL::AtomSite> sites;
-    for (const Site& a:Sites()) sites.push_back({a.Z, ToFractional(a.R)});   // spin 0: the SPATIAL group (see Structure::MakeSymmetry)
+    for (const Site& a:static_cast<const Structure&>(cell).Sites()) sites.push_back({a.Z, cell.ToFractional(a.R)});   // spin 0: the SPATIAL group (see Structure::MakeSymmetry)
     // Detect keeps every coset {W|τ}, so a centred cell's centring translations reach the group, which joins them to the lattice.
     //
     // UNITS: tol.length is a Cartesian length (GroupTolerance, bohr), so the detection compares sites in bohr too (DetectWithin).
@@ -360,16 +351,29 @@ Symmetry::GroupPtr UnitCell::MakeSymmetry(const Symmetry::GroupTolerance& tol) c
     // lower closed group otherwise -- never a non-group, never a throw.  (Lane B 2026-11-29: MnO AFM-II with one Mn moved 2e-4 bohr
     // threw "a crystal's pure translation is irrational", and moves of 1e-4 to 3e-4 bohr gave 16 to 20 "cosets" of a group of 12 or
     // 24; every solid build reaches here through AdmitVxc.)  An exact geometry closes at the first pass.
-    const Matrix3D<double>& A=GetCellMatrix();
+    const Matrix3D<double>& A=cell.GetCellMatrix();
     std::string why;
     for (double t=tol.length; t>=0.5*Symmetry::kExactTolerance.length; t*=0.5)
     {
-        auto G=Symmetry::DetectedCrystalGroup(SL::SpaceGroup::DetectWithin(A, sites, t), tol);
-        if (G) return G.TakeValue();
+        SL::SpaceGroup sg=SL::SpaceGroup::DetectWithin(A, sites, t);
+        auto G=Symmetry::DetectedCrystalGroup(sg, tol);
+        if (G) return {std::move(sg), G.TakeValue()};
         why=G.Error();
     }
     // A detection at roundoff tolerance keeps only exact symmetries, which always form a group: this is a broken invariant.
-    throw std::logic_error("UnitCell::MakeSymmetry: the detected ops are not a group even at the exact tolerance: "+why);
+    throw std::logic_error("UnitCell: the detected ops are not a group even at the exact tolerance: "+why);
+}
+} // namespace
+
+Symmetry::GroupPtr UnitCell::MakeSymmetry(const Symmetry::GroupTolerance& tol) const
+{
+    return DetectClosed(*this, tol).second;
+}
+
+Symmetry::Lattice_3D::SpaceGroup UnitCell::DetectSpaceGroup(double tolLength) const
+{
+    const double angle=tolLength/std::max(1.0, GetMaximumCellEdge());
+    return DetectClosed(*this, Symmetry::GroupTolerance{.length=tolLength, .angle=angle}).first;
 }
 
 std::ostream& UnitCell::Write(std::ostream& os) const

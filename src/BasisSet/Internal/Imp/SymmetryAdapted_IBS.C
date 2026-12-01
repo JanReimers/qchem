@@ -1,13 +1,8 @@
 // File: BasisSet/Internal/Imp/SymmetryAdapted_IBS.C
 module;
-#include <vector>
-#include <memory>
-#include <string>
-#include <iostream>
-#include <memory>
 #include <cassert>
-#include <stdexcept>
 module qchem.BasisSet.Internal.SymmetryAdapted_IBS;
+import std.compat;
 import qchem.Blaze;          // trans, submatrix, matrix/vector ops
 
 namespace qchem::BasisSet

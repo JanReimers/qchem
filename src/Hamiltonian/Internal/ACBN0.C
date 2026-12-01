@@ -32,12 +32,8 @@
 // the paper's practice is the OUTER LOOP -- SCF at U^(n), estimate U^(n+1), repeat to 1e-4 eV -- and that
 // is what the facade drives.  Orbital resolution (a U-bar per site-irrep slot) is a diagnostic to add on
 // top: the same sums restricted to a slot's eigenvectors.
-module;
-#include <iosfwd>
-#include <map>
-#include <memory>
-#include <vector>
 export module qchem.Hamiltonian.Internal.ACBN0;
+import std.compat;
 export import qchem.Hamiltonian.HubbardEstimator;   // the face this realises
 export import qchem.Hamiltonian.Internal.Hubbard;   // HubbardProjection (the term face the composite casts to), HubbardManifold
 import qchem.BasisSet.BareCoulombSource;            // ERI4Block

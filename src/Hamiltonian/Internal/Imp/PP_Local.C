@@ -8,10 +8,9 @@
 // thus geometry-neutral without any basis-specific dispatch.
 module;
 #include <cassert>
-#include <iostream>
-#include <stdexcept>
 
 module qchem.Hamiltonian.Internal.Terms;
+import std.compat;
 import qchem.Energy;
 import qchem.Mesh.Quadrature;           // qcMesh::Mesh, MatrixOverlap (over qcMath Scalar/VectorFunction)
 import qchem.VectorFunction;            // the orbital basis IS-A VectorFunction (the integrand source, passed direct)

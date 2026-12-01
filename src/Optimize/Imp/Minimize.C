@@ -1,13 +1,6 @@
 // File: Optimize/Imp/Minimize.C  The Minimize driver and the conventional stopping rule.
-module;
-#include <cmath>
-#include <cstdio>
-#include <limits>
-#include <optional>
-#include <stdexcept>
-#include <string>
-#include <vector>
 module qchem.Optimize.Minimize;
+import std.compat;
 import qchem.Blaze;
 import qchem.Reporting;
 

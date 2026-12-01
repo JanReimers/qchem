@@ -12,11 +12,8 @@
 // SCOPE (a spike): UNPOLARIZED (D is the total density), Cartesian shells (the unblocked molecular DZVP), Dirac + VWN5 paramagnetic.
 // The data is plain arrays, copied out of a converged run by the caller (a test), so the kernel depends on no library object: Enzyme
 // differentiates only bodies it can see (src/AD/CMakeLists.txt).
-module;
-#include <array>
-#include <cstddef>
-#include <vector>
 export module qchem.AD.XCKernel;
+import std.compat;
 export import qchem.Types;     // rvec_t, rmat_t, rvec3_t
 
 export namespace qchem::AD

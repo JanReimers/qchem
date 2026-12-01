@@ -5,10 +5,8 @@
 // note).  The G-space ρ̃ projector folds through \c applyFolded, the raw-raster projector through \c applyRawFolded; the grouping,
 // the widening of a real TRIM block's D onto the complex face, and the per-block route for a block that cannot fold are the same,
 // so they live here once.
-module;
-#include <memory>
-#include <vector>
 export module qchem.BasisSet.Internal.FoldedForward;
+import std.compat;
 export import qchem.BasisSet.PairProjector;   // PairProjector<dcmplx>, FoldBlockRef, FoldBlockD, MultiBlockForward
 
 export namespace qchem::BasisSet::Internal_Fold

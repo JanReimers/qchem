@@ -2,15 +2,8 @@
 //
 // Internal by design (user 2026-11-08): every client only asks density.Project(p), a PairProjector<dcmplx> call, so only the
 // factory (qchem.BasisSet.GSpaceDensityProjector) and this unit name the concrete type.  What it does: see the factory's header.
-module;
-#include <memory>
-#include <mutex>
-#include <stdexcept>
-#include <string>
-#include <type_traits>
-#include <utility>
-#include <vector>
 export module qchem.BasisSet.Internal.GSpaceDensityProjector;
+import std.compat;
 export import qchem.BasisSet.PairProjector;     // PairProjector<dcmplx>, AnalyticFourier
 import qchem.BasisSet.PairProjection;           // GSpacePairProjectionIntegrator
 import qchem.BasisSet.Internal.FoldedForward;   // the k-fold (Route::Ball)

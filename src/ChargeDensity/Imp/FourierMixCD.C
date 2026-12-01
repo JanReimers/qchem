@@ -1,17 +1,6 @@
 // File: ChargeDensity/Imp/FourierMixCD.C  Kerker-mixable G-space density (see FourierMixCD.C).
-module;
-#include <algorithm>   // std::min/max (the batched op()'s dm ranges)
-#include <cassert>
-#include <cmath>
-#include <complex>
-#include <cstdlib>     // getenv (GPW_KERKER_SPECTRUM)
-#include <iomanip>
-#include <iostream>    // the residual-spectrum census goes to cout, like the other GPW_* instruments
-#include <map>
-#include <memory>      // shared_ptr (the deposited cusp-deficit correction field)
-#include <stdexcept>
-#include <vector>
 module qchem.ChargeDensity.FourierMixCD;
+import std.compat;
 import qchem.Types;        // rvec3_t, dcmplx
 import qchem.PointSampling; // FourierSampler, MakeNUFFTSampler (the batched sampler)
 import qchem.Parallel;     // WorkerThreads (QCHEM_OPENMP_THREADS -- the batched inverse FT over mesh points)

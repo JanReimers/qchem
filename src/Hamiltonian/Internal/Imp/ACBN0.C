@@ -1,15 +1,8 @@
 // File: Hamiltonian/Internal/Imp/ACBN0.C  ACBN0 -- implementation.  See the module interface for the design.
 module;
 #include <cassert>
-#include <complex>
-#include <iomanip>
-#include <iostream>
-#include <map>
-#include <stdexcept>
-#include <string>
-#include <type_traits>
-#include <vector>
 module qchem.Hamiltonian.Internal.ACBN0;
+import std.compat;
 import qchem.Reporting;   // FormatGuard
 import qchem.Blaze;
 

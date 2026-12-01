@@ -1,24 +1,8 @@
 // File: BasisSet/Gaussian/Lattice/Imp/GPW_Evaluator.C  GPW_Evaluator implementation.
 module;
-#include <mutex>
-#include <sstream>
 #include <cassert>
-#include <cmath>
-#include <complex>
-#include <functional>
-#include <iostream>
-#include <memory>
-#include <stdexcept>
-#include <string>
-#include <vector>
-#include <map>
-#include <algorithm>
-#include <chrono>    // std::chrono (timing the MakeLocalPP integrate-back at different kappa)
-#include <format>    // the short-PP cache key's screenEps
-#include <cstdlib>   // std::getenv/std::atof (GPW_LOCALPP_RELCUTOFF / QCHEM_OPENMP_THREADS knobs)
-#include <array>
-#include <cstdint>
 module qchem.BasisSet.Gaussian.Lattice.GPW_Evaluator;
+import std.compat;
 import qchem.BasisSet.AoShellSource;  // the shell table: each centre's own most diffuse exponent (D12)
 import qchem.Diagnostics;                     // the ONE diagnostics registry (D-ENV)
 import qchem.Blaze;       // rvec_t, rmat_t, rsmat_t, blazem::zeroH<dcmplx>
@@ -1252,23 +1236,37 @@ Gaussian::LatticeCollocation::PointPullback GPW_Evaluator::PointSetPullbackGGA(c
     return itsLat->BlochPointPullbackGGA(pts, c, b, D, CellPhase(), itsCell, st);
 }
 dcmplx GPW_Evaluator::FoldPhase(const ivec3_t& n) const {return CellPhase()(n);}
-Gaussian::LatticeCollocation::PointPullback GPW_Evaluator::PointSetPullbackFolded(const rvec3vec_t& pts, const rvec_t& c,
-                                                                                 const std::vector<BasisSet::KFoldTerm>& terms, const Structure* st) const
+// The fold's terms as the lattice face takes them: each term's D and its own block's phase, every block checked to be in my fold domain.
+// \a phases is the caller's storage the returned pointers point into.
+std::vector<std::pair<const chmat_t*, const Gaussian::LatticeSum1E::cellphase_t*>>
+GPW_Evaluator::LatticeFoldTerms(const std::vector<BasisSet::KFoldTerm>& terms, std::vector<Gaussian::LatticeSum1E::cellphase_t>& phases, const char* who) const
 {
     const auto dom=FoldDomain();
-    std::vector<Gaussian::LatticeSum1E::cellphase_t> phases; phases.reserve(terms.size());   // reserved: the pointers below stay valid
+    phases.clear(); phases.reserve(terms.size());   // reserved: the pointers below stay valid
     std::vector<std::pair<const chmat_t*, const Gaussian::LatticeSum1E::cellphase_t*>> folded;
     for (size_t b=0;b<terms.size();b++)
     {
         const BasisSet::KFoldTerm& t=terms[b];
-        if (!t.block || !t.D) throw std::logic_error("GPW_Evaluator::PointSetPullbackFolded: term "+std::to_string(b)+" names no block or no D");
+        if (!t.block || !t.D) throw std::logic_error(std::string("GPW_Evaluator::")+who+": term "+std::to_string(b)+" names no block or no D");
         if (dom[0]==0 || t.block->FoldDomain()!=dom)
-            throw std::logic_error("GPW_Evaluator::PointSetPullbackFolded: term "+std::to_string(b)+" is not in my fold domain");
+            throw std::logic_error(std::string("GPW_Evaluator::")+who+": term "+std::to_string(b)+" is not in my fold domain");
         const BasisSet::KFoldable* blk=t.block;
         phases.push_back([blk](const ivec3_t& n){return blk->FoldPhase(n);});
         folded.push_back({t.D, &phases.back()});
     }
-    return itsLat->BlochPointPullbackFolded(pts, c, folded, itsCell, st);
+    return folded;
+}
+Gaussian::LatticeCollocation::PointPullback GPW_Evaluator::PointSetPullbackFolded(const rvec3vec_t& pts, const rvec_t& c,
+                                                                                 const std::vector<BasisSet::KFoldTerm>& terms, const Structure* st) const
+{
+    std::vector<Gaussian::LatticeSum1E::cellphase_t> phases;
+    return itsLat->BlochPointPullbackFolded(pts, c, LatticeFoldTerms(terms, phases, "PointSetPullbackFolded"), itsCell, st);
+}
+Gaussian::LatticeCollocation::PointPullback GPW_Evaluator::PointSetPullbackGGAFolded(const rvec3vec_t& pts, const rvec_t& c, const rvec3vec_t& b,
+                                                                                    const std::vector<BasisSet::KFoldTerm>& terms, const Structure* st) const
+{
+    std::vector<Gaussian::LatticeSum1E::cellphase_t> phases;
+    return itsLat->BlochPointPullbackGGAFolded(pts, c, b, LatticeFoldTerms(terms, phases, "PointSetPullbackGGAFolded"), itsCell, st);
 }
 chmat_t GPW_Evaluator::NuclearMatrix(const Structure* cl) const
 {   qchem::report::Timed t("setup: analytic 1E lattice sums (S,T,V)");

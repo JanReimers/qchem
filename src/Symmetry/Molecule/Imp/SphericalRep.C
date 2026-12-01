@@ -1,12 +1,8 @@
 // File: Symmetry/Imp/SphericalRep.C  Implementation of the real-spherical shell representation.
 module;
-#include <vector>
-#include <array>
-#include <utility>
-#include <map>
-#include <cmath>
 #include <cassert>
 module qchem.Symmetry.Molecule.SphericalRep;
+import std.compat;
 
 namespace qchem::Symmetry::Molecule
 {

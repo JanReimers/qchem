@@ -1,22 +1,8 @@
 // File: Hamiltonian/Internal/Imp/Hubbard.C  DFT+U -- implementation.  See the module interface for the design.
 module;
-#include <algorithm>   // std::max_element
 #include <cassert>
-#include <cmath>
-#include <complex>
-#include <cstdlib>
-#include <iomanip>
-#include <iostream>
-#include <map>
-#include <mutex>
-#include <memory>
-#include <sstream>
-#include <stdexcept>
-#include <string>
-#include <type_traits>
-#include <typeinfo>
-#include <vector>
 module qchem.Hamiltonian.Internal.Hubbard;
+import std.compat;
 import qchem.Diagnostics;                     // the ONE diagnostics registry (D-ENV)
 import qchem.Energy;
 import qchem.ChargeDensity;                     // cDM_CD, ChannelOf, tDM_Sourced_CD (the DM-backed source)

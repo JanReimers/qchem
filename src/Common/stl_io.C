@@ -1,10 +1,6 @@
 // File: Common/stl_io.C
-module;
-#include <iostream>
-#include <vector>
-#include <set>
-#include <memory>
 export module qchem.stl_io;
+import std.compat;
 
 export 
 {

@@ -10,16 +10,8 @@
 //
 // SCOPE (first increment): the 1E tier at the GAMMA point.  The DFT tier (Hartree/XC by collocation) and the
 // external pseudopotential are NOT mixed in yet -- they are later increments.
-module;
-#include <iosfwd>
-#include <map>       // std::map<int,hmat_t<T>> (MakeProjectorMatrixByL, the per-l KB diagnostic)
-#include <memory>
-#include <string>
-#include <vector>
-#include <array>     // KFoldable::FoldDomain
-#include <cstdint>
-
 export module qchem.BasisSet.Gaussian.Lattice.GPW_IBS;
+import std.compat;
 export import qchem.BasisSet.BasisCache;   // a block's constructor takes its parent's cache (IntegralCacheOwnershipPlan S3a)
 import qchem.BasisSet.Gaussian.Lattice.GPW_Evaluator;  // GPW_Evaluator (base subobject) -- NOT re-exported (internal)
 import qchem.BasisSet.Lattice_IBS;                // the G=T spec: isLattice_{1E,DFT}_Evaluator + Lattice::Orbital_{1E,DFT}_IBS<E,T> (mixins)
@@ -214,6 +206,10 @@ public:
     virtual Outcome<typename BasisSet::PointSetPullback<T>::Result,AD::NoGradient>
         MakePointSetPullbackFolded(const rvec3vec_t& pts, const rvec_t& c, const std::vector<BasisSet::KFoldTerm>& terms,
                                    const Structure* st) const override;
+    //! \copydoc BasisSet::PointSetPullback::MakePointSetPullbackGGAFolded -- \c GPW_Evaluator::PointSetPullbackGGAFolded.
+    virtual Outcome<typename BasisSet::PointSetPullback<T>::Result,AD::NoGradient>
+        MakePointSetPullbackGGAFolded(const rvec3vec_t& pts, const rvec_t& c, const rvec3vec_t& b, const std::vector<BasisSet::KFoldTerm>& terms,
+                                      const Structure* st) const override;
     //! \copydoc BasisSet::KFoldable::FoldDomain
     virtual std::array<uint64_t,2> FoldDomain() const override {return GPW_Evaluator::FoldDomain();}
     //! \copydoc BasisSet::KFoldable::FoldPhase

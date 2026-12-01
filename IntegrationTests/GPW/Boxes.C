@@ -364,7 +364,7 @@ TEST(GPW_O2Box, Γ_Imp_M3_Pulay_Anchor_Panel)   // PANEL case 4 (regime 1, Pulay
     const Lattice_3D lat=LatticeOf(box);
     RunOptions o=O2PulayOnDOptions(box, "O2 in-box triplet, Pulay on D");
     // THE GRID IS A CONTROLLED VARIABLE ON THE PANEL (controller ruling 2026-10-31): the panel's subject is the accelerator, so the
-    // rasters are STATED at what the pilot settles on (Γ_Imp_M3_Pulay_PilotSizesTheRaster gates the pilot and its cost).
+    // rasters are STATED at what the pilot settles on (Γ_Becke_Imp_M3_Pulay_PilotSizesTheRaster gates the pilot and its cost).
     o.accuracy.eps=0.0; o.solid.tolerances.rasterX=kO2PulayRasterX; o.solid.cutoffFactor=kO2PulayCutoffFactor; o.solid.tolerances.vlocEps=kO2PulayVlocEps;
     std::vector<std::string> xcRho;
     const SCFParams par=O2PulayOnDParams();
@@ -386,11 +386,17 @@ TEST(GPW_O2Box, Γ_Imp_M3_Pulay_Anchor_Panel)   // PANEL case 4 (regime 1, Pulay
 // THE PILOT, AND WHAT IT COSTS (C2 step 3; the controller's condition: a user pays the re-convergence, so it is gated, not hidden): the
 // same case auto-sized.  On the ball's rasters (density x 5.55) Hartree is 1.3 Ha off at fixed D, so the energy run's pilot raises the
 // density raster once and re-converges from the audited D; it lands where the stated-raster panel case lands, and its cost is pinned.
-TEST(GPW_O2Box, Γ_Imp_M3_Pulay_PilotSizesTheRaster)
+// THE BECKE KIND STATED (lane B selector A, 2026-11-28): the panel case above leaves the XC mesh unstated and has no pilot, so the point-count
+// selector puts it on Becke; an unstated mesh on THIS pilot run now tries the uniform route first and settles there (4 rounds, L0 x 72.07,
+// -29.9988811457: 6.7 uHa from the Becke point kO2PulayE, inside the 2e-5 target, 0.120 mHa from CP2K's -29.998761 against Becke's 0.127;
+// pin 10, the two routes judged against each other).  The twin claim is the RASTER sizing on the panel case's route, so this states Becke's
+// kind alone (sized by eps, as main's Auto -> Becke was) and keeps it.
+TEST(GPW_O2Box, Γ_Becke_Imp_M3_Pulay_PilotSizesTheRaster)
 {
     const Material box=qchem::Materials::Get("O2_box16");
     const Lattice_3D lat=LatticeOf(box);
     RunOptions o=O2PulayOnDOptions(box, "O2 in-box triplet, Pulay on D, pilot");
+    o.xcMesh=qcMesh::BeckeXCParams(); o.xcMeshKindOnly=true;   // the Becke kind alone: the panel case's route, its mesh sized by eps
     GpwReport report("O "+o.label, false);
     o.scf=O2PulayOnDParams(); auto calc=qchem::SolidCalculation::Prepare(SolidSetup::Resolve(lat, MakeBasis(*box.cell), o)).TakeValue(); (void)calc->Converge();
     auto R=calc->Result();

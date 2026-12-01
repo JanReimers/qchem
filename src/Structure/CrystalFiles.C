@@ -19,10 +19,8 @@
 //! The first version stores `vectors_bohr` (Bravais recognition is later work).  A CENTRED CIF lattice (F, I, C, R, ...)
 //! is stored as its PRIMITIVE cell, built from the centring translations the CIF itself lists, and the provenance says
 //! so: the conventional cell would run the same crystal at n times the cost.
-module;
-#include <string>
-#include <vector>
 export module qchem.CrystalFiles;
+import std.compat;
 
 export namespace qchem::CrystalFiles
 {

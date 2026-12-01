@@ -28,14 +28,8 @@
 // overload), so this file imports ZERO internals, exactly as the molecular facades already manage.
 module;
 #include "forward.H"   // RunDiagnosticsTests, ResponseFacadeTests -- the unit-test friends (CLAUDE.md: tests may cheat)
-#include <functional>  // the order-parameter probe
-#include <memory>
-#include <optional>
-#include <vector>     // the anneal schedule
-#include <vector>
-#include <string>
-#include <utility>
 export module qchem.SolidCalculation;
+import std.compat;
 
 import qchem.Lattice_3D;                      // Lattice_3D (crystal + BZ mesh)
 import qchem.Structure;                       // Structure
@@ -403,10 +397,15 @@ public:
     //! cancels and never carries a verdict alone; and not ΔE term by term (Hartree and XC are not linear in D).
     //! \c sNormDH = the largest channel's S-metric norm ‖V†ΔHV‖_F in the run's orthonormal frame (= sqrt(Tr(S⁻¹ΔH S⁻¹ΔH)) when VV† = S⁻¹, the
     //! dual of \c tDensityMatrixDistance's), which bounds the trace: |Tr(D ΔH)| ≤ sqrt(Σf²)·sNormDH.  Report only: no gate reads either yet.
+    //! \c fdΔ = THE STATIONARITY READING (lane B 2026-11-30, doc/OpenWork.md §3 "the Becke route's density-raster miss"): the largest
+    //! channel's ‖[ΔH', D']‖_F in the run's orthonormal frame -- the SCF's own [F,D] measure (\c OrbitalGradient, Frobenius, worst block)
+    //! applied to the term's difference.  At a D the run converged, [F_run, D] ≈ 0, so this is what the REFERENCE's [F,D] reads there: how far
+    //! the D is from stationary on the reference.  It sees what |ΔE| cannot: a matrix error on functions D barely populates, which the SCF
+    //! is free to exploit (β-MnO₂ dense-d on the ball's rasters: ΔE 1e-6 at the right D, this 1.8e-1, the SCF 84 uHa off).
     struct GridAuditTerm
     {
         std::string label, entries; double maxAbsΔH=0.0, ΔE=0.0, E=0.0, x=0.0, bound=0.0, eta=0.0; std::string etaOn;
-        std::vector<double> trDdH; double sNormDH=0.0; GridAuditElement maxElement;
+        std::vector<double> trDdH; double sNormDH=0.0, fdΔ=0.0; GridAuditElement maxElement;
     };
     struct GridAuditVerdict { std::string audit, status; double alias=0.0; };   //!< one grids.audit* entry (audit = its key)
     struct GridAuditResult
@@ -415,10 +414,21 @@ public:
         std::vector<GridAuditVerdict> runVerdicts, referenceVerdicts;   //!< each side's own grid-audit verdicts
         std::vector<GridAuditTerm> terms;      //!< every term, in the Hamiltonian's order (analytic terms read 0)
         double maxAbsΔH=0.0, ΔE=0.0;           //!< the whole Hamiltonian's (ΔE = E_run - E_reference)
+        double fdΔ=0.0;                        //!< the whole Hamiltonian's stationarity reading (\c GridAuditTerm::fdΔ of ΣΔH)
     };
     static constexpr double kReferenceMargin=8.0;   //!< EMPIRICAL: the audit's default x_ref - x_run, chosen for the tail ratio \c GridAudit derives
     static constexpr int    kPilotRounds=4;         //!< the pilot's cap on audit + re-convergence rounds (\c CalibrateRasters)
     Outcome<GridAuditResult, ResourceRefusal> GridAudit(double referenceMargin = kReferenceMargin) const;
+    //! \brief THE RASTER PILOT'S VERDICT on one raster term (V_long, Hartree) of an audit at a D: what it demands of the term's raster.
+    //! \c need = the raster exponent x it demands (0 = the term meets both conditions at \a xRun, its delivered x):
+    //!   - the ENERGY (or, \a onH, the matrix element) against \a target, through the rigorous shape (\c GridAccuracy::MeasuredDemand);
+    //!   - STATIONARITY (lane B 2026-11-30, controller design): the term's \c fdΔ against the stage's own [F,D] gate \a minFD; an unstationary
+    //!     term demands the conditioning bound \a xConditioning = ln(1/lambda_min(S)) (the alias e^-x no larger than the frame's
+    //!     amplification), or one rung (\c kQuotientRasterRung) above \a xRun once it is past that.
+    //! Public so a fixed-D gate asks the pilot's own question (GPW_MnO2 ..._PilotSeesTheBallRasterMissAtFixedD).
+    struct RasterTermVerdict { double need=0.0; bool energyOver=false, unstationary=false; };
+    static RasterTermVerdict JudgeRasterTerm(const GridAuditTerm& T, double xRun, double target, bool onH, const std::optional<double>& minFD,
+                                             double xConditioning);
     //! \brief THE XC SAMPLER'S INTERPOLATION AUDIT (controller design 2026-11-26, from the user: "we need somehow independently measure
     //! that interpolation on its own merits ... We still need to pump it through Vxc to get an epsilon comparison"; pins 28 + 31).
     //!
@@ -492,6 +502,14 @@ public:
     //! term -- the gate of an atom-centred mesh, which the egg-box cannot see (the mesh moves with the atoms).  The pilot's nested Becke
     //! ladder is this comparison against \c qcMesh::BeckeAngularRungAbove and \c BeckeRadialRungAbove; a test gates a settled mesh against a rung of its own choosing.
     Outcome<GridAuditResult, ResourceRefusal> XCMeshAudit(const qcMesh::MeshParams& reference) const;   //!< refused on resources as \c GridAudit
+    //! \brief THE TOLERANCE AUDIT (lane A 2026-11-29, the tier-escape gates; controller, from the user: "can a short test capture it?"): the
+    //! run against the SAME rasters, ball and XC mesh with the GPW evaluator's tolerances replaced by \a reference, at the same D, term by
+    //! term -- one independent route per tolerance a change can move a number through: every pair on the finest level (\c pairRoutingEps
+    //! 1e-300) against the pair routing, a tighter collocation floor (\c densityEps) against the D-aware screen.  \a name names the
+    //! reference in the report.  THE D: the last iterate's when the run has iterated, else -- straight after \c PrepareRestart -- the
+    //! RESTORED D, so a saved state is probed at its own density with NO SCF iteration (the short tier's fixed-D gates; doc/OpenWork.md
+    //! §3 "Tier escapes").  THROWS on a plane-wave run, or before any D (a \c Prepare that has not iterated).
+    Outcome<GridAuditResult, ResourceRefusal> ToleranceAudit(const BasisSet::Gaussian::GPWTolerances& reference, const std::string& name) const;   //!< refused on resources as \c GridAudit
     //! \brief The SELF-CONSISTENT channel response at q = 0 over the run's Hubbard manifolds
     //! (doc/LinearResponsePlan.md stage R2): \f$(1-\mathcal R_0\mathcal K)\,\delta D=\mathcal R_0V_J\f$ with the
     //! Hamiltonian's ANALYTIC kernel (Hartree + ALDA f_xc; +U frozen or at U = 0 answers zero, H4), linearised
@@ -735,6 +753,9 @@ private:
     GridAuditResult CompareAtFixedD(const BasisSet::Gaussian::GPWTolerances& raster, const rvec3_t& shift, const std::string& reference,
                                     const qcMesh::MeshParams* xcMesh=nullptr, double ballScale=1.0,
                                     std::vector<hmat_t<dcmplx>>* xcΔH=nullptr) const;
+    //! The D every fixed-D audit compares at, with each block's overlap on the run's basis: the last iterate's (its wave function), else
+    //! the D \c PrepareRestart restored.  THROWS when the run has neither.
+    SavedState FixedD() const;
     //! The reference tolerances of a grid audit: every raster demand at what the run's raster DELIVERS plus \a margin.
     BasisSet::Gaussian::GPWTolerances ReferenceRasters(double margin) const;
     //! \brief What a \c CompareAtFixedD reference on (\a raster, \a ballScale, \a xcMesh) will build, in sizes known BEFORE building it:

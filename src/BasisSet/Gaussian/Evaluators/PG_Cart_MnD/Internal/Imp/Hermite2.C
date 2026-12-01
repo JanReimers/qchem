@@ -1,12 +1,6 @@
 // File: BasisSet/Gaussian/Evaluators/PG_Cart_MnD/Internal/Imp/Hermite2.C  Class for managing 2 function Hermite coefficients
-module;
-
-#include <iostream>
-#include <cassert>
-#include <iomanip>
-#include <vector>
-
 module qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Internal.Hermite;
+import std.compat;
 import qchem.Reporting;   // FormatGuard
 
 std::ostream& operator << (std::ostream& os, const std::vector<double>& v)

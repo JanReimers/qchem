@@ -5,14 +5,8 @@
 // all-electron), the spin group (an open shell promoted to polarized), the electron counts, the seed, the accelerator.  An
 // immutable value, shared: a geometry point (a MoleculeCalculation) is built FROM it and changes none of it.  RunOptions lives here
 // because the setup is what reads it; qchem.MoleculeCalculation re-exports it.
-module;
-#include <functional>
-#include <memory>
-#include <optional>
-#include <string>
-#include <utility>
-#include <vector>
 export module qchem.MoleculeSetup;
+import std.compat;
 
 import qchem.Structure;            // Structure
 import qchem.Hamiltonian.Factory;  // Hamiltonian::Model
@@ -99,7 +93,7 @@ struct MoleculeSetup : Setup
         //! subgroup H of the point's OWN point group (the abelian subgroup the SALC blocking uses), so a step that breaks a mirror gets the
         //! smaller group at that point; the density averaged over H's orbits only when the run imposes symmetry.  \c NoSymmetry for a run
         //! that builds no XC mesh, a C1 molecule (it stays in the lab frame, D3), a recipe whose angular rule cannot carry H, or a geometry
-        //! that carries H only to the detection tolerance, not to \c kMolecularMeshGeometryTol.  Never null.
+        //! that carries H only to the detection tolerance, not to \c kMeshGeometryTol.  Never null.
         std::shared_ptr<const qcMesh::SymmetrySource> meshSymmetry;
     };
     Point MakePoint() const;                                //!< at the reference geometry

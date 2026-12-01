@@ -1,19 +1,8 @@
 // File: Calculation/Imp/SolidSetup.C  The periodic run setup: every decision made ONCE, before a geometry point is built.
 module;
-#include <algorithm>   // std::max (alpha_pp)
 #include <cassert>
-#include <cmath>       // std::pow (the strain allowance's cost)
-#include <iomanip>
-#include <sstream>
-#include <iostream>    // the stated-trim line
-#include <memory>
-#include <optional>    // the what-if's recipe
-#include <stdexcept>
-#include <string>
-#include <tuple>       // std::tie (decision 2)
-#include <utility>
-#include <vector>
 module qchem.SolidSetup;
+import std.compat;
 
 import qchem.BasisSet.Gaussian.Lattice.LatticeSum1E;   // ToleranceBinding (the recipe binds the run's pair-loop tolerances)
 import qchem.BasisSet.Gaussian.Lattice.RasterLadder;   // ExponentAtCutoff, kResolutionEps: alpha_max from the basis's Resolution
@@ -26,7 +15,8 @@ import qchem.Policy;                           // policy::Refuse: each refusal f
 import qchem.Reporting;                         // report::Scope: the vet-stage trim files under basisTrim
 import qchem.XCRhoPolicy;                      // ReportSolidXCRho: the XC rho-axis decision
 import qchem.BasisCoverage;                    // RequireBasisCovers: a basis lacking an element is refused before the build
-import qchem.Structure.MeshFactory;   // MakeMeshMaker (a GPW basis demands its cell's mesh maker, V-MESH-FACTORY §4.4)
+import qchem.Structure.MeshFactory;   // MakeMeshMaker (a GPW basis demands its cell's mesh maker, V-MESH-FACTORY §4.4); kMeshGeometryTol
+import qchem.Lattice_3D.SymmetrySnap; // SnapToSpaceGroup: the symmetry snap policy
 
 namespace qchem
 {
@@ -134,6 +124,107 @@ static void RefuseUnrealizedRoutes(const RunOptions& o)
 
 // THE PERIODIC GGA ROUTE (declared in the interface): the density gradient sampled through the δ basis's gradient 3-centre overlap over its
 // dense Φ tables; every other periodic route refuses with what to state instead.  An admitted GGA files a "choose" row.
+// SELECTOR A, THE ENTRY (user ruling 2026-11-25, relayed: "I agree for 1. uniform first for LDA energy runs"; the rule, kept neutral to the
+// structure and the functional: THE CHEAPEST ROUTE THAT CAN MEET EPS, the uniform route tried first where it is the cheap one).  Under an
+// unstated xc.mesh the point-count selector (qcMesh::ResolveXCMesh) picks Becke for every system with sharp cores, but its count is not the
+// run's cost: the uniform XC rides the raster the Hartree term builds anyway.  MEASURED (lane B, same decks, the uniform route against
+// the Becke climb): on main fb77 MnO eps 1e-5 179 vs 992 s, eps 1e-6 394 vs 2605 s; on main 6002b2492 (lane A's routing) NaF Γ eps 1e-5
+// 181 s NOT SETTLED vs 79 s, so the claim is per system and re-measured on the six-case table (doc: the selector-A design note) before
+// it is relied on.  RE-MEASURED on main 8b37c715f (lane A's one-arm L0 demand, 4 threads): MnO 1e-5 165 vs 893 s and the O2 box pilot 65 vs
+// 228 s favour uniform; NaF 1e-5 SETTLES on uniform but at 123 vs 46 s (1e-6: 975 vs 337 s); Si switches at round 1, cost neutral.  Every
+// pair meets eps against its Becke-stated twin.  So "uniform first" is a FIXED RULE, not a cost prediction, and point counts do not rank the
+// routes (NaF 3.1x the points and slower, MnO 5.9x and faster): the predictor is OpenWork §4 (controller 2026-11-28, land with the row).
+// Where uniform CANNOT meet eps, the pilot sees it: the XC term stays over eps with no uniform knob left, and the pilot
+// switches to the Becke mesh (SolidCalculation::CalibrateRasters, qchem.XCRoutePolicy, policy SolidXCRouteSwitched).  So:
+//   - a pilot will measure the run (the rasters unresolved: eps > 0 and no stated calibration) -- without one there is no measurement and no
+//     fallback, so the point-count selector stays;
+//   - the functional's route admits uniform: a gradient functional's Auto is the Becke delta route (ggaChoseBecke, a feasibility rule about
+//     grad rho, not the word "LDA": a GGA on the raster joins here the day GGA stage 4 admits it);
+//   - the Becke mesh is admitted (policy.beckeXC), so the fallback exists (under the CP2K veto the route is uniform anyway);
+//   - the basis sharpness is known (the uniform cutoff is sized from it).
+// A GEOMETRY run's factory still switches an unstated mesh to Becke afterwards (the XC must follow the atoms) and clears the fallback.
+static void ResolveXCRoute(SolidSetup& s, const qcMesh::MeshParams& asked, const qcMesh::XCMeshSharpness& sharp, bool beckeKindOnly, bool homeCellOnly)
+{
+    using qcMesh::UnitCellKind;
+    if (beckeKindOnly)
+    {
+        const std::string entry="(nR="+std::to_string(s.xcMesh.nRadial)+", L="+std::to_string(s.xcMesh.angularDegree)+")";
+        const std::string decided="the Becke XC route (stated); its mesh sized by eps from "+entry;
+        const std::string reason = !s.rastersResolved
+            ? "xc.mesh states cellKind Becke and no recipe field: the raster pilot climbs the mesh from its entry until both axes meet eps, as it climbs an unstated one"
+            : "xc.mesh states cellKind Becke and no recipe field, and no pilot measures this run (accuracy 0, or a stated calibration): the entry recipe is the mesh";
+        std::cout<<"[XC grid choice] policy SolidXCRoute: Becke stated; mesh sized by eps -- "<<decided<<std::endl;
+        policy::Report("SolidXCRoute", decided, policy::Verdict::Choose, reason);
+        return;
+    }
+    const bool decidedElsewhere = asked.cellKind!=UnitCellKind::Auto || s.ggaChoseBecke || s.planeWave;   // stated, a GGA's Becke, or PW's FFT raster
+    if (decidedElsewhere) return;
+    const bool pilotWillMeasure = !s.rastersResolved;
+    const bool beckeIsAFallback = s.policy.BeckeXC();
+    // A HOME-CELL-ONLY basis (solid.images HomeCellOnly, the finite-molecule mode) keeps the Becke route: the uniform XC raster is periodic
+    // and does not honour that model.  MEASURED 2026-11-28 (lane B, selector A's landing sweep, GPW_SiBox.Γ_Imp_Smear_eqFinite's deck,
+    // ~/Code/qchem6-runs/anchors/selA/sibox): each route converged on its own grid, uniform -3.7817315 Ha (eps 1e-5 and 1e-7 agree to
+    // 0.9 uHa), Becke -3.7818825 ((120, L29) and (150, L59) agree to 0.3 uHa): 151 uHa apart, the finite molecule's -3.781860 beside Becke;
+    // with Periodic images the two routes agree to 0.4 uHa.  A STATED uniform mesh is honoured (OpenWork §3 row on the raster's images).
+    if (homeCellOnly && beckeIsAFallback)
+    {
+        if (s.xcMesh.cellKind!=UnitCellKind::Becke) s.xcMesh=qcMesh::BeckeXCParams();
+        const std::string decided="the Becke XC route";
+        const std::string reason ="xc.mesh is unstated and the orbital basis is home-cell-only (solid.images HomeCellOnly): the uniform XC raster "
+                                  "is periodic and does not honour that model (the Si atom in a box: 151 uHa from Becke, which the finite molecule "
+                                  "confirms; with Periodic images the routes agree to 0.4 uHa, 2026-11-28)";
+        std::cout<<"[XC grid choice] policy SolidXCRoute: "<<decided<<" -- "<<reason<<std::endl;
+        policy::Report("SolidXCRoute", decided, policy::Verdict::Choose, reason);
+        return;
+    }
+    const long nUniform=sharp.Known() ? qcMesh::UniformMeshCost(sharp) : 0, nBecke=sharp.Known() ? qcMesh::BeckeMeshCost(qcMesh::BeckeXCParams(), sharp) : 0;
+    const std::string counts="uniform "+std::to_string(nUniform)+" vs Becke "+std::to_string(nBecke)+" points";
+    if (pilotWillMeasure && beckeIsAFallback && sharp.Known())
+    {
+        if (s.xcMesh.cellKind!=UnitCellKind::Uniform)
+        {
+            qcMesh::MeshParams u=asked;   // as the selector's own uniform branch sizes it
+            u.cellKind=UnitCellKind::Uniform;
+            u.eCut    =qcMesh::RequiredUniformCutoff(sharp);
+            s.xcMesh=u;
+        }
+        s.xcUniformFirst=true;
+        std::ostringstream e; e<<std::defaultfloat<<std::setprecision(6)<<s.xcMesh.eCut;
+        const std::string decided="the uniform XC route (eCut "+e.str()+" Ha), measured by the raster pilot";
+        const std::string reason ="xc.mesh is unstated and a pilot will measure this energy run: the uniform route is tried first, a FIXED rule "
+                                  "and not yet a cost prediction (the XC rides the Hartree raster: measured faster on MnO 165 vs 893 s and the "
+                                  "O2 box 65 vs 228 s, slower on NaF 123 vs 46 s, eps 1e-5, 2026-11-28; the point counts do not rank the routes: "
+                                  +counts+"); if its XC term stays over eps with no uniform knob left, the pilot switches to the Becke mesh";
+        std::cout<<"[XC grid choice] policy SolidXCRoute: "<<decided<<" -- "<<reason<<std::endl;
+        policy::Report("SolidXCRoute", decided, policy::Verdict::Choose, reason);
+        return;
+    }
+    const std::string kind = s.xcMesh.cellKind==UnitCellKind::Becke ? "Becke" : "uniform";
+    policy::Report("SolidXCRoute", "the "+kind+" XC route", policy::Verdict::Choose,
+                   std::string("xc.mesh is unstated and ")+(!beckeIsAFallback ? "the Becke mesh is vetoed (policy.beckeXC)"
+                                                          : !pilotWillMeasure ? "no pilot measures this run (accuracy 0, or a stated calibration)"
+                                                          :                     "the basis sharpness is unknown")
+                   +": the point-count selector picks ("+counts+", uniform must win by "+std::to_string(qcMesh::kUniformMargin)+"x)");
+}
+
+void ResolveRasterRouting(SolidSetup& s, Hamiltonian::VxcFit asked)
+{
+    using Hamiltonian::VxcFit; using BasisSet::PlaneWave::RasterFields;
+    const bool becke=s.xcMesh.cellKind==qcMesh::UnitCellKind::Becke;
+    const VxcFit fit= asked==VxcFit::Auto ? (becke ? VxcFit::Delta : VxcFit::PlaneWave) : asked;   // as the Hamiltonian resolves it (Ham_PW_DFT)
+    const bool hartreeOnly = becke && fit==VxcFit::Delta;
+    if (hartreeOnly)
+        policy::Report("RasterRouting", "the GPW raster serves V_H only: every pair routes on its own bound, 2 p ln(1/eps)",
+                       policy::Verdict::Choose, "V_xc is sampled on the Becke points through the delta fit, so no field on the raster "
+                       "is sharper than the pair itself (V_H(G) ~ rho(G)/G^2)");
+    else
+        policy::Report("RasterRouting", "the GPW raster serves V_H + V_xc: the V_xc core floor seats every pair on the reference grid or finer",
+                       policy::Verdict::Choose, "V_xc ~ rho^{1/3} is gathered through the raster, and its core sharpness ~ (2/3) alpha_max "
+                       "outruns a diffuse pair's own bandwidth");
+    s.rasterFields  = hartreeOnly ? RasterFields::HartreeOnly : RasterFields::HartreeXC;
+    s.xcFitOnRaster = fit==VxcFit::PlaneWave;
+}
+
 void RouteSolidGradient(const RunOptions& o, const qcMesh::MeshParams& xcMesh, bool imposed, bool choseBecke)
 {
     using Hamiltonian::VxcFit; using M=SCFParams::Mixing;
@@ -181,6 +272,99 @@ std::pair<int,int> SpinChannelCounts(const RunOptions& o, int nel)
 //  build half (the Bloch basis, its report, the electron configuration) is SolidCalculation::BuildPoint.
 namespace
 {
+//! THE SNAP's WARNING THRESHOLD (bohr; user ruling 2026-11-30 via the controller, "WARN above ~1e-6 bohr"): a snap that moves an atom or a
+//! lattice vector further than this changes the model the user stated (a deck typed to 6 digits moves by ~1e-6 a.u.), so it is said
+//! out loud.  Below it the snap only completes what the deck's digits could not state (a √3 ratio to 8 digits moves by ~1e-8).
+inline constexpr double kSnapWarnMove = 1e-6;
+
+//! The cell's lengths (bohr) and angles (degrees), for the snap's report.
+qchem::report::json CellParameters(const UnitCell& c)
+{
+    const Matrix3D<double>& A=c.GetCellMatrix();
+    auto col=[&](size_t j){ return A.GetCol(j); };
+    auto deg=[](const rvec3_t& u, const rvec3_t& v){ return std::acos(u*v/(norm(u)*norm(v)))*180.0/Pi; };
+    return {{"a",norm(col(1))},{"b",norm(col(2))},{"c",norm(col(3))},
+            {"alpha",deg(col(2),col(3))},{"beta",deg(col(1),col(3))},{"gamma",deg(col(1),col(2))}};
+}
+
+//! \brief THE SYMMETRY SNAP POLICY (user ruling 2026-11-30: "I agree I think we should snap.  99% of time this works towards priority 1
+//! not against it. Especially for root(x) lattice constant relations."; "(I think we can set and override in the in GUI app if the user
+//! does not like the result)").  The cell is moved onto the exact geometry of the space group it carries within \c symmetryTol
+//! (\c SnapToSpaceGroup) before anything is built, so every consumer of the group -- the site-adapted mesh, the imposition's star
+//! average, the k fold, the +U site groups -- sees it exact.  The lattice comes back carrying \c symmetryTol as its own tolerance.
+//!
+//! Reported under policy: the group's order, the largest atom move and lattice-vector change, and the cell before and after; a move
+//! above \c kSnapWarnMove WARNS.  A cell that moved is printed at full precision (an oracle deck copies it).
+//!
+//! NOT SNAPPED (\c snapToSymmetry false, or \a basisBuilt: a caller-built basis is centred on the stated atoms, so they cannot move): a
+//! cell exactly symmetric anyway (within \c kMeshGeometryTol) runs as usual.  Otherwise an IMPOSED run is refused naming the measured
+//! error (it would enforce a group the cell does not carry), and a FREE run's XC mesh is the plain one (\a opts.solid.xcMeshSymmetric is
+//! cleared: no exact invariant rule exists for inexact ops, so the symmetric numerics would fail to build).
+Lattice_3D SnappedToSymmetry(const Lattice_3D& lat0, RunOptions& opts, bool basisBuilt)
+{
+    const double tol=opts.symmetryTol;
+    const UnitCell& stated=lat0.GetUnitCell();
+    const SymmetrySnap snap=SnapToSpaceGroup(stated, tol);
+    const double moved=std::max(snap.maxAtomMove, snap.maxCellMove);
+    const bool exact = moved<=kMeshGeometryTol;
+    std::ostringstream measured;
+    measured<<std::setprecision(3)<<"the group of order "<<snap.order<<" at symmetryTol "<<tol<<" bohr; snapping onto it moves an atom by "
+            <<snap.maxAtomMove<<" bohr and a lattice vector by "<<snap.maxCellMove<<" bohr";
+    const qchem::report::json detail={{"order",snap.order},{"symmetryTol",tol},{"maxAtomMove",snap.maxAtomMove},
+                                      {"maxLatticeVectorMove",snap.maxCellMove},{"cellStated",CellParameters(stated)},
+                                      {"cellSnapped",CellParameters(snap.cell)}};
+    if (opts.snapToSymmetry && !basisBuilt)
+    {
+        std::cout<<"[symmetry snap] "<<measured.str()<<std::endl;
+        if (!exact)
+        {
+            // The snapped cell at full precision, as a deck states it (vectors_bohr: one lattice vector per row; fractional atoms).
+            const Matrix3D<double>& A=snap.cell.GetCellMatrix();
+            std::cout<<std::setprecision(17)<<"[symmetry snap] the snapped cell, vectors_bohr (one lattice vector per row):"<<std::endl;
+            for (size_t j=1;j<=3;j++) std::cout<<"[symmetry snap]   ["<<A(1,j)<<", "<<A(2,j)<<", "<<A(3,j)<<"]"<<std::endl;
+            const Structure& st=snap.cell;
+            for (const Site& s : st.Sites())
+            {
+                const rvec3_t f=snap.cell.ToFractional(s.R);
+                std::cout<<"[symmetry snap]   Z "<<s.Z<<" at fractional ("<<f.x<<", "<<f.y<<", "<<f.z<<")"<<std::endl;
+            }
+            std::cout<<std::setprecision(6);
+        }
+        if (moved>kSnapWarnMove)
+        {
+            const std::string decided="snapped onto the detected group: the structure moved by more than "+std::to_string(kSnapWarnMove)+" bohr";
+            const std::string reason=measured.str()+" -- this changes the model the deck states; tighten symmetryTol to keep the lower group, "
+                                     "or state snapToSymmetry false";
+            policy::Report("SymmetrySnap", decided, policy::Verdict::Warn, reason, std::nullopt, detail);
+            std::cout<<"[policy] WARNING "<<decided<<" -- "<<reason<<std::endl;
+        }
+        else
+            policy::Report("SymmetrySnap", "snapped onto the detected group", policy::Verdict::Choose,
+                           measured.str()+" (every consumer of the group needs it exact)", std::nullopt, detail);
+        return Lattice_3D(snap.cell, lat0.GetLimits(), tol);
+    }
+    const Lattice_3D lat(stated, lat0.GetLimits(), tol);
+    const std::string why = basisBuilt ? "the caller built the basis over the stated atoms" : "snapToSymmetry is false";
+    if (exact)
+    {
+        policy::Report("SymmetrySnap", "not snapped: the cell is exactly symmetric", policy::Verdict::Choose, why+"; "+measured.str(), std::nullopt, detail);
+        return lat;
+    }
+    if (opts.imposeSymmetry)
+        policy::Refuse("SymmetrySnap", "imposeSymmetry on a cell that is not exactly symmetric",
+                       why+", and "+measured.str()+": imposing would enforce a group the cell carries only to that.  Snap it (snapToSymmetry "
+                       "true), state it symmetric to full precision, or run without imposeSymmetry");
+    if (opts.solid.xcMeshSymmetric)
+    {
+        opts.solid.xcMeshSymmetric=false;
+        policy::Report("SymmetrySnap", "not snapped: the FREE run's XC mesh is the plain one", policy::Verdict::Choose,
+                       why+", and "+measured.str()+": no exact invariant mesh exists for ops the cell carries only that far", std::nullopt, detail);
+    }
+    else
+        policy::Report("SymmetrySnap", "not snapped", policy::Verdict::Choose, why+"; "+measured.str(), std::nullopt, detail);
+    return lat;
+}
+
 //! THE STRAIN-ALLOWANCE POLICY (the cell half's frozen rule): the reference lattice with its sizing box set to (1+s) A_ref, reported
 //! under policy.  s = 0 returns the lattice untouched (every size decided on the cell itself, bit for bit as before).
 Lattice_3D SizedForStrain(const Lattice_3D& lat, const RunOptions& opts)
@@ -197,7 +381,7 @@ Lattice_3D SizedForStrain(const Lattice_3D& lat, const RunOptions& opts)
          "rule; CP2K's CELL_REF): E(cell) stays smooth for any cell whose largest principal stretch is <= "<<1.0+s<<", and the reference point "
          "runs on sets ~"<<std::setprecision(3)<<std::pow(1.0+s, 3.0)<<"x the fixed-cell size";
     policy::Report("SolidSetup.CellStrainAllowance", "sizing box (1+"+std::to_string(s)+") A_ref", policy::Verdict::Choose, why.str());
-    return Lattice_3D(cell, lat.GetLimits());
+    return lat.WithCell(cell);
 }
 }
 
@@ -221,7 +405,7 @@ RunOptions SolidOptions(const RunOptions& asked)
     if (asked.xalpha!=def.xalpha)        refuse("xalpha", "a periodic run is LDA or PADE; Xalpha is the molecular facade's");
     if (asked.exactExchange)             refuse("xc.exactExchange", "a hybrid's exact exchange is a molecule's (no periodic exact exchange)");
     if (!(asked.coulomb==def.coulomb))   refuse("coulomb", "a periodic run's Hartree route is its density ball, not a stated route");
-    if (asked.symmetryTol!=def.symmetryTol) refuse("symmetryTol", "a periodic run detects its space group at the lattice's own tolerance");
+    if (!(asked.symmetryTol>0.0)) policy::RefuseAs("SymmetryTol", "RunOptions: symmetryTol must be > 0 (bohr)");
     if (asked.solid.grid.eps!=def.solid.grid.eps)
         refuse("solid.grid.eps", "the grid's eps is the run's ONE accuracy target -- state `accuracy`");
     if (!o.model)  o.model=Hamiltonian::Model::LDA;
@@ -254,18 +438,19 @@ std::shared_ptr<const SolidSetup> SolidSetup::Resolve(const Lattice_3D& lat0, st
                                                       const RunOptions& asked,
                                                       const AcceleratorOptions& acc)
 {
-    const RunOptions opts=SolidOptions(asked);   // the kind's defaults filled, what a solid does not consume refused (P0b-2)
+    RunOptions opts=SolidOptions(asked);   // the kind's defaults filled, what a solid does not consume refused (P0b-2)
     RefuseUnrealizedRoutes(opts);
-    return Decide(SizedForStrain(lat0, opts), std::move(mol), opts, acc);
+    const Lattice_3D lat1=SnappedToSymmetry(lat0, opts, /*basisBuilt=*/true);
+    return Decide(SizedForStrain(lat1, opts), std::move(mol), opts, acc);
 }
 
 std::shared_ptr<const SolidSetup> SolidSetup::Resolve(const Lattice_3D& lat0, const GaussianBasisRecipe& recipe,
                                                       const RunOptions& asked,
                                                       const AcceleratorOptions& acc)
 {
-    const RunOptions opts=SolidOptions(asked);   // the kind's defaults filled, what a solid does not consume refused (P0b-2)
+    RunOptions opts=SolidOptions(asked);   // the kind's defaults filled, what a solid does not consume refused (P0b-2)
     RefuseUnrealizedRoutes(opts);      // before the basis is built: nothing is spent on a run that cannot go
-    const Lattice_3D lat=SizedForStrain(lat0, opts);   // the vet loop's Bloch blocks are sized as every later point's will be
+    const Lattice_3D lat=SizedForStrain(SnappedToSymmetry(lat0, opts, /*basisBuilt=*/false), opts);   // snapped before anything is built   // the vet loop's Bloch blocks are sized as every later point's will be
     const auto pp=Pseudopotential::PseudopotentialSet::Get(*opts.pp).With(opts.species);
     // THE BASIS, made over a structure the setup will hold (Decide's setup keeps its own copy of the same cell, and the basis is
     // built over THAT copy below so it cannot outlive its atoms).
@@ -578,12 +763,19 @@ std::shared_ptr<SolidSetup> SolidSetup::Decide(const Lattice_3D& lat, std::share
         // A GGA with the XC mesh UNSTATED: the code picks the route that samples grad rho, the Becke delta point route (GGA stage 3),
         // rather than make the user state it (CLAUDE.md priority 3, controller 2026-11-21); RouteSolidGradient reports the choice.
         qcMesh::MeshParams asked=*opts.xcMesh;
+        // THE KIND STATED, THE RECIPE SIZED (RunOptions::xcMeshKindOnly, controller ruling 2026-11-26): the Becke route at its calibrated
+        // recipe, which the pilot then climbs as it climbs an unstated mesh (the pilot's role reads the same flag).
+        const bool beckeKindOnly = opts.xcMeshKindOnly && asked.cellKind==qcMesh::UnitCellKind::Becke && !s->planeWave;
+        if (beckeKindOnly) asked=qcMesh::BeckeXCParams();
         const bool gga=Hamiltonian::IsDFT(*opts.model) && Hamiltonian::ConsumesDensityGradient(Hamiltonian::ModelToXC(*opts.model));
         if (gga && !s->planeWave && asked.cellKind==qcMesh::UnitCellKind::Auto) {asked.cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke); s->ggaChoseBecke=true;}   // the default IS the Becke recipe under Auto
-        s->xcMesh = qcMesh::ResolveXCMesh(asked, GatherSharpness(lat, *s->mol, *s->pp, s->imposed), s->policy.BeckeXC());
+        const qcMesh::XCMeshSharpness sharp=GatherSharpness(lat, *s->mol, *s->pp, s->imposed);
+        s->xcMesh = qcMesh::ResolveXCMesh(asked, sharp, s->policy.BeckeXC());
+        ResolveXCRoute(*s, asked, sharp, beckeKindOnly, opts.solid.images==BasisSet::Gaussian::CellImages::HomeCellOnly);   // selector A: an energy run with a pilot tries the uniform route first (policy SolidXCRoute)
         // ...AND SIZED FROM EPS (controller ruling 2026-11-21, pin 31): a pilot to come climbs this mesh as a geometry run's does, so it ENTERS at
         // the calibrated rung for the per-element target, not at the energy-calibrated (40, 29), which left NaF PBE 29 uHa short (L47 vs L65).
-        if (s->ggaChoseBecke && !s->rastersResolved && opts.accuracy.eps>0.0 && s->xcMesh.cellKind==qcMesh::UnitCellKind::Becke)
+        const bool ggaBeckeSizedByEps = s->ggaChoseBecke || (gga && beckeKindOnly);
+        if (ggaBeckeSizedByEps && !s->rastersResolved && opts.accuracy.eps>0.0 && s->xcMesh.cellKind==qcMesh::UnitCellKind::Becke)
         {
             s->xcMesh=qcMesh::BeckeEntryRung(s->xcMesh, opts.solid.grid.Target(BasisSet::Gaussian::ClientConsumes::MatrixElements, lat.GetUnitCell().GetNumAtoms()),
                                              opts.solid.beckeLadder, s->imposed);
@@ -601,21 +793,7 @@ std::shared_ptr<SolidSetup> SolidSetup::Decide(const Lattice_3D& lat, std::share
         const VxcFit fit= opts.vxcFit==VxcFit::Auto ? (becke ? VxcFit::Delta : VxcFit::PlaneWave) : opts.vxcFit;
         ReportSolidXCRho(fit, opts.xcRho, s->planeWave, becke);
         // THE RASTER'S FIELDS (policy RasterRouting): which terms the GPW raster gathers decides the pair routing's field floor.
-        if (!s->planeWave)
-        {
-            using BasisSet::PlaneWave::RasterFields;
-            const bool hartreeOnly = becke && fit==VxcFit::Delta;
-            s->rasterFields = hartreeOnly ? RasterFields::HartreeOnly : RasterFields::HartreeXC;
-            s->xcFitOnRaster = fit==VxcFit::PlaneWave;
-            if (hartreeOnly)
-                policy::Report("RasterRouting", "the GPW raster serves V_H only: every pair routes on its own bound, 2 p ln(1/eps)",
-                               policy::Verdict::Choose, "V_xc is sampled on the Becke points through the delta fit, so no field on the raster "
-                               "is sharper than the pair itself (V_H(G) ~ rho(G)/G^2)");
-            else
-                policy::Report("RasterRouting", "the GPW raster serves V_H + V_xc: the V_xc core floor seats every pair on the reference grid or finer",
-                               policy::Verdict::Choose, "V_xc ~ rho^{1/3} is gathered through the raster, and its core sharpness ~ (2/3) alpha_max "
-                               "outruns a diffuse pair's own bandwidth");
-        }
+        if (!s->planeWave) ResolveRasterRouting(*s, opts.vxcFit);
     }
 
     // DECISION 2 -- the spin bookkeeping.  multiplicity -> (nUp,nDown), with the parity check that catches

@@ -9,21 +9,9 @@
 // exactly what module-internal linkage is for -- they are visible to every unit of this module and to
 // nothing outside it.
 module;
-#include <algorithm>   // std::min (the threaded quadrature's output-column blocking)
 #include <cassert>
-#include <cmath>       // std::abs (GroupResidualOf)
-#include <complex>
-#include <cstdlib>
-#include <exception>   // std::exception_ptr (throw containment across the threaded Phi build)
-#include <functional>
-#include <iomanip>
-#include <iostream>
-#include <memory>
-#include <type_traits>
-#include <mutex>     // FitFor: the field-fit pool is shared by concurrent Fock blocks
-#include <optional>    // the conditionally-charged sub-buckets of the H_xc quadrature
-#include <stdexcept>
 module qchem.ChargeDensity.Internal.DensitySampler;
+import std.compat;
 import qchem.Diagnostics;                     // the ONE diagnostics registry (D-ENV)
 import qchem.RunPolicy;   // XCSourceRoute -- the declared XC-feed deviation (N5), handed in by the setup
 import qchem.ChargeDensity;
@@ -601,6 +589,22 @@ tSinglesDensitySampler<T>::PointSetOf(const tobs_t<U>* bs, const rvec_t& v, cons
     for (size_t g=0; g<c.size(); g++) c[g]=w[g]*v[g];
     return face->MakePointSetPullback(m.Points(), c, D, st);
 }
+// The GGA sibling of PointSetOf (stage 5b; on the base since the k-fold of 2026-11-29, which calls both): c = w v and b = w 𝐰.
+template <class T> template <class U> Outcome<typename BasisSet::PointSetPullback<U>::Result,AD::NoGradient>
+tSinglesDensitySampler<T>::GGAPointSetOf(const tobs_t<U>* bs, const rvec_t& v, const rvec3vec_t& w, const hmat_t<U>& D, const Structure* st) const
+{
+    using R=Outcome<typename BasisSet::PointSetPullback<U>::Result,AD::NoGradient>;
+    if (const std::string gap=MeshDerivativeGap(); !gap.empty()) return R::Fail({gap});
+    const auto* face=dynamic_cast<const BasisSet::PointSetPullback<U>*>(bs);
+    if (!face || !face->CanPointSetPullbackGGA()) return R::Fail({"the orbital block "+bs->Name()+" gives no GGA point-set pullback (its family has no basis Hessian yet)"});
+    const qcMesh::Mesh& m=*itsQuad.GetMesh();
+    if (v.size()!=m.size() || w.size()!=m.size()) return R::Fail({"the GGA XC field {v, w} is not on the mesh"});
+    if (!st || st->GetNumAtoms()!=m.NSites()) return R::Fail({"the XC mesh's site blocks are not the structure's atoms"});
+    rvec_t c(m.size()); rvec3vec_t b(m.size());
+    const rvec_t& wt=m.Weights();
+    for (size_t g=0; g<c.size(); g++) { c[g]=wt[g]*v[g]; b[g]=wt[g]*w[g]; }
+    return face->MakePointSetPullbackGGA(m.Points(), c, b, D, st);
+}
 template <class T> template <class P> rvec3vec_t tSinglesDensitySampler<T>::FinishPullback(const P& p) const
 {
     rvec3vec_t g=p.gradient;
@@ -640,31 +644,20 @@ tSinglesDensitySampler<T>::VirialT(const tobs_t<U>* bs, const rvec_t& v, const h
 }
 
 // THE k-FOLD of the whole-density calls (user ruling 2026-11-22 "yes").  Each block (either scalar) is one entry; entries whose blocks are
-// KFoldable with one non-zero domain AND see the same field (one spin's v) form a group, and a group of two or more goes through its first
-// block's MakePointSetPullbackFolded with every member's D widened onto the complex face.  The rest go alone, exactly as the per-block calls.
-// Linear end to end: the finish (owners, the u moment) of a summed result is the sum of the finishes.
+// KFoldable with one non-zero domain AND see the same field (one spin's v, and on a GGA its w) form a group, and a group of two or more goes
+// through its first block's MakePointSetPullbackFolded (a GGA: MakePointSetPullbackGGAFolded, lane S 2026-11-29) with every member's D widened
+// onto the complex face.  The rest go alone, exactly as the per-block calls.  Linear end to end: the finish (owners, the u moment) of a summed
+// result is the sum of the finishes.  An entry's w null is the LDA call, bit for bit the pre-GGA fold.
 template <class T> template <class Res, class Finish, class Add> Outcome<Res,AD::NoGradient>
-tSinglesDensitySampler<T>::FoldedBlocksT(const SampledBlocks<T>& b, const Structure* st, Res total, Finish finish, Add add) const
+tSinglesDensitySampler<T>::FoldedEntriesT(const std::vector<FoldEntry>& e, const Structure* st, Res total, Finish finish, Add add) const
 {
     using R=Outcome<Res,AD::NoGradient>;
     if (const std::string gap=MeshDerivativeGap(); !gap.empty()) return R::Fail({gap});
-    struct Entry
+    auto alone=[&](const FoldEntry& x)->R
     {
-        const tobs_t<T>*      bs=nullptr;  const hmat_t<T>*      D=nullptr;   // exactly one of the two pairs is set
-        const tobs_t<double>* rbs=nullptr; const hmat_t<double>* rD=nullptr;
-        const rvec_t* v=nullptr;
-        const BasisSet::KFoldable* kf=nullptr;
-    };
-    std::vector<Entry> e;
-    for (const auto& x : b.blocks) e.push_back({x.bs, x.D, nullptr, nullptr, x.v, dynamic_cast<const BasisSet::KFoldable*>(x.bs)});
-    for (const auto& x : b.real)   e.push_back({nullptr, nullptr, x.bs, x.D, x.v, dynamic_cast<const BasisSet::KFoldable*>(x.bs)});
-    auto alone=[&](const Entry& x)->R
-    {
-        if (x.bs) { const auto p=PointSetOf(x.bs, *x.v, *x.D, st); if (!p) return R::Fail(p.Error()); return R::Ok(finish(*p)); }
-        if constexpr (std::is_same_v<T,double>)
-        { const auto p=PointSetOf(x.rbs, *x.v, *x.rD, st); if (!p) return R::Fail(p.Error()); return R::Ok(finish(*p)); }
-        else
-        { const auto p=PointSetOf<double>(x.rbs, *x.v, *x.rD, st); if (!p) return R::Fail(p.Error()); return R::Ok(finish(*p)); }
+        auto one=[&](const auto& p)->R { if (!p) return R::Fail(p.Error()); return R::Ok(finish(*p)); };
+        if (x.bs) return x.w ? one(GGAPointSetOf<T>(x.bs, *x.v, *x.w, *x.D, st)) : one(PointSetOf<T>(x.bs, *x.v, *x.D, st));
+        return x.w ? one(GGAPointSetOf<double>(x.rbs, *x.v, *x.w, *x.rD, st)) : one(PointSetOf<double>(x.rbs, *x.v, *x.rD, st));
     };
     std::vector<bool> done(e.size(), false);
     for (size_t i=0;i<e.size();i++)
@@ -674,21 +667,24 @@ tSinglesDensitySampler<T>::FoldedBlocksT(const SampledBlocks<T>& b, const Struct
         std::vector<size_t> grp{i};
         if (e[i].kf && e[i].kf->FoldDomain()[0]!=0)
             for (size_t j=i+1;j<e.size();j++)
-                if (!done[j] && e[j].kf && e[j].v==e[i].v && e[j].kf->FoldDomain()==e[i].kf->FoldDomain()) { grp.push_back(j); done[j]=true; }
+                if (!done[j] && e[j].kf && e[j].v==e[i].v && e[j].w==e[i].w && e[j].kf->FoldDomain()==e[i].kf->FoldDomain())
+                    { grp.push_back(j); done[j]=true; }
         if (grp.size()==1) { const R r=alone(e[i]); if (!r) return r; add(total, *r); continue; }
-        // The group: the lead's face, the weights c = w v, every member's D on the complex face.
+        // The group: the lead's face, the weights c = w v (and b = w 𝐰), every member's D on the complex face.
         const qcMesh::Mesh& m=*itsQuad.GetMesh();
         const rvec_t& v=*e[i].v;
-        if (v.size()!=m.size()) return R::Fail({"the XC field is not on the mesh"});
+        if (v.size()!=m.size() || (e[i].w && e[i].w->size()!=m.size())) return R::Fail({"the XC field is not on the mesh"});
         if (!st || st->GetNumAtoms()!=m.NSites()) return R::Fail({"the XC mesh's site blocks are not the structure's atoms"});
         rvec_t c(m.size());
         const rvec_t& w=m.Weights();
         for (size_t g=0; g<c.size(); g++) c[g]=w[g]*v[g];
+        rvec3vec_t b;
+        if (e[i].w) { b.resize(m.size()); for (size_t g=0; g<b.size(); g++) b[g]=w[g]*(*e[i].w)[g]; }
         std::vector<chmat_t> widened; widened.reserve(grp.size());   // reserved: the terms point into it
         std::vector<BasisSet::KFoldTerm> terms;
         for (size_t j : grp)
         {
-            const Entry& x=e[j];
+            const FoldEntry& x=e[j];
             if (x.bs)
             {
                 if constexpr (std::is_same_v<T,dcmplx>) { terms.push_back({x.kf, x.D}); continue; }
@@ -702,7 +698,9 @@ tSinglesDensitySampler<T>::FoldedBlocksT(const SampledBlocks<T>& b, const Struct
         auto viaLead=[&](const auto* face)->R
         {
             if (!face) return R::Fail({"the orbital block gives no point-set pullback"});
-            const auto p=face->MakePointSetPullbackFolded(m.Points(), c, terms, st);
+            if (e[i].w && !face->CanPointSetPullbackGGA()) return R::Fail({"the orbital block gives no GGA point-set pullback (its family has no basis Hessian yet)"});
+            const auto p= e[i].w ? face->MakePointSetPullbackGGAFolded(m.Points(), c, b, terms, st)
+                                 : face->MakePointSetPullbackFolded(m.Points(), c, terms, st);
             if (!p) return R::Fail(p.Error());
             return R::Ok(finish(*p));
         };
@@ -712,6 +710,14 @@ tSinglesDensitySampler<T>::FoldedBlocksT(const SampledBlocks<T>& b, const Struct
         add(total, *r);
     }
     return R::Ok(std::move(total));
+}
+template <class T> template <class Res, class Finish, class Add> Outcome<Res,AD::NoGradient>
+tSinglesDensitySampler<T>::FoldedBlocksT(const SampledBlocks<T>& b, const Structure* st, Res total, Finish finish, Add add) const
+{
+    std::vector<FoldEntry> e;
+    for (const auto& x : b.blocks) e.push_back({x.bs, x.D, nullptr, nullptr, x.v, nullptr, dynamic_cast<const BasisSet::KFoldable*>(x.bs)});
+    for (const auto& x : b.real)   e.push_back({nullptr, nullptr, x.bs, x.D, x.v, nullptr, dynamic_cast<const BasisSet::KFoldable*>(x.bs)});
+    return FoldedEntriesT(e, st, std::move(total), finish, add);
 }
 template <class T> Outcome<rvec3vec_t,AD::NoGradient> tSinglesDensitySampler<T>::MakeMatrixPullbackBlocks(const SampledBlocks<T>& b, const Structure* st) const
 {
@@ -907,25 +913,10 @@ template <class T, class Base> template <class U> bool tSinglesGradientSampler<T
     const auto* face=dynamic_cast<const BasisSet::PointSetPullback<U>*>(bs);   // abstract -> abstract, as CanT
     return face && face->CanPointSetPullbackGGA();
 }
-template <class T, class Base> template <class U> Outcome<typename BasisSet::PointSetPullback<U>::Result,AD::NoGradient>
-tSinglesGradientSampler<T,Base>::GGAPointSetOf(const tobs_t<U>* bs, const rvec_t& v, const rvec3vec_t& w, const hmat_t<U>& D, const Structure* st) const
-{
-    using R=Outcome<typename BasisSet::PointSetPullback<U>::Result,AD::NoGradient>;
-    if (const std::string gap=this->MeshDerivativeGap(); !gap.empty()) return R::Fail({gap});
-    const auto* face=dynamic_cast<const BasisSet::PointSetPullback<U>*>(bs);
-    if (!face || !face->CanPointSetPullbackGGA()) return R::Fail({"the orbital block "+bs->Name()+" gives no GGA point-set pullback (its family has no basis Hessian yet)"});
-    const qcMesh::Mesh& m=*this->itsQuad.GetMesh();
-    if (v.size()!=m.size() || w.size()!=m.size()) return R::Fail({"the GGA XC field {v, w} is not on the mesh"});
-    if (!st || st->GetNumAtoms()!=m.NSites()) return R::Fail({"the XC mesh's site blocks are not the structure's atoms"});
-    rvec_t c(m.size()); rvec3vec_t b(m.size());
-    const rvec_t& wt=m.Weights();
-    for (size_t g=0; g<c.size(); g++) { c[g]=wt[g]*v[g]; b[g]=wt[g]*w[g]; }
-    return face->MakePointSetPullbackGGA(m.Points(), c, b, D, st);
-}
 template <class T, class Base> template <class U> Outcome<rvec3vec_t,AD::NoGradient>
 tSinglesGradientSampler<T,Base>::PullbackGGAT(const tobs_t<U>* bs, const rvec_t& v, const rvec3vec_t& w, const hmat_t<U>& D, const Structure* st) const
 {
-    const auto p=GGAPointSetOf<U>(bs, v, w, D, st);
+    const auto p=this->template GGAPointSetOf<U>(bs, v, w, D, st);
     if (!p) return Outcome<rvec3vec_t,AD::NoGradient>::Fail(p.Error());
     rvec3vec_t g=this->FinishPullback(*p);
     ProjectOntoA1(this->itsQuad, g);
@@ -935,7 +926,7 @@ tSinglesGradientSampler<T,Base>::PullbackGGAT(const tobs_t<U>* bs, const rvec_t&
 template <class T, class Base> template <class U> Outcome<rmat3d_t,AD::NoGradient>
 tSinglesGradientSampler<T,Base>::VirialGGAT(const tobs_t<U>* bs, const rvec_t& v, const rvec3vec_t& w, const hmat_t<U>& D, const Structure* st) const
 {
-    const auto p=GGAPointSetOf<U>(bs, v, w, D, st);
+    const auto p=this->template GGAPointSetOf<U>(bs, v, w, D, st);
     if (!p) return Outcome<rmat3d_t,AD::NoGradient>::Fail(p.Error());
     rmat3d_t V=this->FinishVirial(*p);
     ProjectOntoA1(this->itsQuad, V);
@@ -948,6 +939,51 @@ tSinglesGradientSampler<T,Base>::MakeMatrixPullbackGGA(const tobs_t<T>* bs, cons
 template <class T, class Base> Outcome<rmat3d_t,AD::NoGradient>
 tSinglesGradientSampler<T,Base>::MakeMatrixVirialGGA(const tobs_t<T>* bs, const rvec_t& v, const rvec3vec_t& w, const hmat_t<T>& D, const Structure* st) const
 {return VirialGGAT<T>(bs, v, w, D, st);}
+
+// THE k-FOLD of the GGA force and virial (lane S 2026-11-29): the base's fold engine with each entry's {v, w}, finished and A1-projected as
+// the single-block calls (linear, so the finish and the projection of the sum are the sum of theirs).
+template <class T, class Base> std::vector<typename Base::FoldEntry> tSinglesGradientSampler<T,Base>::GGAEntries(const SampledBlocksGGA<T>& b)
+{
+    std::vector<typename Base::FoldEntry> e;
+    for (const auto& x : b.blocks)
+    {
+        if (!x.w) throw std::invalid_argument("tSinglesGradientSampler: a GGA block arrived without its gradient adjoint w");
+        e.push_back({x.bs, x.D, nullptr, nullptr, x.v, x.w, dynamic_cast<const BasisSet::KFoldable*>(x.bs)});
+    }
+    for (const auto& x : b.real)
+    {
+        if (!x.w) throw std::invalid_argument("tSinglesGradientSampler: a GGA block arrived without its gradient adjoint w");
+        e.push_back({nullptr, nullptr, x.bs, x.D, x.v, x.w, dynamic_cast<const BasisSet::KFoldable*>(x.bs)});
+    }
+    return e;
+}
+template <class T, class Base> Outcome<rvec3vec_t,AD::NoGradient>
+tSinglesGradientSampler<T,Base>::MakeMatrixPullbackBlocksGGA(const SampledBlocksGGA<T>& b, const Structure* st) const
+{
+    auto r=this->FoldedEntriesT(GGAEntries(b), st, rvec3vec_t{},
+        [this](const auto& p){return this->FinishPullback(p);},
+        [](rvec3vec_t& F, const rvec3vec_t& f)
+        {
+            if (F.size()==0) { F=f; return; }
+            if (f.size()!=F.size()) throw std::logic_error("MakeMatrixPullbackBlocksGGA: two blocks answered for different atom counts");
+            for (size_t A=0;A<F.size();A++) F[A]+=f[A];
+        });
+    if (!r) return r;
+    rvec3vec_t g=*r;
+    ProjectOntoA1(this->itsQuad, g);
+    return Outcome<rvec3vec_t,AD::NoGradient>::Ok(std::move(g));
+}
+template <class T, class Base> Outcome<rmat3d_t,AD::NoGradient>
+tSinglesGradientSampler<T,Base>::MakeMatrixVirialBlocksGGA(const SampledBlocksGGA<T>& b, const Structure* st) const
+{
+    auto r=this->FoldedEntriesT(GGAEntries(b), st, rmat3d_t(0,0,0, 0,0,0, 0,0,0),
+        [this](const auto& p){return this->FinishVirial(p);},
+        [](rmat3d_t& V, const rmat3d_t& v){V+=v;});
+    if (!r) return r;
+    rmat3d_t V=*r;
+    ProjectOntoA1(this->itsQuad, V);
+    return Outcome<rmat3d_t,AD::NoGradient>::Ok(V);
+}
 
 template class DeltaGradientProjector<double>;
 template class DeltaGradientProjector<dcmplx>;

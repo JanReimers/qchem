@@ -11,14 +11,8 @@
 // MakeKinetic to it (the molecular EOrbital_1E_IBS<E> pattern).  The density-driven G-space assembly
 // (rho-tilde -> Hartree, the FFT XC route) + the external pseudopotential stay here: they own atom/model
 // data and are orbital-only (an auxiliary fit basis does not answer them).
-module;
-#include <memory>
-#include <functional>
-#include <stdexcept>
-#include <iosfwd>
-#include <string>
-
 export module qchem.BasisSet.PlaneWave.PlaneWave_IBS;
+import std.compat;
 export import qchem.BasisSet.BasisCache;   // a block's constructor takes its parent's cache (IntegralCacheOwnershipPlan S3a)
 export import qchem.BasisSet.Orbital_DFT_IBS;       // the abstract G-space DFT capability (+ ΔG_Map)
 import qchem.BasisSet.PlaneWave.Evaluators; // PW_Evaluator (base subobject) -- NOT re-exported: the evaluator

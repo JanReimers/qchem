@@ -5,12 +5,8 @@
 // sanctioned abstract -> abstract cross-cast, as MakeResponseKernel reaches tResponse_HT) + Tr(W ∂S/∂R_A) (the orthonormality, or Pulay,
 // term: the orbitals stay S-orthonormal as the basis moves; W = Σ f ε c cᵀ).  MissingGradients() names every term without the face, every
 // face that refuses, and a basis without the overlap pullback the Pulay sum needs: never a silent zero.
-module;
-#include <sstream>
-#include <stdexcept>
-#include <string>
-#include <vector>
 module qchem.Hamiltonian.Internal.Hamiltonian;
+import std.compat;
 import qchem.Hamiltonian.Internal.GeometryGradient;
 import qchem.ChargeDensity;
 import qchem.Structure;

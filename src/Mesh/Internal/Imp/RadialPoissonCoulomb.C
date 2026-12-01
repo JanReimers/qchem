@@ -1,13 +1,7 @@
 // File: Mesh/Internal/Imp/RadialPoissonCoulomb.C  The bodies of qchem.Mesh.Internal.RadialPoissonCoulomb: the radial Poisson solve, its
 // transpose, and the two operators on it (the interface carries the method and its measurements).
-module;
-#include <cmath>
-#include <memory>
-#include <numbers>
-#include <stdexcept>
-#include <string>
-#include <vector>
 module qchem.Mesh.Internal.RadialPoissonCoulomb;
+import std.compat;
 import qchem.Parallel;   // OuterFor: every item writes only its own slots
 import qchem.Blaze;
 import qchem.Mesh.Folded;

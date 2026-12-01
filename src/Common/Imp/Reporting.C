@@ -5,27 +5,12 @@
 //   it walks a json subtree and, per node, chooses key/value table | multi-column
 //   table | indented tree -- no section ever names its own layout.
 module;
-#include <string>
-#include <map>
-#include <vector>
-#include <utility>
-#include <algorithm>
-#include <fstream>    // /proc/self/status (PeakRSS_MB)
-#include <iostream>   // the [fold] announcements go to cout, not just the json record
-#include <ostream>
-#include <sstream>
-#include <iomanip>
-#include <chrono>
-#include <ctime>
 #include <cassert>
-#include <atomic>     // TimingWindow: the count of open driver windows
-#include <optional>
-#include <stdexcept>  // Row / Scope: a key re-typed between an array and an object is a broken invariant
-#include <mutex>      // the ledger is written from OUTER-loop worker threads (doc/KAxisPlan.md P1)
 #include <nlohmann/json.hpp>
 #include "tabulate/table.hpp"
 
 module qchem.Reporting;
+import std.compat;
 
 using namespace tabulate;
 

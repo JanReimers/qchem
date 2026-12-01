@@ -1,9 +1,9 @@
 // File: WaveFunction/Factory.C  Create wavefunctions.
 module;
-#include <type_traits>
 import qchem.SCFAccelerator;
 
 module qchem.WaveFunction.Factory;
+import std.compat;
 import qchem.WaveFunction.Internal.CompositeWF;
 import qchem.LASolver;   // qchem::Ortho
 

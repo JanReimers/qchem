@@ -12,16 +12,8 @@
 // the evaluator-templated Lattice::Irrep_IBS<E> mixin supplies op()/Gradient/GetNumFunctions.  Both fit faces are
 // empty markers over IrrepBasisSet<dcmplx> (the Coulomb/overlap metrics live in the NonOrtho refinements,
 // which an orthonormal {G} basis omits), so there are ZERO stubs here.
-module;
-#include <iosfwd>
-#include <memory>
-#include <string>
-#include <vector>
-#include <cmath>
-#include <complex>
-#include <stdexcept>
-#include <array>
 export module qchem.BasisSet.PlaneWave.PlaneWaveFit_IBS;
+import std.compat;
 export import qchem.BasisSet.BasisCache;   // a block's constructor takes its parent's cache (IntegralCacheOwnershipPlan S3a)
 export import qchem.BasisSet.Orbital_DFT_IBS;                    // cFIT_CD_ABS (the density-fit face)
 import qchem.BasisSet.PlaneWave.Evaluators;         // PW_Evaluator base -- INTERNAL to qcPlaneWave_BS (not re-exported)
@@ -152,10 +144,54 @@ private:
     //! The raster as a star field: StartStar zeroes the accumulator, AddImage gathers \f$\rho(W\cdot x+\tau)\f$ voxel by voxel
     //! from the raster pre-shifted by τ (cached per distinct τ for the whole average), FinishStar scales once -- the same
     //! per-voxel summation order and single scale the stored-ops average used, so its bits are unchanged.
-    class RasterStarField : public Symmetry::StarField
+    //!
+    //! THE TABLE ROUTE (lane B star-table landing, 2026-11-29): when every op's glide is a WHOLE number of voxels (\f$\tau_aN_a\f$
+    //! an integer: every symmorphic group, and a non-symmorphic one on a grid commensurate with its glides), each op is an exact
+    //! voxel permutation \f$x\mapsto M x+\tau\odot N\f$ and the average is each voxel star's MEAN, through the group's cached table of
+    //! this grid (\c Symmetry::StarTable): one gather and one scatter pass, against |G| gathers with three modulos per voxel.  The
+    //! FFT shift by a whole number of voxels IS that permutation (exact phases on the band-limited raster), so the two routes agree
+    //! to roundoff.  A glide that is not a whole number of voxels (diamond's 1/4 on N = 15) keeps the per-op route and its FFT shift.
+    class RasterStarField : public Symmetry::StarField, public Symmetry::StarIndexSpace
     {
     public:
         RasterStarField(const PW_Grid_Evaluator& e, rvec_t& rho) : itsE(&e), itsRho(&rho) {}
+        //! My voxels as an index space, keyed by the grid.
+        const Symmetry::StarIndexSpace* IndexSpace() override
+        {
+            const ivec3_t N=itsE->FFTGrid();
+            if (size_t(N.x)*N.y*N.z!=itsRho->size()) return nullptr;   // the per-op route throws with the full message
+            itsN=N;
+            itsKey=Symmetry::StarSpaceKey{"raster", {N.x, N.y, N.z}};
+            return this;
+        }
+        const Symmetry::StarSpaceKey& Key () const override {return itsKey;}
+        size_t                        Size() const override {return size_t(itsN.x)*itsN.y*itsN.z;}
+        //! The GATHER map \f$x\mapsto Mx+\tau\odot N\f$ (phase-free: a closed group holds every inverse, StarIndexSpace::Images).
+        //! FALSE when a glide is not a whole number of voxels; a grid \a g does not map onto itself THROWS (RasterVoxelMap), as the
+        //! per-op route would.
+        bool Images(const Symmetry::SymOp& g, std::span<int> img, std::span<dcmplx> /*phase*/) const override
+        {
+            const long N[3]={itsN.x, itsN.y, itsN.z};
+            const double tau[3]={g.tau.x, g.tau.y, g.tau.z};
+            long t[3];
+            for (int a=0;a<3;++a)
+            {
+                const double v=tau[a]*double(N[a]);
+                t[a]=std::lround(v);
+                if (std::fabs(v-double(t[a]))>1e-9) return false;   // a fractional voxel: the FFT shift is the exact route
+            }
+            const RasterVoxelMapT M=RasterVoxelMap(g.W, itsN);
+            auto wrap=[](long i, long n){ return ((i%n)+n)%n; };
+            for (long ix=0; ix<N[0]; ++ix) for (long iy=0; iy<N[1]; ++iy) for (long iz=0; iz<N[2]; ++iz)
+            {
+                const long mx=wrap(M[0][0]*ix+M[0][1]*iy+M[0][2]*iz+t[0], N[0]);
+                const long my=wrap(M[1][0]*ix+M[1][1]*iy+M[1][2]*iz+t[1], N[1]);
+                const long mz=wrap(M[2][0]*ix+M[2][1]*iy+M[2][2]*iz+t[2], N[2]);
+                img[(size_t(ix)*N[1]+iy)*N[2]+iz]=int((size_t(mx)*N[1]+my)*N[2]+mz);
+            }
+            return true;
+        }
+        void AverageOn(const Symmetry::StarTable& t) override {t.Average(std::span<double>(itsRho->data(), itsRho->size()));}
         void StartStar() override
         {
             itsN=itsE->FFTGrid();
@@ -216,6 +252,7 @@ private:
         const PW_Grid_Evaluator* itsE;      //!< the raster's engine (FFT pair, grid)
         rvec_t*                  itsRho;    //!< the field averaged in place (not owned)
         ivec3_t                  itsN{0,0,0};   //!< voxels per axis
+        Symmetry::StarSpaceKey   itsKey;    //!< my grid as a star-table key (the table route)
         rvec_t                   itsAcc;    //!< the unweighted image sum
         std::vector<rvec3_t>     itsTaus;   //!< distinct nonzero τ met so far ...
         std::vector<rvec_t>      itsShifted;//!< ... and the raster shifted by each

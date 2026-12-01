@@ -1,8 +1,7 @@
 // File: BasisSet/PointSetPullback.C  A block's point-set quadrature pullback: the capability an atom-centred XC quadrature asks of an orbital
 // block to differentiate its matrix (lane B 2026-11-19, READY 4: the δ XC force on the Becke mesh).
-module;
-#include <vector>
 export module qchem.BasisSet.PointSetPullback;
+import std.compat;
 import qchem.Structure;                       // the sites the functions sit on
 export import qchem.Types;                    // rvec3vec_t, rmat3d_t, hmat_t<T>
 export import qchem.AD;                       // NoGradient: a block with no such derivative refuses
@@ -51,6 +50,12 @@ public:
     virtual Outcome<Result,AD::NoGradient> MakePointSetPullbackFolded(const rvec3vec_t& /*pts*/, const rvec_t& /*c*/,
                                                                      const std::vector<KFoldTerm>& /*terms*/, const Structure* /*st*/) const
     {return Outcome<Result,AD::NoGradient>::Fail({"this block's point-set pullback does not fold over k"});}
+    //! \brief THE k-FOLD OF THE GGA SIBLING (lane S 2026-11-29): the SUM of \c MakePointSetPullbackGGA over \a terms, blocks of MY fold
+    //! domain, at ONE field {\a c, \a b} (one spin's), each term with its own D.  CLIENT: the GGA sampler's multi-block pullback.  Default: a
+    //! named refusal (a block that does not fold, or has no GGA pullback).
+    virtual Outcome<Result,AD::NoGradient> MakePointSetPullbackGGAFolded(const rvec3vec_t& /*pts*/, const rvec_t& /*c*/, const rvec3vec_t& /*b*/,
+                                                                        const std::vector<KFoldTerm>& /*terms*/, const Structure* /*st*/) const
+    {return Outcome<Result,AD::NoGradient>::Fail({"this block's GGA point-set pullback does not fold over k"});}
 };
 
 } // namespace qchem::BasisSet

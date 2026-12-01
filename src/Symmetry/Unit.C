@@ -1,7 +1,6 @@
 // File: Symmetry/Unit.C  Abstract interface for no symmetry.
-module;
-#include <iosfwd>
 export module qchem.Symmetry.Unit;
+import std.compat;
 export import qchem.Symmetry;
 export import qchem.Types;
 

@@ -1,11 +1,6 @@
 // File:: Hamiltonian/Internal/Hamiltonians.C  Create fully implemented Hamiltonians
-module;
-#include <memory>
-#include <string>
-#include <utility>
-#include <vector>
-#include <initializer_list>
 export module qchem.Hamiltonian.Internal.Hamiltonians;
+import std.compat;
 import qchem.Hamiltonian.Internal.ExFunctional;   // ExFunctional (the DFT ctor's functional list)
 import qchem.Hamiltonian.Internal.GGAFunctional;  // GGAFunctional (the GGA ctor's functional, GGA stage 2)
 import qchem.Hamiltonian.Internal.Hamiltonian;

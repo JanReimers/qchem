@@ -1,12 +1,6 @@
 // File: BasisSet/Internal/Imp/FoldedForward.C  The k-fold's multi-block forward: grouping by fold domain, and the folded call.
-module;
-#include <memory>
-#include <stdexcept>
-#include <string>
-#include <utility>
-#include <vector>
-#include <array>     // foldDomain equality
 module qchem.BasisSet.Internal.FoldedForward;
+import std.compat;
 import qchem.BasisSet.PairProjection;   // PairProjection<dcmplx>: foldDomain, applyFolded, applyRawFolded
 
 namespace qchem::BasisSet::Internal_Fold

@@ -4,12 +4,9 @@
 // field or block another kind owns), never ignores it.  Defaults that differ by kind are UNSTATED here (std::optional) and each kind's
 // setup fills its own, filing a `policy` row (OpenWork "Per-kind defaults: harmonize where the physics allows").
 module;
-#include <optional>
-#include <string>
-#include <utility>
-#include <vector>
 #include <nlohmann/json.hpp>
 export module qchem.RunOptions;
+import std.compat;
 export import qchem.Symmetry.Spin;              // SpinGroup
 export import qchem.Hamiltonian.Factory;        // Model, VxcFit, XCρ, CoulombRoute, HubbardManifold
 export import qchem.Mesh;                       // qcMesh::MeshParams
@@ -157,6 +154,13 @@ struct RunOptions
     //! an atom's radial-only set climbed from 50, a solid's \c qcMesh::XCMeshDefault (cellKind Auto: the cheaper of a uniform and a
     //! Becke mesh).  A stated mesh is honoured (audited, never raised).
     std::optional<qcMesh::MeshParams> xcMesh;
+    //! \brief THE KIND STATED, THE RECIPE SIZED (controller ruling 2026-11-26, lane B selector A): \c xcMesh states \c cellKind Becke and NO
+    //! recipe field (the deck's `xc.mesh {"cellKind": "Becke"}`), so a SOLID runs the Becke route with its mesh sized by eps -- entered at
+    //! the calibrated recipe and climbed by the raster pilot as an unstated mesh is (policy SolidXCRoute: "Becke stated; mesh sized by eps").
+    //! Any stated recipe field keeps a stated mesh's meaning: audited, WARN on a miss, never raised.  The deck reader sets it; a library
+    //! caller states the kind alone by setting it beside \c xcMesh = \c qcMesh::BeckeXCParams().  (A molecule reads its own rule: an
+    //! unstated recipe field there is a zero nRadial / angularDegree.)
+    bool xcMeshKindOnly = false;
     //! WHICH fit basis represents v_xc -- ORTHOGONAL to the grid above.  \c Auto picks Delta whenever the
     //! plane-wave fit cannot serve (Becke grid, or a polarized run).
     Hamiltonian::VxcFit vxcFit = Hamiltonian::VxcFit::Auto;
@@ -203,7 +207,15 @@ struct RunOptions
     //! so star-averaging each channel under it averages the magnetic sublattices together and silently
     //! demagnetises the run (doc/CleanupCandidates.md V1.28).
     bool imposeSymmetry = false;
-    double symmetryTol = 1e-4;   //!< geometry tolerance for point-group detection (a molecule's imposition)
+    //! THE symmetry tolerance, a Cartesian length (bohr), for molecules and solids alike (user ruling 2026-11-30: "Can we harmonize
+    //! Molecules and solids so that they share one tolerance parameter?"): an atom within it of an op's image counts as symmetric.  A
+    //! molecule's point group and a solid's space group are detected at it.  Default = \c kDefaultSymmetryTol (qchem.UnitCell).
+    double symmetryTol = 1e-4;
+    //! SNAP the structure onto the exact geometry of the group detected at \c symmetryTol before anything is built (user ruling
+    //! 2026-11-30: "I agree I think we should snap.  99% of time this works towards priority 1 not against it."; the GUI may turn it off).
+    //! A solid only, so far (a molecule refuses \c false: its geometry is used as stated).  Off, a cell not exactly symmetric runs the
+    //! plain XC mesh, and an imposed run on it is refused naming the measured error.
+    bool snapToSymmetry = true;
     //! The SCF seed.  \c Default = THE Auto rule both setups share (\c qchem.SeedPolicy, user 2026-11-12): on a lattice that is
     //! \c IonicSAD (V2.2, 2026-09-14), a superposition of the library's per-species
     //! valence densities at their formal charges (Na+ F-, Mn2+ O2-; an elemental solid is the neutral SAD).

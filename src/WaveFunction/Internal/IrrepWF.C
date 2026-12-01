@@ -1,7 +1,6 @@
 // File: IrrepWF.H  Wave function for an irreducable representation.
-module;
-#include <memory>   // std::unique_ptr -- GetChargeDensity BUILDS its density (V1.25)
 export module qchem.WaveFunction.Internal.IrrepWF;
+import std.compat;
 import qchem.WaveFunction.Types;
 import qchem.SCFAccelerator;
 export import qchem.EnergyLevel;

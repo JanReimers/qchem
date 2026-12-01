@@ -9,11 +9,8 @@
 // WHERE A DECISION LIVES: a decision that HAS an options field is resolved IN PLACE in `opts` (the spin group, the seed, the model);
 // the members below hold what the options cannot say (the set the pp name resolves to, the electron counts, the run's XC mesh,
 // whether the imposition survived the run policy).  One home per decision, so two readers cannot drift.
-module;
-#include <memory>
-#include <optional>
-#include <vector>
 export module qchem.Setup;
+import std.compat;
 
 export import qchem.RunOptions;               // RunOptions + AcceleratorOptions: the one options tree
 export import qchem.SCFAccelerator.Factory;   // SCFAccelerators::Type, AcceleratorParams

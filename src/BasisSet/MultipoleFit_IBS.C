@@ -13,16 +13,8 @@
 // weight, the divisor that turns a projection into a coefficient.
 //
 // IT IS A FINITE-STRUCTURE BASIS.  Hamiltonian::AdmitVxc and AdmitCoulomb refuse it on a periodic one.
-module;
-#include <cassert>
-#include <cmath>
-#include <map>
-#include <memory>
-#include <mutex>
-#include <numbers>
-#include <ostream>
-#include <string>
 export module qchem.BasisSet.MultipoleFit_IBS;
+import std.compat;
 export import qchem.BasisSet.BasisCache;   // a block's constructor takes its parent's cache (IntegralCacheOwnershipPlan S3a)
 export import qchem.BasisSet.Orbital_DFT_IBS;
 export import qchem.Mesh.SiteMultipoles;

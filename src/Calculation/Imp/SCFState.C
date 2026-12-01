@@ -1,21 +1,7 @@
 // File: Calculation/Imp/SCFState.C  The saved SCF state every kind shares: the base fingerprint, the comparison, the framing,
 // the writer and reader, the Löwdin carry and the restore checks.  (Moved out of Imp/SolidState.C, 2026-11-09, V-FACADE-STATE.)
-module;
-#include <algorithm>
-#include <chrono>
-#include <cmath>
-#include <complex>
-#include <cstdint>
-#include <ctime>
-#include <filesystem>
-#include <iomanip>
-#include <map>
-#include <set>
-#include <sstream>
-#include <stdexcept>
-#include <string>
-#include <vector>
 module qchem.SCFState;
+import std.compat;
 
 import qchem.HDF5;
 import qchem.BasisSet.AoShellSource;    // the orbital shells (the basis half of the fingerprint)
@@ -546,6 +532,20 @@ SavedState SnapshotState(const std::vector<StateBlock>& blocks, const std::strin
         sb.D     =BlockD(r, energyWeighted);
         sb.S     =BlockOverlap(r);
         st.blocks.push_back(std::move(sb));
+    }
+    return st;
+}
+
+SavedState WithOverlaps(SavedState st, const std::vector<StateBlock>& blocks)
+{
+    if (st.blocks.size()!=blocks.size())
+        throw std::logic_error("WithOverlaps: "+std::to_string(st.blocks.size())+" saved blocks for "+std::to_string(blocks.size())+" basis blocks");
+    for (size_t b=0;b<blocks.size();b++)
+    {
+        if (st.blocks[b].D.rows()!=blocks[b].n())
+            throw std::logic_error("WithOverlaps: saved block "+std::to_string(b)+" is "+std::to_string(st.blocks[b].D.rows())
+                                   +" functions, the basis block "+std::to_string(blocks[b].n()));
+        st.blocks[b].S=BlockOverlap(blocks[b]);
     }
     return st;
 }

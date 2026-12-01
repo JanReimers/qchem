@@ -15,12 +15,8 @@
 // the lattice regression tests drive those methods directly on the concrete basis.  The evaluator carries
 // the grid DATA + the tier the fit basis reuses; the accessors below let the IBS's G-space methods read
 // that shared data.
-module;
-#include <functional>
-#include <memory>
-#include <string>
-#include <vector>
 export module qchem.BasisSet.PlaneWave.Evaluators;
+import std.compat;
 export import qchem.ReciprocalLattice;   // ReciprocalLattice / UnitCell (the B cell; source of G, |k+G|)
 export import qchem.BasisSet.PairProjection;   // ΔG_Map, PairProjection
 export import qchem.BasisSet.G_FieldEvaluator;  // the abstract grid-engine seam PW_Evaluator implements

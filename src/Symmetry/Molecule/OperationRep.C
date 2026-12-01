@@ -6,10 +6,8 @@
 // plus the per-component normalization.  Living above BOTH per-shell reps is what lets one AoShell list
 // mix conventions and resolves the CartesianRep <-> SphericalRep dependency (SphericalRep reuses
 // CartesianShellRep, so the dispatcher cannot live in either).
-module;
-#include <vector>
-#include <memory>
 export module qchem.Symmetry.Molecule.OperationRep;
+import std.compat;
 import qchem.Symmetry.SymOp;                       // SymOp {W|tau} (the Cartesian-frame overload; NOT re-exported: Molecule::SymOp clashes)
 export import qchem.Symmetry.Molecule.ShellRep;   // ShellRep (the angular rep abstraction), rmat_t / rmat3d_t / rvec_t
 

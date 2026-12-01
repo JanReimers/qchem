@@ -27,6 +27,7 @@
 module;
 #include <cassert>
 export module qchem.Fitting.FitOperations;
+import std.compat;
 export import qchem.BasisSet.Orbital_DFT_IBS;   // FIT_SF_ABS<T> -- the face this operates on
 import qchem.Blaze;                     // blazem::real -- these are TEMPLATES, so they need it HERE
 

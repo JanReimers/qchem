@@ -5,9 +5,8 @@
 // image of its field under one op -- a voxel permutation plus the exact FFT glide shift.  It replaces
 // G_RasterTransform::Symmetrize (removed from that tier-1 hub, user 2026-11-09), which averaged over ops the FIT BASIS stored:
 // two instances of one basis then behaved differently, which an ID-keyed cache could not see.  The basis now stores no ops.
-module;
-#include <memory>
 export module qchem.BasisSet.G_RasterStarField;
+import std.compat;
 export import qchem.Symmetry.StarGroup;   // StarField
 import qchem.Types;                       // rvec_t
 

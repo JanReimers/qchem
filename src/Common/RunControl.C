@@ -8,11 +8,8 @@
 // Fock build).  DELIVERY is the front end's business: rundeck maps signals and a control file onto it, ITMain's main does the same for
 // a test process, the GUI bridge (later) pushes into a queue.  What a command MEANS (save where, stop which stages) is the policy layer's:
 // tCalculation acts on it (qchem.Calculation).
-module;
-#include <memory>
-#include <string>
-#include <vector>
 export module qchem.RunControl;
+import std.compat;
 export import qchem.Parallel;   // ThreadCounts: what a SetThreads carries
 
 export namespace qchem

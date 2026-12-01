@@ -293,31 +293,6 @@ TEST(GPW_NaF, Γ_Becke_Imp_eqUni)   // RE-ENABLED 2026-09-15: 24 s, Becke intern
 // kept (40, L29) whatever eps said -- on MnO FM that mesh was 161 uHa low at its own D (OpenWork §3 "Becke vs uniform XC").
 // MEASURED 2026-11-24 (rundeck, `~/Code/qchem6-runs/NaF/laneB_becke_eps/`): eps 1e-4 and 1e-5 settle on (40, L29) (radial |dE_xc| 1.44e-5
 // against 2e-5 at 1e-5), 5e-6 climbs to (60, L29) in one raise, 1e-6 to (60, GL41) in three.  Two arms here, ~2 + ~3.5 min.
-namespace
-{
-//! The XC-mesh policy rows (SolidXCMeshSettled / NotSettled) of the LAST run filed under \a prefix.
-std::vector<qchem::report::json> XCMeshRows(const std::string& prefix)
-{
-    const auto& G=qchem::report::GlobalReport();
-    const qchem::report::json* last=nullptr;
-    for (auto it=G.begin(); it!=G.end(); ++it) if (it.key().rfind(prefix,0)==0) last=&it.value();
-    if (!last) throw std::logic_error("no filed run "+prefix);
-    std::vector<qchem::report::json> rows;
-    std::function<void(const qchem::report::json&)> walk=[&](const qchem::report::json& x)
-    {
-        if (x.is_object())
-            for (auto it=x.begin(); it!=x.end(); ++it)
-            {
-                if (it.key()=="policy" && it.value().is_array())
-                    for (const auto& r : it.value()) if (r.contains("name") && r["name"].get<std::string>().rfind("SolidXCMesh",0)==0) rows.push_back(r);
-                walk(it.value());
-            }
-        else if (x.is_array()) for (const auto& y : x) walk(y);
-    };
-    walk(*last);
-    return rows;
-}
-} // namespace
 TEST(GPW_NaF, Γ_Imp_EnergyRunSizesItsBeckeMeshFromEps_Long)
 {
     namespace fs=std::filesystem;
@@ -325,7 +300,8 @@ TEST(GPW_NaF, Γ_Imp_EnergyRunSizesItsBeckeMeshFromEps_Long)
     {
         const nlohmann::json deck={
             {"structure","NaF_rocksalt"}, {"kmesh",{1,1,1}}, {"basis",{{"data","VALENCE_LOWQ_SR2"}}}, {"seed","IonicSAD"},
-            {"ortho","CholeskyPivoted"}, {"orthoTol",1e-4}, {"accelerator","Ladder"}, {"imposeSymmetry",true}, {"accuracy",eps},   // NO xc mesh: the facade's choice
+            {"ortho","CholeskyPivoted"}, {"orthoTol",1e-4}, {"accelerator","Ladder"}, {"imposeSymmetry",true}, {"accuracy",eps},
+            {"xc",{{"mesh",{{"cellKind","Becke"}}}}},   // the KIND stated, the recipe sized by eps (since selector A an unstated mesh tries uniform first)
             {"scf",{{"NMaxIter",100},{"minDeltaRhoPerElectron",1e-7},{"minFD",1e-7},{"minDeltaE","off"},{"minDeltaFD","off"},{"minVirial","off"}}}};
         qchem::deck::RunSpec spec; qchem::deck::FromJson(deck, spec);
         const fs::path dir=fs::temp_directory_path()/("qchem_it_naf_becke_eps_"+std::to_string(::getpid()));
@@ -349,6 +325,45 @@ TEST(GPW_NaF, Γ_Imp_EnergyRunSizesItsBeckeMeshFromEps_Long)
     EXPECT_EQ(tight.find("nR=40"), std::string::npos) << "eps 5e-6 raises the radial axis (measured (60, L29)): " << tight;
 }
 
+
+// CLAIM (selector A, user ruling 2026-11-25 relayed: "I agree for 1. uniform first for LDA energy runs"; gate ruled by the controller the same
+// day): an ENERGY run with its XC mesh unstated tries the uniform route first (policy SolidXCRoute), and where lane A's one-arm L0 demand
+// (qchem.RasterPilotXC) can meet eps there, the pilot SETTLES on uniform, files no switch, and reaches the Becke route's energy to eps (pin 10,
+// the two routes judged against each other).  The switch itself is gated on Si (GPW_Si.k222_Imp_EnergyRunSwitchesToBeckeWhenUniformStalls_Long).
+// HISTORY: on main 6002b2492 the uniform raster XC read 1.2e-4, 7.0e-5, 5.3e-5, 2.6e-5 over rounds 0-3 with no L0 knob and ended over, so
+// this case was the switch's gate; under lane A's L0 demand (main 8b37c715f) it reads 8.1e-4, 1.6e-4, 1.4e-5 at L0 x 4.0, 8.4, 18.9 and
+// settles (`~/Code/qchem6-runs/anchors/selA/naf5_A.r2.log`, 123 s against the Becke route's 46 s: the cost-predictor row, OpenWork §4).
+//! NaF Γ (this deck) on the Becke route at eps 1e-5, its kind stated alone, settled at its (40, L29) entry: the energy the uniform route must
+//! reach.  MEASURED 2026-11-28 on main 8b37c715f + selector A (`~/Code/qchem6-runs/anchors/selA/naf5_Bk.r2.log`; -24.43107413 on main fb77).
+constexpr double kNaFBeckeE_eps1e5=-24.4310716159;
+TEST(GPW_NaF, Γ_Imp_EnergyRunSettlesOnUniform_Long)
+{
+    namespace fs=std::filesystem;
+    const nlohmann::json deck={
+        {"structure","NaF_rocksalt"}, {"kmesh",{1,1,1}}, {"basis",{{"data","VALENCE_LOWQ_SR2"}}}, {"seed","IonicSAD"},
+        {"ortho","CholeskyPivoted"}, {"orthoTol",1e-4}, {"accelerator","Ladder"}, {"imposeSymmetry",true}, {"accuracy",1e-5},   // NO xc mesh
+        {"scf",{{"NMaxIter",100},{"minDeltaRhoPerElectron",1e-7},{"minFD",1e-7},{"minDeltaE","off"},{"minDeltaFD","off"},{"minVirial","off"}}}};
+    qchem::deck::RunSpec spec; qchem::deck::FromJson(deck, spec);
+    const fs::path dir=fs::temp_directory_path()/("qchem_it_naf_xc_uniform_"+std::to_string(::getpid()));
+    fs::remove_all(dir);
+    qchem::deck::Provenance pv; pv.codeVersion="it";
+    const auto out=qchem::deck::Run(spec, pv, dir);
+    fs::remove_all(dir);
+    ASSERT_TRUE(out.converged) << out.summary;
+    ASSERT_TRUE(out.energy);
+    auto named=[](const std::string& n)
+    {
+        std::vector<qchem::report::json> r;
+        for (const auto& x : XCMeshRows("NaF_rocksalt", n)) if (x["name"]==n) r.push_back(x);
+        return r;
+    };
+    const auto route=named("SolidXCRoute"), switched=named("SolidXCRouteSwitched");
+    ASSERT_EQ(route.size(), 1u) << "the setup files its XC route once";
+    EXPECT_NE(route[0]["decided"].get<std::string>().find("uniform XC route"), std::string::npos) << route[0].dump();
+    EXPECT_NE(route[0]["reason"].get<std::string>().find("FIXED rule"), std::string::npos) << "the row says the rule is not a cost prediction: " << route[0].dump();
+    EXPECT_TRUE(switched.empty()) << "the L0 demand meets eps on uniform, so the pilot does not switch: " << (switched.empty() ? "" : switched[0].dump());
+    EXPECT_NEAR(*out.energy, kNaFBeckeE_eps1e5, 2e-5) << "the energy the Becke route reaches at this eps (target eps x 2 atoms)";
+}
 
 // CLAIM (user ruling 2026-11-01, pin 31): a geometry point with NO XC-mesh choice -- xcMesh Auto -- takes the atom-centred Becke mesh and
 // its pilot sizes that mesh on the nested ladder (qcMesh::BeckeAngularRungAbove, BeckeRadialRungAbove) to max|dH_xc| <= eps per element; gated by an INDEPENDENT
@@ -564,4 +579,49 @@ TEST(GPW_NaF, Γ_Becke_PBE_CP2K_Long)
     ASSERT_TRUE(R) << Why(R);
     EXPECT_NEAR(R->TotalCharge(), 8.0, 1e-6);
     EXPECT_NEAR(R->Energy(), -24.4525727, 2e-5) << "PBE on the mesh the run sized from eps (1e-5 x 2 atoms) vs CP2K at 1600 Ry";
+}
+
+// THE RE-CONVERGED PBE FORCE AND STRESS ON NaF (the PBE row's "re-converged solid force/stress gate", lane S 2026-11-29): the Si gate's
+// claim (GPW/Si.C Γ_Becke_PBE_ForcesAndStressAreCP2Ks_Long) on two species, the PBE energy gate's recipe above.  The cell is the fixed-D
+// gate's: NaF_rocksalt (a 8.73) strained by the shear D, F moved to (0.52, 0.49, 0.51).  Γ, SR2, GTH-PBE q1 Na / q7 F, Becke (120, L65) stated.
+// The oracle: `~/Code/cp2k-runs/NaF/naf_pbe_dist_c{1000,1600}` (naf_sr2_pbe_c1000.inp with this cell, ENERGY_FORCE, STRESS_TENSOR
+// ANALYTICAL, EPS_SCF 1e-8).  1000 -> 1600 Ry moves the stress by <= 5 bar (1.8e-8 Ha/bohr^3) and E by 1.1e-7 Ha, but CP2K's FORCES carry
+// its egg-box: the net force is 2e-5 Ha/bohr at 1000 Ry and 8e-5 at 1600 (F's x moves 1.43e-4 -> 7.1e-5), so the gate removes the
+// oracle's mean (OracleForcesAndStress::Translated) and the force tolerance sits above that noise.  The 1000 Ry numbers below (net 2e-5).
+TEST(GPW_NaF, Γ_Becke_PBE_ForcesAndStressAreCP2Ks_Long)
+{
+    using namespace qchem;
+    const Material naf=Materials::Get("NaF_rocksalt");
+    const Matrix3D<double> D(1.01,0.02,-0.01,  0.02,0.99,0.015,  -0.01,0.015,1.0);   // the fixed-D gate's shear and distortion
+    UnitCell cell(D*naf.cell->GetCellMatrix());
+    cell.AddAtom(11, rvec3_t(0.0,0.0,0.0));
+    cell.AddAtom( 9, rvec3_t(0.52,0.49,0.51));
+    RunOptions o=NaFOptions(naf, "NaF Gamma Becke PBE forces");
+    o.model=Hamiltonian::Model::PBE; o.pp=std::string("gth-pbe-valence");
+    o.imposeSymmetry=false; o.solid.xcMeshSymmetric=false;   // a SolidSession point: the plain atom-centred mesh
+    // THE XC MESH STATED.  A geometry point settles its mesh on max|dH_xc| <= eps, which NaF under PBE cannot meet (OpenWork §3 "The NaF
+    // max|dH_xc| floor under a GGA": ~3.5e-5 between angular rungs, flat to GL89), so the pilot climbs past 650k points (measured
+    // 2026-11-29, stopped).  The floor shows in the derivatives too (2026-11-29, 4 threads): at (100, L53), the PBE ENERGY gate's settled
+    // rung, the forces sit 6.8e-5 Ha/bohr from CP2K's; one rung up each way, (120, L65), they move 5.4e-5 and sit 1.4e-5 from CP2K's
+    // (CP2K's own 1000 -> 1600 Ry spread is 3.6e-5); the stress moves 0.4-1.0e-6 Ha/bohr^3 between the two in both directions, the
+    // floor's orientation noise, not a converging tail.  So this rung, 374 s.
+    o.xcMesh=qcMesh::BeckeXCParams(120, 2.0, 65);
+    SCFParams par=NaFGates(); par.KerkerG0=0.0; par.MinΔρPerElectron=1e-7;   // a GGA refuses Kerker (the energy gate's recipe)
+    o.scf=par;
+    SolidSession pes(SolidSetup::Resolve(Lattice_3D(cell, ivec3_t(1,1,1)), {.data=BasisSetData::VALENCE_LOWQ_SR2}, o), {SCFStage{par, o.accelerator}});
+    const PESGeometry ref=pes.Reference();
+    auto P=pes.ConvergeAt(ref.cell, ref.R, PESRequest{.forces=true, .stress=true});
+    ASSERT_TRUE(P) << P.Error().details;
+    std::cout<<std::setprecision(10)<<"[NaF PBE forces] E "<<P->energy<<"  (CP2K 1000 Ry -24.452163010)"<<std::endl;
+    const OracleForcesAndStress cp2k{
+        .F={rvec3_t(-1.46303580e-04, -2.07572810e-03, -9.34293270e-04), rvec3_t(1.43449307e-04, 2.09265177e-03, 9.54015642e-04)},
+        .Pbar=Matrix3D<double>( 2.70401019297e+05, -1.97312274872e+04,  8.66815970370e+03,
+                               -1.97312274872e+04,  2.85010433396e+05, -1.42972893138e+04,
+                                8.66815970370e+03, -1.42972893138e+04,  2.75260222819e+05)};
+    // MEASURED at (120, L65): forces within 1.4e-5 Ha/bohr (|F| 2.3e-3), the stress within 8.2e-7 Ha/bohr^3 (of 9.7e-4), E 1.7e-6 Ha.
+    // The force gate is CP2K's own spread (3.6e-5, its egg-box: the oracle, not us, limits it); the stress gate is the floor's measured
+    // rung-to-rung noise (1.0e-6) plus the CP2K spread (2e-8): the open floor row's accuracy, stated, never the run's eps -- it tightens
+    // when that row closes.
+    EXPECT_EQ(ForceAndStressMisfit(*P, cp2k, 4e-5, 1.5e-6, "NaF PBE"), "");
+    EXPECT_NEAR(P->energy, -24.452163010, 2e-5);
 }

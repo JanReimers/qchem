@@ -1,16 +1,10 @@
 // File: BasisSet/Gaussian/Point/Readers/Imp/Gaussian94.C  Reader for Gaussian-94 formatted basis-set files.
 module;
-#include <iostream>
 #include <cassert>
-#include <stdexcept>   // R2.5b: a rejected basis file THROWS -- it no longer takes the process with it
-#include <sstream>
-#include <string>
-#include <memory>
 #include <stdlib.h>
-#include <algorithm>
 #include <unistd.h>
-#include <vector>
 module qchem.BasisSet.Gaussian.Point.Readers.Gaussian94;
+import std.compat;
 // ★ R2.5b (2026-09-09): EVERY `exit(-1)` IN THIS READER IS NOW A THROW.
 //
 // USER POLICY, and the reason is SEARCHABILITY rather than semantics: "we really don't have a proper

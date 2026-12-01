@@ -1,17 +1,7 @@
 // File: Calculation/Imp/PseudoAtomOrbital.C  The pseudo-atom l orbital (moved out of SolidCalculation's
 // AtomicRadial, 2026-10-24: HubbardProjectorPlan D5).
-module;
-#include <memory>
-#include <algorithm>
-#include <optional>   // std::nullopt: an OFF SCF gate
-#include <cmath>
-#include <map>
-#include <mutex>
-#include <stdexcept>
-#include <string>
-#include <tuple>
-#include <vector>
 module qchem.PseudoAtomOrbital;
+import std.compat;
 import qchem.AtomCalculation;                  // AtomCalculation, RunOptions, AtomType (the spherical pseudo-atom)
 import qchem.Pseudopotential.GTH_Potentials;   // GetGTH (the default valence)
 import qchem.PeriodicTable;                    // thePeriodicTable().GetZ

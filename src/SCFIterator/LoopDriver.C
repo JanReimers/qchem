@@ -14,10 +14,8 @@
 //
 // The SCFIterator owns the density LIFECYCLE (SetWorkingCD / lineage, DirectMinStep); the driver reaches it
 // through the LoopContext callbacks, so no iterator internals leak into the seam.
-module;
-#include <memory>
-#include <functional>
 export module qchem.SCFIterator.LoopDriver;
+import std.compat;
 import qchem.Hamiltonian;
 import qchem.Reporting;   // report::Timed -- the mix/density-update buckets (ParallelAndOraclePlan 1.1)
 import qchem.WaveFunction.SCF;   // tSCFWaveFunction + OccupationPolicy (re-exported; the fill's policy arg)

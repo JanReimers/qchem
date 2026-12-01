@@ -13,6 +13,8 @@
 #include <nlohmann/json.hpp>
 
 import qchem.Tests.Panel;   // panel::LoadDeck / panel::Run (decks/panel/, under an IterationBudget)
+import qchem.Tests.FixedD;  // fixedD::Measure: the energy at a vendored D and its independent routes, no SCF (tier escapes)
+import qchem.SCFParams;     // SCFParams::MinFD: the stage gate the ball-raster fixed-D gate judges stationarity against
 
 namespace {
 // The control-basis U = 1 eV state, plain Kerker 0.1 warm from U = 0.5 (`~/Code/qchem6-runs/MnO2/uscan/control_U1a.log`, r018,
@@ -95,6 +97,51 @@ TEST(GPW_MnO2, Γ_U_Shub_Pol_Smear_Kerker_Pulay_Saved_eqExactResume_Panel_Long)
     EXPECT_NEAR(*o.run.energy, -93.3833863, 1e-6) << "an exact resume lands on the state it resumed";
 }
 
+// THE FIXED-D TWIN of the exact resume above (lane A 2026-11-29, doc/OpenWork.md §3 "Tier escapes"): the vendored r015 state restored on the
+// same deck and NOT iterated, so its claim costs one setup in the SHORT tier.  The routing change 4cb017f0 moved this deck's panel anchor
+// +321.9 uHa and only the panel saw it; at this D it moves the energy by the same amount, so the pin goes red here, and the routing route
+// beside it says whether the new number is the right one (pin 10's instrument, in the same test).
+TEST(GPW_MnO2, Γ_U_Shub_Pol_Smear_Saved_FixedDHoldsItsAnchor_Long)   // ~6 min serial: setup 90 s + three Becke-mesh builds (OpenWork §4)
+{
+    const auto p=qchem::fixedD::MeasureDeck(qchem::panel::LoadDeck("MnO2_U0_ExactResume.json"), {});
+    EXPECT_NEAR(p.E1, -93.383386039, 1e-8) << "the first iterate's energy at the vendored D";
+    // [F,D] measured 2.1257e-8 (2026-11-29, serial).  Gate 1e-3 relative = 2e-11 absolute: roundoff in F's elements is ~1e-13 (O(1) entries,
+    // summation order over ~1e4 terms), while a rule change worth 1e-7 Ha moves F, and so [F,D], by ~1e-8 -- three decades apart.
+    EXPECT_NEAR(p.FD1, 2.1257e-8, 1e-3*2.1257e-8) << "the first iterate's [F,D] at the vendored D";
+    ASSERT_TRUE(p.routes);
+    EXPECT_LT(std::fabs(p.routes->routingΔE), qchem::fixedD::kRoutingDelivered) << "the pair routing against every pair on the finest level";
+}
+
+// THE BALL-RASTER FIXED-D GATE (lane B 2026-11-30, doc/OpenWork.md §3 "the Becke route's density-raster miss"; a TIER ESCAPE: only the panel's
+// dense-d anchor saw it).  The eps-1e-6 Becke pilot settled the dense-d run on the ball's own rasters (x 0) and landed 84 uHa above six
+// independent eps-1e-6 routes that agree to 1.4 uHa, while its audit read |dE| 1.5e-7 at its own D.  Restored at the RIGHT D (the vendored
+// state of one of those routes), the ball's rasters give the energy to 1 uHa but the matrix 1.3 Ha (Hartree) / 0.55 Ha (V_long) wrong on the
+// tightest Mn d (alpha 36, |D| 1e-7): [dH, D] ~1e-3 in the orthonormal frame, which the SCF exploits (a linear mixer from the right D falls
+// 112 mHa below the minimum in 5 iterations; Pulay stops in a false stationary point 84 uHa high).  THE CLAIM: the pilot's own verdict
+// (SolidCalculation::JudgeRasterTerm, on its own audit, GridAudit at x + 8) at that D demands a finer raster for those terms -- so a piloted run
+// cannot settle there.  On main 64e866857 the verdict read |dE| alone and said "meets": this gate was red.  ~2 min: one setup, one reference.
+TEST(GPW_MnO2, Γ_Becke_U_Shub_Pol_Smear_Saved_PilotSeesTheBallRasterMissAtFixedD)
+{
+    qchem::deck::RunSpec spec;
+    qchem::deck::FromJson(qchem::panel::LoadDeck("MnO2_dD_BallRasters_FixedD.json"), spec);
+    const auto c=qchem::deck::Build(spec);
+    auto R=c->GridAudit();
+    ASSERT_TRUE(R) << "the audit reference was refused on resources";
+    constexpr double eps=1e-5, nAtoms=6;                 // doc/Pins.md pin 31: an energy run holds each raster term to eps x atoms
+    const std::optional<double> minFD=qchem::SCFParams{}.MinFD;   // the stage's [F,D] gate (the deck leaves it at its default)
+    size_t judged=0;
+    for (const auto& t : R.Value().terms)
+    {
+        const bool rasterTerm = t.label.find("LONG-range")!=std::string::npos || t.entries=="Eee";
+        if (!rasterTerm) continue;
+        ++judged;
+        const auto v=qchem::SolidCalculation::JudgeRasterTerm(t, t.x, eps*nAtoms, /*onH*/false, minFD, /*xConditioning*/0.0);
+        EXPECT_GT(v.need, 0.0) << t.label << ": the pilot must demand a finer raster at the right D ([dH,D] " << t.fdΔ << ", dE " << t.ΔE << ")";
+        EXPECT_TRUE(v.unstationary) << t.label << ": the demand is the STATIONARITY condition's (the energy meets: dE " << t.ΔE << ")";
+    }
+    ASSERT_GT(judged, 0u) << "the audit listed no raster term (V_long, Hartree) to judge";
+}
+
 // The DENSE-d basis (lane H's p5f3_dD, Mn d midpoints 0.56 ... 24.66, vendored): S's smallest eigenvalue is 6.75e-7, and the orthonormal frame
 // amplifies a raster alias by up to 1/lambda_min.  On main 0fab43d6 both decks below DIVERGED from iteration 1 (+4.2e4 / +845 Ha) and ran 300
 // iterations to +4.7e3 Ha (OpenWork_History5 "Dense Mn d midpoints").  Measured 2026-11-01 (lane A), first iterate vs raster x: 8 -> +41888,
@@ -145,11 +192,24 @@ TEST(GPW_MnO2, Γ_U_Shub_Pol_Smear_Kerker_Pulay_LadderStopsWhenARungStopsHelping
 // RE-JUDGED 2026-11-28 (lane A, pin 10): lane B's two routes above ran before the absolute pair routing (4cb017f0) reached them; on it the
 // state reads -93.4406998826 (+46.7 uHa).  Independent routes, same deck, same pilot: pairRoutingEps 1e-12 gives -93.440699887 and EVERY pair
 // on the finest level (1e-300) -93.440699886, 4-5 nHa away, 43 iterations each.  ~/Code/qchem6-runs/MnO2/lanea_pin10_routing/dd_{e12,fin}.log.
+// RE-JUDGED 2026-11-29 (lane B, pin 10; selector A): the unstated mesh now takes the UNIFORM XC route first and settles there, -93.4407464331
+// (+3 rounds, x(XC L0) 14.44).  The 2026-11-28 Becke value above is NOT the state: it carries a density-raster error its pilot does not see.
+// Independent routes on eps-1e-6 grids agree to 1.4 uHa: uniform -93.4407498718 (cutoffFactor 4, x 8.52/8.07/33.1), Becke (80, GL41) with
+// cutoffFactor 4 -93.4407486183, that Becke mesh on the uniform rasters -93.4407485200 (cutoffFactor 2: -93.4407483044, V_long raster at the
+// ball's own: the same), the uniform grids at cutoffFactor 2 -93.4407496500.  Becke at eps 1e-6 on the ball's own DENSITY raster (x 4.008)
+// reads -93.4406648729 (84 uHa high) while its Hartree audit there reports 1.5e-7: OpenWork §3 "the Becke route's density-raster miss".
+// So the uniform eps-1e-5 value is 3.4 uHa from the reference and is banked.  Decks and logs: ~/Code/qchem6-runs/MnO2/laneB_selA_pin10/.
+// RE-JUDGED 2026-11-30 (lane B, pin 10; the stationarity condition, 40d127d8c): -93.4407464331 -> -93.4407550223 (-8.6 uHa, cloud panel of
+// lane-b-rastermiss).  The old value sat on the ball's own density and V_long rasters, where the audit read [dH,D] 1.7e-1 / 7.1e-2 with |dE|
+// under target, i.e. the miss of OpenWork §3 "The density-raster miss"; it landed 3.4 uHa from the reference by cancellation.  The pilot now
+// raises both to x 14.17 (ln(1/lambda_min)) in ONE re-convergence (2 rounds, was 3) and every term reads [dH,D] <= 3.6e-3.  The new value is
+// 5.2-6.7 uHa below the six eps-1e-6 routes above (-93.4407483 .. -93.4407499), the size of the pilot's own residuals at eps 1e-5 (XC on L0
+// 4.7e-6), inside eps.  Re-banked.  Log: ~/Code/qchem6-runs/cloud/20261130-223645/land-b-rastermiss/LastTest.panel.log.
 TEST(GPW_MnO2, Γ_U_Shub_Pol_Smear_Kerker_Pulay_ConvergesThroughARefusedFirstIterate_Panel_Long)
 {
     const auto o=qchem::panel::Run(qchem::panel::LoadDeck("MnO2_dD_Default.json"), 59,
                                    "beta-MnO2 dense-d, default accuracy: refused on the ball rasters, restarted on conditioned ones, one ball doubling (47 measured, 2026-11-03)");
     ASSERT_TRUE(o.run.converged) << o.run.summary;
     ASSERT_TRUE(o.run.energy);
-    EXPECT_NEAR(*o.run.energy, -93.4406998826, 1e-5) << "the dense-d A1AFM U = 0 state (re-judged 2026-11-28 on the absolute pair routing, eps 1e-12 / all-finest routes 5 nHa away; 2026-11-25 -93.4407465622 on the climbed Becke mesh)";
+    EXPECT_NEAR(*o.run.energy, -93.4407550223, 1e-5) << "the dense-d A1AFM U = 0 state (re-judged 2026-11-30 with the pilot's stationarity condition, 5-7 uHa from six eps-1e-6 routes that agree to 1.6 uHa; 2026-11-29 -93.4407464331 on the ball's own density and V_long rasters, unstationary)";
 }

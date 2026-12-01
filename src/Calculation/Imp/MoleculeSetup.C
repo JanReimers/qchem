@@ -1,18 +1,8 @@
 // File: Calculation/Imp/MoleculeSetup.C  The molecular run setup: every decision made ONCE, before a geometry point is built.
 module;
-#include <memory>
-#include <cctype>
-#include <algorithm>
 #include <nlohmann/json.hpp>
-#include <stdexcept>
-#include <string>
-#include <filesystem>
-#include <vector>
-#include <sstream>   // the MeshSymmetry row's numbers
-#include <iomanip>
-#include <cmath>
-#include <format>   // the Hybrid row
 module qchem.MoleculeSetup;
+import std.compat;
 
 import qchem.PeriodicTable;   // thePeriodicTable (Z -> element symbol, for the PP lookup)
 import qchem.Policy;          // policy::Refuse / Report: each policy files its row where it fires
@@ -82,6 +72,8 @@ RunOptions MoleculeOptions(const RunOptions& asked)
     if (asked.charge!=0)    refuse("charge", "a molecule's charge is its structure's -- state it on the structure");
     if (asked.ortho || asked.orthoTol!=0.0) refuse("ortho / orthoTol", "the molecular solver picks its own orthogonalisation (Auto)");
     if (!asked.spins.empty()) refuse("spins", "a per-site magnetic decoration is a periodic imposition's");
+    if (asked.snapToSymmetry!=def.snapToSymmetry)
+        refuse("snapToSymmetry", "a molecule's geometry is used as stated; only a solid is snapped to its group so far");
     if (!o.model)
     {
         o.model=kMoleculeDefaultModel;
@@ -313,7 +305,7 @@ private:
 // molecule stays in the lab frame).  The mesh is made invariant under H -- the one shared angular set rotated into H's frame, which
 // removes the deck's orientation from the answer -- and folded when the run imposes symmetry.  Three cases keep the lab frame, each a
 // reported choice: an angular rule that cannot carry H (Lebedev below degree 9, GaussLegendre), and a geometry that carries H only to
-// the detection tolerance (the oriented mesh needs kMolecularMeshGeometryTol: its members' grids sit on their own nuclei).
+// the detection tolerance (the oriented mesh needs kMeshGeometryTol: its members' grids sit on their own nuclei).
 std::shared_ptr<const qcMesh::SymmetrySource> MoleculeSetup::MeshSymmetryAt(const Structure& point, bool report) const
 {
     auto none=std::make_shared<const qcMesh::NoSymmetry>();
@@ -356,12 +348,12 @@ std::shared_ptr<const qcMesh::SymmetrySource> MoleculeSetup::MeshSymmetryAt(cons
     std::vector<Symmetry::SymOp> ops;
     for (const auto& op : H.ops) ops.push_back({op.Matrix(), rvec3_t(0,0,0)});
     const double d=PointGroupGeometryError(point, ops);
-    if (d>kMolecularMeshGeometryTol)
+    if (d>kMeshGeometryTol)
     {
         std::ostringstream o; o << std::scientific << std::setprecision(1) << d;
         row("point group "+group+" detected; the XC mesh stays in the lab frame",
             "the geometry carries the group only to "+o.str()+" bohr, and an invariant mesh needs "+[]{std::ostringstream t; t<<std::scientific
-            <<std::setprecision(0)<<kMolecularMeshGeometryTol; return t.str();}()+" -- the answer then depends on how the deck orients the "
+            <<std::setprecision(0)<<kMeshGeometryTol; return t.str();}()+" -- the answer then depends on how the deck orients the "
             "molecule, at the mesh's orientation error.  To fix this, please state the coordinates symmetric to more digits");
         return none;
     }

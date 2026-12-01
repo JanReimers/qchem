@@ -1,7 +1,7 @@
 module;
 #include <cassert>
-#include <iostream>
 module qchem.BasisSet.PairProjection;
+import std.compat;
 import qchem.Blaze;
 
 namespace qchem {

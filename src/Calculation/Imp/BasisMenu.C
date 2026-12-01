@@ -1,9 +1,6 @@
 // File: Calculation/Imp/BasisMenu.C  The orbital-basis menu of a structure, composed from the policy layer's own facts.
-module;
-#include <set>
-#include <string>
-#include <vector>
 module qchem.BasisMenu;
+import std.compat;
 import qchem.BasisCoverage;                              // BasisCovers, ElementsOf: the reader's own coverage test
 import qchem.BasisSet.Gaussian.Point.BasisFiles;         // BasisNames, KindOfBasisFile: the file's stated KIND
 import qchem.BasisSet.Gaussian.Point.Factory;            // RegisteredBasis, CartesianOnlyElements

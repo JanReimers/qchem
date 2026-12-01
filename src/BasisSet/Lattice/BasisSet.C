@@ -4,14 +4,8 @@
 // Brillouin-zone grid) and a cutoff, get back an abstract tBasisSet<dcmplx>.  The concrete container
 // (PW_BasisSet) and the per-k PlaneWave::PlaneWave_IBS list it owns are an implementation detail (Imp/BasisSet.C);
 // callers are forced through the polymorphic BasisSet interface, exactly as for molecular bases.
-module;
-#include <functional>
-#include <memory>
-#include <optional>
-#include <string>
-#include <variant>
-#include <vector>
 export module qchem.BasisSet.Lattice.BasisSet;
+import std.compat;
 export import qchem.BasisSet;                          // Complex_BS (= tBasisSet<dcmplx>)
 export import qchem.Lattice_3D;                        // Lattice_3D (the crystal structure + BZ grid)
 export import qchem.Lattice_3D.Imposition;             // CrystalImposition (GPWParams::imposition, V-BS-SYMMETRY)

@@ -4,17 +4,9 @@
 // holds its inner basis through the ABSTRACT faces alone (Gaussian::Orbital_1E_IBS + LatticeSum1E),
 // so it is engine-blind (MnD today, libCint tomorrow) and family-loose by construction.
 module;
-#include <algorithm>   // std::find (BareCoulomb's component gather)
 #include <cassert>
-#include <cmath>       // std::sqrt (the column normalisation)
-#include <complex>     // std::real/std::conj (the Hermitian packs)
-#include <functional>
-#include <memory>
-#include <ostream>
-#include <stdexcept>
-#include <string>
-#include <vector>
 module qchem.BasisSet.Gaussian.Lattice.SphericalLatticeView;
+import std.compat;
 import qchem.BasisSet;                        // Real_BS / tBasisSet<double>
 import qchem.BasisSet.Orbital_1E_IBS;         // Real_OIBS faces (IDs, 1E integrals, VectorFunction)
 import qchem.BasisSet.Gaussian.Point.IBS;           // Gaussian::Orbital_1E_IBS (GetAoShells -- the inner shell source)
@@ -316,6 +308,17 @@ public:
     virtual PointPullback BlochPointPullbackGGA(const rvec3vec_t& pts, const rvec_t& c, const rvec3vec_t& b, const chmat_t& D,
                                                 const cellphase_t& phase, const UnitCell& A, const Structure* st) const override
     { return itsLat->BlochPointPullbackGGA(pts,c,b,Expand(D),phase,A,st); }
+    //! Through T per term, as BlochPointPullbackFolded.
+    virtual PointPullback BlochPointPullbackGGAFolded(const rvec3vec_t& pts, const rvec_t& c, const rvec3vec_t& b,
+                                                      const std::vector<std::pair<const chmat_t*, const cellphase_t*>>& terms,
+                                                      const UnitCell& A, const Structure* st) const override
+    {
+        std::vector<chmat_t> expanded; expanded.reserve(terms.size());   // reserved: the pointers below stay valid
+        for (const auto& t : terms) expanded.push_back(Expand(*t.first));
+        std::vector<std::pair<const chmat_t*, const cellphase_t*>> cart;
+        for (size_t k=0;k<terms.size();k++) cart.push_back({&expanded[k], terms[k].second});
+        return itsLat->BlochPointPullbackGGAFolded(pts,c,b,cart,A,st);
+    }
     //! Through T, as IntegratePotentialPullback: Re Tr(Ā_sph† TᵀMT) = Re Tr((TĀTᵀ)† M), and T is geometry-free.
     virtual GeometryPullback MakeLatticeOverlapPullback(const chmat_t& Abar, const cellphase_t& phase, const UnitCell& A, const Structure* st) const override
     { return itsLat->MakeLatticeOverlapPullback(Expand(Abar),phase,A,st); }

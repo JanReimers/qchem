@@ -23,12 +23,8 @@
 //
 // THE PICK: the cheapest eligible route by predicted operations.  If exact J does not fit in RAM and Poisson is not eps-eligible, WARN AND
 // RUN on Poisson, naming the expected eps miss.  If nothing fits, the ERI4 / mesh policies downstream refuse on resources as they do now.
-module;
-#include <cmath>
-#include <cstddef>
-#include <string>
-#include <vector>
 export module qchem.CoulombRoutePolicy;
+import std.compat;
 
 export namespace qchem::policy
 {

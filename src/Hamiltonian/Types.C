@@ -1,9 +1,6 @@
 // File: Hamiltonian/Types.C  Define types used throughout the Hamiltonian module.
-module;
-#include <stdexcept>
-#include <string>
-
 export module qchem.Hamiltonian.Types;
+import std.compat;
 
 export import qchem.BasisSet;
 export import qchem.BasisSet.Orbital_HF_IBS;

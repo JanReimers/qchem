@@ -11,13 +11,9 @@
 // the pybind bridge's `struct Calc`.  Concrete <double> (molecules) for now; a tCalculation<T>
 // extraction is the clean future move when a plane-wave/crystal front door is needed.
 module;
-#include <memory>
-#include <optional>
-#include <vector>
-#include <string>
-#include <utility>
 #include "forward.H"   // ResponseFacadeTests -- the FD-kernel response oracle's friend (LinearResponsePlan D6)
 export module qchem.MoleculeCalculation;
+import std.compat;
 
 import qchem.Structure;            // Structure, Molecule, Atom
 import qchem.ScalarFunction;       // ::ScalarFunction<double>

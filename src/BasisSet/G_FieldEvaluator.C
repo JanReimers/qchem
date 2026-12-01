@@ -21,10 +21,8 @@
 // one only on a raster, so a fit basis over an atom-centred mesh -- which has points and weights but no
 // FFT -- could not implement the face at all, and therefore could not be asked for its points either.
 // What is left here is honestly raster-only: every method below is keyed by an integer reciprocal index.
-module;
-#include <functional>
-#include <stdexcept>
 export module qchem.BasisSet.G_FieldEvaluator;
+import std.compat;
 import qchem.BasisSet.GMap;   // ΔG_Map (the G-space coefficient map to evaluate)
 import qchem.Types;       // rvec3_t, rvec_t, cvec_t, rvec3vec_t, ivec3_t, dcmplx
 export import qchem.ScalarFunction;   // ScalarFunction<double> -- the field G_RasterTransform::Sample evaluates (on the face => exported)

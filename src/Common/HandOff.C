@@ -6,11 +6,8 @@
 // see the density mixer.  So a decider REPORTS a HandOffRequest through its own interface, and the owner of both (the iterator,
 // or the calculation for a stage) acts and prints.  This module is the shared vocabulary; it lives in qcCommon because both
 // qcSCFAccelerator and qcChargeDensity report through it and neither may see the other.
-module;
-#include <cstddef>
-#include <iostream>
-#include <string>
 export module qchem.HandOff;
+import std.compat;
 
 export namespace qchem
 {

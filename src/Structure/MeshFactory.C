@@ -10,12 +10,8 @@
 // recipe itself holds a qcMesh::MeshMaker (qchem.Mesh.Maker); StructureMeshMaker<S> below is its one realization, built where S is known.
 //
 // Structure::CreateIntegrationMesh and its overrides delegated here from §8 step 2 until step 4 deleted them: no Structure names a mesh.
-module;
-#include <memory>
-#include <stdexcept>
-#include <utility>
-#include <vector>
 export module qchem.Structure.MeshFactory;
+import std.compat;
 export import qchem.Mesh.Maker;        // qcMesh::MeshMaker, Mesh, MeshParams
 export import qchem.Structure;         // Atom, Molecule
 export import qchem.UnitCell;          // UnitCell
@@ -33,24 +29,27 @@ qcMesh::Mesh MakeMesh(const Molecule&, const qcMesh::MeshParams&);
 qcMesh::Mesh MakeMesh(const UnitCell&, const qcMesh::MeshParams&);
 //! The same cell mesh made INVARIANT under \a ops (§6a imposed symmetry): site-adapted by construction for \c Becke (W2b), the generic
 //! raster group-averaged onto the op orbits for \c Uniform.  \a ops non-empty.
-qcMesh::Mesh MakeMesh(const UnitCell&, const qcMesh::MeshParams&, const std::vector<Symmetry::SymOp>& ops);
+//! \a why is the CAUSE of the invariance, which a replaced angular recipe's warning names (imposed symmetry, or a free run's symmetric numerics).
+qcMesh::Mesh MakeMesh(const UnitCell&, const qcMesh::MeshParams&, const std::vector<Symmetry::SymOp>& ops, qcMesh::MeshInvariance why);
 //! An atom's mesh invariant under \a ops: the radial-only set (\c AngularKind::None), whose angular part is analytic, so ANY rotation about
 //! the atom leaves it invariant.  An angular recipe THROWS: its finite direction set would claim a symmetry it does not carry.
-qcMesh::Mesh MakeMesh(const Atom&,     const qcMesh::MeshParams&, const std::vector<Symmetry::SymOp>& ops);
-//! How exactly a molecule's geometry must carry its point-group ops for an INVARIANT mesh (bohr): each atom-orbit member's grid is its
-//! representative's carried by the op and centred on the member's own nucleus, so a member displaced by d from the op's image puts its
-//! points d off the images the fold matches (within kMeshMatchTol = 1e-8).  A tenth of that.  The policy layer reads it to decide whether a
-//! deck's geometry, symmetric to the DETECTION tolerance (1e-4), can have an oriented mesh at all.
-inline constexpr double kMolecularMeshGeometryTol = 1e-9;
+qcMesh::Mesh MakeMesh(const Atom&,     const qcMesh::MeshParams&, const std::vector<Symmetry::SymOp>& ops, qcMesh::MeshInvariance why);
+//! How exactly a geometry must carry its group's ops for an INVARIANT mesh (bohr), molecule or solid.  A molecule: each atom-orbit member's
+//! grid is its representative's carried by the op and centred on the member's own nucleus, so a member displaced by d from the op's image
+//! puts its points d off the images the fold matches (within kMeshMatchTol = 1e-8).  A tenth of that.  A solid: the same fold, and the
+//! site-adapted angular rule's ops A W A⁻¹ are orthogonal only as far as the cell is symmetric (lane H's 8-digit LiCoO₂, 4e-9: no rule at
+//! any degree).  The policy layer reads it to decide whether a geometry symmetric to the DETECTION tolerance (\c symmetryTol, 1e-4) and
+//! NOT snapped can have an invariant mesh at all.
+inline constexpr double kMeshGeometryTol = 1e-9;
 //! A molecule's mesh invariant under its point group's ops of D2h TYPE (OOD-SOLID V-FOLD-NEUTRAL; the abelian subgroup the SALC blocking
 //! uses): \a ops Cartesian, tau = 0, acting about the molecule's centroid.  The one shared angular set is rotated into the group's frame
 //! (Lebedev is octahedrally invariant there), and each atom-orbit member carries its representative's points and weights.  THROWS by name
 //! for an op outside D2h type (a C3), an angular rule the frame's reflections do not map onto itself, or a geometry that does not carry
 //! the ops to the mesh match tolerance.
-qcMesh::Mesh MakeMesh(const Molecule&, const qcMesh::MeshParams&, const std::vector<Symmetry::SymOp>& ops);
+qcMesh::Mesh MakeMesh(const Molecule&, const qcMesh::MeshParams&, const std::vector<Symmetry::SymOp>& ops, qcMesh::MeshInvariance why);
 //! How far (bohr) a molecule's sites are from carrying its point-group \a ops (D2h type, {W | 0} about the centroid) once the maker has
 //! POLISHED them against the sites: the ops a detector hands over are exact only to its tolerance, and the maker re-derives the group's
-//! axes from the atoms.  The policy layer compares it with kMolecularMeshGeometryTol to decide whether the oriented mesh can be built;
+//! axes from the atoms.  The policy layer compares it with kMeshGeometryTol to decide whether the oriented mesh can be built;
 //! +infinity for ops outside D2h type.
 double PointGroupGeometryError(const Structure&, const std::vector<Symmetry::SymOp>& ops);
 
@@ -86,7 +85,7 @@ public:
         {return ::qchem::MakeSitePartition(*itsStructure, mp);}
 protected:
     qcMesh::Mesh MakeInvariant(const qcMesh::MeshParams& mp, const std::vector<Symmetry::SymOp>& ops) const override
-        {return MakeMesh(*itsStructure, mp, ops);}
+        {return MakeMesh(*itsStructure, mp, ops, qcMesh::MeshInvariance::FreeSymmetricNumerics);}   // the template method reaches this hook on a FREE run only
     qcMesh::FoldedMesh MakeFolded(const qcMesh::MeshParams& mp, const std::vector<Symmetry::SymOp>& ops) const override
         {return MakeFoldedMesh(*itsStructure, mp, ops);}
 private:

@@ -1,13 +1,6 @@
 // File: Mesh/Imp/SitePartition.C  The CSR shares record's two answers.
-module;
-#include <algorithm>
-#include <cmath>
-#include <cstdint>
-#include <stdexcept>
-#include <string>
-#include <utility>
-#include <vector>
 module qchem.Mesh.SitePartition;
+import std.compat;
 
 namespace qchem::qcMesh
 {

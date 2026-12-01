@@ -1,14 +1,6 @@
 // File: Calculation/Imp/AuditFootprint.C  The audit reference's byte count, its calibrated estimate, and the memory the run has.
-module;
-#include <algorithm>
-#include <cmath>
-#include <fstream>
-#include <iomanip>
-#include <optional>
-#include <sstream>
-#include <stdexcept>
-#include <string>
 module qchem.AuditFootprint;
+import std.compat;
 
 namespace qchem
 {
@@ -110,18 +102,18 @@ std::optional<std::string> ReadFile(const std::string& path)
 }
 } // namespace
 
-AvailableMemory QueryAvailableMemory()
+AvailableMemory QueryAvailableMemory(const MemorySources& src)
 {
     // cgroup v2: /proc/self/cgroup reads "0::/<path>"; the limits sit in /sys/fs/cgroup/<path>/memory.{high,max}.  The NEAREST limit up
     // the tree binds (memsafe sets MemoryHigh on its own scope), measured against that cgroup's own usage.
-    if (const auto cg=ReadFile("/proc/self/cgroup"))
+    if (const auto cg=ReadFile(src.proc+"/self/cgroup"))
     {
         std::istringstream is(*cg);
         std::string line, path;
         while (std::getline(is, line)) if (line.rfind("0::", 0)==0) path=line.substr(3);
         while (!path.empty())
         {
-            const std::string dir="/sys/fs/cgroup"+(path=="/" ? std::string() : path);
+            const std::string dir=src.cgroup+(path=="/" ? std::string() : path);
             for (const char* file : {"memory.high", "memory.max"})
                 if (const auto t=ReadFile(dir+"/"+file))
                     if (const auto limit=ParseCgroupLimit(*t))
@@ -146,7 +138,7 @@ AvailableMemory QueryAvailableMemory()
             path = slash==0 ? "/" : path.substr(0, slash);
         }
     }
-    if (const auto mi=ReadFile("/proc/meminfo"))
+    if (const auto mi=ReadFile(src.proc+"/meminfo"))
         if (const auto a=ParseMemAvailable(*mi)) return {*a, "MemAvailable (/proc/meminfo)"};
     throw std::runtime_error("QueryAvailableMemory: neither a cgroup v2 limit nor /proc/meminfo's MemAvailable could be read");
 }
@@ -166,17 +158,17 @@ std::optional<double> ParseMemTotal(const std::string& meminfo)
     return std::nullopt;
 }
 
-MemoryBudget QueryMemoryBudget()
+MemoryBudget QueryMemoryBudget(const MemorySources& src)
 {
     // The same walk as QueryAvailableMemory, but the LIMIT itself: the nearest memory.high / memory.max up the tree binds.
-    if (const auto cg=ReadFile("/proc/self/cgroup"))
+    if (const auto cg=ReadFile(src.proc+"/self/cgroup"))
     {
         std::istringstream is(*cg);
         std::string line, path;
         while (std::getline(is, line)) if (line.rfind("0::", 0)==0) path=line.substr(3);
         while (!path.empty())
         {
-            const std::string dir="/sys/fs/cgroup"+(path=="/" ? std::string() : path);
+            const std::string dir=src.cgroup+(path=="/" ? std::string() : path);
             for (const char* file : {"memory.high", "memory.max"})
                 if (const auto t=ReadFile(dir+"/"+file))
                     if (const auto limit=ParseCgroupLimit(*t))
@@ -186,17 +178,17 @@ MemoryBudget QueryMemoryBudget()
             path = slash==0 ? "/" : path.substr(0, slash);
         }
     }
-    if (const auto mi=ReadFile("/proc/meminfo"))
+    if (const auto mi=ReadFile(src.proc+"/meminfo"))
         if (const auto t=ParseMemTotal(*mi)) return {*t, "MemTotal (/proc/meminfo)"};
     throw std::runtime_error("QueryMemoryBudget: neither a cgroup v2 limit nor /proc/meminfo's MemTotal could be read");
 }
 
-ResourceRoom QueryResourceRoom()
+ResourceRoom QueryResourceRoom(const MemorySources& src)
 {
     ResourceRoom r;
-    r.limit=QueryMemoryBudget();
-    r.live =QueryAvailableMemory();
-    const auto st=ReadFile("/proc/self/status");
+    r.limit=QueryMemoryBudget(src);
+    r.live =QueryAvailableMemory(src);
+    const auto st=ReadFile(src.proc+"/self/status");
     const auto own=st ? ParseOwnResidentNonFile(*st) : std::nullopt;
     r.ownBytes =own ? *own : 0.0;
     r.ownSource=own ? "RssAnon + RssShmem (/proc/self/status)" : "/proc/self/status unreadable: 0 counted";

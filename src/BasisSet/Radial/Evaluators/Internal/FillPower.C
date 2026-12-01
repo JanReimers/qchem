@@ -3,6 +3,7 @@ module;
 #include <cassert>
 
 export module  qchem.BasisSet.Radial.Internal.FillPower;
+import std.compat;
 import qchem.Blaze;
 
 namespace qchem {

@@ -1,22 +1,9 @@
 // File: CompositeWF.H  Wave function as a list of Irrep wave functions.
 module;
 #include <cassert>
-#include <cmath>
-#include <memory>
-#include <vector>
-#include <map>
-#include <set>
-#include <string>
-#include <algorithm>
-#include <sstream>
-#include <iostream>
-#include <iomanip>
-#include <cstdlib>
-#include <variant>
-#include <optional>
-#include <stdexcept>
 #include "tabulate/table.hpp"
 module qchem.WaveFunction.Internal.CompositeWF;
+import std.compat;
 import qchem.Diagnostics;                     // the ONE diagnostics registry (D-ENV)
 import qchem.WaveFunction.Types;
 import qchem.SCFAccelerator;

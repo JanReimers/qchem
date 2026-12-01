@@ -23,17 +23,8 @@
 // concretes stay invisible to everyone above.
 module;
 #include <cassert>
-#include <cstddef>
-#include <complex>
-#include <stdexcept>
-#include <type_traits>   // the whole-density defaults (a real run has no real-block list of its own)
-#include <iosfwd>
-#include <map>
-#include <optional>   // GroupResidual (R2.1)
-#include <memory>
-#include <string>
-#include <vector>   // SinglesDensitySampler sigmas/flipFixed (Shubnikov S3)
 export module qchem.ChargeDensity.DensitySampler;
+import std.compat;
 import qchem.BasisSet.Orbital_DFT_IBS;      // the fit-basis faces
 import qchem.BasisSet.Orbital_1E_IBS;       // Orbital_1E_IBS<double>: the periodic A1 Gamma block
 import qchem.BasisSet.Fit_Types;            // FitQuadrature
@@ -205,6 +196,20 @@ template <class T> struct SampledBlocks
     std::vector<SampledBlock<T>>      blocks;
     std::vector<SampledBlock<double>> real;
 };
+//! The GGA sibling of \c SampledBlock (lane S 2026-11-29, the k-fold of the GGA forces): the block's field is {v, w}, \c w REQUIRED (a GGA
+//! call without its gradient adjoint does not compile into an LDA one: user ruling 2026-11-20, the typed gradient).
+template <class U> struct SampledBlockGGA
+{
+    const tobs_t<U>*  bs=nullptr;
+    const rvec_t*     v =nullptr;
+    const rvec3vec_t* w =nullptr;
+    const hmat_t<U>*  D =nullptr;
+};
+template <class T> struct SampledBlocksGGA
+{
+    std::vector<SampledBlockGGA<T>>      blocks;
+    std::vector<SampledBlockGGA<double>> real;
+};
 
 template <class T> class tDensitySampler
     : public virtual DensitySamplerBase
@@ -317,6 +322,11 @@ public:
     //! (\c CanPullbackMatrixGGA).  CLIENT: the GGA term's \c AddVirial.
     virtual Outcome<rmat3d_t,AD::NoGradient> MakeMatrixVirialGGA(const tobs_t<T>* bs, const rvec_t& v, const rvec3vec_t& w, const hmat_t<T>& D,
                                                                  const Structure* st) const=0;
+    //! \brief THE k-FOLD of the GGA force and virial (lane S 2026-11-29; the LDA's is \c MakeMatrixPullbackBlocks): the SUM of
+    //! \c MakeMatrixPullbackGGA / \c MakeMatrixVirialGGA over every block of one density, blocks of one lattice basis that see one {v, w}
+    //! walked together.  CLIENT: the GGA term's \c PullbackBlocks / \c VirialBlocks.  The first refusal is the answer.
+    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeMatrixPullbackBlocksGGA(const SampledBlocksGGA<T>& b, const Structure* st) const=0;
+    virtual Outcome<rmat3d_t,AD::NoGradient>   MakeMatrixVirialBlocksGGA  (const SampledBlocksGGA<T>& b, const Structure* st) const=0;
 };
 
 //! \brief The PERIODIC quadrature: \c tDensitySampler<dcmplx> plus the faces only a Bloch run has -- the linear-response

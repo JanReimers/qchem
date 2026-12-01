@@ -2,14 +2,8 @@
 //
 // Every integral here is ANALYTIC except a Vxc fit's projection of a pointwise field, Overlap(f), which runs over the projection mesh
 // that fit shares (the run's quadrature mesh, handed in at construction).  A Coulomb fit owns no mesh (user 2026-11-11).
-module;
-#include <string>
-#include <memory>
-#include <utility>
-#include <cassert>
-#include <cmath>
-#include <stdexcept>
 module qchem.BasisSet.Internal.Fit_IBS;
+import std.compat;
 import qchem.Mesh.Quadrature;          // qcMesh::Mesh, Overlap (over qcMath Vector/ScalarFunction)
 import qchem.Blaze;
 import qchem.Reporting;   // report::Accumulate (the cache counters)

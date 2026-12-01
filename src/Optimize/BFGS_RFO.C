@@ -8,10 +8,8 @@
 //
 // THE NOISE RULES (§4; the rutile model collapsed its radius at a converged point because each retry rose by roundoff): rules 1 and 2
 // are the shared \c TrustRegion's (qchem.Optimize.TrustRegion), rule 3 the driver's.
-module;
-#include <optional>
-#include <string>
 export module qchem.Optimize.BFGS_RFO;
+import std.compat;
 export import qchem.Optimize.TrustRegion;
 
 export namespace qchem::Optimize

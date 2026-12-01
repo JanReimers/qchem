@@ -8,12 +8,8 @@
 // Deliberately decoupled from qcStructure (mirroring qchem.Symmetry.Molecule.PointGroup):
 // it operates on a cell matrix + a list of fractional AtomSites, so a thin
 // UnitCell -> {A, basis} adapter can sit on top without qcSymmetry depending on qcStructure.
-module;
-#include <cmath>
-#include <complex>
-#include <numbers>
-#include <vector>
 export module qchem.Symmetry.Lattice_3D.SpaceGroup;
+import std.compat;
 export import qchem.Types;       // rvec3_t, ivec3_t, vec3_t
 export import qchem.Matrix3D;    // Matrix3D, Vector3D, Determinant, Invert, operators
 export import qchem.Symmetry.Lattice_3D.Fold;   // Fold, SymOp (the shared orbit-fold primitive)

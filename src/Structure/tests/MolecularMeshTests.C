@@ -493,8 +493,8 @@ TEST(MeshFactory, AStrainedCellsMakerBuildsOverItsOwnCellUnderTheReferencesOps)
     const qcMesh::FoldedMesh q=StructureMeshMaker<UnitCell>(strained).Make(uni, imp);
     ASSERT_TRUE(q.GetMesh());
     EXPECT_TRUE(q.HasFold()) << "an imposed run folds its mesh";
-    ExpectSameMesh(*q.GetMesh(), MakeMesh(*strained, uni, ops));
-    const qcMesh::Mesh atRef=MakeMesh(*ref, uni, ops);
+    ExpectSameMesh(*q.GetMesh(), MakeMesh(*strained, uni, ops, qcMesh::MeshInvariance::ImposedSymmetry));
+    const qcMesh::Mesh atRef=MakeMesh(*ref, uni, ops, qcMesh::MeshInvariance::ImposedSymmetry);
     ASSERT_EQ(q.GetMesh()->size(), atRef.size());
     double moved=0.0;
     for (size_t i=0;i<atRef.size();i++) moved=std::max(moved, norm(q.GetMesh()->Points()[i]-atRef.Points()[i]));

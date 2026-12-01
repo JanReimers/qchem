@@ -1,12 +1,6 @@
 // File: Hamiltonian/Internal/GGAFunctional.C  A GGA exchange-correlation functional: its own input type, sigma REQUIRED.
-module;
-#include <memory>
-#include <ostream>
-#include <stdexcept>
-#include <string>
-#include <utility>
-#include <vector>
 export module qchem.Hamiltonian.Internal.GGAFunctional;
+import std.compat;
 import qchem.Streamable;
 export import qchem.Types;   // rvec_t -- the batch records
 

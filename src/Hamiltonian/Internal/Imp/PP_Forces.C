@@ -5,10 +5,8 @@
 // ∂E/∂R_A = Tr(D ∂V/∂R_A), the basis centres AND the species' sites moving: each block's from its Orbital_PP_IBS pullback, summed by the
 // density walk.  Only the CLOSED-FORM route has one.  The mesh-quadrature route (a block that cannot assemble the field) would need the
 // mesh's own motion, and the radial (atomic) route has one centre and no geometry: both are MissingGradients() entries.
-module;
-#include <stdexcept>
-#include <string>
 module qchem.Hamiltonian.Internal.Terms;
+import std.compat;
 import qchem.ChargeDensity;
 import qchem.Structure;
 

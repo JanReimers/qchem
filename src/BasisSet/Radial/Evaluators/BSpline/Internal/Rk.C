@@ -1,9 +1,8 @@
 // File: src/BasisSet/Radial/Evaluators/BSpline/Internal/Rk.C  4 electron Charge distribution of BSpline orbitals. 
 module;
-#include <map>
 #include <bspline/Core.h>
-#include <functional>
 export module qchem.BasisSet.Radial.Evaluators.BSpline.Internal.Rk;
+import std.compat;
 import qchem.BasisSet.Radial.Evaluators.BSpline.Internal.GLQuadrature;
 import qchem.BasisSet.Internal.Cache4;
 export import qchem.BasisSet.Radial.Evaluators.Internal.Rk;

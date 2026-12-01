@@ -1,10 +1,6 @@
 // File: BasisSet/IrrepBasisSet.C  Interface for an Irrep Basis Set (IBS)
-module;
-#include <memory>
-#include <cstddef>
-#include <string>
-#include <vector>
 export module qchem.BasisSet.IrrepBasisSet;
+import std.compat;
 export import :PointJets;             // the slab of function jets Evaluatable_IBS::JetsOn fills (GeometryOptimizationPlan §13.2)
 export import qchem.AD;               // NoGradient: a family with no derivative yet refuses
 export import qchem.Outcome;

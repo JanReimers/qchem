@@ -3,10 +3,8 @@
 // V1.20d: this struct is implemented by the PUBLIC face IrrepBasisSet_IDs, so it is public vocabulary and
 // must not live in an .Internal. module (CLAUDE.md: never re-export an Internal module from a public one).
 // (The process-wide cache it keyed was deleted at S6, doc/IntegralCacheOwnershipPlan.md; BasisSetID survives as a content identity.)
-module;
-#include <cstddef>
-#include <string>
 export module qchem.BasisSet.DBCacheClient;
+import std.compat;
 
 export namespace qchem::BasisSet {
 

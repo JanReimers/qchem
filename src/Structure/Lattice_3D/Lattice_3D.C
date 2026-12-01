@@ -1,11 +1,6 @@
 // File: Structure/Lattice_3D/Lattice_3D.C Define a 3D infinite lattice.
-module;
-#include <vector>
-#include <iosfwd>
-#include <memory>
-#include <map>
-
 export module qchem.Lattice_3D;
+import std.compat;
 export import qchem.Structure;
 export import qchem.UnitCell;
 export import qchem.ReciprocalLattice;
@@ -54,7 +49,12 @@ export class Lattice_3D
 {
 public:
     typedef std::shared_ptr<Structure> st_t;
-    Lattice_3D(const UnitCell&, const Vector3D<int>&);                //Empty unit cell.
+    //! \a symmetryTol: the lattice's symmetry tolerance, a CARTESIAN length (bohr) -- every symmetry question below answers at it
+    //! unless it states its own (the run's \c symmetryTol; one tolerance for molecules and solids, user ruling 2026-11-30).
+    Lattice_3D(const UnitCell&, const Vector3D<int>&, double symmetryTol=kDefaultSymmetryTol);
+    //! The same lattice (k divisions, symmetry tolerance) on another cell: a geometry step, a strained or snapped cell.
+    Lattice_3D WithCell(const UnitCell& cell) const {return Lattice_3D(cell, itsLimits, itsSymmetryTol);}
+    double GetSymmetryTol() const {return itsSymmetryTol;}   //!< bohr
     
     const  UnitCell& GetUnitCell() const
     {
@@ -78,13 +78,14 @@ public:
     KMesh       MakeKMesh(const rvec3_t& shift={0,0,0}) const {return KMesh(itsLimits,shift);}
     ivec3_t     GetLimits() const {return itsLimits;}
 
-    //! \brief The crystal's SPACE GROUP -- detected from the cell matrix + fractional atom basis on
-    //! first call at each \a tol and cached per \a tol (geometry is immutable; a different tolerance can detect a different group).  The
+    //! \brief The crystal's SPACE GROUP -- detected (\c UnitCell::DetectSpaceGroup, closed) from the cell matrix + fractional atom
+    //! basis at the CARTESIAN tolerance \a tolLength (bohr; the lattice's own when unstated), on first call at each \a tolLength and
+    //! cached per tolerance (geometry is immutable; a different tolerance can detect a different group).  The
     //! UnitCell \f$\to\f$ {A, fractional sites} adapter lives HERE, common to EVERY lattice basis
     //! flavour (PW/GPW/APW/LAPW) instead of private to one factory (doc/SymmetryUpgradePlan.md §6a:
     //! qcStructure is where Mesh and Symmetry meet).  What a run IMPOSES from this group remains the
     //! §3 run-level policy, owned by the driver -- the lattice only answers what the symmetry IS.
-    const Symmetry::Lattice_3D::SpaceGroup& GetSpaceGroup(double tol=1e-4) const;
+    const Symmetry::Lattice_3D::SpaceGroup& GetSpaceGroup(std::optional<double> tolLength={}) const;
 
     //! \brief The COLLINEAR magnetic (Shubnikov) group of this lattice under the per-atom decoration
     //! \a spins (Shubnikov S3, doc/SymmetryUpgradePlan.md §7 step 7): the same UnitCell \f$\to\f$
@@ -93,8 +94,9 @@ public:
     //! seed's own species resolution).  Forwards to \c SpaceGroup::ShubnikovOps, which re-enumerates
     //! every \f$\tau\f$-coset (the anti-translation of a magnetically doubled cell -- the \f$m_1=-m_2\f$
     //! mirror -- is invisible to the detected one-coset-per-\f$W\f$ group).
+    //! \a tolLength: bohr, the lattice's own when unstated.
     std::vector<Symmetry::Lattice_3D::SymOp> ShubnikovOps(const std::vector<int>& spins,
-                                                          double tol=1e-4) const;
+                                                          std::optional<double> tolLength={}) const;
 
     //! \brief THE SITE ROTATIONS of atom \a atom (cell atom order): the CARTESIAN rotation parts
     //! \f$R=AWA^{-1}\f$ of the ops of the decoration's Shubnikov group that fix the atom
@@ -108,7 +110,7 @@ public:
     //! chemical parent group is \c SiteEnvironmentRotations.  The client is the DFT+U term's orbital
     //! resolution (doc/OpenWork.md step 5 increment 2): it names the eigenvectors of the site's occupation
     //! block by the irreps of these ops.  Always contains the identity.
-    std::vector<rmat3d_t> SiteRotations(size_t atom, const std::vector<int>& spins, double tol=1e-4) const;
+    std::vector<rmat3d_t> SiteRotations(size_t atom, const std::vector<int>& spins, std::optional<double> tolLength={}) const;
 
     //! \brief THE SITE'S ENVIRONMENT ROTATIONS: the Cartesian orthogonal ops fixing atom \a atom that map
     //! its LOCAL COORDINATION -- every periodic image of every atom within the first \a shells distinct
@@ -155,6 +157,7 @@ private:
     UnitCell       itsUnitCell;  //Unit cell dimensions, no atoms.
     Vector3D<int>  itsLimits;    //Number of unit cell in each direction.
     double         itsTolerence; //Positions closer than this are considered the same.
+    double         itsSymmetryTol; //!< bohr: the default tolerance of every symmetry question (GetSpaceGroup, ShubnikovOps, SiteRotations)
     //! Lazily-detected space groups, ONE PER TOLERANCE: the detection depends on \c tol, so \c tol is the cache key (EXACT, the
     //! double itself; V-SPACEGROUP-TOL-KEY, 2026-11-21: a single slot returned the first tolerance's group for every later one).
     //! shared_ptr values: copies of an immutable lattice share what was detected before the copy.

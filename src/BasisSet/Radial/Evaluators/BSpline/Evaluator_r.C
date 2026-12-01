@@ -2,8 +2,8 @@
 module;
 #include <bspline/Core.h>
 #include <cassert>
-#include <functional>
 export module qchem.BasisSet.Radial.Evaluators.BSpline.IBS_r;
+import std.compat;
 import qchem.BasisSet.Radial.Evaluators.BSpline.Internal.Common;
 import qchem.BasisSet.Radial.Evaluators.Internal.NR_Angular;
 import qchem.BasisSet.Radial.Evaluators.BSpline.Internal.GLQuadrature;

@@ -1,12 +1,6 @@
 // FIle: SCFAccelerator.C  Interface for an SCF accelerator alogrithm
-module;
-#include <complex>
-#include <limits>
-#include <optional>
-#include <iosfwd>
-#include <utility>
-#include <vector>
 export module qchem.SCFAccelerator;
+import std.compat;
 export import qchem.Symmetry.Irrep;
 export import qchem.LASolver;
 export import qchem.HandOff;   // HandOffRequest (TakeHandOff, R1.3)

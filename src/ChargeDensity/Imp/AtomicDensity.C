@@ -1,19 +1,10 @@
 // File: ChargeDensity/Imp/AtomicDensity.C  SAD atomic-density database reader + radial interpolation.
 module;
 #include <cassert>
-#include <fstream>
-#include <filesystem>
-#include <stdexcept>
-#include <string>
-#include <vector>
-#include <memory>
-#include <map>
-#include <optional>
-#include <mutex>
-#include <utility>
 #include <nlohmann/json.hpp>
 
 module qchem.ChargeDensity.AtomicDensity;
+import std.compat;
 import qchem.Mesh.Recipe;   // MeshParams and the mesh kinds (V-MESH-FACTORY step 5: qchem.Mesh no longer re-exports it)
 import qchem.Mesh.Radial;   // MakeRadial (V-MESH-FACTORY step 5: qchem.Mesh.Quadrature no longer re-exports the radial factory)
 

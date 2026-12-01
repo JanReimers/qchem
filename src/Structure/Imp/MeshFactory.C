@@ -2,25 +2,9 @@
 // from Imp/UnitCell.C (the periodic Becke grid, the uniform raster, the site-adapted imposed build) and Imp/Molecule.C (the atom-centred
 // Becke grid), with the two UnitCell members rewritten as free MakeMesh overloads over `cell`.  Same points, same order, same weights.
 module;
-#include <cstdio>
-#include <iomanip>
 #include <cassert>
-#include <cstdlib>
-#include <stdexcept> // RequireSiteBlocks -- an atom-centred-mesh invariant that must survive NDEBUG
-#include <iostream>
-#include <ostream>
-#include <string>
-#include <vector>
-#include <functional>
-#include <exception> // std::exception_ptr (the threaded weight response)
-#include <algorithm> // std::any_of (is the fold's op set magnetic?)
-#include <sstream>   // the molecular frame's report string
-#include <cmath>
-#include <limits>    // PointGroupGeometryError: an op set outside D2h type is infinitely far
-#include <utility>
-#include <memory>    // the scoped-but-early-stopped Timed on the site-adapted angular build (1.1(b))
-#include <chrono>    // the site partition's one-time cost line
 module qchem.Structure.MeshFactory;
+import std.compat;
 import qchem.Diagnostics;                     // the ONE diagnostics registry (D-ENV)
 import qchem.Parallel;       // WorkerThreads (QCHEM_OPENMP_THREADS: the Becke mesh build)
 import qchem.Vector3D;       // norm(rvec3_t)
@@ -492,7 +476,7 @@ static Symmetry::GroupPtr CellMeshForces(const UnitCell& cell, const qcMesh::Mes
 }
 static qcMesh::MeshParams AsUniform(qcMesh::MeshParams mp) {mp.cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Uniform); return mp;}
 
-qcMesh::Mesh MakeMesh(const UnitCell& cell, const qcMesh::MeshParams& mp, const std::vector<Symmetry::SymOp>& ops)
+qcMesh::Mesh MakeMesh(const UnitCell& cell, const qcMesh::MeshParams& mp, const std::vector<Symmetry::SymOp>& ops, qcMesh::MeshInvariance why)
 {
     (void)CellMeshForces(cell, mp);   // refuse what cannot exist on a cell, before any point is built
     namespace SL = Symmetry::Lattice_3D;
@@ -512,21 +496,17 @@ qcMesh::Mesh MakeMesh(const UnitCell& cell, const qcMesh::MeshParams& mp, const 
 
     // BECKE kind: site-adapted, invariant by construction (W2b) -- the rest of this function.
     // D5 (anchor batch, 2026-10-21): the ANGULAR request, resolved and said.  The site-adapted builder consumes only the
-    // DEGREE: a stated scheme (Lebedev / GaussLegendre) cannot be honoured under an imposed group and is REPLACED by the
-    // invariant rule of the same degree -- say so once, as a warning (it used to be silent).  An UNSET degree (<= 0) takes the
-    // calibrated Becke default.
+    // DEGREE: a stated scheme (Lebedev / GaussLegendre) cannot be honoured under the site groups and is REPLACED by the
+    // invariant rule of the same degree -- said as a warning naming its CAUSE (an imposed symmetry, or a free run's symmetric
+    // numerics: two different user choices).  Said at every build: it is this build's fact, and the console is the run sequence
+    // (a process-wide warn-once flag was a mutable static, and it named "imposed symmetry" on free runs too; 2026-11-29).  An UNSET
+    // degree (<= 0) takes the calibrated Becke default.
     const int L = mp.angularDegree>0 ? mp.angularDegree : 29;   // 29 = qcMesh::BeckeXCParams' calibrated default (qcMesh XCPolicy, not imported here)
-    {
-        static bool warned=false;
-        if (!warned)
-        {
-            warned=true;
-            std::cout<<"[Becke grid] ⚠ imposed symmetry: the requested "
-                     <<(mp.angular==qcMesh::AngularKind::Lebedev ? "Lebedev" : "GaussLegendre")<<" angular rule"
-                     <<(mp.angularDegree>0 ? "" : " (degree unset -> the Becke default)")
-                     <<" is REPLACED by the site-adapted invariant rule of degree "<<L<<std::endl;
-        }
-    }
+    std::cout<<"[Becke grid] ⚠ "<<(why==qcMesh::MeshInvariance::ImposedSymmetry ? "imposed symmetry"
+                                     : "FREE run, symmetric numerics (xcMeshSymmetric; the density is not averaged)")
+             <<": the requested "<<(mp.angular==qcMesh::AngularKind::Lebedev ? "Lebedev" : "GaussLegendre")<<" angular rule"
+             <<(mp.angularDegree>0 ? "" : " (degree unset -> the Becke default)")
+             <<" is REPLACED by the site-adapted invariant rule of degree "<<L<<std::endl;
 
     std::vector<rvec3_t> F;                         // fractional atom sites
     for (const Site& a : cell.Sites()) F.push_back(cell.ToFractional(a.R));
@@ -577,7 +557,30 @@ qcMesh::Mesh MakeMesh(const UnitCell& cell, const qcMesh::MeshParams& mp, const 
         const rvec3_t& fr = F[af.repRaw[o]];
         std::vector<Matrix3D<double>> siteOps;
         for (const auto& op : ops) if (fixes(op, fr)) siteOps.push_back(cart(op.W));
-        qcMesh::Mesh aq = MakeInvariantAngularMesh(siteOps, L, bondDirs(fr));
+        qcMesh::Mesh aq = [&]
+        {
+            try {return MakeInvariantAngularMesh(siteOps, L, bondDirs(fr));}
+            catch (const std::runtime_error& e)
+            {
+                // The builder's failure, said for THIS site and THIS run's cause.  The commonest one measured (lane H's LiCoO2, 2026-11-29): a
+                // lattice that carries its group only to the digits a deck states.  The Cartesian site ops A W A^-1 are then orthogonal only
+                // to that, the orbit sums are not exactly invariant, and no positive rule meets the moments: even L=29 fails at 3.6e-9.
+                double orthErr=0.0;
+                for (const auto& R : siteOps)
+                {
+                    const Matrix3D<double> RtR=Transpose(R)*R;
+                    for (int i=1;i<=3;i++) for (int j=1;j<=3;j++) orthErr=std::max(orthErr, std::fabs(RtR(i,j)-(i==j ? 1.0 : 0.0)));
+                }
+                std::ostringstream os;
+                os<<"the site-adapted Becke mesh: atom "<<af.repRaw[o]<<" (site group of "<<siteOps.size()<<" ops) has no positive exact angular rule "
+                  <<"of degree "<<L<<"; its Cartesian ops are orthogonal to "<<std::scientific<<std::setprecision(1)<<orthErr<<" (max |R^T R - I|)";
+                if (orthErr>1e-12) os<<" -- the cell carries its symmetry group only to that, so state the lattice vectors to full precision";
+                os<<".  "<<(why==qcMesh::MeshInvariance::ImposedSymmetry ? "Or lower xcMesh.angularDegree, or run without imposeSymmetry."
+                                                                          : "Or build the plain mesh on this FREE run (solid.xcMeshSymmetric false), or lower xcMesh.angularDegree.")
+                  <<"  ("<<e.what()<<")";
+                throw std::runtime_error(os.str());
+            }
+        }();
         for (auto [mi, oi] : af.members[o])
         {
             assert(oi>=0 && "site-adapted Becke mesh: the imposed op set must be a group (edge op per partner)");
@@ -895,7 +898,7 @@ static qcMesh::FoldedMesh FoldOrbits(const UnitCell& cell, qcMesh::Mesh mesh, co
             std::move(sigmas), std::move(flags)};
 }
 
-qcMesh::Mesh MakeMesh(const Atom& atom, const qcMesh::MeshParams& mp, const std::vector<Symmetry::SymOp>& ops)
+qcMesh::Mesh MakeMesh(const Atom& atom, const qcMesh::MeshParams& mp, const std::vector<Symmetry::SymOp>& ops, qcMesh::MeshInvariance)   // radial-only: nothing replaced
 {
     if (mp.angular!=qcMesh::AngularKind::None)
         throw std::invalid_argument("MakeMesh(Atom, "+std::to_string(ops.size())+" ops): an angular mesh on an atom is not invariant under "
@@ -905,11 +908,11 @@ qcMesh::Mesh MakeMesh(const Atom& atom, const qcMesh::MeshParams& mp, const std:
 }
 qcMesh::FoldedMesh MakeFoldedMesh(const UnitCell& cell, const qcMesh::MeshParams& mp, const std::vector<Symmetry::SymOp>& ops)
 {
-    return FoldOrbits(cell, MakeMesh(cell, mp, ops), ops);
+    return FoldOrbits(cell, MakeMesh(cell, mp, ops, qcMesh::MeshInvariance::ImposedSymmetry), ops);   // folded: the run averages over the orbits
 }
 qcMesh::FoldedMesh MakeFoldedMesh(const Atom& atom, const qcMesh::MeshParams& mp, const std::vector<Symmetry::SymOp>& ops)
 {
-    return {std::make_shared<const qcMesh::Mesh>(MakeMesh(atom, mp, ops)), {}};   // one direction per shell: every orbit is one point
+    return {std::make_shared<const qcMesh::Mesh>(MakeMesh(atom, mp, ops, qcMesh::MeshInvariance::ImposedSymmetry)), {}};   // one direction per shell: every orbit is one point
 }
 
 // ---- The molecular point-group hooks (OOD-SOLID V-FOLD-NEUTRAL step 1; user ruling 2026-11-23, D1-D3 of lane H's design note) ----------
@@ -1226,7 +1229,7 @@ static qcMesh::Mesh InvariantMolecularMesh(const Molecule& mol, const qcMesh::Me
     const std::vector<int>&     Z =sites.Z;
     rvec3vec_t R(natom);
     for (size_t i=0; i<natom; i++) R[i]=Rv[i];
-    const double atomTol=kMolecularMeshGeometryTol;
+    const double atomTol=kMeshGeometryTol;
     {
         EuclideanIndex index(R, atomTol);
         for (size_t k=0; k<opsC.size(); k++)
@@ -1310,7 +1313,7 @@ static qcMesh::Mesh InvariantMolecularMesh(const Molecule& mol, const qcMesh::Me
     return m;
 }
 
-qcMesh::Mesh MakeMesh(const Molecule& mol, const qcMesh::MeshParams& mp, const std::vector<Symmetry::SymOp>& ops)
+qcMesh::Mesh MakeMesh(const Molecule& mol, const qcMesh::MeshParams& mp, const std::vector<Symmetry::SymOp>& ops, qcMesh::MeshInvariance)   // replaces no recipe: the one Lebedev set is rotated into the frame
 {
     return InvariantMolecularMesh(mol, mp, ops, nullptr);
 }
@@ -1336,7 +1339,7 @@ qcMesh::FoldedMesh MakeFoldedMesh(const Molecule& mol, const qcMesh::MeshParams&
                                    +" atoms -- not a mesh MakeMesh(Molecule, ops) built");
         rvec3vec_t R(natom);
         for (size_t i=0; i<natom; i++) R[i]=sites.R[i];
-        EuclideanIndex index(R, kMolecularMeshGeometryTol);
+        EuclideanIndex index(R, kMeshGeometryTol);
         for (const Symmetry::SymOp& op : opsC)
         {
             std::vector<size_t> img(natom);

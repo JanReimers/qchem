@@ -19,12 +19,8 @@
 // THE FLOATING ORIGIN.  In a polar group a rigid translation along the polar axis is a free Wyckoff parameter of every orbit, and a
 // zero mode of any periodic energy.  \c Dimension() counts it (it IS a free parameter); \c Project holds it fixed, so the optimizer
 // steps in Dimension() minus the polar-axis count.
-module;
-#include <cmath>
-#include <string>
-#include <vector>
-#include <stdexcept>
 export module qchem.WyckoffMap;
+import std.compat;
 export import qchem.GeometryOptimizer;                     // CoordinateMap, PESGeometry
 export import qchem.Symmetry.Lattice_3D.SpaceGroup;        // SpaceGroup, SymOp (the imposed group's {W|τ})
 import qchem.Blaze;                                        // eigen, rmat_t

@@ -7,14 +7,8 @@
 // Grad2/Nuclear/Overlap3C/Repulsion3C/Repulsion4C); it is NOT a RadialFunction and is never dispatched
 // on.  Each GaussianRF named kernel is the explicit contraction loop over primitive pairs/triples/quads
 // calling the matching PrimGaussian kernel -- no enum/switch, no dynamic_cast, no re-dispatch.
-module;
-#include <cmath>     // std::exp (GaussProduct's prefactor)
-#include <iosfwd>
-#include <string>
-#include <vector>
-#include <memory>
-
 export module qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.GaussianRF;
+import std.compat;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Polarization;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Internal.Hermite;   // Hermite1/2/3
 import qchem.BasisSet.Gaussian.Evaluators.Internal.MnD;                   // RNLM (Ω self-auxiliary)

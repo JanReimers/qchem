@@ -1,18 +1,6 @@
 // File: BasisSet.C  Polarized Gaussian basis set, for MO calculations.
-module;
-#include <cassert>
-#include <stdexcept>
-#include <complex>   // dcmplx operators (phase*chi in BlochPointValues); same as GPW's Evaluator.C
-#include <algorithm> //Need std::max
-#include <iostream>
-#include <fstream>
-#include <string>
-#include <memory>
-#include <vector>
-#include <functional>
-#include <exception>
-
 module qchem.BasisSet.Gaussian.PG_Cart;
+import std.compat;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.GaussianRF;
 import qchem.BasisSet.Gaussian.Point.Readers.Gaussian94;
 import qchem.BasisSet.Gaussian.Point.BasisFiles;   // the auto fit-basis files (path owned by BasisFiles)
@@ -375,8 +363,15 @@ Gaussian::LatticeCollocation::PointPullback Orbital_IBS::BlochPointPullbackFolde
 Gaussian::LatticeCollocation::PointPullback Orbital_IBS::BlochPointPullbackGGA(const rvec3vec_t& pts, const rvec_t& c, const rvec3vec_t& b,
                                               const chmat_t& D, const cellphase_t& phase, const UnitCell& A, const Structure* st) const
 {
+    return BlochPointPullbackGGAFolded(pts, c, b, {{&D,&phase}}, A, st);
+}
+// ... and its k-fold (lane S 2026-11-29): the body already sums its terms per (point, image), so the fold is the body's own loop.
+Gaussian::LatticeCollocation::PointPullback Orbital_IBS::BlochPointPullbackGGAFolded(const rvec3vec_t& pts, const rvec_t& c, const rvec3vec_t& b,
+                                              const std::vector<std::pair<const chmat_t*, const cellphase_t*>>& terms,
+                                              const UnitCell& A, const Structure* st) const
+{
     if (b.size()!=pts.size()) throw std::invalid_argument("BlochPointPullbackGGA: the gradient adjoints are "+std::to_string(b.size())+" for "+std::to_string(pts.size())+" points");
-    return BlochPointPullbackOn(pts, c, &b, {{&D,&phase}}, A, st);
+    return BlochPointPullbackOn(pts, c, &b, terms, A, st);
 }
 
 Gaussian::LatticeCollocation::PointPullback Orbital_IBS::BlochPointPullbackOn(const rvec3vec_t& pts, const rvec_t& c, const rvec3vec_t* bq,

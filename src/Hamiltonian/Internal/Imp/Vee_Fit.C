@@ -1,13 +1,6 @@
 // File: Vee_Fit.C  The two fitted Hartree terms, Dunlap and first-order, and the periodic response half.
-module;
-#include <cassert>
-#include <iomanip>
-#include <iostream>
-#include <memory>
-#include <stdexcept>
-#include <vector>
-
 module qchem.Hamiltonian.Internal.Terms;
+import std.compat;
 import qchem.Energy;
 import qchem.ChargeDensity.Factory;
 import qchem.ChargeDensity;

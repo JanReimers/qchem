@@ -1,8 +1,6 @@
 // File: Spin.C  The spin quantum number -- the innermost QN of the orbital-QN hierarchy.
-module;
-#include <vector>
-
 export module qchem.Symmetry.Spin;
+import std.compat;
 export import qchem.Types;
 
 export namespace qchem

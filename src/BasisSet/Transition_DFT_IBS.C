@@ -16,9 +16,8 @@
 //
 // NOTHING HERE IS FOLDED OR STAR-AVERAGED, whatever symmetry the run imposed: a perturbation breaks the group
 // (§3d finding 5).  That is by construction -- these are new code with no fold in them.
-module;
-#include <string>
 export module qchem.BasisSet.Transition_DFT_IBS;
+import std.compat;
 export import qchem.BasisSet.Orbital_DFT_IBS;   // Orbital_DFT_IBS, cFIT_CD_ABS / cFIT_SF_ABS, ΔGq_Map
 import qchem.Types;
 

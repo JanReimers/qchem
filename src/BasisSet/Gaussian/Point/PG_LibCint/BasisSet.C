@@ -10,11 +10,8 @@
 // `spherical` flag selects the evaluator's int*_sph mode (PG_LibCint serves both angular kinds from one
 // tree, unlike the M&D side); spherical is the independent HF oracle for PG_Spherical.  A DFT 3-centre fit
 // (a libcint EFit_IBS) is a later increment.
-module;
-#include <vector>
-#include <memory>
-#include <string>       // operator+(const char*, std::string): libstdc++ supplied it transitively, libc++ does not
 export module qchem.BasisSet.Gaussian.Point.PG_LibCint;
+import std.compat;
 export import qchem.BasisSet.BasisCache;   // a block's constructor takes its parent's cache (IntegralCacheOwnershipPlan S3a)
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Internal.Block;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.GaussianRF;

@@ -14,10 +14,8 @@
 // THE ADAPTER (user ruling 2026-11-09, decision 1).  A calculation is NOT a cost: a cost is the calculation PLUS a parameterisation
 // (a PES through a CoordinateMap, a Hamiltonian through exp(κ)).  So a client writes a small adapter class that holds both and
 // implements these faces; neither the calculation nor the minimizer knows the other.
-module;
-#include <optional>
-#include <string>
 export module qchem.Optimize.Cost;
+import std.compat;
 export import qchem.Types;      // rvec_t
 export import qchem.Outcome;
 

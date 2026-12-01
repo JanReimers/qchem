@@ -1,14 +1,8 @@
 // File: Imp/CompositeCD.C  Composite charge density: ONE set of irrep block densities over the full Irrep.
 module;
 #include <cassert>
-#include <stdexcept>
-#include <vector>
-#include <memory>
-#include <type_traits>
-#include <variant>
-#include <map>
-#include <string>
 module qchem.CompositeCD;
+import std.compat;
 import qchem.BasisSet.G_RasterStarField; // the raster as a field my group star-averages
 import qchem.Blaze;
 import qchem.ChargeDensity.Types;

@@ -18,17 +18,9 @@
 //    perturbation breaks the imposed group (§3d finding 5).  New code with no fold in it closes that by
 //    construction, and q = 0 goes through it too ("q = 0 is the special case", §5).
 module;
-#include <algorithm>   // std::max (the HF-path symmetry check)
-#include <cmath>
-#include <map>
-#include <memory>
-#include <sstream>
-#include <string>
-#include <stdexcept>
-#include <type_traits>
-#include <vector>
 #include "forward.H"   // TransitionDensityTests -- the FD-kernel oracle's friend (ruling D6)
 export module qchem.ChargeDensity.Internal.TransitionDensity;
+import std.compat;
 export import qchem.ChargeDensity.TransitionDensity;
 import qchem.ChargeDensity;
 import qchem.ChargeDensity.Factory;   // IrrepCD_Factory, RhoRoute

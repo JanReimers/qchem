@@ -9,6 +9,9 @@
 #include <cmath>
 #include <array>
 #include <algorithm>
+#include <chrono>
+#include <iostream>
+#include <iomanip>
 
 import qchem.SymmetrizeMesh;   // FoldMesh/Symmetrize/UnmatchedCounts/MakeInvariant/MakeInvariantAngularMesh
 import qchem.Lattice_3D;       // Lattice_3D::GetSpaceGroup + FCCUnitCell/UnitCell (the site-adapted Becke gate)
@@ -249,7 +252,7 @@ TEST(SiteAdaptedBeckeMesh, DiamondInvariantByConstruction)
     mp.radial=qcMesh::RadialKind::MHL; mp.nRadial=6; mp.mhl_m=2; mp.mhl_alpha=2.0;
     mp.angular=qcMesh::AngularKind::GaussLegendre; mp.angularDegree=5;
 
-    Mesh adapted = MakeMesh(cell, mp, ops);
+    Mesh adapted = MakeMesh(cell, mp, ops, qcMesh::MeshInvariance::ImposedSymmetry);
     ASSERT_GT(adapted.size(), 0u);
 
     // THE gate: every op maps every mesh point onto a mesh point -- zero unmatched (the T2
@@ -306,6 +309,202 @@ TEST(InvariantAngularMesh, ProductionL29Growth)
     // The asymptote claim: the production-L premium must be well under the coarse-L 4.8x
     // (240/50), in the ~2x class.
     EXPECT_LT(growth, 2.5);
+}
+
+// ★ LOW-ORDER SITE GROUPS AT A GGA DEGREE (OpenWork §3 "A GGA solid on a low-order site group HANGS at setup", 2026-11-29).  Lane H's
+// LiCoO2 PBE+U run sat 2h20 in setup inside this builder: a D3d (Co) and a C3v (O) site at L=53 have an NNLS pool of ~500+ orbits, and the
+// solver re-formed its whole Gram matrix at every active-set step.  The gate: both site groups build at L=53, positive and invariant, in
+// SECONDS.  The trigonal ops are about z, the bond lists a trigonally distorted octahedron (Co) and the three nearest Co of an O.
+static Matrix3D<double> Rz(double t)
+{
+    Matrix3D<double> R;
+    R(1,1)=std::cos(t); R(1,2)=-std::sin(t); R(1,3)=0;
+    R(2,1)=std::sin(t); R(2,2)= std::cos(t); R(2,3)=0;
+    R(3,1)=0;           R(3,2)=0;            R(3,3)=1;
+    return R;
+}
+static Matrix3D<double> Diag(double a, double b, double c)
+{
+    Matrix3D<double> R(0,0,0, 0,0,0, 0,0,0);
+    R(1,1)=a; R(2,2)=b; R(3,3)=c;
+    return R;
+}
+static std::vector<Matrix3D<double>> C3vOps()   // E, 2C3, 3 sigma_v (the xz mirror and its C3 images)
+{
+    std::vector<Matrix3D<double>> ops;
+    for (int k=0;k<3;k++) ops.push_back(Rz(2*M_PI*k/3));
+    for (int k=0;k<3;k++) ops.push_back(Rz(2*M_PI*k/3)*Diag(1,-1,1));
+    return ops;
+}
+static std::vector<Matrix3D<double>> D3dOps()   // D3 (E, 2C3, 3C2 perpendicular to z) x Ci
+{
+    std::vector<Matrix3D<double>> d3;
+    for (int k=0;k<3;k++) d3.push_back(Rz(2*M_PI*k/3));
+    for (int k=0;k<3;k++) d3.push_back(Rz(2*M_PI*k/3)*Diag(1,-1,-1));
+    std::vector<Matrix3D<double>> ops=d3;
+    for (const auto& R : d3) ops.push_back(R*Diag(-1,-1,-1));
+    return ops;
+}
+static rvec3_t Polar(double theta, double phi) {return rvec3_t(std::sin(theta)*std::cos(phi), std::sin(theta)*std::sin(phi), std::cos(theta));}
+
+static void ExpectLowOrderSiteGroupBuildsFast(const std::vector<Matrix3D<double>>& ops, const std::vector<rvec3_t>& bonds, const char* name)
+{
+    const int L=53;   // the GGA angular degree lane H's LiCoO2 run resolved
+    const auto t0=std::chrono::steady_clock::now();
+    Mesh q=MakeInvariantAngularMesh(ops, L, bonds);
+    const double seconds=std::chrono::duration<double>(std::chrono::steady_clock::now()-t0).count();
+    std::cout<<"[MEASURE] "<<name<<" ("<<ops.size()<<" ops) L="<<L<<": "<<q.size()<<" directions in "<<seconds<<" s"<<std::endl;
+    ASSERT_GT(q.size(), 0u);
+    double wsum=0;
+    for (size_t i=0;i<q.size();++i) {EXPECT_GT(q.Weights()[i], 0.0); wsum+=q.Weights()[i];}
+    EXPECT_NEAR(wsum, 4.0*M_PI, 1e-8);
+    for (const auto& R : ops)   // invariant by construction
+        for (size_t i=0;i<q.size();++i)
+        {
+            const rvec3_t im=R*q.Points()[i];
+            bool found=false;
+            for (size_t j=0;j<q.size() && !found;++j)
+            {
+                const rvec3_t d=q.Points()[j]-im;
+                found = d*d < 1e-16;
+            }
+            ASSERT_TRUE(found) << name << ": point " << i << " has no image";
+        }
+    // Exactness at the degree it was built for: the sphere moments of a few high-degree monomials (the full sweep is the expensive part).
+    for (auto [a,b,c] : std::vector<std::array<int,3>>{{L-1,1,0},{0,0,L-1},{20,16,16},{2,24,26},{52,0,0}})
+    {
+        double Q=0;
+        for (size_t i=0;i<q.size();++i)
+        {
+            const rvec3_t& p=q.Points()[i];
+            Q+=q.Weights()[i]*std::pow(p.x,a)*std::pow(p.y,b)*std::pow(p.z,c);
+        }
+        EXPECT_NEAR(Q, MonomialIntegral(a,b,c), 1e-8) << name << " monomial ("<<a<<","<<b<<","<<c<<")";
+    }
+    EXPECT_LT(seconds, 20.0) << name << ": the site-adapted angular set must build in seconds (it took 2h20 in setup, 2026-11-29)";
+}
+
+TEST(InvariantAngularMesh, D3dSiteAtTheGGADegreeBuildsInSeconds)
+{
+    std::vector<rvec3_t> oct;   // CoO6: a trigonally squashed octahedron, three bonds up (in the sigma_d planes) and their inversion partners
+    for (int k=0;k<3;k++) {const rvec3_t u=Polar(0.97, 2*M_PI*k/3+M_PI/2); oct.push_back(u); oct.push_back(u*-1.0);}
+    ExpectLowOrderSiteGroupBuildsFast(D3dOps(), oct, "D3d");
+}
+TEST(InvariantAngularMesh, C3vSiteAtTheGGADegreeBuildsInSeconds)
+{
+    std::vector<rvec3_t> co3;   // O's three nearest Co, below the plane
+    for (int k=0;k<3;k++) co3.push_back(Polar(2.2, 2*M_PI*k/3));
+    ExpectLowOrderSiteGroupBuildsFast(C3vOps(), co3, "C3v");
+}
+
+// The production path on the structure that hung (lane H's LiCoO2 R3m, the deck's cell): the whole site-adapted Becke mesh at the GGA
+// degree, its three site classes (Li and Co on D3d, O on C3v) under the detected group.  A small radial count: the cost is the angular sets.
+TEST(SiteAdaptedBeckeMesh, LiCoO2AtTheGGADegreeBuildsInSeconds)
+{
+    // The deck's lattice vectors (bohr) are R-3m to 8 digits only; here they are made EXACTLY trigonal (same radius and height, angles
+    // 120 degrees apart), so the cell's Cartesian ops are orthogonal to roundoff.  The 8-digit cell is the next test's.
+    Matrix3D<double> A;   // columns are the lattice vectors
+    const double rho=3.06886242, h=8.83585468;
+    for (int i=0;i<3;i++)
+    {
+        const double phi=M_PI/2+2*M_PI*i/3;   // 90, 210, 330 degrees: the deck's (0, 3.069, h) and its C3 images
+        A(1,i+1)=rho*std::cos(phi); A(2,i+1)=rho*std::sin(phi); A(3,i+1)=h;
+    }
+    UnitCell cell(A);
+    cell.AddAtom(27, {0.5,0.5,0.5});
+    cell.AddAtom(3,  {0.0,0.0,0.0});
+    cell.AddAtom(8,  {0.2396,0.2396,0.2396});
+    cell.AddAtom(8,  {0.7604,0.7604,0.7604});
+    Lattice_3D lat(cell, ivec3_t(1,1,1));
+    std::vector<SL::SymOp> ops;
+    for (const auto& op : lat.GetSpaceGroup().DirectOps()) ops.push_back({op.W, op.tau});
+    ASSERT_EQ(ops.size(), 12u) << "R-3m";
+    const auto t0=std::chrono::steady_clock::now();
+    const Mesh m=MakeMesh(cell, qcMesh::BeckeXCParams(10, 2.0, 53), ops, qcMesh::MeshInvariance::FreeSymmetricNumerics);
+    const double seconds=std::chrono::duration<double>(std::chrono::steady_clock::now()-t0).count();
+    std::cout<<"[MEASURE] LiCoO2 R-3m Becke mesh, L=53, nR=10: "<<m.size()<<" points in "<<seconds<<" s"<<std::endl;
+    EXPECT_EQ(m.NSites(), 4u);
+    EXPECT_LT(seconds, 60.0) << "the mesh lane H's run sat 2h20 on (2026-11-29)";
+}
+
+// ...and the cell as the DECK states it: R-3m to 8 digits (2.65771281 / 1.53443121 is sqrt 3 to 4e-9), so its Cartesian site ops are
+// orthogonal only to 3.6e-9 and no positive exact rule exists at any production degree (measured 2026-11-29: L = 29, 35, 41, 47, 53 all
+// fail).  It used to sit in the NNLS for hours; now it fails in seconds, naming the precision and this run's way out (a FREE run).
+TEST(SiteAdaptedBeckeMesh, ALatticeExactOnlyToItsStatedDigitsFailsFastAndSaysWhy)
+{
+    Matrix3D<double> A;
+    const double v[3][3]={{2.65771281,-1.53443121,8.83585468},{0.0,3.06886242,8.83585468},{-2.65771281,-1.53443121,8.83585468}};
+    for (int i=0;i<3;i++) for (int j=0;j<3;j++) A(j+1,i+1)=v[i][j];
+    UnitCell cell(A);
+    cell.AddAtom(27, {0.5,0.5,0.5}); cell.AddAtom(3, {0.0,0.0,0.0}); cell.AddAtom(8, {0.2396,0.2396,0.2396}); cell.AddAtom(8, {0.7604,0.7604,0.7604});
+    Lattice_3D lat(cell, ivec3_t(1,1,1));
+    std::vector<SL::SymOp> ops;
+    for (const auto& op : lat.GetSpaceGroup().DirectOps()) ops.push_back({op.W, op.tau});
+    ASSERT_EQ(ops.size(), 12u) << "detected R-3m at the detector's tolerance";
+    const auto t0=std::chrono::steady_clock::now();
+    std::string msg;
+    try {(void)MakeMesh(cell, qcMesh::BeckeXCParams(6, 2.0, 29), ops, qcMesh::MeshInvariance::FreeSymmetricNumerics);}
+    catch (const std::runtime_error& e) {msg=e.what();}
+    const double seconds=std::chrono::duration<double>(std::chrono::steady_clock::now()-t0).count();
+    ASSERT_FALSE(msg.empty()) << "no exact rule exists for ops orthogonal only to 3.6e-9";
+    EXPECT_NE(msg.find("full precision"), std::string::npos) << msg;
+    EXPECT_NE(msg.find("xcMeshSymmetric false"), std::string::npos) << "a FREE run's way out: " << msg;
+    EXPECT_EQ(msg.find("imposeSymmetry"), std::string::npos) << "a free run is told nothing about imposition: " << msg;
+    EXPECT_LT(seconds, 30.0);
+}
+
+// THE PRODUCTION RULES DID NOT MOVE when the NNLS stopped re-forming its Gram (2026-11-29): Si's T_d and NaF's O_h site sets at the
+// calibrated degree 29, each with its own bond list, against fingerprints taken from the re-forming solver.  The SUPPORT (the direction
+// count) must be the same.  The weights are fixed by the solve only to its moment residual (sup norm < 1e-9), and the updated factor carries
+// a fixed ridge where the re-forming one grew with the passive set: measured 1.0e-12 relative on both fingerprints (2026-11-29).  The gate,
+// 1e-10 relative, sits two decades above that and below the solve's own tolerance; a changed support moves the kink moment by ~1e-5.  The fingerprints are moments no rule of
+// degree 29 integrates exactly (a sharp exponential, a kink): every exact rule agrees on the polynomials, only the rule itself fixes these.
+static std::array<double,2> Fingerprint(const Mesh& q)   // two moments far beyond degree 29: a sharp exponential, and |x| (a kink)
+{
+    std::array<double,2> f{0,0};
+    for (size_t i=0;i<q.size();++i)
+    {
+        const rvec3_t& p=q.Points()[i];
+        f[0]+=q.Weights()[i]*std::exp(10.0*(0.6*p.x+0.3*p.y+0.74*p.z));
+        f[1]+=q.Weights()[i]*std::fabs(p.x+0.2*p.y);
+    }
+    return f;
+}
+static std::vector<Matrix3D<double>> TdOps()   // the 24 ops of O_h that keep a tetrahedron
+{
+    std::vector<Matrix3D<double>> td;
+    for (const auto& R : OhOps())   // T_d = the O_h ops that map the tetrahedron (1,1,1),(1,-1,-1),(-1,1,-1),(-1,-1,1) onto itself
+    {
+        const rvec3_t v[4]={{1,1,1},{1,-1,-1},{-1,1,-1},{-1,-1,1}};
+        bool keeps=true;
+        for (const auto& a : v)
+        {
+            const rvec3_t im=R*a;
+            bool hit=false;
+            for (const auto& b : v) {const rvec3_t d=im-b; if (d*d<1e-12) hit=true;}
+            keeps = keeps && hit;
+        }
+        if (keeps) td.push_back(R);
+    }
+    return td;
+}
+TEST(InvariantAngularMesh, ProductionRulesMatchTheReformingSolver)
+{
+    std::vector<rvec3_t> tet, oct;
+    for (const rvec3_t& v : {rvec3_t(1,1,1),rvec3_t(1,-1,-1),rvec3_t(-1,1,-1),rvec3_t(-1,-1,1)}) tet.push_back(v*(1.0/std::sqrt(3.0)));
+    for (int a=0;a<3;a++) for (double sg : {1.0,-1.0}) {rvec3_t u(0,0,0); (a==0 ? u.x : a==1 ? u.y : u.z)=sg; oct.push_back(u);}
+    const auto td=TdOps();
+    ASSERT_EQ(td.size(), 24u);
+    struct Case {const char* name; std::vector<Matrix3D<double>> ops; std::vector<rvec3_t> bonds; size_t n; std::array<double,2> fp;};
+    for (const Case& c : {Case{"Si T_d", td, tet, 886, {13690.893803769164, 6.4066789649306699}},
+                         Case{"NaF O_h", OhOps(), oct, 788, {13690.893803776458, 6.4062787532025336}}})
+    {
+        const Mesh q=MakeInvariantAngularMesh(c.ops, 29, c.bonds);
+        const auto f=Fingerprint(q);
+        std::cout<<std::setprecision(17)<<"[FINGERPRINT] "<<c.name<<" L=29: "<<q.size()<<" directions, fingerprints "<<f[0]<<" "<<f[1]<<std::endl;
+        EXPECT_EQ(q.size(), c.n) << c.name;
+        for (int i=0;i<2;i++) EXPECT_NEAR(f[i], c.fp[i], 1e-10*std::fabs(c.fp[i])) << c.name << " fingerprint " << i;
+    }
 }
 
 // ★ THE FOLD MUST NOT DEPEND ON THE INDEX THAT COMPUTES IT (2026-09-06).
@@ -399,7 +598,7 @@ TEST(SiteAdaptedBeckeMesh, ProductionAngularRecipeInvariantAfterTailDrop)
     mp.radial=qcMesh::RadialKind::MHL; mp.nRadial=15; mp.mhl_m=2; mp.mhl_alpha=2.0;
     mp.angular=qcMesh::AngularKind::GaussLegendre; mp.angularDegree=29;
 
-    Mesh adapted = MakeMesh(cell, mp, ops);
+    Mesh adapted = MakeMesh(cell, mp, ops, qcMesh::MeshInvariance::ImposedSymmetry);
     ASSERT_GT(adapted.size(), 10000u);
     for (int bad : UnmatchedCounts(adapted, sg)) EXPECT_EQ(bad, 0);
 }
@@ -523,7 +722,7 @@ TEST(InvariantAngularMesh, SupercellBeckeGridIsThePrimitiveGridReplicated)
         const SL::SpaceGroup& sg = lat.GetSpaceGroup();
         std::vector<SL::SymOp> ops;
         for (const auto& op : sg.DirectOps()) ops.push_back({op.W, op.tau});
-        return std::make_pair(MakeMesh(cell, qcMesh::BeckeXCParams(10, 2.0, 11), ops), ops.size());
+        return std::make_pair(MakeMesh(cell, qcMesh::BeckeXCParams(10, 2.0, 11), ops, qcMesh::MeshInvariance::ImposedSymmetry), ops.size());
     };
 
     FCCUnitCell prim(10.26);

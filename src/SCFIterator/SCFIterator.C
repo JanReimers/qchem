@@ -1,16 +1,8 @@
 // File: SCFIterator/SCFIterator.C  Interface for an object that manages SCF convergence.
 module;
 #include <cassert>   // AdoptMOMReference's OrbitalView cross-cast guard
-#include <deque>
-#include <memory>
-#include <functional>
-#include <string>
-#include <iosfwd>
-#include <utility>
-#include <vector>
-#include <optional>
-#include <string_view>
 export module qchem.SCFIterator;
+import std.compat;
 import qchem.SCFIterator.Types;
 import qchem.ElectronConfiguration;
 export import qchem.SCFAccelerator;
@@ -62,6 +54,21 @@ struct IterationCell
     double                value;           //!< the number plotted -- NaN when the cell has none (a "----", a blank cfg)
     std::string           text;            //!< the cell exactly as the console prints it, padding stripped (flags, tags kept)
     Scale                 scale = Scale::Linear;
+    //! One of the SCF's CONVERGENCE GATES ([F,D], Δρ, ΔE/E, a stated Δ[F,D], the virial where it holds), whether or not the run
+    //! turned it on: an absent \c tolerance on a gate cell is that gate OFF.  A run gated on the energy alone shows its [F,D]
+    //! cell as a gate with no threshold -- what a front end needs to say "converged on energy only" (lane G, 2026-11-30).
+    bool                  gate = false;
+};
+
+//! \brief ONE GATE AT ONE ITERATION, read off a row's gate cells (\c IterationRow::Gates): the one formatter both the console's
+//! "the last iterate" text and the run report's \c result.gates are written from.
+struct GateReading
+{
+    std::string           title;       //!< the column's title ("[F,D]", "Δρ", "ΔE/E", ...)
+    std::optional<double> threshold;   //!< the gate; absent = this gate is OFF for the run
+    double                last;        //!< |value| at this iteration; NaN when the cell has none
+    //! |value| < threshold, the iterator's own test; absent when the gate is off or the cell has no number.
+    std::optional<bool>   met;
 };
 
 //! \brief ONE SCF ITERATION AS THE TRACE SHOWS IT (2026-10-31, OpenWork "The SCF iteration row has two homes"): the cells of
@@ -88,6 +95,9 @@ struct IterationRow
     //! Δρ 3.01e-05 < 1.00e-04 (met)" -- what a run that stopped on this row still lacked, in the console's own titles (a
     //! facade's failure message reads it).  "no gated column" when the layout gates nothing.
     std::string GatesText() const;
+    //! Every GATE cell of this row (\c IterationCell::gate), off ones included, in display order -- what \c GatesText prints
+    //! (the ones that are on) and what a facade files as the run report's \c result.gates.
+    std::vector<GateReading> Gates() const;
 };
 
 //! Everything one SCF step exposes to the per-system iteration display (doc/GPWPlan1.md item 2).  The base
@@ -148,6 +158,7 @@ struct ColumnData
     //! is a "----".  Beside the text writer, so the number cannot come from a parallel path either.
     std::function<double(const IterationTrace&)> number;
     IterationCell::Scale scale = IterationCell::Scale::Linear;   //!< Log for a convergence measure
+    bool gate = false;   //!< a convergence gate's column, on or off (\c IterationCell::gate)
 };
 
 // Templated on the matrix element type T (rX/cX); SCFIterator is the <double> alias (atoms/

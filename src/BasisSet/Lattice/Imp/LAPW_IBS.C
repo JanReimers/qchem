@@ -13,15 +13,10 @@
 // value and slope, columns are u and udot.  Phi at r=Rmt is the boundary matrix that solves the matching;
 // the radial integral blocks are Simpson integrals of outer products of its value/slope rows.
 module;
-#include <memory>
 #include <cassert>
-#include <complex>
-#include <cmath>
-#include <iostream>
-#include <string>
-#include <vector>
 
 module qchem.BasisSet.Lattice.LAPW_IBS;
+import std.compat;
 import qchem.Symmetry.Factory;   // BlochFactory
 import qchem.SpecialFunctions;   // SphericalBessel, SphericalBessel1, SphericalBesselPrime, LegendreP
 import qchem.BasisSet.PlaneWave.Internal.GVectors;   // BuildGs

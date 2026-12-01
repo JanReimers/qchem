@@ -1,11 +1,6 @@
 // File: Common/Imp/Environment.C  See the interface.
-module;
-#include <cstdlib>
-#include <iostream>
-#include <mutex>
-#include <vector>
-#include <string>
 module qchem.Environment;
+import std.compat;
 
 namespace qchem
 {

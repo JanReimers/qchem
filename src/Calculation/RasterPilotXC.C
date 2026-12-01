@@ -12,9 +12,8 @@
 // mno_cf4_pilot.log`), the rigorous e^-x shape before that (it under-asks every round on its own).  A round in which L0 MOVED and the
 // error did not fall REFUTES the arm: raising L0 does not answer this error, and the term is STALLED (lane B's selector A climbs to a Becke
 // mesh on it).  A round in which L0 did not move (FFT rounding) refutes nothing.  A policy (the pilot's), so it lives in the policy layer.
-module;
-#include <optional>
 export module qchem.RasterPilotXC;
+import std.compat;
 
 export namespace qchem
 {

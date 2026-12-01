@@ -6,11 +6,8 @@
 // projector, the electron count, the restart fingerprint -- must agree with it.  A value handed to all of them guarantees that; each
 // consumer re-reading gth_potentials.json on its own does not.  This module is the one reader of the choice (data:
 // Data/pseudopotentials.json); the potentials themselves stay GetGTH's business.
-module;
-#include <string>
-#include <utility>
-#include <vector>
 export module qchem.Pseudopotential.Set;
+import std.compat;
 
 import qchem.Structure;   // Structure -- the atoms a run's vocabulary is read off
 

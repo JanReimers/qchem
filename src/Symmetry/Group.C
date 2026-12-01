@@ -11,12 +11,8 @@
 // Spaces: a group acts on r, on spin, or jointly on both (magnetic).  A magnetic (Shubnikov) group is NOT a product of an r group
 // and a spin group: the SPACES factor (r ⊗ spin) and every element is a pair (g, σ), but the group is a SUBGROUP of G_r × G_spin,
 // and the moment pattern selects which pairs survive (note §2.4, user 2026-11-19).  Its elements are ops carrying σ.
-module;
-#include <memory>
-#include <optional>
-#include <string>
-#include <vector>
 export module qchem.Symmetry.Group;
+import std.compat;
 export import qchem.Symmetry.SymOp;               // SymOp {W|tau, sigma}, read here in the CARTESIAN frame
 import qchem.Symmetry.Lattice_3D.SpaceGroup;
 import qchem.Symmetry.Molecule.PointGroup;

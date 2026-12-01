@@ -7,12 +7,8 @@
 //
 // A DECORATOR OF THE δ BASIS, as MultipoleFit_IBS is: the same functions, the same forward and adjoint, plus the integrals.  The δ
 // basis itself stays operator-free because the XC quadrature uses the same point set and needs no 1/r12.
-module;
-#include <memory>
-#include <ostream>
-#include <stdexcept>
-#include <string>
 export module qchem.BasisSet.CoulombDeltaFit_IBS;
+import std.compat;
 export import qchem.BasisSet.BasisCache;   // a block's constructor takes its parent's cache (IntegralCacheOwnershipPlan S3a)
 export import qchem.BasisSet.Orbital_DFT_IBS;
 export import qchem.Mesh.CoulombOperator;

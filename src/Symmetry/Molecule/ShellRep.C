@@ -5,9 +5,8 @@
 //! are Cartesian monomials (\c CartesianShellRep) or real solid harmonics (\c SphericalShellRep); the
 //! whole-basis rep-builder (\c BuildOperationRep) depends only on THIS interface, so it neither branches on
 //! angular kind nor imports the concretes.
-module;
-#include <vector>
 export module qchem.Symmetry.Molecule.ShellRep;
+import std.compat;
 export import qchem.Types;       // rmat_t, rmat3d_t (the fixed 3x3 operation matrix)
 import qchem.Math.Angular;       // Math::Monomial (the Monomials() soft capability)
 

@@ -11,12 +11,8 @@
 //
 // A NON-CONVERGED SOLVE IS AN OUTCOME, NEVER A NUMBER (§7 trap 3): every channel's residual is reported, and a
 // solve that stops above tolerance fails the whole response with the residual it reached.
-module;
-#include <iosfwd>
-#include <memory>
-#include <string>
-#include <vector>
 export module qchem.Response.Solver;
+import std.compat;
 export import qchem.Response.Probe;
 export import qchem.Response.OrbitalFrame;
 export import qchem.LASolver.Krylov;

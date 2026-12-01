@@ -1,15 +1,6 @@
 // File: Response/Imp/Probe.C  The amplitude probe and the channel response matrix.
-module;
-#include <complex>
-#include <iomanip>
-#include <iostream>
-#include <limits>
-#include <memory>
-#include <sstream>
-#include <stdexcept>
-#include <string>
-#include <vector>
 module qchem.Response.Probe;
+import std.compat;
 import qchem.Blaze;
 import qchem.Reporting;   // FormatGuard
 

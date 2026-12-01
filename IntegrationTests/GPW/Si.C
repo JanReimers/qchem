@@ -1949,3 +1949,86 @@ TEST(GPW_Si, Γ_Becke_PBE_CP2K_Long)
     EXPECT_NEAR(R->TotalCharge(), 8.0, 1e-6);
     EXPECT_NEAR(R->Energy(), -7.068464765, 2e-5) << "PBE on the mesh the run sized from eps vs CP2K's converged raster";
 }
+
+// THE RE-CONVERGED PBE FORCE AND STRESS (the PBE row's "re-converged solid force/stress gate", lane S 2026-11-29): one SolidSession point,
+// SCF converged, forces and stress requested, against CP2K on the same model.  The fixed-D gates (UTCalculation HamiltonianForces
+// ...PBEForceAndVirialAtFixedD...) prove each term is its own energy's derivative; this proves the whole converged answer is the same
+// number another code gets.  The cell is the fixed-D gate's: Si_diamond (a 10.26) strained by its shear D, the second atom moved to
+// (0.27, 0.24, 0.26), so both the forces and the off-diagonal stress are nonzero.  Γ, SIPP_SR, GTH-PBE q4 (gth-pbe-valence), the XC
+// mesh UNSTATED (the GGA route picks Becke and the pilot sizes it from eps).  The oracle: `~/Code/cp2k-runs/Si/si_pbe_dist_c{400,800}`
+// (si_gga_pbe.inp, the energy gate's deck, with this cell, ENERGY_FORCE, STRESS_TENSOR ANALYTICAL, EPS_SCF 1e-8): 400 -> 800 Ry moves a
+// force by <= 6e-8 Ha/bohr and the stress by <= 1.4e2 bar (5e-7 Ha/bohr^3), the energy by 2.5e-9 Ha.  The 800 Ry numbers below.
+TEST(GPW_Si, Γ_Becke_PBE_ForcesAndStressAreCP2Ks_Long)
+{
+    using namespace qchem;
+    const Material si=Materials::Get("Si_diamond");
+    const Matrix3D<double> D(1.01,0.02,-0.01,  0.02,0.99,0.015,  -0.01,0.015,1.0);   // the fixed-D gate's shear and distortion
+    UnitCell cell(D*si.cell->GetCellMatrix());
+    cell.AddAtom(14, rvec3_t(0.0,0.0,0.0));
+    cell.AddAtom(14, rvec3_t(0.27,0.24,0.26));
+    RunOptions o=OptionsFor(si, "Si Gamma Becke PBE forces");
+    o.solid.densityEcut=20.0;   // the energy gate's
+    o.model=Hamiltonian::Model::PBE; o.pp=std::string("gth-pbe-valence");
+    o.imposeSymmetry=false; o.solid.xcMeshSymmetric=false;   // a SolidSession point: the plain atom-centred mesh
+    SCFParams par=TightGates(60); par.MinΔρPerElectron=1e-7;
+    o.scf=par;
+    SolidSession pes(SolidSetup::Resolve(Lattice_3D(cell, ivec3_t(1,1,1)), {.data=BasisSetData::SIPP_SR}, o), {SCFStage{par, o.accelerator}});
+    const PESGeometry ref=pes.Reference();
+    auto P=pes.ConvergeAt(ref.cell, ref.R, PESRequest{.forces=true, .stress=true});
+    ASSERT_TRUE(P) << P.Error().details;
+    std::cout<<std::setprecision(10)<<"[Si PBE forces] E "<<P->energy<<"  (CP2K 800 Ry -7.063401042)"<<std::endl;
+    const OracleForcesAndStress cp2k{
+        .F={rvec3_t(1.81011476e-02, 3.91652445e-02, 4.54749115e-02), rvec3_t(-1.81011369e-02, -3.91652457e-02, -4.54748988e-02)},
+        .Pbar=Matrix3D<double>( 5.79890572023e+05, -5.86144287817e+04, -9.21679054183e+04,
+                               -5.86144287817e+04,  5.32732733836e+05, -1.63744261286e+04,
+                               -9.21679054183e+04, -1.63744261286e+04,  5.67657601677e+05)};
+    // MEASURED 2026-11-29 (4 threads, 143 s): forces within 6.2e-6 Ha/bohr of CP2K's (|F| 6.3e-2), the stress within 8.5e-8 Ha/bohr^3
+    // (25 bar of 5.6e5), E 1.6e-7 Ha.  The gates are twice what the run's eps (1e-5 Ha) promises: 2 eps per bohr for a force, and 2 eps / Omega
+    // for the stress (sigma = (1/Omega) dE/d(strain), Omega 75 bohr^3: eps under a unit strain is 1.3e-7 Ha/bohr^3).
+    EXPECT_EQ(ForceAndStressMisfit(*P, cp2k, 2e-5, 3e-7, "Si PBE"), "");
+    EXPECT_NEAR(P->energy, -7.063401042, 2e-5);
+}
+
+// CLAIM (selector A, user ruling 2026-11-25 relayed: "I agree for 1. uniform first for LDA energy runs"; trigger re-ruled 2026-11-26): an ENERGY
+// run with its XC mesh unstated tries the uniform route first, and when the uniform XC term is over eps with no uniform knob left (lane A's
+// L0 demand refuted: L0 rose and the error did not fall, or the pilot's own end over eps; qchem.XCRoutePolicy) the pilot switches to the
+// Becke mesh, says so in a SolidXCRouteSwitched row naming the reading, the target and the rasters, and climbs it to the energy a Becke run
+// reaches.  Moved here from NaF 2026-11-28: under lane A's L0 demand NaF settles on uniform (GPW_NaF.Γ_Imp_EnergyRunSettlesOnUniform_Long).
+// MEASURED 2026-11-28 on main 8b37c715f + selector A (`~/Code/qchem6-runs/anchors/selA/si5_A.r2.log`): the uniform XC reads 4.3e-6 at L0 x 6
+// in round 0, then 3.2e-4 at x 7.6 once the density raster rises (x 7.445): refuted, the switch fires at round 1, and the climb settles on
+// Becke (80, L41 GL), the stated-Becke twin's mesh, at its energy to 1e-10 (si5_Bk.r2.log); 291 s against the twin's 300 s, 4 threads.
+//! Si k222 (this deck) on the Becke route at eps 1e-5, its kind stated alone: the energy the switched run must reach (si5_Bk.r2.log, 2026-11-28).
+constexpr double kSiBeckeE_eps1e5=-7.7784712735;
+TEST(GPW_Si, k222_Imp_EnergyRunSwitchesToBeckeWhenUniformStalls_Long)
+{
+    namespace fs=std::filesystem;
+    const nlohmann::json deck={
+        {"structure","Si_diamond"}, {"kmesh",{2,2,2}}, {"basis",{{"data","SIPP_SR"}}}, {"imposeSymmetry",true}, {"accuracy",1e-5},   // NO xc mesh
+        {"scf",{{"NMaxIter",100},{"minDeltaRhoPerElectron",1e-7},{"minFD",1e-7},{"minDeltaE","off"},{"minDeltaFD","off"},{"minVirial","off"}}}};
+    qchem::deck::RunSpec spec; qchem::deck::FromJson(deck, spec);
+    const fs::path dir=fs::temp_directory_path()/("qchem_it_si_xc_switch_"+std::to_string(::getpid()));
+    fs::remove_all(dir);
+    qchem::deck::Provenance pv; pv.codeVersion="it";
+    const auto out=qchem::deck::Run(spec, pv, dir);
+    fs::remove_all(dir);
+    ASSERT_TRUE(out.converged) << out.summary;
+    ASSERT_TRUE(out.energy);
+    auto named=[](const std::string& n)
+    {
+        std::vector<qchem::report::json> r;
+        for (const auto& x : XCMeshRows("Si_diamond", n)) if (x["name"]==n) r.push_back(x);
+        return r;
+    };
+    const auto route=named("SolidXCRoute"), switched=named("SolidXCRouteSwitched"), mesh=named("SolidXCMeshSettled");
+    ASSERT_EQ(route.size(), 1u) << "the setup files its XC route once";
+    EXPECT_NE(route[0]["decided"].get<std::string>().find("uniform XC route"), std::string::npos) << route[0].dump();
+    ASSERT_EQ(switched.size(), 1u) << "the pilot switches once";
+    const std::string why=switched[0]["reason"];
+    const bool noKnobLeft = why.find("raising L0")!=std::string::npos || why.find("NOT SETTLED on the uniform route")!=std::string::npos;
+    EXPECT_TRUE(noKnobLeft) << "the demand stalled, or the pilot's end over eps: " << why;
+    EXPECT_NE(why.find("against the target 2.000e-05 Ha"), std::string::npos) << "the reading against the target: " << why;
+    EXPECT_NE(why.find("rasters "), std::string::npos) << "the rasters at both rounds: " << why;
+    ASSERT_EQ(mesh.size(), 1u) << "the climbed Becke mesh then settles";
+    EXPECT_NE(mesh[0]["decided"].get<std::string>().find("after the uniform route"), std::string::npos) << mesh[0].dump();
+    EXPECT_NEAR(*out.energy, kSiBeckeE_eps1e5, 2e-5) << "the energy a Becke run reaches at this eps (target eps x 2 atoms)";
+}

@@ -10,10 +10,8 @@
 // P contractions on the same exponents, which is the same function space exactly.
 //
 // The input is UNTRUSTED TEXT (a network download): it is parsed as data, never executed, and nothing in it chooses a path.
-module;
-#include <string>
-#include <vector>
 export module qchem.BasisSet.Gaussian.Point.Readers.Gaussian94Import;
+import std.compat;
 export import qchem.Outcome;
 
 export namespace qchem::BasisSet::Gaussian

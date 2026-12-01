@@ -1,27 +1,11 @@
 // File: Calculation/Imp/Deck.C  See the interface.
 module;
-#include <cmath>
 #include <cstdio>
-#include <iostream>
-#include <memory>
-#include <optional>
-#include <vector>
-#include <cstdlib>
 #include <fcntl.h>
 #include <unistd.h>
-#include <filesystem>
-#include <fstream>
-#include <iterator>
-#include <iomanip>
-#include <functional>
-#include <initializer_list>
-#include <set>
-#include <sstream>
-#include <stdexcept>
-#include <string>
-#include <utility>
 #include <nlohmann/json.hpp>
 module qchem.Deck;
+import std.compat;
 
 import qchem.BasisSet.Lattice.BasisSet;    // CellImages, GPWTolerances
 import qchem.Hamiltonian.Factory;           // VxcFit, HubbardManifold
@@ -510,10 +494,12 @@ json ToJson(const RunOptions& o)
     return {{"Nelec",o.Nelec},{"charge",o.charge},{"multiplicity",o.multiplicity},{"spin",NameOf(o.spin,kSpin)},
             {"pp",o.pp.value_or("gth-lda-valence")},{"species",species},{"model",Hamiltonian::Name(o.model.value_or(Hamiltonian::Model::LDA))},
             {"seed",NameOf(o.seed,kSeed)},{"ortho",NameOf(o.ortho.value_or(qchem::Cholesky),kOrtho)},{"orthoTol",o.orthoTol},
-            {"imposeSymmetry",o.imposeSymmetry},{"spins",o.spins},{"accelerator",NameOf(o.accelerator,kAcc)},
+            {"imposeSymmetry",o.imposeSymmetry},{"symmetryTol",o.symmetryTol},{"snapToSymmetry",o.snapToSymmetry},
+            {"spins",o.spins},{"accelerator",NameOf(o.accelerator,kAcc)},
             {"label",o.label},{"saveStateTo",o.saveStateTo},
             {"accuracy",o.accuracy.eps},
-            {"xc",{{"fit",NameOf(o.vxcFit,kVxc)},{"rho",NameOf(o.xcRho,kRho)},{"mesh",ToJson(o.xcMesh.value_or(qcMesh::XCMeshDefault()))}}},
+            {"xc",{{"fit",NameOf(o.vxcFit,kVxc)},{"rho",NameOf(o.xcRho,kRho)},
+                   {"mesh",o.xcMeshKindOnly ? json{{"cellKind","Becke"}} : ToJson(o.xcMesh.value_or(qcMesh::XCMeshDefault()))}}},   // the kind alone round-trips as the kind alone
             {"solid",solid}};
 }
 
@@ -730,7 +716,7 @@ void ReadRunOptions(Fields& f, const json& j, RunOptions& o)
     f.GetEnum("seed",o.seed,kSeed); if (j.contains("ortho")) { qchem::Ortho x{}; f.GetEnum("ortho",x,kOrtho); o.ortho=x; } else f.At("ortho"); f.Get("orthoTol",o.orthoTol);
     f.Get("imposeSymmetry",o.imposeSymmetry); f.Get("spins",o.spins); f.GetEnum("accelerator",o.accelerator,kAcc);
     f.Get("label",o.label); f.Get("saveStateTo",o.saveStateTo);
-    f.Get("xalpha",o.xalpha); f.Get("symmetryTol",o.symmetryTol);   // a molecule's (and the atom's xalpha); a solid refuses them (ForeignOption)
+    f.Get("xalpha",o.xalpha); f.Get("symmetryTol",o.symmetryTol); f.Get("snapToSymmetry",o.snapToSymmetry);   // xalpha: a molecule's or an atom's; symmetryTol: every kind but the atom; snapToSymmetry: a solid's (ForeignOption)
     if (j.contains("coulomb"))   // the Hartree route (a molecule's; an atom refuses auxBasis, a solid any of it -- ForeignOption)
     {
         Fields cf(f.At("coulomb"),"coulomb"); cf.GetEnum("route",o.coulomb.route,kHartreeRoute); cf.GetEnum("fit",o.coulomb.fit,kCoulFit); cf.Get("auxBasis",o.coulomb.auxBasis); cf.GetEnum("solver",o.coulomb.solver,kCoulSolver);
@@ -766,7 +752,15 @@ void ReadRunOptions(Fields& f, const json& j, RunOptions& o)
     {
         Fields xf(f.At("xc"),"xc"); xf.GetEnum("fit",o.vxcFit,kVxc); xf.GetEnum("rho",o.xcRho,kRho);
         GetOpt(xf,j.at("xc"),"exactExchange",o.exactExchange);   // the hybrid's exact-exchange fraction (a molecule's; policy Hybrid)
-        if (j.at("xc").contains("mesh")) { qcMesh::MeshParams m=o.xcMesh.value_or(qcMesh::XCMeshDefault()); FromJson(xf.At("mesh"),m); o.xcMesh=m; } else xf.At("mesh");
+        if (j.at("xc").contains("mesh"))
+        {
+            qcMesh::MeshParams m=o.xcMesh.value_or(qcMesh::XCMeshDefault()); FromJson(xf.At("mesh"),m); o.xcMesh=m;
+            // `{"cellKind": "Becke"}` and nothing else: the Becke route, its mesh sized by eps (RunOptions::xcMeshKindOnly)
+            const auto& jm=j.at("xc").at("mesh");
+            const bool onlyTheKind = jm.is_object() && jm.size()==1 && jm.contains("cellKind");
+            o.xcMeshKindOnly = onlyTheKind && m.cellKind==qcMesh::UnitCellKind::Becke;
+        }
+        else xf.At("mesh");
         xf.Done();
     }
     else f.At("xc");

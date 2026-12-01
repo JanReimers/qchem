@@ -8,12 +8,8 @@
 // own volume w_g, charge q_g spread uniformly through it:
 //     (q_g/w_g) * int_0^R 4 pi r dr = (q_g/w_g) 2 pi R^2 = 3 q_g / (2 R),     R = (3 w_g / 4 pi)^(1/3).
 // Evaluated at the sphere's centre, which is where the point is.
-module;
-#include <algorithm>
-#include <cmath>
-#include <numbers>
-#include <vector>
 export module qchem.Mesh.Internal.DirectSumCoulomb;
+import std.compat;
 export import qchem.Mesh.CoulombOperator;
 import qchem.Parallel;   // OuterFor: each block of points writes only its own slots
 import qchem.Types;

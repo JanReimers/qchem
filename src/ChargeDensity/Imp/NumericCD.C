@@ -1,14 +1,9 @@
 // File: ChargeDensity/Imp/NumericCD.C  Superposition-of-atomic-densities DFT seed (impl).
 module;
 #include <cassert>
-#include <vector>
-#include <memory>
-#include <cstddef>
-#include <stdexcept>
-#include <string>     // std::to_string (the refused count)
-#include <limits>
 
 module qchem.ChargeDensity.NumericCD;
+import std.compat;
 import qchem.Blaze;                        // rvec3_t vector arithmetic (Gradient accumulation) + rvec_t
 import qchem.Mesh.Quadrature;                   // qcMesh::Overlap (OverlapWith)
 

@@ -1,17 +1,8 @@
 // File: BasisSet/Radial/BSpline/NR/BSpline_BS_Evaluator.C BSpline Basis Set for atoms.
 module;
-#include <memory>
-#include <iostream>
-#include <map>
 #include <cassert>
-#include <string>
-#include <stdexcept>
-#include <vector>
-#include <algorithm>
-#include <cmath>
-#include <utility>
-#include <type_traits>
 export module qchem.BasisSet.Radial.BasisSet;
+import std.compat;
 export import qchem.BasisSet.BasisCache;   // a block's constructor takes its parent's cache (IntegralCacheOwnershipPlan S3a)
 export import qchem.BasisSet;
 export import qchem.ElectronConfiguration;

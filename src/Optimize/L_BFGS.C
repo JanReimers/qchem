@@ -6,11 +6,8 @@
 // d = −H g, held to the trust radius.  No line search, like BFGS-RFO: the shared \c TrustRegion and its noise rules globalise it.
 // O(memory · n) per step and NO dense matrix: the cost's step space enters only through \c Project applied as an operator, which is
 // what the grid tool's ~1e5 parameters need.  A \c ModelHessian is not used (its inverse would be needed); the algorithm works without.
-module;
-#include <deque>
-#include <optional>
-#include <string>
 export module qchem.Optimize.L_BFGS;
+import std.compat;
 export import qchem.Optimize.TrustRegion;
 
 export namespace qchem::Optimize

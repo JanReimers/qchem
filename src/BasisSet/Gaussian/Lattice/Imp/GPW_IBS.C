@@ -1,16 +1,9 @@
 // File: BasisSet/Gaussian/Lattice/Imp/GPW_IBS.C  GPW_IBS implementation (ctors + identity).
 module;
 #include <cassert>
-#include <iostream>
-#include <map>       // MakeProjectorMatrixByL (the per-l KB diagnostic)
-#include <memory>
-#include <stdexcept>   // std::invalid_argument (the transition pair's bra check)
-#include <string>
-#include <vector>
-#include <cmath>       // std::round (the little-group test, S3)
-#include <type_traits> // WidenD (a real TRIM block's D)
 
 module qchem.BasisSet.Gaussian.Lattice.GPW_IBS;
+import std.compat;
 import qchem.BasisSet.Gaussian.Lattice.LatticeSum1E;   // GeometryPullback (the PP pullbacks' gradient + virial)
 import qchem.BasisSet.Lattice_IBS;          // Lattice::ToScalar (the Step-3 exact TRIM narrow; identity for dcmplx)
 import qchem.Symmetry.Factory;              // BlochFactory (the convenience ctor + the k=0 fit-basis irrep)
@@ -196,6 +189,15 @@ tGPW_IBS<T>::MakePointSetPullbackFolded(const rvec3vec_t& pts, const rvec_t& c, 
     using R=Outcome<typename BasisSet::PointSetPullback<T>::Result,AD::NoGradient>;
     if (!GPW_Evaluator::CanOneElectronPullback()) return R::Fail({"a home-only (molecule in a box) GPW block gives no point-set pullback"});
     const auto p=GPW_Evaluator::PointSetPullbackFolded(pts, c, terms, st);
+    return R::Ok({p.gradient, p.moment, p.perPoint});
+}
+template <class T> Outcome<typename BasisSet::PointSetPullback<T>::Result,AD::NoGradient>
+tGPW_IBS<T>::MakePointSetPullbackGGAFolded(const rvec3vec_t& pts, const rvec_t& c, const rvec3vec_t& b, const std::vector<BasisSet::KFoldTerm>& terms,
+                                           const Structure* st) const
+{
+    using R=Outcome<typename BasisSet::PointSetPullback<T>::Result,AD::NoGradient>;
+    if (!GPW_Evaluator::CanOneElectronPullback()) return R::Fail({"a home-only (molecule in a box) GPW block gives no point-set pullback"});
+    const auto p=GPW_Evaluator::PointSetPullbackGGAFolded(pts, c, b, terms, st);
     return R::Ok({p.gradient, p.moment, p.perPoint});
 }
 
