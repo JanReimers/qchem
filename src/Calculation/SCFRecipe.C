@@ -222,8 +222,8 @@ inline std::string DescribeMixer(const SCFParams& p)
     return s.str();
 }
 
-//! \brief THE POLICY'S REPORT, one per Converge (CLAUDE.md "every policy reports itself"): one console line `[<label> policy] SCFRecipe:
-//! ...` and one `policy` row at the caller's report cursor.  \a built = the accelerator \c ChooseAccelerator gave; \a resolved = the
+//! \brief THE POLICY'S REPORT, one per Converge (CLAUDE.md "every policy reports itself"): one `policy` row at the caller's report cursor,
+//! which the console renders where it was filed (\c report::RowConsole::OnClose).  \a built = the accelerator \c ChooseAccelerator gave; \a resolved = the
 //! stage's parameters as the iterator resolved them; \a statedBy = who stated a non-Auto accelerator ("" = the caller, a deviation).
 inline void ReportRecipe(const std::string& label, SCFRecipe r, SCFStageKind k, SCFAccelerators::Type asked, SCFAccelerators::Type built,
                          const SCFParams& resolved, const std::vector<std::string>& deviations, const std::string& statedBy={},
@@ -252,7 +252,6 @@ inline void ReportRecipe(const std::string& label, SCFRecipe r, SCFStageKind k, 
         ? "the deck's scf.recipe: a named "+std::string(NameOf(R))+" restores on its own K+P history from iteration 1, not row 4's DIIS + linear "
           "(Q-R ruling (b), user 2026-11-13)"
         : "the deck's scf.recipe";
-    std::cout<<"["<<label<<" policy] SCFRecipe: "<<d.str()<<"; why: "<<why<<std::endl;
     report::json detail{{"recipe",NameOf(r)}, {"regime",NameOf(R)}, {"stage",NameOf(k)}, {"row",row},
                         {"accelerator",acc}, {"mixer",DescribeMixer(resolved)}, {"deviations",deviations}};
     policy::Report("SCFRecipe", d.str(), policy::Verdict::Choose, why, std::nullopt, detail);

@@ -45,7 +45,7 @@ inline void Report(const std::string& name, const std::string& decided, Verdict 
                    const std::optional<Cost>& cost = std::nullopt, const qchem::report::json& detail = qchem::report::json())
 {
     namespace rpt = qchem::report;
-    const rpt::Row row("policy");
+    const rpt::Row row("policy", rpt::RowConsole::OnClose);   // a decision is on the console wherever it fired, not only in the json
     rpt::Set("name",    name);
     rpt::Set("decided", decided);
     rpt::Set("verdict", NameOf(verdict));
@@ -122,7 +122,6 @@ inline void PPFittedFunctional(const std::vector<Hamiltonian::PPFunctionalCheck>
                               "states "+run+" (Li q3: PADE vs Dirac + VWN5 is 0.6 mHa, all of it E_xc).  The answer is the stated model's, "
                               "solved to eps.  To match: "+advice;
     Report("PPFittedFunctional", decided, Verdict::Warn, reason, std::nullopt, detail);
-    std::cout << "[policy] WARN PPFittedFunctional: " << decided << " -- " << advice << std::endl;
 }
 
 } // namespace qchem::policy

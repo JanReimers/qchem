@@ -290,18 +290,27 @@ private:
     double      itsT0;   //!< RunElapsed() at OPEN, so the close render can print the scope's whole span
 };
 
+//! How a \c Row reaches the console.  \c WithSection (the default): only as part of an enclosing \c Section's render, where a run of
+//! rows reads as one table (iterations, elements, rounds).  \c OnClose: the row is a DECISION a reader must see wherever it was filed
+//! (a policy row, OpenWork "setup-time policy rows ... the console does not render them"), so it renders itself when it closes, unless an
+//! open \c Section will render it with its siblings.
+enum class RowConsole { WithSection, OnClose };
+
 //! RAII: append a fresh row object to array `key` under the current cursor and descend
 //! into it, so every Set(...) until this scope closes -- here AND in code this scope
-//! calls into -- lands in that row.  Pops the cursor on close.
+//! calls into -- lands in that row.  Pops the cursor on close, and renders the row then
+//! when \a console is \c RowConsole::OnClose (see there).
 class Row
 {
 public:
-    explicit Row(const std::string& key);
+    explicit Row(const std::string& key, RowConsole console = RowConsole::WithSection);
     ~Row();
     Row(const Row&)            = delete;
     Row& operator=(const Row&) = delete;
 private:
     std::size_t itsDepth;
+    RowConsole  itsConsole;
+    double      itsT0;   //!< RunElapsed() at OPEN, for an OnClose render's span
 };
 
 //! RAII: descend into the OBJECT `key` under the current cursor (created if absent), so every Set(...) until this

@@ -160,12 +160,6 @@ inline BasisSet::Gaussian::XCRungFeed XCRungPolicy(XCRungRoute stated, const Bas
         detail["extraB_overR"]=d.cost.relB; detail["extraC_overR"]=d.cost.relC;
         detail["R_seconds_estimate"]=d.R; detail["extraB_seconds_estimate"]=d.R*d.cost.relB; detail["extraC_seconds_estimate"]=d.R*d.cost.relC;
         detail["kappa"]=kXCRungScatterSecondsPerPoint;
-        std::cout<<"[policy] XC rung feed ("<<NameOf(stated)<<"): "<<NameOf(d.feed)<<" -- "<<d.why
-                 <<std::format("  [L0 {}^3, rung own {}^3 (x {:.3f} in points), m {} (prod {:.0f}); extra per iteration B {:.2f} R, C {:.2f} R, "
-                               "R ~ kappa x {}^3 = {:.2g} s (kappa {:.2g} s/pt, an order-of-magnitude calibration)]",
-                               s.N0.x, s.Nown.x, d.cost.x, s.m.x, d.cost.m, d.cost.relB, d.cost.relC, s.Nown.x, d.R, kXCRungScatterSecondsPerPoint)
-                 <<std::endl;
-        if (d.warn) std::cout<<"[policy] XC rung feed WARNING: "<<d.why<<std::endl;
     }
     Report("XCRungFeed", std::string("the uniform XC feed sees the completion rung as ")+NameOf(d.feed),
            d.warn ? Verdict::Warn : Verdict::Choose, d.why,

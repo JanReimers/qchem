@@ -539,3 +539,42 @@ TEST(Reporting, ARowAndAScopeCannotShareAKey)
     EXPECT_EQ(run.at("basis").at("policy")[0].at("name"), "C");
     ClearGlobal();
 }
+
+// -- an OnClose row (a policy decision) is on the console wherever it was filed (OpenWork "setup-time policy rows ... the console does
+// not render them", lane B 2026-11-24) ---------------------------------------------------------------------------------------------------
+// SolidSetup's DensityRoute row was filed at the run's root, outside any Section, so it reached the json and never the console; a rundeck
+// log did not say what the run decided.  An OnClose row renders itself when it closes, at the run root or one level into a Scope; inside a
+// Section it waits for the Section's render (once, with its siblings); a default row stays quiet until a Section renders it.
+TEST(Reporting, AnOnCloseRowRendersWhereverItWasFiledAndOnlyOnce)
+{
+    auto count=[](const std::string& s, const std::string& what)
+    {
+        std::size_t n=0;
+        for (std::size_t p=s.find(what); p!=std::string::npos; p=s.find(what, p+1)) ++n;
+        return n;
+    };
+    std::ostringstream os;
+    SetConsole(os, Detail::Normal);
+    ClearGlobal();
+    Begin("announce", "t0");
+    { const Row r("policy", RowConsole::OnClose); Set("name", "AtTheRoot"); }
+    { const Scope s("hamiltonian"); const Row r("policy", RowConsole::OnClose); Set("name", "InAScope"); }
+    { const Section sec("basis"); const Row r("policy", RowConsole::OnClose); Set("name", "InASection"); }
+    { const Row r("rounds"); Set("name", "QuietRow"); }
+    Begin("nested", "t1");
+    { const Row r("policy", RowConsole::OnClose); Set("name", "NestedRun"); }
+    End();
+    End();
+    ClearConsole();
+    const std::string out=os.str();
+    EXPECT_EQ(count(out, "AtTheRoot"), 1u) << out;
+    EXPECT_EQ(count(out, "InAScope"), 1u) << out;
+    EXPECT_NE(out.find("hamiltonian ▸ policy"), std::string::npos) << "an announced row is headed by its path: " << out;
+    EXPECT_EQ(count(out, "InASection"), 1u) << "the Section renders it, the row does not render it twice: " << out;
+    EXPECT_EQ(count(out, "QuietRow"), 0u) << "a default row outside a Section stays in the json: " << out;
+    EXPECT_EQ(count(out, "NestedRun"), 0u) << "a nested run stays quiet on the console: " << out;
+    const json& run=GlobalReport()["announce@t0"];
+    EXPECT_EQ(run.at("policy")[0].at("name"), "AtTheRoot") << "the json record is unchanged";
+    EXPECT_EQ(run.at("rounds")[0].at("name"), "QuietRow");
+    ClearGlobal();
+}

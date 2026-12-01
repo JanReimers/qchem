@@ -73,7 +73,6 @@ inline ChargeDensity::SeedStrategy ResolveSeed(ChargeDensity::SeedStrategy state
         const std::string reason="no seed stated, and the SAD superposition the run would take needs every species in its seed library; "
                                  "generate the entry (CLIapps/valgen) or state a seed";
         policy::Report("AutoSeed", decided, policy::Verdict::Warn, reason);
-        std::cout << "[policy] WARNING " << decided << " -- " << reason << std::endl;
         return SeedStrategy::CoreGuess;
     }
     if (f.chargesStated)

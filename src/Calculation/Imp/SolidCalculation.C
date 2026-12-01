@@ -1797,7 +1797,6 @@ SolidCalculation::Adopt(const std::string& path, std::shared_ptr<const SolidSetu
                            : std::isinf(*resid) ? "this run's occupation rule does not reproduce the saved occupations at the saved energies"
                            : "its orbitals miss the response's reference gate 1e-4 on their own Fock (residual "+os.str()+" Ha)";
     policy::Report("AdoptState", decided, policy::Verdict::Warn, reason);
-    std::cout<<"[policy] WARNING ["<<setup->opts.label<<" adopt] "<<decided<<" -- "<<reason<<std::endl;
     return Restart(path, std::move(setup), params, std::move(onIteration));
 }
 
