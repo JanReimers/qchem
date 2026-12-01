@@ -14,6 +14,8 @@ The voltage is V = -[E(LiMO2) - E(MO2) - E(Li bcc)] / e.  So each cathode is a P
 - **VASP**: PAW, a different PP: a sanity check on the voltage only, janr2 only, never on a cloud box.
 - Experiment / literature: the average voltages (LiCoO2 ~3.9 V, LiFePO4 3.45 V) and the GGA+U literature (Zhou 2004).
 
+**Standing practice: convergence scans run in QE** (user 2026-12-01, via the controller: "we don't have good enough (sparse) PW support in code so we are into GPW in our code. Good idea getting results from QE (sparse PW) instead").  The k-mesh, cutoff and smearing scans run in QE; our code runs ONCE at the converged setting, plus one QE cross-check point at a setting both codes can afford (e.g. Li bcc: QE settles k to 1 meV/atom, our code runs there and at k444 against QE).
+
 ## Order, and what our code must do for each
 | # | material | atoms | physics | our code must | known/likely obstacles |
 |---|---|---|---|---|---|
