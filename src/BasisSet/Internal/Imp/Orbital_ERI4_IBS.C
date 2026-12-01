@@ -1,10 +1,8 @@
 // File: BasisSet/Internal/Imp/Orbital_ERI4_IBS.C  Build up 4C contractions for HF calculations.
 module;
-#include <memory>
 #include <cassert>
-#include <stdexcept>
-#include <string>   // operator+(const char*, std::string): libc++ does not bring it in
 module qchem.BasisSet.Internal.Orbital_ERI4_IBS;
+import std.compat;
 import qchem.Blaze;   // blazem:: in the asserts: invisible to an NDEBUG build
 import qchem.BasisSet.Internal.ERI4;
 import qchem.BasisSet.BasisCache;

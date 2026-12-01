@@ -1,9 +1,6 @@
 // File: BasisSet/Imp/GSpaceDensityProjector.C  The ρ̃ projector's factory: where the concrete pairing lives.
-module;
-#include <memory>
-#include <stdexcept>
-#include <string>
 module qchem.BasisSet.GSpaceDensityProjector;
+import std.compat;
 import qchem.BasisSet.Internal.GSpaceDensityProjector;   // the concrete class
 import qchem.BasisSet.G_FieldEvaluator;                  // G_RasterTransform (the face the factory gathers)
 

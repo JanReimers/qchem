@@ -1,9 +1,7 @@
 // File: Hamiltonian/Internal/Imp/GGAFunctional.C  The forgotten-gradient detector's body (moved out of the interface at GGA stage 2:
 // a body in an interface rewrites its BMI on every edit, CLAUDE.md).
-module;
-#include <string>
-#include <stdexcept>
 module qchem.Hamiltonian.Internal.GGAFunctional;
+import std.compat;
 
 namespace qchem::Hamiltonian
 {

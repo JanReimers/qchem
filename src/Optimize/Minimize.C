@@ -14,12 +14,8 @@
 //
 // REPORTING (CLAUDE.md): the driver writes one \c optimizer row per evaluation at the caller's cursor, and evaluates INSIDE that row,
 // so a cost's own facts (a PES point's SCF) land in the row of the step that asked for them.
-module;
-#include <limits>
-#include <optional>
-#include <string>
-#include <vector>
 export module qchem.Optimize.Minimize;
+import std.compat;
 export import qchem.Optimize.Cost;
 
 export namespace qchem::Optimize

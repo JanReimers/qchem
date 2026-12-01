@@ -1,8 +1,6 @@
 // File: BasisSet/Radial/Evaluators/Internal/Imp/RKBL_Angular.C
-module;
-#include <sstream>
-#include <cassert>
 module qchem.BasisSet.Radial.Evaluators.Internal.RKBL_Angular;
+import std.compat;
 import qchem.BasisSet.Radial.Evaluators.Internal.RelAngularIntegrals;
 import qchem.Symmetry.Atom.Spherical; // SphericalSpinor::j(κ)
 import qchem.Blaze;

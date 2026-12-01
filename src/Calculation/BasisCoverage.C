@@ -4,14 +4,8 @@
 // The test is the reader's own (Gaussian94Reader::FindAtom), so the pre-flight cannot disagree with the build that would follow --
 // it only moves the refusal ahead of the work and says what to do.  A policy of the policy layer (doc/OpenWork.md, the policy row):
 // it files a `policy` row, BasisCoverage, before it throws.
-module;
-#include <algorithm>
-#include <memory>
-#include <set>
-#include <stdexcept>
-#include <string>
-#include <vector>
 export module qchem.BasisCoverage;
+import std.compat;
 import qchem.BasisSet.Gaussian.Point.BasisFiles;        // BasisFile, BasisNames
 import qchem.BasisSet.Gaussian.Point.Factory;           // RegisteredBasis: the orbital bases worth suggesting
 import qchem.BasisSet.Gaussian.Point.Readers.Gaussian94; // Gaussian94Reader::FindAtom: the build's own test

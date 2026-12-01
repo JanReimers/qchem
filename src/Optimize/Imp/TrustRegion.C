@@ -1,11 +1,6 @@
 // File: Optimize/Imp/TrustRegion.C  The shared trust radius and its noise rules (the header says why).
-module;
-#include <algorithm>
-#include <cmath>
-#include <cstdio>
-#include <stdexcept>
-#include <string>
 module qchem.Optimize.TrustRegion;
+import std.compat;
 
 namespace qchem::Optimize
 {

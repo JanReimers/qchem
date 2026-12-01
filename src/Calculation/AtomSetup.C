@@ -5,10 +5,8 @@
 // from them ONCE -- the atom's view of the options, the accelerator by name (an unknown one REFUSED, where the atom used to run DIIS
 // silently), its engage gate, the seed and the seed library's key.  An immutable value, shared: an AtomCalculation is built FROM it.
 // The atom's loose (Z, charge, opts, acc) constructor arguments are this setup now.
-module;
-#include <memory>
-#include <optional>
 export module qchem.AtomSetup;
+import std.compat;
 
 export import qchem.Setup;   // Setup: what every run setup holds
 export import qchem.Mesh.Maker;   // qcMesh::MeshMaker (meshMaker)

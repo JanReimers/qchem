@@ -1,17 +1,10 @@
 // File: BasisSet/Gaussian/Point/Imp/Factory.C  Factory function for molecular basis sets (see Factory.C for the
 // three orthogonal axes: BasisSetData x Engine x Angular).
 module;
-#include <algorithm>
-#include <cctype>
-#include <fstream>
-#include <map>
-#include <set>
-#include <sstream>
-#include <string>
-#include <stdexcept>
 #include <nlohmann/json.hpp>
 
 module qchem.BasisSet.Gaussian.Point.Factory;
+import std.compat;
 import qchem.BasisSet.Gaussian.Point.Readers.Gaussian94;
 import qchem.BasisSet.Gaussian.Point.BasisFiles;
 import qchem.BasisSet.Gaussian.PG_Cart;

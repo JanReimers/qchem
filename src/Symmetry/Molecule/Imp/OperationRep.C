@@ -1,10 +1,8 @@
 // File: Symmetry/Imp/OperationRep.C  Whole-basis operation rep: center permutation + per-shell angular rep.
 module;
-#include <vector>
-#include <algorithm>
 #include <cassert>
-#include <stdexcept>
 module qchem.Symmetry.Molecule.OperationRep;
+import std.compat;
 
 namespace qchem::Symmetry::Molecule
 {

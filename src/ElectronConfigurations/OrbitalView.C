@@ -6,9 +6,8 @@
 // cannot import it.  This is the CLAUDE.md dependency-inversion example verbatim: the LOWER library owns
 // the abstract face, the higher library's class (TOrbitals) derives from it, and instances passed down
 // arrive as the abstraction.  The policy never learns what an Orbitals is.
-module;
-#include <cstddef>
 export module qchem.ElectronConfiguration.OrbitalView;
+import std.compat;
 import qchem.Types;   // vec_t<T> (the orthonormal-basis coefficient column)
 
 export namespace qchem {

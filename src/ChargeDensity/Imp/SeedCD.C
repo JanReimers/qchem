@@ -1,19 +1,9 @@
 // File: ChargeDensity/Imp/SeedCD.C  Plane-wave SAD seed (G-space form-factor assembly).
 module;
 #include <cassert>
-#include <cmath>
-#include <complex>   // std::operator*(double, complex) -- the seed's k*rho-tilde
-#include <map>
-#include <memory>
-#include <string>
-#include <stdexcept>   // the missing-species throw (V2.2)
-#include <vector>
-#include <cstddef>
-#include <utility>
-#include <tuple>
-#include <algorithm>
 
 module qchem.ChargeDensity.SeedCD;
+import std.compat;
 import qchem.ReciprocalLattice;        // ReciprocalLattice + CellGeometry::MakeReciprocal (the seed's own Poisson metric)
 import qchem.BasisSet.G_FieldEvaluator; // G_StructureFactor: the fit basis's analytic MakeFourierDensity
 import qchem.Matrix3D;                 // Invert/Transpose (the periodic image window: (A^T A)^-1 diagonals)

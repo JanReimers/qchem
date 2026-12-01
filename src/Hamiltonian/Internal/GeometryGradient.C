@@ -1,10 +1,8 @@
 // File: Hamiltonian/Internal/GeometryGradient.C  The TERM face of the analytic force (doc/GeometryOptimizationPlan.md §13, §13.2; lane B
 // 2026-11-08).  A term that can give its own geometry gradient implements it; tHamiltonianImp reaches it by the sanctioned abstract ->
 // abstract cross-cast (as MakeResponseKernel reaches tResponse_HT), and a term WITHOUT it is a MissingGradients() entry: never a silent zero.
-module;
-#include <string>
-#include <type_traits>
 export module qchem.Hamiltonian.Internal.GeometryGradient;
+import std.compat;
 export import qchem.Hamiltonian;   // tbs_t, tDM_CD and the Types vocabulary
 export import qchem.Structure;     // the atoms a force is taken in
 

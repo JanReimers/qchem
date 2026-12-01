@@ -1,15 +1,9 @@
 // File: BasisSet/Lattice/Imp/GTH_Potentials.C  GTH database reader implementation (JSON -> potentials).
 module;
-#include <fstream>
-#include <filesystem>
-#include <stdexcept>
-#include <string>
-#include <vector>
-#include <algorithm>
-#include <memory>
 #include <nlohmann/json.hpp>
 
 module qchem.Pseudopotential.GTH_Potentials;
+import std.compat;
 import qchem.PeriodicTable;   // the atomic-number key of the multi-species local
 
 #ifndef PSEUDO_DATA_PATH

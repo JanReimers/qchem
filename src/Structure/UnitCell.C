@@ -1,12 +1,6 @@
 // File: Structure/UnitCell.C  Unit cell for a lattice.
-module;
-#include <iosfwd>
-#include <string>
-#include <vector>
-#include <functional>
-#include <memory>
-#include <optional>
 export module qchem.UnitCell;
+import std.compat;
 export import qchem.Types;
 import qchem.Structure;
 import qchem.Matrix3D;

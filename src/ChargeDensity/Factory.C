@@ -1,7 +1,6 @@
 // File: ChargeDensity/Factory.C  Create some charge densitytypes.
-module;
-#include <memory>
 export module qchem.ChargeDensity.Factory;
+import std.compat;
 export import qchem.ChargeDensity;
 import qchem.ChargeDensity.Types;
 

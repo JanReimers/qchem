@@ -4,9 +4,8 @@
 // radial kind, a partition kind, a Becke knob -- while the built Mesh every hub holds rarely changes.  Sharing one module made every
 // recipe edit rebuild the ~500 transitive importers of qchem.Mesh.  Step 1 split it out; step 5 ended qchem.Mesh's re-export, so
 // every importer states it (507 -> 214 transitive importers of a recipe edit, doc/MeshFactoryPlan.md §6).
-module;
-#include <string>
 export module qchem.Mesh.Recipe;
+import std.compat;
 export import qchem.Types;
 export import qchem.PointSampling;   // SamplingAccuracy (MeshParams::sampling)
 import qchem.Symmetry.Group;         // Symmetry::GroupPtr / Frame: what a stated point set FORCES (pin 30)

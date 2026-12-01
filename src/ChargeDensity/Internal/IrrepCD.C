@@ -20,15 +20,8 @@
 // name said the wrong thing besides.  *Finite* is this leaf's identity; the scalar is not.  (The same
 // question was ASKED of PeriodicIrrepCD<T> and DECLINED: its T is load-bearing -- real TRIM block vs
 // general k -- which is the whole point of the lineage-as-class split above.)
-module;
-#include <iosfwd>
-#include <cstddef>
-#include <map>
-#include <string>
-#include <type_traits>
-#include <memory>
-#include <vector>   // JoinFold (the k-fold)
 export module qchem.ChargeDensity.Imp.IrrepCD;
+import std.compat;
 import qchem.Structure;   // DM_Pullback (GeometryOptimizationPlan §13.2)
 
 export import qchem.ChargeDensity;

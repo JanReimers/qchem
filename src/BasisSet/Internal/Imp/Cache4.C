@@ -1,12 +1,8 @@
 // File: Cache4Imp.C Cache object based on four unsigned integer indices.
 module;
-#include <map>
-#include <memory>
-#include <iostream>
-#include <iomanip>
-#include <string>
 #include <cassert>
 module qchem.BasisSet.Internal.Cache4;
+import std.compat;
 import qchem.Reporting;   // FormatGuard
 
 namespace qchem {

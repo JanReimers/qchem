@@ -2,6 +2,7 @@
 module;
 #include <cassert>
 module qchem.ElectronConfiguration.ElectronCounts;
+import std.compat;
 
 namespace qchem {
 

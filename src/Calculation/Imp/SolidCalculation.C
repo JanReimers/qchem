@@ -3,25 +3,9 @@
 // Imports ZERO .Internal. modules -- the same discipline Imp/Calculation.C and Imp/AtomCalculation.C
 // already keep, and the reason Step 4 had to open two public doors before this file could exist.
 module;
-#include <type_traits>
-#include <algorithm>   // std::max (the T2 site-moment scan)
-#include <cmath>       // std::fabs
-#include <complex>     // the response U table (chi0^-1 - chi^-1)
-#include <limits>      // quiet_NaN (lastCommutator before any iteration)
-#include <map>         // the magnetic decoration's IonicSAD targets
-#include <iomanip>     // the stage summary's stated precision
-#include <iostream>    // the per-stage anneal banner
 #include <cassert>
-#include <cstdlib>   // std::getenv -- the banner's thread state
-#include <memory>
-#include <optional>
-#include <set>         // the audit RSS policy's filed rows
-#include <stdexcept>
-#include <sstream>
-#include <string>
-#include <utility>
-#include <vector>
 module qchem.SolidCalculation;
+import std.compat;
 
 import qchem.BasisSet.Gaussian.Point.Factory;     // FactoryFromFile: the A1_exch set on the cell's sites (the periodic A1 Vxc fit)
 import qchem.BasisSet.Gaussian.Lattice.GPW_IBS;   // tGPW_IBS<double>: the real Gamma block over it
@@ -1560,7 +1544,7 @@ Outcome<SolidCalculation::Converged, SCFFailure> SolidCalculation::IterateStage(
     const auto* wf = itsImp->scf->GetWaveFunction();
     itsImp->spin.reset();   // built on demand by Converged::SpinDensity()
     const bool polarizedRun = wf->GetSpinGroup()==SpinGroup::Polarized;
-    ReportResult(Tag(), itsImp->converged, itsImp->scf->GetIterationCount(), itsImp->charge, itsImp->scf->GetEnergy());
+    ReportResult(Tag(), itsImp->converged, itsImp->scf->GetIterationCount(), itsImp->charge, itsImp->scf->GetEnergy(), LastRow());
     {
         const qchem::EnergyBreakdown& E=itsImp->scf->GetEnergy();
         const std::streamsize prec0=std::cout.precision();

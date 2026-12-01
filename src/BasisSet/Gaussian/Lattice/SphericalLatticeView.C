@@ -18,9 +18,8 @@
 // against the inner shell's own overlap block, so the m-ordering and normalisation conventions are
 // taken from the code's single source of truth rather than re-derived (the SphericalSALCPlan S3
 // lesson).  The shell composition is read through the ShellRep::Monomials() soft capability.
-module;
-#include <memory>
 export module qchem.BasisSet.Gaussian.Lattice.SphericalLatticeView;
+import std.compat;
 import qchem.BasisSet;   // Real_BS (the only type in the exported surface)
 
 export namespace qchem::BasisSet::Gaussian::PG_Spherical

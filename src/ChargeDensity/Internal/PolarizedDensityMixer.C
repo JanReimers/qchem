@@ -1,16 +1,9 @@
 // File: ChargeDensity/Internal/PolarizedDensityMixer.C  The polarized ρ̃ mixer: one G-space leaf per channel
 // ((ρ↑,ρ↓) or (ρ,m)), one JOINT history, and the spin-resolved Fock presentation they feed.
 module;
-#include <optional>
-#include <memory>
-#include <iostream>
-#include <complex>
-#include <cmath>
-#include <algorithm>
 #include <cassert>
-#include <vector>
-#include <stdexcept>
 export module qchem.ChargeDensity.Internal.PolarizedDensityMixer;
+import std.compat;
 export import qchem.ChargeDensity.DensityMixer;
 export import qchem.ChargeDensity.Internal.FieldMixer;
 import qchem.BasisSet.GSpaceDensityProjector;   // the ρ̃ projector factory

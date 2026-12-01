@@ -1,8 +1,8 @@
 // File: BasisSet/Radial/Evaluators/Internal/Imp/AngularIntegrals.C  Handle the angular part of 2-electron ERIs
 module;
 #include <cassert>
-#include <iostream>
 module qchem.BasisSet.Radial.Evaluators.Internal.AngularIntegrals;
+import std.compat;
 import qchem.BasisSet.Radial.Evaluators.Internal.Wigner3j;
 
 using std::cout;

@@ -1,11 +1,9 @@
 // File: BasisSet/Imp/AtomCentredSet.C  The atom-centred set's value type: radial normalisation.
 module;
-#include <algorithm>
 #include <cassert>
 #include <cmath>
-#include <stdexcept>
-#include <vector>
 module qchem.BasisSet.AtomCentredSet;
+import std.compat;
 import qchem.Math.Angular;   // Math::SphericalShell -- the set's harmonics (BareCoulomb's Gaunt factors)
 
 namespace qchem::BasisSet

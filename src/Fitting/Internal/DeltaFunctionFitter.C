@@ -21,14 +21,9 @@
 // (FitContraction<double,dcmplx> and <dcmplx,dcmplx>), which a mixed real/complex run needs and which is
 // exactly what the single-scalar fitter face could not express before the FitContraction split.
 module;
-#include <complex>   // std::real -- the Charge() narrow (2026-09-09)
 #include <cassert>
-#include <memory>
-#include <mutex>         // std::lock_guard over itsCacheLock (the per-block caches are filled from a parallel Fock pass)
-#include <ostream>
-#include <stdexcept>
-#include <type_traits>   // std::is_same_v (same-scalar face vs the mixed-run cross-cast)
 export module qchem.Fitting.Internal.DeltaFunctionFitter;
+import std.compat;
 export import qchem.Fitting.FunctionFitter;  // FunctionFitter_Scalar + FitContraction<U,TFit>, ProjectedScalar_R
 import qchem.Fitting.Types;                   // robs_t<U>
 import qchem.BasisSet.Orbital_DFT_IBS;                // cFIT_SF_ABS + Integrals_Overlap3C<U,TFit> (the held fit basis)

@@ -13,19 +13,8 @@
 // Divergence from atom (expected -- "copy, don't share" until the common subset is proven, plan Goal C):
 //  - 1E Kinetic here is the full Cartesian <p^2>=<-nabla^2> (no centrifugal split; that is atom-only).
 //  - HF Direct/Exchange use the multi-centre M&D FourC kernel, NOT the atom Cache4/Grouper/Ak design.
-module;
-#include <cmath>
-#include <exception>
-#include <algorithm>
-#include <concepts>
-#include <stdexcept>
-#include <string>
-#include <cassert>
-#include <memory>
-#include <mutex>
-#include <utility>
-#include <vector>
 export module qchem.BasisSet.Gaussian.Point.IBS;
+import std.compat;
 import qchem.BasisSet.Orbital_1E_IBS;
 import qchem.BasisSet.Orbital_DFT_IBS;
 export import qchem.BasisSet.Orbital_PP_IBS;            // the species-field service the PP mixin answers

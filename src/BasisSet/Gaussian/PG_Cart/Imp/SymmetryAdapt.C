@@ -1,10 +1,7 @@
 // File: BasisSet/Gaussian/PG_Cart/Imp/SymmetryAdapt.C
 // (Doc + the dataflow diagram live on the SymmetryAdapt declaration in the module interface.)
-module;
-#include <memory>
-#include <vector>
-#include <stdexcept>
 module qchem.BasisSet.Gaussian.PG_Cart.SymmetryAdapt;
+import std.compat;
 import qchem.BasisSet.Gaussian.PG_Cart.Symmetry;        // StructureToSymPoints, Centroid (+ the SALC pipeline)
 import qchem.BasisSet.Gaussian.Point.IBS;                     // Gaussian::Orbital_1E_IBS::GetAoShells
 import qchem.Symmetry.Molecule.SALC;                    // BuildSALCs

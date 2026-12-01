@@ -3,11 +3,8 @@
 // Its own module (2026-10-31, OpenWork "PES / run-setup remainders" (4)): it lived in qchem.SolidCalculation, which the molecular
 // facade cannot import, so the molecular Converge stayed a bool.  Both facades -- and the PES face, whose SCF failure carries it --
 // now import it from here.
-module;
-#include <cstddef>
-#include <optional>
-#include <string>
 export module qchem.SCFFailure;
+import std.compat;
 export import qchem.AuditFootprint;   // ResourceRefusal: the numbers a refusal on resources carries
 
 export namespace qchem

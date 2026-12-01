@@ -39,14 +39,8 @@
 // FROZEN-OCCUPATION MODE (day one): FreezeOccupations(true) keeps the stored n^sigma through every refresh
 // -- Macke fixes V_U at its unperturbed value during LR-cDFT perturbation runs, and a polaron study puts the
 // carrier on a chosen site the same way.
-module;
-#include <complex>
-#include <iosfwd>
-#include <map>
-#include <memory>
-#include <string>
-#include <vector>
 export module qchem.Hamiltonian.Internal.Hubbard;
+import std.compat;
 import qchem.Hamiltonian.Internal.Term;        // cDynamic_HT + the _Imp cache mixins (Bloch + real TRIM)
 export import qchem.Hamiltonian.Factory;        // HubbardManifold (the public input vocabulary)
 import qchem.Hamiltonian.Types;                 // cobs_t / robs_t / tobs_t<U>

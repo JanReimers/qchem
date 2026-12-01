@@ -1,13 +1,8 @@
 // File: CompositeCD.C  Composite charge density: ONE set of irrep block densities over the FULL Irrep (spatial ⊗ Spin).
 module;
-#include <vector>
-#include <memory>
-#include <cstddef>
-#include <map>
-#include <string>
-#include <variant>
 #include "forward.H"   // CompositeDensityTests -- the run-policy leak test's friend
 export module qchem.CompositeCD;
+import std.compat;
 import qchem.Structure;   // DM_Pullback (GeometryOptimizationPlan §13.2)
 export import qchem.ChargeDensity;
 export import qchem.ChargeDensity.DensityMatrixDistance;

@@ -23,17 +23,8 @@
 // concretes stay invisible to everyone above.
 module;
 #include <cassert>
-#include <cstddef>
-#include <complex>
-#include <stdexcept>
-#include <type_traits>   // the whole-density defaults (a real run has no real-block list of its own)
-#include <iosfwd>
-#include <map>
-#include <optional>   // GroupResidual (R2.1)
-#include <memory>
-#include <string>
-#include <vector>   // SinglesDensitySampler sigmas/flipFixed (Shubnikov S3)
 export module qchem.ChargeDensity.DensitySampler;
+import std.compat;
 import qchem.BasisSet.Orbital_DFT_IBS;      // the fit-basis faces
 import qchem.BasisSet.Orbital_1E_IBS;       // Orbital_1E_IBS<double>: the periodic A1 Gamma block
 import qchem.BasisSet.Fit_Types;            // FitQuadrature

@@ -1,10 +1,8 @@
 // File: ExchangeFunctional.C   Exchange potential for DFT.
 module;
 #include <cassert>
-#include <memory>
-#include <vector>
-#include <ostream>
 export module qchem.Hamiltonian.Internal.ExFunctional;
+import std.compat;
 import qchem.Streamable;
 export import qchem.Symmetry.Spin;   // Spin -- the channel argument of the spin-native face
 export import qchem.Types;           // rvec_t -- the batch records

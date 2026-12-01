@@ -1,14 +1,7 @@
 // File: ChargeDensity/Internal/Imp/FieldMixer.C  The Kerker step on a G-space field (the body that used to be
 // FourierMixCD::KerkerMix, before the mixers owned their fields -- V1.18).
-module;
-#include <cassert>
-#include <cmath>
-#include <complex>
-#include <cstdlib>     // getenv (GPW_KERKER_SPECTRUM)
-#include <iomanip>
-#include <iostream>    // the residual-spectrum census goes to cout, like the other GPW_* instruments
-#include <map>
 module qchem.ChargeDensity.Internal.FieldMixer;
+import std.compat;
 import qchem.Diagnostics;                     // the ONE diagnostics registry (D-ENV)
 import qchem.Types;
 import qchem.Reporting;                       // FormatGuard

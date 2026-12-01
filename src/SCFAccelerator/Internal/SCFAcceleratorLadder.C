@@ -50,11 +50,8 @@
 //==========================================================================================
 module;
 #include <cassert>
-#include <memory>
-#include <optional>
-#include <iosfwd>
-#include <vector>
 export module qchem.SCFAccelerator.Internal.SCFAcceleratorLadder;
+import std.compat;
 export import qchem.SCFAccelerator;
 
 export namespace qchem::SCFAccelerators

@@ -4,19 +4,8 @@
 // SolidSCFIterator).  PW has NO facade yet (SolidCalculation is built over a Gaussian orbital basis), which
 // is why these exist; when the facade grows its basis-family axis they retire like the GPW drivers did.
 // Its own library (qcPW_Harness) so IntegrationTests/PW/*.C compile one copy.  (2026-09-15, TE phase 5.)
-module;
-#include <map>
-#include <optional>   // std::nullopt: an OFF SCF gate
-#include <set>
-#include <memory>
-#include <vector>
-#include <complex>
-#include <cmath>
-#include <functional>
-#include <algorithm>
-#include <iostream>
-#include <cstdio>
 export module qchem.Tests.PW_Harness;
+import std.compat;
 export import qchem.Tests.PW_Fields;
 export import qchem.BasisSet.PlaneWave.PlaneWave_IBS;
 export import qchem.BasisSet.PlaneWave.Evaluators;   // PW_Grid_Evaluator -- a UNIT TEST may reach the internal

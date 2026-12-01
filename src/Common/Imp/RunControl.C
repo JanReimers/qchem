@@ -1,10 +1,6 @@
 // File: Common/Imp/RunControl.C  The process's write-once default control.
-module;
-#include <memory>
-#include <mutex>
-#include <stdexcept>
-#include <string>
 module qchem.RunControl;
+import std.compat;
 
 namespace qchem
 {

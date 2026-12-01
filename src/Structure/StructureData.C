@@ -8,10 +8,8 @@
 //! pseudopotentials, valence counts, basis sets or any other recipe for a calculation: that is a property of
 //! (element, pseudopotential), not of the structure, and is read at the MoleculeCalculation level.  The point is that
 //! every library's unit tests can build the shared geometries (the water, the MnO AFM-II cell, ...).
-module;
-#include <string>
-#include <vector>
 export module qchem.StructureData;
+import std.compat;
 export import qchem.UnitCell;    // UnitCell, Bravais
 export import qchem.Structure;   // Molecule
 

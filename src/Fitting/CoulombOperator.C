@@ -8,12 +8,8 @@
 // MEASURED (lane S prototype, TeF₆ at a fixed density, doc/Records/ on the row): at a mesh's own rung the J error of any
 // route that forms v at points is floored by the final contraction, 4.7e-4 per element at 80/29.  Analytic (ij|a) has no
 // such floor.  The direct sum sits well above it (about 1e-2, flat in the radial count).
-module;
-#include <optional>
-#include <functional>
-#include <memory>
-#include <vector>
 export module qchem.Fitting.CoulombOperator;
+import std.compat;
 export import qchem.BasisSet.PairProjector;    // what both density-fit faces are (the density projects itself onto them)
 export import qchem.BasisSet.Orbital_DFT_IBS;  // the fit-basis faces and the orbital block
 export import qchem.Mesh;                     // qcMesh::Mesh (the points a direct sum runs over)

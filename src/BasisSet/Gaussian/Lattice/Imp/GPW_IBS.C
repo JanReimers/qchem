@@ -1,16 +1,9 @@
 // File: BasisSet/Gaussian/Lattice/Imp/GPW_IBS.C  GPW_IBS implementation (ctors + identity).
 module;
 #include <cassert>
-#include <iostream>
-#include <map>       // MakeProjectorMatrixByL (the per-l KB diagnostic)
-#include <memory>
-#include <stdexcept>   // std::invalid_argument (the transition pair's bra check)
-#include <string>
-#include <vector>
-#include <cmath>       // std::round (the little-group test, S3)
-#include <type_traits> // WidenD (a real TRIM block's D)
 
 module qchem.BasisSet.Gaussian.Lattice.GPW_IBS;
+import std.compat;
 import qchem.BasisSet.Gaussian.Lattice.LatticeSum1E;   // GeometryPullback (the PP pullbacks' gradient + virial)
 import qchem.BasisSet.Lattice_IBS;          // Lattice::ToScalar (the Step-3 exact TRIM narrow; identity for dcmplx)
 import qchem.Symmetry.Factory;              // BlochFactory (the convenience ctor + the k=0 fit-basis irrep)

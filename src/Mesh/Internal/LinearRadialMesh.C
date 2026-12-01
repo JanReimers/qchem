@@ -3,8 +3,8 @@
 // w_i = (trapezoid weight in r) * r_i^2, so sum_i w_i f(r_i) ~ integral_start^stop r^2 f dr.
 module;
 #include <cassert>
-#include <utility>
 module qchem.Mesh.Radial;
+import std.compat;
 
 namespace qchem::qcMesh
 {

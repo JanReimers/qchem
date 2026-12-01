@@ -7,9 +7,8 @@
 //           well-predicted step the radius held back (ratio > 3/4), shrink x1/2 on a poor one (ratio < 1/4).  Below it: HOLD.
 // The constants 1/4, 3/4, x2, x1/2, x1/4 are the textbook trust-region schedule (Nocedal & Wright, Alg. 4.1), carried over unchanged
 // from GeometryOptimizer (lane B, 2026-11-07).
-module;
-#include <string>
 export module qchem.Optimize.TrustRegion;
+import std.compat;
 export import qchem.Optimize.Minimize;   // Verdict
 
 export namespace qchem::Optimize

@@ -3,12 +3,8 @@
 // Re-expressed on the shared orbit-fold primitive (doc/SymmetryUpgradePlan.md §7 step 2):
 // FoldGrid scans in the same KMesh order with the same orbit closure, so the resulting
 // IBZMesh is bit-identical to the original standalone reduction.
-module;
-#include <string>
-#include <stdexcept>
-#include <cmath>
-#include <vector>
 module qchem.Symmetry.Lattice_3D.BZReduction;
+import std.compat;
 import qchem.Symmetry.Lattice_3D.Fold;
 
 namespace qchem::Symmetry::Lattice_3D

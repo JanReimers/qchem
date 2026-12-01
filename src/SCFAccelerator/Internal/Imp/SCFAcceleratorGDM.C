@@ -8,14 +8,8 @@
 // conj is the identity, so this is bit-identical to the original real GDM.
 module;
 #include <cassert>
-#include <cmath>
-#include <complex>
-#include <iostream>
-#include <iomanip>
-#include <vector>
-#include <algorithm>   // std::stable_sort (the aufbau re-pick)
-#include <utility>     // std::pair
 module qchem.SCFAccelerator.Internal.SCFAcceleratorGDM;
+import std.compat;
 import qchem.SCFAccelerator.Internal.SCFIrrepAcceleratorNull;
 import qchem.Reporting;   // the accelerator files what it was BUILT with, one level into its builder's context
 import qchem.Blaze;

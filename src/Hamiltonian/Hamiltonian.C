@@ -1,13 +1,6 @@
 // File: Hamiltonian.C  Interface a Hamiltonianian operator.
-module;
-#include <algorithm>   // std::max (TermRangeAudit::Excess)
-#include <limits>
-#include <memory>
-#include <type_traits>   // std::conditional_t/is_same_v (HamRealBlockBase -- Step 3c-2)
-#include <stdexcept>     // tHamiltonianAt::GetTotalEnergy
-#include <string>        // NamedTermMatrix (the grid audit)
-#include <vector>
 export module qchem.Hamiltonian;
+import std.compat;
 export import qchem.ChargeDensity;
 import qchem.Streamable;
 import qchem.Structure;   // the atoms a force is taken in (GeometryOptimizationPlan §13)

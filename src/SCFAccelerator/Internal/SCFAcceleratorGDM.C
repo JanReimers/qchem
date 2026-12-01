@@ -17,10 +17,8 @@
 //
 // Ref: Van Voorhis & Head-Gordon, Mol. Phys. 100, 1713 (2002);
 //      Edelman, Arias & Smith, SIAM J. Matrix Anal. Appl. 20, 303 (1998).
-module;
-#include <iosfwd>
-#include <vector>
 export module qchem.SCFAccelerator.Internal.SCFAcceleratorGDM;
+import std.compat;
 export import qchem.SCFAccelerator;
 
 export namespace qchem::SCFAccelerators

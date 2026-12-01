@@ -4,11 +4,8 @@
 // its gradient, at positions IT chooses, many times, over ONE fixed run setup (doc/CalcNetworkReview.md §3.1, ruling Q2).
 // Implemented for molecules (MoleculeSession, qchem.MoleculeCalculation) and for solids (SolidSession, qchem.SolidCalculation): the
 // first client that must drive both through one door.
-module;
-#include <optional>
-#include <string>
-#include <vector>
 export module qchem.PotentialEnergySurface;
+import std.compat;
 
 export import qchem.Outcome;     // Outcome<T,E>
 export import qchem.Types;       // rvec3_t, rmat3d_t

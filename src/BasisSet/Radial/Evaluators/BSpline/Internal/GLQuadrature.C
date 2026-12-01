@@ -1,11 +1,9 @@
 // File: BasisSet/Radial/Evaluators/BSpline/Internal/GLQuadrature.C Perform Gauss-Legendre quadrature integration over B-Splines.
 module;
-#include <functional>
 #include <bspline/Core.h>
 #include <cassert>
-#include <iostream>
-#include <map>
 export module qchem.BasisSet.Radial.Evaluators.BSpline.Internal.GLQuadrature;
+import std.compat;
 import qchem.Types;
 
 namespace qchem {

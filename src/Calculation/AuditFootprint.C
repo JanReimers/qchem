@@ -11,12 +11,8 @@
 //   2. the CALIBRATION (kAuditFootprintCalibration: eta, kappa): measured on real runs, the record at its declaration;
 //   3. the BAND (the same record): the spread of measured / estimated over those runs.
 // EstimateAuditFootprint combines them in one place, and every policy row reports all three beside the memory available.
-module;
-#include <cstddef>
-#include <optional>
-#include <string>
-#include <vector>
 export module qchem.AuditFootprint;
+import std.compat;
 import qchem.Reporting;   // report::json: the policy row's numbers
 
 export namespace qchem

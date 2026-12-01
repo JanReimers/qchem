@@ -9,11 +9,8 @@
 //
 // A 64-bit serial, not a GUID: no cache key outlives its process (the stores are RAM only), so uniqueness inside one process is all a
 // key needs, and a serial is cheap, ordered and readable in a report.
-module;
-#include <atomic>
-#include <cstdint>
-#include <memory>
 export module qchem.InstanceToken;
+import std.compat;
 
 export namespace qchem
 {

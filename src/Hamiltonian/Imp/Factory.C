@@ -1,14 +1,8 @@
 // File: Hamiltonian/Imp/Factory.C  Construct and return various Hamiltonian types.
 module;
-#include <algorithm>
 #include <cassert>
-#include <memory>
-#include <optional>
-#include <stdexcept>
-#include <string>
-#include <vector>
-#include <utility>
 module qchem.Hamiltonian.Factory;
+import std.compat;
 import qchem.Hamiltonian.Internal.Hamiltonians;
 import qchem.Hamiltonian.Internal.TermFactories;          // MolecularTermContext + XCChoice: the molecular ctors' inputs (V-HAM-COMPOSE step 2)
 import qchem.Pseudopotential.GTH_Potentials;              // the molecular PP model: GetGTH / the per-species routers

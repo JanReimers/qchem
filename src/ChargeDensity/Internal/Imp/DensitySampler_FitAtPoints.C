@@ -6,16 +6,9 @@
 // fitter: exact on plane-wave orbitals (FD 7e-14) but 0.7% off dE/dD on a GPW block, whose ball projection and fitter contraction are
 // not one pair there.  Composing with the raster strategy's own Rho/Matrix pair is what makes it exact on both.
 module;
-#include <algorithm>
 #include <cassert>
-#include <cmath>
-#include <iostream>
-#include <memory>
-#include <optional>
-#include <stdexcept>
-#include <string>
-#include <vector>
 module qchem.ChargeDensity.Internal.DensitySampler;
+import std.compat;
 import qchem.ChargeDensity;
 import qchem.BasisSet.G_FieldEvaluator;
 import qchem.BasisSet.Orbital_1E_IBS;   // the periodic A1 Gamma block's overlap and point values

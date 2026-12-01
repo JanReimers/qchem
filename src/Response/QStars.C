@@ -11,12 +11,8 @@
 // that are scalar per manifold (HubbardResolution::Manifold, hp.x's).  A spin-flip op (sigma) leaves a spin-summed
 // manifold channel unchanged, so magnetic (Shubnikov) ops serve too.  Using a group ASSERTS the ground state has it
 // (KAxisPlan §5 ruling 1): the caller opts in, and the response AUDITS one star member by solving it directly.
-module;
-#include <cmath>
-#include <cstddef>
-#include <stdexcept>
-#include <vector>
 export module qchem.Response.QStars;
+import std.compat;
 export import qchem.Symmetry.Lattice_3D.BlochQN;   // MeshShift
 export import qchem.Symmetry.SymOp;               // SymOp {W, tau, sigma}
 import qchem.Matrix3D;

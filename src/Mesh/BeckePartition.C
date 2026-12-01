@@ -16,14 +16,10 @@
 // required (user ruling 2026-11-09), so the gradient never refuses.  The hand derivation it replaced (2026-11-07) is the unit test's ORACLE (src/Mesh/tests/BeckePartitionTests.C), not a
 // production path.
 module;
-#include <algorithm>
 #include <cassert>
-#include <cmath>
-#include <cstdlib>
-#include <stdexcept>
-#include <vector>
 #include <enzyme/enzyme>
 export module qchem.Mesh.BeckePartition;
+import std.compat;
 export import qchem.Mesh;      // BeckeCutoff (inline: a leaf this unit differentiates through), rvec3_t
 
 export namespace qchem::qcMesh

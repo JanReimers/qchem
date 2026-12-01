@@ -1,12 +1,8 @@
 // File: BasisSet/Gaussian/Point/Imp/SymmetryAdaptedBasisSet.C
 // Molecule-general: builds one SymmetryAdapted_IBS per irrep block from a precomputed SALC transform.
 // No basis-set coupling -- the basis-specific SymmetryAdapt(rawBasis,cl) factory lives in each tree.
-module;
-#include <vector>
-#include <memory>
-#include <string>
-#include <memory>
 module qchem.BasisSet.Gaussian.Point.SymmetryAdaptedBasisSet;
+import std.compat;
 import qchem.Symmetry.Molecule.Irrep;     // Gaussian::Irrep (the labelled point-group irrep symmetry)
 import qchem.Blaze;                        // submatrix
 import qchem.BasisSet.Internal.SymmetryAdapted_IBS;

@@ -1,16 +1,10 @@
 // File: Common/Imp/PeriodicTable.C
 module;
-#include <string>
 #include <cassert>
-#include <vector> 
-#include <filesystem>
-#include <fstream>
-#include <iostream>
-#include <set>
 #include <nlohmann/json.hpp>
-#include <stdexcept>
 
 module qchem.PeriodicTable;
+import std.compat;
 import qchem.Reporting;   // FormatGuard
 
 

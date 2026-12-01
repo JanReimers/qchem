@@ -2,9 +2,8 @@
 //
 // Its own module (2026-11-14, OpenWork "SolidSetup refusals are throws, not Outcomes"), as SCFFailure is: both setups (SolidSetup,
 // MoleculeSetup) declare their Admit doors with it, and neither should import the policy layer's helpers (qchem.Policy) to do so.
-module;
-#include <string>
 export module qchem.SetupRefusal;
+import std.compat;
 export import qchem.Outcome;
 
 export namespace qchem

@@ -13,13 +13,8 @@
 // per species (up-majority storage) and honouring each site's assembly-time \c Site::spinFlip bit (the -m
 // sublattice swaps the pair -- the AFM staggering).  PolarizedSeedCD below composes two channel SeedCDs
 // into the two-channel seed the polarized SCF consumes.
-module;
-#include <map>
-#include <memory>
-#include <string>
-#include <vector>
-#include <cstddef>
 export module qchem.ChargeDensity.SeedCD;
+import std.compat;
 export import qchem.ChargeDensity;                 // tChargeDensity<dcmplx>, cSpinResolved_CD, Spin
 export import qchem.BasisSet.RasterDensityProjector; // RasterValuedField: a seed carries no raw raster values (R1.0n/o)
 export import qchem.ChargeDensity.AtomicDensity;          // RadialDensity, RecentredAtomicDensity, GetAtomicDensity

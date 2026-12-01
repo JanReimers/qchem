@@ -1,7 +1,6 @@
 // File: ElectronConfigurations/Imp/Molecule_EC.C  Electron configuration for a Molecule.
-module;
-#include <iostream>
 module qchem.ElectronConfiguration.Molecule;
+import std.compat;
 import qchem.Symmetry.Factory;
 
 namespace qchem {

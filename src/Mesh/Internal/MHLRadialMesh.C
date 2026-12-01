@@ -2,9 +2,8 @@
 // from src/Mesh/Internal/MHLRadialMesh.C.
 //   r_i = alpha (x/(1-x))^m,   w_i = (del alpha m x^{m-1}/(1-x)^{m+1}) r_i^2,   x = i/N.
 // The r^2 jacobian is folded into w_i.
-module;
-#include <utility>
 module qchem.Mesh.Radial;
+import std.compat;
 
 namespace qchem::qcMesh
 {

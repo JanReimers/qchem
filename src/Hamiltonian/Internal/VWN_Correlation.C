@@ -1,7 +1,6 @@
 // File: VWN_Correlation.C  Vosko-Wilk-Nusair (VWN5) LDA correlation functional.
-module;
-#include <ostream>
 export module qchem.Hamiltonian.Internal.VWN_Correlation;
+import std.compat;
 import qchem.Hamiltonian.Internal.ExFunctional;
 import qchem.Symmetry.Spin;   // Spin (the requested correlation channel)
 

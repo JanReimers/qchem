@@ -5,10 +5,9 @@
 // (qchem_enzyme_sources in ../../CMakeLists.txt).  The FD gates stay, as for every Enzyme derivative (tests/LDA_XC.C);
 // EnzymeAD/Enzyme#3747's trigger (a loop-local array filled through an inner loop) is absent from this straight-line code.
 module;
-#include <cmath>
-#include <iostream>
 #include <enzyme/enzyme>
 module qchem.Hamiltonian.Internal.SlaterExchange;
+import std.compat;
 
 namespace qchem::Hamiltonian
 {

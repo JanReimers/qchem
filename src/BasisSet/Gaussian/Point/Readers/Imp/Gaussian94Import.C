@@ -1,15 +1,6 @@
 // File: BasisSet/Gaussian/Point/Readers/Imp/Gaussian94Import.C  The translator itself (see the interface for what it rewrites).
-module;
-#include <algorithm>
-#include <cctype>
-#include <cmath>
-#include <cstdlib>
-#include <cstring>
-#include <set>
-#include <sstream>
-#include <string>
-#include <vector>
 module qchem.BasisSet.Gaussian.Point.Readers.Gaussian94Import;
+import std.compat;
 import qchem.PeriodicTable;
 
 namespace qchem::BasisSet::Gaussian

@@ -3,10 +3,8 @@
 // Unit directions Omega_i and weights w_i normalised so that  sum_i w_i = 4*pi.  The schemes
 // (Lebedev / GaussLegendre) are plain builder FUNCTIONS that return an AngularMesh --
 // no class hierarchy.
-module;
-#include <utility>
-#include <vector>
 export module qchem.Mesh.Angular;
+import std.compat;
 export import qchem.Types;
 export import qchem.Mesh;            // AngularMesh (the built value type lives there, V-MESH-FACTORY step 5)
 import qchem.Mesh.Recipe;            // MeshParams, AngularKind: this module is the recipe-side FACTORY of an AngularMesh

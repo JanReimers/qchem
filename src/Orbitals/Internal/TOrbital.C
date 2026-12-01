@@ -1,7 +1,6 @@
 // File: TOrbitalImp.C  Implementation of an orbital.
-module;
-#include <string>
 export module qchem.Orbitals.Internal.OrbitalImp;
+import std.compat;
 import qchem.Orbitals;
 import qchem.Orbitals.Types;
 import qchem.Symmetry.Orbital;

@@ -1,7 +1,6 @@
 // File: Irrep.C  Combine Symmetry with Spin.
-module;
-#include <iosfwd>
 export module qchem.Symmetry.Irrep;
+import std.compat;
 export import qchem.Symmetry;
 export import qchem.Symmetry.Spin;
 import qchem.Streamable;

@@ -3,10 +3,8 @@
 // Generic MnD: addressed by a plain Hermite index (Index3), NOT the Cartesian Polarization -- that is the
 // seam that lets PG_Cart_MnD, a future PG_Spherical_MnD, etc. share this.  (Polarization is implicitly an
 // Index3, so Cartesian callers pass one unchanged.)
-module;
-#include <iosfwd>
-
 export module qchem.BasisSet.Gaussian.Evaluators.Internal.MnD.RNLM;
+import std.compat;
 import qchem.BasisSet.Gaussian.Evaluators.Internal.MnD.Triangle3D;
 import qchem.BasisSet.Gaussian.Evaluators.Internal.MnD.Index3;
 import qchem.Types;

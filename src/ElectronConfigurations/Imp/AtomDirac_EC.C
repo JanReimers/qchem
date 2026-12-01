@@ -1,10 +1,9 @@
 // File: ElectronConfigurations/Imp/AtomDirac_EC.C  Electron configuration for atoms.
 module;
 #include <cassert>
-#include <cstdlib>
-#include <algorithm>
 
 module qchem.ElectronConfiguration.AtomDirac;
+import std.compat;
 import qchem.Symmetry.Irrep;
 import qchem.Symmetry.Atom.Spherical;
 import qchem.Symmetry.Factory;

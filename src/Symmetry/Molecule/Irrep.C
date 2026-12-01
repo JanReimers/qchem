@@ -4,10 +4,8 @@
 // Mulliken symbol ("A1", "B2", "Ag", ...), which is what decorates the orbital eigenvalue /
 // occupation tables.  Abelian groups only, so the degeneracy is 1.  SequenceIndex orders the
 // irreps (their column order in the character table).
-module;
-#include <string>
-#include <iosfwd>
 export module qchem.Symmetry.Molecule.Irrep;
+import std.compat;
 export import qchem.Symmetry;
 
 namespace qchem::Symmetry::Molecule {

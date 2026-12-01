@@ -1,11 +1,6 @@
 // File: BasisSet/Imp/PairProjector.C  The periodic face's default multi-block forward (block by block, today's behaviour).
-module;
-#include <memory>
-#include <stdexcept>
-#include <string>
-#include <utility>
-#include <vector>
 module qchem.BasisSet.PairProjector;
+import std.compat;
 
 namespace qchem::BasisSet
 {

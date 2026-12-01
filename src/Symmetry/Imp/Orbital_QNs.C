@@ -1,8 +1,5 @@
-module;
-#include <cassert>
-#include <iostream>
-
 module qchem.Symmetry.Orbital;
+import std.compat;
 
 namespace qchem {
 

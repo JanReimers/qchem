@@ -18,14 +18,8 @@
 // block's GGA moment (the sampler's MakeMatrixVirialGGA), the quadrature side the weights' strain response against e.  Not yet here: the
 // response kernel (stage 6).
 // The Bloch axis (stage 3) is the same term on <dcmplx>, with the real TRIM blocks' cache beside it.
-module;
-#include <iosfwd>
-#include <memory>
-#include <optional>
-#include <type_traits>
-#include <complex>
-#include <vector>
 export module qchem.Hamiltonian.Internal.Vxc_DFT_GGA;
+import std.compat;
 import qchem.Hamiltonian.Internal.Term;            // tDynamic_HT_Imp: the refresh-built block cache
 import qchem.Hamiltonian.Internal.GeometryGradient; // the force face (stage 5b)
 import qchem.ChargeDensity;                        // tStatic_PC: the per-block pullback client DM_Pullback walks

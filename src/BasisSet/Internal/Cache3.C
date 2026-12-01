@@ -5,13 +5,8 @@
 // Cache2 (2-centre Ω) and Cache4 (4-index atomic Slater Rk).  As with those, the string RadialType
 // key is paid once (in the global cache) and the three indices are integers descended by
 // loop_1/loop_2/loop_3 so the inner loop is a single-index lookup.
-module;
-#include <map>
-#include <memory>
-#include <string>
-#include <iosfwd>
-#include <functional>
 export module qchem.BasisSet.Internal.Cache3;
+import std.compat;
 
 namespace qchem {
 

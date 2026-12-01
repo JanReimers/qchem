@@ -14,9 +14,8 @@
 // A general orthogonal fitter (the delta case) is its sibling: same shape, one extra elementwise divide.
 module;
 #include <cassert>
-#include <memory>
-#include <ostream>
 export module qchem.Fitting.Internal.OrthoNormalFunctionFitter;
+import std.compat;
 export import qchem.Fitting.FunctionFitter;  // FunctionFitter_Scalar + FitContraction<dcmplx,dcmplx>, ProjectedScalar_R
 import qchem.BasisSet.Orbital_DFT_IBS;                // cFIT_SF_ABS (the held fit basis)
 import qchem.BasisSet.G_FieldEvaluator;       // the DIP seam: inverse-transform itsMap to real space (op(r))

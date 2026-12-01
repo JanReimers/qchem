@@ -11,14 +11,7 @@
 // Matrices are then assembled by looping libcint shell tuples (the library's natural grain), scattering
 // each dense block into the PG-ordered result with the permutation + scales.
 module;
-#include <vector>
-#include <cmath>
 #include <cassert>
-#include <ostream>
-#include <array>
-#include <stdexcept>
-#include <string>
-#include <type_traits>
 extern "C" {
 #include "cint_funcs.h"   // pulls cint.h: slot constants, FINT/CACHE_SIZE_T, the int*_cart functions
 // cint_funcs.h omits prototypes for the 3-centre integrals (the symbols are in libcint); declare them.
@@ -29,6 +22,7 @@ CINTIntegralFunction int3c1e_ip1_cart;   // <∇a b|c>: the local PP's short-par
 double CINTcommon_fac_sp(FINT l);      // the s/p factor libcint folds into every integral (g1e.h, not in the public header)
 }
 module qchem.BasisSet.Gaussian.Evaluators.PG_LibCint;
+import std.compat;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.PGData;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.GaussianRF;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Polarization;

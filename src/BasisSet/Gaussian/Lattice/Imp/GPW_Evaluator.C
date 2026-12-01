@@ -1,24 +1,8 @@
 // File: BasisSet/Gaussian/Lattice/Imp/GPW_Evaluator.C  GPW_Evaluator implementation.
 module;
-#include <mutex>
-#include <sstream>
 #include <cassert>
-#include <cmath>
-#include <complex>
-#include <functional>
-#include <iostream>
-#include <memory>
-#include <stdexcept>
-#include <string>
-#include <vector>
-#include <map>
-#include <algorithm>
-#include <chrono>    // std::chrono (timing the MakeLocalPP integrate-back at different kappa)
-#include <format>    // the short-PP cache key's screenEps
-#include <cstdlib>   // std::getenv/std::atof (GPW_LOCALPP_RELCUTOFF / QCHEM_OPENMP_THREADS knobs)
-#include <array>
-#include <cstdint>
 module qchem.BasisSet.Gaussian.Lattice.GPW_Evaluator;
+import std.compat;
 import qchem.BasisSet.AoShellSource;  // the shell table: each centre's own most diffuse exponent (D12)
 import qchem.Diagnostics;                     // the ONE diagnostics registry (D-ENV)
 import qchem.Blaze;       // rvec_t, rmat_t, rsmat_t, blazem::zeroH<dcmplx>

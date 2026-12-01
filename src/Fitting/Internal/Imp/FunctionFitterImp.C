@@ -1,9 +1,8 @@
     // File: FunctionFitterImp.C  Shared coefficient machinery + the Scalar (overlap-metric) fitter.
 module;
-#include <iostream>
 #include <cassert>
-#include <vector>
 module qchem.Fitting.Internal.FunctionFitterImp;
+import std.compat;
 import qchem.Fitting.Types;
 import qchem.Blaze;
 

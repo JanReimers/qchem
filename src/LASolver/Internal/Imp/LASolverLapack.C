@@ -1,17 +1,8 @@
 // File: LASolver/Internal/Imp/LASolverLapack.C  Eigen/SVD/Cholesky solver implementations.
 module;
 #include <cassert>
-#include <iostream>
-#include <type_traits>
-#include <cmath>
-#include <complex>
-#include <algorithm>
-#include <memory>
-#include <vector>
-#include <string>
-#include <stdexcept>
-#include <limits>
 module qchem.LASolver.Internal.Lapack;
+import std.compat;
 import qchem.Blaze;
 
 namespace qchem {

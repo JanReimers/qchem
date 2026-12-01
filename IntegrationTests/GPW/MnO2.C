@@ -199,11 +199,17 @@ TEST(GPW_MnO2, Γ_U_Shub_Pol_Smear_Kerker_Pulay_LadderStopsWhenARungStopsHelping
 // ball's own: the same), the uniform grids at cutoffFactor 2 -93.4407496500.  Becke at eps 1e-6 on the ball's own DENSITY raster (x 4.008)
 // reads -93.4406648729 (84 uHa high) while its Hartree audit there reports 1.5e-7: OpenWork §3 "the Becke route's density-raster miss".
 // So the uniform eps-1e-5 value is 3.4 uHa from the reference and is banked.  Decks and logs: ~/Code/qchem6-runs/MnO2/laneB_selA_pin10/.
+// RE-JUDGED 2026-11-30 (lane B, pin 10; the stationarity condition, 40d127d8c): -93.4407464331 -> -93.4407550223 (-8.6 uHa, cloud panel of
+// lane-b-rastermiss).  The old value sat on the ball's own density and V_long rasters, where the audit read [dH,D] 1.7e-1 / 7.1e-2 with |dE|
+// under target, i.e. the miss of OpenWork §3 "The density-raster miss"; it landed 3.4 uHa from the reference by cancellation.  The pilot now
+// raises both to x 14.17 (ln(1/lambda_min)) in ONE re-convergence (2 rounds, was 3) and every term reads [dH,D] <= 3.6e-3.  The new value is
+// 5.2-6.7 uHa below the six eps-1e-6 routes above (-93.4407483 .. -93.4407499), the size of the pilot's own residuals at eps 1e-5 (XC on L0
+// 4.7e-6), inside eps.  Re-banked.  Log: ~/Code/qchem6-runs/cloud/20261130-223645/land-b-rastermiss/LastTest.panel.log.
 TEST(GPW_MnO2, Γ_U_Shub_Pol_Smear_Kerker_Pulay_ConvergesThroughARefusedFirstIterate_Panel_Long)
 {
     const auto o=qchem::panel::Run(qchem::panel::LoadDeck("MnO2_dD_Default.json"), 59,
                                    "beta-MnO2 dense-d, default accuracy: refused on the ball rasters, restarted on conditioned ones, one ball doubling (47 measured, 2026-11-03)");
     ASSERT_TRUE(o.run.converged) << o.run.summary;
     ASSERT_TRUE(o.run.energy);
-    EXPECT_NEAR(*o.run.energy, -93.4407464331, 1e-5) << "the dense-d A1AFM U = 0 state (re-judged 2026-11-29 on the uniform XC route, 3.4 uHa from three eps-1e-6 routes that agree to 1.4 uHa; 2026-11-28 -93.4406998826 on Becke on the ball's own density raster, 49 uHa high)";
+    EXPECT_NEAR(*o.run.energy, -93.4407550223, 1e-5) << "the dense-d A1AFM U = 0 state (re-judged 2026-11-30 with the pilot's stationarity condition, 5-7 uHa from six eps-1e-6 routes that agree to 1.6 uHa; 2026-11-29 -93.4407464331 on the ball's own density and V_long rasters, unstationary)";
 }

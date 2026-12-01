@@ -6,10 +6,8 @@
 // the orbital eigenvalue / occupation tables.  Operations are identified by canonical tags
 // (E, C2z, C2y, C2x, i, sxy, sxz, syz, sh) so the geometric builder can produce a concrete
 // SymOp per column and the SALC projector can pair chi(g) with the operation rep M(g).
-module;
-#include <string>
-#include <vector>
 export module qchem.Symmetry.Molecule.CharacterTable;
+import std.compat;
 
 export namespace qchem::Symmetry::Molecule
 {

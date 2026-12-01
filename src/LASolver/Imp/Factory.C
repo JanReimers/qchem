@@ -1,11 +1,8 @@
 // File: LASolver/Imp/Factory.C
 module;
 #include <cassert>
-#include <stdexcept>
-#include <vector>
-#include <algorithm>
-#include <cmath>
 module qchem.LASolver;
+import std.compat;
 import qchem.LASolver.Internal.Lapack;
 import qchem.Blaze;
 

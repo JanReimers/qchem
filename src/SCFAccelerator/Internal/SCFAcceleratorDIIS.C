@@ -1,13 +1,6 @@
 // FIle: SCFAcceleratorDIIS.H  Direct Inversion of the Iterative Subspace (DIIS) algorithm
-module;
-#include <limits>
-#include <deque>
-#include <utility>
-#include <vector>
-#include <string>
-#include <iostream>
-#include <complex>   // std::real (the DIIS B-matrix metric is the real part of a Frobenius inner product)
 export module qchem.SCFAccelerator.Internal.SCFAcceleratorDIIS;
+import std.compat;
 export import qchem.SCFAccelerator;
 import qchem.Blaze;
 

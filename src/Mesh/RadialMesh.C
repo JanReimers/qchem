@@ -4,9 +4,8 @@
 // that  sum_i w_i f(r_i) ~ integral_0^inf r^2 f(r) dr.  The schemes (MHL/Log/Linear/DE2) are plain
 // builder FUNCTIONS that return a RadialMesh -- no class hierarchy (the old per-scheme classes did
 // nothing but fill these two arrays).
-module;
-#include <utility>
 export module qchem.Mesh.Radial;
+import std.compat;
 export import qchem.Types;
 export import qchem.Mesh;            // RadialMesh (the built value type lives there, V-MESH-FACTORY step 5)
 import qchem.Mesh.Recipe;            // MeshParams, RadialKind: this module is the recipe-side FACTORY of a RadialMesh

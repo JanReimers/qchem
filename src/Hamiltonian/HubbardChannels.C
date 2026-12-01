@@ -10,11 +10,8 @@
 // capability (tHamiltonian::GetHubbardChannels) and the term implements it: projector consistency by
 // CONSTRUCTION, not by discipline.  The same shape as HubbardUEstimator: the data crosses the library
 // boundary, the mechanism does not.
-module;
-#include <cstddef>
-#include <string>
-#include <vector>
 export module qchem.Hamiltonian.HubbardChannels;
+import std.compat;
 import qchem.BasisSet.Orbital_DFT_IBS;   // the block an orbital set lives on
 import qchem.Types;
 

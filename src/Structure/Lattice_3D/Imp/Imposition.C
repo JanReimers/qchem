@@ -1,11 +1,7 @@
 // File: Structure/Lattice_3D/Imp/Imposition.C  ResolveImposition: the run's symmetry policy, moved verbatim from the GPW
 // basis factory's DetectPointOps (V-BS-SYMMETRY S1).
-module;
-#include <iostream>   // the [symmetry] imposition line
-#include <format>     // the k shift on that line, independent of the stream's precision
-#include <memory>
-#include <vector>
 module qchem.Lattice_3D.Imposition;
+import std.compat;
 import qchem.Symmetry.Lattice_3D.Fold;   // RequireClosedGroup (the imposition gate), MapsMeshOntoItself
 import qchem.Matrix3D;                   // Transpose (the G-index scatter U = W^T)
 import qchem.Reporting;                  // report::Timed -- the XC-mesh buckets (ParallelAndOraclePlan 1.1(b))

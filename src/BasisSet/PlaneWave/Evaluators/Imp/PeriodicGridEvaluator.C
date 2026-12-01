@@ -5,13 +5,9 @@
 // PW_Evaluator (and later GPW_Evaluator) forwards its grid virtuals to a held instance.
 module;
 #include <cassert>
-#include <complex>
-#include <functional>   // the ApplySpectralFilter multiplier k(|G|^2)
-#include <iostream>     // the grid report's console line
-#include <utility>      // std::move (handing the built raster to the Mesh)
-#include <vector>
 
 module qchem.BasisSet.PlaneWave.Evaluators.PeriodicGrid;
+import std.compat;
 import qchem.FFT;         // FFT3D (RhoOnGrid / ForwardFFT / BackwardFFT)
 import qchem.Blaze;       // blazem::sum (Integral)
 import qchem.Vector3D;    // dot product (operator*) + vector arithmetic

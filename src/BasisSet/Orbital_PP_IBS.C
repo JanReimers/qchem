@@ -14,12 +14,8 @@
 // not carry that face and the consumer keeps its quadrature route.  Each capability DERIVES (virtually) from
 // its core face -- "a projector set that also answers in r" -- so one reference to the capability serves a
 // consumer that needs both, and the diamonds this makes are the house style.
-module;
-#include <map>
-#include <stdexcept>
-#include <string>
-#include <vector>
 export module qchem.BasisSet.Orbital_PP_IBS;
+import std.compat;
 import qchem.Math.Gaussian;                   // Math::Gaussian -- one c r^{2n} e^{-alpha r^2} term (the _Gaussian faces answer in it)
 import qchem.Structure;                       // Structure -- the positions and species the lattice sums run over
 import qchem.Types;                           // hmat_t<T>

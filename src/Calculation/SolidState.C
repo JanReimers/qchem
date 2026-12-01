@@ -36,12 +36,8 @@
 //
 // The file is read in Python by h5py (the Viz plan's carrier): complex arrays arrive as complex128, and the
 // layout is written out below the classes.
-module;
-#include <map>
-#include <memory>
-#include <string>
-#include <vector>
 export module qchem.SolidState;
+import std.compat;
 export import qchem.SCFState;            // the shared half: RestartRefusal, StateFingerprint, SavedState, ReadState, LowdinCarry...
 import qchem.Types;
 import qchem.BasisSet;                   // Complex_BS (the Bloch blocks)

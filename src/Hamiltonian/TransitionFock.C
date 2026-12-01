@@ -8,13 +8,8 @@
 // ONE FACE ONLY, Matrix(bra, ket) -- the form a sum-over-states R0 consumes.  The Sternheimer form
 // Apply(bra, ket, ψ) = δV|ψ> arrives as a cross-cast capability WITH the first Sternheimer concrete (ruling Q1,
 // 2026-09-28: a face clause with no honest implementor is what R2.7 deleted from FittedCD).
-module;
-#include <map>
-#include <memory>
-#include <sstream>
-#include <stdexcept>
-#include <utility>
 export module qchem.Hamiltonian.TransitionFock;
+import std.compat;
 export import qchem.Symmetry.SelectionRule;
 export import qchem.Symmetry.Irrep;
 import qchem.Types;

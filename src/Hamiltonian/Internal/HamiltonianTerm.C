@@ -6,16 +6,9 @@
 // separate Imp unit) because the dcmplx terms instantiate these templates in other translation units
 // and so need the definitions visible.
 module;
-#include <stdexcept>
-#include <map>
-#include <vector>
 #include <cassert>
-#include <cstddef>
-#include <type_traits>   // std::conditional_t/is_same_v (StaticRealBlockBase -- Step 3c)
-#include <cmath>         // std::sqrt (AuditAlong)
-#include <complex>       // std::real/std::norm (AuditAlong)
-#include <string>        // std::to_string (AuditAlong)
 export module qchem.Hamiltonian.Internal.Term;
+import std.compat;
 export import qchem.Hamiltonian;
 import qchem.Hamiltonian.Types;
 

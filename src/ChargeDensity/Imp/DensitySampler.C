@@ -7,10 +7,8 @@
 // the factory and never sees a strategy type.
 module;
 #include <cassert>
-#include <memory>
-#include <stdexcept>
-#include <string>
 module qchem.ChargeDensity.DensitySampler;
+import std.compat;
 import qchem.ChargeDensity.Internal.DensitySampler;   // the two strategies this chooses between
 import qchem.BasisSet.G_FieldEvaluator;               // G_RasterTransform -- the capability that decides
 import qchem.BasisSet.IrrepBasisSet;    // Evaluatable_IBS<double>: the A1 fit functions at points

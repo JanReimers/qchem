@@ -6,11 +6,8 @@
 //! so they must be reproducible from a run description and not from a shell.  The facade carries one of these in its options
 //! and hands it to the evaluator at construction.  The environment is NOT a way to set them (D-ENV step 6a): the input deck is
 //! (`solid.tolerances.*`, or `--set`); the old GPW_* variables are retired, ignored and reported (qchem::WarnRetiredEnvironment).
-module;
-#include <optional>
-#include <string>
-#include <vector>
 export module qchem.BasisSet.Gaussian.Lattice.GPWTolerances;
+import std.compat;
 export import qchem.Accuracy;   // AccuracyTarget + ClientConsumes: GridAccuracy derives from the one, Target() names the other
 
 export namespace qchem::BasisSet::Gaussian

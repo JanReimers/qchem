@@ -44,15 +44,8 @@
 // but it is real, and it is the one case where the asymmetry above inverts.)
 module;
 #include <cassert>
-#include <cmath>     // std::sqrt/std::pow (the V2.7 radial-adequacy statistic)
-#include <cstdlib>   // std::getenv/std::atoi/std::atof (the GPW_BECKE_* sweep instruments)
-#include <iostream>
-#include <algorithm> // std::max (the entry rung)
-#include <limits>    // infinity (RadialResolutionRatio's no-claim value off-MHL)
-#include <optional>  // a ladder axis past its end
-#include <string>
-#include <stdexcept>
 export module qchem.Mesh.XCPolicy;
+import std.compat;
 export import qchem.Mesh;
 export import qchem.Mesh.Angular;   // LebedevMenu (the degree -> direction-count table)
 export import qchem.Mesh.Recipe;   // MeshParams and the mesh kinds (V-MESH-FACTORY step 5: qchem.Mesh no longer re-exports it)

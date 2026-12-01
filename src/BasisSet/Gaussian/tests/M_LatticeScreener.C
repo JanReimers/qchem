@@ -17,8 +17,8 @@
 // property of the object, not an assertion it has to make about itself.
 module;
 #include <gtest/gtest.h>
-#include <cmath>
 module qchem.BasisSet.Gaussian.Lattice.LatticeScreener;   // the unit under test (tests may import internals)
+import std.compat;
 import qchem.Types;
 import qchem.Blaze;
 

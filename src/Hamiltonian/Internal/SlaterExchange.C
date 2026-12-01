@@ -1,7 +1,6 @@
 // File: SlaterExchange.C Slater exchange potential.
-module;
-#include <iosfwd>
 export module qchem.Hamiltonian.Internal.SlaterExchange;
+import std.compat;
 import qchem.Hamiltonian.Internal.ExFunctional;
 
 export namespace qchem::Hamiltonian

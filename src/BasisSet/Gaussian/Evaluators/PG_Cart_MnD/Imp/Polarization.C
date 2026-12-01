@@ -1,7 +1,6 @@
 // File: Polarization.C  Structure describing just the polarization portion of a basis function.
-module;
-#include <iostream>
 module qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Polarization;
+import std.compat;
 
 namespace qchem::BasisSet::Gaussian::Evaluators::PG_Cart_MnD
 {

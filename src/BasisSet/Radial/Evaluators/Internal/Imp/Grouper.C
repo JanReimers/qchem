@@ -1,7 +1,6 @@
 // File: src/BasisSet/Radial/Evaluators/Internal/Imp/ExponentGrouper.C
-module;
-#include <algorithm>
 module qchem.BasisSet.Radial.Evaluators.Internal.Grouper;
+import std.compat;
 
 namespace qchem {
 
