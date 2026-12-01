@@ -115,6 +115,9 @@ public:
     //! image sum belongs on this side of the seam rather than in the periodic caller.
     virtual void    BlochPointValues(const rvec3vec_t& pts, const cellphase_t& phase, const UnitCell& A,
                                      mat_t<dcmplx>& Phi) const override;
+    //! Their gradient (\c LatticeCollocation::BlochPointGradients): the same images and reach screens, the radials' Enzyme gradient.
+    virtual void    BlochPointGradients(const rvec3vec_t& pts, const cellphase_t& phase, const UnitCell& A,
+                                        std::array<mat_t<dcmplx>,3>& G) const override;
     //! The same image terms, k-independent and sparse (\c LatticeCollocation::MakePointImages).
     virtual ::qchem::BasisSet::PointImages MakePointImages(const rvec3vec_t& pts, const UnitCell& A) const override;
     //! Its derivative (LatticeCollocation's doc): the same images and reach screens, the jets from the radials' Enzyme gradient.

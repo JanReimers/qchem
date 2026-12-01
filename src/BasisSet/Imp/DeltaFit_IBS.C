@@ -733,14 +733,20 @@ template <class U> static std::array<mat_t<U>,3> MakeGradPhiAt(const Orbital_1E_
     const size_t n=bs.GetVectorSize(), npts=R.size();
     std::array<mat_t<U>,3> G{mat_t<U>(npts,n), mat_t<U>(npts,n), mat_t<U>(npts,n)};
     const size_t nchunk=std::max<size_t>(1, npts/256), nblk=(npts+nchunk-1)/nchunk;
+    // BATCHED, IN CHUNKS, as MakePhiAt (lane S 2026-12-01): the basis's point-SET gradient, so a periodic basis enumerates its images
+    // once per chunk with the Φ table's own screens, and a spherical view transforms once per point -- pointwise it was ~19x the Φ build.
     auto fill=[&](size_t b)
     {
         const size_t lo=b*nchunk, hi=std::min(npts, lo+nchunk);
-        for (size_t g=lo; g<hi; g++)
+        if (lo>=hi) return;
+        rvec3vec_t sub(hi-lo);
+        for (size_t g=lo; g<hi; g++) sub[g-lo]=R[g];
+        const std::array<mat_t<U>,3> B=bs.Gradients(sub);
+        for (size_t a=0; a<3; a++)
         {
-            const vec3vec_t<U> d=bs.Gradient(R[g]);
-            if (d.size()!=n) throw std::logic_error("DeltaFit_IBS: a block's gradient at a point is not one 3-vector per function");
-            for (size_t i=0; i<n; i++) {G[0](g,i)=d[i].x; G[1](g,i)=d[i].y; G[2](g,i)=d[i].z;}
+            if (B[a].rows()!=hi-lo || B[a].columns()!=n)
+                throw std::logic_error("DeltaFit_IBS: a block's point-set gradient is not (points x functions)");
+            for (size_t g=lo; g<hi; g++) for (size_t i=0; i<n; i++) G[a](g,i)=B[a](g-lo,i);
         }
     };
 #ifdef QCHEM_OPENMP

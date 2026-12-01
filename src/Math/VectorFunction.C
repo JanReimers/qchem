@@ -37,6 +37,24 @@ public:
         }
         return P;
     }
+    //! \brief Batch GRADIENT: \f$[\partial_a\phi_i(r_q)]\f$ at every point at once, one (\a rs.size() \f$\times\f$ \c GetVectorSize()) table per
+    //! Cartesian direction a -- the derivative beside the batch \c op() above, for the same reason (lane S 2026-12-01, the GGA \f$\nabla\Phi\f$
+    //! tables: pointwise, a periodic basis paid its image sum, a spherical view its transform, and the reach screen nothing, once per IMAGE per
+    //! point -- 442 s per k-block on LiCoO₂'s 255k-point Becke mesh, ~19x its \f$\Phi\f$ build).  The default loops the pointwise
+    //! \c Gradient; an overrider that can beat it does so here.  Named apart from \c Gradient so an overrider of the pointwise form does not
+    //! hide it.
+    virtual std::array<mat_t<T>,3> Gradients(const rvec3vec_t& rs) const
+    {
+        const size_t n=GetVectorSize();
+        std::array<mat_t<T>,3> G{mat_t<T>(rs.size(),n), mat_t<T>(rs.size(),n), mat_t<T>(rs.size(),n)};
+        for (size_t q=0;q<rs.size();q++)
+        {
+            const vec3vec_t<T> g=Gradient(rs[q]);
+            if (g.size()!=n) throw std::logic_error("VectorFunction::Gradients: a point's gradient is not one 3-vector per function");
+            for (size_t i=0;i<n;i++) {G[0](q,i)=g[i].x; G[1](q,i)=g[i].y; G[2](q,i)=g[i].z;}
+        }
+        return G;
+    }
 };
 
 } // namespace qchem
