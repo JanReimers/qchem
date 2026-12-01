@@ -1786,6 +1786,58 @@ mat_t<dcmplx> GPW_Evaluator::MakeAtomCentredOverlap(const AtomCentredSet_Gaussia
     return B;
 }
 
+bool GPW_Evaluator::CanPullbackAtomCentredOverlap(const AtomCentredSet& set) const
+{
+    return !itsHomeOnly && dynamic_cast<const AtomCentredSet_Gaussian*>(&set)!=nullptr;
+}
+
+// B's column (M,m) is Sum_t MakeOverlap(phase, cell, g_t) over the manifold's radial terms (ProjectOntoGaussianYlm), so E = Re Sum conj(G) B
+// is, column by column, the KB walk's Re Sum_i conj(u_i) b_i with u = G's column: each term g_t's lattice overlap pullback at that u, g_t on
+// the atom the manifold's centre rides.  The centre must BE that atom's position (a set centred elsewhere has no atom to move with).
+Outcome<Gaussian::LatticeSum1E::GeometryPullback,AD::NoGradient> GPW_Evaluator::AtomCentredOverlapPullback(const Structure* cl, const AtomCentredSet& set,
+                                                                                                          const std::vector<size_t>& centreAtom,
+                                                                                                          const mat_t<dcmplx>& G) const
+{
+    using R=Outcome<Gaussian::LatticeSum1E::GeometryPullback,AD::NoGradient>;
+    if (itsHomeOnly) return R::Fail({"a home-only (molecule in a box) GPW block gives no lattice pullback of its atom-centred overlap"});
+    const auto* gset=dynamic_cast<const AtomCentredSet_Gaussian*>(&set);
+    if (!gset) return R::Fail({"an atom-centred set without the closed-Gaussian face has no analytic overlap to differentiate"});
+    if (!cl) throw std::invalid_argument("GPW_Evaluator::AtomCentredOverlapPullback: no structure to take the derivative in");
+    if (centreAtom.size()!=set.Count())
+        throw std::invalid_argument("GPW_Evaluator::AtomCentredOverlapPullback: one centre atom per manifold ("+std::to_string(set.Count())
+                                    +" manifolds, "+std::to_string(centreAtom.size())+" atoms)");
+    if (G.rows()!=itsN || G.columns()!=set.NumFunctions())
+        throw std::invalid_argument("GPW_Evaluator::AtomCentredOverlapPullback: G must be n x NumFunctions() of the set");
+    qchem::report::Timed timed("force: atom-centred overlap (+U projectors) pullback (lattice Enzyme walk)");
+    Gaussian::LatticeSum1E::GeometryPullback out{rvec3vec_t(cl->GetNumAtoms(), rvec3_t(0,0,0)), rmat3d_t(0,0,0, 0,0,0, 0,0,0)};
+    const auto phase=CellPhase();
+    for (size_t M=0; M<set.Count(); M++)
+    {
+        const size_t a=centreAtom[M];
+        if (a>=cl->GetNumAtoms()) throw std::out_of_range("GPW_Evaluator::AtomCentredOverlapPullback: centre atom "+std::to_string(a)+" outside the structure");
+        const rvec3_t C=set.Centre(M), d=C-cl->Sites()[a].R;
+        if (d*d>1e-20)
+            throw std::invalid_argument("GPW_Evaluator::AtomCentredOverlapPullback: manifold "+std::to_string(M)+"'s centre is not on atom "+std::to_string(a));
+        const int l=set.L(M);
+        const size_t off=set.Offset(M);
+        for (int m=-l; m<=l; m++)
+        {
+            cvec_t u(itsN);
+            for (size_t i=0;i<itsN;i++) u[i]=G(i, off+size_t(l+m));
+            bool zero=true;
+            for (size_t i=0;i<itsN && zero;i++) zero = u[i]==dcmplx(0.0);
+            if (zero) continue;   // a U = 0 manifold: nothing to walk
+            for (const auto& g : GaussianYlmTerms(C, l, m, gset->AsGaussians(M)))
+            {
+                const auto r=itsLat->MakeLatticeOverlapPullback(phase, itsCell, g, a, u, cl);
+                for (size_t A=0;A<out.gradient.size();A++) out.gradient[A]+=r.gradient[A];
+                for (size_t x=1;x<=3;x++) for (size_t y=1;y<=3;y++) out.virial(x,y)+=r.virial(x,y);
+            }
+        }
+    }
+    return R::Ok(std::move(out));
+}
+
 // D3: O_ab = Sum_n phase(n) <chi_a | chi_b(.-R_n)>, term by term through the engine's pair kernel.  Upper
 // triangle (Hermitian by the phase law phase(-n) = conj phase(n)).
 chmat_t GPW_Evaluator::MakeSetOverlap(const AtomCentredSet_Gaussian& set) const

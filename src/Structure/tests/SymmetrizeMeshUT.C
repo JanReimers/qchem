@@ -10,6 +10,7 @@
 #include <array>
 #include <algorithm>
 #include <chrono>
+#include <ctime>      // clock_gettime(CLOCK_THREAD_CPUTIME_ID): the load-proof clock of the build-time gates
 #include <iostream>
 #include <iomanip>
 
@@ -345,15 +346,27 @@ static std::vector<Matrix3D<double>> D3dOps()   // D3 (E, 2C3, 3C2 perpendicular
     for (const auto& R : d3) ops.push_back(R*Diag(-1,-1,-1));
     return ops;
 }
+// The build-time gates below time the CALLING THREAD'S CPU, not the wall (lane S 2026-12-01, CleanCode G9: the C3v gate read 24 s
+// wall against 20 s at load 15-20).  Thread CPU time does not grow with the box's load and only slightly with the thread count; a
+// HANG still burns it (the caller's own loop, or libomp's barrier spin), so the gates keep catching what they guard: a 2h20 build.
+// Each bound sits far above the healthy cost and far below that hang.  Wall is printed beside it, for a human.
+struct BuildClock
+{
+    std::chrono::steady_clock::time_point wall0=std::chrono::steady_clock::now();
+    double cpu0=ThreadCPU();
+    static double ThreadCPU() {timespec t; clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t); return t.tv_sec+1e-9*t.tv_nsec;}
+    double Wall() const {return std::chrono::duration<double>(std::chrono::steady_clock::now()-wall0).count();}
+    double CPU () const {return ThreadCPU()-cpu0;}
+};
 static rvec3_t Polar(double theta, double phi) {return rvec3_t(std::sin(theta)*std::cos(phi), std::sin(theta)*std::sin(phi), std::cos(theta));}
 
 static void ExpectLowOrderSiteGroupBuildsFast(const std::vector<Matrix3D<double>>& ops, const std::vector<rvec3_t>& bonds, const char* name)
 {
     const int L=53;   // the GGA angular degree lane H's LiCoO2 run resolved
-    const auto t0=std::chrono::steady_clock::now();
+    const BuildClock timer;
     Mesh q=MakeInvariantAngularMesh(ops, L, bonds);
-    const double seconds=std::chrono::duration<double>(std::chrono::steady_clock::now()-t0).count();
-    std::cout<<"[MEASURE] "<<name<<" ("<<ops.size()<<" ops) L="<<L<<": "<<q.size()<<" directions in "<<seconds<<" s"<<std::endl;
+    const double seconds=timer.CPU();
+    std::cout<<"[MEASURE] "<<name<<" ("<<ops.size()<<" ops) L="<<L<<": "<<q.size()<<" directions in "<<seconds<<" s CPU ("<<timer.Wall()<<" s wall)"<<std::endl;
     ASSERT_GT(q.size(), 0u);
     double wsum=0;
     for (size_t i=0;i<q.size();++i) {EXPECT_GT(q.Weights()[i], 0.0); wsum+=q.Weights()[i];}
@@ -381,7 +394,7 @@ static void ExpectLowOrderSiteGroupBuildsFast(const std::vector<Matrix3D<double>
         }
         EXPECT_NEAR(Q, MonomialIntegral(a,b,c), 1e-8) << name << " monomial ("<<a<<","<<b<<","<<c<<")";
     }
-    EXPECT_LT(seconds, 20.0) << name << ": the site-adapted angular set must build in seconds (it took 2h20 in setup, 2026-11-29)";
+    EXPECT_LT(seconds, 60.0) << name << ": the site-adapted angular set must build in seconds of thread CPU (it took 2h20 in setup, 2026-11-29)";
 }
 
 TEST(InvariantAngularMesh, D3dSiteAtTheGGADegreeBuildsInSeconds)
@@ -419,12 +432,12 @@ TEST(SiteAdaptedBeckeMesh, LiCoO2AtTheGGADegreeBuildsInSeconds)
     std::vector<SL::SymOp> ops;
     for (const auto& op : lat.GetSpaceGroup().DirectOps()) ops.push_back({op.W, op.tau});
     ASSERT_EQ(ops.size(), 12u) << "R-3m";
-    const auto t0=std::chrono::steady_clock::now();
+    const BuildClock timer;
     const Mesh m=MakeMesh(cell, qcMesh::BeckeXCParams(10, 2.0, 53), ops, qcMesh::MeshInvariance::FreeSymmetricNumerics);
-    const double seconds=std::chrono::duration<double>(std::chrono::steady_clock::now()-t0).count();
-    std::cout<<"[MEASURE] LiCoO2 R-3m Becke mesh, L=53, nR=10: "<<m.size()<<" points in "<<seconds<<" s"<<std::endl;
+    const double seconds=timer.CPU();
+    std::cout<<"[MEASURE] LiCoO2 R-3m Becke mesh, L=53, nR=10: "<<m.size()<<" points in "<<seconds<<" s CPU ("<<timer.Wall()<<" s wall)"<<std::endl;
     EXPECT_EQ(m.NSites(), 4u);
-    EXPECT_LT(seconds, 60.0) << "the mesh lane H's run sat 2h20 on (2026-11-29)";
+    EXPECT_LT(seconds, 180.0) << "thread CPU; the mesh lane H's run sat 2h20 on (2026-11-29)";
 }
 
 // ...and the cell as the DECK states it: R-3m to 8 digits (2.65771281 / 1.53443121 is sqrt 3 to 4e-9), so its Cartesian site ops are
@@ -441,16 +454,16 @@ TEST(SiteAdaptedBeckeMesh, ALatticeExactOnlyToItsStatedDigitsFailsFastAndSaysWhy
     std::vector<SL::SymOp> ops;
     for (const auto& op : lat.GetSpaceGroup().DirectOps()) ops.push_back({op.W, op.tau});
     ASSERT_EQ(ops.size(), 12u) << "detected R-3m at the detector's tolerance";
-    const auto t0=std::chrono::steady_clock::now();
+    const BuildClock timer;
     std::string msg;
     try {(void)MakeMesh(cell, qcMesh::BeckeXCParams(6, 2.0, 29), ops, qcMesh::MeshInvariance::FreeSymmetricNumerics);}
     catch (const std::runtime_error& e) {msg=e.what();}
-    const double seconds=std::chrono::duration<double>(std::chrono::steady_clock::now()-t0).count();
+    const double seconds=timer.CPU();
     ASSERT_FALSE(msg.empty()) << "no exact rule exists for ops orthogonal only to 3.6e-9";
     EXPECT_NE(msg.find("full precision"), std::string::npos) << msg;
     EXPECT_NE(msg.find("xcMeshSymmetric false"), std::string::npos) << "a FREE run's way out: " << msg;
     EXPECT_EQ(msg.find("imposeSymmetry"), std::string::npos) << "a free run is told nothing about imposition: " << msg;
-    EXPECT_LT(seconds, 30.0);
+    EXPECT_LT(seconds, 90.0) << "thread CPU (" << timer.Wall() << " s wall): fails fast, never the hours-long NNLS";
 }
 
 // THE PRODUCTION RULES DID NOT MOVE when the NNLS stopped re-forming its Gram (2026-11-29): Si's T_d and NaF's O_h site sets at the

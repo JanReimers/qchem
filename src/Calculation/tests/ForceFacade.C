@@ -853,6 +853,112 @@ TEST(HamiltonianForces, OnRealTRIMBlocksAtK222EachTermsForceAndVirialAtFixedDAre
     EXPECT_GT(bigV, 0.1)  << "the terms are stressed";
 }
 
+// THE +U TERM AT FIXED D (lane A 2026-12-01; OpenWork 3I "+U has no force and no stress", lane H: every battery cathode is PBE+U).  The
+// pseudo-atomic projector (the default) on both Si 3p shells, U 4 eV, on the sheared, distorted Si cell and 2 % allowance of the raster
+// gates, at k311: the Γ block is a real TRIM block and the k = ±1/3 blocks are complex Bloch blocks, so both pullback routes run.  The +U
+// term's force (one atom, three axes, h 1e-4) and virial (six components) against the finite difference of ITS OWN energy, D frozen on the
+// remade basis -- E_U moves only through the projector B = <chi|phi_U>, so the derivative is the basis's overlap pullback at G = 2 D B W.
+// Unpolarized: E = 2 E_sigma(n_tot/2).  Polarized: a spin-resolved alpha on site 0 splits D_up from D_dn (the run stays a singlet
+// insulator) and puts the alpha shift into W, so a spin or factor-2 slip shows.  Every other term is gated elsewhere; only E_U here.
+// The d shell (l = 2) is the NiO gate's (_Long); the pullback is generic in l (the KB walk's per-(l,m) Gaussian terms).
+namespace
+{
+//! \a dShell: site 1's manifold is l = 2 with a STATED two-Gaussian radial (the facade fills atomicFunction only when it is empty; Si's
+//! pseudo-atom has no d), so the d expansion's multi-term Gaussian Y_lm (x²-y², 3z²-r²) and mixed manifold sizes (3 + 5 columns) are gated
+//! on the same cheap cell.  The derivative never asks what the radial is.
+void ExpectTheUForceAndVirialAreItsEnergysFiniteDifference(bool polarized, bool dShell=false)
+{
+    RunOptions o; o.Nelec=8; o.species={{"Si",4}}; o.solid.densityEcut=20.0; o.accuracy.eps=0.0;   // stated rasters
+    o.label=polarized ? "gpw +U pol" : "gpw +U unpol";
+    SolidXCMesh(o).cellKind=qcMesh::UnitCellKind::Uniform; o.solid.cellStrainAllowance=kPWStressAllowance;
+    o.solid.tolerances.screenEps=1e-12;   // the 1E screen's steps, as the raster gates (a series crossing the screen inside ±h reads as eps/h)
+    o.solid.hubbard={HubbardU(0,1,4.0), HubbardU(1,1,4.0)};
+    if (dShell)
+    {
+        o.solid.hubbard[1]=HubbardU(1,2,4.0);
+        o.solid.hubbard[1].atomicFunction={{1.0,0,0.8},{0.6,0,0.25}};   // {c, n, alpha}: normalised by the set
+        o.label+=" d";
+    }
+    if (polarized)
+    {
+        o.spin=SpinGroup::Polarized; o.multiplicity=1; o.spins={0,0};
+        o.solid.hubbard[0].alphaUp=0.02; o.solid.hubbard[0].alphaDown=-0.02;   // Ha: splits the channels on site 0
+    }
+    o.scf=PWStressParams(); o.scf.MinΔρPerElectron=1e-6;   // D is frozen: its convergence is not the subject
+    const auto setup=SolidSetup::Resolve(Lattice_3D(PWStressCell(PWStressA()), ivec3_t(3,1,1)), {.data=BasisSet::Gaussian::BasisSetData::SIPP_SR}, o);
+    auto c0=SolidCalculation::Prepare(setup).TakeValue(); (void)c0->Converge();
+    ASSERT_TRUE(c0->Result());
+    const auto E0=ForceFacadeTests::FrozenAt(*c0, PWStressStrained(1,1,0.0));
+    size_t t=E0.size();
+    for (size_t i=0;i<E0.size();i++) if (E0[i].entries=="E_U") t=i;
+    ASSERT_LT(t, E0.size()) << "no +U (E_U) term";
+    std::cout << "[+U] " << o.label << ": E_U = " << E0[t].E << std::endl;
+    EXPECT_GT(std::fabs(E0[t].E), 1e-3) << "the +U term carries energy";
+    const auto F=ForceFacadeTests::TermForces(*c0);
+    const auto V=ForceFacadeTests::TermVirials(*c0);
+    ASSERT_LT(t, F.size()); ASSERT_LT(t, V.size());
+    ASSERT_TRUE(F[t].missing.empty()) << F[t].missing;
+    ASSERT_TRUE(V[t].missing.empty()) << V[t].missing;
+    rvec3_t sum(0,0,0);
+    for (size_t A=0;A<F[t].F.size();A++) sum+=F[t].F[A];
+    EXPECT_LT(norm(sum), 1e-8) << "translation invariance: B is unchanged when every centre moves together";
+    std::vector<rvec3_t> f0; PWStressCell(PWStressA()).ForEachSite([&](int, const rvec3_t& r, bool){ f0.push_back(r); });   // Cartesian
+    const double h=1e-4;
+    double bigF=0.0, bigV=0.0;
+    for (int k=0;k<3;k++)
+    {
+        auto E=[&](double s)
+        {
+            UnitCell cell=PWStressCell(PWStressA());
+            std::vector<rvec3_t> R=f0; (k==0 ? R[1].x : k==1 ? R[1].y : R[1].z)+=s;
+            cell.MoveSites(R);
+            cell.SetSizingCell((1.0+kPWStressAllowance)*PWStressA());
+            return ForceFacadeTests::FrozenAt(*c0, cell)[t].E;
+        };
+        const double fd=-(E(h)-E(-h))/(2*h), an=C(F[t].F[1],k);
+        std::cout << "[+U force] " << o.label << " atom 1 axis " << k << ": analytic " << an << "  FD " << fd << "  diff " << an-fd << std::endl;
+        EXPECT_NEAR(an, fd, 1e-6) << o.label << " atom 1 axis " << k;
+        bigF=std::max(bigF, std::fabs(fd));
+    }
+    const std::pair<size_t,size_t> comps[]={{1,1},{2,2},{3,3},{1,2},{2,3},{3,1}};
+    for (const auto& [i,j] : comps)
+    {
+        const double fd=(ForceFacadeTests::FrozenAt(*c0, PWStressStrained(i,j, h))[t].E-ForceFacadeTests::FrozenAt(*c0, PWStressStrained(i,j,-h))[t].E)/(2*h);
+        const double an=V[t].V(i,j);
+        std::cout << "[+U stress] " << o.label << " (" << i << "," << j << "): analytic " << an << "  FD " << fd << "  diff " << an-fd << std::endl;
+        EXPECT_NEAR(an, fd, 1e-6) << o.label << " (" << i << "," << j << ")";
+        bigV=std::max(bigV, std::fabs(fd));
+    }
+    EXPECT_GT(bigF, 1e-3) << "the +U force is not trivially small (a sign would show)";
+    EXPECT_GT(bigV, 1e-3) << "the +U term is stressed (a sign would show)";
+}
+} // namespace
+TEST(HamiltonianForces, OnAGPWBasisTheUForceAndVirialAtFixedDAreItsEnergysFiniteDifference)          {ExpectTheUForceAndVirialAreItsEnergysFiniteDifference(false);}
+TEST(HamiltonianForces, OnAGPWBasisTheUForceAndVirialAtFixedDAreItsEnergysFiniteDifference_Pol)      {ExpectTheUForceAndVirialAreItsEnergysFiniteDifference(true);}
+// The two +U projectors WITHOUT a derivative yet (a matrix square root: S^{1/2} for the site shells, O^{-1/2} for ortho-atomic) are NAMED by
+// MissingGradients / MissingVirials, never a silent zero force: a relax on them is refused before its first SCF.  Prepared, not converged.
+TEST(HamiltonianForces, TheUProjectorsWithNoDerivativeAreNamedNotZero)
+{
+    for (const bool ortho : {true, false})
+    {
+        RunOptions o; o.Nelec=8; o.species={{"Si",4}}; o.solid.densityEcut=20.0; o.accuracy.eps=0.0; o.label="gpw +U refusal";
+        SolidXCMesh(o).cellKind=qcMesh::UnitCellKind::Uniform;
+        o.solid.hubbard = ortho ? std::vector{HubbardU_OrthoAtomic(0,1,4.0), HubbardU_OrthoAtomic(1,1,4.0)}
+                                : std::vector{HubbardU_SiteShells (0,1,4.0), HubbardU_SiteShells (1,1,4.0)};
+        o.scf=PWStressParams(); o.scf.NMaxIter=1;
+        const auto setup=SolidSetup::Resolve(Lattice_3D(PWStressCell(PWStressA()), ivec3_t(1,1,1)), {.data=BasisSet::Gaussian::BasisSetData::SIPP_SR}, o);
+        auto c=SolidCalculation::Prepare(setup).TakeValue();
+        const std::string want = ortho ? "ORTHO-ATOMIC" : "site-shell";
+        for (const auto& list : {ForceFacadeTests::MissingGradients(*c), ForceFacadeTests::MissingVirials(*c)})
+        {
+            bool named=false;
+            for (const auto& m : list) named = named || (m.find("Hubbard_U")!=std::string::npos && m.find(want)!=std::string::npos);
+            EXPECT_TRUE(named) << "the " << want << " +U projector names its missing derivative";
+        }
+    }
+}
+TEST(HamiltonianForces, OnAGPWBasisTheUForceAndVirialAtFixedDAreItsEnergysFiniteDifference_DShell)   {ExpectTheUForceAndVirialAreItsEnergysFiniteDifference(false, true);}
+
 // THE BECKE-MESH XC TERM AT FIXED D (lane B 2026-11-19, READY 4): on a FREE Becke mesh every GPW term answers its force and virial, the XC
 // term's being its blocks' (the functions moving, the points riding their owners) plus the mesh's weight response contracted against e.  Each
 // against the finite difference of its own energy with D frozen and the mesh REBUILT at the moved geometry -- the sheared, distorted Si cell

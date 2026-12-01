@@ -26,6 +26,7 @@ target_sources(qcHamiltonian PRIVATE
     Internal/Imp/Vxc_Forces.C             # the XC term's force at fixed D (GeometryOptimizationPlan §13.2; lane B)
     Internal/Imp/Vxc_Virials.C            # its virial at fixed D (CellHalf_Design §5; lane H 2026-11-10)
     Internal/Imp/Hubbard.C                # DFT+U (programme step 5, 2026-09-19)
+    Internal/Imp/Hubbard_Forces.C         # DFT+U force and virial at fixed D (lane A 2026-12-01)
     Internal/Imp/ACBN0.C                  # DFT+U increment 3: the ACBN0 (U,J) estimator (2026-09-21)
     # ⚠ THE SAMPLING ENGINE -- its OWN module since 2026-09-08 (qchem.Hamiltonian.Internal.DensitySampler).
     # It is not "H_ij and E from a density" and does not belong in this library; the module boundary is the
