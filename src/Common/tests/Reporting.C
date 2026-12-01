@@ -578,3 +578,43 @@ TEST(Reporting, AnOnCloseRowRendersWhereverItWasFiledAndOnlyOnce)
     EXPECT_EQ(run.at("rounds")[0].at("name"), "QuietRow");
     ClearGlobal();
 }
+
+// OpenWork "the densityFactor health counters are json-only": an AtRunEnd tally renders ONCE, in its final count, when its run ends,
+// headed by its path; a Section on its path renders it instead; a JsonOnly tally and a nested run's tally stay off the console.
+TEST(Reporting, AnAtRunEndTallyRendersOnceInItsFinalCount)
+{
+    auto count=[](const std::string& s, const std::string& what)
+    {
+        std::size_t n=0;
+        for (std::size_t p=s.find(what); p!=std::string::npos; p=s.find(what, p+1)) ++n;
+        return n;
+    };
+    std::ostringstream os;
+    SetConsole(os, Detail::Normal);
+    ClearGlobal();
+    Begin("tally", "t0");
+    for (int i=0; i<3; ++i) Accumulate("rootTally", "events", 1.0, TallyConsole::AtRunEnd);
+    { const Scope s("scf"); Accumulate("scopedTally", "events", 2.0, TallyConsole::AtRunEnd); }
+    { const Scope s("scf"); Accumulate("scopedTally", "events", 2.0, TallyConsole::AtRunEnd); }   // the same path: still one render
+    { const Section sec("basis"); Accumulate("sectionTally", "events", 1.0, TallyConsole::AtRunEnd); }
+    Accumulate("quietTally", "events", 1.0);
+    Begin("nested", "t1");
+    Accumulate("nestedTally", "events", 1.0, TallyConsole::AtRunEnd);
+    End();
+    const std::string beforeEnd=os.str();
+    End();
+    ClearConsole();
+    const std::string out=os.str();
+    EXPECT_EQ(count(beforeEnd, "rootTally"), 0u) << "a tally waits for its run's end: " << beforeEnd;
+    EXPECT_EQ(count(out, "rootTally"), 1u) << out;
+    EXPECT_NE(out.find("events  3"), std::string::npos) << "the FINAL count, not the first: " << out;
+    EXPECT_EQ(count(out, "scf ▸ scopedTally"), 1u) << "headed by its path, once per path: " << out;
+    EXPECT_NE(out.find("events  4"), std::string::npos) << out;
+    EXPECT_EQ(count(out, "sectionTally"), 1u) << "the Section renders it; the run's end does not render it again: " << out;
+    EXPECT_EQ(count(out, "quietTally"), 0u) << "a JsonOnly tally stays in the json: " << out;
+    EXPECT_EQ(count(out, "nestedTally"), 0u) << "a nested run stays quiet on the console: " << out;
+    const json& run=GlobalReport()["tally@t0"];
+    EXPECT_EQ(run.at("rootTally").at("events"), 3.0) << "the json record is unchanged";
+    EXPECT_EQ(run.at("quietTally").at("events"), 1.0);
+    ClearGlobal();
+}
