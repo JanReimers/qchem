@@ -1,13 +1,8 @@
 // File: Imp/TOrbitals.C  
 module;
 #include <cassert>
-#include <iostream>
-#include <memory>
-#include <vector>
-#include <numeric>
-#include <algorithm>
-#include <complex>
 module qchem.Orbitals.Internal.OrbitalsImp;
+import std.compat;
 import qchem.Orbitals.Internal.OrbitalImp;
 import qchem.ChargeDensity.Factory;
 import qchem.Symmetry;

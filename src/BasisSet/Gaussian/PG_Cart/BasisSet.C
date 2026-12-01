@@ -1,9 +1,6 @@
 // File BasisSet/Gaussian/PG_Cart/BasisSet.C
-module;
-#include <vector>
-#include <memory>
-#include <functional>
 export module qchem.BasisSet.Gaussian.PG_Cart;
+import std.compat;
 export import qchem.BasisSet.BasisCache;   // a block's constructor takes its parent's cache (IntegralCacheOwnershipPlan S3a)
 import qchem.BasisSet.Internal.CachedIntegrals;   // the Cached* mixins the family lists beside its Make* (D-BASISCACHE-FANIN)
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Internal.Block;

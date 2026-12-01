@@ -13,12 +13,8 @@
 //
 // It replaces Fitting::ScalarProjector / Fitting::DensityProjector (which become thin aliases of it until 3c), so that the
 // density hub no longer names a Fitting type.
-module;
-#include <vector>
-#include <memory>
-#include <stdexcept>
-#include <string>
 export module qchem.BasisSet.PairProjector;
+import std.compat;
 export import qchem.BasisSet.Orbital_DFT_IBS;   // Orbital_DFT_IBS<U,TFit> (the block faces)
 export import qchem.Mesh.Integrator;            // MatrixForward<U>
 export import qchem.ScalarFunction;             // ScalarFunction<double> (a matrix-free density's field)

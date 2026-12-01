@@ -22,14 +22,8 @@
 // RIGOROUS vs EMPIRICAL kept apart (CLAUDE.md): the byte counts are the δ fit's footprint (dense: a count; images: an exact count on a
 // subsample, extrapolated, labelled as an estimate); the wall ratio is a named MEASURED calibration; the threshold and the headroom are
 // named judgement knobs.  They combine in ONE place (\c Decide), and the [policy] line prints every input and the result.
-module;
-#include <algorithm>
-#include <cstddef>
-#include <format>
-#include <iostream>
-#include <stdexcept>
-#include <string>
 export module qchem.PhiTablesPolicy;
+import std.compat;
 export import qchem.BasisSet.PointImages;   // PhiFootprint, PhiRealization, PhiChooser: the δ fit's side of the door
 import qchem.AuditFootprint;    // QueryAvailableMemory / AvailableMemory
 import qchem.Policy;            // policy::Report

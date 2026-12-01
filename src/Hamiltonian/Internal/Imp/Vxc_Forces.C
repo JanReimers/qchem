@@ -12,11 +12,8 @@
 // raster gather of a GPW block: the gather's own pullback at the fixed field (PairProjection::applyRawAdjointPullback, lane B 2026-11-19).
 // The δ quadrature on a FREE atom-centred (Becke) mesh: per block the functions moving and the points riding their owners, plus the mesh's
 // weight response contracted against e (lane B 2026-11-19, READY 4).  An imposed-symmetry mesh refuses by name.
-module;
-#include <stdexcept>
-#include <string>
-#include <type_traits>
 module qchem.Hamiltonian.Internal.PWTerms;
+import std.compat;
 import qchem.ChargeDensity;
 import qchem.ChargeDensity.DensitySampler;
 import qchem.Structure;

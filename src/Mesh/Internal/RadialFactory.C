@@ -1,7 +1,6 @@
 // File: Internal/RadialFactory.C  MakeRadial -- dispatch to the per-scheme builder functions.
-module;
-#include <stdexcept>
 module qchem.Mesh.Radial;
+import std.compat;
 import qchem.Mesh.Recipe;   // MeshParams and the mesh kinds (V-MESH-FACTORY step 5: qchem.Mesh no longer re-exports it)
 
 namespace qchem::qcMesh

@@ -1,11 +1,10 @@
 // File: BasisSet/Radial/Evaluators/Internal/Exponential_Evaluator.C  Common base for Slater and Gaussian evaluators
 module;
-#include <string>
-#include <vector>
 #include <cassert>
 #include "forward.H"
 
 export module qchem.BasisSet.Radial.Evaluators.Internal.ExponentialEvaluator;
+import std.compat;
 import qchem.BasisSet.Radial.Evaluators.Internal.Grouper;
 export import qchem.BasisSet.Radial.Evaluators;
 import qchem.Symmetry.Atom.Spherical;

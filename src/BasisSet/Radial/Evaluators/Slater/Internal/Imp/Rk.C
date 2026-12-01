@@ -1,8 +1,8 @@
 // File: BasisSet/Radial/Evaluators/Slater/Internal/Imp/Rk.C  Slater integrals for radial Slater functions.
 module;
 #include <cassert>
-#include <vector>
 module qchem.BasisSet.Radial.Evaluators.Slater.Internal.Rk; 
+import std.compat;
 import qchem.BasisSet.Radial.Internal.PascalTriangle;
 import qchem.Blaze;
 

@@ -1,6 +1,3 @@
-module;
-#include <cassert>
-
 export module qchem.Matrix3D;
 import std.compat;   // std as a module; std.compat because the code uses ::size_t, ::abs
 export import qchem.Vector3D;

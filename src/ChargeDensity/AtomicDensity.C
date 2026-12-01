@@ -5,14 +5,8 @@
 // doc/SCFSeedingPlan.md section 9).  This module reads it and exposes the radial density two ways: as a 1-D
 // RadialDensity (interpolated rho(r)), and -- recentred at a nucleus -- as a 3-D ScalarFunction<double> the
 // scalar function-fitter can sample to build the molecular SAD seed.
-module;
-#include <string>
-#include <vector>
-#include <memory>
-#include <utility>
-#include <map>
-#include <optional>
 export module qchem.ChargeDensity.AtomicDensity;
+import std.compat;
 import qchem.ScalarFunction;   // ScalarFunction<double>, rvec3_t
 import qchem.Mesh.Quadrature;  // qcMesh::RadialMesh, MakeRadial, Integrate (radial quadrature)
 

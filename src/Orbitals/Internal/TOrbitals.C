@@ -1,10 +1,6 @@
 // File: TOrbitals.C  
-module;
-#include <limits>
-#include <iosfwd>
-#include <vector>
-#include <memory>
 export module qchem.Orbitals.Internal.OrbitalsImp;
+import std.compat;
 export import qchem.Orbitals;
 export import qchem.Symmetry.Irrep;
 export import qchem.Types;

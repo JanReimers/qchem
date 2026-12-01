@@ -1,9 +1,8 @@
 // File: BasisSet/Radial/Evaluators/Internal/NR_Angular.C
 // Mixin for NR (non-relativistic) angular ERIs. Holds integer ml occupations
 // and overrides DirectAk/ExchangeAk via AngularIntegrals.
-module;
-#include <sstream>
 export module qchem.BasisSet.Radial.Evaluators.Internal.NR_Angular;
+import std.compat;
 export import qchem.BasisSet.Radial.Evaluators;
 import qchem.Symmetry.Atom.Spherical;
 import qchem.BasisSet.Radial.Evaluators.Internal.Wigner3j;

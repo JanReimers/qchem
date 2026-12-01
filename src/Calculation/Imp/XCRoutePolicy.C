@@ -1,9 +1,6 @@
 // File: Calculation/Imp/XCRoutePolicy.C  Selector A's switch rule (the derivation is at the declaration).
-module;
-#include <iomanip>
-#include <sstream>
-#include <string>
 module qchem.XCRoutePolicy;
+import std.compat;
 
 namespace qchem::policy
 {

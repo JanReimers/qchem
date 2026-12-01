@@ -19,13 +19,8 @@
 // implement Orbital_1E_IBS -- its overlap is energy-dependent, so the (E-independent) 1E-integral
 // interface does not apply.  Lineage B is a sequence of such IBS types (APW, LAPW, FLAPW, ...), each
 // with its own interface needs.
-module;
-#include <memory>
-#include <iosfwd>
-#include <string>
-#include <vector>
-
 export module qchem.BasisSet.Lattice.APW_IBS;
+import std.compat;
 export import qchem.BasisSet.BasisCache;   // a block's constructor takes its parent's cache (IntegralCacheOwnershipPlan S3a)
 import qchem.BasisSet.IrrepBasisSet;                 // IrrepBasisSet<dcmplx>
 import qchem.BasisSet.Internal.IrrepBasisSetImp;     // GetSymmetry/GetSymt/GetIrrep

@@ -3,10 +3,8 @@
 //!
 //! (D-ENV step 4's \c Env(name, legacy) -- a renamed knob read with its old name as a deprecated alias, warning once -- had no caller
 //! left once step 6 moved every number into the deck; it was deleted with its warn-once static, D-MUTABLE-STATICS 2026-11-23.)
-module;
-#include <string>
-#include <vector>
 export module qchem.Environment;
+import std.compat;
 
 export namespace qchem
 {

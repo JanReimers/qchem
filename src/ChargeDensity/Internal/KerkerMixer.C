@@ -1,11 +1,8 @@
 // File: ChargeDensity/Internal/KerkerMixer.C  Kerker-preconditioned ρ̃(G) mixing (periodic / dcmplx).
 module;
-#include <memory>
-#include <complex>
-#include <cmath>
-#include <algorithm>
 #include <cassert>
 export module qchem.ChargeDensity.Internal.KerkerMixer;
+import std.compat;
 export import qchem.ChargeDensity.DensityMixer;
 export import qchem.ChargeDensity.Internal.FieldMixer;
 import qchem.ReciprocalLattice;

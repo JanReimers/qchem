@@ -3,9 +3,8 @@
 //! point-group irrep, each carrying its Mulliken label.  The SCF iterator / accelerators iterate these IBSs
 //! exactly as they do the \f$l\f$-channels of an atom -- the molecular case is now "atoms with
 //! \f$O\neq\mathbb{1}\f$".
-module;
-#include <memory>
 export module qchem.BasisSet.Gaussian.Point.SymmetryAdaptedBasisSet;
+import std.compat;
 export import qchem.BasisSet;                         // tBasisSet<double>, Orbital_1E_IBS
 export import qchem.Structure;                          // Structure (for the factory hook)
 import qchem.BasisSet.Internal.BasisSetImp;           // BasisSetImp (iteration/Insert)

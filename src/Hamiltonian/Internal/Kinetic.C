@@ -13,13 +13,8 @@
 // Fully inline (no separate Imp TU): a template term must have its definition visible where it is
 // instantiated -- Kinetic<double> in the molecular Hamiltonians, Kinetic<dcmplx> in the plane-wave
 // ones.  Mirrors IonIon<T> (the first of these collapses).
-module;
-#include <type_traits>   // is_same_v -- the conditional real-block base (BuildBlocks)
-#include <iostream>
-#include <stdexcept>
-#include <string>
-#include <limits>   // the kinetic range's open upper side
 export module qchem.Hamiltonian.Internal.Kinetic;
+import std.compat;
 import qchem.Hamiltonian.Internal.Term;   // tStatic_HT<T> / tStatic_HT_Imp<T> (+ Energy/Types via re-export)
 // Needed for blaze's scalar*matrix below.  A module that DEFINES a template using blaze operators must
 // import this ITSELF: ADL at instantiation consults the template's DEFINITION context, so it is not

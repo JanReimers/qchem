@@ -1,18 +1,10 @@
 // File: ExactIrrepCD.C  Exact implementation of the charged density.
 module;
-#include <algorithm>   // std::min (the threaded rho-sampling block partition)
 #include <cassert>
-#include <complex>
-#include <exception>   // std::exception_ptr (throw containment across the threaded block loop)
-#include <iostream>
-#include <stdexcept>
 #include <stdlib.h>
-#include <type_traits>
-#include <vector>
-#include <map>
-#include <string>
 
 module qchem.ChargeDensity.Imp.IrrepCD;
+import std.compat;
 import qchem.Diagnostics;                     // the ONE diagnostics registry (D-ENV)
 import qchem.Reporting;                       // report::Accumulate: the factored route's health (E-c)
 import qchem.Symmetry;

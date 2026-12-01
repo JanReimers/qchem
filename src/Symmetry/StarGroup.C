@@ -25,15 +25,8 @@
 // Not the tier-1 \c Representation<T> hub: that one acts on MATRICES (\f$M^\dagger OM\f$, \f$MXM^\dagger\f$); a star-average
 // acts on a one-index FIELD, which can reach outside any basis's function list (a ρ̃ map keyed by G, a raster), so it is a face
 // of its own (user ruling B, 2026-11-09).
-module;
-#include <complex>
-#include <functional>
-#include <memory>
-#include <span>
-#include <string>
-#include <unordered_map>
-#include <vector>
 export module qchem.Symmetry.StarGroup;
+import std.compat;
 export import qchem.Symmetry.SymOp;
 import qchem.Types;   // ivec3_t, dcmplx
 

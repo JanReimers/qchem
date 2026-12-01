@@ -8,6 +8,7 @@ module;
 #include <cassert>
 
 module qchem.BasisSet.Gaussian.Point.PG_Spherical;
+import std.compat;
 
 namespace qchem::BasisSet::Gaussian::PG_Spherical
 {

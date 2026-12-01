@@ -1,13 +1,9 @@
 // File: BSpline::RkEngine.H  4 electron Charge distribution of BSpline orbitals. 
 module;
-#include <iostream>
-#include <iomanip>
-#include <vector>
-#include <functional>
-#include <algorithm>
 #include <cassert>
 #include <bspline/Core.h>
 module qchem.BasisSet.Radial.Evaluators.BSpline.Internal.Rk;
+import std.compat;
 import qchem.BasisSet.Radial.Evaluators.BSpline.Internal.GLQuadrature;
 import qchem.Blaze;   // rmat_t + blazem::column() for the pre-sampled B-spline value tables
 

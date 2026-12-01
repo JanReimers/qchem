@@ -1,8 +1,6 @@
 // File: WaveFunction.C  Interface for a wave function.
-module;
-#include <memory>   // std::unique_ptr -- GetChargeDensity BUILDS its density (V1.25)
-#include <vector>
 export module qchem.WaveFunction;
+import std.compat;
 export import qchem.EnergyLevel;
 export import qchem.Hamiltonian;
 export import qchem.ChargeDensity;

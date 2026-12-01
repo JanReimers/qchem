@@ -1,20 +1,9 @@
 // File: ChargeDensity/Imp/Seed.C  SCF seed-density factory implementation (Phase 0: CoreGuess / Uniform).
 module;
 #include <cassert>
-#include <type_traits>
-#include <cstddef>
-#include <memory>
-#include <stdexcept>   // the unsupported (strategy x T) arms THROW (V1.19: an assert-only arm is a silent core guess in Release)
-#include <vector>
-#include <utility>
-#include <algorithm>
-#include <map>
-#include <cmath>
-#include <string>
-#include <functional>   // the per-Z valence-count source of the formal-charge rule
-#include <optional>     // the run's stated moment (the polarized molecular seed)
 
 module qchem.ChargeDensity.Seed;
+import std.compat;
 import qchem.PeriodicTable;                   // thePeriodicTable -> GetElectronegativity (the ionic heuristic)
 import qchem.ChargeDensity.Factory;          // IrrepCD_Factory<T>
 import qchem.ChargeDensity.Types;            // tobs_t<T>

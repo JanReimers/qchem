@@ -1,9 +1,6 @@
 // File: ChargeDensity/Factory.C  Create some charge densitytypes.
-module;
-#include <memory>
-#include <stdexcept>
-#include <type_traits>
 module qchem.ChargeDensity.Factory;
+import std.compat;
 import qchem.ChargeDensity.Imp.IrrepCD;
 import qchem.BasisSet.Orbital_DFT_IBS;   // the periodic-lineage probe (Orbital_DFT_IBS<T,dcmplx>)
 

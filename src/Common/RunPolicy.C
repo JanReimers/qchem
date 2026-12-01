@@ -32,12 +32,8 @@
 // that thinks it has parity and does not says so out loud.
 //
 // STANDING RULE (doc/Benchmark.md): a new accelerator is NOT FINISHED until it is in the table below.
-module;
-#include <optional>
-#include <string>
-#include <sstream>
-#include <vector>
 export module qchem.RunPolicy;
+import std.compat;
 
 export namespace qchem
 {

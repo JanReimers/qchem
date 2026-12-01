@@ -8,13 +8,11 @@
 // All three are concrete value classes.  Each op() returns the product over the three Cartesian
 // directions (cheap zero checks first).
 module;
-#include <iosfwd>
-#include <vector>
 #include <cassert>
-#include <map>
 
 #define LMAX 3
 export module qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Internal.Hermite;
+import std.compat;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Polarization;
 import qchem.Types;
 

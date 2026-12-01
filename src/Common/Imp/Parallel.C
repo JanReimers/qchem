@@ -1,14 +1,11 @@
 // File: Common/Imp/Parallel.C  The BLAS thread pin (rationale on the declaration).
 module;
-#include <fstream>
-#include <set>
-#include <string>
-#include <thread>
-#include <cstdlib>   // setenv (the OpenMP wait policy -- see StopOmpThreadsBusyWaiting)
+#include <stdlib.h>   // setenv (the OpenMP wait policy -- see StopOmpThreadsBusyWaiting): POSIX, so not in std.compat
 #include <cblas.h>   // openblas_set_num_threads -- an OpenBLAS extension, declared here by the
                      // openblas alternative of cblas.h (netlib's has no such call, which is the
                      // point: a BLAS swap breaks the build here rather than silently unpinning).
 module qchem.Parallel;
+import std.compat;
 
 namespace qchem {
 

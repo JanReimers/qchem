@@ -10,15 +10,8 @@
 // (D, C, ε, f, S per Irrep), the run summary, the structure / electron / block identity, the framing (\c qchem.SCFState) -- and each
 // facade's \c RecordState override adds its own fingerprint entries.  A restart is each facade's static factory (it must build
 // from its own setup), judged here (\c JudgeRestart): read, refuse, compare, carry across moved atoms.
-module;
-#include <cstddef>
-#include <functional>
-#include <memory>
-#include <optional>
-#include <stdexcept>
-#include <string>
-#include <vector>
 export module qchem.Calculation;
+import std.compat;
 export import qchem.Accuracy;   // ClientConsumes (Consumes' answer)
 export import qchem.Energy;     // EnergyBreakdown (ReportResult's argument)
 export import qchem.SCFState;   // the shared saved-state half (RestartRefusal: every Restart's failure)

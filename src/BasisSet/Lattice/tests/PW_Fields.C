@@ -4,19 +4,8 @@
 // PW term tests (UTHamiltonian) and the PW SCF grid (IntegrationTests/PW) -- one copy, its own library
 // (qcPW_TestFields), Hamiltonian-free so the Lattice test exe may link it.  (Moved out of the old
 // PlaneWaveDFTUT.C on 2026-09-15, doc/TestSuitePlan.md phase 5.)
-module;
-#include <map>
-#include <set>
-#include <memory>
-#include <vector>
-#include <complex>
-#include <cmath>
-#include <functional>
-#include <algorithm>
-#include <iostream>
-#include <cstdio>
-#include <type_traits>
 export module qchem.Tests.PW_Fields;
+import std.compat;
 export import qchem.BasisSet.PlaneWave.PlaneWave_IBS;
 export import qchem.BasisSet.PlaneWave.Evaluators;   // PW_Grid_Evaluator -- a UNIT TEST may reach the internal
 export import qchem.BasisSet.Lattice.BasisSet;   // Factory(Type::PW, lat, Ecut, loc, nl) -> Complex_BS*

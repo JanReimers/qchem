@@ -23,13 +23,8 @@
 //     cross-checks PG_Spherical without convention-matching.  Grid-eval (SphericalValues/Gradient) uses
 //     libcint's own cart->sph coefficients, so it follows the same convention by construction; the 3-centre
 //     (DFT fit) integrals stay Cartesian-only.
-module;
-#include <array>
-#include <iosfwd>
-#include <memory>
-#include <string>
-#include <vector>
 export module qchem.BasisSet.Gaussian.Evaluators.PG_LibCint;
+import std.compat;
 import qchem.BasisSet.Gaussian.Evaluators;                       // Evaluator + the isM_* concepts
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.PGData;    // PGData (component layout + ordering)
 import qchem.BasisSet.PairProjection;                       // PairProjection<double>

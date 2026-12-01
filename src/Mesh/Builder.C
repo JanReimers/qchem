@@ -5,11 +5,8 @@
 // resize-by-one is O(N^2).  MeshBuilder accumulates into the project's doubling blazem::VecBuilder
 // (O(N) total) and hands over a finished Mesh via the from-arrays constructor.  Opt-in module so
 // the core qchem.Mesh stays free of the qchem.Blaze dependency.
-module;
-#include <stdexcept>
-#include <string>
-#include <vector>            // the site-block starts handed to the finished Mesh
 export module qchem.Mesh.Builder;
+import std.compat;
 export import qchem.Mesh;
 import qchem.Blaze;          // blazem::VecBuilder
 

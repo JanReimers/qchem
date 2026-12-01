@@ -28,14 +28,8 @@
 // overload), so this file imports ZERO internals, exactly as the molecular facades already manage.
 module;
 #include "forward.H"   // RunDiagnosticsTests, ResponseFacadeTests -- the unit-test friends (CLAUDE.md: tests may cheat)
-#include <functional>  // the order-parameter probe
-#include <memory>
-#include <optional>
-#include <vector>     // the anneal schedule
-#include <vector>
-#include <string>
-#include <utility>
 export module qchem.SolidCalculation;
+import std.compat;
 
 import qchem.Lattice_3D;                      // Lattice_3D (crystal + BZ mesh)
 import qchem.Structure;                       // Structure

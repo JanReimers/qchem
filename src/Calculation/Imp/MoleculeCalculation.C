@@ -1,23 +1,9 @@
 // File: Calculation/Imp/MoleculeCalculation.C  Implementation of the qchem::MoleculeCalculation facade.
 module;
-#include <iostream>
-#include <limits>
-#include <memory>
-#include <vector>
-#include <string>
-#include <utility>
-#include <set>
-#include <stdexcept>
-#include <algorithm>
 #include <cassert>
-#include <iomanip>
-#include <map>
-#include <chrono>
-#include <cmath>
-#include <sstream>
-#include <stdexcept>
 #include <nlohmann/json.hpp>
 module qchem.MoleculeCalculation;
+import std.compat;
 
 import qchem.BasisSet.Gaussian.Point.Factory;             // BasisSet::Gaussian::Factory
 import qchem.BasisSet.Gaussian.Point.BasisFiles;          // BasisFileChecksum: a stated basis file's identity (report, fingerprint)

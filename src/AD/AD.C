@@ -7,9 +7,8 @@
 // THE TYPED WRAPPER is not exported: Enzyme's entry point takes the function as an untyped pointer (its own header hides that behind
 // enzyme::autodiff), and the plugin must compile the TU that instantiates it, so the wrapper lives in qcAD's Imp TUs beside the kernels
 // it differentiates (src/AD/Imp/XCKernel.C).  A client asks a KERNEL module (qchem.AD.XCKernel) for its gradient.
-module;
-#include <string>
 export module qchem.AD;
+import std.compat;
 
 export namespace qchem::AD
 {

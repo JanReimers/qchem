@@ -8,9 +8,8 @@
 // manifold of a CONVERGED run and re-converge with +U frozen.  Both are writes TO the term; the projectors a
 // response perturbs and measures through are the read-only sibling, HubbardChannels.  Two faces because they
 // are two reasons to change (a probe never writes the term; an estimator never needs the amplitudes).
-module;
-#include <cstddef>
 export module qchem.Hamiltonian.HubbardUTarget;
+import std.compat;
 
 export namespace qchem::Hamiltonian
 {

@@ -11,17 +11,8 @@
 //     ½ ρ̃ᵀ⟨G|1/r|G'⟩ρ̃ = ½Ω Σ k(G)|ρ̃(G)|², the basis's diagonal Coulomb metric.
 //   - It replaces the hand-written V_H field the PW Hartree term used to hold (Vee_Hartree), and the kernel the density used to
 //     bake into its own answer.
-module;
-#include <optional>
-#include <cassert>
-#include <complex>
-#include <functional>
-#include <memory>
-#include <mutex>
-#include <stdexcept>
-#include <string>
-#include <vector>
 export module qchem.Fitting.Internal.GSpaceDensityFitter;
+import std.compat;
 export import qchem.Fitting.CoulombOperator;   // FirstOrderDensityFit<dcmplx>
 import qchem.BasisSet.Orbital_DFT_IBS;          // Orbital_DFT_IBS<U,dcmplx>, cFIT_CD_ABS / cFIT_SF_ABS
 import qchem.BasisSet.PairProjection;           // GSpacePairProjectionIntegrator

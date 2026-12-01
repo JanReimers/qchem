@@ -1,19 +1,9 @@
 // File: Calculation/Imp/AtomCalculation.C  Implementation of the qchem::AtomCalculation facade.
 module;
-#include <memory>
-#include <vector>
-#include <string>
-#include <utility>
-#include <algorithm>
 #include <cassert>
-#include <iostream>
-#include <stdexcept>
 #include <nlohmann/json.hpp>
-#include <map>
-#include <optional>
-#include <iomanip>
-#include <sstream>
 module qchem.AtomCalculation;
+import std.compat;
 
 import qchem.SetupDecisions;   // DIISEngageGate: the engage gate every setup shares (V-FACADE-SETUP)
 import qchem.Hamiltonian.Factory;                   // Factory(...), IsDFT, XCFunctional (XC selector)

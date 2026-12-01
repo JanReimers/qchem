@@ -1,12 +1,6 @@
 // File: Structure.C  A structure of atoms, Molecule, unit cell, solid all with spatial struture defined.
-module;
-#include <vector>
-#include <memory>
-#include <functional>
-#include <optional>
-#include <cstddef>
-
 export module qchem.Structure;
+import std.compat;
 import qchem.Types;
 import qchem.Streamable;
 import qchem.Symmetry.Group;   // Symmetry::GroupPtr / GroupTolerance (MakeSymmetry); a client that asks the group imports it itself

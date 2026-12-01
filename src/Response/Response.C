@@ -6,10 +6,8 @@
 // read only the WaveFunction's const face -- documented there as the face for "future property/post-HF
 // code" -- and the Hamiltonian's HubbardChannels capability: nothing below qcWaveFunction learns about
 // linear response.
-module;
-#include <memory>
-#include <vector>
 export module qchem.Response;
+import std.compat;
 export import qchem.Response.Reference;
 export import qchem.Response.Probe;
 export import qchem.Response.OrbitalFrame;

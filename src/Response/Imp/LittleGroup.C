@@ -1,15 +1,6 @@
 // File: Response/Imp/LittleGroup.C  The little group of one perturbation, and the reduced packing.
-module;
-#include <algorithm>
-#include <cmath>
-#include <complex>
-#include <iomanip>
-#include <iostream>
-#include <limits>
-#include <sstream>
-#include <stdexcept>
-#include <vector>
 module qchem.Response.LittleGroup;
+import std.compat;
 import qchem.Symmetry.Lattice_3D.Fold;   // RequireClosedGroup
 import qchem.Blaze;
 import qchem.Reporting;   // FormatGuard

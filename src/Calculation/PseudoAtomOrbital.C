@@ -9,10 +9,8 @@
 //
 // The pool reproduces CP2K's ATOM code to 3 / 0.3 / 0.1 mHa on Mn (E, eps 4s, eps 3d;
 // UTCalculation ValenceBasisGen.MnQ7PseudoAtomInALargePool).
-module;
-#include <string>
-#include <vector>
 export module qchem.PseudoAtomOrbital;
+import std.compat;
 export import qchem.Math.Gaussian;   // Math::Gaussian (the radial a +U manifold carries)
 
 export namespace qchem

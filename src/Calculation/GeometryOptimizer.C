@@ -10,14 +10,8 @@
 //   - \c ForceThresholdCalibration and \c OptimizerOptions: the client's stopping rule, derived from eps;
 //   - \c GeometryOptimizer: PESCost + the rule + a Stepper (BFGS-RFO or L-BFGS, a reported policy by size), run by Optimize::Minimize.
 // The algorithm (BFGS + RFO + trust radius, and its noise rules) lives in qcOptimize, which knows no chemistry.
-module;
-#include <cmath>
-#include <memory>
-#include <optional>
-#include <string>
-#include <vector>
-#include <stdexcept>
 export module qchem.GeometryOptimizer;
+import std.compat;
 export import qchem.PotentialEnergySurface;   // the surface it drives, PESGeometry, PESFailure
 export import qchem.Optimize;                 // the cost faces, the stepper, Minimize, BFGS-RFO
 export import qchem.Types;                    // rvec_t, rmat_t, rvec3_t, rmat3d_t

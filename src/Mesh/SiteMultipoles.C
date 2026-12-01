@@ -10,11 +10,8 @@
 // last.  That is exact for a potential.  A density or a v_xc channel is negligible at the last node, so the same rule serves.
 //
 // The bodies are in Imp/SiteMultipoles.C.
-module;
-#include <cstddef>
-#include <utility>
-#include <vector>
 export module qchem.Mesh.SiteMultipoles;
+import std.compat;
 export import qchem.Mesh;   // Mesh, RadialMesh, AngularMesh: the built meshes the transforms read
 import qchem.Types;
 

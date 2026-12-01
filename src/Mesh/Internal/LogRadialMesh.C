@@ -1,9 +1,8 @@
 // File: Internal/LogRadialMesh.C  Logarithmic radial mesh builder.  Transplanted VERBATIM from
 // src/Mesh/Internal/LogRadialMesh.C (same node/weight formulae, same special first/last weights:
 // the first node integrates the whole inner sphere, the last only a half annulus).
-module;
-#include <utility>
 module qchem.Mesh.Radial;
+import std.compat;
 
 namespace qchem::qcMesh
 {

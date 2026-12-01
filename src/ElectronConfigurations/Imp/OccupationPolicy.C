@@ -6,14 +6,8 @@
 //
 // R2.21: the reference operations are now the STATE's (they are memory, not decision), and each stores the
 // reference under the BLOCK's own scalar -- see the interface header for why that is the whole point.
-module;
-#include <cassert>
-#include <complex>   // std::real (Scores' projection norm -- exact for a real basis)
-#include <stdexcept>
-#include <memory>
-#include <variant>
-#include <vector>
 module qchem.ElectronConfiguration.OccupationPolicy;
+import std.compat;
 import qchem.Blaze;   // blazem::ctrans / norm / column (the projection algebra)
 import qchem.Types;   // vec_t<T>
 

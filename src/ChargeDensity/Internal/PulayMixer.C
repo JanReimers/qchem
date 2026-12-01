@@ -1,15 +1,8 @@
 // File: ChargeDensity/Internal/PulayMixer.C  Density-DIIS (Pulay) ρ̃ mixing, Kerker-preconditioned.
 module;
-#include <memory>
-#include <complex>
-#include <cmath>
-#include <algorithm>
 #include <cassert>
-#include <deque>
-#include <vector>
-#include <optional>
-#include <string>
 export module qchem.ChargeDensity.Internal.PulayMixer;
+import std.compat;
 export import qchem.ChargeDensity.DensityMixer;
 export import qchem.ChargeDensity.Internal.FieldMixer;
 import qchem.ReciprocalLattice;

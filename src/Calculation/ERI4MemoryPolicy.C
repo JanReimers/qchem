@@ -9,14 +9,8 @@
 // (QueryResourceRoom, user ruling 2026-11-27 option B: REFUSE on the fixed room -- the nearest cgroup limit, else MemTotal, less the run's
 // own resident memory -- and WARN on the live, cache-fixed figure).  The prediction is a RANGE (low = the count, high = with the overhead
 // allowance) and the verdict reads its ends as the audit's does.
-module;
-#include <cstddef>
-#include <format>
-#include <iostream>
-#include <stdexcept>
-#include <string>
-#include <vector>
 export module qchem.ERI4MemoryPolicy;
+import std.compat;
 import qchem.AuditFootprint;    // QueryResourceRoom / ResourceRoom
 import qchem.Policy;            // policy::Report: the decision files itself
 import qchem.Reporting;

@@ -11,17 +11,9 @@
 // Fully inline (no separate Imp TU): a template term must have its definition visible where it is
 // instantiated -- IonIon<double> in the molecular Hamiltonians, IonIon<dcmplx> in the plane-wave ones.
 module;
-#include <type_traits>   // is_same_v -- the conditional real-block base (BuildBlocks)
 #include <cassert>
-#include <functional>
-#include <cmath>
-#include <stdexcept>
-#include <vector>
-#include <iostream>
-#include <string>
-#include <memory>
-#include <utility>
 export module qchem.Hamiltonian.Internal.IonIon;
+import std.compat;
 import qchem.Hamiltonian.Internal.Term;   // tStatic_HT<T> / tStatic_HT_Imp<T> (+ Energy/Types via re-export)
 import qchem.Structure;                    // Structure::IonIonEnergy()/GetNumAtoms()
 import qchem.Blaze;                        // blazem::zeroH<T> (the zero matrix contribution)

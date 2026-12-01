@@ -1,12 +1,7 @@
 // File: Fitting/Internal/Imp/DeltaDensityFitter.C  The bodies of qchem.Fitting.Internal.DeltaDensityFitter: a density fit on a δ fit basis, its
 // Hartree energy and its fixed-D force legs (the interface carries the design and the rulings).
-module;
-#include <functional>
-#include <memory>
-#include <mutex>
-#include <stdexcept>
-#include <string>
 module qchem.Fitting.Internal.DeltaDensityFitter;
+import std.compat;
 import qchem.BasisSet.PointSetPullback;   // the block face leg 2 asks (lane B, READY 4)
 
 namespace qchem::Fitting

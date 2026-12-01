@@ -6,12 +6,8 @@
 // Direct-vs-Exchange line) and, optionally, Scale.  See doc/ERI4Rework.md §5.4.
 module;
 #include <cassert>
-#include <cstddef>
-#include <vector>
-#include <map>
-#include <string>
-#include <stdexcept>
 module qchem.Hamiltonian.Internal.Terms;
+import std.compat;
 import qchem.Hamiltonian.Types;
 import qchem.ChargeDensity;
 import qchem.ChargeDensity.TransitionDensity;   // δD: the response face (LinearResponsePlan C1/H2)

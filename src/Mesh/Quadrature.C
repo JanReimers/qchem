@@ -7,10 +7,8 @@
 //
 // The Hermitian forms (single-basis Overlap, MatrixOverlap, KineticGrad2) return hmat_t<T>:
 // for real T that is a SymmetricMatrix, for complex T a HermitianMatrix (the PW/Bloch convention).
-module;
-#include <complex>
-#include <type_traits>
 export module qchem.Mesh.Quadrature;
+import std.compat;
 export import qchem.Mesh;
 export import qchem.ScalarFunction;   // qcMath field interfaces (ScalarField/BasisField retired in favour of these)
 export import qchem.VectorFunction;

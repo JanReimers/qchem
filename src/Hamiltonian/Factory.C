@@ -1,11 +1,6 @@
 // File: Hamiltonian/Factory.C Construct and return various Hamiltonian types.
-module;
-#include <memory>
-#include <optional>
-#include <string>
-#include <vector>
-#include <utility>
 export module qchem.Hamiltonian.Factory;
+import std.compat;
 export import qchem.Hamiltonian;
 import qchem.BasisSet.Orbital_1E_IBS;   // the periodic A1 Vxc fit's real Gamma set (the solid door's vxcAux)
 import qchem.ChargeDensity.DensitySampler;   // LatticeSummedSet: the periodic A1 set + the translations it forces (Group face step 3a)

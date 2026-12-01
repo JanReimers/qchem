@@ -20,15 +20,8 @@
 //   WARM    a restart ACROSS these is what the mechanism is FOR: the functional, the multiplicity, the meshes, the atom POSITIONS (a
 //           geometry step: the density is carried through the Löwdin frame, so Tr(D S') = N on the moved basis).  No difference at
 //           all = an EXACT RESUME, which starts AT the saved answer.
-module;
-#include <cstdint>
-#include <functional>
-#include <limits>
-#include <map>
-#include <memory>
-#include <string>
-#include <vector>
 export module qchem.SCFState;
+import std.compat;
 export import qchem.Outcome;
 import qchem.Types;
 import qchem.Structure;

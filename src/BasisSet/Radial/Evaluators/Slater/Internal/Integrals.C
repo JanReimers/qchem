@@ -2,6 +2,7 @@
 module;
 #include <cassert>
 export module qchem.BasisSet.Radial.Evaluators.Slater.Internal.Integrals; 
+import std.compat;
 import qchem.Math;
 
 export namespace qchem::Slater

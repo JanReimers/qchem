@@ -15,10 +15,8 @@
 // so the SAME routine serves any crystal (covalent Si or ionic NaF), differing only in the data passed.
 module;
 #include <cassert>
-#include <functional>
-#include <vector>
-#include <algorithm>
 export module qchem.Ewald;
+import std.compat;
 import qchem.Types;     // rvec_t, rvec3_t, vec3_t
 import qchem.UnitCell;
 import qchem.LatticePoints;   // LatticePointsInSphere (V-STRUCTURE-ISP F2: images off the cell)

@@ -1,20 +1,8 @@
 // File: BasisSet/Lattice/Imp/BasisSet.C  Plane-wave basis-set container + factory implementation.
 module;
 #include <cassert>
-#include <functional> // VetStageTrim's basis maker
-#include <stdexcept>  // VetStageTrim's refusals
-#include <cmath>     // lround (fractional k-point -> integer BZ-grid index)
-#include <complex>   // std::norm (ShellConditioning's participation)
-#include <limits>    // ShellConditioning: an empty block's lambda_min
-#include <iostream>  // std::cout (the run-start GPW grid diagnostic)
-#include <memory>    // std::shared_ptr / std::move (the GPW basis owns the molecular Gaussian basis)
-#include <sstream>   // irrep label for the pre-flight basis.perIrrep rows
-#include <optional>
-#include <variant>   // the mixed child-slot visits (Step 3c-2)
-#include <algorithm> // std::min (min singular value)
-#include <cstdlib>   // std::getenv/std::atoi
-#include <vector>    // std::vector (the k-block list + the space-group atom basis)
 module qchem.BasisSet.Lattice.BasisSet;
+import std.compat;
 import qchem.BasisSet.Internal.BasisSetImp;   // BasisSetImp<dcmplx> (the generic list-of-IBS container)
 import qchem.BasisSet.Gaussian.Lattice.GPW_IBS;     // Gaussian::GPW_IBS (the periodic-Gaussian block GPW_BasisSet owns)
 import qchem.BasisSet.Orbital_1E_IBS;         // Real_OIBS (the molecular orbital block -- the stream-fold cross-cast)

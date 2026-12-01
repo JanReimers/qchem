@@ -11,11 +11,8 @@
 // -- the same "share the data + code, add only the functional form" split as the atom side's
 // ExponentialEvaluator under Slater/Gaussian.  Because the engine is k-independent, ONE instance can be
 // shared across the Brillouin-zone k-blocks of a calculation (the container hands each block a shared_ptr).
-module;
-#include <string>       // the AnnounceGrid role label
-#include <vector>
-#include <functional>   // the ApplySpectralFilter multiplier k(|G|^2)
 export module qchem.BasisSet.PlaneWave.Evaluators.PeriodicGrid;
+import std.compat;
 export import qchem.ReciprocalLattice;        // ReciprocalLattice / UnitCell (the B cell; source of G)
 export import qchem.BasisSet.PairProjection;   // ΔG_Map
 export import qchem.Mesh;                     // qcMesh::Mesh -- the raster AS points+weights (the universal face)

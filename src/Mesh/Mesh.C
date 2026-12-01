@@ -13,12 +13,9 @@
 // (which exports a global `class Mesh`) during the migration; the namespace goes away once the
 // old library is deleted.
 module;
-#include <utility>
 #include <cassert>
-#include <string>
-#include <vector>    // the site-block index table (Mesh::itsSiteStart)
-#include <memory>    // the held FourierSamplingStrategy
 export module qchem.Mesh;
+import std.compat;
 export import qchem.Types;
 export import qchem.PointSampling;   // the face a Mesh implements (MakeFourierSampler)
 import qchem.Symmetry.Group;        // Symmetry::GroupPtr: what a point set FORCES on the field it samples (Group face step 3b)

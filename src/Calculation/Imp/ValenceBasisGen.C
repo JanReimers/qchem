@@ -1,17 +1,10 @@
 // File: Calculation/Imp/ValenceBasisGen.C  Implementation of the valence-basis generator (see ValenceBasisGen.C).
 module;
-#include <string>
-#include <optional>   // std::nullopt: an OFF SCF gate
-#include <vector>
-#include <utility>
-#include <sstream>
-#include <iomanip>
 #include <cmath>
-#include <cctype>
-#include <stdexcept>
 #include <nlohmann/json.hpp>
 
 module qchem.ValenceBasisGen;
+import std.compat;
 
 import qchem.PeriodicTable;                    // thePeriodicTable (symbol <-> Z)
 import qchem.SCFIterator;                       // SCFParams (Verbose -> the per-iteration trace)

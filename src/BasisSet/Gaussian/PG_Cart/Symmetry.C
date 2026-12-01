@@ -3,9 +3,8 @@
 //! \c AoShell layout (centres, monomials, normalization, shell types) the representation/SALC builders
 //! consume, plus the nuclear point set for point-group detection.  Feeds \c Symmetry::Molecule::BuildAbelianGroup /
 //! \c BuildSALCs.
-module;
-#include <vector>
 export module qchem.BasisSet.Gaussian.PG_Cart.Symmetry;
+import std.compat;
 export import qchem.Symmetry.Molecule.OperationRep;   // AoShell
 export import qchem.Symmetry.Molecule.PointGroup;   // SymPoint
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.PGData;

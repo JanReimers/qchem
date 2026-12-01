@@ -14,10 +14,8 @@
 // change with its own ruling) REFILLS `admitted` / `reason` / `blockGroup` from the basis itself; the record does not change.
 //
 // It files no `policy` row: it refuses nothing.  The run's own refusals (BasisCoverage, BasisUnstated) still fire at Admit.
-module;
-#include <string>
-#include <vector>
 export module qchem.BasisMenu;
+import std.compat;
 import qchem.Structure;
 import qchem.RunOptions;            // RunOptions::symmetryTol: the molecule's detection tolerance, as its setup reads it
 

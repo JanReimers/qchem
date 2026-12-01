@@ -19,16 +19,8 @@
 //    block (D^l acts on the implicit m partners, 1 on the stored radial functions), or any set asked only about E.
 // Every realization REFUSES an op outside the stabiliser it was built for (a throw: a broken invariant no caller can act on).
 // The spin action σ of a Shubnikov op is ignored here -- it acts on the spin channel, which the caller chooses.
-module;
-#include <memory>
-#include <stdexcept>
-#include <string>
-#include <utility>
-#include <vector>
-#include <cmath>
-#include <complex>
-#include <type_traits>
 export module qchem.Symmetry.Representation;
+import std.compat;
 export import qchem.Symmetry.SymOp;
 export import qchem.Types;
 import qchem.Blaze;   // the matrix products inside the templates (ADL at instantiation needs the definition context)

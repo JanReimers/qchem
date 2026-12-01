@@ -1,10 +1,10 @@
 // File: Common/Strings.C List of strings used for human readable output.
 module;
-#include <string>
 #include "tabulate/table.hpp"
 using namespace tabulate;
 
 export module qchem.Strings;
+import std.compat;
 
 export Color l_colors[]={Color::none,Color::cyan,Color::magenta ,Color::red};
 export std::string SPDFG[]={"s","p","d","f","g"};

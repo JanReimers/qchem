@@ -13,14 +13,9 @@
 //
 // This unit is the DATA LAYER: the typed option structs <-> JSON, the dotted-path `--set`, the revision claim.
 module;
-#include <filesystem>
-#include <memory>
-#include <optional>
-#include <string>
-#include <string_view>
-#include <vector>
 #include <nlohmann/json.hpp>
 export module qchem.Deck;
+import std.compat;
 
 import qchem.SolidCalculation;     // RunOptions
 export import qchem.Calculation;   // Calculation: what \c Prepare builds, whatever the structure

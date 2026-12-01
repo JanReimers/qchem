@@ -1,12 +1,8 @@
 // File: Mesh/Internal/FoldedMesh.C  FoldedMesh -- the checked pairing of a mesh with its orbit partition.
 module;
-#include <algorithm>
 #include <cassert>
-#include <memory>
-#include <vector>
-#include <stdexcept>
-#include <string>
 module qchem.Mesh.Folded;
+import std.compat;
 
 namespace qchem::qcMesh
 {

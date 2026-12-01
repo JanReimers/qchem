@@ -1,8 +1,6 @@
 // Common/Stream.C  Make classes streamable with op<<
-module;
-#include <iosfwd>
-
 export module qchem.Streamable;
+import std.compat;
 
 namespace qchem {
 //

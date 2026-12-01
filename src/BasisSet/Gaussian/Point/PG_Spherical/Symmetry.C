@@ -5,9 +5,8 @@
 //! the rep is built from the basis's OWN Cartesian expansion (\c SphData::comps[].terms) in the exact
 //! \f$m\f$-ordering and coefficients the basis uses -- self-consistent, no foreign convention to match
 //! (see doc/OldPlans/SphericalSALCPlan.md S3a).
-module;
-#include <vector>
 export module qchem.BasisSet.Gaussian.Point.PG_Spherical.Symmetry;
+import std.compat;
 export import qchem.Symmetry.Molecule.OperationRep;   // AoShell
 import qchem.BasisSet.Gaussian.Evaluators.PG_Spherical_MnD;   // SphData
 

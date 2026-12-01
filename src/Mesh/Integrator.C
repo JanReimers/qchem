@@ -44,10 +44,8 @@
 // here, because qcMesh knows nothing of shells, offsets or REL_CUTOFF ladders.
 module;
 #include <cassert>
-#include <complex>
-#include <type_traits>
-#include <utility>
 export module qchem.Mesh.Integrator;
+import std.compat;
 export import qchem.Mesh;
 export import qchem.Mesh.Quadrature;   // MatrixOverlap -- the dense adjoint
 export import qchem.VectorFunction;

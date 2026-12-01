@@ -9,9 +9,8 @@
 //
 // A TAIL AT A TOLERANCE, not an expectation value (doc/Pins.md pin 1: there is no cut in r space -- this says where a series may stop
 // at eps, it imposes no radius on anything).
-module;
-#include <limits>
 export module qchem.BasisSet.GridResolution;
+import std.compat;
 
 export namespace qchem::BasisSet
 {

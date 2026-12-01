@@ -1,7 +1,6 @@
 // File: ElectronConfigurations/Crystal_EC.C  Electron configuration for a crystal (Bloch) calculation.
-module;
-#include <vector>
 export module qchem.ElectronConfiguration.Crystal;
+import std.compat;
 export import qchem.ElectronConfiguration;
 
 namespace qchem {

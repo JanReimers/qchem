@@ -1,11 +1,6 @@
 // File: HamiltonianImp.C  General matrix implementation of a Hamiltonian operator.
-module;
-#include <limits>
-#include <vector>
-#include <memory>
-#include <string>
-#include <type_traits>
 export module qchem.Hamiltonian.Internal.Hamiltonian;
+import std.compat;
 export import qchem.Hamiltonian;
 import qchem.Hamiltonian.Types;
 import qchem.ChargeDensity.DensitySampler;   // the nonlinear integration mesh the Hamiltonian holds (V-NONLINEAR-MESH)

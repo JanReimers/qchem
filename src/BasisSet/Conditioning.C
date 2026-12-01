@@ -1,8 +1,7 @@
 // File: BasisSet/Conditioning.C  The basis conditioning report: one explicit phase, the same on every facade that has an
 // overlap (atom, molecule, Gaussian solid; plane waves are orthonormal).  doc/Pins.md pin 7.
-module;
-#include <cstddef>
 export module qchem.BasisSet.Conditioning;
+import std.compat;
 import qchem.BasisSet;
 
 export namespace qchem::BasisSet

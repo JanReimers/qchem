@@ -1,9 +1,6 @@
 // File: SCFParams.C Parameters used for controling SCF iteration and convergence.
-module;
-#include <optional>
-#include <stdexcept>
-#include <string>
 export module qchem.SCFParams;
+import std.compat;
 
 namespace qchem {
 

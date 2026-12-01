@@ -1,15 +1,7 @@
 // File: Structure/Lattice_3D/Imp/SymmetrizeMesh.C  Symmetry folding of quadrature meshes: the bodies (the interface,
 // Lattice_3D/SymmetrizeMesh.C, holds the declarations and the toolkit's description).
-module;
-#include <string>
-#include <stdexcept>
-#include <algorithm>
-#include <cassert>
-#include <cstdio>
-#include <cstdlib>
-#include <unordered_map>
-#include <vector>
 module qchem.SymmetrizeMesh;
+import std.compat;
 import qchem.Diagnostics;                     // the ONE diagnostics registry (D-ENV)
 
 //-----------------------------------------------------------------------------------------------

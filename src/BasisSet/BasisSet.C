@@ -340,11 +340,8 @@ physicist's side; S. L. Altmann, *Induced Representations in Crystals and Molecu
 1977) for induction as the unifying construction; C. J. Bradley and A. P. Cracknell, *The Mathematical
 Theory of Symmetry in Solids* (Oxford, 1972) for the space-group irreps and double groups.
 */
-module;
-#include <vector>
-#include <memory>
-
 export module qchem.BasisSet;
+import std.compat;
 export import qchem.BasisSet.Orbital_1E_IBS;
 export import qchem.BasisSet.Orbital_DFT_IBS;
 export import qchem.BasisSet.Fit_Types;   // FitQuadrature / VxcFit -- the fit-factory vocabulary

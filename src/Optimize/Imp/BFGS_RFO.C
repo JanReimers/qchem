@@ -1,11 +1,6 @@
 // File: Optimize/Imp/BFGS_RFO.C  BFGS + RFO + trust radius (the header says why, and the three noise rules).
-module;
-#include <cmath>
-#include <cstdio>
-#include <optional>
-#include <stdexcept>
-#include <string>
 module qchem.Optimize.BFGS_RFO;
+import std.compat;
 import qchem.Blaze;
 
 namespace qchem::Optimize

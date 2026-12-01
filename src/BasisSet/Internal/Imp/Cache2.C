@@ -1,13 +1,8 @@
 // File: Cache2Imp.C  Cache object based on two unsigned integer indices.
 module;
-#include <map>
-#include <memory>
 #include <cassert>
-#include <functional>
-#include <iostream>
-#include <iomanip>
-#include <string>
 module qchem.BasisSet.Internal.Cache2;
+import std.compat;
 import qchem.Reporting;   // FormatGuard
 
 namespace qchem {

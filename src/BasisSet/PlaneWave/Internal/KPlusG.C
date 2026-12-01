@@ -4,11 +4,8 @@
 // per-plane-wave geometry: the Cartesian reciprocal vector K=k+G, its magnitude |K|, and the angle
 // cos(gamma) between two of them that drives the (2l+1)P_l(cos gamma) Legendre sums.  This bundles that
 // geometry behind one class so the cos(gamma) guard/clamp and the small-|K| tolerance live in one place.
-module;
-#include <algorithm>
-#include <vector>
-
 export module qchem.BasisSet.PlaneWave.Internal.KPlusG;
+import std.compat;
 import qchem.ReciprocalLattice;   // UnitCell (ToCartesian)
 import qchem.Vector3D;            // norm, operator* (dot)
 import qchem.Types;               // rvec3_t, rvec_t, ivec3_t

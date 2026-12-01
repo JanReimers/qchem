@@ -1,8 +1,8 @@
 // File: BasisSet/Radial/Evaluators/BSpline/Evaluator.C
 module;
 #include <bspline/Core.h>
-#include <cassert>
 export module qchem.BasisSet.Radial.Evaluators.BSpline.IBS;
+import std.compat;
 import qchem.BasisSet.Radial.Evaluators.BSpline.Internal.Common; 
 import qchem.BasisSet.Radial.Evaluators.Internal.NR_Angular;
 import qchem.BasisSet.Radial.Evaluators;

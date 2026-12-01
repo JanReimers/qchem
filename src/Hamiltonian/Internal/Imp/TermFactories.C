@@ -1,15 +1,7 @@
 // File: Hamiltonian/Internal/Imp/TermFactories.C  The molecular term factories' bodies (V-HAM-COMPOSE step 1: moved unchanged from
 // Imp/Hamiltonians.C; step 2: each returns a Term record; see the interface for the map).
-module;
-#include <cassert>
-#include <cmath>
-#include <stdexcept>
-#include <iostream>
-#include <memory>
-#include <string>
-#include <utility>
-#include <vector>
 module qchem.Hamiltonian.Internal.TermFactories;
+import std.compat;
 import qchem.Hamiltonian.Internal.Terms;
 import qchem.Hamiltonian.Internal.Mixed;            // the hybrid: 1*V_xc^DFT + a*V_xc^HF (V-HAM-COMPOSE step 3)
 import qchem.Types;                               // rsmat_t / rmat_t (RequireInvariantPairProducts)

@@ -1,10 +1,8 @@
 // File: Symmetry/Lattice_3D/Imp/SpaceGroup.C  Space-group detection implementation.
 module;
-#include <vector>
 #include <cassert>
-#include <cmath>
-#include <algorithm>
 module qchem.Symmetry.Lattice_3D.SpaceGroup;
+import std.compat;
 
 namespace qchem::Symmetry::Lattice_3D
 {

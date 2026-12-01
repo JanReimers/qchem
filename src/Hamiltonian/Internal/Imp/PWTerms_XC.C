@@ -7,22 +7,9 @@
 // exactly what module-internal linkage is for -- they are visible to every unit of this module and to
 // nothing outside it.
 module;
-#include <mutex>
-#include <algorithm>   // std::min (the threaded quadrature's output-column blocking)
-#include <cmath>       // std::fabs (the D-MINDRHO residual)
 #include <cassert>
-#include <complex>
-#include <cstdlib>
-#include <exception>   // std::exception_ptr (throw containment across the threaded Phi build)
-#include <functional>
-#include <iomanip>
-#include <sstream>
-#include <iostream>
-#include <memory>
-#include <optional>    // the conditionally-charged sub-buckets of the H_xc quadrature
-#include <stdexcept>
-#include <string>
 module qchem.Hamiltonian.Internal.PWTerms;
+import std.compat;
 import qchem.Energy;
 import qchem.ChargeDensity;
 import qchem.BasisSet.Orbital_DFT_IBS;         // cast bs UP to the reciprocal-space DFT capability (Hartree/XC)

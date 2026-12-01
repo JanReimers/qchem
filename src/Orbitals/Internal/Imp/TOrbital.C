@@ -1,11 +1,8 @@
 // File: OrbitalImp.C  Implementation of an orbital.
 module;
-#include <iostream>
-#include <iomanip>
-#include <complex>
 #include <cassert>
-#include <type_traits>
 module qchem.Orbitals.Internal.OrbitalImp;
+import std.compat;
 import qchem.Blaze;
 
 namespace qchem::Orbitals

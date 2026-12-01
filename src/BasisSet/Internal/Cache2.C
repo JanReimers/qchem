@@ -8,13 +8,8 @@
 // As with Cache4, the string RadialType key is paid once (in the global cache, keyed by RadialType);
 // within a Cache2 the two indices are plain integers descended by loop_1/loop_2, so the inner loop is
 // a single-index lookup -- no per-pair string keys.
-module;
-#include <map>
-#include <memory>
-#include <string>
-#include <iosfwd>
-#include <functional>
 export module qchem.BasisSet.Internal.Cache2;
+import std.compat;
 
 namespace qchem {
 

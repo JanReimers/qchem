@@ -1,9 +1,6 @@
 // File: Symmetry/Lattice_3D/BlochQN.C  A Quantum Number translational symmetry, i.e. a wave vector.
-module;
-#include <iosfwd>
-#include <string>
-#include <vector>
 export module qchem.Symmetry.Lattice_3D.BlochQN;
+import std.compat;
 export import qchem.Types;
 export import qchem.Symmetry;
 export import qchem.Symmetry.SelectionRule;   // MeshShift IS the lattice's selection rule (k -> k+q)

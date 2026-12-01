@@ -12,17 +12,8 @@
 // the evaluator-templated Lattice::Irrep_IBS<E> mixin supplies op()/Gradient/GetNumFunctions.  Both fit faces are
 // empty markers over IrrepBasisSet<dcmplx> (the Coulomb/overlap metrics live in the NonOrtho refinements,
 // which an orthonormal {G} basis omits), so there are ZERO stubs here.
-module;
-#include <iosfwd>
-#include <memory>
-#include <string>
-#include <vector>
-#include <cmath>
-#include <complex>
-#include <stdexcept>
-#include <array>
-#include <span>
 export module qchem.BasisSet.PlaneWave.PlaneWaveFit_IBS;
+import std.compat;
 export import qchem.BasisSet.BasisCache;   // a block's constructor takes its parent's cache (IntegralCacheOwnershipPlan S3a)
 export import qchem.BasisSet.Orbital_DFT_IBS;                    // cFIT_CD_ABS (the density-fit face)
 import qchem.BasisSet.PlaneWave.Evaluators;         // PW_Evaluator base -- INTERNAL to qcPlaneWave_BS (not re-exported)

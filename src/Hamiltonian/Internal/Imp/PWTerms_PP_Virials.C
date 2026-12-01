@@ -4,10 +4,8 @@
 // Each of Ven_PP_Short / Ven_PP_Long / Ven_PP_NonLocal is STATIC and LINEAR in D, E = Re Tr(D† V) (+ a local half's G = 0 alignment
 // E_α = N·α/Ω, N the FIXED electron count: Ven_PP_Short::itsNumElectrons), so at fixed D, ∂E/∂ε_ab = Σ_blocks
 // MakeSpeciesFieldVirial / MakeProjectorVirial (the basis owns Ω, G and the structure factor) − δ_ab E_α (α/Ω scales as 1/Ω).  A basis whose virial refuses is a MissingVirials() entry, never a silent zero.
-module;
-#include <stdexcept>
-#include <string>
 module qchem.Hamiltonian.Internal.PWTerms;
+import std.compat;
 import qchem.ChargeDensity;
 import qchem.BasisSet.Orbital_PP_IBS;
 import qchem.Structure;

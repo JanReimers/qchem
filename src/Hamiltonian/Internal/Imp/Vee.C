@@ -1,11 +1,6 @@
 // File: Vee.C  Electron-Electron Coulomb potential
-module;
-#include <iostream>
-#include <stdexcept>
-#include <vector>
-#include <map>
-#include <string>
 module qchem.Hamiltonian.Internal.Terms;
+import std.compat;
 import qchem.Hamiltonian.Types;
 import qchem.ChargeDensity;
 import qchem.Energy;

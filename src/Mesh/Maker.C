@@ -8,12 +8,8 @@
 //
 // WHY A MODULE OF ITS OWN and not qchem.Mesh.Recipe (where §3 first put it): Make returns a qcMesh::Mesh, and qchem.Mesh imports the
 // recipe, so the seam has to sit above both.
-module;
-#include <iostream>
-#include <memory>
-#include <utility>
-#include <vector>
 export module qchem.Mesh.Maker;
+import std.compat;
 export import qchem.Mesh;          // qcMesh::Mesh, the built object Make returns
 export import qchem.Mesh.Recipe;   // qcMesh::MeshParams, the recipe Make reads
 export import qchem.Mesh.Folded;   // qcMesh::FoldedMesh, what the symmetric Make returns (BasisSet::FitQuadrature)

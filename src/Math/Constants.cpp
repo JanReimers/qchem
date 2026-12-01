@@ -3,6 +3,7 @@ module;
 #include <cmath>
 
 export module qchem.Constants;
+import std.compat;
 
 export 
 {

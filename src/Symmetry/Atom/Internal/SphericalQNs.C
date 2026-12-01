@@ -1,8 +1,7 @@
 // File: Symmetry/Atom/Internal/SphericalQNs.C  Concrete atomic spherical & spinor QN labels
 // (Yl/Ylm = non-relativistic l,{ml}; Ωκ/Ωκmj = Dirac κ,{mj}).  Hidden behind the Symmetry Factory.
-module;
-#include <iosfwd>
 export module qchem.Symmetry.Atom.Internal.SphericalQNs;
+import std.compat;
 export import qchem.Symmetry.Atom.Spherical;
 
 export namespace qchem::Symmetry::Atom::Internal

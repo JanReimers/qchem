@@ -19,12 +19,8 @@
 // As in the atom design: virtual functions for the cold paths, C++20 concepts for the inline hot-loop
 // kernels.  Start with 1E (Overlap/Kinetic/Nuclear); DFT (3-centre) and HF (4-centre) concepts come
 // later and will diverge further (no Cache4/Grouper -- molecular caching is Cache2/Cache3).
-module;
-#include <iosfwd>
-#include <concepts>
-#include <utility>
-#include <vector>
 export module qchem.BasisSet.Gaussian.Evaluators;
+import std.compat;
 export import qchem.Streamable;
 import qchem.Types;
 import qchem.Structure;  // Structure* threaded through the Nuclear kernel

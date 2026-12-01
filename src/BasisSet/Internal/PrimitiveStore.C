@@ -17,10 +17,9 @@
 // receive the Ω they need as a PrimitivePairTable built before the parallel region).  In an asserts-live build every access checks that
 // no other thread is inside the same store.
 module;
-#include <atomic>
 #include <cassert>
-#include <thread>
 export module qchem.BasisSet.Internal.PrimitiveStore;
+import std.compat;
 export import qchem.BasisSet.Internal.Cache2;
 export import qchem.BasisSet.Internal.Cache3;
 
