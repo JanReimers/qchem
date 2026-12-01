@@ -1,19 +1,20 @@
-This project uses the following library and toolkits:
+What this project builds against (2026-12-01; the git submodules were retired -- doc/SharedDependenciesPlan.md step 3).
 
-g++-13 or higher, gfortran
+The toolchain (not fetched; configure finds or refuses it):
+    clang 23 with libc++, flang and libomp beside it (one path: -DCMAKE_CXX_COMPILER=...)
+    Enzyme, the clang plugin built against that same LLVM, at its pinned commit (CLAUDE.md, doc/Records/EnzymeSpike.md)
+    CMake >= 3.31.6, Ninja
+    BLAS / LAPACK and HDF5 from the distro; Python development headers for the optional binding (-DQCHEM_PYBIND=ON)
 
-Should come with ubuntu:
-    gtkmm-4.0
-    gtkmm-plplot-3.0
-    lapack  
-submodules:
-    https://github.com/google/googletest
-    https://github.com/JanReimers/oml
-    https://github.com/joeydumont/wignerSymbols  
-    https://github.com/okruz/BSplinebasis (header only)
-    https://github.com/p-ranav/tabulate (header only)
-    https://github.com/USCiLab/cereal (header only)
-    https://github.com/sunqm/libcint
-    https://github.com/nlohmann/json (header only)
+The source dependencies: ONE pin table, cmake/Dependencies.cmake (QCHEM_PINS: name | repository | full commit SHA)
+    blaze (JanReimers fork), nlohmann/json, BSplinebasis, tabulate, pocketfft (header only)
+    googletest (built per tree with the tree's own flags)
+    libxc (JanReimers fork), libcint (C libraries)
 
-You must run two commands from the main project: git submodule init to initialize your local configuration file, and git submodule update to fetch all the data from that project and check out the appropriate commit listed in your superproject. There is another way to do this which is a little simpler, however. If you pass --recurse-submodules to the git clone command, it will automatically initialize and update each submodule in the repository, including nested submodules if any of the submodules in the repository have submodules themselves.
+Where they come from:
+    the shared prefix ~/Code/deps (-DQCHEM_DEPS_PREFIX=...), filled once per machine by
+        scripts/deps-install
+    a pin missing from the prefix is fetched by CMake's FetchContent at the SAME commit, so a fresh clone builds with no
+    prefix (it then needs the network).  To build against a local checkout of one dependency (a fork patch not yet pushed):
+        -DFETCHCONTENT_SOURCE_DIR_<NAME>=/path      (NAME upper-case, e.g. LIBXC)
+    To bump a pin: change the fork, push, put the new full SHA in cmake/Dependencies.cmake, run scripts/deps-install.

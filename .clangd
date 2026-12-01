@@ -1,8 +1,6 @@
 CompileFlags:
   CompilationDatabase: build/Debug
 If:
-  PathMatch: '.*submodules/.*'
-  # Or specifically for .gitmodules style paths:
-  # PathMatch: '.*\.git/modules/.*'
+  PathMatch: '.*/Code/deps/.*'   # the shared dependency prefix (cmake/Dependencies.cmake): headers we consume, not ours to index
 Index:
   Background: Skip
