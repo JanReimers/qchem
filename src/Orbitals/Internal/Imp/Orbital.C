@@ -1,9 +1,8 @@
 // File: OrbitalIMp.C  Non template part of hte Orbital implemtaton.
 module;
 #include <cassert>
-#include <map>
-#include <string>
 module qchem.Orbitals.Internal.OrbitalImp;
+import std.compat;
 import qchem.Symmetry;
 
 namespace qchem::Orbitals

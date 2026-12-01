@@ -7,11 +7,8 @@
 //     each block's MakeRepulsionVirial (a plane-wave block: an exact zero, its counts are fixed by its G indices).
 // The ½ and the two factors of N cancel on the orbital side exactly as in the force (Imp/Vee_Fit_Forces.C).  A molecular fit has no cell:
 // its virial is a MissingVirials() entry.
-module;
-#include <stdexcept>
-#include <string>
-#include <type_traits>
 module qchem.Hamiltonian.Internal.Terms;
+import std.compat;
 import qchem.ChargeDensity;
 import qchem.Structure;
 import qchem.BasisSet.Orbital_DFT_IBS;

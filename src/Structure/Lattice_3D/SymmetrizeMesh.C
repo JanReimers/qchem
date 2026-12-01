@@ -28,9 +28,8 @@
 // The interface holds declarations only; every body (and the module-private helpers they call) is in Imp/SymmetrizeMesh.C (CLAUDE.md:
 // bodies in Imp/).  They were inline here, calling `static` helpers: an exported inline exposing an internal-linkage entity is
 // ill-formed ([basic.link] exposure), and clang 23 is the first to say so (lane G, 2026-11-23).
-module;
-#include <vector>
 export module qchem.SymmetrizeMesh;
+import std.compat;
 export import qchem.Mesh;                            // qcMesh::Mesh
 export import qchem.Symmetry.Lattice_3D.Fold;        // Fold, SymOp, FoldPointsPeriodic, SymmetrizeValues
 export import qchem.Symmetry.Lattice_3D.SpaceGroup;  // SpaceGroup (the ops-encapsulated overloads)

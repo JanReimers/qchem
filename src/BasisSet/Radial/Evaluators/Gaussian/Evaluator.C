@@ -1,9 +1,9 @@
 // File: BasisSet/Radial/Evaluators/Gaussian/Evaluator.C
 module;
-#include <iosfwd>
 #include <cassert>
 #include "forward.H"
 export module qchem.BasisSet.Radial.Evaluators.Gaussian.IBS;
+import std.compat;
 import qchem.BasisSet.Radial.Evaluators.Internal.ExponentialEvaluator;
 import qchem.BasisSet.Radial.Evaluators.Internal.NR_Angular;
 import qchem.BasisSet.Radial.Evaluators.Internal.RKBL_Angular;

@@ -1,18 +1,6 @@
 // File: Response/Imp/Response.C  Walk a converged Bloch wave function into the response vocabulary.
-module;
-#include <algorithm>
-#include <iomanip>
-#include <iostream>
-#include <limits>
-#include <cmath>
-#include <complex>
-#include <memory>
-#include <sstream>
-#include <stdexcept>
-#include <string>
-#include <type_traits>
-#include <vector>
 module qchem.Response;
+import std.compat;
 import qchem.Orbitals;                   // TOrbitals / TOrbital (the per-block orbital sets)
 import qchem.BasisSet.Orbital_DFT_IBS;   // the block basis the projector amplitudes are asked on
 import qchem.Mesh.Quadrature;            // MatrixOverlap: <chi_a| r_i |chi_b> on a mesh (the dipole probe)

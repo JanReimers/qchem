@@ -6,11 +6,9 @@
 // D|b><b|.  Geometry-neutral: no basis-specific dispatch, mesh type follows the geometry.
 module;
 #include <cassert>
-#include <cmath>
-#include <iostream>
-#include <stdexcept>
 
 module qchem.Hamiltonian.Internal.Terms;
+import std.compat;
 import qchem.Energy;
 import qchem.Mesh.Quadrature;           // qcMesh::Overlap(mesh, VectorFunction, ScalarFunction) -> projection vector
 import qchem.VectorFunction;            // the orbital basis IS-A VectorFunction (passed direct)

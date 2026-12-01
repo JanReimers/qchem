@@ -12,12 +12,8 @@
 // THE CONVERGENCE PANEL (doc/SCFRobustnessPlan.md §4, 2026-10-29) rides the same hook: a panel case holds an IterationBudget,
 // the SCF reports the iterations of every Iterate it ends, and a case over its budget fails like a cap hit -- so a recipe
 // change that helps one hard case and slows another goes red on the panel, not in a campaign.
-module;
-#include <cstddef>
-#include <functional>
-#include <string>
-#include <vector>
 export module qchem.SCFCap;
+import std.compat;
 
 export namespace qchem
 {

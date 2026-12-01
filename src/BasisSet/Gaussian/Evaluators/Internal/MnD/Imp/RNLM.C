@@ -1,9 +1,8 @@
 // File: BasisSet/Gaussian/Evaluators/Internal/MnD/Imp/RNLM.C  Manage the R_NLM Hermite Coulomb auxiliaries.
 module;
-#include <iostream>
 #include <cassert>
-#include <vector>
 module qchem.BasisSet.Gaussian.Evaluators.Internal.MnD.RNLM;
+import std.compat;
 import qchem.BasisSet.Gaussian.Evaluators.Internal.Boys.AuxillaryFJ;
 
 #define MAX 16

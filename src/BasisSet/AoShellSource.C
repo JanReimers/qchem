@@ -9,9 +9,8 @@
 //
 // ⚠ It says nothing about angular convention: a shell's rep (Cartesian monomials or real solid harmonics)
 // carries that.  A consumer that needs a PARTICULAR convention checks the rep, never the count.
-module;
-#include <vector>
 export module qchem.BasisSet.AoShellSource;
+import std.compat;
 export import qchem.Symmetry.Molecule.OperationRep;   // Symmetry::Molecule::AoShell (+ ShellRep::L)
 
 export namespace qchem::BasisSet

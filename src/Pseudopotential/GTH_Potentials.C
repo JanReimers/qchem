@@ -5,12 +5,8 @@
 // analytic local + separable-nonlocal potentials for a given (element, functional, valence) -- so the
 // whole periodic table is available without hardcoded per-element factories.  See LocalPotential.C /
 // SeparablePotential.C for the analytic HGH forms these populate.
-module;
-#include <memory>
-#include <string>
-#include <utility>
-#include <vector>
 export module qchem.Pseudopotential.GTH_Potentials;
+import std.compat;
 export import qchem.Pseudopotential.LocalPotential;
 export import qchem.Pseudopotential.SeparablePotential;
 

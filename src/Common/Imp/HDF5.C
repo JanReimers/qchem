@@ -1,14 +1,8 @@
 // File: Common/Imp/HDF5.C  The serial HDF5 C library behind qchem.HDF5.
 module;
 #include <hdf5.h>
-#include <complex>
-#include <cstdint>
-#include <stdexcept>
-#include <string>
-#include <type_traits>
-#include <utility>
-#include <vector>
 module qchem.HDF5;
+import std.compat;
 
 static_assert(std::is_same_v<hid_t, std::int64_t>, "qchem.HDF5 stores hid_t as int64 (HDF5 >= 1.10)");
 

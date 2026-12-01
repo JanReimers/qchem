@@ -1,18 +1,6 @@
 // File: Response/Imp/Solver.C  The self-consistent linear response by GMRES.
-module;
-#include <optional>
-#include <algorithm>
-#include <cmath>
-#include <complex>
-#include <iomanip>
-#include <iostream>
-#include <memory>
-#include <sstream>
-#include <stdexcept>
-#include <string>
-#include <type_traits>
-#include <vector>
 module qchem.Response.Solver;
+import std.compat;
 import qchem.Reporting;   // FormatGuard
 import qchem.Blaze;
 

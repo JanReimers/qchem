@@ -1,11 +1,9 @@
 // File: ElectronConfigurations/Atom_EC.C  Electron configuration for atoms.
 module;
-#include <map>
-#include <string>
-#include <vector>
 #include "forward.H"
 
 export module qchem.ElectronConfiguration.AtomNR;
+import std.compat;
 export import qchem.ElectronConfiguration;
 export import qchem.Outcome;   // ParseConfiguration: a configuration TEXT is user input
 

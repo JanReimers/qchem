@@ -1,9 +1,8 @@
 // File: Gaussian::Rk.C  2 electron Charge distribution of Gaussian orbitals. 
 module;
-#include <iostream>
 #include <cassert>
-#include <vector>
 module qchem.BasisSet.Radial.Evaluators.Gaussian.Internal.Rk; 
+import std.compat;
 import qchem.BasisSet.Radial.Internal.PascalTriangle;
 import qchem.Blaze;
 

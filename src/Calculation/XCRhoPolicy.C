@@ -10,9 +10,8 @@
 //   - δ  x Pρ    accepted: P is exact on the XC points, so Pρ = ρ[D] -- the row says so.
 //   - PW x Pρ    exact over plane-wave orbitals (the 4 Ecut ball); over GPW orbitals REFUSED (pin 28), on the raster and at Becke points.
 // A policy of the policy layer: each decision files one `policy` row where it fires (the caller's report cursor).
-module;
-#include <string>
 export module qchem.XCRhoPolicy;
+import std.compat;
 import qchem.Hamiltonian.Types;   // VxcFit, XCρ
 import qchem.Hamiltonian.Factory; // XCFunctional, ConsumesDensityGradient, Describe (the GGA route refusal)
 import qchem.Policy;

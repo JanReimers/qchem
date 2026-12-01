@@ -1,16 +1,6 @@
 // File: Common/Imp/Diagnostics.C  The diagnostics registry (D-ENV step 2).  See the interface for the rules.
-module;
-#include <algorithm>
-#include <cstdlib>
-#include <iostream>
-#include <map>
-#include <mutex>
-#include <optional>
-#include <sstream>
-#include <stdexcept>
-#include <string>
-#include <vector>
 module qchem.Diagnostics;
+import std.compat;
 
 namespace qchem::Diagnostics
 {

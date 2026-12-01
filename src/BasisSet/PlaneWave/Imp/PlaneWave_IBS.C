@@ -5,22 +5,8 @@
 // orbital-only, atom/model-driven assembly: the density-driven G-space Hartree/XC route and the external
 // pseudopotential.  Those read the shared grid data through the evaluator accessors (Gs(), Volume(),
 // Recip(), kFrac(), GetGCartesian, MakeOverlap, the FFT-grid helpers).
-module;
-#include <memory>
-#include <algorithm>
-#include <cassert>
-#include <cmath>
-#include <complex>
-#include <stdexcept>
-#include <functional>
-#include <iostream>
-#include <map>
-#include <numbers>
-#include <tuple>
-#include <string>
-#include <vector>
-
 module qchem.BasisSet.PlaneWave.PlaneWave_IBS;
+import std.compat;
 import qchem.BasisSet.PlaneWave.PlaneWaveFit_IBS;   // the auxiliary density-fit basis CreateCDFitBasisSet builds
 import qchem.Symmetry.Factory;   // BlochFactory (the convenience ctor builds the Bloch irrep)
 import qchem.Symmetry.Lattice_3D.BlochQN;   // Symmetry::Lattice_3D::Getk (prys k out of the abstract Bloch irrep)

@@ -1,11 +1,8 @@
 // File: BasisSet/Gaussian/Evaluators/Internal/MnD/Imp/Triangle3D.C  A 3-index triangular data structure.
 module;
 #include <cassert>
-#include <iostream>
-#include <stdexcept>   // R2.5b: an out-of-range triangle index THROWS
-#include <string>
-#include <vector>
 module qchem.BasisSet.Gaussian.Evaluators.Internal.MnD.Triangle3D;
+import std.compat;
 
 namespace qchem::BasisSet::Gaussian::Evaluators::Internal::MnD
 {

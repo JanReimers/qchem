@@ -1,9 +1,6 @@
 // File: Symmetry/Imp/CartesianRep.C  Implementation of the Cartesian-shell representation.
-module;
-#include <vector>
-#include <array>
-#include <map>
 module qchem.Symmetry.Molecule.CartesianRep;
+import std.compat;
 
 namespace qchem::Symmetry::Molecule
 {

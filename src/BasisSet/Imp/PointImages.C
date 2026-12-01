@@ -1,13 +1,8 @@
 // File: BasisSet/Imp/PointImages.C  The image record's bodies: building it, and forming a batch of Bloch rows from it.
 module;
-#include <cstddef>
-#include <complex>     // dcmplx * double (the phase sum)
 #include <cstdint>
-#include <stdexcept>
-#include <string>
-#include <utility>
-#include <vector>
 module qchem.BasisSet.PointImages;
+import std.compat;
 
 namespace qchem::BasisSet
 {

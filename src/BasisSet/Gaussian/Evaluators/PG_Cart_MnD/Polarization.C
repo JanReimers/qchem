@@ -1,7 +1,6 @@
 // File: Polarization.C  Structure describing just the polarization portion of a basis function.
-module;
-#include <iosfwd>
 export module qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Polarization;
+import std.compat;
 import qchem.Types;
 import qchem.Math.Angular;                                     // Monomial (the shared (n,l,m) index skeleton)
 import qchem.BasisSet.Gaussian.Evaluators.Internal.MnD.Index3;  // Cartesian->Hermite index seam

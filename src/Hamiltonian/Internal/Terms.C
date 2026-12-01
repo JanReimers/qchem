@@ -1,14 +1,6 @@
 // Hamiltonian/Internal/Terms.C  Declare and export all Hamiltonian term types.
-module;
-#include <optional>
-#include <iosfwd>
-#include <memory>
-#include <type_traits>
-#include <map>
-#include <string>
-#include <vector>
-#include <functional>
 export module qchem.Hamiltonian.Internal.Terms;
+import std.compat;
 import qchem.Hamiltonian.Internal.Term;
 import qchem.Hamiltonian.Internal.GeometryGradient;   // Ven's force face (GeometryOptimizationPlan §13.2; lane B)
 import qchem.Hamiltonian.Internal.ExFunctional;

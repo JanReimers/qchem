@@ -5,14 +5,8 @@
 // all-electron), the spin group (an open shell promoted to polarized), the electron counts, the seed, the accelerator.  An
 // immutable value, shared: a geometry point (a MoleculeCalculation) is built FROM it and changes none of it.  RunOptions lives here
 // because the setup is what reads it; qchem.MoleculeCalculation re-exports it.
-module;
-#include <functional>
-#include <memory>
-#include <optional>
-#include <string>
-#include <utility>
-#include <vector>
 export module qchem.MoleculeSetup;
+import std.compat;
 
 import qchem.Structure;            // Structure
 import qchem.Hamiltonian.Factory;  // Hamiltonian::Model

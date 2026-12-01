@@ -13,12 +13,8 @@
 // both ends included, so h = (x(rMax) - x(rMin)) / (N - 1).  The weights at both ends are the double-exponentially small tails
 // the infinite sum drops.  alpha is a SHAPE parameter (how the nodes are shared between core and tail): it is a calibration, stated
 // by the caller and never folded into this formula (qcMesh::kDE2AlphaCalibrated in qchem.Mesh holds the measured value and its record).
-module;
-#include <cmath>
-#include <stdexcept>
-#include <string>
-#include <utility>
 module qchem.Mesh.Radial;
+import std.compat;
 
 namespace qchem::qcMesh
 {

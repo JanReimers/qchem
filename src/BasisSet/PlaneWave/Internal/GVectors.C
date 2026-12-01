@@ -1,10 +1,9 @@
 // File: BasisSet/PlaneWave/Internal/GVectors.C  Shared plane-wave G-vector set from an energy cutoff.
 module;
 #include <cassert>
-#include <cmath>
-#include <vector>
 
 export module qchem.BasisSet.PlaneWave.Internal.GVectors;
+import std.compat;
 import qchem.ReciprocalLattice;   // ReciprocalLattice, UnitCell
 import qchem.LatticePoints;       // LatticePointsInSphere (on the sizing box)
 import qchem.Types;               // ivec3_t, rvec3_t

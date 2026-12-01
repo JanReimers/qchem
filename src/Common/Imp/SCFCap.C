@@ -1,11 +1,8 @@
 // File: Imp/SCFCap.C  The cap-hit hook and the bounded-SCF scope (see qchem.SCFCap).
 module;
 #include <cassert>
-#include <cstddef>
-#include <functional>
-#include <iostream>
-#include <string>
 module qchem.SCFCap;
+import std.compat;
 
 namespace qchem
 {

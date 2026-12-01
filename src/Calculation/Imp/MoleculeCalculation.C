@@ -1,23 +1,9 @@
 // File: Calculation/Imp/MoleculeCalculation.C  Implementation of the qchem::MoleculeCalculation facade.
 module;
-#include <iostream>
-#include <limits>
-#include <memory>
-#include <vector>
-#include <string>
-#include <utility>
-#include <set>
-#include <stdexcept>
-#include <algorithm>
 #include <cassert>
-#include <iomanip>
-#include <map>
-#include <chrono>
-#include <cmath>
-#include <sstream>
-#include <stdexcept>
 #include <nlohmann/json.hpp>
 module qchem.MoleculeCalculation;
+import std.compat;
 
 import qchem.BasisSet.Gaussian.Point.Factory;             // BasisSet::Gaussian::Factory
 import qchem.BasisSet.Gaussian.Point.BasisFiles;          // BasisFileChecksum: a stated basis file's identity (report, fingerprint)
@@ -296,7 +282,7 @@ bool MoleculeCalculation::RunStage(const SCFParams& asked)
 
     // (No end-of-run cache snapshot since S6: each owner-held table reported its own bytes under `cache` where it was filled.)
 
-    ReportResult(Tag(), itsScf->Converged(), itsIterations, itsDensity->GetTotalCharge(), itsScf->GetEnergy(),
+    ReportResult(Tag(), itsScf->Converged(), itsIterations, itsDensity->GetTotalCharge(), itsScf->GetEnergy(), LastRow(),
                  itsSetup->opts.accuracy.Target(Consumes(), itsStructure->GetNumAtoms()), pilotIterations);
     return true;
 }

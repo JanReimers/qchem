@@ -6,10 +6,8 @@
 //! \f$p(R^{-1}u)\f$, a degree-\f$L\f$ polynomial = a linear combination of the shell's monomials.  This
 //! builds that \f$n_c\times n_c\f$ matrix.  Pure math (no basis/Gaussian knowledge); the molecular basis
 //! rep-builder (in BasisSet) combines it with the centre permutation.
-module;
-#include <vector>
-#include <utility>
 export module qchem.Symmetry.Molecule.CartesianRep;
+import std.compat;
 export import qchem.Symmetry.Molecule.ShellRep;   // ShellRep (the abstraction this implements), rmat_t / Matrix3D
 export import qchem.Math.Angular;                 // Monomial (the shared Cartesian-exponent type)
 

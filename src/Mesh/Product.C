@@ -4,9 +4,8 @@
 //   point  r_i Omega_j      weight  w_i^rad * w_j^ang.
 // The radial weight already carries r^2 and the angular weights sum to 4*pi, so
 //   sum_ij w_i^rad w_j^ang f(r_i Omega_j) ~ integral f d^3r.
-module;
-#include <utility>
 export module qchem.Mesh.Product;
+import std.compat;
 export import qchem.Mesh;
 export import qchem.Mesh.Radial;
 export import qchem.Mesh.Angular;

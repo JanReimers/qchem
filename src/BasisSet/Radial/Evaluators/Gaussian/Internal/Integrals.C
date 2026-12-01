@@ -2,6 +2,7 @@
 module;
 #include <cassert>
 export module qchem.BasisSet.Radial.Evaluators.Gaussian.Internal.GaussianIntegrals; 
+import std.compat;
 import qchem.Math;
 //###################################################################
 //

@@ -3,11 +3,8 @@
 // Its own module (V-FACADE-PARITY, 2026-11-02): the molecular and atomic facades each built their own header (two copies of the
 // same knobs, the atom's a subset), and the solid facade filed none.  The header is a function of the SCF KNOBS, which are
 // structure-neutral; what is structure-specific (the atom's model / spin / electron count) the facade hands in as its own keys.
-module;
-#include <iostream>
-#include <sstream>
-#include <string>
 export module qchem.SCFRecipeReport;
+import std.compat;
 export import qchem.SCFParams;
 export import qchem.Reporting;
 export import qchem.Accuracy;   // AccuracyTarget (ReportAccuracy's argument)

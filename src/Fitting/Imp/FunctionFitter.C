@@ -1,11 +1,8 @@
 // File: Fitting/Imp/FunctionFitter.C  Factory for the fitter faces.
 module;
-#include <memory>
 #include <cassert>
-#include <stdexcept>
-#include <string>       // std::string, used here: libstdc++ supplied it transitively, libc++ does not
-#include <type_traits>
 module qchem.Fitting.FunctionFitter;
+import std.compat;
 import qchem.Fitting.Internal.FunctionFitterImp;   // FunctionFitterImp (the Gaussian scalar fit)
 import qchem.Fitting.Internal.OrthoNormalFunctionFitter; // OrthoNormalScalarFitter (the orthoNORMAL potential fit)
 import qchem.Fitting.Internal.DeltaFunctionFitter;       // DeltaScalarFitter (the delta/identity potential fit)

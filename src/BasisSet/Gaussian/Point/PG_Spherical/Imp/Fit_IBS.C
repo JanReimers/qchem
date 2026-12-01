@@ -1,9 +1,9 @@
 // File: BasisSet/Gaussian/Point/PG_Spherical/Imp/Fit_IBS.C  Spherical-Gaussian fit basis set, for MO calcs.
 module;
 #include <cassert>
-#include <vector>
 
 module qchem.BasisSet.Gaussian.Point.PG_Spherical;
+import std.compat;
 import qchem.Blaze;   // blazem:: in the asserts: invisible to an NDEBUG build
 
 namespace qchem::BasisSet::Gaussian::PG_Spherical

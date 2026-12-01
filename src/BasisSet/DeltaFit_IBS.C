@@ -25,18 +25,9 @@
 // The old NumPoints/Sample/Integrate trio described the QUADRATURE behind them, and read as correct only
 // because here n_functions == n_points, so the wrong accessor returned the right number.
 module;
-#include <array>
-#include <functional>
-#include <memory>
-#include <mutex>
 #include <cassert>
-#include <map>
-#include <ostream>
-#include <string>
-#include <type_traits> // std::is_same_v (the same-scalar table cache)
-#include <utility>
-#include <vector>
 export module qchem.BasisSet.DeltaFit_IBS;
+import std.compat;
 export import qchem.BasisSet.BasisCache;   // a block's constructor takes its parent's cache (IntegralCacheOwnershipPlan S3a)
 export import qchem.BasisSet.Orbital_DFT_IBS;
 export import qchem.BasisSet.Fit_Types;   // FitQuadrature / VxcFit -- the fit-factory vocabulary                    // cFIT_SF_ABS + Integrals_Overlap3C + FitQuadrature

@@ -1,19 +1,8 @@
 // File: IrrepWF.C  Wave function for one irrep (templated on T; IrrepWF=<double>, cIrrepWF=<dcmplx>).
 module;
-#include <stdexcept>
-#include <type_traits>
-#include <iostream>
 #include <cassert>
-#include <complex>
-#include <memory>
-#include <mutex>
-#include <optional>
-#include <vector>
-#include <algorithm>
-#include <functional>
-#include <iomanip>
-#include <cstdlib>
 module qchem.WaveFunction.Internal.IrrepWF;
+import std.compat;
 import qchem.Diagnostics;                     // the ONE diagnostics registry (D-ENV)
 import qchem.SCFAccelerator;
 import qchem.Orbitals.Factory;

@@ -20,10 +20,8 @@
 // ⚠ COLLINEAR ONLY: a spin-flip op (sigma) is applied as a relabel of the up/down BLOCKS, with the spatial U_g.  Non-collinear
 // magnetism needs the SU(2) rep on a spinor block (M (x) U(g)), which changes the image construction (MakeOrbitalImages) and
 // this unfolding.
-module;
-#include <iosfwd>
-#include <vector>
 export module qchem.Response.LittleGroup;
+import std.compat;
 export import qchem.Response.Reference;
 export import qchem.Symmetry.SymOp;
 

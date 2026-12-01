@@ -1,13 +1,6 @@
 // File: Internal/AngularFactory.C  MakeAngular -- dispatch to the per-scheme builder functions.
-module;
-#include <algorithm>
-#include <array>
-#include <cmath>
-#include <iostream>
-#include <stdexcept>
-#include <string>
-#include <vector>
 module qchem.Mesh.Angular;
+import std.compat;
 import qchem.Mesh.Recipe;   // MeshParams and the mesh kinds (V-MESH-FACTORY step 5: qchem.Mesh no longer re-exports it)
 
 namespace qchem::qcMesh

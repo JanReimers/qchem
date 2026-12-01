@@ -1,10 +1,6 @@
 // File: BasisSet/Gaussian/Point/Imp/Reader.C  The one shell-reading loop of the Gaussian IrrepBasisSet readers, and its report rows.
-module;
-#include <map>
-#include <memory>
-#include <string>
-#include <vector>
 module qchem.BasisSet.Gaussian.Point.Reader;
+import std.compat;
 import qchem.PeriodicTable;   // the element symbol of a row
 import qchem.Reporting;       // basis.elements rows, only inside an open "basis" section
 

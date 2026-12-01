@@ -8,22 +8,8 @@
 // Built as its own library (qcGPW_Harness) so ITMain and gpwprobe compile one copy.  No gtest in here: a
 // helper that finds something wrong THROWS (doc/CleanupCandidates.md: throw is a marker), and the caller
 // decides whether that is a test failure or a probe abort.
-module;
-#include <memory>
-#include <optional>   // std::nullopt: an OFF SCF gate
-#include <vector>
-#include <cmath>
-#include <cstdlib>   // std::getenv/std::atof (the env A/B valves)
-#include <complex>
-#include <cstdio>
-#include <stdexcept>
-#include <algorithm>
-#include <functional>
-#include <string>
-#include <iostream>
-#include <iomanip>      // setprecision (the order-parameter trajectory line)
-#include <sstream>      // ForceAndStressMisfit's list
 export module qchem.Tests.GPW_Harness;
+import std.compat;
 export import qchem.SolidCalculation;                    // SolidCalculation, RunOptions, SCFStage
 export import qchem.Materials;                           // Materials::Material / Get
 export import qchem.Lattice_3D;                          // Lattice_3D, UnitCell

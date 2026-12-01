@@ -1,15 +1,10 @@
 // File: BasisSet/Radial/IBS.C Atom specific irrep basis sets.
 module;
-#include <iosfwd>
-#include <memory>
 #include <cassert>
-#include <algorithm>
-#include <stdexcept>
-#include <string>
-#include <iostream>
 #include "forward.H"
 
 export module qchem.BasisSet.Radial.IBS;
+import std.compat;
 export import qchem.BasisSet.BasisCache;   // a block's constructor takes its parent's cache (IntegralCacheOwnershipPlan S3a)
 import qchem.BasisSet.Internal.IrrepBasisSetImp;
 import qchem.BasisSet.Internal.Orbital_DHF_IBS;

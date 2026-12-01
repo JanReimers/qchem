@@ -1,15 +1,6 @@
 // File: src/Hamiltonian/Internal/Imp/Mixed.C  The linear mixer term's bodies (V-HAM-COMPOSE step 3, lane S 2026-11-26); see the interface.
-module;
-#include <algorithm>
-#include <cmath>
-#include <memory>
-#include <optional>
-#include <ostream>
-#include <sstream>
-#include <stdexcept>
-#include <string>
-#include <vector>
 module qchem.Hamiltonian.Internal.Mixed;
+import std.compat;
 import qchem.ChargeDensity;   // SpinIrrepsOf
 import qchem.ChargeDensity.DensitySampler;   // the mesh a child record carries
 import qchem.Streamable;

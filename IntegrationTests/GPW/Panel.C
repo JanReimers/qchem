@@ -5,15 +5,10 @@
 // file a deck names is vendored beside it and resolved here), and this module runs one in a scratch directory under a
 // qchem::IterationBudget (qchem.SCFCap).  It is a helper, not a test: the cases are in their material files.
 module;
-#include <cstddef>
-#include <cstdio>
-#include <filesystem>
-#include <fstream>
-#include <stdexcept>
-#include <string>
 #include <unistd.h>          // getpid: one scratch directory per process
 #include <nlohmann/json.hpp>
 export module qchem.Tests.Panel;
+import std.compat;
 export import qchem.Deck;     // deck::RunOutcome
 export import qchem.SCFCap;   // IterationBudget
 

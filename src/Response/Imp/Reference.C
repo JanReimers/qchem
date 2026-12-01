@@ -1,14 +1,6 @@
 // File: Response/Imp/Reference.C  The independent-particle response R0 by sum over states.
-module;
-#include <complex>   // std::conj on a dcmplx scalar (NOT blaze::conj -- a no-op on scalars)
-#include <iomanip>
-#include <limits>
-#include <memory>
-#include <sstream>
-#include <stdexcept>
-#include <string>
-#include <vector>
 module qchem.Response.Reference;
+import std.compat;
 import qchem.Blaze;
 
 namespace qchem::Response

@@ -18,13 +18,8 @@
 // members, no geometry -- and `SymmetrizeValues` is a template over the value container, so the dependency
 // is on a partition type, not on group theory.  qcSymmetry imports nothing from qcMesh, so this closes no
 // cycle (checked both directions, 2026-09-08).
-module;
-#include <cassert>
-#include <memory>
-#include <stdexcept>
-#include <string>
-#include <vector>
 export module qchem.Mesh.Folded;
+import std.compat;
 export import qchem.Mesh;                       // qcMesh::Mesh
 export import qchem.Symmetry.Lattice_3D.Fold;   // Fold + SymmetrizeValues / SymmetrizeValuesSigned
 

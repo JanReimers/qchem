@@ -2,6 +2,7 @@
 module;
 #include <cassert>
 module qchem.BasisSet.Radial.Evaluators.Internal.Rk;
+import std.compat;
 import qchem.BasisSet.Radial.Evaluators;
 
 namespace qchem {

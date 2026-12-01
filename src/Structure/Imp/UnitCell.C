@@ -1,22 +1,9 @@
 // File: Structure/UnitCell.C  Unit cell for a lattice.  Symbol/units conventions: see Lattice.C.
 module;
-#include <cstdio>
-#include <iomanip>
 #include <cassert>
-#include <cstdlib>
-#include <cmath>
-#include <algorithm>
-#include <stdexcept> // RequireSiteBlocks -- a Becke-mesh invariant that must survive NDEBUG
-#include <iostream>
-#include <string>
-#include <vector>
-#include <functional>
-#include <optional>
-#include <exception> // std::exception_ptr (the threaded weight response)
-#include <memory>
-#include <utility>    // the scoped-but-early-stopped Timed on the site-adapted angular build (1.1(b))
 
 module qchem.UnitCell;
+import std.compat;
 import qchem.Diagnostics;                     // the ONE diagnostics registry (D-ENV)
 import qchem.Structure;      // Atom (AddAtom inserts atoms given in fractional coordinates)
 import qchem.Vector3D;       // norm(rvec3_t)

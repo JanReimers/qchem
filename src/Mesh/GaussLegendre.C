@@ -6,9 +6,8 @@
 //
 // NB: the old src/Mesh angular copy wrote x[n+1-i+1] (== x[n+1] for i=1), an out-of-bounds index
 // on a size-n vector.  The Fortran uses x(n+1-i), i.e. 0-based x[n-i].  We follow the Fortran.
-module;
-#include <cmath>
 export module qchem.Mesh.GaussLegendre;
+import std.compat;
 export import qchem.Types;
 
 export namespace qchem::qcMesh

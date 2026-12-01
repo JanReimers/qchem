@@ -1,9 +1,6 @@
 // File: BasisSet/KFoldable.C  An orbital block that can share its real-space work with the other k-blocks of its lattice basis (the k-fold).
-module;
-#include <array>
-#include <cstdint>
-#include <vector>
 export module qchem.BasisSet.KFoldable;
+import std.compat;
 export import qchem.Types;   // ivec3_t, dcmplx, chmat_t
 
 export namespace qchem::BasisSet

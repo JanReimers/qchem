@@ -17,11 +17,8 @@
 // A Gaussian auxiliary basis is a family of FUNCTIONS.  The Coulomb (rho) fit owns no mesh at all (user
 // 2026-11-11: "The rho fit should be 100% analytic, no grid"): every integral it serves is analytic, and the
 // one thing that needs points -- projecting a matrix-free field, the SAD seed -- names them in the fitter.
-module;
-#include <memory>
-#include <optional>
-#include <string>
 export module qchem.BasisSet.Internal.Fit_IBS;
+import std.compat;
 export import qchem.BasisSet.Orbital_DFT_IBS;   // FIT_CD_NonOrtho / FIT_SF_NonOrtho -- the faces it implements
 export import qchem.Mesh;                       // qcMesh::Mesh -- a Vxc fit's projection mesh
 import qchem.SlotMap;                           // OnceSlot: this basis's own integrals (cache-ownership S2)

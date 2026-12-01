@@ -3,6 +3,7 @@ module;
 #include <cassert>
 
 module qchem.BasisSet.Gaussian.PG_Cart;
+import std.compat;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.GaussianRF;
 
 // The orbital 1E / 3C (DFT) / 4C (HF) integral building now lives entirely in the Molecule-generic,

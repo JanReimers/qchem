@@ -1,7 +1,6 @@
 // File:: Symmetry/Imp/Factory.C  Create instances for various symmetry classes.
-module;
-#include <vector>
 module qchem.Symmetry.Factory;
+import std.compat;
 // We want to try hide all these imports from the main code.
 import qchem.Symmetry.Atom.Internal.SphericalQNs;
 import qchem.Symmetry.Lattice_3D.BlochQN;

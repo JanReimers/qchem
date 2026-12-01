@@ -2,25 +2,9 @@
 // from Imp/UnitCell.C (the periodic Becke grid, the uniform raster, the site-adapted imposed build) and Imp/Molecule.C (the atom-centred
 // Becke grid), with the two UnitCell members rewritten as free MakeMesh overloads over `cell`.  Same points, same order, same weights.
 module;
-#include <cstdio>
-#include <iomanip>
 #include <cassert>
-#include <cstdlib>
-#include <stdexcept> // RequireSiteBlocks -- an atom-centred-mesh invariant that must survive NDEBUG
-#include <iostream>
-#include <ostream>
-#include <string>
-#include <vector>
-#include <functional>
-#include <exception> // std::exception_ptr (the threaded weight response)
-#include <algorithm> // std::any_of (is the fold's op set magnetic?)
-#include <sstream>   // the molecular frame's report string
-#include <cmath>
-#include <limits>    // PointGroupGeometryError: an op set outside D2h type is infinitely far
-#include <utility>
-#include <memory>    // the scoped-but-early-stopped Timed on the site-adapted angular build (1.1(b))
-#include <chrono>    // the site partition's one-time cost line
 module qchem.Structure.MeshFactory;
+import std.compat;
 import qchem.Diagnostics;                     // the ONE diagnostics registry (D-ENV)
 import qchem.Parallel;       // WorkerThreads (QCHEM_OPENMP_THREADS: the Becke mesh build)
 import qchem.Vector3D;       // norm(rvec3_t)

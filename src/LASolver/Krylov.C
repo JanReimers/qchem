@@ -14,16 +14,8 @@
 // A NON-CONVERGED SOLVE IS A VALUE, NEVER A NUMBER.  The iteration cap has caused three wrong conclusions in
 // this project (doc/LinearResponsePlan.md §7), so a solve that stops above its tolerance returns a FAILED
 // Outcome carrying the residual it reached -- there is no way to read an unconverged x by accident.
-module;
-#include <cmath>
-#include <complex>
-#include <cstddef>
-#include <functional>
-#include <stdexcept>
-#include <string>
-#include <type_traits>
-#include <vector>
 export module qchem.LASolver.Krylov;
+import std.compat;
 export import qchem.Types;
 export import qchem.Outcome;
 import qchem.Blaze;

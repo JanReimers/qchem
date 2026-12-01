@@ -1,18 +1,10 @@
 // File: BasisSet/Gaussian/Point/Imp/BasisFiles.C
 module;
-#include <algorithm>
-#include <cctype>
-#include <cstdio>
-#include <fstream>
-#include <sstream>
-#include <stdexcept>
-#include <string>
-#include <vector>
-#include <filesystem>
 #ifndef BASISSET_DATA_PATH
 #error "BASISSET_DATA_PATH must be defined by CMake"
 #endif
 module qchem.BasisSet.Gaussian.Point.BasisFiles;
+import std.compat;
 
 namespace qchem::BasisSet::Gaussian
 {

@@ -1,21 +1,7 @@
 // File: Calculation/Imp/SCFState.C  The saved SCF state every kind shares: the base fingerprint, the comparison, the framing,
 // the writer and reader, the Löwdin carry and the restore checks.  (Moved out of Imp/SolidState.C, 2026-11-09, V-FACADE-STATE.)
-module;
-#include <algorithm>
-#include <chrono>
-#include <cmath>
-#include <complex>
-#include <cstdint>
-#include <ctime>
-#include <filesystem>
-#include <iomanip>
-#include <map>
-#include <set>
-#include <sstream>
-#include <stdexcept>
-#include <string>
-#include <vector>
 module qchem.SCFState;
+import std.compat;
 
 import qchem.HDF5;
 import qchem.BasisSet.AoShellSource;    // the orbital shells (the basis half of the fingerprint)

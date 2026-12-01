@@ -1,8 +1,8 @@
 // File: BasisSet/Imp/BareCoulombSource.C  ERI4Block::Transform -- the four-index change of basis.
 module;
 #include <cassert>
-#include <vector>
 module qchem.BasisSet.BareCoulombSource;
+import std.compat;
 
 namespace qchem::BasisSet
 {

@@ -9,10 +9,8 @@
 //     the raster and transformed;
 //   - a k-composite star-averages the sum once (StarAverage), with the ops it owns.
 // No kernel anywhere: the Coulomb kernel is the Hartree physics round's (GSpaceDensityFitter::Repulsion), never a projection's.
-module;
-#include <memory>
-#include <string>
 export module qchem.BasisSet.GSpaceDensityProjector;
+import std.compat;
 export import qchem.BasisSet.PairProjector;     // what the factory returns: the one projection face a density answers
 export import qchem.BasisSet.Orbital_DFT_IBS;   // cFIT_SF_ABS (the fit basis it projects onto)
 

@@ -1,8 +1,6 @@
 // File: BasisSet/Gaussian/Point/PG_LibCint/Imp/BasisSet.C  Cartesian PG basis (libcint engine) container.
-module;
-#include <memory>
-
 module qchem.BasisSet.Gaussian.Point.PG_LibCint;
+import std.compat;
 import qchem.BasisSet.Gaussian.Point.Reader;
 import qchem.Structure;
 

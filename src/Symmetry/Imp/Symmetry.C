@@ -1,8 +1,5 @@
-module;
-#include <string>
-#include <sstream>
-
 module qchem.Symmetry;
+import std.compat;
 namespace qchem::Symmetry
 {
 

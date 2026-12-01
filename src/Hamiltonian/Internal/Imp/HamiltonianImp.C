@@ -1,16 +1,8 @@
 // File: HamiltonianImp.C  General matrix implementation of a Hamiltonian operator.
 module;
 #include <cassert>
-#include <iostream>
-#include <memory>
-#include <sstream>
-#include <cmath>
-#include <stdexcept>
-#include <string>
-#include <vector>
-#include <type_traits>   // is_same_v (MakeTermMatrices real-block twin)
-#include <complex>       // std::imag (RealDirections)
 module qchem.Hamiltonian.Internal.Hamiltonian;
+import std.compat;
 import qchem.Hamiltonian.Internal.Term;     // DensityMatrixRequirement (folded at Add)
 import qchem.Hamiltonian.Internal.ACBN0;    // ACBN0 + HubbardProjection (MakeACBN0Estimator)
 import qchem.Energy;

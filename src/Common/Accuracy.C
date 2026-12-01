@@ -4,9 +4,8 @@
 // solid alike.  This is the part every facade shares: the number and what it means for the run's client.  A term that consumes it
 // derives its own tolerance from it (the GPW rasters: BasisSet::Gaussian::GridAccuracy, which adds the GPW calibration).  It lives
 // this LOW (qcCommon) because the term libraries consume it and cannot import the facades.
-module;
-#include <cstddef>
 export module qchem.Accuracy;
+import std.compat;
 
 export namespace qchem
 {

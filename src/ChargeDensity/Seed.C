@@ -1,11 +1,6 @@
 // File: ChargeDensity/Seed.C  SCF seed-density strategy + factory (see doc/SCFSeedingPlan.md).
-module;
-#include <vector>
-#include <utility>
-#include <map>
-#include <string>
-
 export module qchem.ChargeDensity.Seed;
+import std.compat;
 export import qchem.ChargeDensity;   // tDM_CD<T>
 export import qchem.ChargeDensity.AtomicDensity;   // SeedKey (the functional + per-Z PP variant the seeds are keyed by)
 import qchem.BasisSet;               // tBasisSet<T>, and (re-exported) Structure

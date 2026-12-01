@@ -15,12 +15,8 @@
 // RIGOROUS vs EMPIRICAL kept apart (CLAUDE.md): the CHOICE is structural (\c XCRungCheaperRoute: two raster shapes, no constant), the
 // absolute seconds are the named calibration \c kXCRungScatterSecondsPerPoint, which decides nothing.  They meet in ONE place,
 // \c DecideXCRung, and the [policy] line prints x, m, both predicted extras, kappa and the choice.
-module;
-#include <cmath>
-#include <format>
-#include <iostream>
-#include <string>
 export module qchem.XCRungPolicy;
+import std.compat;
 export import qchem.BasisSet.Gaussian.Lattice.RasterLadder;   // RungShape (the ladder's answer), XCRungFeed (the realization)
 import qchem.Policy;            // policy::Report
 import qchem.Reporting;

@@ -17,13 +17,8 @@
 // The Hamiltonian is then assembled the usual way, H = 1/2 Kinetic + Nuclear, and solved as the
 // generalized problem H c = e O c.  (The energy-dependent friction was specific to *self-consistent*
 // APW; fixing E_l removes it -- the augmented basis functions become fixed objects.)
-module;
-#include <memory>
-#include <iosfwd>
-#include <string>
-#include <vector>
-
 export module qchem.BasisSet.Lattice.LAPW_IBS;
+import std.compat;
 export import qchem.BasisSet.BasisCache;   // a block's constructor takes its parent's cache (IntegralCacheOwnershipPlan S3a)
 import qchem.BasisSet.Orbital_1E_IBS;             // Orbital_1E_IBS<dcmplx>: Overlap/Kinetic/Nuclear
 import qchem.BasisSet.Internal.IrrepBasisSetImp;

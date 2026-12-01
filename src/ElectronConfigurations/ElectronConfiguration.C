@@ -1,7 +1,6 @@
 // File: ElectronConfigurations/ElectronConfiguration.C Interface for and electron configuration.
-module;
-#include <set>
 export module qchem.ElectronConfiguration;
+import std.compat;
 export import qchem.Symmetry.Irrep;
 
 namespace qchem {

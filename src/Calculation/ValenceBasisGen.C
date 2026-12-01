@@ -15,11 +15,8 @@
 //
 // The generated basis is emitted verbatim as the exponents that were validated (single source of truth), in
 // Gaussian94 .bsd form -- ready to drop into BasisSetData/ and to transcribe to a CP2K BASIS_SET.
-module;
-#include <string>
-#include <vector>
-#include <utility>
 export module qchem.ValenceBasisGen;
+import std.compat;
 
 
 export namespace qchem

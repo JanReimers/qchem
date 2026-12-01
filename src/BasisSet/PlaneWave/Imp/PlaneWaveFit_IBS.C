@@ -1,10 +1,6 @@
 // File: BasisSet/PlaneWave/Imp/PlaneWaveFit_IBS.C  The raster's voxel map under a crystal op (interface: ../PlaneWaveFit_IBS.C).
-module;
-#include <array>
-#include <cmath>
-#include <stdexcept>
-#include <string>
 module qchem.BasisSet.PlaneWave.PlaneWaveFit_IBS;
+import std.compat;
 
 namespace qchem::BasisSet::PlaneWave
 {

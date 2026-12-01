@@ -1,9 +1,6 @@
 // File: FunctionFitterImp.C  Concrete least-squares fitters implementing the two Fitting faces.
-module;
-#include <memory> // for std::shared_ptr
-#include <mutex>  // std::mutex in qchem::LazyLock (itsIntLock)
-#include <type_traits>   // std::is_same_v (the real-lineage static_assert)
 export module qchem.Fitting.Internal.FunctionFitterImp;
+import std.compat;
 export import qchem.Fitting.FunctionFitter;  // FunctionFitter_Scalar/_Density, the *FFClients, ScalarFunction
 export import qchem.Fitting.CoulombOperator; // DunlapDensityFit (what ConstrainedFF realizes for Vee_FitDunlap)
 import qchem.Fitting.Types;

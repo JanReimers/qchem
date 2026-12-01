@@ -27,14 +27,8 @@
 // SMEARING IS A MODEL CHOICE, so no recipe sets kT: MagneticInsulator and Metal REFUSE kT = 0 (§3 row 2', ruling (b)); Insulator takes any.
 // STATED KNOBS WIN: a knob the caller set (not the SCFParams default) beside a named recipe is kept and printed as a DEVIATION, so every
 // existing deck and test means exactly what it meant (decks stay backward compatible: user convention 2026-11-12).
-module;
-#include <algorithm>
-#include <iostream>
-#include <optional>
-#include <sstream>
-#include <string>
-#include <vector>
 export module qchem.SCFRecipe;
+import std.compat;
 export import qchem.SCFParams;
 export import qchem.SCFAccelerator.Factory;   // SCFAccelerators::Type
 import qchem.Policy;

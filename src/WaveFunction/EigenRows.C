@@ -13,10 +13,8 @@
 //! KNOWN LIMIT, kept visible rather than hidden: polarized rows are still PAIRED by (n, symmetry), and \c n indexes
 //! a DEGENERATE GROUP whose grouping can differ between spin channels once the exchange splitting is nonzero --
 //! pairing by energy/character is the open remainder of D10 (doc/CleanCode.md).
-module;
-#include <string>
-#include <vector>
 export module qchem.WaveFunction.EigenRows;
+import std.compat;
 export import qchem.EnergyLevel;     // EnergyLevels, EnergyLevel, Orbital_QNs
 
 export namespace qchem::WaveFunction

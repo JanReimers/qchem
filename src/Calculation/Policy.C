@@ -8,14 +8,8 @@
 // `name` is the policy's identifier in the code, so grepping the report's names finds the code.  `choose` is an AUTOMATIC setting a
 // policy picked because the caller stated none.  A refusal writes its row and then throws: the driver has opened the run before
 // any refusal can fire, so the record of a refused run carries it.  Outside a run the row is inert (the report's own rule).
-module;
-#include <iostream>
-#include <optional>
-#include <stdexcept>
-#include <string>
-#include <utility>
-#include <vector>
 export module qchem.Policy;
+import std.compat;
 import qchem.Reporting;
 import qchem.SetupRefusal;         // SetupRefusal + Outcome: what a setup's Admit door returns (AdmitBy)
 import qchem.Hamiltonian.Factory;   // PPFunctionalCheck (PPFittedFunctional's input, the pre-run query's record)

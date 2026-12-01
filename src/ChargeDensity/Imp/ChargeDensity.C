@@ -1,8 +1,8 @@
 // File: ChargeDensity.C  Interface for the charge density category.
 module;
-#include <memory>   // unique_ptr: densities are BUILT and handed over (V1.25)
 #include <cassert>
 module qchem.ChargeDensity;
+import std.compat;
 import qchem.Symmetry.Spin;
 
 namespace qchem::ChargeDensity

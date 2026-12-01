@@ -1,10 +1,6 @@
 // File: BasisSet/Gaussian/Point/Imp/ShellTrim.C  The trim value and its reader decorator.
-module;
-#include <algorithm>
-#include <iostream>
-#include <memory>
-#include <vector>
 module qchem.BasisSet.Gaussian.Point.ShellTrim;
+import std.compat;
 import qchem.PeriodicTable;   // the element symbol in the report
 import qchem.Structure;       // Site::Z
 

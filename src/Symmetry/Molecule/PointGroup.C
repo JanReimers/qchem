@@ -7,10 +7,8 @@
 // (enumerating the valid operations and naming the group) is built on these in a later
 // increment.  Deliberately decoupled from Structure: it operates on SymPoint, so a thin
 // Structure->SymPoint adapter can sit on top without qcSymmetry depending on qcStructure.
-module;
-#include <vector>
-#include <string>
 export module qchem.Symmetry.Molecule.PointGroup;
+import std.compat;
 export import qchem.Types;       // rvec3_t
 export import qchem.Matrix3D;    // Matrix3D, Vector3D, Determinant, operators
 

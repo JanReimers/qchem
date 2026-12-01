@@ -1,12 +1,9 @@
 // File: BasisSet/Radial/Evaluators/Slater/Evaluator.C
 module;
-#include <iosfwd>
 #include <cassert>
-#include <vector>
-#include <string>
-#include <stdexcept>
 #include "forward.H"
 export module qchem.BasisSet.Radial.Evaluators.Slater.IBS;
+import std.compat;
 import qchem.BasisSet.Radial.Evaluators.Internal.ExponentialEvaluator;   // a base, not vocabulary: plain import like the Gaussian sibling (V1.20d)
 import qchem.BasisSet.Radial.Evaluators.Internal.NR_Angular;
 import qchem.BasisSet.Radial.Evaluators.Internal.RKBL_Angular;

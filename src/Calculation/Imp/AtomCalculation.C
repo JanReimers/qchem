@@ -1,19 +1,9 @@
 // File: Calculation/Imp/AtomCalculation.C  Implementation of the qchem::AtomCalculation facade.
 module;
-#include <memory>
-#include <vector>
-#include <string>
-#include <utility>
-#include <algorithm>
 #include <cassert>
-#include <iostream>
-#include <stdexcept>
 #include <nlohmann/json.hpp>
-#include <map>
-#include <optional>
-#include <iomanip>
-#include <sstream>
 module qchem.AtomCalculation;
+import std.compat;
 
 import qchem.SetupDecisions;   // DIISEngageGate: the engage gate every setup shares (V-FACADE-SETUP)
 import qchem.Hamiltonian.Factory;                   // Factory(...), IsDFT, XCFunctional (XC selector)
@@ -352,7 +342,7 @@ bool AtomCalculation::RunStage(const SCFParams& params)
     itsIterations+=pilotIterations;
     // (No end-of-run cache snapshot since S6: each owner-held table reported its own bytes under `cache` where it was filled.)
     RebuildSampling();
-    ReportResult(Tag(), ok, itsIterations, itsDensity->GetTotalCharge(), itsScf->GetEnergy(), 0.0, pilotIterations);
+    ReportResult(Tag(), ok, itsIterations, itsDensity->GetTotalCharge(), itsScf->GetEnergy(), LastRow(), 0.0, pilotIterations);
     return true;
 }
 

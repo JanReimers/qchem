@@ -1,27 +1,11 @@
 // File: Calculation/Imp/Deck.C  See the interface.
 module;
-#include <cmath>
 #include <cstdio>
-#include <iostream>
-#include <memory>
-#include <optional>
-#include <vector>
-#include <cstdlib>
 #include <fcntl.h>
 #include <unistd.h>
-#include <filesystem>
-#include <fstream>
-#include <iterator>
-#include <iomanip>
-#include <functional>
-#include <initializer_list>
-#include <set>
-#include <sstream>
-#include <stdexcept>
-#include <string>
-#include <utility>
 #include <nlohmann/json.hpp>
 module qchem.Deck;
+import std.compat;
 
 import qchem.BasisSet.Lattice.BasisSet;    // CellImages, GPWTolerances
 import qchem.Hamiltonian.Factory;           // VxcFit, HubbardManifold

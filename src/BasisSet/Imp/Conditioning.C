@@ -1,11 +1,6 @@
 // File: BasisSet/Imp/Conditioning.C  The basis conditioning report.
-module;
-#include <algorithm>
-#include <iomanip>
-#include <iostream>
-#include <string>
-#include <type_traits>
 module qchem.BasisSet.Conditioning;
+import std.compat;
 import qchem.BasisSet.Orbital_1E_IBS;
 import qchem.LASolver;
 import qchem.LASolver.OverlapConditioning;

@@ -7,9 +7,8 @@
 //
 // Takes the reciprocal-space integer ops directly (from SpaceGroup::ReciprocalPointOps) so
 // this stays free of qcStructure -- the KMesh <-> IBZ adapter lives in the caller.
-module;
-#include <vector>
 export module qchem.Symmetry.Lattice_3D.BZReduction;
+import std.compat;
 export import qchem.Types;       // ivec3_t, rvec3_t
 export import qchem.Matrix3D;    // Matrix3D
 

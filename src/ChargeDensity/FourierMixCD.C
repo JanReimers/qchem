@@ -16,11 +16,8 @@
 // CHARGE IS CONSERVED BY CONSTRUCTION: f_K(G=0)=0, so the G=0 component (the total charge N = Omega*rho(0)) is
 // NEVER mixed -- rho_mix(0)=rho_in(0).  So a Kerker-mixed density always integrates to the seed's N, immune to
 // the aliasing that dropped integral rho_grid to 2.4 under linear mixing.
-module;
-#include <map>
-#include <memory>   // shared_ptr -- the retained DM source (cDM_Sourced_CD)
-#include <cmath>
 export module qchem.ChargeDensity.FourierMixCD;
+import std.compat;
 export import qchem.ChargeDensity;                 // tChargeDensity<dcmplx>
 export import qchem.BasisSet.RasterDensityProjector; // RasterValuedField: the mix's raw-raster shadow, as the raster projector asks it (R1.0n/o)
 export import qchem.ReciprocalLattice;             // ReciprocalLattice (|G| for f_K, the Coulomb kernel for V_H)

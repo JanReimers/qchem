@@ -14,11 +14,8 @@
 //   5. Otherwise: the neutral SAD superposition (SAD).
 // The structure's TYPE never enters: the rule reads properties (does it repeat, which species, are charges stated), and both setups call
 // it.  A policy of the policy layer: it files one `policy` row (AutoSeed) at the caller's report cursor.
-module;
-#include <functional>
-#include <iostream>
-#include <string>
 export module qchem.SeedPolicy;
+import std.compat;
 import qchem.ChargeDensity.Seed;   // SeedStrategy
 import qchem.Structure;            // Structure (its species)
 import qchem.PeriodicTable;        // GetSymbol (the warning names the species)

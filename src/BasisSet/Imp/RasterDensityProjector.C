@@ -1,13 +1,6 @@
 // File: BasisSet/Imp/RasterDensityProjector.C  The raw ρ_DM projector's class and factory (only this unit names the concrete type).
-module;
-#include <memory>
-#include <mutex>
-#include <stdexcept>
-#include <string>
-#include <type_traits>
-#include <utility>
-#include <vector>
 module qchem.BasisSet.RasterDensityProjector;
+import std.compat;
 import qchem.BasisSet.PairProjection;      // PairProjection<dcmplx>::applyRaw (the block's raw collocation)
 import qchem.BasisSet.Internal.FoldedForward;   // the k-fold (Route::Raw)
 import qchem.BasisSet.G_FieldEvaluator;    // G_RasterTransform (the raster's size)

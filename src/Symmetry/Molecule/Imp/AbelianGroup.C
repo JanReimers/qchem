@@ -1,9 +1,8 @@
 // File: Symmetry/Imp/AbelianGroup.C  Build the concrete abelian operations for a molecule.
 module;
-#include <vector>
-#include <string>
 #include <cassert>
 module qchem.Symmetry.Molecule.AbelianGroup;
+import std.compat;
 
 namespace qchem::Symmetry::Molecule
 {

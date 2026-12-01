@@ -9,12 +9,10 @@
 // Each is pure quantum-number storage: SequenceIndex() is just an ordering/caching key, Write() the label.
 // (Merged from the former Yl.C / Ylm.C / Okmj.C -- three impl units of one module.)
 module;
-#include <iostream>
-#include <iomanip>
 #include <cassert>
-#include <algorithm>
 #include <blaze/math/dense/DenseIterator.h> // so std::sort can see the Blaze iterator op==/op!=
 module qchem.Symmetry.Atom.Internal.SphericalQNs;
+import std.compat;
 import qchem.Strings;   // SPDFG / j2s label tables
 import qchem.Reporting; // FormatGuard
 

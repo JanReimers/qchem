@@ -1,10 +1,6 @@
 // File:  AuxillaryFJ.C  Class for calculating the auxiliary function.
-module;
-#include <cassert>
-#include <stdexcept>
-#include <string>
-
 module qchem.BasisSet.Gaussian.Evaluators.Internal.Boys.AuxillaryFJ;
+import std.compat;
 
 
 namespace qchem::BasisSet::Gaussian::Evaluators::Internal::Boys

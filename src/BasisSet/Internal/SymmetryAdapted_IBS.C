@@ -17,14 +17,8 @@
 // its teeth where it matters.  (The genuine violations the ruling exposes are the
 // `qchem.BasisSet.GMap` imports from `qcChargeDensity` and `qcFitting`, which are unrelated
 // libraries; filed as V1.20b.)
-module;
-#include <memory>
-#include <vector>
-#include <string>
-#include <iosfwd>
-#include <map>
-#include <memory>
 export module qchem.BasisSet.Internal.SymmetryAdapted_IBS;
+import std.compat;
 export import qchem.BasisSet.BasisCache;   // a block's constructor takes its parent's cache (IntegralCacheOwnershipPlan S3a)
 export import qchem.BasisSet.Orbital_1E_IBS;
 export import qchem.BasisSet.Orbital_HF_IBS;         // HF 2-electron CONTRACTION face (no ERI4 -- R1.7)

@@ -10,12 +10,8 @@
 // recipe itself holds a qcMesh::MeshMaker (qchem.Mesh.Maker); StructureMeshMaker<S> below is its one realization, built where S is known.
 //
 // Structure::CreateIntegrationMesh and its overrides delegated here from §8 step 2 until step 4 deleted them: no Structure names a mesh.
-module;
-#include <memory>
-#include <stdexcept>
-#include <utility>
-#include <vector>
 export module qchem.Structure.MeshFactory;
+import std.compat;
 export import qchem.Mesh.Maker;        // qcMesh::MeshMaker, Mesh, MeshParams
 export import qchem.Structure;         // Atom, Molecule
 export import qchem.UnitCell;          // UnitCell
