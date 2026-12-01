@@ -224,6 +224,29 @@ ball — it can, to a stated tolerance, and it is the SAME ball.**  The reasonin
 6. ~~P1–P5~~  Accepted ("very sensible"), plus P4a, the regime matrix (§3).
 7. ~~V-CALCNET~~  Review it first in lane B, covering Molecule and Solid (§1, §5).
 
+## 8a. Priorities and lane charters from 2026-12-01 (user)
+
+The user, 2026-12-01: *"1) Retire technical debt (OOD-SOLID and CleanCode), 2) Simultaneously, lane H proceeds with exploring battery
+materials using our code and oracles. 3) work on Openwork items is driven by what lane H needs.  This does not need to start
+immediately, there are probably some important things underway or queued that we need to finish off first."*  The controller's split
+and correctness exception were accepted the same day (*"yes good split and your correctness exception is bang on"*).
+
+- **Finish first** (in flight at the ruling): lane A xcquad (cloud day 5), lane G json owner + -ftime-trace census, lane S grad-Phi
+  kernel (lever 1), lane B densityFactor counters (CleanCode row 183, then row 209), lane H's QE vc-relaxes.
+- **Charters after that:**
+  - **H** — battery materials with our code and the oracles (QE, CP2K, ABINIT; VASP never on a cloud box).  Long runs may go to a cloud
+    box, each box on the user's yes.  Every obstacle H meets becomes an OpenWork row tagged for H.
+  - **S** — H's needs: the GGA cost chain (images realization, then the XCMeshInvariance policy; the ∇ρ-rotating fold later), then
+    whatever H's runs expose.
+  - **A** — H's needs first (hub option B stage 3: Φ / ∇Φ reuse across references and pilot rounds), then OOD-SOLID rows that need design
+    depth (hub items batched to the user).
+  - **B** — debt: CleanCode and OOD-SOLID.
+  - **G** — the GUI, plus build debt (the json owner, the compile-time census, instantiation levers).
+- **Correctness exception:** a defect that gives a WRONG NUMBER is fixed whoever finds it, on or off H's path (priority 1).
+- **Burn-down:** each landing row states the OOD-SOLID and CleanCode open counts; hub-face debt goes to the user in batches.
+- **Refactor movers** (user, same day): judged case by case; re-ordered sums are accepted and the gates sized to them; a high-variance
+  alternating-sign sum is a bad algorithm and must be trapped (CleanCode D-CANCELLATION-GATE).
+
 ## 9. Tag index (C0, 2026-10-29) — every open row, by tag and chunk
 
 Row names abbreviated; the row itself lives in its queue.  The controller updates this index at each merge, and the open F+V+S count
