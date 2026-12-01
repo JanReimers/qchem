@@ -3840,6 +3840,24 @@ rmat3d_t SolidCalculation::MakeStress(const UnitCell& cell) const
     return itsImp->ham->At(itsImp->bs.get(), itsImp->cd.get()).Stress(W.get(), cell);
 }
 
+SolidCalculation::PointGradient SolidCalculation::Gradient(bool stress) const
+{
+    if (!itsImp->ham || !itsImp->cd) throw std::logic_error("SolidCalculation::Gradient: no converged run");
+    PointGradient g;
+    if (const auto* row=LastRow()) g.gates=row->Gates();
+    g.point.energy=Result() ? Result()->Energy() : 0.0;
+    g.point.iterations=Result() ? Result()->IterationCount() : 0;
+    g.missing=MissingGradients();
+    if (stress) for (auto& m : MissingVirials()) g.missing.push_back(std::move(m));
+    if (!g.missing.empty()) return g;
+    const rvec3vec_t F=MakeForces();
+    std::vector<rvec3_t> f(F.size());
+    for (size_t a=0;a<F.size();a++) f[a]=F[a];
+    g.point.forces=std::move(f);
+    if (stress) g.point.stress=MakeStress(itsImp->setup->lattice.GetUnitCell());
+    return g;
+}
+
 std::vector<std::string> SolidCalculation::MissingVirials() const
 {
     if (!itsImp->ham) throw std::logic_error("SolidCalculation::MissingVirials: no Hamiltonian yet");

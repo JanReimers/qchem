@@ -52,6 +52,10 @@ public:
     rvec_t      ApplyModelHessian(const rvec_t&, const rvec_t& v, double atomCurvature) const override {return atomCurvature*v;}
     //! −Jᵀ F from the forces alone: the gradient \c Gradient returns, for a caller holding forces but no point (\c CellWyckoffMap).
     rvec_t      ForceGradient(const std::vector<rvec3_t>& forces) const;
+    //! The forces' TOTALLY SYMMETRIC part, J Jᵀ F (an orthogonal projection: J's columns are orthonormal): what the map's gradient
+    //! sees.  |F − SymmetricPart(F)| is the off-group part a gradient in q drops -- a FREE run's symmetry breaking (mesh noise or a
+    //! real instability), reported beside the gradient so nothing is projected away silently (the deck's `gradient` action).
+    std::vector<rvec3_t> SymmetricPart(const std::vector<rvec3_t>& forces) const;
 
     //! The largest |W f_a + τ − f_{g(a)}| (Cartesian, minimum image, bohr) over the ops and atoms at \a q: 0 on the group to roundoff.
     double Asymmetry(const rvec_t& q) const;
@@ -123,6 +127,10 @@ public:
     rmat3d_t Strain(const rvec_t& q) const;
     //! The free strain directions E_k (Frobenius-orthonormal, symmetric, group-invariant).
     const std::vector<rmat3d_t>& StrainBasis() const {return itsE;}
+    //! The stress's GROUP-INVARIANT part, Σ_k ⟨σ, E_k⟩ E_k (the E_k are a Frobenius-orthonormal basis of the invariant symmetric
+    //! matrices): what the cell gradient sees, as \c WyckoffMap::SymmetricPart is for the forces.
+    rmat3d_t SymmetricStressPart(const rmat3d_t& sigma) const;
+    const WyckoffMap& Internal() const {return itsInternal;}   //!< the atoms' map (its \c SymmetricPart)
 
 private:
     WyckoffMap            itsInternal;
@@ -275,6 +283,15 @@ rvec_t WyckoffMap::ForceGradient(const std::vector<rvec3_t>& forces) const
     return -(blazem::trans(itsJ)*F);
 }
 
+std::vector<rvec3_t> WyckoffMap::SymmetricPart(const std::vector<rvec3_t>& forces) const
+{
+    const rvec_t q=-ForceGradient(forces);   // Jᵀ F (THROWS on a wrong count)
+    const rvec_t P=itsJ*q;
+    std::vector<rvec3_t> out(forces.size());
+    for (size_t a=0;a<forces.size();++a) out[a]=rvec3_t(P[3*a], P[3*a+1], P[3*a+2]);
+    return out;
+}
+
 rvec_t WyckoffMap::Project(const rvec_t&, const rvec_t& v) const
 {
     rvec_t out=v;
@@ -394,6 +411,13 @@ rvec_t CellWyckoffMap::Gradient(const rvec_t& q, const PESPoint& point) const
     const rmat3d_t FinvSigma=Finv*(*point.stress);
     for (size_t k=0;k<itsE.size();++k) g[InternalDimension()+k]=(Omega/itsL)*Trace(FinvSigma*itsE[k]);
     return g;
+}
+
+rmat3d_t CellWyckoffMap::SymmetricStressPart(const rmat3d_t& sigma) const
+{
+    rmat3d_t out(0,0,0, 0,0,0, 0,0,0);
+    for (const auto& E : itsE) out+=Trace(Transpose(E)*sigma)*E;
+    return out;
 }
 
 rvec_t CellWyckoffMap::Project(const rvec_t& q, const rvec_t& v) const
