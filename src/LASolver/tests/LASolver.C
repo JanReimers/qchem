@@ -10,6 +10,7 @@
 #include <complex>
 #include <cmath>
 #include <stdexcept>
+#include <vector>
 import qchem.LASolver;
 import qchem.Blaze;
 using namespace qchem;
@@ -276,6 +277,31 @@ TEST(LASolverAuto, PivotedCholeskyDropsAtTolMatchesTheOrthoPath)
     std::unique_ptr<LASolver<double>> s(LASolver<double>::Factory(qchem::CholeskyPivoted, 1e-4));
     s->SetBasisOverlap(make_nearnull3());
     EXPECT_EQ(s->GetOrthoDim(), 3u-one.size());      // the ortho path keeps n - (the detector's drops)
+}
+// A TIE decides nothing by noise (controller ruling 2026-12-01, the NiO.C:83 [F,D] move after the snap): AOs 1 and 2 are
+// symmetry-equivalent images (f1 = e0 + a e1 + b e3, f2 = e0 - a e1 + b e3), one of them is redundant at the floor, and their
+// residuals are EQUAL.  LAPACK pstrf let roundoff pick which one survives; now the lowest index is kept and AO 2 is dropped,
+// whichever of the two a roundoff-sized nudge favours.  A GENUINE difference (1e-6) still decides: the larger residual is kept.
+TEST(LASolverAuto, PivotedCholeskyBreaksARoundoffTieToTheLowestIndex)
+{
+    auto pair=[](double nudge1, double nudge2)
+    {
+        rsmat_t S(4);
+        S(0,0)=1.0; S(0,1)=1.0;               S(0,2)=1.0;               S(0,3)=0.0;
+                    S(1,1)=1.090001+nudge1;   S(1,2)=1.089999;          S(1,3)=0.06;
+                                              S(2,2)=1.090001+nudge2;   S(2,3)=0.06;
+                                                                        S(3,3)=1.04;
+        return S;
+    };
+    const std::vector<size_t> two{2};
+    EXPECT_EQ(qchem::PivotedCholeskyDrops<double>(pair(0.0, 0.0), 1e-4), two);
+    EXPECT_EQ(qchem::PivotedCholeskyDrops<double>(pair(1e-14, 0.0), 1e-4), two) << "a roundoff nudge to AO 1";
+    EXPECT_EQ(qchem::PivotedCholeskyDrops<double>(pair(0.0, 1e-14), 1e-4), two) << "a roundoff nudge to AO 2";
+    EXPECT_EQ(qchem::PivotedCholeskyDrops<double>(pair(0.0, 0.0)), two) << "the gap-count detector, same rule";
+    EXPECT_EQ(qchem::PivotedCholeskyDrops<double>(pair(0.0, 1e-6), 1e-4), std::vector<size_t>{1}) << "a real difference decides";
+    std::unique_ptr<LASolver<double>> s(LASolver<double>::Factory(qchem::CholeskyPivoted, 1e-4));
+    s->SetBasisOverlap(pair(0.0, 1e-14));
+    EXPECT_EQ(s->GetOrthoDim(), 3u);
 }
 // AUTO pivot tol (Factory tol<0): the gap-middle rule finds the ~1e-8/1 gap and drops the near-null mode,
 // and leaves a well-conditioned basis untouched -- no user tol.

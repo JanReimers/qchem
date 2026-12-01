@@ -41,12 +41,12 @@ template <class T> std::vector<size_t> qchem::PivotedCholeskyDrops(const hmat_t<
     if (nDrop==0) return {};                              // well-conditioned: nothing redundant
     // --- pivoted Cholesky for the ORDERING; drop the last nDrop (least-independent) ---
     mat_t<T> Sm(S);
-    std::vector<blazem::blas_int_t> piv(n);
+    std::vector<size_t> piv(n);
     const double lo=(nDrop>0?w[nDrop-1]:0.0), hi=w[nDrop];
     const double tol=(lo>0.0)?std::sqrt(lo*hi):hi*1e-3;   // gap-middle just to reveal a clean pivot order
-    blazem::pstrf(Sm, 'U', piv.data(), tol);             // piv: full permutation, most-independent first
+    PivotedCholeskyTieStable(Sm, piv, tol);              // piv: full permutation, most-independent first, ties to the lowest index
     std::vector<size_t> drops;
-    for (size_t j=n-nDrop;j<n;++j) drops.push_back((size_t)piv[j]);
+    for (size_t j=n-nDrop;j<n;++j) drops.push_back(piv[j]);
     std::sort(drops.begin(), drops.end());
     return drops;
 }
@@ -56,10 +56,10 @@ template <class T> std::vector<size_t> qchem::PivotedCholeskyDrops(const hmat_t<
     const size_t n = S.rows();
     if (n==0) return {};
     mat_t<T> Sm(S);
-    std::vector<blazem::blas_int_t> piv(n);
-    const size_t m = (size_t)blazem::pstrf(Sm, 'U', piv.data(), tol);   // the SAME call the ortho path makes
+    std::vector<size_t> piv(n);
+    const size_t m = PivotedCholeskyTieStable(Sm, piv, tol);   // the SAME call the ortho path makes
     std::vector<size_t> drops;
-    for (size_t j=m;j<n;++j) drops.push_back((size_t)piv[j]);
+    for (size_t j=m;j<n;++j) drops.push_back(piv[j]);
     std::sort(drops.begin(), drops.end());
     return drops;
 }
