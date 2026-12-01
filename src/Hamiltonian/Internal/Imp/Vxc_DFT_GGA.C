@@ -5,6 +5,8 @@ module qchem.Hamiltonian.Internal.Vxc_DFT_GGA;
 import std.compat;
 import qchem.Energy;
 import qchem.ChargeDensity;
+import qchem.Reporting;   // Timed (the response's kernel build)
+import qchem.Blaze;       // the response arrays (complex vector algebra)
 
 namespace qchem::Hamiltonian
 {
@@ -111,6 +113,91 @@ template <class T> rsmat_t tVxc_DFT_GGA<T>::RealBlock(const robs_t* bs, const Sp
     const Refreshed& R=RefreshedFor(id);   // the real TRIM blocks are the Fock pass too: they record the pin-28 source
     const int c = s==Spin::Down ? 1 : 0;
     return itsPeriodic->Matrix(bs, R.v[c], R.w[c]);
+}
+
+// THE RESPONSE (GGA stage 6): the kernel arrays at the linearisation density, then δv and δ𝐰 per δ (the file note of the interface has the
+// formulas).  An unpolarized run is the ζ = 0 collapse: δρ_σ = δρ/2 and δ∇ρ_σ = δ∇ρ/2 in each channel, as the ground state samples ρ/2.
+template <class T> void tVxc_DFT_GGA<T>::RefreshResponse(const cChargeDensity* D0, const TransitionDensity<dcmplx>& delta) const
+    requires std::is_same_v<T,dcmplx>
+{
+    ResponseState& r=itsResponse;
+    if (!D0) throw std::logic_error("tVxc_DFT_GGA: the XC response needs the density it linearises about (D0)");
+    if (D0->Version()!=r.kernelVersion)
+    {
+        qchem::report::Timed timed("response: GGA f_xc at rho0");
+        itsSampler->WarmForDensity(D0, true);
+        const GGAInput in=InputAt(D0);
+        GGAOutput out(in);
+        itsXc->Evaluate(in, out);
+        r.f.emplace(in);
+        itsXc->EvaluateKernel(in, *r.f);
+        r.grad[0]=itsSampler->GradRhoPol(D0, Spin::Up);
+        r.grad[1]=itsSampler->GradRhoPol(D0, Spin::Down);
+        r.vs[0]=out.vsUU; r.vs[1]=out.vsUD; r.vs[2]=out.vsDD;
+        r.kernelVersion=D0->Version();
+        r.deltaVersion=size_t(-1);   // the kernel moved: every δv is stale
+    }
+    if (delta.Version()==r.deltaVersion) return;
+    // δρ_σ and δ∇ρ_σ, complex, at my points.
+    cvec_t drho[2];
+    std::array<cvec_t,3> dgrad[2];
+    if (itsGroup==SpinGroup::Polarized)
+    {
+        drho[0]=itsPeriodic->Sample(delta, Spin::Up);   drho[1]=itsPeriodic->Sample(delta, Spin::Down);
+        dgrad[0]=itsPeriodic->SampleGradient(delta, Spin::Up); dgrad[1]=itsPeriodic->SampleGradient(delta, Spin::Down);
+    }
+    else
+    {
+        drho[0]=0.5*itsPeriodic->Sample(delta, Spin::None); drho[1]=drho[0];
+        dgrad[0]=itsPeriodic->SampleGradient(delta, Spin::None);
+        for (auto& c : dgrad[0]) c*=0.5;
+        dgrad[1]=dgrad[0];
+    }
+    const size_t n=drho[0].size();
+    if (n!=r.f->rr[0].size()) throw std::logic_error("tVxc_DFT_GGA: δρ and the kernel live on different quadratures");
+    const GGAKernel& f=*r.f;
+    using K=GGAKernel;
+    for (int s=0;s<2;s++) {r.dv[s].resize(n); for (auto& c : r.dW[s]) c.resize(n);}
+    for (size_t g=0; g<n; g++)
+    {
+        const double gu[3]={r.grad[0][g].x, r.grad[0][g].y, r.grad[0][g].z};
+        const double gd[3]={r.grad[1][g].x, r.grad[1][g].y, r.grad[1][g].z};
+        // ∇ρ_σ · δ∇ρ_τ (real · complex)
+        auto dot=[&](const double* a, const std::array<cvec_t,3>& b){return a[0]*b[0][g]+a[1]*b[1][g]+a[2]*b[2][g];};
+        const dcmplx dsig[3]={2.0*dot(gu,dgrad[0]), dot(gu,dgrad[1])+dot(gd,dgrad[0]), 2.0*dot(gd,dgrad[1])};
+        const dcmplx dr[2]={drho[0][g], drho[1][g]};
+        // δv_σ = Σ_τ f_ρσρτ δρ_τ + Σ_c f_ρσσc δσ_c
+        r.dv[0][g]=f.rr[0][g]*dr[0]+f.rr[1][g]*dr[1];
+        r.dv[1][g]=f.rr[1][g]*dr[0]+f.rr[2][g]*dr[1];
+        for (size_t c=0;c<3;c++) {r.dv[0][g]+=f.rs[K::RS(0,c)][g]*dsig[c]; r.dv[1][g]+=f.rs[K::RS(1,c)][g]*dsig[c];}
+        // δv_σc = Σ_τ f_ρτσc δρ_τ + Σ_c' f_σcσc' δσ_c'
+        dcmplx dvs[3];
+        for (size_t c=0;c<3;c++)
+        {
+            dvs[c]=f.rs[K::RS(0,c)][g]*dr[0]+f.rs[K::RS(1,c)][g]*dr[1];
+            for (size_t d=0;d<3;d++) dvs[c]+=f.ss[K::SS(c,d)][g]*dsig[d];
+        }
+        // δ𝐰_↑ = 2δv_uu ∇ρ_↑ + 2v_uu δ∇ρ_↑ + δv_ud ∇ρ_↓ + v_ud δ∇ρ_↓, and the mirror for ↓
+        const double vuu=r.vs[0][g], vud=r.vs[1][g], vdd=r.vs[2][g];
+        for (int a=0;a<3;a++)
+        {
+            r.dW[0][a][g]=2.0*dvs[0]*gu[a]+2.0*vuu*dgrad[0][a][g]+dvs[1]*gd[a]+vud*dgrad[1][a][g];
+            r.dW[1][a][g]=2.0*dvs[2]*gd[a]+2.0*vdd*dgrad[1][a][g]+dvs[1]*gu[a]+vud*dgrad[0][a][g];
+        }
+    }
+    r.deltaQ=qchem::ChargeDensity::WaveVectorOf(*delta.Coupling());
+    r.deltaVersion=delta.Version();
+}
+
+template <class T> mat_t<dcmplx> tVxc_DFT_GGA<T>::ResponseMatrix(const cobs_t* bra, const cobs_t* ket, const Spin& s,
+                                                                 const TransitionDensity<dcmplx>& delta) const
+    requires std::is_same_v<T,dcmplx>
+{
+    const ResponseState& r=itsResponse;
+    if (delta.Version()!=r.deltaVersion)
+        throw std::logic_error("tVxc_DFT_GGA: GetMatrix for a transition density the response phase did not refresh");
+    const int c = s==Spin::Down ? 1 : 0;   // a folded doublet reads Up, as MakeMatrix
+    return itsPeriodic->Matrix(bra, ket, r.dv[c], r.dW[c], r.deltaQ);
 }
 
 template <class T> void tVxc_DFT_GGA<T>::GetEnergy(EnergyBreakdown& te, const tDM_CD<T>* cd) const

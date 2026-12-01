@@ -86,8 +86,15 @@ private:
 template <class Self> class DeltaGradFaces<Self,dcmplx>
     : public virtual Integrals_GradOverlap3C<dcmplx,dcmplx>
     , public virtual Integrals_GradOverlap3C<double,dcmplx>   // a REAL TRIM block, in real arithmetic (3c-3)
+    , public virtual Transition_GradOverlap3C                 // the (k+q, k) transition pair's gradient (GGA stage 6, the response kernel)
 {
 public:
+    //! \copydoc BasisSet::Transition_GradOverlap3C::TransitionGradForward
+    cvec_t TransitionGradForward(const Orbital_DFT_IBS<dcmplx,dcmplx>& bra, const Orbital_DFT_IBS<dcmplx,dcmplx>& ket,
+                                 const mat_t<dcmplx>& dD) const override {return Self_().TransitionGradForwardImp(bra,ket,dD);}
+    //! \copydoc BasisSet::Transition_GradOverlap3C::TransitionGradAdjoint
+    mat_t<dcmplx> TransitionGradAdjoint(const Orbital_DFT_IBS<dcmplx,dcmplx>& bra, const Orbital_DFT_IBS<dcmplx,dcmplx>& ket,
+                                        const cvec_t& W) const override {return Self_().TransitionGradAdjointImp(bra,ket,W);}
     //! \copydoc BasisSet::Integrals_GradOverlap3C::GradOverlap3C
     const PairProjection<dcmplx>& GradOverlap3C(const Orbital_DFT_IBS<dcmplx,dcmplx>& orb) const override {return Self_().template GradTensor<dcmplx>(orb);}
     const PairProjection<double>& GradOverlap3C(const Orbital_DFT_IBS<double,dcmplx>& orb) const override {return Self_().template GradTensor<double>(orb);}
@@ -245,6 +252,11 @@ private:
                                        const mat_t<dcmplx>& dD) const;
     mat_t<dcmplx> TransitionAdjointImp(const Orbital_DFT_IBS<dcmplx,dcmplx>& bra, const Orbital_DFT_IBS<dcmplx,dcmplx>& ket,
                                        const cvec_t& v) const;
+    //! The transition pair's gradient (\c DeltaGradFaces, GGA stage 6): on the dense Φ and ∂Φ tables (THROWS on the images realization).
+    cvec_t        TransitionGradForwardImp(const Orbital_DFT_IBS<dcmplx,dcmplx>& bra, const Orbital_DFT_IBS<dcmplx,dcmplx>& ket,
+                                           const mat_t<dcmplx>& dD) const;
+    mat_t<dcmplx> TransitionGradAdjointImp(const Orbital_DFT_IBS<dcmplx,dcmplx>& bra, const Orbital_DFT_IBS<dcmplx,dcmplx>& ket,
+                                           const cvec_t& W) const;
     //! ONE body for both \c Overlap3C overloads, each with its own typed cache.  R2.9(i) idiom: the
     //! accessor is const and the tensor is a lazily-built, geometry-fixed cache, so the maps are \c mutable.
     //! \brief ONE BLOCK'S \f$\Phi\f$, one of two realizations (V-ONE-OF-N; exactly one populated): the DENSE table, or the shared IMAGE

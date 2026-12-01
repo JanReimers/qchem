@@ -72,4 +72,22 @@ public:
                                             const cvec_t& v) const=0;
 };
 
+//! \brief THE GRADIENT of the transition pair on a POINT (δ) fit basis (GGA stage 6, the response kernel): what a GGA's response samples
+//! beside \c Transition_Overlap3C -- \f$\nabla\delta\rho\f$ at my points, and the adjoint that gathers a vector field \f$\mathbf W\f$ through it.
+//! Component-major (\f$3N\f$: x at every point, then y, then z), the layout of the ground-state gradient tensor (\c Integrals_GradOverlap3C).
+class Transition_GradOverlap3C
+{
+public:
+    virtual ~Transition_GradOverlap3C() = default;
+    //! \f$\partial_a\delta\rho(r_g)=\sum_{ij}\big[\partial_a\Phi^{\rm bra}_{gi}\,\delta D_{ij}\,\overline{\Phi^{\rm ket}_{gj}}
+    //! +\Phi^{\rm bra}_{gi}\,\delta D_{ij}\,\overline{\partial_a\Phi^{\rm ket}_{gj}}\big]\f$, entry \f$aN+g\f$.
+    virtual cvec_t TransitionGradForward(const Orbital_DFT_IBS<dcmplx,dcmplx>& bra, const Orbital_DFT_IBS<dcmplx,dcmplx>& ket,
+                                         const mat_t<dcmplx>& dD) const=0;
+    //! Its exact adjoint for a field \a W (entry \f$aN+g\f$): \f$h_{ij}=\sum_g w_g\sum_a\big[\overline{\partial_a\Phi^{\rm bra}_{gi}}W_{ag}\Phi^{\rm ket}_{gj}
+    //! +\overline{\Phi^{\rm bra}_{gi}}W_{ag}\partial_a\Phi^{\rm ket}_{gj}\big]\f$, bra x ket -- so \f$\sum_{ij}\overline{\delta D_{ij}}h_{ij}
+    //! =\sum_{g,a}w_g\overline{\partial_a\delta\rho_g}W_{ag}\f$, the pairing \c Transition_Overlap3C::TransitionAdjoint uses.
+    virtual mat_t<dcmplx> TransitionGradAdjoint(const Orbital_DFT_IBS<dcmplx,dcmplx>& bra, const Orbital_DFT_IBS<dcmplx,dcmplx>& ket,
+                                                const cvec_t& W) const=0;
+};
+
 } // namespace

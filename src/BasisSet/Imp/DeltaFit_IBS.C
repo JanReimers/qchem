@@ -837,6 +837,71 @@ template <class T> template <class U> hmat_t<U> DeltaFit_IBS<T>::GradAdjoint(con
     return H;
 }
 
+// THE TRANSITION PAIR'S GRADIENT (GGA stage 6): the product rule on the two tables, bra's ∂Φ beside ket's Φ and the reverse.  Dense tables
+// only (the gradient tables have no images realization; the policy layer gives a GGA the dense tables).  Serial and unscreened, like the
+// value pair above.
+namespace
+{
+const char* kNoImagesGrad="DeltaFit_IBS: the transition gradient is built on the DENSE Phi table; the shared-image realization has no gradient "
+                          "yet (the policy layer chooses the dense tables for a GGA)";
+}
+template <class T> cvec_t DeltaFit_IBS<T>::TransitionGradForwardImp(const Orbital_DFT_IBS<dcmplx,dcmplx>& bra, const Orbital_DFT_IBS<dcmplx,dcmplx>& ket,
+                                                              const mat_t<dcmplx>& dD) const
+{
+    if constexpr (!std::is_same_v<T,dcmplx>) throw std::logic_error("DeltaFit_IBS::TransitionGradForward: a transition pair is periodic");
+    else
+    {
+        qchem::report::Timed timed("response: XC-mesh transition grad forward");
+        const PhiRows<dcmplx>& Pb=Table(itsPhi, bra);
+        const PhiRows<dcmplx>& Pk=Table(itsPhi, ket);
+        if (!Pb.IsDense() || !Pk.IsDense()) throw std::logic_error(kNoImagesGrad);
+        if (dD.rows()!=Pb.NumCols() || dD.columns()!=Pk.NumCols())
+            throw std::invalid_argument("DeltaFit_IBS::TransitionGradForward: δD is not bra x ket");
+        const GradRows<dcmplx>& Gb=GradTable<dcmplx>(bra);
+        const GradRows<dcmplx>& Gk=GradTable<dcmplx>(ket);
+        const size_t npts=Pk.NumRows(), nk=Pk.NumCols();
+        const mat_t<dcmplx> PD=Pb.dense*dD;
+        cvec_t out(3*npts);
+        for (int a=0; a<3; a++)
+        {
+            const mat_t<dcmplx> GD=Gb[a]*dD;
+            for (size_t g=0; g<npts; g++)
+            {
+                dcmplx acc=0.0;
+                for (size_t j=0; j<nk; j++) acc+=GD(g,j)*std::conj(Pk.dense(g,j))+PD(g,j)*std::conj(Gk[a](g,j));
+                out[a*npts+g]=acc;
+            }
+        }
+        return out;
+    }
+}
+template <class T> mat_t<dcmplx> DeltaFit_IBS<T>::TransitionGradAdjointImp(const Orbital_DFT_IBS<dcmplx,dcmplx>& bra, const Orbital_DFT_IBS<dcmplx,dcmplx>& ket,
+                                                                     const cvec_t& W) const
+{
+    if constexpr (!std::is_same_v<T,dcmplx>) throw std::logic_error("DeltaFit_IBS::TransitionGradAdjoint: a transition pair is periodic");
+    else
+    {
+        qchem::report::Timed timed("response: XC-mesh transition grad adjoint");
+        const PhiRows<dcmplx>& Pb=Table(itsPhi, bra);
+        const PhiRows<dcmplx>& Pk=Table(itsPhi, ket);
+        if (!Pb.IsDense() || !Pk.IsDense()) throw std::logic_error(kNoImagesGrad);
+        const GradRows<dcmplx>& Gb=GradTable<dcmplx>(bra);
+        const GradRows<dcmplx>& Gk=GradTable<dcmplx>(ket);
+        const rvec_t& w=itsQuad.GetMesh()->Weights();
+        const size_t npts=Pk.NumRows(), nb=Pb.NumCols(), nk=Pk.NumCols();
+        if (W.size()!=3*npts) throw std::invalid_argument("DeltaFit_IBS::TransitionGradAdjoint: the field is not three components on my points");
+        // h = B^dagger Phi^ket + Phi^bra^dagger C,  B_gi = sum_a conj(w_g W_ag) d_a Phi^bra_gi,  C_gj = sum_a w_g W_ag d_a Phi^ket_gj.
+        mat_t<dcmplx> B(npts, nb), C(npts, nk);
+        for (size_t g=0; g<npts; g++)
+        {
+            const dcmplx wx=w[g]*W[g], wy=w[g]*W[npts+g], wz=w[g]*W[2*npts+g];
+            for (size_t i=0; i<nb; i++) B(g,i)=std::conj(wx)*Gb[0](g,i)+std::conj(wy)*Gb[1](g,i)+std::conj(wz)*Gb[2](g,i);
+            for (size_t j=0; j<nk; j++) C(g,j)=wx*Gk[0](g,j)+wy*Gk[1](g,j)+wz*Gk[2](g,j);
+        }
+        return mat_t<dcmplx>(blazem::trans(blazem::conj(B))*Pk.dense + blazem::trans(blazem::conj(Pb.dense))*C);
+    }
+}
+
 template class DeltaFit_IBS<dcmplx>;
 template class DeltaFit_IBS<double>;
 // The gradient tensor's member templates, one per (fit axis, block scalar) the faces serve (a class instantiation does not reach them).

@@ -111,7 +111,7 @@ std::vector<RouteCase> RouteFamilies()
     cs.push_back({"GPW Becke, imposed symmetry", []{RunOptions o=SiPBE(); o.imposeSymmetry=true; return AdmitSi(o);}});
     cs.push_back({"GPW Becke, Kerker mixing stated", []{RunOptions o=SiPBE(); o.scf.Mixer=SCFParams::Mixing::Kerker; o.scf.KerkerG0=1.0; return AdmitSi(o);}});
     cs.push_back({"GPW Becke, image orbital tables stated", []{RunOptions o=SiPBE(); o.solid.xcOrbitalTables=policy::XCOrbitalTables::Images; return AdmitSi(o);}});
-    cs.push_back({"GPW Becke, a linear response planned", []{RunOptions o=SiPBE(); o.solid.responseQMeshes={ivec3_t(1,1,1)}; return AdmitSi(o);}});
+    // (a linear response runs on the free Becke delta route since stage 6: the GGA response kernel)
     cs.push_back({"plane-wave orbitals", []{RunOptions o=SiPBE(); o.solid.orbitalBasis=RunOptions::Solid::OrbitalBasis::PlaneWave; o.solid.planeWaveEcut=4.0; return AdmitSi(o);}});
     cs.push_back({"plane-wave orbitals, polarized", []{RunOptions o=SiPBE(); o.solid.orbitalBasis=RunOptions::Solid::OrbitalBasis::PlaneWave; o.solid.planeWaveEcut=4.0; o.spin=SpinGroup::Polarized; return AdmitSi(o);}});
     return cs;

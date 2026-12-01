@@ -435,6 +435,16 @@ public:
     using tDensityGradientSampler<dcmplx>::MakeMatrixVirialGGA;
     //! \copydoc tDensityGradientSampler::Matrix -- on a real TRIM block.
     virtual rsmat_t Matrix(const robs_t* bs, const rvec_t& v, const rvec3vec_t& w) const=0;
+    //! \name THE GGA RESPONSE (GGA stage 6): the transition faces' gradient twins.
+    //!@{
+    //! \brief \f$\partial_a\delta\rho_\sigma(r_g)\f$, a = x, y, z, of a TRANSITION density at my points: \c Sample's gradient, through the same
+    //! route and tables, likewise uncached and never symmetrized.  \a s = \c Spin::None asks for the total.
+    virtual std::array<cvec_t,3> SampleGradient(const TransitionDensity<dcmplx>& delta, const Spin& s) const=0;
+    //! \brief The transition \f$\{v,\mathbf W\}\f$ ADJOINT of (\c Sample, \c SampleGradient): \f$h_{ij}=\sum_g w_g\big[\overline{\chi^{k+q}_i}v_g\chi^k_j
+    //! +\mathbf W_g\cdot\nabla(\overline{\chi^{k+q}_i}\chi^k_j)\big](r_g)\f$, bra (k+q) x ket (k) -- so \f$\sum_{ij}\overline{\delta D_{ij}}h_{ij}=
+    //! \sum_g w_g\big[\overline{\delta\rho_g}v_g+\overline{\nabla\delta\rho_g}\cdot\mathbf W_g\big]\f$.  \a W is required (no "empty W means LDA").
+    virtual mat_t<dcmplx> Matrix(const cobs_t* bra, const cobs_t* ket, const cvec_t& v, const std::array<cvec_t,3>& W, const rvec3_t& q) const=0;
+    //!@}
     //! The GGA force and virial faces on a real TRIM block (GGA stage 5c): \c tDensityGradientSampler's, in real arithmetic.
     virtual bool CanPullbackMatrixGGA(const robs_t* bs) const=0;
     virtual Outcome<rvec3vec_t,AD::NoGradient> MakeMatrixPullbackGGA(const robs_t* bs, const rvec_t& v, const rvec3vec_t& w, const hmat_t<double>& D,

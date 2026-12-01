@@ -2484,6 +2484,63 @@ TEST(GPW, TransitionPair_B2_ExactAdjointsAndQ0Reduction)
     EXPECT_THROW(ket.TransitionRepulsion(*cd, foreign, dD, q), std::invalid_argument);
 }
 
+// THE TRANSITION PAIR'S GRADIENT (GGA stage 6, the response kernel): on the δ basis, (1) the forward and adjoint are an EXACT pair at q != 0
+// (Σ conj(δD) h = Σ_g w_g conj(∇δρ_g)·W_g, bra and ket at different k), and (2) at q = 0 with a Hermitian D on one block the forward IS the
+// ground-state gradient tensor (Integrals_GradOverlap3C::applyRaw, gated against a Richardson FD of ρ since stage 3), and the adjoint of a
+// real W IS its applyRawAdjoint.  So the response samples ∇δρ and gathers δ𝐰 exactly as the ground state samples ∇ρ and gathers 𝐰.
+TEST(GPW, TransitionGradPair_ExactAdjointAndQ0Reduction)
+{
+    FCCUnitCell cell(10.26);
+    cell.AddAtom(14,{0,0,0});
+    cell.AddAtom(14,{0.25,0.25,0.25});
+    std::shared_ptr<const Real_BS> mol=MakeBasis(cell);
+    const ivec3_t N(3,1,1);
+    GPW_IBS ket(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), N, ivec3_t(1,0,0), mol, /*densityEcut*/6.0);
+    GPW_IBS bra(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), N, ivec3_t(2,0,0), mol, /*densityEcut*/6.0);
+    qcMesh::MeshParams mp;
+    BasisSet::FitQuadrature fq=MakeMeshMaker(cell)->Make(mp, qcMesh::NoSymmetry());
+    BasisSet::DeltaFit_IBS<dcmplx> dfit(std::make_shared<::qchem::BasisSet::BasisCache>(), fq, Symmetry::BlochFactory(ivec3_t(1,1,1), ivec3_t(0,0,0)));
+    const rvec_t& w=fq.GetMesh()->Weights();
+    const size_t n=ket.GetNumFunctions(), np=w.size();
+
+    // (1) the exact pair at q != 0
+    const mat_t<dcmplx> dD=RandomComplex(n, n, 23);
+    const cvec_t d=dfit.TransitionGradForward(bra, ket, dD);
+    ASSERT_EQ(d.size(), 3*np);
+    const mat_t<dcmplx> Wr=RandomComplex(3*np, 1, 29);
+    cvec_t W(3*np);
+    for (size_t a=0;a<3*np;a++) W[a]=Wr(a,0);
+    const dcmplx lhs=Pair(dD, dfit.TransitionGradAdjoint(bra, ket, W));
+    dcmplx rhs=0.0;
+    for (size_t a=0;a<3*np;a++) rhs+=w[a%np]*std::conj(d[a])*W[a];
+    std::cout << "[GGA6] transition grad adjoint  lhs " << lhs << "  rhs " << rhs << "  rel " << std::abs(lhs-rhs)/std::abs(rhs) << std::endl;
+    EXPECT_LT(std::abs(lhs-rhs), 1e-11*std::abs(rhs)) << "the transition gradient pair: forward/adjoint not exact at q != 0";
+
+    // (2) q = 0, Hermitian D on one block: the ground-state gradient tensor.
+    chmat_t Dh(n);
+    {
+        const mat_t<dcmplx> r=RandomComplex(n, n, 31);
+        for (size_t i=0;i<n;i++) {Dh(i,i)=r(i,i).real(); for (size_t j=i+1;j<n;j++) Dh(i,j)=r(i,j);}
+    }
+    const PairProjection<dcmplx>& G=dfit.GradOverlap3C(ket);
+    const cvec_t t=dfit.TransitionGradForward(ket, ket, mat_t<dcmplx>(Dh));
+    const rvec_t g=G.applyRaw(Dh);
+    double diff=0, sc=0, im=0;
+    for (size_t a=0;a<g.size();a++) {diff=std::max(diff, std::abs(t[a].real()-g[a])); sc=std::max(sc, std::abs(g[a])); im=std::max(im, std::abs(t[a].imag()));}
+    std::cout << "[GGA6] q=0 transition grad forward vs GradOverlap3C  rel " << diff/sc << "  max|Im| " << im << std::endl;
+    EXPECT_LT(diff, 1e-12*sc) << "q = 0 transition gradient != the ground-state gradient tensor";
+    EXPECT_LT(im, 1e-12*sc) << "q = 0, Hermitian D: the gradient must be real";
+    rvec_t Wre(3*np);
+    cvec_t Wc(3*np);
+    for (size_t a=0;a<3*np;a++) {Wre[a]=Wr(a,0).real(); Wc[a]=Wre[a];}
+    const mat_t<dcmplx> ht=dfit.TransitionGradAdjoint(ket, ket, Wc);
+    const chmat_t hg=G.applyRawAdjoint(Wre);
+    double dh=0, sh=0;
+    for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++) {dh=std::max(dh, std::abs(ht(i,j)-dcmplx(hg(i,j)))); sh=std::max(sh, std::abs(dcmplx(hg(i,j))));}
+    std::cout << "[GGA6] q=0 transition grad adjoint vs applyRawAdjoint  rel " << dh/sh << std::endl;
+    EXPECT_LT(dh, 1e-12*sh) << "q = 0 transition gradient gather != the ground-state gradient gather";
+}
+
 //------------------------------------------------------------------------------------------------------------
 // THE TIGHT-PRIMITIVE V_long ORACLE (2026-10-25, OpenWork §3 "GPW local-PP matrix elements wrong for a tight
 // primitive").  beta-MnO2 + ONE Mn d at alpha = 76.7 collapsed the SCF to Eloc = -8764 Ha.  Mn q7's GTH local is a
