@@ -30,4 +30,21 @@ public:
     //! raster), so neither side ever asks what kind the other is.
     virtual vec_t<T> SampleOn(const PointSampling& ps) const {return (*this)(ps.Points());}
 };
+
+//! \brief A field sampled for a CONSUMER that owns a sampling slot (\c SamplingTarget): everything forwards to \a f, and a sampling on a
+//! point set goes through the consumer's slot (\c SizedPoints).  How the XC sampler hands its slot down a projection it does not drive
+//! itself (the fitter's \c Project -> the fit basis's \c Overlap -> \c SampleOn) without the slot riding on the shared mesh.
+template <class T> class SizedField : public ScalarFunction<T>
+{
+public:
+    //! \a f must outlive the decorator; \a target may be null.
+    SizedField(const ScalarFunction<T>& f, SamplingTarget* target) : itsF(f), itsTarget(target) {}
+    T         operator()(const rvec3_t& r)    const override {return itsF(r);}
+    vec3_t<T> Gradient  (const rvec3_t& r)    const override {return itsF.Gradient(r);}
+    vec_t<T>  operator()(const rvec3vec_t& r) const override {return itsF(r);}
+    vec_t<T>  SampleOn(const PointSampling& ps) const override {return itsF.SampleOn(SizedPoints(ps, itsTarget));}
+private:
+    const ScalarFunction<T>& itsF;
+    SamplingTarget*          itsTarget;
+};
 }

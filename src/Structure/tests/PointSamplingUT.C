@@ -136,20 +136,23 @@ TEST(PointSampling, ASizedNUFFTMeetsItsTauWithTheSmallestWidth)
     const Series s=Ball(cell, 6);
     {
         const qcMesh::Mesh m=MakeMesh(cell, qcMesh::BeckeXCParams(10, 2.0, 11));
-        auto smp=m.MakeFourierSampler(s.box);   // the slot is unset: step 1
+        SamplingTarget T;   // the CONSUMER'S slot (a mesh holds none, 2026-11-30): unset = step 1
+        auto smp=m.MakeFourierSampler(s.box, &T);
         smp->Load(s.t);
         EXPECT_EQ(smp->Method().rfind("NUFFT (w 14",0), 0u) << smp->Method();
-        EXPECT_EQ(m.FourierTarget()->loads, 0u) << "an unsized Load is not counted";
+        EXPECT_EQ(T.loads, 0u) << "an unsized Load is not counted";
+        EXPECT_EQ(m.FourierTarget(), nullptr) << "a point set holds no slot: it is a shareable geometry value";
     }
     int wPrev=0;
     for (double tau : {1e-4, 1e-6, 1e-8})
     {
-        const qcMesh::Mesh m=MakeMesh(cell, qcMesh::BeckeXCParams(10, 2.0, 11));   // a fresh slot per tau
-        SamplingTarget& T=*m.FourierTarget();
+        const qcMesh::Mesh m=MakeMesh(cell, qcMesh::BeckeXCParams(10, 2.0, 11));
+        SamplingTarget T;   // a fresh consumer slot per tau, seen through the consumer's view of the mesh
+        const SizedPoints view(m, &T);
         T.tau=tau;   // accuracy.eta defaults to 1: rigorous
         for (int call=0; call<2; call++)
         {
-            auto smp=m.MakeFourierSampler(s.box);
+            auto smp=view.MakeFourierSampler(s.box);
             smp->Load(s.t);
             double e=0.0;
             for (size_t p=0; p<m.size(); p+=5) e=std::max(e, std::abs(smp->ValueAt(p)-Direct(s,m.Points()[p])));
@@ -175,9 +178,9 @@ TEST(PointSampling, AnOverTargetIsReportedNotActedOn)
     const UnitCell cell=SiPrimitive();
     const Series s=Ball(cell, 6);
     const qcMesh::Mesh m=MakeMesh(cell, qcMesh::BeckeXCParams(10, 2.0, 11));
-    SamplingTarget& T=*m.FourierTarget();
+    SamplingTarget T;
     T.tau=1e-8; T.accuracy.eta=1e-9;   // absurdly optimistic: the narrowest kernel
-    for (int call=0; call<3; call++) {auto smp=m.MakeFourierSampler(s.box); smp->Load(s.t);}
+    for (int call=0; call<3; call++) {auto smp=m.MakeFourierSampler(s.box, &T); smp->Load(s.t);}
     EXPECT_GT(T.worstDeliveredOverTau, 1.0);
     EXPECT_EQ(T.tau, 1e-8);
     EXPECT_EQ(T.wMin, T.wMax) << "never widened inside the run";

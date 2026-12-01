@@ -36,8 +36,9 @@ BallFitSpace::BallFitSpace(std::shared_ptr<const BasisSet::cFIT_SF_ABS> fb, Basi
 }
 
 // ---- the decorator --------------------------------------------------------------------------------------------------------------------
-FitAtPointsDensitySampler::FitAtPointsDensitySampler(std::shared_ptr<const FitSpace> fit, std::shared_ptr<const DensitySampler> raster, BasisSet::FitQuadrature points)
-    : itsFit(std::move(fit)), itsRaster(std::move(raster)), itsPoints(std::move(points))
+FitAtPointsDensitySampler::FitAtPointsDensitySampler(std::shared_ptr<const FitSpace> fit, std::shared_ptr<const DensitySampler> raster, BasisSet::FitQuadrature points,
+                                                     const SamplingAccuracy& accuracy)
+    : itsFit(std::move(fit)), itsRaster(std::move(raster)), itsPoints(std::move(points)), itsAccuracy(accuracy)
 {
     if (!itsFit || !itsRaster) throw std::logic_error("FitAtPointsDensitySampler: needs the fit space and its raster strategy");
     if (!itsPoints.GetMesh() || itsPoints.GetMesh()->size()==0) throw std::logic_error("FitAtPointsDensitySampler: a point set with no points");
@@ -83,8 +84,7 @@ void FitAtPointsDensitySampler::ReportHealth(const rvec_t& rhoP, double N) const
     double minRho=rhoP.size() ? rhoP[0] : 0.0;
     for (double x : rhoP) minRho=std::min(minRho, x);
     const double dq=Integrate(rhoP)-N;
-    const SamplingTarget* t=itsPoints.GetMesh()->FourierTarget();
-    const double target= t ? t->accuracy.target : 0.0;   // 0 = the run stated no target: report, and warn on a negative density only
+    const double target=itsAccuracy.target;   // 0 = the run stated no target: report, and warn on a negative density only
     {
         qchem::report::Scope here("xcFitAtPoints");
         qchem::report::Set("fitSpace", itsFit->Name());

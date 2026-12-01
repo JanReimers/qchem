@@ -466,9 +466,11 @@ typedef std::shared_ptr<const BasisSet::cFIT_SF_ABS> fitbasis_t;
 //! \a sites: the structure's site partition (its \c qcMesh::MeshMaker's), handed to a RASTER strategy, whose voxels carry no site blocks,
 //! so it can answer \c SiteIntegrals (the integrated site moments); an atom-centred quadrature answers from its own site blocks and
 //! ignores it.  Null: a raster strategy answers \c SiteIntegrals empty.
+//! \a accuracy: what the run states for a Fourier series sampled on \a quad's points (the rho-tilde sampler, step 2): the seed of the
+//! strategy's OWN sampling slot (\c FourierTarget; never the mesh's, which is a shareable geometry value).  Unset = the step-1 tolerance.
 std::shared_ptr<const DensitySampler>
 MakeDensitySampler(const fitbasis_t& fb, BasisSet::FitQuadrature quad={}, const XCSourceRoute& source={},
-                   std::shared_ptr<const qcMesh::SitePartition> sites={});
+                   std::shared_ptr<const qcMesh::SitePartition> sites={}, const SamplingAccuracy& accuracy={});
 
 //! \brief The REAL path's strategy (V-XC-ONE-TERM, 2026-10-31): a molecule's or an atom's δ basis -- points and nothing else,
 //! so SINGLES.  A non-orthogonal (A1 Gaussian) fit THROWS \c invalid_argument: its projection \f$P\rho\f$ is not \f$\rho[D]\f$ and never
@@ -503,7 +505,8 @@ struct LatticeSummedSet
 };
 
 std::shared_ptr<const DensitySampler>
-MakeAuxiliaryFitSampler(const fitbasis_t& delta, BasisSet::FitQuadrature points, const LatticeSummedSet& a1, const XCSourceRoute& source={});
+MakeAuxiliaryFitSampler(const fitbasis_t& delta, BasisSet::FitQuadrature points, const LatticeSummedSet& a1, const XCSourceRoute& source={},
+                        const SamplingAccuracy& accuracy={});
 
 //! \brief THE MOLECULAR / ATOM FITTED-POTENTIAL CELLS (target W; FittedVxc's retirement, lane S 2026-11-15): XC of rho[D] on \a points through
 //! \a delta (the delta basis on them: singles, E = sum_g w_g e(rho[D]) exactly), its v FITTED for H onto

@@ -27,7 +27,8 @@ namespace qchem::ChargeDensity
 // raster-backed one carries the FFT transforms and keys the 3-centre tensor -> pair.  One decision, taken
 // once, and latched for the run by the simple fact that the Hamiltonian builds this object once.
 std::shared_ptr<const DensitySampler>
-MakeDensitySampler(const fitbasis_t& fb, BasisSet::FitQuadrature quad, const XCSourceRoute& source, std::shared_ptr<const qcMesh::SitePartition> sites)
+MakeDensitySampler(const fitbasis_t& fb, BasisSet::FitQuadrature quad, const XCSourceRoute& source, std::shared_ptr<const qcMesh::SitePartition> sites,
+                   const SamplingAccuracy& accuracy)
 {
     assert(fb);
     // CAPABILITY decides.  A basis that carries the {r}<->{G} transforms is raster-backed, so its
@@ -56,20 +57,21 @@ MakeDensitySampler(const fitbasis_t& fb, BasisSet::FitQuadrature quad, const XCS
             if (!(ball && ball->HoldsEveryOrbitalPair()))
                 throw std::invalid_argument("MakeDensitySampler: the plane-wave ball at a point set over Gaussian (GPW) orbitals synthesizes the raster's "
                                             "rho[D] truncated to the ball, not rho[D] (doc/Pins.md pin 28) -- the delta fit on those points is that cell");
-            return std::make_shared<const FitAtPointsDensitySampler>(std::make_shared<const BallFitSpace>(fb, quad), raster, quad);
+            return std::make_shared<const FitAtPointsDensitySampler>(std::make_shared<const BallFitSpace>(fb, quad), raster, quad, accuracy);
         }
         return raster;
     }
-    return std::make_shared<const SinglesDensitySampler>(fb, std::move(quad), source, std::move(sites));
+    return std::make_shared<const SinglesDensitySampler>(fb, std::move(quad), source, std::move(sites), accuracy);
 }
 
 std::shared_ptr<const DensitySampler>
-MakeAuxiliaryFitSampler(const fitbasis_t& delta, BasisSet::FitQuadrature points, const LatticeSummedSet& a1, const XCSourceRoute& source)
+MakeAuxiliaryFitSampler(const fitbasis_t& delta, BasisSet::FitQuadrature points, const LatticeSummedSet& a1, const XCSourceRoute& source,
+                        const SamplingAccuracy& accuracy)
 {
     if (!points.GetMesh()) throw std::logic_error("MakeAuxiliaryFitSampler: the periodic A1 fit needs the XC point set");
     if (!delta) throw std::logic_error("MakeAuxiliaryFitSampler: the periodic A1 fit samples rho[D] through the delta basis on the XC points");
     auto fit=std::make_shared<const GaussianFitSpace>(a1, points);
-    auto inner=MakeDensitySampler(delta, points, source);
+    auto inner=MakeDensitySampler(delta, points, source, {}, accuracy);
     return std::make_shared<const FittedPotentialDensitySampler>(fit, inner);
 }
 

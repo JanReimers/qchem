@@ -224,7 +224,7 @@ void Ham_PW_DFT::BuildTerms(const st_t& st, const cbs_t* bs, const CoulombFitSlo
                                         "XC must see rho[D] (doc/Pins.md pin 28; the rho axis retired 2026-11-15)");
         std::cout<<"[Vxc fit] the periodic A1 Gaussian set ("<<a1.set->GetNumFunctions()<<" functions, lattice-summed at Gamma), "
                  <<"v(rho[D]) fitted for H"<<std::endl;
-        a1Sampler=ChargeDensity::MakeAuxiliaryFitSampler(XFitBasis, std::move(quadrature), a1, route.xcSource);
+        a1Sampler=ChargeDensity::MakeAuxiliaryFitSampler(XFitBasis, std::move(quadrature), a1, route.xcSource, xc.sampling);
     }
     else if (resolved==VxcFit::PlaneWave)
     {
@@ -263,7 +263,8 @@ void Ham_PW_DFT::BuildTerms(const st_t& st, const cbs_t* bs, const CoulombFitSlo
         const bool noSiteBlocks = !xcPoints || xcPoints->NSites()==0;   // a raster, or a uniform mesh under the delta fit
         const auto sites = noSiteBlocks ? meshMaker.MakeSitePartition(xc) : nullptr;
         std::shared_ptr<const ChargeDensity::DensitySampler> sampler=a1Sampler ? a1Sampler
-                                                                    : ChargeDensity::MakeDensitySampler(XFitBasis, std::move(quadrature), route.xcSource, sites);
+                                                                    : ChargeDensity::MakeDensitySampler(XFitBasis, std::move(quadrature), route.xcSource, sites,
+                                                                                                        xc.sampling);
         RequireForcedWithinG(*sampler, xcPoints.get(), *st);
         HoldNonlinearMesh(sampler);   // the Hamiltonian's nonlinear mesh (V-NONLINEAR-MESH): the XC term is one client of it
         ReportMeshClients(false, "Vxc_DFT", sites ? sites->Describe()+" (the XC points carry no site blocks)"

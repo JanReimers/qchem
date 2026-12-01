@@ -109,7 +109,6 @@ const BasisSet::FitQuadrature& MolecularTermContext::XCQuadrature()
     {
         RequireInvariantPairProducts();
         itsRepQuad=itsQuad.MakeRepresentatives();   // no fold left to average; the folded mesh rides along for the geometry derivative
-        itsRepQuad.GetMesh()->FourierTarget()->accuracy=itsMp.sampling;
         qchem::report::Set("perOrbit", std::to_string(itsQuad.size())+" points in "+std::to_string(itsQuad.NumOrbits())
                                        +" orbits: the δ routes (XC, δ-fit Hartree) sample one point per orbit");
     }
@@ -184,14 +183,12 @@ void ReportMeshClients(bool ppQuadrature, const char* xcClient, const std::strin
 //! \brief The run's nonlinear-integral quadrature at \a mp: the mesh \a meshMaker builds over the point, made what \a symmetry asks (invariant,
 //! and orbit-folded when the run averages the density; V-MESH-FACTORY §4.1 as built: the setup injects the MAKER and the SOURCE, so the
 //! route still decides whether and at which recipe a quadrature is built), under the "nonlinearMesh" scope.
-//! The accuracy a Fourier series sampled on THIS quadrature must meet (the rho-tilde sampler, step 2): stated by the run in the recipe,
-//! recorded on the mesh's sampling slot, where its consumer (the XC term) derives the one tolerance tau from it.
+//! The accuracy a Fourier series sampled on THIS quadrature must meet (\c MeshParams::sampling) is NOT recorded here: it seeds the XC
+//! sampler's own slot (\c MakeDensitySampler's \a accuracy), so the mesh stays an immutable, shareable geometry value (2026-11-30).
 BasisSet::FitQuadrature BuildMeshQuadrature(const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry, const qcMesh::MeshParams& mp)
 {
     qchem::report::Scope here("nonlinearMesh");   // the mesh builder reports one level in (V-NONLINEAR-MESH 3(a): was "xcQuadrature")
-    BasisSet::FitQuadrature q=meshMaker.Make(mp, symmetry);
-    if (q.GetMesh()) q.GetMesh()->FourierTarget()->accuracy=mp.sampling;
-    return q;
+    return meshMaker.Make(mp, symmetry);
 }
 
 
@@ -346,7 +343,6 @@ rTerm MakeCoulombTerm(MolecularTermContext& share, const CoulombRoute& coulomb, 
         {
             share.RequireInvariantPairProducts();
             fitQuad=quad.MakeRepresentatives();
-            fitQuad.GetMesh()->FourierTarget()->accuracy=hmp.sampling;
             qchem::report::Set("perOrbit", std::to_string(quad.size())+" points in "+std::to_string(quad.NumOrbits())
                                            +" orbits: the δ-fit Hartree samples one point per orbit");
         }

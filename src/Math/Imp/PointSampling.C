@@ -138,9 +138,9 @@ std::unique_ptr<FourierSampler> MakeNUFFTSampler(const rvec3vec_t& points, const
     return std::make_unique<NUFFTSampler>(points, b, target, kNUFFTTolerance);
 }
 
-std::unique_ptr<FourierSampler> PointSampling::MakeFourierSampler(const FourierBox& b) const
+std::unique_ptr<FourierSampler> PointSampling::MakeFourierSampler(const FourierBox& b, SamplingTarget* target) const
 {
-    return MakeNUFFTSampler(Points(), b, FourierTarget());
+    return MakeNUFFTSampler(Points(), b, target);
 }
 
 std::unique_ptr<FourierSampler> MidpointRasterSampling::Make(const rvec3vec_t& points, const FourierBox& b) const
