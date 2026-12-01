@@ -23,7 +23,7 @@ import qchem.Fitting.Types;
 import qchem.BasisSet.Orbital_DFT_IBS;
 import qchem.BasisSet.PointCoulomb;               // (ij|δ_g): the block's face
 import qchem.Mesh;                                 // the δ basis's point set (its points; the basis keeps them private)
-import qchem.Blaze;
+import qchem.Types;
 import qchem.Parallel;                             // LazyLock -- the per-block cache's guard
 import qchem.SlotMap;                              // InstanceSlotMap
 

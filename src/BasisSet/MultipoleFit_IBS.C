@@ -20,7 +20,6 @@ export import qchem.BasisSet.Orbital_DFT_IBS;
 export import qchem.Mesh.SiteMultipoles;
 export import qchem.BasisSet.CoulombDeltaFit_IBS;   // PointCoulombIntegrals: this basis answers its own Coulomb integrals
 import qchem.BasisSet.Internal.IrrepBasisSetImp;
-import qchem.Blaze;
 import qchem.Parallel;   // LazyLock -- the Coulomb solve's guard
 import qchem.SlotMap;    // InstanceSlotMap: the composed pairs, per orbital block (S3c)
 import qchem.Symmetry;

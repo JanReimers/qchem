@@ -25,7 +25,6 @@ import qchem.BasisSet.Orbital_PP_IBS;                 // the species-field / pro
 import qchem.Pseudopotential.GTH_Potentials;          // GetGTH (the Si GTH-LDA-q4 short part and KB projectors)
 import qchem.Vector3D;
 import qchem.Types;
-import qchem.Blaze;
 import qchem.Structure.MeshFactory;   // MakeMeshMaker (the GPW block demands its cell's mesh maker, V-MESH-FACTORY §4.4)
 
 using namespace qchem;

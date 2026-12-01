@@ -3,7 +3,7 @@
 module qchem.Mesh.Internal.RadialPoissonCoulomb;
 import std.compat;
 import qchem.Parallel;   // OuterFor: every item writes only its own slots
-import qchem.Blaze;
+import qchem.Types;
 import qchem.Mesh.Folded;
 
 namespace qchem::qcMesh

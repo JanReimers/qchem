@@ -4,7 +4,7 @@ import std.compat;
 import qchem.BasisSet.Radial.Evaluators.Gaussian.Internal.Rk; 
 import qchem.BasisSet.Radial.Evaluators.Gaussian.Internal.GaussianIntegrals; 
 import qchem.BasisSet.Radial.Evaluators.Gaussian.Internal.ExponentScaler; 
-import qchem.Blaze;
+import qchem.Types;
 
 namespace qchem::BasisSet::Radial::Evaluators::Gaussian
 {

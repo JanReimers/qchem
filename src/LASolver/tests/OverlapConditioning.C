@@ -4,7 +4,7 @@
 #include <complex>
 #include <limits>
 import qchem.LASolver.OverlapConditioning;
-import qchem.Blaze;
+import qchem.Types;
 
 using namespace qchem;
 

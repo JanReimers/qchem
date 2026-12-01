@@ -14,7 +14,7 @@ import std.compat;
 export import qchem.Structure;                       // Structure, Site (FunctionName)
 export import qchem.Symmetry.Molecule.OperationRep;  // AoShell (FunctionName)
 export import qchem.LASolver;                        // LASolver: the run's orthonormal frame (the S-metric norm)
-import qchem.Blaze;                                  // hmat_t, mat_t and their operators inside FoldΔH (a template: ADL needs it here)
+import qchem.Types;
 import qchem.Reporting;
 
 export namespace qchem

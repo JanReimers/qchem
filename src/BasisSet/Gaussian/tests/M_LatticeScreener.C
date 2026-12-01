@@ -20,7 +20,6 @@ module;
 module qchem.BasisSet.Gaussian.Lattice.LatticeScreener;   // the unit under test (tests may import internals)
 import std.compat;
 import qchem.Types;
-import qchem.Blaze;
 
 using namespace qchem;
 using namespace qchem::BasisSet::Gaussian;

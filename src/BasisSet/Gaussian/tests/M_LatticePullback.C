@@ -32,7 +32,6 @@ import qchem.BasisSet.Orbital_1E_IBS;
 import qchem.UnitCell;
 import qchem.Structure;
 import qchem.Types;
-import qchem.Blaze;
 
 using namespace qchem;
 using namespace qchem::BasisSet::Gaussian;

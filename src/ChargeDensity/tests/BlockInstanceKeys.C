@@ -27,7 +27,6 @@ import qchem.Symmetry;                          // SymmetryOrder
 import qchem.Symmetry.Unit;                     // UnitQN
 import qchem.Structure;
 import qchem.Types;
-import qchem.Blaze;
 import qchem.Structure.MeshFactory;   // MakeMeshMaker: the quadrature a delta fit is built over (V-MESH-FACTORY step 4)
 using namespace qchem;
 

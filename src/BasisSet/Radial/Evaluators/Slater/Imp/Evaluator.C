@@ -4,7 +4,7 @@ import std.compat;
 import qchem.BasisSet.Radial.Evaluators.Slater.Internal.Rk; 
 import qchem.BasisSet.Radial.Evaluators.Slater.Internal.Integrals; 
 import qchem.BasisSet.Radial.Evaluators.Slater.Internal.ExponentScaler; 
-import qchem.Blaze;
+import qchem.Types;
 import qchem.IntPow;   // uintpow: a power-m fit function's r^{2m}
 import qchem.Math;
 
