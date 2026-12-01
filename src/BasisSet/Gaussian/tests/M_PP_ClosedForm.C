@@ -21,7 +21,6 @@ import qchem.Mesh.XCPolicy;
 import qchem.ScalarFunction;
 import qchem.Structure;
 import qchem.Types;
-import qchem.Blaze;
 import qchem.Structure.MeshFactory;   // MakeMesh: the geometry's mesh, by overload on its concrete type (V-MESH-FACTORY step 4)
 
 using namespace qchem;

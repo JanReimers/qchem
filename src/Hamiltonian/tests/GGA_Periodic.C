@@ -25,7 +25,6 @@ import qchem.CompositeCD;                          // tComposite_CD<dcmplx>
 import qchem.Mesh;
 import qchem.Mesh.XCPolicy;                       // BeckeXCParams
 import qchem.Types;
-import qchem.Blaze;
 import qchem.Structure.MeshFactory;   // MakeMeshMaker (the GPW block demands its cell's mesh maker, V-MESH-FACTORY §4.4)
 using namespace qchem;
 

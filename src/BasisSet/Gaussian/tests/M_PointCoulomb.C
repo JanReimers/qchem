@@ -25,7 +25,6 @@ import qchem.BasisSet.Gaussian.Point.SymmetryAdaptedBasisSet;
 import qchem.Symmetry.Molecule.SALC;                        // BuildAbelianGroup, BuildSALCs
 import qchem.Structure;
 import qchem.Types;
-import qchem.Blaze;
 using namespace qchem;
 using BasisSet::Gaussian::PG_Cart::Orbital_IBS;
 

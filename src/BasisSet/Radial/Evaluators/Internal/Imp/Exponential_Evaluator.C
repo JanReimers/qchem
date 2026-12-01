@@ -4,7 +4,7 @@ module;
 #include <nlohmann/json.hpp>
 module qchem.BasisSet.Radial.Evaluators.Internal.ExponentialEvaluator;
 import std.compat;
-import qchem.Blaze;
+import qchem.Types;
 import qchem.Vector3D;   // KeyString: the exact key form of a double (RadialID)
 import qchem.Reporting;   // serialize the exponents into the run report (a report-only sink, never a getter)
 

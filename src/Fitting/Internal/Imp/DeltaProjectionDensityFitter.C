@@ -2,6 +2,7 @@
 // carries the derivation and the ruling).
 module qchem.Fitting.Internal.DeltaProjectionDensityFitter;
 import std.compat;
+import qchem.Blaze;   // hmat_t operator+ (the adjoint sum); the interface needs only qchem.Types
 
 namespace qchem::Fitting
 {

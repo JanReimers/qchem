@@ -14,7 +14,7 @@
 #include <stdexcept>
 #include <vector>
 import qchem.GeometryOptimizer;
-import qchem.Blaze;
+import qchem.Types;
 
 using namespace qchem;
 

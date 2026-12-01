@@ -4,7 +4,7 @@ module;
 
 export module  qchem.BasisSet.Radial.Internal.FillPower;
 import std.compat;
-import qchem.Blaze;
+import qchem.Types;
 
 namespace qchem {
 

@@ -18,7 +18,7 @@
 #include <stdexcept>
 #include <vector>
 import qchem.WyckoffMap;
-import qchem.Blaze;
+import qchem.Types;
 
 using namespace qchem;
 using Symmetry::Lattice_3D::SpaceGroup;

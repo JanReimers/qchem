@@ -25,7 +25,6 @@ import qchem.Hamiltonian.Factory;   // Hamiltonian::Model
 import qchem.StructureData;
 import qchem.SCFParams;
 import qchem.Types;
-import qchem.Blaze;
 import qchem.BasisSet;
 import qchem.BasisSet.Orbital_DFT_IBS;
 import qchem.BasisSet.PairProjection;          // DensePairProjectionIntegrator: one dispatching contraction of the 3-centre record

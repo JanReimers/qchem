@@ -18,7 +18,7 @@ import qchem.BasisSet.Internal.IrrepBasisSetImp;
 import qchem.BasisSet.Radial.Factory;   // CoulombFitLadder (the face BasisSet_HF realizes)
 import qchem.BasisSet.DeltaFit_IBS;      // DeltaFit_IBS::RealPointValues: the δ fit evaluates these blocks through their RADIAL face
 import qchem.Symmetry.Unit;              // UnitQN: the real δ basis's trivial irrep (as tBasisSet's own δ build)
-import qchem.Blaze;
+import qchem.Types;
 
 export 
 namespace qchem::BasisSet {
