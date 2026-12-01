@@ -305,6 +305,21 @@ public:
     std::unique_ptr<sf_t> MakeIterateSpinDensity() const;   //!< the zero field for an unpolarized run
     //!@}
 
+    //! \brief THE CONVERGED RUN'S GRADIENT (the deck's `gradient` action; lane A 2026-12-01, the facade door the controller approved):
+    //! E, the forces −dE/dR (Ha/bohr, atom order) and, when \a stress, σ (Ha/bohr³, tensile positive) at the converged D and its
+    //! energy-weighted W -- exactly what a \c SolidSession point carries (the same private builders) -- with no SCF re-run.  A term
+    //! without its geometry (cell) gradient is NAMED in \c missing (\c point then carries no forces / stress), never a silent zero.
+    //! HELLMANN-FEYNMAN: right only at a STATIONARY density.  \c gates is the last iterate's every gate (as the run's \c result.gates)
+    //! so whoever reads a gradient sees what certified it; the deck REFUSES the action on a final stage with neither [F,D] nor Δρ gated.
+    //! THROWS before a converged run (no Hamiltonian or density).
+    struct PointGradient
+    {
+        PESPoint                              point;
+        std::vector<std::string>              missing;   //!< the terms (and the Pulay / overlap term) with no gradient; empty = answered
+        std::vector<SCFIterator::GateReading> gates;     //!< the last iterate's gates (empty before any iteration)
+    };
+    PointGradient Gradient(bool stress) const;
+
     //! \brief ACBN0 (DFT+U increment 3): \f$(\bar U,\bar J)\f$ per Hubbard manifold FROM THE LAST ITERATE's
     //! orbitals -- the paper's outer-loop estimate (SCF at \f$U^{(n)}\f$, estimate, run again at
     //! \f$U^{(n+1)}=\bar U-\bar J\f$ until \f$|\Delta U|<10^{-4}\f$ eV).  Fed block by block from the wave

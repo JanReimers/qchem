@@ -1519,3 +1519,70 @@ TEST(Deck, AMoleculesCoulombBlockReadsAndRoundTrips)
     deck::RunSpec exBack; deck::FromJson(je, exBack); EXPECT_EQ(deck::ToJson(exBack), je);
     EXPECT_THROW(deck::FromJson(json{{"structure","H2O"},{"coulomb",{{"route","FourCentre"}}}}, bad), std::runtime_error) << "an unknown route name";
 }
+
+// THE gradient ACTION (lane A 2026-12-01; lane H's stationarity check as a deck).  Its pre-flight: a Hellmann-Feynman gradient needs a
+// STATIONARY density, so a final stage gating neither [F,D] nor Δρ is refused (controller ruling 2026-12-01, priority 1), and a +U
+// projector with no derivative yet (orthoAtomic, siteShells) is refused by name.  It round-trips.
+TEST(Deck, AGradientNeedsAStationarityGateAndAPlusUProjectorWithADerivative)
+{
+    auto msg=[](json d){ try { deck::RunSpec s; deck::FromJson(d,s); deck::Resolve(s); } catch (const std::runtime_error& e) { return std::string(e.what()); } return std::string("NO THROW"); };
+    auto base=[](json top){ json d={{"structure","Si_diamond"},{"postSCF",{{{"gradient",{{"cell",true}}}}}}}; d.update(top); return d; };
+    deck::RunSpec r; deck::FromJson(base(json::object()), r);
+    ASSERT_EQ(r.postSCF.size(),1u); EXPECT_TRUE(r.postSCF[0].cell);
+    const json j=deck::ToJson(r); deck::RunSpec back; deck::FromJson(j,back); EXPECT_EQ(deck::ToJson(back),j);
+    EXPECT_EQ(msg(base(json::object())),"NO THROW") << "the default final stage gates [F,D] and Δρ";
+    EXPECT_EQ(msg(base({{"scf",{{"minFD","off"}}}})),"NO THROW") << "Δρ alone certifies a stationary density";
+    EXPECT_EQ(msg(base({{"scf",{{"minDeltaRhoPerElectron","off"}}}})),"NO THROW") << "[F,D] alone does too";
+    const std::string energyOnly=msg(base({{"scf",{{"minFD","off"},{"minDeltaRhoPerElectron","off"},{"minDeltaE",1e-8}}}}));
+    EXPECT_NE(energyOnly.find("stationary density"),std::string::npos) << energyOnly;
+    EXPECT_NE(energyOnly.find("To fix this, please state scf.minFD"),std::string::npos) << energyOnly;
+    const json ortho={{"site",0},{"l",1},{"U_eV",2.0},{"orthoAtomic",true}}, shells={{"site",0},{"l",1},{"U_eV",2.0},{"projector","siteShells"}};
+    EXPECT_NE(msg(base({{"solid",{{"hubbard",{ortho}}}}})).find("orthoAtomic"),std::string::npos);
+    EXPECT_NE(msg(base({{"solid",{{"hubbard",{shells}}}}})).find("siteShells"),std::string::npos);
+    EXPECT_EQ(msg(base({{"solid",{{"hubbard",{{{"site",0},{"l",1},{"U_eV",2.0}}}}}}})),"NO THROW") << "the pseudo-atomic default has its derivative";
+    EXPECT_NE(msg(json{{"structure","Si_diamond"},{"postSCF",{{{"gradient",{{"cel",true}}}}}}}).find("unknown key"),std::string::npos);
+}
+
+// The action on a converged run: Si diamond COMPRESSED (a = 10.0 bohr against ~10.2), so by symmetry the forces vanish and the cell's one
+// free strain is the isotropic one (E = I/√3): g_cell = (Ω/L) tr σ / √3 from the reported σ, L = Ω^{1/3} -- independent arithmetic on
+// the record.  A compressed cell pushes out: P > 0 and dE/dq_cell < 0.  The record carries the run's gates (what certified the gradient).
+// The force and stress themselves are FD-gated per term in ForceFacade (UTCalculation); this gates the action's composition and record.
+// MEASURED 2026-12-01 (lane A, rundeck at a = 9.98 / 10.02, the same deck): (E₊ − E₋)/Δq_cell = −6.940e-3 Ha / 0.04365 bohr = −0.1590
+// against the action's g_cell −0.159002 Ha/bohr -- the whole chain (stress sign, strain basis, units) agrees with the energy.  The 68 GPa
+// is real: this Γ-only cell's equilibrium a is far from the k-converged ~10.2 bohr.
+TEST(Deck, TheGradientActionReportsTheConvergedRunsGradientOverTheDetectedGroup)
+{
+    namespace fs=std::filesystem;
+    const double a=10.0, h=a/2;
+    const json d={{"structure",{{"name","Si_compressed"},{"lattice",{{"vectors_bohr",{{0,h,h},{h,0,h},{h,h,0}}}}},
+                                {"atoms",{{{"el","Si"},{"frac",{0,0,0}}},{{"el","Si"},{"frac",{0.25,0.25,0.25}}}}}}},
+                  {"basis",{{"data","sipp_sr"}}},{"scf",{{"minDeltaRhoPerElectron",1e-8}}},
+                  {"postSCF",{{{"gradient",{{"cell",true}}}}}}};
+    deck::RunSpec spec; deck::FromJson(d, spec);
+    const fs::path dir=fs::temp_directory_path()/("qchem_ut_gradient_"+std::to_string(::getpid()));
+    fs::remove_all(dir);
+    deck::Provenance pv; pv.codeVersion="ut";
+    const auto out=deck::Run(spec, pv, dir);
+    ASSERT_TRUE(out.converged) << out.summary;
+    ASSERT_EQ(out.postSCF.size(),1u);
+    EXPECT_TRUE(out.postSCF[0].ok) << out.postSCF[0].summary;
+    std::ifstream in(out.revision); const json rec=json::parse(in);
+    fs::remove_all(dir);
+    const json g=rec.at("results").at("postSCF").at(0);
+    std::cout<<"[gradient] "<<g.dump()<<std::endl;
+    ASSERT_TRUE(g.contains("gates")); EXPECT_FALSE(g.at("gates").empty()) << "the run's gates ride with the gradient";
+    EXPECT_EQ(g.at("map").at("groupOrder").get<size_t>(), 48u) << "Fd-3m detected on a free run";
+    EXPECT_EQ(g.at("map").at("strains").get<size_t>(), 1u) << "cubic: one free strain";
+    for (const auto& f : g.at("forces")) for (const auto& x : f) EXPECT_LT(std::fabs(x.get<double>()), 1e-6) << "the diamond site is fixed by symmetry";
+    const json& s=g.at("stress");
+    const double tr=s[0][0].get<double>()+s[1][1].get<double>()+s[2][2].get<double>();
+    const double Omega=a*a*a/4.0, L=std::cbrt(Omega);
+    const json gv=g.at("g");
+    ASSERT_EQ(gv.size(), g.at("map").at("wyckoffParameters").get<size_t>()+1);
+    const double gcell=gv.back().get<double>();
+    EXPECT_NEAR(gcell, (Omega/L)*tr/std::sqrt(3.0), 1e-10*std::max(1.0,std::fabs(gcell))) << "g_cell = (Ω/L) tr σ / √3 at q₀ (F = 1)";
+    EXPECT_GT(g.at("pressure_GPa").get<double>(), 0.0) << "a compressed cell pushes out";
+    EXPECT_LT(gcell, 0.0) << "expanding lowers the energy";
+    EXPECT_NEAR(g.at("maxAbsG").get<double>(), std::fabs(gcell), 1e-12) << "the strain is the only nonzero coordinate";
+    EXPECT_LT(g.at("offGroup").at("maxStress").get<double>(), 1e-8) << "a cubic stress is isotropic";
+}

@@ -793,6 +793,7 @@ const char* PostName(PostAction::Kind k)
     case PostAction::Kind::EggBox:                  return "eggBox";
     case PostAction::Kind::XCMeshAudit:             return "xcMeshAudit";
     case PostAction::Kind::Displace:                return "displace";
+    case PostAction::Kind::Gradient:                return "gradient";
     }
     throw std::logic_error("deck: PostAction kind");
 }
@@ -836,6 +837,7 @@ json PostJson(const PostAction& a)
         for (const auto& m : a.points) pts.push_back({{"atoms",m.atoms},{"delta",{m.delta.x,m.delta.y,m.delta.z}}});
         p={{"points",pts}}; break;
     }
+    case PostAction::Kind::Gradient:                p={{"cell",a.cell}}; break;
     }
     return json::object({{PostName(a.kind),p}});
 }
@@ -896,7 +898,8 @@ PostAction PostFromJson(const json& j, const std::string& path)
             a.points.push_back(std::move(m));
         }
     }
-    else throw std::runtime_error("deck: unknown postSCF action '"+name+"' at "+path+" (legal: estimateHubbardU, hubbardLoop, independentResponse, hubbardLinearResponse, hubbardFiniteDifference, gridAudit, eggBox, xcMeshAudit, displace)");
+    else if (name=="gradient")           { a.kind=PostAction::Kind::Gradient; f.Get("cell",a.cell); }
+    else throw std::runtime_error("deck: unknown postSCF action '"+name+"' at "+path+" (legal: estimateHubbardU, hubbardLoop, independentResponse, hubbardLinearResponse, hubbardFiniteDifference, gridAudit, eggBox, xcMeshAudit, displace, gradient)");
     f.Done();
     return a;
 }
@@ -1239,6 +1242,24 @@ Materials::Material Resolve(RunSpec& spec)
                 if (spec.opts.imposeSymmetry) throw std::runtime_error(who+"an imposed group's SALC phases follow the origin -- gate the free twin (imposeSymmetry false)");
                 if (!spec.opts.solid.hubbard.empty()) throw std::runtime_error(who+"the +U projectors would not follow the shift -- gate the U = 0 twin");
                 if (norm(a.shift)==0.0) throw std::runtime_error(who+"a zero shift measures nothing");
+                continue;
+            }
+            if (a.kind==PostAction::Kind::Gradient)    // the converged run's own gradient: Hellmann-Feynman, so the density must be STATIONARY
+            {
+                // Controller ruling 2026-12-01 (priority 1): an energy-only stage stays energy-only for an ENERGY run (user 2026-11-30), but a
+                // gradient at an energy-converged D can be wrong in its leading order, so the final stage must certify stationarity.
+                const SCFParams& fin=spec.Stages().back().scf;
+                if (!fin.MinFD && !fin.MinΔρPerElectron)
+                    throw std::runtime_error(who+"forces need a stationary density, and the final SCF stage gates neither [F,D] nor the density change "
+                                             "-- To fix this, please state scf.minFD (or minDeltaRhoPerElectron)");
+                // Known statically: these +U projectors have no derivative yet (Hubbard_U::MissingGradient names them at run time too).
+                for (size_t k=0;k<spec.opts.solid.hubbard.size();++k)
+                {
+                    const auto& M=spec.opts.solid.hubbard[k];
+                    if (M.orthoAtomic || M.projector==qchem::Hamiltonian::HubbardProjectorKind::SiteShells)
+                        throw std::runtime_error(who+"solid.hubbard."+std::to_string(k)+" uses the "+(M.orthoAtomic ? "orthoAtomic" : "siteShells")
+                                                 +" +U projector, which has no force or stress yet (OpenWork 3I) -- use the default pseudo-atomic projector");
+                }
                 continue;
             }
             if (a.kind==PostAction::Kind::Displace)    // geometry points through ONE SolidSession (its own setup, sized on max|dH_ij|)
@@ -1909,6 +1930,73 @@ RunOutcome Run(RunSpec spec, Provenance prov, const std::filesystem::path& outDi
                 else   { fds.push_back({{"perturbed",j},{"failure",R.Error().details}}); ok=false; }
             }
             rj["fd"]=fds; pr.ok=ok; pr.summary=std::to_string(J.size())+" manifold(s) perturbed"; break;
+        }
+        case K::Gradient:
+        {
+            const auto S=calc->SizedSetup();
+            const auto G=calc->Gradient(a.cell);
+            json gates=json::array();
+            for (const auto& g : G.gates)
+                gates.push_back({{"name",g.title},{"threshold",g.threshold ? json(*g.threshold) : json(nullptr)},
+                                 {"last",std::isfinite(g.last) ? json(g.last) : json(nullptr)},{"met",g.met ? json(*g.met) : json(nullptr)}});
+            rj["gates"]=gates;   // what certified this gradient (the run's result.gates, controller 2026-12-01)
+            rj["energy"]=G.point.energy;
+            if (!G.missing.empty())
+            {
+                pr.ok=false; rj["failure"]=G.missing;
+                std::string list; for (const auto& m : G.missing) list+=(list.empty() ? "" : "; ")+m;
+                pr.summary="FAILED: no gradient: "+list; break;
+            }
+            PESGeometry ref;
+            ref.cell=S->lattice.GetUnitCell().GetCellMatrix();
+            S->structure->ForEachSite([&](int Z, const rvec3_t& r, bool){ ref.R.push_back(r); ref.Z.push_back(Z); });
+            const std::vector<Symmetry::SymOp> ops=S->DetectedOps(S->lattice);
+            double aMax=0.0;   // the map's symmetry check at the detection tolerance, in bohr (as MakeSolidGeometryRun)
+            for (size_t j=1;j<=3;j++) aMax=std::max(aMax, std::sqrt((*ref.cell)(1,j)*(*ref.cell)(1,j)+(*ref.cell)(2,j)*(*ref.cell)(2,j)+(*ref.cell)(3,j)*(*ref.cell)(3,j)));
+            const std::vector<rvec3_t>& F=*G.point.forces;
+            rvec_t g; std::vector<rvec3_t> Fsym; std::optional<rmat3d_t> sigSym; size_t nInt=0, nCell=0, held=0;
+            if (a.cell)
+            {
+                const CellWyckoffMap m(ref, ops, ElasticModel{}, 1e-4*aMax);
+                g=m.Project(m.Start(), m.Gradient(m.Start(), G.point));
+                Fsym=m.Internal().SymmetricPart(F); sigSym=m.SymmetricStressPart(*G.point.stress);
+                nInt=m.InternalDimension(); nCell=m.CellDimension(); held=m.HeldModes();
+            }
+            else
+            {
+                const WyckoffMap m(ref, ops, 1e-4*aMax);
+                g=m.Project(m.Start(), m.Gradient(m.Start(), G.point));
+                Fsym=m.SymmetricPart(F); nInt=m.Dimension(); held=m.HeldModes();
+            }
+            double maxG=0.0, offF=0.0, offS=0.0;
+            for (size_t i=0;i<g.size();++i) maxG=std::max(maxG, std::fabs(g[i]));
+            json fj=json::array();
+            for (size_t A=0;A<F.size();++A) { fj.push_back({F[A].x,F[A].y,F[A].z}); offF=std::max(offF, norm(F[A]-Fsym[A])); }
+            rj["forces"]=fj;
+            const double toGPa=ElasticModel::kHartreePerBohr3InGPa;
+            if (G.point.stress)
+            {
+                const rmat3d_t& s=*G.point.stress;
+                json sj=json::array(), sg=json::array();
+                for (size_t i=1;i<=3;i++)
+                {
+                    sj.push_back({s(i,1),s(i,2),s(i,3)}); sg.push_back({s(i,1)*toGPa,s(i,2)*toGPa,s(i,3)*toGPa});
+                    for (size_t j=1;j<=3;j++) offS=std::max(offS, std::fabs(s(i,j)-(*sigSym)(i,j)));
+                }
+                rj["stress"]=sj; rj["stress_GPa"]=sg; rj["pressure_GPa"]=-(s(1,1)+s(2,2)+s(3,3))/3.0*toGPa;
+            }
+            std::vector<double> gv; for (size_t i=0;i<g.size();++i) gv.push_back(g[i]);
+            rj["map"]={{"groupOrder",ops.size()},{"wyckoffParameters",nInt},{"strains",nCell},{"heldModes",held},
+                       {"units","bohr (q), Ha/bohr (g); q = the free Wyckoff parameters then the free strains (CellWyckoffMap)"}};
+            rj["g"]=gv; rj["maxAbsG"]=maxG;
+            rj["offGroup"]={{"maxForce",offF},{"maxStress",a.cell ? json(offS) : json(nullptr)}};
+            std::ostringstream os;
+            os<<std::setprecision(12)<<"E "<<G.point.energy<<" Ha; max|g| "<<std::scientific<<std::setprecision(3)<<maxG<<" Ha/bohr over "
+              <<nInt<<" Wyckoff + "<<nCell<<" strain coordinate(s) of a "<<ops.size()<<"-op group; off-group |F| "<<offF;
+            if (a.cell) os<<", |sigma| "<<offS<<" Ha/bohr^3; P "<<std::fixed<<std::setprecision(4)<<rj["pressure_GPa"].get<double>()<<" GPa";
+            pr.summary=os.str(); pr.ok=true;
+            std::cout<<"[gradient] "<<pr.summary<<std::endl;
+            break;
         }
         case K::Displace:
         {
