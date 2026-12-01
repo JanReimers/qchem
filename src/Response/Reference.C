@@ -21,12 +21,8 @@
 //    the reference's own eigenvalue noise.  A small POSITIVE gap is physics (a large χ0), never flagged.
 //  * THE PARTNER BLOCK MUST BE STORED (D5): a full, unreduced k-mesh.  An IBZ-reduced reference (star > 1)
 //    is refused at construction -- a broken precondition, so it throws.
-module;
-#include <limits>
-#include <memory>
-#include <string>
-#include <vector>
 export module qchem.Response.Reference;
+import std.compat;
 export import qchem.Symmetry.Irrep;
 export import qchem.Symmetry.Lattice_3D.BlochQN;               // MeshShift (the lattice selection rule, and the q-mesh)
 export import qchem.Symmetry.SelectionRule;                     // which block a perturbation couples to which (S1)

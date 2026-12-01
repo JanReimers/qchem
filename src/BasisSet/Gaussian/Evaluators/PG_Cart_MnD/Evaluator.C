@@ -13,32 +13,14 @@
 // Sibling evaluators anticipated: PG_Spherical_MnD, PG_Cart_PRISM, ... each a new Evaluator over (mostly)
 // the same shared PGData -- which is why PGData is kept separate, not absorbed here.
 module;
-#include <mutex>
 #include <cassert>
-#include <stdexcept> // the transition collocation's refusals
-#include <complex>   // std::real (Hermitian-diagonal projection of the Bloch lattice sum)
-#include <string>
-#include <ostream>
-#include <fstream>   // /proc/self/statm (GPW_RSS_TRACE diagnostics)
-#include <iostream>   // std::cout (the one-line [collocation] kernel + task-list provenance)
-#include <vector>
-#include <cmath>      // std::sqrt/std::log (the lattice-sum magnitude-screening reach radius)
-#include <algorithm>  // std::min (alpha_min per radial)
 #include "forward.H"    // CollocationRouteTests: the kernel A/B tests' friend (itsRoute)
-#include <functional> // cellphase_t (the caller-supplied Bloch phase of a cross-cell offset)
-#include <utility>    // std::pair (the flattened (i,j) pair list for the OpenMP loop)
-#include <map>        // the stream fold's offset -> orbit-multiplicity tables (T3 route (b))
-#include <optional>   // the conditionally-charged per-iteration timing bucket (integrate-back)
-#include <exception>  // std::exception_ptr (throw containment across the OpenMP pair loops)
-#include <memory>     // std::shared_ptr (the per-atom operator GaussianRF, shared across its polynomial terms)
-#include <cstdlib>    // std::getenv/std::atoi (the QCHEM_OPENMP_THREADS opt-in knob)
-#include <cstring>    // std::memcpy (the integrate-census field hash)
-#include <format>     // the R-resolved series memo keys (exact doubles)
 // GPW pair-loop parallelism (opt-in via QCHEM_OPENMP_THREADS).  Gated on QCHEM_OPENMP -- our OWN macro (defined
 // by CMake when the OpenMP flags are applied) rather than _OPENMP, because this LLVM toolchain ships no
 // libomp and the libgomp fallback (-fopenmp=libgomp) honours the pragmas but does NOT define _OPENMP.  The
 // private-buffer + critical-reduce pattern below needs no <omp.h> (no omp_*() calls), only the pragmas.
 export module qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD;
+import std.compat;
 import qchem.Diagnostics;                     // the ONE diagnostics registry (D-ENV)
 import qchem.BasisSet.Gaussian.Evaluators;                             // Evaluator + concepts
 import qchem.Parallel;                                                // InnerThreads (QCHEM_OPENMP_THREADS) + LazyLock

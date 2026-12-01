@@ -1,7 +1,6 @@
 // File:: Symmetry/Factory.C  Create instances for various symmetry classes.
-module;
-#include <vector>
 export module qchem.Symmetry.Factory;
+import std.compat;
 export import qchem.Symmetry;
 
 export namespace qchem::Symmetry

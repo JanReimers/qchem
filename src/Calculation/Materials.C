@@ -1,11 +1,7 @@
 // File: Calculation/Materials.C  Pre-defined materials and molecules -- DATA, read from
 // src/Structure/Data/materials.json (structure: qchem.StructureData; pseudopotential vocabulary: the named set of qchem.Pseudopotential.Set) (doc/OpenWork.md row MD, 2026-09-15).
-module;
-#include <memory>
-#include <string>
-#include <vector>
-#include <utility>
 export module qchem.Materials;
+import std.compat;
 export import qchem.UnitCell;    // UnitCell, Bravais (the lattice TYPES live in qcStructure; the materials do not)
 export import qchem.Structure;
 

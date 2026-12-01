@@ -4,11 +4,8 @@
 // aggregated k-block levels -- keeping per-block and global μ bit-identical at a single k (the Γ invariant).
 module;
 #include <cassert>
-#include <algorithm>   // std::min/std::max (not re-exported by qchem.Math)
-#include <numeric>
-#include <stdexcept>
-#include <vector>
 module qchem.Orbitals;
+import std.compat;
 
 
 namespace qchem::Orbitals

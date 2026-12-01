@@ -2,12 +2,8 @@
 // report rests on (doc/OpenWork.md "The basis conditioning report", doc/Pins.md pin 7).
 //
 // Pure linear algebra: it knows no basis type and edits nothing.  Report only; a trim is a separate, stated decision.
-module;
-#include <cmath>
-#include <cstddef>
-#include <limits>
-#include <vector>
 export module qchem.LASolver.OverlapConditioning;
+import std.compat;
 export import qchem.Types;
 import qchem.Blaze;
 import qchem.LASolver;

@@ -1,14 +1,6 @@
 // File:: Hamiltonian/Internal/Imp/Hamiltonians.C  Create fully implemented Hamiltonians
-module;
-#include <cassert>
-#include <cmath>
-#include <stdexcept>
-#include <iostream>
-#include <memory>
-#include <string>
-#include <utility>
-#include <vector>
 module qchem.Hamiltonian.Internal.Hamiltonians;
+import std.compat;
 import qchem.Hamiltonian.Internal.TermFactories;   // the term factories (V-HAM-COMPOSE): the Hartree switch, the XC mesh pairing
 import qchem.Hamiltonian.Internal.Terms;
 import qchem.Hamiltonian.Internal.PWTerms;        // Ven_PP_Short/Long, cVxc_DFT + MakeDensitySampler (the periodic KS terms)

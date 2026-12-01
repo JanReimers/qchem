@@ -18,13 +18,9 @@
 //     "engine":  "mnd" | "libcint",       // Engine,  default "mnd"
 //     "angular": "cartesian" | "spherical" }  // Angular, default "cartesian"
 module;
-#include <iosfwd>
-#include <set>
-#include <string>
-#include <utility>
-#include <vector>
 #include <nlohmann/json_fwd.hpp>
 export module qchem.BasisSet.Gaussian.Point.Factory;
+import std.compat;
 export import qchem.BasisSet;
 export import qchem.Structure;
 export import qchem.BasisSet.Gaussian.Point.ShellTrim;   // the vet-stage trim the data file is read through

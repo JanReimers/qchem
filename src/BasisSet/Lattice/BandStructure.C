@@ -4,11 +4,8 @@
 // generate a high-symmetry k-path.  Lineage-agnostic -- SolveBands takes any Orbital_1E_IBS<dcmplx>
 // (PlaneWave, LAPW, ...), so a single routine produces bands for both lineages.  The coming
 // self-consistent (DFT) density is a BZ sum over exactly this per-k solve.
-module;
-#include <cmath>
-#include <vector>
-
 export module qchem.BasisSet.Lattice.BandStructure;
+import std.compat;
 import qchem.BasisSet.Orbital_1E_IBS;   // Orbital_1E_IBS<dcmplx>
 import qchem.LASolver;                  // LASolver<dcmplx> (generalized eigensolver)
 import qchem.Structure;                 // Structure (the nuclear-potential source for MakeNuclear)

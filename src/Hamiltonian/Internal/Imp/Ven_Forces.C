@@ -3,10 +3,8 @@
 //
 // E_en = Tr(D V) at fixed D, and V moves with BOTH the basis centres and the nuclei, so ∂E_en/∂R_A = Tr(D ∂V/∂R_A) with both motions: each
 // irrep block's from its basis face (Integrals_Nuclear::MakeNuclearPullback), summed by the density walk (tDM_CD::DM_Pullback).
-module;
-#include <stdexcept>
-#include <string>
 module qchem.Hamiltonian.Internal.Terms;
+import std.compat;
 import qchem.ChargeDensity;
 import qchem.Structure;
 

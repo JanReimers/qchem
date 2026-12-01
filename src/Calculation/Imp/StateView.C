@@ -1,13 +1,6 @@
 // File: Calculation/Imp/StateView.C  A saved state, drawn: the levels, the orbitals and m(r) from the saved blocks.
-module;
-#include <algorithm>
-#include <cmath>
-#include <memory>
-#include <sstream>
-#include <stdexcept>
-#include <string>
-#include <vector>
 module qchem.StateView;
+import std.compat;
 import qchem.Types;
 import qchem.Reporting;
 import qchem.Symmetry.Orbital;          // Orbital_QNs: a level's label, spelled as the live orbital spells it

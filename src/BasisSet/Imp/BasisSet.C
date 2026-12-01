@@ -1,13 +1,6 @@
 // File: BasisSetImp.C Quantum Chemistry basis set expressed as a sequence of Irrep basis sets.
-module;
-#include <vector>
-#include <cassert>
-#include <memory>
-#include <stdexcept>
-#include <algorithm>
-#include <limits>
-#include <string>
 module qchem.BasisSet;
+import std.compat;
 import qchem.BasisSet.Orbital_DFT_IBS;   // the per-block fit factories this whole-set layer delegates to
 import qchem.BasisSet.DeltaFit_IBS;      // DeltaFit_IBS -- the delta representation this layer builds itself
 import qchem.Symmetry.Factory;           // BlochFactory (the delta basis's Gamma irrep)

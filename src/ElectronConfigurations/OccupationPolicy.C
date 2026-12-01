@@ -55,11 +55,8 @@
 // (The Factory takes an OccupationConfig rather than SCFParams as the item sketched: SCFParams lives in
 // qcSCFIterator, which is ABOVE this library in the link DAG.  The iterator converts -- the same direction
 // as every other DIP face here.)
-module;
-#include <map>
-#include <memory>
-#include <variant>
 export module qchem.ElectronConfiguration.OccupationPolicy;
+import std.compat;
 export import qchem.ElectronConfiguration.OrbitalView;  // the DIP view of an orbital block (see its header)
 export import qchem.Symmetry.Irrep;  // Irrep (the per-block key)
 import qchem.Types;              // mat_t<T>, rvec_t

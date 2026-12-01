@@ -1,9 +1,8 @@
 // File: BasisSet/Radial/Evaluator.C
 module;
-#include <iosfwd>
-#include <concepts>
 #include "forward.H"
 export module qchem.BasisSet.Radial.Evaluators;
+import std.compat;
 export import qchem.VectorFunction;
 export import qchem.Streamable;
 import qchem.BasisSet.Radial.Evaluators.Internal.Grouper;

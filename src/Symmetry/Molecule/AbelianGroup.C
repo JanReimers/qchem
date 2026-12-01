@@ -5,9 +5,8 @@
 // plus secondary C2 axes / mirror normals as x,y).  Every constructed operation is verified
 // against the geometry.  The result (character table + matching operations) is exactly what
 // the SALC projector consumes: chi(g) paired with the operation rep M(g).
-module;
-#include <vector>
 export module qchem.Symmetry.Molecule.AbelianGroup;
+import std.compat;
 export import qchem.Symmetry.Molecule.PointGroup;       // SymPoint, SymOp, DetectPointGroup, finders
 export import qchem.Symmetry.Molecule.CharacterTable;   // CharacterTable
 

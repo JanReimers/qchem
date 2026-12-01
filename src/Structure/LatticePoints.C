@@ -1,9 +1,9 @@
 // File: Structure/LatticePoints.C  The lattice points of a box inside a sphere -- the ONE enumeration behind every image sum
 // (the direct lattice's translations) and every G-vector set (the reciprocal lattice's), V-STRUCTURE-ISP F2.
 module;
-#include <vector>
 #include <cassert>
 export module qchem.LatticePoints;
+import std.compat;
 import qchem.Types;      // vec3_t, rvec3_t
 import qchem.UnitCell;   // CellGeometry
 

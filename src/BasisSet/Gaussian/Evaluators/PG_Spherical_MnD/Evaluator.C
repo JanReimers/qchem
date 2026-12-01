@@ -6,13 +6,8 @@
 // oracle-verified).  So the spherical 1E element is just those kernels summed over the two components'
 // Cartesian monomials with the solid-harmonic coefficients and per-component normalisations folded in --
 // no new integral math, only the transform.  (The primitive caches are the host's PARENT's PrimitiveStore, given to Init; S5.)
-module;
-#include <cassert>
-#include <string>
-#include <ostream>
-#include <vector>
-#include <memory>
 export module qchem.BasisSet.Gaussian.Evaluators.PG_Spherical_MnD;
+import std.compat;
 import qchem.BasisSet.Gaussian.Evaluators;                                  // Evaluator + concepts
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.GaussianRF;           // Cartesian kernels (reused)
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Polarization;

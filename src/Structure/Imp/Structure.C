@@ -1,14 +1,8 @@
 module;
 #include <cassert>
-#include <vector>
-#include <memory>
-#include <functional>
-#include <optional>
-#include <stdexcept>
-#include <cmath>
-#include <string>       // operator+(const char*, std::string): libstdc++ supplied it transitively, libc++ does not
 
 module qchem.Structure;
+import std.compat;
 
 namespace qchem {
 

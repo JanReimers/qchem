@@ -1,10 +1,9 @@
 // File: RestMass.C  Reast mass c^2 term for the Dirac hamiltonian.
 module;
 #include <cassert>
-#include <iostream>
-#include <memory>
 
 module qchem.Hamiltonian.Internal.Terms;
+import std.compat;
 import qchem.ChargeDensity;
 import qchem.Energy;
 import qchem.Constants;

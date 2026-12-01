@@ -13,10 +13,8 @@
 // WHETHER a run has the raw route is decided ONCE, at setup, from the ORBITAL lineage (\c RasterPairCollocation): a Gaussian (GPW)
 // block collocates its pair products on a raster, a plane-wave block does not.  A projector asked to forward a block that cannot
 // THROWS: the setup that built it made a composition error.
-module;
-#include <memory>
-#include <string>
 export module qchem.BasisSet.RasterDensityProjector;
+import std.compat;
 export import qchem.BasisSet.PairProjector;     // what the factory returns: the one projection face a density answers
 export import qchem.BasisSet.Orbital_DFT_IBS;   // cFIT_SF_ABS (the raster's fit basis)
 export import qchem.Types;                      // rvec_t

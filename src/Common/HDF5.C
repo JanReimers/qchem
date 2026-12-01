@@ -14,12 +14,8 @@
 // HDF5's own stderr error stack is silenced: the thrown message is the report.  The one exception is
 // File::Open, which returns an Outcome -- a missing or foreign file is the ordinary "no saved state yet"
 // case a restarting campaign must act on, not a broken invariant.
-module;
-#include <complex>
-#include <cstdint>
-#include <string>
-#include <vector>
 export module qchem.HDF5;
+import std.compat;
 export import qchem.Outcome;
 
 export namespace qchem::H5

@@ -1,18 +1,6 @@
 // File: Calculation/Imp/Calculation.C  What every facade shares.
-module;
-#include <algorithm>
-#include <cmath>
-#include <iomanip>
-#include <iostream>
-#include <functional>
-#include <memory>
-#include <optional>
-#include <sstream>
-#include <stdexcept>
-#include <string>
-#include <utility>
-#include <vector>
 module qchem.Calculation;
+import std.compat;
 import qchem.Reporting;
 import qchem.RunControl;         // RunCommand, ProcessRunControl (the poll)
 import qchem.Parallel;           // SetRunThreads, CurrentThreads (a SetThreads command)

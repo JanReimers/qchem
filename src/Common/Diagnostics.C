@@ -17,13 +17,8 @@
 //! usual case against globals (hidden coupling in BEHAVIOUR) does not apply: nothing computed may depend on a diagnostic.
 //! That is the rule that keeps it honest -- if a switch changes a number it is a TYPED OPTION or an A/B hatch, not a
 //! diagnostic.  Read once at first use; \c Scoped overrides one id for a test (single-threaded; restore on destruction).
-module;
-#include <iosfwd>
-#include <map>
-#include <optional>
-#include <string>
-#include <vector>
 export module qchem.Diagnostics;
+import std.compat;
 
 //! \namespace qchem::Diagnostics
 //! \brief The one registry of diagnostic switches: `QCHEM_DIAGNOSTICS=id[=value],...`, legacy aliases, typo warning (D-ENV step 2).

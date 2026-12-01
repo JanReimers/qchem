@@ -9,17 +9,8 @@
 // The facades own how the reference is BUILT (a molecule rebuilds only the Hamiltonian on the same basis; a solid rebuilds its GPW
 // basis on reference rasters and restores D onto it).  What is common lives here: the result, the per-block fold, and the writer.
 // SolidCalculation's own nested copies of these types adopt this module in a follow-up commit (the plan's §14.3 order).
-module;
-#include <cmath>
-#include <complex>   // std::real / std::norm in FoldΔH, for real and complex F alike
-#include <iomanip>
-#include <iostream>
-#include <limits>
-#include <sstream>
-#include <stdexcept>
-#include <string>
-#include <vector>
 export module qchem.GridAudit;
+import std.compat;
 export import qchem.Structure;                       // Structure, Site (FunctionName)
 export import qchem.Symmetry.Molecule.OperationRep;  // AoShell (FunctionName)
 export import qchem.LASolver;                        // LASolver: the run's orthonormal frame (the S-metric norm)

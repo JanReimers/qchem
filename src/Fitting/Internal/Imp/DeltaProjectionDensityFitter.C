@@ -1,12 +1,7 @@
 // File: Fitting/Internal/Imp/DeltaProjectionDensityFitter.C  The bodies of qchem.Fitting.Internal.DeltaProjectionDensityFitter (the interface
 // carries the derivation and the ruling).
-module;
-#include <functional>
-#include <memory>
-#include <mutex>
-#include <stdexcept>
-#include <string>
 module qchem.Fitting.Internal.DeltaProjectionDensityFitter;
+import std.compat;
 
 namespace qchem::Fitting
 {

@@ -1,7 +1,6 @@
 // File: BasisSet/Internal/Imp/CacheSlot.C  A block's slot in its parent's cache, and the cached overlap.
-module;
-#include <cstddef>
 module qchem.BasisSet.Internal.CacheSlot;
+import std.compat;
 
 namespace qchem::BasisSet
 {

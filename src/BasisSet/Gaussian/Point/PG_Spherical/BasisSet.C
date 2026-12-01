@@ -5,10 +5,8 @@
 // built (each shell expands into its 2l+1 real solid harmonics, not the (l+1)(l+2)/2 Cartesian monomials);
 // every integral, the cache and the SCF machinery are inherited unchanged.  HF (1E + 4-centre) only for
 // now; the DFT 3-centre fit (a spherical EFit_IBS) is the next increment.
-module;
-#include <vector>
-#include <memory>
 export module qchem.BasisSet.Gaussian.Point.PG_Spherical;
+import std.compat;
 export import qchem.BasisSet.BasisCache;   // a block's constructor takes its parent's cache (IntegralCacheOwnershipPlan S3a)
 import qchem.BasisSet.Internal.CachedIntegrals;   // the Cached* mixins the family lists beside its Make* (D-BASISCACHE-FANIN)
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.GaussianRF;        // the radial (shared with PG_Cart)

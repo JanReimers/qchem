@@ -1,9 +1,6 @@
 // File: Block.C  A block of basis functions with the same radial function.
-module;
-#include <iosfwd>
-#include <cassert>
-#include <vector>
 export module qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Internal.Block;
+import std.compat;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Polarization;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.GaussianRF;
 import qchem.Streamable;

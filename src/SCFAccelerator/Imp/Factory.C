@@ -1,13 +1,9 @@
 // File: SCFAccelerator/Factory.H  Create SCFAccelerators
 module;
 #include <cassert>
-#include <memory>
-#include <vector>
-#include <iostream>
-#include <stdexcept>
-#include <string>
 #include <nlohmann/json.hpp>
 module qchem.SCFAccelerator.Factory;
+import std.compat;
 import qchem.SCFAccelerator.Internal.SCFAcceleratorDIIS;
 import qchem.SCFAccelerator.Internal.SCFAcceleratorGDM;
 import qchem.SCFAccelerator.Internal.SCFAcceleratorLadder;

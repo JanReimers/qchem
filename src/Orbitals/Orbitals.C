@@ -1,8 +1,6 @@
 // File: Orbital.C  Interface for Orbitals.
-module;
-#include <vector>
-#include <memory>
 export module qchem.Orbitals;
+import std.compat;
 export import qchem.ChargeDensity;
 export import qchem.Symmetry.Orbital;
 export import qchem.ElectronConfiguration.OrbitalView;  // the OccupationPolicy's DIP view (V1.11 inc 3)

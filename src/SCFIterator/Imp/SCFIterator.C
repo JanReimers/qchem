@@ -1,26 +1,9 @@
 // File: SCFIterator/Imp/SCFIterator.C  Partial common implementation for an object that manages SCF convergence.
 module;
-#include <optional>   // ColumnData::tolerance -- a column that gates nothing has no threshold cell
-#include <limits>     // the NaN of a cell with no number
-#include <string_view>
-#include <iostream>
-#include <cmath>
-#include <stdexcept>
-#include <iomanip>
-#include <complex>
 #include <cassert>
-#include <cstdlib>
-#include <vector>
-#include <string>
-#include <sstream>
-#include <algorithm>
-#include <utility>
-#include <cctype>
-#include <memory>
-#include <deque>
-#include <type_traits>
 
 module qchem.SCFIterator;
+import std.compat;
 import qchem.SCFIterator.Internal.Occupations;   // OccupiedConfiguration, AnElectronMoved -- the cfg '*'
 import qchem.Diagnostics;                     // the ONE diagnostics registry (D-ENV)
 import qchem.SCFParams;

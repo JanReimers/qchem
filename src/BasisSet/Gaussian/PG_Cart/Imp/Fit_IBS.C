@@ -2,14 +2,9 @@
 module;
 #include <cassert>
 // #include <algorithm> //Need std::max
-#include <iostream>
-#include <fstream>
-#include <string>
-#include <memory>
-#include <vector>
-#include <stdexcept>
 
 module qchem.BasisSet.Gaussian.PG_Cart;
+import std.compat;
 import qchem.Blaze;   // blazem:: in the asserts: invisible to an NDEBUG build
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.GaussianRF;
 import qchem.BasisSet;

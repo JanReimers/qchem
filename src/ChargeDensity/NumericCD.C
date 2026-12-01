@@ -18,11 +18,8 @@
 // Gaussian Coulomb fit needs is the FIELD's to give, on points the field owns (BasisSet::SelfIntegratingField): the run's XC
 // MeshParams, chosen by its factory (MakeSeedDensity) and built under the seed's own report section.  Until then the A1_coul fit
 // basis built a private mesh from the same MeshParams to do it.
-module;
-#include <vector>
-#include <memory>
-#include <cstddef>
 export module qchem.ChargeDensity.NumericCD;
+import std.compat;
 export import qchem.ChargeDensity;             // tChargeDensity<double>
 export import qchem.BasisSet.PairProjector;    // SelfIntegratingField (the capability a Coulomb fit asks of a field)
 export import qchem.Mesh;                      // qcMesh::Mesh (the quadrature this field owns)

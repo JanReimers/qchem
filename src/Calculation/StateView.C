@@ -12,12 +12,8 @@
 //
 // One class for every kind: the factories hand it CONCRETE parts (the facade that owns the basis, the density built from the
 // saved D, its spin channels, the blocks), and it builds nothing kind-specific itself.
-module;
-#include <cstddef>
-#include <memory>
-#include <string>
-#include <vector>
 export module qchem.StateView;
+import std.compat;
 export import qchem.Calculation;   // Calculation::Level, StateSummary, RestartSummary, RestartRefusal, SavedState, StateBlock
 import qchem.ScalarFunction;
 

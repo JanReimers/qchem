@@ -1,9 +1,6 @@
 // File: BasisSet/Radial/radial/Imp/Evaluator.C
-module;
-#include <ostream>   // R1.9: free operator<<(ostream&,const char*) is NOT visible via a module import
-#include <cassert>
-#include <string>
 module qchem.BasisSet.Radial.Evaluators.Slater.IBS;
+import std.compat;
 import qchem.Blaze;
 
 namespace qchem::BasisSet::Radial::Evaluators::Slater

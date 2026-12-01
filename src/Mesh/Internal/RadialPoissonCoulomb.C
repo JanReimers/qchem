@@ -17,12 +17,8 @@
 // floor is the final mesh contraction, not this operator.
 //
 // The bodies are in Internal/Imp/RadialPoissonCoulomb.C.
-module;
-#include <cstddef>
-#include <memory>
-#include <utility>
-#include <vector>
 export module qchem.Mesh.Internal.RadialPoissonCoulomb;
+import std.compat;
 export import qchem.Mesh.CoulombOperator;
 import qchem.Mesh.Folded;
 import qchem.Mesh.SiteMultipoles;

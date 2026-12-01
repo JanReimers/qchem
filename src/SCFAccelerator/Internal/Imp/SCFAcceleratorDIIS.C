@@ -1,15 +1,8 @@
 // FIle: SCFAcceleratorDIIS.C  Direct Inversion of the Iterative Subspace (DIIS) algorithm
 module;
-#include <iostream>
 #include <cassert>
-#include <iomanip>
-#include <algorithm> // std::max (the relative-conditioning scale)
-#include <complex>   // std::real
-#include <stdexcept>
-#include <string>
-#include <utility>
-#include <vector>
 module qchem.SCFAccelerator.Internal.SCFAcceleratorDIIS;
+import std.compat;
 import qchem.SCFAccelerator.Internal.SCFIrrepAcceleratorNull;
 import qchem.Blaze;
 import qchem.Reporting;   // the accelerator files what it was BUILT with, one level into its builder's context

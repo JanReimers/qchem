@@ -1,13 +1,8 @@
 // File: SCFAcceleratorLadder.C  Implementation of the chained SCF accelerator (templated on T).
 module;
 #include <cassert>
-#include <iostream>
-#include <memory>
-#include <vector>
-#include <cmath>
-#include <sstream>
-#include <string>
 module qchem.SCFAccelerator.Internal.SCFAcceleratorLadder;
+import std.compat;
 import qchem.Reporting;   // the accelerator files what it was BUILT with, one level into its builder's context
 
 namespace qchem::SCFAccelerators

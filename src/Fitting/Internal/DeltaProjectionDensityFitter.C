@@ -16,11 +16,8 @@
 // RequiresDensityMatrix and the SCF's matrix-free-seed bootstrap (SCFIterator, the HF path) hands it a D0 instead.
 //
 // The bodies are in Internal/Imp/DeltaProjectionDensityFitter.C.
-module;
-#include <functional>
-#include <memory>
-#include <string>
 export module qchem.Fitting.Internal.DeltaProjectionDensityFitter;
+import std.compat;
 export import qchem.Fitting.CoulombOperator;      // FirstOrderDensityFit
 import qchem.Fitting.Types;
 import qchem.BasisSet.Orbital_DFT_IBS;

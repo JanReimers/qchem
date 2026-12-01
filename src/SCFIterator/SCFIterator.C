@@ -1,16 +1,8 @@
 // File: SCFIterator/SCFIterator.C  Interface for an object that manages SCF convergence.
 module;
 #include <cassert>   // AdoptMOMReference's OrbitalView cross-cast guard
-#include <deque>
-#include <memory>
-#include <functional>
-#include <string>
-#include <iosfwd>
-#include <utility>
-#include <vector>
-#include <optional>
-#include <string_view>
 export module qchem.SCFIterator;
+import std.compat;
 import qchem.SCFIterator.Types;
 import qchem.ElectronConfiguration;
 export import qchem.SCFAccelerator;

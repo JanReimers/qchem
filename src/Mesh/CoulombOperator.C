@@ -13,9 +13,8 @@
 // MEASURED (lane S prototype, TeF₆ at a fixed density, doc/Records/ on the row): at a mesh's own rung the J error of any
 // route that forms v at points is floored by the final contraction, 4.7e-4 per element at 80/29.  Analytic (ij|a) has no
 // such floor.  The direct sum sits well above it (about 1e-2, flat in the radial count).
-module;
-#include <memory>
 export module qchem.Mesh.CoulombOperator;
+import std.compat;
 export import qchem.Mesh;                     // qcMesh::Mesh (the points a direct sum runs over)
 export import qchem.Mesh.SiteMultipoles;      // what a radial solve runs over
 import qchem.Mesh.Folded;                     // FoldedMesh: the orbits a folded operator scatters over

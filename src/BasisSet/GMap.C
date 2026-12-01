@@ -5,15 +5,6 @@
 // SYMMETRY operations on a G-space field -- star averages, reduced evaluation, per-op defect diagnostics --
 // which need the Lattice_3D space-group vocabulary that the structure-neutral PairProjection module must not import.
 module;
-#include <cassert>
-#include <complex>   // std::operator*(double,complex) / operator/(complex,double) -- std header, not a Blaze dep
-#include <map>
-#include <optional>
-#include <stdexcept>
-#include <span>
-#include <vector>
-#include <functional>
-#include <utility>
 // ★ IT IS DELIBERATELY *NOT* `.Internal.` (V1.20b, user ruling 2026-09-09) -- and the name is the whole
 // point of the change: it IS used across real library boundaries (`qcChargeDensity`'s FourierDensity,
 // `qcFitting`'s FunctionFitter), so an `.Internal.` label was actively lying about its reach.  Under the
@@ -29,6 +20,7 @@ module;
 // tChargeDensity?"), governed by the PW-fitting-uniform-interface pin.  Until that lands, the visibility
 // is the deliverable: a module named for what it is, where anyone can see who depends on it.
 export module qchem.BasisSet.GMap;
+import std.compat;
 export import qchem.BasisSet.PairProjection;  // IVec3Less, ΔG_Map, PairProjection<T> + Contract/ContractAdjoint
 import qchem.Types;    // ivec3_t, dcmplx
 export import qchem.Symmetry.Lattice_3D.SpaceGroup;  // ReciprocalOp {U|tau} for the non-symmorphic glide phase

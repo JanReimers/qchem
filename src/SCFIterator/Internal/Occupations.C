@@ -1,12 +1,6 @@
 // File: SCFIterator/Internal/Occupations.C  The occupied configuration the cfg '*' compares, and the comparison.
-module;
-#include <cmath>
-#include <cstddef>
-#include <utility>
-#include <vector>
-#include <algorithm>
-
 export module qchem.SCFIterator.Internal.Occupations;
+import std.compat;
 
 export namespace qchem::SCFIterator
 {

@@ -14,16 +14,8 @@
 // slot of the same map does not deadlock, and fills of different slots run concurrently.  Each slot carries a \c std::once_flag, so two
 // threads asking the SAME slot build it once (the other waits).  A fill that throws leaves its slot unfilled (the next ask retries).
 // std::map nodes are stable, so a reference handed out stays valid until the map is cleared (a Refresh) or destroyed.
-module;
-#include <map>
-#include <mutex>
-#include <memory>
-#include <cstddef>
-#include <stdexcept>
-#include <utility>
-#include <cstdint>
-#include <vector>
 export module qchem.SlotMap;
+import std.compat;
 import qchem.InstanceToken;
 
 export namespace qchem

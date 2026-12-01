@@ -7,10 +7,8 @@
 //     ∂E_J/∂R = ½ ∂Tr(D J[D])/∂R,   ∂E_K/∂R = ½ Σ_σ Scale(σ) ∂Tr(D_σ K[D_σ])/∂R,
 // each the density's sweep pullback (tHF_System_CD::DirectPullback / ExchangePullback), which walks every ordered pair of blocks to the
 // basis's ERI pullback.
-module;
-#include <stdexcept>
-#include <string>
 module qchem.Hamiltonian.Internal.Terms;
+import std.compat;
 import qchem.ChargeDensity;
 import qchem.Structure;
 

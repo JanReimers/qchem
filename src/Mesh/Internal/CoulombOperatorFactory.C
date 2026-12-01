@@ -1,8 +1,6 @@
 // File: Mesh/Internal/CoulombOperatorFactory.C  The factories of the point-set Coulomb operators (moved from qcFitting with them).
-module;
-#include <memory>
-#include <stdexcept>
 module qchem.Mesh.CoulombOperator;
+import std.compat;
 import qchem.Mesh.Internal.DirectSumCoulomb;
 import qchem.Mesh.Internal.RadialPoissonCoulomb;
 

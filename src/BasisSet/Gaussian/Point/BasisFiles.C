@@ -4,10 +4,8 @@
 // sanctioned preprocessor use, see CLAUDE.md).  Locating files is this module's job, so callers (the
 // Factory, the fit-basis creation in the IBS) ask for a file by name and never handle the path -- and
 // they cannot disagree about where the data lives.
-module;
-#include <string>
-#include <vector>
 export module qchem.BasisSet.Gaussian.Point.BasisFiles;
+import std.compat;
 
 export namespace qchem::BasisSet::Gaussian
 {

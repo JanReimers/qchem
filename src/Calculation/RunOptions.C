@@ -4,12 +4,9 @@
 // field or block another kind owns), never ignores it.  Defaults that differ by kind are UNSTATED here (std::optional) and each kind's
 // setup fills its own, filing a `policy` row (OpenWork "Per-kind defaults: harmonize where the physics allows").
 module;
-#include <optional>
-#include <string>
-#include <utility>
-#include <vector>
 #include <nlohmann/json.hpp>
 export module qchem.RunOptions;
+import std.compat;
 export import qchem.Symmetry.Spin;              // SpinGroup
 export import qchem.Hamiltonian.Factory;        // Model, VxcFit, XCρ, CoulombRoute, HubbardManifold
 export import qchem.Mesh;                       // qcMesh::MeshParams

@@ -10,11 +10,8 @@
 // A LEAF module, deliberately: it needs the mesh and the symmetry fold and nothing else, so it can sit
 // below Orbital_DFT_IBS and tBasisSet (whose fit factories take it in) without either importing the fit-basis faces to get
 // at it.
-module;
-#include <memory>
-#include <vector>   // FitQuadrature::sigmas/flipFixed (Shubnikov S3)
-#include <string>
 export module qchem.BasisSet.Fit_Types;
+import std.compat;
 export import qchem.Mesh;                       // qcMesh::Mesh / MeshParams
 export import qchem.Mesh.Folded;                // qcMesh::FoldedMesh -- WHAT FitQuadrature now IS
 export import qchem.Symmetry.Lattice_3D.Fold;   // Fold -- re-exported: callers still build one to hand over

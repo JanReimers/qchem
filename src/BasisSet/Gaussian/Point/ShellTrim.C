@@ -15,10 +15,8 @@
 // ⚠ Per ELEMENT is coarser than per ORBIT: two crystallographically INEQUIVALENT sites of one species share
 // the trim.  That is the conservative direction (both keep the same span), and it is what the .bsd format
 // itself can express; a per-orbit trim is a later refinement if a material ever needs it.
-module;
-#include <iosfwd>
-#include <vector>
 export module qchem.BasisSet.Gaussian.Point.ShellTrim;
+import std.compat;
 export import qchem.BasisSet.Gaussian.Point.Reader;
 import qchem.Types;
 

@@ -1,14 +1,6 @@
 // File: Calculation/Imp/AuditFootprint.C  The audit reference's byte count, its calibrated estimate, and the memory the run has.
-module;
-#include <algorithm>
-#include <cmath>
-#include <fstream>
-#include <iomanip>
-#include <optional>
-#include <sstream>
-#include <stdexcept>
-#include <string>
 module qchem.AuditFootprint;
+import std.compat;
 
 namespace qchem
 {

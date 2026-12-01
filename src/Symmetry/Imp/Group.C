@@ -1,16 +1,6 @@
 // File: Symmetry/Imp/Group.C  The Group face's realizations, factories and intersection table (migration step 1).
-module;
-#include <algorithm>
-#include <array>
-#include <cmath>
-#include <cstdlib>
-#include <memory>
-#include <optional>
-#include <sstream>
-#include <stdexcept>
-#include <string>
-#include <vector>
 module qchem.Symmetry.Group;
+import std.compat;
 
 namespace qchem::Symmetry
 {

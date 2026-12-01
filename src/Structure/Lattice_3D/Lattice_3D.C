@@ -1,12 +1,6 @@
 // File: Structure/Lattice_3D/Lattice_3D.C Define a 3D infinite lattice.
-module;
-#include <vector>
-#include <iosfwd>
-#include <memory>
-#include <map>
-#include <optional>
-
 export module qchem.Lattice_3D;
+import std.compat;
 export import qchem.Structure;
 export import qchem.UnitCell;
 export import qchem.ReciprocalLattice;

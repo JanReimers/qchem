@@ -1,15 +1,6 @@
 // File: Symmetry/Lattice_3D/Imp/Fold.C  Orbit-fold implementation.
-module;
-#include <vector>
-#include <string>
-#include <stdexcept>   // RequireClosedGroup -- a broken group is an invariant, not a recoverable failure
-#include <utility>
-#include <map>
-#include <unordered_map>
-#include <array>
-#include <algorithm>
-#include <cmath>
 module qchem.Symmetry.Lattice_3D.Fold;
+import std.compat;
 
 namespace qchem::Symmetry::Lattice_3D
 {

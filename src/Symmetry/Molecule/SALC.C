@@ -10,10 +10,8 @@
 //! symmetry-commuting matrix (\f$S,T,V,\f$ Fock) into per-irrep blocks; within-block Löwdin
 //! orthonormalization stays downstream (LASolver), exactly as for atoms.  Each column carries its
 //! Mulliken irrep label, which decorates the orbital eigenvalue / occupation tables.
-module;
-#include <vector>
-#include <string>
 export module qchem.Symmetry.Molecule.SALC;
+import std.compat;
 export import qchem.Symmetry.Molecule.AbelianGroup;   // AbelianGroup (SymOp, CharacterTable)
 export import qchem.Symmetry.Molecule.OperationRep;   // AoShell, BuildOperationRep, rmat_t (depends only on ShellRep)
 import qchem.Symmetry.SymOp;                          // SALCs::ops (the group as Cartesian {R|o-Ro}; not re-exported -- Molecule::SymOp clashes)

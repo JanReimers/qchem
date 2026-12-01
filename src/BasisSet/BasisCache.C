@@ -25,21 +25,8 @@
 //
 // Threading: each slot is a SlotMap once-fill (a short lock to find the slot, the build outside any lock, other askers of THAT slot wait),
 // so a fill may itself ask the cache for another slot.
-module;
-#include <atomic>
-#include <cstddef>
-#include <cstdint>
-#include <format>
-#include <iostream>
-#include <map>
-#include <memory>
-#include <mutex>
-#include <stdexcept>
-#include <string>
-#include <tuple>
-#include <type_traits>
-#include <utility>
 export module qchem.BasisSet.BasisCache;
+import std.compat;
 export import qchem.InstanceToken;
 export import qchem.BasisSet.PairProjection;   // PairProjection<T>, the 3-centre record
 import qchem.BasisSet.Internal.ERI4;           // ERI4, the 4-centre tensor (an Internal module: imported, never re-exported)

@@ -1,11 +1,6 @@
 // File: Symmetry/Lattice_3D/Imp/BlochOperationRep.C  Shell permutation x angular rep x Bloch phase.
-module;
-#include <vector>
-#include <cmath>
-#include <complex>
-#include <stdexcept>
-#include <algorithm>
 module qchem.Symmetry.Lattice_3D.BlochOperationRep;
+import std.compat;
 import qchem.Matrix3D;
 
 namespace qchem::Symmetry::Lattice_3D

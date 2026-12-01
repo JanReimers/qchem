@@ -1,15 +1,9 @@
 // File: ChargeDensity/Internal/LinearMixer.C  The density-MATRIX mixers: linear (legacy adaptive α) and D-space Pulay.
 module;
-#include <algorithm>
 #include <cassert>
-#include <cmath>
-#include <deque>
-#include <memory>
-#include <optional>
-#include <stdexcept>
-#include <string>
 #include <cassert>
 export module qchem.ChargeDensity.Internal.LinearMixer;
+import std.compat;
 export import qchem.ChargeDensity.DensityMixer;
 import qchem.Math.DIIS;   // Bordered / Coefficients -- the shared extrapolator (the ρ̃ Pulay and the Fock DIIS use it too)
 import qchem.Blaze;

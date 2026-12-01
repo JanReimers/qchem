@@ -5,9 +5,8 @@
 // `import qchem.BasisSet.BasisCache` (with ERI4, Cache4, PrimitiveStore and Cache2 behind it) into a face 381 TUs import.  The faces now
 // declare only the cached Gets (Overlap, Kinetic, Overlap3C, Repulsion3C, RestMass), pure virtual; the cache access lives here, Internal,
 // and the Cached* mixins implement the Gets through it.  A family lists the mixin beside the family mixin that supplies the matching Make*.
-module;
-#include <cstddef>
 export module qchem.BasisSet.Internal.CacheSlot;
+import std.compat;
 export import qchem.BasisSet.BasisCache;
 export import qchem.BasisSet.IrrepBasisSet;
 

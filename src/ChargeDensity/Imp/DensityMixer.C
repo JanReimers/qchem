@@ -1,12 +1,6 @@
 // File: ChargeDensity/Imp/DensityMixer.C  The mixer factories -- the one place that names the concretes.
-module;
-#include <memory>
-#include <iostream>
-#include <string>
-#include <stdexcept>
-#include <cassert>
-#include <functional> // LeafBuilder
 module qchem.ChargeDensity.DensityMixer;
+import std.compat;
 import qchem.ChargeDensity.Internal.LinearMixer;
 import qchem.ChargeDensity.Internal.FieldMixer;
 import qchem.BasisSet.GSpaceDensityProjector;   // the ρ̃ projector factory

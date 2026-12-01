@@ -2,11 +2,9 @@
 module;
 #include <bspline/Core.h>
 #include <cassert>
-#include <iostream>
-#include <functional>
-#include <sstream>
 
 module qchem.BasisSet.Radial.Evaluators.BSpline.IBS_r;
+import std.compat;
 
 namespace qchem::BasisSet::Radial::Evaluators::BSpline
 {

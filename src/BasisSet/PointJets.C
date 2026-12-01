@@ -7,14 +7,9 @@
 // centre, the point with its owner, and the two cancel when c_i == owner.  A caller owns one PointJets and reuses it slab after slab:
 // its buffers grow and never shrink.  INCREMENT 1: real T only.  A complex block's JetsOn refuses with NoGradient and never writes one.
 module;
-#include <algorithm>
-#include <array>
-#include <cstddef>
-#include <stdexcept>
-#include <string>
-#include <vector>
 #include "forward.H"   // PointJetsTests: the unit test's writer
 export module qchem.BasisSet.IrrepBasisSet:PointJets;
+import std.compat;
 export import qchem.PositionJet;   // qcMath: the first-order jet in the atom positions
 export import qchem.Types;
 

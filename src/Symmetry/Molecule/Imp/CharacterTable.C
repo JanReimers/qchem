@@ -1,8 +1,6 @@
 // File: Symmetry/Imp/CharacterTable.C  The 8 abelian point-group character tables.
-module;
-#include <string>
-#include <vector>
 module qchem.Symmetry.Molecule.CharacterTable;
+import std.compat;
 
 namespace qchem::Symmetry::Molecule
 {

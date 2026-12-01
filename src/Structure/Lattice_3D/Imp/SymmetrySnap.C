@@ -1,12 +1,6 @@
 // File: Structure/Lattice_3D/Imp/SymmetrySnap.C  Move a cell onto the exact geometry of its space group (rationale on the declaration).
-module;
-#include <cmath>
-#include <cstddef>
-#include <vector>
-#include <string>
-#include <stdexcept>
-#include <algorithm>
 module qchem.Lattice_3D.SymmetrySnap;
+import std.compat;
 import qchem.Blaze;
 import qchem.Structure;
 import qchem.Matrix3D;

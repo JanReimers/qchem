@@ -1,13 +1,6 @@
 // File: WaveFunction/Imp/EigenRows.C  The pure row builders behind the level tables (D10).
-module;
-#include <algorithm>
-#include <cmath>
-#include <iomanip>
-#include <set>
-#include <sstream>
-#include <string>
-#include <vector>
 module qchem.WaveFunction.EigenRows;
+import std.compat;
 
 namespace qchem::WaveFunction
 {

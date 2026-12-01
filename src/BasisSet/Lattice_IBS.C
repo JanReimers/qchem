@@ -22,11 +22,8 @@
 // where engine meets spec -- a static_assert beside each concrete IBS -- never inside an engine.
 module;
 #include <cassert>
-#include <complex>      // std::real/std::imag (the ToScalar exact narrow)
-#include <concepts>     // std::same_as (the concepts)
-#include <functional>
-#include <type_traits>  // std::is_same_v (ToScalar's identity branch)
 export module qchem.BasisSet.Lattice_IBS;
+import std.compat;
 import qchem.VectorFunction;                          // VectorFunction<T> (the pointwise-loop default of the point-SET op)
 import qchem.BasisSet.IrrepBasisSet;                  // IrrepBasisSet<T> (op()(r), GetNumFunctions)
 import qchem.BasisSet.Orbital_1E_IBS;                 // Orbital_1E_IBS<T> (MakeOverlap/MakeKinetic/MakeNuclear)

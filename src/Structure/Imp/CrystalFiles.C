@@ -1,23 +1,8 @@
 // File: Structure/Imp/CrystalFiles.C  CIF / POSCAR / extended xyz <-> one materials.json entry (the translators).
 module;
-#include <algorithm>
-#include <array>
-#include <cctype>
-#include <chrono>
-#include <cmath>
-#include <ctime>
-#include <filesystem>
-#include <fstream>
-#include <iomanip>
-#include <map>
-#include <optional>
-#include <set>
-#include <sstream>
-#include <stdexcept>
-#include <string>
-#include <vector>
 #include <nlohmann/json.hpp>
 module qchem.CrystalFiles;
+import std.compat;
 import qchem.PeriodicTable;
 import qchem.Matrix3D;
 import qchem.Types;

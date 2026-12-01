@@ -10,10 +10,8 @@
 // rationals/integers, computable at compile time from the constexpr factorial table.  We store {(3j)^2,
 // sign} and reconstruct the signed value as sign*sqrt(sq) at lookup (the exchange angular terms consume
 // (3j)^2 directly, with no sqrt at all).
-module;
-#include <array>
-#include <cmath>      // std::sqrt, std::lround (runtime, for the signed-value helpers)
 export module qchem.BasisSet.Radial.Evaluators.Internal.Wigner3j;
+import std.compat;
 import qchem.Factorials;   // qchem::Fact (constexpr factorial table)
 
 export namespace qchem::Wigner

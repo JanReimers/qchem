@@ -1,18 +1,8 @@
 // File: Calculation/Imp/MoleculeSetup.C  The molecular run setup: every decision made ONCE, before a geometry point is built.
 module;
-#include <memory>
-#include <cctype>
-#include <algorithm>
 #include <nlohmann/json.hpp>
-#include <stdexcept>
-#include <string>
-#include <filesystem>
-#include <vector>
-#include <sstream>   // the MeshSymmetry row's numbers
-#include <iomanip>
-#include <cmath>
-#include <format>   // the Hybrid row
 module qchem.MoleculeSetup;
+import std.compat;
 
 import qchem.PeriodicTable;   // thePeriodicTable (Z -> element symbol, for the PP lookup)
 import qchem.Policy;          // policy::Refuse / Report: each policy files its row where it fires

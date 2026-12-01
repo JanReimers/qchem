@@ -1,12 +1,8 @@
 // File: Mesh/Internal/Imp/FoldedCoulomb.C  A point Coulomb operator on the representatives of a folded mesh: scatter, full solve, gather.
 //
 // The design is at MakeFoldedCoulomb (qchem.Mesh.CoulombOperator).  This unit is the decorator's body, private to qcMesh.
-module;
-#include <memory>
-#include <stdexcept>
-#include <string>
-#include <vector>
 module qchem.Mesh.CoulombOperator;
+import std.compat;
 import qchem.Mesh.Folded;
 
 namespace qchem::qcMesh

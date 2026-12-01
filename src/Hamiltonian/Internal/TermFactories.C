@@ -13,12 +13,8 @@
 //   - MakeCoulombTerm(ctx, route, slot): fitted Vee (Vee_FitDunlap / Vee_Fit) or the exact four-centre J (Vee_HF, coulomb.route Exact);
 //   - MakeXCTerms(ctx, XCChoice, ...): the XC term (LDA parts summed, or a GGA) with the nonlinear mesh it brings, plus a*K for a hybrid;
 //   - MakePPLocalTerm / MakePPNonLocalTerm(ctx, ...): the two molecular PP terms on the context's ONE PP quadrature.
-module;
-#include <memory>
-#include <stdexcept>
-#include <string>
-#include <vector>
 export module qchem.Hamiltonian.Internal.TermFactories;
+import std.compat;
 export import qchem.Hamiltonian.Types;
 export import qchem.Hamiltonian.Factory;           // st_t, CoulombFitSlot
 import qchem.Hamiltonian;                          // rDynamic_HT

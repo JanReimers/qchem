@@ -1,13 +1,7 @@
 // File: Mesh/Imp/SiteMultipoles.C  The bodies of qchem.Mesh.SiteMultipoles: column splines, and the transforms between point values and
 // radial channels (the interface says what each one is and who asks).
-module;
-#include <algorithm>
-#include <cmath>
-#include <numbers>
-#include <stdexcept>
-#include <string>
-#include <vector>
 module qchem.Mesh.SiteMultipoles;
+import std.compat;
 import qchem.Parallel;   // OuterFor: every item writes only its own slots
 
 namespace qchem::qcMesh

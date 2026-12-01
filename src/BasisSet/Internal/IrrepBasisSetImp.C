@@ -1,10 +1,8 @@
 // File: BasisSet/Internal/IrrepBasisSetImp.C Implement a generic IrrepBasisSet
 module;
 #include <cassert>
-#include <iostream>
-#include <memory>
-#include <stdexcept>
 export module qchem.BasisSet.Internal.IrrepBasisSetImp;
+import std.compat;
 import qchem.BasisSet.IrrepBasisSet;
 import qchem.Symmetry.Irrep;
 export import qchem.BasisSet.BasisCache;   // every concrete block's constructor names it

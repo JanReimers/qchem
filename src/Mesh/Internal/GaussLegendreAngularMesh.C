@@ -2,10 +2,9 @@
 // Uses the SHARED qchem.Mesh.GaussLegendre (whose indexing bug is fixed).
 // Weights: sum_theta Wt ~ 2, sum_phi Wp = 2*pi, so sum = 4*pi.
 module;
-#include <cmath>
 #include <cassert>
-#include <utility>
 module qchem.Mesh.Angular;
+import std.compat;
 import qchem.Mesh.GaussLegendre;
 
 namespace qchem::qcMesh

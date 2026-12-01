@@ -1,8 +1,7 @@
 // File: BasisSet/PointSetPullback.C  A block's point-set quadrature pullback: the capability an atom-centred XC quadrature asks of an orbital
 // block to differentiate its matrix (lane B 2026-11-19, READY 4: the δ XC force on the Becke mesh).
-module;
-#include <vector>
 export module qchem.BasisSet.PointSetPullback;
+import std.compat;
 import qchem.Structure;                       // the sites the functions sit on
 export import qchem.Types;                    // rvec3vec_t, rmat3d_t, hmat_t<T>
 export import qchem.AD;                       // NoGradient: a block with no such derivative refuses

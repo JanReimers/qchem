@@ -9,20 +9,9 @@
 // exactly what module-internal linkage is for -- they are visible to every unit of this module and to
 // nothing outside it.
 module;
-#include <type_traits>
-#include <mutex>
-#include <algorithm>   // std::min (the threaded quadrature's output-column blocking)
 #include <cassert>
-#include <complex>
-#include <cstdlib>
-#include <exception>   // std::exception_ptr (throw containment across the threaded Phi build)
-#include <functional>
-#include <iomanip>
-#include <iostream>
-#include <memory>
-#include <optional>    // the conditionally-charged sub-buckets of the H_xc quadrature
-#include <stdexcept>
 module qchem.ChargeDensity.Internal.DensitySampler;
+import std.compat;
 import qchem.Diagnostics;                     // the ONE diagnostics registry (D-ENV)
 import qchem.ChargeDensity;
 import qchem.BasisSet.RasterDensityProjector;  // the RAW ρ_DM projector on the raster (R1.0n/o)

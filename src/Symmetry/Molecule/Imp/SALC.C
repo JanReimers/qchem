@@ -1,10 +1,8 @@
 // File: Symmetry/Imp/SALC.C  Build the SALC transform O by irrep projection.
 module;
-#include <vector>
-#include <string>
-#include <algorithm>
 #include <cassert>
 module qchem.Symmetry.Molecule.SALC;
+import std.compat;
 import qchem.Blaze;
 
 namespace qchem::Symmetry::Molecule

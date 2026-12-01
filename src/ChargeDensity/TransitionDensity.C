@@ -19,10 +19,8 @@
 // (tHF_System_CD<double>, R1), δρ_σ on the XC mesh (R2), δρ(G+q) for Hartree (R3).  The REPRESENTATION is
 // the concrete's business: AO_TransitionDensity holds AO block matrices (Gaussian, dense PW); a large-cutoff
 // PW code would hold {ψ_v, δψ_v} instead (§4b).
-module;
-#include <memory>
-#include <vector>
 export module qchem.ChargeDensity.TransitionDensity;
+import std.compat;
 export import qchem.Symmetry.SelectionRule;
 export import qchem.Symmetry.Irrep;
 export import qchem.Symmetry.Spin;
