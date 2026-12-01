@@ -56,6 +56,7 @@ struct SamplingAccuracy
     //! The run's ONE tightening (<= 1): set by \c SolidCalculation at an SCF BOUNDARY after a previous SCF of the run measured the
     //! sampling over its target (the samp/τ column > 1), never inside an SCF.  1 = untightened.
     double tauScale       = 1.0;
+    bool operator==(const SamplingAccuracy&) const = default;   //!< exact: part of "is this the recipe a mesh was built from?" (MeshParams)
 };
 
 //! \brief A CONSUMER'S sampling SLOT: the accuracy it states, the ONE absolute target tau it derives from it (fixed from the seed density

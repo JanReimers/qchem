@@ -17,6 +17,7 @@ import qchem.Hamiltonian.Internal.Libxc_LDA;             // XC::LibXC selector (
 import qchem.Hamiltonian.Internal.Libxc_GGA;             // XC::LibXCGGA: the GGA functional the factory asks
 import qchem.Hamiltonian.Internal.SlaterExchange;        // the DiracVWN functional list
 import qchem.Hamiltonian.Internal.VWN_Correlation;
+import qchem.Reporting;                                   // MakeXCQuadrature times its build
 import qchem.Symmetry.Group;                             // the pre-flight asks the structure's group (HasLattice, Contains O(3))
 
 namespace qchem::Hamiltonian
@@ -480,7 +481,7 @@ namespace qchem::Hamiltonian
     cHamiltonian* Factory(SpinGroup p, const st_t& st, const cbs_t* bs, const CoulombFitSlot<dcmplx>& coulombFit, double numElectrons,
                           const Pseudopotential::PseudopotentialSet& pp, const qcMesh::MeshParams& xcMesh, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry, XCRoute fit,
                           std::vector<HubbardManifold> hubbard, const XCFunctional& xc,
-                          ChargeDensity::LatticeSummedSet vxcAux)
+                          ChargeDensity::LatticeSummedSet vxcAux, const TermInputs& given)
     {
         RequireAdmitted(*st,fit.fit,xcMesh);
         // A hybrid needs its a*K beside the (1-a)-scaled exchange; the periodic route has no exact exchange, so building the DFT side alone
@@ -489,9 +490,30 @@ namespace qchem::Hamiltonian
             throw std::invalid_argument("Hamiltonian::Factory (solid): "+Describe(xc)+" is a hybrid, and there is no periodic exact exchange");
         if (xc.kind==XC::LibXCGGA)   // GGA stage 3: the periodic point route (the setup admitted it: policy GGARoute)
             return new Ham_PW_DFT(st, bs, coulombFit, numElectrons, meshMaker, symmetry, pp.Species(*st), pp.Functional(), xcMesh, fit, p, std::move(hubbard), {},
-                                  std::move(vxcAux), MakeGGAFunctional(xc));
+                                  std::move(vxcAux), MakeGGAFunctional(xc), given.xcQuadrature);
         return new Ham_PW_DFT(st, bs, coulombFit, numElectrons, meshMaker, symmetry, pp.Species(*st), pp.Functional(), xcMesh, fit, p, std::move(hubbard), MakeXCParts(xc),
-                              std::move(vxcAux));
+                              std::move(vxcAux), {}, given.xcQuadrature);
+    }
+
+    // The solid door's XC quadrature, built as the factory above would build it (the same parts, recipe and builder), for a caller to hand in.
+    std::shared_ptr<const XCQuadrature> MakeXCQuadrature(const qcMesh::MeshParams& xcMesh, const XCRoute& route, const XCFunctional& xc,
+                                                         const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry,
+                                                         std::string builtBy)
+    {
+        if (!BuildsXCQuadrature(xcMesh, route.fit)) return nullptr;
+        // The GGA door hands the term no LDA parts (its fit-grid density is then the default LDA's), exactly as the factory above.
+        const qcMesh::MeshParams mp=XCQuadratureParams(xcMesh, xc.kind==XC::LibXCGGA ? std::vector<std::shared_ptr<ExFunctional>>{} : MakeXCParts(xc));
+        auto q=std::make_shared<XCQuadrature>();
+        {
+            qchem::report::Timed timed("setup: XC quadrature build (mesh + fold are its children)");
+            q->quadrature=BuildMeshQuadrature(meshMaker, symmetry, mp);
+        }
+        q->params  =mp;
+        q->ops     =symmetry.MeshOps();
+        q->averaged=symmetry.AveragesDensityOverOrbits();
+        q->geometry=meshMaker.Geometry();
+        q->builtBy =std::move(builtBy);
+        return q;
     }
 
 }

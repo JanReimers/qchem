@@ -52,6 +52,17 @@ public:
     bool AveragesDensityOverOrbits() const override {return false;}
 };
 
+//! \brief THE GEOMETRY a mesh maker builds over, as plain numbers: each site's atomic number, then the Cartesian coordinates of every site
+//! (x,y,z in site order), then the cell matrix's nine entries (column-major) when the structure is periodic.  CLIENT: a caller handed a mesh
+//! built elsewhere (the Hamiltonian factory's handed-in XC quadrature) asks "was it built over THIS geometry?", and compares EXACTLY -- a
+//! moved atom (the egg-box probe) or a strained cell is a different mesh, however small the move.
+struct MeshGeometry
+{
+    std::vector<int>    Z;
+    std::vector<double> coordinates;
+    bool operator==(const MeshGeometry&) const = default;
+};
+
 //! \brief Builds a real-space integration mesh from a recipe over ONE fixed structure (the one the realization closes over).
 //! Two overloads (the user, 2026-11-22: one interface, not two parallel class networks for raw and folded meshes): the plain mesh, and
 //! the mesh a \c SymmetrySource asks for.  The second is a TEMPLATE METHOD: the branch logic is the same for every structure; only the
@@ -67,6 +78,8 @@ public:
     //! of each site at any point, the partition an atom-centred mesh at \a mp builds into its site blocks.  CLIENT: a quadrature with no
     //! site blocks (the uniform raster) that must still answer the integrated site moments (controller ruling 2026-11-28).
     virtual std::shared_ptr<const SitePartition> MakeSitePartition(const MeshParams& mp) const=0;
+    //! The geometry this maker builds over (\c MeshGeometry): what a mesh it built is checked against before it is reused.
+    virtual MeshGeometry Geometry() const=0;
     //! The mesh at \a mp that \a sym asks for: plain when it has no ops; invariant under them, unfolded, when the run does not average
     //! the density; invariant AND orbit-folded when it does.
     FoldedMesh Make(const MeshParams& mp, const SymmetrySource& sym) const

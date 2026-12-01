@@ -12,6 +12,7 @@
 // Structure::CreateIntegrationMesh and its overrides delegated here from §8 step 2 until step 4 deleted them: no Structure names a mesh.
 module;
 #include <memory>
+#include <type_traits>
 #include <stdexcept>
 #include <utility>
 #include <vector>
@@ -87,6 +88,22 @@ public:
     qcMesh::Mesh Make(const qcMesh::MeshParams& mp) const override {return MakeMesh(*itsStructure, mp);}
     std::shared_ptr<const qcMesh::SitePartition> MakeSitePartition(const qcMesh::MeshParams& mp) const override
         {return ::qchem::MakeSitePartition(*itsStructure, mp);}
+    qcMesh::MeshGeometry Geometry() const override
+    {
+        qcMesh::MeshGeometry g;
+        const Structure& st=*itsStructure;
+        for (const Site& s : st.Sites())
+        {
+            g.Z.push_back(s.Z);
+            g.coordinates.insert(g.coordinates.end(), {s.R.x, s.R.y, s.R.z});
+        }
+        if constexpr (std::is_base_of_v<UnitCell,S>)
+        {
+            const auto& A=itsStructure->GetCellMatrix();
+            for (size_t j=1;j<=3;j++) for (size_t i=1;i<=3;i++) g.coordinates.push_back(A(i,j));
+        }
+        return g;
+    }
 protected:
     qcMesh::Mesh MakeInvariant(const qcMesh::MeshParams& mp, const std::vector<Symmetry::SymOp>& ops) const override
         {return MakeMesh(*itsStructure, mp, ops, qcMesh::MeshInvariance::FreeSymmetricNumerics);}   // the template method reaches this hook on a FREE run only
