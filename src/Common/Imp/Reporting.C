@@ -46,8 +46,10 @@ struct PathSeg
     bool        isIndex;
     std::string key;
     std::size_t idx;
+    bool        section = false;   //!< opened by a Section, which renders everything under it when it closes
     static PathSeg Key  (const std::string& k) { return { false, k, 0 }; }
     static PathSeg Index(std::size_t i)         { return { true, {}, i }; }
+    static PathSeg SectionKey(const std::string& k) { return { false, k, 0, true }; }
 };
 
 struct RunContext
@@ -500,7 +502,7 @@ Section::Section(const std::string& name) : itsName(name), itsDepth(g_cursor.siz
 {
     if (g_stack.empty()) return;                           // inert outside a run
     (*cursorNode())[name];                                 // ensure the member exists
-    g_cursor.push_back(PathSeg::Key(name));
+    g_cursor.push_back(PathSeg::SectionKey(name));
 }
 
 Section::~Section()
@@ -513,7 +515,7 @@ Section::~Section()
     if (doc.contains(itsName)) renderSectionToConsole(itsName, doc[itsName], t, &itsT0);
 }
 
-Row::Row(const std::string& key) : itsDepth(g_cursor.size())
+Row::Row(const std::string& key, RowConsole console) : itsDepth(g_cursor.size()), itsConsole(console), itsT0(RunElapsed())
 {
     if (g_stack.empty()) return;                           // inert outside a run
     json& arr = (*cursorNode())[key];
@@ -528,7 +530,24 @@ Row::Row(const std::string& key) : itsDepth(g_cursor.size())
     g_cursor.push_back(PathSeg::Index(arr.size() - 1));
 }
 
-Row::~Row() { g_cursor.resize(itsDepth); }
+Row::~Row()
+{
+    // An OnClose row renders itself, headed by its path without the index ("policy", "hamiltonian ▸ policy"), unless an open Section
+    // will: that Section renders its whole node at close, the row among its siblings.  Collected BY VALUE before the stamp (see
+    // renderSectionToConsole).
+    const bool announce = itsConsole==RowConsole::OnClose && !g_stack.empty() && g_cursor.size()>itsDepth+1
+                       && std::none_of(g_cursor.begin(), g_cursor.end(), [](const PathSeg& s){ return s.section; });
+    if (!announce) { g_cursor.resize(itsDepth); return; }
+    std::string path;
+    for (std::size_t i=0; i+1<g_cursor.size(); ++i)   // the last segment is the row's index
+        path += (path.empty() ? "" : " ▸ ") + (g_cursor[i].isIndex ? std::to_string(g_cursor[i].idx) : g_cursor[i].key);
+    const json row = *cursorNode();
+    g_cursor.resize(itsDepth);
+    if (row.empty()) return;
+    const double t = RunElapsed();
+    stampTimeline(path, t, &itsT0);
+    renderSectionToConsole(path, row, t, &itsT0);
+}
 
 Scope::Scope(const std::string& key) : itsDepth(g_cursor.size()), itsT0(RunElapsed())
 {

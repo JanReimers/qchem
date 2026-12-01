@@ -1811,7 +1811,6 @@ RunOutcome Run(RunSpec spec, Provenance prov, const std::filesystem::path& outDi
             {
                 const std::string decided="ONE run serves the responses: the ground state has no real TRIM block to hand over";
                 policy::Report("ResponseSplit", decided, policy::Verdict::Choose, "every k of this mesh is complex already");
-                std::cout<<"[policy] "<<decided<<std::endl;
             }
             else
             {
@@ -1827,7 +1826,6 @@ RunOutcome Run(RunSpec spec, Provenance prov, const std::filesystem::path& outDi
                                          "lighter), the response needs complex ones; run #1 is destroyed before run #2 is built, and run #2 "
                                          "adopts the state, verified by one Fock build ("+path+")";
                 policy::Report("ResponseSplit", decided, policy::Verdict::Choose, reason);
-                std::cout<<"[policy] "<<decided<<" -- "<<reason<<std::endl;
                 calc.reset();                 // run #1's objects die with it
                 qchem::report::Scope run2("responseRun");   // run #2's build and its adoption report one level in, under the hand-over
                 calc=AdoptOf(spec, path);     // run #2

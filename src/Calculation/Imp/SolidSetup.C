@@ -164,7 +164,6 @@ static void ResolveXCRoute(SolidSetup& s, const qcMesh::MeshParams& asked, const
         const std::string reason = !s.rastersResolved
             ? "xc.mesh states cellKind Becke and no recipe field: the raster pilot climbs the mesh from its entry until both axes meet eps, as it climbs an unstated one"
             : "xc.mesh states cellKind Becke and no recipe field, and no pilot measures this run (accuracy 0, or a stated calibration): the entry recipe is the mesh";
-        std::cout<<"[XC grid choice] policy SolidXCRoute: Becke stated; mesh sized by eps -- "<<decided<<std::endl;
         policy::Report("SolidXCRoute", decided, policy::Verdict::Choose, reason);
         return;
     }
@@ -184,7 +183,6 @@ static void ResolveXCRoute(SolidSetup& s, const qcMesh::MeshParams& asked, const
         const std::string reason ="xc.mesh is unstated and the orbital basis is home-cell-only (solid.images HomeCellOnly): the uniform XC raster "
                                   "is periodic and does not honour that model (the Si atom in a box: 151 uHa from Becke, which the finite molecule "
                                   "confirms; with Periodic images the routes agree to 0.4 uHa, 2026-11-28)";
-        std::cout<<"[XC grid choice] policy SolidXCRoute: "<<decided<<" -- "<<reason<<std::endl;
         policy::Report("SolidXCRoute", decided, policy::Verdict::Choose, reason);
         return;
     }
@@ -206,7 +204,6 @@ static void ResolveXCRoute(SolidSetup& s, const qcMesh::MeshParams& asked, const
                                   "and not yet a cost prediction (the XC rides the Hartree raster: measured faster on MnO 165 vs 893 s and the "
                                   "O2 box 65 vs 228 s, slower on NaF 123 vs 46 s, eps 1e-5, 2026-11-28; the point counts do not rank the routes: "
                                   +counts+"); if its XC term stays over eps with no uniform knob left, the pilot switches to the Becke mesh";
-        std::cout<<"[XC grid choice] policy SolidXCRoute: "<<decided<<" -- "<<reason<<std::endl;
         policy::Report("SolidXCRoute", decided, policy::Verdict::Choose, reason);
         return;
     }
@@ -326,7 +323,6 @@ Lattice_3D SnappedToSymmetry(const Lattice_3D& lat0, RunOptions& opts, bool basi
                                       {"cellSnapped",CellParameters(snap.cell)}};
     if (opts.snapToSymmetry && !basisBuilt)
     {
-        std::cout<<"[symmetry snap] "<<measured.str()<<std::endl;
         if (!exact)
         {
             // The snapped cell at full precision, as a deck states it (vectors_bohr: one lattice vector per row; fractional atoms).
@@ -347,7 +343,6 @@ Lattice_3D SnappedToSymmetry(const Lattice_3D& lat0, RunOptions& opts, bool basi
             const std::string reason=measured.str()+" -- this changes the model the deck states; tighten symmetryTol to keep the lower group, "
                                      "or state snapToSymmetry false";
             policy::Report("SymmetrySnap", decided, policy::Verdict::Warn, reason, std::nullopt, detail);
-            std::cout<<"[policy] WARNING "<<decided<<" -- "<<reason<<std::endl;
         }
         else
             policy::Report("SymmetrySnap", "snapped onto the detected group", policy::Verdict::Choose,
@@ -559,7 +554,6 @@ static void ReportKSampling(const Lattice_3D& lat)
     const std::string reason="a coarse mesh mis-samples the Brillouin zone: on NiO a Γ-only cell lost 3/4 of the Ni moment and 45 mHa/atom; "
                              "the run goes on as stated (ignore this for an isolated molecule in a box, whose bands are flat)";
     policy::Report("KSampling", decided, policy::Verdict::Warn, reason, std::nullopt, detail);
-    std::cout << "[policy] WARNING " << decided << " -- " << reason << std::endl;
 }
 
 // THE FIRST ITERATE'S LOWER BOUND (policy FirstIterateFloor; OpenWork "The periodic first-iterate refusal is a SCALE": it was ONE-SIDED).
@@ -663,7 +657,6 @@ std::shared_ptr<SolidSetup> SolidSetup::Decide(const Lattice_3D& lat, std::share
             const std::string decided="seed spins: the stated siteSpins ["+stated+" ] override the structure's flips ["+fromStructure+" ] at"+differs;
             const std::string reason="a stated magnetic ordering is the run's ONE source: the seed reads it, as the imposition does";
             policy::Report("SeedSpins", decided, policy::Verdict::Choose, reason);
-            std::cout << "[policy] " << decided << " -- " << reason << std::endl;
         }
     }
     // THE SEED: a stated one is honoured; Default takes THE Auto rule both setups share (qchem.SeedPolicy) -- a lattice seeds from the
@@ -697,7 +690,6 @@ std::shared_ptr<SolidSetup> SolidSetup::Decide(const Lattice_3D& lat, std::share
         const std::string reason="the ansatz is decided once from k and q: a response's dD at q != 0 couples k to k+q through a complex "
                                  "phase, and the response face is complex-only at q = 0 too (route B, per-object typing, is a hub change)";
         policy::Report("Ansatz", decided, policy::Verdict::Choose, reason);
-        std::cout << "[policy] " << decided << " -- " << reason << std::endl;
     }
     // THE MAGNETIC DECORATION (S3).  An imposition is only SHUBNIKOV if the factory is told which sites
     // carry which spin; without it an "imposed AFM" run star-averages under the SPATIAL group and the

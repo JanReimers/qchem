@@ -177,17 +177,6 @@ inline BasisSet::PhiRealization XCOrbitalTablesPolicy(XCOrbitalTables stated, co
     const PhiDecision dec=Decide(stated, f, budget.bytes, available.bytes);
     const PhiPrediction d=PredictDense(f), im=PredictImages(f);
     const double GB=1073741824.0;
-    const std::string both = f.imagesAvailable
-        ? std::format("dense: peak {:.2f} GB, average {:.2f} GB, wall x{:.2f}; images: peak {:.2f} GB, average {:.2f} GB (estimated from a 1-in-{} "
-                      "sample), wall x{:.2f}{}; {} complex + {} real block(s) on {} points; budget {:.2f} GB [{}]; {:.2f} GB available [{}]",
-                      d.peakBytes/GB, d.averageBytes/GB, d.wallRelative, im.peakBytes/GB, im.averageBytes/GB, f.sampleStride, im.wallRelative,
-                      ImagesWallClaimed(f) ? "" : std::format(" (no speed claim: the wall ratio was measured on >= {} complex blocks)",
-                                                               kPhiImagesWallRatioMinComplexBlocks),
-                      f.complexBlocks, f.realBlocks, f.points, budget.bytes/GB, budget.source, available.bytes/GB, available.source)
-        : std::format("dense: peak {:.2f} GB; budget {:.2f} GB [{}]; {:.2f} GB available [{}]", d.peakBytes/GB, budget.bytes/GB, budget.source,
-                      available.bytes/GB, available.source);
-    std::cout << "[policy] XC orbital tables (" << NameOf(stated) << "): " << NameOf(dec.realization) << " -- " << dec.why
-              << "  [" << both << "]" << std::endl;
     report::json detail={{"stated", NameOf(stated)}, {"autoPick", NameOf(dec.autoPick)},
                          {"densePeakBytes", d.peakBytes}, {"denseAverageBytes", d.averageBytes}, {"denseWallRelative", d.wallRelative},
                          {"imagesPeakBytes", im.peakBytes}, {"imagesAverageBytes", im.averageBytes}, {"imagesWallRelative", im.wallRelative},
@@ -206,7 +195,6 @@ inline BasisSet::PhiRealization XCOrbitalTablesPolicy(XCOrbitalTables stated, co
                what+" -- use fewer k-points, a coarser XC mesh, or a machine with more memory", Cost{.memoryBytes=chosenPeak}, detail);
         throw std::runtime_error("REFUSED ON RESOURCES: "+what);
     }
-    if (dec.warn) std::cout << "[policy] XC orbital tables WARNING: " << dec.why << std::endl;
     Report("XCOrbitalTables", std::string("the XC orbital tables are held as ")+NameOf(dec.realization),
            dec.warn ? Verdict::Warn : Verdict::Choose, dec.why, Cost{.memoryBytes=chosenPeak}, detail);
     return dec.realization;
@@ -236,8 +224,6 @@ inline BasisSet::PhiRealization GGAOrbitalTablesPolicy(const BasisSet::PhiFootpr
                what+" -- use fewer k-points or a coarser XC mesh", Cost{.memoryBytes=bytes}, detail);
         throw std::runtime_error("REFUSED ON RESOURCES: "+what);
     }
-    std::cout << "[policy] XC orbital tables WARNING (GGA): dense -- the shared-image realization has no gradient yet; Phi + grad Phi "
-              << std::format("{:.2f}", bytes/GB) << " GB predicted (4x the dense tables)" << std::endl;
     Report("XCOrbitalTables", "the XC orbital tables are held as dense (a GGA: Phi and its gradient)", Verdict::Warn,
            "the shared-image realization has no gradient tables yet (GGA stage 3), so a GGA takes the dense Phi with its three gradient "
            "tables beside it: 4x the dense count", Cost{.memoryBytes=bytes}, detail);
