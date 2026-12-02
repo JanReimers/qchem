@@ -76,6 +76,7 @@ std::shared_ptr<const AtomSetup> AtomSetup::Resolve(const Structure& atom, const
     // SAD reads the run's own atom: the GTH pseudo-atom at its Zion (the valence library), else all-electron.
     using ChargeDensity::SeedStrategy;
     if (o.seed==SeedStrategy::Default) o.seed=SeedStrategy::CoreGuess;
+    RefuseMatrixFreeSeedUnderDirac(*o.model, o.seed);   // policy DiracSeed: a stated SAD under DHF has no matrix-free bootstrap
     if (o.atom.pseudopotential) s->seedKey=ChargeDensity::SeedKey("LDA", {{s->Z, s->PseudoValence()}});
 
     // THE ACCELERATOR: the options' type (its one home, V-FACADE-PARITY P2; Auto = DIIS, Null refused), unless the atom block's json escape

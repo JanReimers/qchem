@@ -106,6 +106,17 @@ RunSeed ResolveRunSeed(ChargeDensity::SeedStrategy stated, const Structure& st, 
     return r;
 }
 
+void RefuseMatrixFreeSeedUnderDirac(Hamiltonian::Model model, ChargeDensity::SeedStrategy seed)
+{
+    using ChargeDensity::SeedStrategy;
+    const bool matrixFree = seed==SeedStrategy::SAD || seed==SeedStrategy::IonicSAD;
+    if (model==Hamiltonian::Model::DHF && matrixFree)
+        policy::Refuse("DiracSeed", std::string("a DHF run seeded from ")+(seed==SeedStrategy::SAD ? "SAD" : "IonicSAD"),
+                       "DHF's exact exchange needs the density MATRIX, and a matrix-free superposition seed is bootstrapped through a "
+                       "non-relativistic LDA sibling that a Dirac (large + small component) basis does not have -- To fix this, please "
+                       "state seed CoreGuess (the default for DHF) or Uniform");
+}
+
 SCFAccelerators::Type AcceleratorTypeByName(const std::string& name, const std::string& who)
 {
     using T=SCFAccelerators::Type;

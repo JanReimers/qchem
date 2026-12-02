@@ -77,6 +77,11 @@ struct RunSeed
 //! formal charges stated, does the library hold every species.  Files the AutoSeed row when the rule runs.
 RunSeed ResolveRunSeed(ChargeDensity::SeedStrategy stated, const Structure& st, const Pseudopotential::PseudopotentialSet* pp,
                               bool densityFock, const std::vector<int>& siteCharges = {}, const std::vector<int>& siteSpins = {});
+//! \brief POLICY DiracSeed (CleanCode D-DHF-SAD-ASSERT): a DHF run whose seed is MATRIX-FREE (SAD, IonicSAD) is REFUSED, naming the seed
+//! to state.  DHF's exact exchange needs the density MATRIX, so the SCF bootstraps a matrix-free seed through a NON-relativistic LDA
+//! sibling, and a Dirac (large + small component) basis has none.  Until 2026-12-02 an assert in the SCFIterator was the only guard,
+//! dead in Release.  Every setup calls it on its resolved seed (DE1, the one-electron Dirac model, reads no density: not refused).
+void RefuseMatrixFreeSeedUnderDirac(Hamiltonian::Model model, ChargeDensity::SeedStrategy seed);
 
 //=== THE ACCELERATOR ====================================================================================================================
 //! \brief The accelerator a run STATES BY NAME: DIIS | GDM | Ladder.  Any other name is REFUSED (row AcceleratorType), naming the three
