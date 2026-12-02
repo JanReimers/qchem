@@ -240,19 +240,24 @@ void RouteSolidGradient(const RunOptions& o, const qcMesh::MeshParams& xcMesh, b
     if (fit!=VxcFit::Delta)
         refuse("with a non-delta Vxc fit", "only the delta Vxc fit samples the density gradient on a Becke mesh (GGA stage 3) -- state the delta "
                "fit (the default)");
-    if (imposed)
-        refuse("with imposed symmetry", "the imposed fold star-averages rho over orbits, and the density gradient is a vector field the fold "
-               "would have to rotate -- no fold does that yet, so a GGA runs free: state imposeSymmetry false (the default)");
     if (o.scf.Mixer==M::Kerker || o.scf.KerkerG0>0.0)
         refuse("with Kerker mixing", "a Kerker-mixed density reaches XC as rho_mix + a cusp-deficit G-series, whose gradient no field gives "
                "yet -- state Pulay on D (the default: mixer Auto, KerkerG0 0)");
+    // ONE row names the route taken.  Imposed (lane S 2026-12-02): the fold rotates grad rho; forces, response and the raster/PW routes stay
+    // refused by name (MeshDerivativeGap, the response setup, the checks above).
+    const std::string route= imposed ? "the imposed Becke delta point route (grad rho star-averaged as a vector)"
+                                     : "the free Becke delta point route";
+    const std::string fold= !imposed ? "" :
+        "; the fold averages grad rho with rho over each orbit: each member's gradient rotated back by its op, the representative's projected "
+        "onto its stabiliser's invariant subspace (a Shubnikov flip signs grad m); the {v, w} gather needs no projection (Q is self-adjoint on "
+        "the invariant mesh), and the run reports how far w sits from it as health";
     if (choseBecke)
-        policy::Report("GGARoute", what+": chose the Becke delta point route (the XC mesh was not stated)", policy::Verdict::Choose,
-            "a GGA needs grad rho at the XC points and the raster route samples none yet (GGA stage 4), so the run takes the free Becke delta "
-            "route: grad rho through the delta basis's gradient 3-centre overlap, H = dE/dD by the {v, w} gather");
+        policy::Report("GGARoute", what+": chose "+route+" (the XC mesh was not stated)", policy::Verdict::Choose,
+            "a GGA needs grad rho at the XC points and the raster route samples none yet (GGA stage 4), so the run takes the Becke delta "
+            "route: grad rho through the delta basis's gradient 3-centre overlap, H = dE/dD by the {v, w} gather"+fold);
     else
-        policy::Report("GGARoute", what+": the free Becke delta point route samples grad rho (GGA stage 3)", policy::Verdict::Choose,
-            "grad rho through the delta basis's gradient 3-centre overlap over its dense Phi tables, H = dE/dD by the {v, w} gather");
+        policy::Report("GGARoute", what+": "+route+" samples grad rho (GGA stage 3)", policy::Verdict::Choose,
+            "grad rho through the delta basis's gradient 3-centre overlap over its dense Phi tables, H = dE/dD by the {v, w} gather"+fold);
 }
 
 std::pair<int,int> SpinChannelCounts(const RunOptions& o, int nel)

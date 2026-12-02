@@ -384,8 +384,9 @@ private:
 //! \brief THE SINGLES DENSITY-GRADIENT STRATEGY (GGA stages 2-3, the point route): \a Base (the Singles strategy of the lineage) plus
 //! \f$\nabla\rho_\sigma\f$ through \c DeltaGradientProjector and the \f$\{v,\mathbf{w}\}\f$ gather.  Always spin-resolved: \c Rho is the sum of the
 //! channels, so one serial-keyed cache answers every face (\c tDensityGradientSampler).
-//! REFUSES (throws) what it cannot sample exactly: a folded quadrature (constructor), and a density mixed as a field whose exact source is
-//! retained (\c GradRhoPol: the cusp-deficit correction is a G-series whose gradient no field gives yet).
+//! On a FOLDED quadrature \f$\nabla\rho_\sigma\f$ is star-averaged as a VECTOR beside \f$\rho_\sigma\f$ (\c qcMesh::FoldedMesh::SymmetrizeGradSpin).
+//! REFUSES (throws) what it cannot sample exactly: a fold built without its op rotations (constructor), and a density mixed as a field whose
+//! exact source is retained (\c GradRhoPol: the cusp-deficit correction is a G-series whose gradient no field gives yet).
 template <class T, class Base=tSinglesDensitySampler<T>> class tSinglesGradientSampler
     : public         Base
     , public virtual tDensityGradientSampler<T>
@@ -396,6 +397,8 @@ public:
     //! \f$\rho=\rho_\uparrow+\rho_\downarrow\f$ off the spin cache (never the base's scalar cache: see the class note).
     const rvec_t& Rho(const tChargeDensity<T>* cd) const override;
     const rvec3vec_t& GradRhoPol(const tChargeDensity<T>* cd, const Spin& s) const override;
+    std::optional<double> AdjointGroupResidual(const rvec3vec_t& wUp, const rvec3vec_t& wDn) const override
+        {return this->itsQuad.VectorGroupResidual(wUp, wDn);}
     hmat_t<T> Matrix(const tobs_t<T>* bs, const rvec_t& v, const rvec3vec_t& w) const override;
     //! The GGA force's orbital side: the LDA pullback's route (\c PointSetOf) with the gradient adjoints beside the weights.
     bool CanPullbackMatrixGGA(const tobs_t<T>* bs) const override;

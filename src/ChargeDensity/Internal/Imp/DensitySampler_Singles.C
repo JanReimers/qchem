@@ -813,9 +813,9 @@ template <class T, class Base> tSinglesGradientSampler<T,Base>::tSinglesGradient
     : Base(fit, quad)
     , itsGrad(fit, *quad.GetMesh())
 {
-    if (this->itsQuad.HasFold())
+    if (!this->itsQuad.CanSymmetrizeVectors())
         throw std::invalid_argument("tSinglesGradientSampler: a FOLDED quadrature star-averages rho over orbits, and the density gradient "
-                                    "is a vector field the fold would have to rotate -- no fold does that yet, so a GGA runs free");
+                                    "is a vector field the fold must rotate -- this fold's builder supplied no op rotations to do it with");
 }
 
 template <class T, class Base> rvec3vec_t tSinglesGradientSampler<T,Base>::Unpack(const rvec_t& c) const
@@ -871,6 +871,9 @@ template <class T, class Base> const rvec3vec_t& tSinglesGradientSampler<T,Base>
             for (auto& d : itsGradUp) d*=0.5;
             itsGradDn=itsGradUp;
         }
+        // THE VECTOR STAR AVERAGE beside RhoPol's scalar one, over the same fold in the same refresh (a no-op on a free run): grad rho even,
+        // grad m odd under a magnetic fold, each channel under a grey one.
+        this->itsQuad.SymmetrizeGradSpin(itsGradUp, itsGradDn);
         itsGradVersion=cd->Version();
     }
     return s==Spin::Up ? itsGradUp : itsGradDn;
