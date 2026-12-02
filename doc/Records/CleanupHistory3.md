@@ -732,3 +732,23 @@ The row as it stood at the retire step:
 installs, the last readers the `RunPolicy` unit tests (now on a local value) and `GPW_Na2Box`'s Becke-veto skip (removed: the test states
 its own options).  `RunPolicyLeak` stays as the gate.  0 new mutable statics.  Record: `doc/Records/RunPolicyOnTheRun.md` §3 step 5.
 
+
+**DECK-PATHS ✅ (2026-11-28, `785444ffc`; row closed 2026-12-01 by lane G).**  The 11 campaign decks that named
+`/home/janr/Code/qchem6/BasisSetData/...` or a per-user states directory state the shipped basis and their saved states by bare names: a
+relative `basis.file` resolves beside the deck, then from the repo root; a bare `state.save` / `state.restartFrom` name is
+`<outDir>/states/<name>.h5`.  `LoadDeck` refuses an absolute `basis.file` / `state.save` / `state.restartFrom` into the repo or any checkout's
+`BasisSetData/`, naming the portable spelling.  Checked 2026-12-01 on main fcadaca8a: no shipped deck holds `/home/janr`, and
+`Deck.KeysStartingWithAnUnderscoreAreCommentsAndShippedDecksLoad` / `Deck.EveryShippedDeckVets` pass.  The row had stayed open after the fix.
+
+Original row: | **11 shipped decks hard-code `/home/janr/...` paths** (lane G 2026-11-27, found by the toolchain container) | On any box but janr2, `Deck.KeysStartingWithAnUnderscoreAreCommentsAndShippedDecksLoad` and `Deck.EveryShippedDeckVets` fail.  5 × `basis.file` under `/home/janr/Code/qchem6/BasisSetData/` (files the repo ships) and 11 × `state.restartFrom` under `/home/janr/Code/qchem6-runs/<Material>/states/`.  Decks: `decks/campaigns/CrossCode/{fes2_Fe3d_G,srvo3_V3d_G,tio2_Ti3d_G,tio2_Ti3d_G_ortho}`, `decks/campaigns/NiO/{nio_complex_restart,nio_free_frozen_chi_fd_v2,nio_free_frozen_chi_rescaled,nio_free_frozen_chi_wfix,nio_q0_frozen_chi_fd,nio_q0_step3_newroute}`, `decks/campaigns/TiO2/tio2_k222_q222_littleGroupGate` | basis files: repo-relative (resolved against the repo's `BasisSetData`); states: a run-data root the deck names symbolically (e.g. `${runs}/…`, resolved from one setting), or vendor the state into `decks/states/`; then the two Deck tests pass in the container · lane G, `laneG-queue.md` |
+
+**CONSOLE-LOCALE ✅ (2026-12-01, lane G).**  Not the report renderer (it counts bytes, which no locale changes) but the two eigenvalue tables
+in `src/WaveFunction/Internal/Imp/CompositeWF.C`: they turn on tabulate's multibyte width, which measures each cell with `wcswidth` under
+`std::locale(cell.locale())`, and the locale was unstated -- `""`, the environment's.  Under `LC_ALL=C` the Greek / arrow headers (`ϵ↑ (au)`,
+`Occ/Degen ↑`) measured one width when the columns were sized and another when they were printed; the centre padding underflowed and the
+table printed spaces without end (`SCFTrace.MolecularConsoleIsTheGoldenTrace` grew to 6 GB in 10 min before it was killed: a hang, not the
+byte mismatch the row described).  Fix: the tables state `C.UTF-8` (`kTableLocale`, built into glibc >= 2.35).  The golden traces pass
+under `en_US.UTF-8`, `C.UTF-8`, `C` and `POSIX`, bytes unchanged; ctest `SCFTrace.GoldenTracesUnderThePOSIXLocale` runs them with
+`LC_ALL=C` and a 300 s timeout.  The renderer's byte counting and tabulate's global-locale swap went to a new row.
+
+Original row: | **Console bytes depend on the locale** (lane G 2026-11-27, container run) | Under the POSIX locale `tabulate` sizes a column by the locale's character width, so the console differs from a UTF-8 locale and `SCFTrace.MolecularConsoleIsByteIdentical` fails; the container now sets `LANG=C.UTF-8`.  A user's terminal (or a GUI back end on another box) can therefore get a misaligned report | make the console renderer's width independent of the locale (count code points, or force UTF-8 width), then the byte test passes under `LANG=C` · `src/Common/Reporting.C` console renderer |
