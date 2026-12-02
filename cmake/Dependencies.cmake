@@ -21,6 +21,7 @@
 #   QCHEM_GTEST_INCLUDE     googletest include; targets gtest / gtest_main (built here: a PIN, never the distro's -- ruling 2)
 #   QCHEM_LIBXC_BUILD       libxc's BUILD dir (its generated headers); target xc
 #   QCHEM_LIBCINT_SOURCE / QCHEM_LIBCINT_BUILD   libcint source and build dirs (include/ in each); target cint
+#   target dftd3            simple-dftd3's shared library with its C header (dftd3.h); QCHEM_DFTD3_CLI its own CLI, s-dftd3
 include(FetchContent)
 
 set(QCHEM_DEPS_PREFIX "$ENV{HOME}/Code/deps" CACHE PATH "the shared dependency prefix (scripts/deps-install); a pin missing from it is fetched")
@@ -40,17 +41,26 @@ set(QCHEM_PINS
     "googletest|https://github.com/google/googletest|175c1b55cfb3dbed519b94a370c083aac605009f"
     "libxc|https://github.com/JanReimers/libxc|d00e5d0e2696cb15d7fcf6cf01dc447334cc70e2"
     "libcint|https://github.com/sunqm/libcint|c72d30662ba08048940c9000cc352a220c867712"
+    "mctc-lib|https://github.com/grimme-lab/mctc-lib|aec7f40ccf1b0dceb9156ae6dc6667fd61206916"
+    "toml-f|https://github.com/toml-f/toml-f|51a26158c6d52bbc59cb482bdd13f00d7fd032a3"
+    "s-dftd3|https://github.com/dftd3/simple-dftd3|84cb7cddd8d6669c4ecd59b06d53e0d373656239"
 )
 
 #! Declare every pin.  HEADER_ONLY ones are populated without add_subdirectory (SOURCE_SUBDIR points nowhere): their own
 #! CMakeLists (tests, install rules, options) are not ours to configure.
 set(_qchemHeaderOnly blaze json BSplinebasis tabulate pocketfft)
+#! PREFIX-ONLY pins: the Fortran library simple-dftd3 and the two pins its build reads.  This project enables no Fortran, so they are
+#! never fetched or built here: scripts/deps-install builds them into the prefix, and configure STOPS below when they are not there.
+set(_qchemPrefixOnly mctc-lib toml-f s-dftd3)
 foreach(row IN LISTS QCHEM_PINS)
     string(REPLACE "|" ";" pin "${row}")   # one row: name | repository | commit
     list(GET pin 0 name)
     list(GET pin 1 repo)
     list(GET pin 2 commit)
     set(QCHEM_PIN_${name} ${commit})
+    if(name IN_LIST _qchemPrefixOnly)
+        continue()
+    endif()
     # A prefix SOURCE stands in for the download (CMake's own override), unless the caller already points this pin elsewhere.
     string(TOUPPER "${name}" _NAME)
     set(_inPrefix "${QCHEM_DEPS_PREFIX}/src/${name}-${commit}")
@@ -123,6 +133,54 @@ else()
     endif()
     set(QCHEM_LIBCINT_BUILD  ${FETCHCONTENT_BASE_DIR}/libcint-build)
 endif()
+
+# SIMPLE-DFTD3 IS REQUIRED (user ruling 2026-12-02 on the OpenWork §2 D3 row: "Yes we should try both.  I suggest we start by
+# linking simple-dftd3 and then decide about re-implementing ourselves later.").  Grimme's D3 dispersion (dftd3/simple-dftd3,
+# LGPL-3.0-or-later: linked as the SHARED library, unmodified, so the licence asks only that it stays replaceable; its library
+# dependency mctc-lib is Apache-2.0; toml-f, Apache-2.0 OR MIT, serves only its CLI).  It is Fortran, built into the prefix by
+# scripts/deps-install (gfortran, OpenMP off: that script's header says why) under a key naming its own commit AND the commits of
+# the two pins its build read.  Configure STOPS when no such key is there, the way it does for Enzyme, and the smoke below must pass.
+string(SUBSTRING "${QCHEM_PIN_mctc-lib}" 0 12 _d3Mctc)
+string(SUBSTRING "${QCHEM_PIN_toml-f}" 0 12 _d3Toml)
+set(_d3Key "s-dftd3-${QCHEM_PIN_s-dftd3}-mctc-lib-${_d3Mctc}-toml-f-${_d3Toml}-${QCHEM_DEPS_FLAVOR}")
+file(GLOB _d3Builds LIST_DIRECTORIES true "${QCHEM_DEPS_PREFIX}/*/${_d3Key}/build")
+list(SORT _d3Builds)   # several Fortran compilers' keys may coexist: the first, by name, deterministically
+set(_d3Include "${QCHEM_DEPS_PREFIX}/src/s-dftd3-${QCHEM_PIN_s-dftd3}/include")
+if(NOT _d3Builds OR NOT EXISTS "${_d3Include}/dftd3.h")
+    message(FATAL_ERROR "simple-dftd3 is REQUIRED (user ruling 2026-12-02, OpenWork §2 D3 row) and was not found in the shared prefix "
+        "${QCHEM_DEPS_PREFIX}:\n  want <prefix>/<fortran compiler>/${_d3Key}/build/libs-dftd3.so and ${_d3Include}/dftd3.h\n"
+        "-- To fix this, please run scripts/deps-install (it builds it with gfortran; --fc names another Fortran compiler), "
+        "or state -DQCHEM_DEPS_PREFIX=<a prefix that holds it>.")
+endif()
+list(GET _d3Builds 0 QCHEM_DFTD3_BUILD)
+set(QCHEM_DFTD3_CLI "${QCHEM_DFTD3_BUILD}/app/s-dftd3")
+add_library(dftd3 SHARED IMPORTED GLOBAL)
+set_target_properties(dftd3 PROPERTIES IMPORTED_LOCATION "${QCHEM_DFTD3_BUILD}/libs-dftd3.so" INTERFACE_INCLUDE_DIRECTORIES "${_d3Include}")
+# The smoke: the library loads under this toolchain, answers the pin's version, and gives a PBE D3(BJ) energy (cmake/Dftd3Smoke.cpp).
+set(_d3Rpath "-Wl,-rpath,${QCHEM_DFTD3_BUILD}")
+foreach(_d IN LISTS CMAKE_BUILD_RPATH)
+    list(APPEND _d3Rpath "-Wl,-rpath,${_d}")
+endforeach()
+try_run(_d3Run _d3Compile
+        SOURCES "${PROJECT_SOURCE_DIR}/cmake/Dftd3Smoke.cpp"
+        CMAKE_FLAGS "-DINCLUDE_DIRECTORIES=${_d3Include};${QCHEM_JSON_INCLUDE}"
+        LINK_LIBRARIES "${QCHEM_DFTD3_BUILD}/libs-dftd3.so"
+        LINK_OPTIONS ${_d3Rpath}
+        CXX_STANDARD 23
+        COMPILE_OUTPUT_VARIABLE _d3CompileOut RUN_OUTPUT_VARIABLE _d3RunOut)
+file(READ "${QCHEM_DEPS_PREFIX}/src/s-dftd3-${QCHEM_PIN_s-dftd3}/fpm.toml" _d3Fpm)
+string(REGEX MATCH "version = \"([0-9]+)\\.([0-9]+)\\.([0-9]+)\"" _d3Ver "${_d3Fpm}")
+set(_d3VersionText "${CMAKE_MATCH_1}.${CMAKE_MATCH_2}.${CMAKE_MATCH_3}")
+math(EXPR _d3WantVersion "${CMAKE_MATCH_1}*10000 + ${CMAKE_MATCH_2}*100 + ${CMAKE_MATCH_3}")
+string(REGEX MATCH "^[0-9]+" _d3GotVersion "${_d3RunOut}")
+if(NOT _d3Compile OR NOT _d3Run EQUAL 0 OR NOT _d3GotVersion EQUAL _d3WantVersion)
+    message(FATAL_ERROR "simple-dftd3 at ${QCHEM_DFTD3_BUILD} fails its smoke test: version '${_d3GotVersion}' (want ${_d3WantVersion}, "
+        "the pin's), output '${_d3RunOut}'.\n${_d3CompileOut}\n-- To fix this, please rebuild it with scripts/deps-install.")
+endif()
+string(REGEX REPLACE "^[0-9]+ +" "" _d3Energy "${_d3RunOut}")
+string(STRIP "${_d3Energy}" _d3Energy)
+message(STATUS "simple-dftd3: v${_d3VersionText} (pin ${QCHEM_PIN_s-dftd3}), ${QCHEM_DFTD3_BUILD}; "
+               "smoke PBE D3(BJ) E(CoO2) = ${_d3Energy} Ha")
 
 #! The C libraries the project builds and links (libxc, libcint), made available where the root CMakeLists asks -- AFTER its
 #! own targets, with BUILD_TESTING off (their tests are not ours), exactly as the retired add_subdirectory(submodules/...) did.
