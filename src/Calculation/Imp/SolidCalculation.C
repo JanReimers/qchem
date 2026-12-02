@@ -551,6 +551,12 @@ void SolidCalculation::BuildFirstStage(std::shared_ptr<const SolidSetup> setup, 
     // POLICY RunRasterMemory: the run's own rasters, before the Hamiltonian is built (Prepare answers the throw with a BuildRefusal).
     if (auto r=AdmitRunRasters(SizesOf(itsImp->ladder), /*beforeTheLadder*/false))
         throw policy::Refused("RunRasterMemory", "REFUSED ON RESOURCES: "+r->Summary());
+    // POLICY AuditReferenceMemory, THE PILOT'S PREFLIGHT, before the Hamiltonian (controller ruling 2026-12-02, option A): the pilot's two
+    // references are sized from the ladder and the blocks BuildPoint made, so a pilot that cannot fit is a Prepare BuildRefusal, like the
+    // run's own rasters, not an SCF that fails at iteration 0.  RunStage keeps the check for the doors that build without Prepare.
+    itsImp->pilotPreflightDone=true;
+    if (auto r=PilotPreflight())
+        throw policy::Refused("AuditReferenceMemory", "REFUSED ON RESOURCES: "+r->Summary());
     BuildRun(nullptr, params, accel, recipe, /*restored*/false, /*exactResume*/false);
 }
 
@@ -1455,7 +1461,8 @@ bool SolidCalculation::RunStage(const SCFParams& params)
 {
     assert(itsImp->scf);
     // THE AUDIT RSS POLICY, BEFORE THE FIRST SCF (OpenWork (e), ruled 2026-11-07): a run that will pilot builds two references at its
-    // converged D.  Their sizes are known now, so a pilot that cannot fit is refused before any iteration is spent on it.
+    // converged D.  Their sizes are known now, so a pilot that cannot fit is refused before any iteration is spent on it.  Prepare ran it
+    // already (BuildFirstStage: a BuildRefusal); this is the check for the doors that build without Prepare (a restart, a geometry point).
     if (!itsImp->pilotPreflightDone)
     {
         itsImp->pilotPreflightDone=true;

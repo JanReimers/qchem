@@ -316,26 +316,23 @@ double RunEstimate(bool pilot, const std::string& label)
 double RoomBetweenRunAndReferences(double runEstimate) {return 1.05*kAuditFootprintCalibration.bandLow*runEstimate;}
 } // namespace
 
-//! A pilot that cannot fit is refused BEFORE the first SCF: no iteration is spent, the failure carries the numbers and the escape, and
-//! the run report holds a `resource` policy row with the byte count, the calibration, the band and the room (both figures, their sources).
-TEST(AuditFootprint, APilotThatCannotFitIsRefusedBeforeTheFirstSCF)
+//! A pilot that cannot fit is refused AT PREPARE (controller ruling 2026-12-02, option A): its two references are sized from the ladder
+//! and the blocks before the Hamiltonian is built, so it is a BuildRefusal like the run's own rasters -- no Hamiltonian, no SCF.  The
+//! reason carries the numbers and the escape, and the run report holds a `resource` policy row with the byte count, the calibration, the
+//! band and the room (both figures, their sources).
+TEST(AuditFootprint, APilotThatCannotFitIsRefusedAtPrepare)
 {
     const double room=RoomBetweenRunAndReferences(RunEstimate(/*pilot*/true, "audit memory preflight sizing"));
     ASSERT_GT(room, 0.0);
     {
         const MockTree t=ScopeWithRoom(room);
         report::Run run("audit memory preflight");
-        auto c=SolidCalculation::Prepare(SiGamma(/*pilot*/true, Tight(), t.src)).TakeValue(); (void)c->Converge();
-        const auto R=c->Result();
-        ASSERT_FALSE(R);
-        const SCFFailure& f=R.Error();
-        EXPECT_EQ(f.why, SCFFailure::Why::ResourceRefused);
-        EXPECT_EQ(f.iterations, 0u) << "refused before any iteration";
-        ASSERT_TRUE(f.resource);
-        EXPECT_EQ(f.resource->when, "before the first SCF");
-        EXPECT_GT(f.resource->footprint.Low(), f.resource->room.Fixed()) << "refused on the fixed room";
-        EXPECT_NE(f.resource->escape.find("accuracy 0"), std::string::npos) << "the refusal names the escape: " << f.resource->escape;
-        EXPECT_FALSE(c->PilotCost().settled);
+        const auto P=SolidCalculation::Prepare(SiGamma(/*pilot*/true, Tight(), t.src));
+        ASSERT_FALSE(P) << "the pilot's first reference does not fit: refused before the Hamiltonian";
+        EXPECT_EQ(P.Error().policy, "AuditReferenceMemory");
+        EXPECT_NE(P.Error().reason.find("REFUSED ON RESOURCES"), std::string::npos) << P.Error().reason;
+        EXPECT_NE(P.Error().reason.find("before the first SCF"), std::string::npos) << P.Error().reason;
+        EXPECT_NE(P.Error().reason.find("accuracy 0"), std::string::npos) << "the refusal names the escape: " << P.Error().reason;
     }
     const auto* run=FiledRun("audit memory preflight@");
     ASSERT_NE(run, nullptr);
@@ -345,6 +342,7 @@ TEST(AuditFootprint, APilotThatCannotFitIsRefusedBeforeTheFirstSCF)
     ASSERT_EQ(rows.size(), 1u) << "the first reference refused; the second is never judged";
     const auto& r=rows.front();
     EXPECT_EQ(r["verdict"], "resource");
+    EXPECT_GT(r["detail"]["lowBytes"].get<double>(), r["detail"]["fixedRoomBytes"].get<double>()) << "refused on the fixed room";
     for (const char* k : {"byteCount", "calibration", "band", "estimateBytes", "fixedRoomBytes", "limitSource", "ownBytes", "ownSource", "liveBytes",
                          "liveSource"})
         EXPECT_TRUE(r["detail"].contains(k)) << k << " missing from " << r.dump(1);
