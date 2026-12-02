@@ -79,6 +79,10 @@ public:
     virtual const InstanceToken& ImageSource() const = 0;
     //! The image values of my functions on \a pts (computes: \c Make).  THROWS when \c CanMakePointImages is false.
     virtual PointImages MakePointImages(const rvec3vec_t& pts) const = 0;
+    //! The image values of my functions' GRADIENT on \a pts, one record per Cartesian direction, on the same images and screens as
+    //! \c MakePointImages (computes: \c Make; the GGA \f$\nabla\Phi\f$ shared across k, lane S 2026-12-01).  THROWS when
+    //! \c CanMakePointImages is false.  \c ImagePhases of any one of them is my phases for all three.
+    virtual std::array<PointImages,3> MakePointGradientImages(const rvec3vec_t& pts) const = 0;
     //! My Bloch phase at each of \a images' offsets (my k).
     virtual cvec_t ImagePhases(const PointImages& images) const = 0;
 };

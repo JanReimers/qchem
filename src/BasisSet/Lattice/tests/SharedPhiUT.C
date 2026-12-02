@@ -188,3 +188,106 @@ void ContractionsAgree(bool spherical)
 
 TEST(SharedPhi, DeltaFitContractionsAgreeOnBothRealizations_Cartesian) {ContractionsAgree(false);}
 TEST(SharedPhi, DeltaFitContractionsAgreeOnBothRealizations_Spherical) {ContractionsAgree(true);}
+
+// THE GRADIENT (lane S 2026-12-01, OpenWork §4 "GGA XC-mesh cost" item 3): a GGA's ∂Φ shares the realization of its Φ.
+//   3. THE GRADIENT RECORDS ARE THE TABLES: each direction's record phased at a block's k equals that block's point-set gradient
+//      (VectorFunction::Gradients, the dense build) BIT FOR BIT, at two general k from ONE set of records, at a TRIM k, and through the
+//      spherical view.
+//   4. THE GRADIENT CONTRACTIONS AGREE ON BOTH REALIZATIONS: the gradient tensor's forward (∇ρ) and adjoint (the w half of H) on two
+//      complex blocks and a real TRIM block, and the response's transition gradient pair (bra at k1, ket at k2), to roundoff.
+namespace
+{
+void GradientRecordIsTheTable(bool spherical)
+{
+    const UnitCell cell=MnOCell();
+    const auto mol=Mol(cell, spherical);
+    auto cache=std::make_shared<BasisCache>();
+    const tGPW_IBS<dcmplx> k1(cache, cell, MakeMeshMaker(cell), ivec3_t(4,4,4), ivec3_t(1,0,0), mol, 0.0);
+    const tGPW_IBS<dcmplx> k2(cache, cell, MakeMeshMaker(cell), ivec3_t(4,4,4), ivec3_t(1,2,3), mol, 0.0);
+    const tGPW_IBS<double> kr(cache, cell, MakeMeshMaker(cell), ivec3_t(4,4,4), ivec3_t(2,0,0), mol, 0.0);
+    const BlochImageSource& s1=k1;
+    const BlochImageSource& s2=k2;
+    const BlochImageSource& sr=kr;
+    const rvec3vec_t pts=SomePoints(cell);
+    const std::array<PointImages,3> im=s1.MakePointGradientImages(pts);   // ONE set of records ...
+    const auto g1=k1.Gradients(pts), g2=k2.Gradients(pts);
+    const auto gr=kr.Gradients(pts);
+    double imMax=0.0;
+    for (size_t a=0;a<3;a++)
+    {
+        ASSERT_EQ(im[a].NumPoints(), pts.size());
+        ASSERT_EQ(im[a].NumFunctions(), k1.GetNumFunctions());
+        for (size_t i=0;i<g1[a].rows();i++) for (size_t j=0;j<g1[a].columns();j++) imMax=std::max(imMax, std::abs(std::imag(g1[a](i,j))));
+        EXPECT_EQ(CountDiff(im[a].Bloch(s1.ImagePhases(im[a]), 0, pts.size()), g1[a]), 0u) << "direction " << a << ": the records at k1";
+        EXPECT_EQ(CountDiff(im[a].Bloch(s2.ImagePhases(im[a]), 0, pts.size()), g2[a]), 0u) << "direction " << a << ": the SAME records at k2";
+        EXPECT_EQ(CountDiff(RealPart(im[a].Bloch(sr.ImagePhases(im[a]), 0, pts.size())), gr[a]), 0u) << "direction " << a << ": at a TRIM k";
+    }
+    ASSERT_GT(imMax, 1e-3) << "the gate must run on complex VALUES (a non-TRIM k)";
+}
+
+void GradientContractionsAgree(bool spherical)
+{
+    const UnitCell cell=MnOCell();
+    const auto mol=Mol(cell, spherical);
+    auto cache=std::make_shared<BasisCache>();
+    const tGPW_IBS<dcmplx> k1(cache, cell, MakeMeshMaker(cell), ivec3_t(4,4,4), ivec3_t(1,0,0), mol, 0.0);
+    const tGPW_IBS<dcmplx> k2(cache, cell, MakeMeshMaker(cell), ivec3_t(4,4,4), ivec3_t(1,2,3), mol, 0.0);
+    const tGPW_IBS<double> kr(cache, cell, MakeMeshMaker(cell), ivec3_t(4,4,4), ivec3_t(2,0,0), mol, 0.0);
+    const FitQuadrature q=MakeMeshMaker(cell)->Make(qcMesh::MeshParams{.nUniform=14, .cellKind=qcMesh::UnitCellKind::Uniform}, qcMesh::NoSymmetry());
+    const auto sym=Symmetry::BlochFactory(ivec3_t(1,1,1), ivec3_t(0,0,0));
+    auto sourceOf=[](const IrrepBasisSet_IDs& b){return dynamic_cast<const BlochImageSource*>(&b);};
+    DeltaFit_IBS<dcmplx> dense (std::make_shared<BasisCache>(), q, sym, {}, sourceOf);
+    DeltaFit_IBS<dcmplx> images(std::make_shared<BasisCache>(), q, sym, {}, sourceOf);
+    const std::vector<const Orbital_1E_IBS<dcmplx>*> cb{&k1, &k2};
+    const std::vector<const Orbital_1E_IBS<double>*> rb{&kr};
+    ASSERT_EQ(dense.ChoosePhiRealization(cb, rb, [](const PhiFootprint&){return PhiRealization::Dense;}), PhiRealization::Dense);
+    ASSERT_EQ(images.ChoosePhiRealization(cb, rb, [](const PhiFootprint&){return PhiRealization::Images;}), PhiRealization::Images);
+    const size_t n=k1.GetNumFunctions(), npts=q.size();
+    ASSERT_GT(npts, 2*size_t(1024)) << "several row batches: the batched route must cross a batch boundary";
+    chmat_t D(n);
+    for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++) D(i,j)=dcmplx(0.3/(1.0+i+j), i==j ? 0.0 : 0.05*std::sin(double(i)-2.0*j));
+    rvec_t c(3*npts);
+    for (size_t a=0;a<3*npts;a++) c[a]=std::sin(0.013*double(a))+0.2;
+    auto rel=[](const auto& a, const auto& b)
+    {
+        double d=0, s=0;
+        for (size_t i=0;i<a.size();i++) {d=std::max(d, std::abs(a[i]-b[i])); s=std::max(s, std::abs(b[i]));}
+        return d/std::max(s, 1e-300);
+    };
+    auto relM=[](const auto& A, const auto& B)
+    {
+        double d=0, s=0;
+        for (size_t i=0;i<A.rows();i++) for (size_t j=0;j<A.columns();j++) {d=std::max(d, std::abs(A(i,j)-B(i,j))); s=std::max(s, std::abs(B(i,j)));}
+        return d/std::max(s, 1e-300);
+    };
+    for (const tGPW_IBS<dcmplx>* k : {&k1, &k2})
+    {
+        const PairProjection<dcmplx>& Gd=dense .GradOverlap3C(*k);
+        const PairProjection<dcmplx>& Gi=images.GradOverlap3C(*k);
+        EXPECT_LT(rel(Gi.applyRaw(D), Gd.applyRaw(D)), 1e-13) << "grad rho";
+        EXPECT_LT(relM(mat_t<dcmplx>(Gi.applyRawAdjoint(c)), mat_t<dcmplx>(Gd.applyRawAdjoint(c))), 1e-13) << "the gradient half of H";
+    }
+    {
+        const Integrals_GradOverlap3C<double,dcmplx>& fd=dense;
+        const Integrals_GradOverlap3C<double,dcmplx>& fi=images;
+        hmat_t<double> Dr(n);
+        for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++) Dr(i,j)=0.3/(1.0+i+j);
+        EXPECT_LT(rel(fi.GradOverlap3C(kr).applyRaw(Dr), fd.GradOverlap3C(kr).applyRaw(Dr)), 1e-13) << "grad rho, real TRIM block";
+        EXPECT_LT(relM(mat_t<double>(fi.GradOverlap3C(kr).applyRawAdjoint(c)), mat_t<double>(fd.GradOverlap3C(kr).applyRawAdjoint(c))), 1e-13)
+            << "the gradient half of H, real TRIM block";
+    }
+    {   // the response's transition gradient pair, bra k1 -> ket k2
+        mat_t<dcmplx> dD(n, n);
+        for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++) dD(i,j)=dcmplx(std::cos(0.3*i+0.7*j), std::sin(0.5*i-0.2*j))/double(1+i+j);
+        cvec_t W(3*npts);
+        for (size_t a=0;a<3*npts;a++) W[a]=dcmplx(std::sin(0.011*double(a)), std::cos(0.007*double(a)));
+        EXPECT_LT(rel(images.TransitionGradForward(k1, k2, dD), dense.TransitionGradForward(k1, k2, dD)), 1e-13) << "transition grad forward";
+        EXPECT_LT(relM(images.TransitionGradAdjoint(k1, k2, W), dense.TransitionGradAdjoint(k1, k2, W)), 1e-13) << "transition grad adjoint";
+    }
+}
+} // namespace
+
+TEST(SharedPhi, GradientImageRecordsAreTheBlochTablesBitForBit_Cartesian) {GradientRecordIsTheTable(false);}
+TEST(SharedPhi, GradientImageRecordsAreTheBlochTablesBitForBit_Spherical) {GradientRecordIsTheTable(true);}
+TEST(SharedPhi, DeltaFitGradientContractionsAgreeOnBothRealizations_Cartesian) {GradientContractionsAgree(false);}
+TEST(SharedPhi, DeltaFitGradientContractionsAgreeOnBothRealizations_Spherical) {GradientContractionsAgree(true);}

@@ -120,6 +120,8 @@ public:
                                         std::array<mat_t<dcmplx>,3>& G) const override;
     //! The same image terms, k-independent and sparse (\c LatticeCollocation::MakePointImages).
     virtual ::qchem::BasisSet::PointImages MakePointImages(const rvec3vec_t& pts, const UnitCell& A) const override;
+    //! Their gradient's image terms, one record per direction (\c LatticeCollocation::MakePointGradientImages).
+    virtual std::array<::qchem::BasisSet::PointImages,3> MakePointGradientImages(const rvec3vec_t& pts, const UnitCell& A) const override;
     //! Its derivative (LatticeCollocation's doc): the same images and reach screens, the jets from the radials' Enzyme gradient.
     virtual PointPullback BlochPointPullback(const rvec3vec_t& pts, const rvec_t& c, const chmat_t& D, const cellphase_t& phase,
                                              const UnitCell& A, const Structure* st) const override;

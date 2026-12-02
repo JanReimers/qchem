@@ -812,7 +812,7 @@ void SolidCalculation::BuildRun(std::unique_ptr<qchem::ChargeDensity::cChargeDen
         qchem::Hamiltonian::XCRoute route(opts.vxcFit, opts.xcRho);
         route.xcSource=itsImp->setup->policy.XCSource();   // policy.xcFromDM and its controls, as the setup resolved them
         const bool gga=qchem::Hamiltonian::IsDFT(*opts.model) && qchem::Hamiltonian::ConsumesDensityGradient(qchem::Hamiltonian::ModelToXC(*opts.model));
-        route.phiTables= gga ? qchem::policy::MakeGGAOrbitalTablesChooser()   // the image tables have no gradient yet (GGA stage 3)
+        route.phiTables= gga ? qchem::policy::MakeGGAOrbitalTablesChooser(opts.solid.xcOrbitalTables)   // Phi + its gradient: 4x the footprint
                              : qchem::policy::MakeXCOrbitalTablesChooser(opts.solid.xcOrbitalTables);
         // THE XC QUADRATURE, built here (not inside the factory) so the fixed-D references at this geometry and XC mesh share it.
         itsImp->xcQuadrature=qchem::Hamiltonian::MakeXCQuadrature(xc, route, qchem::Hamiltonian::ModelToXC(*opts.model), *itsImp->meshMaker,

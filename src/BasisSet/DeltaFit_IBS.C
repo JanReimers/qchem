@@ -71,8 +71,8 @@ private:
 
 //! \brief THE GRADIENT 3-CENTRE OVERLAP FACES (GGA stages 2-3): \f$\nabla(\overline{\chi_i}\chi_j)(r_g)\f$ (\c Integrals_GradOverlap3C), which a
 //! GGA's \f$\nabla\rho\f$ and its gradient term of H go through, for every block scalar a fit axis serves: the real (molecular) axis its real
-//! blocks; the complex (Bloch) axis its Bloch blocks AND its real TRIM blocks (3c-3).  Built on the DENSE Φ table only: the shared-Φ images
-//! realization has no gradient yet, and the policy layer chooses the dense tables for a GGA.  CRTP: the bodies are the δ basis's own.
+//! blocks; the complex (Bloch) axis its Bloch blocks AND its real TRIM blocks (3c-3).  On either realization of the Φ table, the ∂Φ
+//! taking the same one (the shared gradient images since lane S 2026-12-01).  CRTP: the bodies are the δ basis's own.
 template <class Self, class T> class DeltaGradFaces;
 template <class Self> class DeltaGradFaces<Self,double>
     : public virtual Integrals_GradOverlap3C<double,double>
@@ -252,7 +252,7 @@ private:
                                        const mat_t<dcmplx>& dD) const;
     mat_t<dcmplx> TransitionAdjointImp(const Orbital_DFT_IBS<dcmplx,dcmplx>& bra, const Orbital_DFT_IBS<dcmplx,dcmplx>& ket,
                                        const cvec_t& v) const;
-    //! The transition pair's gradient (\c DeltaGradFaces, GGA stage 6): on the dense Φ and ∂Φ tables (THROWS on the images realization).
+    //! The transition pair's gradient (\c DeltaGradFaces, GGA stage 6): on either realization of the Φ and ∂Φ tables.
     cvec_t        TransitionGradForwardImp(const Orbital_DFT_IBS<dcmplx,dcmplx>& bra, const Orbital_DFT_IBS<dcmplx,dcmplx>& ket,
                                            const mat_t<dcmplx>& dD) const;
     mat_t<dcmplx> TransitionGradAdjointImp(const Orbital_DFT_IBS<dcmplx,dcmplx>& bra, const Orbital_DFT_IBS<dcmplx,dcmplx>& ket,
@@ -284,21 +284,36 @@ private:
     //! The shared image record of \a src on my points, built once (threaded over point chunks) and cached per source.
     std::shared_ptr<const PointImages> Images(const BlochImageSource& src) const;
     //! \name THE GRADIENT TENSOR (GGA stages 2-3; \c DeltaGradFaces), one body per block scalar \a U.
-    //! \f$\partial_a\Phi_{gi}=\partial_a\chi_i(r_g)\f$, three dense (npts x n) tables per block, from the block's own \c VectorFunction::Gradient.
-    //! THROWS on the images realization (no gradient yet) and on a block my factory evaluates itself (the atom's radial closure: it has no
-    //! gradient yet, and the policy layer refuses a GGA on an atom).  The tensor's two closures are \c GradForward / \c GradAdjoint.
+    //! \f$\partial_a\Phi_{gi}=\partial_a\chi_i(r_g)\f$ per block, in the SAME realization as its \f$\Phi\f$ (one policy decision covers both): three
+    //! dense (npts x n) tables from the block's point-set \c VectorFunction::Gradients, or the shared gradient image records (one per lattice
+    //! basis, \c BlochImageSource::MakePointGradientImages) phased per point batch on use (lane S 2026-12-01: a GGA's dense ∂Φ was 3x the
+    //! dense Φ per k-block -- Li bcc k666 5.07 GB for one atom).  THROWS on a block my factory evaluates itself (the atom's radial closure:
+    //! it has no gradient yet, and the policy layer refuses a GGA on an atom).  The tensor's two closures are \c GradForward / \c GradAdjoint.
     //!@{
     template <class U> using GradRows=std::array<mat_t<U>,3>;
+    using GradImageRecords=std::array<PointImages,3>;
+    //! ONE BLOCK'S \f$\nabla\Phi\f$, one of two realizations (V-ONE-OF-N, as \c PhiRows): dense, or the shared records plus this block's phases.
+    template <class U> struct GradPhiRows
+    {
+        GradRows<U>                             dense;    //!< three (npts x n), or empty
+        std::shared_ptr<const GradImageRecords> images;   //!< the shared records, or null
+        cvec_t                                  phases;   //!< this block's Bloch phase per image offset (with \c images)
+        bool IsDense() const {return !images;}
+    };
     template <class U> const PairProjection<U>& GradTensor(const Orbital_DFT_IBS<U,T>& orb) const;
-    template <class U> const GradRows<U>& GradTable(const Orbital_1E_IBS<U>& orb) const;
+    template <class U> const GradPhiRows<U>& GradTable(const Orbital_1E_IBS<U>& orb) const;
+    //! Rows [lo,hi) of a block's three \f$\partial_a\Phi\f$ tables, whichever realization holds them (as \c Rows).
+    template <class U> GradRows<U> GradBatch(const GradPhiRows<U>& G, size_t lo, size_t hi) const;
+    //! The shared gradient image records of \a src on my points, built once (threaded over point chunks) and cached per source.
+    std::shared_ptr<const GradImageRecords> GradImages(const BlochImageSource& src) const;
     //! \f$[\nabla\rho]_{aN+g}=2\,\mathrm{Re}\sum_i\partial_a\Phi_{gi}\overline{[\Phi D]_{gi}}\f$ (D Hermitian, \f$\rho_g=\sum_{ij}\Phi_{gi}D_{ij}\overline{\Phi_{gj}}\f$
     //! as \c ForwardT has it): one GEMM \f$\Phi D\f$ for all three components.
-    template <class U> rvec_t GradForward(const mat_t<U>& P, const GradRows<U>& G, const hmat_t<U>& D) const;
+    template <class U> rvec_t GradForward(const PhiRows<U>& P, const GradPhiRows<U>& G, const hmat_t<U>& D) const;
     //! \f$H=M+M^\dagger\f$, \f$M=\Phi^\dagger C\f$, \f$C_{gi}=w_g\sum_a c_{aN+g}\partial_a\Phi_{gi}\f$ -- the exact adjoint of \c GradForward in the
     //! pairing \c AdjointT uses (\f$\delta E=\mathrm{Tr}(\delta D\,H)\f$): one GEMM.
-    template <class U> hmat_t<U> GradAdjoint(const mat_t<U>& P, const GradRows<U>& G, const rvec_t& c) const;
+    template <class U> hmat_t<U> GradAdjoint(const PhiRows<U>& P, const GradPhiRows<U>& G, const rvec_t& c) const;
     //! Which typed caches a block scalar uses.
-    template <class U> const InstanceSlotMap<GradRows<U>>& GradCache() const
+    template <class U> const InstanceSlotMap<GradPhiRows<U>>& GradCache() const
     {
         if constexpr (std::is_same_v<U,double>) return itsGradPhiR;
         else                                    return itsGradPhi;
@@ -328,8 +343,10 @@ private:
     InstanceSlotMap<std::shared_ptr<const PointImages>> itsImages;
     InstanceSlotMap<PairProjection<dcmplx>> itsO3;   //!< the Bloch blocks' 3-centre tensors, built on itsPhi
     InstanceSlotMap<PairProjection<double>> itsO3R;  //!< ...and the real TRIM blocks', on itsPhiR
-    InstanceSlotMap<GradRows<dcmplx>>       itsGradPhi;   //!< Bloch blocks' ∂_aΦ (GGA stage 3), beside itsPhi and keyed the same
-    InstanceSlotMap<GradRows<double>>       itsGradPhiR; //!< real blocks' ∂_aΦ (GGA stage 2; and the real TRIM blocks)
+    InstanceSlotMap<GradPhiRows<dcmplx>>    itsGradPhi;   //!< Bloch blocks' ∂_aΦ (GGA stage 3), beside itsPhi and keyed the same
+    InstanceSlotMap<GradPhiRows<double>>    itsGradPhiR; //!< real blocks' ∂_aΦ (GGA stage 2; and the real TRIM blocks)
+    //! The shared gradient image records, one per lattice basis (keyed as \c itsImages), on the images route.
+    InstanceSlotMap<std::shared_ptr<const GradImageRecords>> itsGradImages;
     InstanceSlotMap<PairProjection<dcmplx>> itsGO3;       //!< their gradient tensors (\c GradTensor), on the Φ and ∂Φ tables
     InstanceSlotMap<PairProjection<double>> itsGO3R;
     FitQuadrature itsQuad;   //!< the mesh + its orbit fold + the Shubnikov spin tags
