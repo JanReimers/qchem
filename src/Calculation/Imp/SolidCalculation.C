@@ -231,6 +231,35 @@ struct SolidCalculation::Imp
     //! (hub option B stage 1).  KEPT across a pilot round's rebuild when the factory's rule says it is the one the round would build
     //! (stage 3 (1): \c BuildRun asks \c XCQuadratureDiffers); replaced otherwise.
     std::shared_ptr<const qchem::Hamiltonian::XCQuadrature> xcQuadrature;
+    //! THE BUILT Φ / ∇Φ / image tables on \c xcQuadrature's points, shared by every δ fit the run builds on it -- its own across pilot rounds
+    //! and the fixed-D references on the same quadrature and molecular basis (hub option B stage 3 (2); user ruling 2026-12-01 (C)).  Its
+    //! lifetime IS the quadrature's: replaced exactly when \c xcQuadrature is, so a climbed mesh's tables are FREED.
+    std::shared_ptr<qchem::BasisSet::PhiTableStore> phiStore;
+    //! \brief THE XC POINT SETS THIS RUN HAS BUILT AT ITS GEOMETRY, each with its table store (stage 3 (2), refined 2026-12-01): the run's
+    //! own mesh AND the Becke rung-up meshes its pilot references audit on (x + 8 on the angular rung, the ball on the radial one), which
+    //! are the SAME recipes every round while the mesh holds -- LiCoO₂ PBE+U k222 built them 3 x (run + 2 rungs).  Matched by the factory's
+    //! own rule (\c XCQuadratureDiffers: a VALUE comparison of geometry, recipe, ops and averaging -- no key, no pointer), built on a miss.
+    //! RAM: an entry no build used in a round is RETIRED at the round's rebuild, and every entry but the run's when the pilot ends.
+    struct XCPoints
+    {
+        std::shared_ptr<const qchem::Hamiltonian::XCQuadrature> quadrature;
+        std::shared_ptr<qchem::BasisSet::PhiTableStore>         store;
+        bool                                                    used=true;
+    };
+    std::vector<XCPoints> xcPoints;
+    //! The entry for (\a xc, \a route) over (\a maker, \a symmetry), built (and registered) on a miss by \a builtBy; null quadrature when the route
+    //! builds none.  Marks it used this round.
+    XCPoints XCPointsFor(const qcMesh::MeshParams& xc, const qchem::Hamiltonian::XCRoute& route, const qchem::Hamiltonian::XCFunctional& xcKind,
+                         const qcMesh::MeshMaker& maker, const qcMesh::SymmetrySource& symmetry, const std::string& builtBy, bool* built=nullptr);
+    //! Retire every entry not used since the last call (all but \a keep when given), then mark the survivors unused for the next round.
+    void RetireXCPoints(const qchem::Hamiltonian::XCQuadrature* keep=nullptr);
+    //! A REFERENCE is done with \a q: keep its entry across rounds or free it NOW, as the policy says (\c policy::XCPointsRetentionPolicy,
+    //! on the bytes held and the run's memory budget; a stated \a stated wins).  The run's own entry is never asked (always kept).
+    void DecideReferenceRetention(const qchem::Hamiltonian::XCQuadrature* q, const std::string& name, qchem::policy::XCPointsRetention stated);
+    void Retire(XCPoints& e);   //!< count \a e's builds into the run's totals and remember it (weakly) as retired
+    //! The stores this run RETIRED (weak: they must die).  \c PilotCost counts the ones still alive -- a pile-up of dead meshes' tables.
+    std::vector<std::weak_ptr<const qchem::BasisSet::PhiTableStore>> retiredPhiStores;
+    size_t retiredPhiBuilds=0, retiredGradBuilds=0, retiredImageBuilds=0;   //!< the retired stores' builds, for the run's totals
     //! OWNED HERE, and deliberately REPLACED per stage: a stage invalidates the Pulay/DIIS history and may
     //! change the accelerator TYPE outright (anneal on Ladder, finish on GDM).  Cheap to build, so that is
     //! correct -- unlike the Hamiltonian above, which was only ever rebuilt because of the `delete`.
@@ -332,6 +361,57 @@ struct SolidCalculation::Imp
     size_t samplingScfFirstOver = 0;    //!< this SCF's first iteration over target (0 = none)
     double samplingPending    = 0.0;    //!< a finished SCF's over-target worst awaiting the next boundary (0 = none)
 };
+
+SolidCalculation::Imp::XCPoints SolidCalculation::Imp::XCPointsFor(const qcMesh::MeshParams& xc, const qchem::Hamiltonian::XCRoute& route,
+                                                                   const qchem::Hamiltonian::XCFunctional& xcKind, const qcMesh::MeshMaker& maker,
+                                                                   const qcMesh::SymmetrySource& symmetry, const std::string& builtBy, bool* built)
+{
+    if (built) *built=false;
+    for (auto& e : xcPoints)
+        if (qchem::Hamiltonian::XCQuadratureDiffers(*e.quadrature, xc, route, xcKind, maker, symmetry).empty()) { e.used=true; return e; }
+    XCPoints e;
+    e.quadrature=qchem::Hamiltonian::MakeXCQuadrature(xc, route, xcKind, maker, symmetry, builtBy);
+    if (!e.quadrature) return e;   // a route with no XC quadrature (the plane-wave fit on its raster): nothing to share
+    e.store=std::make_shared<qchem::BasisSet::PhiTableStore>(e.quadrature->quadrature.GetMesh());
+    xcPoints.push_back(e);
+    if (built) *built=true;
+    return e;
+}
+
+void SolidCalculation::Imp::Retire(XCPoints& e)
+{
+    retiredPhiBuilds  +=e.store->PhiBuilds();
+    retiredGradBuilds +=e.store->GradBuilds();
+    retiredImageBuilds+=e.store->ImageBuilds();
+    retiredPhiStores.push_back(e.store);
+}
+
+void SolidCalculation::Imp::RetireXCPoints(const qchem::Hamiltonian::XCQuadrature* keep)
+{
+    std::vector<XCPoints> kept;
+    for (auto& e : xcPoints)
+    {
+        const bool stays = keep ? e.quadrature.get()==keep : e.used;   // identity of a held object, not a map key
+        if (stays) { e.used=false; kept.push_back(std::move(e)); continue; }
+        Retire(e);
+    }
+    xcPoints=std::move(kept);
+}
+
+void SolidCalculation::Imp::DecideReferenceRetention(const qchem::Hamiltonian::XCQuadrature* q, const std::string& name,
+                                                     qchem::policy::XCPointsRetention stated)
+{
+    if (!q || q==xcQuadrature.get()) return;   // no points, or the run's own: always kept
+    auto it=std::find_if(xcPoints.begin(), xcPoints.end(), [q](const XCPoints& e){return e.quadrature.get()==q;});
+    if (it==xcPoints.end()) return;            // already retired
+    double held=0.0;
+    for (const auto& e : xcPoints) if (e.quadrature.get()!=q) held+=e.store->HeldBytes();
+    if (qchem::policy::XCPointsRetentionPolicy(stated, name+" on "+std::to_string(q->quadrature.size())+" points", held, it->store->HeldBytes(),
+                                               QueryMemoryBudget()))
+        return;
+    Retire(*it);              // freed as soon as the reference's Hamiltonian lets go of it (as before the registry)
+    xcPoints.erase(it);
+}
 
 //---------------------------------------------------------------------------------------------------
 //  The INTEGRATED order parameter: max_A |mu_A| over the XC quadrature's atom-centred partition.  Empty
@@ -813,32 +893,35 @@ void SolidCalculation::BuildRun(std::unique_ptr<qchem::ChargeDensity::cChargeDen
         qchem::Hamiltonian::XCRoute route(opts.vxcFit, opts.xcRho);
         route.xcSource=itsImp->setup->policy.XCSource();   // policy.xcFromDM and its controls, as the setup resolved them
         const bool gga=qchem::Hamiltonian::IsDFT(*opts.model) && qchem::Hamiltonian::ConsumesDensityGradient(qchem::Hamiltonian::ModelToXC(*opts.model));
-        route.phiTables= gga ? qchem::policy::MakeGGAOrbitalTablesChooser()   // the image tables have no gradient yet (GGA stage 3)
-                             : qchem::policy::MakeXCOrbitalTablesChooser(opts.solid.xcOrbitalTables);
-        // THE XC QUADRATURE, built here (not inside the factory) so the fixed-D references at this geometry and XC mesh share it -- and
-        // KEPT across a pilot round whose geometry, points recipe, ops and averaging are unchanged (hub option B stage 3 (1), lane A
-        // 2026-12-01): a round raises rasters and the Hartree ball, not the XC mesh, so on LiCoO2 PBE+U k222 2 of every 3 builds were the
-        // same points.  The keep is DECIDED by the factory's own rule (XCQuadratureDiffers, the one RequireBuiltFrom applies), never assumed,
-        // and the factory then checks it again as a handed-in quadrature.  A Becke climb that raises the mesh rebuilds it.
+        route.phiTables.choose= gga ? qchem::policy::MakeGGAOrbitalTablesChooser()   // the image tables have no gradient yet (GGA stage 3)
+                                    : qchem::policy::MakeXCOrbitalTablesChooser(opts.solid.xcOrbitalTables);
+        // THE XC QUADRATURE AND ITS TABLES, from the run's registry of the point sets it has built at this geometry (hub option B stage 3):
+        // KEPT across a pilot round whose recipe, geometry, ops and averaging are unchanged (a round raises rasters and the Hartree ball, not
+        // the XC mesh: LiCoO₂ PBE+U k222 rebuilt the same points 3 times), and shared with every fit on the same points (the fixed-D
+        // references, CompareAtFixedD).  The match is the factory's own rule (XCQuadratureDiffers), and the factory checks the hand-in again.
         const auto xcKind=qchem::Hamiltonian::ModelToXC(*opts.model);
-        std::string why=itsImp->xcQuadrature ? qchem::Hamiltonian::XCQuadratureDiffers(*itsImp->xcQuadrature, xc, route, xcKind, *itsImp->meshMaker, *itsImp->symmetry)
-                                              : std::string(" none built yet;");
+        bool built=false;
+        const Imp::XCPoints pts=itsImp->XCPointsFor(xc, route, xcKind, *itsImp->meshMaker, *itsImp->symmetry,
+                                                    itsImp->pilotCost.xcQuadratureBuilds>0 ? "the run (a later pilot round)" : "the run", &built);
+        if (built) itsImp->pilotCost.xcQuadratureBuilds++;
+        else if (pts.quadrature) std::cout<<"["<<Tag()<<" XC quadrature] kept ("<<pts.quadrature->builtBy<<"): not rebuilt"<<std::endl;
         {
             qchem::report::Scope here("xcQuadratureReuse");
-            qchem::report::Set("kept", why.empty());
-            if (!why.empty()) qchem::report::Set("rebuiltBecause", why);
+            qchem::report::Set("kept", pts.quadrature && !built);
         }
-        if (!why.empty())
-        {
-            itsImp->xcQuadrature=qchem::Hamiltonian::MakeXCQuadrature(xc, route, xcKind, *itsImp->meshMaker, *itsImp->symmetry,
-                                                                      itsImp->xcQuadrature ? "the run (a later pilot round)" : "the run");
-            if (itsImp->xcQuadrature) itsImp->pilotCost.xcQuadratureBuilds++;
-        }
-        else std::cout<<"["<<Tag()<<" XC quadrature] kept from the previous pilot round ("<<itsImp->xcQuadrature->builtBy<<"): not rebuilt"<<std::endl;
+        itsImp->xcQuadrature=pts.quadrature;
+        itsImp->phiStore=pts.store;
+        route.phiTables.store=itsImp->phiStore;   // the tables on these points: built once, shared by every fit on them (stage 3 (2))
         itsImp->ham.reset(qchem::Hamiltonian::Factory(
             polarized ? qchem::SpinGroup::Polarized : qchem::SpinGroup::UnPolarized,
             itsImp->st, itsImp->bs.get(), itsImp->coulombFit, double(itsImp->setup->opts.Nelec), *itsImp->setup->pp, xc, *itsImp->meshMaker, *itsImp->symmetry, route, hubbard,
             xcKind, a1, {.xcQuadrature=itsImp->xcQuadrature}));
+        {
+            qchem::report::Scope here("xcTables");   // what this run's δ fit has paid so far, its store's builds (hub option B stage 3 (2))
+            qchem::report::Set("phiBuilds",   itsImp->phiStore ? itsImp->phiStore->PhiBuilds()   : 0);
+            qchem::report::Set("gradBuilds",  itsImp->phiStore ? itsImp->phiStore->GradBuilds()  : 0);
+            qchem::report::Set("imageBuilds", itsImp->phiStore ? itsImp->phiStore->ImageBuilds() : 0);
+        }
     }
     // The forecast crosscheck: the basis was built on the promise that every term preserves realness
     // (the AND's term half, above); the constructed Hamiltonian must agree, or real blocks were built
@@ -1490,6 +1573,7 @@ bool SolidCalculation::RunStage(const SCFParams& params)
         const SCFAccelerators::Type asked=itsImp->stageAccelAsked;
         itsImp->spin.reset(); itsImp->scf.reset(); itsImp->accel.reset(); itsImp->cd.reset(); itsImp->ham.reset(); itsImp->ec.reset();
         itsImp->bs.reset();
+        itsImp->RetireXCPoints();   // the point sets no build used this round (a climbed-away mesh, its old rungs) are freed now
         BuildPoint(std::move(sized), lat, mol);
         BuildRun(nullptr, own, asked, itsImp->stageRecipe, /*restored*/false, /*exactResume*/false);
         (void)IterateStage(own);
@@ -2202,7 +2286,15 @@ Outcome<SolidCalculation::GridAuditResult, ResourceRefusal> SolidCalculation::Gr
 }
 
 ClientConsumes SolidCalculation::Consumes() const {return itsImp->consumes;}
-SolidCalculation::RasterPilotCost  SolidCalculation::PilotCost() const {return itsImp->pilotCost;}
+SolidCalculation::RasterPilotCost  SolidCalculation::PilotCost() const
+{
+    RasterPilotCost c=itsImp->pilotCost;
+    c.phiBuilds=itsImp->retiredPhiBuilds; c.gradBuilds=itsImp->retiredGradBuilds; c.imageBuilds=itsImp->retiredImageBuilds;
+    for (const auto& e : itsImp->xcPoints)
+    { c.phiBuilds+=e.store->PhiBuilds(); c.gradBuilds+=e.store->GradBuilds(); c.imageBuilds+=e.store->ImageBuilds(); }
+    for (const auto& w : itsImp->retiredPhiStores) if (!w.expired()) c.retiredPhiStoresAlive++;
+    return c;
+}
 
 std::shared_ptr<const SolidSetup> SolidCalculation::SizedSetup() const
 {
@@ -2667,6 +2759,7 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
         }
     }
     itsImp->rastersSettled=itsImp->converged && !itsImp->resourceRefusal;   // a refused pilot sized nothing: its rasters are not the run's answer
+    itsImp->RetireXCPoints(itsImp->xcQuadrature.get());   // the pilot is done: only the run's own points stay (the references' rungs are freed)
     itsImp->pilotCost.settled=itsImp->rastersSettled && metEveryTarget;   // NOT SETTLED at the round cap is not settled (it read true)
     itsImp->pilotCost.statedOver=xcStatedOver || ballStatedOver;
     // EVERY STATED MISS REPORTS ITSELF (pin 31 rule 3; CLAUDE.md, every policy reports itself): the run keeps the user's grid and runs, and
@@ -2977,6 +3070,14 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const BasisS
     qchem::Hamiltonian::CoulombFitSlot<dcmplx> coulombFitRef;   // the reference basis's own Coulomb fit (S2b): not the run's, a different basis
     std::shared_ptr<const BasisSet::Gaussian::GpwRasterLadder> ladderRef;
     std::unique_ptr<qchem::Hamiltonian::cHamiltonian> hamRef;
+    // The reference's XC points: kept across pilot rounds or freed when this comparison ends, as the retention policy says.  At function
+    // scope, so it decides AFTER the comparison has built the reference's tables (their bytes are what it weighs).
+    struct RetainAtEnd
+    {
+        Imp& imp; const qchem::Hamiltonian::XCQuadrature* q; std::string name; qchem::policy::XCPointsRetention stated;
+        ~RetainAtEnd() { try { imp.DecideReferenceRetention(q, name, stated); } catch (...) {} }   // a report failure must not mask the comparison's own exception
+    };
+    std::optional<RetainAtEnd> retain;
     // FENCED from here to the fold: the reference basis and Hamiltonian report their grids (and grid audits) as they BUILD AND FIRST
     // EVALUATE (the raster levels and the V_long sweep are lazy); a nested run keeps that out of this run's `grids` section, which must keep
     // describing the rasters the run USED.  (The run's own evaluator emitted its audits once, at its own first use, so nothing of the
@@ -3031,15 +3132,25 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const BasisS
             L3::EmitGpwGrids(*ladderRef, *molRef, *p.imposition, latRef.GetUnitCell());
         }
         rpt::Scope here(eggBox ? "eggBox" : "gridAudit");   // the REFERENCE Hamiltonian's meshes report one level into the audit, not over the run's grids
-        // The run's XC quadrature is HANDED IN when the reference stands at the run's geometry on the run's XC mesh (the pilot reference, the
-        // density ball, the fixed-D probe): its points are a function of those alone.  The Becke climb (another mesh) and the egg-box (moved
-        // atoms) build their own.  The factory checks geometry, recipe and ops exactly, so a wrong hand-in throws instead of running.
-        const bool runsQuadrature = !eggBox && !xcMesh;
+        // The XC quadrature is HANDED IN from the run's registry at the run's geometry (every reference but the egg-box's moved atoms): its
+        // points are a function of (geometry, recipe, ops) alone, and the factory checks all three exactly, so a wrong hand-in throws.  The
+        // TABLES too, when the reference keeps the run's molecular basis: one that remade it (referencePairLoopDiffers) keys every table
+        // by its own basis, so it could only add dead entries to the store.
+        const bool sharesTables = molRef==itsImp->mol;
+        // THE REFERENCE'S POINTS from the run's registry: the run's own (x + 8, the ball, a fixed-D probe) or a Becke rung up (the pilot's
+        // audits): the same recipes every round while the mesh holds, so built once and kept (stage 3 (2)).  Not at moved atoms (egg-box).
+        qchem::Hamiltonian::XCRoute routeRef(opts.vxcFit, opts.xcRho); routeRef.xcSource=S.policy.XCSource();
+        Imp::XCPoints ptsRef;
+        if (!eggBox)
+            ptsRef=itsImp->XCPointsFor(xcMesh ? *xcMesh : S.xcMesh, routeRef, qchem::Hamiltonian::ModelToXC(*opts.model), *makerRef, *p.imposition,
+                                       "the reference '"+referenceName+"'");
+        if (sharesTables) routeRef.phiTables.store=ptsRef.store;
+        retain.emplace(RetainAtEnd{*itsImp, ptsRef.quadrature.get(), "the reference '"+referenceName+"'", opts.solid.xcPointsRetention});
         hamRef.reset(qchem::Hamiltonian::Factory(g, stRef, bsRef.get(), coulombFitRef, double(S.opts.Nelec), *S.pp, xcMesh ? *xcMesh : S.xcMesh, *makerRef, *p.imposition,
-                                                 [&]{qchem::Hamiltonian::XCRoute r(opts.vxcFit, opts.xcRho); r.xcSource=S.policy.XCSource(); return r;}(),
+                                                 routeRef,
                                                  itsImp->hubbard,
                                                  qchem::Hamiltonian::ModelToXC(*opts.model), PeriodicA1Set(opts, *stRef),
-                                                 {.xcQuadrature = runsQuadrature ? itsImp->xcQuadrature : nullptr}));
+                                                 {.xcQuadrature = ptsRef.quadrature}));
     }
     auto cdRun=RestoreDensity(st, *itsImp->bs, g, itsImp->setup->densityMaker);
     auto cdRef=RestoreDensity(st, *bsRef, g, itsImp->setup->densityMaker);

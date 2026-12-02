@@ -103,3 +103,16 @@ TEST(PhiTablesPolicy, NothingFitsIsRefusedOnResources)
     EXPECT_EQ(policy::XCOrbitalTablesPolicy(policy::XCOrbitalTables::Auto, Foot(2.7, 0.4), MemoryBudget{9*GB, "test"}, AvailableMemory{9*GB, "test"}),
               PhiRealization::Images);
 }
+
+// THE XC POINTS RETENTION RULE (hub option B stage 3 (2); controller 2026-12-01, the RAM condition): auto keeps a reference's points across
+// pilot rounds only while everything held fits within kPhiPeakHeadroom of the budget; a stated value wins either way.
+TEST(PhiTablesPolicy, AReferencesPointsAreKeptOnlyWhileEverythingHeldFitsTheBudget)
+{
+    using namespace qchem::policy;
+    const double GB=1024.0*1024.0*1024.0, budget=6.0*GB;   // the LiCoO2 run's cap
+    EXPECT_TRUE (DecideXCPointsRetention(XCPointsRetention::Auto, 1.0*GB, 1.0*GB, budget)) << "2 GB held of 3 GB allowed";
+    EXPECT_FALSE(DecideXCPointsRetention(XCPointsRetention::Auto, 2.0*GB, 1.5*GB, budget)) << "3.5 GB exceeds half of 6 GB: the budget forces a rebuild";
+    EXPECT_TRUE (DecideXCPointsRetention(XCPointsRetention::Auto, 1.5*GB, 1.5*GB, budget)) << "exactly the headroom fits";
+    EXPECT_TRUE (DecideXCPointsRetention(XCPointsRetention::Keep, 9.0*GB, 9.0*GB, budget)) << "a stated keep wins";
+    EXPECT_FALSE(DecideXCPointsRetention(XCPointsRetention::Rebuild, 0.0, 1.0, budget))    << "a stated rebuild wins";
+}

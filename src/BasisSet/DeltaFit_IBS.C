@@ -31,7 +31,7 @@ import std.compat;
 export import qchem.BasisSet.BasisCache;   // a block's constructor takes its parent's cache (IntegralCacheOwnershipPlan S3a)
 export import qchem.BasisSet.Orbital_DFT_IBS;
 export import qchem.BasisSet.Fit_Types;   // FitQuadrature / VxcFit -- the fit-factory vocabulary                    // cFIT_SF_ABS + Integrals_Overlap3C + FitQuadrature
-export import qchem.BasisSet.PointImages;          // PhiRealization / PhiChooser / BlochImageSource: the shared-Φ realization (2026-11-19)
+export import qchem.BasisSet.PointImages;          // PhiRealization / PhiTableInputs / PhiTableStore / BlochImageSource: the shared-Φ realization (2026-11-19)
 export import qchem.BasisSet.Transition_DFT_IBS;   // Transition_Overlap3C: the (k+q, k) pair on my Φ tables (LinearResponsePlan B2)
 export import qchem.BasisSet.GradOverlap3C;        // Integrals_GradOverlap3C: the GGA's ∇(χ_iχ_j) at my points (GGA stage 2)
 import qchem.BasisSet.Internal.IrrepBasisSetImp;         // GetSymmetry/GetSymt/GetIrrep + itsSymmetry
@@ -215,7 +215,11 @@ public:
     //! the shared records now, at setup, so the run's console reads in run order.  On \c Dense nothing is built here: the tables fill as they
     //! always did (lazily, per block, bit-identical).  Returns the realization taken.
     PhiRealization ChoosePhiRealization(const std::vector<const Orbital_1E_IBS<dcmplx>*>& cblocks,
-                                        const std::vector<const Orbital_1E_IBS<double>*>&  rblocks, const PhiChooser& choose);
+                                        const std::vector<const Orbital_1E_IBS<double>*>&  rblocks, const PhiRealizationChooser& choose);
+    //! \brief THE FACTORY'S OTHER SETUP STEP (hub option B stage 3 (2)): fill and read the run's shared \c PhiTableStore for my quadrature
+    //! instead of my own per-block caches.  THROWS unless \a store is bound to my points.  Before \c ChoosePhiRealization (the images
+    //! route builds its records there).  A block with no image source (no molecular identity to key it by) keeps its table here, as before.
+    void UseStore(std::shared_ptr<PhiTableStore> store);
 
     //! One \f$\delta\f$ function per mesh point -- ~100k of them, so anything reasoning about a fit basis
     //! by COUNTING functions (grid sizing, memory reports, cache dimensions) must not choke on that.
@@ -264,12 +268,18 @@ private:
     //! own contraction bodies (they are the record's realization-aware clients); nothing above them sees which one is filled.
     template <class U> struct PhiRows
     {
-        mat_t<U>                           dense;    //!< (npts x n), or empty
+        std::shared_ptr<const mat_t<U>>    dense;    //!< (npts x n), or null -- SHARED with the run's PhiTableStore when there is one
         std::shared_ptr<const PointImages> images;   //!< the shared record, or null
         cvec_t                             phases;   //!< this block's Bloch phase per image offset (with \c images)
         bool   IsDense()  const {return !images;}
-        size_t NumRows()  const {return images ? images->NumPoints()    : dense.rows();}
-        size_t NumCols()  const {return images ? images->NumFunctions() : dense.columns();}
+        //! The TYPED accessor of the dense realization: THROWS on the images one (a client that needs a dense table asks for it).
+        const mat_t<U>& Dense() const
+        {
+            if (!dense) throw std::logic_error("DeltaFit_IBS::PhiRows: the dense table was asked of a block on the images realization");
+            return *dense;
+        }
+        size_t NumRows()  const {return images ? images->NumPoints()    : Dense().rows();}
+        size_t NumCols()  const {return images ? images->NumFunctions() : Dense().columns();}
     };
     template <class U> const PairProjection<U>& Tensor(const InstanceSlotMap<PairProjection<U>>& cache,
                                                    const InstanceSlotMap<PhiRows<U>>& phis,
@@ -298,7 +308,7 @@ private:
     //! pairing \c AdjointT uses (\f$\delta E=\mathrm{Tr}(\delta D\,H)\f$): one GEMM.
     template <class U> hmat_t<U> GradAdjoint(const mat_t<U>& P, const GradRows<U>& G, const rvec_t& c) const;
     //! Which typed caches a block scalar uses.
-    template <class U> const InstanceSlotMap<GradRows<U>>& GradCache() const
+    template <class U> const InstanceSlotMap<std::shared_ptr<const GradRows<U>>>& GradCache() const
     {
         if constexpr (std::is_same_v<U,double>) return itsGradPhiR;
         else                                    return itsGradPhi;
@@ -328,14 +338,20 @@ private:
     InstanceSlotMap<std::shared_ptr<const PointImages>> itsImages;
     InstanceSlotMap<PairProjection<dcmplx>> itsO3;   //!< the Bloch blocks' 3-centre tensors, built on itsPhi
     InstanceSlotMap<PairProjection<double>> itsO3R;  //!< ...and the real TRIM blocks', on itsPhiR
-    InstanceSlotMap<GradRows<dcmplx>>       itsGradPhi;   //!< Bloch blocks' ∂_aΦ (GGA stage 3), beside itsPhi and keyed the same
-    InstanceSlotMap<GradRows<double>>       itsGradPhiR; //!< real blocks' ∂_aΦ (GGA stage 2; and the real TRIM blocks)
+    InstanceSlotMap<std::shared_ptr<const GradRows<dcmplx>>> itsGradPhi;   //!< Bloch blocks' ∂_aΦ (GGA stage 3), beside itsPhi and keyed the same
+    InstanceSlotMap<std::shared_ptr<const GradRows<double>>> itsGradPhiR; //!< real blocks' ∂_aΦ (GGA stage 2; and the real TRIM blocks)
     InstanceSlotMap<PairProjection<dcmplx>> itsGO3;       //!< their gradient tensors (\c GradTensor), on the Φ and ∂Φ tables
     InstanceSlotMap<PairProjection<double>> itsGO3R;
     FitQuadrature itsQuad;   //!< the mesh + its orbit fold + the Shubnikov spin tags
     RealPointValues itsRealValues;   //!< the factory's evaluation of a real block at my points, or empty (\c RealPointValues)
     ImageSourceOf   itsImageSourceOf;   //!< the factory's image source of a block, or empty (\c ImageSourceOf)
     PhiRealization  itsRealization=PhiRealization::Dense;   //!< set once, at setup, by \c ChoosePhiRealization
+    //! The run's shared store for my quadrature (\c UseStore), or null: my own caches above hold the tables.  The per-block CACHES of what
+    //! is built ON the tables (the 3-centre tensors, their closures) stay mine.
+    std::shared_ptr<PhiTableStore> itsStore;
+    //! The store key of block \a orb (its image source's serial, its symmetry's key and label, its scalar), or none: a block with no
+    //! image source has no molecular identity to share by.
+    template <class U> std::optional<PhiTableStore::Key> StoreKey(const Orbital_1E_IBS<U>& orb) const;
 };
 
 } //namespace

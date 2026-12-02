@@ -208,13 +208,32 @@ static PointImages BuildImages(const BlochImageSource& src, const rvec3vec_t& R,
 
 template <class T> std::shared_ptr<const PointImages> DeltaFit_IBS<T>::Images(const BlochImageSource& src) const
 {
-    return itsImages.GetOrFill(src.ImageSource(), [this,&src]
+    auto build=[this,&src]
     {
         qchem::report::Timed timed("setup: XC-mesh Phi images (one record, shared across k)");
         auto im=std::make_shared<const PointImages>(BuildImages(src, itsQuad.GetMesh()->Points(), 1));
         report::Accumulate("cache", "deltaPhiImageBytes", im->Bytes());   // the record reports itself as it fills, as the tables do
         return im;
-    });
+    };
+    if (itsStore) return itsStore->Images(src.ImageSource().Serial(), build);   // the run's store: one record per molecular basis, all fits
+    return itsImages.GetOrFill(src.ImageSource(), build);
+}
+
+template <class T> void DeltaFit_IBS<T>::UseStore(std::shared_ptr<PhiTableStore> store)
+{
+    if (!store) return;
+    store->RequireBoundTo(itsQuad.GetMesh(), "DeltaFit_IBS::UseStore");
+    itsStore=std::move(store);
+}
+
+template <class T> template <class U> std::optional<PhiTableStore::Key> DeltaFit_IBS<T>::StoreKey(const Orbital_1E_IBS<U>& orb) const
+{
+    if (!itsStore || !itsImageSourceOf) return std::nullopt;
+    const BlochImageSource* src=itsImageSourceOf(orb);
+    if (!src) return std::nullopt;
+    std::ostringstream label;
+    label<<orb.GetSymmetry().SequenceIndex()<<"|"<<orb.GetSymmetry();
+    return PhiTableStore::Key{src->ImageSource().Serial(), label.str(), std::is_same_v<U,double>};
 }
 
 // The two Collocation::Values overloads: same body, own cache per scalar.  ONE OF TWO REALIZATIONS per block: the images (on the images
@@ -246,18 +265,24 @@ template <class T> template <class U> auto DeltaFit_IBS<T>::Table(const Instance
                 if (P.rows()!=itsQuad.GetMesh()->size() || P.columns()!=orb.GetNumFunctions())
                     throw std::logic_error("DeltaFit_IBS: the factory's point values for a block are not (points x functions)");
             }
-        if (P.rows()==0) P=MakePhiAt<U>(&orb, itsQuad.GetMesh()->Points(), "setup: XC-mesh Phi tables");
-        ReportPhiSparsity(P, *itsQuad.GetMesh());           // mesh-aware (it reports SITE batching), hence outside the builder
-        report::Accumulate("cache", "deltaPhiBytes",   double(P.rows())*double(P.columns())*sizeof(U));   // S6: the table reports itself as it fills
-        report::Accumulate("cache", "deltaPhiEntries", 1.0);
-        R.dense=std::move(P);
+        auto build=[&]
+        {
+            mat_t<U> B=MakePhiAt<U>(&orb, itsQuad.GetMesh()->Points(), "setup: XC-mesh Phi tables");
+            ReportPhiSparsity(B, *itsQuad.GetMesh());           // mesh-aware (it reports SITE batching), hence outside the builder
+            report::Accumulate("cache", "deltaPhiBytes",   double(B.rows())*double(B.columns())*sizeof(U));   // S6: the table reports itself as it fills
+            report::Accumulate("cache", "deltaPhiEntries", 1.0);
+            return B;
+        };
+        if (P.rows()!=0) R.dense=std::make_shared<const mat_t<U>>(std::move(P));                 // the factory's own values: never shared
+        else if (const auto key=StoreKey(orb)) R.dense=itsStore->template Dense<U>(*key, orb.GetNumFunctions(), build);   // the run's store
+        else R.dense=std::make_shared<const mat_t<U>>(build());
         return R;
     });
 }
 
 template <class T> template <class U> mat_t<U> DeltaFit_IBS<T>::Rows(const PhiRows<U>& P, size_t lo, size_t hi) const
 {
-    if (P.IsDense()) return mat_t<U>(blazem::submatrix(P.dense, lo, size_t(0), hi-lo, P.dense.columns()));
+    if (P.IsDense()) return mat_t<U>(blazem::submatrix(P.Dense(), lo, size_t(0), hi-lo, P.Dense().columns()));
     mat_t<dcmplx> C=P.images->Bloch(P.phases, lo, hi);
     if constexpr (std::is_same_v<U,dcmplx>) return C;
     else
@@ -273,7 +298,7 @@ template <class T> template <class U> mat_t<U> DeltaFit_IBS<T>::Rows(const PhiRo
 // scaled to the whole mesh -- an ESTIMATE, labelled as one in the footprint.
 template <class T> PhiRealization DeltaFit_IBS<T>::ChoosePhiRealization(const std::vector<const Orbital_1E_IBS<dcmplx>*>& cblocks,
                                                                         const std::vector<const Orbital_1E_IBS<double>*>&  rblocks,
-                                                                        const PhiChooser& choose)
+                                                                        const PhiRealizationChooser& choose)
 {
     const rvec3vec_t& pts=itsQuad.GetMesh()->Points();
     PhiFootprint f;
@@ -366,12 +391,12 @@ template <class T> cvec_t DeltaFit_IBS<T>::TransitionForwardImp(const Orbital_DF
     for (size_t lo=0; lo<npts; lo+=B)
     {
         const size_t hi=std::min(npts, lo+B);
-        const mat_t<dcmplx> PD = Pb.IsDense() && Pk.IsDense() ? mat_t<dcmplx>(Pb.dense*dD) : mat_t<dcmplx>(Rows(Pb,lo,hi)*dD);
+        const mat_t<dcmplx> PD = Pb.IsDense() && Pk.IsDense() ? mat_t<dcmplx>(Pb.Dense()*dD) : mat_t<dcmplx>(Rows(Pb,lo,hi)*dD);
         const mat_t<dcmplx> Kb = Pk.IsDense() ? mat_t<dcmplx>() : Rows(Pk,lo,hi);
         for (size_t g=lo; g<hi; g++)
         {
             dcmplx acc=0.0;
-            for (size_t j=0; j<PD.columns(); j++) acc+=PD(g-lo,j)*std::conj(Pk.IsDense() ? Pk.dense(g,j) : Kb(g-lo,j));
+            for (size_t j=0; j<PD.columns(); j++) acc+=PD(g-lo,j)*std::conj(Pk.IsDense() ? Pk.Dense()(g,j) : Kb(g-lo,j));
             ro[g]=acc;
         }
     }
@@ -388,14 +413,14 @@ template <class T> mat_t<dcmplx> DeltaFit_IBS<T>::TransitionAdjointImp(const Orb
     if (v.size()!=npts) throw std::invalid_argument("DeltaFit_IBS::TransitionAdjoint: the field is not on my points");
     if (Pb.IsDense() && Pk.IsDense())      // the former single GEMM, unchanged
     {
-        const mat_t<dcmplx>& K=Pk.dense;
+        const mat_t<dcmplx>& K=Pk.Dense();
         mat_t<dcmplx> WP(K.rows(), K.columns());
         for (size_t g=0; g<K.rows(); g++)
         {
             const dcmplx wv=w[g]*v[g];
             for (size_t j=0; j<K.columns(); j++) WP(g,j)=wv*K(g,j);
         }
-        return mat_t<dcmplx>(blazem::trans(blazem::conj(Pb.dense))*WP);
+        return mat_t<dcmplx>(blazem::trans(blazem::conj(Pb.Dense()))*WP);
     }
     mat_t<dcmplx> M(Pb.NumCols(), Pk.NumCols(), dcmplx(0.0));
     for (size_t lo=0; lo<npts; lo+=kRowBatch)       // a point batch at a time (the images realization), summed in batch order
@@ -417,7 +442,7 @@ template <class T> mat_t<dcmplx> DeltaFit_IBS<T>::TransitionAdjointImp(const Orb
 // (The GEMM result is Hermitian up to roundoff; the explicit i<=j fill keeps chmat_t's invariant exactly.)
 template <class T> template <class U> hmat_t<U> DeltaFit_IBS<T>::AdjointT(const PhiRows<U>& P, const rvec_t& v) const
 {
-    return P.IsDense() ? AdjointDenseT<U>(P.dense, v) : AdjointBatchedT<U>(P, v);
+    return P.IsDense() ? AdjointDenseT<U>(P.Dense(), v) : AdjointBatchedT<U>(P, v);
 }
 
 // The ADJOINT on the images realization: H = Σ_batches Φ_b† diag(w v)_b Φ_b, each batch's rows formed from the shared record, each batch's
@@ -585,7 +610,7 @@ template <class T, class U, class F> static void ForEachRowBatch(size_t npts, F&
 
 template <class T> template <class U> rvec_t DeltaFit_IBS<T>::ForwardT(const PhiRows<U>& P, const hmat_t<U>& D) const
 {
-    if (P.IsDense()) return ForwardDenseT<U>(P.dense, D);
+    if (P.IsDense()) return ForwardDenseT<U>(P.Dense(), D);
     if (P.NumCols()!=D.rows()) throw std::invalid_argument("DeltaFit_IBS::Forward: D is not over the block's functions");
     const size_t npts=P.NumRows();
     rvec_t ro(npts, 0.0);
@@ -684,7 +709,7 @@ template <class T> template <class U> rvec_t DeltaFit_IBS<T>::ForwardFactoredT(c
         });
         return ro;
     }
-    const mat_t<U>& P=PR.dense;
+    const mat_t<U>& P=PR.Dense();
     const size_t npts=P.rows();
     assert(P.columns()==L.rows());
     rvec_t ro(npts, 0.0);
@@ -773,14 +798,19 @@ template <class U> static std::array<mat_t<U>,3> MakeGradPhiAt(const Orbital_1E_
 
 template <class T> template <class U> auto DeltaFit_IBS<T>::GradTable(const Orbital_1E_IBS<U>& orb) const -> const GradRows<U>&
 {
-    return GradCache<U>().GetOrFill(orb.Instance(), [this,&orb]
+    return *GradCache<U>().GetOrFill(orb.Instance(), [this,&orb]
     {
         if (std::is_same_v<U,double> && itsRealValues)
             throw std::logic_error("DeltaFit_IBS: this basis's factory evaluates its blocks itself (the atom's radial route), and that route "
                                    "has no density gradient yet -- a GGA on it should have been refused (policy GGARoute)");
-        GradRows<U> G=MakeGradPhiAt<U>(orb, itsQuad.GetMesh()->Points());
-        report::Accumulate("cache", "deltaGradPhiBytes", 3.0*double(G[0].rows())*double(G[0].columns())*sizeof(U));
-        return G;
+        auto build=[&]
+        {
+            GradRows<U> G=MakeGradPhiAt<U>(orb, itsQuad.GetMesh()->Points());
+            report::Accumulate("cache", "deltaGradPhiBytes", 3.0*double(G[0].rows())*double(G[0].columns())*sizeof(U));
+            return G;
+        };
+        if (const auto key=StoreKey(orb)) return itsStore->template Grad<U>(*key, orb.GetNumFunctions(), build);   // the run's store
+        return std::make_shared<const GradRows<U>>(build());
     });
 }
 
@@ -795,7 +825,7 @@ template <class T> template <class U> const PairProjection<U>& DeltaFit_IBS<T>::
             throw std::logic_error("DeltaFit_IBS: the gradient tensor is built on the DENSE Phi table; the shared-image realization has no "
                                    "gradient yet (the policy layer chooses the dense tables for a GGA)");
         const GradRows<U>& G=GradTable<U>(orb);
-        const mat_t<U>& Pd=P->dense;   // address-stable: the slot and this record share the block's key
+        const mat_t<U>& Pd=P->Dense();   // address-stable: the slot (or the run's store) holds the table for this record's life
         PairProjection<U> g;
         g.applyRaw       =[this,&Pd,&G](const hmat_t<U>& D){return GradForward<U>(Pd, G, D);};
         g.applyRawAdjoint=[this,&Pd,&G](const rvec_t& c)   {return GradAdjoint<U>(Pd, G, c);};
@@ -866,7 +896,7 @@ template <class T> cvec_t DeltaFit_IBS<T>::TransitionGradForwardImp(const Orbita
         const GradRows<dcmplx>& Gb=GradTable<dcmplx>(bra);
         const GradRows<dcmplx>& Gk=GradTable<dcmplx>(ket);
         const size_t npts=Pk.NumRows(), nk=Pk.NumCols();
-        const mat_t<dcmplx> PD=Pb.dense*dD;
+        const mat_t<dcmplx> PD=Pb.Dense()*dD;
         cvec_t out(3*npts);
         for (int a=0; a<3; a++)
         {
@@ -874,7 +904,7 @@ template <class T> cvec_t DeltaFit_IBS<T>::TransitionGradForwardImp(const Orbita
             for (size_t g=0; g<npts; g++)
             {
                 dcmplx acc=0.0;
-                for (size_t j=0; j<nk; j++) acc+=GD(g,j)*std::conj(Pk.dense(g,j))+PD(g,j)*std::conj(Gk[a](g,j));
+                for (size_t j=0; j<nk; j++) acc+=GD(g,j)*std::conj(Pk.Dense()(g,j))+PD(g,j)*std::conj(Gk[a](g,j));
                 out[a*npts+g]=acc;
             }
         }
@@ -904,7 +934,7 @@ template <class T> mat_t<dcmplx> DeltaFit_IBS<T>::TransitionGradAdjointImp(const
             for (size_t i=0; i<nb; i++) B(g,i)=std::conj(wx)*Gb[0](g,i)+std::conj(wy)*Gb[1](g,i)+std::conj(wz)*Gb[2](g,i);
             for (size_t j=0; j<nk; j++) C(g,j)=wx*Gk[0](g,j)+wy*Gk[1](g,j)+wz*Gk[2](g,j);
         }
-        return mat_t<dcmplx>(blazem::trans(blazem::conj(B))*Pk.dense + blazem::trans(blazem::conj(Pb.dense))*C);
+        return mat_t<dcmplx>(blazem::trans(blazem::conj(B))*Pk.Dense() + blazem::trans(blazem::conj(Pb.Dense()))*C);
     }
 }
 

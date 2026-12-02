@@ -1941,6 +1941,54 @@ TEST(GPW_Si, k333_CP2KsCellIsStationary_Long)
 }
 
 
+// ONE TABLE PER (BLOCK, QUADRATURE) OVER THE WHOLE PILOT (hub option B stage 3 (2), lane A 2026-12-01; user ruling 2026-12-01 (C)).  A GGA
+// δ fit builds Φ and ∇Φ per orbital block on the XC points; before the run's PhiTableStore every pilot round and every fixed-D reference
+// rebuilt them (LiCoO₂ PBE+U k222: 72 ∇Φ builds of 442 s, 8 distinct).  Si Γ PBE on a STATED coarse Becke mesh (never raised: a stated
+// mesh is a user decision), the pilot sizing the rasters and the ball from eps: the mesh never moves, so its ONE Γ block's tables are
+// built ONCE per point set it lives on.  A cheap mesh (nR 20, L 11): the claim is the count, not the energy.
+TEST(GPW_Si, Γ_Becke_PBE_PilotBuildsEachXCTableOnce)
+{
+    const Material si=qchem::Materials::Get("Si_diamond");
+    const Lattice_3D lat=LatticeOf(si);
+    RunOptions o=OptionsFor(si, "Si Gamma Becke PBE table store");
+    o.solid.densityEcut=20.0;
+    o.model=qchem::Hamiltonian::Model::PBE; o.pp=std::string("gth-pbe-valence");
+    o.xcMesh=qcMesh::BeckeXCParams(/*nRadial*/20, /*mhlAlpha: default*/-1.0, /*angularDegree*/11); o.solid.xcMeshSymmetric=false;
+    o.scf=ProductionGates();
+    // THE COUNT IS THE TIMING LEDGER'S, not the store's: every Φ / ∇Φ build charges its bucket wherever it happens, so a fit that bypassed the
+    // store (and built privately) is counted too -- stage 1's lesson, a sharing gate must not read the sharer's own bookkeeping.
+    auto calls=[](const report::json& table, const std::string& bucket)
+    {
+        size_t n=0;
+        for (auto it=table.begin(); it!=table.end(); ++it)
+        {
+            const std::string k=it.key();
+            if (k==bucket) n+=1;
+            else if (k.rfind(bucket+"  [x",0)==0) n+=std::stoul(k.substr(bucket.size()+4));
+        }
+        return n;
+    };
+    report::TimingWindow window("Si PBE table store gate", /*driver*/false);
+    auto calc=qchem::SolidCalculation::Prepare(SolidSetup::Resolve(lat, MakeBasisSR(*si.cell), o)).TakeValue(); (void)calc->Converge();
+    const report::json ledger=window.Breakdown();
+    auto R=calc->Result();
+    ASSERT_TRUE(R) << Why(R);
+    const auto cost=calc->PilotCost();
+    const size_t phi=calls(ledger, "setup: XC-mesh Phi tables"), grad=calls(ledger, "setup: XC-mesh grad-Phi tables");
+    std::cout<<"[table store] rounds "<<cost.rounds<<", quadratures "<<cost.xcQuadratureBuilds<<"; ledger: Phi "<<phi<<", gradPhi "<<grad
+             <<"; store: Phi "<<cost.phiBuilds<<", gradPhi "<<cost.gradBuilds<<std::endl;
+    EXPECT_EQ(cost.xcQuadratureBuilds, 1u) << "a stated mesh is never raised";
+    // THE EXPECTED COUNT: ONE Γ block on THREE point sets -- the run's mesh and the two rung-up meshes the round's references audit it on
+    // (angular, radial); each set's Φ and ∇Φ built once, every build through the run's stores.  (Before the stores: once per fit.  The
+    // cross-ROUND reuse is GPW_O2Box.Γ_Becke_Imp_M3_Pulay_PilotSizesTheRaster's, 3 rounds; this pilot settles in one.)  The GGA's ∇Φ is the
+    // subject here: it is what LiCoO₂ PBE+U paid 72 x 442 s for.
+    EXPECT_EQ(phi,  3u) << "one block x three point sets";
+    EXPECT_EQ(grad, 3u) << "and its grad-Phi tables";
+    EXPECT_EQ(cost.phiBuilds,  phi)  << "every Phi table through the run's stores";
+    EXPECT_EQ(cost.gradBuilds, grad) << "every grad-Phi table too";
+    EXPECT_EQ(cost.retiredPhiStoresAlive, 0u);
+}
+
 // THE PERIODIC GGA (GGA stage 3, the free Becke delta point route) vs CP2K's raster route on the same cell, basis (SIPP_SR) and GTH family
 // at Gamma (~/Code/cp2k-runs/Si/si_gga_{lda,pbe}.inp: IntegrationTests/CP2K/si_fcc_gpw.inp at CUTOFF 400 Ry, flat there; PBE with
 // GTH-PBE-q4 = our gth-pbe-valence).  CP2K: LDA -7.115057694, PBE -7.068464765.  OURS on the Becke ladder (measured 2026-11-21):
