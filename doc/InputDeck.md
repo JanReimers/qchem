@@ -67,6 +67,12 @@ forces Polarized.  An AFM crystal states `"spin": "Polarized", "multiplicity": 1
   "pp": "gth-lda-valence",                // the pseudopotential set (absent = the material's)
   "model": "LDA",                         // the model: a solid LDA (Dirac + VWN5, default) | PADE (libxc LDA_XC_TETER93 = CP2K's PADE, the GTH-PADE PPs' own); a PP fitted with another functional = a warn-and-run policy row;
                                           // a molecule (Deck NonPeriodicJson) PBE0 (default) | HF | LDA | PBE | ..., an atom HF (default)
+  "dispersion": "D3(BJ)",                 // a MODEL choice (absent = "none"): Grimme's D3 with Becke-Johnson damping, TWO-BODY ("D3(BJ)"), or with
+                                          //   the ATM three-body term ("D3(BJ)-ATM", the expert option).  Its parameters are the model's
+                                          //   published fit (PBE, PBEsol, BLYP, PBE0; policy row Dispersion, qchem.DispersionPolicy), and a model
+                                          //   with none (LDA, PADE) is REFUSED.  Energy ("Edisp"), forces and stress; the real-space sum is
+                                          //   converged to a tenth of `accuracy` per atom (pin 1).  Needs simple-dftd3 (scripts/deps-install).
+                                          //   A SOLID's for now: a molecule or an atom refuses it.  OpenWork §2 D3 row, lane A 2026-12-02.
   "spin": "Polarized", "multiplicity": 1, // R6: the spin group and S (above)
   "seed": "IonicSAD", "ortho": "CholeskyPivoted", "orthoTol": 1e-4,
   "accelerator": "Null",                  // EVERY kind, its one home (P2): Auto (default: a solid's per-stage policy; DIIS on a molecule
