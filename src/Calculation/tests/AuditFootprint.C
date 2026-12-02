@@ -6,6 +6,7 @@
 #include <filesystem>
 #include <fstream>
 #include <unistd.h>    // getpid: a per-PROCESS mock tree (ctest runs each case as its own process, in parallel)
+#include <chrono>
 #include <functional>
 #include <string>
 #include <vector>
@@ -238,15 +239,16 @@ SCFParams Tight()
     p.NMaxIter=100; p.MinΔρPerElectron=1e-8; p.MinΔE=std::nullopt; p.MinΔFD=std::nullopt; p.MinVirial=std::nullopt; p.MinFD=std::nullopt;
     return p;
 }
-//! Si Γ, small: a run whose pilot would run (accuracy > 0) or not (accuracy 0, the ball's own rasters stated), with a calibration so
-//! large that ANY reference is refused -- the doors are gated, not the machine's memory.
-std::shared_ptr<const SolidSetup> SiGamma(bool pilot, const SCFParams& scf)
+//! Si Γ: a run whose pilot would run (accuracy > 0) or not (accuracy 0, the ball's own rasters stated), on \a basis, with the room read
+//! from \a room (a MOCKED tree: the doors are gated by a stated limit, not by the machine's memory).
+std::shared_ptr<const SolidSetup> SiGamma(bool pilot, const SCFParams& scf, const MemorySources& room,
+                                          BasisSet::Gaussian::BasisSetData basis=BasisSet::Gaussian::BasisSetData::SIPP_SR, double densityEcut=20.0)
 {
     const auto mat=Materials::Get("Si_diamond");
-    RunOptions o; o.Nelec=8; o.solid.densityEcut=20.0; o.label="auditMemory"; o.scf=scf;
+    RunOptions o; o.Nelec=8; o.solid.densityEcut=densityEcut; o.label="auditMemory"; o.scf=scf;
     if (!pilot) { o.accuracy.eps=0.0; SolidXCMesh(o).cellKind=qcMesh::UnitCellKind::Uniform; }
-    o.solid.auditFootprint.eta=1.0e9;   // ~1e9 x the byte count: no machine has it
-    return SolidSetup::Resolve(Lattice_3D(*mat.cell, ivec3_t(1,1,1)), GaussianBasisRecipe{.data=BasisSet::Gaussian::BasisSetData::SIPP_SR}, o);
+    o.solid.memorySources=room;
+    return SolidSetup::Resolve(Lattice_3D(*mat.cell, ivec3_t(1,1,1)), GaussianBasisRecipe{.data=basis}, o);
 }
 //! Every `policy` row named \a name anywhere in a filed run's tree.
 std::vector<report::json> PolicyRows(const report::json& j, const std::string& name)
@@ -273,15 +275,57 @@ const report::json* FiledRun(const std::string& prefix)
     for (auto it=G.begin(); it!=G.end(); ++it) if (it.key().rfind(prefix,0)==0) last=&it.value();
     return last;
 }
+const std::string kScope="/user.slice/memsafe-door.scope";
+constexpr double kOwnKB=100000.0;   // the mocked run's own resident memory: 1.024e8 bytes
+//! A mocked scope whose FIXED room (its memory.high less the run's own) is \a room bytes, nothing else in it (the live figure equals it).
+MockTree ScopeWithRoom(double room)
+{
+    const double limit=room+kOwnKB*1024.0;
+    return MockTree(kScope, kOwnKB, {{kScope+"/memory.high", std::to_string((long long)limit)+"\n"},
+                                     {kScope+"/memory.current", "0\n"},
+                                     {kScope+"/memory.stat", "anon 0\nfile 0\ninactive_file 0\nslab_reclaimable 0\n"}});
+}
+//! The estimate of the RunRasterMemory refusal a run gets in a room of \a room bytes (the row's estimateBytes), and whether its blocks were known.
+std::pair<double,bool> RefusedRunEstimate(bool pilot, double room, const std::string& label)
+{
+    {
+        const MockTree t=ScopeWithRoom(room);
+        report::Run run(label);
+        const auto P=SolidCalculation::Prepare(SiGamma(pilot, Tight(), t.src));
+        EXPECT_FALSE(P) << label << ": the run's own rasters are refused";
+    }
+    const auto* run=FiledRun(label+"@");
+    if (!run) { ADD_FAILURE() << "no filed run"; return {0.0, false}; }
+    const auto rows=PolicyRows(*run, "RunRasterMemory");
+    if (rows.size()!=1u) { ADD_FAILURE() << label << ": " << rows.size() << " RunRasterMemory rows"; return {0.0, false}; }
+    return {rows.front()["detail"]["estimateBytes"].get<double>(), rows.front()["detail"]["blocksKnown"].get<bool>()};
+}
+//! THE RUN'S OWN ESTIMATE, in full.  A 1-byte room refuses it before its ladder, on the LOWER bound (no blocks yet); a room just over
+//! that bound's low end lets the ladder be built and refuses before the Hamiltonian, on the full estimate.
+double RunEstimate(bool pilot, const std::string& label)
+{
+    const auto [lower, lowerBlocks]=RefusedRunEstimate(pilot, 1.0, label+" lower");
+    EXPECT_FALSE(lowerBlocks) << "refused before the ladder: no blocks";
+    const auto [full, fullBlocks]=RefusedRunEstimate(pilot, 1.001*kAuditFootprintCalibration.bandLow*lower, label+" full");
+    EXPECT_TRUE(fullBlocks) << "refused before the Hamiltonian: the run's blocks are counted";
+    EXPECT_GT(full, lower) << "the blocks' terms are >= 0: the full estimate is above the lower bound";
+    return full;
+}
+//! The room the door tests run in: the run's own rasters FIT (the band's low end, just), and anything bigger than 1.05x the run -- every
+//! audit reference, since each has finer rasters or a bigger XC mesh on the same blocks -- does not.
+double RoomBetweenRunAndReferences(double runEstimate) {return 1.05*kAuditFootprintCalibration.bandLow*runEstimate;}
 } // namespace
 
 //! A pilot that cannot fit is refused BEFORE the first SCF: no iteration is spent, the failure carries the numbers and the escape, and
 //! the run report holds a `resource` policy row with the byte count, the calibration, the band and the room (both figures, their sources).
 TEST(AuditFootprint, APilotThatCannotFitIsRefusedBeforeTheFirstSCF)
 {
+    const double room=RoomBetweenRunAndReferences(RunEstimate(/*pilot*/true, "audit memory preflight sizing"));
+    ASSERT_GT(room, 0.0);
     {
+        const MockTree t=ScopeWithRoom(room);
         report::Run run("audit memory preflight");
-        auto c=SolidCalculation::Prepare(SiGamma(/*pilot*/true, Tight())).TakeValue(); (void)c->Converge();
+        auto c=SolidCalculation::Prepare(SiGamma(/*pilot*/true, Tight(), t.src)).TakeValue(); (void)c->Converge();
         const auto R=c->Result();
         ASSERT_FALSE(R);
         const SCFFailure& f=R.Error();
@@ -295,6 +339,8 @@ TEST(AuditFootprint, APilotThatCannotFitIsRefusedBeforeTheFirstSCF)
     }
     const auto* run=FiledRun("audit memory preflight@");
     ASSERT_NE(run, nullptr);
+    EXPECT_TRUE(PolicyRows(*run, "RunRasterMemory").empty() || PolicyRows(*run, "RunRasterMemory").front()["verdict"]=="warn")
+        << "the run's own rasters were admitted";
     const auto rows=PolicyRows(*run, "AuditReferenceMemory");
     ASSERT_EQ(rows.size(), 1u) << "the first reference refused; the second is never judged";
     const auto& r=rows.front();
@@ -307,15 +353,72 @@ TEST(AuditFootprint, APilotThatCannotFitIsRefusedBeforeTheFirstSCF)
 //! A postSCF audit that cannot fit is refused at its door (the run's own answer untouched); a run with stated grids has no pilot to refuse.
 TEST(AuditFootprint, APostSCFAuditThatCannotFitIsRefusedAndTheRunStands)
 {
-    auto c=SolidCalculation::Prepare(SiGamma(/*pilot*/false, Tight())).TakeValue(); (void)c->Converge();
+    const double room=RoomBetweenRunAndReferences(RunEstimate(/*pilot*/false, "audit memory postSCF sizing"));
+    ASSERT_GT(room, 0.0);
+    const MockTree t=ScopeWithRoom(room);
+    auto c=SolidCalculation::Prepare(SiGamma(/*pilot*/false, Tight(), t.src)).TakeValue(); (void)c->Converge();
     ASSERT_TRUE(c->Result()) << "stated grids (accuracy 0): no pilot, nothing to refuse";
     const double E=c->Result()->Energy();
     const auto G=c->GridAudit();
     ASSERT_FALSE(G);
     EXPECT_EQ(G.Error().when, "postSCF gridAudit");
-    const auto X=c->XCMeshAudit(qcMesh::MeshParams{.nUniform=24, .cellKind=qcMesh::UnitCellKind::Uniform});
+    const auto X=c->XCMeshAudit(qcMesh::MeshParams{.nUniform=96, .cellKind=qcMesh::UnitCellKind::Uniform});   // finer than the run's own mesh
     ASSERT_FALSE(X);
     EXPECT_EQ(X.Error().when, "postSCF xcMeshAudit");
     ASSERT_TRUE(c->Result());
     EXPECT_EQ(c->Result()->Energy(), E) << "a refused audit builds nothing and leaves the run's answer alone";
+}
+
+//! POLICY RunRasterMemory (lane B 2026-12-01; lane S's OOM): an ALL-ELECTRON basis under a GTH PP floors the auto density ball at its core
+//! exponent (Si DZVP alpha_max 17,269), and the run's own raster is a ~600^3 grid.  It is REFUSED ON RESOURCES at Prepare, before the
+//! raster LADDER is built (its G spheres alone were 33 s and 8.7 GB; the OOM run reached its density fit at 477 s): on the ladder's
+//! PREDICTED sizes, no blocks yet (a lower bound, refuse only).  The row says WHY: the levels, the steepest exponent and the species that
+//! carries it.  A deck's mis-set basis, so a Prepare refusal: the escape names the matched basis.
+TEST(AuditFootprint, AnAllElectronBasisUnderAPPIsRefusedBeforeItsRasterLadderIsBuilt)
+{
+    const MockTree t=ScopeWithRoom(8.0e9);   // an 8 GB room: the run needs tens of GB
+    const auto t0=std::chrono::steady_clock::now();
+    {
+        report::Run run("run raster memory");
+        const auto P=SolidCalculation::Prepare(SiGamma(/*pilot*/true, Tight(), t.src, BasisSet::Gaussian::BasisSetData::DZVP, /*auto ball*/-1.0));
+        ASSERT_FALSE(P);
+        EXPECT_EQ(P.Error().policy, "RunRasterMemory");
+        EXPECT_NE(P.Error().reason.find("REFUSED ON RESOURCES"), std::string::npos) << P.Error().reason;
+        EXPECT_NE(P.Error().reason.find("Si"), std::string::npos) << "the escape names the species that sets the floor: " << P.Error().reason;
+    }
+    const double seconds=std::chrono::duration<double>(std::chrono::steady_clock::now()-t0).count();
+    EXPECT_LT(seconds, 5.0) << "refused before its raster ladder is built: the ladder's own G spheres were 33 s and 8.7 GB here, and the "
+                               "OOM run reached its density fit at 477 s";
+    const auto* run=FiledRun("run raster memory@");
+    ASSERT_NE(run, nullptr);
+    const auto rows=PolicyRows(*run, "RunRasterMemory");
+    ASSERT_EQ(rows.size(), 1u);
+    const auto& d=rows.front()["detail"];
+    EXPECT_EQ(rows.front()["verdict"], "resource");
+    ASSERT_TRUE(d.contains("levels") && d["levels"].is_array() && !d["levels"].empty()) << rows.front().dump(1);
+    for (int axis=0; axis<3; ++axis)
+        EXPECT_GT(d["levels"][0]["N"][axis].get<int>(), 400) << "level 0 is the core-exponent raster: " << d["levels"][0].dump();
+    EXPECT_GT(d["alphaMaxBySpecies"]["Si"].get<double>(), 1.0e4) << "DZVP Si's steepest primitive (17,269)";
+    EXPECT_GT(d["fixedRoomBytes"].get<double>(), 0.0);
+    EXPECT_FALSE(d["blocksKnown"].get<bool>()) << "refused on the lower bound, before the ladder and the basis";
+    // The model choice behind it is a WARN at setup (pin 31), naming the species.
+    const auto core=PolicyRows(*run, "PPBasisCoreMismatch");
+    ASSERT_EQ(core.size(), 1u) << "the setup warned on the basis before the build";
+    EXPECT_EQ(core.front()["verdict"], "warn");
+    EXPECT_EQ(core.front()["detail"]["species"][0]["element"], "Si");
+}
+
+//! The matched basis for the same PP: no core mismatch, and its rasters fit the same room (no RunRasterMemory row).
+TEST(AuditFootprint, AMatchedValenceBasisHasNoCoreMismatchAndItsRastersFit)
+{
+    const MockTree t=ScopeWithRoom(8.0e9);
+    {
+        report::Run run("run raster memory matched");
+        const auto P=SolidCalculation::Prepare(SiGamma(/*pilot*/true, Tight(), t.src, BasisSet::Gaussian::BasisSetData::SIPP_SR, /*auto ball*/-1.0));
+        ASSERT_TRUE(P) << P.Error().reason;
+    }
+    const auto* run=FiledRun("run raster memory matched@");
+    ASSERT_NE(run, nullptr);
+    EXPECT_TRUE(PolicyRows(*run, "RunRasterMemory").empty());
+    EXPECT_TRUE(PolicyRows(*run, "PPBasisCoreMismatch").empty());
 }

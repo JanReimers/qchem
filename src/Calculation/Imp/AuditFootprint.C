@@ -227,7 +227,7 @@ report::json Describe(const AuditFootprint& f, const ResourceRoom& r)
 
 std::string ResourceRefusal::Summary() const
 {
-    return "audit reference '"+footprint.reference+"' ("+when+") needs "+GB(footprint.Low())+" to "+GB(footprint.High())+" (estimate "
+    return (subject.empty() ? "audit reference '"+footprint.reference+"'" : subject)+" ("+when+") needs "+GB(footprint.Low())+" to "+GB(footprint.High())+" (estimate "
            +GB(footprint.estimate)+"); "+DescribeRoom(room)+" -- "+escape;
 }
 

@@ -104,8 +104,9 @@ double ExponentAtCutoff(double cutoff, double eps)
     return cutoff/(4.0*std::log(1.0/eps));
 }
 
-GpwRasterLadder::GpwRasterLadder(const UnitCell& cell, const BasisSet::Resolution& res, double resEps, double densityEcut, double cutoffFactor,
-                                 double ladderFactor, PlaneWave::RasterFields rasterFields, const GPWTolerances& tol, double ppSharpness)
+GpwRasterLadder::GpwRasterLadder(PlanOnly, const UnitCell& cell, const BasisSet::Resolution& res, double resEps, double densityEcut,
+                                 double cutoffFactor, double ladderFactor, PlaneWave::RasterFields rasterFields, const GPWTolerances& tol,
+                                 double ppSharpness)
     : itsInputs{densityEcut, cutoffFactor, ladderFactor, rasterFields, tol}
     , itsCell(cell), itsPPSharpness(ppSharpness)
     , itsAlphaMax(ExponentAtCutoff(res.cutoff, resEps)), itsAlphaMin(ExponentAtCutoff(res.coarseCutoff, resEps)), itsRelCutoffSafety(tol.relCutoffSafety)
@@ -115,20 +116,38 @@ GpwRasterLadder::GpwRasterLadder(const UnitCell& cell, const BasisSet::Resolutio
     if (!(itsRelCutoffSafety>0.0)) throw std::invalid_argument("GpwRasterLadder: GPWTolerances::relCutoffSafety must be > 0");
     if (rasterFields==PlaneWave::RasterFields::HartreeOnly) itsRelFieldSharp=itsTol.relFieldSharp*itsAlphaMax;
     if (densityEcut==0.0) return;                       // the DFT tier is off: no grid, no ladder
-    const double aMax  = itsAlphaMax;
-    const double floor = cutoffFactor * aMax;           // cutoffFactor*alpha_max (DENSITY scale)
-    double ecut = densityEcut;
-    if (densityEcut < 0.0) ecut = floor;                // AUTOMATIC: the basis-derived floor
-    else if (densityEcut < floor)                       // EXPLICIT but under-resolved: warn, honour as given
+    const double floor = cutoffFactor * itsAlphaMax;    // cutoffFactor*alpha_max (DENSITY scale)
+    itsL0Ecut = densityEcut < 0.0 ? floor : densityEcut;   // AUTOMATIC: the basis-derived floor; else as stated
+    itsL0Rung = itsTol.mgridEcuts.empty() && itsL0Ecut < RungGateEcut(itsRelCutoffSafety, itsTol.rungGateC, itsAlphaMax);
+}
+
+GpwRasterLadder::GpwRasterLadder(const UnitCell& cell, const BasisSet::Resolution& res, double resEps, double densityEcut, double cutoffFactor,
+                                 double ladderFactor, PlaneWave::RasterFields rasterFields, const GPWTolerances& tol, double ppSharpness)
+    : GpwRasterLadder(PlanOnly{}, cell, res, resEps, densityEcut, cutoffFactor, ladderFactor, rasterFields, tol, ppSharpness)
+{
+    if (itsL0Ecut==0.0) return;                         // the DFT tier is off: no grid, no ladder
+    const double floor = cutoffFactor * itsAlphaMax;
+    if (densityEcut > 0.0 && densityEcut < floor)       // EXPLICIT but under-resolved: warn, honour as given
         std::cerr << "[GPW] WARNING: densityEcut=" << densityEcut << " < " << cutoffFactor
-                  << "*alpha_max=" << floor << " (basis alpha_max=" << aMax << "): the density grid "
+                  << "*alpha_max=" << floor << " (basis alpha_max=" << itsAlphaMax << "): the density grid "
                   << "under-resolves the basis -- charge will leak off-grid (integral rho_grid < N). Prefer "
                   << "densityEcut>=" << floor << ", or the automatic default (densityEcut<0)." << std::endl;
-    // L0's raster: the density demand at the exponent L0 serves -- every pair when it is the finest level (an explicit mgridEcuts list,
-    // or no completion rung above it), else the relative rule's cap -- raised for the uniform XC's own demand.
-    const bool rung = itsTol.mgridEcuts.empty() && ecut < RungGateEcut(itsRelCutoffSafety, itsTol.rungGateC, aMax);
-    itsGrid=MakeLevel(ReciprocalLattice(cell.MakeReciprocal()), ecut, PairCap(ecut, ecut, !rung), std::max(itsTol.rasterX, itsTol.xcRasterX));
+    itsGrid=BuildLevel(ReciprocalLattice(cell.MakeReciprocal()), PlanL0());
     itsLevels=MakeLevels(itsGrid);
+}
+
+RasterLadderSizes GpwRasterLadder::PredictSizes(const UnitCell& cell, const BasisSet::Resolution& res, double resEps, double densityEcut,
+                                                double cutoffFactor, double ladderFactor, PlaneWave::RasterFields rasterFields, const GPWTolerances& tol)
+{
+    const GpwRasterLadder rules(PlanOnly{}, cell, res, resEps, densityEcut, cutoffFactor, ladderFactor, rasterFields, tol, 0.0);
+    RasterLadderSizes z;
+    if (rules.itsL0Ecut==0.0) return z;                 // the DFT tier is off
+    const ReciprocalLattice recip(cell.MakeReciprocal());
+    const LevelPlan L0=rules.PlanL0();
+    size_t nBase=0;
+    for (const LevelPlan& l : rules.PlanLevels(recip, L0.ecut, L0.N, nBase)) { z.N.push_back(l.N); z.ecut.push_back(l.ecut); }
+    z.rung=rules.RungShapeOf(recip, L0.ecut, L0.N);
+    return z;
 }
 
 const RasterLevels& GpwRasterLadder::Levels() const
@@ -155,68 +174,113 @@ GpwRasterLadder::MakeLevel(const ReciprocalLattice& recip, double ecut, double p
     return std::make_shared<const PlaneWave::PW_Grid_Evaluator>(recip, rvec3_t(0,0,0), ecut, PlaneWave::NyquistRaster{std::sqrt(x*pCap)});
 }
 
+GpwRasterLadder::LevelPlan GpwRasterLadder::PlanL0() const
+{
+    assert(itsL0Ecut>0.0);
+    // L0's raster: the density demand at the exponent L0 serves -- every pair when it is the finest level (an explicit mgridEcuts list,
+    // or no completion rung above it), else the relative rule's cap -- raised for the uniform XC's own demand.
+    const double ecut=itsL0Ecut;
+    const double x=std::max(itsTol.rasterX, itsTol.xcRasterX), pCap=PairCap(ecut, ecut, !itsL0Rung);
+    assert(x>=0.0 && pCap>0.0);
+    LevelPlan l{.ecut=ecut, .nyquistG=std::sqrt(x*pCap)};
+    l.N=PlaneWave::PredictFFTGrid(ReciprocalLattice(itsCell.MakeReciprocal()), ecut, PlaneWave::NyquistRaster{l.nyquistG});
+    return l;
+}
+
+std::vector<GpwRasterLadder::LevelPlan> GpwRasterLadder::PlanLevels(const ReciprocalLattice& recip, double efine, const ivec3_t& Nfine,
+                                                                     size_t& nBase) const
+{
+    auto plan=[&](double e, double pCap, double x)
+    {
+        assert(x>=0.0 && pCap>0.0);
+        LevelPlan l{.ecut=e, .nyquistG=std::sqrt(x*pCap)};
+        l.N=PlaneWave::PredictFFTGrid(recip, e, PlaneWave::NyquistRaster{l.nyquistG});
+        return l;
+    };
+    std::vector<LevelPlan> P;
+    P.push_back(LevelPlan{.ecut=efine, .N=Nfine});      // the reference (the caller's grid)
+    if (!itsTol.mgridEcuts.empty())                     // GRID-MATCHING OVERRIDE: the explicit list replaces the progression + the rung
+    {
+        for (const double e : itsTol.mgridEcuts)
+        {
+            assert(e>0.0 && "GPWTolerances::mgridEcuts: sub-level cutoffs must be positive");
+            if (e>=efine)
+            {
+                std::cerr<<"[GPW] mgridEcuts: skipping sub-level "<<e<<" >= reference "<<efine<<std::endl;
+                continue;
+            }
+            P.push_back(plan(e, PairCap(e, efine, false), itsTol.rasterX));
+        }
+        nBase=P.size();
+        return P;
+    }
+    const double amax=itsAlphaMax, amin=itsAlphaMin;
+    const double ecoarse=efine*amin/amax;               // resolves the most-diffuse pair product (exponent 2*amin)
+    const double f=itsLadderFactor>1.0 ? itsLadderFactor : 4.0;
+    double e=efine;
+    while (e/f>=ecoarse)                                // factor-f coarsening down to the diffuse floor
+    {
+        e/=f;
+        const LevelPlan g=plan(e, PairCap(e, efine, false), itsTol.rasterX);
+        static constexpr int kMinLevelN=3;              // the DEGENERACY FLOOR: a cell too small to hold a coarser grid
+        if (std::min(std::min(g.N.x,g.N.y),g.N.z) < kMinLevelN) break;
+        P.push_back(g);
+    }
+    nBase=P.size();
+    if (efine < RungGateEcut(itsRelCutoffSafety, itsTol.rungGateC, amax)) // the TOP COMPLETION RUNG
+    {
+        const double e2=itsRelCutoffSafety*efine;
+        if (itsTol.xcRungFeed==XCRungFeed::RungMultiple)   // C: the rung on an integer multiple of L0's raster (XCRungFeed)
+        {
+            LevelPlan l{.ecut=e2, .statedN=RungShapeOf(recip, efine, Nfine).MultipleN()};
+            l.N=PlaneWave::PredictFFTGrid(recip, e2, PlaneWave::StatedRaster{l.statedN});
+            P.push_back(l);
+        }
+        else
+            P.push_back(plan(e2, PairCap(e2, efine, true), itsTol.rasterX));
+    }
+    return P;
+}
+
+std::shared_ptr<const PlaneWave::PW_Grid_Evaluator> GpwRasterLadder::BuildLevel(const ReciprocalLattice& recip, const LevelPlan& l) const
+{
+    auto g = l.statedN.x>0
+           ? std::make_shared<const PlaneWave::PW_Grid_Evaluator>(recip, rvec3_t(0,0,0), l.ecut, PlaneWave::StatedRaster{l.statedN})
+           : std::make_shared<const PlaneWave::PW_Grid_Evaluator>(recip, rvec3_t(0,0,0), l.ecut, PlaneWave::NyquistRaster{l.nyquistG});
+    const ivec3_t n=g->FFTGrid();
+    if (!(n.x==l.N.x && n.y==l.N.y && n.z==l.N.z))
+        throw std::logic_error("GpwRasterLadder: a level at Ecut "+std::to_string(l.ecut)+" built "+std::to_string(n.x)+"x"+std::to_string(n.y)+"x"
+                               +std::to_string(n.z)+" but its plan (PlaneWave::PredictFFTGrid) said "+std::to_string(l.N.x)+"x"+std::to_string(l.N.y)
+                               +"x"+std::to_string(l.N.z)+" -- the sizes a resource policy admits would be wrong");
+    return g;
+}
+
 RasterLevels GpwRasterLadder::MakeLevels(std::shared_ptr<const PlaneWave::PW_Grid_Evaluator> grid) const
 {
     if (!grid) throw std::invalid_argument("GpwRasterLadder::MakeLevels: no fine grid");
     RasterLevels L;
-    if (!itsTol.mgridEcuts.empty())                     // GRID-MATCHING OVERRIDE: the explicit list replaces the progression + the rung
-    {
-        L.levels.push_back(grid);
-        for (const double e : itsTol.mgridEcuts)
-        {
-            assert(e>0.0 && "GPWTolerances::mgridEcuts: sub-level cutoffs must be positive");
-            if (e>=grid->Ecut())
-            {
-                std::cerr<<"[GPW] mgridEcuts: skipping sub-level "<<e<<" >= reference "<<grid->Ecut()<<std::endl;
-                continue;
-            }
-            L.levels.push_back(MakeLevel(grid->Recip(), e, PairCap(e, grid->Ecut(), false), itsTol.rasterX));
-        }
-        L.nBase=L.levels.size();
-    }
-    else
-    {
-        const double efine=grid->Ecut();
-        const double amax=itsAlphaMax, amin=itsAlphaMin;
-        const double ecoarse=efine*amin/amax;           // resolves the most-diffuse pair product (exponent 2*amin)
-        L.levels.push_back(grid);
-        const double f=itsLadderFactor>1.0 ? itsLadderFactor : 4.0;
-        double e=efine;
-        while (e/f>=ecoarse)                            // factor-f coarsening down to the diffuse floor
-        {
-            e/=f;
-            auto g=MakeLevel(grid->Recip(), e, PairCap(e, efine, false), itsTol.rasterX);
-            static constexpr int kMinLevelN=3;          // the DEGENERACY FLOOR: a cell too small to hold a coarser grid
-            const ivec3_t Ng=g->FFTGrid();
-            if (std::min(std::min(Ng.x,Ng.y),Ng.z) < kMinLevelN) break;
-            L.levels.push_back(g);
-        }
-        L.nBase=L.levels.size();
-        if (efine < RungGateEcut(itsRelCutoffSafety, itsTol.rungGateC, amax)) // the TOP COMPLETION RUNG
-        {
-            const double e2=itsRelCutoffSafety*efine;
-            const RungShape sh=MakeRungShape(*grid);
-            if (itsTol.xcRungFeed==XCRungFeed::RungMultiple)   // C: the rung on an integer multiple of L0's raster (XCRungFeed)
-                L.levels.push_back(std::make_shared<const PlaneWave::PW_Grid_Evaluator>(grid->Recip(), rvec3_t(0,0,0), e2,
-                                       PlaneWave::StatedRaster{sh.MultipleN()}));
-            else
-                L.levels.push_back(MakeLevel(grid->Recip(), e2, PairCap(e2, efine, true), itsTol.rasterX));
-        }
-    }
+    size_t nBase=0;
+    const std::vector<LevelPlan> P=PlanLevels(grid->Recip(), grid->Ecut(), grid->FFTGrid(), nBase);
+    L.levels.push_back(grid);
+    for (size_t i=1;i<P.size();++i) L.levels.push_back(BuildLevel(grid->Recip(), P[i]));
+    L.nBase=nBase;
     for (const auto& g : L.levels) { L.N.push_back(g->FFTGrid()); L.ecut.push_back(g->Ecut()); }
     return L;
 }
 
 RungShape GpwRasterLadder::MakeRungShape(const PlaneWave::PW_Grid_Evaluator& grid) const
 {
-    const double efine=grid.Ecut();
+    return RungShapeOf(grid.Recip(), grid.Ecut(), grid.FFTGrid());
+}
+
+RungShape GpwRasterLadder::RungShapeOf(const ReciprocalLattice& recip, double efine, const ivec3_t& N0) const
+{
     RungShape sh;
-    sh.N0=grid.FFTGrid();
+    sh.N0=N0;
     if (!itsTol.mgridEcuts.empty() || !(efine < RungGateEcut(itsRelCutoffSafety, itsTol.rungGateC, itsAlphaMax))) return sh;   // no rung
     const double e2=itsRelCutoffSafety*efine;
-    // The rung's OWN raster, as MakeLevel would build it -- sized on the grid-free evaluator (no raster is allocated for the question).
-    const PlaneWave::PW_Evaluator own(grid.Recip(), rvec3_t(0,0,0), e2, PlaneWave::NyquistRaster{std::sqrt(itsTol.rasterX*PairCap(e2, efine, true))});
-    sh.Nown=own.FFTGrid();
+    // The rung's OWN raster, as MakeLevel would build it -- predicted (no evaluator, no {G}, no raster for the question).
+    sh.Nown=PlaneWave::PredictFFTGrid(recip, e2, PlaneWave::NyquistRaster{std::sqrt(itsTol.rasterX*PairCap(e2, efine, true))});
     // m per axis: the least integer with m N0 >= the rung's own raster (so the multiple meets every demand the own raster met), raised
     // to 5-smooth so m N0 stays on the FFT menu (N0 is on it).
     auto mul=[](int Nr, int N0){ return int(qchem::FFT::Next5Smooth(size_t((Nr+N0-1)/N0))); };
@@ -266,6 +330,15 @@ std::shared_ptr<const GpwRasterLadder> MakeRasterLadder(const UnitCell& cell, co
     const double eps=GpwRasterLadder::kResolutionEps;
     return std::make_shared<const GpwRasterLadder>(cell, mol.MakeResolution(eps), eps, in.densityEcut, in.cutoffFactor, in.ladderFactor,
                                                    in.rasterFields, in.tol, ppSharpness);
+}
+
+RasterLadderSizes PredictRasterLadderSizes(const UnitCell& cell, const BasisSet::Real_BS& mol, const RasterLadderInputs& in)
+{
+    size_t nOrb=0;                               // the one orbital block MakeRasterLadder demands
+    for ([[maybe_unused]] auto ibs : mol.Iterate<BasisSet::Real_OIBS>()) nOrb++;
+    if (nOrb!=1) throw std::logic_error("PredictRasterLadderSizes: a molecular basis with "+std::to_string(nOrb)+" orbital blocks (one expected)");
+    const double eps=GpwRasterLadder::kResolutionEps;
+    return GpwRasterLadder::PredictSizes(cell, mol.MakeResolution(eps), eps, in.densityEcut, in.cutoffFactor, in.ladderFactor, in.rasterFields, in.tol);
 }
 
 double LocalPPSharpness(const Structure& cl, const SpeciesRadialField& loc)
