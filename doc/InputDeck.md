@@ -118,6 +118,8 @@ forces Polarized.  An AFM crystal states `"spin": "Polarized", "multiplicity": 1
                                           //   "auto" (default) the cheaper on the rule prod(m) - prod(x) < 1, x = the rung's own raster / L0's per axis
                                           //   (C whenever the rung is no finer than L0); B when it cannot be formed.  A stated value wins; the
                                           //   [policy] XC rung feed line prints x, m, both predicted extras and the choice.  No rung: nothing to choose.
+    "cellStrainAllowance": 0,             // the strain (linear fraction) a geometry session may follow: every size is decided on the reference cell grown by it
+                                          //   (CellHalf_Design §3), so a larger value costs grid points.  A cell relax stating none takes 0.05 (policy RelaxCellStrainAllowance).
     "xcPointsRetention": "auto",          // EXPERT: whether a fixed-D REFERENCE's XC points (quadrature + its Phi / grad-Phi tables) stay in the
                                           //   run's registry for the next pilot round (hub option B stage 3; qchem.PhiTablesPolicy).  The run's own
                                           //   points are always kept.  "auto" (default) keeps a reference's entry while everything held plus it fits
@@ -167,6 +169,17 @@ forces Polarized.  An AFM crystal states `"spin": "Polarized", "multiplicity": 1
                                                                          //   parameters, then free strains), max|g|, and the OFF-GROUP residual (what a free run breaks).  The
                                                                          //   record carries the run's gates.  REFUSED unless the final stage gates [F,D] or Δρ (a Hellmann-
                                                                          //   Feynman gradient needs a stationary density), and on an orthoAtomic / siteShells +U projector
+    {"relax": {"cell":true, "positions":true, "eps":1e-5, "algorithm":"auto",   // A GEOMETRY RELAXATION (lane A 2026-12-02), the LAST action: the converged run IS point 0 (no second
+               "maxSteps":50, "pressure_GPa":0, "group":"detected",   //   SCF), every later point carries D and samples on its rasters (history: rasters held/frozen/piloted).
+               "writeDeck":true}}                                        //   q = the free Wyckoff parameters (+ free strains with cell) of the group DETECTED at the deck's
+                                                                         //   geometry (imposed: its kept ops; group "none" = P1).  eps (absent = the deck's accuracy) sets the
+                                                                         //   thresholds (OptimizerOptions::FromEps); algorithm auto | bfgsRfo | lbfgs.  Writes <revision>.relaxed.json
+                                                                         //   after every point: the lowest point's structure INLINE, the same relax -- a killed relax RESUMES by
+                                                                         //   running it (the Hessian restarts).  Record: map, thresholds, history (E, max|g|, rms, |s|, accepted,
+                                                                         //   SCF iterations, rasters, seconds, cell + R per point), final E.  REFUSED at --check: not last;
+                                                                         //   positions false; pressure_GPa != 0; a free GPW run with xcMeshSymmetric true; group none on an
+                                                                         //   imposed run; no stationarity gate (as gradient); a +U projector with no derivative.
+                                                                         //   A cell relax needs solid.cellStrainAllowance > 0: unstated, the policy RelaxCellStrainAllowance takes 0.05.
   ]
 }
 ```
