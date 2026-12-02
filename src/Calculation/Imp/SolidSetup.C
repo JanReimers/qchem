@@ -14,6 +14,7 @@ import qchem.BasisSet.Gaussian.Lattice.SphericalLatticeView;   // MakeSphericalL
 import qchem.Policy;                           // policy::Refuse: each refusal files its row where it fires
 import qchem.Reporting;                         // report::Scope: the vet-stage trim files under basisTrim
 import qchem.XCRhoPolicy;                      // ReportSolidXCRho: the XC rho-axis decision
+import qchem.DispersionPolicy;                 // ResolveSolidDispersion: the D3 model's parameters and refusals
 import qchem.BasisCoverage;                    // RequireBasisCovers: a basis lacking an element is refused before the build
 import qchem.PPBasisCorePolicy;                // ReportPPBasisCoreMismatch: a basis describing the core its PP removed (WARN)
 import qchem.Structure.MeshFactory;   // MakeMeshMaker (a GPW basis demands its cell's mesh maker, V-MESH-FACTORY §4.4); kMeshGeometryTol
@@ -603,6 +604,7 @@ std::shared_ptr<SolidSetup> SolidSetup::Decide(const Lattice_3D& lat, std::share
     std::shared_ptr<SolidSetup> s(new SolidSetup(Pseudopotential::PseudopotentialSet::Get(*opts.pp).With(opts.species), lat));
     s->opts=opts;
     s->policy=RunPolicy(opts.solid.policy);
+    s->dispersion=policy::ResolveSolidDispersion(opts.dispersion, *opts.model, lat, opts.accuracy.eps);   // REFUSES what cannot run
     {   // THE DENSITY ROUTE (group E): a stated policy.dmLowRank, else cp2kCompat's Direct (CP2K evaluates rho as the full quadratic form),
         // else the factored route, O(npts n r) where D has rank r.  The maker only carries it out; nothing switches it during the run.
         const bool factored=s->policy.DMLowRank();

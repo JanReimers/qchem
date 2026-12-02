@@ -13,6 +13,7 @@ export import qchem.SlotMap;         // OnceSlot: CoulombFitSlot
 export import qchem.Pseudopotential.Set;   // PseudopotentialSet -- the PP factories take the run's chosen set
 export import qchem.Math.Gaussian;   // Math::Gaussian (a pseudo-atomic +U projector's radial)
 export import qchem.Outcome;         // AdmitVxc's answer
+export import qchem.Hamiltonian.Dispersion;   // the dispersion model and its D3 parameters (DispersionTerm)
 
 
 export namespace qchem::Hamiltonian
@@ -311,6 +312,17 @@ export namespace qchem::Hamiltonian
     std::string XCQuadratureDiffers(const XCQuadrature& q, const qcMesh::MeshParams& xcMesh, const XCRoute& route, const XCFunctional& xc,
                                     const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry);
 
+    //! \brief A dispersion correction to ADD to a Hamiltonian (OpenWork §2 D3 row): the model, its damping parameters (the policy layer's
+    //! choice, qchem.DispersionPolicy), the cell the geometry sits in (columns = lattice vectors; the caller's point geometry, absent for a
+    //! finite structure) and the eps its real-space sum converges to (Ha per atom).  \c model None (the default) adds nothing.
+    struct DispersionTerm
+    {
+        Dispersion              model=Dispersion::None;
+        D3Params                params;
+        std::optional<rmat3d_t> lattice;
+        double                  epsPerAtom=0.0;
+    };
+
     //=== The SOLID (periodic, dcmplx) front door ======================================================
     //! \brief The periodic Kohn-Sham Hamiltonian for a lattice run: kinetic + the range-split local PP
     //! (\c Ven_PP_Short / \c Ven_PP_Long) + optional KB projectors + Hartree + XC + Ewald ion-ion, over a
@@ -333,9 +345,10 @@ export namespace qchem::Hamiltonian
     //! \a numElectrons: the run's resolved electron count (SolidSetup's Nelec), the local PP's G = 0 alignment's FIXED N (Ven_PP_Short).
     //! \a given: inputs built elsewhere (\c TermInputs).  A handed-in XC quadrature is CHECKED against this call's geometry, recipe and ops,
     //! and a mismatch THROWS std::logic_error (a wiring defect, never a silent rebuild); a route that builds no quadrature ignores it.
+    //! \a dispersion: a D3 term (\c Edisp_D3) added beside the ion-ion term, at the point's own geometry (\c DispersionTerm).
     cHamiltonian* Factory(SpinGroup, const st_t& st, const cbs_t* bs, const CoulombFitSlot<dcmplx>& coulombFit, double numElectrons,
                           const Pseudopotential::PseudopotentialSet& pp, const qcMesh::MeshParams& xcMesh, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry,
                           XCRoute fit = {}, std::vector<HubbardManifold> hubbard = {}, const XCFunctional& xc = {},
-                          ChargeDensity::LatticeSummedSet vxcAux = {}, const TermInputs& given = {});
+                          ChargeDensity::LatticeSummedSet vxcAux = {}, const TermInputs& given = {}, const DispersionTerm& dispersion = {});
 
 } // namespace

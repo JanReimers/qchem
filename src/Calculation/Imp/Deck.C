@@ -121,6 +121,8 @@ const auto kXCPointsRetention = NAMES(policy::XCPointsRetention, {"auto",policy:
                                 {"rebuild",policy::XCPointsRetention::Rebuild});
 const auto kRelaxAlgorithm = NAMES(RunSpec::PostAction::RelaxAlgorithm, {"auto",RunSpec::PostAction::RelaxAlgorithm::Auto},
                                    {"bfgsRfo",RunSpec::PostAction::RelaxAlgorithm::BFGS_RFO}, {"lbfgs",RunSpec::PostAction::RelaxAlgorithm::L_BFGS});
+const auto kDispersion = NAMES(Hamiltonian::Dispersion, {"none",Hamiltonian::Dispersion::None}, {"D3(BJ)",Hamiltonian::Dispersion::D3BJ},
+                               {"D3(BJ)-ATM",Hamiltonian::Dispersion::D3BJ_ATM});
 const auto kRelaxGroup = NAMES(RunSpec::PostAction::RelaxGroup, {"detected",RunSpec::PostAction::RelaxGroup::Detected},
                                {"none",RunSpec::PostAction::RelaxGroup::None});
 const auto kXCRungFeed = NAMES(policy::XCRungRoute, {"auto",policy::XCRungRoute::Auto}, {"pairsOnL0",policy::XCRungRoute::PairsOnL0},
@@ -500,7 +502,7 @@ json ToJson(const RunOptions& o)
         solid["beckeLadder"]={{"angularError53",o.solid.beckeLadder.angularError53},{"angularFactor",o.solid.beckeLadder.angularFactor},
                               {"radialError100",o.solid.beckeLadder.radialError100},{"radialFactor",o.solid.beckeLadder.radialFactor},
                               {"radialShare",o.solid.beckeLadder.radialShare},{"angRot",o.solid.beckeLadder.angRot}};
-    return {{"Nelec",o.Nelec},{"charge",o.charge},{"multiplicity",o.multiplicity},{"spin",NameOf(o.spin,kSpin)},
+    json out={{"Nelec",o.Nelec},{"charge",o.charge},{"multiplicity",o.multiplicity},{"spin",NameOf(o.spin,kSpin)},
             {"pp",o.pp.value_or("gth-lda-valence")},{"species",species},{"model",Hamiltonian::Name(o.model.value_or(Hamiltonian::Model::LDA))},
             {"seed",NameOf(o.seed,kSeed)},{"ortho",NameOf(o.ortho.value_or(qchem::Cholesky),kOrtho)},{"orthoTol",o.orthoTol},
             {"imposeSymmetry",o.imposeSymmetry},{"symmetryTol",o.symmetryTol},{"snapToSymmetry",o.snapToSymmetry},
@@ -510,6 +512,8 @@ json ToJson(const RunOptions& o)
             {"xc",{{"fit",NameOf(o.vxcFit,kVxc)},{"rho",NameOf(o.xcRho,kRho)},
                    {"mesh",o.xcMeshKindOnly ? json{{"cellKind","Becke"}} : ToJson(o.xcMesh.value_or(qcMesh::XCMeshDefault()))}}},   // the kind alone round-trips as the kind alone
             {"solid",solid}};
+    if (o.dispersion!=Hamiltonian::Dispersion::None) out["dispersion"]=NameOf(o.dispersion,kDispersion);   // only when stated: older records reload unchanged
+    return out;
 }
 
 static void SolidBlockFromJson(const json& j, RunOptions& o)
@@ -727,6 +731,7 @@ void ReadRunOptions(Fields& f, const json& j, RunOptions& o)
     f.GetEnum("seed",o.seed,kSeed); if (j.contains("ortho")) { qchem::Ortho x{}; f.GetEnum("ortho",x,kOrtho); o.ortho=x; } else f.At("ortho"); f.Get("orthoTol",o.orthoTol);
     f.Get("imposeSymmetry",o.imposeSymmetry); f.Get("spins",o.spins); f.GetEnum("accelerator",o.accelerator,kAcc);
     f.Get("label",o.label); f.Get("saveStateTo",o.saveStateTo);
+    f.GetEnum("dispersion",o.dispersion,kDispersion);   // a model choice (D3(BJ) / D3(BJ)-ATM); a solid's so far (ForeignOption elsewhere)
     f.Get("xalpha",o.xalpha); f.Get("symmetryTol",o.symmetryTol); f.Get("snapToSymmetry",o.snapToSymmetry);   // xalpha: a molecule's or an atom's; symmetryTol: every kind but the atom; snapToSymmetry: a solid's (ForeignOption)
     if (j.contains("coulomb"))   // the Hartree route (a molecule's; an atom refuses auxBasis, a solid any of it -- ForeignOption)
     {
