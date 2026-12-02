@@ -5,6 +5,7 @@ module qchem.CompositeCD;
 import std.compat;
 import qchem.BasisSet.G_RasterStarField; // the raster as a field my group star-averages
 import qchem.Blaze;
+import qchem.Parallel;                    // InnerThreads(): the batch op() threads over its points
 import qchem.ChargeDensity.Types;
 import qchem.ChargeDensity.Internal.FoldableBlock;   // the k-fold: which blocks join one forward
 
@@ -536,6 +537,18 @@ template <class T> double tComposite_CD<T>::operator()(const rvec3_t& r) const
 {
     double ret=0.0;
     for (const Block& b:itsBlocks) ret+=std::visit([&](const auto* c){return c->operator()(r);}, b.cd);
+    return ret;
+}
+
+// The batch op(): the pointwise op() above (every block at one point), threaded over the points -- bit-identical to it.  Points OUTER,
+// blocks inner, as pointwise: block-outer (each block's own batch over all points) ran 1.7x slower serial on GPW NaF (lane G 2026-12-01).
+template <class T> rvec_t tComposite_CD<T>::operator()(const rvec3vec_t& rs) const
+{
+    rvec_t ret(rs.size());
+#ifdef QCHEM_OPENMP
+    #pragma omp parallel for schedule(dynamic, 256) num_threads(qchem::InnerThreads())
+#endif
+    for (size_t q=0; q<rs.size(); q++) ret[q]=(*this)(rs[q]);
     return ret;
 }
 

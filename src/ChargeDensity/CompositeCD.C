@@ -142,6 +142,8 @@ public:
     virtual std::unique_ptr<tMixableDensity<T>> MakeCopy() const override;
 
     virtual double operator()(const rvec3_t&) const override;
+    //! Batch: the pointwise op() at every point, threaded over the points (bit-identical to it).
+    virtual rvec_t operator()(const rvec3vec_t&) const override;
     virtual rvec3_t  Gradient  (const rvec3_t&) const override;
 
 private:
