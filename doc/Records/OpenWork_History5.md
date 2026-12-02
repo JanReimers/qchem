@@ -4447,3 +4447,28 @@ including a sized and a strained one and a triclinic rod, 7 cutoffs, 3 rasters).
 they used (eta 1e9) now refuses the run itself.
 
 Remainder: the restart and view doors (OpenWork row "carry a RunRasterMemory refusal as an EXCEPTION").
+
+## ✅ basis.elements for a SOLID (lane B, 2026-12-02, branch lane-b-solidbasisrows; the remainder of the 2026-11-18 molecule row)
+
+**The plain path** landed on 2026-11-18 as 89b47a5eb (merged in 624cfbb1e): SolidSetup's plain basis build runs inside
+`report::Scope basis("basis")`.  It was never gated, and the row stayed open.
+
+**The vet-trimmed path** (`basis.autoTrim`) filed nothing.
+- The reader files rows only inside an open "basis" section (`report::InSection`), and the vet stage builds its trial bases under
+  `basisTrim`, which is right, since trials are not the run's basis.
+- The run took `r.mol`, the vet's last trial, so no build ever happened inside `basis`.
+- The fix: the run's basis is now built from the FROZEN recipe (the trim stated, autoTrim off) inside the `basis` scope.  `r.mol` is
+  `make(trim)`, the same recipe, so this is the same basis, and it is exactly what every later geometry point builds.
+- The rows describe the TRIMMED basis: the trim is applied as the file is read (`TrimmingReader`, pin 22).
+
+**Gate**: `UTCalculation SolidSetup.BothBasisPathsFileOneElementsRowPerElementUnderBasis` (compressed Na2, which trims).  On both paths:
+- exactly one `elements` array in the run, under `basis`, so no trial build files one;
+- one row per element with its five keys, Na x2;
+- the trimmed row has fewer functions than the plain one.
+
+**Sweep**: short, 0 movers vs `lane-b-factorpays_short`.
+
+**Hand-off**: lane G's GUI crystal Basis tab can retire its `.bsd` parse (`basisinfo.element_rows`; qchem-GUI 381ed1c's comment) for
+`basis.elements`.
+
+Original row: | [G5] **The basis report has nFunctions per irrep but no shells per element** (S; 2026-11-02; MOLECULES ✅ 2026-11-18, lane B feb612774, `OpenWork_History5.md` "basis.elements") | REMAINDER: a SOLID files no `basis.elements` rows -- `SolidSetup`'s `GaussianBasisRecipe::Make` builds the Gaussian basis outside any "basis" scope, and the reader writes only inside one | open a `report::Scope basis("basis")` around that build (lane S's file; the rows then land under the solid's `basis` section like a molecule's); then lane G drops `basisinfo.element_rows`' .bsd parse for `basis.elements` · lane G's audit  When it lands, tell lane G: the GUI's crystal Basis tab still reads the `.bsd` (qchem-GUI 381ed1c says so in a comment) and its reader retires then. |
