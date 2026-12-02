@@ -99,6 +99,17 @@ template <class T> template <class TRun> void tIrrepWF<T>::CalculateH(const qche
     }
     itsAccelerator->UseFD(itsF,itsDPrime); //Feed non-ortho F into the accelerator with the (orthogonal-basis) density matrix.
 }
+template <class T> template <class TRun> double tIrrepWF<T>::GradientNormAt(const qchem::Hamiltonian::tHamiltonianAt<TRun>& H) const
+{
+    assert(itsOrbitals);
+    // The same read as CalculateH (a real child inside a complex run takes the value's real-block query), then the accelerators'
+    // own measure: F' = V^dag F V, the Frobenius norm of [F',D'].
+    const auto F=H.GetMatrix(itsBasisSet,itsIrrep.ms);
+    return SCFAccelerators::GradientNorm<T>(SCFAccelerators::OrbitalGradient<T>(itsLASolver->Transform(F), itsDPrime));
+}
+template double tIrrepWF<double>::GradientNormAt<double>(const qchem::Hamiltonian::tHamiltonianAt<double>&) const;
+template double tIrrepWF<dcmplx>::GradientNormAt<dcmplx>(const qchem::Hamiltonian::tHamiltonianAt<dcmplx>&) const;
+template double tIrrepWF<double>::GradientNormAt<dcmplx>(const qchem::Hamiltonian::tHamiltonianAt<dcmplx>&) const;
 template void tIrrepWF<double>::CalculateH<double>(const qchem::Hamiltonian::tHamiltonianAt<double>&);
 template void tIrrepWF<dcmplx>::CalculateH<dcmplx>(const qchem::Hamiltonian::tHamiltonianAt<dcmplx>&);
 template void tIrrepWF<double>::CalculateH<dcmplx>(const qchem::Hamiltonian::tHamiltonianAt<dcmplx>&);

@@ -45,6 +45,40 @@ struct LineMinimum
 //! vertex falls outside (0, 2t); the caller then keeps t.  A pure function, exported for the unit test.
 LineMinimum ParabolicLineMinimum(double E0, double t, double Et, double E2t);
 
+//! \brief THE RIGOROUS HALF of GDM's energy floor (OpenWork 3D, lane B 2026-12-02): the orbital gradient G = ||[F',D']||_F below which
+//! NO step on the occupied-virtual manifold can lower the energy by more than \a sigmaE, so an energy line search cannot judge it.
+//!
+//! Derivation (one block, occupancy capacity g per orbital: D' = gP; the energy expanded to second order in the anti-Hermitian
+//! rotation kappa_ai, in the DIAGONAL approximation of the orbital Hessian, whose ai entry is g(e_a - e_i) >= g*Delta for an aufbau
+//! fill with HOMO-LUMO gap Delta):
+//!   E(kappa) - E(0) = 2g Re sum_ai F_ai kappa_ai^* + g sum_ai (e_a - e_i) |kappa_ai|^2 ,
+//! minimised by kappa_ai = -F_ai/(e_a - e_i), a decrease of  g sum_ai |F_ai|^2/(e_a - e_i)  <=  g sum_ai |F_ai|^2 / Delta.
+//! The gate's G: [F',D']_ai = g F_ai and [F',D']_ia = -g F_ia, so G^2 = 2 g^2 sum_ai |F_ai|^2, and the largest decrease is
+//!   dE_max = G^2 / (2 g Delta) .
+//! Several blocks (k points, spins) carry BZ weights summing to 1, and G is the WORST block, so dE_max bounds the total too.  The
+//! true Hessian adds the density response (Coulomb: stiffer, so a smaller decrease; the measured NaF mode was 2.47x stiffer), which
+//! makes dE_max an UPPER bound on what a step can buy.  E can resolve the step only when dE_max > sigmaE:
+//!   G_floor = sqrt( 2 g Delta sigmaE ) .
+//! \a sigmaE is the CALIBRATED half (\c SCFParams::GDMEnergyNoise x eps_mach x |E|); the two meet in \c tSCFIterator::DirectMinStep
+//! only.  Returns 0 (no floor) when \a gap <= 0 (a metal or a non-aufbau fill: the diagonal model has no lower bound there).
+double GDMEnergyFloorFD(double capacity, double gap, double sigmaE);
+
+//! \brief What a direct-min stage's line search did at the ENERGY FLOOR (OpenWork 3D): below \c GDMEnergyFloorFD the energy cannot
+//! judge a step, so the search accepts a trial on the DECREASE OF [F,D] instead (E held within sigmaE).  The facade files it as policy
+//! GDMEnergyFloor after the stage; the iterator prints it as a hand-off when it first fires.
+struct EnergyFloorRecord
+{
+    bool   fired        = false;   //!< the stage reached the floor at least once
+    size_t iteration    = 0;       //!< the first iteration it did
+    double fd           = 0.0;     //!< [F,D] then (the gate's measure)
+    double bound        = 0.0;     //!< GDMEnergyFloorFD: the rigorous half, evaluated
+    double sigmaE       = 0.0;     //!< the calibrated half: GDMEnergyNoise x eps_mach x |E| (Ha)
+    double calibration  = 0.0;     //!< SCFParams::GDMEnergyNoise
+    double gap          = 0.0;     //!< the HOMO-LUMO gap Delta the bound read (Ha)
+    double capacity     = 0.0;     //!< g, the level capacity (2 unpolarized, 1 per spin channel)
+    size_t onFD         = 0;       //!< steps accepted on the [F,D] decrease
+};
+
 //! \brief ONE CELL of the SCF iteration row: one column of the trace, as the console prints it AND as a plot wants it.
 struct IterationCell
 {
@@ -301,6 +335,9 @@ public:
     //! +4.19e4 Ha, an aliased raster amplified by an ill-conditioned S), and iterating it only turns the defect into a
     //! plausible-looking non-convergence.  The facade turns it into its failed Outcome.
     const std::string&  UnphysicalStop() const {return itsUnphysicalStop;}
+    //! \brief What the last \c Iterate's line search did at GDM's energy floor (\c EnergyFloorRecord; \c fired false = never reached it).
+    //! The facade, which owns policy, files it as policy GDMEnergyFloor after the stage.
+    const EnergyFloorRecord& EnergyFloor() const {return itsEnergyFloor;}
 
 protected:
     // --- PER-SYSTEM iteration display (doc/GPWPlan1.md item 2) -------------------------------------------
@@ -387,7 +424,9 @@ private:
     //! the refresh the Fock already paid for.  Null when \a in is not a density matrix (a field mixer's ρ̃: E_KS[D_out] is free there).
     //! The entropy is added by the caller, as for \c TotalEnergy.
     std::optional<EnergyBreakdown> TaylorEnergy(const tChargeDensity<T>& in, const tDM_CD<T>& out) const;
-    cd_t DirectMinStep(double Ecur, double mergeTol); //one direct-min step (returns new density; used by DirectMinDriver)
+    //! One direct-min step (returns the new density; used by DirectMinDriver).  \a energyNoise: \c SCFParams::GDMEnergyNoise, the
+    //! calibrated half of the energy floor (0 = the line search judges every step on E).
+    cd_t DirectMinStep(double Ecur, double mergeTol, double energyNoise);
 
     void DisplayEigen   () const;
 
@@ -438,6 +477,7 @@ private:
     bool            itsGeodesicTaken=false;   //!< the last \c DirectMinStep committed a geodesic (else it fell back to a MIXED step)
     double          itsLineT=std::numeric_limits<double>::quiet_NaN();   //!< that geodesic's t (NaN when none was committed)
     bool            itsLineFallback=false;    //!< ...and whether the line minimum's safeguard kept the halving t
+    EnergyFloorRecord itsEnergyFloor;   //!< \c EnergyFloor: reset by every Iterate
     std::string     itsUnphysicalStop;   //!< \c UnphysicalStop: empty unless the last Iterate refused its first energy
     std::shared_ptr<tDM_CD<T>> itsCarried;   //!< a WorkingDensity / ExactResume seed, held to the first Iterate (see SeedRole)
     bool            itsCarriedIsWorking=false;   //!< ExactResume: the carried D becomes the working density there

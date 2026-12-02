@@ -300,6 +300,34 @@ template <class T> bool tCompositeWF<T>::BuildFockAndComputeSteps(tHamiltonian<T
     return allStepped;
 }
 
+// The line-search trial's [F,D]: refresh the Hamiltonian AT the trial density, read every child's Fock and measure it against the
+// child's current D' -- no accelerator is fed, nothing stored (tSCFWaveFunction::GradientNormAt).  The children run in parallel
+// like the Fock loop; the reduction is a MAX, exact in any order.
+template <class T> double tCompositeWF<T>::GradientNormAt(tHamiltonian<T>& ham,const tChargeDensity<T>* cd)
+{
+    std::optional<qchem::Hamiltonian::tHamiltonianAt<T>> H;
+    {
+        qchem::report::Timed timed("scf: line-search [F,D] trial (refresh + every block's Fock)");
+        H.emplace(ham.At(itsBS, cd));
+    }
+    qchem::report::Timed timed("scf: line-search [F,D] trial (refresh + every block's Fock)");
+    std::vector<double> g(itsIWFs.size(), 0.0);
+    qchem::OuterFor(itsIWFs.size(), [&](size_t c)
+    {
+        g[c]=std::visit([&](const auto& p) -> double
+        {
+            using WT=std::decay_t<decltype(*p)>;
+            if constexpr (std::is_same_v<WT,tIrrepWF<T>> || std::is_same_v<T,dcmplx>)
+                return p->GradientNormAt(*H);
+            else
+                throw std::logic_error("tCompositeWF: a complex child inside a real-faced run is impossible");
+        }, itsIWFs[c]);
+    });
+    double worst=0.0;
+    for (double x : g) worst=SCFAccelerators::WorstIrrep(worst, x);
+    return worst;
+}
+
 // Move every irrep's orbitals to geodesic fraction t (commit=false for a line-search trial)
 // and refill, so GetChargeDensity() reflects the trial/updated orbitals.
 template <class T> void tCompositeWF<T>::MoveOrbitals(OccupationPolicy<T>& pol, double t, bool commit,

@@ -576,6 +576,23 @@ TEST(SCFTrace, ParabolicLineMinimumNamesTheVertexOfABracket)
     EXPECT_FALSE(SCFIterator::ParabolicLineMinimum(1.0, 0.0, 0.5, 2.0).ok);
 }
 
+// GDM'S ENERGY FLOOR, the rigorous half (OpenWork 3D, lane B 2026-12-02): below G = sqrt(2 g Delta sigmaE) no step can lower E by more than
+// sigmaE (dE_max = G^2/(2 g Delta)), so a line search judging on E decides on noise.  At the floor the bound's own decrease IS sigmaE; a
+// gapless or non-aufbau block (Delta <= 0) has no floor.  The NaF Gamma case (g 2, Delta 0.231 Ha, sigmaE 80 eps x 24.43 Ha = 4.3e-13 Ha)
+// sits at 6.3e-7, inside the measured plateau (2e-7..2e-6) and above the 1e-7 gate.
+TEST(SCFTrace, GDMEnergyFloorIsWhereTheLargestDecreaseMeetsTheNoise)
+{
+    const double g=2.0, gap=0.231, sigma=80.0*2.220446049250313e-16*24.431;
+    const double G=SCFIterator::GDMEnergyFloorFD(g, gap, sigma);
+    EXPECT_NEAR(G*G/(2.0*g*gap), sigma, 1e-12*sigma) << "at the floor the largest decrease equals sigmaE";
+    EXPECT_GT(G, 1e-7) << "the NaF case: the floor is above the 1e-7 gate";
+    EXPECT_LT(G, 2e-6) << "...and inside the measured plateau";
+    EXPECT_NEAR(SCFIterator::GDMEnergyFloorFD(1.0, gap, sigma), G/std::sqrt(2.0), 1e-15) << "a spin channel (g 1) holds half the curvature";
+    EXPECT_EQ(SCFIterator::GDMEnergyFloorFD(g, 0.0, sigma), 0.0) << "no gap, no floor";
+    EXPECT_EQ(SCFIterator::GDMEnergyFloorFD(g, -0.1, sigma), 0.0) << "a non-aufbau fill, no floor";
+    EXPECT_EQ(SCFIterator::GDMEnergyFloorFD(g, gap, 0.0), 0.0) << "GDMEnergyNoise 0: the switch is off";
+}
+
 // ...and the trace SHOWS it: a run that may line-search has a t_ls column; every committed geodesic row carries its t in (0, 1]
 // (a fallback 'h' is a halving t, also in (0, 1]), and every other row reads "----" (no number).
 TEST(SCFTrace, ALineSearchingRunShowsEachGeodesicStepsT)

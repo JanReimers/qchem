@@ -355,6 +355,13 @@ LineMinimum ParabolicLineMinimum(double E0, double t, double Et, double E2t)
     return {s*t,true};
 }
 
+// The rigorous half of GDM's energy floor: dE_max = G^2/(2 g Delta) meets sigmaE at G = sqrt(2 g Delta sigmaE) (the declaration derives it).
+double GDMEnergyFloorFD(double capacity, double gap, double sigmaE)
+{
+    if (!(gap>0.0) || !(capacity>0.0) || !(sigmaE>0.0)) return 0.0;
+    return std::sqrt(2.0*capacity*gap*sigmaE);
+}
+
 // R2.7: a live [F,D] gate that reads exactly 0.0 at convergence passed because nothing computed it (see the declaration).
 void RequireLiveGates(double FD, const Gate& minFD, size_t iteration)
 {
@@ -510,6 +517,7 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
     int holeRun=0, momReleases=0;   // 0h MOM-guard state (per run): consecutive hole iterations + releases
     bool exhaustedStop=false;       // the opt-in ladder-exhaustion stage end (a deliberate early stop, not a cap)
     itsUnphysicalStop.clear();      // set when iteration 1's energy is physically impossible (UnphysicalStop)
+    itsEnergyFloor={};              // set when a direct-min line search reaches GDM's energy floor (EnergyFloor)
     itsStoppedByControl=false;      // set when the run-control boundary hook ends the loop (SetBoundaryHook)
     OccupiedConfiguration prevConfig;   // previous occupied configuration (the cfg '*' change flag; item 2)
     bool extrapolatedSaid=false;
@@ -558,7 +566,7 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
         }
         LoopContext<T> lc{ itsHamiltonian, itsWaveFunction.get(), itsOccPolicy.get(), itsMixer.get(), &itsCD, &itsOldCD, ipar.MergeTol, Eold,
                            [this](cd_t x){ itsOldCD=itsCD; SetWorkingCD(std::move(x)); },
-                           [this](double e,double tol){ return DirectMinStep(e,tol); },
+                           [this, noise=ipar.GDMEnergyNoise](double e,double tol){ return DirectMinStep(e,tol,noise); },
                            [this](const tChargeDensity<T>& a, const tChargeDensity<T>& b){ return itsHamiltonian->DeltaRho(&a,&b); },
                            &itsResidual };
         // THE FIRST-ORDER ENERGY'S INPUT (TaylorEnergy), formed while D_in and D_out are both live and active -- and only when the
@@ -879,7 +887,7 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
 // then a backtracking line search along the geodesic (the first fraction from 1 that lowers
 // the total energy is accepted) -- no density mixing.  Falls back to a diagonalizing
 // iteration in the seed step (before the accelerators have orbitals).
-template <class T> typename tSCFIterator<T>::cd_t tSCFIterator<T>::DirectMinStep(double Ecur, double mergeTol)
+template <class T> typename tSCFIterator<T>::cd_t tSCFIterator<T>::DirectMinStep(double Ecur, double mergeTol, double energyNoise)
 {
     // The STABLE degradation, shared by every non-geodesic exit: drive the Fock from the MIXED density and
     // fold the result back, so a step the geodesic cannot take becomes an ordinary mixed fixed-point step
@@ -946,6 +954,32 @@ template <class T> typename tSCFIterator<T>::cd_t tSCFIterator<T>::DirectMinStep
         cd_t cdt(itsWaveFunction->GetChargeDensity());                //std-managed (no freed-address reuse)
         return itsHamiltonian->At(nullptr, cdt.get()).GetTotalEnergy().GetTotalEnergy()+itsOccPolicy->EntropyTerm();
     };
+    // THE ENERGY FLOOR (OpenWork 3D, lane B 2026-12-02; controller ruling: switch the CRITERION, never add a slack to E).  Measured on
+    // NaF Gamma: the line-search energy carries ~1e-13 Ha of evaluation noise, and below [F,D] ~2e-7 no step can lower E by more than
+    // that, so `E(t) < E0` was decided by noise -- it accepted full steps that GREW [F,D] x1.47 along a stiff mode, backtracked on noise
+    // and stalled, and the stage left its plateau (2e-7..2e-6, gate 1e-7) by chance after up to 81 iterations.  So: the rigorous bound
+    // (GDMEnergyFloorFD) evaluated with the calibrated sigmaE (SCFParams::GDMEnergyNoise x eps_mach x |E|), combined HERE and only here;
+    // at or below it a trial is accepted on the DECREASE of the gate's own measure, [F,D] (a Fock build per trial, side-effect free:
+    // GradientNormAt), with E held within sigmaE (a step E can see rising is still refused).  Above it, nothing changes.
+    const double G0=itsAccelerator->GetError();   // [F,D] at the current D: this iteration's BuildFockAndComputeSteps fed it
+    double floorFD=0.0, sigmaE=0.0, gapUsed=0.0, capacity=0.0;
+    if (energyNoise>0.0)
+    {
+        const GapInfo gi=HomoLumo(itsWaveFunction.get());
+        if (gi.haveHomo && gi.haveLumo && !gi.metallic && !gi.hole && gi.gap>0.0)
+        {
+            capacity = itsWaveFunction->GetSpinGroup()==SpinGroup::Polarized ? 1.0 : 2.0;
+            sigmaE   = energyNoise*std::numeric_limits<double>::epsilon()*std::fabs(E0);   // the calibrated half
+            gapUsed  = gi.gap;
+            floorFD  = GDMEnergyFloorFD(capacity, gapUsed, sigmaE);                        // the rigorous half, evaluated
+        }
+    }
+    const bool onFD = G0>0.0 && G0<=floorFD;
+    auto trialFD=[&]
+    {
+        cd_t cdt(itsWaveFunction->GetChargeDensity());
+        return itsWaveFunction->GradientNormAt(*itsHamiltonian, cdt.get());
+    };
     double prevBest=1e300;   // best(E_t) of the PREVIOUS rejected attempt -- the scale-invariance probe
     for (;;)
     {
@@ -957,7 +991,8 @@ template <class T> typename tSCFIterator<T>::cd_t tSCFIterator<T>::DirectMinStep
             itsWaveFunction->MoveOrbitals(held,t,false,mergeTol);   //trial, ON the geodesic
             Et=lineEnergy();
             best=std::min(best,Et);
-            if (Et<E0) { found=true; break; }
+            if (!onFD) { if (Et<E0) { found=true; break; } }
+            else if (Et<=E0+sigmaE && trialFD()<G0) { found=true; break; }   // at the floor: [F,D] decides, E only vetoes a visible rise
             t*=0.5;
         }
         // DIAGNOSTIC (env GPW_GDMTRACE): did the geodesic line search find a DESCENT (some t lowers Ecur) or
@@ -982,7 +1017,21 @@ template <class T> typename tSCFIterator<T>::cd_t tSCFIterator<T>::DirectMinStep
         // bracket (0, 2t), or E(t*) is not below E(t).  k == 0 (the model step already descends) takes t = 1 as before: an
         // extension that doubles t while E falls was measured INERT on the dimer's plateau (the direction, not the step, limits it).
         itsLineT=std::numeric_limits<double>::quiet_NaN(); itsLineFallback=false;
-        if (found && k>0)
+        if (found && onFD)
+        {   // THE SWITCH, recorded for the facade's policy row and announced once per stage, with the bound, the calibration and the result.
+            if (!itsEnergyFloor.fired)
+            {
+                itsEnergyFloor={.fired=true, .iteration=itsIterationCount, .fd=G0, .bound=floorFD, .sigmaE=sigmaE,
+                                .calibration=energyNoise, .gap=gapUsed, .capacity=capacity, .onFD=0};
+                std::ostringstream why;
+                why<<std::scientific<<std::setprecision(3)<<"[F,D] "<<G0<<" <= the energy floor sqrt(2 g Delta sigmaE) = "<<floorFD
+                   <<" (g "<<std::defaultfloat<<capacity<<std::scientific<<", Delta "<<gapUsed<<" Ha, sigmaE = "<<std::defaultfloat<<energyNoise
+                   <<std::scientific<<" eps|E| = "<<sigmaE<<" Ha): no step can lower E by more than its noise";
+                HandOff({"GDM energy line search", "acceptance on the [F,D] decrease (E held within sigmaE)", why.str()}, false);
+            }
+            ++itsEnergyFloor.onFD;
+        }
+        if (found && k>0 && !onFD)
         {
             const LineMinimum m=ParabolicLineMinimum(E0, t, Et, E2t);
             bool keep=m.ok;

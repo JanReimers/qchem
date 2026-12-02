@@ -87,6 +87,18 @@ export struct SCFParams
     //! F- limit-cycled at 0.97 for 100 iterations, lane B 2026-11-17).  Applied once, announced as a hand-off; a field mixer
     //! (Kerker/Pulay) is left alone.
     double DeclinedDirectMinRelax = 0.25;
+    //! \brief EMPIRICAL: the RESOLUTION of a direct minimiser's line-search energy, in units of \f$\epsilon_{mach}|E|\f$ -- the
+    //! calibration half of GDM's energy floor (the rigorous half is \c GDMEnergyFloorFD, SCFIterator; the two combine in ONE place,
+    //! \c tSCFIterator::DirectMinStep, whose hand-off line and \c EnergyFloor record print the bound, this value and the result).
+    //! \f$\sigma_E = c\,\epsilon_{mach}|E|\f$ is the smallest energy CHANGE the line search can tell from the evaluation's own noise
+    //! (the summation roundoff of a total built from terms of size ~|E| over ~1e5 grid points); a step whose best possible decrease
+    //! is below it cannot be judged on E.
+    //! MEASUREMENT RECORD (lane B 2026-12-02, OpenWork 3D; `GPW_NaF.Γ_Imp_EnergyRunSizesItsBeckeMeshFromEps_Long`, serial, gdm_trace,
+    //! E = -24.431 Ha, Becke (40|60, L29)): at the 12th halving (t = 2.4e-4, where a smooth E(t)-E(0) is ~1e-18) the trace read
+    //! +1.1e-14..+1.9e-13; the parabolic line minimum's E(t*)-E(t), ALWAYS positive on the plateaus, +5e-14..+4.2e-13.  The largest,
+    //! 4.2e-13 Ha = 77 eps|E|, sets c = 80.  Measured on ONE system (an ionic Gamma cell); a cell with larger cancelling terms may
+    //! want more.  0 disables the energy-floor switch (the line search then judges every step on E, as before 2026-12-02).
+    double GDMEnergyNoise = 80.0;
     //! Merge eigen levels (like Px,Py Pz) that are equal within +/- MergeTol -- in the level table AND, under
     //! \c DegenerateLevels = Shared, in the kT = 0 fill (\c OccupationConfig::levelTol; D-DEGEN-FILL 2026-11-08).
     double MergeTol        = 1e-4;

@@ -2,6 +2,7 @@
 module;
 #include <cassert>
 module qchem.AtomCalculation;
+import qchem.GDMEnergyFloorPolicy;   // policy GDMEnergyFloor: the row a stage files when its line search reached E's floor
 import std.compat;
 import qchem.Json;   // nlohmann::json, from its ONE owner (Common/Json.C)
 
@@ -336,6 +337,7 @@ bool AtomCalculation::RunStage(const SCFParams& params)
 
     itsLastkT=params.SmearingkT;
     bool ok = itsScf->Iterate(ExactResumeMixing(params, itsScf->ResolveMixing(params)));   // the exact-resume Pulay policy
+    policy::ReportGDMEnergyFloor(itsScf->EnergyFloor());   // the line search's energy-floor switch, if this stage reached it
     itsIterations=itsScf->GetIterationCount();
     size_t pilotIterations=0;   // the pilot builds a fresh iterator per re-convergence, so its iterations are counted here (OpenWork row, 2026-11-14)
     if (ok && itsDFT && !itsPiloted && itsSetup->opts.accuracy.eps>0.0) { RebuildSampling(); pilotIterations=PilotGrids(params); ok=itsScf->Converged(); }
@@ -892,6 +894,7 @@ size_t AtomCalculation::PilotGrids(const SCFParams& params)
         BuildGraph();
         AttachObserver();
         itsScf->Iterate(PilotWarmStart(params));
+        policy::ReportGDMEnergyFloor(itsScf->EnergyFloor());
         reconverged+=itsScf->GetIterationCount();
         RebuildSampling();
         if (!itsScf->Converged()) { std::cout<<tag<<"WARNING: the re-convergence on the raised grids did not converge"<<std::endl; break; }
