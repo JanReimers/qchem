@@ -375,6 +375,18 @@ private:
     //! The store key of block \a orb (its image source's serial, its symmetry's key and label, its scalar), or none: a block with no
     //! image source has no molecular identity to share by.
     template <class U> std::optional<PhiTableStore::Key> StoreKey(const Orbital_1E_IBS<U>& orb) const;
+    //! \brief THE CHUNK-PHASED FILL's roster (lane S 2026-12-02): per image source (keyed by its serial, an ID), the k-blocks over it that
+    //! ChoosePhiRealization saw, each with its store key, width and Bloch phases.  Built at setup on the dense route with a store; the
+    //! first dense ask of any listed block fills them ALL (\c FillAcrossK), enumerating each point chunk's images once instead of once per
+    //! block.  A block not listed (a response's k+q block) fills per k, as before.  \c src is non-owning: the blocks belong to the
+    //! orbital basis that built me and outlive every ask made with them.
+    struct KSibling { PhiTableStore::Key key; size_t cols=0; cvec_t phases; };
+    struct KRoster  { const BlochImageSource* src=nullptr; std::vector<ivec3_t> offsets; std::vector<KSibling> blocks; };
+    std::map<uint64_t, KRoster> itsRosters;
+    //! Fill every listed block over \a key.source (\a gradient: the three \f$\partial_a\Phi\f$, else \f$\Phi\f$) once, through the store; a
+    //! no-op when \a key is not on a roster.
+    void FillAcrossK(const PhiTableStore::Key& key, bool gradient) const;
+    void ChunkPhasedFill(const KRoster& r, bool gradient) const;
 };
 
 } //namespace

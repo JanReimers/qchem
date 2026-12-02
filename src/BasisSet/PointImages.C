@@ -194,6 +194,35 @@ public:
         return slot->images;
     }
 
+    //! \brief THE CHUNK-PHASED FILL's door (lane S 2026-12-02, OpenWork "the dense Φ / ∇Φ build re-enumerates every lattice image once
+    //! per k"): run \a fill ONCE per (\a source, \a gradient).  The fill enumerates each point chunk's lattice images once and phases them
+    //! into the dense table of EVERY k-block over \a source, handing each over with \c Deposit / \c DepositGrad; the per-block \c Dense /
+    //! \c Grad asks then find their slots filled.  The per-k route enumerated the same k-independent images once per block (Li k444:
+    //! 64 times).  Same tables bit for bit (\c PointImages::Bloch IS the dense build at one phase set), so this changes cost, never a number.
+    template <class F> void FillAcrossK(uint64_t source, bool gradient, F&& fill)
+    {
+        std::shared_ptr<std::once_flag> once;
+        {
+            std::lock_guard<std::mutex> lock(itsMutex);
+            auto& s=(gradient ? itsGradGroups : itsPhiGroups)[source];
+            if (!s) s=std::make_shared<std::once_flag>();
+            once=s;
+        }
+        std::call_once(*once, std::forward<F>(fill));
+    }
+    //! Hand block \a k its dense \f$\Phi\f$ (the chunk-phased fill's output); a slot already filled keeps its table.
+    template <class U> void Deposit(const Key& k, mat_t<U> phi)
+    {
+        auto& slot=SlotFor<U>(k);
+        std::call_once(slot->phiOnce, [&]{ slot->phi=std::make_shared<const mat_t<U>>(std::move(phi)); itsPhiBuilds++; });
+    }
+    //! Hand block \a k its dense \f$\partial_a\Phi\f$, as \c Deposit.
+    template <class U> void DepositGrad(const Key& k, GradRows<U> g)
+    {
+        auto& slot=SlotFor<U>(k);
+        std::call_once(slot->gradOnce, [&]{ slot->grad=std::make_shared<const GradRows<U>>(std::move(g)); itsGradBuilds++; });
+    }
+
     //! How many tables this store BUILT (the rest of the asks were reuse): the report's and the gates' count.
     size_t PhiBuilds  () const {return itsPhiBuilds;}
     size_t GradBuilds () const {return itsGradBuilds;}
@@ -240,11 +269,12 @@ private:
     }
 
     std::shared_ptr<const qcMesh::Mesh>                    itsPoints;
-    mutable std::mutex                                     itsMutex;   //!< guards the four maps (an entry builds outside it, once)
+    mutable std::mutex                                     itsMutex;   //!< guards the maps (an entry builds outside it, once)
     std::map<Key, std::shared_ptr<Slot<double>>>           itsReal;
     std::map<Key, std::shared_ptr<Slot<dcmplx>>>           itsComplex;
     std::map<uint64_t, std::shared_ptr<ImageSlot>>         itsImages;
     std::map<uint64_t, std::shared_ptr<GradImageSlot>>     itsGradImages;
+    std::map<uint64_t, std::shared_ptr<std::once_flag>>    itsPhiGroups, itsGradGroups;   //!< FillAcrossK's once per source
     std::atomic<size_t>                                    itsPhiBuilds{0}, itsGradBuilds{0}, itsImageBuilds{0}, itsGradImageBuilds{0};
 };
 
