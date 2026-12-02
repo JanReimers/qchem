@@ -46,8 +46,13 @@ public:
     //! per point.  A fold built for a different mesh is a composition error: it produces silently wrong
     //! averages where the indices happen to be in range, so it THROWS rather than asserting -- an assert
     //! is compiled out under NDEBUG, which is exactly where production runs live.
+    //!
+    //! \a rotations, when supplied, is the CARTESIAN linear part \f$W_c\f$ of every op the fold was built under (parallel to the op list,
+    //! as \a sigmas): what the VECTOR star average \c SymmetrizeGradSpin rotates with.  The fold must then carry its stabilisers
+    //! (\c Fold::stab) and every edge must name its op; both are checked here, once.  Empty = a scalar-only fold.
     FoldedMesh(std::shared_ptr<const Mesh> mesh, Fold fold,
-               std::vector<SpinAction> sigmas={}, std::vector<char> flipFixed={});
+               std::vector<SpinAction> sigmas={}, std::vector<char> flipFixed={},
+               std::vector<Matrix3D<double>> rotations={});
 
     //! \brief How each op of the fold's group acts on the mesh's SITE BLOCKS: \c image[k][A] is the site op \c k carries site \c A onto,
     //! and \c W[k] its Cartesian rotation.  Plain indices, so qcMesh stays geometry-free: the BUILDER that knows which atom a site block
@@ -58,6 +63,7 @@ public:
         std::vector<std::vector<size_t>> image;   //!< one site permutation per op, \c NSites() long
     };
     //! The checked constructor WITH the site action: every image must be a permutation of the mesh's \c NSites() site blocks, one per W.
+    //! Its \c W are also the ops' rotations, so such a fold can average vectors (\c SymmetrizeGradSpin).
     FoldedMesh(std::shared_ptr<const Mesh> mesh, Fold fold, SiteAction sites);
 
     //! The mesh.  Null on a default-constructed (free-run) bundle -- ask before dereferencing.
@@ -81,6 +87,29 @@ public:
     //! flip-fixed entries of \f$m\f$ zeroed first (Shubnikov S3, doc/SymmetryUpgradePlan.md §7).
     //! No spin tags => grey/free semantics => each channel averaged independently.
     void SymmetrizeSpin(rvec_t& rho, rvec_t& m) const;
+
+    //! \name THE VECTOR STAR AVERAGE: the density GRADIENT under an imposed fold (the periodic GGA, lane S 2026-12-02)
+    //! \f$\bar\rho(r)=\tfrac1{|G|}\sum_g\rho(gr)\f$ differentiates to \f$\nabla\bar\rho(r)=\tfrac1{|G|}\sum_g W_g^\top(\nabla\rho)(gr)\f$ (Cartesian
+    //! \f$W\f$; \f$\tau\f$ and the lattice wrap drop out of a gradient).  Per orbit: the representative's value is
+    //! \f$s=P_H\,\tfrac1n\sum_m\chi_mW_m^\top g(r_m)\f$ with the STABILISER projector \f$P_H=\tfrac1{|H|}\sum_{h\in H}\chi_hW_h^\top\f$ (the fold
+    //! keeps one op per member, and the copies \f$g_mh\f$ of a member carry different rotations, so \f$P_H\f$ supplies the rest), and a
+    //! member's is the covariant image \f$\chi_mW_m\,s\f$.  \f$\chi\f$ is the Shubnikov character: 1 for \f$\nabla\rho\f$, \f$\pm1\f$ for \f$\nabla m\f$.
+    //! ⚠ \f$\nabla m\f$ is NOT zeroed at the flip-fixed points: \f$m\equiv0\f$ there but its slope need not be (MnO AFM-II's O site, fixed by
+    //! the flip-inversion: \f$P_H^\chi=1\f$).  The flip-fixed zeroing of \f$m\f$ is the rank-0 case of the same projector.
+    //! Design: side-session-notes lane-s-gradrho-fold-DESIGN.md (controller-approved 2026-12-02).
+    //!@{
+    //! Can this fold average vectors (were the Cartesian rotations supplied)?  A free run trivially can.
+    bool CanSymmetrizeVectors() const {return !HasFold() || !itsRotations.empty();}
+    //! \brief Project the channel gradients \f$(\nabla\rho_\uparrow,\nabla\rho_\downarrow)\f$ in place, with the decision \c SymmetrizeSpin makes for
+    //! the scalars: MAGNETIC (\f$\nabla\rho\f$ even, \f$\nabla m\f$ odd), GREY (each channel averaged), FREE (a no-op).  THROWS on a fold built
+    //! without its rotations: a scalar fold cannot average a vector, and silently skipping it would hand XC a non-invariant field.
+    void SymmetrizeGradSpin(rvec3vec_t& gUp, rvec3vec_t& gDn) const;
+    //! \brief HEALTH, not a projection: how far a pair of per-point vector fields that the theory says is ALREADY covariant (the GGA
+    //! adjoint \f$\mathbf w_\sigma\f$ built from an invariant \f$(\rho,\nabla\rho)\f$) sits from its own projection,
+    //! \f$\max|Q\mathbf w-\mathbf w|/\max|\mathbf w|\f$.  The Fock build never applies \f$Q\f$ to \f$\mathbf w\f$ (\f$Q\f$ is self-adjoint on an
+    //! invariant mesh with orbit-uniform weights, so \f$Q^\top\mathbf w=\mathbf w\f$); this audits that precondition.  0 on a free run.
+    double VectorGroupResidual(const rvec3vec_t& wUp, const rvec3vec_t& wDn) const;
+    //!@}
 
     //! \brief The Shubnikov spin actions, parallel to the op list the fold was built under.  READ-only,
     //! and for OBSERVATION (a gate counting flips, a report line) -- the projection itself is
@@ -147,6 +176,12 @@ private:
     std::vector<SpinAction>     itsSigmas;
     std::vector<char>           itsFlipFixed;
     SiteAction                  itsSites;      //!< {} = none supplied
+    //! The vector star average's data (empty = a scalar-only fold): the Cartesian op rotations, parallel to the op list, and per orbit
+    //! the stabiliser projectors \f$P_H\f$ (even) and \f$P_H^\chi\f$ (odd; magnetic folds only).  Geometry-fixed, built once.
+    std::vector<Matrix3D<double>> itsRotations;
+    std::vector<Matrix3D<double>> itsStabEven;
+    std::vector<Matrix3D<double>> itsStabOdd;
+    void SymmetrizeVectors(rvec3vec_t& g, bool odd) const;   //!< one field, even or \f$\chi\f$-odd
     std::vector<size_t>         itsRepIndex;   //!< the representatives' full-mesh indices, ascending (a pure function of the fold)
     std::shared_ptr<const FoldedMesh> itsParent;   //!< the folded mesh these are the representatives of (null otherwise)
 };

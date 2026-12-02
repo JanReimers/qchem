@@ -694,6 +694,53 @@ TEST(GPW_Mn2Box, Γ_Becke_Shub_Pol_Smear_KeepsOrder)
     EXPECT_NEAR(pol->GetTotalSpin(), 0.0, 1e-8) << "an imposed AFM pair carries zero net moment";
 }
 
+// THE IMPOSED GGA UNDER A MAGNETIC (SHUBNIKOV) GROUP (lane S 2026-12-02): grad m is ODD under the flip ops -- its star average carries the
+// character chi on every edge and the stabiliser projector P_H^chi, and it is NOT zeroed at the flip-fixed points (m is, its slope need
+// not be).  Claim: PBE imposed reproduces PBE free on the same invariant mesh, converged in the same AFM basin, with the same moments,
+// and the adjoint's health reads roundoff.  The cheapest staggered crystal (Γ_Becke_Shub_Pol_Smear_KeepsOrder's fixture).
+TEST(GPW_Mn2Box, Γ_Becke_PBE_Shub_Pol_Smear_eqFree)
+{
+    const Material box=qchem::Materials::Get("Mn2_box7");     // Mn +m at 0, Mn -m at 1/2 (the AFM flip), a=7
+    const Lattice_3D lat=LatticeOf(box);
+    RunOptions o=OptionsFor(box, "Mn2 B2 AFM PBE free");
+    o.model=qchem::Hamiltonian::Model::PBE;
+    o.multiplicity=1; o.spin=SpinGroup::Polarized;
+    o.spins={+1,-1};
+    o.seed=qchem::ChargeDensity::SeedStrategy::SAD;
+    o.ortho=qchem::CholeskyPivoted; o.orthoTol=1e-4;
+    o.xcMesh=qcMesh::BeckeXCParams(20, -1.0, 11);
+    SolidXCMesh(o).cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke);
+    struct Arm {double E, m1, m2; std::optional<double> health;};
+    auto run=[&]{
+        SCFParams par=TightGates(100);
+        par.SmearingkT=5e-3;
+        par.StartingRelaxRo=0.45;
+        GpwReport report("Mn "+o.label, par.Verbose);
+        o.scf=par; auto calc=qchem::SolidCalculation::Prepare(SolidSetup::Resolve(lat, MakeBasisLowQ(*box.cell, BasisSetData::VALENCE_LOWQ_SR), o)).TakeValue(); (void)calc->Converge();
+        auto r=calc->Result(); EXPECT_TRUE(r) << Why(r);
+        const rvec_t mu=calc->LastIterateTerms().charge.siteMoments;
+        EXPECT_EQ(mu.size(), 2u);
+        return Arm{r ? r->Energy() : 0.0, mu.size()>1 ? mu[0] : 0.0, mu.size()>1 ? mu[1] : 0.0, calc->LastIterateTerms().charge.xcAdjointResidual};
+    };
+    o.imposeSymmetry=false;
+    const Arm F=run();
+    o.label="Mn2 B2 AFM PBE imposed"; o.imposeSymmetry=true;
+    const Arm R=run();
+    {
+        const std::streamsize prec=std::cout.precision(12);
+        std::cout<<"[imposed GGA, Shubnikov] free E="<<F.E<<" m=("<<F.m1<<", "<<F.m2<<")  imposed E="<<R.E<<" m=("<<R.m1<<", "<<R.m2
+                 <<")  dE="<<R.E-F.E<<" health="<<(R.health ? *R.health : -1.0)<<std::endl;
+        std::cout.precision(prec);
+    }
+    EXPECT_GT(std::abs(F.m1), 2.0) << "the free arm must land in the AFM basin for the comparison to mean anything";
+    // Measured 2026-12-02: 3.5e-10, moments 3.9620735 on both arms; the gate is the TightGates convergence class.
+    EXPECT_NEAR(R.E, F.E, 3e-8) << "imposed PBE under the Shubnikov group must be free PBE on the same invariant mesh";
+    EXPECT_NEAR(R.m1, F.m1, 1e-5);
+    EXPECT_NEAR(R.m1+R.m2, 0.0, 1e-8*std::abs(R.m1)) << "the imposed run keeps the sublattice mirror exactly";
+    ASSERT_TRUE(R.health);
+    EXPECT_LT(*R.health, 1e-12) << "the GGA adjoint w is covariant under the magnetic group too (grad m odd)";
+}
+
 // THE ROW'S SITE MOMENTS ARE THE ITERATE'S, ON EVERY MIXER (OpenWork §3, 2026-11-12).  A D-mixer's row carries the first-order
 // energy E_T, whose breakdown is E[D_in]'s, and its moments used to come with it: the MIXED D_in's, while a field mixer's row read
 // D_out's.  NiO iteration 1 then read m_site 2.48 under D-Pulay and 0.076 under Kerker from the SAME D_out (0.0761 on both), which

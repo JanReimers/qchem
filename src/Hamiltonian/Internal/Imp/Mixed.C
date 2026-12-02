@@ -85,6 +85,7 @@ void AddScaled(EnergyBreakdown& e, const EnergyBreakdown& c, double w)
     e.charge.lost+=c.charge.lost;
     if (e.charge.siteMoments.size()==0) e.charge.siteMoments=c.charge.siteMoments;
     if (!e.charge.xcGroupResidual) e.charge.xcGroupResidual=c.charge.xcGroupResidual;
+    if (!e.charge.xcAdjointResidual) e.charge.xcAdjointResidual=c.charge.xcAdjointResidual;
     if (!e.charge.samplingOverTau) e.charge.samplingOverTau=c.charge.samplingOverTau;
 }
 template <class P> std::string NameOf(const P& t) {std::ostringstream os; os<<t; std::string l=os.str(); return l.substr(0,l.find('\n'));}

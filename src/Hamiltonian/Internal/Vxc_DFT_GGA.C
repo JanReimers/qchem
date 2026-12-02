@@ -152,6 +152,7 @@ private:
         rvec3vec_t w[2];
         std::optional<ChargeDensity::XCRhoSource> source;
         bool densityIsRhoD=false;
+        std::optional<double> adjointResidual;   //!< the imposed fold's health for this w (\c AdjointGroupResidual)
     };
     mutable Refreshed itsRefreshed;
     //! The pin-28 certificate of the last Fock build (as \c tVxc_DFT records it): what the energy pass reports.

@@ -26,11 +26,13 @@ template <class F> static Fold FoldByAction(int n, int nops, const F& apply)
         // members reachable solely by composition (non-closed hand-made op subsets).
         std::vector<int> orbit{seed};
         std::vector<int> edge{-1};
+        std::vector<int> stab;   // the ops fixing the seed (the representative): what a vector star average projects with
         for (size_t q = 0; q < orbit.size(); ++q)
             for (int o = 0; o < nops; ++o)
             {
                 int img = apply(o, orbit[q]);
                 if (img < 0) continue;
+                if (q == 0 && img == seed) stab.push_back(o);
                 bool seen = false;
                 for (int l : orbit) if (l == img) { seen = true; break; }
                 if (!seen) { orbit.push_back(img); edge.push_back(q == 0 ? o : -1); }
@@ -53,6 +55,7 @@ template <class F> static Fold FoldByAction(int n, int nops, const F& apply)
             edges.emplace_back(m, opIdx);
         }
         f.members.push_back(std::move(edges));
+        f.stab.push_back(std::move(stab));
     }
     return f;
 }
