@@ -571,14 +571,20 @@ add_custom_target(allBenches
 add_dependencies(allBenches MnDBench)   # add_dependencies, not DEPENDS: the executable audit below reads it
 # simple-dftd3 through its C API (cmake/Dftd3Smoke.cpp, the dependency check; the D3(BJ) term that will call it is lane A's, OpenWork §2):
 # the C API equals the library's own CLI, and its gradient and virial are the finite differences of its energy (~11 s, the ATM sum).
-add_executable(Dftd3Smoke cmake/Dftd3Smoke.cpp)
-target_link_libraries(Dftd3Smoke PRIVATE dftd3)
-target_include_directories(Dftd3Smoke PRIVATE ${QCHEM_JSON_INCLUDE})
-add_test(NAME Dftd3Smoke.CApiMatchesItsCLIAndItsDerivatives COMMAND Dftd3Smoke ${QCHEM_DFTD3_CLI})
+# Optional (user ruling 2026-12-02): without simple-dftd3 it is not built at all, rather than built and failing.
+if(QCHEM_DFTD3_FOUND)
+    add_executable(Dftd3Smoke cmake/Dftd3Smoke.cpp)
+    target_link_libraries(Dftd3Smoke PRIVATE dftd3)
+    target_include_directories(Dftd3Smoke PRIVATE ${QCHEM_JSON_INCLUDE})
+    add_test(NAME Dftd3Smoke.CApiMatchesItsCLIAndItsDerivatives COMMAND Dftd3Smoke ${QCHEM_DFTD3_CLI})
+endif()
 add_custom_target(allTests
     COMMENT "Build all unit test executables"
 )
-add_dependencies(allTests allApps allBenches Dftd3Smoke ITMain UTAD UTCommon UTOptimize UTCalculation UTHamiltonian UTChargeDensity UTPseudopotential UTMesh UTStructure UTSymmetry UTElConfig UTRadial_BS UTGaussian_BS UTLattice_BS UTLASolver UTSCFAccelerator UTSCFIterator UTResponse UTWaveFunction)   # add_dependencies, not DEPENDS: the executable audit below reads it
+add_dependencies(allTests allApps allBenches ITMain UTAD UTCommon UTOptimize UTCalculation UTHamiltonian UTChargeDensity UTPseudopotential UTMesh UTStructure UTSymmetry UTElConfig UTRadial_BS UTGaussian_BS UTLattice_BS UTLASolver UTSCFAccelerator UTSCFIterator UTResponse UTWaveFunction)   # add_dependencies, not DEPENDS: the executable audit below reads it
+if(QCHEM_DFTD3_FOUND)
+    add_dependencies(allTests Dftd3Smoke)
+endif()
 # THE TEST EXECUTABLES' OWN TUs compile at -O1 in Release; the library they link stays at -O3 (user ruling 2026-12-01: "The -O1
 # proposal sounds like a good idea.").  Why: lane G's -ftime-trace census (laneG-ftime-trace-census.md): the 249 test TUs were
 # 58% of a full build's compile time, 763 s of it -O3 optimisation of TEST code (test bodies 64% of it); library templates

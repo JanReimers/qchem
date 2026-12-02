@@ -106,8 +106,11 @@ about re-implementing ourselves later."*
 * OPENMP OFF: gfortran's runtime is libgomp, the C++ runs on LLVM's libomp, and two OpenMP runtimes in one process are not supported.
   The two-body sum is milliseconds; the ATM three-body sum ~0.5 s on a 3-atom cell, serial.  A threaded D3 would need a flang build
   linked to libomp: measure first.
-* REQUIRED: configure STOPS when the key is missing (as for Enzyme), then runs a smoke (`cmake/Dftd3Smoke.cpp`: version = the pin's,
-  a PBE D3(BJ) energy).  The ctest `Dftd3Smoke.CApiMatchesItsCLIAndItsDerivatives` checks the C API against the library's own CLI
+* OPTIONAL (user 2026-12-02: *"if it easy to make it optional then we ca do that.  If it gets very complicated just make it
+  required."*; it was easy, nothing in `src` calls it yet).  ABSENT: `QCHEM_DFTD3_FOUND` OFF, a status line says D3 is off and how to
+  turn it on, `Dftd3Smoke` is not built.  The D3 term (lane A) must then be REFUSED by name with an Outcome, never skipped, from ONE
+  place: a small module whose implementation TU CMake picks by `QCHEM_DFTD3_FOUND` (no `#ifdef` in library code).  PRESENT: configure
+  runs a smoke (`cmake/Dftd3Smoke.cpp`: version = the pin's, a PBE D3(BJ) energy) and STOPS if a library that is there fails it.  The ctest `Dftd3Smoke.CApiMatchesItsCLIAndItsDerivatives` checks the C API against the library's own CLI
   (bit-identical on CoO₂ O1, with and without ATM) and the gradient and virial against central differences of the energy (1e-12 Ha/bohr,
   2e-11 Ha), which pins the conventions lane A's term relies on: bohr / hartree, lattice vectors as rows, gradient = dE/dR, virial =
   dE/dε (not divided by the volume).
