@@ -155,7 +155,8 @@ public:
                  <<" au = "<<cellsS<<" cells;  collocation offsets: eps="<<kDensityEps()
                  <<" (densityEps) pair reach="<<reachD<<" au = "<<cellsD
                  <<" cells (kept counts on the [collocation] line)"<<std::endl;
-        qchem::report::EmitAt("grids", "latticeSums", {
+        // Cursor-relative: the caller (EmitGpwGrids, inside the point's `grids` section) set the context (CleanCode D-EMITAT-BOOL).
+        qchem::report::Set("latticeSums", {
             {"alphaMin",aMin}, {"alphaMax",aMax},
             {"screenEps",kScreenEps()},  {"pairReach1E",reachS},   {"cells1E",cellsS},
             {"densityEps",kDensityEps()},{"pairReachColl",reachD}, {"cellsColl",cellsD}});

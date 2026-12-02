@@ -871,3 +871,17 @@ Original row: | **D-FACTORPAYS-DEFAULT** (lane S + controller, 2026-11-20, from 
 
 Original row: | **runq's driver died on SIGPIPE (exit 141) and left a finished box up** (controller 2026-12-02, cloud day 7; owner lane G) | `runq.sh --go` run in the background with stdout/stderr to a console file exited 141 at t=0h41m, after fetching every result of job land-a-stage3 (short + panel logs complete) but before the summary and the delete: the console ends 'exit: cleaning up', 'box not seen gone'.  The box's own idle guard would have deleted it within the hour; the controller deleted it by hand.  Some pipe inside the driver (a `| head` or a closed reader) killed it | find the pipe (exit 141 = SIGPIPE), make the driver's own pipes tolerate an early reader exit, and make the exit trap delete the box when the queue is empty even if the summary step fails · `~/Code/qchem6-runs/cloud/runq.sh`, `runq-day7-20261202.console` |
 
+**EMITAT-BOOL ✅ (2026-12-02, lane B, branch lane-b-emitat).**
+- `report::EmitAt` now returns `void`: no caller read the bool since V-BS-RASTER step 1.
+- Its run-scoped dedup STAYS.  The callers left are the SCF loop's late addenda, which re-announce on every fill or Fock build and
+  rely on it not to re-render.  They are CleanCode D-EMITAT-LOOP, a run-sequence design question.
+- Two of the five remaining root-anchored calls are now cursor-relative.  Their paths are unchanged, so no reader moves:
+  - `grids.latticeSums` (PG_Cart_MnD `EmitLatticeSumReport`): `report::Set` one level into the `grids` Section that both callers of
+    `EmitGpwGrids` open (the run's point, and an audit reference's).
+  - the grid audit / egg-box record (`SolidCalculation`'s comparison): `report::Set` inside its own `gridAudit` / `eggBox` scope at
+    the CALLER's cursor (a postSCF action or a pilot round, both at the run root today), as the reference Hamiltonian's meshes
+    already were.
+- Gate: `UTCalculation SolidSession.TheLatticeSumsAndAGridAuditFileAtTheirPathsFromTheCallersCursor`.  Before it, no test read
+  either path.
+
+Original row: | [G5] **D-EMITAT-BOOL** (lane S, 2026-11-03) | `report::EmitAt`'s dedup and `bool` return existed for the per-block grids writes; after V-BS-RASTER step 1 the ladder reports once per point and NO caller reads the bool | make it `void` (and drop the dedup if nothing else needs it) -- a qcCommon-wide rebuild, so batch it with the next Reporting change; part of retiring root-anchored Emit (memory: report nesting = run sequence) · `src/Common/Reporting.C` |
