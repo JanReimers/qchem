@@ -118,6 +118,11 @@ forces Polarized.  An AFM crystal states `"spin": "Polarized", "multiplicity": 1
                                           //   "auto" (default) the cheaper on the rule prod(m) - prod(x) < 1, x = the rung's own raster / L0's per axis
                                           //   (C whenever the rung is no finer than L0); B when it cannot be formed.  A stated value wins; the
                                           //   [policy] XC rung feed line prints x, m, both predicted extras and the choice.  No rung: nothing to choose.
+    "xcPointsRetention": "auto",          // EXPERT: whether a fixed-D REFERENCE's XC points (quadrature + its Phi / grad-Phi tables) stay in the
+                                          //   run's registry for the next pilot round (hub option B stage 3; qchem.PhiTablesPolicy).  The run's own
+                                          //   points are always kept.  "auto" (default) keeps a reference's entry while everything held plus it fits
+                                          //   half the run's memory budget (kPhiPeakHeadroom), else frees it after use; "keep" / "rebuild" force it.
+                                          //   The [policy] XCPointsRetention row prints each entry's bytes, what is held and the choice.
     "tolerances": { "screenEps": 1e-10, "densityEps": 1e-10, "vlocEps": 1e-5, "fieldSharp": 0.667, "relCutoff": 0, "mgridEcuts": [], ... },
     "policy": { "cp2kCompat": false, "streamFold": true, ... },     // the declared CP2K deviations; ONLY stated routes are recorded
     "hubbard": [ { "site":0, "l":2, "U_eV":4.0, "orthoAtomic":true, "Uirrep_eV":[...], "alpha_eV":0 } ],
