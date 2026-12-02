@@ -324,6 +324,9 @@ public:
         if (itsG.applyRawFactored) return Projections(itsG.applyRawFactored(L));
         return qcMesh::MatrixForward<T>::Forward(L);
     }
+    //! The ONE native factored path in the tree: it pays exactly when the tensor carries the thin-factor kernel (\f$O(n_{pts}nr)\f$);
+    //! without one the factored overload would only rebuild \f$LL^\dagger\f$, so it says no (see MatrixForward::FactorPays).
+    virtual bool FactorPays() const override {return bool(itsG.applyRawFactored);}
     virtual hmat_t<T> Adjoint(const rvec_t& v)    const override {return itsG.applyRawAdjoint(v);}
     virtual double    Integrate(const rvec_t& f)  const override
     {
@@ -435,8 +438,6 @@ public:
 
     using qcMesh::MatrixForward<U>::Forward;   // un-hide the factored overload (see qchem.Mesh.Integrator)
     virtual Projections Forward(const hmat_t<U>& D) const override {return Projections(Contract(itsG, D));}
-    //! No native factored path: a rebuilt \f$LL^\dagger\f$ would only cost a matrix and roundoff (see MatrixForward::FactorPays).
-    virtual bool FactorPays() const override {return false;}
     //! \f$\langle i|f|j\rangle=\sum_G f(G)\,W_G(i,j)\f$ for a field \a f on the same \f$\{G\}\f$; a G absent from the map reads
     //! as 0.  Complex for either block scalar (the caller narrows a real TRIM block, as every periodic term does).
     hmat_t<dcmplx> Adjoint(const ΔG_Map& f) const
