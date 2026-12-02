@@ -2,7 +2,7 @@
 //
 // Below [F,D] = sqrt(2 g Delta sigmaE) no step on the orbital manifold can lower the energy by more than the energy's own evaluation
 // noise, so an energy line search decides on noise (OpenWork 3D: NaF Gamma's warm re-convergence wandered 81 iterations on a plateau
-// above its 1e-7 gate).  The iterator then judges a step on the DECREASE of [F,D], E held within its noise, and records what it did
+// above its 1e-7 gate).  The iterator then judges a step on the DECREASE of [F,D] alone (E has no vote; its drift is recorded) and records what it did
 // (SCFIterator::EnergyFloorRecord).  The facade, which owns policy, files the row after the stage: the stage reached E's floor, the
 // criterion switched, and the rigorous bound, the calibration and the result that decided it.
 export module qchem.GDMEnergyFloorPolicy;

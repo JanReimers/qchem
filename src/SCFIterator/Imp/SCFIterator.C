@@ -960,7 +960,12 @@ template <class T> typename tSCFIterator<T>::cd_t tSCFIterator<T>::DirectMinStep
     // and stalled, and the stage left its plateau (2e-7..2e-6, gate 1e-7) by chance after up to 81 iterations.  So: the rigorous bound
     // (GDMEnergyFloorFD) evaluated with the calibrated sigmaE (SCFParams::GDMEnergyNoise x eps_mach x |E|), combined HERE and only here;
     // at or below it a trial is accepted on the DECREASE of the gate's own measure, [F,D] (a Fock build per trial, side-effect free:
-    // GradientNormAt), with E held within sigmaE (a step E can see rising is still refused).  Above it, nothing changes.
+    // GradientNormAt), and E has NO vote.  A first build kept an E veto (refuse Et > E0 + sigmaE); MEASURED on Si k222's uniform-XC
+    // restored stage (GPW_Si.k222_Imp_EnergyRunSwitchesToBeckeWhenUniformStalls_Long, 2026-12-02) E(t)-E0 rose LINEARLY in t, +50 sigmaE
+    // at t = 1, while [F,D](1) = 0.20 [F,D](0): there E's slope disagrees with F at the 1e-12 level (the uniform feed samples E and
+    // Vxc differently), so the veto forced t = 1/64 and an 18-step crawl (8 -> 24 iterations).  The SCF's answer is the stationary
+    // point of F, which [F,D] measures; E's drift over the floor steps is recorded (EnergyFloorRecord::eDrift) and reported.
+    // Above the floor, nothing changes.
     const double G0=itsAccelerator->GetError();   // [F,D] at the current D: this iteration's BuildFockAndComputeSteps fed it
     double floorFD=0.0, sigmaE=0.0, gapUsed=0.0, capacity=0.0;
     if (energyNoise>0.0)
@@ -992,7 +997,17 @@ template <class T> typename tSCFIterator<T>::cd_t tSCFIterator<T>::DirectMinStep
             Et=lineEnergy();
             best=std::min(best,Et);
             if (!onFD) { if (Et<E0) { found=true; break; } }
-            else if (Et<=E0+sigmaE && trialFD()<G0) { found=true; break; }   // at the floor: [F,D] decides, E only vetoes a visible rise
+            else
+            {   // at the floor: [F,D] decides alone (E has no vote: see above)
+                const double Gt=trialFD();
+                if (trace)
+                {
+                    qchem::report::FormatGuard keep(std::cout);
+                    std::cout << "[gdm] floor trial t=" << std::scientific << setprecision(2) << t << "  (Et-E0)/sigmaE=" << (Et-E0)/sigmaE
+                              << "  [F,D](t)/[F,D](0)=" << Gt/G0 << std::endl;
+                }
+                if (Gt<G0) { found=true; break; }
+            }
             t*=0.5;
         }
         // DIAGNOSTIC (env GPW_GDMTRACE): did the geodesic line search find a DESCENT (some t lowers Ecur) or
@@ -1022,14 +1037,15 @@ template <class T> typename tSCFIterator<T>::cd_t tSCFIterator<T>::DirectMinStep
             if (!itsEnergyFloor.fired)
             {
                 itsEnergyFloor={.fired=true, .iteration=itsIterationCount, .fd=G0, .bound=floorFD, .sigmaE=sigmaE,
-                                .calibration=energyNoise, .gap=gapUsed, .capacity=capacity, .onFD=0};
+                                .calibration=energyNoise, .gap=gapUsed, .capacity=capacity, .onFD=0, .eDrift=0.0};
                 std::ostringstream why;
                 why<<std::scientific<<std::setprecision(3)<<"[F,D] "<<G0<<" <= the energy floor sqrt(2 g Delta sigmaE) = "<<floorFD
                    <<" (g "<<std::defaultfloat<<capacity<<std::scientific<<", Delta "<<gapUsed<<" Ha, sigmaE = "<<std::defaultfloat<<energyNoise
                    <<std::scientific<<" eps|E| = "<<sigmaE<<" Ha): no step can lower E by more than its noise";
-                HandOff({"GDM energy line search", "acceptance on the [F,D] decrease (E held within sigmaE)", why.str()}, false);
+                HandOff({"GDM energy line search", "acceptance on the [F,D] decrease (E has no vote)", why.str()}, false);
             }
             ++itsEnergyFloor.onFD;
+            itsEnergyFloor.eDrift+=Et-E0;   // what E did over the steps it could not judge (reported, never gated)
         }
         if (found && k>0 && !onFD)
         {

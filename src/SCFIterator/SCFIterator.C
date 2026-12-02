@@ -64,7 +64,7 @@ LineMinimum ParabolicLineMinimum(double E0, double t, double Et, double E2t);
 double GDMEnergyFloorFD(double capacity, double gap, double sigmaE);
 
 //! \brief What a direct-min stage's line search did at the ENERGY FLOOR (OpenWork 3D): below \c GDMEnergyFloorFD the energy cannot
-//! judge a step, so the search accepts a trial on the DECREASE OF [F,D] instead (E held within sigmaE).  The facade files it as policy
+//! judge a step, so the search accepts a trial on the DECREASE OF [F,D] instead (E has no vote; its drift is recorded).  The facade files it as policy
 //! GDMEnergyFloor after the stage; the iterator prints it as a hand-off when it first fires.
 struct EnergyFloorRecord
 {
@@ -77,6 +77,7 @@ struct EnergyFloorRecord
     double gap          = 0.0;     //!< the HOMO-LUMO gap Delta the bound read (Ha)
     double capacity     = 0.0;     //!< g, the level capacity (2 unpolarized, 1 per spin channel)
     size_t onFD         = 0;       //!< steps accepted on the [F,D] decrease
+    double eDrift       = 0.0;     //!< sum of E(t) - E(0) over those steps (Ha): what E did while it had no vote
 };
 
 //! \brief ONE CELL of the SCF iteration row: one column of the trace, as the console prints it AND as a plot wants it.
