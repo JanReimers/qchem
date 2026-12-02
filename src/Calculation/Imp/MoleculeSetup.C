@@ -8,9 +8,10 @@ import qchem.Policy;          // policy::Refuse / Report: each policy files its 
 import qchem.XCRhoPolicy;     // ReportXCRho: the XC ρ-axis decision
 import qchem.ChargeDensity.AtomicDensity;   // HasAtomicDensity: the SAD seed's coverage
 import qchem.SetupDecisions;  // the structure-neutral decisions (spin channels, seed, accelerator, Vxc admission), shared with SolidSetup
-import qchem.BasisSet.Gaussian.Point.Factory; // RegisteredBasis, BasisSetData: which registered files are all-electron
+import qchem.BasisSet.Gaussian.Point.Factory; // Angular (the Coulomb route's size prediction)
 import qchem.BasisSet.Gaussian.Point.BasisFiles; // BasisFileOfName: the basis name's file, for the coverage pre-flight
 import qchem.BasisCoverage;   // RequireBasisCovers, BasisCovers, ElementsOf: a basis lacking an element is refused before anything is built
+import qchem.PPBasisCorePolicy;   // ReportPPBasisCoreMismatch: a basis describing the core its PP removed (WARN)
 import qchem.CoulombRoutePolicy;   // policy CoulombRoute: the molecular Hartree route's cost heuristic and its calibration
 import qchem.ERI4MemoryPolicy;     // PredictERI4Bytes / CountERI4Bytes: the exact-J tensor's count
 import qchem.AuditFootprint;       // QueryMemoryBudget: the deterministic RAM the exact-J tensor is judged against
@@ -411,36 +412,30 @@ std::shared_ptr<const MoleculeSetup> MoleculeSetup::Decide(std::shared_ptr<Molec
                        "the molecular pseudopotential route builds a valence LDA Hamiltonian, so the model asked for would be "
                        "ignored -- state model LDA or PADE, or run all-electron (no pseudopotential)");
     if (!opts.pp->empty()) s->pp=Pseudopotential::PseudopotentialSet::Get(*opts.pp).With(opts.species);
-    // An ALL-ELECTRON basis under a pseudopotential keeps core shells for electrons the pseudopotential has removed: the run is
-    // computable (the core shells sit high and empty), but it is not the valence calculation the PP was generated for, and the
-    // conditioning can suffer.  Known only for the registered files: an unregistered stem is not classified (no row).
-    if (!opts.pp->empty())
-    {
-        using BasisSet::Gaussian::BasisSetData;
-        BasisSetData data{};
-        if (BasisSet::Gaussian::RegisteredBasis(opts.molecule.basis, data)
-            && (data==BasisSetData::DZVP || data==BasisSetData::DZVP2 || data==BasisSetData::TZVP || data==BasisSetData::ORB
-                || data==BasisSetData::ORB1))
-            policy::Report("ValenceBasisUnderPP", "an all-electron basis ("+opts.molecule.basis+") under a pseudopotential", policy::Verdict::Warn,
-                           "its core shells describe electrons the pseudopotential removed -- the run goes on; a valence basis "
-                           "(sipp*, valence_lowq*) is the matched choice");
-    }
     s->imposed=opts.imposeSymmetry;   // a molecule's imposition has no policy veto: as asked
     // The reference point's STRUCTURE only (its mesh symmetry is decided below, once the mesh recipe is resolved).
     const std::shared_ptr<const Structure> point=s->itsPointBuilder(nullptr, s->pp ? &*s->pp : nullptr).structure;
     s->Ne=int(point->GetNumElectrons());
     RequireBasisStated(opts.molecule.basis, *point);   // no default basis: an unstated one is refused, naming the bases that cover this structure
     // Coverage, when the name is a basis file (an unknown name is the build's refusal, which lists every name there).
+    std::string basisFile;   // the .bsd the run reads, when the name is one ("" for a name the build resolves another way)
     if (!opts.molecule.basisFile.empty())
-        RequireBasisCovers(opts.molecule.basisFile, opts.molecule.basis, *point);   // a stated file: it must cover every element (a missing one throws)
+        basisFile=opts.molecule.basisFile;
     else
     {
         std::string stem=opts.molecule.basis;
         for (char& c : stem) c=char(std::tolower((unsigned char)c));
         const auto names=BasisSet::Gaussian::BasisNames();
-        if (std::find(names.begin(), names.end(), stem)!=names.end())
-            RequireBasisCovers(BasisSet::Gaussian::BasisFileOfName(opts.molecule.basis), opts.molecule.basis, *point);
+        if (std::find(names.begin(), names.end(), stem)!=names.end()) basisFile=BasisSet::Gaussian::BasisFileOfName(opts.molecule.basis);
     }
+    if (!basisFile.empty())
+        RequireBasisCovers(basisFile, opts.molecule.basis, *point);   // it must cover every element (a missing one throws)
+    // POLICY PPBasisCoreMismatch (a WARN, pin 31; it replaced ValenceBasisUnderPP, a list of registered all-electron names, 2026-12-01): a
+    // basis whose core shells describe electrons the pseudopotential removed is computable (the core shells sit high and empty), but it
+    // is not the valence calculation the PP was generated for.  MEASURED per species off the file, so any file is judged, not a list.
+    if (s->pp && !basisFile.empty())
+        policy::ReportPPBasisCoreMismatch(basisFile, opts.molecule.basis, s->pp->Species(*point), s->pp->Functional(),
+            "the core shells add functions and steep exponents (a larger basis, a worse-conditioned overlap, finer XC grids)");
 
     // The multiplicity 2S+1 -> (nUp, nDown): THE rule every structure shares (qchem.SetupDecisions), refusing an unrealisable one.
     // A molecule has no shared Fermi level to offer (nullopt).
@@ -460,6 +455,7 @@ std::shared_ptr<const MoleculeSetup> MoleculeSetup::Decide(std::shared_ptr<Molec
         const RunSeed seed=ResolveRunSeed(opts.seed, *point, s->pp ? &*s->pp : nullptr, dft || !opts.pp->empty());   // no charge order stated
         s->opts.seed=seed.seed;
         s->seedKey=seed.key;
+        RefuseMatrixFreeSeedUnderDirac(*opts.model, seed.seed);   // policy DiracSeed: DHF has no matrix-free bootstrap
     }
 
     // THE XC MESH (pin 31; doc/GeometryOptimizationPlan.md §14.1): an axis left at 0 is unstated and takes the entry rung's; a mesh with

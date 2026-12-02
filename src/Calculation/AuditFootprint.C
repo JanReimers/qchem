@@ -123,6 +123,7 @@ struct MemorySources
 {
     std::string proc   = "/proc";
     std::string cgroup = "/sys/fs/cgroup";
+    bool operator==(const MemorySources&) const = default;
 };
 
 //! \brief The memory the run may still grow into RIGHT NOW (a LIVE figure), and WHERE it came from.
@@ -202,6 +203,7 @@ struct ResourceRefusal
     ResourceRoom    room;
     std::string     when;     //!< "before the first SCF", "pilot round N", "Becke climb, pilot round N", "postSCF gridAudit", ...
     std::string     escape;   //!< what to state to run without this reference
+    std::string     subject;  //!< what the summary calls it; empty: "audit reference '<name>'" (the run's own rasters are not an audit's)
     std::string Summary() const;   //!< one line: the reference, its band, the room (both figures, their sources), the escape
 };
 

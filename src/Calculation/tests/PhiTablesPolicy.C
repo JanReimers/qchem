@@ -116,3 +116,19 @@ TEST(PhiTablesPolicy, AReferencesPointsAreKeptOnlyWhileEverythingHeldFitsTheBudg
     EXPECT_TRUE (DecideXCPointsRetention(XCPointsRetention::Keep, 9.0*GB, 9.0*GB, budget)) << "a stated keep wins";
     EXPECT_FALSE(DecideXCPointsRetention(XCPointsRetention::Rebuild, 0.0, 1.0, budget))    << "a stated rebuild wins";
 }
+
+// A GGA's tables (lane S 2026-12-01, OpenWork §4 "GGA XC-mesh cost" item 3): Φ and its three ∂Φ take ONE realization and every byte of
+// the footprint counts 4x.  The case that motivated it, lane H's Li bcc PBE k666: one atom, 216 complex k-blocks, 5.07 GB of DENSE GGA
+// tables, refused on resources; on the images the same tables are one record per direction for the one lattice basis.
+TEST(PhiTablesPolicy, AGGAWeighsPhiAndItsGradientAndTakesTheImagesAtADenseKMesh)
+{
+    const PhiFootprint f=Foot(5.07/4.0, 0.02, 216);          // the dense Φ alone: 1.27 GB; the image record: 20 MB
+    const PhiFootprint g=policy::WithGradientTables(f);
+    EXPECT_DOUBLE_EQ(g.denseBytes, 4.0*f.denseBytes);
+    EXPECT_DOUBLE_EQ(g.imagesBytes, 4.0*f.imagesBytes);
+    const auto dec=policy::Decide(policy::XCOrbitalTables::Auto, g, 9*GB, 2*GB);   // 2 GB free: dense (5.07 GB) could not be held
+    EXPECT_EQ(dec.realization, PhiRealization::Images) << dec.why;
+    EXPECT_FALSE(dec.refuse) << dec.why;
+    const auto dense=policy::Decide(policy::XCOrbitalTables::Dense, g, 9*GB, 2*GB);
+    EXPECT_TRUE(dense.refuse) << "stated dense at 5.07 GB with 2 GB free must be refused on resources";
+}

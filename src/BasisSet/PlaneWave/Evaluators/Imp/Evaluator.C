@@ -10,6 +10,7 @@ import qchem.FFT;                // NextPow2 (the XC grid geometry)
 import qchem.Vector3D;           // dot product (operator*) + vector arithmetic
 import qchem.Blaze;
 import qchem.Structure;          // the zero pullbacks' atom count
+import qchem.LatticePoints;      // LatticePointBounds: the predictor searches BuildGs' own box
 
 namespace qchem::BasisSet::PlaneWave
 {
@@ -45,6 +46,91 @@ rvec3_t PW_Evaluator::GetGCartesian(const ivec3_t& m) const
     return itsRecip.GetCell().ToCartesian(rvec3_t(m)); // B m
 }
 
+namespace {
+// THE ONE RULE from the sphere's extreme index m to the divisions, shared by the evaluator (m from its {G}) and the predictor (m
+// without a list), so the two cannot drift.  AliasFree: 4m+1 resolves the difference set {G-G'} exactly; BallOnly: 2m+1 resolves
+// the ball alone, product fold-back accepted as Ecut-controlled discretization error (doc/GPWPlan 0.5(a)).
+ivec3_t AutoGridOfExtent(int m, RasterPolicy policy, double nyquistG, const ivec3_t& statedN, const ReciprocalLattice& recip)
+{
+    int nn = policy==RasterPolicy::AliasFree ? 4*m+1 : 2*m+1;
+    if (statedN.x>0)    // a STATED raster: exactly N, which must hold the ball's own raster
+    {
+        if (statedN.x<nn || statedN.y<nn || statedN.z<nn)
+            throw std::invalid_argument("PW_Evaluator: the stated raster "+std::to_string(statedN.x)+"x"+std::to_string(statedN.y)+"x"
+                                        +std::to_string(statedN.z)+" cannot hold the ball's own raster "+std::to_string(nn));
+        return statedN;
+    }
+    if (nyquistG>0.0)   // a STATED raster: raise N until pi N/|a_i| >= G_N on every axis (the direct cell: the reciprocal's reciprocal)
+    {
+        // ISOTROPIC, as the policy rasters are: an imposed run star-averages the raster under the crystal ops, which needs a grid every
+        // op maps onto itself -- per-axis N broke it on Si's 2x1x1 supercell (XC off by 2.3 Ha, C2 step 3, 2026-10-31).
+        const CellGeometry A=recip.GetCell().MakeReciprocal().SizingGeometry();   // the frozen rule: N decided on the sizing box
+        auto need=[&](const rvec3_t& e){ return int(std::ceil(nyquistG*norm(A.ToCartesian(e))/Pi*(1.0-1e-12))); };
+        nn=std::max({nn, need(rvec3_t(1,0,0)), need(rvec3_t(0,1,0)), need(rvec3_t(0,0,1))});
+    }
+    return ivec3_t(nn,nn,nn);
+}
+
+// AutoGrid divisions rounded up to 5-SMOOTH numbers (2^a 3^b 5^c) -- the mixed-radix FFT menu
+// (qchem.FFT dispatches non-pow2 N to PocketFFT; doc/GPWPlan.md mixed-radix increment 2026-07-22).
+// A larger grid still resolves the difference set without aliasing, so padding is at worst slightly
+// more accurate; the FINER menu is the raster-volume lever (pow2 padding cost NaF 128^3 where the
+// 5-smooth menu admits 75^3-class rasters -- every N^3-scaled cost shrinks: boxes, streams, sweeps).
+// Flipping this policy moved every grid-derived anchor (the one-time re-pin, same increment).
+ivec3_t FFTGridOfAuto(const ivec3_t& a, const ivec3_t& statedN)
+{
+    const ivec3_t n(int(qchem::FFT::Next5Smooth(a.x)), int(qchem::FFT::Next5Smooth(a.y)), int(qchem::FFT::Next5Smooth(a.z)));
+    if (statedN.x>0 && !(n.x==statedN.x && n.y==statedN.y && n.z==statedN.z))
+        throw std::invalid_argument("PW_Evaluator: a stated raster must be 5-smooth (the FFT menu); "+std::to_string(statedN.x)+" is not");
+    return n;
+}
+
+// THE SPHERE'S EXTREME INDEX at k = 0, max over kept G of max_i |m_i|, by BuildGs' own predicate and arithmetic (see PredictFFTGrid).
+// Kept: m in LatticePointBounds' box, GetDistance(m) <= Gmax (LatticePointsInSphere) and 0.5 |m|^2 < Ecut (BuildGs).  The sphere is
+// symmetric under m -> -m (GetDistance squares), so max |m_i| = max m_i.
+int SphereExtent(const ReciprocalLattice& recip, double Ecut)
+{
+    const CellGeometry B=recip.GetCell().SizingGeometry();
+    const rvec3_t k0(0,0,0);
+    const double Gmax=std::sqrt(2*Ecut)+B.GetDistance(k0);
+    const ivec3_t nc=LatticePointBounds(B, Gmax);
+    auto kept=[&](const ivec3_t& m)
+    {
+        if (!(B.GetDistance(m)<=Gmax)) return false;   // LatticePointsInSphere's test (the int vector, as it passes it)
+        const double kG=B.GetDistance(k0+m);             // BuildGs' test
+        return 0.5*kG*kG < Ecut;
+    };
+    auto comp=[](ivec3_t& v, int a) -> int& { return a==0 ? v.x : a==1 ? v.y : v.z; };
+    const int bound[3]={nc.x, nc.y, nc.z};
+    int extent=0;
+    for (int i=0;i<3;++i)
+    {
+        const int j=(i+1)%3, l=(i+2)%3;
+        for (int t=bound[i]; t>extent; --t)   // only an index above the extent found so far can raise it
+        {
+            bool any=false;
+            for (int nj=-bound[j]; nj<=bound[j] && !any; ++nj)
+            {
+                // |B m|^2 is a convex quadratic in m_l: its real minimiser from three samples, then the integers around it.
+                ivec3_t m(0,0,0); comp(m,i)=t; comp(m,j)=nj;
+                auto q=[&](int x){ ivec3_t v=m; comp(v,l)=x; const double d=B.GetDistance(v); return d*d; };
+                const double q0=q(0), qp=q(1), qm=q(-1);
+                const double a=0.5*(qp+qm)-q0, b=0.5*(qp-qm);
+                const double xs = a>0.0 ? -b/(2.0*a) : 0.0;
+                const int x0=int(std::floor(xs));
+                for (int x=std::max(x0-1, -bound[l]); x<=std::min(x0+2, bound[l]) && !any; ++x)
+                {
+                    ivec3_t v=m; comp(v,l)=x;
+                    any=kept(v);
+                }
+            }
+            if (any) { extent=t; break; }
+        }
+    }
+    return extent;
+}
+} // namespace
+
 // Grid divisions resolving the difference set without aliasing: N > 2*(2*maxComp).  Cached (depends on itsG).
 ivec3_t PW_Evaluator::AutoGrid() const
 {
@@ -56,47 +142,30 @@ ivec3_t PW_Evaluator::AutoGrid() const
             int ax=g.x<0?-g.x:g.x, ay=g.y<0?-g.y:g.y, az=g.z<0?-g.z:g.z;
             m=std::max(m, std::max(ax, std::max(ay,az)));
         }
-        // AliasFree: 4m+1 resolves the difference set {G-G'} exactly; BallOnly: 2m+1 resolves the ball
-        // alone, product fold-back accepted as Ecut-controlled discretization error (doc/GPWPlan 0.5(a)).
-        int nn = itsRaster==RasterPolicy::AliasFree ? 4*m+1 : 2*m+1;
-        itsAutoGrid=ivec3_t(nn,nn,nn);
-        if (itsStatedN.x>0)    // a STATED raster: exactly N, which must hold the ball's own raster
-        {
-            if (itsStatedN.x<nn || itsStatedN.y<nn || itsStatedN.z<nn)
-                throw std::invalid_argument("PW_Evaluator: the stated raster "+std::to_string(itsStatedN.x)+"x"+std::to_string(itsStatedN.y)+"x"
-                                            +std::to_string(itsStatedN.z)+" cannot hold the ball's own raster "+std::to_string(nn));
-            itsAutoGrid=itsStatedN;
-            return itsAutoGrid;
-        }
-        if (itsNyquistG>0.0)   // a STATED raster: raise N until pi N/|a_i| >= G_N on every axis (the direct cell: the reciprocal's reciprocal)
-        {
-            // ISOTROPIC, as the policy rasters are: an imposed run star-averages the raster under the crystal ops, which needs a grid every
-            // op maps onto itself -- per-axis N broke it on Si's 2x1x1 supercell (XC off by 2.3 Ha, C2 step 3, 2026-10-31).
-            const CellGeometry A=itsRecip.GetCell().MakeReciprocal().SizingGeometry();   // the frozen rule: N decided on the sizing box
-            auto need=[&](const rvec3_t& e){ return int(std::ceil(itsNyquistG*norm(A.ToCartesian(e))/Pi*(1.0-1e-12))); };
-            nn=std::max({nn, need(rvec3_t(1,0,0)), need(rvec3_t(0,1,0)), need(rvec3_t(0,0,1))});
-            itsAutoGrid=ivec3_t(nn,nn,nn);
-        }
+        itsAutoGrid=AutoGridOfExtent(m, itsRaster, itsNyquistG, itsStatedN, itsRecip);
     }
     return itsAutoGrid;
 }
 
-// AutoGrid divisions rounded up to 5-SMOOTH numbers (2^a 3^b 5^c) -- the mixed-radix FFT menu
-// (qchem.FFT dispatches non-pow2 N to PocketFFT; doc/GPWPlan.md mixed-radix increment 2026-07-22).
-// A larger grid still resolves the difference set without aliasing, so padding is at worst slightly
-// more accurate; the FINER menu is the raster-volume lever (pow2 padding cost NaF 128^3 where the
-// 5-smooth menu admits 75^3-class rasters -- every N^3-scaled cost shrinks: boxes, streams, sweeps).
-// Flipping this policy moved every grid-derived anchor (the one-time re-pin, same increment).  Cached.
+// AutoGrid padded to the 5-smooth FFT menu (FFTGridOfAuto).  Cached.
 ivec3_t PW_Evaluator::FFTGrid() const
 {
-    if (itsFFTGrid.x==0)   // not yet computed
-    {
-        ivec3_t a=AutoGrid();
-        itsFFTGrid=ivec3_t(int(qchem::FFT::Next5Smooth(a.x)), int(qchem::FFT::Next5Smooth(a.y)), int(qchem::FFT::Next5Smooth(a.z)));
-        if (itsStatedN.x>0 && !(itsFFTGrid.x==itsStatedN.x && itsFFTGrid.y==itsStatedN.y && itsFFTGrid.z==itsStatedN.z))
-            throw std::invalid_argument("PW_Evaluator: a stated raster must be 5-smooth (the FFT menu); "+std::to_string(itsStatedN.x)+" is not");
-    }
+    if (itsFFTGrid.x==0) itsFFTGrid=FFTGridOfAuto(AutoGrid(), itsStatedN);   // not yet computed
     return itsFFTGrid;
+}
+
+ivec3_t PredictFFTGrid(const ReciprocalLattice& recip, double Ecut, NyquistRaster raster)
+{
+    if (!(raster.G>=0.0)) throw std::invalid_argument("PredictFFTGrid: a stated raster's Nyquist radius must be >= 0");
+    assert(Ecut>0.0);
+    return FFTGridOfAuto(AutoGridOfExtent(SphereExtent(recip, Ecut), RasterPolicy::BallOnly, raster.G, ivec3_t(0,0,0), recip), ivec3_t(0,0,0));
+}
+
+ivec3_t PredictFFTGrid(const ReciprocalLattice& recip, double Ecut, StatedRaster raster)
+{
+    if (raster.N.x<1 || raster.N.y<1 || raster.N.z<1) throw std::invalid_argument("PredictFFTGrid: a stated raster needs N >= 1 on every axis");
+    assert(Ecut>0.0);
+    return FFTGridOfAuto(AutoGridOfExtent(SphereExtent(recip, Ecut), RasterPolicy::BallOnly, -1.0, raster.N, recip), raster.N);
 }
 
 // The fitted field's coefficients over this basis's own {G} (a GridCoeff gather) -- for op(r) evaluation.

@@ -10,6 +10,7 @@ module;
 
 module qchem.Reporting;
 import std.compat;
+import qchem.Strings;   // kConsoleWidthLocale: the tables measure display width under a stated locale
 import qchem.Json;   // nlohmann::json, from its ONE owner (Common/Json.C)
 
 using namespace tabulate;
@@ -43,6 +44,7 @@ struct RunContext
     json                 doc = json::object();
     std::vector<PathSeg> savedCursor;            // the OUTER run's cursor, restored at End (nesting)
     long long            t0ns = 0;               // steady_clock ns at Begin -- the run's own zero (RunElapsed)
+    std::vector<std::vector<PathSeg>> tallies;   // AtRunEnd tallies no Section renders: the path of each (object last), once each
 };
 
 // THE RUN REPORT IS A PROCESS GLOBAL BY DESIGN (CLAUDE.md "THE RUN REPORT"; user 2026-09-11: the current report is a global, so
@@ -143,9 +145,27 @@ void Begin(const std::string& name, const std::string& startTime)
     g_stack.push_back(std::move(ctx));
 }
 
+static void renderSectionToConsole(const std::string& name, const json& section, double t, const double* tOpen);   // defined below
+
 void End()
 {
     assert(!g_stack.empty() && "End() with no matching Begin()");
+    // THE RUN'S TALLIES (Accumulate ... AtRunEnd): a tally has no close of its own, so it renders at its run's, once, in its final count.
+    // Only the outermost run reaches the console (renderSectionToConsole's Depth()==1), as for every other render.
+    for (const auto& path : g_stack.back().tallies)
+    {
+        std::string heading;
+        const json* node = &g_stack.back().doc;
+        for (const auto& s : path)
+        {
+            heading += (heading.empty() ? "" : " ▸ ") + (s.isIndex ? std::to_string(s.idx) : s.key);
+            node = s.isIndex ? &(*node)[s.idx] : &(*node)[s.key];
+        }
+        const json tally = *node;                 // by value: the timeline stamp below may reallocate the doc
+        const double t = RunElapsed();
+        stampTimeline(heading, t, nullptr);
+        renderSectionToConsole(heading, tally, t, nullptr);
+    }
     RunContext ctx = std::move(g_stack.back());
     g_stack.pop_back();
     g_cursor = std::move(ctx.savedCursor);        // restore the outer run's cursor
@@ -241,6 +261,7 @@ void renderKeyValue(const std::vector<std::pair<std::string, const json*>>& rows
     for (const auto& [k, v] : rows)
         t.add_row(Table::Row_t{ k, fmtScalar(k, *v, /*withUnit*/ true) });
     t.format().hide_border();                       // key/value reads better without a grid
+    t.format().multi_byte_characters(true).locale(kConsoleWidthLocale);   // DISPLAY width: a UTF-8 key (ΔE/E) is one column a character
     std::istringstream in(t.str());
     for (std::string line; std::getline(in, line); ) os << pad(indent) << line << "\n";
 }
@@ -255,6 +276,7 @@ void renderTable(const json& arr, std::ostream& os, int indent)
             if (std::find(cols.begin(), cols.end(), it.key()) == cols.end()) cols.push_back(it.key());
 
     Table t;
+    t.format().multi_byte_characters(true).locale(kConsoleWidthLocale);   // DISPLAY width: a UTF-8 key (Δρ) is one column a character
     Table::Row_t header;
     for (const auto& c : cols)
     {
@@ -390,13 +412,23 @@ void Set(const std::string& key, json value)
 }
 
 namespace { std::mutex g_accumulateMutex; }   //!< Accumulate may run on outer-loop workers (a k-block's cache fill)
-void Accumulate(const std::string& object, const std::string& key, double delta)
+void Accumulate(const std::string& object, const std::string& key, double delta, TallyConsole console)
 {
     std::lock_guard<std::mutex> lock(g_accumulateMutex);
     json* n = cursorNode();
     if (!n) return;
     json& v = (*n)[object][key];
     v = (v.is_number() ? v.get<double>() : 0.0) + delta;
+    if (console!=TallyConsole::AtRunEnd || std::any_of(g_cursor.begin(), g_cursor.end(), [](const PathSeg& s){ return s.section; })) return;
+    std::vector<PathSeg> path = g_cursor;
+    path.push_back(PathSeg::Key(object));
+    auto& tallies = g_stack.back().tallies;
+    const auto same = [&](const std::vector<PathSeg>& p)
+    {
+        return std::equal(p.begin(), p.end(), path.begin(), path.end(),
+                          [](const PathSeg& a, const PathSeg& b){ return a.isIndex==b.isIndex && a.key==b.key && a.idx==b.idx; });
+    };
+    if (std::none_of(tallies.begin(), tallies.end(), same)) tallies.push_back(std::move(path));
 }
 
 bool EmitAt(const std::string& section, const std::string& key, json value, Detail minLevel)

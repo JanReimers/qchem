@@ -1704,7 +1704,7 @@ static DisplaceResult Displace(const RunSpec& specIn, const std::vector<RunSpec:
 RunOutcome Run(RunSpec spec, Provenance prov, const std::filesystem::path& outDir, std::shared_ptr<RunControl> control)
 {
     namespace fs=std::filesystem;
-    struct Close { ~Close() { qchem::report::ClearConsole(); qchem::report::End(); } };
+    struct Close { ~Close() { qchem::report::End(); qchem::report::ClearConsole(); } };   // End first: a run-end tally renders to the console
     // A run is OPEN before anything can refuse, so a refusal files its record (its policy rows) too.  The checks before the
     // revision is claimed (Resolve, the restart) run in "<structure> resolve"; the build and SCF in the revision's own run.
     const qchem::ScopedWorkerThreads threads(spec.threads);   // the run's thread counts, for the whole run (absent = the process's)

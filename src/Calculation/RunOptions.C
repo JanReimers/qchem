@@ -360,6 +360,10 @@ struct RunOptions
         //! The audit RSS policy's calibration: estimate = eta x byte count + kappa x raster points, and the band of measured / estimate it
         //! refuses and warns on (expert deck `solid.auditFootprint`; the default carries its measurement record, \c kAuditFootprintCalibration).
         AuditFootprintCalibration auditFootprint = kAuditFootprintCalibration;
+        //! WHERE the resource policies read the room (\c QueryResourceRoom): the proc filesystem and the cgroup v2 mount.  NOT a deck key.
+        //! CLIENT: a unit test, which points it at a MOCKED tree with a stated limit so that a run fits and its audit references do not --
+        //! the calibration above scales the run and its references alike (one model), so it cannot separate them (lane B 2026-12-01).
+        MemorySources memorySources;
         //! The first-iterate floor's margin, Ha per atom below the free-atom reference (expert deck `solid.firstIterateMargin`; the
         //! default carries its measurement record, \c kFirstIterateMargin).
         double firstIterateMargin = kFirstIterateMargin;

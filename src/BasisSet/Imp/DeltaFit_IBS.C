@@ -796,22 +796,111 @@ template <class U> static std::array<mat_t<U>,3> MakeGradPhiAt(const Orbital_1E_
     return G;
 }
 
-template <class T> template <class U> auto DeltaFit_IBS<T>::GradTable(const Orbital_1E_IBS<U>& orb) const -> const GradRows<U>&
+// Run fn(0..n-1), threaded when allowed.  Each index writes its own slots (or its own group's partial, summed afterwards in index order),
+// so the result is identical at any thread count; the first exception is rethrown after the loop (an escape would std::terminate).
+template <class F> static void ForEachIndex(size_t n, F&& fn)
 {
-    return *GradCache<U>().GetOrFill(orb.Instance(), [this,&orb]
+#ifdef QCHEM_OPENMP
+    if (const int nthreads=qchem::InnerThreads(); nthreads>1 && n>1)
+    {
+        std::exception_ptr firstEx;
+        #pragma omp parallel for schedule(dynamic,1) num_threads(nthreads)
+        for (size_t b=0; b<n; b++)
+        {
+            try { fn(b); }
+            catch (...)
+            {
+                #pragma omp critical (xc_grad_images_throw)
+                if (!firstEx) firstEx=std::current_exception();
+            }
+        }
+        if (firstEx) std::rethrow_exception(firstEx);
+        return;
+    }
+#endif
+    for (size_t b=0; b<n; b++) fn(b);
+}
+
+// The shared GRADIENT image records of one lattice basis on my points: chunked as BuildImages, each chunk's three records appended in
+// chunk order, so they are identical at any thread count.
+static std::array<PointImages,3> BuildGradImages(const BlochImageSource& src, const rvec3vec_t& R)
+{
+    const size_t npts=R.size();
+    if (npts==0) throw std::logic_error("DeltaFit_IBS: a gradient image record over an empty point set");
+    const size_t nchunk=std::max<size_t>(1, npts/256);
+    const size_t nblk  =(npts+nchunk-1)/nchunk;
+    std::vector<std::array<PointImages,3>> parts(nblk);
+    ForEachIndex(nblk, [&](size_t b)
+    {
+        const size_t lo=b*nchunk, hi=std::min(npts, lo+nchunk);
+        rvec3vec_t sub(hi-lo);
+        for (size_t g=lo; g<hi; g++) sub[g-lo]=R[g];
+        parts[b]=src.MakePointGradientImages(sub);
+    });
+    std::array<PointImages,3> all=std::move(parts[0]);
+    for (size_t b=1; b<nblk; b++) for (size_t a=0; a<3; a++) {all[a].Append(parts[b][a]); parts[b][a]=PointImages();}
+    return all;
+}
+
+template <class T> auto DeltaFit_IBS<T>::GradImages(const BlochImageSource& src) const -> std::shared_ptr<const GradImageRecords>
+{
+    auto build=[this,&src]
+    {
+        qchem::report::Timed timed("setup: XC-mesh grad-Phi images (one record per direction, shared across k)");
+        auto im=std::make_shared<const GradImageRecords>(BuildGradImages(src, itsQuad.GetMesh()->Points()));
+        report::Accumulate("cache", "deltaGradPhiImageBytes", (*im)[0].Bytes()+(*im)[1].Bytes()+(*im)[2].Bytes());
+        return im;
+    };
+    if (itsStore) return itsStore->GradImages(src.ImageSource().Serial(), build);   // the run's store, as Images
+    return itsGradImages.GetOrFill(src.ImageSource(), build);
+}
+
+// ONE OF TWO REALIZATIONS, the one the block's Φ takes (Table's own test): the shared records on the images route, else the dense tables.
+template <class T> template <class U> auto DeltaFit_IBS<T>::GradTable(const Orbital_1E_IBS<U>& orb) const -> const GradPhiRows<U>&
+{
+    return GradCache<U>().GetOrFill(orb.Instance(), [this,&orb]
     {
         if (std::is_same_v<U,double> && itsRealValues)
             throw std::logic_error("DeltaFit_IBS: this basis's factory evaluates its blocks itself (the atom's radial route), and that route "
                                    "has no density gradient yet -- a GGA on it should have been refused (policy GGARoute)");
+        GradPhiRows<U> G;
+        if (itsRealization==PhiRealization::Images && itsImageSourceOf)
+            if (const BlochImageSource* src=itsImageSourceOf(orb); src && src->CanMakePointImages())
+            {
+                G.images=GradImages(*src);
+                G.phases=src->ImagePhases((*G.images)[0]);
+                for (const auto& r : *G.images)
+                    if (r.NumFunctions()!=orb.GetNumFunctions() || r.NumPoints()!=itsQuad.GetMesh()->size())
+                        throw std::logic_error("DeltaFit_IBS: a block's gradient image record is not (my points x its functions)");
+                return G;
+            }
         auto build=[&]
         {
-            GradRows<U> G=MakeGradPhiAt<U>(orb, itsQuad.GetMesh()->Points());
-            report::Accumulate("cache", "deltaGradPhiBytes", 3.0*double(G[0].rows())*double(G[0].columns())*sizeof(U));
-            return G;
+            GradRows<U> D=MakeGradPhiAt<U>(orb, itsQuad.GetMesh()->Points());
+            report::Accumulate("cache", "deltaGradPhiBytes", 3.0*double(D[0].rows())*double(D[0].columns())*sizeof(U));
+            return D;
         };
-        if (const auto key=StoreKey(orb)) return itsStore->template Grad<U>(*key, orb.GetNumFunctions(), build);   // the run's store
-        return std::make_shared<const GradRows<U>>(build());
+        if (const auto key=StoreKey(orb)) G.dense=itsStore->template Grad<U>(*key, orb.GetNumFunctions(), build);   // the run's store
+        else                              G.dense=std::make_shared<const GradRows<U>>(build());
+        return G;
     });
+}
+
+template <class T> template <class U> auto DeltaFit_IBS<T>::GradBatch(const GradPhiRows<U>& G, size_t lo, size_t hi) const -> GradRows<U>
+{
+    GradRows<U> B;
+    for (size_t a=0; a<3; a++)
+    {
+        if (G.IsDense()) {B[a]=mat_t<U>(blazem::submatrix(G.Dense()[a], lo, size_t(0), hi-lo, G.Dense()[a].columns())); continue;}
+        mat_t<dcmplx> C=(*G.images)[a].Bloch(G.phases, lo, hi);
+        if constexpr (std::is_same_v<U,dcmplx>) B[a]=std::move(C);
+        else
+        {
+            B[a]=mat_t<double>(C.rows(), C.columns());   // a TRIM block: the phases are exactly ±1, the imaginary parts exactly 0 (as Rows)
+            for (size_t i=0;i<C.rows();i++) for (size_t j=0;j<C.columns();j++) B[a](i,j)=std::real(C(i,j));
+        }
+    }
+    return B;
 }
 
 template <class T> template <class U> const PairProjection<U>& DeltaFit_IBS<T>::GradTensor(const Orbital_DFT_IBS<U,T>& orb) const
@@ -821,50 +910,84 @@ template <class T> template <class U> const PairProjection<U>& DeltaFit_IBS<T>::
         const PhiRows<U>* P=nullptr;
         if constexpr (std::is_same_v<U,double>) P=&Table(itsPhiR, orb);
         else                                    P=&Table(itsPhi , orb);
-        if (!P->IsDense())
-            throw std::logic_error("DeltaFit_IBS: the gradient tensor is built on the DENSE Phi table; the shared-image realization has no "
-                                   "gradient yet (the policy layer chooses the dense tables for a GGA)");
-        const GradRows<U>& G=GradTable<U>(orb);
-        const mat_t<U>& Pd=P->Dense();   // address-stable: the slot (or the run's store) holds the table for this record's life
+        const GradPhiRows<U>& G=GradTable<U>(orb);   // address-stable: the slots and this record share the block's key
         PairProjection<U> g;
-        g.applyRaw       =[this,&Pd,&G](const hmat_t<U>& D){return GradForward<U>(Pd, G, D);};
-        g.applyRawAdjoint=[this,&Pd,&G](const rvec_t& c)   {return GradAdjoint<U>(Pd, G, c);};
+        g.applyRaw       =[this,P,&G](const hmat_t<U>& D){return GradForward<U>(*P, G, D);};
+        g.applyRawAdjoint=[this,P,&G](const rvec_t& c)   {return GradAdjoint<U>(*P, G, c);};
         return g;
     });
 }
 
-template <class T> template <class U> rvec_t DeltaFit_IBS<T>::GradForward(const mat_t<U>& P, const GradRows<U>& G, const hmat_t<U>& D) const
+// [∇ρ]_{aN+g} = 2 Re Σ_i ∂_aΦ_gi conj([Φ D]_gi).  Dense: the former single GEMM, unchanged.  Images: per row batch, threaded over
+// batches (each writes its own rows).
+template <class T> template <class U> rvec_t DeltaFit_IBS<T>::GradForward(const PhiRows<U>& P, const GradPhiRows<U>& G, const hmat_t<U>& D) const
 {
-    const size_t npts=P.rows(), n=P.columns();
+    const size_t npts=P.NumRows(), n=P.NumCols();
     if (D.rows()!=n) throw std::invalid_argument("DeltaFit_IBS::GradForward: D is not over the block's functions");
     qchem::report::Timed timed("scf: XC-mesh grad-rho sampling (all iterations)");
-    const mat_t<U> PD=P*mat_t<U>(D);   // (Phi D)_gi; a plain D keeps the GEMM BLAS-dispatchable (see ForwardDenseT)
     rvec_t out(3*npts, 0.0);
-    for (int a=0; a<3; a++)
-        for (size_t g=0; g<npts; g++)
-        {
-            U acc{};
-            for (size_t i=0; i<n; i++)
-                if constexpr (std::is_same_v<U,dcmplx>) acc+=G[a](g,i)*std::conj(PD(g,i));
-                else                                    acc+=G[a](g,i)*PD(g,i);
-            out[a*npts+g]=2.0*std::real(acc);   // grad(chi_i conj chi_j): two conjugate halves for a Hermitian D
-        }
+    const mat_t<U> Dm(D);   // a plain D keeps the GEMM BLAS-dispatchable (see ForwardDenseT)
+    auto rows=[&](const mat_t<U>& Pb, const GradRows<U>& Gb, size_t lo)
+    {
+        const mat_t<U> PD=Pb*Dm;   // (Phi D)_gi
+        for (int a=0; a<3; a++)
+            for (size_t g=0; g<PD.rows(); g++)
+            {
+                U acc{};
+                for (size_t i=0; i<n; i++)
+                    if constexpr (std::is_same_v<U,dcmplx>) acc+=Gb[a](g,i)*std::conj(PD(g,i));
+                    else                                    acc+=Gb[a](g,i)*PD(g,i);
+                out[a*npts+lo+g]=2.0*std::real(acc);   // grad(chi_i conj chi_j): two conjugate halves for a Hermitian D
+            }
+    };
+    if (P.IsDense() && G.IsDense()) {rows(P.Dense(), G.Dense(), 0); return out;}
+    const size_t nbat=(npts+kRowBatch-1)/kRowBatch;
+    ForEachIndex(nbat, [&](size_t b)
+    {
+        const size_t lo=b*kRowBatch, hi=std::min(npts, lo+kRowBatch);
+        rows(Rows(P, lo, hi), GradBatch(G, lo, hi), lo);
+    });
     return out;
 }
 
-template <class T> template <class U> hmat_t<U> DeltaFit_IBS<T>::GradAdjoint(const mat_t<U>& P, const GradRows<U>& G, const rvec_t& c) const
+// H = M + M†, M = Φ† C, C_gi = w_g Σ_a c_{aN+g} ∂_aΦ_gi.  Dense: one GEMM, unchanged.  Images: Σ over row batches, each group of batches
+// summed in order into its own partial and the partials added in group order (kAdjointGroups): identical at any thread count.
+template <class T> template <class U> hmat_t<U> DeltaFit_IBS<T>::GradAdjoint(const PhiRows<U>& P, const GradPhiRows<U>& G, const rvec_t& c) const
 {
-    const size_t npts=P.rows(), n=P.columns();
+    const size_t npts=P.NumRows(), n=P.NumCols();
     if (c.size()!=3*npts) throw std::invalid_argument("DeltaFit_IBS::GradAdjoint: the field is not three components on my points");
     const rvec_t& w=itsQuad.GetMesh()->Weights();
     qchem::report::Timed timed("scf: XC-mesh quadrature H_xc gradient part (all iterations)");
-    mat_t<U> C(npts, n);
-    for (size_t g=0; g<npts; g++)
+    auto part=[&](const mat_t<U>& Pb, const GradRows<U>& Gb, size_t lo) -> mat_t<U>
     {
-        const double cx=w[g]*c[g], cy=w[g]*c[npts+g], cz=w[g]*c[2*npts+g];
-        for (size_t i=0; i<n; i++) C(g,i)=cx*G[0](g,i)+cy*G[1](g,i)+cz*G[2](g,i);
+        mat_t<U> C(Pb.rows(), n);
+        for (size_t q=0; q<Pb.rows(); q++)
+        {
+            const size_t g=lo+q;
+            const double cx=w[g]*c[g], cy=w[g]*c[npts+g], cz=w[g]*c[2*npts+g];
+            for (size_t i=0; i<n; i++) C(q,i)=cx*Gb[0](q,i)+cy*Gb[1](q,i)+cz*Gb[2](q,i);
+        }
+        return mat_t<U>(blazem::trans(blazem::conj(Pb))*C);   // M_ij = sum_g conj(Phi_gi) C_gj
+    };
+    mat_t<U> M;
+    if (P.IsDense() && G.IsDense()) M=part(P.Dense(), G.Dense(), 0);
+    else
+    {
+        const size_t nbat=(npts+kRowBatch-1)/kRowBatch;
+        const size_t ngrp=std::max<size_t>(1, std::min(kAdjointGroups, nbat));
+        std::vector<mat_t<U>> parts(ngrp, mat_t<U>(n, n, U(0.0)));
+        ForEachIndex(ngrp, [&](size_t gi)
+        {
+            const size_t b0=gi*nbat/ngrp, b1=(gi+1)*nbat/ngrp;
+            for (size_t b=b0; b<b1; b++)
+            {
+                const size_t lo=b*kRowBatch, hi=std::min(npts, lo+kRowBatch);
+                parts[gi]+=part(Rows(P, lo, hi), GradBatch(G, lo, hi), lo);
+            }
+        });
+        M=std::move(parts[0]);
+        for (size_t gi=1; gi<ngrp; gi++) M+=parts[gi];
     }
-    const mat_t<U> M=blazem::trans(blazem::conj(P))*C;   // M_ij = sum_g conj(Phi_gi) C_gj; H = M + M^dagger
     hmat_t<U> H(n);
     for (size_t i=0; i<n; i++)
         for (size_t j=i; j<n; j++)
@@ -873,14 +996,9 @@ template <class T> template <class U> hmat_t<U> DeltaFit_IBS<T>::GradAdjoint(con
     return H;
 }
 
-// THE TRANSITION PAIR'S GRADIENT (GGA stage 6): the product rule on the two tables, bra's ∂Φ beside ket's Φ and the reverse.  Dense tables
-// only (the gradient tables have no images realization; the policy layer gives a GGA the dense tables).  Serial and unscreened, like the
-// value pair above.
-namespace
-{
-const char* kNoImagesGrad="DeltaFit_IBS: the transition gradient is built on the DENSE Phi table; the shared-image realization has no gradient "
-                          "yet (the policy layer chooses the dense tables for a GGA)";
-}
+// THE TRANSITION PAIR'S GRADIENT (GGA stage 6): the product rule on the two tables, bra's ∂Φ beside ket's Φ and the reverse.  Dense: the
+// former whole-table products, unchanged.  Images: the same per row batch (forward over disjoint rows; adjoint over the fixed group
+// partition), identical at any thread count.
 template <class T> cvec_t DeltaFit_IBS<T>::TransitionGradForwardImp(const Orbital_DFT_IBS<dcmplx,dcmplx>& bra, const Orbital_DFT_IBS<dcmplx,dcmplx>& ket,
                                                               const mat_t<dcmplx>& dD) const
 {
@@ -890,24 +1008,33 @@ template <class T> cvec_t DeltaFit_IBS<T>::TransitionGradForwardImp(const Orbita
         qchem::report::Timed timed("response: XC-mesh transition grad forward");
         const PhiRows<dcmplx>& Pb=Table(itsPhi, bra);
         const PhiRows<dcmplx>& Pk=Table(itsPhi, ket);
-        if (!Pb.IsDense() || !Pk.IsDense()) throw std::logic_error(kNoImagesGrad);
         if (dD.rows()!=Pb.NumCols() || dD.columns()!=Pk.NumCols())
             throw std::invalid_argument("DeltaFit_IBS::TransitionGradForward: δD is not bra x ket");
-        const GradRows<dcmplx>& Gb=GradTable<dcmplx>(bra);
-        const GradRows<dcmplx>& Gk=GradTable<dcmplx>(ket);
+        const GradPhiRows<dcmplx>& Gb=GradTable<dcmplx>(bra);
+        const GradPhiRows<dcmplx>& Gk=GradTable<dcmplx>(ket);
         const size_t npts=Pk.NumRows(), nk=Pk.NumCols();
-        const mat_t<dcmplx> PD=Pb.Dense()*dD;
         cvec_t out(3*npts);
-        for (int a=0; a<3; a++)
+        auto rows=[&](const mat_t<dcmplx>& Pbb, const mat_t<dcmplx>& Pkb, const GradRows<dcmplx>& Gbb, const GradRows<dcmplx>& Gkb, size_t lo)
         {
-            const mat_t<dcmplx> GD=Gb[a]*dD;
-            for (size_t g=0; g<npts; g++)
+            const mat_t<dcmplx> PD=Pbb*dD;
+            for (int a=0; a<3; a++)
             {
-                dcmplx acc=0.0;
-                for (size_t j=0; j<nk; j++) acc+=GD(g,j)*std::conj(Pk.Dense()(g,j))+PD(g,j)*std::conj(Gk[a](g,j));
-                out[a*npts+g]=acc;
+                const mat_t<dcmplx> GD=Gbb[a]*dD;
+                for (size_t g=0; g<PD.rows(); g++)
+                {
+                    dcmplx acc=0.0;
+                    for (size_t j=0; j<nk; j++) acc+=GD(g,j)*std::conj(Pkb(g,j))+PD(g,j)*std::conj(Gkb[a](g,j));
+                    out[a*npts+lo+g]=acc;
+                }
             }
-        }
+        };
+        if (Pb.IsDense() && Pk.IsDense() && Gb.IsDense() && Gk.IsDense()) {rows(Pb.Dense(), Pk.Dense(), Gb.Dense(), Gk.Dense(), 0); return out;}
+        const size_t nbat=(npts+kRowBatch-1)/kRowBatch;
+        ForEachIndex(nbat, [&](size_t b)
+        {
+            const size_t lo=b*kRowBatch, hi=std::min(npts, lo+kRowBatch);
+            rows(Rows(Pb, lo, hi), Rows(Pk, lo, hi), GradBatch(Gb, lo, hi), GradBatch(Gk, lo, hi), lo);
+        });
         return out;
     }
 }
@@ -920,21 +1047,41 @@ template <class T> mat_t<dcmplx> DeltaFit_IBS<T>::TransitionGradAdjointImp(const
         qchem::report::Timed timed("response: XC-mesh transition grad adjoint");
         const PhiRows<dcmplx>& Pb=Table(itsPhi, bra);
         const PhiRows<dcmplx>& Pk=Table(itsPhi, ket);
-        if (!Pb.IsDense() || !Pk.IsDense()) throw std::logic_error(kNoImagesGrad);
-        const GradRows<dcmplx>& Gb=GradTable<dcmplx>(bra);
-        const GradRows<dcmplx>& Gk=GradTable<dcmplx>(ket);
+        const GradPhiRows<dcmplx>& Gb=GradTable<dcmplx>(bra);
+        const GradPhiRows<dcmplx>& Gk=GradTable<dcmplx>(ket);
         const rvec_t& w=itsQuad.GetMesh()->Weights();
         const size_t npts=Pk.NumRows(), nb=Pb.NumCols(), nk=Pk.NumCols();
         if (W.size()!=3*npts) throw std::invalid_argument("DeltaFit_IBS::TransitionGradAdjoint: the field is not three components on my points");
         // h = B^dagger Phi^ket + Phi^bra^dagger C,  B_gi = sum_a conj(w_g W_ag) d_a Phi^bra_gi,  C_gj = sum_a w_g W_ag d_a Phi^ket_gj.
-        mat_t<dcmplx> B(npts, nb), C(npts, nk);
-        for (size_t g=0; g<npts; g++)
+        auto part=[&](const mat_t<dcmplx>& Pbb, const mat_t<dcmplx>& Pkb, const GradRows<dcmplx>& Gbb, const GradRows<dcmplx>& Gkb, size_t lo)
         {
-            const dcmplx wx=w[g]*W[g], wy=w[g]*W[npts+g], wz=w[g]*W[2*npts+g];
-            for (size_t i=0; i<nb; i++) B(g,i)=std::conj(wx)*Gb[0](g,i)+std::conj(wy)*Gb[1](g,i)+std::conj(wz)*Gb[2](g,i);
-            for (size_t j=0; j<nk; j++) C(g,j)=wx*Gk[0](g,j)+wy*Gk[1](g,j)+wz*Gk[2](g,j);
-        }
-        return mat_t<dcmplx>(blazem::trans(blazem::conj(B))*Pk.Dense() + blazem::trans(blazem::conj(Pb.Dense()))*C);
+            const size_t m=Pkb.rows();
+            mat_t<dcmplx> B(m, nb), C(m, nk);
+            for (size_t q=0; q<m; q++)
+            {
+                const size_t g=lo+q;
+                const dcmplx wx=w[g]*W[g], wy=w[g]*W[npts+g], wz=w[g]*W[2*npts+g];
+                for (size_t i=0; i<nb; i++) B(q,i)=std::conj(wx)*Gbb[0](q,i)+std::conj(wy)*Gbb[1](q,i)+std::conj(wz)*Gbb[2](q,i);
+                for (size_t j=0; j<nk; j++) C(q,j)=wx*Gkb[0](q,j)+wy*Gkb[1](q,j)+wz*Gkb[2](q,j);
+            }
+            return mat_t<dcmplx>(blazem::trans(blazem::conj(B))*Pkb + blazem::trans(blazem::conj(Pbb))*C);
+        };
+        if (Pb.IsDense() && Pk.IsDense() && Gb.IsDense() && Gk.IsDense()) return part(Pb.Dense(), Pk.Dense(), Gb.Dense(), Gk.Dense(), 0);
+        const size_t nbat=(npts+kRowBatch-1)/kRowBatch;
+        const size_t ngrp=std::max<size_t>(1, std::min(kAdjointGroups, nbat));
+        std::vector<mat_t<dcmplx>> parts(ngrp, mat_t<dcmplx>(nb, nk, dcmplx(0.0)));
+        ForEachIndex(ngrp, [&](size_t gi)
+        {
+            const size_t b0=gi*nbat/ngrp, b1=(gi+1)*nbat/ngrp;
+            for (size_t b=b0; b<b1; b++)
+            {
+                const size_t lo=b*kRowBatch, hi=std::min(npts, lo+kRowBatch);
+                parts[gi]+=part(Rows(Pb, lo, hi), Rows(Pk, lo, hi), GradBatch(Gb, lo, hi), GradBatch(Gk, lo, hi), lo);
+            }
+        });
+        mat_t<dcmplx> h=std::move(parts[0]);
+        for (size_t gi=1; gi<ngrp; gi++) h+=parts[gi];
+        return h;
     }
 }
 

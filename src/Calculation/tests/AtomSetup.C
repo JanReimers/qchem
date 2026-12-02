@@ -87,3 +87,29 @@ TEST(AtomSetup, ACoulombFitFileIsRefused)
     ASSERT_FALSE(r);
     EXPECT_EQ(r.Error().policy, "ForeignOption");
 }
+
+// POLICY DiracSeed (CleanCode D-DHF-SAD-ASSERT): DHF's exact exchange needs the density MATRIX, and a matrix-free seed is bootstrapped through a
+// NON-relativistic LDA sibling a Dirac basis does not have.  A stated SAD / IonicSAD under DHF is REFUSED at setup, naming the seed to state
+// (it was an assert in the SCFIterator, dead in Release).  The matrix-backed seeds run, and DE1 reads no density, so its seed is not judged.
+TEST(AtomSetup, ADiracRunSeededFromASuperpositionIsRefusedNamingTheSeedToState)
+{
+    using ChargeDensity::SeedStrategy;
+    for (SeedStrategy matrixFree : {SeedStrategy::SAD, SeedStrategy::IonicSAD})
+    {
+        RunOptions o; o.model=Model::DHF; o.seed=matrixFree;
+        const auto r=AtomSetup::Admit(Atom(10), o);
+        ASSERT_FALSE(r) << "DHF from a matrix-free seed";
+        EXPECT_EQ(r.Error().policy, "DiracSeed");
+        EXPECT_NE(r.Error().reason.find("CoreGuess"), std::string::npos) << "the refusal names the seed to state: " << r.Error().reason;
+        EXPECT_THROW((void)AtomSetup::Resolve(Atom(10), o), std::invalid_argument) << "the code door throws it";
+    }
+    for (SeedStrategy matrixBacked : {SeedStrategy::Default, SeedStrategy::CoreGuess, SeedStrategy::Uniform})
+    {
+        RunOptions o; o.model=Model::DHF; o.seed=matrixBacked;
+        EXPECT_TRUE(AtomSetup::Admit(Atom(10), o)) << "a matrix-backed seed under DHF runs";
+    }
+    RunOptions one; one.model=Model::DE1; one.seed=SeedStrategy::SAD;
+    EXPECT_TRUE(AtomSetup::Admit(Atom(10), one)) << "DE1 reads no density: its seed is not judged";
+    RunOptions hf; hf.model=Model::HF; hf.seed=SeedStrategy::SAD;
+    EXPECT_TRUE(AtomSetup::Admit(Atom(10), hf)) << "non-relativistic HF bootstraps a SAD seed through its LDA sibling";
+}

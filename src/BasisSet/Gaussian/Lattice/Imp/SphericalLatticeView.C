@@ -308,6 +308,13 @@ public:
         im.SetTransform(itsTnz, itsT.columns());
         return im;
     }
+    //! The gradient's records, the same way: the inner Cartesian ones with my transform on each.
+    virtual std::array<BasisSet::PointImages,3> MakePointGradientImages(const rvec3vec_t& pts, const UnitCell& A) const override
+    {
+        std::array<BasisSet::PointImages,3> im=itsLat->MakePointGradientImages(pts,A);
+        for (auto& r : im) r.SetTransform(itsTnz, itsT.columns());
+        return im;
+    }
     virtual chmat_t MakeKinetic(const cellphase_t& phase, const UnitCell& A) const override
     { return CongruenceC(itsLat->MakeKinetic(phase,A)); }
     //! Through T: Φ_sph = Φ_cart T, so Re Tr(D_sph M_sph) = Re Tr((T D_sph T†) M_cart); T is geometry-free.

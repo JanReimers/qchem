@@ -6,6 +6,16 @@ using namespace tabulate;
 export module qchem.Strings;
 import std.compat;
 
+//! \brief The locale every console table measures a cell's DISPLAY width in (tabulate's multi_byte_characters(true) runs wcswidth under
+//! \c std::locale(this)).  STATED, so the console's bytes do not depend on the user's environment: unstated it is "", the environment's,
+//! and under LANG=C the eigenvalue tables' Greek / arrow headers measured one width when the columns were sized and another when they
+//! were printed -- the padding underflowed and the table printed spaces without end (lane G 2026-12-01; ctest
+//! SCFTrace.GoldenTracesUnderThePOSIXLocale).  Width, not bytes: a byte count prints a UTF-8 key (ΔE/E, Δρ) a column or two short.
+//! C.UTF-8 is built into glibc (>= 2.35), so it exists on any box we run on.
+//! KNOWN COST: tabulate's width probe swaps \c std::locale::global around every cell (glibc has no wcswidth_l), so a table printed while
+//! another thread formats text can race it -- doc/CleanCode.md; avoiding it needs a patched tabulate.
+export constexpr const char* kConsoleWidthLocale="C.UTF-8";
+
 export Color l_colors[]={Color::none,Color::cyan,Color::magenta ,Color::red};
 export std::string SPDFG[]={"s","p","d","f","g"};
 export std::string spins[]={"↓"," ","↑"};

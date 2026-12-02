@@ -196,8 +196,11 @@ template <class T> void tSCFIterator<T>::Initialize(tChargeDensity<T>* seed, con
             // The sibling is a NON-relativistic LDA Hamiltonian, so D0 is meaningful only for non-rel HF.  A
             // relativistic DHF basis (large+small components) has no such sibling -> a matrix-free seed is a
             // user error there (use CoreGuess).  This is exactly why Ham_DHF_* report RequiresDensityMatrix().
-            assert(!itsHamiltonian->IsRelativistic() &&
-                   "DHF cannot seed from a matrix-free (SAD) density: the LDA sibling is non-relativistic -- use CoreGuess");
+            // The setups REFUSE it (policy DiracSeed, RefuseMatrixFreeSeedUnderDirac); a door that skipped them is a broken invariant,
+            // so it throws -- an assert here was dead in Release and became a silent substitution (D-DHF-SAD-ASSERT).
+            if (itsHamiltonian->IsRelativistic())
+                throw std::logic_error("tSCFIterator: a DHF run cannot seed from a matrix-free (SAD) density: its bootstrap's LDA sibling is "
+                                       "non-relativistic, and a setup refuses the pair (policy DiracSeed) -- use CoreGuess");
             const SpinGroup pol = itsHamiltonian->GetSpinGroup();
             // Non-owning: the sibling lives only for this Init call, and st outlives it (it is the ctor arg).
             H::st_t stView(st, [](const Structure*){});

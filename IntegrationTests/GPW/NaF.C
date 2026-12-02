@@ -26,6 +26,7 @@
 #include <string>
 #include <filesystem>
 #include <iostream>
+#include <chrono>       // steady_clock (the batch-density timing line)
 #include <iomanip>      // setprecision (the order-parameter trajectory line)
 #include <nlohmann/json.hpp>   // the eps gate's inline decks
 
@@ -108,6 +109,45 @@ TEST(GPW_NaF, Γ_Imp_Anchor)   // RE-ENABLED 2026-09-15: 15 s, converged in 23 i
     ASSERT_TRUE(R) << Why(R);
     EXPECT_NEAR(R->TotalCharge(), 8.0, 1e-6);           // 1 (Na) + 7 (F) valence electrons, conserved
     EXPECT_NEAR(R->Energy(), -24.4304, 0.01);           // did-E-move anchor at Γ (CP2K agrees to 0.2 mHa, doc/GPWPlan.md)
+}
+
+// THE CRYSTAL DENSITY ON A WHOLE BOX AT ONCE (lane G 2026-12-01, the GUI's 80³ field sample): the batch op(rs) of the converged density
+// (each k-block: the basis's own batch Phi table, Phi*D, threaded over point chunks) is the pointwise op(r), point by point, to roundoff.
+// Pointwise was the GUI's only route: one serial basis evaluation per point, 25 s for NaF's 80³ whatever the thread count.
+TEST(GPW_NaF, Γ_Imp_BatchDensityIsPointwise)
+{
+    const Material naf=qchem::Materials::Get("NaF_rocksalt");
+    const Lattice_3D lat=LatticeOf(naf);
+    RunOptions o=NaFOptions(naf, "NaF GPW Gamma batch density");
+    o.imposeSymmetry=true;
+    o.xcMesh          = qcMesh::BeckeXCParams(20,2,24);   // the anchor's cheap mesh: this test is about sampling the answer, not its energy
+    SolidXCMesh(o).cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke);
+    SCFParams par=NaFGates(); par.StartingRelaxRo=0.25; par.MergeTol=1e-4;
+    o.scf=par; auto calc=qchem::SolidCalculation::Prepare(SolidSetup::Resolve(lat, MakeBasisNaFSR2(*naf.cell), o)).TakeValue(); (void)calc->Converge();
+    auto R=calc->Result();
+    ASSERT_TRUE(R) << Why(R);
+    const ScalarFunction<double>& rho=R->Density();
+    const size_t n=40; const double a=8.73;                  // the conventional cube's edge (bohr), n points along each side, periodic (no end point)
+    rvec3vec_t rs(n*n*n);
+    for (size_t i=0,q=0;i<n;i++) for (size_t j=0;j<n;j++) for (size_t k=0;k<n;k++) rs[q++]=rvec3_t(a*i/n, a*j/n, a*k/n);
+    using clock=std::chrono::steady_clock;
+    // An untimed pass first: the first evaluation pays a one-time warm-up (~0.4 s here) whichever route runs it, which would otherwise
+    // be billed to the route timed first (it read as a 1.7x serial "slowdown" of the batch, 2026-12-01).
+    (void)rho(rs);
+    const auto t0=clock::now();
+    rvec_t pointwise(rs.size());
+    for (size_t q=0;q<rs.size();q++) pointwise[q]=rho(rs[q]);
+    const auto t1=clock::now();
+    const rvec_t batch=rho(rs);
+    const auto t2=clock::now();
+    ASSERT_EQ(batch.size(), rs.size());
+    double worst=0.0, peak=0.0;
+    for (size_t q=0;q<rs.size();q++) { worst=std::max(worst, std::abs(batch[q]-pointwise[q])); peak=std::max(peak, std::abs(pointwise[q])); }
+    const double sp=std::chrono::duration<double>(t1-t0).count(), sb=std::chrono::duration<double>(t2-t1).count();
+    std::cout << "[batch density] " << rs.size() << " points: pointwise " << std::setprecision(3) << sp << " s, batch " << sb << " s ("
+              << sp/sb << "x); max |batch - pointwise| = " << worst << " of peak rho " << peak << std::endl;
+    EXPECT_GT(peak, 0.1) << "the box sees the ions' density";
+    EXPECT_LT(worst, 1e-12*peak) << "the batch is the pointwise density, reordered sums only";
 }
 
 

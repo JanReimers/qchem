@@ -107,6 +107,9 @@ public:
     virtual double Dot          (const tMixableDensity<T>&       ) const override;  //Re Tr(this^dagger that)
 
     virtual double operator()(const rvec3_t&) const override;
+    //! \brief Batch: the pointwise \c op() above at every point, threaded over the points (bit-identical to it).  Who needs it: a caller
+    //! sampling a whole box (the GUI's 80³ crystal field, lane G 2026-12-01), which pointwise paid one SERIAL basis evaluation per point.
+    virtual rvec_t operator()(const rvec3vec_t&) const override;
 
     virtual std::ostream&       Write(std::ostream&) const;
 

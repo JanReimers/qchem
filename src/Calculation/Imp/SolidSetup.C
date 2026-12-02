@@ -15,6 +15,7 @@ import qchem.Policy;                           // policy::Refuse: each refusal f
 import qchem.Reporting;                         // report::Scope: the vet-stage trim files under basisTrim
 import qchem.XCRhoPolicy;                      // ReportSolidXCRho: the XC rho-axis decision
 import qchem.BasisCoverage;                    // RequireBasisCovers: a basis lacking an element is refused before the build
+import qchem.PPBasisCorePolicy;                // ReportPPBasisCoreMismatch: a basis describing the core its PP removed (WARN)
 import qchem.Structure.MeshFactory;   // MakeMeshMaker (a GPW basis demands its cell's mesh maker, V-MESH-FACTORY §4.4); kMeshGeometryTol
 import qchem.Lattice_3D.SymmetrySnap; // SnapToSpaceGroup: the symmetry snap policy
 
@@ -241,9 +242,6 @@ void RouteSolidGradient(const RunOptions& o, const qcMesh::MeshParams& xcMesh, b
     if (imposed)
         refuse("with imposed symmetry", "the imposed fold star-averages rho over orbits, and the density gradient is a vector field the fold "
                "would have to rotate -- no fold does that yet, so a GGA runs free: state imposeSymmetry false (the default)");
-    if (o.solid.xcOrbitalTables==policy::XCOrbitalTables::Images)
-        refuse("with the shared-image orbital tables", "the image realization has no gradient tables yet -- state xcOrbitalTables dense or "
-               "auto (a GGA takes the dense tables)");
     if (o.scf.Mixer==M::Kerker || o.scf.KerkerG0>0.0)
         refuse("with Kerker mixing", "a Kerker-mixed density reaches XC as rho_mix + a cusp-deficit G-series, whose gradient no field gives "
                "yet -- state Pulay on D (the default: mixer Auto, KerkerG0 0)");
@@ -445,6 +443,14 @@ std::shared_ptr<const SolidSetup> SolidSetup::Resolve(const Lattice_3D& lat0, co
     RefuseUnrealizedRoutes(opts);      // before the basis is built: nothing is spent on a run that cannot go
     const Lattice_3D lat=SizedForStrain(SnappedToSymmetry(lat0, opts, /*basisBuilt=*/false), opts);   // snapped before anything is built   // the vet loop's Bloch blocks are sized as every later point's will be
     const auto pp=Pseudopotential::PseudopotentialSet::Get(*opts.pp).With(opts.species);
+    // POLICY PPBasisCoreMismatch (a WARN, pin 31): a basis with core shells the PP removed is computable, but its steepest exponent sets the
+    // raster floor.  Once per setup, before the basis is built (the recipe's Make runs again at every geometry point and vet pass).
+    {
+        const std::string name=recipe.file.empty() ? BasisSet::Gaussian::BasisName(recipe.data) : recipe.file;
+        policy::ReportPPBasisCoreMismatch(recipe.file.empty() ? name+".bsd" : recipe.file, name, pp.Species(*lat.GetStructure()), pp.Functional(),
+            "the GPW density raster's floor follows the steepest exponent (densityEcut ~ alpha_max), so the rasters and their memory grow "
+            "with it -- the run's own raster admission (RunRasterMemory) names the floor if it cannot fit");
+    }
     // THE BASIS, made over a structure the setup will hold (Decide's setup keeps its own copy of the same cell, and the basis is
     // built over THAT copy below so it cannot outlive its atoms).
     GaussianBasisRecipe rec=recipe;

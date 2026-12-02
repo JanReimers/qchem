@@ -46,6 +46,7 @@ import qchem.ChargeDensity.Seed;              // SeedStrategy
 import qchem.Mesh;                            // qcMesh::MeshParams / UnitCellKind
 import qchem.LASolver;                        // qchem::Ortho
 import qchem.Outcome;                         // Outcome<T,E> -- the fallible-call vocabulary (N1/T1)
+import qchem.Reporting;                      // report::json: the numbers a resource row carries (AdmitReference's detail)
 export import qchem.SolidState;               // RestartRefusal (Restart's failure), the saved-state layer (CK-1)
 export import qchem.SolidSetup;               // RunOptions + the resolved SolidSetup a run is built from (step 6)
 export import qchem.PotentialEnergySurface;   // the face SolidSession implements (step 8)
@@ -784,12 +785,26 @@ private:
     //! n^3), and the run's blocks.  The input of the audit RSS policy (\c AdmitReference).
     AuditReferenceSize SizeReference(const std::string& name, const BasisSet::Gaussian::GPWTolerances& raster, double ballScale,
                                      const qcMesh::MeshParams* xcMesh) const;
+    //! The same sizes on \a rasterPoints already known (a ladder's predicted or built levels): the XC mesh's points as \c SizeReference
+    //! counts them, and the run's blocks when its basis is built (before it, none: the estimate is then a LOWER bound, every term >= 0).
+    AuditReferenceSize SizeOnRasters(const std::string& name, double rasterPoints, const qcMesh::MeshParams* xcMesh) const;
     //! \brief THE AUDIT RSS POLICY (OpenWork (e), ruled 2026-11-07): may a reference of \a size be built now?  Its calibrated estimate
     //! (\c EstimateAuditFootprint) against \c QueryResourceRoom: REFUSE (returned, with a `resource` policy row) when even the band's low
     //! end will not fit in the FIXED room (the limit less the run's own memory: deterministic, user ruling 2026-11-27), WARN AND RUN (a
     //! `warn` row) when only its high end will not, or will not beside what the scope holds now, silent when it fits.  \a when and \a escape go
     //! into the row and the refusal.
-    std::optional<ResourceRefusal> AdmitReference(const AuditReferenceSize& size, const std::string& when, const std::string& escape) const;
+    //! \a policyName and \a noun name the row ("AuditReferenceMemory", "reference"); \a detail is merged into its numbers.
+    std::optional<ResourceRefusal> AdmitReference(const AuditReferenceSize& size, const std::string& when, const std::string& escape,
+                                                  const std::string& policyName="AuditReferenceMemory", const std::string& noun="reference",
+                                                  const report::json& detail=report::json(), bool warn=true) const;
+    //! \brief THE RUN'S OWN RASTERS, admitted before its Hamiltonian is built (policy RunRasterMemory, lane B 2026-12-01): the same
+    //! calibrated model a reference is sized by (\c SizeReference on the run's tolerances, ball factor 1, the run's XC mesh), judged by
+    //! \c AdmitReference.  A 625^3 raster (Si DZVP all-electron under a GTH PP) was OOM-killed 8 minutes into its density fit instead.
+    //! The row says WHY the raster is this size: each level's divisions and cutoff, the basis's steepest exponent and, when the setup
+    //! has a basis recipe, the species that carries it.  Judged TWICE on one model: \a beforeTheLadder (\c BuildPoint, the ladder's
+    //! PREDICTED sizes, no blocks yet: a lower bound that only REFUSES, so the ladder's own G spheres are never built for a run that
+    //! cannot fit -- 8.7 GB on the Si DZVP case), and before the Hamiltonian (the built ladder and the run's blocks: refuse or warn).
+    std::optional<ResourceRefusal> AdmitRunRasters(const BasisSet::Gaussian::RasterLadderSizes& sizes, bool beforeTheLadder) const;
     //! The pilot's round-0 references (x + 8 and the density ball x 2, each with its Becke rung on a geometry run), admitted BEFORE the
     //! first SCF of a run that will pilot: a refusal then costs nothing.  None on a resolved setup or a plane-wave run.
     std::optional<ResourceRefusal> PilotPreflight() const;

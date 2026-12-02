@@ -80,6 +80,10 @@ public:
     virtual const InstanceToken& ImageSource() const = 0;
     //! The image values of my functions on \a pts (computes: \c Make).  THROWS when \c CanMakePointImages is false.
     virtual PointImages MakePointImages(const rvec3vec_t& pts) const = 0;
+    //! The image values of my functions' GRADIENT on \a pts, one record per Cartesian direction, on the same images and screens as
+    //! \c MakePointImages (computes: \c Make; the GGA \f$\nabla\Phi\f$ shared across k, lane S 2026-12-01).  THROWS when
+    //! \c CanMakePointImages is false.  \c ImagePhases of any one of them is my phases for all three.
+    virtual std::array<PointImages,3> MakePointGradientImages(const rvec3vec_t& pts) const = 0;
     //! My Bloch phase at each of \a images' offsets (my k).
     virtual cvec_t ImagePhases(const PointImages& images) const = 0;
 };
@@ -133,6 +137,7 @@ public:
         auto operator<=>(const Key&) const = default;
     };
     template <class U> using GradRows=std::array<mat_t<U>,3>;
+    using GradImageRecords=std::array<PointImages,3>;   //!< one image record per Cartesian direction of the gradient
 
     explicit PhiTableStore(std::shared_ptr<const qcMesh::Mesh> points) : itsPoints(std::move(points))
     {
@@ -175,11 +180,25 @@ public:
         std::call_once(slot->once, [&]{ slot->images=build(); itsImageBuilds++; });
         return slot->images;
     }
+    //! The gradient image records of image source \a source (the images realization's \f$\partial_a\Phi\f$), built by \a build on the first ask.
+    template <class F> std::shared_ptr<const GradImageRecords> GradImages(uint64_t source, F&& build)
+    {
+        std::shared_ptr<GradImageSlot> slot;
+        {
+            std::lock_guard<std::mutex> lock(itsMutex);
+            auto& s=itsGradImages[source];
+            if (!s) s=std::make_shared<GradImageSlot>();
+            slot=s;
+        }
+        std::call_once(slot->once, [&]{ slot->images=build(); itsGradImageBuilds++; });
+        return slot->images;
+    }
 
     //! How many tables this store BUILT (the rest of the asks were reuse): the report's and the gates' count.
     size_t PhiBuilds  () const {return itsPhiBuilds;}
     size_t GradBuilds () const {return itsGradBuilds;}
     size_t ImageBuilds() const {return itsImageBuilds;}
+    size_t GradImageBuilds() const {return itsGradImageBuilds;}
     size_t NumPoints  () const {return itsPoints->size();}
     //! The bytes this store HOLDS now (a count): every built table and image record, plus the point set's coordinates and weights.  What
     //! the retention policy weighs (\c policy::XCPointsRetentionPolicy).
@@ -191,6 +210,7 @@ public:
         for (const auto& [k,s] : itsReal)    { if (s->phi) b+=mat(*s->phi); if (s->grad) for (const auto& g : *s->grad) b+=mat(g); }
         for (const auto& [k,s] : itsComplex) { if (s->phi) b+=mat(*s->phi); if (s->grad) for (const auto& g : *s->grad) b+=mat(g); }
         for (const auto& [k,s] : itsImages)  if (s->images) b+=s->images->Bytes();
+        for (const auto& [k,s] : itsGradImages) if (s->images) for (const auto& r : *s->images) b+=r.Bytes();
         return b;
     }
 
@@ -202,6 +222,7 @@ private:
         std::shared_ptr<const GradRows<U>> grad;
     };
     struct ImageSlot { std::once_flag once; std::shared_ptr<const PointImages> images; };
+    struct GradImageSlot { std::once_flag once; std::shared_ptr<const GradImageRecords> images; };
     template <class U> std::shared_ptr<Slot<U>>& SlotFor(const Key& k)
     {
         std::lock_guard<std::mutex> lock(itsMutex);
@@ -219,11 +240,12 @@ private:
     }
 
     std::shared_ptr<const qcMesh::Mesh>                    itsPoints;
-    mutable std::mutex                                     itsMutex;   //!< guards the three maps (an entry builds outside it, once)
+    mutable std::mutex                                     itsMutex;   //!< guards the four maps (an entry builds outside it, once)
     std::map<Key, std::shared_ptr<Slot<double>>>           itsReal;
     std::map<Key, std::shared_ptr<Slot<dcmplx>>>           itsComplex;
     std::map<uint64_t, std::shared_ptr<ImageSlot>>         itsImages;
-    std::atomic<size_t>                                    itsPhiBuilds{0}, itsGradBuilds{0}, itsImageBuilds{0};
+    std::map<uint64_t, std::shared_ptr<GradImageSlot>>     itsGradImages;
+    std::atomic<size_t>                                    itsPhiBuilds{0}, itsGradBuilds{0}, itsImageBuilds{0}, itsGradImageBuilds{0};
 };
 
 //! \brief EVERYTHING Φ A δ FIT IS HANDED (user ruling 2026-12-01 (C): "Everything Phi related in struct/object.  It would be like the 1_of_N

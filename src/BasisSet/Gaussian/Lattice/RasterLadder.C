@@ -53,6 +53,7 @@ struct RasterLevels
 //! \brief The completion rung's raster against L0's (the uniform XC's \c XCRungFeed choice reads it; lane A 2026-11-26).
 struct RungShape
 {
+    bool operator==(const RungShape&) const = default;
     ivec3_t N0  {0,0,0};   //!< L0's raster
     ivec3_t Nown{0,0,0};   //!< the rung's OWN raster (its demand alone; 0: the ladder has no rung)
     ivec3_t m   {0,0,0};   //!< per axis, the least 5-smooth integer with m N0 >= Nown (C's multiple)
@@ -71,6 +72,19 @@ double LocalPPSharpness(const Structure& cl, const SpeciesRadialField& loc);
 //! Gaussian grid rule written in exponents (the ladder, the XC mesh selector) reads off a basis's \c Resolution.  THROWS on cutoff <= 0.
 double ExponentAtCutoff(double cutoff, double eps);
 
+//! \brief A ladder's SIZES, predicted without building it (\c GpwRasterLadder::PredictSizes): each density level's FFT divisions and
+//! cutoff, in the order \c Levels() would hold them, and the completion rung's shape.  No level evaluator, no {G}: what a resource
+//! policy admits BEFORE the ladder is built (the G spheres of an all-electron basis's ladder were 8.7 GB, lane B 2026-12-01).  Empty
+//! (\c N empty) when the DFT tier is off.
+struct RasterLadderSizes
+{
+    std::vector<ivec3_t> N;      //!< each level's FFT grid divisions (reference first, the completion rung last)
+    std::vector<double>  ecut;   //!< each level's cutoff
+    RungShape            rung;   //!< \c DensityRungShape()'s answer
+    //! \f$\sum_l N_x N_y N_z\f$: the raster points every level holds.
+    double Points() const {double p=0.0; for (const ivec3_t& n : N) p+=double(n.x)*double(n.y)*double(n.z); return p;}
+};
+
 //! \brief The GPW density grid and its multigrid ladder, built once from k-independent inputs and shared by every block of a point.
 class GpwRasterLadder
 {
@@ -84,6 +98,12 @@ public:
     //!        the basis's (the PP sharper than the orbital basis is exactly what it must size).
     GpwRasterLadder(const UnitCell& cell, const BasisSet::Resolution& resolution, double resolutionEps, double densityEcut, double cutoffFactor,
                     double ladderFactor, PlaneWave::RasterFields rasterFields, const GPWTolerances& tol, double ppSharpness=0.0);
+
+    //! \brief THE SIZES this constructor would build, from the same arguments, WITHOUT building a level (\c RasterLadderSizes): the same
+    //! level plan (\c PlanLevels), each level's divisions from \c PlaneWave::PredictFFTGrid.  The ladder the constructor builds is
+    //! checked level by level against its own plan (it THROWS on a disagreement), so the two cannot drift.
+    static RasterLadderSizes PredictSizes(const UnitCell& cell, const BasisSet::Resolution& resolution, double resolutionEps, double densityEcut,
+                                          double cutoffFactor, double ladderFactor, PlaneWave::RasterFields rasterFields, const GPWTolerances& tol);
 
     //! The tolerance a ladder asks the basis's resolution at.  Any eps in (0,1) names the same pair exponents (the Gaussian answer is
     //! linear in ln(1/eps)); this one is the collocation floor's, so the round trip sits at the ulp.
@@ -134,7 +154,30 @@ public:
     double LadderFactor() const {return itsInputs.ladderFactor;}   //!< the coarse-level progression factor
 
 private:
+    //! The rules alone: the members every size reads (alpha_max, the floors, the tolerances, L0's cutoff), no level built.
+    struct PlanOnly {};
+    GpwRasterLadder(PlanOnly, const UnitCell& cell, const BasisSet::Resolution& resolution, double resolutionEps, double densityEcut,
+                    double cutoffFactor, double ladderFactor, PlaneWave::RasterFields rasterFields, const GPWTolerances& tol, double ppSharpness);
+    //! One level as the plan states it: its cutoff, its raster (a Nyquist radius, or stated divisions when \c statedN.x > 0), and the
+    //! divisions \c PredictFFTGrid gives that raster.
+    struct LevelPlan
+    {
+        double  ecut     = 0.0;
+        double  nyquistG = 0.0;
+        ivec3_t statedN  = ivec3_t(0,0,0);
+        ivec3_t N        = ivec3_t(0,0,0);
+    };
+    //! L0's plan (the density grid).  \pre the DFT tier is on.
+    LevelPlan PlanL0() const;
+    //! \brief THE LEVEL RULE, sizes only: the levels below a reference (\a efine, \a Nfine) -- the explicit mgridEcuts list, or the
+    //! factor-f progression to the diffuse floor (stopping at the degeneracy floor), and the top completion rung (B or C).  The
+    //! reference itself is entry 0.  \c MakeLevels builds exactly these, and \c PredictSizes returns their sizes.
+    std::vector<LevelPlan> PlanLevels(const ReciprocalLattice& recip, double efine, const ivec3_t& Nfine, size_t& nBase) const;
+    //! \c MakeRungShape's rule on a reference's sizes (no evaluator).
+    RungShape RungShapeOf(const ReciprocalLattice& recip, double efine, const ivec3_t& N0) const;
     std::shared_ptr<const PlaneWave::PW_Grid_Evaluator> MakeLevel(const ReciprocalLattice& recip, double ecut, double pCap, double x) const;
+    //! Build \a plan's level, and check its divisions against the plan's (THROWS on a disagreement: the predictor drifted).
+    std::shared_ptr<const PlaneWave::PW_Grid_Evaluator> BuildLevel(const ReciprocalLattice& recip, const LevelPlan& plan) const;
 
     RasterLadderInputs itsInputs;
     UnitCell      itsCell;          //!< the direct cell (the audits' raster Nyquist radius)
@@ -146,6 +189,8 @@ private:
     double        itsLadderFactor;
     double        itsRelFieldSharp=-1.0;
     GPWTolerances itsTol;
+    double        itsL0Ecut=0.0;    //!< L0's cutoff (the auto floor, or the stated densityEcut); 0: the DFT tier is off
+    bool          itsL0Rung=false;  //!< a completion rung sits above L0 (L0's pair cap is then the relative rule's, not every pair's)
     std::shared_ptr<const PlaneWave::PW_Grid_Evaluator> itsGrid;
     RasterLevels  itsLevels;
     InstanceToken itsInstance;
@@ -156,6 +201,8 @@ private:
 //! Throws if \a mol has more than one orbital block, or none that is Gaussian.
 std::shared_ptr<const GpwRasterLadder> MakeRasterLadder(const UnitCell& cell, const BasisSet::Real_BS& mol, const RasterLadderInputs& in,
                                                         double ppSharpness=0.0);
+//! \brief The SIZES \c MakeRasterLadder would build (\c GpwRasterLadder::PredictSizes), from the same inputs, building no level.
+RasterLadderSizes PredictRasterLadderSizes(const UnitCell& cell, const BasisSet::Real_BS& mol, const RasterLadderInputs& in);
 
 //! One diagnostic line for any stored grid: FFT divisions, Ecut, nG and the spectral extent |G|min / |G|max (also printed by the fit
 //! factories for the grid they wrap).

@@ -23,6 +23,7 @@ add_executable(UTCalculation ../../Common/tests/gtestmain.C
     XCRoutePolicy.C     # selector A's switch rule: a stall of the uniform XC term, or its end over eps (lane B 2026-11-26)
     ERI4MemoryPolicy.C  # the ERI4 RAM cap at setup (IntegralCacheOwnershipPlan S6, ruling 6)
     AuditFootprint.C    # the audit RSS policy: the byte count, the calibration against its record, the refusal doors (OpenWork (e))
+    PPBasisCorePolicy.C # a PP meeting a basis that describes the core it removed: the statistic and its threshold (lane B 2026-12-01)
     ForceFacade.C       # W and the per-term finite difference at fixed D, gated on Ven / kinetic by libcint (GeometryOptimizationPlan §6)
     WyckoffMap.C        # the level-1 solid map (free Wyckoff parameters) on periodic model surfaces (GeometryOptimizationPlan §1)
     GeometryOptimizer.C # the geometry optimizer on analytic model surfaces only (doc/GeometryOptimizationPlan.md §1, ruling §12.3)

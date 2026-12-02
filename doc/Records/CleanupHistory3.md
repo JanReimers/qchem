@@ -732,3 +732,67 @@ The row as it stood at the retire step:
 installs, the last readers the `RunPolicy` unit tests (now on a local value) and `GPW_Na2Box`'s Becke-veto skip (removed: the test states
 its own options).  `RunPolicyLeak` stays as the gate.  0 new mutable statics.  Record: `doc/Records/RunPolicyOnTheRun.md` §3 step 5.
 
+
+**DECK-PATHS ✅ (2026-11-28, `785444ffc`; row closed 2026-12-01 by lane G).**  The 11 campaign decks that named
+`/home/janr/Code/qchem6/BasisSetData/...` or a per-user states directory state the shipped basis and their saved states by bare names: a
+relative `basis.file` resolves beside the deck, then from the repo root; a bare `state.save` / `state.restartFrom` name is
+`<outDir>/states/<name>.h5`.  `LoadDeck` refuses an absolute `basis.file` / `state.save` / `state.restartFrom` into the repo or any checkout's
+`BasisSetData/`, naming the portable spelling.  Checked 2026-12-01 on main fcadaca8a: no shipped deck holds `/home/janr`, and
+`Deck.KeysStartingWithAnUnderscoreAreCommentsAndShippedDecksLoad` / `Deck.EveryShippedDeckVets` pass.  The row had stayed open after the fix.
+
+Original row: | **11 shipped decks hard-code `/home/janr/...` paths** (lane G 2026-11-27, found by the toolchain container) | On any box but janr2, `Deck.KeysStartingWithAnUnderscoreAreCommentsAndShippedDecksLoad` and `Deck.EveryShippedDeckVets` fail.  5 × `basis.file` under `/home/janr/Code/qchem6/BasisSetData/` (files the repo ships) and 11 × `state.restartFrom` under `/home/janr/Code/qchem6-runs/<Material>/states/`.  Decks: `decks/campaigns/CrossCode/{fes2_Fe3d_G,srvo3_V3d_G,tio2_Ti3d_G,tio2_Ti3d_G_ortho}`, `decks/campaigns/NiO/{nio_complex_restart,nio_free_frozen_chi_fd_v2,nio_free_frozen_chi_rescaled,nio_free_frozen_chi_wfix,nio_q0_frozen_chi_fd,nio_q0_step3_newroute}`, `decks/campaigns/TiO2/tio2_k222_q222_littleGroupGate` | basis files: repo-relative (resolved against the repo's `BasisSetData`); states: a run-data root the deck names symbolically (e.g. `${runs}/…`, resolved from one setting), or vendor the state into `decks/states/`; then the two Deck tests pass in the container · lane G, `laneG-queue.md` |
+
+**CONSOLE-LOCALE ✅ (2026-12-01, lane G).**  Not the report renderer (it counts bytes, which no locale changes) but the two eigenvalue tables
+in `src/WaveFunction/Internal/Imp/CompositeWF.C`: they turn on tabulate's multibyte width, which measures each cell with `wcswidth` under
+`std::locale(cell.locale())`, and the locale was unstated -- `""`, the environment's.  Under `LC_ALL=C` the Greek / arrow headers (`ϵ↑ (au)`,
+`Occ/Degen ↑`) measured one width when the columns were sized and another when they were printed; the centre padding underflowed and the
+table printed spaces without end (`SCFTrace.MolecularConsoleIsTheGoldenTrace` grew to 6 GB in 10 min before it was killed: a hang, not the
+byte mismatch the row described).  Fix: the tables state `C.UTF-8` (`kTableLocale`, built into glibc >= 2.35).  The golden traces pass
+under `en_US.UTF-8`, `C.UTF-8`, `C` and `POSIX`, bytes unchanged; ctest `SCFTrace.GoldenTracesUnderThePOSIXLocale` runs them with
+`LC_ALL=C` and a 300 s timeout.  The renderer's byte counting and tabulate's global-locale swap went to a new row.
+
+Original row: | **Console bytes depend on the locale** (lane G 2026-11-27, container run) | Under the POSIX locale `tabulate` sizes a column by the locale's character width, so the console differs from a UTF-8 locale and `SCFTrace.MolecularConsoleIsByteIdentical` fails; the container now sets `LANG=C.UTF-8`.  A user's terminal (or a GUI back end on another box) can therefore get a misaligned report | make the console renderer's width independent of the locale (count code points, or force UTF-8 width), then the byte test passes under `LANG=C` · `src/Common/Reporting.C` console renderer |
+
+**CONSOLE-WIDTH ✅ (2026-12-01, lane G; the byte-count half of the console-tables row).**  The report renderer's tables
+(`src/Common/Imp/Reporting.C` renderKeyValue / renderTable) left tabulate's multibyte width off, so a UTF-8 key counted as its bytes: in
+the `gates` table `ΔE/E` and `Δρ` printed one and two columns short.  They now measure display width under the stated locale, which moved
+to ONE place, `kConsoleWidthLocale` in qchem.Strings (the eigenvalue tables' `kTableLocale` went there too).  The golden traces did not
+move (they capture the SCF trace and the eigenvalue tables, not the report renderer): no re-bank.  Evidence, `rundeck
+decks/Si_diamond_inline.json` on main 5b35a93d5 against the lane: every console line that differs, differs in whitespace only (the run's
+pid and the wall-time ledger aside); the gates rows `| ΔE/E | -` / `| Δρ  | 0.0001` became `| ΔE/E  | -` / `| Δρ    | 0.0001`, aligned
+under `| [F,D] |`, and lines of the policy key/value tables holding `§` or `≥` lost one column of trailing padding.  The global-locale
+swap stays as the row's remainder.
+
+Original row: | **Console tables: the report renderer counts BYTES, and tabulate's width probe sets the GLOBAL locale** (lane G 2026-12-01, found closing CONSOLE-LOCALE) | (1) `src/Common/Imp/Reporting.C`'s tables leave tabulate's multibyte width off, so a UTF-8 key (`ΔE/E`, `Δρ` in the `gates` table) is counted as its bytes and its row prints one or two columns short -- locale-independent, but misaligned.  (2) With multibyte on, tabulate's `get_wcswidth` swaps `std::locale::global` around every cell it measures: process-global, so a table printed while another thread formats (a GUI back end, a threaded report) can race it | (1) give the renderer's tables the eigenvalue tables' stated `C.UTF-8` width (it moves the golden traces' bytes: re-bank them in the same change); (2) measure width ourselves (UTF-8 code points, or wcwidth per code point under a locale object, never the global one) and hand tabulate pre-padded cells, or patch the pinned tabulate · lane G |
+
+**DEPS-SHARED ✅ (row closed 2026-12-01 by lane G; the work: deps steps 1-3, `doc/SharedDependenciesPlan.md`, gitlinks retired
+c96badb62).**  Checked on a fresh tree (`qchem-lane-g-tablewidth`, configured from main 5b35a93d5): every pin resolves to the shared
+prefix's source (`dependency <name>: the shared prefix's source (~/Code/deps/src/<name>-<commit>)`, all eight), and libxc / libcint link
+the prefix's BUILDS (`the shared prefix's builds (clang-23.1.4, release)`), so no tree rebuilds them; the tree's own `_deps` is 11 MB
+(googletest's build and the pybind-only nanobind).  The row's design item (2), the toolchain image, is its own row ("A toolchain
+container for rented boxes").  The leftovers -- untracked submodule clones in two lanes' trees, three stale lane-G worktrees, superseded
+pins in the prefix -- went to a new row.
+
+Original row: | **Dependencies are vendored per worktree: 620 MB of submodules and a fresh libxc build in every tree** (user 2026-11-08, on adding Enzyme) | 8 submodules (blaze and libxc are the user's forks; libxc and libcint are `add_subdirectory`'d, so each of the trees rebuilds them, 45-206 MB each).  **PRIORITY RISES WITH EACH NEW TREE** (user 2026-11-10: "Each time we add repo tree we should upgrade the priority of the submodule sharing work item"): 7 trees on 2026-11-08, **9 on 2026-11-10** (+ `qchem-lane-s-3a`, + `qchem-nightly` for the three cron jobs, which builds BOTH a Release and a RelChecked tree); Enzyme would be a 9th, and it is an LLVM plugin tied to one exact LLVM, i.e. a TOOLCHAIN part like clang, not a source dependency.  **Ruled (user 2026-11-08): Enzyme is toolchain** (OPTIONAL then; REQUIRED from 2026-11-09, see the §3 Enzyme row) -- built without it, an AD-derived gradient REFUSES (`NoGradient`); no hand-coded fallback derivative is kept beside the AD one.  Outsiders get it from the image, a package matching their LLVM, or a source build (ours: `~/Code/Enzyme/build/Enzyme`, built 2026-11-08 against /opt LLVM 21.1.6, needs an lld shim for libxml2.so.2) | design first: (1) one shared install prefix per (dependency pin, compiler, flags), found by `find_package`, with `FetchContent` at the same pins as the outsider fallback, retiring the submodules; (2) the toolchain (LLVM 21 + Enzyme + libomp + libxml2 for lld) and that prefix in a container image / devcontainer for outsiders and CI; Spack as the HPC-native alternative. Check before choosing: NATIVE flags across trees, the forks' patch flow, and C++-module BMIs (never shareable across flags).  **DESIGN NOTE written (lane G 2026-11-10), awaiting the user's and the controller's review: `doc/SharedDependenciesPlan.md`** · `doc/SharedDependenciesPlan.md` |
+
+**FOLD-HELPER ✅ (2026-12-01, lane G).**  `ExpectAnOrbitConsistentFold` (`src/Structure/tests/MolecularMeshTests.C`) judged the orbit
+weights by |Δw|/w at 1e-10, which a correct mesh fails where the Becke partition P ~ 1e-26 amplifies roundoff, so it had been left off
+`SF6OnARaisedMeshPassesItsOrbitWeightCheck`.  The maker already enforces the invariant with the right measure (`MakeMesh(Molecule, ops)`
+throws past |ΔP| = |Δw| P / w = 1e-10, normalized by max(1, r / R_min); ad206b559), and the helper holds no partitions to recompute it.  So
+the helper's weight half went (one check, in the maker, in every build) and its projector half -- the star-average is idempotent, 1e-14 --
+now also runs on the raised SF₆ mesh (1.0M points).  MolecularPointGroupMesh 8/8.
+
+Original row: | **`ExpectAnOrbitConsistentFold` (MolecularMeshTests) checks weight spread RELATIVELY, un-normalized** (lane H 2026-11-24) | The maker's check judges the Becke partition's ABSOLUTE spread (ad206b559) because |Δw|/w fails where P ~ 1e-26 amplifies roundoff; the test helper still uses a 1e-10 relative bound, so it fails on SF₆'s raised mesh and was dropped from that test | Make the helper call the same partition-spread measure as `MakeMesh(Molecule, ops)`, or delete it and rely on the maker's check · `src/Structure/tests/MolecularMeshTests.C` |
+
+**DHF-SAD-ASSERT ✅ (2026-12-02, lane B, branch lane-b-pilotpreflight).**  A DHF run with a stated SAD / IonicSAD seed reached
+`assert(!IsRelativistic())` in `tSCFIterator`'s matrix-free bootstrap: the bootstrap builds a NON-relativistic LDA sibling, which a Dirac
+(large + small component) basis does not have.  In Release the assert was dead, so the run went on into a meaningless D0.  Now:
+- **policy DiracSeed** (`RefuseMatrixFreeSeedUnderDirac`, qchem.SetupDecisions): the atom and molecule setups call it on their resolved
+  seed and REFUSE DHF + SAD/IonicSAD with an Outcome, naming the fix ("state seed CoreGuess (the default for DHF) or Uniform");
+- the iterator's guard is a `throw std::logic_error` (a door that skipped the setups is a broken invariant), live in Release;
+- DE1 (one-electron Dirac) reads no density, so its seed is not judged; non-relativistic HF still bootstraps SAD through its LDA sibling.
+Gate: `UTCalculation AtomSetup.ADiracRunSeededFromASuperpositionIsRefusedNamingTheSeedToState` (both matrix-free seeds refused, the
+three matrix-backed ones admitted, DE1 and HF with SAD admitted).  The cross-basis restart row (OpenWork §2) would later give DHF a
+projected-spinor seed.
+
+Original row: | [G9] **D-DHF-SAD-ASSERT** (controller 2026-11-25) | `src/SCFIterator/Imp/SCFIterator.C` ~L217 `assert(!IsRelativistic() && "DHF cannot seed from a matrix-free (SAD) density...")` guards a USER-REACHABLE deck combination (DHF + SAD seed): dead in Release, so it becomes a silent substitution (CLAUDE.md Style, asserts) | refuse at setup with an Outcome: "DHF cannot start from SAD ... -- To fix this, please state seed CoreGuess"; the cross-basis restart row (OpenWork §2) would later give DHF a projected-spinor seed |

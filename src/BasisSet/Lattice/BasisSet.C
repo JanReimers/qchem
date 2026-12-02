@@ -145,6 +145,9 @@ Complex_BS* GPWFactory(const ::qchem::Lattice_3D& lat, std::shared_ptr<const Bas
 //! the caller handed no ladder in.  Throws if \a mol has no Gaussian orbital block (nothing to size a raster from).
 std::shared_ptr<const Gaussian::GpwRasterLadder> MakeRasterLadder(const ::qchem::Lattice_3D& lat, std::shared_ptr<const BasisSet::Real_BS> mol,
                                                                   const GPWParams& p = {}, double ppSharpness = 0.0);
+//! \brief The SIZES \c MakeRasterLadder would build from the same params (\c Gaussian::PredictRasterLadderSizes), building no level:
+//! what the facade's resource policy admits before the ladder's G spheres are paid for (lane B 2026-12-01).
+Gaussian::RasterLadderSizes PredictRasterLadderSizes(const ::qchem::Lattice_3D& lat, std::shared_ptr<const BasisSet::Real_BS> mol, const GPWParams& p);
 
 //! \brief The GPW `grids` facts of one geometry point, written CURSOR-RELATIVE into the caller's open scope (the facade opens "grids"):
 //! the \a ladder's own (its levels, settings and audit rows, the {G}-star column under \a imp's density ops) and then \a mol's

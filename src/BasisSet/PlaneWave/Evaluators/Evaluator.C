@@ -161,6 +161,19 @@ private:
     mutable ivec3_t      itsFFTGrid  = ivec3_t(0,0,0);
 };
 
+//! \brief THE FFT DIVISIONS a \c PW_Evaluator on (\a recip, k = 0, \a Ecut, \a raster) answers from \c FFTGrid(), WITHOUT building its
+//! \f$\{G\}\f$ (lane B 2026-12-01).  \c AutoGrid reads only the sphere's extreme index \f$m=\max_{G}\max_i|m_i|\f$, and that extreme is
+//! found exactly by the SAME predicate \c BuildGs keeps a G by (the box \c LatticePointBounds, \f$|G|\le G_{max}\f$ and
+//! \f$\tfrac12|G|^2<E_{cut}\f$, the same \c GetDistance arithmetic): per axis, step down from the box's bound and ask whether any kept point
+//! has that index, a 2-D convex integer search (the quadratic's minimiser over the third index, rounded, its neighbours checked) --
+//! \f$O(m)\f$ distance evaluations, no list.  CLIENT: the GPW raster ladder's SIZES (\c GpwRasterLadder::PredictSizes), which a
+//! resource policy admits BEFORE any level is built: on an all-electron basis under a PP the ladder's G spheres were 8.7 GB.  The
+//! ladder checks every level it builds against this answer, and THROWS on a disagreement.
+ivec3_t PredictFFTGrid(const ReciprocalLattice& recip, double Ecut, NyquistRaster raster);
+//! The same for a raster stated by its divisions: \a raster.N, once it holds the ball's own raster and is 5-smooth (else it THROWS,
+//! as the evaluator's \c FFTGrid() would).
+ivec3_t PredictFFTGrid(const ReciprocalLattice& recip, double Ecut, StatedRaster raster);
+
 //! \brief The DENSITY/FIT evaluator: a \c PW_Evaluator PLUS the FFT/Poisson grid (a held, k-independent
 //! \c PeriodicGridEvaluator) and the \c G_FieldEvaluator face.  The auxiliary density/potential fit basis
 //! (\c PlaneWaveFit_IBS) carries THIS; the orbital basis carries the grid-free \c PW_Evaluator.  (GPW's

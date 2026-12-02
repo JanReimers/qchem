@@ -32,6 +32,8 @@ import qchem.SetupDecisions;                 // ResolveSpinGroup: the banner sta
 import qchem.Mesh.XCPolicy;                     // BeckeXCParams / BeckeEntryRung and the rungs above (a geometry run's XC route and its nested ladder)
 import qchem.XCRoutePolicy;                     // JudgeUniformXC: selector A's switch uniform -> Becke
 import qchem.Mesh.BeckeClimb;                   // ClimbBeckeLadder: the pilot's one-round Becke climb at a fixed D
+import qchem.PPBasisCorePolicy;                 // SteepestExponents: which species sets the raster floor (policy RunRasterMemory)
+import qchem.BasisSet.Gaussian.Lattice.RasterLadder;   // ExponentAtCutoff, kResolutionEps: alpha_max as the ladder reads it
 import qchem.Policy;                            // policy::Report: a stated grid that misses eps reports itself (StatedDensityEcutMissesEps)
 import qchem.PhiTablesPolicy;                    // MakeXCOrbitalTablesChooser: the δ fit's orbital tables (dense | images | auto)
 import qchem.XCRhoPolicy;                        // RefuseGradientConsumers: the fitted-potential cell refuses GDM / the Ladder
@@ -611,11 +613,31 @@ static std::vector<Math::Gaussian> PseudoAtomicFunction(const Structure& st, siz
 
 SolidCalculation::SolidCalculation(BuildOnly) : itsImp(std::make_unique<Imp>()) {}
 
+namespace {
+//! The built ladder's sizes, as \c PredictSizes states them (the full admission reads the ladder the run holds; a plane-wave run has none: empty).
+BasisSet::Gaussian::RasterLadderSizes SizesOf(const std::shared_ptr<const BasisSet::Gaussian::GpwRasterLadder>& ladder)
+{
+    BasisSet::Gaussian::RasterLadderSizes z;
+    if (!ladder || !ladder->DensityGrid()) return z;
+    z.N=ladder->Levels().N; z.ecut=ladder->Levels().ecut; z.rung=ladder->DensityRungShape();
+    return z;
+}
+} //anon
+
 void SolidCalculation::BuildFirstStage(std::shared_ptr<const SolidSetup> setup, const SCFParams& params, SCFAccelerators::Type accel, SCFRecipe recipe)
 {
     const Lattice_3D& reference=setup->lattice;   // held by the setup, which the point keeps alive
     auto mol=setup->mol;
     BuildPoint(std::move(setup), reference, std::move(mol));
+    // POLICY RunRasterMemory: the run's own rasters, before the Hamiltonian is built (Prepare answers the throw with a BuildRefusal).
+    if (auto r=AdmitRunRasters(SizesOf(itsImp->ladder), /*beforeTheLadder*/false))
+        throw policy::Refused("RunRasterMemory", "REFUSED ON RESOURCES: "+r->Summary());
+    // POLICY AuditReferenceMemory, THE PILOT'S PREFLIGHT, before the Hamiltonian (controller ruling 2026-12-02, option A): the pilot's two
+    // references are sized from the ladder and the blocks BuildPoint made, so a pilot that cannot fit is a Prepare BuildRefusal, like the
+    // run's own rasters, not an SCF that fails at iteration 0.  RunStage keeps the check for the doors that build without Prepare.
+    itsImp->pilotPreflightDone=true;
+    if (auto r=PilotPreflight())
+        throw policy::Refused("AuditReferenceMemory", "REFUSED ON RESOURCES: "+r->Summary());
     BuildRun(nullptr, params, accel, recipe, /*restored*/false, /*exactResume*/false);
 }
 
@@ -638,7 +660,8 @@ namespace {
 //! \a p so the factory uses (and checks) them.  The ladder is sized for the local PP the Hamiltonian will build: the SAME builder
 //! (MakeMultiSpeciesLocal over the PP set's species), so V_loc long's audit row is a pure function of what the facade holds.
 void ResolveGpwPoint(const Lattice_3D& lat, std::shared_ptr<const BasisSet::Real_BS> mol, const Pseudopotential::PseudopotentialSet& pp,
-                     BasisSet::Lattice::GPWParams& p, policy::XCRungRoute xcRung, bool xcFitOnRaster)
+                     BasisSet::Lattice::GPWParams& p, policy::XCRungRoute xcRung, bool xcFitOnRaster,
+                     const std::function<void(const BasisSet::Gaussian::RasterLadderSizes&)>& admit = nullptr)
 {
     namespace L3 = BasisSet::Lattice;
     const std::shared_ptr<const Structure> held=lat.GetStructure();   // held: GetStructure may hand back a fresh object
@@ -651,16 +674,22 @@ void ResolveGpwPoint(const Lattice_3D& lat, std::shared_ptr<const BasisSet::Real
             .imposeSymmetry=p.imposeSymmetry, .siteSpins=p.siteSpins, .freeMeshInvariant=p.freeMeshInvariant, .kShift=p.kShift}));
     }
     const double ppSharpness=BasisSet::Gaussian::LocalPPSharpness(st, *Pseudopotential::MakeMultiSpeciesLocal(pp.Species(st), pp.Functional()));
-    p.ladder=L3::MakeRasterLadder(lat, mol, p, ppSharpness);
-    // THE XC RUNG FEED (qchem.XCRungPolicy): decided on THIS ladder's rung shape (the same for either route), filed as a policy row, and the
-    // ladder rebuilt when the decision is C -- C's rung raster is the multiple, so the ladder and the XC feed must be built for it.  Only a
-    // run whose XC is the plane-wave fit on the raster has the feed; any other run keeps the plain ladder (B is no work there).
-    if (p.ladder->DensityGrid())
+    // THE LADDER'S SIZES FIRST, building no level (PredictRasterLadderSizes): the XC rung feed is decided on them and the run's rasters
+    // admitted on them, so a ladder whose own G spheres cannot fit is never built (lane B 2026-12-01: 8.7 GB on Si DZVP under a PP), and
+    // the ladder is built ONCE, for the feed decided (it used to be built, read, and rebuilt when the decision was C).
+    BasisSet::Gaussian::RasterLadderSizes sizes=L3::PredictRasterLadderSizes(lat, mol, p);
+    // THE XC RUNG FEED (qchem.XCRungPolicy): decided on THIS ladder's rung shape (the same for either route), filed as a policy row; C's rung
+    // raster is the multiple, so the ladder and the XC feed are built for it.  Only a run whose XC is the plane-wave fit on the raster has
+    // the feed; any other run keeps the plain ladder (B is no work there).
+    if (!sizes.N.empty())
     {
-        p.tol.xcRungFeed = xcFitOnRaster ? policy::XCRungPolicy(xcRung, p.ladder->DensityRungShape())
+        const auto before=p.tol;
+        p.tol.xcRungFeed = xcFitOnRaster ? policy::XCRungPolicy(xcRung, sizes.rung)
                                          : policy::XCRungNotOnRaster(xcRung);
-        if (!(p.ladder->Inputs().tol==p.tol)) p.ladder=L3::MakeRasterLadder(lat, std::move(mol), p, ppSharpness);
+        if (!(before==p.tol)) sizes=L3::PredictRasterLadderSizes(lat, mol, p);
     }
+    if (admit) admit(sizes);
+    p.ladder=L3::MakeRasterLadder(lat, std::move(mol), p, ppSharpness);
 }
 } //anon
 
@@ -713,7 +742,11 @@ void SolidCalculation::BuildPoint(std::shared_ptr<const SolidSetup> setup, const
             .images = opts.solid.images, .kShift = opts.solid.kShift, .ladderFactor = opts.solid.ladderFactor,
             .imposeSymmetry = S.imposed, .rasterFields = S.rasterFields, .siteSpins = S.spins, .freeMeshInvariant = opts.solid.xcMeshSymmetric, .tol = tol,
             .hamPreservesReal = S.realTRIMBlocks, .dAwareScreen = S.policy.DAwareScreen(), .streamFold = S.policy.StreamFold()};
-        ResolveGpwPoint(lat, mol, *S.pp, p, opts.solid.xcRungFeed, S.xcFitOnRaster);
+        // POLICY RunRasterMemory before the ladder (a lower bound: no blocks yet), so its G spheres are never built for a run that cannot fit.
+        ResolveGpwPoint(lat, mol, *S.pp, p, opts.solid.xcRungFeed, S.xcFitOnRaster, [&](const BasisSet::Gaussian::RasterLadderSizes& z)
+        {
+            if (auto r=AdmitRunRasters(z, /*beforeTheLadder*/true)) throw policy::Refused("RunRasterMemory", "REFUSED ON RESOURCES: "+r->Summary());
+        });
         itsImp->imposition=p.imposition;
         itsImp->ladder    =p.ladder;
         itsImp->meshMaker =MakeMeshMaker(lat.GetUnitCell());
@@ -893,7 +926,7 @@ void SolidCalculation::BuildRun(std::unique_ptr<qchem::ChargeDensity::cChargeDen
         qchem::Hamiltonian::XCRoute route(opts.vxcFit, opts.xcRho);
         route.xcSource=itsImp->setup->policy.XCSource();   // policy.xcFromDM and its controls, as the setup resolved them
         const bool gga=qchem::Hamiltonian::IsDFT(*opts.model) && qchem::Hamiltonian::ConsumesDensityGradient(qchem::Hamiltonian::ModelToXC(*opts.model));
-        route.phiTables.choose= gga ? qchem::policy::MakeGGAOrbitalTablesChooser()   // the image tables have no gradient yet (GGA stage 3)
+        route.phiTables.choose= gga ? qchem::policy::MakeGGAOrbitalTablesChooser(opts.solid.xcOrbitalTables)   // Phi + its gradient: 4x the footprint
                                     : qchem::policy::MakeXCOrbitalTablesChooser(opts.solid.xcOrbitalTables);
         // THE XC QUADRATURE AND ITS TABLES, from the run's registry of the point sets it has built at this geometry (hub option B stage 3):
         // KEPT across a pilot round whose recipe, geometry, ops and averaging are unchanged (a round raises rasters and the Hartree ball, not
@@ -1529,7 +1562,8 @@ bool SolidCalculation::RunStage(const SCFParams& params)
 {
     assert(itsImp->scf);
     // THE AUDIT RSS POLICY, BEFORE THE FIRST SCF (OpenWork (e), ruled 2026-11-07): a run that will pilot builds two references at its
-    // converged D.  Their sizes are known now, so a pilot that cannot fit is refused before any iteration is spent on it.
+    // converged D.  Their sizes are known now, so a pilot that cannot fit is refused before any iteration is spent on it.  Prepare ran it
+    // already (BuildFirstStage: a BuildRefusal); this is the check for the doors that build without Prepare (a restart, a geometry point).
     if (!itsImp->pilotPreflightDone)
     {
         itsImp->pilotPreflightDone=true;
@@ -2177,8 +2211,6 @@ AuditReferenceSize SolidCalculation::SizeReference(const std::string& name, cons
     namespace L3 = BasisSet::Lattice;
     const SolidSetup&       S    = *itsImp->setup;
     const RunOptions& opts = S.opts;
-    AuditReferenceSize z;
-    z.name=name;
     // THE LADDER ALONE, as CompareAtFixedD's reference states it (the same GPWParams, the same PP sharpness): its levels are the raster
     // points.  No imposition is resolved and no basis block is built -- sizing must not cost what it is guarding.
     const bool autoBall = opts.solid.densityEcut<0.0;
@@ -2189,9 +2221,17 @@ AuditReferenceSize SolidCalculation::SizeReference(const std::string& name, cons
         .hamPreservesReal = S.realTRIMBlocks, .dAwareScreen = S.policy.DAwareScreen(), .streamFold = S.policy.StreamFold()};
     const std::shared_ptr<const Structure> held=itsImp->lat->GetStructure();
     const double ppSharpness=BasisSet::Gaussian::LocalPPSharpness(*held, *Pseudopotential::MakeMultiSpeciesLocal(S.pp->Species(*held), S.pp->Functional()));
-    const auto ladder=L3::MakeRasterLadder(*itsImp->lat, itsImp->mol, p, ppSharpness);
-    if (ladder->DensityGrid())
-        for (const ivec3_t& N : ladder->Levels().N) z.rasterPoints+=double(N.x)*double(N.y)*double(N.z);
+    (void)ppSharpness;   // the PP sharpness sizes V_long's private levels only; the density levels below do not read it
+    return SizeOnRasters(name, L3::PredictRasterLadderSizes(*itsImp->lat, itsImp->mol, p).Points(), xcMesh);
+}
+
+AuditReferenceSize SolidCalculation::SizeOnRasters(const std::string& name, double rasterPoints, const qcMesh::MeshParams* xcMesh) const
+{
+    const SolidSetup&       S    = *itsImp->setup;
+    const RunOptions& opts = S.opts;
+    AuditReferenceSize z;
+    z.name=name;
+    z.rasterPoints=rasterPoints;
     // THE XC MESH, before it exists: the XC selector's own count for a Becke mesh (qcMesh::BeckeMeshCost: atoms x radial x directions,
     // x 2 for the site-adapted invariant mesh, before the tail screen drops ~5%), n^3 for a uniform one.
     const qcMesh::MeshParams& m = xcMesh ? *xcMesh : S.xcMesh;
@@ -2209,24 +2249,28 @@ AuditReferenceSize SolidCalculation::SizeReference(const std::string& name, cons
         const double n = m.eCut>0.0 ? double(qcMesh::UniformDivisions(cell.GetMaximumCellEdge(), m.eCut)) : double(m.nUniform);
         z.meshPoints=n*n*n;
     }
-    const BasisSet::Complex_BS& bs=*itsImp->bs;
-    for (size_t i=0;i<bs.GetNumIBS();++i)
+    if (itsImp->bs)   // before the basis is built (the run's own rasters before its ladder): no blocks, a lower bound
     {
-        const auto* r=bs.GetRealIBS(i);
-        z.blocks.push_back({r ? r->GetNumFunctions() : bs[i]->GetNumFunctions(), r!=nullptr});
+        const BasisSet::Complex_BS& bs=*itsImp->bs;
+        for (size_t i=0;i<bs.GetNumIBS();++i)
+        {
+            const auto* r=bs.GetRealIBS(i);
+            z.blocks.push_back({r ? r->GetNumFunctions() : bs[i]->GetNumFunctions(), r!=nullptr});
+        }
     }
     z.spinChannels = S.Polarized() ? 2 : 1;
     return z;
 }
 
 std::optional<ResourceRefusal> SolidCalculation::AdmitReference(const AuditReferenceSize& size, const std::string& when,
-                                                                const std::string& escape) const
+                                                                const std::string& escape, const std::string& policyName,
+                                                                const std::string& noun, const report::json& detail, bool warn) const
 {
     const AuditFootprint  f=EstimateAuditFootprint(size, itsImp->setup->opts.solid.auditFootprint);
-    const ResourceRoom    a=QueryResourceRoom();   // refuse on the FIXED room, warn on the live figure (user ruling 2026-11-27, option B)
+    const ResourceRoom    a=QueryResourceRoom(itsImp->setup->opts.solid.memorySources);   // refuse on the FIXED room, warn on the live figure (user ruling 2026-11-27, option B)
     const FootprintVerdict v=Judge(f, a);
-    if (v==FootprintVerdict::Fits) return std::nullopt;
-    const ResourceRefusal r{f, a, when, escape};
+    if (v==FootprintVerdict::Fits || (v==FootprintVerdict::Warn && !warn)) return std::nullopt;
+    const ResourceRefusal r{f, a, when, escape, noun.empty() ? "the "+size.name : std::string()};
     const bool refuse = v==FootprintVerdict::Refuse;
     std::ostringstream key; key<<size.name<<'|'<<size.rasterPoints<<'|'<<size.meshPoints<<'|'<<int(v);
     if (itsImp->footprintRowsFiled.insert(key.str()).second)
@@ -2237,8 +2281,10 @@ std::optional<ResourceRefusal> SolidCalculation::AdmitReference(const AuditRefer
               "own), so it cannot fit; "+DescribeRoom(a)+"; "+escape
             : "the high end of the calibrated band (x "+std::to_string(f.cal.bandHigh)+") exceeds the memory the scope has now or the fixed room, the "
               "low end does not: it is built, and may swap or be throttled; "+DescribeRoom(a);
-        policy::Report("AuditReferenceMemory", "the "+size.name+" reference "+(refuse ? "is NOT built" : "is built")+" ("+when+")",
-                       refuse ? policy::Verdict::Resource : policy::Verdict::Warn, reason, policy::Cost{.memoryBytes=f.estimate}, Describe(f, a));
+        report::json numbers=Describe(f, a);
+        if (detail.is_object()) numbers.update(detail);
+        policy::Report(policyName, "the "+size.name+(noun.empty() ? "" : " "+noun)+" "+(refuse ? "is NOT built" : "is built")+" ("+when+")",
+                       refuse ? policy::Verdict::Resource : policy::Verdict::Warn, reason, policy::Cost{.memoryBytes=f.estimate}, numbers);
     }
     return refuse ? std::optional<ResourceRefusal>(r) : std::nullopt;
 }
@@ -2263,6 +2309,36 @@ std::optional<ResourceRefusal> SolidCalculation::PilotPreflight() const
     if (auto r=AdmitReference(SizeReference(withRung("pilot reference (x + "+std::to_string(int(kReferenceMargin))+")", xcAngular),
                                             ReferenceRasters(kReferenceMargin), 1.0, xcAngular ? &*xcAngular : nullptr), when, kPilotEscape)) return r;
     return AdmitReference(SizeReference(withRung("density ball x 2", xcRadial), S.opts.solid.tolerances, 2.0, xcRadial ? &*xcRadial : nullptr), when, kPilotEscape);
+}
+
+std::optional<ResourceRefusal> SolidCalculation::AdmitRunRasters(const BasisSet::Gaussian::RasterLadderSizes& sizes, bool beforeTheLadder) const
+{
+    const SolidSetup& S=*itsImp->setup;
+    if (S.planeWave || sizes.N.empty()) return std::nullopt;
+    // WHY THE RASTER IS THIS SIZE, for the row: each level's divisions and cutoff, and the basis's steepest exponent -- the auto ball's
+    // floor is cutoffFactor x alpha_max, read as the ladder reads it (its density's Resolution).
+    report::json levels=report::json::array();
+    for (size_t i=0;i<sizes.N.size();++i) levels.push_back({{"N",{sizes.N[i].x,sizes.N[i].y,sizes.N[i].z}},{"ecut",sizes.ecut.at(i)}});
+    const double eps=BasisSet::Gaussian::GpwRasterLadder::kResolutionEps;
+    report::json why{{"levels",levels},{"densityEcutStated",S.opts.solid.densityEcut},{"cutoffFactor",S.opts.solid.cutoffFactor},
+                     {"alphaMax",BasisSet::Gaussian::ExponentAtCutoff(itsImp->mol->MakeResolution(eps).cutoff, eps)},
+                     {"blocksKnown",!beforeTheLadder}};
+    std::string escape="state a smaller densityEcut, or use a basis matched to the pseudopotential (see policy PPBasisCoreMismatch)";
+    if (S.recipe && S.opts.solid.densityEcut<0.0)   // an AUTO ball's floor: the basis file names which species carries the steepest exponent
+    {
+        const std::string file=S.recipe->file.empty() ? BasisSet::Gaussian::BasisName(S.recipe->data)+".bsd" : S.recipe->file;
+        const auto steep=policy::SteepestExponents(file, S.pp->Species(*itsImp->lat->GetStructure()));
+        report::json bySpecies=report::json::object();
+        std::pair<std::string,double> top{"",0.0};
+        for (const auto& [el, a] : steep) { bySpecies[el]=a; if (a>top.second) top={el, a}; }
+        why["alphaMaxBySpecies"]=bySpecies;
+        if (!top.first.empty())
+            escape=std::format("the auto densityEcut floor (cutoffFactor x alpha_max) is set by {}'s steepest exponent {:.6g} bohr^-2 in {}; ",
+                               top.first, top.second, file)+escape;
+    }
+    return AdmitReference(SizeOnRasters("run's own rasters", sizes.Points(), nullptr),
+                          beforeTheLadder ? "before its raster ladder is built" : "before the Hamiltonian is built",
+                          escape, "RunRasterMemory", "", why, /*warn*/!beforeTheLadder);
 }
 
 Outcome<SolidCalculation::GridAuditResult, ResourceRefusal> SolidCalculation::GridAudit(double referenceMargin) const
@@ -2354,6 +2430,18 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
     bool ballStatedOver=false;                          // a STATED densityEcut was over its target in the last round (honoured, reported)
     double ballStatedMiss=0.0;                          // ... its tail estimate there
     bool metEveryTarget=false;                          // the SETTLED line, not the round cap, ended the ladder
+    // THE BALL BEFORE THE HARTREE RASTER (lane B 2026-12-01, controller-approved design; lane H's LiCoO2 PBE+U k222).  The ball is the Hartree
+    // term's G-space quadrature and the density raster its real-space one, so the raster row read through a ball that MISSES eps measures the
+    // ball's truncation too: a Hartree reading is trusted iff its ball meets eps.  LiCoO2 round 0: ball off 0.407 Ha at cutoffFactor 2, the
+    // Hartree row (0.373 Ha at x 3.958, C 0.315 Ha) demanded x 17.57 and a raster only ratchets up, so the run kept it; its settled-ball
+    // reading (round 2, cutoffFactor 8, C 2.05e-2 Ha) demands x ~14.2.  The reading is not biased one way: on GPW_O2Box C read 0.617 / 0.087
+    // / 0.548 Ha at cutoffFactor 2 / 4 / 8 (the last settled).  So a round whose ball doubles DEFERS the Hartree raster demand (policy row
+    // PilotHartreeAtWrongBall) and the first round whose ball meets eps applies its own clean demand (PilotHartreeAtSettledBall).  Every other
+    // term is judged as before (V_long's C moved 2.5x across LiCoO2's ball change, not 15-270x; the Becke XC reads rho from D).
+    // NO LOWERING: a raise the pilot applies was read at a ball that met eps, so it is clean even if the ball later doubles for its own miss
+    // (GPW_Na.k222s: re-deriving such a raise at the bigger ball cost a round and changed no grid -- the bigger ball's own raster was finer).
+    struct DeferredHartree { int round; double demand; std::string ball; double ballMiss; };
+    std::optional<DeferredHartree> hartreeDeferred;     // the last deferred demand, until a clean round replaces it (its row says by what)
     // SELECTOR A (policy SolidXCRouteSwitched, qchem.XCRoutePolicy): a run whose setup tried the uniform XC route first leaves it for the Becke
     // mesh when its XC term is over eps with no uniform knob left.  The switch starts a NEW ladder: the Becke climb's round-0 rule (a full climb at this D) and the round
     // budget count from it, so a route is never starved by the rounds the other spent (2 x kPilotRounds in all, at most).
@@ -2419,6 +2507,8 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
         }
         G::GPWTolerances t=itsImp->setup->opts.solid.tolerances;
         double dDens=0.0, dV=0.0, dXC=0.0;
+        double dHartree=0.0;                  // the Hartree row's raster demand: applied only at a ball that meets eps (see "THE BALL BEFORE")
+        double hartreeD=0.0, hartreeX=0.0;    // its reading this round (delivered, at x), for a re-derivation
         double xcUniformRaster=0.0;   // the uniform XC term's raster-reference reading this round (selector A reads it; 0 on Becke)
         rpt::json terms=rpt::json::array();
         std::cout<<std::scientific<<std::setprecision(3);
@@ -2426,7 +2516,7 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
         {
             double* demand=nullptr; double xRun=0.0; const char* which=nullptr;
             if      (T.label.find("LONG-range")!=std::string::npos) { demand = x.vlocLong>0.0 ? &dV : &dDens; xRun=xV; which="V_long"; }
-            else if (T.entries=="Eee")                              { demand=&dDens; xRun=x.density; which="Hartree"; }
+            else if (T.entries=="Eee")                              { demand=&dHartree; xRun=x.density; which="Hartree"; }
             else if (T.entries=="Exc" && T.maxAbsΔH>0.0 && !xcOnBecke)   // on Becke this row is the angular rung's, read below
             {
                 // THE ONE XC KNOB (user ruling 2026-11-26): the uniform XC term's QUADRATURE error is L0's, so the pilot raises L0 alone
@@ -2453,6 +2543,7 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
             if (!demand) continue;   // an analytic term: nothing on a raster
             const double d   =onH ? T.maxAbsΔH : std::fabs(T.ΔE);
             if (T.entries=="Exc") xcUniformRaster=std::max(xcUniformRaster, d);
+            if (demand==&dHartree && d>=hartreeD) { hartreeD=d; hartreeX=xRun; }
             const double C   =d/(std::pow(xRun,3.0)*std::exp(-xRun));             // the measured scale under the rigorous shape
             const bool askConditioning = params.MinFD && T.fdΔ>*params.MinFD;   // only an unstationary term needs the bound
             const RasterTermVerdict v=JudgeRasterTerm(T, xRun, target, onH, params.MinFD, askConditioning ? xConditioning() : 0.0);
@@ -2596,6 +2687,8 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
         // (cutoffFactor x alpha_max) is only where it begins: a better start -- a basis Resolution(eps) query -- changes no answer.
         std::optional<double> ballNext;
         std::string ballOtherOver;   // a term the ball audit finds OVER that a bigger ball does not cure (it blocks SETTLED, honestly)
+        std::string ballNow;         // this round's ball, named (the Hartree raster's raise remembers it)
+        double      ballMiss=0.0;    // its tail estimate against twice it
         double xcUniformBeside=0.0;  // the uniform XC term against twice the ball (selector A's d_k; 0 on Becke)
         {
             const RunOptions& o=itsImp->setup->opts;
@@ -2619,6 +2712,7 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
             double est=d;   // the geometric tail over the doubling rungs, as for the Becke mesh (and, as there, only between two DIFFERENT balls)
             if (ballBefore && ballBefore->first!=ball && d<ballBefore->second) est=d/(1.0-d/ballBefore->second);
             ballBefore=std::pair{ball, d};
+            ballNow=ball; ballMiss=est;
             std::cout<<tag<<"round "<<round<<"  "<<std::setw(24)<<std::left<<"density ball"<<std::right<<" delivered "<<std::scientific
                      <<std::setprecision(3)<<d<<" ["<<worst<<"] (tail estimate "<<est<<") on "<<ball<<" against twice it  ";
             if (est<=target) std::cout<<"meets "<<target<<std::endl;
@@ -2641,6 +2735,40 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
         t.rasterX    =std::max(t.rasterX,     dDens);
         t.vlocRasterX=std::max(t.vlocRasterX, dV);
         t.xcRasterX  =std::max(t.xcRasterX,   dXC);
+        // THE HARTREE RASTER, AFTER THE BALL (the rule and its measurement: "THE BALL BEFORE THE HARTREE RASTER" above).
+        if (ballNext)
+        {
+            if (dHartree>0.0)
+            {
+                std::ostringstream why;
+                why<<std::scientific<<std::setprecision(3)<<"the density ball ("<<ballNow<<") misses by "<<ballMiss<<" Ha and doubles this round; the ball is "
+                   <<"the Hartree term's own quadrature, so the raster row read at it ("<<hartreeD<<" Ha at x "<<std::defaultfloat<<std::setprecision(4)
+                   <<hartreeX<<") measures the ball's truncation too.  The raster is judged at the first round whose ball meets eps";
+                policy::Report("PilotHartreeAtWrongBall", std::format("the Hartree raster demand x {:.4g} is deferred until the ball settles", dHartree),
+                               policy::Verdict::Choose, why.str(), std::nullopt,
+                               {{"round",round},{"term","Hartree"},{"ball",ballNow},{"ballMiss",ballMiss},{"delivered",hartreeD},{"x",hartreeX},
+                                {"deferredDemand",dHartree}});
+                hartreeDeferred=DeferredHartree{round, dHartree, ballNow, ballMiss};
+            }
+        }
+        else
+        {
+            const double before=t.rasterX;
+            t.rasterX=std::max(t.rasterX, dHartree);   // the clean demand (0: the reading meets on this raster)
+            if (hartreeDeferred)
+            {
+                std::ostringstream why;
+                why<<std::scientific<<std::setprecision(3)<<"the ball ("<<ballNow<<") meets eps, so the Hartree row's reading here is clean: "<<hartreeD
+                   <<" Ha at x "<<std::defaultfloat<<std::setprecision(4)<<hartreeX<<"; it replaces the demand x "<<hartreeDeferred->demand
+                   <<" deferred at round "<<hartreeDeferred->round<<" ("<<hartreeDeferred->ball<<")";
+                const std::string decided=std::string("the Hartree raster ")+(t.rasterX>before ? "rises to" : "stays at")+std::format(" x {:.4g}", t.rasterX);
+                policy::Report("PilotHartreeAtSettledBall", decided, policy::Verdict::Choose, why.str(), std::nullopt,
+                               {{"round",round},{"term","Hartree"},{"ball",ballNow},{"delivered",hartreeD},{"x",hartreeX},{"cleanDemand",dHartree},
+                                {"rasterBefore",before},{"rasterAfter",t.rasterX},
+                                {"replacesDeferred",{{"round",hartreeDeferred->round},{"demand",hartreeDeferred->demand},{"ball",hartreeDeferred->ball}}}});
+                hartreeDeferred.reset();
+            }
+        }
         // SELECTOR A, THE SWITCH (the rule and its measurement: qchem.XCRoutePolicy's JudgeUniformXC).  Only a route the setup chose uniform
         // FIRST may leave it; a stated uniform mesh is the deck's, and the point-count selector's no-pilot uniform has no fallback to take.
         bool switchNow=false;
@@ -3910,6 +4038,9 @@ std::unique_ptr<SolidCalculation> SolidCalculation::AtGeometry(std::shared_ptr<c
     {
         qchem::report::Timed residue("setup: facade ctor (residue -- decisions between the named buckets)");
         c->BuildPoint(std::move(setup), lat, std::move(mol));
+        // POLICY RunRasterMemory, at every point (a strain resizes the rasters): thrown, as this door throws every refusal.
+        if (auto r=c->AdmitRunRasters(SizesOf(c->itsImp->ladder), /*beforeTheLadder*/false))
+            throw policy::Refused("RunRasterMemory", "REFUSED ON RESOURCES: "+r->Summary());
         if (!carry)
         {
             c->BuildRun(nullptr, schedule.front().params, schedule.front().accelerator, schedule.front().recipe, /*restored*/false, /*exactResume*/false);

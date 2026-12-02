@@ -289,6 +289,10 @@ public:
     //! order, so \c PointImages::Bloch at the phases of any k reproduces \c BlochPointValues at that k BIT FOR BIT.  k-independent:
     //! one record serves every k-block over this basis (the shared δ-fit \f$\Phi\f$, lane S 2026-11-19).
     virtual BasisSet::PointImages MakePointImages(const rvec3vec_t& pts, const UnitCell& A) const = 0;
+    //! \brief The SAME sum before the phases for \c BlochPointGradients: one k-independent record per Cartesian direction, so
+    //! \c PointImages::Bloch of each at any k's phases is that direction's table BIT FOR BIT (the GGA \f$\nabla\Phi\f$ shared across k, lane S
+    //! 2026-12-01).
+    virtual std::array<BasisSet::PointImages,3> MakePointGradientImages(const rvec3vec_t& pts, const UnitCell& A) const = 0;
     //! \brief THE DERIVATIVE of a point-set quadrature over \c BlochPointValues, beside it (GeometryOptimizationPlan §13.2; the user's
     //! 2026-11-08 "derivative beside" ruling; lane B 2026-11-19): for \f$E=\sum_q c_q\,\mathrm{Re}\sum_{ij}D_{ji}\overline{\Phi_{qi}}\Phi_{qj}\f$
     //! (= Re Tr(D M), M the point-set matrix a quadrature with weights x field \a c assembles) at FIXED \a c and Hermitian \a D:

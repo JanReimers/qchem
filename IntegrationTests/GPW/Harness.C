@@ -113,7 +113,7 @@ struct GpwReport
         qchem::report::Begin(name);
         if (verbose) qchem::report::SetConsole(std::cout, qchem::report::Detail::Normal);
     }
-    ~GpwReport() { qchem::report::ClearConsole(); qchem::report::End(); }
+    ~GpwReport() { qchem::report::End(); qchem::report::ClearConsole(); }   // End first: a run-end tally renders to the console
     GpwReport(const GpwReport&) = delete;
     GpwReport& operator=(const GpwReport&) = delete;
 
