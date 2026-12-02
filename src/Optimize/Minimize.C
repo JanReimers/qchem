@@ -121,6 +121,29 @@ public:
     virtual Verdict Tell(const rvec_t& step, const CostValue& there, double noise) = 0;
 };
 
+//! \brief What a stepper that CARRIES ITS STATE hands a later run: its curvature (a Hessian model in the cost's coordinates) and its trust
+//! radius.  A relax resumed from its written deck then continues where it stopped (lane H item 6; a point can cost a day): MEASURED on a
+//! 6-d coupled bowl stopped after 3 evaluations, a resume with the curvature alone took as many steps as a cold one (11, the radius
+//! re-grew from its initial value), so both travel together.
+struct CarriedCurvature
+{
+    rmat_t curvature;           //!< n x n
+    double trustRadius = 0.0;   //!< 0: the stepper's initial radius
+};
+//! \brief A capability face beside \c Stepper, asked by a cross-cast: an algorithm without one (L-BFGS keeps pairs, not a matrix) has none.
+class CurvatureCarrier
+{
+public:
+    virtual ~CurvatureCarrier() = default;
+    //! The current state (an empty curvature before \c Start).
+    virtual CarriedCurvature Carried() const = 0;
+    //! Start the next run from \a c instead of the cost's model Hessian and the initial radius.  Used only when its dimension is the
+    //! cost's at \c Start (else the model and the initial radius, and \c Seeded says so).
+    virtual void Seed(CarriedCurvature c) = 0;
+    //! Did the last \c Start take the seeded state?
+    virtual bool Seeded() const = 0;
+};
+
 //! The default value noise of a cost with no \c ValueNoise face: roundoff in the value itself, \c kRoundoffUnits x ε_mach x |value|.
 //! EMPIRICAL: the rutile model's value rose by ~5 ε relative from one evaluation to the next at |g| 2e-9 (lane H, 2026-11-09);
 //! 16 units bounds a short sum's accumulated rounding.

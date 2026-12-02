@@ -180,8 +180,13 @@ forces Polarized.  An AFM crystal states `"spin": "Polarized", "multiplicity": 1
                "writeDeck":true}}                                        //   q = the free Wyckoff parameters (+ free strains with cell) of the group DETECTED at the deck's
                                                                          //   geometry (imposed: its kept ops; group "none" = P1).  eps (absent = the deck's accuracy) sets the
                                                                          //   thresholds (OptimizerOptions::FromEps); algorithm auto | bfgsRfo | lbfgs.  Writes <revision>.relaxed.json
-                                                                         //   after every point: the lowest point's structure INLINE, the same relax -- a killed relax RESUMES by
-                                                                         //   running it (the Hessian restarts).  Record: map, thresholds, history (E, max|g|, rms, |s|, accepted,
+                                                                         //   at every new lowest point: that structure INLINE, the same relax -- a killed relax RESUMES by running
+                                                                         //   it, EXACTLY: the point's SCF state is saved beside it (states/<revision>.relaxed.h5, the deck's
+                                                                         //   state.restartFrom), restarted as a geometry client on the grids it ran on (its rasters, ball and Becke
+                                                                         //   rung), and the relax carries "hessian" (BFGS's curvature, n x n in the map's coordinates) and
+                                                                         //   "trustRadius", so BFGS continues where it stopped (written values, not knobs: a size that is not the
+                                                                         //   map's is reported, policy RelaxCurvature, and the model Hessian used).  Record: map, thresholds, resume
+                                                                         //   (exact, warm keys, SCF iterations), curvature (carried | model), history (E, max|g|, rms, |s|, accepted,
                                                                          //   SCF iterations, rasters, seconds, cell + R per point), final E.  REFUSED at --check: not last;
                                                                          //   positions false; pressure_GPa != 0; a free GPW run with xcMeshSymmetric true; group none on an
                                                                          //   imposed run; no stationarity gate (as gradient); a +U projector with no derivative.

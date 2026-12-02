@@ -1666,6 +1666,61 @@ TEST(Deck, TheRelaxActionStepsADisplacedAtomTowardItsSiteAndACappedRelaxLeavesIt
         const double sep=at[1].at("frac")[i].get<double>()-at[0].at("frac")[i].get<double>();
         EXPECT_LT(std::fabs(sep-0.25), 0.5*(off-0.25)) << "the step closes at least half the displacement";
     }
+    // THE RESUME it carries (lane H item 6): its first SCF restarts from the lowest point's saved state, its BFGS from the curvature so far.
+    EXPECT_EQ(rd.at("state").at("restartFrom"), fs::path(out.revision).stem().string()+".relaxed") << "the deck names the point's state";
+    EXPECT_TRUE(fs::exists(dir/"states"/(fs::path(out.revision).stem().string()+".relaxed.h5"))) << "and the state is there";
+    const json& rel=rd.at("postSCF").at(0).at("relax");
+    ASSERT_TRUE(rel.contains("hessian")) << "the curvature BFGS learned";
+    ASSERT_EQ(rel.at("hessian").size(), 1u) << "one Wyckoff parameter";
+    EXPECT_GT(rel.at("hessian")[0][0].get<double>(), 0.0) << "a minimum's curvature";
+    EXPECT_NO_THROW({ deck::RunSpec again; deck::FromJson(rd, again); (void)deck::Vet(again, dir); }) << "--check admits the resume";
+    fs::remove_all(dir);
+}
+
+// A CAPPED RELAX RESUMED FROM ITS WRITTEN DECK (lane H item 6; controller 2026-12-02): the displaced Si of the _Long gate below, stopped after
+// ONE step, then its written deck run as it stands.  The resume must be EXACT -- its point 0 is the saved lowest point on the grids it ran on
+// (PrepareGeometryRestart adopts the rasters, the ball and the Becke rung), a converged state, so its SCF is a couple of iterations -- and
+// it must start BFGS from the carried curvature, and finish where the uncapped relax does (the site, by symmetry) in no more points than
+// the uncapped run plus one (MEASURED uncapped: 3 points).
+TEST(Deck, ACappedRelaxResumedFromItsWrittenDeckIsExactCarriesItsCurvatureAndFinishes_Long)
+{
+    namespace fs=std::filesystem;
+    const double h=5.13;
+    const json d={{"structure",{{"name","Si_off"},{"lattice",{{"vectors_bohr",{{0,h,h},{h,0,h},{h,h,0}}}}},
+                                {"atoms",{{{"el","Si"},{"frac",{0,0,0}}},{{"el","Si"},{"frac",{0.255,0.255,0.255}}}}}}},
+                  {"kmesh",{2,2,2}},{"basis",{{"data","sipp_sr"}}},{"accuracy",1e-4},{"scf",{{"minDeltaRhoPerElectron",1e-8}}},
+                  {"solid",{{"xcMeshSymmetric",false}}},{"postSCF",{{{"relax",{{"cell",false},{"maxSteps",1}}}}}}};
+    deck::RunSpec spec; deck::FromJson(d, spec);
+    const fs::path dir=fs::temp_directory_path()/("qchem_ut_relaxresume_"+std::to_string(::getpid()));
+    fs::remove_all(dir);
+    deck::Provenance pv; pv.codeVersion="ut";
+    const auto capped=deck::Run(spec, pv, dir);
+    ASSERT_TRUE(capped.converged) << capped.summary;
+    EXPECT_FALSE(capped.postSCF.at(0).ok) << "capped: " << capped.postSCF[0].summary;
+    std::ifstream in(capped.revision); const json rec=json::parse(in); in.close();
+    const json g1=rec.at("results").at("postSCF").at(0);
+    const size_t cappedPoints=g1.at("history").size();
+    std::ifstream din(g1.at("deck").get<std::string>()); const json rd=json::parse(din); din.close();
+    deck::RunSpec resumeSpec; deck::FromJson(rd, resumeSpec);
+    resumeSpec.postSCF.at(0).maxSteps=50;   // the resume runs to the end (the written deck keeps the capped run's maxSteps)
+    const auto resumed=deck::Run(resumeSpec, pv, dir);
+    ASSERT_TRUE(resumed.converged) << resumed.summary;
+    EXPECT_TRUE(resumed.postSCF.at(0).ok) << resumed.postSCF[0].summary;
+    std::ifstream in2(resumed.revision); const json rec2=json::parse(in2); in2.close();
+    const json g2=rec2.at("results").at("postSCF").at(0);
+    std::cout<<"[relax resume] capped "<<cappedPoints<<" points; resume "<<g2.at("resume").dump()<<", curvature "<<g2.at("curvature")
+             <<", "<<g2.at("history").size()<<" points; "<<resumed.postSCF[0].summary<<std::endl;
+    ASSERT_TRUE(g2.contains("resume"));
+    EXPECT_TRUE(g2.at("resume").at("exact").get<bool>()) << "the deck's structure IS the saved point's: an exact resume, " << g2.at("resume").dump();
+    EXPECT_LE(g2.at("resume").at("scfIterations").get<size_t>(), 3u) << "a converged state on its own grids re-converges at once";
+    EXPECT_NEAR(g2.at("history")[0].at("energy").get<double>(), g1.at("history").back().at("energy").get<double>(), 1e-6)
+        << "point 0 of the resume is the capped run's lowest point (an exact resume, to the SCF's own gate)";
+    EXPECT_EQ(g2.at("curvature"), "carried") << "BFGS starts from what it learned";
+    EXPECT_LE(cappedPoints+g2.at("history").size()-1, 3u+1u) << "no more points than the uncapped relax plus one (the shared point counted once)";
+    std::ifstream fin(g2.at("deck").get<std::string>()); const json fd=json::parse(fin); fin.close();
+    const json& at=fd.at("structure").at("atoms");
+    for (size_t i=0;i<3;++i)
+        EXPECT_NEAR(at[1].at("frac")[i].get<double>()-at[0].at("frac")[i].get<double>(), 0.25, 1e-3) << "back on the diamond site";
     fs::remove_all(dir);
 }
 
