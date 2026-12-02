@@ -153,10 +153,15 @@ forces Polarized.  An AFM crystal states `"spin": "Polarized", "multiplicity": 1
                                                                          //   verdicts (console, report section `gridAudit`, `results`).  Needs no +U
     {"eggBox": {"shift":[0.03,0.02,0.01]}},                              // the rigid translation (bohr) of every atom at the converged D, term by term (free, U = 0, GPW)
     {"displace": {"points":[{"atoms":[0],"delta":[0.1,0,0]},            // GEOMETRY POINTS through ONE SolidSession (OpenWork F): the reference at the deck's positions, then each
-                            {"atoms":[],"delta":[0.1,0,0]}]}}            //   point -- `atoms` (structure order; [] = every atom, the egg-box twin) moved by `delta` bohr.  The session
+                            {"atoms":[],"delta":[0.1,0,0]}]}},           //   point -- `atoms` (structure order; [] = every atom, the egg-box twin) moved by `delta` bohr.  The session
                                                                          //   sizes its rasters on max|dH_ij| (pin 31) and freezes them and the basis across the points; the main
                                                                          //   run (sized on |dE|/atom) is NOT reused.  Results: reference energy, per point E and dE.  A free GPW
                                                                          //   run needs solid.xcMeshSymmetric false (the plain mesh).  Use it, not two Energy decks, for a curvature
+    {"gradient": {"cell":true}}                                          // THE CONVERGED RUN'S GRADIENT (lane A 2026-12-01), no SCF re-run: E, forces, (cell) the stress and
+                                                                         //   pressure, and g over the free coordinates of the group DETECTED at the deck's geometry (Wyckoff
+                                                                         //   parameters, then free strains), max|g|, and the OFF-GROUP residual (what a free run breaks).  The
+                                                                         //   record carries the run's gates.  REFUSED unless the final stage gates [F,D] or Δρ (a Hellmann-
+                                                                         //   Feynman gradient needs a stationary density), and on an orthoAtomic / siteShells +U projector
   ]
 }
 ```

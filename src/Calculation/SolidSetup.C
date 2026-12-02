@@ -205,6 +205,10 @@ struct SolidSetup : Setup
     //! \c MakeSolidGeometryRun builds the coordinate map that keeps exactly these.  It is the DETECTED group, not the k-mesh intersection
     //! the density is star-averaged under: the positions keep the whole group, which is what the session checks.
     std::vector<Symmetry::SymOp> KeptOps(const Lattice_3D& at) const;
+    //! \brief THE GROUP DETECTED at \a at, imposed or not: the space group's \f$\{W|\tau\}\f$, or the Shubnikov group under \c spins.
+    //! \c KeptOps is this on an imposed setup and P1 on a free one; the deck's \c gradient action projects on it whatever the
+    //! imposition (a free run at a symmetric geometry keeps the group up to its own noise, reported as the off-group residual).
+    std::vector<Symmetry::SymOp> DetectedOps(const Lattice_3D& at) const;
     //! \brief THE SHELL WHAT-IF of this setup's basis (the user 2026-11-11, the GUI's conditioning table): its recipe with the trim
     //! CLEARED, built at the reference geometry and analysed on the full k-mesh (\c ShellConditioning).  THROWS for a plane-wave setup
     //! (no shells) and for one built from a pre-built basis (no recipe to clear the trim of).

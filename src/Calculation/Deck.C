@@ -12,10 +12,9 @@
 //     units where it matters are in the key name: energies a person quotes are eV (`U_eV`, converted at the boundary -- RAM is atomic units).
 //
 // This unit is the DATA LAYER: the typed option structs <-> JSON, the dotted-path `--set`, the revision claim.
-module;
-#include <nlohmann/json.hpp>
 export module qchem.Deck;
 import std.compat;
+import qchem.Json;   // nlohmann::json, from its ONE owner (Common/Json.C)
 
 import qchem.SolidCalculation;     // RunOptions
 export import qchem.Calculation;   // Calculation: what \c Prepare builds, whatever the structure
@@ -110,7 +109,7 @@ struct RunSpec
     //! itself to the console; its result summary goes in the revision record under `results`.  Prerequisites are checked by \c Resolve BEFORE the SCF starts.
     struct PostAction
     {
-        enum class Kind { EstimateHubbardU, HubbardLoop, IndependentResponse, HubbardLinearResponse, HubbardFiniteDifference, GridAudit, EggBox, XCMeshAudit, Displace };
+        enum class Kind { EstimateHubbardU, HubbardLoop, IndependentResponse, HubbardLinearResponse, HubbardFiniteDifference, GridAudit, EggBox, XCMeshAudit, Displace, Gradient };
         Kind                kind = Kind::EstimateHubbardU;
         size_t              maxOuter = 20;        //!< hubbardLoop: outer steps allowed
         double              tolU_eV  = 1e-4;      //!< hubbardLoop: |dU| convergence per manifold (eV)
@@ -144,6 +143,11 @@ struct RunSpec
         //! sized on max|dH_ij| (what a geometry consumes, pin 31) by the reference's pilot and FROZEN across the points -- a standalone
         //! Energy run per point sizes on |dE|/atom instead, and a two-point curvature from two of those can be ~40 % wrong (OpenWork F).
         std::vector<Move> points;
+        //! gradient: one point's gradient at the CONVERGED run, no SCF re-run (lane A 2026-12-01; lane H's stationarity check, the TiO2
+        //! "CP2KsCellIsStationary" twin as a deck): E, forces, (cell: true) the stress, and the gradient over the free coordinates of the
+        //! group DETECTED at the deck's geometry (its Wyckoff parameters, plus its free strains when \c cell), with the off-group residual.
+        //! Refused on a final stage gating neither [F,D] nor Δρ: a Hellmann-Feynman gradient needs a stationary density.
+        bool cell = true;
         bool operator==(const PostAction&) const = default;
     };
 

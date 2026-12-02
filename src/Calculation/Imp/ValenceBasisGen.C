@@ -1,10 +1,10 @@
 // File: Calculation/Imp/ValenceBasisGen.C  Implementation of the valence-basis generator (see ValenceBasisGen.C).
 module;
 #include <cmath>
-#include <nlohmann/json.hpp>
 
 module qchem.ValenceBasisGen;
 import std.compat;
+import qchem.Json;   // nlohmann::json, from its ONE owner (Common/Json.C)
 
 import qchem.PeriodicTable;                    // thePeriodicTable (symbol <-> Z)
 import qchem.SCFIterator;                       // SCFParams (Verbose -> the per-iteration trace)

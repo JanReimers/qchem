@@ -21,6 +21,9 @@ import std.compat;
 export import qchem.Math.Gaussian;            // Math::Gaussian -- one c r^{2n} e^{-alpha r^2} term
 export import qchem.BasisSet.BareCoulombSource; // the set's own bare integrals (ACBN0 over a pseudo-atomic manifold, HubbardProjectorPlan D6)
 import qchem.Types;                           // rvec3_t, mat_t<T>
+import qchem.Structure;                       // the atoms a derivative is taken in (the +U force and stress)
+export import qchem.AD;                       // NoGradient: a family with no derivative of B refuses
+export import qchem.Outcome;
 
 export namespace qchem::BasisSet
 {
@@ -101,6 +104,24 @@ public:
     //! this block's functions enter: the block is asked only because the k convention and the lattice sums are its
     //! side's.  Compare \f$B^\dagger S^{-1}B\f$, the part of \f$O\f$ the block REPRESENTS.
     virtual hmat_t<T> MakeSetOverlap(const AtomCentredSet&) const=0;
+    //! \name THE DERIVATIVES of \c MakeAtomCentredOverlap, beside it (the user's 2026-11-08 pre-approval of a derivative face beside an
+    //! existing method; lane A 2026-12-01, the +U force and stress, OpenWork row "+U has no force and no stress").  For a FIXED weight
+    //! \a G (\f$n\times\f$ \c NumFunctions(), the block's scalar), \f$E=\mathrm{Re}\sum_{i,a}\overline{G_{ia}}\,B_{ia}\f$ and
+    //!   - the PULLBACK: \f$\partial E/\partial R_A\f$ per atom of \a st, the basis centres AND the set's centres moving, manifold \f$M\f$'s
+    //!     centre riding atom \a centreAtom[M] (one entry per manifold; the set's centre must sit on that atom, else it THROWS);
+    //!   - the VIRIAL: \f$\partial E/\partial\varepsilon_{ab}\f$ under the homogeneous strain \f$R\to(1+\varepsilon)R\f$, \f$A\to(1+\varepsilon)A\f$
+    //!     at fixed fractional \f$k\f$, a GRADIENT in the units of \a G times B (the \c Orbital_PP_IBS virial's convention).
+    //! CLIENT: the +U term (\f$G=2DBW\f$ there).  Default: a named refusal (a family with no derivative of B yet); \c CanPullback... is false
+    //! exactly when either \c Make refuses.
+    //!@{
+    virtual bool CanPullbackAtomCentredOverlap(const AtomCentredSet&) const {return false;}
+    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeAtomCentredOverlapPullback(const Structure*, const AtomCentredSet&,
+                                                                              const std::vector<size_t>& centreAtom, const mat_t<T>& G) const
+    {return Outcome<rvec3vec_t,AD::NoGradient>::Fail({"this basis gives no pullback of its overlap with an atom-centred set"});}
+    virtual Outcome<rmat3d_t,AD::NoGradient> MakeAtomCentredOverlapVirial(const Structure*, const AtomCentredSet&,
+                                                                            const std::vector<size_t>& centreAtom, const mat_t<T>& G) const
+    {return Outcome<rmat3d_t,AD::NoGradient>::Fail({"this basis gives no virial of its overlap with an atom-centred set"});}
+    //!@}
 };
 
 } //namespace

@@ -118,12 +118,15 @@ public:
     //! \a source: the XC-from-D route (policy.xcFromDM + its controls), resolved by the run's setup.  Default = off.
     //! \a sites: the structure's site partition, read at the mesh's own points when the mesh carries no site blocks (a uniform mesh under
     //! the delta fit), so \c SiteIntegrals still answers; an atom-centred mesh answers from its blocks and never asks it.
+    //! \a accuracy: what the run states for a Fourier series sampled on my points (the rho-tilde sampler, step 2), the seed of MY sampling
+    //! slot (\c FourierTarget); unset (the default) = the step-1 fixed tolerance.
     tSinglesDensitySampler(fit_t, BasisSet::FitQuadrature quad={}, const XCSourceRoute& source={},
-                           std::shared_ptr<const qcMesh::SitePartition> sites={});
+                           std::shared_ptr<const qcMesh::SitePartition> sites={}, const SamplingAccuracy& accuracy={});
     double Integrate(const rvec_t& f) const override;
     size_t NumPoints() const override;
-    //! My mesh's sampling slot (the δ basis samples a field ON that mesh: \c DeltaFit_IBS::Overlap -> \c SampleOn).
-    SamplingTarget* FourierTarget() const override {return itsQuad.GetMesh() ? itsQuad.GetMesh()->FourierTarget() : nullptr;}
+    //! MY sampling slot (the δ basis samples a field ON my mesh: \c DeltaFit_IBS::Overlap -> \c SampleOn, through \c SizedField).  Mine,
+    //! not the mesh's: the mesh is a shared geometry value, the slot is this run's state (controller ruling 2026-11-30).
+    SamplingTarget* FourierTarget() const override {return itsQuad.GetMesh() ? &itsTarget : nullptr;}
     //! \f$\rho(r_g)\f$ for \a cd's current serial (cached across the pair; rebuilt on a new serial),
     //! STAR-AVERAGED over the fold's orbits when one was supplied (exact projector on the invariant
     //! mesh -- §6a W1.  The E/H pair needs nothing else: on orbit-symmetric weights the projector is
@@ -232,6 +235,11 @@ protected:   // the periodic subclass contracts through the same fitter and tabl
     //! is what makes \c SiteIntegrals' indexing and the fold's orbit indexing correct by construction; the
     //! asserts pin it anyway.
     BasisSet::FitQuadrature itsQuad;
+    //! MY sampling slot (\c FourierTarget): written by my samplers (loads, the delivered window) and by the XC term on the seed (tau).
+    //! Mutable: run state, like the caches below, behind the same const face.
+    mutable SamplingTarget itsTarget;
+    //! A non-DM field projected onto my points through my slot (\c SizedField): every matrix-free projection goes through here.
+    rvec_t ProjectField(const ScalarFunction<double>& f) const;
     //! The δ SCALAR FITTER over that basis, from the same \c Fitting::Factory the molecular XC term uses
     //! (R1.0 Liskov conformance, 2026-08-22).  H_xc is now "fit the field, contract against this block",
     //! the same two calls on either representation -- so this strategy no longer performs a quadrature
@@ -880,7 +888,9 @@ class FitAtPointsDensitySampler
 {
 public:
     //! \a fit: the fit space between the raster and \a points; \a raster: the strategy over the raster; \a points: the XC mesh.
-    FitAtPointsDensitySampler(std::shared_ptr<const FitSpace> fit, std::shared_ptr<const DensitySampler> raster, BasisSet::FitQuadrature points);
+    //! \a accuracy: the run's stated sampling accuracy on \a points; its \c target is the charge target the health report judges against.
+    FitAtPointsDensitySampler(std::shared_ptr<const FitSpace> fit, std::shared_ptr<const DensitySampler> raster, BasisSet::FitQuadrature points,
+                              const SamplingAccuracy& accuracy={});
     double Integrate(const rvec_t& f) const override;
     size_t NumPoints() const override {return itsPoints.GetMesh()->size();}
     //! What XC sees is the fit space's synthesis, so the FIT SPACE certifies it (never the raster's own source: the raster's rho[D] truncated
@@ -908,6 +918,7 @@ private:
     std::shared_ptr<const FitSpace> itsFit;
     std::shared_ptr<const DensitySampler> itsRaster;
     BasisSet::FitQuadrature itsPoints;
+    SamplingAccuracy        itsAccuracy;   //!< the run's stated accuracy on my points (0 target = none)
     //! rho_P at my points, and the raster sample each was synthesized from: the synthesis is the cost, so it reruns only when the raster
     //! strategy's sample changed (a value compare, N_raster).
     mutable rvec_t itsRho, itsRhoUp, itsRhoDn;

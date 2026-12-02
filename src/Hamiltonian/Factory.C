@@ -278,6 +278,34 @@ export namespace qchem::Hamiltonian
                          const qcMesh::MeshParams&, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry, const rbs_t*, const CoulombFitSlot<double>& coulombFit, XCRoute fit={},
                          const CoulombRoute& coulomb={}, const XCFunctional& xc={});
 
+    //=== The XC quadrature, built ONCE and handed in (hub option B stage 1; OpenWork "A fixed-D reference rebuilds a whole Hamiltonian") =====
+    //! \brief A built XC quadrature together with EVERYTHING it was built from, so a factory handed it can check it is the one it would build.
+    //! A pure value of (geometry, recipe, ops): it does not depend on the basis, the density, the rasters or the pair tolerances, so a fixed-D
+    //! reference at the run's geometry and XC mesh reuses the run's instead of rebuilding the Becke mesh, its partition and its fold (β-MnO₂:
+    //! 37.6 s each).  Made only by \c MakeXCQuadrature, so a caller cannot pair a mesh with the wrong recipe by hand; held through a
+    //! \c shared_ptr<const>, never copied (RAM is the limit).
+    struct XCQuadrature
+    {
+        qcMesh::FoldedMesh           quadrature;   //!< the mesh, its orbit fold and Shubnikov tags (= \c BasisSet::FitQuadrature)
+        qcMesh::MeshParams           params;       //!< the recipe as the factory resolves it (the functional's relCutoff set)
+        std::vector<Symmetry::SymOp> ops;          //!< the symmetry source's mesh ops
+        bool                         averaged=false;   //!< did the source fold the mesh (density averaged over the ops' orbits)?
+        qcMesh::MeshGeometry         geometry;     //!< the mesh maker's geometry: Z, positions, cell
+        std::string                  builtBy;      //!< who built it, for the report line of every factory handed it
+    };
+    //! \brief The inputs a Hamiltonian is BUILT FROM that a caller may hand in already built; the factory builds each one it is not handed.
+    //! Stage 1 holds the XC quadrature.  (Stage 3: the per-term declaration of these inputs on the term face, and the Phi tables.)
+    struct TermInputs
+    {
+        std::shared_ptr<const XCQuadrature> xcQuadrature;   //!< null = the factory builds its own
+    };
+    //! \brief The XC quadrature the solid factory would build for (\a xcMesh, \a route, \a xc) over \a meshMaker's geometry under \a symmetry, or
+    //! null when that route builds none (the plane-wave fit on its raster).  The same code path as the factory's own build, reporting under
+    //! the caller's current scope ("nonlinearMesh").  \a builtBy names the builder in the report of every factory later handed it.
+    std::shared_ptr<const XCQuadrature> MakeXCQuadrature(const qcMesh::MeshParams& xcMesh, const XCRoute& route, const XCFunctional& xc,
+                                                         const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry,
+                                                         std::string builtBy);
+
     //=== The SOLID (periodic, dcmplx) front door ======================================================
     //! \brief The periodic Kohn-Sham Hamiltonian for a lattice run: kinetic + the range-split local PP
     //! (\c Ven_PP_Short / \c Ven_PP_Long) + optional KB projectors + Hartree + XC + Ewald ion-ion, over a
@@ -298,9 +326,11 @@ export namespace qchem::Hamiltonian
     //! stating xc.fit Auxiliary builds (V-XC-ONE-TERM step 6: this library does not link the Gaussian factories), with T of the cell it is
     //! summed over (\c LatticeSummedSet::forces, Group face step 3a); ignored otherwise.
     //! \a numElectrons: the run's resolved electron count (SolidSetup's Nelec), the local PP's G = 0 alignment's FIXED N (Ven_PP_Short).
+    //! \a given: inputs built elsewhere (\c TermInputs).  A handed-in XC quadrature is CHECKED against this call's geometry, recipe and ops,
+    //! and a mismatch THROWS std::logic_error (a wiring defect, never a silent rebuild); a route that builds no quadrature ignores it.
     cHamiltonian* Factory(SpinGroup, const st_t& st, const cbs_t* bs, const CoulombFitSlot<dcmplx>& coulombFit, double numElectrons,
                           const Pseudopotential::PseudopotentialSet& pp, const qcMesh::MeshParams& xcMesh, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry,
                           XCRoute fit = {}, std::vector<HubbardManifold> hubbard = {}, const XCFunctional& xc = {},
-                          ChargeDensity::LatticeSummedSet vxcAux = {});
+                          ChargeDensity::LatticeSummedSet vxcAux = {}, const TermInputs& given = {});
 
 } // namespace

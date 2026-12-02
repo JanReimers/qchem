@@ -36,6 +36,7 @@
 #include <limits>
 #include <memory>
 #include <vector>
+#include <map>     // the inter-site V pairs, keyed by the supercell site they reach
 #include <cmath>
 #include <cstdlib>   // std::getenv/std::atof (the NaF mixing-tuning env knobs)
 #include <complex>
@@ -1582,24 +1583,37 @@ TEST(GPW_Si, k211_Uni_Cplx_ChiRealSpaceEqSupercell_Long)   // ~3.5 min CPU
         EXPECT_NEAR(Uq[a%2].get<double>(), Us[a].get<double>(), 3e-4) << "U (eV) of supercell atom " << a;   // was 1e-3 (measured <= 8.5e-5 after pin 29)
     }
     // The inter-site V (R4): from site 0, the q-mesh's (site, image) pairs and the supercell's own off-diagonal interactions are the SAME pairs
-    // at the same minimum-image distances (both live in the one 2x1x1 supercell), so the distance-sorted lists must agree entry by entry.
-    auto fromSite0=[](const nlohmann::json& rec)
+    // (both live in the one 2x1x1 supercell), so each is matched by IDENTITY -- the supercell site it reaches -- never by sorting on a raw
+    // distance: two of the pairs sit at one minimum-image distance (4.44271 bohr) with different V, and after the snap (ed77b0353) roundoff
+    // in d decided their order and swapped them between the arms.  The supercell's atoms are the primitive cell's sites 0, 1 at R1 = 0, then
+    // at R1 = 1 (materials.json Si_diamond_2x1x1, T = diag(2,1,1)), so the q-mesh pair (to t, R) reaches supercell site t + 2 (R1 mod 2), and a
+    // supercell pair's own 'to' is the site it reaches.
+    struct PairV {double d, V;};
+    auto fromSite0=[](const nlohmann::json& rec, bool qMesh)
     {
-        std::vector<std::pair<double,double>> v;                 // (d_bohr, V_eV)
-        for (const auto& e : rec.at("V")) if (e.at("from").get<size_t>()==0) v.push_back({e.at("d_bohr").get<double>(), e.at("V_eV").get<double>()});
-        std::sort(v.begin(), v.end());
+        std::map<size_t,PairV> v;                                // supercell site reached -> (d_bohr, V_eV)
+        for (const auto& e : rec.at("V")) if (e.at("from").get<size_t>()==0)
+        {
+            const size_t t=e.at("to").get<size_t>();
+            const int R1=e.at("R").at(0).get<int>();
+            const size_t site=qMesh ? t+2*static_cast<size_t>(((R1%2)+2)%2) : t;
+            EXPECT_TRUE(v.emplace(site, PairV{e.at("d_bohr").get<double>(), e.at("V_eV").get<double>()}).second)
+                << "two pairs from site 0 reach supercell site " << site;
+        }
         return v;
     };
-    const auto Vq=fromSite0(prim), Vs=fromSite0(sup);
+    const auto Vq=fromSite0(prim, true), Vs=fromSite0(sup, false);
     ASSERT_EQ(Vq.size(), 3u) << "site 0 sees the other 3 sites of the supercell";
     ASSERT_EQ(Vs.size(), 3u);
-    for (size_t i=0;i<3;i++)
+    for (const auto& [site, q] : Vq)
     {
-        std::cout << "[supercell gate] V from site0 at d=" << std::setprecision(6) << Vq[i].first << " bohr  q-mesh " << std::setprecision(7)
-                  << Vq[i].second << " eV  supercell (d=" << Vs[i].first << ") " << Vs[i].second << " eV" << std::endl;
-        EXPECT_NEAR(Vq[i].first, Vs[i].first, 1e-6) << "the same pair geometry";
+        ASSERT_TRUE(Vs.contains(site)) << "the supercell has no pair from site 0 to site " << site;
+        const PairV& s=Vs.at(site);
+        std::cout << "[supercell gate] V from site0 to site" << site << " at d=" << std::setprecision(6) << q.d << " bohr  q-mesh " << std::setprecision(7)
+                  << q.V << " eV  supercell (d=" << s.d << ") " << s.V << " eV" << std::endl;
+        EXPECT_NEAR(q.d, s.d, 1e-6) << "the same pair geometry, site 0 -> site " << site;
         // MEASURED 2026-10-05: 2.3e-4 / 3.8e-5 / 6.4e-5 eV (the supercell arm's own translation spread in U is 5e-4) -- gated as U is.
-        EXPECT_NEAR(Vq[i].second, Vs[i].second, 1e-3) << "V (eV) at d=" << Vq[i].first;
+        EXPECT_NEAR(q.V, s.V, 1e-3) << "V (eV), site 0 -> site " << site << " at d=" << q.d;
     }
 }
 

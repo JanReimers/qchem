@@ -8,7 +8,6 @@
     "**/.pcm": true,
     "**/.json": true,
     "**/.ninja": true,
-    "${workspaceFolder}/submodules": true,
     "${workspaceFolder}/build": true,
     "/bin": true,
     "/boot": true,
@@ -22,20 +21,8 @@
         "**/.vscode": true,
         "**/.vs": true,
         "**/.git": true,
-        "${workspaceFolder}/submodules": true,
         "${workspaceFolder}/build": true
     },
-    
-        "git.ignoredRepositories": [
-        "submodules/wignerSymbols",
-        "submodules/BSplinebasis",
-        "submodules/tabulate",
-        "submodules/googletest",
-        "submodules/json",
-        "submodules/libxc",
-
-        ]
-    ,
     "C_Cpp.exclusionPolicy": "checkFilesAndFolders",
     "files.associations": {
         "*.C": "cpp",

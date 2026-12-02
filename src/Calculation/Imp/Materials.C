@@ -1,8 +1,7 @@
 // File: Calculation/Imp/Materials.C  The JSON readers behind qchem.Materials.
-module;
-#include <nlohmann/json.hpp>
 module qchem.Materials;
 import std.compat;
+import qchem.Json;   // nlohmann::json, from its ONE owner (Common/Json.C)
 import qchem.PeriodicTable;   // thePeriodicTable().GetZ(symbol)
 import qchem.Types;
 import qchem.Pseudopotential.Set;   // the pseudopotential vocabulary a material names

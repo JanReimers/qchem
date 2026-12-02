@@ -1,9 +1,9 @@
 // File: BasisSet/Radial/Evaluators/Internal/Imp/Exponential_Evaluator.C  Common base for Slater and Gaussian evaluators
 module;
 #include <cassert>
-#include <nlohmann/json.hpp>
 module qchem.BasisSet.Radial.Evaluators.Internal.ExponentialEvaluator;
 import std.compat;
+import qchem.Json;   // nlohmann::json, from its ONE owner (Common/Json.C)
 import qchem.Types;
 import qchem.Vector3D;   // KeyString: the exact key form of a double (RadialID)
 import qchem.Reporting;   // serialize the exponents into the run report (a report-only sink, never a getter)

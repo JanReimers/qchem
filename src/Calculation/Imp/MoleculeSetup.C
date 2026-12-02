@@ -1,8 +1,7 @@
 // File: Calculation/Imp/MoleculeSetup.C  The molecular run setup: every decision made ONCE, before a geometry point is built.
-module;
-#include <nlohmann/json.hpp>
 module qchem.MoleculeSetup;
 import std.compat;
+import qchem.Json;   // nlohmann::json, from its ONE owner (Common/Json.C)
 
 import qchem.PeriodicTable;   // thePeriodicTable (Z -> element symbol, for the PP lookup)
 import qchem.Policy;          // policy::Refuse / Report: each policy files its row where it fires

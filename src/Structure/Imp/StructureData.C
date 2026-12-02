@@ -1,8 +1,7 @@
 // File: Structure/Imp/StructureData.C  The JSON reader behind qchem.StructureData (structure fields ONLY).
-module;
-#include <nlohmann/json.hpp>
 module qchem.StructureData;
 import std.compat;
+import qchem.Json;   // nlohmann::json, from its ONE owner (Common/Json.C)
 import qchem.PeriodicTable;   // thePeriodicTable().GetZ(symbol)
 import qchem.Matrix3D;
 import qchem.Types;

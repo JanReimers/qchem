@@ -226,6 +226,10 @@ struct SolidCalculation::Imp
     //! (structure, basis, species, functional, xcMesh, vxcFit), and a stage changes NONE of those, so ONE
     //! serves the whole schedule.  Declared BEFORE `scf` so it outlives every iterator built over it.
     std::unique_ptr<qchem::Hamiltonian::cHamiltonian>     ham;
+    //! The XC quadrature \c ham was built on (null on a route that builds none): built ONCE with it, and HANDED IN to every fixed-D reference
+    //! at the run's geometry and XC mesh (\c CompareAtFixedD), which would otherwise rebuild the Becke mesh, its partition and its fold
+    //! (hub option B stage 1).  Replaced with \c ham.
+    std::shared_ptr<const qchem::Hamiltonian::XCQuadrature> xcQuadrature;
     //! OWNED HERE, and deliberately REPLACED per stage: a stage invalidates the Pulay/DIIS history and may
     //! change the accelerator TYPE outright (anneal on Ladder, finish on GDM).  Cheap to build, so that is
     //! correct -- unlike the Hamiltonian above, which was only ever rebuilt because of the `delete`.
@@ -810,10 +814,13 @@ void SolidCalculation::BuildRun(std::unique_ptr<qchem::ChargeDensity::cChargeDen
         const bool gga=qchem::Hamiltonian::IsDFT(*opts.model) && qchem::Hamiltonian::ConsumesDensityGradient(qchem::Hamiltonian::ModelToXC(*opts.model));
         route.phiTables= gga ? qchem::policy::MakeGGAOrbitalTablesChooser(opts.solid.xcOrbitalTables)   // Phi + its gradient: 4x the footprint
                              : qchem::policy::MakeXCOrbitalTablesChooser(opts.solid.xcOrbitalTables);
+        // THE XC QUADRATURE, built here (not inside the factory) so the fixed-D references at this geometry and XC mesh share it.
+        itsImp->xcQuadrature=qchem::Hamiltonian::MakeXCQuadrature(xc, route, qchem::Hamiltonian::ModelToXC(*opts.model), *itsImp->meshMaker,
+                                                                  *itsImp->symmetry, "the run");
         itsImp->ham.reset(qchem::Hamiltonian::Factory(
             polarized ? qchem::SpinGroup::Polarized : qchem::SpinGroup::UnPolarized,
             itsImp->st, itsImp->bs.get(), itsImp->coulombFit, double(itsImp->setup->opts.Nelec), *itsImp->setup->pp, xc, *itsImp->meshMaker, *itsImp->symmetry, route, hubbard,
-            qchem::Hamiltonian::ModelToXC(*opts.model), a1));
+            qchem::Hamiltonian::ModelToXC(*opts.model), a1, {.xcQuadrature=itsImp->xcQuadrature}));
     }
     // The forecast crosscheck: the basis was built on the promise that every term preserves realness
     // (the AND's term half, above); the constructed Hamiltonian must agree, or real blocks were built
@@ -3006,10 +3013,15 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const BasisS
             L3::EmitGpwGrids(*ladderRef, *molRef, *p.imposition, latRef.GetUnitCell());
         }
         rpt::Scope here(eggBox ? "eggBox" : "gridAudit");   // the REFERENCE Hamiltonian's meshes report one level into the audit, not over the run's grids
+        // The run's XC quadrature is HANDED IN when the reference stands at the run's geometry on the run's XC mesh (the pilot reference, the
+        // density ball, the fixed-D probe): its points are a function of those alone.  The Becke climb (another mesh) and the egg-box (moved
+        // atoms) build their own.  The factory checks geometry, recipe and ops exactly, so a wrong hand-in throws instead of running.
+        const bool runsQuadrature = !eggBox && !xcMesh;
         hamRef.reset(qchem::Hamiltonian::Factory(g, stRef, bsRef.get(), coulombFitRef, double(S.opts.Nelec), *S.pp, xcMesh ? *xcMesh : S.xcMesh, *makerRef, *p.imposition,
                                                  [&]{qchem::Hamiltonian::XCRoute r(opts.vxcFit, opts.xcRho); r.xcSource=S.policy.XCSource(); return r;}(),
                                                  itsImp->hubbard,
-                                                 qchem::Hamiltonian::ModelToXC(*opts.model), PeriodicA1Set(opts, *stRef)));
+                                                 qchem::Hamiltonian::ModelToXC(*opts.model), PeriodicA1Set(opts, *stRef),
+                                                 {.xcQuadrature = runsQuadrature ? itsImp->xcQuadrature : nullptr}));
     }
     auto cdRun=RestoreDensity(st, *itsImp->bs, g, itsImp->setup->densityMaker);
     auto cdRef=RestoreDensity(st, *bsRef, g, itsImp->setup->densityMaker);
@@ -3826,6 +3838,24 @@ rmat3d_t SolidCalculation::MakeStress(const UnitCell& cell) const
     const auto W=MakeEnergyWeightedDensity();
     itsImp->ham->RefreshForDensity(itsImp->bs.get(), itsImp->cd.get());
     return itsImp->ham->At(itsImp->bs.get(), itsImp->cd.get()).Stress(W.get(), cell);
+}
+
+SolidCalculation::PointGradient SolidCalculation::Gradient(bool stress) const
+{
+    if (!itsImp->ham || !itsImp->cd) throw std::logic_error("SolidCalculation::Gradient: no converged run");
+    PointGradient g;
+    if (const auto* row=LastRow()) g.gates=row->Gates();
+    g.point.energy=Result() ? Result()->Energy() : 0.0;
+    g.point.iterations=Result() ? Result()->IterationCount() : 0;
+    g.missing=MissingGradients();
+    if (stress) for (auto& m : MissingVirials()) g.missing.push_back(std::move(m));
+    if (!g.missing.empty()) return g;
+    const rvec3vec_t F=MakeForces();
+    std::vector<rvec3_t> f(F.size());
+    for (size_t a=0;a<F.size();a++) f[a]=F[a];
+    g.point.forces=std::move(f);
+    if (stress) g.point.stress=MakeStress(itsImp->setup->lattice.GetUnitCell());
+    return g;
 }
 
 std::vector<std::string> SolidCalculation::MissingVirials() const

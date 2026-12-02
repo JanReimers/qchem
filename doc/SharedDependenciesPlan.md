@@ -95,7 +95,7 @@ second, the image third; Spack only on a cluster request.
    sweeps identically (0 anchors moved) -- the outsider path.
 2. `scripts/deps-install <compiler>`: build + install every pin into the prefix.  Gate: a tree configured against the prefix
    sweeps identically, and its first build skips libxc/libcint entirely.
-3. Retire the submodules (`.gitmodules`, `submodules/`) once every tree has moved; the lanes move at their next main merge.
+3. Retire the submodules (`.gitmodules`, `submodules/`) once every tree has moved; the lanes move at their next main merge.  **Done 2026-12-01 (lane G, branch lane-g-deps3):** `.gitmodules`, the 8 gitlinks and the IDE / ignore entries removed; every active tree (lanes A, B, S, H, main, nightly) already configured against the prefix with no `submodules/` reference in its build.
 4. The image (separate, later).
 
 ## 4. Open questions -- all ruled (§5)

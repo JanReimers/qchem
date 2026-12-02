@@ -56,11 +56,15 @@ struct SamplingAccuracy
     //! The run's ONE tightening (<= 1): set by \c SolidCalculation at an SCF BOUNDARY after a previous SCF of the run measured the
     //! sampling over its target (the samp/τ column > 1), never inside an SCF.  1 = untightened.
     double tauScale       = 1.0;
+    bool operator==(const SamplingAccuracy&) const = default;   //!< exact: part of "is this the recipe a mesh was built from?" (MeshParams)
 };
 
-//! \brief The point set's sampling SLOT: the accuracy it was built for, the ONE absolute target tau its consumer derives from it (fixed
-//! from the seed density before the sampler's first sized use, and never changed inside the SCF), and what the sampler delivered.
-//! Shared by every sampler the point set makes.  The sampler only MEASURES (an audit of every Load against the direct series on a point
+//! \brief A CONSUMER'S sampling SLOT: the accuracy it states, the ONE absolute target tau it derives from it (fixed from the seed density
+//! before its first sized use, and never changed inside the SCF), and what its samplers delivered.  OWNED BY THE CONSUMER (the XC
+//! sampler), never by the point set (controller ruling 2026-11-30, hub option B stage 1): it is run state -- a frozen tau, a load count, a
+//! per-iteration window -- and a mesh is a geometry value that two Hamiltonians may share.  Until then every copy of a mesh shared one,
+//! so two Hamiltonians on one mesh wrote into each other through it.  The consumer hands it to the point set on each sampling
+//! (\c SizedPoints).  The sampler only MEASURES (an audit of every Load against the direct series on a point
 //! subsample); it never changes its own settings in response -- an over-target is REPORTED (the samp/τ column) and acted on at the next
 //! SCF boundary (user ruling 2026-11-04).
 struct SamplingTarget
@@ -86,11 +90,31 @@ class PointSampling
 public:
     virtual ~PointSampling() = default;
     virtual const rvec3vec_t& Points() const =0;
-    //! The sampling slot this point set's samplers size themselves by (null = none: the step-1 fixed tolerance).
+    //! The CONSUMER'S sampling slot a sampling through this view is sized by: null on a point set itself (it holds none), the consumer's
+    //! own on its \c SizedPoints view.  Null = the step-1 fixed tolerance.
     virtual SamplingTarget* FourierTarget() const {return nullptr;}
-    //! The DEFAULT, right on ANY point set: a type-2 NUFFT at \c kNUFFTTolerance.  A point set with a structure the
-    //! series can exploit (the uniform raster) overrides.
-    virtual std::unique_ptr<FourierSampler> MakeFourierSampler(const FourierBox&) const;
+    //! A sampler of a Fourier series on my points, sized by \c FourierTarget().
+    std::unique_ptr<FourierSampler> MakeFourierSampler(const FourierBox& b) const {return MakeFourierSampler(b, FourierTarget());}
+    //! The DEFAULT, right on ANY point set: a type-2 NUFFT sized by \a target (null or unset: \c kNUFFTTolerance).  A point set with a
+    //! structure the series can exploit (the uniform raster) overrides.
+    virtual std::unique_ptr<FourierSampler> MakeFourierSampler(const FourierBox&, SamplingTarget* target) const;
+};
+
+//! \brief A point set seen by ONE CONSUMER: its points, sampled through the consumer's own slot.  The consumer (the XC sampler) owns the
+//! \c SamplingTarget and wraps the point set in this view for a sampling; the point set itself stays immutable and shareable.
+class SizedPoints : public PointSampling
+{
+public:
+    //! \a points must outlive the view; \a target may be null (the step-1 fixed tolerance).
+    SizedPoints(const PointSampling& points, SamplingTarget* target) : itsPoints(points), itsTarget(target) {}
+    const rvec3vec_t& Points() const override {return itsPoints.Points();}
+    SamplingTarget* FourierTarget() const override {return itsTarget;}
+    using PointSampling::MakeFourierSampler;
+    std::unique_ptr<FourierSampler> MakeFourierSampler(const FourierBox& b, SamplingTarget* target) const override
+        {return itsPoints.MakeFourierSampler(b, target);}
+private:
+    const PointSampling& itsPoints;
+    SamplingTarget*      itsTarget;
 };
 
 //! The NUFFT's relative tolerance against ||c||_1.  STEP 1 (user, 2026-11-03): near machine precision, so replacing the

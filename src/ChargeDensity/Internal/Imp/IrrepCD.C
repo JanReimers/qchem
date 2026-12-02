@@ -711,11 +711,12 @@ bool FactoredForwardPays(size_t n, size_t r) {return kFactoredRhoMargin*Factored
 
 //! The factored route's HEALTH, once per density serial of each block that asked: how many densities took the thin GEMM, how many fell
 //! back and why, and the achieved ranks (Σr / Σn is the run's mean r/n).  It goes where the caller's context is, one level in, and
-//! accumulates (thread-safe, a no-op outside a run), so a run that lives on the fallback -- a hot metal on a small basis -- says so.
+//! accumulates (thread-safe, a no-op outside a run), so a run that lives on the fallback -- a hot metal on a small basis -- says so, on
+//! the console too (\c TallyConsole::AtRunEnd: filed at the run root during the SCF, where no Section renders it).
 void ReportFactorHealth(FactorOutcome made, size_t n, size_t r)
 {
     namespace rpt=qchem::report;
-    rpt::Accumulate("densityFactor", "densities", 1.0);
+    rpt::Accumulate("densityFactor", "densities", 1.0, rpt::TallyConsole::AtRunEnd);   // the run's console shows it once, at its end
     switch (made)
     {
     case FactorOutcome::Declined: rpt::Accumulate("densityFactor", "declined", 1.0); return;
