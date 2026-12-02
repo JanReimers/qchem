@@ -200,6 +200,12 @@ TEST(GPW_Al, k222_Smear_GlobalMu_Anchor)
     std::cout<<"[Al global-μ full-mesh] A="<<E.GetTotalEnergy()<<std::endl;   // the IBZ pin's route-matched partner
     EXPECT_NEAR(E.GetTotalEnergy(), -2.11681, 3e-3);   // did-E-move anchor (2×2×2 global-μ free energy A)
     EXPECT_LT(E.GetTotalEnergy(), -1.95);      // dispersion: well below the Γ-only -1.92 (k-sampling binds)
+    // ONE QUADRATURE PER DISTINCT MESH (hub option B stage 3): the pilot's round-1 climb raises the Becke mesh (nR 40, L 29 -> nR 80,
+    // L 47).  That climbed mesh is the rung round 1's reference was built on, and the run's registry holds it (matched by recipe,
+    // XCQuadratureDiffers), so round 2's run is HANDED it: the run builds 1 quadrature, the start mesh (stage 3 (1) alone built 2;
+    // measured 2026-12-01, lane A).
+    EXPECT_EQ(calc->PilotCost().xcQuadratureBuilds, 1u) << "the start mesh only: the climbed rung is the reference's, handed to round 2";
+    EXPECT_EQ(calc->PilotCost().retiredPhiStoresAlive, 0u) << "the climbed-away mesh's tables (and its rungs') are FREED, never piled up (stage 3 (2) RAM rule)";
 }
 
 

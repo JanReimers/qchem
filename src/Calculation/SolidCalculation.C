@@ -504,7 +504,13 @@ public:
     //! audit rounds, and the SCF iterations of its re-convergences (on top of the run's own).  All zero on a resolved setup.
     //! settled: every term met its target (not the round cap, and no STATED grid over it).  statedOver: a stated densityEcut or XC mesh
     //! missed the target -- honoured, reported (a `warn` policy row), and NOT settled (pin 31 rule 3; lane G's Si Γ catch, 2026-11-07).
-    struct RasterPilotCost { int rounds=0; size_t reconvergeIterations=0; bool settled=false; bool statedOver=false; };
+    //! \c xcQuadratureBuilds: the run's own XC quadrature builds over the whole run, pilot rounds included (hub option B stage 3 (1): a
+    //! round that keeps the mesh keeps its quadrature, so a pilot that never moves the mesh builds ONE; references are not counted).
+    //! \c phiBuilds / \c gradBuilds / \c imageBuilds: the Φ, ∇Φ and image-record builds of the run's δ fits and the references it shared its
+    //! tables with, over the whole run (stage 3 (2): one per (block, quadrature)).  \c retiredPhiStoresAlive: stores of REPLACED quadratures
+    //! still alive -- must be 0 (a climbed mesh's tables are freed, never piled up).
+    struct RasterPilotCost { int rounds=0; size_t reconvergeIterations=0; bool settled=false; bool statedOver=false; size_t xcQuadratureBuilds=0;
+                             size_t phiBuilds=0, gradBuilds=0, imageBuilds=0, retiredPhiStoresAlive=0; };
     RasterPilotCost PilotCost() const;
     //! \brief THE EGG-BOX GATE (doc/GridEpsilonPlan.md §5 verdict 5): every atom translated rigidly by \a shift (bohr), basis and Hamiltonian
     //! rebuilt there (the molecular basis remade from the setup's frozen recipe), the SAME AO density matrix restored (a rigid

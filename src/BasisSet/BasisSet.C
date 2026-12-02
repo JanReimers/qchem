@@ -345,7 +345,7 @@ import std.compat;
 export import qchem.BasisSet.Orbital_1E_IBS;
 export import qchem.BasisSet.Orbital_DFT_IBS;
 export import qchem.BasisSet.Fit_Types;   // FitQuadrature / VxcFit -- the fit-factory vocabulary
-export import qchem.BasisSet.PointImages; // PhiChooser -- the δ fit's orbital-table realization door (ruling 2026-11-19)
+export import qchem.BasisSet.PointImages; // PhiTableInputs -- everything Φ a δ fit is handed (rulings 2026-11-19, 2026-12-01 (C))
 export import qchem.BasisSet.GridResolution;   // Resolution -- what a grid builder asks of the whole basis (V-BS-RASTER)
 export import qchem.Structure;
 export import qchem.Symmetry;
@@ -397,14 +397,15 @@ public:
     //! consumer call the free \c SymmetrizeValues / \c SymmetrizeValuesSigned directly.  The mesh alone is
     //! still what the ATOMIC PARTITION observable needs, which is why it was the first field to travel.
     //! \a phiTables (user ruling 2026-11-19, "Yes a all the way.  Good call."): the POLICY layer's door for HOW a δ fit holds its per-k
-    //! orbital tables (dense, or one shared image record -- a memory-vs-speed choice, \c PhiChooser).  Injected at creation so the factory
+    //! orbital tables (dense, or one shared image record -- a memory-vs-speed choice) AND, since user ruling 2026-12-01 (C) ("Everything Phi related
+    //! in struct/object"), the run's shared store of built tables for this quadrature: \c PhiTableInputs.  Injected at creation so the factory
     //! that gathers the blocks decides with them; empty = dense (every lineage without lattice images, and every caller that states none).
     //! \a fitCutoffFactor (V-MESH-FACTORY §5, user ruling 2026-11-21): the fit-grid multiplier a G-grid fit reads (CP2K REL_CUTOFF), which
     //! rode in \c MeshParams::relCutoff until then; a quadrature fit reads \a quad instead.  Neither realization reads a mesh RECIPE: the
     //! caller builds the quadrature once and every fit that projects on points shares it.
     virtual FIT_SF_ABS<T>* CreateVxcFitBasisSet(const Structure* cl, VxcFit fit, const FitQuadrature* quad,
                                                 double fitCutoffFactor=1.0,
-                                                const PhiChooser& phiTables={}) const;
+                                                const PhiTableInputs& phiTables={}) const;
 
     //! \brief The symmetry IMPOSITION this basis was built under (user ruling B, V-BS-SYMMETRY 2026-11-03), or nullptr.
     //! WHY the basis holds it: the basis is CONSTRUCTED under the imposition -- its irreps are irreps of that group and its k
