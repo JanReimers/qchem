@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <map>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -657,4 +658,56 @@ TEST(SolidSetup, AnUnsnappedInexactCellRunsThePlainMeshAndRefusesImposition)
     EXPECT_NE(refused.Error().reason.find("bohr"), std::string::npos) << "names the measured error: " << refused.Error().reason;
     imposed.snapToSymmetry=true;
     EXPECT_TRUE(SolidSetup::Admit(Lattice_3D(stated, ivec3_t(1,1,1)), kNaF, imposed)) << "snapped, the same imposition is admitted";
+}
+
+namespace
+{
+//! The `elements` arrays anywhere in a filed run's tree, by their parent key (the report path one level up).
+std::vector<std::pair<std::string,report::json>> ElementsArrays(const std::string& tag)
+{
+    const auto& G=report::GlobalReport();
+    const report::json* filed=nullptr;
+    for (auto it=G.begin(); it!=G.end(); ++it) if (it.key().rfind(tag+"@",0)==0) filed=&it.value();
+    if (!filed) throw std::logic_error(tag+" was not filed");
+    std::vector<std::pair<std::string,report::json>> out;
+    std::function<void(const std::string&, const report::json&)> walk=[&](const std::string& parent, const report::json& x)
+    {
+        if (x.is_object())
+            for (auto it=x.begin(); it!=x.end(); ++it)
+            {
+                if (it.key()=="elements" && it.value().is_array()) out.emplace_back(parent, it.value());
+                walk(it.key(), it.value());
+            }
+        else if (x.is_array()) for (const auto& y : x) walk(parent, y);
+    };
+    walk("", *filed);
+    return out;
+}
+} // namespace
+
+//! A SOLID FILES basis.elements (OpenWork G5 "The basis report has nFunctions per irrep but no shells per element", the solid remainder):
+//! the plain build and the vet-trimmed one each file ONE row per element under `basis`, and the vet's trial builds (under basisTrim)
+//! file none.  The rows are the RUN's basis: the trim is applied as the file is read, so the trimmed Na carries fewer functions.
+TEST(SolidSetup, BothBasisPathsFileOneElementsRowPerElementUnderBasis)
+{
+    UnitCell cell=TwoNa(5.0);
+    const Lattice_3D lat(cell, ivec3_t(2,2,2));
+    std::map<bool,long> naFunctions;
+    for (bool autoTrim : {false, true})
+    {
+        const std::string tag=std::string("solid basis.elements ")+(autoTrim ? "vet" : "plain");
+        { report::Run run(tag);
+          const auto setup=SolidSetup::Resolve(lat, GaussianBasisRecipe{.data=BasisSetData::VALENCE_LOWQ_VA, .autoTrim=autoTrim}, kNa2);
+          if (autoTrim) { ASSERT_TRUE(setup->recipe); EXPECT_FALSE(setup->recipe->trim.empty()) << "compressed Na2 trims (the vet case)"; } }
+        const auto arrays=ElementsArrays(tag);
+        ASSERT_EQ(arrays.size(), 1u) << tag << ": one elements array in the run (no trial build files one)";
+        EXPECT_EQ(arrays.front().first, "basis") << tag << ": filed under the run's basis section";
+        const report::json& rows=arrays.front().second;
+        ASSERT_EQ(rows.size(), 1u) << tag << ": one element, one row";
+        for (const char* k : {"element", "Z", "atoms", "shells", "nFunctions"}) EXPECT_TRUE(rows[0].contains(k)) << tag << ": " << k;
+        EXPECT_EQ(rows[0]["element"], "Na");
+        EXPECT_EQ(rows[0]["atoms"].get<long>(), 2);
+        naFunctions[autoTrim]=rows[0]["nFunctions"].get<long>();
+    }
+    EXPECT_LT(naFunctions[true], naFunctions[false]) << "the trimmed run's row is its trimmed basis, not the file's";
 }

@@ -474,7 +474,12 @@ std::shared_ptr<const SolidSetup> SolidSetup::Resolve(const Lattice_3D& lat0, co
         }
         frozen.trim=std::move(r.trim);
         frozen.autoTrim=false;
-        mol=std::move(r.mol);
+        // THE RUN'S BASIS, from the frozen recipe, inside the "basis" scope: its build files basis.elements one level in, as the plain
+        // build's below does.  The vet's trials stay silent under basisTrim (the reader files only inside "basis"); r.mol is make(trim),
+        // this same recipe, so the rebuild is the basis every later geometry point builds (OpenWork G5 "shells per element", the
+        // autoTrim half of the solid remainder).
+        qchem::report::Scope basis("basis");
+        mol=frozen.Make(*cell, pp);
     }
     else
     {
