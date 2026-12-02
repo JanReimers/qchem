@@ -230,6 +230,26 @@ struct SolidSetup : Setup
     enum class RasterSource { Stated, Calibration, Pilot, SavedState, Conditioning };
     RasterSource rasterSource = RasterSource::Stated;
 
+    //! \brief A GRID EDIT of a running calculation's setup: the GPW rasters and the density ball only (OOD-SOLID-Cleanup row "Setup edits
+    //! by copy-and-patch move onto SetupEdit", lane A 2026-12-02).  The raster pilot, a conditioning restart, a saved state's adoption and
+    //! a geometry client's start each change these mid-run; they ask \c Regridded instead of copying the setup and patching fields, so
+    //! every such change is one door that re-checks what it may and files its policy row.  Pilot-internal: NOT the schedule's public
+    //! \c SetupEdit.  The XC mesh rung and the XC route are NOT here (lane S, its XCMeshInvariance policy): their sites still patch a copy.
+    struct GridEdit
+    {
+        std::optional<BasisSet::Gaussian::GPWTolerances> tolerances;   //!< the raster demands (rasterX, vlocRasterX, xcRasterX) and the rest as carried
+        std::optional<double>       cutoffFactor;                      //!< the density ball (solid.cutoffFactor); refused beside a STATED densityEcut
+        std::optional<bool>         rastersResolved;                   //!< the demands are final (no pilot to come)
+        std::optional<RasterSource> source;                            //!< who set the demands (written beside a tolerances edit)
+        std::string                 why;                               //!< the caller's reason, filed with the edit
+        bool Empty() const {return !tolerances && !cutoffFactor && !rastersResolved;}
+    };
+    //! \brief THIS SETUP WITH \a edit APPLIED, re-admitted for what a grid edit can change (policy SetupRegrid, filed here): a plane-wave
+    //! setup has no raster (THROWS: a caller defect), a ball edit beside a STATED densityEcut THROWS (the user's ball is never the pilot's),
+    //! a negative raster demand or a non-positive ball THROWS.  It never re-runs the basis trim, the vet or the symmetry snap: a grid
+    //! cannot move them.  Returns a fresh setup; the caller may still patch the XC-mesh half (lane S's) on it.
+    std::shared_ptr<SolidSetup> Regridded(const GridEdit& edit) const;
+
 private:
     SolidSetup(Pseudopotential::PseudopotentialSet p, const Lattice_3D& lat) : lattice(lat)
     {
@@ -248,5 +268,8 @@ private:
 //! -- a geometry run's factory (an unstated mesh -> Becke) and the raster pilot's switch uniform -> Becke (selector A) -- so a route changed
 //! later routes the raster as one chosen at setup, and a run switched to Becke is never given the uniform feed's raised rung.
 void ResolveRasterRouting(SolidSetup& s, Hamiltonian::VxcFit asked);
+
+//! The report's \c grids.rasterSource spelling: who set the raster demands the run samples on.
+const char* RasterSourceName(SolidSetup::RasterSource r);
 
 } //export namespace qchem
