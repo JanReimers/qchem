@@ -783,3 +783,29 @@ the helper's weight half went (one check, in the maker, in every build) and its 
 now also runs on the raised SF₆ mesh (1.0M points).  MolecularPointGroupMesh 8/8.
 
 Original row: | **`ExpectAnOrbitConsistentFold` (MolecularMeshTests) checks weight spread RELATIVELY, un-normalized** (lane H 2026-11-24) | The maker's check judges the Becke partition's ABSOLUTE spread (ad206b559) because |Δw|/w fails where P ~ 1e-26 amplifies roundoff; the test helper still uses a 1e-10 relative bound, so it fails on SF₆'s raised mesh and was dropped from that test | Make the helper call the same partition-spread measure as `MakeMesh(Molecule, ops)`, or delete it and rely on the maker's check · `src/Structure/tests/MolecularMeshTests.C` |
+
+**FACTORPAYS-DEFAULT ✅ (2026-12-02, lane B, branch lane-b-factorpays).**  `qcMesh::MatrixForward::FactorPays()` now defaults to FALSE:
+a forward contracts D exactly unless it has a NATIVE thin-factor kernel.  The one native forward, `ScreenedMatrixIntegrator` (the pair
+collocation), says `bool(applyRawFactored)`.  The two explicit `false` overrides, `RawRasterForward` and `GSpacePairProjectionIntegrator`,
+are now just the default and were removed.
+
+THE CENSUS, corrected.  The row named 2 default-true forwards with no native path.  There were 4, and only one was live:
+- `DensePairProjectionIntegrator` (the molecular Coulomb fit) and `DeltaProjectionDensityFitter` (the molecular delta fit): NOT live.
+  - Molecules do build `FactoredRho<FiniteIrrepCD>` (Setup's default route), but `FactoredRho` overrides only the periodic
+    `Project(PairProjector<dcmplx>)`.
+  - The molecular face, `Project(PairProjector<double>)`, is `FiniteIrrepCD`'s own and contracts D directly.
+- `DenseMatrixIntegrator` (the unscreened reference): no FactoredRho reaches it in production.
+- Hubbard's `LowdinProjector`: LIVE.  Every GPW +U block declined the fold (`JoinFold` says no when FactorPays) and took
+  `FactoredRho::Project`'s rebuilt LL^dagger.
+
+THE MEASUREMENT (pin 10's question: did the default ever truncate a number?).
+- Method: a temporary probe in `FactoredRho::JoinFold` / `Project` (never committed).  For each block whose forward now declines the
+  factored route, it compared the old route's answer with the exact contraction.
+- Runs: GPW_Si Γ +U (three tests) and GPW_MnO2 Γ Becke +U at fixed D, 631 block projections.
+- Every LowdinProjector block (Si n=24, MnO2 n=296) factored and paid.  max |n_old - n_exact| = 4.0e-15 against |n| <= 0.98: roundoff
+  (pivoted Cholesky's default tolerance drops only a tail at n*eps*max D_ii), never a truncation.  So it is no correctness row, and
+  there is nothing to re-judge.
+- Short sweep 2032/2032: 0 movers of 2007 at 1e-10 vs `lane-b-pilotpreflight_short`.  The +U panel/periodic cases: 7/7, 0 movers vs `lane-b-rasterrefuse_panel4t`.
+- The +U occupations now ride the fold, as the G-space pair's do.
+
+Original row: | **D-FACTORPAYS-DEFAULT** (lane S + controller, 2026-11-20, from the R1.0n/o audit) | `qcMesh::MatrixForward::FactorPays()` defaults to TRUE (`src/Mesh/Integrator.C:141`), so a new forward with no native factored path silently gets `FactoredRho`'s route: pivoted Cholesky of D (LAPACK pstrf, default tolerance, which truncates), then the base's factored `Forward(L)` rebuilds LLᴴ and contracts THAT.  Earned by R1.0n/o step 1: the raw-raster forward forgot the override and moved 14 SCF iteration counts (energies inside 1e-10), fixed by `RawRasterForward::FactorPays()=false`.  Census (2026-11-20, 5 forwards): native factored path = the pair collocation (`PairProjection.C:269`); says false = the G-space pair (`:413`) and the raw raster; DEFAULT TRUE WITHOUT A NATIVE PATH = `DensePairProjectionIntegrator` (`PairProjection.C:350`) and Hubbard's `LowdinProjector` (`Hamiltonian/Internal/Hubbard.C:75`) -- check whether a `FactoredRho` block reaches either (a +U GPW run would make the Lowdin one a live instance, and its fix a mover) | (1) flip the default to FALSE (exact unless a forward with a native thin-factor kernel opts in), or make it pure virtual so every forward states it; (2) re-judge any movers from the two default-true forwards above · `src/Mesh/Integrator.C`, `src/ChargeDensity/Internal/Imp/IrrepCD.C` (FactoredRho::Project) |
