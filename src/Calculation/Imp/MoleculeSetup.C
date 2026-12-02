@@ -12,6 +12,7 @@ import qchem.BasisSet.Gaussian.Point.Factory; // Angular (the Coulomb route's si
 import qchem.BasisSet.Gaussian.Point.BasisFiles; // BasisFileOfName: the basis name's file, for the coverage pre-flight
 import qchem.BasisCoverage;   // RequireBasisCovers, BasisCovers, ElementsOf: a basis lacking an element is refused before anything is built
 import qchem.PPBasisCorePolicy;   // ReportPPBasisCoreMismatch: a basis describing the core its PP removed (WARN)
+import qchem.BasisKindPolicy;     // JudgeBasisKind: the KIND the basis file states, judged against the run
 import qchem.CoulombRoutePolicy;   // policy CoulombRoute: the molecular Hartree route's cost heuristic and its calibration
 import qchem.ERI4MemoryPolicy;     // PredictERI4Bytes / CountERI4Bytes: the exact-J tensor's count
 import qchem.AuditFootprint;       // QueryMemoryBudget: the deterministic RAM the exact-J tensor is judged against
@@ -432,6 +433,10 @@ std::shared_ptr<const MoleculeSetup> MoleculeSetup::Decide(std::shared_ptr<Molec
     }
     if (!basisFile.empty())
         RequireBasisCovers(basisFile, opts.molecule.basis, *point);   // it must cover every element (a missing one throws)
+    // POLICY BasisKind: a fit file as the orbital basis, or a pp-valence file without its pseudopotential, is refused before anything is built.
+    if (!basisFile.empty())
+        policy::JudgeBasisKind(basisFile, opts.molecule.basis, s->pp ? s->pp->Name() : std::string(),
+                               s->pp ? s->pp->Species(*point) : std::vector<std::pair<std::string,int>>{});
     // POLICY PPBasisCoreMismatch (a WARN, pin 31; it replaced ValenceBasisUnderPP, a list of registered all-electron names, 2026-12-01): a
     // basis whose core shells describe electrons the pseudopotential removed is computable (the core shells sit high and empty), but it
     // is not the valence calculation the PP was generated for.  MEASURED per species off the file, so any file is judged, not a list.

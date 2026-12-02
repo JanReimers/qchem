@@ -475,20 +475,6 @@ static const char* SeedName(qchem::ChargeDensity::SeedStrategy s)
         default:           return "Default";
     }
 }
-//! The report's \c grids.rasterSource: who set the raster demands the run samples on.
-static const char* RasterSourceName(SolidSetup::RasterSource r)
-{
-    using R=SolidSetup::RasterSource;
-    switch (r)
-    {
-        case R::Stated:       return "stated";
-        case R::Calibration:  return "calibration";
-        case R::Pilot:        return "pilot";
-        case R::SavedState:   return "savedState";
-        case R::Conditioning: return "conditioning";
-    }
-    return "?";
-}
 
 static const char* AccelName(SCFAccelerators::Type t) {return qchem::NameOf(t);}   // qchem.SCFRecipe
 // WHAT THE RUN IS MADE OF: system, grids, symmetry, threads, deviations.  Emitted once, from the ctor.
@@ -1030,10 +1016,10 @@ void SolidCalculation::BuildRun(std::unique_ptr<qchem::ChargeDensity::cChargeDen
                                qchem::report::json{{"term",outside->label},{"key",key},{"xHad",had},{"xNew",x},{"xRigorous",xRig},
                                                    {"lambdaMin",lmin},{"excess",outside->Excess()}});
                 { report::FormatGuard keep(std::cout); std::cout<<"["<<Tag()<<" quotient range] "<<why.str()<<std::endl; }
-                auto sized=std::make_shared<SolidSetup>(S);
-                double& demand=RasterDemandOf(sized->opts.solid.tolerances, outside->raster);
+                BasisSet::Gaussian::GPWTolerances raised=S.opts.solid.tolerances;
+                double& demand=RasterDemandOf(raised, outside->raster);
                 demand=std::max(demand, x);
-                sized->rasterSource=SolidSetup::RasterSource::Conditioning;
+                auto sized=S.Regridded({.tolerances=raised, .source=SolidSetup::RasterSource::Conditioning, .why=why.str()});
                 const Lattice_3D latCopy=*itsImp->lat;
                 const auto mol=itsImp->mol;
                 itsImp->spin.reset(); itsImp->scf.reset(); itsImp->accel.reset(); itsImp->cd.reset(); itsImp->ham.reset(); itsImp->ec.reset();
@@ -1627,9 +1613,8 @@ bool SolidCalculation::RunStage(const SCFParams& params)
                  <<had.density<<"), and the overlap's smallest eigenvalue is "<<std::scientific<<std::setprecision(3)<<lmin<<std::defaultfloat
                  <<": restarting from the seed on rasters whose alias e^-x does not exceed it, x = "<<std::setprecision(4)<<x<<std::endl; }
         itsImp->startRaisedForConditioning=true;
-        auto sized=std::make_shared<SolidSetup>(*itsImp->setup);
-        sized->opts.solid.tolerances=t;
-        sized->rasterSource=SolidSetup::RasterSource::Conditioning;
+        auto sized=itsImp->setup->Regridded({.tolerances=t, .source=SolidSetup::RasterSource::Conditioning,
+                                             .why="the first iterate was refused on the ball's own rasters: rasters whose alias does not exceed lambda_min"});
         const Lattice_3D lat=*itsImp->lat;
         const auto mol=itsImp->mol;
         const SCFAccelerators::Type asked=itsImp->stageAccelAsked;
@@ -1835,14 +1820,14 @@ std::shared_ptr<const SolidSetup> SizedBySavedState(const std::shared_ptr<const 
     const auto eps=one("gpw.accuracyEps"), rx=one("gpw.rasterX"), vx=one("gpw.vlocRasterX"), xx=one("gpw.xcRasterX");
     const auto cf=one("grids.cutoffFactor");
     if (!(eps && rx && vx && xx && *eps==setup->opts.accuracy.eps)) return nullptr;
-    auto adopted=std::make_shared<SolidSetup>(*setup);
-    adopted->opts.solid.tolerances.rasterX=*rx; adopted->opts.solid.tolerances.vlocRasterX=*vx; adopted->opts.solid.tolerances.xcRasterX=*xx;
+    BasisSet::Gaussian::GPWTolerances t=setup->opts.solid.tolerances;
+    t.rasterX=*rx; t.vlocRasterX=*vx; t.xcRasterX=*xx;
     const bool adoptBall = cf && !(setup->opts.solid.densityEcut>0.0);  // a STATED densityEcut is the user's, never the pilot's
-    if (adoptBall) adopted->opts.solid.cutoffFactor=*cf;
     // A GEOMETRY point's XC mesh is a Becke RUNG its pilot settled (GeometryClientSetup enters at the calibrated rung, the audits may climb):
     // the state names it ("Becke nR=<n> L=<L>"), and adopting the rasters skips the pilot, so the rung must come with them -- else a resumed
     // relax would sample on the ENTRY rung, coarser than the point it resumes (and its fingerprint would differ: a warm start, not exact).
     // A stated recipe is the user's and stays.  (An energy run's Becke restart keeps its old behaviour: this flag is the relax resume's.)
+    std::optional<qcMesh::MeshParams> rungMesh;
     std::string rung;
     if (geometry && setup->xcMesh.cellKind==qcMesh::UnitCellKind::Becke
         && (setup->opts.xcMesh->cellKind==qcMesh::UnitCellKind::Auto || setup->opts.xcMeshKindOnly))
@@ -1851,18 +1836,22 @@ std::shared_ptr<const SolidSetup> SizedBySavedState(const std::shared_ptr<const 
             int nR=0, L=0;
             if (std::sscanf(it->second.c_str(), "Becke nR=%d L=%d", &nR, &L)==2 && nR>0 && L>0)
             {
-                adopted->xcMesh=qcMesh::BeckeRungAt(setup->xcMesh, nR, L, setup->opts.solid.beckeLadder);
+                rungMesh=qcMesh::BeckeRungAt(setup->xcMesh, nR, L, setup->opts.solid.beckeLadder);
                 rung=" and its Becke rung (nR "+std::to_string(nR)+", L "+std::to_string(L)+")";
             }
         }
-    adopted->rastersResolved=true;
-    adopted->rasterSource=SolidSetup::RasterSource::SavedState;
     std::ostringstream os;
     os<<"the saved state's rasters x(density, V_long, XC L0)=("<<*rx<<", "<<*vx<<", "<<*xx<<")";
     if (adoptBall) os<<" and its density ball (cutoffFactor "<<*cf<<")";
     os<<rung;
     os<<": it was sized for this accuracy (eps "<<*eps<<")";
     why=os.str();
+    SolidSetup::GridEdit edit{.tolerances=t, .rastersResolved=true, .source=SolidSetup::RasterSource::SavedState, .why=why};
+    if (adoptBall) edit.cutoffFactor=*cf;
+    auto adopted=setup->Regridded(edit);
+    // The XC-mesh rung is NOT a GridEdit field: lane S takes the rung and route sites with its XCMeshInvariance policy (OOD-SOLID-Cleanup
+    // row "Setup edits by copy-and-patch move onto SetupEdit", split 2026-12-02), so it is still patched here.
+    if (rungMesh) adopted->xcMesh=*rungMesh;
     return adopted;
 }
 } //anonymous namespace
@@ -2433,9 +2422,7 @@ std::shared_ptr<const SolidSetup> SolidCalculation::SizedSetup() const
 {
     if (itsImp->setup->rastersResolved) return itsImp->setup;
     if (!itsImp->rastersSettled) throw std::logic_error("SolidCalculation::SizedSetup: the pilot audit has not settled the rasters (the run did not converge?)");
-    auto s=std::make_shared<SolidSetup>(*itsImp->setup);
-    s->rastersResolved=true;
-    return s;
+    return itsImp->setup->Regridded({.rastersResolved=true, .why="the raster pilot settled the rasters: every later point runs on them"});
 }
 
 void SolidCalculation::CalibrateRasters(const SCFParams& params)
@@ -2905,16 +2892,18 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
         if (ballNext)   std::cout<<" and the density ball to cutoffFactor "<<*ballNext;
         std::cout<<" and re-converging from this D"<<std::endl;
         const SavedState st=Carry();
-        auto sized=std::make_shared<SolidSetup>(*itsImp->setup);
-        if (!(t==itsImp->setup->opts.solid.tolerances)) sized->rasterSource=SolidSetup::RasterSource::Pilot;   // only xcMesh / the ball rising leaves the rasters' source
-        sized->opts.solid.tolerances=t;
+        SolidSetup::GridEdit edit{.tolerances=t, .why="the raster pilot's round "+std::to_string(round)+" found a grid over eps"};
+        if (!(t==itsImp->setup->opts.solid.tolerances)) edit.source=SolidSetup::RasterSource::Pilot;   // only xcMesh / the ball rising leaves the rasters' source
+        if (ballNext) edit.cutoffFactor=*ballNext;
+        auto sized=itsImp->setup->Regridded(edit);
+        // The XC-mesh rung and the XC route are NOT GridEdit fields: lane S takes them with its XCMeshInvariance policy (OOD-SOLID-Cleanup
+        // row "Setup edits by copy-and-patch move onto SetupEdit", split 2026-12-02), so they are still patched on the regridded copy.
         if (xcMeshNext) sized->xcMesh=*xcMeshNext;
         if (switchNow)
         {   // the route changed after the setup: the raster now serves V_H alone, as a setup that chose Becke routes it
             sized->xcUniformFirst=false;
             ResolveRasterRouting(*sized, sized->opts.vxcFit);
         }
-        if (ballNext)   sized->opts.solid.cutoffFactor=*ballNext;
         const Lattice_3D lat=*itsImp->lat;
         const auto mol=itsImp->mol;
         // A restart's accelerator (CLAUDE.md: restarts run GDM or the DIIS->GDM Ladder at kT = 0): an Auto stage would resolve a restored
@@ -4048,10 +4037,9 @@ static std::shared_ptr<const SolidSetup> GeometryClientSetup(std::shared_ptr<con
     // and the bound would cost it up to ~10x the raster on every run.
     if (!setup->rastersResolved && !setup->planeWave)
     {
-        auto seeded=std::make_shared<SolidSetup>(*setup);
         BasisSet::Gaussian::GridAccuracy rig=setup->opts.solid.grid; rig.eta=BasisSet::Gaussian::AccuracyCalibration{};
-        seeded->opts.solid.tolerances=rig.Stated(setup->opts.solid.tolerances);
-        setup=std::move(seeded);
+        setup=setup->Regridded({.tolerances=rig.Stated(setup->opts.solid.tolerances),
+                                .why="a geometry run's pilot starts at the rigorous bound (eta = 1), not on the ball's own rasters"});
     }
     // ITS XC ROUTE FOLLOWS THE CONSUMER (user ruling 2026-11-01, pin 31): v_xc[rho] on a fixed uniform raster does not follow the atoms and
     // cannot meet max|dH| <= eps at any affordable x (Si Gamma: 3e-5 per element at x 150, a power law), so a geometry run whose XC was the
@@ -4067,6 +4055,8 @@ static std::shared_ptr<const SolidSetup> GeometryClientSetup(std::shared_ptr<con
         const bool toBecke=setup->xcMesh.cellKind!=qcMesh::UnitCellKind::Becke;
         if (toBecke || !setup->rastersResolved)
         {
+            // NOT a GridEdit (the XC mesh rung and route): lane S takes this site with its XCMeshInvariance policy (OOD-SOLID-Cleanup row
+            // "Setup edits by copy-and-patch move onto SetupEdit", split 2026-12-02).
             auto becke=std::make_shared<SolidSetup>(*setup);
             if (toBecke) becke->xcMesh=qcMesh::BeckeXCParams();
             becke->xcUniformFirst=false;   // the geometry run's route is Becke: no uniform-first fallback (selector A is an energy run's)

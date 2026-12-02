@@ -17,6 +17,7 @@ import qchem.XCRhoPolicy;                      // ReportSolidXCRho: the XC rho-a
 import qchem.DispersionPolicy;                 // ResolveSolidDispersion: the D3 model's parameters and refusals
 import qchem.BasisCoverage;                    // RequireBasisCovers: a basis lacking an element is refused before the build
 import qchem.PPBasisCorePolicy;                // ReportPPBasisCoreMismatch: a basis describing the core its PP removed (WARN)
+import qchem.BasisKindPolicy;                  // JudgeBasisKind: the KIND the basis file states, judged against the run
 import qchem.Structure.MeshFactory;   // MakeMeshMaker (a GPW basis demands its cell's mesh maker, V-MESH-FACTORY §4.4); kMeshGeometryTol
 import qchem.Lattice_3D.SymmetrySnap; // SnapToSpaceGroup: the symmetry snap policy
 
@@ -453,6 +454,8 @@ std::shared_ptr<const SolidSetup> SolidSetup::Resolve(const Lattice_3D& lat0, co
     // raster floor.  Once per setup, before the basis is built (the recipe's Make runs again at every geometry point and vet pass).
     {
         const std::string name=recipe.file.empty() ? BasisSet::Gaussian::BasisName(recipe.data) : recipe.file;
+        // POLICY BasisKind first: a fit file as the orbital basis, or a pp-valence file made for another q, is refused here.
+        policy::JudgeBasisKind(recipe.file.empty() ? name+".bsd" : recipe.file, name, pp.Name(), pp.Species(*lat.GetStructure()));
         policy::ReportPPBasisCoreMismatch(recipe.file.empty() ? name+".bsd" : recipe.file, name, pp.Species(*lat.GetStructure()), pp.Functional(),
             "the GPW density raster's floor follows the steepest exponent (densityEcut ~ alpha_max), so the rasters and their memory grow "
             "with it -- the run's own raster admission (RunRasterMemory) names the floor if it cannot fit");
@@ -814,6 +817,65 @@ std::shared_ptr<SolidSetup> SolidSetup::Decide(const Lattice_3D& lat, std::share
     if (opts.solid.numBands>0 && opts.solid.numBands<=size_t(s->nUp))
         policy::RefuseAs("NumBands", "RunOptions: numBands "+std::to_string(opts.solid.numBands)+" must exceed the larger spin channel's "
                                     +std::to_string(s->nUp)+" electrons");
+    return s;
+}
+
+const char* RasterSourceName(SolidSetup::RasterSource r)
+{
+    using R=SolidSetup::RasterSource;
+    switch (r)
+    {
+        case R::Stated:       return "stated";
+        case R::Calibration:  return "calibration";
+        case R::Pilot:        return "pilot";
+        case R::SavedState:   return "savedState";
+        case R::Conditioning: return "conditioning";
+    }
+    return "?";
+}
+
+std::shared_ptr<SolidSetup> SolidSetup::Regridded(const GridEdit& edit) const
+{
+    // Every check here guards a CALLER (the pilot, a restart, a factory), never a user's deck: a failure is a defect, so it throws.
+    if (planeWave) throw std::logic_error("SolidSetup::Regridded: a plane-wave setup has no GPW raster to edit");
+    if (edit.Empty()) throw std::logic_error("SolidSetup::Regridded: an empty grid edit ("+edit.why+")");
+    auto s=std::make_shared<SolidSetup>(*this);
+    std::ostringstream what;
+    const char* sep="";
+    if (edit.tolerances)
+    {
+        const BasisSet::Gaussian::GPWTolerances& t=*edit.tolerances;
+        if (t.rasterX<0.0 || t.vlocRasterX<0.0 || t.xcRasterX<0.0)
+            throw std::logic_error("SolidSetup::Regridded: a negative raster demand ("+edit.why+")");
+        const auto& h=opts.solid.tolerances;
+        if (t.rasterX!=h.rasterX || t.vlocRasterX!=h.vlocRasterX || t.xcRasterX!=h.xcRasterX)
+        {
+            what<<sep<<"rasters x(density, V_long, XC L0) ("<<h.rasterX<<", "<<h.vlocRasterX<<", "<<h.xcRasterX<<") -> ("
+                <<t.rasterX<<", "<<t.vlocRasterX<<", "<<t.xcRasterX<<")";
+            sep="; ";
+        }
+        s->opts.solid.tolerances=t;
+    }
+    if (edit.source && *edit.source!=rasterSource)
+    {
+        what<<sep<<"raster source "<<RasterSourceName(rasterSource)<<" -> "<<RasterSourceName(*edit.source); sep="; ";
+        s->rasterSource=*edit.source;
+    }
+    if (edit.cutoffFactor)
+    {
+        if (opts.solid.densityEcut>0.0)
+            throw std::logic_error("SolidSetup::Regridded: the density ball is STATED (densityEcut): an edit of cutoffFactor would override the user's ("+edit.why+")");
+        if (!(*edit.cutoffFactor>0.0)) throw std::logic_error("SolidSetup::Regridded: a non-positive density ball ("+edit.why+")");
+        if (*edit.cutoffFactor!=opts.solid.cutoffFactor) {what<<sep<<"density ball cutoffFactor "<<opts.solid.cutoffFactor<<" -> "<<*edit.cutoffFactor; sep="; ";}
+        s->opts.solid.cutoffFactor=*edit.cutoffFactor;
+    }
+    if (edit.rastersResolved)
+    {
+        if (*edit.rastersResolved!=rastersResolved) {what<<sep<<(*edit.rastersResolved ? "rasters final" : "rasters to be measured"); sep="; ";}
+        s->rastersResolved=*edit.rastersResolved;
+    }
+    const std::string decided=what.str().empty() ? std::string("no grid change") : what.str();
+    policy::Report("SetupRegrid", decided, policy::Verdict::Choose, edit.why);
     return s;
 }
 
