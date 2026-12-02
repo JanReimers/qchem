@@ -1,9 +1,8 @@
 // File: Common/CMath.C  The <cmath> leaf: std math functions + the cheap stable numeric primitives.
 // (Imported by code INSIDE the math library; outside code imports the qchem.Math umbrella instead.)
 module;
-#include <algorithm>   // std::max, std::min (libc++ does not bring them in through <cmath>)
-#include <cmath>
 export module qchem.CMath;
+import std.compat;   // import-std spike (std.compat: the code uses ::size_t, ::abs): replaces <algorithm> <cmath>
 export import qchem.IntPow;
 export import qchem.Constants;
 export import qchem.Factorials;

@@ -4,6 +4,7 @@ module;
 #include <cassert>
 #include <stdexcept>
 #include <type_traits>
+#include <string>    // "..."+std::string in the refusals (libc++ does not bring it in through <stdexcept>)
 module qchem.Fitting.FunctionFitter;
 import qchem.Fitting.Internal.FunctionFitterImp;   // FunctionFitterImp (the Gaussian scalar fit)
 import qchem.Fitting.Internal.OrthoNormalFunctionFitter; // OrthoNormalScalarFitter (the orthoNORMAL potential fit)

@@ -1,10 +1,8 @@
 // File: Types.C  Some common types used everywhere in the code
 module;
 #include <blaze/Math.h>
-#include <complex>
-#include <ranges>
-#include <type_traits>
 export module qchem.Types;
+import std.compat;   // import-std spike (std.compat: the code uses ::size_t, ::abs): replaces <complex> <ranges> <type_traits>
 export import qchem.Vector3D;
 export import qchem.Matrix3D;   // fixed 3x3 (brings Vector3D too)
 export import qchem.Matrix2D;   // brings in Vector2D too (fixed 2x2 / 2-vector)

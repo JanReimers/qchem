@@ -1,11 +1,9 @@
 // File: Common/Convert.C
 module;
 #include <blaze/Math.h>
-#include <complex>   // std::conj -- conjs() below (blaze::conj is NOT scalar conjugation)
-#include <utility>
 #include <cassert>     // NarrowExact's exactness assert
-#include <type_traits> // NarrowExact's identity branch
 export module qchem.Blaze;
+import std.compat;   // import-std spike (std.compat: the code uses ::size_t, ::abs): replaces <complex> <utility> <type_traits>
 export import qchem.Types;
 //
 //  Export some blaze functions into a new namespace qchem::blazem in order get them into a module BMI file.

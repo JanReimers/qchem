@@ -1,11 +1,8 @@
 module;
 #include <cassert>
-#include <iostream>
-#include <iomanip>
-#include <format>
-#include <string>
 
 export module qchem.Vector3D;
+import std.compat;   // import-std spike (std.compat: the code uses ::size_t, ::abs): replaces <iostream> <iomanip> <format> <string>
 export import qchem.CMath;
 
 

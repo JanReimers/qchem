@@ -5,12 +5,9 @@
 // monomials today; Wigner/Clebsch-Gordan, solid harmonics later) is genuinely foundational and sits below
 // both -- hence the general name "Angular" rather than "Monomial".
 module;
-#include <vector>
-#include <map>
-#include <algorithm>
 #include <cassert>
-#include <ostream>
 export module qchem.Math.Angular;
+import std.compat;   // import-std spike (std.compat: the code uses ::size_t, ::abs): replaces <vector> <map> <algorithm> <ostream>
 
 export namespace qchem::Math
 {
