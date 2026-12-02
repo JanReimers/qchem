@@ -2244,6 +2244,18 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
     bool ballStatedOver=false;                          // a STATED densityEcut was over its target in the last round (honoured, reported)
     double ballStatedMiss=0.0;                          // ... its tail estimate there
     bool metEveryTarget=false;                          // the SETTLED line, not the round cap, ended the ladder
+    // THE BALL BEFORE THE HARTREE RASTER (lane B 2026-12-01, controller-approved design; lane H's LiCoO2 PBE+U k222).  The ball is the Hartree
+    // term's G-space quadrature and the density raster its real-space one, so the raster row read through a ball that MISSES eps measures the
+    // ball's truncation too: a Hartree reading is trusted iff its ball meets eps.  LiCoO2 round 0: ball off 0.407 Ha at cutoffFactor 2, the
+    // Hartree row (0.373 Ha at x 3.958, C 0.315 Ha) demanded x 17.57 and a raster only ratchets up, so the run kept it; its settled-ball
+    // reading (round 2, cutoffFactor 8, C 2.05e-2 Ha) demands x ~14.2.  The reading is not biased one way: on GPW_O2Box C read 0.617 / 0.087
+    // / 0.548 Ha at cutoffFactor 2 / 4 / 8 (the last settled).  So a round whose ball doubles DEFERS the Hartree raster demand (policy row
+    // PilotHartreeAtWrongBall) and the first round whose ball meets eps applies its own clean demand (PilotHartreeAtSettledBall).  Every other
+    // term is judged as before (V_long's C moved 2.5x across LiCoO2's ball change, not 15-270x; the Becke XC reads rho from D).
+    // NO LOWERING: a raise the pilot applies was read at a ball that met eps, so it is clean even if the ball later doubles for its own miss
+    // (GPW_Na.k222s: re-deriving such a raise at the bigger ball cost a round and changed no grid -- the bigger ball's own raster was finer).
+    struct DeferredHartree { int round; double demand; std::string ball; double ballMiss; };
+    std::optional<DeferredHartree> hartreeDeferred;     // the last deferred demand, until a clean round replaces it (its row says by what)
     // SELECTOR A (policy SolidXCRouteSwitched, qchem.XCRoutePolicy): a run whose setup tried the uniform XC route first leaves it for the Becke
     // mesh when its XC term is over eps with no uniform knob left.  The switch starts a NEW ladder: the Becke climb's round-0 rule (a full climb at this D) and the round
     // budget count from it, so a route is never starved by the rounds the other spent (2 x kPilotRounds in all, at most).
@@ -2309,6 +2321,8 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
         }
         G::GPWTolerances t=itsImp->setup->opts.solid.tolerances;
         double dDens=0.0, dV=0.0, dXC=0.0;
+        double dHartree=0.0;                  // the Hartree row's raster demand: applied only at a ball that meets eps (see "THE BALL BEFORE")
+        double hartreeD=0.0, hartreeX=0.0;    // its reading this round (delivered, at x), for a re-derivation
         double xcUniformRaster=0.0;   // the uniform XC term's raster-reference reading this round (selector A reads it; 0 on Becke)
         rpt::json terms=rpt::json::array();
         std::cout<<std::scientific<<std::setprecision(3);
@@ -2316,7 +2330,7 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
         {
             double* demand=nullptr; double xRun=0.0; const char* which=nullptr;
             if      (T.label.find("LONG-range")!=std::string::npos) { demand = x.vlocLong>0.0 ? &dV : &dDens; xRun=xV; which="V_long"; }
-            else if (T.entries=="Eee")                              { demand=&dDens; xRun=x.density; which="Hartree"; }
+            else if (T.entries=="Eee")                              { demand=&dHartree; xRun=x.density; which="Hartree"; }
             else if (T.entries=="Exc" && T.maxAbsΔH>0.0 && !xcOnBecke)   // on Becke this row is the angular rung's, read below
             {
                 // THE ONE XC KNOB (user ruling 2026-11-26): the uniform XC term's QUADRATURE error is L0's, so the pilot raises L0 alone
@@ -2343,6 +2357,7 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
             if (!demand) continue;   // an analytic term: nothing on a raster
             const double d   =onH ? T.maxAbsΔH : std::fabs(T.ΔE);
             if (T.entries=="Exc") xcUniformRaster=std::max(xcUniformRaster, d);
+            if (demand==&dHartree && d>=hartreeD) { hartreeD=d; hartreeX=xRun; }
             const double C   =d/(std::pow(xRun,3.0)*std::exp(-xRun));             // the measured scale under the rigorous shape
             const bool askConditioning = params.MinFD && T.fdΔ>*params.MinFD;   // only an unstationary term needs the bound
             const RasterTermVerdict v=JudgeRasterTerm(T, xRun, target, onH, params.MinFD, askConditioning ? xConditioning() : 0.0);
@@ -2486,6 +2501,8 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
         // (cutoffFactor x alpha_max) is only where it begins: a better start -- a basis Resolution(eps) query -- changes no answer.
         std::optional<double> ballNext;
         std::string ballOtherOver;   // a term the ball audit finds OVER that a bigger ball does not cure (it blocks SETTLED, honestly)
+        std::string ballNow;         // this round's ball, named (the Hartree raster's raise remembers it)
+        double      ballMiss=0.0;    // its tail estimate against twice it
         double xcUniformBeside=0.0;  // the uniform XC term against twice the ball (selector A's d_k; 0 on Becke)
         {
             const RunOptions& o=itsImp->setup->opts;
@@ -2509,6 +2526,7 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
             double est=d;   // the geometric tail over the doubling rungs, as for the Becke mesh (and, as there, only between two DIFFERENT balls)
             if (ballBefore && ballBefore->first!=ball && d<ballBefore->second) est=d/(1.0-d/ballBefore->second);
             ballBefore=std::pair{ball, d};
+            ballNow=ball; ballMiss=est;
             std::cout<<tag<<"round "<<round<<"  "<<std::setw(24)<<std::left<<"density ball"<<std::right<<" delivered "<<std::scientific
                      <<std::setprecision(3)<<d<<" ["<<worst<<"] (tail estimate "<<est<<") on "<<ball<<" against twice it  ";
             if (est<=target) std::cout<<"meets "<<target<<std::endl;
@@ -2531,6 +2549,40 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
         t.rasterX    =std::max(t.rasterX,     dDens);
         t.vlocRasterX=std::max(t.vlocRasterX, dV);
         t.xcRasterX  =std::max(t.xcRasterX,   dXC);
+        // THE HARTREE RASTER, AFTER THE BALL (the rule and its measurement: "THE BALL BEFORE THE HARTREE RASTER" above).
+        if (ballNext)
+        {
+            if (dHartree>0.0)
+            {
+                std::ostringstream why;
+                why<<std::scientific<<std::setprecision(3)<<"the density ball ("<<ballNow<<") misses by "<<ballMiss<<" Ha and doubles this round; the ball is "
+                   <<"the Hartree term's own quadrature, so the raster row read at it ("<<hartreeD<<" Ha at x "<<std::defaultfloat<<std::setprecision(4)
+                   <<hartreeX<<") measures the ball's truncation too.  The raster is judged at the first round whose ball meets eps";
+                policy::Report("PilotHartreeAtWrongBall", std::format("the Hartree raster demand x {:.4g} is deferred until the ball settles", dHartree),
+                               policy::Verdict::Choose, why.str(), std::nullopt,
+                               {{"round",round},{"term","Hartree"},{"ball",ballNow},{"ballMiss",ballMiss},{"delivered",hartreeD},{"x",hartreeX},
+                                {"deferredDemand",dHartree}});
+                hartreeDeferred=DeferredHartree{round, dHartree, ballNow, ballMiss};
+            }
+        }
+        else
+        {
+            const double before=t.rasterX;
+            t.rasterX=std::max(t.rasterX, dHartree);   // the clean demand (0: the reading meets on this raster)
+            if (hartreeDeferred)
+            {
+                std::ostringstream why;
+                why<<std::scientific<<std::setprecision(3)<<"the ball ("<<ballNow<<") meets eps, so the Hartree row's reading here is clean: "<<hartreeD
+                   <<" Ha at x "<<std::defaultfloat<<std::setprecision(4)<<hartreeX<<"; it replaces the demand x "<<hartreeDeferred->demand
+                   <<" deferred at round "<<hartreeDeferred->round<<" ("<<hartreeDeferred->ball<<")";
+                const std::string decided=std::string("the Hartree raster ")+(t.rasterX>before ? "rises to" : "stays at")+std::format(" x {:.4g}", t.rasterX);
+                policy::Report("PilotHartreeAtSettledBall", decided, policy::Verdict::Choose, why.str(), std::nullopt,
+                               {{"round",round},{"term","Hartree"},{"ball",ballNow},{"delivered",hartreeD},{"x",hartreeX},{"cleanDemand",dHartree},
+                                {"rasterBefore",before},{"rasterAfter",t.rasterX},
+                                {"replacesDeferred",{{"round",hartreeDeferred->round},{"demand",hartreeDeferred->demand},{"ball",hartreeDeferred->ball}}}});
+                hartreeDeferred.reset();
+            }
+        }
         // SELECTOR A, THE SWITCH (the rule and its measurement: qchem.XCRoutePolicy's JudgeUniformXC).  Only a route the setup chose uniform
         // FIRST may leave it; a stated uniform mesh is the deck's, and the point-count selector's no-pilot uniform has no fallback to take.
         bool switchNow=false;

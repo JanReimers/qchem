@@ -4392,3 +4392,23 @@ vendored state; the d shell is gated instead on the same cheap cell with a state
 | **The densityFactor health counters are json-only** (lane B 2026-11-24; remainder of the setup-time policy-row fix, ✅ 45373acec, `Records/OpenWork_History5.md`) | `IrrepCD` accumulates `densityFactor` (densities / factored / declined / fallbackNotPSD / fallbackRank / rankSum) into the report, but it is a health counter, not a `policy` row, so no console line shows it | decide whether the run's health summary should print it (a counter, not a row: the OnClose rows do not cover it) · `src/ChargeDensity/Internal/Imp/IrrepCD.C:726` |
 
 VERDICT: `IrrepCD`'s `ReportFactorHealth` accumulates at the run root during the SCF, where no Section renders, and an accumulated counter has no close of its own to render at.  Its close is now the run's: `report::Accumulate` takes `TallyConsole` (`JsonOnly`, the default and the old behaviour, or `AtRunEnd`), and `End()` renders each `AtRunEnd` tally once, in its final count, headed by its path, unless a Section on that path renders it (the accumulated twin of `RowConsole::OnClose`).  `deck::Run` and the GPW integration harness cleared the console BEFORE ending the run, so a run-end render had no console: both end first now.  Gates: `Reporting.AnAtRunEndTallyRendersOnceInItsFinalCount`, `RunPolicyLeak.ABeckeSolidShowsItsDensityFactorHealthOnTheConsoleOnce`.  On a smeared Becke Si k222 deck the run ends with `densityFactor  densities 88  factored 88  rankSum 632  functionSum 2112`, Etot -7.779523097 unchanged.  The route runs only where rho is sampled through the orbital basis (a Becke mesh); a uniform-raster run files nothing, by design (`FactorPays` false).
+
+### ✅ 2026-12-01 — The raster pilot overshoots the Hartree raster on LiCoO₂: ball first (lane H's report; closed by lane B, lane-b-pilotball)
+
+| **The raster pilot's Hartree raster overshoots on LiCoO₂ PBE+U k222** (lane H 2026-12-01, `~/Code/qchem6-runs/LiCoO2/probe_pbeU_plain_k222_6G.log` lines 639-645, 1252-1258, 1819-1825) | Round 0 judged the ball and every raster row from one pair of references: the ball at cutoffFactor 2 missed by 0.407 Ha and the Hartree row (0.373 Ha at x 3.958, C 0.315 Ha) demanded x 17.57; both were applied, and a raster only ratcheted up, so x 17.57 stayed although rounds 1-2 met ε at x 19.54 by 700x / 80x.  The pair scatter was 46% of the run's 112,910 s. | Settle the ball before applying a Hartree raster demand (design `lane-b-pilot-ball-first-DESIGN.md`, controller-approved 2026-12-01). |
+
+**Verdict (lane B, 2026-12-01):** `SolidCalculation::CalibrateRasters`: a Hartree raster reading is trusted iff its ball meets ε.  A round
+whose ball doubles DEFERS the Hartree (Eee) raster demand, policy row `PilotHartreeAtWrongBall` (round, ball, its miss, the reading, the
+deferred demand); the first round whose ball meets ε applies its own clean demand, `PilotHartreeAtSettledBall` (clean demand, raster
+before/after, the deferred demand it replaces).  Every other term is judged as before.  The design's second half (a raise demanded at a
+since-changed ball is void and re-derived, possibly lower) was built and DROPPED: with the deferral every raise the pilot applies was read at
+a ball that met ε, and on `GPW_Na.k222s_Imp_Smear_GlobalMu_Anchor` it re-derived such a clean raise after the ball doubled for its own miss,
+costing one audit round and one iteration for no grid change (the bigger ball's own raster, x 11.1, was finer than either).
+Gate: `GPW_O2Box.Γ_Becke_Imp_M3_Pulay_PilotSizesTheRaster` (short, 130 s) shows the LiCoO₂ pattern at round 0 (ball 0.42 Ha off at cf 2,
+Hartree demands x 19.2): rounds 0 and 1 defer (x 19.2, 16.85), round 2's settled ball (cf 8) has its own raster at x 19.52, which meets, so
+the raster stays the ball's -- the grid the panel case states, Etot −29.9988878896 to the bit, 3 rounds, 22 iterations, as before.  The gate
+asserts the rows.  k111 LiCoO₂ reproduces the contamination too but spent >6 h in round 0's reference: not a gate.
+**Correction to the design's estimate:** on O2 the round-0 demand was RIGHT (C 0.617 at the wrong ball, 0.548 settled), and on LiCoO₂ the
+settled reading (C 2.05e-2) demands x ≈ 14.2, not 9-13: the 9-13 came from round 1's C, read at cf 4 while the ball was still over, and a
+small ball UNDER-reads the raster error.  Expected saving ~25% of the raster points, not 2x; measured by lane H's LiCoO₂ gradient point
+(the OpenWork 3A row "bank the saving").

@@ -391,6 +391,27 @@ TEST(GPW_O2Box, Γ_Imp_M3_Pulay_Anchor_Panel)   // PANEL case 4 (regime 1, Pulay
 // -29.9988811457: 6.7 uHa from the Becke point kO2PulayE, inside the 2e-5 target, 0.120 mHa from CP2K's -29.998761 against Becke's 0.127;
 // pin 10, the two routes judged against each other).  The twin claim is the RASTER sizing on the panel case's route, so this states Becke's
 // kind alone (sized by eps, as main's Auto -> Becke was) and keeps it.
+namespace
+{
+//! Every row the run filed under a `policy` array with this name, anywhere in its report tree.
+std::vector<qchem::report::json> PolicyRows(const qchem::report::json& j, const std::string& name)
+{
+    std::vector<qchem::report::json> out;
+    std::function<void(const qchem::report::json&)> walk=[&](const qchem::report::json& x)
+    {
+        if (x.is_object())
+            for (auto it=x.begin(); it!=x.end(); ++it)
+            {
+                if (it.key()=="policy" && it.value().is_array())
+                    for (const auto& r : it.value()) if (r.contains("name") && r["name"]==name) out.push_back(r);
+                walk(it.value());
+            }
+        else if (x.is_array()) for (const auto& y : x) walk(y);
+    };
+    walk(j);
+    return out;
+}
+} // namespace
 TEST(GPW_O2Box, Γ_Becke_Imp_M3_Pulay_PilotSizesTheRaster)
 {
     const Material box=qchem::Materials::Get("O2_box16");
@@ -410,8 +431,27 @@ TEST(GPW_O2Box, Γ_Becke_Imp_M3_Pulay_PilotSizesTheRaster)
     EXPECT_TRUE(cost.settled) << "the raster and the ball both meet the 2e-5 target";
     EXPECT_EQ(cost.rounds, 3);
     EXPECT_LE(cost.reconvergeIterations, 30u) << "two re-convergences from the audited D (22 measured 2026-11-24; 37 under the relative rule)";
-    EXPECT_NEAR(calc->SizedSetup()->opts.solid.tolerances.rasterX, kO2PulayRasterX, 1e-6) << "the panel case states what this settles on";
-    EXPECT_EQ(calc->SizedSetup()->opts.solid.cutoffFactor, kO2PulayCutoffFactor) << "and the ball it ends on";
+    EXPECT_EQ(calc->SizedSetup()->opts.solid.cutoffFactor, kO2PulayCutoffFactor) << "the ball it ends on";
+    // THE BALL BEFORE THE HARTREE RASTER (lane B 2026-12-01; policy rows PilotHartreeAtWrongBall / PilotHartreeAtSettledBall): this case's
+    // round 0 is the LiCoO2 pattern -- the ball 0.42 Ha off at cutoffFactor 2 while the Hartree row, read through it, demands x 19.2.
+    // Rounds 0 and 1 double the ball, so their Hartree demands (x 19.2, 16.85) are DEFERRED, not applied; round 2's ball meets eps, its
+    // Hartree reading is clean, and the ball's own raster at cutoffFactor 8 (x 19.52) already meets it, so the raster stays the ball's.
+    // That is the grid the panel case states (rasterX 19.2 at cutoffFactor 8 rounds to the same x 19.52), and the energy below is its.
+    const auto deferred=PolicyRows(qchem::report::CurrentRunReport(), "PilotHartreeAtWrongBall");
+    const auto settled =PolicyRows(qchem::report::CurrentRunReport(), "PilotHartreeAtSettledBall");
+    ASSERT_EQ(deferred.size(), 2u) << "one deferral per round whose ball doubles (rounds 0 and 1)";
+    for (const auto& r : deferred)
+    {
+        EXPECT_GT(r["detail"]["ballMiss"].get<double>(), 2e-5) << "a deferral needs a ball over its target";
+        EXPECT_GT(r["detail"]["deferredDemand"].get<double>(), 0.0) << "and a Hartree demand to defer";
+    }
+    EXPECT_EQ(deferred[0]["detail"]["round"].get<int>(), 0);
+    ASSERT_EQ(settled.size(), 1u) << "the clean judgement, once, at the first round whose ball meets eps";
+    const auto& s=settled[0]["detail"];
+    EXPECT_EQ(s["round"].get<int>(), 2);
+    EXPECT_EQ(s["replacesDeferred"]["round"].get<int>(), 1) << "it names the deferred demand it replaces";
+    EXPECT_LE(s["rasterAfter"].get<double>(), s["cleanDemand"].get<double>()) << "the raster is no finer than the clean demand";
+    EXPECT_LE(calc->SizedSetup()->opts.solid.tolerances.rasterX, kO2PulayRasterX) << "never above the panel case's stated raster";
     EXPECT_NEAR(R->Energy(), kO2PulayE, 1e-6) << "the pilot's re-converged point is the stated-grid panel case's";
 }
 
