@@ -847,3 +847,18 @@ THE MEASUREMENT (pin 10's question: did the default ever truncate a number?).
 - The +U occupations now ride the fold, as the G-space pair's do.
 
 Original row: | **D-FACTORPAYS-DEFAULT** (lane S + controller, 2026-11-20, from the R1.0n/o audit) | `qcMesh::MatrixForward::FactorPays()` defaults to TRUE (`src/Mesh/Integrator.C:141`), so a new forward with no native factored path silently gets `FactoredRho`'s route: pivoted Cholesky of D (LAPACK pstrf, default tolerance, which truncates), then the base's factored `Forward(L)` rebuilds LLᴴ and contracts THAT.  Earned by R1.0n/o step 1: the raw-raster forward forgot the override and moved 14 SCF iteration counts (energies inside 1e-10), fixed by `RawRasterForward::FactorPays()=false`.  Census (2026-11-20, 5 forwards): native factored path = the pair collocation (`PairProjection.C:269`); says false = the G-space pair (`:413`) and the raw raster; DEFAULT TRUE WITHOUT A NATIVE PATH = `DensePairProjectionIntegrator` (`PairProjection.C:350`) and Hubbard's `LowdinProjector` (`Hamiltonian/Internal/Hubbard.C:75`) -- check whether a `FactoredRho` block reaches either (a +U GPW run would make the Lowdin one a live instance, and its fix a mover) | (1) flip the default to FALSE (exact unless a forward with a native thin-factor kernel opts in), or make it pure virtual so every forward states it; (2) re-judge any movers from the two default-true forwards above · `src/Mesh/Integrator.C`, `src/ChargeDensity/Internal/Imp/IrrepCD.C` (FactoredRho::Project) |
+
+**EMITAT-BOOL ✅ (2026-12-02, lane B, branch lane-b-emitat).**
+- `report::EmitAt` now returns `void`: no caller read the bool since V-BS-RASTER step 1.
+- Its run-scoped dedup STAYS.  The callers left are the SCF loop's late addenda, which re-announce on every fill or Fock build and
+  rely on it not to re-render.  They are CleanCode D-EMITAT-LOOP, a run-sequence design question.
+- Two of the five remaining root-anchored calls are now cursor-relative.  Their paths are unchanged, so no reader moves:
+  - `grids.latticeSums` (PG_Cart_MnD `EmitLatticeSumReport`): `report::Set` one level into the `grids` Section that both callers of
+    `EmitGpwGrids` open (the run's point, and an audit reference's).
+  - the grid audit / egg-box record (`SolidCalculation`'s comparison): `report::Set` inside its own `gridAudit` / `eggBox` scope at
+    the CALLER's cursor (a postSCF action or a pilot round, both at the run root today), as the reference Hamiltonian's meshes
+    already were.
+- Gate: `UTCalculation SolidSession.TheLatticeSumsAndAGridAuditFileAtTheirPathsFromTheCallersCursor`.  Before it, no test read
+  either path.
+
+Original row: | [G5] **D-EMITAT-BOOL** (lane S, 2026-11-03) | `report::EmitAt`'s dedup and `bool` return existed for the per-block grids writes; after V-BS-RASTER step 1 the ladder reports once per point and NO caller reads the bool | make it `void` (and drop the dedup if nothing else needs it) -- a qcCommon-wide rebuild, so batch it with the next Reporting change; part of retiring root-anchored Emit (memory: report nesting = run sequence) · `src/Common/Reporting.C` |
