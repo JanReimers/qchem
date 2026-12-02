@@ -76,6 +76,7 @@ template <class T> void tVxc_DFT_GGA<T>::BuildBlocks(const tbs_t<T>* bs, const t
             R.w[0][g]=(2.0*out.vsUU[g])*gu[g]+out.vsUD[g]*gd[g];
             R.w[1][g]=(2.0*out.vsDD[g])*gd[g]+out.vsUD[g]*gu[g];
         }
+        R.adjointResidual=itsSampler->AdjointGroupResidual(R.w[0], R.w[1]);   // health: Q w = w is assumed by the gather, measured here
         R.source=itsSampler->RhoSource();
         R.densityIsRhoD=cd->HasNoFitComponent();
         R.id=DensityID(cd);
@@ -211,6 +212,8 @@ template <class T> void tVxc_DFT_GGA<T>::GetEnergy(EnergyBreakdown& te, const tD
     rvec_t rho(in.size());
     for (size_t g=0; g<rho.size(); g++) rho[g]=in.up[g]+in.dn[g];
     te.charge.lost=itsSampler->Integrate(rho)-cd->GetTotalCharge();   // the mesh-charge leak, as the LDA term reports it
+    te.charge.xcGroupResidual=itsSampler->GroupResidual();             // R2.1: rho vs the imposed group, before the projector
+    te.charge.xcAdjointResidual=itsRefreshed.adjointResidual;         // and the GGA adjoint w vs its vector star average (health)
 }
 
 template <class T> std::ostream& tVxc_DFT_GGA<T>::Write(std::ostream& os) const

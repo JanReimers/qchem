@@ -46,6 +46,13 @@ struct Fold
     //! no single supplied op realizes the edge (possible only when the op set is not closed under
     //! composition, e.g. a hand-made subset); phase consumers must treat -1 as an error.
     std::vector<std::vector<std::pair<int,int>>> members;
+    //! Rep slot \f$\to\f$ the STABILISER of the representative: every op index that maps it onto itself.  A scalar star average
+    //! needs no stabiliser (every copy of a member in \f$\sum_g\f$ carries the same value), but a VECTOR field does: the copies
+    //! \f$g_m h\f$, \f$h\in H\f$, carry different rotations, so the exact projector at the representative is
+    //! \f$P_H=\tfrac1{|H|}\sum_{h\in H}\chi_h W_h^\top\f$ (the GGA \f$\nabla\rho\f$ fold, lane S 2026-12-02,
+    //! \c qcMesh::FoldedMesh::SymmetrizeGradSpin).  Filled by every fold built from a point action; EMPTY on a hand-made \c Fold,
+    //! and a consumer that needs it checks.
+    std::vector<std::vector<int>> stab;
 
     size_t Reps() const {return repRaw.size();}   //!< Number of orbits (stars).
 };

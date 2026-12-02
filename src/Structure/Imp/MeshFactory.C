@@ -875,9 +875,15 @@ static qcMesh::FoldedMesh FoldOrbits(const UnitCell& cell, qcMesh::Mesh mesh, co
     std::cout << "[Becke grid] imposed symmetry (" << ops.size() << " ops): invariant mesh "
               << mesh.size() << " points in " << fold.Reps()
               << " orbits; rho star-averaged each iteration (doc/SymmetryUpgradePlan.md 6a)" << std::endl;
+    // The ops' CARTESIAN rotations W_c = A W A^-1 (the ops act on fractional coordinates, r = A f): what the VECTOR star average of a
+    // GGA's grad rho rotates with (FoldedMesh::SymmetrizeGradSpin; lane S 2026-12-02).  tau drops out of a gradient.
+    const Matrix3D<double> Ainv = Invert(A);
+    std::vector<Matrix3D<double>> rotations;
+    rotations.reserve(ops.size());
+    for (const auto& op : ops) rotations.push_back(A*op.W*Ainv);
     const bool magnetic=std::any_of(ops.begin(), ops.end(), [](const Symmetry::SymOp& op){return op.sigma!=Symmetry::SpinAction::None;});
     if (!magnetic)
-        return {std::make_shared<const qcMesh::Mesh>(std::move(mesh)), std::move(fold)};
+        return {std::make_shared<const qcMesh::Mesh>(std::move(mesh)), std::move(fold), {}, {}, std::move(rotations)};
 
     // The σ tags (parallel to ops -- the fold's edge opIndex indexes them) and the odd-field zero flags: FRACTIONAL mesh
     // coordinates for the torus-metric fixed-point test.
@@ -888,14 +894,13 @@ static qcMesh::FoldedMesh FoldOrbits(const UnitCell& cell, qcMesh::Mesh mesh, co
         qchem::report::Timed timed("setup: XC mesh Shubnikov flip-fixed test");
         std::vector<rvec3_t> frac;
         frac.reserve(mesh.size());
-        const Matrix3D<double> Ainv = Invert(A);
         for (size_t i=0;i<mesh.size();++i) frac.push_back(Ainv*mesh.Points()[i]);
         return Symmetry::Lattice_3D::FlipFixedPointsPeriodic(frac, ops, tol); }();
     size_t nFixed=0; for (char c : flags) if (c) nFixed++;
     std::cout << "[Becke grid] Shubnikov: " << nFixed << " flip-fixed mesh points (m==0 there exactly)"
               << std::endl;
     return {std::make_shared<const qcMesh::Mesh>(std::move(mesh)), std::move(fold),
-            std::move(sigmas), std::move(flags)};
+            std::move(sigmas), std::move(flags), std::move(rotations)};
 }
 
 qcMesh::Mesh MakeMesh(const Atom& atom, const qcMesh::MeshParams& mp, const std::vector<Symmetry::SymOp>& ops, qcMesh::MeshInvariance)   // radial-only: nothing replaced

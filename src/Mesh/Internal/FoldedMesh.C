@@ -8,9 +8,11 @@ namespace qchem::qcMesh
 {
 
 FoldedMesh::FoldedMesh(std::shared_ptr<const Mesh> mesh, Fold fold,
-                       std::vector<SpinAction> sigmas, std::vector<char> flipFixed)
+                       std::vector<SpinAction> sigmas, std::vector<char> flipFixed,
+                       std::vector<Matrix3D<double>> rotations)
     : itsMesh(std::move(mesh)), itsFold(std::move(fold))
     , itsSigmas(std::move(sigmas)), itsFlipFixed(std::move(flipFixed))
+    , itsRotations(std::move(rotations))
 {
     // A free run: nothing to check, and nothing below will do anything.
     if (!itsMesh || itsFold.owner.empty()) return;
@@ -47,10 +49,42 @@ FoldedMesh::FoldedMesh(std::shared_ptr<const Mesh> mesh, Fold fold,
     itsRepIndex.reserve(itsFold.Reps());
     for (int r : itsFold.repRaw) itsRepIndex.push_back(size_t(r));
     std::sort(itsRepIndex.begin(), itsRepIndex.end());
+    if (itsRotations.empty()) return;
+
+    // THE VECTOR STAR AVERAGE'S PRECONDITIONS (SymmetrizeGradSpin): every edge names its op, every op has its rotation, and every orbit
+    // carries its stabiliser.  Checked once here; the per-point loop then indexes without a test.
+    const size_t nops=itsRotations.size();
+    if (!itsSigmas.empty() && itsSigmas.size()!=nops)
+        fail("supplies "+std::to_string(nops)+" op rotations but "+std::to_string(itsSigmas.size())+" spin tags -- both must be parallel to "
+             "the op list the fold was built under");
+    if (itsFold.stab.size()!=itsFold.Reps())
+        fail("supplies op rotations, but the fold records the stabilisers of "+std::to_string(itsFold.stab.size())+" of its "
+             +std::to_string(itsFold.Reps())+" orbits -- a vector star average needs every orbit's (a hand-made Fold has none)");
+    for (size_t r=0; r<itsFold.Reps(); ++r)
+    {
+        for (auto [m, o] : itsFold.members[r])
+            if (o<0 || size_t(o)>=nops)
+                fail("orbit "+std::to_string(r)+" reaches point "+std::to_string(m)+" by no single op of the "+std::to_string(nops)
+                     +" rotated ones, so that edge cannot rotate a vector");
+        if (itsFold.stab[r].empty())
+            fail("orbit "+std::to_string(r)+" has an empty stabiliser -- the identity always fixes the representative, so the op list "
+                 "does not hold it, or the fold was not built under these ops");
+        Matrix3D<double> Pe(0,0,0, 0,0,0, 0,0,0), Po(0,0,0, 0,0,0, 0,0,0);
+        for (int h : itsFold.stab[r])
+        {
+            if (h<0 || size_t(h)>=nops) fail("orbit "+std::to_string(r)+"'s stabiliser names op "+std::to_string(h)+", not one of the rotated ops");
+            const Matrix3D<double> Wt=Transpose(itsRotations[size_t(h)]);
+            Pe+=Wt;
+            if (!itsSigmas.empty()) Po+= (itsSigmas[size_t(h)]==SpinAction::Flip ? -1.0 : 1.0)*Wt;
+        }
+        const double inv=1.0/double(itsFold.stab[r].size());
+        itsStabEven.push_back(inv*Pe);
+        if (!itsSigmas.empty()) itsStabOdd.push_back(inv*Po);
+    }
 }
 
 FoldedMesh::FoldedMesh(std::shared_ptr<const Mesh> mesh, Fold fold, SiteAction sites)
-    : FoldedMesh(std::move(mesh), std::move(fold))
+    : FoldedMesh(std::move(mesh), std::move(fold), {}, {}, sites.W)   // the site action's Cartesian W are the ops' rotations: vectors fold too
 {
     auto fail=[](const std::string& what)
         {throw std::runtime_error("qcMesh::FoldedMesh: the site action "+what+" -- it must come from the construction that built the "
@@ -87,6 +121,55 @@ void FoldedMesh::SymmetrizeSpin(rvec_t& rho, rvec_t& m) const
     for (size_t g=0; g<itsFlipFixed.size(); ++g) if (itsFlipFixed[g]) m[g]=0.0;
     Symmetry::Lattice_3D::SymmetrizeValues      (itsFold, rho);
     Symmetry::Lattice_3D::SymmetrizeValuesSigned(itsFold, itsSigmas, m);
+}
+
+// THE VECTOR STAR AVERAGE of one field (see the declaration): s = P_H (1/n) sum_m chi_m W_m^T g(r_m) at the representative, chi_m W_m s at
+// each member.  chi = 1 on an even field; the Shubnikov character on an odd one.
+void FoldedMesh::SymmetrizeVectors(rvec3vec_t& g, bool odd) const
+{
+    if (g.size()!=itsFold.owner.size())
+        throw std::invalid_argument("qcMesh::FoldedMesh::SymmetrizeGradSpin: "+std::to_string(g.size())+" vectors for "
+                                    +std::to_string(itsFold.owner.size())+" mesh points");
+    auto chi=[&](int o){return odd && itsSigmas[size_t(o)]==SpinAction::Flip ? -1.0 : 1.0;};
+    const std::vector<Matrix3D<double>>& P= odd ? itsStabOdd : itsStabEven;
+    for (size_t r=0; r<itsFold.Reps(); ++r)
+    {
+        rvec3_t s(0,0,0);
+        for (auto [m, o] : itsFold.members[r]) s+=chi(o)*(Transpose(itsRotations[size_t(o)])*g[size_t(m)]);
+        s=(1.0/double(itsFold.members[r].size()))*(P[r]*s);
+        for (auto [m, o] : itsFold.members[r]) g[size_t(m)]=chi(o)*(itsRotations[size_t(o)]*s);
+    }
+}
+
+void FoldedMesh::SymmetrizeGradSpin(rvec3vec_t& gUp, rvec3vec_t& gDn) const
+{
+    if (!HasFold()) return;   // free run: the identity
+    if (itsRotations.empty())
+        throw std::logic_error("qcMesh::FoldedMesh::SymmetrizeGradSpin: this fold was built without its ops' Cartesian rotations, so it can "
+                               "star-average a scalar but not a vector -- the builder must supply them (the solid MakeFoldedMesh does)");
+    if (gUp.size()!=gDn.size())
+        throw std::invalid_argument("qcMesh::FoldedMesh::SymmetrizeGradSpin: the two channels' gradients differ in length");
+    if (itsSigmas.empty()) {SymmetrizeVectors(gUp, false); SymmetrizeVectors(gDn, false); return;}   // grey: each channel
+    const size_t n=gUp.size();
+    rvec3vec_t t(n), m(n);
+    for (size_t i=0; i<n; ++i) {t[i]=gUp[i]+gDn[i]; m[i]=gUp[i]-gDn[i];}
+    SymmetrizeVectors(t, false);   // grad rho: even
+    SymmetrizeVectors(m, true);    // grad m: odd, NOT zeroed at the flip-fixed points (see the declaration)
+    for (size_t i=0; i<n; ++i) {gUp[i]=0.5*(t[i]+m[i]); gDn[i]=0.5*(t[i]-m[i]);}
+}
+
+double FoldedMesh::VectorGroupResidual(const rvec3vec_t& wUp, const rvec3vec_t& wDn) const
+{
+    if (!HasFold()) return 0.0;
+    rvec3vec_t pu=wUp, pd=wDn;
+    SymmetrizeGradSpin(pu, pd);
+    double num=0.0, den=0.0;
+    for (size_t i=0; i<wUp.size(); ++i)
+    {
+        num=std::max({num, norm(pu[i]-wUp[i]), norm(pd[i]-wDn[i])});
+        den=std::max({den, norm(wUp[i]), norm(wDn[i])});
+    }
+    return den>0.0 ? num/den : 0.0;
 }
 
 Mesh FoldedMesh::MakeRepresentativeMesh() const

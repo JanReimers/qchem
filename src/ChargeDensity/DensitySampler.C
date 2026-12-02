@@ -302,6 +302,11 @@ public:
     //! \f$\nabla\rho_\sigma(r_g)\f$ for \a cd's current serial, cached beside \c RhoPol.  A spin-agnostic density answers \f$\nabla\rho/2\f$ per
     //! channel.  THROWS for a density whose gradient this strategy cannot give exactly (a mixed field: GGA stage 4).
     virtual const rvec3vec_t& GradRhoPol(const tChargeDensity<T>* cd, const Spin& s) const=0;
+    //! \brief HEALTH beside \c GroupResidual (the imposed GGA, lane S 2026-12-02): how far the GGA adjoint \f$(\mathbf w_\uparrow,\mathbf w_\downarrow)\f$ the
+    //! term built sits from its vector star average, \f$\max|Q\mathbf w-\mathbf w|/\max|\mathbf w|\f$.  The {v, w} gather never applies \f$Q\f$ (it is
+    //! self-adjoint on an invariant mesh with orbit-uniform weights and \f$\mathbf w\f$ is covariant), so this audits that precondition.
+    //! 0 on a free run; nullopt where this strategy does not fold.  CLIENT: the GGA term's energy breakdown.
+    virtual std::optional<double> AdjointGroupResidual(const rvec3vec_t& wUp, const rvec3vec_t& wDn) const=0;
     //! \f$H_{ij}=\sum_g w_g\left[v_g\,\chi_i\chi_j+\mathbf{w}_g\cdot\nabla(\chi_i\chi_j)\right](r_g)\f$ -- the exact adjoint of (\c RhoPol, \c GradRhoPol)
     //! on this block, so \f$H=\partial E/\partial D\f$ for \f$E=\sum_g w_g\,e(\rho,\sigma)\f$ with \f$v=\partial e/\partial\rho\f$ and
     //! \f$\mathbf{w}_\sigma=2v_{\sigma\sigma\sigma}\nabla\rho_\sigma+v_{\sigma\uparrow\downarrow}\nabla\rho_{\bar\sigma}\f$.  \a w is REQUIRED (the LDA call is

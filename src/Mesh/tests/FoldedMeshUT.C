@@ -8,6 +8,7 @@
 //
 // So the constructor's CHECK is the feature, and these tests are mostly about the check.
 #include "gtest/gtest.h"
+#include <cmath>
 #include <memory>
 #include <vector>
 
@@ -186,6 +187,7 @@ TEST(FoldedMesh, ASiteActionMustPermuteTheSiteBlocks)
     auto mesh=std::make_shared<const qcMesh::Mesh>(rvec3vec_t{rvec3_t(1,0,0), rvec3_t(-1,0,0)}, rvec_t{1.0,1.0}, std::vector<size_t>{0,1});
     SL::Fold f;
     f.owner={0,0}; f.repRaw={0}; f.starSize={2}; f.members={{{0,0},{1,1}}};
+    f.stab={{0}};   // only the identity fixes the rep: a site action supplies rotations, so the fold carries its stabilisers
     const Matrix3D<double> I(1,0,0, 0,1,0, 0,0,1), Mx(-1,0,0, 0,1,0, 0,0,1);
     EXPECT_THROW(FoldedMesh(mesh, f, FoldedMesh::SiteAction{{I, Mx}, {{0,1},{1,1}}}), std::runtime_error) << "not a permutation";
     EXPECT_THROW(FoldedMesh(mesh, f, FoldedMesh::SiteAction{{I}, {{0,1},{1,0}}}), std::runtime_error) << "one rotation per image";
@@ -196,4 +198,204 @@ TEST(FoldedMesh, ASiteActionMustPermuteTheSiteBlocks)
     rvec3vec_t h{rvec3_t(0.5,0,0), rvec3_t(0.5,0,0)};         // the antisymmetric part is projected out
     fm.SymmetrizeSiteVectors(h);
     EXPECT_NEAR(h[0].x, 0.0, 1e-15); EXPECT_NEAR(h[1].x, 0.0, 1e-15);
+}
+
+//---------------------------------------------------------------------------------------------------
+// THE VECTOR STAR AVERAGE (the imposed periodic GGA, lane S 2026-12-02; design: side-session-notes lane-s-gradrho-fold-DESIGN.md).
+// The star average of rho differentiates to grad(P rho)(r) = (1/|G|) sum_g chi_g W_g^T (grad rho)(g r).  The fold keeps ONE op per orbit
+// member, so FoldedMesh adds the stabiliser projector at the representative; these tests compare it with the FULL group sum, evaluated
+// analytically, on an Oh-invariant point set that holds every kind of special point (a mirror, a 3-fold and a 4-fold axis, two
+// inversion centres) -- exactly where one op per member alone would give a non-invariant vector.
+namespace {
+
+//! Oh about the origin: the 48 signed permutation matrices (the cube's point group, tau = 0).
+std::vector<SL::SymOp> CubicOps()
+{
+    std::vector<SL::SymOp> ops;
+    const int perm[6][3]={{0,1,2},{0,2,1},{1,0,2},{1,2,0},{2,0,1},{2,1,0}};
+    for (const auto& p : perm)
+        for (int s=0; s<8; s++)
+        {
+            double M[3][3]={{0,0,0},{0,0,0},{0,0,0}};
+            for (int i=0;i<3;i++) M[i][p[i]]= (s>>i)&1 ? -1.0 : 1.0;
+            ops.push_back({Matrix3D<double>(M[0][0],M[0][1],M[0][2], M[1][0],M[1][1],M[1][2], M[2][0],M[2][1],M[2][2]), rvec3_t(0,0,0)});
+        }
+    return ops;
+}
+double Det(const Matrix3D<double>& W)
+{
+    return W(1,1)*(W(2,2)*W(3,3)-W(2,3)*W(3,2)) - W(1,2)*(W(2,1)*W(3,3)-W(2,3)*W(3,1)) + W(1,3)*(W(2,1)*W(3,2)-W(2,2)*W(3,1));
+}
+constexpr double kPi=3.141592653589793;
+double Wrap(double x) {double r=x-std::floor(x); return r<1.0 ? r : 0.0;}
+
+//! The orbits of \a seeds under \a ops in the unit cube (a cubic cell of edge 1, so fractional = Cartesian), deduplicated.
+std::vector<rvec3_t> OrbitPoints(const std::vector<rvec3_t>& seeds, const std::vector<SL::SymOp>& ops)
+{
+    std::vector<rvec3_t> pts;
+    for (const auto& s : seeds)
+        for (const auto& op : ops)
+        {
+            rvec3_t p=op.W*s+op.tau; p=rvec3_t(Wrap(p.x), Wrap(p.y), Wrap(p.z));
+            bool seen=false;
+            for (const auto& q : pts) if (norm(p-q)<1e-12) {seen=true; break;}
+            if (!seen) pts.push_back(p);
+        }
+    return pts;
+}
+const std::vector<rvec3_t> kSeeds={rvec3_t(0.13,0.27,0.41), rvec3_t(0.2,0.2,0.35), rvec3_t(0.15,0.15,0.15), rvec3_t(0,0,0.3),
+                                   rvec3_t(0,0,0), rvec3_t(0.5,0.5,0.5), rvec3_t(0.5,0.1,0.1)};
+
+//! A smooth, periodic, deliberately NON-symmetric field: a few cosines with integer wavevectors.
+struct Field
+{
+    std::vector<rvec3_t> K; std::vector<double> a, phi;
+    explicit Field(int seed)
+    {
+        const int k[5][3]={{1,0,0},{1,2,0},{0,1,3},{2,-1,1},{1,1,1}};
+        for (int j=0;j<5;j++)
+        {
+            K.push_back(rvec3_t(k[j][(seed)%3], k[j][(seed+1)%3], k[j][(seed+2)%3]));
+            a.push_back(0.3+0.17*j+0.05*seed); phi.push_back(0.4*j+0.9*seed+0.1);
+        }
+    }
+    rvec3_t Grad(const rvec3_t& r) const
+    {
+        rvec3_t g(0,0,0);
+        for (size_t j=0;j<K.size();j++) g+=(-a[j]*2*kPi*std::sin(2*kPi*(K[j]*r)+phi[j]))*K[j];
+        return g;
+    }
+};
+//! The analytic projection: (1/|G|) sum_g chi_g W_g^T grad f(g r) -- the FULL group sum the fold must reproduce.
+rvec3_t ProjectedGrad(const Field& f, const rvec3_t& r, const std::vector<SL::SymOp>& ops, bool odd)
+{
+    rvec3_t s(0,0,0);
+    for (const auto& op : ops)
+    {
+        const double chi= odd && op.sigma==SL::SpinAction::Flip ? -1.0 : 1.0;
+        s+=chi*(Transpose(op.W)*f.Grad(op.W*r+op.tau));
+    }
+    return (1.0/double(ops.size()))*s;
+}
+FoldedMesh VectorFold(const std::vector<rvec3_t>& pts, const std::vector<SL::SymOp>& ops, bool magnetic)
+{
+    qcMesh::MeshBuilder b;
+    for (const auto& p : pts) b.Append(p, 1.0);   // orbit-uniform weights: what makes Q self-adjoint
+    std::vector<Matrix3D<double>> W;
+    std::vector<SL::SpinAction> sig;
+    for (const auto& op : ops) {W.push_back(op.W); sig.push_back(op.sigma);}
+    return FoldedMesh(std::make_shared<const qcMesh::Mesh>(b.take()), SL::FoldPointsPeriodic(pts, ops, 1e-10),
+                      magnetic ? sig : std::vector<SL::SpinAction>{}, {}, W);
+}
+double MaxDiff(const rvec3vec_t& a, const rvec3vec_t& b)
+{
+    double d=0.0;
+    for (size_t i=0;i<a.size();i++) d=std::max(d, norm(a[i]-b[i]));
+    return d;
+}
+
+} // anon
+
+// The fold's one-op-per-member edges plus the stabiliser projector reproduce the full Oh sum at EVERY point, special ones included.
+TEST(FoldedMesh, VectorStarAverageIsTheGroupSumOfTheRotatedGradient)
+{
+    const auto ops=CubicOps();
+    const auto pts=OrbitPoints(kSeeds, ops);
+    const FoldedMesh fm=VectorFold(pts, ops, false);
+    ASSERT_TRUE(fm.CanSymmetrizeVectors());
+    ASSERT_EQ(fm.NumOrbits(), kSeeds.size());
+    const Field f(0), h(1);
+    rvec3vec_t gu(pts.size()), gd(pts.size()), eu(pts.size()), ed(pts.size());
+    for (size_t i=0;i<pts.size();i++)
+    {
+        gu[i]=f.Grad(pts[i]); gd[i]=h.Grad(pts[i]);
+        eu[i]=ProjectedGrad(f, pts[i], ops, false); ed[i]=ProjectedGrad(h, pts[i], ops, false);
+    }
+    fm.SymmetrizeGradSpin(gu, gd);   // grey: each channel on its own
+    EXPECT_LT(MaxDiff(gu, eu), 1e-12);
+    EXPECT_LT(MaxDiff(gd, ed), 1e-12);
+    // the inversion centres carry no gradient, and a point on the 4-fold axis (0,0,0.3) only an axial one
+    for (size_t i=0;i<pts.size();i++)
+    {
+        if (norm(pts[i])<1e-12 || norm(pts[i]-rvec3_t(0.5,0.5,0.5))<1e-12) EXPECT_LT(norm(gu[i]), 1e-12) << "an inversion centre";
+        if (norm(pts[i]-rvec3_t(0,0,0.3))<1e-12) {EXPECT_LT(std::fabs(gu[i].x)+std::fabs(gu[i].y), 1e-12); EXPECT_GT(std::fabs(gu[i].z), 1e-3);}
+    }
+}
+
+// A projector: applying it twice changes nothing, and with orbit-uniform weights it is self-adjoint -- why the GGA gather needs no Q^T.
+TEST(FoldedMesh, VectorStarAverageIsAnIdempotentSelfAdjointProjector)
+{
+    const auto ops=CubicOps();
+    const auto pts=OrbitPoints(kSeeds, ops);
+    const FoldedMesh fm=VectorFold(pts, ops, false);
+    const Field f(0), h(2);
+    rvec3vec_t g(pts.size()), k(pts.size());
+    for (size_t i=0;i<pts.size();i++) {g[i]=f.Grad(pts[i]); k[i]=h.Grad(pts[i]);}
+    rvec3vec_t Qg=g, Qk=k;
+    fm.SymmetrizeGradSpin(Qg, Qk);
+    double kQg=0.0, Qkg=0.0;
+    for (size_t i=0;i<pts.size();i++) {kQg+=k[i]*Qg[i]; Qkg+=Qk[i]*g[i];}
+    EXPECT_NEAR(kQg, Qkg, 1e-12*std::max(1.0, std::fabs(kQg)));
+    rvec3vec_t QQg=Qg, QQk=Qk;
+    fm.SymmetrizeGradSpin(QQg, QQk);
+    EXPECT_LT(MaxDiff(QQg, Qg), 1e-13);
+    EXPECT_NEAR(fm.VectorGroupResidual(Qg, Qk), 0.0, 1e-13);   // the health measure on an already-covariant pair
+    EXPECT_GT  (fm.VectorGroupResidual(g, k), 0.1);            // ... and on a raw one
+}
+
+// MAGNETIC: grad rho is even, grad m carries chi (here chi = det W, a homomorphism of Oh onto +-1) -- the full signed group sum.
+TEST(FoldedMesh, MagneticVectorStarAverageSignsTheMagnetizationGradient)
+{
+    auto ops=CubicOps();
+    for (auto& op : ops) if (Det(op.W)<0.0) op.sigma=SL::SpinAction::Flip;
+    const auto pts=OrbitPoints(kSeeds, ops);
+    const FoldedMesh fm=VectorFold(pts, ops, true);
+    const Field r(0), m(1);
+    rvec3vec_t gu(pts.size()), gd(pts.size());
+    for (size_t i=0;i<pts.size();i++) {gu[i]=0.5*(r.Grad(pts[i])+m.Grad(pts[i])); gd[i]=0.5*(r.Grad(pts[i])-m.Grad(pts[i]));}
+    fm.SymmetrizeGradSpin(gu, gd);
+    double dRho=0.0, dM=0.0;
+    for (size_t i=0;i<pts.size();i++)
+    {
+        dRho=std::max(dRho, norm(gu[i]+gd[i]-ProjectedGrad(r, pts[i], ops, false)));
+        dM  =std::max(dM,   norm(gu[i]-gd[i]-ProjectedGrad(m, pts[i], ops, true )));
+    }
+    EXPECT_LT(dRho, 1e-12);
+    EXPECT_LT(dM,   1e-12);
+}
+
+// ⚠ grad m SURVIVES at a flip-fixed point.  Under {E, I'} (inversion with a spin flip) m is odd through the origin, so m(0)=0 exactly --
+// but its slope there is free (P_H^chi = (1 + (-1)(-1))/2 = 1).  Zeroing grad m with m (the scalar flip-fixed rule) would be wrong.
+TEST(FoldedMesh, MagnetizationGradientSurvivesAtAFlipFixedPoint)
+{
+    std::vector<SL::SymOp> ops{{Matrix3D<double>(1,0,0, 0,1,0, 0,0,1), rvec3_t(0,0,0), SL::SpinAction::None},
+                               {Matrix3D<double>(-1,0,0, 0,-1,0, 0,0,-1), rvec3_t(0,0,0), SL::SpinAction::Flip}};
+    const auto pts=OrbitPoints({rvec3_t(0,0,0), rvec3_t(0.1,0.2,0.3)}, ops);
+    const FoldedMesh fm=VectorFold(pts, ops, true);
+    const Field r(0), m(1);
+    rvec3vec_t gu(pts.size()), gd(pts.size());
+    for (size_t i=0;i<pts.size();i++) {gu[i]=0.5*(r.Grad(pts[i])+m.Grad(pts[i])); gd[i]=0.5*(r.Grad(pts[i])-m.Grad(pts[i]));}
+    fm.SymmetrizeGradSpin(gu, gd);
+    size_t origin=pts.size();
+    for (size_t i=0;i<pts.size();i++) if (norm(pts[i])<1e-12) origin=i;
+    ASSERT_LT(origin, pts.size());
+    EXPECT_LT(norm(gu[origin]+gd[origin]), 1e-12) << "grad rho vanishes at an inversion centre";
+    EXPECT_LT(norm(gu[origin]-gd[origin]-m.Grad(rvec3_t(0,0,0))), 1e-12) << "grad m there is the raw slope, untouched";
+    EXPECT_GT(norm(m.Grad(rvec3_t(0,0,0))), 0.1);
+}
+
+// A fold built without rotations averages scalars only: asked for a vector it THROWS (never a silent skip), and a fold handed rotations
+// without its stabilisers (a hand-made Fold) is refused at construction.  A free run stays a silent no-op.
+TEST(FoldedMesh, AScalarOnlyFoldRefusesToAverageAVector)
+{
+    FoldedMesh fm(FlatMesh(4), PairFold(4));
+    EXPECT_FALSE(fm.CanSymmetrizeVectors());
+    rvec3vec_t a(4, rvec3_t(1,2,3)), b=a;
+    EXPECT_THROW(fm.SymmetrizeGradSpin(a, b), std::logic_error);
+    std::vector<Matrix3D<double>> W(2, Matrix3D<double>(1,0,0, 0,1,0, 0,0,1));
+    EXPECT_THROW(FoldedMesh(FlatMesh(4), PairFold(4), {}, {}, W), std::runtime_error);
+    FoldedMesh free;
+    EXPECT_TRUE(free.CanSymmetrizeVectors());
+    EXPECT_NO_THROW(free.SymmetrizeGradSpin(a, b));
+    EXPECT_EQ(a[0], rvec3_t(1,2,3));
 }
