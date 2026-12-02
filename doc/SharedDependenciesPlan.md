@@ -88,6 +88,34 @@ second, the image third; Spack only on a cluster request.
 * `.vscode/c_cpp_properties.json` (the user's IntelliSense) reads blaze from the prefix
   (`${env:HOME}/Code/deps/src/blaze-<commit>`, to bump with the pin); `settings.json`'s submodule exclusions go in step 3.
 
+## 2c. simple-dftd3, the first Fortran pin (lane G 2026-12-02)
+
+OpenWork §2 D3 row, user ruling 2026-12-02: *"Yes we should try both.  I suggest we start by linking simple-dftd3 and then decide
+about re-implementing ourselves later."*
+
+* THREE pins: `s-dftd3` v1.7.0 (dftd3/simple-dftd3 84cb7cdd), its library dependency `mctc-lib` v0.7.0 (grimme-lab, aec7f40c) and,
+  for its CLI only, `toml-f` v0.5.1 (51a26158) -- the revisions its own `subprojects/*.wrap` name.  `mstore` (its test data) and
+  `jonquil` / json-fortran (mctc-lib's optional JSON reader) are not needed: tests off, `WITH_JSON` off.
+* LICENCES: simple-dftd3 **LGPL-3.0-or-later** (COPYING.LESSER; fpm.toml).  mctc-lib Apache-2.0, toml-f Apache-2.0 OR MIT.  We link the
+  unmodified SHARED library, so the LGPL asks only that a user can swap in another build of it (dynamic linking does that).
+* PREFIX ONLY: the project enables no Fortran, so configure never fetches or builds these; `scripts/deps-install` builds
+  `~/Code/deps/<fortran compiler>/s-dftd3-<commit>-mctc-lib-<12>-toml-f-<12>-release/build/` (gfortran 15.2 by default, `--fc` for
+  another; `-O3`, no native flags).  The key names the commits of the two pins its build reads, so bumping either is a new key.
+  Its build sees only the prefix sources (`FETCHCONTENT_SOURCE_DIR_*`, downloads disconnected).  Shared libraries with
+  `$ORIGIN`-relative runpaths (the key is built in `.partial` and renamed).
+* OPENMP OFF: gfortran's runtime is libgomp, the C++ runs on LLVM's libomp, and two OpenMP runtimes in one process are not supported.
+  The two-body sum is milliseconds; the ATM three-body sum ~0.5 s on a 3-atom cell, serial.  A threaded D3 would need a flang build
+  linked to libomp: measure first.
+* OPTIONAL (user 2026-12-02: *"if it easy to make it optional then we ca do that.  If it gets very complicated just make it
+  required."*; it was easy, nothing in `src` calls it yet).  ABSENT: `QCHEM_DFTD3_FOUND` OFF, a status line says D3 is off and how to
+  turn it on, `Dftd3Smoke` is not built.  The D3 term (lane A) must then be REFUSED by name with an Outcome, never skipped, from ONE
+  place: a small module whose implementation TU CMake picks by `QCHEM_DFTD3_FOUND` (no `#ifdef` in library code).  PRESENT: configure
+  runs a smoke (`cmake/Dftd3Smoke.cpp`: version = the pin's, a PBE D3(BJ) energy) and STOPS if a library that is there fails it.  The ctest `Dftd3Smoke.CApiMatchesItsCLIAndItsDerivatives` checks the C API against the library's own CLI
+  (bit-identical on CoO₂ O1, with and without ATM) and the gradient and virial against central differences of the energy (1e-12 Ha/bohr,
+  2e-11 Ha), which pins the conventions lane A's term relies on: bohr / hartree, lattice vectors as rows, gradient = dE/dR, virial =
+  dE/dε (not divided by the volume).
+* janr1 reads this prefix over NFS: it needs `libgfortran5` installed to load the library (else its configure smoke stops).
+
 ## 3. What changes, and the order
 
 1. `cmake/Dependencies.cmake`: the pin table + `find_package`-else-`FetchContent` per dependency.  Root CMake includes it in
