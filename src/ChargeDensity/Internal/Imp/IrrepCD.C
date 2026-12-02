@@ -10,6 +10,7 @@ import qchem.Reporting;                       // report::Accumulate: the factore
 import qchem.Symmetry;
 import qchem.BasisSet.Orbital_DFT_IBS;  // Integrals_Overlap3C<T,TFit> -- this block's scalar arm of the fit basis's 3C
 import qchem.Blaze;
+import qchem.Parallel;                         // InnerThreads(): the batch op() threads over its point chunks
 import qchem.BasisSet.Orbital_DFT_IBS;   // cast the basis UP to the G-space capability (dcmplx path)
 
 namespace qchem::ChargeDensity
@@ -611,6 +612,20 @@ template <class T> double IrrepCD_Core<T>::operator()(const rvec3_t& r) const
 {
     vec_t<T> phir=(*itsBasisSet)(r);
     return std::real(blazem::trans(phir)*itsDensityMatrix*blazem::conj(phir));
+}
+
+// The batch op(): the pointwise op() above, threaded over the points -- bit-identical to it point by point.  NOT through the basis's own
+// batch table: on GPW NaF (lane G, 2026-12-01; IntegrationTests GPW_NaF.Γ_Imp_BatchDensityIsPointwise, 64k points) the table route
+// (Phi = basis(rs) in chunks, then Phi*D) ran 1.21 s serial against 0.53 s pointwise -- the block's batch Bloch sum costs more per point
+// than its single-point one here, so threading it only bought back the loss (0.56 s at 4 threads).
+template <class T> rvec_t IrrepCD_Core<T>::operator()(const rvec3vec_t& rs) const
+{
+    rvec_t out(rs.size());
+#ifdef QCHEM_OPENMP
+    #pragma omp parallel for schedule(dynamic, 256) num_threads(qchem::InnerThreads())
+#endif
+    for (size_t q=0; q<rs.size(); q++) out[q]=(*this)(rs[q]);
+    return out;
 }
 
 rvec3_t FiniteIrrepCD::Gradient(const rvec3_t& r) const
