@@ -26,6 +26,7 @@ import qchem.LASolver;                 // qchem::CholeskyPivoted (the Q3 conditi
 import qchem.Types;
 import qchem.Blaze;                    // rvec_t arithmetic (q0 + step)
 import qchem.SCFIterator;              // IterationRow (the observer counts SCF iterations)
+import qchem.Reporting;                 // the run report (the grids and grid-audit paths)
 import qchem.SCFCap;                   // IterationBudget: the pilot's re-convergence is counted apart (the budget gate)
 
 using namespace qchem;
@@ -510,4 +511,31 @@ TEST(SolidSession, TheReconvergedEnergyIsDifferentiableInTheStrain)
     EXPECT_NEAR(d1, d2, 3e-5) << "dE/de at h and 2h";
     EXPECT_NEAR(c1, c2, 0.01*std::fabs(c1)) << "d2E/de2 at h and 2h";
     EXPECT_GT(c1, 0.0) << "Si's energy is convex in a hydrostatic strain near its reference";
+}
+
+//! THE GRIDS AND GRID-AUDIT RECORDS ARE CURSOR-RELATIVE (CleanCode D-EMITAT-BOOL, 2026-12-02): the lattice-sum readout is written one level
+//! into the point's `grids` section by the basis that owns the screens, and a grid audit's comparison one level into its own scope at the
+//! caller's cursor -- no longer root-anchored EmitAt.  From the run root (a postSCF audit) the paths are the ones every reader knows.
+TEST(SolidSession, TheLatticeSumsAndAGridAuditFileAtTheirPathsFromTheCallersCursor)
+{
+    const std::string tag="grids and audit paths";
+    {
+        report::Run run(tag);
+        auto c=SolidCalculation::Prepare(SiSetup()).TakeValue();
+        ASSERT_TRUE(c->Converge());
+        const auto G=c->GridAudit();
+        ASSERT_TRUE(G) << "a stated Si Gamma audit fits";
+    }
+    const auto& R=report::GlobalReport();
+    const report::json* filed=nullptr;
+    for (auto it=R.begin(); it!=R.end(); ++it) if (it.key().rfind(tag+"@",0)==0) filed=&it.value();
+    ASSERT_NE(filed, nullptr);
+    ASSERT_TRUE(filed->contains("grids") && (*filed)["grids"].contains("latticeSums")) << "grids.latticeSums";
+    for (const char* k : {"alphaMin","alphaMax","screenEps","pairReach1E","cells1E","densityEps","pairReachColl","cellsColl"})
+        EXPECT_TRUE((*filed)["grids"]["latticeSums"].contains(k)) << k;
+    ASSERT_TRUE(filed->contains("gridAudit") && (*filed)["gridAudit"].is_object()) << "gridAudit at the run root";
+    bool comparison=false;
+    for (auto it=(*filed)["gridAudit"].begin(); it!=(*filed)["gridAudit"].end(); ++it)
+        if (it.value().is_object() && it.value().contains("terms") && it.value().contains("maxAbsDH")) comparison=true;
+    EXPECT_TRUE(comparison) << "the comparison's record (terms, maxAbsDH) under gridAudit: " << (*filed)["gridAudit"].dump().substr(0,400);
 }

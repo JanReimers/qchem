@@ -3410,9 +3410,13 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const BasisS
             std::cout<<"[grid audit]   "<<who<<" "<<it.key()<<": "<<it.value().value("status",std::string())
                      <<" (predicted alias "<<it.value().value("alias",0.0)<<")"<<std::endl;
     std::cout<<std::defaultfloat<<std::setprecision(prec0);
-    rpt::EmitAt(eggBox ? "eggBox" : "gridAudit", eggBox ? R.reference : RasterName(opts.solid.tolerances)+std::string("_vs_")+R.reference,
-                    rpt::json{{"run",RasterName(opts.solid.tolerances)},{"reference",R.reference},{"terms",rows},
-                         {"maxAbsDH",R.maxAbsΔH},{"dE",R.ΔE},{"verdicts",verdicts},{"referenceVerdicts",refVerdicts}});
+    {   // The comparison's record, one level into the audit's scope at the CALLER's cursor (a postSCF action or a pilot round: the run's
+        // root today), as the reference Hamiltonian's meshes are filed above -- no longer a root-anchored EmitAt (CleanCode D-EMITAT-BOOL).
+        rpt::Scope audit(eggBox ? "eggBox" : "gridAudit");
+        rpt::Set(eggBox ? R.reference : RasterName(opts.solid.tolerances)+std::string("_vs_")+R.reference,
+                 rpt::json{{"run",RasterName(opts.solid.tolerances)},{"reference",R.reference},{"terms",rows},
+                           {"maxAbsDH",R.maxAbsΔH},{"dE",R.ΔE},{"verdicts",verdicts},{"referenceVerdicts",refVerdicts}});
+    }
     return R;
 }
 
