@@ -24,7 +24,7 @@
 // named judgement knobs.  They combine in ONE place (\c Decide), and the [policy] line prints every input and the result.
 export module qchem.PhiTablesPolicy;
 import std.compat;
-export import qchem.BasisSet.PointImages;   // PhiFootprint, PhiRealization, PhiChooser: the δ fit's side of the door
+export import qchem.BasisSet.PointImages;   // PhiFootprint, PhiRealization, PhiRealizationChooser: the δ fit's side of the door
 import qchem.AuditFootprint;    // QueryAvailableMemory / AvailableMemory
 import qchem.Policy;            // policy::Report
 import qchem.Reporting;
@@ -162,7 +162,7 @@ inline PhiDecision Decide(XCOrbitalTables stated, const BasisSet::PhiFootprint& 
     return r;
 }
 
-//! \brief The policy door the solid setup hands the δ fit's factory (\c PhiChooser): decides, prints the [policy] line, files the row,
+//! \brief The policy door the solid setup hands the δ fit's factory (\c PhiRealizationChooser): decides, prints the [policy] line, files the row,
 //! and REFUSES ON RESOURCES (throws) when the chosen realization cannot fit at all.  \a budget: the run's deterministic memory budget (the
 //! choice); \a available: the memory this run may still take (the refusal).
 //! \brief A GGA's tables (lane S 2026-12-01): \f$\Phi\f$ and its three \f$\partial_a\Phi\f$ beside it, in the SAME realization, so every byte
@@ -207,13 +207,47 @@ inline BasisSet::PhiRealization XCOrbitalTablesPolicy(XCOrbitalTables stated, co
     return dec.realization;
 }
 //! The door as the δ fit's factory takes it, on this machine's memory budget (the choice) and its free memory (the refusal).
-inline BasisSet::PhiChooser MakeXCOrbitalTablesChooser(XCOrbitalTables stated)
+inline BasisSet::PhiRealizationChooser MakeXCOrbitalTablesChooser(XCOrbitalTables stated)
 {
     return [stated](const BasisSet::PhiFootprint& f){return XCOrbitalTablesPolicy(stated, f, QueryMemoryBudget(), QueryAvailableMemory());};
 }
 
+//! \brief WHETHER A REFERENCE'S XC POINTS (its quadrature and tables) ARE KEPT ACROSS PILOT ROUNDS (hub option B stage 3 (2); controller
+//! 2026-12-01, the RAM condition).  The pilot's per-round references audit on Becke rung-up meshes that are the SAME every round while the
+//! mesh holds, so keeping them saves their rebuild each round (LiCoO₂ PBE+U k222: 2 x 3 builds of 380k / 306k points) -- but keeping holds
+//! up to three meshes' tables at once where today a reference's are freed with it (that run peaked at 6.15 GB on a 6 GB cap).  A stated value
+//! WINS; \c auto keeps an entry only when everything held, it included, fits within \c kPhiPeakHeadroom of the run's memory budget.  The
+//! run's own entry is always kept (it is not asked).
+enum class XCPointsRetention { Auto, Keep, Rebuild };
+inline const char* NameOf(XCPointsRetention r)
+{
+    switch (r) { case XCPointsRetention::Keep: return "keep"; case XCPointsRetention::Rebuild: return "rebuild"; default: return "auto"; }
+}
+//! The decision, pure: keep when stated, rebuild when stated, else keep iff \a heldBytes (every OTHER entry held) + \a entryBytes fits.
+inline bool DecideXCPointsRetention(XCPointsRetention stated, double heldBytes, double entryBytes, double budgetBytes)
+{
+    if (stated==XCPointsRetention::Keep)    return true;
+    if (stated==XCPointsRetention::Rebuild) return false;
+    return heldBytes+entryBytes<=kPhiPeakHeadroom*budgetBytes;
+}
+//! The rule as the run asks it: decides and files the [policy] row (kept / rebuilt, the bytes, the budget).  \a entry names the point set.
+inline bool XCPointsRetentionPolicy(XCPointsRetention stated, const std::string& entry, double heldBytes, double entryBytes, const MemoryBudget& budget)
+{
+    const bool keep=DecideXCPointsRetention(stated, heldBytes, entryBytes, budget.bytes);
+    constexpr double GB=1024.0*1024.0*1024.0;
+    const std::string why = stated!=XCPointsRetention::Auto
+        ? std::string("stated: ")+NameOf(stated)
+        : std::format("{:.3f} GB held + {:.3f} GB for this entry {} {:.0f}% of the {:.2f} GB budget", heldBytes/GB, entryBytes/GB,
+                      keep ? "fits within" : "exceeds", 100.0*kPhiPeakHeadroom, budget.bytes/GB);
+    Report("XCPointsRetention", (keep ? "kept across rounds: " : "rebuilt each round: ")+entry, Verdict::Choose, why,
+           Cost{.memoryBytes=heldBytes+entryBytes},
+           report::json{{"stated", NameOf(stated)}, {"entry", entry}, {"heldBytes", heldBytes}, {"entryBytes", entryBytes},
+                        {"budgetBytes", budget.bytes}, {"budgetSource", budget.source}, {"peakHeadroom", kPhiPeakHeadroom}, {"kept", keep}});
+    return keep;
+}
+
 //! The door for a GGA: the same judgement on the 4x footprint (\c WithGradientTables), a stated value honoured as for an LDA.
-inline BasisSet::PhiChooser MakeGGAOrbitalTablesChooser(XCOrbitalTables stated)
+inline BasisSet::PhiRealizationChooser MakeGGAOrbitalTablesChooser(XCOrbitalTables stated)
 {
     return [stated](const BasisSet::PhiFootprint& f){return XCOrbitalTablesPolicy(stated, f, QueryMemoryBudget(), QueryAvailableMemory(), true);};
 }

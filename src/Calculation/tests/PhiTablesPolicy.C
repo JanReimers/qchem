@@ -104,6 +104,19 @@ TEST(PhiTablesPolicy, NothingFitsIsRefusedOnResources)
               PhiRealization::Images);
 }
 
+// THE XC POINTS RETENTION RULE (hub option B stage 3 (2); controller 2026-12-01, the RAM condition): auto keeps a reference's points across
+// pilot rounds only while everything held fits within kPhiPeakHeadroom of the budget; a stated value wins either way.
+TEST(PhiTablesPolicy, AReferencesPointsAreKeptOnlyWhileEverythingHeldFitsTheBudget)
+{
+    using namespace qchem::policy;
+    const double GB=1024.0*1024.0*1024.0, budget=6.0*GB;   // the LiCoO2 run's cap
+    EXPECT_TRUE (DecideXCPointsRetention(XCPointsRetention::Auto, 1.0*GB, 1.0*GB, budget)) << "2 GB held of 3 GB allowed";
+    EXPECT_FALSE(DecideXCPointsRetention(XCPointsRetention::Auto, 2.0*GB, 1.5*GB, budget)) << "3.5 GB exceeds half of 6 GB: the budget forces a rebuild";
+    EXPECT_TRUE (DecideXCPointsRetention(XCPointsRetention::Auto, 1.5*GB, 1.5*GB, budget)) << "exactly the headroom fits";
+    EXPECT_TRUE (DecideXCPointsRetention(XCPointsRetention::Keep, 9.0*GB, 9.0*GB, budget)) << "a stated keep wins";
+    EXPECT_FALSE(DecideXCPointsRetention(XCPointsRetention::Rebuild, 0.0, 1.0, budget))    << "a stated rebuild wins";
+}
+
 // A GGA's tables (lane S 2026-12-01, OpenWork §4 "GGA XC-mesh cost" item 3): Φ and its three ∂Φ take ONE realization and every byte of
 // the footprint counts 4x.  The case that motivated it, lane H's Li bcc PBE k666: one atom, 216 complex k-blocks, 5.07 GB of DENSE GGA
 // tables, refused on resources; on the images the same tables are one record per direction for the one lattice basis.

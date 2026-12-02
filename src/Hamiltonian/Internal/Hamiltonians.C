@@ -26,6 +26,9 @@ qcMesh::MeshParams XCQuadratureParams(const qcMesh::MeshParams& xcMesh, std::vec
 //! THROWS std::logic_error, naming each difference, unless \a q was built over \a meshMaker's geometry (exactly), from the points recipe
 //! \a mp (every field but \c sampling, which is the consumer's accuracy written onto the mesh after its points are built) and under
 //! \a symmetry's ops and averaging (exactly).
+//! What makes \a q NOT the quadrature a call on (\a mp, \a meshMaker, \a symmetry) would build, as "; the X differs" clauses; EMPTY = it is.
+//! The one rule \c RequireBuiltFrom (a handed-in quadrature) and \c XCQuadratureDiffers (a run deciding whether to keep one) read.
+std::string QuadratureDifferences(const XCQuadrature& q, const qcMesh::MeshParams& mp, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry);
 void RequireBuiltFrom(const XCQuadrature& q, const qcMesh::MeshParams& mp, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry);
 
 // EVERY Hamiltonian is built FOR an imposed spin subgroup (V1.37 step 3): the group is a ctor argument

@@ -510,4 +510,12 @@ namespace qchem::Hamiltonian
         return q;
     }
 
+    std::string XCQuadratureDiffers(const XCQuadrature& q, const qcMesh::MeshParams& xcMesh, const XCRoute& route, const XCFunctional& xc,
+                                    const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry)
+    {
+        if (!BuildsXCQuadrature(xcMesh, route.fit)) return " the route builds no XC quadrature;";
+        const qcMesh::MeshParams mp=XCQuadratureParams(xcMesh, xc.kind==XC::LibXCGGA ? std::vector<std::shared_ptr<ExFunctional>>{} : MakeXCParts(xc));
+        return QuadratureDifferences(q, mp, meshMaker, symmetry);
+    }
+
 }

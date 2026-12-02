@@ -62,9 +62,9 @@ struct XCRoute
 {
     VxcFit fit = VxcFit::Auto;
     XCρ    rho = XCρ::Exact;
-    //! How a δ fit holds its per-k orbital tables: the POLICY layer's door (\c BasisSet::PhiChooser; the solid setup's \c xcOrbitalTables),
+    //! How a δ fit holds its per-k orbital tables: the POLICY layer's door (\c BasisSet::PhiTableInputs: the realization door, the solid setup's \c xcOrbitalTables, and the run's table store),
     //! handed to the fit factory at creation (user ruling 2026-11-19).  Empty = dense.
-    BasisSet::PhiChooser phiTables = {};
+    BasisSet::PhiTableInputs phiTables = {};
     //! The XC-from-D source route, the setup's resolved policy.xcFromDM (+ its controls): handed to the XC sampler.  Default = off.
     XCSourceRoute xcSource = {};
     XCRoute() = default;

@@ -305,6 +305,11 @@ export namespace qchem::Hamiltonian
     std::shared_ptr<const XCQuadrature> MakeXCQuadrature(const qcMesh::MeshParams& xcMesh, const XCRoute& route, const XCFunctional& xc,
                                                          const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry,
                                                          std::string builtBy);
+    //! \brief Why \a q is NOT the quadrature \c MakeXCQuadrature would build for these inputs (EMPTY = it is): the geometry, the points
+    //! recipe (sampling excluded: it sizes the consumer), the ops or the averaging differ, or the route builds none.  The one rule a handed-in
+    //! quadrature is checked by.  CLIENT: a run deciding whether to KEEP its quadrature across a pilot round (hub option B stage 3 (1)).
+    std::string XCQuadratureDiffers(const XCQuadrature& q, const qcMesh::MeshParams& xcMesh, const XCRoute& route, const XCFunctional& xc,
+                                    const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry);
 
     //=== The SOLID (periodic, dcmplx) front door ======================================================
     //! \brief The periodic Kohn-Sham Hamiltonian for a lattice run: kinetic + the range-split local PP

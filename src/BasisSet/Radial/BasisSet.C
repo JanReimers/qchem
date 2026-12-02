@@ -191,7 +191,7 @@ public:
     //! to become an honest \f$Y_{lm}\f$ per (i, m).  Every other representation is the hub's.  The same values as the 3-D face gives
     //! today, which evaluates \f$\chi_i(|r|)\f$ too.
     virtual rFIT_SF_ABS* CreateVxcFitBasisSet(const Structure* cl, VxcFit fit, const FitQuadrature* quad, double fitCutoffFactor=1.0,
-                                              const PhiChooser& phiTables={}) const override
+                                              const PhiTableInputs& phiTables={}) const override
     {
         if (fit!=VxcFit::Delta) return BasisSetImp<double>::CreateVxcFitBasisSet(cl, fit, quad, fitCutoffFactor, phiTables);
         if (!quad) throw std::invalid_argument("Radial::BasisSet_HF::CreateVxcFitBasisSet: VxcFit::Delta is built over a quadrature, and none "

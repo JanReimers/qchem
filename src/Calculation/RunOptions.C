@@ -414,6 +414,11 @@ struct RunOptions
         //! A stated value wins; one the policy finds peculiar (dense near the memory budget, images where they are larger) runs with a
         //! warning naming what \c auto would pick.  The [policy] line prints both realizations' peak, average and wall either way.
         policy::XCOrbitalTables xcOrbitalTables = policy::XCOrbitalTables::Auto;
+        //! \brief WHETHER THE PILOT KEEPS A REFERENCE'S XC POINTS ACROSS ROUNDS (hub option B stage 3 (2)): \c keep holds the rung-up meshes'
+        //! quadratures and tables from round to round (no rebuild, more RAM held); \c rebuild builds, uses and frees them every round (the
+        //! old behaviour); \c auto (default) keeps while everything held fits within half the run's memory budget
+        //! (\c policy::XCPointsRetentionPolicy, a [policy] row per decision).  Moves no number: either way the points are the same.
+        policy::XCPointsRetention xcPointsRetention = policy::XCPointsRetention::Auto;
         //! \brief HOW THE UNIFORM XC FEED SEES THE COMPLETION RUNG -- a COST choice between two exact routes (user ruling 2026-11-26, "Auto,
         //! with B as the fallback"; qchem.XCRungPolicy has the model):
         //!   \c pairsOnL0    (B) the rung's pairs are collocated a second time, onto L0's raster.

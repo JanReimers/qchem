@@ -50,7 +50,7 @@ double MaxXCΔH(const SolidCalculation::GridAuditResult& R)
 }
 } // namespace
 
-TEST(XCQuadratureShare, ASameMeshReferenceIsHandedTheRunsQuadratureAndMatchesARebuildBitForBit)
+TEST(XCQuadratureShare, ASameMeshReferenceIsHandedTheRunsQuadratureAndAStatedOneAtItsRecipeIsMatchedByValue)
 {
     auto c=SolidCalculation::Prepare(SiBecke()).TakeValue(); (void)c->Converge();
 
@@ -65,8 +65,11 @@ TEST(XCQuadratureShare, ASameMeshReferenceIsHandedTheRunsQuadratureAndMatchesARe
     const auto rebuilt=c->XCMeshAudit(c->ResolvedXCMesh());
     const std::string rebuiltOut=testing::internal::GetCapturedStdout();
     ASSERT_TRUE(rebuilt) << rebuilt.Error().Summary();
-    EXPECT_EQ(rebuiltOut.find("[XC quadrature] handed in"), std::string::npos) << "a stated reference mesh builds its own";
-    EXPECT_EQ(MaxXCΔH(*rebuilt), 0.0) << "a rebuild at the run's recipe is the run's quadrature too";
+    // A STATED reference mesh equal to the run's recipe is matched BY VALUE in the run's registry (XCQuadratureDiffers, hub option B stage
+    // 3), not by being the same object, so it too is handed the run's points.  (A rebuild at the run's recipe is gated by
+    // GPW_O2Box.Γ_Becke_Imp_M3_Pulay_PilotRebuildsItsReferencesWhenRetentionSaysSo: rebuilt references, the same anchor.)
+    EXPECT_NE(rebuiltOut.find("[XC quadrature] handed in"), std::string::npos) << "a stated mesh at the run's recipe is the run's points" << rebuiltOut;
+    EXPECT_EQ(MaxXCΔH(*rebuilt), 0.0) << "so the XC term at the same D is the run's, bit for bit";
 }
 
 // THE RUN'S SAMPLER STATE IS ITS OWN (controller ruling 2026-11-30, commit 2's gate): a reference handed the run's quadrature samples

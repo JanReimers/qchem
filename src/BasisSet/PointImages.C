@@ -17,6 +17,7 @@ export module qchem.BasisSet.PointImages;
 import std.compat;
 export import qchem.Types;            // ivec3_t, rvec3vec_t, cvec_t, rvec_t, mat_t
 export import qchem.InstanceToken;    // the image source's identity (shared by every k-block over one lattice basis)
+export import qchem.Mesh;             // qcMesh::Mesh: the ONE point set a PhiTableStore is bound to
 
 export namespace qchem::BasisSet
 {
@@ -91,7 +92,7 @@ public:
 //! image record phased per point batch on use (\c PointImages: about 25-30 B per (g,i) once, whatever nk).  A memory-vs-speed trade-off,
 //! decided by the POLICY layer (the solid facade's \c xcOrbitalTables knob and its \c auto rule), never inside the δ fit.
 enum class PhiRealization { Dense, Images };
-//! \brief What the policy is told before it picks (\c PhiChooser): every number a count or a declared estimate, for both realizations.
+//! \brief What the policy is told before it picks (\c PhiRealizationChooser): every number a count or a declared estimate, for both realizations.
 struct PhiFootprint
 {
     size_t points=0;               //!< XC mesh points
@@ -106,7 +107,157 @@ struct PhiFootprint
     double imagesBuildBytes=0.0;   //!< COUNT: the image build's transient on top (its chunks are merged into one record: ~ imagesBytes)
     double imagesWorkBytes=0.0;    //!< COUNT: the images route's per-contraction working set (row batches, adjoint partial sums)
 };
-//! The policy door the δ fit's factory hands in: it sees the footprint, reports its decision, and returns the realization.
-using PhiChooser = std::function<PhiRealization(const PhiFootprint&)>;
+//! The policy's realization door: it sees the footprint, reports its decision, and returns the realization.
+using PhiRealizationChooser = std::function<PhiRealization(const PhiFootprint&)>;
+
+//! \brief THE BUILT Φ MATERIAL OF ONE POINT SET, shared by every δ fit on it (hub option B stage 3 (2), lane A 2026-12-01; user ruling
+//! 2026-12-01 (C): "Everything Phi related in struct/object").  A pilot round rebuilds the orbital BLOCKS (a GPW block owns its raster
+//! ladder) and the fixed-D references build their own, but the values \f$\chi_i(r_g)\f$ and \f$\partial_a\chi_i(r_g)\f$ on the XC points are a
+//! pure function of (the points, the molecular basis behind the block, its k and irrep, its scalar): the dense build and the image record
+//! read only the house's FIXED pointwise floor (1e-10) and the cell, never a pilot tolerance.  So the run owns ONE store per XC quadrature
+//! and every fit on that quadrature fills and reads it: LiCoO₂ PBE+U k222 built ∇Φ 72 times (9 fits x 8 k) where 8 were distinct.
+//!
+//! CACHE RULE (CLAUDE.md, "lazy caching only for what never changes"): every entry is a pure function of fixed inputs, so the store fills on
+//! first use and keeps it; it never holds anything density-dependent.  Thread-safe once-fills, per entry (two k-blocks build concurrently).
+//! LIFETIME = the quadrature's: \c SolidCalculation replaces the store exactly when it replaces the quadrature, so a pilot that climbs the
+//! mesh FREES the old tables (gated: the retired store expires).
+class PhiTableStore
+{
+public:
+    //! \brief ONE BLOCK's key.  \c source is the serial of the block's image source (\c BlochImageSource::ImageSource: the MOLECULAR basis
+    //! behind the block, which a pilot round hands back unchanged, so the key survives the round's raster rebuild) -- an ID, NOT a pointer,
+    //! so the map is not keyed off an address (CLAUDE.md); \c block is the block's symmetry ordering key and printed label (k and irrep),
+    //! unique among the blocks over one source; \c real distinguishes a real TRIM block from a complex one.  A hit whose stored table is not
+    //! (points x the block's functions) THROWS: a key collision is a broken invariant, never a silent wrong table.
+    struct Key
+    {
+        uint64_t    source=0;
+        std::string block;
+        bool        real=false;
+        auto operator<=>(const Key&) const = default;
+    };
+    template <class U> using GradRows=std::array<mat_t<U>,3>;
+    using GradImageRecords=std::array<PointImages,3>;   //!< one image record per Cartesian direction of the gradient
+
+    explicit PhiTableStore(std::shared_ptr<const qcMesh::Mesh> points) : itsPoints(std::move(points))
+    {
+        if (!itsPoints) throw std::invalid_argument("PhiTableStore: no point set to bind to");
+    }
+    //! THROWS unless \a points is the point set this store was built for (the SAME mesh object: a store is never moved to another quadrature).
+    void RequireBoundTo(const std::shared_ptr<const qcMesh::Mesh>& points, const std::string& who) const
+    {
+        if (points!=itsPoints)
+            throw std::logic_error(who+": a PhiTableStore is bound to ONE XC point set ("+std::to_string(itsPoints->size())+" points) and was handed "
+                                   "to a fit on another ("+std::to_string(points ? points->size() : 0)+" points) -- hand a store only with its own quadrature");
+    }
+
+    //! The block's dense \f$\Phi\f$, built by \a build on the first ask.
+    template <class U, class F> std::shared_ptr<const mat_t<U>> Dense(const Key& k, size_t cols, F&& build)
+    {
+        auto& slot=SlotFor<U>(k);
+        std::call_once(slot->phiOnce, [&]{ slot->phi=std::make_shared<const mat_t<U>>(build()); itsPhiBuilds++; });
+        Check(*slot->phi, k, cols, "Phi");
+        return slot->phi;
+    }
+    //! The block's \f$\partial_a\Phi\f$, built by \a build on the first ask.
+    template <class U, class F> std::shared_ptr<const GradRows<U>> Grad(const Key& k, size_t cols, F&& build)
+    {
+        auto& slot=SlotFor<U>(k);
+        std::call_once(slot->gradOnce, [&]{ slot->grad=std::make_shared<const GradRows<U>>(build()); itsGradBuilds++; });
+        for (const auto& g : *slot->grad) Check(g, k, cols, "grad-Phi");
+        return slot->grad;
+    }
+    //! The image record of image source \a source (one per molecular basis, shared by its k-blocks), built by \a build on the first ask.
+    template <class F> std::shared_ptr<const PointImages> Images(uint64_t source, F&& build)
+    {
+        std::shared_ptr<ImageSlot> slot;
+        {
+            std::lock_guard<std::mutex> lock(itsMutex);
+            auto& s=itsImages[source];
+            if (!s) s=std::make_shared<ImageSlot>();
+            slot=s;
+        }
+        std::call_once(slot->once, [&]{ slot->images=build(); itsImageBuilds++; });
+        return slot->images;
+    }
+    //! The gradient image records of image source \a source (the images realization's \f$\partial_a\Phi\f$), built by \a build on the first ask.
+    template <class F> std::shared_ptr<const GradImageRecords> GradImages(uint64_t source, F&& build)
+    {
+        std::shared_ptr<GradImageSlot> slot;
+        {
+            std::lock_guard<std::mutex> lock(itsMutex);
+            auto& s=itsGradImages[source];
+            if (!s) s=std::make_shared<GradImageSlot>();
+            slot=s;
+        }
+        std::call_once(slot->once, [&]{ slot->images=build(); itsGradImageBuilds++; });
+        return slot->images;
+    }
+
+    //! How many tables this store BUILT (the rest of the asks were reuse): the report's and the gates' count.
+    size_t PhiBuilds  () const {return itsPhiBuilds;}
+    size_t GradBuilds () const {return itsGradBuilds;}
+    size_t ImageBuilds() const {return itsImageBuilds;}
+    size_t GradImageBuilds() const {return itsGradImageBuilds;}
+    size_t NumPoints  () const {return itsPoints->size();}
+    //! The bytes this store HOLDS now (a count): every built table and image record, plus the point set's coordinates and weights.  What
+    //! the retention policy weighs (\c policy::XCPointsRetentionPolicy).
+    double HeldBytes() const
+    {
+        std::lock_guard<std::mutex> lock(itsMutex);
+        double b=double(itsPoints->size())*4.0*sizeof(double);   // x, y, z, w per point
+        auto mat=[](const auto& m){return double(m.rows())*double(m.columns())*sizeof(typename std::remove_cvref_t<decltype(m)>::ElementType);};
+        for (const auto& [k,s] : itsReal)    { if (s->phi) b+=mat(*s->phi); if (s->grad) for (const auto& g : *s->grad) b+=mat(g); }
+        for (const auto& [k,s] : itsComplex) { if (s->phi) b+=mat(*s->phi); if (s->grad) for (const auto& g : *s->grad) b+=mat(g); }
+        for (const auto& [k,s] : itsImages)  if (s->images) b+=s->images->Bytes();
+        for (const auto& [k,s] : itsGradImages) if (s->images) for (const auto& r : *s->images) b+=r.Bytes();
+        return b;
+    }
+
+private:
+    template <class U> struct Slot
+    {
+        std::once_flag phiOnce, gradOnce;
+        std::shared_ptr<const mat_t<U>>    phi;
+        std::shared_ptr<const GradRows<U>> grad;
+    };
+    struct ImageSlot { std::once_flag once; std::shared_ptr<const PointImages> images; };
+    struct GradImageSlot { std::once_flag once; std::shared_ptr<const GradImageRecords> images; };
+    template <class U> std::shared_ptr<Slot<U>>& SlotFor(const Key& k)
+    {
+        std::lock_guard<std::mutex> lock(itsMutex);
+        std::shared_ptr<Slot<U>>* s=nullptr;
+        if constexpr (std::is_same_v<U,double>) s=&itsReal[k]; else s=&itsComplex[k];
+        if (!*s) *s=std::make_shared<Slot<U>>();
+        return *s;
+    }
+    template <class U> void Check(const mat_t<U>& m, const Key& k, size_t cols, const char* what) const
+    {
+        if (m.rows()!=itsPoints->size() || m.columns()!=cols)
+            throw std::logic_error(std::string("PhiTableStore: the stored ")+what+" for block '"+k.block+"' is "+std::to_string(m.rows())+" x "
+                                   +std::to_string(m.columns())+", the asking block needs "+std::to_string(itsPoints->size())+" x "+std::to_string(cols)
+                                   +" -- a key collision (two blocks with one key)");
+    }
+
+    std::shared_ptr<const qcMesh::Mesh>                    itsPoints;
+    mutable std::mutex                                     itsMutex;   //!< guards the four maps (an entry builds outside it, once)
+    std::map<Key, std::shared_ptr<Slot<double>>>           itsReal;
+    std::map<Key, std::shared_ptr<Slot<dcmplx>>>           itsComplex;
+    std::map<uint64_t, std::shared_ptr<ImageSlot>>         itsImages;
+    std::map<uint64_t, std::shared_ptr<GradImageSlot>>     itsGradImages;
+    std::atomic<size_t>                                    itsPhiBuilds{0}, itsGradBuilds{0}, itsImageBuilds{0}, itsGradImageBuilds{0};
+};
+
+//! \brief EVERYTHING Φ A δ FIT IS HANDED (user ruling 2026-12-01 (C): "Everything Phi related in struct/object.  It would be like the 1_of_N
+//! unions we already use."; it replaced the bare \c PhiChooser of 2026-11-19).  TWO ORTHOGONAL MEMBERS, deliberately -- do not look for a
+//! third: \c choose is HOW the fit realizes its per-block tables (dense or the shared images; the policy layer's door, empty = dense), and
+//! \c store is WHERE the built material lives (null = this fit's own caches, as before).  The ONE-OF-N is one level down: each block's
+//! \f$\Phi\f$ in the fit is EITHER the dense table OR the image record plus its phases (\c DeltaFit_IBS::PhiRows), read by the fit's own
+//! contraction bodies through typed accessors that THROW on the other realization; nothing above the δ fit sees which one it is.
+struct PhiTableInputs
+{
+    PhiRealizationChooser          choose;   //!< the realization door (empty = dense)
+    std::shared_ptr<PhiTableStore> store;    //!< the run's store for THIS quadrature (null = the fit keeps its own)
+};
 
 } // namespace qchem::BasisSet

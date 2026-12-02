@@ -419,10 +419,33 @@ TEST(GPW_O2Box, Γ_Becke_Imp_M3_Pulay_PilotSizesTheRaster)
     RunOptions o=O2PulayOnDOptions(box, "O2 in-box triplet, Pulay on D, pilot");
     o.xcMesh=qcMesh::BeckeXCParams(); o.xcMeshKindOnly=true;   // the Becke kind alone: the panel case's route, its mesh sized by eps
     GpwReport report("O "+o.label, false);
+    qchem::report::TimingWindow window("O2 pilot table count", /*driver*/false);
     o.scf=O2PulayOnDParams(); auto calc=qchem::SolidCalculation::Prepare(SolidSetup::Resolve(lat, MakeBasis(*box.cell), o)).TakeValue(); (void)calc->Converge();
+    const qchem::report::json ledger=window.Breakdown();
     auto R=calc->Result();
     ASSERT_TRUE(R) << Why(R);
     const auto cost=calc->PilotCost();
+    // ONE QUADRATURE AND ONE TABLE SET PER DISTINCT MESH over the whole pilot (hub option B stage 3, lane A 2026-12-01): the run's Becke mesh
+    // and the two rung-up meshes its per-round references audit on (angular, radial) are the SAME every round while the mesh holds, so each
+    // is built ONCE (before: once per round, 3 x 3 = 9).  Counted from the TIMING LEDGER, which every build charges wherever it happens --
+    // not from the stores' own bookkeeping (stage 1's lesson; mutation-checked 2026-12-01: rebuilding per round reads 9 and fails).
+    auto calls=[&](const std::string& bucket)
+    {
+        size_t n=0;
+        for (auto it=ledger.begin(); it!=ledger.end(); ++it)
+        {
+            const std::string k=it.key();
+            if (k==bucket) n+=1;
+            else if (k.rfind(bucket+"  [x",0)==0) n+=std::stoul(k.substr(bucket.size()+4));
+        }
+        return n;
+    };
+    const size_t quadratures=calls("setup: XC quadrature build (mesh + fold are its children)"), phi=calls("setup: XC-mesh Phi tables");
+    std::cout<<"[table store] O2: rounds "<<cost.rounds<<"; ledger: quadratures "<<quadratures<<", Phi "<<phi<<"; stores: Phi "<<cost.phiBuilds<<std::endl;
+    EXPECT_EQ(quadratures, 3u) << "the run's mesh and its two rungs, each built once over the 3 rounds";
+    EXPECT_EQ(phi, 3u) << "one block on each of the three point sets, built once";
+    EXPECT_EQ(cost.phiBuilds, phi) << "every table went through the run's stores";
+    EXPECT_EQ(cost.retiredPhiStoresAlive, 0u) << "the pilot's end frees the rungs' tables";
     // 2026-11-02 (the density ball judged): the raster settles in round 1 as before, but the ball doubles in every round and the pilot's
     // four rounds end with it still over (1.1e-4 at cutoffFactor 16 against the 2e-5 target, the tail not yet geometric): NOT settled,
     // said so, and the run keeps cutoffFactor 16.  Pinned as measured; when the ball's slow O tail is understood this goes back to settled.
@@ -430,6 +453,7 @@ TEST(GPW_O2Box, Γ_Becke_Imp_M3_Pulay_PilotSizesTheRaster)
     // pair routing the pilot SETTLES in 3 rounds on cutoffFactor 8, 22 re-convergence iterations.
     EXPECT_TRUE(cost.settled) << "the raster and the ball both meet the 2e-5 target";
     EXPECT_EQ(cost.rounds, 3);
+    EXPECT_EQ(cost.xcQuadratureBuilds, 1u) << "the Becke mesh never moves in this pilot, so its rounds keep the run's one quadrature (hub option B stage 3 (1))";
     EXPECT_LE(cost.reconvergeIterations, 30u) << "two re-convergences from the audited D (22 measured 2026-11-24; 37 under the relative rule)";
     EXPECT_EQ(calc->SizedSetup()->opts.solid.cutoffFactor, kO2PulayCutoffFactor) << "the ball it ends on";
     // THE BALL BEFORE THE HARTREE RASTER (lane B 2026-12-01; policy rows PilotHartreeAtWrongBall / PilotHartreeAtSettledBall): this case's
@@ -453,6 +477,44 @@ TEST(GPW_O2Box, Γ_Becke_Imp_M3_Pulay_PilotSizesTheRaster)
     EXPECT_LE(s["rasterAfter"].get<double>(), s["cleanDemand"].get<double>()) << "the raster is no finer than the clean demand";
     EXPECT_LE(calc->SizedSetup()->opts.solid.tolerances.rasterX, kO2PulayRasterX) << "never above the panel case's stated raster";
     EXPECT_NEAR(R->Energy(), kO2PulayE, 1e-6) << "the pilot's re-converged point is the stated-grid panel case's";
+}
+
+// THE RETENTION POLICY'S OTHER ANSWER (hub option B stage 3 (2); controller 2026-12-01, the RAM condition): with `xcPointsRetention rebuild`
+// stated -- what `auto` answers when the meshes held would not fit the memory budget -- the pilot keeps ONLY the run's points and builds,
+// uses and frees each round's two rung-up meshes as before the registry: 1 + 2 x 3 rounds = 7 quadratures and 7 Phi tables (one block), and
+// nothing retired stays alive.  The default (`auto`, this small box fits) is the test above: 3 of each.  The same pilot, the same numbers.
+TEST(GPW_O2Box, Γ_Becke_Imp_M3_Pulay_PilotRebuildsItsReferencesWhenRetentionSaysSo)
+{
+    const Material box=qchem::Materials::Get("O2_box16");
+    const Lattice_3D lat=LatticeOf(box);
+    RunOptions o=O2PulayOnDOptions(box, "O2 in-box triplet, Pulay on D, pilot, rebuild");
+    o.xcMesh=qcMesh::BeckeXCParams(); o.xcMeshKindOnly=true;
+    o.solid.xcPointsRetention=qchem::policy::XCPointsRetention::Rebuild;
+    GpwReport report("O "+o.label, false);
+    qchem::report::TimingWindow window("O2 pilot table count, rebuild", /*driver*/false);
+    o.scf=O2PulayOnDParams(); auto calc=qchem::SolidCalculation::Prepare(SolidSetup::Resolve(lat, MakeBasis(*box.cell), o)).TakeValue(); (void)calc->Converge();
+    const qchem::report::json ledger=window.Breakdown();
+    auto R=calc->Result();
+    ASSERT_TRUE(R) << Why(R);
+    const auto cost=calc->PilotCost();
+    auto calls=[&](const std::string& bucket)
+    {
+        size_t n=0;
+        for (auto it=ledger.begin(); it!=ledger.end(); ++it)
+        {
+            const std::string k=it.key();
+            if (k==bucket) n+=1;
+            else if (k.rfind(bucket+"  [x",0)==0) n+=std::stoul(k.substr(bucket.size()+4));
+        }
+        return n;
+    };
+    const size_t quadratures=calls("setup: XC quadrature build (mesh + fold are its children)"), phi=calls("setup: XC-mesh Phi tables");
+    std::cout<<"[table store] O2 rebuild: rounds "<<cost.rounds<<"; ledger: quadratures "<<quadratures<<", Phi "<<phi<<std::endl;
+    ASSERT_EQ(cost.rounds, 3);
+    EXPECT_EQ(quadratures, 1u+2u*3u) << "the run's points kept, each round's two rung meshes rebuilt";
+    EXPECT_EQ(phi, 1u+2u*3u);
+    EXPECT_EQ(cost.retiredPhiStoresAlive, 0u) << "a rebuilt reference's tables are freed with it";
+    EXPECT_NEAR(R->Energy(), kO2PulayE, 1e-6) << "retention moves no number";
 }
 
 // THE SITE PARTITION ON THE UNIFORM ROUTE (controller ruling 2026-11-28, gate i): the uniform XC raster answers the integrated site moments

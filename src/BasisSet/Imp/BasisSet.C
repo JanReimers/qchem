@@ -55,7 +55,7 @@ template <class T> FIT_CD_ABS<T>* tBasisSet<T>::CreateCDFitBasisSet(const Struct
 }
 template <class T> FIT_SF_ABS<T>* tBasisSet<T>::CreateVxcFitBasisSet(const Structure* cl, VxcFit fit, const FitQuadrature* quad,
                                                                     double fitCutoffFactor,
-                                                                    const PhiChooser&) const   // real blocks: no lattice images, dense
+                                                                    const PhiTableInputs&) const   // real blocks: no lattice images, dense
 {
     // The REAL (molecular) path's two representations (2026-10-31, user: "replace the Vxc fit basis with delta functions
     // ... if our OOD design (LSP) is working correctly, this should just work"):
@@ -95,7 +95,7 @@ template <> FIT_CD_ABS<dcmplx>* tBasisSet<dcmplx>::CreateCDFitBasisSet (const St
 //            unresolved Auto lands here, the historical pairing).
 template <> FIT_SF_ABS<dcmplx>* tBasisSet<dcmplx>::CreateVxcFitBasisSet(const Structure* cl, VxcFit fit, const FitQuadrature* quad,
                                                                        double fitCutoffFactor,
-                                                                       const PhiChooser& phiTables) const
+                                                                       const PhiTableInputs& phiTables) const
 {
     if (fit==VxcFit::Auxiliary)
         throw std::logic_error("tBasisSet<dcmplx>: VxcFit::Auxiliary (a molecular / atom auxiliary fit) has no realization on a periodic basis -- an "
@@ -129,7 +129,8 @@ template <> FIT_SF_ABS<dcmplx>* tBasisSet<dcmplx>::CreateVxcFitBasisSet(const St
         for (size_t i=0;i<GetNumIBS();i++)
             if (const auto* rb=GetRealIBS(i)) rblocks.push_back(rb);
             else                              cblocks.push_back(GetIBS(i));
-        d->ChoosePhiRealization(cblocks, rblocks, phiTables);
+        d->UseStore(phiTables.store);   // the run's built tables for THIS quadrature (THROWS on another quadrature's store); first, so the images land in it
+        d->ChoosePhiRealization(cblocks, rblocks, phiTables.choose);
         return d;
     }
     return FirstPeriodicDFT(*this, [&](const auto* dft){return dft->CreateVxcFitBasisSet(cl,quad,fitCutoffFactor);});
