@@ -752,3 +752,15 @@ under `en_US.UTF-8`, `C.UTF-8`, `C` and `POSIX`, bytes unchanged; ctest `SCFTrac
 `LC_ALL=C` and a 300 s timeout.  The renderer's byte counting and tabulate's global-locale swap went to a new row.
 
 Original row: | **Console bytes depend on the locale** (lane G 2026-11-27, container run) | Under the POSIX locale `tabulate` sizes a column by the locale's character width, so the console differs from a UTF-8 locale and `SCFTrace.MolecularConsoleIsByteIdentical` fails; the container now sets `LANG=C.UTF-8`.  A user's terminal (or a GUI back end on another box) can therefore get a misaligned report | make the console renderer's width independent of the locale (count code points, or force UTF-8 width), then the byte test passes under `LANG=C` · `src/Common/Reporting.C` console renderer |
+
+**CONSOLE-WIDTH ✅ (2026-12-01, lane G; the byte-count half of the console-tables row).**  The report renderer's tables
+(`src/Common/Imp/Reporting.C` renderKeyValue / renderTable) left tabulate's multibyte width off, so a UTF-8 key counted as its bytes: in
+the `gates` table `ΔE/E` and `Δρ` printed one and two columns short.  They now measure display width under the stated locale, which moved
+to ONE place, `kConsoleWidthLocale` in qchem.Strings (the eigenvalue tables' `kTableLocale` went there too).  The golden traces did not
+move (they capture the SCF trace and the eigenvalue tables, not the report renderer): no re-bank.  Evidence, `rundeck
+decks/Si_diamond_inline.json` on main 5b35a93d5 against the lane: every console line that differs, differs in whitespace only (the run's
+pid and the wall-time ledger aside); the gates rows `| ΔE/E | -` / `| Δρ  | 0.0001` became `| ΔE/E  | -` / `| Δρ    | 0.0001`, aligned
+under `| [F,D] |`, and lines of the policy key/value tables holding `§` or `≥` lost one column of trailing padding.  The global-locale
+swap stays as the row's remainder.
+
+Original row: | **Console tables: the report renderer counts BYTES, and tabulate's width probe sets the GLOBAL locale** (lane G 2026-12-01, found closing CONSOLE-LOCALE) | (1) `src/Common/Imp/Reporting.C`'s tables leave tabulate's multibyte width off, so a UTF-8 key (`ΔE/E`, `Δρ` in the `gates` table) is counted as its bytes and its row prints one or two columns short -- locale-independent, but misaligned.  (2) With multibyte on, tabulate's `get_wcswidth` swaps `std::locale::global` around every cell it measures: process-global, so a table printed while another thread formats (a GUI back end, a threaded report) can race it | (1) give the renderer's tables the eigenvalue tables' stated `C.UTF-8` width (it moves the golden traces' bytes: re-bank them in the same change); (2) measure width ourselves (UTF-8 code points, or wcwidth per code point under a locale object, never the global one) and hand tabulate pre-padded cells, or patch the pinned tabulate · lane G |

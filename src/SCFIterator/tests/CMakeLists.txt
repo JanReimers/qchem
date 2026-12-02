@@ -24,7 +24,7 @@ qchem_discover_tests(UTSCFIterator)
 
 # THE CONSOLE UNDER THE POSIX LOCALE (lane G 2026-12-01): the golden traces again, with LC_ALL=C.  Unstated, tabulate measured a cell's
 # width in the environment's locale, and under C the eigenvalue tables' Greek / arrow headers sized one way and printed another: the
-# padding underflowed and the run printed spaces without end (6 GB).  The tables now state their locale (CompositeWF.C kTableLocale);
+# padding underflowed and the run printed spaces without end (6 GB).  The tables now state their locale (qchem.Strings kConsoleWidthLocale);
 # this entry keeps a user's (or a container's) locale from changing the console's bytes.  The TIMEOUT turns a runaway into a failure.
 add_test(NAME SCFTrace.GoldenTracesUnderThePOSIXLocale
          COMMAND UTSCFIterator --gtest_filter=SCFTrace.*ConsoleIsTheGoldenTrace)
