@@ -2,6 +2,7 @@
 """deps-install -- fill the SHARED DEPENDENCY PREFIX from the pin table (doc/SharedDependenciesPlan.md, step 2).
 
     scripts/deps-install [--prefix ~/Code/deps] [--cc /opt/LLVM-23.1.4-Linux-X64/bin/clang] [--fc /usr/bin/gfortran] [-j N]
+    scripts/deps-install --prune [--prefix ~/Code/deps] [--yes]
 
 Reads cmake/Dependencies.cmake's QCHEM_PINS (name | repository | full commit) and, for each pin missing from the prefix:
   * SOURCES   <prefix>/src/<name>-<commit>/           every dependency: git-fetched AT THE COMMIT SHA (the hash is the integrity
@@ -19,6 +20,10 @@ tree can break another.  googletest is NOT built here: it is C++, compiled with 
 THE PREFIX INVARIANT (ruled 2026-11-10): a key is PORTABLE plain -O3, never -march/-mtune/native, so one prefix serves every
 tree on this machine and janr1 over NFS.  This script REFUSES such a flag in CFLAGS / CXXFLAGS / its own arguments.
 The one flavor, release = -O3 -DNDEBUG, serves every tree (RelChecked changes the C++ flags only, as the in-tree build did).
+--prune (lane G 2026-12-02, user ruling "If you don't need them then yes") lists what NOTHING ON THIS BOX USES and deletes it after a
+y/N question (--yes skips it): a SOURCE or BUILD whose commit no git worktree's pin table names (every worktree of every repository
+under ~/Code holding a cmake/Dependencies.cmake: a lane on an older or newer main keeps its pins), and a C BUILD under a compiler key
+that no qchem build tree's CMakeCache.txt compiles with.  It cannot see janr1's trees, which read this prefix over NFS: say so first.
 Downloads are untrusted data: each lands in its own fresh directory under the prefix and is used only once its commit matches.
 """
 import argparse, os, pathlib, re, shutil, stat, subprocess, sys, tempfile
@@ -134,6 +139,72 @@ def build_fortran(prefix, fkey, flavor, fc, cc, name, commit, src, uses, jobs):
     partial.rename(dest)
     read_only(dest)
 
+def all_worktree_pins():
+    """(name, commit) pinned by any worktree on this box: every git worktree of every repository under ~/Code with a pin table."""
+    pinned, seen = set(), set()
+    for top in sorted((pathlib.Path.home() / "Code").iterdir()):
+        if not (top / ".git").exists():
+            continue
+        out = subprocess.run(["git", "-C", str(top), "worktree", "list", "--porcelain"], capture_output=True, text=True).stdout
+        for tree in [pathlib.Path(l[9:]) for l in out.splitlines() if l.startswith("worktree ")]:
+            table = tree / "cmake" / "Dependencies.cmake"
+            if tree in seen or not table.exists():
+                continue
+            seen.add(tree)
+            pinned |= set((n, c) for n, _, c in re.findall(r'"([^"|]+)\|([^"|]+)\|([0-9a-f]{40})"', table.read_text()))
+    return pinned, seen
+
+
+def compilers_in_use(prefix):
+    """Compiler keys (clang-23.1.4, ...) of the build trees that read this prefix: their CMakeCache names it and their C++ compiler."""
+    keys = set()
+    for cache in (pathlib.Path.home() / "Code").glob("*/build/*/CMakeCache.txt"):
+        text = cache.read_text(errors="replace")
+        if str(prefix) not in text and "QCHEM_DEPS_PREFIX" not in text:
+            continue
+        m = re.search(r"^CMAKE_CXX_COMPILER:\w+=(.+)$", text, re.M)
+        if m and pathlib.Path(m.group(1)).exists():
+            keys.add(compiler_key(m.group(1)))
+    return keys
+
+
+def prune(prefix, yes):
+    pinned, trees = all_worktree_pins()
+    inUse = compilers_in_use(prefix)
+    print(f"deps-install --prune: {len(trees)} worktrees' pin tables, build trees compiling with {sorted(inUse)}")
+    print("  (janr1's trees read this prefix over NFS and are NOT seen here)")
+    def pin_of(dirname):
+        m = re.match(r"(.+?)-([0-9a-f]{40})(?:-|$)", dirname)
+        return (m.group(1), m.group(2)) if m else None
+    doomed = []
+    for d in sorted((prefix / "src").iterdir()):
+        if not d.name.startswith(".") and pin_of(d.name) not in pinned:
+            doomed.append((d, "no worktree pins this commit"))
+    for ckey in sorted(p for p in prefix.iterdir() if p.is_dir() and p.name != "src"):
+        for d in sorted(ckey.iterdir()):
+            if pin_of(d.name) not in pinned:
+                doomed.append((d, "no worktree pins this commit"))
+            elif d.name.split("-")[0] in BUILT and ckey.name not in inUse:
+                doomed.append((d, f"no build tree compiles with {ckey.name}"))
+    if not doomed:
+        print("  nothing to prune")
+        return
+    du = lambda d: subprocess.run(["du", "-sh", str(d)], capture_output=True, text=True).stdout.split()[0]
+    for d, why in doomed:
+        print(f"  {du(d):>6}  {d}   ({why})")
+    if not yes and input("Delete these? [y/N] ").strip().lower() != "y":
+        print("  kept")
+        return
+    for d, _ in doomed:
+        for q in [d, *d.rglob("*")]:            # keys are read-only by design: give the owner write back first
+            if not q.is_symlink():
+                q.chmod(q.stat().st_mode | stat.S_IWUSR)
+        shutil.rmtree(d)
+        print(f"  deleted {d}")
+    for ckey in [p for p in prefix.iterdir() if p.is_dir() and p.name != "src" and not any(p.iterdir())]:
+        ckey.rmdir()
+        print(f"  deleted the empty {ckey}")
+
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -141,7 +212,12 @@ def main():
     ap.add_argument("--cc", default=os.environ.get("CC", "/opt/LLVM-23.1.4-Linux-X64/bin/clang"))
     ap.add_argument("--fc", default=os.environ.get("FC", "/usr/bin/gfortran"))
     ap.add_argument("-j", type=int, default=4)
+    ap.add_argument("--prune", action="store_true", help="delete what nothing on this box uses (asks first); builds nothing")
+    ap.add_argument("--yes", action="store_true", help="with --prune: do not ask")
     a = ap.parse_args()
+    if a.prune:
+        prune(pathlib.Path(a.prefix).expanduser(), a.yes)
+        return
     for where, value in (("CFLAGS", os.environ.get("CFLAGS", "")), ("CXXFLAGS", os.environ.get("CXXFLAGS", "")),
                          ("FFLAGS", os.environ.get("FFLAGS", "")), ("--cc", a.cc), ("--fc", a.fc)):
         if NATIVE.search(value):
