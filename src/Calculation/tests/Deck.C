@@ -1544,7 +1544,8 @@ TEST(Deck, AGradientNeedsAStationarityGateAndAPlusUProjectorWithADerivative)
 }
 
 // THE relax ACTION's pre-flight (lane A 2026-12-02; lane H items 2 and 4): every refusal at --check, before an SCF is spent, each naming
-// what to change; the action round-trips.  The run itself is gated by Deck.TheRelaxActionReturnsADisplacedAtomToItsSiteFromTheConvergedRun.
+// what to change; the action round-trips.  The run itself is gated by Deck.TheRelaxActionStepsADisplacedAtomTowardItsSiteAndACappedRelaxLeavesItsDeck (short) and
+// Deck.TheRelaxActionReturnsADisplacedAtomToItsSiteFromTheConvergedRun_Long.
 TEST(Deck, ARelaxIsRefusedAtCheckWhenItCannotRun)
 {
     auto msg=[](json d){ try { deck::RunSpec s; deck::FromJson(d,s); deck::Resolve(s); } catch (const std::runtime_error& e) { return std::string(e.what()); } return std::string("NO THROW"); };
@@ -1622,12 +1623,58 @@ TEST(Deck, TheGradientActionReportsTheConvergedRunsGradientOverTheDetectedGroup)
 }
 
 
+// The SHORT twin of Deck.TheRelaxActionReturnsADisplacedAtomToItsSiteFromTheConvergedRun_Long (controller ruling 2026-12-02: the full
+// return to the site costs ~6 min, so it rides the long tier): the same displaced Si at a looser accuracy, capped at ONE step.  It still
+// fails if the action is broken -- point 0 must be the held run (no SCF), the step must lower E and move the atom TOWARD its site on the
+// frozen rasters, and a capped relax must report NOT CONVERGED yet leave a written deck that resolves at the lowest point (the resume path).
+// relax.eps is stated: accuracy 1e-3's own thresholds already pass at point 0.  MEASURED 2026-12-02 (lane A): 115 s serial (the deck's pilot
+// and SCF ~85 s; Γ-only does not converge the displaced cell), E -7.77767 -> -7.77838, max|g| 2.4e-2 -> 6.2e-3.
+TEST(Deck, TheRelaxActionStepsADisplacedAtomTowardItsSiteAndACappedRelaxLeavesItsDeck)
+{
+    namespace fs=std::filesystem;
+    const double h=5.13, off=0.255;
+    const json d={{"structure",{{"name","Si_off"},{"lattice",{{"vectors_bohr",{{0,h,h},{h,0,h},{h,h,0}}}}},
+                                {"atoms",{{{"el","Si"},{"frac",{0,0,0}}},{{"el","Si"},{"frac",{off,off,off}}}}}}},
+                  {"kmesh",{2,2,2}},{"basis",{{"data","sipp_sr"}}},{"accuracy",1e-3},{"scf",{{"minDeltaRhoPerElectron",1e-7}}},
+                  {"solid",{{"xcMeshSymmetric",false}}},{"postSCF",{{{"relax",{{"cell",false},{"maxSteps",1},{"eps",1e-5}}}}}}};
+    deck::RunSpec spec; deck::FromJson(d, spec);
+    const fs::path dir=fs::temp_directory_path()/("qchem_ut_relax1_"+std::to_string(::getpid()));
+    fs::remove_all(dir);
+    deck::Provenance pv; pv.codeVersion="ut";
+    const auto out=deck::Run(spec, pv, dir);
+    ASSERT_TRUE(out.converged) << out.summary;
+    ASSERT_EQ(out.postSCF.size(),1u);
+    EXPECT_FALSE(out.postSCF[0].ok) << "one step does not converge the relax: " << out.postSCF[0].summary;
+    EXPECT_NE(out.postSCF[0].summary.find("NOT CONVERGED"),std::string::npos) << out.postSCF[0].summary;
+    std::ifstream in(out.revision); const json rec=json::parse(in); in.close();
+    const json g=rec.at("results").at("postSCF").at(0);
+    const json& hist=g.at("history");
+    ASSERT_GE(hist.size(), 2u);
+    EXPECT_EQ(hist[0].at("rasters"), "held") << "point 0 is the converged run itself";
+    EXPECT_EQ(hist[0].at("scfIterations").get<size_t>(), 0u) << "no second SCF of the deck's geometry";
+    EXPECT_NEAR(hist[0].at("energy").get<double>(), *out.energy, 1e-12) << "point 0's energy is the run's";
+    EXPECT_EQ(hist[1].at("rasters"), "frozen") << "point 1 samples on the run's rasters";
+    EXPECT_LT(hist[1].at("energy").get<double>(), hist[0].at("energy").get<double>()) << "the step goes downhill";
+    ASSERT_TRUE(g.contains("deck")) << "a capped relax still leaves its deck to resume from";
+    std::ifstream din(g.at("deck").get<std::string>()); const json rd=json::parse(din); din.close();
+    deck::RunSpec relaxed; deck::FromJson(rd, relaxed);
+    EXPECT_NO_THROW(deck::Resolve(relaxed)) << "the written deck runs as it stands";
+    const json& at=rd.at("structure").at("atoms");
+    ASSERT_EQ(at.size(), 2u);
+    for (size_t i=0;i<3;++i)
+    {
+        const double sep=at[1].at("frac")[i].get<double>()-at[0].at("frac")[i].get<double>();
+        EXPECT_LT(std::fabs(sep-0.25), 0.5*(off-0.25)) << "the step closes at least half the displacement";
+    }
+    fs::remove_all(dir);
+}
+
 // THE relax ACTION's run (lane A 2026-12-02; lane H items 2, 3 and 5).  Si diamond at k222 with the second atom moved along [111] to
 // (0.255,0.255,0.255): the detected group keeps its one Wyckoff parameter, and the oracle is SYMMETRY -- the relaxed pair is back 1/4
 // apart, where the force vanishes by symmetry.  Point 0 is the deck's converged run itself (no second SCF, "held"), every later point
 // samples on its rasters ("frozen"), and the written deck carries the lowest point's structure.  MEASURED 2026-12-02 (lane A): 3 points,
 // separation within 1e-4 of 1/4.
-TEST(Deck, TheRelaxActionReturnsADisplacedAtomToItsSiteFromTheConvergedRun)
+TEST(Deck, TheRelaxActionReturnsADisplacedAtomToItsSiteFromTheConvergedRun_Long)
 {
     namespace fs=std::filesystem;
     const double h=5.13;
