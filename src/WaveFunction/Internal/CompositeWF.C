@@ -66,6 +66,7 @@ public:
     virtual std::unique_ptr<tDM_CD<T>> Init(tHamiltonian<T>&,const tChargeDensity<T>*,
                                             OccupationPolicy<T>&, double mergeTol);
     virtual bool            BuildFockAndComputeSteps(tHamiltonian<T>&,const tChargeDensity<T>*);
+    virtual double          GradientNormAt(tHamiltonian<T>&,const tChargeDensity<T>*);
     virtual void            MoveOrbitals    (OccupationPolicy<T>&, double t, bool commit, double mergeTol);
     virtual const Orbitals* GetOrbitals     (const Irrep&) const;
     virtual       Orbitals* GetOrbitals     (const Irrep&)      ;

@@ -39,6 +39,9 @@ public:
     //! run (Step 3c-2: the value's real-block query; itsF comes back real).  Touches only this block's state, so the
     //! blocks of one iteration may run concurrently (tCompositeWF).
     template <class TRun> void CalculateH(const qchem::Hamiltonian::tHamiltonianAt<TRun>&);
+    //! This block's [F',D'] at \a H, measured as the accelerators measure it (\c GradientNorm of \c OrbitalGradient) against the
+    //! block's CURRENT D', with no side effect: neither itsF nor the accelerator is touched (a line-search trial's gradient).
+    template <class TRun> double GradientNormAt(const qchem::Hamiltonian::tHamiltonianAt<TRun>&) const;
     void                DoSCFIteration  ()      ;
     bool                ComputeStep     ()      ; //direct-min: accelerator computes its step
     void                MoveOrbitals    (double t, bool commit)      ; //move to geodesic fraction t
