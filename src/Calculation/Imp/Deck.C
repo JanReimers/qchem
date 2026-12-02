@@ -39,6 +39,7 @@ import qchem.StructureData;   // KindOf
 import qchem.MoleculeSetup;        // MoleculeSetup::Admit, MoleculeXCMesh: a molecule deck's setup (P0c)
 import qchem.MoleculeCalculation;  // MoleculeCalculation::Prepare
 import qchem.AtomCalculation;      // AtomCalculation::Prepare, kAtomMeshDefault: an atom deck's (P0c)
+import qchem.GeometryOptimizer;    // GeometryOptimizer, OptimizerOptions: the relax action
 
 namespace qchem::deck
 {
@@ -118,6 +119,10 @@ const auto kOrbitalTables = NAMES(policy::XCOrbitalTables, {"auto",policy::XCOrb
                                 {"images",policy::XCOrbitalTables::Images});
 const auto kXCPointsRetention = NAMES(policy::XCPointsRetention, {"auto",policy::XCPointsRetention::Auto}, {"keep",policy::XCPointsRetention::Keep},
                                 {"rebuild",policy::XCPointsRetention::Rebuild});
+const auto kRelaxAlgorithm = NAMES(RunSpec::PostAction::RelaxAlgorithm, {"auto",RunSpec::PostAction::RelaxAlgorithm::Auto},
+                                   {"bfgsRfo",RunSpec::PostAction::RelaxAlgorithm::BFGS_RFO}, {"lbfgs",RunSpec::PostAction::RelaxAlgorithm::L_BFGS});
+const auto kRelaxGroup = NAMES(RunSpec::PostAction::RelaxGroup, {"detected",RunSpec::PostAction::RelaxGroup::Detected},
+                               {"none",RunSpec::PostAction::RelaxGroup::None});
 const auto kXCRungFeed = NAMES(policy::XCRungRoute, {"auto",policy::XCRungRoute::Auto}, {"pairsOnL0",policy::XCRungRoute::PairsOnL0},
                                 {"rungMultiple",policy::XCRungRoute::RungMultiple});
 const auto kAngularForm = NAMES(BasisSet::Gaussian::Angular, {"cartesian",BasisSet::Gaussian::Angular::Cartesian}, {"spherical",BasisSet::Gaussian::Angular::Spherical});
@@ -475,6 +480,7 @@ json ToJson(const RunOptions& o)
             {"xcOrbitalTables",NameOf(o.solid.xcOrbitalTables,kOrbitalTables)},
             {"xcPointsRetention",NameOf(o.solid.xcPointsRetention,kXCPointsRetention)},
             {"xcRungFeed",NameOf(o.solid.xcRungFeed,kXCRungFeed)},
+            {"cellStrainAllowance",o.solid.cellStrainAllowance},
             {"numBands",o.solid.numBands},
             {"spinsShareFermi",o.solid.spinsShareFermi},{"greyImposition",o.solid.greyImposition},{"momFromSeed",o.solid.momFromSeed},
             {"siteCharges",o.solid.siteCharges}};
@@ -606,6 +612,7 @@ static void SolidBlockFromJson(const json& j, RunOptions& o)
     f.GetEnum("xcOrbitalTables",o.solid.xcOrbitalTables,kOrbitalTables);   // dense | images | auto: a memory-vs-speed trade-off (RunOptions)
     f.GetEnum("xcPointsRetention",o.solid.xcPointsRetention,kXCPointsRetention);   // keep | rebuild | auto: the pilot's reference meshes across rounds
     f.GetEnum("xcRungFeed",o.solid.xcRungFeed,kXCRungFeed);   // auto | pairsOnL0 (B) | rungMultiple (C): a cost choice (qchem.XCRungPolicy)
+    f.Get("cellStrainAllowance",o.solid.cellStrainAllowance);   // the strain a geometry session may follow; a cell relax with 0 takes the policy's
     if (j.contains("forceComplex"))          // RETIRED 2026-11-19 (OpenWork G4, the user: "we can prove rigorously whether it is needed or not")
         throw std::runtime_error("deck: solid.forceComplex is RETIRED -- real vs complex is decided by the setup from k and the planned "
                                  "responses (a postSCF hubbardLinearResponse, linear-response hubbardLoop or hubbardFiniteDifference builds "
@@ -798,6 +805,7 @@ const char* PostName(PostAction::Kind k)
     case PostAction::Kind::XCMeshAudit:             return "xcMeshAudit";
     case PostAction::Kind::Displace:                return "displace";
     case PostAction::Kind::Gradient:                return "gradient";
+    case PostAction::Kind::Relax:                   return "relax";
     }
     throw std::logic_error("deck: PostAction kind");
 }
@@ -842,6 +850,10 @@ json PostJson(const PostAction& a)
         p={{"points",pts}}; break;
     }
     case PostAction::Kind::Gradient:                p={{"cell",a.cell}}; break;
+    case PostAction::Kind::Relax:
+        p={{"cell",a.cell},{"positions",a.positions},{"eps",a.eps ? json(*a.eps) : json(nullptr)},{"algorithm",NameOf(a.algorithm,kRelaxAlgorithm)},
+           {"maxSteps",a.maxSteps},{"pressure_GPa",a.pressureGPa},{"group",NameOf(a.group,kRelaxGroup)},{"writeDeck",a.writeDeck}};
+        break;
     }
     return json::object({{PostName(a.kind),p}});
 }
@@ -903,7 +915,15 @@ PostAction PostFromJson(const json& j, const std::string& path)
         }
     }
     else if (name=="gradient")           { a.kind=PostAction::Kind::Gradient; f.Get("cell",a.cell); }
-    else throw std::runtime_error("deck: unknown postSCF action '"+name+"' at "+path+" (legal: estimateHubbardU, hubbardLoop, independentResponse, hubbardLinearResponse, hubbardFiniteDifference, gridAudit, eggBox, xcMeshAudit, displace, gradient)");
+    else if (name=="relax")
+    {
+        a.kind=PostAction::Kind::Relax;
+        f.Get("cell",a.cell); f.Get("positions",a.positions);
+        if (body.contains("eps") && !body.at("eps").is_null()) { double e=0.0; f.Get("eps",e); a.eps=e; } else f.At("eps");
+        f.GetEnum("algorithm",a.algorithm,kRelaxAlgorithm); f.Get("maxSteps",a.maxSteps); f.Get("pressure_GPa",a.pressureGPa);
+        f.GetEnum("group",a.group,kRelaxGroup); f.Get("writeDeck",a.writeDeck);
+    }
+    else throw std::runtime_error("deck: unknown postSCF action '"+name+"' at "+path+" (legal: estimateHubbardU, hubbardLoop, independentResponse, hubbardLinearResponse, hubbardFiniteDifference, gridAudit, eggBox, xcMeshAudit, displace, gradient, relax)");
     f.Done();
     return a;
 }
@@ -1248,7 +1268,29 @@ Materials::Material Resolve(RunSpec& spec)
                 if (norm(a.shift)==0.0) throw std::runtime_error(who+"a zero shift measures nothing");
                 continue;
             }
-            if (a.kind==PostAction::Kind::Gradient)    // the converged run's own gradient: Hellmann-Feynman, so the density must be STATIONARY
+            if (a.kind==PostAction::Kind::Relax)       // a geometry relaxation from the converged run (lane H items 2 and 4)
+            {
+                if (i!=spec.postSCF.size())
+                    throw std::runtime_error(who+"it must be the LAST postSCF action: the converged run moves into the geometry session as its first point");
+                if (!a.positions)
+                    throw std::runtime_error(who+"positions false (a cell-only relax) needs a map over the strains alone, not built yet -- relax both (the default)");
+                if (a.pressureGPa!=0.0)
+                    throw std::runtime_error(who+"a nonzero target pressure is not implemented (the enthalpy's PV term) -- relax at pressure_GPa 0");
+                if (a.maxSteps<1) throw std::runtime_error(who+"maxSteps must be >= 1");
+                if (a.eps && !(*a.eps>0.0)) throw std::runtime_error(who+"eps must be > 0 (the optimizer's thresholds scale with it)");
+                if (!a.eps && !(spec.opts.accuracy.eps>0.0))
+                    throw std::runtime_error(who+"the deck's accuracy.eps is 0 (stated grids), so the optimizer has no thresholds -- state relax.eps");
+                if (!spec.state.restartFrom.empty())
+                    throw std::runtime_error(who+"a restarted run keeps the saved run's energy sizing, and a relax needs a geometry client's (pin 31) "
+                                             "-- run the relax cold (the written <revision>.relaxed.json resumes a relax from its structure)");
+                if (a.group==PostAction::RelaxGroup::None && spec.opts.imposeSymmetry)
+                    throw std::runtime_error(who+"group none moves atoms off the imposed group -- relax a free run (imposeSymmetry false), or keep group detected");
+                // The session's own refusal (SolidSession throws it), run here so the deck fails before its SCF.
+                if (!spec.opts.imposeSymmetry && spec.basis.family==RunOptions::Solid::OrbitalBasis::GPW && spec.opts.solid.xcMeshSymmetric)
+                    throw std::runtime_error(who+"a free Gaussian run's XC mesh follows the group detected at EACH geometry, so the surface jumps "
+                                             "as the atoms move -- set solid.xcMeshSymmetric false (the plain atom-centred mesh)");
+            }
+            if (a.kind==PostAction::Kind::Gradient || a.kind==PostAction::Kind::Relax)   // forces need a STATIONARY density
             {
                 // Controller ruling 2026-12-01 (priority 1): an energy-only stage stays energy-only for an ENERGY run (user 2026-11-30), but a
                 // gradient at an energy-converged D can be wrong in its leading order, so the final stage must certify stationarity.
@@ -1701,6 +1743,193 @@ static DisplaceResult Displace(const RunSpec& specIn, const std::vector<RunSpec:
     return out;
 }
 
+//=== relax: a geometry relaxation from the converged run (lane A 2026-12-02; lane H's battery plan, items 2-6) =========================
+//! THE CELL RELAX'S STRAIN ALLOWANCE when the deck states none (policy "RelaxCellStrainAllowance"): every size of the run is decided on
+//! the reference cell grown by it, so the session can follow the cell (doc/Records/CellHalf_Design.md §3).  5 %: a relaxed LDA/GGA(+U)
+//! lattice constant sits within 1-3 % of the experimental one a deck starts from, so 5 % holds it with margin; the price is every raster
+//! and G set sized ~5 % larger per axis (~16 % more points).  A stated value wins.
+inline constexpr double kRelaxCellStrainAllowance = 0.05;
+static void ApplyRelaxPolicies(RunSpec& spec)
+{
+    for (const auto& a : spec.postSCF)
+        if (a.kind==RunSpec::PostAction::Kind::Relax && a.cell && !(spec.opts.solid.cellStrainAllowance>0.0))
+        {
+            spec.opts.solid.cellStrainAllowance=kRelaxCellStrainAllowance;
+            policy::Report("RelaxCellStrainAllowance", "solid.cellStrainAllowance "+std::to_string(kRelaxCellStrainAllowance)+" (a cell relax)",
+                           policy::Verdict::Choose, "a cell relax follows the cell only within an allowance and the deck states none: every size "
+                           "is decided on the reference cell grown by it, so the run's rasters and G sets are ~5% larger per axis (state "
+                           "solid.cellStrainAllowance to choose)", policy::Cost{}, json{{"allowance",kRelaxCellStrainAllowance}});
+        }
+}
+
+//! A PES that records every point the optimizer asks of the session (the history's E, iterations, rasters, time and geometry) and, after
+//! each, writes the lowest-energy point so far back as a deck (\c onBest): the relax is resumable from that deck if it is killed.
+class RecordingSurface : public virtual PotentialEnergySurface
+{
+public:
+    struct Record
+    {
+        PESGeometry           geometry;
+        std::optional<double> energy;
+        size_t                iterations=0;
+        std::string           rasters;   //!< "piloted" | "frozen" | "held" (the converged run itself, no SCF)
+        double                seconds=0.0;
+        std::string           failure;
+    };
+    RecordingSurface(SolidSession& s, std::function<void(const Record&)> onBest) : itsS(s), itsOnBest(std::move(onBest)) {}
+    PESGeometry Reference() const override {return itsS.Reference();}
+    Outcome<PESPoint, PESFailure> ConvergeAt(const std::optional<rmat3d_t>& cell, const std::vector<rvec3_t>& R, const PESRequest& want) override
+    {
+        Record r;
+        r.geometry=itsS.Reference(); r.geometry.cell=cell; r.geometry.R=R;
+        const auto t0=std::chrono::steady_clock::now();
+        auto p=itsS.ConvergeAt(cell, R, want);
+        r.seconds=std::chrono::duration<double>(std::chrono::steady_clock::now()-t0).count();
+        if (p) { r.energy=p->energy; r.iterations=p->iterations; r.rasters= records.empty() ? "held" : itsS.LastPointRasters(); }
+        else     r.failure=p.Error().details;
+        records.push_back(r);
+        if (r.energy && (!itsBest || *r.energy<*itsBest)) { itsBest=r.energy; if (itsOnBest) itsOnBest(r); }
+        return p;
+    }
+    std::vector<Record> records;
+private:
+    SolidSession&                     itsS;
+    std::function<void(const Record&)> itsOnBest;
+    std::optional<double>             itsBest;
+};
+
+//! The deck's structure at \a g, as an inline materials.json entry: the run's own cell (its atom order and spin flips) with the lattice
+//! and the positions replaced.  \a name names it, \a comment says where it came from.
+static json RelaxedEntry(const Structure& st, const std::string& pp, const PESGeometry& g, const std::string& name, const std::string& comment)
+{
+    const rmat3d_t& A=*g.cell;
+    json vecs=json::array();
+    for (size_t j=1;j<=3;j++) vecs.push_back({A(1,j),A(2,j),A(3,j)});   // the lattice vectors are the cell matrix's COLUMNS
+    const rmat3d_t Ainv=Invert(A);
+    json atoms=json::array();
+    size_t k=0;
+    st.ForEachSite([&](int Z, const rvec3_t&, bool flip)
+    {
+        if (k>=g.R.size()) throw std::logic_error("relax: the geometry has fewer positions than the structure's atoms");
+        const rvec3_t f=Ainv*g.R[k++];
+        json at={{"el",thePeriodicTable().GetSymbol(Z)},{"frac",{f.x,f.y,f.z}}};
+        if (flip) at["spin"]=-1;
+        atoms.push_back(at);
+    });
+    json e={{"name",name},{"comment",comment},{"lattice",{{"vectors_bohr",vecs}}},{"atoms",atoms}};
+    if (!pp.empty()) e["pp"]=pp;
+    return e;
+}
+
+struct RelaxResult
+{
+    bool        ok=false;
+    std::string summary;
+    json        record;   //!< the action's results entry (history, map, final point, the written deck)
+};
+static RelaxResult RunRelax(const RunSpec& spec, const RunSpec::PostAction& a, std::unique_ptr<SolidCalculation> calc,
+                            const std::vector<SCFStage>& stages, const std::filesystem::path& revision)
+{
+    using PA=RunSpec::PostAction;
+    RelaxResult out;
+    const auto S=calc->SizedSetup();
+    const Materials::Material mat=[&]{ RunSpec s=spec; return Resolve(s); }();
+    // THE SESSION: the converged run is its first point (no second SCF); every later point carries D and samples on its rasters.
+    SolidSession session(std::move(calc), stages);
+    const PESGeometry ref=session.Reference();
+    // THE MAP: the group the geometry keeps (DetectedOps on a free run, the setup's kept ops on an imposed one; P1 for group none).
+    const std::vector<Symmetry::SymOp> ops= a.group==PA::RelaxGroup::None ? S->KeptOps(S->lattice)
+                                          : S->imposed ? S->KeptOps(S->lattice) : S->DetectedOps(S->lattice);
+    double aMax=0.0;   // the map's symmetry check at the detection tolerance, in bohr (as MakeSolidGeometryRun)
+    for (size_t j=1;j<=3;j++) aMax=std::max(aMax, std::sqrt((*ref.cell)(1,j)*(*ref.cell)(1,j)+(*ref.cell)(2,j)*(*ref.cell)(2,j)+(*ref.cell)(3,j)*(*ref.cell)(3,j)));
+    std::unique_ptr<const CoordinateMap> map;
+    size_t nInt=0, nCell=0;
+    if (a.cell)
+    {
+        if (!(S->opts.solid.cellStrainAllowance>0.0))
+            throw std::logic_error("relax: a cell relax on a setup with no strain allowance (ApplyRelaxPolicies sets one)");
+        auto m=std::make_unique<const CellWyckoffMap>(ref, ops, ElasticModel{}, 1e-4*aMax);
+        nInt=m->InternalDimension(); nCell=m->CellDimension(); map=std::move(m);
+    }
+    else { auto m=std::make_unique<const WyckoffMap>(ref, ops, 1e-4*aMax); nInt=m->Dimension(); map=std::move(m); }
+    out.record["map"]={{"groupOrder",ops.size()},{"wyckoffParameters",nInt},{"strains",nCell},
+                       {"group",NameOf(a.group,kRelaxGroup)},{"strainAllowance",S->opts.solid.cellStrainAllowance}};
+    std::cout<<"[relax] "<<nInt<<" Wyckoff parameter(s) + "<<nCell<<" strain(s) of a "<<ops.size()<<"-op group; the converged run is point 0"<<std::endl;
+
+    // THE WRITE-BACK: after every point, the lowest-energy one so far as a deck that resumes the relax (and starts the next run from it).
+    const std::string base=spec.StructureName();
+    const std::string relaxedName= base.size()>8 && base.substr(base.size()-8)=="_relaxed" ? base : base+"_relaxed";
+    const std::filesystem::path deckPath=revision.parent_path()/(revision.stem().string()+".relaxed.json");
+    double bestE=0.0;
+    auto writeBack=[&](const RecordingSurface::Record& r)
+    {
+        bestE=*r.energy;
+        if (!a.writeDeck) return;
+        RunSpec d=spec;
+        std::ostringstream c; c<<std::setprecision(12)<<"relaxed from "<<base<<" by "<<revision.stem().string()<<": E "<<*r.energy<<" Ha at this geometry";
+        d.inlineStructure=RelaxedEntry(*S->structure, mat.pp, r.geometry, relaxedName, c.str());
+        d.structure.clear();
+        d.state.restartFrom.clear();
+        std::ofstream os(deckPath, std::ios::trunc);
+        os<<ToJson(d).dump(2)<<"\n";
+    };
+    RecordingSurface surface(session, writeBack);
+
+    OptimizerOptions o=OptimizerOptions::FromEps(a.eps.value_or(spec.opts.accuracy.eps));
+    o.maxSteps=a.maxSteps;
+    o.algorithm= a.algorithm==PA::RelaxAlgorithm::BFGS_RFO ? OptimizerOptions::Algorithm::BFGS_RFO
+               : a.algorithm==PA::RelaxAlgorithm::L_BFGS   ? OptimizerOptions::Algorithm::L_BFGS : OptimizerOptions::Algorithm::Auto;
+    auto r=GeometryOptimizer(surface, *map, o).Run();
+    const std::vector<Optimize::Iteration>& hist= r ? r->history : r.Error().history;
+
+    // THE HISTORY TABLE: one row per evaluation, the optimizer's numbers beside the point's (lane H item 3; item 5: what each point paid).
+    json h=json::array();
+    for (size_t k=0;k<surface.records.size();++k)
+    {
+        const auto& rec=surface.records[k];
+        json row={{"index",k},{"scfIterations",rec.iterations},{"rasters",rec.rasters},{"seconds",rec.seconds}};
+        if (rec.energy) row["energy"]=*rec.energy; else row["failure"]=rec.failure;
+        if (k<hist.size())
+        {
+            const auto& it=hist[k];
+            row["maxAbsG"]=it.maxGradient; row["rmsG"]=it.rmsGradient; row["step"]=it.stepLength; row["accepted"]=it.accepted;
+        }
+        json cell=json::array(); for (size_t j=1;j<=3;j++) cell.push_back({(*rec.geometry.cell)(1,j),(*rec.geometry.cell)(2,j),(*rec.geometry.cell)(3,j)});
+        json R=json::array(); for (const auto& x : rec.geometry.R) R.push_back({x.x,x.y,x.z});
+        row["cell_bohr"]=cell; row["R_bohr"]=R;
+        h.push_back(row);
+        std::cout<<"[relax] "<<std::setw(3)<<k<<"  "<<(rec.energy ? [&]{ std::ostringstream e; e<<"E "<<std::fixed<<std::setprecision(10)<<*rec.energy; return e.str(); }() : "FAILED")
+                 <<std::scientific<<std::setprecision(3)<<(k<hist.size() ? "  max|g| " : "")<<(k<hist.size() ? hist[k].maxGradient : 0.0)
+                 <<(k<hist.size() ? "  |s| " : "")<<(k<hist.size() ? hist[k].stepLength : 0.0)<<std::defaultfloat
+                 <<"  scf "<<rec.iterations<<"  rasters "<<rec.rasters<<(k<hist.size() && !hist[k].accepted ? "  rejected" : "")<<std::endl;
+    }
+    out.record["history"]=h;
+    out.record["thresholds"]={{"maxGradient",o.maxGradient},{"rmsGradient",o.rmsGradient},{"maxStep",o.maxStep},{"energyChange",o.energyChange},
+                              {"eps",a.eps.value_or(spec.opts.accuracy.eps)}};
+    if (a.writeDeck && !surface.records.empty()) out.record["deck"]=deckPath.string();
+    std::ostringstream os;
+    if (r)
+    {
+        out.ok=true;
+        out.record["energy"]=r->value;
+        const rmat3d_t& A=*r->geometry.cell; const rmat3d_t& A0=*ref.cell;
+        double strain=0.0; for (size_t i=1;i<=3;i++) for (size_t j=1;j<=3;j++) strain=std::max(strain, std::fabs(A(i,j)-A0(i,j)));
+        os<<std::setprecision(12)<<"CONVERGED in "<<r->Steps()<<" steps ("<<surface.records.size()<<" points): E "<<r->value<<" Ha, dE "
+          <<std::scientific<<std::setprecision(4)<<r->value-*surface.records.front().energy<<" Ha from the deck's geometry";
+        if (a.cell) os<<", max|dA| "<<strain<<" bohr";
+    }
+    else
+    {
+        out.record["failure"]=r.Error().details;
+        os<<"NOT CONVERGED after "<<surface.records.size()<<" points: "<<r.Error().details;
+        if (!surface.records.empty()) os<<std::setprecision(12)<<"; the lowest point E "<<bestE<<" Ha";
+    }
+    if (a.writeDeck && !surface.records.empty()) os<<"; resume / continue from "<<deckPath.filename().string();
+    out.summary=os.str();
+    std::cout<<"[relax] "<<out.summary<<std::endl;
+    return out;
+}
+
 RunOutcome Run(RunSpec spec, Provenance prov, const std::filesystem::path& outDir, std::shared_ptr<RunControl> control)
 {
     namespace fs=std::filesystem;
@@ -1763,6 +1992,7 @@ RunOutcome Run(RunSpec spec, Provenance prov, const std::filesystem::path& outDi
     // THE TWO-RUN SPLIT (SplitsAtResponse): run #1 is the ground state on a setup with no response planned (real TRIM blocks); the
     // responses run on run #2, which adopts run #1's state (below, at the first linear response).
     const bool split=SplitsAtResponse(spec);
+    ApplyRelaxPolicies(spec);   // a cell relax's strain allowance, before the setup sizes anything on it (reported under policy)
     auto prepared=PrepareOf(spec, nullptr, split ? RunPart::GroundState : RunPart::Whole);   // ONE path with the GUI's (Build): built, then converged here
     if (!prepared)
     {   // REFUSED by the setup: the outcome says so and the record (claimed above) files it -- no SCF ran, so no postSCF action did either
@@ -2002,6 +2232,14 @@ RunOutcome Run(RunSpec spec, Provenance prov, const std::filesystem::path& outDi
             std::cout<<"[gradient] "<<pr.summary<<std::endl;
             break;
         }
+        case K::Relax:   // the LAST action (Vet): the converged run moves into the geometry session as its first point
+        {
+            if (!out.converged) { pr.ok=false; pr.summary="SKIPPED: the run did not converge, so it has no point to start from"; break; }
+            auto R=RunRelax(spec, a, std::move(calc), stages, out.revision);
+            pr.ok=R.ok; pr.summary=R.summary;
+            for (auto& [k,v] : R.record.items()) rj[k]=v;
+            break;
+        }
         case K::Displace:
         {
             json pj=json::array(); std::ostringstream os;
@@ -2173,7 +2411,10 @@ static Outcome<std::unique_ptr<SolidCalculation>, SetupRefusal> PrepareOf(const 
     const auto setup=admitted.TakeValue();
     if (r.empty())
     {   // a BUILD refusal is reported as the setup's is (Run files both alike: a policy row and its sentence, no SCF ran)
-        auto built=SolidCalculation::Prepare(setup, std::move(onIteration));
+        // A deck that RELAXES is a geometry client from its first SCF (pin 31): the relax adopts this run as its point 0.
+        bool relaxes=false; for (const auto& a : spec.postSCF) relaxes = relaxes || a.kind==PostAction::Kind::Relax;
+        auto built= relaxes ? SolidCalculation::PrepareGeometryPoint(setup, std::move(onIteration))
+                            : SolidCalculation::Prepare(setup, std::move(onIteration));
         if (!built) return R::Fail(SetupRefusal{built.Error().policy, built.Error().reason});
         return R::Ok(built.TakeValue());
     }

@@ -1543,6 +1543,40 @@ TEST(Deck, AGradientNeedsAStationarityGateAndAPlusUProjectorWithADerivative)
     EXPECT_NE(msg(json{{"structure","Si_diamond"},{"postSCF",{{{"gradient",{{"cel",true}}}}}}}).find("unknown key"),std::string::npos);
 }
 
+// THE relax ACTION's pre-flight (lane A 2026-12-02; lane H items 2 and 4): every refusal at --check, before an SCF is spent, each naming
+// what to change; the action round-trips.  The run itself is gated by Deck.TheRelaxActionReturnsADisplacedAtomToItsSiteFromTheConvergedRun.
+TEST(Deck, ARelaxIsRefusedAtCheckWhenItCannotRun)
+{
+    auto msg=[](json d){ try { deck::RunSpec s; deck::FromJson(d,s); deck::Resolve(s); } catch (const std::runtime_error& e) { return std::string(e.what()); } return std::string("NO THROW"); };
+    auto base=[](json relax, json top){ json d={{"structure","Si_diamond"},{"solid",{{"xcMeshSymmetric",false}}},{"postSCF",{{{"relax",relax}}}}}; d.update(top); return d; };
+    deck::RunSpec r; deck::FromJson(base({{"cell",true},{"eps",3e-5},{"algorithm","lbfgs"},{"maxSteps",7},{"group","none"}}, json::object()), r);
+    ASSERT_EQ(r.postSCF.size(),1u);
+    EXPECT_EQ(r.postSCF[0].kind, deck::RunSpec::PostAction::Kind::Relax);
+    EXPECT_EQ(r.postSCF[0].eps, std::optional<double>(3e-5));
+    EXPECT_EQ(r.postSCF[0].maxSteps, 7u);
+    EXPECT_EQ(r.postSCF[0].algorithm, deck::RunSpec::PostAction::RelaxAlgorithm::L_BFGS);
+    EXPECT_EQ(r.postSCF[0].group, deck::RunSpec::PostAction::RelaxGroup::None);
+    const json j=deck::ToJson(r); deck::RunSpec back; deck::FromJson(j,back); EXPECT_EQ(deck::ToJson(back),j) << "it round-trips";
+    EXPECT_EQ(msg(base(json::object(), json::object())),"NO THROW") << "a free GPW relax on the plain mesh";
+    auto refused=[&](json relax, json top, const char* what)
+    {
+        const std::string m=msg(base(relax, top));
+        EXPECT_NE(m.find(what),std::string::npos) << m;
+    };
+    refused(json::object(), {{"solid",{{"xcMeshSymmetric",true}}}}, "xcMeshSymmetric false");
+    refused({{"positions",false}}, json::object(), "cell-only relax");
+    refused({{"pressure_GPa",1.0}}, json::object(), "nonzero target pressure");
+    refused({{"maxSteps",0}}, json::object(), "maxSteps");
+    refused({{"eps",0.0}}, json::object(), "eps must be > 0");
+    refused(json::object(), {{"accuracy",0.0}}, "state relax.eps");
+    refused({{"group","none"}}, {{"imposeSymmetry",true}}, "group none");
+    refused(json::object(), {{"scf",{{"minFD","off"},{"minDeltaRhoPerElectron","off"},{"minDeltaE",1e-8}}}}, "stationary density");
+    const std::string notLast=msg(json{{"structure","Si_diamond"},{"solid",{{"xcMeshSymmetric",false}}},
+                                       {"postSCF",{{{"relax",json::object()}},{{"gradient",{{"cell",true}}}}}}});
+    EXPECT_NE(notLast.find("LAST postSCF action"),std::string::npos) << notLast;
+    EXPECT_NE(msg(base({{"cel",true}}, json::object())).find("unknown key"),std::string::npos);
+}
+
 // The action on a converged run: Si diamond COMPRESSED (a = 10.0 bohr against ~10.2), so by symmetry the forces vanish and the cell's one
 // free strain is the isotropic one (E = I/√3): g_cell = (Ω/L) tr σ / √3 from the reported σ, L = Ω^{1/3} -- independent arithmetic on
 // the record.  A compressed cell pushes out: P > 0 and dE/dq_cell < 0.  The record carries the run's gates (what certified the gradient).
@@ -1585,4 +1619,90 @@ TEST(Deck, TheGradientActionReportsTheConvergedRunsGradientOverTheDetectedGroup)
     EXPECT_LT(gcell, 0.0) << "expanding lowers the energy";
     EXPECT_NEAR(g.at("maxAbsG").get<double>(), std::fabs(gcell), 1e-12) << "the strain is the only nonzero coordinate";
     EXPECT_LT(g.at("offGroup").at("maxStress").get<double>(), 1e-8) << "a cubic stress is isotropic";
+}
+
+
+// THE relax ACTION's run (lane A 2026-12-02; lane H items 2, 3 and 5).  Si diamond at k222 with the second atom moved along [111] to
+// (0.255,0.255,0.255): the detected group keeps its one Wyckoff parameter, and the oracle is SYMMETRY -- the relaxed pair is back 1/4
+// apart, where the force vanishes by symmetry.  Point 0 is the deck's converged run itself (no second SCF, "held"), every later point
+// samples on its rasters ("frozen"), and the written deck carries the lowest point's structure.  MEASURED 2026-12-02 (lane A): 3 points,
+// separation within 1e-4 of 1/4.
+TEST(Deck, TheRelaxActionReturnsADisplacedAtomToItsSiteFromTheConvergedRun)
+{
+    namespace fs=std::filesystem;
+    const double h=5.13;
+    const json d={{"structure",{{"name","Si_off"},{"lattice",{{"vectors_bohr",{{0,h,h},{h,0,h},{h,h,0}}}}},
+                                {"atoms",{{{"el","Si"},{"frac",{0,0,0}}},{{"el","Si"},{"frac",{0.255,0.255,0.255}}}}}}},
+                  {"kmesh",{2,2,2}},{"basis",{{"data","sipp_sr"}}},{"accuracy",1e-4},{"scf",{{"minDeltaRhoPerElectron",1e-8}}},
+                  {"solid",{{"xcMeshSymmetric",false}}},{"postSCF",{{{"relax",{{"cell",false}}}}}}};
+    deck::RunSpec spec; deck::FromJson(d, spec);
+    const fs::path dir=fs::temp_directory_path()/("qchem_ut_relax_"+std::to_string(::getpid()));
+    fs::remove_all(dir);
+    deck::Provenance pv; pv.codeVersion="ut";
+    const auto out=deck::Run(spec, pv, dir);
+    ASSERT_TRUE(out.converged) << out.summary;
+    ASSERT_EQ(out.postSCF.size(),1u);
+    EXPECT_TRUE(out.postSCF[0].ok) << out.postSCF[0].summary;
+    std::ifstream in(out.revision); const json rec=json::parse(in); in.close();
+    const json g=rec.at("results").at("postSCF").at(0);
+    EXPECT_EQ(g.at("map").at("wyckoffParameters").get<size_t>(), 1u) << "the [111] displacement keeps one free parameter";
+    const json& hist=g.at("history");
+    ASSERT_GE(hist.size(), 2u);
+    EXPECT_EQ(hist[0].at("rasters"), "held") << "point 0 is the converged run itself";
+    EXPECT_EQ(hist[0].at("scfIterations").get<size_t>(), 0u) << "no second SCF of the deck's geometry";
+    EXPECT_NEAR(hist[0].at("energy").get<double>(), *out.energy, 1e-12) << "point 0's energy is the run's";
+    for (size_t k=1;k<hist.size();++k) EXPECT_EQ(hist[k].at("rasters"), "frozen") << "point "<<k<<" samples on the run's rasters";
+    // The written deck: re-readable, its structure the relaxed one (the pair 1/4 apart along [111]).
+    ASSERT_TRUE(g.contains("deck"));
+    std::ifstream din(g.at("deck").get<std::string>()); const json rd=json::parse(din); din.close();
+    deck::RunSpec relaxed; deck::FromJson(rd, relaxed);
+    EXPECT_NO_THROW(deck::Resolve(relaxed)) << "the written deck runs as it stands";
+    const json& at=rd.at("structure").at("atoms");
+    ASSERT_EQ(at.size(), 2u);
+    for (size_t i=0;i<3;++i)
+        EXPECT_NEAR(at[1].at("frac")[i].get<double>()-at[0].at("frac")[i].get<double>(), 0.25, 1e-3) << "back on the diamond site";
+    EXPECT_EQ(rd.at("structure").at("name"), "Si_off_relaxed");
+    fs::remove_all(dir);
+}
+
+// A CELL relax (lane H item 2) and its written deck re-run (item 3): Si diamond at k222 compressed to a = 10.0 bohr relaxes its one free
+// strain; the default strain allowance applies (policy RelaxCellStrainAllowance, 5 %).  The oracle is INDEPENDENT of the optimizer: the
+// written deck, re-run on its OWN sizing with a gradient action, finds the cell stress-free (|P| under the force threshold's equivalent)
+// and the same energy to the grids' accuracy.  MEASURED 2026-12-02 (lane A): 5 points, a 10.0 -> 10.47 bohr; relax E -7.7803059, re-run
+// -7.7803087 (eps 1e-7 reference -7.7803036), re-run P 0.004 GPa.  THE GATE THAT CAUGHT pin 31: adopting the deck's ENERGY run (rasters
+// sized on |dE|/atom) put the relaxed E 2.6e-4 Ha off; the deck's run is now a geometry client (PrepareGeometryPoint) when it relaxes.
+TEST(Deck, ACellRelaxsWrittenDeckReRunsStressFree_Long)
+{
+    namespace fs=std::filesystem;
+    const double h=5.0;
+    const json d={{"structure",{{"name","Si_cmp"},{"lattice",{{"vectors_bohr",{{0,h,h},{h,0,h},{h,h,0}}}}},
+                                {"atoms",{{{"el","Si"},{"frac",{0,0,0}}},{{"el","Si"},{"frac",{0.25,0.25,0.25}}}}}}},
+                  {"kmesh",{2,2,2}},{"basis",{{"data","sipp_sr"}}},{"scf",{{"minDeltaRhoPerElectron",1e-8}}},
+                  {"solid",{{"xcMeshSymmetric",false}}},{"postSCF",{{{"relax",{{"cell",true}}}}}}};
+    deck::RunSpec spec; deck::FromJson(d, spec);
+    const fs::path dir=fs::temp_directory_path()/("qchem_ut_relaxcell_"+std::to_string(::getpid()));
+    fs::remove_all(dir);
+    deck::Provenance pv; pv.codeVersion="ut";
+    const auto out=deck::Run(spec, pv, dir);
+    ASSERT_TRUE(out.converged) << out.summary;
+    ASSERT_TRUE(out.postSCF.at(0).ok) << out.postSCF[0].summary;
+    std::ifstream in(out.revision); const json rec=json::parse(in); in.close();
+    const json g=rec.at("results").at("postSCF").at(0);
+    EXPECT_EQ(g.at("map").at("strains").get<size_t>(), 1u) << "cubic: one free strain";
+    EXPECT_DOUBLE_EQ(g.at("map").at("strainAllowance").get<double>(), 0.05) << "the policy's default, the deck stating none";
+    const double Erelax=g.at("energy").get<double>();
+    // The re-run: the written deck, its relax replaced by a gradient action.
+    std::ifstream din(g.at("deck").get<std::string>()); json rd=json::parse(din); din.close();
+    rd["postSCF"]=json::array({{{"gradient",{{"cell",true}}}}});
+    deck::RunSpec again; deck::FromJson(rd, again);
+    const auto o2=deck::Run(again, pv, dir);
+    ASSERT_TRUE(o2.converged) << o2.summary;
+    std::ifstream in2(o2.revision); const json rec2=json::parse(in2); in2.close();
+    fs::remove_all(dir);
+    const json g2=rec2.at("results").at("postSCF").at(0);
+    std::cout<<"[relax cell] E relax "<<std::setprecision(12)<<Erelax<<", re-run "<<*o2.energy<<"; re-run max|g| "<<g2.at("maxAbsG")
+             <<", P "<<g2.at("pressure_GPa")<<" GPa"<<std::endl;
+    const double threshold=g.at("thresholds").at("maxGradient").get<double>();
+    EXPECT_LT(g2.at("maxAbsG").get<double>(), 3.0*threshold) << "the relaxed cell is stress-free on its own sizing too";
+    EXPECT_NEAR(*o2.energy, Erelax, 2e-5) << "the same point, up to the two sizings' grid error (the run's target, eps 1e-5 x 2 atoms)";
 }

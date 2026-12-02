@@ -241,6 +241,12 @@ public:
     //! and kT, and is rebuilt over the seed otherwise.  \a onIteration observes from the first iteration.  REFUSED (a value) when a policy
     //! refuses while the graph is built (an accelerator the cell cannot run).
     static Outcome<std::unique_ptr<SolidCalculation>, BuildRefusal> Prepare(std::shared_ptr<const SolidSetup> setup, Observer onIteration = nullptr);
+    //! \brief \c Prepare for a GEOMETRY CLIENT (pin 31; lane A 2026-12-02, the deck's relax): the run consumes matrix elements, so its
+    //! pilot sizes on max|dH_ij| from the rigorous bound and its XC mesh follows the atoms -- exactly a session's first point
+    //! (\c AtGeometry), so a \c SolidSession can adopt the converged run as that point.  An energy run adopted instead carries rasters
+    //! sized on |dE|/atom: a relaxed Si cell's E came out 2.6e-4 Ha (13 eps/atom) off its own re-run (measured 2026-12-02).
+    static Outcome<std::unique_ptr<SolidCalculation>, BuildRefusal> PrepareGeometryPoint(std::shared_ptr<const SolidSetup> setup,
+                                                                                         Observer onIteration = nullptr);
     //! \c Restart up to its SCF: the fingerprint judged, the saved density restored, the restored stage standing for \a params;
     //! run it with \c Converge(params).  Refused exactly when \c Restart is; an exact resume's first convergence prints the resumed
     //! energy beside the saved one, whoever runs it.
@@ -849,7 +855,17 @@ public:
     //! \a onIteration observes every point's SCF (each \c ConvergeAt), from its first iteration -- as \c MoleculeSession.
     SolidSession(std::shared_ptr<const SolidSetup> setup, std::vector<SCFStage> schedule, SolidCalculation::Observer onIteration = nullptr,
                  Carry carry=Carry::AO);
+    //! \brief THE SESSION OF A RUN THAT ALREADY CONVERGED (the deck's relax, lane A 2026-12-02): \a converged, run at its setup's own
+    //! geometry, IS the session's first point, so no second SCF of the reference is spent (a LiCoO₂ PBE+U k222 point is ~31 h).  The
+    //! session's setup is the run's SIZED one (its rasters settled by the run's own pilot), so every later point samples on them, as
+    //! after a first \c ConvergeAt.  \a schedule: what every later point runs (its FINAL stage from the carried density).  THROWS as the
+    //! other constructor, and when \a converged has no converged result (it would seed nothing).
+    SolidSession(std::unique_ptr<SolidCalculation> converged, std::vector<SCFStage> schedule, SolidCalculation::Observer onIteration = nullptr,
+                 Carry carry=Carry::AO);
     ~SolidSession();
+    //! How the LAST point's rasters were decided: "piloted" (its own raster pilot ran) or "frozen" (it sampled on the first point's).  Empty
+    //! before any point.  For a driver's history (lane H, relax item 5: what each point paid).
+    const std::string& LastPointRasters() const {return itsLastRasters;}
     PESGeometry Reference() const override;
     //! THROWS when \a cell is empty, when \a R has not one position per atom, or when the atoms MOVED on a setup resolved from a
     //! pre-built basis (no recipe to remake it with -- resolve the setup from a \c GaussianBasisRecipe).  A cell that differs
@@ -868,6 +884,7 @@ private:
     Carry                             itsCarry;
     std::unique_ptr<Point>            itsPoint;
     size_t                            itsPointsRun=0;   //!< points this session converged: the timing breakdown's point index
+    std::string                       itsLastRasters;   //!< \c LastPointRasters
 };
 
 //! \brief A SOLID GEOMETRY RUN: the surface a geometry driver samples and the coordinate map it steps through, built from ONE group.
