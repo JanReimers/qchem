@@ -99,10 +99,7 @@ public:
             std::lock_guard<std::mutex> l(its4Lock);
             auto it=its4.find(eval->RadialType());
             if (it==its4.end())
-            {
                 it=its4.emplace(eval->RadialType(), std::unique_ptr<Cache4>(eval->MakeCache4())).first;
-                std::cout << "Insert Cache4_Client RadialType=" << it->first << std::endl;
-            }
             c=it->second.get();
         }
         c->Register(eval);
