@@ -783,3 +783,16 @@ the helper's weight half went (one check, in the maker, in every build) and its 
 now also runs on the raised SF₆ mesh (1.0M points).  MolecularPointGroupMesh 8/8.
 
 Original row: | **`ExpectAnOrbitConsistentFold` (MolecularMeshTests) checks weight spread RELATIVELY, un-normalized** (lane H 2026-11-24) | The maker's check judges the Becke partition's ABSOLUTE spread (ad206b559) because |Δw|/w fails where P ~ 1e-26 amplifies roundoff; the test helper still uses a 1e-10 relative bound, so it fails on SF₆'s raised mesh and was dropped from that test | Make the helper call the same partition-spread measure as `MakeMesh(Molecule, ops)`, or delete it and rely on the maker's check · `src/Structure/tests/MolecularMeshTests.C` |
+
+**DHF-SAD-ASSERT ✅ (2026-12-02, lane B, branch lane-b-pilotpreflight).**  A DHF run with a stated SAD / IonicSAD seed reached
+`assert(!IsRelativistic())` in `tSCFIterator`'s matrix-free bootstrap: the bootstrap builds a NON-relativistic LDA sibling, which a Dirac
+(large + small component) basis does not have.  In Release the assert was dead, so the run went on into a meaningless D0.  Now:
+- **policy DiracSeed** (`RefuseMatrixFreeSeedUnderDirac`, qchem.SetupDecisions): the atom and molecule setups call it on their resolved
+  seed and REFUSE DHF + SAD/IonicSAD with an Outcome, naming the fix ("state seed CoreGuess (the default for DHF) or Uniform");
+- the iterator's guard is a `throw std::logic_error` (a door that skipped the setups is a broken invariant), live in Release;
+- DE1 (one-electron Dirac) reads no density, so its seed is not judged; non-relativistic HF still bootstraps SAD through its LDA sibling.
+Gate: `UTCalculation AtomSetup.ADiracRunSeededFromASuperpositionIsRefusedNamingTheSeedToState` (both matrix-free seeds refused, the
+three matrix-backed ones admitted, DE1 and HF with SAD admitted).  The cross-basis restart row (OpenWork §2) would later give DHF a
+projected-spinor seed.
+
+Original row: | [G9] **D-DHF-SAD-ASSERT** (controller 2026-11-25) | `src/SCFIterator/Imp/SCFIterator.C` ~L217 `assert(!IsRelativistic() && "DHF cannot seed from a matrix-free (SAD) density...")` guards a USER-REACHABLE deck combination (DHF + SAD seed): dead in Release, so it becomes a silent substitution (CLAUDE.md Style, asserts) | refuse at setup with an Outcome: "DHF cannot start from SAD ... -- To fix this, please state seed CoreGuess"; the cross-basis restart row (OpenWork §2) would later give DHF a projected-spinor seed |
