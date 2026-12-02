@@ -616,14 +616,14 @@ double Integral(const qcMesh::Mesh& m, const Molecule& mol, const Matrix3D<doubl
     for (size_t i=0;i<m.size();i++) sum+=m.Weights()[i]*Field(m.Points()[i], mol, Q, shift);
     return sum;
 }
-//! Every orbit of \a q carries one weight, and the star-average is idempotent.
+//! \a q is folded and its star-average is a projector (idempotent).  That every ORBIT carries one weight is the maker's own check, not
+//! this helper's: MakeMesh(Molecule, ops) throws when the Becke partition's spread over an orbit, |ΔP| = |Δw| P / w normalized by
+//! max(1, r / R_min), passes 1e-10 (ad206b559).  This helper used to judge |Δw|/w at 1e-10, which a correct mesh fails where P ~ 1e-26
+//! amplifies roundoff (SF₆ on a raised mesh), and it holds no partitions to judge |ΔP| itself (lane G 2026-12-01, CleanCode row).
 void ExpectAnOrbitConsistentFold(const qcMesh::FoldedMesh& q)
 {
     ASSERT_TRUE(q.HasFold());
-    rvec_t w=q.GetMesh()->Weights(), w2=w;
-    q.Symmetrize(w2);
-    for (size_t i=0;i<w.size();i++) EXPECT_NEAR(w2[i], w[i], 1e-10*std::abs(w[i])) << "the weights differ across the orbit of point " << i;
-    rvec_t f(w.size());
+    rvec_t f(q.GetMesh()->size());
     for (size_t i=0;i<f.size();i++) f[i]=std::sin(1.0+q.GetMesh()->Points()[i].x)*std::cos(q.GetMesh()->Points()[i].y);
     q.Symmetrize(f);
     rvec_t g=f;
@@ -680,6 +680,7 @@ TEST(MolecularPointGroupMesh, SF6OnARaisedMeshPassesItsOrbitWeightCheck)
     auto mol=Placed(SF6(), kQ, rvec3_t(1.0,2.0,3.0));
     Ops s; s.ops=PlacedOps(D2h(), kQ);
     const qcMesh::FoldedMesh q=StructureMeshMaker<Molecule>(mol).Make(mp, s);   // the maker's own check (normalized by r / R_min) is the gate
+    ExpectAnOrbitConsistentFold(q);
     EXPECT_LT(q.NumOrbits(), q.size()/5) << "D2h's 8 ops fold it";
 }
 
