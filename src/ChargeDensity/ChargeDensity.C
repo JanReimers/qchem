@@ -645,8 +645,12 @@ public:
     //! hand-written dtor while declaring no copy ctor or assignment -- so copying it was a double-delete.
     //! It was safe only because its one caller happened to hand it two freshly-built densities.
     tSpinDensity(std::unique_ptr<tDM_CD<T>> up, std::unique_ptr<tDM_CD<T>> down);
-    virtual double operator()(const rvec3_t&) const; // No UT coverage
-    virtual rvec3_t  Gradient  (const rvec3_t&) const; // No UT coverage
+    virtual double operator()(const rvec3_t&) const override;
+    //! m at many points in one call: each channel's own batch evaluation (threaded over the points), then up − down.  The value at
+    //! each point is the pointwise one (gate: UTCalculation CalculationFacade.APolarizedSpinDensityInOneBatchIsItsPointwiseValues).
+    //! Added for the GUI's field sampling (user ruling 2026-12-02: "tSpinDensity yes please add the override.").
+    virtual rvec_t   operator()(const rvec3vec_t&) const override;
+    virtual rvec3_t  Gradient  (const rvec3_t&) const override; // No UT coverage
 private:
     std::unique_ptr<tDM_CD<T>> itsSpinUpCD;
     std::unique_ptr<tDM_CD<T>> itsSpinDownCD;

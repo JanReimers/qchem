@@ -30,8 +30,15 @@ template <class T> tSpinDensity<T>::tSpinDensity(std::unique_ptr<tDM_CD<T>> up,
 
 template <class T> double tSpinDensity<T>::operator()(const rvec3_t& r) const
 {
-    // No UT coverage
     return (*itsSpinUpCD)(r) - (*itsSpinDownCD)(r);
+}
+
+template <class T> rvec_t tSpinDensity<T>::operator()(const rvec3vec_t& rs) const
+{
+    const rvec_t up=(*itsSpinUpCD)(rs), down=(*itsSpinDownCD)(rs);
+    rvec_t m(rs.size());
+    for (size_t q=0;q<rs.size();q++) m[q]=up[q]-down[q];   // the pointwise expression, term for term: the same bits
+    return m;
 }
 
 template <class T> rvec3_t tSpinDensity<T>::Gradient  (const rvec3_t& r) const

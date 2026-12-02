@@ -149,6 +149,29 @@ TEST(CalculationFacade, LevelsListEveryMOAscendingAndTheOccupiedOnesAreTheOrbita
     EXPECT_GT(levels[nocc].e, levels[nocc-1].e) << "a gap to the LUMO";
 }
 
+// The batch op(rvec3vec_t) of the spin density (the GUI samples a box in one call) is its pointwise value at every point, bit for bit.
+TEST(CalculationFacade, APolarizedSpinDensityInOneBatchIsItsPointwiseValues)
+{
+    auto triplet=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(GetMolecule("O2"), {.multiplicity=3, .model=Model::HF, .molecule={.basis="dzvp"}})).TakeValue(); (void)triplet->Converge();
+    ASSERT_TRUE(triplet->IsConverged());
+    const auto& m=triplet->GetSpinDensity();
+    const size_t n=12;
+    rvec3vec_t rs(n*n*n);
+    size_t q=0;
+    for (size_t i=0;i<n;i++)
+        for (size_t j=0;j<n;j++)
+            for (size_t k=0;k<n;k++) rs[q++]=rvec3_t(-2.0+4.0*i/(n-1), -2.0+4.0*j/(n-1), -1.0+4.3*k/(n-1));
+    const rvec_t batch=m(rs);
+    ASSERT_EQ(batch.size(), rs.size());
+    double peak=0;
+    for (size_t p=0;p<rs.size();p++)
+    {
+        EXPECT_EQ(batch[p], m(rs[p])) << "point " << p;
+        peak=std::max(peak, std::abs(batch[p]));
+    }
+    EXPECT_GT(peak, 1e-3) << "the box holds the moment (around the atoms), so the check is not on zeros";
+}
+
 TEST(CalculationFacade, AnUnpolarizedSpinDensityIsTheZeroFieldAndAPolarizedOneIsNot)
 {
     auto closed=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(GetMolecule("H2O"), {.model=Model::HF, .molecule={.basis="dzvp"}})).TakeValue(); (void)closed->Converge();
