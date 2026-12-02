@@ -847,3 +847,27 @@ THE MEASUREMENT (pin 10's question: did the default ever truncate a number?).
 - The +U occupations now ride the fold, as the G-space pair's do.
 
 Original row: | **D-FACTORPAYS-DEFAULT** (lane S + controller, 2026-11-20, from the R1.0n/o audit) | `qcMesh::MatrixForward::FactorPays()` defaults to TRUE (`src/Mesh/Integrator.C:141`), so a new forward with no native factored path silently gets `FactoredRho`'s route: pivoted Cholesky of D (LAPACK pstrf, default tolerance, which truncates), then the base's factored `Forward(L)` rebuilds LLᴴ and contracts THAT.  Earned by R1.0n/o step 1: the raw-raster forward forgot the override and moved 14 SCF iteration counts (energies inside 1e-10), fixed by `RawRasterForward::FactorPays()=false`.  Census (2026-11-20, 5 forwards): native factored path = the pair collocation (`PairProjection.C:269`); says false = the G-space pair (`:413`) and the raw raster; DEFAULT TRUE WITHOUT A NATIVE PATH = `DensePairProjectionIntegrator` (`PairProjection.C:350`) and Hubbard's `LowdinProjector` (`Hamiltonian/Internal/Hubbard.C:75`) -- check whether a `FactoredRho` block reaches either (a +U GPW run would make the Lowdin one a live instance, and its fix a mover) | (1) flip the default to FALSE (exact unless a forward with a native thin-factor kernel opts in), or make it pure virtual so every forward states it; (2) re-judge any movers from the two default-true forwards above · `src/Mesh/Integrator.C`, `src/ChargeDensity/Internal/Imp/IrrepCD.C` (FactoredRho::Project) |
+
+## RUNQ-SIGPIPE ✅ (2026-12-02, lane G)
+
+`~/Code/qchem6-runs/cloud/runq.sh` (run data, not in the repo; the pre-fix script is kept beside it as `runq.v7.sh`).
+* THE PIPE: the per-tier peak-RSS line `awk … LastTest.<tier>.log | sort -rn | head -5 > peakrss_<tier>.txt`, under
+  `set -euo pipefail`.  `head` exits after 5 lines while `sort` is still writing (it writes in chunks), `sort` dies of SIGPIPE,
+  pipefail makes the line 141 and errexit kills the driver.  Day 7's short log had 825 PEAK RSS rows; `peakrss_short.txt` holds
+  its 5 lines and the panel's was never started, so it died at the short tier's line, after every fetch.  Now `awk 'NR<=5'`, which
+  reads its whole input; the two other `… | head -1` lines (small inputs) likewise.  boxguard.sh / selftest-*.sh set neither
+  pipefail nor -e.
+* THE TRAP: after setup the driver's exit only dropped the lease (the box guards itself), and errexit stayed on inside the trap.
+  Now the trap runs with errexit off; a driver exiting with the QUEUE EMPTY (no unhandled line) and the box IDLE (no job container,
+  no ninja/ctest/IT*/UT*) deletes the box FIRST, then writes the summary, reporting a summary failure instead of stopping on it.  A
+  running job or a still-queued line keeps the old rule (the box guard decides; an interrupted driver never kills a job).
+* Found on the way: a TERM landing during a job is handled when the job's command returns, with its `> job.console` redirection
+  still in force, so the trap's lines went into the job's console.  The trap now writes to the console kept as fd 7.
+* `--stub` scenarios (sandbox with a stub ctest writing 3000 PEAK RSS rows, clock ×60): the OLD script exits 141 with day 7's
+  console ending and no delete (the stub guard deletes at the boundary); the NEW one: normal queue rc 0, peakrss file right; TERM
+  with the queue empty and boxes.tsv read-only (summary fails) → "DELETING the box: the driver exited (rc 130) with the queue empty
+  and the box idle", then "!!! the summary step failed (rc 1)"; TERM during a job → the trap waits for the job, then deletes the
+  now-idle box, its lines on the console; TERM with a second job still queued → no delete, the guard deletes at the boundary.
+
+Original row: | **runq's driver died on SIGPIPE (exit 141) and left a finished box up** (controller 2026-12-02, cloud day 7; owner lane G) | `runq.sh --go` run in the background with stdout/stderr to a console file exited 141 at t=0h41m, after fetching every result of job land-a-stage3 (short + panel logs complete) but before the summary and the delete: the console ends 'exit: cleaning up', 'box not seen gone'.  The box's own idle guard would have deleted it within the hour; the controller deleted it by hand.  Some pipe inside the driver (a `| head` or a closed reader) killed it | find the pipe (exit 141 = SIGPIPE), make the driver's own pipes tolerate an early reader exit, and make the exit trap delete the box when the queue is empty even if the summary step fails · `~/Code/qchem6-runs/cloud/runq.sh`, `runq-day7-20261202.console` |
+
