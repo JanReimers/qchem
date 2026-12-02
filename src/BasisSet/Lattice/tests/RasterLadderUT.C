@@ -60,6 +60,17 @@ void ExpectSameLadder(const Lattice_3D& lat, std::shared_ptr<const Real_BS> mol,
         const std::string role = l==0 ? "reference" : (l>=L.nBase ? "rung" : "coarse");
         EXPECT_EQ(row["role"].get<std::string>(), role) << name << " L" << l;
     }
+    // THE PREDICTED SIZES (PredictRasterLadderSizes, no level built) are the built ladder's, level for level, and its rung shape.
+    const auto z=BasisSet::Lattice::PredictRasterLadderSizes(lat, mol, p);
+    ASSERT_EQ(z.N.size(), L.N.size()) << name << ": predicted level count";
+    for (size_t l=0; l<L.N.size(); l++)
+    {
+        EXPECT_EQ(z.N[l].x, L.N[l].x) << name << " predicted L" << l;
+        EXPECT_EQ(z.N[l].y, L.N[l].y) << name << " predicted L" << l;
+        EXPECT_EQ(z.N[l].z, L.N[l].z) << name << " predicted L" << l;
+        EXPECT_EQ(z.ecut[l], L.ecut[l]) << name << " predicted L" << l << ": the cutoff, bitwise";
+    }
+    EXPECT_TRUE(z.rung==ladder->DensityRungShape()) << name << ": the predicted rung shape";
 }
 
 FCCUnitCell SiDiamond()
@@ -115,6 +126,47 @@ TEST(RasterLadder, ABoxedMoleculeAndTheLadderKnobsFileTheirLevels)
     BasisSet::Lattice::GPWParams mg{.densityEcut=40.0};
     mg.tol.mgridEcuts={13.33, 4.444};
     ExpectSameLadder(lat, mol, mg, "O2 box mgridEcuts");
+}
+
+//! The completion rung on an integer multiple of L0's raster (XCRungFeed C): a stated raster, predicted and built alike.
+TEST(RasterLadder, TheRungOnAMultipleOfL0FilesItsLevels)
+{
+    const auto cell=SiDiamond();
+    const Lattice_3D g(cell, ivec3_t(1,1,1));
+    const auto mol=Mol(BasisSetData::SIPP, *g.GetStructure());
+    BasisSet::Lattice::GPWParams c{.densityEcut=20.0};
+    c.tol.xcRungFeed=BasisSet::Gaussian::XCRungFeed::RungMultiple;
+    ASSERT_TRUE(BasisSet::Lattice::MakeRasterLadder(g, mol, c)->DensityRungShape().HasRung()) << "the case must carry a completion rung";
+    ExpectSameLadder(g, mol, c, "Si Γ Ecut 20, rung C");
+}
+
+//! THE PREDICTOR (PlaneWave::PredictFFTGrid, lane B 2026-12-01): an evaluator's FFT divisions without its {G}, equal to the built
+//! evaluator's to the integer over oblique, cubic, strained-with-a-sizing-box and elongated cells, cutoffs from a near-empty sphere to
+//! a big one, and rasters from the ball's own to a raised Nyquist radius.  A disagreement would size a resource refusal wrongly (and
+//! the ladder would throw on it at build).
+TEST(RasterLadder, ThePredictedFFTGridIsTheBuiltOneOverCellsCutoffsAndRasters)
+{
+    UnitCell sized=SiDiamond();
+    sized.SetSizingCell(1.03*sized.GetCellMatrix());
+    const rmat3d_t F(1.020, 0.006, -0.004,  0.006, 0.990, 0.008,  -0.004, 0.008, 1.012);
+    UnitCell strained(F*SiDiamond().GetCellMatrix());
+    strained.SetSizingCell(sized.SizingGeometry().GetCellMatrix());
+    UnitCell rod(rmat3d_t(5.1,0,0, 0,7.3,0, 1.2,0.4,23.0));   // triclinic and elongated: the axes' extents differ
+    const std::vector<std::pair<std::string,UnitCell>> cells={{"Si FCC", SiDiamond()}, {"MnO FCC", MnORocksalt()}, {"O2 box", O2Box()},
+                                                              {"Si sized", sized}, {"Si strained", strained}, {"triclinic rod", rod}};
+    for (const auto& [name, cell] : cells)
+    {
+        const ReciprocalLattice recip(cell.MakeReciprocal());
+        for (double ecut : {0.3, 1.0, 2.7, 7.5, 20.0, 41.3, 90.0})
+            for (double G : {0.0, 3.3, 9.7})
+            {
+                const BasisSet::PlaneWave::PW_Evaluator built(recip, rvec3_t(0,0,0), ecut, BasisSet::PlaneWave::NyquistRaster{G});
+                const ivec3_t b=built.FFTGrid();
+                const ivec3_t q=BasisSet::PlaneWave::PredictFFTGrid(recip, ecut, BasisSet::PlaneWave::NyquistRaster{G});
+                EXPECT_TRUE(b.x==q.x && b.y==q.y && b.z==q.z) << name << " Ecut " << ecut << " G_N " << G << ": built " << b.x << "x" << b.y
+                                                             << "x" << b.z << ", predicted " << q.x << "x" << q.y << "x" << q.z;
+            }
+    }
 }
 
 //! densityEcut 0 is the 1E-only tier: no grid, and asking for a ladder is a broken invariant (a throw, not a silent empty).

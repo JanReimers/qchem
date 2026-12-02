@@ -4412,3 +4412,38 @@ asserts the rows.  k111 LiCoO₂ reproduces the contamination too but spent >6 h
 settled reading (C 2.05e-2) demands x ≈ 14.2, not 9-13: the 9-13 came from round 1's C, read at cf 4 while the ball was still over, and a
 small ball UNDER-reads the raster error.  Expected saving ~25% of the raster points, not 2x; measured by lane H's LiCoO₂ gradient point
 (the OpenWork 3A row "bank the saving").
+
+### ✅ 2026-12-02 — A density raster too big for the machine is OOM-killed, not REFUSED ON RESOURCES (lane B, lane-b-rasterrefuse)
+
+| **A density raster too big for the machine is OOM-killed, not REFUSED ON RESOURCES** (lane S 2026-12-01, found by a deck error; owner unassigned) | Si diamond PBE with the ALL-ELECTRON `DZVP` basis (αmax 17,269) under `gth-pbe-valence`: BasisCoverage admits it, the Hartree density fit sizes its Uniform raster to 625³ = 244M points (dr 0.0116 bohr), and the run swaps to 20-25 GB and is OOM-killed inside memsafe -H 2G (two runs, `~/Code/qchem6-runs/Si/lane-s-gradimages/dzvp_allelectron/`).  The XC tables policy checks its own RAM; the raster sizing does not.  CLAUDE.md's three outcomes: REFUSE ON RESOURCES when it cannot finish on this machine | (a) the raster's predicted bytes (points × the fields held) join the resource check at setup, REFUSED ON RESOURCES with the count; (b) a WARN when a GTH PP is paired with a basis whose core exponents the PP removed (a model choice: warn, not refuse; pin 31) · `Calculation/Imp/SolidSetup.C` |
+
+VERDICT: two policies and one library fix.
+- **RunRasterMemory** (Resource / Warn): the run's own rasters are admitted on the SAME calibrated model the audit references use
+  (`AuditFootprint`), judged twice.  (1) In `BuildPoint`, before the raster ladder is built, on the ladder's PREDICTED sizes with no blocks
+  yet: a lower bound (every term of the estimate is >= 0), so it only refuses.  (2) Before the Hamiltonian, on the built ladder and the
+  run's blocks: refuse or warn.  `Prepare` answers a refusal with a `BuildRefusal`; a geometry run's `AtGeometry` throws it.  The row
+  carries every level's divisions and cutoff, alpha_max, and (on an auto ball) the species whose steepest exponent sets the floor; the
+  escape names it.
+- **PPBasisCoreMismatch** (Warn, pin 31): per PP species that removes a core (Z > q), alpha_max x r_loc^2 off the basis file and the GTH
+  table, judged against the named calibration `kPPCoreExponentRatio` = 50 (record at its declaration: matched valence files read at
+  most 10.1, all-electron files under a core-removing PP at least 285, Si DZVP 3.3e3).  SolidSetup (once per setup) and MoleculeSetup,
+  where it replaces `ValenceBasisUnderPP` (a list of registered all-electron names).
+- **The ladder's sizes without its G spheres** (the library fix the policy needed).  Admitting after the ladder build could not prevent
+  the spike: on Si DZVP under a PP the ladder ALONE was 33 s and 8.7 GB, because every level's `PW_Grid_Evaluator` enumerated its G
+  sphere just to learn `FFTGrid()`, and `SizeReference` built a second ladder to size each audit reference ("sizing must not cost what
+  it is guarding" was false for every pilot preflight).  `PlaneWave::PredictFFTGrid` finds the sphere's extreme index exactly, by
+  `BuildGs`' own predicate (a per-axis 2-D convex integer search, no list).  `GpwRasterLadder` plans its levels by size first
+  (`PlanLevels`), builds from the plan and THROWS if a built level disagrees, and `PredictSizes` returns the plan.  The XC rung feed is
+  decided on the predicted rung shape, so the ladder is built once, not built and rebuilt under C.  The Si DZVP refusal now takes 6 ms
+  and 40 MB.
+
+Gates: UTCalculation `AuditFootprint.AnAllElectronBasisUnderAPPIsRefusedBeforeItsRasterLadderIsBuilt` (Si DZVP under GTH, a mocked 8 GB
+room: BuildRefusal `RunRasterMemory`, < 5 s, level 0 > 400 per axis, alpha_max(Si) > 1e4, PPBasisCoreMismatch warns on Si),
+`AMatchedValenceBasisHasNoCoreMismatchAndItsRastersFit` (SIPP_SR: neither row); `PPBasisCorePolicy.*` (the statistic, the measured gap,
+no measure when Z <= q).  UTLattice_BS `RasterLadder.*`: the predicted sizes equal every built ladder's (Γ / k222, a wide exponent range,
+HartreeOnly, progression 3, mgridEcuts, rung on a multiple), and `ThePredictedFFTGridIsTheBuiltOneOverCellsCutoffsAndRasters` (6 cells
+including a sized and a strained one and a triclinic rod, 7 cutoffs, 3 rasters).  The audit door gates now run in a MOCKED room
+(`RunOptions.solid.memorySources`, not a deck key) placed between the run's estimate and its references': the shared calibration knob
+they used (eta 1e9) now refuses the run itself.
+
+Remainder: the restart and view doors (OpenWork row "carry a RunRasterMemory refusal as an EXCEPTION").

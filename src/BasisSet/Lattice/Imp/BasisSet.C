@@ -212,6 +212,12 @@ std::shared_ptr<const Gaussian::GpwRasterLadder> MakeRasterLadder(const ::qchem:
     return Gaussian::MakeRasterLadder(lat.GetUnitCell(), *mol, LadderInputs(p), ppSharpness);
 }
 
+Gaussian::RasterLadderSizes PredictRasterLadderSizes(const ::qchem::Lattice_3D& lat, std::shared_ptr<const BasisSet::Real_BS> mol, const GPWParams& p)
+{
+    if (!mol) throw std::invalid_argument("PredictRasterLadderSizes: no molecular basis");
+    return Gaussian::PredictRasterLadderSizes(lat.GetUnitCell(), *mol, LadderInputs(p));
+}
+
 void EmitGpwGrids(const Gaussian::GpwRasterLadder& ladder, const BasisSet::Real_BS& mol, const CrystalImposition& imp, const UnitCell& cell)
 {
     if (report::Depth()==0) return;
