@@ -18,6 +18,7 @@ add_executable(UTHamiltonian ../../Common/tests/gtestmain.C
    Mixed.C              # the linear mixer term: 1*T+0*T' = T bit for bit, a*T+(1-a)*T = T (V-HAM-COMPOSE step 3, 2026-11-26)
    XCQuadratureHandIn.C # the handed-in XC quadrature: accepted at its own geometry/recipe/ops, a throw elsewhere (hub option B stage 1, 2026-11-30)
    RangeAudit.C         # the quotient range audit's term body on a toy near-singular block (2026-11-26)
+   Dispersion.C         # D3 in the code's conventions (FD of E), its radius converged to eps (OpenWork §2 D3 row, lane A 2026-12-02)
 )
 
 target_compile_definitions(UTHamiltonian PRIVATE ${CXX_COMMON_COMPILE_DEFINITIONS})

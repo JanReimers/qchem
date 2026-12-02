@@ -177,6 +177,9 @@ struct SolidSetup : Setup
     //! \brief THE RUN'S POLICY, resolved ONCE from \c opts.solid.policy (D-MUTABLE-STATICS-RUNPOLICY group A): every decision the setup and
     //! its facade make from a CP2K deviation reads THIS (there is no process-wide policy), so a run states the policy it holds.
     RunPolicy policy;
+    //! \brief THE DISPERSION TERM (policy \c Dispersion, qchem.DispersionPolicy): the model and its D3 parameters, resolved once at the
+    //! reference geometry; model None when the run adds none.  No lattice: each Hamiltonian build fills its own point's cell.
+    Hamiltonian::DispersionTerm dispersion;
     //! \brief THE FIRST ITERATE'S LOWER BOUND (policy \c FirstIterateFloor): the sum of the cell's free pseudo-atom energies (the seed
     //! library's neutral entries at the run's q) less \c opts.solid.firstIterateMargin per atom; EMPTY energy when a species has no
     //! library energy (its \c basis says which).  The iterator refuses a first iterate below it as a collapse.

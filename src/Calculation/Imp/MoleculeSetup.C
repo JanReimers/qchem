@@ -65,6 +65,8 @@ RunOptions MoleculeOptions(const RunOptions& asked)
     const RunOptions def;
     auto refuse=[](const std::string& what, const std::string& why)
     { policy::Refuse("ForeignOption", what+" stated for a MOLECULE", why); };
+    if (asked.dispersion!=def.dispersion)
+        refuse("dispersion "+Hamiltonian::Name(asked.dispersion), "the D3 term is wired into the SOLID Hamiltonian only so far (OpenWork §2 D3 row) -- drop it");
     if (!(asked.atom==def.atom))   refuse("the `atom` block", "it holds the radial atom's options (its exponent pool, its pseudo-atom) -- drop it");
     if (!(asked.solid==def.solid))
         refuse("the `solid` block", "it holds periodic-only options a molecule cannot run -- drop it");

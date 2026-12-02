@@ -50,6 +50,16 @@ import qchem.Structure.MeshFactory;   // MakeMeshMaker (the GPW block demands it
 namespace qchem
 {
 namespace {
+// The dispersion term of ONE geometry point: the setup's model and parameters (policy Dispersion), at this point's own cell -- so a
+// SolidSession point that moved the atoms or the cell sums D3 over the geometry it is at, not the reference's.
+Hamiltonian::DispersionTerm PointDispersion(const SolidSetup& S, const Lattice_3D& lat)
+{
+    Hamiltonian::DispersionTerm t=S.dispersion;
+    if (t.model!=Hamiltonian::Dispersion::None) t.lattice=lat.GetUnitCell().GetCellMatrix();
+    return t;
+}
+} //anon
+namespace {
 //! The occupation rule a stage's \a params state, as the iterator converts it: what the response's reference reads (lastOccupation).
 qchem::OccupationConfig OccupationOf(const SCFParams& params)
 {
@@ -966,7 +976,7 @@ void SolidCalculation::BuildRun(std::unique_ptr<qchem::ChargeDensity::cChargeDen
         itsImp->ham.reset(qchem::Hamiltonian::Factory(
             polarized ? qchem::SpinGroup::Polarized : qchem::SpinGroup::UnPolarized,
             itsImp->st, itsImp->bs.get(), itsImp->coulombFit, double(itsImp->setup->opts.Nelec), *itsImp->setup->pp, xc, *itsImp->meshMaker, *itsImp->symmetry, route, hubbard,
-            xcKind, a1, {.xcQuadrature=itsImp->xcQuadrature}));
+            xcKind, a1, {.xcQuadrature=itsImp->xcQuadrature}, PointDispersion(S, *itsImp->lat)));
         {
             qchem::report::Scope here("xcTables");   // what this run's δ fit has paid so far, its store's builds (hub option B stage 3 (2))
             qchem::report::Set("phiBuilds",   itsImp->phiStore ? itsImp->phiStore->PhiBuilds()   : 0);
@@ -3296,7 +3306,7 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const BasisS
                                                  routeRef,
                                                  itsImp->hubbard,
                                                  qchem::Hamiltonian::ModelToXC(*opts.model), PeriodicA1Set(opts, *stRef),
-                                                 {.xcQuadrature = ptsRef.quadrature}));
+                                                 {.xcQuadrature = ptsRef.quadrature}, PointDispersion(S, latRef)));
     }
     auto cdRun=RestoreDensity(st, *itsImp->bs, g, itsImp->setup->densityMaker);
     auto cdRef=RestoreDensity(st, *bsRef, g, itsImp->setup->densityMaker);
