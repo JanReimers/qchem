@@ -700,13 +700,6 @@ template <class T> void tCompositeWF<T>::FillReservoirAtSharedMu(OccupationPolic
 //
 using namespace tabulate;
 
-// The locale tabulate measures a cell's display width in (wcswidth, under std::locale(this)), STATED so the console does not depend on
-// the user's environment.  Unstated it is "" -- the process environment's -- and under LANG=C the Greek / arrow headers below measured one
-// width when the columns were sized and another when they were printed: the centre-padding underflowed and the table printed spaces
-// without end (SCFTrace.MolecularConsoleIsTheGoldenTrace ran away to 6 GB under LC_ALL=C; lane G 2026-12-01).  C.UTF-8 is built into
-// glibc (>= 2.35), so it exists on any box we run on.
-static constexpr const char* kTableLocale="C.UTF-8";
-
 template <class T> void tCompositeWF<T>::DisplayEigen() const
 {
     if (itsSpinGroup==SpinGroup::Polarized) DisplayEigenPolarized();
@@ -716,7 +709,7 @@ template <class T> void tCompositeWF<T>::DisplayEigen() const
 template <class T> void tCompositeWF<T>::DisplayEigenPolarized() const
 {
     Table eigen_table;
-    eigen_table.format().multi_byte_characters(true).locale(kTableLocale);
+    eigen_table.format().multi_byte_characters(true).locale(kConsoleWidthLocale);   // qchem.Strings: display width, under a stated locale
     eigen_table.add_row({"Occ/Degen ↑","ϵ↑ (au)","n,Symmetry","Occ/Degen ↓","ϵ↓ (au)","ϵ↑-ϵ↓ (au)"});
     // The ROWS are built by a pure function (EigenRows.C, D10) so every past table bug is a unit test; this only draws.
     for (const auto& r : PolarizedEigenRows(this->GetEnergyLevels(), this->GetEnergyLevels(Spin::Up), this->GetEnergyLevels(Spin::Down)))
@@ -745,7 +738,7 @@ template <class T> void tCompositeWF<T>::DisplayEigenPolarized() const
 template <class T> void tCompositeWF<T>::DisplayEigenUnPolarized() const
 {
     Table eigen_table;
-    eigen_table.format().multi_byte_characters(true).locale(kTableLocale);
+    eigen_table.format().multi_byte_characters(true).locale(kConsoleWidthLocale);   // qchem.Strings: display width, under a stated locale
     eigen_table.add_row({"Occ/Degen","ϵ (au)","Symmetry"});
     for (const auto& r : UnpolarizedEigenRows(this->GetEnergyLevels()))
     {

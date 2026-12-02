@@ -10,6 +10,7 @@ module;
 
 module qchem.Reporting;
 import std.compat;
+import qchem.Strings;   // kConsoleWidthLocale: the tables measure display width under a stated locale
 import qchem.Json;   // nlohmann::json, from its ONE owner (Common/Json.C)
 
 using namespace tabulate;
@@ -260,6 +261,7 @@ void renderKeyValue(const std::vector<std::pair<std::string, const json*>>& rows
     for (const auto& [k, v] : rows)
         t.add_row(Table::Row_t{ k, fmtScalar(k, *v, /*withUnit*/ true) });
     t.format().hide_border();                       // key/value reads better without a grid
+    t.format().multi_byte_characters(true).locale(kConsoleWidthLocale);   // DISPLAY width: a UTF-8 key (ΔE/E) is one column a character
     std::istringstream in(t.str());
     for (std::string line; std::getline(in, line); ) os << pad(indent) << line << "\n";
 }
@@ -274,6 +276,7 @@ void renderTable(const json& arr, std::ostream& os, int indent)
             if (std::find(cols.begin(), cols.end(), it.key()) == cols.end()) cols.push_back(it.key());
 
     Table t;
+    t.format().multi_byte_characters(true).locale(kConsoleWidthLocale);   // DISPLAY width: a UTF-8 key (Δρ) is one column a character
     Table::Row_t header;
     for (const auto& c : cols)
     {
