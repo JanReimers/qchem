@@ -178,11 +178,11 @@ It deliberately does NOT refuse "imposeSymmetry + a response": whether an impose
 | the retired-variable table (name → deck key) | `src/Common/Imp/Environment.C` `RetiredEnvironmentSet`; the settings reference page `src/Common/Settings.dox` (Doxygen) |
 | what each old knob became | `Records/EnvKnobInventory.md` §6–§11 (esp. §10.2 mapping table, §11 the campaigns) |
 | supercell structures | `materials.json` (`Si_diamond_2x1x1|2x2x1|2x2x2`) |
-| the `scripts/` | `vet-decks`, `audit-getenv`, `audit-settings-doc`, `log2deck.py`, `retake5a`, `rundir` (run-data home) |
+| the `scripts/` | `vet-decks`, `audit-getenv`, `audit-settings-doc`, `retake5a`, `rundir` (run-data home) |
 
 ## 5. The campaign decks (`decks/campaigns/`)
 
-Thirty decks, one per log in `~/Code/qchem6-runs`.  **Two are exact** translations of saved `.cmd` files (`mno_afm2_free_U0_{radEvery,ortho}_chi_20260930.json`).  **The other 28 are DRAFTS** rebuilt by `scripts/log2deck.py` from what each log printed
+Thirty decks, one per log in `~/Code/qchem6-runs`.  **Two are exact** translations of saved `.cmd` files (`mno_afm2_free_U0_{radEvery,ortho}_chi_20260930.json`).  **The other 28 are DRAFTS** rebuilt by `scripts/log2deck.py` (retired 2026-12-02, CleanupHistory3 §LOG2DECK) from what each log printed
 about itself; the deck's `_doc` lists what the banner did not carry and was ASSUMED (the convergence threshold, 1e-6).  All vet.  A draft must be judged by the person who ran the original before its numbers are compared with a banked one.
 
 ## 6. What is NOT in the deck system (yet)

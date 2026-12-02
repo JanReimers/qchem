@@ -796,3 +796,29 @@ three matrix-backed ones admitted, DE1 and HF with SAD admitted).  The cross-bas
 projected-spinor seed.
 
 Original row: | [G9] **D-DHF-SAD-ASSERT** (controller 2026-11-25) | `src/SCFIterator/Imp/SCFIterator.C` ~L217 `assert(!IsRelativistic() && "DHF cannot seed from a matrix-free (SAD) density...")` guards a USER-REACHABLE deck combination (DHF + SAD seed): dead in Release, so it becomes a silent substitution (CLAUDE.md Style, asserts) | refuse at setup with an Outcome: "DHF cannot start from SAD ... -- To fix this, please state seed CoreGuess"; the cross-basis restart row (OpenWork §2) would later give DHF a projected-spinor seed |
+
+## LOG2DECK ✅ (retired 2026-12-02, lane G)
+
+User ruling 2026-12-02, relayed by the controller: *"If you don't need them then yes"*.  The D-ENV-RERUN campaign it served is over:
+its 28 drafts are banked in `decks/campaigns/` (each `_doc` still names the script as their provenance, which is history and stays),
+and the script no longer wrote a deck rundeck accepts (it stated the retired `scf.minDeltaRho`).  Deleted `scripts/log2deck.py`;
+`doc/InputDeck.md` §4/§5 and the OOD V-FACADE-PARITY remainder list say it is retired.  No test referred to it.
+
+Original row: | **log2deck writes a deck rundeck refuses** (lane S, 2026-11-18, found while retiring schema 1) | `scripts/log2deck.py` writes schema 2 now, but its drafts still state `scf.minDeltaRho`, retired earlier for `scf.minDeltaRhoPerElectron` (a different measure, so not a rename), so every draft fails `--check` at `scf` | Decide what an old log's Δρ threshold means per mixer and write that key, or retire the script if the D-ENV-RERUN campaign is over · `scripts/log2deck.py` |
+
+## DEPS-LEFTOVERS ✅ lane G's parts (2026-12-02, lane G)
+
+User ruling 2026-12-02 (same words).  (2) The stale lane-G worktrees: `qchem-lane-g-blz` and `qchem-lane-g-std` held unmerged work,
+uncommitted edits included, so each got an ARCHIVE SNAPSHOT commit and a tag before removal: `archive/lane-g-blaze-owner` (82cbd9e49,
+3 commits not on main) and `archive/lane-g-import-std` (9176b9eb8, 3 commits), local tags in `~/Code/qchem6` (lane G does not push
+qchem).  Their pre-step-3 submodules made `git worktree remove` refuse, so the directories were deleted and `git worktree prune` run;
+the two branches deleted.  ~8.7 GB freed.  `qchem-lane-g` is NOT stale and stays: it is the GUI's build home (qchem-GUI's
+`QCHEM_BUILD` default, `qviz/backends/solid2.py`; rundeck + qchem_py built 2026-12-01).  (3) `scripts/deps-install --prune`: deletes,
+after a y/N question, a prefix source or build that nothing on this box uses -- a commit no git worktree's pin table names (every
+repository under ~/Code), or a C build under a compiler key no build tree compiles with.  Run 2026-12-02: deleted the `clang-21.1.6`
+libxc and libcint builds (52 MB; janr1 checked by ssh, none of its trees used them).  KEPT `src/blaze-7478a70b`: the row called it
+superseded, but `~/Code/qchem1` is on an older main whose pin it is, and its Release tree reads it; the next --prune after qchem1 moves
+to a newer main drops it.  Remainder (1), lanes B and S's `submodules/`, stays in CleanCode.
+
+Original row: | **Leftovers of the per-tree dependencies** (lane G 2026-12-01, closing DEPS-SHARED) | (1) untracked `submodules/` clones, 620 MB each, in `qchem-lane-b` and `qchem-lane-s` (their lanes' trees; the user ruled 2026-12-01 "Yes, delete the old submodules folders"); (2) three stale lane-G worktrees whose branches predate step 3 and still TRACK the gitlinks (`qchem-lane-g` df5da617c, `-blz` 0ed525bb1, `-std` 8bf3dc785; 620 MB each); (3) the prefix keeps superseded pins: `src/blaze-7478a70b` (174 MB, the pre-c90b4a29 blaze) and the `clang-21.1.6` C builds (52 MB, the retired toolchain); nothing prunes a prefix | (1) lanes B and S delete theirs; (2) lane G removes its three worktrees once nothing of theirs is unmerged (each: `git branch --merged main`, else an archive tag); (3) `scripts/deps-install --prune`: drop a source or build whose pin is not in `QCHEM_PINS` (asks first) · lane G |
+
