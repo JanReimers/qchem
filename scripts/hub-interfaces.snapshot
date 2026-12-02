@@ -341,8 +341,9 @@ namespace qchem::ChargeDensity {
     template <class T> class tSpinDensity : public virtual ScalarFunction<double> {
     public:
         tSpinDensity(std::unique_ptr<tDM_CD<T>> up, std::unique_ptr<tDM_CD<T>> down);
-        virtual double operator()(const rvec3_t&) const;
-        virtual rvec3_t Gradient (const rvec3_t&) const;
+        virtual double operator()(const rvec3_t&) const override;
+        virtual rvec_t operator()(const rvec3vec_t&) const override;
+        virtual rvec3_t Gradient (const rvec3_t&) const override;
     private:
         std::unique_ptr<tDM_CD<T>> itsSpinUpCD;
         std::unique_ptr<tDM_CD<T>> itsSpinDownCD;

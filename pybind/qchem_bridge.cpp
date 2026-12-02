@@ -314,16 +314,32 @@ void sample(const std::vector<double>& positions, const qchem::ScalarFunction<do
     for_grid(positions, n, pad, origin, spacing, [&](const rvec3_t& r){ out[idx++] = f(r); });
 }
 //! THE ONE STATED-BOX SAMPLER, for a live crystal and a view alike: n3 points at origin + (i,j,k) * spacing, C-order (the last fastest).
+//! The box goes to the field's BATCH evaluation, op(rvec3vec_t), which a charge or spin density threads over its points
+//! (qchem::InnerThreads(), so the GUI's Threads(openmp=N) applies).  In slabs of whole i-planes of at least kSlabPoints, so
+//! the point list stays bounded on a big box while each call still has enough points to share among the threads.
 void sample_box(const qchem::ScalarFunction<double>* f, const int* n3, const double* origin, const double* spacing, double* out)
 {
+    const size_t plane = size_t(n3[1])*size_t(n3[2]);
+    if (!f)                                                    // a null field is the zero field (an unpolarized run's converged m)
+    {
+        std::fill(out, out + plane*size_t(n3[0]), 0.0);
+        return;
+    }
+    constexpr size_t kSlabPoints = 1u << 16;
+    const int planesPerSlab = int(std::max<size_t>(1, (kSlabPoints + plane - 1)/std::max<size_t>(plane, 1)));
     size_t idx = 0;
-    for (int i = 0; i < n3[0]; ++i)
-        for (int j = 0; j < n3[1]; ++j)
-            for (int k = 0; k < n3[2]; ++k)
-            {
-                const rvec3_t r(origin[0]+spacing[0]*i, origin[1]+spacing[1]*j, origin[2]+spacing[2]*k);
-                out[idx++] = f ? (*f)(r) : 0.0;            // a null field is the zero field (an unpolarized run's converged m)
-            }
+    for (int i0 = 0; i0 < n3[0]; i0 += planesPerSlab)
+    {
+        const int i1 = std::min(n3[0], i0 + planesPerSlab);
+        rvec3vec_t rs(size_t(i1 - i0)*plane);
+        size_t q = 0;
+        for (int i = i0; i < i1; ++i)
+            for (int j = 0; j < n3[1]; ++j)
+                for (int k = 0; k < n3[2]; ++k)
+                    rs[q++] = rvec3_t(origin[0]+spacing[0]*i, origin[1]+spacing[1]*j, origin[2]+spacing[2]*k);
+        const auto v = (*f)(rs);
+        for (size_t p = 0; p < q; ++p) out[idx++] = v[p];
+    }
 }
 
 //! What a molecular request resolves to: the molecule and the facade's options, as qcb_make and qcb_restart both build them.
