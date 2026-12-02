@@ -12,6 +12,7 @@
 #include "forward.H"
 #include <functional>
 #include <memory>
+#include <sstream>
 #include <string>
 #include <variant>
 #include <vector>
@@ -120,4 +121,34 @@ TEST(RunPolicyLeak, AMoleculeAfterACP2KCompatSolidKeepsItsOwnDensityRoute)
     ASSERT_EQ(n1, n0);
     EXPECT_EQ(f1, n1) << "the LEAK: a molecule run after a cp2kCompat solid took that solid's Direct density route (" << n1-f1 << " of "
                       << n1 << " blocks unfactored) -- its route must be its own setup's (D-MUTABLE-STATICS-RUNPOLICY group E)";
+}
+
+// THE DENSITY ROUTE'S HEALTH ON THE CONSOLE (OpenWork "the densityFactor health counters are json-only"): the SCF builds its densities at
+// the run root, where no Section renders, so the factored route's counters reached the json only.  They are a TallyConsole::AtRunEnd tally
+// now: a Becke solid (the route runs only where rho is sampled through the orbital basis) shows them once, at the run's end.
+TEST(RunPolicyLeak, ABeckeSolidShowsItsDensityFactorHealthOnTheConsoleOnce)
+{
+    const std::string run="densityFactor on the console";
+    std::ostringstream os;
+    {
+        report::SetConsole(os, report::Detail::Normal);
+        report::Run r(run);
+        RunOptions o; o.Nelec=8; o.solid.densityEcut=20.0; o.label="densityFactor"; o.accuracy.eps=0.0;
+        SolidXCMesh(o).cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke);   // the facade's xcMesh holds the Becke recipe
+        auto setup=SolidSetup::Resolve(Lattice_3D(UnitCell(*Materials::Get("Si_diamond").cell), ivec3_t(1,1,1)),
+                                       GaussianBasisRecipe{.data=BasisSet::Gaussian::BasisSetData::SIPP_SR}, o);
+        auto calc=SolidCalculation::Prepare(setup).TakeValue();
+        EXPECT_TRUE(calc->Converge()) << "Si Gamma on the Becke mesh converges";   // EXPECT: an early return would leave the console on os
+    }
+    report::ClearConsole();
+    const auto& G=report::GlobalReport();
+    const report::json* last=nullptr;
+    for (auto it=G.begin(); it!=G.end(); ++it) if (it.key().rfind(run+"@",0)==0) last=&it.value();
+    ASSERT_TRUE(last && last->contains("densityFactor")) << "the factored route files its health at the run root";
+    const double densities=(*last)["densityFactor"].value("densities", 0.0);
+    EXPECT_GT(densities, 0.0);
+    const std::string out=os.str();
+    std::size_t n=0;
+    for (std::size_t p=out.find("\ndensityFactor"); p!=std::string::npos; p=out.find("\ndensityFactor", p+1)) ++n;
+    EXPECT_EQ(n, 1u) << "one densityFactor block on the console, at the run's end";
 }

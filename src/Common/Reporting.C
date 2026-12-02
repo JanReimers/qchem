@@ -231,7 +231,14 @@ void Set(const std::string& key, json value);
 //! growing over several events in ONE scope -- an owner-held cache reporting each fill's bytes as it fills (IntegralCacheOwnershipPlan S6:
 //! the callee writes one level in, as it runs, never collected after the fact).  Safe to call from an outer-loop worker thread (a k-block
 //! fill): it takes the same lock as the timing ledger.  A no-op when no run is open.
-void Accumulate(const std::string& object, const std::string& key, double delta);
+//!
+//! How the tally reaches the console (\a console): \c JsonOnly (the default) leaves it to whatever renders the scope it is filed in
+//! (a \c Section renders its whole node); \c AtRunEnd is a run's HEALTH a reader must see wherever it was filed (OpenWork "the
+//! densityFactor health counters are json-only": the SCF files at the run root, which nothing renders).  An accumulated tally has no
+//! close of its own, so its close is the run's: it renders ONCE when the outermost run ends, headed by its path, unless an open
+//! \c Section on that path renders it (as \c RowConsole::OnClose does for a row).
+enum class TallyConsole { JsonOnly, AtRunEnd };
+void Accumulate(const std::string& object, const std::string& key, double delta, TallyConsole console=TallyConsole::JsonOnly);
 
 //! Write a sub-block `value` under `section[key]` and render JUST that sub-block to the console (heading
 //! "section ▸ key").  For a late addendum to an ALREADY-emitted section -- e.g. a grids.stream that
