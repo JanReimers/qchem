@@ -296,6 +296,42 @@ TEST(Minimize, AModelHessianIsUsedWhenTheCostOffersOne)
     EXPECT_LE(R->Steps(), 7u) << "6 on 2026-11-09 (RFO with the exact H is not the Newton step); measured " << R->Steps();
 }
 
+// A CARRIED CURVATURE (lane H item 6, the resumed relax): a run STOPPED part-way, its BFGS curvature AND trust radius handed to a fresh
+// stepper that restarts from where it stopped, continues the uninterrupted run's path -- so the two runs together cost what one would.
+// (The curvature alone does not: the radius re-grows from its initial value, measured 11 steps resumed, as many as a cold resume.)  A curvature of the
+// wrong size is not taken (the cost's model starts it, and Seeded says so).
+TEST(Minimize, ACarriedCurvatureResumesWhereTheStoppedRunLeftOff)
+{
+    const rmat_t A=Coupled6();
+    const rvec_t start=Vec({0.18,-0.12,0.25,1.05,0.43,-0.32});
+    Model whole=Bowl(A, Vec({0,0,0,0,0,0}));
+    BFGS_RFO w(UnitCurvature());
+    auto W=Minimize(whole, w, Tight(), start);
+    ASSERT_TRUE(bool(W)) << W.Error().details;
+    const size_t cut=3;
+    ASSERT_GT(W->Steps(), cut+1);
+    Model first=Bowl(A, Vec({0,0,0,0,0,0}));
+    BFGS_RFO s1(UnitCurvature());
+    auto F=Minimize(first, s1, Tight(cut), start);
+    ASSERT_FALSE(bool(F)) << "capped at " << cut << " steps";
+    // The incumbent it stopped at: the last ACCEPTED evaluation (the history and the model's visited points run in step).
+    const auto& h=F.Error().history;
+    ASSERT_EQ(h.size(), first.visited.size());
+    size_t inc=0; for (size_t k=0;k<h.size();++k) if (h[k].accepted) inc=k;
+    const rvec_t stoppedAt=first.visited[inc];
+    Model second=Bowl(A, Vec({0,0,0,0,0,0}));
+    BFGS_RFO s2(UnitCurvature());
+    s2.Seed(s1.Carried());
+    auto S=Minimize(second, s2, Tight(), stoppedAt);
+    ASSERT_TRUE(bool(S)) << S.Error().details;
+    EXPECT_TRUE(s2.Seeded());
+    BFGS_RFO s3(UnitCurvature());
+    s3.Seed({rmat_t(2, 2, 1.0), 0.1});
+    Model third=Bowl(A, Vec({0,0,0,0,0,0}));
+    ASSERT_TRUE(bool(Minimize(third, s3, Tight(), start)));
+    EXPECT_FALSE(s3.Seeded()) << "a 2 x 2 curvature is not a 6-d cost's";
+}
+
 namespace
 {
 struct TypedFailure { int code=0; std::string details; };

@@ -15,7 +15,7 @@ export import qchem.Optimize.TrustRegion;
 export namespace qchem::Optimize
 {
 
-class BFGS_RFO : public virtual Stepper
+class BFGS_RFO : public virtual Stepper, public virtual CurvatureCarrier
 {
 public:
     struct Options
@@ -31,7 +31,12 @@ public:
     void     Start  (const Cost&, const rvec_t& q, const CostValue& here) override;
     Proposal Propose(const rvec_t& q, const CostValue& here) override;
     Verdict  Tell   (const rvec_t& step, const CostValue& there, double noise) override;
+    CarriedCurvature Carried() const override {return {itsH, itsTrust.Radius()};}
+    void     Seed(CarriedCurvature c) override {itsSeed=std::move(c);}
+    bool     Seeded() const override {return itsSeeded;}
 private:
+    std::optional<CarriedCurvature> itsSeed;      //!< a state handed in for the next Start (Seed)
+    bool                itsSeeded = false;
     Options             itsOpts;
     const Projected*    itsProjected = nullptr;   //!< the cost's step space, if it has one (non-owning: the run's cost outlives the run)
     rmat_t              itsH;

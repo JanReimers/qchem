@@ -253,6 +253,12 @@ public:
     static Outcome<std::unique_ptr<SolidCalculation>, RestartRefusal>
         PrepareRestart(const std::string& path, std::shared_ptr<const SolidSetup> setup, const SCFParams& params = {},
                        Observer onIteration = nullptr);
+    //! \brief \c PrepareRestart for a GEOMETRY CLIENT (pin 31): a resumed relax's point 0.  The setup is made as \c PrepareGeometryPoint makes it
+    //! (the rigorous pilot start, the Becke mesh that follows the atoms), and the saved state's rasters, ball AND Becke rung are adopted onto it,
+    //! so a state a relax point saved resumes EXACTLY (one iteration), on the grids it ran on.  Refusals as \c PrepareRestart's.
+    static Outcome<std::unique_ptr<SolidCalculation>, RestartRefusal>
+        PrepareGeometryRestart(const std::string& path, std::shared_ptr<const SolidSetup> setup, const SCFParams& params = {},
+                               Observer onIteration = nullptr);
     //!@}
 
     //! \brief A SAVED STATE, DRAWN (\c StateView, lane G 2026-11-13): the state at \a path on THIS setup's Bloch basis -- the point
@@ -680,7 +686,7 @@ private:
     //! \c PrepareRestart's body; \a adopt builds the iterator to ADOPT the restored state (\c Adopt) instead of iterating from it.
     static Outcome<std::unique_ptr<SolidCalculation>, RestartRefusal>
         PrepareRestartAs(const std::string& path, std::shared_ptr<const SolidSetup> setup, const SCFParams& params, Observer onIteration,
-                         bool adopt);
+                         bool adopt, bool geometry=false);
     //! \c Adopt's install-and-verify on a \c PrepareRestart-built calculation: \a state's orbitals installed (their orthonormal-frame
     //! coefficients rebuilt on each block's own LASolver), then the eigenpair residual measured once.  Returns the residual (Hartree),
     //! NaN when \a state saved no orbitals (nothing installed), +inf when the run's fill does not reproduce the saved occupations.

@@ -1815,7 +1815,8 @@ namespace
 //! rasters on the starting ball and walks to that ball's fixed point (MnO +U vendored twin, 2026-11-03: saved at cutoffFactor 4,
 //! resumed at 2, 3-4 iterations and 150 uHa off the cold gate).  Any other state (another eps, a stated raster, an older file) leaves
 //! the setup to its own pilot: null.  \a why says what was adopted and why.
-std::shared_ptr<const SolidSetup> SizedBySavedState(const std::shared_ptr<const SolidSetup>& setup, const SavedState& saved, std::string& why)
+std::shared_ptr<const SolidSetup> SizedBySavedState(const std::shared_ptr<const SolidSetup>& setup, const SavedState& saved, std::string& why,
+                                                    bool geometry=false)
 {
     if (setup->rastersResolved) return nullptr;
     const auto& w=saved.fingerprint.warmNum;
@@ -1828,11 +1829,28 @@ std::shared_ptr<const SolidSetup> SizedBySavedState(const std::shared_ptr<const 
     adopted->opts.solid.tolerances.rasterX=*rx; adopted->opts.solid.tolerances.vlocRasterX=*vx; adopted->opts.solid.tolerances.xcRasterX=*xx;
     const bool adoptBall = cf && !(setup->opts.solid.densityEcut>0.0);  // a STATED densityEcut is the user's, never the pilot's
     if (adoptBall) adopted->opts.solid.cutoffFactor=*cf;
+    // A GEOMETRY point's XC mesh is a Becke RUNG its pilot settled (GeometryClientSetup enters at the calibrated rung, the audits may climb):
+    // the state names it ("Becke nR=<n> L=<L>"), and adopting the rasters skips the pilot, so the rung must come with them -- else a resumed
+    // relax would sample on the ENTRY rung, coarser than the point it resumes (and its fingerprint would differ: a warm start, not exact).
+    // A stated recipe is the user's and stays.  (An energy run's Becke restart keeps its old behaviour: this flag is the relax resume's.)
+    std::string rung;
+    if (geometry && setup->xcMesh.cellKind==qcMesh::UnitCellKind::Becke
+        && (setup->opts.xcMesh->cellKind==qcMesh::UnitCellKind::Auto || setup->opts.xcMeshKindOnly))
+        if (auto it=saved.fingerprint.warmStr.find("grids.xcMesh"); it!=saved.fingerprint.warmStr.end())
+        {
+            int nR=0, L=0;
+            if (std::sscanf(it->second.c_str(), "Becke nR=%d L=%d", &nR, &L)==2 && nR>0 && L>0)
+            {
+                adopted->xcMesh=qcMesh::BeckeRungAt(setup->xcMesh, nR, L, setup->opts.solid.beckeLadder);
+                rung=" and its Becke rung (nR "+std::to_string(nR)+", L "+std::to_string(L)+")";
+            }
+        }
     adopted->rastersResolved=true;
     adopted->rasterSource=SolidSetup::RasterSource::SavedState;
     std::ostringstream os;
     os<<"the saved state's rasters x(density, V_long, XC L0)=("<<*rx<<", "<<*vx<<", "<<*xx<<")";
     if (adoptBall) os<<" and its density ball (cutoffFactor "<<*cf<<")";
+    os<<rung;
     os<<": it was sized for this accuracy (eps "<<*eps<<")";
     why=os.str();
     return adopted;
@@ -1868,9 +1886,19 @@ SolidCalculation::PrepareRestart(const std::string& path, std::shared_ptr<const 
 }
 
 Outcome<std::unique_ptr<SolidCalculation>, RestartRefusal>
-SolidCalculation::PrepareRestartAs(const std::string& path, std::shared_ptr<const SolidSetup> setup, const SCFParams& params,
-                                   Observer onIteration, bool adopt)
+SolidCalculation::PrepareGeometryRestart(const std::string& path, std::shared_ptr<const SolidSetup> setup, const SCFParams& params,
+                                         Observer onIteration)
 {
+    return PrepareRestartAs(path, std::move(setup), params, std::move(onIteration), /*adopt*/false, /*geometry*/true);
+}
+
+Outcome<std::unique_ptr<SolidCalculation>, RestartRefusal>
+SolidCalculation::PrepareRestartAs(const std::string& path, std::shared_ptr<const SolidSetup> setup, const SCFParams& params,
+                                   Observer onIteration, bool adopt, bool geometry)
+{
+    // A GEOMETRY CLIENT's restart (a resumed relax, pin 31): the setup as PrepareGeometryPoint makes it (the rigorous pilot start, the Becke
+    // mesh that follows the atoms), then the saved state's grids adopted onto it -- its rung too -- so the point resumes exactly as it ran.
+    if (geometry) setup=GeometryClientSetup(std::move(setup));
     using O=Outcome<std::unique_ptr<SolidCalculation>, RestartRefusal>;
     const SCFAccelerators::Type accel=setup->opts.accelerator;
     const SCFRecipe recipe=setup->opts.recipe;
@@ -1886,10 +1914,11 @@ SolidCalculation::PrepareRestartAs(const std::string& path, std::shared_ptr<cons
     // A STATE SIZED FOR THIS TARGET (C2 step 3): an unresolved setup adopts the saved state's rasters and ball (SizedBySavedState).
     {
         std::string why;
-        if (auto adopted=SizedBySavedState(setup, *saved, why)) { std::cout<<tag<<"adopting "<<why<<std::endl; setup=std::move(adopted); }
+        if (auto adopted=SizedBySavedState(setup, *saved, why, geometry)) { std::cout<<tag<<"adopting "<<why<<std::endl; setup=std::move(adopted); }
     }
     std::unique_ptr<SolidCalculation> c(new SolidCalculation(BuildOnly{}));
     c->itsImp->onIteration=std::move(onIteration);
+    if (geometry) c->itsImp->consumes=BasisSet::Gaussian::ClientConsumes::MatrixElements;   // as PrepareGeometryPoint: its later pilot's target
     // A restored density is at (or next to) the answer: a Ladder starts on its GDM rung (user 2026-10-21, OpenWork
     // §3 "Ladder restart starts on the DIIS+Kerker rung").  For THIS stage only -- reset after Converge below.
     // kT = 0 ONLY: a smeared stage restored from an integer state hands GDM an idempotent D', so GDM would ENGAGE and

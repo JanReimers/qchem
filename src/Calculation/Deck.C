@@ -164,6 +164,11 @@ struct RunSpec
         //! (an imposed run: its kept ops) -- R-3m LiCoO₂: a, c, z_O; \c None steps in all 3N coordinates (P1; refused on an imposed run).
         RelaxGroup            group = RelaxGroup::Detected;
         bool                  writeDeck = true;             //!< write `<revision>.relaxed.json` (the lowest-energy point so far, after every point)
+        //! THE CARRIED CURVATURE (lane H item 6): the BFGS Hessian in the relax's map coordinates, row by row, as the relax WRITES it into its
+        //! `<revision>.relaxed.json` -- so running that deck resumes with what BFGS learned, not the model Hessian.  Empty = the model.  A
+        //! written value, not a user knob: a size that is not the map's is reported and the model used (policy RelaxCurvature).
+        std::vector<std::vector<double>> hessian;
+        double                trustRadius = 0.0;            //!< the BFGS trust radius beside it (0 = the stepper's initial); written with \c hessian
         //!@}
         bool operator==(const PostAction&) const = default;
     };
