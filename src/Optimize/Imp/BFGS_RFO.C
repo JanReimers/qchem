@@ -44,7 +44,9 @@ void BFGS_RFO::Start(const Cost& cost, const rvec_t& q, const CostValue& here)
     const size_t n=q.size();
     itsProjected=dynamic_cast<const Projected*>(&cost);
     itsH=rmat_t(n, n, 0.0);
-    if (const auto* M=dynamic_cast<const ModelHessian*>(&cost))
+    itsSeeded = itsSeed && itsSeed->curvature.rows()==n && itsSeed->curvature.columns()==n;
+    if (itsSeeded) itsH=0.5*(itsSeed->curvature+blazem::trans(itsSeed->curvature));   // a carried curvature (a resumed run): what BFGS learned
+    else if (const auto* M=dynamic_cast<const ModelHessian*>(&cost))
     {
         for (size_t j=0;j<n;++j) { rvec_t e(n, 0.0); e[j]=1.0; const rvec_t c=M->ApplyH0(q, e); for (size_t i=0;i<n;++i) itsH(i,j)=c[i]; }
         itsH=0.5*(itsH+blazem::trans(itsH));
@@ -52,6 +54,7 @@ void BFGS_RFO::Start(const Cost& cost, const rvec_t& q, const CostValue& here)
     else
         for (size_t i=0;i<n;++i) itsH(i,i)=itsOpts.initialCurvature;
     itsTrust.Reset();
+    if (itsSeeded && itsSeed->trustRadius>0.0) itsTrust.ResetTo(itsSeed->trustRadius);   // and the radius it had reached
     itsQ=q; itsG=here.gradient; itsValue=here.value;
 }
 

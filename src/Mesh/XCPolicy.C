@@ -170,6 +170,10 @@ struct BeckeLadderCalibration
 //! 4-10x wrong on a 0.1 bohr curvature).  MnO's four-round climb from (40, 29) spent 14 mesh builds and 14 re-convergence iterations and did not
 //! settle (2026-11-05).  A \a siteAdapted mesh enters one rung below that rule's ladder top, so its audit has a rung to compare with.
 MeshParams BeckeEntryRung(const MeshParams& from, double target, const BeckeLadderCalibration& cal, bool siteAdapted);
+//! \brief THE LADDER'S RUNG named by its (\a nRadial, \a degree) on \a from's recipe: exactly the mesh the entry rung and the climbs build at
+//! that pair (the angular scheme the degree takes, the calibration's rotation).  A restart of a saved geometry point rebuilds the rung its pilot
+//! settled from the two numbers its state recorded (SolidCalculation's geometry restart).
+MeshParams BeckeRungAt(const MeshParams& from, int nRadial, int degree, const BeckeLadderCalibration& cal);
 
 //! \brief The nested ladder's two axes, moved independently: \a mp one rung up in the angular degree, or in the radial count, every other field
 //! kept (each audited against the run at a fixed D, not the egg-box: an atom-centred mesh moves with the atoms, so a rigid translation is blind
@@ -366,6 +370,13 @@ std::optional<MeshParams> BeckeRadialRungAbove(const MeshParams& mp)
             return m;
         }
     return std::nullopt;
+}
+
+MeshParams BeckeRungAt(const MeshParams& from, int nRadial, int degree, const BeckeLadderCalibration& cal)
+{
+    MeshParams m=AtBeckeDegree(from, degree, cal);
+    m.nRadial=nRadial;
+    return m;
 }
 
 MeshParams BeckeEntryRung(const MeshParams& from, double target, const BeckeLadderCalibration& cal, bool siteAdapted)

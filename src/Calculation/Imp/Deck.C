@@ -858,6 +858,7 @@ json PostJson(const PostAction& a)
     case PostAction::Kind::Relax:
         p={{"cell",a.cell},{"positions",a.positions},{"eps",a.eps ? json(*a.eps) : json(nullptr)},{"algorithm",NameOf(a.algorithm,kRelaxAlgorithm)},
            {"maxSteps",a.maxSteps},{"pressure_GPa",a.pressureGPa},{"group",NameOf(a.group,kRelaxGroup)},{"writeDeck",a.writeDeck}};
+        if (!a.hessian.empty()) { p["hessian"]=a.hessian; p["trustRadius"]=a.trustRadius; }   // only when carried: a stated relax writes none
         break;
     }
     return json::object({{PostName(a.kind),p}});
@@ -927,6 +928,10 @@ PostAction PostFromJson(const json& j, const std::string& path)
         if (body.contains("eps") && !body.at("eps").is_null()) { double e=0.0; f.Get("eps",e); a.eps=e; } else f.At("eps");
         f.GetEnum("algorithm",a.algorithm,kRelaxAlgorithm); f.Get("maxSteps",a.maxSteps); f.Get("pressure_GPa",a.pressureGPa);
         f.GetEnum("group",a.group,kRelaxGroup); f.Get("writeDeck",a.writeDeck);
+        f.Get("hessian",a.hessian); f.Get("trustRadius",a.trustRadius);
+        for (const auto& row : a.hessian)
+            if (row.size()!=a.hessian.size()) throw std::runtime_error("deck: relax.hessian at "+path+" is not square ("+std::to_string(a.hessian.size())
+                                                                      +" rows, one of "+std::to_string(row.size())+" columns)");
     }
     else throw std::runtime_error("deck: unknown postSCF action '"+name+"' at "+path+" (legal: estimateHubbardU, hubbardLoop, independentResponse, hubbardLinearResponse, hubbardFiniteDifference, gridAudit, eggBox, xcMeshAudit, displace, gradient, relax)");
     f.Done();
@@ -1285,9 +1290,6 @@ Materials::Material Resolve(RunSpec& spec)
                 if (a.eps && !(*a.eps>0.0)) throw std::runtime_error(who+"eps must be > 0 (the optimizer's thresholds scale with it)");
                 if (!a.eps && !(spec.opts.accuracy.eps>0.0))
                     throw std::runtime_error(who+"the deck's accuracy.eps is 0 (stated grids), so the optimizer has no thresholds -- state relax.eps");
-                if (!spec.state.restartFrom.empty())
-                    throw std::runtime_error(who+"a restarted run keeps the saved run's energy sizing, and a relax needs a geometry client's (pin 31) "
-                                             "-- run the relax cold (the written <revision>.relaxed.json resumes a relax from its structure)");
                 if (a.group==PostAction::RelaxGroup::None && spec.opts.imposeSymmetry)
                     throw std::runtime_error(who+"group none moves atoms off the imposed group -- relax a free run (imposeSymmetry false), or keep group detected");
                 // The session's own refusal (SolidSession throws it), run here so the deck fails before its SCF.
@@ -1839,6 +1841,13 @@ static RelaxResult RunRelax(const RunSpec& spec, const RunSpec::PostAction& a, s
     RelaxResult out;
     const auto S=calc->SizedSetup();
     const Materials::Material mat=[&]{ RunSpec s=spec; return Resolve(s); }();
+    // A RESUMED relax (its deck's state.restartFrom): how its point 0 came back -- an exact resume (the saved point's grids and density, one
+    // Fock build or so) or a warm start, and its SCF iterations (lane H item 6's gate reads both).
+    if (const auto& rs=calc->RestartedFrom())
+    {
+        const auto R0=calc->Result();
+        out.record["resume"]={{"state",rs->path},{"exact",rs->exact},{"warm",rs->warm},{"scfIterations",R0 ? R0->IterationCount() : 0}};
+    }
     // THE SESSION: the converged run is its first point (no second SCF); every later point carries D and samples on its rasters.
     SolidSession session(std::move(calc), stages);
     const PESGeometry ref=session.Reference();
@@ -1865,26 +1874,72 @@ static RelaxResult RunRelax(const RunSpec& spec, const RunSpec::PostAction& a, s
     const std::string base=spec.StructureName();
     const std::string relaxedName= base.size()>8 && base.substr(base.size()-8)=="_relaxed" ? base : base+"_relaxed";
     const std::filesystem::path deckPath=revision.parent_path()/(revision.stem().string()+".relaxed.json");
+    // THE RESUME (lane H item 6): beside the deck, the lowest point's SCF STATE (states/<stem>.relaxed.h5, which the deck's state.restartFrom
+    // names, so its first SCF resumes exactly on the grids it ran on: PrepareGeometryRestart) and the optimizer's CURVATURE (relax.hessian).
+    const std::string stateName=revision.stem().string()+".relaxed";
+    const std::filesystem::path statePath=revision.parent_path()/"states"/(stateName+".h5");
     double bestE=0.0;
-    auto writeBack=[&](const RecordingSurface::Record& r)
+    std::optional<PESGeometry> bestGeometry;
+    GeometryOptimizer* optimizer=nullptr;   // the run's, once built: the deck carries its current curvature
+    auto writeDeck=[&]
     {
-        bestE=*r.energy;
-        if (!a.writeDeck) return;
+        if (!a.writeDeck || !bestGeometry) return;
         RunSpec d=spec;
-        std::ostringstream c; c<<std::setprecision(12)<<"relaxed from "<<base<<" by "<<revision.stem().string()<<": E "<<*r.energy<<" Ha at this geometry";
-        d.inlineStructure=RelaxedEntry(*S->structure, mat.pp, r.geometry, relaxedName, c.str());
+        std::ostringstream c; c<<std::setprecision(12)<<"relaxed from "<<base<<" by "<<revision.stem().string()<<": E "<<bestE<<" Ha at this geometry";
+        d.inlineStructure=RelaxedEntry(*S->structure, mat.pp, *bestGeometry, relaxedName, c.str());
         d.structure.clear();
-        d.state.restartFrom.clear();
+        d.state.restartFrom=stateName;   // a bare name: <the run's outDir>/states/<stem>.relaxed.h5
+        for (auto& p : d.postSCF)
+            if (p.kind==PA::Kind::Relax)
+            {
+                p.hessian.clear(); p.trustRadius=0.0;
+                if (const auto c= optimizer ? optimizer->Carried() : std::nullopt; c && c->curvature.rows()>0)
+                {
+                    const rmat_t& H=c->curvature;
+                    for (size_t i=0;i<H.rows();++i) { std::vector<double> row; for (size_t j=0;j<H.columns();++j) row.push_back(H(i,j)); p.hessian.push_back(row); }
+                    p.trustRadius=c->trustRadius;
+                }
+            }
         std::ofstream os(deckPath, std::ios::trunc);
         os<<ToJson(d).dump(2)<<"\n";
     };
-    RecordingSurface surface(session, writeBack);
+    auto onBest=[&](const RecordingSurface::Record& r)
+    {
+        bestE=*r.energy;
+        bestGeometry=r.geometry;
+        if (!a.writeDeck) return;
+        std::filesystem::create_directories(statePath.parent_path());
+        session.Current()->SaveState(statePath.string());   // the point the surface just converged is the session's current one
+        writeDeck();
+    };
+    RecordingSurface surface(session, onBest);
 
     OptimizerOptions o=OptimizerOptions::FromEps(a.eps.value_or(spec.opts.accuracy.eps));
     o.maxSteps=a.maxSteps;
     o.algorithm= a.algorithm==PA::RelaxAlgorithm::BFGS_RFO ? OptimizerOptions::Algorithm::BFGS_RFO
                : a.algorithm==PA::RelaxAlgorithm::L_BFGS   ? OptimizerOptions::Algorithm::L_BFGS : OptimizerOptions::Algorithm::Auto;
-    auto r=GeometryOptimizer(surface, *map, o).Run();
+    GeometryOptimizer run(surface, *map, o);
+    optimizer=&run;
+    // A CARRIED CURVATURE (a deck the relax wrote): BFGS starts from what it learned, at the trust radius it had reached.  Its size must be the
+    // map's, and the stepper must carry one (BFGS-RFO does, L-BFGS does not): else the model Hessian, said so (policy RelaxCurvature).
+    if (!a.hessian.empty())
+    {
+        rmat_t H(a.hessian.size(), a.hessian.size());
+        for (size_t i=0;i<a.hessian.size();++i) for (size_t j=0;j<a.hessian.size();++j) H(i,j)=a.hessian[i][j];
+        const bool carries=run.Seed({H, a.trustRadius});
+        if (!carries || a.hessian.size()!=map->Dimension())
+            policy::Report("RelaxCurvature", "the carried relax.hessian is NOT used: the model Hessian starts the relax", policy::Verdict::Warn,
+                           !carries ? "the algorithm keeps no curvature matrix (L-BFGS keeps pairs) -- state algorithm bfgsRfo to carry it"
+                                    : "it is "+std::to_string(a.hessian.size())+" x "+std::to_string(a.hessian.size())+" and this relax's map has "
+                                      +std::to_string(map->Dimension())+" coordinates (the deck's group or cell flag changed)");
+    }
+    auto r=run.Run();
+    out.record["curvature"]= run.CurvatureWasSeeded() ? "carried" : "model";
+    if (run.CurvatureWasSeeded())
+        policy::Report("RelaxCurvature", "the relax starts from the carried curvature (relax.hessian)", policy::Verdict::Choose,
+                       "a resumed relax keeps what BFGS learned before it stopped (lane H item 6): the "+std::to_string(map->Dimension())
+                       +"-coordinate Hessian its deck carries, not the model Hessian");
+    writeDeck();   // once more at the end: the deck carries the FINAL curvature (every BFGS update, the last step's too)
     const std::vector<Optimize::Iteration>& hist= r ? r->history : r.Error().history;
 
     // THE HISTORY TABLE: one row per evaluation, the optimizer's numbers beside the point's (lane H item 3; item 5: what each point paid).
@@ -2423,8 +2478,11 @@ static Outcome<std::unique_ptr<SolidCalculation>, SetupRefusal> PrepareOf(const 
         if (!built) return R::Fail(SetupRefusal{built.Error().policy, built.Error().reason});
         return R::Ok(built.TakeValue());
     }
-    // a refusal THROWS -- a deck never silently re-seeds
-    auto P=SolidCalculation::PrepareRestart(r, setup, stages.front().params, std::move(onIteration));
+    // a refusal THROWS -- a deck never silently re-seeds.  A deck that RELAXES restarts as a geometry client (pin 31): a resumed relax's point
+    // 0 on the grids its saved point ran on (PrepareGeometryRestart adopts its rasters, ball and Becke rung).
+    bool relaxes=false; for (const auto& a : spec.postSCF) relaxes = relaxes || a.kind==PostAction::Kind::Relax;
+    auto P= relaxes ? SolidCalculation::PrepareGeometryRestart(r, setup, stages.front().params, std::move(onIteration))
+                    : SolidCalculation::PrepareRestart(r, setup, stages.front().params, std::move(onIteration));
     if (!P) throw std::runtime_error("deck: state.restartFrom "+r+" refused: "+P.Error().details);
     return R::Ok(P.TakeValue());
 }
