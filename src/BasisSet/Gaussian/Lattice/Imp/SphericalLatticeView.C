@@ -374,19 +374,19 @@ public:
                                                  const std::vector<ivec3_t>& N_L,
                                                  const std::vector<double>& ecut_L,
                                                  const LatticeScreener& screener,
-                                                 double relFieldSharp=-1.0) const override
-    { return itsLat->CollocateDensity(Expand(D),phase,A,N_L,ecut_L,screener,relFieldSharp); }
+                                                 double relFieldSharp=-1.0, const StreamFold* fold=nullptr) const override
+    { return itsLat->CollocateDensity(Expand(D),phase,A,N_L,ecut_L,screener,relFieldSharp,fold); }   // the fold is the INNER (Cartesian) basis's
     virtual std::vector<rvec_t> CollocateDensityFolded(const std::vector<std::pair<const chmat_t*, const cellphase_t*>>& terms, const UnitCell& A,
                                                        const std::vector<ivec3_t>& N_L,
                                                        const std::vector<double>& ecut_L,
                                                        const LatticeScreener& screener,
-                                                       double relFieldSharp=-1.0) const override
+                                                       double relFieldSharp=-1.0, const StreamFold* fold=nullptr) const override
     {
         std::vector<chmat_t> expanded; expanded.reserve(terms.size());   // reserved: the pointers below stay valid
         for (const auto& t : terms) expanded.push_back(Expand(*t.first));
         std::vector<std::pair<const chmat_t*, const cellphase_t*>> cart;
         for (size_t b=0;b<terms.size();b++) cart.push_back({&expanded[b], terms[b].second});
-        return itsLat->CollocateDensityFolded(cart,A,N_L,ecut_L,screener,relFieldSharp);
+        return itsLat->CollocateDensityFolded(cart,A,N_L,ecut_L,screener,relFieldSharp,fold);
     }
     virtual chmat_t IntegratePotential(const std::vector<rvec_t>& V_L, const cellphase_t& phase, const UnitCell& A,
                                        const std::vector<ivec3_t>& N_L,
@@ -394,7 +394,7 @@ public:
                                        const LatticeScreener& screener, double absRelCutoff=0.0,
                                        const chmat_t* screenD=nullptr, double fieldSharpness=0.0,
                                        double relFieldSharp=-1.0,
-                                       const std::vector<size_t>* pairLevels=nullptr) const override
+                                       const std::vector<size_t>* pairLevels=nullptr, const StreamFold* fold=nullptr) const override
     {
         chmat_t Dexp; const chmat_t* sd=nullptr;
         if (screenD) { Dexp=Expand(*screenD); sd=&Dexp; }
@@ -402,7 +402,7 @@ public:
         // inner(Cartesian)-pair-indexed -- the two forwards stay a consistent pair by construction.
         // The screener is a stateless RULE, so it token-passes too -- there is nothing basis-shaped in it.
         return CongruenceC(itsLat->IntegratePotential(V_L,phase,A,N_L,ecut_L,screener,absRelCutoff,sd,
-                                                      fieldSharpness,relFieldSharp,pairLevels));
+                                                      fieldSharpness,relFieldSharp,pairLevels,fold));
     }
     //! Through T: Tr(D_sph h_sph) = Tr(D_cart h_cart) with D_cart = T D_sph T^T, and T is geometry-free (a fixed cart->sphere map on
     //! each shell), so the pullback is the inner block's at the expanded density.
@@ -461,10 +461,9 @@ public:
         return lv;
     }
     virtual void EmitLatticeSumReport(const UnitCell& A) const override {itsLat->EmitLatticeSumReport(A);}
-    virtual size_t SetStreamSymmetryOps(const std::vector<Symmetry::Lattice_3D::DirectOp>& ops,
-                                        const UnitCell& A, const rvec3_t& kFrac=rvec3_t(0,0,0)) const override
-    { return itsLat->SetStreamSymmetryOps(ops,A,kFrac); }   // the fold acts on the INNER Cartesian streams
-    virtual size_t StreamFoldOrder() const override {return itsLat->StreamFoldOrder();}
+    virtual std::shared_ptr<const StreamFold> MakeStreamFold(const std::vector<Symmetry::Lattice_3D::DirectOp>& ops,
+                                                             const UnitCell& A, const rvec3_t& kFrac=rvec3_t(0,0,0)) const override
+    { return itsLat->MakeStreamFold(ops,A,kFrac); }   // the fold acts on the INNER Cartesian streams
     //! The transition pair through T: δD_cart = T δD T^T in, h_sph = T^T h_cart T out (T real, so the same
     //! congruence both ways; δD is NOT Hermitian, so no packing).  THROWS if the inner block has no such face.
     virtual std::vector<cvec_t> CollocateTransition(const mat_t<dcmplx>& dD, const cellphase_t& ketPhase, const rvec3_t& q,

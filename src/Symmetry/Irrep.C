@@ -27,7 +27,10 @@ export struct Irrep
     }
     virtual size_t GetDegeneracy() const;       //!< spatial degeneracy times the spin degeneracy
 
-    std::ostream& Write(std::ostream&) const;
+    std::ostream& Write(std::ostream&) const;   //!< the CONSOLE form: an unpolarized block prints a blank where the spin arrow goes (column alignment)
+    //! The REPORT form: the spatial label, plus the spin arrow when there is a spin -- never padded (lane G 2026-12-03: "No Symmetry "
+    //! reached basis.usage with its console blank).  What a reader joins on (basis.usage to basis.functions).
+    std::string   Label() const;
 
     Spin  ms;                                   //!< spin channel (Up/Down/None)
     sym_t sym;                                  //!< spatial symmetry (polymorphic \c Symmetry handle)

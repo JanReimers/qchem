@@ -811,7 +811,7 @@ TEST(ResponsePolarizability, GPW_Si_SpinResolvedAlpha_ShiftsOneChannel)
 //  0.07 Ha-gap sp insulator.  RED today: the cell jumps to a spin-polarized state (n_up 1.59 / n_dn 1.41, measured
 //  2026-10-26).  The readout is the Si-p manifold's integrated spin moment through the +U term's own projectors
 //  (SolidCalculation::MakeHubbardMoments): this fixture's XC mesh is UNIFORM, so there are no Becke basins to integrate over.
-//  NIGHTLY tier (root CMakeLists QCHEM_NIGHTLY): it asserts its KNOWN failure, see the body.
+//  SHORT tier as a known red (root CMakeLists QCHEM_KNOWNRED_SHORT, user ruling 2026-12-03): it asserts its KNOWN failure, see the body.
 //=====================================================================================================
 TEST(ResponsePolarizability, GPW_Si_Γ_Pol_OneSpinAlpha_KeepsZeroMoment_Panel)
 {
@@ -821,10 +821,10 @@ TEST(ResponsePolarizability, GPW_Si_Γ_Pol_OneSpinAlpha_KeepsZeroMoment_Panel)
     std::cout << "[panel #10] Si one-spin alpha 1e-3 Ha: Si-p manifold moment " << m[0] << " e" << std::endl;
     // THE GATE, as stated: Si must keep m = 0 under a 1e-3 Ha one-spin shift (OpenWork §3 "Polarized Γ Si JUMPS").
     const bool gate=std::abs(m[0])<1e-4;
-    // KNOWN RED (root CMakeLists QCHEM_NIGHTLY, user ruling 2026-11-29 "Yes, specific asserts and move to nightly"): the cell JUMPS to the
+    // KNOWN RED (root CMakeLists QCHEM_KNOWNRED_SHORT: user rulings 2026-11-29 "Yes, specific asserts and move to nightly", 2026-12-03 "So I think they should move into the short tier"): the cell JUMPS to the
     // spin-polarized state, moment 0.1906 e.  Measured on main 662b1164 / 7cc66bd3 / 9acca3c3 (panel, 4 threads): 0.190583, identical.  The
     // case asserts the gate still fails BY THAT JUMP, so the fix (m = 0) or a different state is red.
-    EXPECT_FALSE(gate) << "FIXED: Si keeps m = 0 -- take this case off QCHEM_NIGHTLY, restore the plain gate and close the row";
+    EXPECT_FALSE(gate) << "FIXED: Si keeps m = 0 -- take this case off QCHEM_KNOWNRED_SHORT, restore the plain gate and close the row";
     EXPECT_NEAR(m[0], 0.1906, 0.01) << "known: the jump to the polarized state, m 0.19 e";
     std::cout << "[known red] ResponsePolarizability.GPW_Si_Γ_Pol_OneSpinAlpha_KeepsZeroMoment_Panel: Si-p moment " << m[0] << " e" << std::endl;
 }

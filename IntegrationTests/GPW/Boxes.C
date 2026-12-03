@@ -960,14 +960,14 @@ TEST(GPW_Na2Box, Γ_Uni_Shub_Pol_OrderLostThrows)
 // 144 Ry -30.34790 (the old provisional target) is GRID-LIMITED (doc/Records/CP2Kresults.md, Mn-O dimer box16, 2026-11-13).
 // MEASURED with the parabolic line minimum (1c3ec5b81) at the default PCFloor 0.1: A at iteration 16, then a crawl that never
 // leaves it in 60+; at PCFloor 1e-3, A at 16, out at ~60, B at ~100 (SCFRobustnessPlan B6(b) decides the floor on the whole panel).
-// KNOWN RED (root CMakeLists QCHEM_NIGHTLY, user ruling 2026-11-29 "Yes, specific asserts and move to nightly"): the gate below is the
+// KNOWN RED (root CMakeLists QCHEM_KNOWNRED_SHORT: user rulings 2026-11-29 "Yes, specific asserts and move to nightly", 2026-12-03 "So I think they should move into the short tier"; ~31 s, renamed from _Panel_Long): the gate below is the
 // claim as stated, never loosened, and this case asserts that it still FAILS AS KNOWN: GDM stops at its cap of 15 on state A (Mn 5.35),
 // ~7 mHa above B, its density still moving.  Measured on main 662b1164 / 7cc66bd3 / 9acca3c3 (panel, 4 threads), identical in all three:
 // drho/N 1.97e-3, [F,D] 3.44e-3, E -30.341605123, Mn 5.3473.  Re-judged 2026-12-03 (pin 10, lane B): the deck now STATES that measurement's
 // Becke (40, 29) mesh; unstated, selector A ran it on the uniform route (-30.3422209, drho/N 4.46e-3) and the tie-stable pivot (23b57452f;
 // the deck states CholeskyPivoted) then moved the crawl's cap state at roundoff (-30.34188101, 6.63e-4).  On the stated mesh: -30.3416041,
 // Mn 5.347, drho/N 2.04e-3, [F,D] 3.15e-3.  Converged (fixed) or failing any other way (another state, another cap, a throw) is red.
-TEST(GPW_MnOBox, Γ_M6_GDM_Converges_Panel_Long)
+TEST(GPW_MnOBox, Γ_M6_GDM_Converges_Panel)
 {
     qchem::ExpectedCapHits red("OpenWork §3 \"GDM crawls at a near-degenerate frontier\": GDM stops at its cap on state A");
     const auto o=qchem::panel::Run(qchem::panel::LoadDeck("MnO_box16_GDM.json"), 15,
@@ -984,7 +984,7 @@ TEST(GPW_MnOBox, Γ_M6_GDM_Converges_Panel_Long)
     // THE GATE, as stated: state B's Mn moment (state A, the slope GDM crawls on, has 5.35), converged, at state B's energy (CP2K's
     // state; the independent route is in the comment above).
     const bool gate=std::fabs(muMn-4.948)<=0.05 && o.run.converged && o.run.energy && std::fabs(*o.run.energy-(-30.34914696))<=1e-4;
-    EXPECT_FALSE(gate) << "FIXED: GDM reaches state B -- take this case off QCHEM_NIGHTLY, restore the plain gate and close the row";
+    EXPECT_FALSE(gate) << "FIXED: GDM reaches state B -- take this case off QCHEM_KNOWNRED_SHORT, restore the plain gate and close the row";
     // THE KNOWN FAILURE.
     ASSERT_EQ(red.Hits().size(), 1u) << "known: the ONE SCF ends at its cap (" << o.run.summary << ")";
     const qchem::SCFCapHit& h=red.Hits()[0];
@@ -992,7 +992,7 @@ TEST(GPW_MnOBox, Γ_M6_GDM_Converges_Panel_Long)
     EXPECT_NEAR(muMn, 5.347, 0.03)                 << "known: stopped on state A (Mn 5.35), not B (4.948)";
     EXPECT_NEAR(h.energy, -30.341605, 5e-4)        << "known: state A's slope, ~7.5 mHa above B";
     EXPECT_NEAR(h.dRhoPerElectron, 1.97e-3, 1e-3)  << "known: the density still moving, ~2000x its gate 1e-6";
-    std::cout << "[known red] GPW_MnOBox.Γ_M6_GDM_Converges_Panel_Long: cap " << h.nMaxIter << ", Mn " << muMn << ", E "
+    std::cout << "[known red] GPW_MnOBox.Γ_M6_GDM_Converges_Panel: cap " << h.nMaxIter << ", Mn " << muMn << ", E "
               << std::setprecision(10) << h.energy << std::setprecision(3) << ", drho/N " << h.dRhoPerElectron << ", [F,D] " << h.fd << std::endl;
 }
 
@@ -1042,13 +1042,13 @@ TEST(GPW_Na2Box, Γ_Pol_Null_Linear_SpinSeed_Converges_Panel)
     auto r=calc->Result();
     // THE GATE, as stated: the polarized run converges, and a zeta = 0 singlet's polarized fixed point is its unpolarized one.
     const bool gate=bool(r) && std::fabs(r->Energy()-Eunpol)<=1e-6;
-    // KNOWN RED (root CMakeLists QCHEM_NIGHTLY, user ruling 2026-11-29 "Yes, specific asserts and move to nightly"): the polarized run
+    // KNOWN RED (root CMakeLists QCHEM_KNOWNRED_SHORT: user rulings 2026-11-29 "Yes, specific asserts and move to nightly", 2026-12-03 "So I think they should move into the short tier"): the polarized run
     // ends at its cap of 38 in a period-2 cycle -- the staggered moment flips sign every iteration (+-0.035) -- with drho/N parked at
     // ~2.4e-3 and the energy 3 uHa above the unpolarized twin's.  Measured on main 662b1164 / 7cc66bd3 / 9acca3c3 (panel, 4 threads),
     // identical: drho/N 2.44e-3, E -0.3299810832 vs the twin's -0.3299841177.  Re-judged 2026-12-03 (pin 10, lane B): unchanged
     // on its stated mesh (3.03453e-6, drho/N 2.44e-3, bit-identical to 3930cbcad); the 1.47e-4 the nightly saw was the cross-grid read above.
     // Converged, or failing any other way, is red.
-    EXPECT_FALSE(gate) << "FIXED: the AFM-seeded singlet converges to the twin -- take this case off QCHEM_NIGHTLY, restore the plain gate and close the row";
+    EXPECT_FALSE(gate) << "FIXED: the AFM-seeded singlet converges to the twin -- take this case off QCHEM_KNOWNRED_SHORT, restore the plain gate and close the row";
     ASSERT_EQ(red.Hits().size(), 1u) << "known: the polarized SCF ends at its cap (" << Why(r) << ")";
     const qchem::SCFCapHit& h=red.Hits()[0];
     EXPECT_EQ(h.nMaxIter, 38u)                     << "known: the cap, 38 (1.25x the twin's 30)";

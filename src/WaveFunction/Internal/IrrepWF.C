@@ -10,6 +10,7 @@ export import qchem.Hamiltonian;
 export import qchem.ChargeDensity;
 import qchem.ChargeDensity.Factory;   // DensityMaker (handed to the orbitals)
 export import qchem.Symmetry.Irrep;
+export import qchem.BasisSet.FunctionLabels;   // FunctionLabels_IBS (MakeFunctionLabels' cross-cast)
 export import qchem.ElectronConfiguration.OccupationPolicy;  // the fills consult the iterator's policy (V1.11 inc 3)
 
 export namespace qchem::WaveFunction
@@ -68,6 +69,13 @@ public:
     //! Occupation-weighted Mulliken gross population per basis function (the basis-usage heat map, doc/GPWPlan1
     //! §1): delegate to the orbitals (which own D) with THIS irrep's AO overlap.  Sum = the irrep's electrons.
     rvec_t      GetBasisPopulations() const {return itsOrbitals->GetBasisPopulations(itsBasisSet->Overlap());}
+    //! My block's function labels, when it names them (an abstract-to-abstract cross-cast to the opt-in face); none otherwise.
+    std::optional<std::vector<BasisSet::FunctionLabel>> MakeFunctionLabels() const
+    {
+        if (const auto* f=dynamic_cast<const BasisSet::FunctionLabels_IBS*>(itsBasisSet))
+            if (auto labels=f->MakeFunctionLabels(); !labels.empty()) return labels;   // empty: the block cannot name them after all
+        return std::nullopt;
+    }
 
  private:
     tIrrepWF(const tIrrepWF&);

@@ -345,7 +345,7 @@ bool AtomCalculation::RunStage(const SCFParams& params)
     // (No end-of-run cache snapshot since S6: each owner-held table reported its own bytes under `cache` where it was filled.)
     RebuildSampling();
     ReportResult(Tag(), ok, itsIterations, itsDensity->GetTotalCharge(), itsScf->GetEnergy(), LastRow(), 0.0, pilotIterations);
-    ReportBasisUsage();   // basis.usage + its history, from this SCF's rows (CleanCode D-EMITAT-LOOP)
+    ReportBasisUsage(itsScf->MakeBasisLabels());   // basis.usage + its history (CleanCode D-EMITAT-LOOP) + the functions' labels (D-USAGE-LABELS)
     return true;
 }
 

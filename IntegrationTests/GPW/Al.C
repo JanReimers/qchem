@@ -7,8 +7,9 @@
 //
 //   GPW_Al.Γ_Imp_Converges
 //   GPW_Al.Γ_Imp_Anneal_Anchor
-//   GPW_Al.k222_Smear_GlobalMu_Anchor
-//   GPW_Al.k222_Imp_Smear_GlobalMu_eqFree
+//   GPW_Al.k222_Smear_GlobalMu_Anchor_Long
+//   GPW_Al.k222_Imp_Smear_GlobalMu_eqFree_Long
+//   GPW_Al.k222_Uni_Imp_Smear_GlobalMu_eqFree   (its short twin)
 
 #include "gtest/gtest.h"
 #include <memory>
@@ -183,7 +184,7 @@ TEST(GPW_Al, Γ_Imp_Anneal_Anchor_Panel)   // PANEL case 12 (regime 3, metal kT 
 // e⁻ at every k and lands non-converged garbage A≈-0.46, vs the global μ's converged -2.117 -- the charge
 // MUST redistribute between k-points); (c) k-sampling lowers the energy vs Γ-only (-1.92 → -2.12, real
 // dispersion).  Reduces EXACTLY to the per-block Fermi at a single k (verified: global≡per-block to 1e-12 at Γ).
-TEST(GPW_Al, k222_Smear_GlobalMu_Anchor)
+TEST(GPW_Al, k222_Smear_GlobalMu_Anchor_Long)
 {
     const Material al=qchem::Materials::Get("Al_fcc");        // Al (Zion=3): 3s^2 3p^1
     const Lattice_3D lat=LatticeOf(al, ivec3_t(2,2,2));       // 8-point Γ-centred Bloch mesh (weights sum to 1)
@@ -213,9 +214,9 @@ TEST(GPW_Al, k222_Smear_GlobalMu_Anchor)
 // cubic point group, and the density is STAR-AVERAGED consistently: the G-space Hartree via the reciprocal ops
 // the basis exposes (GetReciprocalPointOps, ctor-injected into the composite density), and the real-space XC
 // raster via the DIRECT ops (cFIT_SF_ABS::SymmetrizeRaster, ctor-injected into the Vxc fit basis -- so XC stays
-// on the non-negative ρ_DM raster).  So the reduced run reproduces the full-mesh GPW_Al.k222_Smear_GlobalMu_Anchor free energy
+// on the non-negative ρ_DM raster).  So the reduced run reproduces the full-mesh GPW_Al.k222_Smear_GlobalMu_Anchor_Long free energy
 // to grid/SCF tolerance (measured ~6e-8) with fewer k-points -- the IBZ payoff, done exactly (doc/GPWPlan1 item 3).
-TEST(GPW_Al, k222_Imp_Smear_GlobalMu_eqFree)
+TEST(GPW_Al, k222_Imp_Smear_GlobalMu_eqFree_Long)
 {
     const Material al=qchem::Materials::Get("Al_fcc");
     const Lattice_3D lat=LatticeOf(al, ivec3_t(2,2,2));
@@ -242,5 +243,37 @@ TEST(GPW_Al, k222_Imp_Smear_GlobalMu_eqFree)
     //   route is converged: refining its cutoff 4x moves ||drho||_1 by 1 part in 6000.
     // Previous anchor, on the Becke route: -2.1174805.
     EXPECT_NEAR(R->Energy(), -2.1169707, 1e-4)           // == the full 8-k-point mesh: IBZ symmetrization is EXACT
-        << "IBZ-reduced must reproduce the full-mesh free energy (GPW_Al.k222_Smear_GlobalMu_Anchor prints the same value)";
+        << "IBZ-reduced must reproduce the full-mesh free energy (GPW_Al.k222_Smear_GlobalMu_Anchor_Long prints the same value)";
+}
+
+// THE SHORT TWIN of k222_Imp_Smear_GlobalMu_eqFree_Long (user ruling 2026-12-03, controller: the two Al k222 smear gates moved to the long
+// tier, over the 60 s budget, "with one condition: That the distinction actually matters in practice" -- the short tier runs on every
+// landing).  The SAME claim at the SAME k mesh -- the 2x2x2 mesh folded to its irreducible wedge, one smeared μ across it, reproduces the
+// full mesh -- because k222 is the smallest mesh that exercises it (at Γ alone there is nothing to fold, and the global μ IS the
+// per-block one).  What makes it cheap is the GRID: both arms on ONE stated uniform raster, no pilot (eps 0).  And the claim is stated
+// DIRECTLY, imposed against free on that one grid, not against a pinned anchor -- so the gate is TIGHTER than the long gate's 1e-4: the
+// fold is exact, both arms converge the density to 1e-5 (AlGates), and their energies agree to second order in that.
+TEST(GPW_Al, k222_Uni_Imp_Smear_GlobalMu_eqFree)
+{
+    const Material al=qchem::Materials::Get("Al_fcc");
+    const Lattice_3D lat=LatticeOf(al, ivec3_t(2,2,2));
+    auto arm=[&](bool imposed) -> double
+    {
+        RunOptions o=AlOptions(al, imposed ? "Al FCC 2x2x2 IBZ (stated grid)" : "Al FCC 2x2x2 full mesh (stated grid)");
+        o.imposeSymmetry=imposed;
+        o.solid.densityEcut=20.0; o.accuracy.eps=0.0;                     // ONE stated raster, no pilot: the claim is the fold, not the grid
+        SolidXCMesh(o).cellKind=qcMesh::UnitCellKind::Uniform;            // ... and one XC grid for both arms
+        SCFParams par=AlGates(); par.SmearingkT=0.01;
+        o.scf=par;
+        auto calc=qchem::SolidCalculation::Prepare(SolidSetup::Resolve(lat, MakeBasisLowQ(*al.cell, BasisSetData::VALENCE_LOWQ_SR), o)).TakeValue();
+        (void)calc->Converge();
+        auto R=calc->Result();
+        EXPECT_TRUE(R) << o.label << ": " << Why(R);
+        if (!R) return 0.0;
+        EXPECT_NEAR(R->TotalCharge(), 3.0, 1e-6) << o.label << ": the BZ-weighted charge (one μ across the mesh)";
+        return R->Energy();
+    };
+    const double Efree=arm(false), Eimp=arm(true);
+    std::cout << "[Al k222 stated grid] free " << std::setprecision(10) << Efree << "  IBZ " << Eimp << "  diff " << Eimp-Efree << std::endl;
+    EXPECT_NEAR(Eimp, Efree, 1e-6) << "the IBZ-folded, star-averaged run reproduces the full mesh on one grid: the fold is exact";
 }

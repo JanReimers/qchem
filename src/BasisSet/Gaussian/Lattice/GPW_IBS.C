@@ -13,7 +13,9 @@
 export module qchem.BasisSet.Gaussian.Lattice.GPW_IBS;
 import std.compat;
 export import qchem.BasisSet.BasisCache;   // a block's constructor takes its parent's cache (IntegralCacheOwnershipPlan S3a)
+export import qchem.BasisSet.FunctionLabels;   // AoShellLabels (the usage heat map's function labels)
 import qchem.BasisSet.Gaussian.Lattice.GPW_Evaluator;  // GPW_Evaluator (base subobject) -- NOT re-exported (internal)
+import qchem.BasisSet.Gaussian.Lattice.LatticeSum1E;   // StreamFold: the primary ctor's stream-fold param (V-SYMOPS-ON-BASIS)
 import qchem.BasisSet.Lattice_IBS;                // the G=T spec: isLattice_{1E,DFT}_Evaluator + Lattice::Orbital_{1E,DFT}_IBS<E,T> (mixins)
 import qchem.Symmetry.Lattice_3D.SpaceGroup;       // DirectOp {W|τ} -- the direct ops threaded to the Vxc fit basis
 export import qchem.Symmetry.StarGroup;            // StarGroup: the imposed density group (the primary ctor's group param)
@@ -69,6 +71,7 @@ template <class T> class tGPW_IBS
     , public Orbital_PP_IBS<T>                     // species-field assembly (real-space); PW_Pseudo casts ACROSS to this
     , public GPW_Evaluator                          // the shared Gaussian evaluator (Cast() target for the mixins)
     , public virtual BasisSet::AoShellSource        // built from the molecular block's shells, same order (+U, 2026-09-19)
+    , public virtual BasisSet::AoShellLabels        // its functions' labels ARE those shells' (a Bloch sum per AO; the usage heat map)
     , public virtual BasisSet::OrbitalImageSource   // C_{gk} = M C_k under a crystal op (KAxisPlan P4)
     , public virtual BasisSet::BlochImageSource     // the k-independent images of my functions on a point set (the δ fit's shared Φ)
     , public virtual BasisSet::RasterPairCollocation   // my pair products collocate RAW on a fit raster: the raw XC/mixer route (R1.0n/o)
@@ -152,6 +155,7 @@ public:
     tGPW_IBS(const std::shared_ptr<BasisSet::BasisCache>& cache, const UnitCell& cell, std::shared_ptr<const qcMesh::MeshMaker> meshMaker, const sym_t& irrep,
             std::shared_ptr<const BasisSet::Real_BS> mol, std::shared_ptr<const GpwRasterLadder> ladder,
             std::shared_ptr<const LatticeScreener> screener,              //!< the run's collocation screener (\c GPWParams::screener): DEMANDED
+            std::shared_ptr<const StreamFold> streamFold,                 //!< the T3 stream fold (an imposed Γ-only run's, from the factory); null = free
             CellImages images = CellImages::Periodic,
             std::shared_ptr<const Symmetry::StarGroup> group = nullptr,   //!< the imposed density group the T1 {G}-star fold asks (null = {E})
             const GPWTolerances& tol = {});                               //!< the typed numerical tolerances (D-ENV step 5)

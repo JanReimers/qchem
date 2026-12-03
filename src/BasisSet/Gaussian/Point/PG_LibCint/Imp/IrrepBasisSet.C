@@ -135,4 +135,10 @@ std::vector<Symmetry::Molecule::AoShell> Orbital_IBS::GetAoShells() const
     return PG_Cart::ExtractAoShells(*this);   // *this IS-A PGData with Cartesian components
 }
 
+std::vector<FunctionLabel> Orbital_IBS::MakeFunctionLabels() const
+{
+    if (IsSpherical()) return {};                       // filed "none": see GetAoShells
+    return LabelsFromAoShells(GetAoShells());
+}
+
 } //namespace qchem::BasisSet::Gaussian::PG_LibCint

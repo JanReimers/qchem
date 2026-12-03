@@ -15,6 +15,7 @@ export import qchem.Hamiltonian;
 export import qchem.ChargeDensity;
 export import qchem.Orbitals;
 export import qchem.Symmetry.Irrep;
+export import qchem.BasisSet.FunctionLabels;   // FunctionLabel (MakeBasisLabels: the usage heat map's row labels)
 export import qchem.ElectronConfiguration.OccupationPolicy;  // the fills consume the iterator's policy (V1.11 inc 3)
 
 namespace qchem::WaveFunction
@@ -27,8 +28,8 @@ using ChargeDensity::tChargeDensity;
 using Orbitals::Orbitals;
 
 //! \brief One block of a BASIS-USAGE record: the occupation-weighted Mulliken gross population per basis function,
-//! \f$P_i=(DS)_{ii}\f$, of the functions of one irrep (one spin channel).  \a irrep is the block's label as the levels
-//! print it ("s↑", "A1g", ...); a crystal's k-blocks are SUMMED into one block per spin (\c MakeBasisUsage).
+//! \f$P_i=(DS)_{ii}\f$, of the functions of one irrep (one spin channel).  \a irrep is the block's REPORT label (\c Irrep::Label: "s↑",
+//! "A1g", never padded); a crystal's k-blocks are SUMMED into one block per spin (\c MakeBasisUsage).
 export struct BasisUsageBlock
 {
     std::string irrep;   //!< the block's label (a crystal's k-sum: "Σk" plus the spin)
@@ -36,6 +37,15 @@ export struct BasisUsageBlock
 };
 //! A whole wave function's basis usage: every block, in the order the wave function holds them.
 export using BasisUsage = std::vector<BasisUsageBlock>;
+//! \brief The LABELS of one basis block's functions (the usage heat map's rows; user ruling 2026-12-03, option A), keyed by the block's
+//! SPATIAL label (the usage block's label without its spin arrow; a crystal's k-sum "Σk").  \a labels empty = the block does not name
+//! its functions (\c FunctionLabels_IBS not implemented: a plane-wave or δ-fit block), filed "none".
+export struct BasisLabelBlock
+{
+    std::string                                           irrep;    //!< the spatial label ("s", "A1g", "Σk")
+    std::optional<std::vector<BasisSet::FunctionLabel>>   labels;   //!< one per function, in the block's order; none = not named
+};
+export using BasisLabels = std::vector<BasisLabelBlock>;
 
 export template <class T> class tSCFWaveFunction : public virtual tWaveFunction<T>
 {
@@ -81,6 +91,9 @@ public:
     //! representative stands for its whole star, so functions a point operation permutes (p_x and p_y, equivalent sites) are
     //! not averaged; every (site, shell) total is exact.  Cost: one \f$(DS)_{ii}\f$ per block, nothing beside a Fock build.
     virtual BasisUsage MakeBasisUsage  () const =0;
+    //! The labels of the blocks \c MakeBasisUsage reports, ONE per spatial block (the spin channels share their functions; a crystal's
+    //! k-blocks share the cell's, filed once as "Σk").  Cost: a pass over the shells, once per run (the facade files it beside the usage).
+    virtual BasisLabels MakeBasisLabels () const =0;
 
     // NB: the occupation face is GONE from the wave function (V1.11 increment 3; SCFStrategyPlan §5b).
     // SetMOM / SetSmearing / GetEntropyTerm / AdoptMOMReference / ReleaseMOMReference were post-ctor
