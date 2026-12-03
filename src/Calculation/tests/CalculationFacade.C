@@ -885,6 +885,37 @@ TEST(CalculationFacade, EverySCFResultIsOneSchemaOneLevelIn)
     EXPECT_EQ(point["scf"]["result"]["iterations"].get<long>(), 3) << "the same key spelling on every path";
 }
 
+// A FOLD FILES UNDER ITS BUILDER (D-REPORT-TREE-REVIEW A2): a molecule builds two XC meshes -- the SCF's (under its Hamiltonian) and the
+// seed's δ fit -- and each announces "XC mesh".  At the run root the later (the seed's) overwrote the SCF's row; at the builder's cursor
+// both rows survive, in different scopes, with their own point counts.
+TEST(CalculationFacade, EachFoldFilesUnderTheBuilderThatMadeIt)
+{
+    {
+        qchem::report::Run run("folds H2O");
+        auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(GetMolecule("H2O"), {.model=Model::LDA, .molecule={.basis="dzvp"}})).TakeValue();
+        ASSERT_TRUE(calc->Converge());
+    }
+    std::vector<std::pair<std::string,long>> xc;   // (where, raw points) of every "XC mesh" row
+    std::function<void(const qchem::report::json&, const std::string&)> walk=[&](const qchem::report::json& x, const std::string& at)
+    {
+        if (x.is_object())
+            for (auto it=x.begin(); it!=x.end(); ++it)
+            {
+                if (it.key()=="folds" && it.value().is_array())
+                    for (const auto& r : it.value()) if (r.value("site",std::string())=="XC mesh") xc.push_back({at, r["raw"].get<long>()});
+                walk(it.value(), at+"/"+it.key());
+            }
+        else if (x.is_array()) for (size_t i=0;i<x.size();++i) walk(x[i], at+"["+std::to_string(i)+"]");
+    };
+    for (auto it=qchem::report::GlobalReport().begin(); it!=qchem::report::GlobalReport().end(); ++it)
+        if (it.key().rfind("folds H2O",0)==0) walk(it.value(), it.key());
+    ASSERT_GE(xc.size(), 2u) << "the SCF's mesh and the seed's each file their own XC-mesh fold row";
+    std::set<std::string> where; std::set<long> raws;
+    for (const auto& [w,r] : xc) { where.insert(w); raws.insert(r); }
+    EXPECT_EQ(where.size(), xc.size()) << "each row in its own builder's scope, none overwriting another";
+    EXPECT_GE(raws.size(), 2u) << "the two meshes keep their own point counts";
+}
+
 TEST(CalculationFacade, EveryRowCarriesItsBasisUsageAndTheResultFilesTheLast)
 {
     std::vector<SCFIterator::IterationRow> rows;
