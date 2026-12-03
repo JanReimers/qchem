@@ -14,12 +14,16 @@
 // plus the FINGERPRINT and the run's own summary.  No mixer or accelerator history: a restart is a FRESH STAGE (the 2026-09-21
 // stale-Pulay lesson).
 //
-// THE FINGERPRINT has two classes, and the split IS the design:
+// THE FINGERPRINT has two COMPARED classes, and the split IS the design:
 //   REFUSE  the saved D is a matrix over THESE functions for THIS many electrons: the atom kinds, the orbital basis, the blocks,
 //           Nelec, the spin group.  Any difference and the state means nothing here -- a REFUSED Outcome, never a wrong start.
 //   WARM    a restart ACROSS these is what the mechanism is FOR: the functional, the multiplicity, the meshes, the atom POSITIONS (a
 //           geometry step: the density is carried through the Löwdin frame, so Tr(D S') = N on the moved basis).  No difference at
 //           all = an EXACT RESUME, which starts AT the saved answer.
+// and a third, RECORDED, that is written and read but NEVER compared: a fact a reader or a later run uses whose difference says
+// nothing about the saved D -- a label beside the content that IS compared (basis.name, basis.fileChecksum when the shells are
+// reported), or a target whose effect other entries judge (accuracy.eps: the grids.* entries; SizedBySavedState reads it).  (OOD row
+// "fingerprint entries that classify REPRESENTATION, not physics", ruled 2026-12-03 from the user's blocks.real ruling.)
 export module qchem.SCFState;
 import std.compat;
 export import qchem.Outcome;
@@ -53,8 +57,8 @@ struct RestartRefusal
 //! its own dataset, so a Python reader sees them by name, and a new entry is one line in a facade's fingerprint.
 struct StateFingerprint
 {
-    std::map<std::string, std::vector<double>> refuseNum, warmNum;
-    std::map<std::string, std::string>         refuseStr, warmStr;
+    std::map<std::string, std::vector<double>> refuseNum, warmNum, recordNum;   //!< record*: written and read, never compared
+    std::map<std::string, std::string>         refuseStr, warmStr, recordStr;
 };
 
 //! What the run reports about itself beside the state (echoed into the file, read back on restart).

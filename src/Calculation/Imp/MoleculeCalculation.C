@@ -1040,7 +1040,7 @@ void MoleculeCalculation::RecordState(StateRecord& r, double kT) const
     {
         fp.warmNum["grids.xcMeshRadial"]={double(itsSetup->xcMesh.nRadial)};
         fp.warmNum["grids.xcMeshDegree"]={double(itsSetup->xcMesh.angularDegree)};
-        fp.warmNum["accuracy.eps"]={o.accuracy.eps};
+        fp.recordNum["accuracy.eps"]={o.accuracy.eps};   // RECORDED: the grids.* entries judge its effect; SizedBySavedState reads it
         fp.warmNum["xc.fit"]={double(int(o.vxcFit))};
     }
     fp.warmNum["coulomb.route"]={double(int(o.coulomb.fit)), double(int(o.coulomb.solver)), double(o.coulomb.lMax), double(o.coulomb.nRadial)};
@@ -1057,9 +1057,11 @@ namespace
 std::shared_ptr<const MoleculeSetup> SizedBySavedState(const std::shared_ptr<const MoleculeSetup>& setup, const SavedState& saved, std::string& why)
 {
     if (setup->meshStated || setup->meshResolved || saved.kind!="molecule") return nullptr;
-    const auto& w=saved.fingerprint.warmNum;
     auto one=[&](const char* k)->std::optional<double>
-    { auto it=w.find(k); return it!=w.end() && it->second.size()==1 ? std::optional<double>(it->second[0]) : std::nullopt; };
+    {
+        const auto& m = std::string(k)=="accuracy.eps" ? saved.fingerprint.recordNum : saved.fingerprint.warmNum;
+        auto it=m.find(k); return it!=m.end() && it->second.size()==1 ? std::optional<double>(it->second[0]) : std::nullopt;
+    };
     const auto nR=one("grids.xcMeshRadial"), L=one("grids.xcMeshDegree"), eps=one("accuracy.eps");
     if (!(nR && L && eps && *eps==setup->opts.accuracy.eps)) return nullptr;
     // An XC-mesh edit, not a GridEdit: lane S takes it with its XCMeshInvariance policy (OOD-SOLID-Cleanup row "Setup edits by

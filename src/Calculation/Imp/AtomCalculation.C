@@ -516,7 +516,7 @@ void AtomCalculation::RecordState(StateRecord& r, double kT) const
     if (itsDFT)
     {
         fp.warmNum["grids.coulombFitRung"]={double(itsGrids.fitRung)};
-        fp.warmNum["accuracy.eps"]={o.accuracy.eps};
+        fp.recordNum["accuracy.eps"]={o.accuracy.eps};   // RECORDED: the grids.* entries judge its effect; SizedBySavedState reads it
     }
     fp.warmNum["ortho.kind"]={double(int(*o.ortho))};
 }
@@ -552,7 +552,8 @@ std::shared_ptr<const AtomSetup> SizedBySavedState(const std::shared_ptr<const A
     const auto& w=saved.fingerprint.warmNum;
     auto key=[&](const char* k, size_t n) -> const std::vector<double>*
     { auto it=w.find(k); return it!=w.end() && it->second.size()==n ? &it->second : nullptr; };
-    const auto* eps=key("accuracy.eps", 1);
+    const auto& r=saved.fingerprint.recordNum;
+    const auto* eps=[&]() -> const std::vector<double>* { auto it=r.find("accuracy.eps"); return it!=r.end() && it->second.size()==1 ? &it->second : nullptr; }();
     const auto* xc =key("grids.xcMesh", 4);
     const auto* cr =key("coulomb.route", 4);
     const auto* fit=key("grids.coulombFitRung", 1);

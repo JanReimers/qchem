@@ -398,6 +398,31 @@ TEST(CalculationFacade, EveryDefaultBuildsAndAnUnstatedBasisIsRefusedNamingTheBa
     }
 }
 
+//! THE ACCURACY TARGET IS RECORDED, NOT COMPARED (OOD row "fingerprint entries that classify REPRESENTATION", ruled 2026-12-03): eps
+//! sizes the meshes, and the meshes are compared entry by entry, so a restart at another eps on the SAME (stated) mesh is the same
+//! Hamiltonian -- an exact resume.  The state still carries eps (SizedBySavedState adopts a pilot's mesh only at the eps it was made for).
+TEST(CalculationFacade, AnAccuracyTargetIsRecordedNotComparedTheMeshesJudgeIt)
+{
+    auto opts=[](double eps)
+    {
+        RunOptions o; o.molecule.basis="dzvp"; o.accuracy.eps=eps;
+        o.xcMesh=qcMesh::MeshParams{}; o.xcMesh->nRadial=40; o.xcMesh->angular=qcMesh::AngularKind::Lebedev; o.xcMesh->angularDegree=11;
+        return o;
+    };
+    const std::string state=(std::filesystem::temp_directory_path()/("qchem_UT_epsRecorded_"+std::to_string(::getpid())+".h5")).string();
+    auto c=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(GetMolecule("H2O"), opts(1e-5))).TakeValue();
+    ASSERT_TRUE(c->Converge());
+    c->SaveState(state);
+    const auto saved=ReadState(state);
+    ASSERT_TRUE(saved) << saved.Error().details;
+    EXPECT_EQ(saved->fingerprint.recordNum.at("accuracy.eps").at(0), 1e-5);
+    EXPECT_FALSE(saved->fingerprint.warmNum.count("accuracy.eps")) << "recorded, not compared";
+    const auto judged=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(GetMolecule("H2O"), opts(1e-6))).TakeValue()->JudgeState(state);
+    std::filesystem::remove(state);
+    ASSERT_TRUE(judged) << judged.Error().details;
+    for (const std::string& l : *judged) ADD_FAILURE() << "another eps on the same mesh differs: " << l;
+}
+
 //! Two Gaussian auxiliary fits in one run: each files its fit basis and its private mesh in its own term, so neither overwrites the other
 //! (one grids.auxiliaryFit key did, until the terms got scopes; user ruling 2026-11-04).
 //! A STATED BASIS FILE (RunOptions::basisFile, lane G 2026-11-10: the GUI's Basis Set Exchange downloads): the same file
