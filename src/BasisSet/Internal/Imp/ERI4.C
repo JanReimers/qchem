@@ -13,7 +13,7 @@ void ERI4::MatMul(rsmat_t& Sab, const rsmat_t& Scd) const
     assert(Sab.rows()==nab);
     for (auto ia:iv_t(0,nab))
         for (auto ib:iv_t(ia,nab))
-            Sab(ia,ib)+=blazem::sum((*this)(ia,ib) % Scd); //Dot(DirectMultiply(A,B))
+            Sab(ia,ib)+=blazem::sum(Schur((*this)(ia,ib), Scd)); //Dot(DirectMultiply(A,B))
 }
 
 // Free-function form kept for existing callers; the loop itself now lives in the member above.
@@ -35,7 +35,7 @@ void ERI4::ScatterBoth(rsmat_t& Si, rsmat_t& Sj, const rsmat_t& Di, const rsmat_
         for (auto ib:iv_t(ia,nab))
         {
             const rsmat_t& Jab=(*this)(ia,ib);
-            Si(ia,ib)+=blazem::sum(Jab % Dj);      // localized: this inner block ⊙ Dj -> scalar
+            Si(ia,ib)+=blazem::sum(Schur(Jab, Dj));      // localized: this inner block ⊙ Dj -> scalar
             double w=(ia==ib) ? 1.0 : 2.0;         // off-diagonal (a,b) is stored once but counts twice
             Sj+=(w*Di(ia,ib))*Jab;                 // bra-ket partner: scalar-scaled whole-block add
         }

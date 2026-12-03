@@ -123,6 +123,21 @@ export namespace blaze
     using blaze::operator-=;
     using blaze::operator*=;
     using blaze::operator/=;
-    using blaze::operator%;
     using blaze::operator<<;
+}
+
+// The element-wise product of two matrices, by NAME (D-BLAZE-PERCENT, user 2026-12-03: "Lets just use named Schur(A, B) in our code").
+// Blaze spells it `A % B`, but its `%` on two VECTORS is the CROSS product, and a using-declaration cannot re-export one overload
+// without the other; so `%` is no longer re-exported at all, and a cross product is spelled `cross` / `Cross`.
+export namespace qchem
+{
+    //! \brief The Schur product \f$(A\circ B)_{ij} = A_{ij}\,B_{ij}\f$: element by element, two matrices of one shape.  Also called the
+    //! HADAMARD product, and the "direct" product in this project's older comments.  E.g. \f$\mathrm{Tr}(DS)=\sum_{ij}(D\circ S^T)_{ij}\f$.
+    //! Matrices only (a vector pair is refused at compile time).  Returns Blaze's expression, so it fuses like `A % B` did.
+    template <class MT1, class MT2>
+        requires (blaze::IsMatrix_v<std::remove_cvref_t<MT1>> && blaze::IsMatrix_v<std::remove_cvref_t<MT2>>)
+    decltype(auto) Schur(const MT1& a, const MT2& b)
+    {
+        return a % b;
+    }
 }

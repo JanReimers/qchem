@@ -199,8 +199,8 @@ TEST_F(DiracIntegralTests, Contraction)
             D(i,j)=std::rand();
         }
     rmat_t Hf(H),Df(D);
-    double c =blazem::sum(H %D );
-    double cf=blazem::sum(Hf%Df);
+    double c =blazem::sum(Schur(H, D));
+    double cf=blazem::sum(Schur(Hf, Df));
     EXPECT_NEAR(c,cf,5e-15);
 }
 

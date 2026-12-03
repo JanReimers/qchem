@@ -50,7 +50,7 @@ private:
     virtual size_t GetNproj() const {return itsEs.size();}
     virtual double GetError() const {return itsEn;}
     //! B-matrix metric: Re tr(E_i^H E_j) = Re Sum_kl conj(E_i)_kl (E_j)_kl (real & symmetric, both paths).
-    virtual double GetError(size_t i, size_t j) const {return std::real(blazem::sum(blazem::conj(itsEs[i]) % itsEs[j]));}
+    virtual double GetError(size_t i, size_t j) const {return std::real(blazem::sum(Schur(blazem::conj(itsEs[i]), itsEs[j])));}
     virtual void Append1();
     virtual void Purge1();
 

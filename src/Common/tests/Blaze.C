@@ -22,3 +22,26 @@ TEST(VecBuilder, Empty)
     rvec_t v = b.take();
     EXPECT_EQ(v.size(), 0u);
 }
+
+// D-BLAZE-PERCENT (user 2026-12-03): no `%` reaches an importer.  Blaze's `%` is the Schur product on two matrices and the CROSS product
+// on two vectors, so `%` is not re-exported at all and the element-wise product is spelled Schur(A, B).  These are COMPILE-TIME probes: a
+// requires-expression in a template is false, not an error, when the expression does not compile, so a regression fails this build.
+namespace
+{
+template <class A, class B> constexpr bool HasPercent = requires(const A& a, const B& b) { a % b; };
+template <class A, class B> constexpr bool HasSchur   = requires(const A& a, const B& b) { Schur(a, b); };
+}
+static_assert(!HasPercent<rvec_t, rvec_t>,   "rvec_t % rvec_t would be Blaze's CROSS product: it must not compile (use cross / Cross)");
+static_assert(!HasPercent<rvec3_t, rvec3_t>, "Vector3D has no % (D-VEC3-PERCENT): Cross(a, b)");
+static_assert(!HasPercent<rmat_t, rmat_t>,   "matrix % is spelled Schur(A, B) (user ruling 2026-12-03)");
+static_assert(!HasPercent<rsmat_t, rmat_t>,  "matrix % is spelled Schur(A, B) (user ruling 2026-12-03)");
+static_assert(HasSchur<rmat_t, rmat_t> && HasSchur<rsmat_t, rmat_t> && HasSchur<mat_t<dcmplx>, chmat_t>, "Schur takes any two Blaze matrices");
+static_assert(!HasSchur<rvec_t, rvec_t>,     "Schur is matrices only");
+
+TEST(Schur, IsTheElementWiseProduct)
+{
+    rmat_t A{{1.0, 2.0}, {3.0, 4.0}}, B{{5.0, -1.0}, {0.5, 2.0}};
+    const rmat_t C=Schur(A, B);
+    for (size_t i=0;i<2;i++) for (size_t j=0;j<2;j++) EXPECT_DOUBLE_EQ(C(i,j), A(i,j)*B(i,j));
+    EXPECT_DOUBLE_EQ(blazem::sum(Schur(A, blazem::trans(B))), 1.0*5.0+2.0*0.5+3.0*(-1.0)+4.0*2.0);   // Tr(A B), the callers' use
+}
