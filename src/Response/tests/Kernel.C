@@ -1240,6 +1240,7 @@ CarryOver SiK222BeckeCarryOver(bool impose)
                                     BasisSet::Gaussian::Engine::MnD, BasisSet::Gaussian::Angular::Cartesian));
     RunOptions o{.Nelec=8, .multiplicity=0, .species={{"Si",4}}, .solid={.densityEcut=20.0, .responseQMeshes={ivec3_t(1,1,1)}}};
     o.imposeSymmetry=impose;
+    o.solid.littleGroupResponse=true;   // the consumer this gate stands for (ruling 1's measurement): policy XCMeshInvariance builds the free run's mesh invariant
     SolidXCMesh(o).cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke);
     o.scf=SiParams(); auto calc=SolidCalculation::Prepare(SolidSetup::Resolve(lat, mol, o)).TakeValue(); (void)calc->Converge();
 
@@ -1391,6 +1392,7 @@ void LittleGroupEqualsFull(ivec3_t Nq, qcMesh::UnitCellKind xc=qcMesh::UnitCellK
                                     BasisSet::Gaussian::Engine::MnD, BasisSet::Gaussian::Angular::Cartesian));
     RunOptions o{.Nelec=8, .multiplicity=0, .species={{"Si",4}}, .solid={.densityEcut=20.0, .hubbard={{.site=0, .l=1, .U=0.0, .projector=qchem::Hamiltonian::HubbardProjectorKind::SiteShells}}, .responseQMeshes={ivec3_t(1,1,1)}}};
     o.spins={0,0};
+    o.solid.littleGroupResponse=true;   // the reduced solve below: policy XCMeshInvariance builds the free run's mesh invariant, as a deck stating littleGroupK does
     SolidXCMesh(o).cellKind=qcMesh::CellKind::RecipeStated(xc);
     o.scf=SiParams(); auto calc=SolidCalculation::Prepare(SolidSetup::Resolve(lat, mol, o)).TakeValue(); (void)calc->Converge();
     ASSERT_TRUE(calc->DidConverge());
