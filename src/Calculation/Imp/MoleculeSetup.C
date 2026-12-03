@@ -12,6 +12,7 @@ import qchem.BasisSet.Gaussian.Point.Factory; // Angular (the Coulomb route's si
 import qchem.BasisSet.Gaussian.Point.BasisFiles; // BasisFileOfName: the basis name's file, for the coverage pre-flight
 import qchem.BasisCoverage;   // RequireBasisCovers, BasisCovers, ElementsOf: a basis lacking an element is refused before anything is built
 import qchem.PPBasisCorePolicy;   // ReportPPBasisCoreMismatch: a basis describing the core its PP removed (WARN)
+import qchem.KindDefaultsPolicy;    // ReportKindDefaults: each unstated option the molecule fills, named
 import qchem.BasisKindPolicy;     // JudgeBasisKind: the KIND the basis file states, judged against the run
 import qchem.CoulombRoutePolicy;   // policy CoulombRoute: the molecular Hartree route's cost heuristic and its calibration
 import qchem.ERI4MemoryPolicy;     // PredictERI4Bytes / CountERI4Bytes: the exact-J tensor's count
@@ -77,14 +78,24 @@ RunOptions MoleculeOptions(const RunOptions& asked)
     if (!asked.spins.empty()) refuse("spins", "a per-site magnetic decoration is a periodic imposition's");
     if (asked.snapToSymmetry!=def.snapToSymmetry)
         refuse("snapToSymmetry", "a molecule's geometry is used as stated; only a solid is snapped to its group so far");
+    std::vector<policy::KindDefault> filled;
     if (!o.model)
     {
         o.model=kMoleculeDefaultModel;
-        policy::Report("DefaultModel", "model unstated: a molecule's default", policy::Verdict::Choose, Hamiltonian::Name(kMoleculeDefaultModel));
+        filled.push_back({"model", Hamiltonian::Name(kMoleculeDefaultModel), "a molecule's default hybrid (user ruling 2026-11; gated against PySCF)"});
     }
+    if (!o.pp)
+    {
+        o.pp=std::string();
+        filled.push_back({"pp", "all-electron", "a molecule keeps its core unless it states a pseudopotential set"});
+    }
+    if (!o.xcMesh)
+    {
+        o.xcMesh=kMolecularMeshDefault;
+        filled.push_back({"xcMesh", "Becke MHL x Lebedev", "both counts unstated: the mesh climbs to eps from its entry rung"});
+    }
+    policy::ReportKindDefaults("molecule", filled);
     ResolveHybrid(o);
-    if (!o.pp)     o.pp=std::string();                      // all-electron
-    if (!o.xcMesh) o.xcMesh=kMolecularMeshDefault;          // climbed to eps from its entry rung
     return o;
 }
 

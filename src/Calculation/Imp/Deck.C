@@ -503,8 +503,8 @@ json ToJson(const RunOptions& o)
                               {"radialError100",o.solid.beckeLadder.radialError100},{"radialFactor",o.solid.beckeLadder.radialFactor},
                               {"radialShare",o.solid.beckeLadder.radialShare},{"angRot",o.solid.beckeLadder.angRot}};
     json out={{"Nelec",o.Nelec},{"charge",o.charge},{"multiplicity",o.multiplicity},{"spin",NameOf(o.spin,kSpin)},
-            {"pp",o.pp.value_or("gth-lda-valence")},{"species",species},{"model",Hamiltonian::Name(o.model.value_or(Hamiltonian::Model::LDA))},
-            {"seed",NameOf(o.seed,kSeed)},{"ortho",NameOf(o.ortho.value_or(qchem::Cholesky),kOrtho)},{"orthoTol",o.orthoTol},
+            {"pp",o.pp.value_or(kSolidDefaultPP)},{"species",species},{"model",Hamiltonian::Name(o.model.value_or(kSolidDefaultModel))},
+            {"seed",NameOf(o.seed,kSeed)},{"ortho",NameOf(o.ortho.value_or(kSolidDefaultOrtho),kOrtho)},{"orthoTol",o.orthoTol},
             {"imposeSymmetry",o.imposeSymmetry},{"symmetryTol",o.symmetryTol},{"snapToSymmetry",o.snapToSymmetry},
             {"spins",o.spins},{"accelerator",NameOf(o.accelerator,kAcc)},
             {"label",o.label},{"saveStateTo",o.saveStateTo},
@@ -1018,7 +1018,7 @@ static json NonPeriodicJson(const RunOptions& o, RunKind kind)
     if (o.exactExchange) j["xc"]["exactExchange"]=*o.exactExchange;   // the hybrid, only when stated (unstated = pure DFT)
     if (atom)
     {
-        j["ortho"]=NameOf(o.ortho.value_or(qchem::Auto),kOrtho);
+        j["ortho"]=NameOf(o.ortho.value_or(kAtomDefaultOrtho),kOrtho);
         j["atom"]=AtomBlockJson(o.atom);
     }
     else
@@ -1175,7 +1175,7 @@ Materials::Material Resolve(RunSpec& spec)
     Materials::Material m;
     if (!spec.inlineStructure.is_null())
     {
-        try { m=Materials::Inline(spec.inlineStructure.dump(), spec.opts.pp.value_or("gth-lda-valence")); }
+        try { m=Materials::Inline(spec.inlineStructure.dump(), spec.opts.pp.value_or(kSolidDefaultPP)); }
         catch (const std::runtime_error& e) { throw std::runtime_error("deck: structure (inline) -- "+std::string(e.what())); }
     }
     else
@@ -1633,7 +1633,7 @@ VetReport Vet(RunSpec spec, const std::filesystem::path& outDir)
     }
     Lattice_3D lat(*mat.cell, spec.kmesh);
     GaussianBasisRecipe recipe=RecipeOf(spec.basis); recipe.autoTrim=false;   // --check builds the stated basis; the vet loop is a run's
-    std::shared_ptr<const BasisSet::Real_BS> b=recipe.Make(*mat.cell, Pseudopotential::PseudopotentialSet::Get(spec.opts.pp.value_or("gth-lda-valence")).With(spec.opts.species));
+    std::shared_ptr<const BasisSet::Real_BS> b=recipe.Make(*mat.cell, Pseudopotential::PseudopotentialSet::Get(spec.opts.pp.value_or(kSolidDefaultPP)).With(spec.opts.species));
     size_t nf=0;
     for (auto ibs : const_cast<BasisSet::Real_BS&>(*b).Iterate<BasisSet::Real_OIBS>()) nf+=ibs->GetNumFunctions();
     {

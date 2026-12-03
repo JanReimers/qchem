@@ -5,6 +5,7 @@ import qchem.Json;   // nlohmann::json, from its ONE owner (Common/Json.C)
 
 import qchem.Policy;            // policy::Refuse / Report: each policy files its row where it fires
 import qchem.SetupDecisions;    // AcceleratorTypeByName, DIISEngageGate, ResolveAcceleratorParams: the decisions every setup shares
+import qchem.KindDefaultsPolicy;  // ReportKindDefaults: each unstated option the atom fills, named
 import qchem.XCRhoPolicy;       // RefuseGradientConsumers (pin 32)
 import qchem.ChargeDensity.Seed;   // SeedStrategy
 import qchem.Types;                // rvec3_t (the atom at the origin)
@@ -35,9 +36,23 @@ RunOptions AtomOptions(const RunOptions& asked)
     if (asked.label!=def.label) refuse("label", "an atom names itself by its element in its own output");
     if (!asked.coulomb.auxBasis.empty())
         refuse("coulomb.auxBasis", "the radial atom's Coulomb fit is its own exponent pool's (the fit-rung ladder), not a Gaussian fit file");
-    if (!o.model)  o.model=kAtomDefaultModel;
-    if (!o.xcMesh) o.xcMesh=kAtomMeshDefault;
-    if (!o.ortho)  o.ortho=qchem::Auto;
+    std::vector<policy::KindDefault> filled;
+    if (!o.model)
+    {
+        o.model=kAtomDefaultModel;
+        filled.push_back({"model", Hamiltonian::Name(kAtomDefaultModel), "the radial atom's reference model (Saito's HF tables are its oracle)"});
+    }
+    if (!o.xcMesh)
+    {
+        o.xcMesh=kAtomMeshDefault;
+        filled.push_back({"xcMesh", "radial-only MHL", "the atom's density is spherical by construction, so one direction is exact; nRadial climbs to eps"});
+    }
+    if (!o.ortho)
+    {
+        o.ortho=kAtomDefaultOrtho;
+        filled.push_back({"ortho", "Auto", "the solver finds its own gap in the exponent pool's overlap"});
+    }
+    policy::ReportKindDefaults("atom", filled);
     return o;
 }
 
