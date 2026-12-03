@@ -185,6 +185,11 @@ struct SolidSetup : Setup
     //! library energy (its \c basis says which).  The iterator refuses a first iterate below it as a collapse.
     FirstIterateFloor firstIterateFloor;
     bool ggaChoseBecke = false;   //!< a GGA with the XC mesh unstated: the setup chose the Becke delta route (policy GGARoute, GGA stage 3)
+    //! \brief IS THE XC MESH THE SITE-ADAPTED INVARIANT ONE?  The mesh factory builds it for an imposed run AND for a free run with symmetric
+    //! numerics (\c opts.solid.xcMeshSymmetric, the default), so every decision that sizes, climbs or prices a Becke mesh asks THIS, never
+    //! \c imposed alone.  Asking \c imposed sent the same Li bcc PBE k222 deck, mesh unstated, to L 47 imposed and L 53 free, a 3.6e-7 Ha
+    //! split that was the mesh, not the fold (lane S 2026-12-02, OpenWork XCMeshInvariance (4), its first gate).
+    bool InvariantXCMesh() const {return imposed || opts.solid.xcMeshSymmetric;}
     //! \brief SELECTOR A (policy SolidXCRoute): the XC mesh is unstated and this run's raster pilot measures it, so the setup chose the UNIFORM
     //! route FIRST, with the Becke mesh as the fallback the pilot switches to when the uniform XC term stays over eps with no uniform knob left
     //! (\c SolidCalculation::CalibrateRasters, policy SolidXCRouteSwitched).  Cleared by whoever changes the route (a geometry factory, the switch).

@@ -2269,7 +2269,7 @@ AuditReferenceSize SolidCalculation::SizeOnRasters(const std::string& name, doub
         qcMesh::XCMeshSharpness sh;
         sh.cellEdge=cell.GetMaximumCellEdge();
         sh.nAtoms  =int(cell.GetNumAtoms());
-        sh.imposed =S.imposed || opts.solid.xcMeshSymmetric;   // either way the mesh is the invariant one
+        sh.invariantMesh=S.InvariantXCMesh();
         z.meshPoints=double(qcMesh::BeckeMeshCost(m, sh));
     }
     else
@@ -2329,7 +2329,7 @@ std::optional<ResourceRefusal> SolidCalculation::PilotPreflight() const
     std::optional<qcMesh::MeshParams> xcAngular, xcRadial;
     if (xcOnBecke)
     {
-        xcAngular=qcMesh::BeckeAngularRungAbove(xcCur, S.opts.solid.beckeLadder, S.imposed);
+        xcAngular=qcMesh::BeckeAngularRungAbove(xcCur, S.opts.solid.beckeLadder, S.InvariantXCMesh());
         xcRadial =qcMesh::BeckeRadialRungAbove(xcCur);
     }
     auto withRung=[](std::string name, const std::optional<qcMesh::MeshParams>& rung) {return rung ? name+" + "+BeckeName(*rung) : name;};   // the round's names
@@ -2500,7 +2500,7 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
         std::optional<qcMesh::MeshParams> xcAngular, xcRadial;
         if (xcOnBecke)
         {
-            xcAngular=qcMesh::BeckeAngularRungAbove(xcCur, itsImp->setup->opts.solid.beckeLadder, itsImp->setup->imposed);
+            xcAngular=qcMesh::BeckeAngularRungAbove(xcCur, itsImp->setup->opts.solid.beckeLadder, itsImp->setup->InvariantXCMesh());
             xcRadial =qcMesh::BeckeRadialRungAbove(xcCur);
         }
         auto withRung=[](std::string name, const std::optional<qcMesh::MeshParams>& rung) {return rung ? name+" + "+BeckeName(*rung) : name;};
@@ -4045,7 +4045,7 @@ static std::shared_ptr<const SolidSetup> GeometryClientSetup(std::shared_ptr<con
             // here kept the uniform route's HartreeXC field floor.
             if (toBecke) ResolveRasterRouting(*becke, becke->opts.vxcFit);
             const double target=setup->opts.accuracy.eps;   // per matrix element on this consumer (GridAccuracy::Target)
-            if (!setup->rastersResolved) becke->xcMesh=qcMesh::BeckeEntryRung(becke->xcMesh, target, setup->opts.solid.beckeLadder, setup->imposed);
+            if (!setup->rastersResolved) becke->xcMesh=qcMesh::BeckeEntryRung(becke->xcMesh, target, setup->opts.solid.beckeLadder, setup->InvariantXCMesh());
             const auto& b=setup->opts.solid.beckeLadder;
             std::cout<<"[XC grid choice] the client consumes H (a geometry run): the XC mesh must follow the atoms -> "<<BeckeName(becke->xcMesh)
                      <<"  (no rigorous bound; calibrated entry: angular "<<b.angularError53*std::pow(b.angularFactor, (becke->xcMesh.angularDegree-53)/6.0)

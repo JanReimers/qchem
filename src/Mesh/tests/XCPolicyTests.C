@@ -89,7 +89,7 @@ TEST(XCPolicy, BeckeCostIsAtomsTimesRadialTimesDirections)
     mp.angular=AngularKind::GaussLegendre;
     EXPECT_EQ(AngularDirections(AngularKind::GaussLegendre,29), 450);   // (L+1)^2/2
     EXPECT_EQ(BeckeMeshCost(mp,s), long(2)*40*450);
-    s.imposed=true;
+    s.invariantMesh=true;
     EXPECT_EQ(BeckeMeshCost(mp,s), long(2)*40*450*2);
     mp.angular=AngularKind::Lebedev;                                    // same degree, cheaper rule
     EXPECT_EQ(AngularDirections(AngularKind::Lebedev,29), 302);
