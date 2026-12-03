@@ -34,6 +34,9 @@ CrystalImposition ResolveImposition(const Lattice_3D& lat, const ImpositionOptio
         // KAxisPlan ruling 1 (user, 2026-10-27): a free run gets symmetric NUMERICS, not a symmetric answer.
         if (o.freeMeshInvariant)
             for (const auto& op : sg.DirectOps()) ops.meshInvariance.push_back({op.W, op.tau});
+        // The decision reports itself one level into the caller's `symmetry` scope (D-REPORT-TREE-REVIEW D2: a free run left it `{}`).
+        report::Set("imposed", "none (a free run)");
+        report::Set("meshInvariantOps", ops.meshInvariance.size());
         return ops;
     }
 
@@ -88,6 +91,9 @@ CrystalImposition ResolveImposition(const Lattice_3D& lat, const ImpositionOptio
         if (lat.GetLimits()==ivec3_t(1,1,1) && o.kShift==rvec3_t(0,0,0)) ops.spinPairOps=ops.magneticDirect;
         // k-fold: Γ-only for now -- the magnetic little-group bookkeeping at k≠Γ is the T3.4b-adjacent increment.  Leaving
         // recipFold empty means a multi-k imposed magnetic run keeps its FULL mesh (folding is merely absent, never wrong).
+        report::Set("imposed", "Shubnikov");
+        report::Set("ops", ops.magneticDirect.size());
+        report::Set("densityOps", ops.directDensity.size());
         return ops;
     }
     ops.recipFold     = sg.ReciprocalPointOps(/*timeReversal*/true, /*symmorphicOnly*/true);  // fold: linear + TR
@@ -108,6 +114,8 @@ CrystalImposition ResolveImposition(const Lattice_3D& lat, const ImpositionOptio
         SL::RequireClosedGroup(spatial, "crystal imposition (spatial space group)");
     }
     ops.densityGroup=DensityGroupOf(ops.directDensity);
+    report::Set("imposed", "spatial");
+    report::Set("ops", ops.directDensity.size());
     return ops;
 }
 

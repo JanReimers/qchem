@@ -129,6 +129,9 @@ void Calculation::SaveState(const std::string& path) const
     }
     std::cout << "["<<r.summary.label<<"] state saved to "<<path
               << (r.summary.converged ? "" : "  (NOT converged -- a restart will say so)") << std::endl;
+    // The save reports itself one level into the caller's context (D-REPORT-TREE-REVIEW D1: a "<ID> state save" run used to file nothing).
+    qchem::report::Set("stateSave", qchem::report::json{{"path",path},{"label",r.summary.label},{"converged",r.summary.converged},
+                                                         {"withOrbitals",r.withOrbitals}});
 }
 
 std::string Calculation::Checkpoint(const std::string& path, const std::string& label) const
