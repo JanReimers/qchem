@@ -426,17 +426,26 @@ TEST(CalculationFacade, AnAccuracyTargetIsRecordedNotComparedTheMeshesJudgeIt)
 //! Two Gaussian auxiliary fits in one run: each files its fit basis and its private mesh in its own term, so neither overwrites the other
 //! (one grids.auxiliaryFit key did, until the terms got scopes; user ruling 2026-11-04).
 //! A STATED BASIS FILE (RunOptions::basisFile, lane G 2026-11-10: the GUI's Basis Set Exchange downloads): the same file
-//! contents at another path build the same calculation bit for bit; the report states the path and the checksum; a saved state
-//! refuses an EDITED file (the checksum, not the path, identifies it) and a run on the shipped name alone.
-TEST(CalculationFacade, AStatedBasisFileIsItsContentsAndASavedStateRefusesAnEditedOne)
+//! contents at another path build the same calculation bit for bit; the report states the path and the checksum.  A saved state is
+//! judged on the basis CONTENTS (its shells), not its labels (ruled 2026-12-03): an edit that leaves every shell alone (a comment), or
+//! the shipped name with the same contents, is an exact resume; an edit that changes a shell refuses by the shell key, not the checksum.
+TEST(CalculationFacade, AStatedBasisFileIsItsContentsAndASavedStateRefusesAChangedBasisByItsShells)
 {
     namespace fs=std::filesystem;
     const fs::path dir=fs::temp_directory_path()/"qchem_UT_basisFile";
     fs::create_directories(dir);
-    const fs::path copy=dir/"mine.bsd", edited=dir/"edited.bsd", state=dir/"water.h5";
+    const fs::path copy=dir/"mine.bsd", edited=dir/"edited.bsd", changed=dir/"changed.bsd", state=dir/"water.h5";
     fs::copy_file(BasisSet::Gaussian::BasisFile("dzvp.bsd"), copy, fs::copy_options::overwrite_existing);
     fs::copy_file(copy, edited, fs::copy_options::overwrite_existing);
     std::ofstream(edited, std::ios::app) << "\nan edit after the last block\n";
+    {   // the hydrogen diffuse s exponent moved: a different basis for H2O
+        std::ifstream in(copy); std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        const std::string from="       0.15411000      1.00000000";
+        const size_t at=text.find(from);
+        ASSERT_NE(at, std::string::npos) << "dzvp.bsd's hydrogen diffuse s shell moved: update this test";
+        text.replace(at, from.size(), "       0.16411000      1.00000000");
+        std::ofstream(changed) << text;
+    }
 
     auto named=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(GetMolecule("H2O"), {.model=Model::HF, .molecule={.basis="dzvp"}})).TakeValue(); (void)named->Converge();
     std::unique_ptr<MoleculeCalculation> mine;
@@ -455,11 +464,16 @@ TEST(CalculationFacade, AStatedBasisFileIsItsContentsAndASavedStateRefusesAnEdit
     ASSERT_TRUE(same) << same.Error().details;
     EXPECT_TRUE(same->empty()) << "the same file: an exact resume";
     const auto ed=judged({.model=Model::HF, .molecule={.basis="dzvp", .basisFile=edited.string()}});
-    ASSERT_FALSE(ed) << "an edited file passed as the same basis";
-    EXPECT_NE(ed.Error().details.find("basis.fileChecksum"), std::string::npos) << ed.Error().details;
+    ASSERT_TRUE(ed) << "an edit that changes no shell is the same basis: " << ed.Error().details;
+    EXPECT_TRUE(ed->empty()) << "another checksum, the same shells: an exact resume";
     const auto shipped=judged({.model=Model::HF, .molecule={.basis="dzvp"}});
-    ASSERT_FALSE(shipped) << "a state made on a stated file restarted a run on the shipped name";
-    EXPECT_NE(shipped.Error().details.find("basis.fileChecksum"), std::string::npos) << shipped.Error().details;
+    ASSERT_TRUE(shipped) << "the shipped name holds the same contents: " << shipped.Error().details;
+    EXPECT_TRUE(shipped->empty()) << "the same shells under the shipped name: an exact resume";
+    const auto ch=judged({.model=Model::HF, .molecule={.basis="dzvp", .basisFile=changed.string()}});
+    ASSERT_FALSE(ch) << "a changed exponent passed as the same basis";
+    EXPECT_NE(ch.Error().details.find("basis.exponents"), std::string::npos) << ch.Error().details;
+    EXPECT_EQ(ch.Error().details.find("basis.fileChecksum"), std::string::npos) << "refused by the shells, not the label: " << ch.Error().details;
+    EXPECT_EQ(ch.Error().details.find("basis.name"), std::string::npos) << ch.Error().details;
     fs::remove_all(dir);
 }
 

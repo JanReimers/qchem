@@ -433,6 +433,10 @@ void RecordOnlyLegacy(StateFingerprint& fp)
 {
     for (const char* k : {"accuracy.eps", "gpw.accuracyEps"})
         if (auto it=fp.warmNum.find(k); it!=fp.warmNum.end()) { fp.recordNum["accuracy.eps"]=std::move(it->second); fp.warmNum.erase(it); }
+    // basis.name and basis.fileChecksum were REFUSE; they are a label wherever the shells are reported (basis.shellL present).
+    if (fp.refuseNum.count("basis.shellL"))
+        for (const char* k : {"basis.name", "basis.fileChecksum"})
+            if (auto it=fp.refuseStr.find(k); it!=fp.refuseStr.end()) { fp.recordStr[k]=std::move(it->second); fp.refuseStr.erase(it); }
 }
 bool IsVersionOf(const std::string& fmt, const std::string& major) {return fmt==major || fmt.rfind(major+".",0)==0;}
 } //anonymous namespace

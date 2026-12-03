@@ -621,7 +621,7 @@ TEST(DZVP_H2O, HF_ASavedStateIsJudgedByClass)
     auto otherBasis=MoleculeCalculation::Restart(path, MoleculeSetup::Resolve(water, {.model=Model::HF, .molecule={.basis="dzvp2"}}));
     ASSERT_FALSE(otherBasis);
     EXPECT_EQ(otherBasis.Error().why, qchem::RestartRefusal::Why::Mismatch);
-    EXPECT_NE(otherBasis.Error().details.find("basis.name"), std::string::npos) << otherBasis.Error().details;
+    EXPECT_NE(otherBasis.Error().details.find("basis.exponents"), std::string::npos) << otherBasis.Error().details;   // the shells ARE the basis; its name is a label (2026-12-03)
 
     auto otherModel=MoleculeCalculation::PrepareRestart(path, MoleculeSetup::Resolve(water, {.model=qchem::Model::LDA, .molecule={.basis="dzvp"}}));
     ASSERT_TRUE(otherModel) << otherModel.Error().details;

@@ -1006,9 +1006,12 @@ void MoleculeCalculation::RecordState(StateRecord& r, double kT) const
     StateFingerprint& fp=r.fp;
     // ---- REFUSE: the saved D is a matrix over THIS basis's functions ----
     fp.refuseStr["basis.family"] ="gaussian";
-    fp.refuseStr["basis.name"]   =o.molecule.basis;
-    if (!o.molecule.basisFile.empty())   // a stated file: its CONTENTS identify the basis (an edited file refuses; the path may move)
-        fp.refuseStr["basis.fileChecksum"]=BasisSet::Gaussian::BasisFileChecksum(o.molecule.basisFile);
+    // The name and a stated file's checksum LABEL the basis; its shells (below) ARE it.  RECORDED when the shells are reported -- a
+    // changed file that changes the basis is refused by the shell keys, one that does not (a comment, an alias) is no reason to refuse;
+    // REFUSE only when the shells are unreported, where they are the only identity left (ruled 2026-12-03, OOD row "fingerprint entries
+    // that classify REPRESENTATION").
+    fp.recordStr["basis.name"]=o.molecule.basis;
+    if (!o.molecule.basisFile.empty()) fp.recordStr["basis.fileChecksum"]=BasisSet::Gaussian::BasisFileChecksum(o.molecule.basisFile);
     fp.refuseStr["basis.engine"] =o.molecule.engine==Engine::LibCint ? "libcint" : "mnd";
     fp.refuseStr["basis.angular"]=o.molecule.angular==Angular::Spherical ? "spherical" : "cartesian";
     fp.refuseStr["basis.blocks"] =itsSetup->imposed ? "SALC" : "AO";
@@ -1032,7 +1035,12 @@ void MoleculeCalculation::RecordState(StateRecord& r, double kT) const
             all = all && dynamic_cast<const BasisSet::AoShellSource*>(ibs)!=nullptr;
         }
         if (all) AddShells(fp, blocks);
-        else     fp.refuseStr["basis.shells"]="unreported";
+        else
+        {
+            fp.refuseStr["basis.shells"]="unreported";
+            for (const char* k : {"basis.name", "basis.fileChecksum"})
+                if (auto it=fp.recordStr.find(k); it!=fp.recordStr.end()) { fp.refuseStr[k]=std::move(it->second); fp.recordStr.erase(it); }
+        }
     }
     // ---- WARM: what moves the converged state without changing what D is a matrix over ----
     if (*o.model==Model::Xalpha) fp.warmNum["xc.xalpha"]={o.xalpha};
