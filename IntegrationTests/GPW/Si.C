@@ -1997,14 +1997,7 @@ TEST(GPW_Si, Γ_Becke_PBE_PilotBuildsEachXCTableOnce)
     // store (and built privately) is counted too -- stage 1's lesson, a sharing gate must not read the sharer's own bookkeeping.
     auto calls=[](const report::json& table, const std::string& bucket)
     {
-        size_t n=0;
-        for (auto it=table.begin(); it!=table.end(); ++it)
-        {
-            const std::string k=it.key();
-            if (k==bucket) n+=1;
-            else if (k.rfind(bucket+"  [x",0)==0) n+=std::stoul(k.substr(bucket.size()+4));
-        }
-        return n;
+        return table.contains(bucket) ? table.at(bucket).at("calls").get<size_t>() : size_t(0);   // keyed by the bucket's name (D-REPORT-TREE-REVIEW C1)
     };
     report::TimingWindow window("Si PBE table store gate", /*driver*/false);
     auto calc=qchem::SolidCalculation::Prepare(SolidSetup::Resolve(lat, MakeBasisSR(*si.cell), o)).TakeValue(); (void)calc->Converge();
