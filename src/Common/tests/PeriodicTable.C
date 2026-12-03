@@ -73,15 +73,14 @@ TEST_F(PeriodicTableTests,Electronegativity)
 
 TEST_F(PeriodicTableTests,ReadSaito)
 {
-    std::filesystem::path data_dir = COMMON_DATA_PATH;
-    std::ifstream file(data_dir / "saito.json");
-    assert(file);
-    nlohmann::json jsondata;
-    file >> jsondata;
-    std::vector<ElementRecordSaito> pt;
-    for (auto e:jsondata)
-        pt.push_back(ElementRecordSaito(e));
-    for (auto e:pt)
-        std::cout << e;
+    // The Saito records are read by the table's own reader (the json format is the Imp's since V-JSON-AT-THE-EDGE): every element is there,
+    // in Z order, with its symbol, its reverse lookup and a negative HF energy.
+    const PeriodicTableSaito pt;
+    ASSERT_GE(pt.GetNumElements(), 100u);
+    for (size_t Z=1; Z<=pt.GetNumElements(); ++Z)
+    {
+        EXPECT_EQ(pt.GetZ(pt.GetSymbol(Z)), Z) << pt.GetSymbol(Z);
+        if (Z>1) EXPECT_LT(pt.GetEnergyHF(Z), 0.0) << pt.GetSymbol(Z);
+    }
 
 }

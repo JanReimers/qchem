@@ -31,10 +31,15 @@ std::ostream& operator<<(std::ostream& os, const ElementRecordSaito& e)
     return os;
 }
 
-OrbitalRecordSaito::OrbitalRecordSaito(nlohmann::json& j) : Symbol(j["name"]),Energy_HF(j["e"])
+// THE FORMAT READERS (OOD-SOLID V-JSON-AT-THE-EDGE remainder, lane B 2026-12-03): the records are plain data in the interface; only this
+// file knows the json layout of saito.json, so the interface no longer imports qchem.Json (every importer paid its BMI).
+static OrbitalRecordSaito ReadOrbital(nlohmann::json& j)
 {
+    OrbitalRecordSaito o;
+    o.Symbol=j["name"]; o.Energy_HF=j["e"];
     for (auto r:j["rs"])
-        r_moments.push_back(r);
+        o.r_moments.push_back(r);
+    return o;
 }
 
 std::set<size_t> fullShells({2,10,18,36,54,86,118});
@@ -64,50 +69,53 @@ static const std::filesystem::path& common_data_dir()
     return p;
 }
 
-ElementRecordSaito::ElementRecordSaito(nlohmann::json& j) : Z(j["Z"]), Symbol(j["symbol"]),  ValConfigString(j["valance"]), Term(j["term"]), MaxL(0), Energy_HF(j["HFEnergy"])
+static ElementRecordSaito ReadElement(nlohmann::json& j)
 {
+    ElementRecordSaito e;
+    e.Z=j["Z"]; e.Symbol=j["symbol"]; e.ValConfigString=j["valance"]; e.Term=j["term"]; e.MaxL=0; e.Energy_HF=j["HFEnergy"];
     for (auto o:j["Orbitals"])
-        Orbitals.push_back(OrbitalRecordSaito(o));
-    NUnpaired=std::atoi(&Term[0])-1;
-    assert(NUnpaired<=8);
-    size_t spos=ValConfigString.find('s'),ppos=ValConfigString.find('p'),dpos=ValConfigString.find('d'),fpos=ValConfigString.find('f');
+        e.Orbitals.push_back(ReadOrbital(o));
+    e.NUnpaired=std::atoi(&e.Term[0])-1;
+    assert(e.NUnpaired<=8);
+    size_t spos=e.ValConfigString.find('s'),ppos=e.ValConfigString.find('p'),dpos=e.ValConfigString.find('d'),fpos=e.ValConfigString.find('f');
     bool bs=spos!=std::string::npos,bp=ppos!=std::string::npos,bd=dpos!=std::string::npos,bf=fpos!=std::string::npos;
     std::string nss="0",nps="0",nds="0",nfs="0";
 
     if (bs)
-        nss=ValConfigString.substr(spos+1,1); //number of s electron is always one digit.
+        nss=e.ValConfigString.substr(spos+1,1); //number of s electron is always one digit.
     if (bp)
-        nps=ValConfigString.substr(ppos+1,1); //number of p electron is always one digit.
+        nps=e.ValConfigString.substr(ppos+1,1); //number of p electron is always one digit.
     if (bd)
     {
         if (bp)
-            nds=ValConfigString.substr(dpos+1,ppos-dpos-2); //d is always just before p.
+            nds=e.ValConfigString.substr(dpos+1,ppos-dpos-2); //d is always just before p.
         else
-            nds=ValConfigString.substr(dpos+1,ValConfigString.length()-dpos-1);
+            nds=e.ValConfigString.substr(dpos+1,e.ValConfigString.length()-dpos-1);
     }
     if (bf)
     {
         if (bd)
-            nfs=ValConfigString.substr(fpos+1,dpos-fpos-2); //f is usually just before d.
+            nfs=e.ValConfigString.substr(fpos+1,dpos-fpos-2); //f is usually just before d.
         else if (bp)
-            nfs=ValConfigString.substr(fpos+1,ppos-fpos-2); //No d, so f is just before p.
+            nfs=e.ValConfigString.substr(fpos+1,ppos-fpos-2); //No d, so f is just before p.
         else
-            nfs=ValConfigString.substr(fpos+1,ValConfigString.length()-fpos-1);
+            nfs=e.ValConfigString.substr(fpos+1,e.ValConfigString.length()-fpos-1);
     }
-    ValConfig[0]=stoi(nss);
-    ValConfig[1]=stoi(nps);
-    ValConfig[2]=stoi(nds);
-    ValConfig[3]=stoi(nfs);
+    e.ValConfig[0]=stoi(nss);
+    e.ValConfig[1]=stoi(nps);
+    e.ValConfig[2]=stoi(nds);
+    e.ValConfig[3]=stoi(nfs);
 
-    if (Z>4) MaxL=1;
-    if (Z>20) MaxL=2;
-    if (Z>57) MaxL=3;
+    if (e.Z>4) e.MaxL=1;
+    if (e.Z>20) e.MaxL=2;
+    if (e.Z>57) e.MaxL=3;
 
     for (size_t l=0; l<4; l++)   // (plain loop: PeriodicTable no longer pulls qchem.Types for iv_t)
     {
-        assert(ValConfig[l]<=2*(2*l+1));
-        if (fullShells.find(Z)!=fullShells.end()) ValConfig[l]=0; //Clear out full shells.
+        assert(e.ValConfig[l]<=2*(2*l+1));
+        if (fullShells.find(e.Z)!=fullShells.end()) e.ValConfig[l]=0; //Clear out full shells.
     }
+    return e;
 }
 
 
@@ -120,7 +128,7 @@ PeriodicTableSaito::PeriodicTableSaito()
         nlohmann::json jsondata;
         file >> jsondata;
         for (auto e:jsondata)
-            elements.push_back(ElementRecordSaito(e));
+            elements.push_back(ReadElement(e));
     }
     // Read in NIST DFT data
     {
