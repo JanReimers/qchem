@@ -1042,3 +1042,32 @@ Done (branch lane-g-contracted):
 - **Not replaced**: the set keeps its closed-form one-centre path (cheap, and the Hubbard route's caller); the engine is now its oracle.
   Re-routing Hubbard.C onto the engine would be a policy/cost choice, not this row.
 
+## D-VEC3-PERCENT ✅ (2026-12-03, lane G)
+
+The row as it stood:
+
+| D-VEC3-PERCENT (lane H 2026-11-23) | `src/Math/vector3d.C` documents `a % b` as "the vector cross product" (line 20), but `operator%` is ELEMENT-WISE modulo (`a.x%b.x`, line 122), and `Cross(a,b)` is the cross product.  A reader who trusts the doc gets a compile error on doubles (it bit M_Calculation.WaterLDA_eqRotated) or a silent wrong result on integers | Fix the doc line, or delete `operator%` if nothing uses the modulo form (grep the callers first) · `src/Math/vector3d.C` |
+
+Done: `Vector3D`'s `operator%` (element-wise modulo) is DELETED, the row's second option: nothing called it, as a build of allTests,
+rundeck and qchem_py without it shows (a caller would now be a compile error, not a silent wrong result).  The class doc's `%` line
+now names `Cross(a, b)` and says why there is no `%`.
+
+## D3-CLOUD-SKIP ✅ (2026-12-03, lane G)
+
+The row as it stood:
+
+| **The D3 tests FAIL, not skip, where simple-dftd3 is absent; the cloud toolchain image lacks it** (controller 2026-12-03) | Day-10 cloud box (queue 20261203-030737, both jobs): 6 `Dispersion.*` cases in UTHamiltonian fail with "not built: the D3 dispersion correction needs simple-dftd3 ... please run scripts/deps-install" (`Dispersion.C:125`), since configure there says `simple-dftd3: OFF -- not in the shared prefix /opt/qchem-deps`.  Two halves: (1) a test of an OPTIONAL dependency should `GTEST_SKIP` with that reason when the build lacks it, and keep the refusal-by-name case (TheDeckKey...) asserting the refusal; (2) add simple-dftd3 to the ghcr toolchain image so the cloud box tests D3 at all.  Every cloud short tier reads rc=8 until then.  REMAINDER: (1) DONE lane G 36cbdfe67 2026-12-03 (5 gates GTEST_SKIP with the refusal text, the refusal-by-name cases still assert); (2) the image is built (simple-dftd3 v1.7.0, smoke E(CoO2) = -0.0147405295 Ha) and awaits the user's yes to push to the public ghcr.io, then the runq QDIGEST re-pin. | lane G |
+
+Done:
+- **(1) 36cbdfe67** (lane-g-d3skip, landed 2026-12-03): the five D3 gates in `src/Hamiltonian/tests/Dispersion.C` and
+  `src/Calculation/tests/Dispersion.C` `GTEST_SKIP` with the refusal text when the build has no simple-dftd3; the refusal-by-name case
+  (`TheDeckKeyRoundTripsAndWhatCannotRunIsRefusedByName`) still asserts, reading the "scripts/deps-install" refusal when the library is
+  absent.  Proven both ways: D3 on 7/7 pass; a no-D3 tree 2 pass + 5 skip.
+- **(2) the toolchain image** gains simple-dftd3 v1.7.0 (pin 84cb7cdd, with mctc-lib and toml-f) built by gfortran 15.2.0, plus the
+  libgfortran5 runtime; licence label and `LICENSES.txt` add LGPL-3.0-or-later (s-dftd3), Apache-2.0 (mctc-lib), Apache-2.0 OR MIT (toml-f).
+  `stage.sh` reads the pins from main's `cmake/Dependencies.cmake` (its old regex skipped hyphenated names) and `push-ghcr.sh` gates on the
+  in-image configure line `simple-dftd3: v… smoke PBE D3(BJ)` (E(CoO2) = -0.0147405295 Ha).  In the image the D3 set runs 8/8 with
+  Dftd3Smoke.  Pushed with the user's yes (2026-12-03) as `sha256:9606a83b5fc5f6f95d5973701e23f6d57c1b3a46be95eb6b216a80324f3cef63`
+  (anonymous pull checked); the runq QDIGEST re-pinned 2026-12-03 by the controller (backup `runq.sh.bak-20261203-qdigest`), after the
+  day-11 box finished.  The next cloud box is the first on it: its D3 tests should RUN, not skip.
+

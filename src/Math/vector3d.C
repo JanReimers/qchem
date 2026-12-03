@@ -11,7 +11,7 @@ export import qchem.CMath;
   been overloaded.  So Vector3Ds should behave like any intrinsic data type.
   Lots of overloaded operators form 3 element vectors.
   - +, -, +=, -=, ==, !=
-  - \a a \c % \a b is the vector cross product.
+  - \c Cross(\a a, \a b) is the vector cross product (there is no \c %: it read as a cross product and was an element-wise modulo; D-VEC3-PERCENT).
   - \c * is a dot product.
   - /, *=, /= for scalers.
   - <, >, <=, >= all compare magnitudes.
@@ -110,12 +110,6 @@ template <class T> inline
 Vector3D<T> operator /(const Vector3D<T>& a,const T F)
 {
   return Vector3D<T>(a.x/F,a.y/F,a.z/F);
-}
-
-template <class T1, class T2> inline
-auto operator %(const Vector3D<T1>& a,const Vector3D<T2>& b)
-{
-  return Vector3D( a.x%b.x, a.y%b.y, a.z%b.z );
 }
 
 template <class T1, class T2> inline
