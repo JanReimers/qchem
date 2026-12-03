@@ -6,7 +6,6 @@
 #include <string>
 #include <memory>
 #include "forward.H"
-#include <nlohmann/json.hpp>
 using std::cout;
 using std::endl;
 
@@ -30,10 +29,10 @@ using GCache4=BasisSet::Radial::Evaluators::Gaussian::Gaussian_Cache4;
 // deterministic basis, so build the equivalent JSON directly (test-local).
 static BasisSet::Real_BS* N3Basis(Type t, size_t Z)
 {
-    nlohmann::json js = (t==Type::BSpline6||t==Type::BSpliner6)
-        ? nlohmann::json{{"type",t},{"rmin",0.5},{"rmax",2},{"N",3}}
-        : nlohmann::json{{"type",t},{"ltrim",0},{"exponents",{0.5,1,2.0}}};
-    return Factory(js, Z);
+    const Spec spec = (t==Type::BSpline6||t==Type::BSpliner6)
+        ? Spec{.type=t, .knots=Knots{3, 0.5, 2.0}}
+        : Spec{.type=t, .exponents=ExponentList{{0.5,1.0,2.0}, 0}};
+    return Factory(spec, Z);
 }
 
 class Cache4Tests : public ::testing::Test
@@ -130,9 +129,9 @@ public:
 
     }
     
-    void TestDirect(size_t Z,nlohmann::json js)
+    void TestDirect(size_t Z,const Spec& spec)
     {
-        bs1=Factory(js,Z);
+        bs1=Factory(spec,Z);
         using BasisSet::Real_ERI4_OIBS;
         for (auto ibs:bs1->Iterate<Real_ERI4_OIBS>())
         {
@@ -194,45 +193,39 @@ public:
 TEST_F(Cache4Tests,HF2_SG_Reentry)
 {
     delete bs1;
-    nlohmann::json js={{"N", 5}, {"emin", 0.25}, {"emax", 4}};
-    js["type"]=Type::Gaussian;
+    Spec spec{.type=Type::Gaussian, .evenTempered=EvenTempered{5, 0.25, 4.0}};
     for (size_t Z:{2,18,36,86})
-        TestDirect(Z,js);
+        TestDirect(Z,spec);
 
         // Now shift the exponents around
-    js["emin"]=0.2;
-    js["emax"]=3.0;
+    spec.evenTempered=EvenTempered{5, 0.2, 3.0};
     for (size_t Z:{2,18,36,86})
-        TestDirect(Z,js);
+        TestDirect(Z,spec);
 }
 TEST_F(Cache4Tests,HF2_SL_Reentry)
 {
     delete bs1;
-    nlohmann::json js={{"N", 5}, {"emin", 0.25}, {"emax", 4}};
-    js["type"]=Type::Slater;
+    Spec spec{.type=Type::Slater, .evenTempered=EvenTempered{5, 0.25, 4.0}};
     for (size_t Z:{2,18,36,86})
-        TestDirect(Z,js);
+        TestDirect(Z,spec);
 
         // Now shift the exponents around
-    js["emin"]=0.2;
-    js["emax"]=3.0;
+    spec.evenTempered=EvenTempered{5, 0.2, 3.0};
     for (size_t Z:{2,18,36,86})
-        TestDirect(Z,js);
+        TestDirect(Z,spec);
 }
 
 TEST_F(Cache4Tests,HF2_BS_Reentry)
 {
     delete bs1;
-    nlohmann::json js={{"N", 5}, {"rmin", 0.25}, {"rmax", 4}};
-    js["type"]=Type::BSpline6;
+    Spec spec{.type=Type::BSpline6, .knots=Knots{5, 0.25, 4.0}};
     for (size_t Z:{2,18,36,86})
-        TestDirect(Z,js);
+        TestDirect(Z,spec);
 
         // Now shift the exponents around
-    js["rmin"]=0.2;
-    js["rmax"]=3.0;
+    spec.knots=Knots{5, 0.2, 3.0};
     for (size_t Z:{2,18,36,86})
-        TestDirect(Z,js);
+        TestDirect(Z,spec);
 }
 
 // Re-entry with DIFFERENT exponents must stay distinct.  SG/SL share ONE coarse "SG"/"SL" Cache4
@@ -246,8 +239,8 @@ TEST_F(Cache4Tests,HF2_BS_Reentry)
 TEST_F(Cache4Tests,HF2_SG_ExponentKeyed)
 {
     delete bs1;
-    nlohmann::json jsA={{"N", 5}, {"emin", 0.25}, {"emax", 4.0}}; jsA["type"]=Type::Gaussian;
-    nlohmann::json jsB={{"N", 5}, {"emin", 0.20}, {"emax", 3.0}}; jsB["type"]=Type::Gaussian;
+    const Spec jsA{.type=Type::Gaussian, .evenTempered=EvenTempered{5, 0.25, 4.0}};
+    const Spec jsB{.type=Type::Gaussian, .evenTempered=EvenTempered{5, 0.20, 3.0}};
     BasisSet::Real_BS* bsA=Factory(jsA,2);
     BasisSet::Real_BS* bsB=Factory(jsB,2);   // registers into the SAME "SG" Cache4 as bsA
     using BasisSet::Real_ERI4_OIBS;
@@ -262,8 +255,8 @@ TEST_F(Cache4Tests,HF2_SG_ExponentKeyed)
 TEST_F(Cache4Tests,HF2_SL_ExponentKeyed)
 {
     delete bs1;
-    nlohmann::json jsA={{"N", 5}, {"emin", 0.25}, {"emax", 4.0}}; jsA["type"]=Type::Slater;
-    nlohmann::json jsB={{"N", 5}, {"emin", 0.20}, {"emax", 3.0}}; jsB["type"]=Type::Slater;
+    const Spec jsA{.type=Type::Slater, .evenTempered=EvenTempered{5, 0.25, 4.0}};
+    const Spec jsB{.type=Type::Slater, .evenTempered=EvenTempered{5, 0.20, 3.0}};
     BasisSet::Real_BS* bsA=Factory(jsA,2);
     BasisSet::Real_BS* bsB=Factory(jsB,2);   // registers into the SAME "SL" Cache4 as bsA
     using BasisSet::Real_ERI4_OIBS;
@@ -285,8 +278,8 @@ TEST_F(Cache4Tests,HF2_SL_ExponentKeyed)
 TEST_F(Cache4Tests,HF2_BS_GridKeyed)
 {
     delete bs1;
-    nlohmann::json jsA={{"N", 5}, {"rmin", 0.25}, {"rmax", 4.0}}; jsA["type"]=Type::BSpline6;
-    nlohmann::json jsB={{"N", 5}, {"rmin", 0.20}, {"rmax", 3.0}}; jsB["type"]=Type::BSpline6;
+    const Spec jsA{.type=Type::BSpline6, .knots=Knots{5, 0.25, 4.0}};
+    const Spec jsB{.type=Type::BSpline6, .knots=Knots{5, 0.20, 3.0}};
     BasisSet::Real_BS* bsA=Factory(jsA,2);
     BasisSet::Real_BS* bsB=Factory(jsB,2);   // registers into the SAME "BSpline<6>" Cache4 as bsA
     using BasisSet::Real_ERI4_OIBS;

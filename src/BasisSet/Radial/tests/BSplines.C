@@ -2,10 +2,10 @@
 
 
 #include "gtest/gtest.h"
-#include "nlohmann/json.hpp"
 #include <bspline/Core.h>
 #include <iostream>
 #include <iomanip>
+#include <cmath>   // M_PI (came transitively through the json include, retired with the json factory)
 
 import qchem.BasisSet.Radial.Factory;
 import qchem.BasisSet.Radial.Evaluators.BSpline.Internal.GLQuadrature;
@@ -62,11 +62,7 @@ public:
     }
     void Init(int N, double rmin, double rmax)
     {
-        nlohmann::json js = {
-        {"type",BasisSet::Radial::Type::BSpline6},
-        {"N", N}, {"rmin", rmin}, {"rmax", rmax},
-        };
-        bs=BasisSet::Radial::Factory(js,75);
+        bs=BasisSet::Radial::Factory({.type=BasisSet::Radial::Type::BSpline6, .knots=BasisSet::Radial::Knots{size_t(N), rmin, rmax}},75);
         for (auto io:bs->Iterate<ibs_t>()) itsIBSs.push_back(io);
 
         std::vector<double> knots=MakeLogKnots(rmin,rmax,K,N);

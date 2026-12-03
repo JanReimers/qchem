@@ -3,7 +3,6 @@
 #include <iostream>
 #include <iomanip> 
 #include <cassert>
-#include "nlohmann/json.hpp"
 #include "gtest/gtest.h"
 
 import qchem.BasisSet.Orbital_1E_IBS;
@@ -39,11 +38,7 @@ public:
     double Set(int N, int Z)
     {
         if (bs) delete bs;
-        nlohmann::json js = {
-        {"type",abs_t::Slater},
-        {"N", N}, {"emin", 0.1}, {"emax", 10.0},
-        };
-        bs=BasisSet::Radial::Factory(js,Z);
+        bs=BasisSet::Radial::Factory({.type=abs_t::Slater, .evenTempered=BasisSet::Radial::EvenTempered{size_t(N), 0.1, 10.0}},Z);
         return pow(10/.1,1./N);
     }    
     Real_BS* bs;

@@ -1,7 +1,6 @@
 // File:: BasisSet/Factory.C  Interfaces for various basis set factories.
-module;
-#include <nlohmann/json_fwd.hpp>
 export module qchem.BasisSet.Radial.Factory;
+import std;
 export import qchem.BasisSet;
 export import qchem.ElectronConfiguration;
 
@@ -9,9 +8,32 @@ export import qchem.ElectronConfiguration;
 export namespace qchem::BasisSet::Radial
 {
     enum class Type {Slater,Gaussian,BSpline6,BSpliner6,Gaussian_RKB,Slater_RKB};
-    // Use these for custom basis sets.
-    Real_BS* Factory(const nlohmann::json&,const ElectronConfiguration&);
-    Real_BS* Factory(const nlohmann::json&,size_t Z); //Use atomic number Z to deduce the ElectronConfiguration
+
+    //! \name A CUSTOM basis: its exponents, stated as TYPED options the library owns (OOD-SOLID V-JSON-AT-THE-EDGE, lane B 2026-12-03;
+    //! was a json object, so the deck's format reached into the library).  A caller reading a deck translates in the policy layer.
+    //!@{
+    //! \c N exponents in geometric progression over [\c emin, \c emax] (Slater, Gaussian and both RKB families).
+    struct EvenTempered { size_t N=0; double emin=0.0, emax=0.0; };
+    //! ONE exponent list for every occupied l, trimmed per l by \c ltrim ((3-l)*ltrim smallest and l*ltrim largest dropped; 0 = none).
+    struct ExponentList { std::vector<double> exponents; size_t ltrim=0; };
+    //! \c N log-spaced B-spline knots over [\c rmin, \c rmax] (the two B-spline families).
+    struct Knots { size_t N=0; double rmin=0.0, rmax=0.0; };
+    //! \brief WHICH basis: the family and its exponents.  A one-of-N record (CLAUDE.md V-ONE-OF-N): EXACTLY ONE realization is filled, e.g.
+    //! \c Spec{.type=Type::Slater, .evenTempered=EvenTempered{6, 0.1, 10.0}}.  The factory is its only reader, and it THROWS on none, on two,
+    //! or on one its family cannot take (\c exponentsByL is the Gaussian NR family's; \c knots the B-splines'; the others not theirs).
+    struct Spec
+    {
+        Type                                         type=Type::Slater;
+        std::optional<EvenTempered>                  evenTempered;
+        std::optional<ExponentList>                  exponents;
+        std::optional<std::map<int,std::vector<double>>> exponentsByL;   //!< INDEPENDENT per-l lists, keyed by l
+        std::optional<Knots>                         knots;
+    };
+    //! The basis \a spec states, its angular irreps those \a ec occupies.
+    Real_BS* Factory(const Spec& spec, const ElectronConfiguration& ec);
+    //! As above for the neutral atom \a Z: its Atom_EC, or AtomDirac_EC for an RKB family.
+    Real_BS* Factory(const Spec& spec, size_t Z);
+    //!@}
     // The object below is to define restricted collection of atom basis sets so that the integral caches do not get too large
     // when running 100s of unit tests.  But these 'canned' versions are also generally usefull for production work.
     //
