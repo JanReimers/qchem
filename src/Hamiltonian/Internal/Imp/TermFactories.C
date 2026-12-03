@@ -162,11 +162,12 @@ std::shared_ptr<const qcMesh::SiteMultipoles> MakeSiteMultipoles(const st_t& st,
 //! built their own quadrature on a radial-numeric block (same \c MeshParams, D-independent, no ρ, no fold): ruling 2(a) keeps it OUT of
 //! this change and lists it as the NEXT client here, so the overlap is visible in every run that has it.  Writes one level into the
 //! caller's context (the facade's "hamiltonian").
-void ReportMeshClients(bool ppQuadrature, const char* xcClient, const std::string& siteMoments)
+void ReportMeshClients(bool ppQuadrature, const char* xcClient, const char* siteMoments, const std::string& siteMomentsWhat)
 {
     qchem::report::Scope here("nonlinearMesh");
     qchem::report::Set("clients", qchem::report::json::array({xcClient, "DeltaRho", "SiteMoments"}));
-    qchem::report::Set("siteMoments", siteMoments);   // WHICH partition produces the integrated site moments (controller 2026-11-28)
+    // WHICH partition produces the integrated site moments (controller 2026-11-28): a token a reader can test, and its description
+    qchem::report::Set("siteMoments", qchem::report::json{{"source",siteMoments},{"what",siteMomentsWhat}});
     if (ppQuadrature) qchem::report::Set("nextClient", "ppQuadrature (PP_Local / PP_NonLocal on a radial-numeric block: its own mesh, same "
                                          "MeshParams; ruling 2(a): not in this change)");
 }

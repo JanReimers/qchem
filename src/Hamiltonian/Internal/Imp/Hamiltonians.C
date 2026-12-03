@@ -331,8 +331,8 @@ void Ham_PW_DFT::BuildTerms(const st_t& st, const cbs_t* bs, const CoulombFitSlo
                                                                                                         xc.sampling);
         RequireForcedWithinG(*sampler, xcPoints.get(), *st);
         HoldNonlinearMesh(sampler);   // the Hamiltonian's nonlinear mesh (V-NONLINEAR-MESH): the XC term is one client of it
-        ReportMeshClients(false, "Vxc_DFT", sites ? sites->Describe()+" (the XC points carry no site blocks)"
-                                                  : std::string("the XC mesh's own site blocks (its atom-centred partition)"));
+        if (sites) ReportMeshClients(false, "Vxc_DFT", "sitePartition", sites->Describe());
+        else       ReportMeshClients(false, "Vxc_DFT");
         Add(new cVxc_DFT(std::make_shared<CompositeExFunctional>(parts), std::move(sampler), GetSpinGroup()));
         }
     }
