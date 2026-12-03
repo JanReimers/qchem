@@ -12,8 +12,8 @@ static bool SameRung(const MeshParams& a, const MeshParams& b)
     return a.nRadial==b.nRadial && a.angularDegree==b.angularDegree && a.angular==b.angular;
 }
 
-BeckeClimbResult ClimbBeckeLadder(const MeshParams& start, double target, const BeckeLadderCalibration& cal, bool siteAdapted,
-                                  const BeckeRungDistance& distance, int maxRaises)
+BeckeClimbResult ClimbBeckeLadder(const MeshParams& start, double target, const BeckeLadderCalibration& cal,
+                                  const BeckeRungDistance& distance, int maxRaises, const BeckeAngularRuleQuery& ruleOn)
 {
     if (maxRaises<0) throw std::invalid_argument("ClimbBeckeLadder: maxRaises must be >= 0 (0 = no cap)");
     if (!(target>0.0)) throw std::invalid_argument("ClimbBeckeLadder: the target must be > 0");
@@ -22,21 +22,62 @@ BeckeClimbResult ClimbBeckeLadder(const MeshParams& start, double target, const 
     struct Last {MeshParams rung; double d;};
     std::optional<Last> before[2];   // per axis: (rung, difference) at its last measurement
     static const char* const name[2]={"angular", "radial"};
+    // Each pair once: a look-ahead's pair (above, past) is the audit the next raise would ask for.
+    struct Measured {MeshParams a, b; double d;};
+    std::vector<Measured> measured;
+    auto dist=[&](const MeshParams& a, const MeshParams& b)
+    {
+        for (const auto& m : measured) if (SameRung(m.a, a) && SameRung(m.b, b)) return m.d;
+        const double d=distance(a, b);
+        measured.push_back({a, b, d});
+        return d;
+    };
+    // The builder's answer per degree, asked once: can the mesh be built there (a site-adapted mesh needs every site's rule)?
+    std::map<int, std::optional<AngularRuleMissing>> missingAt;
+    auto missing=[&](int degree) -> const std::optional<AngularRuleMissing>&
+    {
+        if (auto it=missingAt.find(degree); it!=missingAt.end()) return it->second;
+        std::optional<AngularRuleMissing> m;
+        if (ruleOn) if (auto r=ruleOn(degree); !r) m=r.Error();
+        return missingAt.emplace(degree, std::move(m)).first->second;
+    };
+    auto rungName=[](const MeshParams& m){return std::to_string(m.nRadial)+"/"+std::to_string(m.angularDegree);};
+    auto noRule=[&](const AngularRuleMissing& m, const std::string& what)
+    {
+        out.missingRule=m;
+        return "the angular axis "+what+": degree "+std::to_string(m.degree)+" has no invariant rule on site "+std::to_string(m.site)
+               +", so that axis is unaudited";
+    };
     for (;;)
     {
-        const std::optional<MeshParams> up[2]={BeckeAngularRungAbove(cur, cal, siteAdapted), BeckeRadialRungAbove(cur)};
+        out.missingRule.reset();   // this rung's account only
+        const std::optional<MeshParams> up[2]={BeckeAngularRungAbove(cur, cal), BeckeRadialRungAbove(cur)};
         int worstAxis=-1; double worst=0.0;
         std::string ended;   // an axis with no rung above: unaudited, so it blocks Settled -- but the OTHER axis still climbs (as the pilot did)
         for (int a=0;a<2;++a)
         {
-            if (!up[a]) { ended=std::string("the ladder's ")+name[a]+" axis has no rung above "+std::to_string(cur.nRadial)+"/"
-                                +std::to_string(cur.angularDegree)+", so that axis is unaudited"; continue; }
-            const double d=distance(cur, *up[a]);
+            if (!up[a]) { ended=std::string("the ladder's ")+name[a]+" axis has no rung above "+rungName(cur)+", so that axis is unaudited"; continue; }
+            if (a==0) if (const auto& m=missing(up[a]->angularDegree)) { ended=noRule(*m, "has no buildable rung above "+rungName(cur)); continue; }
+            const double d=dist(cur, *up[a]);
             std::optional<double> dBelow;
             if (before[a] && !SameRung(before[a]->rung, cur)) dBelow=before[a]->d;
-            const double est=BeckeTailEstimate(d, dBelow);
+            double est=BeckeTailEstimate(d, dBelow);
             before[a]=Last{cur, d};
-            out.steps.push_back({cur, name[a], *up[a], d, est, est>target});
+            BeckeClimbStep step{cur, name[a], *up[a], d, est, false};
+            const bool angularWithoutAConvergingRatio = a==0 && (!dBelow || d>=*dBelow);
+            if (angularWithoutAConvergingRatio && est<=target)
+            {   // the axis would settle on a lower bound: measure one rung past
+                const std::optional<MeshParams> past=BeckeAngularRungAbove(*up[a], cal);
+                if (!past) { ended="the angular axis cannot look past "+rungName(*up[a])+" (the ladder's end) to confirm "+rungName(cur)+", so it is unaudited"; out.steps.push_back(step); continue; }
+                if (const auto& m=missing(past->angularDegree)) { ended=noRule(*m, "cannot look past "+rungName(*up[a])+" to confirm "+rungName(cur)); out.steps.push_back(step); continue; }
+                step.beyond=*past;
+                step.beyondDelivered=dist(*up[a], *past);
+                step.ratio=step.beyondDelivered/d;
+                est=BeckeLookAheadEstimate(d, step.beyondDelivered);
+                step.tailEstimate=est;
+            }
+            step.over=est>target;
+            out.steps.push_back(step);
             if (est>target && est>worst) { worst=est; worstAxis=a; }
         }
         if (worstAxis<0)

@@ -168,8 +168,9 @@ struct BeckeLadderCalibration
 //! \brief The rung a geometry run's pilot ENTERS at: the smallest (nR, L) whose calibrated error meets \a target, never below \a from.  WHY not
 //! climb from \c BeckeXCParams(): that is calibrated on ENERGY, and a displacement reads H (lane B's NaF/LiF curvature, 2026-11-01: (20, 2, 24)
 //! 4-10x wrong on a 0.1 bohr curvature).  MnO's four-round climb from (40, 29) spent 14 mesh builds and 14 re-convergence iterations and did not
-//! settle (2026-11-05).  A \a siteAdapted mesh enters one rung below that rule's ladder top, so its audit has a rung to compare with.
-MeshParams BeckeEntryRung(const MeshParams& from, double target, const BeckeLadderCalibration& cal, bool siteAdapted);
+//! settle (2026-11-05).  The same rung on a plain and a site-adapted (invariant) mesh: the ladder is one ladder (lane S 2026-12-03, the NaF PBE
+//! tier escape: a site-adapted entry held one rung below a fixed top, L47, settled 31 uHa short of the L65 F needs under PBE).
+MeshParams BeckeEntryRung(const MeshParams& from, double target, const BeckeLadderCalibration& cal);
 //! \brief THE LADDER'S RUNG named by its (\a nRadial, \a degree) on \a from's recipe: exactly the mesh the entry rung and the climbs build at
 //! that pair (the angular scheme the degree takes, the calibration's rotation).  A restart of a saved geometry point rebuilds the rung its pilot
 //! settled from the two numbers its state recorded (SolidCalculation's geometry restart).
@@ -178,10 +179,22 @@ MeshParams BeckeRungAt(const MeshParams& from, int nRadial, int degree, const Be
 //! \brief The nested ladder's two axes, moved independently: \a mp one rung up in the angular degree, or in the radial count, every other field
 //! kept (each audited against the run at a fixed D, not the egg-box: an atom-centred mesh moves with the atoms, so a rigid translation is blind
 //! to it).  Degrees 29, 35, 41, 47, 53, 65, 77, 89; counts 40, 60, 80, 100, 120, 140.  Rule: Lebedev where the menu has one, GaussLegendre
-//! between and past it; every rung rotated by \c cal.angRot.  None past the end of the axis, which the pilot reports as not settled.  A
-//! \a siteAdapted mesh ends at degree 53: the invariant rule exists there and not at degree 59 for MnO's 12-op site group (2026-11-05), and a lower-symmetry
-//! site can fail sooner, which \c MakeInvariantAngularMesh reports.
-std::optional<MeshParams> BeckeAngularRungAbove(const MeshParams& mp, const BeckeLadderCalibration& cal, bool siteAdapted);
+//! between and past it; every rung rotated by \c cal.angRot.  None past the end of the axis, which the pilot reports as not settled.  The SAME
+//! ladder on a site-adapted (invariant) mesh: whether a site has a positive invariant rule at a degree is the BUILDER's answer, per site (Li's
+//! and NaF's Oh sites build L65; MnO's 12-op site has none past 53, 2026-11-05), an Outcome (\c AngularRuleMissing) the climb asks before it
+//! builds a rung, and ends that axis on, unaudited (\c ClimbBeckeLadder).  Until 2026-12-03 a fixed
+//! top (53, MnO's) capped every site, and NaF under PBE settled at L47, 31 uHa short of the L65 it needs (lane S, the NaF PBE tier escape).
+std::optional<MeshParams> BeckeAngularRungAbove(const MeshParams& mp, const BeckeLadderCalibration& cal);
+
+//! \brief A SITE-ADAPTED ANGULAR RULE THAT DOES NOT EXIST: no positive exact rule of \c degree for one site's group (the builder's answer,
+//! \c SiteAdaptedAngularRule / \c MeshMaker::AngularRuleOn).  A LEGITIMATE failure, so an Outcome's error, never a throw: the Becke climb acts
+//! on it (\c ClimbBeckeLadder ends the angular axis there, unaudited); only a caller that DEMANDS the rule (a mesh build at that degree) throws.
+struct AngularRuleMissing
+{
+    int         degree=0;   //!< the degree the site could not build
+    int         site=-1;    //!< the site (the atom-orbit representative's index in the cell)
+    std::string why;        //!< the builder's account: the site group, the cause, the way out
+};
 std::optional<MeshParams> BeckeRadialRungAbove(const MeshParams& mp);
 
 //! \brief The reference an \c xcMeshAudit compares \a run with: the run's own recipe (MHL scale, Becke order, ...) at the stated sizes, Lebedev at
@@ -340,7 +353,6 @@ MeshParams XCAuditReference(MeshParams m, int nRadial, int angularDegree, const 
 
 static constexpr int kBeckeDegrees[]={29,35,41,47,53,65,77,89};
 static constexpr int kBeckeRadials[] ={40,60,80,100,120,140};
-static constexpr int kSiteAdaptedTop =53;   // the last degree MakeInvariantAngularMesh delivers on MnO's site (see BeckeAngularRungAbove)
 
 static MeshParams AtBeckeDegree(MeshParams m, int degree, const BeckeLadderCalibration& cal)
 {
@@ -353,10 +365,10 @@ static MeshParams AtBeckeDegree(MeshParams m, int degree, const BeckeLadderCalib
     return m;
 }
 
-std::optional<MeshParams> BeckeAngularRungAbove(const MeshParams& mp, const BeckeLadderCalibration& cal, bool siteAdapted)
+std::optional<MeshParams> BeckeAngularRungAbove(const MeshParams& mp, const BeckeLadderCalibration& cal)
 {
     for (int L : kBeckeDegrees)
-        if (L>mp.angularDegree && (!siteAdapted || L<=kSiteAdaptedTop)) return AtBeckeDegree(mp, L, cal);
+        if (L>mp.angularDegree) return AtBeckeDegree(mp, L, cal);
     return std::nullopt;
 }
 
@@ -380,13 +392,12 @@ MeshParams BeckeRungAt(const MeshParams& from, int nRadial, int degree, const Be
     return m;
 }
 
-MeshParams BeckeEntryRung(const MeshParams& from, double target, const BeckeLadderCalibration& cal, bool siteAdapted)
+MeshParams BeckeEntryRung(const MeshParams& from, double target, const BeckeLadderCalibration& cal)
 {
     int L=from.angularDegree;
     for (int d : kBeckeDegrees)
     {
         L=std::max(L, d);
-        if (siteAdapted && d>=kSiteAdaptedTop-6) break;   // one rung below the top, which the audit needs
         if (cal.angularError53*std::pow(cal.angularFactor, (d-53)/6.0)<=target) break;
     }
     int nR=from.nRadial;

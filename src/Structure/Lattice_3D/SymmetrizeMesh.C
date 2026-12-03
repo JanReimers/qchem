@@ -31,6 +31,7 @@
 export module qchem.SymmetrizeMesh;
 import std.compat;
 export import qchem.Mesh;                            // qcMesh::Mesh
+export import qchem.Outcome;                         // TryInvariantAngularMesh: no rule at a degree is a legitimate answer
 export import qchem.Symmetry.Lattice_3D.Fold;        // Fold, SymOp, FoldPointsPeriodic, SymmetrizeValues
 export import qchem.Symmetry.Lattice_3D.SpaceGroup;  // SpaceGroup (the ops-encapsulated overloads)
 
@@ -97,5 +98,9 @@ qcMesh::Mesh     MakeInvariant  (const qcMesh::Mesh& m, const SL::SpaceGroup& sg
 //! \param avoid unit directions (e.g. the atom's bonds) no quadrature point may lie on.
 qcMesh::Mesh MakeInvariantAngularMesh(const std::vector<Matrix3D<double>>& ops, int L,
                                       const std::vector<rvec3_t>& avoid = {});
+//! The same rule, or WHY there is none: a site group with no positive exact rule at \a L (the generic seed pool exhausted -- a low-symmetry
+//! site at high L, MnO's 12-op site past 53, or ops orthogonal only to a deck's stated digits) is a LEGITIMATE answer, so it is the
+//! Outcome's error.  \c MakeInvariantAngularMesh is this for a caller that DEMANDS the rule, and throws the reason.
+Outcome<qcMesh::Mesh, std::string> TryInvariantAngularMesh(const std::vector<Matrix3D<double>>& ops, int L, const std::vector<rvec3_t>& avoid = {});
 
 } // export namespace

@@ -15,6 +15,8 @@ export import qchem.Mesh.Recipe;   // qcMesh::MeshParams, the recipe Make reads
 export import qchem.Mesh.Folded;   // qcMesh::FoldedMesh, what the symmetric Make returns (BasisSet::FitQuadrature)
 export import qchem.Symmetry.SymOp;   // Symmetry::SymOp, what a SymmetrySource hands the maker
 export import qchem.Mesh.SitePartition;   // qcMesh::SitePartition, what MakeSitePartition returns
+export import qchem.Outcome;              // AngularRuleOn: a site without the rule is a legitimate answer
+import qchem.Mesh.XCPolicy;               // AngularRuleMissing, AngularRuleOn's error
 
 export namespace qchem::qcMesh
 {
@@ -89,7 +91,19 @@ public:
                   << mesh.size() << " points; the density is NOT averaged" << std::endl;
         return {std::make_shared<const Mesh>(std::move(mesh)), {}};
     }
+    //! \brief CAN the mesh \a sym asks for be built at angular degree \a degree?  Plain (no ops): always.  Invariant: only where every site's
+    //! group has a positive exact rule of that degree, which is the builder's answer per site (Li's and NaF's Oh sites reach L65, MnO's 12-op
+    //! site stops at 53).  CLIENT: the Becke climb (\c qcMesh::ClimbBeckeLadder via the pilot), which asks before it builds a rung and ends its
+    //! angular axis, unaudited, on a failure.  Ok carries \a degree.
+    Outcome<int, AngularRuleMissing> AngularRuleOn(int degree, const SymmetrySource& sym) const
+    {
+        const std::vector<Symmetry::SymOp> ops=sym.MeshOps();
+        if (ops.empty()) return Outcome<int, AngularRuleMissing>::Ok(degree);
+        return InvariantAngularRule(degree, ops);
+    }
 protected:
+    //! \c AngularRuleOn's hook (\a ops non-empty): does every site of the bound structure have an invariant rule at \a degree?
+    virtual Outcome<int, AngularRuleMissing> InvariantAngularRule(int degree, const std::vector<Symmetry::SymOp>& ops) const=0;
     //! The bound structure's mesh at \a mp, invariant under \a ops (non-empty).
     virtual Mesh       MakeInvariant(const MeshParams& mp, const std::vector<Symmetry::SymOp>& ops) const=0;
     //! The bound structure's mesh at \a mp, invariant under \a ops (non-empty), WITH its orbit partition (and on a magnetic op set the

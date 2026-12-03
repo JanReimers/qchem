@@ -348,6 +348,13 @@ static bool SolveNNLS(const std::vector<double>& A, int nY, int K, const std::ve
 qcMesh::Mesh MakeInvariantAngularMesh(const std::vector<Matrix3D<double>>& ops, int L,
                                       const std::vector<rvec3_t>& avoid)
 {
+    auto rule=TryInvariantAngularMesh(ops, L, avoid);
+    if (!rule) throw std::runtime_error(rule.Error());   // D5: a REAL error, not a bare assert (it returned an EMPTY mesh in Release)
+    return rule.TakeValue();
+}
+
+Outcome<qcMesh::Mesh, std::string> TryInvariantAngularMesh(const std::vector<Matrix3D<double>>& ops, int L, const std::vector<rvec3_t>& avoid)
+{
     const int    nG   = int(ops.size());
     const double dtol = 1e-9;                             // direction-coincidence tolerance
     const int    nY   = (L+1)*(L+1);
@@ -480,14 +487,14 @@ qcMesh::Mesh MakeInvariantAngularMesh(const std::vector<Matrix3D<double>>& ops, 
                 if (w[k] <= 0.0) continue;
                 for (const auto& m : orbits[k]) {P[i] = m; W[i] = w[k]; ++i;}
             }
-            return qcMesh::Mesh(std::move(P), std::move(W));
+            return Outcome<qcMesh::Mesh, std::string>::Ok(qcMesh::Mesh(std::move(P), std::move(W)));
         }
-        if (nOrb < K) break;                              // seed pool exhausted (assert below)
+        if (nOrb < K) break;                              // seed pool exhausted (the failure below)
     }
     // D5: a REAL error, not a bare assert (compiled out in Release, where it returned an EMPTY mesh): a low-symmetry site
     // (C1/Cs) can exhaust the generic seed pool at high L, and so can ops orthogonal only to a deck's stated digits (MakeMesh says which).
-    throw std::runtime_error("MakeInvariantAngularMesh: no positive exact rule of degree "+std::to_string(L)+" for a site group of "
-                             +std::to_string(ops.size())+" ops (generic seed pool exhausted)");   // the caller names the way out (it knows why the mesh is invariant)
+    return Outcome<qcMesh::Mesh, std::string>::Fail("MakeInvariantAngularMesh: no positive exact rule of degree "+std::to_string(L)+" for a site group of "
+                                                    +std::to_string(ops.size())+" ops (generic seed pool exhausted)");   // the caller names the way out (it knows why the mesh is invariant)
 }
 
 } // namespace

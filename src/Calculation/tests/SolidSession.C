@@ -254,7 +254,7 @@ TEST(SolidSession, GeometryRunPicksAndSizesTheBeckeMesh_Long)
 
     const double eps=o.accuracy.eps;   // per matrix element on a geometry run (GridAccuracy::Target)
     const qcMesh::BeckeLadderCalibration cal;   // two rungs up on the angular axis, one on the radial
-    const auto A=c.XCMeshAudit(*qcMesh::BeckeRadialRungAbove(*qcMesh::BeckeAngularRungAbove(*qcMesh::BeckeAngularRungAbove(xc, cal, false), cal, false)));
+    const auto A=c.XCMeshAudit(*qcMesh::BeckeRadialRungAbove(*qcMesh::BeckeAngularRungAbove(*qcMesh::BeckeAngularRungAbove(xc, cal), cal)));
     ASSERT_TRUE(A) << A.Error().Summary();
     double dXC=0.0;
     for (const auto& t : A->terms) if (t.entries=="Exc") dXC=std::max(dXC, t.maxAbsΔH);
