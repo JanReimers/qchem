@@ -598,6 +598,7 @@ TEST(SolidState, RefusedOnAnotherKMesh_OrSpinGroup_OrMissingFile)
         auto c=SolidCalculation::Restart(s.path, SolidSetup::Resolve(*si.lat, si.mol, Options(1, "")), Params());
         ASSERT_FALSE(c);
         EXPECT_NE(c.Error().details.find("spinGroup"), std::string::npos);
+        EXPECT_NE(c.Error().details.find("please state `spins`"), std::string::npos);   // unpolarized -> polarized needs a stated seed (ruled 2026-12-03)
     }
     {
         SiRun si=Si(ivec3_t(2,2,2));

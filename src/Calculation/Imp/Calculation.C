@@ -6,7 +6,7 @@ import qchem.RunControl;         // RunCommand, ProcessRunControl (the poll)
 import qchem.Parallel;           // SetRunThreads, CurrentThreads (a SetThreads command)
 import qchem.SCFCap;             // ReportSCFStopped: a stop fails the running test (a test main's hook)
 import qchem.Policy;             // policy::Refuse: a schedule stage a kind cannot run as stated
-import qchem.BasisSet.AoShellSource;   // FunctionSites: which site each function sits on (the spin widening)
+import qchem.BasisSet.FunctionLabels; // FunctionSites: which site each function sits on (the spin widening)
 import qchem.PeriodicTable;      // GetSymbol: basis.functions names each label's sites by element; the spin widening's messages
 import qchem.Hamiltonian.Factory;   // PPFunctionalChecks, ModelToXC (CheckPPFunctional)
 
@@ -246,24 +246,26 @@ Outcome<RestartSummary, RestartRefusal> Calculation::JudgeView(const SavedState&
 namespace
 {
 //! THE SITE OF EACH FUNCTION of a block, the one lookup the spin widening asks (structure neutral): a one-site structure (the radial
-//! atom) has every function on site 0; else the block's AO shells (\c BasisSet::AoShellSource, an opt-in face: the molecular Gaussian and
-//! the Bloch blocks report them), each matched to the site it sits on.  EMPTY when the block reports no shells (a plane-wave basis) or a
-//! shell sits on no site.  (Lane B's \c FunctionLabels_IBS, when it lands, answers the same question for every family: swap it in HERE.)
+//! atom) has every function on site 0; else the block names its functions (\c BasisSet::FunctionLabels_IBS, the opt-in labels face: the
+//! molecular Gaussian and the Bloch blocks answer it), each label's single centre matched to the site it sits on.  EMPTY when the block
+//! cannot name its functions (a plane-wave basis), or a function sits on more than one centre (a SALC) or on no site.
 std::vector<size_t> FunctionSites(const StateBlock& b, const std::vector<rvec3_t>& R)
 {
     const size_t n=b.n();
     if (R.size()==1) return std::vector<size_t>(n, 0);
-    const auto* src = b.real ? dynamic_cast<const BasisSet::AoShellSource*>(b.real) : dynamic_cast<const BasisSet::AoShellSource*>(b.cplx);
+    const auto* src = b.real ? dynamic_cast<const BasisSet::FunctionLabels_IBS*>(b.real) : dynamic_cast<const BasisSet::FunctionLabels_IBS*>(b.cplx);
     if (!src) return {};
-    std::vector<size_t> site(n, R.size());
-    for (const auto& sh : src->GetAoShells())
+    const std::vector<BasisSet::FunctionLabel> labels=src->MakeFunctionLabels();
+    if (labels.size()!=n) return {};
+    std::vector<size_t> site(n);
+    for (size_t f=0;f<n;f++)
     {
+        if (labels[f].centres.size()!=1) return {};
         size_t best=0; double d=std::numeric_limits<double>::max();
-        for (size_t A=0;A<R.size();A++) if (norm(R[A]-sh.center)<d) { d=norm(R[A]-sh.center); best=A; }
-        if (d>1e-8 || sh.offset+sh.nComponents()>n) return {};
-        for (size_t f=0;f<sh.nComponents();f++) site[sh.offset+f]=best;
+        for (size_t A=0;A<R.size();A++) if (norm(R[A]-labels[f].centres[0])<d) { d=norm(R[A]-labels[f].centres[0]); best=A; }
+        if (d>1e-8) return {};
+        site[f]=best;
     }
-    for (size_t f=0;f<n;f++) if (site[f]==R.size()) return {};   // a function no shell claimed
     return site;
 }
 } //anonymous namespace
@@ -282,7 +284,7 @@ std::vector<size_t> FunctionSites(const StateBlock& b, const std::vector<rvec3_t
 Outcome<std::string, RestartRefusal> Calculation::WidenSavedSpin(SavedState& saved, const StateRecord& now) const
 {
     using O=Outcome<std::string, RestartRefusal>;
-    auto fail=[](const std::string& why){ return O::Fail({RestartRefusal::Why::Mismatch, why}); };
+    auto fail=[](const std::string& why){ return O::Fail({RestartRefusal::Why::Mismatch, "spinGroup: "+why}); };   // names the fingerprint key, as every refusal does
     const RunOptions& o=GetSetup().opts;
     const Structure& st=StateStructure();
     std::vector<rvec3_t> R;
@@ -322,7 +324,7 @@ Outcome<std::string, RestartRefusal> Calculation::WidenSavedSpin(SavedState& sav
                         "To fix this, please restart on the saved run's basis (and k mesh), or start cold (drop restartFrom)");
         siteOf[b]=FunctionSites(up, R);
         if (siteOf[b].empty())
-            return fail("this run's basis does not say which site each function sits on (no AO shells: a plane-wave basis), so a per-site "
+            return fail("this run's basis does not say which site each function sits on (it cannot label its functions: a plane-wave basis), so a per-site "
                         "seed has nowhere to go -- To fix this, please start cold (drop restartFrom)");
     }
 
@@ -428,7 +430,7 @@ Outcome<RestartSummary, RestartRefusal> Calculation::JudgeRestart(SavedState& sa
         if (sg!=saved.fingerprint.refuseStr.end() && ng!=now.fp.refuseStr.end() && sg->second!=ng->second)
         {
             if (sg->second=="Polarized")
-                return refuse({RestartRefusal::Why::Mismatch, "the saved state is spin-POLARIZED and this run is unpolarized: restoring it "
+                return refuse({RestartRefusal::Why::Mismatch, "spinGroup: the saved state is spin-POLARIZED and this run is unpolarized: restoring it "
                                "would discard its magnetization -- To fix this, please state spin Polarized, or start cold (drop "
                                "restartFrom)"});
             auto w=WidenSavedSpin(saved, now);
