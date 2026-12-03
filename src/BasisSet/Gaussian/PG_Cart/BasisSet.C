@@ -27,6 +27,18 @@ export namespace qchem::BasisSet::Gaussian::PG_Cart
 {
 using namespace ::qchem::BasisSet::Gaussian::Evaluators::PG_Cart_MnD;  // Cartesian glue moved out to PG_Cart_MnD
 
+//! One contracted Cartesian shell built from code, not read from a basis file (CleanCode D-CONTRACTED-SHELL): its radial is
+//! \f$R(r)=\sum_i c_i\, r^l e^{-\alpha_i r^2}\f$ about \a centre, with \a coefficients on the RAW primitives -- the convention of a
+//! `Math::Gaussian{c, 0, alpha}` radial (a pseudo-atomic +U projector), NOT a basis file's coefficients on unit-normalised primitives.
+//! The overall scale is free: each Cartesian component is renormalised to unit self-overlap (PGData::Init), as for a file's shell.
+struct ContractedShell
+{
+    rvec3_t centre;
+    int     l;
+    rvec_t  exponents;
+    rvec_t  coefficients;   //!< on the raw r^l e^{-alpha r^2}, one per exponent
+};
+
 rsmat_t MakeOverlap2C  (const PGData* ab);   // EFit 2-centre fit integrals (named radial kernels)
 rsmat_t MakeRepulsion2C(const PGData* ab);
 
@@ -43,6 +55,9 @@ class IrrepBasisSet
         IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, Reader *, const Structure *);
         IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, const rvec_t &exponents, size_t L, const Structure *);
         IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, const rvec_t &exponents, size_t L);
+        //! One block per shell, its (l+1)(l+2)/2 Cartesian components (D-CONTRACTED-SHELL).  Throws on an empty shell, a negative l, a
+        //! coefficient count that is not the exponent count, or a non-positive exponent.
+        IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, const std::vector<ContractedShell>& shells);
         virtual ~IrrepBasisSet(); //g++ 15.2 BUG Compiler generated, or inline destructor does instance std::vector templates destructor.
 
         virtual size_t  GetNumFunctions() const override {return PGData::size();}
@@ -88,6 +103,9 @@ public:
     Orbital_IBS(const std::shared_ptr<BasisCache>& cache, Reader *, const Structure *);
     Orbital_IBS(const std::shared_ptr<BasisCache>& cache, const rvec_t& exponents, size_t L, const Structure *);
     Orbital_IBS(const std::shared_ptr<BasisCache>& cache, const rvec_t& exponents, size_t L);
+    //! CLIENT: a holder of a contracted radial (a +U projector) asking the engine for its integrals over the CONTRACTED shell -- 6
+    //! functions for a d, not one shell per primitive (D-CONTRACTED-SHELL).
+    Orbital_IBS(const std::shared_ptr<BasisCache>& cache, const std::vector<ContractedShell>& shells);
 
     virtual rFIT_CD_ABS* CreateCDFitBasisSet(const Structure *) const override;
     virtual rFIT_SF_ABS* CreateVxcFitBasisSet(const Structure *, const FitQuadrature* quad, double fitCutoffFactor) const override;
