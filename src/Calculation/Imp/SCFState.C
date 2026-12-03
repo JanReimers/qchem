@@ -25,6 +25,11 @@ std::string StateBlock::Label() const {return irrep.sym ? irrep.sym->GetLabel() 
 //---------------------------------------------------------------------------------------------------
 //  THE BASE FINGERPRINT
 //---------------------------------------------------------------------------------------------------
+std::string ComponentConvention(bool libcint, bool spherical)
+{
+    return !spherical ? "pg-cartesian" : libcint ? "libcint-spherical" : "pg-spherical";
+}
+
 void AddStructure(StateFingerprint& fp, const Structure& st)
 {
     std::vector<double> Z, R;
@@ -151,7 +156,6 @@ std::string Consequence(const std::string& key)
         {"policy.",               "a declared CP2K-deviation route changed the Hamiltonian"+moves},
         {"ortho.",                "the basis orthogonalisation changed: functions may be dropped or kept differently"+moves},
         {"scf.kT",                "the smearing changed: the occupations are re-filled at the new temperature"+moves},
-        {"accuracy.eps",          "a different accuracy target: the meshes it sizes may differ"},
         {"basis.shellCenters",    "the basis centres moved with the atoms"+moves},
     };
     if (auto it=table.find(key); it!=table.end()) return it->second;
@@ -396,6 +400,7 @@ void WriteState(const std::string& path, const std::string& kind, const StateFin
             H5::Group g=f.CreateGroup("fingerprint");
             WriteMaps(g.CreateGroup("refuse"), fp.refuseNum, fp.refuseStr);
             WriteMaps(g.CreateGroup("warm"),   fp.warmNum,   fp.warmStr);
+            WriteMaps(g.CreateGroup("record"), fp.recordNum, fp.recordStr);
         }
         H5::Group bg=f.CreateGroup("blocks");
         for (size_t b=0;b<blocks.size();b++)
@@ -426,6 +431,23 @@ void ReadMaps(const H5::Group& g, std::map<std::string,std::vector<double>>& num
 {
     for (const std::string& k : g.Children())  num[k]=g.ReadReal(k);
     for (const std::string& k : g.AttrNames()) str[k]=g.AttrString(k);
+}
+//! A state written before 2026-12-03 filed its record-only entries in a compared class, and named the engine where the component
+//! convention is meant: move them, so an old file judges as a new one would.  accuracy.eps was WARM (the solid's as gpw.accuracyEps).
+void RecordOnlyLegacy(StateFingerprint& fp)
+{
+    if (auto it=fp.refuseStr.find("basis.engine"); it!=fp.refuseStr.end())
+    {
+        const auto ang=fp.refuseStr.find("basis.angular");
+        fp.refuseStr["basis.componentConvention"]=ComponentConvention(it->second=="libcint", ang!=fp.refuseStr.end() && ang->second=="spherical");
+        fp.refuseStr.erase("basis.engine");
+    }
+    for (const char* k : {"accuracy.eps", "gpw.accuracyEps"})
+        if (auto it=fp.warmNum.find(k); it!=fp.warmNum.end()) { fp.recordNum["accuracy.eps"]=std::move(it->second); fp.warmNum.erase(it); }
+    // basis.name and basis.fileChecksum were REFUSE; they are a label wherever the shells are reported (basis.shellL present).
+    if (fp.refuseNum.count("basis.shellL"))
+        for (const char* k : {"basis.name", "basis.fileChecksum"})
+            if (auto it=fp.refuseStr.find(k); it!=fp.refuseStr.end()) { fp.recordStr[k]=std::move(it->second); fp.refuseStr.erase(it); }
 }
 bool IsVersionOf(const std::string& fmt, const std::string& major) {return fmt==major || fmt.rfind(major+".",0)==0;}
 } //anonymous namespace
@@ -463,7 +485,9 @@ Outcome<SavedState, RestartRefusal> ReadState(const std::string& path)
         H5::Group g=f.OpenGroup("fingerprint");
         ReadMaps(g.OpenGroup("refuse"), st.fingerprint.refuseNum, st.fingerprint.refuseStr);
         ReadMaps(g.OpenGroup("warm"),   st.fingerprint.warmNum,   st.fingerprint.warmStr);
+        if (g.Has("record")) ReadMaps(g.OpenGroup("record"), st.fingerprint.recordNum, st.fingerprint.recordStr);   // 2026-12-03 on
         st.fingerprint.warmNum.erase("blocks.real");   // representation, not physics (see AddBlocks): a state written before 2026-11-18 carries it
+        RecordOnlyLegacy(st.fingerprint);
     }
     static const std::set<std::string> payload={"D","C","eps","f","S"};
     H5::Group blocks=f.OpenGroup("blocks");

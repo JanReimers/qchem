@@ -26,6 +26,10 @@
 #include <complex>
 #include <cstdio>
 #include <fstream>   // /proc/self/statm (the RSS breadcrumb bisect)
+#include <filesystem>
+#include <map>
+#include <tuple>
+#include <unistd.h>  // getpid: a per-process state file (ctest runs cases in parallel)
 #include <stdexcept>
 #include <algorithm>
 #include <functional>
@@ -763,6 +767,88 @@ TEST(GPW_Mn2Box, Γ_Becke_Shub_Pol_Smear_RowMomentsAreTheIterates)
         for (size_t a=0;a<last.size();a++)
             EXPECT_NEAR(last[a], final[a], 1e-10*std::abs(final[0])) << o.label << ": site " << a << " -- the row must report D_out";
     }
+}
+
+// THE SPIN WIDENING, solid (OOD-SOLID G4 spinGroup row; user ruling 2026-12-03, mechanism (A)): an UNPOLARIZED converged state restored
+// into a POLARIZED run, seeded by the STATED per-site spins (the restored rho split rho/2 each way, then each stated site's own block split
+// by the library's Hund polarization).  Claim: from one unpolarized save, the AFM [+1,-1] and the FM [+1,+1] restores each CONVERGE, KEEP
+// their arrangement with the cold start's moment, and RANK as the cold SAD starts seeded the same way do.  And an unstated seed is REFUSED,
+// naming the key.  FREE (no imposition: the grey state's blocks are not the magnetic group's).
+// NOT claimed: the same stationary state as the cold start.  MEASURED 2026-12-03 (one stated recipe on every arm): each restore converges
+// ABOVE its cold twin -- AFM -29.24082 vs -29.25592 (15 mHa), FM -29.18937 vs -29.19403 (4.7 mHa) -- with the same moments (3.940 vs 3.953;
+// 4.972 both).  The widened seed carries the unpolarized state's d-orbital anisotropy and the cold SAD seed is spherical: on this open d5
+// dimer they settle in different local minima (CLAUDE.md: a basin-sensitive case restates its claim).  The mechanism's exact check is the
+// molecule's: DZVP_H2.HF_Pol_Saved_WidenedBreaksTheStretchedBond reaches PySCF's broken-symmetry UHF to 1e-8.  _Long: five SCFs.
+TEST(GPW_Mn2Box, Γ_Becke_Pol_Smear_Saved_WidenedKeepsEachOrder_Long)   // ~3 min serial (five SCFs)
+{
+    const Material box=qchem::Materials::Get("Mn2_box7");
+    const Lattice_3D lat=LatticeOf(box);
+    auto basis=MakeBasisLowQ(*box.cell, BasisSetData::VALENCE_LOWQ_SR);
+    auto options=[&](const std::string& label)
+    {
+        RunOptions o=OptionsFor(box, label);
+        o.seed=qchem::ChargeDensity::SeedStrategy::SAD;
+        o.ortho=qchem::CholeskyPivoted; o.orthoTol=1e-4;
+        o.xcMesh=qcMesh::BeckeXCParams(20, -1.0, 11);
+        SolidXCMesh(o).cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke);
+        SCFParams par=TightGates(100);
+        par.SmearingkT=5e-3;
+        par.StartingRelaxRo=0.45;
+        // ONE stated recipe for every arm, cold and restored (D-space Pulay, no Fock accelerator): the Auto recipe differs between a cold
+        // start (a Pulay pilot, then DIIS) and a restored stage (DIIS from the first step), and on this free dimer the restored DIIS hit
+        // the cap (AFM) or settled 10 mHa off (FM) -- measured 2026-12-03.  The claim is the widening's, so the recipe is held fixed.
+        par.Mixer=SCFParams::Mixing::Pulay; par.KerkerG0=0.0; par.PulayDepth=8; par.PulayStart=5;
+        o.accelerator=qchem::SCFAccelerators::Type::Null;
+        o.scf=par;
+        return o;
+    };
+    const std::string path=(std::filesystem::path(testing::TempDir())/("mn2_unpol."+std::to_string(::getpid())+".h5")).string();
+    {
+        RunOptions o=options("Mn2 unpolarized, saved");
+        o.spin=SpinGroup::UnPolarized; o.multiplicity=1;
+        o.saveStateTo=path;
+        auto c=qchem::SolidCalculation::Prepare(SolidSetup::Resolve(lat, basis, o)).TakeValue(); (void)c->Converge();
+        auto r=c->Result(); ASSERT_TRUE(r) << Why(r);
+    }
+    auto polarized=[&](const std::string& label, std::vector<int> spins, int multiplicity)
+    {
+        RunOptions o=options(label);
+        o.spin=SpinGroup::Polarized; o.multiplicity=multiplicity; o.spins=std::move(spins);
+        return SolidSetup::Resolve(lat, basis, o);
+    };
+    {   // the seed unstated: refused, the key named
+        auto c=qchem::SolidCalculation::Restart(path, polarized("Mn2 widen, no spins", {}, 1), TightGates(100));
+        ASSERT_FALSE(c) << "an unpolarized state must not widen without a stated seed";
+        EXPECT_NE(c.Error().details.find("please state `spins`"), std::string::npos) << c.Error().details;
+    }
+    struct Arm {double E; double m1, m2;};
+    auto arm=[&](qchem::SolidCalculation& c)
+    {
+        auto r=c.Result(); EXPECT_TRUE(r) << Why(r);
+        const rvec_t mu=c.LastIterateTerms().charge.siteMoments;
+        EXPECT_EQ(mu.size(), 2u);
+        return Arm{r ? r->Energy() : 0.0, mu.size()>1 ? mu[0] : 0.0, mu.size()>1 ? mu[1] : 0.0};
+    };
+    std::map<std::string, std::pair<Arm,Arm>> arms;   // arrangement -> (widened restore, cold seeded start)
+    for (const auto& [name, spins, mult] : std::vector<std::tuple<std::string, std::vector<int>, int>>{{"AFM", {1,-1}, 1}, {"FM", {1,1}, 11}})
+    {
+        auto setup=polarized("Mn2 widened "+name, spins, mult);
+        auto w=qchem::SolidCalculation::Restart(path, setup, setup->opts.scf);
+        ASSERT_TRUE(w) << name << ": " << (w ? std::string() : w.Error().details);
+        const Arm W=arm(**w);
+        auto cold=qchem::SolidCalculation::Prepare(polarized("Mn2 cold "+name, spins, mult)).TakeValue(); (void)cold->Converge();
+        const Arm C=arm(*cold);
+        arms[name]={W, C};
+        const std::streamsize prec=std::cout.precision(10);
+        std::cout<<"[Mn2 widen] "<<name<<": widened E="<<W.E<<" m=("<<W.m1<<", "<<W.m2<<")  cold E="<<C.E<<" m=("<<C.m1<<", "<<C.m2<<")"<<std::endl;
+        std::cout.precision(prec);
+        EXPECT_GT(std::abs(W.m1), 2.0) << name << ": the seeded moment must survive the restore";
+        EXPECT_EQ(W.m1*W.m2>0.0, spins[0]*spins[1]>0) << name << ": the widened run must keep its stated arrangement";
+        EXPECT_NEAR(std::abs(W.m1), std::abs(C.m1), 0.05) << name << ": the widened restore must carry the cold start's moment";
+    }
+    EXPECT_EQ(arms.at("AFM").first.E<arms.at("FM").first.E, arms.at("AFM").second.E<arms.at("FM").second.E)
+        << "the widened restores must rank as the cold starts do";
+    std::filesystem::remove(path);
 }
 
 // THE SUPERCELL IDENTITY with d shells, two spin channels and k-phases (lane B, 2026-11-13; the instrument that cleared the NiO "k-step"

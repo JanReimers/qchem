@@ -102,6 +102,12 @@ Outcome<std::unique_ptr<AtomCalculation>, BuildRefusal> AtomCalculation::Prepare
     std::unique_ptr<AtomCalculation> c;
     try   // the configuration (the constructor) and the graph, into the CALLER'S run (user ruling D, 2026-11-02: drivers own the runs)
     {
+        // A COLD run that states `spins` (policy SpinWiden's other half): a atom reads it only to seed an unpolarized state restored
+        // into a polarized run -- it has no spin-resolved cold seed to consume it yet (OpenWork §2).
+        if (!setup->opts.spins.empty())
+            policy::Refuse("SpinsUnconsumed", "`spins` stated for a cold atom run", "a atom reads `spins` only to seed an UNPOLARIZED "
+                           "saved state restored into a polarized run (restartFrom); a cold atom run has no spin-resolved seed to consume it "
+                           "yet -- To fix this, please drop `spins`, or restart from an unpolarized state");
         c.reset(new AtomCalculation(BuildOnly{}, std::move(setup), std::move(onIteration)));
         c->BuildGraph();
     }
@@ -508,7 +514,7 @@ void AtomCalculation::RecordState(StateRecord& r, double kT) const
     if (itsDFT)
     {
         fp.warmNum["grids.coulombFitRung"]={double(itsGrids.fitRung)};
-        fp.warmNum["accuracy.eps"]={o.accuracy.eps};
+        fp.recordNum["accuracy.eps"]={o.accuracy.eps};   // RECORDED: the grids.* entries judge its effect; SizedBySavedState reads it
     }
     fp.warmNum["ortho.kind"]={double(int(*o.ortho))};
 }
@@ -544,7 +550,8 @@ std::shared_ptr<const AtomSetup> SizedBySavedState(const std::shared_ptr<const A
     const auto& w=saved.fingerprint.warmNum;
     auto key=[&](const char* k, size_t n) -> const std::vector<double>*
     { auto it=w.find(k); return it!=w.end() && it->second.size()==n ? &it->second : nullptr; };
-    const auto* eps=key("accuracy.eps", 1);
+    const auto& r=saved.fingerprint.recordNum;
+    const auto* eps=[&]() -> const std::vector<double>* { auto it=r.find("accuracy.eps"); return it!=r.end() && it->second.size()==1 ? &it->second : nullptr; }();
     const auto* xc =key("grids.xcMesh", 4);
     const auto* cr =key("coulomb.route", 4);
     const auto* fit=key("grids.coulombFitRung", 1);

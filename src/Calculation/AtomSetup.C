@@ -23,7 +23,11 @@ inline const qcMesh::MeshParams kAtomMeshDefault = {.radial = qcMesh::RadialKind
 inline constexpr Hamiltonian::Model kAtomDefaultModel = Hamiltonian::Model::HF;
 //! The atom's DEFAULT ORTHOGONALISATION (unstated \c RunOptions::ortho): Auto, the solver finds its own gap in the exponent pool's overlap.
 inline constexpr qchem::Ortho kAtomDefaultOrtho = qchem::Auto;
-//! THE ATOM'S VIEW of the options tree: \a asked with the atom's defaults filled (\c kAtomDefaultModel, \c kAtomMeshDefault, \c kAtomDefaultOrtho; policy KindDefaults names each one filled) and what an
+//! The atom's DEFAULT SEED (unstated \c RunOptions::seed): the core-Hamiltonian guess.  A per-kind default, unlike the molecule's and the
+//! solid's seed, which is no default at all but the structure-neutral Auto rule (\c qchem.SeedPolicy, policy AutoSeed) reading the run's
+//! species and periodicity: the radial atom never takes the SAD superposition unless it is stated.
+inline constexpr ChargeDensity::SeedStrategy kAtomDefaultSeed = ChargeDensity::SeedStrategy::CoreGuess;
+//! THE ATOM'S VIEW of the options tree: \a asked with the atom's defaults filled (\c kAtomDefaultModel, \c kAtomMeshDefault, \c kAtomDefaultOrtho, \c kAtomDefaultSeed; policy KindDefaults names each one filled) and what an
 //! atom does not consume REFUSED (policy ForeignOption): the molecule and solid blocks, Nelec / charge / multiplicity (the atom's Z and
 //! charge are its structure's, its spin from the configuration), pp / species (the atom block's pseudopotential + valence), the
 //! imposition, spins, orthoTol, label.  (\c saveStateTo is every kind's checkpoint, V-FACADE-PARITY P3.)
@@ -33,7 +37,7 @@ inline qcMesh::MeshParams& AtomXCMesh(RunOptions& o) { if (!o.xcMesh) o.xcMesh=k
 
 //! \brief THE RUN SETUP of a radial atom: \c RunOptions as asked, plus every decision resolved from them ONCE.
 //!
-//! The shared decisions are the base's (\c Setup): \c opts (the atom's view; \c seed resolved: an atom seeds from the core guess unless
+//! The shared decisions are the base's (\c Setup): \c opts (the atom's view; \c seed filled by the view: \c kAtomDefaultSeed unless
 //! told otherwise; the old radial-only spelling, Lebedev at degree 0, read as \c AngularKind::None), \c acc, \c accParams (over the molecular
 //! defaults at the atom's Z-scaled DIIS engage gate), \c accelerator, \c structure (the lone atom at the origin, its net charge), \c Ne,
 //! \c seedKey (the pseudo-atom's LDA valence density under a pseudopotential, else unkeyed) and \c xcMesh (\c *opts.xcMesh; the radial count the

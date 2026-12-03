@@ -309,7 +309,8 @@ TEST(Deck, TheStructureDecidesTheKindAndEachKindReadsItsOwnKeys)
     const json mj=deck::ToJson(m);
     EXPECT_EQ(mj.at("model"),"PBE0") << "the molecule's record writes ITS default model";
     EXPECT_EQ(mj.at("pp"),"") << "...and all-electron";
-    for (const char* k : {"solid","kmesh","Nelec","charge","ortho","orthoTol","spins","atom"}) EXPECT_FALSE(mj.contains(k)) << k << ": a molecule refuses it, so its record never writes it";
+    for (const char* k : {"solid","kmesh","Nelec","charge","ortho","orthoTol","atom"}) EXPECT_FALSE(mj.contains(k)) << k << ": a molecule refuses it, so its record never writes it";
+    EXPECT_FALSE(mj.contains("spins")) << "unstated: a molecule writes its spins (a widening restore's seed) only when stated";
     EXPECT_EQ(deck::ToJson(read(mj)), mj) << "the molecule's record reloads to itself";
 
     // the atom's block, every field round-tripped (the escape hatch verbatim)

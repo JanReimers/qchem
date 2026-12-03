@@ -29,8 +29,10 @@ RunOptions AtomOptions(const RunOptions& asked)
         refuse("Nelec / charge / multiplicity", "an atom's Z and charge are its structure's and its spin is the configuration's");
     if (asked.pp || !asked.species.empty())
         refuse("pp / species", "an atom states its pseudo-atom in the `atom` block (pseudopotential, valence)");
-    if (asked.imposeSymmetry || asked.symmetryTol!=def.symmetryTol || asked.snapToSymmetry!=def.snapToSymmetry || !asked.spins.empty())
-        refuse("imposeSymmetry / symmetryTol / snapToSymmetry / spins", "an atom's symmetry is spherical by construction");
+    if (asked.imposeSymmetry || asked.symmetryTol!=def.symmetryTol || asked.snapToSymmetry!=def.snapToSymmetry)
+        refuse("imposeSymmetry / symmetryTol / snapToSymmetry", "an atom's symmetry is spherical by construction");
+    // `spins` is accepted: it seeds an unpolarized state restored into a polarized run (policy SpinWiden); a run that widens nothing
+    // refuses it there (Calculation::JudgeRestart) or at its cold door (AtomCalculation::Prepare).
     if (asked.orthoTol!=def.orthoTol) refuse("orthoTol", "the atom's solver takes no truncation floor");
     if (asked.exactExchange) refuse("xc.exactExchange", "a hybrid is a molecule's for now (the radial atom's XC factory builds no mixer)");
     if (asked.label!=def.label) refuse("label", "an atom names itself by its element in its own output");
@@ -51,6 +53,12 @@ RunOptions AtomOptions(const RunOptions& asked)
     {
         o.ortho=kAtomDefaultOrtho;
         filled.push_back({"ortho", "Auto", "the solver finds its own gap in the exponent pool's overlap"});
+    }
+    if (o.seed==ChargeDensity::SeedStrategy::Default)
+    {
+        o.seed=kAtomDefaultSeed;
+        filled.push_back({"seed", "CoreGuess", "the radial atom seeds from the core-Hamiltonian guess; the molecule's and solid's Auto rule "
+                                               "(AutoSeed: the SAD superposition) reads a structure the atom's options do not see"});
     }
     policy::ReportKindDefaults("atom", filled);
     return o;
@@ -89,10 +97,9 @@ std::shared_ptr<const AtomSetup> AtomSetup::Resolve(const Structure& atom, const
     if (o.xcMesh->angular==qcMesh::AngularKind::Lebedev && o.xcMesh->angularDegree==0) o.xcMesh->angular=qcMesh::AngularKind::None;
     if (o.xcMesh->angular==qcMesh::AngularKind::None) o.xcMesh->angularDegree=0;   // not read by the rule: one value, one mesh ID
     s->xcMesh=*o.xcMesh;
-    // The seed: an atom seeds from the core guess unless told otherwise (it never uses the molecular SAD superposition), and a stated
-    // SAD reads the run's own atom: the GTH pseudo-atom at its Zion (the valence library), else all-electron.
-    using ChargeDensity::SeedStrategy;
-    if (o.seed==SeedStrategy::Default) o.seed=SeedStrategy::CoreGuess;
+    // The seed: filled by AtomOptions (kAtomDefaultSeed, the core guess) unless stated, and a stated SAD reads the run's own atom: the GTH
+    // pseudo-atom at its Zion (the valence library), else all-electron.
+    if (o.seed==ChargeDensity::SeedStrategy::Default) throw std::logic_error("AtomSetup: AtomOptions left the seed unfilled");
     RefuseMatrixFreeSeedUnderDirac(*o.model, o.seed);   // policy DiracSeed: a stated SAD under DHF has no matrix-free bootstrap
     if (o.atom.pseudopotential) s->seedKey=ChargeDensity::SeedKey("LDA", {{s->Z, s->PseudoValence()}});
 

@@ -441,6 +441,53 @@ struct Iterates
     MoleculeCalculation::Observer Sink() {return [this](const qchem::SCFIterator::IterationRow& r){ E.push_back(r.eb.GetTotalEnergy()); };}
 };
 
+// THE SPIN WIDENING, molecule (OOD-SOLID G4 spinGroup row; user ruling 2026-12-03; structure neutral, controller 2026-12-03): the stretched
+// H2 bond, saved RESTRICTED (RHF, both spins sharing each orbital), restored into a polarized run seeded up on one H and down on the other
+// -- the broken-symmetry singlet, the state the bond really dissociates to.  Opposite site signs, which a triplet seed would not test.
+// Claims: (1) the restore reaches the broken-symmetry UHF energy (PySCF, scripts/pyscf_molecule_oracle.py's import of this dzvp file,
+// broken-symmetry guess: UHF -0.9994840713, far below RHF -0.9021284640 at R = 4 bohr); (2) an unstated seed is REFUSED naming `spins`;
+// (3) a cold molecular run that states `spins` is REFUSED (no spin-resolved cold seed consumes it yet).
+TEST(DZVP_H2, HF_Pol_Saved_WidenedBreaksTheStretchedBond)
+{
+    Molecule h2;
+    h2.Insert(Site{1, Vector3D<double>(0, 0, 0)});
+    h2.Insert(Site{1, Vector3D<double>(0, 0, 4.0)});
+    auto options=[](SpinGroup g, std::vector<int> spins)
+    {
+        RunOptions o;
+        o.model=Model::HF; o.molecule.basis="dzvp";
+        o.spin=g; o.multiplicity=1; o.spins=std::move(spins);
+        return o;
+    };
+    const std::string path=StatePath("h2_rhf.h5");
+    double Erhf=0.0;
+    {
+        auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(h2, options(SpinGroup::UnPolarized, {}))).TakeValue(); (void)calc->Converge();
+        ASSERT_TRUE(calc->Result());
+        Erhf=calc->Energy();
+        calc->SaveState(path);
+    }
+    EXPECT_NEAR(Erhf, -0.9021284640, 1e-8) << "RHF/dzvp at R = 4 bohr (PySCF)";
+    {
+        auto r=MoleculeCalculation::Restart(path, MoleculeSetup::Resolve(h2, options(SpinGroup::Polarized, {})));
+        ASSERT_FALSE(r) << "an unpolarized state must not widen without a stated seed";
+        EXPECT_NE(r.Error().details.find("please state `spins`"), std::string::npos) << r.Error().details;
+    }
+    {
+        auto cold=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(h2, options(SpinGroup::Polarized, {1,-1})));
+        ASSERT_FALSE(cold) << "a cold molecular run has no spin-resolved seed to consume `spins`";
+        EXPECT_EQ(cold.Error().policy, "SpinsUnconsumed");
+    }
+    auto r=MoleculeCalculation::Restart(path, MoleculeSetup::Resolve(h2, options(SpinGroup::Polarized, {1,-1})));
+    std::filesystem::remove(path);
+    ASSERT_TRUE(r) << r.Error().details;
+    ASSERT_TRUE((*r)->RestartedFrom());
+    EXPECT_FALSE((*r)->RestartedFrom()->exact) << "a widened state is a WARM start";
+    ASSERT_TRUE((*r)->Result());
+    EXPECT_NEAR((*r)->Energy(), -0.9994840713, 1e-8) << "the broken-symmetry UHF singlet (PySCF); RHF is "<<Erhf;
+}
+
+
 // CLAIM: an EXACT resume starts AT the saved answer -- the saved D drives the first Fock (SeedRole::ExactResume) and the Ladder
 // starts on its GDM rung -- so its first iterate is the saved energy, as the NaF gates show for the solid.  Boron UHF/dzvp is the
 // open shell (a degenerate 2p level filled by the integer rule).
@@ -482,6 +529,30 @@ TEST(M_Calculation, WaterLDASymmetryExactResumeStartsAtTheSavedAnswer)
     ASSERT_TRUE((*r)->Result());
     ASSERT_FALSE(it.E.empty());
     EXPECT_NEAR(it.E.front(), calc->Energy(), 1e-9) << "the first iterate left the saved answer";
+    EXPECT_NEAR((*r)->Energy(), calc->Energy(), 1e-9);
+    EXPECT_LE((*r)->IterationCount(), 2u);
+}
+
+// CLAIM (ruled 2026-12-03, OOD row "fingerprint entries that classify REPRESENTATION"): the ENGINE is not the basis.  A saved D is a
+// matrix over the functions in their order and convention, and libcint's Cartesian components are permuted into PG's order, so a state
+// saved under MnD resumes EXACTLY under libcint (basis.componentConvention "pg-cartesian" both): the first iterate is the saved answer.
+// (The spherical crossing refuses by the same key; no libcint-spherical state can be written yet -- its GetAoShells is not wired, S3b.)
+TEST(DZVP_H2O, LibCint_HF_Saved_AnMnDStateResumesExactly)
+{
+    const std::string path=StatePath("h2o_hf_mnd.h5");
+    const auto setup=[](Engine e){ return MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=qchem::Model::HF, .molecule={.basis="dzvp", .engine=e}}); };
+    auto calc=MoleculeCalculation::Prepare(setup(Engine::MnD)).TakeValue(); (void)calc->Converge();
+    ASSERT_TRUE(calc->Result());
+    calc->SaveState(path);
+    Iterates it;
+    auto r=MoleculeCalculation::Restart(path, setup(Engine::LibCint), {}, it.Sink());
+    std::filesystem::remove(path);
+    ASSERT_TRUE(r) << r.Error().details;
+    ASSERT_TRUE((*r)->RestartedFrom());
+    EXPECT_TRUE((*r)->RestartedFrom()->exact) << "an engine switch on a Cartesian basis is the same D";
+    ASSERT_TRUE((*r)->Result());
+    ASSERT_FALSE(it.E.empty());
+    EXPECT_NEAR(it.E.front(), calc->Energy(), 1e-9) << "the first iterate left the saved answer: the engines' D layouts differ";
     EXPECT_NEAR((*r)->Energy(), calc->Energy(), 1e-9);
     EXPECT_LE((*r)->IterationCount(), 2u);
 }
@@ -574,7 +645,7 @@ TEST(DZVP_H2O, HF_ASavedStateIsJudgedByClass)
     auto otherBasis=MoleculeCalculation::Restart(path, MoleculeSetup::Resolve(water, {.model=Model::HF, .molecule={.basis="dzvp2"}}));
     ASSERT_FALSE(otherBasis);
     EXPECT_EQ(otherBasis.Error().why, qchem::RestartRefusal::Why::Mismatch);
-    EXPECT_NE(otherBasis.Error().details.find("basis.name"), std::string::npos) << otherBasis.Error().details;
+    EXPECT_NE(otherBasis.Error().details.find("basis.exponents"), std::string::npos) << otherBasis.Error().details;   // the shells ARE the basis; its name is a label (2026-12-03)
 
     auto otherModel=MoleculeCalculation::PrepareRestart(path, MoleculeSetup::Resolve(water, {.model=qchem::Model::LDA, .molecule={.basis="dzvp"}}));
     ASSERT_TRUE(otherModel) << otherModel.Error().details;

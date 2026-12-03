@@ -1169,3 +1169,35 @@ Done (branch lane-g-blazepct):
   on an `operator%` defined on our types, a re-export of `blaze::operator%`, or a `CrossProduct`-style second name.  Checked on a planted
   file (3 hits, rc 1).  The tree today: 22 `Cross(` uses, nothing else.
 
+## FINGERPRINT-REPRESENTATION ✅ (2026-12-03, lane A, branches lane-a-ood4 + lane-a-ood5)
+
+**The rulings.**  `spinGroup`: user 2026-12-03, "are we trying automate this?  I think this requires user intervention." (and, on the
+design, "is it possible to make this code structure neutral?").  The other three: the controller, 2026-12-03, as a direct application of
+the user's `blocks.real` ruling ("contains no information one way or the other about whether this is a warm start"), on lane A's
+proposal (side-session-notes `laneA_row103_remainder_PROPOSAL.md`).
+
+**Built:**
+- `spinGroup` (lane-a-ood4; c6c8fa63e, 27da1732d): NO automatic widening.  An unpolarized state restores into a polarized run only under
+  a STATED `spins` seed: policy SpinWiden, `Calculation::WidenSavedSpin`, one function for every kind.  D/2 each way; each stated site's
+  own block (its functions' rows and columns, found through `FunctionLabels_IBS`) is split by the seed library's Hund polarization zeta,
+  |s zeta| <= 1 or refused; the policy row files each site's spin, zeta and starting moment Tr_A[(D_up - D_down) S].  Unstated, imposed
+  (SALC blocks have no site rows) or unlabelled (plane waves) is refused in the house form; narrowing is refused.  Molecules and atoms
+  accept `spins` for this only (a cold run refuses it, policy SpinsUnconsumed).  Gates `DZVP_H2.HF_Pol_Saved_WidenedBreaksTheStretchedBond`
+  (RHF save and widened BS-UHF restore both = PySCF to 1e-8), `GPW_Mn2Box.Γ_Becke_Pol_Smear_Saved_WidenedKeepsEachOrder_Long` (both
+  orders converge, keep their arrangement and |m|, and rank as the cold starts; MEASURED: each lands in a HIGHER local minimum than its
+  cold seed, AFM +15 mHa, FM +4.7 mHa, so the claim is the order, not the energy).
+- A RECORDED fingerprint class (lane-a-ood5): `StateFingerprint::recordNum` / `recordStr`, written to `fingerprint/record`, read when
+  present, never compared.  `ReadState` moves an older file's entries into the classes they belong to now.
+- `accuracy.eps` (the solid's `gpw.accuracyEps` too) is RECORDED: the `grids.*` / `gpw.*` entries judge what it sizes;
+  `SizedBySavedState` (all three kinds) reads it.  Gate `CalculationFacade.AnAccuracyTargetIsRecordedNotComparedTheMeshesJudgeIt`.
+- `basis.name` and `basis.fileChecksum` are RECORDED when the shells are reported (the shell keys ARE the basis), REFUSE when they are
+  not.  Gate `CalculationFacade.AStatedBasisFileIsItsContentsAndASavedStateRefusesAChangedBasisByItsShells` (a comment edit and the
+  shipped name load exactly; a moved exponent refuses by `basis.exponents`).
+- `basis.engine` became `basis.componentConvention`, still REFUSE: "pg-cartesian" under either engine (libcint's Cartesian components are
+  permuted into PG order), "pg-spherical" or "libcint-spherical".  Gate `DZVP_H2O.LibCint_HF_Saved_AnMnDStateResumesExactly` (an MnD
+  state resumes under libcint, first iterate = the saved energy to 1e-9).  The spherical crossing is refused by the key, but no
+  libcint-spherical state can be written yet (its `GetAoShells` throws, S3b).
+
+The original row (verbatim):
+
+| [G4] **Fingerprint entries that classify REPRESENTATION, not physics** (lane H, 2026-11-18; from the user's blocks.real ruling: a real<->complex change "contains no information one way or the other about whether this is a warm start") | `blocks.real` is gone (the type is a representation step on load: widen exact, narrow only at Im D = 0 to round-off).  Candidates left, read from the fingerprint table: `spinGroup` is REFUSE, but an unpolarized state is a polarized one at ζ = 0 (widening exact; narrowing only at m = 0) -- the user's "UnPol is the special case" bias says it should load, not refuse; `basis.engine` is REFUSE but names which code evaluates the same integrals (numerics, judged by the energy, not the state); `accuracy.eps` is WARM but is a target whose effect the `grids.*` entries already judge; `basis.name` may be a label beside `basis.fileChecksum` | **spinGroup RULED and DONE on lane-a-ood4** (user 2026-12-03: "are we trying automate this?  I think this requires user intervention."; structure neutral on the user's ask): NO automatic widening.  An unpolarized state restores into a polarized run only under a STATED `spins` seed (policy SpinWiden, `Calculation::WidenSavedSpin`, one function for every kind): rho/2 each way, each stated site's own block split by the library's Hund polarization, its starting moments filed; unstated, imposed, or siteless (PW) is refused in the house form; narrowing is refused.  Molecules and atoms accept `spins` for this only (a cold run refuses it, SpinsUnconsumed).  Gates `DZVP_H2.HF_Pol_Saved_WidenedBreaksTheStretchedBond`, `GPW_Mn2Box.Γ_Becke_Pol_Smear_Saved_WidenedKeepsEachOrder_Long` (converges, keeps the order, ranks as cold; it lands in a higher local minimum than the cold start, 4.7-15 mHa, measured).  Imposed restore and the molecular cold seed are OpenWork §2 rows.  REMAINDER: rule the other three entries · `src/Calculation/Imp/SCFState.C` (the fingerprint table), `src/Calculation/Imp/SolidState.C` |

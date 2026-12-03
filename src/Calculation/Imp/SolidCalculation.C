@@ -1778,15 +1778,17 @@ void SolidCalculation::RecordState(StateRecord& r, double kT) const
         id.gpwTolerances={{"vlocEps",{t.vlocEps}}, {"localPPRelCutoff",{t.localPPRelCutoff}}, {"relFieldSharp",{t.relFieldSharp}},
                           {"screenEps",{t.screenEps}}, {"fieldSharp",{t.fieldSharp}}, {"relCutoff",{t.relCutoff}},
                           {"densityEps",{t.densityEps}}, {"mgridEcuts",t.mgridEcuts}, {"rungGateC",{t.rungGateC}}, {"relCutoffSafety",{t.relCutoffSafety}}, {"pairRoutingEps",{t.pairRoutingEps}},
-                          {"rasterX",{t.rasterX}}, {"vlocRasterX",{t.vlocRasterX}}, {"xcRasterX",{t.xcRasterX}}, {"accuracyEps",{o.accuracy.eps}}};
+                          {"rasterX",{t.rasterX}}, {"vlocRasterX",{t.vlocRasterX}}, {"xcRasterX",{t.xcRasterX}}};
     }
     // The run's OWN policy table, resolved from its stated spec (not the process's installed one, which a later run may have replaced).
     for (const Deviation& d : RunPolicy(o.solid.policy).Deviations())
         if (d.movesState) id.policy[d.knob]=d.value;
     AddSolidKeys(r.fp, itsImp->lat->GetUnitCell().GetCellMatrix(), *itsImp->bs, StateSpin(), id);
+    r.fp.recordNum["accuracy.eps"]={o.accuracy.eps};   // RECORDED: the grids.* / gpw.* entries judge its effect; SizedBySavedState reads it
 }
 
 const Structure& SolidCalculation::StateStructure() const {return *itsImp->st;}
+
 const std::optional<RestartSummary>& SolidCalculation::RestartedFrom() const {return itsImp->restartedFrom;}
 std::string SolidCalculation::StateFunctional() const {return qchem::Hamiltonian::Name(*itsImp->setup->opts.model);}   // the model's name, LDA or PADE (it was the PP set's functional)
 double      SolidCalculation::StateKT()         const {return itsImp->lastkT;}
@@ -1820,7 +1822,9 @@ std::shared_ptr<const SolidSetup> SizedBySavedState(const std::shared_ptr<const 
     const auto& w=saved.fingerprint.warmNum;
     auto one=[&](const char* k)->std::optional<double>
     { auto it=w.find(k); return it!=w.end() && it->second.size()==1 ? std::optional<double>(it->second[0]) : std::nullopt; };
-    const auto eps=one("gpw.accuracyEps"), rx=one("gpw.rasterX"), vx=one("gpw.vlocRasterX"), xx=one("gpw.xcRasterX");
+    const auto eps=[&]()->std::optional<double>
+    { const auto& m=saved.fingerprint.recordNum; auto it=m.find("accuracy.eps"); return it!=m.end() && it->second.size()==1 ? std::optional<double>(it->second[0]) : std::nullopt; }();
+    const auto rx=one("gpw.rasterX"), vx=one("gpw.vlocRasterX"), xx=one("gpw.xcRasterX");
     const auto cf=one("grids.cutoffFactor");
     if (!(eps && rx && vx && xx && *eps==setup->opts.accuracy.eps)) return nullptr;
     BasisSet::Gaussian::GPWTolerances t=setup->opts.solid.tolerances;

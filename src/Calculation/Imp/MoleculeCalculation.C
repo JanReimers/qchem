@@ -82,6 +82,12 @@ Outcome<std::unique_ptr<MoleculeCalculation>, BuildRefusal> MoleculeCalculation:
     std::unique_ptr<MoleculeCalculation> c;
     try   // the configuration (the constructor) and the graph, into the CALLER'S run (user ruling D, 2026-11-02: drivers own the runs)
     {
+        // A COLD run that states `spins` (policy SpinWiden's other half): a molecule reads it only to seed an unpolarized state restored
+        // into a polarized run -- it has no spin-resolved cold seed to consume it yet (OpenWork §2).
+        if (!setup->opts.spins.empty())
+            policy::Refuse("SpinsUnconsumed", "`spins` stated for a cold molecule run", "a molecule reads `spins` only to seed an UNPOLARIZED "
+                           "saved state restored into a polarized run (restartFrom); a cold molecule run has no spin-resolved seed to consume it "
+                           "yet -- To fix this, please drop `spins`, or restart from an unpolarized state");
         MoleculeSetup::Point point=setup->MakePoint();
         c.reset(new MoleculeCalculation(BuildOnly{}, std::move(setup), std::move(point), nullptr, std::move(onIteration)));
         c->BuildGraph();
@@ -1000,10 +1006,16 @@ void MoleculeCalculation::RecordState(StateRecord& r, double kT) const
     StateFingerprint& fp=r.fp;
     // ---- REFUSE: the saved D is a matrix over THIS basis's functions ----
     fp.refuseStr["basis.family"] ="gaussian";
-    fp.refuseStr["basis.name"]   =o.molecule.basis;
-    if (!o.molecule.basisFile.empty())   // a stated file: its CONTENTS identify the basis (an edited file refuses; the path may move)
-        fp.refuseStr["basis.fileChecksum"]=BasisSet::Gaussian::BasisFileChecksum(o.molecule.basisFile);
-    fp.refuseStr["basis.engine"] =o.molecule.engine==Engine::LibCint ? "libcint" : "mnd";
+    // The name and a stated file's checksum LABEL the basis; its shells (below) ARE it.  RECORDED when the shells are reported -- a
+    // changed file that changes the basis is refused by the shell keys, one that does not (a comment, an alias) is no reason to refuse;
+    // REFUSE only when the shells are unreported, where they are the only identity left (ruled 2026-12-03, OOD row "fingerprint entries
+    // that classify REPRESENTATION").
+    fp.recordStr["basis.name"]=o.molecule.basis;
+    if (!o.molecule.basisFile.empty()) fp.recordStr["basis.fileChecksum"]=BasisSet::Gaussian::BasisFileChecksum(o.molecule.basisFile);
+    // What D is a matrix over is the functions' ORDER and convention, not the code evaluating them: libcint's Cartesian components are
+    // permuted into PG's own order (PG_LibCint/Imp/Evaluator.C), so a Cartesian basis is the same under either engine; libcint's
+    // spherical shells keep libcint's own order and convention (ruled 2026-12-03; was basis.engine).
+    fp.refuseStr["basis.componentConvention"]=ComponentConvention(o.molecule.engine==Engine::LibCint, o.molecule.angular==Angular::Spherical);
     fp.refuseStr["basis.angular"]=o.molecule.angular==Angular::Spherical ? "spherical" : "cartesian";
     fp.refuseStr["basis.blocks"] =itsSetup->imposed ? "SALC" : "AO";
     fp.refuseStr["pp.set"]       =itsSetup->pp ? itsSetup->pp->Name() : std::string();
@@ -1026,7 +1038,12 @@ void MoleculeCalculation::RecordState(StateRecord& r, double kT) const
             all = all && dynamic_cast<const BasisSet::AoShellSource*>(ibs)!=nullptr;
         }
         if (all) AddShells(fp, blocks);
-        else     fp.refuseStr["basis.shells"]="unreported";
+        else
+        {
+            fp.refuseStr["basis.shells"]="unreported";
+            for (const char* k : {"basis.name", "basis.fileChecksum"})
+                if (auto it=fp.recordStr.find(k); it!=fp.recordStr.end()) { fp.refuseStr[k]=std::move(it->second); fp.recordStr.erase(it); }
+        }
     }
     // ---- WARM: what moves the converged state without changing what D is a matrix over ----
     if (*o.model==Model::Xalpha) fp.warmNum["xc.xalpha"]={o.xalpha};
@@ -1034,7 +1051,7 @@ void MoleculeCalculation::RecordState(StateRecord& r, double kT) const
     {
         fp.warmNum["grids.xcMeshRadial"]={double(itsSetup->xcMesh.nRadial)};
         fp.warmNum["grids.xcMeshDegree"]={double(itsSetup->xcMesh.angularDegree)};
-        fp.warmNum["accuracy.eps"]={o.accuracy.eps};
+        fp.recordNum["accuracy.eps"]={o.accuracy.eps};   // RECORDED: the grids.* entries judge its effect; SizedBySavedState reads it
         fp.warmNum["xc.fit"]={double(int(o.vxcFit))};
     }
     fp.warmNum["coulomb.route"]={double(int(o.coulomb.fit)), double(int(o.coulomb.solver)), double(o.coulomb.lMax), double(o.coulomb.nRadial)};
@@ -1051,9 +1068,11 @@ namespace
 std::shared_ptr<const MoleculeSetup> SizedBySavedState(const std::shared_ptr<const MoleculeSetup>& setup, const SavedState& saved, std::string& why)
 {
     if (setup->meshStated || setup->meshResolved || saved.kind!="molecule") return nullptr;
-    const auto& w=saved.fingerprint.warmNum;
     auto one=[&](const char* k)->std::optional<double>
-    { auto it=w.find(k); return it!=w.end() && it->second.size()==1 ? std::optional<double>(it->second[0]) : std::nullopt; };
+    {
+        const auto& m = std::string(k)=="accuracy.eps" ? saved.fingerprint.recordNum : saved.fingerprint.warmNum;
+        auto it=m.find(k); return it!=m.end() && it->second.size()==1 ? std::optional<double>(it->second[0]) : std::nullopt;
+    };
     const auto nR=one("grids.xcMeshRadial"), L=one("grids.xcMeshDegree"), eps=one("accuracy.eps");
     if (!(nR && L && eps && *eps==setup->opts.accuracy.eps)) return nullptr;
     // An XC-mesh edit, not a GridEdit: lane S takes it with its XCMeshInvariance policy (OOD-SOLID-Cleanup row "Setup edits by
