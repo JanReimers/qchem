@@ -194,13 +194,9 @@ void DampXCChannel(rvec_t& running, const rvec_t& fresh, double alphaEff, const 
 bool HasXCCorrection(const qchem::ChargeDensity::tChargeDensity<dcmplx>* cd) {return bool(ExactSourceOf(cd, /*fromDM*/false).corr);}
 
 //! The engine notes which ρ source it served XC from (the free helper below reports the sign census).
-template <class T> void tSinglesDensitySampler<T>::NoteRoute(const char* route, XCRhoSource src) const
+template <class T> void tSinglesDensitySampler<T>::NoteRoute(const char* /*route*/, XCRhoSource src) const
 {
-    itsSource=src;   // before the de-dup: a repeat route is still THIS sampling's source
-    if (!itsRoutes.empty() && itsRoutes.back()==route) return;
-    itsRoutes.push_back(route);
-    // Contemporaneous, its own activity, inert without an open run report (the reporting rule).
-    qchem::report::EmitAt("scf", "xcRhoRoutes", qchem::report::json(itsRoutes), qchem::report::Detail::Verbose);   // the json always records it (the Si gate reads it); the console only at Verbose -- it re-renders on every Fock build
+    itsSource=src;
 }
 
 void ReportNegativeRho(const DensitySamplerBase& q, const rvec_t& rho, const char* route)

@@ -34,6 +34,17 @@ void Calculation::ReportResult(const std::string& label, bool converged, size_t 
                                  {"last",      std::isfinite(g.last) ? rpt::json(g.last) : rpt::json(nullptr)},
                                  {"met",       g.met ? rpt::json(*g.met) : rpt::json(nullptr)}});
             rpt::Set("gates", std::move(gates));
+            // THE ITERATE'S OWN FIELDS: each row carries them, the record keeps the last (CleanCode D-EMITAT-LOOP).
+            const rvec_t& mu=lastRow->eb.charge.siteMoments;
+            double net=0.0, absSum=0.0;
+            for (size_t a=0;a<mu.size();a++) { net+=mu[a]; absSum+=std::fabs(mu[a]); }
+            if (absSum>=1e-8)   // silent without an atom-centred partition (empty) or a moment (an unpolarized density)
+            {
+                std::vector<double> v(mu.size());
+                for (size_t a=0;a<mu.size();a++) v[a]=mu[a];
+                rpt::Set("siteMoments", rpt::json{{"partition","Becke"},{"units","electrons"},{"mu",v},{"net",net}});   // Becke: not canonical
+            }
+            if (!lastRow->eb.charge.xcRho.empty()) rpt::Set("xcRho", lastRow->eb.charge.xcRho);
         }
         if (meshCharge)
         {
@@ -451,9 +462,16 @@ template <class T> typename tCalculation<T>::RowObserver tCalculation<T>::Keepin
 {
     return [this, forward=std::move(forward)](const SCFIterator::IterationRow& row)
     {
-        itsLastRow=row;
+        KeepLastRow(row);
         if (forward) forward(row);
     };
+}
+
+template <class T> void tCalculation<T>::ReportBasisUsage()
+{
+    itsUsageHistory.ReportThinning();   // the policy row, at the caller's cursor (beside the stage's other policy rows)
+    report::Scope basis("basis");
+    itsUsageHistory.File();
 }
 
 template <class T> std::string tCalculation<T>::LastIterateGates() const

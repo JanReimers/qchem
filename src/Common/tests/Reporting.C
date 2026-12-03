@@ -154,32 +154,20 @@ TEST(Reporting, ConsoleRendersOnlyAtDepth1)
     EXPECT_TRUE(GlobalReport()["inner@t2"].contains("b"));
 }
 
-// EmitAt's minLevel gates ONLY the console: a Verbose-only sub-block (e.g. basis.usage) is ALWAYS recorded
-// in the json but prints only when SetConsole's detail >= minLevel.  (The basis-usage heat map relies on this.)
-TEST(Reporting, EmitAtDetailGateConsoleOnly)
+// A block of ROWS (an array of objects) set inside a Scope is RECORDED but not rendered at the scope's close: rows belong to their
+// own scopes, and a bulky per-function table (basis.usage, filed from the run's last iterate) is for the json reader, not the console.
+TEST(Reporting, RowsSetInAScopeAreRecordedNotRendered)
 {
-    json block = json::array({ { { "index", 0 }, { "pop", 1.25 } } });
-    // (1) Normal console: the block is recorded but NOT rendered.
-    {
-        std::ostringstream os;
-        SetConsole(os, Detail::Normal);
-        Begin("gateN", "t");
-        EmitAt("basis", "usage", block, Detail::Verbose);
-        EXPECT_TRUE(CurrentRunReport()["basis"].contains("usage"));   // recorded regardless
-        End();
-        ClearConsole();
-        EXPECT_EQ(os.str().find("usage"), std::string::npos);         // but silent at Normal
-    }
-    // (2) Verbose console: same block now renders.
-    {
-        std::ostringstream os;
-        SetConsole(os, Detail::Verbose);
-        Begin("gateV", "t");
-        EmitAt("basis", "usage", block, Detail::Verbose);
-        End();
-        ClearConsole();
-        EXPECT_NE(os.str().find("usage"), std::string::npos);
-    }
+    const json block = json::array({ { { "irrep", "s" }, { "index", 0 }, { "pop", 1.25 } } });
+    std::ostringstream os;
+    SetConsole(os, Detail::Verbose);
+    Begin("rowsInScope", "t");
+    { Scope basis("basis"); Set("usage", block); }
+    const json doc = CurrentRunReport();
+    End();
+    ClearConsole();
+    EXPECT_EQ(doc["basis"]["usage"], block);                   // recorded, at full precision
+    EXPECT_EQ(os.str().find("usage"), std::string::npos);      // and not on the console, even at Verbose
 }
 
 // -- a provider-built section round-trips through EmitSection ----------------
@@ -314,7 +302,7 @@ TEST(Reporting, EveryEmittedItemLandsInTheTimelineInOrder)
     ClearConsole();
     Begin("tl", "t");
     EmitSection("first", { { "x", 1 } });
-    EmitAt("grids", "xcQuadrature", { { "kind", "Becke" } });
+    { Scope grids("grids"); Scope q("xcQuadrature"); Set("kind", "Becke"); }   // a scope stamps at its close, headed by its path
     {
         Section s("assembled");                     // renders (and stamps) at scope CLOSE, not here
         Set("k", 7);
@@ -366,7 +354,7 @@ TEST(Reporting, ConsoleHeadingsCarryTheStamp)
     SetConsole(os, Detail::Normal);
     Begin("stamped", "t");
     EmitSection("meta", { { "title", "H2O" } });
-    EmitAt("grids", "xcQuadrature", { { "kind", "Becke" } });
+    { Scope grids("grids"); Scope q("xcQuadrature"); Set("kind", "Becke"); }
     { Section s("assembled"); Set("k", 7); }
     End();
     ClearConsole();
@@ -391,21 +379,6 @@ TEST(Reporting, TimelineIsRunScoped)
     End();
     EXPECT_EQ(GlobalReport()["outerTL@t1"]["timeline"].size(), 1u);
     EXPECT_EQ(GlobalReport()["innerTL@t2"]["timeline"].size(), 2u);
-}
-
-// EmitAt is IDEMPOTENT (an unchanged value is a complete no-op), and that must extend to the stamp --
-// otherwise a provider that re-announces the same grid every k-block would flood the timeline with
-// entries that record nothing but the announcement.
-TEST(Reporting, IdempotentEmitAtDoesNotRestampTheTimeline)
-{
-    ClearConsole();
-    Begin("dedup", "t");
-    EmitAt("grids", "xcQuadrature", { { "kind", "Becke" } });
-    EmitAt("grids", "xcQuadrature", { { "kind", "Becke" } });   // identical -> no-op
-    EmitAt("grids", "xcQuadrature", { { "kind", "Uniform" } }); // CHANGED -> writes + stamps
-    const json doc = CurrentRunReport();
-    End();
-    EXPECT_EQ(doc["timeline"].size(), 2u);
 }
 
 TEST(Reporting, RenderJsonRoundTrips)

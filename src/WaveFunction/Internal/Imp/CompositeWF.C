@@ -448,30 +448,34 @@ template <class T> typename tCompositeWF<T>::iqns_t tCompositeWF<T>::GetQNs() co
     return iqns;
 }
 
-// Announce the run report's `basis.usage` block: per-function occupation-weighted Mulliken populations across
-// every irrep WF (both spins for a polarized run).  Rows are {irrep, index, pop} -- the WF reports only what
-// it knows (populations); a consumer (CLIapps/valgen) joins the exponent from basis.exponents and draws the
-// heat bar.  A LATE addendum to the already-rendered `basis` section (EmitAt, absolute path), gated to
-// Detail::Verbose on the console but ALWAYS recorded in the json.
-// V1.14: called from FillOrbitals -- the WF's OWN trigger, the moment the occupations exist -- not by the
-// SCFIterator after convergence.  Every fill announces (seed, iteration, line-search trial); EmitAt is
-// idempotent and absolute-path, so the record holds the LAST fill, which is the committed state whatever
-// path the loop took.  Cost is one (DS)_ii per irrep per fill -- nothing beside the Fock build.
-template <class T> void tCompositeWF<T>::AnnounceBasisUsage() const
+// The basis usage of this fill (the face's note says what and why).  Per block P_i = (DS)_ii; a crystal's k-blocks fold into ONE
+// array per spin, Sum_k w_k P_k,i (a wedge block's D already carries its star), so the GUI's heat map has one row per spin the size of the cell's basis whatever the mesh
+// (the spec: nothing per k).  The fold is keyed by (spin, block size): every k-block of one run holds the Bloch sums of the same
+// atomic functions, so a size mismatch would be a second basis on the mesh, kept apart rather than added.  Was AnnounceBasisUsage,
+// an EmitAt on every fill (line-search trials included); the SCF loop now asks once per iteration row (CleanCode D-EMITAT-LOOP).
+template <class T> BasisUsage tCompositeWF<T>::MakeBasisUsage() const
 {
-    namespace rpt = qchem::report;
-    if (rpt::Depth()==0) return;                           // no run open -> nothing to record or render
-
-    rpt::json rows=rpt::json::array();
+    BasisUsage usage;
+    std::map<std::pair<Spin,size_t>,size_t> kSum;   // (spin, block size) -> its summed block in usage
     for (const auto& w : itsIWFs)
     {
         const rvec_t P = std::visit([](const auto& p){return p->GetBasisPopulations();}, w);
-        std::ostringstream os; IrrepOf(RefOf(w)).Write(os);   // "s"/"p"/... (+ spin arrow when polarized)
-        const std::string lbl=os.str();
-        for (std::size_t i=0;i<P.size();++i)
-            rows.push_back(rpt::json{{"irrep",lbl},{"index",(long)i},{"pop",P[i]}});
+        const Irrep& irr=IrrepOf(RefOf(w));
+        std::ostringstream os; irr.Write(os);        // "s"/"p"/... (+ spin arrow when polarized)
+        if (!irr.sym->MergeAcrossIrreps()) { usage.push_back({os.str(), P}); continue; }
+        std::ostringstream sp; sp << *irr.sym;       // the spatial part alone: what follows it in the label is the spin
+        const auto key=std::make_pair(irr.ms, P.size());
+        auto at=kSum.find(key);
+        if (at==kSum.end())
+        {
+            at=kSum.emplace(key, usage.size()).first;
+            usage.push_back({"Σk"+os.str().substr(sp.str().size()), rvec_t(P.size(), 0.0)});
+        }
+        const double wk=irr.sym->GetWeight();   // the uniform 1/N_mesh: a wedge block's occupations already carry its star (BlochQN)
+        rvec_t& sum=usage[at->second].pop;
+        for (size_t i=0;i<P.size();++i) sum[i]+=wk*P[i];
     }
-    rpt::EmitAt("basis","usage",rows,rpt::Detail::Verbose);
+    return usage;
 }
 
 
@@ -584,7 +588,6 @@ template <class T> void tCompositeWF<T>::FillOrbitals(OccupationPolicy<T>& pol, 
             itsLastBlockN[IrrepOf(r)]=nb;
         }
     if (!degrade && p.ranksIntegerFill) pol.ArmCrossIrrepMOM();   // no-op unless the run enables MOM
-    AnnounceBasisUsage();   // the occupations now exist -- report them HERE, not when somebody else asks (V1.14)
 }
 
 // RANKED integer fill of one reservoir -- the molecular aufbau, one spin channel (a ranked reservoir never

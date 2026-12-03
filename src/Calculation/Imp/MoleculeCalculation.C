@@ -286,6 +286,7 @@ bool MoleculeCalculation::RunStage(const SCFParams& asked)
 
     ReportResult(Tag(), itsScf->Converged(), itsIterations, itsDensity->GetTotalCharge(), itsScf->GetEnergy(), LastRow(),
                  itsSetup->opts.accuracy.Target(Consumes(), itsStructure->GetNumAtoms()), pilotIterations);
+    ReportBasisUsage();   // basis.usage + its history, from this SCF's rows (CleanCode D-EMITAT-LOOP)
     return true;
 }
 

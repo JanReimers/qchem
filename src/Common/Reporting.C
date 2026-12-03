@@ -240,19 +240,6 @@ void Set(const std::string& key, json value);
 enum class TallyConsole { JsonOnly, AtRunEnd };
 void Accumulate(const std::string& object, const std::string& key, double delta, TallyConsole console=TallyConsole::JsonOnly);
 
-//! Write a sub-block `value` under `section[key]` and render JUST that sub-block to the console (heading
-//! "section ▸ key").  For a late addendum to an ALREADY-emitted section -- e.g. a grids.stream that
-//! builds after the grids table rendered.  A no-op when no run is open.  Cursor-independent (absolute path).
-//! `minLevel` gates ONLY the console render (the json ALWAYS records the block): a Verbose-only sub-block
-//! (e.g. basis.usage) stays in the record at every level but prints only when SetConsole's detail >= minLevel.
-//! IDEMPOTENT: an identical value already at the path is a complete no-op (no rewrite, no re-render) -- so a
-//! provider may announce unconditionally at its own trigger and the dedup lives here, RUN-scoped, instead of
-//! in process-global latches at call sites.  A changed value writes + re-renders as before (user 2026-08-16:
-//! providers self-report; every created grid announces, labeled, so stale never-used grids become visible).
-//! ⚠ BEING RETIRED (CLAUDE.md run report rules): the callers left are the SCF loop's late addenda (scf.siteMoments, scf.xcRhoRoutes,
-//! basis.usage), which announce on every fill / Fock build at no enclosing scope -- the dedup is what keeps them from re-rendering.
-//! Returns nothing since 2026-12-02 (CleanCode D-EMITAT-BOOL): the bool served the per-block grid audits, and no caller read it.
-void EmitAt(const std::string& section, const std::string& key, json value, Detail minLevel = Detail::Terse);
 
 //! \brief PEAK resident set size of this process, in MB (Linux \c VmHWM: the high-water mark, not the
 //! instantaneous \c VmRSS).  0 when unavailable.

@@ -376,38 +376,12 @@ void RequireLiveGates(double FD, const Gate& minFD, size_t iteration)
 
 template <class T> tSCFIterator<T>::~tSCFIterator() = default;
 
-// The integrated site moments of this iteration's density, as REPORTED: one report entry (idempotent,
-// run-scoped -- the json ends holding the LAST iteration's); the console shows them in the m_site column
-// each iteration and as a standard line at the end of a polarized result (SolidCalculation::Converge).  The number itself is the spin-native XC term's, written into ChargeBreakdown in its energy pass
-// (R1.0h); this loop is the one actor that fires exactly once per iteration with that breakdown in hand,
-// which is why the emission lives here and not inside a sampler's cache-advance branch.  Silent when the
-// run has no atom-centred partition (empty) or nothing to say (an unpolarized density).
 // The signed site moment of largest magnitude: the order-parameter scalar (the m_site cell).
 static double SignedMaxSiteMoment(const rvec_t& mu)
 {
     double m=0.0;
     for (size_t a=0;a<mu.size();a++) if (std::fabs(mu[a])>std::fabs(m)) m=mu[a];
     return m;
-}
-
-static void EmitSiteMoments(const EnergyBreakdown& eb)
-{
-    const rvec_t& mu=eb.charge.siteMoments;
-    if (mu.size()==0) return;
-    double net=0.0, absSum=0.0;
-    for (size_t a=0;a<mu.size();a++) { net+=mu[a]; absSum+=std::fabs(mu[a]); }
-    if (absSum < 1e-8) return;
-    qchem::report::json j;
-    j["partition"]="Becke";                        // NOT canonical -- Bader's zero-flux basins are the wanted future
-    j["units"]="electrons";
-    // Index loop, not the iterator-pair ctor: std cannot see Blaze's exported iterator op==/op!=
-    // across the module boundary (CLAUDE.md "Includes & types").
-    std::vector<double> v(mu.size());
-    for (size_t a=0;a<mu.size();a++) v[a]=mu[a];
-    j["mu"]=v;  j["net"]=net;
-    // Verbose-only on the console: the row's m_site column already shows the number, and a rendered block
-    // between two iteration rows is exactly the interruption the column exists to avoid.  The json always records.
-    qchem::report::EmitAt("scf", "siteMoments", j, qchem::report::Detail::Verbose);
 }
 
 // R1.3 (doc/SCFRobustnessPlan.md P1): THE in-loop hand-off.  ONE line in the shared format (qchem.HandOff); with \a reseat the field
@@ -719,7 +693,6 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
             if (ipar.Verbose) DisplayColumns(cout, ipar, *tr);
             prevConfig=std::move(config);
         }
-        EmitSiteMoments(eb);   // the iteration's integrated site moments, reported with the iteration
         if (itsObserver) itsObserver(MakeRow(ipar, *tr));
         // THE FIRST ENERGY MUST BE PHYSICAL (UnphysicalStop; the bound is the layout's, FirstEnergyRefusal).  Refused AFTER the row is
         // out, so the trace shows the number it was refused on; iteration 1 only -- a later excursion is the mixer's to recover.
@@ -1417,7 +1390,7 @@ ColumnData GridLossCol()
 //! THE PIN-28 AUDIT (doc/Pins.md pin 28): which rho this iteration's V_xc was built from -- DM, cusp (N4), DMsrc,
 //! shadow (the raster route's mixed RAW shadow) or fitted.  The two ILLEGAL states it used to mark ("fitted!", "cusp*")
 //! now THROW in the loop (RequirePin28), so the column only names the source.  A GRID column like ρ_lost/N, and a probe:
-//! no tolerance cell.  It replaces reading the `scf.xcRhoRoutes` sequence by eye (still recorded in the json).
+//! no tolerance cell.  The row carries the label (\c eb.charge.xcRho), and a facade files the last iterate's as \c result.xcRho.
 ColumnData XCRhoCol()
 {
     return {"XC ρ", W_XCR, std::nullopt,
@@ -1532,7 +1505,7 @@ template <class T> std::vector<ColumnData> tSCFIterator<T>::RowColumns(const SCF
 
 template <class T> IterationRow tSCFIterator<T>::MakeRow(const SCFParams& ipar, const IterationTrace& tr) const
 {
-    IterationRow row{tr.iteration, {}, tr.eb};
+    IterationRow row{tr.iteration, {}, tr.eb, itsWaveFunction->MakeBasisUsage()};   // the usage of THIS iterate's fill
     for (const auto& c : RowColumns(ipar, tr.idealVirial))
     {
         std::ostringstream os; c.value(os,tr);            // the console's own cell text, on a fresh stream

@@ -278,15 +278,10 @@ protected:   // the periodic subclass contracts through the same fitter and tabl
     //! months precisely because its guard was an assert compiled out under NDEBUG, and every benchmark row
     //! is a Release run.
     mutable size_t itsSrcVersion=size_t(-1);      //!< the DM source's serial when the pair was last built
-    //! The SEQUENCE of ρ SOURCES this engine has served XC from (\c NoteRoute), one entry per change: "DM"
-    //! (a density matrix), "cusp-deficit" (N4: exact ρ[D] + the band-limited mixed difference), "DM-source"
-    //! (the wholesale QCHEM_XC_DM_SOURCE route), "matrix-free" (a projected field).  Emitted into the run
-    //! report as `scf.xcRhoRoutes` so a gate can PROVE which routes a recipe exercised -- a sequence, not the
-    //! last value, because every run ends on "DM" (the converged density is sampled once more) and the
-    //! route under test lives mid-trajectory.  The DM-source routes had zero coverage until 2026-09-15
-    //! precisely because nothing could see them (doc/OpenWork.md TE, V1.18e).
-    mutable std::vector<std::string> itsRoutes;
-    //! Notes \a route in \c itsRoutes AND sets \c itsSource -- one call, so the two cannot disagree.
+    //! Notes which rho source this sampling served XC from: sets \c itsSource, which the energy pass reads into the iteration's
+    //! \c xcRho label (the row's "XC ρ" cell, pin 28's audit).  \a route names it for a trace.  It used to append to a run-long
+    //! sequence filed as \c scf.xcRhoRoutes through EmitAt; the iteration ROW now carries each iterate's label and a facade files
+    //! the last (CleanCode D-EMITAT-LOOP).
     void NoteRoute(const char* route, XCRhoSource src) const;
     mutable XCRhoSource itsSource=XCRhoSource::Fitted;   //!< the source of the cached rasters (\c RhoSource)
     mutable double itsGroupResidual=0.0;                 //!< R2.1: the cached density vs the group, before projection
