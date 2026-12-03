@@ -455,7 +455,7 @@ void EmitFold(const std::string& site, size_t nOps, size_t raw, size_t reps, con
 {
     const double factor = reps ? double(raw)/double(reps) : 1.0;
     json j;
-    j["ops"]=(long)nOps; j["raw"]=(long)raw; j["reps"]=(long)reps; j["factor"]=factor;
+    j["site"]=site; j["ops"]=(long)nOps; j["raw"]=(long)raw; j["reps"]=(long)reps; j["factor"]=factor;
     if (!note.empty()) j["note"]=note;
     // RUN-SCOPED DEDUP, on the console as well as in the record.  A site announces UNCONDITIONALLY at its
     // own trigger -- but several triggers repeat per k-block (the V_loc {G}-star fires once per block), and
@@ -463,9 +463,13 @@ void EmitFold(const std::string& site, size_t nOps, size_t raw, size_t reps, con
     // never in a process-global latch at the call site, which is process-global and leaks across runs.
     if (!g_stack.empty())
     {
+        // A ROW per fold site, the site a FIELD (D-REPORT-TREE-REVIEW C2: "V_loc-long {G}-star" was a key); a site that re-announces
+        // with new numbers updates its row in place, so the array keeps first-announcement order.
         json& folds = g_stack.back().doc["folds"];
-        if (folds.contains(site) && folds[site]==j) return;      // already announced, unchanged
-        folds[site]=j;
+        if (!folds.is_array()) folds=json::array();
+        auto row=std::find_if(folds.begin(), folds.end(), [&](const json& r){return r.value("site",std::string())==site;});
+        if (row!=folds.end() && *row==j) return;                 // already announced, unchanged
+        if (row!=folds.end()) *row=j; else folds.push_back(j);
     }
     // ARMED-NESS IS THE REDUCTION, not the op count: some sites know their fold factor but not how many
     // ops produced it (a Fold carries orbits, not the op set), so an absent nOps must not read as "off".
@@ -676,19 +680,16 @@ json LedgerTable(const std::map<std::string,double>& times, const std::map<std::
     std::vector<std::pair<std::string,double>> rows(times.begin(), times.end());
     std::sort(rows.begin(), rows.end(), [](const auto& a, const auto& b){return a.second>b.second;});
     json j=json::object();
-    // The per-call price rides in the LABEL, not as a nested object: a sub-object per bucket would turn the flat sorted-by-cost table
-    // into a tree (renderNode heads any container member), and the flat table is the whole readability of this report.  Suffix only
-    // when the bucket fired more than once -- a one-shot setup bucket has no cadence to report.
+    // THE RECORD: a bucket's KEY is its name, stable run to run, and its value holds the measurements {seconds, calls, perCall}
+    // (D-REPORT-TREE-REVIEW C1, 2026-12-03: the calls and s/call once rode IN the key, so no reader could look a bucket up by name).
+    // perCall only when the bucket fired more than once -- a one-shot setup bucket has no cadence.  The console keeps its flat table:
+    // \c ConsoleTable folds the measurements back into the label (renderNode would head a sub-object per bucket).
     for (const auto& [k,s] : rows)
     {
         const size_t n=calls.count(k) ? calls.at(k) : 0;
-        if (n>1)
-        {
-            std::ostringstream lbl;
-            lbl<<k<<"  [x"<<n<<", "<<std::setprecision(4)<<(s/double(n))<<" s/call]";
-            j[lbl.str()]=s;
-        }
-        else j[k]=s;                            // ordered_json keeps the sorted-by-cost order
+        json b; b["seconds"]=s; b["calls"]=n;
+        if (n>1) b["perCall"]=s/double(n);
+        j[k]=b;                                 // ordered_json keeps the sorted-by-cost order
     }
     // PEAK RAM beside the time buckets.  VmHWM is the process-wide high-water mark, so on a multi-run process it is the WATERMARK SO FAR.
     if (const double mb=PeakRSS_MB(); mb>0.0) j["PEAK RSS (MB, process high-water)"]=mb;
@@ -702,6 +703,26 @@ json LedgerTable(const std::map<std::string,double>& times, const std::map<std::
         j["UNBUCKETED (wall - buckets, s)"]=*wall-all;   // what no bucket names: where to add one next
     }
     return j;
+}
+//! THE CONSOLE VIEW of a \c LedgerTable record: the flat sorted-by-cost table, each bucket one line whose label carries its cadence
+//! (\c "name  [xN, s/call]" when it fired more than once), the totals as they are.  Derived from the record, never a second source.
+json ConsoleTable(const json& record)
+{
+    json c=json::object();
+    for (auto it=record.begin(); it!=record.end(); ++it)
+    {
+        if (!it.value().is_object()) { c[it.key()]=it.value(); continue; }      // the totals: scalars
+        const double s=it.value().at("seconds").get<double>();
+        const size_t n=it.value().at("calls").get<size_t>();
+        if (n>1)
+        {
+            std::ostringstream lbl;
+            lbl<<it.key()<<"  [x"<<n<<", "<<std::setprecision(4)<<(s/double(n))<<" s/call]";
+            c[lbl.str()]=s;
+        }
+        else c[it.key()]=s;
+    }
+    return c;
 }
 //! The ledger as it stands, and the difference from a snapshot (a bucket that did not move is left out).
 void Snapshot(std::map<std::string,double>& times, std::map<std::string,size_t>& calls)
@@ -755,7 +776,7 @@ void TimingWindow::Report(size_t nIterations, const std::string& key, const std:
     Restart();
     if (!g_stack.empty()) Set(key, j);                   // one level in, where the caller stands
     std::cout << "\n[timing] " << (label.empty() ? itsLabel : label) << "\n";      // ALWAYS: a facade run driven from a test or a session has no console attached
-    RenderConsole(j, std::cout, Detail::Normal);
+    RenderConsole(ConsoleTable(j), std::cout, Detail::Normal);
     std::cout << std::flush;
 }
 

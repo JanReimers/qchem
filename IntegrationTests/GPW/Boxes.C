@@ -431,14 +431,7 @@ TEST(GPW_O2Box, Γ_Becke_Imp_M3_Pulay_PilotSizesTheRaster)
     // not from the stores' own bookkeeping (stage 1's lesson; mutation-checked 2026-12-01: rebuilding per round reads 9 and fails).
     auto calls=[&](const std::string& bucket)
     {
-        size_t n=0;
-        for (auto it=ledger.begin(); it!=ledger.end(); ++it)
-        {
-            const std::string k=it.key();
-            if (k==bucket) n+=1;
-            else if (k.rfind(bucket+"  [x",0)==0) n+=std::stoul(k.substr(bucket.size()+4));
-        }
-        return n;
+        return ledger.contains(bucket) ? ledger.at(bucket).at("calls").get<size_t>() : size_t(0);   // keyed by the bucket's name (D-REPORT-TREE-REVIEW C1)
     };
     const size_t quadratures=calls("setup: XC quadrature build (mesh + fold are its children)"), phi=calls("setup: XC-mesh Phi tables");
     std::cout<<"[table store] O2: rounds "<<cost.rounds<<"; ledger: quadratures "<<quadratures<<", Phi "<<phi<<"; stores: Phi "<<cost.phiBuilds<<std::endl;
@@ -499,14 +492,7 @@ TEST(GPW_O2Box, Γ_Becke_Imp_M3_Pulay_PilotRebuildsItsReferencesWhenRetentionSay
     const auto cost=calc->PilotCost();
     auto calls=[&](const std::string& bucket)
     {
-        size_t n=0;
-        for (auto it=ledger.begin(); it!=ledger.end(); ++it)
-        {
-            const std::string k=it.key();
-            if (k==bucket) n+=1;
-            else if (k.rfind(bucket+"  [x",0)==0) n+=std::stoul(k.substr(bucket.size()+4));
-        }
-        return n;
+        return ledger.contains(bucket) ? ledger.at(bucket).at("calls").get<size_t>() : size_t(0);   // keyed by the bucket's name (D-REPORT-TREE-REVIEW C1)
     };
     const size_t quadratures=calls("setup: XC quadrature build (mesh + fold are its children)"), phi=calls("setup: XC-mesh Phi tables");
     std::cout<<"[table store] O2 rebuild: rounds "<<cost.rounds<<"; ledger: quadratures "<<quadratures<<", Phi "<<phi<<std::endl;

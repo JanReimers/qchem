@@ -534,8 +534,9 @@ TEST(SolidSession, TheLatticeSumsAndAGridAuditFileAtTheirPathsFromTheCallersCurs
     for (const char* k : {"alphaMin","alphaMax","screenEps","pairReach1E","cells1E","densityEps","pairReachColl","cellsColl"})
         EXPECT_TRUE((*filed)["grids"]["latticeSums"].contains(k)) << k;
     ASSERT_TRUE(filed->contains("gridAudit") && (*filed)["gridAudit"].is_object()) << "gridAudit at the run root";
-    bool comparison=false;
-    for (auto it=(*filed)["gridAudit"].begin(); it!=(*filed)["gridAudit"].end(); ++it)
-        if (it.value().is_object() && it.value().contains("terms") && it.value().contains("maxAbsDH")) comparison=true;
-    EXPECT_TRUE(comparison) << "the comparison's record (terms, maxAbsDH) under gridAudit: " << (*filed)["gridAudit"].dump().substr(0,400);
+    const auto& audit=(*filed)["gridAudit"];
+    ASSERT_TRUE(audit.contains("comparisons") && audit["comparisons"].is_array() && !audit["comparisons"].empty())
+        << "one ROW per comparison under gridAudit.comparisons (D-REPORT-TREE-REVIEW C2): " << audit.dump().substr(0,400);
+    for (const auto& c : audit["comparisons"])
+        for (const char* k : {"run","reference","terms","maxAbsDH","dE"}) EXPECT_TRUE(c.contains(k)) << k << ": " << c.dump().substr(0,300);
 }

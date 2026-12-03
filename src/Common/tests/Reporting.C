@@ -461,7 +461,10 @@ TEST(Reporting, ATimingWindowReportsItsOwnShareOfTheLedger)
         AddTime("scf: b", 0.5); AddTime("scf: b", 0.25);
         const json j=inner.Breakdown(3);
         EXPECT_FALSE(j.contains("setup: a"))              << "charged before the inner window opened";
-        ASSERT_TRUE(j.contains("scf: b  [x2, 0.375 s/call]")) << j.dump();
+        ASSERT_TRUE(j.contains("scf: b")) << "keyed by the bucket's NAME, not its measurements: " << j.dump();
+        EXPECT_DOUBLE_EQ(j.at("scf: b").at("seconds").get<double>(), 0.75);
+        EXPECT_EQ(j.at("scf: b").at("calls").get<size_t>(), 2u);
+        EXPECT_DOUBLE_EQ(j.at("scf: b").at("perCall").get<double>(), 0.375);
         EXPECT_DOUBLE_EQ(j.at("SCF TOTAL (s)").get<double>(), 0.75);
         EXPECT_DOUBLE_EQ(j.at("SCF s/ITERATION").get<double>(), 0.25);
         EXPECT_TRUE(j.contains("WALL (s)"));

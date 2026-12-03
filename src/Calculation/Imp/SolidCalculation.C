@@ -3461,10 +3461,11 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const BasisS
     std::cout<<std::defaultfloat<<std::setprecision(prec0);
     {   // The comparison's record, one level into the audit's scope at the CALLER's cursor (a postSCF action or a pilot round: the run's
         // root today), as the reference Hamiltonian's meshes are filed above -- no longer a root-anchored EmitAt (CleanCode D-EMITAT-BOOL).
+        // A ROW per comparison, its identity in fields (run, reference), never in a display-string key (D-REPORT-TREE-REVIEW C2).
         rpt::Scope audit(eggBox ? "eggBox" : "gridAudit");
-        rpt::Set(eggBox ? R.reference : RasterName(opts.solid.tolerances)+std::string("_vs_")+R.reference,
-                 rpt::json{{"run",RasterName(opts.solid.tolerances)},{"reference",R.reference},{"terms",rows},
-                           {"maxAbsDH",R.maxAbsΔH},{"dE",R.ΔE},{"verdicts",verdicts},{"referenceVerdicts",refVerdicts}});
+        rpt::Row   cmp("comparisons");
+        rpt::Set("run",RasterName(opts.solid.tolerances)); rpt::Set("reference",R.reference); rpt::Set("terms",rows);
+        rpt::Set("maxAbsDH",R.maxAbsΔH); rpt::Set("dE",R.ΔE); rpt::Set("verdicts",verdicts); rpt::Set("referenceVerdicts",refVerdicts);
     }
     return R;
 }
