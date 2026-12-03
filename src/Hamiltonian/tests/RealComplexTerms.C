@@ -944,9 +944,10 @@ TEST(RealComplexTerms, TheBeckeXcPullbackFoldsTheKBlocksOfOneLatticeBasisToThePe
     std::shared_ptr<const Real_BS> mol(M::Factory(M::BasisSetData::SIPP, &cell, M::Engine::MnD, M::Angular::Cartesian));
     const auto ladder=M::MakeRasterLadder(cell, *mol, {.densityEcut=20.0});
     auto cache=std::make_shared<::qchem::BasisSet::BasisCache>();
-    tGPW_IBS<double> re (cache, cell, MakeMeshMaker(cell), Symmetry::BlochFactory(ivec3_t(3,3,3), ivec3_t(0,0,0)), mol, ladder);
-    tGPW_IBS<dcmplx> cx1(cache, cell, MakeMeshMaker(cell), Symmetry::BlochFactory(ivec3_t(3,3,3), ivec3_t(1,0,0)), mol, ladder);
-    tGPW_IBS<dcmplx> cx2(cache, cell, MakeMeshMaker(cell), Symmetry::BlochFactory(ivec3_t(3,3,3), ivec3_t(0,1,1)), mol, ladder);
+    const auto screen=M::MakeLatticeScreener(true, M::CollocationEps());   // the qchem default screener, shared like the ladder
+    tGPW_IBS<double> re (cache, cell, MakeMeshMaker(cell), Symmetry::BlochFactory(ivec3_t(3,3,3), ivec3_t(0,0,0)), mol, ladder, screen);
+    tGPW_IBS<dcmplx> cx1(cache, cell, MakeMeshMaker(cell), Symmetry::BlochFactory(ivec3_t(3,3,3), ivec3_t(1,0,0)), mol, ladder, screen);
+    tGPW_IBS<dcmplx> cx2(cache, cell, MakeMeshMaker(cell), Symmetry::BlochFactory(ivec3_t(3,3,3), ivec3_t(0,1,1)), mol, ladder, screen);
     ASSERT_NE(re.FoldDomain()[0], 0u);
     ASSERT_TRUE(re.FoldDomain()==cx1.FoldDomain() && cx1.FoldDomain()==cx2.FoldDomain()) << "one basis and one ladder: one fold domain";
     const size_t n=re.GetNumFunctions();
@@ -1016,9 +1017,10 @@ TEST(RealComplexTerms, TheGPWHartreePullbackFoldsTheKBlocksOfOneLatticeBasisToTh
     std::shared_ptr<const Real_BS> mol(M::Factory(M::BasisSetData::SIPP, &cell, M::Engine::MnD, M::Angular::Cartesian));
     const auto ladder=M::MakeRasterLadder(cell, *mol, {.densityEcut=20.0});
     auto cache=std::make_shared<::qchem::BasisSet::BasisCache>();
-    tGPW_IBS<double> re (cache, cell, MakeMeshMaker(cell), Symmetry::BlochFactory(ivec3_t(3,3,3), ivec3_t(0,0,0)), mol, ladder);
-    tGPW_IBS<dcmplx> cx1(cache, cell, MakeMeshMaker(cell), Symmetry::BlochFactory(ivec3_t(3,3,3), ivec3_t(1,0,0)), mol, ladder);
-    tGPW_IBS<dcmplx> cx2(cache, cell, MakeMeshMaker(cell), Symmetry::BlochFactory(ivec3_t(3,3,3), ivec3_t(0,1,1)), mol, ladder);
+    const auto screen=M::MakeLatticeScreener(true, M::CollocationEps());   // the qchem default screener, shared like the ladder
+    tGPW_IBS<double> re (cache, cell, MakeMeshMaker(cell), Symmetry::BlochFactory(ivec3_t(3,3,3), ivec3_t(0,0,0)), mol, ladder, screen);
+    tGPW_IBS<dcmplx> cx1(cache, cell, MakeMeshMaker(cell), Symmetry::BlochFactory(ivec3_t(3,3,3), ivec3_t(1,0,0)), mol, ladder, screen);
+    tGPW_IBS<dcmplx> cx2(cache, cell, MakeMeshMaker(cell), Symmetry::BlochFactory(ivec3_t(3,3,3), ivec3_t(0,1,1)), mol, ladder, screen);
     const size_t n=re.GetNumFunctions();
     rsmat_t Dr(n); chmat_t D1(n), D2(n);
     for (size_t i=0;i<n;i++) for (size_t j=0;j<=i;j++)

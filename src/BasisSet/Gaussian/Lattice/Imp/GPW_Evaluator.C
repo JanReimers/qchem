@@ -104,7 +104,8 @@ double BetaSupportRadius(const SpeciesProjectorSet_R& sep, int Z, size_t p)
 
 GPW_Evaluator::GPW_Evaluator(std::shared_ptr<const BasisSet::Real_BS> mol, const UnitCell& cell,
                              std::shared_ptr<const qcMesh::MeshMaker> meshMaker, std::shared_ptr<const GpwRasterLadder> ladder, const rvec3_t& kFrac, bool kIsReal, bool homeCellOnly,
-                             std::shared_ptr<const Symmetry::StarGroup> group, const GPWTolerances& tol, bool dAwareScreen)
+                             std::shared_ptr<const Symmetry::StarGroup> group, const GPWTolerances& tol,
+                             std::shared_ptr<const Gaussian::LatticeScreener> screener)
     : itsGroup(group ? std::move(group) : std::make_shared<const Symmetry::StarGroup>())
     , itsMol(std::move(mol))
     , itsTol(tol)
@@ -127,15 +128,14 @@ GPW_Evaluator::GPW_Evaluator(std::shared_ptr<const BasisSet::Real_BS> mol, const
     itsOrb=only;
     itsN  =itsOrb->GetNumFunctions();
 
-    // THE COLLOCATION TOLERANCE POLICY, resolved ONCE (doc/OldPlans/ScreeningPlan.md §7): D-aware by default,
-    // geometry-only (CP2K's rule) when the run's policy says so (cp2kCompat, or policy.dAwareScreen=false).  Built at the molecular side's
-    // own collocation floor, which is also what the box task list is enumerated at -- both walks assert
-    // the two agree, because a screener below the floor would want boxes the list never built.
-    itsScreener = dAwareScreen
-                ? std::shared_ptr<const Gaussian::LatticeScreener>(
-                      std::make_shared<Gaussian::DAwareScreener>(itsTol.densityEps))
-                : std::shared_ptr<const Gaussian::LatticeScreener>(
-                      std::make_shared<Gaussian::GeometryOnlyScreener>(itsTol.densityEps));
+    // THE COLLOCATION TOLERANCE POLICY (doc/OldPlans/ScreeningPlan.md §7), chosen by the run's setup and injected (V-SCREENER-ON-BASIS).
+    // It must sit at the molecular side's own collocation floor, which is also what the box task list is enumerated at -- both walks
+    // assert the two agree, because a screener below the floor would want boxes the list never built.  A mismatch is a wiring error.
+    if (!screener) throw std::invalid_argument("GPW_Evaluator: no collocation screener (the setup builds one; MakeLatticeScreener)");
+    if (screener->Floor()!=itsTol.densityEps)
+        throw std::invalid_argument("GPW_Evaluator: the collocation screener's floor "+std::to_string(screener->Floor())
+                                    +" is not the block's densityEps "+std::to_string(itsTol.densityEps));
+    itsScreener = std::move(screener);
 
     // Its periodic-1E capability, reached by an abstract->abstract cross-cast (a molecular Gaussian basis
     // realises Gaussian::LatticeSum1E; anything else is a usage error).

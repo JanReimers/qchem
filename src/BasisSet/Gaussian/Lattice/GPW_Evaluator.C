@@ -24,6 +24,7 @@ export import qchem.BasisSet.Gaussian.Lattice.GPWTolerances;   // the typed tole
 export import qchem.BasisSet.Gaussian.Lattice.RasterLadder;    // GpwRasterLadder: the density grid + its levels, shared by every block (V-BS-RASTER)
 export import qchem.BasisSet.PlaneWave.Evaluators; // PlaneWave::PW_Grid_Evaluator + RasterFields
                                                        // (re-exported: RasterFields is a public knob; the raster itself is GPWTolerances::rasterX, C2 step 3)
+export import qchem.BasisSet.Gaussian.Lattice.LatticeScreener;   // LatticeScreener + MakeLatticeScreener: the ctor's injected screener (V-SCREENER-ON-BASIS)
 import qchem.BasisSet.Gaussian.Lattice.LatticeSum1E;       // Gaussian::LatticeSum1E (the periodic-1E capability we call)
 import qchem.BasisSet.Orbital_PP_IBS;              // SpeciesRadialField / SpeciesProjectorSet(_R): the species-field arguments (V1.2)
 import qchem.BasisSet.AtomCentredSet;              // AtomCentredSet_Gaussian (the +U projector functions, HubbardProjectorPlan D2)
@@ -87,7 +88,10 @@ public:
                   bool homeCellOnly,
                   std::shared_ptr<const Symmetry::StarGroup> group,   // NO default: a forgotten one must not build a free evaluator
                   const GPWTolerances& tol,           //!< the typed numerical tolerances (D-ENV step 5; was env reads inside)
-                  bool dAwareScreen);                 //!< the collocation screener: D-aware, or CP2K's geometry-only (policy.dAwareScreen)
+                  //! the collocation screener, built by the run's setup (D-aware, or CP2K's geometry-only: policy.dAwareScreen) and
+                  //! shared by every k-block (OOD-SOLID V-SCREENER-ON-BASIS: the evaluator no longer CHOOSES it).  DEMANDED, never null;
+                  //! its \c Floor() must be \a tol's \c densityEps (the box task list is enumerated there), or this throws.
+                  std::shared_ptr<const Gaussian::LatticeScreener> screener);
     //! Polymorphic (reached by the Lattice::*_IBS mixins' Cast() cross-cast); out of line as the key function.
     virtual ~GPW_Evaluator();
 
@@ -298,8 +302,8 @@ private:
     std::shared_ptr<const BasisSet::Real_BS> itsMol;   //!< owns the molecular Gaussian basis (lifetime)
     const BasisSet::Real_OIBS*          itsOrb = nullptr; //!< its single orbital block (op()/Gradient/size)
     const Gaussian::Periodic_Gaussian_IBS* itsLat = nullptr; //!< the same block's periodic-1E capability (cross-cast)
-    //! \brief THE COLLOCATION TOLERANCE POLICY (doc/OldPlans/ScreeningPlan.md), chosen ONCE in the constructor from the
-    //! run's \c dAwareScreen (its setup's policy, a declared CP2K deviation), and handed to every
+    //! \brief THE COLLOCATION TOLERANCE POLICY (doc/OldPlans/ScreeningPlan.md), chosen by the run's setup (its policy, a declared
+    //! CP2K deviation) and INJECTED at construction (V-SCREENER-ON-BASIS, lane B 2026-12-03), and handed to every
     //! \c CollocateDensity / \c IntegratePotential call this evaluator makes -- so the box walk never
     //! branches on which rule answers.  Stateless and immutable, hence safe to share with the cached
     //! closures and with every OpenMP worker inside the walk.

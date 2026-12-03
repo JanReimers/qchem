@@ -181,4 +181,9 @@ private:
     const double itsEps;
 };
 
+//! \brief THE ONE BUILDER of a run's collocation screener (OOD-SOLID V-SCREENER-ON-BASIS, lane B 2026-12-03): \c DAwareScreener when
+//! \a dAware (the qchem default), else CP2K's \c GeometryOnlyScreener, both at \a floor (the run's \c GPWTolerances::densityEps).  The
+//! solid setup calls it with its \c RunPolicy's choice and hands the result to the blocks; a bare block (a unit test) takes the default.
+std::shared_ptr<const LatticeScreener> MakeLatticeScreener(bool dAware, double floor);
+
 }
