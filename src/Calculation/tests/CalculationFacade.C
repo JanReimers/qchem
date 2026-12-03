@@ -656,20 +656,16 @@ TEST(CalculationFacade, AnAtomStatingLebedevDegreeZeroIsTheRadialOnlySetBitForBi
 
 // A STATED CONFIGURATION (OpenWork row "All-electron ION seeds", 2026-11-15).  The atom refuses, before any SCF, a stated configuration
 // that cannot run: the wrong electron count, a hole the radial atom cannot hold, a core that is not the pseudopotential's, a Dirac model.
-// Each refusal names the policy and its reason; a right one builds.
+// The SETUP refuses it (OOD row "The common Setup", seam (1), 2026-12-03): Admit returns a SetupRefusal naming the policy and its reason,
+// so no calculation is built; a right one builds.
 TEST(AtomConfiguration, AStatedConfigurationThatCannotRunIsRefusedBeforeAnySCF)
 {
     auto refused=[](int Z, int charge, const RunOptions& o, const char* expect)
     {
-        // a refusal at Resolve throws (the setup's), one while building is Prepare's BuildRefusal (R9): either names the reason
-        try
-        {
-            auto built=AtomCalculation::Prepare(AtomSetup::Resolve(Z, charge, o));
-            if (built) { ADD_FAILURE() << "must be refused: " << o.atom.configuration; return; }
-            EXPECT_EQ(built.Error().policy, "AtomConfiguration");
-            EXPECT_NE(built.Error().reason.find(expect), std::string::npos) << built.Error().reason;
-        }
-        catch (const std::invalid_argument& e) { EXPECT_NE(std::string(e.what()).find(expect), std::string::npos) << e.what(); }
+        const auto admitted=AtomSetup::Admit(Atom(Z, double(charge)), o);
+        if (admitted) { ADD_FAILURE() << "must be refused: " << o.atom.configuration; return; }
+        EXPECT_EQ(admitted.Error().policy, "AtomConfiguration");
+        EXPECT_NE(admitted.Error().reason.find(expect), std::string::npos) << admitted.Error().reason;
     };
     const RunOptions lda{.spin=SpinGroup::Polarized, .model=Model::LDA, .atom={.type=AtomType::Slater, .basisPool=BasisSetAccuracy::Low}};
     RunOptions o=lda;
@@ -691,11 +687,14 @@ TEST(AtomConfiguration, AStatedConfigurationThatCannotRunIsRefusedBeforeAnySCF)
 // the isoelectronic neutral.  Built only (Prepare): the configuration and its row are filed before any SCF.
 TEST(AtomConfiguration, AnUnstatedCationTakesNISTsFirstCationOrTheRemovalRuleAndSaysWhich)
 {
-    auto row=[](const std::string& runName, int Z, int charge)
+    std::map<std::string, std::pair<int,int>> channels;   // the setup's nUp / nDown: the configuration's spin channels
+    auto row=[&](const std::string& runName, int Z, int charge)
     {
         {
             qchem::report::Run run(runName);
-            EXPECT_TRUE(AtomCalculation::Prepare(AtomSetup::Resolve(Z, charge, {.spin=SpinGroup::Polarized, .model=Model::LDA, .atom={.type=AtomType::Slater, .basisPool=BasisSetAccuracy::Low}})));
+            const auto setup=AtomSetup::Resolve(Z, charge, {.spin=SpinGroup::Polarized, .model=Model::LDA, .atom={.type=AtomType::Slater, .basisPool=BasisSetAccuracy::Low}});
+            channels[runName]={setup->nUp, setup->nDown};
+            EXPECT_TRUE(AtomCalculation::Prepare(setup));
         }
         std::vector<qchem::report::json> out;
         std::function<void(const qchem::report::json&)> walk=[&](const qchem::report::json& x)
@@ -726,6 +725,10 @@ TEST(AtomConfiguration, AnUnstatedCationTakesNISTsFirstCationOrTheRemovalRuleAnd
     ASSERT_EQ(f1.size(), 1u);
     EXPECT_EQ(f1[0]["decided"], "F 1s^2 2s^2 2p^6");
     EXPECT_NE(f1[0]["reason"].get<std::string>().find("isoelectronic neutral"), std::string::npos);
+    // the setup carries the spin channels the configuration occupies: Hund's multiplicity 2S + 1 over N electrons
+    EXPECT_EQ(channels["cation Fe+"],  std::make_pair(15, 10)) << "Fe+ 3d^6 4s^1, multiplicity 6, 25 electrons";
+    EXPECT_EQ(channels["cation Fe2+"], std::make_pair(14, 10)) << "Fe2+ 3d^6, multiplicity 5, 24 electrons";
+    EXPECT_EQ(channels["anion F-"],    std::make_pair(5, 5))   << "F- 2p^6, closed, 10 electrons";
 }
 
 // THE ATOM'S ITERATION COUNT IS THE RUN'S (OpenWork row "After the atom pilot re-converges", 2026-11-14): the pilot rebuilds the iterator on
