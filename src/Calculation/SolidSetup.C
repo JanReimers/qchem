@@ -63,8 +63,16 @@ inline Hamiltonian::HubbardManifold HubbardU_OrthoAtomic(size_t site, int l, dou
 //! one: a polarized run carrying a Hubbard manifold must give \c spins (\c greyImposition, the erasure control, is exempt), and a stated
 //! \c spins must have one entry per site of \a st, each -1, 0 or +1.  User input, so the refusal reaches a caller as a \c SetupRefusal
 //! through \c SolidSetup::Admit; \c deck::Vet calls it too, so \c scripts/vet-decks catches a deck before it runs.
-//! THE SOLID'S VIEW of the options tree: \a asked with the solid's defaults filled (model LDA, pp gth-lda-valence, \c XCMeshDefault,
-//! Cholesky; \c solid.grid.eps = \c accuracy.eps) and what a periodic run does not consume REFUSED (policy ForeignOption): the
+//! The solid's DEFAULT MODEL (unstated \c RunOptions::model): LDA, the functional every GTH-LDA pseudopotential and the shipped seed library
+//! were made for (a solid has no exact exchange, so not the molecule's PBE0).  The deck writer reads it too, so a record reloads to the same run.
+inline constexpr Hamiltonian::Model kSolidDefaultModel = Hamiltonian::Model::LDA;
+//! The solid's DEFAULT PSEUDOPOTENTIAL SET (unstated \c RunOptions::pp): a periodic run is valence-only (no all-electron periodic route).
+inline constexpr const char* kSolidDefaultPP = "gth-lda-valence";
+//! The solid's DEFAULT ORTHOGONALISATION (unstated \c RunOptions::ortho): Cholesky -- a periodic basis's conditioning is vetted (and trimmed
+//! on request) at setup, so the solver takes no truncation of its own (\c orthoTol is the trim's, not the solver's).
+inline constexpr qchem::Ortho kSolidDefaultOrtho = qchem::Cholesky;
+//! THE SOLID'S VIEW of the options tree: \a asked with the solid's defaults filled (\c kSolidDefaultModel, \c kSolidDefaultPP, \c XCMeshDefault,
+//! \c kSolidDefaultOrtho; \c solid.grid.eps = \c accuracy.eps; policy KindDefaults names each one filled) and what a periodic run does not consume REFUSED (policy ForeignOption): the
 //! `molecule` block, xalpha, a Hartree route, symmetryTol, a stated \c solid.grid.eps.
 RunOptions SolidOptions(const RunOptions& asked);
 //! A caller that edits ONE field of a periodic run's XC mesh starts from the solid's default (\c qcMesh::XCMeshDefault), filled on first use.

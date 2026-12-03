@@ -894,3 +894,17 @@ The row as it stood:
 
 Done: deleted.  `BasisCache::Register4` printed the radial family each time an atom basis registered its first block of that family (`SL` on every radial-atom run, seen in the GUI's console).  Nothing read the line and the fact is not a result, so it is gone rather than moved into the run report.  The eviction line beside it (`[basis cache] evicted ...`) stays: it is the console echo of facts the report also files.
 
+## `CoulombRoute` reaches the molecule facade only ✅ (2026-12-03, lane A: found DONE on main)
+
+The row as it stood:
+
+| [G1] **`CoulombRoute` reaches the molecule facade only** (lane S 2026-11-06) | `AtomCalculation`, the deck (`rundeck`) and the solid path do not expose it, so a δ Hartree run needs C++ today | add deck keys and `AtomCalculation` plumbing; a user-reachable bad combination is refused with an Outcome.  The solid δ route is its own design: a periodic mesh has no finite Coulomb sum · `src/Calculation/MoleculeSetup.C`, `doc/InputDeck.md` |
+
+Found done when lane A took the row (main 6c066ca66), by other work:
+- **The deck reads and writes `coulomb`** (`src/Calculation/Imp/Deck.C`: route, fit, auxBasis, solver, metric, constraint; V-FIT-AXES), so a δ
+  Hartree run no longer needs C++.
+- **The atom takes it**: `AtomCalculation::ResolveGrids` resolves `opts.coulomb` (Auto -> Fit, Multipole by default, δ and Auxiliary on its
+  own fit-rung ladder), and `AtomOptions` refuses a stated `coulomb.auxBasis` by name (policy ForeignOption).
+- **The solid refuses any stated route** (`SolidOptions`, ForeignOption: "a periodic run's Hartree route is its density ball").  The solid δ
+  route stays the design question the row named (a periodic mesh has no finite Coulomb sum); it is not a defect, so it gets no row here.
+

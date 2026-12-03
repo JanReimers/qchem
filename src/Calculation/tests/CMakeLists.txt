@@ -25,6 +25,7 @@ add_executable(UTCalculation ../../Common/tests/gtestmain.C
     ERI4MemoryPolicy.C  # the ERI4 RAM cap at setup (IntegralCacheOwnershipPlan S6, ruling 6)
     AuditFootprint.C    # the audit RSS policy: the byte count, the calibration against its record, the refusal doors (OpenWork (e))
     SetupRegrid.C       # SolidSetup::Regridded: the one door for a running calculation's grid edits (lane A 2026-12-02)
+    KindDefaultsPolicy.C # each kind names every default it fills, in one KindDefaults row (lane A 2026-12-03)
     BasisKindPolicy.C   # a run judges the KIND its basis file states: refuse a fit file, pp-valence without a PP or another q (lane A 2026-12-02)
     PPBasisCorePolicy.C # a PP meeting a basis that describes the core it removed: the statistic and its threshold (lane B 2026-12-01)
     ForceFacade.C       # W and the per-term finite difference at fixed D, gated on Ven / kinetic by libcint (GeometryOptimizationPlan §6)

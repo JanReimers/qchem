@@ -21,7 +21,9 @@ inline const qcMesh::MeshParams kAtomMeshDefault = {.radial = qcMesh::RadialKind
                                                     .angular = qcMesh::AngularKind::None, .angularDegree = 0, .beckeOrder = 2};
 //! The atom's DEFAULT MODEL (unstated \c RunOptions::model).  The deck writer reads it too, so a record reloads to the same run.
 inline constexpr Hamiltonian::Model kAtomDefaultModel = Hamiltonian::Model::HF;
-//! THE ATOM'S VIEW of the options tree: \a asked with the atom's defaults filled (\c kAtomDefaultModel, \c kAtomMeshDefault, ortho Auto) and what an
+//! The atom's DEFAULT ORTHOGONALISATION (unstated \c RunOptions::ortho): Auto, the solver finds its own gap in the exponent pool's overlap.
+inline constexpr qchem::Ortho kAtomDefaultOrtho = qchem::Auto;
+//! THE ATOM'S VIEW of the options tree: \a asked with the atom's defaults filled (\c kAtomDefaultModel, \c kAtomMeshDefault, \c kAtomDefaultOrtho; policy KindDefaults names each one filled) and what an
 //! atom does not consume REFUSED (policy ForeignOption): the molecule and solid blocks, Nelec / charge / multiplicity (the atom's Z and
 //! charge are its structure's, its spin from the configuration), pp / species (the atom block's pseudopotential + valence), the
 //! imposition, spins, orthoTol, label.  (\c saveStateTo is every kind's checkpoint, V-FACADE-PARITY P3.)

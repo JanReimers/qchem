@@ -14,6 +14,7 @@ import qchem.BasisSet.Gaussian.Lattice.SphericalLatticeView;   // MakeSphericalL
 import qchem.Policy;                           // policy::Refuse: each refusal files its row where it fires
 import qchem.Reporting;                         // report::Scope: the vet-stage trim files under basisTrim
 import qchem.XCRhoPolicy;                      // ReportSolidXCRho: the XC rho-axis decision
+import qchem.KindDefaultsPolicy;               // ReportKindDefaults: each unstated option the solid fills, named
 import qchem.DispersionPolicy;                 // ResolveSolidDispersion: the D3 model's parameters and refusals
 import qchem.BasisCoverage;                    // RequireBasisCovers: a basis lacking an element is refused before the build
 import qchem.PPBasisCorePolicy;                // ReportPPBasisCoreMismatch: a basis describing the core its PP removed (WARN)
@@ -406,14 +407,32 @@ RunOptions SolidOptions(const RunOptions& asked)
     if (!(asked.symmetryTol>0.0)) policy::RefuseAs("SymmetryTol", "RunOptions: symmetryTol must be > 0 (bohr)");
     if (asked.solid.grid.eps!=def.solid.grid.eps)
         refuse("solid.grid.eps", "the grid's eps is the run's ONE accuracy target -- state `accuracy`");
-    if (!o.model)  o.model=Hamiltonian::Model::LDA;
+    std::vector<policy::KindDefault> filled;
+    if (!o.model)
+    {
+        o.model=kSolidDefaultModel;
+        filled.push_back({"model", Hamiltonian::Name(kSolidDefaultModel), "the functional the GTH-LDA pseudopotentials and the seed library were made for"});
+    }
     const bool modelIsAHybrid = Hamiltonian::IsDFT(*o.model) && Hamiltonian::ModelToXC(*o.model).exactExchange!=0.0;
     if (modelIsAHybrid)
         refuse("model "+Hamiltonian::Name(*o.model), "a hybrid's exact exchange is a molecule's (no periodic exact exchange) -- state its "
                                                     "semilocal parent (PBE0 -> PBE)");
-    if (!o.pp)     o.pp=std::string("gth-lda-valence");
-    if (!o.xcMesh) o.xcMesh=qcMesh::XCMeshDefault();
-    if (!o.ortho)  o.ortho=qchem::Cholesky;
+    if (!o.pp)
+    {
+        o.pp=std::string(kSolidDefaultPP);
+        filled.push_back({"pp", kSolidDefaultPP, "a periodic run is valence-only (no all-electron periodic route)"});
+    }
+    if (!o.xcMesh)
+    {
+        o.xcMesh=qcMesh::XCMeshDefault();
+        filled.push_back({"xcMesh", "Auto", "the calibrated Becke recipe; the raster pilot audits it at the converged density"});
+    }
+    if (!o.ortho)
+    {
+        o.ortho=kSolidDefaultOrtho;
+        filled.push_back({"ortho", "Cholesky", "the basis's conditioning is vetted at setup, so the solver truncates nothing of its own"});
+    }
+    policy::ReportKindDefaults("solid", filled);
     o.coulomb.route=Hamiltonian::HartreeRoute::Fit;   // the density ball is a fit: resolved HERE, the library never sees HartreeRoute::Auto
     o.solid.grid.eps=o.accuracy.eps;
     return o;
