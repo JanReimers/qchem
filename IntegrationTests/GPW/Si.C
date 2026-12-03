@@ -639,8 +639,12 @@ bool XcServedFrom(const std::string& label)   // was the last iterate's XC serve
 {
     const report::json& all=report::GlobalReport();
     for (auto it=all.begin(); it!=all.end(); ++it)
-        if (it.value().contains("result") && it.value()["result"].contains("xcRho") && it.value()["result"]["xcRho"].get<std::string>()==label)
+    {
+        const report::json& run=it.value();   // the run's own SCF files its result one level in (scf.result; user ruling 2026-12-03)
+        if (run.contains("scf") && run["scf"].contains("result") && run["scf"]["result"].contains("xcRho")
+            && run["scf"]["result"]["xcRho"].get<std::string>()==label)
             return true;
+    }
     return false;
 }
 }
@@ -1789,7 +1793,7 @@ TEST(GPW_Si, Γ_U_LinearResponseAdoptsTheRealGroundState)
     ASSERT_FALSE(split.run2.empty()) << "run #2 reported nothing under the hand-over";
     for (const auto& r2 : split.run2)
     {
-        EXPECT_EQ(r2.at("scfIterations").get<double>(), 0.0) << "run #2 ran SCF iterations";
+        EXPECT_EQ(r2.at("iterations").get<double>(), 0.0) << "run #2 ran SCF iterations";   // AdoptState's record: one spelling (was scfIterations)
         EXPECT_LT(r2.at("eigenpairResidual").get<double>(), 1e-4) << "the response's reference gate";
         // The same state: run #2's E[D] is run #1's to round-off (TiO₂ k222 real vs complex: 1e-12).
         EXPECT_NEAR(r2.at("energy").get<double>(), split.E, 1e-9) << "run #2's energy is run #1's";

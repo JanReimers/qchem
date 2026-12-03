@@ -861,6 +861,30 @@ static void ExpectFunctionsLabelTheUsage(const qchem::report::json& basis, const
     }
 }
 
+// ONE RESULT SCHEMA, ONE LEVEL IN (user rulings 2026-12-03, D-REPORT-TREE-REVIEW A1): Calculation::ReportResult -- the one writer every SCF
+// path calls -- files the common keys under the caller's `scf` scope, never a `result` at the caller's own level.
+namespace { struct ResultWriter : Calculation { using Calculation::ReportResult; }; }   // a test may reach the protected writer
+TEST(CalculationFacade, EverySCFResultIsOneSchemaOneLevelIn)
+{
+    {
+        qchem::report::Run run("result schema");
+        qchem::EnergyBreakdown E;
+        ResultWriter::ReportResult("schema", true, 7, 10.0, E, nullptr);
+        qchem::report::Row row("geometryPoints");             // a path's own scope: the result nests in IT, not at the run
+        ResultWriter::ReportResult("schema point", false, 3, 10.0, E, nullptr);
+    }
+    const auto* filed=FiledRun("result schema@");
+    ASSERT_TRUE(filed);
+    EXPECT_FALSE(filed->contains("result")) << "no run-root result";
+    ASSERT_TRUE((*filed)["scf"].contains("result"));
+    for (const char* k : {"converged","iterations","charge","Eelec","Etot"}) EXPECT_TRUE((*filed)["scf"]["result"].contains(k)) << k;
+    EXPECT_EQ((*filed)["scf"]["result"]["iterations"].get<long>(), 7);
+    const auto& point=(*filed)["geometryPoints"][0];
+    EXPECT_FALSE(point.contains("result"));
+    ASSERT_TRUE(point["scf"].contains("result")) << "the point's SCF files under the point's own scf";
+    EXPECT_EQ(point["scf"]["result"]["iterations"].get<long>(), 3) << "the same key spelling on every path";
+}
+
 TEST(CalculationFacade, EveryRowCarriesItsBasisUsageAndTheResultFilesTheLast)
 {
     std::vector<SCFIterator::IterationRow> rows;

@@ -1049,8 +1049,9 @@ TEST(GPW_MnOBox, Γ_M6_GDM_Converges_Panel)
     const qchem::report::json* last=nullptr;
     for (auto it=G.begin(); it!=G.end(); ++it) if (it.key().rfind("MnO_box16",0)==0) last=&it.value();
     ASSERT_NE(last, nullptr) << "the deck files its run under its structure's stem";
-    ASSERT_TRUE(last->contains("result") && (*last)["result"].contains("siteMoments")) << "a Becke run reports its site moments";
-    const auto& mu=(*last)["result"]["siteMoments"]["mu"];   // the last iterate's (CleanCode D-EMITAT-LOOP; was scf.siteMoments)
+    ASSERT_TRUE(last->contains("scf") && (*last)["scf"].contains("result") && (*last)["scf"]["result"].contains("siteMoments"))
+        << "a Becke run reports its site moments (in its SCF's result, scf.result)";
+    const auto& mu=(*last)["scf"]["result"]["siteMoments"]["mu"];   // the last iterate's (CleanCode D-EMITAT-LOOP; was scf.siteMoments)
     ASSERT_EQ(mu.size(), 2u) << "one Becke basin per site (Mn, O)";
     const double muMn=mu[0].get<double>();
     // THE GATE, as stated: state B's Mn moment (state A, the slope GDM crawls on, has 5.35), converged, at state B's energy (CP2K's
@@ -1071,6 +1072,63 @@ TEST(GPW_MnOBox, Γ_M6_GDM_Converges_Panel)
     EXPECT_GT(h.dRhoPerElectron, 100*1e-6)          << "known: the density still moving, far above its gate 1e-6";
     std::cout << "[known red] GPW_MnOBox.Γ_M6_GDM_Converges_Panel: cap " << h.nMaxIter << ", Mn " << muMn << ", E "
               << std::setprecision(10) << h.energy << std::setprecision(3) << ", drho/N " << h.dRhoPerElectron << ", [F,D] " << h.fd << std::endl;
+}
+
+// THE PILOT FILES ITS RE-CONVERGENCE UNDER ITSELF (D-REPORT-TREE-REVIEW A1, lane G's review, controller 2026-12-03): the unpolarized Na2 box on
+// an UNSTATED grid converges, its raster pilot raises the XC raster and re-converges.  The report must keep the two SCFs apart: the run's own
+// at the root, each re-convergence (with the basis, grids and Hamiltonian it rebuilt) under `rasterPilot.reconvergences[i]` -- one writer
+// per key, the nesting the run sequence.  Before, the rebuild wrote at the root and the re-converged `result` overwrote the first.
+TEST(GPW_Na2Box, Γ_Null_Linear_PilotNestsItsReconvergence)
+{
+    const Material box=qchem::Materials::Get("Na2_box16");
+    const Lattice_3D lat=LatticeOf(box);
+    SCFParams par;
+    par.NMaxIter=100; par.MinΔρPerElectron=1e-6; par.MinΔE=std::nullopt;
+    par.MinΔFD=std::nullopt; par.MinVirial=std::nullopt; par.MinFD=std::nullopt;
+    par.MergeTol=1e-4;
+    par.Mixer=SCFParams::Mixing::Linear; par.StartingRelaxRo=0.3;
+    qchem::RunOptions o;
+    o.label="Na2 pilot nests"; o.Nelec=2; o.multiplicity=0; o.spin=qchem::SpinGroup::UnPolarized;
+    o.species={{"Na",1}};
+    o.seed=qchem::ChargeDensity::SeedStrategy::SAD;
+    o.accelerator=qchem::SCFAccelerators::Type::Null;
+    o.scf=par;
+    size_t pilotIters=0;
+    {
+        qchem::report::Run run("Na2 pilot nests");
+        auto calc=qchem::SolidCalculation::Prepare(SolidSetup::Resolve(lat, MakeBasisLowQ(*box.cell, BasisSetData::VALENCE_LOWQ_SR), o)).TakeValue();
+        (void)calc->Converge();
+        ASSERT_TRUE(calc->Result()) << "the twin converges";
+        pilotIters=calc->PilotCost().reconvergeIterations;
+    }
+    ASSERT_GT(pilotIters, 0u) << "the case's premise: its pilot raises a raster and re-converges";
+    const auto& G=qchem::report::GlobalReport();
+    const qchem::report::json* run=nullptr;
+    for (auto it=G.begin(); it!=G.end(); ++it) if (it.key().rfind("Na2 pilot nests",0)==0) run=&it.value();
+    ASSERT_NE(run, nullptr);
+    EXPECT_FALSE(run->contains("result")) << "no run-root result (user ruling 2026-12-03): every SCF files one level in";
+    ASSERT_TRUE(run->contains("scf") && (*run)["scf"].contains("result")) << "the run's own SCF files scf.result";
+    ASSERT_TRUE(run->contains("rasterPilot"));
+    const auto& pilot=(*run)["rasterPilot"];
+    ASSERT_TRUE(pilot.contains("reconvergences") && pilot["reconvergences"].is_array() && !pilot["reconvergences"].empty())
+        << "each round's rebuild and re-convergence nest under the pilot: " << pilot.dump().substr(0,300);
+    long nested=0;
+    for (const auto& r : pilot["reconvergences"])
+    {
+        ASSERT_TRUE(r.contains("scf") && r["scf"].contains("result")) << "a re-convergence files its own result (its scf.result)";
+        EXPECT_TRUE(r.contains("grids")) << "... and the grids it rebuilt on";
+        nested+=r["scf"]["result"]["iterations"].get<long>();
+    }
+    EXPECT_EQ(nested, (long)pilotIters) << "the nested results ARE the pilot's re-convergences";
+    EXPECT_EQ(pilot["reconvergeIterations"].get<long>(), (long)pilotIters);
+    const long first=(*run)["scf"]["result"]["iterations"].get<long>();
+    EXPECT_NE(first, pilot["reconvergences"].back()["scf"]["result"]["iterations"].get<long>())
+        << "the run's own scf.result is its own SCF, not the last re-convergence written over it";
+    // D5 (lane G's review): the pilot is a SCOPE now, not a root-anchored EmitSection, so its timeline entry carries when it OPENED.
+    bool stamped=false;
+    for (const auto& e : (*run)["timeline"])
+        if (e["item"]=="rasterPilot") { stamped=true; EXPECT_TRUE(e.contains("t0")) << "the pilot's timeline entry has its t0: " << e.dump(); }
+    EXPECT_TRUE(stamped) << "the pilot is on the run's timeline";
 }
 
 // PANEL case 8, RED (OpenWork §3 "Na₂ polarized singlet won't converge from AFM seed at α=0.3"): the two-channel singlet of a

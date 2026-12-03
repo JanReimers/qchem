@@ -19,6 +19,14 @@ void Calculation::ReportResult(const std::string& label, bool converged, size_t 
     namespace rpt = qchem::report;
     const double dq=E.Diagnostic("HartreeChargeError"), dE=E.Diagnostic("HartreeChargeEnergy");
     const bool meshCharge=dq!=0.0;    // only a fit basis on a mesh (a δ fit, GPW's raster) writes it, and a mesh never integrates a density exactly
+    // ONE LEVEL IN, NEVER AT THE ROOT (user ruling 2026-12-03, D-REPORT-TREE-REVIEW A1: "why do have to think of "result" as a "top level"
+    // entry?  If the true top level has nothing say (no data) then the json report simply has no top level output"): every SCF files its
+    // result under the `scf` scope of WHATEVER RAN IT -- the run's own SCF at the run, a schedule stage in its `stages[i]` row, a pilot round
+    // in its `reconvergences[i]` row, a geometry point in its `geometryPoints[i]` row -- so one writer per scope, and the run sequence says
+    // which came last.  ONE SCHEMA on every path (the user: "a consistent key naming scheme so ... the GUI code does not have to try three key
+    // strings to get #iterations"): converged, iterations, charge, Eelec, Etot, gates?, siteMoments?, xcRho?, hartreeCharge*?, pilotIterations?;
+    // a path with more facts adds them beside these, never instead.  A reader wanting the run's ANSWER asks the run (Result()), not the report.
+    rpt::Scope scf("scf");
     {
         rpt::Section result("result");
         rpt::Set("converged",  converged);
@@ -499,8 +507,11 @@ template <class T> Outcome<typename tCalculation<T>::Converged, SCFFailure> tCal
 {
     if (schedule.empty())
         throw std::invalid_argument("Calculation::Converge: an EMPTY schedule has no meaning -- pass at least one stage, or call Converge()");
+    const bool stageRows = schedule.size()>1;   // a schedule of 2+ stages files each in its own `stages[i]` row: one writer per stage's records
     for (size_t s=0; s<schedule.size(); ++s)
     {
+        std::optional<report::Row> stageRow;
+        if (stageRows) { stageRow.emplace("stages"); report::Set("stage", (long)s); }
         SCFStage stage=schedule[s];
         if (edit) edit(stage.params);
         try
