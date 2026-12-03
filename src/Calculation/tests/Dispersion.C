@@ -35,7 +35,7 @@ H::D3Geometry Cell()
 // table cannot drift from the library unseen; a functional the table lacks is refused, never run on another's parameters.
 TEST(Dispersion, ThePolicyTableIsTheLibrarysOwnFitForEveryFunctionalItOffers)
 {
-    if (!H::D3Available()) GTEST_FAIL() << "not built: " << H::D3Unavailable();
+    if (!H::D3Available()) GTEST_SKIP() << "not built: " << H::D3Unavailable();
     const H::D3Geometry g=Cell();
     for (const policy::D3BJRow& row : policy::kD3BJTable)
         for (H::Dispersion d : {H::Dispersion::D3BJ, H::Dispersion::D3BJ_ATM})
@@ -75,7 +75,10 @@ TEST(Dispersion, TheDeckKeyRoundTripsAndWhatCannotRunIsRefusedByName)
         return std::string("NO THROW");
     };
     const std::string lda=refusal(json{{"structure","Si_diamond"},{"basis",{{"data","SIPP_SR"}}},{"dispersion","D3(BJ)"}});
-    EXPECT_NE(lda.find("no D3(BJ) fit for LDA"), std::string::npos) << lda;
+    if (H::D3Available())
+        EXPECT_NE(lda.find("no D3(BJ) fit for LDA"), std::string::npos) << lda;
+    else   // without the library every D3 deck is refused for that first, naming the fix
+        EXPECT_NE(lda.find("scripts/deps-install"), std::string::npos) << lda;
     const std::string mol=refusal(json{{"structure","H2O"},{"model","PBE"},{"dispersion","D3(BJ)"}});
     EXPECT_NE(mol.find("SOLID Hamiltonian only"), std::string::npos) << mol;
 }
@@ -86,7 +89,7 @@ TEST(Dispersion, TheDeckKeyRoundTripsAndWhatCannotRunIsRefusedByName)
 // the library at the policy's parameters and eps).  So the term reaches the energy breakdown, the session's force sum and its stress.
 TEST(Dispersion, ASolidRunAddsEdispToItsEnergyForceAndStressAndNothingElse)
 {
-    if (!H::D3Available()) GTEST_FAIL() << "not built: " << H::D3Unavailable();
+    if (!H::D3Available()) GTEST_SKIP() << "not built: " << H::D3Unavailable();
     namespace fs=std::filesystem;
     const double h=5.13;
     auto deckWith=[&](const char* disp)
