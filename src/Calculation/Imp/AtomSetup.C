@@ -10,6 +10,11 @@ import qchem.XCRhoPolicy;       // RefuseGradientConsumers (pin 32)
 import qchem.ChargeDensity.Seed;   // SeedStrategy
 import qchem.Types;                // rvec3_t (the atom at the origin)
 import qchem.Structure.MeshFactory;   // StructureMeshMaker<Atom> (meshMaker)
+import qchem.ElectronConfiguration.AtomNR;      // Atom_EC, PseudoAtom_EC, the configuration text tools (policy AtomConfiguration)
+import qchem.ElectronConfiguration.AtomDirac;   // AtomDirac_EC
+import qchem.PeriodicTable;                     // GetSymbol, GetFirstCationConfiguration
+import qchem.Reporting;                         // report::Set (a stated configuration's record)
+import qchem.Symmetry.Irrep;                    // Irrep (the spin channels' counts)
 
 namespace qchem
 {
@@ -63,6 +68,100 @@ RunOptions AtomOptions(const RunOptions& asked)
     policy::ReportKindDefaults("atom", filled);
     return o;
 }
+
+// THE CONFIGURATION POLICY (OpenWork row "All-electron ION seeds", 2026-11-15): STATED (opts.atom.configuration, NIST's notation) or derived --
+// the isoelectronic neutral all-electron, the pseudo-ion rule under a pseudopotential, the j-coupled one for Dirac.  Either way the run
+// report files the configuration the SCF occupies (policy AtomConfiguration: Choose when derived; a stated one that cannot run is REFUSED).
+// AN UNSTATED ALL-ELECTRON CATION (OpenWork row 196 step 3, controller ruling 2026-11-16): Fe+ is not Mn, so the isoelectronic neutral is the
+// wrong configuration.  Two branches, each named in the policy row with the Hund multiplicity it occupies:
+//  - q = +1, Z <= 92: NIST's first-cation configuration (thePeriodicTable().GetFirstCationConfiguration), which no rule reproduces;
+//  - q >= +2, or Z > 92 (NIST tabulates no first cation there): CationByRemoval, from the neutral, highest n first then highest l.
+// A result the radial atom cannot hold is REFUSED by name, never substituted.
+namespace {
+ElectronConfiguration* MakeCationConfiguration(int Z, const std::string& el, int q)
+{
+    const std::string ion=el+"+"+(q>1 ? std::to_string(q) : std::string());
+    const std::string& nist = q==1 ? thePeriodicTable().GetFirstCationConfiguration(Z) : std::string();
+    ShellOccupations shells;
+    std::string branch;
+    if (!nist.empty())
+    {
+        const auto parsed=ParseConfiguration(nist);
+        if (!parsed) throw std::logic_error("AtomSetup: the shipped NIST first-cation configuration of "+el+" does not parse: "+parsed.Error());
+        shells=parsed.Value().All();
+        branch="NIST's first cation (q = +1, Z <= 92; dftdata/configurations)";
+    }
+    else
+    {
+        const auto removed=CationByRemoval(Z, q);
+        if (!removed) policy::Refuse("AtomConfiguration", ion+" unstated", removed.Error());
+        shells=removed.Value();
+        branch=std::string("the removal rule from the neutral (")+(q>1 ? "q >= +2" : "Z > 92: NIST tabulates no first cation")
+               +"; highest n first, highest l within an n)";
+    }
+    if (const std::string why=WhyNotRepresentable(shells, /*fromLowestN*/true); !why.empty())
+        policy::Refuse("AtomConfiguration", ion+" derived "+ConfigurationText(shells), why+"; state the configuration to run another");
+    const int mult=HundMultiplicity(shells);
+    policy::Report("AtomConfiguration", el+" "+ConfigurationText(shells)+" (multiplicity "+std::to_string(mult)+")", policy::Verdict::Choose,
+                   "unstated cation "+ion+": "+branch+"; Hund's high spin", std::nullopt,
+                   qchem::report::json{{"branch", q==1 && !nist.empty() ? "NISTFirstCation" : "RemovalRule"}, {"multiplicity", mult}});
+    return new Atom_EC(shells);
+}
+
+//! The electron configuration the SCF occupies: \c opts.atom.configuration STATED (checked, refused when it cannot run) or derived (filed
+//! under policy AtomConfiguration).  The EC follows the model: a pseudo-atom the valence-only PseudoAtom_EC (keyed by the full Z and the
+//! net charge Zion - electrons), a relativistic model the j-coupled AtomDirac_EC, everything else a plain Atom_EC.
+ElectronConfiguration* MakeConfiguration(const AtomSetup* itsSetup)
+{
+    const std::string el=thePeriodicTable().GetSymbol(itsSetup->Z);
+    const int zion=itsSetup->PseudoValence();
+    const int core=itsSetup->opts.atom.pseudopotential ? itsSetup->Z-zion : 0;   // the electrons the SCF does not carry
+    if (itsSetup->opts.atom.configuration.empty())
+    {
+        if (IsDirac(*itsSetup->opts.model)) return new AtomDirac_EC(itsSetup->Ne);
+        const int q=itsSetup->Z-itsSetup->Ne;
+        if (!itsSetup->opts.atom.pseudopotential && q>0) return MakeCationConfiguration(itsSetup->Z, el, q);
+        Atom_EC* ec=itsSetup->opts.atom.pseudopotential ? new PseudoAtom_EC(itsSetup->Z, zion-itsSetup->Ne, zion) : new Atom_EC(itsSetup->Ne);
+        policy::Report("AtomConfiguration", el+" "+ConfigurationText(ec->Shells()), policy::Verdict::Choose,
+                       itsSetup->opts.atom.pseudopotential ? "unstated: the pseudo-ion rule (a cation empties s before d)"
+                                               : "unstated: the isoelectronic neutral's configuration (a neutral atom, or an anion: its extra "
+                                                 "electrons fill the lowest open l)");
+        return ec;
+    }
+    const std::string stated="configuration \""+itsSetup->opts.atom.configuration+"\"";
+    if (IsDirac(*itsSetup->opts.model))
+        policy::Refuse("AtomConfiguration", stated+" on a Dirac atom", "a stated configuration on a j-coupled (Dirac) atom is not realized yet "
+                       "(doc/OpenWork.md); leave it unstated for the derived one");
+    const auto parsed=ParseConfiguration(itsSetup->opts.atom.configuration);
+    if (!parsed) policy::Refuse("AtomConfiguration", stated, parsed.Error());
+    const StatedConfiguration& c=parsed.Value();
+    // A pseudo-atom's [X] is the core its pseudopotential REPLACES (the SCF carries only the named shells); an all-electron atom carries its
+    // [X] too, so there the electron count below is the whole check.
+    if (itsSetup->opts.atom.pseudopotential && c.CoreElectrons()!=core)
+        policy::Refuse("AtomConfiguration", stated+" for "+el+" q"+std::to_string(zion),
+                       "its ["+c.coreSymbol+"] core holds "+std::to_string(c.CoreElectrons())+" electrons, but the pseudopotential replaces "
+                       +std::to_string(core)+" (Z - q): write the core it replaces and name the rest");
+    const ShellOccupations carried=itsSetup->opts.atom.pseudopotential ? c.named : c.All();
+    int n=0; for (const auto& o : carried) n+=o.count;
+    if (n!=itsSetup->Ne)
+        policy::Refuse("AtomConfiguration", stated+" for "+el+" at charge "+std::to_string(itsSetup->Z-itsSetup->Ne-core),
+                       "it holds "+std::to_string(n)+" electrons where the run carries "+std::to_string(itsSetup->Ne));
+    if (const std::string why=WhyNotRepresentable(carried, /*fromLowestN*/!itsSetup->opts.atom.pseudopotential); !why.empty())
+        policy::Refuse("AtomConfiguration", stated, why);
+    qchem::report::Set("configuration", ConfigurationText(carried));   // a stated one is the caller's: no policy row, but the record carries it
+    return new Atom_EC(carried);
+}
+
+//! THE SPIN CHANNELS the configuration occupies (per spin, summed over its spatial irreps).  A j-coupled (Dirac) configuration has none:
+//! both stay 0.
+std::pair<int,int> SpinChannelsOf(const ElectronConfiguration& ec, bool dirac)
+{
+    if (dirac) return {0, 0};
+    int up=0, dn=0;
+    for (const auto& sym : ec.GetIrreps()) { up+=ec.GetN(Irrep(Spin::Up, sym)); dn+=ec.GetN(Irrep(Spin::Down, sym)); }
+    return {up, dn};
+}
+} // namespace
 
 Outcome<std::shared_ptr<const AtomSetup>, SetupRefusal> AtomSetup::Admit(const Structure& atom, const RunOptions& opts, const AcceleratorOptions& acc)
 {
@@ -125,6 +224,13 @@ std::shared_ptr<const AtomSetup> AtomSetup::Resolve(const Structure& atom, const
     // The Vxc product space's admission (pin 30), asked HERE, before the basis and the Hamiltonian are built, as the molecule and the cell
     // ask it (Group face step 3b): until then the atom met it only as the Hamiltonian factory's throw, after the work was done.
     if (densityFock) RequireVxcAdmitted(*s->structure, o.vxcFit, s->xcMesh, "atom");
+    // THE CONFIGURATION (OOD row "The common Setup", seam (1), 2026-12-03): resolved HERE, so a configuration that cannot run is refused by
+    // Admit as a value, and the setup carries the spin channels it occupies, as every other kind's does.
+    {
+        ElectronConfiguration* ec=MakeConfiguration(s.get());
+        s->ec.reset(ec);
+        std::tie(s->nUp, s->nDown)=SpinChannelsOf(*s->ec, IsDirac(*o.model));
+    }
     // Atoms keep the proven Z-scaled DIIS engage gate unless the caller pins one (DFT too: \c DIISEngageGate's density-Fock rule is
     // the molecule's), over the molecular defaults.  The json escape hatch merges over these when the graph is built.
     const double eMax=DIISEngageGate(acc.diis.engageBelowFD.value_or(0.0), s->Z, /*the atom keeps the Z-scaled gate, DFT too*/false);

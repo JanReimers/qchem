@@ -10,6 +10,7 @@ import std.compat;
 
 export import qchem.Setup;   // Setup: what every run setup holds
 export import qchem.Mesh.Maker;   // qcMesh::MeshMaker (meshMaker)
+export import qchem.ElectronConfiguration;   // ElectronConfiguration (ec)
 import qchem.Hamiltonian.Factory;   // Hamiltonian::Model (the view's default)
 
 export namespace qchem
@@ -27,6 +28,8 @@ inline constexpr qchem::Ortho kAtomDefaultOrtho = qchem::Auto;
 //! solid's seed, which is no default at all but the structure-neutral Auto rule (\c qchem.SeedPolicy, policy AutoSeed) reading the run's
 //! species and periodicity: the radial atom never takes the SAD superposition unless it is stated.
 inline constexpr ChargeDensity::SeedStrategy kAtomDefaultSeed = ChargeDensity::SeedStrategy::CoreGuess;
+//! A relativistic (j-coupled) model: the atom's configuration is the Dirac one, with no spin channels.
+inline constexpr bool IsDirac(Hamiltonian::Model m) {return m==Hamiltonian::Model::DE1 || m==Hamiltonian::Model::DHF;}
 //! THE ATOM'S VIEW of the options tree: \a asked with the atom's defaults filled (\c kAtomDefaultModel, \c kAtomMeshDefault, \c kAtomDefaultOrtho, \c kAtomDefaultSeed; policy KindDefaults names each one filled) and what an
 //! atom does not consume REFUSED (policy ForeignOption): the molecule and solid blocks, Nelec / charge / multiplicity (the atom's Z and
 //! charge are its structure's, its spin from the configuration), pp / species (the atom block's pseudopotential + valence), the
@@ -42,8 +45,8 @@ inline qcMesh::MeshParams& AtomXCMesh(RunOptions& o) { if (!o.xcMesh) o.xcMesh=k
 //! defaults at the atom's Z-scaled DIIS engage gate), \c accelerator, \c structure (the lone atom at the origin, its net charge), \c Ne,
 //! \c seedKey (the pseudo-atom's LDA valence density under a pseudopotential, else unkeyed) and \c xcMesh (\c *opts.xcMesh; the radial count the
 //! run climbs to is the calculation's grid policy).  NOT decided here: \c pp (the pseudo-atom is still stated in the \c atom block: the
-//! GTH-LDA at \c PseudoValence(), not a set yet), \c nUp / \c nDown (the electron configuration's, built by \c AtomCalculation), \c imposed
-//! and \c spins (an atom's symmetry is spherical by construction).
+//! GTH-LDA at \c PseudoValence(), not a set yet), \c imposed and \c spins (an atom's symmetry is spherical by construction).  \c nUp /
+//! \c nDown are the configuration's (\c ec): its spin channels, both 0 for a j-coupled (Dirac) one.
 struct AtomSetup : Setup
 {
     //! \brief THE ONE RESOLVE PHASE, as an OUTCOME: the door for USER INPUT (a deck, a GUI form, a command line).  \a atom must hold ONE
@@ -64,6 +67,11 @@ struct AtomSetup : Setup
     //! The mesh maker over \c structure (a \c StructureMeshMaker<Atom>, V-MESH-FACTORY §3): the atom never moves, so its one geometry
     //! point is the reference and the setup can hold the maker.  Every mesh the atom run builds at a recipe comes from it.
     std::shared_ptr<const qcMesh::MeshMaker> meshMaker;
+    //! \brief THE ELECTRON CONFIGURATION the SCF occupies (policy AtomConfiguration, resolved by \c Resolve; OOD row "The common Setup",
+    //! seam (1)): \c opts.atom.configuration STATED and checked, or derived (the isoelectronic neutral, NIST's first cation or the removal
+    //! rule for an unstated cation, the pseudo-ion rule under a pseudopotential, the j-coupled one for Dirac).  One that cannot run is
+    //! REFUSED here, so \c Admit returns it as a \c SetupRefusal before any calculation is built.
+    std::shared_ptr<const ElectronConfiguration> ec;
 
     //! The pseudo-atom's valence (Zion): \c opts.atom.valence when stated, else \c Ne (a neutral pseudo-atom).  Meaningful only under
     //! \c opts.atom.pseudopotential.

@@ -161,7 +161,7 @@ private:
     std::optional<RestartSummary> itsRestartedFrom;
 
     std::shared_ptr<const AtomSetup>     itsSetup;       //!< every decision resolved once: Z, Ne, the options, the accelerator, the seed (its structure the Hamiltonian shares)
-    ElectronConfiguration*               itsEC    = nullptr;  //!< owned
+    const ElectronConfiguration*         itsEC    = nullptr;  //!< the setup's (\c AtomSetup::ec), not owned: the setup outlives the calculation
     BasisSet::Real_BS*                   itsBasis = nullptr;  //!< owned
     //! The run's Coulomb-fit slot (doc/IntegralCacheOwnershipPlan.md S2b): every Hamiltonian builder demands one.  A slot fills ONCE, so the
     //! atom pilot replaces it when it raises the Dunlap fit's rung (a unique_ptr for that reason, never for sharing).
@@ -182,9 +182,6 @@ private:
     size_t itsIterations=0;   //!< the last Converge's SCF iterations, the pilot's re-convergences included (the iterator counts only its own)
     std::unique_ptr<qchem::ChargeDensity::rDM_CD> itsCarried;   //!< the converged D the pilot carries into its re-convergence, consumed by \c BuildGraph
     void ResolveGrids();
-    //! The electron configuration the SCF occupies: \c opts.configuration STATED (checked, refused when it cannot run) or derived; reported
-    //! under policy AtomConfiguration when derived.
-    ElectronConfiguration* MakeConfiguration() const;
     //! \return the SCF iterations its re-convergences on raised grids spent (0 when nothing was raised).
     size_t PilotGrids(const SCFParams& params);
     SCFParams PilotWarmStart(const SCFParams& params) const;   //!< the pilot re-convergence's SCF parameters (policy AtomPilotWarmStart)
