@@ -87,6 +87,9 @@ public:
     //! PGData layout matches PG_Cart's); spherical mode throws -- libcint's own real-harmonic order/norm is
     //! not yet convention-matched (S3b), so it must NOT be silently read as Cartesian.
     virtual std::vector<Symmetry::Molecule::AoShell> GetAoShells() const override;   // Gaussian::Orbital_1E_IBS
+    //! Its shells' labels in Cartesian mode; NONE (empty) in spherical mode, for the reason \c GetAoShells throws there: libcint's
+    //! real-harmonic component order is not ours, and naming its functions by ours would be the silent trap.
+    virtual std::vector<FunctionLabel> MakeFunctionLabels() const override;
 };
 
 class BasisSet

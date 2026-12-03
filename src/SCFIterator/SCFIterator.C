@@ -304,6 +304,9 @@ public:
     // SCFIterator drives the mutable SCFWaveFunction, but only ever hands clients the const
     // read view (they can query the converged state, never drive someone else's SCF loop).
     const wf_t* GetWaveFunction() const {return itsWaveFunction.get();}
+    //! The labels of the basis blocks its rows' usage reports (the heat map's rows; \c tSCFWaveFunction::MakeBasisLabels), for the facade
+    //! that files them beside \c basis.usage.  Forwarded: the row's usage comes from the SCF wave function, which only the iterator holds.
+    qchem::WaveFunction::BasisLabels MakeBasisLabels() const {return itsWaveFunction->MakeBasisLabels();}
     //! Grid-continuation MOM (doc/GPWPlan §0e): adopt \a from's converged occupied subspace as this run's FIXED
     //! MOM reference.  Call AFTER construction and BEFORE Iterate; takes effect with SCFParams::UseMOM (the
     //! reference is then held from iteration 1, never re-captured).  \a from must be a converged WF on the SAME

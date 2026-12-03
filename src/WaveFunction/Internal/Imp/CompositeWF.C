@@ -453,6 +453,24 @@ template <class T> typename tCompositeWF<T>::iqns_t tCompositeWF<T>::GetQNs() co
 // (the spec: nothing per k).  The fold is keyed by (spin, block size): every k-block of one run holds the Bloch sums of the same
 // atomic functions, so a size mismatch would be a second basis on the mesh, kept apart rather than added.  Was AnnounceBasisUsage,
 // an EmitAt on every fill (line-search trials included); the SCF loop now asks once per iteration row (CleanCode D-EMITAT-LOOP).
+// The labels of the blocks MakeBasisUsage reports, keyed by the SPATIAL label: the spin channels of one block share its functions, and a
+// crystal's k-blocks share the cell's (each Bloch block is the Bloch sum of the same molecular functions, in the same order), so a k-sum
+// is labelled once as "Σk".  A block that does not name its functions is filed with no labels (the report writes "none").
+template <class T> BasisLabels tCompositeWF<T>::MakeBasisLabels() const
+{
+    BasisLabels labels;
+    std::set<std::string> seen;
+    for (const auto& w : itsIWFs)
+    {
+        const Irrep& irr=IrrepOf(RefOf(w));
+        std::ostringstream sp; sp << *irr.sym;
+        const std::string key = irr.sym->MergeAcrossIrreps() ? std::string("Σk") : sp.str();
+        if (!seen.insert(key).second) continue;
+        labels.push_back({key, std::visit([](const auto& p){return p->MakeFunctionLabels();}, w)});
+    }
+    return labels;
+}
+
 template <class T> BasisUsage tCompositeWF<T>::MakeBasisUsage() const
 {
     BasisUsage usage;
@@ -461,15 +479,15 @@ template <class T> BasisUsage tCompositeWF<T>::MakeBasisUsage() const
     {
         const rvec_t P = std::visit([](const auto& p){return p->GetBasisPopulations();}, w);
         const Irrep& irr=IrrepOf(RefOf(w));
-        std::ostringstream os; irr.Write(os);        // "s"/"p"/... (+ spin arrow when polarized)
-        if (!irr.sym->MergeAcrossIrreps()) { usage.push_back({os.str(), P}); continue; }
+        const std::string label=irr.Label();         // "s"/"p"/... (+ spin arrow when polarized): the REPORT form, never the console's padding
+        if (!irr.sym->MergeAcrossIrreps()) { usage.push_back({label, P}); continue; }
         std::ostringstream sp; sp << *irr.sym;       // the spatial part alone: what follows it in the label is the spin
         const auto key=std::make_pair(irr.ms, P.size());
         auto at=kSum.find(key);
         if (at==kSum.end())
         {
             at=kSum.emplace(key, usage.size()).first;
-            usage.push_back({"Σk"+os.str().substr(sp.str().size()), rvec_t(P.size(), 0.0)});
+            usage.push_back({"Σk"+label.substr(sp.str().size()), rvec_t(P.size(), 0.0)});
         }
         const double wk=irr.sym->GetWeight();   // the uniform 1/N_mesh: a wedge block's occupations already carry its star (BlochQN)
         rvec_t& sum=usage[at->second].pop;

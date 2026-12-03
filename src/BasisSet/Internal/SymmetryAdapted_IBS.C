@@ -27,6 +27,7 @@ export import qchem.BasisSet.Orbital_DFT_IBS;        // DFT 3-centre mixin (fitt
 import qchem.BasisSet.Internal.IrrepBasisSetImp;
 export import qchem.BasisSet.PointSetPullback;   // the δ quadrature derivative face the decorator forwards
 export import qchem.BasisSet.PointCoulomb;       // (ij|δ_g), the δ-projection Hartree's face the decorator forwards
+export import qchem.BasisSet.FunctionLabels;     // FunctionLabels_IBS: a SALC's label, from the AOs its column touches
 import qchem.BasisSet.Internal.CachedIntegrals;   // the Cached* mixins the family lists beside its Make* (D-BASISCACHE-FANIN)
 import qchem.Structure;
 import qchem.Types;
@@ -55,6 +56,7 @@ class SymmetryAdapted_IBS
                                                          // identities -- for the ops of the group it was adapted under (S3)
     , public virtual PointSetPullback<double>   // the δ quadrature's derivative: the raw basis's, on the AO-folded D (lane B 2026-11-22)
     , public virtual PointCoulomb<double>       // (ij|δ_g): the raw basis's, forward on the AO-folded D, adjoint transformed (lane S 2026-11-25)
+    , public virtual FunctionLabels_IBS         // names its SALCs from the raw block's labels (D-USAGE-LABELS, option A)
 {
 public:
     // raw: the whole-molecule AO basis (not owned).  Oblock: this irrep's SALC columns
@@ -65,6 +67,9 @@ public:
                         std::shared_ptr<const std::vector<Symmetry::SymOp>> group={});
 
     virtual size_t GetNumFunctions() const override {return itsO.columns();}
+    //! A SALC's label from the raw block's (an abstract-to-abstract cross-cast; empty when the raw block names none): its centres are
+    //! the orbit of the AOs its column touches; its l, component and exponents are theirs when they all agree (-1 / empty when mixed).
+    virtual std::vector<FunctionLabel> MakeFunctionLabels() const override;
     const rmat_t&  GetO() const {return itsO;}        // this irrep's SALC columns
 
     // 1-electron integrals in the irrep basis (O^T M_raw O).
