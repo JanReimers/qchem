@@ -1122,3 +1122,30 @@ The original row (verbatim):
 The original row (verbatim):
 
 | [G5] **D-USAGE-LABELS** (lane B 2026-12-02, the remainder of D-EMITAT-LOOP: the heat-map spec's item 3) | The GUI's heat map needs a LABEL table filed once per run beside `basis.usage` (per irrep, in array order: site or orbit, element, l, shell/exponent; a Bloch sum by its atomic function, a SALC by its orbit).  No basis family can name its function i today, so every family needs a new query, and its natural home (`IrrepBasisSet`) is the base of two tier-1 hubs: a DESIGN DISCUSSION first.  Options (A) an opt-in `FunctionLabels_IBS` face reached by an abstract cross-cast, index-only rows where a family has none (lane B's pick); (B) a pure virtual on `IrrepBasisSet` (8 families in one landing); (C) per-family report rows gain a function-index range | rule (A)/(B)/(C), then build it where the basis section files itself (`basis.functions`, keyed by the spatial irrep; a crystal's one list keyed `Σk`) · `src/BasisSet/IrrepBasisSet.C`, `src/Calculation/BasisUsageHistory.C` |
+
+## D-BLAZE-PERCENT ✅ (2026-12-03, lane G)
+
+The row as it stood:
+
+| D-BLAZE-PERCENT (user 2026-12-03, LOW priority: *"yes please, but not high priority"*) | Blaze gives `operator%` two meanings by operand: the Schur (Hadamard, element-wise) product for matrices, and the CROSS PRODUCT for vectors (`DVecDVecCrossExpr.h`; Blaze's Tutorial offers `v1 % v2` as infix for `cross`).  `src/Math/Blaze.C` (lines 169, 197) and `BlazeCore.C` (126) re-export `blaze::operator%`, so `a % b` on two `rvec_t` compiles as a cross product (and throws or misbehaves off size 3), while a reader may expect element-wise.  Our own `Vector3D::operator%` (element-wise modulo documented as cross) is gone (lane G e7a44a198, D-VEC3-PERCENT) | Add a check to the CleanCode scan: `Cross`/`cross` is the ONLY cross-product spelling in our code, so `%` between two vectors is flagged (matrix `%` = Schur stays allowed); grep today's vector `%` callers first.  AND take the VECTOR re-export out (user 2026-12-03: *"yes take the vector re-export out, it smells bad!"*): a using-declaration cannot pick overloads, so drop `using blaze::operator%` and export a matrix-only forwarder (or a named Schur), then prove with a compile probe that `rvec_t % rvec_t` no longer compiles in an importer (Blaze's own ADL may still find it: check) · `src/Math/Blaze.C`, `BlazeCore.C` |
+
+User rulings 2026-12-03: *"yes take the vector re-export out, it smells bad!"*, then *"Lets just use named Schur(A, B) in our code.  But in
+the comments briefly state what that is.  I used the word "direct" for decades because I had never the term Shur or Hademard."*
+
+Done (branch lane-g-blazepct):
+- **No `%` reaches an importer.**  The three `using blaze::operator%` (`src/Math/Blaze.C` global and `qchem` blocks, `BlazeCore.C`) are
+  gone.  Blaze's own ADL does NOT find it from an importer: its definitions sit in qchem.Blaze.Core's global module fragment, visible only
+  through using-declarations, so with those removed `%` compiles for neither vectors nor matrices.  No workaround was needed.
+- **`qchem::Schur(A, B)`** in `BlazeCore.C` (the one module that sees Blaze's headers), re-exported into the global namespace by
+  qchem.Blaze beside the operators.  Constrained to two Blaze matrices (`blaze::IsMatrix_v`); returns Blaze's expression, so a
+  `sum(Schur(D, trans(S)))` fuses exactly as `sum(D % trans(S))` did.  Its Doxygen names all three: Schur, Hadamard, "direct".
+- **Callers**: 14 matrix sites in 7 files (IrrepCD.C 7, DiracIntegral.C test 2, ERI4.C 2, PairProjection.C, SCFAcceleratorDIIS.C,
+  SCFAcceleratorGDM.C), all of them `sum(A % B)` = Tr-type contractions; **0 vector callers** (found by a `-k 0` build of allTests,
+  rundeck and qchem_py without the re-exports, then a second pass with the fix).
+- **The probe**: compile-time `static_assert`s on requires-expressions in `src/Common/tests/Blaze.C`: no `%` on `rvec_t`, `rvec3_t`,
+  `rmat_t`, `rsmat_t`; `Schur` on real, symmetric and complex Hermitian matrices, not on vectors.  Flipping one fails the build (checked),
+  so a returning re-export breaks the build, not a test run.  `TEST(Schur, IsTheElementWiseProduct)` checks the values.
+- **The scan**: `scripts/audit-cross-product` (ctest `CrossProductAudit`): `Cross` / `cross` is the only cross-product spelling; it fails
+  on an `operator%` defined on our types, a re-export of `blaze::operator%`, or a `CrossProduct`-style second name.  Checked on a planted
+  file (3 hits, rc 1).  The tree today: 22 `Cross(` uses, nothing else.
+
