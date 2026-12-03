@@ -9,7 +9,6 @@ import qchem.Json;   // nlohmann::json, from its ONE owner (Common/Json.C)
 import qchem.SetupDecisions;   // DIISEngageGate: the engage gate every setup shares (V-FACADE-SETUP)
 import qchem.Hamiltonian.Factory;                   // Factory(...), IsDFT, XCFunctional (XC selector)
 import qchem.Policy;                                  // policy::PPFittedFunctional (the PP / functional match)
-import qchem.Pseudopotential.GTH_Potentials;          // GetGTH(...).fitted: the functional the pseudo-atom's PP was fitted with
 import qchem.XCRhoPolicy;                            // ReportXCRho: the XC ρ-axis policy row
 import qchem.PeriodicTable;                          // thePeriodicTable().GetSymbol(Z) (the PP element)
 import qchem.SCFAccelerator.Factory;                // SCFAccelerators::Type, Factory
@@ -194,9 +193,7 @@ void AtomCalculation::BuildGraph()
             ReportXCRho(itsSetup->opts.vxcFit, itsSetup->opts.xcRho);   // the ρ axis (user ruling 2026-11-09): warns on the Gaussian x δ cell
         if (itsSetup->opts.atom.pseudopotential)   // THE PP / FUNCTIONAL MATCH (user ruling 2026-11-12): warn and run, never switch
         {
-            const std::string el=thePeriodicTable().GetSymbol(itsSetup->Z);
-            const auto xcRun=PseudoAtomXC(itsSetup->opts);
-            policy::PPFittedFunctional(H::PPFunctionalChecks({{el, Pseudopotential::GetGTH(el, "LDA", itsSetup->PseudoValence()).fitted}}, xcRun));
+            policy::PPFittedFunctional(H::PPFunctionalChecks(*itsSetup->pp, *itsSetup->structure, PseudoAtomXC(itsSetup->opts)));
         }
         ham = MakeHamiltonianOn(itsGrids, *itsCoulombFit);
     }
@@ -413,7 +410,7 @@ void AtomCalculation::RecordState(StateRecord& r, double kT) const
         for (const auto& [l,es] : o.atom.exponentsByL) { byL.push_back(l); byL.push_back(es.size()); byL.insert(byL.end(), es.begin(), es.end()); }
         fp.refuseNum["basis.exponentsByL"]=byL;
     }
-    fp.refuseNum["pp.valence"]={o.atom.pseudopotential ? double(itsSetup->PseudoValence()) : 0.0};
+    fp.refuseNum["pp.valence"]={itsSetup->pp ? double(itsSetup->pp->Valence(thePeriodicTable().GetSymbol(itsSetup->Z))) : 0.0};
     if (!o.atom.configuration.empty()) fp.refuseStr["configuration"]=o.atom.configuration;   // a state of another configuration seeds nothing (stated only: the derived default keeps its old fingerprint)
     // ---- WARM ----
     if (*o.model==Model::Xalpha) fp.warmNum["xc.xalpha"]={o.xalpha};
@@ -662,7 +659,7 @@ qchem::Hamiltonian::rHamiltonian* AtomCalculation::MakeHamiltonianOn(const Grids
         slot.GetOrFill([&]{return fit_t(ladder->MakeCoulombFitRung(g.fitRung));});
     }
     return itsSetup->opts.atom.pseudopotential
-        ? H::Factory(itsSetup->opts.spin, itsSetup->structure, thePeriodicTable().GetSymbol(itsSetup->Z), itsSetup->PseudoValence(), mesh, *itsSetup->meshMaker, qcMesh::NoSymmetry(), itsBasis,
+        ? H::Factory(itsSetup->opts.spin, itsSetup->structure, thePeriodicTable().GetSymbol(itsSetup->Z), itsSetup->pp->Valence(thePeriodicTable().GetSymbol(itsSetup->Z)), mesh, *itsSetup->meshMaker, qcMesh::NoSymmetry(), itsBasis,
                      slot, H::XCRoute(itsSetup->opts.vxcFit, itsSetup->opts.xcRho), g.coulomb, PseudoAtomXC(itsSetup->opts))
         : itsSetup->opts.atom.xc.has_value()
             ? H::Factory(itsSetup->opts.spin, itsSetup->structure, *itsSetup->opts.atom.xc, mesh, *itsSetup->meshMaker, qcMesh::NoSymmetry(), itsBasis, slot, H::XCRoute(itsSetup->opts.vxcFit, itsSetup->opts.xcRho), g.coulomb)
