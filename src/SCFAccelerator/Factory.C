@@ -1,6 +1,4 @@
 // File: SCFAccelerator/Factory.H  Create SCFAccelerators
-module;
-#include <nlohmann/json_fwd.hpp>
 export module qchem.SCFAccelerator.Factory;
 import std;
 export import qchem.SCFAccelerator;
@@ -13,11 +11,9 @@ export namespace qchem::SCFAccelerators
     //! \c RunOptions::accelerator); the factories below never see it and throw if they do.
     enum class Type {DIIS,GDM,Ladder,Null,Auto};
 
-    //! The molecular (\c double) front door.  Stringly-typed by history: the json keys came from test
-    //! scaffolding.  The typed \c AcceleratorParams below is the pattern to prefer for new callers.
-    SCFAccelerator* Factory(Type,const nlohmann::json& js);
-
-    //=== The TYPED front door (every structure since V-FACADE-PARITY P0b-1, 2026-11-17) ===============
+    //=== The ONE front door, TYPED (every structure since V-FACADE-PARITY P0b-1, 2026-11-17; the json door was retired 2026-12-03,
+    //=== OOD-SOLID V-JSON-AT-THE-EDGE slice 1: its one client, the atom's accelerator-sweep escape hatch, is read in the policy layer
+    //=== by qchem::ApplyAcceleratorKnobs, and its own Ladder fallbacks -- a recipe in a library -- went with it) ===============
     //! \brief What a run's accelerator chain is made of.  NEUTRAL (OOD-SOLID-Cleanup G4 "Per-kind defaults", item 3; controller ruling
     //! 2026-12-03): no member holds a recipe.  Every knob is UNSTATED until a caller states it, and \c Factory REFUSES (throws, naming
     //! the knob) a chain that needs a knob nobody stated.  The recipes are POLICIES and live in the policy layer:
@@ -48,10 +44,9 @@ export namespace qchem::SCFAccelerators
         bool ladderStartOnGDM = false;
     };
 
-    //! \brief Build the accelerator a solid run asks for -- the TYPED twin of the json door above.  Since
-    //! the managers are scalar-agnostic (doc/RealComplexPlan.md §6) both doors return the same type; this
-    //! one differs only in how the knobs arrive (typed options vs json).  It holds NO defaults: a knob the chosen \a Type needs and
-    //! \a params leaves unstated is refused (\c std::invalid_argument naming it); \c Null needs none.
+    //! \brief Build the accelerator a run asks for, every structure (the managers are scalar-agnostic, doc/RealComplexPlan.md §6).  It
+    //! holds NO defaults: a knob the chosen \a Type needs and \a params leaves unstated is refused (\c std::invalid_argument naming it);
+    //! \c Null needs none.
     SCFAccelerator* Factory(Type, const AcceleratorParams& params);
 }
 

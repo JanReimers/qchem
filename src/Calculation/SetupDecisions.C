@@ -65,8 +65,13 @@ SCFAccelerators::AcceleratorParams MolecularAcceleratorDefaults(double eMax);
 //! run and the deck writer start from this one.
 SCFAccelerators::AcceleratorParams SolidAcceleratorDefaults();
 
-//! The json door's keys for \a p (the atom's accelerator-sweep escape hatch merges over them; nothing else uses the json door).
-nlohmann::json ToAcceleratorJson(const SCFAccelerators::AcceleratorParams& p);
+//! \brief THE ATOM'S ACCELERATOR-SWEEP ESCAPE HATCH, read in the policy layer (OOD-SOLID V-JSON-AT-THE-EDGE slice 1, lane B 2026-12-03: the
+//! library's json door is retired).  Each knob key of \a knobs (\c RunOptions::atom.accelerator, the scfrun driver's) is merged over \a a
+//! as the door read it: "NProj", "EngageBelowFD" (DIIS, and standalone GDM through the shared gate), "SVTol", "SVTolRel", "Trust" (standalone
+//! GDM AND the Ladder's GDM rung), "ethresh", "stall", "floor", "switchat", "signal" ("Error" | "EnergyChange"); "type" is the setup's own.
+//! REFUSED by name (policy \c AcceleratorKnob): the retired "EMax" (spell it "EngageBelowFD") and any key the door never read (it ignored
+//! them silently).
+void ApplyAcceleratorKnobs(AcceleratorOptions& a, const nlohmann::json& knobs);
 
 //=== THE SEED ===========================================================================================================================
 //! The run's resolved seed and the key of the seed library it reads.
