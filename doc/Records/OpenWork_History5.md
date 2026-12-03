@@ -4472,3 +4472,65 @@ Remainder: the restart and view doors (OpenWork row "carry a RunRasterMemory ref
 `basis.elements`.
 
 Original row: | [G5] **The basis report has nFunctions per irrep but no shells per element** (S; 2026-11-02; MOLECULES ✅ 2026-11-18, lane B feb612774, `OpenWork_History5.md` "basis.elements") | REMAINDER: a SOLID files no `basis.elements` rows -- `SolidSetup`'s `GaussianBasisRecipe::Make` builds the Gaussian basis outside any "basis" scope, and the reader writes only inside one | open a `report::Scope basis("basis")` around that build (lane S's file; the rows then land under the solid's `basis` section like a molecule's); then lane G drops `basisinfo.element_rows`' .bsd parse for `basis.elements` · lane G's audit  When it lands, tell lane G: the GUI's crystal Basis tab still reads the `.bsd` (qchem-GUI 381ed1c says so in a comment) and its reader retires then. |
+
+
+## ✅ GDM energy floor: below sqrt(2 g Delta sigmaE) the line search accepts on the [F,D] decrease (lane B, 2026-12-02, branch lane-b-3d, cb53301bb + dc17a7c91; OpenWork 3D)
+
+**The defect** (two rows merged by the controller, 2026-12-02): near its gate a GDM stage's energy line search decided on noise.
+- The line-search energy carries evaluation noise sigmaE ~1e-13 Ha (NaF Gamma: 4.2e-13 Ha = 77 eps|E|).
+- No step on the orbital manifold can lower E by more than dE_max = G^2/(2 g Delta) (diagonal orbital Hessian g(e_a - e_i) >= g Delta,
+  G^2 = 2 g^2 sum|F_ai|^2).  So below G_floor = sqrt(2 g Delta sigmaE), about 2e-7..6e-7 on the cases measured, `E(t) < E0` is a coin toss.
+- What it did there: GDM accepted full steps that GREW [F,D] x1.47 along a stiff mode, backtracked on noise, stalled, and fell back to a
+  mixed fixed-point step from the diagonalisation's orbitals, which fed the same mode.  The exit was chance.
+- Not the fallback's D-mixer relax: a 0.25 cap gave a bit-identical trace.
+
+**The fix** (controller ruling (c)+(a), principled form):
+- Rigorous bound: `GDMEnergyFloorFD(capacity, gap, sigmaE)` = sqrt(2 g Delta sigmaE), its derivation at the declaration (`SCFIterator.C`).
+- Calibration: `SCFParams::GDMEnergyNoise` = 80 (sigmaE = c eps|E|), its measurement record at the declaration; 0 disables the switch.
+- Combined in ONE place, `SCFIterator::DirectMinStep`: when the HOMO-LUMO gap is open (no metal, no hole) and [F,D] <= the floor, a trial
+  step is accepted when [F,D] -- the gate's own measure, `SCFWaveFunction::GradientNormAt(H, cd)`, side-effect free, worst irrep --
+  decreases.  E has NO vote there; its drift over those steps is recorded (`EnergyFloorRecord::eDrift`) and reported.  Above the floor
+  nothing changed (the parabolic line minimum stays).
+- The first build (cb53301bb) kept an E veto (refuse Et > E0 + sigmaE).  The long tier showed it wrong: on Si k222's uniform-XC restored
+  stage E(t) - E0 rises LINEARLY in t (+50 sigmaE at t = 1) while [F,D](1) = 0.20 [F,D](0) -- E's slope disagrees with F at ~1e-12 there
+  (OpenWork 3B remark) -- so the veto forced t = 1/64 and an 18-step crawl (stage 8 -> 24).  dc17a7c91 drops it.
+- The iterator announces the switch with a HandOff line; the facades (Atom/Molecule/Solid) file `policy GDMEnergyFloor`
+  (`qchem.GDMEnergyFloorPolicy`) after each stage with the bound, g, Delta, sigmaE, the calibration and the number of steps it judged.
+- (b), a DIIS exit from a stall, was NOT needed: (c) alone contracts the mode.
+
+**Measured** (side-session note `lane-b-3d-MEASURED.md`):
+- `GPW_NaF.Γ_Imp_EnergyRunSizesItsBeckeMeshFromEps_Long`: 29/7/5/28/6/81 iterations with 25 stalls (279 s) -> 27/5/1/28/5/1 with 2 stalls
+  (111-136 s); every Etot identical to 1e-10; two serial runs bit-identical.  Cold stages unchanged.
+- The eps 5e-6 deck alone: 28/6/81 -> 28/5/1.
+- Lane A's coarse MHL nR 40 NaF: the restored stage 179 iterations (44 stalls) -> 6/1, 0 stalls.
+- Si `SolidSession.GeometryRunPicksAndSizesTheBeckeMesh_Long` at the user-stated Δρ/N 1e-8 (scratch edit, not committed): passes,
+  0 stalls, re-convergences 3+3+10 = 16 against its cap of 28 (it was 20/24/30/52 across bit-only builds).  Restoring the test's 1e-8
+  is the user's call (it was relaxed to 1e-7 on 2026-11-10 for this defect).
+
+**Unit gate**: `UTSCFIterator SCFTrace.GDMEnergyFloorIsWhereTheLargestDecreaseMeetsTheNoise` (at the floor G^2/(2 g Delta) = sigmaE; the NaF
+floor in [1e-7, 2e-6]; g = 1 gives G/sqrt(2); a closed gap or sigmaE = 0 gives 0).
+
+**Sweeps**:
+- short (janr2): 2041/2041, 1 mover vs `lane-b-emitat_short`: `Deck.TheGradientActionReportsTheConvergedRunsGradientOverTheDetectedGroup`
+  15 -> 18 iterations, Etot identical (the floor fires at [F,D] 1.28e-7; the search backtracks to t = 0.5 each step) -- re-judged and
+  accepted by the controller; the remainder row (step-length memory) stays in OpenWork.
+- cloud day 8 (controller/land-b-3d = cb53301bb on main 8c7687814, i.e. WITH the veto): short 0 movers of 2012; panel 29/29, 1 mover
+  `GPW_Si.Γ_U_Ladder_LinearResponseUIsAFixedPoint_Panel` 22 -> 18 iterations, dE 0.  Peak RSS 28.3 GB on the 30 GB box.
+- long (janr2, on cb53301bb): 46/48.  The 2 failures are main's nightly knownRed cases (Na2Box SpinSeed, MnOBox M6 GDM): byte-identical
+  on base builds without lane-b-3d, their bands stale on main (OpenWork §3D row, a tier escape).  The floor fired in 4 long tests;
+  against base a59f02544 (6ec650e07 + one print), same env, after dc17a7c91: Si k222 SwitchesToBecke 37 -> 34, NaF SizesItsBeckeMesh
+  156 -> 67, NaF SettlesOnUniform 48 -> 42, LiF XCMeshAudit unchanged; every Etot identical to 1e-10; E drifted at most 5.5e-12 Ha.
+  No other long test reaches the floor, so none can move.
+- short again (janr2, dc17a7c91): 2041/2041, the same single mover (Deck gradient 15 -> 18, dE 0: here [F,D] itself GROWS at t = 1, a stiff
+  mode, so the search takes t = 0.5 each step -- the remainder row).
+- cloud day 10 (dc17a7c91 on main with lane A's OOD rows, landed as 6c066ca66): short 0 movers; panel only `GPW_Si.Γ_U_Ladder_LinearResponseUIsAFixedPoint_Panel` 22 -> 18 iterations, ΔE 0 (the same mover cloud day 8 saw on cb53301bb; a floor-firing case, accepted).
+
+Original rows:
+
+| [G7] **A pilot's warm re-convergence loiters on an [F,D] floor above its gate, and its exit is chance** (lane G 2026-12-01, attributing the long-tier iteration movers since main 92a29b598; controller: log it) | `GPW_NaF.Γ_Imp_EnergyRunSizesItsBeckeMeshFromEps_Long`: 6 SCFs (the first, then the pilot's re-convergences), iterations 27/23/11/28/18/62 → 27/21/6/27/6/3 between two builds that differ only at roundoff (the Blaze re-point, the Json owner, import std), Etot identical to 1e-10 in every SCF, the first SCF's trace identical.  After a raster raise the GDM re-convergence sits on a residual plateau of 3e-7..2e-6 against the stated 1e-7 [F,D] gate with E flat to 1e-12, and leaves on a random dip below the gate (62 vs 3 iterations).  Three other long tests moved the same way (Si k222 SwitchesToBecke 37 → 31, NaF SettlesOnUniform 49 → 41, NaF PBE forces 29 → 28; dE 0).  The same shape as 54a8ce781 (a Δρ gate set below the SCF's plateau).  Cost only (E unmoved), but it wastes iterations and makes iteration counts unreproducible. | Measure the achievable [F,D] floor of a warm re-convergence after a raster raise (why is it ABOVE the cold SCF's?), then either gate the re-convergence at that floor with its reason, or find what raises the floor.  Lane B, after its pilot ball-first fix (the same re-convergence path) · lane G's attribution note |
+
+· [G7] **GDM's line search runs below the energy's noise floor when a Δρ gate asks for more than E can see** (controller 2026-11-10, lane S bisect).  GDM descends E, which resolves a density change δ only as δ²·E: at Δρ/N 1e-8 on Si Γ (E 7.1 Ha) that is ~1e-15 Ha, the roundoff floor.  `SolidSession.GeometryRunPicksAndSizesTheBeckeMesh_Long` re-converging from an already-converged D compared energies 0-16 ulps apart, STALLED (7 times), reset its history on each forced mixed step, and the count went 20/24/30/52 across bit-only changes (main already 3 stalls); it ended only on a lucky backtracked step with [F,D] still 2.8e-7.  The TEST is fixed (user ruling: Δρ/N 1e-7 there, cap tightened 35 → 28 at 24 measured, 0 stalls).  What stays open is GDM's own behaviour when a USER states such a gate.  Next action: GDM accepts a step within a noise slack (~64 ulp(E)), or switches acceptance to the [F,D] decrease once E is at its floor, and reports the floor rather than burning iterations; gate on the 1e-8 variant of that test (0 stalls).  Touches GDM: run `-L "panel|periodic"`.  Note: lane S, `~/.config/Claude/side-session-notes/local_109cdf85-cf35-41e9-9234-ea550716526f/lane-s-pilotcost-52-verdict.md`.  **Third case (lane A 2026-11-21, the DE2 row):** NaF Γ LDA on a COARSE Becke radial mesh (MHL nR 40, L53): the raster pilot's restored GDM stage spent 179 of its 200 iterations with E frozen at −24.431070151 and [F,D] wandering 2.4e-7…8.4e-7 against the 1e-7 gate (the quadrature's noise floor in [F,D]); it ended inside the cap by luck.  Every finer mesh, MHL or DE2, took 6-10.  Log `~/Code/qchem6-runs/NaF/de2/NaF_LDA_MHL_nR40.log`.  (Second case `SolidSession.SessionSizesItsRastersOnMatrixElements`: ✅ closed 2026-11-13 by the GDM line minimum, out of `knownRed` → `Records/OpenWork_History5.md`.)
+
+The merged row (2026-12-02):
+
+| [G7] **GDM's energy line search decides on noise below [F,D] ~ sqrt(2 g Delta sigmaE), so a stage near its gate loiters and exits by chance** (MERGED 2026-12-02, controller: the rows "a pilot's warm re-convergence loiters on an [F,D] floor" (lane G 2026-12-01) and "GDM's line search runs below the energy's noise floor" (controller 2026-11-10, lane S) are one defect) | MEASURED (lane B 2026-12-02, side-session note `lane-b-3d-MEASURED.md`): the line-search energy carries sigmaE ~1e-13 Ha of evaluation noise (NaF Gamma, 77 eps|E|), and no step can lower E by more than G^2/(2 g Delta), so below G ~ 2e-7..6e-7 `E(t) < E0` is noise: GDM accepted full steps that GREW [F,D] x1.47 along a stiff mode, backtracked on noise and stalled; NaF's eps 5e-6 warm re-convergence took 81 iterations (21 stalls), lane A's coarse MHL nR 40 179 of 200, Si's 1e-8 geometry run 20/24/30/52 across bit-only builds.  Not the fallback's D-mixer relax (a 0.25 cap gave a bit-identical trace).  BUILDING on `lane-b-3d` (controller ruling (c)+(a)): at or below the floor the line search accepts a trial on the DECREASE of [F,D] (side-effect-free `GradientNormAt`), E held within sigmaE; the rigorous bound `GDMEnergyFloorFD` and the calibration `SCFParams::GDMEnergyNoise` meet in `DirectMinStep` only; policy GDMEnergyFloor files the switch | gates: the 81-iteration SCF, serial reproducibility, no cold-stage regression; short + long + panel|periodic; (b) (a DIIS exit from a stall) only if measured necessary · `lane-b-3d-MEASURED.md`.  **REMARK (controller 2026-12-02, not in lane-b-3d): a line-search step length that REMEMBERS the last accepted t.**  Below the floor the search restarts at t = 1 each iteration; on a stiff mode it backtracks to 0.5 every time and [F,D] contracts only x0.69 per iteration: `Deck.TheGradientActionReportsTheConvergedRunsGradientOverTheDetectedGroup` (restored Si GDM stage) went 15 -> 18 iterations, 7 of them on the [F,D] acceptance, Etot identical (re-judged, accepted).  Next action: start each trial at the last accepted t (or at the secant root of [F,D](t) from the two trials) and measure it on that stage and on NaF's warm stage |
