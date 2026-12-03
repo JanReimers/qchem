@@ -29,8 +29,10 @@ RunOptions AtomOptions(const RunOptions& asked)
         refuse("Nelec / charge / multiplicity", "an atom's Z and charge are its structure's and its spin is the configuration's");
     if (asked.pp || !asked.species.empty())
         refuse("pp / species", "an atom states its pseudo-atom in the `atom` block (pseudopotential, valence)");
-    if (asked.imposeSymmetry || asked.symmetryTol!=def.symmetryTol || asked.snapToSymmetry!=def.snapToSymmetry || !asked.spins.empty())
-        refuse("imposeSymmetry / symmetryTol / snapToSymmetry / spins", "an atom's symmetry is spherical by construction");
+    if (asked.imposeSymmetry || asked.symmetryTol!=def.symmetryTol || asked.snapToSymmetry!=def.snapToSymmetry)
+        refuse("imposeSymmetry / symmetryTol / snapToSymmetry", "an atom's symmetry is spherical by construction");
+    // `spins` is accepted: it seeds an unpolarized state restored into a polarized run (policy SpinWiden); a run that widens nothing
+    // refuses it there (Calculation::JudgeRestart) or at its cold door (AtomCalculation::Prepare).
     if (asked.orthoTol!=def.orthoTol) refuse("orthoTol", "the atom's solver takes no truncation floor");
     if (asked.exactExchange) refuse("xc.exactExchange", "a hybrid is a molecule's for now (the radial atom's XC factory builds no mixer)");
     if (asked.label!=def.label) refuse("label", "an atom names itself by its element in its own output");
@@ -52,14 +54,14 @@ RunOptions AtomOptions(const RunOptions& asked)
         o.ortho=kAtomDefaultOrtho;
         filled.push_back({"ortho", "Auto", "the solver finds its own gap in the exponent pool's overlap"});
     }
-    policy::ReportKindDefaults("atom", filled);
-    return o;
     if (o.seed==ChargeDensity::SeedStrategy::Default)
     {
         o.seed=kAtomDefaultSeed;
         filled.push_back({"seed", "CoreGuess", "the radial atom seeds from the core-Hamiltonian guess; the molecule's and solid's Auto rule "
                                                "(AutoSeed: the SAD superposition) reads a structure the atom's options do not see"});
     }
+    policy::ReportKindDefaults("atom", filled);
+    return o;
 }
 
 Outcome<std::shared_ptr<const AtomSetup>, SetupRefusal> AtomSetup::Admit(const Structure& atom, const RunOptions& opts, const AcceleratorOptions& acc)

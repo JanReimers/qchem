@@ -742,6 +742,7 @@ private:
     std::vector<StateBlock> StateBlocks(bool withOrbitals) const override;
     StateSummary            MakeStateSummary() const override;
     FingerprintMigration    StateMigration() const override {return MigrateSolidFingerprint;}
+    bool                    ConsumesSpinsWithoutWidening() const override {return true;}   //!< a solid's seed and imposition read \c spins
     //!@}
     //!@}
     //! Stand up one stage's Hamiltonian + accelerator + iterator, seeded from \a carried when given.  \a params are the

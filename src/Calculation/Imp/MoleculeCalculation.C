@@ -84,6 +84,12 @@ Outcome<std::unique_ptr<MoleculeCalculation>, BuildRefusal> MoleculeCalculation:
     std::unique_ptr<MoleculeCalculation> c;
     try   // the configuration (the constructor) and the graph, into the CALLER'S run (user ruling D, 2026-11-02: drivers own the runs)
     {
+        // A COLD run that states `spins` (policy SpinWiden's other half): a molecule reads it only to seed an unpolarized state restored
+        // into a polarized run -- it has no spin-resolved cold seed to consume it yet (OpenWork §2).
+        if (!setup->opts.spins.empty())
+            policy::Refuse("SpinsUnconsumed", "`spins` stated for a cold molecule run", "a molecule reads `spins` only to seed an UNPOLARIZED "
+                           "saved state restored into a polarized run (restartFrom); a cold molecule run has no spin-resolved seed to consume it "
+                           "yet -- To fix this, please drop `spins`, or restart from an unpolarized state");
         MoleculeSetup::Point point=setup->MakePoint();
         c.reset(new MoleculeCalculation(BuildOnly{}, std::move(setup), std::move(point), nullptr, std::move(onIteration)));
         c->BuildGraph();

@@ -168,6 +168,16 @@ protected:
     virtual StateSummary            MakeStateSummary() const = 0;                  //!< THROWS before the first Converge
     //! The kind's schema history, applied to a saved fingerprint before it is compared (none by default; the solid's has several).
     virtual FingerprintMigration    StateMigration() const {return nullptr;}
+    //! \brief THE SPIN WIDENING: an UNPOLARIZED \a saved state restored into this POLARIZED run (OOD-SOLID G4 "fingerprint entries that
+    //! classify representation", the spinGroup row; user ruling 2026-12-03: "are we trying automate this?  I think this requires user
+    //! intervention.").  An unpolarized state is a polarized one at m = 0, a stationary point the SCF never leaves, so nothing widens
+    //! unless the deck STATES the per-site seed; then \a saved is rewritten in place as the polarized state the seed describes and
+    //! \return the one line the restart's WARM list carries.  ONE function for every kind (policy SpinWiden); what is the kind's -- the
+    //! site of each function -- it asks the blocks' opt-in faces.  An unstated seed, an imposed run, a basis with no sites: REFUSED.
+    Outcome<std::string, RestartRefusal> WidenSavedSpin(SavedState& saved, const StateRecord& now) const;
+    //! Does this kind read \c opts.spins on a run that widens nothing (a solid: its seed and its Shubnikov imposition)?  A molecule or an
+    //! atom reads it ONLY to seed a widening (no spin-resolved cold seed yet), so a stated \c spins anywhere else is refused.
+    virtual bool ConsumesSpinsWithoutWidening() const {return false;}
     //!@}
 
     //! \brief A RESTART'S JUDGEMENT, shared by every facade's Restart once its basis is built: refuse another kind's state, compare

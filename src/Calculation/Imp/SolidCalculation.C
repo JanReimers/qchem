@@ -1786,6 +1786,7 @@ void SolidCalculation::RecordState(StateRecord& r, double kT) const
 }
 
 const Structure& SolidCalculation::StateStructure() const {return *itsImp->st;}
+
 const std::optional<RestartSummary>& SolidCalculation::RestartedFrom() const {return itsImp->restartedFrom;}
 std::string SolidCalculation::StateFunctional() const {return qchem::Hamiltonian::Name(*itsImp->setup->opts.model);}   // the model's name, LDA or PADE (it was the PP set's functional)
 double      SolidCalculation::StateKT()         const {return itsImp->lastkT;}

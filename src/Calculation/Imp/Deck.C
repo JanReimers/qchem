@@ -1029,6 +1029,7 @@ static json NonPeriodicJson(const RunOptions& o, RunKind kind)
             {"xc",{{"fit",NameOf(o.vxcFit,kVxc)},{"rho",NameOf(o.xcRho,kRho)},
                    {"mesh",ToJson(o.xcMesh.value_or(atom ? kAtomMeshDefault : kMolecularMeshDefault))}}}};
     if (o.exactExchange) j["xc"]["exactExchange"]=*o.exactExchange;   // the hybrid, only when stated (unstated = pure DFT)
+    if (!o.spins.empty()) j["spins"]=o.spins;   // a widening restore's per-site seed (policy SpinWiden), only when stated
     if (atom)
     {
         j["ortho"]=NameOf(o.ortho.value_or(kAtomDefaultOrtho),kOrtho);

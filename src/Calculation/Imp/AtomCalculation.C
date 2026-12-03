@@ -102,6 +102,12 @@ Outcome<std::unique_ptr<AtomCalculation>, BuildRefusal> AtomCalculation::Prepare
     std::unique_ptr<AtomCalculation> c;
     try   // the configuration (the constructor) and the graph, into the CALLER'S run (user ruling D, 2026-11-02: drivers own the runs)
     {
+        // A COLD run that states `spins` (policy SpinWiden's other half): a atom reads it only to seed an unpolarized state restored
+        // into a polarized run -- it has no spin-resolved cold seed to consume it yet (OpenWork §2).
+        if (!setup->opts.spins.empty())
+            policy::Refuse("SpinsUnconsumed", "`spins` stated for a cold atom run", "a atom reads `spins` only to seed an UNPOLARIZED "
+                           "saved state restored into a polarized run (restartFrom); a cold atom run has no spin-resolved seed to consume it "
+                           "yet -- To fix this, please drop `spins`, or restart from an unpolarized state");
         c.reset(new AtomCalculation(BuildOnly{}, std::move(setup), std::move(onIteration)));
         c->BuildGraph();
     }

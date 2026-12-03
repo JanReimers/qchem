@@ -6,6 +6,8 @@ import qchem.RunControl;         // RunCommand, ProcessRunControl (the poll)
 import qchem.Parallel;           // SetRunThreads, CurrentThreads (a SetThreads command)
 import qchem.SCFCap;             // ReportSCFStopped: a stop fails the running test (a test main's hook)
 import qchem.Policy;             // policy::Refuse: a schedule stage a kind cannot run as stated
+import qchem.BasisSet.AoShellSource;   // FunctionSites: which site each function sits on (the spin widening)
+import qchem.PeriodicTable;      // GetSymbol (the spin widening's messages)
 import qchem.Hamiltonian.Factory;   // PPFunctionalChecks, ModelToXC (CheckPPFunctional)
 
 namespace qchem
@@ -230,6 +232,171 @@ Outcome<RestartSummary, RestartRefusal> Calculation::JudgeView(const SavedState&
                                 .electrons=Electrons(saved, now.blocks)});
 }
 
+namespace
+{
+//! THE SITE OF EACH FUNCTION of a block, the one lookup the spin widening asks (structure neutral): a one-site structure (the radial
+//! atom) has every function on site 0; else the block's AO shells (\c BasisSet::AoShellSource, an opt-in face: the molecular Gaussian and
+//! the Bloch blocks report them), each matched to the site it sits on.  EMPTY when the block reports no shells (a plane-wave basis) or a
+//! shell sits on no site.  (Lane B's \c FunctionLabels_IBS, when it lands, answers the same question for every family: swap it in HERE.)
+std::vector<size_t> FunctionSites(const StateBlock& b, const std::vector<rvec3_t>& R)
+{
+    const size_t n=b.n();
+    if (R.size()==1) return std::vector<size_t>(n, 0);
+    const auto* src = b.real ? dynamic_cast<const BasisSet::AoShellSource*>(b.real) : dynamic_cast<const BasisSet::AoShellSource*>(b.cplx);
+    if (!src) return {};
+    std::vector<size_t> site(n, R.size());
+    for (const auto& sh : src->GetAoShells())
+    {
+        size_t best=0; double d=std::numeric_limits<double>::max();
+        for (size_t A=0;A<R.size();A++) if (norm(R[A]-sh.center)<d) { d=norm(R[A]-sh.center); best=A; }
+        if (d>1e-8 || sh.offset+sh.nComponents()>n) return {};
+        for (size_t f=0;f<sh.nComponents();f++) site[sh.offset+f]=best;
+    }
+    for (size_t f=0;f<n;f++) if (site[f]==R.size()) return {};   // a function no shell claimed
+    return site;
+}
+} //anonymous namespace
+
+// POLICY SpinWiden (OOD-SOLID G4 spinGroup row; user ruling 2026-12-03: "are we trying automate this?  I think this requires user
+// intervention."; mechanism (A) and STRUCTURE NEUTRAL, controller 2026-12-03 after the user's "is it possible to make this code structure
+// neutral?").  An unpolarized state is a polarized one at m = 0 -- a stationary point the SCF never leaves -- so it widens ONLY under a
+// stated per-site seed (opts.spins), applied on site, in the density matrix itself:
+//     D_up = (1 + s_A zeta_A) D_AA / 2,   D_dn = (1 - s_A zeta_A) D_AA / 2   on each site A's own block (its functions' rows AND columns),
+//     D_up = D_dn = D / 2                                                       everywhere else,
+// so D_up + D_dn = D exactly (the charge and Tr(DS) are untouched).  zeta_A = (N_up - N_dn)/N of the seed library's Hund pair at the site's
+// IonicSAD target count (the pair MagneticDecoration reads; a neutral target on a molecule with no electronegativity gap), else at the
+// neutral count; s_A in {+1, -1, 0} is the stated spin.  A guess, as every seed is: the SCF does the rest.  Every kind runs this one
+// function; what is the kind's -- which functions sit on which site -- is asked through FunctionSites.  NOT for an imposed run: its blocks
+// are symmetry-adapted (a SALC, the grey group's irreps), with no site rows (OpenWork §2 "seeded restore into an imposed run").
+Outcome<std::string, RestartRefusal> Calculation::WidenSavedSpin(SavedState& saved, const StateRecord& now) const
+{
+    using O=Outcome<std::string, RestartRefusal>;
+    auto fail=[](const std::string& why){ return O::Fail({RestartRefusal::Why::Mismatch, why}); };
+    const RunOptions& o=GetSetup().opts;
+    const Structure& st=StateStructure();
+    std::vector<rvec3_t> R;
+    std::vector<int> Zs;
+    st.ForEachSite([&](int Z, const rvec3_t& r, bool){ R.push_back(r); Zs.push_back(Z); });
+    const size_t nSite=R.size();
+    const std::string example="e.g. \"spins\": [1,-1] for an antiparallel pair, [1,1] for parallel, 0 for a non-magnetic site";
+    if (o.spins.empty())
+        return fail("the saved state is UNPOLARIZED and this run is spin-polarized: restoring it starts at m = 0, a stationary point the SCF "
+                    "never leaves, so it would quietly converge non-magnetic -- To fix this, please state `spins`, one per site ("+example+
+                    "), to seed the moments on the restored charge, or start cold (drop restartFrom)");
+    if (o.spins.size()!=nSite)
+        return fail("`spins` names "+std::to_string(o.spins.size())+" sites and the structure has "+std::to_string(nSite)+
+                    " -- To fix this, please state one per site ("+example+")");
+    if (o.imposeSymmetry)
+        return fail("restoring an unpolarized state into an IMPOSED polarized run: its blocks are symmetry-adapted, with no site rows to seed "
+                    "-- To fix this, please state imposeSymmetry false for this restore (impose on a later stage)");
+    const size_t N=saved.blocks.size();
+    if (now.blocks.size()!=2*N)
+        return fail("the saved state has "+std::to_string(N)+" blocks and this run "+std::to_string(now.blocks.size())+" ("+
+                    std::to_string(now.blocks.size()/2)+" per spin) -- To fix this, please restart on the saved run's basis (and k mesh), "
+                    "or start cold (drop restartFrom)");
+    std::vector<std::vector<size_t>> siteOf(N);
+    for (size_t b=0;b<N;b++)
+    {
+        const SavedBlock& sb=saved.blocks[b];
+        const StateBlock& up=now.blocks[b];
+        bool sameK=true;
+        if (const auto nk=up.extras.find("k"); nk!=up.extras.end())
+        {
+            const auto sk=sb.extras.find("k");
+            sameK = sk!=sb.extras.end() && sk->second.size()==nk->second.size();
+            for (size_t i=0;sameK && i<nk->second.size();i++) sameK = std::fabs(sk->second[i]-nk->second[i])<=1e-10;
+        }
+        if (sb.D.rows()!=up.n() || !sameK || (!sb.irrep.empty() && sb.irrep!=up.Label()))
+            return fail("saved block "+std::to_string(b)+" is not this run's block "+std::to_string(b)+" (its size, irrep or k differ) -- "
+                        "To fix this, please restart on the saved run's basis (and k mesh), or start cold (drop restartFrom)");
+        siteOf[b]=FunctionSites(up, R);
+        if (siteOf[b].empty())
+            return fail("this run's basis does not say which site each function sits on (no AO shells: a plane-wave basis), so a per-site "
+                        "seed has nowhere to go -- To fix this, please start cold (drop restartFrom)");
+    }
+
+    // Each site's zeta, from the seed library (the pair the polarized SAD seed plants).
+    const ChargeDensity::SeedKey& key=GetSetup().seedKey;
+    const std::vector<int> targets=ChargeDensity::IonicSADTargets(&st, key);
+    std::vector<double> zeta(nSite, 0.0);
+    for (size_t A=0;A<nSite;A++)
+    {
+        if (o.spins[A]==0) continue;
+        if (o.spins[A]!=1 && o.spins[A]!=-1)
+            return fail("`spins` entry "+std::to_string(A)+" is "+std::to_string(o.spins[A])+" -- To fix this, please state +1, -1 or 0");
+        const int Z=Zs[A];
+        const std::string db=ChargeDensity::SeedLibrary(key, Z);
+        int Nval=targets.size()==nSite ? targets[A] : -1;
+        if (Nval<=0 || !ChargeDensity::HasAtomicSpinPair(Z, key.functional, db, Nval, key.Q(Z))) Nval=-1;
+        if (!ChargeDensity::HasAtomicSpinPair(Z, key.functional, db, Nval, key.Q(Z)))
+            return fail("site "+std::to_string(A)+" ("+thePeriodicTable().GetSymbol(Z)+") is stated magnetic, but the seed library holds no "
+                        "spin pair for it -- To fix this, please state 0 for it, or generate the entry (CLIapps/valgen)");
+        const auto [rup, rdn]=ChargeDensity::GetAtomicSpinPair(Z, key.functional, db, Nval, key.Q(Z));
+        const double nu=rup.Charge(), nd=rdn.Charge();
+        zeta[A]=(nu-nd)/(nu+nd);
+        // Each spin's on-site weight (1 +- s zeta)/2 must be >= 0: a library pair has |zeta| <= 1 by construction; refuse, never clip.
+        if (!(std::fabs(zeta[A])<=1.0))
+            return fail("site "+std::to_string(A)+": the library pair gives zeta "+std::to_string(zeta[A])+", outside [-1, 1] -- a broken "
+                        "seed-library entry; To fix this, please state 0 for the site, or regenerate the entry (CLIapps/valgen)");
+    }
+
+    // Split every block, and measure the moment that results: m_A = sum_b w_b Re Tr_A[(D_up - D_dn) S] over site A's rows.  (D_up - D_dn
+    // is non-zero only on A's own block, so the full-row trace and the on-site-block trace are the same number.)
+    std::vector<double> m(nSite, 0.0);
+    std::vector<SavedBlock> widened(2*N);
+    for (size_t b=0;b<N;b++)
+    {
+        const SavedBlock& sb=saved.blocks[b];
+        const StateBlock& r=now.blocks[b];
+        const std::vector<size_t>& site=siteOf[b];
+        const size_t n=r.n();
+        SavedBlock u=sb, d=sb;
+        u.C=mat_t<dcmplx>(); d.C=mat_t<dcmplx>(); u.eps.clear(); u.f.clear(); d.eps.clear(); d.f.clear();   // the orbitals were the unpolarized run's
+        u.ms=std::int64_t(now.blocks[b].irrep.ms);
+        d.ms=std::int64_t(now.blocks[b+N].irrep.ms);
+        for (size_t a=0;a<n;a++)
+            for (size_t c=0;c<n;c++)
+            {
+                const double sz = site[a]==site[c] ? o.spins[site[a]]*zeta[site[a]] : 0.0;
+                u.D(a,c)=0.5*(1.0+sz)*sb.D(a,c);
+                d.D(a,c)=0.5*(1.0-sz)*sb.D(a,c);
+            }
+        for (size_t a=0;a<n;a++)
+        {
+            if (o.spins[site[a]]==0) continue;
+            dcmplx t=0.0;
+            for (size_t c=0;c<n;c++)
+            {
+                const dcmplx S = r.real ? dcmplx(r.real->Overlap()(c,a)) : r.cplx->Overlap()(c,a);
+                t+=(u.D(a,c)-d.D(a,c))*S;
+            }
+            m[site[a]]+=r.weight*t.real();
+        }
+        widened[b]=std::move(u);
+        widened[b+N]=std::move(d);
+    }
+    saved.blocks=std::move(widened);
+    // The saved fingerprint now describes the widened state: its spin group and its per-block keys are this run's (each block checked above).
+    for (const char* k : {"blocks.ms", "blocks.n", "blocks.k", "blocks.weight"})
+        if (auto it=now.fp.refuseNum.find(k); it!=now.fp.refuseNum.end()) saved.fingerprint.refuseNum[k]=it->second;
+    for (const char* k : {"spinGroup", "blocks.irrep"})
+        if (auto it=now.fp.refuseStr.find(k); it!=now.fp.refuseStr.end()) saved.fingerprint.refuseStr[k]=it->second;
+
+    std::ostringstream sp, mo;
+    report::json detail=report::json::array();
+    for (size_t A=0;A<nSite;A++)
+    {
+        sp<<(A?",":"")<<o.spins[A];
+        mo<<(A?",":"")<<std::setprecision(4)<<m[A];
+        detail.push_back({{"site",A},{"element",thePeriodicTable().GetSymbol(Zs[A])},{"spin",o.spins[A]},{"zeta",zeta[A]},{"startMoment",m[A]}});
+    }
+    policy::Report("SpinWiden", "the unpolarized saved state widened to polarized, seeded by the stated spins ["+sp.str()+"]: starting site "
+                   "moments ["+mo.str()+"] (Tr over each site's function rows of (D_up - D_dn) S)", policy::Verdict::Choose,
+                   "restartFrom an unpolarized state with spins stated: rho_up = rho_dn = rho/2, then each stated site's own block split by the "
+                   "seed library's Hund polarization", std::nullopt, detail);
+    return O::Ok("spinGroup: an UNPOLARIZED state widened, seeded by the stated spins ["+sp.str()+"] (starting site moments ["+mo.str()+"])");
+}
+
 Outcome<RestartSummary, RestartRefusal> Calculation::JudgeRestart(SavedState& saved, double kT, const std::string& tag) const
 {
     using O=Outcome<RestartSummary, RestartRefusal>;
@@ -242,8 +409,30 @@ Outcome<RestartSummary, RestartRefusal> Calculation::JudgeRestart(SavedState& sa
         return refuse({RestartRefusal::Why::Kind, "the file holds a "+saved.kind+" state; this is a "+StateKind()+" run"});
     StateRecord now;
     RecordState(now, kT);
-    auto warm=CompareFingerprints(saved.fingerprint, now.fp, StateMigration());
-    if (!warm) return refuse(warm.Error());
+    // THE SPIN GROUP is judged before the fingerprint: a change of it is the user's decision, never the restart's (ruling 2026-12-03).
+    std::optional<std::string> widened;
+    {
+        const auto sg=saved.fingerprint.refuseStr.find("spinGroup");
+        const auto ng=now.fp.refuseStr.find("spinGroup");
+        if (sg!=saved.fingerprint.refuseStr.end() && ng!=now.fp.refuseStr.end() && sg->second!=ng->second)
+        {
+            if (sg->second=="Polarized")
+                return refuse({RestartRefusal::Why::Mismatch, "the saved state is spin-POLARIZED and this run is unpolarized: restoring it "
+                               "would discard its magnetization -- To fix this, please state spin Polarized, or start cold (drop "
+                               "restartFrom)"});
+            auto w=WidenSavedSpin(saved, now);
+            if (!w) return refuse(w.Error());
+            widened=w.TakeValue();
+        }
+    }
+    if (!widened && !GetSetup().opts.spins.empty() && !ConsumesSpinsWithoutWidening())
+        return refuse({RestartRefusal::Why::Mismatch, "`spins` stated for a "+StateKind()+" restart that widens nothing (the saved state "
+                       "is already "+saved.fingerprint.refuseStr["spinGroup"]+"): a "+StateKind()+" reads `spins` only to seed an "
+                       "UNPOLARIZED state restored into a polarized run -- To fix this, please drop `spins`"});
+    auto compared=CompareFingerprints(saved.fingerprint, now.fp, StateMigration());
+    if (!compared) return refuse(compared.Error());
+    std::vector<std::string> warm=compared.TakeValue();
+    if (widened) warm.insert(warm.begin(), *widened);   // the widening is the first thing that differs
 
     // MOVED ATOMS (a geometry step, or a state from a nearby geometry): the saved D is a matrix over the OLD centres' functions,
     // carried onto the new ones as AO coefficients (CarryToMovedAtoms, whose declaration holds the measurement: the N-exact
@@ -251,7 +440,7 @@ Outcome<RestartSummary, RestartRefusal> Calculation::JudgeRestart(SavedState& sa
     const FingerprintMigration migrate=StateMigration();
     const double moved=MaxDisplacement(migrate ? migrate(saved.fingerprint, now.fp) : saved.fingerprint, now.fp);
     if (moved>1e-10) CarryToMovedAtoms(saved, now.blocks);
-    RestartSummary R{.path=saved.path, .exact=warm->empty(), .warm=std::move(*warm), .maxDisplacement=std::max(0.0, moved),
+    RestartSummary R{.path=saved.path, .exact=warm.empty(), .warm=std::move(warm), .maxDisplacement=std::max(0.0, moved),
                      .electrons=Electrons(saved, now.blocks)};
     std::ostringstream os;
     os<<tag<<(R.exact ? "EXACT RESUME" : "WARM START")<<" from "<<saved.path<<" (saved by '"<<saved.summary.label<<"', "
