@@ -1042,3 +1042,13 @@ Done (branch lane-g-contracted):
 - **Not replaced**: the set keeps its closed-form one-centre path (cheap, and the Hubbard route's caller); the engine is now its oracle.
   Re-routing Hubbard.C onto the engine would be a policy/cost choice, not this row.
 
+## D-VEC3-PERCENT ✅ (2026-12-03, lane G)
+
+The row as it stood:
+
+| D-VEC3-PERCENT (lane H 2026-11-23) | `src/Math/vector3d.C` documents `a % b` as "the vector cross product" (line 20), but `operator%` is ELEMENT-WISE modulo (`a.x%b.x`, line 122), and `Cross(a,b)` is the cross product.  A reader who trusts the doc gets a compile error on doubles (it bit M_Calculation.WaterLDA_eqRotated) or a silent wrong result on integers | Fix the doc line, or delete `operator%` if nothing uses the modulo form (grep the callers first) · `src/Math/vector3d.C` |
+
+Done: `Vector3D`'s `operator%` (element-wise modulo) is DELETED, the row's second option: nothing called it, as a build of allTests,
+rundeck and qchem_py without it shows (a caller would now be a compile error, not a silent wrong result).  The class doc's `%` line
+now names `Cross(a, b)` and says why there is no `%`.
+
