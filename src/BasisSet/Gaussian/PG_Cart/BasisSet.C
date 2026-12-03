@@ -174,19 +174,19 @@ public:
                                                  const std::vector<ivec3_t>& N_L,
                                                  const std::vector<double>& ecut_L,
                                                  const LatticeScreener& screener,
-                                                 double relFieldSharp=-1.0) const override;
+                                                 double relFieldSharp=-1.0, const StreamFold* fold=nullptr) const override;
     virtual std::vector<rvec_t> CollocateDensityFolded(const std::vector<std::pair<const chmat_t*, const cellphase_t*>>& terms, const UnitCell& A,
                                                        const std::vector<ivec3_t>& N_L,
                                                        const std::vector<double>& ecut_L,
                                                        const LatticeScreener& screener,
-                                                       double relFieldSharp=-1.0) const override;
+                                                       double relFieldSharp=-1.0, const StreamFold* fold=nullptr) const override;
     virtual chmat_t IntegratePotential(const std::vector<rvec_t>& V_L, const cellphase_t& phase, const UnitCell& A,
                                        const std::vector<ivec3_t>& N_L,
                                        const std::vector<double>& ecut_L,
                                        const LatticeScreener& screener, double relCutoffScale,
                                        const chmat_t* screenD, double fieldSharpness=0.0,
                                        double relFieldSharp=-1.0,
-                                       const std::vector<size_t>* pairLevels=nullptr) const override;
+                                       const std::vector<size_t>* pairLevels=nullptr, const StreamFold* fold=nullptr) const override;
     virtual rvec3vec_t IntegratePotentialPullback(const std::vector<rvec_t>& V_L, const chmat_t& D, const cellphase_t& phase,
                                                   const UnitCell& A, const std::vector<ivec3_t>& N_L,
                                                   const std::vector<double>& ecut_L, const LatticeScreener& screener,
@@ -209,10 +209,8 @@ public:
                                                       double beta, double lnEps) const override;
     virtual std::vector<size_t> DensityPairLevels(const std::vector<double>& ecut_L, double relFieldSharp) const override;
     virtual void EmitLatticeSumReport(const UnitCell& A) const override;             // lattice-sum economy readout
-    virtual size_t SetStreamSymmetryOps(const std::vector<Symmetry::Lattice_3D::DirectOp>& ops,
-                                        const UnitCell& A,
-                                        const rvec3_t& kFrac=rvec3_t(0,0,0)) const override;  // T3 stream fold (§6b)
-    virtual size_t StreamFoldOrder() const override;                                  // fold-state cache-key input
+    virtual std::shared_ptr<const StreamFold> MakeStreamFold(const std::vector<Symmetry::Lattice_3D::DirectOp>& ops, const UnitCell& A,
+                                                             const rvec3_t& kFrac=rvec3_t(0,0,0)) const override;  // T3 stream fold (§6b)
     virtual std::vector<cvec_t> CollocateTransition(const mat_t<dcmplx>& dD, const cellphase_t& ketPhase, const rvec3_t& q,
                                                     const UnitCell& A, const std::vector<ivec3_t>& N_L,
                                                     const std::vector<double>& ecut_L, double relFieldSharp=-1.0) const override;

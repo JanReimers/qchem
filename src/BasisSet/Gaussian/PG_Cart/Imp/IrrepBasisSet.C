@@ -827,19 +827,19 @@ void    Orbital_IBS::BindTolerances(const GPWTolerances& t) {NR_Evaluator::BindT
 std::vector<rvec_t> Orbital_IBS::CollocateDensity(const chmat_t& D, const cellphase_t& phase, const UnitCell& A,
                                                   const std::vector<ivec3_t>& N_L,
                                                   const std::vector<double>& ecut_L,
-                                                  const LatticeScreener& screener, double relFieldSharp) const
-{   return NR_Evaluator::CollocateDensity(D,phase,A,N_L,ecut_L,screener,relFieldSharp); }
+                                                  const LatticeScreener& screener, double relFieldSharp, const StreamFold* fold) const
+{   return NR_Evaluator::CollocateDensity(D,phase,A,N_L,ecut_L,screener,relFieldSharp,fold); }
 std::vector<rvec_t> Orbital_IBS::CollocateDensityFolded(const std::vector<std::pair<const chmat_t*, const cellphase_t*>>& terms, const UnitCell& A,
                                                         const std::vector<ivec3_t>& N_L, const std::vector<double>& ecut_L,
-                                                        const LatticeScreener& screener, double relFieldSharp) const
-{   return NR_Evaluator::CollocateDensityFolded(terms,A,N_L,ecut_L,screener,relFieldSharp); }
+                                                        const LatticeScreener& screener, double relFieldSharp, const StreamFold* fold) const
+{   return NR_Evaluator::CollocateDensityFolded(terms,A,N_L,ecut_L,screener,relFieldSharp,fold); }
 chmat_t Orbital_IBS::IntegratePotential(const std::vector<rvec_t>& V_L, const cellphase_t& phase, const UnitCell& A,
                                         const std::vector<ivec3_t>& N_L,
                                         const std::vector<double>& ecut_L,
                                         const LatticeScreener& screener, double relCutoffScale,
                                         const chmat_t* screenD, double fieldSharpness, double relFieldSharp,
-                                        const std::vector<size_t>* pairLevels) const
-{   return NR_Evaluator::IntegratePotential(V_L,phase,A,N_L,ecut_L,screener,relCutoffScale,screenD,fieldSharpness,relFieldSharp,pairLevels); }
+                                        const std::vector<size_t>* pairLevels, const StreamFold* fold) const
+{   return NR_Evaluator::IntegratePotential(V_L,phase,A,N_L,ecut_L,screener,relCutoffScale,screenD,fieldSharpness,relFieldSharp,pairLevels,fold); }
 rvec3vec_t Orbital_IBS::IntegratePotentialPullback(const std::vector<rvec_t>& V_L, const chmat_t& D, const cellphase_t& phase,
                                                    const UnitCell& A, const std::vector<ivec3_t>& N_L,
                                                    const std::vector<double>& ecut_L, const LatticeScreener& screener,
@@ -875,11 +875,9 @@ std::vector<size_t> Orbital_IBS::DensityPairLevels(const std::vector<double>& ec
 {   return NR_Evaluator::DensityPairLevels(ecut_L,relFieldSharp); }
 void Orbital_IBS::EmitLatticeSumReport(const UnitCell& A) const
 {   NR_Evaluator::EmitLatticeSumReport(A); }
-size_t Orbital_IBS::SetStreamSymmetryOps(const std::vector<Symmetry::Lattice_3D::DirectOp>& ops,
-                                         const UnitCell& A, const rvec3_t& kFrac) const
-{   return NR_Evaluator::SetStreamSymmetryOps(ops,A,kFrac); }
-size_t Orbital_IBS::StreamFoldOrder() const
-{   return NR_Evaluator::StreamFoldOrder(); }
+std::shared_ptr<const StreamFold> Orbital_IBS::MakeStreamFold(const std::vector<Symmetry::Lattice_3D::DirectOp>& ops,
+                                                              const UnitCell& A, const rvec3_t& kFrac) const
+{   return NR_Evaluator::MakeStreamFold(ops,A,kFrac); }
 
 //----------------------------------------------------------------
 //
