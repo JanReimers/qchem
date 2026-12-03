@@ -39,12 +39,16 @@ SCFAccelerators::AcceleratorParams ResolveAcceleratorParams(const AcceleratorOpt
         if (g.aufbauTol)     o.AufbauTol=*g.aufbauTol;
         if (g.aufbauMaxRepicks) o.AufbauMaxRepicks=*g.aufbauMaxRepicks;
     };
-    if (acc.diis.nProj)         p.diis.Nproj=*acc.diis.nProj;
-    if (acc.diis.engageBelowFD) p.diis.EngageBelowFD=*acc.diis.engageBelowFD;
-    if (acc.diis.svTol)         p.diis.SVTol=*acc.diis.svTol;
-    if (acc.diis.svTolRel)      p.diis.SVTolRel=*acc.diis.svTolRel;
-    gdm(acc.gdm, p.gdm);
-    gdm(acc.ladder.gdm, p.ladderGdm);
+    // A stated knob lands on the kind's default, or on a value-initialized record where the kind left that part of the chain unstated.
+    auto at=[](auto& opt) -> auto& { if (!opt) opt.emplace(); return *opt; };
+    if (acc.diis.nProj)         at(p.diis).Nproj=*acc.diis.nProj;
+    if (acc.diis.engageBelowFD) at(p.diis).EngageBelowFD=*acc.diis.engageBelowFD;
+    if (acc.diis.svTol)         at(p.diis).SVTol=*acc.diis.svTol;
+    if (acc.diis.svTolRel)      at(p.diis).SVTolRel=*acc.diis.svTolRel;
+    auto anyStated=[](const AcceleratorOptions::GDM& g)
+    { return g.engageBelowFD || g.trust || g.trustBackoff || g.trustMin || g.pcFloor || g.aufbauTol || g.aufbauMaxRepicks; };
+    if (p.gdm       || anyStated(acc.gdm))        gdm(acc.gdm, at(p.gdm));
+    if (p.ladderGdm || anyStated(acc.ladder.gdm)) gdm(acc.ladder.gdm, at(p.ladderGdm));
     if (acc.ladder.eThresh)  p.ladderEThresh=*acc.ladder.eThresh;
     if (acc.ladder.stall)    p.ladderStall=*acc.ladder.stall;
     if (acc.ladder.floor)    p.ladderFloor=*acc.ladder.floor;
@@ -54,22 +58,54 @@ SCFAccelerators::AcceleratorParams ResolveAcceleratorParams(const AcceleratorOpt
     return p;
 }
 
+// THE ACCELERATOR RECIPES, one per kind (OOD-SOLID-Cleanup G4 "Per-kind defaults", item 3, controller ruling 2026-12-03): the library's
+// AcceleratorParams holds none, so these are the only places a chain's knobs come from when a run states nothing.
+
+// The molecule's and the atom's tuning constants (the chain they always ran).
+constexpr size_t kMolecularDIISNproj    = 4;      // the short history a few-block molecular Fock needs
+constexpr double kMolecularGDMTrust     = 0.1;    // standalone GDM and the Ladder rung alike: a molecule descends from further away than a restart
+constexpr double kMolecularLadderGdmGate= 1e10;   // the Ladder's GDM rung always steps once it is the active one
+
 SCFAccelerators::AcceleratorParams MolecularAcceleratorDefaults(double eMax)
 {
     SCFAccelerators::AcceleratorParams p;
-    p.diis      = {.Nproj=4, .EngageBelowFD=eMax, .SVTol=0.0, .SVTolRel=1e-4};
-    p.gdm       = {.EngageBelowFD=eMax, .Trust=0.1};
-    p.ladderGdm = {.EngageBelowFD=1e10, .Trust=0.1};    // the rung always steps once it is the active one
+    p.diis      = SCFAccelerators::DIISParams{.Nproj=kMolecularDIISNproj, .EngageBelowFD=eMax, .SVTol=0.0, .SVTolRel=1e-4};
+    p.gdm       = SCFAccelerators::GDMParams{.EngageBelowFD=eMax, .Trust=kMolecularGDMTrust};
+    p.ladderGdm = SCFAccelerators::GDMParams{.EngageBelowFD=kMolecularLadderGdmGate, .Trust=kMolecularGDMTrust};
     p.ladderEThresh=1e-8; p.ladderStall=5; p.ladderFloor=1e-8; p.ladderSwitchAt=1e-6;
     p.ladderSignal=SCFAccelerators::ScheduleSignal::EnergyChange;
     return p;
 }
 
+// THE GPW PRODUCTION RECIPE: the solid's accelerator chain when the run states none.  MOVED VERBATIM 2026-12-03 from the member initializers
+// of SCFAccelerators::AcceleratorParams (src/SCFAccelerator/Factory.C), where it was a policy hidden in a library.
+SCFAccelerators::AcceleratorParams SolidAcceleratorDefaults()
+{
+    SCFAccelerators::AcceleratorParams p;
+    // Nproj, the [F,D] gate, the absolute SV prune, and -- ON for solids (see DIISParams::SVTolRel; the MnO run-32 dependent-history
+    // blow-up) -- the RELATIVE conditioning prune at 1e-4.
+    p.diis = SCFAccelerators::DIISParams{.Nproj=8, .EngageBelowFD=0.1, .SVTol=1e-9, .SVTolRel=1e-4};
+    p.gdm  = SCFAccelerators::GDMParams{.EngageBelowFD=1.0, .Trust=0.1};            // standalone GDM
+    // The Ladder's GDM rung takes a larger trust radius than standalone, because it is polishing a tail DIIS has already brought
+    // close rather than descending from far away.
+    p.ladderGdm = SCFAccelerators::GDMParams{.EngageBelowFD=1.0, .Trust=0.5};
+    p.ladderEThresh  = 1e-8;   // STALL trigger: energy still moving by more than this...
+    p.ladderStall    = 5;      // ...for this many non-improving steps
+    p.ladderFloor    = 1e-8;   // low backstop on the stall trigger
+    p.ladderSwitchAt = 1e-6;   // TAIL trigger: hand off to GDM once the signal is below this
+    // EnergyChange, not the molecular Error default: on a solid, [F,D] is contaminated by charge-transfer slosh and may never settle while
+    // the total energy does (see ScheduleSignal).
+    p.ladderSignal   = SCFAccelerators::ScheduleSignal::EnergyChange;
+    return p;
+}
+
 nlohmann::json ToAcceleratorJson(const SCFAccelerators::AcceleratorParams& p)
 {
-    return {{"NProj",p.diis.Nproj},{"EngageBelowFD",p.diis.EngageBelowFD},{"SVTol",p.diis.SVTol},{"SVTolRel",p.diis.SVTolRel},{"Trust",p.ladderGdm.Trust},
-            {"ethresh",p.ladderEThresh},{"stall",p.ladderStall},{"floor",p.ladderFloor},{"switchat",p.ladderSwitchAt},
-            {"signal",p.ladderSignal==SCFAccelerators::ScheduleSignal::EnergyChange ? "EnergyChange" : "Error"}};
+    // \a p is a kind's resolved chain (every knob stated): .value() throws on a broken invariant, never reads an empty knob.
+    return {{"NProj",p.diis.value().Nproj},{"EngageBelowFD",p.diis->EngageBelowFD},{"SVTol",p.diis->SVTol},{"SVTolRel",p.diis->SVTolRel},
+            {"Trust",p.ladderGdm.value().Trust},
+            {"ethresh",p.ladderEThresh.value()},{"stall",p.ladderStall.value()},{"floor",p.ladderFloor.value()},{"switchat",p.ladderSwitchAt.value()},
+            {"signal",p.ladderSignal.value()==SCFAccelerators::ScheduleSignal::EnergyChange ? "EnergyChange" : "Error"}};
 }
 
 RunSeed ResolveRunSeed(ChargeDensity::SeedStrategy stated, const Structure& st, const Pseudopotential::PseudopotentialSet* pp,

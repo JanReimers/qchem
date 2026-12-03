@@ -1591,7 +1591,7 @@ bool SolidCalculation::RunStage(const SCFParams& params)
     RecipeKnobs knobs=FillRecipeKnobs(itsImp->stageRecipe, itsImp->stageKind, params);
     itsImp->stageDeviations=std::move(knobs.deviations);
     const SCFParams own=CapRestoredStep(itsImp->stageKind, itsImp->stageAccelAsked, knobs.params,
-                                        itsImp->scf->ResolveMixing(knobs.params).Mixer==SCFParams::Mixing::Linear);
+                                        itsImp->scf->ResolveMixing(knobs.params, AutoMixingRecipe()).Mixer==SCFParams::Mixing::Linear);
     (void)IterateStage(own);
     // THE PILOT'S START, CONDITIONING-AWARE (2026-11-01, beta-MnO2 on a dense-d basis, lambda_min(S) 6.75e-7).  An unresolved run starts on
     // the ball's own rasters (cheap; the pilot raises what the converged D shows it needs) -- but the orthonormal frame amplifies a
@@ -1646,7 +1646,7 @@ Outcome<SolidCalculation::Converged, SCFFailure> SolidCalculation::IterateStage(
         "its density does not depend on the eigensolver's rotation inside the level", !itsImp->degenerateRuleReported,
         // A GDM stage (user 2026-11-08: guide the user; GDM works only on integer occupations): the fallback is the stage's own mixer.
         DegenerateFillContext{.directMin = itsImp->stageAccel==SCFAccelerators::Type::GDM,
-                              .fallback  = DescribeDeclinedFallback(itsImp->scf->ResolveMixing(asked))});
+                              .fallback  = DescribeDeclinedFallback(itsImp->scf->ResolveMixing(asked, AutoMixingRecipe()))});
     itsImp->degenerateRuleReported=true;
     // ★ THE CONVERGE RESIDUE (doc/ParallelAndOraclePlan.md 1.1(a)).  The work AFTER Iterate returns is not
     // bookkeeping: GetChargeDensity() builds a fresh composite density and GetSpinDensity() rasters BOTH
@@ -1654,7 +1654,7 @@ Outcome<SolidCalculation::Converged, SCFFailure> SolidCalculation::IterateStage(
     qchem::report::Timed residue("scf: converge (residue -- final density + m(r) extraction)");
     ++itsImp->dGeneration;   // this stage moves D: no earlier audit measured the D it ends on
     // The banner and the recipe say what the iterator WILL build: SCFParams::Mixing::Auto resolved by the iterator itself.
-    const SCFParams resolved=itsImp->scf->ResolveMixing(params);
+    const SCFParams resolved=itsImp->scf->ResolveMixing(params, AutoMixingRecipe());
     EmitSCFBanner(Tag(), resolved, itsImp->setup->policy.XCFromDM(), itsImp->stageAccel, params.Mixer==SCFParams::Mixing::Auto,
                   itsImp->stageAccelAsked==SCFAccelerators::Type::Auto);
     { qchem::report::Section scf("scf"); ReportSCFRecipe(resolved, AccelName(itsImp->stageAccel)); }
@@ -3910,7 +3910,7 @@ SolidCalculation::HubbardFiniteDifferenceChi(size_t J, double alpha, const SCFPa
     // NOT at 0.3 -- measured 2026-10-21).
     assert(itsImp->scf);
     SCFParams restart=params;   // the caller's Mixer is kept (an Auto one is resolved per stage, against that stage's accelerator)
-    if (itsImp->scf->ResolveMixing(params).Mixer==SCFParams::Mixing::Linear)
+    if (itsImp->scf->ResolveMixing(params, AutoMixingRecipe()).Mixer==SCFParams::Mixing::Linear)
     {   // the START and the CEILING: capping only the start let the adaptive step grow back to 1.0 (SCFParams::MaxRelaxRo)
         restart.StartingRelaxRo=std::min(restart.StartingRelaxRo, 0.3);
         restart.MaxRelaxRo     =std::min(restart.MaxRelaxRo,      0.3);

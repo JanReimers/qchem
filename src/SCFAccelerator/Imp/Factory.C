@@ -83,27 +83,39 @@ SCFAccelerator* Factory(Type type,const nlohmann::json& js)
 
 // The TYPED front door (see the interface doc), every structure.  Same scalar-agnostic managers as the json door (kept for the
 // atom's accelerator-sweep escape hatch) -- only the knob transport differs.
+//! A knob \a type needs: stated, or refused by name (the struct holds no recipe; the caller's policy layer states it).
+template <class V> static const V& Need(const std::optional<V>& v, const char* knob, Type type)
+{
+    if (!v) throw std::invalid_argument(std::string("SCFAccelerators::Factory: the ")+(type==Type::DIIS ? "DIIS" : type==Type::GDM ? "GDM" : "Ladder")
+                                        +" chain needs AcceleratorParams::"+knob+", and it is unstated -- the caller states its recipe "
+                                        "(a facade: qchem::SolidAcceleratorDefaults / MolecularAcceleratorDefaults)");
+    return *v;
+}
+
 SCFAccelerator* Factory(Type type, const AcceleratorParams& o)
 {
     switch (type)
     {
         case Type::Auto: throw std::invalid_argument("SCFAccelerators::Factory: Type::Auto must be resolved by the caller's policy first");
         case Type::Null: return new SCFAcceleratorNull();
-        case Type::DIIS: return new SCFAcceleratorDIIS(o.diis);
-        case Type::GDM : return new SCFAcceleratorGDM (o.gdm);
+        case Type::DIIS: return new SCFAcceleratorDIIS(Need(o.diis,"diis",type));
+        case Type::GDM : return new SCFAcceleratorGDM (Need(o.gdm, "gdm", type));
         case Type::Ladder:
         {
-            // DIIS does the heavy lifting; GDM finishes once DIIS runs out of steam.  The hand-off watches
-            // the ENERGY CHANGE, not the residual: a non-variational collocation SCF limit-cycles [F,D]
-            // above the fit floor while E settles, so the residual never signals the switch.
+            // DIIS does the heavy lifting; GDM finishes once DIIS runs out of steam, on the stated trigger signal.
+            const DIISParams& diis=Need(o.diis,"diis",type);
+            const GDMParams&  gdm =Need(o.ladderGdm,"ladderGdm",type);
+            const double eThresh=Need(o.ladderEThresh,"ladderEThresh",type), floor=Need(o.ladderFloor,"ladderFloor",type),
+                         switchAt=Need(o.ladderSwitchAt,"ladderSwitchAt",type);
+            const int    stall=Need(o.ladderStall,"ladderStall",type);
+            const ScheduleSignal signal=Need(o.ladderSignal,"ladderSignal",type);
             std::vector<std::unique_ptr<SCFAccelerator>> rungs;
-            { report::Row r("rungs"); rungs.emplace_back(new SCFAcceleratorDIIS(o.diis)); }
-            { report::Row r("rungs"); rungs.emplace_back(new SCFAcceleratorGDM (o.ladderGdm)); }
+            { report::Row r("rungs"); rungs.emplace_back(new SCFAcceleratorDIIS(diis)); }
+            { report::Row r("rungs"); rungs.emplace_back(new SCFAcceleratorGDM (gdm)); }
             const size_t start=o.ladderStartOnGDM ? rungs.size()-1 : 0;
             if (start>0) std::cout << "  *** SCF accelerator ladder: starting on rung " << start
                                    << " (GDM) -- the seed is a restored state ***" << std::endl;
-            return new SCFAcceleratorLadder(std::move(rungs), o.ladderEThresh, o.ladderStall,
-                                            o.ladderFloor, o.ladderSwitchAt, o.ladderSignal, start);
+            return new SCFAcceleratorLadder(std::move(rungs), eThresh, stall, floor, switchAt, signal, start);
         }
     }
     assert(false && "SCFAccelerators::Factory: unhandled Type");

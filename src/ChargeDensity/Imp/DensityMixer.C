@@ -155,6 +155,9 @@ std::unique_ptr<tDensityMixer<dcmplx>> KerkerMixerFactory(const KerkerParams& p,
 std::unique_ptr<tDensityMixer<dcmplx>> PulayMixerFactory(const PulayParams& p, const BasisSet::tBasisSet<dcmplx>* basis,
                                                          const UnitCell& cell, const tChargeDensity<dcmplx>* seed)
 {
+    if (p.depth<1)
+        throw std::invalid_argument("PulayMixerFactory: a Pulay history needs depth >= 1 (got "+std::to_string(p.depth)+
+                                    ") -- the caller states its recipe; PulayParams holds none");
     // N4 (pin 28) on the Pulay arm: the correction is rho_mix - rho_fit of the LATEST output (PulayMixer::ApplyJoint), the
     // D XC samples -- the extrapolation only changes which rho_mix is presented, not what the deficit is measured against.
     LeafBuilder leaf=[&p](GField seed0, double charge, double G0, const std::string& label,

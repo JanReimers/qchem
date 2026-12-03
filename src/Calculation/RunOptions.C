@@ -69,7 +69,7 @@ using BasisSet::Radial::BasisSetAccuracy;   //!< the atom's preset exponent pool
 //! \brief THE ACCELERATOR BLOCK of the options tree, every structure (V-FACADE-PARITY P0b-1, 2026-11-17; was the molecule's flat
 //! \c AcceleratorOptions and the solid's \c SolidAcceleratorOptions).  Every knob is OPTIONAL: unstated takes the KIND's default, which
 //! the kind's setup fills (\c ResolveAcceleratorParams) -- the molecule's and the atom's Z-scaled DIIS gate, Nproj 4 and a Ladder GDM rung
-//! that always steps; the solid's GPW production recipe (\c SCFAccelerators::AcceleratorParams' member defaults).  Those differences
+//! that always steps; the solid's GPW production recipe (\c SolidAcceleratorDefaults; the library struct holds no recipe).  Those differences
 //! are per-kind DEFAULTS, logged for harmonizing (OpenWork "Per-kind defaults").  The knobs mirror \c DIISParams / \c GDMParams and
 //! the Ladder's triggers one to one, so a knob added there has one spelling here.
 struct AcceleratorOptions

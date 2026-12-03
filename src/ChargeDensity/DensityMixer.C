@@ -160,8 +160,10 @@ struct KerkerParams
 //! ...plus the density HISTORY a Pulay (density-DIIS) extrapolation keeps in front of that filter.
 struct PulayParams : KerkerParams
 {
-    int depth = 8;    //!< history length (residual pairs kept)
-    int start = 3;    //!< prime with plain Kerker for this many steps before extrapolating
+    //! No recipe here (OOD-SOLID-Cleanup G4 item 3, 2026-12-03): the caller states both (the iterator from its resolved \c SCFParams,
+    //! whose recipe is the facade's policy); \c PulayMixerFactory refuses a depth below 1.  The old 8 / 3 defaults were never read.
+    int depth = 0;    //!< history length (residual pairs kept); must be stated, >= 1
+    int start = 0;    //!< prime with plain Kerker for this many steps before extrapolating
 };
 
 //! \brief The two PERIODIC G-space mixers.  \a basis and \a cell supply the fit basis the running ρ̃ lives on

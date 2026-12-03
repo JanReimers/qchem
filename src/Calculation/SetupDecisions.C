@@ -60,6 +60,10 @@ SCFAccelerators::AcceleratorParams ResolveAcceleratorParams(const AcceleratorOpt
 //! \brief The MOLECULE's and the ATOM's defaults (the chain they always ran): Nproj 4, the absolute SV floor off, the relative prune
 //! 1e-4, standalone GDM engaging at the same gate \a eMax as DIIS, trust 0.1, a Ladder GDM rung that always steps (gate 1e10).
 SCFAccelerators::AcceleratorParams MolecularAcceleratorDefaults(double eMax);
+//! \brief The SOLID's defaults: the GPW production recipe (Nproj 8, the relative SV prune 1e-4, a Ladder whose GDM rung polishes at trust
+//! 0.5 and hands off on the ENERGY change).  The library's \c AcceleratorParams holds no recipe (a knob unstated is refused), so a solid
+//! run and the deck writer start from this one.
+SCFAccelerators::AcceleratorParams SolidAcceleratorDefaults();
 
 //! The json door's keys for \a p (the atom's accelerator-sweep escape hatch merges over them; nothing else uses the json door).
 nlohmann::json ToAcceleratorJson(const SCFAccelerators::AcceleratorParams& p);

@@ -80,6 +80,11 @@ inline const char* NameOf(SCFStageKind k)
 //! Rows 2 and 3's mixer: Kerker-preconditioned Pulay on rho-tilde -- exactly the banked free MnO AFM-II recipe's knobs
 //! (`decks/MnO_AFM2_free.json`, CLAUDE.md; doc/Benchmark.md the CP2K-LOOP rows).  ⚠ Metal's G0 1.0 is PROVISIONAL: the K+P decks'
 //! value, UNMEASURED on a large metallic cell (§3 row 3) until Q4's Al measurement (Pulay-D vs K+P).
+//! THE POLICY'S AUTO MIXER (Insulator, and an unstated recipe): Pulay on D at \c theAutoMixing's knobs (\c qchem.SCFParams, the measured
+//! defaults and their record).  Every facade hands this to \c ResolveMixing BY NAME (OOD-SOLID-Cleanup G4 item 3, 2026-12-03), so the
+//! recipe an Auto mixer becomes is chosen here, in the policy layer; the library keeps \c theAutoMixing only as the fallback a DIRECT
+//! driver of the iterator (a library unit test) gets.
+inline constexpr const MixingRecipe& AutoMixingRecipe() { return theAutoMixing; }
 inline constexpr MixingRecipe theKerkerPulayRecipe{.relax=0.45, .G0=1.0, .depth=8, .start=5};
 //! Row 4's linear step on a restored density: a converged density wants a restart's step, not the ground state's (relax 1.0 diverged a
 //! restart, Si Γ 2026-09-29; CLAUDE.md "a linear fallback relaxes at 0.2-0.3", "not 1.0!").  It caps the START and the CEILING

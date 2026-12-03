@@ -397,9 +397,9 @@ template <class T> bool tSCFIterator<T>::HandOff(const HandOffRequest& h, bool r
     return reseated;
 }
 
-template <class T> SCFParams tSCFIterator<T>::ResolveMixing(const SCFParams& p) const
+template <class T> SCFParams tSCFIterator<T>::ResolveMixing(const SCFParams& p, const MixingRecipe& autoRecipe) const
 {
-    return qchem::ResolveMixing(p, MixesInGSpace(itsBS, itsCD.get()), itsAccelerator->ExtrapolatesFock());
+    return qchem::ResolveMixing(p, MixesInGSpace(itsBS, itsCD.get()), itsAccelerator->ExtrapolatesFock(), autoRecipe);
 }
 
 template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
@@ -410,7 +410,9 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
     itsIterationCount=0;
     // Mixing::Auto -> this run's mixer (CreateMixer reads the result).  A restart's mixing policy (the exact resume's pulayStart -> 0)
     // is the facade's, applied before it calls in (tCalculation::ExactResumeMixing).
-    const SCFParams ipar=ResolveMixing(callerParams);
+    // A facade hands in a RESOLVED mixer (its own policy's recipe), so Auto reaches here only from a direct library driver (a unit test),
+    // which gets the library's named fallback.
+    const SCFParams ipar=ResolveMixing(callerParams, theAutoMixing);
     // ★ THE RESIDUE BUCKET (doc/ParallelAndOraclePlan.md 1.1(a)).  report::Timed is EXCLUSIVE, so an outer
     // scope around the whole loop charges itself precisely what its children do NOT -- i.e. this bucket IS
     // the answer to "how much of the unbucketed time is inside Iterate", with no guessing about where to
