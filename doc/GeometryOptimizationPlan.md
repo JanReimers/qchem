@@ -859,7 +859,7 @@ Every run converged under the ε-derived rule and lands on PySCF's minimum: ener
 **Tests** (the user's budget, 2026-11-10): `UTCalculation` `MoleculeSession.AForcesRequestOnHFCarriesTheForceAtEveryPoint` (the wiring,
 against the session's own FD at two points), `MoleculeSession.RefusalsAreOutcomesAndAWrongCountThrows` (LDA refused by name with no point
 kept; stress refused); `MolecularRelaxation.HFWaterReachesPySCFsMinimum` (both steppers, 13 s) and the family's one end-to-end
-`MolecularRelaxation.HFPeroxideUnwindsItsTorsionToPySCFsMinimum` (~150 s then; 32 s since the ERI4 fix, short tier).  NH₃ is banked here, not gated.
+`MolecularRelaxation.HFPeroxideUnwindsItsTorsionToPySCFsMinimum_Long` (long tier since 2026-12-03; ~150 s then; 32 s since the ERI4 fix, short tier).  NH₃ is banked here, not gated.
 
 ### 15b. The solids on plane waves (lane H, 2026-11-11; OpenWork §2 "Real relaxations end to end", step 2, and the cell half's item (a))
 
