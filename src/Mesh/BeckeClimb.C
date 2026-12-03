@@ -64,9 +64,31 @@ inline double BeckeLookAheadEstimate(double d1, double d2)
 //! an empty query means every degree can (a plain mesh).
 using BeckeAngularRuleQuery = std::function<Outcome<int, AngularRuleMissing>(int degree)>;
 
+//! \brief One measured difference between two rungs, and the ROUNDOFF of the sums it differences (the producer's estimate; 0 = not stated).
+//!
+//! A difference at its own roundoff is noise: a ratio of two such numbers says nothing about the tail (boron, a spherical atom, read
+//! angular differences of 6e-14..1.3e-13 with r = 1.4..3.2, and the look-ahead raised it L29 -> L53 to the pilot's round cap on them;
+//! lane S 2026-12-03).  The producer knows the sums; the climb only compares.  Implicit from a bare double, which states no roundoff.
+struct BeckeRungDifference
+{
+    double delivered=0.0;   //!< the measured difference (max|ΔH_xc| or |ΔE_xc|)
+    double roundoff=0.0;    //!< its roundoff: a difference at or below it measured nothing
+    BeckeRungDifference(double d, double r=0.0) : delivered(d), roundoff(r) {}   // NOLINT: implicit, a bare difference states no roundoff
+    bool AtRoundoff() const {return delivered<=roundoff;}
+};
+
+//! \brief RIGOROUS (statistical) roundoff of a mesh sum: an N-term floating-point sum of terms of size \a scale carries an error that
+//! grows as \f$\sqrt{N}\,u\,\mathrm{scale}\f$ for independent rounding errors (Higham, Accuracy and Stability, \S2.8; the worst case is
+//! \f$N u\f$), u the unit roundoff (taken as machine epsilon, 2u: conservative).  A difference of two such sums carries the sum of their two roundoffs.  \a nPoints may be an upper
+//! bound: an over-estimate only calls more of the noise noise.
+inline double MeshSumRoundoff(double nPoints, double scale)
+{
+    return std::sqrt(std::max(nPoints, 1.0))*std::numeric_limits<double>::epsilon()*std::fabs(scale);
+}
+
 //! \brief max|H_xc(a) - H_xc(b)| at ONE fixed density, for two meshes, in the normalised basis (pin 31's matrix-element measure).  The
 //! caller samples and CACHES: each climb step's reference becomes the next step's rung, so a mesh is sampled once.
-using BeckeRungDistance = std::function<double(const MeshParams& a, const MeshParams& b)>;
+using BeckeRungDistance = std::function<BeckeRungDifference(const MeshParams& a, const MeshParams& b)>;
 
 //! One audit of the climb: \a rung against \a reference, one rung up on \a axis.
 struct BeckeClimbStep
@@ -80,6 +102,7 @@ struct BeckeClimbStep
     std::optional<MeshParams> beyond;   //!< the angular look-ahead: the rung past \c reference, measured against it (none: no look-ahead)
     double      beyondDelivered=0.0;    //!< d2: max|ΔH_xc| between \c reference and \c beyond
     double      ratio=0.0;              //!< r = d2/d1 when the axis looked one rung past (\c BeckeLookAheadEstimate), else 0
+    bool        beyondAtRoundoff=false; //!< d2 is at its roundoff: the look past saw no change, so the estimate is d1 + d2 (no ratio formed)
 };
 
 //! Where and why the climb stopped.
@@ -117,7 +140,8 @@ constexpr int BeckePilotMaxRaises(BeckePilotRole role, int round) {return (role=
 //! lifted out so it can climb at one D and be tested on its own.  THE ANGULAR AXIS does not settle on a difference without a converging ratio
 //! (none measured below, or r >= 1): it measures the rung above against the one past it and takes \c BeckeLookAheadEstimate.  A degree
 //! \a ruleOn says the mesh cannot be built at (a site with no invariant rule there) ends the angular axis, unaudited: AxisEnd, never Settled,
-//! with \c missingRule saying which site.  Every rung pair is measured at most once (a look-ahead's pair is the next raise's audit).
+//! with \c missingRule saying which site.  Every rung pair is measured at most once (a look-ahead's pair is the next raise's audit).  A
+//! look-past difference at its roundoff (\c BeckeRungDifference::AtRoundoff) saw no change, so no ratio is formed: the estimate is d1 + d2.
 //! \param maxRaises  0 = no cap (the ladder's ends bound it: 7 degrees + 5 counts above the bottom).  1 = the pilot's CONFIRMING audit after
 //!                   its one re-convergence: measure, and if over, raise once and stop (\c RaiseCap).  THROWS when negative.
 BeckeClimbResult ClimbBeckeLadder(const MeshParams& start, double target, const BeckeLadderCalibration& cal,

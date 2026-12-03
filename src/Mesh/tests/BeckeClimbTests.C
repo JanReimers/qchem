@@ -119,6 +119,41 @@ TEST(BeckeClimb, APlateauThenAJumpDoesNotSettleOnThePlateau)
     EXPECT_GT(err(Rung(100,47)), target);
 }
 
+//! A SPHERICAL ATOM (lane S 2026-12-03): every angular difference is roundoff, and two noise numbers form any ratio (boron read r =
+//! 1.4..3.2 on 6e-14..1.3e-13, and the look-ahead raised it L29 -> L53 to the pilot's round cap).  A look-past difference at its roundoff
+//! saw no change: the axis settles at its first rung, estimate d1 + d2.  A real jump above the roundoff still raises (the NaF test above).
+TEST(BeckeClimb, ALookPastAtRoundoffSeesNoChangeAndSettles)
+{
+    const qcMesh::BeckeLadderCalibration cal;
+    const double roundoff=3e-13;
+    // angular: noise that GROWS with the degree (r > 1) but stays under the roundoff; radial: converged far under the target
+    auto dist=[&](const MeshParams& a, const MeshParams& b) -> qcMesh::BeckeRungDifference
+    {
+        if (a.angularDegree!=b.angularDegree) return {1e-15*(a.angularDegree+b.angularDegree), roundoff};
+        return {1e-10*std::pow(0.5, RadIndex(a.nRadial)), roundoff};
+    };
+    const auto R=qcMesh::ClimbBeckeLadder(Rung(80,29), 1e-5, cal, dist, 0);
+    EXPECT_EQ(R.end, qcMesh::BeckeClimbResult::End::Settled) << R.why;
+    EXPECT_EQ(R.raises, 0) << "nothing above roundoff, nothing to raise";
+    ASSERT_FALSE(R.steps.empty());
+    ASSERT_TRUE(R.steps[0].beyond.has_value()) << "the first angular difference still looks one rung past";
+    EXPECT_GT(R.steps[0].ratio, 1.0) << "the noise ratio the old rule read as a divergent tail";
+    EXPECT_TRUE(R.steps[0].beyondAtRoundoff);
+    EXPECT_DOUBLE_EQ(R.steps[0].tailEstimate, R.steps[0].delivered+R.steps[0].beyondDelivered);
+    // the same differences with no roundoff stated: the ratio is believed, the tail diverges, and the axis is raised
+    const auto unstated=qcMesh::ClimbBeckeLadder(Rung(80,29), 1e-5, cal, [&](const MeshParams& a, const MeshParams& b){return dist(a,b).delivered;}, 0);
+    EXPECT_GT(unstated.raises, 0);
+}
+
+//! The roundoff of a mesh sum grows as sqrt(N) u |scale| (statistical), and an upper bound on N only raises it.
+TEST(BeckeClimb, MeshSumRoundoffGrowsAsTheRootOfThePointCount)
+{
+    const double u=std::numeric_limits<double>::epsilon();
+    EXPECT_DOUBLE_EQ(qcMesh::MeshSumRoundoff(1e4, 2.0), 100*u*2.0);
+    EXPECT_DOUBLE_EQ(qcMesh::MeshSumRoundoff(4e4, -2.0), 2*qcMesh::MeshSumRoundoff(1e4, 2.0));
+    EXPECT_DOUBLE_EQ(qcMesh::MeshSumRoundoff(0.0, 1.0), u) << "an empty sum is floored at one term";
+}
+
 //! A SITE WITHOUT THE RULE: the angular rung a site cannot build (the builder's AngularRuleMissing, MnO's 12-op site past 53) ends the
 //! angular axis UNAUDITED -- AxisEnd, never Settled -- whether the audit or the look-ahead needed it; the radial axis still climbs.
 TEST(BeckeClimb, AnUnbuildableAngularRungEndsTheAxisUnaudited)

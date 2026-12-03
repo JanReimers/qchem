@@ -2702,7 +2702,7 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
             {
                 std::cout<<tag<<"round "<<round<<"  "<<std::setw(24)<<std::left<<(std::string("XC mesh, ")+step.axis)<<std::right<<" delivered "<<std::scientific
                          <<std::setprecision(3)<<measure<<" "<<step.delivered<<" (tail estimate "<<step.tailEstimate<<")";
-                const double hStep=onH ? step.delivered : distanceH(step.rung, step.reference);   // ruling part 1: always measured
+                const double hStep=onH ? step.delivered : distanceH(step.rung, step.reference).delivered;   // ruling part 1: always measured
                 if (!onH) std::cout<<" [max|dH_xc| "<<hStep<<", reported]";
                 std::cout<<" on "<<BeckeName(step.rung)<<" against "<<BeckeName(step.reference);
                 if (step.beyond) std::cout<<" [one rung past: d2 "<<step.beyondDelivered<<" against "<<BeckeName(*step.beyond)<<", r = d2/d1 "<<step.ratio<<"]";

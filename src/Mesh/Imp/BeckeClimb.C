@@ -23,12 +23,12 @@ BeckeClimbResult ClimbBeckeLadder(const MeshParams& start, double target, const 
     std::optional<Last> before[2];   // per axis: (rung, difference) at its last measurement
     static const char* const name[2]={"angular", "radial"};
     // Each pair once: a look-ahead's pair (above, past) is the audit the next raise would ask for.
-    struct Measured {MeshParams a, b; double d;};
+    struct Measured {MeshParams a, b; BeckeRungDifference d;};
     std::vector<Measured> measured;
-    auto dist=[&](const MeshParams& a, const MeshParams& b)
+    auto dist=[&](const MeshParams& a, const MeshParams& b) -> BeckeRungDifference
     {
         for (const auto& m : measured) if (SameRung(m.a, a) && SameRung(m.b, b)) return m.d;
-        const double d=distance(a, b);
+        const BeckeRungDifference d=distance(a, b);
         measured.push_back({a, b, d});
         return d;
     };
@@ -58,7 +58,7 @@ BeckeClimbResult ClimbBeckeLadder(const MeshParams& start, double target, const 
         {
             if (!up[a]) { ended=std::string("the ladder's ")+name[a]+" axis has no rung above "+rungName(cur)+", so that axis is unaudited"; continue; }
             if (a==0) if (const auto& m=missing(up[a]->angularDegree)) { ended=noRule(*m, "has no buildable rung above "+rungName(cur)); continue; }
-            const double d=dist(cur, *up[a]);
+            const double d=dist(cur, *up[a]).delivered;
             std::optional<double> dBelow;
             if (before[a] && !SameRung(before[a]->rung, cur)) dBelow=before[a]->d;
             double est=BeckeTailEstimate(d, dBelow);
@@ -70,10 +70,12 @@ BeckeClimbResult ClimbBeckeLadder(const MeshParams& start, double target, const 
                 const std::optional<MeshParams> past=BeckeAngularRungAbove(*up[a], cal);
                 if (!past) { ended="the angular axis cannot look past "+rungName(*up[a])+" (the ladder's end) to confirm "+rungName(cur)+", so it is unaudited"; out.steps.push_back(step); continue; }
                 if (const auto& m=missing(past->angularDegree)) { ended=noRule(*m, "cannot look past "+rungName(*up[a])+" to confirm "+rungName(cur)); out.steps.push_back(step); continue; }
+                const BeckeRungDifference d2=dist(*up[a], *past);
                 step.beyond=*past;
-                step.beyondDelivered=dist(*up[a], *past);
-                step.ratio=step.beyondDelivered/d;
-                est=BeckeLookAheadEstimate(d, step.beyondDelivered);
+                step.beyondDelivered=d2.delivered;
+                step.ratio=d2.delivered/d;
+                step.beyondAtRoundoff=d2.AtRoundoff();
+                est = step.beyondAtRoundoff ? d+d2.delivered : BeckeLookAheadEstimate(d, d2.delivered);
                 step.tailEstimate=est;
             }
             step.over=est>target;
