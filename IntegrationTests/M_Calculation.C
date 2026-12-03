@@ -533,6 +533,30 @@ TEST(M_Calculation, WaterLDASymmetryExactResumeStartsAtTheSavedAnswer)
     EXPECT_LE((*r)->IterationCount(), 2u);
 }
 
+// CLAIM (ruled 2026-12-03, OOD row "fingerprint entries that classify REPRESENTATION"): the ENGINE is not the basis.  A saved D is a
+// matrix over the functions in their order and convention, and libcint's Cartesian components are permuted into PG's order, so a state
+// saved under MnD resumes EXACTLY under libcint (basis.componentConvention "pg-cartesian" both): the first iterate is the saved answer.
+// (The spherical crossing refuses by the same key; no libcint-spherical state can be written yet -- its GetAoShells is not wired, S3b.)
+TEST(DZVP_H2O, LibCint_HF_Saved_AnMnDStateResumesExactly)
+{
+    const std::string path=StatePath("h2o_hf_mnd.h5");
+    const auto setup=[](Engine e){ return MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=qchem::Model::HF, .molecule={.basis="dzvp", .engine=e}}); };
+    auto calc=MoleculeCalculation::Prepare(setup(Engine::MnD)).TakeValue(); (void)calc->Converge();
+    ASSERT_TRUE(calc->Result());
+    calc->SaveState(path);
+    Iterates it;
+    auto r=MoleculeCalculation::Restart(path, setup(Engine::LibCint), {}, it.Sink());
+    std::filesystem::remove(path);
+    ASSERT_TRUE(r) << r.Error().details;
+    ASSERT_TRUE((*r)->RestartedFrom());
+    EXPECT_TRUE((*r)->RestartedFrom()->exact) << "an engine switch on a Cartesian basis is the same D";
+    ASSERT_TRUE((*r)->Result());
+    ASSERT_FALSE(it.E.empty());
+    EXPECT_NEAR(it.E.front(), calc->Energy(), 1e-9) << "the first iterate left the saved answer: the engines' D layouts differ";
+    EXPECT_NEAR((*r)->Energy(), calc->Energy(), 1e-9);
+    EXPECT_LE((*r)->IterationCount(), 2u);
+}
+
 // CLAIM (lane A, 2026-11-10): a SALC state identifies its basis by the SHELLS, as an AO state does.  A SALC block is a combination of
 // the shells and cannot report them, so the state used to record only the basis name, irreps and sizes: a .bsd edited under the same
 // name with the same block sizes restarted without a refusal.  Now the facade records its unsymmetrized basis's shells, the very keys

@@ -1012,7 +1012,10 @@ void MoleculeCalculation::RecordState(StateRecord& r, double kT) const
     // that classify REPRESENTATION").
     fp.recordStr["basis.name"]=o.molecule.basis;
     if (!o.molecule.basisFile.empty()) fp.recordStr["basis.fileChecksum"]=BasisSet::Gaussian::BasisFileChecksum(o.molecule.basisFile);
-    fp.refuseStr["basis.engine"] =o.molecule.engine==Engine::LibCint ? "libcint" : "mnd";
+    // What D is a matrix over is the functions' ORDER and convention, not the code evaluating them: libcint's Cartesian components are
+    // permuted into PG's own order (PG_LibCint/Imp/Evaluator.C), so a Cartesian basis is the same under either engine; libcint's
+    // spherical shells keep libcint's own order and convention (ruled 2026-12-03; was basis.engine).
+    fp.refuseStr["basis.componentConvention"]=ComponentConvention(o.molecule.engine==Engine::LibCint, o.molecule.angular==Angular::Spherical);
     fp.refuseStr["basis.angular"]=o.molecule.angular==Angular::Spherical ? "spherical" : "cartesian";
     fp.refuseStr["basis.blocks"] =itsSetup->imposed ? "SALC" : "AO";
     fp.refuseStr["pp.set"]       =itsSetup->pp ? itsSetup->pp->Name() : std::string();

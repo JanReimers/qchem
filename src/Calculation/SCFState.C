@@ -139,6 +139,10 @@ void AddShells(StateFingerprint&, const BasisSet::Orbital_1E_IBS<dcmplx>& block)
 
 //! \brief A migration of a saved fingerprint written under an older schema of one KIND, given this run's (\a now), applied before the
 //! comparison.  Additive: an old file keeps loading.  Each kind owns its own (the solid's: \c SolidState's \c MigrateSolidFingerprint).
+//! The order and convention of a Gaussian basis's functions, which a saved D is a matrix over: "pg-cartesian" under either engine
+//! (libcint's Cartesian components are permuted into PG order), "pg-spherical" or "libcint-spherical" (libcint's own spherical order).
+std::string ComponentConvention(bool libcint, bool spherical);
+
 using FingerprintMigration = std::function<StateFingerprint(StateFingerprint saved, const StateFingerprint& now)>;
 
 //! \brief The outcome of comparing a saved fingerprint against this run's: REFUSED on any refuse-class difference, else the

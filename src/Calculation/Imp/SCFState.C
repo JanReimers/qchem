@@ -25,6 +25,11 @@ std::string StateBlock::Label() const {return irrep.sym ? irrep.sym->GetLabel() 
 //---------------------------------------------------------------------------------------------------
 //  THE BASE FINGERPRINT
 //---------------------------------------------------------------------------------------------------
+std::string ComponentConvention(bool libcint, bool spherical)
+{
+    return !spherical ? "pg-cartesian" : libcint ? "libcint-spherical" : "pg-spherical";
+}
+
 void AddStructure(StateFingerprint& fp, const Structure& st)
 {
     std::vector<double> Z, R;
@@ -427,10 +432,16 @@ void ReadMaps(const H5::Group& g, std::map<std::string,std::vector<double>>& num
     for (const std::string& k : g.Children())  num[k]=g.ReadReal(k);
     for (const std::string& k : g.AttrNames()) str[k]=g.AttrString(k);
 }
-//! A state written before the RECORDED class (2026-12-03) filed its record-only entries in a compared class: move them, so an old file
-//! judges as a new one would.  accuracy.eps was WARM (the solid's as gpw.accuracyEps).
+//! A state written before 2026-12-03 filed its record-only entries in a compared class, and named the engine where the component
+//! convention is meant: move them, so an old file judges as a new one would.  accuracy.eps was WARM (the solid's as gpw.accuracyEps).
 void RecordOnlyLegacy(StateFingerprint& fp)
 {
+    if (auto it=fp.refuseStr.find("basis.engine"); it!=fp.refuseStr.end())
+    {
+        const auto ang=fp.refuseStr.find("basis.angular");
+        fp.refuseStr["basis.componentConvention"]=ComponentConvention(it->second=="libcint", ang!=fp.refuseStr.end() && ang->second=="spherical");
+        fp.refuseStr.erase("basis.engine");
+    }
     for (const char* k : {"accuracy.eps", "gpw.accuracyEps"})
         if (auto it=fp.warmNum.find(k); it!=fp.warmNum.end()) { fp.recordNum["accuracy.eps"]=std::move(it->second); fp.warmNum.erase(it); }
     // basis.name and basis.fileChecksum were REFUSE; they are a label wherever the shells are reported (basis.shellL present).
