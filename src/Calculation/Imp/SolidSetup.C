@@ -39,12 +39,12 @@ namespace qchem
 //                 NOT as "smooth".
 //---------------------------------------------------------------------------------------------------
 static qcMesh::XCMeshSharpness GatherSharpness(const Lattice_3D& lat, const BasisSet::Real_BS& mol,
-                                               const Pseudopotential::PseudopotentialSet& pp, bool imposed)
+                                               const Pseudopotential::PseudopotentialSet& pp, bool invariantMesh)
 {
     qcMesh::XCMeshSharpness s;
     s.cellEdge = lat.GetUnitCell().GetMaximumCellEdge();
     s.nAtoms   = int(lat.GetUnitCell().GetNumAtoms());
-    s.imposed  = imposed;   // the RESOLVED value: CP2K_COMPAT can veto it, and the grid cost follows
+    s.invariantMesh=invariantMesh;   // SolidSetup::InvariantXCMesh, from the RESOLVED imposition (CP2K_COMPAT can veto it): the grid cost follows
     // The basis's own answer (V-BS-RASTER): the sharpest function exponent read off its density's resolution, as the ladder reads it --
     // no cast to a Gaussian face, and every block counted (it was the first block that answered).
     {
@@ -799,7 +799,7 @@ std::shared_ptr<SolidSetup> SolidSetup::Decide(const Lattice_3D& lat, std::share
         if (beckeKindOnly) asked=qcMesh::BeckeXCParams();
         const bool gga=Hamiltonian::IsDFT(*opts.model) && Hamiltonian::ConsumesDensityGradient(Hamiltonian::ModelToXC(*opts.model));
         if (gga && !s->planeWave && asked.cellKind==qcMesh::UnitCellKind::Auto) {asked.cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke); s->ggaChoseBecke=true;}   // the default IS the Becke recipe under Auto
-        const qcMesh::XCMeshSharpness sharp=GatherSharpness(lat, *s->mol, *s->pp, s->imposed);
+        const qcMesh::XCMeshSharpness sharp=GatherSharpness(lat, *s->mol, *s->pp, s->InvariantXCMesh());
         s->xcMesh = qcMesh::ResolveXCMesh(asked, sharp, s->policy.BeckeXC());
         ResolveXCRoute(*s, asked, sharp, beckeKindOnly, opts.solid.images==BasisSet::Gaussian::CellImages::HomeCellOnly);   // selector A: an energy run with a pilot tries the uniform route first (policy SolidXCRoute)
         // ...AND SIZED FROM EPS (controller ruling 2026-11-21, pin 31): a pilot to come climbs this mesh as a geometry run's does, so it ENTERS at
@@ -808,7 +808,7 @@ std::shared_ptr<SolidSetup> SolidSetup::Decide(const Lattice_3D& lat, std::share
         if (ggaBeckeSizedByEps && !s->rastersResolved && opts.accuracy.eps>0.0 && s->xcMesh.cellKind==qcMesh::UnitCellKind::Becke)
         {
             s->xcMesh=qcMesh::BeckeEntryRung(s->xcMesh, opts.solid.grid.Target(BasisSet::Gaussian::ClientConsumes::MatrixElements, lat.GetUnitCell().GetNumAtoms()),
-                                             opts.solid.beckeLadder, s->imposed);
+                                             opts.solid.beckeLadder, s->InvariantXCMesh());
             std::cout<<"[XC grid choice] a GGA on the chosen Becke mesh: it enters at nR="<<s->xcMesh.nRadial<<" L="<<s->xcMesh.angularDegree
                      <<" (the calibrated rung for eps "<<opts.accuracy.eps<<" per matrix element); the pilot's climb sizes it from there"<<std::endl;
         }

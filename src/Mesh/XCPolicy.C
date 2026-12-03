@@ -209,9 +209,10 @@ struct XCMeshSharpness
     //! \f$2\alpha_{\max}+\alpha_{pp}\f$, i.e. a sharp PP raises the uniform grid's requirement even under a
     //! soft basis.  Shipped GTH spread: Na q9 15.4, F 10.5, Si 2.6, Na q1 0.64.
     double alphaPP  = 0.0;
-    //! \brief Is the run's space group imposed?  The site-adapted invariant Becke mesh prices ~2x the free
-    //! mesh (measured 1.97x at degree 29), so it must enter the Becke side of the comparison.
-    bool   imposed  = false;
+    //! \brief Is the Becke mesh the site-adapted INVARIANT one?  An imposed run builds it, and so does a FREE run with symmetric numerics
+    //! (\c xcMeshSymmetric): the client is the mesh, not the imposition (lane S 2026-12-02; it was \c imposed, and a free run priced the plain
+    //! mesh it never built).  It prices ~2x the plain mesh (measured 1.97x at degree 29), so it must enter the Becke side of the comparison.
+    bool   invariantMesh = false;
 
     bool Known() const {return cellEdge>0.0 && nAtoms>0 && alphaMax>0.0;}
 };
@@ -234,7 +235,7 @@ long UniformMeshCost(const XCMeshSharpness&, double cutoffFactor=2.0);
 //!
 //! An OVER-estimate by design: the builder drops ~30% of points in the diffuse tails, and over-stating the
 //! cost of the safe grid biases the selector toward it, which is the direction we want to err in.  Doubled
-//! for an imposed run (the site-adapted invariant mesh).
+//! for the site-adapted invariant mesh (\c XCMeshSharpness::invariantMesh: an imposed run, or a free one with symmetric numerics).
 long BeckeMeshCost(const MeshParams&, const XCMeshSharpness&);
 
 //! \brief Directions a scheme delivers at a requested degree: \f$(L+1)^2/2\f$ for GaussLegendre, the
@@ -456,7 +457,7 @@ long BeckeMeshCost(const MeshParams& mp, const XCMeshSharpness& s)
 {
     assert(s.nAtoms>0 && "BeckeMeshCost: a Becke mesh is one atom-centred grid per atom");
     const long dirs=AngularDirections(mp.angular, mp.angularDegree);
-    return long(s.nAtoms)*mp.nRadial*dirs*(s.imposed ? 2 : 1);
+    return long(s.nAtoms)*mp.nRadial*dirs*(s.invariantMesh ? 2 : 1);
 }
 
 // The one place the choice is made and narrated.  Both branches print, because the standing pin is that a run
@@ -524,7 +525,7 @@ MeshParams ResolveXCMesh(const MeshParams& mp, const XCMeshSharpness& s)
         // ALWAYS announce the comparison: this line is the calibration instrument (see the interface warning).
         std::cout<<"[XC grid choice] Auto: uniform "<<cUnif<<" pts (eCut="<<eReq<<" Ha) vs Becke "<<cBecke
                  <<" pts  [alpha_max="<<s.alphaMax<<", alpha_pp="<<s.alphaPP
-                 <<(s.imposed?", imposed":", free")<<"]  => selector would pick "
+                 <<(s.invariantMesh?", invariant mesh":", plain mesh")<<"]  => selector would pick "
                  <<(uniformWins?"UNIFORM":"BECKE")<<std::endl;
         // ARMED 2026-08-08 (V2.4).  Opt-OUT now, not opt-in: the two systems the selector routes to uniform
         // were measured by converged-run A/B (GPW_SCF.DISABLED_GridRouteAB_*) and uniform at its own cutoff

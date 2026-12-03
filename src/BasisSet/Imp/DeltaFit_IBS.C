@@ -274,7 +274,11 @@ template <class T> template <class U> auto DeltaFit_IBS<T>::Table(const Instance
             return B;
         };
         if (P.rows()!=0) R.dense=std::make_shared<const mat_t<U>>(std::move(P));                 // the factory's own values: never shared
-        else if (const auto key=StoreKey(orb)) R.dense=itsStore->template Dense<U>(*key, orb.GetNumFunctions(), build);   // the run's store
+        else if (const auto key=StoreKey(orb))                                                     // the run's store
+        {
+            FillAcrossK(*key, false);   // every k-block over this source at once, when it is on a roster (else the build below, per k)
+            R.dense=itsStore->template Dense<U>(*key, orb.GetNumFunctions(), build);
+        }
         else R.dense=std::make_shared<const mat_t<U>>(build());
         return R;
     });
@@ -341,6 +345,29 @@ template <class T> PhiRealization DeltaFit_IBS<T>::ChoosePhiRealization(const st
     itsRealization=r;
     if (r==PhiRealization::Images)
         for (const auto* src : sources) Images(*src);     // built now, at setup (the run's console reads in run order)
+    // THE CHUNK-PHASED FILL's roster (dense route, with the run's store): every block over one image source, with its phases.  The phases
+    // read only the source's enumerated cell offsets, which do not depend on the points, so a one-point record supplies them.
+    itsRosters.clear();
+    if (r==PhiRealization::Dense && itsStore && itsImageSourceOf && pts.size()>0)
+    {
+        auto list=[&](const auto& b)
+        {
+            const BlochImageSource* src=itsImageSourceOf(b);
+            if (!src || !src->CanMakePointImages()) return;
+            const auto key=StoreKey(b);
+            if (!key) return;
+            KRoster& ro=itsRosters[key->source];
+            if (!ro.src)
+            {
+                ro.src=src;
+                ro.offsets=src->MakePointImages(rvec3vec_t{pts[0]}).Offsets();
+            }
+            PointImages probe(b.GetNumFunctions(), ro.offsets);
+            ro.blocks.push_back(KSibling{*key, b.GetNumFunctions(), src->ImagePhases(probe)});
+        };
+        for (const auto* b : cblocks) list(*b);
+        for (const auto* b : rblocks) list(*b);
+    }
     return r;
 }
 
@@ -855,6 +882,80 @@ template <class T> auto DeltaFit_IBS<T>::GradImages(const BlochImageSource& src)
     return itsGradImages.GetOrFill(src.ImageSource(), build);
 }
 
+// THE CHUNK-PHASED DENSE FILL (lane S 2026-12-02; OpenWork "the dense Φ / ∇Φ build re-enumerates every lattice image once per k").  The
+// per-k build (MakePhiAt / MakeGradPhiAt -> BlochPointValues / BlochPointGradients) enumerates a chunk's k-INDEPENDENT lattice images and
+// phases them at ONE k, so a run with nk blocks enumerated every image nk times (Li bcc k444: 64; the gdb stacks sat in MakePointImages).
+// Here each point chunk's images are enumerated ONCE and phased into every listed block's rows.  BIT-IDENTICAL to the per-k build: that
+// build IS PointImages::Bloch of the same chunk at that block's phases (Orbital_IBS::BlochPointValues), and a row depends only on its own
+// point, so neither the chunking nor the thread count can move a bit.  A real TRIM block takes the real part, exactly as Rows does (its
+// phases are ±1).  Transient: one chunk's images per thread, never the whole record (Li k666's would be ~20 GB).
+template <class T> void DeltaFit_IBS<T>::FillAcrossK(const PhiTableStore::Key& key, bool gradient) const
+{
+    const auto it=itsRosters.find(key.source);
+    if (it==itsRosters.end() || !itsStore) return;
+    const KRoster& ro=it->second;
+    if (std::none_of(ro.blocks.begin(), ro.blocks.end(), [&](const KSibling& b){return b.key==key;})) return;
+    itsStore->FillAcrossK(key.source, gradient, [&]{ChunkPhasedFill(ro, gradient);});
+}
+
+template <class T> void DeltaFit_IBS<T>::ChunkPhasedFill(const KRoster& ro, bool gradient) const
+{
+    qchem::report::Timed timed(gradient ? "setup: XC-mesh grad-Phi tables" : "setup: XC-mesh Phi tables");
+    const rvec3vec_t& R=itsQuad.GetMesh()->Points();
+    const size_t npts=R.size(), nd= gradient ? 3 : 1, nb=ro.blocks.size();
+    std::vector<std::array<mat_t<dcmplx>,3>> C(nb);
+    std::vector<std::array<mat_t<double>,3>> Rr(nb);
+    for (size_t s=0; s<nb; s++)
+        for (size_t a=0; a<nd; a++)
+            if (ro.blocks[s].key.real) Rr[s][a]=mat_t<double>(npts, ro.blocks[s].cols);
+            else                       C [s][a]=mat_t<dcmplx>(npts, ro.blocks[s].cols);
+    const size_t nchunk=std::max<size_t>(1, npts/256), nblk=(npts+nchunk-1)/nchunk;   // MakePhiAt's chunks
+    ForEachIndex(nblk, [&](size_t b)
+    {
+        const size_t lo=b*nchunk, hi=std::min(npts, lo+nchunk);
+        if (lo>=hi) return;
+        rvec3vec_t sub(hi-lo);
+        for (size_t g=lo; g<hi; g++) sub[g-lo]=R[g];
+        std::array<PointImages,3> im;
+        if (gradient) im=ro.src->MakePointGradientImages(sub);
+        else          im[0]=ro.src->MakePointImages(sub);
+        for (size_t a=0; a<nd; a++)
+            if (im[a].Offsets()!=ro.offsets)
+                throw std::logic_error("DeltaFit_IBS: a chunk's image record enumerates other cell offsets than the roster's phases were made for");
+        for (size_t s=0; s<nb; s++)
+        {
+            const KSibling& k=ro.blocks[s];
+            for (size_t a=0; a<nd; a++)
+            {
+                if (im[a].NumFunctions()!=k.cols)
+                    throw std::logic_error("DeltaFit_IBS: block '"+k.key.block+"' has "+std::to_string(k.cols)+" functions, its image source "
+                                           +std::to_string(im[a].NumFunctions()));
+                const mat_t<dcmplx> B=im[a].Bloch(k.phases, 0, hi-lo);
+                if (k.key.real) for (size_t g=lo; g<hi; g++) for (size_t i=0; i<k.cols; i++) Rr[s][a](g,i)=std::real(B(g-lo,i));
+                else            for (size_t g=lo; g<hi; g++) for (size_t i=0; i<k.cols; i++) C [s][a](g,i)=B(g-lo,i);
+            }
+        }
+    });
+    for (size_t s=0; s<nb; s++)
+    {
+        const KSibling& k=ro.blocks[s];
+        const double bytes=double(nd)*double(npts)*double(k.cols)*(k.key.real ? sizeof(double) : sizeof(dcmplx));
+        if (gradient)
+        {
+            report::Accumulate("cache", "deltaGradPhiBytes", bytes);
+            if (k.key.real) itsStore->DepositGrad<double>(k.key, std::move(Rr[s]));
+            else            itsStore->DepositGrad<dcmplx>(k.key, std::move(C[s]));
+        }
+        else
+        {
+            report::Accumulate("cache", "deltaPhiBytes", bytes);
+            report::Accumulate("cache", "deltaPhiEntries", 1.0);
+            if (k.key.real) {ReportPhiSparsity(Rr[s][0], *itsQuad.GetMesh()); itsStore->Deposit<double>(k.key, std::move(Rr[s][0]));}
+            else            {ReportPhiSparsity(C [s][0], *itsQuad.GetMesh()); itsStore->Deposit<dcmplx>(k.key, std::move(C [s][0]));}
+        }
+    }
+}
+
 // ONE OF TWO REALIZATIONS, the one the block's Φ takes (Table's own test): the shared records on the images route, else the dense tables.
 template <class T> template <class U> auto DeltaFit_IBS<T>::GradTable(const Orbital_1E_IBS<U>& orb) const -> const GradPhiRows<U>&
 {
@@ -880,7 +981,11 @@ template <class T> template <class U> auto DeltaFit_IBS<T>::GradTable(const Orbi
             report::Accumulate("cache", "deltaGradPhiBytes", 3.0*double(D[0].rows())*double(D[0].columns())*sizeof(U));
             return D;
         };
-        if (const auto key=StoreKey(orb)) G.dense=itsStore->template Grad<U>(*key, orb.GetNumFunctions(), build);   // the run's store
+        if (const auto key=StoreKey(orb))                                                         // the run's store
+        {
+            FillAcrossK(*key, true);    // as Table: every k-block over this source at once, when it is on a roster
+            G.dense=itsStore->template Grad<U>(*key, orb.GetNumFunctions(), build);
+        }
         else                              G.dense=std::make_shared<const GradRows<U>>(build());
         return G;
     });
