@@ -2,7 +2,6 @@
 
 
 #include "gtest/gtest.h"
-#include "nlohmann/json.hpp"
 #include <iostream>
 #include <iomanip>
 
@@ -56,10 +55,8 @@ public:
     , gbs(0)
     , cl(new Atom(Z,0.0,Vector3D(0,0,0)))
     {
-        nlohmann::json js = {{"type",BasisSet::Radial::Type::Slater_RKB}, {"N", 3}, {"emin", 0.1}, {"emax", 10.0} };
-        sbs=BasisSet::Radial::Factory(js,2);
-        js = {{"type",BasisSet::Radial::Type::Gaussian_RKB}, {"N", 3}, {"emin", 0.1}, {"emax", 10.0} };
-        gbs=BasisSet::Radial::Factory(js,2);
+        sbs=BasisSet::Radial::Factory({.type=BasisSet::Radial::Type::Slater_RKB,   .evenTempered=BasisSet::Radial::EvenTempered{3, 0.1, 10.0}},2);
+        gbs=BasisSet::Radial::Factory({.type=BasisSet::Radial::Type::Gaussian_RKB, .evenTempered=BasisSet::Radial::EvenTempered{3, 0.1, 10.0}},2);
         itsMesh=AtomMesh(*cl,200,3,2.0, 0);
     }
     

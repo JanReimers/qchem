@@ -78,22 +78,22 @@ static qchem::report::json AtomRecipeKeys(const RunOptions& o, int ne)
 static BasisSet::Real_BS* BuildBasis(const RunOptions& opts, int Z, const ElectronConfiguration& ec)
 {
     // Explicit pool: build from the EC (which fixes the angular irreps), NOT the nuclear Z -- the
-    // Factory(json,Z) overload treats Z as an electron count, so for an ion that would over-populate the
+    // Factory(Spec,Z) overload treats Z as an electron count, so for an ion that would over-populate the
     // angular irreps (e.g. a 1-electron hydrogenic ion would gain p/d shells).
     // Independent per-l exponent lists -- highest precedence (the generator's per-l validation path).
     if (!opts.atom.exponentsByL.empty())
     {
-        nlohmann::json shells=nlohmann::json::array();
-        for (const auto& [l,es] : opts.atom.exponentsByL) shells.push_back({{"l",l},{"exponents",es}});
-        return BasisSet::Radial::Factory(nlohmann::json{{"type", opts.atom.type}, {"shells", shells}}, ec);
+        std::map<int,std::vector<double>> byL;
+        for (const auto& [l,es] : opts.atom.exponentsByL) byL[l]=es;   // a repeated l: the LAST list wins, as the json route's did
+        return BasisSet::Radial::Factory({.type=opts.atom.type, .exponentsByL=byL}, ec);
     }
     // Explicit single exponent list ("bring your own exponents") -- applied to every occupied l (with ltrim).
     if (!opts.atom.exponents.empty())
-        return BasisSet::Radial::Factory(nlohmann::json{{"type", opts.atom.type},
-                                                      {"exponents", opts.atom.exponents}, {"ltrim", opts.atom.ltrim}}, ec);
+        return BasisSet::Radial::Factory({.type=opts.atom.type,
+                                          .exponents=BasisSet::Radial::ExponentList{opts.atom.exponents, opts.atom.ltrim}}, ec);
     if (opts.atom.N > 0)
-        return BasisSet::Radial::Factory(nlohmann::json{{"type", opts.atom.type}, {"N", opts.atom.N},
-                                                      {"emin", opts.atom.emin}, {"emax", opts.atom.emax}}, ec);
+        return BasisSet::Radial::Factory({.type=opts.atom.type,
+                                          .evenTempered=BasisSet::Radial::EvenTempered{size_t(opts.atom.N), opts.atom.emin, opts.atom.emax}}, ec);
     return BasisSet::Radial::Factory(opts.atom.basisPool, opts.atom.type, Z, ec);
 }
 
