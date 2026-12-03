@@ -54,6 +54,7 @@ void ExpectNamesExactlyTheFilled(const report::json& row, const RunOptions& aske
     EXPECT_EQ(named("xcMesh"), !asked.xcMesh && got.xcMesh.has_value());
     EXPECT_EQ(named("ortho"),  !asked.ortho  && got.ortho.has_value());
     EXPECT_EQ(named("pp"),     !asked.pp     && got.pp.has_value());
+    EXPECT_EQ(named("seed"),   asked.seed==ChargeDensity::SeedStrategy::Default && got.seed!=asked.seed);
     if (named("model")) EXPECT_EQ(d.at("model").value("value",""), Hamiltonian::Name(*got.model));
 }
 } // namespace
@@ -66,12 +67,14 @@ TEST(KindDefaultsPolicy, EachKindNamesEveryDefaultItFills)
         ExpectNamesExactlyTheFilled(row, asked, got);
         EXPECT_EQ(*got.model, kAtomDefaultModel);
         EXPECT_EQ(*got.ortho, kAtomDefaultOrtho);
+        EXPECT_EQ(got.seed, kAtomDefaultSeed);
     }
     {
         auto [row, got]=Fill(MoleculeOptions, asked);
         ExpectNamesExactlyTheFilled(row, asked, got);
         EXPECT_EQ(*got.model, kMoleculeDefaultModel);
         EXPECT_EQ(row.at("detail").at("pp").value("value",""), "all-electron");
+        EXPECT_EQ(got.seed, ChargeDensity::SeedStrategy::Default) << "the molecule's seed is the structure-neutral Auto rule, resolved by its setup";
     }
     {
         auto [row, got]=Fill(SolidOptions, asked);

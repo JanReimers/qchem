@@ -54,6 +54,12 @@ RunOptions AtomOptions(const RunOptions& asked)
     }
     policy::ReportKindDefaults("atom", filled);
     return o;
+    if (o.seed==ChargeDensity::SeedStrategy::Default)
+    {
+        o.seed=kAtomDefaultSeed;
+        filled.push_back({"seed", "CoreGuess", "the radial atom seeds from the core-Hamiltonian guess; the molecule's and solid's Auto rule "
+                                               "(AutoSeed: the SAD superposition) reads a structure the atom's options do not see"});
+    }
 }
 
 Outcome<std::shared_ptr<const AtomSetup>, SetupRefusal> AtomSetup::Admit(const Structure& atom, const RunOptions& opts, const AcceleratorOptions& acc)
@@ -89,10 +95,9 @@ std::shared_ptr<const AtomSetup> AtomSetup::Resolve(const Structure& atom, const
     if (o.xcMesh->angular==qcMesh::AngularKind::Lebedev && o.xcMesh->angularDegree==0) o.xcMesh->angular=qcMesh::AngularKind::None;
     if (o.xcMesh->angular==qcMesh::AngularKind::None) o.xcMesh->angularDegree=0;   // not read by the rule: one value, one mesh ID
     s->xcMesh=*o.xcMesh;
-    // The seed: an atom seeds from the core guess unless told otherwise (it never uses the molecular SAD superposition), and a stated
-    // SAD reads the run's own atom: the GTH pseudo-atom at its Zion (the valence library), else all-electron.
-    using ChargeDensity::SeedStrategy;
-    if (o.seed==SeedStrategy::Default) o.seed=SeedStrategy::CoreGuess;
+    // The seed: filled by AtomOptions (kAtomDefaultSeed, the core guess) unless stated, and a stated SAD reads the run's own atom: the GTH
+    // pseudo-atom at its Zion (the valence library), else all-electron.
+    if (o.seed==ChargeDensity::SeedStrategy::Default) throw std::logic_error("AtomSetup: AtomOptions left the seed unfilled");
     RefuseMatrixFreeSeedUnderDirac(*o.model, o.seed);   // policy DiracSeed: a stated SAD under DHF has no matrix-free bootstrap
     if (o.atom.pseudopotential) s->seedKey=ChargeDensity::SeedKey("LDA", {{s->Z, s->PseudoValence()}});
 
