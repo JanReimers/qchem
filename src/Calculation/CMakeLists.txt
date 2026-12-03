@@ -3,7 +3,7 @@
 # aggregate library (it leans on the basis/Hamiltonian/accelerator/iterator pieces already linked
 # there).  The Imp #includes nlohmann/json for the two json factories, so the json include lands here.
 target_sources(qchem PRIVATE Imp/MoleculeCalculation.C Imp/Calculation.C
-    Imp/AtomCalculation.C Imp/SolidCalculation.C Imp/SolidSetup.C Imp/MoleculeSetup.C Imp/AtomSetup.C Imp/ValenceBasisGen.C Imp/Materials.C Imp/SolidState.C Imp/SCFState.C Imp/StateView.C Imp/Deck.C Imp/PseudoAtomOrbital.C Imp/AuditFootprint.C Imp/SetupDecisions.C Imp/BasisMenu.C Imp/RasterPilotXC.C Imp/XCRoutePolicy.C Imp/PPBasisCorePolicy.C Imp/BasisKindPolicy.C Imp/KindDefaultsPolicy.C Imp/DispersionPolicy.C Imp/GDMEnergyFloorPolicy.C Imp/BasisUsageHistory.C Imp/GeometryOptimizer.C)
+    Imp/AtomCalculation.C Imp/SolidCalculation.C Imp/SolidSetup.C Imp/MoleculeSetup.C Imp/AtomSetup.C Imp/ValenceBasisGen.C Imp/Materials.C Imp/SolidState.C Imp/SCFState.C Imp/StateView.C Imp/Deck.C Imp/PseudoAtomOrbital.C Imp/AuditFootprint.C Imp/SetupDecisions.C Imp/BasisMenu.C Imp/RasterPilotXC.C Imp/XCRoutePolicy.C Imp/PPBasisCorePolicy.C Imp/BasisKindPolicy.C Imp/KindDefaultsPolicy.C Imp/DispersionPolicy.C Imp/GDMEnergyFloorPolicy.C Imp/BasisUsageHistory.C Imp/GeometryOptimizer.C Imp/WyckoffMap.C)
 # qchem.Materials reads the `pp` (pseudopotential set name) field of src/Structure/Data/materials.json at run time; the set is qchem.Pseudopotential.Set's.
 # The structure fields are qcStructure's (qchem.StructureData).
 target_compile_definitions(qchem PRIVATE ${StructureDataPath})
