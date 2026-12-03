@@ -1057,13 +1057,16 @@ TEST(GPW_Na2Box, Γ_Pol_Null_Linear_SpinSeed_Converges_Panel)
     ASSERT_EQ(red.Hits().size(), 1u) << "known: the polarized SCF ends at its cap (" << Why(r) << ")";
     const qchem::SCFCapHit& h=red.Hits()[0];
     EXPECT_EQ(h.nMaxIter, 38u)                     << "known: the cap, 38 (1.25x the twin's 30)";
-    // ONE-SIDED, NOT BANDS (controller 2026-12-03, after the MnOBox cross-CPU failure): both are read at the cap of a period-2 cycle, so
-    // both are TRAJECTORY readings (where in the cycle the cap lands), not properties of a state -- janr2 reads drho/N 2.44e-3 and
-    // E - E_twin 3.03e-6 at 1 and 4 threads alike, but another CPU may stop elsewhere in the cycle.  The claims: the density is still
-    // moving, far above its gate 1e-6; and the energy is ABOVE the twin's (variational: an unconverged density on one grid cannot beat the
-    // converged twin).  Floors, never bands widened to cover CPUs.
+    // FLOORS, NOT BANDS (controller 2026-12-03, after the MnOBox cross-CPU failure): both are read at the cap of a period-2 cycle, so both
+    // are TRAJECTORY readings (where in the cycle the cap lands), not properties of a state -- janr2 reads drho/N 2.44e-3 and E - E_twin
+    // 3.03e-6 at 1 and 4 threads alike, but another CPU may stop elsewhere in the cycle.  The claims: the density is still moving, far above
+    // its gate 1e-6; and the run did NOT reach the twin's energy.  The energy floor is on |E - E_twin|, not on its SIGN: the cap records
+    // E_KS[D_out] (the Fock eigenvectors' density), but the polarized run minimizes over a LARGER space than the restricted twin (it may
+    // break the spin symmetry and go below it), so "above the twin" is not a theorem here.  The floor 1e-8 Ha is far above the twin's own
+    // convergence error (drho/N 1e-6 -> ~1e-12 Ha, second order) and roundoff, and far below the measured 3e-6.  Never a band widened to
+    // cover CPUs.
     EXPECT_GT(h.dRhoPerElectron, 100*1e-6)          << "known: drho/N parked far above its gate 1e-6 (the staggered moment flips)";
-    EXPECT_GT(h.energy-Eunpol, 0.0)                 << "known: the cycling density sits above the twin's energy";
+    EXPECT_GT(std::fabs(h.energy-Eunpol), 1e-8)     << "known: the cycling run never reaches the twin's energy";
     std::cout << "[known red] GPW_Na2Box.Γ_Pol_Null_Linear_SpinSeed_Converges_Panel: cap " << h.nMaxIter << ", drho/N " << h.dRhoPerElectron
               << ", E - E_twin " << h.energy-Eunpol << std::endl;
 }
