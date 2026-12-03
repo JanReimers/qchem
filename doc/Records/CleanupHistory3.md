@@ -997,3 +997,27 @@ threaded down through `GPWParams` and `tGPW_IBS`: a density-dependent strategy c
 The original row (verbatim):
 
 | [G3] **V-SCREENER-ON-BASIS** (lane B 2026-11-24; not fixed) | The D-aware screener choice lives on `GPW_IBS` / `GPW_Evaluator`: a density-dependent strategy on a basis/evaluator | Move the choice to the setup (a concrete screener injected at construction, the DensityMaker pattern); the basis keeps only its own integral tolerance (face 2) · laneB-READY-runpolicy.md |
+
+## V-SYMOPS-ON-BASIS ✅ (2026-12-03, lane B, branch lane-b-symops)
+
+**The defect:** the T3 route-(b) stream fold was RUN STATE ARMED ONTO THE SHARED MOLECULAR BASIS.  The lattice factory `const_cast` the
+shared basis and cross-cast it to `StreamFoldable` to call `SetStreamSymmetryOps`; the MnD evaluator stored the fold as
+`mutable std::unique_ptr<StreamFold>` and every later collocation read it implicitly; `StreamFoldOrder()` fed the GPW `IDFragment`.  Face 3
+(symmetry exchange) was checked first: the ops are not the basis's symmetry, they are one block's imposition.  The hidden state had
+already caused one wrong-cache bug (an A/B gate's second arm replayed the first arm's closures until the fold order entered the key).
+
+**The fix** (the screener pattern):
+- `StreamFold` (the (pair, offset) orbit record) moved onto the `LatticeSum1E` face; `StreamFoldable::MakeStreamFold(ops, cell, k)` is a
+  PURE const builder returning `shared_ptr<const StreamFold>`.  `SetStreamSymmetryOps` / `StreamFoldOrder` are gone.  The declaration
+  says why the client holds the fold (it is the block's, not the shared basis's; building is the cost; the holder's identity keys it).
+- `CollocateDensity` / `CollocateDensityFolded` / `IntegratePotential` take `const StreamFold* fold` (null = free; static sweeps ignore it).
+- The factory builds the fold for an imposed Γ-only run (the same `[stream fold]` line, the same place) and hands it to the Γ block;
+  `GPW_Evaluator` holds it, captures it in its closures, passes it per call, keys `IDFragment` on it.  No `const_cast`.
+- Kept: the `[fold]` announce as a once-per-basis diagnostic flag (console order unchanged).
+- Gates: `StreamFoldGate` passes the fold explicitly and asserts the build is PURE (a free collocation after it is bit-identical to the
+  one before); short 2072/2072, 0 movers of 2048; RelChecked 0 warnings; the four `StreamFoldReducedMatchesFull` gates and both
+  folded-vs-unfolded SCF twins pass.  Panel/periodic: the controller's cloud box against main 3ee7051ae.
+
+The original row (verbatim):
+
+| [G3] **V-SYMOPS-ON-BASIS** (lane B 2026-11-24, RunPolicy review; not fixed) | `SetStreamSymmetryOps` sits on the molecular basis: run state set onto a basis, outside its three faces (values at r, integral tables, symmetry exchange; user 2026-11-23) | Find whose choice the ops are (the setup / the mesh maker) and hand them to that object at construction; check against face 3 first, it may be legitimate symmetry exchange · lane B note laneB-READY-runpolicy.md |
