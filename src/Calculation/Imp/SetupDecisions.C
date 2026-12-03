@@ -99,13 +99,38 @@ SCFAccelerators::AcceleratorParams SolidAcceleratorDefaults()
     return p;
 }
 
-nlohmann::json ToAcceleratorJson(const SCFAccelerators::AcceleratorParams& p)
+void ApplyAcceleratorKnobs(AcceleratorOptions& a, const nlohmann::json& knobs)
 {
-    // \a p is a kind's resolved chain (every knob stated): .value() throws on a broken invariant, never reads an empty knob.
-    return {{"NProj",p.diis.value().Nproj},{"EngageBelowFD",p.diis->EngageBelowFD},{"SVTol",p.diis->SVTol},{"SVTolRel",p.diis->SVTolRel},
-            {"Trust",p.ladderGdm.value().Trust},
-            {"ethresh",p.ladderEThresh.value()},{"stall",p.ladderStall.value()},{"floor",p.ladderFloor.value()},{"switchat",p.ladderSwitchAt.value()},
-            {"signal",p.ladderSignal.value()==SCFAccelerators::ScheduleSignal::EnergyChange ? "EnergyChange" : "Error"}};
+    if (!knobs.is_object()) return;
+    for (auto it=knobs.begin(); it!=knobs.end(); ++it)
+    {
+        const std::string& k=it.key();
+        const nlohmann::json& v=it.value();
+        if      (k=="type")          continue;                                           // the setup's own (the accelerator's name)
+        else if (k=="NProj")         a.diis.nProj        =v.get<size_t>();
+        else if (k=="EngageBelowFD") a.diis.engageBelowFD=v.get<double>();               // standalone GDM follows through the shared gate
+        else if (k=="SVTol")         a.diis.svTol        =v.get<double>();
+        else if (k=="SVTolRel")      a.diis.svTolRel     =v.get<double>();
+        else if (k=="Trust")       { a.gdm.trust=v.get<double>(); a.ladder.gdm.trust=v.get<double>(); }   // both, as the door's one "Trust"
+        else if (k=="ethresh")       a.ladder.eThresh    =v.get<double>();
+        else if (k=="stall")         a.ladder.stall      =v.get<int>();
+        else if (k=="floor")         a.ladder.floor      =v.get<double>();
+        else if (k=="switchat")      a.ladder.switchAt   =v.get<double>();
+        else if (k=="signal")
+        {
+            const std::string sg=v.get<std::string>();
+            if      (sg=="EnergyChange") a.ladder.signal=SCFAccelerators::ScheduleSignal::EnergyChange;
+            else if (sg=="Error")        a.ladder.signal=SCFAccelerators::ScheduleSignal::Error;
+            else policy::Refuse("AcceleratorKnob", "atom.accelerator signal \""+sg+"\"", "the Ladder's tail signal is Error or EnergyChange");
+        }
+        else if (k=="EMax")
+            policy::Refuse("AcceleratorKnob", "atom.accelerator key \"EMax\"",
+                           "retired (user ruling 2026-11-17): it was never an energy maximum but the [F,D] gate -- spell it \"EngageBelowFD\"");
+        else
+            policy::Refuse("AcceleratorKnob", "atom.accelerator key \""+k+"\"",
+                           "not a knob of the atom's accelerator: NProj, EngageBelowFD, SVTol, SVTolRel, Trust, ethresh, stall, floor, switchat, signal "
+                           "(and type)");
+    }
 }
 
 RunSeed ResolveRunSeed(ChargeDensity::SeedStrategy stated, const Structure& st, const Pseudopotential::PseudopotentialSet* pp,

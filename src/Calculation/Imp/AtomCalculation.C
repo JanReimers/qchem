@@ -144,19 +144,17 @@ std::string AtomCalculation::AcceleratorTag() const
 void AtomCalculation::BuildGraph()
 {
     namespace H = qchem::Hamiltonian;
-    // The accelerator the setup resolved (its type by name, its knobs over the molecular defaults at the atom's Z-scaled engage gate);
-    // the json escape hatch (opts.atom.accelerator) merges over those knobs -- the accelerator-tuning surface the scfrun driver needs.
-    nlohmann::json jsacc = ToAcceleratorJson(itsSetup->accParams);   // every knob; the escape hatch below merges over it
-    if (itsSetup->opts.atom.accelerator.is_object() && !itsSetup->opts.atom.accelerator.empty())
-        for (auto& [k,v] : itsSetup->opts.atom.accelerator.items()) jsacc[k]=v;
-    if (itsStartOnGDM) { jsacc["startOnGDM"]=true; itsStartOnGDM=false; }   // the restored stage only (PrepareRestart)
+    // The accelerator the setup resolved (its type by name, its knobs over the molecular defaults at the atom's Z-scaled engage gate, the
+    // escape hatch's knob keys already merged in by the setup): the TYPED door, as the molecule's and the solid's (V-JSON-AT-THE-EDGE).
+    qchem::SCFAccelerators::AcceleratorParams params = itsSetup->accParams;
+    if (itsStartOnGDM) { params.ladderStartOnGDM=true; itsStartOnGDM=false; }   // the restored stage only (PrepareRestart)
     using AType = qchem::SCFAccelerators::Type;
-    if (itsSetup->directMin) jsacc["EngageBelowFD"]=1e10;   // GDM always steps; the direct-min loop seeds via diagonalize
+    if (itsSetup->directMin) { params.diis->EngageBelowFD=1e10; params.gdm->EngageBelowFD=1e10; }   // GDM always steps; the direct-min loop seeds via diagonalize
     const AType atype = itsSetup->accelerator;
     // The facade sets the context, the accelerator files what it was built with (THE RUN REPORT): one `accelerators` row per
     // accelerator built in this run (a solid rebuilds one per stage), its Ladder rungs one level further in.
     qchem::SCFAccelerators::SCFAccelerator* accel=nullptr;
-    { qchem::report::Row built("accelerators"); accel = qchem::SCFAccelerators::Factory(atype, jsacc); }
+    { qchem::report::Row built("accelerators"); accel = qchem::SCFAccelerators::Factory(atype, params); }
     const auto seed = itsSetup->opts.seed;   // resolved by the setup: the core guess unless stated
     // RELATIVISTIC (Dirac) bases are even-tempered / kinetic-balanced: their overlap is near-singular BY
     // CONSTRUCTION, and canonical-ortho mode-dropping breaks kinetic balance -> variational collapse.  So a
