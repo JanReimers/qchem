@@ -58,11 +58,9 @@ static BasisSet::Real_BS* BuildBasis(const RunOptions& opts, bool imposed, const
         throw std::runtime_error("qchem::MoleculeCalculation: {.symmetry=true} with angular=Spherical requires "
                                  "engine=MnD (libcint-spherical SALC is not yet supported)");
 
-    const char* engine  = (opts.molecule.engine  == Engine::LibCint) ? "libcint" : "mnd";
-    const char* angular = spherical ? "spherical" : "cartesian";
-    BasisSet::Real_BS* raw = opts.molecule.basisFile.empty()
-        ? BasisSet::Gaussian::Factory(nlohmann::json{{"basis", opts.molecule.basis}, {"engine", engine}, {"angular", angular}}, st.get())
-        : BasisSet::Gaussian::FactoryFromFile(opts.molecule.basisFile, st.get(),                               // a stated file (RunOptions::basisFile)
+    // A NAMED basis is its file stem's file (any .bsd in the data directory); a stated file (RunOptions::basisFile) is read as given.
+    const std::string file = opts.molecule.basisFile.empty() ? BasisSet::Gaussian::BasisFileOfName(opts.molecule.basis) : opts.molecule.basisFile;
+    BasisSet::Real_BS* raw = BasisSet::Gaussian::FactoryFromFile(file, st.get(),
               opts.molecule.engine==Engine::LibCint ? BasisSet::Gaussian::Engine::LibCint : BasisSet::Gaussian::Engine::MnD,
               spherical ? BasisSet::Gaussian::Angular::Spherical : BasisSet::Gaussian::Angular::Cartesian);
     if (!imposed) return raw;

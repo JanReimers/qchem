@@ -27,7 +27,6 @@
 #include <fstream>
 #include <sstream>
 #include <string>
-#include <nlohmann/json.hpp>
 #include "forward.H"
 import qchem.Hamiltonian.Factory;
 import qchem.BasisSet.Gaussian.Point.Factory;
@@ -184,8 +183,7 @@ template <class Fill> std::vector<GroundBlock<double>> Blocks(const BasisSet::Re
 void AnalyticHF_EqualsFD(SpinGroup g)
 {
     auto st=Water();
-    std::unique_ptr<BasisSet::Real_BS> bs(BasisSet::Gaussian::Factory(
-        nlohmann::json{{"basis","dzvp"},{"engine","mnd"},{"angular","cartesian"}}, st.get()));
+    std::unique_ptr<BasisSet::Real_BS> bs(BasisSet::Gaussian::Factory(BasisSet::Gaussian::BasisSetData::DZVP, st.get()));
     std::unique_ptr<Hamiltonian::rHamiltonian> H(Hamiltonian::Factory(Hamiltonian::Model::HF, g, st));
     std::mt19937 rng(20260928);
     auto D0=Blocks(*bs, g, [&](size_t n){return RandomSymmetric(n, rng, 0.3);});
@@ -224,8 +222,7 @@ TEST(ResponseKernel, HF_AnalyticEqualsFiniteDifference_Pol)   {AnalyticHF_Equals
 TEST(ResponseKernel, MissingCapabilityThrowsAtConstruction)
 {
     auto st=Water();
-    std::unique_ptr<BasisSet::Real_BS> bs(BasisSet::Gaussian::Factory(
-        nlohmann::json{{"basis","dzvp"},{"engine","mnd"},{"angular","cartesian"}}, st.get()));
+    std::unique_ptr<BasisSet::Real_BS> bs(BasisSet::Gaussian::Factory(BasisSet::Gaussian::BasisSetData::DZVP, st.get()));
     Hamiltonian::CoulombFitSlot<double> coulombFit;   // the run's Coulomb-fit slot, beside its basis (S2b)
     std::unique_ptr<Hamiltonian::rHamiltonian> H(Hamiltonian::Factory(Hamiltonian::Model::LDA, SpinGroup::UnPolarized, st,
         qcMesh::MeshParams{.radial=qcMesh::RadialKind::MHL, .nRadial=30, .mhl_m=3, .mhl_alpha=2.0,
