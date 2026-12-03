@@ -292,24 +292,37 @@ static void GdmFromJson(const json& j, SCFAccelerators::GDMParams& g, const std:
     Fields f(j,path); f.Get("engageBelowFD",g.EngageBelowFD); f.Get("trust",g.Trust); f.Get("trustBackoff",g.TrustBackoff); f.Get("trustMin",g.TrustMin);
     f.Get("pcFloor",g.PCFloor); f.Get("aufbauTol",g.AufbauTol); f.Get("aufbauMaxRepicks",g.AufbauMaxRepicks); f.Done();
 }
+// An unstated knob (the library struct holds no recipe) is not written; a resolved chain writes every key.
 json ToJson(const SCFAccelerators::AcceleratorParams& o)
 {
-    return {{"diis",DiisJson(o.diis)},{"gdm",GdmJson(o.gdm)},
-            {"ladder",{{"gdm",GdmJson(o.ladderGdm)},{"eThresh",o.ladderEThresh},{"stall",o.ladderStall},{"floor",o.ladderFloor},
-                       {"switchAt",o.ladderSwitchAt},{"signal",NameOf(o.ladderSignal,kSignal)}}}};
+    json j=json::object(), l=json::object();
+    if (o.diis) j["diis"]=DiisJson(*o.diis);
+    if (o.gdm)  j["gdm"]=GdmJson(*o.gdm);
+    if (o.ladderGdm)      l["gdm"]=GdmJson(*o.ladderGdm);
+    if (o.ladderEThresh)  l["eThresh"]=*o.ladderEThresh;
+    if (o.ladderStall)    l["stall"]=*o.ladderStall;
+    if (o.ladderFloor)    l["floor"]=*o.ladderFloor;
+    if (o.ladderSwitchAt) l["switchAt"]=*o.ladderSwitchAt;
+    if (o.ladderSignal)   l["signal"]=NameOf(*o.ladderSignal,kSignal);
+    if (!l.empty()) j["ladder"]=l;
+    return j;
 }
 void FromJson(const json& j, SCFAccelerators::AcceleratorParams& o)
 {
+    // A stated sub-record lands on what \a o holds, or on a value-initialized record where it holds none.
+    auto at=[](auto& opt) -> auto& { if (!opt) opt.emplace(); return *opt; };
+    auto get=[](Fields& f, const json& l, const char* key, auto& opt)
+    { using V=typename std::remove_reference_t<decltype(opt)>::value_type; if (l.contains(key)) { V v{}; f.Get(key,v); opt=v; } else f.At(key); };
     Fields f(j,"acceleratorOptions");
-    if (j.contains("diis")) DiisFromJson(f.At("diis"),o.diis,"acceleratorOptions.diis"); else f.At("diis");
-    if (j.contains("gdm"))  GdmFromJson (f.At("gdm"), o.gdm, "acceleratorOptions.gdm");  else f.At("gdm");
+    if (j.contains("diis")) DiisFromJson(f.At("diis"),at(o.diis),"acceleratorOptions.diis"); else f.At("diis");
+    if (j.contains("gdm"))  GdmFromJson (f.At("gdm"), at(o.gdm), "acceleratorOptions.gdm");  else f.At("gdm");
     if (j.contains("ladder"))
     {
         const json& l=f.At("ladder");
         Fields lf(l,"acceleratorOptions.ladder");
-        if (l.contains("gdm")) GdmFromJson(lf.At("gdm"),o.ladderGdm,"acceleratorOptions.ladder.gdm"); else lf.At("gdm");
-        lf.Get("eThresh",o.ladderEThresh); lf.Get("stall",o.ladderStall); lf.Get("floor",o.ladderFloor); lf.Get("switchAt",o.ladderSwitchAt);
-        lf.GetEnum("signal",o.ladderSignal,kSignal);
+        if (l.contains("gdm")) GdmFromJson(lf.At("gdm"),at(o.ladderGdm),"acceleratorOptions.ladder.gdm"); else lf.At("gdm");
+        get(lf,l,"eThresh",o.ladderEThresh); get(lf,l,"stall",o.ladderStall); get(lf,l,"floor",o.ladderFloor); get(lf,l,"switchAt",o.ladderSwitchAt);
+        if (l.contains("signal")) { SCFAccelerators::ScheduleSignal sg{}; lf.GetEnum("signal",sg,kSignal); o.ladderSignal=sg; } else lf.At("signal");
         lf.Done();
     }
     else f.At("ladder");
@@ -1075,7 +1088,7 @@ json ToJson(const RunSpec& r)
     j["schema"]=kSchemaVersion;   // a record (and the GUI's resolved deck) is schema 2: the options' structure-neutral keys at the top
     j["kmesh"]={r.kmesh.x,r.kmesh.y,r.kmesh.z}; j["basis"]=BasisJson(r.basis);
     j.update(ToJson(r.opts));    // the run's options: shared keys, accuracy and xc at the top, the periodic ones under `solid`
-    j["acceleratorOptions"]=ToJson(ResolveAcceleratorParams(r.accel, SCFAccelerators::AcceleratorParams{}));   // the record: the resolved chain, complete
+    j["acceleratorOptions"]=ToJson(ResolveAcceleratorParams(r.accel, SolidAcceleratorDefaults()));   // the record: the resolved chain, complete
     if (!r.state.save.empty() || !r.state.restartFrom.empty())
     {
         json st=json::object();
@@ -1410,7 +1423,7 @@ Materials::Material Resolve(RunSpec& spec)
             try { AdmitRecipe(stages[i].recipe, stages[i].scf.SmearingkT, /*molecule*/false); }
             catch (const std::invalid_argument& e) { throw std::runtime_error("deck: "+where+".recipe -- "+e.what()); }
             const SCFStageKind kind = i==0 ? SCFStageKind::Cold : SCFStageKind::Carried;
-            try { (void)qchem::ResolveMixing(FillRecipeKnobs(stages[i].recipe, kind, stages[i].scf).params, /*gSpace*/true, fock); }
+            try { (void)qchem::ResolveMixing(FillRecipeKnobs(stages[i].recipe, kind, stages[i].scf).params, /*gSpace*/true, fock, AutoMixingRecipe()); }
             catch (const std::invalid_argument& e)
             {
                 throw std::runtime_error("deck: "+where+".mixer -- "+e.what());

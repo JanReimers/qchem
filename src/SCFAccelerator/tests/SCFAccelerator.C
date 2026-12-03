@@ -26,6 +26,7 @@
 import qchem.SCFAccelerator;
 import qchem.SCFAccelerator.Internal.SCFAcceleratorGDM;
 import qchem.SCFAccelerator.Internal.SCFAcceleratorDIIS;        // the relative-conditioning prune test
+import qchem.SCFAccelerator.Factory;                            // the typed door: AcceleratorParams holds no recipe
 import qchem.SCFAccelerator.Internal.SCFAcceleratorLadder;      // the Engageable veto/retreat tests
 import qchem.SCFAccelerator.Internal.SCFIrrepAcceleratorNull;   // rung 0 of the test ladder
 import qchem.LASolver;
@@ -574,4 +575,25 @@ TEST(SCFAcceleratorDIIS, ARelativeConditioningPrunePurgesADependentHistory)
                                                    "test alone keeps stacking a dependent history";
     EXPECT_LE(DriveDegenerateHistory(1e-4), 3u) << "with SVTolRel on, a history that is near-singular "
                                                    "RELATIVE to its own scale must be purged";
+}
+
+// THE TYPED DOOR HOLDS NO RECIPE (OOD-SOLID-Cleanup G4 "Per-kind defaults", item 3, 2026-12-03): AcceleratorParams' knobs are unstated until a
+// caller states them, and Factory refuses a chain that needs one nobody stated, naming it.  A test STATES its recipe.
+TEST(SCFAcceleratorFactory, AChainMissingAKnobIsRefusedByNameAndAStatedOneBuilds)
+{
+    using namespace qchem::SCFAccelerators;
+    const AcceleratorParams none;
+    EXPECT_NO_THROW(std::unique_ptr<SCFAccelerator>(Factory(Type::Null, none))) << "Null needs nothing";
+    for (Type t : {Type::DIIS, Type::GDM, Type::Ladder})
+        EXPECT_THROW(std::unique_ptr<SCFAccelerator>(Factory(t, none)), std::invalid_argument);
+    AcceleratorParams stated;
+    stated.diis      = DIISParams{.Nproj=6, .EngageBelowFD=0.1, .SVTol=1e-9, .SVTolRel=1e-4};
+    stated.gdm       = GDMParams{.EngageBelowFD=1.0, .Trust=0.2};
+    stated.ladderGdm = GDMParams{.EngageBelowFD=1.0, .Trust=0.4};
+    stated.ladderEThresh=1e-8; stated.ladderStall=5; stated.ladderFloor=1e-8; stated.ladderSwitchAt=1e-6;
+    try { auto a=std::unique_ptr<SCFAccelerator>(Factory(Type::Ladder, stated)); FAIL() << "the Ladder's signal is unstated"; }
+    catch (const std::invalid_argument& e) { EXPECT_NE(std::string(e.what()).find("ladderSignal"), std::string::npos) << e.what(); }
+    stated.ladderSignal=ScheduleSignal::EnergyChange;
+    for (Type t : {Type::DIIS, Type::GDM, Type::Ladder})
+        EXPECT_NO_THROW(std::unique_ptr<SCFAccelerator>(Factory(t, stated)));
 }

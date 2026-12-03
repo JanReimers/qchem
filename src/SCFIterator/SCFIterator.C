@@ -273,8 +273,9 @@ public:
     virtual bool Iterate(const SCFParams& ipar);
     //! \a p with \c Mixer resolved for THIS run (never \c Auto): the mixer \c Iterate will build.  Public for the
     //! facade, which prints the mixer on its banner and caps a restart's LINEAR step -- both must see the resolved
-    //! mixer, not the caller's \c Auto.
-    SCFParams ResolveMixing(const SCFParams& p) const;
+    //! mixer, not the caller's \c Auto.  \a autoRecipe = what \c Auto becomes where it is not linear: the facade's POLICY
+    //! (\c qchem::AutoMixingRecipe, OOD-SOLID-Cleanup G4 item 3), stated by every caller -- the library picks no recipe here.
+    SCFParams ResolveMixing(const SCFParams& p, const MixingRecipe& autoRecipe) const;
     //! R1.3: print \a h in the one hand-off format; \a reseat re-seats the field mixer on the current D (history dropped).
     //! Returns whether anything was re-seated.
     bool HandOff(const HandOffRequest& h, bool reseat);

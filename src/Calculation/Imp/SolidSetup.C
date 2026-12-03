@@ -643,7 +643,7 @@ std::shared_ptr<SolidSetup> SolidSetup::Decide(const Lattice_3D& lat, std::share
                        policy::Verdict::Choose, why);
     }
     s->acc      =acc;
-    s->accParams=ResolveAcceleratorParams(acc, SCFAccelerators::AcceleratorParams{});   // the solid's defaults: the GPW production recipe
+    s->accParams=ResolveAcceleratorParams(acc, SolidAcceleratorDefaults());   // the solid's defaults: the GPW production recipe
     s->accelerator=opts.accelerator;   // its one home: Auto lets each stage decide
     s->mol =std::move(mol);
     const std::shared_ptr<const Structure> st=s->structure;

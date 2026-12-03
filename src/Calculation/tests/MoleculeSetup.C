@@ -131,14 +131,14 @@ TEST(MoleculeSetup, AnAcceleratorAMoleculeCannotRunIsRefusedAtResolve)
 TEST(MoleculeSetup, EveryAcceleratorKnobReachesTheFactoryDoor)
 {
     const SCFAccelerators::AcceleratorParams def=ResolveAcceleratorParams(AcceleratorOptions{}, MolecularAcceleratorDefaults(0.3));
-    EXPECT_EQ(def.diis.Nproj, 4u); EXPECT_EQ(def.diis.EngageBelowFD, 0.3); EXPECT_EQ(def.diis.SVTol, 0.0); EXPECT_EQ(def.diis.SVTolRel, 1e-4);
-    EXPECT_EQ(def.gdm.EngageBelowFD, 0.3) << "the standalone GDM gate follows the DIIS gate, as the flat eMax always did";
-    EXPECT_EQ(def.gdm.Trust, 0.1); EXPECT_EQ(def.ladderGdm.EngageBelowFD, 1e10) << "the Ladder's GDM rung always steps";
+    EXPECT_EQ(def.diis->Nproj, 4u); EXPECT_EQ(def.diis->EngageBelowFD, 0.3); EXPECT_EQ(def.diis->SVTol, 0.0); EXPECT_EQ(def.diis->SVTolRel, 1e-4);
+    EXPECT_EQ(def.gdm->EngageBelowFD, 0.3) << "the standalone GDM gate follows the DIIS gate, as the flat eMax always did";
+    EXPECT_EQ(def.gdm->Trust, 0.1); EXPECT_EQ(def.ladderGdm->EngageBelowFD, 1e10) << "the Ladder's GDM rung always steps";
     EXPECT_EQ(def.ladderEThresh, 1e-8); EXPECT_EQ(def.ladderStall, 5); EXPECT_EQ(def.ladderFloor, 1e-8); EXPECT_EQ(def.ladderSwitchAt, 1e-6);
     EXPECT_EQ(def.ladderSignal, SCFAccelerators::ScheduleSignal::EnergyChange);
     AcceleratorOptions a; a.diis.nProj=6; a.ladder.gdm.trust=0.25; a.ladder.eThresh=2e-8; a.ladder.stall=7; a.ladder.floor=3e-8; a.ladder.switchAt=1e-6;
     const SCFAccelerators::AcceleratorParams p=ResolveAcceleratorParams(a, MolecularAcceleratorDefaults(0.5));
-    EXPECT_EQ(p.diis.Nproj, 6u); EXPECT_EQ(p.diis.EngageBelowFD, 0.5); EXPECT_EQ(p.ladderGdm.Trust, 0.25); EXPECT_EQ(p.gdm.Trust, 0.1) << "stated for the rung only";
+    EXPECT_EQ(p.diis->Nproj, 6u); EXPECT_EQ(p.diis->EngageBelowFD, 0.5); EXPECT_EQ(p.ladderGdm->Trust, 0.25); EXPECT_EQ(p.gdm->Trust, 0.1) << "stated for the rung only";
     EXPECT_EQ(p.ladderEThresh, 2e-8); EXPECT_EQ(p.ladderStall, 7); EXPECT_EQ(p.ladderFloor, 3e-8); EXPECT_EQ(p.ladderSwitchAt, 1e-6);
 }
 

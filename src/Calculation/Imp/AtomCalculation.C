@@ -336,7 +336,7 @@ bool AtomCalculation::RunStage(const SCFParams& params)
     AttachObserver();
 
     itsLastkT=params.SmearingkT;
-    bool ok = itsScf->Iterate(ExactResumeMixing(params, itsScf->ResolveMixing(params)));   // the exact-resume Pulay policy
+    bool ok = itsScf->Iterate(ExactResumeMixing(params, itsScf->ResolveMixing(params, AutoMixingRecipe())));   // the exact-resume Pulay policy
     policy::ReportGDMEnergyFloor(itsScf->EnergyFloor());   // the line search's energy-floor switch, if this stage reached it
     itsIterations=itsScf->GetIterationCount();
     size_t pilotIterations=0;   // the pilot builds a fresh iterator per re-convergence, so its iterations are counted here (OpenWork row, 2026-11-14)

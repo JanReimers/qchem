@@ -13,6 +13,7 @@ import qchem.Deck;
 import qchem.SolidCalculation;
 import qchem.SCFParams;
 import qchem.SCFAccelerator.Factory;   // AcceleratorParams (the acceleratorOptions round trip)
+import qchem.SetupDecisions;          // SolidAcceleratorDefaults: the solid's recipe
 import qchem.Mesh;
 import qchem.Mesh.Recipe;          // UnitCellKind (the kind-alone xc.mesh test)
 import qchem.Materials;
@@ -127,10 +128,10 @@ TEST(Deck, AcceleratorOptionsAreDeckKeysAndRoundTrip)
                   {"ladder",{{"gdm",{{"engageBelowFD",2.0},{"trust",0.4},{"trustBackoff",0.5},{"trustMin",1e-3},{"pcFloor",0.2},{"aufbauTol",2e-5},{"aufbauMaxRepicks",3}}},
                              {"eThresh",2e-8},{"stall",7},{"floor",3e-8},{"switchAt",2e-6},{"signal","Error"}}}};
     SCFAccelerators::AcceleratorParams o; deck::FromJson(a, o);
-    EXPECT_EQ(o.diis.Nproj, 6u); EXPECT_EQ(o.diis.SVTolRel, 3e-4); EXPECT_EQ(o.gdm.AufbauMaxRepicks, 4); EXPECT_EQ(o.ladderGdm.Trust, 0.4);
+    EXPECT_EQ(o.diis->Nproj, 6u); EXPECT_EQ(o.diis->SVTolRel, 3e-4); EXPECT_EQ(o.gdm->AufbauMaxRepicks, 4); EXPECT_EQ(o.ladderGdm->Trust, 0.4);
     EXPECT_EQ(o.ladderStall, 7); EXPECT_EQ(o.ladderSwitchAt, 2e-6); EXPECT_EQ(o.ladderSignal, SCFAccelerators::ScheduleSignal::Error);
     EXPECT_EQ(deck::ToJson(o), a) << "every key written back, none dropped or renamed";
-    const SCFAccelerators::AcceleratorParams def;
+    const SCFAccelerators::AcceleratorParams def=SolidAcceleratorDefaults();   // the solid's recipe: the policy layer's, not the library struct's
     deck::RunSpec r; deck::FromJson(json{{"structure","Si_diamond"}}, r);
     EXPECT_EQ(deck::ToJson(r).at("acceleratorOptions"), deck::ToJson(def)) << "an omitted section is the production recipe";
     deck::FromJson(json{{"structure","Si_diamond"},{"acceleratorOptions",a}}, r);
