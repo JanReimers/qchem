@@ -977,3 +977,23 @@ anchordiff in the landing note.  (The atom's `AtomSetup.C` already NAMES its com
 the fix.  The original row (verbatim):
 
 | [G3] **V-SPACEGROUP-TOL-KEY** (lane H, 2026-11-20; a DEFECT, not a cleanup: controller ruling) | `Lattice_3D::GetSpaceGroup(tol)` caches the space group detected at the FIRST tolerance it is asked with and silently returns it for every later `tol`, and `ShubnikovOps(spins, tol)` / `SiteRotations(…, tol)` go through it: a cache with a hidden key.  Latent today (every production caller passes the default 1e-4: `SolidSetup.C:528-530`, `Imposition.C:32,70`, `SolidCalculation.C:599`), wrong the day one caller states another tolerance | key the cache by `tol` (an exact key, CLAUDE.md cache-key rule), or make the tolerance part of the lattice's own state (set once at construction, no `tol` argument) -- the second is the Group-face rule "the ISSUER carries the tolerance" · `src/Structure/Lattice_3D/Imp/Lattice_3D.C:51` |
+
+## V-SCREENER-ON-BASIS ✅ (2026-12-03, lane B, branch lane-b-screener, dd589c50d)
+
+**The defect:** `GPW_Evaluator` built its `LatticeScreener` -- D-aware eps/|c_ij|, or CP2K's flat geometry-only eps -- from a `bool`
+threaded down through `GPWParams` and `tGPW_IBS`: a density-dependent strategy chosen inside a basis/evaluator, outside the basis's faces.
+
+**The fix** (the DensityMaker pattern: the setup builds the concrete object, the library takes the abstract one):
+- `MakeLatticeScreener(dAware, floor)` in `qchem.BasisSet.Gaussian.Lattice.LatticeScreener` (+ its new Imp) is the one builder.
+- The solid setup builds it from its `RunPolicy` (`policy.dAwareScreen`) at the point's `densityEps` and hands it in as
+  `GPWParams::screener`.  `GPWParams::dAwareScreen` is gone.  Unset (a bare factory call): the qchem default, D-aware.  ONE screener per
+  point, shared by every k-block (stateless, immutable).
+- `tGPW_IBS`'s main ctor and `GPW_Evaluator` DEMAND it (no default).  The evaluator THROWS on a null screener and on one whose
+  `Floor()` is not the block's `densityEps` (the box task list is enumerated there; a screener elsewhere would want boxes never built).
+  The bare test ctors take the default, as they build their own ladder.
+- Gate: `GPW.AnInjectedScreenerMustBeGivenAndSitAtTheBlocksFloor`.  Short 2072/2072, 0 movers of 2047 (the cp2kCompat runs take the
+  geometry-only screener through the new path, bit for bit); Release + RelChecked rc 0, 0 warnings.  No hub module touched.
+
+The original row (verbatim):
+
+| [G3] **V-SCREENER-ON-BASIS** (lane B 2026-11-24; not fixed) | The D-aware screener choice lives on `GPW_IBS` / `GPW_Evaluator`: a density-dependent strategy on a basis/evaluator | Move the choice to the setup (a concrete screener injected at construction, the DensityMaker pattern); the basis keeps only its own integral tolerance (face 2) · laneB-READY-runpolicy.md |
