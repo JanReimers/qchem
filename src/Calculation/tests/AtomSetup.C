@@ -58,6 +58,13 @@ TEST(AtomSetup, ThePseudoAtomKeysTheSeedLibraryAtItsValence)
     EXPECT_EQ(s->seedKey.functional, "LDA");
     EXPECT_EQ(s->seedKey.Q(14), 4) << "the pseudo-atom at its valence";
     EXPECT_EQ(AtomSetup::Resolve(14)->seedKey.Q(14), -1) << "all-electron: unkeyed";
+    // the pseudo-atom's PP is a SET on the setup, as every kind's is (OOD row "The common Setup", seam (2))
+    ASSERT_TRUE(s->pp);
+    EXPECT_EQ(s->pp->Name(), kAtomPseudoAtomSet);
+    EXPECT_EQ(s->pp->Valence("Si"), 4) << "the set states the pseudo-atom's valence";
+    EXPECT_FALSE(AtomSetup::Resolve(14)->pp) << "all-electron: no set";
+    const auto mn=AtomSetup::Resolve(25, 20, {.atom={.pseudopotential=true, .valence=7}});
+    EXPECT_EQ(mn->pp->Valence("Mn"), 7) << "a stated valence overrides the set's rule (Mn's smallest q)";
 }
 
 TEST(AtomSetup, ARadialOnlyMeshSpelledTheOldWayReadsAsWhatItIs)

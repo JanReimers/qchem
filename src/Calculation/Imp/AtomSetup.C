@@ -200,7 +200,13 @@ std::shared_ptr<const AtomSetup> AtomSetup::Resolve(const Structure& atom, const
     // pseudo-atom at its Zion (the valence library), else all-electron.
     if (o.seed==ChargeDensity::SeedStrategy::Default) throw std::logic_error("AtomSetup: AtomOptions left the seed unfilled");
     RefuseMatrixFreeSeedUnderDirac(*o.model, o.seed);   // policy DiracSeed: a stated SAD under DHF has no matrix-free bootstrap
-    if (o.atom.pseudopotential) s->seedKey=ChargeDensity::SeedKey("LDA", {{s->Z, s->PseudoValence()}});
+    // THE PSEUDO-ATOM'S SET (seam (2)): the GTH-LDA set with this element at its stated valence, held where every kind holds its PPs.
+    if (o.atom.pseudopotential)
+    {
+        const std::string el=thePeriodicTable().GetSymbol(s->Z);
+        s->pp=Pseudopotential::PseudopotentialSet::Get(kAtomPseudoAtomSet).With({{el, s->PseudoValence()}});
+        s->seedKey=ChargeDensity::SeedKey(s->pp->Functional(), {{s->Z, s->pp->Valence(el)}});
+    }
 
     // THE ACCELERATOR: the options' type (its one home, V-FACADE-PARITY P2; Auto = DIIS, Null refused), unless the atom block's json escape
     // hatch NAMES one (its "type"), read through AcceleratorTypeByName: an unknown name is REFUSED -- until 2026-11-17 the atom ran DIIS on it

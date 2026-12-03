@@ -42,7 +42,7 @@ struct Setup
     //! solid may leave it \c Auto: its stages decide per regime.
     SCFAccelerators::Type accelerator = SCFAccelerators::Type::DIIS;
     //! The run's pseudopotential set (\c opts.pp with \c opts.species applied); EMPTY = all-electron.  A periodic run always has one
-    //! today.  (The radial atom's pseudo-atom is still stated in its \c atom block, the GTH-LDA at \c atom.valence: not a set yet.)
+    //! today.  A radial pseudo-atom's is the GTH-LDA set at its valence (\c AtomSetup, \c kAtomPseudoAtomSet).
     std::optional<Pseudopotential::PseudopotentialSet> pp;
     //! The REFERENCE geometry, the TRUE atomic charges: the structure the setup was resolved at (a periodic UnitCell stays periodic).
     std::shared_ptr<const Structure> structure;
