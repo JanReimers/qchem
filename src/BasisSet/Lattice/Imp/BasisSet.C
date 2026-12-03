@@ -6,7 +6,7 @@ import std.compat;
 import qchem.BasisSet.Internal.BasisSetImp;   // BasisSetImp<dcmplx> (the generic list-of-IBS container)
 import qchem.BasisSet.Gaussian.Lattice.GPW_IBS;     // Gaussian::GPW_IBS (the periodic-Gaussian block GPW_BasisSet owns)
 import qchem.BasisSet.Orbital_1E_IBS;         // Real_OIBS (the molecular orbital block -- the stream-fold cross-cast)
-import qchem.BasisSet.Gaussian.Lattice.LatticeSum1E;  // SetStreamSymmetryOps (the T3 route (b) stream fold, §6b)
+import qchem.BasisSet.Gaussian.Lattice.LatticeSum1E;  // StreamFoldable::MakeStreamFold (the T3 route (b) stream fold, §6b)
 import qchem.Reporting;                        // route the grid diagnostic into the run report when one is open
 import qchem.Symmetry.Factory;                // BlochFactory (the Bloch irrep per k)
 import qchem.Symmetry;                         // Spin, Irrep (the Bloch block identity for the pre-flight)
@@ -147,6 +147,7 @@ GPW_BasisSet::GPW_BasisSet(const ::qchem::Lattice_3D& lat, std::shared_ptr<const
     // the unfolded imposed run compute the SAME density, so arming is a pure COST decision and needs no
     // auto-arm criterion.  policy.streamFold=false is the opt-OUT, resolved by the run's setup with the other
     // CP2K deviations (N5) and handed in as GPWParams::streamFold -- an A/B states it on each arm's options.
+    std::shared_ptr<const Gaussian::StreamFold> streamFold;      // the Γ block's fold (null = free), handed to it: the basis is never armed
     if (ops.policy.Imposes() && blocks.size()==1
         && blocks[0].ik.x==0 && blocks[0].ik.y==0 && blocks[0].ik.z==0
         && kShift.x==0.0 && kShift.y==0.0 && kShift.z==0.0)
@@ -162,12 +163,14 @@ GPW_BasisSet::GPW_BasisSet(const ::qchem::Lattice_3D& lat, std::shared_ptr<const
             else for (const auto& op : ops.magneticDirect)
                 if (op.sigma==SL::SpinAction::None) streamOps.push_back({op.W, op.tau});
             const BasisSet::Real_OIBS* orb=nullptr;
-            for (auto ibs : const_cast<BasisSet::Real_BS&>(*mol).Iterate<BasisSet::Real_OIBS>()) { orb=ibs; break; }
-            // THE NARROW FACE (ISP split 2026-09-08): arming the fold is all this does, so it names the
-            // two-method StreamFoldable capability rather than the whole periodic aggregate.
+            for (auto ibs : mol->Iterate<BasisSet::Real_OIBS>()) { orb=ibs; break; }
+            // THE NARROW FACE (ISP split 2026-09-08): building the fold is all this does, so it names the
+            // StreamFoldable capability rather than the whole periodic aggregate.  The build is PURE (V-SYMOPS-ON-BASIS): the shared
+            // molecular basis is not touched; the fold goes to the Γ block, which holds it and passes it to every collocation call.
             if (const auto* sf=dynamic_cast<const Gaussian::StreamFoldable*>(orb))
             {
-                const size_t used=sf->SetStreamSymmetryOps(streamOps, lat.GetUnitCell());
+                streamFold=sf->MakeStreamFold(streamOps, lat.GetUnitCell());
+                const size_t used=streamFold ? streamFold->Order() : 0;
                 std::cout << "[stream fold] imposed Γ run: " << used << "/" << streamOps.size()
                           << " ops folded into the collocation streams" << std::endl;
             }
@@ -189,6 +192,7 @@ GPW_BasisSet::GPW_BasisSet(const ::qchem::Lattice_3D& lat, std::shared_ptr<const
             auto* b=new Gaussian::tGPW_IBS<U>(BlockCache(), lat.GetUnitCell(), meshMaker, irrep,
                                     mol, ladder,          // mol and the ladder shared across k-blocks
                                     screener,             // the run's collocation screener, shared across k-blocks too
+                                    streamFold,           // the T3 stream fold (only the single Γ block of an imposed run has one)
                                     p.images,
                                     ops.densityGroup,     // the imposed density group (null = {E}): the T1 {G}-star fold asks it
                                     p.tol);               // the typed GPW tolerances (D-ENV step 5)

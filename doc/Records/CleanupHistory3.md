@@ -1071,3 +1071,54 @@ Done:
   (anonymous pull checked); the runq QDIGEST re-pinned 2026-12-03 by the controller (backup `runq.sh.bak-20261203-qdigest`), after the
   day-11 box finished.  The next cloud box is the first on it: its D3 tests should RUN, not skip.
 
+
+## V-SYMOPS-ON-BASIS ✅ (2026-12-03, lane B, branch lane-b-symops)
+
+**The defect:** the T3 route-(b) stream fold was RUN STATE ARMED ONTO THE SHARED MOLECULAR BASIS.  The lattice factory `const_cast` the
+shared basis and cross-cast it to `StreamFoldable` to call `SetStreamSymmetryOps`; the MnD evaluator stored the fold as
+`mutable std::unique_ptr<StreamFold>` and every later collocation read it implicitly; `StreamFoldOrder()` fed the GPW `IDFragment`.  Face 3
+(symmetry exchange) was checked first: the ops are not the basis's symmetry, they are one block's imposition.  The hidden state had
+already caused one wrong-cache bug (an A/B gate's second arm replayed the first arm's closures until the fold order entered the key).
+
+**The fix** (the screener pattern):
+- `StreamFold` (the (pair, offset) orbit record) moved onto the `LatticeSum1E` face; `StreamFoldable::MakeStreamFold(ops, cell, k)` is a
+  PURE const builder returning `shared_ptr<const StreamFold>`.  `SetStreamSymmetryOps` / `StreamFoldOrder` are gone.  The declaration
+  says why the client holds the fold (it is the block's, not the shared basis's; building is the cost; the holder's identity keys it).
+- `CollocateDensity` / `CollocateDensityFolded` / `IntegratePotential` take `const StreamFold* fold` (null = free; static sweeps ignore it).
+- The factory builds the fold for an imposed Γ-only run (the same `[stream fold]` line, the same place) and hands it to the Γ block;
+  `GPW_Evaluator` holds it, captures it in its closures, passes it per call, keys `IDFragment` on it.  No `const_cast`.
+- Kept: the `[fold]` announce as a once-per-basis diagnostic flag (console order unchanged).
+- Gates: `StreamFoldGate` passes the fold explicitly and asserts the build is PURE (a free collocation after it is bit-identical to the
+  one before); short 2072/2072, 0 movers of 2048; RelChecked 0 warnings; the four `StreamFoldReducedMatchesFull` gates and both
+  folded-vs-unfolded SCF twins pass.  Panel/periodic: the controller's cloud box against main 3ee7051ae.
+
+The original row (verbatim):
+
+| [G3] **V-SYMOPS-ON-BASIS** (lane B 2026-11-24, RunPolicy review; not fixed) | `SetStreamSymmetryOps` sits on the molecular basis: run state set onto a basis, outside its three faces (values at r, integral tables, symmetry exchange; user 2026-11-23) | Find whose choice the ops are (the setup / the mesh maker) and hand them to that object at construction; check against face 3 first, it may be legitimate symmetry exchange · lane B note laneB-READY-runpolicy.md |
+
+## D-USAGE-LABELS ✅ (2026-12-03, lane B, branch lane-b-labels; the heat-map spec's item 3)
+
+**The ruling** (user, 2026-12-03, verbatim): "Heat-map labels: Yes a) ... heat map is probably pointless for PW or delta."  Option A of
+`lane-b-usage-labels-DESIGN.md`: an OPT-IN capability face beside the hubs, hubs untouched.
+
+**Built:**
+- `qchem.BasisSet.FunctionLabels`: `FunctionLabel` {centres (Cartesian; one for an AO or a Bloch sum, the orbit for a SALC), l (-1 mixed),
+  component ("x", "xy", a spherical shell's "Y<i>"), exponents, radial (a B-spline's "B-spline i/N")} and `FunctionLabels_IBS::MakeFunctionLabels`
+  (EMPTY = this block cannot name its functions after all).  `LabelsFromAoShells` + the `AoShellLabels` mixin (the `AoShellRepresentation`
+  pattern): every block that already answers `GetAoShells` names its functions from its shells.
+- Implementers: the molecular Gaussian blocks (`EOrbital_1E_IBS`: PG_Cart, PG_Spherical, libcint-Cartesian), the GPW Bloch blocks, the
+  radial HF and 1E blocks (Slater / Gaussian: the exponent; B-spline: the spline index), the SALC decorator (from the raw block's labels:
+  the orbit's centres; l / component / exponents when every touched AO agrees).  libcint-SPHERICAL returns EMPTY, for the reason its
+  `GetAoShells` throws (its component order is not ours).  Plane-wave and δ-fit blocks do not implement it (the ruling).
+- `tSCFWaveFunction::MakeBasisLabels` (one per SPATIAL block, a crystal's "Σk" once), forwarded by `tSCFIterator::MakeBasisLabels`;
+  `tCalculation::ReportBasisUsage(labels)` files `basis.functions` {spatial label: rows {index, sites, elements, l, component?, exponents?,
+  radial?} | "none"}, mapping each centre onto the run's own sites.
+- Lane G's defect folded in: `basis.usage` labels carried the console's padding blank ("No Symmetry ").  `Irrep::Label()` is the REPORT
+  form (never padded; the spin arrow only with a spin); `Irrep::Write` keeps the blank for the console's column alignment (golden traces).
+- Gates: `RadialFactory.EveryRadialBlockNamesItsFunctions`; facade tests on H2O (free and SALC-blocked: an H SALC's label is the orbit
+  of both H), Ne (radial), Si k222 (the Σk block); each usage block's spatial label has its functions entry, one row per function, every
+  centre on a site.  The first combined sweep caught the libcint-spherical throw (`DZVP_H2O.LibCint_Sph_HF_eqMnD`); fixed as above.
+
+The original row (verbatim):
+
+| [G5] **D-USAGE-LABELS** (lane B 2026-12-02, the remainder of D-EMITAT-LOOP: the heat-map spec's item 3) | The GUI's heat map needs a LABEL table filed once per run beside `basis.usage` (per irrep, in array order: site or orbit, element, l, shell/exponent; a Bloch sum by its atomic function, a SALC by its orbit).  No basis family can name its function i today, so every family needs a new query, and its natural home (`IrrepBasisSet`) is the base of two tier-1 hubs: a DESIGN DISCUSSION first.  Options (A) an opt-in `FunctionLabels_IBS` face reached by an abstract cross-cast, index-only rows where a family has none (lane B's pick); (B) a pure virtual on `IrrepBasisSet` (8 families in one landing); (C) per-family report rows gain a function-index range | rule (A)/(B)/(C), then build it where the basis section files itself (`basis.functions`, keyed by the spatial irrep; a crystal's one list keyed `Σk`) · `src/BasisSet/IrrepBasisSet.C`, `src/Calculation/BasisUsageHistory.C` |

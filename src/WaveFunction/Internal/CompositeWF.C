@@ -73,6 +73,7 @@ public:
     virtual EnergyLevels    GetEnergyLevels () const {return itsELevels;}   //!< all spin irreps merged
     virtual void            FillOrbitals    (OccupationPolicy<T>&, double mergeTol);
     virtual BasisUsage      MakeBasisUsage  () const;
+    virtual BasisLabels     MakeBasisLabels () const;
     // (SetMOM/SetSmearing/GetEntropyTerm/AdoptMOMReference/ReleaseMOMReference are GONE -- the
     //  SCFIterator's OccupationPolicy slot owns that configuration and state, V1.11 inc 3.)
     virtual iqns_t          GetQNs          () const;

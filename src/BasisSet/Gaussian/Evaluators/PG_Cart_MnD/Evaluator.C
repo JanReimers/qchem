@@ -2411,21 +2411,11 @@ public:
     // the edge factor zeta = sigma e^{2πik·(L_j-L_i)} -- the dead rule (non-flip self-edge with zeta != 1)
     // and the h image fill h_{i'j'} = zeta h_ij.  Flip (Hermitian-twin) self-edges at k != Γ pin only the
     // PHASE of D_ij (conj(D) = zeta D): never dead, conservatively not folded under.
-    struct OpMap     { Matrix3D<double> W; std::vector<unsigned> to; std::vector<signed char> sgn; std::vector<ivec3_t> L; };
-    struct StabEntry { Matrix3D<double> W; ivec3_t d; bool neg; };            // offset action n -> ±(W n + d)
-    //! \a zeta is the edge factor \f$\zeta=\sigma\,e^{2\pi i\,k\cdot(L_j-L_i)}\f$ (§6b/T3.4): the imposed
-    //! constraint reads \f$D^k_{i'j'}=\zeta D^k_{ij}\f$ and the image fill \f$h_{i'j'}=\zeta h_{ij}\f$.
-    //! At \f$\Gamma\f$ it is the real monomial sign \f$\sigma=\pm1\f$.
-    struct PairEdge  { int rep=-1; dcmplx zeta=dcmplx(1.0); bool flip=false; bool dead=false; unsigned pairMult=1; };
-    struct StreamFold
-    {
-        std::vector<Symmetry::Lattice_3D::DirectOp> srcOps; //!< the caller's op set (idempotence key -- k-blocks re-inject)
-        rvec3_t                                   kF;       //!< the fractional k the fold was built for (idempotence key)
-        std::vector<OpMap>                        maps;     //!< accepted ops' basis actions
-        std::vector<PairEdge>                     pairs;    //!< [i*n+j] (j>=i slots); rep==own slot marks a representative
-        std::vector<std::vector<StabEntry>>       stab;     //!< rep slots: the pair-stabilizer's offset action (identity included)
-        std::vector<std::map<long long,unsigned>> offMult;  //!< rep slots: offset key -> within-pair orbit multiplicity (0 = member)
-    };
+    // The fold record lives on the face (OOD-SOLID V-SYMOPS-ON-BASIS): this evaluator builds it and reads it, the client holds it.
+    using StreamFold = Gaussian::StreamFold;
+    using OpMap      = StreamFold::OpMap;
+    using StabEntry  = StreamFold::StabEntry;
+    using PairEdge   = StreamFold::PairEdge;
     static long long OffKey(const ivec3_t& v)
     {   return ((long long)(v.x+(1<<20))<<42) | ((long long)(v.y+(1<<20))<<21) | (long long)(v.z+(1<<20)); }
     static ivec3_t IntApply(const Matrix3D<double>& W, const ivec3_t& v)     // exact integer action (W integer-valued)
@@ -2457,40 +2447,20 @@ public:
         }
         return q[0]!=q[1] && q[1]!=q[2] && q[0]!=q[2];
     }
-    //! Realises \c Gaussian::LatticeSum1E::SetStreamSymmetryOps (forwarded by the host IBS): build (or
-    //! clear, \a ops empty) the stream fold for a block at fractional crystal momentum \a kFrac
-    //! (default \f$\Gamma\f$).  Returns the number of ops actually used.  Const like the box task list --
-    //! the fold is derived, geometry-fixed bookkeeping.
+    //! Realises \c Gaussian::StreamFoldable::MakeStreamFold (forwarded by the host IBS): BUILD the stream fold for a block at fractional
+    //! crystal momentum \a kFrac (default \f$\Gamma\f$) and return it; null when \a ops is empty or none survives.  A pure builder: the
+    //! client holds the fold and passes it to every collocation call (V-SYMOPS-ON-BASIS).
     //! T3.4: ops must lie in the LITTLE GROUP of \a kFrac (\c SpaceGroup::LittleGroupDirectOps); a
     //! non-little-group op is DROPPED here (belt + braces -- it relates different k-blocks, not terms
     //! within this one).  For little-group ops the replay weights keep their plain integer
     //! multiplicities (the \f$e^{2\pi ik\cdot Wn}\equiv e^{2\pi ik\cdot n}\f$ cancellation); \a kFrac
     //! enters only the edge factors \f$\zeta\f$ (dead rule + h image fill).
-    size_t SetStreamSymmetryOps(const std::vector<Symmetry::Lattice_3D::DirectOp>& ops, const UnitCell& A,
-                                const rvec3_t& kFrac=rvec3_t(0,0,0)) const
+    std::shared_ptr<const StreamFold> MakeStreamFold(const std::vector<Symmetry::Lattice_3D::DirectOp>& ops, const UnitCell& A,
+                                                     const rvec3_t& kFrac=rvec3_t(0,0,0)) const
     {
-        // IDEMPOTENT: sibling k-blocks re-inject the same set (the evaluator is shared); an identical set
-        // keeps the existing fold.  A CHANGE invalidates NOTHING but the fold itself: the box task list is
-        // the eps-superset of every (shell pair, offset) term and the fold is applied as a PER-ITERATION
-        // filter on top of it, so the same list serves a folded and a free run alike (it did not, while the
-        // cache existed -- a REDUCED-built cache could never serve a free-run replay, §6b/T3.2).
-        auto sameOps=[&]()->bool
-        {
-            if (!itsStreamFold || itsStreamFold->srcOps.size()!=ops.size()) return false;
-            const rvec3_t& k0=itsStreamFold->kF;
-            if (k0.x!=kFrac.x || k0.y!=kFrac.y || k0.z!=kFrac.z) return false;
-            for (size_t o=0;o<ops.size();o++)
-            {
-                const auto &a=itsStreamFold->srcOps[o], &b=ops[o];
-                for (size_t r=1;r<=3;r++) for (size_t c=1;c<=3;c++) if (a.W(r,c)!=b.W(r,c)) return false;
-                if (a.tau.x!=b.tau.x || a.tau.y!=b.tau.y || a.tau.z!=b.tau.z) return false;
-            }
-            return true;
-        };
-        if (sameOps()) return itsStreamFold->maps.size();
-        itsFoldReported=false;                            // a fold CHANGE gets its own [fold] line
-        itsStreamFold.reset();
-        if (ops.empty()) return 0;
+        // PURE (V-SYMOPS-ON-BASIS): the fold is built and RETURNED; nothing here changes.  The box task list is the eps-superset of every
+        // (shell pair, offset) term and the fold is a PER-ITERATION filter on top of it, so the same list serves a folded and a free block.
+        if (ops.empty()) return nullptr;
         auto sf=std::make_unique<StreamFold>();
         sf->srcOps=ops;
         sf->kF=kFrac;
@@ -2545,7 +2515,7 @@ public:
             }
             if (ok) sf->maps.push_back(std::move(m));                       // op maps the basis onto itself
         }
-        if (sf->maps.empty()) return 0;
+        if (sf->maps.empty()) return nullptr;
         // Pair fold: process canonical slots ascending -- the first unassigned slot of an orbit IS its rep
         // (orbits are closed under the accepted op set, one application each covers the orbit).
         sf->pairs.assign(nn*nn,{});
@@ -2635,12 +2605,8 @@ public:
                 for (size_t k=1;k<orb.size();k++) mm.emplace(OffKey(orb[k]),0u);
             });
         }
-        const size_t used=sf->maps.size();
-        itsStreamFold=std::move(sf);
-        return used;
+        return std::shared_ptr<const StreamFold>(std::move(sf));
     }
-    //! Realises \c Gaussian::LatticeSum1E::StreamFoldOrder (the fold-state cache-key input).
-    size_t StreamFoldOrder() const {return itsStreamFold ? itsStreamFold->maps.size() : 0;}
 
     //! PROJECT, DON'T SAMPLE (T3.5, doc/SymmetryUpgradePlan.md §6b): the ORBIT AVERAGE of \a D over each
     //! pair orbit, indexed by canonical slot \f$[i\,n+j]\f$ and filled at REPRESENTATIVE slots only (the
@@ -2658,9 +2624,8 @@ public:
     //! Edge algebra: a member slot \f$s\f$ carries \f$D_s=\zeta D_{\rm rep}\f$, or
     //! \f$D_s=\overline{\zeta D_{\rm rep}}\f$ across the Hermitian twin (\c flip), so it contributes
     //! \f$\bar\zeta D_s\f$ resp. \f$\bar\zeta\,\overline{D_s}\f$ to the representative's mean.
-    std::vector<dcmplx> FoldProjectedD(const chmat_t& D) const
+    std::vector<dcmplx> FoldProjectedD(const chmat_t& D, const StreamFold* sf) const
     {
-        const StreamFold* sf=itsStreamFold.get();
         if (!sf) return {};
         const size_t nn=size();
         std::vector<dcmplx> Dp(nn*nn, dcmplx(0.0));
@@ -2690,9 +2655,8 @@ public:
     //! a 2.3 Ha variational collapse).  A screen must be orbit-INVARIANT so every member is truncated the
     //! same way, and the only safe invariant reduction of a magnitude is the MAXIMUM -- it can only keep
     //! terms, never drop one a member would have kept (the no-cut discipline).
-    std::vector<double> FoldScreenMax(const chmat_t& scr) const
+    std::vector<double> FoldScreenMax(const chmat_t& scr, const StreamFold* sf) const
     {
-        const StreamFold* sf=itsStreamFold.get();
         if (!sf) return {};
         const size_t nn=size();
         std::vector<double> m(nn*nn, 0.0);
@@ -2709,11 +2673,10 @@ public:
     //! Announce the T3 pair-term fold in the shared [fold] format -- ALWAYS, including when it is off,
     //! because a disarmed run looks identical to an armed one on the console otherwise.  Emitted once, from
     //! the first collocation of a run (it used to ride the stream-cache build, which no longer exists).
-    void ReportPairFold() const
+    void ReportPairFold(const StreamFold* sf) const
     {
         if (itsFoldReported) return;
         itsFoldReported=true;
-        const StreamFold* sf=itsStreamFold.get();
         const size_t nn=size();
         size_t nPairs=0, nRepPairs=0;
         for (auto i:indices()) for (auto j:indices(i))
@@ -2736,9 +2699,9 @@ public:
     std::vector<rvec_t> CollocateDensity(const chmat_t& D, const cellphase_t& phase, const UnitCell& A,
                                          const std::vector<ivec3_t>& N_L, const std::vector<double>& ecut_L,
                                          const LatticeScreener& screener,
-                                         double relFieldSharp=-1.0) const
+                                         double relFieldSharp=-1.0, const StreamFold* fold=nullptr) const
     {
-        return CollocateDensityFolded({{&D,&phase}}, A, N_L, ecut_L, screener, relFieldSharp);
+        return CollocateDensityFolded({{&D,&phase}}, A, N_L, ecut_L, screener, relFieldSharp, fold);
     }
     //! \brief THE k-FOLDED COLLOCATION (lane A 2026-11-22; user ruling "I agree A"): the SUM of several Bloch blocks' densities of
     //! THIS lattice basis, \f$\rho=\sum_b\sum_{ij}\sum_R\mathrm{Re}[D^b_{ij}e^{-ik_b\cdot R}]\chi_i\chi_j(\cdot-R)\f$, in ONE box walk.
@@ -2750,7 +2713,7 @@ public:
     std::vector<rvec_t> CollocateDensityFolded(const std::vector<std::pair<const chmat_t*, const cellphase_t*>>& terms, const UnitCell& A,
                                                const std::vector<ivec3_t>& N_L, const std::vector<double>& ecut_L,
                                                const LatticeScreener& screener,
-                                               double relFieldSharp=-1.0) const
+                                               double relFieldSharp=-1.0, const StreamFold* fold=nullptr) const
     {
         if (terms.empty()) throw std::logic_error("CollocateDensityFolded: no density to collocate");
         const size_t K=N_L.size();
@@ -2764,19 +2727,19 @@ public:
         // The TASK LIST build nested inside charges its own setup bucket, so this one reads as the pure
         // per-iteration scatter.
         qchem::report::Timed timer("scf: collocate density (pair scatter)");
-        ReportPairFold();
+        ReportPairFold(fold);
         std::vector<rvec_t> rho(K);
         for (size_t l=0; l<K; l++) rho[l]=rvec_t(size_t(N_L[l].x)*N_L[l].y*N_L[l].z, 0.0);
         // Hermitian fold: the (j,i,-R) term contributes the SAME (idx, value, weight) as (i,j,R) -- the product
         // field is the lattice-translated twin and D_ji e^{-ik(-R)} = conj(D_ij e^{-ikR}) -- so loop j>=i and
         // double the off-diagonal weight (a 2x saving over the full n^2 loop, exact).
         const size_t nn=size();
-        const StreamFold* sf=itsStreamFold.get();               // T3 route (b): reduced scatter (§6b), null = full
+        const StreamFold* sf=fold;                              // T3 route (b): reduced scatter (§6b), null = full
         // T3.5: the reduced scatter reads the ORBIT-PROJECTED D at each representative, never the
         // representative's own element -- see FoldProjectedD.  O(n^2) per call beside an O(pairs x points)
         // scatter, and it is what makes the folded density equal the unfolded imposed one for ANY iterate.
         std::vector<std::vector<dcmplx>> Dsym;                  // per term
-        for (const auto& t : terms) Dsym.push_back(FoldProjectedD(*t.first));
+        for (const auto& t : terms) Dsym.push_back(FoldProjectedD(*t.first, sf));
         const size_t nT=terms.size();
         const std::vector<ShellPairTasks>& tl=BoxTasks(A);
         // Each term's conjugated phase, tabulated once on the task list's offset box (PhaseTable): the walk below asks it per task.
@@ -3127,7 +3090,8 @@ public:
                                double absRelCutoff=0.0, const chmat_t* screenD=nullptr,
                                double fieldSharpness=0.0,         // beta_loc: the sharp field's own exponent (local-PP)
                                double relFieldSharp=-1.0,         // the relative rule's beta floor (must match collocation)
-                               const std::vector<size_t>* pairLevels=nullptr) const  // explicit assignment (static fields)
+                               const std::vector<size_t>* pairLevels=nullptr,          // explicit assignment (static fields)
+                               const StreamFold* fold=nullptr) const                  // the client's stream fold (null = free)
     {
         const size_t K=N_L.size();
         assert(K>0 && ecut_L.size()==K && V_L.size()==K);
@@ -3148,12 +3112,12 @@ public:
         // T3 route (b) (§6b): the reduced gather runs only on the per-iteration density-rule path (the
         // static sharp-field sweeps and explicit-level calls keep their own machinery, incl. T1).  It
         // bypasses the memo like the screened calls: the reduced sweep is cheap by construction.
-        const StreamFold* sf = (absRelCutoff==0.0 && !pairLevels) ? itsStreamFold.get() : nullptr;
+        const StreamFold* sf = (absRelCutoff==0.0 && !pairLevels) ? fold : nullptr;
         const bool memoize = (screenD==nullptr && !sf);
         // T3.5: under a fold the D-aware screen must be ORBIT-INVARIANT (every member of a pair orbit
         // truncated the same way, since one representative now stands for all of them) -- the orbit MAX of
         // the screen magnitude.  See FoldScreenMax for why this is NOT the signed FoldProjectedD.
-        const std::vector<double> Dscreen = (sf && screenD) ? FoldScreenMax(*screenD) : std::vector<double>{};
+        const std::vector<double> Dscreen = (sf && screenD) ? FoldScreenMax(*screenD, sf) : std::vector<double>{};
         // Memo hit: the per-offset reductions are already computed for this exact field -- contract phases only.
         // The lookup takes the lock and HOLDS the entry (shared_ptr), so a concurrent block's eviction cannot free it
         // mid-contraction (OOD V1.41 / doc/KAxisPlan.md P2: the k-blocks of one Fock loop share this basis).
@@ -4336,10 +4300,9 @@ private:
     mutable std::vector<std::pair<size_t,size_t>> itsFieldHistory;  //!< GPW_INTEGRATE_CENSUS (field, screen) hashes
     mutable std::vector<ShellPairTasks> itsBoxTasks;      //!< the (shell pair, offset) geometry, derived once
     mutable std::vector<size_t>        itsBoxTaskOrder;  //!< its longest-first permutation (threaded loops)
-    mutable bool                       itsFoldReported=false;  //!< the [fold] line is emitted once per run
+    mutable bool                       itsFoldReported=false;  //!< the [fold] line is emitted once per basis (a diagnostic: the console order)
     mutable std::vector<std::shared_ptr<const IntegrateMemo>> itsIntegrateMemos;  //!< phase-independent B_ij(n) per exact field (LRU)
     qchem::LazyLock                    itsIntegrateMemosLock;   //!< the LRU is read and published from concurrent Fock blocks
-    mutable std::unique_ptr<StreamFold> itsStreamFold;     //!< T3 route (b) (pair, R) orbit fold (null = free run)
     mutable std::map<std::string, std::shared_ptr<const LatticeSeries>> itsSeries;   //!< the R-resolved 1E series (content-keyed)
     qchem::LazyLock                    itsSeriesLock;      //!< filled from concurrent k blocks
     mutable std::map<std::string, double> itsReach;       //!< SeriesReach per (kernel, eps, shell type pair) (content-keyed)

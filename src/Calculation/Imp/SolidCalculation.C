@@ -1696,7 +1696,7 @@ Outcome<SolidCalculation::Converged, SCFFailure> SolidCalculation::IterateStage(
     itsImp->spin.reset();   // built on demand by Converged::SpinDensity()
     const bool polarizedRun = wf->GetSpinGroup()==SpinGroup::Polarized;
     ReportResult(Tag(), itsImp->converged, itsImp->scf->GetIterationCount(), itsImp->charge, itsImp->scf->GetEnergy(), LastRow());
-    ReportBasisUsage();   // basis.usage + its history, from this SCF's rows (CleanCode D-EMITAT-LOOP)
+    ReportBasisUsage(itsImp->scf->MakeBasisLabels());   // basis.usage + its history (CleanCode D-EMITAT-LOOP) + the functions' labels (D-USAGE-LABELS)
     {
         const qchem::EnergyBreakdown& E=itsImp->scf->GetEnergy();
         const std::streamsize prec0=std::cout.precision();

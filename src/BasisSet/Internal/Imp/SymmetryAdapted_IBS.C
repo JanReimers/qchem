@@ -350,4 +350,37 @@ std::ostream& SymmetryAdapted_IBS::Write(std::ostream& os) const
     return os << "SymmetryAdapted_IBS[" << itsLabel << "] dim=" << GetNumFunctions();
 }
 
-} //namespace
+std::vector<FunctionLabel> SymmetryAdapted_IBS::MakeFunctionLabels() const
+{
+    const auto* rawLabels=dynamic_cast<const FunctionLabels_IBS*>(itsRaw);
+    if (!rawLabels) return {};
+    const std::vector<FunctionLabel> ao=rawLabels->MakeFunctionLabels();
+    if (ao.size()!=itsO.rows())
+        throw std::logic_error("SymmetryAdapted_IBS::MakeFunctionLabels: the raw block names "+std::to_string(ao.size())
+                               +" functions but the SALC transform has "+std::to_string(itsO.rows())+" AO rows");
+    std::vector<FunctionLabel> labels(itsO.columns());
+    for (size_t c=0;c<itsO.columns();c++)
+    {
+        FunctionLabel& f=labels[c];
+        bool first=true;
+        for (size_t a=0;a<itsO.rows();a++)
+        {
+            if (std::fabs(itsO(a,c))<1e-10) continue;          // not in this SALC
+            const FunctionLabel& g=ao[a];
+            for (const rvec3_t& r : g.centres)
+            {
+                bool seen=false;
+                for (const rvec3_t& q : f.centres) if (norm(q-r)<1e-8) {seen=true; break;}
+                if (!seen) f.centres.push_back(r);
+            }
+            if (first) { f.l=g.l; f.component=g.component; f.exponents=g.exponents; f.radial=g.radial; first=false; continue; }
+            if (f.l!=g.l)                 f.l=-1;
+            if (f.component!=g.component) f.component="";
+            if (f.exponents!=g.exponents) f.exponents.clear();
+            if (f.radial!=g.radial)       f.radial="";
+        }
+    }
+    return labels;
+}
+
+}

@@ -39,6 +39,13 @@ std::ostream& Irrep::Write(std::ostream& os) const
     return os  << (*sym) << spins[static_cast<int>(ms)];
 }
 
+std::string Irrep::Label() const
+{
+    std::ostringstream os; os << (*sym);
+    if (ms!=Spin::None) os << spins[static_cast<int>(ms)];
+    return os.str();
+}
+
     
 
 } // namespace qchem

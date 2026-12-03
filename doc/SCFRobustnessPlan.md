@@ -396,7 +396,7 @@ GREEN budget = ⌈1.25 × baseline⌉.  A budget counts every SCF stage inside t
 | 12 | `GPW_Al.Γ_Imp_Anneal_Anchor_Panel` | 15 (13+1+1) | 19 | GREEN |
 | 13 | `GPW_MnO.Γ_Shub_Pol_Smear_Anchor_Panel_Long` | 14 | 18 | GREEN |
 | 14 | `GPW_MnO.Γ_Pol_Smear_Kerker_Pulay_Converges_Panel_Long` | 15 | 19 | GREEN (E −61.3032807797) |
-| 15 | `GPW_MnOBox.Γ_M6_GDM_Converges_Panel_Long` | 15 = cap, Δρ/N 6.7e-2 | 15 (provisional: ruling 7, the CP2K OT state comparison first) | RED |
+| 15 | `GPW_MnOBox.Γ_M6_GDM_Converges_Panel` | 15 = cap, Δρ/N 6.7e-2 | 15 (provisional: ruling 7, the CP2K OT state comparison first) | RED |
 | 16 | `GPW_MnO2.Γ_U_Shub_Pol_Smear_Kerker_Pulay_Converges_Panel_Long` | 40 = cap, Δρ/N 5.2e-2 | 40 | RED |
 | 17 | `GPW_MnO2.Γ_U_Shub_Pol_Smear_Kerker_Converges_Panel_Long` | 143 (E −93.36627496) | 179 (deck cap 180) | GREEN — but 143, not the record's ≈ 60: the record's run was WARM |
 | 18 | `GPW_MnO2.Γ_U_Shub_Pol_Smear_Kerker_ConvergesAtU2eV_Panel_Long` | 80 = cap | 80 | RED |

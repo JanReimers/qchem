@@ -91,7 +91,10 @@ public:
                   //! the collocation screener, built by the run's setup (D-aware, or CP2K's geometry-only: policy.dAwareScreen) and
                   //! shared by every k-block (OOD-SOLID V-SCREENER-ON-BASIS: the evaluator no longer CHOOSES it).  DEMANDED, never null;
                   //! its \c Floor() must be \a tol's \c densityEps (the box task list is enumerated there), or this throws.
-                  std::shared_ptr<const Gaussian::LatticeScreener> screener);
+                  std::shared_ptr<const Gaussian::LatticeScreener> screener,
+                  //! the T3 stream fold this block collocates under: built by the factory for an imposed Γ-only run
+                  //! (\c StreamFoldable::MakeStreamFold), null = a free run (OOD-SOLID V-SYMOPS-ON-BASIS: it was state armed onto the shared basis)
+                  std::shared_ptr<const Gaussian::StreamFold> streamFold);
     //! Polymorphic (reached by the Lattice::*_IBS mixins' Cast() cross-cast); out of line as the key function.
     virtual ~GPW_Evaluator();
 
@@ -310,6 +313,8 @@ private:
     //! \note \c shared_ptr rather than a value because the closures outlive the call that built them; the
     //! object itself is a few bytes of policy, not state.
     std::shared_ptr<const Gaussian::LatticeScreener> itsScreener;
+    //! The T3 stream fold (null = a free run), held here and passed to every collocate / integrate call; its \c Order() keys \c IDFragment.
+    std::shared_ptr<const Gaussian::StreamFold> itsFold;
     // INTERNAL Bloch-orbital image set for Eval/EvalGradient + the mesh-path KB quadrature (the ONLY places
     // that still walk an explicit image list -- the 1E matrices and the analytic KB/collocation enumerate
     // inside the molecular seam).  DERIVED from the eps-screen (single-orbital reach + cell span; home-only
@@ -427,7 +432,7 @@ private:
     static std::vector<rvec_t> FoldedLevels(const std::vector<std::pair<const chmat_t*, const PairProjection<dcmplx>*>>& terms,
                                             const std::array<uint64_t,2>& domain, const Gaussian::Periodic_Gaussian_IBS* lat, const UnitCell& A,
                                             const std::vector<ivec3_t>& N_L, const std::vector<double>& ecut_L,
-                                            const Gaussian::LatticeScreener& screen, double relFS, FoldMemo& memo);
+                                            const Gaussian::LatticeScreener& screen, double relFS, FoldMemo& memo, const Gaussian::StreamFold* fold);
     //! The raw-raster twin of \c MakeFoldedCollocator (PairProjection::applyRawFolded).
     std::function<rvec_t(const std::vector<std::pair<const chmat_t*, const PairProjection<dcmplx>*>>&)>
         MakeFoldedRawCollocator(std::shared_ptr<const PlaneWave::PW_Grid_Evaluator> grid) const;

@@ -362,7 +362,9 @@ protected:
     //! THE BASIS USAGE (CleanCode D-EMITAT-LOOP): files \c basis.usage (the last iterate's, full precision) and \c basis.usageHistory
     //! (the kept rows', policy \c BasisUsageHistory) from the rows this SCF delivered, at the caller's cursor in a \c basis scope it
     //! opens here -- where its SCF ends, beside \c ReportResult.  The rows are then forgotten: a later stage files its own.
-    void ReportBasisUsage();
+    //! \a labels: the wave function's block labels (\c tSCFIterator::MakeBasisLabels), filed as \c basis.functions, each centre mapped
+    //! onto \c StateStructure()'s sites (index, element).  A block that names no functions is filed \c "none".
+    void ReportBasisUsage(const WaveFunction::BasisLabels& labels);
     //! The last iterate's row for \c ReportResult's \c gates; null before any iteration.
     const SCFIterator::IterationRow* LastRow() const {return itsLastRow ? &*itsLastRow : nullptr;}
     //! "; the last iterate: <every gated cell, met or missed>" for a failure's details, or "" before any iteration.
