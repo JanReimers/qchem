@@ -6,9 +6,9 @@ module;
 
 export module qchem.PeriodicTable;
 import std.compat;
-import qchem.Json;   // nlohmann::json, from its ONE owner (Common/Json.C)
 import qchem.Reporting;   // FormatGuard (RelativeError prints)
-// (no math import: the periodic table is pure data -- string/double/json -- so qcCommon stays math-free.)
+// (no math import: the periodic table is pure data -- string/double -- so qcCommon stays math-free.  The json readers are the Imp's:
+// the records are plain data, V-JSON-AT-THE-EDGE remainder.)
 
 export
 {
@@ -16,7 +16,11 @@ export
 
         struct OrbitalRecordSaito
     {
-        OrbitalRecordSaito(nlohmann::json& j);
+        OrbitalRecordSaito() = default;
+        //! Built by the Imp's json reader only.  A json argument is a COMPILE error: without this deleted constructor the struct is an
+        //! aggregate, and C++20's parenthesized aggregate init would feed the json to the FIRST field (json converts implicitly to any
+        //! number) and throw a json type_error at run time -- as a leftover call to the retired json constructor did.
+        template <class J> requires (!std::is_same_v<std::remove_cvref_t<J>, OrbitalRecordSaito>) explicit OrbitalRecordSaito(const J&) = delete;
         std::string Symbol;
         double  Energy_HF;
         double  Energy_DFT;
@@ -33,8 +37,11 @@ export
 
     struct ElementRecordSaito
     {
-        ElementRecordSaito(nlohmann::json& j);
-
+        ElementRecordSaito() = default;
+        //! Built by the Imp's json reader only.  A json argument is a COMPILE error: without this deleted constructor the struct is an
+        //! aggregate, and C++20's parenthesized aggregate init would feed the json to the FIRST field (json converts implicitly to any
+        //! number) and throw a json type_error at run time -- as a leftover call to the retired json constructor did.
+        template <class J> requires (!std::is_same_v<std::remove_cvref_t<J>, ElementRecordSaito>) explicit ElementRecordSaito(const J&) = delete;
         size_t      Z;
         std::string Symbol;
         std::string ValConfigString;

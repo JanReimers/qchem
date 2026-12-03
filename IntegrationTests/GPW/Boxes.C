@@ -435,14 +435,7 @@ TEST(GPW_O2Box, Γ_Becke_Imp_M3_Pulay_PilotSizesTheRaster)
     // not from the stores' own bookkeeping (stage 1's lesson; mutation-checked 2026-12-01: rebuilding per round reads 9 and fails).
     auto calls=[&](const std::string& bucket)
     {
-        size_t n=0;
-        for (auto it=ledger.begin(); it!=ledger.end(); ++it)
-        {
-            const std::string k=it.key();
-            if (k==bucket) n+=1;
-            else if (k.rfind(bucket+"  [x",0)==0) n+=std::stoul(k.substr(bucket.size()+4));
-        }
-        return n;
+        return ledger.contains(bucket) ? ledger.at(bucket).at("calls").get<size_t>() : size_t(0);   // keyed by the bucket's name (D-REPORT-TREE-REVIEW C1)
     };
     const size_t quadratures=calls("setup: XC quadrature build (mesh + fold are its children)"), phi=calls("setup: XC-mesh Phi tables");
     std::cout<<"[table store] O2: rounds "<<cost.rounds<<"; ledger: quadratures "<<quadratures<<", Phi "<<phi<<"; stores: Phi "<<cost.phiBuilds<<std::endl;
@@ -503,14 +496,7 @@ TEST(GPW_O2Box, Γ_Becke_Imp_M3_Pulay_PilotRebuildsItsReferencesWhenRetentionSay
     const auto cost=calc->PilotCost();
     auto calls=[&](const std::string& bucket)
     {
-        size_t n=0;
-        for (auto it=ledger.begin(); it!=ledger.end(); ++it)
-        {
-            const std::string k=it.key();
-            if (k==bucket) n+=1;
-            else if (k.rfind(bucket+"  [x",0)==0) n+=std::stoul(k.substr(bucket.size()+4));
-        }
-        return n;
+        return ledger.contains(bucket) ? ledger.at(bucket).at("calls").get<size_t>() : size_t(0);   // keyed by the bucket's name (D-REPORT-TREE-REVIEW C1)
     };
     const size_t quadratures=calls("setup: XC quadrature build (mesh + fold are its children)"), phi=calls("setup: XC-mesh Phi tables");
     std::cout<<"[table store] O2 rebuild: rounds "<<cost.rounds<<"; ledger: quadratures "<<quadratures<<", Phi "<<phi<<std::endl;
@@ -1077,7 +1063,12 @@ TEST(GPW_MnOBox, Γ_M6_GDM_Converges_Panel)
     EXPECT_EQ(h.nMaxIter, 15u)                     << "known: the cap is the budget, 15";
     EXPECT_NEAR(muMn, 5.347, 0.03)                 << "known: stopped on state A (Mn 5.35), not B (4.948)";
     EXPECT_NEAR(h.energy, -30.341605, 5e-4)        << "known: state A's slope, ~7.5 mHa above B";
-    EXPECT_NEAR(h.dRhoPerElectron, 1.97e-3, 1e-3)  << "known: the density still moving, ~2000x its gate 1e-6";
+    // ONE-SIDED, NOT A BAND (controller 2026-12-03, a cross-CPU failure): the residual at the cap of a crawl is a TRAJECTORY reading, not a
+    // property of the state -- drho/N 2.0e-3 / 2.4e-3 on janr2, 5.6e-3 on the cloud's AMD Genoa, with the cap, the Mn moment and the energy
+    // inside their bands on both.  The claim is that the density is still MOVING, far above its gate, so the assert is a floor tied to the
+    // gate (MinΔρPerElectron 1e-6 in the deck), never a band widened to cover both CPUs.  The Mn moment and the energy stay banded: they say
+    // WHICH state the run stopped on (A vs B, 7.5 mHa and 0.4 e apart), a basin property.
+    EXPECT_GT(h.dRhoPerElectron, 100*1e-6)          << "known: the density still moving, far above its gate 1e-6";
     std::cout << "[known red] GPW_MnOBox.Γ_M6_GDM_Converges_Panel: cap " << h.nMaxIter << ", Mn " << muMn << ", E "
               << std::setprecision(10) << h.energy << std::setprecision(3) << ", drho/N " << h.dRhoPerElectron << ", [F,D] " << h.fd << std::endl;
 }
@@ -1138,8 +1129,16 @@ TEST(GPW_Na2Box, Γ_Pol_Null_Linear_SpinSeed_Converges_Panel)
     ASSERT_EQ(red.Hits().size(), 1u) << "known: the polarized SCF ends at its cap (" << Why(r) << ")";
     const qchem::SCFCapHit& h=red.Hits()[0];
     EXPECT_EQ(h.nMaxIter, 38u)                     << "known: the cap, 38 (1.25x the twin's 30)";
-    EXPECT_NEAR(h.dRhoPerElectron, 2.44e-3, 1e-3)  << "known: drho/N parked at ~2.4e-3, ~2400x its gate";
-    EXPECT_NEAR(h.energy-Eunpol, 3.0e-6, 1.5e-6)   << "known: the energy a few uHa above the twin's (the density cycles, E is nearly flat)";
+    // FLOORS, NOT BANDS (controller 2026-12-03, after the MnOBox cross-CPU failure): both are read at the cap of a period-2 cycle, so both
+    // are TRAJECTORY readings (where in the cycle the cap lands), not properties of a state -- janr2 reads drho/N 2.44e-3 and E - E_twin
+    // 3.03e-6 at 1 and 4 threads alike, but another CPU may stop elsewhere in the cycle.  The claims: the density is still moving, far above
+    // its gate 1e-6; and the run did NOT reach the twin's energy.  The energy floor is on |E - E_twin|, not on its SIGN: the cap records
+    // E_KS[D_out] (the Fock eigenvectors' density), but the polarized run minimizes over a LARGER space than the restricted twin (it may
+    // break the spin symmetry and go below it), so "above the twin" is not a theorem here.  The floor 1e-8 Ha is far above the twin's own
+    // convergence error (drho/N 1e-6 -> ~1e-12 Ha, second order) and roundoff, and far below the measured 3e-6.  Never a band widened to
+    // cover CPUs.
+    EXPECT_GT(h.dRhoPerElectron, 100*1e-6)          << "known: drho/N parked far above its gate 1e-6 (the staggered moment flips)";
+    EXPECT_GT(std::fabs(h.energy-Eunpol), 1e-8)     << "known: the cycling run never reaches the twin's energy";
     std::cout << "[known red] GPW_Na2Box.Γ_Pol_Null_Linear_SpinSeed_Converges_Panel: cap " << h.nMaxIter << ", drho/N " << h.dRhoPerElectron
               << ", E - E_twin " << h.energy-Eunpol << std::endl;
 }

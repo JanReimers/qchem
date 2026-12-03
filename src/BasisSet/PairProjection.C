@@ -383,7 +383,7 @@ public:
     {
         rvec_t ret(itsG.dense.size());
         for (size_t a=0; a<itsG.dense.size(); ++a)
-            ret[a]=IReal(blazem::sum(D % itsG.dense[a]));
+            ret[a]=IReal(blazem::sum(Schur(D, itsG.dense[a])));
         return Projections(std::move(ret));
     }
     //! \f$\langle i|v|j\rangle=\sum_a v_a\langle ij|a\rangle\f$ -- the loop \c ConstrainedFF::Repulsion ran.

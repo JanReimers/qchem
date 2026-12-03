@@ -159,8 +159,8 @@ private:
 //! WHERE IT GOES (the report rules: the caller sets the context, the callee writes one level in).  \c Report writes the table
 //! cursor-relative as \a key when a run is open, so a point's breakdown sits in the row its caller opened; and it prints the table on
 //! the console ALWAYS, headed "[timing] <label>", because a facade run driven from a test or a session has no report run open and was
-//! silent (the breakdown went missing exactly there).  Rows: the buckets by cost (with \c [xN, s/call] when a bucket fired more than
-//! once), peak RSS, SETUP TOTAL ("setup:" buckets), SCF TOTAL ("scf:" buckets), SCF s/ITERATION when \a nIterations > 0, the window's
+//! silent (the breakdown went missing exactly there).  Rows: the buckets by cost, each KEYED BY ITS NAME with {seconds, calls, perCall} (the console
+//! label adds \c [xN, s/call] when a bucket fired more than once), peak RSS, SETUP TOTAL ("setup:" buckets), SCF TOTAL ("scf:" buckets), SCF s/ITERATION when \a nIterations > 0, the window's
 //! WALL and the UNBUCKETED remainder (wall minus every bucket: what nothing names).  Bucket seconds are wall seconds of the charging
 //! thread; a bucket filled by outer-loop workers sums THREAD-seconds (see the ledger note), so the remainder can be negative there.
 class TimingWindow

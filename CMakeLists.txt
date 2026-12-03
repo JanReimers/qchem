@@ -217,6 +217,8 @@ add_test(NAME SettingsDocAudit COMMAND ${PROJECT_SOURCE_DIR}/scripts/audit-setti
 add_test(NAME PPChoiceAudit COMMAND ${PROJECT_SOURCE_DIR}/scripts/audit-pp-choice ${PROJECT_SOURCE_DIR}/src)
 # D-ENV 6e: no environment variable outside the resource/diagnostics allowlist may be read anywhere (the deck is the only way to set a number)
 add_test(NAME GetenvAudit COMMAND ${PROJECT_SOURCE_DIR}/scripts/audit-getenv ${PROJECT_SOURCE_DIR})
+# D-BLAZE-PERCENT: Cross / cross is the only cross-product spelling; no operator% on our types, no re-export of blaze::operator%
+add_test(NAME CrossProductAudit COMMAND ${PROJECT_SOURCE_DIR}/scripts/audit-cross-product ${PROJECT_SOURCE_DIR})
 # The BasisSet G-tag rule as a test (doc/Records/BasisSetTaxonomyPlan.md §1.6 rule 2, step 3): no qchem.BasisSet.Gaussian.Point.*
 # module imports a lattice; no qchem.BasisSet.Radial.* module imports a lattice or the molecular point-group symmetry.
 add_test(NAME BasisSetGTagAudit COMMAND ${PROJECT_SOURCE_DIR}/scripts/audit-basisset-gtags ${PROJECT_SOURCE_DIR}/src/BasisSet)

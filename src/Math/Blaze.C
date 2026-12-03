@@ -166,9 +166,9 @@ export
     using blaze::operator*=;
     using blaze::operator/=;
 
-    using blaze::operator%;
-
     using blaze::operator<<;
+
+    using qchem::Schur;   // the element-wise product by name (D-BLAZE-PERCENT): no `%` is re-exported
 
     using blaze::begin;
     using blaze::end;
@@ -193,8 +193,6 @@ export namespace qchem
     using blaze::operator-=;
     using blaze::operator*=;
     using blaze::operator/=;
-
-    using blaze::operator%;
 
     using blaze::operator<<;
 

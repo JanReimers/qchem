@@ -1,0 +1,30 @@
+#!/bin/bash
+# audit-cross-product -- D-BLAZE-PERCENT (user 2026-12-03: "yes take the vector re-export out, it smells bad!"): `Cross` / `cross` is the
+# ONLY cross-product spelling.  Blaze's `%` was the cross product on two vectors and the Schur product on two matrices; neither `%` is
+# re-exported now (the compile-time probes in src/Common/tests/Blaze.C fail the build if one comes back), and the element-wise matrix
+# product is spelled Schur(A, B).  This scan catches what the compiler cannot: a NEW operator% defined on our own types, a re-export of
+# blaze::operator%, or a second name for the cross product.
+#   scripts/audit-cross-product [repo-root]      (default: the repo; scans src/, CLIapps/, IntegrationTests/, pybind/)
+set -eu
+ROOT="${1:-$(dirname "$0")/..}"
+python3 - "$ROOT" <<'PY'
+import re, sys, glob, os
+root = sys.argv[1]
+RULES = [
+    (re.compile(r'\boperator\s*%\s*\('),                               "defines operator% (D-BLAZE-PERCENT: a product is named -- Cross, Schur)"),
+    (re.compile(r'\busing\s+blaze::operator\s*%\s*;'),                 "re-exports blaze::operator% (on two vectors it is the cross product)"),
+    (re.compile(r'\b(CrossProduct|crossProduct|cross_product|VectorProduct|vectorProduct)\s*\('),
+                                                                       "a second cross-product spelling (use Cross / cross)"),
+]
+bad = []
+for d in ("src", "CLIapps", "IntegrationTests", "pybind"):
+    for f in sorted(glob.glob(os.path.join(root, d, "**", "*.C"), recursive=True) + glob.glob(os.path.join(root, d, "**", "*.cpp"), recursive=True)):
+        rel = os.path.relpath(f, root)
+        for ln, line in enumerate(open(f, errors="replace"), 1):
+            code = line.split("//")[0]
+            for rx, why in RULES:
+                if rx.search(code): bad.append(f"{rel}:{ln}: {why}")
+if bad:
+    print("audit-cross-product: FAILED --", len(bad), "site(s):"); print("\n".join(bad)); sys.exit(1)
+print("audit-cross-product: ok (Cross / cross is the only cross-product spelling; no % on our types)")
+PY

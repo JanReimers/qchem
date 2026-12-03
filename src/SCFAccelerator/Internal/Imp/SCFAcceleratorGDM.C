@@ -30,7 +30,7 @@ static inline double Abs2(dcmplx z){return std::norm(z);}
 // Grassmann metric).  For T=double conj is a no-op so this is the ordinary sum(A % B).
 template <class T> static double ReDot(const mat_t<T>& A, const mat_t<T>& B)
 {
-    return std::real(blazem::sum(blazem::conj(A) % B));
+    return std::real(blazem::sum(Schur(blazem::conj(A), B)));
 }
 
 // Hermitian part 1/2 (B + B^H) as an hmat_t<T> (symmetric part for real T).  Filled on the lower

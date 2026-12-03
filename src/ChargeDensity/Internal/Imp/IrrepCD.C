@@ -192,14 +192,14 @@ Projections FiniteIrrepCD::Project(const BasisSet::PairProjector<double>& p) con
 // matters -- sum(D % V) would silently give the wrong (still-real) value.
 template <class T> double IrrepCD_Core<T>::DM_Contract(const tStatic_CC<T>* v) const
 {
-    T ComplexE=blazem::sum(itsDensityMatrix % blazem::trans(v->GetMatrix(itsBasisSet,itsSpin)));
+    T ComplexE=blazem::sum(Schur(itsDensityMatrix, blazem::trans(v->GetMatrix(itsBasisSet,itsSpin))));
     assert(fabs(std::imag(ComplexE))<1e-8);
     return std::real(ComplexE);
 }
 
 template <class T> double IrrepCD_Core<T>::DM_Contract(const tDynamic_CC<T>* v,const tDM_CD<T>* cd) const
 {
-    T ComplexE=blazem::sum(itsDensityMatrix % blazem::trans(v->GetEMatrix(itsBasisSet,itsSpin,DensityID(cd))));
+    T ComplexE=blazem::sum(Schur(itsDensityMatrix, blazem::trans(v->GetEMatrix(itsBasisSet,itsSpin,DensityID(cd)))));
     assert(fabs(std::imag(ComplexE))<1e-8);
     return std::real(ComplexE);
 }
@@ -210,7 +210,7 @@ template <class T> double IrrepCD_Core<T>::DM_Contract(const tDynamic_CC<T>* v,c
 template <class T> double IrrepCD_Core<T>::DM_ContractBlocks(const std::map<Irrep,hmat_t<T>>& blocks) const
 {
     if (IsZero()) return 0.0;
-    T ComplexE=blazem::sum(itsDensityMatrix % blazem::trans(blocks.at(itsBasisSet->GetIrrep(Spin::None))));
+    T ComplexE=blazem::sum(Schur(itsDensityMatrix, blazem::trans(blocks.at(itsBasisSet->GetIrrep(Spin::None)))));
     assert(fabs(std::imag(ComplexE))<1e-8);
     return std::real(ComplexE);
 }
@@ -532,11 +532,11 @@ template <class T> Projections IrrepCD_Core<T>::Project(const BasisSet::PairProj
 
 template <class T> double IrrepCD_Core<T>::GetTotalCharge() const
 {
-    // N = integral rho = Sum_ij D_ij S_ji = Tr(D S) = sum(D % trans(S)) (% is the blaze Schur/direct product).
+    // N = integral rho = Sum_ij D_ij S_ji = Tr(D S) = sum(Schur(D, trans(S))), the element-wise product.
     // The trans matters for a genuinely COMPLEX Hermitian D,S (the complex-k Bloch case): sum(D % S) would be
     // Tr(D S^T) -- a different (still-real) value.  Same transpose fix as DM_Contract above; a no-op for real
     // symmetric S (trans(S)==S, byte-identical at Gamma / half-integer k).
-    return std::real(blazem::sum(itsDensityMatrix%blazem::trans(itsBasisSet->Overlap())));
+    return std::real(blazem::sum(Schur(itsDensityMatrix, blazem::trans(itsBasisSet->Overlap()))));
 }
 
 
@@ -601,7 +601,7 @@ template <class T> double IrrepCD_Core<T>::SquaredDistanceTo(const tMixableDensi
     assert(eicd);
     assert(itsBasisSet->GetID() == eicd->itsBasisSet->GetID());
     const mat_t<T> X=(itsDensityMatrix-eicd->itsDensityMatrix)*itsBasisSet->Overlap();
-    return std::max(0.0, std::real(blazem::sum(X%blazem::trans(X))));   // >= 0 exactly; the max takes off roundoff at the fixed point
+    return std::max(0.0, std::real(blazem::sum(Schur(X, blazem::trans(X)))));   // >= 0 exactly; the max takes off roundoff at the fixed point
 }
 
 //-------------------------------------------------------------------------
@@ -658,7 +658,7 @@ template class IrrepCD_HFPair<FiniteIrrepCD>;   // the finite leaf itself is no 
 template <class T> double PeriodicIrrepCD<T>::GetTotalCharge() const
 {
     if constexpr (std::is_same_v<T,dcmplx>)
-        return std::real(blazem::sum(this->itsDensityMatrix % blazem::trans(this->itsBasisSet->Overlap())));   // the CACHED S: Make built two n×n temporaries per call
+        return std::real(blazem::sum(Schur(this->itsDensityMatrix, blazem::trans(this->itsBasisSet->Overlap()))));   // the CACHED S: Make built two n×n temporaries per call
     else
         return IrrepCD_Core<T>::GetTotalCharge();
 }
@@ -677,7 +677,7 @@ template <class T> rvec3_t PeriodicIrrepCD<T>::Gradient(const rvec3_t&) const
 template <class Leaf> double PeriodicIrrepCD_RealEnergy<Leaf>::DM_ContractE(const tDynamic_CC<double>* v, DensityID id) const
 {
     const Leaf& b=self();
-    return blazem::sum(b.itsDensityMatrix % blazem::trans(v->GetEMatrix(b.itsBasisSet,b.itsSpin,id)));
+    return blazem::sum(Schur(b.itsDensityMatrix, blazem::trans(v->GetEMatrix(b.itsBasisSet,b.itsSpin,id))));
 }
 
 template class PeriodicIrrepCD<double>;
