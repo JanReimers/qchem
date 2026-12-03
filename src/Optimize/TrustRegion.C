@@ -27,6 +27,8 @@ public:
     //! THROWS unless 0 < min and 0 < initial <= max.
     explicit TrustRegion(const TrustOptions& options);
     void   Reset() {itsRadius=itsOpts.initial;}
+    //! Continue from \a radius (a resumed run, \c CurvatureCarrier), held to [min, max].
+    void   ResetTo(double radius) {itsRadius=std::clamp(radius, itsOpts.min, itsOpts.max);}
     double Radius() const {return itsRadius;}
     //! Judge a trial (rules 1 and 2) and update the radius.  \a change = value(there) − value(here); \a predicted = the model's change;
     //! \a limited = the step was cut to the radius.

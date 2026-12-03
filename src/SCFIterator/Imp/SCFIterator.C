@@ -334,14 +334,18 @@ static void RequirePin28(const EnergyBreakdown& eb, size_t iteration, bool gFilt
 // REDUCED evaluation (the T3 stream fold scatters orbit representatives; an IBZ k-sum) the pre-projector field is incomplete BY
 // CONSTRUCTION and the projector completes it (NaF Γ 0.51, Si k222 0.21 on correct runs, 2026-10-30) -- the throw needs a
 // measure that holds there too (OpenWork row "R2.1 as a throw").
-static void ReportImposedGroup(std::optional<double> r, size_t iteration)
+static void ReportImposedGroup(std::optional<double> r, std::optional<double> adjoint, size_t iteration)
 {
     if (!qchem::Diagnostics::Enabled("group")) return;
     std::ostringstream os;
     if (r) os << std::scientific << std::setprecision(2) << *r;
     else   os << "(not measured: this XC route does not project)";
     std::cout << "[R2.1] iteration " << iteration << ": the density XC was handed sits " << os.str()
-              << " from the imposed group (max|f-Pf|/max|rho|, before XC's projector)" << std::endl;
+              << " from the imposed group (max|f-Pf|/max|rho|, before XC's projector)";
+    // The imposed GGA's health: the gather assumes the adjoint w is covariant (Q w = w); roundoff on a healthy fold.
+    if (adjoint) std::cout << "; the GGA adjoint w sits " << std::scientific << std::setprecision(2) << *adjoint << std::defaultfloat
+                           << " from its vector star average (max|Qw-w|/max|w|)";
+    std::cout << std::endl;
 }
 
 // The vertex of the parabola through (0,E0), (t,Et), (2t,E2t) (see the declaration).  In the scaled variable s = t'/t the
@@ -673,7 +677,7 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
                  << std::defaultfloat << endl;
         }
         RequirePin28(eb, itsIterationCount, itsMixer->HasGFilter(), lineSearch);
-        ReportImposedGroup(eb.charge.xcGroupResidual, itsIterationCount);
+        ReportImposedGroup(eb.charge.xcGroupResidual, eb.charge.xcAdjointResidual, itsIterationCount);
         E=eb.GetTotalEnergy();
         dE=(E-Eold)/fabs(E);
         itsAccelerator->SetEnergy(E); //the ladder gates its hand-off on the energy change

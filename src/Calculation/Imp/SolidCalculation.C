@@ -51,6 +51,16 @@ import qchem.Structure.MeshFactory;   // MakeMeshMaker (the GPW block demands it
 namespace qchem
 {
 namespace {
+// The dispersion term of ONE geometry point: the setup's model and parameters (policy Dispersion), at this point's own cell -- so a
+// SolidSession point that moved the atoms or the cell sums D3 over the geometry it is at, not the reference's.
+Hamiltonian::DispersionTerm PointDispersion(const SolidSetup& S, const Lattice_3D& lat)
+{
+    Hamiltonian::DispersionTerm t=S.dispersion;
+    if (t.model!=Hamiltonian::Dispersion::None) t.lattice=lat.GetUnitCell().GetCellMatrix();
+    return t;
+}
+} //anon
+namespace {
 //! The occupation rule a stage's \a params state, as the iterator converts it: what the response's reference reads (lastOccupation).
 qchem::OccupationConfig OccupationOf(const SCFParams& params)
 {
@@ -466,20 +476,6 @@ static const char* SeedName(qchem::ChargeDensity::SeedStrategy s)
         default:           return "Default";
     }
 }
-//! The report's \c grids.rasterSource: who set the raster demands the run samples on.
-static const char* RasterSourceName(SolidSetup::RasterSource r)
-{
-    using R=SolidSetup::RasterSource;
-    switch (r)
-    {
-        case R::Stated:       return "stated";
-        case R::Calibration:  return "calibration";
-        case R::Pilot:        return "pilot";
-        case R::SavedState:   return "savedState";
-        case R::Conditioning: return "conditioning";
-    }
-    return "?";
-}
 
 static const char* AccelName(SCFAccelerators::Type t) {return qchem::NameOf(t);}   // qchem.SCFRecipe
 // WHAT THE RUN IS MADE OF: system, grids, symmetry, threads, deviations.  Emitted once, from the ctor.
@@ -640,6 +636,24 @@ void SolidCalculation::BuildFirstStage(std::shared_ptr<const SolidSetup> setup, 
     if (auto r=PilotPreflight())
         throw policy::Refused("AuditReferenceMemory", "REFUSED ON RESOURCES: "+r->Summary());
     BuildRun(nullptr, params, accel, recipe, /*restored*/false, /*exactResume*/false);
+}
+
+static std::shared_ptr<const SolidSetup> GeometryClientSetup(std::shared_ptr<const SolidSetup> setup);   // with AtGeometry, below
+
+Outcome<std::unique_ptr<SolidCalculation>, BuildRefusal> SolidCalculation::PrepareGeometryPoint(std::shared_ptr<const SolidSetup> setup, Observer onIteration)
+{
+    using O=Outcome<std::unique_ptr<SolidCalculation>, BuildRefusal>;
+    std::unique_ptr<SolidCalculation> c(new SolidCalculation(BuildOnly{}));
+    c->itsImp->onIteration=std::move(onIteration);
+    c->itsImp->consumes=BasisSet::Gaussian::ClientConsumes::MatrixElements;   // before the build: the pilot's target reads it
+    setup=GeometryClientSetup(std::move(setup));
+    qchem::report::Timed residue("setup: facade ctor (residue -- decisions between the named buckets)");
+    const SCFParams params=setup->opts.scf;
+    const SCFAccelerators::Type accel=setup->opts.accelerator;
+    const SCFRecipe recipe=setup->opts.recipe;
+    try { c->BuildFirstStage(std::move(setup), params, accel, recipe); }
+    catch (const policy::Refused& r) { return O::Fail(BuildRefusal{r.Name(), r.what()}); }
+    return O::Ok(std::move(c));
 }
 
 Outcome<std::unique_ptr<SolidCalculation>, BuildRefusal> SolidCalculation::Prepare(std::shared_ptr<const SolidSetup> setup, Observer onIteration)
@@ -949,7 +963,7 @@ void SolidCalculation::BuildRun(std::unique_ptr<qchem::ChargeDensity::cChargeDen
         itsImp->ham.reset(qchem::Hamiltonian::Factory(
             polarized ? qchem::SpinGroup::Polarized : qchem::SpinGroup::UnPolarized,
             itsImp->st, itsImp->bs.get(), itsImp->coulombFit, double(itsImp->setup->opts.Nelec), *itsImp->setup->pp, xc, *itsImp->meshMaker, *itsImp->symmetry, route, hubbard,
-            xcKind, a1, {.xcQuadrature=itsImp->xcQuadrature}));
+            xcKind, a1, {.xcQuadrature=itsImp->xcQuadrature}, PointDispersion(S, *itsImp->lat)));
         {
             qchem::report::Scope here("xcTables");   // what this run's δ fit has paid so far, its store's builds (hub option B stage 3 (2))
             qchem::report::Set("phiBuilds",   itsImp->phiStore ? itsImp->phiStore->PhiBuilds()   : 0);
@@ -1003,10 +1017,10 @@ void SolidCalculation::BuildRun(std::unique_ptr<qchem::ChargeDensity::cChargeDen
                                qchem::report::json{{"term",outside->label},{"key",key},{"xHad",had},{"xNew",x},{"xRigorous",xRig},
                                                    {"lambdaMin",lmin},{"excess",outside->Excess()}});
                 { report::FormatGuard keep(std::cout); std::cout<<"["<<Tag()<<" quotient range] "<<why.str()<<std::endl; }
-                auto sized=std::make_shared<SolidSetup>(S);
-                double& demand=RasterDemandOf(sized->opts.solid.tolerances, outside->raster);
+                BasisSet::Gaussian::GPWTolerances raised=S.opts.solid.tolerances;
+                double& demand=RasterDemandOf(raised, outside->raster);
                 demand=std::max(demand, x);
-                sized->rasterSource=SolidSetup::RasterSource::Conditioning;
+                auto sized=S.Regridded({.tolerances=raised, .source=SolidSetup::RasterSource::Conditioning, .why=why.str()});
                 const Lattice_3D latCopy=*itsImp->lat;
                 const auto mol=itsImp->mol;
                 itsImp->spin.reset(); itsImp->scf.reset(); itsImp->accel.reset(); itsImp->cd.reset(); itsImp->ham.reset(); itsImp->ec.reset();
@@ -1600,9 +1614,8 @@ bool SolidCalculation::RunStage(const SCFParams& params)
                  <<had.density<<"), and the overlap's smallest eigenvalue is "<<std::scientific<<std::setprecision(3)<<lmin<<std::defaultfloat
                  <<": restarting from the seed on rasters whose alias e^-x does not exceed it, x = "<<std::setprecision(4)<<x<<std::endl; }
         itsImp->startRaisedForConditioning=true;
-        auto sized=std::make_shared<SolidSetup>(*itsImp->setup);
-        sized->opts.solid.tolerances=t;
-        sized->rasterSource=SolidSetup::RasterSource::Conditioning;
+        auto sized=itsImp->setup->Regridded({.tolerances=t, .source=SolidSetup::RasterSource::Conditioning,
+                                             .why="the first iterate was refused on the ball's own rasters: rasters whose alias does not exceed lambda_min"});
         const Lattice_3D lat=*itsImp->lat;
         const auto mol=itsImp->mol;
         const SCFAccelerators::Type asked=itsImp->stageAccelAsked;
@@ -1799,7 +1812,8 @@ namespace
 //! rasters on the starting ball and walks to that ball's fixed point (MnO +U vendored twin, 2026-11-03: saved at cutoffFactor 4,
 //! resumed at 2, 3-4 iterations and 150 uHa off the cold gate).  Any other state (another eps, a stated raster, an older file) leaves
 //! the setup to its own pilot: null.  \a why says what was adopted and why.
-std::shared_ptr<const SolidSetup> SizedBySavedState(const std::shared_ptr<const SolidSetup>& setup, const SavedState& saved, std::string& why)
+std::shared_ptr<const SolidSetup> SizedBySavedState(const std::shared_ptr<const SolidSetup>& setup, const SavedState& saved, std::string& why,
+                                                    bool geometry=false)
 {
     if (setup->rastersResolved) return nullptr;
     const auto& w=saved.fingerprint.warmNum;
@@ -1808,17 +1822,38 @@ std::shared_ptr<const SolidSetup> SizedBySavedState(const std::shared_ptr<const 
     const auto eps=one("gpw.accuracyEps"), rx=one("gpw.rasterX"), vx=one("gpw.vlocRasterX"), xx=one("gpw.xcRasterX");
     const auto cf=one("grids.cutoffFactor");
     if (!(eps && rx && vx && xx && *eps==setup->opts.accuracy.eps)) return nullptr;
-    auto adopted=std::make_shared<SolidSetup>(*setup);
-    adopted->opts.solid.tolerances.rasterX=*rx; adopted->opts.solid.tolerances.vlocRasterX=*vx; adopted->opts.solid.tolerances.xcRasterX=*xx;
+    BasisSet::Gaussian::GPWTolerances t=setup->opts.solid.tolerances;
+    t.rasterX=*rx; t.vlocRasterX=*vx; t.xcRasterX=*xx;
     const bool adoptBall = cf && !(setup->opts.solid.densityEcut>0.0);  // a STATED densityEcut is the user's, never the pilot's
-    if (adoptBall) adopted->opts.solid.cutoffFactor=*cf;
-    adopted->rastersResolved=true;
-    adopted->rasterSource=SolidSetup::RasterSource::SavedState;
+    // A GEOMETRY point's XC mesh is a Becke RUNG its pilot settled (GeometryClientSetup enters at the calibrated rung, the audits may climb):
+    // the state names it ("Becke nR=<n> L=<L>"), and adopting the rasters skips the pilot, so the rung must come with them -- else a resumed
+    // relax would sample on the ENTRY rung, coarser than the point it resumes (and its fingerprint would differ: a warm start, not exact).
+    // A stated recipe is the user's and stays.  (An energy run's Becke restart keeps its old behaviour: this flag is the relax resume's.)
+    std::optional<qcMesh::MeshParams> rungMesh;
+    std::string rung;
+    if (geometry && setup->xcMesh.cellKind==qcMesh::UnitCellKind::Becke
+        && (setup->opts.xcMesh->cellKind==qcMesh::UnitCellKind::Auto || setup->opts.xcMeshKindOnly))
+        if (auto it=saved.fingerprint.warmStr.find("grids.xcMesh"); it!=saved.fingerprint.warmStr.end())
+        {
+            int nR=0, L=0;
+            if (std::sscanf(it->second.c_str(), "Becke nR=%d L=%d", &nR, &L)==2 && nR>0 && L>0)
+            {
+                rungMesh=qcMesh::BeckeRungAt(setup->xcMesh, nR, L, setup->opts.solid.beckeLadder);
+                rung=" and its Becke rung (nR "+std::to_string(nR)+", L "+std::to_string(L)+")";
+            }
+        }
     std::ostringstream os;
     os<<"the saved state's rasters x(density, V_long, XC L0)=("<<*rx<<", "<<*vx<<", "<<*xx<<")";
     if (adoptBall) os<<" and its density ball (cutoffFactor "<<*cf<<")";
+    os<<rung;
     os<<": it was sized for this accuracy (eps "<<*eps<<")";
     why=os.str();
+    SolidSetup::GridEdit edit{.tolerances=t, .rastersResolved=true, .source=SolidSetup::RasterSource::SavedState, .why=why};
+    if (adoptBall) edit.cutoffFactor=*cf;
+    auto adopted=setup->Regridded(edit);
+    // The XC-mesh rung is NOT a GridEdit field: lane S takes the rung and route sites with its XCMeshInvariance policy (OOD-SOLID-Cleanup
+    // row "Setup edits by copy-and-patch move onto SetupEdit", split 2026-12-02), so it is still patched here.
+    if (rungMesh) adopted->xcMesh=*rungMesh;
     return adopted;
 }
 } //anonymous namespace
@@ -1852,9 +1887,19 @@ SolidCalculation::PrepareRestart(const std::string& path, std::shared_ptr<const 
 }
 
 Outcome<std::unique_ptr<SolidCalculation>, RestartRefusal>
-SolidCalculation::PrepareRestartAs(const std::string& path, std::shared_ptr<const SolidSetup> setup, const SCFParams& params,
-                                   Observer onIteration, bool adopt)
+SolidCalculation::PrepareGeometryRestart(const std::string& path, std::shared_ptr<const SolidSetup> setup, const SCFParams& params,
+                                         Observer onIteration)
 {
+    return PrepareRestartAs(path, std::move(setup), params, std::move(onIteration), /*adopt*/false, /*geometry*/true);
+}
+
+Outcome<std::unique_ptr<SolidCalculation>, RestartRefusal>
+SolidCalculation::PrepareRestartAs(const std::string& path, std::shared_ptr<const SolidSetup> setup, const SCFParams& params,
+                                   Observer onIteration, bool adopt, bool geometry)
+{
+    // A GEOMETRY CLIENT's restart (a resumed relax, pin 31): the setup as PrepareGeometryPoint makes it (the rigorous pilot start, the Becke
+    // mesh that follows the atoms), then the saved state's grids adopted onto it -- its rung too -- so the point resumes exactly as it ran.
+    if (geometry) setup=GeometryClientSetup(std::move(setup));
     using O=Outcome<std::unique_ptr<SolidCalculation>, RestartRefusal>;
     const SCFAccelerators::Type accel=setup->opts.accelerator;
     const SCFRecipe recipe=setup->opts.recipe;
@@ -1870,10 +1915,11 @@ SolidCalculation::PrepareRestartAs(const std::string& path, std::shared_ptr<cons
     // A STATE SIZED FOR THIS TARGET (C2 step 3): an unresolved setup adopts the saved state's rasters and ball (SizedBySavedState).
     {
         std::string why;
-        if (auto adopted=SizedBySavedState(setup, *saved, why)) { std::cout<<tag<<"adopting "<<why<<std::endl; setup=std::move(adopted); }
+        if (auto adopted=SizedBySavedState(setup, *saved, why, geometry)) { std::cout<<tag<<"adopting "<<why<<std::endl; setup=std::move(adopted); }
     }
     std::unique_ptr<SolidCalculation> c(new SolidCalculation(BuildOnly{}));
     c->itsImp->onIteration=std::move(onIteration);
+    if (geometry) c->itsImp->consumes=BasisSet::Gaussian::ClientConsumes::MatrixElements;   // as PrepareGeometryPoint: its later pilot's target
     // A restored density is at (or next to) the answer: a Ladder starts on its GDM rung (user 2026-10-21, OpenWork
     // §3 "Ladder restart starts on the DIIS+Kerker rung").  For THIS stage only -- reset after Converge below.
     // kT = 0 ONLY: a smeared stage restored from an integer state hands GDM an idempotent D', so GDM would ENGAGE and
@@ -2378,9 +2424,7 @@ std::shared_ptr<const SolidSetup> SolidCalculation::SizedSetup() const
 {
     if (itsImp->setup->rastersResolved) return itsImp->setup;
     if (!itsImp->rastersSettled) throw std::logic_error("SolidCalculation::SizedSetup: the pilot audit has not settled the rasters (the run did not converge?)");
-    auto s=std::make_shared<SolidSetup>(*itsImp->setup);
-    s->rastersResolved=true;
-    return s;
+    return itsImp->setup->Regridded({.rastersResolved=true, .why="the raster pilot settled the rasters: every later point runs on them"});
 }
 
 void SolidCalculation::CalibrateRasters(const SCFParams& params)
@@ -2850,16 +2894,18 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
         if (ballNext)   std::cout<<" and the density ball to cutoffFactor "<<*ballNext;
         std::cout<<" and re-converging from this D"<<std::endl;
         const SavedState st=Carry();
-        auto sized=std::make_shared<SolidSetup>(*itsImp->setup);
-        if (!(t==itsImp->setup->opts.solid.tolerances)) sized->rasterSource=SolidSetup::RasterSource::Pilot;   // only xcMesh / the ball rising leaves the rasters' source
-        sized->opts.solid.tolerances=t;
+        SolidSetup::GridEdit edit{.tolerances=t, .why="the raster pilot's round "+std::to_string(round)+" found a grid over eps"};
+        if (!(t==itsImp->setup->opts.solid.tolerances)) edit.source=SolidSetup::RasterSource::Pilot;   // only xcMesh / the ball rising leaves the rasters' source
+        if (ballNext) edit.cutoffFactor=*ballNext;
+        auto sized=itsImp->setup->Regridded(edit);
+        // The XC-mesh rung and the XC route are NOT GridEdit fields: lane S takes them with its XCMeshInvariance policy (OOD-SOLID-Cleanup
+        // row "Setup edits by copy-and-patch move onto SetupEdit", split 2026-12-02), so they are still patched on the regridded copy.
         if (xcMeshNext) sized->xcMesh=*xcMeshNext;
         if (switchNow)
         {   // the route changed after the setup: the raster now serves V_H alone, as a setup that chose Becke routes it
             sized->xcUniformFirst=false;
             ResolveRasterRouting(*sized, sized->opts.vxcFit);
         }
-        if (ballNext)   sized->opts.solid.cutoffFactor=*ballNext;
         const Lattice_3D lat=*itsImp->lat;
         const auto mol=itsImp->mol;
         // A restart's accelerator (CLAUDE.md: restarts run GDM or the DIIS->GDM Ladder at kT = 0): an Auto stage would resolve a restored
@@ -3280,7 +3326,7 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const BasisS
                                                  routeRef,
                                                  itsImp->hubbard,
                                                  qchem::Hamiltonian::ModelToXC(*opts.model), PeriodicA1Set(opts, *stRef),
-                                                 {.xcQuadrature = ptsRef.quadrature}));
+                                                 {.xcQuadrature = ptsRef.quadrature}, PointDispersion(S, latRef)));
     }
     auto cdRun=RestoreDensity(st, *itsImp->bs, g, itsImp->setup->densityMaker);
     auto cdRef=RestoreDensity(st, *bsRef, g, itsImp->setup->densityMaker);
@@ -3983,29 +4029,19 @@ const BasisSet::Complex_BS& SolidCalculation::Basis() const { return *itsImp->bs
 //====================================================================================================
 //  THE GEOMETRY POINT and THE SOLID SESSION (doc/CalcNetworkReview.md §7, step 8)
 //====================================================================================================
-std::unique_ptr<SolidCalculation> SolidCalculation::AtGeometry(std::shared_ptr<const SolidSetup> setup, const Lattice_3D& lat,
-                                                               std::shared_ptr<const BasisSet::Real_BS> mol, const SavedState* carry,
-                                                               const std::vector<SCFStage>& schedule, bool lowdin, Observer onIteration,
-                                                               bool needForces, bool needStress)
+//! \brief A GEOMETRY CLIENT's setup (pin 31): what a session's first point and \c PrepareGeometryPoint change in the resolved setup -- the
+//! pilot's rigorous start and the XC mesh that follows the atoms.  Shared so the two build the SAME point.
+static std::shared_ptr<const SolidSetup> GeometryClientSetup(std::shared_ptr<const SolidSetup> setup)
 {
-    // A gradient request the point's Hamiltonian cannot meet stops the point after its Hamiltonian and BEFORE its SCF.
-    auto refused=[&](const SolidCalculation& p){ return (needForces && !p.MissingGradients().empty()) || (needStress && !p.MissingVirials().empty()); };
-    if (schedule.empty())
-        throw std::runtime_error("SolidCalculation: an EMPTY schedule has no meaning -- pass at least one stage.");
-    std::unique_ptr<SolidCalculation> c(new SolidCalculation(BuildOnly{}));
-    c->itsImp->onIteration=std::move(onIteration);
-    // A SURFACE POINT: its client consumes matrix elements (a geometry -- forces, a path), so a pilot sizes on max|dH_ij|.
-    c->itsImp->consumes=BasisSet::Gaussian::ClientConsumes::MatrixElements;
     // ITS PILOT STARTS AT THE BOUND (the controller's condition 2): a geometry run settles near the rigorous L(eps) (eta = 1) anyway --
     // NaF's path settled at x 17.1 / 16.7 against 19.4 / 21.6 -- so starting there replaces a ball-raster SCF plus a re-convergence by one
     // SCF the audit usually just confirms (it can still raise; it never lowers).  An energy run keeps the ball start: it settles at x 0-7,
     // and the bound would cost it up to ~10x the raster on every run.
     if (!setup->rastersResolved && !setup->planeWave)
     {
-        auto seeded=std::make_shared<SolidSetup>(*setup);
         BasisSet::Gaussian::GridAccuracy rig=setup->opts.solid.grid; rig.eta=BasisSet::Gaussian::AccuracyCalibration{};
-        seeded->opts.solid.tolerances=rig.Stated(setup->opts.solid.tolerances);
-        setup=std::move(seeded);
+        setup=setup->Regridded({.tolerances=rig.Stated(setup->opts.solid.tolerances),
+                                .why="a geometry run's pilot starts at the rigorous bound (eta = 1), not on the ball's own rasters"});
     }
     // ITS XC ROUTE FOLLOWS THE CONSUMER (user ruling 2026-11-01, pin 31): v_xc[rho] on a fixed uniform raster does not follow the atoms and
     // cannot meet max|dH| <= eps at any affordable x (Si Gamma: 3e-5 per element at x 150, a power law), so a geometry run whose XC was the
@@ -4021,6 +4057,8 @@ std::unique_ptr<SolidCalculation> SolidCalculation::AtGeometry(std::shared_ptr<c
         const bool toBecke=setup->xcMesh.cellKind!=qcMesh::UnitCellKind::Becke;
         if (toBecke || !setup->rastersResolved)
         {
+            // NOT a GridEdit (the XC mesh rung and route): lane S takes this site with its XCMeshInvariance policy (OOD-SOLID-Cleanup row
+            // "Setup edits by copy-and-patch move onto SetupEdit", split 2026-12-02).
             auto becke=std::make_shared<SolidSetup>(*setup);
             if (toBecke) becke->xcMesh=qcMesh::BeckeXCParams();
             becke->xcUniformFirst=false;   // the geometry run's route is Becke: no uniform-first fallback (selector A is an energy run's)
@@ -4041,6 +4079,23 @@ std::unique_ptr<SolidCalculation> SolidCalculation::AtGeometry(std::shared_ptr<c
             setup=std::move(becke);
         }
     }
+    return setup;
+}
+
+std::unique_ptr<SolidCalculation> SolidCalculation::AtGeometry(std::shared_ptr<const SolidSetup> setup, const Lattice_3D& lat,
+                                                               std::shared_ptr<const BasisSet::Real_BS> mol, const SavedState* carry,
+                                                               const std::vector<SCFStage>& schedule, bool lowdin, Observer onIteration,
+                                                               bool needForces, bool needStress)
+{
+    // A gradient request the point's Hamiltonian cannot meet stops the point after its Hamiltonian and BEFORE its SCF.
+    auto refused=[&](const SolidCalculation& p){ return (needForces && !p.MissingGradients().empty()) || (needStress && !p.MissingVirials().empty()); };
+    if (schedule.empty())
+        throw std::runtime_error("SolidCalculation: an EMPTY schedule has no meaning -- pass at least one stage.");
+    std::unique_ptr<SolidCalculation> c(new SolidCalculation(BuildOnly{}));
+    c->itsImp->onIteration=std::move(onIteration);
+    // A SURFACE POINT: its client consumes matrix elements (a geometry -- forces, a path), so a pilot sizes on max|dH_ij|.
+    c->itsImp->consumes=BasisSet::Gaussian::ClientConsumes::MatrixElements;
+    setup=GeometryClientSetup(std::move(setup));   // the rigorous pilot start and the XC mesh that follows the atoms (PrepareGeometryPoint too)
     {
         qchem::report::Timed residue("setup: facade ctor (residue -- decisions between the named buckets)");
         c->BuildPoint(std::move(setup), lat, std::move(mol));
@@ -4144,6 +4199,9 @@ struct SolidSession::Point
     std::shared_ptr<const Structure>         cell;
     std::shared_ptr<const BasisSet::Real_BS> mol;
     std::unique_ptr<SolidCalculation>        calc;
+    rmat3d_t                                 A;   //!< the geometry this point was converged at (cell columns, bohr) ...
+    std::vector<rvec3_t>                     R;   //!< ... and its positions: a ConvergeAt asking for exactly these is answered from it
+    std::optional<UnitCell>                  unitCell;   //!< that cell, for the point's stress
 };
 
 SolidSession::SolidSession(std::shared_ptr<const SolidSetup> setup, std::vector<SCFStage> schedule, SolidCalculation::Observer onIteration,
@@ -4155,6 +4213,24 @@ SolidSession::SolidSession(std::shared_ptr<const SolidSetup> setup, std::vector<
         throw std::invalid_argument("SolidSession: a FREE setup with xcMeshSymmetric=true builds its XC mesh invariant under the group "
                                     "detected at EACH geometry, so the mesh switches as the atoms move and the surface jumps -- resolve "
                                     "the setup with RunOptions::xcMeshSymmetric=false (the plain atom-centred mesh)");
+}
+SolidSession::SolidSession(std::unique_ptr<SolidCalculation> converged, std::vector<SCFStage> schedule, SolidCalculation::Observer onIteration,
+                           Carry carry)
+    : SolidSession(converged ? converged->SizedSetup() : throw std::invalid_argument("SolidSession: no converged run to adopt"),
+                   std::move(schedule), std::move(onIteration), carry)
+{
+    if (!converged->Result())
+        throw std::invalid_argument("SolidSession: the run to adopt has not converged -- it would seed the next point with a density that is not one");
+    auto point=std::make_unique<Point>();
+    point->cell=itsSetup->lattice.GetStructure();
+    point->mol=itsSetup->mol;
+    point->A=itsSetup->lattice.GetUnitCell().GetCellMatrix();
+    point->unitCell=itsSetup->lattice.GetUnitCell();
+    itsSetup->structure->ForEachSite([&](int, const rvec3_t& r, bool){ point->R.push_back(r); });
+    point->calc=std::move(converged);
+    itsPoint=std::move(point);
+    itsLastRasters="piloted";   // the adopted run's own pilot
+    itsPointsRun=1;
 }
 SolidSession::~SolidSession() = default;
 
@@ -4291,6 +4367,23 @@ Outcome<PESPoint, PESFailure> SolidSession::ConvergeAt(const std::optional<rmat3
         if (auto missing=itsPoint->calc->MissingGradients(); !missing.empty()) return missingForces(missing);
     if (want.stress && itsPoint)
         if (auto missing=itsPoint->calc->MissingVirials(); !missing.empty()) return missingStress(missing);
+    // THE HELD POINT'S OWN GEOMETRY is answered from it, no SCF re-run: same setup, same schedule, same geometry, so the same point (the
+    // adopted run's reference, or a driver re-asking the incumbent).  Exact equality: a geometry that moved by roundoff is a new point.
+    if (itsPoint && itsPoint->A==*cell && itsPoint->R==R)
+        if (auto held=itsPoint->calc->Result())
+        {
+            report::Set("heldPoint", true);   // the row says it re-answered (no build, no SCF)
+            PESPoint p{.energy=held->Energy(), .forces={}, .iterations=0};
+            if (want.forces)
+            {
+                const rvec3vec_t F=itsPoint->calc->MakeForces();
+                std::vector<rvec3_t> f(F.size());
+                for (size_t a=0;a<F.size();a++) f[a]=F[a];
+                p.forces=std::move(f);
+            }
+            if (want.stress) p.stress=itsPoint->calc->MakeStress(*itsPoint->unitCell);
+            return O::Ok(std::move(p));
+        }
     // THE POINT'S CELL, under the setup's frozen rule (FollowCell): the reference's, or a strained one within the allowance.
     auto followed=FollowCell(S, *cell, R);
     if (!followed) return O::Fail(followed.Error());
@@ -4311,6 +4404,9 @@ Outcome<PESPoint, PESFailure> SolidSession::ConvergeAt(const std::optional<rmat3
 
     auto point=std::make_unique<Point>();
     point->cell=latR.GetStructure();
+    point->A=*cell;
+    point->R=R;
+    point->unitCell=cellR;
     if (moved==0.0 && !cellMoved) point->mol=S.mol;   // the reference itself: the setup's own basis, bit for bit
     else if (S.planeWave)    point->mol=S.mol;   // a plane-wave basis does not follow the atoms or the cell (the Gaussian one is unread)
     else if (!S.recipe)
@@ -4364,6 +4460,8 @@ Outcome<PESPoint, PESFailure> SolidSession::ConvergeAt(const std::optional<rmat3
     if (!out) return O::Fail({Why::SCF, out.Error().details, out.Error()});
     // THE RASTERS ARE FROZEN at the first converged point (C2 step 3): every later point samples on the rasters this one's pilot settled,
     // as it runs on the basis the setup froze -- a raster re-sized per point would make the surface jump.
+    itsLastRasters = itsSetup->rastersResolved ? "frozen" : "piloted";
+    report::Set("rasters", itsLastRasters);   // what this point paid (lane H, relax item 5)
     if (!itsSetup->rastersResolved) itsSetup=itsPoint->calc->SizedSetup();
     PESPoint p{.energy=out->Energy(), .forces={}, .iterations=out->IterationCount()};
     pointIterations=p.iterations;

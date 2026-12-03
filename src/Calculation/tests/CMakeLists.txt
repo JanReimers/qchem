@@ -2,6 +2,7 @@
 
 add_executable(UTCalculation ../../Common/tests/gtestmain.C
     RunDiagnostics.C
+    Dispersion.C        # the D3 policy table vs the library, the deck key, a solid run's Edisp/force/stress (lane A 2026-12-02)
     Deck.C              # the input deck's data layer: typed options <-> JSON, --set, numbered revisions (D-ENV step 6)
     Materials.C
     ValenceBasisGen.C   # the valence-basis generator (from IntegrationTests 2026-09-15, TE phase 5)
@@ -23,6 +24,8 @@ add_executable(UTCalculation ../../Common/tests/gtestmain.C
     XCRoutePolicy.C     # selector A's switch rule: a stall of the uniform XC term, or its end over eps (lane B 2026-11-26)
     ERI4MemoryPolicy.C  # the ERI4 RAM cap at setup (IntegralCacheOwnershipPlan S6, ruling 6)
     AuditFootprint.C    # the audit RSS policy: the byte count, the calibration against its record, the refusal doors (OpenWork (e))
+    SetupRegrid.C       # SolidSetup::Regridded: the one door for a running calculation's grid edits (lane A 2026-12-02)
+    BasisKindPolicy.C   # a run judges the KIND its basis file states: refuse a fit file, pp-valence without a PP or another q (lane A 2026-12-02)
     PPBasisCorePolicy.C # a PP meeting a basis that describes the core it removed: the statistic and its threshold (lane B 2026-12-01)
     ForceFacade.C       # W and the per-term finite difference at fixed D, gated on Ven / kinetic by libcint (GeometryOptimizationPlan §6)
     WyckoffMap.C        # the level-1 solid map (free Wyckoff parameters) on periodic model surfaces (GeometryOptimizationPlan §1)

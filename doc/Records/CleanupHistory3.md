@@ -885,3 +885,12 @@ Original row: | **runq's driver died on SIGPIPE (exit 141) and left a finished b
   either path.
 
 Original row: | [G5] **D-EMITAT-BOOL** (lane S, 2026-11-03) | `report::EmitAt`'s dedup and `bool` return existed for the per-block grids writes; after V-BS-RASTER step 1 the ladder reports once per point and NO caller reads the bool | make it `void` (and drop the dedup if nothing else needs it) -- a qcCommon-wide rebuild, so batch it with the next Reporting change; part of retiring root-anchored Emit (memory: report nesting = run sequence) · `src/Common/Reporting.C` |
+
+## D-STRAY-COUT-BASISCACHE ✅ (2026-12-02, lane G)
+
+The row as it stood:
+
+| [G5] **D-STRAY-COUT-BASISCACHE** (lane G, 2026-11-19) | `src/BasisSet/BasisCache.C:117` prints `Insert Cache4_Client RadialType=SL` to stdout on every radial-atom run (seen by lane G's GUI atom binding): a debug print outside the run report.  Delete it, or if the fact matters, `report::Set` it under the caller's scope (CLAUDE.md run-report rule). |
+
+Done: deleted.  `BasisCache::Register4` printed the radial family each time an atom basis registered its first block of that family (`SL` on every radial-atom run, seen in the GUI's console).  Nothing read the line and the fact is not a result, so it is gone rather than moved into the run report.  The eviction line beside it (`[basis cache] evicted ...`) stays: it is the console echo of facts the report also files.
+

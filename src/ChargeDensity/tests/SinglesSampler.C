@@ -23,6 +23,8 @@ import qchem.Symmetry.Irrep;
 import qchem.Types;
 import qchem.Blaze;
 import qchem.Structure.MeshFactory;   // MakeMeshMaker: the quadrature a delta fit is built over (V-MESH-FACTORY step 4)
+import qchem.Mesh.Maker;              // qcMesh::SymmetrySource (the imposed-GGA Fock gate)
+import qchem.Symmetry.SymOp;
 using namespace qchem;
 using namespace qchem::ChargeDensity;
 
@@ -227,4 +229,89 @@ TEST(SinglesGradientSampler, ItsRhoAndItsZeroWGatherAreTheLDAStrategys)
     double dh=0.0, sc=0.0;
     for (size_t i=0; i<H0.rows(); i++) for (size_t j=0; j<H0.columns(); j++) {dh=std::max(dh, std::fabs(H0(i,j)-H1(i,j))); sc=std::max(sc, std::fabs(H0(i,j)));}
     EXPECT_LE(dh, 1e-14*sc) << "a zero w adds nothing: the {v, 0} gather is the LDA one";
+}
+
+// ---- THE IMPOSED GGA (lane S 2026-12-02): grad rho star-averaged as a VECTOR, and the {v, w} gather WITHOUT a Q^T --------------------------
+// On a FOLDED quadrature the sampler hands XC P rho and Q grad rho (FoldedMesh::SymmetrizeGradSpin); the gather contracts the raw tables
+// with v and w as they are.  That is H = dE/dD only because Q is self-adjoint on an invariant mesh with orbit-uniform weights and w,
+// built from invariant inputs, is covariant (Q w = w).  The gate is the fixed-D one: Tr(Delta H) against a central difference of the
+// energy along a Delta that does NOT respect the group, at a D that does not either (so P and Q both do real work).  H2O under C2v.
+namespace
+{
+struct C2v : qcMesh::SymmetrySource
+{
+    std::vector<Symmetry::SymOp> MeshOps() const override
+    {
+        const rvec3_t o(0,0,0);
+        return {{Matrix3D<double>( 1,0,0, 0,1,0, 0,0, 1), o}, {Matrix3D<double>(-1,0,0, 0,1,0, 0,0,-1), o},
+                {Matrix3D<double>(-1,0,0, 0,1,0, 0,0, 1), o}, {Matrix3D<double>( 1,0,0, 0,1,0, 0,0,-1), o}};
+    }
+    bool AveragesDensityOverOrbits() const override {return true;}
+};
+//! A smooth model GGA per channel, e = g(rho_s) + b sigma_ss/(1+sigma_ss), g(r) = -r^2/(1+r): any smooth e will do for an adjoint test.
+struct ModelGGA
+{
+    static constexpr double b=0.3;
+    static double g (double r) {return -r*r/(1.0+r);}
+    static double dg(double r) {return -(2.0*r+r*r)/((1.0+r)*(1.0+r));}
+};
+double ModelEnergy(const tDensityGradientSampler<double>& s, const tChargeDensity<double>* cd, const rvec_t& w8)
+{
+    double E=0.0;
+    for (Spin sp : {Spin::Up, Spin::Down})
+    {
+        const rvec_t& r=s.RhoPol(cd, sp);
+        const rvec3vec_t& gr=s.GradRhoPol(cd, sp);
+        for (size_t g=0; g<r.size(); g++) {const double sg=gr[g]*gr[g]; E+=w8[g]*(ModelGGA::g(r[g])+ModelGGA::b*sg/(1.0+sg));}
+    }
+    return E;
+}
+} //anon
+
+TEST(SinglesGradientSampler, OnAFoldedMeshTheGatherIsTheEnergysDerivativeWithoutAnAdjointProjection)
+{
+    Rig rig;
+    const BasisSet::FitQuadrature quad=MakeMeshMaker(rig.mol)->Make(
+        qcMesh::MeshParams{.radial=qcMesh::RadialKind::MHL, .nRadial=40, .mhl_m=3, .mhl_alpha=2.0,
+                           .angular=qcMesh::AngularKind::Lebedev, .angularDegree=17, .beckeOrder=2}, C2v());
+    ASSERT_TRUE(quad.HasFold());
+    ASSERT_TRUE(quad.CanSymmetrizeVectors()) << "a molecular fold carries its ops' rotations (the site action's W)";
+    std::shared_ptr<const BasisSet::rFIT_SF_ABS> fb(rig.bs->CreateVxcFitBasisSet(&rig.mol, BasisSet::VxcFit::Delta, &quad));
+    const auto s=MakeDensityGradientSampler(fb, quad);
+    const rvec_t w8=fb->Charge();
+    const size_t n=rig.block->GetNumFunctions();
+    const hmat_t<double> D=SomePSD_D(n);   // not C2v-symmetric: the fold has work to do
+    auto CD=[&](const hmat_t<double>& M)
+        {return std::unique_ptr<tDM_CD<double>>(IrrepCD_Factory<double>(M, rig.block, rig.bs->GetIrreps(Spin::None)[0],
+                                                                        qchem::ChargeDensity::RhoRoute::PivotedCholesky));};
+    const auto cd=CD(D);
+
+    // the sampler's grad rho is invariant: its own health measure reads roundoff
+    const rvec3vec_t& gu=s->GradRhoPol(cd.get(), Spin::Up);
+    const rvec3vec_t& gd=s->GradRhoPol(cd.get(), Spin::Down);
+    EXPECT_LT(quad.VectorGroupResidual(gu, gd), 1e-13);
+
+    // H for the total D: the Up channel's {v, w} (rho_up = rho_dn = rho/2, so dE/dD = (H_up + H_dn)/2 = H_up), gathered WITHOUT Q
+    const rvec_t& ru=s->RhoPol(cd.get(), Spin::Up);
+    rvec_t v(ru.size());
+    rvec3vec_t w(ru.size());
+    for (size_t g=0; g<ru.size(); g++)
+    {
+        const double sg=gu[g]*gu[g];
+        v[g]=ModelGGA::dg(ru[g]);
+        w[g]=(2.0*ModelGGA::b/((1.0+sg)*(1.0+sg)))*gu[g];
+    }
+    EXPECT_LT(quad.VectorGroupResidual(w, w), 1e-13) << "w built from invariant inputs is covariant: Q w = w";
+    const hmat_t<double> H=s->Matrix(rig.block, v, w);
+
+    hmat_t<double> Delta(n);   // a symmetric direction that breaks C2v
+    for (size_t i=0; i<n; i++) for (size_t j=0; j<=i; j++) Delta(i,j)=std::sin(0.7+0.31*i+0.53*j)/double(n);
+    double trDH=0.0;
+    for (size_t i=0; i<n; i++) for (size_t j=0; j<n; j++) trDH+=Delta(i,j)*H(i,j);
+    const double h=1e-4;
+    auto E=[&](double t){hmat_t<double> M=D+t*Delta; return ModelEnergy(*s, CD(M).get(), w8);};
+    const double d1=(E(h)-E(-h))/(2.0*h), d2=(E(2*h)-E(-2*h))/(4.0*h), fd=(4.0*d1-d2)/3.0;
+    std::printf("  [imposed GGA] %zu points in %zu orbits; Tr(Delta H) %.12e, central difference %.12e\n", quad.size(), quad.NumOrbits(), trDH, fd);
+    ASSERT_GT(std::fabs(fd), 1e-4) << "a vacuous direction would pass anything";
+    EXPECT_NEAR(trDH, fd, 1e-8*std::fabs(fd)) << "H = dE/dD on the folded mesh with no Q^T on w";
 }

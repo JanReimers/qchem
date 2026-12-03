@@ -67,6 +67,12 @@ forces Polarized.  An AFM crystal states `"spin": "Polarized", "multiplicity": 1
   "pp": "gth-lda-valence",                // the pseudopotential set (absent = the material's)
   "model": "LDA",                         // the model: a solid LDA (Dirac + VWN5, default) | PADE (libxc LDA_XC_TETER93 = CP2K's PADE, the GTH-PADE PPs' own); a PP fitted with another functional = a warn-and-run policy row;
                                           // a molecule (Deck NonPeriodicJson) PBE0 (default) | HF | LDA | PBE | ..., an atom HF (default)
+  "dispersion": "D3(BJ)",                 // a MODEL choice (absent = "none"): Grimme's D3 with Becke-Johnson damping, TWO-BODY ("D3(BJ)"), or with
+                                          //   the ATM three-body term ("D3(BJ)-ATM", the expert option).  Its parameters are the model's
+                                          //   published fit (PBE, PBEsol, BLYP, PBE0; policy row Dispersion, qchem.DispersionPolicy), and a model
+                                          //   with none (LDA, PADE) is REFUSED.  Energy ("Edisp"), forces and stress; the real-space sum is
+                                          //   converged to a tenth of `accuracy` per atom (pin 1).  Needs simple-dftd3 (scripts/deps-install).
+                                          //   A SOLID's for now: a molecule or an atom refuses it.  OpenWork §2 D3 row, lane A 2026-12-02.
   "spin": "Polarized", "multiplicity": 1, // R6: the spin group and S (above)
   "seed": "IonicSAD", "ortho": "CholeskyPivoted", "orthoTol": 1e-4,
   "accelerator": "Null",                  // EVERY kind, its one home (P2): Auto (default: a solid's per-stage policy; DIIS on a molecule
@@ -118,6 +124,8 @@ forces Polarized.  An AFM crystal states `"spin": "Polarized", "multiplicity": 1
                                           //   "auto" (default) the cheaper on the rule prod(m) - prod(x) < 1, x = the rung's own raster / L0's per axis
                                           //   (C whenever the rung is no finer than L0); B when it cannot be formed.  A stated value wins; the
                                           //   [policy] XC rung feed line prints x, m, both predicted extras and the choice.  No rung: nothing to choose.
+    "cellStrainAllowance": 0,             // the strain (linear fraction) a geometry session may follow: every size is decided on the reference cell grown by it
+                                          //   (CellHalf_Design §3), so a larger value costs grid points.  A cell relax stating none takes 0.05 (policy RelaxCellStrainAllowance).
     "xcPointsRetention": "auto",          // EXPERT: whether a fixed-D REFERENCE's XC points (quadrature + its Phi / grad-Phi tables) stay in the
                                           //   run's registry for the next pilot round (hub option B stage 3; qchem.PhiTablesPolicy).  The run's own
                                           //   points are always kept.  "auto" (default) keeps a reference's entry while everything held plus it fits
@@ -167,6 +175,22 @@ forces Polarized.  An AFM crystal states `"spin": "Polarized", "multiplicity": 1
                                                                          //   parameters, then free strains), max|g|, and the OFF-GROUP residual (what a free run breaks).  The
                                                                          //   record carries the run's gates.  REFUSED unless the final stage gates [F,D] or Δρ (a Hellmann-
                                                                          //   Feynman gradient needs a stationary density), and on an orthoAtomic / siteShells +U projector
+    {"relax": {"cell":true, "positions":true, "eps":1e-5, "algorithm":"auto",   // A GEOMETRY RELAXATION (lane A 2026-12-02), the LAST action: the converged run IS point 0 (no second
+               "maxSteps":50, "pressure_GPa":0, "group":"detected",   //   SCF), every later point carries D and samples on its rasters (history: rasters held/frozen/piloted).
+               "writeDeck":true}}                                        //   q = the free Wyckoff parameters (+ free strains with cell) of the group DETECTED at the deck's
+                                                                         //   geometry (imposed: its kept ops; group "none" = P1).  eps (absent = the deck's accuracy) sets the
+                                                                         //   thresholds (OptimizerOptions::FromEps); algorithm auto | bfgsRfo | lbfgs.  Writes <revision>.relaxed.json
+                                                                         //   at every new lowest point: that structure INLINE, the same relax -- a killed relax RESUMES by running
+                                                                         //   it, EXACTLY: the point's SCF state is saved beside it (states/<revision>.relaxed.h5, the deck's
+                                                                         //   state.restartFrom), restarted as a geometry client on the grids it ran on (its rasters, ball and Becke
+                                                                         //   rung), and the relax carries "hessian" (BFGS's curvature, n x n in the map's coordinates) and
+                                                                         //   "trustRadius", so BFGS continues where it stopped (written values, not knobs: a size that is not the
+                                                                         //   map's is reported, policy RelaxCurvature, and the model Hessian used).  Record: map, thresholds, resume
+                                                                         //   (exact, warm keys, SCF iterations), curvature (carried | model), history (E, max|g|, rms, |s|, accepted,
+                                                                         //   SCF iterations, rasters, seconds, cell + R per point), final E.  REFUSED at --check: not last;
+                                                                         //   positions false; pressure_GPa != 0; a free GPW run with xcMeshSymmetric true; group none on an
+                                                                         //   imposed run; no stationarity gate (as gradient); a +U projector with no derivative.
+                                                                         //   A cell relax needs solid.cellStrainAllowance > 0: unstated, the policy RelaxCellStrainAllowance takes 0.05.
   ]
 }
 ```

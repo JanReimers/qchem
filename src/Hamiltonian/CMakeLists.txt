@@ -2,6 +2,7 @@ add_library(qcHamiltonian)
 target_sources(qcHamiltonian PRIVATE 
     Imp/Energy.C 
     Imp/Factory.C
+    Imp/Dispersion.C                      # the D3 names and radius convergence (OpenWork §2 D3 row, lane A 2026-12-02)
     Internal/Imp/DiracKinetic.C
     Internal/Imp/RestMass.C 
     Internal/Imp/Ven.C
@@ -53,6 +54,7 @@ target_sources(qcHamiltonian PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FIL
     HubbardUTarget.C                      # the writes a U estimator makes to the +U term (LinearResponsePlan §3d Q6)
     TransitionFock.C                      # δF, the response kernel's answer (LinearResponsePlan C2)
     Factory.C
+    Dispersion.C                          # the dispersion model and its D3 evaluation (simple-dftd3, OPTIONAL)
     Types.C
     Internal/HamiltonianImp.C 
     Internal/GeometryGradient.C           # the term face of the analytic force (GeometryOptimizationPlan §13.2; 2026-11-08)
@@ -70,6 +72,7 @@ target_sources(qcHamiltonian PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FIL
     Internal/Libxc_GGA.C
     Internal/Vxc_DFT_GGA.C                # the GGA XC term (GGA stage 2, 2026-11-21)
     Internal/IonIon.C
+    Internal/Dispersion.C                 # Edisp_D3: the D3 dispersion term (IonIon's shape)
     Internal/Kinetic.C
     Internal/Terms.C
       Internal/PWTerms.C
@@ -83,6 +86,15 @@ target_include_directories(qcHamiltonian PRIVATE
     )
 target_link_libraries(qcHamiltonian PUBLIC qcBasisSet qcFitting qcOrbitals qcSymmetry qcStructure qcMesh qcMath qcCommon qcLASolver qcPseudopotential xc)
 target_compile_definitions(qcHamiltonian PUBLIC ${CXX_COMMON_COMPILE_DEFINITIONS})
+
+# THE ONE PLACE THAT DECIDES whether D3 exists (lane G's ruling 2026-12-02: simple-dftd3 is OPTIONAL, no #ifdef): qchem.Hamiltonian.Dispersion's
+# library-dependent unit is the one that calls simple-dftd3 when the prefix has it, and the one that refuses by name when it does not.
+if(QCHEM_DFTD3_FOUND)
+    target_sources(qcHamiltonian PRIVATE Imp/Dispersion_dftd3.C)
+    target_link_libraries(qcHamiltonian PRIVATE dftd3)
+else()
+    target_sources(qcHamiltonian PRIVATE Imp/Dispersion_absent.C)
+endif()
 
 
 

@@ -992,6 +992,45 @@ TEST(GPW_Si, k222_Becke_Imp_eqFree)
 }
 
 
+// THE IMPOSED GGA (lane S 2026-12-02; design side-session-notes lane-s-gradrho-fold-DESIGN.md): with imposed symmetry the run keeps the
+// IBZ k-blocks and star-averages rho over the invariant Becke mesh's orbits -- and now grad rho with it, as a VECTOR (each member's gradient
+// rotated back by its op, the representative's projected onto its stabiliser's invariant subspace; FoldedMesh::SymmetrizeGradSpin).  The
+// {v, w} gather applies no projection.  Claim: PBE imposed reproduces PBE free on the SAME invariant mesh (the free arm's default
+// xcMeshSymmetric) to the SCF's own convergence, and the run's health measure max|Qw-w|/max|w| reads roundoff.  At k222 the IBZ k-sum
+// leaves the raw grad rho far from the group (R2.1 reads ~0.17 on rho), so the fold does real work.  Measured 2026-12-02 on the stated
+// nR=40/L=17 mesh: free -7.7243166382, imposed -7.7243166390 (8e-10); this gate's coarse mesh keeps it short.
+TEST(GPW_Si, k222_Becke_PBE_Imp_eqFree)
+{
+    const Material si=qchem::Materials::Get("Si_diamond");
+    const Lattice_3D lat=LatticeOf(si, ivec3_t(2,2,2));
+    RunOptions o=OptionsFor(si, "Si diamond Becke PBE free");
+    o.solid.densityEcut=20.0;
+    o.model=qchem::Hamiltonian::Model::PBE; o.pp=std::string("gth-pbe-valence");
+    o.xcMesh=qcMesh::BeckeXCParams(15, 2.0, 9);   // explicit coarse Becke; the free arm's mesh is the same invariant one (xcMeshSymmetric)
+    SolidXCMesh(o).cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke);
+    ASSERT_TRUE(o.solid.xcMeshSymmetric) << "the free arm must sample on the imposed arm's invariant mesh for a roundoff-class comparison";
+    o.seed=qchem::ChargeDensity::SeedStrategy::Uniform;
+    struct Arm {double E; std::optional<double> health; size_t it;};
+    auto run=[&]{ GpwReport report("Si "+o.label, false);
+                  o.scf=TightGates(60); auto calc=qchem::SolidCalculation::Prepare(SolidSetup::Resolve(lat, MakeBasisSR(*si.cell), o)).TakeValue(); (void)calc->Converge();
+                  auto r=calc->Result(); EXPECT_TRUE(r) << Why(r);
+                  return Arm{r ? r->Energy() : 0.0, calc->LastIterateTerms().charge.xcAdjointResidual, calc->IterationCount()}; };
+    o.imposeSymmetry=false;
+    const Arm F=run();
+    o.label="Si diamond Becke PBE imposed"; o.imposeSymmetry=true;
+    const Arm R=run();
+    std::cout<<std::setprecision(12)<<"[imposed GGA] free="<<F.E<<" ("<<F.it<<" it) imposed="<<R.E<<" ("<<R.it<<" it) dE="<<R.E-F.E
+             <<" health="<<(R.health ? *R.health : -1.0)<<std::endl;
+    // Measured 2026-12-02: -5.6e-9 (9 iterations both).  Not roundoff: the IBZ and full-k SCFs stop at their own Drho 1e-6, so the
+    // gate is the convergence class, ~5x the measured gap.
+    EXPECT_NEAR(R.E, F.E, 3e-8) << "imposed PBE must be free PBE on the same invariant mesh (TightGates: Drho 1e-6)";
+    ASSERT_TRUE(R.health) << "an imposed GGA reports its adjoint's health";
+    EXPECT_LT(*R.health, 1e-12) << "the GGA adjoint w is covariant on a healthy fold: Q w = w to roundoff";
+    ASSERT_TRUE(F.health);
+    EXPECT_EQ(*F.health, 0.0) << "a free run has no fold: 0 by definition";
+}
+
+
 // SHIFTED Monkhorst-Pack (kShift=½ → k at ±¼ = CP2K's DEFAULT MONKHORST-PACK 2 2 2) -- the apples-to-apples
 // match to CP2K's shipped 2x2x2 reference -7.86744 (deck si_fcc_gpw_222.inp).  This is the FIRST run with a
 // genuinely COMPLEX Bloch phase e^{ik·R} (not ±1), so the density matrix D and every k-block matrix are

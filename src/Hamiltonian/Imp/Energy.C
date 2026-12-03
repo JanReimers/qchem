@@ -104,6 +104,7 @@ EnergyBreakdown& EnergyBreakdown::operator+=(const EnergyBreakdown& e1)
         if (charge.xcRho.empty()) charge.xcRho=e1.charge.xcRho;
     }
     if (!charge.xcGroupResidual) charge.xcGroupResidual=e1.charge.xcGroupResidual;                         // ...and its R2.1 residual
+    if (!charge.xcAdjointResidual) charge.xcAdjointResidual=e1.charge.xcAdjointResidual;                   // ...and the GGA adjoint's
     return *this;
 }
 

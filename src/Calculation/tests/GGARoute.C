@@ -106,9 +106,9 @@ std::vector<RouteCase> RouteFamilies()
         cs.push_back({"atom atom.xc ("    +n+")", [m]{RunOptions o; o.atom.xc=Hamiltonian::ModelToXC(m); return PolicyOf(AtomSetup::Admit(Atom(8), o));}});
     }
     // (the free Becke delta route -- chosen for an unstated mesh, or stated -- samples the gradient since stage 3:
-    //  TheFreeBeckeDeltaRouteRunsAGGAAndSaysSo)
+    //  TheBeckeDeltaRouteRunsAGGAAndSaysSo)
     cs.push_back({"GPW raster (Uniform, plane-wave fit)", []{RunOptions o=SiPBE(); o.xcMesh=qcMesh::XCMeshDefault(); o.xcMesh->cellKind=qcMesh::UnitCellKind::Uniform; o.vxcFit=Hamiltonian::VxcFit::PlaneWave; return AdmitSi(o);}});
-    cs.push_back({"GPW Becke, imposed symmetry", []{RunOptions o=SiPBE(); o.imposeSymmetry=true; return AdmitSi(o);}});
+    // (an imposed run takes the Becke delta route too since lane S 2026-12-02: TheBeckeDeltaRouteRunsAGGAAndSaysSo, imposed arm)
     cs.push_back({"GPW Becke, Kerker mixing stated", []{RunOptions o=SiPBE(); o.scf.Mixer=SCFParams::Mixing::Kerker; o.scf.KerkerG0=1.0; return AdmitSi(o);}});
     // (stated image orbital tables run since the GGA gradient images, lane S 2026-12-01: OpenWork §4 "GGA XC-mesh cost" item 3)
     // (a linear response runs on the free Becke delta route since stage 6: the GGA response kernel)
@@ -167,16 +167,18 @@ TEST(GGARoute, TheMolecularDeltaRouteRunsAGGAAndSaysSo)
         }
 }
 
-// GGA STAGE 3: the FREE Becke delta route samples grad rho, so a GGA on a cell is ADMITTED there with a "choose" row -- and when the XC mesh
+// GGA STAGE 3: the Becke delta route (free, and imposed since lane S 2026-12-02) samples grad rho, so a GGA on a cell is ADMITTED there with a "choose" row -- and when the XC mesh
 // is UNSTATED the setup picks that route itself (CLAUDE.md priority 3: the code carries the burden), saying so, rather than refusing.
-TEST(GGARoute, TheFreeBeckeDeltaRouteRunsAGGAAndSaysSo)
+TEST(GGARoute, TheBeckeDeltaRouteRunsAGGAAndSaysSo)
 {
     using H=Hamiltonian::Model;
     for (H m : {H::PBE, H::PBEsol, H::BLYP})
         for (int stated : {0, 1})
+        for (int imposed : {0, 1})
         {
-            const std::string run="ggaroute solid "+Hamiltonian::Name(m)+(stated ? " becke delta stated" : " mesh unstated");
-            RunOptions o=SiPBE(); o.model=m;
+            const std::string run="ggaroute solid "+Hamiltonian::Name(m)+(stated ? " becke delta stated" : " mesh unstated")
+                                 +(imposed ? " imposed" : "");
+            RunOptions o=SiPBE(); o.model=m; o.imposeSymmetry=imposed;
             if (stated) {o.xcMesh=qcMesh::BeckeXCParams(); o.vxcFit=Hamiltonian::VxcFit::Delta;}
             std::string policy;
             {
@@ -188,8 +190,9 @@ TEST(GGARoute, TheFreeBeckeDeltaRouteRunsAGGAAndSaysSo)
             ASSERT_EQ(rows.size(), 1u) << run << ": one GGARoute row";
             EXPECT_EQ(rows[0]["verdict"], "choose") << run;
             const std::string decided=rows[0]["decided"];
-            EXPECT_EQ(decided.find("chose the Becke")!=std::string::npos, !stated)
+            EXPECT_EQ(decided.find("chose the ")!=std::string::npos, !stated)
                 << run << ": an unstated mesh is CHOSEN by the setup (soft Si's Auto would be the raster), and the row says so: " << decided;
+            EXPECT_EQ(decided.find("imposed")!=std::string::npos, bool(imposed)) << run << ": the row names the imposed route: " << decided;
         }
 }
 

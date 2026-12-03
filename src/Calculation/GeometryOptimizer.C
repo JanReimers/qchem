@@ -160,6 +160,13 @@ public:
     GeometryOptimizer(PotentialEnergySurface& surface, const CoordinateMap& map, const OptimizerOptions& options,
                       std::unique_ptr<Optimize::Stepper> stepper);
     Outcome<OptimizedGeometry, OptimizeFailure> Run();
+    //! THE STEPPER'S CARRIED STATE (\c Optimize::CurvatureCarrier: curvature + trust radius), when its algorithm carries one: what a resumed
+    //! run seeds from.  Empty otherwise.
+    std::optional<Optimize::CarriedCurvature> Carried() const;
+    //! Seed the run's stepper with \a c (a resumed relax).  False when the algorithm carries none (it then starts as ever).
+    bool Seed(const Optimize::CarriedCurvature& c);
+    //! Did \c Run's start take the seeded curvature (false: none seeded, the dimension differed, or the algorithm carries none)?
+    bool CurvatureWasSeeded() const;
 private:
     PESCost                            itsCost;
     const CoordinateMap&               itsMap;
@@ -373,6 +380,23 @@ Outcome<OptimizedGeometry, OptimizeFailure> GeometryOptimizer::Run()
     static_cast<Optimize::Minimum&>(g)=r.TakeValue();
     g.geometry=itsMap.At(g.q);
     return O::Ok(std::move(g));
+}
+
+std::optional<Optimize::CarriedCurvature> GeometryOptimizer::Carried() const
+{
+    if (const auto* c=dynamic_cast<const Optimize::CurvatureCarrier*>(itsStepper.get())) return c->Carried();
+    return std::nullopt;
+}
+bool GeometryOptimizer::Seed(const Optimize::CarriedCurvature& carried)
+{
+    auto* c=dynamic_cast<Optimize::CurvatureCarrier*>(itsStepper.get());
+    if (c) c->Seed(carried);
+    return c!=nullptr;
+}
+bool GeometryOptimizer::CurvatureWasSeeded() const
+{
+    const auto* c=dynamic_cast<const Optimize::CurvatureCarrier*>(itsStepper.get());
+    return c && c->Seeded();
 }
 
 } // namespace qchem

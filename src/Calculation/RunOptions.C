@@ -132,6 +132,10 @@ struct RunOptions
     //! takes LDA (Dirac + VWN5) or PADE (the GTH-PADE PPs' own, user ruling 2026-11-12), STATED, never switched for you: a PP fitted
     //! with another functional is a warn-and-run row (\c PPFittedFunctional).
     std::optional<Hamiltonian::Model> model;
+    //! THE DISPERSION CORRECTION (deck `dispersion`, a MODEL choice beside \c model; OpenWork §2 D3 row, lane A 2026-12-02): none (the default),
+    //! "D3(BJ)" (two-body) or "D3(BJ)-ATM" (with the three-body term).  Its parameters are the functional's (qchem.DispersionPolicy, a
+    //! `policy` row); a model with no D3(BJ) fit is refused.  A SOLID's for now: a molecule or an atom refuses it (ForeignOption).
+    Hamiltonian::Dispersion dispersion = Hamiltonian::Dispersion::None;
     //! The Slater exchange parameter (model Xalpha only).
     double xalpha = 0.7;
     //! THE HYBRID (deck `xc.exactExchange`; V-HAM-COMPOSE step 3, lane S 2026-11-26): the fraction a of exact (HF) exchange,

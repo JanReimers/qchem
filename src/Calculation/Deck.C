@@ -109,7 +109,7 @@ struct RunSpec
     //! itself to the console; its result summary goes in the revision record under `results`.  Prerequisites are checked by \c Resolve BEFORE the SCF starts.
     struct PostAction
     {
-        enum class Kind { EstimateHubbardU, HubbardLoop, IndependentResponse, HubbardLinearResponse, HubbardFiniteDifference, GridAudit, EggBox, XCMeshAudit, Displace, Gradient };
+        enum class Kind { EstimateHubbardU, HubbardLoop, IndependentResponse, HubbardLinearResponse, HubbardFiniteDifference, GridAudit, EggBox, XCMeshAudit, Displace, Gradient, Relax };
         Kind                kind = Kind::EstimateHubbardU;
         size_t              maxOuter = 20;        //!< hubbardLoop: outer steps allowed
         double              tolU_eV  = 1e-4;      //!< hubbardLoop: |dU| convergence per manifold (eV)
@@ -148,6 +148,28 @@ struct RunSpec
         //! group DETECTED at the deck's geometry (its Wyckoff parameters, plus its free strains when \c cell), with the off-group residual.
         //! Refused on a final stage gating neither [F,D] nor Δρ: a Hellmann-Feynman gradient needs a stationary density.
         bool cell = true;
+        //! \name relax: a GEOMETRY RELAXATION from the converged run (lane A 2026-12-02; lane H's battery plan, items 2-6).  The converged run
+        //! IS the first point (no second SCF of the deck's geometry), every later point carries the previous one's density and samples on
+        //! the rasters the run's pilot settled.  \c cell (above) relaxes the cell's free strains too; \c positions the free Wyckoff
+        //! parameters.  Must be the LAST action (the run moves into the geometry session).
+        //!@{
+        enum class RelaxGroup { Detected, None };
+        enum class RelaxAlgorithm { Auto, BFGS_RFO, L_BFGS };
+        bool                  positions = true;             //!< relax the free Wyckoff parameters (false: refused -- a cell-only map is not built yet)
+        std::optional<double> eps;                          //!< the optimizer's thresholds from this eps (OptimizerOptions::FromEps); absent = the deck's accuracy.eps
+        RelaxAlgorithm        algorithm = RelaxAlgorithm::Auto;   //!< the stepper; \c Auto is the optimizer's policy (BFGS-RFO up to 1000 parameters)
+        size_t                maxSteps  = 50;               //!< the optimizer's budget of evaluations
+        double                pressureGPa = 0.0;            //!< the target pressure; only 0 for now (refused otherwise: lane H, "not needed now")
+        //! The group the geometry KEEPS: \c Detected (default) steps in the free coordinates of the group detected at the deck's geometry
+        //! (an imposed run: its kept ops) -- R-3m LiCoO₂: a, c, z_O; \c None steps in all 3N coordinates (P1; refused on an imposed run).
+        RelaxGroup            group = RelaxGroup::Detected;
+        bool                  writeDeck = true;             //!< write `<revision>.relaxed.json` (the lowest-energy point so far, after every point)
+        //! THE CARRIED CURVATURE (lane H item 6): the BFGS Hessian in the relax's map coordinates, row by row, as the relax WRITES it into its
+        //! `<revision>.relaxed.json` -- so running that deck resumes with what BFGS learned, not the model Hessian.  Empty = the model.  A
+        //! written value, not a user knob: a size that is not the map's is reported and the model used (policy RelaxCurvature).
+        std::vector<std::vector<double>> hessian;
+        double                trustRadius = 0.0;            //!< the BFGS trust radius beside it (0 = the stepper's initial); written with \c hessian
+        //!@}
         bool operator==(const PostAction&) const = default;
     };
 

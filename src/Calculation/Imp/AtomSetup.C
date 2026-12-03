@@ -20,6 +20,8 @@ RunOptions AtomOptions(const RunOptions& asked)
     const RunOptions def;
     auto refuse=[](const std::string& what, const std::string& why)
     { policy::Refuse("ForeignOption", what+" stated for an ATOM", why); };
+    if (asked.dispersion!=def.dispersion)
+        refuse("dispersion "+Hamiltonian::Name(asked.dispersion), "the D3 term is wired into the SOLID Hamiltonian only so far (OpenWork §2 D3 row) -- drop it");
     if (!(asked.molecule==def.molecule)) refuse("the `molecule` block", "an atom's basis is its radial exponent pool (the `atom` block)");
     if (!(asked.solid==def.solid))       refuse("the `solid` block", "it holds periodic-only options an atom cannot run");
     if (asked.Nelec!=0 || asked.charge!=0 || asked.multiplicity!=0)

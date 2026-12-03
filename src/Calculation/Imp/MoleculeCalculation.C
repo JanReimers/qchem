@@ -904,6 +904,8 @@ void MoleculeCalculation::PilotMesh(const SCFParams& params)
         if (climb.raises==0) { itsPilotCost.settled = climb.end==qcMesh::BeckeClimbResult::End::Settled; break; }
         if (round+1>=kPilotRounds) { itsPilotCost.settled=false; endWhy="the pilot's round cap ("+std::to_string(kPilotRounds)+")"; break; }
         // RAISED: rebuild the point on the settled rung and re-converge ONCE from this D (the carry: same basis, block for block).
+        // An XC-mesh edit, not a GridEdit: lane S takes it with its XCMeshInvariance policy (OOD-SOLID-Cleanup row "Setup edits by
+        // copy-and-patch move onto SetupEdit", split 2026-12-02).
         auto next=std::make_shared<MoleculeSetup>(*itsSetup);
         next->xcMesh=climb.mesh;
         itsSetup=next;
@@ -919,6 +921,8 @@ void MoleculeCalculation::PilotMesh(const SCFParams& params)
     // FREEZE (§2 rule 4): a session steps every later point on this mesh.  A stated mesh stays stated (it was never the pilot's to move).
     if (!stated)
     {
+        // An XC-mesh edit, not a GridEdit: lane S takes it with its XCMeshInvariance policy (OOD-SOLID-Cleanup row "Setup edits by
+        // copy-and-patch move onto SetupEdit", split 2026-12-02).
         auto sized=std::make_shared<MoleculeSetup>(*itsSetup);
         sized->meshResolved=true;
         itsSetup=sized;
@@ -1052,6 +1056,8 @@ std::shared_ptr<const MoleculeSetup> SizedBySavedState(const std::shared_ptr<con
     { auto it=w.find(k); return it!=w.end() && it->second.size()==1 ? std::optional<double>(it->second[0]) : std::nullopt; };
     const auto nR=one("grids.xcMeshRadial"), L=one("grids.xcMeshDegree"), eps=one("accuracy.eps");
     if (!(nR && L && eps && *eps==setup->opts.accuracy.eps)) return nullptr;
+    // An XC-mesh edit, not a GridEdit: lane S takes it with its XCMeshInvariance policy (OOD-SOLID-Cleanup row "Setup edits by
+    // copy-and-patch move onto SetupEdit", split 2026-12-02).
     auto adopted=std::make_shared<MoleculeSetup>(*setup);
     adopted->xcMesh.nRadial=int(*nR);
     adopted->xcMesh.angularDegree=int(*L);
