@@ -975,8 +975,8 @@ TEST(GPW_MnOBox, Γ_M6_GDM_Converges_Panel_Long)
     const qchem::report::json* last=nullptr;
     for (auto it=G.begin(); it!=G.end(); ++it) if (it.key().rfind("MnO_box16",0)==0) last=&it.value();
     ASSERT_NE(last, nullptr) << "the deck files its run under its structure's stem";
-    ASSERT_TRUE(last->contains("scf") && (*last)["scf"].contains("siteMoments")) << "a Becke run reports its site moments";
-    const auto& mu=(*last)["scf"]["siteMoments"]["mu"];
+    ASSERT_TRUE(last->contains("result") && (*last)["result"].contains("siteMoments")) << "a Becke run reports its site moments";
+    const auto& mu=(*last)["result"]["siteMoments"]["mu"];   // the last iterate's (CleanCode D-EMITAT-LOOP; was scf.siteMoments)
     ASSERT_EQ(mu.size(), 2u) << "one Becke basin per site (Mn, O)";
     const double muMn=mu[0].get<double>();
     // THE GATE, as stated: state B's Mn moment (state A, the slope GDM crawls on, has 5.35), converged, at state B's energy (CP2K's

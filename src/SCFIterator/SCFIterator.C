@@ -123,6 +123,12 @@ struct IterationRow
     //! plausible negative number (MnO 2026-08-25: 13.48 -> 29.0 -> 35.1 Ha across three collapse arms,
     //! ranked correctly by \c Eee alone) -- and the probes read terms (Eee, the site moments) that are not columns.
     EnergyBreakdown            eb;
+    //! \brief THIS iteration's BASIS USAGE (CleanCode D-EMITAT-LOOP; the wave function's \c MakeBasisUsage), at full precision: per block
+    //! (a crystal's k-blocks summed per spin) the population of every basis function -- the GUI's live heat map reads it here.  A
+    //! facade files the last row's as \c basis.usage and a thinned history as \c basis.usageHistory.  The row's other per-iteration
+    //! report fields ride on \c eb: the integrated site moments (\c eb.charge.siteMoments) and which rho XC was served from
+    //! (\c eb.charge.xcRho), once \c scf.siteMoments and \c scf.xcRhoRoutes.
+    qchem::WaveFunction::BasisUsage usage;
     //! The value of the cell titled \a title, NaN when this layout has no such column -- for a caller that consumes one
     //! number by NAME (the facade's detectors read "[F,D]" and "Δρ"; the density column's title is \c tHamiltonian::DeltaRhoLabel).
     double ValueOf(std::string_view title) const;

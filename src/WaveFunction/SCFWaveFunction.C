@@ -26,6 +26,17 @@ using ChargeDensity::tDM_CD;
 using ChargeDensity::tChargeDensity;
 using Orbitals::Orbitals;
 
+//! \brief One block of a BASIS-USAGE record: the occupation-weighted Mulliken gross population per basis function,
+//! \f$P_i=(DS)_{ii}\f$, of the functions of one irrep (one spin channel).  \a irrep is the block's label as the levels
+//! print it ("s↑", "A1g", ...); a crystal's k-blocks are SUMMED into one block per spin (\c MakeBasisUsage).
+export struct BasisUsageBlock
+{
+    std::string irrep;   //!< the block's label (a crystal's k-sum: "Σk" plus the spin)
+    rvec_t      pop;     //!< one entry per basis function, in the block's function order; sums to the block's electrons
+};
+//! A whole wave function's basis usage: every block, in the order the wave function holds them.
+export using BasisUsage = std::vector<BasisUsageBlock>;
+
 export template <class T> class tSCFWaveFunction : public virtual tWaveFunction<T>
 {
 public:
@@ -62,6 +73,14 @@ public:
     virtual void       MoveOrbitals    (OccupationPolicy<T>& pol, double t, bool commit, double mergeTol) =0;
     virtual void       FillOrbitals    (OccupationPolicy<T>&, double mergeTol)  =0;
     virtual Orbitals*  GetOrbitals     (const Irrep&)                           =0; //mutable access for the loop
+    //! \brief BUILDS this fill's BASIS USAGE (CleanCode D-EMITAT-LOOP): per block, the occupation-weighted Mulliken population of
+    //! every basis function, \f$P_i=(DS)_{ii}\f$ -- which functions carry the density, the GUI's heat map (holes, hopping).
+    //! The SCF loop asks it once per iteration ROW (the row carries it; a facade files the committed one as \c basis.usage).
+    //! A crystal's k-blocks (\c Symmetry::MergeAcrossIrreps) are SUMMED per spin, each weighted by \f$w_k\f$ (an IBZ block's occupations already carry its star), to one
+    //! array the size of the cell's basis: the per-cell population of each Bloch sum's atomic function.  On an IBZ wedge a
+    //! representative stands for its whole star, so functions a point operation permutes (p_x and p_y, equivalent sites) are
+    //! not averaged; every (site, shell) total is exact.  Cost: one \f$(DS)_{ii}\f$ per block, nothing beside a Fock build.
+    virtual BasisUsage MakeBasisUsage  () const =0;
 
     // NB: the occupation face is GONE from the wave function (V1.11 increment 3; SCFStrategyPlan §5b).
     // SetMOM / SetSmearing / GetEntropyTerm / AdoptMOMReference / ReleaseMOMReference were post-ctor
