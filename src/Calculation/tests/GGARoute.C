@@ -196,6 +196,31 @@ TEST(GGARoute, TheBeckeDeltaRouteRunsAGGAAndSaysSo)
         }
 }
 
+// XCMeshInvariance (4), ITS FIRST GATE (controller 2026-12-02): with the mesh unstated, an imposed run and a free run with symmetric numerics
+// (xcMeshSymmetric, the default) build the SAME site-adapted invariant mesh, so they must enter the SAME rung.  Before, the entry asked
+// `imposed` alone: Li bcc PBE k222 entered L 47 imposed and L 53 free, a 3.6e-7 Ha split that was the mesh, not the gradient fold.  A free
+// run on the PLAIN mesh (xcMeshSymmetric false) is a different mesh, and its ladder is the plain one.
+TEST(GGARoute, AnUnstatedMeshEntersTheSameRungImposedAndFreeOnTheInvariantMesh)
+{
+    const auto si=Materials::Get("Si_diamond");
+    auto resolve=[&](bool imposed, bool symmetric)
+    {
+        RunOptions o=SiPBE(); o.imposeSymmetry=imposed; o.solid.xcMeshSymmetric=symmetric;
+        report::Run r(std::string("xc mesh invariance ")+(imposed ? "imposed" : "free")+(symmetric ? "" : " plain"));
+        return SolidSetup::Resolve(Lattice_3D(*si.cell, ivec3_t(1,1,1)), GaussianBasisRecipe{.data=BasisSet::Gaussian::BasisSetData::SIPP_SR}, o);
+    };
+    const auto imp=resolve(true, true), sym=resolve(false, true), plain=resolve(false, false);
+    EXPECT_TRUE (imp  ->InvariantXCMesh());
+    EXPECT_TRUE (sym  ->InvariantXCMesh()) << "a free run with symmetric numerics builds the invariant mesh too";
+    EXPECT_FALSE(plain->InvariantXCMesh());
+    ASSERT_EQ(imp->xcMesh.cellKind, qcMesh::UnitCellKind::Becke) << "a GGA with the mesh unstated takes the Becke delta route";
+    ASSERT_EQ(sym->xcMesh.cellKind, qcMesh::UnitCellKind::Becke);
+    EXPECT_EQ(sym->xcMesh.angularDegree, imp->xcMesh.angularDegree) << "the same invariant mesh enters the same angular rung";
+    EXPECT_EQ(sym->xcMesh.nRadial,       imp->xcMesh.nRadial);
+    EXPECT_EQ(sym->xcMesh.angular,       imp->xcMesh.angular);
+    EXPECT_EQ(sym->xcMesh.angRot,        imp->xcMesh.angRot);
+}
+
 // A DECK stating model PBE on a route with no gradient sampler is refused the same way: by deck::Vet (vet-decks, before anything is built)
 // and by deck::Prepare (what Run builds through), both naming the policy.  (On the stated Becke delta route a PBE deck vets clean.)
 TEST(GGARoute, ADeckStatingPBEOnTheRasterIsRefusedByName)

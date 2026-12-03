@@ -58,11 +58,9 @@ static BasisSet::Real_BS* BuildBasis(const RunOptions& opts, bool imposed, const
         throw std::runtime_error("qchem::MoleculeCalculation: {.symmetry=true} with angular=Spherical requires "
                                  "engine=MnD (libcint-spherical SALC is not yet supported)");
 
-    const char* engine  = (opts.molecule.engine  == Engine::LibCint) ? "libcint" : "mnd";
-    const char* angular = spherical ? "spherical" : "cartesian";
-    BasisSet::Real_BS* raw = opts.molecule.basisFile.empty()
-        ? BasisSet::Gaussian::Factory(nlohmann::json{{"basis", opts.molecule.basis}, {"engine", engine}, {"angular", angular}}, st.get())
-        : BasisSet::Gaussian::FactoryFromFile(opts.molecule.basisFile, st.get(),                               // a stated file (RunOptions::basisFile)
+    // A NAMED basis is its file stem's file (any .bsd in the data directory); a stated file (RunOptions::basisFile) is read as given.
+    const std::string file = opts.molecule.basisFile.empty() ? BasisSet::Gaussian::BasisFileOfName(opts.molecule.basis) : opts.molecule.basisFile;
+    BasisSet::Real_BS* raw = BasisSet::Gaussian::FactoryFromFile(file, st.get(),
               opts.molecule.engine==Engine::LibCint ? BasisSet::Gaussian::Engine::LibCint : BasisSet::Gaussian::Engine::MnD,
               spherical ? BasisSet::Gaussian::Angular::Spherical : BasisSet::Gaussian::Angular::Cartesian);
     if (!imposed) return raw;
@@ -250,7 +248,7 @@ bool MoleculeCalculation::RunStage(const SCFParams& asked)
     //     (Boron UHF/dzvp: -24.525932 integer vs -24.40769 shared).  Which of the equivalent orbitals fills is arbitrary among them.
     using qchem::Hamiltonian::Model;
     const Model model=*itsSetup->opts.model;
-    const bool isDFT = itsSetup->pp || qchem::Hamiltonian::IsDFT(model);
+    const bool isDFT = qchem::Hamiltonian::IsDFT(model);   // a pseudopotential run is LDA or PADE (MoleculeSetup refuses any other)
     const SCFParams params=ResolveDegenerateLevelFill(asked,
         isDFT ? SCFParams::DegenerateLevelFill::Shared : SCFParams::DegenerateLevelFill::OrbitalByOrbital,
         isDFT ? "a DFT model: a partly filled degenerate level takes the kT -> 0 Fermi limit, so its density does not depend on the "
@@ -292,6 +290,7 @@ bool MoleculeCalculation::RunStage(const SCFParams& asked)
 
     ReportResult(Tag(), itsScf->Converged(), itsIterations, itsDensity->GetTotalCharge(), itsScf->GetEnergy(), LastRow(),
                  itsSetup->opts.accuracy.Target(Consumes(), itsStructure->GetNumAtoms()), pilotIterations);
+    ReportBasisUsage(itsScf->MakeBasisLabels());   // basis.usage + its history (CleanCode D-EMITAT-LOOP) + the functions' labels (D-USAGE-LABELS)
     return true;
 }
 
@@ -764,7 +763,8 @@ void MoleculeCalculation::CheckCoulombFit(const qchem::ChargeDensity::rDM_CD* d,
                    policy::Cost{.wallSeconds=wall, .memoryBytes=bytes}, detail);
 }
 
-bool MoleculeCalculation::HasXCMesh() const {return qchem::Hamiltonian::IsDFT(*itsSetup->opts.model) || itsSetup->pp.has_value();}
+//! A pseudopotential run needs no term of its own here: MoleculeSetup refuses it with any model but LDA or PADE (PseudopotentialIsLDA).
+bool MoleculeCalculation::HasXCMesh() const {return qchem::Hamiltonian::IsDFT(*itsSetup->opts.model);}
 
 ClientConsumes MoleculeCalculation::Consumes() const {return itsGeometryPoint ? ClientConsumes::MatrixElements : ClientConsumes::Energy;}
 

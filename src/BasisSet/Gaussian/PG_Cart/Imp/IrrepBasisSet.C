@@ -12,6 +12,7 @@ import qchem.BasisSet.Gaussian.PG_Cart.Symmetry;   // ExtractAoShells(const PGDa
 import qchem.stl_io;
 import qchem.Streamable;
 import qchem.Blaze;
+import qchem.Constants;   // Pi: the contracted shell's primitive norms
 import qchem.LatticePoints;   // LatticePointsInSphere (V-STRUCTURE-ISP F2: images off the cell)
 import qchem.Reporting;       // report::Timed (the point-set pullback's bucket)
 import qchem.Parallel;        // InnerThreads (QCHEM_OPENMP_THREADS): the molecular point-set pullback is per-point-chunk parallel
@@ -102,6 +103,35 @@ IrrepBasisSet::IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, const rve
             }
             
         }
+    }
+    std::vector<const Block*> bls;
+    for (auto& bl:itsBlocks) bls.push_back(bl.get());
+    PGData::Init(bls, this->Cache().Primitives());   // the parent's primitive store (S5)
+}
+// Contracted shells from code (D-CONTRACTED-SHELL).  GaussianRF's contracted constructor takes a basis file's coefficients, on
+// primitives normalised as x^l e^{-alpha r^2}, and folds that norm back in; so a RAW coefficient c_i enters as c_i / N_i with
+//   N_i^{-2} = \int x^{2l} e^{-2 alpha r^2} d^3r = (pi/(2 alpha))^{3/2} (2l-1)!! / (4 alpha)^l.
+IrrepBasisSet::IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, const std::vector<ContractedShell>& shells)
+    : IrrepBasisSetImp<double>(sym_t(new UnitQN), cache)
+{
+    for (const ContractedShell& sh : shells)
+    {
+        if (sh.l<0 || sh.exponents.size()==0 || sh.coefficients.size()!=sh.exponents.size())
+            throw std::invalid_argument("PG_Cart::IrrepBasisSet: a contracted shell needs l >= 0 and one coefficient per exponent (l="
+                                        +std::to_string(sh.l)+", "+std::to_string(sh.exponents.size())+" exponents, "
+                                        +std::to_string(sh.coefficients.size())+" coefficients)");
+        double dfact=1.0; for (int k=2*sh.l-1;k>1;k-=2) dfact*=k;   // (2l-1)!!
+        rvec_t c(sh.exponents.size());
+        for (size_t i=0;i<c.size();i++)
+        {
+            const double a=sh.exponents[i];
+            if (!(a>0.0)) throw std::invalid_argument("PG_Cart::IrrepBasisSet: a contracted shell's exponent "+std::to_string(a)+" is not positive");
+            const double inv2=std::pow(Pi/(2.0*a),1.5)*dfact/std::pow(4.0*a,sh.l);   // N_i^{-2}
+            c[i]=sh.coefficients[i]*std::sqrt(inv2);
+        }
+        Block* bfb=new Block(new GaussianRF(c, sh.exponents, sh.centre, sh.l));
+        for (auto& p:MakePolarizations(sh.l)) bfb->Add(p);
+        itsBlocks.push_back(std::unique_ptr<Block>(bfb));
     }
     std::vector<const Block*> bls;
     for (auto& bl:itsBlocks) bls.push_back(bl.get());
@@ -252,6 +282,9 @@ Orbital_IBS::Orbital_IBS(const std::shared_ptr<BasisCache>& cache, const rvec_t&
 {};
 Orbital_IBS::Orbital_IBS(const std::shared_ptr<BasisCache>& cache, const rvec_t& exponents, size_t L)
     : IrrepBasisSet(cache,exponents,L)
+{};
+Orbital_IBS::Orbital_IBS(const std::shared_ptr<BasisCache>& cache, const std::vector<ContractedShell>& shells)
+    : IrrepBasisSet(cache,shells)
 {};
     
 rFIT_CD_ABS* Orbital_IBS::CreateCDFitBasisSet(const Structure* cl) const
@@ -827,19 +860,19 @@ void    Orbital_IBS::BindTolerances(const GPWTolerances& t) {NR_Evaluator::BindT
 std::vector<rvec_t> Orbital_IBS::CollocateDensity(const chmat_t& D, const cellphase_t& phase, const UnitCell& A,
                                                   const std::vector<ivec3_t>& N_L,
                                                   const std::vector<double>& ecut_L,
-                                                  const LatticeScreener& screener, double relFieldSharp) const
-{   return NR_Evaluator::CollocateDensity(D,phase,A,N_L,ecut_L,screener,relFieldSharp); }
+                                                  const LatticeScreener& screener, double relFieldSharp, const StreamFold* fold) const
+{   return NR_Evaluator::CollocateDensity(D,phase,A,N_L,ecut_L,screener,relFieldSharp,fold); }
 std::vector<rvec_t> Orbital_IBS::CollocateDensityFolded(const std::vector<std::pair<const chmat_t*, const cellphase_t*>>& terms, const UnitCell& A,
                                                         const std::vector<ivec3_t>& N_L, const std::vector<double>& ecut_L,
-                                                        const LatticeScreener& screener, double relFieldSharp) const
-{   return NR_Evaluator::CollocateDensityFolded(terms,A,N_L,ecut_L,screener,relFieldSharp); }
+                                                        const LatticeScreener& screener, double relFieldSharp, const StreamFold* fold) const
+{   return NR_Evaluator::CollocateDensityFolded(terms,A,N_L,ecut_L,screener,relFieldSharp,fold); }
 chmat_t Orbital_IBS::IntegratePotential(const std::vector<rvec_t>& V_L, const cellphase_t& phase, const UnitCell& A,
                                         const std::vector<ivec3_t>& N_L,
                                         const std::vector<double>& ecut_L,
                                         const LatticeScreener& screener, double relCutoffScale,
                                         const chmat_t* screenD, double fieldSharpness, double relFieldSharp,
-                                        const std::vector<size_t>* pairLevels) const
-{   return NR_Evaluator::IntegratePotential(V_L,phase,A,N_L,ecut_L,screener,relCutoffScale,screenD,fieldSharpness,relFieldSharp,pairLevels); }
+                                        const std::vector<size_t>* pairLevels, const StreamFold* fold) const
+{   return NR_Evaluator::IntegratePotential(V_L,phase,A,N_L,ecut_L,screener,relCutoffScale,screenD,fieldSharpness,relFieldSharp,pairLevels,fold); }
 rvec3vec_t Orbital_IBS::IntegratePotentialPullback(const std::vector<rvec_t>& V_L, const chmat_t& D, const cellphase_t& phase,
                                                    const UnitCell& A, const std::vector<ivec3_t>& N_L,
                                                    const std::vector<double>& ecut_L, const LatticeScreener& screener,
@@ -875,11 +908,9 @@ std::vector<size_t> Orbital_IBS::DensityPairLevels(const std::vector<double>& ec
 {   return NR_Evaluator::DensityPairLevels(ecut_L,relFieldSharp); }
 void Orbital_IBS::EmitLatticeSumReport(const UnitCell& A) const
 {   NR_Evaluator::EmitLatticeSumReport(A); }
-size_t Orbital_IBS::SetStreamSymmetryOps(const std::vector<Symmetry::Lattice_3D::DirectOp>& ops,
-                                         const UnitCell& A, const rvec3_t& kFrac) const
-{   return NR_Evaluator::SetStreamSymmetryOps(ops,A,kFrac); }
-size_t Orbital_IBS::StreamFoldOrder() const
-{   return NR_Evaluator::StreamFoldOrder(); }
+std::shared_ptr<const StreamFold> Orbital_IBS::MakeStreamFold(const std::vector<Symmetry::Lattice_3D::DirectOp>& ops,
+                                                              const UnitCell& A, const rvec3_t& kFrac) const
+{   return NR_Evaluator::MakeStreamFold(ops,A,kFrac); }
 
 //----------------------------------------------------------------
 //

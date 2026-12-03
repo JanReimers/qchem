@@ -24,6 +24,7 @@ export import qchem.Outcome;    // Outcome<Converged, SCFFailure>
 import qchem.ScalarFunction;    // ScalarFunction<double> (the spin density's face)
 import qchem.ChargeDensity;     // tDM_CD<T> (the converged density)
 import qchem.SCFIterator;       // IterationRow: the last iterate every kind keeps (KeepingLastRow)
+import qchem.BasisUsageHistory; // policy::BasisUsageHistory: the rows' basis usage, kept beside the last row
 import qchem.RunControl;        // RunControl: the commands a running calculation polls (Control, RunControlHook)
 import qchem.Reporting;         // report::TimingWindow: the run's own timing breakdown at the end of each Converge
 export import qchem.SCFParams;  // SCFParams (Converge's edit argument)
@@ -128,7 +129,9 @@ protected:
     //! \a lastRow (null before any iteration) files \c gates: every convergence gate of the last iterate, off ones included, as
     //! {name, threshold (null = off), last, met (null = off)} -- so a reader can tell a run converged on the ENERGY alone from one
     //! that certified a stationary density (user 2026-11-30, OpenWork "GUI: teach the difference between ENERGY convergence and
-    //! STATIONARITY").  Written from \c IterationRow::Gates, the formatter the failure text uses too.
+    //! STATIONARITY").  Written from \c IterationRow::Gates, the formatter the failure text uses too.  The last row also files the
+    //! iterate's own report fields (CleanCode D-EMITAT-LOOP; they were EmitAt addenda, \c scf.siteMoments and \c scf.xcRhoRoutes):
+    //! \c siteMoments, the integrated (Becke-partitioned) site moments of a polarized density, and \c xcRho, which rho XC was served.
     static void ReportResult(const std::string& label, bool converged, size_t iterations, double charge, const EnergyBreakdown& E,
                              const SCFIterator::IterationRow* lastRow, double energyTarget=0.0, size_t pilotIterations=0);
 
@@ -364,8 +367,14 @@ protected:
     //! The observer a kind hands its iterator: it keeps the row here, then calls \a forward (the caller's own, may be empty).  A kind that
     //! needs the row for its own detectors (the solid's) calls \c KeepLastRow from its own observer instead.
     RowObserver KeepingLastRow(RowObserver forward);
-    void KeepLastRow(const SCFIterator::IterationRow& row) {itsLastRow=row;}
-    void ForgetLastRow() {itsLastRow.reset();}   //!< a new iterator: its rows, not the previous one's
+    void KeepLastRow(const SCFIterator::IterationRow& row) {itsLastRow=row; itsUsageHistory.Add(row);}
+    void ForgetLastRow() {itsLastRow.reset(); itsUsageHistory.Clear();}   //!< a new iterator: its rows, not the previous one's
+    //! THE BASIS USAGE (CleanCode D-EMITAT-LOOP): files \c basis.usage (the last iterate's, full precision) and \c basis.usageHistory
+    //! (the kept rows', policy \c BasisUsageHistory) from the rows this SCF delivered, at the caller's cursor in a \c basis scope it
+    //! opens here -- where its SCF ends, beside \c ReportResult.  The rows are then forgotten: a later stage files its own.
+    //! \a labels: the wave function's block labels (\c tSCFIterator::MakeBasisLabels), filed as \c basis.functions, each centre mapped
+    //! onto \c StateStructure()'s sites (index, element).  A block that names no functions is filed \c "none".
+    void ReportBasisUsage(const WaveFunction::BasisLabels& labels);
     //! The last iterate's row for \c ReportResult's \c gates; null before any iteration.
     const SCFIterator::IterationRow* LastRow() const {return itsLastRow ? &*itsLastRow : nullptr;}
     //! "; the last iterate: <every gated cell, met or missed>" for a failure's details, or "" before any iteration.
@@ -376,6 +385,7 @@ protected:
     //!@}
 private:
     std::optional<SCFIterator::IterationRow> itsLastRow;   //!< see \c KeepingLastRow
+    policy::BasisUsageHistory                itsUsageHistory;   //!< every row's basis usage, under its cap (\c ReportBasisUsage)
     bool itsExactResumePending=false;   //!< see \c SeededIterator
     std::string itsSaveFailure;          //!< the last \c Checkpoint's failure ("" after a save that succeeded); see \c Checkpoint
     std::shared_ptr<RunControl> itsControl;   //!< see \c Control (null = the process's default, if any)

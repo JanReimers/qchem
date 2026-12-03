@@ -13,12 +13,9 @@
 //   3. Angular      -- the ANGULAR representation of the in-code basis functions: Cartesian Gaussians
 //      ((l+1)(l+2)/2 per shell, carrying l>0 contaminants) or real Spherical harmonics (2l+1 per shell).
 //
-// Config (json) keys -- "basis" is required, the rest default:
-//   { "basis":   "dzvp",                  // a basis file STEM in the data directory (any .bsd there)
-//     "engine":  "mnd" | "libcint",       // Engine,  default "mnd"
-//     "angular": "cartesian" | "spherical" }  // Angular, default "cartesian"
-module;
-#include <nlohmann/json_fwd.hpp>
+// A basis named by its file STEM (any .bsd in the data directory, e.g. a deck's "dzvp") is
+// FactoryFromFile(BasisFileOfName(stem), ...).  The library takes no json: a deck's names are read in the
+// policy layer (OOD-SOLID V-JSON-AT-THE-EDGE, lane B 2026-12-03, which retired the json door).
 export module qchem.BasisSet.Gaussian.Point.Factory;
 import std.compat;
 export import qchem.BasisSet;
@@ -84,6 +81,11 @@ export namespace qchem::BasisSet::Gaussian
     Real_BS* Factory(BasisSetData data, const Structure* cl,
                      Engine engine = Engine::MnD, Angular angular = Angular::Cartesian,
                      const ShellTrim& trim = {});
+    //! The retired json door (OOD-SOLID V-JSON-AT-THE-EDGE, lane B 2026-12-03) fails to COMPILE: nlohmann::json converts implicitly to any
+    //! enum, so a leftover \c Factory(json, cl) would otherwise bind to the \c BasisSetData overload and throw a json type_error at RUN
+    //! time (two ResponseKernel tests did, on the first sweep).  Any first argument but a \c BasisSetData lands here, deleted.
+    template <class Arg> requires (!std::is_same_v<std::remove_cvref_t<Arg>, BasisSetData>)
+    Real_BS* Factory(const Arg&, const Structure*, Engine = Engine::MnD, Angular = Angular::Cartesian, const ShellTrim& = {}) = delete;
 
     //! The same, from a basis FILE rather than a registered \c BasisSetData: \a bsdFile is a bare name in the shipped
     //! BasisSetData directory, or any path (contains a '/') -- the deck's \c basis.file override, so a new .bsd can be
@@ -91,10 +93,6 @@ export namespace qchem::BasisSet::Gaussian
     Real_BS* FactoryFromFile(const std::string& bsdFile, const Structure* cl,
                              Engine engine = Engine::MnD, Angular angular = Angular::Cartesian,
                              const ShellTrim& trim = {});
-
-    // Config-driven entry point (see the key table above).  An unknown "basis"/"engine"/"angular" value, or
-    // a missing "basis", throws with the list of valid values.
-    Real_BS* Factory(const nlohmann::json& js, const Structure* cl);
 
     //! The Coulomb (Dunlap) fit basis read from \a bsdFile (a bare name in the shipped BasisSetData directory, e.g. "A1_coul.bsd", or a
     //! path), in the family an orbital basis of \a engine / \a angular pairs with: MnD Cartesian -> PG_Cart, MnD spherical -> PG_Spherical

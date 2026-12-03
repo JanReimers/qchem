@@ -60,17 +60,17 @@ using enum BasisSetAccuracy;
 // legitimately want a small deterministic basis, so build it here from the equivalent JSON (test-local).
 static Real_BS* N3Basis(Type t, size_t Z)
 {
-    nlohmann::json js = (t==Type::BSpline6||t==Type::BSpliner6)
-        ? nlohmann::json{{"type",t},{"rmin",0.5},{"rmax",2},{"N",3}}
-        : nlohmann::json{{"type",t},{"ltrim",0},{"exponents",{0.5,1,2.0}}};
-    return Factory(js, Z);
+    const Spec spec = (t==Type::BSpline6||t==Type::BSpliner6)
+        ? Spec{.type=t, .knots=Knots{3, 0.5, 2.0}}
+        : Spec{.type=t, .exponents=ExponentList{{0.5,1.0,2.0}, 0}};
+    return Factory(spec, Z);
 }
 static Real_BS* N5Basis(Type t, size_t Z)
 {
-    nlohmann::json js = (t==Type::BSpline6||t==Type::BSpliner6)
-        ? nlohmann::json{{"type",t},{"rmin",0.25},{"rmax",4},{"N",5}}
-        : nlohmann::json{{"type",t},{"ltrim",0},{"exponents",{0.25,0.5,1,2.0,4.0}}};
-    return Factory(js, Z);
+    const Spec spec = (t==Type::BSpline6||t==Type::BSpliner6)
+        ? Spec{.type=t, .knots=Knots{5, 0.25, 4.0}}
+        : Spec{.type=t, .exponents=ExponentList{{0.25,0.5,1.0,2.0,4.0}, 0}};
+    return Factory(spec, Z);
 }
 
 //----------------------------------------------------------------------------------------
@@ -497,13 +497,13 @@ TEST_F(BasisSet_BS,IDs)
 TEST(RadialHandGradient, EveryRadialFamilysGradientIsTheFiniteDifferenceOfItsValues)
 {
     using enum Type;
-    const std::vector<std::pair<Type,nlohmann::json>> cases{
-        {Slater,    {{"type",Slater},   {"ltrim",0},{"exponents",{0.5,1.0,2.0,4.0}}}},
-        {Gaussian,  {{"type",Gaussian}, {"ltrim",0},{"exponents",{0.5,1.0,2.0,4.0}}}},
-        {BSpline6,  {{"type",BSpline6}, {"rmin",0.25},{"rmax",4},{"N",5}}},
-        {BSpliner6, {{"type",BSpliner6},{"rmin",0.25},{"rmax",4},{"N",5}}},
-        {Gaussian_RKB, {{"type",Gaussian_RKB},{"N",4},{"emin",0.5},{"emax",8}}},
-        {Slater_RKB,   {{"type",Slater_RKB},  {"N",4},{"emin",0.5},{"emax",8}}}};
+    const std::vector<std::pair<Type,Spec>> cases{
+        {Slater,       {.type=Slater,       .exponents=ExponentList{{0.5,1.0,2.0,4.0}, 0}}},
+        {Gaussian,     {.type=Gaussian,     .exponents=ExponentList{{0.5,1.0,2.0,4.0}, 0}}},
+        {BSpline6,     {.type=BSpline6,     .knots=Knots{5, 0.25, 4.0}}},
+        {BSpliner6,    {.type=BSpliner6,    .knots=Knots{5, 0.25, 4.0}}},
+        {Gaussian_RKB, {.type=Gaussian_RKB, .evenTempered=EvenTempered{4, 0.5, 8.0}}},
+        {Slater_RKB,   {.type=Slater_RKB,   .evenTempered=EvenTempered{4, 0.5, 8.0}}}};
     const std::vector<rvec3_t> pts{rvec3_t(0.21,-0.13,0.17), rvec3_t(0.9,0.55,-0.7), rvec3_t(-1.3,1.1,1.2)};
     const double h=1e-5;
     for (const auto& [t,js] : cases)
@@ -513,7 +513,7 @@ TEST(RadialHandGradient, EveryRadialFamilysGradientIsTheFiniteDifferenceOfItsVal
         std::vector<const VectorFunction<double>*> blocks;
         if (rkb) for (auto b : bs->Iterate<BasisSet::Real_ORKB>()) blocks.push_back(b);
         else     for (auto b : bs->Iterate<Real_OIBS>())           blocks.push_back(b);
-        ASSERT_GE(blocks.size(), 3u) << js.dump();
+        ASSERT_GE(blocks.size(), 3u) << "type " << int(t);
         double largest=0.0;
         for (size_t ib=0;ib<blocks.size();ib++)
         {
@@ -522,7 +522,7 @@ TEST(RadialHandGradient, EveryRadialFamilysGradientIsTheFiniteDifferenceOfItsVal
             {
                 const rvec3vec_t g=f.Gradient(r);
                 const rvec_t v=f(r);
-                ASSERT_EQ(g.size(), v.size()) << js.dump() << " block " << ib << ": one gradient per function";
+                ASSERT_EQ(g.size(), v.size()) << "type " << int(t) << " block " << ib << ": one gradient per function";
                 for (int k=0;k<3;k++)
                 {
                     rvec3_t p=r, m=r; (k==0 ? p.x : k==1 ? p.y : p.z)+=h; (k==0 ? m.x : k==1 ? m.y : m.z)-=h;
@@ -530,13 +530,13 @@ TEST(RadialHandGradient, EveryRadialFamilysGradientIsTheFiniteDifferenceOfItsVal
                     for (size_t i=0;i<v.size();i++)
                     {
                         const double fd=(vp[i]-vm[i])/(2*h), an=(k==0 ? g[i].x : k==1 ? g[i].y : g[i].z);
-                        EXPECT_NEAR(an, fd, 1e-7*std::max(1.0,std::fabs(fd))) << js.dump() << " block " << ib << " function " << i << " axis " << k << " at " << r;
+                        EXPECT_NEAR(an, fd, 1e-7*std::max(1.0,std::fabs(fd))) << "type " << int(t) << " block " << ib << " function " << i << " axis " << k << " at " << r;
                         largest=std::max(largest, std::fabs(fd));
                     }
                 }
             }
         }
-        EXPECT_GT(largest, 0.1) << js.dump() << ": the derivatives probed are not trivially small";
+        EXPECT_GT(largest, 0.1) << "type " << int(t) << ": the derivatives probed are not trivially small";
     }
 }
 
@@ -551,7 +551,7 @@ TEST(BasisSet_Atom, EachShellAnnouncesTheExponentsItWasGiven)
         qchem::report::Begin("announce test");
         {
             qchem::report::Scope basis("basis");
-            std::unique_ptr<Real_BS> bs(Factory(nlohmann::json{{"type",t},{"ltrim",0},{"exponents",given}}, size_t{18}));   // Ar: s and p shells
+            std::unique_ptr<Real_BS> bs(Factory(Spec{.type=t, .exponents=ExponentList{given, 0}}, size_t{18}));   // Ar: s and p shells
             const auto& rows=qchem::report::CurrentRunReport().at("basis").at("exponents");
             size_t n=0;
             for (const auto& r : rows)

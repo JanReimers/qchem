@@ -1,7 +1,6 @@
 // File: ERIList.C  Test the DFT persistance classes
 #include <blaze/math/expressions/DMatDMatEqualExpr.h>
 #include "gtest/gtest.h"
-#include "nlohmann/json.hpp"
 #include <iostream>
 #include <fstream>
 
@@ -58,11 +57,7 @@ public:
     , bs(0)
     , cl(new Atom(Z,0.0,Vector3D(0,0,0)))
     {
-        nlohmann::json js = {
-        {"type",BasisSet::Radial::Type::Gaussian},
-        {"N", 5}, {"emin", 0.01}, {"emax", 100.0},
-        };
-        bs=BasisSet::Radial::Factory(js,75);
+        bs=BasisSet::Radial::Factory({.type=BasisSet::Radial::Type::Gaussian, .evenTempered=BasisSet::Radial::EvenTempered{5, 0.01, 100.0}},75);
         itsMesh=AtomMesh(*cl,200,3,2.0, 0);
     }
 

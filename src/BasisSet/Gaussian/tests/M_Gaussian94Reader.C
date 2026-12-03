@@ -18,7 +18,6 @@
 #include <string>
 #include <unistd.h>
 #include <vector>
-#include <nlohmann/json.hpp>
 
 import qchem.BasisSet.Gaussian.Point.Readers.Gaussian94;
 import qchem.BasisSet.Gaussian.Point.Reader;    // ReadShells
@@ -305,11 +304,10 @@ TEST(BasisNames, ABasisIsAFileStemAndEveryHandleNamesOneThatIsThere)
         EXPECT_NE(m.find("valence_lowq_typo"), std::string::npos) << m;
         EXPECT_NE(m.find("valence_lowq_tm"),   std::string::npos) << "the names that ARE there are listed: " << m;
     }
-    // The json door resolves the same names: one H atom on the dzvp file, by stem.
+    // A name builds through its file: one H atom on the dzvp file, by stem (the deck's route since the json door retired).
     Molecule m; m.Insert(Site{1, Vector3D(0,0,0)});
-    std::unique_ptr<qchem::BasisSet::tBasisSet<double>> bs(Factory(nlohmann::json{{"basis","DZVP"}}, &m));
+    std::unique_ptr<qchem::BasisSet::tBasisSet<double>> bs(FactoryFromFile(BasisFileOfName("DZVP"), &m));
     EXPECT_GT(bs->GetNumFunctions(), 0u);
-    EXPECT_THROW((void)Factory(nlohmann::json{{"basis","nope"}}, &m), std::runtime_error);
     // The checksum is of the CONTENTS: stable, and different for a different file.
     EXPECT_EQ(BasisFileChecksum("dzvp.bsd"), BasisFileChecksum("dzvp.bsd"));
     EXPECT_NE(BasisFileChecksum("dzvp.bsd"), BasisFileChecksum("dzvp2.bsd"));

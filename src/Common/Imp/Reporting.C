@@ -431,33 +431,9 @@ void Accumulate(const std::string& object, const std::string& key, double delta,
     if (std::none_of(tallies.begin(), tallies.end(), same)) tallies.push_back(std::move(path));
 }
 
-void EmitAt(const std::string& section, const std::string& key, json value, Detail minLevel)
-{
-    if (g_stack.empty()) return;                       // inert outside a run
-    // IDEMPOTENT: an identical value already at this path is a no-op (no rewrite, no re-render).  This is
-    // what lets a provider announce itself UNCONDITIONALLY at its own trigger (e.g. every grid announces at
-    // construction) with the dedup living HERE, run-scoped -- instead of in function-local-static latches at
-    // the call sites, which are process-global and leak across runs (the old PWTerms void* latch).  A
-    // CHANGED value still writes and re-renders, so late updates behave as before.
-    {
-        const json& doc = g_stack.back().doc;
-        if (doc.contains(section) && doc[section].contains(key) && doc[section][key] == value) return;
-    }
-    g_stack.back().doc[section][key] = value;          // ALWAYS record (the json record is complete)
-    // Console gate: render only at depth 1, non-empty, AND when the configured detail meets this block's
-    // minimum (so a Verbose-only block like basis.usage stays in the json but prints only at Detail::Verbose).
-    const double t = RunElapsed();
-    stampTimeline(section + " ▸ " + key, t, nullptr);
-    if (g_console && Depth() == 1 && !value.empty() && (int)g_detail >= (int)minLevel)
-    {
-        *g_console << "\n" << section << " ▸ " << key << stampText(t, nullptr) << "\n";
-        RenderConsole(value, *g_console, g_detail);
-    }
-}
-
 // ONE format for every fold site (see the header).  Goes to std::cout unconditionally -- a fold that only
 // shows up in a json nobody opens is still invisible -- and into the run record under folds.<site> when a
-// run is open.  Idempotent through EmitAt, so a site that re-announces the same fold prints once.
+// run is open.  Idempotent (run-scoped, below), so a site that re-announces the same fold prints once.
 // VmHWM -- the kernel's own high-water mark, so it is correct no matter when we ask (unlike VmRSS, which
 // reads whatever happens to be resident at the moment of the call).
 double PeakRSS_MB()
@@ -484,7 +460,7 @@ void EmitFold(const std::string& site, size_t nOps, size_t raw, size_t reps, con
     // RUN-SCOPED DEDUP, on the console as well as in the record.  A site announces UNCONDITIONALLY at its
     // own trigger -- but several triggers repeat per k-block (the V_loc {G}-star fires once per block), and
     // eight identical lines is noise that trains the reader to skip them.  Dedup lives here, run-scoped,
-    // never in a process-global latch at the call site (see EmitAt's note).
+    // never in a process-global latch at the call site, which is process-global and leaks across runs.
     if (!g_stack.empty())
     {
         json& folds = g_stack.back().doc["folds"];

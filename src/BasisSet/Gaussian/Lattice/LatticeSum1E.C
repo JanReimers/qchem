@@ -14,7 +14,7 @@
 //
 //   client                                      methods it uses   of 17
 //   Calculation/Imp/SolidCalculation.C          MaxExponent           1     <- cast to 17 to ask ONE number
-//   BasisSet/Lattice/Imp/BasisSet.C          SetStreamSymmetryOps  1     <- likewise
+//   BasisSet/Lattice/Imp/BasisSet.C          MakeStreamFold        1     <- likewise
 //   BasisSet/Lattice/.../GPW/Imp/Evaluator.C thirteen             13
 //   Molecule/PG_Spherical/Imp/LatticeView.C     all (it FORWARDS)    17     <- a decorator, not a client
 //
@@ -79,7 +79,26 @@ export import qchem.Symmetry.Lattice_3D.SpaceGroup;   // DirectOp {W|τ} (the T3
 export namespace qchem::BasisSet::Gaussian
 {
 
-
+//! \brief THE T3 ROUTE-(b) STREAM FOLD of a basis's (pair, offset) collocation terms under imposed crystal ops (doc/SymmetryUpgradePlan.md
+//! §6b): which pair slots are orbit representatives, their edge factors and multiplicities.  Built by \c StreamFoldable::MakeStreamFold
+//! (a pure const builder), HELD by the collocation client (the Γ GPW block) and passed back on every \c CollocateDensity /
+//! \c IntegratePotential call; null = a free run.  Only the basis that built it reads its fields (OOD-SOLID V-SYMOPS-ON-BASIS, lane B
+//! 2026-12-03: it used to be mutable state ARMED onto the shared molecular basis, through a const_cast, and read implicitly).
+struct StreamFold
+{
+    struct OpMap     { Matrix3D<double> W; std::vector<unsigned> to; std::vector<signed char> sgn; std::vector<ivec3_t> L; };
+    struct StabEntry { Matrix3D<double> W; ivec3_t d; bool neg; };            //!< offset action n -> ±(W n + d)
+    //! \a zeta is the edge factor \f$\zeta=\sigma\,e^{2\pi i\,k\cdot(L_j-L_i)}\f$ (§6b/T3.4): the imposed constraint reads
+    //! \f$D^k_{i'j'}=\zeta D^k_{ij}\f$ and the image fill \f$h_{i'j'}=\zeta h_{ij}\f$.  At \f$\Gamma\f$ it is the real monomial sign \f$\sigma=\pm1\f$.
+    struct PairEdge  { int rep=-1; dcmplx zeta=dcmplx(1.0); bool flip=false; bool dead=false; unsigned pairMult=1; };
+    std::vector<Symmetry::Lattice_3D::DirectOp> srcOps; //!< the op set it was built from
+    rvec3_t                                   kF;       //!< the fractional k it was built for
+    std::vector<OpMap>                        maps;     //!< accepted ops' basis actions (its ORDER: a cache-key input)
+    std::vector<PairEdge>                     pairs;    //!< [i*n+j] (j>=i slots); rep==own slot marks a representative
+    std::vector<std::vector<StabEntry>>       stab;     //!< rep slots: the pair-stabilizer's offset action (identity included)
+    std::vector<std::map<long long,unsigned>> offMult;  //!< rep slots: offset key -> within-pair orbit multiplicity (0 = member)
+    size_t Order() const {return maps.size();}          //!< the number of ops the fold uses
+};
 
 //! \brief THE SHARPNESS/RESOLUTION METADATA of a Gaussian basis -- three scalars, no integrals.
 //!
@@ -360,7 +379,8 @@ public:
                                                  const std::vector<ivec3_t>& N_L,
                                                  const std::vector<double>& ecut_L,
                                                  const LatticeScreener& screener,
-                                                 double relFieldSharp=-1.0) const = 0;
+                                                 double relFieldSharp=-1.0,
+                                                 const StreamFold* fold=nullptr) const = 0;   //!< the client's stream fold (null = a free run)
     //! \brief The SAME collocation for the SUM of several Bloch blocks of this basis, in ONE box walk (the k-FOLD, lane A 2026-11-22):
     //! \f$\sum_b\rho[D^b,k_b]\f$, with the blocks' coefficients summed per (pair, offset) into the real-space density matrix
     //! \f$P_{ij}(R)=\sum_b\mathrm{Re}[D^b_{ij}e^{-ik_b\cdot R}]\f$ before the walk, so its cost is one block's whatever the k mesh.
@@ -369,7 +389,8 @@ public:
                                                        const std::vector<ivec3_t>& N_L,
                                                        const std::vector<double>& ecut_L,
                                                        const LatticeScreener& screener,
-                                                       double relFieldSharp=-1.0) const = 0;
+                                                       double relFieldSharp=-1.0,
+                                                       const StreamFold* fold=nullptr) const = 0;   //!< as on CollocateDensity
 
     //! \brief The collocation ADJOINT (integrate-back): the KS block \f$h_{ij}=\langle\chi_i^k|V|\chi_j^k\rangle
     //! =\sum_R e^{ik\cdot R}\,w_L\sum_{\text{box}}\chi_i(r)\chi_j(r-R)V(r)\f$, per (pair, offset) on the SAME
@@ -430,7 +451,8 @@ public:
                                        const LatticeScreener& screener, double absRelCutoff=0.0,
                                        const chmat_t* screenD=nullptr, double fieldSharpness=0.0,
                                        double relFieldSharp=-1.0,
-                                       const std::vector<size_t>* pairLevels=nullptr) const = 0;
+                                       const std::vector<size_t>* pairLevels=nullptr,
+                                       const StreamFold* fold=nullptr) const = 0;   //!< the client's stream fold (null = a free run; static sweeps ignore it)
     //! \brief THE DERIVATIVE of \c IntegratePotential beside it (GeometryOptimizationPlan §13.2; the user's 2026-11-08 pre-approval):
     //! \f$G_A=\partial_{R_A}\mathrm{Re}\,\mathrm{Tr}(D\,h[V])\f$ at FIXED level fields \a V_L and FIXED Hermitian \a D, for the KS gather's
     //! call (no D screen, the relative rule, \a relFieldSharp), one entry per site of \a st, both the bra's atom and the ket image's moving.
@@ -526,8 +548,8 @@ public:
 //! \brief THE T3 ROUTE-(b) STREAM FOLD capability (doc/SymmetryUpgradePlan.md §6b) -- OPTIONAL.
 //!
 //! Segregated 2026-09-08: both methods already carried DEFAULTS, i.e. an optional capability bolted onto
-//! a face every implementor had to satisfy.  Its one client (`BasisSet/Lattice/Imp/BasisSet.C`) arms
-//! the fold and never touches an integral, so it now names THIS and cross-casts to it.
+//! a face every implementor had to satisfy.  Its one client (`BasisSet/Lattice/Imp/BasisSet.C`) builds
+//! the fold for the Γ block and never touches an integral, so it names THIS and cross-casts to it.
 class StreamFoldable
 {
 public:
@@ -549,16 +571,19 @@ public:
     //! \f$\zeta=\sigma\,e^{2\pi ik\cdot(L_j-L_i)}\f$ (the dead-pair rule and the \f$h_{i'j'}=\zeta h_{ij}\f$
     //! image fill).  Ops whose Cartesian action is not a signed axis permutation, or that fail to map the
     //! basis onto itself, are DROPPED (folding merely reduced, never wrong).  Empty \a ops clears the fold
-    //! (the free-run default).
-    //! \return the number of ops the fold actually uses (0 = no reduction -- diagnostics/tests).
-    //! Const like the stream caches: the fold is derived, geometry-fixed bookkeeping (mutable inside).
-    virtual size_t SetStreamSymmetryOps(const std::vector<Symmetry::Lattice_3D::DirectOp>& /*ops*/,
-                                        const UnitCell& /*A*/,
-                                        const rvec3_t& /*kFrac*/=rvec3_t(0,0,0)) const {return 0;}
-    //! The number of ops the armed stream fold uses (0 = no fold).  CACHE-KEY input: a folded and an
-    //! unfolded evaluator produce DIFFERENT collocation tensors (reduced vs full), so any content-keyed
-    //! framework cache must include this in its identity (the GPW \c IDFragment does).
-    virtual size_t StreamFoldOrder() const {return 0;}
+    //! (a free run: null).
+    //! \return the fold, or null when no op survives (no reduction).  A PURE builder (V-SYMOPS-ON-BASIS): nothing on the basis changes;
+    //! the client holds the fold and passes it to every \c CollocateDensity / \c IntegratePotential call.  Its \c Order() is a CACHE-KEY
+    //! input for the client: a folded and an unfolded block collocate DIFFERENT tensors (reduced vs full), so a content-keyed framework
+    //! cache must include it (the GPW \c IDFragment does).
+    //! A \c Make, not a \c Get (the Get/Make rule): it COMPUTES, O(ops x pairs), and returns by value.  WHY THE CLIENT HOLDS THE FOLD
+    //! instead of asking the basis on each call: (1) the fold belongs to the BLOCK (its k, its imposition), not to the molecular basis,
+    //! which k-blocks, the raster pilot's reference and the shell-conditioning pass all share -- held on the basis, one block's fold
+    //! leaked into every other user (the A/B replay bug); (2) building it is the cost, collocating with it is the loop -- a per-call
+    //! ask would rebuild it every SCF iteration or need a cache keyed on (ops, k), a hidden key; (3) the holder's identity carries it
+    //! (\c IDFragment), so a folded and a free block of one basis can never share a cached closure.
+    virtual std::shared_ptr<const StreamFold> MakeStreamFold(const std::vector<Symmetry::Lattice_3D::DirectOp>& ops, const UnitCell& A,
+                                                             const rvec3_t& kFrac=rvec3_t(0,0,0)) const = 0;
 };
 
 

@@ -631,16 +631,16 @@ TEST(GPW_Si, Γ_Becke_Imp_eqUni)
 // mixer unit test, and NO test had ever reached the DM-source XC route (doc/OpenWork.md V1.18e): the Becke
 // (singles) quadrature under a field-backed mixed density either projects the FIELD ("matrix-free") or, when
 // asked, reaches around to the density matrix the field was mixed from.  This pair pins both arms on the
-// Γ_Imp_CP2K recipe and, through the run report's `scf.xcRhoRoute`, PROVES which ρ source XC was served --
-// a claim that the energy alone cannot make, since both routes agree at the fixed point by construction.
+// Γ_Imp_CP2K recipe and, through the run report's `result.xcRho` (the last iterate's "XC ρ" cell), PROVES which ρ source XC was
+// served -- a claim that the energy alone cannot make, since both routes agree at the fixed point by construction.
 namespace
 {
-bool XcServedFrom(const std::string& route)   // did the singles sampler note this ρ source into the run's report?
+bool XcServedFrom(const std::string& label)   // was the last iterate's XC served from this ρ (its row's "XC ρ" label)?
 {
     const report::json& all=report::GlobalReport();
     for (auto it=all.begin(); it!=all.end(); ++it)
-        if (it.value().contains("scf") && it.value()["scf"].contains("xcRhoRoutes"))
-            for (const auto& r : it.value()["scf"]["xcRhoRoutes"]) if (r.get<std::string>()==route) return true;
+        if (it.value().contains("result") && it.value()["result"].contains("xcRho") && it.value()["result"]["xcRho"].get<std::string>()==label)
+            return true;
     return false;
 }
 }
@@ -666,10 +666,9 @@ TEST(GPW_Si, Γ_Becke_Imp_Kerker_CP2K)
         EXPECT_NEAR(R->TotalCharge(), 8.0, 1e-6);
         EXPECT_NEAR(R->Energy(), -7.11506, 2e-3) << "Kerker must not change the physics: the Γ_Imp_CP2K anchor";
     }                                                 // the run is filed into the global report at End()
-    // The sequence is matrix-free (the SEED: a field with no density matrix behind it -- pin 28's exception 1), DM (the
-    // first Fock's own D), then cusp-deficit for every mixed field after -- and "DM" once more at the end, when the facade
-    // samples the converged density.  What must NOT happen is a mixed field being projected wholesale.
-    EXPECT_TRUE(XcServedFrom("cusp-deficit")) << "the DM-source reach-around must actually be ENTERED (V1.18e: it never was)";
+    // The rows run: the SEED's field (pin 28's exception 1), then the cusp deficit for every mixed field after, the last iterate's
+    // included.  What must NOT happen is a mixed field being projected wholesale (RequirePin28 throws on it).
+    EXPECT_TRUE(XcServedFrom("cusp")) << "the DM-source reach-around must actually be ENTERED (V1.18e: it never was)";
 }
 
 // PIN 28 IS A CRASH, NOT A MARK (user 2026-10-26: "simply crash the run if cusp* or fitted! appears in that column").  This was
@@ -693,7 +692,7 @@ TEST(GPW_Si, Γ_Becke_Imp_Kerker_FitXC_Pin28Throws)
     }
     EXPECT_NE(what.find("pin 28"), std::string::npos) << "the fitted-XC run must THROW, naming pin 28 (got: '" << what << "')";
     EXPECT_NE(what.find("iteration 2"), std::string::npos) << "...at the first iteration built from a mixed field (the seed's is legal)";
-    EXPECT_TRUE(XcServedFrom("matrix-free")) << "the route that was refused is the projected FIELD";
+    EXPECT_NE(what.find("XC ρ 'fitted'"), std::string::npos) << "the route that was refused is the projected FIELD (got: '" << what << "')";
 }
 
 

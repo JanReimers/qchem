@@ -123,6 +123,12 @@ struct IterationRow
     //! plausible negative number (MnO 2026-08-25: 13.48 -> 29.0 -> 35.1 Ha across three collapse arms,
     //! ranked correctly by \c Eee alone) -- and the probes read terms (Eee, the site moments) that are not columns.
     EnergyBreakdown            eb;
+    //! \brief THIS iteration's BASIS USAGE (CleanCode D-EMITAT-LOOP; the wave function's \c MakeBasisUsage), at full precision: per block
+    //! (a crystal's k-blocks summed per spin) the population of every basis function -- the GUI's live heat map reads it here.  A
+    //! facade files the last row's as \c basis.usage and a thinned history as \c basis.usageHistory.  The row's other per-iteration
+    //! report fields ride on \c eb: the integrated site moments (\c eb.charge.siteMoments) and which rho XC was served from
+    //! (\c eb.charge.xcRho), once \c scf.siteMoments and \c scf.xcRhoRoutes.
+    qchem::WaveFunction::BasisUsage usage;
     //! The value of the cell titled \a title, NaN when this layout has no such column -- for a caller that consumes one
     //! number by NAME (the facade's detectors read "[F,D]" and "Δρ"; the density column's title is \c tHamiltonian::DeltaRhoLabel).
     double ValueOf(std::string_view title) const;
@@ -299,6 +305,9 @@ public:
     // SCFIterator drives the mutable SCFWaveFunction, but only ever hands clients the const
     // read view (they can query the converged state, never drive someone else's SCF loop).
     const wf_t* GetWaveFunction() const {return itsWaveFunction.get();}
+    //! The labels of the basis blocks its rows' usage reports (the heat map's rows; \c tSCFWaveFunction::MakeBasisLabels), for the facade
+    //! that files them beside \c basis.usage.  Forwarded: the row's usage comes from the SCF wave function, which only the iterator holds.
+    qchem::WaveFunction::BasisLabels MakeBasisLabels() const {return itsWaveFunction->MakeBasisLabels();}
     //! Grid-continuation MOM (doc/GPWPlan §0e): adopt \a from's converged occupied subspace as this run's FIXED
     //! MOM reference.  Call AFTER construction and BEFORE Iterate; takes effect with SCFParams::UseMOM (the
     //! reference is then held from iteration 1, never re-captured).  \a from must be a converged WF on the SAME

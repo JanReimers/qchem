@@ -84,7 +84,7 @@ public:
 //! gates, at what energy) instead of failing the test through the hook.  The case then passes only on THAT failure: converged, or
 //! capped with other residuals, or a cap hit somewhere else, is red.  \a what names the case; the scope prints `[known red] <what>`
 //! when it opens and each recorded hit's report line.  A run-control stop is never recorded (ReportSCFStopped still fails the test).
-//! Innermost scope wins; a BoundedSCF inside one still suppresses.  Rare by design: the root CMakeLists QCHEM_NIGHTLY list.
+//! Innermost scope wins; a BoundedSCF inside one still suppresses.  Rare by design: the root CMakeLists QCHEM_NIGHTLY and QCHEM_KNOWNRED_SHORT lists.
 class ExpectedCapHits
 {
 public:

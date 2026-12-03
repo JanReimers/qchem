@@ -3,8 +3,9 @@
 //
 // The library's own conventions are pinned by cmake/Dftd3Smoke.cpp (its CLI and finite differences, lane G).  These gates check OUR
 // mapping onto them -- a transposed lattice or a sign slip would pass the smoke and fail here -- by finite differences of OUR EvaluateD3 in
-// OUR coordinates.  Without simple-dftd3 in the build, every evaluation must be a refusal naming the fix (lane G's ruling), and that is
-// what these gates then assert.
+// OUR coordinates.  Without simple-dftd3 in the build, every evaluation must be a refusal naming the fix (lane G's ruling): the first gate
+// asserts that refusal, and the gates that need the library's numbers SKIP saying "not built" (a build without an OPTIONAL dependency is not
+// a failure; controller 2026-12-03, after the cloud toolchain image ran the short tier without it).
 #include <gtest/gtest.h>
 import std.compat;
 import qchem.Hamiltonian.Dispersion;
@@ -78,7 +79,7 @@ constexpr double kCNJump=5e-8;
 // A -> (1+ε)A (A's columns) = the returned virial (symmetric ε).  Central differences, h = 1e-4: the truncation error is O(h^2 E''') ~ 1e-9.
 TEST(Dispersion, TheGradientAndVirialAreTheFiniteDifferencesOfTheEnergyInOurCoordinates)
 {
-    if (!D3Available()) GTEST_FAIL() << "not built: " << D3Unavailable() << " (the refusal is gated by the test above)";
+    if (!D3Available()) GTEST_SKIP() << "not built: " << D3Unavailable() << " (the refusal is gated by the test above)";
     const D3Geometry g0=CoO2();
     for (bool atm : {false, true})
     {
@@ -122,7 +123,7 @@ TEST(Dispersion, TheGradientAndVirialAreTheFiniteDifferencesOfTheEnergyInOurCoor
 // with no virial.
 TEST(Dispersion, TheRealSpaceSumIsConvergedToEpsNotCut)
 {
-    if (!D3Available()) GTEST_FAIL() << "not built: " << D3Unavailable();
+    if (!D3Available()) GTEST_SKIP() << "not built: " << D3Unavailable();
     const D3Geometry g=CoO2();
     const auto loose=EvaluateD3(g, PBE(false), 1e-6), tight=EvaluateD3(g, PBE(false), 1e-9);
     ASSERT_TRUE(loose) << loose.Error(); ASSERT_TRUE(tight) << tight.Error();
@@ -187,7 +188,7 @@ D3Geometry LiCoO2()
 
 TEST(Dispersion, D3BJMatchesQuantumEspressosOwnD3OnCoO2AndLiCoO2TwoBodyAndWithATM)
 {
-    if (!D3Available()) GTEST_FAIL() << "not built: " << D3Unavailable();
+    if (!D3Available()) GTEST_SKIP() << "not built: " << D3Unavailable();
     ExpectQE("CoO2", CoO2(), {false, -0.02949701, {{ 0.00000384,-0.00000526, 0.00000892},{ 0.00000305,-0.00000045, 0.00024666},{-0.00000688, 0.00000571,-0.00025558}},
                                                   {{-19.60,-0.05,-0.00},{-0.05,-19.63, 0.01},{-0.00, 0.01,-20.26}}});
     ExpectQE("CoO2", CoO2(), {true,  -0.02784412, {{ 0.00000361,-0.00000497, 0.00000888},{ 0.00000284,-0.00000047, 0.00024847},{-0.00000645, 0.00000545,-0.00025734}},

@@ -2,12 +2,16 @@
 
 
 #include "gtest/gtest.h"
-#include "nlohmann/json.hpp"
 #include <iostream>
 #include <fstream>
 #include <iomanip>
+#include <map>
+#include <memory>
+#include <stdexcept>
+#include <vector>
 
 import qchem.BasisSet.Radial.Factory;
+import qchem.BasisSet.FunctionLabels;   // FunctionLabels_IBS (the radial blocks' labels)
 import qchem.BasisSet;
 import qchem.Structure;
 import qchem.Mesh.Quadrature;           // qcMesh quadrature + ScalarField/BasisField
@@ -53,11 +57,7 @@ public:
     , bs(0)
     , cl(new Atom(Z,0.0,Vector3D(0,0,0)))
     {
-        nlohmann::json js = {
-        {"type",BasisSet::Radial::Type::Slater},
-        {"N", 6}, {"emin", 0.1}, {"emax", 10.0},
-        };
-        bs=BasisSet::Radial::Factory(js,75);
+        bs=BasisSet::Radial::Factory({.type=BasisSet::Radial::Type::Slater, .evenTempered=BasisSet::Radial::EvenTempered{6, 0.1, 10.0}},75);
         itsMesh=AtomMesh(*cl,200,3,2.0, 0);
     }
 
@@ -108,3 +108,52 @@ TEST_F(SlaterRadialIntegralTests, Kinetic)
 }
 
 
+
+// The typed Spec (OOD-SOLID V-JSON-AT-THE-EDGE): a one-of-N record, so the factory refuses none, two, or a realization its family cannot take,
+// and builds the same basis from each family's own realization.
+TEST(RadialFactory, ASpecStatesExactlyOneRealizationItsFamilyCanTake)
+{
+    using namespace BasisSet::Radial;
+    const EvenTempered et{6, 0.1, 10.0};
+    EXPECT_THROW(Factory(Spec{.type=Type::Slater}, 2), std::invalid_argument)                                       << "none stated";
+    EXPECT_THROW(Factory(Spec{.type=Type::Slater, .evenTempered=et, .exponents=ExponentList{{1.0, 2.0}}}, 2), std::invalid_argument) << "two stated";
+    EXPECT_THROW(Factory(Spec{.type=Type::Slater, .knots=Knots{10, 0.01, 10.0}}, 2), std::invalid_argument)          << "knots are a B-spline's";
+    EXPECT_THROW(Factory(Spec{.type=Type::BSpline6, .evenTempered=et}, 2), std::invalid_argument)                    << "a B-spline takes knots";
+    EXPECT_THROW(Factory(Spec{.type=Type::Slater_RKB, .exponentsByL=std::map<int,std::vector<double>>{{0,{1.0}}}}, 2), std::invalid_argument)
+        << "per-l lists are the Gaussian NR family's";
+    const std::unique_ptr<Real_BS> a(Factory(Spec{.type=Type::Slater, .evenTempered=et}, 2));
+    const std::unique_ptr<Real_BS> b(Factory(Spec{.type=Type::Gaussian, .exponentsByL=std::map<int,std::vector<double>>{{0,{0.5, 2.0, 8.0}}}}, 2));
+    EXPECT_EQ(a->GetNumFunctions(), 6u) << "He: one s block of the six even-tempered exponents";
+    EXPECT_EQ(b->GetNumFunctions(), 3u) << "He: the s list as stated";
+}
+
+// D-USAGE-LABELS (option A): every radial block names its functions -- the atom, its l, and its exponent (Slater, Gaussian) or its
+// B-spline index -- one label per function, in the block's order.  A family falling through to the B-spline branch would be a defect.
+TEST(RadialFactory, EveryRadialBlockNamesItsFunctions)
+{
+    using namespace BasisSet::Radial;
+    for (Type t : {Type::Slater, Type::Gaussian, Type::BSpline6})
+    {
+        const Spec spec = t==Type::BSpline6 ? Spec{.type=t, .knots=Knots{8, 0.01, 20.0}}
+                                            : Spec{.type=t, .exponents=ExponentList{{0.5, 1.5, 4.5, 13.5}, 0}};
+        const std::unique_ptr<Real_BS> bs(Factory(spec, size_t(10)));   // Ne: s and p blocks
+        size_t blocks=0;
+        for (auto* oi : bs->Iterate<Real_OIBS>())
+        {
+            const auto* f=dynamic_cast<const qchem::BasisSet::FunctionLabels_IBS*>(oi);
+            ASSERT_TRUE(f) << int(t) << ": a radial block names its functions";
+            const auto labels=f->MakeFunctionLabels();
+            ASSERT_EQ(labels.size(), oi->GetNumFunctions());
+            const int l=qchem::Symmetry::Atom::Getl(oi->GetSymmetry());
+            for (const auto& x : labels)
+            {
+                EXPECT_EQ(x.l, l);
+                ASSERT_EQ(x.centres.size(), 1u);
+                if (t==Type::BSpline6) { EXPECT_TRUE(x.exponents.empty()); EXPECT_EQ(x.radial.rfind("B-spline ",0), 0u) << x.radial; }
+                else                   { ASSERT_EQ(x.exponents.size(), 1u) << int(t) << ": an exponent per function"; EXPECT_TRUE(x.radial.empty()); }
+            }
+            ++blocks;
+        }
+        EXPECT_EQ(blocks, 2u) << "Ne: an s and a p block";
+    }
+}

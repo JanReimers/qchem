@@ -7,7 +7,7 @@ import qchem.Parallel;           // SetRunThreads, CurrentThreads (a SetThreads 
 import qchem.SCFCap;             // ReportSCFStopped: a stop fails the running test (a test main's hook)
 import qchem.Policy;             // policy::Refuse: a schedule stage a kind cannot run as stated
 import qchem.BasisSet.AoShellSource;   // FunctionSites: which site each function sits on (the spin widening)
-import qchem.PeriodicTable;      // GetSymbol (the spin widening's messages)
+import qchem.PeriodicTable;      // GetSymbol: basis.functions names each label's sites by element; the spin widening's messages
 import qchem.Hamiltonian.Factory;   // PPFunctionalChecks, ModelToXC (CheckPPFunctional)
 
 namespace qchem
@@ -36,6 +36,17 @@ void Calculation::ReportResult(const std::string& label, bool converged, size_t 
                                  {"last",      std::isfinite(g.last) ? rpt::json(g.last) : rpt::json(nullptr)},
                                  {"met",       g.met ? rpt::json(*g.met) : rpt::json(nullptr)}});
             rpt::Set("gates", std::move(gates));
+            // THE ITERATE'S OWN FIELDS: each row carries them, the record keeps the last (CleanCode D-EMITAT-LOOP).
+            const rvec_t& mu=lastRow->eb.charge.siteMoments;
+            double net=0.0, absSum=0.0;
+            for (size_t a=0;a<mu.size();a++) { net+=mu[a]; absSum+=std::fabs(mu[a]); }
+            if (absSum>=1e-8)   // silent without an atom-centred partition (empty) or a moment (an unpolarized density)
+            {
+                std::vector<double> v(mu.size());
+                for (size_t a=0;a<mu.size();a++) v[a]=mu[a];
+                rpt::Set("siteMoments", rpt::json{{"partition","Becke"},{"units","electrons"},{"mu",v},{"net",net}});   // Becke: not canonical
+            }
+            if (!lastRow->eb.charge.xcRho.empty()) rpt::Set("xcRho", lastRow->eb.charge.xcRho);
         }
         if (meshCharge)
         {
@@ -640,9 +651,54 @@ template <class T> typename tCalculation<T>::RowObserver tCalculation<T>::Keepin
 {
     return [this, forward=std::move(forward)](const SCFIterator::IterationRow& row)
     {
-        itsLastRow=row;
+        KeepLastRow(row);
         if (forward) forward(row);
     };
+}
+
+// basis.functions (CleanCode D-USAGE-LABELS, user ruling 2026-12-03 option A): per spatial block, one row per function in the block's
+// order -- the heat map's row labels.  A label's centres are geometry; the report numbers them by the run's own sites (index, element).
+static report::json FunctionsJson(const WaveFunction::BasisLabels& labels, const Structure& st)
+{
+    std::vector<rvec3_t> R; std::vector<int> Z;
+    for (const Site& s : st.Sites()) { R.push_back(s.R); Z.push_back(s.Z); }
+    auto siteOf=[&](const rvec3_t& c)->long
+    {
+        for (size_t a=0;a<R.size();a++) if (norm(R[a]-c)<1e-6) return (long)a;
+        return -1;                                                    // not one of the run's sites (cannot happen for an atom-centred basis)
+    };
+    report::json out=report::json::object();
+    for (const auto& b : labels)
+    {
+        if (!b.labels) { out[b.irrep]="none"; continue; }
+        report::json rows=report::json::array();
+        for (size_t i=0;i<b.labels->size();i++)
+        {
+            const BasisSet::FunctionLabel& f=(*b.labels)[i];
+            report::json sites=report::json::array(), elems=report::json::array();
+            for (const rvec3_t& c : f.centres)
+            {
+                const long a=siteOf(c);
+                sites.push_back(a);
+                elems.push_back(a>=0 ? thePeriodicTable().GetSymbol(size_t(Z[size_t(a)])) : std::string("?"));
+            }
+            report::json row{{"index",(long)i},{"sites",sites},{"elements",elems},{"l",f.l}};
+            if (!f.component.empty()) row["component"]=f.component;
+            if (!f.exponents.empty()) row["exponents"]=f.exponents;
+            if (!f.radial.empty())    row["radial"]=f.radial;
+            rows.push_back(std::move(row));
+        }
+        out[b.irrep]=std::move(rows);
+    }
+    return out;
+}
+
+template <class T> void tCalculation<T>::ReportBasisUsage(const WaveFunction::BasisLabels& labels)
+{
+    itsUsageHistory.ReportThinning();   // the policy row, at the caller's cursor (beside the stage's other policy rows)
+    report::Scope basis("basis");
+    itsUsageHistory.File();
+    report::Set("functions", FunctionsJson(labels, StateStructure()));
 }
 
 template <class T> std::string tCalculation<T>::LastIterateGates() const

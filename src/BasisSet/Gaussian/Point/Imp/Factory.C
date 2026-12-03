@@ -2,14 +2,12 @@
 // three orthogonal axes: BasisSetData x Engine x Angular).
 module qchem.BasisSet.Gaussian.Point.Factory;
 import std.compat;
-import qchem.Json;   // nlohmann::json, from its ONE owner (Common/Json.C)
 import qchem.BasisSet.Gaussian.Point.Readers.Gaussian94;
 import qchem.BasisSet.Gaussian.Point.BasisFiles;
 import qchem.BasisSet.Gaussian.PG_Cart;
 import qchem.BasisSet.Gaussian.Point.PG_Spherical;
 import qchem.BasisSet.Gaussian.Point.PG_LibCint;
 
-using json = nlohmann::json;
 
 namespace qchem::BasisSet::Gaussian
 {
@@ -24,29 +22,6 @@ namespace qchem::BasisSet::Gaussian
         {BasisSetData::VALENCE_LOWQ_SR2, "valence_lowq_sr2"}, {BasisSetData::VALENCE_LOWQ_SPH, "valence_lowq_sph"},
         {BasisSetData::VALENCE_LOWQ_VA , "valence_lowq_va" }, {BasisSetData::VALENCE_LOWQ_VB , "valence_lowq_vb" },
     };
-    static const std::map<std::string, Engine>  theEngines  =        // axis 2: json name -> enum
-    { {"mnd", Engine::MnD}, {"libcint", Engine::LibCint} };
-    static const std::map<std::string, Angular> theAngulars =        // axis 3: json name -> enum
-    { {"cartesian", Angular::Cartesian}, {"spherical", Angular::Spherical} };
-
-    // Resolve a json string key against a name->enum registry, throwing a clear error listing the valid
-    // values.  `dflt` is used when the key is absent ("" = the key is required: an empty/absent value fails).
-    template <class E>
-    static E Resolve(const json& js, const char* key, const std::string& dflt,
-                     const std::map<std::string,E>& names)
-    {
-        const std::string name = js.value(key, dflt);
-        auto it = names.find(name);
-        if (it==names.end())
-        {
-            std::string valid; for (const auto& [n,e]:names) valid += (valid.empty()?"":", ") + n;
-            throw std::runtime_error(std::string("Gaussian::Factory: ")
-                + (name.empty() ? std::string("missing required \"")+key+"\""
-                                : std::string("unknown ")+key+" \""+name+"\"")
-                + "; valid: " + valid);
-        }
-        return it->second;
-    }
 
     // The declared {ELEMENT (upper-cased), q} of a file's `PP-PROVENANCE` preamble line; empty = nothing declared.
     // The preamble is everything before the first lone `!` (the Gaussian94 reader skips it, so the tag is invisible to it).
@@ -160,13 +135,4 @@ namespace qchem::BasisSet::Gaussian
         return new PG_Cart::EFit_IBS(std::make_shared<BasisCache>(), &reader, cl, name);   // a fit basis gets its OWN cache (S3a)
     }
 
-    tBasisSet<double>* Factory(const json& js, const Structure* cl)
-    {
-        if (!js.contains("basis") || !js["basis"].is_string() || js["basis"].get<std::string>().empty())
-            throw std::runtime_error("Gaussian::Factory: missing required \"basis\" (a file stem; the names: BasisNames())");
-        const std::string file = BasisFileOfName(js["basis"].get<std::string>());   // required; any stem in the data directory
-        Engine       engine  = Resolve(js, "engine",  "mnd",       theEngines);
-        Angular      angular = Resolve(js, "angular", "cartesian", theAngulars);
-        return FactoryFromFile(file, cl, engine, angular);
-    }
 }

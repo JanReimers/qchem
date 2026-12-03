@@ -28,6 +28,7 @@ import qchem.BasisSet.Internal.PrimitiveStore;   // Make3C's fill-scoped scratch
 import qchem.BasisSet.Gaussian.Evaluators;      // concepts + generic 1E matrix builders
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD;   // NR_Evaluator: the evaluator whose own MnD kernels give the geometry pullbacks (Enzyme)
 export import qchem.BasisSet.AoShellSource;              // the GetAoShells face (+ Symmetry::Molecule::AoShell)
+export import qchem.BasisSet.FunctionLabels;             // AoShellLabels: the blocks' function labels, from their shells
 export import qchem.BasisSet.BareCoulombSource;          // the BareCoulomb face (+ ERI4Block) -- ACBN0 (+U increment 3)
 import qchem.Structure;
 import qchem.Symmetry.Representation;               // DenseRepresentation (AoShellRepresentation, S3)
@@ -78,6 +79,7 @@ class EOrbital_1E_IBS
     , public virtual ::qchem::BasisSet::CachedKinetic<double>   //   (D-BASISCACHE-FANIN)
     , public virtual Orbital_1E_IBS         // the molecule 1E interface (IS-A Real_OIBS + GetAoShells)
     , public virtual AoShellRepresentation  // every molecular Gaussian AO block states its representation (S3)
+    , public virtual ::qchem::BasisSet::AoShellLabels   // ... and names its functions from the same shells (the usage heat map's labels)
 {
 protected:
     virtual rsmat_t MakeOverlap() const override

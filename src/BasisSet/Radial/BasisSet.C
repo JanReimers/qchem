@@ -15,6 +15,7 @@ import qchem.BasisSet.Radial.IBS;
 import qchem.BasisSet.Internal.BasisSetImp;
 import qchem.BasisSet.Internal.Orbital_DHF_IBS;
 import qchem.BasisSet.Internal.IrrepBasisSetImp;
+export import qchem.BasisSet.FunctionLabels;   // FunctionLabels_IBS: a radial block names its functions (the usage heat map's rows)
 import qchem.BasisSet.Radial.Factory;   // CoulombFitLadder (the face BasisSet_HF realizes)
 import qchem.BasisSet.DeltaFit_IBS;      // DeltaFit_IBS::RealPointValues: the δ fit evaluates these blocks through their RADIAL face
 import qchem.Symmetry.Unit;              // UnitQN: the real δ basis's trivial irrep (as tBasisSet's own δ build)
@@ -75,6 +76,21 @@ inline std::pair<rvec_t,std::vector<int>> ShellPowerCoulombFit(const std::vector
     return {r, ms};
 }
 
+//! The labels of a radial block \a b (its evaluator's functions): the atom at the origin, the block's l, and the function's exponent -- or,
+//! for a B-spline block (no exponents), its index among the splines.  Shared by the HF and the 1E blocks below.
+template <class B> std::vector<FunctionLabel> RadialFunctionLabels(const B& b, const rvec_t* es)
+{
+    std::vector<FunctionLabel> f(b.size());
+    for (size_t i=0;i<f.size();i++)
+    {
+        f[i].centres={rvec3_t(0,0,0)};
+        f[i].l=b.Getl();
+        if (es) f[i].exponents={(*es)[i]};
+        else    f[i].radial="B-spline "+std::to_string(i+1)+"/"+std::to_string(f.size());
+    }
+    return f;
+}
+
 template <is1E_DFT_HF_Evaluator Evaluator> class BasisSet_HF
     : public virtual Real_BS
     , public BasisSetImp<double>
@@ -88,8 +104,14 @@ public:
         , public Orbital_ERI4_IBS<Evaluator>
         , public IrrepBasisSetImp<Evaluator>
         , public Evaluator
+        , public virtual FunctionLabels_IBS   // names its functions (D-USAGE-LABELS, option A)
     {
     public:
+        virtual std::vector<FunctionLabel> MakeFunctionLabels() const override
+        {
+            if constexpr (requires {this->es;}) return RadialFunctionLabels(*this, &this->es);   // Slater / Gaussian: one exponent each
+            else                                return RadialFunctionLabels(*this, nullptr);    // B-splines
+        }
         EOrbital_HF_IBS(const std::shared_ptr<BasisSet::BasisCache>& cache, size_t N, double rmin, double rmax, const sym_t& ir)
         : IrrepBasisSetImp<Evaluator>(cache, ir)
         , Evaluator(N,rmin,rmax,ir)
@@ -104,11 +126,11 @@ public:
         };
 
 
-        virtual rFIT_CD_ABS* CreateCDFitBasisSet(const Structure*) const
+        virtual rFIT_CD_ABS* CreateCDFitBasisSet(const Structure*) const override
         {
             return new EFit_IBS(std::make_shared<BasisSet::BasisCache>(), Evaluator::Rescale(2.0, this->GetSymt()));   // the Coulomb fit: no mesh
         }
-        virtual rFIT_SF_ABS* CreateVxcFitBasisSet(const Structure* cl, const FitQuadrature* quad, double) const
+        virtual rFIT_SF_ABS* CreateVxcFitBasisSet(const Structure* cl, const FitQuadrature* quad, double) const override
         {
             if (!quad) throw std::invalid_argument("Radial::CreateVxcFitBasisSet: an Auxiliary Vxc fit projects on the run's quadrature, and none was handed in");
             return new EFit_IBS(std::make_shared<BasisSet::BasisCache>(), Evaluator::Rescale(2.0/3.0, this->GetSymt()), *cl, quad->GetMesh());
@@ -121,7 +143,7 @@ public:
         rFIT_CD_ABS* MakeCoulombFitOver(const rvec_t& es, const std::vector<int>& ms) const {return new EFit_IBS(std::make_shared<BasisSet::BasisCache>(), Evaluator(es, ms, this->GetSymt()));}
         int BlockL() const {return Evaluator::Getl();}
 
-        virtual std::ostream&  Write(std::ostream& os) const
+        virtual std::ostream&  Write(std::ostream& os) const override
         {
             Orbital_1E_IBS<Evaluator>::Write(os);
             Evaluator::Write(os);
@@ -229,8 +251,14 @@ public:
     , public Orbital_ERI4_IBS<Evaluator>
     , public IrrepBasisSetImp<Evaluator>
     , public Evaluator
+    , public virtual FunctionLabels_IBS   // names its functions (D-USAGE-LABELS, option A)
     {
     public:
+        virtual std::vector<FunctionLabel> MakeFunctionLabels() const override
+        {
+            if constexpr (requires {this->es;}) return RadialFunctionLabels(*this, &this->es);   // Slater / Gaussian: one exponent each
+            else                                return RadialFunctionLabels(*this, nullptr);    // B-splines
+        }
         Orbital_1E_HF_IBS(const std::shared_ptr<BasisSet::BasisCache>& cache, size_t N, double rmin, double rmax, const sym_t& yl)
         : IrrepBasisSetImp<Evaluator>(cache, yl)
         , Evaluator(N,rmin,rmax,yl)
@@ -243,7 +271,7 @@ public:
         {
             this->Cache().Register4(this);   // the parent's Rk table (S5a)
         };
-         virtual std::ostream&  Write(std::ostream& os) const
+         virtual std::ostream&  Write(std::ostream& os) const override
         {
             Orbital_1E_IBS<Evaluator>::Write(os);
             Evaluator::Write(os);

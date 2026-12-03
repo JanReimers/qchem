@@ -2,7 +2,6 @@
 #include <blaze/math/expressions/DMatDMatEqualExpr.h>
 #include "gtest/gtest.h"
 #include <iostream>
-#include <nlohmann/json.hpp>
 using std::cout;
 using std::endl;
 
@@ -30,14 +29,14 @@ public:
         delete bs2;
         // delete BasisSet::theGlobalCache;
     }
-    void Init(nlohmann::json js)
+    void Init(BasisSet::Radial::Type t)
     {
-        bs1=BasisSet::Radial::Factory(js,Z);
-        bs2=BasisSet::Radial::Factory(js,Z);
+        const BasisSet::Radial::Spec spec{.type=t, .evenTempered=BasisSet::Radial::EvenTempered{size_t(N), 0.1, 10.0}};
+        bs1=BasisSet::Radial::Factory(spec,Z);
+        bs2=BasisSet::Radial::Factory(spec,Z);
     }
-    // void InitBSpline6() {Init({{"type",BasisSet::Radial::Type::BSpline6},{"N", N}, {"rmin", 0.1}, {"rmax", 10}},BasisSetAtom::Type::BSpline6);}
-    void InitGaussian() {Init({{"type",BasisSet::Radial::Type::Gaussian_RKB},{"N", N}, {"emin", 0.1}, {"emax", 10}});}
-    void InitSlater  () {Init({{"type",BasisSet::Radial::Type::Slater_RKB  },{"N", N}, {"emin", 0.1}, {"emax", 10}});}
+    void InitGaussian() {Init(BasisSet::Radial::Type::Gaussian_RKB);}
+    void InitSlater  () {Init(BasisSet::Radial::Type::Slater_RKB  );}
     using OIBS=BasisSet::Real_ORKB;
     void TestOverlap() const
     {

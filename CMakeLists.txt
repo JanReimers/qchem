@@ -263,12 +263,18 @@ include(GoogleTest)
 #      Labels `long;nightly;knownRed`, TIMEOUT 14400: OUT of the landing sweep (`-LE long`) and of the panel (`-L "panel|periodic"`);
 #      `scripts/nightly` runs them with the long tier (`-L long -LE "panel|periodic"`), and `ctest -L nightly` lists them.
 #      A case also on QCHEM_PERIODIC is taken off the periodic tier: the nightly tier is where it runs.
+#      CHEAP KNOWN REDS RUN SHORT (user ruling 2026-12-03: "So I think they should move into the short tier." / "yes send it"; after the
+#      2026-12-02 tier escape, when two nightly-only bands went stale unseen while the nightly was down, OpenWork G7): a known red that
+#      runs in under ~60 s is listed in QCHEM_KNOWNRED_SHORT instead, labelled `knownRed` ONLY, so the landing sweep (`-LE long`) runs it
+#      and `ctest -L knownRed` still lists every known red.  It asserts its known failure exactly as a nightly one does.
+set(QCHEM_KNOWNRED_SHORT
+    "GPW_Na2Box.Γ_Pol_Null_Linear_SpinSeed_Converges_Panel"                  # OpenWork §3 "Na₂ polarized singlet won't converge from AFM seed" (~25 s)
+    "GPW_MnOBox.Γ_M6_GDM_Converges_Panel"                                    # OpenWork §3 "GDM crawls at a near-degenerate frontier" (~31 s; was _Panel_Long)
+    "ResponsePolarizability.GPW_Si_Γ_Pol_OneSpinAlpha_KeepsZeroMoment_Panel" # OpenWork §3 "Polarized Γ Si JUMPS" (panel #10; ~4 s)
+)
 set(QCHEM_NIGHTLY
-    "GPW_Na2Box.Γ_Pol_Null_Linear_SpinSeed_Converges_Panel"                  # OpenWork §3 "Na₂ polarized singlet won't converge from AFM seed"
-    "GPW_MnOBox.Γ_M6_GDM_Converges_Panel_Long"                               # OpenWork §3 "GDM crawls at a near-degenerate frontier"
     "GPW_MnO2.Γ_U_Shub_Pol_Smear_Kerker_Pulay_Converges_Panel_Long"          # OpenWork §3 "Kerker+Pulay overshoots β-MnO₂'s U = 1 eV basin"
     "GPW_MnO2.Γ_U_Shub_Pol_Smear_Kerker_ConvergesAtU2eV_Panel_Long"          # same row: control U = 2 eV limit-cycles under plain Kerker
-    "ResponsePolarizability.GPW_Si_Γ_Pol_OneSpinAlpha_KeepsZeroMoment_Panel" # OpenWork §3 "Polarized Γ Si JUMPS" (panel #10)
     "GPW_TiO2.k222_CP2KsCellIsStationary_Long"                               # OpenWork §3 "TiO2 k222 energy vs CP2K is MESH-limited on the stated (40,29) Becke mesh": E -142 uHa, stationarity passes
     "GPW_TiO2.k222_RelaxesToCP2KsCell_Long"                                  # the same row (controller ruling 2026-11-28): u +2.6e-4 and E -163 uHa off CP2K on the stated mesh, routing converged
 )
@@ -290,6 +296,7 @@ set(_qchemPeriodicOnly ${QCHEM_PERIODIC})
 list(REMOVE_ITEM _qchemPeriodicOnly ${QCHEM_NIGHTLY})
 list(JOIN _qchemPeriodicOnly ":" _qchemPeriodic)
 list(JOIN QCHEM_NIGHTLY ":" _qchemNightly)
+list(JOIN QCHEM_KNOWNRED_SHORT ":" _qchemKnownRedShort)
 # RUN CONTROL AT A ctest TIMEOUT (ITMain only; user 2026-11-25: "for ctest runs it would be useful to be able to control ITMain ... we don't
 # need it for the UT* tests").  By default ctest KILLS a timed-out case (SIGKILL: nothing can save); with these properties it sends SIGTERM,
 # waits the grace, then kills.  ITMain's main maps SIGTERM to save-and-stop at the next SCF iteration's end (qchem.FrontEnd.RunControl):
@@ -318,13 +325,17 @@ function(qchem_discover_tests target)
         DISCOVERY_EXTRA_ARGS --gtest_output=
         PROPERTIES FAIL_REGULAR_EXPRESSION "no tests were run" LABELS "long\;periodic" TIMEOUT 14400 ${_sig})
     gtest_discover_tests(${target}
-        TEST_FILTER *_Panel-${_qchemNightly}
+        TEST_FILTER *_Panel-${_qchemNightly}:${_qchemKnownRedShort}
         DISCOVERY_EXTRA_ARGS --gtest_output=
         PROPERTIES FAIL_REGULAR_EXPRESSION "no tests were run" LABELS panel ${_sig})
     gtest_discover_tests(${target}
         TEST_FILTER *_Panel_Long-${_qchemNightly}
         DISCOVERY_EXTRA_ARGS --gtest_output=
         PROPERTIES FAIL_REGULAR_EXPRESSION "no tests were run" LABELS "long\;panel" TIMEOUT 14400 ${_sig})
+    gtest_discover_tests(${target}   # item 6, the cheap known reds: in the short tier, each asserting its own known failure
+        TEST_FILTER ${_qchemKnownRedShort}
+        DISCOVERY_EXTRA_ARGS --gtest_output=
+        PROPERTIES FAIL_REGULAR_EXPRESSION "no tests were run" LABELS knownRed ${_sig})
     gtest_discover_tests(${target}   # item 6, the nightly tier: ordinary tests, each asserting its own known failure
         TEST_FILTER ${_qchemNightly}
         DISCOVERY_EXTRA_ARGS --gtest_output=

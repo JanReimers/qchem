@@ -13,7 +13,6 @@
 #include <utility>
 #include <memory>
 #include <iostream>
-#include <nlohmann/json.hpp>
 import qchem.BasisSet.Radial.Factory;            // atomic basis blocks for the per-l oracle
 import qchem.BasisSet;                        // Real_BS
 import qchem.BasisSet.ImplicitAngular_IBS;    // the radial/implicit-Y_lm capability under test
@@ -203,12 +202,12 @@ TEST(A_PP, PerLKleinmanBylanderOracle)
     qcMesh::RadialMesh rad = qcMesh::MakeRadial({.radial=qcMesh::RadialKind::Log, .nRadial=6000,
                                                  .logStart=1e-5, .logStop=15.0});
     // A hydrogen-centred atomic Gaussian basis spanning s..f (one even-tempered window per l).
-    nlohmann::json shells=nlohmann::json::array();
+    std::map<int,std::vector<double>> shells;
     const std::vector<double> es{0.25, 0.8, 2.5};
-    for (int l=0;l<=3;l++) shells.push_back({{"l",l},{"exponents",es}});
+    for (int l=0;l<=3;l++) shells[l]=es;
     ElectronConfiguration::syms_t dummy;
     std::unique_ptr<BasisSet::Real_BS> bs(
-        BasisSet::Radial::Factory(nlohmann::json{{"type", AtomType::Gaussian}, {"shells", shells}}, size_t(58)));
+        BasisSet::Radial::Factory({.type=AtomType::Gaussian, .exponentsByL=shells}, size_t(58)));
     //          ^ Ce: the EC occupies s,p,d AND f, so the factory emits all four angular blocks
 
     auto st=std::make_shared<Atom>(Z, 0.0, rvec3_t(0,0,0));

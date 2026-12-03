@@ -72,6 +72,8 @@ public:
     virtual       Orbitals* GetOrbitals     (const Irrep&)      ;
     virtual EnergyLevels    GetEnergyLevels () const {return itsELevels;}   //!< all spin irreps merged
     virtual void            FillOrbitals    (OccupationPolicy<T>&, double mergeTol);
+    virtual BasisUsage      MakeBasisUsage  () const;
+    virtual BasisLabels     MakeBasisLabels () const;
     // (SetMOM/SetSmearing/GetEntropyTerm/AdoptMOMReference/ReleaseMOMReference are GONE -- the
     //  SCFIterator's OccupationPolicy slot owns that configuration and state, V1.11 inc 3.)
     virtual iqns_t          GetQNs          () const;
@@ -100,11 +102,6 @@ protected:
 private:
     //! The per-block Fock loop: every child reads its block from \a H and feeds its own accelerator (OOD V1.41).
     void AssembleFock(const qchem::Hamiltonian::tHamiltonianAt<T>& H);
-    //! Announce the run report's `basis.usage` block (per-function occupation-weighted populations) -- called
-    //! by FillOrbitals ITSELF, at the moment the occupations exist (V1.14: providers self-report at their
-    //! own trigger; nobody tells this class when).  EmitAt is idempotent and run-scoped, so announcing on
-    //! every fill is cheap and the json ends holding the LAST (converged) fill.  No-op when no run is open.
-    void AnnounceBasisUsage() const;
     typedef tIrrepWF<T> iwf_t;   // the same-face child kind (what MakeIrrepWFs builds today)
     //! RANKED integer fill of one reservoir (the molecular cross-irrep aufbau, one spin channel): pick which
     //! orbitals across the reservoir's blocks are occupied, then fill each block with its resulting count.

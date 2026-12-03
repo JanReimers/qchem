@@ -28,6 +28,7 @@ import qchem.Reporting;   // the run report the molecular mesh files itself into
 import qchem.Mesh;        // qcMesh::AngularKind (the atom's radial-only XC set)
 import qchem.SolidCalculation;   // the GPW twin of the no-PP-quadrature gate
 import qchem.Materials;
+import qchem.BasisUsageHistory;   // policy::BasisUsageHistory: the basis-usage history's cap
 import qchem.Lattice_3D;
 import qchem.UnitCell;
 import qchem.BasisSet.Gaussian.Point.Factory;   // BasisSetData::SIPP_SR
@@ -773,4 +774,207 @@ TEST(AtomPilot, AnExactResumeAdoptsTheGridsThePilotSized)
     };
     find(*filed);
     EXPECT_FALSE(piloted) << "the resume re-ran the atom pilot: " << filed->dump(1).substr(0, 2000);
+}
+
+//! THE BASIS USAGE (CleanCode D-EMITAT-LOOP, the heat-map spec): every iteration ROW carries its basis usage, and the facade files the
+//! LAST row's at full precision as basis.usage, every row's (rounded) as basis.usageHistory, and the iterate's own fields (XC ρ, the
+//! site moments) under result -- no EmitAt.  Recorded under a run's "basis" wherever its SCF ended; here at the run root.
+namespace
+{
+const qchem::report::json* FindKey(const qchem::report::json& x, const std::string& key)   // the first object holding key, depth first
+{
+    if (!x.is_object()) return nullptr;
+    if (x.contains(key)) return &x;
+    for (auto it=x.begin(); it!=x.end(); ++it) if (const auto* f=FindKey(it.value(), key)) return f;
+    return nullptr;
+}
+}
+
+
+// basis.functions (CleanCode D-USAGE-LABELS, option A): every usage block's SPATIAL label (its label less its spin arrow) has an
+// entry, and a named block has one row per function -- the heat map's rows -- each naming the run's sites by index and element.
+static void ExpectFunctionsLabelTheUsage(const qchem::report::json& basis, const std::vector<qchem::WaveFunction::BasisUsageBlock>& usage,
+                                         const std::set<std::string>& elements, size_t& named)
+{
+    ASSERT_TRUE(basis.contains("functions")) << "basis.functions sits beside basis.usage";
+    const auto& fns=basis["functions"];
+    named=0;
+    for (const auto& b : usage)
+    {
+        std::string key=b.irrep;
+        EXPECT_FALSE(key.ends_with(" ")) << "'" << b.irrep << "': a report label is never padded (Irrep::Label, not the console's Write)";
+        for (const char* spin : {"↑","↓"})   // the spin suffix
+            if (key.ends_with(spin)) { key.resize(key.size()-std::string(spin).size()); break; }
+        ASSERT_TRUE(fns.contains(key)) << "no labels for usage block '" << b.irrep << "' (key '" << key << "'): " << fns.dump().substr(0,300);
+        const auto& f=fns[key];
+        if (f.is_string()) { EXPECT_EQ(f.get<std::string>(), "none"); continue; }
+        ++named;
+        ASSERT_EQ(f.size(), b.pop.size()) << key << ": one label per function";
+        for (size_t i=0;i<f.size();++i)
+        {
+            EXPECT_EQ(f[i]["index"].get<long>(), (long)i);
+            ASSERT_FALSE(f[i]["sites"].empty()) << key << " " << i;
+            for (const auto& a : f[i]["sites"])    EXPECT_GE(a.get<long>(), 0) << key << " " << i << ": a centre off the run's sites";
+            for (const auto& e : f[i]["elements"]) EXPECT_TRUE(elements.contains(e.get<std::string>())) << e.dump();
+            EXPECT_GE(f[i]["l"].get<int>(), 0);
+            EXPECT_TRUE(f[i].contains("exponents")) << key << " " << i << ": a Gaussian function names its primitives";
+        }
+    }
+}
+
+TEST(CalculationFacade, EveryRowCarriesItsBasisUsageAndTheResultFilesTheLast)
+{
+    std::vector<SCFIterator::IterationRow> rows;
+    {
+        qchem::report::Run run("usage H2O");
+        auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(GetMolecule("H2O"), {.model=Model::LDA, .molecule={.basis="dzvp"}}),
+                                               [&](const SCFIterator::IterationRow& r){ rows.push_back(r); }).TakeValue();
+        ASSERT_TRUE(calc->Converge());
+    }
+    ASSERT_FALSE(rows.empty());
+    for (const auto& r : rows)   // every row: the populations sum to the electrons, whatever the iterate
+    {
+        ASSERT_FALSE(r.usage.empty()) << "iteration " << r.iteration;
+        double n=0.0; for (const auto& b : r.usage) for (size_t i=0;i<b.pop.size();++i) n+=b.pop[i];
+        EXPECT_NEAR(n, 10.0, 1e-8) << "iteration " << r.iteration;
+    }
+    const auto* filed=FiledRun("usage H2O@");
+    ASSERT_TRUE(filed);
+    const auto* basis=FindKey(*filed, "usageHistory");
+    ASSERT_TRUE(basis && basis->contains("usage")) << "basis.usage and basis.usageHistory sit side by side";
+    const auto& last=rows.back();
+    size_t k=0;
+    for (const auto& b : last.usage)   // basis.usage IS the last row's, at full precision, in block order
+        for (size_t i=0;i<b.pop.size();++i,++k)
+        {
+            const auto& u=(*basis)["usage"][k];
+            EXPECT_EQ(u["irrep"].get<std::string>(), b.irrep);
+            EXPECT_EQ(u["index"].get<long>(), (long)i);
+            EXPECT_EQ(u["pop"].get<double>(), b.pop[i]);
+        }
+    EXPECT_EQ(k, (*basis)["usage"].size());
+    size_t named=0;
+    ExpectFunctionsLabelTheUsage(*basis, last.usage, {"O","H"}, named);
+    const auto& h=(*basis)["usageHistory"];
+    EXPECT_EQ(h["every"].get<long>(), 1) << "a molecule is far below the history's cap";
+    ASSERT_EQ(h["iterations"].size(), rows.size()) << "one history entry per row";
+    for (size_t r=0;r<rows.size();++r)
+    {
+        EXPECT_EQ(h["iterations"][r].get<long>(), (long)rows[r].iteration);
+        for (size_t b=0;b<rows[r].usage.size();++b)
+            for (size_t i=0;i<rows[r].usage[b].pop.size();++i)
+                EXPECT_NEAR(h["pop"][r][b][i].get<double>(), rows[r].usage[b].pop[i], 0.5e-4+1e-12) << "rounded to 1e-4";
+    }
+    const auto* result=FindKey(*filed, "xcRho");
+    ASSERT_TRUE(result) << "the result files the last iterate's XC ρ";
+    EXPECT_EQ((*result)["xcRho"].get<std::string>(), last.eb.charge.xcRho);
+    EXPECT_FALSE(FindKey(*filed, "xcRhoRoutes")) << "the EmitAt sequence is gone";
+}
+
+//! A CRYSTAL's k-blocks fold into ONE usage block per spin, the size of the cell's basis: sum_k w_k P_k,i, the per-cell population.
+// A SALC-blocked molecule names its SALCs (D-USAGE-LABELS): each from the AOs its column touches, so an H 1s SALC of H2O spans the
+// orbit of BOTH H sites -- the label is the orbit, not one atom.
+TEST(CalculationFacade, ASALCBlockedMoleculeNamesItsSALCsByTheirOrbit)
+{
+    std::vector<SCFIterator::IterationRow> rows;
+    {
+        qchem::report::Run run("usage H2O blocked");
+        auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(GetMolecule("H2O"), {.model=Model::LDA, .imposeSymmetry=true, .molecule={.basis="dzvp"}}),
+                                               [&](const SCFIterator::IterationRow& r){ rows.push_back(r); }).TakeValue();
+        ASSERT_TRUE(calc->Converge());
+    }
+    ASSERT_FALSE(rows.empty());
+    ASSERT_GT(rows.back().usage.size(), 1u) << "imposed: one usage block per irrep";
+    const auto* filed=FiledRun("usage H2O blocked@");
+    ASSERT_TRUE(filed);
+    const auto* basis=FindKey(*filed, "usageHistory");
+    ASSERT_TRUE(basis);
+    size_t named=0;
+    ExpectFunctionsLabelTheUsage(*basis, rows.back().usage, {"O","H"}, named);
+    EXPECT_EQ(named, rows.back().usage.size()) << "every SALC block names its functions";
+    bool anHOrbit=false;
+    const auto& fns=(*basis)["functions"];
+    for (auto it=fns.begin(); it!=fns.end(); ++it)
+        if (it.value().is_array())
+            for (const auto& row : it.value())
+                if (row["sites"].size()==2u && row["elements"][0]=="H" && row["elements"][1]=="H") anHOrbit=true;
+    EXPECT_TRUE(anHOrbit) << "an H SALC's label is the orbit of both H sites";
+}
+
+// An atom's radial blocks name their functions (D-USAGE-LABELS): each sits on the atom (site 0), with its block's l and its exponent.
+TEST(CalculationFacade, AnAtomsRadialBlocksNameTheirFunctionsOnTheAtom)
+{
+    std::vector<SCFIterator::IterationRow> rows;
+    {
+        qchem::report::Run run("usage Ne");
+        auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(10, 0, {.model=Model::HF, .atom={.type=AtomType::Slater, .basisPool=BasisSetAccuracy::Low}}),
+                                           [&](const SCFIterator::IterationRow& r){ rows.push_back(r); }).TakeValue();
+        ASSERT_TRUE(calc->Converge());
+    }
+    ASSERT_FALSE(rows.empty());
+    const auto* filed=FiledRun("usage Ne@");
+    ASSERT_TRUE(filed);
+    const auto* basis=FindKey(*filed, "usageHistory");
+    ASSERT_TRUE(basis);
+    size_t named=0;
+    ExpectFunctionsLabelTheUsage(*basis, rows.back().usage, {"Ne"}, named);
+    EXPECT_EQ(named, rows.back().usage.size()) << "every radial block names its functions";
+}
+
+TEST(CalculationFacade, ACrystalsBasisUsageSumsItsKBlocksToTheCellsBasis)
+{
+    std::vector<SCFIterator::IterationRow> rows;
+    {
+        qchem::report::Run run("usage Si k222");
+        RunOptions o; o.Nelec=8; o.solid.densityEcut=20.0; o.label="usage Si k222"; o.accuracy.eps=0.0;   // stated raster: no pilot
+        auto calc=SolidCalculation::Prepare(SolidSetup::Resolve(Lattice_3D(UnitCell(*Materials::Get("Si_diamond").cell), ivec3_t(2,2,2)),
+                                                                {.data=BasisSet::Gaussian::BasisSetData::SIPP_SR}, o),
+                                            [&](const SCFIterator::IterationRow& r){ rows.push_back(r); }).TakeValue();
+        ASSERT_TRUE(calc->Converge());
+    }
+    ASSERT_FALSE(rows.empty());
+    const auto& u=rows.back().usage;
+    ASSERT_EQ(u.size(), 1u) << "an unpolarized crystal: one block, its k-blocks summed";
+    EXPECT_EQ(u[0].irrep.rfind("Σk",0), 0u) << u[0].irrep;
+    double n=0.0; for (size_t i=0;i<u[0].pop.size();++i) n+=u[0].pop[i];
+    EXPECT_NEAR(n, 8.0, 1e-8) << "per cell: the k-weights sum to one";
+    const auto* filed=FiledRun("usage Si k222@");
+    ASSERT_TRUE(filed);
+    const auto* basis=FindKey(*filed, "usageHistory");
+    ASSERT_TRUE(basis);
+    size_t named=0;
+    ExpectFunctionsLabelTheUsage(*basis, u, {"Si"}, named);
+    EXPECT_EQ(named, 1u) << "the cell's Bloch functions are labelled once, as Σk (GPW blocks name their shells)";
+}
+
+//! POLICY BasisUsageHistory: past its ~1 MB cap the history keeps every n-th row plus the last, n doubling, and says so.
+TEST(CalculationFacade, TheBasisUsageHistoryKeepsEveryNthRowPlusTheLastPastItsCap)
+{
+    using H=policy::BasisUsageHistory;
+    const size_t perRow=10000, nRows=101;   // 101 x 10^4 values x 8 bytes ~ 8 MB: thinned
+    qchem::report::Run run("usage cap");
+    H h;
+    for (size_t it=1; it<=nRows; ++it)
+    {
+        SCFIterator::IterationRow r{it, {}, EnergyBreakdown{}, {{"s", rvec_t(perRow, 0.123456)}}};
+        h.Add(r);
+    }
+    h.ReportThinning();
+    { qchem::report::Scope basis("basis"); h.File(); }
+    const auto& doc=qchem::report::CurrentRunReport();
+    const auto& hist=doc["basis"]["usageHistory"];
+    const long every=hist["every"].get<long>();
+    EXPECT_GT(every, 1);
+    EXPECT_EQ(every & (every-1), 0) << "the stride doubles";
+    const auto& its=hist["iterations"];
+    EXPECT_EQ(its.front().get<long>(), 1);
+    EXPECT_EQ(its.back().get<long>(), (long)nRows) << "the last row always closes the history";
+    for (size_t r=0;r+1<its.size();++r) EXPECT_EQ((its[r].get<long>()-1)%every, 0) << "every n-th, from the first";
+    EXPECT_LE(double(its.size())*perRow*H::kBytesPerValue, H::kCapBytes+perRow*H::kBytesPerValue) << "under the cap, give or take the last";
+    EXPECT_LE(hist.dump().size(), size_t(1.1*H::kCapBytes)) << "the estimate holds for the json itself";
+    EXPECT_EQ(hist["pop"].back()[0][0].get<double>(), 0.1235) << "rounded to 1e-4";
+    EXPECT_EQ(doc["basis"]["usage"].size(), perRow) << "basis.usage is the last row whole";
+    ASSERT_TRUE(doc.contains("policy"));
+    bool reported=false; for (const auto& p : doc["policy"]) reported|=p["name"]=="BasisUsageHistory";
+    EXPECT_TRUE(reported) << "the policy reports itself when it fires";
 }

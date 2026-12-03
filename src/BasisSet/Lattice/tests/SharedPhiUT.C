@@ -12,6 +12,8 @@
 #include <complex>
 #include <memory>
 #include <vector>
+#include <sstream>
+#include <stdexcept>
 
 import qchem.BasisSet.Gaussian.Lattice.GPW_IBS;            // tGPW_IBS<T>: the Bloch blocks (and their BlochImageSource face)
 import qchem.BasisSet.Gaussian.Point.Factory;              // the molecular Gaussian basis over the cell's atoms
@@ -291,3 +293,72 @@ TEST(SharedPhi, GradientImageRecordsAreTheBlochTablesBitForBit_Cartesian) {Gradi
 TEST(SharedPhi, GradientImageRecordsAreTheBlochTablesBitForBit_Spherical) {GradientRecordIsTheTable(true);}
 TEST(SharedPhi, DeltaFitGradientContractionsAgreeOnBothRealizations_Cartesian) {GradientContractionsAgree(false);}
 TEST(SharedPhi, DeltaFitGradientContractionsAgreeOnBothRealizations_Spherical) {GradientContractionsAgree(true);}
+
+//! Gate 3, THE CHUNK-PHASED DENSE FILL (lane S 2026-12-02; OpenWork "the dense Φ / ∇Φ build re-enumerates every lattice image once per
+//! k"): with the run's store, the FIRST dense ask of one block fills EVERY k-block over its lattice basis (two general k and a real TRIM
+//! block), each point chunk's images enumerated once and phased per block.  Each deposited table must be that block's own per-k build
+//! (its point-set values / gradients, VectorFunction's op) BIT FOR BIT, and one ask must have built all three.  The mesh is big enough
+//! for many chunks; the spherical view carries its transform on every chunk's record.
+namespace
+{
+template <class U> PhiTableStore::Key KeyOf(const Orbital_1E_IBS<U>& b)
+{
+    std::ostringstream label;
+    label<<b.GetSymmetry().SequenceIndex()<<"|"<<b.GetSymmetry();
+    return PhiTableStore::Key{dynamic_cast<const BlochImageSource&>(b).ImageSource().Serial(), label.str(), std::is_same_v<U,double>};
+}
+void ChunkPhasedFillIsThePerKBuild(bool spherical)
+{
+    const UnitCell cell=MnOCell();
+    const auto mol=Mol(cell, spherical);
+    auto cache=std::make_shared<BasisCache>();
+    const tGPW_IBS<dcmplx> k1(cache, cell, MakeMeshMaker(cell), ivec3_t(4,4,4), ivec3_t(1,0,0), mol, 0.0);
+    const tGPW_IBS<dcmplx> k2(cache, cell, MakeMeshMaker(cell), ivec3_t(4,4,4), ivec3_t(1,2,3), mol, 0.0);
+    const tGPW_IBS<double> kr(cache, cell, MakeMeshMaker(cell), ivec3_t(4,4,4), ivec3_t(2,0,0), mol, 0.0);
+    const FitQuadrature q=MakeMeshMaker(cell)->Make(qcMesh::MeshParams{.nUniform=14, .cellKind=qcMesh::UnitCellKind::Uniform}, qcMesh::NoSymmetry());
+    const auto sym=Symmetry::BlochFactory(ivec3_t(1,1,1), ivec3_t(0,0,0));
+    auto sourceOf=[](const IrrepBasisSet_IDs& b){return dynamic_cast<const BlochImageSource*>(&b);};
+    auto store=std::make_shared<PhiTableStore>(q.GetMesh());
+    DeltaFit_IBS<dcmplx> fit(std::make_shared<BasisCache>(), q, sym, {}, sourceOf);
+    fit.UseStore(store);
+    const std::vector<const Orbital_1E_IBS<dcmplx>*> cb{&k1, &k2};
+    const std::vector<const Orbital_1E_IBS<double>*> rb{&kr};
+    ASSERT_EQ(fit.ChoosePhiRealization(cb, rb, [](const PhiFootprint&){return PhiRealization::Dense;}), PhiRealization::Dense);
+    const rvec3vec_t& pts=q.GetMesh()->Points();
+    ASSERT_GT(pts.size(), 256u*4) << "the gate needs many point chunks";
+
+    (void)fit.Overlap3C(k2);                       // ONE dense ask ...
+    EXPECT_EQ(store->PhiBuilds(), 3u) << "... fills every k-block over the lattice basis (two complex, one real TRIM)";
+    auto none=[](){return std::logic_error("the chunk-phased fill did not deposit this block's table");};
+    const auto p1=store->Dense<dcmplx>(KeyOf(k1), k1.GetNumFunctions(), [&]()->mat_t<dcmplx>{throw none();});
+    const auto p2=store->Dense<dcmplx>(KeyOf(k2), k2.GetNumFunctions(), [&]()->mat_t<dcmplx>{throw none();});
+    const auto pr=store->Dense<double>(KeyOf(kr), kr.GetNumFunctions(), [&]()->mat_t<double>{throw none();});
+    const mat_t<dcmplx> d1=k1(pts);
+    double imMax=0.0;
+    for (size_t i=0;i<d1.rows();i++) for (size_t j=0;j<d1.columns();j++) imMax=std::max(imMax, std::abs(std::imag(d1(i,j))));
+    ASSERT_GT(imMax, 1e-3) << "the gate must run on complex VALUES (a non-TRIM k)";
+    EXPECT_EQ(CountDiff(*p1, d1), 0u) << "k1's chunk-phased table is not its per-k build bit for bit";
+    EXPECT_EQ(CountDiff(*p2, mat_t<dcmplx>(k2(pts))), 0u) << "k2's chunk-phased table is not its per-k build bit for bit";
+    EXPECT_EQ(CountDiff(*pr, mat_t<double>(kr(pts))), 0u) << "the real TRIM block's chunk-phased table is not its per-k build bit for bit";
+    EXPECT_EQ(store->PhiBuilds(), 3u) << "the reads above must not build again";
+
+    const Integrals_GradOverlap3C<double,dcmplx>& fr=fit;
+    (void)fr.GradOverlap3C(kr);                    // ONE gradient ask, on the real block this time ...
+    EXPECT_EQ(store->GradBuilds(), 3u) << "... fills every k-block's three gradient tables";
+    using GR=PhiTableStore::GradRows<dcmplx>; using GRr=PhiTableStore::GradRows<double>;
+    const auto g1=store->Grad<dcmplx>(KeyOf(k1), k1.GetNumFunctions(), [&]()->GR{throw none();});
+    const auto g2=store->Grad<dcmplx>(KeyOf(k2), k2.GetNumFunctions(), [&]()->GR{throw none();});
+    const auto gr=store->Grad<double>(KeyOf(kr), kr.GetNumFunctions(), [&]()->GRr{throw none();});
+    const auto e1=k1.Gradients(pts), e2=k2.Gradients(pts);
+    const auto er=kr.Gradients(pts);
+    for (size_t a=0;a<3;a++)
+    {
+        EXPECT_EQ(CountDiff((*g1)[a], e1[a]), 0u) << "k1's chunk-phased gradient " << a << " is not its per-k build bit for bit";
+        EXPECT_EQ(CountDiff((*g2)[a], e2[a]), 0u) << "k2's chunk-phased gradient " << a << " is not its per-k build bit for bit";
+        EXPECT_EQ(CountDiff((*gr)[a], er[a]), 0u) << "the real block's chunk-phased gradient " << a << " is not its per-k build bit for bit";
+    }
+}
+} // namespace
+
+TEST(SharedPhi, ChunkPhasedDenseFillIsThePerKBuildBitForBit_Cartesian) {ChunkPhasedFillIsThePerKBuild(false);}
+TEST(SharedPhi, ChunkPhasedDenseFillIsThePerKBuildBitForBit_Spherical) {ChunkPhasedFillIsThePerKBuild(true);}

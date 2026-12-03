@@ -596,10 +596,14 @@ void StreamFoldGate(const UnitCell& cell, const std::vector<Symmetry::Lattice_3D
     // FULL reference (no fold), then REDUCED (fold set) -- same task list either way.
     const rvec_t  rhoFull=lat->CollocateDensity(D, ph, cell, {N}, {ecut}, TheScreener())[0];
     const chmat_t hFull  =lat->IntegratePotential({V}, ph, cell, {N}, {ecut}, TheScreener());
-    const size_t used=lat->SetStreamSymmetryOps(dops, cell, kFrac);
+    const auto fold=lat->MakeStreamFold(dops, cell, kFrac);   // a pure build: the basis is not armed (V-SYMOPS-ON-BASIS)
+    const size_t used=fold ? fold->Order() : 0;
     EXPECT_EQ(used, dops.size()) << tag << ": every (little-group) cubic op must enter the fold";
-    const rvec_t  rhoRed=lat->CollocateDensity(D, ph, cell, {N}, {ecut}, TheScreener())[0];
-    const chmat_t hRed  =lat->IntegratePotential({V}, ph, cell, {N}, {ecut}, TheScreener());
+    // V-SYMOPS-ON-BASIS: building the fold is PURE -- a free collocation of the same basis after it is the one before it, bit for bit
+    // (the fold used to be state armed onto the shared basis, read implicitly by every later collocation).
+    EXPECT_EQ(lat->CollocateDensity(D, ph, cell, {N}, {ecut}, TheScreener())[0], rhoFull) << tag << ": the fold build changed the basis";
+    const rvec_t  rhoRed=lat->CollocateDensity(D, ph, cell, {N}, {ecut}, TheScreener(), -1.0, fold.get())[0];
+    const chmat_t hRed  =lat->IntegratePotential({V}, ph, cell, {N}, {ecut}, TheScreener(), 0.0, nullptr, 0.0, -1.0, nullptr, fold.get());
 
     // Gate 1: P(reduced collocation) == full collocation (reordering tier).
     const rvec_t rhoSym=project(rhoRed);
@@ -647,7 +651,7 @@ void StreamFoldGate(const UnitCell& cell, const std::vector<Symmetry::Lattice_3D
     // negative-control block after the fold is cleared -- so the gate reads one fold state at a time.)
     chmat_t Dabs(nf);
     for (size_t i=0;i<nf;i++) for (size_t j=i;j<nf;j++) Dabs(i,j)=dcmplx(std::abs(dcmplx(D(i,j))),0.0);
-    const chmat_t hRedS=lat->IntegratePotential({V}, ph, cell, {N}, {ecut}, TheScreener(), 0.0, &Dabs);
+    const chmat_t hRedS=lat->IntegratePotential({V}, ph, cell, {N}, {ecut}, TheScreener(), 0.0, &Dabs, 0.0, -1.0, nullptr, fold.get());
 
     // Gate 3: the variational adjoint on the reduced operator: Tr(D hRed) == <P rhoRed, V>.
     const double w=cell.GetCellVolume()/double(V.size());
@@ -671,8 +675,8 @@ void StreamFoldGate(const UnitCell& cell, const std::vector<Symmetry::Lattice_3D
     chmat_t Db(nf);
     for (size_t i=0;i<nf;i++) for (size_t j=i;j<nf;j++)
         Db(i,j)=dcmplx(D(i,j))*(1.0+0.02*std::sin(1.0+7.0*double(i)+13.0*double(j)));
-    const rvec_t rhoRedB=project(lat->CollocateDensity(Db, ph, cell, {N}, {ecut}, TheScreener())[0]);
-    lat->SetStreamSymmetryOps({}, cell);                                  // clear the fold
+    const rvec_t rhoRedB=project(lat->CollocateDensity(Db, ph, cell, {N}, {ecut}, TheScreener(), -1.0, fold.get())[0]);
+    // the free arm: no fold passed
     const rvec_t rhoFullB=lat->CollocateDensity(Db, ph, cell, {N}, {ecut}, TheScreener())[0];
     // Gate 2b's other arm (see above): the SCREENED gather, now unfolded.
     const chmat_t hFullS=lat->IntegratePotential({V}, ph, cell, {N}, {ecut}, TheScreener(), 0.0, &Dabs);
@@ -2831,7 +2835,7 @@ TEST(GPW, RasterAliasCalibration)
             // The point's ladder, sized for the local PP as the facade sizes it: its grids (and audit rows) are the ladder's.
             const auto ladder=BasisSet::Gaussian::MakeRasterLadder(cell, *mol, {.densityEcut=c>0 ? c*pp : -1.0, .tol=tolR},
                                                                    BasisSet::Gaussian::LocalPPSharpness(cell, gth.local));
-            GPW_IBS gpw(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), Symmetry::BlochFactory(ivec3_t(1,1,1), ivec3_t(0,0,0)), mol, ladder, BasisSet::Gaussian::CellImages::Periodic,
+            GPW_IBS gpw(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), Symmetry::BlochFactory(ivec3_t(1,1,1), ivec3_t(0,0,0)), mol, ladder, BasisSet::Gaussian::MakeLatticeScreener(true, tolR.densityEps), nullptr, BasisSet::Gaussian::CellImages::Periodic,
                         {}, tolR);
             const GPW_Evaluator& ev=gpw;
             {
@@ -3143,7 +3147,7 @@ TEST(GPW, RasterDemandIsDelivered)
         GPWTolerances t; t.rasterX=x; t.vlocRasterX=x+3.0; t.xcRasterX=x+1.0;
         const auto ladder=BasisSet::Gaussian::MakeRasterLadder(cell, *mol, {.densityEcut=-1.0, .tol=t},
                                                                BasisSet::Gaussian::LocalPPSharpness(cell, gth.local));
-        GPW_IBS gpw(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), Symmetry::BlochFactory(ivec3_t(1,1,1), ivec3_t(0,0,0)), mol, ladder, BasisSet::Gaussian::CellImages::Periodic, {}, t);
+        GPW_IBS gpw(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), Symmetry::BlochFactory(ivec3_t(1,1,1), ivec3_t(0,0,0)), mol, ladder, BasisSet::Gaussian::MakeLatticeScreener(true, t.densityEps), nullptr, BasisSet::Gaussian::CellImages::Periodic, {}, t);
         const GPW_Evaluator& ev=gpw;
         (void)ev.MakeLocalPPLong(&cell, gth.local);   // the term runs on the ladder it was sized for (a mismatch throws)
         const auto got=ladder->DeliveredRasterExponents();
@@ -3178,4 +3182,23 @@ TEST(GPWTolerancesKey, AFieldAnUlpApartKeysApart)
     GPWTolerances c=a; c.mgridEcuts={10.0, std::nextafter(20.0, 0.0)};
     GPWTolerances d=a; d.mgridEcuts={10.0, 20.0};
     EXPECT_NE(c.KeyFragment(), d.KeyFragment()) << "mgridEcuts an ulp apart";
+}
+
+// OOD-SOLID V-SCREENER-ON-BASIS: the collocation screener is INJECTED (the setup builds it from its RunPolicy), so a block refuses
+// none and one off its own floor (the box task list is enumerated at densityEps; a screener elsewhere wants boxes it never built).
+TEST(GPW, AnInjectedScreenerMustBeGivenAndSitAtTheBlocksFloor)
+{
+    UnitCell cell(10.0);
+    cell.AddAtom(14,{0.5,0.5,0.5});
+    std::shared_ptr<const Real_BS> mol = MakeBasis(cell);
+    const GPWTolerances t;
+    const auto ladder=BasisSet::Gaussian::MakeRasterLadder(cell, *mol, {.densityEcut=20.0, .tol=t});
+    const auto irrep=Symmetry::BlochFactory(ivec3_t(1,1,1), ivec3_t(0,0,0));
+    auto make=[&](std::shared_ptr<const BasisSet::Gaussian::LatticeScreener> s)
+    { return GPW_IBS(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), irrep, mol, ladder, std::move(s), nullptr,
+                     BasisSet::Gaussian::CellImages::Periodic, {}, t); };
+    EXPECT_THROW((void)make(nullptr), std::invalid_argument)                                                   << "no screener";
+    EXPECT_THROW((void)make(BasisSet::Gaussian::MakeLatticeScreener(true, 100.0*t.densityEps)), std::invalid_argument) << "off the floor";
+    EXPECT_NO_THROW((void)make(BasisSet::Gaussian::MakeLatticeScreener(true,  t.densityEps)))                  << "the qchem default";
+    EXPECT_NO_THROW((void)make(BasisSet::Gaussian::MakeLatticeScreener(false, t.densityEps)))                  << "CP2K's geometry-only rule";
 }

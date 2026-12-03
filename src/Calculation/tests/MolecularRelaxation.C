@@ -96,7 +96,7 @@ TEST(MolecularRelaxation, HFWaterReachesPySCFsMinimum)
 // r(OH) 1.792327 bohr, OOH 102.7434, HOOH 113.7064 degrees.  The molecular family's ONE end-to-end relaxation (user 2026-11-10, the test
 // budget), 13 points.  It was `_Long` at ~150 s, ~80 % of it the MnD ERI4 rebuilt per point; since the unique-quartet ERI4 (2026-11-11,
 // OpenWork §4) it is ~32 s, so it runs in the short tier.
-TEST(MolecularRelaxation, HFPeroxideUnwindsItsTorsionToPySCFsMinimum)
+TEST(MolecularRelaxation, HFPeroxideUnwindsItsTorsionToPySCFsMinimum_Long)
 {
     const Molecule h2o2=Make({{8,{-1.322808,0,0}}, {8,{1.322808,0,0}}, {1,{-0.949557,1.520749,0.878005}}, {1,{0.949557,-1.520749,0.878005}}});
     const auto r=Relax(h2o2, OptimizerOptions::Algorithm::BFGS_RFO, "H2O2");

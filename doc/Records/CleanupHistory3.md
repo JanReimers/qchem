@@ -908,3 +908,217 @@ Found done when lane A took the row (main 6c066ca66), by other work:
 - **The solid refuses any stated route** (`SolidOptions`, ForeignOption: "a periodic run's Hartree route is its density ball").  The solid δ
   route stays the design question the row named (a periodic mesh has no finite Coulomb sum); it is not a defect, so it gets no row here.
 
+
+
+## EMITAT-LOOP ✅ (2026-12-02, lane B, branch lane-b-emitloop; CleanCode D-EMITAT-LOOP)
+
+Ruling (user 2026-12-02, via the controller): *"(b) with basis.usage kept outside the rows? seems the cleanest."*  Spec extension (user,
+lane G agreeing): *"This data would be excellent for making a popout heat map in GUI ... this should stay in the json so the GUI can get
+at it."*
+
+Done:
+- **`report::EmitAt` is deleted**, with its run-scoped dedup and its unit tests.  Its last three callers, the SCF loop's late addenda,
+  are gone.  `EmitSection` stays for its two single-provider uses (`rasterPilot`, valgen); `EmitFold` keeps its own dedup.
+- **The iteration ROW carries the per-iteration facts** (`SCFIterator::IterationRow`):
+  - `usage`: new, the wave function's `MakeBasisUsage`, asked once per row;
+  - `eb.charge.siteMoments`: already there;
+  - `eb.charge.xcRho`: already there; the row's "XC ρ" cell.
+  So `EmitSiteMoments` and the sampler's run-long route sequence (`itsRoutes`, `scf.xcRhoRoutes`) are deleted.
+- **The record keeps the last row's**, filed by the facade where its SCF ends: `ReportResult` writes `result.siteMoments`
+  ({partition, units, mu, net}) and `result.xcRho` beside `result.gates`.  The json found no iteration array to hang the rows on, so
+  this is the existing `gates` pattern.
+- **`basis.usage`** is the last row's usage at full precision, rows {irrep, index, pop} (the old format; valgen and the tests sum
+  it).  It is written cursor-relative from a `basis` scope the facade opens (`tCalculation::ReportBasisUsage`), not on every fill:
+  the old announce ran on every fill, line-search trials included.
+- **A crystal's k-blocks are summed per spin**, Σ_k w_k P_k,i, to one block labelled `Σk` (+ spin) the size of the cell's basis.
+  An IBZ block's occupations already carry its star.  Before, there was one block per k.
+- **`basis.usageHistory`** = {irreps, every, iterations, pop[row][block][function]}, rounded to 1e-4.  Policy `BasisUsageHistory`
+  (`src/Calculation/BasisUsageHistory.C`, the policy layer) caps it near 1 MB:
+  - an estimate of 8 bytes of json per value;
+  - above the cap the stride doubles, keeping every n-th row from the first plus the last;
+  - it reports itself as a policy row when it fires.
+  The history is per SCF; a schedule's later stage files its own.
+- **Path changes** (lane G told in the READY): `scf.siteMoments` → `result.siteMoments`; `scf.xcRhoRoutes` (a sequence) →
+  `result.xcRho` (the last iterate's label: DM, cusp, DMsrc, shadow, fit=, fitted); `basis.usage` unchanged in place and format,
+  but k-summed for a crystal; `basis.usageHistory` new.
+- **Tests**:
+  - `CalculationFacade.EveryRowCarriesItsBasisUsageAndTheResultFilesTheLast`, `ACrystalsBasisUsageSumsItsKBlocksToTheCellsBasis`
+    (Si k222: one `Σk` block summing to 8) and `TheBasisUsageHistoryKeepsEveryNthRowPlusTheLastPastItsCap`;
+  - `Reporting.RowsSetInAScopeAreRecordedNotRendered`;
+  - `GPW_Si` Kerker gates read `result.xcRho`;
+  - the Pin28Throws control asserts the message names `XC ρ 'fitted'`;
+  - `GPW_MnOBox` panel case reads `result.siteMoments`.
+- Remainder: spec item 3, the label table → CleanCode D-USAGE-LABELS (a face ruling first).
+- Sweeps: short 2068/2068 green; `scripts/anchordiff` 0 movers of 2014 compared vs lane-b-3d2 (a report-only change). Landed on lane-b-emitloop as 92a4e71f4.
+
+Original row:
+
+| [G5] **D-EMITAT-LOOP** (lane B 2026-12-02, the remainder of D-EMITAT-BOOL) | The last three root-anchored `EmitAt` calls are the SCF loop's LATE ADDENDA, written from inside the loop where NO scope is open (Converge opens `scf` only around `ReportSCFRecipe`; the iterations run at the run root): `scf.siteMoments` (`SCFIterator.C` EmitSiteMoments, per iteration), `scf.xcRhoRoutes` (`DensitySampler_Singles.C` NoteRoute, per Fock build), `basis.usage` (`CompositeWF.C` AnnounceBasisUsage, every fill; the GUI reads it, `qviz/agent/tools.py`).  Each re-announces and relies on EmitAt's run-scoped dedup not to re-render.  Converting them is a RUN-SEQUENCE design question, not a mechanical edit: (a) the loop opens an `scf` scope for its whole span (its console then renders at close, and these land under `scf.*` as today -- but `basis.usage` would move to `scf.usage`, a GUI path change), or (b) each lands as a per-iteration field on the iteration row (the observer's row), the record keeping the LAST.  `EmitSection` is left in two single-provider uses (`rasterPilot`, which the GUI reads at the root; valgen's CLI sections) | **RULED (user 2026-12-02, via the controller: *"(b) with basis.usage kept outside the rows? seems the cleanest."*)**: scf.siteMoments and scf.xcRhoRoutes become fields of the iteration ROW; basis.usage stays ONE block outside the rows (the committed, last fill), written cursor-relative from a scope its caller opens where the committed fill lives (V1.14: the WF announces its own populations), no EmitAt; then EmitAt and its dedup are deleted and lane G is told the new path.  **SPEC EXTENSION (user 2026-12-02, via the controller, lane G agreeing: *"... This data would be excellent for making a popout heat map in GUI. It would let the user see holes and hopping etc. ... this should stay in the json so the GUI can get at it."*)**: (1) the committed basis.usage block stays outside the rows at FULL precision (tests sum it); (2) each iteration ROW also carries a per-iteration usage -- one number array per irrep and per spin, a multi-k solid k-weighted and summed over the irrep's k-blocks to basis-function size (nothing per k, nothing per site), values rounded to ~1e-4, json only (console at Verbose at most); (3) a LABEL table filed ONCE per run (e.g. basis.functions) beside the committed block: per irrep, in array order, site or orbit, element, l, shell/exponent (Bloch sums by their atomic function, SALCs by their orbit); (4) a ~1 MB cap for the item, above it every n-th iteration plus the last through a self-reporting policy (n, why) -- MnO ~200 KB fits.  The READY gives lane G the paths (its live heat map reads the observer row callback).  Lane B, queued after the GDM energy-floor work · `src/Common/Reporting.C`, H3 §"EMITAT-BOOL" |
+## D-UNNAMED-BOOL-COMBO ✅ (2026-12-03, lane G)
+
+The row as it stood:
+
+| [G9] **D-UNNAMED-BOOL-COMBO** (user 2026-11-24, CLAUDE.md Style "Name a compound boolean") | `dft || !opts.pp->empty()` appears 6× in `src/Calculation/Imp/MoleculeSetup.C` (Coulomb-fit, seed, DIIS gate, gradient-consumer refusal ...).  It reads as if a PP run could be HF, which misled the controller into "HF+PP uses a fitted J" (HF+PP is refused earlier by PseudopotentialIsLDA) | One named bool computed once (e.g. `runsADensityModel`); first check whether `Hamiltonian::IsDFT` misses PADE -- if so fix IsDFT and the combo collapses to it.  Any lane passing through MoleculeSetup |
+
+Done, by the row's second option: the combo collapsed instead of taking a name.  `Hamiltonian::IsDFT` already returns true for PADE
+(`src/Hamiltonian/Imp/Factory.C`), so it was not the gap.  The gap was only in the READING: `MoleculeSetup::Resolve` refuses a
+pseudopotential with any model but LDA or PADE (policy PseudopotentialIsLDA) before the first use, so past it `!opts.pp->empty()`
+implies `dft` and `dft || !opts.pp->empty()` IS `dft`.  Rewritten: the six `dft || !opts.pp->empty()` and the two
+`!dft && opts.pp->empty()` in `MoleculeSetup.C` (seed, XC-mesh policy rows, HF seed mesh, Vxc/Coulomb admission, Coulomb fit,
+gradient-consumer refusal, DIIS gate, `MeshSymmetryAt`), and the same pair in `MoleculeCalculation.C` (`isDFT` of the
+degenerate-level rule, `HasXCMesh`), each with a comment citing the refusal.  Every MoleculeSetup is made by `Resolve` or copied from
+one with only its mesh changed, so the invariant holds wherever these are read.  Behaviour unchanged by construction; short sweep and
+anchordiff in the landing note.  (The atom's `AtomSetup.C` already NAMES its combo, `densityFock = pseudopotential || xc || IsDFT`; left as is.)
+
+## V-SPACEGROUP-TOL-KEY ✅ (closed 2026-11-21 by b0b5f857a; found DONE and harvested 2026-12-03, lane B)
+
+`Lattice_3D::GetSpaceGroup(tol)` caches per EXACT tolerance (`itsSpaceGroups[tol]`, the row's first option, CLAUDE.md exact-key rule);
+`ShubnikovOps` / `SiteRotations` go through it.  Gate `CacheKeys.ASpaceGroupIsCachedPerTolerance`.  The tracker row had stayed open after
+the fix.  The original row (verbatim):
+
+| [G3] **V-SPACEGROUP-TOL-KEY** (lane H, 2026-11-20; a DEFECT, not a cleanup: controller ruling) | `Lattice_3D::GetSpaceGroup(tol)` caches the space group detected at the FIRST tolerance it is asked with and silently returns it for every later `tol`, and `ShubnikovOps(spins, tol)` / `SiteRotations(…, tol)` go through it: a cache with a hidden key.  Latent today (every production caller passes the default 1e-4: `SolidSetup.C:528-530`, `Imposition.C:32,70`, `SolidCalculation.C:599`), wrong the day one caller states another tolerance | key the cache by `tol` (an exact key, CLAUDE.md cache-key rule), or make the tolerance part of the lattice's own state (set once at construction, no `tol` argument) -- the second is the Group-face rule "the ISSUER carries the tolerance" · `src/Structure/Lattice_3D/Imp/Lattice_3D.C:51` |
+
+## V-SCREENER-ON-BASIS ✅ (2026-12-03, lane B, branch lane-b-screener, dd589c50d)
+
+**The defect:** `GPW_Evaluator` built its `LatticeScreener` -- D-aware eps/|c_ij|, or CP2K's flat geometry-only eps -- from a `bool`
+threaded down through `GPWParams` and `tGPW_IBS`: a density-dependent strategy chosen inside a basis/evaluator, outside the basis's faces.
+
+**The fix** (the DensityMaker pattern: the setup builds the concrete object, the library takes the abstract one):
+- `MakeLatticeScreener(dAware, floor)` in `qchem.BasisSet.Gaussian.Lattice.LatticeScreener` (+ its new Imp) is the one builder.
+- The solid setup builds it from its `RunPolicy` (`policy.dAwareScreen`) at the point's `densityEps` and hands it in as
+  `GPWParams::screener`.  `GPWParams::dAwareScreen` is gone.  Unset (a bare factory call): the qchem default, D-aware.  ONE screener per
+  point, shared by every k-block (stateless, immutable).
+- `tGPW_IBS`'s main ctor and `GPW_Evaluator` DEMAND it (no default).  The evaluator THROWS on a null screener and on one whose
+  `Floor()` is not the block's `densityEps` (the box task list is enumerated there; a screener elsewhere would want boxes never built).
+  The bare test ctors take the default, as they build their own ladder.
+- Gate: `GPW.AnInjectedScreenerMustBeGivenAndSitAtTheBlocksFloor`.  Short 2072/2072, 0 movers of 2047 (the cp2kCompat runs take the
+  geometry-only screener through the new path, bit for bit); Release + RelChecked rc 0, 0 warnings.  No hub module touched.
+
+The original row (verbatim):
+
+| [G3] **V-SCREENER-ON-BASIS** (lane B 2026-11-24; not fixed) | The D-aware screener choice lives on `GPW_IBS` / `GPW_Evaluator`: a density-dependent strategy on a basis/evaluator | Move the choice to the setup (a concrete screener injected at construction, the DensityMaker pattern); the basis keeps only its own integral tolerance (face 2) · laneB-READY-runpolicy.md |
+## D-PW-HARTREE-N ✅ (2026-12-03, lane G: found DONE on main)
+
+The row as it stood:
+
+| **D-PW-HARTREE-N** | `Ham_PW_DFT` builds its `Vee_Fit<dcmplx>` with `numElectrons` 0.0 ("this builder does not hold N"), so a periodic run has no Hartree charge diagnostic; since lane B 2026-11-19 (READY 1, the PP alignment's fixed N) every `Ham_PW_DFT` constructor and the solid `Hamiltonian::Factory` take the run's resolved Nelec | Pass that same N to the `Vee_Fit` (`Imp/Hamiltonians.C` BuildTerms), then read the new charge diagnostic line on a GPW and a PW run before landing (it adds a printed/report field, so a console-byte test may move) · `OpenWork_History5.md` "GPW PP and raster-XC forces" |
+
+Found done when lane G took the row (main bc81d5b92): eb9fab6b3 (2026-11-22, "D-PW-HARTREE-N: Ham_PW_DFT's Vee_Fit gets the cell's N, so a
+periodic run reports its Hartree charge error") passes `numElectrons` to the `Vee_Fit<dcmplx>` in `Ham_PW_DFT::BuildTerms`
+(`src/Hamiltonian/Internal/Imp/Hamiltonians.C`), with the comment naming the row; the row was not closed then.
+
+## Toolchain container ✅ (2026-12-03, lane G)
+
+The row as it stood:
+
+| **A toolchain container for rented boxes** (lane G; user 2026-11-27, "Yes, log it as a lane G item.") | the user is trying burst compute: Hetzner Cloud is set up (hcloud context `solid2`, prepaid; each server creation needs the user's chat yes for size + hours, and the run script deletes the server at its end and at a hard deadline).  AWS was abandoned at sign-up.  A rented box needs the whole toolchain, which takes the better part of a day to rebuild by hand | a Dockerfile, x86-64 only: the pinned LLVM/clang 23.1.4, Enzyme at its pinned commit built against it, CMake 4.2, libc++ / libomp, OpenBLAS + LAPACK, HDF5, Python, optionally CP2K / QE / ABINIT (NEVER VASP, licensed).  NO qchem binaries in it: Release is `-O3 -march=native` (CPU-specific; FMA moves last digits), so the container clones and builds on the host, and each box keeps its OWN anchor baselines (like janr1).  The same image serves Hetzner, any x86-64 host, and the GUI's second back end over ssh.  Test on this box first · after lane G's libc++ and TSan land |
+
+Delivered: `~/Code/qchem6-runs/container` (`stage.sh`, `ctx/Dockerfile`, `ctx/LICENSES.txt`, `push-ghcr.sh` with its licence, public-content and
+in-image-configure gates) builds `ghcr.io/janreimers/qchem-toolchain:llvm23.1.4-enzyme-cdd0d1c2` (public, user ruling 2026-11-28 "Yes, public"):
+clang/LLVM 23.1.4 + libc++/libomp, Enzyme cdd0d1c2, CMake, OpenBLAS/LAPACK, HDF5, Python, no qchem binaries (each box builds `-march=native`
+and keeps its own baselines).  The cloud `runq.sh` pins it by digest and the cloud queues run on it.  2026-12-03 added simple-dftd3
+v1.7.0 + libgfortran5 (LGPL-3.0-or-later; pushed as sha256:9606a83b…, the runq re-pin with the D3 row).  NOT in it, by choice: the oracle codes
+(CP2K / QE / ABINIT were "optionally"; none has been needed on a rented box yet: a row of its own if one is).  The GUI's ssh back end is GUI
+work, not this row.
+
+## D-CONTRACTED-SHELL ✅ (2026-12-03, lane G)
+
+The row as it stood:
+
+| **D-CONTRACTED-SHELL** (found 2026-10-25) | No Gaussian family can build a CONTRACTED shell from code: `PG_Cart::Orbital_IBS` takes a basis-file `Reader` (contracted) or `(exponents, L)` (PRIMITIVE shells only).  So a client holding a radial as (exponents, coefficients, l, centre) -- a pseudo-atomic +U projector -- cannot ask the molecular engine for its integrals except over every primitive (a 16-exponent d radial: 96 Cartesian functions, ~10^7 ERIs), which is why increment 4 wrote its own one-centre path instead of reusing the engine as HubbardProjectorPlan D6 asked | a programmatic contracted-shell constructor (from an `AoShell`-like record: centre, l, exponents, coefficients), or a `Reader` that serves in-memory shells; then the one-centre `BareCoulomb` can be gated (or replaced) by the engine over the CONTRACTED shell -- 6 functions, not 96 · `src/BasisSet/Gaussian/PG_Cart/BasisSet.C` |
+
+Done (branch lane-g-contracted):
+- **`PG_Cart::ContractedShell{centre, l, exponents, coefficients}`** (`src/BasisSet/Gaussian/PG_Cart/BasisSet.C`), with an
+  `IrrepBasisSet` / `Orbital_IBS` constructor over a list of them: one Block per shell with its (l+1)(l+2)/2 Cartesian components, through
+  the same `GaussianRF` + `MakePolarizations` + `PGData::Init` path a basis file's shell takes.  A constructor on the concrete family, so no
+  hub face changed (controller 2026-12-03).
+- **Coefficients are on the RAW primitives** r^l e^(-alpha r^2), the convention of the `Math::Gaussian{c,0,alpha}` radial a +U projector
+  holds; the constructor divides out the x^l primitive norm `GaussianRF`'s contracted constructor folds in (derivation at the body).
+  A bad shell (negative l, no exponents, a coefficient count that is not the exponent count, a non-positive exponent) throws
+  `std::invalid_argument`.
+- **The gate**: `BareCoulomb.TheAtomCentredSetMatchesTheEngineOverTheContractedShellItself` builds the engine over one 3-primitive,
+  sign-mixed contracted d shell (6 functions, 5 in the spherical view) and matches `GaussianAtomCentredSet::BareCoulomb` to 1e-12, with no
+  per-primitive shells and no hand transform; `AContractedShellWithMismatchedCoefficientsIsRefused` gates the refusals.
+- **Not replaced**: the set keeps its closed-form one-centre path (cheap, and the Hubbard route's caller); the engine is now its oracle.
+  Re-routing Hubbard.C onto the engine would be a policy/cost choice, not this row.
+
+## D-VEC3-PERCENT ✅ (2026-12-03, lane G)
+
+The row as it stood:
+
+| D-VEC3-PERCENT (lane H 2026-11-23) | `src/Math/vector3d.C` documents `a % b` as "the vector cross product" (line 20), but `operator%` is ELEMENT-WISE modulo (`a.x%b.x`, line 122), and `Cross(a,b)` is the cross product.  A reader who trusts the doc gets a compile error on doubles (it bit M_Calculation.WaterLDA_eqRotated) or a silent wrong result on integers | Fix the doc line, or delete `operator%` if nothing uses the modulo form (grep the callers first) · `src/Math/vector3d.C` |
+
+Done: `Vector3D`'s `operator%` (element-wise modulo) is DELETED, the row's second option: nothing called it, as a build of allTests,
+rundeck and qchem_py without it shows (a caller would now be a compile error, not a silent wrong result).  The class doc's `%` line
+now names `Cross(a, b)` and says why there is no `%`.
+
+## D3-CLOUD-SKIP ✅ (2026-12-03, lane G)
+
+The row as it stood:
+
+| **The D3 tests FAIL, not skip, where simple-dftd3 is absent; the cloud toolchain image lacks it** (controller 2026-12-03) | Day-10 cloud box (queue 20261203-030737, both jobs): 6 `Dispersion.*` cases in UTHamiltonian fail with "not built: the D3 dispersion correction needs simple-dftd3 ... please run scripts/deps-install" (`Dispersion.C:125`), since configure there says `simple-dftd3: OFF -- not in the shared prefix /opt/qchem-deps`.  Two halves: (1) a test of an OPTIONAL dependency should `GTEST_SKIP` with that reason when the build lacks it, and keep the refusal-by-name case (TheDeckKey...) asserting the refusal; (2) add simple-dftd3 to the ghcr toolchain image so the cloud box tests D3 at all.  Every cloud short tier reads rc=8 until then.  REMAINDER: (1) DONE lane G 36cbdfe67 2026-12-03 (5 gates GTEST_SKIP with the refusal text, the refusal-by-name cases still assert); (2) the image is built (simple-dftd3 v1.7.0, smoke E(CoO2) = -0.0147405295 Ha) and awaits the user's yes to push to the public ghcr.io, then the runq QDIGEST re-pin. | lane G |
+
+Done:
+- **(1) 36cbdfe67** (lane-g-d3skip, landed 2026-12-03): the five D3 gates in `src/Hamiltonian/tests/Dispersion.C` and
+  `src/Calculation/tests/Dispersion.C` `GTEST_SKIP` with the refusal text when the build has no simple-dftd3; the refusal-by-name case
+  (`TheDeckKeyRoundTripsAndWhatCannotRunIsRefusedByName`) still asserts, reading the "scripts/deps-install" refusal when the library is
+  absent.  Proven both ways: D3 on 7/7 pass; a no-D3 tree 2 pass + 5 skip.
+- **(2) the toolchain image** gains simple-dftd3 v1.7.0 (pin 84cb7cdd, with mctc-lib and toml-f) built by gfortran 15.2.0, plus the
+  libgfortran5 runtime; licence label and `LICENSES.txt` add LGPL-3.0-or-later (s-dftd3), Apache-2.0 (mctc-lib), Apache-2.0 OR MIT (toml-f).
+  `stage.sh` reads the pins from main's `cmake/Dependencies.cmake` (its old regex skipped hyphenated names) and `push-ghcr.sh` gates on the
+  in-image configure line `simple-dftd3: v… smoke PBE D3(BJ)` (E(CoO2) = -0.0147405295 Ha).  In the image the D3 set runs 8/8 with
+  Dftd3Smoke.  Pushed with the user's yes (2026-12-03) as `sha256:9606a83b5fc5f6f95d5973701e23f6d57c1b3a46be95eb6b216a80324f3cef63`
+  (anonymous pull checked); the runq QDIGEST re-pinned 2026-12-03 by the controller (backup `runq.sh.bak-20261203-qdigest`), after the
+  day-11 box finished.  The next cloud box is the first on it: its D3 tests should RUN, not skip.
+
+
+## V-SYMOPS-ON-BASIS ✅ (2026-12-03, lane B, branch lane-b-symops)
+
+**The defect:** the T3 route-(b) stream fold was RUN STATE ARMED ONTO THE SHARED MOLECULAR BASIS.  The lattice factory `const_cast` the
+shared basis and cross-cast it to `StreamFoldable` to call `SetStreamSymmetryOps`; the MnD evaluator stored the fold as
+`mutable std::unique_ptr<StreamFold>` and every later collocation read it implicitly; `StreamFoldOrder()` fed the GPW `IDFragment`.  Face 3
+(symmetry exchange) was checked first: the ops are not the basis's symmetry, they are one block's imposition.  The hidden state had
+already caused one wrong-cache bug (an A/B gate's second arm replayed the first arm's closures until the fold order entered the key).
+
+**The fix** (the screener pattern):
+- `StreamFold` (the (pair, offset) orbit record) moved onto the `LatticeSum1E` face; `StreamFoldable::MakeStreamFold(ops, cell, k)` is a
+  PURE const builder returning `shared_ptr<const StreamFold>`.  `SetStreamSymmetryOps` / `StreamFoldOrder` are gone.  The declaration
+  says why the client holds the fold (it is the block's, not the shared basis's; building is the cost; the holder's identity keys it).
+- `CollocateDensity` / `CollocateDensityFolded` / `IntegratePotential` take `const StreamFold* fold` (null = free; static sweeps ignore it).
+- The factory builds the fold for an imposed Γ-only run (the same `[stream fold]` line, the same place) and hands it to the Γ block;
+  `GPW_Evaluator` holds it, captures it in its closures, passes it per call, keys `IDFragment` on it.  No `const_cast`.
+- Kept: the `[fold]` announce as a once-per-basis diagnostic flag (console order unchanged).
+- Gates: `StreamFoldGate` passes the fold explicitly and asserts the build is PURE (a free collocation after it is bit-identical to the
+  one before); short 2072/2072, 0 movers of 2048; RelChecked 0 warnings; the four `StreamFoldReducedMatchesFull` gates and both
+  folded-vs-unfolded SCF twins pass.  Panel/periodic: the controller's cloud box against main 3ee7051ae.
+
+The original row (verbatim):
+
+| [G3] **V-SYMOPS-ON-BASIS** (lane B 2026-11-24, RunPolicy review; not fixed) | `SetStreamSymmetryOps` sits on the molecular basis: run state set onto a basis, outside its three faces (values at r, integral tables, symmetry exchange; user 2026-11-23) | Find whose choice the ops are (the setup / the mesh maker) and hand them to that object at construction; check against face 3 first, it may be legitimate symmetry exchange · lane B note laneB-READY-runpolicy.md |
+
+## D-USAGE-LABELS ✅ (2026-12-03, lane B, branch lane-b-labels; the heat-map spec's item 3)
+
+**The ruling** (user, 2026-12-03, verbatim): "Heat-map labels: Yes a) ... heat map is probably pointless for PW or delta."  Option A of
+`lane-b-usage-labels-DESIGN.md`: an OPT-IN capability face beside the hubs, hubs untouched.
+
+**Built:**
+- `qchem.BasisSet.FunctionLabels`: `FunctionLabel` {centres (Cartesian; one for an AO or a Bloch sum, the orbit for a SALC), l (-1 mixed),
+  component ("x", "xy", a spherical shell's "Y<i>"), exponents, radial (a B-spline's "B-spline i/N")} and `FunctionLabels_IBS::MakeFunctionLabels`
+  (EMPTY = this block cannot name its functions after all).  `LabelsFromAoShells` + the `AoShellLabels` mixin (the `AoShellRepresentation`
+  pattern): every block that already answers `GetAoShells` names its functions from its shells.
+- Implementers: the molecular Gaussian blocks (`EOrbital_1E_IBS`: PG_Cart, PG_Spherical, libcint-Cartesian), the GPW Bloch blocks, the
+  radial HF and 1E blocks (Slater / Gaussian: the exponent; B-spline: the spline index), the SALC decorator (from the raw block's labels:
+  the orbit's centres; l / component / exponents when every touched AO agrees).  libcint-SPHERICAL returns EMPTY, for the reason its
+  `GetAoShells` throws (its component order is not ours).  Plane-wave and δ-fit blocks do not implement it (the ruling).
+- `tSCFWaveFunction::MakeBasisLabels` (one per SPATIAL block, a crystal's "Σk" once), forwarded by `tSCFIterator::MakeBasisLabels`;
+  `tCalculation::ReportBasisUsage(labels)` files `basis.functions` {spatial label: rows {index, sites, elements, l, component?, exponents?,
+  radial?} | "none"}, mapping each centre onto the run's own sites.
+- Lane G's defect folded in: `basis.usage` labels carried the console's padding blank ("No Symmetry ").  `Irrep::Label()` is the REPORT
+  form (never padded; the spin arrow only with a spin); `Irrep::Write` keeps the blank for the console's column alignment (golden traces).
+- Gates: `RadialFactory.EveryRadialBlockNamesItsFunctions`; facade tests on H2O (free and SALC-blocked: an H SALC's label is the orbit
+  of both H), Ne (radial), Si k222 (the Σk block); each usage block's spatial label has its functions entry, one row per function, every
+  centre on a site.  The first combined sweep caught the libcint-spherical throw (`DZVP_H2O.LibCint_Sph_HF_eqMnD`); fixed as above.
+
+The original row (verbatim):
+
+| [G5] **D-USAGE-LABELS** (lane B 2026-12-02, the remainder of D-EMITAT-LOOP: the heat-map spec's item 3) | The GUI's heat map needs a LABEL table filed once per run beside `basis.usage` (per irrep, in array order: site or orbit, element, l, shell/exponent; a Bloch sum by its atomic function, a SALC by its orbit).  No basis family can name its function i today, so every family needs a new query, and its natural home (`IrrepBasisSet`) is the base of two tier-1 hubs: a DESIGN DISCUSSION first.  Options (A) an opt-in `FunctionLabels_IBS` face reached by an abstract cross-cast, index-only rows where a family has none (lane B's pick); (B) a pure virtual on `IrrepBasisSet` (8 families in one landing); (C) per-family report rows gain a function-index range | rule (A)/(B)/(C), then build it where the basis section files itself (`basis.functions`, keyed by the spatial irrep; a crystal's one list keyed `Σk`) · `src/BasisSet/IrrepBasisSet.C`, `src/Calculation/BasisUsageHistory.C` |
