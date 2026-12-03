@@ -1232,3 +1232,14 @@ error.  Short 2082/2082, 0 movers.
 The row (verbatim):
 
 | [G3] **V-JSON-AT-THE-EDGE: the remainder** (✅ the four library factories, lane B 2026-12-03 → H3 §"V-JSON-AT-THE-EDGE") | `qchem.PeriodicTable`'s INTERFACE still imports `qchem.Json`: its record constructors `OrbitalRecordSaito(nlohmann::json&)` / `ElementRecordSaito(nlohmann::json&)` are declared there, so every importer of the periodic table pays the json BMI.  A data-file reader may know its format (the row's own exemption), but its parse belongs in `Imp/` | move the two json constructors behind the interface (parse in the Imp, construct the records from typed fields), so the interface stops importing `qchem.Json` · `src/Common/PeriodicTable.C` |
+
+## D-ZEROSPIN-DUP ✅ (2026-12-03, lane G)
+
+The row as it stood:
+
+| [G4] **D-ZEROSPIN-DUP** (lane S, 2026-11-18) | `src/Calculation/Imp/StateView.C:30` keeps its own `ZeroSpin` field; V-FACADE-PARITY P2 exported `qchem::ZeroField` (`qchem.Calculation`) for exactly this | replace it with `ZeroField` the next time `StateView.C` is touched |
+
+Done: `src/Calculation/Imp/StateView.C` no longer defines its own `ZeroSpin`; an unpolarized saved state's m(r) is a
+`qchem::ZeroField` (exported by qchem.Calculation, which qchem.StateView already imports, so no new dependency).  Same field, one
+definition.
+
