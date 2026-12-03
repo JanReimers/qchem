@@ -2,6 +2,7 @@
  "_doc": [
   "CONVERGENCE PANEL (doc/SCFRobustnessPlan.md §4), regime 2' (degenerate frontier at kT = 0).  The Mn-O dimer in a 16-bohr box (MnO_box16), VA spherical, multiplicity 6, standalone GDM at kT = 0 from the IonicSAD seed (= ~/Code/qchem6-runs/MnO_box16/mno_box16_va.json --set solid.accelerator=GDM --set scf.smearingkT=0, records r007/r008).",
   "RED case: GDM crawls (OpenWork §3 'GDM crawls').  Cap = target budget 15.  Target STATE = B (controller ruling 2026-11-13): -30.34914696, Becke Mn +4.948 / O +0.052, = CP2K OT's state (CP2K at a matched 1152 Ry grid -30.348521, Hirshfeld Mn 4.966; the 144 Ry -30.34790 is grid-limited).  State A (-30.342192, Mn +5.35) is a slope, not a minimum: the line-minimum GDM reaches it at iteration 16 and, at the default PCFloor 0.1, crawls there.",
+  "The XC mesh is STATED (lane B, 2026-12-03): the calibrated Becke (40, 29) the band and state B's target were measured on.  Unstated, selector A runs an energy run on the uniform route first; this capped run skips its pilot, so it stayed on a 2.1M-point uniform mesh and its cap state moved (Boxes.C, the re-judge).",
   "degenerateLevelFill OrbitalByOrbital is STATED (D-DEGEN-FILL, 2026-11-08): the subject is GDM on the integer-occupation manifold, as CP2K OT's; the solid default shares the half-filled degenerate pi pair, a D' GDM declines to rotate."
  ],
  "structure": "MnO_box16",
@@ -13,6 +14,7 @@
  "orthoTol": 0.0001,
  "imposeSymmetry": false,
  "accelerator": "GDM",
+ "xc": { "mesh": { "cellKind": "Becke", "nRadial": 40, "angularDegree": 29 } },
  "basis": {
   "data": "VALENCE_LOWQ_VA",
   "angular": "spherical"

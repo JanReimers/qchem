@@ -4534,3 +4534,56 @@ Original rows:
 The merged row (2026-12-02):
 
 | [G7] **GDM's energy line search decides on noise below [F,D] ~ sqrt(2 g Delta sigmaE), so a stage near its gate loiters and exits by chance** (MERGED 2026-12-02, controller: the rows "a pilot's warm re-convergence loiters on an [F,D] floor" (lane G 2026-12-01) and "GDM's line search runs below the energy's noise floor" (controller 2026-11-10, lane S) are one defect) | MEASURED (lane B 2026-12-02, side-session note `lane-b-3d-MEASURED.md`): the line-search energy carries sigmaE ~1e-13 Ha of evaluation noise (NaF Gamma, 77 eps|E|), and no step can lower E by more than G^2/(2 g Delta), so below G ~ 2e-7..6e-7 `E(t) < E0` is noise: GDM accepted full steps that GREW [F,D] x1.47 along a stiff mode, backtracked on noise and stalled; NaF's eps 5e-6 warm re-convergence took 81 iterations (21 stalls), lane A's coarse MHL nR 40 179 of 200, Si's 1e-8 geometry run 20/24/30/52 across bit-only builds.  Not the fallback's D-mixer relax (a 0.25 cap gave a bit-identical trace).  BUILDING on `lane-b-3d` (controller ruling (c)+(a)): at or below the floor the line search accepts a trial on the DECREASE of [F,D] (side-effect-free `GradientNormAt`), E held within sigmaE; the rigorous bound `GDMEnergyFloorFD` and the calibration `SCFParams::GDMEnergyNoise` meet in `DirectMinStep` only; policy GDMEnergyFloor files the switch | gates: the 81-iteration SCF, serial reproducibility, no cold-stage regression; short + long + panel|periodic; (b) (a DIIS exit from a stall) only if measured necessary · `lane-b-3d-MEASURED.md`.  **REMARK (controller 2026-12-02, not in lane-b-3d): a line-search step length that REMEMBERS the last accepted t.**  Below the floor the search restarts at t = 1 each iteration; on a stiff mode it backtracks to 0.5 every time and [F,D] contracts only x0.69 per iteration: `Deck.TheGradientActionReportsTheConvergedRunsGradientOverTheDetectedGroup` (restored Si GDM stage) went 15 -> 18 iterations, 7 of them on the [F,D] acceptance, Etot identical (re-judged, accepted).  Next action: start each trial at the last accepted t (or at the secant root of [F,D](t) from the two trials) and measure it on that stage and on NaF's warm stage |
+
+## ✅ knownRed stale bands: both box cases re-judged, their XC mesh STATED (lane B, 2026-12-03, branch lane-b-knownred; OpenWork G7)
+
+**The finding** (lane-b-3d long tier, 2026-12-02): `GPW_Na2Box.Γ_Pol_Null_Linear_SpinSeed_Converges_Panel` read E - E_twin 1.472e-4 against
+its band 3.0e-6 ± 1.5e-6, and `GPW_MnOBox.Γ_M6_GDM_Converges_Panel_Long` read drho/N 6.63e-4 against 1.97e-3 ± 1e-3.
+
+**A correction first.** The row said 9c803ee89 still read MnOBox's older value.  That number came from qchem6's ITMain, built 2026-12-01
+07:28 and never rebuilt after that tree moved to 9c803ee89: a stale binary.  The ranges below come from banked logs and fresh builds
+(a detached worktree, `qchem-lane-b-bisect`, one build per point).
+
+**The bisect** (both cases at every point; serial):
+
+| point | Na2 E - E_twin | MnOBox E / drho/N / Mn |
+|---|---|---|
+| 3930cbcad (before the 2026-11-29 four-landing merge) | 3.03453e-6 | -30.34160938 / 1.67e-3 / 5.34668 |
+| 1525b1de3 (+ lane S gga6) | 3.03453e-6 | same |
+| 0e1a32c6a (+ lane A fixedD) | 3.03453e-6 | same |
+| f15320c8c = 0a12c03df + doc (+ lane B selector A + star tables) | 1.47203e-4 | moved (bad at 7ea3d619c, main-92a29b59: -30.3422209 / 4.46e-3) |
+| 44e123b8b .. HEAD (+ lane A's tie-stable pivot 23b57452f in 417bc8b53) | 1.47203e-4 | -30.34188101 / 6.63e-4 / 5.34598 |
+
+- The pivot: with `PivotedCholeskyTieStable` temporarily calling LAPACK pstrf again, HEAD reads MnOBox -30.3422209 / 4.46e-3 / 5.34565,
+  bit for bit the pre-pivot value.  The deck states `ortho CholeskyPivoted`, so the pivot's roundoff reaches the crawl.
+- NNLS (69ca0bd25), the snap (ed77b0353) and rastermiss (55b3dde8a) are cleared.  Thread count is ruled out: both cases are bit-identical
+  at 1 and 4 threads.
+
+**The mechanism: a route change, not a stale band.**
+- Selector A runs an energy run whose pilot measures the XC mesh on the uniform route first.  Both cases left the Becke (40, 29) mesh they
+  were measured on (Na2: Becke 60308 points -> uniform 3375; MnOBox: Becke -> a 2.1M-point uniform mesh).
+- Na2 compares a CAPPED run with a CONVERGED twin.  The twin's raster pilot raised its XC raster (3375 -> 13824 points, its energy
+  -0.3298380 -> -0.3299821); the capped run SKIPS its pilot (no converged D to audit).  So E - E_twin became a cross-grid difference.  On
+  the twin's own first grid the offset was 3.1e-6: the known failure, unchanged.  The stated gate had gone cross-grid too.
+- MnOBox is a crawl stopped at its cap: its cap state is trajectory-sensitive.  The route change moved it once; the pivot's roundoff then
+  moved drho/N 7x on the uniform mesh.
+
+**The re-judge** (pin 10: never a refresh): each case now STATES the mesh its band was measured on, the calibrated Becke (40, 2.0, 29),
+audited and never raised.  Na2: `o.xcMesh=qcMesh::BeckeXCParams()` in both runs.  MnOBox: the deck `MnO_box16_GDM.json` states
+`xc.mesh {cellKind Becke, nRadial 40, angularDegree 29}` (state B's target -30.34914696 and its CP2K route were measured there).  Results at
+1 and 4 threads, identical:
+- Na2: E - E_twin 3.03453e-6, drho/N 2.44425e-3: bit-identical to 3930cbcad, inside the unchanged band.
+- MnOBox: -30.3416041, Mn 5.34725, drho/N 2.04e-3, [F,D] 3.15e-3: the banked failure (-30.341605123, 5.3473, 1.97e-3, 3.44e-3) to the pivot's
+  roundoff, inside the unchanged bands.
+
+**The tier escape.**
+- Why no faster tier saw it: both cases are `long;nightly;knownRed` only, and the nightly ended BUILD FAILED 2026-11-30..12-02.  Selector A's
+  route moves were judged on every short and panel case its landing ran; these two were in none of them.
+- What captures it now: the cases state their mesh, so no routing policy can move them again, and the Na2 gate is a same-grid gate again.
+- A lesson for any test that compares two runs: when one arm can stop at its cap, it skips the raster pilot, and an unstated grid then
+  differs between the arms.  Such a test states its grid.
+- Whether a cheap knownRed case should also ride a landing tier is a user ruling: OpenWork G7, the remainder row.
+
+**The original row** (verbatim):
+
+| [G7] **Two nightly knownRed cases fail their OWN known-failure asserts: their bands went stale on main, unseen while the nightly was down** (lane B 2026-12-02, found by the lane-b-3d long tier; controller: file it, after 3D) | `GPW_Na2Box.Γ_Pol_Null_Linear_SpinSeed_Converges_Panel` (E - E_twin 1.472e-4 vs its band 3.0e-6 ± 1.5e-6, `Boxes.C`) and `GPW_MnOBox.Γ_M6_GDM_Converges_Panel_Long` (drho/N 6.63e-4 vs its band 1.97e-3 ± 1e-3; E -30.34188101, Mn 5.346).  Na2 fails identically on main 9c803ee89; MnOBox reads -30.3422209 / drho/N 4.46e-3 there and -30.34188101 / 6.63e-4 on a59f02544 (6ec650e07 + one print), byte-identical with and without lane-b-3d -- so a landing in 9c803ee89..6ec650e07 moved MnOBox, and Na2's band was stale before 9c803ee89.  A TIER ESCAPE: the cases are `long;nightly;knownRed` only, and every nightly from 2026-11-30 to 12-02 ended BUILD FAILED (the pre-libc++ RelChecked tree), so nothing ran them | bisect 9c803ee89..6ec650e07 for MnOBox (and Na2's earlier move); re-judge each band against its known failure (pin 10: the cap, the offset, the moment -- never a refresh); say which short gate would have seen it, and whether a knownRed case belongs in a tier that runs on landings · lane-b-3d long log `~/Code/qchem6-runs/anchors/lane-b-3d_long.log` |
