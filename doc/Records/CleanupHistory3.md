@@ -1021,3 +1021,24 @@ v1.7.0 + libgfortran5 (LGPL-3.0-or-later; pushed as sha256:9606a83b…, the runq
 (CP2K / QE / ABINIT were "optionally"; none has been needed on a rented box yet: a row of its own if one is).  The GUI's ssh back end is GUI
 work, not this row.
 
+## D-CONTRACTED-SHELL ✅ (2026-12-03, lane G)
+
+The row as it stood:
+
+| **D-CONTRACTED-SHELL** (found 2026-10-25) | No Gaussian family can build a CONTRACTED shell from code: `PG_Cart::Orbital_IBS` takes a basis-file `Reader` (contracted) or `(exponents, L)` (PRIMITIVE shells only).  So a client holding a radial as (exponents, coefficients, l, centre) -- a pseudo-atomic +U projector -- cannot ask the molecular engine for its integrals except over every primitive (a 16-exponent d radial: 96 Cartesian functions, ~10^7 ERIs), which is why increment 4 wrote its own one-centre path instead of reusing the engine as HubbardProjectorPlan D6 asked | a programmatic contracted-shell constructor (from an `AoShell`-like record: centre, l, exponents, coefficients), or a `Reader` that serves in-memory shells; then the one-centre `BareCoulomb` can be gated (or replaced) by the engine over the CONTRACTED shell -- 6 functions, not 96 · `src/BasisSet/Gaussian/PG_Cart/BasisSet.C` |
+
+Done (branch lane-g-contracted):
+- **`PG_Cart::ContractedShell{centre, l, exponents, coefficients}`** (`src/BasisSet/Gaussian/PG_Cart/BasisSet.C`), with an
+  `IrrepBasisSet` / `Orbital_IBS` constructor over a list of them: one Block per shell with its (l+1)(l+2)/2 Cartesian components, through
+  the same `GaussianRF` + `MakePolarizations` + `PGData::Init` path a basis file's shell takes.  A constructor on the concrete family, so no
+  hub face changed (controller 2026-12-03).
+- **Coefficients are on the RAW primitives** r^l e^(-alpha r^2), the convention of the `Math::Gaussian{c,0,alpha}` radial a +U projector
+  holds; the constructor divides out the x^l primitive norm `GaussianRF`'s contracted constructor folds in (derivation at the body).
+  A bad shell (negative l, no exponents, a coefficient count that is not the exponent count, a non-positive exponent) throws
+  `std::invalid_argument`.
+- **The gate**: `BareCoulomb.TheAtomCentredSetMatchesTheEngineOverTheContractedShellItself` builds the engine over one 3-primitive,
+  sign-mixed contracted d shell (6 functions, 5 in the spherical view) and matches `GaussianAtomCentredSet::BareCoulomb` to 1e-12, with no
+  per-primitive shells and no hand transform; `AContractedShellWithMismatchedCoefficientsIsRefused` gates the refusals.
+- **Not replaced**: the set keeps its closed-form one-centre path (cheap, and the Hubbard route's caller); the engine is now its oracle.
+  Re-routing Hubbard.C onto the engine would be a policy/cost choice, not this row.
+

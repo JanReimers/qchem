@@ -196,6 +196,39 @@ TEST(BareCoulomb, TheAtomCentredSetMatchesTheEngineOnAContractedDShell)
     ExpectSameTensor(set.BareCoulomb({0,1,2,3,4}), eng, 1e-12);
 }
 
+TEST(BareCoulomb, TheAtomCentredSetMatchesTheEngineOverTheContractedShellItself)
+{
+    // D-CONTRACTED-SHELL: the engine built over the CONTRACTED d shell (6 Cartesian functions, 5 in the view) from the set's own
+    // record -- no per-primitive shells and no hand transform.  Three primitives, signs mixed, as a pseudo-atomic radial has.
+    const rvec_t al{0.4, 1.1, 3.7}, c{0.5, -0.3, 0.8};
+    std::vector<Math::Gaussian> radial; for (size_t i=0;i<al.size();i++) radial.push_back(Math::Gaussian{c[i],0,al[i]});
+    BasisSet::GaussianAtomCentredSet set; set.Add(rvec3_t{0,0,0}, 2, radial);
+
+    auto* cart=new BasisSet::Gaussian::PG_Cart::BasisSet;
+    auto* oibs=new BasisSet::Gaussian::PG_Cart::Orbital_IBS(cart->BlockCache(), {BasisSet::Gaussian::PG_Cart::ContractedShell{rvec3_t{0,0,0}, 2, al, c}});
+    EXPECT_EQ(oibs->GetNumFunctions(), 6u) << "one contracted d shell: six Cartesian components, not 6 per primitive";
+    cart->Insert(oibs);
+    std::shared_ptr<const BasisSet::Real_BS> cbs(cart);
+    auto view=BasisSet::Gaussian::PG_Spherical::MakeSphericalLatticeView(cbs);
+    const auto& blk=FirstBlock(view);
+    std::vector<size_t> cols;
+    for (const auto& sh : dynamic_cast<const BasisSet::AoShellSource&>(blk).GetAoShells())
+        if (sh.rep->L()==2) for (size_t k=0;k<sh.nComponents();k++) cols.push_back(sh.offset+k);
+    ASSERT_EQ(cols.size(), 5u);
+    const BasisSet::ERI4Block eng=dynamic_cast<const BasisSet::BareCoulombSource&>(blk).BareCoulomb(cols);
+    ExpectSameTensor(set.BareCoulomb({0,1,2,3,4}), eng, 1e-12);
+}
+
+TEST(BareCoulomb, AContractedShellWithMismatchedCoefficientsIsRefused)
+{
+    auto* cart=new BasisSet::Gaussian::PG_Cart::BasisSet;
+    std::unique_ptr<BasisSet::Gaussian::PG_Cart::BasisSet> own(cart);
+    EXPECT_THROW(BasisSet::Gaussian::PG_Cart::Orbital_IBS(cart->BlockCache(), {BasisSet::Gaussian::PG_Cart::ContractedShell{rvec3_t{0,0,0}, 2, rvec_t{0.4, 1.1}, rvec_t{1.0}}}),
+                 std::invalid_argument);
+    EXPECT_THROW(BasisSet::Gaussian::PG_Cart::Orbital_IBS(cart->BlockCache(), {BasisSet::Gaussian::PG_Cart::ContractedShell{rvec3_t{0,0,0}, 1, rvec_t{-0.4}, rvec_t{1.0}}}),
+                 std::invalid_argument);
+}
+
 TEST(BareCoulomb, TheAtomCentredSetMatchesTheEngineAcrossPAndDOnOneCentre)
 {
     // Mixed l on one centre: the odd-k multipoles and the p-d Gaunt factors.  Set manifolds: p (0..2), d (3..7).

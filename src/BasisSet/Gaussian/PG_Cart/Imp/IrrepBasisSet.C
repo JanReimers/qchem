@@ -12,6 +12,7 @@ import qchem.BasisSet.Gaussian.PG_Cart.Symmetry;   // ExtractAoShells(const PGDa
 import qchem.stl_io;
 import qchem.Streamable;
 import qchem.Blaze;
+import qchem.Constants;   // Pi: the contracted shell's primitive norms
 import qchem.LatticePoints;   // LatticePointsInSphere (V-STRUCTURE-ISP F2: images off the cell)
 import qchem.Reporting;       // report::Timed (the point-set pullback's bucket)
 import qchem.Parallel;        // InnerThreads (QCHEM_OPENMP_THREADS): the molecular point-set pullback is per-point-chunk parallel
@@ -102,6 +103,35 @@ IrrepBasisSet::IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, const rve
             }
             
         }
+    }
+    std::vector<const Block*> bls;
+    for (auto& bl:itsBlocks) bls.push_back(bl.get());
+    PGData::Init(bls, this->Cache().Primitives());   // the parent's primitive store (S5)
+}
+// Contracted shells from code (D-CONTRACTED-SHELL).  GaussianRF's contracted constructor takes a basis file's coefficients, on
+// primitives normalised as x^l e^{-alpha r^2}, and folds that norm back in; so a RAW coefficient c_i enters as c_i / N_i with
+//   N_i^{-2} = \int x^{2l} e^{-2 alpha r^2} d^3r = (pi/(2 alpha))^{3/2} (2l-1)!! / (4 alpha)^l.
+IrrepBasisSet::IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, const std::vector<ContractedShell>& shells)
+    : IrrepBasisSetImp<double>(sym_t(new UnitQN), cache)
+{
+    for (const ContractedShell& sh : shells)
+    {
+        if (sh.l<0 || sh.exponents.size()==0 || sh.coefficients.size()!=sh.exponents.size())
+            throw std::invalid_argument("PG_Cart::IrrepBasisSet: a contracted shell needs l >= 0 and one coefficient per exponent (l="
+                                        +std::to_string(sh.l)+", "+std::to_string(sh.exponents.size())+" exponents, "
+                                        +std::to_string(sh.coefficients.size())+" coefficients)");
+        double dfact=1.0; for (int k=2*sh.l-1;k>1;k-=2) dfact*=k;   // (2l-1)!!
+        rvec_t c(sh.exponents.size());
+        for (size_t i=0;i<c.size();i++)
+        {
+            const double a=sh.exponents[i];
+            if (!(a>0.0)) throw std::invalid_argument("PG_Cart::IrrepBasisSet: a contracted shell's exponent "+std::to_string(a)+" is not positive");
+            const double inv2=std::pow(Pi/(2.0*a),1.5)*dfact/std::pow(4.0*a,sh.l);   // N_i^{-2}
+            c[i]=sh.coefficients[i]*std::sqrt(inv2);
+        }
+        Block* bfb=new Block(new GaussianRF(c, sh.exponents, sh.centre, sh.l));
+        for (auto& p:MakePolarizations(sh.l)) bfb->Add(p);
+        itsBlocks.push_back(std::unique_ptr<Block>(bfb));
     }
     std::vector<const Block*> bls;
     for (auto& bl:itsBlocks) bls.push_back(bl.get());
@@ -252,6 +282,9 @@ Orbital_IBS::Orbital_IBS(const std::shared_ptr<BasisCache>& cache, const rvec_t&
 {};
 Orbital_IBS::Orbital_IBS(const std::shared_ptr<BasisCache>& cache, const rvec_t& exponents, size_t L)
     : IrrepBasisSet(cache,exponents,L)
+{};
+Orbital_IBS::Orbital_IBS(const std::shared_ptr<BasisCache>& cache, const std::vector<ContractedShell>& shells)
+    : IrrepBasisSet(cache,shells)
 {};
     
 rFIT_CD_ABS* Orbital_IBS::CreateCDFitBasisSet(const Structure* cl) const
