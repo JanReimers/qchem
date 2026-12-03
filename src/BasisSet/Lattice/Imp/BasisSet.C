@@ -173,6 +173,8 @@ GPW_BasisSet::GPW_BasisSet(const ::qchem::Lattice_3D& lat, std::shared_ptr<const
             }
         }
     }
+    // THE COLLOCATION SCREENER, one per point and shared by every k-block: the setup's (its RunPolicy's choice), or the qchem default.
+    const std::shared_ptr<const Gaussian::LatticeScreener> screener = p.screener ? p.screener : Gaussian::MakeLatticeScreener(true, p.tol.densityEps);
     for (const auto& kb : blocks)                                // the k-fold uses the linear reciprocal ops (+TR)
     {
         // Build the Bloch irrep WITH its BZ weight (star weight under IBZ) and the primary sym_t ctor -- the
@@ -185,10 +187,11 @@ GPW_BasisSet::GPW_BasisSet(const ::qchem::Lattice_3D& lat, std::shared_ptr<const
         auto build=[&]<class U>()
         {
             auto* b=new Gaussian::tGPW_IBS<U>(BlockCache(), lat.GetUnitCell(), meshMaker, irrep,
-                                    mol, ladder, p.images,  // mol and the ladder shared across k-blocks
+                                    mol, ladder,          // mol and the ladder shared across k-blocks
+                                    screener,             // the run's collocation screener, shared across k-blocks too
+                                    p.images,
                                     ops.densityGroup,     // the imposed density group (null = {E}): the T1 {G}-star fold asks it
-                                    p.tol,                // the typed GPW tolerances (D-ENV step 5)
-                                    p.dAwareScreen);      // the run's screener choice (policy.dAwareScreen)
+                                    p.tol);               // the typed GPW tolerances (D-ENV step 5)
             Insert(b);
         };
         if (p.hamPreservesReal && irrep->IsReal()) build.template operator()<double>();

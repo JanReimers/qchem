@@ -2831,7 +2831,7 @@ TEST(GPW, RasterAliasCalibration)
             // The point's ladder, sized for the local PP as the facade sizes it: its grids (and audit rows) are the ladder's.
             const auto ladder=BasisSet::Gaussian::MakeRasterLadder(cell, *mol, {.densityEcut=c>0 ? c*pp : -1.0, .tol=tolR},
                                                                    BasisSet::Gaussian::LocalPPSharpness(cell, gth.local));
-            GPW_IBS gpw(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), Symmetry::BlochFactory(ivec3_t(1,1,1), ivec3_t(0,0,0)), mol, ladder, BasisSet::Gaussian::CellImages::Periodic,
+            GPW_IBS gpw(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), Symmetry::BlochFactory(ivec3_t(1,1,1), ivec3_t(0,0,0)), mol, ladder, BasisSet::Gaussian::MakeLatticeScreener(true, tolR.densityEps), BasisSet::Gaussian::CellImages::Periodic,
                         {}, tolR);
             const GPW_Evaluator& ev=gpw;
             {
@@ -3143,7 +3143,7 @@ TEST(GPW, RasterDemandIsDelivered)
         GPWTolerances t; t.rasterX=x; t.vlocRasterX=x+3.0; t.xcRasterX=x+1.0;
         const auto ladder=BasisSet::Gaussian::MakeRasterLadder(cell, *mol, {.densityEcut=-1.0, .tol=t},
                                                                BasisSet::Gaussian::LocalPPSharpness(cell, gth.local));
-        GPW_IBS gpw(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), Symmetry::BlochFactory(ivec3_t(1,1,1), ivec3_t(0,0,0)), mol, ladder, BasisSet::Gaussian::CellImages::Periodic, {}, t);
+        GPW_IBS gpw(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), Symmetry::BlochFactory(ivec3_t(1,1,1), ivec3_t(0,0,0)), mol, ladder, BasisSet::Gaussian::MakeLatticeScreener(true, t.densityEps), BasisSet::Gaussian::CellImages::Periodic, {}, t);
         const GPW_Evaluator& ev=gpw;
         (void)ev.MakeLocalPPLong(&cell, gth.local);   // the term runs on the ladder it was sized for (a mismatch throws)
         const auto got=ladder->DeliveredRasterExponents();
@@ -3178,4 +3178,23 @@ TEST(GPWTolerancesKey, AFieldAnUlpApartKeysApart)
     GPWTolerances c=a; c.mgridEcuts={10.0, std::nextafter(20.0, 0.0)};
     GPWTolerances d=a; d.mgridEcuts={10.0, 20.0};
     EXPECT_NE(c.KeyFragment(), d.KeyFragment()) << "mgridEcuts an ulp apart";
+}
+
+// OOD-SOLID V-SCREENER-ON-BASIS: the collocation screener is INJECTED (the setup builds it from its RunPolicy), so a block refuses
+// none and one off its own floor (the box task list is enumerated at densityEps; a screener elsewhere wants boxes it never built).
+TEST(GPW, AnInjectedScreenerMustBeGivenAndSitAtTheBlocksFloor)
+{
+    UnitCell cell(10.0);
+    cell.AddAtom(14,{0.5,0.5,0.5});
+    std::shared_ptr<const Real_BS> mol = MakeBasis(cell);
+    const GPWTolerances t;
+    const auto ladder=BasisSet::Gaussian::MakeRasterLadder(cell, *mol, {.densityEcut=20.0, .tol=t});
+    const auto irrep=Symmetry::BlochFactory(ivec3_t(1,1,1), ivec3_t(0,0,0));
+    auto make=[&](std::shared_ptr<const BasisSet::Gaussian::LatticeScreener> s)
+    { return GPW_IBS(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), irrep, mol, ladder, std::move(s),
+                     BasisSet::Gaussian::CellImages::Periodic, {}, t); };
+    EXPECT_THROW((void)make(nullptr), std::invalid_argument)                                                   << "no screener";
+    EXPECT_THROW((void)make(BasisSet::Gaussian::MakeLatticeScreener(true, 100.0*t.densityEps)), std::invalid_argument) << "off the floor";
+    EXPECT_NO_THROW((void)make(BasisSet::Gaussian::MakeLatticeScreener(true,  t.densityEps)))                  << "the qchem default";
+    EXPECT_NO_THROW((void)make(BasisSet::Gaussian::MakeLatticeScreener(false, t.densityEps)))                  << "CP2K's geometry-only rule";
 }

@@ -952,7 +952,8 @@ std::unique_ptr<BasisSet::Lattice::ShellConditioning> SolidSetup::MakeShellCondi
     return std::make_unique<BasisSet::Lattice::ShellConditioning>(lattice, MakeMeshMaker(lattice.GetUnitCell()), bare.Make(*structure, *pp),
                                                                   BasisSet::Lattice::GPWParams{.images=opts.solid.images, .kShift=opts.solid.kShift, .rasterFields=rasterFields,
                                                                                               .tol=bare.tolerances,
-                                                                                              .dAwareScreen=policy.DAwareScreen(), .streamFold=policy.StreamFold()});
+                                                                                              .screener=BasisSet::Gaussian::MakeLatticeScreener(policy.DAwareScreen(), bare.tolerances.densityEps),
+                                                                                              .streamFold=policy.StreamFold()});
 }
 
 BasisSet::Gaussian::ShellTrim SolidSetup::MakeVetTrim(double orthoTol) const

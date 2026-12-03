@@ -13,6 +13,7 @@ export import qchem.BasisSet.PlaneWave.PlaneWave_IBS; // PlaneWave::PlaneWave_IB
 export import qchem.BasisSet.Gaussian.Lattice.GPWTolerances;   // GPWParams::tol (D-ENV step 5)
 export import qchem.BasisSet.Gaussian.Lattice.GPW_IBS;       // Gaussian::GPW_IBS + Gaussian::CellImages (the GPWFactory mode argument)
 export import qchem.BasisSet.Gaussian.Lattice.RasterLadder;  // Gaussian::GpwRasterLadder (MakeRasterLadder, V-BS-RASTER)
+export import qchem.BasisSet.Gaussian.Lattice.LatticeScreener;  // GPWParams::screener + MakeLatticeScreener (V-SCREENER-ON-BASIS)
 export import qchem.BasisSet.PlaneWave.Evaluators; // PlaneWave::RasterFields (GPWParams::rasterFields)
 export import qchem.BasisSet.Gaussian.Point.ShellTrim;   // ShellTrim (VetStageTrim's decision, pin 22)
 import qchem.BasisSet.Internal.BasisSetImp;            // BasisSetImp<dcmplx> (the PW_BasisSet base; NOT re-exported)
@@ -124,11 +125,13 @@ struct GPWParams
     //! every block -- and it must have been built from this struct's densityEcut / cutoffFactor / ladderFactor / rasterFields / tol,
     //! or the factory throws.
     std::shared_ptr<const Gaussian::GpwRasterLadder> ladder = {};
-    //! \brief The run policy's two COLLOCATION routes, handed in by the facade from its setup's \c RunPolicy (D-MUTABLE-STATICS-RUNPOLICY
-    //! group B; they were \c theRunPolicy() reads inside the factory).  \c dAwareScreen: each Bloch evaluator's \c LatticeScreener, D-aware
-    //! \f$\varepsilon/|c_{ij}|\f$ or CP2K's flat geometry-only \f$\varepsilon\f$.  \c streamFold: arm the T3.2 orbit fold of an imposed
-    //! Γ-only run.  Defaults = the qchem defaults (a bare factory call, the unit tests); both are declared CP2K deviations.
-    bool dAwareScreen = true;
+    //! \brief The run's COLLOCATION screener, built by the setup from its \c RunPolicy (\c MakeLatticeScreener: D-aware
+    //! \f$\varepsilon/|c_{ij}|\f$, or CP2K's flat geometry-only \f$\varepsilon\f$, a declared CP2K deviation) and shared by every Bloch block
+    //! (OOD-SOLID V-SCREENER-ON-BASIS, lane B 2026-12-03: the evaluator used to build it from a bool).  Unset (a bare factory call, the
+    //! unit tests): the qchem default, D-aware at \c tol.densityEps.  Set: its floor must be \c tol.densityEps, or the blocks throw.
+    std::shared_ptr<const Gaussian::LatticeScreener> screener = {};
+    //! \brief The run policy's stream fold, handed in by the facade from its setup's \c RunPolicy (D-MUTABLE-STATICS-RUNPOLICY group B):
+    //! arm the T3.2 orbit fold of an imposed Γ-only run.  Default = the qchem default; a declared CP2K deviation.
     bool streamFold   = true;
 };
 //! The struct-parameter factory (preferred surface; the positional overload above forwards here).
