@@ -997,3 +997,27 @@ threaded down through `GPWParams` and `tGPW_IBS`: a density-dependent strategy c
 The original row (verbatim):
 
 | [G3] **V-SCREENER-ON-BASIS** (lane B 2026-11-24; not fixed) | The D-aware screener choice lives on `GPW_IBS` / `GPW_Evaluator`: a density-dependent strategy on a basis/evaluator | Move the choice to the setup (a concrete screener injected at construction, the DensityMaker pattern); the basis keeps only its own integral tolerance (face 2) · laneB-READY-runpolicy.md |
+## D-PW-HARTREE-N ✅ (2026-12-03, lane G: found DONE on main)
+
+The row as it stood:
+
+| **D-PW-HARTREE-N** | `Ham_PW_DFT` builds its `Vee_Fit<dcmplx>` with `numElectrons` 0.0 ("this builder does not hold N"), so a periodic run has no Hartree charge diagnostic; since lane B 2026-11-19 (READY 1, the PP alignment's fixed N) every `Ham_PW_DFT` constructor and the solid `Hamiltonian::Factory` take the run's resolved Nelec | Pass that same N to the `Vee_Fit` (`Imp/Hamiltonians.C` BuildTerms), then read the new charge diagnostic line on a GPW and a PW run before landing (it adds a printed/report field, so a console-byte test may move) · `OpenWork_History5.md` "GPW PP and raster-XC forces" |
+
+Found done when lane G took the row (main bc81d5b92): eb9fab6b3 (2026-11-22, "D-PW-HARTREE-N: Ham_PW_DFT's Vee_Fit gets the cell's N, so a
+periodic run reports its Hartree charge error") passes `numElectrons` to the `Vee_Fit<dcmplx>` in `Ham_PW_DFT::BuildTerms`
+(`src/Hamiltonian/Internal/Imp/Hamiltonians.C`), with the comment naming the row; the row was not closed then.
+
+## Toolchain container ✅ (2026-12-03, lane G)
+
+The row as it stood:
+
+| **A toolchain container for rented boxes** (lane G; user 2026-11-27, "Yes, log it as a lane G item.") | the user is trying burst compute: Hetzner Cloud is set up (hcloud context `solid2`, prepaid; each server creation needs the user's chat yes for size + hours, and the run script deletes the server at its end and at a hard deadline).  AWS was abandoned at sign-up.  A rented box needs the whole toolchain, which takes the better part of a day to rebuild by hand | a Dockerfile, x86-64 only: the pinned LLVM/clang 23.1.4, Enzyme at its pinned commit built against it, CMake 4.2, libc++ / libomp, OpenBLAS + LAPACK, HDF5, Python, optionally CP2K / QE / ABINIT (NEVER VASP, licensed).  NO qchem binaries in it: Release is `-O3 -march=native` (CPU-specific; FMA moves last digits), so the container clones and builds on the host, and each box keeps its OWN anchor baselines (like janr1).  The same image serves Hetzner, any x86-64 host, and the GUI's second back end over ssh.  Test on this box first · after lane G's libc++ and TSan land |
+
+Delivered: `~/Code/qchem6-runs/container` (`stage.sh`, `ctx/Dockerfile`, `ctx/LICENSES.txt`, `push-ghcr.sh` with its licence, public-content and
+in-image-configure gates) builds `ghcr.io/janreimers/qchem-toolchain:llvm23.1.4-enzyme-cdd0d1c2` (public, user ruling 2026-11-28 "Yes, public"):
+clang/LLVM 23.1.4 + libc++/libomp, Enzyme cdd0d1c2, CMake, OpenBLAS/LAPACK, HDF5, Python, no qchem binaries (each box builds `-march=native`
+and keeps its own baselines).  The cloud `runq.sh` pins it by digest and the cloud queues run on it.  2026-12-03 added simple-dftd3
+v1.7.0 + libgfortran5 (LGPL-3.0-or-later; pushed as sha256:9606a83b…, the runq re-pin with the D3 row).  NOT in it, by choice: the oracle codes
+(CP2K / QE / ABINIT were "optionally"; none has been needed on a rented box yet: a row of its own if one is).  The GUI's ssh back end is GUI
+work, not this row.
+
