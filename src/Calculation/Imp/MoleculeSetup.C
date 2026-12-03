@@ -312,8 +312,8 @@ private:
 std::shared_ptr<const qcMesh::SymmetrySource> MoleculeSetup::MeshSymmetryAt(const Structure& point, bool report) const
 {
     auto none=std::make_shared<const qcMesh::NoSymmetry>();
-    const bool dft=Hamiltonian::IsDFT(*opts.model);
-    if (!dft && opts.pp->empty()) return none;   // no XC mesh: HF all-electron (its SAD seed Fock's mesh stays plain)
+    const bool dft=Hamiltonian::IsDFT(*opts.model);   // a pseudopotential run is LDA or PADE (PseudopotentialIsLDA, Resolve)
+    if (!dft) return none;   // no XC mesh: HF all-electron (its SAD seed Fock's mesh stays plain)
     namespace SM=Symmetry::Molecule;
     std::vector<SM::SymPoint> pts;
     point.ForEachSite([&pts](int Z, const rvec3_t& r, bool){ pts.push_back({Z, r}); });
@@ -457,9 +457,11 @@ std::shared_ptr<const MoleculeSetup> MoleculeSetup::Decide(std::shared_ptr<Molec
     // solid): a pseudopotential run reads the VALENCE densities at its q, an all-electron run the all-electron ones (before 2026-11-12 a
     // PP molecule read the all-electron densities, core included, and a species with no all-electron entry, Si, took the core guess).
     using qchem::ChargeDensity::SeedStrategy;
+    // A pseudopotential run IS a DFT run here: PseudopotentialIsLDA above refused every model but LDA and PADE (D-UNNAMED-BOOL-COMBO:
+    // the old `dft || !opts.pp->empty()` read as if HF+PP could reach this point, and misled a reader into "HF+PP fits J").
     const bool dft = qchem::Hamiltonian::IsDFT(*opts.model);
     {
-        const RunSeed seed=ResolveRunSeed(opts.seed, *point, s->pp ? &*s->pp : nullptr, dft || !opts.pp->empty());   // no charge order stated
+        const RunSeed seed=ResolveRunSeed(opts.seed, *point, s->pp ? &*s->pp : nullptr, dft);   // no charge order stated
         s->opts.seed=seed.seed;
         s->seedKey=seed.key;
         RefuseMatrixFreeSeedUnderDirac(*opts.model, seed.seed);   // policy DiracSeed: DHF has no matrix-free bootstrap
@@ -472,7 +474,7 @@ std::shared_ptr<const MoleculeSetup> MoleculeSetup::Decide(std::shared_ptr<Molec
     s->meshStated=statedR || statedL;
     if (!statedR) s->xcMesh.nRadial      =kMolecularMeshEntryRadial;
     if (!statedL) s->xcMesh.angularDegree=kMolecularMeshEntryDegree;
-    if (dft || !opts.pp->empty())
+    if (dft)
     {
         const std::string rung="("+std::to_string(s->xcMesh.nRadial)+", "+std::to_string(s->xcMesh.angularDegree)+")";
         if (!s->meshStated)
@@ -486,7 +488,7 @@ std::shared_ptr<const MoleculeSetup> MoleculeSetup::Decide(std::shared_ptr<Molec
     // An HF run seeded from SAD reaches its first density matrix through ONE LDA (Xalpha) Fock (exact exchange needs a matrix, SAD has
     // none), built on THIS mesh: the entry rung when none is stated, the mesh a DFT user gets (lane A 2026-11-10: the old hidden
     // 12-direction rule split O2's pi_g by 13 mHa at the seed, and a stated Shared fill converged to the broken state).
-    if (!dft && opts.pp->empty() && s->opts.seed==SeedStrategy::SAD)
+    if (!dft && s->opts.seed==SeedStrategy::SAD)
         policy::Report("HFSeedFockMesh", "the SAD seed reaches HF through one LDA Fock on the XC mesh ("+std::to_string(s->xcMesh.nRadial)+", "
                        +std::to_string(s->xcMesh.angularDegree)+")", policy::Verdict::Choose,
                        std::string(s->meshStated ? "the stated mesh" : "the molecular entry rung, no mesh stated")
@@ -494,7 +496,7 @@ std::shared_ptr<const MoleculeSetup> MoleculeSetup::Decide(std::shared_ptr<Molec
 
     // The Vxc product space's admission (pin 30) and the Hartree route's, asked of the Hamiltonian's rules HERE, before the basis
     // and the Hamiltonian are built: the Factory throws the same reason, but only once the work is done.
-    if (dft || !opts.pp->empty())
+    if (dft)
     {
         RequireVxcAdmitted(*point, opts.vxcFit, s->xcMesh, "molecule");
         if (const auto a=Hamiltonian::AdmitCoulomb(*point, opts.coulomb, s->xcMesh, opts.vxcFit); !a)
@@ -507,7 +509,7 @@ std::shared_ptr<const MoleculeSetup> MoleculeSetup::Decide(std::shared_ptr<Molec
         sizes.spherical=opts.molecule.angular==Angular::Spherical;
         sizes.nRadial=s->xcMesh.nRadial; sizes.angularDegree=s->xcMesh.angularDegree;
         sizes.allElectron=opts.pp->empty();
-        ResolveCoulombFit(s->opts.coulomb, *point, dft || !opts.pp->empty(), sizes);   // policies CoulombFit / CoulombRoute: named here, never in a library
+        ResolveCoulombFit(s->opts.coulomb, *point, dft, sizes);   // policies CoulombFit / CoulombRoute: named here, never in a library
     }
 
     // THE MESHES' SYMMETRY SOURCE (policy MeshSymmetry): decided per geometry point by MakePoint; the reference's files its row here, and
@@ -522,8 +524,8 @@ std::shared_ptr<const MoleculeSetup> MoleculeSetup::Decide(std::shared_ptr<Molec
 
     AdmitRecipe(opts.recipe, /*kT: not read for a molecule*/0.0, /*molecule*/true);   // Auto | Insulator only (R4.1 ruling (c))
     s->accelerator = MolecularAcceleratorType(opts.accelerator, "qchem::MoleculeCalculation");   // Auto = DIIS; Null refused
-    if (dft || !opts.pp->empty()) RefuseGradientConsumers(opts.vxcFit, opts.xcRho, NameOf(s->accelerator));   // GDM needs H = dE/dD (pin 32)
-    const double eMax=DIISEngageGate(acc.diis.engageBelowFD.value_or(0.0), point->GetNuclearCharge(), dft || !opts.pp->empty());   // DIIS from the start on a density Fock
+    if (dft) RefuseGradientConsumers(opts.vxcFit, opts.xcRho, NameOf(s->accelerator));   // GDM needs H = dE/dD (pin 32)
+    const double eMax=DIISEngageGate(acc.diis.engageBelowFD.value_or(0.0), point->GetNuclearCharge(), dft);   // DIIS from the start on a density Fock
     s->accParams = ResolveAcceleratorParams(acc, MolecularAcceleratorDefaults(eMax));   // the gate lands in accParams.diis.EngageBelowFD
     return s;
 }

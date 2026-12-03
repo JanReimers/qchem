@@ -894,3 +894,18 @@ The row as it stood:
 
 Done: deleted.  `BasisCache::Register4` printed the radial family each time an atom basis registered its first block of that family (`SL` on every radial-atom run, seen in the GUI's console).  Nothing read the line and the fact is not a result, so it is gone rather than moved into the run report.  The eviction line beside it (`[basis cache] evicted ...`) stays: it is the console echo of facts the report also files.
 
+## D-UNNAMED-BOOL-COMBO ✅ (2026-12-03, lane G)
+
+The row as it stood:
+
+| [G9] **D-UNNAMED-BOOL-COMBO** (user 2026-11-24, CLAUDE.md Style "Name a compound boolean") | `dft || !opts.pp->empty()` appears 6× in `src/Calculation/Imp/MoleculeSetup.C` (Coulomb-fit, seed, DIIS gate, gradient-consumer refusal ...).  It reads as if a PP run could be HF, which misled the controller into "HF+PP uses a fitted J" (HF+PP is refused earlier by PseudopotentialIsLDA) | One named bool computed once (e.g. `runsADensityModel`); first check whether `Hamiltonian::IsDFT` misses PADE -- if so fix IsDFT and the combo collapses to it.  Any lane passing through MoleculeSetup |
+
+Done, by the row's second option: the combo collapsed instead of taking a name.  `Hamiltonian::IsDFT` already returns true for PADE
+(`src/Hamiltonian/Imp/Factory.C`), so it was not the gap.  The gap was only in the READING: `MoleculeSetup::Resolve` refuses a
+pseudopotential with any model but LDA or PADE (policy PseudopotentialIsLDA) before the first use, so past it `!opts.pp->empty()`
+implies `dft` and `dft || !opts.pp->empty()` IS `dft`.  Rewritten: the six `dft || !opts.pp->empty()` and the two
+`!dft && opts.pp->empty()` in `MoleculeSetup.C` (seed, XC-mesh policy rows, HF seed mesh, Vxc/Coulomb admission, Coulomb fit,
+gradient-consumer refusal, DIIS gate, `MeshSymmetryAt`), and the same pair in `MoleculeCalculation.C` (`isDFT` of the
+degenerate-level rule, `HasXCMesh`), each with a comment citing the refusal.  Every MoleculeSetup is made by `Resolve` or copied from
+one with only its mesh changed, so the invariant holds wherever these are read.  Behaviour unchanged by construction; short sweep and
+anchordiff in the landing note.  (The atom's `AtomSetup.C` already NAMES its combo, `densityFock = pseudopotential || xc || IsDFT`; left as is.)

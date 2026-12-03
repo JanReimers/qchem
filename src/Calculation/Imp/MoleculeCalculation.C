@@ -244,7 +244,7 @@ bool MoleculeCalculation::RunStage(const SCFParams& asked)
     //     (Boron UHF/dzvp: -24.525932 integer vs -24.40769 shared).  Which of the equivalent orbitals fills is arbitrary among them.
     using qchem::Hamiltonian::Model;
     const Model model=*itsSetup->opts.model;
-    const bool isDFT = itsSetup->pp || qchem::Hamiltonian::IsDFT(model);
+    const bool isDFT = qchem::Hamiltonian::IsDFT(model);   // a pseudopotential run is LDA or PADE (MoleculeSetup refuses any other)
     const SCFParams params=ResolveDegenerateLevelFill(asked,
         isDFT ? SCFParams::DegenerateLevelFill::Shared : SCFParams::DegenerateLevelFill::OrbitalByOrbital,
         isDFT ? "a DFT model: a partly filled degenerate level takes the kT -> 0 Fermi limit, so its density does not depend on the "
@@ -758,7 +758,8 @@ void MoleculeCalculation::CheckCoulombFit(const qchem::ChargeDensity::rDM_CD* d,
                    policy::Cost{.wallSeconds=wall, .memoryBytes=bytes}, detail);
 }
 
-bool MoleculeCalculation::HasXCMesh() const {return qchem::Hamiltonian::IsDFT(*itsSetup->opts.model) || itsSetup->pp.has_value();}
+//! A pseudopotential run needs no term of its own here: MoleculeSetup refuses it with any model but LDA or PADE (PseudopotentialIsLDA).
+bool MoleculeCalculation::HasXCMesh() const {return qchem::Hamiltonian::IsDFT(*itsSetup->opts.model);}
 
 ClientConsumes MoleculeCalculation::Consumes() const {return itsGeometryPoint ? ClientConsumes::MatrixElements : ClientConsumes::Energy;}
 
