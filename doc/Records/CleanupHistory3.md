@@ -894,3 +894,49 @@ The row as it stood:
 
 Done: deleted.  `BasisCache::Register4` printed the radial family each time an atom basis registered its first block of that family (`SL` on every radial-atom run, seen in the GUI's console).  Nothing read the line and the fact is not a result, so it is gone rather than moved into the run report.  The eviction line beside it (`[basis cache] evicted ...`) stays: it is the console echo of facts the report also files.
 
+
+
+## EMITAT-LOOP ✅ (2026-12-02, lane B, branch lane-b-emitloop; CleanCode D-EMITAT-LOOP)
+
+Ruling (user 2026-12-02, via the controller): *"(b) with basis.usage kept outside the rows? seems the cleanest."*  Spec extension (user,
+lane G agreeing): *"This data would be excellent for making a popout heat map in GUI ... this should stay in the json so the GUI can get
+at it."*
+
+Done:
+- **`report::EmitAt` is deleted**, with its run-scoped dedup and its unit tests.  Its last three callers, the SCF loop's late addenda,
+  are gone.  `EmitSection` stays for its two single-provider uses (`rasterPilot`, valgen); `EmitFold` keeps its own dedup.
+- **The iteration ROW carries the per-iteration facts** (`SCFIterator::IterationRow`):
+  - `usage`: new, the wave function's `MakeBasisUsage`, asked once per row;
+  - `eb.charge.siteMoments`: already there;
+  - `eb.charge.xcRho`: already there; the row's "XC ρ" cell.
+  So `EmitSiteMoments` and the sampler's run-long route sequence (`itsRoutes`, `scf.xcRhoRoutes`) are deleted.
+- **The record keeps the last row's**, filed by the facade where its SCF ends: `ReportResult` writes `result.siteMoments`
+  ({partition, units, mu, net}) and `result.xcRho` beside `result.gates`.  The json found no iteration array to hang the rows on, so
+  this is the existing `gates` pattern.
+- **`basis.usage`** is the last row's usage at full precision, rows {irrep, index, pop} (the old format; valgen and the tests sum
+  it).  It is written cursor-relative from a `basis` scope the facade opens (`tCalculation::ReportBasisUsage`), not on every fill:
+  the old announce ran on every fill, line-search trials included.
+- **A crystal's k-blocks are summed per spin**, Σ_k w_k P_k,i, to one block labelled `Σk` (+ spin) the size of the cell's basis.
+  An IBZ block's occupations already carry its star.  Before, there was one block per k.
+- **`basis.usageHistory`** = {irreps, every, iterations, pop[row][block][function]}, rounded to 1e-4.  Policy `BasisUsageHistory`
+  (`src/Calculation/BasisUsageHistory.C`, the policy layer) caps it near 1 MB:
+  - an estimate of 8 bytes of json per value;
+  - above the cap the stride doubles, keeping every n-th row from the first plus the last;
+  - it reports itself as a policy row when it fires.
+  The history is per SCF; a schedule's later stage files its own.
+- **Path changes** (lane G told in the READY): `scf.siteMoments` → `result.siteMoments`; `scf.xcRhoRoutes` (a sequence) →
+  `result.xcRho` (the last iterate's label: DM, cusp, DMsrc, shadow, fit=, fitted); `basis.usage` unchanged in place and format,
+  but k-summed for a crystal; `basis.usageHistory` new.
+- **Tests**:
+  - `CalculationFacade.EveryRowCarriesItsBasisUsageAndTheResultFilesTheLast`, `ACrystalsBasisUsageSumsItsKBlocksToTheCellsBasis`
+    (Si k222: one `Σk` block summing to 8) and `TheBasisUsageHistoryKeepsEveryNthRowPlusTheLastPastItsCap`;
+  - `Reporting.RowsSetInAScopeAreRecordedNotRendered`;
+  - `GPW_Si` Kerker gates read `result.xcRho`;
+  - the Pin28Throws control asserts the message names `XC ρ 'fitted'`;
+  - `GPW_MnOBox` panel case reads `result.siteMoments`.
+- Remainder: spec item 3, the label table → CleanCode D-USAGE-LABELS (a face ruling first).
+- Sweeps: short 2068/2068 green; `scripts/anchordiff` 0 movers of 2014 compared vs lane-b-3d2 (a report-only change). Landed on lane-b-emitloop as 92a4e71f4.
+
+Original row:
+
+| [G5] **D-EMITAT-LOOP** (lane B 2026-12-02, the remainder of D-EMITAT-BOOL) | The last three root-anchored `EmitAt` calls are the SCF loop's LATE ADDENDA, written from inside the loop where NO scope is open (Converge opens `scf` only around `ReportSCFRecipe`; the iterations run at the run root): `scf.siteMoments` (`SCFIterator.C` EmitSiteMoments, per iteration), `scf.xcRhoRoutes` (`DensitySampler_Singles.C` NoteRoute, per Fock build), `basis.usage` (`CompositeWF.C` AnnounceBasisUsage, every fill; the GUI reads it, `qviz/agent/tools.py`).  Each re-announces and relies on EmitAt's run-scoped dedup not to re-render.  Converting them is a RUN-SEQUENCE design question, not a mechanical edit: (a) the loop opens an `scf` scope for its whole span (its console then renders at close, and these land under `scf.*` as today -- but `basis.usage` would move to `scf.usage`, a GUI path change), or (b) each lands as a per-iteration field on the iteration row (the observer's row), the record keeping the LAST.  `EmitSection` is left in two single-provider uses (`rasterPilot`, which the GUI reads at the root; valgen's CLI sections) | **RULED (user 2026-12-02, via the controller: *"(b) with basis.usage kept outside the rows? seems the cleanest."*)**: scf.siteMoments and scf.xcRhoRoutes become fields of the iteration ROW; basis.usage stays ONE block outside the rows (the committed, last fill), written cursor-relative from a scope its caller opens where the committed fill lives (V1.14: the WF announces its own populations), no EmitAt; then EmitAt and its dedup are deleted and lane G is told the new path.  **SPEC EXTENSION (user 2026-12-02, via the controller, lane G agreeing: *"... This data would be excellent for making a popout heat map in GUI. It would let the user see holes and hopping etc. ... this should stay in the json so the GUI can get at it."*)**: (1) the committed basis.usage block stays outside the rows at FULL precision (tests sum it); (2) each iteration ROW also carries a per-iteration usage -- one number array per irrep and per spin, a multi-k solid k-weighted and summed over the irrep's k-blocks to basis-function size (nothing per k, nothing per site), values rounded to ~1e-4, json only (console at Verbose at most); (3) a LABEL table filed ONCE per run (e.g. basis.functions) beside the committed block: per irrep, in array order, site or orbit, element, l, shell/exponent (Bloch sums by their atomic function, SALCs by their orbit); (4) a ~1 MB cap for the item, above it every n-th iteration plus the last through a self-reporting policy (n, why) -- MnO ~200 KB fits.  The READY gives lane G the paths (its live heat map reads the observer row callback).  Lane B, queued after the GDM energy-floor work · `src/Common/Reporting.C`, H3 §"EMITAT-BOOL" |
