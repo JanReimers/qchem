@@ -142,16 +142,23 @@ TEST(MoleculeSetup, EveryAcceleratorKnobReachesTheFactoryDoor)
     EXPECT_EQ(p.ladderEThresh, 2e-8); EXPECT_EQ(p.ladderStall, 7); EXPECT_EQ(p.ladderFloor, 3e-8); EXPECT_EQ(p.ladderSwitchAt, 1e-6);
 }
 
-// "EMax" was the [F,D] engage gate, never an energy: RETIRED from the accelerator json door (user ruling 2026-11-17), refused BY NAME with
-// the new spelling in the message; the door's keys (ToAcceleratorJson) spell it EngageBelowFD.
+// "EMax" was the [F,D] engage gate, never an energy: RETIRED (user ruling 2026-11-17), refused BY NAME with the new spelling.  Since the
+// library's json door retired (V-JSON-AT-THE-EDGE slice 1) the atom's escape hatch is read by ApplyAcceleratorKnobs, which refuses it --
+// and any key the door used to ignore silently -- as policy AcceleratorKnob; its keys reach the typed chain as the door read them.
 TEST(MoleculeSetup, TheRetiredEMaxKeyIsRefusedNamingEngageBelowFD)
 {
-    using SCFAccelerators::Type;
-    try { delete SCFAccelerators::Factory(Type::DIIS, nlohmann::json{{"NProj",4},{"EMax",0.1},{"SVTol",0.0}}); FAIL() << "EMax must be refused"; }
+    AcceleratorOptions a;
+    try { ApplyAcceleratorKnobs(a, nlohmann::json{{"NProj",4},{"EMax",0.1}}); FAIL() << "EMax must be refused"; }
     catch (const std::invalid_argument& e) { EXPECT_NE(std::string(e.what()).find("EngageBelowFD"), std::string::npos) << e.what(); }
-    const nlohmann::json j=ToAcceleratorJson(MolecularAcceleratorDefaults(0.2));
-    EXPECT_FALSE(j.contains("EMax")); EXPECT_EQ(j.at("EngageBelowFD"), 0.2);
-    std::unique_ptr<SCFAccelerators::SCFAccelerator> ok(SCFAccelerators::Factory(Type::DIIS, j));
+    AcceleratorOptions typo;
+    EXPECT_THROW(ApplyAcceleratorKnobs(typo, nlohmann::json{{"Nproj",4}}), std::invalid_argument) << "a key the door never read is refused, not ignored";
+    AcceleratorOptions k;
+    ApplyAcceleratorKnobs(k, nlohmann::json{{"type","Ladder"},{"NProj",6},{"EngageBelowFD",0.2},{"Trust",0.3},{"stall",7},{"signal","Error"}});
+    const SCFAccelerators::AcceleratorParams p=ResolveAcceleratorParams(k, MolecularAcceleratorDefaults(*k.diis.engageBelowFD));
+    EXPECT_EQ(p.diis->Nproj, 6u); EXPECT_EQ(p.diis->EngageBelowFD, 0.2); EXPECT_EQ(p.gdm->EngageBelowFD, 0.2) << "standalone GDM follows the gate";
+    EXPECT_EQ(p.gdm->Trust, 0.3); EXPECT_EQ(p.ladderGdm->Trust, 0.3) << "the door's one Trust: standalone GDM AND the Ladder rung";
+    EXPECT_EQ(p.ladderStall, 7); EXPECT_EQ(p.ladderSignal, SCFAccelerators::ScheduleSignal::Error);
+    std::unique_ptr<SCFAccelerators::SCFAccelerator> ok(SCFAccelerators::Factory(SCFAccelerators::Type::Ladder, p));
     EXPECT_TRUE(ok);
 }
 
