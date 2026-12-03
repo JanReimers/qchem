@@ -969,3 +969,11 @@ gradient-consumer refusal, DIIS gate, `MeshSymmetryAt`), and the same pair in `M
 degenerate-level rule, `HasXCMesh`), each with a comment citing the refusal.  Every MoleculeSetup is made by `Resolve` or copied from
 one with only its mesh changed, so the invariant holds wherever these are read.  Behaviour unchanged by construction; short sweep and
 anchordiff in the landing note.  (The atom's `AtomSetup.C` already NAMES its combo, `densityFock = pseudopotential || xc || IsDFT`; left as is.)
+
+## V-SPACEGROUP-TOL-KEY ✅ (closed 2026-11-21 by b0b5f857a; found DONE and harvested 2026-12-03, lane B)
+
+`Lattice_3D::GetSpaceGroup(tol)` caches per EXACT tolerance (`itsSpaceGroups[tol]`, the row's first option, CLAUDE.md exact-key rule);
+`ShubnikovOps` / `SiteRotations` go through it.  Gate `CacheKeys.ASpaceGroupIsCachedPerTolerance`.  The tracker row had stayed open after
+the fix.  The original row (verbatim):
+
+| [G3] **V-SPACEGROUP-TOL-KEY** (lane H, 2026-11-20; a DEFECT, not a cleanup: controller ruling) | `Lattice_3D::GetSpaceGroup(tol)` caches the space group detected at the FIRST tolerance it is asked with and silently returns it for every later `tol`, and `ShubnikovOps(spins, tol)` / `SiteRotations(…, tol)` go through it: a cache with a hidden key.  Latent today (every production caller passes the default 1e-4: `SolidSetup.C:528-530`, `Imposition.C:32,70`, `SolidCalculation.C:599`), wrong the day one caller states another tolerance | key the cache by `tol` (an exact key, CLAUDE.md cache-key rule), or make the tolerance part of the lattice's own state (set once at construction, no `tol` argument) -- the second is the Group-face rule "the ISSUER carries the tolerance" · `src/Structure/Lattice_3D/Imp/Lattice_3D.C:51` |
