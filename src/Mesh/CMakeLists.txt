@@ -3,6 +3,7 @@ add_library(qcMesh)
 target_sources(qcMesh PRIVATE
     Imp/Mesh.C
     Imp/Recipe.C
+    Imp/BeckeClimb.C
     Imp/SiteMultipoles.C
     Imp/SitePartition.C
     Internal/MHLRadialMesh.C
