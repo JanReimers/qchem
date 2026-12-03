@@ -774,6 +774,46 @@ TEST(AtomPilot, TheIterationCountIsTheRunsTotalAndThePilotsShareIsFiled)
 // mesh (opts.xcMesh) and adopted nothing, so its own state read as an exact resume and then re-piloted from 50 radial points.  The same Mn
 // q7 pseudo-atom as above (its pilot raises xcRadial 50 -> 75): saved, restarted on the same setup, it must resume on the raised grids
 // with no pilot, at the saved energy, in at most 3 iterations, and the state must name the grids it was converged on.
+// ONE NAME FOR ONE ROLE (D-REPORT-TREE-REVIEW B4): every facade's grid pilot files `gridPilot` (was atomPilot / xcMeshPilot / rasterPilot)
+// with `sizes` naming its grid, `rounds` the ARRAY of its round rows (the molecule's count overwrote it; the count is `auditRounds`).
+// The solid's is gated with its re-convergence nesting (GPW_Na2Box.Γ_Null_Linear_PilotNestsItsReconvergence).
+TEST(AtomPilot, EveryFacadesGridPilotFilesUnderOneName)
+{
+    auto pilotOf=[](const std::string& prefix) -> const qchem::report::json*
+    {
+        const auto& G=qchem::report::GlobalReport();
+        const qchem::report::json* p=nullptr;
+        for (auto it=G.begin(); it!=G.end(); ++it) if (it.key().rfind(prefix,0)==0 && it.value().contains("gridPilot")) p=&it.value()["gridPilot"];
+        return p;
+    };
+    {
+        qchem::report::Run run("pilot name H2O");
+        auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(GetMolecule("H2O"), {.model=Model::LDA, .molecule={.basis="dzvp"}})).TakeValue();
+        ASSERT_TRUE(calc->Converge());
+    }
+    const auto* mol=pilotOf("pilot name H2O");
+    ASSERT_NE(mol, nullptr) << "the molecule's mesh pilot files gridPilot";
+    EXPECT_EQ((*mol)["sizes"], "xcMesh");
+    EXPECT_TRUE((*mol)["rounds"].is_array()) << "rounds is the array of round rows, never overwritten by a count";
+    EXPECT_TRUE((*mol)["auditRounds"].is_number()) << "the count has its own key";
+    {
+        qchem::report::Run run("pilot name Mn");
+        RunOptions o{.atom={.type=AtomType::Gaussian, .pseudopotential=true}};
+        o.atom.valence=7;
+        o.vxcFit=Hamiltonian::VxcFit::Auxiliary;
+        std::vector<double> pool;
+        for (int i=0;i<16;i++) pool.push_back(0.05*std::pow(200.0/0.05, i/15.0));
+        for (int l=0;l<=2;l++) o.atom.exponentsByL.push_back({l, pool});
+        o.scf.MinVirial=std::nullopt; o.scf.NMaxIter=120;
+        auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(25, 25-7, o)).TakeValue();
+        ASSERT_TRUE(calc->Converge());
+    }
+    const auto* atom=pilotOf("pilot name Mn");
+    ASSERT_NE(atom, nullptr) << "the atom's pilot files gridPilot";
+    EXPECT_EQ((*atom)["sizes"], "atomRadial");
+    EXPECT_TRUE((*atom)["rounds"].is_array());
+}
+
 TEST(AtomPilot, AnExactResumeAdoptsTheGridsThePilotSized)
 {
     RunOptions o{.atom={.type=AtomType::Gaussian, .pseudopotential=true}};
@@ -812,7 +852,7 @@ TEST(AtomPilot, AnExactResumeAdoptsTheGridsThePilotSized)
     std::function<void(const qchem::report::json&)> find=[&](const qchem::report::json& x)
     {
         if (!x.is_object()) return;
-        for (auto it=x.begin(); it!=x.end(); ++it) { if (it.key()=="atomPilot") piloted=true; find(it.value()); }
+        for (auto it=x.begin(); it!=x.end(); ++it) { if (it.key()=="gridPilot") piloted=true; find(it.value()); }
     };
     find(*filed);
     EXPECT_FALSE(piloted) << "the resume re-ran the atom pilot: " << filed->dump(1).substr(0, 2000);

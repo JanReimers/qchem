@@ -710,7 +710,10 @@ size_t AtomCalculation::PilotGrids(const SCFParams& params)
     const bool  dunlap=itsGrids.coulomb.fit==H::CoulombFit::Auxiliary;
     const std::string tag="[atom pilot] ";
     report::FormatGuard keep(std::cout);
-    rpt::Section pilot("atomPilot");
+    // ONE NAME FOR ONE ROLE (D-REPORT-TREE-REVIEW B4, lane B 2026-12-03): the grid pilot is `gridPilot` in every facade (it was atomPilot /
+    // xcMeshPilot / rasterPilot), with `sizes` saying which grid it sizes, so a reader finds it under one key.
+    rpt::Section pilot("gridPilot");
+    rpt::Set("sizes", "atomRadial");
     rpt::Set("measure", "E"); rpt::Set("target", target);
     if (dunlap && !ladder)
         policy::Report("AtomCoulombFitNotSized", "the Dunlap fit stays at the basis's own (rung 0)", policy::Verdict::Warn,

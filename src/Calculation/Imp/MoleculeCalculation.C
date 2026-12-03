@@ -812,7 +812,10 @@ void MoleculeCalculation::PilotMesh(const SCFParams& params)
     const std::string tag="[mesh pilot] ";
     const std::streamsize prec0=std::cout.precision();
     report::FormatGuard keep(std::cout);
-    rpt::Section pilot("xcMeshPilot");
+    // ONE NAME FOR ONE ROLE (D-REPORT-TREE-REVIEW B4, lane B 2026-12-03): the grid pilot is `gridPilot` in every facade (it was atomPilot /
+    // xcMeshPilot / rasterPilot), with `sizes` saying which grid it sizes, so a reader finds it under one key.
+    rpt::Section pilot("gridPilot");
+    rpt::Set("sizes", "xcMesh");
     rpt::Set("measure", onE ? "E" : "H"); rpt::Set("target", target); rpt::Set("stated", stated); rpt::Set("entry", MeshName(entry));
     const bool climbHartree=HartreeConvergesWithMesh(itsSetup->opts.coulomb);
     if (!climbHartree)
@@ -933,7 +936,8 @@ void MoleculeCalculation::PilotMesh(const SCFParams& params)
         sized->meshResolved=true;
         itsSetup=sized;
     }
-    rpt::Set("rounds", itsPilotCost.rounds); rpt::Set("referencesBuilt", itsPilotCost.referencesBuilt);
+    // the round COUNT is `auditRounds` (the solid's spelling): `rounds` is the array of round rows above, which this Set used to OVERWRITE
+    rpt::Set("auditRounds", itsPilotCost.rounds); rpt::Set("referencesBuilt", itsPilotCost.referencesBuilt);
     rpt::Set("reconvergeIterations", (long)itsPilotCost.reconvergeIterations); rpt::Set("settled", itsPilotCost.settled);
     rpt::Set("statedOver", itsPilotCost.statedOver); rpt::Set("mesh", MeshName(itsSetup->xcMesh));
     const std::string cost=std::to_string(itsPilotCost.rounds)+" round(s), "+std::to_string(itsPilotCost.referencesBuilt)+" reference Hamiltonian(s), "
