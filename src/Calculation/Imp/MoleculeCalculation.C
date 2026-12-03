@@ -2,6 +2,7 @@
 module;
 #include <cassert>
 module qchem.MoleculeCalculation;
+import qchem.GDMEnergyFloorPolicy;   // policy GDMEnergyFloor: the row a stage files when its line search reached E's floor
 import std.compat;
 import qchem.Json;   // nlohmann::json, from its ONE owner (Common/Json.C)
 
@@ -271,6 +272,7 @@ bool MoleculeCalculation::RunStage(const SCFParams& asked)
     itsLastkT=params.SmearingkT;
     AttachObserver();
     (void)itsScf->Iterate(ExactResumeMixing(params, itsScf->ResolveMixing(params)));   // the outcome is the iterator's Converged(), minted below
+    policy::ReportGDMEnergyFloor(itsScf->EnergyFloor());   // the line search's energy-floor switch, if this stage reached it
     itsIterations=itsScf->GetIterationCount();
     RebuildSampling();
     // The pilot builds a fresh iterator per raised mesh, so its re-convergences are counted here (OpenWork row, the atom's twin 00dcde5b0).
@@ -911,6 +913,7 @@ void MoleculeCalculation::PilotMesh(const SCFParams& params)
         BuildGraph();
         AttachObserver();
         (void)itsScf->Iterate(params);
+        policy::ReportGDMEnergyFloor(itsScf->EnergyFloor());
         itsPilotCost.reconvergeIterations+=itsScf->GetIterationCount();
         RebuildSampling();
         if (!itsScf->Converged()) { itsPilotCost.settled=false; endWhy="the re-convergence on "+MeshName(itsSetup->xcMesh)+" did not converge"; break; }
