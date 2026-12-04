@@ -50,6 +50,11 @@ import qchem.Structure.MeshFactory;   // MakeMeshMaker (the GPW block demands it
 
 namespace qchem
 {
+// THE TRACE'S COLUMNS, from what a cell run IS (V1.27): every cell collocates its density on a raster (GPW and plane waves alike), so
+// it shows the raster columns (ρ_lost/N, XC ρ, samp/τ); and it is periodic, so the frontier gap is a permanent column (near-gapless
+// flapping is a periodic pathology).  Display only.
+static qchem::SCFIterator::TraceColumns SolidTraceColumns() {return {.rasterColumns=true, .gapAlways=true};}
+
 namespace {
 // The dispersion term of ONE geometry point: the setup's model and parameters (policy Dispersion), at this point's own cell -- so a
 // SolidSession point that moved the atoms or the cell sums D3 over the geometry it is at, not the reference's.
@@ -1088,6 +1093,7 @@ void SolidCalculation::BuildRun(std::unique_ptr<qchem::ChargeDensity::cChargeDen
             itsImp->bs.get(), itsImp->ec.get(), itsImp->ham.get(), itsImp->accel.get(),
             std::unique_ptr<qchem::WaveFunction::tSCFWaveFunction<dcmplx>>(qchem::WaveFunction::Factory(itsImp->ham.get(), itsImp->bs.get(), itsImp->ec.get(), itsImp->accel.get(), itsImp->setup->densityMaker, *opts.ortho, opts.SolverTruncation(), opts.solid.numBands)),   // the WF on the setup's density maker (group E)
             itsImp->lat->GetUnitCell(), itsImp->setup->policy.MixRhoM(), itsImp->setup->firstIterateFloor, seed.release(), seedRole);   // the iterator consumes the seed in Init
+        itsImp->scf->SetTraceColumns(SolidTraceColumns());
     }
     ReportBasisFunctions(itsImp->scf->MakeBasisLabels());   // basis.functions, once, where the basis is built (D-USAGE-LABELS)
     SeededIterator(seedRole==qchem::SCFIterator::SeedRole::ExactResume);   // the exact-resume Pulay policy's first-stage bit
@@ -1419,6 +1425,7 @@ void SolidCalculation::BuildStage(const std::string& why, SCFAccelerators::Type 
               itsImp->bs.get(), itsImp->ec.get(), itsImp->ham.get(), itsImp->accel.get(),
               std::unique_ptr<qchem::WaveFunction::tSCFWaveFunction<dcmplx>>(qchem::WaveFunction::Factory(itsImp->ham.get(), itsImp->bs.get(), itsImp->ec.get(), itsImp->accel.get(), itsImp->setup->densityMaker, *itsImp->setup->opts.ortho, itsImp->setup->opts.SolverTruncation(), itsImp->setup->opts.solid.numBands)), itsImp->setup->densityMaker,
               itsImp->lat->GetUnitCell(), itsImp->setup->policy.MixRhoM(), itsImp->setup->firstIterateFloor, itsImp->setup->opts.seed);
+    itsImp->scf->SetTraceColumns(SolidTraceColumns());
     SeededIterator(false);   // a fresh stage is never an exact resume
     // MOM continuation across TEMPERATURE: stage 0 self-adopts the seed's own freshly-filled occupied
     // subspace, every later stage adopts the stage before it -- so the CHARACTER the hot stage settled on

@@ -30,7 +30,7 @@ import qchem.Math;                                   // std::fabs, std::max (the
 namespace qchem
 {
 
-using SCFIter = qchem::SCFIterator::MolecularSCFIterator;   // item 2: the atom/molecule display subclass
+using SCFIter = qchem::SCFIterator::tSCFIterator<double>;   // the plain trace layout (TraceColumns unstated, V1.27)
 
 
 // Human-readable model tag for the run report's `scf` section (a PP run reports "PP" -- it bypasses the Model enum).
