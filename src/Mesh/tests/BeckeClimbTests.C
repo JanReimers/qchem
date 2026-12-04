@@ -279,3 +279,79 @@ TEST(BeckeClimb, ABadArgumentThrows)
     EXPECT_THROW(qcMesh::ClimbBeckeLadder(Rung(40,29), 1e-5, cal, zero, -1), std::invalid_argument);
     EXPECT_THROW(qcMesh::ClimbBeckeLadder(Rung(40,29), 0.0,  cal, zero, 0),  std::invalid_argument);
 }
+
+//! A CONFIRMING ROUND CARRIES THE RATIO (lane S 2026-12-04; the MnO shape: GPW_MnO.Γ_Becke_U_Shub_Pol_Smear_CP2K_Long).  Round 0 settles
+//! L47 on a ratio (L41 -> L47 over, L47 -> L53 under it).  The confirming round, at a D one re-convergence away, measures L47 -> L53 again
+//! with no difference below it this round; the site has no rule past 53, so without the carried ratio the axis ends UNAUDITED (AxisEnd).
+//! With round 0's steps it re-forms the ratio against round 0's L41 -> L47 and settles, measuring nothing past 53.
+TEST(BeckeClimb, AConfirmingRoundCarriesTheRatioRoundZeroMeasuredOnTheSamePair)
+{
+    const qcMesh::BeckeLadderCalibration cal;
+    const double target=1e-5;
+    const Model round0{.A=0.02, .f=0.07, .B=1e-12, .g=0.2};
+    const Model moved {.A=0.021, .f=0.07, .B=1e-12, .g=0.2};   // the re-converged D: the differences moved by 5%
+    const qcMesh::BeckeAngularRuleQuery ruleOn=[](int degree)
+    {
+        using O=Outcome<int, qcMesh::AngularRuleMissing>;
+        return degree>53 ? O::Fail({degree, 0, "no rule past 53 on this site"}) : O::Ok(degree);
+    };
+    auto distOf=[](const Model& m)
+    {
+        return [&m](const MeshParams& a, const MeshParams& b)
+        {
+            EXPECT_TRUE(a.angularDegree<=53 && b.angularDegree<=53) << "a rung the site cannot build is never measured";
+            return qcMesh::BeckeRungDifference(m.Distance(a,b));
+        };
+    };
+    const auto R0=qcMesh::ClimbBeckeLadder(Rung(40,41), target, cal, distOf(round0), 0, ruleOn);
+    ASSERT_EQ(R0.end, qcMesh::BeckeClimbResult::End::Settled) << R0.why;
+    ASSERT_EQ(R0.mesh.angularDegree, 47);
+    const auto bare=qcMesh::ClimbBeckeLadder(R0.mesh, target, cal, distOf(moved), 1, ruleOn);
+    EXPECT_EQ(bare.end, qcMesh::BeckeClimbResult::End::AxisEnd) << "without the carry: no ratio, no rung past 53";
+    const auto R1=qcMesh::ClimbBeckeLadder(R0.mesh, target, cal, distOf(moved), 1, ruleOn, R0.steps);
+    ASSERT_EQ(R1.end, qcMesh::BeckeClimbResult::End::Settled) << R1.why;
+    EXPECT_EQ(R1.raises, 0);
+    ASSERT_FALSE(R1.steps.empty());
+    const auto& s=R1.steps.front();
+    ASSERT_EQ(s.axis, "angular");
+    EXPECT_TRUE(s.carried);
+    EXPECT_FALSE(s.beyond.has_value()) << "the carried difference is the one below, not a look past";
+    const double dBelow0=round0.Distance(Rung(40,41), Rung(40,47)), d1=moved.Distance(Rung(40,47), Rung(40,53));
+    EXPECT_DOUBLE_EQ(s.below, dBelow0) << "round 0's difference below, kept";
+    EXPECT_DOUBLE_EQ(s.ratio, d1/dBelow0) << "the ratio re-formed with THIS round's d1";
+    EXPECT_DOUBLE_EQ(s.tailEstimate, qcMesh::BeckeTailEstimate(d1, dBelow0));
+    EXPECT_LE(moved.Error(R1.mesh), target) << "the stop is safe";
+}
+
+//! The carried ratio stands only while the new d1 keeps it converging: a d1 that LEFT it (re-formed r >= 1) is no ratio, so the axis looks
+//! one rung past as a first measurement does.  A carried look past is reused, never re-measured (OpenWork §4 lever (c): NaF's L77 reference).
+TEST(BeckeClimb, ACarriedRatioTheNewDifferenceLeftIsNotUsedACarriedLookPastIsNotRemeasured)
+{
+    const qcMesh::BeckeLadderCalibration cal;
+    const double target=1e-5;
+    const Model m{.A=1e-3, .f=0.07, .B=1e-12, .g=0.2};   // L41 -> L47 4.6e-6 under the target: the first measurement looks past
+    std::map<std::pair<int,int>, int> calls;
+    auto dist=[&](const MeshParams& a, const MeshParams& b)
+    {
+        if (a.nRadial==b.nRadial) ++calls[{a.angularDegree, b.angularDegree}];
+        return qcMesh::BeckeRungDifference(m.Distance(a,b));
+    };
+    const auto R0=qcMesh::ClimbBeckeLadder(Rung(40,41), target, cal, dist, 0);
+    ASSERT_EQ(R0.end, qcMesh::BeckeClimbResult::End::Settled) << R0.why;
+    ASSERT_EQ(R0.mesh.angularDegree, 41);
+    ASSERT_TRUE(R0.steps.front().beyond.has_value()) << "round 0 looked past";
+    calls.clear();
+    const auto R1=qcMesh::ClimbBeckeLadder(R0.mesh, target, cal, dist, 1, {}, R0.steps);
+    ASSERT_EQ(R1.end, qcMesh::BeckeClimbResult::End::Settled) << R1.why;
+    EXPECT_TRUE(R1.steps.front().carried);
+    EXPECT_EQ(calls[std::make_pair(47,53)], 0) << "the look-past pair is carried, not measured again";
+    EXPECT_EQ(calls[std::make_pair(41,47)], 1);
+    // A carried difference the new d1 has left: a carried difference below that is SMALLER than d1 (r >= 1) forms no ratio.
+    std::vector<qcMesh::BeckeClimbStep> left=R0.steps;
+    left.front().beyond.reset(); left.front().below=1e-7;
+    calls.clear();
+    const auto R2=qcMesh::ClimbBeckeLadder(R0.mesh, target, cal, dist, 1, {}, left);
+    EXPECT_FALSE(R2.steps.front().carried) << "r = d1/below >= 1: the carry is refused";
+    EXPECT_TRUE(R2.steps.front().beyond.has_value()) << "so the axis looks past, measured";
+    EXPECT_EQ(calls[std::make_pair(47,53)], 1);
+}

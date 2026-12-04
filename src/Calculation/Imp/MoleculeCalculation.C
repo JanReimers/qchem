@@ -836,6 +836,7 @@ void MoleculeCalculation::PilotMesh(const SCFParams& params)
     }
     rpt::Set("climbsHartree", climbHartree);
     std::string endWhy;
+    std::vector<qcMesh::BeckeClimbStep> climbBefore;   // the previous round's climb steps, at its D: a confirming round carries their ratios
     for (int round=0; ; round++)
     {
         rpt::Row row("rounds");
@@ -902,7 +903,8 @@ void MoleculeCalculation::PilotMesh(const SCFParams& params)
             return qcMesh::BeckeRungDifference(worst, qcMesh::MeshSumRoundoff(pointsAtMost(a), scale)+qcMesh::MeshSumRoundoff(pointsAtMost(b), scale));
         };
         const int cap = qcMesh::BeckePilotMaxRaises(qcMesh::BeckePilotRoleOf(stated), round);   // THE rule (qchem.Mesh.BeckeClimb), as the solid
-        const qcMesh::BeckeClimbResult climb=qcMesh::ClimbBeckeLadder(itsSetup->xcMesh, target, cal, distance, cap);
+        const qcMesh::BeckeClimbResult climb=qcMesh::ClimbBeckeLadder(itsSetup->xcMesh, target, cal, distance, cap, {}, climbBefore);   // a confirming round carries the ratios
+        climbBefore=climb.steps;
         itsPilotCost.rounds=round+1;
         rpt::json steps=rpt::json::array();
         bool over=false;
@@ -911,8 +913,15 @@ void MoleculeCalculation::PilotMesh(const SCFParams& params)
             over = over || step.over;
             std::cout<<tag<<"round "<<round<<"  "<<std::setw(8)<<std::left<<step.axis<<std::right<<" delivered "<<std::scientific<<std::setprecision(3)
                      <<step.delivered<<" (tail estimate "<<step.tailEstimate<<") on "<<MeshName(step.rung)<<" against "<<MeshName(step.reference)
-                     <<(step.beyond ? " [one rung past: d2 " : "");
-            if (step.beyond)
+                     <<(step.carried ? " [carried from the previous round's D: " : step.beyond ? " [one rung past: d2 " : "");
+            if (step.carried)
+            {
+                if (step.beyond) std::cout<<"d2 "<<step.beyondDelivered<<" against "<<MeshName(*step.beyond);
+                else             std::cout<<"the difference below "<<step.below;
+                if (step.beyondAtRoundoff) std::cout<<", at its roundoff: estimate d1 + d2]";
+                else                       std::cout<<", r re-formed with this d1 "<<step.ratio<<"]";
+            }
+            else if (step.beyond)
             {
                 std::cout<<step.beyondDelivered<<" against "<<MeshName(*step.beyond);
                 if (step.beyondAtRoundoff) std::cout<<", at its roundoff: no change seen, estimate d1 + d2]";
@@ -924,6 +933,7 @@ void MoleculeCalculation::PilotMesh(const SCFParams& params)
             steps.push_back({{"axis",step.axis},{"delivered",step.delivered},{"tailEstimate",step.tailEstimate},{"mesh",MeshName(step.rung)},
                              {"reference",MeshName(step.reference)},{"over",step.over}});
             if (step.beyond) {steps.back()["beyond"]=MeshName(*step.beyond); steps.back()["d1"]=step.delivered; steps.back()["d2"]=step.beyondDelivered; steps.back()["r"]=step.ratio; steps.back()["d2AtRoundoff"]=step.beyondAtRoundoff;}
+            if (step.carried) {steps.back()["carried"]=true; steps.back()["r"]=step.ratio; if (!step.beyond) steps.back()["below"]=step.below;}
         }
         const char* end = climb.end==qcMesh::BeckeClimbResult::End::Settled ? "settled"
                         : climb.end==qcMesh::BeckeClimbResult::End::AxisEnd ? "axisEnd" : "raiseCap";
