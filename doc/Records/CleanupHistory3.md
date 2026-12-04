@@ -1252,7 +1252,7 @@ definition.
 - Result: the Release and RelChecked builds (allTests + rundeck) print 0 warnings; the 3 `pstrf.h:161` sign-compare lines are gone.
 - Short sweep 2095/2095; anchordiff against main-417bc8b5 shows 0 movers of 1977.
 - The original row: find where the plain `-I` comes from, make it SYSTEM, 0 movers expected.
-## D-REPORT-TREE-REVIEW, lane B's items ✅ (2026-12-03, lane B; the row stays open for B7, D4, D6)
+## D-REPORT-TREE-REVIEW, lane B's items ✅ (2026-12-03, lane B; B7 2026-12-04; the row stays open for D4, D6)
 
 Lane G's first read of the whole tree (Ne atom, water, Si through qchem_py) gave each oddity an owner.  Lane B's, in landing order:
 - **2417b3a8b (A1, A2, C2 placement, D5).**  No run-root `result` (user: "If the true top level has nothing say ... the json report simply has
@@ -1273,3 +1273,26 @@ Lane G's first read of the whole tree (Ne atom, water, Si through qchem_py) gave
 Reader rules handed to lane G: pick a run by the scopes it holds (a build run holds basis/hamiltonian/seedDensity, an scf run holds
 scf, a reference run holds reference); the XC mesh's points are `hamiltonian.nonlinearMesh.points` or the fold row under the
 Hamiltonian; the Hartree route's mesh is "Hartree mesh".  Each landing's short sweep: 0 movers.
+- **6718dd0f5 (B7, 2026-12-04).**  Policies in three places (root `policy`, `scf.policy`, `hamiltonian.policy`) is the design: a
+  policy files its row where it fired, so nesting is the run sequence (ruled 2026-11-07, "a reader collects every policy array in the
+  run's tree").  What was missing was the reader: 19 tests each hand-rolled the same tree walk.  `policy::Rows(run, name)` is that walk,
+  beside the writer in `qchem.Policy`; every copy calls it.  A GUI reader (Python) follows the same rule: collect every `policy` array.
+  0 movers (tests and a read-only reader).
+
+## V-FOLDPHASE ✅ (closed 2026-12-04, lane B, from `OOD-SOLID-Cleanup.md`; flagged borderline in the RunPolicy review, 2026-11-24)
+
+The row as filed: "`FoldPhase` placement flagged borderline in the RunPolicy review | Lane B to state the client and the alternative;
+decide or drop".  DECIDED: keep, no change.
+- **The client.**  `GPW_Evaluator::LatticeFoldTerms`, the LEAD block of a k-fold (`PointSetPullback{,GGA}Folded`: the forces and the
+  stress walk real space once for every k-block of one lattice basis).  The functions, their gradients and pair products are
+  k-independent; only each block's coefficient D e^{-ik.R_n} differs, so the lead needs, per lattice translation n, every OTHER block's
+  phase.  It cannot ask block b to do its share: that is the per-block walk the fold exists to avoid.  So `FoldPhase(n)` is the
+  operation the client consumes (how my coefficient varies over cells), named for it, not an internal handed out; it sits on the
+  data-free capability face `BasisSet::KFoldable` (user ruling 2026-11-22), reached abstract -> abstract.
+- **The alternatives, and why not.**  (a) Expose k itself: names the cause, and the lead would rebuild the phase in its own convention
+  (the face's comment pins "the convention my own collocation and gather use").  (b) Carry the phase in `KFoldTerm`, as the forward does
+  in `PairProjection::foldPhase`: the caller (DensitySampler) would still have to get it from the block.  The two homes (the forward's
+  record field, the derivative's face) follow what each client holds -- the forward's terms carry a `PairProjection*`, the
+  derivative's a block -- so they are one fact read by two routes, not a duplicate to merge.
+- The review's two other candidates are gone since: `SetStreamSymmetryOps` no longer exists, and the collocation screener is built by
+  the run's setup and injected (`GPW_Evaluator.C:91`, policy.dAwareScreen).
