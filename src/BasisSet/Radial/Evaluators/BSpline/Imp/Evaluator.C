@@ -44,7 +44,7 @@ template <size_t K> Evaluator<K>::Evaluator(size_t Ngrid, double rmin, double rm
 : Internal::EvaluatorCommon<K>(Ngrid,rmin,rmax,ylm)
 , NR_Angular(ylm)
 {
-    for (size_t n=0;n<=3-Getl();n++) splines.pop_back(); //For s orbital the last spline has B(R)=1.0 with violates B(R)=0 boundary condition for 1/r prefactor.
+    for (int n=0;n<=3-Getl();n++) splines.pop_back(); //For s orbital the last spline has B(R)=1.0 with violates B(R)=0 boundary condition for 1/r prefactor.
     ns=norms();
     assert(ns.size()==splines.size());
     assert(ns.size()==ns.size());
