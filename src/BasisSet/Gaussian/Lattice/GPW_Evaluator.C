@@ -476,7 +476,7 @@ private:
         std::vector<double>  ecut;
         std::shared_ptr<const XCFeed> feed;   //!< the raw raster's XC feed over this ladder (the ground state's own)
     };
-    const TransitionLadder& Ladder(const std::string& key, const PlaneWave::PW_Grid_Evaluator& grid) const;
+    const TransitionLadder& Ladder(const std::string& key, const PlaneWave::PW_Grid_Evaluator& grid) const [[clang::lifetimebound]];
     mutable std::map<std::string,TransitionLadder> itsTransitionLadders;
     qchem::LazyLock                                itsLadderLock;   //!< Ladder() is called from k-block workers (KAxisPlan P1)
     //! The B1 kernel on the molecular block (abstract -> abstract cross-cast; THROWS if the block has none).

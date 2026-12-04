@@ -112,7 +112,7 @@ public:
     //! The density / collocation grid (level 0 of \c Levels()); null when the DFT tier is off (densityEcut 0).
     const std::shared_ptr<const PlaneWave::PW_Grid_Evaluator>& DensityGrid() const [[clang::lifetimebound]] {return itsGrid;}
     //! The ladder over the density grid (built with the ladder, never lazily).  \pre \c DensityGrid() is set.
-    const RasterLevels& Levels() const;
+    const RasterLevels& Levels() const [[clang::lifetimebound]];
     //! The ladder over a REQUESTED fine grid (a fit basis's): the same rule, a different reference.
     RasterLevels MakeLevels(std::shared_ptr<const PlaneWave::PW_Grid_Evaluator> grid) const;
     //! The tightest pair exponent a level at \a ecut may carry (\a finest: every pair), \a ecutRef the reference level's cutoff.

@@ -53,7 +53,7 @@ public:
     //! per point) each point's offset from its site's own centre (see \c OwnerOffsets).
     Mesh(rvec3vec_t r, rvec_t w, std::vector<size_t> siteStart, rvec3vec_t ownerOffset={});
 
-    const rvec3vec_t& Points () const override; //!< r_i, for the phi(r) evaluators.
+    const rvec3vec_t& Points () const [[clang::lifetimebound]] override; //!< r_i, for the phi(r) evaluators.
     //! \copydoc PointSampling::MakeFourierSampler
     //! The builder's installed strategy when there is one (the uniform raster's exact inverse FFT), else the NUFFT default at \a target.
     using PointSampling::MakeFourierSampler;

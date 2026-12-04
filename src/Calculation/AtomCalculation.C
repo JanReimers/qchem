@@ -75,7 +75,7 @@ public:
     static Outcome<std::unique_ptr<AtomCalculation>, RestartRefusal>
         PrepareRestart(const std::string& path, std::shared_ptr<const AtomSetup> setup, const SCFParams& params = {},
                        Observer onIteration = nullptr);
-    const std::optional<RestartSummary>& RestartedFrom() const override;   //!< \c PrepareRestart's judgement; empty for a fresh run
+    const std::optional<RestartSummary>& RestartedFrom() const [[clang::lifetimebound]] override;   //!< \c PrepareRestart's judgement; empty for a fresh run
     //!@}
 
     //! \brief A SAVED STATE, DRAWN (\c StateView, lane G 2026-11-13): the state at \a path on the basis \a setup builds (as
@@ -92,9 +92,9 @@ public:
     qchem::EnergyBreakdown EnergyTerms() const;
     double                 TotalCharge() const;
 
-    const sf_t&       Density()         const;
-    const sf_t&       HOMO()            const;
-    const sf_t&       Orbital(size_t i) const;
+    const sf_t&       Density()         const [[clang::lifetimebound]];
+    const sf_t&       HOMO()            const [[clang::lifetimebound]];
+    const sf_t&       Orbital(size_t i) const [[clang::lifetimebound]];
     size_t            NumOccupied()     const;
     const orbitals_t* Orbitals(const Irrep&) const;
 
@@ -136,7 +136,7 @@ private:
     EnergyBreakdown                       ProofEnergyTerms() const override;
     double                                ProofCharge()      const override;
     size_t                                ProofIterations()  const override;
-    const ChargeDensity::tDM_CD<double>&  ProofDensity()     const override;
+    const ChargeDensity::tDM_CD<double>&  ProofDensity()     const [[clang::lifetimebound]] override;
     const ScalarFunction<double>&         ProofSpinDensity() const override;
     //!@}
     mutable std::unique_ptr<const sf_t>   itsSpin;   //!< m(r) of a polarized attempt, built on first use (reset by \c RebuildSampling)

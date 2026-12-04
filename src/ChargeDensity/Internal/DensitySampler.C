@@ -134,7 +134,7 @@ public:
     //! exact derivative untouched).
     //! ONE overload, since 2026-08-22: the density asks ME for each of its own blocks' tables (typed per
     //! block -- 3c-3), so there is no first-pass gap and no "ensure this block first" hint to pass.
-    const rvec_t& Rho(const tChargeDensity<T>* cd) const override;
+    const rvec_t& Rho(const tChargeDensity<T>* cd) const [[clang::lifetimebound]] override;
     //! \brief Spin channel \f$\rho_\sigma(r_g)\f$ for \a cd's current serial -- the SPIN-NATIVE sibling of
     //! \c Rho (SymmetryUpgradePlan §4 tier 4b), cached as the {↑,↓} PAIR under ONE serial (a polarized
     //! density's \c Version() forwards to its Up child, so a single scalar cache would alias the channels).
@@ -217,7 +217,7 @@ protected:   // the periodic subclass contracts through the same fitter and tabl
     //! On EITHER fit axis (the real one since 2026-11-12); null only for a fitter without the forward, which then samples pointwise.
     const BasisSet::PairProjector<T>* MatrixProjector() const;
     //! The FIELD projection face every δ fitter carries, on either fit axis -- the pointwise route.
-    const Fitting::FieldProjector& FieldProjection() const;
+    const Fitting::FieldProjector& FieldProjection() const [[clang::lifetimebound]];
     //! \f$\rho\f$ of a density-matrix density over my points: contracted through the fitter's matrix-forward handles when it has
     //! them (every δ fitter since 2026-11-12), else evaluated pointwise as a field.  Either way it is \f$\rho[D]\f$ (pin 28), equal
     //! to roundoff (\c UTChargeDensity's \c SinglesSampler gates).  CAPABILITY decides, never T.
@@ -257,7 +257,7 @@ protected:   // the periodic subclass contracts through the same fitter and tabl
     //! Cached because it is geometry-fixed and ~100k entries wide, and \c Integrate runs a few times per
     //! SCF iteration; REAL because a \f$\delta\f$ basis's own integrals are its (real) weights, widened to
     //! the face's Bloch scalar on the way out and narrowed once, here.
-    const rvec_t& FunctionIntegrals() const;
+    const rvec_t& FunctionIntegrals() const [[clang::lifetimebound]];
     mutable rvec_t itsIntegrals;
     template <class U> hmat_t<U> MatrixT(const tobs_t<U>* bs, const rvec_t& v) const;
     //! \warning The scalar cache (itsRho) and the spin-resolved pair (itsRhoUp/Dn) have NO cross-
@@ -390,7 +390,7 @@ public:
     tSinglesGradientSampler(typename tSinglesDensitySampler<T>::fit_t fit, BasisSet::FitQuadrature quad);
     using Base::Matrix;
     //! \f$\rho=\rho_\uparrow+\rho_\downarrow\f$ off the spin cache (never the base's scalar cache: see the class note).
-    const rvec_t& Rho(const tChargeDensity<T>* cd) const override;
+    const rvec_t& Rho(const tChargeDensity<T>* cd) const [[clang::lifetimebound]] override;
     const rvec3vec_t& GradRhoPol(const tChargeDensity<T>* cd, const Spin& s) const override;
     std::optional<double> AdjointGroupResidual(const rvec3vec_t& wUp, const rvec3vec_t& wDn) const override
         {return this->itsQuad.VectorGroupResidual(wUp, wDn);}
@@ -506,7 +506,7 @@ public:
     ~PairDensitySampler();
     double Integrate(const rvec_t& f) const override;
     size_t NumPoints() const override;
-    const rvec_t& Rho(const cChargeDensity* cd) const override;
+    const rvec_t& Rho(const cChargeDensity* cd) const [[clang::lifetimebound]] override;
     //! \brief \f$\rho_\sigma(r)\f$ on the raster — SPIN-NATIVE since 2026-08-28.
     //!
     //! ⚠ IT USED TO THROW, and the throw was the tail of a CONFLATION (user, 2026-08-28: *"polarization
@@ -647,7 +647,7 @@ public:
     ~ProjectedDensitySampler();
     double Integrate(const rvec_t& f) const override;
     size_t NumPoints() const override;
-    const rvec_t& Rho(const cChargeDensity* cd) const override;
+    const rvec_t& Rho(const cChargeDensity* cd) const [[clang::lifetimebound]] override;
     const rvec_t& RhoPol(const cChargeDensity* cd, const Spin& s) const override;
     //! \c ExactFit when \f$P\f$ is exact (the ball holds every orbital pair), \c Fitted otherwise (pin 28).
     XCRhoSource RhoSource() const override {return itsSource;}
@@ -896,7 +896,7 @@ public:
     XCRhoSource RhoSource() const override {return itsFit->SourceAtPoints(itsRaster->RhoSource());}
     Symmetry::GroupPtr      Forces () const override {return itsFit->Forces ();}
     std::optional<double> GroupResidual() const override {return std::nullopt;}
-    const rvec_t& Rho(const cChargeDensity* cd) const override;
+    const rvec_t& Rho(const cChargeDensity* cd) const [[clang::lifetimebound]] override;
     const rvec_t& RhoPol(const cChargeDensity* cd, const Spin& s) const override;
     //! \f$\langle i|v|j\rangle\f$ through the exact adjoint: \a v at my points carried by the fit space onto the raster, contracted by the
     //! raster strategy.

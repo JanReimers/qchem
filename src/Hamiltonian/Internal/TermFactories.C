@@ -129,10 +129,10 @@ public:
     const st_t&  St   () const [[clang::lifetimebound]] {return itsSt;}   //!< the structure every term is built for
     const rbs_t* Basis() const {return itsBs;}   //!< the orbital basis (the fits' factory)
     bool HasMesh() const {return itsMeshMaker!=nullptr;}
-    const qcMesh::MeshParams&     Params   () const;
-    const qcMesh::MeshMaker&      MeshMaker() const;
-    const qcMesh::SymmetrySource& Symmetry () const;
-    const BasisSet::FitQuadrature& Quadrature();
+    const qcMesh::MeshParams&     Params   () const [[clang::lifetimebound]];
+    const qcMesh::MeshMaker&      MeshMaker() const [[clang::lifetimebound]];
+    const qcMesh::SymmetrySource& Symmetry () const [[clang::lifetimebound]];
+    const BasisSet::FitQuadrature& Quadrature() [[clang::lifetimebound]];
     //! \brief The molecular PP terms' ONE quadrature (both terms share it), built on the first ask under the "ppQuadrature" scope -- in the
     //! Hamiltonian's own build phase -- or null when every block assembles the PP terms in closed form (no mesh enters them).
     std::shared_ptr<const qcMesh::Mesh> PPQuadrature(const BasisSet::SpeciesRadialField& vloc, const BasisSet::SpeciesProjectorSet* sep);
@@ -152,7 +152,7 @@ public:
     //! the orbits' charges to the full mesh, solves there and reads v back at the representatives (\c qcMesh::MakeFoldedCoulomb).
     //!@{
     //! The quadrature the δ XC route samples on: the representatives when the run folds, else \c Quadrature().
-    const BasisSet::FitQuadrature& XCQuadrature();
+    const BasisSet::FitQuadrature& XCQuadrature() [[clang::lifetimebound]];
     //! The δ fit basis on \c XCQuadrature(): the shared \c Delta() on an unfolded run, its own on the representatives on a folded one.
     std::shared_ptr<const BasisSet::rFIT_SF_ABS> XCDelta(bool& built);
     //!@}
