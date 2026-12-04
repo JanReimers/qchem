@@ -1392,3 +1392,14 @@ The row as it stood:
   That is the run sequence (like B7's policies).  The missing piece was a reader: qchem-GUI 55ab4ef `qviz/cacheinfo.py` totals them (the
   Basis tab and the agent's get_basis show the line).  Seen on the way: Si's `repulsion3C` files one entry with 0 bytes (a realization the
   tally cannot size); the reader names such kinds rather than hiding them.
+
+## D-BODIES-TU-LOCAL ✅ (closed 2026-12-04, lane G)
+
+The row as it stood:
+
+| [G9] **D-BODIES-TU-LOCAL** (lane H 2026-11-23, the clang 23 exposure grep of V-MESH-FACTORY step 5; controller: one row under the bodies-to-Imp rule) | Four module INTERFACE units hold non-inline function bodies that reach TU-local helpers.  This is not ill-formed: clang 23's -WTU-local-entity-exposure fired only on `qchem.SymmetrizeMesh`, whose exported INLINE bodies called static helpers, and those bodies moved to `Lattice_3D/Imp/SymmetrizeMesh.C` (aedca3550).  These four are the same shape one `inline` away, and every edit to a body rebuilds every importer: `src/Mesh/XCPolicy.C` and `src/Mesh/BeckeClimb.C` (static helpers), `src/Calculation/GeometryOptimizer.C` and `src/Calculation/WyckoffMap.C` (anonymous namespaces) | REMAINDER: `src/Mesh/XCPolicy.C` only, after lane S's lane-s-xcinv and lane-s-xcinv-plain land (controller 2026-12-03); BeckeClimb, GeometryOptimizer and WyckoffMap DONE lane G 2026-12-03 (one commit each, verbatim moves to their `Imp/` TU).  Move each body and its helpers to the module's `Imp/` TU (CLAUDE.md: "Function bodies belong in Imp/XXX.C"), one commit per module.  0 movers expected; `scripts/import-blast --diff` gives each one's saved rebuild · lane H step 5 READY (side-session-notes) |
+
+**Closed.**  The last of the four, `src/Mesh/XCPolicy.C` (lane S's plain-mesh branch landed as 7dd0efcc7): its 289 lines of non-exported
+bodies -- the Becke recipe and ladder (`BeckeXCParams`, the rung functions over the static degree/radial tables), the cost model, the
+Uniform-vs-Becke selector `ResolveXCMesh` and its static helpers -- moved verbatim to the new `src/Mesh/Imp/XCPolicy.C`, with the
+`<cassert>` global fragment (all five asserts are in the bodies).  The interface now holds declarations, templates and constexpr only.
