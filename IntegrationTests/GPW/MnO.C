@@ -110,6 +110,7 @@ static const qchem::ChargeDensity::SeedKey kMnQ7("LDA", {{25,7}});
 
 TEST(GPW_MnO, Γ_Pol_SeedMirror)
 {
+    const double a=8.40;
     const Material mno=qchem::Materials::Get("MnO_AFM2");   // the rhombohedral AFM-II cell: Mn +m at 0 (the CORNER atom), Mn -m at 1/2, O at 1/4, 3/4
     const std::shared_ptr<UnitCell> cellp=mno.cell;
     UnitCell& cell=*cellp;
@@ -343,7 +344,6 @@ TEST(GPW_MnO, Γ_Shub_Pol_SeedDecoration)
 {
     namespace L3=BasisSet::Lattice;
     using namespace qchem::ChargeDensity;
-    const double a=8.40;
     const Material mno=qchem::Materials::Get("MnO_AFM2");   // the rhombohedral AFM-II cell: Mn +m at 0 (the CORNER atom), Mn -m at 1/2, O at 1/4, 3/4
     const std::shared_ptr<UnitCell> cellp=mno.cell;
     UnitCell& cell=*cellp;
