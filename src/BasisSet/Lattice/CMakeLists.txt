@@ -16,10 +16,10 @@ target_sources(qcLattice_BS PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILE
     BasisSet.C
 )
 target_include_directories(qcLattice_BS PRIVATE
-    ${QCHEM_BLAZE_DIR}
     ${QCHEM_JSON_INCLUDE}
     ${PROJECT_SOURCE_DIR}/src
 )
+target_include_directories(qcLattice_BS SYSTEM PRIVATE ${QCHEM_BLAZE_DIR})   # third-party headers: Blaze's own warnings stay out of our log (D-BLAZE-NOT-SYSTEM)
 set_property(TARGET qcLattice_BS PROPERTY CXX_STANDARD 23)
 target_compile_definitions(qcLattice_BS PUBLIC ${CXX_COMMON_COMPILE_DEFINITIONS})
 # The two engines, both PUBLIC so every client that reached their modules through qcLattice_BS still does:

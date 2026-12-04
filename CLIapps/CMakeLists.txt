@@ -9,9 +9,9 @@ set_property(TARGET scfrun PROPERTY CXX_STANDARD 23)
 target_include_directories(scfrun PRIVATE
     ${QCHEM_BSPLINE_INCLUDE}
     ${QCHEM_JSON_INCLUDE}
-    ${QCHEM_BLAZE_DIR}
     ${QCHEM_TABULATE_INCLUDE}
 )
+target_include_directories(scfrun SYSTEM PRIVATE ${QCHEM_BLAZE_DIR})   # third-party headers: Blaze's own warnings stay out of our log (D-BLAZE-NOT-SYSTEM)
 target_link_libraries(scfrun PUBLIC qchem qcMath qcCommon blas)
 
 # valgen: command-line valence-basis generator (GPWPlan1 step 1).  A thin arg-parser over the
@@ -22,9 +22,9 @@ set_property(TARGET valgen PROPERTY CXX_STANDARD 23)
 target_include_directories(valgen PRIVATE
     ${QCHEM_BSPLINE_INCLUDE}
     ${QCHEM_JSON_INCLUDE}
-    ${QCHEM_BLAZE_DIR}
     ${QCHEM_TABULATE_INCLUDE}
 )
+target_include_directories(valgen SYSTEM PRIVATE ${QCHEM_BLAZE_DIR})   # third-party headers: Blaze's own warnings stay out of our log (D-BLAZE-NOT-SYSTEM)
 target_link_libraries(valgen PUBLIC qchem qcMath qcCommon blas)
 
 # gpwprobe: the GPW campaign INSTRUMENTS (supercell ladder, k sweep, NaF GDM-smear probe, the V2.6 Becke
@@ -36,8 +36,8 @@ target_compile_definitions(gpwprobe PRIVATE ${CXX_COMMON_COMPILE_DEFINITIONS})
 set_property(TARGET gpwprobe PROPERTY CXX_STANDARD 23)
 target_include_directories(gpwprobe PRIVATE
     ${QCHEM_JSON_INCLUDE}
-    ${QCHEM_BLAZE_DIR}
 )
+target_include_directories(gpwprobe SYSTEM PRIVATE ${QCHEM_BLAZE_DIR})   # third-party headers: Blaze's own warnings stay out of our log (D-BLAZE-NOT-SYSTEM)
 target_link_libraries(gpwprobe PUBLIC qcGPW_Harness qchem qcMath qcCommon blas)
 
 # rundeck: run a periodic SCF from an input DECK (D-ENV step 6): structure NAME + options, --set overrides, a numbered resolved
@@ -55,8 +55,8 @@ target_compile_definitions(rundeck PRIVATE ${CXX_COMMON_COMPILE_DEFINITIONS})
 set_property(TARGET rundeck PROPERTY CXX_STANDARD 23)
 target_include_directories(rundeck PRIVATE
     ${QCHEM_JSON_INCLUDE}
-    ${QCHEM_BLAZE_DIR}
 )
+target_include_directories(rundeck SYSTEM PRIVATE ${QCHEM_BLAZE_DIR})   # third-party headers: Blaze's own warnings stay out of our log (D-BLAZE-NOT-SYSTEM)
 target_link_libraries(rundeck PUBLIC qcFrontEnd qchem qcMath qcCommon blas)
 
 # gth2upf: write a QE UPF for one of our GTH pseudopotentials with PP_CHI = our pseudo-atom's orbitals, so
@@ -64,12 +64,14 @@ target_link_libraries(rundeck PUBLIC qcFrontEnd qchem qcMath qcCommon blas)
 add_executable(gth2upf gth2upf.C)
 target_compile_definitions(gth2upf PRIVATE ${CXX_COMMON_COMPILE_DEFINITIONS})
 set_property(TARGET gth2upf PROPERTY CXX_STANDARD 23)
-target_include_directories(gth2upf PRIVATE ${QCHEM_BLAZE_DIR} ${QCHEM_JSON_INCLUDE})
+target_include_directories(gth2upf PRIVATE  ${QCHEM_JSON_INCLUDE})
+target_include_directories(gth2upf SYSTEM PRIVATE ${QCHEM_BLAZE_DIR})   # third-party headers: Blaze's own warnings stay out of our log (D-BLAZE-NOT-SYSTEM)
 target_link_libraries(gth2upf PUBLIC qchem qcMath qcCommon blas)
 
 # q2probe: the Q2 molecular Hartree-route table's driver (lane S 2026-11-25): a molecule deck converged, its wall split setup / SCF.
 add_executable(q2probe q2probe.C)
 target_compile_definitions(q2probe PRIVATE ${CXX_COMMON_COMPILE_DEFINITIONS})
 set_property(TARGET q2probe PROPERTY CXX_STANDARD 23)
-target_include_directories(q2probe PRIVATE ${QCHEM_JSON_INCLUDE} ${QCHEM_BLAZE_DIR})
+target_include_directories(q2probe PRIVATE ${QCHEM_JSON_INCLUDE})
+target_include_directories(q2probe SYSTEM PRIVATE ${QCHEM_BLAZE_DIR})   # third-party headers: Blaze's own warnings stay out of our log (D-BLAZE-NOT-SYSTEM)
 target_link_libraries(q2probe PUBLIC qchem qcMath qcCommon blas)

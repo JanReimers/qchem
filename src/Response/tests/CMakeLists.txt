@@ -11,11 +11,11 @@ target_compile_definitions(UTResponse PRIVATE ${CXX_COMMON_COMPILE_DEFINITIONS})
 set_property(TARGET UTResponse PROPERTY CXX_STANDARD 23)
 
 target_include_directories(UTResponse PRIVATE
-    ${QCHEM_BLAZE_DIR}
     ${QCHEM_GTEST_INCLUDE}
     ${QCHEM_JSON_INCLUDE}
     ${PROJECT_SOURCE_DIR}/src                       # forward.H (the FD oracle's friend)
 )
+target_include_directories(UTResponse SYSTEM PRIVATE ${QCHEM_BLAZE_DIR})   # third-party headers: Blaze's own warnings stay out of our log (D-BLAZE-NOT-SYSTEM)
 
 target_link_libraries(UTResponse PRIVATE qcResponse qchem lapack gtest)   # qchem: the Gaussian basis factory (the H2O kernel gates)
 

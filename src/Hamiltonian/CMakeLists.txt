@@ -81,9 +81,9 @@ target_sources(qcHamiltonian PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FIL
    
 set_property(TARGET qcHamiltonian PROPERTY CXX_STANDARD 23)
 target_include_directories(qcHamiltonian PRIVATE 
-    ${QCHEM_BLAZE_DIR}
     ${QCHEM_LIBXC_BUILD}
     )
+target_include_directories(qcHamiltonian SYSTEM PRIVATE ${QCHEM_BLAZE_DIR})   # third-party headers: Blaze's own warnings stay out of our log (D-BLAZE-NOT-SYSTEM)
 target_link_libraries(qcHamiltonian PUBLIC qcBasisSet qcFitting qcOrbitals qcSymmetry qcStructure qcMesh qcMath qcCommon qcLASolver qcPseudopotential xc)
 target_compile_definitions(qcHamiltonian PUBLIC ${CXX_COMMON_COMPILE_DEFINITIONS})
 

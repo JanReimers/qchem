@@ -15,8 +15,8 @@ set_property(TARGET UTSCFIterator PROPERTY CXX_STANDARD 23)
 
 target_include_directories(UTSCFIterator PRIVATE
     ${QCHEM_GTEST_INCLUDE}
-    ${QCHEM_BLAZE_DIR}
 )
+target_include_directories(UTSCFIterator SYSTEM PRIVATE ${QCHEM_BLAZE_DIR})   # third-party headers: Blaze's own warnings stay out of our log (D-BLAZE-NOT-SYSTEM)
 
 target_link_libraries(UTSCFIterator PRIVATE qchem lapack gtest)
 

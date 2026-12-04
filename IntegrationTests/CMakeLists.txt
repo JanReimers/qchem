@@ -8,9 +8,9 @@ target_compile_definitions(qcGPW_Harness PUBLIC ${CXX_COMMON_COMPILE_DEFINITIONS
 set_property(TARGET qcGPW_Harness PROPERTY CXX_STANDARD 23)
 target_include_directories(qcGPW_Harness PRIVATE
     ${QCHEM_JSON_INCLUDE}
-    ${QCHEM_BLAZE_DIR}
     ${QCHEM_LIBXC_BUILD}
 )
+target_include_directories(qcGPW_Harness SYSTEM PRIVATE ${QCHEM_BLAZE_DIR})   # third-party headers: Blaze's own warnings stay out of our log (D-BLAZE-NOT-SYSTEM)
 target_link_libraries(qcGPW_Harness PUBLIC qcUmbrella qchem qcMath qcCommon)
 
 # THE PLANE-WAVE SCF HARNESS (qchem.Tests.PW_Harness): the prototype loop + the framework driver PW runs on
@@ -21,9 +21,9 @@ target_compile_definitions(qcPW_Harness PUBLIC ${CXX_COMMON_COMPILE_DEFINITIONS}
 set_property(TARGET qcPW_Harness PROPERTY CXX_STANDARD 23)
 target_include_directories(qcPW_Harness PRIVATE
     ${QCHEM_JSON_INCLUDE}
-    ${QCHEM_BLAZE_DIR}
     ${QCHEM_LIBXC_BUILD}
 )
+target_include_directories(qcPW_Harness SYSTEM PRIVATE ${QCHEM_BLAZE_DIR})   # third-party headers: Blaze's own warnings stay out of our log (D-BLAZE-NOT-SYSTEM)
 target_link_libraries(qcPW_Harness PUBLIC qcPW_TestFields qcUmbrella qchem qcMath qcCommon)
 
 add_executable(ITMain gtestmain.C
@@ -54,17 +54,17 @@ set_property(TARGET ITMain PROPERTY CXX_STANDARD 23)
 target_include_directories(ITMain PRIVATE
     ${QCHEM_BSPLINE_INCLUDE}
     ${QCHEM_JSON_INCLUDE}
-    ${QCHEM_BLAZE_DIR}
     ${QCHEM_TABULATE_INCLUDE}
     ${QCHEM_GTEST_INCLUDE}
     ${QCHEM_LIBXC_BUILD}
 )
+target_include_directories(ITMain SYSTEM PRIVATE ${QCHEM_BLAZE_DIR})   # third-party headers: Blaze's own warnings stay out of our log (D-BLAZE-NOT-SYSTEM)
 target_link_libraries(ITMain PRIVATE qcFrontEnd qcGPW_Harness qcPW_Harness qcUmbrella qchem qcMath qcCommon xc blas gtest)
 
 
 
 # add_executable(DiracHydrogen DiracHydrogen.C)
-# target_include_directories(DiracHydrogen PRIVATE ${QCHEM_BLAZE_DIR})
+# target_include_directories(DiracHydrogen SYSTEM PRIVATE ${QCHEM_BLAZE_DIR})   # third-party headers: Blaze's own warnings stay out of our log (D-BLAZE-NOT-SYSTEM)
 # target_link_libraries(DiracHydrogen PUBLIC qchem lapack blas)
 # set_property(TARGET DiracHydrogen PROPERTY CXX_STANDARD 23)
 
