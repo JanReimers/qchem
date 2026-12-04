@@ -27,6 +27,7 @@ import qchem.Materials;   // Si_diamond (the xc.rho policy case)
 import qchem.Mesh;        // UnitCellKind
 import qchem.Mesh.XCPolicy;   // BeckeXCParams
 import qchem.Reporting;   // the policy rows the setup files
+import qchem.Policy;                            // policy::Rows: a run's policy rows, wherever they fired
 import qchem.ChargeDensity.Seed;   // SeedStrategy (the Auto seed rule)
 import qchem.SeedPolicy;           // ResolveSeed (the Auto rule's uncovered branch, on a stated coverage)
 import qchem.Structure.MeshFactory;   // MakeMeshMaker (a GPW basis demands its cell's mesh maker, V-MESH-FACTORY §4.4)
@@ -271,18 +272,7 @@ std::vector<std::string> XCRhoRows(XCRhoCell cell, Hamiltonian::XCρ rho, const 
     for (auto it=G.begin(); it!=G.end(); ++it) if (it.key().rfind(tag+"@",0)==0) filed=&it.value();
     std::vector<std::string> out;
     if (!filed) throw std::logic_error(tag+" was not filed");
-    std::function<void(const report::json&)> walk=[&](const report::json& x)
-    {
-        if (x.is_object())
-            for (auto it=x.begin(); it!=x.end(); ++it)
-            {
-                if (it.key()=="policy" && it.value().is_array())
-                    for (const auto& r : it.value()) if (r.value("name","")==rowName) out.push_back(r.value("decided",""));
-                walk(it.value());
-            }
-        else if (x.is_array()) for (const auto& y : x) walk(y);
-    };
-    walk(*filed);
+    for (const auto& r : policy::Rows(*filed, rowName)) out.push_back(r.value("decided",""));
     return out;
 }
 } // namespace
@@ -327,20 +317,7 @@ std::vector<report::json> PolicyRows(const std::string& tag, const std::string& 
     const report::json* filed=nullptr;
     for (auto it=G.begin(); it!=G.end(); ++it) if (it.key().rfind(tag+"@",0)==0) filed=&it.value();
     if (!filed) throw std::logic_error(tag+" was not filed");
-    std::vector<report::json> out;
-    std::function<void(const report::json&)> walk=[&](const report::json& x)
-    {
-        if (x.is_object())
-            for (auto it=x.begin(); it!=x.end(); ++it)
-            {
-                if (it.key()=="policy" && it.value().is_array())
-                    for (const auto& r : it.value()) if (r.value("name","")==name) out.push_back(r);
-                walk(it.value());
-            }
-        else if (x.is_array()) for (const auto& y : x) walk(y);
-    };
-    walk(*filed);
-    return out;
+    return policy::Rows(*filed, name);
 }
 
 std::vector<report::json> AutoSeedRows(const std::string& material, BasisSetData data, ChargeDensity::SeedStrategy seed,
@@ -587,20 +564,7 @@ std::vector<report::json> SnapRows(const std::string& runName)
     const report::json* last=nullptr;
     for (auto it=G.begin(); it!=G.end(); ++it) if (it.key().rfind(runName+"@",0)==0) last=&it.value();
     if (!last) throw std::logic_error("no filed run "+runName);
-    std::vector<report::json> out;
-    std::function<void(const report::json&)> walk=[&](const report::json& x)
-    {
-        if (x.is_object())
-            for (auto it=x.begin(); it!=x.end(); ++it)
-            {
-                if (it.key()=="policy" && it.value().is_array())
-                    for (const auto& r : it.value()) if (r.contains("name") && r["name"]=="SymmetrySnap") out.push_back(r);
-                walk(it.value());
-            }
-        else if (x.is_array()) for (const auto& y : x) walk(y);
-    };
-    walk(*last);
-    return out;
+    return policy::Rows(*last, "SymmetrySnap");
 }
 } // namespace
 

@@ -17,6 +17,7 @@ import qchem.Deck;
 import qchem.Parallel;     // ScopedWorkerThreads -- one process runs the same deck at two thread counts
 import qchem.Tests.Panel;  // panel::BasisDataDir (the in-tree VALENCE_LOWQ_VA file)
 import qchem.Reporting;    // the PP / functional policy rows the Li box runs file
+import qchem.Policy;                            // policy::Rows: a run's policy rows, wherever they fired
 
 namespace
 {
@@ -105,20 +106,7 @@ size_t PPFunctionalRows(const std::string& prefix)
     const qchem::report::json* last=nullptr;
     for (auto it=G.begin(); it!=G.end(); ++it) if (it.key().rfind(prefix,0)==0) last=&it.value();
     if (!last) throw std::logic_error("no filed run "+prefix);
-    size_t n=0;
-    std::function<void(const qchem::report::json&)> walk=[&](const qchem::report::json& x)
-    {
-        if (x.is_object())
-            for (auto it=x.begin(); it!=x.end(); ++it)
-            {
-                if (it.key()=="policy" && it.value().is_array())
-                    for (const auto& r : it.value()) if (r.contains("name") && r["name"]=="PPFittedFunctional") n++;
-                walk(it.value());
-            }
-        else if (x.is_array()) for (const auto& y : x) walk(y);
-    };
-    walk(*last);
-    return n;
+    return qchem::policy::Rows(*last, "PPFittedFunctional").size();
 }
 //! Run the Li q3 box under \a model; returns its outcome and how many PP / functional warnings its run filed.
 std::pair<qchem::deck::RunOutcome,size_t> RunLiBox(const std::string& model)

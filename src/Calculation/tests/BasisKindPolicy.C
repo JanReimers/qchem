@@ -24,20 +24,8 @@ report::json Judge(const std::string& file, const std::string& ppSet, const Spec
     catch (const policy::Refused& e) { if (refused) *refused=e.what(); }
     const report::json doc=report::CurrentRunReport();
     report::End();
-    report::json row=report::json::object();
-    std::function<void(const report::json&)> walk=[&](const report::json& x)
-    {
-        if (x.is_object())
-            for (auto it=x.begin(); it!=x.end(); ++it)
-            {
-                if (it.key()=="policy" && it.value().is_array())
-                    for (const auto& r : it.value()) if (r.value("name","")=="BasisKind") row=r;
-                walk(it.value());
-            }
-        else if (x.is_array()) for (const auto& y : x) walk(y);
-    };
-    walk(doc);
-    return row;
+    const auto rows=policy::Rows(doc, "BasisKind");
+    return rows.empty() ? report::json::object() : rows.back();
 }
 } // namespace
 

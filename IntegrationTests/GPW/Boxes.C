@@ -68,6 +68,7 @@ import qchem.WaveFunction;                       // cWaveFunction (the converged
 import qchem.Energy;                             // EnergyBreakdown
 import qchem.Symmetry.Irrep;                     // Irrep
 import qchem.Reporting;                          // report:: -- bracket the GPW run so grids/basis sections land
+import qchem.Policy;                            // policy::Rows: a run's policy rows, wherever they fired
 import qchem.Symmetry.Spin;                      // Spin
 import qchem.LASolver;                           // qchem::Ortho (Cholesky | Eigen | SVD -- basis orthogonalisation)
 import qchem.BasisSet.Gaussian.Lattice.GPW_IBS;         // GPW_IBS (build a concrete block for the collocation diagnostic)
@@ -395,27 +396,6 @@ TEST(GPW_O2Box, Γ_Imp_M3_Pulay_Anchor_Panel)   // PANEL case 4 (regime 1, Pulay
 // -29.9988811457: 6.7 uHa from the Becke point kO2PulayE, inside the 2e-5 target, 0.120 mHa from CP2K's -29.998761 against Becke's 0.127;
 // pin 10, the two routes judged against each other).  The twin claim is the RASTER sizing on the panel case's route, so this states Becke's
 // kind alone (sized by eps, as main's Auto -> Becke was) and keeps it.
-namespace
-{
-//! Every row the run filed under a `policy` array with this name, anywhere in its report tree.
-std::vector<qchem::report::json> PolicyRows(const qchem::report::json& j, const std::string& name)
-{
-    std::vector<qchem::report::json> out;
-    std::function<void(const qchem::report::json&)> walk=[&](const qchem::report::json& x)
-    {
-        if (x.is_object())
-            for (auto it=x.begin(); it!=x.end(); ++it)
-            {
-                if (it.key()=="policy" && it.value().is_array())
-                    for (const auto& r : it.value()) if (r.contains("name") && r["name"]==name) out.push_back(r);
-                walk(it.value());
-            }
-        else if (x.is_array()) for (const auto& y : x) walk(y);
-    };
-    walk(j);
-    return out;
-}
-} // namespace
 TEST(GPW_O2Box, Γ_Becke_Imp_M3_Pulay_PilotSizesTheRaster)
 {
     const Material box=qchem::Materials::Get("O2_box16");
@@ -460,8 +440,8 @@ TEST(GPW_O2Box, Γ_Becke_Imp_M3_Pulay_PilotSizesTheRaster)
     // Rounds 0 and 1 double the ball, so their Hartree demands (x 19.2, 16.85) are DEFERRED, not applied; round 2's ball meets eps, its
     // Hartree reading is clean, and the ball's own raster at cutoffFactor 8 (x 19.52) already meets it, so the raster stays the ball's.
     // That is the grid the panel case states (rasterX 19.2 at cutoffFactor 8 rounds to the same x 19.52), and the energy below is its.
-    const auto deferred=PolicyRows(qchem::report::CurrentRunReport(), "PilotHartreeAtWrongBall");
-    const auto settled =PolicyRows(qchem::report::CurrentRunReport(), "PilotHartreeAtSettledBall");
+    const auto deferred=qchem::policy::Rows(qchem::report::CurrentRunReport(), "PilotHartreeAtWrongBall");
+    const auto settled =qchem::policy::Rows(qchem::report::CurrentRunReport(), "PilotHartreeAtSettledBall");
     ASSERT_EQ(deferred.size(), 2u) << "one deferral per round whose ball doubles (rounds 0 and 1)";
     for (const auto& r : deferred)
     {
