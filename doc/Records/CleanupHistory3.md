@@ -1392,3 +1392,40 @@ The row as it stood:
   That is the run sequence (like B7's policies).  The missing piece was a reader: qchem-GUI 55ab4ef `qviz/cacheinfo.py` totals them (the
   Basis tab and the agent's get_basis show the line).  Seen on the way: Si's `repulsion3C` files one entry with 0 bytes (a realization the
   tally cannot size); the reader names such kinds rather than hiding them.
+
+
+## D-POINTSET-CAST ✅ (2026-12-04, lane B, 780443b6a)
+
+The row as it stood:
+
+| [G1] **D-POINTSET-CAST** (controller 2026-11-19, READY 4) | `DensitySampler_Singles` discovers `BasisSet::PointSetPullback<T>` by a cross-cast between abstract faces (justified at the site, refusing by name through `MeshDerivativeGap`, base order checked in `GPW_IBS`); the controller prefers injection | Inject the capability at the factory that builds the sampler; rides V-NONLINEAR-MESH, which moves the sampler's construction anyway · `src/ChargeDensity/Internal/Imp/DensitySampler_Singles.C`, `Records/OpenWork_History5.md` READY 4 |
+
+User rulings 2026-12-04 (through the controller): "(a) Evaluatable_IBS"; then "1 a, 2 a." and "a, CentreForward / CentreAdjoint.  Displacement
+makes me think of finite difference."  The design note is `side-session-notes/.../laneB-D-POINTSET-CAST-design.md`.
+
+**What forced the casts.**  Only the concrete IBS (GPW_IBS, PG_Cart, the SALC block) was a `PointSetPullback`.  Every hand-over after it is a
+`tobs_t<U>*` (= `Orbital_1E_IBS<U>`) through hub types: the BasisSet container, Irrep_WF / IrrepCD, `BlockDensity` in qchem.ChargeDensity,
+the sampler's `SampledBlock`.  So a client recovered the face by a cast: 6 in the XC sampler, 2 in the δ density fitter, 4 in the SALC
+forwarders.  The cause was the face sitting OUTSIDE the hand-over type, not its being a separate face.
+
+**Rejected.**  A typed field in `BlockDensity` / `SampledBlock` (IrrepCD holds only `tobs_t`, so the cast moves, not goes, unless three hubs
+change up the chain); a block→face map at the Hamiltonian factory (pointer keys); keeping the cast.
+
+**The design (the MatrixForward / MatrixAdjoint pattern: two faces of one object, never a third face that is both).**
+- `CentreForward<T>`: `Forward(pts, owner, st, CentreJets<T>&)` (was `Evaluatable_IBS::JetsOn`) and the protected `FillJets` writer door.
+  `CanGiveJets` is deleted: it had no production caller (only M_GeometryDerivatives), and `Forward` refuses by name.
+- `CentreAdjoint<T>`: `CanAdjoint` / `Adjoint(pts, c, D, st)` (was `Can/MakePointSetPullback`), `CanAdjointGGA` / `AdjointGGA`,
+  `AdjointFolded`, `AdjointGGAFolded`; `Result {gradient, moment, perPoint}`, perPoint being the derivative with respect to the points, the
+  centres held.  The defaults refuse with a reason; the face is data-free, so the client holding the block names it.
+- `Evaluatable_IBS<T>` derives both, virtually, so every orbital block IS both and a client binds `const CentreAdjoint<U>&` by an implicit
+  upcast.  `PointJets<T>` → `CentreJets<T>` (the `:CentreJets` partition); `qchem.BasisSet.PointSetPullback` is retired.
+- GPW_IBS's `CanAdjoint` is now `CanOneElectronPullback()`: false exactly in the home-only mode, where its `Adjoint` refuses (the old face
+  answered true there).
+- HubInterfaceAudit stayed green with the snapshot unchanged: `Evaluatable_IBS` lives in qchem.BasisSet.IrrepBasisSet, which is not a
+  snapshotted file; `Orbital_1E_IBS` inherits the widening, which the rulings approve.
+
+Gate: `RadialFactory.ARadialBlockRefusesACentreAdjointWithAReason` (the radial families answer Can false and refuse: the branch the null cast
+had, which no test reached).  Short sweep 2117/2117, anchordiff vs main's land-g-reporttree sweep 0 movers; Release and RelChecked 0
+warnings.  It touches the XC force path, so a cloud panel at landing (controller).  Remainder: the k-fold's KFoldable cast, row
+D-KFOLDABLE-CAST.
+
