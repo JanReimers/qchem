@@ -226,6 +226,18 @@ enum class SeedRole
                      //!< reads the adopted state, and one that fails its check is restarted on a fresh iterator.
 };
 
+//! \brief THE TRACE'S OPTIONAL COLUMNS, a POLICY from what the run IS (V1.27, lane A 2026-12-04): the facade states it from its setup and
+//! the iterator lays out what it is handed (\c SetTraceColumns).  Before, the iterator's CLASS chose them (the solid subclass inserted
+//! its columns), so a molecule on a raster or a gapless periodic run would have needed a new class.  Display only: no refusal, gate or
+//! number reads it (the first-iterate refusal is the iterator's own behaviour, \c FirstEnergyRefusal, never a layout choice).
+//! The virial is not here: the Hamiltonian answers it (\c IsVirialValid), whatever the layout.
+struct TraceColumns
+{
+    bool rasterColumns = false;   //!< ρ_lost/N, XC ρ and samp/τ after Δρ: a run that collocates its density on a raster (GPW, plane waves)
+    bool gapAlways     = false;   //!< the frontier gap as a permanent column (a periodic run: near-gapless flapping is its pathology);
+                                  //!< false: the optional QCHEM_DIAGNOSTICS=frontier block
+};
+
 template <class T> class tSCFIterator
 {
     typedef qchem::Hamiltonian::tHamiltonian<T>  ham_t;
@@ -295,6 +307,9 @@ public:
     //! a command means (save, stop, threads); the iterator only stops.
     using BoundaryHook = std::function<bool(size_t iteration)>;   //!< \a iteration: the one that just ended (this Iterate's count)
     void SetBoundaryHook(BoundaryHook hook) {itsBoundaryHook=std::move(hook);}
+    //! The trace's optional columns (\c TraceColumns), stated by the facade that builds this iterator, before \c Iterate (the header is
+    //! printed there).  A setter like \c SetObserver: display wiring, never physics.  Unstated = the plain molecular layout.
+    void SetTraceColumns(const TraceColumns& c) {itsTraceColumns=c;}
     //! Whether the last Iterate was ended by its boundary hook (a run-control stop), not by convergence or the cap.
     bool StoppedByControl() const {return itsStoppedByControl;}
 
@@ -352,18 +367,14 @@ public:
 
 protected:
     // --- PER-SYSTEM iteration display (doc/GPWPlan1.md item 2) -------------------------------------------
-    //! The verbose per-iteration trace, virtual so each system type presents the honest column set.  The
-    //! base default is the MOLECULAR layout ({#, Etotal, [F,D], ΔE/E, [Δ[F,D]], Δρ, 2+V/K, ρ_mix, accel, cfg}, plus
-    //! the optional QCHEM_DIAGNOSTICS=frontier gap block); \c SolidSCFIterator overrides both for the solid/PP layout
-    //! ({#, Etotal, [F,D], ΔE/E, Δρ, ρ_lost/N, XC ρ, ρ_mix, accel, cfg, gap} -- gap always on).  \c Iterate calls
-    //! these; the subclass never touches iterator internals (it reads only the \c IterationTrace / SCFParams).
-    //! Build this layout's VARIABLE columns, in display order.  The base contributes ΔE/E, Δ[F,D] only when MinΔFD gates,
-    //! Δρ, and -- iff the Hamiltonian says the virial theorem is meaningful (V1.27
-    //! IsVirialValid) -- the virial.  A subclass calls the base and then inserts: \c Solid_ adds the collocation ρ_lost/N
-    //! and XC ρ after Δρ.  The INVARIANT frame around them (Etotal, [F,D],
-    //! ρ_mix / accel / svMin / cfg, gap, m_site) joins them in \c RowColumns (2026-10-31), each cell carrying its own
-    //! alignment and flag glyphs inside its text writer.
-    virtual void AccumulateColumns(std::vector<ColumnData>&, const SCFParams&, size_t idealVirial) const;
+    //! The verbose per-iteration trace: ONE layout, its optional columns the facade's \c TraceColumns (V1.27).  Plain:
+    //! {#, Etotal, [F,D], ΔE/E, [Δ[F,D]], Δρ, [2+V/K], ρ_mix, accel, cfg} + the optional QCHEM_DIAGNOSTICS=frontier gap block;
+    //! \c rasterColumns adds ρ_lost/N, XC ρ, samp/τ after Δρ, and \c gapAlways makes the gap a permanent column.
+    //! Build this layout's VARIABLE columns, in display order: ΔE/E, Δ[F,D] only when MinΔFD gates, Δρ, the raster columns when
+    //! stated, and -- iff the Hamiltonian says the virial theorem is meaningful (\c IsVirialValid) -- the virial.  The INVARIANT
+    //! frame around them (Etotal, [F,D], ρ_mix / accel / svMin / cfg, gap, m_site) joins them in \c RowColumns (2026-10-31), each
+    //! cell carrying its own alignment and flag glyphs inside its text writer.
+    void AccumulateColumns(std::vector<ColumnData>&, const SCFParams&, size_t idealVirial) const;
     //! The density-change column's title: a subclass places its own columns relative to it.
     std::string DeltaRhoTitle() const {return itsHamiltonian->DeltaRhoLabel();}
     //! THE WHOLE ROW, in display order ("#" aside): the invariant frame around this layout's \c AccumulateColumns.  The ONE
@@ -373,10 +384,9 @@ protected:
     IterationRow MakeRow(const SCFParams&, const IterationTrace&) const;
     virtual void DisplayColumnHeaders(std::ostream&, const SCFParams&, size_t idealVirial) const;
     virtual void DisplayColumns      (std::ostream&, const SCFParams&, const IterationTrace&) const;
-    //! Is the frontier gap a PERMANENT column, or an optional diagnostic behind QCHEM_DIAGNOSTICS=frontier?
-    //! PERIODIC-driven, not PP-driven: near-gapless flapping is a solid pathology.  (It travels with the
-    //! grid columns today only because every gridded run here is also periodic -- see AccumulateColumns.)
-    virtual bool GapIsPermanent() const {return false;}
+    //! Is the frontier gap a PERMANENT column, or an optional diagnostic behind QCHEM_DIAGNOSTICS=frontier?  The facade's
+    //! \c TraceColumns::gapAlways.
+    bool GapIsPermanent() const {return itsTraceColumns.gapAlways;}
     //! The iteration-1 refusal (\c UnphysicalStop): the reason \a eb (\a nElectrons in the system) is impossible for this layout's
     //! system, or empty.  A FINITE system's energy measured from the electrons dispersed to infinity, E minus the structure constants
     //! (rest mass and -TS included), is <= 0 for a ground state at any geometry and charge (the TOTAL can be positive: H2 at
@@ -498,6 +508,7 @@ private:
     bool            itsFreshSeedFill=false;
     Observer        itsObserver;   //!< optional live-progress sink (default empty)
     BoundaryHook    itsBoundaryHook;              //!< optional run-control poll at each iteration's end (default empty)
+    TraceColumns    itsTraceColumns;              //!< the trace's optional columns, the facade's (\c SetTraceColumns)
     bool            itsStoppedByControl=false;    //!< the last Iterate was ended by \c itsBoundaryHook
 
     // Density-face state.  The mixer (Linear / Kerker; see qchem.ChargeDensity.DensityMixer) is built per-run
@@ -534,22 +545,9 @@ private:
 using SCFIterator  = tSCFIterator<double>;
 using cSCFIterator = tSCFIterator<dcmplx>;
 
-//! The ATOM/MOLECULE SCF driver (doc/GPWPlan1.md item 2).  Its display is the base default -- the virial-
-//! bearing molecular column set -- so this subclass exists to NAME the molecular path (the MoleculeCalculation /
-//! AtomCalculation facades build it) and to give any future molecule-only columns a home.  Inherits every
-//! base constructor unchanged.
-class MolecularSCFIterator : public tSCFIterator<double>
-{
-public:
-    using tSCFIterator<double>::tSCFIterator;
-};
-
-//! The SOLID / pseudopotential (GPW / plane-wave) SCF driver (doc/GPWPlan1.md item 2).  Overrides the trace
-//! to the solid column set: the total-energy change ΔE gates it (a non-variational collocation SCF limit-
-//! cycles [F,D]/Δρ above the fit floor while E settles), the virial is DROPPED (GTH local + KB projectors
-//! break the Coulombic-homogeneity assumption behind 2+V/K), and the frontier gap is a PERMANENT column
-//! (absorbing the former process-wide ReportBandGap() instrument -- the near-gapless flapping it watches is
-//! a solid pathology).  It DEMANDS its \c UnitCell at construction (user ruling, V-STRUCTURE-CELL-PROBE): there is no periodic
+//! The SOLID / pseudopotential (GPW / plane-wave) SCF driver (doc/GPWPlan1.md item 2): the periodic BEHAVIOUR -- the G-space
+//! mixers, the first iterate's periodic refusal and floor.  Its trace columns are NOT the class's: the facade states them
+//! (\c TraceColumns, V1.27; the solid facade's raster columns + the permanent gap).  It DEMANDS its \c UnitCell at construction (user ruling, V-STRUCTURE-CELL-PROBE): there is no periodic
 //! run without a cell, so whoever builds the iterator gathers it, and nothing below has to ask.
 class SolidSCFIterator : public tSCFIterator<dcmplx>
 {
@@ -568,9 +566,6 @@ public:
                      const UnitCell& cell, bool mixRhoM, FirstIterateFloor floor, tChargeDensity<dcmplx>* seedDensity,
                      SeedRole role=SeedRole::Guess);
 protected:
-    //! The solid column list: the base's, with the gate swapped to ΔE/E and ρ_lost/N inserted.
-    void AccumulateColumns(std::vector<ColumnData>&, const SCFParams&, size_t idealVirial) const override;
-    bool GapIsPermanent() const override {return true;}   //!< near-gapless flapping is a solid pathology
     //! A periodic cell has NO electrons-at-infinity limit (Ewald: E_el +1.59 Ha on a healthy Si Γ GTH run), and even its TOTAL can be
     //! positive when healthy (Na q1 at the atomic density: +0.047 Ha), so there is no theorem here, only a stated SCALE: a first
     //! iterate above +1 Ha PER ELECTRON is refused.  Measured: healthy cells sit within a few Ha per electron below 0 to +0.05 above;

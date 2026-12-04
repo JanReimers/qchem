@@ -1447,6 +1447,12 @@ void tSCFIterator<T>::AccumulateColumns(std::vector<ColumnData>& cols, const SCF
     cols.push_back(GateDE(ipar));
     if (ipar.MinΔFD) cols.push_back(GateFD(ipar));                    // a stated stagnation gate is shown; off, it is not
     cols.push_back(RhoCol(ipar, itsHamiltonian->DeltaRhoLabel()));
+    if (itsTraceColumns.rasterColumns)   // a run that collocates on a raster: the grid-charge leak, which rho its XC saw (pin 28), what its sampler delivered
+    {
+        cols.push_back(GridLossCol());
+        cols.push_back(XCRhoCol());
+        cols.push_back(SamplingCol());
+    }
     if (itsHamiltonian->IsVirialValid()) cols.push_back(VirialCol(ipar,idealVirial));
 }
 
@@ -1676,24 +1682,6 @@ std::string SolidSCFIterator::FirstEnergyRefusal(const EnergyBreakdown& eb, doub
     return os.str();
 }
 
-// --- The SOLID column list: the same base list, then the grid columns after Δρ ----------------------------
-// Two of the three differences from the base are here (the gate column was a third until 2026-11-02, when ΔE/E became every
-// layout's); the third (the virial) is NOT, because it is a
-// DERIVED bool, not a class axis -- IsVirialValid() answers it in either layout, so an all-electron
-// periodic run gets its virial back with no new class.  Note the bundle: ΔE/E and ρ_lost/N are GRID
-// (collocation) properties while the permanent gap is a PERIODIC one, and they sit in one class only
-// because every gridded run in the tree today is also periodic.  If a molecular grid run or a gapless
-// periodic one ever appears, splitting this is a one-class change, not archaeology.
-void SolidSCFIterator::AccumulateColumns(std::vector<ColumnData>& cols, const SCFParams& ipar,
-                                         size_t idealVirial) const
-{
-    tSCFIterator<dcmplx>::AccumulateColumns(cols,ipar,idealVirial);   // ΔE/E, [Δ[F,D]], Δρ, [virial]
-    auto rho=std::find_if(cols.begin(), cols.end(), [&](const ColumnData& c){return c.title==DeltaRhoTitle();});
-    assert(rho!=cols.end() && "the base layout carries Δρ");
-    rho=cols.insert(rho+1, GridLossCol());                             // the grid-charge leak
-    rho=cols.insert(rho+1, XCRhoCol());                                // ...and which rho its XC saw (pin 28)
-    cols.insert(rho+1, SamplingCol());                                 // ...and what its rho-tilde sampler delivered (step 2)
-}
 
 SolidSCFIterator::SolidSCFIterator(const tbs_t<dcmplx>* bs, const ElectronConfiguration* ec, qchem::Hamiltonian::tHamiltonian<dcmplx>* H,
                                    qchem::SCFAccelerators::SCFAccelerator* acc, std::unique_ptr<qchem::WaveFunction::tSCFWaveFunction<dcmplx>> wf,
