@@ -12,6 +12,7 @@ import qchem.Pseudopotential.GTH_Potentials;   // GetGTH (default Zion)
 import qchem.ChargeDensity;                    // ChannelOf + Spin (the spin-resolved channel sampling)
 import qchem.Types;                            // rvec3_t (radial sampling point)
 import qchem.AtomCalculation;
+import qchem.SetupDecisions;                   // AcceleratorTypeByName (an unknown name is refused)
 import qchem.Policy;                           // policy::Refused (a build refusal throws, as the converging constructor did)
 
 namespace qchem
@@ -81,7 +82,7 @@ GeneratedBasis GenerateValenceBasis(const ValenceBasisRecipe& r, bool showIterat
     o.atom.type=AtomType::Gaussian;
     o.atom.pseudopotential = true;
     o.atom.valence         = Zion;
-    if (!r.accelerator.empty()) o.atom.accelerator={{"type", r.accelerator}};
+    if (!r.accelerator.empty()) o.accelerator=AcceleratorTypeByName(r.accelerator, "qchem::ValenceBasisGen");   // the type's one home
     o.atom.exponentsByL    = r.shells;           // per-l independent lists: validate exactly what is emitted
     SCFParams p; p.Verbose = showIterations; // print the per-iteration convergence trace when asked
     if (r.nMaxIter>0) p.NMaxIter=size_t(r.nMaxIter);   // the recipe's cap (see ValenceBasisRecipe::nMaxIter)
@@ -118,7 +119,7 @@ double GenerateFloorEnergy(const ValenceBasisRecipe& r)
     o.atom.type=AtomType::Gaussian;
     o.atom.pseudopotential = true;
     o.atom.valence         = Zion;
-    if (!r.accelerator.empty()) o.atom.accelerator={{"type", r.accelerator}};
+    if (!r.accelerator.empty()) o.accelerator=AcceleratorTypeByName(r.accelerator, "qchem::ValenceBasisGen");   // the type's one home
     o.atom.basisPool        = BasisSetAccuracy::High;
     SCFParams p; p.MinVirial = std::nullopt;          // no virial gate under a PP (see GenerateValenceBasis)
     GateOnEnergy(p);
@@ -141,7 +142,7 @@ GeneratedSeedDensity GenerateSeedDensity(const ValenceBasisRecipe& r, int Ngrid,
     o.atom.type=AtomType::Gaussian;
     o.atom.pseudopotential = true;
     o.atom.valence         = Zion;
-    if (!r.accelerator.empty()) o.atom.accelerator={{"type", r.accelerator}};
+    if (!r.accelerator.empty()) o.accelerator=AcceleratorTypeByName(r.accelerator, "qchem::ValenceBasisGen");   // the type's one home
     o.atom.exponentsByL    = r.shells;
     if (r.spinResolved) o.spin = SpinGroup::Polarized;
     SCFParams p; p.MinVirial = std::nullopt;          // no virial gate under a PP (see GenerateValenceBasis)

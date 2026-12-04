@@ -327,7 +327,9 @@ static int Main(int argc, char** argv)
     bool dft   = (model=="LDA" || model=="DFT" || model=="Xalpha");
     bool ppmodel = (model=="PP"); // local-pseudopotential pseudo-atom (Ham_PP); --valence = valence e- count
     if (basis.empty() && molname.empty()) basis = dirac ? "Slater_RKB" : "Slater";  // atomic default (a molecule has none: it states a basis file)
-    accj["type"]=accel;
+    // `directmin` is GDM stepping from the first iteration: the type GDM with its engage gate wide open (the atom's json "type" key and
+    // its alias were retired 2026-12-03, OOD "The common Setup" seam (3): the type's one home is RunOptions::accelerator).
+    if (accel=="directmin" || accel=="DirectMin") { accel="GDM"; if (!accj.contains("EngageBelowFD")) accj["EngageBelowFD"]=1e10; }
 
     // ---- string -> enum maps ----
     std::map<string,Model> models={{"HF",Model::HF},{"DHF",Model::DHF},{"E1",Model::E1},{"DE1",Model::DE1}};
@@ -401,7 +403,8 @@ static int Main(int argc, char** argv)
     RunOptions opts;
     opts.atom.type   = bases[basis];
     opts.atom.basisPool    = accs[acc];
-    opts.atom.accelerator = accj;                  // full accelerator config (type + tuned knobs) -- the escape hatch
+    opts.accelerator = AcceleratorTypeByName(accel, "scfrun --accel");   // the type's one home: the options
+    opts.atom.accelerator = accj;                  // the tuned knobs -- the escape hatch
     if (xcNRadial>0) AtomXCMesh(opts).nRadial=xcNRadial;   // a stated XC radial count (default: sized from eps by the atom pilot)
     if (!xcRadial.empty())
     {

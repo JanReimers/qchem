@@ -152,8 +152,11 @@ TEST(MoleculeSetup, TheRetiredEMaxKeyIsRefusedNamingEngageBelowFD)
     catch (const std::invalid_argument& e) { EXPECT_NE(std::string(e.what()).find("EngageBelowFD"), std::string::npos) << e.what(); }
     AcceleratorOptions typo;
     EXPECT_THROW(ApplyAcceleratorKnobs(typo, nlohmann::json{{"Nproj",4}}), std::invalid_argument) << "a key the door never read is refused, not ignored";
+    AcceleratorOptions retired;
+    try { ApplyAcceleratorKnobs(retired, nlohmann::json{{"type","Ladder"}}); FAIL() << "the type key must be refused"; }
+    catch (const std::invalid_argument& e) { EXPECT_NE(std::string(e.what()).find("top-level `accelerator`"), std::string::npos) << e.what(); }
     AcceleratorOptions k;
-    ApplyAcceleratorKnobs(k, nlohmann::json{{"type","Ladder"},{"NProj",6},{"EngageBelowFD",0.2},{"Trust",0.3},{"stall",7},{"signal","Error"}});
+    ApplyAcceleratorKnobs(k, nlohmann::json{{"NProj",6},{"EngageBelowFD",0.2},{"Trust",0.3},{"stall",7},{"signal","Error"}});
     const SCFAccelerators::AcceleratorParams p=ResolveAcceleratorParams(k, MolecularAcceleratorDefaults(*k.diis.engageBelowFD));
     EXPECT_EQ(p.diis->Nproj, 6u); EXPECT_EQ(p.diis->EngageBelowFD, 0.2); EXPECT_EQ(p.gdm->EngageBelowFD, 0.2) << "standalone GDM follows the gate";
     EXPECT_EQ(p.gdm->Trust, 0.3); EXPECT_EQ(p.ladderGdm->Trust, 0.3) << "the door's one Trust: standalone GDM AND the Ladder rung";

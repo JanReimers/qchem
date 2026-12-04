@@ -106,7 +106,10 @@ void ApplyAcceleratorKnobs(AcceleratorOptions& a, const nlohmann::json& knobs)
     {
         const std::string& k=it.key();
         const nlohmann::json& v=it.value();
-        if      (k=="type")          continue;                                           // the setup's own (the accelerator's name)
+        if      (k=="type")
+            policy::Refuse("AcceleratorType", "atom.accelerator key \"type\"",
+                           "retired (OOD \"The common Setup\", seam (3)): the accelerator type has ONE home, the top-level `accelerator` "
+                           "(RunOptions::accelerator: DIIS, GDM, Ladder); `directmin` is `accelerator` GDM with the knob EngageBelowFD 1e10");
         else if (k=="NProj")         a.diis.nProj        =v.get<size_t>();
         else if (k=="EngageBelowFD") a.diis.engageBelowFD=v.get<double>();               // standalone GDM follows through the shared gate
         else if (k=="SVTol")         a.diis.svTol        =v.get<double>();
@@ -129,7 +132,7 @@ void ApplyAcceleratorKnobs(AcceleratorOptions& a, const nlohmann::json& knobs)
         else
             policy::Refuse("AcceleratorKnob", "atom.accelerator key \""+k+"\"",
                            "not a knob of the atom's accelerator: NProj, EngageBelowFD, SVTol, SVTolRel, Trust, ethresh, stall, floor, switchat, signal "
-                           "(and type)");
+                           "(the TYPE is the top-level `accelerator`)");
     }
 }
 
