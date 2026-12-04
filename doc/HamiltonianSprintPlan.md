@@ -71,6 +71,8 @@ Say what each version does on a molecule, an atom and a solid, and where neutral
 
 `<Operator>_<Theory>[_<Variant>]`: the theory is HF or DFT, and a variant appears only where two realizations differ in FORMULA, never for structure or grid.
 
+**AMENDED (user 2026-12-04, controller's framing accepted: "a, use Vee_Exact / Vee_Fit / Vee_Fit_Dunlap"):** the qualifier names what distinguishes the FORMULA.  For `Vee` the Coulomb operator is the same in HF and DFT, so the theory says nothing and the METHOD says everything: `Vee_Exact` (four-centre J), `Vee_Fit` (an ordinary fit: δ, multipole, grid), `Vee_Fit_Dunlap` (the Dunlap fit, its own formula).  For `Vxc` the theory IS the formula: `Vxc_HF`, `Vxc_DFT`.  For `Ven` the potential: `Ven_PP_Local`, `Ven_PP_NonLocal`.  The run report's sections use these names now (D-REPORT-TREE-REVIEW D4, lane G); the C++ class renames below follow later and read the `Vee_*` rows through this amendment: `Vee_HF` → `Vee_Exact`, `Vee_DFT` → `Vee_Fit`, `Vee_DFT_Dunlap` → `Vee_Fit_Dunlap`.
+
 | today | ruled |
 |---|---|
 | `Vee` | `Vee_HF` (landed 2026-11-15, lane S) |
