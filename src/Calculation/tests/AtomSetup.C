@@ -25,29 +25,30 @@ TEST(AtomSetup, TheStructureGivesZAndTheElectronCount)
     EXPECT_EQ(q->Ne, s->Ne) << "the (Z, charge) door builds the same atom";
 }
 
-TEST(AtomSetup, TheAcceleratorIsResolvedByNameAndAnUnknownOneIsRefused)
+TEST(AtomSetup, TheAcceleratorTypeHasOneHomeAndTheHatchNoLongerNamesOne)
 {
-    RunOptions o;
-    o.atom.accelerator={{"type","Ladder"}};
-    EXPECT_EQ(AtomSetup::Resolve(8, 0, o)->accelerator, AType::Ladder) << "the json escape hatch names it";
     RunOptions gdm; gdm.accelerator=AType::GDM;
-    EXPECT_EQ(AtomSetup::Resolve(8, 0, gdm)->accelerator, AType::GDM) << "or the options do (its one home)";
+    EXPECT_EQ(AtomSetup::Resolve(8, 0, gdm)->accelerator, AType::GDM) << "the options name it (its one home, every kind)";
+    EXPECT_EQ(AtomSetup::Resolve(8, 0, RunOptions{})->accelerator, AType::DIIS) << "Auto is the atom's policy: DIIS";
 
-    o.atom.accelerator={{"type","directmin"}};
-    const auto dm=AtomSetup::Resolve(8, 0, o);
-    EXPECT_EQ(dm->accelerator, AType::GDM);
-    EXPECT_TRUE(dm->directMin) << "the alias is kept, as GDM from the first iteration";
+    // The json escape hatch's "type" key is RETIRED (seam (3)): refused by name, its message naming the new home, whatever it names --
+    // the options' own type, another one, or the old `directmin` alias.
+    for (const char* t : {"GDM", "Ladder", "directmin", "Bogus"})
+    {
+        RunOptions o; o.accelerator=AType::GDM; o.atom.accelerator={{"type",t}};
+        const auto r=AtomSetup::Admit(Atom(8), o);
+        ASSERT_FALSE(r) << t << ": the hatch's type key is refused";
+        EXPECT_EQ(r.Error().policy, "AcceleratorType") << t;
+        EXPECT_NE(r.Error().reason.find("top-level `accelerator`"), std::string::npos) << t << ": " << r.Error().reason;
+    }
 
-    o.atom.accelerator={{"type","Bogus"}};
-    const auto bogus=AtomSetup::Admit(Atom(8), o);
-    ASSERT_FALSE(bogus) << "an unknown name is refused (it used to run DIIS silently)";
-    EXPECT_EQ(bogus.Error().policy, "AcceleratorType");
-
-    o.atom.accelerator={{"type","Ladder"}};
-    o.accelerator=AType::GDM;
-    const auto both=AtomSetup::Admit(Atom(8), o);
-    ASSERT_FALSE(both) << "the options and the escape hatch naming different accelerators";
-    EXPECT_EQ(both.Error().policy, "AcceleratorType");
+    // `directmin` is the type GDM with its engage gate wide open: both gates the old alias set.
+    RunOptions dm; dm.accelerator=AType::GDM; dm.atom.accelerator={{"EngageBelowFD",1e10}};
+    const auto s=AtomSetup::Resolve(8, 0, dm);
+    EXPECT_EQ(s->accelerator, AType::GDM);
+    ASSERT_TRUE(s->accParams.gdm && s->accParams.diis);
+    EXPECT_EQ(s->accParams.gdm->EngageBelowFD, 1e10) << "GDM steps from the first iteration";
+    EXPECT_EQ(s->accParams.diis->EngageBelowFD, 1e10);
 }
 
 TEST(AtomSetup, ThePseudoAtomKeysTheSeedLibraryAtItsValence)
