@@ -129,7 +129,7 @@ TEST(Imposition, AShubnikovImpositionIsRestrictedToTheMeshToo)
 {
     const std::vector<int> afm{+1,-1,0,0};
     struct Mesh { ivec3_t N; rvec3_t shift; bool drops; };
-    for (const Mesh m : {Mesh{ivec3_t(2,2,2),rvec3_t(0,0,0),false}, Mesh{ivec3_t(2,2,1),rvec3_t(0,0,0),true},
+    for (const Mesh& m : {Mesh{ivec3_t(2,2,2),rvec3_t(0,0,0),false}, Mesh{ivec3_t(2,2,1),rvec3_t(0,0,0),true},
                          Mesh{ivec3_t(2,2,2),rvec3_t(0.5,0,0),true}})
     {
         const Lattice_3D lat(MnO_AFM2(), m.N);

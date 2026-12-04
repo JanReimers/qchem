@@ -31,7 +31,7 @@ class NUFFTSampler : public FourierSampler
 {
 public:
     NUFFTSampler(const rvec3vec_t& r, const FourierBox& b, SamplingTarget* tgt, double tol)
-        : itsBox(b), itsTarget(tgt), itsTol(tol), itsR(&r), itsS(r.size())
+        : itsBox(b), itsTarget(tgt), itsTol(tol), itsS(r.size())
     {
         const double k=0.5/Pi;   // s_a = b_a.r / 2 pi: G.r = 2 pi dm.s
         for (size_t p=0; p<r.size(); p++) itsS[p]=rvec3_t(k*(b.b1*r[p]), k*(b.b2*r[p]), k*(b.b3*r[p]));
@@ -94,7 +94,6 @@ private:
     FourierBox                     itsBox;
     SamplingTarget*                itsTarget;
     double                         itsTol;
-    const rvec3vec_t*              itsR;
     std::vector<rvec3_t>           itsS;      //!< the points in fractional coordinates
     std::unique_ptr<NUFFT::Type2>  itsPlan;
     cvec_t                         itsGrid;

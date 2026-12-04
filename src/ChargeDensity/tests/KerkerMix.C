@@ -88,7 +88,7 @@ TEST(KerkerMix, BatchedSamplerEqualsTheDirectSeries)
 // The interior factor: mix = in + alpha*f_K*(out-in), f_K=|G|^2/(|G|^2+G0^2).  Low-G damped, high-G ~full.
 TEST(KerkerMix, DampsLowGPassesHighG)
 {
-    const double a=10.0, N=8.0, alpha=1.0, G0=1.0;
+    const double a=10.0, alpha=1.0, G0=1.0;
     const double gLow  = 2.0*M_PI*1.0/a;    // |G(1,0,0)| ~ 0.628
     const double gHigh = 2.0*M_PI*8.0/a;    // |G(8,0,0)| ~ 5.03
     const double fLow  = gLow*gLow/(gLow*gLow+G0*G0);    // ~0.283
@@ -111,7 +111,7 @@ TEST(KerkerMix, DampsLowGPassesHighG)
 // G0 -> 0 recovers plain linear mixing (f_K -> 1 for every G): mix = in + alpha*(out-in).
 TEST(KerkerMix, G0ZeroIsLinearMixing)
 {
-    const double a=10.0, N=8.0, alpha=0.5;
+    const double a=10.0, alpha=0.5;
     ΔG_Map in, out;
     in [ivec3_t(2,0,0)] = dcmplx(1.0,0.0);       out[ivec3_t(2,0,0)] = dcmplx(3.0,0.0);
     const ΔG_Map mix = KerkerStep(in, out, alpha, /*G0*/0.0, Recip(a)).mix;

@@ -966,7 +966,7 @@ public:
     virtual const ScalarFunction<double>* GetScalarFunction() const override {return this;}
 private:
     const rvec_t& itsVals;   // precomputed v_xc at the fit basis's points (owned by the caller; transient)
-    size_t        itsNPts;
+    [[maybe_unused]] size_t itsNPts;   // read only by Sample's point-set assert (NDEBUG)
 };
 
 } //namespace

@@ -270,6 +270,7 @@ public:
     //! asking for it THROWS rather than returning a silently wrong zero.
     //!@{
     using cDynamic_HT::RefreshForDensity;
+    using cDynamic_HT::GetMatrix;   // the per-block GetMatrix stays visible beside the transition overload (D-WARNINGS)
     virtual void   RefreshForDensity(const cbs_t* wholeBasis, const cChargeDensity* D0,
                                      const TransitionDensity<dcmplx>& delta) const override;
     virtual mat_t<dcmplx> GetMatrix(const cobs_t* bra, const cobs_t* ket, const Spin& s,

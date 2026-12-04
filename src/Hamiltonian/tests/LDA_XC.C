@@ -54,7 +54,7 @@ struct VWN
     static double V_c(double rho)
     {
         double rs=std::cbrt(3.0/(4.0*kPi*rho)), x=std::sqrt(rs);
-        double Q=std::sqrt(4.0*c-b*b), Xx=X(x);
+        double Xx=X(x);
         double beta=b*x0/X0_();
         // d eps_c/dx = A[ 2/x - (2x+2b)/X - beta( 2/(x-x0) - (2x+2b+2 x0)/X ) ]   (arctan terms cancel to -b/X form)
         double depsdx=A*( 2.0/x - (2.0*x+2.0*b)/Xx

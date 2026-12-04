@@ -551,6 +551,19 @@ set(CMAKE_CXX_FLAGS_DEBUG   "-g -O0")
 # PeriodicIrrepCD_RealEnergy), never as an unmarked member that overrides nothing on the other.  C++ only.
 add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-Werror=inconsistent-missing-override>)
 
+# THE WARNING SET (D-WARNINGS; user rulings 2026-12-03: "(a) the proposed set (recommended)" and, for -Woverloaded-virtual, "(i) silence
+# it with a comment and fix the 6 outliers").  -Wall -Wextra on every qchem target (third-party headers arrive as system headers), NOT
+# -Werror: warnings are visible, not fatal.  The four -Wno- are measured choices, not noise-hiding:
+#   missing-designated-field-initializers / missing-field-initializers: they fight the house idiom `{.why="..."}` (designated init that
+#     relies on member defaults) -- 113 of the ~180 sites the first count found;
+#   unused-parameter: an override that ignores an argument is normal under the abstract faces;
+#   overloaded-virtual: the real-block faces (HamRealBlockBase, the Step 3c-2 conditional mixins: tStatic_PC/VC_RealBlock_Of,
+#     Static_HT_RealBlock_Of, the BlochFaces, DeltaPeriodicFaces, DeltaAxisFitFaces) overload by BLOCK SCALAR by design, attached to the
+#     dcmplx instantiation only, and every call goes through the face, so a <dcmplx> override "hiding" the <double>-block overload is not a
+#     lookup trap here; the non-pattern sites carry a `using`.
+# -Wsign-compare earned the set on its first run: a B-spline loop bound wrapped to SIZE_MAX for l > 3 (an abort; BSplineTests).
+add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:-Wall;-Wextra;-Wno-missing-designated-field-initializers;-Wno-missing-field-initializers;-Wno-unused-parameter;-Wno-overloaded-virtual>")
+
 set(CXX_COMMON_COMPILE_DEFINITIONS
     $<$<CONFIG:Debug>:-DDEBUG>
 )
