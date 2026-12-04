@@ -71,6 +71,23 @@ public:
     Run& operator=(const Run&) = delete;
 };
 
+//! \brief RAII: a REFERENCE run that a run starts for its own purposes -- a grid pilot's or an audit's reference Hamiltonian, a forces
+//! probe (D-REPORT-TREE-REVIEW item 1, controller 2026-12-03).  The one place a FACADE opens a run (\c Run is the driver's): what the
+//! reference builds and evaluates files into a nested run of its own (its own \c GlobalReport key), so the run's own sections keep
+//! describing what the run USED.  Unlike a hand-rolled Begin/End, it says what it is, ONE LEVEL IN at its own root:
+//!   reference: {by: <the operation that started it, e.g. "gridPilot" | "gridAudit" | "coulombAudit" | "forcesProbe">,
+//!               parent: <the starting run's key>, at: <the starting run's cursor, "a/b[2]/c">, ...\a about}
+//! so a reader tells a reference from an ordinary run by the scope it holds (\c reference), never by its ID string.  \c parent and
+//! \c at are absent when no run was open.  \a about: the call site's own facts (which reference), merged in.
+class SubRun
+{
+public:
+    SubRun(const std::string& name, const std::string& by, const json& about=json::object());
+    ~SubRun() { End(); }
+    SubRun(const SubRun&)            = delete;
+    SubRun& operator=(const SubRun&) = delete;
+};
+
 //! Current nesting depth (0 == no run open, 1 == top-level run).  Console renders
 //! only at depth 1; the json keeps every depth.
 int Depth();

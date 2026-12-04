@@ -85,7 +85,7 @@ public:
     virtual Orbitals*  GetOrbitals     (const Irrep&)                           =0; //mutable access for the loop
     //! \brief BUILDS this fill's BASIS USAGE (CleanCode D-EMITAT-LOOP): per block, the occupation-weighted Mulliken population of
     //! every basis function, \f$P_i=(DS)_{ii}\f$ -- which functions carry the density, the GUI's heat map (holes, hopping).
-    //! The SCF loop asks it once per iteration ROW (the row carries it; a facade files the committed one as \c basis.usage).
+    //! The SCF loop asks it once per iteration ROW (the row carries it; a facade files the committed one as \c scf.basisUsage.usage).
     //! A crystal's k-blocks (\c Symmetry::MergeAcrossIrreps) are SUMMED per spin, each weighted by \f$w_k\f$ (an IBZ block's occupations already carry its star), to one
     //! array the size of the cell's basis: the per-cell population of each Bloch sum's atomic function.  On an IBZ wedge a
     //! representative stands for its whole star, so functions a point operation permutes (p_x and p_y, equivalent sites) are

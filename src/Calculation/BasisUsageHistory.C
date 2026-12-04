@@ -1,12 +1,12 @@
 // File: Calculation/BasisUsageHistory.C  The run report's basis-usage blocks, and policy BasisUsageHistory (their size cap).
 //
-// CleanCode D-EMITAT-LOOP (user ruling 2026-12-02, (b) with basis.usage kept outside the rows, and its heat-map extension: "This data
+// CleanCode D-EMITAT-LOOP (user ruling 2026-12-02, (b) with the usage kept outside the rows, and its heat-map extension: "This data
 // would be excellent for making a popout heat map in GUI.  It would let the user see holes and hopping etc. ... this should stay in the
 // json so the GUI can get at it.").  Every SCF iteration row carries its basis usage (SCFIterator::IterationRow::usage: per block, each
 // basis function's occupation-weighted population; a crystal's k-blocks summed per spin).  A facade keeps the rows' usage here as they
-// arrive and files, where its SCF ends:
-//   basis.usage         the LAST iterate's, at full precision, as rows {irrep, index, pop} (tests and valgen sum it);
-//   basis.usageHistory  every kept iteration's, rounded to 1e-4: {irreps: [labels], every: n, iterations: [i...], pop: [[[...]...]...]}
+// arrive and files, where its SCF ends, one level in under that SCF's scope (D-REPORT-TREE-REVIEW, controller 2026-12-03):
+//   scf.basisUsage.usage         the LAST iterate's, at full precision, as rows {irrep, index, pop} (tests and valgen sum it);
+//   scf.basisUsage.usageHistory  every kept iteration's, rounded to 1e-4: {irreps: [labels], every: n, iterations: [i...], pop: [[[...]...]...]}
 //                       (pop[r][b][i]: kept row r, block b, function i).
 // POLICY BasisUsageHistory caps the history near 1 MB of json: above it, every n-th iteration plus the last (n doubling as the run grows),
 // reported as a policy row when it fires.  MnO AFM-II (~200 KB) fits whole.
@@ -37,7 +37,7 @@ public:
 private:
     struct Kept { size_t position; size_t iteration; std::vector<rvec_t> pop; };   //!< pop rounded to 1e-4, block by block
     std::vector<Kept>                          itsKept;      //!< every itsEvery-th row (positions 1, 1+n, 1+2n, ...)
-    std::optional<SCFIterator::IterationRow>   itsLast;      //!< the last row, full precision: basis.usage and the history's last entry
+    std::optional<SCFIterator::IterationRow>   itsLast;      //!< the last row, full precision: usage and the history's last entry
     size_t                                     itsSeen  = 0; //!< rows added this SCF
     size_t                                     itsEvery = 1; //!< the stride the cap set
     size_t                                     itsValuesPerRow = 0;

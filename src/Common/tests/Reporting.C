@@ -155,7 +155,7 @@ TEST(Reporting, ConsoleRendersOnlyAtDepth1)
 }
 
 // A block of ROWS (an array of objects) set inside a Scope is RECORDED but not rendered at the scope's close: rows belong to their
-// own scopes, and a bulky per-function table (basis.usage, filed from the run's last iterate) is for the json reader, not the console.
+// own scopes, and a bulky per-function table (scf.basisUsage.usage, filed from the run's last iterate) is for the json reader, not the console.
 TEST(Reporting, RowsSetInAScopeAreRecordedNotRendered)
 {
     const json block = json::array({ { { "irrep", "s" }, { "index", 0 }, { "pop", 1.25 } } });
@@ -513,6 +513,48 @@ TEST(Reporting, ARowAndAScopeCannotShareAKey)
     EXPECT_EQ(run.at("symmetry").at("kept"), 4);
     EXPECT_EQ(run.at("symmetry").at("dropped"), 2);
     EXPECT_EQ(run.at("basis").at("policy")[0].at("name"), "C");
+    ClearGlobal();
+}
+
+// -- a REFERENCE run says who started it, one level in (D-REPORT-TREE-REVIEW item 1, controller 2026-12-03) ------------------------------
+// The pilots' and audits' reference Hamiltonians filed into hand-rolled nested runs that looked like ordinary runs.  A SubRun files
+// `reference: {by, parent, at, ...about}` at its own root, keeps what it builds out of the starting run, and restores that run's cursor.
+TEST(Reporting, ASubRunSaysWhoStartedItAndWhereOneLevelIn)
+{
+    ClearGlobal();
+    Begin("outer", "t0");
+    {
+        const Scope pilot("gridPilot");
+        const Row round("rounds");
+        Set("round", 0);
+        {
+            const SubRun sub("mesh pilot reference m", "gridPilot", {{"mesh", "m"}});
+            const Scope ham("hamiltonian");
+            Set("points", 42);
+        }
+        Set("after", 1);   // the starting run's cursor is back where the SubRun found it
+    }
+    End();
+    const json* outer=nullptr; const json* sub=nullptr;
+    for (auto it=GlobalReport().begin(); it!=GlobalReport().end(); ++it)
+    {
+        if (it.key()=="outer@t0") outer=&it.value();
+        if (it.key().rfind("mesh pilot reference m@",0)==0) sub=&it.value();
+    }
+    ASSERT_TRUE(outer && sub);
+    const json& ref=sub->at("reference");
+    EXPECT_EQ(ref.at("by"), "gridPilot");
+    EXPECT_EQ(ref.at("parent"), "outer@t0");
+    EXPECT_EQ(ref.at("at"), "gridPilot/rounds[0]");
+    EXPECT_EQ(ref.at("mesh"), "m");
+    EXPECT_EQ(sub->at("hamiltonian").at("points"), 42);
+    EXPECT_EQ(outer->at("gridPilot").at("rounds")[0].at("after"), 1);
+    EXPECT_FALSE(outer->contains("hamiltonian")) << "what the reference built stays in its own run";
+    ClearGlobal();
+    { const SubRun alone("probe", "forcesProbe"); }   // no run open: no parent, no at
+    const json& lone=GlobalReport().begin().value().at("reference");
+    EXPECT_EQ(lone.at("by"), "forcesProbe");
+    EXPECT_FALSE(lone.contains("parent") || lone.contains("at"));
     ClearGlobal();
 }
 

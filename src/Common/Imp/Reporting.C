@@ -147,6 +147,21 @@ void Begin(const std::string& name, const std::string& startTime)
 
 static void renderSectionToConsole(const std::string& name, const json& section, double t, const double* tOpen);   // defined below
 
+SubRun::SubRun(const std::string& name, const std::string& by, const json& about)
+{
+    json reference=json{{"by", by}};
+    if (!g_stack.empty())   // the starting run and where in it: read BEFORE Begin, which saves and clears the cursor
+    {
+        std::string at;
+        for (const auto& s : g_cursor) at += s.isIndex ? "["+std::to_string(s.idx)+"]" : (at.empty() ? "" : "/")+s.key;
+        reference["parent"]=g_stack.back().key;
+        reference["at"]=at;
+    }
+    for (auto it=about.begin(); it!=about.end(); ++it) reference[it.key()]=it.value();
+    Begin(name);
+    g_stack.back().doc["reference"]=std::move(reference);   // at the reference run's own root, before anything it builds
+}
+
 void End()
 {
     assert(!g_stack.empty() && "End() with no matching Begin()");
@@ -293,7 +308,7 @@ void renderTable(const json& arr, std::ostream& os, int indent)
         t.add_row(cells);
     }
     t.row(0).format().font_style({ FontStyle::bold });
-    // Inter-row rules: if the LEADING column repeats down the table (a GROUPED table -- e.g. basis.usage,
+    // Inter-row rules: if the LEADING column repeats down the table (a GROUPED table -- e.g. scf.basisUsage.usage,
     // many s rows then many p rows) keep a rule only BETWEEN groups (leading value changes) and none within,
     // so each group reads as one block.  If the leading column is all-distinct (e.g. perIrrep, one row per
     // irrep) drop every inter-row rule for a compact list.  Row 1's top (the header rule) is always kept.

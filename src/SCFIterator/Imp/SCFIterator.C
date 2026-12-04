@@ -643,8 +643,11 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
             // cache answers it.  An observable, so it is not E_T's to approximate.
             eb.charge.siteMoments=itsHamiltonian->SiteMoments(itsCD.get());
             if (!energyIsTaylor)
+            {
+                qchem::report::Scope scf("scf");   // the SCF's own fact, one level in (D-REPORT-TREE-REVIEW, controller 2026-12-03)
                 qchem::report::Set("energyPerIteration", "E_T = E[D_in] + Re Tr(F[D_in](D_out-D_in)): second order in D_out-D_in "
                                    "(a D-mixer's next Fock is not D_out); the final E is the exact E_KS[D_out]");
+            }
         }
         else
         {
@@ -804,7 +807,10 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
         assert(EnergyDensityIsTheOutput() && "SCF: the final energy is evaluated on a density that is not the C f C† output");
         E=eb.GetTotalEnergy();
         energyIsTaylor=false;
-        qchem::report::Set("energyTaylorGap", std::fabs(ET-E));
+        {
+            qchem::report::Scope scf("scf");   // the SCF's own fact, one level in (D-REPORT-TREE-REVIEW, controller 2026-12-03)
+            qchem::report::Set("energyTaylorGap", std::fabs(ET-E));
+        }
         if (ipar.Verbose)
         {
             qchem::report::FormatGuard keep(cout);
@@ -863,7 +869,7 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
     }
 
     // (The basis-usage heat map is NOT requested from here any more -- V1.14: the WF announces it from its own
-    //  FillOrbitals, so the record's basis.usage is the last fill's, and the iterator tells nobody to report.)
+    //  FillOrbitals, so the record's scf.basisUsage.usage is the last fill's, and the iterator tells nobody to report.)
 
     // The previous working density is read only INSIDE the loop, after each step's install has refreshed it, so it is dead
     // here.  Released, because the caller's next act is usually to take the converged density OUT (a third generation of

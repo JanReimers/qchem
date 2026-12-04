@@ -33,7 +33,7 @@ import qchem.Symmetry.Irrep;
 import qchem.Structure;                  // Molecule, Atom
 import qchem.BasisSet;                   // Real_BS
 import qchem.BasisSet.Gaussian.Point.Factory;  // Gaussian::Factory, BasisSetData
-import qchem.Reporting;                  // report::GlobalReport -- inspect the recorded basis.usage
+import qchem.Reporting;                  // report::GlobalReport -- inspect the recorded scf.basisUsage.usage
 
 using namespace qchem;
 
@@ -207,7 +207,7 @@ TEST(ValenceBasisGen, AssembleValenceLowqFile)
 }
 
 // The basis-USAGE heat map (doc/GPWPlan1 §1): the pseudo-atom SCF records per-function occupation-weighted
-// Mulliken populations P_i=(DS)_ii into the run report's basis.usage.  Their SUM over all functions is
+// Mulliken populations P_i=(DS)_ii into the run report's scf.basisUsage.usage.  Their SUM over all functions is
 // Tr(DS)=the valence electron count (the S-orthonormal orbitals make each occupied orbital contribute its
 // occupation) -- the correctness anchor for the whole heat-map pipeline (Orbitals -> IrrepWF -> SCFIterator
 // -> Reporting).  Al q3 (3s^2 3p^1) => 3 valence electrons.
@@ -218,16 +218,16 @@ TEST(ValenceBasisGen, BasisUsageSumsToElectronCount)
     ValenceBasisRecipe r;
     r.element="Al"; r.Zion=3; r.electrons=3;
     r.shells={ {0, EvenTemperedWindow(6, 0.04, 4.0)}, {1, EvenTemperedWindow(5, 0.05, 2.5)} };
-    { rpt::Run run("valgen Al validate"); GenerateValenceBasis(r); }   // the test is the driver: its run records the atom's basis.usage
+    { rpt::Run run("valgen Al validate"); GenerateValenceBasis(r); }   // the test is the driver: its run records the atom's scf.basisUsage.usage
 
     double sum=0.0; size_t nrows=0; bool found=false;
-    for (auto& [key, run] : rpt::GlobalReport().items())
-        if (run.contains("basis") && run["basis"].contains("usage"))
+    for (auto& [key, run] : rpt::GlobalReport().items())   // the SCF's usage, one level in under its scf (D-REPORT-TREE-REVIEW)
+        if (run.contains("scf") && run["scf"].contains("basisUsage"))
         {
             found=true;
-            for (auto& row : run["basis"]["usage"]) { sum += row["pop"].template get<double>(); nrows++; }
+            for (auto& row : run["scf"]["basisUsage"]["usage"]) { sum += row["pop"].template get<double>(); nrows++; }
         }
-    std::cout << "[basis.usage] found=" << found << " rows=" << nrows << " sum(pop)=" << sum << std::endl;
+    std::cout << "[scf.basisUsage.usage] found=" << found << " rows=" << nrows << " sum(pop)=" << sum << std::endl;
     EXPECT_TRUE(found);
     EXPECT_EQ(nrows, 11u);              // 6 s + 5 p functions
     EXPECT_NEAR(sum, 3.0, 1e-6);       // Sum_i (DS)_ii = Tr(DS) = N valence electrons

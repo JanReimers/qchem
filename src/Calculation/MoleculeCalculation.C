@@ -248,9 +248,10 @@ private:
     qchem::Hamiltonian::rHamiltonian* MakeHamiltonianOn(const qcMesh::MeshParams& mesh, const qchem::Hamiltonian::CoulombRoute& coulomb,
                                                         const qchem::Hamiltonian::CoulombFitSlot<double>& fit,
                                                         const qcMesh::SymmetrySource* symmetry=nullptr) const;
-    //! The audit body: the run against the Hamiltonian on \a reference built under \a symmetry, named \a referenceName, under \a title.
+    //! The audit body: the run against the Hamiltonian on \a reference built under \a symmetry, named \a referenceName, under \a title
+    //! (the console's) in a reference run started \a by that audit (\c report::SubRun: "meshAudit" | "foldAudit").
     GridAuditResult AuditAgainst(const qcMesh::MeshParams& reference, const qcMesh::SymmetrySource& symmetry, const std::string& referenceName,
-                                 const char* title) const;
+                                 const char* title, const char* by) const;
     //! THE COULOMB-FIT CHECK (policy CoulombFitResidual): the fit's J error, J_δ − J_fit, at \a d -- the seed's first density before the
     //! SCF (\a when "seed"), the converged one after (\a when "converged").  WARNs over the accuracy target; skipped, saying so, when the
     //! δ reference would not fit in memory.

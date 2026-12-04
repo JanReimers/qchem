@@ -672,7 +672,7 @@ template <class T> typename tCalculation<T>::RowObserver tCalculation<T>::Keepin
     };
 }
 
-// basis.functions (CleanCode D-USAGE-LABELS, user ruling 2026-12-03 option A): per spatial block, one row per function in the block's
+// basis.functions (CleanCode D-USAGE-LABELS, user ruling 2026-12-03 option A; filed by the build, controller 2026-12-03): per spatial block, one row per function in the block's
 // order -- the heat map's row labels.  A label's centres are geometry; the report numbers them by the run's own sites (index, element).
 static report::json FunctionsJson(const WaveFunction::BasisLabels& labels, const Structure& st)
 {
@@ -709,11 +709,17 @@ static report::json FunctionsJson(const WaveFunction::BasisLabels& labels, const
     return out;
 }
 
-template <class T> void tCalculation<T>::ReportBasisUsage(const WaveFunction::BasisLabels& labels)
+template <class T> void tCalculation<T>::ReportBasisUsage()
 {
     itsUsageHistory.ReportThinning();   // the policy row, at the caller's cursor (beside the stage's other policy rows)
-    report::Scope basis("basis");
+    report::Scope scf("scf");           // the SCF's own fact, one level in, as its result (D-REPORT-TREE-REVIEW, controller 2026-12-03)
+    report::Scope usage("basisUsage");
     itsUsageHistory.File();
+}
+
+template <class T> void tCalculation<T>::ReportBasisFunctions(const WaveFunction::BasisLabels& labels)
+{
+    report::Scope basis("basis");   // merges into the build's basis (a Scope renders only what it adds)
     report::Set("functions", FunctionsJson(labels, StateStructure()));
 }
 

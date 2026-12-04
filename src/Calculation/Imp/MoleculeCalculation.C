@@ -227,6 +227,7 @@ void MoleculeCalculation::BuildGraph()
             itsCarryExact=false;
         }
     }
+    ReportBasisFunctions(itsScf->MakeBasisLabels());   // basis.functions, once, where the basis is built (D-USAGE-LABELS)
 }
 
 const Setup& MoleculeCalculation::GetSetup() const {return *itsSetup;}
@@ -297,7 +298,7 @@ bool MoleculeCalculation::RunStage(const SCFParams& asked)
 
     ReportResult(Tag(), itsScf->Converged(), itsIterations, itsDensity->GetTotalCharge(), itsScf->GetEnergy(), LastRow(),
                  itsSetup->opts.accuracy.Target(Consumes(), itsStructure->GetNumAtoms()), pilotIterations);
-    ReportBasisUsage(itsScf->MakeBasisLabels());   // basis.usage + its history (CleanCode D-EMITAT-LOOP) + the functions' labels (D-USAGE-LABELS)
+    ReportBasisUsage();   // scf.basisUsage: usage + its history (CleanCode D-EMITAT-LOOP)
     return true;
 }
 
@@ -481,7 +482,7 @@ std::unique_ptr<qchem::ChargeDensity::rDM_CD> MoleculeCalculation::MakeCarriedDe
 GridAuditResult MoleculeCalculation::MeshAudit(const qcMesh::MeshParams& reference) const
 {
     return AuditAgainst(reference, *itsMeshSymmetry,
-                        "Becke mesh ("+std::to_string(reference.nRadial)+", "+std::to_string(reference.angularDegree)+")", "[mesh audit]");
+                        "Becke mesh ("+std::to_string(reference.nRadial)+", "+std::to_string(reference.angularDegree)+")", "[mesh audit]", "meshAudit");
 }
 
 namespace {
@@ -506,11 +507,11 @@ GridAuditResult MoleculeCalculation::FoldAudit() const
         throw std::invalid_argument("qchem::MoleculeCalculation::FoldAudit: this run's mesh has no point group to fold under (C1, or the lab frame kept)");
     const bool folded=itsMeshSymmetry->AveragesDensityOverOrbits();
     return AuditAgainst(itsSetup->xcMesh, FlippedFold(*itsMeshSymmetry),
-                        std::string("the same mesh ")+(folded ? "unfolded" : "folded"), "[fold audit]");
+                        std::string("the same mesh ")+(folded ? "unfolded" : "folded"), "[fold audit]", "foldAudit");
 }
 
 GridAuditResult MoleculeCalculation::AuditAgainst(const qcMesh::MeshParams& reference, const qcMesh::SymmetrySource& symmetry,
-                                                  const std::string& referenceName, const char* title) const
+                                                  const std::string& referenceName, const char* title, const char* by) const
 {
     namespace rpt = qchem::report;
     const auto* wf = itsScf ? itsScf->GetWaveFunction() : nullptr;
@@ -522,9 +523,12 @@ GridAuditResult MoleculeCalculation::AuditAgainst(const qcMesh::MeshParams& refe
     std::vector<std::vector<Symmetry::Molecule::AoShell>> shellsOf;   // per basis block: its AO shells, empty for a SALC block
     R.reference = referenceName;
     {
-        // FENCED: the reference Hamiltonian files its meshes and fit bases as it builds and first evaluates; a nested run keeps them out
-        // of this run's `hamiltonian` section.  RAII: an exception mid-audit must not leave the report nested.
-        struct Fence { explicit Fence(const std::string& n) {rpt::Begin(n);} ~Fence() {rpt::End();} } fence(std::string(title)+" reference ("+R.reference+")");
+        // A REFERENCE RUN: the reference Hamiltonian files its meshes and fit bases as it builds and first evaluates; a nested run keeps
+        // them out of this run's `hamiltonian` section, and inside it they file under its own `hamiltonian` (D-REPORT-TREE-REVIEW B1).
+        // RAII: an exception mid-audit must not leave the report nested.
+        rpt::SubRun run(std::string(title)+" reference ("+R.reference+")", by,
+                        {{"reference", R.reference}});
+        rpt::Scope hamiltonian("hamiltonian");
         std::unique_ptr<qchem::Hamiltonian::rHamiltonian> hamRef(MakeHamiltonianOn(reference, symmetry));
         itsHam->RefreshForDensity(itsBasis, d);
         hamRef->RefreshForDensity(itsBasis, d);
@@ -612,8 +616,10 @@ MoleculeCalculation::CoulombAuditResult MoleculeCalculation::CoulombAudit(const 
     R.reference=RouteName(reference);
     const auto t0=std::chrono::steady_clock::now();
     {
-        // FENCED, as MeshAudit's reference: its mesh, fit and policy rows go to a nested run.  RAII: an exception must not leave the report nested.
-        struct Fence { explicit Fence(const std::string& n) {rpt::Begin(n);} ~Fence() {rpt::End();} } fence("coulomb audit reference ("+R.reference+")");
+        // A REFERENCE RUN, as MeshAudit's: its mesh, fit and policy rows go to a nested run, under its own `hamiltonian` (B1).  RAII: an
+        // exception must not leave the report nested.
+        rpt::SubRun run("coulomb audit reference ("+R.reference+")", "coulombAudit", {{"reference", R.reference}});
+        rpt::Scope hamiltonian("hamiltonian");
         H::CoulombFitSlot<double> slot;   // the reference's own fit, if it has one; never the run's
         if (H::UsesCoulombFitBasis(reference))
             (void)slot.GetOrFill([&]
@@ -732,8 +738,10 @@ void MoleculeCalculation::CheckCoulombFit(const qchem::ChargeDensity::rDM_CD* d,
     const auto t0=std::chrono::steady_clock::now();
     double Jfit=0.0, Jdelta=0.0;
     {
-        // FENCED: the reference's mesh and term reports go to a nested run, so this run's `hamiltonian` keeps describing what it USED.
-        struct Fence { explicit Fence(const std::string& n) {rpt::Begin(n);} ~Fence() {rpt::End();} } fence("coulomb fit check "+when);
+        // A REFERENCE RUN: the delta reference's mesh and term reports go to a nested run, under its own `hamiltonian` (B1), so this
+        // run's `hamiltonian` keeps describing what it USED.
+        rpt::SubRun run("coulomb fit check "+when, "coulombFitCheck", {{"when", when}, {"reference", "delta"}});
+        rpt::Scope hamiltonian("hamiltonian");
         auto eee=[&](const H::rHamiltonian& h)
         {
             double E=0.0; bool found=false;
@@ -862,8 +870,10 @@ void MoleculeCalculation::PilotMesh(const SCFParams& params)
         auto probe=[&](const qcMesh::MeshParams& m) -> const Probe&
         {
             if (auto it=probes.find(MeshName(m)); it!=probes.end()) return it->second;
-            // FENCED: a reference's own mesh and fit reports go to a nested run, so this run's `hamiltonian` keeps describing what it USED.
-            struct Fence { explicit Fence(const std::string& n) {rpt::Begin(n);} ~Fence() {rpt::End();} } fence("mesh pilot reference "+MeshName(m));
+            // A REFERENCE RUN: its own mesh and fit reports go to a nested run, under its own `hamiltonian` (B1), so this run's
+            // `hamiltonian` keeps describing what it USED.
+            rpt::SubRun run("mesh pilot reference "+MeshName(m), "gridPilot", {{"mesh", MeshName(m)}});
+            rpt::Scope hamiltonian("hamiltonian");
             const std::unique_ptr<qchem::Hamiltonian::rHamiltonian> h(MakeHamiltonianOn(m));
             h->RefreshForDensity(itsBasis, d);
             ++itsPilotCost.referencesBuilt;
@@ -1283,7 +1293,7 @@ Outcome<PESPoint, PESFailure> MoleculeSession::ConvergeAt(const std::optional<rm
         if (itsPoint) missing=itsPoint->MissingGradients();
         else
         {
-            struct Fence { Fence() {report::Begin("forces probe");} ~Fence() {report::End();} } fence;
+            report::SubRun run("forces probe", "forcesProbe");   // the probe's build files as a build run does (its basis, its hamiltonian)
             MoleculeCalculation probe(MoleculeCalculation::BuildOnly{}, itsSetup, at, nullptr, nullptr, /*geometryPoint*/true);
             probe.BuildGraph();
             missing=probe.MissingGradients();
