@@ -92,7 +92,7 @@ int main(int argc, char** argv)
 
         if (resolved)   // the deck as it will RUN: read, resolved against the structure files, written back (no basis, no SCF)
         {
-            (void)qchem::deck::Resolve(spec);
+            if (qchem::deck::KindOf(spec)==qchem::deck::RunKind::Solid) (void)qchem::deck::Resolve(spec);   // a molecule's record derives nothing
             std::cout<<qchem::deck::ToJson(spec).dump(2)<<"\n";
             return 0;
         }

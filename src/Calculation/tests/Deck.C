@@ -1814,3 +1814,110 @@ TEST(Deck, ACellRelaxsWrittenDeckReRunsStressFree_Long)
     EXPECT_LT(g2.at("maxAbsG").get<double>(), 3.0*threshold) << "the relaxed cell is stress-free on its own sizing too";
     EXPECT_NEAR(*o2.energy, Erelax, 2e-5) << "the same point, up to the two sizings' grid error (the run's target, eps 1e-5 x 2 atoms)";
 }
+
+// ---- a MOLECULE or an ATOM deck RUNS (OOD "Deck: Run / Vet / View for a molecule or an atom", 2026-12-04) ----
+import qchem.MoleculeCalculation;
+import qchem.AtomCalculation;
+TEST(Deck, AMoleculeDeckRunsWritesItsRecordAndEqualsTheSameRunBuiltByHand)
+{
+    const json payload={{"structure","H2O"},{"model","LDA"},{"pp","gth-lda-valence"},{"basis",{{"data","dzvp"}}}};
+    deck::RunSpec spec; deck::FromJson(payload,spec);
+    ASSERT_EQ(deck::KindOf(spec), deck::RunKind::Molecule);
+    const fs::path dir=TmpDir("molrun");
+    deck::Provenance pv; pv.commandLine="test"; pv.codeVersion="t";
+    const deck::RunOutcome out=deck::Run(spec,pv,dir);
+    ASSERT_TRUE(out.converged) << out.summary;
+    ASSERT_TRUE(out.energy.has_value());
+    EXPECT_EQ(out.revision.filename(),"H2O.r001.json");
+    const json rec=json::parse(std::ifstream(out.revision));
+    EXPECT_TRUE(rec.at("results").at("converged").get<bool>()) << "a molecule's record files its verdict";
+    EXPECT_DOUBLE_EQ(rec.at("results").at("energy").get<double>(), *out.energy);
+    EXPECT_EQ(rec.at("provenance").at("basisFile"),"dzvp.bsd") << "the record names the molecule's basis FILE";
+    EXPECT_EQ(rec.at("provenance").at("basisChecksum").get<std::string>().size(),16u);
+    deck::RunSpec again; deck::FromJson(deck::LoadDeck(out.revision,"t"),again);
+    EXPECT_EQ(deck::ToJson(again), deck::ToJson(spec)) << "the record reloads to the deck that ran";
+
+    // the SAME run through the facade: the deck path adds nothing
+    auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(StructureData::GetMolecule("H2O"), spec.opts, spec.accel)).TakeValue();
+    (void)calc->Converge();
+    auto R=calc->Result(); ASSERT_TRUE(R);
+    EXPECT_DOUBLE_EQ(R->Energy(), *out.energy);
+    fs::remove_all(dir);
+}
+
+TEST(Deck, AMoleculeScheduleSavesAndAStemRestartIsAnExactResumeWithItsViewDrawn)
+{
+    const fs::path dir=TmpDir("molrestart");
+    deck::Provenance pv; pv.codeVersion="t";
+    const json base={{"structure","H2O"},{"model","LDA"},{"pp","gth-lda-valence"},{"basis",{{"data","dzvp"}}}};
+    json d1=base; d1["state"]={{"save","auto"}};
+    d1["schedule"]={{{"accelerator","DIIS"}},{{"accelerator","GDM"}}};   // each stage on ITS accelerator (OOD per-stage accelerator)
+    deck::RunSpec s1; deck::FromJson(d1,s1);
+    const auto r1=deck::Run(s1,pv,dir);
+    ASSERT_TRUE(r1.converged) << r1.summary;
+    const fs::path state=dir/"states"/"H2O.r001.h5";
+    ASSERT_TRUE(fs::exists(state)) << "save:auto writes states/<stem>.h5 for a molecule too";
+
+    json d2=base; d2["state"]={{"restartFrom","H2O.r001"}};
+    deck::RunSpec s2; deck::FromJson(d2,s2);
+    const auto r2=deck::Run(s2,pv,dir);
+    ASSERT_TRUE(r2.converged) << r2.summary;
+    EXPECT_NEAR(*r2.energy,*r1.energy,1e-8) << "a stem restart of the converged state stays at the answer";
+    EXPECT_EQ(json::parse(std::ifstream(r2.revision)).at("provenance").at("restartedFrom"),"H2O.r001.json");
+
+    auto v=deck::View(s1, state.string());
+    ASSERT_TRUE(v) << v.Error().details;
+    EXPECT_TRUE((*v)->Judgement().exact) << "the deck's own spec views its own state as an exact match";
+    fs::remove_all(dir);
+}
+
+TEST(Deck, AnAtomDeckRunsAndEqualsTheSameRunBuiltByHand)
+{
+    const json payload={{"structure","B"},{"model","LDA"},{"atom",{{"type","Gaussian"}}}};
+    deck::RunSpec spec; deck::FromJson(payload,spec);
+    ASSERT_EQ(deck::KindOf(spec), deck::RunKind::Atom);
+    const fs::path dir=TmpDir("atomrun");
+    deck::Provenance pv; pv.codeVersion="t";
+    const deck::RunOutcome out=deck::Run(spec,pv,dir);
+    ASSERT_TRUE(out.converged) << out.summary;
+    const json rec=json::parse(std::ifstream(out.revision));
+    EXPECT_FALSE(rec.at("provenance").contains("basisChecksum") && !rec.at("provenance").at("basisChecksum").get<std::string>().empty())
+        << "a radial atom reads no basis file";
+    auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(StructureData::GetMolecule("B"), spec.opts, spec.accel)).TakeValue();
+    (void)calc->Converge();
+    auto R=calc->Result(); ASSERT_TRUE(R);
+    EXPECT_DOUBLE_EQ(R->Energy(), *out.energy);
+    fs::remove_all(dir);
+}
+
+TEST(Deck, AMoleculeOrAnAtomStatingACellsKeyIsRefusedBeforeAnythingIsClaimed)
+{
+    // A RunSpec built in code (the reader refuses these in a file): refused by Run before a revision is claimed, by Vet and by View.
+    deck::RunSpec m; deck::FromJson(json{{"structure","H2O"},{"model","LDA"},{"pp","gth-lda-valence"},{"basis",{{"data","dzvp"}}}}, m);
+    deck::RunSpec post=m; post.postSCF.push_back({});
+    deck::RunSpec k=m; k.kmesh=ivec3_t(2,2,2);
+    const fs::path dir=TmpDir("molrefused");
+    deck::Provenance pv; pv.codeVersion="t";
+    auto refuses=[](auto f, const std::string& phrase)
+    {
+        try { f(); ADD_FAILURE() << "accepted; expected '" << phrase << "'"; }
+        catch (const std::runtime_error& e) { EXPECT_NE(std::string(e.what()).find(phrase),std::string::npos) << e.what(); }
+    };
+    refuses([&]{ (void)deck::Run(post,pv,dir); }, "postSCF estimateHubbardU: a cell's today");
+    deck::RunSpec relax=m; relax.postSCF.push_back({.kind=deck::RunSpec::PostAction::Kind::Gradient});
+    refuses([&]{ (void)deck::Run(relax,pv,dir); }, "postSCF gradient: not yet: a molecule's forces");
+    try { deck::RunSpec r; deck::FromJson(json{{"structure","B"},{"postSCF",{{{"gradient",json::object()}},{{"eggBox",json::object()}}}}}, r);
+          ADD_FAILURE() << "an atom deck FILE with postSCF actions was accepted"; }
+    catch (const std::runtime_error& e)
+    {   // the file reader names EACH action, with why
+        const std::string w=e.what();
+        EXPECT_NE(w.find("postSCF gradient: a lone atom has no geometry"),std::string::npos) << w;
+        EXPECT_NE(w.find("postSCF eggBox: a cell's"),std::string::npos) << w;
+    }
+    refuses([&]{ (void)deck::Run(k,pv,dir); }, "no Brillouin zone");
+    refuses([&]{ (void)deck::Vet(post,dir); }, "postSCF action");
+    refuses([&]{ (void)deck::View(k,"none.h5"); }, "no Brillouin zone");
+    refuses([&]{ (void)deck::MakeBasisShells(m); }, "it is a CELL's");
+    EXPECT_FALSE(fs::exists(dir/"H2O.r001.json")) << "a refused deck claims no revision";
+    fs::remove_all(dir);
+}

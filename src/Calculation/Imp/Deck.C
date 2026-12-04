@@ -1115,6 +1115,7 @@ json ToJson(const RunSpec& r)
     }
     return j;
 }
+static void RefuseCellOnly(const RunSpec& spec, RunKind kind, const std::string& what);   // below, beside Vet
 void FromJson(const json& jIn, RunSpec& r)
 {
     const json j=RequireSchema2(jIn);   // schema 2 only: a schema-1 deck is refused by name
@@ -1128,9 +1129,15 @@ void FromJson(const json& jIn, RunSpec& r)
     if (kind!=RunKind::Solid)   // the periodic-only RunSpec keys, refused by name (the options' own are refused by the kind's view)
     {
         for (const char* k : {"kmesh","postSCF"})
-            if (j.contains(k))
+            if (j.contains(k) && (std::string(k)=="kmesh" || !j.at(k).is_array() || j.at(k).empty()))
                 throw std::runtime_error(std::string("deck: '")+k+"' stated for "+KindName(kind)+" ('"+r.structure+"', molecules.json) -- "
                                          +(std::string(k)=="kmesh" ? "it has no Brillouin zone" : "the postSCF actions act on a periodic run")+": drop it");
+        if (j.contains("postSCF"))   // each stated action refused BY NAME, with why it does not run on this kind today ("not yet" or "a cell's")
+        {
+            RunSpec named=r; size_t i=0;
+            for (const auto& a : j.at("postSCF")) named.postSCF.push_back(PostFromJson(a,"postSCF."+std::to_string(i++)));
+            RefuseCellOnly(named, kind, "the deck");
+        }
         if (kind==RunKind::Atom && j.contains("basis"))
             throw std::runtime_error("deck: 'basis' stated for an atom ('"+r.structure+"') -- the radial atom's basis is its 'atom' block "
                                      "(type, basisPool, N / emin / emax, exponents): state it there");
@@ -1202,9 +1209,8 @@ Materials::Material Resolve(RunSpec& spec)
     else
     {
         if (StructureData::KindOf(spec.structure)==StructureData::Kind::Molecule)      // KindOf THROWS, listing every known name, on a miss
-            throw std::runtime_error("deck: structure '"+spec.structure+"' is a molecule (molecules.json): deck::Prepare builds it, but Run / "
-                                     "Vet / View / the basis-shell analysis drive a cell only so far (OpenWork \"Deck: Run / Vet / View for a "
-                                     "molecule or an atom\")");
+            throw std::runtime_error("deck: structure '"+spec.structure+"' is a molecule (molecules.json): this door (deck::Build, the cell's "
+                                     "prepare) builds a cell -- deck::Prepare, Run, Vet and View take a molecule or an atom");
         m=Materials::Get(spec.structure);
     }
     // A NON-SHIPPED BASIS FILE IS INLINED (user ruling 2026-11-10): the elements this material uses, the attribution in the preamble,
@@ -1609,6 +1615,43 @@ json LoadDeck(const std::filesystem::path& path, const std::string& currentCodeV
 
 static std::string Refusal(const SetupRefusal& r);   // the one wording of a setup's refusal (defined beside Prepare)
 
+//! What a molecule or an atom deck cannot state, refused by name before anything is claimed: the reader refuses them in a deck FILE
+//! (FromJson), and this guards a \c RunSpec built in code (the GUI, a test).  \a what names the door.
+//! Why a postSCF action does not run on a molecule (\a atom false) or an atom TODAY, one line per action: "not yet" where the molecule or
+//! the atom has (or could have) the capability and only the deck key is missing (OpenWork "Molecule and atom postSCF actions in the deck"),
+//! "a cell's" where the action is periodic by nature.
+static std::string NonPeriodicPostSCF(RunSpec::PostAction::Kind k, bool atom)
+{
+    using K=RunSpec::PostAction::Kind;
+    switch (k)
+    {
+    case K::Gradient: case K::Relax: case K::Displace:
+        return atom ? "a lone atom has no geometry to move"
+                    : "not yet: a molecule's forces and relaxation live in MoleculeSession, not yet behind a deck key";
+    case K::GridAudit: case K::XCMeshAudit:
+        return atom ? "not yet: the atom's grid pilot audits its own grids, not yet behind a deck key"
+                    : "not yet: a molecule's MeshAudit exists, not yet behind a deck key";
+    case K::EggBox:
+        return "a cell's: the egg-box test translates the atoms against a lattice raster";
+    case K::EstimateHubbardU: case K::HubbardLoop: case K::HubbardLinearResponse: case K::HubbardFiniteDifference: case K::IndependentResponse:
+        return "a cell's today: the +U manifolds and the q-mesh responses are built on the periodic run";
+    }
+    return "?";
+}
+static void RefuseCellOnly(const RunSpec& spec, RunKind kind, const std::string& what)
+{
+    const bool atom = kind==RunKind::Atom;
+    const std::string who=std::string("deck: ")+what+" of "+(atom ? "an atom" : "a molecule")+" ('"+spec.structure+"')";
+    if (!spec.postSCF.empty())
+    {
+        std::string why;
+        for (const auto& a : spec.postSCF) why+=std::string("; postSCF ")+PostName(a.kind)+": "+NonPeriodicPostSCF(a.kind, atom);
+        throw std::runtime_error(who+" states a postSCF action it cannot run"+why+" -- drop it");
+    }
+    if (spec.kmesh!=ivec3_t(1,1,1))
+        throw std::runtime_error(who+": a kmesh -- it has no Brillouin zone: drop it");
+}
+
 VetReport Vet(RunSpec spec, const std::filesystem::path& outDir)
 {
     namespace fs=std::filesystem;
@@ -1616,6 +1659,7 @@ VetReport Vet(RunSpec spec, const std::filesystem::path& outDir)
     // every policy decision, the Vxc pre-flight among them, and nothing built (no basis, no mesh) -- refused with the setup's own reason.
     if (const RunKind kind=KindOf(spec); kind!=RunKind::Solid)
     {
+        RefuseCellOnly(spec, kind, "Vet");
         const auto& st=StructureData::GetMolecule(spec.structure);
         if (kind==RunKind::Molecule)
         {
@@ -2011,6 +2055,72 @@ static RelaxResult RunRelax(const RunSpec& spec, const RunSpec::PostAction& a, s
     return out;
 }
 
+//! The one-line verdict of a run that did not converge, every kind's (the record's and rundeck's).
+static std::string FailureSummary(const SCFFailure& f)
+{
+    return (f.why==SCFFailure::Why::ResourceRefused ? "REFUSED ON RESOURCES: "
+          : f.why==SCFFailure::Why::StageRefused    ? "REFUSED: "
+          : f.why==SCFFailure::Why::StateNotSaved   ? "converged, STATE NOT SAVED: "
+          : f.why==SCFFailure::Why::StoppedByUser   ? "STOPPED (resumable): " : "NOT converged: ")+f.details;
+}
+
+//! A run REFUSED by its setup or its build: the outcome says so and the record (already claimed) files it -- no SCF ran.
+static void FileRefusal(RunOutcome& out, const std::string& policy, const std::string& reason)
+{
+    out.summary="REFUSED (policy "+policy+"): "+reason;
+    std::ifstream in(out.revision); json rec=json::parse(in); in.close();
+    rec["results"]={{"converged",false},{"refused",{{"policy",policy},{"reason",reason}}}};
+    std::ofstream os(out.revision,std::ios::trunc); os<<rec.dump(2)<<"\n";
+}
+
+//! A molecule's or an atom's deck run, after the record is claimed (\c Run's kind-neutral skeleton around it): the kind's setup
+//! (\c Admit, a refusal filed in the record as the solid's is), \c Prepare or \c PrepareRestart, the schedule, the verdict.  The
+//! state is saved by the facade (\c opts.saveStateTo, every Converge's checkpoint), and the record's \c results carry the answer.
+template <class Calc, class SetupT> static void ConvergeNonPeriodic(Outcome<std::shared_ptr<const SetupT>, SetupRefusal> setup, const RunSpec& spec,
+                                                                   const std::vector<SCFStage>& stages, std::shared_ptr<RunControl> control,
+                                                                   RunOutcome& out)
+{
+    if (!setup) { FileRefusal(out, setup.Error().policy, setup.Error().reason); return; }
+    std::unique_ptr<Calc> calc;
+    if (spec.state.restartFrom.empty())
+    {
+        auto built=Calc::Prepare(setup.Value());
+        if (!built) { FileRefusal(out, built.Error().policy, built.Error().reason); return; }
+        calc=built.TakeValue();
+    }
+    else
+    {
+        auto P=Calc::PrepareRestart(spec.state.restartFrom, setup.Value(), stages.front().params);
+        if (!P) throw std::runtime_error("deck: state.restartFrom "+spec.state.restartFrom+" refused: "+P.Error().details);   // never a silent re-seed
+        calc=P.TakeValue();
+    }
+    calc->Control(control);
+    (void)calc->Converge(stages);
+    if (auto R=calc->Result())
+    {
+        out.converged=true; out.energy=R->Energy();
+        std::ostringstream os; os<<"CONVERGED  E "<<std::setprecision(12)<<R->Energy()<<" Ha, "<<R->IterationCount()<<" SCF iterations";
+        out.summary=os.str();
+    }
+    else out.summary=FailureSummary(R.Error());
+    out.stopped=calc->Stopped();
+    std::ifstream in(out.revision); json rec=json::parse(in); in.close();
+    rec["results"]={{"converged",out.converged},{"postSCF",json::array()}};
+    if (out.energy) rec["results"]["energy"]=*out.energy;
+    if (out.stopped) rec["results"]["stopped"]=out.summary;
+    std::ofstream os(out.revision,std::ios::trunc); os<<rec.dump(2)<<"\n";
+}
+static void RunNonPeriodic(const RunSpec& spec, RunKind kind, const std::vector<SCFStage>& stages, std::shared_ptr<RunControl> control,
+                           RunOutcome& out)
+{
+    RunOptions o=spec.opts;
+    o.scf=stages.front().params;      // Converge()'s settings are the setup's (R10); the schedule states each stage's own
+    o.saveStateTo=spec.state.save;    // resolved by Run (auto / a bare name / a path)
+    const Molecule st=StructureData::GetMolecule(spec.structure);
+    if (kind==RunKind::Molecule) ConvergeNonPeriodic<MoleculeCalculation>(MoleculeSetup::Admit(st, o, spec.accel), spec, stages, control, out);
+    else                         ConvergeNonPeriodic<AtomCalculation>(AtomSetup::Admit(st, o, spec.accel), spec, stages, control, out);
+}
+
 RunOutcome Run(RunSpec spec, Provenance prov, const std::filesystem::path& outDir, std::shared_ptr<RunControl> control)
 {
     namespace fs=std::filesystem;
@@ -2018,11 +2128,16 @@ RunOutcome Run(RunSpec spec, Provenance prov, const std::filesystem::path& outDi
     // A run is OPEN before anything can refuse, so a refusal files its record (its policy rows) too.  The checks before the
     // revision is claimed (Resolve, the restart) run in "<structure> resolve"; the build and SCF in the revision's own run.
     const qchem::ScopedWorkerThreads threads(spec.threads);   // the run's thread counts, for the whole run (absent = the process's)
+    // THE KIND (OOD "Deck: Run / Vet / View for a molecule or an atom", 2026-12-04): the record, the revision, the state names, the schedule,
+    // the run control and the verdict are every kind's; the PREPARE and the postSCF actions are the kind's (the solid's below, a molecule's
+    // or an atom's in RunNonPeriodic).
+    const RunKind kind=KindOf(spec);
+    if (kind!=RunKind::Solid) RefuseCellOnly(spec, kind, "Run");
     std::optional<Close> resolving;
     qchem::report::Begin(spec.StructureName()+" resolve");
     qchem::report::SetConsole(std::cout, qchem::report::Detail::Normal);
     resolving.emplace();
-    (void)Resolve(spec);   // the record states the derived Nelec / species; Build resolves its own copy
+    if (kind==RunKind::Solid) (void)Resolve(spec);   // the record states the derived Nelec / species; Build resolves its own copy
 
     // RESTART: resolve (and check) the saved state BEFORE claiming a revision, so a typo leaves no half-record.  A bare stem names a revision of this
     // outDir (-> its states/<stem>.h5, and it becomes this run's lineage); anything with a '/' or an .h5 suffix is a path.
@@ -2039,14 +2154,19 @@ RunOutcome Run(RunSpec spec, Provenance prov, const std::filesystem::path& outDi
     resolving.reset();
     RunOutcome out;
     out.revision=ClaimRevision(outDir, spec.StructureName());
-    prov.policyResolved=RunPolicy(spec.opts.solid.policy).Banner();   // the stated policy is in the deck; what it RESOLVED to is the record
-    prov.basisFile=!spec.basis.inlineBsd.empty() ? MaterializedBasis(spec.basis.inlineBsd)
-                  : spec.basis.file.empty() ? BasisSet::Gaussian::BasisFileOfName(spec.basis.data) : spec.basis.file;
-    prov.basisChecksum=BasisSet::Gaussian::BasisFileChecksum(prov.basisFile);
+    if (kind==RunKind::Solid)
+    {
+        prov.policyResolved=RunPolicy(spec.opts.solid.policy).Banner();   // the stated policy is in the deck; what it RESOLVED to is the record
+        prov.basisFile=!spec.basis.inlineBsd.empty() ? MaterializedBasis(spec.basis.inlineBsd)
+                      : spec.basis.file.empty() ? BasisSet::Gaussian::BasisFileOfName(spec.basis.data) : spec.basis.file;
+    }
+    else if (kind==RunKind::Molecule)   // the molecule's Gaussian file (a radial atom reads none: no basis file, no checksum)
+        prov.basisFile=!spec.opts.molecule.basisFile.empty() ? spec.opts.molecule.basisFile : BasisSet::Gaussian::BasisFileOfName(spec.opts.molecule.basis);
+    if (!prov.basisFile.empty()) prov.basisChecksum=BasisSet::Gaussian::BasisFileChecksum(prov.basisFile);
     WriteRevision(out.revision, ToJson(spec), prov);     // the record exists BEFORE the SCF: a crashed run still leaves it
     const std::string stem=out.revision.stem().string(); // <structure>.rNNN -- the run's name in its own output
 
-    if (spec.opts.label=="gpw") spec.opts.label=stem;
+    if (spec.opts.label=="gpw" && kind!=RunKind::Atom) spec.opts.label=stem;   // an atom names itself by its element (ForeignOption)
     if (!spec.state.save.empty())
     {
         if (spec.state.save=="auto") { fs::create_directories(outDir/"states"); spec.state.save=(outDir/"states"/(stem+".h5")).string(); }
@@ -2070,6 +2190,12 @@ RunOutcome Run(RunSpec spec, Provenance prov, const std::filesystem::path& outDi
     // A DRIVER timing window for the whole deck run: its calculations stay quiet (the deck emits ONE `timing` section at its end, below,
     // what scripts/bench greps); a displaced point or a geometry step still reports its own.
     qchem::report::TimingWindow deckTiming(stem);
+    if (kind!=RunKind::Solid)
+    {
+        RunNonPeriodic(spec, kind, stages, control, out);
+        deckTiming.Report();   // the run's `timing`, at its root, as the solid's
+        return out;
+    }
     // THE TWO-RUN SPLIT (SplitsAtResponse): run #1 is the ground state on a setup with no response planned (real TRIM blocks); the
     // responses run on run #2, which adopts run #1's state (below, at the first linear response).
     const bool split=SplitsAtResponse(spec);
@@ -2077,10 +2203,7 @@ RunOutcome Run(RunSpec spec, Provenance prov, const std::filesystem::path& outDi
     auto prepared=PrepareOf(spec, nullptr, split ? RunPart::GroundState : RunPart::Whole);   // ONE path with the GUI's (Build): built, then converged here
     if (!prepared)
     {   // REFUSED by the setup: the outcome says so and the record (claimed above) files it -- no SCF ran, so no postSCF action did either
-        out.summary="REFUSED (policy "+prepared.Error().policy+"): "+prepared.Error().reason;
-        std::ifstream in(out.revision); json rec=json::parse(in); in.close();
-        rec["results"]={{"converged",false},{"refused",{{"policy",prepared.Error().policy},{"reason",prepared.Error().reason}}}};
-        std::ofstream os(out.revision,std::ios::trunc); os<<rec.dump(2)<<"\n";
+        FileRefusal(out, prepared.Error().policy, prepared.Error().reason);
         return out;
     }
     std::unique_ptr<SolidCalculation> calc=prepared.TakeValue();   // not const: the split replaces run #1 by run #2
@@ -2091,10 +2214,7 @@ RunOutcome Run(RunSpec spec, Provenance prov, const std::filesystem::path& outDi
         out.converged=true; out.energy=calc->LastIterateTerms().GetTotalEnergy();
         out.summary="CONVERGED  "+calc->Diagnostics().Summary();
     }
-    else out.summary=(R.Error().why==SCFFailure::Why::ResourceRefused ? "REFUSED ON RESOURCES: "
-                    : R.Error().why==SCFFailure::Why::StageRefused    ? "REFUSED: "
-                    : R.Error().why==SCFFailure::Why::StateNotSaved   ? "converged, STATE NOT SAVED: "
-                    : R.Error().why==SCFFailure::Why::StoppedByUser   ? "STOPPED (resumable): " : "NOT converged: ")+R.Error().details;
+    else out.summary=FailureSummary(R.Error());
     out.stopped=calc->Stopped();
     // A run REFUSED ON RESOURCES (the audit RSS policy) did not reach the state its postSCF actions read: before the first SCF there is no D
     // at all, and mid-pilot the rasters are not settled.  Each action is recorded as skipped, and the record carries the refusal's numbers.
@@ -2522,6 +2642,21 @@ static std::unique_ptr<SolidCalculation> AdoptOf(const RunSpec& specIn, const st
 
 Outcome<std::unique_ptr<StateView>, RestartRefusal> View(const RunSpec& specIn, const std::string& statePath)
 {
+    if (const RunKind kind=KindOf(specIn); kind!=RunKind::Solid)   // the kind's own view, on its own setup (nothing saved)
+    {
+        RefuseCellOnly(specIn, kind, "View");
+        RunOptions o=specIn.opts; o.saveStateTo.clear();
+        const Molecule st=StructureData::GetMolecule(specIn.structure);
+        if (kind==RunKind::Molecule)
+        {
+            auto S=MoleculeSetup::Admit(st, o, specIn.accel);
+            if (!S) throw std::runtime_error(Refusal(S.Error()));
+            return MoleculeCalculation::ViewState(statePath, S.Value());
+        }
+        auto S=AtomSetup::Admit(st, o, specIn.accel);
+        if (!S) throw std::runtime_error(Refusal(S.Error()));
+        return AtomCalculation::ViewState(statePath, S.Value());
+    }
     RunSpec spec=specIn;
     const Materials::Material mat=Resolve(spec);
     spec.opts.solid.orbitalBasis=spec.basis.family; spec.opts.solid.planeWaveEcut=spec.basis.ecut;   // as Build
@@ -2532,6 +2667,10 @@ Outcome<std::unique_ptr<StateView>, RestartRefusal> View(const RunSpec& specIn, 
 //=== The shell what-if: the deck's setup, its UNTRIMMED basis, and the shells its trim keeps =======================================
 BasisShells MakeBasisShells(RunSpec spec)
 {
+    if (const RunKind kind=KindOf(spec); kind!=RunKind::Solid)
+        throw std::runtime_error("deck: the basis-shell analysis of "+std::string(kind==RunKind::Molecule ? "a molecule" : "an atom")+" ('"+spec.structure
+                                 +"') -- it is a CELL's: each shell's conditioning on the lattice-summed overlap over the k-mesh, and the vet-stage "
+                                 "trim it drives; a molecule's conditioning is in its run's [basis trim] line");
     const Materials::Material mat=Resolve(spec);
     spec.opts.solid.orbitalBasis=spec.basis.family; spec.opts.solid.planeWaveEcut=spec.basis.ecut;   // as Build: the basis block names the family
     BasisShells out;
