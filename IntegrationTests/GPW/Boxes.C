@@ -106,7 +106,7 @@ TEST(GPW_SiBox, Γ_Uni_Imp_eqFinite)
     ASSERT_TRUE(cSipp->Result());
     const double Esipp=cSipp->EnergyTerms().GetTotalEnergy()-cSipp->EnergyTerms()["MinusTS"];
     // Physical oracle (near-complete Slater/High, for context -- a different basis, not the GPW-correctness gate).
-    auto cHi=AtomCalculation::Prepare(AtomSetup::Resolve(14, 14-4, {.atom={.type=AtomType::Slater, .basisPool=BasisSetAccuracy::High, .pseudopotential=true}})).TakeValue(); (void)cHi->Converge();
+    auto cHi=AtomCalculation::Prepare(AtomSetup::Resolve(14, 0, {.pp="gth-lda-valence", .species={{"Si",4}}, .atom={.type=AtomType::Slater, .basisPool=BasisSetAccuracy::High}})).TakeValue(); (void)cHi->Converge();
     std::cout << "[Si finite] sipp="<<Esipp<<"  Slater/High="<<cHi->Energy()<<std::endl;
 
     // Box a=16 (was 11): the analytic collocation always includes the screened cross-cell pair products, so

@@ -3,9 +3,9 @@
 //
 // A pseudo-atom is the all-electron-basis atom with (a) the nuclear attraction replaced by the GTH local +
 // KB-separable nonlocal pseudopotential, (b) only the Zion valence electrons (PseudoAtom_EC).  Migrated off
-// QchemTester onto qchem::AtomCalculation via {.atom={.pseudopotential=true}}: valence electrons = Z - charge, the
-// element is looked up from Z.  The molecular tests (Si2_PP_U, OSi_PP_U) ride qchem::MoleculeCalculation
-// {.atom={.pseudopotential=true}}.  "Did the physics move" anchors (no oracle / Converged() guard -- the virial
+// QchemTester onto qchem::AtomCalculation via {.pp="gth-lda-valence", .species={{el, q}}} (the atom block's pseudopotential bool and
+// valence until 2026-12-03): valence electrons = q - charge, the element is looked up from Z.  The molecular tests (Si2_PP_U, OSi_PP_U)
+// ride qchem::MoleculeCalculation with the same `pp`.  "Did the physics move" anchors (no oracle / Converged() guard -- the virial
 // criterion does not apply to a PP and the absolute value is basis/fitting-limited).
 #include "gtest/gtest.h"
 #include <cmath>
@@ -39,7 +39,7 @@ using enum BasisSetAccuracy;
 TEST(Si_PP_U, Medium)
 {
     const int Z=14, val=4;
-    auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(Z, Z-val, {.scf={.NMaxIter = 120, .MinΔρPerElectron = 1e-7, .MinΔFD = 1e-7, .MinVirial = 1e10, .MinFD = 1e-7, .StartingRelaxRo = 0.5, .MergeTol = 1e-7, .Verbose = true},.atom={.type=AtomType::Slater, .basisPool=Medium, .pseudopotential=true}})).TakeValue(); (void)calc->Converge();  // virial off (N/A to PP)
+    auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(Z, 0, {.pp="gth-lda-valence", .species={{"Si",val}}, .scf={.NMaxIter = 120, .MinΔρPerElectron = 1e-7, .MinΔFD = 1e-7, .MinVirial = 1e10, .MinFD = 1e-7, .StartingRelaxRo = 0.5, .MergeTol = 1e-7, .Verbose = true},.atom={.type=AtomType::Slater, .basisPool=Medium}})).TakeValue(); (void)calc->Converge();  // virial off (N/A to PP)
 
     EXPECT_NEAR(calc->Energy(),      -3.7470398442, 1e-6);  // pinned (Slater/Medium, δ Vxc default 2026-10-31: was -3.747078054
                                                             // on the radial fit, 33 μHa from CP2K; δ is 5 μHa); CP2K ATOM -3.747045
@@ -124,8 +124,8 @@ TEST(OSi_PP_U, MultiSpeciesRouting)
 // ~/Code/cp2k-runs/o_atom_q6.inp) -- we land 255 uHa away.  Old pin -13.967 was the broken KB route.
 TEST(O_PP_U, SlaterHigh)
 {
-    auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(8, 8-6, {.scf={.NMaxIter = 150, .MinΔρPerElectron = 1e-7, .MinΔFD = 1e-7, .MinVirial = 1e10, .MinFD = 1e-7,
-         .StartingRelaxRo = 0.5, .MergeTol = 1e-7},.atom={.type=AtomType::Slater, .basisPool=High, .pseudopotential=true}})).TakeValue(); (void)calc->Converge();
+    auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(8, 0, {.pp="gth-lda-valence", .species={{"O",6}}, .scf={.NMaxIter = 150, .MinΔρPerElectron = 1e-7, .MinΔFD = 1e-7, .MinVirial = 1e10, .MinFD = 1e-7,
+         .StartingRelaxRo = 0.5, .MergeTol = 1e-7},.atom={.type=AtomType::Slater, .basisPool=High}})).TakeValue(); (void)calc->Converge();
 
     EXPECT_NEAR(calc->Energy(),      -15.7478192854, 1e-6);  // pinned (Slater/High, δ Vxc default 2026-10-31; was -15.747863986 on the
                                                              // radial fit); CP2K ATOM -15.748119
@@ -142,13 +142,13 @@ TEST(O_PP_U, SlaterHigh)
 TEST(Si_PP_U, Polarized)
 {
     const int Z=14, val=4;
-    RunOptions opt{.spin=SpinGroup::Polarized, .atom={.type=AtomType::Slater, .basisPool=High, .pseudopotential=true}};
+    RunOptions opt{.spin=SpinGroup::Polarized, .pp="gth-lda-valence", .species={{"Si",val}}, .atom={.type=AtomType::Slater, .basisPool=High}};
     const SCFParams       par{.NMaxIter = 150, .MinΔρPerElectron = 1e-7, .MinΔFD = 1e-7, .MinVirial = 1e10, .MinFD = 1e-7,
                               .StartingRelaxRo = 0.5, .MergeTol = 1e-7};
-    opt.scf=par; auto cPol=AtomCalculation::Prepare(AtomSetup::Resolve(Z, Z-val, opt)).TakeValue(); (void)cPol->Converge();
+    opt.scf=par; auto cPol=AtomCalculation::Prepare(AtomSetup::Resolve(Z, 0, opt)).TakeValue(); (void)cPol->Converge();
 
     RunOptions optU = opt; optU.spin = SpinGroup::UnPolarized;
-    optU.scf=par; auto cUnpol=AtomCalculation::Prepare(AtomSetup::Resolve(Z, Z-val, optU)).TakeValue(); (void)cUnpol->Converge();
+    optU.scf=par; auto cUnpol=AtomCalculation::Prepare(AtomSetup::Resolve(Z, 0, optU)).TakeValue(); (void)cUnpol->Converge();
 
     EXPECT_TRUE(cPol->IsConverged());                        // polarized PP SCF converges
     EXPECT_NEAR(cPol->TotalCharge(), 4.0, 1e-9);             // valence electron count
@@ -166,13 +166,13 @@ TEST(Si_PP_U, Polarized)
 // in the Gaussian High pool.  A wrong configuration or spin state misses by tens to hundreds of mHa.
 TEST(A_PP, AHeavyCorePseudoAtomIsItsCP2KAtom)
 {
-    struct Case { int Z, q; SpinGroup spin; double cp2k; };
-    for (const Case& c : {Case{36,  8, SpinGroup::UnPolarized, -18.436585},    // Kr q8 over [Ar] 3d^10
-                          Case{64, 18, SpinGroup::Polarized,  -108.028903},    // Gd q18 over [Kr] 4d^10, 4f^7 5d^1 high spin
-                          Case{53,  7, SpinGroup::Polarized,   -11.479589}})   // I q7 over [Kr] 4d^10 (rule B)
+    struct Case { int Z, q; const char* el; SpinGroup spin; double cp2k; };
+    for (const Case& c : {Case{36,  8, "Kr", SpinGroup::UnPolarized, -18.436585},    // Kr q8 over [Ar] 3d^10
+                          Case{64, 18, "Gd", SpinGroup::Polarized,  -108.028903},    // Gd q18 over [Kr] 4d^10, 4f^7 5d^1 high spin
+                          Case{53,  7, "I",  SpinGroup::Polarized,   -11.479589}})   // I q7 over [Kr] 4d^10 (rule B)
     {
         SCOPED_TRACE("Z="+std::to_string(c.Z)+" q="+std::to_string(c.q));
-        auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(c.Z, c.Z-c.q, {.spin=c.spin, .scf={.NMaxIter = 100, .MinΔρPerElectron = 1e-7, .MinΔFD = 1e-7, .MinVirial = 1e10, .MinFD = 1e-6, .MergeTol = 1e-7}, .atom={.type=AtomType::Gaussian, .basisPool=High, .pseudopotential=true}})).TakeValue(); (void)calc->Converge();
+        auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(c.Z, 0, {.spin=c.spin, .pp="gth-lda-valence", .species={{c.el,c.q}}, .scf={.NMaxIter = 100, .MinΔρPerElectron = 1e-7, .MinΔFD = 1e-7, .MinVirial = 1e10, .MinFD = 1e-6, .MergeTol = 1e-7}, .atom={.type=AtomType::Gaussian, .basisPool=High}})).TakeValue(); (void)calc->Converge();
         EXPECT_TRUE(calc->IsConverged());
         EXPECT_NEAR(calc->TotalCharge(), double(c.q), 1e-9);
         EXPECT_NEAR(calc->Energy(), c.cp2k, 3e-4);   // ORACLE: CP2K ATOM (ours within 0.07 mHa)

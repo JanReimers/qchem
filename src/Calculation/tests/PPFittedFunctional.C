@@ -63,7 +63,7 @@ SCFParams Tight()
 double SiPseudoAtom(Model model, const std::string& tag)
 {
     report::Run run(tag);
-    auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(14, 10, {.model=model, .scf=Tight(), .atom={.type=AtomType::Slater, .basisPool=BasisSetAccuracy::Medium, .pseudopotential=true}})).TakeValue(); (void)calc->Converge();
+    auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(14, 0, {.model=model, .pp="gth-lda-valence", .scf=Tight(), .atom={.type=AtomType::Slater, .basisPool=BasisSetAccuracy::Medium}})).TakeValue(); (void)calc->Converge();
     EXPECT_TRUE(calc->IsConverged()) << tag;
     return calc->Energy();
 }

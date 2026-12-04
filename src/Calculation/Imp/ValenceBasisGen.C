@@ -74,14 +74,14 @@ GeneratedBasis GenerateValenceBasis(const ValenceBasisRecipe& r, bool showIterat
     const int Z    = int(thePeriodicTable().GetZ(r.element));
     const int Zion = r.Zion > 0 ? r.Zion : Pseudopotential::GetGTH(r.element, r.functional).zion;
     const int nel  = ValenceElectrons(r, Zion);      // neutral pseudo-atom by default
-    const int charge = Z - nel;                                 // AtomCalculation: electrons = Z - charge
+    const int charge = Zion - nel;                              // the ion's REAL net charge (q - electrons)
 
     // --- validate: run the spherical pseudo-atom SCF in EXACTLY these per-l shells (LDA XC, GTH q=Zion).
     //     The atomic EC occupies only the l's the charge state fills; extra (polarization) l's ride along. ---
     RunOptions o;
     o.atom.type=AtomType::Gaussian;
-    o.atom.pseudopotential = true;
-    o.atom.valence         = Zion;
+    o.pp                   = "gth-lda-valence";   // the radial pseudo-atom's set (it realizes an LDA set's GTH potentials only)
+    o.species              = {{r.element, Zion}};
     if (!r.accelerator.empty()) o.accelerator=AcceleratorTypeByName(r.accelerator, "qchem::ValenceBasisGen");   // the type's one home
     o.atom.exponentsByL    = r.shells;           // per-l independent lists: validate exactly what is emitted
     SCFParams p; p.Verbose = showIterations; // print the per-iteration convergence trace when asked
@@ -111,14 +111,14 @@ double GenerateFloorEnergy(const ValenceBasisRecipe& r)
     const int Z    = int(thePeriodicTable().GetZ(r.element));
     const int Zion = r.Zion > 0 ? r.Zion : Pseudopotential::GetGTH(r.element, r.functional).zion;
     const int nel  = ValenceElectrons(r, Zion);
-    const int charge = Z - nel;
+    const int charge = Zion - nel;                              // the ion's REAL net charge (q - electrons)
 
     // Same element/PP/charge, but a large accuracy-POOL Gaussian basis (no exponentsByL) -- the near-complete
     // reference the recipe's window is measured against.
     RunOptions o;
     o.atom.type=AtomType::Gaussian;
-    o.atom.pseudopotential = true;
-    o.atom.valence         = Zion;
+    o.pp                   = "gth-lda-valence";   // the radial pseudo-atom's set (it realizes an LDA set's GTH potentials only)
+    o.species              = {{r.element, Zion}};
     if (!r.accelerator.empty()) o.accelerator=AcceleratorTypeByName(r.accelerator, "qchem::ValenceBasisGen");   // the type's one home
     o.atom.basisPool        = BasisSetAccuracy::High;
     SCFParams p; p.MinVirial = std::nullopt;          // no virial gate under a PP (see GenerateValenceBasis)
@@ -133,15 +133,15 @@ GeneratedSeedDensity GenerateSeedDensity(const ValenceBasisRecipe& r, int Ngrid,
     const int Z    = int(thePeriodicTable().GetZ(r.element));
     const int Zion = r.Zion > 0 ? r.Zion : Pseudopotential::GetGTH(r.element, r.functional).zion;
     const int nel  = ValenceElectrons(r, Zion);      // valence electrons of THIS charge state
-    const int charge = Z - nel;                                 // AtomCalculation: electrons = Z - charge
+    const int charge = Zion - nel;                              // the ion's REAL net charge (q - electrons)
 
     // The SAME pseudo-atom SCF the basis generator runs (identical shells/PP/functional) -- one validated SCF.
     // spinResolved runs it POLARIZED: the atomic EC assigns the Hund unpaired electrons (e.g. Mn q7 -> S=5/2),
     // and the converged density resolves its channels, which we sample alongside the total.
     RunOptions o;
     o.atom.type=AtomType::Gaussian;
-    o.atom.pseudopotential = true;
-    o.atom.valence         = Zion;
+    o.pp                   = "gth-lda-valence";   // the radial pseudo-atom's set (it realizes an LDA set's GTH potentials only)
+    o.species              = {{r.element, Zion}};
     if (!r.accelerator.empty()) o.accelerator=AcceleratorTypeByName(r.accelerator, "qchem::ValenceBasisGen");   // the type's one home
     o.atom.exponentsByL    = r.shells;
     if (r.spinResolved) o.spin = SpinGroup::Polarized;

@@ -675,23 +675,25 @@ json RequireSchema2(json j)
     return j;
 }
 
-//! The radial atom's block (\c RunOptions::Atom), every field; \c xc and the \c accelerator escape hatch only when stated.
+//! The radial atom's block (\c RunOptions::Atom), every field; \c xc only when stated.
 static json AtomBlockJson(const RunOptions::Atom& a)
 {
     json byL=json::array();
     for (const auto& [l,e] : a.exponentsByL) byL.push_back({{"l",l},{"exponents",e}});
     json j={{"type",NameOf(a.type,kAtomType)},{"basisPool",NameOf(a.basisPool,kPool)},{"N",a.N},{"emin",a.emin},{"emax",a.emax},
-            {"exponents",a.exponents},{"ltrim",a.ltrim},{"exponentsByL",byL},{"pseudopotential",a.pseudopotential},{"valence",a.valence},
-            {"configuration",a.configuration}};
+            {"exponents",a.exponents},{"ltrim",a.ltrim},{"exponentsByL",byL},{"configuration",a.configuration}};
     if (a.xc) j["xc"]={{"kind",NameOf(a.xc->kind,kXC)},{"alpha",a.xc->alpha},{"libxcId",a.xc->libxcId},{"libxcCorrId",a.xc->libxcCorrId}};
-    if (!a.accelerator.is_null()) j["accelerator"]=a.accelerator;
     return j;
 }
 static void AtomBlockFromJson(const json& j, RunOptions::Atom& a)
 {
     Fields f(j,"atom");
     f.GetEnum("type",a.type,kAtomType); f.GetEnum("basisPool",a.basisPool,kPool); f.Get("N",a.N); f.Get("emin",a.emin); f.Get("emax",a.emax);
-    f.Get("exponents",a.exponents); f.Get("ltrim",a.ltrim); f.Get("pseudopotential",a.pseudopotential); f.Get("valence",a.valence);
+    f.Get("exponents",a.exponents); f.Get("ltrim",a.ltrim);
+    if (j.contains("pseudopotential") || j.contains("valence"))   // RETIRED 2026-12-03 (OOD "Atom options"), and the charge changed meaning with them
+        throw std::runtime_error("deck: 'atom.pseudopotential' / 'atom.valence' are retired (2026-12-03): an atom states its pseudo-atom where every "
+                                 "kind does -- the top-level 'pp' set (an LDA one) and 'species' for its q -- and its 'charge' is then the ion's "
+                                 "REAL net charge (q - electrons), no longer Z minus its valence electrons");
     f.Get("configuration",a.configuration);
     if (j.contains("exponentsByL"))
     {
@@ -711,7 +713,9 @@ static void AtomBlockFromJson(const json& j, RunOptions::Atom& a)
         a.xc=x;
     }
     else f.At("xc");
-    if (j.contains("accelerator")) a.accelerator=f.At("accelerator"); else f.At("accelerator");
+    if (j.contains("accelerator"))   // RETIRED 2026-12-03 (OOD "Atom options"): the json escape hatch beside the typed block
+        throw std::runtime_error("deck: 'atom.accelerator' is retired (2026-12-03): an atom states its accelerator where every kind does -- "
+                                 "the type as the top-level 'accelerator', its knobs in 'acceleratorOptions' (diis / gdm / ladder)");
     f.Done();
 }
 
@@ -1030,6 +1034,11 @@ static json NonPeriodicJson(const RunOptions& o, RunKind kind)
                    {"mesh",ToJson(o.xcMesh.value_or(atom ? kAtomMeshDefault : kMolecularMeshDefault))}}}};
     if (o.exactExchange) j["xc"]["exactExchange"]=*o.exactExchange;   // the hybrid, only when stated (unstated = pure DFT)
     if (!o.spins.empty()) j["spins"]=o.spins;   // a widening restore's per-site seed (policy SpinWiden), only when stated
+    {
+        json species=json::array();
+        for (const auto& s : o.species) species.push_back({s.first,s.second});
+        j.update({{"pp",o.pp.value_or(std::string())},{"species",species}});   // every kind's (an atom's pseudo-atom since 2026-12-03)
+    }
     if (atom)
     {
         j["ortho"]=NameOf(o.ortho.value_or(kAtomDefaultOrtho),kOrtho);
@@ -1037,11 +1046,9 @@ static json NonPeriodicJson(const RunOptions& o, RunKind kind)
     }
     else
     {
-        json species=json::array();
-        for (const auto& s : o.species) species.push_back({s.first,s.second});
         j["coulomb"]={{"route",NameOf(o.coulomb.route,kHartreeRoute)},{"fit",NameOf(o.coulomb.fit,kCoulFit)},{"auxBasis",o.coulomb.auxBasis},{"solver",NameOf(o.coulomb.solver,kCoulSolver)},
                      {"metric",NameOf(o.coulomb.metric,kCoulMetric)},{"constraint",NameOf(o.coulomb.constraint,kCoulConstraint)}};
-        j.update({{"multiplicity",o.multiplicity},{"pp",o.pp.value_or(std::string())},{"species",species},
+        j.update({{"multiplicity",o.multiplicity},
                   {"imposeSymmetry",o.imposeSymmetry},{"symmetryTol",o.symmetryTol},{"label",o.label},{"saveStateTo",o.saveStateTo}});
     }
     return j;

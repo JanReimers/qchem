@@ -45,7 +45,7 @@ PseudoAtomOrbital Build(const std::string& element, int Zion, int l, int lmax)
     if (Zion==0) Zion=Pseudopotential::GetGTH(element, "LDA").zion;
     const std::vector<double> ep=Pool(16, 0.05, 200.0);
     RunOptions o;
-    o.atom.type=AtomType::Gaussian; o.atom.pseudopotential=true; o.atom.valence=Zion;
+    o.atom.type=AtomType::Gaussian; o.pp="gth-lda-valence"; o.species={{element, Zion}};
     // THE ROUTE IS STATED, not the default's (2026-10-31): this orbital is the +U PROJECTOR every +U solid consumes, so a change of
     // the atom Vxc default must not silently move every +U anchor.  The radial auxiliary fit is what it was built and validated on
     // (CP2K's ATOM code to 3 / 0.3 / 0.1 mHa, UTCalculation ValenceBasisGen.MnQ7PseudoAtomInALargePool).
@@ -64,7 +64,7 @@ PseudoAtomOrbital Build(const std::string& element, int Zion, int l, int lmax)
     o.scf=p;
     {
         report::Run run("pseudo-atom "+element+" (+U projector)");
-        auto built=AtomCalculation::Prepare(AtomSetup::Resolve(Z, Z-Zion, o));
+        auto built=AtomCalculation::Prepare(AtomSetup::Resolve(Z, 0, o));
         if (!built) throw policy::Refused(built.Error().policy, built.Error().reason);   // as the converging constructor did
         solved=built.TakeValue();
         (void)solved->Converge();   // read below: IsConverged()

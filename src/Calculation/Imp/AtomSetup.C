@@ -32,8 +32,6 @@ RunOptions AtomOptions(const RunOptions& asked)
     if (!(asked.solid==def.solid))       refuse("the `solid` block", "it holds periodic-only options an atom cannot run");
     if (asked.Nelec!=0 || asked.charge!=0 || asked.multiplicity!=0)
         refuse("Nelec / charge / multiplicity", "an atom's Z and charge are its structure's and its spin is the configuration's");
-    if (asked.pp || !asked.species.empty())
-        refuse("pp / species", "an atom states its pseudo-atom in the `atom` block (pseudopotential, valence)");
     if (asked.imposeSymmetry || asked.symmetryTol!=def.symmetryTol || asked.snapToSymmetry!=def.snapToSymmetry)
         refuse("imposeSymmetry / symmetryTol / snapToSymmetry", "an atom's symmetry is spherical by construction");
     // `spins` is accepted: it seeds an unpolarized state restored into a polarized run (policy SpinWiden); a run that widens nothing
@@ -44,6 +42,11 @@ RunOptions AtomOptions(const RunOptions& asked)
     if (!asked.coulomb.auxBasis.empty())
         refuse("coulomb.auxBasis", "the radial atom's Coulomb fit is its own exponent pool's (the fit-rung ladder), not a Gaussian fit file");
     std::vector<policy::KindDefault> filled;
+    if (!o.pp)
+    {
+        o.pp=std::string();
+        filled.push_back({"pp", "all-electron", "the radial atom keeps its core unless it states a pseudopotential set"});
+    }
     if (!o.model)
     {
         o.model=kAtomDefaultModel;
@@ -115,15 +118,15 @@ ElectronConfiguration* MakeConfiguration(const AtomSetup* itsSetup)
 {
     const std::string el=thePeriodicTable().GetSymbol(itsSetup->Z);
     const int zion=itsSetup->PseudoValence();
-    const int core=itsSetup->opts.atom.pseudopotential ? itsSetup->Z-zion : 0;   // the electrons the SCF does not carry
+    const int core=itsSetup->PseudoAtom() ? itsSetup->Z-zion : 0;   // the electrons the SCF does not carry
     if (itsSetup->opts.atom.configuration.empty())
     {
         if (IsDirac(*itsSetup->opts.model)) return new AtomDirac_EC(itsSetup->Ne);
         const int q=itsSetup->Z-itsSetup->Ne;
-        if (!itsSetup->opts.atom.pseudopotential && q>0) return MakeCationConfiguration(itsSetup->Z, el, q);
-        Atom_EC* ec=itsSetup->opts.atom.pseudopotential ? new PseudoAtom_EC(itsSetup->Z, zion-itsSetup->Ne, zion) : new Atom_EC(itsSetup->Ne);
+        if (!itsSetup->PseudoAtom() && q>0) return MakeCationConfiguration(itsSetup->Z, el, q);
+        Atom_EC* ec=itsSetup->PseudoAtom() ? new PseudoAtom_EC(itsSetup->Z, zion-itsSetup->Ne, zion) : new Atom_EC(itsSetup->Ne);
         policy::Report("AtomConfiguration", el+" "+ConfigurationText(ec->Shells()), policy::Verdict::Choose,
-                       itsSetup->opts.atom.pseudopotential ? "unstated: the pseudo-ion rule (a cation empties s before d)"
+                       itsSetup->PseudoAtom() ? "unstated: the pseudo-ion rule (a cation empties s before d)"
                                                : "unstated: the isoelectronic neutral's configuration (a neutral atom, or an anion: its extra "
                                                  "electrons fill the lowest open l)");
         return ec;
@@ -137,16 +140,16 @@ ElectronConfiguration* MakeConfiguration(const AtomSetup* itsSetup)
     const StatedConfiguration& c=parsed.Value();
     // A pseudo-atom's [X] is the core its pseudopotential REPLACES (the SCF carries only the named shells); an all-electron atom carries its
     // [X] too, so there the electron count below is the whole check.
-    if (itsSetup->opts.atom.pseudopotential && c.CoreElectrons()!=core)
+    if (itsSetup->PseudoAtom() && c.CoreElectrons()!=core)
         policy::Refuse("AtomConfiguration", stated+" for "+el+" q"+std::to_string(zion),
                        "its ["+c.coreSymbol+"] core holds "+std::to_string(c.CoreElectrons())+" electrons, but the pseudopotential replaces "
                        +std::to_string(core)+" (Z - q): write the core it replaces and name the rest");
-    const ShellOccupations carried=itsSetup->opts.atom.pseudopotential ? c.named : c.All();
+    const ShellOccupations carried=itsSetup->PseudoAtom() ? c.named : c.All();
     int n=0; for (const auto& o : carried) n+=o.count;
     if (n!=itsSetup->Ne)
         policy::Refuse("AtomConfiguration", stated+" for "+el+" at charge "+std::to_string(itsSetup->Z-itsSetup->Ne-core),
                        "it holds "+std::to_string(n)+" electrons where the run carries "+std::to_string(itsSetup->Ne));
-    if (const std::string why=WhyNotRepresentable(carried, /*fromLowestN*/!itsSetup->opts.atom.pseudopotential); !why.empty())
+    if (const std::string why=WhyNotRepresentable(carried, /*fromLowestN*/!itsSetup->PseudoAtom()); !why.empty())
         policy::Refuse("AtomConfiguration", stated, why);
     qchem::report::Set("configuration", ConfigurationText(carried));   // a stated one is the caller's: no policy row, but the record carries it
     return new Atom_EC(carried);
@@ -168,6 +171,11 @@ Outcome<std::shared_ptr<const AtomSetup>, SetupRefusal> AtomSetup::Admit(const S
     return AdmitBy([&]{ return Resolve(atom, opts, acc); });
 }
 
+int AtomSetup::PseudoValence() const
+{
+    return pp ? pp->Valence(thePeriodicTable().GetSymbol(Z)) : 0;
+}
+
 std::shared_ptr<const AtomSetup> AtomSetup::Resolve(int Z, int charge, const RunOptions& opts, const AcceleratorOptions& acc)
 {
     return Resolve(Atom(Z, double(charge)), opts, acc);
@@ -183,10 +191,40 @@ std::shared_ptr<const AtomSetup> AtomSetup::Resolve(const Structure& atom, const
     s->acc =acc;
     RunOptions& o=s->opts;
     s->Z =int(std::lround(atom.GetNuclearCharge()));
-    const int charge=int(std::lround(atom.GetNetCharge()));
-    s->Ne=s->Z-charge;
+    const int charge=int(std::lround(atom.GetNetCharge()));   // the ion's REAL net charge, every kind's meaning
+    const std::string el=thePeriodicTable().GetSymbol(s->Z);
+    // THE PSEUDO-ATOM (OOD row "Atom options", 2026-12-03): stated as every kind states its pseudopotentials, the top-level `pp` set with
+    // `species` over it (the retired atom.pseudopotential + atom.valence).  The radial atom realizes an LDA set's GTH potentials only.
+    if (!o.pp->empty())
     {
-        auto at=std::make_shared<const Atom>(s->Z, double(charge), rvec3_t(0,0,0));   // at the origin, whatever the caller's position
+        const auto names=Pseudopotential::PseudopotentialSet::Names();
+        if (std::find(names.begin(), names.end(), *o.pp)==names.end())
+        {
+            std::string known; for (const auto& n : names) known += (known.empty() ? "" : ", ") + n;
+            policy::Refuse("AtomPseudopotential", "pp \""+*o.pp+"\" for an atom", "no such set in pseudopotentials.json; known: "+known);
+        }
+        Pseudopotential::PseudopotentialSet set=Pseudopotential::PseudopotentialSet::Get(*o.pp).With(o.species);
+        if (set.Functional()!=kAtomPseudoAtomFunctional)
+            policy::Refuse("AtomPseudopotential", "pp \""+*o.pp+"\" ("+set.Functional()+") for an atom",
+                           std::string("the radial pseudo-atom builds the GTH potentials of an ")+kAtomPseudoAtomFunctional+" set only (its GGA "
+                           "route is not built yet, GGA stage 1): state an "+kAtomPseudoAtomFunctional+" set; never substituted");
+        if (!set.Covers(el))
+            policy::Refuse("AtomPseudopotential", "pp \""+*o.pp+"\" for "+el, "the set holds no "+el+": state its q in `species`");
+        s->pp=std::move(set);
+    }
+    else if (!o.species.empty())
+        policy::Refuse("AtomPseudopotential", "species stated for an all-electron atom", "`species` sets a pseudopotential's q: state the `pp` set too");
+    for (const auto& [e,q] : o.species)
+        if (e!=el) policy::Refuse("AtomPseudopotential", "species "+e+" for a "+el+" atom", "the radial atom holds one element: name only "+el);
+    // A pseudo-atom's structure is re-expressed as its VALENCE ion (the molecule's rule, MoleculeSetup's TypedPointBuilder): the core Z - q
+    // joins the net charge, so every term that counts electrons off the structure counts the q - charge the SCF carries.
+    const int core = s->pp ? s->Z-s->pp->Valence(el) : 0;
+    s->Ne=s->Z-core-charge;
+    if (s->Ne<=0)
+        policy::Refuse("AtomStructure", el+" at charge "+std::to_string(charge)+(s->pp ? " (q"+std::to_string(s->Z-core)+")" : std::string()),
+                       "it carries no electrons");
+    {
+        auto at=std::make_shared<const Atom>(s->Z, double(charge+core), rvec3_t(0,0,0));   // at the origin, whatever the caller's position
         s->structure=at;
         s->meshMaker=std::make_shared<const StructureMeshMaker<Atom>>(at);
     }
@@ -200,22 +238,17 @@ std::shared_ptr<const AtomSetup> AtomSetup::Resolve(const Structure& atom, const
     // pseudo-atom at its Zion (the valence library), else all-electron.
     if (o.seed==ChargeDensity::SeedStrategy::Default) throw std::logic_error("AtomSetup: AtomOptions left the seed unfilled");
     RefuseMatrixFreeSeedUnderDirac(*o.model, o.seed);   // policy DiracSeed: a stated SAD under DHF has no matrix-free bootstrap
-    // THE PSEUDO-ATOM'S SET (seam (2)): the GTH-LDA set with this element at its stated valence, held where every kind holds its PPs.
-    if (o.atom.pseudopotential)
-    {
-        const std::string el=thePeriodicTable().GetSymbol(s->Z);
-        s->pp=Pseudopotential::PseudopotentialSet::Get(kAtomPseudoAtomSet).With({{el, s->PseudoValence()}});
-        s->seedKey=ChargeDensity::SeedKey(s->pp->Functional(), {{s->Z, s->pp->Valence(el)}});
-    }
+    // The pseudo-atom keys the seed library at its set's functional and its valence.
+    if (s->pp) s->seedKey=ChargeDensity::SeedKey(s->pp->Functional(), {{s->Z, s->pp->Valence(el)}});
 
     // THE ACCELERATOR: the options' type, its ONE home for every kind (V-FACADE-PARITY P2; Auto = DIIS, Null refused).  The atom block's json
-    // escape hatch no longer names one (OOD row "The common Setup", seam (3), 2026-12-03): its "type" key is RETIRED, refused by name in
-    // ApplyAcceleratorKnobs, and its `directmin` alias with it (= accelerator GDM with EngageBelowFD 1e10: GDM stepping from the first iteration).
+    // escape hatch is RETIRED (seam (3) of OOD "The common Setup", then OOD "Atom options", 2026-12-03), and its `directmin` alias with it
+    // (= accelerator GDM with diis.engageBelowFD 1e10: GDM stepping from the first iteration).
     s->accelerator=MolecularAcceleratorType(o.accelerator, "qchem::AtomCalculation");
     // A GGA (stated model, or an atom.xc override): built, but the radial atom route does not sample the gradient yet (GGA stage 1).
     RefuseUnroutedGradient(*o.model, "an atom");
     if (o.atom.xc) RefuseUnroutedGradient(*o.atom.xc, "an atom (atom.xc)");
-    const bool densityFock = o.atom.pseudopotential || o.atom.xc.has_value() || Hamiltonian::IsDFT(*o.model);
+    const bool densityFock = s->PseudoAtom() || o.atom.xc.has_value() || Hamiltonian::IsDFT(*o.model);
     if (densityFock) RefuseGradientConsumers(o.vxcFit, o.xcRho, NameOf(s->accelerator));   // GDM needs H = dE/dD (pin 32)
     // The Vxc product space's admission (pin 30), asked HERE, before the basis and the Hamiltonian are built, as the molecule and the cell
     // ask it (Group face step 3b): until then the atom met it only as the Hamiltonian factory's throw, after the work was done.
@@ -227,13 +260,10 @@ std::shared_ptr<const AtomSetup> AtomSetup::Resolve(const Structure& atom, const
         s->ec.reset(ec);
         std::tie(s->nUp, s->nDown)=SpinChannelsOf(*s->ec, IsDirac(*o.model));
     }
-    // The accelerator-sweep escape hatch (atom.accelerator's knob keys) merges over the stated options HERE, in the policy layer, so the
-    // library sees typed params only (V-JSON-AT-THE-EDGE slice 1).  Atoms keep the proven Z-scaled DIIS engage gate unless the caller pins
-    // one (DFT too: \c DIISEngageGate's density-Fock rule is the molecule's), over the molecular defaults.
-    AcceleratorOptions merged=acc;
-    ApplyAcceleratorKnobs(merged, o.atom.accelerator);
-    const double eMax=DIISEngageGate(merged.diis.engageBelowFD.value_or(0.0), s->Z, /*the atom keeps the Z-scaled gate, DFT too*/false);
-    s->accParams=ResolveAcceleratorParams(merged, MolecularAcceleratorDefaults(eMax));
+    // The stated knobs (the typed block every kind reads) over the molecular defaults.  Atoms keep the proven Z-scaled DIIS engage gate
+    // unless the caller pins one (DFT too: \c DIISEngageGate's density-Fock rule is the molecule's).
+    const double eMax=DIISEngageGate(acc.diis.engageBelowFD.value_or(0.0), s->Z, /*the atom keeps the Z-scaled gate, DFT too*/false);
+    s->accParams=ResolveAcceleratorParams(acc, MolecularAcceleratorDefaults(eMax));
     return s;
 }
 
