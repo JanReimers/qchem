@@ -119,8 +119,8 @@ TEST(SCFTrace, HartreeFockShowsTheDensityMatrixNormNotDeltaRho)
 TEST(SCFTrace, MolecularPP_HidesTheVirialColumn)
 {
     std::string trace = CapturedTrace([]{
-        auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(14, 10, {.scf={.NMaxIter = 60, .MinΔρPerElectron = 1e-6, .MinΔFD = 1e-6, .MinVirial = std::nullopt,
-             .MinFD = 1e-6, .StartingRelaxRo = 0.5, .MergeTol = 1e-7, .Verbose = true},.atom={.type=AtomType::Slater, .basisPool=Medium, .pseudopotential=true}})).TakeValue(); (void)calc->Converge();
+        auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(14, 0, {.pp="gth-lda-valence", .species={{"Si",4}}, .scf={.NMaxIter = 60, .MinΔρPerElectron = 1e-6, .MinΔFD = 1e-6, .MinVirial = std::nullopt,
+             .MinFD = 1e-6, .StartingRelaxRo = 0.5, .MergeTol = 1e-7, .Verbose = true},.atom={.type=AtomType::Slater, .basisPool=Medium}})).TakeValue(); (void)calc->Converge();
         calc->Energy();
     });
     const std::string h = HeaderLine(trace);
@@ -134,8 +134,8 @@ TEST(SCFTrace, MolecularPP_HidesTheVirialColumn)
 TEST(SCFTrace, ThresholdSubLineMatchesTheColumns)
 {
     std::string trace = CapturedTrace([]{
-        auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(14, 10, {.scf={.NMaxIter = 60, .MinΔρPerElectron = 1e-6, .MinΔFD = 1e-6, .MinVirial = std::nullopt,
-             .MinFD = 1e-6, .StartingRelaxRo = 0.5, .MergeTol = 1e-7, .Verbose = true},.atom={.type=AtomType::Slater, .basisPool=Medium, .pseudopotential=true}})).TakeValue(); (void)calc->Converge();
+        auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(14, 0, {.pp="gth-lda-valence", .species={{"Si",4}}, .scf={.NMaxIter = 60, .MinΔρPerElectron = 1e-6, .MinΔFD = 1e-6, .MinVirial = std::nullopt,
+             .MinFD = 1e-6, .StartingRelaxRo = 0.5, .MergeTol = 1e-7, .Verbose = true},.atom={.type=AtomType::Slater, .basisPool=Medium}})).TakeValue(); (void)calc->Converge();
         calc->Energy();
     });
     std::istringstream is(trace);

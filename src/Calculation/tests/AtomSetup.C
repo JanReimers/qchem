@@ -25,26 +25,16 @@ TEST(AtomSetup, TheStructureGivesZAndTheElectronCount)
     EXPECT_EQ(q->Ne, s->Ne) << "the (Z, charge) door builds the same atom";
 }
 
-TEST(AtomSetup, TheAcceleratorTypeHasOneHomeAndTheHatchNoLongerNamesOne)
+TEST(AtomSetup, TheAcceleratorIsStatedWhereEveryKindStatesIt)
 {
     RunOptions gdm; gdm.accelerator=AType::GDM;
     EXPECT_EQ(AtomSetup::Resolve(8, 0, gdm)->accelerator, AType::GDM) << "the options name it (its one home, every kind)";
     EXPECT_EQ(AtomSetup::Resolve(8, 0, RunOptions{})->accelerator, AType::DIIS) << "Auto is the atom's policy: DIIS";
 
-    // The json escape hatch's "type" key is RETIRED (seam (3)): refused by name, its message naming the new home, whatever it names --
-    // the options' own type, another one, or the old `directmin` alias.
-    for (const char* t : {"GDM", "Ladder", "directmin", "Bogus"})
-    {
-        RunOptions o; o.accelerator=AType::GDM; o.atom.accelerator={{"type",t}};
-        const auto r=AtomSetup::Admit(Atom(8), o);
-        ASSERT_FALSE(r) << t << ": the hatch's type key is refused";
-        EXPECT_EQ(r.Error().policy, "AcceleratorType") << t;
-        EXPECT_NE(r.Error().reason.find("top-level `accelerator`"), std::string::npos) << t << ": " << r.Error().reason;
-    }
-
     // `directmin` is the type GDM with its engage gate wide open: both gates the old alias set.
-    RunOptions dm; dm.accelerator=AType::GDM; dm.atom.accelerator={{"EngageBelowFD",1e10}};
-    const auto s=AtomSetup::Resolve(8, 0, dm);
+    RunOptions dm; dm.accelerator=AType::GDM;
+    AcceleratorOptions wide; wide.diis.engageBelowFD=1e10;   // the typed block: the atom's json escape hatch is retired (OOD "Atom options")
+    const auto s=AtomSetup::Resolve(8, 0, dm, wide);
     EXPECT_EQ(s->accelerator, AType::GDM);
     ASSERT_TRUE(s->accParams.gdm && s->accParams.diis);
     EXPECT_EQ(s->accParams.gdm->EngageBelowFD, 1e10) << "GDM steps from the first iteration";
@@ -53,19 +43,39 @@ TEST(AtomSetup, TheAcceleratorTypeHasOneHomeAndTheHatchNoLongerNamesOne)
 
 TEST(AtomSetup, ThePseudoAtomKeysTheSeedLibraryAtItsValence)
 {
-    const auto s=AtomSetup::Resolve(14, 10, {.atom={.pseudopotential=true}});
-    EXPECT_EQ(s->Ne, 4);
+    // A pseudo-atom is stated as every kind states its pseudopotentials: the `pp` set (OOD row "Atom options", 2026-12-03; was the atom
+    // block's pseudopotential bool + valence), and its charge is the ion's REAL net charge.
+    const auto s=AtomSetup::Resolve(14, 0, {.pp="gth-lda-valence"});
+    EXPECT_EQ(s->Ne, 4) << "neutral Si q4 carries its 4 valence electrons";
+    EXPECT_TRUE(s->PseudoAtom());
     EXPECT_EQ(s->PseudoValence(), 4);
     EXPECT_EQ(s->seedKey.functional, "LDA");
     EXPECT_EQ(s->seedKey.Q(14), 4) << "the pseudo-atom at its valence";
+    EXPECT_EQ(s->structure->GetNumElectrons(), 4.0) << "the structure is the VALENCE ion (the molecule's rule): every term counts q - charge";
     EXPECT_EQ(AtomSetup::Resolve(14)->seedKey.Q(14), -1) << "all-electron: unkeyed";
-    // the pseudo-atom's PP is a SET on the setup, as every kind's is (OOD row "The common Setup", seam (2))
     ASSERT_TRUE(s->pp);
-    EXPECT_EQ(s->pp->Name(), kAtomPseudoAtomSet);
-    EXPECT_EQ(s->pp->Valence("Si"), 4) << "the set states the pseudo-atom's valence";
+    EXPECT_EQ(s->pp->Name(), "gth-lda-valence");
     EXPECT_FALSE(AtomSetup::Resolve(14)->pp) << "all-electron: no set";
-    const auto mn=AtomSetup::Resolve(25, 20, {.atom={.pseudopotential=true, .valence=7}});
-    EXPECT_EQ(mn->pp->Valence("Mn"), 7) << "a stated valence overrides the set's rule (Mn's smallest q)";
+    EXPECT_FALSE(AtomSetup::Resolve(14, 0, {.pp=""})->pp) << "an empty pp states all-electron, as for every kind";
+    const auto mn=AtomSetup::Resolve(25, 2, {.pp="gth-lda-valence", .species={{"Mn",7}}});
+    EXPECT_EQ(mn->pp->Valence("Mn"), 7) << "species states the q";
+    EXPECT_EQ(mn->Ne, 5) << "Mn2+ q7: the charge is the ion's, so 7 - 2 electrons";
+}
+
+TEST(AtomSetup, APseudoAtomTheRadialAtomCannotRealizeIsRefusedByName)
+{
+    auto refused=[](const RunOptions& o, int Z, int charge, const std::string& phrase)
+    {
+        const auto r=AtomSetup::Admit(Atom(Z, double(charge)), o);
+        ASSERT_FALSE(r) << phrase;
+        EXPECT_EQ(r.Error().policy, phrase=="no electrons" ? "AtomStructure" : "AtomPseudopotential") << r.Error().reason;
+        if (phrase!="no electrons") EXPECT_NE(r.Error().reason.find(phrase), std::string::npos) << r.Error().reason;
+    };
+    refused({.pp="gth-pbe-valence"}, 14, 0, "LDA set");                    // a GGA set: no GGA route on the radial atom, never substituted
+    refused({.pp="no-such-set"}, 14, 0, "known:");
+    refused({.species={{"Si",4}}}, 14, 0, "state the `pp` set too");      // species without a set
+    refused({.pp="gth-lda-valence", .species={{"O",6}}}, 14, 0, "name only Si");
+    refused({.pp="gth-lda-valence"}, 14, 4, "no electrons");              // Si4+ q4 carries none
 }
 
 TEST(AtomSetup, ARadialOnlyMeshSpelledTheOldWayReadsAsWhatItIs)

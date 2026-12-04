@@ -12,8 +12,8 @@ export namespace qchem::SCFAccelerators
     enum class Type {DIIS,GDM,Ladder,Null,Auto};
 
     //=== The ONE front door, TYPED (every structure since V-FACADE-PARITY P0b-1, 2026-11-17; the json door was retired 2026-12-03,
-    //=== OOD-SOLID V-JSON-AT-THE-EDGE slice 1: its one client, the atom's accelerator-sweep escape hatch, is read in the policy layer
-    //=== by qchem::ApplyAcceleratorKnobs, and its own Ladder fallbacks -- a recipe in a library -- went with it) ===============
+    //=== OOD-SOLID V-JSON-AT-THE-EDGE slice 1: its one client, the atom's accelerator-sweep escape hatch, was read in the policy layer
+    //=== until the hatch itself was retired, and its own Ladder fallbacks -- a recipe in a library -- went with it) ============
     //! \brief What a run's accelerator chain is made of.  NEUTRAL (OOD-SOLID-Cleanup G4 "Per-kind defaults", item 3; controller ruling
     //! 2026-12-03): no member holds a recipe.  Every knob is UNSTATED until a caller states it, and \c Factory REFUSES (throws, naming
     //! the knob) a chain that needs a knob nobody stated.  The recipes are POLICIES and live in the policy layer:

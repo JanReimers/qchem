@@ -170,7 +170,7 @@ static int Main(int argc, char** argv)
     int    Z=2, q=0, maxiter=50;
     string model="HF", pol="U", basis="", acc="Low", accel="DIIS";
     string molname=""; int mult=0; bool sym=false;       // --sym => point-group SALC blocking (molecules)                        // --mol <name> => MOLECULAR path (facade); --mult 2S+1
-    nlohmann::json accj;   // accelerator config (forwarded to AtomCalculation)
+    AcceleratorOptions aopts;   // the accelerator's tuning knobs: the typed block every kind reads (the atom's json hatch retired 2026-12-03)
     // SCF convergence criteria (-1 => Z-scaled default); raise precision with --minfd/--virial.
     double minro=-1, minde=1e-5, virial=5e-1, minfd=-1, relax=0.5, mergetol=1e-4;
     // Occupation / mixing knobs (the latest SCFParams surface).
@@ -278,14 +278,14 @@ static int Main(int argc, char** argv)
         else if (a=="--acc")     acc=need(i);
         else if (a=="--accel")   accel=need(i);
         else if (a=="--maxiter") maxiter=std::stoi(need(i));
-        else if (a=="--floor")   accj["floor"]=std::stod(need(i));
-        else if (a=="--ethresh") accj["ethresh"]=std::stod(need(i));
-        else if (a=="--stall")   accj["stall"]=std::stoi(need(i));
-        else if (a=="--switchat")accj["switchat"]=std::stod(need(i));
-        else if (a=="--trust")   accj["Trust"]=std::stod(need(i));
-        else if (a=="--engageBelowFD") accj["EngageBelowFD"]=std::stod(need(i));
+        else if (a=="--floor")   aopts.ladder.floor   =std::stod(need(i));
+        else if (a=="--ethresh") aopts.ladder.eThresh =std::stod(need(i));
+        else if (a=="--stall")   aopts.ladder.stall   =std::stoi(need(i));
+        else if (a=="--switchat")aopts.ladder.switchAt=std::stod(need(i));
+        else if (a=="--trust")   { aopts.gdm.trust=std::stod(need(i)); aopts.ladder.gdm.trust=aopts.gdm.trust; }   // both: standalone GDM and the Ladder rung
+        else if (a=="--engageBelowFD") aopts.diis.engageBelowFD=std::stod(need(i));   // the standalone GDM gate follows it (unstated)
         else if (a=="--emax")    { std::cerr<<"scfrun: --emax is retired (it was the [F,D] gate, never an energy): use --engageBelowFD"<<std::endl; return 1; }
-        else if (a=="--nproj")   accj["NProj"]=(size_t)std::stoi(need(i));
+        else if (a=="--nproj")   aopts.diis.nProj=(size_t)std::stoi(need(i));
         else if (a=="--minfd")   minfd=std::stod(need(i));
         else if (a=="--minde")   minde=std::stod(need(i));
         else if (a=="--virial")  virial=std::stod(need(i));
@@ -329,7 +329,7 @@ static int Main(int argc, char** argv)
     if (basis.empty() && molname.empty()) basis = dirac ? "Slater_RKB" : "Slater";  // atomic default (a molecule has none: it states a basis file)
     // `directmin` is GDM stepping from the first iteration: the type GDM with its engage gate wide open (the atom's json "type" key and
     // its alias were retired 2026-12-03, OOD "The common Setup" seam (3): the type's one home is RunOptions::accelerator).
-    if (accel=="directmin" || accel=="DirectMin") { accel="GDM"; if (!accj.contains("EngageBelowFD")) accj["EngageBelowFD"]=1e10; }
+    if (accel=="directmin" || accel=="DirectMin") { accel="GDM"; if (!aopts.diis.engageBelowFD) aopts.diis.engageBelowFD=1e10; }
 
     // ---- string -> enum maps ----
     std::map<string,Model> models={{"HF",Model::HF},{"DHF",Model::DHF},{"E1",Model::E1},{"DE1",Model::DE1}};
@@ -363,14 +363,7 @@ static int Main(int argc, char** argv)
         else if (models.count(model)) copts.model=models[model];
         else { cout<<"molecular --model must be HF|LDA|Xalpha"<<endl; return 1; }
         copts.scf=makePar(minro<0?1e-4:minro, minfd<0?1e-5:minfd);   // the requested re-converge's settings live in the setup (R10)
-        AcceleratorOptions aopts; copts.accelerator=AcceleratorTypeByName(accel, "scfrun --accel");   // the type's one home: the options (V-FACADE-PARITY P2)
-        if (accj.contains("EngageBelowFD")) aopts.diis.engageBelowFD=(double)accj["EngageBelowFD"];   // the standalone GDM gate follows it (unstated)
-        if (accj.contains("NProj")) aopts.diis.nProj=(size_t)(int)accj["NProj"];
-        if (accj.contains("Trust"))    { aopts.gdm.trust=(double)accj["Trust"]; aopts.ladder.gdm.trust=(double)accj["Trust"]; }   // both, as the json door read it
-        if (accj.contains("ethresh"))  aopts.ladder.eThresh =(double)accj["ethresh"];
-        if (accj.contains("stall"))    aopts.ladder.stall   =(int)accj["stall"];
-        if (accj.contains("floor"))    aopts.ladder.floor   =(double)accj["floor"];
-        if (accj.contains("switchat")) aopts.ladder.switchAt=(double)accj["switchat"];
+        copts.accelerator=AcceleratorTypeByName(accel, "scfrun --accel");   // the type's one home: the options (V-FACADE-PARITY P2)
         cout << "scfrun: mol="<<molname<<" model="<<model<<" mult="<<mult<<" basis="<<mbasis<<" accel="<<accel<<endl;
         Molecule mol = MakeMolecule(molname);
         // scfrun is the DRIVER, so it opens the report run (a facade never does, user ruling D 2026-11-02): Setup -> Prepare -> Converge
@@ -397,14 +390,13 @@ static int Main(int argc, char** argv)
     if (ppmodel && valence<=0){cout<<"--model PP requires --valence <n> (valence electron count)"<<endl;return 1;}
 
     cout << "scfrun: Z="<<Z<<" q="<<q<<" model="<<model<<" pol="<<pol
-         << " basis="<<basis<<" acc="<<acc<<" accel="<<accel<<" : "<<accj.dump()<<endl;
+         << " basis="<<basis<<" acc="<<acc<<" accel="<<accel<<endl;
 
     // ---- run (one AtomCalculation, the model/functional/PP chosen by options) ----
     RunOptions opts;
     opts.atom.type   = bases[basis];
     opts.atom.basisPool    = accs[acc];
     opts.accelerator = AcceleratorTypeByName(accel, "scfrun --accel");   // the type's one home: the options
-    opts.atom.accelerator = accj;                  // the tuned knobs -- the escape hatch
     if (xcNRadial>0) AtomXCMesh(opts).nRadial=xcNRadial;   // a stated XC radial count (default: sized from eps by the atom pilot)
     if (!xcRadial.empty())
     {
@@ -425,8 +417,8 @@ static int Main(int argc, char** argv)
     opts.coulomb.lMax=hLMax;
     if (ppmodel)
     {
-        opts.atom.pseudopotential = true;
-        opts.atom.valence         = valence;       // GTH Zion (electrons = Zion - net charge)
+        opts.pp      = "gth-lda-valence";                                  // the radial pseudo-atom: an LDA set's GTH potentials
+        opts.species = {{thePeriodicTable().GetSymbol(Z), valence}};        // GTH Zion (electrons = Zion - net charge)
         opts.spin            = pp;            // --pol P: the Hund pseudo-atom, whose --out entry carries the spin pair (as the all-electron atom)
     }
     else if (dft)
@@ -440,13 +432,13 @@ static int Main(int argc, char** argv)
 
     if (minro<0) minro=Z*1e-4;
     if (minfd<0) minfd=Z*2e-5;
-    // electrons = Z - q normally; for a pseudo-ion, electrons = Zion - q  (charge so that Z-charge = that count).
-    const int charge = ppmodel ? Z-(valence-q) : q;
+    // --q is the ion's real net charge, every model: electrons = Z - q all-electron, Zion - q for a pseudo-ion.
+    const int charge = q;
     std::unique_ptr<AtomCalculation> calcp;   // scfrun opens the run (user ruling D, 2026-11-02: drivers own the runs)
     opts.scf=makePar(minro, minfd);
     {
         qchem::report::Run run("scfrun Z="+std::to_string(Z));
-        auto built=AtomCalculation::Prepare(AtomSetup::Resolve(Z, charge, opts));
+        auto built=AtomCalculation::Prepare(AtomSetup::Resolve(Z, charge, opts, aopts));
         if (!built) { cout<<"scfrun: REFUSED (policy "<<built.Error().policy<<"): "<<built.Error().reason<<endl; return 1; }
         calcp=built.TakeValue();
         (void)calcp->Converge();

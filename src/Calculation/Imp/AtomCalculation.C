@@ -58,7 +58,7 @@ static std::string AtomTypeName(AtomType t)
 
 // The atom's own keys of the run report's `scf` header (the knobs are the shared ReportSCFRecipe's): what model, which spin
 // representation, how many electrons, and a pseudo-atom's valence.
-static qchem::report::json AtomRecipeKeys(const RunOptions& o, int ne)
+static qchem::report::json AtomRecipeKeys(const RunOptions& o, int ne, int valence)
 {
     qchem::report::json own;
     // ONE HEADER, EVERY FACADE (D-REPORT-TREE-REVIEW B5): model (the functional's name, a pseudo-atom's too: "PP" was the atom's alone),
@@ -66,7 +66,7 @@ static qchem::report::json AtomRecipeKeys(const RunOptions& o, int ne)
     own["model"]      = ModelName(*o.model);
     own["pol"]        = (o.spin == SpinGroup::Polarized) ? "P" : "U";
     own["nElectrons"] = ne;
-    if (o.atom.pseudopotential) own["valence"] = o.atom.valence;
+    if (valence>0) own["valence"] = valence;   // the set's q (until 2026-12-03 the retired atom.valence AS STATED: 0 when the set decided)
     return own;
 }
 
@@ -121,7 +121,7 @@ AtomCalculation::AtomCalculation(BuildOnly, std::shared_ptr<const AtomSetup> set
     if (!itsSetup) throw std::invalid_argument("AtomCalculation: a null setup (build one with AtomSetup::Resolve or Admit)");
     itsEC = itsSetup->ec.get();   // the configuration the setup resolved (policy AtomConfiguration, AtomSetup::Resolve)
     if (!itsEC) throw std::logic_error("AtomCalculation: the setup carries no electron configuration");
-    itsDFT = itsSetup->opts.atom.pseudopotential || itsSetup->opts.atom.xc.has_value() || qchem::Hamiltonian::IsDFT(*itsSetup->opts.model);
+    itsDFT = itsSetup->PseudoAtom() || itsSetup->opts.atom.xc.has_value() || qchem::Hamiltonian::IsDFT(*itsSetup->opts.model);
     ResolveGrids();
     // The basis is NOT built here: BuildGraph builds it INSIDE an open run report's "basis" scope, so the shells'
     // exponents are announced by the shells themselves as they are constructed (V1.14).
@@ -144,8 +144,8 @@ std::string AtomCalculation::AcceleratorTag() const
 void AtomCalculation::BuildGraph()
 {
     namespace H = qchem::Hamiltonian;
-    // The accelerator the setup resolved (its type by name, its knobs over the molecular defaults at the atom's Z-scaled engage gate, the
-    // escape hatch's knob keys already merged in by the setup): the TYPED door, as the molecule's and the solid's (V-JSON-AT-THE-EDGE).
+    // The accelerator the setup resolved (its type, its stated knobs over the molecular defaults at the atom's Z-scaled engage gate): the
+    // TYPED door, as the molecule's and the solid's (V-JSON-AT-THE-EDGE).
     qchem::SCFAccelerators::AcceleratorParams params = itsSetup->accParams;
     if (itsStartOnGDM) { params.ladderStartOnGDM=true; itsStartOnGDM=false; }   // the restored stage only (PrepareRestart)
     using AType = qchem::SCFAccelerators::Type;
@@ -178,7 +178,7 @@ void AtomCalculation::BuildGraph()
     }
     // THE ERI4 RAM CAP (S6, user ruling 6): an all-electron HF / DHF atom builds the 4-centre tensors; judged once here from the block sizes.
     // (A PP atom ignores the model and runs LDA, and an XC override is DFT: neither builds ERI4.)
-    if (!itsSetup->opts.atom.pseudopotential && !itsSetup->opts.atom.xc.has_value() && (*itsSetup->opts.model==Model::HF || *itsSetup->opts.model==Model::DHF))
+    if (!itsSetup->PseudoAtom() && !itsSetup->opts.atom.xc.has_value() && (*itsSetup->opts.model==Model::HF || *itsSetup->opts.model==Model::DHF))
     {
         std::vector<size_t> blocks;
         for (auto b : itsBasis->Iterate<BasisSet::Real_IBS>()) blocks.push_back(b->GetNumFunctions());
@@ -189,9 +189,9 @@ void AtomCalculation::BuildGraph()
     decltype(itsHam.get()) ham=nullptr;
     {
         rpt::Scope hamiltonian("hamiltonian");
-        if (itsSetup->opts.atom.pseudopotential || itsSetup->opts.atom.xc.has_value() || H::IsDFT(*itsSetup->opts.model))
+        if (itsSetup->PseudoAtom() || itsSetup->opts.atom.xc.has_value() || H::IsDFT(*itsSetup->opts.model))
             ReportXCRho(itsSetup->opts.vxcFit, itsSetup->opts.xcRho);   // the ρ axis (user ruling 2026-11-09): warns on the Gaussian x δ cell
-        if (itsSetup->opts.atom.pseudopotential)   // THE PP / FUNCTIONAL MATCH (user ruling 2026-11-12): warn and run, never switch
+        if (itsSetup->PseudoAtom())   // THE PP / FUNCTIONAL MATCH (user ruling 2026-11-12): warn and run, never switch
         {
             policy::PPFittedFunctional(H::PPFunctionalChecks(*itsSetup->pp, *itsSetup->structure, PseudoAtomXC(itsSetup->opts)));
         }
@@ -242,7 +242,7 @@ bool AtomCalculation::RunStage(const SCFParams& params)
     // The atomic SCF writes into the CALLER'S report run, as every facade does (user ruling D, 2026-11-02): scfrun, valgen, the
     // valence-basis generator and the tests that read the report open it.  With no run open every write is a no-op.
     namespace rpt = qchem::report;
-    { rpt::Section scf("scf"); ReportSCFRecipe(params, AcceleratorTag(), AtomRecipeKeys(itsSetup->opts, itsSetup->Ne)); ReportAccuracy(itsSetup->opts.accuracy, itsDFT && itsSetup->opts.accuracy.eps>0.0
+    { rpt::Section scf("scf"); ReportSCFRecipe(params, AcceleratorTag(), AtomRecipeKeys(itsSetup->opts, itsSetup->Ne, itsSetup->PseudoValence())); ReportAccuracy(itsSetup->opts.accuracy, itsDFT && itsSetup->opts.accuracy.eps>0.0
             ? std::string("the XC radial mesh and the Hartree route's mesh or Coulomb fit (the atom pilot, at the converged density)")
             : std::string(kNoAccuracyConsumerYet)); }   // the "what recipe am I running" header
     if (itsPrepared) itsPrepared=false;                // Prepare built the graph (in its caller's run): reuse it, once
@@ -363,7 +363,7 @@ double      AtomCalculation::StateKT()         const {return itsLastkT;}
 
 std::string AtomCalculation::FunctionalName() const
 {
-    if (itsSetup->opts.atom.pseudopotential)   // the PP front door: LDA (Dirac + VWN5), or PADE when stated
+    if (itsSetup->PseudoAtom())   // the PP front door: LDA (Dirac + VWN5), or PADE when stated
         return itsSetup->opts.atom.xc ? "LDA (xc override)" : *itsSetup->opts.model==Model::PADE ? "PADE" : "LDA";
     return ModelName(*itsSetup->opts.model)+(itsSetup->opts.atom.xc ? " (xc override)" : "");
 }
@@ -658,7 +658,7 @@ qchem::Hamiltonian::rHamiltonian* AtomCalculation::MakeHamiltonianOn(const Grids
         using fit_t=std::shared_ptr<const BasisSet::rFIT_CD_ABS>;
         slot.GetOrFill([&]{return fit_t(ladder->MakeCoulombFitRung(g.fitRung));});
     }
-    return itsSetup->opts.atom.pseudopotential
+    return itsSetup->PseudoAtom()
         ? H::Factory(itsSetup->opts.spin, itsSetup->structure, thePeriodicTable().GetSymbol(itsSetup->Z), itsSetup->pp->Valence(thePeriodicTable().GetSymbol(itsSetup->Z)), mesh, *itsSetup->meshMaker, qcMesh::NoSymmetry(), itsBasis,
                      slot, H::XCRoute(itsSetup->opts.vxcFit, itsSetup->opts.xcRho), g.coulomb, PseudoAtomXC(itsSetup->opts))
         : itsSetup->opts.atom.xc.has_value()

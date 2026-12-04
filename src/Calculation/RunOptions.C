@@ -5,7 +5,6 @@
 // setup fills its own, filing a `policy` row (OpenWork "Per-kind defaults: harmonize where the physics allows").
 export module qchem.RunOptions;
 import std.compat;
-import qchem.Json;   // nlohmann::json, from its ONE owner (Common/Json.C)
 export import qchem.Symmetry.Spin;              // SpinGroup
 export import qchem.Hamiltonian.Factory;        // Model, VxcFit, XCρ, CoulombRoute, HubbardManifold
 export import qchem.Mesh;                       // qcMesh::MeshParams
@@ -143,7 +142,9 @@ struct RunOptions
     std::optional<double> exactExchange;
     //! The pseudopotential SET (src/Pseudopotential/Data/pseudopotentials.json; doc/CalcNetworkReview.md §4): per element the GTH
     //! valence variant and the functional it was generated for, chosen ONCE.  UNSTATED = the kind's default: a molecule all-electron,
-    //! a solid "gth-lda-valence" (a deck takes its material's set).  An EMPTY string states all-electron.
+    //! a solid "gth-lda-valence" (a deck takes its material's set).  An EMPTY string states all-electron.  An ATOM states its pseudo-atom
+    //! here too (OOD row "Atom options", 2026-12-03; was \c atom.pseudopotential + \c atom.valence): unstated all-electron, an LDA set
+    //! only (the radial atom has no GGA route), and its \c charge is then the ion's real net charge, q - electrons.
     std::optional<std::string> pp;
     //! Per-element valence overrides on top of \c pp's set, as `(element, valence)`: replaces the set's q for that element (a
     //! semicore Mn q15 run) or adds it.  Empty (default) = the set as is.  Multi-species is the norm for a compound; a per-Z
@@ -184,7 +185,7 @@ struct RunOptions
     //!@{
     //! \brief THE ACCELERATOR TYPE, every kind: its ONE home (V-FACADE-PARITY P2; a molecule and an atom used to name theirs as text in
     //! \c AcceleratorOptions, the solid here).  \c Auto (default) is the KIND's policy.  A molecule and an atom run \c DIIS under it and
-    //! REFUSE \c Null (no density mixer to pair it with); a text name (a GUI form, the atom's json escape hatch) becomes a type through
+    //! REFUSE \c Null (no density mixer to pair it with); a text name (a GUI form, a command line) becomes a type through
     //! \c AcceleratorTypeByName, which refuses an unknown one.  A SOLID resolves \c Auto per stage, PAIRED with an \c Auto mixer
     //! (OpenWork §3 "Kerker/Pulay as the DEFAULT mixer", measured 2026-10-22: Pulay on ρ beside DIIS on F fights -- free Si
     //! k222 stalls, Si Γ diverges -- while Kerker/Pulay with NO Fock extrapolator beat linear + DIIS on every probe; the
@@ -266,9 +267,9 @@ struct RunOptions
     SCFParams scf = {};
     //!@}
 
-    //! \brief THE ATOM-ONLY OPTIONS: the radial exponent pool (the atom's basis), its functional override, the pseudo-atom, the stated
-    //! configuration, the accelerator-sweep escape hatch.  Any other kind REFUSES a stated one.  (The pseudo-atom's bool + valence and the
-    //! json escape hatch stay as they were: harmonizing them with the top-level \c pp / accelerator block is OpenWork row "Atom options".)
+    //! \brief THE ATOM-ONLY OPTIONS: the radial exponent pool (the atom's basis), its functional override, the stated configuration.  Any other kind REFUSES a stated one.  (The accelerator is every kind's: \c accelerator and the typed
+    //! \c AcceleratorOptions; the json escape hatch that stood here was retired 2026-12-03, OOD row "Atom options", and the pseudo-atom's
+    //! bool + valence with it: an atom states its pseudopotential in \c pp / \c species.)
     struct Atom
     {
         AtomType         type     = AtomType::Slater;            //!< atomic basis family
@@ -292,12 +293,6 @@ struct RunOptions
         //! libxc LDA) via the public XC selector, instead of the model's built-in Xalpha/LDA.  (model is then
         //! only used to decide HF/Dirac vs DFT -- any DFT model works.)
         std::optional<qchem::Hamiltonian::XCFunctional> xc;
-        //! Pseudo-atom: replace the all-electron nuclear attraction with the GTH local + KB nonlocal PP (LDA
-        //! XC), and use a valence-only PseudoAtom_EC.  The element is looked up from Z.  `valence` is the GTH
-        //! Zion; 0 means "use the electron count Z-charge" (a neutral pseudo-atom).  For a pseudo-ion set both:
-        //! electrons = Z - charge, Zion = valence, net charge = Zion - electrons (e.g. F⁻: valence=7, one extra e).
-        bool   pseudopotential = false;
-        int    valence         = 0;
         //! \brief The electron configuration, in NIST's notation ("[Ar] 3d^6 4s^1"; the "^" optional).  EMPTY = derived: the isoelectronic
         //! neutral's (all-electron) or the pseudo-ion rule (\c PseudoAtom_EC).  Stated, it must hold the run's electrons, and on a pseudo-atom its
         //! [X] core must be the pseudopotential's own (Z - q electrons; the text then names the valence, Mn2+ q7 = "[Ar] 3d^5"); a mismatch, a
@@ -305,11 +300,6 @@ struct RunOptions
         //! is not its isoelectronic neutral (Fe+ is 3d^6 4s^1, not Mn's 3d^5 4s^2; V+ and Co+ move electrons from 4s INTO 3d), and no removal
         //! rule reproduces NIST's first cations (OpenWork row "All-electron ION seeds", 2026-11-15).
         std::string configuration;
-        //! Accelerator escape hatch for the long tail (accelerator TUNING: GDM/Ladder/directmin + their knobs).
-        //! Empty => the typed AcceleratorOptions DIIS path.  Non-empty => a full accelerator config merged over
-        //! the Z-scaled DIIS defaults, with "type" selecting DIIS/GDM/Ladder/directmin (mirrors the long-serving
-        //! scfrun knobs).  The common path stays typed; this is only for the accelerator-sweep driver.
-        nlohmann::json accelerator;
         bool operator==(const Atom&) const = default;   //!< "is the block stated?" (another kind refuses it)
     } atom;
 

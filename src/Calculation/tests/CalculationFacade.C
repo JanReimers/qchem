@@ -678,10 +678,10 @@ TEST(AtomConfiguration, AStatedConfigurationThatCannotRunIsRefusedBeforeAnySCF)
     o.atom.configuration="[Ar] 3d^6 4s^";  refused(26, 1, o, "has no electron count");
     RunOptions dirac=lda; dirac.model=Model::DHF; dirac.atom.configuration="[Ar] 3d^6 4s^1";
     refused(26, 1, dirac, "Dirac");
-    RunOptions pp=lda; pp.atom.type=AtomType::Gaussian; pp.atom.pseudopotential=true; pp.atom.valence=7;   // Mn2+ q7: 5 valence electrons, charge 25 - 5
-    pp.atom.configuration="[Ne] 3s^2 3p^6 3d^5"; refused(25, 20, pp, "the pseudopotential replaces 18");
+    RunOptions pp=lda; pp.atom.type=AtomType::Gaussian; pp.pp="gth-lda-valence"; pp.species={{"Mn",7}};   // Mn2+ q7: 5 valence electrons, charge +2
+    pp.atom.configuration="[Ne] 3s^2 3p^6 3d^5"; refused(25, 2, pp, "the pseudopotential replaces 18");
     pp.atom.configuration="[Ar] 3d^5";
-    EXPECT_TRUE(AtomCalculation::Prepare(AtomSetup::Resolve(25, 20, pp))) << "Mn2+ q7 stated as its valence over the PP's own [Ar] core";
+    EXPECT_TRUE(AtomCalculation::Prepare(AtomSetup::Resolve(25, 2, pp))) << "Mn2+ q7 stated as its valence over the PP's own [Ar] core";
     o.atom.configuration="[Ar] 3d^6 4s^1";
     EXPECT_TRUE(AtomCalculation::Prepare(AtomSetup::Resolve(26, 1, o))) << "Fe+ in NIST's configuration";
 }
@@ -742,8 +742,7 @@ TEST(AtomConfiguration, AnUnstatedCationTakesNISTsFirstCationOrTheRemovalRuleAnd
 TEST(AtomPilot, TheIterationCountIsTheRunsTotalAndThePilotsShareIsFiled)
 {
     size_t seen=0;
-    RunOptions o{.atom={.type=AtomType::Gaussian, .pseudopotential=true}};   // PseudoAtomOrbital's own recipe (src/Calculation/Imp/PseudoAtomOrbital.C)
-    o.atom.valence=7;
+    RunOptions o{.pp="gth-lda-valence", .species={{"Mn",7}}, .atom={.type=AtomType::Gaussian}};   // PseudoAtomOrbital's own recipe (src/Calculation/Imp/PseudoAtomOrbital.C)
     o.vxcFit=Hamiltonian::VxcFit::Auxiliary;
     std::vector<double> pool;   // its 16-exponent pool, 0.05 .. 200
     for (int i=0;i<16;i++) pool.push_back(0.05*std::pow(200.0/0.05, i/15.0));
@@ -752,7 +751,7 @@ TEST(AtomPilot, TheIterationCountIsTheRunsTotalAndThePilotsShareIsFiled)
     std::unique_ptr<AtomCalculation> calc;
     {
         qchem::report::Run run("atom pilot iterations");
-        calc=AtomCalculation::Prepare(AtomSetup::Resolve(25, 25-7, o), [&seen](const auto&){ ++seen; }).TakeValue();
+        calc=AtomCalculation::Prepare(AtomSetup::Resolve(25, 0, o), [&seen](const auto&){ ++seen; }).TakeValue();
         ASSERT_TRUE(calc->Converge());
     }
     const auto* filed=FiledRun("atom pilot iterations@");
@@ -802,14 +801,13 @@ TEST(AtomPilot, EveryFacadesGridPilotFilesUnderOneName)
     EXPECT_TRUE((*mol)["auditRounds"].is_number()) << "the count has its own key";
     {
         qchem::report::Run run("pilot name Mn");
-        RunOptions o{.atom={.type=AtomType::Gaussian, .pseudopotential=true}};
-        o.atom.valence=7;
+        RunOptions o{.pp="gth-lda-valence", .species={{"Mn",7}}, .atom={.type=AtomType::Gaussian}};
         o.vxcFit=Hamiltonian::VxcFit::Auxiliary;
         std::vector<double> pool;
         for (int i=0;i<16;i++) pool.push_back(0.05*std::pow(200.0/0.05, i/15.0));
         for (int l=0;l<=2;l++) o.atom.exponentsByL.push_back({l, pool});
         o.scf.MinVirial=std::nullopt; o.scf.NMaxIter=120;
-        auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(25, 25-7, o)).TakeValue();
+        auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(25, 0, o)).TakeValue();
         ASSERT_TRUE(calc->Converge());
     }
     const auto* atom=pilotOf("pilot name Mn");
@@ -820,15 +818,14 @@ TEST(AtomPilot, EveryFacadesGridPilotFilesUnderOneName)
 
 TEST(AtomPilot, AnExactResumeAdoptsTheGridsThePilotSized)
 {
-    RunOptions o{.atom={.type=AtomType::Gaussian, .pseudopotential=true}};
-    o.atom.valence=7;
+    RunOptions o{.pp="gth-lda-valence", .species={{"Mn",7}}, .atom={.type=AtomType::Gaussian}};
     o.vxcFit=Hamiltonian::VxcFit::Auxiliary;
     std::vector<double> pool;
     for (int i=0;i<16;i++) pool.push_back(0.05*std::pow(200.0/0.05, i/15.0));
     for (int l=0;l<=2;l++) o.atom.exponentsByL.push_back({l, pool});
     o.scf.MinVirial=std::nullopt; o.scf.NMaxIter=120;
     const std::string path=(std::filesystem::path(testing::TempDir())/("atom_resume_grids_"+std::to_string(::getpid())+".h5")).string();
-    auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(25, 25-7, o)).TakeValue();
+    auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(25, 0, o)).TakeValue();
     ASSERT_TRUE(calc->Converge());
     calc->SaveState(path);
     auto saved=ReadState(path);
@@ -840,7 +837,7 @@ TEST(AtomPilot, AnExactResumeAdoptsTheGridsThePilotSized)
     std::optional<Outcome<std::unique_ptr<AtomCalculation>, RestartRefusal>> R;
     {
         qchem::report::Run run("atom resume on sized grids");
-        R.emplace(AtomCalculation::Restart(path, AtomSetup::Resolve(25, 25-7, o)));
+        R.emplace(AtomCalculation::Restart(path, AtomSetup::Resolve(25, 0, o)));
     }
     std::filesystem::remove(path);
     ASSERT_TRUE(*R) << (*R).Error().details;
