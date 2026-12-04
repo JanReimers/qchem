@@ -863,8 +863,9 @@ TEST(AtomPilot, AnExactResumeAdoptsTheGridsThePilotSized)
 }
 
 //! THE BASIS USAGE (CleanCode D-EMITAT-LOOP, the heat-map spec): every iteration ROW carries its basis usage, and the facade files the
-//! LAST row's at full precision as basis.usage, every row's (rounded) as basis.usageHistory, and the iterate's own fields (XC ρ, the
-//! site moments) under result -- no EmitAt.  Recorded under a run's "basis" wherever its SCF ended; here at the run root.
+//! LAST row's at full precision as scf.basisUsage.usage, every row's (rounded) as scf.basisUsage.usageHistory, and the iterate's own
+//! fields (XC ρ, the site moments) under scf.result -- no EmitAt.  Filed one level in, under the scf that produced it (D-REPORT-TREE-REVIEW,
+//! controller 2026-12-03); the labels (basis.functions) describe the basis and are filed once, by the build.
 namespace
 {
 const qchem::report::json* FindKey(const qchem::report::json& x, const std::string& key)   // the first object holding key, depth first
@@ -874,16 +875,47 @@ const qchem::report::json* FindKey(const qchem::report::json& x, const std::stri
     for (auto it=x.begin(); it!=x.end(); ++it) if (const auto* f=FindKey(it.value(), key)) return f;
     return nullptr;
 }
+//! As \c FindKey, but only a holder whose own key is \a holder (a policy row's detail may hold the same key), also returning the
+//! holder's path ("/a/b[2]/c"), for a test that pins WHERE a fact files.
+const qchem::report::json* FindKeyAt(const qchem::report::json& x, const std::string& key, const std::string& holder, std::string& path,
+                                     const std::string& at="")
+{
+    if (x.is_object())
+    {
+        if (x.contains(key) && at.ends_with("/"+holder)) { path=at; return &x; }
+        for (auto it=x.begin(); it!=x.end(); ++it) if (const auto* f=FindKeyAt(it.value(), key, holder, path, at+"/"+it.key())) return f;
+    }
+    else if (x.is_array())
+        for (size_t i=0;i<x.size();++i) if (const auto* f=FindKeyAt(x[i], key, holder, path, at+"["+std::to_string(i)+"]")) return f;
+    return nullptr;
+}
+//! The SCF's basis usage: one level in, at <...>/scf/basisUsage (never a run's "basis", which describes the basis).
+const qchem::report::json* FiledUsage(const qchem::report::json& run)
+{
+    std::string at;
+    const auto* u=FindKeyAt(run, "usageHistory", "basisUsage", at);
+    EXPECT_TRUE(u && at.ends_with("/scf/basisUsage")) << "the usage files under the scf that produced it, not at '" << at << "'";
+    EXPECT_TRUE(!u || u->contains("usage")) << "usage and usageHistory sit side by side";
+    return u;
+}
+//! The basis's function labels: filed once, by the build, in its "basis" (beside nFunctions), never under an scf.
+const qchem::report::json* FiledFunctions(const qchem::report::json& run)
+{
+    std::string at;
+    const auto* b=FindKeyAt(run, "functions", "basis", at);
+    EXPECT_TRUE(b && at.ends_with("/basis") && at.find("/scf")==std::string::npos) << "basis.functions files in the build's basis, not at '" << at << "'";
+    return b ? &(*b)["functions"] : nullptr;
+}
 }
 
 
 // basis.functions (CleanCode D-USAGE-LABELS, option A): every usage block's SPATIAL label (its label less its spin arrow) has an
 // entry, and a named block has one row per function -- the heat map's rows -- each naming the run's sites by index and element.
-static void ExpectFunctionsLabelTheUsage(const qchem::report::json& basis, const std::vector<qchem::WaveFunction::BasisUsageBlock>& usage,
+static void ExpectFunctionsLabelTheUsage(const qchem::report::json* functions, const std::vector<qchem::WaveFunction::BasisUsageBlock>& usage,
                                          const std::set<std::string>& elements, size_t& named)
 {
-    ASSERT_TRUE(basis.contains("functions")) << "basis.functions sits beside basis.usage";
-    const auto& fns=basis["functions"];
+    ASSERT_TRUE(functions) << "the build files basis.functions";
+    const auto& fns=*functions;
     named=0;
     for (const auto& b : usage)
     {
@@ -1036,11 +1068,11 @@ TEST(CalculationFacade, EveryRowCarriesItsBasisUsageAndTheResultFilesTheLast)
     }
     const auto* filed=FiledRun("usage H2O@");
     ASSERT_TRUE(filed);
-    const auto* basis=FindKey(*filed, "usageHistory");
-    ASSERT_TRUE(basis && basis->contains("usage")) << "basis.usage and basis.usageHistory sit side by side";
+    const auto* basis=FiledUsage(*filed);
+    ASSERT_TRUE(basis);
     const auto& last=rows.back();
     size_t k=0;
-    for (const auto& b : last.usage)   // basis.usage IS the last row's, at full precision, in block order
+    for (const auto& b : last.usage)   // scf.basisUsage.usage IS the last row's, at full precision, in block order
         for (size_t i=0;i<b.pop.size();++i,++k)
         {
             const auto& u=(*basis)["usage"][k];
@@ -1050,7 +1082,7 @@ TEST(CalculationFacade, EveryRowCarriesItsBasisUsageAndTheResultFilesTheLast)
         }
     EXPECT_EQ(k, (*basis)["usage"].size());
     size_t named=0;
-    ExpectFunctionsLabelTheUsage(*basis, last.usage, {"O","H"}, named);
+    ExpectFunctionsLabelTheUsage(FiledFunctions(*filed), last.usage, {"O","H"}, named);
     const auto& h=(*basis)["usageHistory"];
     EXPECT_EQ(h["every"].get<long>(), 1) << "a molecule is far below the history's cap";
     ASSERT_EQ(h["iterations"].size(), rows.size()) << "one history entry per row";
@@ -1083,13 +1115,13 @@ TEST(CalculationFacade, ASALCBlockedMoleculeNamesItsSALCsByTheirOrbit)
     ASSERT_GT(rows.back().usage.size(), 1u) << "imposed: one usage block per irrep";
     const auto* filed=FiledRun("usage H2O blocked@");
     ASSERT_TRUE(filed);
-    const auto* basis=FindKey(*filed, "usageHistory");
-    ASSERT_TRUE(basis);
+    ASSERT_TRUE(FiledUsage(*filed));
+    const auto* functions=FiledFunctions(*filed);
     size_t named=0;
-    ExpectFunctionsLabelTheUsage(*basis, rows.back().usage, {"O","H"}, named);
+    ExpectFunctionsLabelTheUsage(functions, rows.back().usage, {"O","H"}, named);
     EXPECT_EQ(named, rows.back().usage.size()) << "every SALC block names its functions";
     bool anHOrbit=false;
-    const auto& fns=(*basis)["functions"];
+    const auto& fns=*functions;
     for (auto it=fns.begin(); it!=fns.end(); ++it)
         if (it.value().is_array())
             for (const auto& row : it.value())
@@ -1110,10 +1142,10 @@ TEST(CalculationFacade, AnAtomsRadialBlocksNameTheirFunctionsOnTheAtom)
     ASSERT_FALSE(rows.empty());
     const auto* filed=FiledRun("usage Ne@");
     ASSERT_TRUE(filed);
-    const auto* basis=FindKey(*filed, "usageHistory");
-    ASSERT_TRUE(basis);
+    ASSERT_TRUE(FiledUsage(*filed));
+    const auto* functions=FiledFunctions(*filed);
     size_t named=0;
-    ExpectFunctionsLabelTheUsage(*basis, rows.back().usage, {"Ne"}, named);
+    ExpectFunctionsLabelTheUsage(functions, rows.back().usage, {"Ne"}, named);
     EXPECT_EQ(named, rows.back().usage.size()) << "every radial block names its functions";
 }
 
@@ -1136,11 +1168,26 @@ TEST(CalculationFacade, ACrystalsBasisUsageSumsItsKBlocksToTheCellsBasis)
     EXPECT_NEAR(n, 8.0, 1e-8) << "per cell: the k-weights sum to one";
     const auto* filed=FiledRun("usage Si k222@");
     ASSERT_TRUE(filed);
-    const auto* basis=FindKey(*filed, "usageHistory");
-    ASSERT_TRUE(basis);
+    ASSERT_TRUE(FiledUsage(*filed));
+    const auto* functions=FiledFunctions(*filed);
     size_t named=0;
-    ExpectFunctionsLabelTheUsage(*basis, u, {"Si"}, named);
+    ExpectFunctionsLabelTheUsage(functions, u, {"Si"}, named);
     EXPECT_EQ(named, 1u) << "the cell's Bloch functions are labelled once, as Σk (GPW blocks name their shells)";
+    // The SCF's energy facts (a D-mixer's first-order E_T and its final gap) are the SCF's: under its scf, never the run root.
+    size_t energyFacts=0;
+    std::function<void(const qchem::report::json&, const std::string&)> walk=[&](const qchem::report::json& x, const std::string& at)
+    {
+        if (x.is_object())
+            for (auto it=x.begin(); it!=x.end(); ++it)
+            {
+                if (it.key()=="energyPerIteration" || it.key()=="energyTaylorGap")
+                    { ++energyFacts; EXPECT_TRUE(at.ends_with("/scf")) << it.key() << " at '" << at << "'"; }
+                walk(it.value(), at+"/"+it.key());
+            }
+        else if (x.is_array()) for (size_t i=0;i<x.size();++i) walk(x[i], at+"["+std::to_string(i)+"]");
+    };
+    walk(*filed, "");
+    EXPECT_EQ(energyFacts, 2u) << "Kerker/Pulay mixes D: the trace's E is E_T, and the final E_KS's gap is filed";
 }
 
 //! POLICY BasisUsageHistory: past its ~1 MB cap the history keeps every n-th row plus the last, n doubling, and says so.
@@ -1156,9 +1203,9 @@ TEST(CalculationFacade, TheBasisUsageHistoryKeepsEveryNthRowPlusTheLastPastItsCa
         h.Add(r);
     }
     h.ReportThinning();
-    { qchem::report::Scope basis("basis"); h.File(); }
+    { qchem::report::Scope usage("basisUsage"); h.File(); }
     const auto& doc=qchem::report::CurrentRunReport();
-    const auto& hist=doc["basis"]["usageHistory"];
+    const auto& hist=doc["basisUsage"]["usageHistory"];
     const long every=hist["every"].get<long>();
     EXPECT_GT(every, 1);
     EXPECT_EQ(every & (every-1), 0) << "the stride doubles";
@@ -1169,7 +1216,7 @@ TEST(CalculationFacade, TheBasisUsageHistoryKeepsEveryNthRowPlusTheLastPastItsCa
     EXPECT_LE(double(its.size())*perRow*H::kBytesPerValue, H::kCapBytes+perRow*H::kBytesPerValue) << "under the cap, give or take the last";
     EXPECT_LE(hist.dump().size(), size_t(1.1*H::kCapBytes)) << "the estimate holds for the json itself";
     EXPECT_EQ(hist["pop"].back()[0][0].get<double>(), 0.1235) << "rounded to 1e-4";
-    EXPECT_EQ(doc["basis"]["usage"].size(), perRow) << "basis.usage is the last row whole";
+    EXPECT_EQ(doc["basisUsage"]["usage"].size(), perRow) << "usage is the last row whole";
     ASSERT_TRUE(doc.contains("policy"));
     bool reported=false; for (const auto& p : doc["policy"]) reported|=p["name"]=="BasisUsageHistory";
     EXPECT_TRUE(reported) << "the policy reports itself when it fires";

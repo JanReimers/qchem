@@ -1089,6 +1089,7 @@ void SolidCalculation::BuildRun(std::unique_ptr<qchem::ChargeDensity::cChargeDen
             std::unique_ptr<qchem::WaveFunction::tSCFWaveFunction<dcmplx>>(qchem::WaveFunction::Factory(itsImp->ham.get(), itsImp->bs.get(), itsImp->ec.get(), itsImp->accel.get(), itsImp->setup->densityMaker, *opts.ortho, opts.SolverTruncation(), opts.solid.numBands)),   // the WF on the setup's density maker (group E)
             itsImp->lat->GetUnitCell(), itsImp->setup->policy.MixRhoM(), itsImp->setup->firstIterateFloor, seed.release(), seedRole);   // the iterator consumes the seed in Init
     }
+    ReportBasisFunctions(itsImp->scf->MakeBasisLabels());   // basis.functions, once, where the basis is built (D-USAGE-LABELS)
     SeededIterator(seedRole==qchem::SCFIterator::SeedRole::ExactResume);   // the exact-resume Pulay policy's first-stage bit
 
     // THE QUOTIENT RANGE AUDIT AT THE SEED (v2 §3, user ruling 2026-11-27: "The earlier we detect and warn about problems the better. And
@@ -1703,7 +1704,7 @@ Outcome<SolidCalculation::Converged, SCFFailure> SolidCalculation::IterateStage(
     itsImp->spin.reset();   // built on demand by Converged::SpinDensity()
     const bool polarizedRun = wf->GetSpinGroup()==SpinGroup::Polarized;
     ReportResult(Tag(), itsImp->converged, itsImp->scf->GetIterationCount(), itsImp->charge, itsImp->scf->GetEnergy(), LastRow());
-    ReportBasisUsage(itsImp->scf->MakeBasisLabels());   // basis.usage + its history (CleanCode D-EMITAT-LOOP) + the functions' labels (D-USAGE-LABELS)
+    ReportBasisUsage();   // scf.basisUsage: usage + its history (CleanCode D-EMITAT-LOOP)
     {
         const qchem::EnergyBreakdown& E=itsImp->scf->GetEnergy();
         const std::streamsize prec0=std::cout.precision();

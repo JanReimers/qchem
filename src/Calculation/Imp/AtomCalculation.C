@@ -228,6 +228,7 @@ void AtomCalculation::BuildGraph()
             itsRestoredExact=false;
         }
     }
+    ReportBasisFunctions(itsScf->MakeBasisLabels());   // basis.functions, once, where the basis is built (D-USAGE-LABELS)
     // (directmin => AType::GDM above, whose WantsLineSearch() drives the direct-min loop -- no SetDirectMin needed.)
 }
 
@@ -261,7 +262,7 @@ bool AtomCalculation::RunStage(const SCFParams& params)
     // (No end-of-run cache snapshot since S6: each owner-held table reported its own bytes under `cache` where it was filled.)
     RebuildSampling();
     ReportResult(Tag(), ok, itsIterations, itsDensity->GetTotalCharge(), itsScf->GetEnergy(), LastRow(), 0.0, pilotIterations);
-    ReportBasisUsage(itsScf->MakeBasisLabels());   // basis.usage + its history (CleanCode D-EMITAT-LOOP) + the functions' labels (D-USAGE-LABELS)
+    ReportBasisUsage();   // scf.basisUsage: usage + its history (CleanCode D-EMITAT-LOOP)
     return true;
 }
 

@@ -369,12 +369,16 @@ protected:
     RowObserver KeepingLastRow(RowObserver forward);
     void KeepLastRow(const SCFIterator::IterationRow& row) {itsLastRow=row; itsUsageHistory.Add(row);}
     void ForgetLastRow() {itsLastRow.reset(); itsUsageHistory.Clear();}   //!< a new iterator: its rows, not the previous one's
-    //! THE BASIS USAGE (CleanCode D-EMITAT-LOOP): files \c basis.usage (the last iterate's, full precision) and \c basis.usageHistory
-    //! (the kept rows', policy \c BasisUsageHistory) from the rows this SCF delivered, at the caller's cursor in a \c basis scope it
-    //! opens here -- where its SCF ends, beside \c ReportResult.  The rows are then forgotten: a later stage files its own.
-    //! \a labels: the wave function's block labels (\c tSCFIterator::MakeBasisLabels), filed as \c basis.functions, each centre mapped
-    //! onto \c StateStructure()'s sites (index, element).  A block that names no functions is filed \c "none".
-    void ReportBasisUsage(const WaveFunction::BasisLabels& labels);
+    //! THE BASIS USAGE (CleanCode D-EMITAT-LOOP): files \c scf.basisUsage.usage (the last iterate's, full precision) and
+    //! \c scf.basisUsage.usageHistory (the kept rows', policy \c BasisUsageHistory) from the rows this SCF delivered, at the caller's
+    //! cursor -- where its SCF ends, beside \c ReportResult, and like it ONE LEVEL IN under the \c scf that produced it
+    //! (D-REPORT-TREE-REVIEW, controller 2026-12-03).  The rows are then forgotten: a later stage files its own.
+    void ReportBasisUsage();
+    //! THE BASIS'S FUNCTIONS (CleanCode D-USAGE-LABELS): the wave function's block labels (\c tSCFIterator::MakeBasisLabels), filed ONCE
+    //! as \c basis.functions where the basis is built (the build run, right after the iterator exists), each centre mapped onto
+    //! \c StateStructure()'s sites (index, element).  They describe the BASIS, not an SCF (controller 2026-12-03): the usage blocks of
+    //! every later SCF key into them by block name and index.  A block that names no functions is filed \c "none".
+    void ReportBasisFunctions(const WaveFunction::BasisLabels& labels);
     //! The last iterate's row for \c ReportResult's \c gates; null before any iteration.
     const SCFIterator::IterationRow* LastRow() const {return itsLastRow ? &*itsLastRow : nullptr;}
     //! "; the last iterate: <every gated cell, met or missed>" for a failure's details, or "" before any iteration.

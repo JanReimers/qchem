@@ -221,13 +221,13 @@ TEST(ValenceBasisGen, BasisUsageSumsToElectronCount)
     { rpt::Run run("valgen Al validate"); GenerateValenceBasis(r); }   // the test is the driver: its run records the atom's basis.usage
 
     double sum=0.0; size_t nrows=0; bool found=false;
-    for (auto& [key, run] : rpt::GlobalReport().items())
-        if (run.contains("basis") && run["basis"].contains("usage"))
+    for (auto& [key, run] : rpt::GlobalReport().items())   // the SCF's usage, one level in under its scf (D-REPORT-TREE-REVIEW)
+        if (run.contains("scf") && run["scf"].contains("basisUsage"))
         {
             found=true;
-            for (auto& row : run["basis"]["usage"]) { sum += row["pop"].template get<double>(); nrows++; }
+            for (auto& row : run["scf"]["basisUsage"]["usage"]) { sum += row["pop"].template get<double>(); nrows++; }
         }
-    std::cout << "[basis.usage] found=" << found << " rows=" << nrows << " sum(pop)=" << sum << std::endl;
+    std::cout << "[scf.basisUsage.usage] found=" << found << " rows=" << nrows << " sum(pop)=" << sum << std::endl;
     EXPECT_TRUE(found);
     EXPECT_EQ(nrows, 11u);              // 6 s + 5 p functions
     EXPECT_NEAR(sum, 3.0, 1e-6);       // Sum_i (DS)_ii = Tr(DS) = N valence electrons

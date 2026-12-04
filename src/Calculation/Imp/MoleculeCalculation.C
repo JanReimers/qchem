@@ -227,6 +227,7 @@ void MoleculeCalculation::BuildGraph()
             itsCarryExact=false;
         }
     }
+    ReportBasisFunctions(itsScf->MakeBasisLabels());   // basis.functions, once, where the basis is built (D-USAGE-LABELS)
 }
 
 const Setup& MoleculeCalculation::GetSetup() const {return *itsSetup;}
@@ -297,7 +298,7 @@ bool MoleculeCalculation::RunStage(const SCFParams& asked)
 
     ReportResult(Tag(), itsScf->Converged(), itsIterations, itsDensity->GetTotalCharge(), itsScf->GetEnergy(), LastRow(),
                  itsSetup->opts.accuracy.Target(Consumes(), itsStructure->GetNumAtoms()), pilotIterations);
-    ReportBasisUsage(itsScf->MakeBasisLabels());   // basis.usage + its history (CleanCode D-EMITAT-LOOP) + the functions' labels (D-USAGE-LABELS)
+    ReportBasisUsage();   // scf.basisUsage: usage + its history (CleanCode D-EMITAT-LOOP)
     return true;
 }
 

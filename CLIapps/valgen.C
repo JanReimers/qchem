@@ -30,7 +30,7 @@
 #include <cmath>
 #include <map>
 #include <algorithm>
-#include "nlohmann/json.hpp"      // read the recorded basis.exponents / basis.usage back out of the report
+#include "nlohmann/json.hpp"      // read the recorded basis.exponents / scf.basisUsage.usage back out of the report
 
 import qchem.ValenceBasisGen;   // ValenceBasisRecipe, GenerateValenceBasis/GenerateSeedDensity/AssembleBasisFile
 import qchem.PeriodicTable;     // thePeriodicTable(): symbol <-> Z (for the recipe report)
@@ -93,10 +93,11 @@ static void RenderUsageHeatMap()
     // Find the pseudo-atom run that carries both blocks (the GenerateValenceBasis AtomCalculation run).
     const rpt::json* run=nullptr;
     for (auto it=rpt::GlobalReport().begin(); it!=rpt::GlobalReport().end(); ++it)
-        if (it.value().contains("basis") && it.value()["basis"].contains("usage")
-                                         && it.value()["basis"].contains("exponents")) run=&it.value();
+        if (it.value().contains("basis") && it.value()["basis"].contains("exponents")
+            && it.value().contains("scf") && it.value()["scf"].contains("basisUsage")) run=&it.value();
     if (!run) return;
-    const rpt::json& basis=(*run)["basis"];
+    const rpt::json& basis=(*run)["basis"];                       // the build's: the exponents
+    const rpt::json& usage=(*run)["scf"]["basisUsage"]["usage"];  // the SCF's, one level in under its scf (D-REPORT-TREE-REVIEW)
 
     // basis.exponents is announced by each SHELL at its own construction (V1.14), so its irrep label is the
     // SPATIAL one ("s"/"p"/...); the WF's usage rows carry the spin suffix (" " unpolarized, "↑"/"↓" polarized).
@@ -113,10 +114,10 @@ static void RenderUsageHeatMap()
             exps[spatial(e["irrep"].get<string>())] = e["values"].get<std::vector<double>>();
 
     double pmax=0.0;
-    for (const auto& u : basis["usage"]) pmax=std::max(pmax, std::abs(u["pop"].get<double>()));
+    for (const auto& u : usage) pmax=std::max(pmax, std::abs(u["pop"].get<double>()));
 
     rpt::json rows=rpt::json::array();
-    for (const auto& u : basis["usage"])
+    for (const auto& u : usage)
     {
         const string irr=u["irrep"].get<string>(), sp=spatial(irr);
         const size_t idx=u["index"].get<size_t>();
@@ -133,7 +134,7 @@ static void RenderUsageHeatMap()
     struct Shell { string irrep; std::vector<std::pair<double,double>> ep; double cond=0; std::vector<size_t> redund; };
     std::vector<Shell> sh;
     auto shellOf=[&](const string& irr)->Shell&{ for (auto& s:sh) if (s.irrep==irr) return s; sh.push_back({irr,{},0,{}}); return sh.back(); };
-    for (const auto& u : basis["usage"])
+    for (const auto& u : usage)
     {
         const string irr=u["irrep"].get<string>(), sp=spatial(irr); const size_t idx=u["index"].get<size_t>();
         const double e=(exps.count(sp)&&idx<exps[sp].size())?exps[sp][idx]:0.0;
@@ -240,7 +241,7 @@ int main(int argc, char** argv)
         "                       other byte of the file is kept, so the diff is the entry alone (implies --seed)\n"
         "  --name <title>     .bsd file title / BASIS= tag               (default: auto)\n"
         "  --detail <lvl>     console verbosity: terse | normal | verbose (default normal;\n"
-        "                       verbose also dumps the raw basis.usage/basis.exponents blocks)\n"
+        "                       verbose also dumps the raw scf.basisUsage.usage/basis.exponents blocks)\n"
         "  --iterations       print the pseudo-atom SCF's per-iteration convergence trace\n"
         "  --nmax <int>       max pseudo-atom SCF iterations               (default 20)\n"
         "                       A HEAVIER ATOM IS A LONGER DESCENT and the cap is not a basis verdict:\n"
@@ -334,7 +335,7 @@ int main(int argc, char** argv)
     r.spinResolved = spin;
     r.nMaxIter   = nmax;
 
-    // Dogfood the reporting framework.  valgen runs at Normal: the raw basis.usage/basis.exponents blocks are
+    // Dogfood the reporting framework.  valgen runs at Normal: the raw scf.basisUsage.usage/basis.exponents blocks are
     // Verbose-only in the generic renderer, so at Normal they stay in the json but off the console -- valgen
     // instead renders its OWN joined heat map (exponent + population + bar) from those recorded blocks below.
     // --detail verbose additionally shows the raw generic blocks.
@@ -371,7 +372,7 @@ int main(int argc, char** argv)
             }
         }
 
-        // -- validate: run the pseudo-atom SCF in exactly these shells (records basis.exponents + basis.usage) --
+        // -- validate: run the pseudo-atom SCF in exactly these shells (records basis.exponents + scf.basisUsage.usage) --
         rpt::Log("valgen: running the pseudo-atom SCF to validate the window...");
         { rpt::Run validate("valgen " + element + " validate"); g = GenerateValenceBasis(r, iterations); }   // --iterations prints the per-iteration convergence trace
         RenderUsageHeatMap();      // valgen's joined exponent+population heat map (before seed adds a 2nd run)

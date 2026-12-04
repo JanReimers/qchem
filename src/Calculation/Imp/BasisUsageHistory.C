@@ -42,7 +42,7 @@ void BasisUsageHistory::ReportThinning() const
     if (itsEvery<=1 || !itsLast) return;
     std::ostringstream decided, why;
     decided<<"kept every "<<itsEvery<<"th iteration's basis usage plus the last ("<<itsKept.size()+(itsKept.back().position==itsSeen ? 0 : 1)
-           <<" of "<<itsSeen<<" rows) in basis.usageHistory";
+           <<" of "<<itsSeen<<" rows) in scf.basisUsage.usageHistory";
     why<<"the whole history would be ~"<<std::fixed<<std::setprecision(1)<<double(itsSeen)*double(itsValuesPerRow)*kBytesPerValue/1048576.0
        <<" MB of json ("<<itsValuesPerRow<<" populations a row), over its "<<kCapBytes/1048576.0<<" MB cap";
     Report("BasisUsageHistory", decided.str(), Verdict::Choose, why.str(), std::nullopt,
