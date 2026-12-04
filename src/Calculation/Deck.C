@@ -216,8 +216,8 @@ json ToJson(const RunSpec&);
 void FromJson(const json&, RunSpec&);
 //! \brief Resolve \a spec against the structure files (or its inline entry): returns the Material (cell + atoms + species) and FILLS \c spec.opts.Nelec /
 //! \c species when they were left to derive, so \c ToJson(spec) afterwards is the complete record.  THROWS (listing the known names)
-//! on an unknown structure, and for a molecule or an atom (\c Run / \c Vet / \c View / \c MakeBasisShells drive cells only so far: OpenWork
-//! "Deck: Run / Vet / View for a molecule or an atom"; \c Prepare builds every kind).  Also PRE-FLIGHT-VALIDATES the deck's `postSCF` against
+//! on an unknown structure, and for a molecule or an atom (a CELL's resolve: \c Run, \c Vet, \c View and \c Prepare take every kind and
+//! call it for a cell only; \c Build and \c MakeBasisShells are a cell's).  Also PRE-FLIGHT-VALIDATES the deck's `postSCF` against
 //! the run (a response needs +U manifolds, a full k-mesh, the complex ansatz, a q-mesh dividing the k-mesh ...) so a deck that cannot work fails in
 //! milliseconds, not after the SCF.
 Materials::Material Resolve(RunSpec& spec);
@@ -300,8 +300,10 @@ struct RunOutcome
     struct PostResult { std::string action; bool ok=true; std::string summary; };
     std::vector<PostResult> postSCF;              //!< one per \c RunSpec::postSCF entry, in order (also written to the revision's `results`)
 };
-//! \brief RUN a deck: resolve it, CLAIM and WRITE its revision `<outDir>/<structure>.rNNN.json` (BEFORE the SCF, so even a crashed
-//! run leaves its record), build the lattice, basis and \c SolidCalculation, converge the schedule, and report to the console.
+//! \brief RUN a deck, ANY structure: resolve it, CLAIM and WRITE its revision `<outDir>/<structure>.rNNN.json` (BEFORE the SCF, so even a
+//! crashed run leaves its record), prepare the kind's calculation (a cell's \c SolidCalculation; a molecule's or an atom's through its
+//! setup's \c Admit, a refusal filed in the record), converge the schedule, and report to the console.  The postSCF actions are a cell's: a
+//! molecule or an atom stating one (or a kmesh) is REFUSED before anything is claimed.
 //! The caller supplies the provenance (command line, \c --set strings, input deck); the code version is the caller's too.
 //! \a control: the front end's run control (qchem.RunControl), polled at every SCF iteration's end; null = none.  A run it STOPS
 //! answers \c stopped, its postSCF actions are recorded as skipped, and the record says where the state went.
@@ -321,8 +323,8 @@ std::unique_ptr<SolidCalculation> Build(const RunSpec& spec, SolidCalculation::O
 //! structure's).  Stops before the SCF, like \c Build.  A refused setup THROWS its sentence (policy and reason).  P4 folds \c Build
 //! into this (one factory shape); until then the solid-only callers (\c Run, the GUI binding) keep \c Build's concrete type.
 std::unique_ptr<Calculation> Prepare(const RunSpec& spec);
-//! \brief A DECK RUN'S SAVED STATE, DRAWN (lane G 2026-11-13): \a spec's setup resolved exactly as \c Build resolves it, then
-//! \c SolidCalculation::ViewState(\a statePath) -- the basis and the saved state, no Hamiltonian, no SCF.  The GUI's door for a
+//! \brief A DECK RUN'S SAVED STATE, DRAWN (lane G 2026-11-13), ANY structure: \a spec's setup resolved exactly as \c Run resolves it, then
+//! the kind's \c ViewState(\a statePath) -- the basis and the saved state, no Hamiltonian, no SCF.  The GUI's door for a
 //! reopened run: its revision's spec and its \c states/ file.  Refused (an Outcome) as \c Calculation::JudgeView refuses; a spec
 //! that does not resolve THROWS, as in \c Build.
 Outcome<std::unique_ptr<StateView>, RestartRefusal> View(const RunSpec& spec, const std::string& statePath);
