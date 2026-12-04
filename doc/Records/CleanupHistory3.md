@@ -1332,3 +1332,23 @@ off; the column identity; symmetry and parity refusal); UTBasisSet_Radial `Gauss
 `SlaterRk` at 8ε).  Short sweep: anchordiff vs lane-b-policyrows gives 6 atom movers, |ΔE| ≤ 1.02e-10 Ha (U and Xe converge in 1-2
 fewer iterations).
 
+
+## D-RUNQ-FETCH-RETRY ✅ (2026-12-04, lane G; `~/Code/qchem6-runs/cloud/runq.sh`, outside the repo; backup `runq.sh.bak-20261204-fetchretry`)
+
+**The defect.**  Day 12 (console `qchem6-runs/cloud/runq-day12-20261204.console`): land-s-plain3's FINAL results fetch (rsync over ssh)
+hit ONE `ssh: connect to host … port 22: Connection timed out` at 14:16:35 and was never retried.  Its LastTest.panel.log and the panel
+timings were lost, although the box lived until 14:30.  The 10-minute background SYNCER had left a partial set (short.out, panel.out,
+a timings.txt without `panel_rc`), so the job's summary read `panel:` (empty).
+
+**The fix** (user ruling 2026-12-04: retry only when a try FAILED, and leave exactly one full set).
+- A try counts as complete when rsync exits 0 AND the job's `timings.txt` ends in selftest-job.sh's `done` stamp (or the box guard
+  wrote HUNG).  rsync's exit code alone would pass the SYNCER's older timings.txt; so would a files-exist check.
+- 3 tries, 15 s and 30 s apart, into the same result dir.  rsync -a is idempotent, each file landing by rename, so one set remains.
+  Every failed try is logged with its rc.
+- A job still incomplete goes on FETCH_PENDING.  When the queue empties, BEFORE `lease_off`, it gets one more try with the lease still
+  held, so the box guard cannot delete first.  The console then says RECOVERED (noting the job's summary line came from the
+  incomplete set) or GAVE UP.
+- Test hook, `--stub` only: `$STUB/FETCH_FAILS` holding N fails the next N fetches with rc 255.
+
+**Proof** (stub, scale 60, a real podman job): 2 injected failures → "complete on try 3"; 3 injected failures → "INCOMPLETE after 3
+tries", then "RECOVERED at the idle check" before the guard deleted the box.  `--smoke` runs no job, so it cannot cover the fetch.
