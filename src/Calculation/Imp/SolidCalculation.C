@@ -1138,6 +1138,8 @@ void SolidCalculation::RunRestOf(const std::vector<SCFStage>& schedule)
                      itsImp->converged, itsImp->scf->GetIterationCount(), itsImp->scf->GetEnergy());
     for (size_t s=1; s<schedule.size(); ++s)
     {
+        qchem::report::Row stageRow("stages");   // its rebuild and its SCF's records, one level in (stage 0 filed its own row)
+        qchem::report::Set("stage", (long)s);
         BuildStage("annealed schedule stage "+std::to_string(s), schedule[s].accelerator, schedule[s].recipe, std::move(itsImp->cd), schedule[s].params);
         (void)ConvergeStage(schedule[s].params);
         EmitStageSummary(Tag(), s, schedule.size(), schedule[s].params.SmearingkT,
@@ -1981,7 +1983,7 @@ SolidCalculation::Adopt(const std::string& path, std::shared_ptr<const SolidSetu
             qchem::report::Set("eigenpairResidual", *resid);
             qchem::report::Set("energy", E);
             qchem::report::Set("savedEnergy", saved->summary.energy);
-            qchem::report::Set("scfIterations", c.itsImp->scf->GetIterationCount());
+            qchem::report::Set("iterations", c.itsImp->scf->GetIterationCount());   // one spelling everywhere (was scfIterations)
             c.itsImp->adoptedResidual=*resid;
             return R;
         }
@@ -2472,6 +2474,12 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
              <<(onH ? std::string("per matrix element (max|ΔH_ij|): a geometry run")
                     : "per raster term's energy (eps x "+std::to_string(nAtoms)+" atoms): an energy run")<<std::endl;
     rpt::json rounds=rpt::json::array();
+    // THE PILOT'S SCOPE (D-REPORT-TREE-REVIEW A1, lane G's review via the controller, 2026-12-03): everything the pilot does from here -- its
+    // audits, its policy rows, and each round's REBUILD and RE-CONVERGENCE -- files under `rasterPilot`, so the nesting shows that the pilot
+    // caused them.  Before, the rebuild wrote basis/grids/hamiltonian/scf/result at the run ROOT beside the first build, and the re-converged
+    // `result` overwrote the first SCF's (one key, two writers).  Now the run's own SCF files `scf.result` and each re-convergence
+    // `rasterPilot.reconvergences[i].scf.result` (no run-root result at all: user ruling 2026-12-03); the run's ANSWER is asked of the run.
+    rpt::Scope pilotScope("rasterPilot");
     UniformXCDemand xcDemand;   // the uniform XC term's L0 demand (qchem.RasterPilotXC says why)
     bool xcOver=false;                                  // the XC term was over its target in the last round audited
     bool xcStalled=false;                               // ... and raising L0 is refuted (UniformXCDemand::Stalled; it blocks SETTLED, honestly)
@@ -2898,6 +2906,8 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
         if (xcMeshNext) std::cout<<" and the XC mesh to "<<BeckeName(*xcMeshNext);
         if (ballNext)   std::cout<<" and the density ball to cutoffFactor "<<*ballNext;
         std::cout<<" and re-converging from this D"<<std::endl;
+        rpt::Row reconvergence("reconvergences");   // this round's rebuild and re-convergence (A1): its basis, grids, hamiltonian, scf, result
+        rpt::Set("round", (long)round);
         const SavedState st=Carry();
         SolidSetup::GridEdit edit{.tolerances=t, .why="the raster pilot's round "+std::to_string(round)+" found a grid over eps"};
         if (!(t==itsImp->setup->opts.solid.tolerances)) edit.source=SolidSetup::RasterSource::Pilot;   // only xcMesh / the ball rising leaves the rasters' source
@@ -2991,11 +3001,12 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
              <<restate.dump()<<std::endl;   // json writes each double round-trip exact
     std::cout<<tag<<"cost: "<<itsImp->pilotCost.rounds<<" audit round(s), "<<itsImp->pilotCost.reconvergeIterations
              <<" re-convergence iteration(s) beyond the run's own"<<std::endl;
-    rpt::EmitSection("rasterPilot", rpt::json{{"consumes", onH ? "matrixElements" : "energy"},{"target",target},{"rounds",rounds},
+    const rpt::json summary{{"consumes", onH ? "matrixElements" : "energy"},{"target",target},{"rounds",rounds},
                                              {"rasters",RasterName(itsImp->setup->opts.solid.tolerances)},
                                              {"xcMesh", itsImp->setup->xcMesh.cellKind==qcMesh::UnitCellKind::Becke ? BeckeName(itsImp->setup->xcMesh) : std::string("uniform")},{"settled",itsImp->pilotCost.settled},{"statedOver",statedOver},{"restate",restate},
                                              {"auditRounds",itsImp->pilotCost.rounds},{"reconvergeIterations",(long)itsImp->pilotCost.reconvergeIterations},
-                                             {"refusedOnResources",itsImp->resourceRefusal ? rpt::json(itsImp->resourceRefusal->Summary()) : rpt::json(nullptr)}});
+                                             {"refusedOnResources",itsImp->resourceRefusal ? rpt::json(itsImp->resourceRefusal->Summary()) : rpt::json(nullptr)}};
+    for (auto it=summary.begin(); it!=summary.end(); ++it) rpt::Set(it.key(), it.value());   // at the pilot's own cursor (A1)
 }
 
 SolidCalculation::RasterTermVerdict SolidCalculation::JudgeRasterTerm(const GridAuditTerm& T, double xRun, double target, bool onH,
@@ -4112,6 +4123,8 @@ std::unique_ptr<SolidCalculation> SolidCalculation::AtGeometry(std::shared_ptr<c
         {
             c->BuildRun(nullptr, schedule.front().params, schedule.front().accelerator, schedule.front().recipe, /*restored*/false, /*exactResume*/false);
             if (refused(*c)) return c;   // refused before any SCF (the caller discards it)
+            std::optional<qchem::report::Row> stageRow;   // a 2+ stage schedule files each stage in its own row (as the base schedule does)
+            if (schedule.size()>1) { stageRow.emplace("stages"); qchem::report::Set("stage", 0L); }
             (void)c->ConvergeStage(schedule.front().params);
         }
         else

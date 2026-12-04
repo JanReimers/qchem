@@ -205,9 +205,11 @@ std::string ScfHeaderFiled(const rjson* run, const std::string& prefix)
 {
     if (!run) return "no filed '"+prefix+"' run; filed runs:"+FiledKeys();
     if (!run->contains("scf") || !(*run)["scf"].contains("standard") || (*run)["scf"]["standard"].empty()) return "the run report has no scf.standard";
-    if (!run->contains("result")) return "the run report has no result section";
+    // ONE LEVEL IN, ONE SCHEMA (user ruling 2026-12-03): no run-root `result`; the run's own SCF files `scf.result`, with the common keys.
+    if (run->contains("result")) return "the run report has a ROOT result (every SCF files its result one level in, under its scf scope)";
+    if (!(*run)["scf"].contains("result")) return "the run's SCF files no scf.result";
     for (const char* k : {"converged", "iterations", "charge", "Eelec", "Etot", "gates"})
-        if (!(*run)["result"].contains(k)) return std::string("result has no ")+k;
+        if (!(*run)["scf"]["result"].contains(k)) return std::string("scf.result has no ")+k;
     return "";
 }
 std::string AcceleratorFiled(const rjson* build, const std::string& prefix)

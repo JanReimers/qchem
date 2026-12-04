@@ -457,15 +457,16 @@ void EmitFold(const std::string& site, size_t nOps, size_t raw, size_t reps, con
     json j;
     j["site"]=site; j["ops"]=(long)nOps; j["raw"]=(long)raw; j["reps"]=(long)reps; j["factor"]=factor;
     if (!note.empty()) j["note"]=note;
-    // RUN-SCOPED DEDUP, on the console as well as in the record.  A site announces UNCONDITIONALLY at its
+    // CURSOR-SCOPED DEDUP, on the console as well as in the record.  A site announces UNCONDITIONALLY at its
     // own trigger -- but several triggers repeat per k-block (the V_loc {G}-star fires once per block), and
-    // eight identical lines is noise that trains the reader to skip them.  Dedup lives here, run-scoped,
-    // never in a process-global latch at the call site, which is process-global and leaks across runs.
-    if (!g_stack.empty())
+    // eight identical lines is noise that trains the reader to skip them.  Dedup lives here, at the caller's
+    // cursor (A2: the row files under the builder that made the fold, never at the run root, where a later
+    // builder of the same site overwrote an earlier one), never in a process-global latch at the call site.
+    if (json* n = cursorNode())
     {
         // A ROW per fold site, the site a FIELD (D-REPORT-TREE-REVIEW C2: "V_loc-long {G}-star" was a key); a site that re-announces
         // with new numbers updates its row in place, so the array keeps first-announcement order.
-        json& folds = g_stack.back().doc["folds"];
+        json& folds = (*n)["folds"];
         if (!folds.is_array()) folds=json::array();
         auto row=std::find_if(folds.begin(), folds.end(), [&](const json& r){return r.value("site",std::string())==site;});
         if (row!=folds.end() && *row==j) return;                 // already announced, unchanged

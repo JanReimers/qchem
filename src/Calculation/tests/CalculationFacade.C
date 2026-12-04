@@ -864,6 +864,61 @@ static void ExpectFunctionsLabelTheUsage(const qchem::report::json& basis, const
     }
 }
 
+// ONE RESULT SCHEMA, ONE LEVEL IN (user rulings 2026-12-03, D-REPORT-TREE-REVIEW A1): Calculation::ReportResult -- the one writer every SCF
+// path calls -- files the common keys under the caller's `scf` scope, never a `result` at the caller's own level.
+namespace { struct ResultWriter : Calculation { using Calculation::ReportResult; }; }   // a test may reach the protected writer
+TEST(CalculationFacade, EverySCFResultIsOneSchemaOneLevelIn)
+{
+    {
+        qchem::report::Run run("result schema");
+        qchem::EnergyBreakdown E;
+        ResultWriter::ReportResult("schema", true, 7, 10.0, E, nullptr);
+        qchem::report::Row row("geometryPoints");             // a path's own scope: the result nests in IT, not at the run
+        ResultWriter::ReportResult("schema point", false, 3, 10.0, E, nullptr);
+    }
+    const auto* filed=FiledRun("result schema@");
+    ASSERT_TRUE(filed);
+    EXPECT_FALSE(filed->contains("result")) << "no run-root result";
+    ASSERT_TRUE((*filed)["scf"].contains("result"));
+    for (const char* k : {"converged","iterations","charge","Eelec","Etot"}) EXPECT_TRUE((*filed)["scf"]["result"].contains(k)) << k;
+    EXPECT_EQ((*filed)["scf"]["result"]["iterations"].get<long>(), 7);
+    const auto& point=(*filed)["geometryPoints"][0];
+    EXPECT_FALSE(point.contains("result"));
+    ASSERT_TRUE(point["scf"].contains("result")) << "the point's SCF files under the point's own scf";
+    EXPECT_EQ(point["scf"]["result"]["iterations"].get<long>(), 3) << "the same key spelling on every path";
+}
+
+// A FOLD FILES UNDER ITS BUILDER (D-REPORT-TREE-REVIEW A2): a molecule builds two XC meshes -- the SCF's (under its Hamiltonian) and the
+// seed's δ fit -- and each announces "XC mesh".  At the run root the later (the seed's) overwrote the SCF's row; at the builder's cursor
+// both rows survive, in different scopes, with their own point counts.
+TEST(CalculationFacade, EachFoldFilesUnderTheBuilderThatMadeIt)
+{
+    {
+        qchem::report::Run run("folds H2O");
+        auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(GetMolecule("H2O"), {.model=Model::LDA, .molecule={.basis="dzvp"}})).TakeValue();
+        ASSERT_TRUE(calc->Converge());
+    }
+    std::vector<std::pair<std::string,long>> xc;   // (where, raw points) of every "XC mesh" row
+    std::function<void(const qchem::report::json&, const std::string&)> walk=[&](const qchem::report::json& x, const std::string& at)
+    {
+        if (x.is_object())
+            for (auto it=x.begin(); it!=x.end(); ++it)
+            {
+                if (it.key()=="folds" && it.value().is_array())
+                    for (const auto& r : it.value()) if (r.value("site",std::string())=="XC mesh") xc.push_back({at, r["raw"].get<long>()});
+                walk(it.value(), at+"/"+it.key());
+            }
+        else if (x.is_array()) for (size_t i=0;i<x.size();++i) walk(x[i], at+"["+std::to_string(i)+"]");
+    };
+    for (auto it=qchem::report::GlobalReport().begin(); it!=qchem::report::GlobalReport().end(); ++it)
+        if (it.key().rfind("folds H2O",0)==0) walk(it.value(), it.key());
+    ASSERT_GE(xc.size(), 2u) << "the SCF's mesh and the seed's each file their own XC-mesh fold row";
+    std::set<std::string> where; std::set<long> raws;
+    for (const auto& [w,r] : xc) { where.insert(w); raws.insert(r); }
+    EXPECT_EQ(where.size(), xc.size()) << "each row in its own builder's scope, none overwriting another";
+    EXPECT_GE(raws.size(), 2u) << "the two meshes keep their own point counts";
+}
+
 TEST(CalculationFacade, EveryRowCarriesItsBasisUsageAndTheResultFilesTheLast)
 {
     std::vector<SCFIterator::IterationRow> rows;
