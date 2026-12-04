@@ -959,6 +959,35 @@ TEST(CalculationFacade, EachFoldFilesUnderTheBuilderThatMadeIt)
     EXPECT_GE(raws.size(), 2u) << "the two meshes keep their own point counts";
 }
 
+// A FIT BASIS FILES ITS OWN ELEMENTS INSIDE ITS ROW (D-REPORT-TREE-REVIEW B3): a term's fit (H2O's Hartree fit on A1_coul) reads its file
+// while it builds, and the element rows it announces land in its `fitbasis` row -- never beside it, where they read as the orbital basis's.
+TEST(CalculationFacade, AFitBasisFilesItsElementsInsideItsOwnRow)
+{
+    {
+        qchem::report::Run run("fit elements H2O");
+        auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(GetMolecule("H2O"), {.model=Model::LDA, .molecule={.basis="dzvp"}})).TakeValue();
+        ASSERT_TRUE(calc->Converge());
+    }
+    size_t rows=0, withElements=0;
+    std::function<void(const qchem::report::json&, const std::string&)> walk=[&](const qchem::report::json& x, const std::string& at)
+    {
+        if (x.is_object())
+        {
+            if (x.contains("fitbasis") && x["fitbasis"].is_array())
+            {
+                EXPECT_FALSE(x.contains("elements")) << at << ": a fit's element rows sit beside its fitbasis row";
+                for (const auto& r : x["fitbasis"]) { ++rows; if (r.contains("elements")) ++withElements; }
+            }
+            for (auto it=x.begin(); it!=x.end(); ++it) walk(it.value(), at+"/"+it.key());
+        }
+        else if (x.is_array()) for (size_t i=0;i<x.size();++i) walk(x[i], at+"["+std::to_string(i)+"]");
+    };
+    for (auto it=qchem::report::GlobalReport().begin(); it!=qchem::report::GlobalReport().end(); ++it)
+        if (it.key().rfind("fit elements H2O",0)==0) walk(it.value(), it.key());
+    ASSERT_GT(rows, 0u) << "the run builds term fits";
+    EXPECT_GT(withElements, 0u) << "a Gaussian fit (A1_coul) files its own element rows inside its row";
+}
+
 TEST(CalculationFacade, EveryRowCarriesItsBasisUsageAndTheResultFilesTheLast)
 {
     std::vector<SCFIterator::IterationRow> rows;
