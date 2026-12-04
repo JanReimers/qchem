@@ -147,7 +147,10 @@ protected:
     friend class SiteRange;
     //! The storage primitives every concrete site set provides (a Molecule's vector, an Atom's one site).
     virtual const Site& GetSite(size_t i) const=0;
-    virtual       Site& GetSite(size_t i)      =0;    //!< the mutators' door; never public
+    //! The mutators' door; never public.  As of 2026-12-04 its only callers are MoveSites and AddNetCharges: there is no non-const
+    //! iteration over sites (SiteRange hands out const Site& only).  This door could be removed by doing those two updates on each
+    //! derived class's own storage (user 2026-12-04).
+    virtual       Site& GetSite(size_t i)      =0;
 };
 
 //! \brief The ONE-SITE site set: an isolated atom (AtomCalculation's structure).  It holds one Site; a Molecule

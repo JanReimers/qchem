@@ -98,7 +98,7 @@ template <class T> class tStatic_HT
 {
 public:
     //! One-irrep matrix block \f$\langle i|\hat h|j\rangle\f$ for basis \a bs and spin \a s.
-    virtual const hmat_t<T>& GetMatrix(const tobs_t<T>*,const Spin&) const=0;
+    virtual const hmat_t<T>& GetMatrix(const tobs_t<T>*,const Spin&) const [[clang::lifetimebound]]=0;
     // BuildBlocks comes from HT_BlockOwner<T>.  ⚠ A static term's cache is NEVER cleared (its blocks are
     // geometry-fixed): it creates each slot in the phase, so no block read ever inserts, and fills a slot on first read.
     //! Add this term's energy contribution (contracted against the density matrix \a cd) into the breakdown.
@@ -173,7 +173,7 @@ public:
     //! Default: \f$E=D\cdot V\f$, so the energy matrix IS the potential block.  Overridden ONLY where that
     //! identity fails -- the xc family, whose energy density \f$\epsilon_{xc}\f$ is not its potential
     //! \f$v_{xc}\f$ (see \c tDynamic_CC::GetEMatrix).
-    virtual const hmat_t<T>& GetEMatrix(const tobs_t<T>* bs,const Spin& s,DensityID id) const override
+    virtual const hmat_t<T>& GetEMatrix(const tobs_t<T>* bs,const Spin& s,DensityID id) const [[clang::lifetimebound]] override
     {return this->GetMatrix(bs,s,id);}
     //! Add this term's energy contribution (density matrix \a cd) into the breakdown.
     virtual void             GetEnergy(EnergyBreakdown&,  const tDM_CD<T>*) const=0;
@@ -216,7 +216,7 @@ public:
     //! composite basis) as the cross-irrep view.  \a wholeBasis is REQUIRED -- a null basis throws (an HF
     //! term cannot be built one irrep at a time).
     virtual const hmat_t<T>& GetMatrix(const tobs_t<T>*,const Spin&,DensityID,
-                                       const tbs_t<T>* wholeBasis) const=0;
+                                       const tbs_t<T>* wholeBasis) const [[clang::lifetimebound]]=0;
     //! \brief THE EAGER REFRESH PHASE for a whole-system term (V1.41 stage 2, user ruling 2026-11-07 "Approve (a)"): build the J/K
     //! blocks of every spin channel \a cd resolves, so \c GetMatrix and \c GetEnergy only READ them.  \a wholeBasis is the composite
     //! basis the blocks are keyed against; it is latched on the first non-null call and a null one (an energy evaluation) reuses it.
@@ -397,7 +397,7 @@ public:
     //! antisymmetric part is a rotation and must vanish at a converged density (the client's gate).  Takes the CELL, so a molecule cannot
     //! ask (no cell, no stress, at compile time).  THROWS when MissingVirials() is not empty, as Forces does.
     rmat3d_t   Stress(const tDM_CD<T>* W, const UnitCell& cell) const;
-    const DensityID& ID() const {return itsID;}
+    DensityID ID() const {return itsID;}   //!< by value: one serial, and At() returns this view by value (user 2026-12-04, D-WARNINGS 2c)
 private:
     friend class tHamiltonian<T>;
     tHamiltonianAt(const tHamiltonian<T>& h, const tbs_t<T>* wholeBasis, const tChargeDensity<T>* cd)

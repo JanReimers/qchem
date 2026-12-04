@@ -38,7 +38,7 @@ public:
     virtual hmat_t<T>  MakeKinetic() const=0;
     //! Cached accessor for the \f$\langle p^2\rangle\f$ block (see MakeKinetic()).  Pure here: a family implements it by listing the
     //! Internal CachedKinetic<T> (the parent's cache).
-    virtual const hmat_t<T>& Kinetic() const=0;
+    virtual const hmat_t<T>& Kinetic() const [[clang::lifetimebound]]=0;
 
     //! \name d/dR (the user's ruling 2026-11-08: a derivative version beside a hub face's method; GeometryOptimizationPlan §13.2)
     //!@{
