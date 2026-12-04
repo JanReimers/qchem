@@ -234,11 +234,11 @@ rvec3vec_t IrrepBasisSet::HessianTimes(const rvec3_t& r, const rvec3_t& v) const
 // THE JETS of this block's functions on a slab of points riding with atom `owner` (GeometryOptimizationPlan §13.2): φ from operator(), ∇φ
 // from Gradient(r) (the user's ruling, 2026-11-08; Enzyme's since 2026-11-09, GaussianRF_AD.C), and each function's centre matched to an atom of `st`.  The jet itself
 // (φ, (centre, -∇φ), (owner, +∇φ)) is PointJets' to assemble.
-Outcome<size_t,AD::NoGradient> IrrepBasisSet::JetsOn(const rvec3vec_t& pts, size_t owner, const Structure* st, qchem::BasisSet::PointJets<double>& out) const
+Outcome<size_t,AD::NoGradient> IrrepBasisSet::Forward(const rvec3vec_t& pts, size_t owner, const Structure* st, qchem::BasisSet::CentreJets<double>& out) const
 {
-    if (!st) throw std::invalid_argument("PG_Cart::IrrepBasisSet::JetsOn: the jets need the structure (the atoms the functions sit on)");
+    if (!st) throw std::invalid_argument("PG_Cart::IrrepBasisSet::Forward: the jets need the structure (the atoms the functions sit on)");
     std::vector<rvec3_t> R; st->ForEachSite([&](int, const rvec3_t& r, bool){ R.push_back(r); });
-    if (owner>=R.size()) throw std::out_of_range("PG_Cart::IrrepBasisSet::JetsOn: owner "+std::to_string(owner)+" of "+std::to_string(R.size())+" atoms");
+    if (owner>=R.size()) throw std::out_of_range("PG_Cart::IrrepBasisSet::Forward: owner "+std::to_string(owner)+" of "+std::to_string(R.size())+" atoms");
     const size_t n=size();
     std::vector<size_t> centre(n);
     for (size_t i=0;i<n;i++)
@@ -246,10 +246,10 @@ Outcome<size_t,AD::NoGradient> IrrepBasisSet::JetsOn(const rvec3vec_t& pts, size
         const rvec3_t c=radials[i]->GetCenter();
         size_t best=R.size(); double d2=0.0;
         for (size_t A=0;A<R.size();A++) { const rvec3_t d=R[A]-c; const double e=d*d; if (best==R.size() || e<d2) {best=A; d2=e;} }
-        if (best==R.size() || d2>1e-24) throw std::logic_error("PG_Cart::IrrepBasisSet::JetsOn: function "+std::to_string(i)+" sits on no atom of the structure");
+        if (best==R.size() || d2>1e-24) throw std::logic_error("PG_Cart::IrrepBasisSet::Forward: function "+std::to_string(i)+" sits on no atom of the structure");
         centre[i]=best;
     }
-    auto t=Evaluatable_IBS<double>::FillJets(out, owner, pts.size(), centre);
+    auto t=CentreForward<double>::FillJets(out, owner, pts.size(), centre);
     for (size_t q=0;q<pts.size();q++)
     {
         const rvec_t     v=(*this)(pts[q]);
@@ -622,36 +622,36 @@ Gaussian::LatticeCollocation::PointPullback Orbital_IBS::BlochPointPullbackOn(co
     return out;
 }
 
-// THE MOLECULAR point-set quadrature derivative (BasisSet::PointSetPullback; lane B 2026-11-22): BlochPointPullback at the one image with
+// THE MOLECULAR point-set quadrature derivative (the block face's CentreAdjoint::Adjoint; lane B 2026-11-22): BlochPointPullback at the one image with
 // phase 1.  Per point q, E_q = c_q Σ_ij D_ij φ_i φ_j, so dE_q = 2 c_q Σ_i z_qi dφ_qi with z_qi = Σ_j D_ij φ_qj, and dφ_qi/d(centre) = -∇χ_i(r_q):
 //   gradient[atom(i)] -= w ∇χ_i,   perPoint[q] += w ∇χ_i,   moment += w ∇χ_i ⊗ (r_q - X_i),   w = 2 c_q z_qi.
 // The per-function reach screen is operator()'s (the value is 0 there, so is its gradient).  Points are chunked over threads, each chunk
 // writing its own perPoint rows and a private gradient/moment, reduced in chunk order: bit-identical at any thread count.
 //
-// THE GGA SIBLING (stage 5b, lane S 2026-11-27; the derivation at PointSetPullback::MakePointSetPullbackGGA): E_q also carries b_q·∇ρ(r_q),
+// THE GGA SIBLING (stage 5b, lane S 2026-11-27; the derivation at CentreAdjoint::AdjointGGA): E_q also carries b_q·∇ρ(r_q),
 // ∇ρ = 2 Σ_i z_i ∇χ_i, so with y_qi = Σ_j D_ij (b_q·∇χ_j(r_q)) the per-function vector is
 //   g = 2[(c_q z_qi + y_qi) ∇χ_i + z_qi (∇∇χ_i) b_q],
 // used exactly as w ∇χ_i above (gradient -= g, perPoint += g, moment += g ⊗ (r_q - X_i)).  ∇∇χ_i b_q is HessianTimes (Enzyme's).  The
 // reach screen still holds: beyond it χ, ∇χ and ∇∇χ are all below the value screen.
-Outcome<::qchem::BasisSet::PointSetPullback<double>::Result,AD::NoGradient>
-Orbital_IBS::MakePointSetPullback(const rvec3vec_t& pts, const rvec_t& c, const hmat_t<double>& D, const Structure* st) const
+Outcome<::qchem::BasisSet::CentreAdjoint<double>::Result,AD::NoGradient>
+Orbital_IBS::Adjoint(const rvec3vec_t& pts, const rvec_t& c, const hmat_t<double>& D, const Structure* st) const
 {return PointSetPullbackOn(pts, c, nullptr, D, st);}
-Outcome<::qchem::BasisSet::PointSetPullback<double>::Result,AD::NoGradient>
-Orbital_IBS::MakePointSetPullbackGGA(const rvec3vec_t& pts, const rvec_t& c, const rvec3vec_t& b, const hmat_t<double>& D, const Structure* st) const
+Outcome<::qchem::BasisSet::CentreAdjoint<double>::Result,AD::NoGradient>
+Orbital_IBS::AdjointGGA(const rvec3vec_t& pts, const rvec_t& c, const rvec3vec_t& b, const hmat_t<double>& D, const Structure* st) const
 {
-    if (b.size()!=pts.size()) throw std::invalid_argument("MakePointSetPullbackGGA: the gradient adjoints are "+std::to_string(b.size())+" for "+std::to_string(pts.size())+" points");
+    if (b.size()!=pts.size()) throw std::invalid_argument("AdjointGGA: the gradient adjoints are "+std::to_string(b.size())+" for "+std::to_string(pts.size())+" points");
     return PointSetPullbackOn(pts, c, &b, D, st);
 }
-Outcome<::qchem::BasisSet::PointSetPullback<double>::Result,AD::NoGradient>
+Outcome<::qchem::BasisSet::CentreAdjoint<double>::Result,AD::NoGradient>
 Orbital_IBS::PointSetPullbackOn(const rvec3vec_t& pts, const rvec_t& c, const rvec3vec_t* bq, const hmat_t<double>& D, const Structure* st) const
 {
-    using Res=::qchem::BasisSet::PointSetPullback<double>::Result;
+    using Res=::qchem::BasisSet::CentreAdjoint<double>::Result;
     using R=Outcome<Res,AD::NoGradient>;
     const size_t n=GetNumFunctions(), npts=pts.size();
-    if (c.size()!=npts) throw std::invalid_argument("MakePointSetPullback: the weights are "+std::to_string(c.size())+" for "+std::to_string(npts)+" points");
-    if (D.rows()!=n) throw std::invalid_argument("MakePointSetPullback: D is "+std::to_string(D.rows())+" square for "+std::to_string(n)+" functions");
-    if (!st) throw std::invalid_argument("MakePointSetPullback: the pullback needs the structure (the sites the functions sit on)");
-    const std::vector<size_t> atom=NR_Evaluator::ComponentSites(st, "MakePointSetPullback");
+    if (c.size()!=npts) throw std::invalid_argument("Adjoint: the weights are "+std::to_string(c.size())+" for "+std::to_string(npts)+" points");
+    if (D.rows()!=n) throw std::invalid_argument("Adjoint: D is "+std::to_string(D.rows())+" square for "+std::to_string(n)+" functions");
+    if (!st) throw std::invalid_argument("Adjoint: the pullback needs the structure (the sites the functions sit on)");
+    const std::vector<size_t> atom=NR_Evaluator::ComponentSites(st, "Adjoint");
     const size_t natom=st->GetNumAtoms();
     Res out{rvec3vec_t(natom, rvec3_t(0,0,0)), rmat3d_t(0,0,0, 0,0,0, 0,0,0), rvec3vec_t(npts, rvec3_t(0,0,0))};
     if (npts==0) return R::Ok(std::move(out));
@@ -668,7 +668,7 @@ Orbital_IBS::PointSetPullbackOn(const rvec3vec_t& pts, const rvec_t& c, const rv
         for (size_t q=b*chunk; q<std::min(npts,(b+1)*chunk); q++)
         {
             if (bq)
-            {   // THE GGA BODY (the comment above MakePointSetPullback)
+            {   // THE GGA BODY (the comment above Adjoint)
                 const rvec3_t& bv=(*bq)[q];
                 if (c[q]==0.0 && bv.x==0.0 && bv.y==0.0 && bv.z==0.0) continue;
                 const rvec_t     phi=(*this)(pts[q]);

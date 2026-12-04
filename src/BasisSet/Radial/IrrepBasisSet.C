@@ -74,8 +74,7 @@ public:
     // using statements in the final class don't seem to work, so we need to function forward.
     virtual rvec_t     operator() (const rvec3_t& r) const override {return Cast().operator()(r);}
     // d/dR, forward (GeometryOptimizationPlan §13.2): the gradient source awaits the user's ruling, so every family refuses for now.
-    virtual bool CanGiveJets() const override {return false;}
-    virtual Outcome<size_t,AD::NoGradient> JetsOn(const rvec3vec_t&, size_t, const Structure*, BasisSet::PointJets<double>&) const override
+    virtual Outcome<size_t,AD::NoGradient> Forward(const rvec3vec_t&, size_t, const Structure*, BasisSet::CentreJets<double>&) const override
         {return BasisSet::NoGeometryDerivativeYet<size_t>("a radial (atom) block", "function jets");}
     virtual rvec3vec_t Gradient   (const rvec3_t& r) const override {return Cast().Gradient  (r);}
 

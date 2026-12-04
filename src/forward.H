@@ -19,9 +19,9 @@ class ForceFacadeTests;         // src/Calculation/tests/ForceFacade.C -- a term
                                 // finite difference of doc/GeometryOptimizationPlan.md §6) needs MoleculeCalculation's Hamiltonian.
 class GeometryCacheTests;       // src/Calculation/tests/GeometryCache.C -- a geometry iteration builds a new Calculation and no cache outlives
                                 // its geometry: it reads a point's Coulomb fit and basis blocks (doc/IntegralCacheOwnershipPlan.md S2b).
-class PointJetsTests;           // src/BasisSet/Gaussian/tests/M_GeometryDerivatives.C -- fills a PointJets with analytic functions to check its
-                                // jets, ρ's jet and the density pullback against finite differences, before any family's JetsOn exists
-                                // (GeometryOptimizationPlan §13.2: JetsOn's gradient source awaits the user's ruling).
+class CentreJetsTests;          // src/BasisSet/Gaussian/tests/M_GeometryDerivatives.C -- fills a CentreJets with analytic functions to check its
+                                // jets, ρ's jet and the density pullback against finite differences, before any family's Forward exists
+                                // (GeometryOptimizationPlan §13.2: Forward's gradient source awaits the user's ruling).
 class CollocationRouteTests;    // src/BasisSet/Gaussian/tests/M_TransitionCollocation.C + M_CollocationPullback.C -- the collocation
                                 // KERNEL A/B (separable cube vs box walk, exp recurrence vs direct exp) sets the MnD evaluator's private route.
 class CompositeDensityTests;    // src/Calculation/tests/RunPolicyLeak.C -- WHICH ρ route built a converged composite's blocks (factored or

@@ -25,7 +25,6 @@ export import qchem.BasisSet.Orbital_HF_IBS;         // HF 2-electron CONTRACTIO
 export import qchem.BasisSet.Orbital_PP_IBS;         // species fields, forwarded to the raw basis
 export import qchem.BasisSet.Orbital_DFT_IBS;        // DFT 3-centre mixin (fitted Coulomb / Vxc)
 import qchem.BasisSet.Internal.IrrepBasisSetImp;
-export import qchem.BasisSet.PointSetPullback;   // the δ quadrature derivative face the decorator forwards
 export import qchem.BasisSet.PointCoulomb;       // (ij|δ_g), the δ-projection Hartree's face the decorator forwards
 export import qchem.BasisSet.FunctionLabels;     // FunctionLabels_IBS: a SALC's label, from the AOs its column touches
 import qchem.BasisSet.Internal.CachedIntegrals;   // the Cached* mixins the family lists beside its Make* (D-BASISCACHE-FANIN)
@@ -54,7 +53,6 @@ class SymmetryAdapted_IBS
     , public IrrepBasisSetImp<double>        // provides GetSymmetry / GetSymt / GetIrrep
     , public Symmetry::IdentityRepresentation<double>   // a 1-D irrep block: M_g = χ(g)·1, |χ|² = 1, so its bilinear images are
                                                          // identities -- for the ops of the group it was adapted under (S3)
-    , public virtual PointSetPullback<double>   // the δ quadrature's derivative: the raw basis's, on the AO-folded D (lane B 2026-11-22)
     , public virtual PointCoulomb<double>       // (ij|δ_g): the raw basis's, forward on the AO-folded D, adjoint transformed (lane S 2026-11-25)
     , public virtual FunctionLabels_IBS         // names its SALCs from the raw block's labels (D-USAGE-LABELS, option A)
 {
@@ -92,15 +90,15 @@ public:
     virtual Outcome<rmat3d_t,AD::NoGradient> MakeKineticVirial(const hmat_t<double>& D, const Structure* st) const override;
     virtual bool CanPullbackNuclear() const override;
     virtual Outcome<rvec3vec_t,AD::NoGradient> MakeNuclearPullback(const hmat_t<double>& D, const Structure* st) const override;
-    //! The point-set quadrature derivative (PointSetPullback), the raw basis's on the AO-folded D as the 1E pullbacks above: φ_Γ = Oᵀφ_raw
+    //! The point-set quadrature derivative (\c CentreAdjoint::Adjoint), the raw basis's on the AO-folded D as the 1E pullbacks above: φ_Γ = Oᵀφ_raw
     //! at every point, so Σ_q c_q φ_Γᵀ D φ_Γ = Σ_q c_q φ_rawᵀ (O D Oᵀ) φ_raw.  Answers exactly when the raw basis has the face.
-    virtual bool CanPointSetPullback() const override;
-    virtual Outcome<PointSetPullback<double>::Result,AD::NoGradient>
-            MakePointSetPullback(const rvec3vec_t& pts, const rvec_t& c, const hmat_t<double>& D, const Structure* st) const override;
-    //! The GGA sibling, forwarded to the raw AO block as \c MakePointSetPullback is (D folded up).
-    virtual bool CanPointSetPullbackGGA() const override;
-    virtual Outcome<PointSetPullback<double>::Result,AD::NoGradient>
-            MakePointSetPullbackGGA(const rvec3vec_t& pts, const rvec_t& c, const rvec3vec_t& b, const hmat_t<double>& D, const Structure* st) const override;
+    virtual bool CanAdjoint() const override;
+    virtual Outcome<CentreAdjoint<double>::Result,AD::NoGradient>
+            Adjoint(const rvec3vec_t& pts, const rvec_t& c, const hmat_t<double>& D, const Structure* st) const override;
+    //! The GGA sibling, forwarded to the raw AO block as \c Adjoint is (D folded up).
+    virtual bool CanAdjointGGA() const override;
+    virtual Outcome<CentreAdjoint<double>::Result,AD::NoGradient>
+            AdjointGGA(const rvec3vec_t& pts, const rvec_t& c, const rvec3vec_t& b, const hmat_t<double>& D, const Structure* st) const override;
     //! The point-charge Coulomb integrals (PointCoulomb), the raw basis's through the SALC columns: (Γ_iΓ_j|δ_g) = (Oᵀ A_raw(g) O)_ij, so the
     //! forward is the raw forward on the folded-up D (Σ_ij D_ij (Oᵀ A O)_ij = Tr(O D Oᵀ A)) and the adjoint the raw adjoint transformed.  The
     //! raw pass runs per block, so k irreps pay k raw passes (a whole-system pass, built once and sliced, is the later lever).
@@ -169,8 +167,7 @@ public:
     // VectorFunction: a SALC evaluated at r is O^T applied to the raw AO values.
     virtual rvec_t     operator()(const rvec3_t&) const override;
     // d/dR, forward (GeometryOptimizationPlan §13.2): the gradient source awaits the user's ruling, so every family refuses for now.
-    virtual bool CanGiveJets() const override {return false;}
-    virtual Outcome<size_t,AD::NoGradient> JetsOn(const rvec3vec_t&, size_t, const Structure*, BasisSet::PointJets<double>&) const override
+    virtual Outcome<size_t,AD::NoGradient> Forward(const rvec3vec_t&, size_t, const Structure*, BasisSet::CentreJets<double>&) const override
         {return BasisSet::NoGeometryDerivativeYet<size_t>("a symmetry-adapted (SALC) block", "function jets");}
     virtual rvec3vec_t Gradient  (const rvec3_t&) const override;
 

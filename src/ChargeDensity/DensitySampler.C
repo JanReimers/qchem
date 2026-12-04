@@ -314,9 +314,9 @@ public:
     virtual hmat_t<T> Matrix(const tobs_t<T>* bs, const rvec_t& v, const rvec3vec_t& w) const=0;
     //! \brief THE GGA FORCE's orbital side (GGA stage 5b, lane S 2026-11-27): \f$\partial_R\,\mathrm{Re\,Tr}(D\,\mathrm{Matrix}(bs,v,\mathbf w))\f$ at
     //! FIXED \a v, \a w and weights -- the functions moving, the points riding their owners, as \c MakeMatrixPullback.  Through the block's
-    //! \c BasisSet::PointSetPullback::MakePointSetPullbackGGA with \f$c_g=w_gv_g\f$, \f$\mathbf b_g=w_g\mathbf w_g\f$.  The weights' own motion is
+    //! \c BasisSet::CentreAdjoint::AdjointGGA with \f$c_g=w_gv_g\f$, \f$\mathbf b_g=w_g\mathbf w_g\f$.  The weights' own motion is
     //! \c MakeQuadraturePullback's, contracted with the GGA energy density by the term.  REFUSED by name where \c MakeMatrixPullback is,
-    //! and on a block whose family has no basis Hessian (\c CanPointSetPullbackGGA).  CLIENT: the GGA term's \c AddForces.
+    //! and on a block whose family has no basis Hessian (\c CanAdjointGGA).  CLIENT: the GGA term's \c AddForces.
     virtual bool CanPullbackMatrixGGA(const tobs_t<T>* bs) const=0;
     virtual Outcome<rvec3vec_t,AD::NoGradient> MakeMatrixPullbackGGA(const tobs_t<T>* bs, const rvec_t& v, const rvec3vec_t& w, const hmat_t<T>& D,
                                                                      const Structure* st) const=0;

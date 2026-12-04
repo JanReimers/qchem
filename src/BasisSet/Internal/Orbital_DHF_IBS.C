@@ -81,8 +81,7 @@ public:
     
     virtual size_t GetNumFunctions() const override {return itsRKBL->GetNumFunctions() + itsRKBS->GetNumFunctions(); }
     // d/dR, forward (GeometryOptimizationPlan §13.2): the gradient source awaits the user's ruling, so every family refuses for now.
-    virtual bool CanGiveJets() const override {return false;}
-    virtual Outcome<size_t,AD::NoGradient> JetsOn(const rvec3vec_t&, size_t, const Structure*, BasisSet::PointJets<T>&) const override
+    virtual Outcome<size_t,AD::NoGradient> Forward(const rvec3vec_t&, size_t, const Structure*, BasisSet::CentreJets<T>&) const override
         {return BasisSet::NoGeometryDerivativeYet<size_t>("the Dirac (RKB) block", "function jets");}
     virtual vec_t<T> operator() (const rvec3_t& r) const override 
     {

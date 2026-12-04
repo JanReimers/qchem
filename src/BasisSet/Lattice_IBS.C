@@ -132,8 +132,7 @@ public:
     virtual size_t       GetNumFunctions()          const override {return Cast().size();}
     virtual vec_t<T>     operator()(const rvec3_t& r) const override {return ToScalar<T>(Cast().Eval(r));}
     // d/dR, forward (GeometryOptimizationPlan §13.2): the gradient source awaits the user's ruling, so every family refuses for now.
-    virtual bool CanGiveJets() const override {return false;}
-    virtual Outcome<size_t,AD::NoGradient> JetsOn(const rvec3vec_t&, size_t, const Structure*, BasisSet::PointJets<T>&) const override
+    virtual Outcome<size_t,AD::NoGradient> Forward(const rvec3vec_t&, size_t, const Structure*, BasisSet::CentreJets<T>&) const override
         {return BasisSet::NoGeometryDerivativeYet<size_t>("a lattice block", "function jets");}
     //! Batch: route to the evaluator's point-SET Bloch sum where it has one (GPW -- it pushes the image
     //! sum down into the molecular seam, so a transformed basis transforms once per POINT, not per
