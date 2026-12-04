@@ -62,7 +62,7 @@ rvec11_t Exchange(int la,int lb)
     int kmin=std::abs(la-lb);
     int kmax=la+lb;
     rvec11_t Ak(0.0);
-    assert(kmax<=Ak.size());
+    assert(kmax>=0 && size_t(kmax)<=Ak.size());
     for (int k=kmin;k<=kmax;k+=2)
     {
         assert((k+la+lb)%2==0);
@@ -76,7 +76,7 @@ rvec11_t Direct  (int la,int lc,int ma,int mc)
 {    
     rvec11_t Ak(0.0);
     int kmax=2*std::min(la,lc);
-    assert(kmax<=Ak.size());
+    assert(kmax>=0 && size_t(kmax)<=Ak.size());
     int phase=intpow(-1,ma+mc);
     for (int k=0;k<=kmax;k+=2)
     {
@@ -100,7 +100,7 @@ rvec11_t Exchange(int la,int lb,int ma,int mb)
     int kmin=std::abs(la-lb);
     int kmax=la+lb;
     rvec11_t Ak(0.0);
-    assert(kmax<=Ak.size());
+    assert(kmax>=0 && size_t(kmax)<=Ak.size());
     for (int k=kmin;k<=kmax;k+=2)
     {
         assert((k+la+lb)%2==0);
