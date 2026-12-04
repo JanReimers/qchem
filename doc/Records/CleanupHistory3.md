@@ -1273,3 +1273,10 @@ Lane G's first read of the whole tree (Ne atom, water, Si through qchem_py) gave
 Reader rules handed to lane G: pick a run by the scopes it holds (a build run holds basis/hamiltonian/seedDensity, an scf run holds
 scf, a reference run holds reference); the XC mesh's points are `hamiltonian.nonlinearMesh.points` or the fold row under the
 Hamiltonian; the Hartree route's mesh is "Hartree mesh".  Each landing's short sweep: 0 movers.
+
+## The GUI's state save files inside its SCF run ✅ (2026-12-04, lane G; controller's row)
+
+- qchem_py's `save_state` opened its own report run, "<ID> state save", so the GUI's records had a run holding only `stateSave`, while rundeck's save files inside its SCF run.
+- Now `run_scf(..., save_to=path)` saves inside the same `report::Run` bracket as the SCF (`qcb_converge` takes `saveTo`); `save_state` / `qcb_save_state` are gone.
+- One shape for both drivers: `stateSave` sits beside `scf` in the run.  The GUI's run picker no longer needs a save-run skip rule (qchem-GUI, gated in `Solid2EndToEnd`: no " state save" run, `stateSave` in the SCF run).
+- pybind only; no ctest target links it.

@@ -597,21 +597,6 @@ qcb_calc* qcb_start_atom(int Z, int charge, const char* optionsJson, const char*
     return nullptr;
 }
 
-int qcb_save_state(const qcb_calc* h, const char* path, char* err, int errlen)
-{
-    const HostLocale host;
-    try
-    {
-        // The save is its own run in the record, "<ID> state save" (its timing), so the SCF run stays the last one a reader picks.
-        const qchem::report::Run run(h->id + " state save");
-        h->calc->Base().SaveState(path);
-        return 1;
-    }
-    catch (const std::exception& e) { write_error(e.what(), err, errlen); }
-    catch (...)                     { write_error("qchem_py: unknown failure", err, errlen); }
-    return 0;
-}
-
 int qcb_judge_state(const qcb_calc* h, const char* path, char* out, int outlen)
 {
     const HostLocale host;
@@ -625,14 +610,16 @@ int qcb_restarted_from(const qcb_calc* h, char* out, int outlen)
 
 void qcb_free(qcb_calc* h) { delete h; }
 
-int qcb_converge(qcb_calc* h, int maxIter, qcb_row_fn step, qcb_sink* sink, char* err, int errlen)
+int qcb_converge(qcb_calc* h, int maxIter, const char* saveTo, qcb_row_fn step, qcb_sink* sink, char* err, int errlen)
 {
     const HostLocale host;
     try
     {
         h->calc->OnIteration(step ? forward_to(step, sink) : MoleculeCalculation::Observer{});
         const auto out = [&]{ const qchem::report::Run run(h->id);
-                              return h->calc->Base().Converge([&](qchem::SCFParams& q){ q.NMaxIter = size_t(maxIter); }); }();
+                              auto r=h->calc->Base().Converge([&](qchem::SCFParams& q){ q.NMaxIter = size_t(maxIter); });
+                              if (saveTo && *saveTo) h->calc->Base().SaveState(saveTo);   // inside the run, as rundeck's save files
+                              return r; }();
         h->calc->OnIteration(MoleculeCalculation::Observer{});      // the sink lives only for this call
         if (out) return 1;
         write_error(describe(out.Error()).c_str(), err, errlen);

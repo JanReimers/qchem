@@ -180,15 +180,16 @@ public:
     Calculator(const Calculator&)            = delete;
     Calculator& operator=(const Calculator&) = delete;
 
-    //! Re-run the SCF from the seed, calling on_iteration(iter, E, cells) live.  Returns converged (failure() says why not).
-    bool RunSCF(nb::object onIteration, int maxIter)
+    //! Re-run the SCF from the seed, calling on_iteration(iter, E, cells) live; then, with \a saveTo, save the state there inside the
+    //! same report run.  Returns converged (failure() says why not).
+    bool RunSCF(nb::object onIteration, int maxIter, const std::string& saveTo)
     {
         qcb_sink sink{onIteration, std::nullopt};
         char err[errlen] = {0};
         int rc;
         {
             nb::gil_scoped_release nogil;
-            rc = qcb_converge(h, maxIter, step_trampoline, &sink, err, errlen);
+            rc = qcb_converge(h, maxIter, saveTo.c_str(), step_trampoline, &sink, err, errlen);
         }
         if (sink.error) throw std::move(*sink.error);
         if (rc < 0) throw std::runtime_error(err);
@@ -202,14 +203,6 @@ public:
         return qcb_failure(h, out, errlen) ? nb::object(nb::str(out)) : nb::none();
     }
 
-    //! SAVE the run's state (HDF5 "qchem-state 2.0"), converged or not.
-    void SaveState(const std::string& path) const
-    {
-        char err[errlen] = {0};
-        int ok;
-        { nb::gil_scoped_release nogil; ok = qcb_save_state(h, path.c_str(), err, errlen); }
-        if (!ok) throw std::runtime_error(err);
-    }
     nb::object JudgeState(const std::string& path) const
     {
         return json_call([&](char* out, int n){ nb::gil_scoped_release nogil; return qcb_judge_state(h, path.c_str(), out, n); });
@@ -495,7 +488,7 @@ NB_MODULE(qchem_py, mod)
              "< 0 = the lib's 1e-6).  gate_fd / gate_drho / gate_de / gate_dfd: the convergence gates [F,D], Δρ per electron, "
              "|ΔE/E|, |Δ[F,D]| (> 0 the gate, 0 = off, < 0 = the lib's default).  mixer: SCFParams::Mixing by name (Auto | Linear | "
              "Kerker | Pulay; the facade refuses what a molecule cannot mix).  smearing_kT: Fermi-Dirac smearing, Ha (0 = off).  "
-             "restart_from: a saved state (save_state's file) to start from (MoleculeCalculation::Restart): an exact resume or a "
+             "restart_from: a saved state (run_scf's save_to file) to start from (MoleculeCalculation::Restart): an exact resume or a "
              "warm start (restarted_from() says which); a state the facade refuses raises RestartRefused; options the setup refuses (MoleculeSetup::Admit) raise SetupRefused.  build_only: BUILD the whole graph (basis, every mesh, the SCF "
              "iterator) and stop before iteration 1, filed as the report run '<ID> build'; run_scf then converges on that graph.  basis_file: a .bsd path used instead of the "
              "shipped file `basis` names (RunOptions::molecule.basisFile; `basis` is then its label).  seed / angular: the STRUCTURE-NEUTRAL "
@@ -508,10 +501,10 @@ NB_MODULE(qchem_py, mod)
                     "input deck's spelling (schema 2: top-level model, spin, scf, xc, accelerator, ... and the `atom` block; '' = every default). "
                     "restart_from / build_only / on_iteration as for a molecule.  The same Calculator: run_scf, levels, density, the report; "
                     "iterate_density raises (no iterate field) and orbital raises (no 3-D atomic orbital yet).")
-        .def("run_scf", &Calculator::RunSCF, nb::arg("on_iteration"), nb::arg("max_iter") = 100,
-             "Run the SCF (after build_only: on the built graph; else again from the seed), streaming each iteration; returns converged.")
-        .def("save_state", &Calculator::SaveState, nb::arg("path"),
-             "Save the run's state (HDF5 'qchem-state 2.0'), converged or not; a later Calculator(..., restart_from=path) starts from it.")
+        .def("run_scf", &Calculator::RunSCF, nb::arg("on_iteration"), nb::arg("max_iter") = 100, nb::arg("save_to") = "",
+             "Run the SCF (after build_only: on the built graph; else again from the seed), streaming each iteration; returns converged.  "
+             "save_to: then save the run's state there (HDF5 'qchem-state 2.0', converged or not), filed inside the SCF's own report run "
+             "as rundeck's save is; a later Calculator(..., restart_from=path) starts from it.")
         .def("judge_state", &Calculator::JudgeState, nb::arg("path"),
              "What a restart of this run from `path` would do, without doing it: {'exact', 'warm': [line, ...]} or "
              "{'refused': {'why', 'details'}}.")

@@ -115,9 +115,6 @@ qcb_calc* qcb_start(const qcb_request* req, const char* path, int buildOnly, qcb
 qcb_calc* qcb_start_atom(int Z, int charge, const char* optionsJson, const char* path, int buildOnly, qcb_row_fn step, qcb_sink* sink,
                          int* refused, char* err, int errlen);
 void      qcb_free(qcb_calc* h);
-//! SAVE the run's state to `path` (HDF5 "qchem-state 2.0", converged or not: a restart says which), filed as its own report run
-//! "<ID> state save".  1 on success, 0 with `err`.
-int       qcb_save_state(const qcb_calc* h, const char* path, char* err, int errlen);
 //! WHAT A RESTART OF THIS RUN FROM `path` WOULD DO, without doing it (Calculation::JudgeState), as JSON text:
 //! {"exact": B, "warm": [line, ...]} or {"refused": {"why": unreadable|format|kind|mismatch|realness, "details": S}}.
 //! Returns the length; call with outlen 0 to size it.
@@ -126,8 +123,10 @@ int       qcb_judge_state(const qcb_calc* h, const char* path, char* out, int ou
 //! electrons (the restored density's Tr DS on this basis)}, or "null" for a fresh run.  Returns the length.
 int       qcb_restarted_from(const qcb_calc* h, char* out, int outlen);
 //! Run the SCF (after a buildOnly qcb_start: on its graph; else again from the seed), streaming each iteration to `step`.  Returns converged (1) / not (0) / failed (-1).
-//! On 0 the SCFFailure's reason is written to `err` (as qcb_failure does).
-int       qcb_converge(qcb_calc* h, int maxIter, qcb_row_fn step, qcb_sink* sink, char* err, int errlen);
+//! On 0 the SCFFailure's reason is written to `err` (as qcb_failure does).  `saveTo` (null or "" = no save): then SAVE the run's state
+//! there (HDF5 "qchem-state 2.0", converged or not: a restart says which), INSIDE the SCF's own report run, as rundeck's save files
+//! (its `stateSave` one level in); a failed save is a failure (-1, `err` says why).
+int       qcb_converge(qcb_calc* h, int maxIter, const char* saveTo, qcb_row_fn step, qcb_sink* sink, char* err, int errlen);
 //! Why the last SCF did not converge (SCFFailure: why, iterations, details) written to `out`; returns 0 and
 //! leaves `out` empty when it converged.
 int       qcb_failure(const qcb_calc* h, char* out, int outlen);
