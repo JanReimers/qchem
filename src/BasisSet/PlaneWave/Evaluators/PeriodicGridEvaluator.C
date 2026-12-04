@@ -46,7 +46,7 @@ public:
     //! \f$\Omega/N_{pts}\f$ -- this engine's answer to the universal \c BasisSet::Quadrature face.
     //! Built once, lazily (it is also the storage \c GridPoints reads from), and shared by every k-block
     //! that shares this engine.  No site blocks: a uniform raster carries no atomic partition.
-    const qcMesh::Mesh&  Mesh() const;
+    const qcMesh::Mesh&  Mesh() const [[clang::lifetimebound]];
     //! Cartesian points of the FFT grid (raster order) -- \c Mesh().Points(), kept as its own name because
     //! the collocation/evaluation paths ask for points and nothing else.
     const rvec3vec_t&    GridPoints() const {return Mesh().Points();}

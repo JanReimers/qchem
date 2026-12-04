@@ -86,7 +86,7 @@ public:
                        Observer onIteration = nullptr);
     //! \c PrepareRestart's judgement, or a \c MoleculeSession point's carry from the previous point (path "(previous geometry
     //! point)", warm, its displacement and the electrons the carried D holds there); empty for a fresh run.
-    const std::optional<RestartSummary>& RestartedFrom() const override;
+    const std::optional<RestartSummary>& RestartedFrom() const [[clang::lifetimebound]] override;
     //!@}
 
     //! \brief A SAVED STATE, DRAWN (\c StateView, lane G 2026-11-13): the state at \a path on THIS setup's basis -- the basis built
@@ -106,9 +106,9 @@ public:
     double                 Energy()      const;   //!< total energy E (hartree)
     qchem::EnergyBreakdown EnergyTerms() const;   //!< the per-term breakdown
 
-    const sf_t&      Density()           const;   //!< rho(r): sample directly, also has Gradient()
-    const sf_t&      HOMO()              const;   //!< highest occupied MO
-    const sf_t&      Orbital(size_t i)   const;   //!< i-th occupied MO (0 = lowest energy)
+    const sf_t&      Density()           const [[clang::lifetimebound]];   //!< rho(r): sample directly, also has Gradient()
+    const sf_t&      HOMO()              const [[clang::lifetimebound]];   //!< highest occupied MO
+    const sf_t&      Orbital(size_t i)   const [[clang::lifetimebound]];   //!< i-th occupied MO (0 = lowest energy)
     size_t           NumOccupied()       const;
     const orbitals_t* Orbitals(const Irrep&) const; //!< the orbital set for one point-group irrep
 
@@ -120,10 +120,10 @@ public:
     };
     //! \brief EVERY MO, virtuals included, in \c MakeLevels' order (ascending in energy, both spin channels interleaved for a polarized
     //! run), so index i here is index i there.  Cached by each Converge; the vector and every \c Level::phi are valid until the NEXT Converge.
-    const std::vector<Level>& GetLevels() const;
+    const std::vector<Level>& GetLevels() const [[clang::lifetimebound]];
     //! \brief m(r) = ρ↑−ρ↓.  An unpolarized run's is the ZERO field (polarized is the general case, unpolarized its
     //! special case), so a caller needs no null branch.  Cached by each Converge; valid until the next.
-    const sf_t& GetSpinDensity() const;
+    const sf_t& GetSpinDensity() const [[clang::lifetimebound]];
 
     //! \name THE CURRENT ITERATE, for a client sampling a run IN PROGRESS (the GUI's "grab 3D plot data", OpenWork §2)
     //! rho(r) / m(r) of the wave function's LATEST diagonalisation (this iteration's output density, before any mixing), BUILT
@@ -305,7 +305,7 @@ private:
     double itsLastkT     = 0.0;     //!< the last Converge's smearing (the saved state's scf.kT)
     //! \name \c Converge's STEPS (\c tCalculation's hooks)
     //!@{
-    const Setup& GetSetup() const override;
+    const Setup& GetSetup() const [[clang::lifetimebound]] override;
     //! One stage: the recipe's report, the graph (\c Prepare's, reused once, else rebuilt), the SCF, the mesh pilot, the result line.
     bool RunStage(const SCFParams& params) override;
     //! A schedule's stage (P4): on the setup's accelerator and recipe (\c AdmitStageOnSetup refuses another), from the density the last
@@ -318,7 +318,7 @@ private:
     EnergyBreakdown                       ProofEnergyTerms() const override;
     double                                ProofCharge()      const override;
     size_t                                ProofIterations()  const override;
-    const ChargeDensity::tDM_CD<double>&  ProofDensity()     const override;
+    const ChargeDensity::tDM_CD<double>&  ProofDensity()     const [[clang::lifetimebound]] override;
     const ScalarFunction<double>&         ProofSpinDensity() const override;
     //!@}
     typedef std::pair<double, const sf_t*> occ_t;   //!< (eigen-energy, orbital) for HOMO/Orbital(i)

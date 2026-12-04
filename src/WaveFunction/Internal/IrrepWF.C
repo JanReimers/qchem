@@ -52,12 +52,12 @@ public:
     //! Occupy with a given electron count: the POLICY decides the fill (DecideBlockFill -- occupancy rule +
     //! ranking, including the direct minimiser's HeldOccupationPolicy keeping the stored block), the
     //! orbitals execute, and this block accumulates its BZ-weighted −TS into \a pol (V1.11).
-    const EnergyLevels& FillOrbitals    (OccupationPolicy<T>& pol, double ne);
+    const EnergyLevels& FillOrbitals    (OccupationPolicy<T>& pol, double ne) [[clang::lifetimebound]];
     //! Occupy at a GIVEN chemical potential μ (the global-μ metal fill, doc/GPWPlan1.md item 3): empties, sets
     //! g_i·f_i on THIS block's orbitals at \a mu (plain energy Fermi -- the composite solved μ on bare ε across
     //! the mesh), stores this block's D'/levels and accumulates its −TS into \a pol.  Requires smearing on.
     //! No MOM (a metal fills by energy).
-    const EnergyLevels& FillOrbitalsAtMu(OccupationPolicy<T>& pol, double mu);
+    const EnergyLevels& FillOrbitalsAtMu(OccupationPolicy<T>& pol, double mu) [[clang::lifetimebound]];
     // NB: the MOM machinery (scores, reference capture/adopt/release) and the smearing/MOM configuration
     // are GONE from this class -- they are OccupationPolicy state, keyed by this block's Irrep (V1.11
     // inc 3).  The −TS side-channel (GetEntropyTerm) went with them: each fill accumulates

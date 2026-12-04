@@ -268,7 +268,7 @@ public:
     //! basis report, and the view's, land one level in, under the scope its caller opened (a \c report::Section "view").
     static Outcome<std::unique_ptr<StateView>, RestartRefusal> ViewState(const std::string& path, std::shared_ptr<const SolidSetup> setup);
 
-    const std::optional<RestartSummary>& RestartedFrom() const override;   //!< \c PrepareRestart's judgement; empty for a fresh run
+    const std::optional<RestartSummary>& RestartedFrom() const [[clang::lifetimebound]] override;   //!< \c PrepareRestart's judgement; empty for a fresh run
     //! SaveState(path) and JudgeState(path) are the base's (\c Calculation, V-FACADE-STATE): the LAST ITERATE's state -- every (k,σ)
     //! block's D, C, ε, f, S, the fingerprint and the run summary -- in "qchem-state 2.0", kind "solid".
 
@@ -291,7 +291,7 @@ public:
     //! \brief What the OUTCOME DETECTORS saw (doc/OpenWork.md N1/T3-T4).  Available whether the run
     //! succeeded or failed -- on a failure it is the evidence behind \c SCFFailure::details, and on a
     //! success it is the reassurance that the order survived and the charge channel never ran away.
-    const RunDiagnostics& Diagnostics() const;
+    const RunDiagnostics& Diagnostics() const [[clang::lifetimebound]];
 
     //! \name The LAST ITERATE, converged or not -- DIAGNOSTICS, deliberately named so
     //! A fixed-iteration A/B (run both arms for exactly one step and compare the arithmetic) is a real and
@@ -631,7 +631,7 @@ public:
     //!
     //! Exposed because the resolution is a real decision made here on the run's behalf, and a caller that
     //! wants to reproduce, pin, or report the run needs to see what was chosen rather than re-deriving it.
-    const qcMesh::MeshParams& ResolvedXCMesh() const;
+    const qcMesh::MeshParams& ResolvedXCMesh() const [[clang::lifetimebound]];
 
     //! \brief The GPW (Bloch) basis this run built, for a caller that must ASK IT SOMETHING -- e.g. build a
     //! fit basis to take a Fourier component of the converged density.
@@ -639,14 +639,14 @@ public:
     //! Exposed for the same reason \c ResolvedXCMesh is: the facade MADE this object on the run's behalf,
     //! and a campaign diagnostic that needs to interrogate it should not have to rebuild a second one and
     //! hope the two agree.  It is a const view -- the calculation keeps ownership.
-    const BasisSet::Complex_BS& Basis() const;
+    const BasisSet::Complex_BS& Basis() const [[clang::lifetimebound]];
 
 private:
     //! \name THE FD RESPONSE ORACLE'S DOOR (src/Response/tests, ruling D6) -- the converged run's Hamiltonian,
     //! wave function and composite basis, which the facade deliberately does not expose.  Friend only.
     //!@{
     friend class ::ResponseFacadeTests;
-    qchem::Hamiltonian::cHamiltonian&       ResponseHamiltonian () const;
+    qchem::Hamiltonian::cHamiltonian&       ResponseHamiltonian () const [[clang::lifetimebound]];
     const WaveFunction::cWaveFunction&      ResponseWaveFunction() const;
     //!@}
     //! \name THE FORCE GATES' DOOR (src/Calculation/tests/ForceFacade.C; lane B 2026-11-09) -- what the converged run's Hamiltonian says
@@ -735,7 +735,7 @@ private:
     //!@{
     void                    RecordState(StateRecord&, double kT) const override;   //!< the base's keys + the solid's (\c AddSolidKeys)
     std::string             StateKind() const override {return "solid";}
-    const Structure&        StateStructure() const override;
+    const Structure&        StateStructure() const [[clang::lifetimebound]] override;
     std::string             StateFunctional() const override;
     std::string             KindTag() const override {return RunOptions{}.label;}   //!< the solid's default label ("gpw") is its name
     double                  StateKT() const override;
@@ -754,7 +754,7 @@ private:
     void MakeAccelerator(SCFAccelerators::Type asked, SCFRecipe recipe, const SCFParams& params, SCFStageKind kind);
     //! \name \c Converge's STEPS (\c tCalculation's hooks)
     //!@{
-    const Setup& GetSetup() const override;
+    const Setup& GetSetup() const [[clang::lifetimebound]] override;
     //! One stage: the audit RSS preflight (FALSE = refused before any iteration), the restored step and the recipe's knobs, then
     //! \c IterateStage (and its one conditioning-aware restart).
     bool RunStage(const SCFParams& params) override;
@@ -773,7 +773,7 @@ private:
     EnergyBreakdown                       ProofEnergyTerms() const override;
     double                                ProofCharge()      const override;
     size_t                                ProofIterations()  const override;
-    const ChargeDensity::tDM_CD<dcmplx>&  ProofDensity()     const override;
+    const ChargeDensity::tDM_CD<dcmplx>&  ProofDensity()     const [[clang::lifetimebound]] override;
     const ScalarFunction<double>&         ProofSpinDensity() const override;
     //!@}
     //! Install the composed order probe + observer on the current iterator (see the .C for why the

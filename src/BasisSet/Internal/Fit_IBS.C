@@ -47,10 +47,10 @@ public:
     //! A Gaussian/Slater/BSpline auxiliary basis is inherently NON-orthonormal (it carries both metric-solve
     //! refinements) -- the single override that satisfies the \c isOrtho contract for BOTH fit faces.
     bool isOrtho() const override {return false;}
-    const rsmat_t& Repulsion() const override;
-    const  rmat_t& Repulsion(const rFIT_CD_ABS& b) const override;
-    const rsmat_t& InvOverlap() const override;
-    const rsmat_t& InvRepulsion() const override;
+    const rsmat_t& Repulsion() const [[clang::lifetimebound]] override;
+    const  rmat_t& Repulsion(const rFIT_CD_ABS& b) const [[clang::lifetimebound]] override;
+    const rsmat_t& InvOverlap() const [[clang::lifetimebound]] override;
+    const rsmat_t& InvRepulsion() const [[clang::lifetimebound]] override;
 
 protected:
     //! \brief A COULOMB (rho) fit: analytic, no mesh (user 2026-11-11, "The rho fit should be 100% analytic, no grid").
@@ -69,7 +69,7 @@ public:
     //! diagonal (1 to roundoff for the analytically normalised Gaussian/Slater/BSpline shells).  It was a mesh quadrature,
     //! keyed by the mesh in the cache after a coarse-mesh value leaked into a fine run (a 585 ppm drift); a norm is a
     //! property of the function, so it has no mesh to key on.
-    const rvec_t& Norm   ()           const override;
+    const rvec_t& Norm   ()           const [[clang::lifetimebound]] override;
     //! \brief REFUSED: a non-orthogonal fit has no honest diagonal-only answer.  Doc/CleanupCandidates.md R1.0 (user ruling
     //! 2026-08-23): this is to be DELETED from the metric-neutral face, never corrected -- a corrected value is all ones,
     //! indistinguishable from the plane-wave answer.  It returned \f$1/\mathrm{Norm}_a^2\f$ of the MESH norm until the norm
