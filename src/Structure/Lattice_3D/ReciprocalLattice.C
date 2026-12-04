@@ -21,7 +21,7 @@ public:
     explicit ReciprocalLattice(const CellGeometry& reciprocalCell) : itsCell(reciprocalCell) {}
 
     //! The reciprocal box (its lattice matrix is \f$B\f$).
-    const CellGeometry& GetCell() const [[clang::lifetimebound]] {return itsCell;}
+    CellGeometry GetCell() const {return itsCell;}
 
     //! Reciprocal lattice vectors as integer index triples \f$m\f$ (\f$G = B m\f$)
     //! with \f$|G| \le\f$ Gmax.

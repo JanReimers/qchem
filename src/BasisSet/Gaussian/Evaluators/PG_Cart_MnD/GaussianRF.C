@@ -84,7 +84,7 @@ public:
 
     size_t          GetID      () const {return itsIndex;}   // never-reused serial (a PrimitiveStore key)
     double          GetExponent() const {return itsExponent;}
-    const rvec3_t&  GetCenter  () const [[clang::lifetimebound]] {return itsCenter;}
+    rvec3_t         GetCenter  () const {return itsCenter;}
     int             GetL       () const {return itsL;}
     GData           GetGData   () const {return GData{itsIndex,itsExponent,itsCenter,itsL};}
     const Hermite1& GetH1      () const [[clang::lifetimebound]];                              // cached Hermite1(exp,L)
@@ -401,7 +401,7 @@ public:
     GaussianRF& operator=(GaussianRF&&) = default;
     ~GaussianRF();
 
-    inline const rvec3_t& GetCenter() const [[clang::lifetimebound]] {return itsCenter;}   // explicit inline: GaussianRF_AD.C differentiates through it
+    inline rvec3_t GetCenter() const {return itsCenter;}   // explicit inline: GaussianRF_AD.C differentiates through it
     int            GetL     () const {return itsL;}
 
     // Raw primitive data, for an external integral engine (libcint) that packs its own atm/bas/env.

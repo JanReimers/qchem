@@ -31,10 +31,10 @@ template <class T> const T& Typed(const std::optional<T>& slot, const char* what
     return *slot;
 }
 } //anon
-const SymOp&             Generator::GetOp       () const {return Typed(itsOp,      "op");}
-const Matrix3D<double>&  Generator::GetLattice  () const {return Typed(itsLattice, "lattice");}
-const rvec3_t&           Generator::GetCentre   () const {return Typed(itsCentre,  "centre");}
-const rvec3_t&           Generator::GetAxis     () const {return Typed(itsAxis,    "axis");}
+SymOp                    Generator::GetOp       () const {return Typed(itsOp,      "op");}
+Matrix3D<double>         Generator::GetLattice  () const {return Typed(itsLattice, "lattice");}
+rvec3_t                  Generator::GetCentre   () const {return Typed(itsCentre,  "centre");}
+rvec3_t                  Generator::GetAxis     () const {return Typed(itsAxis,    "axis");}
 const SpinRotationGroup& Generator::GetSpinGroup() const {return Typed(itsSpin,    "spin group");}
 
 // ---------------------------------------------------------------------------------------------------------------------------

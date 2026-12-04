@@ -129,7 +129,7 @@ public:
     const st_t&  St   () const [[clang::lifetimebound]] {return itsSt;}   //!< the structure every term is built for
     const rbs_t* Basis() const {return itsBs;}   //!< the orbital basis (the fits' factory)
     bool HasMesh() const {return itsMeshMaker!=nullptr;}
-    const qcMesh::MeshParams&     Params   () const [[clang::lifetimebound]];
+    qcMesh::MeshParams      Params   () const;
     const qcMesh::MeshMaker&      MeshMaker() const [[clang::lifetimebound]];
     const qcMesh::SymmetrySource& Symmetry () const [[clang::lifetimebound]];
     const BasisSet::FitQuadrature& Quadrature() [[clang::lifetimebound]];

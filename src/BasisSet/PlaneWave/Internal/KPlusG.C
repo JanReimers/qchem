@@ -27,7 +27,7 @@ public:
         for (size_t i=0; i<G.size(); i++) { itsK[i]=B.ToCartesian(k+G[i]); itsNorm[i]=norm(itsK[i]); }
     }
     size_t         size()         const {return itsK.size();}
-    const rvec3_t& K   (size_t i) const {return itsK[i];}      //!< Cartesian \f$k+G_i\f$.
+    rvec3_t  K   (size_t i) const {return itsK[i];}      //!< Cartesian \f$k+G_i\f$.
     double         Norm(size_t i) const {return itsNorm[i];}   //!< \f$|k+G_i|\f$.
 
     //! \f$\cos\gamma_{ij}\f$ between \f$K_i\f$ and \f$K_j\f$, guarded (a zero vector has no direction, so
