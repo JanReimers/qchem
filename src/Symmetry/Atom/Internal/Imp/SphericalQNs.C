@@ -94,7 +94,7 @@ std::ostream& Ylm::Write(std::ostream& os) const
 
 size_t Ωκ::SequenceIndex() const //Used for op<
 {
-    assert(abs(κ)<=LMax+1);
+    assert(size_t(abs(κ))<=LMax+1);
     return κ+LMax;
 }
 
@@ -118,7 +118,7 @@ std::ostream& Ωκ::Write(std::ostream& os) const
 
 size_t Ωκmj::SequenceIndex() const //Used for op<
 {
-    assert(abs(κ)<=LMax+1);
+    assert(size_t(abs(κ))<=LMax+1);
 
     // Keep Ωκmj indices separate from pure Ωκ indices.
     constexpr size_t pure_omega_offset = 1024;

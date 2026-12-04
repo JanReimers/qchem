@@ -11,7 +11,7 @@ bool Rk::isSupported(const Cache4_Client* cl) const
 {
     auto eval=dynamic_cast<const BasisSet::Radial::Evaluators::Evaluator*>(cl);
     assert(eval);
-    return eval->Getl()<=LMax();
+    return size_t(eval->Getl())<=LMax();   // l >= 0
 }
 
 } // namespace qchem

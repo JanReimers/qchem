@@ -209,6 +209,7 @@ FoldedMesh FoldedMesh::MakeRepresentatives() const
 {
     FoldedMesh r(std::make_shared<const Mesh>(MakeRepresentativeMesh()), Fold{});
     r.itsParent=std::make_shared<const FoldedMesh>(*this);
+    r.itsRole=itsRole;   // the representatives serve the same role
     return r;
 }
 

@@ -205,6 +205,8 @@ std::string ScfHeaderFiled(const rjson* run, const std::string& prefix)
 {
     if (!run) return "no filed '"+prefix+"' run; filed runs:"+FiledKeys();
     if (!run->contains("scf") || !(*run)["scf"].contains("standard") || (*run)["scf"]["standard"].empty()) return "the run report has no scf.standard";
+    for (const char* k : {"model", "pol", "nElectrons"})   // ONE HEADER, EVERY FACADE (D-REPORT-TREE-REVIEW B5)
+        if (!(*run)["scf"]["standard"].contains(k)) return std::string("scf.standard has no ")+k;
     // ONE LEVEL IN, ONE SCHEMA (user ruling 2026-12-03): no run-root `result`; the run's own SCF files `scf.result`, with the common keys.
     if (run->contains("result")) return "the run report has a ROOT result (every SCF files its result one level in, under its scf scope)";
     if (!(*run)["scf"].contains("result")) return "the run's SCF files no scf.result";

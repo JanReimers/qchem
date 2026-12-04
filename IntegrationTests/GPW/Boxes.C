@@ -1108,8 +1108,9 @@ TEST(GPW_Na2Box, Γ_Null_Linear_PilotNestsItsReconvergence)
     ASSERT_NE(run, nullptr);
     EXPECT_FALSE(run->contains("result")) << "no run-root result (user ruling 2026-12-03): every SCF files one level in";
     ASSERT_TRUE(run->contains("scf") && (*run)["scf"].contains("result")) << "the run's own SCF files scf.result";
-    ASSERT_TRUE(run->contains("rasterPilot"));
-    const auto& pilot=(*run)["rasterPilot"];
+    ASSERT_TRUE(run->contains("gridPilot")) << "the grid pilot, under its one name (B4)";
+    const auto& pilot=(*run)["gridPilot"];
+    EXPECT_EQ(pilot["sizes"], "rasters");
     ASSERT_TRUE(pilot.contains("reconvergences") && pilot["reconvergences"].is_array() && !pilot["reconvergences"].empty())
         << "each round's rebuild and re-convergence nest under the pilot: " << pilot.dump().substr(0,300);
     long nested=0;
@@ -1127,7 +1128,7 @@ TEST(GPW_Na2Box, Γ_Null_Linear_PilotNestsItsReconvergence)
     // D5 (lane G's review): the pilot is a SCOPE now, not a root-anchored EmitSection, so its timeline entry carries when it OPENED.
     bool stamped=false;
     for (const auto& e : (*run)["timeline"])
-        if (e["item"]=="rasterPilot") { stamped=true; EXPECT_TRUE(e.contains("t0")) << "the pilot's timeline entry has its t0: " << e.dump(); }
+        if (e["item"]=="gridPilot") { stamped=true; EXPECT_TRUE(e.contains("t0")) << "the pilot's timeline entry has its t0: " << e.dump(); }
     EXPECT_TRUE(stamped) << "the pilot is on the run's timeline";
 }
 

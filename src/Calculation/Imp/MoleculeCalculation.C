@@ -100,13 +100,13 @@ Outcome<std::unique_ptr<MoleculeCalculation>, BuildRefusal> MoleculeCalculation:
 MoleculeCalculation::MoleculeCalculation(BuildOnly, std::shared_ptr<const MoleculeSetup> setup, MoleculeSetup::Point point,
                          std::unique_ptr<const Carry> carry, Observer onIteration, bool geometryPoint)
     : itsGeometryPoint(geometryPoint)
+    , itsCarry(std::move(carry))
     , itsSetup(std::move(setup))
     // A pseudopotential run works on the VALENCE ions (Z-Zion charge) so the electron count is the valence count -- the
     // structure the basis and the EC both read.
     , itsStructure(std::move(point.structure))
     , itsMeshMaker(std::move(point.meshMaker))
     , itsMeshSymmetry(std::move(point.meshSymmetry))
-    , itsCarry(std::move(carry))
     , itsObserver(std::move(onIteration))
 {
     itsEC    = MakeMoleculeEC(*itsSetup);
@@ -196,6 +196,9 @@ void MoleculeCalculation::BuildGraph()
         rpt::Set("angular",    opts.molecule.angular == Angular::Spherical ? "spherical" : "cartesian");
         rpt::Set("nFunctions", (long)itsBasis->GetNumFunctions());
         qchem::BasisSet::ReportConditioning(*itsBasis);
+    }   // THE BASIS SECTION CLOSES HERE (D-REPORT-TREE-REVIEW B2): the seed the iterator builds next is the RUN's, not the basis's -- it
+        // filed under basis ▸ seedDensity / seedHamiltonian, while the solid files it at the run's level, as here now.
+    {
         // R2.22: the iterator no longer deletes what it is handed, so this facade adopts the pair.  Order is
         // deliberate -- the PREVIOUS iterator dies first, then the previous Hamiltonian/accelerator it pointed
         // at are freed by these resets, which is exactly when `delete itsScf` used to free them.
@@ -260,7 +263,11 @@ bool MoleculeCalculation::RunStage(const SCFParams& asked)
         DegenerateFillContext{.directMin = itsSetup->accelerator==SCFAccelerators::Type::GDM,
                               .fallback  = DescribeDeclinedFallback(ResolveMixing(asked, /*gSpace*/false, /*fockExtrapolates*/false, AutoMixingRecipe()))});
     {   // the "what recipe am I running" header; eps is consumed by the XC mesh wherever there is one (pin 31)
-        rpt::Section scf("scf"); ReportSCFRecipe(params, NameOf(itsSetup->accelerator));
+        rpt::Section scf("scf");
+        // ONE HEADER, EVERY FACADE (D-REPORT-TREE-REVIEW B5): model, pol, nElectrons, as the atom and the solid file them.
+        ReportSCFRecipe(params, NameOf(itsSetup->accelerator),
+                        rpt::json{{"model", qchem::Hamiltonian::Name(*itsSetup->opts.model)}, {"pol", itsSetup->Polarized() ? "P" : "U"},
+                                  {"nElectrons", itsSetup->Ne}});
         // THE RECIPE POLICY'S REPORT (qchem.SCFRecipe): a molecule's Auto / Insulator is its own column -- the stated accelerator (DIIS by
         // default) beside linear D-mixing (no G space), as before B5.
         const SCFStageKind kind = !itsRestartedFrom ? SCFStageKind::Cold : itsRestartedFrom->exact ? SCFStageKind::Restored : SCFStageKind::Carried;
@@ -812,7 +819,10 @@ void MoleculeCalculation::PilotMesh(const SCFParams& params)
     const std::string tag="[mesh pilot] ";
     const std::streamsize prec0=std::cout.precision();
     report::FormatGuard keep(std::cout);
-    rpt::Section pilot("xcMeshPilot");
+    // ONE NAME FOR ONE ROLE (D-REPORT-TREE-REVIEW B4, lane B 2026-12-03): the grid pilot is `gridPilot` in every facade (it was atomPilot /
+    // xcMeshPilot / rasterPilot), with `sizes` saying which grid it sizes, so a reader finds it under one key.
+    rpt::Section pilot("gridPilot");
+    rpt::Set("sizes", "xcMesh");
     rpt::Set("measure", onE ? "E" : "H"); rpt::Set("target", target); rpt::Set("stated", stated); rpt::Set("entry", MeshName(entry));
     const bool climbHartree=HartreeConvergesWithMesh(itsSetup->opts.coulomb);
     if (!climbHartree)
@@ -933,7 +943,8 @@ void MoleculeCalculation::PilotMesh(const SCFParams& params)
         sized->meshResolved=true;
         itsSetup=sized;
     }
-    rpt::Set("rounds", itsPilotCost.rounds); rpt::Set("referencesBuilt", itsPilotCost.referencesBuilt);
+    // the round COUNT is `auditRounds` (the solid's spelling): `rounds` is the array of round rows above, which this Set used to OVERWRITE
+    rpt::Set("auditRounds", itsPilotCost.rounds); rpt::Set("referencesBuilt", itsPilotCost.referencesBuilt);
     rpt::Set("reconvergeIterations", (long)itsPilotCost.reconvergeIterations); rpt::Set("settled", itsPilotCost.settled);
     rpt::Set("statedOver", itsPilotCost.statedOver); rpt::Set("mesh", MeshName(itsSetup->xcMesh));
     const std::string cost=std::to_string(itsPilotCost.rounds)+" round(s), "+std::to_string(itsPilotCost.referencesBuilt)+" reference Hamiltonian(s), "

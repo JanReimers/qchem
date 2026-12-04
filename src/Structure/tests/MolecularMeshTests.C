@@ -194,11 +194,10 @@ namespace
 // Gaussian per cell).  The image sum is epsilon-converged by magnitude (exp(-alpha d^2) < tiny).
 class LatticeGauss : public ScalarFunction<double>
 {
-    const UnitCell& itsCell;
     double          itsAlpha;
     std::vector<rvec3_t> itsSites;   // all images within the significant range of every cell point
 public:
-    LatticeGauss(const UnitCell& cell, double alpha) : itsCell(cell), itsAlpha(alpha)
+    LatticeGauss(const UnitCell& cell, double alpha) : itsAlpha(alpha)
     {
         // Significant range from any point in the home cell: exp(-alpha d^2) >= 1e-16.  The home cell
         // (fractional [0,1)^3) reaches out to its farthest corner, so cover that plus the Gaussian reach.

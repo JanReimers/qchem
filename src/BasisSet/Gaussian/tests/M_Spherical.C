@@ -273,7 +273,7 @@ static void check_view_matches_native(size_t LMax)
         std::sort(s.begin(),s.end());
         return s;
     };
-    auto pencilEigs=[n](const rmat_t& A, const rmat_t& S)
+    auto pencilEigs=[](const rmat_t& A, const rmat_t& S)
     {
         rmat_t M=blazem::inv(S)*A;                    // similar to S^{-1/2} A S^{-1/2}: real spectrum
         cvec_t w; blazem::eigen(M,w);

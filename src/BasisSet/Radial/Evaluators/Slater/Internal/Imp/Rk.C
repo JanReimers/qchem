@@ -90,7 +90,6 @@ double RkEngine::ExchangeRk(size_t la,size_t lb, const rvec11_t& Ak) const
     assert(lb<=itsLMax);
     size_t kmin=abs((int)la-(int)lb);
     size_t kmax=la+lb;
-    size_t N=(kmax-kmin)/2+1;
     double ret(0.0);
     for (size_t k=kmin;k<=kmax;k+=2)
     {

@@ -330,7 +330,7 @@ rTerm MakeCoulombTerm(MolecularTermContext& share, const CoulombRoute& coulomb, 
             if (!built) qchem::report::Set("sharedWith", "Vxc_DFT");
             return d;
         }
-        quad=BuildMeshQuadrature(share.MeshMaker(), share.Symmetry(), hmp);
+        quad=BuildMeshQuadrature(share.MeshMaker(), share.Symmetry(), hmp).WithRole("Hartree mesh");   // the Hartree route's OWN mesh, named so
         fitQuad=quad;
         if (quad.HasFold() && !multipole)
         {

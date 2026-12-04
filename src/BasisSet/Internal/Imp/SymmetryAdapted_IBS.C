@@ -17,21 +17,6 @@ static rsmat_t SymCopy(const rmat_t& P)
     return S;
 }
 
-// Build the AO Coulomb (exch=false) or exchange (true) from a cd-irrep density block: back-
-// transform Ocd Dcd Ocd^T to AO, then the raw whole-molecule AccumulateDirect/Exchange (reuses
-// the cached AO ERIs -- no 4-index transform).
-static rsmat_t BuildAOFock(bool exch, const Orbital_HF_IBS<double>* raw,
-                           const rmat_t& Ocd, const rsmat_t& Dcd)
-{
-    rsmat_t Dao = SymCopy(Ocd * Dcd * blazem::trans(Ocd));
-    rsmat_t M   = blazem::zero<double>(Ocd.rows());
-    if (blazem::max(blazem::abs(Dao)) > 0.0)              // pre-screen (raw asserts non-zero)
-    {
-        if (exch) raw->AccumulateExchange(M, Dao, raw);
-        else      raw->AccumulateDirect  (M, Dao, raw);
-    }
-    return M;
-}
 // Fab += O^T Mao O (symmetrized): slice an AO matrix down to this irrep's block.
 static void AddSlice(rsmat_t& Fab, const rmat_t& O, const rsmat_t& Mao)
 {

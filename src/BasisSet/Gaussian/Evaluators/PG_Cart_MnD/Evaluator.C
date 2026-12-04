@@ -2117,9 +2117,7 @@ public:
         if (epsEff<0.0) epsEff=kDensityEps();
         const BoxGeom bg=MakeBoxGeom(i0,j0,Roff,A,N,epsEff);
         if (!bg.live) return;                                // screen (1): the whole box is below eps
-        const double pMin=bg.pMin;
         const rvec3_t P=bg.P;
-        const double reach=bg.reach;
         const int hwx=bg.hw[0], hwy=bg.hw[1], hwz=bg.hw[2];
         const long cx=bg.c0[0], cy=bg.c0[1], cz=bg.c0[2];
         // Screen (3) is the REACH SPHERE the box is already the BOUNDING BOX OF -- capped by the historical
@@ -3093,7 +3091,7 @@ public:
                                const std::vector<size_t>* pairLevels=nullptr,          // explicit assignment (static fields)
                                const StreamFold* fold=nullptr) const                  // the client's stream fold (null = free)
     {
-        const size_t K=N_L.size();
+        [[maybe_unused]] const size_t K=N_L.size();   // read only by the assert (NDEBUG)
         assert(K>0 && ecut_L.size()==K && V_L.size()==K);
         assert(!pairLevels || pairLevels->size()==size()*size());
         assert(screener.Floor()>=kDensityEps() && "the box task list is a superset only at or above its floor");

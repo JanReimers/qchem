@@ -21,8 +21,8 @@ class AngularTests : public ::testing::Test
         for (auto ma:m1)
         for (auto mc:m2)
         {
-            assert(abs(ma)<=la);
-            assert(abs(mc)<=lc);
+            assert(size_t(abs(ma))<=la);
+            assert(size_t(abs(mc))<=lc);
             Ak+=AngularIntegrals::Direct (la,lc,ma,mc);
         }
         return Ak;
@@ -33,8 +33,8 @@ class AngularTests : public ::testing::Test
         for (auto ma:m1)
         for (auto mc:m2)
         {
-            assert(abs(ma)<=la);
-            assert(abs(mc)<=lc);
+            assert(size_t(abs(ma))<=la);
+            assert(size_t(abs(mc))<=lc);
             Ak+=AngularIntegrals::Exchange(la,lc,ma,mc);
         }
         return Ak;

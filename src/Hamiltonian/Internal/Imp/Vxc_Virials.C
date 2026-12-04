@@ -20,7 +20,7 @@ namespace qchem::Hamiltonian
 namespace
 {
 const ChargeDensity::DensitySampler* PeriodicOf(const ChargeDensity::tDensitySampler<dcmplx>* s) {return dynamic_cast<const ChargeDensity::DensitySampler*>(s);}
-const ChargeDensity::DensitySampler* PeriodicOf(const ChargeDensity::tDensitySampler<double>*) {return nullptr;}
+[[maybe_unused]] const ChargeDensity::DensitySampler* PeriodicOf(const ChargeDensity::tDensitySampler<double>*) {return nullptr;}   // the double instantiation's branch is discarded
 } // namespace
 
 template <class T> std::string tVxc_DFT<T>::MissingVirial(const tbs_t<T>* bs, const Structure*) const

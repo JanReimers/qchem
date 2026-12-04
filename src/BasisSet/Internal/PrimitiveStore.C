@@ -54,8 +54,8 @@ public:
         }
         Use(const Use&)=delete; Use& operator=(const Use&)=delete;
     private:
-        const PrimitiveStore& itsStore;
-        bool itsOwned=false;
+        [[maybe_unused]] const PrimitiveStore& itsStore;   // read only by the owner-thread check (NDEBUG drops it)
+        [[maybe_unused]] bool itsOwned=false;
     };
 
     const Cache2& Omega() const {return itsΩ;}      //!< Ω of a primitive pair, keyed (serial a, serial b)

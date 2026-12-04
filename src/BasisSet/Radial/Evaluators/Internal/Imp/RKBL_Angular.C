@@ -36,8 +36,6 @@ rvec11_t RKB_Angular::DirectAk(const Evaluator& other) const
 rvec11_t RKB_Angular::ExchangeAk(const Evaluator& other) const
 {
     const RKB_Angular& o = dynamic_cast<const RKB_Angular&>(other);
-    double ja = Symmetry::Atom::SphericalSpinor::j(κ);
-    double jb = Symmetry::Atom::SphericalSpinor::j(o.κ);
     size_t nab = mjs.size() * o.mjs.size();
     rvec11_t Ak(0.0);
     if (nab==0)

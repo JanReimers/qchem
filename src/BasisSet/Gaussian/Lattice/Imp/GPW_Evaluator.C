@@ -109,11 +109,11 @@ GPW_Evaluator::GPW_Evaluator(std::shared_ptr<const BasisSet::Real_BS> mol, const
                              std::shared_ptr<const Gaussian::StreamFold> streamFold)
     : itsGroup(group ? std::move(group) : std::make_shared<const Symmetry::StarGroup>())
     , itsMol(std::move(mol))
-    , itsTol(tol)
     , itsHomeOnly(homeCellOnly)
     , itsk(kFrac)
     , itsTRIM(kIsReal)
     , itsCell(cell)
+    , itsTol(tol)
     , itsMeshMaker(std::move(meshMaker))
     , itsLadder(std::move(ladder))
 {

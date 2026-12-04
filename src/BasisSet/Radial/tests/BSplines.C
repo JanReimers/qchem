@@ -483,3 +483,23 @@ TEST_F(BSplineTests,RkSymmetry_l0)
 
 
 
+
+// D-WARNINGS (-Wsign-compare caught it, 2026-12-03): the evaluator drops the last 4-l splines (the s..f boundary fix), in a loop that
+// compared an UNSIGNED counter with the int 3-l.  For l > 3 the bound -1 wrapped to SIZE_MAX, so the loop popped an EMPTY vector
+// forever (undefined behaviour: a crash or a hang, never a silent number).  Gate: an l = 4 evaluator (the angular 3j table's LMax) keeps every spline
+// their knots make (an independent count: knots - K - 1, with K+1-l zero knots at each end), and l = 0..3 still drop 4-l.
+TEST_F(BSplineTests, AnLAbove3EvaluatorKeepsEverySplineItsKnotsMake)
+{
+    using namespace qchem::BasisSet::Radial::Evaluators::BSpline;
+    const size_t N=10;
+    for (int l=0;l<=4;l++)
+    {
+        const size_t zeros = K+1>size_t(l) ? K+1-l : 1;                     // EvaluatorCommon::MakeLogKnots' end multiplicity
+        const size_t made  = 2*zeros+(N-1)-K-1;                             // B-splines of order K over those knots
+        const size_t drop  = l<=3 ? size_t(4-l) : 0;                        // the boundary drop, s..f only
+        std::unique_ptr<BSpline::Evaluator<6>> eval(new BSpline::Evaluator<6>(N,.01,20.0,Symmetry::YFactory(l)));
+        EXPECT_EQ(eval->size(), made-drop) << "l=" << l;
+        const rvec_t ns=eval->Norm();
+        for (size_t i=0;i<ns.size();i++) EXPECT_TRUE(std::isfinite(ns[i]) && ns[i]>0.0) << "l=" << l << " i=" << i;
+    }
+}

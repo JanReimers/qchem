@@ -61,7 +61,9 @@ static std::string AtomTypeName(AtomType t)
 static qchem::report::json AtomRecipeKeys(const RunOptions& o, int ne)
 {
     qchem::report::json own;
-    own["model"]      = o.atom.pseudopotential ? std::string("PP") : ModelName(*o.model);
+    // ONE HEADER, EVERY FACADE (D-REPORT-TREE-REVIEW B5): model (the functional's name, a pseudo-atom's too: "PP" was the atom's alone),
+    // pol, nElectrons -- the molecule and the solid file the same three; a pseudo-atom adds its valence beside them.
+    own["model"]      = ModelName(*o.model);
     own["pol"]        = (o.spin == SpinGroup::Polarized) ? "P" : "U";
     own["nElectrons"] = ne;
     if (o.atom.pseudopotential) own["valence"] = o.atom.valence;
@@ -708,7 +710,10 @@ size_t AtomCalculation::PilotGrids(const SCFParams& params)
     const bool  dunlap=itsGrids.coulomb.fit==H::CoulombFit::Auxiliary;
     const std::string tag="[atom pilot] ";
     report::FormatGuard keep(std::cout);
-    rpt::Section pilot("atomPilot");
+    // ONE NAME FOR ONE ROLE (D-REPORT-TREE-REVIEW B4, lane B 2026-12-03): the grid pilot is `gridPilot` in every facade (it was atomPilot /
+    // xcMeshPilot / rasterPilot), with `sizes` saying which grid it sizes, so a reader finds it under one key.
+    rpt::Section pilot("gridPilot");
+    rpt::Set("sizes", "atomRadial");
     rpt::Set("measure", "E"); rpt::Set("target", target);
     if (dunlap && !ladder)
         policy::Report("AtomCoulombFitNotSized", "the Dunlap fit stays at the basis's own (rung 0)", policy::Verdict::Warn,
