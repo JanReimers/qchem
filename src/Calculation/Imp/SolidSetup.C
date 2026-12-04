@@ -72,19 +72,19 @@ void RequireStatedMagneticOrdering(const RunOptions& o, const Structure& st)
     if (!o.spins.empty())
     {
         if (o.spins.size()!=nAtoms)
-            policy::RefuseAs("SiteSpins", "RunOptions: siteSpins has "+std::to_string(o.spins.size())
-                                        +" entries for "+std::to_string(nAtoms)+" sites ("+sites+")");
+            policy::RefuseAs("SiteSpins", "spins (siteSpins) has "+std::to_string(o.spins.size())
+                                        +" entries for "+std::to_string(nAtoms)+" sites ("+sites+") -- To fix this, please state one of +1 / -1 / 0 per site");
         for (int s : o.spins)
-            if (s<-1 || s>1) policy::RefuseAs("SiteSpins", "RunOptions: siteSpins entries are -1, 0 or +1, got "+std::to_string(s));
+            if (s<-1 || s>1) policy::RefuseAs("SiteSpins", "spins (siteSpins) entries are -1, 0 or +1, got "+std::to_string(s)+" -- To fix this, please state one of those per site");
         return;
     }
     // R2.5 (doc/SCFRobustnessPlan.md P2, 2026-10-30): an IMPOSED polarized run states it too, +U or not -- the imposition IS
     // the decoration (the Shubnikov group), and deriving it from the seed let SAD impose a ferrimagnet on MnO AFM-II.
     const bool polarized = ResolveSpinGroup(o.spin, o.multiplicity)==SpinGroup::Polarized;
     if (polarized && (!o.solid.hubbard.empty() || o.imposeSymmetry) && !o.solid.greyImposition)
-        policy::RefuseAs("StatedMagneticOrdering", "RunOptions: a polarized run with a Hubbard manifold or an imposed symmetry must STATE its"
-                                    " magnetic ordering -- siteSpins, one of +1/-1/0 per site ("+sites+"); all zeros for a"
-                                    " non-magnetic cell.  It is no longer derived from the seed (doc/OpenWork.md §3, R2.5)");
+        policy::RefuseAs("StatedMagneticOrdering", "a polarized run with a Hubbard manifold (solid.hubbard) or imposeSymmetry and no stated magnetic ordering -- it is no longer derived"
+                                    " from the seed (doc/OpenWork.md §3, R2.5) -- To fix this, please state spins, one of +1/-1/0 per site ("+sites+");"
+                                    " all zeros for a non-magnetic cell");
 }
 
 //  THE CHARGE ORDER IS STATED OR DERIVED (OpenWork §3 "Spinel charge order is CHOSEN by atom index", 2026-10-30).
@@ -94,14 +94,14 @@ void RequireConsistentSiteCharges(const RunOptions& o, const Structure& st)
     std::string sites;
     st.ForEachSite([&](int Z, const rvec3_t&, bool){ sites+=(sites.empty()?"":" ")+thePeriodicTable().GetSymbol(Z); });
     if (o.solid.siteCharges.size()!=st.GetNumAtoms())
-        policy::RefuseAs("SiteCharges", "RunOptions: siteCharges has "+std::to_string(o.solid.siteCharges.size())
-                                    +" entries for "+std::to_string(st.GetNumAtoms())+" sites ("+sites+")");
+        policy::RefuseAs("SiteCharges", "solid.siteCharges has "+std::to_string(o.solid.siteCharges.size())
+                                    +" entries for "+std::to_string(st.GetNumAtoms())+" sites ("+sites+") -- To fix this, please state one formal charge per site");
     int sum=0; for (int q : o.solid.siteCharges) sum+=q;
-    if (sum!=0) policy::RefuseAs("SiteCharges", "RunOptions: siteCharges sum to "+std::to_string(sum)+", not 0 -- formal charges conserve the"
-                                            " cell's charge ("+sites+")");
+    if (sum!=0) policy::RefuseAs("SiteCharges", "solid.siteCharges sum to "+std::to_string(sum)+", not 0: formal charges conserve the"
+                                            " cell's charge ("+sites+") -- To fix this, please state charges that sum to 0");
     if (o.seed!=ChargeDensity::SeedStrategy::IonicSAD && o.seed!=ChargeDensity::SeedStrategy::Default)   // Default: the Auto rule takes IonicSAD
-        policy::RefuseAs("SiteCharges", "RunOptions: siteCharges is stated but the seed is not IonicSAD -- only the ionic seed reads a"
-                                    " charge order, so nothing would consume it");
+        policy::RefuseAs("SiteCharges", "solid.siteCharges is stated but the seed is not IonicSAD: only the ionic seed reads a"
+                                    " charge order, so nothing would consume it -- To fix this, please state seed IonicSAD, or drop solid.siteCharges");
 }
 
 //  THE SPIN BOOKKEEPING (decision 2).  0 = minimal spin (ζ = 0 for an even count, a doublet for an odd one); > 1 = 2S+1 as stated;
@@ -122,8 +122,8 @@ static void RefuseUnrealizedRoutes(const RunOptions& o)
                        "(PBE, PBEsol, BLYP) -- state one");
     // (xc.fit Auxiliary on a periodic cell was refused here until V-XC-ONE-TERM step 6 realized the periodic A1 fit, 2026-11-15.)
     if (o.solid.orbitalBasis==RunOptions::Solid::OrbitalBasis::PlaneWave && !(o.solid.planeWaveEcut>0.0))
-        policy::Refuse("PlaneWaveEcut", "basis.family planeWave (RunOptions::orbitalBasis) with no cutoff",
-                       "a plane-wave basis is its cutoff -- state basis.ecut (planeWaveEcut) > 0 Ha");
+        policy::Refuse("PlaneWaveEcut", "basis.family planeWave with no basis.ecut",
+                       "a plane-wave basis is its cutoff -- To fix this, please state basis.ecut > 0 Ha");
 }
 
 // THE PERIODIC GGA ROUTE (declared in the interface): the density gradient sampled through the δ basis's gradient 3-centre overlap over its
@@ -402,10 +402,10 @@ Lattice_3D SnappedToSymmetry(const Lattice_3D& lat0, RunOptions& opts, bool basi
 Lattice_3D SizedForStrain(const Lattice_3D& lat, const RunOptions& opts)
 {
     const double s=opts.solid.cellStrainAllowance;
-    if (!(s>=0.0)) policy::RefuseAs("CellStrainAllowance", "RunOptions: cellStrainAllowance must be >= 0 (a linear fraction, 0.03 = 3%)");
+    if (!(s>=0.0)) policy::RefuseAs("CellStrainAllowance", "solid.cellStrainAllowance must be >= 0 (a linear fraction, 0.03 = 3%) -- To fix this, please state 0 or more");
     if (s==0.0) return lat;
-    if (s>0.25) policy::RefuseAs("CellStrainAllowance", "RunOptions: cellStrainAllowance "+std::to_string(s)+" > 0.25: the sets sized for a cell that "
-                                            "much larger cost (1+s)^3 in every grid -- relax in stages, re-resolving the setup at the new cell");
+    if (s>0.25) policy::RefuseAs("CellStrainAllowance", "solid.cellStrainAllowance "+std::to_string(s)+" > 0.25: the sets sized for a cell that "
+                                            "much larger cost (1+s)^3 in every grid -- To fix this, please relax in stages, re-resolving the setup at the new cell");
     UnitCell cell=lat.GetUnitCell();
     cell.SetSizingCell((1.0+s)*cell.GetCellMatrix());
     std::ostringstream why;
@@ -437,7 +437,7 @@ RunOptions SolidOptions(const RunOptions& asked)
     if (asked.xalpha!=def.xalpha)        refuse("xalpha", "a periodic run is LDA or PADE; Xalpha is the molecular facade's");
     if (asked.exactExchange)             refuse("xc.exactExchange", "a hybrid's exact exchange is a molecule's (no periodic exact exchange)");
     if (!(asked.coulomb==def.coulomb))   refuse("coulomb", "a periodic run's Hartree route is its density ball, not a stated route");
-    if (!(asked.symmetryTol>0.0)) policy::RefuseAs("SymmetryTol", "RunOptions: symmetryTol must be > 0 (bohr)");
+    if (!(asked.symmetryTol>0.0)) policy::RefuseAs("SymmetryTol", "symmetryTol must be > 0 (bohr) -- To fix this, please state a positive tolerance");
     if (asked.solid.grid.eps!=def.solid.grid.eps)
         refuse("solid.grid.eps", "the grid's eps is the run's ONE accuracy target -- state `accuracy`");
     std::vector<policy::KindDefault> filled;
@@ -523,9 +523,9 @@ std::shared_ptr<const SolidSetup> SolidSetup::Resolve(const Lattice_3D& lat0, co
     if (recipe.autoTrim)
     {
         if (!recipe.trim.empty())
-            policy::RefuseAs("BasisTrim", "GaussianBasisRecipe: autoTrim and a stated trim are exclusive -- state one");
+            policy::RefuseAs("BasisTrim", "basis.autoTrim beside a stated basis.trim: they are exclusive -- To fix this, please state one");
         if (opts.orthoTol<=0.0)
-            policy::RefuseAs("BasisTrim", "GaussianBasisRecipe: autoTrim needs an orthoTol > 0 to trim at -- at 0 it would drop nothing");
+            policy::RefuseAs("BasisTrim", "basis.autoTrim with orthoTol 0: at 0 it would drop nothing -- To fix this, please state orthoTol > 0 to trim at");
         // THE VET-STAGE TRIM, ONCE, at the reference geometry (pin 22); frozen below so a geometry step rebuilds the SAME shells.
         auto make=[&](const BasisSet::Gaussian::ShellTrim& t){ GaussianBasisRecipe r=rec; r.trim=t; return r.Make(*cell, pp); };
         BasisSet::Lattice::VetTrimResult r;
@@ -691,10 +691,10 @@ std::shared_ptr<SolidSetup> SolidSetup::Decide(const Lattice_3D& lat, std::share
         const int derived=sumQ-opts.charge;
         if (opts.Nelec==0) s->opts.Nelec=derived;
         else if (opts.Nelec!=derived)
-            policy::RefuseAs("ElectronCount", "RunOptions: Nelec "+std::to_string(opts.Nelec)+" disagrees with the species: the cell's valence "
+            policy::RefuseAs("ElectronCount", "Nelec "+std::to_string(opts.Nelec)+" disagrees with the species: the cell's valence "
                                         "sums to "+std::to_string(sumQ)+(opts.charge!=0 ? " and the stated charge is "+std::to_string(opts.charge) : "")
                                         +", so a neutral"+(opts.charge!=0 ? "-at-that-charge" : "")+" cell holds "+std::to_string(derived)
-                                        +".  A charged cell is legal only when STATED (RunOptions::charge); leave Nelec 0 to derive it");
+                                        +" -- To fix this, please leave Nelec 0 to derive it; a charged cell is legal only when its charge is STATED");
     }
     // THE MAGNETIC ORDERING HAS ONE SOURCE (controller ruling 2026-11-12, OpenWork §3 "One magnetic ordering has TWO sources of truth"):
     // a STATED siteSpins is the run's ordering, and the seed reads it as the imposition does; the structure's per-atom spins are only the
@@ -769,11 +769,11 @@ std::shared_ptr<SolidSetup> SolidSetup::Decide(const Lattice_3D& lat, std::share
     {
         const auto& a=opts.solid.grid;
         const auto& t=opts.solid.tolerances;
-        if (!(a.eps>=0.0)) policy::RefuseAs("AccuracyTarget", "RunOptions: accuracy eps must be >= 0 (0 = no target: the stated rasters)");
+        if (!(a.eps>=0.0)) policy::RefuseAs("AccuracyTarget", "accuracy must be >= 0 (0 = no target: the stated rasters) -- To fix this, please state 0 or a positive target");
         const bool stated = t.rasterX!=0.0 || t.vlocRasterX!=0.0 || t.xcRasterX!=0.0;
         if (stated && a.eps>0.0)
-            policy::RefuseAs("AccuracyTarget", "RunOptions: tolerances state a raster demand (rasterX / vlocRasterX / xcRasterX) beside an accuracy "
-                                        "target -- the target derives them; state accuracy 0 to give the rasters yourself");
+            policy::RefuseAs("AccuracyTarget", "solid.tolerances states a raster demand (rasterX / vlocRasterX / xcRasterX) beside an accuracy "
+                                        "target, which derives them -- To fix this, please state accuracy 0 to give the rasters yourself, or drop them");
         if (!s->planeWave && a.eps>0.0)
         {
             if (a.eta) {s->opts.solid.tolerances=a.Stated(t); s->rasterSource=SolidSetup::RasterSource::Calibration;}
@@ -781,15 +781,15 @@ std::shared_ptr<SolidSetup> SolidSetup::Decide(const Lattice_3D& lat, std::share
             // V_loc long's routing tolerance from the same target (a STATED vlocEps is honoured, like a stated densityEcut)
             if (s->opts.solid.tolerances.vlocEps==0.0)
             {
-                if (!(a.vlocRoutingEta>0.0)) policy::RefuseAs("AccuracyTarget", "RunOptions: accuracy vlocRoutingEta (delivered / bound) must be > 0");
+                if (!(a.vlocRoutingEta>0.0)) policy::RefuseAs("AccuracyTarget", "solid.accuracyCalibration.vlocRouting (delivered / bound) must be > 0 -- To fix this, please state a positive calibration");
                 s->opts.solid.tolerances.vlocEps=a.VlocEps();
                 s->opts.solid.tolerances.vlocEpsRigorous=a.RigorousVlocEps();   // the two pieces, report-only
                 s->opts.solid.tolerances.vlocRoutingEta=a.vlocRoutingEta;
             }
         }
-        if (!(a.rungGateC>=0.0)) policy::RefuseAs("AccuracyTarget", "RunOptions: accuracy rungGateC must be >= 0 (0 = no completion rung)");
+        if (!(a.rungGateC>=0.0)) policy::RefuseAs("AccuracyTarget", "solid.accuracyCalibration.rungGateC must be >= 0 (0 = no completion rung) -- To fix this, please state 0 or more");
         s->opts.solid.tolerances.rungGateC=a.rungGateC;   // with or without a target: the ladder's gate is not derived from eps
-        if (!(a.relCutoffSafety>0.0)) policy::RefuseAs("AccuracyTarget", "RunOptions: accuracy relCutoffSafety (the pair->level rule's stiffness) must be > 0");
+        if (!(a.relCutoffSafety>0.0)) policy::RefuseAs("AccuracyTarget", "solid.accuracyCalibration.relCutoffSafety (the pair->level rule's stiffness) must be > 0 -- To fix this, please state a positive value");
         s->opts.solid.tolerances.relCutoffSafety=a.relCutoffSafety;   // nor is the pair rule's stiffness
     }
     if (s->planeWave)
@@ -869,8 +869,8 @@ std::shared_ptr<SolidSetup> SolidSetup::Decide(const Lattice_3D& lat, std::share
     std::tie(s->nUp, s->nDown)=SpinChannelCounts(opts, nel);
     // A partial eigensolve must leave EMPTY bands above the fuller channel (smearing and the gap need them).
     if (opts.solid.numBands>0 && opts.solid.numBands<=size_t(s->nUp))
-        policy::RefuseAs("NumBands", "RunOptions: numBands "+std::to_string(opts.solid.numBands)+" must exceed the larger spin channel's "
-                                    +std::to_string(s->nUp)+" electrons");
+        policy::RefuseAs("NumBands", "solid.numBands "+std::to_string(opts.solid.numBands)+" must exceed the larger spin channel's "
+                                    +std::to_string(s->nUp)+" electrons -- To fix this, please state more bands, or 0 for every band");
     return s;
 }
 
