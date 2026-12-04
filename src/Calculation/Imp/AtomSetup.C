@@ -208,20 +208,10 @@ std::shared_ptr<const AtomSetup> AtomSetup::Resolve(const Structure& atom, const
         s->seedKey=ChargeDensity::SeedKey(s->pp->Functional(), {{s->Z, s->pp->Valence(el)}});
     }
 
-    // THE ACCELERATOR: the options' type (its one home, V-FACADE-PARITY P2; Auto = DIIS, Null refused), unless the atom block's json escape
-    // hatch NAMES one (its "type"), read through AcceleratorTypeByName: an unknown name is REFUSED -- until 2026-11-17 the atom ran DIIS on it
-    // silently.  `directmin` is kept as an alias there: GDM stepping from the first iteration.  The two stated and different are refused.
-    if (o.atom.accelerator.is_object() && o.atom.accelerator.contains("type"))
-    {
-        const std::string stated=o.atom.accelerator.value("type", std::string());
-        s->directMin = stated=="directmin" || stated=="DirectMin";
-        const auto t = s->directMin ? SCFAccelerators::Type::GDM : AcceleratorTypeByName(stated, "qchem::AtomCalculation");
-        if (o.accelerator!=SCFAccelerators::Type::Auto && o.accelerator!=t)
-            policy::Refuse("AcceleratorType", "accelerator "+std::string(NameOf(o.accelerator))+" and atom.accelerator type \""+stated+"\"",
-                           "the two name different accelerators -- state one");
-        s->accelerator=t;
-    }
-    else s->accelerator=MolecularAcceleratorType(o.accelerator, "qchem::AtomCalculation");
+    // THE ACCELERATOR: the options' type, its ONE home for every kind (V-FACADE-PARITY P2; Auto = DIIS, Null refused).  The atom block's json
+    // escape hatch no longer names one (OOD row "The common Setup", seam (3), 2026-12-03): its "type" key is RETIRED, refused by name in
+    // ApplyAcceleratorKnobs, and its `directmin` alias with it (= accelerator GDM with EngageBelowFD 1e10: GDM stepping from the first iteration).
+    s->accelerator=MolecularAcceleratorType(o.accelerator, "qchem::AtomCalculation");
     // A GGA (stated model, or an atom.xc override): built, but the radial atom route does not sample the gradient yet (GGA stage 1).
     RefuseUnroutedGradient(*o.model, "an atom");
     if (o.atom.xc) RefuseUnroutedGradient(*o.atom.xc, "an atom (atom.xc)");

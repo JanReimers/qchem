@@ -315,11 +315,11 @@ TEST(Deck, TheStructureDecidesTheKindAndEachKindReadsItsOwnKeys)
 
     // the atom's block, every field round-tripped (the escape hatch verbatim)
     const json aj={{"structure","B"},{"model","LDA"},{"atom",{{"type","Gaussian"},{"basisPool","High"},{"N",12},{"emin",0.05},{"emax",5e3},
-                   {"exponentsByL",{{{"l",1},{"exponents",{0.3,1.2}}}}},{"configuration","[He]2s2 2p1"},{"accelerator",{{"type","GDM"}}},
+                   {"exponentsByL",{{{"l",1},{"exponents",{0.3,1.2}}}}},{"configuration","[He]2s2 2p1"},{"accelerator",{{"NProj",6}}},
                    {"xc",{{"kind","SlaterXalpha"},{"alpha",0.7},{"libxcId",1}}}}}};
     const deck::RunSpec a=read(aj);
     EXPECT_EQ(a.opts.atom.type,AtomType::Gaussian); EXPECT_EQ(a.opts.atom.N,12); EXPECT_EQ(a.opts.atom.exponentsByL.size(),1u);
-    ASSERT_TRUE(a.opts.atom.xc); EXPECT_EQ(a.opts.atom.xc->alpha,0.7); EXPECT_EQ(a.opts.atom.accelerator.at("type"),"GDM");
+    ASSERT_TRUE(a.opts.atom.xc); EXPECT_EQ(a.opts.atom.xc->alpha,0.7); EXPECT_EQ(a.opts.atom.accelerator.at("NProj"),6);
     const json arec=deck::ToJson(a);
     for (const char* k : {"basis","solid","kmesh","multiplicity","pp","imposeSymmetry"}) EXPECT_FALSE(arec.contains(k)) << k << ": an atom refuses it";
     EXPECT_EQ(deck::ToJson(read(arec)), arec) << "the atom's record reloads to itself";

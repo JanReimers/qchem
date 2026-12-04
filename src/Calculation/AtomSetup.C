@@ -64,9 +64,6 @@ struct AtomSetup : Setup
     static std::shared_ptr<const AtomSetup> Resolve(int Z, int charge = 0, const RunOptions& opts = {}, const AcceleratorOptions& acc = {});
 
     int  Z = 0;               //!< the nuclear charge
-    //! The \c directmin accelerator name (an alias kept from the atom's json escape hatch): GDM stepping from the first iteration,
-    //! seeded by a diagonalization (\c accelerator is GDM).
-    bool directMin = false;
     //! The mesh maker over \c structure (a \c StructureMeshMaker<Atom>, V-MESH-FACTORY §3): the atom never moves, so its one geometry
     //! point is the reference and the setup can hold the maker.  Every mesh the atom run builds at a recipe comes from it.
     std::shared_ptr<const qcMesh::MeshMaker> meshMaker;

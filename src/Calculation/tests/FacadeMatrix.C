@@ -576,9 +576,11 @@ public:
     }
     std::string AcceleratorKnobsArrive() override
     {
-        // The atom states every knob -- but only through its stringly json escape hatch, in the json door's own key names.
+        // The atom states its type where every kind does, and every knob -- but only through its stringly json escape hatch, in the json
+        // door's own key names.
         RunOptions o=Options();
-        o.atom.accelerator={{"type","Ladder"}, {"NProj",6}, {"EngageBelowFD",0.05}, {"SVTol",1e-8},
+        o.accelerator=SCFAccelerators::Type::Ladder;
+        o.atom.accelerator={{"NProj",6}, {"EngageBelowFD",0.05}, {"SVTol",1e-8},
                        {"Trust",0.2}, {"ethresh",1e-7}, {"stall",4}, {"floor",1e-9}, {"switchat",1e-5}};
         { report::Run run(ID()+" build"); if (auto b=AtomCalculation::Prepare(AtomSetup::Resolve(Z, 0, o)); !b) return "Prepare refused: "+b.Error().reason; }
         return AcceleratorFiled(FiledRun(ID()+" build@"), ID()+" build@");
@@ -653,7 +655,7 @@ public:
     {
         std::string why;
         why+=RefusedBy("the Null accelerator", "AcceleratorType", [&]{ RunOptions o=Options(); o.accelerator=SCFAccelerators::Type::Null; return AtomSetup::Admit(Atom(Z), o); });
-        why+=RefusedBy("an unknown accelerator name", "AcceleratorType", [&]{ RunOptions o=Options(); o.atom.accelerator={{"type","Bogus"}}; return AtomSetup::Admit(Atom(Z), o); });
+        why+=RefusedBy("the escape hatch's retired type key", "AcceleratorType", [&]{ RunOptions o=Options(); o.atom.accelerator={{"type","Ladder"}}; return AtomSetup::Admit(Atom(Z), o); });
         why+=RefusedBy("a stated multiplicity", "ForeignOption", [&]{ RunOptions o=Options(); o.multiplicity=3; return AtomSetup::Admit(Atom(Z), o); });
         why+=RefusedBy("two atoms", "AtomStructure", [&]{ return AtomSetup::Admit(StructureData::GetMolecule("H2O"), Options()); });
         return why;

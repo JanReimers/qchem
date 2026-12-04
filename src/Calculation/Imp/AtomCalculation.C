@@ -131,11 +131,10 @@ AtomCalculation::~AtomCalculation()
     delete itsBasis;
 }
 
-// The accelerator TYPE the setup resolved -- the scf header names it (\c directmin under its own name, the alias the caller stated).
+// The accelerator TYPE the setup resolved, as the scf header names it.
 std::string AtomCalculation::AcceleratorTag() const
 {
     using AType = qchem::SCFAccelerators::Type;
-    if (itsSetup->directMin) return "directmin";
     return itsSetup->accelerator==AType::GDM ? "GDM" : itsSetup->accelerator==AType::Ladder ? "Ladder" : "DIIS";
 }
 
@@ -148,7 +147,6 @@ void AtomCalculation::BuildGraph()
     qchem::SCFAccelerators::AcceleratorParams params = itsSetup->accParams;
     if (itsStartOnGDM) { params.ladderStartOnGDM=true; itsStartOnGDM=false; }   // the restored stage only (PrepareRestart)
     using AType = qchem::SCFAccelerators::Type;
-    if (itsSetup->directMin) { params.diis->EngageBelowFD=1e10; params.gdm->EngageBelowFD=1e10; }   // GDM always steps; the direct-min loop seeds via diagonalize
     const AType atype = itsSetup->accelerator;
     // The facade sets the context, the accelerator files what it was built with (THE RUN REPORT): one `accelerators` row per
     // accelerator built in this run (a solid rebuilds one per stage), its Ladder rungs one level further in.
@@ -226,7 +224,7 @@ void AtomCalculation::BuildGraph()
             itsRestoredExact=false;
         }
     }
-    // (directmin => AType::GDM above, whose WantsLineSearch() drives the direct-min loop -- no SetDirectMin needed.)
+    // (A GDM accelerator's WantsLineSearch() drives the direct-min loop -- no SetDirectMin needed.)
 }
 
 
