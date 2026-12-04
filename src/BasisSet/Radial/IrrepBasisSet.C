@@ -380,6 +380,9 @@ public:
     // WARNING: this 1/(2 c_light) and the c_light in Imp/Orbital_DHF_IBS.C::MakeKinetic() multiply out
     // to ~1/2 -- the c's cancel.  Whether each factor sits in the *right* place is UNVERIFIED (see the
     // \warning in BasisSet/Internal/Orbital_DHF_IBS.C); kept as-is, guarded by A_DHF.
+    // HIDING ON PURPOSE (D-WARNINGS, -Woverloaded-virtual): this overload deliberately hides Integrals_Kinetic<E>::MakeKinetic(),
+    // the non-relativistic block that is "used internally only" -- a client of an RKB large-component block must get the cross
+    // term, never the plain <p^2>; so no `using` here.
     virtual rmat_t  MakeKinetic(const Orbital_RKBS_IBS<double>& rkbs) const
     {
         auto& ea=dynamic_cast<const E&>(*this);
