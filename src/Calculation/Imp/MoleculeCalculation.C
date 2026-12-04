@@ -854,7 +854,8 @@ void MoleculeCalculation::PilotMesh(const SCFParams& params)
             return probes.emplace(MeshName(m), sample(*h)).first->second;   // std::map: references stay valid across later inserts
         };
         // The roundoff of a rung's sums (qcMesh::MeshSumRoundoff): its point count bounded ABOVE by atoms x radial x (L+1)^2 (a Lebedev or
-        // Gauss-Legendre product rule of degree L has fewer than (L+1)^2 directions), the scale the largest element (or term energy) differenced.
+        // Gauss-Legendre product rule of degree L has fewer than (L+1)^2 directions), the scale the largest element (or term energy) the mesh
+        // MOVED: a mesh-free value (the kinetic, an analytic Een) is bit-equal on both rungs and is no mesh sum (Rb's Een, 7e3 Ha, would set it).
         const double nAtoms=itsStructure->GetNumAtoms();
         auto pointsAtMost=[&](const qcMesh::MeshParams& m){return nAtoms*m.nRadial*double(m.angularDegree+1)*double(m.angularDegree+1);};
         const qcMesh::BeckeRungDistance distance=[&](const qcMesh::MeshParams& a, const qcMesh::MeshParams& b)
@@ -866,14 +867,19 @@ void MoleculeCalculation::PilotMesh(const SCFParams& params)
             for (size_t t=0;t<pa.E.size();t++)
             {
                 if (!pa.climbed[t]) continue;   // a Hartree the mesh cannot size (HartreeConvergesWithMesh)
-                if (onE) { worst=std::max(worst, std::fabs(pa.E[t]-pb.E[t])); scale=std::max({scale, std::fabs(pa.E[t]), std::fabs(pb.E[t])}); continue; }
+                if (onE)
+                {
+                    worst=std::max(worst, std::fabs(pa.E[t]-pb.E[t]));
+                    if (pa.E[t]!=pb.E[t]) scale=std::max({scale, std::fabs(pa.E[t]), std::fabs(pb.E[t])});
+                    continue;
+                }
                 for (size_t k=0;k<pa.H[t].size();k++)
                 {
                     const auto& x=pa.H[t][k]; const auto& y=pb.H[t][k];
                     for (size_t r=0;r<x.rows();r++) for (size_t q=r;q<x.columns();q++)
                     {
                         worst=std::max(worst, std::fabs(x(r,q)-y(r,q)));
-                        scale=std::max({scale, std::fabs(x(r,q)), std::fabs(y(r,q))});
+                        if (x(r,q)!=y(r,q)) scale=std::max({scale, std::fabs(x(r,q)), std::fabs(y(r,q))});
                     }
                 }
             }
