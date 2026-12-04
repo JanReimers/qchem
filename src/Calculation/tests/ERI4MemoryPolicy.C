@@ -11,6 +11,7 @@
 import qchem.ERI4MemoryPolicy;
 import qchem.AuditFootprint;   // AvailableMemory
 import qchem.Reporting;
+import qchem.Policy;                            // policy::Rows: a run's policy rows, wherever they fired
 using namespace qchem;
 
 TEST(ERI4MemoryPolicy, TheCountIsTheStoredDoubles)
@@ -56,20 +57,7 @@ namespace
 //! The ERI4Memory rows of the current run report.
 std::vector<report::json> ERI4Rows(const std::string& name="ERI4Memory")
 {
-    std::vector<report::json> rows;
-    std::function<void(const report::json&)> walk=[&](const report::json& j)
-    {
-        if (j.is_object())
-            for (auto it=j.begin(); it!=j.end(); ++it)
-            {
-                if (it.key()=="policy" && it.value().is_array())
-                    for (const auto& r : it.value()) if (r.value("name",std::string())==name) rows.push_back(r);
-                walk(it.value());
-            }
-        else if (j.is_array()) for (const auto& e : j) walk(e);
-    };
-    walk(report::CurrentRunReport());
-    return rows;
+    return policy::Rows(report::CurrentRunReport(), name);
 }
 }
 

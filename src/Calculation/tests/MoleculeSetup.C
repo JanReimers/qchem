@@ -14,6 +14,7 @@ import qchem.SeedPolicy;           // SeedLibraryCovers: the Auto rule's coverag
 import qchem.Vector3D;             // norm(rvec3_t)
 import qchem.Structure.MeshFactory; // MakeMesh: what a point's maker must build (V-MESH-FACTORY)
 import qchem.Reporting;             // report::Run / GlobalReport: the MeshSymmetry rows
+import qchem.Policy;                            // policy::Rows: a run's policy rows, wherever they fired
 
 using namespace qchem;
 
@@ -286,24 +287,11 @@ namespace
 {
 std::vector<report::json> PolicyRows(const std::string& run, const std::string& name)
 {
-    std::vector<report::json> out;
     const auto& G=report::GlobalReport();
     const report::json* filed=nullptr;
     for (auto it=G.begin(); it!=G.end(); ++it) if (it.key().rfind(run+"@",0)==0) filed=&it.value();
     if (!filed) throw std::logic_error(run+" was not filed");
-    std::function<void(const report::json&)> walk=[&](const report::json& x)
-    {
-        if (x.is_object())
-            for (auto it=x.begin(); it!=x.end(); ++it)
-            {
-                if (it.key()=="policy" && it.value().is_array())
-                    for (const auto& r : it.value()) if (r.value("name","")==name) out.push_back(r);
-                walk(it.value());
-            }
-        else if (x.is_array()) for (const auto& y : x) walk(y);
-    };
-    walk(*filed);
-    return out;
+    return policy::Rows(*filed, name);
 }
 Molecule Water(double dy=0.0)
 {
