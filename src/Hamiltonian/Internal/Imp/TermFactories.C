@@ -36,7 +36,7 @@ void MolecularTermContext::RequireMesh(const char* what) const
     if (!HasMesh()) throw std::logic_error(std::string("MolecularTermContext::")+what+": this Hamiltonian builds no nonlinear mesh (a Hartree-Fock "
                                            "run); a factory that asked for one was handed a route the policy layer should have refused");
 }
-const qcMesh::MeshParams&     MolecularTermContext::Params   () const {RequireMesh("Params");    return itsMp;}
+qcMesh::MeshParams      MolecularTermContext::Params   () const {RequireMesh("Params");    return itsMp;}
 const qcMesh::MeshMaker&      MolecularTermContext::MeshMaker() const {RequireMesh("MeshMaker"); return *itsMeshMaker;}
 const qcMesh::SymmetrySource& MolecularTermContext::Symmetry () const {RequireMesh("Symmetry");  return *itsSymmetry;}
 

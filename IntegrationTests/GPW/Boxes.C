@@ -460,8 +460,10 @@ TEST(GPW_O2Box, Γ_Becke_Imp_M3_Pulay_PilotSizesTheRaster)
 
 // THE RETENTION POLICY'S OTHER ANSWER (hub option B stage 3 (2); controller 2026-12-01, the RAM condition): with `xcPointsRetention rebuild`
 // stated -- what `auto` answers when the meshes held would not fit the memory budget -- the pilot keeps ONLY the run's points and builds,
-// uses and frees each round's two rung-up meshes as before the registry: 1 + 2 x 3 rounds = 7 quadratures and 7 Phi tables (one block), and
-// nothing retired stays alive.  The default (`auto`, this small box fits) is the test above: 3 of each.  The same pilot, the same numbers.
+// uses and frees each round's two rung-up meshes as before the registry, plus round 0's angular look-ahead (L41): 1 + 2 x 3 rounds + 1 = 8
+// quadratures and 8 Phi tables (one block), and nothing retired stays alive.  The confirming rounds CARRY round 0's look past (lane S
+// 2026-12-04, OpenWork §4 lever (c)), so L41 is built once, not once per round (10 before).  The default (`auto`, this small box fits) is the
+// test above: 4 of each.  The same pilot, the same numbers.
 TEST(GPW_O2Box, Γ_Becke_Imp_M3_Pulay_PilotRebuildsItsReferencesWhenRetentionSaysSo)
 {
     const Material box=qchem::Materials::Get("O2_box16");
@@ -483,8 +485,8 @@ TEST(GPW_O2Box, Γ_Becke_Imp_M3_Pulay_PilotRebuildsItsReferencesWhenRetentionSay
     const size_t quadratures=calls("setup: XC quadrature build (mesh + fold are its children)"), phi=calls("setup: XC-mesh Phi tables");
     std::cout<<"[table store] O2 rebuild: rounds "<<cost.rounds<<"; ledger: quadratures "<<quadratures<<", Phi "<<phi<<std::endl;
     ASSERT_EQ(cost.rounds, 3);
-    EXPECT_EQ(quadratures, 1u+3u*3u) << "the run's points kept, each round's two rung meshes and the angular look-ahead's rebuilt";
-    EXPECT_EQ(phi, 1u+3u*3u);
+    EXPECT_EQ(quadratures, 1u+2u*3u+1u) << "the run's points kept, each round's two rung meshes rebuilt, round 0's look-ahead once (the confirming rounds carry it)";
+    EXPECT_EQ(phi, 1u+2u*3u+1u);
     EXPECT_EQ(cost.retiredPhiStoresAlive, 0u) << "a rebuilt reference's tables are freed with it";
     EXPECT_NEAR(R->Energy(), kO2PulayE, 1e-6) << "retention moves no number";
 }

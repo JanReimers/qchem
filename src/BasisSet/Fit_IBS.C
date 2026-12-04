@@ -67,7 +67,7 @@ class FIT_CD_NonOrtho
 public:
     
     virtual rvec_t Charge() const=0; //!< \copydoc BasisSet::FIT_SF_ABS::Charge 
-    virtual const rsmat_t& Repulsion   () const=0;  //!< Coulomb metric <f_a|1/r12|f_b>, cached.
+    virtual const rsmat_t& Repulsion   () const [[clang::lifetimebound]]=0;  //!< Coulomb metric <f_a|1/r12|f_b>, cached.
     //! Can this fit give MakeRepulsionPullback?  CLIENT: the Dunlap Hartree term's MissingGradients() entry, through its fitter.  False
     //! exactly when it would refuse.
     virtual bool CanPullbackRepulsion() const=0;
@@ -75,8 +75,8 @@ public:
     //! symmetric adjoint \a A = dE/dG, F[B] = Σ_kl A_kl ∂(f_k|f_l)/∂R_B for every atom B, the fit centres moving.  A family without it
     //! refuses with NoGradient.
     virtual Outcome<rvec3vec_t,AD::NoGradient> MakeRepulsionPullback(const rsmat_t& A, const Structure* st) const=0;
-    virtual const  rmat_t& Repulsion   (const rFIT_CD_ABS& g) const=0; //!< cross Coulomb <f_a|1/r12|g_b>, cached.
-    virtual const rsmat_t& InvRepulsion() const=0;  //!< inverse of the Coulomb metric, cached.
+    virtual const  rmat_t& Repulsion   (const rFIT_CD_ABS& g) const [[clang::lifetimebound]]=0; //!< cross Coulomb <f_a|1/r12|g_b>, cached.
+    virtual const rsmat_t& InvRepulsion() const [[clang::lifetimebound]]=0;  //!< inverse of the Coulomb metric, cached.
 };
 
 //! \brief Abstract interface for an orthogonal (not necessarily normalized) auxilliary fit basis set, for fitting  scalar functions.
@@ -138,8 +138,8 @@ public:
     using Integrals_Overlap<double>::MakeOverlap;
     using rFIT_SF_ABS::Overlap;                     // ...and the projection <f_a|f>, now inherited
     typedef ScalarFunction<double> Sf;
-    virtual const  rvec_t& Norm   ()            const=0; //!< 1/sqrt(<f_a|f_a>), cached
-    virtual const rsmat_t& InvOverlap()         const=0; //!< inverse of the overlap metric, cached
+    virtual const  rvec_t& Norm   ()            const [[clang::lifetimebound]]=0; //!< 1/sqrt(<f_a|f_a>), cached
+    virtual const rsmat_t& InvOverlap()         const [[clang::lifetimebound]]=0; //!< inverse of the overlap metric, cached
 };
 
 

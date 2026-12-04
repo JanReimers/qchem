@@ -13,7 +13,8 @@ static bool SameRung(const MeshParams& a, const MeshParams& b)
 }
 
 BeckeClimbResult ClimbBeckeLadder(const MeshParams& start, double target, const BeckeLadderCalibration& cal,
-                                  const BeckeRungDistance& distance, int maxRaises, const BeckeAngularRuleQuery& ruleOn)
+                                  const BeckeRungDistance& distance, int maxRaises, const BeckeAngularRuleQuery& ruleOn,
+                                  const std::vector<BeckeClimbStep>& carried)
 {
     if (maxRaises<0) throw std::invalid_argument("ClimbBeckeLadder: maxRaises must be >= 0 (0 = no cap)");
     if (!(target>0.0)) throw std::invalid_argument("ClimbBeckeLadder: the target must be > 0");
@@ -41,6 +42,13 @@ BeckeClimbResult ClimbBeckeLadder(const MeshParams& start, double target, const 
         if (ruleOn) if (auto r=ruleOn(degree); !r) m=r.Error();
         return missingAt.emplace(degree, std::move(m)).first->second;
     };
+    // The previous round's audit of this rung pair on the angular axis, if it formed a ratio (its own, or one it carried in turn).
+    auto carriedFor=[&](const MeshParams& rung, const MeshParams& ref) -> const BeckeClimbStep*
+    {
+        for (const auto& p : carried)
+            if (p.axis==name[0] && SameRung(p.rung, rung) && SameRung(p.reference, ref) && (p.beyond || p.below>0.0)) return &p;
+        return nullptr;
+    };
     auto rungName=[](const MeshParams& m){return std::to_string(m.nRadial)+"/"+std::to_string(m.angularDegree);};
     auto noRule=[&](const AngularRuleMissing& m, const std::string& what)
     {
@@ -64,8 +72,26 @@ BeckeClimbResult ClimbBeckeLadder(const MeshParams& start, double target, const 
             double est=BeckeTailEstimate(d, dBelow);
             before[a]=Last{cur, d};
             BeckeClimbStep step{cur, name[a], *up[a], d, est, false};
+            if (dBelow) step.below=*dBelow;
             const bool angularWithoutAConvergingRatio = a==0 && (!dBelow || d>=*dBelow);
             if (angularWithoutAConvergingRatio && est<=target)
+                if (const BeckeClimbStep* p=carriedFor(cur, *up[a]))
+                {   // the previous round's other difference on this pair, re-formed with this round's d1
+                    if (p->beyond && p->beyondAtRoundoff) { step.carried=true; est=d+p->beyondDelivered; }
+                    else if (p->beyond ? p->beyondDelivered<d : d<p->below)
+                    {
+                        step.carried=true;
+                        step.ratio = p->beyond ? p->beyondDelivered/d : d/p->below;
+                        est = p->beyond ? BeckeLookAheadEstimate(d, p->beyondDelivered) : BeckeTailEstimate(d, p->below);
+                    }
+                    if (step.carried)
+                    {
+                        if (p->beyond) {step.beyond=p->beyond; step.beyondDelivered=p->beyondDelivered; step.beyondAtRoundoff=p->beyondAtRoundoff;}
+                        else            step.below=p->below;
+                        step.tailEstimate=est;
+                    }
+                }
+            if (angularWithoutAConvergingRatio && !step.carried && est<=target)
             {   // the axis would settle on a lower bound: measure one rung past
                 const std::optional<MeshParams> past=BeckeAngularRungAbove(*up[a], cal);
                 if (!past) { ended="the angular axis cannot look past "+rungName(*up[a])+" (the ladder's end) to confirm "+rungName(cur)+", so it is unaudited"; out.steps.push_back(step); continue; }

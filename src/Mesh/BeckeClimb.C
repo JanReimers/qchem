@@ -101,8 +101,12 @@ struct BeckeClimbStep
     bool        over=false;      //!< the estimate is above the target
     std::optional<MeshParams> beyond;   //!< the angular look-ahead: the rung past \c reference, measured against it (none: no look-ahead)
     double      beyondDelivered=0.0;    //!< d2: max|ΔH_xc| between \c reference and \c beyond
-    double      ratio=0.0;              //!< r = d2/d1 when the axis looked one rung past (\c BeckeLookAheadEstimate), else 0
+    double      ratio=0.0;              //!< r = d2/d1 when the axis looked one rung past (\c BeckeLookAheadEstimate), or the ratio a \c carried step
+                                        //!< re-formed with this round's d1; else 0
     bool        beyondAtRoundoff=false; //!< d2 is at its roundoff: the look past saw no change, so the estimate is d1 + d2 (no ratio formed)
+    double      below=0.0;              //!< the axis's previous difference at a lower rung that \c BeckeTailEstimate used (r = d/below), 0 = none
+    bool        carried=false;          //!< the ratio's OTHER difference (\c below, or \c beyond's d2) is the PREVIOUS round's, at its D, on this same
+                                        //!< rung pair; \c ratio is then the ratio this round formed with its own d1 (nothing of it re-measured)
 };
 
 //! Where and why the climb stopped.
@@ -142,9 +146,15 @@ constexpr int BeckePilotMaxRaises(BeckePilotRole role, int round) {return (role=
 //! \a ruleOn says the mesh cannot be built at (a site with no invariant rule there) ends the angular axis, unaudited: AxisEnd, never Settled,
 //! with \c missingRule saying which site.  Every rung pair is measured at most once (a look-ahead's pair is the next raise's audit).  A
 //! look-past difference at its roundoff (\c BeckeRungDifference::AtRoundoff) saw no change, so no ratio is formed: the estimate is d1 + d2.
+//! A CONFIRMING ROUND CARRIES THE RATIO (lane S 2026-12-04): \a carried is the previous round's steps, at that round's D.  When the angular
+//! axis has no converging ratio of its own and a carried step audited the SAME rung pair with one (its difference below, or its look past),
+//! that other difference is kept and the ratio re-formed with THIS round's d1: the D moved by one re-convergence, the tail above a rung is
+//! the mesh's.  If the new d1 left it (the re-formed r >= 1) the axis looks past as before.  So a site with no invariant rung past the
+//! settled one (MnO's 12-op site at L53) is confirmed on the ratio round 0 measured, and a look-ahead reference is not built twice.
 //! \param maxRaises  0 = no cap (the ladder's ends bound it: 7 degrees + 5 counts above the bottom).  1 = the pilot's CONFIRMING audit after
 //!                   its one re-convergence: measure, and if over, raise once and stop (\c RaiseCap).  THROWS when negative.
 BeckeClimbResult ClimbBeckeLadder(const MeshParams& start, double target, const BeckeLadderCalibration& cal,
-                                  const BeckeRungDistance& distance, int maxRaises, const BeckeAngularRuleQuery& ruleOn={});
+                                  const BeckeRungDistance& distance, int maxRaises, const BeckeAngularRuleQuery& ruleOn={},
+                                  const std::vector<BeckeClimbStep>& carried={});
 
 } // namespace qchem::qcMesh

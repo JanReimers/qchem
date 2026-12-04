@@ -80,11 +80,11 @@ namespace qchem::BasisSet {
     class FIT_CD_NonOrtho : public virtual rFIT_CD_ABS {
     public:
         virtual rvec_t Charge() const=0;
-        virtual const rsmat_t& Repulsion () const=0;
+        virtual const rsmat_t& Repulsion () const [[clang::lifetimebound]]=0;
         virtual bool CanPullbackRepulsion() const=0;
         virtual Outcome<rvec3vec_t,AD::NoGradient> MakeRepulsionPullback(const rsmat_t& A, const Structure* st) const=0;
-        virtual const rmat_t& Repulsion (const rFIT_CD_ABS& g) const=0;
-        virtual const rsmat_t& InvRepulsion() const=0;
+        virtual const rmat_t& Repulsion (const rFIT_CD_ABS& g) const [[clang::lifetimebound]]=0;
+        virtual const rsmat_t& InvRepulsion() const [[clang::lifetimebound]]=0;
     };
     template <class T> class FIT_SF_ABS : public virtual IrrepBasisSet<T> , public virtual Integrals_Overlap3C<T,T> {
     public:
@@ -103,8 +103,8 @@ namespace qchem::BasisSet {
         using Integrals_Overlap<double>::MakeOverlap;
         using rFIT_SF_ABS::Overlap;
         typedef ScalarFunction<double> Sf;
-        virtual const rvec_t& Norm () const=0;
-        virtual const rsmat_t& InvOverlap() const=0;
+        virtual const rvec_t& Norm () const [[clang::lifetimebound]]=0;
+        virtual const rsmat_t& InvOverlap() const [[clang::lifetimebound]]=0;
     };
 }
 
@@ -115,7 +115,7 @@ namespace qchem::BasisSet {
     template <class T> class Integrals_Kinetic : public virtual IrrepBasisSet_IDs {
     public:
         virtual hmat_t<T> MakeKinetic() const=0;
-        virtual const hmat_t<T>& Kinetic() const=0;
+        virtual const hmat_t<T>& Kinetic() const [[clang::lifetimebound]]=0;
         virtual bool CanPullbackKinetic() const=0;
         virtual Outcome<rvec3vec_t,AD::NoGradient> MakeKineticPullback(const hmat_t<T>& D, const Structure* st) const=0;
         virtual bool CanVirialKinetic() const;
@@ -230,7 +230,7 @@ namespace qchem::ChargeDensity {
     };
     template <class T> class tStatic_CC {
     public:
-        virtual const hmat_t<T>& GetMatrix(const tobs_t<T>*,const Spin&) const=0;
+        virtual const hmat_t<T>& GetMatrix(const tobs_t<T>*,const Spin&) const [[clang::lifetimebound]]=0;
     };
     template <class T> struct BlockDensity {
         const tobs_t<T>* bs=nullptr;
@@ -257,8 +257,8 @@ namespace qchem::ChargeDensity {
     template <class T> rmat3d_t tStatic_VC<T>::VirialBlocks(const DensityBlocks<T>& b, const Structure* st) const;
     template <class T> class tDynamic_CC {
     public:
-        virtual const hmat_t<T>& GetEMatrix(const tobs_t<T>*,const Spin&,DensityID) const=0;
-        virtual const hmat_t<T>& GetMatrix(const tobs_t<T>*,const Spin&,DensityID) const=0;
+        virtual const hmat_t<T>& GetEMatrix(const tobs_t<T>*,const Spin&,DensityID) const [[clang::lifetimebound]]=0;
+        virtual const hmat_t<T>& GetMatrix(const tobs_t<T>*,const Spin&,DensityID) const [[clang::lifetimebound]]=0;
     };
     class RealBlockEnergy_CD {
     public:
@@ -403,7 +403,7 @@ namespace qchem::Hamiltonian {
     };
     template <class T> class tStatic_HT : public virtual Streamable , public virtual tStatic_CC<T> , public virtual HT_BlockOwner<T> {
     public:
-        virtual const hmat_t<T>& GetMatrix(const tobs_t<T>*,const Spin&) const=0;
+        virtual const hmat_t<T>& GetMatrix(const tobs_t<T>*,const Spin&) const [[clang::lifetimebound]]=0;
         virtual void GetEnergy(EnergyBreakdown&, const tDM_CD<T>*) const=0;
         virtual bool IsRelativistic() const;
         virtual bool IsVirialValid () const;
@@ -412,7 +412,7 @@ namespace qchem::Hamiltonian {
     template <class T> class tDynamic_HT : public virtual Streamable , public virtual tDynamic_CC<T> , public virtual HT_BlockOwner<T> {
     public:
         virtual void RefreshForDensity(const tChargeDensity<T>*) const=0;
-        virtual const hmat_t<T>& GetEMatrix(const tobs_t<T>* bs,const Spin& s,DensityID id) const override;
+        virtual const hmat_t<T>& GetEMatrix(const tobs_t<T>* bs,const Spin& s,DensityID id) const [[clang::lifetimebound]] override;
         virtual void GetEnergy(EnergyBreakdown&, const tDM_CD<T>*) const=0;
         virtual bool IsRelativistic() const;
         virtual bool IsVirialValid () const;
@@ -420,7 +420,7 @@ namespace qchem::Hamiltonian {
     };
     template <class T> class tDynamic_HF_HT : public virtual Streamable {
     public:
-        virtual const hmat_t<T>& GetMatrix(const tobs_t<T>*,const Spin&,DensityID, const tbs_t<T>* wholeBasis) const=0;
+        virtual const hmat_t<T>& GetMatrix(const tobs_t<T>*,const Spin&,DensityID, const tbs_t<T>* wholeBasis) const [[clang::lifetimebound]]=0;
         virtual void RefreshForDensity(const tbs_t<T>* wholeBasis, const tChargeDensity<T>* cd) const=0;
         virtual void GetEnergy(EnergyBreakdown&, const tDM_CD<T>*) const=0;
         virtual bool IsRelativistic() const;
@@ -486,7 +486,7 @@ namespace qchem::Hamiltonian {
         EnergyBreakdown GetTotalEnergy() const;
         rvec3vec_t Forces(const tDM_CD<T>* W, const Structure* st) const;
         rmat3d_t Stress(const tDM_CD<T>* W, const UnitCell& cell) const;
-        const DensityID& ID() const;
+        DensityID ID() const;
     private:
         friend class tHamiltonian<T>;
         tHamiltonianAt(const tHamiltonian<T>& h, const tbs_t<T>* wholeBasis, const tChargeDensity<T>* cd);

@@ -89,7 +89,7 @@ public:
     double                      Volume()        const {return itsVolume;}        //!< direct cell volume \f$V\f$
     double                      Ecut()          const {return itsEcut;}          //!< energy cutoff (Hartree)
     const ReciprocalLattice&    Recip()         const [[clang::lifetimebound]] {return itsRecip;}         //!< reciprocal cell (matrix \f$B\f$)
-    const rvec3_t&              kFrac()         const [[clang::lifetimebound]] {return itsk;}             //!< fractional crystal momentum \f$k\f$
+    rvec3_t               kFrac()         const {return itsk;}             //!< fractional crystal momentum \f$k\f$
 
     // --- the shared evaluation tier (an auxiliary fit basis reuses these unchanged) ---
     cvec_t     Eval        (const rvec3_t& r) const;   //!< \f$e^{i(k+G)\cdot r}/\sqrt V\f$ per wave (VectorFunction op())

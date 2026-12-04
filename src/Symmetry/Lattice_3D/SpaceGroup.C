@@ -253,7 +253,7 @@ public:
     //! spatial folds (mesh, {G}, streams) consume \c W|tau unchanged (increment S2/S3 wiring).
     std::vector<SymOp> ShubnikovOps(const std::vector<AtomSite>& decorated, double tol = 1e-4) const;
 
-    const Matrix3D<double>& CellMatrix() const [[clang::lifetimebound]] {return itsA;}
+    Matrix3D<double> CellMatrix() const {return itsA;}
     //! The reciprocal cell matrix \f$B = 2\pi A^{-\top}\f$ (columns \f$b_i\f$; \f$G = B\,m\f$).
     Matrix3D<double> ReciprocalMatrix() const;
     //! Cartesian \f$\to\f$ fractional: \f$f = A^{-1} r\f$ (the frame the \f${W|\tau}\f$ ops act in).

@@ -37,7 +37,7 @@ public:
 
     double                   Volume()  const {return itsVolume;}   //!< direct cell volume \f$\Omega\f$
     const ReciprocalLattice& Recip()   const [[clang::lifetimebound]] {return itsRecip;}    //!< reciprocal cell (matrix \f$B\f$)
-    const ivec3_t&           FFTGrid() const [[clang::lifetimebound]] {return itsN;}        //!< FFT grid divisions \f$N\f$
+    ivec3_t            FFTGrid() const {return itsN;}        //!< FFT grid divisions \f$N\f$
     rvec3_t GetGCartesian(const ivec3_t& m) const;                 //!< \f$G=B\,m\f$ (Cartesian a.u.)
 
     //! Fractional \f$(i/n)\f$ grid (weight \f$\Omega/\prod n\f$), the raster order \c RhoOnGrid / \c ForwardFFT use.

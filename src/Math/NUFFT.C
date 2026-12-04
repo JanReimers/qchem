@@ -117,7 +117,7 @@ private:
 public:
 
     int Width() const {return itsW;}
-    const ivec3_t& GridSize() const [[clang::lifetimebound]] {return itsN;}
+    ivec3_t  GridSize() const {return itsN;}
 
     //! Steps 1+2: deconvolve and inverse-FFT the coefficients onto the oversampled grid.  \a terms are
     //! (k, c_k) with every k inside the box; a k absent from \a terms is a zero coefficient.
