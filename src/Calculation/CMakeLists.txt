@@ -43,7 +43,7 @@ target_sources(qchem PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES
     BasisKindPolicy.C                     # a run judges the KIND its basis file states: REFUSE a fit file, pp-valence without a PP (lane A 2026-12-02)
     PPBasisCorePolicy.C                   # a PP meeting a basis that describes the core it removed: WARN (lane B 2026-12-01)
     GDMEnergyFloorPolicy.C                # a GDM line search at the energy's noise floor switches to [F,D] acceptance (lane B 2026-12-02)
-    BasisUsageHistory.C                   # the run report's basis.usage + its per-iteration history, under a ~1 MB cap (lane B 2026-12-02)
+    BasisUsageHistory.C                   # the run report's scf.basisUsage: usage + its per-iteration history, under a ~1 MB cap (lane B 2026-12-02)
     BasisMenu.C                           # which orbital bases a structure admits: the front ends' menu (lane G 2026-11-21)
     XCRhoPolicy.C
     DispersionPolicy.C                    # the dispersion model's parameters per functional, its refusals (OpenWork §2 D3 row, lane A 2026-12-02)

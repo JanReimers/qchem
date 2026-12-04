@@ -308,7 +308,7 @@ void renderTable(const json& arr, std::ostream& os, int indent)
         t.add_row(cells);
     }
     t.row(0).format().font_style({ FontStyle::bold });
-    // Inter-row rules: if the LEADING column repeats down the table (a GROUPED table -- e.g. basis.usage,
+    // Inter-row rules: if the LEADING column repeats down the table (a GROUPED table -- e.g. scf.basisUsage.usage,
     // many s rows then many p rows) keep a rule only BETWEEN groups (leading value changes) and none within,
     // so each group reads as one block.  If the leading column is all-distinct (e.g. perIrrep, one row per
     // irrep) drop every inter-row rule for a compact list.  Row 1's top (the header rule) is always kept.

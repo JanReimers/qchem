@@ -155,7 +155,7 @@ TEST(Reporting, ConsoleRendersOnlyAtDepth1)
 }
 
 // A block of ROWS (an array of objects) set inside a Scope is RECORDED but not rendered at the scope's close: rows belong to their
-// own scopes, and a bulky per-function table (basis.usage, filed from the run's last iterate) is for the json reader, not the console.
+// own scopes, and a bulky per-function table (scf.basisUsage.usage, filed from the run's last iterate) is for the json reader, not the console.
 TEST(Reporting, RowsSetInAScopeAreRecordedNotRendered)
 {
     const json block = json::array({ { { "irrep", "s" }, { "index", 0 }, { "pop", 1.25 } } });

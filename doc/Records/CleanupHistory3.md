@@ -1243,3 +1243,25 @@ Done: `src/Calculation/Imp/StateView.C` no longer defines its own `ZeroSpin`; an
 `qchem::ZeroField` (exported by qchem.Calculation, which qchem.StateView already imports, so no new dependency).  Same field, one
 definition.
 
+
+## D-REPORT-TREE-REVIEW, lane B's items ✅ (2026-12-03, lane B; the row stays open for B7, D4, D6)
+
+Lane G's first read of the whole tree (Ne atom, water, Si through qchem_py) gave each oddity an owner.  Lane B's, in landing order:
+- **2417b3a8b (A1, A2, C2 placement, D5).**  No run-root `result` (user: "If the true top level has nothing say ... the json report simply has
+  no top level output"): ReportResult files `scf.result` in the scope of whatever ran it -- the run's SCF, a `stages[i]` row, a
+  `gridPilot.reconvergences[i]` row, a `geometryPoints[i]` row -- one schema everywhere.  The solid raster pilot's rebuild and
+  re-convergence nest under its own scope, its summary cursor-relative (the root-anchored `EmitSection` and its t0-less timeline entry
+  went with it).  `folds` is cursor-relative, so each quadrature's fold row files under the builder that made it.
+- **848ba22fc (B2-B5, landed 8e1f86b87).**  The molecule's seed files at the run's level, as the solid's; a fit basis's elements file inside its
+  own `fitbasis` row (the row opens before the build); one pilot name, `gridPilot` with `sizes`; `scf.standard` carries
+  model/pol/nElectrons in every facade.  B6 needed no change (two accelerators built at two times; A1 nests the second).
+- **98fc81239 (item 2/8's two findings, controller decisions (a), (b)).**  An SCF's basis usage files one level in,
+  `scf.basisUsage.{usage, usageHistory}`; the label table describes the basis, so `basis.functions` files once, in the build's `basis`.
+  The solid's `energyPerIteration` / `energyTaylorGap` file under `scf`.
+- **02da54972 (item 1 + B1).**  `report::SubRun(name, by, about)` replaces seven hand-rolled Begin/End fences (pilots, audits, the forces
+  probe): a reference run files `reference: {by, parent, at, ...}` at its own root, so a reader picks it by that scope, never by its ID
+  string; its Hamiltonian builds inside its own `hamiltonian` (the solid's filed under `gridAudit` / `eggBox`).
+
+Reader rules handed to lane G: pick a run by the scopes it holds (a build run holds basis/hamiltonian/seedDensity, an scf run holds
+scf, a reference run holds reference); the XC mesh's points are `hamiltonian.nonlinearMesh.points` or the fold row under the
+Hamiltonian; the Hartree route's mesh is "Hartree mesh".  Each landing's short sweep: 0 movers.

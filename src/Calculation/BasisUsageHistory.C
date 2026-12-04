@@ -1,6 +1,6 @@
 // File: Calculation/BasisUsageHistory.C  The run report's basis-usage blocks, and policy BasisUsageHistory (their size cap).
 //
-// CleanCode D-EMITAT-LOOP (user ruling 2026-12-02, (b) with basis.usage kept outside the rows, and its heat-map extension: "This data
+// CleanCode D-EMITAT-LOOP (user ruling 2026-12-02, (b) with the usage kept outside the rows, and its heat-map extension: "This data
 // would be excellent for making a popout heat map in GUI.  It would let the user see holes and hopping etc. ... this should stay in the
 // json so the GUI can get at it.").  Every SCF iteration row carries its basis usage (SCFIterator::IterationRow::usage: per block, each
 // basis function's occupation-weighted population; a crystal's k-blocks summed per spin).  A facade keeps the rows' usage here as they
