@@ -542,8 +542,7 @@ TEST(Deck, ANonShippedBasisFileIsInlinedForTheElementsItUsesWithItsAttribution)
 {
     namespace fs=std::filesystem;
     const fs::path shipped=fs::path(DECKS_DIR).parent_path()/"BasisSetData"/"valence_lowq_va.bsd";
-    const fs::path dir=fs::path(::testing::TempDir())/"deck_inline_basis";
-    fs::create_directories(dir);
+    const fs::path dir=TmpDir("inline_basis");
     const fs::path mine=dir/"mine.bsd";
     {
         std::ifstream in(shipped); std::ofstream out(mine);
@@ -576,6 +575,7 @@ TEST(Deck, ANonShippedBasisFileIsInlinedForTheElementsItUsesWithItsAttribution)
     deck::RunSpec lacks; deck::FromJson(json{{"structure","MnO_AFM2"},{"basis",{{"file",(dir/"h_only.bsd").string()}}}}, lacks);
     try { (void)deck::Resolve(lacks); FAIL() << "a basis with no Mn block was inlined"; }
     catch (const std::runtime_error& e) { EXPECT_NE(std::string(e.what()).find("no block for"), std::string::npos) << e.what(); }
+    fs::remove_all(dir);
 }
 
 // D-BASIS-REGISTRY: basis.data is a file STEM, any case -- an unregistered file is usable by name; a name that is not in the data
@@ -745,8 +745,7 @@ TEST(Deck, PostSCFPreflightRejectsADeckThatCannotWorkBeforeAnySCF)
 TEST(Deck, ARelativeBasisFileResolvesBesideTheDeck)
 {
     namespace fs=std::filesystem;
-    const fs::path dir=fs::path(::testing::TempDir())/"deck_basis_file";
-    fs::create_directories(dir);
+    const fs::path dir=TmpDir("basis_file");
     { std::ofstream(dir/"beside.bsd")<<"# a stand-in\n"; }
     json beside={{"basis",{{"file","beside.bsd"}}}}, shipped={{"basis",{{"file","valence_lowq_va.bsd"}}}}, none=json::object();
     deck::ResolveBasisFile(beside, dir);
@@ -761,6 +760,7 @@ TEST(Deck, ARelativeBasisFileResolvesBesideTheDeck)
     json repo={{"basis",{{"file","BasisSetData/valence_lowq_va.bsd"}}}};
     deck::ResolveBasisFile(repo, dir);
     EXPECT_EQ(repo["basis"]["file"], "valence_lowq_va.bsd");
+    fs::remove_all(dir);
 }
 
 // OpenWork §3 (2026-11-28): 11 campaign decks named /home/janr/Code/qchem6/BasisSetData/... or a per-user states directory, and

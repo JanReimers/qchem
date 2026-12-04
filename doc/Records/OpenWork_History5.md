@@ -4599,3 +4599,26 @@ known failure (verified directly: cap 38 / drho/N 2.44e-3 / E - E_twin 3.03e-6; 
 The row (verbatim):
 
 | [G7] **A knownRed case rides no landing tier, so a routing change that moves it is first seen by the nightly** (controller 2026-12-02, the REMAINDER of the stale-band row, ✅ main part 2026-12-03 lane B → `Records/OpenWork_History5.md` "knownRed stale bands") | The two box cases went red for three days unseen: selector A (0a12c03df) re-routed both onto the uniform XC mesh, and the only tier that runs them (`long;nightly;knownRed`) was BUILD FAILED 2026-11-30..12-02.  Both now STATE their mesh, so a routing policy can no longer move them, and both run in ~25 s.  The panel tier (`-L "panel|periodic"`) is exactly the one a landing runs when it changes a grid, a routing rule or the SCF path: selector A's landing ran it | USER RULING needed (2026-11-29 moved knownRed out of every other tier): label the cheap knownRed cases (< 60 s) `panel` as well, so a grid/routing/SCF landing runs them; or keep nightly-only and accept a one-night lag · the bisect in History5 |
+
+
+## ✅ A fixed /tmp name races concurrent sweeps (lane B, 2026-12-04, 243688af3; OpenWork 3J)
+
+Found in lane-b-rk's short sweep: `CalculationFacade.ARunWhoseStateCannotBeSavedIsNotGreen` failed at `exists(path)` after its second
+Converge.  Its directory was the fixed `temp_directory_path()/qchem_no_such_dir_StateNotSaved`; another sweep on the box ran the same test,
+and its `remove_all` took the file this one had just saved.  It passed alone.
+
+The fix follows the controller's rule (2026-12-04): a test uses a UNIQUE scratch path and removes only what it made.  A grep of every
+temp path in `src/*/tests`, `IntegrationTests` and `CLIapps` found eight fixed names, and about 50 others already carried the pid.  ctest
+runs each case as its own process, so the pid is unique across concurrent sweeps.
+- CalculationFacade: `qchem_no_such_dir_StateNotSaved` and `qchem_UT_basisFile` now carry the pid.
+- Deck: `deck_inline_basis` and `deck_basis_file` use the file's own `TmpDir(tag)` (per pid) and remove it at the end.
+- Materials: `qchem-ut-calc-materials.json` now carries the pid.
+- Gaussian94Reader (3 helpers) and Gaussian94Import (1) wrote fixed names and never removed them.  Each now returns a `ScratchFile`
+  (RAII: a per-pid name, removed when the test is done with it, even after an early `FAIL()`).
+
+Short sweep 2105/2105, 0 movers.  Old fixed-name files from earlier sweeps remain in /tmp (nine `qchem_UT_Gaussian94*.bsd`); the new
+code neither reads nor writes them.
+
+The row (verbatim):
+
+| **`CalculationFacade.ARunWhoseStateCannotBeSavedIsNotGreen` races concurrent sweeps** (lane B, 2026-12-04, low) | its state directory is a FIXED name under `temp_directory_path()` (`qchem_no_such_dir_StateNotSaved`), shared by every sweep on the box; in lane-b-rk's short sweep another process's `remove_all` took the file the test had just saved (line 527, `exists(path)` false); it passes alone.  Any test with a fixed /tmp name has the same race | make the name per-process (pid, or a gtest `TempDir()` + unique suffix); grep `temp_directory_path` in tests for the rest · this row |

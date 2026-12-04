@@ -6,6 +6,7 @@
 // reaches the atoms.  A lattice constant in the file that drifts moves an anchor -- these tests do not pin
 // the constants themselves (the anchored SCF tests do), only that the file says what the tests expect.
 #include <filesystem>
+#include <unistd.h>    // getpid: a per-process user library file (sweeps run side by side)
 #include "gtest/gtest.h"
 #include <set>
 #include <stdexcept>
@@ -149,7 +150,7 @@ TEST(Materials, AnImportedCrystalIsAnInlineMaterial)
 TEST(Materials, AUserMaterialRunsInlineNeverByName)
 {
     const StructureData::LibraryFile mine{StructureData::Layer::User,
-                                          (std::filesystem::temp_directory_path() / "qchem-ut-calc-materials.json").string()};
+                                          (std::filesystem::path(testing::TempDir()) / ("qchem-ut-calc-materials-"+std::to_string(::getpid())+".json")).string()};  // per process
     std::filesystem::remove(mine.path);
     StructureData::SaveMaterial(mine, "NaF_mine", R"({"lattice":{"vectors_bohr":[[0,4.365,4.365],[4.365,0,4.365],[4.365,4.365,0]]},"atoms":[{"el":"Na","frac":[0,0,0]},{"el":"F","frac":[0.5,0.5,0.5]}],"provenance":{"source":"NaF.cif"}})");
     try { (void)Materials::Get("NaF_mine"); ADD_FAILURE() << "a user material ran by name"; }

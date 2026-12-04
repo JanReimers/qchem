@@ -38,19 +38,31 @@ using namespace qchem::BasisSet::Gaussian::Evaluators::PG_Cart_MnD;
 
 namespace
 {
-//! A one-element (H) Gaussian-94 file: the "!" title block the reader seeks, one s shell, the "****" terminator.
-std::filesystem::path HydrogenOnlyFile()
+//! A scratch basis file this test wrote: a PER-PROCESS name (sweeps run side by side, OpenWork §3J 2026-12-04), removed when the test
+//! is done with it.  Bind it to a local before handing its path to a reader that opens the file later.
+struct ScratchFile
 {
-    const auto p=std::filesystem::temp_directory_path() / "qchem_UT_Gaussian94Reader_H_only.bsd";
-    std::ofstream f(p);
-    f << "header text the reader skips\n!\nBASIS=\"UT: hydrogen only\"\n H   0\n S   1  1.00\n      1.0   1.0\n****\n";
-    return p;
+    std::filesystem::path path;
+    ScratchFile(const std::string& stem, const std::string& text)
+        : path(std::filesystem::path(testing::TempDir())/(stem+"_"+std::to_string(::getpid())+".bsd")) {std::ofstream(path) << text;}
+    ~ScratchFile() {std::filesystem::remove(path);}
+    ScratchFile(const ScratchFile&)=delete;
+    ScratchFile& operator=(const ScratchFile&)=delete;
+    std::string string() const {return path.string();}
+    operator const std::filesystem::path&() const {return path;}
+};
+
+//! A one-element (H) Gaussian-94 file: the "!" title block the reader seeks, one s shell, the "****" terminator.
+ScratchFile HydrogenOnlyFile()
+{
+    return {"qchem_UT_Gaussian94Reader_H_only", "header text the reader skips\n!\nBASIS=\"UT: hydrogen only\"\n H   0\n S   1  1.00\n      1.0   1.0\n****\n"};
 }
 }
 
 TEST(Gaussian94Reader, AnElementThatIsInTheFileIsFoundAndRead)
 {
-    Gaussian94Reader reader(HydrogenOnlyFile().string());
+    const auto file=HydrogenOnlyFile();
+    Gaussian94Reader reader(file.string());
     const Site H{1, Vector3D(0,0,0)};
     reader.FindAtom(H);
     std::unique_ptr<GaussianRF> rf{reader.ReadNext(H)};
@@ -82,19 +94,17 @@ TEST(Gaussian94Reader, AnElementThatIsNotInTheFileThrowsNamingTheElementAndTheFi
 // at 0.30 loaded +2 functions, not +12.
 namespace
 {
-std::filesystem::path SharedExponentFile()
+ScratchFile SharedExponentFile()
 {
-    const auto p=std::filesystem::temp_directory_path() / "qchem_UT_Gaussian94Reader_H_sp_shared.bsd";
-    std::ofstream f(p);
-    f << "header\n!\nBASIS=\"UT: H s + p at ONE exponent\"\n H   0\n S   1  1.00\n      1.0   1.0\n P   1  1.00\n      1.0   1.0\n****\n";
-    return p;
+    return {"qchem_UT_Gaussian94Reader_H_sp_shared", "header\n!\nBASIS=\"UT: H s + p at ONE exponent\"\n H   0\n S   1  1.00\n      1.0   1.0\n P   1  1.00\n      1.0   1.0\n****\n"};
 }
 }
 
 TEST(Gaussian94Reader, ReadShellsKeepsEachLOfASharedExponent)
 {
     Molecule m; m.Insert(Site{1, Vector3D(0,0,0)});
-    Gaussian94Reader reader(SharedExponentFile().string());
+    const auto file=SharedExponentFile();
+    Gaussian94Reader reader(file.string());
     const auto sh=ReadShells(reader, m, false);
     ASSERT_EQ(sh.size(), 2u) << "the s and the p are two blocks";
     EXPECT_EQ(sh[0].Ls, std::vector<int>{0});
@@ -171,7 +181,8 @@ TEST(Gaussian94Reader, TheCoulombFitIsAnalyticAndOwnsNoMesh)
 TEST(Gaussian94Reader, AnOrbitalBasisLoadsEveryShellOfASharedExponent)
 {
     Molecule m; m.Insert(Site{1, Vector3D(0,0,0)});
-    const std::string file=SharedExponentFile().string();
+    const auto scratch=SharedExponentFile();
+    const std::string file=scratch.string();
     auto count=[&](Engine e, Angular a)
     {
         std::unique_ptr<qchem::BasisSet::tBasisSet<double>> bs(FactoryFromFile(file, &m, e, a));
@@ -320,12 +331,7 @@ TEST(BasisNames, ABasisIsAFileStemAndEveryHandleNamesOneThatIsThere)
 // a file with neither is refused by name.
 namespace
 {
-std::filesystem::path Wrote(const std::string& name, const std::string& text)
-{
-    const auto p=std::filesystem::temp_directory_path()/("qchem_UT_Gaussian94Reader_"+name+".bsd");
-    std::ofstream(p) << text;
-    return p;
-}
+ScratchFile Wrote(const std::string& name, const std::string& text) {return {"qchem_UT_Gaussian94Reader_"+name, text};}
 size_t Count(const std::filesystem::path& f, int Z)
 {
     Molecule m; m.Insert(Site{Z, Vector3D(0,0,0)});
