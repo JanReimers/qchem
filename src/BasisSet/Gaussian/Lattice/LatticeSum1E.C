@@ -332,7 +332,7 @@ public:
                                                    const std::vector<std::pair<const chmat_t*, const cellphase_t*>>& terms,
                                                    const UnitCell& A, const Structure* st) const = 0;
     //! \brief THE GGA SIBLING of \c BlochPointPullback (GGA stage 5c, lane S 2026-11-28; the molecular form is
-    //! \c BasisSet::PointSetPullback::MakePointSetPullbackGGA): the same three results for
+    //! \c BasisSet::CentreAdjoint::AdjointGGA): the same three results for
     //! \f$E=\sum_q\left[c_q\,\rho(r_q)+\mathbf b_q\cdot\nabla\rho(r_q)\right]\f$, \f$\rho=\mathrm{Re}\sum_{ij}D_{ij}\overline{\Phi_{qj}}\Phi_{qi}\f$, at
     //! FIXED \a c, \a b and Hermitian \a D.  With \f$z_i=\sum_jD_{ij}\overline{\Phi_j}\f$ and \f$y_i=\sum_jD_{ij}\overline{\mathbf b\cdot\nabla\Phi_j}\f$,
     //! each (point, image k, function i) carries

@@ -672,7 +672,8 @@ face's existing method needs no design discussion, and the HubInterfaceAudit sna
   - `Integrals_Kinetic<T>::MakeKineticPullback(D, st)`.
   - `Integrals_Nuclear<T>::MakeNuclearPullback(D, st)`: the basis centres AND the nuclei moving.
   - `Evaluatable_IBS<T>::JetsOn(pts, owner, st, PointJets&)` beside `operator()(r)`.  It is FORWARD, on the reviewed slab shape, and its
-    gradient source is still with the user.
+    gradient source is still with the user.  (2026-12-04, D-POINTSET-CAST: now `CentreForward<T>::Forward(pts, owner, st, CentreJets&)`, one of
+    two faces `Evaluatable_IBS` derives; the other, `CentreAdjoint<T>`, is the point-set pullback.  `CanGiveJets` is deleted.)
   - The fit faces gain theirs when Dunlap needs them: `Orbital_DFT_IBS`'s 3-centre repulsion, and the fit metric (k|l).  ∫f_k does not
     move, so the charges need none.
 - **Every family answers each method:**
@@ -684,7 +685,7 @@ face's existing method needs no design discussion, and the HubInterfaceAudit sna
     decide (compile-time over run-time).
 - **No factory cross-casts.** A term asks the face it already holds.
 - **The capability query is per FACE, named for what its client does with the answer** (controller, 2026-11-08: one block-wide bool is
-  too coarse).  The faces' queries are `CanPullbackOverlap()`, `CanPullbackKinetic()`, `CanPullbackNuclear()` and `CanGiveJets()`, each
+  too coarse).  The faces' queries are `CanPullbackOverlap()`, `CanPullbackKinetic()`, `CanPullbackNuclear()` and `CanGiveJets()` (deleted 2026-12-04: no production caller, and `Forward` refuses by name), each
   false exactly when its method would refuse.  `MissingGradients()` is each term asking its own faces; it never calls a pullback to find
   out, and needs no shared capability base.
 - **Built in increment 1:**
@@ -705,7 +706,7 @@ face's existing method needs no design discussion, and the HubInterfaceAudit sna
     exactly −FD, so every PG_Cart and PG_Spherical ∇φ was wrong.  The fix was one line.  Its consumers then were ∇ρ / ∇φ outputs that no
     LDA energy reads, which is how it stayed hidden.  This is the first entry in the "Enzyme non-optional" row's tally.
 - §13's separate `qchem.BasisSet.GeometryDerivatives` module, and the `_dR` twins, are WITHDRAWN.  `PositionJet<T>` (committed, qcMath)
-  and `PointJets` (now a value type beside `Evaluatable_IBS`) stand.
+  and `PointJets` (now a value type beside `Evaluatable_IBS`; renamed `CentreJets` 2026-12-04) stand.
 
 ## 14. ε on the molecular facade: step 6's design (DESIGN, for agreement before code; lane B 2026-11-07)
 

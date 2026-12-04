@@ -1,7 +1,7 @@
 // File: BasisSet/Gaussian/tests/M_GeometryDerivatives.C  The derivative methods on the integral faces (GeometryOptimizationPlan §13.2),
 // one unit gate per derivative method per family that implements it (the user, 2026-11-08: "we will need to make sure these are all
 // correct").  FD tolerances are stated against the central difference's own truncation error, h²/6 |f‴|, at each test.
-// - PointJets, filled with analytic s Gaussians through its test friend (no family's JetsOn exists yet): each function's jet, ρ's jet and
+// - PointJets, filled with analytic s Gaussians through its test friend (no family's Forward exists yet): each function's jet, ρ's jet and
 //   the density pullback against central finite differences, each point riding with its owner and each function with its centre.
 // - PG_Cart's overlap / kinetic / nuclear pullbacks, asked of the faces the block already is: libcint's gradient matrices (gated in
 //   M_LibCint.C) contracted with the adjoint; translation invariance; a mismatched adjoint throws.
@@ -24,7 +24,6 @@
 #include "forward.H"
 import qchem.StructureData;
 import qchem.BasisSet.IrrepBasisSet;
-import qchem.BasisSet.PointSetPullback;                   // the δ XC quadrature derivative face (and its GGA sibling)
 import qchem.BasisSet.Orbital_1E_IBS;
 import qchem.BasisSet.Orbital_HF_IBS;                     // the ERI4 contractions + their pullbacks (the HF pieces)
 import qchem.BasisSet.Orbital_DFT_IBS;                    // Repulsion3C + the Coulomb-fit faces (the Dunlap pieces)
@@ -64,12 +63,12 @@ double  C(const rvec3_t& v, int k) {return k==0 ? v.x : k==1 ? v.y : v.z;}
 }
 
 //! The friend (forward.H): fills a PointJets with the analytic functions above, at the points of one owner's slab.
-class PointJetsTests
+class CentreJetsTests
 {
 public:
-    static BasisSet::PointJets<double> Analytic(const std::vector<rvec3_t>& R, size_t owner, const rvec3vec_t& pts)
+    static BasisSet::CentreJets<double> Analytic(const std::vector<rvec3_t>& R, size_t owner, const rvec3vec_t& pts)
     {
-        BasisSet::PointJets<double> J;
+        BasisSet::CentreJets<double> J;
         auto t=J.Fill(owner, pts.size(), {0,1,2});
         for (size_t q=0;q<pts.size();q++) for (size_t i=0;i<3;i++)
         {
@@ -87,7 +86,7 @@ TEST(PointJets, AFunctionsAndADensitysJetsAreTheFiniteDifferenceWithThePointRidi
     for (size_t owner=0;owner<3;owner++)
     {
         rvec3vec_t pts(kOffsets.size()); for (size_t q=0;q<pts.size();q++) pts[q]=kR[owner]+kOffsets[q];
-        const auto J=PointJetsTests::Analytic(kR, owner, pts);
+        const auto J=CentreJetsTests::Analytic(kR, owner, pts);
         ASSERT_EQ(J.NumPoints(), pts.size());
         for (size_t q=0;q<pts.size();q++)
         {
@@ -110,7 +109,7 @@ TEST(PointJets, TheDensityPullbackIsTheWeightedSumOfTheDensityJets)
 {
     const rmat_t D=SomeD();
     rvec3vec_t pts(kOffsets.size()); for (size_t q=0;q<pts.size();q++) pts[q]=kR[1]+kOffsets[q];
-    const auto J=PointJetsTests::Analytic(kR, 1, pts);
+    const auto J=CentreJetsTests::Analytic(kR, 1, pts);
     rvec_t a(pts.size()); for (size_t q=0;q<a.size();q++) a[q]=0.3+0.2*q;
     rvec3vec_t F(3, rvec3_t(0,0,0)), G(3, rvec3_t(0,0,0));
     J.AddDensityPullback(D, a, F);
@@ -277,16 +276,15 @@ TEST(GeometryDerivatives, PG_CartsHessianTimesIsTheFiniteDifferenceOfItsGradient
     std::cout << "[HessianTimes] worst |Hv - FD| (relative above 1) = " << worst << std::endl;
 }
 
-// GATE 3, PG_Cart's jets: JetsOn's φ jets, ρ's jet and the density pullback against central differences in the ATOM positions, the block
+// GATE 3, PG_Cart's jets: Forward's φ jets, ρ's jet and the density pullback against central differences in the ATOM positions, the block
 // rebuilt at each displaced geometry and each point riding with its owner.  Step h = 1e-5, the error as GATE 2: 1e-7 (relative above 1).
 TEST(GeometryDerivatives, PG_CartsJetsAreTheFiniteDifferenceInTheAtomPositionsWithThePointRidingItsOwner)
 {
     const auto h2o=Water();
     const auto R=Sites(*h2o);
     const auto ibs=Dzvp(h2o.get());
-    const BasisSet::Evaluatable_IBS<double>& eval=*ibs;
-    ASSERT_TRUE(eval.CanGiveJets());
-    const size_t n=eval.GetNumFunctions();
+    const BasisSet::CentreForward<double>& eval=*ibs;   // the jets are the block's forward face (D-POINTSET-CAST)
+    const size_t n=ibs->GetNumFunctions();
     rmat_t D(n,n); std::mt19937 rng(3); std::uniform_real_distribution<double> U(-0.5,0.5);
     for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++) D(i,j)=D(j,i)=U(rng);
     const std::vector<rvec3_t> offsets={rvec3_t(0.2,-0.3,0.1), rvec3_t(-0.6,0.5,0.4), rvec3_t(1.1,0.2,-0.7)};
@@ -294,8 +292,8 @@ TEST(GeometryDerivatives, PG_CartsJetsAreTheFiniteDifferenceInTheAtomPositionsWi
     for (size_t owner=0;owner<R.size();owner++)
     {
         rvec3vec_t pts(offsets.size()); for (size_t q=0;q<pts.size();q++) pts[q]=R[owner]+offsets[q];
-        BasisSet::PointJets<double> J;
-        const auto filled=eval.JetsOn(pts, owner, h2o.get(), J);
+        BasisSet::CentreJets<double> J;
+        const auto filled=eval.Forward(pts, owner, h2o.get(), J);
         ASSERT_TRUE(filled); ASSERT_EQ(*filled, pts.size());
         rvec_t a(pts.size()); for (size_t q=0;q<a.size();q++) a[q]=0.4+0.3*q;
         rvec3vec_t F(R.size(), rvec3_t(0,0,0));
@@ -329,14 +327,14 @@ TEST(GeometryDerivatives, PG_CartsJetsAreTheFiniteDifferenceInTheAtomPositionsWi
 // GATE 3b, PG_Cart's GGA point-set pullback (stage 5b, lane S 2026-11-27): E = Σ_q [c_q ρ(r_q) + b_q·∇ρ(r_q)], ρ = φᵀDφ and ∇ρ = 2 Σ_i (Dφ)_i ∇φ_i
 // (Gradient(r), itself FD-gated by GATE 2), against central differences: `gradient` with the ATOMS moved and the points held, `perPoint`
 // with ONE point moved, `moment` with every position (atoms and points) strained, x -> (1+ε)x.  Points off-axis near each atom and one far.
-// Step h = 1e-5, gate 1e-7 (relative above 1), as GATE 3.  And b = 0 is MakePointSetPullback bit for bit.
+// Step h = 1e-5, gate 1e-7 (relative above 1), as GATE 3.  And b = 0 is Adjoint bit for bit.
 TEST(GeometryDerivatives, PG_CartsGGAPointSetPullbackIsTheFiniteDifferenceOfItsEnergy)
 {
     const auto h2o=Water();
     const auto R=Sites(*h2o);
     const auto ibs=Dzvp(h2o.get());
-    const BasisSet::PointSetPullback<double>& face=*ibs;
-    ASSERT_TRUE(face.CanPointSetPullbackGGA());
+    const BasisSet::CentreAdjoint<double>& face=*ibs;   // the δ XC quadrature derivative (and its GGA sibling): the block's adjoint face
+    ASSERT_TRUE(face.CanAdjointGGA());
     const size_t n=ibs->GetNumFunctions();
     rmat_t D(n,n); std::mt19937 rng(5); std::uniform_real_distribution<double> U(-0.5,0.5);
     for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++) D(i,j)=D(j,i)=U(rng);
@@ -360,7 +358,7 @@ TEST(GeometryDerivatives, PG_CartsGGAPointSetPullbackIsTheFiniteDifferenceOfItsE
         }
         return E;
     };
-    const auto res=face.MakePointSetPullbackGGA(pts, c, b, D, h2o.get());
+    const auto res=face.AdjointGGA(pts, c, b, D, h2o.get());
     ASSERT_TRUE(res) << res.Error().why;
     const double h=1e-5;
     for (size_t A=0;A<R.size();A++) for (int k=0;k<3;k++)
@@ -388,15 +386,16 @@ TEST(GeometryDerivatives, PG_CartsGGAPointSetPullbackIsTheFiniteDifferenceOfItsE
         EXPECT_NEAR(res->moment(a+1,bb+1), fd, 1e-7*std::max(1.0,std::fabs(fd))) << "moment " << a << bb;
     }
     // b = 0: the LDA pullback bit for bit (the LDA arithmetic is a separate branch, untouched)
-    const auto lda=face.MakePointSetPullback(pts, c, D, h2o.get());
-    const auto gga0=face.MakePointSetPullbackGGA(pts, c, rvec3vec_t(pts.size(), rvec3_t(0,0,0)), D, h2o.get());
+    const auto lda=face.Adjoint(pts, c, D, h2o.get());
+    const auto gga0=face.AdjointGGA(pts, c, rvec3vec_t(pts.size(), rvec3_t(0,0,0)), D, h2o.get());
     ASSERT_TRUE(lda); ASSERT_TRUE(gga0);
     for (size_t A=0;A<R.size();A++) for (int k=0;k<3;k++) EXPECT_NEAR(C(gga0->gradient[A],k), C(lda->gradient[A],k), 1e-14*std::max(1.0,std::fabs(C(lda->gradient[A],k))));
-    EXPECT_THROW((void)face.MakePointSetPullbackGGA(pts, c, rvec3vec_t(2), D, h2o.get()), std::invalid_argument);
+    EXPECT_THROW((void)face.AdjointGGA(pts, c, rvec3vec_t(2), D, h2o.get()), std::invalid_argument);
 }
 
 // GATE 4, the refusals: a family with no derivative yet answers Can...() false AND its methods refuse with a reason (the Outcome); a family
-// that gives them answers Can...() true AND its methods answer.  PG_Spherical refuses all four in increment 1; PG_Cart gives all four.
+// that gives them answers Can...() true AND its methods answer.  PG_Spherical refuses all four in increment 1; PG_Cart gives all four.  The jets
+// (CentreForward::Forward) have no Can query since 2026-12-04 (D-POINTSET-CAST "2a"): the Outcome alone says whether they answer.
 TEST(GeometryDerivatives, EachCanQueryAgreesWithWhetherItsMethodAnswers)
 {
     const auto h2o=Water();
@@ -406,16 +405,17 @@ TEST(GeometryDerivatives, EachCanQueryAgreesWithWhetherItsMethodAnswers)
     for (const BasisSet::Orbital_1E_IBS<double>* b : {static_cast<const BasisSet::Orbital_1E_IBS<double>*>(&sph), static_cast<const BasisSet::Orbital_1E_IBS<double>*>(cart.get())})
     {
         const hmat_t<double> A(b->GetNumFunctions());
-        BasisSet::PointJets<double> J;
+        BasisSet::CentreJets<double> J;
         const auto s=b->MakeOverlapPullback(A,h2o.get()), k=b->MakeKineticPullback(A,h2o.get()), v=b->MakeNuclearPullback(A,h2o.get());
-        const auto j=b->JetsOn(rvec3vec_t(1, rvec3_t(0.1,0.2,0.3)), 0, h2o.get(), J);
+        const auto j=b->Forward(rvec3vec_t(1, rvec3_t(0.1,0.2,0.3)), 0, h2o.get(), J);
         EXPECT_EQ(b->CanPullbackOverlap(), bool(s)); EXPECT_EQ(b->CanPullbackKinetic(), bool(k));
-        EXPECT_EQ(b->CanPullbackNuclear(), bool(v)); EXPECT_EQ(b->CanGiveJets(), bool(j));
+        EXPECT_EQ(b->CanPullbackNuclear(), bool(v));
+        EXPECT_EQ(b==cart.get(), bool(j)) << "Forward has no Can query (deleted 2026-12-04): it answers, or refuses by name";
         if (!s) EXPECT_FALSE(s.Error().why.empty());
         if (!j) EXPECT_FALSE(j.Error().why.empty());
     }
     EXPECT_FALSE(sph.CanPullbackOverlap()) << "PG_Spherical has no geometry derivative in increment 1";
-    EXPECT_TRUE(cart->CanPullbackOverlap() && cart->CanGiveJets()) << "PG_Cart gives them";
+    EXPECT_TRUE(cart->CanPullbackOverlap()) << "PG_Cart gives them";
 }
 
 // GATE 5, the Dunlap pieces (§13.2): the DZVP block's MakeRepulsion3CPullback(fit, D, a) = Σ D_ij a_k ∂(ij|k)/∂R and its Coulomb fit's

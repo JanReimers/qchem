@@ -18,7 +18,6 @@ import qchem.ChargeDensity;
 import qchem.BasisSet.Orbital_DFT_IBS;         // cast bs UP to the reciprocal-space DFT capability (Hartree/XC)
 import qchem.BasisSet.G_FieldEvaluator;    // G_RasterTransform: the fit basis's FFT pair (RhoOnGrid, the BALL route)
 import qchem.Fitting.FunctionFitter;        // Fitting::Factory (both PW fitters) + ProjectedDensity_G / ProjectedScalar_R
-import qchem.BasisSet.PointSetPullback;     // the block face the Becke mesh's pullback asks (READY 4)
 import qchem.BasisSet.Transition_DFT_IBS;    // the (k+q, k) pair faces the transition Sample/Matrix go through (R3)
 import qchem.Mesh.Quadrature;                 // qcMesh::Mesh (the cVxc_DFT engine's quadrature mesh)
 import qchem.Reporting;                       // Timed (the setup/scf timing ledger)
@@ -566,46 +565,46 @@ tSinglesDensitySampler<T>::MakeQuadraturePullback(const rvec_t& f, const Structu
     return R::Ok({r.gradient, r.virial});
 }
 
-// THE BLOCK's FACE.  A cross-cast per call, abstract -> abstract, as Matrix's own DFT cross-cast: this sampler is built ONCE per run (by
-// MakeDensitySampler, from the fit basis and its quadrature) but serves every block the term hands it per call, Bloch and real TRIM alike,
-// so a capability handed at construction would have to be a per-block table keyed by the block -- the probing it would replace (the
-// controller's condition (a), 2026-11-19).  A block without the face is a named refusal (CanT false, PointSetOf's Fail), never a null deref.
+// THE BLOCK's ADJOINT FACE (user rulings 2026-12-04, D-POINTSET-CAST: "(a) Evaluatable_IBS", "1a" CentreForward / CentreAdjoint).  Every
+// orbital block IS a BasisSet::CentreAdjoint, so the block this sampler is handed per call, Bloch or real TRIM, gives the face by an implicit
+// upcast and the sampler uses only that face.  A family without the derivative answers CanAdjoint false and is refused by name (CanT false,
+// PointSetOf's Fail, naming the block).
 template <class T> template <class U> bool tSinglesDensitySampler<T>::CanT(const tobs_t<U>* bs) const
 {
     if (!MeshDerivativeGap().empty()) return false;
-    const auto* face=dynamic_cast<const BasisSet::PointSetPullback<U>*>(bs);
-    return face && face->CanPointSetPullback();
+    const BasisSet::CentreAdjoint<U>& face=*bs;
+    return face.CanAdjoint();
 }
-template <class T> template <class U> Outcome<typename BasisSet::PointSetPullback<U>::Result,AD::NoGradient>
+template <class T> template <class U> Outcome<typename BasisSet::CentreAdjoint<U>::Result,AD::NoGradient>
 tSinglesDensitySampler<T>::PointSetOf(const tobs_t<U>* bs, const rvec_t& v, const hmat_t<U>& D, const Structure* st) const
 {
-    using R=Outcome<typename BasisSet::PointSetPullback<U>::Result,AD::NoGradient>;
+    using R=Outcome<typename BasisSet::CentreAdjoint<U>::Result,AD::NoGradient>;
     if (const std::string gap=MeshDerivativeGap(); !gap.empty()) return R::Fail({gap});
-    const auto* face=dynamic_cast<const BasisSet::PointSetPullback<U>*>(bs);
-    if (!face || !face->CanPointSetPullback()) return R::Fail({"the orbital block "+bs->Name()+" gives no point-set pullback"});
+    const BasisSet::CentreAdjoint<U>& face=*bs;
+    if (!face.CanAdjoint()) return R::Fail({"the orbital block "+bs->Name()+" gives no point-set pullback"});
     const qcMesh::Mesh& m=*itsQuad.GetMesh();
     if (v.size()!=m.size()) return R::Fail({"the XC field is not on the mesh"});
     if (!st || st->GetNumAtoms()!=m.NSites()) return R::Fail({"the XC mesh's site blocks are not the structure's atoms"});
     rvec_t c(m.size());
     const rvec_t& w=m.Weights();
     for (size_t g=0; g<c.size(); g++) c[g]=w[g]*v[g];
-    return face->MakePointSetPullback(m.Points(), c, D, st);
+    return face.Adjoint(m.Points(), c, D, st);
 }
 // The GGA sibling of PointSetOf (stage 5b; on the base since the k-fold of 2026-11-29, which calls both): c = w v and b = w 𝐰.
-template <class T> template <class U> Outcome<typename BasisSet::PointSetPullback<U>::Result,AD::NoGradient>
+template <class T> template <class U> Outcome<typename BasisSet::CentreAdjoint<U>::Result,AD::NoGradient>
 tSinglesDensitySampler<T>::GGAPointSetOf(const tobs_t<U>* bs, const rvec_t& v, const rvec3vec_t& w, const hmat_t<U>& D, const Structure* st) const
 {
-    using R=Outcome<typename BasisSet::PointSetPullback<U>::Result,AD::NoGradient>;
+    using R=Outcome<typename BasisSet::CentreAdjoint<U>::Result,AD::NoGradient>;
     if (const std::string gap=MeshDerivativeGap(); !gap.empty()) return R::Fail({gap});
-    const auto* face=dynamic_cast<const BasisSet::PointSetPullback<U>*>(bs);
-    if (!face || !face->CanPointSetPullbackGGA()) return R::Fail({"the orbital block "+bs->Name()+" gives no GGA point-set pullback (its family has no basis Hessian yet)"});
+    const BasisSet::CentreAdjoint<U>& face=*bs;
+    if (!face.CanAdjointGGA()) return R::Fail({"the orbital block "+bs->Name()+" gives no GGA point-set pullback (its family has no basis Hessian yet)"});
     const qcMesh::Mesh& m=*itsQuad.GetMesh();
     if (v.size()!=m.size() || w.size()!=m.size()) return R::Fail({"the GGA XC field {v, w} is not on the mesh"});
     if (!st || st->GetNumAtoms()!=m.NSites()) return R::Fail({"the XC mesh's site blocks are not the structure's atoms"});
     rvec_t c(m.size()); rvec3vec_t b(m.size());
     const rvec_t& wt=m.Weights();
     for (size_t g=0; g<c.size(); g++) { c[g]=wt[g]*v[g]; b[g]=wt[g]*w[g]; }
-    return face->MakePointSetPullbackGGA(m.Points(), c, b, D, st);
+    return face.AdjointGGA(m.Points(), c, b, D, st);
 }
 template <class T> template <class P> rvec3vec_t tSinglesDensitySampler<T>::FinishPullback(const P& p) const
 {
@@ -647,7 +646,7 @@ tSinglesDensitySampler<T>::VirialT(const tobs_t<U>* bs, const rvec_t& v, const h
 
 // THE k-FOLD of the whole-density calls (user ruling 2026-11-22 "yes").  Each block (either scalar) is one entry; entries whose blocks are
 // KFoldable with one non-zero domain AND see the same field (one spin's v, and on a GGA its w) form a group, and a group of two or more goes
-// through its first block's MakePointSetPullbackFolded (a GGA: MakePointSetPullbackGGAFolded, lane S 2026-11-29) with every member's D widened
+// through its first block's AdjointFolded (a GGA: AdjointGGAFolded, lane S 2026-11-29) with every member's D widened
 // onto the complex face.  The rest go alone, exactly as the per-block calls.  Linear end to end: the finish (owners, the u moment) of a summed
 // result is the sum of the finishes.  An entry's w null is the LDA call, bit for bit the pre-GGA fold.
 template <class T> template <class Res, class Finish, class Add> Outcome<Res,AD::NoGradient>
@@ -697,17 +696,17 @@ tSinglesDensitySampler<T>::FoldedEntriesT(const std::vector<FoldEntry>& e, const
                    widened.push_back(std::move(d)); }
             terms.push_back({x.kf, &widened.back()});
         }
-        auto viaLead=[&](const auto* face)->R
+        auto viaLead=[&]<class U>(const tobs_t<U>* lead)->R   // the lead block's adjoint face (an implicit upcast)
         {
-            if (!face) return R::Fail({"the orbital block gives no point-set pullback"});
-            if (e[i].w && !face->CanPointSetPullbackGGA()) return R::Fail({"the orbital block gives no GGA point-set pullback (its family has no basis Hessian yet)"});
-            const auto p= e[i].w ? face->MakePointSetPullbackGGAFolded(m.Points(), c, b, terms, st)
-                                 : face->MakePointSetPullbackFolded(m.Points(), c, terms, st);
+            const BasisSet::CentreAdjoint<U>& face=*lead;
+            if (!face.CanAdjoint()) return R::Fail({"the orbital block "+lead->Name()+" gives no point-set pullback"});
+            if (e[i].w && !face.CanAdjointGGA()) return R::Fail({"the orbital block "+lead->Name()+" gives no GGA point-set pullback (its family has no basis Hessian yet)"});
+            const auto p= e[i].w ? face.AdjointGGAFolded(m.Points(), c, b, terms, st)
+                                 : face.AdjointFolded(m.Points(), c, terms, st);
             if (!p) return R::Fail(p.Error());
             return R::Ok(finish(*p));
         };
-        const R r= e[i].bs ? viaLead(dynamic_cast<const BasisSet::PointSetPullback<T>*>(e[i].bs))
-                           : viaLead(dynamic_cast<const BasisSet::PointSetPullback<double>*>(e[i].rbs));
+        const R r= e[i].bs ? viaLead(e[i].bs) : viaLead(e[i].rbs);
         if (!r) return r;
         add(total, *r);
     }
@@ -915,8 +914,8 @@ template <class T, class Base> hmat_t<T> tSinglesGradientSampler<T,Base>::Matrix
 template <class T, class Base> template <class U> bool tSinglesGradientSampler<T,Base>::CanGGA(const tobs_t<U>* bs) const
 {
     if (!this->MeshDerivativeGap().empty()) return false;
-    const auto* face=dynamic_cast<const BasisSet::PointSetPullback<U>*>(bs);   // abstract -> abstract, as CanT
-    return face && face->CanPointSetPullbackGGA();
+    const BasisSet::CentreAdjoint<U>& face=*bs;
+    return face.CanAdjointGGA();
 }
 template <class T, class Base> template <class U> Outcome<rvec3vec_t,AD::NoGradient>
 tSinglesGradientSampler<T,Base>::PullbackGGAT(const tobs_t<U>* bs, const rvec_t& v, const rvec3vec_t& w, const hmat_t<U>& D, const Structure* st) const

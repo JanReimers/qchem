@@ -2,7 +2,6 @@
 // Hartree energy and its fixed-D force legs (the interface carries the design and the rulings).
 module qchem.Fitting.Internal.DeltaDensityFitter;
 import std.compat;
-import qchem.BasisSet.PointSetPullback;   // the block face leg 2 asks (lane B, READY 4)
 
 namespace qchem::Fitting
 {
@@ -43,8 +42,8 @@ hmat_t<double> DeltaDensityFitter::Repulsion(const BasisSet::Orbital_DFT_IBS<dou
 bool DeltaDensityFitter::CanPullbackRepulsion(const BasisSet::Orbital_DFT_IBS<double,double>& orb) const
 {
     if (!ForceGap().empty()) return false;
-    const auto* face=dynamic_cast<const BasisSet::PointSetPullback<double>*>(&orb);   // abstract -> abstract, as the XC sampler's
-    return face && face->CanPointSetPullback();
+    const BasisSet::CentreAdjoint<double>& face=orb;   // the block's adjoint face, an implicit upcast (D-POINTSET-CAST)
+    return face.CanAdjoint();
 }
 
 Outcome<rvec3vec_t,AD::NoGradient> DeltaDensityFitter::MakeRepulsionPullback(const BasisSet::Orbital_DFT_IBS<double,double>& orb, const hmat_t<double>& D,
@@ -52,12 +51,12 @@ Outcome<rvec3vec_t,AD::NoGradient> DeltaDensityFitter::MakeRepulsionPullback(con
 {
     using R=Outcome<rvec3vec_t,AD::NoGradient>;
     if (const std::string gap=AtomsGap(st); !gap.empty()) return R::Fail({gap});
-    const auto* face=dynamic_cast<const BasisSet::PointSetPullback<double>*>(&orb);
-    if (!face || !face->CanPointSetPullback()) return R::Fail({"the orbital block "+orb.Name()+" gives no point-set pullback"});
+    const BasisSet::CentreAdjoint<double>& face=orb;
+    if (!face.CanAdjoint()) return R::Fail({"the orbital block "+orb.Name()+" gives no point-set pullback"});
     const qcMesh::Mesh& m=*itsMesh;
     rvec_t c(m.size());
     for (size_t g=0; g<c.size(); g++) c[g]=(*itsW)[g]*itsV[g];
-    const auto p=face->MakePointSetPullback(m.Points(), c, D, st);
+    const auto p=face.Adjoint(m.Points(), c, D, st);
     if (!p) return R::Fail(p.Error());
     rvec3vec_t G=p->gradient;
     for (size_t a=0; a<m.NSites(); a++)

@@ -35,7 +35,7 @@ namespace qchem
 {
 
 namespace PG = ::qchem::BasisSet::Gaussian::PG_Cart;
-using SCFIter = qchem::SCFIterator::MolecularSCFIterator;   // item 2: the atom/molecule display subclass
+using SCFIter = qchem::SCFIterator::tSCFIterator<double>;   // the plain trace layout (TraceColumns unstated, V1.27)
 
 
 // Build the molecular orbital basis, optionally SALC point-group-blocked.  When symmetry is off the

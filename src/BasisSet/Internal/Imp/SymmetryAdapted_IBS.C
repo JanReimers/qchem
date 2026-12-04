@@ -189,31 +189,21 @@ Outcome<rvec3vec_t,AD::NoGradient> SymmetryAdapted_IBS::MakeOverlapPullback(cons
 {return itsRaw->MakeOverlapPullback(FoldUp(D), st);}
 Outcome<rvec3vec_t,AD::NoGradient> SymmetryAdapted_IBS::MakeKineticPullback(const hmat_t<double>& D, const Structure* st) const
 {return itsRaw->MakeKineticPullback(FoldUp(D), st);}
-bool SymmetryAdapted_IBS::CanPointSetPullback() const
+bool SymmetryAdapted_IBS::CanAdjoint() const {return itsRaw->CanAdjoint();}
+Outcome<CentreAdjoint<double>::Result,AD::NoGradient>
+SymmetryAdapted_IBS::Adjoint(const rvec3vec_t& pts, const rvec_t& c, const hmat_t<double>& D, const Structure* st) const
 {
-    const auto* f=dynamic_cast<const PointSetPullback<double>*>(itsRaw);   // abstract -> abstract cross-cast
-    return f && f->CanPointSetPullback();
+    if (!itsRaw->CanAdjoint())
+        return Outcome<CentreAdjoint<double>::Result,AD::NoGradient>::Fail({"the raw basis under the SALC block "+Name()+" gives no point-set pullback"});
+    return itsRaw->Adjoint(pts, c, FoldUp(D), st);
 }
-Outcome<PointSetPullback<double>::Result,AD::NoGradient>
-SymmetryAdapted_IBS::MakePointSetPullback(const rvec3vec_t& pts, const rvec_t& c, const hmat_t<double>& D, const Structure* st) const
+bool SymmetryAdapted_IBS::CanAdjointGGA() const {return itsRaw->CanAdjointGGA();}
+Outcome<CentreAdjoint<double>::Result,AD::NoGradient>
+SymmetryAdapted_IBS::AdjointGGA(const rvec3vec_t& pts, const rvec_t& c, const rvec3vec_t& b, const hmat_t<double>& D, const Structure* st) const
 {
-    const auto* f=dynamic_cast<const PointSetPullback<double>*>(itsRaw);
-    if (!f || !f->CanPointSetPullback())
-        return Outcome<PointSetPullback<double>::Result,AD::NoGradient>::Fail({"the raw basis under the SALC block "+Name()+" gives no point-set pullback"});
-    return f->MakePointSetPullback(pts, c, FoldUp(D), st);
-}
-bool SymmetryAdapted_IBS::CanPointSetPullbackGGA() const
-{
-    const auto* f=dynamic_cast<const PointSetPullback<double>*>(itsRaw);   // abstract -> abstract cross-cast
-    return f && f->CanPointSetPullbackGGA();
-}
-Outcome<PointSetPullback<double>::Result,AD::NoGradient>
-SymmetryAdapted_IBS::MakePointSetPullbackGGA(const rvec3vec_t& pts, const rvec_t& c, const rvec3vec_t& b, const hmat_t<double>& D, const Structure* st) const
-{
-    const auto* f=dynamic_cast<const PointSetPullback<double>*>(itsRaw);
-    if (!f || !f->CanPointSetPullbackGGA())
-        return Outcome<PointSetPullback<double>::Result,AD::NoGradient>::Fail({"the raw basis under the SALC block "+Name()+" gives no GGA point-set pullback"});
-    return f->MakePointSetPullbackGGA(pts, c, b, FoldUp(D), st);
+    if (!itsRaw->CanAdjointGGA())
+        return Outcome<CentreAdjoint<double>::Result,AD::NoGradient>::Fail({"the raw basis under the SALC block "+Name()+" gives no GGA point-set pullback"});
+    return itsRaw->AdjointGGA(pts, c, b, FoldUp(D), st);
 }
 bool SymmetryAdapted_IBS::CanPointCoulomb() const
 {

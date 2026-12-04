@@ -34,7 +34,6 @@ import qchem.SlotMap;                       // InstanceSlotMap: the per-block ad
 import qchem.BasisSet.GradOverlap3C;   // the δ basis's gradient 3-centre overlap (GGA stage 2)
 import qchem.BasisSet.PairProjection;  // ScreenedMatrixIntegrator -- the pair route's MatrixAdjoint view
 import qchem.BasisSet.GSpaceDensityProjector;
-import qchem.BasisSet.PointSetPullback;   // the block face the Becke mesh's pullback asks (READY 4)   // the BALL route's ρ̃ (V-ONE-OF-N 3c)
 export import qchem.Mesh.Integrator;        // qcMesh::MatrixAdjoint -- the ONE face this engine names
 import qchem.Types;
 import qchem.Symmetry.Group;                 // Forces (Group face step 3)
@@ -151,7 +150,7 @@ public:
     hmat_t<T> Matrix(const tobs_t<T>* bs, const rvec_t& v) const override;
     //! \brief The derivatives beside \c Matrix on a FREE atom-centred mesh (lane B 2026-11-19, READY 4; the controller-approved split): the
     //! block's functions moving and my points riding their owners (\c qcMesh::Mesh::OwnerOffsets), my WEIGHTS HELD -- their motion is
-    //! \c MakeQuadraturePullback's.  Per block, \f$c_g=w_gv_g\f$ through the block's \c BasisSet::PointSetPullback: the owner of each point gains
+    //! \c MakeQuadraturePullback's.  Per block, \f$c_g=w_gv_g\f$ through the block's own \c Adjoint: the owner of each point gains
     //! its per-point term; the virial is the moment \f$-\sum_g\f$ perPoint\f$_g\otimes u_g\f$ (the point is \f$X_{owner}+u_g\f$, u not strained).
     //! REFUSED by name on an IMPOSED mesh (a fold: ρ is star-averaged on orbit-rotated grids), on a mesh without owners or a weight response,
     //! and on a block without the face.
@@ -160,7 +159,7 @@ public:
     bool CanVirialMatrix(const tobs_t<T>* bs) const override;
     Outcome<rmat3d_t,AD::NoGradient> MakeMatrixVirial(const tobs_t<T>* bs, const rvec_t& v, const hmat_t<T>& D, const Structure* st) const override;
     //! \brief THE k-FOLD of the two above (user ruling 2026-11-22 "yes"): blocks of one lattice basis (\c BasisSet::KFoldable, equal domains)
-    //! that see the SAME field go through the first one's \c MakePointSetPullbackFolded together -- the functions evaluated once per point
+    //! that see the SAME field go through the first one's \c AdjointFolded together -- the functions evaluated once per point
     //! for all of them -- and the per-point terms ride their owners once.  Every other block goes alone, as \c MakeMatrixPullback.
     Outcome<rvec3vec_t,AD::NoGradient> MakeMatrixPullbackBlocks(const SampledBlocks<T>& b, const Structure* st) const override;
     Outcome<rmat3d_t,AD::NoGradient>   MakeMatrixVirialBlocks  (const SampledBlocks<T>& b, const Structure* st) const override;
@@ -178,7 +177,7 @@ protected:   // the periodic subclass contracts through the same fitter and tabl
     //! Empty when my mesh can give the derivatives (free, owners, a weight response); otherwise why not.
     std::string MeshDerivativeGap() const;
     //! The block-generic bodies of the pullback and virial (U the block scalar): \a virial picks which.
-    template <class U> Outcome<typename BasisSet::PointSetPullback<U>::Result,AD::NoGradient>
+    template <class U> Outcome<typename BasisSet::CentreAdjoint<U>::Result,AD::NoGradient>
         PointSetOf(const tobs_t<U>* bs, const rvec_t& v, const hmat_t<U>& D, const Structure* st) const;
     template <class U> Outcome<rvec3vec_t,AD::NoGradient> PullbackT(const tobs_t<U>* bs, const rvec_t& v, const hmat_t<U>& D, const Structure* st) const;
     template <class U> Outcome<rmat3d_t,AD::NoGradient>   VirialT  (const tobs_t<U>* bs, const rvec_t& v, const hmat_t<U>& D, const Structure* st) const;
@@ -186,8 +185,8 @@ protected:   // the periodic subclass contracts through the same fitter and tabl
     //! The two finishes of a point-set result: the points ride their owners (pullback), or the moment less perPoint (x) u (virial).
     template <class P> rvec3vec_t FinishPullback(const P& p) const;
     template <class P> rmat3d_t   FinishVirial  (const P& p) const;
-    //! The GGA sibling of \c PointSetOf: \f$c_g=w_gv_g\f$, \f$\mathbf b_g=w_g\mathbf w_g\f$ through the block's \c MakePointSetPullbackGGA.
-    template <class U> Outcome<typename BasisSet::PointSetPullback<U>::Result,AD::NoGradient>
+    //! The GGA sibling of \c PointSetOf: \f$c_g=w_gv_g\f$, \f$\mathbf b_g=w_g\mathbf w_g\f$ through the block's \c AdjointGGA.
+    template <class U> Outcome<typename BasisSet::CentreAdjoint<U>::Result,AD::NoGradient>
         GGAPointSetOf(const tobs_t<U>* bs, const rvec_t& v, const rvec3vec_t& w, const hmat_t<U>& D, const Structure* st) const;
     //! ONE block of a whole-density call, either scalar (exactly one of the two (block, D) pairs set); \c w null is an LDA field.
     struct FoldEntry

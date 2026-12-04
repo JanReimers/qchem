@@ -377,7 +377,8 @@ MoleculeRequest molecule_request(const qcb_request* req)
 
 //! What an atom request resolves to: the lone atom (Z, net charge) and its options, read in the DECK's spelling by the deck's own
 //! readers -- the top-level keys and the `atom` block into RunOptions (deck::FromJson: schema 2, strict), the deck's
-//! `acceleratorOptions` into AcceleratorOptions -- so the GUI states an atom exactly as a deck does, with no names of its own.
+//! `acceleratorOptions` into AcceleratorOptions, and its one-stage `scf` block into the run's SCFParams (a stated smearing kT, the
+//! gates: what a deck states for an atom, the GUI can; lane G 2026-12-04) -- so the GUI states an atom exactly as a deck does.
 struct AtomRequest
 {
     qchem::Atom               atom;
@@ -394,7 +395,10 @@ AtomRequest atom_request(int Z, int charge, const char* optionsJson)
         qchem::deck::FromJson(j["acceleratorOptions"], r.acc);
         j.erase("acceleratorOptions");
     }
+    const nlohmann::json scf = j.contains("scf") ? j["scf"] : nlohmann::json{};   // the deck's one-stage `scf` block (smearingkT, gates, ...)
+    j.erase("scf");
     qchem::deck::FromJson(j, r.opts);
+    if (!scf.is_null()) qchem::deck::FromJson(scf, r.opts.scf);   // the deck's own reader, after the options so nothing of theirs overrides it
     return r;
 }
 

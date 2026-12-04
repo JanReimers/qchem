@@ -65,7 +65,7 @@ public:
     //! \copydoc FirstOrderDensityFit<double>::Repulsion
     hmat_t<double> Repulsion(const BasisSet::Orbital_DFT_IBS<double,double>& orb) const override;
     //! Leg 2 of the force for one block: \f$\sum_g w_gv_g\,\partial\rho_D(r_g)\f$, the block's functions moving and the points riding their
-    //! owners, the weights held (\c BasisSet::PointSetPullback with \f$c_g=w_gv_g\f$).
+    //! owners, the weights held (the block's own \c Adjoint with \f$c_g=w_gv_g\f$).
     bool CanPullbackRepulsion(const BasisSet::Orbital_DFT_IBS<double,double>& orb) const override;
     Outcome<rvec3vec_t,AD::NoGradient> MakeRepulsionPullback(const BasisSet::Orbital_DFT_IBS<double,double>& orb, const hmat_t<double>& D,
                                                              const Structure* st) const override;

@@ -174,35 +174,35 @@ template <class T> Outcome<rmat3d_t,AD::NoGradient> tGPW_IBS<T>::MakeSpeciesFiel
 template <class T> Outcome<rmat3d_t,AD::NoGradient> tGPW_IBS<T>::MakeProjectorVirial(const Structure* cl, const SpeciesProjectorSet& ps, const hmat_t<T>& D) const
 {return Part(GPW_Evaluator::SeparablePPPullback(cl, ps, WidenD<T>(D)), &Gaussian::LatticeSum1E::GeometryPullback::virial);}
 
-template <class T> Outcome<typename BasisSet::PointSetPullback<T>::Result,AD::NoGradient>
-tGPW_IBS<T>::MakePointSetPullback(const rvec3vec_t& pts, const rvec_t& c, const hmat_t<T>& D, const Structure* st) const
+template <class T> Outcome<typename BasisSet::CentreAdjoint<T>::Result,AD::NoGradient>
+tGPW_IBS<T>::Adjoint(const rvec3vec_t& pts, const rvec_t& c, const hmat_t<T>& D, const Structure* st) const
 {
-    using R=Outcome<typename BasisSet::PointSetPullback<T>::Result,AD::NoGradient>;
+    using R=Outcome<typename BasisSet::CentreAdjoint<T>::Result,AD::NoGradient>;
     if (!GPW_Evaluator::CanOneElectronPullback()) return R::Fail({"a home-only (molecule in a box) GPW block gives no point-set pullback"});
     const auto p=GPW_Evaluator::PointSetPullback(pts, c, WidenD<T>(D), st);
     return R::Ok({p.gradient, p.moment, p.perPoint});
 }
-template <class T> Outcome<typename BasisSet::PointSetPullback<T>::Result,AD::NoGradient>
-tGPW_IBS<T>::MakePointSetPullbackGGA(const rvec3vec_t& pts, const rvec_t& c, const rvec3vec_t& b, const hmat_t<T>& D, const Structure* st) const
+template <class T> Outcome<typename BasisSet::CentreAdjoint<T>::Result,AD::NoGradient>
+tGPW_IBS<T>::AdjointGGA(const rvec3vec_t& pts, const rvec_t& c, const rvec3vec_t& b, const hmat_t<T>& D, const Structure* st) const
 {
-    using R=Outcome<typename BasisSet::PointSetPullback<T>::Result,AD::NoGradient>;
+    using R=Outcome<typename BasisSet::CentreAdjoint<T>::Result,AD::NoGradient>;
     if (!GPW_Evaluator::CanOneElectronPullback()) return R::Fail({"a home-only (molecule in a box) GPW block gives no point-set pullback"});
     const auto p=GPW_Evaluator::PointSetPullbackGGA(pts, c, b, WidenD<T>(D), st);
     return R::Ok({p.gradient, p.moment, p.perPoint});
 }
-template <class T> Outcome<typename BasisSet::PointSetPullback<T>::Result,AD::NoGradient>
-tGPW_IBS<T>::MakePointSetPullbackFolded(const rvec3vec_t& pts, const rvec_t& c, const std::vector<BasisSet::KFoldTerm>& terms, const Structure* st) const
+template <class T> Outcome<typename BasisSet::CentreAdjoint<T>::Result,AD::NoGradient>
+tGPW_IBS<T>::AdjointFolded(const rvec3vec_t& pts, const rvec_t& c, const std::vector<BasisSet::KFoldTerm>& terms, const Structure* st) const
 {
-    using R=Outcome<typename BasisSet::PointSetPullback<T>::Result,AD::NoGradient>;
+    using R=Outcome<typename BasisSet::CentreAdjoint<T>::Result,AD::NoGradient>;
     if (!GPW_Evaluator::CanOneElectronPullback()) return R::Fail({"a home-only (molecule in a box) GPW block gives no point-set pullback"});
     const auto p=GPW_Evaluator::PointSetPullbackFolded(pts, c, terms, st);
     return R::Ok({p.gradient, p.moment, p.perPoint});
 }
-template <class T> Outcome<typename BasisSet::PointSetPullback<T>::Result,AD::NoGradient>
-tGPW_IBS<T>::MakePointSetPullbackGGAFolded(const rvec3vec_t& pts, const rvec_t& c, const rvec3vec_t& b, const std::vector<BasisSet::KFoldTerm>& terms,
+template <class T> Outcome<typename BasisSet::CentreAdjoint<T>::Result,AD::NoGradient>
+tGPW_IBS<T>::AdjointGGAFolded(const rvec3vec_t& pts, const rvec_t& c, const rvec3vec_t& b, const std::vector<BasisSet::KFoldTerm>& terms,
                                            const Structure* st) const
 {
-    using R=Outcome<typename BasisSet::PointSetPullback<T>::Result,AD::NoGradient>;
+    using R=Outcome<typename BasisSet::CentreAdjoint<T>::Result,AD::NoGradient>;
     if (!GPW_Evaluator::CanOneElectronPullback()) return R::Fail({"a home-only (molecule in a box) GPW block gives no point-set pullback"});
     const auto p=GPW_Evaluator::PointSetPullbackGGAFolded(pts, c, b, terms, st);
     return R::Ok({p.gradient, p.moment, p.perPoint});
