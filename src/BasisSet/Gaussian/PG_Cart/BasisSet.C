@@ -115,7 +115,11 @@ public:
 
     // Gaussian::LatticeSum1E -- forward to the NR_Evaluator base subobject's lattice-sum kernels (it owns the
     // radials/pols/ns and ENUMERATES the offsets internally per shell pair: there is no cut in R).
-    // (The (phase,A) overloads are distinct from the mixin's finite MakeOverlap()/MakeKinetic()/MakeNuclear(cl).)
+    // (The (phase,A) overloads are distinct from the mixin's finite MakeOverlap()/MakeKinetic()/MakeNuclear(cl), which stay visible here:
+    // D-WARNINGS, -Woverloaded-virtual's outliers.)
+    using Gaussian::EOrbital_1E_IBS<Evaluators::PG_Cart_MnD::NR_Evaluator>::MakeOverlap;
+    using Gaussian::EOrbital_1E_IBS<Evaluators::PG_Cart_MnD::NR_Evaluator>::MakeKinetic;
+    using Gaussian::EOrbital_1E_IBS<Evaluators::PG_Cart_MnD::NR_Evaluator>::MakeNuclear;
     virtual chmat_t MakeOverlap(const cellphase_t& phase, const UnitCell& A) const override;
     virtual cvec_t  MakeOverlap(const cellphase_t& phase, const UnitCell& A,
                                 const Gaussian::LatticeSum1E::GaussianFunction& g) const override;
