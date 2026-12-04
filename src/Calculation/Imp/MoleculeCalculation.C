@@ -869,26 +869,40 @@ void MoleculeCalculation::PilotMesh(const SCFParams& params)
             ++itsPilotCost.referencesBuilt;
             return probes.emplace(MeshName(m), sample(*h)).first->second;   // std::map: references stay valid across later inserts
         };
+        // The roundoff of a rung's sums (qcMesh::MeshSumRoundoff): its point count bounded ABOVE by atoms x radial x (L+1)^2 (a Lebedev or
+        // Gauss-Legendre product rule of degree L has fewer than (L+1)^2 directions), the scale the largest element (or term energy) the mesh
+        // MOVED: a mesh-free value (the kinetic, an analytic Een) is bit-equal on both rungs and is no mesh sum (Rb's Een, 7e3 Ha, would set it).
+        const double nAtoms=itsStructure->GetNumAtoms();
+        auto pointsAtMost=[&](const qcMesh::MeshParams& m){return nAtoms*m.nRadial*double(m.angularDegree+1)*double(m.angularDegree+1);};
         const qcMesh::BeckeRungDistance distance=[&](const qcMesh::MeshParams& a, const qcMesh::MeshParams& b)
         {
             const Probe& pa=probe(a);
             const Probe& pb=probe(b);
             if (pa.E.size()!=pb.E.size()) throw std::logic_error("MoleculeCalculation::PilotMesh: two meshes hand back different term lists");
-            double worst=0.0;
+            double worst=0.0, scale=0.0;
             for (size_t t=0;t<pa.E.size();t++)
             {
                 if (!pa.climbed[t]) continue;   // a Hartree the mesh cannot size (HartreeConvergesWithMesh)
-                if (onE) { worst=std::max(worst, std::fabs(pa.E[t]-pb.E[t])); continue; }
+                if (onE)
+                {
+                    worst=std::max(worst, std::fabs(pa.E[t]-pb.E[t]));
+                    if (pa.E[t]!=pb.E[t]) scale=std::max({scale, std::fabs(pa.E[t]), std::fabs(pb.E[t])});
+                    continue;
+                }
                 for (size_t k=0;k<pa.H[t].size();k++)
                 {
                     const auto& x=pa.H[t][k]; const auto& y=pb.H[t][k];
-                    for (size_t r=0;r<x.rows();r++) for (size_t q=r;q<x.columns();q++) worst=std::max(worst, std::fabs(x(r,q)-y(r,q)));
+                    for (size_t r=0;r<x.rows();r++) for (size_t q=r;q<x.columns();q++)
+                    {
+                        worst=std::max(worst, std::fabs(x(r,q)-y(r,q)));
+                        if (x(r,q)!=y(r,q)) scale=std::max({scale, std::fabs(x(r,q)), std::fabs(y(r,q))});
+                    }
                 }
             }
-            return worst;
+            return qcMesh::BeckeRungDifference(worst, qcMesh::MeshSumRoundoff(pointsAtMost(a), scale)+qcMesh::MeshSumRoundoff(pointsAtMost(b), scale));
         };
         const int cap = qcMesh::BeckePilotMaxRaises(qcMesh::BeckePilotRoleOf(stated), round);   // THE rule (qchem.Mesh.BeckeClimb), as the solid
-        const qcMesh::BeckeClimbResult climb=qcMesh::ClimbBeckeLadder(itsSetup->xcMesh, target, cal, false, distance, cap);
+        const qcMesh::BeckeClimbResult climb=qcMesh::ClimbBeckeLadder(itsSetup->xcMesh, target, cal, distance, cap);
         itsPilotCost.rounds=round+1;
         rpt::json steps=rpt::json::array();
         bool over=false;
@@ -896,11 +910,20 @@ void MoleculeCalculation::PilotMesh(const SCFParams& params)
         {
             over = over || step.over;
             std::cout<<tag<<"round "<<round<<"  "<<std::setw(8)<<std::left<<step.axis<<std::right<<" delivered "<<std::scientific<<std::setprecision(3)
-                     <<step.delivered<<" (tail estimate "<<step.tailEstimate<<") on "<<MeshName(step.rung)<<" against "<<MeshName(step.reference)<<"  "
+                     <<step.delivered<<" (tail estimate "<<step.tailEstimate<<") on "<<MeshName(step.rung)<<" against "<<MeshName(step.reference)
+                     <<(step.beyond ? " [one rung past: d2 " : "");
+            if (step.beyond)
+            {
+                std::cout<<step.beyondDelivered<<" against "<<MeshName(*step.beyond);
+                if (step.beyondAtRoundoff) std::cout<<", at its roundoff: no change seen, estimate d1 + d2]";
+                else                       std::cout<<", r = d2/d1 "<<step.ratio<<"]";
+            }
+            std::cout<<"  "
                      <<(!step.over ? "meets " : stated ? "OVER, and the mesh is STATED: honoured, " : "OVER ")<<(onE ? "|ΔE| " : "max|ΔH| ")<<"target "
                      <<target<<std::endl<<std::defaultfloat<<std::setprecision(prec0);
             steps.push_back({{"axis",step.axis},{"delivered",step.delivered},{"tailEstimate",step.tailEstimate},{"mesh",MeshName(step.rung)},
                              {"reference",MeshName(step.reference)},{"over",step.over}});
+            if (step.beyond) {steps.back()["beyond"]=MeshName(*step.beyond); steps.back()["d1"]=step.delivered; steps.back()["d2"]=step.beyondDelivered; steps.back()["r"]=step.ratio; steps.back()["d2AtRoundoff"]=step.beyondAtRoundoff;}
         }
         const char* end = climb.end==qcMesh::BeckeClimbResult::End::Settled ? "settled"
                         : climb.end==qcMesh::BeckeClimbResult::End::AxisEnd ? "axisEnd" : "raiseCap";

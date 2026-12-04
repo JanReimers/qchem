@@ -430,7 +430,7 @@ TEST(GPW_NaF, Γ_GeometryRunSizesItsBeckeMesh_Long)
     ASSERT_EQ(xc.cellKind, qcMesh::UnitCellKind::Becke) << "a geometry run's XC follows the atoms";
     EXPECT_TRUE(c.PilotCost().settled);
     const qcMesh::BeckeLadderCalibration cal;   // two rungs up on the angular axis, one on the radial
-    const auto A=c.XCMeshAudit(*qcMesh::BeckeRadialRungAbove(*qcMesh::BeckeAngularRungAbove(*qcMesh::BeckeAngularRungAbove(xc, cal, false), cal, false)));
+    const auto A=c.XCMeshAudit(*qcMesh::BeckeRadialRungAbove(*qcMesh::BeckeAngularRungAbove(*qcMesh::BeckeAngularRungAbove(xc, cal), cal)));
     ASSERT_TRUE(A) << A.Error().Summary();
     double dXC=0.0;
     for (const auto& t : A->terms) if (t.entries=="Exc") dXC=std::max(dXC, t.maxAbsΔH);
@@ -619,6 +619,25 @@ TEST(GPW_NaF, Γ_Becke_PBE_CP2K_Long)
     ASSERT_TRUE(R) << Why(R);
     EXPECT_NEAR(R->TotalCharge(), 8.0, 1e-6);
     EXPECT_NEAR(R->Energy(), -24.4525727, 2e-5) << "PBE on the mesh the run sized from eps (1e-5 x 2 atoms) vs CP2K at 1600 Ry";
+}
+
+// ...AND IMPOSED (lane S 2026-12-03, the NaF PBE tier escape): the same claim on the site-adapted invariant mesh.  Until the fix the invariant
+// ladder was capped at L53 (MnO's site) and entered one rung below it, so this run settled at L47 against L53 (1.45e-5, under the 2e-5 target)
+// and sat 31 uHa above CP2K, with the free run on the same invariant mesh beside it.  F's Oh site builds the invariant L65 the energy needs.
+TEST(GPW_NaF, Γ_Becke_PBE_Imp_CP2K_Long)
+{
+    const Material naf=qchem::Materials::Get("NaF_rocksalt");
+    const Lattice_3D lat=LatticeOf(naf);
+    RunOptions o=NaFOptions(naf, "NaF Gamma Becke PBE imposed");
+    o.model=qchem::Hamiltonian::Model::PBE; o.pp=std::string("gth-pbe-valence");
+    o.imposeSymmetry=true;
+    SCFParams par=NaFGates(); par.KerkerG0=0.0; par.StartingRelaxRo=0.45;
+    o.scf=par;
+    auto calc=qchem::SolidCalculation::Prepare(SolidSetup::Resolve(lat, MakeBasisNaFSR2(*naf.cell), o)).TakeValue(); (void)calc->Converge();
+    auto R=calc->Result();
+    ASSERT_TRUE(R) << Why(R);
+    EXPECT_NEAR(R->TotalCharge(), 8.0, 1e-6);
+    EXPECT_NEAR(R->Energy(), -24.4525727, 2e-5) << "imposed PBE on the invariant mesh the run sized from eps vs CP2K at 1600 Ry";
 }
 
 // THE RE-CONVERGED PBE FORCE AND STRESS ON NaF (the PBE row's "re-converged solid force/stress gate", lane S 2026-11-29): the Si gate's

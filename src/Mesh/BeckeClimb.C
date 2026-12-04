@@ -14,11 +14,16 @@
 //    measures again.
 //  - THE STOPPING RULE: both axes' estimates <= target at the same rung (\c ClimbBeckeLadder).  Never one axis alone: an axis's difference
 //    cannot see the other axis's error (LiF nR 30: angular d 1.1e-6 against a true 1.8e-3, which the radial axis's d 1.4e-3 catches).
+//    And the ANGULAR axis never settles on a difference without a converging ratio: it looks one rung past (\c BeckeLookAheadEstimate).  Its
+//    rungs switch rule families (GL, Lebedev, site-adapted), so two neighbours can agree by accident: NaF under PBE read L47 against L53
+//    1.45e-5, under a 2e-5 target, while L47 sat 31 uHa from the L65 answer (lane S 2026-12-03, a tier escape).  The radial axis is one
+//    family (MHL counts) whose differences fall smoothly (measured, \c BeckeLadderCalibration), so it keeps the single-difference rule.
 //  The calibrated part (where the climb STARTS, \c BeckeEntryRung's \c BeckeLadderCalibration) lives in qchem.Mesh.XCPolicy, and changes
 //  only how many rungs the climb walks, never where it stops.
 export module qchem.Mesh.BeckeClimb;
 import std.compat;
 export import qchem.Mesh.XCPolicy;   // MeshParams, BeckeLadderCalibration, BeckeAngularRungAbove / BeckeRadialRungAbove
+export import qchem.Outcome;         // BeckeAngularRuleQuery: a site without the rule is a legitimate answer
 import qchem.Mesh.Recipe;   // MeshParams and the mesh kinds (V-MESH-FACTORY step 5: qchem.Mesh no longer re-exports it)
 
 export namespace qchem::qcMesh
@@ -31,16 +36,59 @@ export namespace qchem::qcMesh
 //!  - without a ratio, d UNDER-reads a geometric tail by (1 - r) -- bounded by 1/(1 - r), and 6 of 6 banked climbs still met eps;
 //!  - \a dBelow may come from a rung where the OTHER axis differs, so an unchanged difference reads r ~ 1 and the estimate explodes: an extra
 //!    raise (a cost), never an early stop (LiF nR 60 GL 47: d 2.9e-5, estimate 5.0e-4).
-//! A same-axis-only ratio with the calibrated factor as fallback was tried and FAILS on NaF (OpenWork, the seed row).
+//! A same-axis-only ratio with the calibrated factor as fallback was tried and FAILS on NaF (OpenWork, the seed row); the angular axis now
+//! MEASURES its ratio one rung past instead (\c BeckeLookAheadEstimate).
 inline double BeckeTailEstimate(double d, std::optional<double> dBelow)
 {
     if (dBelow && d<*dBelow) return d/(1.0-d/(*dBelow));
     return d;
 }
 
+//! \brief THE MODEL LOOKING ONE RUNG PAST: a rung's error from its difference to the rung above and the next difference up.
+//!
+//! Let \f$e_0, e_1, e_2, \dots\f$ be the errors of the rung, the rung above, the one past it, ..., and \f$d_1 = |e_0 - e_1|\f$,
+//! \f$d_2 = |e_1 - e_2|\f$ the two measured differences.  On a GEOMETRIC tail, \f$d_{k+1} = r\,d_k\f$ with \f$r = d_2/d_1 < 1\f$, so
+//! \f[ e_1 = \sum_{k\ge 2} d_k = \frac{d_2}{1-r}, \qquad e_0 = d_1 + e_1 = d_1 + \frac{d_2}{1-r} = \frac{d_1}{1-r}. \f]
+//! (Not \f$d_1 + d_2\,r/(1-r)\f$: that is \f$d_1 + d_2 + e_2\f$ less \f$d_2\f$.)  \f$r \ge 1\f$ is no geometric tail at all -- a plateau
+//! then a jump, as NaF's F under PBE reads between L47, L53 and L65 -- so the estimate is \f$+\infty\f$ and the axis is raised.
+//! WHAT IT IS NOT: a bound.  It is exact on a geometric tail; on any other it can UNDER-read (a later jump the two differences cannot see).
+//! It only closes the case a single difference cannot: \f$d_1\f$ alone is a lower bound on \f$e_0\f$ whatever the tail, since the rung
+//! above is not exact.  No calibrated factor: \f$r\f$ is measured.  \c ClimbBeckeLadder reports \f$d_1\f$, \f$d_2\f$, \f$r\f$ and this.
+inline double BeckeLookAheadEstimate(double d1, double d2)
+{
+    if (d2<d1) return d1/(1.0-d2/d1);
+    return std::numeric_limits<double>::infinity();
+}
+
+//! \brief Can the mesh be built at this angular degree?  The site-adapted (invariant) builder's answer per site (\c MeshMaker::AngularRuleOn);
+//! an empty query means every degree can (a plain mesh).
+using BeckeAngularRuleQuery = std::function<Outcome<int, AngularRuleMissing>(int degree)>;
+
+//! \brief One measured difference between two rungs, and the ROUNDOFF of the sums it differences (the producer's estimate; 0 = not stated).
+//!
+//! A difference at its own roundoff is noise: a ratio of two such numbers says nothing about the tail (boron, a spherical atom, read
+//! angular differences of 6e-14..1.3e-13 with r = 1.4..3.2, and the look-ahead raised it L29 -> L53 to the pilot's round cap on them;
+//! lane S 2026-12-03).  The producer knows the sums; the climb only compares.  Implicit from a bare double, which states no roundoff.
+struct BeckeRungDifference
+{
+    double delivered=0.0;   //!< the measured difference (max|ΔH_xc| or |ΔE_xc|)
+    double roundoff=0.0;    //!< its roundoff: a difference at or below it measured nothing
+    BeckeRungDifference(double d, double r=0.0) : delivered(d), roundoff(r) {}   // NOLINT: implicit, a bare difference states no roundoff
+    bool AtRoundoff() const {return delivered<=roundoff;}
+};
+
+//! \brief RIGOROUS (statistical) roundoff of a mesh sum: an N-term floating-point sum of terms of size \a scale carries an error that
+//! grows as \f$\sqrt{N}\,u\,\mathrm{scale}\f$ for independent rounding errors (Higham, Accuracy and Stability, \S2.8; the worst case is
+//! \f$N u\f$), u the unit roundoff (taken as machine epsilon, 2u: conservative).  A difference of two such sums carries the sum of their two roundoffs.  \a nPoints may be an upper
+//! bound: an over-estimate only calls more of the noise noise.
+inline double MeshSumRoundoff(double nPoints, double scale)
+{
+    return std::sqrt(std::max(nPoints, 1.0))*std::numeric_limits<double>::epsilon()*std::fabs(scale);
+}
+
 //! \brief max|H_xc(a) - H_xc(b)| at ONE fixed density, for two meshes, in the normalised basis (pin 31's matrix-element measure).  The
 //! caller samples and CACHES: each climb step's reference becomes the next step's rung, so a mesh is sampled once.
-using BeckeRungDistance = std::function<double(const MeshParams& a, const MeshParams& b)>;
+using BeckeRungDistance = std::function<BeckeRungDifference(const MeshParams& a, const MeshParams& b)>;
 
 //! One audit of the climb: \a rung against \a reference, one rung up on \a axis.
 struct BeckeClimbStep
@@ -49,8 +97,12 @@ struct BeckeClimbStep
     std::string axis;            //!< "angular" or "radial"
     MeshParams  reference;       //!< the rung above on that axis
     double      delivered=0.0;   //!< max|ΔH_xc| between the two (measured)
-    double      tailEstimate=0.0;//!< \c BeckeTailEstimate of it (the model)
+    double      tailEstimate=0.0;//!< \c BeckeTailEstimate of it (the model), or \c BeckeLookAheadEstimate when the axis looked one rung past
     bool        over=false;      //!< the estimate is above the target
+    std::optional<MeshParams> beyond;   //!< the angular look-ahead: the rung past \c reference, measured against it (none: no look-ahead)
+    double      beyondDelivered=0.0;    //!< d2: max|ΔH_xc| between \c reference and \c beyond
+    double      ratio=0.0;              //!< r = d2/d1 when the axis looked one rung past (\c BeckeLookAheadEstimate), else 0
+    bool        beyondAtRoundoff=false; //!< d2 is at its roundoff: the look past saw no change, so the estimate is d1 + d2 (no ratio formed)
 };
 
 //! Where and why the climb stopped.
@@ -67,6 +119,7 @@ struct BeckeClimbResult
     int                         raises=0;  //!< rungs climbed
     End                         end=End::Settled;
     std::string                 why;       //!< AxisEnd: the axis that ran out
+    std::optional<AngularRuleMissing> missingRule;   //!< AxisEnd on a site without the angular rule: the builder's account (site, degree, why)
 };
 
 //! \brief THE PILOT'S RULE for a Becke XC mesh: ONE rule, read by every facade (controller 2026-11-24, D-BECKE-ENERGY-AUDIT; user: "What
@@ -84,10 +137,14 @@ constexpr int BeckePilotMaxRaises(BeckePilotRole role, int round) {return (role=
 //! against the rung above on EACH axis (\c BeckeAngularRungAbove, \c BeckeRadialRungAbove), and raises the axis further over.  An axis's
 //! estimate uses its own previous difference only when that was measured at a DIFFERENT rung (a re-measure of the same rung has no ratio:
 //! d/d ~ 1 made the estimate blow up, NaF geometry 2026-11-02).  This is the pilot's rule (\c SolidCalculation::CalibrateRasters) as it was,
-//! lifted out so it can climb at one D and be tested on its own.
+//! lifted out so it can climb at one D and be tested on its own.  THE ANGULAR AXIS does not settle on a difference without a converging ratio
+//! (none measured below, or r >= 1): it measures the rung above against the one past it and takes \c BeckeLookAheadEstimate.  A degree
+//! \a ruleOn says the mesh cannot be built at (a site with no invariant rule there) ends the angular axis, unaudited: AxisEnd, never Settled,
+//! with \c missingRule saying which site.  Every rung pair is measured at most once (a look-ahead's pair is the next raise's audit).  A
+//! look-past difference at its roundoff (\c BeckeRungDifference::AtRoundoff) saw no change, so no ratio is formed: the estimate is d1 + d2.
 //! \param maxRaises  0 = no cap (the ladder's ends bound it: 7 degrees + 5 counts above the bottom).  1 = the pilot's CONFIRMING audit after
 //!                   its one re-convergence: measure, and if over, raise once and stop (\c RaiseCap).  THROWS when negative.
-BeckeClimbResult ClimbBeckeLadder(const MeshParams& start, double target, const BeckeLadderCalibration& cal, bool siteAdapted,
-                                  const BeckeRungDistance& distance, int maxRaises);
+BeckeClimbResult ClimbBeckeLadder(const MeshParams& start, double target, const BeckeLadderCalibration& cal,
+                                  const BeckeRungDistance& distance, int maxRaises, const BeckeAngularRuleQuery& ruleOn={});
 
 } // namespace qchem::qcMesh

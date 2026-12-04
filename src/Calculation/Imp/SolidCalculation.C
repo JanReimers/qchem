@@ -2360,7 +2360,7 @@ std::optional<ResourceRefusal> SolidCalculation::PilotPreflight() const
     std::optional<qcMesh::MeshParams> xcAngular, xcRadial;
     if (xcOnBecke)
     {
-        xcAngular=qcMesh::BeckeAngularRungAbove(xcCur, S.opts.solid.beckeLadder, S.InvariantXCMesh());
+        xcAngular=qcMesh::BeckeAngularRungAbove(xcCur, S.opts.solid.beckeLadder);
         xcRadial =qcMesh::BeckeRadialRungAbove(xcCur);
     }
     auto withRung=[](std::string name, const std::optional<qcMesh::MeshParams>& rung) {return rung ? name+" + "+BeckeName(*rung) : name;};   // the round's names
@@ -2538,7 +2538,7 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
         std::optional<qcMesh::MeshParams> xcAngular, xcRadial;
         if (xcOnBecke)
         {
-            xcAngular=qcMesh::BeckeAngularRungAbove(xcCur, itsImp->setup->opts.solid.beckeLadder, itsImp->setup->InvariantXCMesh());
+            xcAngular=qcMesh::BeckeAngularRungAbove(xcCur, itsImp->setup->opts.solid.beckeLadder);
             xcRadial =qcMesh::BeckeRadialRungAbove(xcCur);
         }
         auto withRung=[](std::string name, const std::optional<qcMesh::MeshParams>& rung) {return rung ? name+" + "+BeckeName(*rung) : name;};
@@ -2559,6 +2559,16 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
                 break;
             }
         }
+        // The raster reference carries the angular rung, when the mesh can be built there: an invariant mesh needs every site's rule at that
+        // degree (MeshMaker::AngularRuleOn).  A site without one leaves the rasters still to judge, so the reference goes without the rung and
+        // the climb below ends the angular axis, unaudited (never settled).
+        if (xcAngular)
+            if (auto rule=itsImp->meshMaker->AngularRuleOn(xcAngular->angularDegree, *itsImp->symmetry); !rule)
+            {
+                std::cout<<tag<<"round "<<round<<"  the angular rung "<<BeckeName(*xcAngular)<<" cannot be built on this run's invariant mesh (site "
+                         <<rule.Error().site<<" has no rule of degree "<<rule.Error().degree<<"): the rasters are judged without it"<<std::endl;
+                xcAngular.reset();
+            }
         const GridAuditResult R =CompareAtFixedD(ReferenceRasters(kReferenceMargin), rvec3_t(0,0,0), withRung("pilot reference (x + "+std::to_string(int(kReferenceMargin))+")", xcAngular),
                                                  xcAngular ? &*xcAngular : nullptr, 1.0, xcAngular ? &ΔHangular : nullptr);
         const GridAuditResult Bl=CompareAtFixedD(itsImp->setup->opts.solid.tolerances, rvec3_t(0,0,0), withRung("density ball x 2", xcRadial), xcRadial ? &*xcRadial : nullptr, 2.0,
@@ -2698,7 +2708,8 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
             const char* measure = onH ? "max|dH_xc|" : "|dE_xc|";
             const int cap = qcMesh::BeckePilotMaxRaises(qcMesh::BeckePilotRoleOf(stated), round-routeRound0);   // THE rule (qchem.Mesh.BeckeClimb), as the molecule; a switched route's first round climbs
             qcMesh::BeckeClimbResult climb;
-            try { climb=qcMesh::ClimbBeckeLadder(xcCur, xcTarget, itsImp->setup->opts.solid.beckeLadder, itsImp->setup->imposed, distance, cap); }
+            const qcMesh::BeckeAngularRuleQuery ruleOn=[this](int degree){return itsImp->meshMaker->AngularRuleOn(degree, *itsImp->symmetry);};
+            try { climb=qcMesh::ClimbBeckeLadder(xcCur, xcTarget, itsImp->setup->opts.solid.beckeLadder, distance, cap, ruleOn); }
             catch (ClimbRefused& c)
             {
                 std::cout<<tag<<"round "<<round<<"  REFUSED ON RESOURCES in the Becke climb: the pilot stops here, NOT SETTLED -- "<<c.r.Summary()<<std::endl;
@@ -2710,9 +2721,11 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
             {
                 std::cout<<tag<<"round "<<round<<"  "<<std::setw(24)<<std::left<<(std::string("XC mesh, ")+step.axis)<<std::right<<" delivered "<<std::scientific
                          <<std::setprecision(3)<<measure<<" "<<step.delivered<<" (tail estimate "<<step.tailEstimate<<")";
-                const double hStep=onH ? step.delivered : distanceH(step.rung, step.reference);   // ruling part 1: always measured
+                const double hStep=onH ? step.delivered : distanceH(step.rung, step.reference).delivered;   // ruling part 1: always measured
                 if (!onH) std::cout<<" [max|dH_xc| "<<hStep<<", reported]";
-                std::cout<<" on "<<BeckeName(step.rung)<<" against "<<BeckeName(step.reference)<<"  ";
+                std::cout<<" on "<<BeckeName(step.rung)<<" against "<<BeckeName(step.reference);
+                if (step.beyond) std::cout<<" [one rung past: d2 "<<step.beyondDelivered<<" against "<<BeckeName(*step.beyond)<<", r = d2/d1 "<<step.ratio<<"]";
+                std::cout<<"  ";
                 if (!step.over)    std::cout<<"meets "<<xcTarget<<std::endl;
                 else if (stated)
                 {
@@ -2723,6 +2736,7 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
                 std::cout<<std::defaultfloat<<std::setprecision(prec0);
                 terms.push_back({{"term","XC Becke mesh"},{"axis",step.axis},{"measure",measure},{"delivered",step.delivered},{"maxAbsΔH",hStep},{"tailEstimate",step.tailEstimate},{"mesh",BeckeName(step.rung)},
                                  {"reference",BeckeName(step.reference)},{"over",step.over}});
+                if (step.beyond) {terms.back()["beyond"]=BeckeName(*step.beyond); terms.back()["d1"]=step.delivered; terms.back()["d2"]=step.beyondDelivered; terms.back()["r"]=step.ratio;}
             }
             const char* end = climb.end==qcMesh::BeckeClimbResult::End::Settled ? "settled"
                             : climb.end==qcMesh::BeckeClimbResult::End::AxisEnd ? "axisEnd" : "raiseCap";
@@ -2735,6 +2749,17 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
             {
                 if (climb.raises>0) xcMeshNext=climb.mesh;
                 if (climb.end==qcMesh::BeckeClimbResult::End::AxisEnd) xcLadderEnd=climb.why;
+                // POLICY XCMeshAngularUnaudited (lane S 2026-12-03): a climb whose angular axis ran out -- a site without the invariant rule at
+                // the next degree (MnO's 12-op site past 53), or the ladder's end -- keeps the mesh it has and says, by name, that the angular
+                // error there is unmeasured.  The run is right to the measured part only: WARN AND RUN.
+                if (climb.end==qcMesh::BeckeClimbResult::End::AxisEnd)
+                {
+                    report::json detail={{"mesh",BeckeName(climb.mesh)}};
+                    if (climb.missingRule) {detail["site"]=climb.missingRule->site; detail["missingDegree"]=climb.missingRule->degree; detail["builder"]=climb.missingRule->why;}
+                    policy::Report("XCMeshAngularUnaudited", "the XC mesh stays at "+BeckeName(climb.mesh)+", its angular error UNAUDITED there",
+                                   policy::Verdict::Warn, climb.why+(climb.missingRule ? " (an invariant mesh: state solid.xcMeshSymmetric false on a free run for "
+                                   "the plain mesh's full ladder, or state xcMesh to take the mesh as it is)" : ""), std::nullopt, detail);
+                }
                 std::cout<<tag<<"round "<<round<<"  XC mesh "<<(round==routeRound0 ? "climb" : "confirming audit")<<" at this D: "<<BeckeName(xcCur);
                 if (climb.raises>0) std::cout<<" -> "<<BeckeName(climb.mesh)<<" in "<<climb.raises<<" raise(s)";
                 std::cout<<", "<<built<<" reference(s) built beyond the round's two; "
@@ -4090,7 +4115,7 @@ static std::shared_ptr<const SolidSetup> GeometryClientSetup(std::shared_ptr<con
             // here kept the uniform route's HartreeXC field floor.
             if (toBecke) ResolveRasterRouting(*becke, becke->opts.vxcFit);
             const double target=setup->opts.accuracy.eps;   // per matrix element on this consumer (GridAccuracy::Target)
-            if (!setup->rastersResolved) becke->xcMesh=qcMesh::BeckeEntryRung(becke->xcMesh, target, setup->opts.solid.beckeLadder, setup->InvariantXCMesh());
+            if (!setup->rastersResolved) becke->xcMesh=qcMesh::BeckeEntryRung(becke->xcMesh, target, setup->opts.solid.beckeLadder);
             const auto& b=setup->opts.solid.beckeLadder;
             std::cout<<"[XC grid choice] the client consumes H (a geometry run): the XC mesh must follow the atoms -> "<<BeckeName(becke->xcMesh)
                      <<"  (no rigorous bound; calibrated entry: angular "<<b.angularError53*std::pow(b.angularFactor, (becke->xcMesh.angularDegree-53)/6.0)

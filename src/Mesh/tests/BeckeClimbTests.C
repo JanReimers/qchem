@@ -55,7 +55,7 @@ TEST(BeckeClimb, ItStopsWhereBothAxesEstimatesMeetTheTarget)
     const qcMesh::BeckeLadderCalibration cal;
     const Model m{.A=3e-4, .f=0.4, .B=2e-4, .g=0.2};
     const double target=1e-5;
-    const auto R=qcMesh::ClimbBeckeLadder(Rung(40,29), target, cal, false, [&](const MeshParams& a, const MeshParams& b){return m.Distance(a,b);}, 0);
+    const auto R=qcMesh::ClimbBeckeLadder(Rung(40,29), target, cal, [&](const MeshParams& a, const MeshParams& b){return m.Distance(a,b);}, 0);
     ASSERT_EQ(R.end, qcMesh::BeckeClimbResult::End::Settled) << R.why;
     ASSERT_GE(R.steps.size(), 2u);
     for (size_t k=R.steps.size()-2;k<R.steps.size();++k)
@@ -72,20 +72,118 @@ TEST(BeckeClimb, ItStopsWhereBothAxesEstimatesMeetTheTarget)
     for (const auto& s : R.steps) EXPECT_EQ(s.over, s.tailEstimate>target);
 }
 
-TEST(BeckeClimb, WithoutARatioTheEstimateUnderReadsTheTailByOneMinusR)
+TEST(BeckeClimb, TheAngularAxisLooksOneRungPastAFirstMeasurementTheRadialStillUnderReads)
 {
-    // The pilot's rule, kept as it is (and replayed on 6 banked cases, all meeting eps): an axis's FIRST measurement, or one after the
-    // OTHER axis moved (no same-axis neighbour below), has no ratio, so the estimate is the bare difference d = error x (1 - r).  Here the
-    // angular error at the start is 1.5x the target and d reads 0.9x: the climb stops.  Bounded by 1/(1 - r); a named fallback ratio from
-    // BeckeLadderCalibration would close it (OpenWork, the seed row's follow-up).
+    // An axis's FIRST measurement has no ratio, so its bare difference d = error x (1 - r) UNDER-reads a geometric tail.  The angular axis
+    // (rule families switch along it) now measures the ratio one rung past and settles only on d/(1 - r) (lane S 2026-12-03, the NaF PBE
+    // tier escape); the radial axis keeps the single difference (one family, smooth), so its under-read is still bounded by 1/(1 - r).
     const qcMesh::BeckeLadderCalibration cal;
     const double target=1e-5;
-    const Model m{.A=1.5e-5, .f=0.4, .B=1e-12, .g=0.1};
-    const auto R=qcMesh::ClimbBeckeLadder(Rung(80,29), target, cal, false, [&](const MeshParams& a, const MeshParams& b){return m.Distance(a,b);}, 0);
-    EXPECT_EQ(R.end, qcMesh::BeckeClimbResult::End::Settled);
-    EXPECT_EQ(R.raises, 0);
-    EXPECT_GT(m.Error(R.mesh), target) << "the known under-read";
-    EXPECT_LE(m.Ang(R.mesh.angularDegree), target/(1.0-m.f));
+    {   // angular: the start's error is 1.5x the target, d reads 0.9x -- the look-ahead sees r = 0.4 and raises
+        const Model m{.A=1.5e-5, .f=0.4, .B=1e-12, .g=0.1};
+        const auto R=qcMesh::ClimbBeckeLadder(Rung(80,29), target, cal, [&](const MeshParams& a, const MeshParams& b){return m.Distance(a,b);}, 0);
+        EXPECT_EQ(R.end, qcMesh::BeckeClimbResult::End::Settled) << R.why;
+        EXPECT_EQ(R.raises, 1) << "one angular raise";
+        EXPECT_LE(m.Error(R.mesh), target) << "the angular tail is read whole";
+        ASSERT_FALSE(R.steps.empty());
+        EXPECT_EQ(R.steps[0].axis, "angular");
+        EXPECT_TRUE(R.steps[0].beyond.has_value()) << "the first angular measurement looked one rung past";
+        EXPECT_TRUE(R.steps[0].over);
+    }
+    {   // radial: the same shape on the radial axis still stops (the known, bounded under-read)
+        const Model m{.A=1e-12, .f=0.1, .B=1.5e-5, .g=0.4};
+        const auto R=qcMesh::ClimbBeckeLadder(Rung(40,29), target, cal, [&](const MeshParams& a, const MeshParams& b){return m.Distance(a,b);}, 0);
+        EXPECT_EQ(R.end, qcMesh::BeckeClimbResult::End::Settled);
+        EXPECT_EQ(R.raises, 0);
+        EXPECT_GT(m.Rad(R.mesh.nRadial), target) << "the known radial under-read";
+        EXPECT_LE(m.Rad(R.mesh.nRadial), target/(1.0-m.g));
+    }
+}
+
+//! THE NaF PBE TIER ESCAPE (lane S 2026-12-03), on a synthetic surface: the angular error is a PLATEAU then a JUMP -- L47 and L53 agree (the
+//! difference reads under the target), but L53 is far from L65.  The old rule settled at L47, 31 uHa short on the real run.  The climb must
+//! look past the plateau and settle no lower than the rung the error needs.
+TEST(BeckeClimb, APlateauThenAJumpDoesNotSettleOnThePlateau)
+{
+    const qcMesh::BeckeLadderCalibration cal;
+    const double target=2e-5;
+    // error by degree: 47 and 53 share a plateau 3.1e-5 / 1.65e-5 above the converged value; 65 and above converge geometrically
+    const std::map<int,double> ang={{29,4e-4},{35,2e-4},{41,9e-5},{47,3.1e-5},{53,1.65e-5},{65,1.5e-6},{77,3e-7},{89,6e-8}};
+    auto err=[&](const MeshParams& m){return ang.at(m.angularDegree)+1e-9*std::pow(0.1, RadIndex(m.nRadial));};
+    const auto R=qcMesh::ClimbBeckeLadder(Rung(100,47), target, cal, [&](const MeshParams& a, const MeshParams& b){return std::fabs(err(a)-err(b));}, 0);
+    ASSERT_FALSE(R.steps.empty());
+    EXPECT_LT(R.steps[0].delivered, target) << "the trap: L47 against L53 reads under the target";
+    EXPECT_GT(R.mesh.angularDegree, 47) << "the climb does not settle on the plateau's first rung";
+    EXPECT_EQ(R.end, qcMesh::BeckeClimbResult::End::Settled) << R.why;
+    EXPECT_LE(err(R.mesh), target) << "where it settles meets the target (the old rule settled at L47: 3.1e-5)";
+    EXPECT_GT(err(Rung(100,47)), target);
+}
+
+//! A SPHERICAL ATOM (lane S 2026-12-03): every angular difference is roundoff, and two noise numbers form any ratio (boron read r =
+//! 1.4..3.2 on 6e-14..1.3e-13, and the look-ahead raised it L29 -> L53 to the pilot's round cap).  A look-past difference at its roundoff
+//! saw no change: the axis settles at its first rung, estimate d1 + d2.  A real jump above the roundoff still raises (the NaF test above).
+TEST(BeckeClimb, ALookPastAtRoundoffSeesNoChangeAndSettles)
+{
+    const qcMesh::BeckeLadderCalibration cal;
+    const double roundoff=3e-13;
+    // angular: noise that GROWS with the degree (r > 1) but stays under the roundoff; radial: converged far under the target
+    auto dist=[&](const MeshParams& a, const MeshParams& b) -> qcMesh::BeckeRungDifference
+    {
+        if (a.angularDegree!=b.angularDegree) return {1e-15*(a.angularDegree+b.angularDegree), roundoff};
+        return {1e-10*std::pow(0.5, RadIndex(a.nRadial)), roundoff};
+    };
+    const auto R=qcMesh::ClimbBeckeLadder(Rung(80,29), 1e-5, cal, dist, 0);
+    EXPECT_EQ(R.end, qcMesh::BeckeClimbResult::End::Settled) << R.why;
+    EXPECT_EQ(R.raises, 0) << "nothing above roundoff, nothing to raise";
+    ASSERT_FALSE(R.steps.empty());
+    ASSERT_TRUE(R.steps[0].beyond.has_value()) << "the first angular difference still looks one rung past";
+    EXPECT_GT(R.steps[0].ratio, 1.0) << "the noise ratio the old rule read as a divergent tail";
+    EXPECT_TRUE(R.steps[0].beyondAtRoundoff);
+    EXPECT_DOUBLE_EQ(R.steps[0].tailEstimate, R.steps[0].delivered+R.steps[0].beyondDelivered);
+    // the same differences with no roundoff stated: the ratio is believed, the tail diverges, and the axis is raised
+    const auto unstated=qcMesh::ClimbBeckeLadder(Rung(80,29), 1e-5, cal, [&](const MeshParams& a, const MeshParams& b){return dist(a,b).delivered;}, 0);
+    EXPECT_GT(unstated.raises, 0);
+}
+
+//! The roundoff of a mesh sum grows as sqrt(N) u |scale| (statistical), and an upper bound on N only raises it.
+TEST(BeckeClimb, MeshSumRoundoffGrowsAsTheRootOfThePointCount)
+{
+    const double u=std::numeric_limits<double>::epsilon();
+    EXPECT_DOUBLE_EQ(qcMesh::MeshSumRoundoff(1e4, 2.0), 100*u*2.0);
+    EXPECT_DOUBLE_EQ(qcMesh::MeshSumRoundoff(4e4, -2.0), 2*qcMesh::MeshSumRoundoff(1e4, 2.0));
+    EXPECT_DOUBLE_EQ(qcMesh::MeshSumRoundoff(0.0, 1.0), u) << "an empty sum is floored at one term";
+}
+
+//! A SITE WITHOUT THE RULE: the angular rung a site cannot build (the builder's AngularRuleMissing, MnO's 12-op site past 53) ends the
+//! angular axis UNAUDITED -- AxisEnd, never Settled -- whether the audit or the look-ahead needed it; the radial axis still climbs.
+TEST(BeckeClimb, AnUnbuildableAngularRungEndsTheAxisUnaudited)
+{
+    const qcMesh::BeckeLadderCalibration cal;
+    const Model m{.A=1e-6, .f=0.4, .B=2e-4, .g=0.2};
+    auto dist=[&](const MeshParams& a, const MeshParams& b)
+    {
+        EXPECT_TRUE(a.angularDegree<=53 && b.angularDegree<=53) << "a rung the site cannot build is never measured";
+        return m.Distance(a,b);
+    };
+    const qcMesh::BeckeAngularRuleQuery ruleOn=[](int degree)
+    {
+        using O=Outcome<int, qcMesh::AngularRuleMissing>;
+        return degree>53 ? O::Fail({degree, 0, "no rule past 53 on this site"}) : O::Ok(degree);
+    };
+    {   // the look-ahead needs L65: unaudited
+        const auto R=qcMesh::ClimbBeckeLadder(Rung(40,47), 1e-5, cal, dist, 0, ruleOn);
+        EXPECT_EQ(R.end, qcMesh::BeckeClimbResult::End::AxisEnd);
+        EXPECT_NE(R.why.find("angular"), std::string::npos) << R.why;
+        ASSERT_TRUE(R.missingRule.has_value());
+        EXPECT_EQ(R.missingRule->degree, 65) << "the degree the site lacks is named: " << R.why;
+        EXPECT_GT(R.mesh.nRadial, 40) << "the radial axis climbed regardless";
+    }
+    {   // the audit itself needs L65
+        const auto R=qcMesh::ClimbBeckeLadder(Rung(40,53), 1e-5, cal, dist, 0, ruleOn);
+        EXPECT_EQ(R.end, qcMesh::BeckeClimbResult::End::AxisEnd);
+        EXPECT_EQ(R.mesh.angularDegree, 53);
+        ASSERT_TRUE(R.missingRule.has_value());
+    }
 }
 
 TEST(BeckeClimb, OneAxisAloneWouldStopEarlyBothAxesDoNot)
@@ -94,7 +192,7 @@ TEST(BeckeClimb, OneAxisAloneWouldStopEarlyBothAxesDoNot)
     // angular difference reads tiny; only the radial audit sees the error.
     const qcMesh::BeckeLadderCalibration cal;
     const Model m{.A=1e-9, .f=0.5, .B=2e-3, .g=0.1};
-    const auto R=qcMesh::ClimbBeckeLadder(Rung(40,53), 1e-5, cal, false, [&](const MeshParams& a, const MeshParams& b){return m.Distance(a,b);}, 0);
+    const auto R=qcMesh::ClimbBeckeLadder(Rung(40,53), 1e-5, cal, [&](const MeshParams& a, const MeshParams& b){return m.Distance(a,b);}, 0);
     ASSERT_EQ(R.end, qcMesh::BeckeClimbResult::End::Settled);
     ASSERT_GE(R.steps.size(), 2u);
     EXPECT_EQ(R.steps[0].axis, "angular");
@@ -115,7 +213,7 @@ TEST(BeckeClimb, AfterTheOtherAxisMovesARatioNearOneRaisesAConvergedAxis)
     const double target=1e-5;
     const Model m{.A=1e-9, .f=0.5, .B=2e-3, .g=0.1};
     double noise=1.0;   // the angular differences at successive radial rungs, each a hair smaller (rounding, in a real run)
-    const auto R=qcMesh::ClimbBeckeLadder(Rung(40,53), target, cal, false, [&](const MeshParams& a, const MeshParams& b)
+    const auto R=qcMesh::ClimbBeckeLadder(Rung(40,53), target, cal, [&](const MeshParams& a, const MeshParams& b)
     {
         const double d=m.Distance(a,b);
         if (a.nRadial==b.nRadial) { noise*=1.0-1e-9; return d*noise; }
@@ -133,13 +231,13 @@ TEST(BeckeClimb, AConfirmingRoundRaisesAtMostOnceAndSaysSo)
     const qcMesh::BeckeLadderCalibration cal;
     const Model m{.A=3e-4, .f=0.4, .B=2e-4, .g=0.2};
     auto dist=[&](const MeshParams& a, const MeshParams& b){return m.Distance(a,b);};
-    const auto settled=qcMesh::ClimbBeckeLadder(Rung(40,29), 1e-5, cal, false, dist, 0);
-    const auto confirm=qcMesh::ClimbBeckeLadder(settled.mesh, 1e-5, cal, false, dist, 1);
+    const auto settled=qcMesh::ClimbBeckeLadder(Rung(40,29), 1e-5, cal, dist, 0);
+    const auto confirm=qcMesh::ClimbBeckeLadder(settled.mesh, 1e-5, cal, dist, 1);
     EXPECT_EQ(confirm.end, qcMesh::BeckeClimbResult::End::Settled) << "the settled rung confirms at the same D";
     EXPECT_EQ(confirm.raises, 0);
     EXPECT_EQ(confirm.steps.size(), 2u) << "one audit per axis, no more";
     // At a D where the settled rung is over (the confirming audit DISAGREES), the round raises once and stops, unaudited -- never loops.
-    const auto disagree=qcMesh::ClimbBeckeLadder(Rung(40,29), 1e-5, cal, false, dist, 1);
+    const auto disagree=qcMesh::ClimbBeckeLadder(Rung(40,29), 1e-5, cal, dist, 1);
     EXPECT_EQ(disagree.end, qcMesh::BeckeClimbResult::End::RaiseCap);
     EXPECT_EQ(disagree.raises, 1);
     EXPECT_EQ(disagree.steps.size(), 2u);
@@ -151,7 +249,7 @@ TEST(BeckeClimb, AnAxisAtItsEndIsUnauditedTheOtherStillClimbs)
     const qcMesh::BeckeLadderCalibration cal;
     const Model m{.A=1e-9, .f=0.5, .B=2e-4, .g=0.2};
     std::map<std::pair<int,int>, int> calls;
-    const auto R=qcMesh::ClimbBeckeLadder(Rung(40,89), 1e-5, cal, false, [&](const MeshParams& a, const MeshParams& b)
+    const auto R=qcMesh::ClimbBeckeLadder(Rung(40,89), 1e-5, cal, [&](const MeshParams& a, const MeshParams& b)
     {
         ++calls[{a.nRadial*1000+a.angularDegree, b.nRadial*1000+b.angularDegree}];
         return m.Distance(a,b);
@@ -168,7 +266,7 @@ TEST(BeckeClimb, AStateOfNoRungsLeftOnEitherAxisIsReportedNotLooped)
 {
     const qcMesh::BeckeLadderCalibration cal;
     const Model m{.A=1e-3, .f=0.99, .B=1e-3, .g=0.99};   // never meets 1e-9 on this ladder
-    const auto R=qcMesh::ClimbBeckeLadder(Rung(40,29), 1e-9, cal, false, [&](const MeshParams& a, const MeshParams& b){return m.Distance(a,b);}, 0);
+    const auto R=qcMesh::ClimbBeckeLadder(Rung(40,29), 1e-9, cal, [&](const MeshParams& a, const MeshParams& b){return m.Distance(a,b);}, 0);
     EXPECT_EQ(R.end, qcMesh::BeckeClimbResult::End::AxisEnd);
     EXPECT_EQ(R.mesh.angularDegree, 89);
     EXPECT_LE(R.raises, 7+5);
@@ -178,6 +276,6 @@ TEST(BeckeClimb, ABadArgumentThrows)
 {
     const qcMesh::BeckeLadderCalibration cal;
     auto zero=[](const MeshParams&, const MeshParams&){return 0.0;};
-    EXPECT_THROW(qcMesh::ClimbBeckeLadder(Rung(40,29), 1e-5, cal, false, zero, -1), std::invalid_argument);
-    EXPECT_THROW(qcMesh::ClimbBeckeLadder(Rung(40,29), 0.0,  cal, false, zero, 0),  std::invalid_argument);
+    EXPECT_THROW(qcMesh::ClimbBeckeLadder(Rung(40,29), 1e-5, cal, zero, -1), std::invalid_argument);
+    EXPECT_THROW(qcMesh::ClimbBeckeLadder(Rung(40,29), 0.0,  cal, zero, 0),  std::invalid_argument);
 }

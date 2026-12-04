@@ -12,6 +12,7 @@ import qchem.Mesh.Product;   // ProductMesh, MakeRadial, MakeAngular (the single
 import qchem.Mesh.Builder;   // MeshBuilder (efficient incremental accumulation)
 import qchem.Mesh.BeckePartition;   // BeckePartitionWeight / PeriodicBeckeWeight: the ONE partition (the build and its derivative)
 import qchem.SymmetrizeMesh; // MakeInvariantAngularMesh + FoldPointsPeriodic + MakeInvariant (the §6a imposed builds)
+import qchem.Mesh.XCPolicy;   // AngularRuleMissing: a site with no invariant rule at a degree (an Outcome the Becke climb acts on)
 import qchem.Symmetry.Group; // Symmetry::Frame, TrivialGroup, kAdmissionTolerance (what each mesh forces, pin 30)
 import qchem.Reporting;      // the meshes' fields, one level into the caller's report scope (inert when no run is open)
 import qchem.Symmetry.Lattice_3D.Fold;   // FlipFixedPointsPeriodic (a Shubnikov fold's m = 0 points)
@@ -476,38 +477,19 @@ static Symmetry::GroupPtr CellMeshForces(const UnitCell& cell, const qcMesh::Mes
 }
 static qcMesh::MeshParams AsUniform(qcMesh::MeshParams mp) {mp.cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Uniform); return mp;}
 
-qcMesh::Mesh MakeMesh(const UnitCell& cell, const qcMesh::MeshParams& mp, const std::vector<Symmetry::SymOp>& ops, qcMesh::MeshInvariance why)
+//! The site-adapted angular sets of a Becke cell mesh at degree \a L, one per site (built on each atom orbit's representative, rotated onto its
+//! members), with the atom fold they were built on.  A site whose group has no positive exact rule at \a L is a LEGITIMATE failure (MnO's
+//! 12-op site past 53): an Outcome naming the site and the degree.  \a why (when the caller builds a mesh) picks the way out the message names.
+struct SiteAngularSets
 {
-    (void)CellMeshForces(cell, mp);   // refuse what cannot exist on a cell, before any point is built
+    std::vector<qcMesh::AngularMesh> ang;
+    std::vector<rvec3_t>             F;    // fractional atom sites
+    Symmetry::Lattice_3D::Fold       af;   // atom orbits + the rep->partner edge ops
+};
+static Outcome<SiteAngularSets, qcMesh::AngularRuleMissing> BuildSiteAngularSets(const UnitCell& cell, int L, const std::vector<Symmetry::SymOp>& ops,
+                                                                                std::optional<qcMesh::MeshInvariance> why)
+{
     namespace SL = Symmetry::Lattice_3D;
-    assert(!ops.empty());
-
-    // UNIFORM kind: there is no site-adapted construction to do -- build the generic mesh and group-average
-    // it onto the op orbits (W1; a no-op dedup when the grid is already commensurate).  This branch used to
-    // sit in the CALLER (GPW_IBS's XC-quadrature factory), which meant a BASIS was switching on cellKind to
-    // decide how a STRUCTURE builds its own mesh.  The structure owns the mesh; it owns the strategy.
-    if (mp.cellKind!=qcMesh::UnitCellKind::Becke)
-    {
-        qcMesh::Mesh m=MakeInvariant(MakeMesh(cell, mp), cell.GetCellMatrix(), ops, kMeshMatchTol);
-        m.InstallForces(CellMeshForces(cell, AsUniform(mp)));   // the orbit-averaged raster is still this cell's lattice of points
-        ReportMeshPlaneWaveOrtho(cell, m);
-        return m;
-    }
-
-    // BECKE kind: site-adapted, invariant by construction (W2b) -- the rest of this function.
-    // D5 (anchor batch, 2026-10-21): the ANGULAR request, resolved and said.  The site-adapted builder consumes only the
-    // DEGREE: a stated scheme (Lebedev / GaussLegendre) cannot be honoured under the site groups and is REPLACED by the
-    // invariant rule of the same degree -- said as a warning naming its CAUSE (an imposed symmetry, or a free run's symmetric
-    // numerics: two different user choices).  Said at every build: it is this build's fact, and the console is the run sequence
-    // (a process-wide warn-once flag was a mutable static, and it named "imposed symmetry" on free runs too; 2026-11-29).  An UNSET
-    // degree (<= 0) takes the calibrated Becke default.
-    const int L = mp.angularDegree>0 ? mp.angularDegree : 29;   // 29 = qcMesh::BeckeXCParams' calibrated default (qcMesh XCPolicy, not imported here)
-    std::cout<<"[Becke grid] ⚠ "<<(why==qcMesh::MeshInvariance::ImposedSymmetry ? "imposed symmetry"
-                                     : "FREE run, symmetric numerics (xcMeshSymmetric; the density is not averaged)")
-             <<": the requested "<<(mp.angular==qcMesh::AngularKind::Lebedev ? "Lebedev" : "GaussLegendre")<<" angular rule"
-             <<(mp.angularDegree>0 ? "" : " (degree unset -> the Becke default)")
-             <<" is REPLACED by the site-adapted invariant rule of degree "<<L<<std::endl;
-
     std::vector<rvec3_t> F;                         // fractional atom sites
     for (const Site& a : cell.Sites()) F.push_back(cell.ToFractional(a.R));
     SL::Fold af = SL::FoldPointsPeriodic(F, ops, 1e-6);   // atom orbits + the rep->partner edge ops
@@ -549,18 +531,13 @@ qcMesh::Mesh MakeMesh(const UnitCell& cell, const qcMesh::MeshParams& mp, const 
     };
 
     std::vector<qcMesh::AngularMesh> ang(F.size());
-    // Priced with the rest of the imposed build (1.1(b)); stopped explicitly just before the Becke build,
-    // which has its own bucket.
-    auto angTimer = std::make_unique<qchem::report::Timed>("setup: site-adapted angular sets (W2b)");
     for (size_t o = 0; o < af.Reps(); ++o)
     {
         const rvec3_t& fr = F[af.repRaw[o]];
         std::vector<Matrix3D<double>> siteOps;
         for (const auto& op : ops) if (fixes(op, fr)) siteOps.push_back(cart(op.W));
-        qcMesh::Mesh aq = [&]
-        {
-            try {return MakeInvariantAngularMesh(siteOps, L, bondDirs(fr));}
-            catch (const std::runtime_error& e)
+        auto built=TryInvariantAngularMesh(siteOps, L, bondDirs(fr));
+        if (!built)
             {
                 // The builder's failure, said for THIS site and THIS run's cause.  The commonest one measured (lane H's LiCoO2, 2026-11-29): a
                 // lattice that carries its group only to the digits a deck states.  The Cartesian site ops A W A^-1 are then orthogonal only
@@ -575,12 +552,12 @@ qcMesh::Mesh MakeMesh(const UnitCell& cell, const qcMesh::MeshParams& mp, const 
                 os<<"the site-adapted Becke mesh: atom "<<af.repRaw[o]<<" (site group of "<<siteOps.size()<<" ops) has no positive exact angular rule "
                   <<"of degree "<<L<<"; its Cartesian ops are orthogonal to "<<std::scientific<<std::setprecision(1)<<orthErr<<" (max |R^T R - I|)";
                 if (orthErr>1e-12) os<<" -- the cell carries its symmetry group only to that, so state the lattice vectors to full precision";
-                os<<".  "<<(why==qcMesh::MeshInvariance::ImposedSymmetry ? "Or lower xcMesh.angularDegree, or run without imposeSymmetry."
-                                                                          : "Or build the plain mesh on this FREE run (solid.xcMeshSymmetric false), or lower xcMesh.angularDegree.")
-                  <<"  ("<<e.what()<<")";
-                throw std::runtime_error(os.str());
+                os<<".  "<<(!why ? "" : *why==qcMesh::MeshInvariance::ImposedSymmetry ? "Or lower xcMesh.angularDegree, or run without imposeSymmetry."
+                                                                                        : "Or build the plain mesh on this FREE run (solid.xcMeshSymmetric false), or lower xcMesh.angularDegree.")
+                  <<"  ("<<built.Error()<<")";
+                return Outcome<SiteAngularSets, qcMesh::AngularRuleMissing>::Fail({L, af.repRaw[o], os.str()});
             }
-        }();
+        const qcMesh::Mesh& aq=built.Value();
         for (auto [mi, oi] : af.members[o])
         {
             assert(oi>=0 && "site-adapted Becke mesh: the imposed op set must be a group (edge op per partner)");
@@ -591,7 +568,57 @@ qcMesh::Mesh MakeMesh(const UnitCell& cell, const qcMesh::MeshParams& mp, const 
             ang[mi] = qcMesh::AngularMesh(std::move(d), std::move(w));
         }
     }
+    return Outcome<SiteAngularSets, qcMesh::AngularRuleMissing>::Ok({std::move(ang), std::move(F), std::move(af)});
+}
+
+Outcome<int, qcMesh::AngularRuleMissing> SiteAdaptedAngularRule(const UnitCell& cell, int L, const std::vector<Symmetry::SymOp>& ops)
+{
+    if (ops.empty()) return Outcome<int, qcMesh::AngularRuleMissing>::Ok(L);
+    auto sets=BuildSiteAngularSets(cell, L, ops, std::nullopt);
+    if (!sets) return Outcome<int, qcMesh::AngularRuleMissing>::Fail(sets.Error());
+    return Outcome<int, qcMesh::AngularRuleMissing>::Ok(L);
+}
+
+qcMesh::Mesh MakeMesh(const UnitCell& cell, const qcMesh::MeshParams& mp, const std::vector<Symmetry::SymOp>& ops, qcMesh::MeshInvariance why)
+{
+    (void)CellMeshForces(cell, mp);   // refuse what cannot exist on a cell, before any point is built
+    namespace SL = Symmetry::Lattice_3D;
+    assert(!ops.empty());
+
+    // UNIFORM kind: there is no site-adapted construction to do -- build the generic mesh and group-average
+    // it onto the op orbits (W1; a no-op dedup when the grid is already commensurate).  This branch used to
+    // sit in the CALLER (GPW_IBS's XC-quadrature factory), which meant a BASIS was switching on cellKind to
+    // decide how a STRUCTURE builds its own mesh.  The structure owns the mesh; it owns the strategy.
+    if (mp.cellKind!=qcMesh::UnitCellKind::Becke)
+    {
+        qcMesh::Mesh m=MakeInvariant(MakeMesh(cell, mp), cell.GetCellMatrix(), ops, kMeshMatchTol);
+        m.InstallForces(CellMeshForces(cell, AsUniform(mp)));   // the orbit-averaged raster is still this cell's lattice of points
+        ReportMeshPlaneWaveOrtho(cell, m);
+        return m;
+    }
+
+    // BECKE kind: site-adapted, invariant by construction (W2b) -- the rest of this function.
+    // D5 (anchor batch, 2026-10-21): the ANGULAR request, resolved and said.  The site-adapted builder consumes only the
+    // DEGREE: a stated scheme (Lebedev / GaussLegendre) cannot be honoured under the site groups and is REPLACED by the
+    // invariant rule of the same degree -- said as a warning naming its CAUSE (an imposed symmetry, or a free run's symmetric
+    // numerics: two different user choices).  Said at every build: it is this build's fact, and the console is the run sequence
+    // (a process-wide warn-once flag was a mutable static, and it named "imposed symmetry" on free runs too; 2026-11-29).  An UNSET
+    // degree (<= 0) takes the calibrated Becke default.
+    const int L = mp.angularDegree>0 ? mp.angularDegree : 29;   // 29 = qcMesh::BeckeXCParams' calibrated default (qcMesh XCPolicy, not imported here)
+    std::cout<<"[Becke grid] ⚠ "<<(why==qcMesh::MeshInvariance::ImposedSymmetry ? "imposed symmetry"
+                                     : "FREE run, symmetric numerics (xcMeshSymmetric; the density is not averaged)")
+             <<": the requested "<<(mp.angular==qcMesh::AngularKind::Lebedev ? "Lebedev" : "GaussLegendre")<<" angular rule"
+             <<(mp.angularDegree>0 ? "" : " (degree unset -> the Becke default)")
+             <<" is REPLACED by the site-adapted invariant rule of degree "<<L<<std::endl;
+
+    // Priced with the rest of the imposed build (1.1(b)); stopped explicitly just before the Becke build, which has its own bucket.
+    auto angTimer = std::make_unique<qchem::report::Timed>("setup: site-adapted angular sets (W2b)");
+    auto sets=BuildSiteAngularSets(cell, L, ops, why);
+    if (!sets) throw std::runtime_error(sets.Error().why);   // this caller DEMANDS the rule (the stated or climbed degree): nothing here can act on its absence
     angTimer.reset();                       // the site-adapted angular sets are built; stop that bucket
+    const std::vector<rvec3_t>& F=sets.Value().F;
+    const SL::Fold& af=sets.Value().af;
+    const std::vector<qcMesh::AngularMesh>& ang=sets.Value().ang;
     // V1.22: one partition per ATOM ORBIT, copied to its members point for point (see MakePeriodicBeckeMesh) -- the mesh is
     // orbit-consistent by construction.  This replaced the post-filter that dropped orbit-INCOMPLETE eps-borderline points
     // (the builder's per-point tail drops were bit-different across an orbit) with a SECOND full orbit fold over ~97k points.

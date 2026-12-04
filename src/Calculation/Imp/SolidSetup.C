@@ -808,7 +808,7 @@ std::shared_ptr<SolidSetup> SolidSetup::Decide(const Lattice_3D& lat, std::share
         if (ggaBeckeSizedByEps && !s->rastersResolved && opts.accuracy.eps>0.0 && s->xcMesh.cellKind==qcMesh::UnitCellKind::Becke)
         {
             s->xcMesh=qcMesh::BeckeEntryRung(s->xcMesh, opts.solid.grid.Target(BasisSet::Gaussian::ClientConsumes::MatrixElements, lat.GetUnitCell().GetNumAtoms()),
-                                             opts.solid.beckeLadder, s->InvariantXCMesh());
+                                             opts.solid.beckeLadder);
             std::cout<<"[XC grid choice] a GGA on the chosen Becke mesh: it enters at nR="<<s->xcMesh.nRadial<<" L="<<s->xcMesh.angularDegree
                      <<" (the calibrated rung for eps "<<opts.accuracy.eps<<" per matrix element); the pilot's climb sizes it from there"<<std::endl;
         }

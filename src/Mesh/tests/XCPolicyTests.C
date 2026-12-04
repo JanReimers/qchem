@@ -235,20 +235,18 @@ TEST(XCPolicy, BeckeEntryRungMeetsItsCalibratedTarget)
 {
     const qcMesh::BeckeLadderCalibration cal;
     const qcMesh::MeshParams from=qcMesh::BeckeXCParams();
-    const qcMesh::MeshParams m=qcMesh::BeckeEntryRung(from, 1e-5, cal, false);
+    const qcMesh::MeshParams m=qcMesh::BeckeEntryRung(from, 1e-5, cal);
     EXPECT_EQ(m.nRadial, 100);
     EXPECT_EQ(m.angularDegree, 53);
     EXPECT_EQ(m.angular, qcMesh::AngularKind::Lebedev);
     EXPECT_EQ(m.angRot, cal.angRot);
     EXPECT_EQ(m.beckeOrder, from.beckeOrder) << "the order is not a ladder axis";
-    const qcMesh::MeshParams tight=qcMesh::BeckeEntryRung(from, 1e-6, cal, false);
+    const qcMesh::MeshParams tight=qcMesh::BeckeEntryRung(from, 1e-6, cal);
     EXPECT_GT(tight.angularDegree, m.angularDegree);
     EXPECT_GT(tight.nRadial, m.nRadial);
-    const qcMesh::MeshParams loose=qcMesh::BeckeEntryRung(from, 1e-3, cal, false);
+    const qcMesh::MeshParams loose=qcMesh::BeckeEntryRung(from, 1e-3, cal);
     EXPECT_EQ(loose.angularDegree, from.angularDegree) << "never below the mesh it started from";
     EXPECT_EQ(loose.angRot, from.angRot) << "the energy default's rule stays as it is";
-    const qcMesh::MeshParams site=qcMesh::BeckeEntryRung(from, 1e-5, cal, true);
-    ASSERT_TRUE(qcMesh::BeckeAngularRungAbove(site, cal, true).has_value()) << "a site-adapted entry leaves its audit a rung";
 }
 
 // An aligned octahedral rule is the plain mesh's worst case: neither the default, a rung, nor an audit's reference may be one.
@@ -261,7 +259,7 @@ TEST(XCPolicy, NoDefaultRungOrAuditReferenceIsAligned)
     EXPECT_EQ(qcMesh::XCMeshDefault().angRot, cal.angRot);
     EXPECT_EQ(qcMesh::BeckeXCParams(20,2,24).angRot, 0.0) << "below degree 29 the rule is GL, unmeasured rotated";
     qcMesh::MeshParams m=def;
-    while (auto n=qcMesh::BeckeAngularRungAbove(m, cal, false)) { EXPECT_EQ(n->angRot, cal.angRot) << "degree " << n->angularDegree; m=*n; }
+    while (auto n=qcMesh::BeckeAngularRungAbove(m, cal)) { EXPECT_EQ(n->angRot, cal.angRot) << "degree " << n->angularDegree; m=*n; }
 
     qcMesh::MeshParams stated=def; stated.angRot=0.0;
     const qcMesh::MeshParams lebedev=qcMesh::XCAuditReference(stated, 200, 35, cal);
@@ -276,8 +274,8 @@ TEST(XCPolicy, NoDefaultRungOrAuditReferenceIsAligned)
 TEST(XCPolicy, BeckeLadderAxesMoveApartAndEnd)
 {
     const qcMesh::BeckeLadderCalibration cal;
-    const qcMesh::MeshParams m=qcMesh::BeckeEntryRung(qcMesh::BeckeXCParams(), 1e-5, cal, false);
-    const auto up=qcMesh::BeckeAngularRungAbove(m, cal, false);
+    const qcMesh::MeshParams m=qcMesh::BeckeEntryRung(qcMesh::BeckeXCParams(), 1e-5, cal);
+    const auto up=qcMesh::BeckeAngularRungAbove(m, cal);
     ASSERT_TRUE(up.has_value());
     EXPECT_GT(up->angularDegree, m.angularDegree);
     EXPECT_EQ(up->nRadial, m.nRadial);
@@ -287,7 +285,7 @@ TEST(XCPolicy, BeckeLadderAxesMoveApartAndEnd)
     EXPECT_EQ(out->angularDegree, m.angularDegree);
     EXPECT_EQ(out->angRot, m.angRot);
     qcMesh::MeshParams top=m;
-    while (auto n=qcMesh::BeckeAngularRungAbove(top, cal, false))
+    while (auto n=qcMesh::BeckeAngularRungAbove(top, cal))
     {
         const bool tabulated=n->angular==qcMesh::AngularKind::Lebedev;
         if (tabulated) EXPECT_NO_THROW(qcMesh::ResolveLebedev(n->angularDegree)) << "every Lebedev rung is on the menu";
@@ -296,7 +294,4 @@ TEST(XCPolicy, BeckeLadderAxesMoveApartAndEnd)
     EXPECT_EQ(top.angular, qcMesh::AngularKind::GaussLegendre) << "past the menu the ladder is GL, never a throw";
     while (auto n=qcMesh::BeckeRadialRungAbove(top)) top=*n;
     EXPECT_FALSE(qcMesh::BeckeRadialRungAbove(top).has_value());
-    qcMesh::MeshParams s=m;
-    while (auto n=qcMesh::BeckeAngularRungAbove(s, cal, true)) s=*n;
-    EXPECT_LE(s.angularDegree, 53) << "the site-adapted rule does not exist past it on MnO's site";
 }

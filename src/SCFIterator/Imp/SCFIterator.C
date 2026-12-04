@@ -246,8 +246,8 @@ template <class T> void tSCFIterator<T>::Initialize(tChargeDensity<T>* seed, con
     // 2026-10-21): invisible on a gapped insulator; FeS2 (kT 0.136 eV) first iterate 0.93 Ha off, SrVO3 (metal) 14 Ha off,
     // landing on different fixed points.  So the carried density is KEPT, and when the run's policy is not the default the
     // first Iterate redoes this fill under it -- a restored fixed point then refills to ITSELF, and a perturbed stage
-    // (+-alpha, a new U) still takes its full first step.  At kT = 0 without MOM the fill above already IS the run's, and the
-    // path stays bit-identical.  (Making the carried density the working density outright was tried first: the +-alpha stages
+    // (+-alpha, a new U) still takes its full first step.  At kT = 0 without MOM, filling orbital by orbital, the fill above
+    // already IS the run's, and the path stays bit-identical.  (Making the carried density the working density outright was tried first: the +-alpha stages
     // lost that first step and limit-cycled once the linear mixer grew relax 0.2 -> 1.0.)
     if (role==SeedRole::WorkingDensity || role==SeedRole::ExactResume)
     {
@@ -457,6 +457,16 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
         {
             SetWorkingCD(cd_t(itsWaveFunction->Init(*itsHamiltonian, itsCarried.get(), *itsOccPolicy, 0.0001)));
             RecordFockInput(itsCarried);
+        }
+        // A stated Shared fill at kT = 0 is not the default either: a carried shared D' (boron's 2p at 1/3 each) refilled orbital by
+        // orbital came back idempotent, GDM engaged, and the re-convergence after a mesh-pilot raise left the shared state for the
+        // integer one, 2.3 mHa lower (M_Calculation.BoronLDASharedLevelGDMDeclines, lane S 2026-12-03).  Only the FILL is redone, as for a
+        // fresh seed above: the orbitals are already the carried Fock's, and an Init here would rebuild that Fock into the accelerator's
+        // history a second time (SolidSession's pilot re-convergence 5 -> 12 iterations on a closed shell, where the fill is unchanged).
+        else if (ipar.DegenerateLevels==SCFParams::DegenerateLevelFill::Shared)
+        {
+            itsWaveFunction->FillOrbitals(*itsOccPolicy, ipar.MergeTol);
+            SetWorkingCD(cd_t(itsWaveFunction->GetChargeDensity()));
         }
         if (itsCarriedIsWorking) SetWorkingCD(itsCarried);   // EXACT RESUME: the saved state itself drives the first Fock
         itsCarried.reset();

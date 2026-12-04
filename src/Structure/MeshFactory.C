@@ -16,6 +16,7 @@ export import qchem.Mesh.Maker;        // qcMesh::MeshMaker, Mesh, MeshParams
 export import qchem.Structure;         // Atom, Molecule
 export import qchem.UnitCell;          // UnitCell
 export import qchem.Symmetry.SymOp;    // Symmetry::SymOp (the imposed overload's op set)
+import qchem.Mesh.XCPolicy;             // AngularRuleMissing: SiteAdaptedAngularRule's legitimate failure
 
 export namespace qchem
 {
@@ -31,6 +32,10 @@ qcMesh::Mesh MakeMesh(const UnitCell&, const qcMesh::MeshParams&);
 //! raster group-averaged onto the op orbits for \c Uniform.  \a ops non-empty.
 //! \a why is the CAUSE of the invariance, which a replaced angular recipe's warning names (imposed symmetry, or a free run's symmetric numerics).
 qcMesh::Mesh MakeMesh(const UnitCell&, const qcMesh::MeshParams&, const std::vector<Symmetry::SymOp>& ops, qcMesh::MeshInvariance why);
+//! \brief Does every site of \a cell have a positive exact invariant angular rule of degree \a L under \a ops (each site's stabilizer)?  The
+//! site-adapted Becke mesh's own construction, asked without building the mesh: a site that has none is a legitimate answer (an Outcome
+//! naming the site and the degree), which a Becke climb ends its angular axis on.  \c MakeMesh above DEMANDS the rule and throws it.
+Outcome<int, qcMesh::AngularRuleMissing> SiteAdaptedAngularRule(const UnitCell& cell, int L, const std::vector<Symmetry::SymOp>& ops);
 //! An atom's mesh invariant under \a ops: the radial-only set (\c AngularKind::None), whose angular part is analytic, so ANY rotation about
 //! the atom leaves it invariant.  An angular recipe THROWS: its finite direction set would claim a symmetry it does not carry.
 qcMesh::Mesh MakeMesh(const Atom&,     const qcMesh::MeshParams&, const std::vector<Symmetry::SymOp>& ops, qcMesh::MeshInvariance why);
@@ -104,6 +109,12 @@ protected:
         {return MakeMesh(*itsStructure, mp, ops, qcMesh::MeshInvariance::FreeSymmetricNumerics);}   // the template method reaches this hook on a FREE run only
     qcMesh::FoldedMesh MakeFolded(const qcMesh::MeshParams& mp, const std::vector<Symmetry::SymOp>& ops) const override
         {return MakeFoldedMesh(*itsStructure, mp, ops);}
+    //! Only a cell's Becke mesh is site-adapted; an atom's is radial-only, a molecule's keeps its stated rule and verifies its images.
+    Outcome<int, qcMesh::AngularRuleMissing> InvariantAngularRule(int degree, const std::vector<Symmetry::SymOp>& ops) const override
+    {
+        if constexpr (std::is_base_of_v<UnitCell,S>) return SiteAdaptedAngularRule(*itsStructure, degree, ops);
+        else return Outcome<int, qcMesh::AngularRuleMissing>::Ok(degree);
+    }
 private:
     std::shared_ptr<const S> itsStructure;
 };

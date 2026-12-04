@@ -439,8 +439,10 @@ TEST(GPW_O2Box, Γ_Becke_Imp_M3_Pulay_PilotSizesTheRaster)
     };
     const size_t quadratures=calls("setup: XC quadrature build (mesh + fold are its children)"), phi=calls("setup: XC-mesh Phi tables");
     std::cout<<"[table store] O2: rounds "<<cost.rounds<<"; ledger: quadratures "<<quadratures<<", Phi "<<phi<<"; stores: Phi "<<cost.phiBuilds<<std::endl;
-    EXPECT_EQ(quadratures, 3u) << "the run's mesh and its two rungs, each built once over the 3 rounds";
-    EXPECT_EQ(phi, 3u) << "one block on each of the three point sets, built once";
+    // FOUR distinct meshes since the angular look-ahead (lane S 2026-12-03, the NaF PBE tier escape): the run's (40, L29), its two rungs up
+    // (L35, nR 60), and the angular rung PAST L35 (L41) that a first angular measurement now reads its ratio from -- each still built once.
+    EXPECT_EQ(quadratures, 4u) << "the run's mesh, its two rungs and the angular look-ahead's, each built once over the 3 rounds";
+    EXPECT_EQ(phi, 4u) << "one block on each of the four point sets, built once";
     EXPECT_EQ(cost.phiBuilds, phi) << "every table went through the run's stores";
     EXPECT_EQ(cost.retiredPhiStoresAlive, 0u) << "the pilot's end frees the rungs' tables";
     // 2026-11-02 (the density ball judged): the raster settles in round 1 as before, but the ball doubles in every round and the pilot's
@@ -501,8 +503,8 @@ TEST(GPW_O2Box, Γ_Becke_Imp_M3_Pulay_PilotRebuildsItsReferencesWhenRetentionSay
     const size_t quadratures=calls("setup: XC quadrature build (mesh + fold are its children)"), phi=calls("setup: XC-mesh Phi tables");
     std::cout<<"[table store] O2 rebuild: rounds "<<cost.rounds<<"; ledger: quadratures "<<quadratures<<", Phi "<<phi<<std::endl;
     ASSERT_EQ(cost.rounds, 3);
-    EXPECT_EQ(quadratures, 1u+2u*3u) << "the run's points kept, each round's two rung meshes rebuilt";
-    EXPECT_EQ(phi, 1u+2u*3u);
+    EXPECT_EQ(quadratures, 1u+3u*3u) << "the run's points kept, each round's two rung meshes and the angular look-ahead's rebuilt";
+    EXPECT_EQ(phi, 1u+3u*3u);
     EXPECT_EQ(cost.retiredPhiStoresAlive, 0u) << "a rebuilt reference's tables are freed with it";
     EXPECT_NEAR(R->Energy(), kO2PulayE, 1e-6) << "retention moves no number";
 }
