@@ -19,10 +19,10 @@ target_compile_definitions(UTChargeDensity PRIVATE ${CXX_COMMON_COMPILE_DEFINITI
 set_property(TARGET UTChargeDensity PROPERTY CXX_STANDARD 23)
 
 target_include_directories(UTChargeDensity PRIVATE
-    ${QCHEM_BLAZE_DIR}
     ${QCHEM_GTEST_INCLUDE}
     ${QCHEM_JSON_INCLUDE}
 )
+target_include_directories(UTChargeDensity SYSTEM PRIVATE ${QCHEM_BLAZE_DIR})   # third-party headers: Blaze's own warnings stay out of our log (D-BLAZE-NOT-SYSTEM)
 
 # qcLattice_BS supplies the plane-wave block (SeedCD); qcChargeDensity the density types.
 # lapack/blas resolve the linear-algebra symbols qcBasisSet/qcLASolver pull in transitively.

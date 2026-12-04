@@ -37,12 +37,12 @@ set_property(TARGET UTGaussian_BS PROPERTY CXX_STANDARD 23)
 
 target_include_directories(UTGaussian_BS PRIVATE
     ${PROJECT_SOURCE_DIR}/src   # forward.H (PointJetsTests)
-    ${QCHEM_BLAZE_DIR}
     ${QCHEM_JSON_INCLUDE}
     ${QCHEM_BSPLINE_INCLUDE}
     ${QCHEM_GTEST_INCLUDE}
     # ${QCHEM_TABULATE_INCLUDE}
 )
+target_include_directories(UTGaussian_BS SYSTEM PRIVATE ${QCHEM_BLAZE_DIR})   # third-party headers: Blaze's own warnings stay out of our log (D-BLAZE-NOT-SYSTEM)
 
 target_link_libraries(UTGaussian_BS PRIVATE qcGaussian_BS lapack gtest)
 

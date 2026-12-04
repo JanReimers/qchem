@@ -39,7 +39,7 @@ set_property(TARGET qcMath PROPERTY CXX_STANDARD 23)
 target_compile_definitions(qcMath PUBLIC ${CXX_COMMON_COMPILE_DEFINITIONS})
 
 target_include_directories(qcMath PRIVATE
-    ${QCHEM_BLAZE_DIR}
     ${QCHEM_POCKETFFT_DIR}   # pocketfft_hdronly.h (qchem.FFT mixed-radix engine)
 )
+target_include_directories(qcMath SYSTEM PRIVATE ${QCHEM_BLAZE_DIR})   # third-party headers: Blaze's own warnings stay out of our log (D-BLAZE-NOT-SYSTEM)
 target_link_libraries(qcMath PUBLIC)

@@ -1243,3 +1243,12 @@ Done: `src/Calculation/Imp/StateView.C` no longer defines its own `ZeroSpin`; an
 `qchem::ZeroField` (exported by qchem.Calculation, which qchem.StateView already imports, so no new dependency).  Same field, one
 definition.
 
+
+## D-BLAZE-NOT-SYSTEM ✅ (2026-12-03, lane G)
+
+- The `-I` came from 41 CMakeLists that listed `${QCHEM_BLAZE_DIR}` in a PRIVATE include block with our own paths.
+- Each now says `target_include_directories(<tgt> SYSTEM PRIVATE ${QCHEM_BLAZE_DIR})`, with the reason on the line.  That covers src, IntegrationTests and CLIapps.
+- Checked on the compile database: 1542 C++ commands pass Blaze with `-isystem`, and none with `-I`.  The one plain `-I` left is the Fortran `gauleg.f`, which never reads Blaze (harmless).
+- Result: the Release and RelChecked builds (allTests + rundeck) print 0 warnings; the 3 `pstrf.h:161` sign-compare lines are gone.
+- Short sweep 2095/2095; anchordiff against main-417bc8b5 shows 0 movers of 1977.
+- The original row: find where the plain `-I` comes from, make it SYSTEM, 0 movers expected.

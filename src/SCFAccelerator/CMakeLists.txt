@@ -14,9 +14,7 @@ target_include_directories(qcSCFAccelerator PRIVATE
     )
  
 set_property(TARGET qcSCFAccelerator PROPERTY CXX_STANDARD 23)
-target_include_directories(qcSCFAccelerator PRIVATE 
-      ${QCHEM_BLAZE_DIR}
-)
+target_include_directories(qcSCFAccelerator SYSTEM PRIVATE ${QCHEM_BLAZE_DIR})   # third-party headers: Blaze's own warnings stay out of our log (D-BLAZE-NOT-SYSTEM)
 target_compile_definitions(qcSCFAccelerator PUBLIC ${CXX_COMMON_COMPILE_DEFINITIONS})
 target_link_libraries(qcSCFAccelerator PUBLIC qcLASolver qcSymmetry qcStructure qcMath qcCommon) 
 add_subdirectory(tests)

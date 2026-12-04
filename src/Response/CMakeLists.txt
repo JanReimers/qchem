@@ -13,9 +13,7 @@ target_sources(qcResponse PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
     LittleGroup.C
     Response.C
 )
-target_include_directories(qcResponse PRIVATE
-    ${QCHEM_BLAZE_DIR}
-    )
+target_include_directories(qcResponse SYSTEM PRIVATE ${QCHEM_BLAZE_DIR})   # third-party headers: Blaze's own warnings stay out of our log (D-BLAZE-NOT-SYSTEM)
 set_property(TARGET qcResponse PROPERTY CXX_STANDARD 23)
 target_link_libraries(qcResponse PUBLIC qcWaveFunction qcOrbitals qcHamiltonian qcBasisSet qcChargeDensity qcElConfig qcSymmetry qcLASolver qcMesh qcMath qcCommon)
 target_compile_definitions(qcResponse PUBLIC ${CXX_COMMON_COMPILE_DEFINITIONS})

@@ -10,9 +10,9 @@ target_sources(qcRadial_BS PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
 target_include_directories(qcRadial_BS PRIVATE 
     ${QCHEM_BSPLINE_INCLUDE}
     ${QCHEM_JSON_INCLUDE}
-    ${QCHEM_BLAZE_DIR}
     ${PROJECT_SOURCE_DIR}/src
 )
+target_include_directories(qcRadial_BS SYSTEM PRIVATE ${QCHEM_BLAZE_DIR})   # third-party headers: Blaze's own warnings stay out of our log (D-BLAZE-NOT-SYSTEM)
 
 # Was a PRIVATE copy of the Debug/Release -O flags, which silently diverged from the common set: it
 # missed -g -fno-omit-frame-pointer (so this lib alone was absent from perf call graphs) and, under

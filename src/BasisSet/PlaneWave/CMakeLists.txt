@@ -25,9 +25,9 @@ target_sources(qcPlaneWave_BS PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FI
     PlaneWaveFit_IBS.C
 )
 target_include_directories(qcPlaneWave_BS PRIVATE
-    ${QCHEM_BLAZE_DIR}
     ${PROJECT_SOURCE_DIR}/src
 )
+target_include_directories(qcPlaneWave_BS SYSTEM PRIVATE ${QCHEM_BLAZE_DIR})   # third-party headers: Blaze's own warnings stay out of our log (D-BLAZE-NOT-SYSTEM)
 set_property(TARGET qcPlaneWave_BS PROPERTY CXX_STANDARD 23)
 target_compile_definitions(qcPlaneWave_BS PUBLIC ${CXX_COMMON_COMPILE_DEFINITIONS})
 target_link_libraries(qcPlaneWave_BS PUBLIC qcBasisSet qcStructure qcSymmetry)

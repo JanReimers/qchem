@@ -46,9 +46,10 @@ target_sources(qcChargeDensity PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES F
 add_subdirectory(tests)
 
 set_property(TARGET qcChargeDensity PROPERTY CXX_STANDARD 23)
-target_include_directories(qcChargeDensity PRIVATE ${QCHEM_BLAZE_DIR}
+target_include_directories(qcChargeDensity PRIVATE
     ${PROJECT_SOURCE_DIR}/src                       # forward.H (the unit-test friend declarations)
     ${QCHEM_JSON_INCLUDE})
+target_include_directories(qcChargeDensity SYSTEM PRIVATE ${QCHEM_BLAZE_DIR})   # third-party headers: Blaze's own warnings stay out of our log (D-BLAZE-NOT-SYSTEM)
 target_link_libraries(qcChargeDensity PUBLIC qcFitting qcBasisSet qcSymmetry qcStructure qcMesh qcMath qcCommon)
 target_compile_definitions(qcChargeDensity PUBLIC ${CXX_COMMON_COMPILE_DEFINITIONS})
 target_compile_definitions(qcChargeDensity PRIVATE ${ChargeDensityDataPath})

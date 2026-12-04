@@ -29,8 +29,8 @@ target_sources(qcStructure PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
     )
 target_include_directories(qcStructure PRIVATE 
     ${QCHEM_JSON_INCLUDE}
-    ${QCHEM_BLAZE_DIR}
 )
+target_include_directories(qcStructure SYSTEM PRIVATE ${QCHEM_BLAZE_DIR})   # third-party headers: Blaze's own warnings stay out of our log (D-BLAZE-NOT-SYSTEM)
 set_property(TARGET qcStructure PROPERTY CXX_STANDARD 23)
 target_compile_definitions(qcStructure PUBLIC ${CXX_COMMON_COMPILE_DEFINITIONS})
 target_compile_definitions(qcStructure PRIVATE ${StructureDataPath})

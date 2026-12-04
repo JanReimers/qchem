@@ -48,10 +48,10 @@ set_property(TARGET UTCalculation PROPERTY CXX_STANDARD 23)
 
 target_include_directories(UTCalculation PRIVATE
     ${PROJECT_SOURCE_DIR}/src
-    ${QCHEM_BLAZE_DIR}
     ${QCHEM_JSON_INCLUDE}
     ${QCHEM_GTEST_INCLUDE}
 )
+target_include_directories(UTCalculation SYSTEM PRIVATE ${QCHEM_BLAZE_DIR})   # third-party headers: Blaze's own warnings stay out of our log (D-BLAZE-NOT-SYSTEM)
 
 target_link_libraries(UTCalculation PRIVATE qchem qcAD gtest)
 

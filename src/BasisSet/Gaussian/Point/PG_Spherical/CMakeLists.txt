@@ -9,4 +9,4 @@ target_sources(qcGaussian_BS PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FIL
     BasisSet.C
     Symmetry.C
 )
-target_include_directories(qcGaussian_BS PRIVATE ${QCHEM_BLAZE_DIR})
+target_include_directories(qcGaussian_BS SYSTEM PRIVATE ${QCHEM_BLAZE_DIR})   # third-party headers: Blaze's own warnings stay out of our log (D-BLAZE-NOT-SYSTEM)

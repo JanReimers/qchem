@@ -24,13 +24,13 @@ set_property(TARGET UTRadial_BS PROPERTY CXX_STANDARD 23)
 
 target_include_directories(UTRadial_BS PRIVATE
     ${PROJECT_SOURCE_DIR}/src   # forward.H (A_Cache4's unit-test friend)
-    ${QCHEM_BLAZE_DIR}
     ${QCHEM_JSON_INCLUDE}
     ${QCHEM_BSPLINE_INCLUDE}
     ${QCHEM_GTEST_INCLUDE}
     ${googletest_SOURCE_DIR}/googlemock/include
     # ${QCHEM_TABULATE_INCLUDE}
 )
+target_include_directories(UTRadial_BS SYSTEM PRIVATE ${QCHEM_BLAZE_DIR})   # third-party headers: Blaze's own warnings stay out of our log (D-BLAZE-NOT-SYSTEM)
 
 target_link_libraries(UTRadial_BS PRIVATE qcRadial_BS qcLASolver gtest)
 
