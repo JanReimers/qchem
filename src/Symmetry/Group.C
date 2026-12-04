@@ -66,10 +66,10 @@ public:
 
     Kind GetKind() const {return itsKind;}
     // Typed accessors (the realizations' reads): each THROWS unless its realization is the populated one.
-    const SymOp&             GetOp          () const;
-    const Matrix3D<double>&  GetLattice     () const;   //!< Translations
-    const rvec3_t&           GetCentre      () const;   //!< FullRotations, AxialRotations
-    const rvec3_t&           GetAxis        () const;   //!< AxialRotations (unit)
+    SymOp                    GetOp          () const;
+    Matrix3D<double>         GetLattice     () const;   //!< Translations
+    rvec3_t                  GetCentre      () const;   //!< FullRotations, AxialRotations
+    rvec3_t                  GetAxis        () const;   //!< AxialRotations (unit)
     const SpinRotationGroup& GetSpinGroup   () const;   //!< SpinRotations
 
 private:

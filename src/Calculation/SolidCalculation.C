@@ -631,7 +631,7 @@ public:
     //!
     //! Exposed because the resolution is a real decision made here on the run's behalf, and a caller that
     //! wants to reproduce, pin, or report the run needs to see what was chosen rather than re-deriving it.
-    const qcMesh::MeshParams& ResolvedXCMesh() const [[clang::lifetimebound]];
+    qcMesh::MeshParams  ResolvedXCMesh() const;
 
     //! \brief The GPW (Bloch) basis this run built, for a caller that must ASK IT SOMETHING -- e.g. build a
     //! fit basis to take a Fourier component of the converged density.

@@ -4072,7 +4072,7 @@ size_t SolidCalculation::IterationCount() const         { return itsImp->scf->Ge
 
 const RunDiagnostics& SolidCalculation::Diagnostics() const { return itsImp->diag; }
 
-const qcMesh::MeshParams& SolidCalculation::ResolvedXCMesh() const { return itsImp->setup->xcMesh; }
+qcMesh::MeshParams  SolidCalculation::ResolvedXCMesh() const { return itsImp->setup->xcMesh; }
 const BasisSet::Complex_BS& SolidCalculation::Basis() const { return *itsImp->bs; }
 
 

@@ -174,7 +174,7 @@ public:
     const tChargeDensity<T>* Operand   () const {return itsCD;}
     //! The pairs of this density (a view: of its channel) and the one wave vector they share -- for the CRTP faces.
     const pairs_t&           Pairs     () const [[clang::lifetimebound]] {return itsPairs;}
-    const rvec3_t&           WaveVector() const [[clang::lifetimebound]] {return itsQ;}
+    rvec3_t            WaveVector() const {return itsQ;}
 
 private:
     //! A channel VIEW: non-owning, over the parent's \a s pairs (and, on the real path, its composite's channel).

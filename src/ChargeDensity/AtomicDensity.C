@@ -113,7 +113,7 @@ public:
     RecentredAtomicDensity(std::shared_ptr<const RadialDensity>, const rvec3_t& R);
     virtual double  operator()(const rvec3_t&) const;
     virtual rvec3_t Gradient  (const rvec3_t&) const;   //!< numerical (central difference)
-    const rvec3_t& Center() const [[clang::lifetimebound]] {return itsR;}              //!< the nucleus this density is centred on
+    rvec3_t  Center() const {return itsR;}              //!< the nucleus this density is centred on
     double         Rmax  () const {return itsRadial->Rmax();} //!< support radius (see RadialDensity::Rmax)
 private:
     std::shared_ptr<const RadialDensity> itsRadial;
