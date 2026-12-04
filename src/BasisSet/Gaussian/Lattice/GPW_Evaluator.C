@@ -366,24 +366,11 @@ private:
     //! (Coulomb + overlap) collocating the same \f$D\f$ per iteration, but the SAME \f$D\f$ can be collocated on
     //! a DIFFERENT grid (a coarse block asked for a fine fit grid -- the grid-continuation seed), where replaying
     //! the wrong-ladder \c rho is a dimension mismatch (segfault).  So \c sameD requires \c ecut to match too.
-    //! \c Dscr is the D-AWARE SCREEN the shared integrate-back uses -- the UNION (elementwise max
-    //! magnitude) of EVERY density this ladder has collocated, NOT the last one: a polarized run
-    //! (SymmetryUpgradePlan §4 tier 4b) collocates each SPIN CHANNEL separately through the SAME
-    //! evaluator (the ↑/↓ leaves share the block basis), and screening the shared adjoint by the LAST
-    //! channel alone blanked the whole \f$V_H\f$ Fock block when the minority channel was empty (the
-    //! fully-polarized Na doublet's \f$D_\downarrow=0\f$).  A magnitude screen may only WIDEN (the
-    //! no-cut pin): the union keeps the adjoint exact on every channel's active set, at worst
-    //! gathering pairs a later iterate abandoned.
-    //! LIFETIME PIN (2026-08-18): because \c Dscr only ever WIDENS, the closures capturing this memo
-    //! must never outlive their SCF run.  When the matrix-free \c PairProjection closures sat in the
-    //! process-wide DBCache, a second identical run inherited the first run's converged union -- its
-    //! seed Fock swept the full pair set where a fresh process's (screened by the seed's diagonal SAD
-    //! \f$D\f$) is diagonal-only: the first-run anomaly (seed s-levels ~0.24 Ha apart, converged E
-    //! ~5e-6).  Fixed by scoping those tensors PER BASIS INSTANCE (tGPW_IBS memoizes them itself, see
-    //! GPW_IBS.C), so every run replays fresh-process behaviour bit-for-bit.  (An epoch-reset of the
-    //! union was tried and REJECTED: it violates the widen-only pin above, and trailing report-time
-    //! collocations -- Density()/charge, never followed by an integrate -- dangle into the next run's
-    //! seed burst.)  Gate: GPW_SCF.CrossRunFirstRunAnomalyProbe.
+    //! NO DENSITY SCREEN (lane G 2026-12-04, D-COLLOCMEMO-DENSITY-STATE).  The memo used to keep \c Dscr, the UNION of every
+    //! collocated |D| as the shared integrate-back's D-aware screen, and with it a widen-only LIFETIME PIN (scoping the tensors per basis
+    //! instance so a second run could not inherit the first's union).  The gather stopped D-screening on 2026-09-04 (MakeIntegrator's
+    //! note: \c screenD is null), so \c Dscr had no reader; it was deleted with its widening, and no memo state can change a number:
+    //! every replay is an exact-key hit, bit-identical to the work it replaces.  (The pin cited a gate, GPW_SCF.CrossRunFirstRunAnomalyProbe, that no longer exists.)
     //! ⚠ AND IT IS A CACHE OF DEPTH \c Depth()+1, NOT 1 (2026-08-28).  A CALL CENSUS on the MnO row
     //! measured **64 closure calls with 4 memo hits — 6%** — because \c sameD compared against the LAST
     //! collocation only, and a POLARIZED run alternates \f$D_\uparrow\f$ and \f$D_\downarrow\f$ through the
@@ -395,22 +382,21 @@ private:
     //! environment by user ruling (2026-12-04, "(a) Keep, report it"; see \c Depth's definition), filed as `cache.memoDepth`.
     struct CollocMemo
     {
-        bool valid=false;                        //!< \c D / \c Dscr / \c rho / \c ecut describe the MOST RECENT
-        chmat_t D, Dscr;                         //!<   collocation -- \c D is also the seam's density screen
-        std::vector<rvec_t> rho;                 //!<   (ApplyAdjoint reads it), so "most recent" is load-bearing
+        bool valid=false;                        //!< \c D / \c rho / \c ecut / \c N describe the MOST RECENT collocation
+        chmat_t D;
+        std::vector<rvec_t> rho;
         std::vector<double> ecut;
         std::vector<ivec3_t> N;                  //!<   the ladder's rasters: part of the key with \c ecut (a level's raster can change
                                                  //!<   without its cutoff -- XCRungFeed's rung -- and a replay must say what it holds)
         struct Entry { chmat_t D; std::vector<rvec_t> rho; std::vector<double> ecut; std::vector<ivec3_t> N; };
         std::vector<Entry> past;                 //!< older pairs, most-recent-first, bounded by \c Depth()
-        //! Exact (D, ladder) lookup.  A hit is PROMOTED to the most-recent slot, so \c D keeps meaning
-        //! "the density this evaluator last collocated" for every other consumer.  \c rho is filled on a hit.
+        //! Exact (D, ladder) lookup.  A hit is PROMOTED to the most-recent slot (most-recent-first keeps the likeliest next hit
+        //! cheapest).  \c rho is filled on a hit.
         bool Lookup(const chmat_t& d, const std::vector<double>& ec, const std::vector<ivec3_t>& n, std::vector<rvec_t>& rhoOut);
-        //! Record a fresh collocation, retire the previous most-recent into \c past, and WIDEN \c Dscr
-        //! (the union screen: reset on a new ladder/shape, else max -- see the pin above).
+        //! Record a fresh collocation and retire the previous most-recent into \c past.
         void Store(const chmat_t& d, const std::vector<rvec_t>& r, const std::vector<double>& ec, const std::vector<ivec3_t>& n);
         static size_t Depth();                   //!< GPW_COLLOC_MEMO extra entries (default 4)
-        //! The bytes it holds (D, Dscr, rho and every past entry), as last filed in the run report's `cache` (D-CACHE-BYTES-MATRIXFREE):
+        //! The bytes it holds (D, rho and every past entry), as last filed in the run report's `cache` (D-CACHE-BYTES-MATRIXFREE):
         //! each Store files the CHANGE, so the record totals what the memo holds, counted once here at its owner.
         double heldBytes=0.0;
     };
@@ -430,7 +416,8 @@ private:
     };
     mutable std::shared_ptr<FoldMemo> itsFoldMemo;
     //! The XC feed's B route (\c XCRungFeed::PairsOnL0): the rung's pairs collocated onto L0, memoised APART from Hartree's collocation
-    //! (whose memo's D is also the seam's density screen), keyed on the full D and the feed's rasters.
+    //! (the same (D, ladder) key holds a DIFFERENT collocation there, so one memo would replay the wrong rho), keyed on the full D and
+    //! the feed's rasters.
     mutable std::shared_ptr<CollocMemo> itsRungMemo;
     mutable std::shared_ptr<FoldMemo>   itsRungFoldMemo;
     //! The summed blocks' level densities: \a memo's replay, or ONE \c CollocateDensityFolded on \a lat (every term in \a domain).

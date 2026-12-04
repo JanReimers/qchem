@@ -347,11 +347,10 @@ GPW_Evaluator::MakeIntegrator(std::shared_ptr<const PlaneWave::PW_Grid_Evaluator
     auto phase = CellPhase();
     if (!itsCollocMemo) itsCollocMemo=std::make_shared<CollocMemo>();
     if (!itsGatherMemo) itsGatherMemo=std::make_shared<GatherMemo>();
-    auto memo  = itsCollocMemo;
-    auto gmemo = itsGatherMemo;                             // shared D-aware screen (adjoint of the collocation)
+    auto gmemo = itsGatherMemo;                             // the gather's exact (V, screen) -> h replay
     auto screen= itsScreener;                               // the SAME policy the collocation got -- adjointness
                                                             // needs both directions truncating on one rule
-    return [A,levels,N_L,ecut_L,mol,lat,phase,memo,gmemo,screen,fold=itsFold,relFS=itsRelFieldSharp](const std::function<dcmplx(const ivec3_t&)>& Vtilde) -> chmat_t
+    return [A,levels,N_L,ecut_L,mol,lat,phase,gmemo,screen,fold=itsFold,relFS=itsRelFieldSharp](const std::function<dcmplx(const ivec3_t&)>& Vtilde) -> chmat_t
     {
         qchem::report::Timed timer("scf: h ball closure (level restrict + inverse FFT)");
         const size_t K=levels.size();
@@ -576,19 +575,10 @@ bool GPW_Evaluator::CollocMemo::Lookup(const chmat_t& d, const std::vector<doubl
 void GPW_Evaluator::CollocMemo::Store(const chmat_t& d, const std::vector<rvec_t>& r,
                                       const std::vector<double>& ec, const std::vector<ivec3_t>& n)
 {
-    // Dscr = the UNION screen: reset on a new ladder/shape, else WIDEN to cover this channel's active set
-    // too (a polarized run collocates D_up then D_dn through the same memo).  Widen-only is a PIN -- see
-    // the CollocMemo interface note; an epoch reset was tried and rejected.
-    const bool reset = !valid || Dscr.rows()!=d.rows() || ecut!=ec || !SameRasters(N,n);
-    if (reset) Dscr=chmat_t(d.rows());
-    for (size_t i=0;i<d.rows();i++)
-        for (size_t j=i;j<d.columns();j++)
-            Dscr(i,j) = reset ? std::abs(dcmplx(d(i,j)))
-                              : std::max(std::real(dcmplx(Dscr(i,j))), std::abs(dcmplx(d(i,j))));
     if (valid) past.insert(past.begin(), Entry{D, rho, ecut, N});   // retire the previous most-recent
     if (past.size()>Depth()) past.resize(Depth());
     D=d; rho=r; ecut=ec; N=n; valid=true;
-    double now=HeldBytes(D)+HeldBytes(Dscr)+HeldBytes(rho);
+    double now=HeldBytes(D)+HeldBytes(rho);
     for (const auto& e : past) now+=HeldBytes(e.D)+HeldBytes(e.rho);
     FileHeld(heldBytes, now, "densityMemoBytes");
 }
@@ -941,7 +931,7 @@ std::function<rvec_t(const chmat_t&)> GPW_Evaluator::MakeRawCollocator(std::shar
     if (!itsCollocMemo) itsCollocMemo=std::make_shared<CollocMemo>();
     if (!itsRungMemo) itsRungMemo=std::make_shared<CollocMemo>();
     auto memo  = itsCollocMemo;                         // Hartree's: the ball closure collocates the same (D, ecut, N)
-    auto rmemo = itsRungMemo;                           // B's rung pairs on L0 (never in Hartree's memo: its D is the seam's screen)
+    auto rmemo = itsRungMemo;                           // B's rung pairs on L0: apart from Hartree's memo (the same key, a different rho)
     auto screen= itsScreener;
     return [A,feed,mol,lat,phase,memo,rmemo,screen,fold=itsFold,relFS=itsRelFieldSharp](const chmat_t& D) -> rvec_t
     {
@@ -1155,11 +1145,6 @@ chmat_t GPW_Evaluator::OverlapMatrix(const std::function<dcmplx(const ivec3_t&)>
         for (const ivec3_t& dm : Levels().levels[L]->Gs()) vmapL[dm]=Vtilde(dm);   // restrict to level L's {G} (low-pass)
         V_L[L]=Levels().levels[L]->RhoOnGrid(vmapL);
     }
-    // D-AWARE integrate-back: the KS fields integrated here derive from the density last collocated by this
-    // evaluator (the CollocMemo holds the iteration's D), so pass it as the seam's density screen -- both
-    // directions then keep the IDENTICAL active set (adjoint exact on the shared truncated operator) and the
-    // sweep skips every term the density cannot resolve.  Before the first collocation (or for a field
-    // unrelated to a density, e.g. the unit-field gates) the memo is empty -> complete sweep.
     // Not D-screened -- see MakeIntegrator's note (self-fulfilling truncation, orbit-invariance, and the
     // k-independent memo whose bypass is screenD==nullptr).
     return itsLat->IntegratePotential(V_L, CellPhase(), A, Levels().N, Levels().ecut, *itsScreener, 0.0, nullptr, 0.0, itsRelFieldSharp,
