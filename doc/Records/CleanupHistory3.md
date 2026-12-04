@@ -1352,3 +1352,18 @@ a timings.txt without `panel_rc`), so the job's summary read `panel:` (empty).
 
 **Proof** (stub, scale 60, a real podman job): 2 injected failures → "complete on try 3"; 3 injected failures → "INCOMPLETE after 3
 tries", then "RECOVERED at the idle check" before the guard deleted the box.  `--smoke` runs no job, so it cannot cover the fetch.
+## D-TIMING-GATE ✅ (closed 2026-12-04, lane G, lane-g-timinggate; the SymmetrizeMesh half by lane A, 07a92c233)
+
+The row as it stood:
+
+| [G9] **D-TIMING-GATE** (found 2026-10-04) | `M_PG_BoxWalk.SeparableContractionGate` (`src/BasisSet/Gaussian/tests/M_PG_BoxWalk.C`, `EXPECT_GT(worstRatio, 1.0)`) asserts a WALL-CLOCK ratio (contraction not slower than the box walk) and failed ONCE under `ctest -j8` load (passed alone, and 5x under ctest -R, and on the re-run of the full sweep).  A timing assertion in a unit test is a flaky gate by construction: either measure the work done (task/flop counts) or move the speed claim to a benchmark; keep the accuracy half of the test.  **Second instance (lane S 2026-12-01, controller: a wall-clock gate must be load-proof, or measure CPU or instruction counts):** `InvariantAngularMesh.C3vSiteAtTheGGADegreeBuildsInSeconds` (`src/Structure/tests/SymmetrizeMeshUT.C:384`, `seconds < 20.0`) read 24.27 s in a GGA short run at load average 15-20 and passed in the same set's rerun; its siblings :427 (60 s) and :453 (30 s) are the same shape.  FIX: lane A, after xcquad: all three time the calling thread's CPU (`CLOCK_THREAD_CPUTIME_ID`, load-proof, a hang still burns it), bounds generous but far below the 2h20 hang, both wall and CPU printed | `grep -n worstRatio src/BasisSet/Gaussian/tests/M_PG_BoxWalk.C` |
+
+**Closed.**  `src/BasisSet/Gaussian/tests/M_PG_BoxWalk.C` gets one file clock, `ThreadCpuMs()` (CLOCK_THREAD_CPUTIME_ID), and its three
+remaining wall-clock speed ASSERTIONS use it: SeparableContractionGate (now the min of 3 trials), OffsetEnumerationIsNotTheCost and
+WhatTheGeometryHoistWouldBuy's `best` (WhereTheContractionSpendsItsTime already used thread CPU and now shares the clock).  Wall is still
+printed beside CPU where the tables showed it.  SkewSeparableContractionGate asserts nothing on time and keeps its wall printout.
+**Load proof:** 32 concurrent copies of the three tests on the 16-thread janr2: 32/32 pass, the walk/contract CPU ratio stays 2.9-3.1x
+while the wall inflates up to 7x.
+**A false contract found on the way (D-FALSE-CONTRACT):** the gate's comment said "asserted on the worst of the three L>0 cases" but the
+min ran over all four, s x s included.  s x s was the binding case (1.8x Release) and read 0.97x in the bounds-checked RelChecked build, so the
+gate was RED there.  Now the min runs over L>0 only, as the comment says: 15/15 pass in Release and RelChecked.
