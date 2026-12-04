@@ -7,6 +7,7 @@
 #include "gtest/gtest.h"
 #include <filesystem>
 #include <fstream>
+#include <unistd.h>    // getpid: a per-process scratch file
 #include <memory>
 #include <string>
 #include <vector>
@@ -104,12 +105,20 @@ SP   1   1.00
 ****
 )";
 
-std::filesystem::path Written(const std::string& name, const std::string& text)
+//! A scratch basis file this test wrote: a PER-PROCESS name (sweeps run side by side, OpenWork §3J 2026-12-04), removed when the test
+//! is done with it.  Bind it to a local before handing its path to a reader that opens the file later.
+struct ScratchFile
 {
-    const auto p=std::filesystem::temp_directory_path() / ("qchem_UT_Gaussian94Import_"+name+".bsd");
-    std::ofstream(p) << text;
-    return p;
-}
+    std::filesystem::path path;
+    ScratchFile(const std::string& stem, const std::string& text)
+        : path(std::filesystem::path(testing::TempDir())/(stem+"_"+std::to_string(::getpid())+".bsd")) {std::ofstream(path) << text;}
+    ~ScratchFile() {std::filesystem::remove(path);}
+    ScratchFile(const ScratchFile&)=delete;
+    ScratchFile& operator=(const ScratchFile&)=delete;
+    std::string string() const {return path.string();}
+    operator const std::filesystem::path&() const {return path;}
+};
+ScratchFile Written(const std::string& name, const std::string& text) {return {"qchem_UT_Gaussian94Import_"+name, text};}
 
 size_t Functions(const std::filesystem::path& file, const Structure& st)
 {

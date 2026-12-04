@@ -436,8 +436,8 @@ TEST(CalculationFacade, AnAccuracyTargetIsRecordedNotComparedTheMeshesJudgeIt)
 TEST(CalculationFacade, AStatedBasisFileIsItsContentsAndASavedStateRefusesAChangedBasisByItsShells)
 {
     namespace fs=std::filesystem;
-    const fs::path dir=fs::temp_directory_path()/"qchem_UT_basisFile";
-    fs::create_directories(dir);
+    const fs::path dir=fs::path(testing::TempDir())/("qchem_UT_basisFile_"+std::to_string(::getpid()));  // per process: sweeps run side by side
+    fs::remove_all(dir); fs::create_directories(dir);
     const fs::path copy=dir/"mine.bsd", edited=dir/"edited.bsd", changed=dir/"changed.bsd", state=dir/"water.h5";
     fs::copy_file(BasisSet::Gaussian::BasisFile("dzvp.bsd"), copy, fs::copy_options::overwrite_existing);
     fs::copy_file(copy, edited, fs::copy_options::overwrite_existing);
@@ -509,7 +509,8 @@ TEST(CalculationFacade, EachAuxiliaryFitFilesInItsOwnTerm)
 //! The SCF itself converges here; only the save fails, and the answer says which.
 TEST(CalculationFacade, ARunWhoseStateCannotBeSavedIsNotGreen)
 {
-    const std::string dir=(std::filesystem::temp_directory_path()/"qchem_no_such_dir_StateNotSaved").string();
+    // PER PROCESS: a fixed name let a concurrent sweep's remove_all take this run's saved file (OpenWork §3J, 2026-12-04).
+    const std::string dir=(std::filesystem::path(testing::TempDir())/("qchem_no_such_dir_StateNotSaved_"+std::to_string(::getpid()))).string();
     std::filesystem::remove_all(dir);
     const std::string path=dir+"/o_atom.h5";
     RunOptions opts{.model=Model::LDA, .atom={.type=AtomType::Gaussian}};
