@@ -133,8 +133,8 @@ public:
     EnergyBreakdown& operator+=(const EnergyBreakdown&);
     void Display() const;
 
-    const std::vector<std::pair<std::string,EnergyTerm>>& Terms      () const { return itsTerms; }
-    const std::vector<std::pair<std::string,double>>&     Diagnostics() const { return itsDiagnostics; }
+    const std::vector<std::pair<std::string,EnergyTerm>>& Terms      () const [[clang::lifetimebound]] { return itsTerms; }
+    const std::vector<std::pair<std::string,double>>&     Diagnostics() const [[clang::lifetimebound]] { return itsDiagnostics; }
 
     ChargeBreakdown charge;   //!< the charge accounting of the same density (see ChargeBreakdown)
 

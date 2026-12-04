@@ -49,7 +49,7 @@ public:
     size_t NumFunctions() const {return itsTransform.empty() ? itsNInner : itsNOut;}   //!< the OUTPUT functions
     size_t NumNonzero  () const {return itsVal.size();}
     //! The cell offsets the images stand at (the client turns them into one Bloch phase each: \c Phases).
-    const std::vector<ivec3_t>& Offsets() const {return itsOffsets;}
+    const std::vector<ivec3_t>& Offsets() const [[clang::lifetimebound]] {return itsOffsets;}
     //! The bytes this record holds (values, indices, row and segment offsets, transform): the policy's count, not an estimate.
     double Bytes() const;
     //! \brief Rows [\a lo, \a hi) of \f$\Phi^k_{gs}=\sum_c t_{cs}\sum_R\mathrm{phase}_R\,\chi_c(r_g-R)\f$, one phase per offset (\a phases).

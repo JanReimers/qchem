@@ -60,7 +60,7 @@ public:
                          double tol=1e-6);
     size_t NumOps() const {return itsOps.size();}
     //! The orbit representatives (ket block indices, in reference order) -- the blocks a reduced kernel must answer.
-    const std::vector<size_t>& Representatives() const {return itsReps;}
+    const std::vector<size_t>& Representatives() const [[clang::lifetimebound]] {return itsReps;}
     //! The reduced vector of a symmetric full \a x: each representative projected, scaled by sqrt(orbit), column-major.
     cvec_t     Pack  (const BlockPairs& x) const;
     //! The inverse of Pack, unfolded onto every block.

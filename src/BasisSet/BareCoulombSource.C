@@ -29,7 +29,7 @@ public:
     size_t Size() const {return itsM;}
     double  operator()(size_t a, size_t b, size_t c, size_t d) const {return itsV[((a*itsM+b)*itsM+c)*itsM+d];}
     double& operator()(size_t a, size_t b, size_t c, size_t d)       {return itsV[((a*itsM+b)*itsM+c)*itsM+d];}
-    const rvec_t& Data() const {return itsV;}
+    const rvec_t& Data() const [[clang::lifetimebound]] {return itsV;}
     //! \f$(m_1m_2|m_3m_4)\f$ carried through a linear map \f$\phi'_n=\sum_a T(a,n)\phi_a\f$ on ALL FOUR indices
     //! (a spherical view's cart->sphere map, a contraction, a rotation): \f$T\f$ is \f$m\times m'\f$.
     ERI4Block Transform(const rmat_t& T) const;

@@ -126,7 +126,7 @@ public:
     MolecularTermContext(const st_t& st, const rbs_t* bs, const qcMesh::MeshParams& mp, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry);
     //! A run with NO nonlinear mesh (Hartree-Fock): only the mesh-free factories may ask it (the Auxiliary Coulomb fit); a mesh ask THROWS.
     MolecularTermContext(const st_t& st, const rbs_t* bs);
-    const st_t&  St   () const {return itsSt;}   //!< the structure every term is built for
+    const st_t&  St   () const [[clang::lifetimebound]] {return itsSt;}   //!< the structure every term is built for
     const rbs_t* Basis() const {return itsBs;}   //!< the orbital basis (the fits' factory)
     bool HasMesh() const {return itsMeshMaker!=nullptr;}
     const qcMesh::MeshParams&     Params   () const;

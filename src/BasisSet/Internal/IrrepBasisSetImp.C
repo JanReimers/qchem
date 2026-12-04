@@ -25,17 +25,17 @@ public:
     IrrepBasisSetImp(const IrrepBasisSetImp& o) : itsSymmetry(o.itsSymmetry), itsCache(o.itsCache), itsCacheIndex(Enrol(o.itsCache)) {}
     IrrepBasisSetImp& operator=(const IrrepBasisSetImp&) = delete;
     //! Readonly ref to the polymorphic Symmetry object.
-    virtual const Symmetry::Symmetry& GetSymmetry() const override {return *itsSymmetry;}
-    virtual const           sym_t   & GetSymt    () const override {return  itsSymmetry;}
+    virtual const Symmetry::Symmetry& GetSymmetry() const [[clang::lifetimebound]] override {return *itsSymmetry;}
+    virtual const           sym_t   & GetSymt    () const [[clang::lifetimebound]] override {return  itsSymmetry;}
     //! Irrep basis sets are spin agnostic, so caller must specify the spin in order to a full set of QNs.
     virtual Irrep GetIrrep(const Spin& s) const override
     {
         return Irrep(s,itsSymmetry);
     }
     
-    virtual const InstanceToken& Instance() const override {return itsInstance;}
+    virtual const InstanceToken& Instance() const [[clang::lifetimebound]] override {return itsInstance;}
 protected:
-    virtual const BasisCache& Cache     () const override {return *itsCache;}
+    virtual const BasisCache& Cache     () const [[clang::lifetimebound]] override {return *itsCache;}
     virtual size_t      CacheIndex() const override {return itsCacheIndex;}
 private:
     static size_t Enrol(const std::shared_ptr<BasisCache>& cache)

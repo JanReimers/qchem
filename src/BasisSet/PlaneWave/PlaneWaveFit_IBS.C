@@ -164,7 +164,7 @@ private:
             itsKey=Symmetry::StarSpaceKey{"raster", {N.x, N.y, N.z}};
             return this;
         }
-        const Symmetry::StarSpaceKey& Key () const override {return itsKey;}
+        const Symmetry::StarSpaceKey& Key () const [[clang::lifetimebound]] override {return itsKey;}
         size_t                        Size() const override {return size_t(itsN.x)*itsN.y*itsN.z;}
         //! The GATHER map \f$x\mapsto Mx+\tau\odot N\f$ (phase-free: a closed group holds every inverse, StarIndexSpace::Images).
         //! FALSE when a glide is not a whole number of voxels; a grid \a g does not map onto itself THROWS (RasterVoxelMap), as the

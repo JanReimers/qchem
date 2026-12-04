@@ -259,7 +259,7 @@ public:
     //! (5-smooth-padded, alias-free) as that ball's \f$\{r\}\leftrightarrow\{G\}\f$ QUADRATURE engine.
     //! \c CreateCDFitBasisSet wraps this, so \f$\{G\}_\rho\f$ == the BALL; the raster is scaffolding
     //! (N is never a physics dial — the 5-smooth flip re-pinned nothing).
-    const PlaneWave::PW_Grid_Evaluator& DensityGrid() const {return *itsFFT_R_G_Grids;}
+    const PlaneWave::PW_Grid_Evaluator& DensityGrid() const [[clang::lifetimebound]] {return *itsFFT_R_G_Grids;}
 
     // (The grid diagnostics -- the console lines, the run report's `grids` facts and audits, the delivered alias exponents -- are the
     //  LADDER's: GpwRasterLadder::PrintGrids / ReportGrids / DeliveredRasterExponents / DeliveredRasterVerdicts, V-BS-RASTER.)
@@ -270,10 +270,10 @@ public:
 
     //! The direct cell (geometry accessor -- the XC-quadrature factory needs the cell matrix the
     //! crystal ops act in).
-    const UnitCell& Cell() const {return itsCell;}
+    const UnitCell& Cell() const [[clang::lifetimebound]] {return itsCell;}
     //! The molecular block these Bloch sums are built over -- for a consumer that needs its SHELL layout
     //! (the AoShellSource face on the Bloch block forwards here; +U manifolds, 2026-09-19).
-    const BasisSet::Real_OIBS& MolecularBlock() const {return *itsOrb;}
+    const BasisSet::Real_OIBS& MolecularBlock() const [[clang::lifetimebound]] {return *itsOrb;}
 
     // --- THE TRANSITION PAIR (doc/LinearResponsePlan.md §3d B2): the (k+q, k) siblings of the four ground-state
     //     closures, over the fit grid \a grid (its ladder cached under \a key, the fit basis's content ID).  This

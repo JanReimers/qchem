@@ -58,7 +58,7 @@ public:
     virtual std::string   RadialType() const override;
 
     const spline_t& operator[](int index) const {return splines[index];}
-    const bspline::Grid<double>& GetGrid() const {return itsGrid;}
+    const bspline::Grid<double>& GetGrid() const [[clang::lifetimebound]] {return itsGrid;}
 
 protected:
     std::vector<double> MakeLogKnots(size_t NGrid, double rmin, double rmax, int l);

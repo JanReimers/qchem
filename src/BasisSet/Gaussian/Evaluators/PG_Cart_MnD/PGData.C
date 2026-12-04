@@ -19,7 +19,7 @@ struct PGData
     void Init(std::vector<const Block*>&, std::shared_ptr<const PrimitiveStore> store);
     //! The store this evaluator's lookups over its OWN (and its parent's other blocks') primitives land in.  A fill whose keys reach
     //! another owner (a lattice image, a fit basis's primitive) passes a scratch store of its own instead.
-    const PrimitiveStore& Primitives() const {return *itsStore;}
+    const PrimitiveStore& Primitives() const [[clang::lifetimebound]] {return *itsStore;}
     std::vector<const GaussianRF*> radials; // Flattened radials
     std::vector<Polarization>          pols;    // Flattened polarizations
     rvec_t                             ns;      //Norm constants
@@ -45,7 +45,7 @@ struct PGData
     //! region when \c QCHEM_OPENMP_THREADS is set, so a lazy first call would arrive on several threads at
     //! once and race on the resize.  Construction is single-threaded, which settles it with no flag --
     //! and a \c std::once_flag would also make \c PGData non-assignable (PG_LibCint assigns one).
-    const rvec_t& Reaches() const {return itsReach;}
+    const rvec_t& Reaches() const [[clang::lifetimebound]] {return itsReach;}
 
 private:
     void   BuildReaches();
