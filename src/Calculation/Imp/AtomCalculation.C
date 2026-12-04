@@ -748,8 +748,10 @@ size_t AtomCalculation::PilotGrids(const SCFParams& params)
         auto probe=[&](const Grids& g) -> const std::vector<double>&
         {
             if (auto it=probes.find(key(g)); it!=probes.end()) return it->second;
-            // FENCED: a reference's own mesh and fit reports go to a nested run, so this run's `hamiltonian` keeps describing what it USED.
-            struct Fence { explicit Fence(const std::string& n) {rpt::Begin(n);} ~Fence() {rpt::End();} } fence("atom pilot reference "+key(g));
+            // A REFERENCE RUN: its own mesh and fit reports go to a nested run, so this run's `hamiltonian` keeps describing what it USED;
+            // inside it, the reference Hamiltonian files under its own `hamiltonian` (D-REPORT-TREE-REVIEW B1).
+            rpt::SubRun reference("atom pilot reference "+key(g), "gridPilot", {{"grids", key(g)}});
+            rpt::Scope hamiltonian("hamiltonian");
             H::CoulombFitSlot<double> slot;   // a reference's own fit (a raised rung), never the run's
             const std::unique_ptr<H::rHamiltonian> h(MakeHamiltonianOn(g, slot));
             h->RefreshForDensity(itsBasis, d);

@@ -2418,7 +2418,7 @@ Outcome<SolidCalculation::GridAuditResult, ResourceRefusal> SolidCalculation::Gr
     }
     const BasisSet::Gaussian::GPWTolerances ref=ReferenceRasters(referenceMargin);
     if (auto r=AdmitReference(SizeReference(RasterName(ref), ref, 1.0, nullptr), "postSCF gridAudit", kAuditEscape)) return O::Fail(std::move(*r));
-    return O::Ok(CompareAtFixedD(ref, rvec3_t(0,0,0), RasterName(ref)));
+    return O::Ok(CompareAtFixedD("gridAudit", ref, rvec3_t(0,0,0), RasterName(ref)));
 }
 
 ClientConsumes SolidCalculation::Consumes() const {return itsImp->consumes;}
@@ -2560,9 +2560,9 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
                 break;
             }
         }
-        const GridAuditResult R =CompareAtFixedD(ReferenceRasters(kReferenceMargin), rvec3_t(0,0,0), withRung("pilot reference (x + "+std::to_string(int(kReferenceMargin))+")", xcAngular),
+        const GridAuditResult R =CompareAtFixedD("gridPilot", ReferenceRasters(kReferenceMargin), rvec3_t(0,0,0), withRung("pilot reference (x + "+std::to_string(int(kReferenceMargin))+")", xcAngular),
                                                  xcAngular ? &*xcAngular : nullptr, 1.0, xcAngular ? &ΔHangular : nullptr);
-        const GridAuditResult Bl=CompareAtFixedD(itsImp->setup->opts.solid.tolerances, rvec3_t(0,0,0), withRung("density ball x 2", xcRadial), xcRadial ? &*xcRadial : nullptr, 2.0,
+        const GridAuditResult Bl=CompareAtFixedD("gridPilot", itsImp->setup->opts.solid.tolerances, rvec3_t(0,0,0), withRung("density ball x 2", xcRadial), xcRadial ? &*xcRadial : nullptr, 2.0,
                                                  xcRadial ? &ΔHradial : nullptr);
         // R is GridAudit(kReferenceMargin) at this D exactly when its reference carries no XC rung (a postSCF gridAudit keeps the run's mesh).
         if (xcAngular) itsImp->pilotLastAudit.reset();
@@ -2668,7 +2668,7 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
                                           "Becke climb, pilot round "+std::to_string(round), kPilotEscape))
                     throw ClimbRefused{std::move(*r)};
                 std::vector<hmat_t<dcmplx>> d;
-                ΔEof[key(m)]=excOf(CompareAtFixedD(itsImp->setup->opts.solid.tolerances, rvec3_t(0,0,0), "Becke climb: "+BeckeName(m), &m, 1.0, &d));
+                ΔEof[key(m)]=excOf(CompareAtFixedD("gridPilot", itsImp->setup->opts.solid.tolerances, rvec3_t(0,0,0), "Becke climb: "+BeckeName(m), &m, 1.0, &d));
                 ++built;
                 return ΔHof.emplace(key(m), std::move(d)).first->second;   // std::map: references stay valid across later inserts
             };
@@ -3048,7 +3048,7 @@ Outcome<SolidCalculation::GridAuditResult, ResourceRefusal> SolidCalculation::XC
     const std::string name = reference.cellKind==qcMesh::UnitCellKind::Becke ? BeckeName(reference) : std::string("uniform XC");
     if (auto r=AdmitReference(SizeReference(name, itsImp->setup->opts.solid.tolerances, 1.0, &reference), "postSCF xcMeshAudit", kAuditEscape))
         return O::Fail(std::move(*r));
-    return O::Ok(CompareAtFixedD(itsImp->setup->opts.solid.tolerances, rvec3_t(0,0,0), name, &reference));
+    return O::Ok(CompareAtFixedD("xcMeshAudit", itsImp->setup->opts.solid.tolerances, rvec3_t(0,0,0), name, &reference));
 }
 
 Outcome<SolidCalculation::GridAuditResult, ResourceRefusal>
@@ -3059,7 +3059,7 @@ SolidCalculation::ToleranceAudit(const BasisSet::Gaussian::GPWTolerances& refere
     qchem::report::Timed timed("postSCF: tolerance audit (reference Hamiltonian + term matrices)");
     if (auto r=AdmitReference(SizeReference(name, reference, 1.0, nullptr), "tolerance audit", kAuditEscape))
         return O::Fail(std::move(*r));
-    return O::Ok(CompareAtFixedD(reference, rvec3_t(0,0,0), name));
+    return O::Ok(CompareAtFixedD("toleranceAudit", reference, rvec3_t(0,0,0), name));
 }
 
 SavedState SolidCalculation::FixedD() const
@@ -3087,7 +3087,7 @@ Outcome<SolidCalculation::GridAuditResult, ResourceRefusal> SolidCalculation::Eg
     std::ostringstream os; os<<"shift ("<<shift.x<<", "<<shift.y<<", "<<shift.z<<") bohr";
     if (auto r=AdmitReference(SizeReference("egg-box "+os.str(), S.opts.solid.tolerances, 1.0, nullptr), "postSCF eggBox", kAuditEscape))
         return O::Fail(std::move(*r));
-    return O::Ok(CompareAtFixedD(S.opts.solid.tolerances, shift, os.str()));
+    return O::Ok(CompareAtFixedD("eggBox", S.opts.solid.tolerances, shift, os.str()));
 }
 
 // THE XC SAMPLER'S INTERPOLATION AUDIT: the formulas, the bound and the combining rule are at the declaration.
@@ -3244,7 +3244,7 @@ Outcome<SolidCalculation::XCSamplerAudit, std::string> SolidCalculation::AuditXC
     return O::Ok(A);
 }
 
-SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const BasisSet::Gaussian::GPWTolerances& raster, const rvec3_t& shift,
+SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const char* by, const BasisSet::Gaussian::GPWTolerances& raster, const rvec3_t& shift,
                                                                     const std::string& referenceName, const qcMesh::MeshParams* xcMesh,
                                                                     double ballScale, std::vector<hmat_t<dcmplx>>* xcΔH) const
 {
@@ -3281,9 +3281,9 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const BasisS
     // FENCED from here to the fold: the reference basis and Hamiltonian report their grids (and grid audits) as they BUILD AND FIRST
     // EVALUATE (the raster levels and the V_long sweep are lazy); a nested run keeps that out of this run's `grids` section, which must keep
     // describing the rasters the run USED.  (The run's own evaluator emitted its audits once, at its own first use, so nothing of the
-    // run's lands in the fence.)  RAII: an exception mid-audit must not leave the report nested.
-    struct Fence { explicit Fence(const std::string& n) {rpt::Begin(n);} ~Fence() {rpt::End();} };
-    std::optional<Fence> fence(std::in_place, "gridAudit reference ("+referenceName+")");
+    // run's lands in the fence.)  RAII: an exception mid-audit must not leave the report nested.  A REFERENCE RUN (report::SubRun): it says
+    // who started it, one level in (D-REPORT-TREE-REVIEW item 1).
+    std::optional<rpt::SubRun> fence(std::in_place, std::string(by)+" reference ("+referenceName+")", by, rpt::json{{"reference", referenceName}});
     // The reference's GEOMETRY: the run's, or every atom translated rigidly by `shift` (the egg-box), its molecular basis remade from
     // the frozen recipe there (as SolidSession builds a moved point).  Held to the end: the reference basis and Hamiltonian borrow them.
     std::optional<Lattice_3D> latShifted;
@@ -3331,7 +3331,7 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const BasisS
             rpt::Section grids("grids");
             L3::EmitGpwGrids(*ladderRef, *molRef, *p.imposition, latRef.GetUnitCell());
         }
-        rpt::Scope here(eggBox ? "eggBox" : "gridAudit");   // the REFERENCE Hamiltonian's meshes report one level into the audit, not over the run's grids
+        rpt::Scope here("hamiltonian");   // the REFERENCE Hamiltonian files as a build's does (D-REPORT-TREE-REVIEW B1): was `gridAudit` / `eggBox`
         // The XC quadrature is HANDED IN from the run's registry at the run's geometry (every reference but the egg-box's moved atoms): its
         // points are a function of (geometry, recipe, ops) alone, and the factory checks all three exactly, so a wrong hand-in throws.  The
         // TABLES too, when the reference keeps the run's molecular basis: one that remade it (referencePairLoopDiffers) keys every table

@@ -790,6 +790,24 @@ TEST(AtomPilot, EveryFacadesGridPilotFilesUnderOneName)
         for (auto it=G.begin(); it!=G.end(); ++it) if (it.key().rfind(prefix,0)==0 && it.value().contains("gridPilot")) p=&it.value()["gridPilot"];
         return p;
     };
+    // THE PILOT'S REFERENCES (D-REPORT-TREE-REVIEW item 1 + B1): each is a reference run (report::SubRun) that says, one level in, that the
+    // pilot started it and where; its Hamiltonian files under its own `hamiltonian`, as a build's does.
+    auto expectReferences=[](const std::string& parentPrefix)
+    {
+        size_t n=0;
+        const auto& G=qchem::report::GlobalReport();
+        for (auto it=G.begin(); it!=G.end(); ++it)
+        {
+            const std::string& key=it.key(); const auto& run=it.value();
+            if (!run.contains("reference") || run["reference"].value("parent", std::string()).rfind(parentPrefix,0)!=0) continue;
+            ++n;
+            const auto& ref=run["reference"];
+            EXPECT_EQ(ref["by"], "gridPilot") << key;
+            EXPECT_EQ(ref.value("at", std::string()).rfind("gridPilot",0), 0u) << key << ": started inside the pilot's own scope, not at " << ref.dump();
+            EXPECT_TRUE(run.contains("hamiltonian") && run["hamiltonian"].is_object()) << key << ": the reference Hamiltonian's own level (B1)";
+        }
+        EXPECT_GT(n, 0u) << parentPrefix << ": the pilot built at least one reference";
+    };
     {
         qchem::report::Run run("pilot name H2O");
         auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(GetMolecule("H2O"), {.model=Model::LDA, .molecule={.basis="dzvp"}})).TakeValue();
@@ -800,6 +818,7 @@ TEST(AtomPilot, EveryFacadesGridPilotFilesUnderOneName)
     EXPECT_EQ((*mol)["sizes"], "xcMesh");
     EXPECT_TRUE((*mol)["rounds"].is_array()) << "rounds is the array of round rows, never overwritten by a count";
     EXPECT_TRUE((*mol)["auditRounds"].is_number()) << "the count has its own key";
+    expectReferences("pilot name H2O@");
     {
         qchem::report::Run run("pilot name Mn");
         RunOptions o{.atom={.type=AtomType::Gaussian, .pseudopotential=true}};
@@ -816,6 +835,7 @@ TEST(AtomPilot, EveryFacadesGridPilotFilesUnderOneName)
     ASSERT_NE(atom, nullptr) << "the atom's pilot files gridPilot";
     EXPECT_EQ((*atom)["sizes"], "atomRadial");
     EXPECT_TRUE((*atom)["rounds"].is_array());
+    expectReferences("pilot name Mn@");
 }
 
 TEST(AtomPilot, AnExactResumeAdoptsTheGridsThePilotSized)

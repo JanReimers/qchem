@@ -147,6 +147,21 @@ void Begin(const std::string& name, const std::string& startTime)
 
 static void renderSectionToConsole(const std::string& name, const json& section, double t, const double* tOpen);   // defined below
 
+SubRun::SubRun(const std::string& name, const std::string& by, const json& about)
+{
+    json reference=json{{"by", by}};
+    if (!g_stack.empty())   // the starting run and where in it: read BEFORE Begin, which saves and clears the cursor
+    {
+        std::string at;
+        for (const auto& s : g_cursor) at += s.isIndex ? "["+std::to_string(s.idx)+"]" : (at.empty() ? "" : "/")+s.key;
+        reference["parent"]=g_stack.back().key;
+        reference["at"]=at;
+    }
+    for (auto it=about.begin(); it!=about.end(); ++it) reference[it.key()]=it.value();
+    Begin(name);
+    g_stack.back().doc["reference"]=std::move(reference);   // at the reference run's own root, before anything it builds
+}
+
 void End()
 {
     assert(!g_stack.empty() && "End() with no matching Begin()");

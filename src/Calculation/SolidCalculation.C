@@ -780,12 +780,13 @@ private:
     //! facade takes both hooks and hands the caller's back through them).
     void AttachProbes();
     //! The ONE comparison under both audits: the run against a reference built on \a raster at the atoms shifted by \a shift (zero
-    //! for the raster audit), at the same D, term by term.  \a reference names the reference in the report.  \a xcMesh: the reference's XC
+    //! for the raster audit), at the same D, term by term, in a reference run (\c report::SubRun) started \a by the operation that asked
+    //! ("gridAudit" | "gridPilot" | "xcMeshAudit" | "toleranceAudit" | "eggBox").  \a reference names the reference in the report.  \a xcMesh: the reference's XC
     //! quadrature (null = the run's own; the pilot's nested Becke audit passes the next ladder rung).  \a ballScale: the reference's density
     //! G-ball cutoff over the run's (1 = the run's own; the pilot's nested ball audit passes 2 -- \c cutoffFactor when the ball is auto,
     //! \c densityEcut when it is stated).  \a xcΔH: when given, also hands back the XC term(s)' H_run - H_reference, one matrix per (channel,
     //! Exc term) in the fold's order -- the Becke climb's cache (\c CalibrateRasters), which compares two REFERENCE meshes through the run's.
-    GridAuditResult CompareAtFixedD(const BasisSet::Gaussian::GPWTolerances& raster, const rvec3_t& shift, const std::string& reference,
+    GridAuditResult CompareAtFixedD(const char* by, const BasisSet::Gaussian::GPWTolerances& raster, const rvec3_t& shift, const std::string& reference,
                                     const qcMesh::MeshParams* xcMesh=nullptr, double ballScale=1.0,
                                     std::vector<hmat_t<dcmplx>>* xcΔH=nullptr) const;
     //! The D every fixed-D audit compares at, with each block's overlap on the run's basis: the last iterate's (its wave function), else

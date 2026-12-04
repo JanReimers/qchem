@@ -516,6 +516,48 @@ TEST(Reporting, ARowAndAScopeCannotShareAKey)
     ClearGlobal();
 }
 
+// -- a REFERENCE run says who started it, one level in (D-REPORT-TREE-REVIEW item 1, controller 2026-12-03) ------------------------------
+// The pilots' and audits' reference Hamiltonians filed into hand-rolled nested runs that looked like ordinary runs.  A SubRun files
+// `reference: {by, parent, at, ...about}` at its own root, keeps what it builds out of the starting run, and restores that run's cursor.
+TEST(Reporting, ASubRunSaysWhoStartedItAndWhereOneLevelIn)
+{
+    ClearGlobal();
+    Begin("outer", "t0");
+    {
+        const Scope pilot("gridPilot");
+        const Row round("rounds");
+        Set("round", 0);
+        {
+            const SubRun sub("mesh pilot reference m", "gridPilot", {{"mesh", "m"}});
+            const Scope ham("hamiltonian");
+            Set("points", 42);
+        }
+        Set("after", 1);   // the starting run's cursor is back where the SubRun found it
+    }
+    End();
+    const json* outer=nullptr; const json* sub=nullptr;
+    for (auto it=GlobalReport().begin(); it!=GlobalReport().end(); ++it)
+    {
+        if (it.key()=="outer@t0") outer=&it.value();
+        if (it.key().rfind("mesh pilot reference m@",0)==0) sub=&it.value();
+    }
+    ASSERT_TRUE(outer && sub);
+    const json& ref=sub->at("reference");
+    EXPECT_EQ(ref.at("by"), "gridPilot");
+    EXPECT_EQ(ref.at("parent"), "outer@t0");
+    EXPECT_EQ(ref.at("at"), "gridPilot/rounds[0]");
+    EXPECT_EQ(ref.at("mesh"), "m");
+    EXPECT_EQ(sub->at("hamiltonian").at("points"), 42);
+    EXPECT_EQ(outer->at("gridPilot").at("rounds")[0].at("after"), 1);
+    EXPECT_FALSE(outer->contains("hamiltonian")) << "what the reference built stays in its own run";
+    ClearGlobal();
+    { const SubRun alone("probe", "forcesProbe"); }   // no run open: no parent, no at
+    const json& lone=GlobalReport().begin().value().at("reference");
+    EXPECT_EQ(lone.at("by"), "forcesProbe");
+    EXPECT_FALSE(lone.contains("parent") || lone.contains("at"));
+    ClearGlobal();
+}
+
 // -- an OnClose row (a policy decision) is on the console wherever it was filed (OpenWork "setup-time policy rows ... the console does
 // not render them", lane B 2026-11-24) ---------------------------------------------------------------------------------------------------
 // SolidSetup's DensityRoute row was filed at the run's root, outside any Section, so it reached the json and never the console; a rundeck
