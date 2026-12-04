@@ -83,13 +83,13 @@ public:
 
     // --- grid data + accessors (the shared state; the IBS G-space methods read through these) ---
     size_t                      size()          const {return itsG.size();}
-    const std::vector<ivec3_t>& Gs()            const {return itsG;}
+    const std::vector<ivec3_t>& Gs()            const [[clang::lifetimebound]] {return itsG;}
     ivec3_t                     GetGIndex(size_t i) const {return itsG[i];}      //!< reciprocal index \f$m\f$ of wave \a i
     rvec3_t                     GetGCartesian(const ivec3_t& m) const;           //!< \f$G=B\,m\f$ (Cartesian a.u.)
     double                      Volume()        const {return itsVolume;}        //!< direct cell volume \f$V\f$
     double                      Ecut()          const {return itsEcut;}          //!< energy cutoff (Hartree)
-    const ReciprocalLattice&    Recip()         const {return itsRecip;}         //!< reciprocal cell (matrix \f$B\f$)
-    const rvec3_t&              kFrac()         const {return itsk;}             //!< fractional crystal momentum \f$k\f$
+    const ReciprocalLattice&    Recip()         const [[clang::lifetimebound]] {return itsRecip;}         //!< reciprocal cell (matrix \f$B\f$)
+    const rvec3_t&              kFrac()         const [[clang::lifetimebound]] {return itsk;}             //!< fractional crystal momentum \f$k\f$
 
     // --- the shared evaluation tier (an auxiliary fit basis reuses these unchanged) ---
     cvec_t     Eval        (const rvec3_t& r) const;   //!< \f$e^{i(k+G)\cdot r}/\sqrt V\f$ per wave (VectorFunction op())

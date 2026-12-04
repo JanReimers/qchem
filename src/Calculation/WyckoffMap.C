@@ -126,11 +126,11 @@ public:
     //! The strain ε (dimensionless, symmetric) that \a q stands for.
     rmat3d_t Strain(const rvec_t& q) const;
     //! The free strain directions E_k (Frobenius-orthonormal, symmetric, group-invariant).
-    const std::vector<rmat3d_t>& StrainBasis() const {return itsE;}
+    const std::vector<rmat3d_t>& StrainBasis() const [[clang::lifetimebound]] {return itsE;}
     //! The stress's GROUP-INVARIANT part, Σ_k ⟨σ, E_k⟩ E_k (the E_k are a Frobenius-orthonormal basis of the invariant symmetric
     //! matrices): what the cell gradient sees, as \c WyckoffMap::SymmetricPart is for the forces.
     rmat3d_t SymmetricStressPart(const rmat3d_t& sigma) const;
-    const WyckoffMap& Internal() const {return itsInternal;}   //!< the atoms' map (its \c SymmetricPart)
+    const WyckoffMap& Internal() const [[clang::lifetimebound]] {return itsInternal;}   //!< the atoms' map (its \c SymmetricPart)
 
 private:
     WyckoffMap            itsInternal;

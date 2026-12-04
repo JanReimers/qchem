@@ -40,7 +40,7 @@ public:
 
     // Apply about the origin: r is taken relative to the shared origin (see IsSymmetryOf).
     rvec3_t                 Apply  (const rvec3_t& r) const {return itsM*r;}
-    const Matrix3D<double>& Matrix () const {return itsM;}
+    const Matrix3D<double>& Matrix () const [[clang::lifetimebound]] {return itsM;}
     Kind                    GetKind() const {return itsKind;}
     int                     GetOrder() const {return itsN;}        // n for C_n/S_n, else 1
     rvec3_t                 Axis   () const {return itsAxis;}

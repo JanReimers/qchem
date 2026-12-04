@@ -217,7 +217,7 @@ public:
     };
     ShellConditioning(const ::qchem::Lattice_3D& lat, std::shared_ptr<const qcMesh::MeshMaker> meshMaker,   //!< \a meshMaker as VetStageTrim's
                       std::shared_ptr<const BasisSet::Real_BS> untrimmed, const GPWParams& p);
-    const std::vector<Shell>& Shells() const {return itsShells;}
+    const std::vector<Shell>& Shells() const [[clang::lifetimebound]] {return itsShells;}
     //! \a kept: one flag per \c Shells() entry.  \a floor: the pivot floor (an orthoTol) and the near-null eigenvalue bound.
     //! WRITES ITS RECORD one level in (the caller opens the scope): the verdict, a \c blocks row per k, a \c shells row per shell.
     Answer Analyze(const std::vector<bool>& kept, double floor) const;

@@ -41,7 +41,7 @@ public:
 
     T Value() const {return itsValue;}
     //! The non-zero part of the differential, sorted by atom, no duplicates.
-    const std::vector<Entry>& Derivatives() const {return itsD;}
+    const std::vector<Entry>& Derivatives() const [[clang::lifetimebound]] {return itsD;}
     //! ∂value/∂R_atom (zero for an atom the jet does not depend on).
     Vector3D<T> D(size_t atom) const
     {

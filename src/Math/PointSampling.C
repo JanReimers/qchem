@@ -146,7 +146,7 @@ public:
     //! \a a1..a3 the raster's cell vectors: a series written on a DIFFERENT lattice (a supercell's) is refused, not mis-sampled.
     MidpointRasterSampling(const ivec3_t& n, const rvec3_t& a1, const rvec3_t& a2, const rvec3_t& a3) : itsN(n), itsA{a1,a2,a3} {}
     std::unique_ptr<FourierSampler> Make(const rvec3vec_t& points, const FourierBox&) const override;
-    const ivec3_t& Divisions() const {return itsN;}
+    const ivec3_t& Divisions() const [[clang::lifetimebound]] {return itsN;}
 private:
     ivec3_t itsN;
     rvec3_t itsA[3];

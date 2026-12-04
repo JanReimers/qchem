@@ -107,7 +107,7 @@ public:
     bool             IsConverged()    const;
     int              GetZ()           const {return itsSetup->Z;}
     const Structure& GetStructure()   const {return *itsSetup->structure;}
-    const AtomSetup& GetSetup()       const override {return *itsSetup;}   //!< the setup this atom was built from (a restart or a sibling reads its decisions); the base's hook, covariant
+    const AtomSetup& GetSetup()       const [[clang::lifetimebound]] override {return *itsSetup;}   //!< the setup this atom was built from (a restart or a sibling reads its decisions); the base's hook, covariant
 
 private:
     typedef std::pair<double, const sf_t*> occ_t;

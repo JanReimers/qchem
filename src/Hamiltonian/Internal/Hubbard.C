@@ -177,9 +177,9 @@ public:
     size_t NumOps()     const {return itsD.size();}
     size_t NumGreyOps() const {return itsDgrey.size();}
     bool   Graded()     const {return itsDgrey.size()!=itsD.size();}   //!< is there a parentage to report?
-    const std::vector<IrrepSig>& Irreps() const {return itsIrreps;}
-    const std::vector<IrrepSig>& Grey()   const {return itsGrey;}
-    const std::vector<Slot>&     Slots()  const {return itsSlots;}
+    const std::vector<IrrepSig>& Irreps() const [[clang::lifetimebound]] {return itsIrreps;}
+    const std::vector<IrrepSig>& Grey()   const [[clang::lifetimebound]] {return itsGrey;}
+    const std::vector<Slot>&     Slots()  const [[clang::lifetimebound]] {return itsSlots;}
     const rmat_t& SiteProjector(size_t k) const {return itsPsite[k];}
     const rmat_t& GreyProjector(size_t p) const {return itsPgrey[p];}
     //! The slot table as the term prints it: "[k] dim d (site irrep i) < grey irrep p dim dp  U=... eV".
@@ -288,7 +288,7 @@ public:
 
     //! \name HubbardProjection
     //!@{
-    virtual const std::vector<HubbardManifold>& Manifolds() const override {return itsManifolds;}
+    virtual const std::vector<HubbardManifold>& Manifolds() const [[clang::lifetimebound]] override {return itsManifolds;}
     virtual SpinGroup Group() const override {return itsGroup;}
     virtual std::vector<size_t> EquivalentManifolds(size_t M) const override;
     virtual std::vector<BasisSet::ERI4Block> ManifoldIntegrals(const BasisSet::Orbital_DFT_IBS<double,dcmplx>&) const override;

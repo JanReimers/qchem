@@ -89,7 +89,7 @@ class RunPolicy
 {
 public:
     explicit RunPolicy(const RunPolicySpec& spec = {});
-    const RunPolicySpec& Spec() const {return itsSpec;}   //!< what was STATED (the record's `policy` block)
+    const RunPolicySpec& Spec() const [[clang::lifetimebound]] {return itsSpec;}   //!< what was STATED (the record's `policy` block)
 
     //! \name The routes.  Each is consulted by ONE factory; see the .C file's site list.
     //!@{

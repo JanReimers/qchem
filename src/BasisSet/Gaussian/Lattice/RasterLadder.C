@@ -110,7 +110,7 @@ public:
     static constexpr double kResolutionEps = 1.0e-10;
 
     //! The density / collocation grid (level 0 of \c Levels()); null when the DFT tier is off (densityEcut 0).
-    const std::shared_ptr<const PlaneWave::PW_Grid_Evaluator>& DensityGrid() const {return itsGrid;}
+    const std::shared_ptr<const PlaneWave::PW_Grid_Evaluator>& DensityGrid() const [[clang::lifetimebound]] {return itsGrid;}
     //! The ladder over the density grid (built with the ladder, never lazily).  \pre \c DensityGrid() is set.
     const RasterLevels& Levels() const;
     //! The ladder over a REQUESTED fine grid (a fit basis's): the same rule, a different reference.
@@ -147,9 +147,9 @@ public:
     //! The same facts as console lines, for a run with no report open (\a nFunctions: the basis size the header line names).
     void PrintGrids(std::ostream& os, size_t nFunctions, const Symmetry::StarGroup* group) const;
 
-    const RasterLadderInputs& Inputs() const {return itsInputs;}   //!< what the ladder was built from (a handed-in ladder is checked)
+    const RasterLadderInputs& Inputs() const [[clang::lifetimebound]] {return itsInputs;}   //!< what the ladder was built from (a handed-in ladder is checked)
     //! This ladder's identity: blocks that collocate through ONE ladder (and one lattice basis) may fold their densities before the grid.
-    const InstanceToken& Instance() const {return itsInstance;}
+    const InstanceToken& Instance() const [[clang::lifetimebound]] {return itsInstance;}
     double CutoffFactor() const {return itsInputs.cutoffFactor;}   //!< C in the auto density floor C*alpha_max
     double LadderFactor() const {return itsInputs.ladderFactor;}   //!< the coarse-level progression factor
 

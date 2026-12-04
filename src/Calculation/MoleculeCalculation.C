@@ -151,7 +151,7 @@ public:
         const qcMesh::MeshParams& dipoleMesh = {.radial=qcMesh::RadialKind::MHL, .nRadial=80, .mhl_m=3, .mhl_alpha=2.0,
                                                 .angular=qcMesh::AngularKind::Lebedev, .angularDegree=35, .beckeOrder=3},
         const KrylovParams& krylov = {.tol=1e-10}) const;
-    const Structure& GetStructure()   const {return *itsStructure;}
+    const Structure& GetStructure()   const [[clang::lifetimebound]] {return *itsStructure;}
     //! \brief THE ENERGY-WEIGHTED DENSITY W = Σ f ε c cᵀ of the converged point, per basis block, in the carry's order (spin irreps outer,
     //! basis blocks inner), so Σ_blocks Tr(W S) = Σ_levels f ε.  PUBLIC, and why (CLAUDE.md: say why at the declaration): its client is the
     //! analytic force's orthonormality (Pulay) term +Tr(W ∂S/∂R), which the force assembly needs above the wave function
@@ -292,7 +292,7 @@ private:
     //!@{
     void                    RecordState(StateRecord&, double kT) const override;   //!< the base's keys + the basis, PP, model, mesh
     std::string             StateKind() const override {return "molecule";}
-    const Structure&        StateStructure() const override {return *itsStructure;}
+    const Structure&        StateStructure() const [[clang::lifetimebound]] override {return *itsStructure;}
     std::string             StateFunctional() const override;
     std::string             KindTag() const override {return "molecule";}
     double                  StateKT() const override;

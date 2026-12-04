@@ -60,7 +60,7 @@ public:
     }
 
     //! The Hermite-Coulomb triangle itself, for a kernel that walks its layout (see Triangle3D::Data).
-    const Triangle3D& Table() const {return itsData;}
+    const Triangle3D& Table() const [[clang::lifetimebound]] {return itsData;}
 
     // Element by element addition to this RNLM.
     void   Add  (const RNLM&, double Scale);

@@ -163,7 +163,7 @@ public:
         assert(igrid<itsDiagGLs_gl_grid.columns());
         return itsDiagGLs_gl_grid(igl,igrid);
     }
-    const GLCache1D& GL1d() const {return itsGl1D;}
+    const GLCache1D& GL1d() const [[clang::lifetimebound]] {return itsGl1D;}
     size_t RAMsize() const;
 private:
     GLCache2D(const GLCache2D&)=delete;

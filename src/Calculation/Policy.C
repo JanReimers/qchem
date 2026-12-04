@@ -69,7 +69,7 @@ class Refused : public std::invalid_argument
 {
 public:
     Refused(std::string name, const std::string& what) : std::invalid_argument(what), itsName(std::move(name)) {}
-    const std::string& Name() const {return itsName;}
+    const std::string& Name() const [[clang::lifetimebound]] {return itsName;}
 private:
     std::string itsName;
 };

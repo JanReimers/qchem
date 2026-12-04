@@ -107,7 +107,7 @@ public:
     //! whose content depends on a tolerance -- the (shell pair, offset) task list, its threaded order, the integrate-back memo; the
     //! geometry-only caches (shell partition, reaches) stay.  Idempotent for an equal tolerance; THROWS if the values change after
     //! collocation work has been built (see the guard).
-    const GPWTolerances& Tolerances() const {return itsPGTol;}
+    const GPWTolerances& Tolerances() const [[clang::lifetimebound]] {return itsPGTol;}
     void BindTolerances(const GPWTolerances& t)
     {
         if (t.screenEps==itsPGTol.screenEps && t.fieldSharp==itsPGTol.fieldSharp
