@@ -79,8 +79,8 @@ public:
     //! has no business here).  EXACT, no quadrature: the one-centre multipole expansion
     //! \f$(ab|cd)=\sum_k\frac{4\pi}{2k+1}R^k(ab;cd)\sum_qG_{ab}^{kq}G_{cd}^{kq}\f$, with the real Gaunt factors
     //! \f$G\f$ from sphere-monomial integrals of the set's own harmonics and the Slater integrals \f$R^k\f$ of
-    //! Gaussian radial densities in closed form (an incomplete beta \f$B_x(a,b)\f$ with INTEGER \f$b\f$, a finite
-    //! sum).  Central cell, no lattice sum -- the \c BareCoulombSource contract.
+    //! Gaussian radial densities from \c Math::SlaterRk (the one Gaussian \f$R^k\f$ kernel, CleanCode D-RK-ONCE: a
+    //! positive-term derivative recursion).  Central cell, no lattice sum -- the \c BareCoulombSource contract.
     virtual ERI4Block BareCoulomb(const std::vector<size_t>& cols) const override;
 private:
     struct Manifold { rvec3_t centre; int l; std::vector<Math::Gaussian> radial; };

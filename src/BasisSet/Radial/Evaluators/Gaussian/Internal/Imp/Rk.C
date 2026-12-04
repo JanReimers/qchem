@@ -3,7 +3,7 @@ module;
 #include <cassert>
 module qchem.BasisSet.Radial.Evaluators.Gaussian.Internal.Rk; 
 import std.compat;
-import qchem.BasisSet.Radial.Internal.PascalTriangle;
+import qchem.Math.GaussianSlater;   // SlaterHalves: the one Gaussian R^k kernel (D-RK-ONCE)
 import qchem.Blaze;
 
 using std::cout;
@@ -19,50 +19,19 @@ namespace qchem::Gaussian
 //    0 <= Lab_m=0.5*(la+lb  -k) <= 2LMax+1
 //    1 <= Lcd_p=0.5*(lc+ld+2+k) <=  LMax
 //
-//  Build up the derivative look up tables.
+//  The look-up tables come from Math::SlaterHalves (its declaration carries the derivation).
 //
 RkEngine::RkEngine(double _eab, double _ecd, size_t _LMax)
  : eab(_eab), ecd(_ecd), itsLMax(_LMax), Iab(itsLMax+1,2*itsLMax+2,0.0), Icd(itsLMax+1,2*itsLMax+2,0.0)
- {
- //   cout << "RkEngine eab,ecd,LMax=" << eab << " " << ecd << " " << LMax << endl;
-    rvec_t f(itsLMax+1,0.0);
-    const PascalTriangle& c1(PascalTriangle::thePascalTriangle); //Binomial coefficients.
-    double eabcd=eab+ecd;
-    
-    for (size_t L2:iv_t(1,Iab.columns()))
-    {
-        double fL2=qchem::DFact[2*L2-1]/double(1ull<<(L2-1)); //sqrt(pi)*(2*n-1)!!/2^n/4 -- 2^(n-1) is an exact
-                                                              // power of 2, so a shift replaces the libm pow (bit-identical)
-        for (auto ik:iv_t(0,itsLMax+1)) f[ik]=fk(eab,eabcd,ik,L2);
-        Iab(0,L2)=fL2/(eab*pow(eabcd,L2+0.5)); //This is what gets differentiated.
-        //cout << "L2,Iab(0,L2) " << L2 << " " << Iab(0,L2) << endl;
-        for (size_t ik=1;ik<=itsLMax;ik++)
-            for (size_t jk=0;jk<=ik-1;jk++)
-                Iab(ik,L2)+=c1(ik-1,jk)*Iab(jk,L2)*f[ik-1-jk];  
-            
-        for (auto ik:iv_t(0,itsLMax+1)) f[ik]=fk(ecd,eabcd,ik,L2);
-        Icd(0,L2)=fL2/(ecd*pow(eabcd,L2+0.5)); //This is what gets differentiated.
-        //cout << "L2,Icd(0,L2) " << L2 << " " << Icd(0,L2) << endl;
-        for (size_t ik=1;ik<=itsLMax;ik++)
-            for (size_t jk=0;jk<=ik-1;jk++)
-            {
-                Icd(ik,L2)+=c1(ik-1,jk)*Icd(jk,L2)*f[ik-1-jk];  
-//                if (ik==1 && L2==1)
-//                {
-//                    cout << jk << " " << c1(ik-1,jk) << " " << Icd(jk,L2) << " " << f(ik-1-jk) << endl;
-//                }
-                
-            }
-    }
-        
- }
- 
- double RkEngine::fk(double a, double ab, size_t k,size_t n)
 {
-    assert(n>0);
-    assert(k>=0);
-    assert(k<=qchem::NMax);
-    return qchem::Fact[k]*((n+0.5)/pow(ab,k+1)+1/pow(a,k+1));
+    // Column m (1..2LMax+1) of Iab is the s<r half with ab OUTSIDE, for outer powers b=n+1 (row n): Math::SlaterHalves, the one Gaussian
+    // R^k kernel (CleanCode D-RK-ONCE); Icd the same with cd outside.  Column 0 is never read (m >= 1: every density carries r^2).
+    for (size_t m=1;m<Iab.columns();m++)
+    {
+        const rvec_t hab=Math::SlaterHalves(eab, ecd, int(m), int(itsLMax+1));
+        const rvec_t hcd=Math::SlaterHalves(ecd, eab, int(m), int(itsLMax+1));
+        for (size_t n=0;n<=itsLMax;n++) { Iab(n,m)=hab[n]; Icd(n,m)=hcd[n]; }
+    }
 }
 
 double RkEngine::DirectR0  (size_t la,size_t lc) const
@@ -75,7 +44,7 @@ double RkEngine::DirectR0  (size_t la,size_t lc) const
     size_t Lcd_p=lc+1; // (lc+ld+2)/2
     //cout << "Lab_m Lcd_m Lab_p Lcd_p" << Lab_m << " " << Lcd_m << " " << Lab_p << " " << Lcd_p << endl;
     //cout << "Iab Icd = " << Iab(Lab_m,Lcd_p) << " " << Icd(Lcd_m,Lab_p) << endl;
-    return Pi12/8*(Iab(Lab_m,Lcd_p)+Icd(Lcd_m,Lab_p));
+    return Iab(Lab_m,Lcd_p)+Icd(Lcd_m,Lab_p);
 }
 
 
@@ -91,7 +60,7 @@ double RkEngine::DirectRk  (size_t la,size_t lc, const rvec11_t& Ak) const
         size_t Lab_m=la-k/2; 
         size_t Lcd_p=lc+1+k/2;
         //cout << la << " " << lc << " " << k << " " << Lab_p << " " << Lcd_p << endl;
-        ret+=Pi12/8*(Iab(Lab_m,Lcd_p)+Icd(Lcd_m,Lab_p))*Ak[k];
+        ret+=(Iab(Lab_m,Lcd_p)+Icd(Lcd_m,Lab_p))*Ak[k];
     }
     return ret;
 }
@@ -111,7 +80,7 @@ double RkEngine::ExchangeRk(size_t la,size_t lb, const rvec11_t& Ak) const
         size_t Lab_m=(la+lb-k)/2; 
         size_t Lcd_p=(la+lb+k)/2+1;
 
-        ret+=Pi12/8*(Iab(Lab_m,Lcd_p)+Icd(Lcd_m,Lab_p))*Ak[k]; //(2*k+1)???
+        ret+=(Iab(Lab_m,Lcd_p)+Icd(Lcd_m,Lab_p))*Ak[k]; //(2*k+1)???
     }
     return ret;
 }

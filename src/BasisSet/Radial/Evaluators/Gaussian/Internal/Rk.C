@@ -6,8 +6,8 @@ export import qchem.BasisSet.Radial.Evaluators.Internal.Rk;
 export namespace qchem::Gaussian
 {
 //
-// Store exponents and derivative tables for a 4 electron charge distribution ab|cd
-// formed from a product of Gaussian orbitals.
+// Store exponents and the two half-integral tables for a 4 electron charge distribution ab|cd formed from a product of Gaussian
+// orbitals: a cache over Math::SlaterHalves (the one Gaussian R^k kernel, CleanCode D-RK-ONCE), Iab with ab outside, Icd with cd.
 // eab = ea + eb
 // ecd = ec + ed
 //
@@ -21,11 +21,10 @@ public:
 
     virtual size_t RAMsize() const;
 private:
-    static double fk(double a, double ab, size_t k,size_t n);
     virtual size_t LMax() const {return itsLMax;}    
     double eab, ecd;
     size_t itsLMax;
-    rmat_t Iab,Icd; //Derivative tables.
+    rmat_t Iab,Icd; //Half-integral tables: (n, m) = H_{n+1}(m), the outer density first.
 };
 
 };

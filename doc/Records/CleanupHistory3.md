@@ -1303,3 +1303,32 @@ decide or drop".  DECIDED: keep, no change.
   derivative's a block -- so they are one fact read by two routes, not a duplicate to merge.
 - The review's two other candidates are gone since: `SetStreamSymmetryOps` no longer exists, and the collocation screener is built by
   the run's setup and injected (`GPW_Evaluator.C:91`, policy.dAwareScreen).
+
+
+## D-RK-ONCE ✅ (2026-12-04, lane B, 8f8cabda5)
+
+The row as it stood:
+
+| **D-RK-ONCE** (found 2026-10-25) | Slater integrals R^k of Gaussian radial densities now exist TWICE: `RkEngine` (`src/BasisSet/Radial/Evaluators/Gaussian/Internal/Rk.C`, recursive derivative tables, the atomic HF loops; only the Direct R_k(la,la,lc,lc) and Exchange R_k(la,lb,la,lb) patterns, n = 0) and the closed form inside `GaussianAtomCentredSet::BareCoulomb` (`src/BasisSet/Imp/AtomCentredSet.C` `SlaterHalf`: general (la lb;lc ld), r^{2n} terms, an incomplete beta with integer b), written for HubbardProjectorPlan increment 4 without noticing the first.  The second could not simply call the first: `qcRadial_BS` links `qcBasisSet` (a cycle) and the module is `.Internal.` | ONE general Gaussian R^k kernel BELOW both libraries (qcMath, or a public qcBasisSet module), both consumers on it; first gate the two against each other on the Direct/Exchange patterns they share (a UT may import the Internal module), then retire whichever is redundant -- keep `RkEngine`'s TABLES if they win on the HF loop's cost, as a cache over the shared kernel · `src/BasisSet/Imp/AtomCentredSet.C`, `src/BasisSet/Radial/Evaluators/Gaussian/Internal/Rk.C` |
+
+Controller's two conditions (2026-12-04): the shared kernel must not sit on the `qchem.BasisSet` hub's exported face; and gate the two
+existing implementations against each other BEFORE unifying, reporting any disagreement with numbers before choosing a survivor.
+
+**The gate** (verbatim copies of both old routes, `side-session-notes/.../laneB-D-RK-ONCE-gate.cpp`): 484 exponent pairs at LMax 4,
+53,240 Direct and Exchange entries.  Relative difference: median 3.4e-16, 99th percentile 3.4e-14, max 1.30e-13.  The worst entry
+(Direct l=(4,4), k=0, eab=0.0578, ecd=6.854) against a 60-digit Python `decimal` reference 1.22897798971898610e+04: RkEngine's
+recursion 3.0e-16 off, the closed form 1.3e-13.  No correctness finding: the closed form is an incomplete beta with an ALTERNATING sum
+that cancels as x = β/(α+β) → 1 at high b, so the recursion survives.
+
+**The design.**  The s<r half H_b(m) = ∫dr r^{2b-1} e^{-αr²} ∫_0^r ds s^{2m} e^{-βs²} is Γ(m+½)/4 · (-∂_α)^{b-1}[α^{-1}(α+β)^{-(m+½)}];
+the Leibniz rule gives D_n = Σ_{j<n} C(n-1,j) D_j h_{n-1-j} with h_i = i!((m+½)(α+β)^{-i-1} + α^{-i-1}), every term positive.
+- `qchem.Math.GaussianSlater` (qcMath, below both qcBasisSet and qcRadial_BS, so no link cycle and no `.Internal.` import):
+  `SlaterHalves(α, β, m, bMax)` (the column H_1..H_bMax), `SlaterHalf` and `SlaterRk` (both halves), refusing a bad parity or range.
+- `RkEngine` fills its Iab/Icd tables from `SlaterHalves` (the HF loop's cache, kept); the `Pi12/8` factor and `fk` are gone.
+- `GaussianAtomCentredSet::BareCoulomb` calls `SlaterRk`; its `SlaterHalf` / `SlaterPrimitive` are deleted.
+
+Tests: UTCommon `GaussianSlater` (8 rows against the 60-digit table, tolerance 2(b+3)²ε, where the old closed form was up to 2.6e-12
+off; the column identity; symmetry and parity refusal); UTBasisSet_Radial `GaussianRk` (RkEngine's direct and exchange entries =
+`SlaterRk` at 8ε).  Short sweep: anchordiff vs lane-b-policyrows gives 6 atom movers, |ΔE| ≤ 1.02e-10 Ha (U and Xe converge in 1-2
+fewer iterations).
+
