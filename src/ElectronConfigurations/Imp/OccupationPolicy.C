@@ -29,6 +29,13 @@ bool OccupationState::HasReference(const Irrep& q) const
     }, i->second.ref);
 }
 
+void   OccupationState::CountFill(const Irrep& q)           {++itsBlocks[q].fillCount;}
+bool   OccupationState::CrossIrrepMOMArmed() const          {return itsCrossIrrepArmed;}
+void   OccupationState::ArmCrossIrrepMOM()                  {itsCrossIrrepArmed=true;}
+void   OccupationState::BeginFill()                         {itsMinusTS=0.0;}
+void   OccupationState::AccumulateEntropy(double wMinusTS)  {itsMinusTS+=wMinusTS;}
+double OccupationState::EntropyTerm() const                 {return itsMinusTS;}
+
 int OccupationState::FillCount(const Irrep& q) const
 {
     auto i=itsBlocks.find(q);
@@ -110,8 +117,30 @@ template <class T> void MOMRanking<T>::Apply(BlockFill& f, const Irrep& q, const
     for (size_t i=0;i<s.size();++i){ double d=1.0-s[i]; f.ranking[i]=itsPenalty*d*d; }
 }
 
+template <class T> void MOMRanking<T>::CaptureIfDue(const Irrep& q, const OrbitalView<T>& own, OccupationState& st) const
+{
+    if (!st.HasReference(q) && st.FillCount(q)>=itsStartIter) st.AdoptReference(q,own);
+}
+
 template class MOMRanking<double>;
 template class MOMRanking<dcmplx>;
+
+// ------------------------------------------------------------------ the occupancy rules (the axis's small bodies)
+
+double OccupancyRule::kT() const         {return 0.0;}
+double OccupancyRule::LevelWidth() const {return 0.0;}
+
+void IntegerOccupancy::Apply(BlockFill&) const {}   // BlockFill::Rule::Integer, levelTol 0: the defaults
+bool IntegerOccupancy::RequiresResolvedGap() const {return true;}
+
+SharedDegenerateOccupancy::SharedDegenerateOccupancy(double levelTol) : itsLevelTol(levelTol) {}
+void   SharedDegenerateOccupancy::Apply(BlockFill& f) const {f.levelTol=itsLevelTol;}
+double SharedDegenerateOccupancy::LevelWidth() const        {return itsLevelTol;}
+
+FermiOccupancy::FermiOccupancy(double kT) : itsKT(kT) {}
+void   FermiOccupancy::Apply(BlockFill& f) const {f.rule=BlockFill::Rule::Fermi; f.kT=itsKT;}
+double FermiOccupancy::kT() const                {return itsKT;}
+bool   FermiOccupancy::RequiresResolvedGap() const {return false;}
 
 // ------------------------------------------------------------------ the response weights (LinearResponsePlan E1)
 
