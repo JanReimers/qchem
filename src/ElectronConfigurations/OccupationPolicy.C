@@ -92,19 +92,19 @@ public:
     void ReleaseReferences();
 
     // ---- the fill clock (the delayed-IMOM capture delay) ----
-    void CountFill(const Irrep& q) {++itsBlocks[q].fillCount;}   //!< one per block fill
+    void CountFill(const Irrep& q);   //!< one per block fill
     int  FillCount(const Irrep& q) const;
 
     // ---- cross-irrep (molecular, parked) MOM arming -- ex tCompositeWF::itsMOMActive ----
-    bool CrossIrrepMOMArmed() const {return itsCrossIrrepArmed;}
-    void ArmCrossIrrepMOM()         {itsCrossIrrepArmed=true;}
+    bool CrossIrrepMOMArmed() const;
+    void ArmCrossIrrepMOM();
 
     // ---- per-fill aggregation ----
-    void   BeginFill()                        {itsMinusTS=0.0;}   //!< composite fill entry: reset the aggregate
-    void   AccumulateEntropy(double wMinusTS) {itsMinusTS+=wMinusTS;}  //!< one block's BZ-weighted −TS
+    void   BeginFill();                        //!< composite fill entry: reset the aggregate
+    void   AccumulateEntropy(double wMinusTS); //!< one block's BZ-weighted −TS
     //! The run's Mermin \f$-TS=\sum_k w_k(-TS_k)\le0\f$ from the most recent fill; 0 unless smearing is on.
     //! The SCFIterator stamps it into EnergyBreakdown::MinusTS (and gates direct-min on A=E−TS with it).
-    double EntropyTerm() const                {return itsMinusTS;}
+    double EntropyTerm() const;
 
 private:
     //! One block's memory.  The reference is keyed by the BLOCK's scalar (see the file header): monostate
@@ -146,7 +146,7 @@ class OccupancyRule
 public:
     virtual ~OccupancyRule() = default;
     virtual void   Apply(BlockFill&) const = 0;   //!< stamp the rule (and its parameters) onto the spec
-    virtual double kT() const {return 0.0;}       //!< 0 for every integer rule
+    virtual double kT() const;                    //!< 0 for every integer rule
     //! \brief THE RESPONSE WEIGHT of a level pair: \f$(f_n-f_m)/(\varepsilon_n-\varepsilon_m)\f$, with its
     //! degenerate limit where the rule has one (doc/LinearResponsePlan.md §3 row E1).
     //!
@@ -164,7 +164,7 @@ public:
     //! The width of a degenerate level this rule SHARES a partial fill over (\c BlockFill::levelTol); 0 = it shares none.
     //! Asked by a fill that distributes a budget across several blocks itself (the ranked molecular reservoir), so a level the
     //! point group splits over irreps is shared exactly as one block's would be.
-    virtual double LevelWidth() const {return 0.0;}
+    virtual double LevelWidth() const;
 };
 
 //! Prescribed integer count-down -- the aufbau/seed occupancy, and \c BlockFill's own default, so this is
@@ -174,13 +174,13 @@ public:
 class IntegerOccupancy : public OccupancyRule
 {
 public:
-    virtual void Apply(BlockFill&) const override {}   // BlockFill::Rule::Integer, levelTol 0: the defaults
+    virtual void Apply(BlockFill&) const override;     //!< BlockFill::Rule::Integer, levelTol 0: the defaults
     //! Zero between equally-occupied levels (the same full/empty/partial level, or two of them);
     //! otherwise the plain quotient.  ⛔ THROWS on \f$\varepsilon_n=\varepsilon_m\f$ with \f$f_n\ne f_m\f$:
     //! the caller must have gated on the response gap first (\c RequiresResolvedGap), so reaching it is a
     //! broken invariant, never a value.
     virtual double ResponseWeight(double en, double fn, double em, double fm) const override;
-    virtual bool   RequiresResolvedGap() const override {return true;}
+    virtual bool   RequiresResolvedGap() const override;   //!< true: an integer weight diverges as the gap closes
 };
 
 //! \brief Integer count-down that SHARES a partly filled degenerate level (D-DEGEN-FILL option A, user 2026-11-08): orbitals within
@@ -191,9 +191,9 @@ public:
 class SharedDegenerateOccupancy final : public IntegerOccupancy
 {
 public:
-    explicit SharedDegenerateOccupancy(double levelTol) : itsLevelTol(levelTol) {}
-    virtual void   Apply(BlockFill& f) const override {f.levelTol=itsLevelTol;}
-    virtual double LevelWidth() const override {return itsLevelTol;}
+    explicit SharedDegenerateOccupancy(double levelTol);
+    virtual void   Apply(BlockFill& f) const override;
+    virtual double LevelWidth() const override;
 private:
     double itsLevelTol;
 };
@@ -205,14 +205,14 @@ private:
 class FermiOccupancy final : public OccupancyRule
 {
 public:
-    explicit FermiOccupancy(double kT) : itsKT(kT) {}
-    virtual void   Apply(BlockFill& f) const override {f.rule=BlockFill::Rule::Fermi; f.kT=itsKT;}
-    virtual double kT() const override {return itsKT;}
+    explicit FermiOccupancy(double kT);
+    virtual void   Apply(BlockFill& f) const override;
+    virtual double kT() const override;
     //! The quotient, and within \f$10^{-6}kT\f$ of degeneracy its limit
     //! \f$f'(\varepsilon)=-\bar f(1-\bar f)/kT\f$ at the pair's mean occupation (the n = m intraband term
     //! of a q = 0 response is this limit exactly).  Bounded by \f$1/4kT\f$ everywhere.
     virtual double ResponseWeight(double en, double fn, double em, double fm) const override;
-    virtual bool   RequiresResolvedGap() const override {return false;}
+    virtual bool   RequiresResolvedGap() const override;   //!< false: bounded by 1/4kT
 private:
     double itsKT;
 };
@@ -266,8 +266,7 @@ public:
     MOMRanking(int startIter, double penalty) : itsStartIter(startIter), itsPenalty(penalty) {}
     virtual void Apply(BlockFill&, const Irrep&, const OrbitalView<T>&, const OccupationState&) const override;
     virtual bool UsesReferences() const override {return true;}
-    virtual void CaptureIfDue(const Irrep& q, const OrbitalView<T>& own, OccupationState& st) const override
-    { if (!st.HasReference(q) && st.FillCount(q)>=itsStartIter) st.AdoptReference(q,own); }
+    virtual void CaptureIfDue(const Irrep& q, const OrbitalView<T>& own, OccupationState& st) const override;
 private:
     int    itsStartIter;
     double itsPenalty;
