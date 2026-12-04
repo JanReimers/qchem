@@ -57,6 +57,16 @@ using BasisSet::Gaussian::PG_Cart::Orbital_IBS;
 namespace {
 
 //--------------------------------------------------------------------------------------------------------
+// THE CLOCK OF THIS FILE'S SPEED ASSERTIONS (CleanCode D-TIMING-GATE): the calling thread's CPU time, not the wall.
+// A preemption under `ctest -j` is wall time this thread never spent -- SeparableContractionGate failed ONCE that
+// way under -j8 (2026-10-04) and passed alone -- and every claim asserted here is about WORK DONE.  Cache and SMT
+// contention still inflate CPU time, hence a warm-up and the MIN of several trials where a test repeats.  The
+// printed tables keep the wall beside it where they showed it: wall is what a user waits for.
+double ThreadCpuMs() {timespec ts; clock_gettime(CLOCK_THREAD_CPUTIME_ID,&ts); return 1e3*double(ts.tv_sec)+1e-6*double(ts.tv_nsec);}
+double WallMs(std::chrono::steady_clock::time_point a, std::chrono::steady_clock::time_point b)
+{return std::chrono::duration<double,std::milli>(b-a).count();}
+
+//--------------------------------------------------------------------------------------------------------
 // A CUBIC test cell and its grid.  Orthorhombic by construction, so the lattice steps lie along the axes
 // and u_x is a function of the x index alone -- the property the whole separable form rests on.
 //--------------------------------------------------------------------------------------------------------
@@ -631,7 +641,7 @@ TEST(M_PG_BoxWalk, SeparableContractionGate)
         {1.2, 2.0, 0, 0, "s x s (the cheap end)"},
     };
     double worstRatio=1e30;
-    std::printf("\n  %-42s %10s %10s %8s\n","case","walk (ms)","contract","ratio");
+    std::printf("\n  %-42s %10s %10s %8s   %s\n","case","walk (ms)","contract","ratio","(thread CPU, min of 3; wall walk/contract)");
     for (const Case& C : cases)
     {
         Fixture fx(C.a,C.b);
@@ -643,27 +653,33 @@ TEST(M_PG_BoxWalk, SeparableContractionGate)
         const CubeGeom g=MakeCubeGeom(ev,i0,j0,rvec3_t(0,0,0),fx.G,1e-10);
 
         rvec_t rho(fx.G.npts(), 0.0);
-        const int reps=20;
-        auto t0=std::chrono::steady_clock::now();
-        for (int t=0;t<reps;t++) WalkInto(ev,i0,nI,j0,nJ,rvec3_t(0,0,0),fx.cell,fx.N,w,1e-10,rho);
-        auto t1=std::chrono::steady_clock::now();
-        // The contraction pays its OWN setup every rep -- the collapse AND the tables -- so this is the
-        // honest per-(pair, offset) cost, not a table-reuse flatter.
-        for (int t=0;t<reps;t++)
+        const int reps=20, trials=3;
+        double walk=1e300, cont=1e300, walkWall=1e300, contWall=1e300;
+        for (int k=0;k<trials;k++)
         {
-            SeparableCube sc(ev,i0,nI,j0,nJ,rvec3_t(0,0,0),w);
-            sc.Contract(fx.G,g.lo,g.hi,g.rad2,rho);
+            const auto w0=std::chrono::steady_clock::now(); const double c0=ThreadCpuMs();
+            for (int t=0;t<reps;t++) WalkInto(ev,i0,nI,j0,nJ,rvec3_t(0,0,0),fx.cell,fx.N,w,1e-10,rho);
+            const auto w1=std::chrono::steady_clock::now(); const double c1=ThreadCpuMs();
+            // The contraction pays its OWN setup every rep -- the collapse AND the tables -- so this is the
+            // honest per-(pair, offset) cost, not a table-reuse flatter.
+            for (int t=0;t<reps;t++)
+            {
+                SeparableCube sc(ev,i0,nI,j0,nJ,rvec3_t(0,0,0),w);
+                sc.Contract(fx.G,g.lo,g.hi,g.rad2,rho);
+            }
+            const auto w2=std::chrono::steady_clock::now(); const double c2=ThreadCpuMs();
+            walk=std::min(walk,c1-c0); cont=std::min(cont,c2-c1);
+            walkWall=std::min(walkWall,WallMs(w0,w1)); contWall=std::min(contWall,WallMs(w1,w2));
         }
-        auto t2=std::chrono::steady_clock::now();
-        const double walk=std::chrono::duration<double,std::milli>(t1-t0).count();
-        const double cont=std::chrono::duration<double,std::milli>(t2-t1).count();
         const double ratio=walk/cont;
-        std::printf("  %-42s %10.2f %10.2f %7.2fx\n", C.name, walk, cont, ratio);
-        worstRatio=std::min(worstRatio,ratio);
+        std::printf("  %-42s %10.2f %10.2f %7.2fx   (%.2f / %.2f)\n", C.name, walk, cont, ratio, walkWall, contWall);
+        if (C.La+C.Lb>0) worstRatio=std::min(worstRatio,ratio);
     }
     std::printf("\n");
     // The gate is on the REPRESENTATIVE cases, not the s x s floor (a 1-FMA innermost loop cannot show the
-    // structural win).  Reported for all; asserted on the worst of the three L>0 cases.
+    // structural win).  Reported for all; asserted on the worst of the three L>0 cases.  (Until 2026-12-04 the
+    // min ran over all four, s x s included, against this comment: s x s was the binding case at 1.8x in Release
+    // and fell to 0.97x in the bounds-checked RelChecked build; CleanCode D-TIMING-GATE / D-FALSE-CONTRACT.)
     EXPECT_GT(worstRatio, 1.0) << "the separable form must at least not be slower";
 }
 
@@ -979,12 +995,12 @@ TEST(M_PG_BoxWalk, OffsetEnumerationIsNotTheCost)
 
     // (a) enumeration + the pair prefactor screen ONLY -- what a task list hoists.
     size_t nOffsets=0;
-    auto t0=std::chrono::steady_clock::now();
+    const auto t0=std::chrono::steady_clock::now(); const double c0=ThreadCpuMs();
     for (size_t a=0;a<shells.size();a++)
         for (size_t b=a;b<shells.size();b++)
             ev.ForImageOffsets(shells[a].begin, shells[b].begin, cell,
                                [&](const ivec3_t&, const rvec3_t&){ nOffsets++; });
-    auto t1=std::chrono::steady_clock::now();
+    const auto t1=std::chrono::steady_clock::now(); const double c1=ThreadCpuMs();
 
     // (b) the same set, actually walked.
     size_t nPoints=0;
@@ -998,14 +1014,13 @@ TEST(M_PG_BoxWalk, OffsetEnumerationIsNotTheCost)
                                    [&](size_t, const double*, const double*){ nPoints++; }, 1e-10);
             });
         }
-    auto t2=std::chrono::steady_clock::now();
+    const auto t2=std::chrono::steady_clock::now(); const double c2=ThreadCpuMs();
 
-    const double enu=std::chrono::duration<double,std::milli>(t1-t0).count();
-    const double walk=std::chrono::duration<double,std::milli>(t2-t1).count();
+    const double enu=c1-c0, walk=c2-c1;   // thread CPU (the assertion's clock); wall printed beside it
     std::printf("\n  [task list] %zu shells, %zu (shell pair, offset) tasks, %zu grid points\n"
-                "              enumerate+screen %.2f ms   walk %.2f ms   -> enumeration is %.2f%% of the pass\n"
+                "              enumerate+screen %.2f ms   walk %.2f ms (thread CPU; wall %.2f / %.2f)   -> enumeration is %.2f%% of the pass\n"
                 "              value cache would be %.1f MB; a task list is %.3f MB (%.0fx smaller)\n\n",
-                shells.size(), nOffsets, nPoints, enu, walk, 100.0*enu/(enu+walk),
+                shells.size(), nOffsets, nPoints, enu, walk, WallMs(t0,t1), WallMs(t1,t2), 100.0*enu/(enu+walk),
                 double(nPoints)*8.0/1048576.0, double(nOffsets)*48.0/1048576.0,
                 (double(nPoints)*8.0)/(double(nOffsets)*48.0));
     ASSERT_GT(nOffsets, 100u);
@@ -1119,7 +1134,7 @@ TEST(M_PG_BoxWalk, WhereTheContractionSpendsItsTime)
     // regression below to a NEGATIVE slope.  A mean over a run that includes a warm-up is not a measurement.
     // THREAD CPU TIME, not wall: a preemption under `ctest -j8` is wall time this thread never spent, and
     // the claim under test is about work done.  (Cache/SMT contention still inflates it, hence MIN + RETRY.)
-    auto cpuUs=[]{ timespec ts; clock_gettime(CLOCK_THREAD_CPUTIME_ID,&ts); return 1e6*double(ts.tv_sec)+1e-3*double(ts.tv_nsec); };
+    auto cpuUs=[]{ return 1e3*ThreadCpuMs(); };
     auto best=[&](auto&& body, int reps, int trials)
     {
         body();                                                // warm-up, untimed
@@ -1588,16 +1603,15 @@ TEST(M_PG_BoxWalk, WhatTheGeometryHoistWouldBuy)
     SkewFixture fx(mno, N, A0, B0, 1.2, 1.5);
     const NR_Evaluator& ev=fx.Ev();
 
-    auto best=[](auto&& body, int reps, int trials)   // warm up, take the MIN -- see WhereTheContraction...
+    auto best=[](auto&& body, int reps, int trials)   // warm up, take the MIN of thread CPU -- see WhereTheContraction...
     {
         body();
         double lo=1e300;
         for (int t=0;t<trials;t++)
         {
-            auto t0=std::chrono::steady_clock::now();
+            const double t0=ThreadCpuMs();
             for (int r=0;r<reps;r++) body();
-            auto t1=std::chrono::steady_clock::now();
-            lo=std::min(lo, std::chrono::duration<double,std::micro>(t1-t0).count()/reps);
+            lo=std::min(lo, 1e3*(ThreadCpuMs()-t0)/reps);
         }
         return lo;
     };
