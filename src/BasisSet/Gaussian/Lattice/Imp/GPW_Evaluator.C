@@ -202,6 +202,11 @@ GPW_Evaluator::GPW_Evaluator(std::shared_ptr<const BasisSet::Real_BS> mol, const
     // The DFT tier's density/collocation grid: GPW's ONLY grid -- the LADDER's (built once per geometry point from k-independent
     // inputs and shared by every block; its densityEcut auto/off/explicit rule and the under-resolution warning live there).
     itsFFT_R_G_Grids=itsLadder->DensityGrid();
+    // THE REPLAY MEMOS' DEPTH, filed by their owner as it is built (user ruling 2026-12-04 on GPW_COLLOC_MEMO: "(a) Keep, report it"):
+    // a per-process resource, so one value; the memos file the BYTES they hold as they fill (`*MemoBytes`, from their Store).  Here,
+    // in the serial block build, one level into the caller's scope; a second block files the same value, so the console shows it once.
+    qchem::report::Scope here("cache");
+    qchem::report::Set("memoDepth", (long)CollocMemo::Depth());
 }
 
 // Out of line (the class is polymorphic and the dtor is the key function).  It used to hand this block's
@@ -507,6 +512,15 @@ static void TransferBand(const cvec_t& src, const ivec3_t& Ns, cvec_t& dst, cons
 // MakeRawCollocator with the comment "the MakeCollocator memo logic, verbatim" -- and this tree has already
 // paid once for a second copy of a screening rule that drifted (the integrate-back Re[D conj(phase)] defect,
 // doc/CollocationRewritePlan.md step 7).  Two call sites, one definition.
+// THE ONE ENVIRONMENT READ OF THE REPLAY MEMOS' DEPTH, as a const function-local static (CLAUDE.md requires a written justification for a
+// static; user ruling 2026-12-04 on GPW_COLLOC_MEMO: "(a) Keep, report it").
+//   WHAT IT HOLDS: how many OLDER (D, rho) / (V, h) pairs each replay memo keeps beyond the most recent (default 4; 0 = the old depth-1
+//     memo), read from GPW_COLLOC_MEMO once.
+//   WHY PER-PROCESS IS RIGHT: it is a RESOURCE knob -- memory against time, and it cannot change a number (every replay is an EXACT-key
+//     hit, bit-identical to the work it replaces) -- so it sits with the thread counts in the environment (user rulings 2026-10-03/04,
+//     doc/InputDeck.md §2 rule 1; scripts/audit-getenv allows it).  What it costs is not hidden: each GPW block files `cache.memoDepth`
+//     as it is built, and every memo files the bytes it holds (`*MemoBytes`).
+//   WHY IT IS THREAD-SAFE: a const local static, initialized once under C++11's thread-safe static initialization and never written.
 size_t GPW_Evaluator::CollocMemo::Depth()
 {
     static const size_t d=[]{ const char* s=std::getenv("GPW_COLLOC_MEMO"); return s ? size_t(std::atoi(s)) : 4u; }();
@@ -522,6 +536,16 @@ bool SameRasters(const std::vector<ivec3_t>& a, const std::vector<ivec3_t>& b)
 }
 //! EXACT equality on the upper triangle -- never a relaxed compare.  A replay must be bit-identical to the
 //! collocation it stands in for, or the memo becomes a silent accuracy knob.
+//! THE MEMOS' HELD BYTES (D-CACHE-BYTES-MATRIXFREE, lane G 2026-12-04: on MnO k222 they held 88.6 MB of a 435 MB peak and no RAM figure
+//! saw them).  A memo grows and turns over during the SCF, so it files the CHANGE of what it holds after each Store under the run report's
+//! `cache` (cursor-relative: where the iteration ran), and the record's totals are what it holds.  Counted once, here at its owner.
+double HeldBytes(const chmat_t& m) {return double(m.rows())*double(m.columns())*sizeof(dcmplx);}
+double HeldBytes(const std::vector<rvec_t>& v) {double b=0.0; for (const auto& x : v) b+=double(x.size())*sizeof(double); return b;}
+void FileHeld(double& held, double now, const char* key)
+{
+    if (now!=held) qchem::report::Accumulate("cache", key, now-held);
+    held=now;
+}
 bool SameDensity(const chmat_t& a, const chmat_t& b)
 {
     if (a.rows()!=b.rows()) return false;
@@ -564,6 +588,9 @@ void GPW_Evaluator::CollocMemo::Store(const chmat_t& d, const std::vector<rvec_t
     if (valid) past.insert(past.begin(), Entry{D, rho, ecut, N});   // retire the previous most-recent
     if (past.size()>Depth()) past.resize(Depth());
     D=d; rho=r; ecut=ec; N=n; valid=true;
+    double now=HeldBytes(D)+HeldBytes(Dscr)+HeldBytes(rho);
+    for (const auto& e : past) now+=HeldBytes(e.D)+HeldBytes(e.rho);
+    FileHeld(heldBytes, now, "densityMemoBytes");
 }
 
 // THE k-FOLD (lane A 2026-11-22): MakeCollocator's / MakeRawCollocator's post-processing over ONE collocation of the summed blocks.  The
@@ -590,6 +617,9 @@ void GPW_Evaluator::FoldMemo::Store(const FoldTerms& terms, const std::vector<do
     for (const auto& t : terms) x.D.push_back(*t.first);
     entries.insert(entries.begin(), std::move(x));
     if (entries.size()>CollocMemo::Depth()) entries.resize(CollocMemo::Depth());
+    double now=0.0;
+    for (const auto& e : entries) { now+=HeldBytes(e.rho); for (const auto& d : e.D) now+=HeldBytes(d); }
+    FileHeld(heldBytes, now, "foldMemoBytes");
 }
 std::vector<std::pair<const chmat_t*, const Gaussian::LatticeSum1E::cellphase_t*>>
 GPW_Evaluator::PhasedTerms(const FoldTerms& terms, const std::array<uint64_t,2>& domain)
@@ -895,6 +925,9 @@ void GPW_Evaluator::GatherMemo::Store(const std::vector<rvec_t>& V_L, const chma
     if (screen) e.screen=*screen;
     entries.insert(entries.begin(), std::move(e));
     if (entries.size()>CollocMemo::Depth()) entries.resize(CollocMemo::Depth());
+    double now=0.0;
+    for (const auto& x : entries) now+=HeldBytes(x.V_L)+HeldBytes(x.screen)+HeldBytes(x.h);
+    FileHeld(heldBytes, now, "gatherMemoBytes");
 }
 
 // D -> rho_DM(r) on grid's raster: level 0 (== grid) RAW, every other level spectrally transferred in, the rung's pairs per the XC feed.

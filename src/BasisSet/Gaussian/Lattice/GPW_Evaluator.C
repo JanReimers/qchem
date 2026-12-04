@@ -391,7 +391,8 @@ private:
     //! written against never showed it (Si Γ makes 1.45 collocations per iteration; MnO makes ~20).
     //! Keeping a few OLDER (D, ρ) pairs turns that thrash into replay; the match rule is unchanged
     //! (EXACT equality on the upper triangle, plus the ladder), so a hit is bit-identical as before.
-    //! \c GPW_COLLOC_MEMO sets how many extra entries are kept (0 restores the old depth-1 behaviour).
+    //! \c GPW_COLLOC_MEMO sets how many extra entries are kept (0 restores the old depth-1 behaviour): a RESOURCE knob kept in the
+    //! environment by user ruling (2026-12-04, "(a) Keep, report it"; see \c Depth's definition), filed as `cache.memoDepth`.
     struct CollocMemo
     {
         bool valid=false;                        //!< \c D / \c Dscr / \c rho / \c ecut describe the MOST RECENT
@@ -409,6 +410,9 @@ private:
         //! (the union screen: reset on a new ladder/shape, else max -- see the pin above).
         void Store(const chmat_t& d, const std::vector<rvec_t>& r, const std::vector<double>& ec, const std::vector<ivec3_t>& n);
         static size_t Depth();                   //!< GPW_COLLOC_MEMO extra entries (default 4)
+        //! The bytes it holds (D, Dscr, rho and every past entry), as last filed in the run report's `cache` (D-CACHE-BYTES-MATRIXFREE):
+        //! each Store files the CHANGE, so the record totals what the memo holds, counted once here at its owner.
+        double heldBytes=0.0;
     };
     mutable std::shared_ptr<CollocMemo> itsCollocMemo;    //!< shared so both framework-cached closures see it
     //! \brief The k-FOLD's collocation memo: the level densities of the last few FOLDED densities (the list of block D's, exact), shared
@@ -422,6 +426,7 @@ private:
                     const std::vector<ivec3_t>& N, std::vector<rvec_t>& rhoOut);
         void Store (const std::vector<std::pair<const chmat_t*, const PairProjection<dcmplx>*>>& terms, const std::vector<double>& ecut,
                     const std::vector<ivec3_t>& N, const std::vector<rvec_t>& rho);
+        double heldBytes=0.0;   //!< as CollocMemo::heldBytes: the bytes it holds, filed as each Store's change
     };
     mutable std::shared_ptr<FoldMemo> itsFoldMemo;
     //! The XC feed's B route (\c XCRungFeed::PairsOnL0): the rung's pairs collocated onto L0, memoised APART from Hartree's collocation
@@ -460,6 +465,7 @@ private:
         //! same reason the density memo is exact: a replay must be bit-identical to the sweep it replaces.
         bool Lookup(const std::vector<rvec_t>& V_L, const chmat_t* screen, chmat_t& hOut) const;
         void Store (const std::vector<rvec_t>& V_L, const chmat_t* screen, const chmat_t& h);
+        double heldBytes=0.0;   //!< as CollocMemo::heldBytes: the bytes it holds, filed as each Store's change
     };
     mutable std::shared_ptr<GatherMemo> itsGatherMemo;    //!< shared by the ball and raw integrator closures
     //! The REL_CUTOFF ladder of a fit grid, as the transition pair needs it -- geometry-fixed, so built once per
