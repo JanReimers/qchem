@@ -1011,7 +1011,7 @@ TEST(GPW_Si, k222_Becke_PBE_Imp_eqFree)
     o.model=qchem::Hamiltonian::Model::PBE; o.pp=std::string("gth-pbe-valence");
     o.xcMesh=qcMesh::BeckeXCParams(15, 2.0, 9);   // explicit coarse Becke; the free arm's mesh is the same invariant one (xcMeshSymmetric)
     SolidXCMesh(o).cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke);
-    ASSERT_TRUE(o.solid.xcMeshSymmetric) << "the free arm must sample on the imposed arm's invariant mesh for a roundoff-class comparison";
+    o.solid.xcMeshSymmetric=true;   // STATED: the free arm samples on the imposed arm's invariant mesh, for a roundoff-class comparison (unstated is policy XCMeshInvariance: plain)
     o.seed=qchem::ChargeDensity::SeedStrategy::Uniform;
     struct Arm {double E; std::optional<double> health; size_t it;};
     auto run=[&]{ GpwReport report("Si "+o.label, false);
