@@ -476,13 +476,13 @@ std::string Joined(const std::vector<std::string>& v) {std::string s; for (const
 //! (so the run files every accelerator built).  A DIIS stage then a GDM stage build exactly those, in that order (stage 0 reuses the
 //! prepared DIIS graph); a one-stage schedule on the Ladder replaces the prepared DIIS graph by a Ladder one from the same seed; both
 //! land within 1e-6 Ha of each other; and a stage on \a unvetted (when the kind refuses one: Null for a molecule or an atom) is refused by
-//! name, as a value.  \a restart (the kind's PrepareRestart on the same DIIS setup) resumes the DIIS -> GDM state with a first stage on the
+//! name, as a value.  \a restart (the kind's PrepareRestart on the same DIIS setup; empty: the kind's claim is its own known-red test) resumes the DIIS -> GDM state with a first stage on the
 //! Ladder: the rebuild keeps the RESTORED start, so it is still an exact resume (to 1e-8, within 3 iterations).  (The first stage is the Ladder, not GDM: GDM from a molecule's SAD seed has a broken first iterate on this H2O,
 //! with or without a schedule -- doc/OpenWork.md row "GDM from a molecule's SAD seed".)
 template <class C> std::string StagedAccelerators(const std::function<std::unique_ptr<C>()>& prepare,
                                                   const std::function<std::unique_ptr<C>(const std::string&)>& restart, const SCFParams& base,
                                                   const std::string& id, std::optional<SCFAccelerators::Type> unvetted, const std::string& refusedBy,
-                                                  const char* restartKnownRed=nullptr)
+                                                  const std::function<std::unique_ptr<C>()>& prepareTight=nullptr)
 {
     using T=SCFAccelerators::Type;
     std::ostringstream why;
@@ -512,24 +512,33 @@ template <class C> std::string StagedAccelerators(const std::function<std::uniqu
                                          || std::count(t.begin(), t.end(), "Ladder")!=int(t.size())-1)
         why << "a first stage on the Ladder built [" << Joined(t) << "], not Prepare's DIIS then the Ladder only; ";
     std::cout << "[staged accelerator cell] DIIS->GDM E=" << std::setprecision(12) << Estaged << " first-stage Ladder E=" << Efirst
-              << " |dE|=" << std::fabs(Estaged-Efirst) << std::endl;
+              << " |dE|=" << std::fabs(Estaged-Efirst) << "; built: staged [" << Joined(built(id+" staged")) << "], first ["
+              << Joined(built(id+" first")) << "] (a pilot round's rebuild inside a stage adds that stage's type)" << std::endl;
     if (std::fabs(Estaged-Efirst)>1e-6) why << "DIIS -> GDM lands at " << Estaged << ", a first-stage Ladder at " << Efirst << "; ";
+    if (restart)
     {
         auto calc=restart(path);
         std::filesystem::remove(path);
         if (!calc) return why.str()+"the restart of the DIIS -> GDM state was refused";
         auto r=calc->Converge({SCFStage{.params=base, .accelerator=T::Ladder}});
         if (!r) why << "a restored first stage on the Ladder did not converge: " << r.Error().details << "; ";
-        else if (const std::string w=Resumed(true, r->Energy(), Estaged, calc->IterationCount(), staged2, calc->RestartedFrom()); restartKnownRed)
+        else if (const std::string w=Resumed(true, r->Energy(), Estaged, calc->IterationCount(), staged2, calc->RestartedFrom()); !w.empty())
+            why << "a restored first stage on the Ladder is not an exact resume: " << w << "; ";
+    }
+    else std::filesystem::remove(path);
+    if (prepareTight)   // a pilot round INSIDE the stage (a tight eps raises the grids): its rebuild keeps the stage's type, not the setup's
+    {
         {
-            // THE KNOWN FAILURE, asserted specifically (CLAUDE.md, the DISABLED_ rule): the restored D is dropped and the stage re-seeds, so
-            // it lands on the same energy (to 1e-6) in more than 3 iterations.  Fixed, or broken another way, and this goes red.
-            const bool reseeded = std::fabs(r->Energy()-Estaged)<=1e-6 && calc->IterationCount()>3;
-            if (w.empty()) why << "FIXED: a restored first stage on the Ladder is now an exact resume -- drop restartKnownRed (" << restartKnownRed << "); ";
-            else if (!reseeded) why << "a restored first stage on the Ladder failed another way than the known re-seed: " << w << "; ";
-            else std::cout << "[known red] " << id << " (" << restartKnownRed << "): " << w << std::endl;
+            report::Run run(id+" piloted");
+            auto calc=prepareTight();
+            auto r=calc->Converge({SCFStage{.params=base, .accelerator=T::Ladder}});
+            if (!r) why << "a tight-eps first stage on the Ladder did not converge: " << r.Error().details << "; ";
         }
-        else if (!w.empty()) why << "a restored first stage on the Ladder is not an exact resume: " << w << "; ";
+        const auto t=built(id+" piloted");
+        std::cout << "[staged accelerator cell] tight eps, first-stage Ladder built [" << Joined(t) << "]" << std::endl;
+        if (std::count(t.begin(), t.end(), "Ladder")<2) why << "a tight-eps Ladder stage rebuilt no pilot round ([" << Joined(t) << "]): the claim is untested; ";
+        if (t.empty() || t.front()!="DIIS" || std::count(t.begin(), t.end(), "DIIS")!=1)
+            why << "a pilot round inside the Ladder stage rebuilt on another type: [" << Joined(t) << "]; ";
     }
     if (unvetted)
     {
@@ -746,7 +755,8 @@ public:
         return StagedAccelerators<AtomCalculation>([]{ return AtomCalculation::Prepare(AtomSetup::Resolve(Z, 0, Options())).TakeValue(); },
             [](const std::string& path){ auto r=AtomCalculation::PrepareRestart(path, AtomSetup::Resolve(Z, 0, Options()), Options().scf);
                                          return r ? r.TakeValue() : nullptr; },
-                                                   Options().scf, ID(), SCFAccelerators::Type::Null, "AcceleratorType");
+                                                   Options().scf, ID(), SCFAccelerators::Type::Null, "AcceleratorType",
+            []{ RunOptions o=Options(); o.accuracy.eps=1e-8; return AtomCalculation::Prepare(AtomSetup::Resolve(Z, 0, o)).TakeValue(); });
     }
     std::string SetupRefusesAnUnrealisableRequest() override
     {
@@ -913,7 +923,9 @@ public:
     {
         return StagedAccelerators<MoleculeCalculation>([]{ return MoleculeCalculation::Prepare(Setup()).TakeValue(); },
             [](const std::string& path){ auto r=MoleculeCalculation::PrepareRestart(path, Setup()); return r ? r.TakeValue() : nullptr; },
-                                                       SCFParams{}, ID(), SCFAccelerators::Type::Null, "AcceleratorType");
+                                                       SCFParams{}, ID(), SCFAccelerators::Type::Null, "AcceleratorType",
+            []{ return MoleculeCalculation::Prepare(MoleculeSetup::Resolve(StructureData::GetMolecule("H2O"), {.model=Model::LDA,
+                        .pp="gth-lda-valence", .accuracy={.eps=1e-7}, .molecule={.basis="dzvp"}})).TakeValue(); });
     }
     std::string SetupRefusesAnUnrealisableRequest() override
     {
@@ -1066,10 +1078,34 @@ public:
         // The solid's setup runs Auto (Null on a cold stage); every stage's type is its own already, and Null is a solid's to run.
         const auto setup=Setup(SCFAccelerators::Type::DIIS);
         return StagedAccelerators<SolidCalculation>([&]{ return SolidCalculation::Prepare(setup).TakeValue(); },
-            [&](const std::string& path){ auto r=SolidCalculation::PrepareRestart(path, setup, Params()); return r ? r.TakeValue() : nullptr; },
-            Params(), ID(*setup), std::nullopt, "",
-            // SolidCalculation::EnterStage starts a stage-0 rebuild from the SEED when nothing has iterated, so a restored state is dropped
-            "doc/OpenWork.md \"A solid's restored first stage on another accelerator re-seeds\"");
+            // The restored first stage is the KNOWN-RED test FacadeStages.ASolidsRestoredFirstStageOnAnotherAcceleratorResumesExactly
+            // (QCHEM_KNOWNRED_SHORT, OpenWork 3H "A solid's restored first stage on another accelerator re-seeds").
+            nullptr, Params(), ID(*setup), std::nullopt, "");
+    }
+    //! The restored first stage the matrix cell leaves out: DIIS -> GDM converged and saved, \c PrepareRestart on the same DIIS setup, then
+    //! a one-stage schedule on the Ladder.  Answers the saved and resumed energies, the resume's iterations and the exact-resume gate's why.
+    struct Resume { double Esaved=0.0, E=0.0; size_t iterations=0, savedIterations=0; std::string gate; };
+    static Resume RestoredFirstStageOnTheLadder()
+    {
+        using T=SCFAccelerators::Type;
+        const auto setup=Setup(T::DIIS);
+        const std::string path=TempPath("facade_stages_restored_si.h5");
+        Resume out;
+        {
+            auto calc=SolidCalculation::Prepare(setup).TakeValue();
+            auto r=calc->Converge({SCFStage{.params=Params(), .accelerator=T::DIIS}, SCFStage{.params=Params(), .accelerator=T::GDM}});
+            if (!r) { out.gate="the DIIS -> GDM schedule did not converge: "+r.Error().details; return out; }
+            out.Esaved=r->Energy(); out.savedIterations=calc->IterationCount();
+            calc->SaveState(path);
+        }
+        auto calc=SolidCalculation::PrepareRestart(path, setup, Params());
+        std::filesystem::remove(path);
+        if (!calc) { out.gate="the restart was refused: "+calc.Error().details; return out; }
+        auto r=(*calc)->Converge({SCFStage{.params=Params(), .accelerator=T::Ladder}});
+        if (!r) { out.gate="the restored Ladder stage did not converge: "+r.Error().details; return out; }
+        out.E=r->Energy(); out.iterations=(*calc)->IterationCount();
+        out.gate=Resumed(true, out.E, out.Esaved, out.iterations, out.savedIterations, (*calc)->RestartedFrom());
+        return out;
     }
     std::string SetupRefusesAnUnrealisableRequest() override
     {
@@ -1156,3 +1192,23 @@ TEST_P(FacadeMatrix, Cell)
 
 INSTANTIATE_TEST_SUITE_P(Facades, FacadeMatrix, testing::ValuesIn(AllCells()),
                          [](const testing::TestParamInfo<CellId>& i) {return Name(i.param);});
+
+//! KNOWN RED (root CMakeLists QCHEM_KNOWNRED_SHORT; OpenWork 3H "A solid's restored first stage on another accelerator re-seeds", ~15 s): a
+//! solid restored from a converged state whose first schedule stage names another accelerator than the setup's must be an EXACT resume (the
+//! molecule's and the atom's are: FacadeMatrix StagesStateTheirAccelerator).  \c SolidCalculation::EnterStage rebuilds that stage 0 from
+//! the SEED when nothing has iterated, so the restored D is dropped: the same energy, in more iterations.  The gate below is the real one,
+//! unchanged; the test then asserts the known failure in its band, and goes red when FIXED or broken another way.
+TEST(FacadeStages, ASolidsRestoredFirstStageOnAnotherAcceleratorResumesExactly)
+{
+    const auto r=SolidProbe::RestoredFirstStageOnTheLadder();
+    ASSERT_GT(r.iterations, 0u) << r.gate;   // the run itself got to the resume
+    EXPECT_FALSE(r.gate.empty()) << "FIXED: a solid's restored first stage on another accelerator is now an exact resume -- take "
+                                    "FacadeStages.ASolidsRestoredFirstStageOnAnotherAcceleratorResumesExactly off QCHEM_KNOWNRED_SHORT, restore "
+                                    "the plain gate (the solid's restart lambda in its StagesStateTheirAccelerator cell) and close the OpenWork row";
+    // THE KNOWN FAILURE: the re-seeded stage lands on the saved energy (it is the same state) in a cold run's count, not <= 3.
+    EXPECT_NEAR(r.E, r.Esaved, 1e-6) << "the restored stage landed elsewhere: not the known re-seed";
+    EXPECT_GE(r.iterations, 5u) << "fewer iterations than a re-seed: not the known failure";
+    EXPECT_LE(r.iterations, 20u) << "more iterations than the known re-seed (8 measured 2026-12-04)";
+    std::cout << "[known red] FacadeStages.ASolidsRestoredFirstStageOnAnotherAcceleratorResumesExactly: " << r.iterations
+              << " iterations (saved run's last stage " << r.savedIterations << "), |dE| " << std::fabs(r.E-r.Esaved) << ": " << r.gate << std::endl;
+}
