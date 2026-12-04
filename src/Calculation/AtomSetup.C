@@ -80,6 +80,13 @@ struct AtomSetup : Setup
     bool PseudoAtom() const {return pp.has_value();}
     //! The pseudo-atom's valence q (its element's in \c pp); 0 all-electron.
     int PseudoValence() const;
+    //! The iteration-0 Fock reads a density: a pseudo-atom, an \c atom.xc override, or a DFT model (the gradient consumers' pin-32 question).
+    bool DensityFock() const;
+    //! \brief THE ACCELERATOR ADMISSION, one door for the setup and every schedule stage (OOD "Per-stage accelerator on a molecule or an
+    //! atom", 2026-12-04): \a asked (\c Auto = DIIS) as this kind runs it, with the refusals the setup's own type met -- Null (policy
+    //! \c AcceleratorType: no density mixer to pair it with), a gradient consumer (GDM, the Ladder) on a route whose H is not dE/dD (pin 32).
+    //! THROWS \c policy::Refused; \a who names the caller in the refusal.
+    SCFAccelerators::Type AdmitAccelerator(SCFAccelerators::Type asked, const std::string& who) const;
 
     //! \brief GRIDS A PILOT ALREADY SIZED for this setup's eps (V-FACADE-HOIST (b), 2026-11-25): set only by a restart or a view of a
     //! state that was made at the same eps (\c AtomCalculation's \c SizedBySavedState, the molecule's and the solid's twin).  The run

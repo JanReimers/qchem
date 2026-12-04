@@ -121,7 +121,8 @@ AtomCalculation::AtomCalculation(BuildOnly, std::shared_ptr<const AtomSetup> set
     if (!itsSetup) throw std::invalid_argument("AtomCalculation: a null setup (build one with AtomSetup::Resolve or Admit)");
     itsEC = itsSetup->ec.get();   // the configuration the setup resolved (policy AtomConfiguration, AtomSetup::Resolve)
     if (!itsEC) throw std::logic_error("AtomCalculation: the setup carries no electron configuration");
-    itsDFT = itsSetup->PseudoAtom() || itsSetup->opts.atom.xc.has_value() || qchem::Hamiltonian::IsDFT(*itsSetup->opts.model);
+    itsDFT = itsSetup->DensityFock();
+    itsAccelType = itsSetup->accelerator;   // until a schedule stage admits its own
     ResolveGrids();
     // The basis is NOT built here: BuildGraph builds it INSIDE an open run report's "basis" scope, so the shells'
     // exponents are announced by the shells themselves as they are constructed (V1.14).
@@ -137,7 +138,7 @@ AtomCalculation::~AtomCalculation()
 std::string AtomCalculation::AcceleratorTag() const
 {
     using AType = qchem::SCFAccelerators::Type;
-    return itsSetup->accelerator==AType::GDM ? "GDM" : itsSetup->accelerator==AType::Ladder ? "Ladder" : "DIIS";
+    return itsAccelType==AType::GDM ? "GDM" : itsAccelType==AType::Ladder ? "Ladder" : "DIIS";
 }
 
 // THE GRAPH, built inside the caller's open report run (if any: with none, every report write is a no-op).
@@ -149,7 +150,7 @@ void AtomCalculation::BuildGraph()
     qchem::SCFAccelerators::AcceleratorParams params = itsSetup->accParams;
     if (itsStartOnGDM) { params.ladderStartOnGDM=true; itsStartOnGDM=false; }   // the restored stage only (PrepareRestart)
     using AType = qchem::SCFAccelerators::Type;
-    const AType atype = itsSetup->accelerator;
+    const AType atype = itsAccelType;   // the setup's, or the stage's (EnterStage)
     // The facade sets the context, the accelerator files what it was built with (THE RUN REPORT): one `accelerators` row per
     // accelerator built in this run (a solid rebuilds one per stage), its Ladder rungs one level further in.
     qchem::SCFAccelerators::SCFAccelerator* accel=nullptr;
@@ -222,6 +223,8 @@ void AtomCalculation::BuildGraph()
             itsScf = new SCFIter(itsBasis, itsEC, itsHam.get(), itsAccel.get(), std::unique_ptr<qchem::WaveFunction::tSCFWaveFunction<double>>(qchem::WaveFunction::Factory(itsHam.get(), itsBasis, itsEC, itsAccel.get(), itsSetup->densityMaker, ortho, 0.0, 0)),
                                  RestoredDensity().release(), itsSetup->structure.get(),
                                  itsRestoredExact ? qchem::SCFIterator::SeedRole::ExactResume : qchem::SCFIterator::SeedRole::WorkingDensity);
+            itsGraphStart=std::move(itsRestored);   // kept until the graph iterates (EnterStage's rebuild from the same start)
+            itsGraphStartExact=itsRestoredExact;
             itsRestored.clear();
             itsRestoredExact=false;
         }
@@ -233,8 +236,25 @@ void AtomCalculation::BuildGraph()
 
 void AtomCalculation::EnterStage(const SCFStage& stage, size_t index)
 {
-    AdmitStageOnSetup(stage, itsSetup->opts, itsSetup->accelerator, "atom");
-    if (index==0 && (itsPrepared || !itsScf)) return;   // the Prepare'd graph, from the setup's seed
+    AdmitStageRecipe(stage, itsSetup->opts, "atom");
+    // THE STAGE'S ACCELERATOR (OOD "Per-stage accelerator on a molecule or an atom", 2026-12-04): Auto is the setup's; a stated one passes
+    // the setup's own admission (Null, pin 32), so no stage runs a type nobody vetted.
+    const SCFAccelerators::Type t = stage.accelerator==SCFAccelerators::Type::Auto ? itsSetup->accelerator
+                                  : itsSetup->AdmitAccelerator(stage.accelerator, "qchem::AtomCalculation, schedule stage "+std::to_string(index));
+    const SCFAccelerators::Type built=itsAccelType;
+    itsAccelType=t;
+    if (index==0 && !itsScf) return;   // nothing built yet: RunStage builds on t
+    if (index==0 && itsPrepared)
+    {
+        if (t==built) return;   // the Prepare'd graph, from its start
+        // Prepare built on another accelerator: rebuild on t from the SAME start (the seed, or the restored state, still unconsumed).
+        itsRestored=std::move(itsGraphStart);
+        itsRestoredExact=itsGraphStartExact;
+        itsGraphStart.clear();
+        itsStartOnGDM=itsRestoredExact && stage.params.SmearingkT==0.0 && t==SCFAccelerators::Type::Ladder;
+        itsPrepared=false;
+        return;
+    }
     itsCarried=itsScf->GetWaveFunction()->GetChargeDensity();   // the density reached drives the next stage's first Fock (as the pilot's)
 }
 
@@ -252,6 +272,7 @@ bool AtomCalculation::RunStage(const SCFParams& params)
 
     itsLastkT=params.SmearingkT;
     bool ok = itsScf->Iterate(ExactResumeMixing(params, itsScf->ResolveMixing(params, AutoMixingRecipe())));   // the exact-resume Pulay policy
+    itsGraphStart.clear();   // the graph has iterated: no stage rebuilds from its start
     policy::ReportGDMEnergyFloor(itsScf->EnergyFloor());   // the line search's energy-floor switch, if this stage reached it
     itsIterations=itsScf->GetIterationCount();
     size_t pilotIterations=0;   // the pilot builds a fresh iterator per re-convergence, so its iterations are counted here (OpenWork row, 2026-11-14)

@@ -193,18 +193,10 @@ void Calculation::RefuseSetupEdit(const SetupEdit& edit, size_t index) const
                    "setup as its own calculation, from a saved state (PrepareRestart judges what carries)");
 }
 
-void Calculation::AdmitStageOnSetup(const SCFStage& stage, const RunOptions& opts, SCFAccelerators::Type resolved, const std::string& kind)
+void Calculation::AdmitStageRecipe(const SCFStage& stage, const RunOptions& opts, const std::string& kind)
 {
-    using T=SCFAccelerators::Type;
-    const bool sameAccel = stage.accelerator==T::Auto ? opts.accelerator==T::Auto || opts.accelerator==resolved
-                                                      : stage.accelerator==opts.accelerator || stage.accelerator==resolved;
-    if (!sameAccel)
-        policy::Refuse("StageAccelerator", std::string("a ")+kind+" schedule stage on accelerator "+NameOf(stage.accelerator)
-                       +" (the setup runs "+NameOf(resolved)+")",
-                       "a "+kind+" runs every stage on the accelerator its setup admitted (doc/OpenWork.md \"per-stage accelerator on a "
-                       "molecule or an atom\"): state it in the setup, or name the setup's in each stage");
     if (stage.recipe!=SCFRecipe::Auto && stage.recipe!=opts.recipe)
-        policy::Refuse("StageAccelerator", std::string("a ")+kind+" schedule stage on another recipe than its setup's",
+        policy::Refuse("StageRecipe", std::string("a ")+kind+" schedule stage on another recipe than its setup's",
                        "a "+kind+" runs every stage under the recipe its setup states: state it in the setup");
 }
 

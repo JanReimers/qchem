@@ -72,6 +72,9 @@ enum class Capability
                                         //!< and the converged one is an exact resume of its own run
     ScheduleRunsOnEveryKind,            //!< Converge(schedule) runs a kT ramp on every kind and lands where its final stage alone lands; a stage
                                         //!< naming another setup is REFUSED by name (R7: the schedule is structure-neutral, V-FACADE-PARITY P4)
+    StagesStateTheirAccelerator,        //!< each schedule stage builds on the accelerator IT states (DIIS, then GDM), a first stage's own
+                                        //!< type replaces the one Prepare built on, both land where one stage does, and a type the setup's
+                                        //!< own admission refuses is refused per stage, as a value (OOD "Per-stage accelerator", 2026-12-04)
     RunControlStopsAndSaves             //!< a RUN CONTROL (qchem.RunControl) reaches every kind's SCF at each iteration's end: threads change,
                                         //!< a checkpoint saves and the run goes on, save-and-stop saves and ends it as StoppedByUser (no cap
                                         //!< report), the stop is reported through the test main's hook, and it is sticky for that calculation
@@ -104,6 +107,7 @@ const char* ExpectedFailure(Kind k, Capability c)
         case Capability::ConvergeAnswersAnOutcome:  return nullptr;   // one proof type for every kind (V-FACADE-PARITY P2)
         case Capability::EveryConvergeCheckpoints:  return nullptr;   // one template method for every kind (V-FACADE-PARITY P3)
         case Capability::ScheduleRunsOnEveryKind:   return nullptr;   // the schedule is the base's (V-FACADE-PARITY P4)
+        case Capability::StagesStateTheirAccelerator: return nullptr;   // the molecule and the atom joined the solid (2026-12-04)
         case Capability::RunControlStopsAndSaves:   return nullptr;   // the poll is the base's (tCalculation::RunControlHook), every kind installs it
     }
     return nullptr;
@@ -258,6 +262,7 @@ public:
     virtual std::string ConvergeAnswersAnOutcome()  = 0;
     virtual std::string EveryConvergeCheckpoints()  = 0;
     virtual std::string ScheduleRunsOnEveryKind()   = 0;
+    virtual std::string StagesStateTheirAccelerator() = 0;
     virtual std::string RunControlStopsAndSaves()   = 0;
 
     std::string Check(Capability c)
@@ -275,6 +280,7 @@ public:
             case Capability::ConvergeAnswersAnOutcome:  return ConvergeAnswersAnOutcome();
             case Capability::EveryConvergeCheckpoints:  return EveryConvergeCheckpoints();
             case Capability::ScheduleRunsOnEveryKind:   return ScheduleRunsOnEveryKind();
+            case Capability::StagesStateTheirAccelerator: return StagesStateTheirAccelerator();
             case Capability::RunControlStopsAndSaves:   return RunControlStopsAndSaves();
         }
         return "unknown capability";
@@ -452,6 +458,90 @@ std::string Resumed(bool converged, double E, double Esaved, size_t iters, size_
     if (iters>3) why << "the resume took " << iters << " iterations (the reference " << itersSaved << ")";
     return why.str();
 }
+
+//! Every accelerator type built in a filed run, in tree order (an `accelerators` row anywhere: a stage's row, the pilot's rebuild).
+void BuiltAccelerators(const rjson& j, std::vector<std::string>& out)
+{
+    if (j.is_object())
+        for (auto it=j.begin(); it!=j.end(); ++it)
+        {
+            if (it.key()=="accelerators" && it->is_array()) { for (const rjson& a : *it) out.push_back(a.value("type", "?")); continue; }
+            BuiltAccelerators(*it, out);
+        }
+    else if (j.is_array()) for (const rjson& e : j) BuiltAccelerators(e, out);
+}
+std::string Joined(const std::vector<std::string>& v) {std::string s; for (const auto& t : v) s+=(s.empty() ? "" : ",")+t; return s;}
+
+//! The per-stage accelerator's claim, for every kind.  \a prepare builds a calculation on the setup's DIIS, INSIDE the caller's open run
+//! (so the run files every accelerator built).  A DIIS stage then a GDM stage build exactly those, in that order (stage 0 reuses the
+//! prepared DIIS graph); a one-stage schedule on the Ladder replaces the prepared DIIS graph by a Ladder one from the same seed; both
+//! land within 1e-6 Ha of each other; and a stage on \a unvetted (when the kind refuses one: Null for a molecule or an atom) is refused by
+//! name, as a value.  \a restart (the kind's PrepareRestart on the same DIIS setup) resumes the DIIS -> GDM state with a first stage on the
+//! Ladder: the rebuild keeps the RESTORED start, so it is still an exact resume (to 1e-8, within 3 iterations).  (The first stage is the Ladder, not GDM: GDM from a molecule's SAD seed has a broken first iterate on this H2O,
+//! with or without a schedule -- doc/OpenWork.md row "GDM from a molecule's SAD seed".)
+template <class C> std::string StagedAccelerators(const std::function<std::unique_ptr<C>()>& prepare,
+                                                  const std::function<std::unique_ptr<C>(const std::string&)>& restart, const SCFParams& base,
+                                                  const std::string& id, std::optional<SCFAccelerators::Type> unvetted, const std::string& refusedBy,
+                                                  const char* restartKnownRed=nullptr)
+{
+    using T=SCFAccelerators::Type;
+    std::ostringstream why;
+    double Estaged=0.0, Efirst=0.0;
+    size_t staged2=0;   // the GDM stage's iterations, the resume's reference
+    const std::string path=TempPath("facade_matrix_staged_"+std::to_string(std::hash<std::string>{}(id))+".h5");
+    const auto built=[&](const std::string& run){ std::vector<std::string> t; if (const rjson* f=FiledRun(run+"@")) BuiltAccelerators(*f, t); return t; };
+    {
+        report::Run run(id+" staged");
+        auto calc=prepare();
+        auto r=calc->Converge({SCFStage{.params=base, .accelerator=T::DIIS}, SCFStage{.params=base, .accelerator=T::GDM}});
+        if (!r) return "the DIIS -> GDM schedule did not converge: "+r.Error().details;
+        Estaged=r->Energy();
+        staged2=calc->IterationCount();
+        calc->SaveState(path);
+    }
+    if (const auto t=built(id+" staged"); t.size()<2 || t.front()!="DIIS" || t.back()!="GDM" || std::count(t.begin(), t.end(), "DIIS")!=1)
+        why << "the DIIS -> GDM schedule built [" << Joined(t) << "], not one DIIS then GDM; ";
+    {
+        report::Run run(id+" first");
+        auto calc=prepare();
+        auto r=calc->Converge({SCFStage{.params=base, .accelerator=T::Ladder}});
+        if (!r) return why.str()+"a first stage on the Ladder (Prepare built on DIIS) did not converge: "+r.Error().details;
+        Efirst=r->Energy();
+    }
+    if (const auto t=built(id+" first"); t.size()<2 || t.front()!="DIIS" || std::count(t.begin(), t.end(), "DIIS")!=1 || t[1]!="Ladder"
+                                         || std::count(t.begin(), t.end(), "Ladder")!=int(t.size())-1)
+        why << "a first stage on the Ladder built [" << Joined(t) << "], not Prepare's DIIS then the Ladder only; ";
+    std::cout << "[staged accelerator cell] DIIS->GDM E=" << std::setprecision(12) << Estaged << " first-stage Ladder E=" << Efirst
+              << " |dE|=" << std::fabs(Estaged-Efirst) << std::endl;
+    if (std::fabs(Estaged-Efirst)>1e-6) why << "DIIS -> GDM lands at " << Estaged << ", a first-stage Ladder at " << Efirst << "; ";
+    {
+        auto calc=restart(path);
+        std::filesystem::remove(path);
+        if (!calc) return why.str()+"the restart of the DIIS -> GDM state was refused";
+        auto r=calc->Converge({SCFStage{.params=base, .accelerator=T::Ladder}});
+        if (!r) why << "a restored first stage on the Ladder did not converge: " << r.Error().details << "; ";
+        else if (const std::string w=Resumed(true, r->Energy(), Estaged, calc->IterationCount(), staged2, calc->RestartedFrom()); restartKnownRed)
+        {
+            // THE KNOWN FAILURE, asserted specifically (CLAUDE.md, the DISABLED_ rule): the restored D is dropped and the stage re-seeds, so
+            // it lands on the same energy (to 1e-6) in more than 3 iterations.  Fixed, or broken another way, and this goes red.
+            const bool reseeded = std::fabs(r->Energy()-Estaged)<=1e-6 && calc->IterationCount()>3;
+            if (w.empty()) why << "FIXED: a restored first stage on the Ladder is now an exact resume -- drop restartKnownRed (" << restartKnownRed << "); ";
+            else if (!reseeded) why << "a restored first stage on the Ladder failed another way than the known re-seed: " << w << "; ";
+            else std::cout << "[known red] " << id << " (" << restartKnownRed << "): " << w << std::endl;
+        }
+        else if (!w.empty()) why << "a restored first stage on the Ladder is not an exact resume: " << w << "; ";
+    }
+    if (unvetted)
+    {
+        auto calc=prepare();
+        auto r=calc->Converge({SCFStage{.params=base, .accelerator=*unvetted}});
+        if (r) why << "a stage on " << NameOf(*unvetted) << " RAN; ";
+        else if (r.Error().why!=SCFFailure::Why::StageRefused || r.Error().details.find(refusedBy)==std::string::npos)
+            why << "a stage on " << NameOf(*unvetted) << " was refused for another reason: " << r.Error().details << "; ";
+    }
+    return why.str();
+}
+
 
 //! The levels' claim, for every kind: a non-empty list, ascending in e, holding the run's \a N electrons (Σ weight·f, to 1e-8), every
 //! level at a k the run has (\a gamma: all of them at Γ), and no level holding negative charge.
@@ -651,6 +741,13 @@ public:
         auto direct=AtomCalculation::Prepare(AtomSetup::Resolve(Z, 0, Options())).TakeValue();
         return Scheduled(*ramped, *direct, Options().scf);
     }
+    std::string StagesStateTheirAccelerator() override
+    {
+        return StagedAccelerators<AtomCalculation>([]{ return AtomCalculation::Prepare(AtomSetup::Resolve(Z, 0, Options())).TakeValue(); },
+            [](const std::string& path){ auto r=AtomCalculation::PrepareRestart(path, AtomSetup::Resolve(Z, 0, Options()), Options().scf);
+                                         return r ? r.TakeValue() : nullptr; },
+                                                   Options().scf, ID(), SCFAccelerators::Type::Null, "AcceleratorType");
+    }
     std::string SetupRefusesAnUnrealisableRequest() override
     {
         std::string why;
@@ -812,6 +909,12 @@ public:
         auto direct=MoleculeCalculation::Prepare(Setup()).TakeValue();
         return Scheduled(*ramped, *direct, SCFParams{});
     }
+    std::string StagesStateTheirAccelerator() override
+    {
+        return StagedAccelerators<MoleculeCalculation>([]{ return MoleculeCalculation::Prepare(Setup()).TakeValue(); },
+            [](const std::string& path){ auto r=MoleculeCalculation::PrepareRestart(path, Setup()); return r ? r.TakeValue() : nullptr; },
+                                                       SCFParams{}, ID(), SCFAccelerators::Type::Null, "AcceleratorType");
+    }
     std::string SetupRefusesAnUnrealisableRequest() override
     {
         const Molecule h2o=StructureData::GetMolecule("H2O");
@@ -958,6 +1061,16 @@ public:
         auto direct=SolidCalculation::Prepare(Setup()).TakeValue();
         return Scheduled(*ramped, *direct, Params());
     }
+    std::string StagesStateTheirAccelerator() override
+    {
+        // The solid's setup runs Auto (Null on a cold stage); every stage's type is its own already, and Null is a solid's to run.
+        const auto setup=Setup(SCFAccelerators::Type::DIIS);
+        return StagedAccelerators<SolidCalculation>([&]{ return SolidCalculation::Prepare(setup).TakeValue(); },
+            [&](const std::string& path){ auto r=SolidCalculation::PrepareRestart(path, setup, Params()); return r ? r.TakeValue() : nullptr; },
+            Params(), ID(*setup), std::nullopt, "",
+            // SolidCalculation::EnterStage starts a stage-0 rebuild from the SEED when nothing has iterated, so a restored state is dropped
+            "doc/OpenWork.md \"A solid's restored first stage on another accelerator re-seeds\"");
+    }
     std::string SetupRefusesAnUnrealisableRequest() override
     {
         const auto mat=Materials::Get("Si_diamond");
@@ -998,6 +1111,7 @@ const char* Name(Capability c)
         case Capability::ConvergeAnswersAnOutcome:  return "ConvergeAnswersAnOutcome";
         case Capability::EveryConvergeCheckpoints:  return "EveryConvergeCheckpoints";
         case Capability::ScheduleRunsOnEveryKind:   return "ScheduleRunsOnEveryKind";
+        case Capability::StagesStateTheirAccelerator: return "StagesStateTheirAccelerator";
         case Capability::RunControlStopsAndSaves:   return "RunControlStopsAndSaves";
     }
     return "?";
@@ -1017,7 +1131,8 @@ std::vector<CellId> AllCells()
                              Capability::SaveRestartRoundTrips, Capability::DeckRoundTrips, Capability::LevelsAnswerTheState,
                              Capability::ViewMatchesTheLiveState, Capability::SetupRefusesAnUnrealisableRequest,
                              Capability::ConvergeAnswersAnOutcome, Capability::EveryConvergeCheckpoints,
-                             Capability::ScheduleRunsOnEveryKind, Capability::RunControlStopsAndSaves})
+                             Capability::ScheduleRunsOnEveryKind, Capability::StagesStateTheirAccelerator,
+                             Capability::RunControlStopsAndSaves})
             cells.push_back({k,c});
     return cells;
 }

@@ -102,6 +102,11 @@ struct MoleculeSetup : Setup
     //! against this setup's model: its fit (CP2K label + libxc ids), match yes/no, and the model to state to match it.  What the run will warn about,
     //! answered without running, so a GUI reads it here and never recomputes it.  Empty for an all-electron or non-DFT setup.  THROWS on a fit with no libxc mapping.
     std::vector<Hamiltonian::PPFunctionalCheck> PPFunctionalChecks() const;
+    //! \brief THE ACCELERATOR ADMISSION, one door for the setup and every schedule stage (OOD "Per-stage accelerator on a molecule or an
+    //! atom", 2026-12-04): \a asked (\c Auto = DIIS) as this kind runs it, with the refusals the setup's own type met -- Null (policy
+    //! \c AcceleratorType: no density mixer to pair it with), a gradient consumer (GDM, the Ladder) on a route whose H is not dE/dD (pin 32).
+    //! THROWS \c policy::Refused; \a who names the caller in the refusal.
+    SCFAccelerators::Type AdmitAccelerator(SCFAccelerators::Type asked, const std::string& who) const;
 
 private:
     //! The typed point builder \c Resolve stores: copies the reference as its concrete type, moves its sites (\a R non-null), adds the
