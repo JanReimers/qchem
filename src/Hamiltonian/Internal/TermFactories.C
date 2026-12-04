@@ -38,15 +38,21 @@ export namespace qchem::Hamiltonian
 //! reads hamiltonian.<term>.fitbasis (user rulings 2026-11-04: only the Hamiltonian knows whether a run needs a fit, so it builds them;
 //! the report's nesting is the run sequence).  What the fit reports of its own mesh or grid while it builds lands in the term too, so
 //! two fits of one run can never file over each other.  \a term is the report's name for the term the fit will serve.
+//! THE ROW OPENS BEFORE THE FIT IS BUILT (D-REPORT-TREE-REVIEW B3): what the fit reports of ITSELF while it builds -- its basis file's
+//! `elements` rows, its mesh -- lands inside its own `fitbasis` row, never beside it, where it read as the orbital basis's (a molecule's
+//! seedHamiltonian ▸ Hartree held the A1_coul elements next to its fitbasis row).
 template <class Fit, class Make> std::shared_ptr<const Fit> BuildTermFit(const std::string& term, const std::string& role, Make make)
 {
     qchem::report::Scope here(term);
-    std::shared_ptr<const Fit> fit(make());
+    std::shared_ptr<const Fit> fit;
+    {
+        qchem::report::Row row("fitbasis");
+        qchem::report::Set("role", role);
+        fit=std::shared_ptr<const Fit>(make());
+        qchem::report::Set("name",       fit->Name());
+        qchem::report::Set("nFunctions", (long)fit->GetNumFunctions());
+    }
     qchem::report::Set("fit", fit->Name());   // the resolved fit, on the console (a Scope renders its scalars, not the row)
-    qchem::report::Row row("fitbasis");
-    qchem::report::Set("role",       role);
-    qchem::report::Set("name",       fit->Name());
-    qchem::report::Set("nFunctions", (long)fit->GetNumFunctions());
     return fit;
 }
 

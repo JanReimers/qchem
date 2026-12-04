@@ -333,7 +333,11 @@ TEST(CalculationFacade, PrepareFilesTheWholeSetupInItsCallersBuildRunBeforeAnySC
     };
     find(*build, "");
     ASSERT_FALSE(seedAt.empty()) << "the SAD seed's grid is not filed: " << build->dump(1);
-    for (const auto& at : seedAt) EXPECT_EQ(at.find("hamiltonian"), std::string::npos) << at;
+    for (const auto& at : seedAt)
+    {
+        EXPECT_EQ(at.find("hamiltonian"), std::string::npos) << at;
+        EXPECT_EQ(at.find("basis"), std::string::npos) << at << ": the seed is the run's, not the basis's (D-REPORT-TREE-REVIEW B2)";
+    }
     // No SCF ran: no scf header (Converge files it) -- an "scf" key may hold a setup fact the seed build files (xcRhoRoutes)
     EXPECT_FALSE(build->contains("scf") && (*build)["scf"].contains("standard")) << "the build run holds an SCF: " << (*build)["scf"].dump(1);
 
@@ -774,6 +778,46 @@ TEST(AtomPilot, TheIterationCountIsTheRunsTotalAndThePilotsShareIsFiled)
 // mesh (opts.xcMesh) and adopted nothing, so its own state read as an exact resume and then re-piloted from 50 radial points.  The same Mn
 // q7 pseudo-atom as above (its pilot raises xcRadial 50 -> 75): saved, restarted on the same setup, it must resume on the raised grids
 // with no pilot, at the saved energy, in at most 3 iterations, and the state must name the grids it was converged on.
+// ONE NAME FOR ONE ROLE (D-REPORT-TREE-REVIEW B4): every facade's grid pilot files `gridPilot` (was atomPilot / xcMeshPilot / rasterPilot)
+// with `sizes` naming its grid, `rounds` the ARRAY of its round rows (the molecule's count overwrote it; the count is `auditRounds`).
+// The solid's is gated with its re-convergence nesting (GPW_Na2Box.Γ_Null_Linear_PilotNestsItsReconvergence).
+TEST(AtomPilot, EveryFacadesGridPilotFilesUnderOneName)
+{
+    auto pilotOf=[](const std::string& prefix) -> const qchem::report::json*
+    {
+        const auto& G=qchem::report::GlobalReport();
+        const qchem::report::json* p=nullptr;
+        for (auto it=G.begin(); it!=G.end(); ++it) if (it.key().rfind(prefix,0)==0 && it.value().contains("gridPilot")) p=&it.value()["gridPilot"];
+        return p;
+    };
+    {
+        qchem::report::Run run("pilot name H2O");
+        auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(GetMolecule("H2O"), {.model=Model::LDA, .molecule={.basis="dzvp"}})).TakeValue();
+        ASSERT_TRUE(calc->Converge());
+    }
+    const auto* mol=pilotOf("pilot name H2O");
+    ASSERT_NE(mol, nullptr) << "the molecule's mesh pilot files gridPilot";
+    EXPECT_EQ((*mol)["sizes"], "xcMesh");
+    EXPECT_TRUE((*mol)["rounds"].is_array()) << "rounds is the array of round rows, never overwritten by a count";
+    EXPECT_TRUE((*mol)["auditRounds"].is_number()) << "the count has its own key";
+    {
+        qchem::report::Run run("pilot name Mn");
+        RunOptions o{.atom={.type=AtomType::Gaussian, .pseudopotential=true}};
+        o.atom.valence=7;
+        o.vxcFit=Hamiltonian::VxcFit::Auxiliary;
+        std::vector<double> pool;
+        for (int i=0;i<16;i++) pool.push_back(0.05*std::pow(200.0/0.05, i/15.0));
+        for (int l=0;l<=2;l++) o.atom.exponentsByL.push_back({l, pool});
+        o.scf.MinVirial=std::nullopt; o.scf.NMaxIter=120;
+        auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(25, 25-7, o)).TakeValue();
+        ASSERT_TRUE(calc->Converge());
+    }
+    const auto* atom=pilotOf("pilot name Mn");
+    ASSERT_NE(atom, nullptr) << "the atom's pilot files gridPilot";
+    EXPECT_EQ((*atom)["sizes"], "atomRadial");
+    EXPECT_TRUE((*atom)["rounds"].is_array());
+}
+
 TEST(AtomPilot, AnExactResumeAdoptsTheGridsThePilotSized)
 {
     RunOptions o{.atom={.type=AtomType::Gaussian, .pseudopotential=true}};
@@ -812,7 +856,7 @@ TEST(AtomPilot, AnExactResumeAdoptsTheGridsThePilotSized)
     std::function<void(const qchem::report::json&)> find=[&](const qchem::report::json& x)
     {
         if (!x.is_object()) return;
-        for (auto it=x.begin(); it!=x.end(); ++it) { if (it.key()=="atomPilot") piloted=true; find(it.value()); }
+        for (auto it=x.begin(); it!=x.end(); ++it) { if (it.key()=="gridPilot") piloted=true; find(it.value()); }
     };
     find(*filed);
     EXPECT_FALSE(piloted) << "the resume re-ran the atom pilot: " << filed->dump(1).substr(0, 2000);
@@ -917,6 +961,61 @@ TEST(CalculationFacade, EachFoldFilesUnderTheBuilderThatMadeIt)
     for (const auto& [w,r] : xc) { where.insert(w); raws.insert(r); }
     EXPECT_EQ(where.size(), xc.size()) << "each row in its own builder's scope, none overwriting another";
     EXPECT_GE(raws.size(), 2u) << "the two meshes keep their own point counts";
+}
+
+// A FIT BASIS FILES ITS OWN ELEMENTS INSIDE ITS ROW (D-REPORT-TREE-REVIEW B3): a term's fit (H2O's Hartree fit on A1_coul) reads its file
+// while it builds, and the element rows it announces land in its `fitbasis` row -- never beside it, where they read as the orbital basis's.
+TEST(CalculationFacade, AFitBasisFilesItsElementsInsideItsOwnRow)
+{
+    {
+        qchem::report::Run run("fit elements H2O");
+        auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(GetMolecule("H2O"), {.model=Model::LDA, .molecule={.basis="dzvp"}})).TakeValue();
+        ASSERT_TRUE(calc->Converge());
+    }
+    size_t rows=0, withElements=0;
+    std::function<void(const qchem::report::json&, const std::string&)> walk=[&](const qchem::report::json& x, const std::string& at)
+    {
+        if (x.is_object())
+        {
+            if (x.contains("fitbasis") && x["fitbasis"].is_array())
+            {
+                EXPECT_FALSE(x.contains("elements")) << at << ": a fit's element rows sit beside its fitbasis row";
+                for (const auto& r : x["fitbasis"]) { ++rows; if (r.contains("elements")) ++withElements; }
+            }
+            for (auto it=x.begin(); it!=x.end(); ++it) walk(it.value(), at+"/"+it.key());
+        }
+        else if (x.is_array()) for (size_t i=0;i<x.size();++i) walk(x[i], at+"["+std::to_string(i)+"]");
+    };
+    for (auto it=qchem::report::GlobalReport().begin(); it!=qchem::report::GlobalReport().end(); ++it)
+        if (it.key().rfind("fit elements H2O",0)==0) walk(it.value(), it.key());
+    ASSERT_GT(rows, 0u) << "the run builds term fits";
+    EXPECT_GT(withElements, 0u) << "a Gaussian fit (A1_coul) files its own element rows inside its row";
+}
+
+// A MESH'S FOLD ROW NAMES ITS OWN MESH (lane G 2026-12-03): the radial atom's Hartree route builds its own mesh, and its δ fit announced it
+// as "XC mesh" beside the real XC mesh's row.  The quadrature's builder names it (FoldedMesh::WithRole), so it files as "Hartree mesh".
+TEST(CalculationFacade, TheHartreeRoutesMeshFilesUnderItsOwnName)
+{
+    {
+        qchem::report::Run run("hartree mesh Ne");
+        auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(10, 0, {.model=Model::LDA, .atom={.type=AtomType::Slater, .basisPool=BasisSetAccuracy::Low}})).TakeValue();
+        ASSERT_TRUE(calc->Converge());
+    }
+    size_t hartree=0;
+    std::function<void(const qchem::report::json&, const std::string&)> walk=[&](const qchem::report::json& x, const std::string& at)
+    {
+        if (x.is_object())
+            for (auto it=x.begin(); it!=x.end(); ++it)
+            {
+                if (it.key()=="folds" && it.value().is_array() && at.find("/Hartree")!=std::string::npos)   // under the term (its fitbasis row: B3)
+                    for (const auto& r : it.value()) { ++hartree; EXPECT_EQ(r.value("site",std::string()), "Hartree mesh") << at; }
+                walk(it.value(), at+"/"+it.key());
+            }
+        else if (x.is_array()) for (size_t i=0;i<x.size();++i) walk(x[i], at+"["+std::to_string(i)+"]");
+    };
+    for (auto it=qchem::report::GlobalReport().begin(); it!=qchem::report::GlobalReport().end(); ++it)
+        if (it.key().rfind("hartree mesh Ne",0)==0) walk(it.value(), it.key());
+    EXPECT_GT(hartree, 0u) << "the Hartree term's mesh files its fold row";
 }
 
 TEST(CalculationFacade, EveryRowCarriesItsBasisUsageAndTheResultFilesTheLast)

@@ -68,6 +68,12 @@ public:
 
     //! The mesh.  Null on a default-constructed (free-run) bundle -- ask before dereferencing.
     const std::shared_ptr<const Mesh>& GetMesh() const {return itsMesh;}
+    //! \brief WHAT THIS QUADRATURE IS FOR, as a report names it ("XC mesh" unless its builder says otherwise; lane G 2026-12-03: the radial
+    //! atom's Hartree route filed its own 200-point mesh's fold as "XC mesh" beside the real XC mesh's).  The BUILDER names it -- it is the
+    //! one that knows which mesh it built -- and a fit over it announces its fold under this name.  A copy carries it.
+    const std::string& Role() const {return itsRole;}
+    //! A copy of this quadrature under the role \a role (the builder's naming; value semantics, nothing shared changes).
+    FoldedMesh WithRole(std::string role) const {FoldedMesh m(*this); m.itsRole=std::move(role); return m;}
     bool   HasFold  () const {return !itsFold.owner.empty();}   //!< is a partition present at all?
     bool   IsMagnetic() const {return !itsSigmas.empty();}      //!< are Shubnikov spin tags present?
     size_t size     () const {return itsMesh ? itsMesh->size() : 0;}     //!< mesh points
@@ -169,6 +175,7 @@ public:
 
 private:
     std::shared_ptr<const Mesh> itsMesh;
+    std::string                 itsRole="XC mesh";   //!< what it is for, as a report names it (\c Role)
     Fold                        itsFold;      //!< its orbit partition ({} = no star-averaging)
     //! Shubnikov S3: the per-op spin actions PARALLEL to the op list the fold was built under (the edge
     //! opIndex indexes it), and the odd-field zero flags (points some \f$\sigma\f$=Flip op maps onto

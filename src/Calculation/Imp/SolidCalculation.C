@@ -1659,7 +1659,12 @@ Outcome<SolidCalculation::Converged, SCFFailure> SolidCalculation::IterateStage(
     const SCFParams resolved=itsImp->scf->ResolveMixing(params, AutoMixingRecipe());
     EmitSCFBanner(Tag(), resolved, itsImp->setup->policy.XCFromDM(), itsImp->stageAccel, params.Mixer==SCFParams::Mixing::Auto,
                   itsImp->stageAccelAsked==SCFAccelerators::Type::Auto);
-    { qchem::report::Section scf("scf"); ReportSCFRecipe(resolved, AccelName(itsImp->stageAccel)); }
+    {   // ONE HEADER, EVERY FACADE (D-REPORT-TREE-REVIEW B5): model, pol, nElectrons, as the atom and the molecule file them.
+        qchem::report::Section scf("scf");
+        ReportSCFRecipe(resolved, AccelName(itsImp->stageAccel),
+                        qchem::report::json{{"model", qchem::Hamiltonian::Name(*itsImp->setup->opts.model)},
+                                            {"pol", itsImp->setup->Polarized() ? "P" : "U"}, {"nElectrons", itsImp->setup->Ne}});
+    }
     ReportRecipe(Tag(), itsImp->stageRecipe, itsImp->stageKind, itsImp->stageAccelAsked, itsImp->stageAccel,
                  resolved, itsImp->stageDeviations, itsImp->stageAskedBy);   // the policy that chose them, and why (its `policy` row)   // the run report's "what recipe am I running" header, as every facade files it
     itsImp->lastOccupation = OccupationOf(params);
@@ -2475,11 +2480,14 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
                     : "per raster term's energy (eps x "+std::to_string(nAtoms)+" atoms): an energy run")<<std::endl;
     rpt::json rounds=rpt::json::array();
     // THE PILOT'S SCOPE (D-REPORT-TREE-REVIEW A1, lane G's review via the controller, 2026-12-03): everything the pilot does from here -- its
-    // audits, its policy rows, and each round's REBUILD and RE-CONVERGENCE -- files under `rasterPilot`, so the nesting shows that the pilot
+    // audits, its policy rows, and each round's REBUILD and RE-CONVERGENCE -- files under `gridPilot` (B4; it was `rasterPilot`), so the nesting shows that the pilot
     // caused them.  Before, the rebuild wrote basis/grids/hamiltonian/scf/result at the run ROOT beside the first build, and the re-converged
     // `result` overwrote the first SCF's (one key, two writers).  Now the run's own SCF files `scf.result` and each re-convergence
-    // `rasterPilot.reconvergences[i].scf.result` (no run-root result at all: user ruling 2026-12-03); the run's ANSWER is asked of the run.
-    rpt::Scope pilotScope("rasterPilot");
+    // `gridPilot.reconvergences[i].scf.result` (no run-root result at all: user ruling 2026-12-03); the run's ANSWER is asked of the run.
+    // ONE NAME FOR ONE ROLE (D-REPORT-TREE-REVIEW B4, lane B 2026-12-03): the grid pilot is `gridPilot` in every facade (it was atomPilot /
+    // xcMeshPilot / rasterPilot), with `sizes` saying which grid it sizes, so a reader finds it under one key.
+    rpt::Scope pilotScope("gridPilot");
+    rpt::Set("sizes", "rasters");
     UniformXCDemand xcDemand;   // the uniform XC term's L0 demand (qchem.RasterPilotXC says why)
     bool xcOver=false;                                  // the XC term was over its target in the last round audited
     bool xcStalled=false;                               // ... and raising L0 is refuted (UniformXCDemand::Stalled; it blocks SETTLED, honestly)
