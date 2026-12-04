@@ -1284,9 +1284,9 @@ Materials::Material Resolve(RunSpec& spec)
     }
     // THE MAGNETIC ORDERING IS STATED (OpenWork §3, 2026-10-26): the facade's own check, run here so a deck is refused BEFORE a revision is claimed.
     try { RequireStatedMagneticOrdering(spec.opts, *m.cell); }
-    catch (const std::invalid_argument& e) { throw std::runtime_error("deck: spins -- "+std::string(e.what()).substr(std::string("RunOptions: ").size())); }
+    catch (const std::invalid_argument& e) { throw std::runtime_error("deck: "+std::string(e.what())); }   // the refusal names its own deck key (OOD [G5] (d))
     try { RequireConsistentSiteCharges(spec.opts, *m.cell); }
-    catch (const std::invalid_argument& e) { throw std::runtime_error("deck: solid.siteCharges -- "+std::string(e.what()).substr(std::string("RunOptions: ").size())); }
+    catch (const std::invalid_argument& e) { throw std::runtime_error("deck: "+std::string(e.what())); }   // the refusal names its own deck key (OOD [G5] (d))
     // AUTO PICKS THE KIND, NOT THE RECIPE (OpenWork §3, 2026-10-26): the mesh policy's own refusal, run here so --check catches it too.
     try { (void)qcMesh::ResolveXCMesh(spec.opts.xcMesh.value_or(qcMesh::XCMeshDefault())); }
     catch (const std::invalid_argument& e) { const std::string w=e.what(); throw std::runtime_error("deck: xc.mesh"+(w.rfind("xcMesh",0)==0 ? w.substr(6) : ": "+w)); }

@@ -1367,8 +1367,8 @@ void SolidCalculation::MakeAccelerator(SCFAccelerators::Type asked, SCFRecipe re
     if (chosen.forceGDMRung) ao.ladderStartOnGDM=true;
     // A direct minimiser rotates the occupied block into the WHOLE virtual space, which a partial eigensolve never built.
     if (itsImp->setup->opts.solid.numBands>0 && (t==T::GDM || t==T::Ladder))
-        throw std::invalid_argument("RunOptions: numBands (a partial eigensolve) beside the GDM / Ladder accelerator -- "
-                                    "they need every virtual; use Null or DIIS, or numBands 0");
+        throw std::invalid_argument("solid.numBands > 0 (a partial eigensolve) beside the GDM / Ladder accelerator: a direct minimiser needs "
+                                    "every virtual -- To fix this, please state accelerator Null or DIIS, or solid.numBands 0");
     itsImp->stageRecipe     = recipe;
     itsImp->stageKT         = params.SmearingkT;
     itsImp->stageIterated   = false;
