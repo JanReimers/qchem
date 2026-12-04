@@ -36,7 +36,7 @@ target_compile_definitions(UTGaussian_BS PRIVATE ORACLE_DATA_PATH="${PROJECT_SOU
 set_property(TARGET UTGaussian_BS PROPERTY CXX_STANDARD 23)
 
 target_include_directories(UTGaussian_BS PRIVATE
-    ${PROJECT_SOURCE_DIR}/src   # forward.H (PointJetsTests)
+    ${PROJECT_SOURCE_DIR}/src   # forward.H (CentreJetsTests)
     ${QCHEM_JSON_INCLUDE}
     ${QCHEM_BSPLINE_INCLUDE}
     ${QCHEM_GTEST_INCLUDE}

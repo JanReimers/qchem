@@ -10,7 +10,7 @@ export namespace qchem::BasisSet
 //! \c PairProjection::foldDomain).  Several blocks of a periodic density are one Gaussian lattice basis at several k: the functions'
 //! values, gradients and pair products in real space are k-INDEPENDENT, and only each block's coefficient \f$D_{ij}e^{-ik\cdot R}\f$
 //! differs.  A derivative that walks real space can therefore walk ONCE for all of them, if it knows which blocks share the walk and each
-//! block's phase.  CLIENT: a per-block derivative face's folded variant (\c PointSetPullback::MakePointSetPullbackFolded), reached by an
+//! block's phase.  CLIENT: a per-block derivative face's folded variant (\c CentreAdjoint::AdjointFolded), reached by an
 //! abstract -> abstract cross-cast from the block it is handed.  Data-free.
 class KFoldable
 {

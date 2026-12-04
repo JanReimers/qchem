@@ -28,8 +28,7 @@ export import qchem.BasisSet.PointImages;            // BlochImageSource: my ima
 export import qchem.BasisSet.RasterDensityProjector; // RasterPairCollocation: my pair products collocate RAW on a fit raster (R1.0n/o)
 export import qchem.BasisSet.OrbitalImageSource;     // the image of this block's orbitals under a crystal op (KAxisPlan P4)
 export import qchem.BasisSet.BareCoulombSource;      // the ACBN0 face it forwards too (+U increment 3, 2026-09-21)
-export import qchem.BasisSet.AtomCentredSet;
-export import qchem.BasisSet.PointSetPullback;    // the δ XC quadrature's derivative face (READY 4)         // the +U projector functions' overlap face (HubbardProjectorPlan D2)
+export import qchem.BasisSet.AtomCentredSet;       // the +U projector functions' overlap face (HubbardProjectorPlan D2)
 export import qchem.BasisSet.Transition_DFT_IBS;     // the (k+q, k) transition pair (LinearResponsePlan B2)
 export import qchem.UnitCell;                      // UnitCell (the direct lattice handed to the ctor)
 export import qchem.Mesh.Maker;                    // qcMesh::MeshMaker (the PP fallback quadrature's maker handed to the ctor)
@@ -79,7 +78,6 @@ template <class T> class tGPW_IBS
     , public virtual BasisSet::AtomCentredOverlapSource<T>   // <chi_i^k|an atom-centred function> (+U projectors, HubbardProjectorPlan D2)
     , public virtual BasisSet::Transition_DFT_IBS   // the (k+q, k) transition density, this block the ket (LinearResponsePlan B2)
     , public Symmetry::DenseRepresentation<T>       // M_g on this block (S3): the Bloch op rep, for g in the little group of k
-    , public virtual BasisSet::PointSetPullback<T>  // the δ XC quadrature's derivative (the Becke mesh force; lane B 2026-11-19)
     , public virtual BasisSet::KFoldable            // the k-fold: my lattice basis's other k-blocks share my real-space walks (lane A 2026-11-22)
 {
 protected:
@@ -205,23 +203,25 @@ public:
     virtual Outcome<rmat3d_t,AD::NoGradient> MakeProjectorVirial(const Structure* cl, const SpeciesProjectorSet& ps, const hmat_t<T>& D) const override;
     virtual std::map<int,hmat_t<T>> MakeProjectorMatrixByL(const Structure* cl, const SpeciesProjectorSet& nl) const override;
 
-    //! \copydoc BasisSet::PointSetPullback::MakePointSetPullback
+    //! \copydoc BasisSet::CentreAdjoint::Adjoint
     //! The molecular seam's \c LatticeCollocation::BlochPointPullback at this block's phase and cell; a real TRIM block's D widened.  The
     //! home-only mode refuses (its functions are the finite molecule's).
-    virtual Outcome<typename BasisSet::PointSetPullback<T>::Result,AD::NoGradient>
-        MakePointSetPullback(const rvec3vec_t& pts, const rvec_t& c, const hmat_t<T>& D, const Structure* st) const override;
-    //! \copydoc BasisSet::PointSetPullback::MakePointSetPullbackGGA -- \c GPW_Evaluator::PointSetPullbackGGA (the Bloch GGA jets, GGA
-    //! stage 5c); a real TRIM block's D widened.  The home-only mode refuses, as \c MakePointSetPullback.
-    virtual Outcome<typename BasisSet::PointSetPullback<T>::Result,AD::NoGradient>
-        MakePointSetPullbackGGA(const rvec3vec_t& pts, const rvec_t& c, const rvec3vec_t& b, const hmat_t<T>& D, const Structure* st) const override;
-    virtual bool CanPointSetPullbackGGA() const override {return GPW_Evaluator::CanOneElectronPullback();}
-    //! \copydoc BasisSet::PointSetPullback::MakePointSetPullbackFolded -- \c GPW_Evaluator::PointSetPullbackFolded.
-    virtual Outcome<typename BasisSet::PointSetPullback<T>::Result,AD::NoGradient>
-        MakePointSetPullbackFolded(const rvec3vec_t& pts, const rvec_t& c, const std::vector<BasisSet::KFoldTerm>& terms,
+    virtual Outcome<typename BasisSet::CentreAdjoint<T>::Result,AD::NoGradient>
+        Adjoint(const rvec3vec_t& pts, const rvec_t& c, const hmat_t<T>& D, const Structure* st) const override;
+    //! \copydoc BasisSet::CentreAdjoint::AdjointGGA -- \c GPW_Evaluator::PointSetPullbackGGA (the Bloch GGA jets, GGA
+    //! stage 5c); a real TRIM block's D widened.  The home-only mode refuses, as \c Adjoint.
+    virtual Outcome<typename BasisSet::CentreAdjoint<T>::Result,AD::NoGradient>
+        AdjointGGA(const rvec3vec_t& pts, const rvec_t& c, const rvec3vec_t& b, const hmat_t<T>& D, const Structure* st) const override;
+    //! \copydoc BasisSet::CentreAdjoint::CanAdjoint -- false exactly in the home-only mode, where every Adjoint above refuses.
+    virtual bool CanAdjoint() const override {return GPW_Evaluator::CanOneElectronPullback();}
+    virtual bool CanAdjointGGA() const override {return GPW_Evaluator::CanOneElectronPullback();}
+    //! \copydoc BasisSet::CentreAdjoint::AdjointFolded -- \c GPW_Evaluator::PointSetPullbackFolded.
+    virtual Outcome<typename BasisSet::CentreAdjoint<T>::Result,AD::NoGradient>
+        AdjointFolded(const rvec3vec_t& pts, const rvec_t& c, const std::vector<BasisSet::KFoldTerm>& terms,
                                    const Structure* st) const override;
-    //! \copydoc BasisSet::PointSetPullback::MakePointSetPullbackGGAFolded -- \c GPW_Evaluator::PointSetPullbackGGAFolded.
-    virtual Outcome<typename BasisSet::PointSetPullback<T>::Result,AD::NoGradient>
-        MakePointSetPullbackGGAFolded(const rvec3vec_t& pts, const rvec_t& c, const rvec3vec_t& b, const std::vector<BasisSet::KFoldTerm>& terms,
+    //! \copydoc BasisSet::CentreAdjoint::AdjointGGAFolded -- \c GPW_Evaluator::PointSetPullbackGGAFolded.
+    virtual Outcome<typename BasisSet::CentreAdjoint<T>::Result,AD::NoGradient>
+        AdjointGGAFolded(const rvec3vec_t& pts, const rvec_t& c, const rvec3vec_t& b, const std::vector<BasisSet::KFoldTerm>& terms,
                                       const Structure* st) const override;
     //! \copydoc BasisSet::KFoldable::FoldDomain
     virtual std::array<uint64_t,2> FoldDomain() const override {return GPW_Evaluator::FoldDomain();}

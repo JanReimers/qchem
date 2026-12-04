@@ -68,8 +68,7 @@ public:
     // VectorFunction: interstitial plane-wave value (in-sphere augmentation not evaluated pointwise).
     virtual cvec_t     operator() (const rvec3_t& r) const override;
     // d/dR, forward (GeometryOptimizationPlan §13.2): the gradient source awaits the user's ruling, so every family refuses for now.
-    virtual bool CanGiveJets() const override {return false;}
-    virtual Outcome<size_t,AD::NoGradient> JetsOn(const rvec3vec_t&, size_t, const Structure*, BasisSet::PointJets<dcmplx>&) const override
+    virtual Outcome<size_t,AD::NoGradient> Forward(const rvec3vec_t&, size_t, const Structure*, BasisSet::CentreJets<dcmplx>&) const override
         {return BasisSet::NoGeometryDerivativeYet<size_t>("LAPW", "function jets");}
     virtual cvec3vec_t Gradient   (const rvec3_t& r) const override;
 

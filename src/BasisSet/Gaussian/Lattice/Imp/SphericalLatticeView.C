@@ -205,8 +205,7 @@ public:
 
     // ---- point values (the GPW mesh path): v_sph = T^T v_cart ----
     // d/dR, forward (GeometryOptimizationPlan §13.2): no geometry derivative in this family yet.
-    virtual bool CanGiveJets() const override {return false;}
-    virtual Outcome<size_t,AD::NoGradient> JetsOn(const rvec3vec_t&, size_t, const Structure*, qchem::BasisSet::PointJets<double>&) const override
+    virtual Outcome<size_t,AD::NoGradient> Forward(const rvec3vec_t&, size_t, const Structure*, qchem::BasisSet::CentreJets<double>&) const override
         {return qchem::BasisSet::NoGeometryDerivativeYet<size_t>("the spherical lattice view", "function jets");}
     virtual rvec_t operator()(const rvec3_t& r) const override
     {

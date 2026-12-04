@@ -2,7 +2,7 @@
 // (lane S 2026-11-25; design note lane-s-design-ij-delta.md, the user's ruling on its Q1 2026-11-25).
 //
 // The δ fit basis keeps its points private (DeltaFit_IBS, ruling 2026-08-22: it answers, it does not hand out), so the CLIENT that holds the
-// points (the fitter, handed the mesh by its factory) passes them to the block, exactly as it does for PointSetPullback.  Not a tier-1 face:
+// points (the fitter, handed the mesh by its factory) passes them to the block, exactly as it does for the block's point-set pullback.  Not a tier-1 face:
 // a capability a block may have, reached by an abstract -> abstract cross-cast from the block the fitter is handed.
 module;
 export module qchem.BasisSet.PointCoulomb;

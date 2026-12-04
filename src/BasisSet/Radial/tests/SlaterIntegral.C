@@ -157,3 +157,33 @@ TEST(RadialFactory, EveryRadialBlockNamesItsFunctions)
         EXPECT_EQ(blocks, 2u) << "Ne: an s and a p block";
     }
 }
+
+// D-POINTSET-CAST (user rulings 2026-12-04, "(a) Evaluatable_IBS", "1a" CentreForward / CentreAdjoint): every orbital block IS a
+// CentreAdjoint, and a family that has not implemented it (the radial atom's Slater, Gaussian and B-spline blocks) answers Can false and
+// REFUSES with a reason -- the default that replaced the null cross-cast, which no test reached.  The face is data-free, so the reason names
+// the missing derivative; the client that holds the block (the XC sampler, the δ fitter) names the block.  A call is never a crash.
+TEST(RadialFactory, ARadialBlockRefusesACentreAdjointWithAReason)
+{
+    using namespace BasisSet::Radial;
+    for (Type t : {Type::Slater, Type::Gaussian, Type::BSpline6})
+    {
+        const Spec spec = t==Type::BSpline6 ? Spec{.type=t, .knots=Knots{8, 0.01, 20.0}}
+                                            : Spec{.type=t, .exponents=ExponentList{{0.5, 1.5, 4.5, 13.5}, 0}};
+        const std::unique_ptr<Real_BS> bs(Factory(spec, size_t(10)));
+        for (auto* oi : bs->Iterate<Real_OIBS>())
+        {
+            const qchem::BasisSet::CentreAdjoint<double>& face=*oi;
+            EXPECT_FALSE(face.CanAdjoint())    << int(t) << " " << oi->Name();
+            EXPECT_FALSE(face.CanAdjointGGA()) << int(t) << " " << oi->Name();
+            const rvec3vec_t pts{rvec3_t(0.1,0.2,0.3)};
+            const rvec_t c(1, 1.0);
+            const hmat_t<double> D(oi->GetNumFunctions());
+            const auto p=face.Adjoint(pts, c, D, nullptr);
+            ASSERT_FALSE(p) << int(t) << ": a block without the derivative answered";
+            EXPECT_NE(p.Error().why.find("gives no point-set pullback"), std::string::npos) << p.Error().why;
+            EXPECT_FALSE(face.AdjointGGA(pts, c, rvec3vec_t{rvec3_t(0,0,0)}, D, nullptr));
+            EXPECT_FALSE(face.AdjointFolded(pts, c, {}, nullptr));
+            EXPECT_FALSE(face.AdjointGGAFolded(pts, c, rvec3vec_t{rvec3_t(0,0,0)}, {}, nullptr));
+        }
+    }
+}

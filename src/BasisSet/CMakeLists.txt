@@ -30,7 +30,6 @@ target_sources(qcBasisSet PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
     DBCacheClient.C                       # the integral cache's KEY CONTRACT (V1.20d; the mechanism stays Internal)
     Orbital_PP_IBS.C                      # the species-field INTEGRAL SERVICE + its ARGUMENT vocabulary (V1.2; absorbed SpeciesField.C 2026-09-15)
     KFoldable.C                           # a k-block that shares its real-space walk with its lattice basis's other k (lane A 2026-11-22)
-    PointSetPullback.C                    # a block's point-set quadrature pullback (the δ XC force on the Becke mesh; lane B 2026-11-19)
     PointCoulomb.C                        # a block's point-charge Coulomb integrals (ij|δ_g) (the δ-projection Hartree; lane S 2026-11-25)
   BasisSet.C
   Conditioning.C                        # the basis conditioning report, one phase on every facade (pin 7)
@@ -42,7 +41,7 @@ target_sources(qcBasisSet PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
   AtomCentredSet.C                      # an atom-centred function set + 'my overlap with it' (+U projectors, HubbardProjectorPlan D1/D2)
   BareCoulombSource.C                   # 'bare (m1m2|m3m4) over a function subset' -- the ACBN0 face (+U increment 3; 2026-09-21)
   IrrepBasisSet.C
-  PointJets.C                           # :PointJets, a partition of qchem.BasisSet.IrrepBasisSet: the slab of function jets (§13.2; 2026-11-08)
+  CentreJets.C                          # :CentreJets, a partition of qchem.BasisSet.IrrepBasisSet: the slab of function jets (§13.2; 2026-11-08)
   Orbital_1E_IBS.C
   ImplicitAngular_IBS.C
   G_FieldEvaluator.C
