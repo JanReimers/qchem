@@ -397,7 +397,16 @@ struct RunOptions
         //! BREAKS the group, which the invariant mesh cannot: its group, and so its points, change with the geometry.  The open question
         //! (OpenWork, X): a session invariant under the group the WHOLE session keeps (a symmetry-preserving relaxation keeps its space
         //! group), so one mesh serves both.
-        bool xcMeshSymmetric = true;
+        //! UNSTATED (\c std::nullopt) = the setup decides (policy \c XCMeshInvariance, \c SolidSetup::Resolve; lane S 2026-12-02, PARKED for the
+        //! user's ruling): PLAIN unless \c littleGroupResponse (below) consumes the invariance.  MEASURED: a free SCF keeps every k block on
+        //! either mesh (Li bcc PBE k222: 8 real blocks), while the invariant mesh costs 2.6-3.1x the points (MnBox Γ 9480 -> 24672; LiCoO₂
+        //! PBE+U k222 255k -> 788k, whose dense GGA tables were then refused at 10.9 GB).  A STATED value always wins.  The setup resolves
+        //! it in place: every reader after \c Resolve sees a value.
+        std::optional<bool> xcMeshSymmetric;
+        //! \brief A PLANNED RESPONSE SOLVES ON ITS LITTLE GROUP (\c HubbardLinearResponse's \c littleGroupK, KAxisPlan ruling 1): the one
+        //! consumer of a free run's invariant XC mesh, which the unstated \c xcMeshSymmetric resolves to.  Set for EVERY part of a deck's
+        //! two-run split (the ground state builds the mesh its response reads); code that calls the response with \c littleGroupK states it.
+        bool littleGroupResponse = false;
         //! \brief HOW THE δ FIT HOLDS ITS ORBITAL TABLES ON THE XC MESH -- a MEMORY-vs-SPEED TRADE-OFF the user may decide (lane S 2026-11-19;
         //! the user: "For some of these the user should be allowed to decide").  Both give the same numbers (to roundoff):
         //!   \c dense   one table \f$\Phi^k_{gi}\f$ per k-block: nk x points x functions x 16 B.  The fastest contractions, the largest RAM.

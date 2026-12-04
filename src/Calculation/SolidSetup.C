@@ -197,7 +197,7 @@ struct SolidSetup : Setup
     //! numerics (\c opts.solid.xcMeshSymmetric, the default), so every decision that sizes, climbs or prices a Becke mesh asks THIS, never
     //! \c imposed alone.  Asking \c imposed sent the same Li bcc PBE k222 deck, mesh unstated, to L 47 imposed and L 53 free, a 3.6e-7 Ha
     //! split that was the mesh, not the fold (lane S 2026-12-02, OpenWork XCMeshInvariance (4), its first gate).
-    bool InvariantXCMesh() const {return imposed || opts.solid.xcMeshSymmetric;}
+    bool InvariantXCMesh() const {return imposed || opts.solid.xcMeshSymmetric.value();}   //!< resolved by Resolve (policy XCMeshInvariance)
     //! \brief SELECTOR A (policy SolidXCRoute): the XC mesh is unstated and this run's raster pilot measures it, so the setup chose the UNIFORM
     //! route FIRST, with the Becke mesh as the fallback the pilot switches to when the uniform XC term stays over eps with no uniform knob left
     //! (\c SolidCalculation::CalibrateRasters, policy SolidXCRouteSwitched).  Cleared by whoever changes the route (a geometry factory, the switch).
