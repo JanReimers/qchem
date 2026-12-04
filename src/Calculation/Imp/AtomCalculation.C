@@ -61,7 +61,9 @@ static std::string AtomTypeName(AtomType t)
 static qchem::report::json AtomRecipeKeys(const RunOptions& o, int ne)
 {
     qchem::report::json own;
-    own["model"]      = o.atom.pseudopotential ? std::string("PP") : ModelName(*o.model);
+    // ONE HEADER, EVERY FACADE (D-REPORT-TREE-REVIEW B5): model (the functional's name, a pseudo-atom's too: "PP" was the atom's alone),
+    // pol, nElectrons -- the molecule and the solid file the same three; a pseudo-atom adds its valence beside them.
+    own["model"]      = ModelName(*o.model);
     own["pol"]        = (o.spin == SpinGroup::Polarized) ? "P" : "U";
     own["nElectrons"] = ne;
     if (o.atom.pseudopotential) own["valence"] = o.atom.valence;

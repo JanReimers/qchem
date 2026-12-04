@@ -1659,7 +1659,12 @@ Outcome<SolidCalculation::Converged, SCFFailure> SolidCalculation::IterateStage(
     const SCFParams resolved=itsImp->scf->ResolveMixing(params, AutoMixingRecipe());
     EmitSCFBanner(Tag(), resolved, itsImp->setup->policy.XCFromDM(), itsImp->stageAccel, params.Mixer==SCFParams::Mixing::Auto,
                   itsImp->stageAccelAsked==SCFAccelerators::Type::Auto);
-    { qchem::report::Section scf("scf"); ReportSCFRecipe(resolved, AccelName(itsImp->stageAccel)); }
+    {   // ONE HEADER, EVERY FACADE (D-REPORT-TREE-REVIEW B5): model, pol, nElectrons, as the atom and the molecule file them.
+        qchem::report::Section scf("scf");
+        ReportSCFRecipe(resolved, AccelName(itsImp->stageAccel),
+                        qchem::report::json{{"model", qchem::Hamiltonian::Name(*itsImp->setup->opts.model)},
+                                            {"pol", itsImp->setup->Polarized() ? "P" : "U"}, {"nElectrons", itsImp->setup->Ne}});
+    }
     ReportRecipe(Tag(), itsImp->stageRecipe, itsImp->stageKind, itsImp->stageAccelAsked, itsImp->stageAccel,
                  resolved, itsImp->stageDeviations, itsImp->stageAskedBy);   // the policy that chose them, and why (its `policy` row)   // the run report's "what recipe am I running" header, as every facade files it
     itsImp->lastOccupation = OccupationOf(params);

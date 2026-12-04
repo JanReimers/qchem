@@ -260,7 +260,11 @@ bool MoleculeCalculation::RunStage(const SCFParams& asked)
         DegenerateFillContext{.directMin = itsSetup->accelerator==SCFAccelerators::Type::GDM,
                               .fallback  = DescribeDeclinedFallback(ResolveMixing(asked, /*gSpace*/false, /*fockExtrapolates*/false, AutoMixingRecipe()))});
     {   // the "what recipe am I running" header; eps is consumed by the XC mesh wherever there is one (pin 31)
-        rpt::Section scf("scf"); ReportSCFRecipe(params, NameOf(itsSetup->accelerator));
+        rpt::Section scf("scf");
+        // ONE HEADER, EVERY FACADE (D-REPORT-TREE-REVIEW B5): model, pol, nElectrons, as the atom and the solid file them.
+        ReportSCFRecipe(params, NameOf(itsSetup->accelerator),
+                        rpt::json{{"model", qchem::Hamiltonian::Name(*itsSetup->opts.model)}, {"pol", itsSetup->Polarized() ? "P" : "U"},
+                                  {"nElectrons", itsSetup->Ne}});
         // THE RECIPE POLICY'S REPORT (qchem.SCFRecipe): a molecule's Auto / Insulator is its own column -- the stated accelerator (DIIS by
         // default) beside linear D-mixing (no G space), as before B5.
         const SCFStageKind kind = !itsRestartedFrom ? SCFStageKind::Cold : itsRestartedFrom->exact ? SCFStageKind::Restored : SCFStageKind::Carried;
