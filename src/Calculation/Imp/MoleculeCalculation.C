@@ -110,6 +110,7 @@ MoleculeCalculation::MoleculeCalculation(BuildOnly, std::shared_ptr<const Molecu
     , itsObserver(std::move(onIteration))
 {
     itsEC    = MakeMoleculeEC(*itsSetup);
+    itsAccelType = itsSetup->accelerator;   // until a schedule stage admits its own
     // The basis is NOT built here: BuildGraph builds it INSIDE an open run report's "basis" scope, so a basis with something
     // to announce does so as it is constructed (V1.14).
 }
@@ -132,7 +133,7 @@ void MoleculeCalculation::BuildGraph()
     qchem::SCFAccelerators::AcceleratorParams params = itsSetup->accParams;
     if (itsStartOnGDM) { params.ladderStartOnGDM=true; itsStartOnGDM=false; }   // the restored stage only (PrepareRestart)
     qchem::SCFAccelerators::SCFAccelerator* accel=nullptr;
-    { rpt::Row built("accelerators"); accel = qchem::SCFAccelerators::Factory(itsSetup->accelerator, params); }
+    { rpt::Row built("accelerators"); accel = qchem::SCFAccelerators::Factory(itsAccelType, params); }   // the setup's, or the stage's (EnterStage)
     const auto seed = itsSetup->opts.seed;
 
     // The `basis` section is ASSEMBLED across layers, and since V1.14 it spans the basis's whole LIFE in this
@@ -223,7 +224,8 @@ void MoleculeCalculation::BuildGraph()
                                  MakeCarriedDensity(*itsCarry).release(), itsStructure.get(),
                                  itsCarryExact ? qchem::SCFIterator::SeedRole::ExactResume
                                                                  : qchem::SCFIterator::SeedRole::WorkingDensity);
-            itsCarry.reset();
+            itsGraphStart=std::move(itsCarry);   // kept until the graph iterates (EnterStage's rebuild from the same start)
+            itsGraphStartExact=itsCarryExact;
             itsCarryExact=false;
         }
     }
@@ -234,8 +236,24 @@ const Setup& MoleculeCalculation::GetSetup() const {return *itsSetup;}
 
 void MoleculeCalculation::EnterStage(const SCFStage& stage, size_t index)
 {
-    AdmitStageOnSetup(stage, itsSetup->opts, itsSetup->accelerator, "molecule");
-    if (index==0 && (itsPrepared || !itsScf)) return;   // the Prepare'd graph, from the setup's seed
+    AdmitStageRecipe(stage, itsSetup->opts, "molecule");
+    // THE STAGE'S ACCELERATOR (OOD "Per-stage accelerator on a molecule or an atom", 2026-12-04): Auto is the setup's; a stated one passes
+    // the setup's own admission (Null, pin 32), so no stage runs a type nobody vetted.
+    const SCFAccelerators::Type t = stage.accelerator==SCFAccelerators::Type::Auto ? itsSetup->accelerator
+                                  : itsSetup->AdmitAccelerator(stage.accelerator, "qchem::MoleculeCalculation, schedule stage "+std::to_string(index));
+    const SCFAccelerators::Type built=itsAccelType;
+    itsAccelType=t;
+    if (index==0 && !itsScf) return;   // nothing built yet: RunStage builds on t
+    if (index==0 && itsPrepared)
+    {
+        if (t==built) return;   // the Prepare'd graph, from its start
+        // Prepare built on another accelerator: rebuild on t from the SAME start (the seed, or the restored state, still unconsumed).
+        itsCarry=std::move(itsGraphStart);
+        itsCarryExact=itsGraphStartExact;
+        itsStartOnGDM=itsCarryExact && stage.params.SmearingkT==0.0 && t==SCFAccelerators::Type::Ladder;
+        itsPrepared=false;
+        return;
+    }
     itsCarry=std::make_unique<const Carry>(MakeCarry());   // the density reached, block for block onto the same basis
     itsCarryExact=false;
 }
@@ -261,18 +279,18 @@ bool MoleculeCalculation::RunStage(const SCFParams& asked)
                 "(a fractionally shared HF open shell pays its same-spin self-interaction: Boron UHF/dzvp 118 mHa higher).  State "
                 "degenerateLevelFill: Shared for the symmetric state", true,
         // A GDM run (user 2026-11-08: guide the user; GDM works only on integer occupations): a molecule mixes in D space.
-        DegenerateFillContext{.directMin = itsSetup->accelerator==SCFAccelerators::Type::GDM,
+        DegenerateFillContext{.directMin = itsAccelType==SCFAccelerators::Type::GDM,
                               .fallback  = DescribeDeclinedFallback(ResolveMixing(asked, /*gSpace*/false, /*fockExtrapolates*/false, AutoMixingRecipe()))});
     {   // the "what recipe am I running" header; eps is consumed by the XC mesh wherever there is one (pin 31)
         rpt::Section scf("scf");
         // ONE HEADER, EVERY FACADE (D-REPORT-TREE-REVIEW B5): model, pol, nElectrons, as the atom and the solid file them.
-        ReportSCFRecipe(params, NameOf(itsSetup->accelerator),
+        ReportSCFRecipe(params, NameOf(itsAccelType),
                         rpt::json{{"model", qchem::Hamiltonian::Name(*itsSetup->opts.model)}, {"pol", itsSetup->Polarized() ? "P" : "U"},
                                   {"nElectrons", itsSetup->Ne}});
         // THE RECIPE POLICY'S REPORT (qchem.SCFRecipe): a molecule's Auto / Insulator is its own column -- the stated accelerator (DIIS by
         // default) beside linear D-mixing (no G space), as before B5.
         const SCFStageKind kind = !itsRestartedFrom ? SCFStageKind::Cold : itsRestartedFrom->exact ? SCFStageKind::Restored : SCFStageKind::Carried;
-        ReportRecipe(Tag(), itsSetup->opts.recipe, kind, itsSetup->accelerator, itsSetup->accelerator, ResolveMixing(params, /*gSpace*/false, /*fockExtrapolates*/false, AutoMixingRecipe()),
+        ReportRecipe(Tag(), itsSetup->opts.recipe, kind, itsAccelType, itsAccelType, ResolveMixing(params, /*gSpace*/false, /*fockExtrapolates*/false, AutoMixingRecipe()),
                      {}, "accelerator (Auto = DIIS)", "the molecular column: the accelerator + linear D-mixing");
         ReportAccuracy(itsSetup->opts.accuracy, !HasXCMesh()           ? std::string(kNoAccuracyConsumerYet)
                                               : itsSetup->meshResolved ? std::string("the Becke XC mesh (sized by an earlier pilot)")
@@ -284,6 +302,7 @@ bool MoleculeCalculation::RunStage(const SCFParams& asked)
     itsLastkT=params.SmearingkT;
     AttachObserver();
     (void)itsScf->Iterate(ExactResumeMixing(params, itsScf->ResolveMixing(params, AutoMixingRecipe())));   // the outcome is the iterator's Converged(), minted below
+    itsGraphStart.reset();   // the graph has iterated: no stage rebuilds from its start
     policy::ReportGDMEnergyFloor(itsScf->EnergyFloor());   // the line search's energy-floor switch, if this stage reached it
     itsIterations=itsScf->GetIterationCount();
     RebuildSampling();
@@ -1038,7 +1057,7 @@ StateSummary MoleculeCalculation::MakeStateSummary() const
     if (!itsScf || !itsScf->GetWaveFunction()) throw std::logic_error("qchem::MoleculeCalculation: no wave function yet");
     StateSummary s{.label=Tag(), .converged=itsScf->Converged(), .iterations=itsIterations,
                    .energy=itsScf->GetEnergy().GetTotalEnergy(), .charge=itsDensity ? itsDensity->GetTotalCharge() : 0.0};
-    s.recipe="model "+MoleculeModelName(*itsSetup)+", basis "+itsSetup->opts.molecule.basis+", accelerator "+std::string(NameOf(itsSetup->accelerator));
+    s.recipe="model "+MoleculeModelName(*itsSetup)+", basis "+itsSetup->opts.molecule.basis+", accelerator "+std::string(NameOf(itsAccelType));
     RecordResidual(s, itsHam ? itsHam->DeltaRhoLabel() : std::string("Δρ"));
     return s;
 }
@@ -1190,7 +1209,7 @@ MoleculeCalculation::PrepareRestart(const std::string& path, std::shared_ptr<con
     c->itsCarryExact=judged->exact;
     // At the answer: a Ladder starts on its GDM rung (kT = 0 only: a smeared stage restored from an integer state would let GDM
     // engage and never apply the smearing -- the solid's rule, SolidCalculation::PrepareRestart).
-    c->itsStartOnGDM=judged->exact && scf.SmearingkT==0.0 && c->itsSetup->accelerator==SCFAccelerators::Type::Ladder;
+    c->itsStartOnGDM=judged->exact && scf.SmearingkT==0.0 && c->itsAccelType==SCFAccelerators::Type::Ladder;
     c->itsRestartedFrom=*judged;
     c->BuildGraph();
     c->itsPrepared=true;
