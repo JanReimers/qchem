@@ -2593,8 +2593,8 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
         for (const auto& T : R.terms)
         {
             double* demand=nullptr; double xRun=0.0; const char* which=nullptr;
-            if      (T.label.find("LONG-range")!=std::string::npos) { demand = x.vlocLong>0.0 ? &dV : &dDens; xRun=xV; which="V_long"; }
-            else if (T.entries=="Eee")                              { demand=&dHartree; xRun=x.density; which="Hartree"; }
+            if      (T.label.find("LONG-range")!=std::string::npos) { demand = x.vlocLong>0.0 ? &dV : &dDens; xRun=xV; which="Ven_PP_Long"; }
+            else if (T.entries=="Eee")                              { demand=&dHartree; xRun=x.density; which="Vee_Fit"; }
             else if (T.entries=="Exc" && T.maxAbsΔH>0.0 && !xcOnBecke)   // on Becke this row is the angular rung's, read below
             {
                 // THE ONE XC KNOB (user ruling 2026-11-26): the uniform XC term's QUADRATURE error is L0's, so the pilot raises L0 alone
@@ -2609,13 +2609,14 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
                 xcUniformRaster=std::max(xcUniformRaster, d);   // selector A's raster-reference reading of the uniform XC term
                 dXC=std::max(dXC, v.needL0);
                 const double C=d/(std::pow(x.xcL0,3.0)*std::exp(-x.xcL0));   // the measured scale under the rigorous shape (a report column)
-                const char* which=xcDemand.L0Refuted() ? "XC on L0 (refuted)" : "XC on L0 (MEASURED)";
+                const char* which=xcDemand.L0Refuted() ? "Vxc_DFT on L0 (refuted)" : "Vxc_DFT on L0 (MEASURED)";   // the console's label
                 std::cout<<tag<<"round "<<round<<"  "<<std::setw(24)<<std::left<<which<<std::right<<" delivered "<<d<<" at x "<<std::defaultfloat
                          <<std::setprecision(4)<<x.xcL0<<std::scientific<<std::setprecision(3)<<"  (C = "<<C<<" Ha)  ";
                 if (v.needL0>0.0) std::cout<<"OVER: demands x "<<std::defaultfloat<<std::setprecision(4)<<v.needL0<<std::scientific<<std::setprecision(3)<<std::endl;
                 else if (xcOver)  std::cout<<"OVER, and raising L0 is refuted (no demand)"<<std::endl;
                 else              std::cout<<"meets "<<target<<std::endl;
-                terms.push_back({{"term",which},{"delivered",d},{"x",x.xcL0},{"C",C},{"demand",v.needL0}});
+                terms.push_back({{"term","Vxc_DFT"},{"operator","Vxc"},{"l0",xcDemand.L0Refuted() ? "refuted" : "measured"},
+                                 {"delivered",d},{"x",x.xcL0},{"C",C},{"demand",v.needL0}});
                 continue;
             }
             if (!demand) continue;   // an analytic term: nothing on a raster
@@ -2633,7 +2634,7 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
             if (need>0.0) std::cout<<"OVER"<<(unstationary ? " (stationarity: [ΔH,D] above the stage's [F,D] gate)" : "")<<": demands x "
                                    <<std::defaultfloat<<std::setprecision(4)<<need<<std::scientific<<std::setprecision(3)<<std::endl;
             else          std::cout<<"meets "<<target<<std::endl;
-            terms.push_back({{"term",which},{"delivered",d},{"x",xRun},{"C",C},{"fdDelta",T.fdΔ},{"stationary",!unstationary},{"demand",need}});
+            terms.push_back({{"term",which},{"operator",std::string(which).substr(0,std::string(which).find('_'))},{"delivered",d},{"x",xRun},{"C",C},{"fdDelta",T.fdΔ},{"stationary",!unstationary},{"demand",need}});
         }
         // THE BECKE XC MESH on a run whose client consumes H (no raster: its own nested ladder).  BeckeXCParams() is calibrated on the
         // ENERGY; a displacement reads H (lane B, NaF/LiF 2026-11-01: (20, 2, 24) 4-10x wrong on a 0.1 bohr curvature), so the mesh is held
@@ -2809,7 +2810,13 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
                 if (!xcOnBecke && T.entries=="Exc") xcUniformBeside=std::max(xcUniformBeside, v);   // read as well as judged below
                 if (T.entries=="Eee") d=std::max(d, v);
                 else if (xcOnBecke && T.entries=="Exc") continue;   // the radial rung's row, read above
-                else if (v>dOther) { dOther=v; otherTerm=T.entries+": "+T.label.substr(0, T.label.find('('));}
+                else if (v>dOther)
+                {
+                    dOther=v;
+                    std::string name=T.label.substr(0, T.label.find('('));   // the label less its parenthesised detail ...
+                    name.erase(name.find_last_not_of(' ')+1);                  // ... and the space before it (D-REPORT-TREE-REVIEW D4b)
+                    otherTerm=T.entries+": "+name;
+                }
             }
             const std::string worst="Eee";
             const bool   stated=o.solid.densityEcut>0.0;
@@ -2851,7 +2858,7 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
                    <<hartreeX<<") measures the ball's truncation too.  The raster is judged at the first round whose ball meets eps";
                 policy::Report("PilotHartreeAtWrongBall", std::format("the Hartree raster demand x {:.4g} is deferred until the ball settles", dHartree),
                                policy::Verdict::Choose, why.str(), std::nullopt,
-                               {{"round",round},{"term","Hartree"},{"ball",ballNow},{"ballMiss",ballMiss},{"delivered",hartreeD},{"x",hartreeX},
+                               {{"round",round},{"term","Vee_Fit"},{"operator","Vee"},{"ball",ballNow},{"ballMiss",ballMiss},{"delivered",hartreeD},{"x",hartreeX},
                                 {"deferredDemand",dHartree}});
                 hartreeDeferred=DeferredHartree{round, dHartree, ballNow, ballMiss};
             }
@@ -2868,7 +2875,7 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
                    <<" deferred at round "<<hartreeDeferred->round<<" ("<<hartreeDeferred->ball<<")";
                 const std::string decided=std::string("the Hartree raster ")+(t.rasterX>before ? "rises to" : "stays at")+std::format(" x {:.4g}", t.rasterX);
                 policy::Report("PilotHartreeAtSettledBall", decided, policy::Verdict::Choose, why.str(), std::nullopt,
-                               {{"round",round},{"term","Hartree"},{"ball",ballNow},{"delivered",hartreeD},{"x",hartreeX},{"cleanDemand",dHartree},
+                               {{"round",round},{"term","Vee_Fit"},{"operator","Vee"},{"ball",ballNow},{"delivered",hartreeD},{"x",hartreeX},{"cleanDemand",dHartree},
                                 {"rasterBefore",before},{"rasterAfter",t.rasterX},
                                 {"replacesDeferred",{{"round",hartreeDeferred->round},{"demand",hartreeDeferred->demand},{"ball",hartreeDeferred->ball}}}});
                 hartreeDeferred.reset();

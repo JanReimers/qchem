@@ -2,6 +2,7 @@
 // constructor's own SCF observed from its first iteration, every MO as a level, and the spin density -- a zero field when
 // the run is unpolarized, never an absence.
 #include <gtest/gtest.h>
+#include <algorithm>
 #include <cmath>
 #include <functional>
 #include <type_traits>
@@ -320,10 +321,12 @@ TEST(CalculationFacade, PrepareFilesTheWholeSetupInItsCallersBuildRunBeforeAnySC
         for (const auto& c : nm["clients"]) clients.insert(c.get<std::string>());
         for (const char* c : {"Vxc_DFT", "DeltaRho", "SiteMoments"}) EXPECT_TRUE(clients.count(c)) << "nonlinearMesh does not list " << c;
     }
-    ASSERT_TRUE(ham.contains("Hartree")) << build->dump(1);
+    // The Coulomb term, found by its OPERATOR (D-REPORT-TREE-REVIEW D4: the section is the term's rule name, the route's own).
+    const auto vee=std::find_if(ham.begin(), ham.end(), [](const auto& t){ return t.is_object() && t.value("operator","")=="Vee"; });
+    ASSERT_NE(vee, ham.end()) << build->dump(1);
     // A Coulomb fit has no integration grid (doc/Pins.md, user 2026-11-11): the Hartree term files its fit basis and NO mesh; the SAD seed
     // owns the points it projects itself on, and files them under its own section, never under a term.
-    EXPECT_FALSE(ham["Hartree"].contains("auxiliaryFit")) << "the Hartree term files a mesh: " << ham["Hartree"].dump(1);
+    EXPECT_FALSE(vee->contains("auxiliaryFit")) << "the Coulomb term files a mesh: " << vee->dump(1);
     EXPECT_FALSE(ham.contains("seedDensity")) << "the seed's grid files under the Hamiltonian";
     std::vector<std::string> seedAt;   // every path at which a "seedDensity" section sits
     using J=std::remove_cvref_t<decltype(*build)>;
@@ -490,7 +493,7 @@ TEST(CalculationFacade, EachAuxiliaryFitFilesInItsOwnTerm)
     ASSERT_NE(build, nullptr) << "no filed build run";
     ASSERT_TRUE(build->contains("hamiltonian")) << build->dump(1);
     const auto& ham=(*build)["hamiltonian"];
-    for (const auto& [term,name] : {std::pair{"Hartree","A2_coul"}, std::pair{"Vxc_DFT","A1_exch"}})
+    for (const auto& [term,name] : {std::pair{"Vee_Fit_Dunlap","A2_coul"}, std::pair{"Vxc_DFT","A1_exch"}})
     {
         ASSERT_TRUE(ham.contains(term)) << term;
         EXPECT_EQ(ham[term]["fitbasis"].front()["name"].get<std::string>(), name) << term;
@@ -501,7 +504,7 @@ TEST(CalculationFacade, EachAuxiliaryFitFilesInItsOwnTerm)
     // mesh is filed, and neither term builds a second.
     ASSERT_TRUE(ham.contains("nonlinearMesh")) << ham.dump(1);
     EXPECT_GT(ham["nonlinearMesh"]["points"].get<long>(), 0) << ham["nonlinearMesh"].dump(1);
-    for (const char* term : {"Vxc_DFT", "Hartree"})
+    for (const char* term : {"Vxc_DFT", "Vee_Fit_Dunlap"})
         EXPECT_FALSE(ham[term].contains("auxiliaryFit") || ham[term].contains("nonlinearMesh")) << term << ": a second mesh\n" << ham[term].dump(1);
 }
 
@@ -1029,7 +1032,7 @@ TEST(CalculationFacade, TheHartreeRoutesMeshFilesUnderItsOwnName)
         if (x.is_object())
             for (auto it=x.begin(); it!=x.end(); ++it)
             {
-                if (it.key()=="folds" && it.value().is_array() && at.find("/Hartree")!=std::string::npos)   // under the term (its fitbasis row: B3)
+                if (it.key()=="folds" && it.value().is_array() && at.find("/Vee_")!=std::string::npos)   // under the Coulomb term (its fitbasis row: B3; the section is its rule name, D4)
                     for (const auto& r : it.value()) { ++hartree; EXPECT_EQ(r.value("site",std::string()), "Hartree mesh") << at; }
                 walk(it.value(), at+"/"+it.key());
             }

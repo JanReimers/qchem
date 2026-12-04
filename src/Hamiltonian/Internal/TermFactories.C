@@ -37,13 +37,17 @@ export namespace qchem::Hamiltonian
 //! A FIT BASIS IS BUILT IN ITS TERM'S SCOPE, one level into the caller's context, and files one \c fitbasis row there: a facade's run
 //! reads hamiltonian.<term>.fitbasis (user rulings 2026-11-04: only the Hamiltonian knows whether a run needs a fit, so it builds them;
 //! the report's nesting is the run sequence).  What the fit reports of its own mesh or grid while it builds lands in the term too, so
-//! two fits of one run can never file over each other.  \a term is the report's name for the term the fit will serve.
+//! two fits of one run can never file over each other.  \a term is the term's rule name, `<Operator>_<Qualifier>[_<Variant>]` (user
+//! 2026-12-04: the qualifier names what distinguishes the FORMULA -- Vee_Exact / Vee_Fit / Vee_Fit_Dunlap, Vxc_DFT); its operator is filed.
 //! THE ROW OPENS BEFORE THE FIT IS BUILT (D-REPORT-TREE-REVIEW B3): what the fit reports of ITSELF while it builds -- its basis file's
 //! `elements` rows, its mesh -- lands inside its own `fitbasis` row, never beside it, where it read as the orbital basis's (a molecule's
 //! seedHamiltonian ▸ Hartree held the A1_coul elements next to its fitbasis row).
 template <class Fit, class Make> std::shared_ptr<const Fit> BuildTermFit(const std::string& term, const std::string& role, Make make)
 {
     qchem::report::Scope here(term);
+    // THE OPERATOR the term realizes (D-REPORT-TREE-REVIEW D4, user 2026-12-04): the section is named by the term's own rule name
+    // (Vee_Fit, Vee_Fit_Dunlap, Vxc_DFT), so a reader finds "the Coulomb term" by `operator`, never by branching on the route.
+    qchem::report::Set("operator", term.substr(0, term.find('_')));
     std::shared_ptr<const Fit> fit;
     {
         qchem::report::Row row("fitbasis");

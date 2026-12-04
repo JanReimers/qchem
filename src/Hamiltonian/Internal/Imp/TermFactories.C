@@ -209,7 +209,7 @@ rmesh_t MolecularNonlinearMesh(const st_t& st, const rbs_t* bs, MolecularTermCon
     {
         bool built=false;
         auto d=share.Delta(built);
-        if (!built) qchem::report::Set("sharedWith", "Hartree");   // the δ-fit Hartree term built it on the same mesh
+        if (!built) qchem::report::Set("sharedWith", "Vee_Fit");   // the δ-fit Hartree term built it on the same mesh
         return d;
     };
     if (resolved==VxcFit::Multipole)
@@ -230,7 +230,7 @@ rmesh_t MolecularNonlinearMesh(const st_t& st, const rbs_t* bs, MolecularTermCon
             quad=share.XCQuadrature();
             bool built=false;
             auto d=share.XCDelta(built);
-            if (!built) qchem::report::Set("sharedWith", "Hartree");
+            if (!built) qchem::report::Set("sharedWith", "Vee_Fit");
             return d;
         }
         return std::shared_ptr<const BasisSet::rFIT_SF_ABS>(bs->CreateVxcFitBasisSet(st.get(), resolved, &quad, mp.relCutoff));
@@ -262,7 +262,7 @@ rgmesh_t MolecularGradientMesh(const st_t& st, MolecularTermContext& share, XCRo
         quad=share.XCQuadrature();   // one point per orbit on a folded run: |∇ρ|² and ∇ρ·∇(χ_iχ_j) are invariant scalars (MolecularTermContext)
         bool built=false;
         auto d=share.XCDelta(built);
-        if (!built) qchem::report::Set("sharedWith", "Hartree");
+        if (!built) qchem::report::Set("sharedWith", "Vee_Fit");
         return d;
     });
     const auto points=quad.GetMesh();   // held past the move
@@ -285,15 +285,16 @@ rTerm MakeCoulombTerm(MolecularTermContext& share, const CoulombRoute& coulomb, 
     const rbs_t* bs=share.Basis();
     if (coulomb.route==HartreeRoute::Exact)   // HF's own four-centre J: a whole-system term, so the Hamiltonian then RequiresDensityMatrix
     {
-        // Filed as a TERM under "Hartree", as the fitted routes are (a member of the Hamiltonian's report is a mesh or a term): its route,
-        // and no fit basis, for it fits nothing.
-        qchem::report::Scope hartree("Hartree");
+        // Filed as a TERM under its rule name, as the fitted routes are (a member of the Hamiltonian's report is a mesh or a term): its
+        // operator and route, and no fit basis, for it fits nothing (D-REPORT-TREE-REVIEW D4, user 2026-12-04: Vee_Exact).
+        qchem::report::Scope term("Vee_Exact");
+        qchem::report::Set("operator", "Vee");
         qchem::report::Set("coulombRoute", "exact four-centre J");
         return rTerm::Of(new Vee_HF);
     }
     if (UsesCoulombFitBasis(coulomb))
     {
-        Vee_FitDunlap::fbs_t fb=BuildTermFit<BasisSet::rFIT_CD_ABS>("Hartree", "Hartree ρ fit",
+        Vee_FitDunlap::fbs_t fb=BuildTermFit<BasisSet::rFIT_CD_ABS>("Vee_Fit_Dunlap", "Hartree ρ fit",
             [&]{return OneCoulombFit(coulombFit, [&]{return bs->CreateCDFitBasisSet(st.get());});});
         // Dunlap needs a Coulomb METRIC, so a δ basis (none) cannot reach it: the route enum picks the fit, and this branch only
         // ever builds the Gaussian one.  Ruling (g)'s "refuse Dunlap on a δ basis" has no deck path to fire on today.
@@ -309,7 +310,7 @@ rTerm MakeCoulombTerm(MolecularTermContext& share, const CoulombRoute& coulomb, 
     const int  lMax=ResolvedLMax(coulomb, multipole, qcMesh::ExactAngularDegree(hmp.angular, hmp.angularDegree));
     BasisSet::FitQuadrature quad;      // the operator's mesh: every point
     BasisSet::FitQuadrature fitQuad;   // the δ basis's points: the representatives on a folded δ run (one per orbit), else quad
-    const auto fb=BuildTermFit<BasisSet::rFIT_SF_ABS>("Hartree", "Hartree ρ fit", [&]
+    const auto fb=BuildTermFit<BasisSet::rFIT_SF_ABS>("Vee_Fit", "Hartree ρ fit", [&]
     {
         qchem::report::Set("coulombFit", multipole ? "multipole" : "delta");
         qchem::report::Set("coulombOperator", direct ? "direct sum" : analytic ? "analytic (ij|delta)" : "radial Poisson");
