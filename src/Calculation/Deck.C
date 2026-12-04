@@ -109,7 +109,7 @@ struct RunSpec
     //! itself to the console; its result summary goes in the revision record under `results`.  Prerequisites are checked by \c Resolve BEFORE the SCF starts.
     struct PostAction
     {
-        enum class Kind { EstimateHubbardU, HubbardLoop, IndependentResponse, HubbardLinearResponse, HubbardFiniteDifference, GridAudit, EggBox, XCMeshAudit, Displace, Gradient, Relax };
+        enum class Kind { EstimateHubbardU, HubbardLoop, IndependentResponse, HubbardLinearResponse, HubbardFiniteDifference, GridAudit, EggBox, XCMeshAudit, Displace, Gradient, Relax, CoulombAudit };
         Kind                kind = Kind::EstimateHubbardU;
         size_t              maxOuter = 20;        //!< hubbardLoop: outer steps allowed
         double              tolU_eV  = 1e-4;      //!< hubbardLoop: |dU| convergence per manifold (eV)
@@ -128,6 +128,10 @@ struct RunSpec
         //! gridAudit: how much FINER the reference rasters are than the run's, as an alias exponent margin x_ref - x_run (doc/GridEpsilonPlan.md
         //! §3; C2 step 3 -- the named BallOnly/AliasFree rasters are gone)
         double referenceMargin = SolidCalculation::kReferenceMargin;
+        //! coulombAudit (a MOLECULE's, OOD deck row remainder (a), 2026-12-04): the reference Hartree route the run's J is measured against
+        //! at the converged D (\c MoleculeCalculation::CoulombAudit).  Default the four-centre J, the accuracy oracle; an Auxiliary reference
+        //! states its \c auxBasis (no policy runs in an audit).
+        Hamiltonian::CoulombRoute coulombReference{.route=Hamiltonian::HartreeRoute::Exact};
         //! eggBox: the rigid translation (bohr) of every atom; the default is a GENERIC direction (no symmetry plane), 0.037 bohr -- the
         //! NaF F-site egg-box was measured at 0.03 (doc/GridEpsilonPlan.md §5 verdict 5)
         rvec3_t shift{0.03,0.02,0.01};
@@ -299,6 +303,9 @@ struct RunOutcome
     std::string            summary;               //!< the one-line verdict (or the failure reason)
     struct PostResult { std::string action; bool ok=true; std::string summary; };
     std::vector<PostResult> postSCF;              //!< one per \c RunSpec::postSCF entry, in order (also written to the revision's `results`)
+    //! THE RUN SUMMARY, every kind (the record's `results.run`, and rundeck's `RUN ...` line; it replaced CLIapps/q2probe, 2026-12-04):
+    //! setupSeconds / scfSeconds (walls), iterations, peakRSS_MB; a molecule adds xcMesh, pilotRounds, Eee.  Null when no SCF ran.
+    json                    run;
 };
 //! \brief RUN a deck, ANY structure: resolve it, CLAIM and WRITE its revision `<outDir>/<structure>.rNNN.json` (BEFORE the SCF, so even a
 //! crashed run leaves its record), prepare the kind's calculation (a cell's \c SolidCalculation; a molecule's or an atom's through its
