@@ -19,12 +19,6 @@ struct ChannelDifference : public virtual ScalarFunction<double>
     const ScalarFunction<double>* itsUp;
     const ScalarFunction<double>* itsDown;
 };
-//! m of an unpolarized state: a field, not an absence (the facades' ZeroField twin).
-struct ZeroSpin : public virtual ScalarFunction<double>
-{
-    double  operator()(const rvec3_t&) const override {return 0.0;}
-    rvec3_t Gradient  (const rvec3_t&) const override {return rvec3_t(0.0, 0.0, 0.0);}
-};
 //! One saved orbital of a REAL block: \f$\psi(r)=\sum_\mu c_\mu\chi_\mu(r)\f$ on the block's own functions.
 struct SavedRealOrbital : public virtual ScalarFunction<double>
 {
@@ -78,7 +72,7 @@ StateView::StateView(std::unique_ptr<const Calculation> owner, SavedState saved,
     I.blocks=std::move(blocks);
     I.rho   =std::move(rho);
     if (up) I.m=std::make_unique<ChannelDifference>(up, down);
-    else    I.m=std::make_unique<ZeroSpin>();
+    else    I.m=std::make_unique<ZeroField>();   // m of an unpolarized state: a field, not an absence (qchem.Calculation's)
 
     // THE LEVELS, built exactly as Calculation::WalkLevels builds the live list: block by block in the saved (canonical) order, each
     // block's orbitals in their saved order (WriteOrbitals walked the live block's Iterate()), then ONE stable sort on e.  The label
