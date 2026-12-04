@@ -468,6 +468,19 @@ public:
 };
 
 TEST_F(BasisSet_BS,Overlap) {TestOverlap(3e-11);}
+// A g shell (l = 4) works, not just builds (D-WARNINGS 2026-12-03: the old boundary-drop loop wrapped for l > 3 and aborted; user:
+// "an excited state calculation could require g functions").  Independent value: the analytic overlap of the l = 4 block against a
+// quadrature of the same functions on the atom mesh, as TestOverlap does for s..f.
+TEST_F(BasisSet_BS,AGShellOverlapMatchesItsQuadrature)
+{
+    BSpline::Evaluator<6> g(5,0.01,20.0,Symmetry::YFactory(4));
+    const size_t N=g.size();
+    ASSERT_GT(N,0u);
+    rsmat_t S(N);
+    for (auto i:iv_t(0,N)) for (auto j:iv_t(i,N)) S(i,j)=g.Overlap(i,j);
+    for (auto d:blazem::diagonal(S)) EXPECT_NEAR(d,1.0,1e-15);
+    EXPECT_NEAR(blazem::max(blazem::abs(S-qcMesh::Overlap(itsMesh,g))),0.0,3e-11);
+}
 TEST_F(BasisSet_BS,Grad2  ) {TestGrad2  (1e-4);}
 TEST_F(BasisSet_BS,Inv_r1 ) {TestInv_r1 (5e-9);}
 TEST_F(BasisSet_BS,Inv_r2 ) {TestInv_r2 (5e-3);}
