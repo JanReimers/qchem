@@ -2,7 +2,8 @@
  "_doc": [
   "OWNER of the vendored state decks/states/NiO_AFM2_k222_MagneticInsulator.h5 (panel gate GPW_NiO.k222_Pol_Smear_Kerker_Pulay_Null_Saved_RestoresOnItsOwnHistory_Panel_Long).  NiO AFM-II k222 MagneticInsulator COLD from IonicSAD, then the raster pilot's re-convergence; ~1.5 h at 6 threads, 2.7 GB.  Measured 2026-11-13: 18 + 10 iterations, E -106.3514267289 on the first grids, -106.3510571976 after the pilot.",
   "REFRESH ONLY WHEN THE GATE'S CLAIM REQUIRES IT (controller ruling 2026-11-13), never as routine: every refresh adds the full 6.4 MB to git history.  Run:  rundeck decks/panel/NiO_k222_MagneticInsulator_Cold.json --out $(scripts/rundir qchem6 NiO), re-judge the gate's pins against this run (doc/Pins.md pin 10), then cp the saved file over the vendored one.",
-  "gzip-6 measured 2026-11-13 shrinks the file only 26% (6.39 -> 4.73 MB; shuffle + gzip 5.20 MB): the writer stays uncompressed."
+  "gzip-6 measured 2026-11-13 shrinks the file only 26% (6.39 -> 4.73 MB; shuffle + gzip 5.20 MB): the writer stays uncompressed.",
+  "solid.xcMeshSymmetric true is STATED (lane S 2026-12-04): the vendored state was produced on the invariant Becke mesh, and since policy XCMeshInvariance a free run's unstated mesh resolves plain.  Stating it keeps a refresh on the mesh the warm-restore deck restores onto (it states the same)."
  ],
  "structure": "NiO_AFM2",
  "schema": 2,
@@ -26,6 +27,9 @@
  "basis": {
   "data": "VALENCE_LOWQ_VA",
   "angular": "spherical"
+ },
+ "solid": {
+  "xcMeshSymmetric": true
  },
  "scf": {
   "recipe": "MagneticInsulator",
