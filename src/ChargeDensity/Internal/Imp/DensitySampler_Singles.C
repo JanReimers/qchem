@@ -44,10 +44,11 @@ double GroupResidualOf(const rvec_t& rho0, const rvec_t& rho, const rvec_t& m0, 
 
 template <class T> tSinglesDensitySampler<T>::tSinglesDensitySampler(fit_t fit, BasisSet::FitQuadrature quad, const XCSourceRoute& source,
                                                                      std::shared_ptr<const qcMesh::SitePartition> sites,
-                                                                     const SamplingAccuracy& accuracy)
+                                                                     const SamplingAccuracy& accuracy, BasisSet::FoldPlan folds)
     : itsFit(std::move(fit))
     , itsXCSource(source)
     , itsQuad(std::move(quad))
+    , itsFoldPlan(std::move(folds))
     , itsSites(std::move(sites))
 {
     itsTarget.accuracy=accuracy;
@@ -644,9 +645,10 @@ tSinglesDensitySampler<T>::VirialT(const tobs_t<U>* bs, const rvec_t& v, const h
     return Outcome<rmat3d_t,AD::NoGradient>::Ok(V);
 }
 
-// THE k-FOLD of the whole-density calls (user ruling 2026-11-22 "yes").  Each block (either scalar) is one entry; entries whose blocks are
-// KFoldable with one non-zero domain AND see the same field (one spin's v, and on a GGA its w) form a group, and a group of two or more goes
-// through its first block's AdjointFolded (a GGA: AdjointGGAFolded, lane S 2026-11-29) with every member's D widened
+// THE k-FOLD of the whole-density calls (user ruling 2026-11-22 "yes"; an IRREP fold since D-KFOLDABLE-CAST, 2026-12-04).  Each block (either
+// scalar) is one entry; entries whose blocks MY FOLD PLAN names (the factory's \c BasisSet::FoldPlan, never a cast on the block) with one
+// non-zero domain AND see the same field (one spin's v, and on a GGA its w) form a group, and a group of two or more goes
+// through its first block's IrrepFoldAdjoint::AdjointFolded (a GGA: AdjointGGAFolded, lane S 2026-11-29) with every member's D widened
 // onto the complex face.  The rest go alone, exactly as the per-block calls.  Linear end to end: the finish (owners, the u moment) of a summed
 // result is the sum of the finishes.  An entry's w null is the LDA call, bit for bit the pre-GGA fold.
 template <class T> template <class Res, class Finish, class Add> Outcome<Res,AD::NoGradient>
@@ -666,9 +668,10 @@ tSinglesDensitySampler<T>::FoldedEntriesT(const std::vector<FoldEntry>& e, const
         if (done[i]) continue;
         done[i]=true;
         std::vector<size_t> grp{i};
-        if (e[i].kf && e[i].kf->FoldDomain()[0]!=0)
+        const BasisSet::IrrepFold* fi=e[i].Fold();
+        if (fi && fi->FoldDomain()[0]!=0)
             for (size_t j=i+1;j<e.size();j++)
-                if (!done[j] && e[j].kf && e[j].v==e[i].v && e[j].w==e[i].w && e[j].kf->FoldDomain()==e[i].kf->FoldDomain())
+                if (!done[j] && e[j].Fold() && e[j].v==e[i].v && e[j].w==e[i].w && e[j].Fold()->FoldDomain()==fi->FoldDomain())
                     { grp.push_back(j); done[j]=true; }
         if (grp.size()==1) { const R r=alone(e[i]); if (!r) return r; add(total, *r); continue; }
         // The group: the lead's face, the weights c = w v (and b = w 𝐰), every member's D on the complex face.
@@ -682,31 +685,32 @@ tSinglesDensitySampler<T>::FoldedEntriesT(const std::vector<FoldEntry>& e, const
         rvec3vec_t b;
         if (e[i].w) { b.resize(m.size()); for (size_t g=0; g<b.size(); g++) b[g]=w[g]*(*e[i].w)[g]; }
         std::vector<chmat_t> widened; widened.reserve(grp.size());   // reserved: the terms point into it
-        std::vector<BasisSet::KFoldTerm> terms;
+        std::vector<BasisSet::IrrepFoldTerm> terms;
         for (size_t j : grp)
         {
             const FoldEntry& x=e[j];
             if (x.bs)
             {
-                if constexpr (std::is_same_v<T,dcmplx>) { terms.push_back({x.kf, x.D}); continue; }
+                if constexpr (std::is_same_v<T,dcmplx>) { terms.push_back({x.Fold(), x.D}); continue; }
                 else { chmat_t d(x.D->rows()); for (size_t r=0;r<d.rows();r++) for (size_t s=r;s<d.rows();s++) d(r,s)=dcmplx((*x.D)(r,s),0.0);
                        widened.push_back(std::move(d)); }
             }
             else { chmat_t d(x.rD->rows()); for (size_t r=0;r<d.rows();r++) for (size_t s=r;s<d.rows();s++) d(r,s)=dcmplx((*x.rD)(r,s),0.0);
                    widened.push_back(std::move(d)); }
-            terms.push_back({x.kf, &widened.back()});
+            terms.push_back({x.Fold(), &widened.back()});
         }
-        auto viaLead=[&]<class U>(const tobs_t<U>* lead)->R   // the lead block's adjoint face (an implicit upcast)
+        // The lead block's adjoint face (an implicit upcast) for its refusals, and its fold face (from my plan) for the folded walk.
+        auto viaLead=[&]<class U>(const tobs_t<U>* lead, const BasisSet::IrrepFoldAdjoint<U>* fold)->R
         {
             const BasisSet::CentreAdjoint<U>& face=*lead;
             if (!face.CanAdjoint()) return R::Fail({"the orbital block "+lead->Name()+" gives no point-set pullback"});
             if (e[i].w && !face.CanAdjointGGA()) return R::Fail({"the orbital block "+lead->Name()+" gives no GGA point-set pullback (its family has no basis Hessian yet)"});
-            const auto p= e[i].w ? face.AdjointGGAFolded(m.Points(), c, b, terms, st)
-                                 : face.AdjointFolded(m.Points(), c, terms, st);
+            const auto p= e[i].w ? fold->AdjointGGAFolded(m.Points(), c, b, terms, st)
+                                 : fold->AdjointFolded(m.Points(), c, terms, st);
             if (!p) return R::Fail(p.Error());
             return R::Ok(finish(*p));
         };
-        const R r= e[i].bs ? viaLead(e[i].bs) : viaLead(e[i].rbs);
+        const R r= e[i].bs ? viaLead(e[i].bs, e[i].fold) : viaLead(e[i].rbs, e[i].rfold);
         if (!r) return r;
         add(total, *r);
     }
@@ -716,8 +720,8 @@ template <class T> template <class Res, class Finish, class Add> Outcome<Res,AD:
 tSinglesDensitySampler<T>::FoldedBlocksT(const SampledBlocks<T>& b, const Structure* st, Res total, Finish finish, Add add) const
 {
     std::vector<FoldEntry> e;
-    for (const auto& x : b.blocks) e.push_back({x.bs, x.D, nullptr, nullptr, x.v, nullptr, dynamic_cast<const BasisSet::KFoldable*>(x.bs)});
-    for (const auto& x : b.real)   e.push_back({nullptr, nullptr, x.bs, x.D, x.v, nullptr, dynamic_cast<const BasisSet::KFoldable*>(x.bs)});
+    for (const auto& x : b.blocks) e.push_back({x.bs, x.D, nullptr, nullptr, x.v, nullptr, itsFoldPlan.Find(*x.bs), nullptr});
+    for (const auto& x : b.real)   e.push_back({nullptr, nullptr, x.bs, x.D, x.v, nullptr, nullptr, itsFoldPlan.Find(*x.bs)});
     return FoldedEntriesT(e, st, std::move(total), finish, add);
 }
 template <class T> Outcome<rvec3vec_t,AD::NoGradient> tSinglesDensitySampler<T>::MakeMatrixPullbackBlocks(const SampledBlocks<T>& b, const Structure* st) const
@@ -804,8 +808,8 @@ template <class T> Projections DeltaGradientProjector<T>::ProjectField(const Sca
 }
 
 template <class T, class Base> tSinglesGradientSampler<T,Base>::tSinglesGradientSampler(typename tSinglesDensitySampler<T>::fit_t fit,
-                                                                                         BasisSet::FitQuadrature quad)
-    : Base(fit, quad)
+                                                                                         BasisSet::FitQuadrature quad, BasisSet::FoldPlan folds)
+    : Base(fit, quad, {}, {}, {}, std::move(folds))
     , itsGrad(fit, *quad.GetMesh())
 {
     if (!this->itsQuad.CanSymmetrizeVectors())
@@ -946,18 +950,18 @@ tSinglesGradientSampler<T,Base>::MakeMatrixVirialGGA(const tobs_t<T>* bs, const 
 
 // THE k-FOLD of the GGA force and virial (lane S 2026-11-29): the base's fold engine with each entry's {v, w}, finished and A1-projected as
 // the single-block calls (linear, so the finish and the projection of the sum are the sum of theirs).
-template <class T, class Base> std::vector<typename Base::FoldEntry> tSinglesGradientSampler<T,Base>::GGAEntries(const SampledBlocksGGA<T>& b)
+template <class T, class Base> std::vector<typename Base::FoldEntry> tSinglesGradientSampler<T,Base>::GGAEntries(const SampledBlocksGGA<T>& b) const
 {
     std::vector<typename Base::FoldEntry> e;
     for (const auto& x : b.blocks)
     {
         if (!x.w) throw std::invalid_argument("tSinglesGradientSampler: a GGA block arrived without its gradient adjoint w");
-        e.push_back({x.bs, x.D, nullptr, nullptr, x.v, x.w, dynamic_cast<const BasisSet::KFoldable*>(x.bs)});
+        e.push_back({x.bs, x.D, nullptr, nullptr, x.v, x.w, this->itsFoldPlan.Find(*x.bs), nullptr});
     }
     for (const auto& x : b.real)
     {
         if (!x.w) throw std::invalid_argument("tSinglesGradientSampler: a GGA block arrived without its gradient adjoint w");
-        e.push_back({nullptr, nullptr, x.bs, x.D, x.v, x.w, dynamic_cast<const BasisSet::KFoldable*>(x.bs)});
+        e.push_back({nullptr, nullptr, x.bs, x.D, x.v, x.w, nullptr, this->itsFoldPlan.Find(*x.bs)});
     }
     return e;
 }

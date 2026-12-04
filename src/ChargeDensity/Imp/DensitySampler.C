@@ -26,7 +26,7 @@ namespace qchem::ChargeDensity
 // once, and latched for the run by the simple fact that the Hamiltonian builds this object once.
 std::shared_ptr<const DensitySampler>
 MakeDensitySampler(const fitbasis_t& fb, BasisSet::FitQuadrature quad, const XCSourceRoute& source, std::shared_ptr<const qcMesh::SitePartition> sites,
-                   const SamplingAccuracy& accuracy)
+                   const SamplingAccuracy& accuracy, BasisSet::FoldPlan folds)
 {
     assert(fb);
     // CAPABILITY decides.  A basis that carries the {r}<->{G} transforms is raster-backed, so its
@@ -59,17 +59,17 @@ MakeDensitySampler(const fitbasis_t& fb, BasisSet::FitQuadrature quad, const XCS
         }
         return raster;
     }
-    return std::make_shared<const SinglesDensitySampler>(fb, std::move(quad), source, std::move(sites), accuracy);
+    return std::make_shared<const SinglesDensitySampler>(fb, std::move(quad), source, std::move(sites), accuracy, std::move(folds));
 }
 
 std::shared_ptr<const DensitySampler>
 MakeAuxiliaryFitSampler(const fitbasis_t& delta, BasisSet::FitQuadrature points, const LatticeSummedSet& a1, const XCSourceRoute& source,
-                        const SamplingAccuracy& accuracy)
+                        const SamplingAccuracy& accuracy, BasisSet::FoldPlan folds)
 {
     if (!points.GetMesh()) throw std::logic_error("MakeAuxiliaryFitSampler: the periodic A1 fit needs the XC point set");
     if (!delta) throw std::logic_error("MakeAuxiliaryFitSampler: the periodic A1 fit samples rho[D] through the delta basis on the XC points");
     auto fit=std::make_shared<const GaussianFitSpace>(a1, points);
-    auto inner=MakeDensitySampler(delta, points, source, {}, accuracy);
+    auto inner=MakeDensitySampler(delta, points, source, {}, accuracy, std::move(folds));
     return std::make_shared<const FittedPotentialDensitySampler>(fit, inner);
 }
 
@@ -97,7 +97,7 @@ MakeDensityGradientSampler(const std::shared_ptr<const BasisSet::rFIT_SF_ABS>& f
 }
 
 std::shared_ptr<const DensityGradientSampler>
-MakeDensityGradientSampler(const fitbasis_t& fb, BasisSet::FitQuadrature quad, const XCSourceRoute& source)
+MakeDensityGradientSampler(const fitbasis_t& fb, BasisSet::FitQuadrature quad, const XCSourceRoute& source, BasisSet::FoldPlan folds)
 {
     if (source.fromDM)
         throw std::invalid_argument("MakeDensityGradientSampler: policy.xcFromDM is not wired on the density-gradient (GGA) route -- "
@@ -107,7 +107,7 @@ MakeDensityGradientSampler(const fitbasis_t& fb, BasisSet::FitQuadrature quad, c
         throw std::invalid_argument("MakeDensityGradientSampler: the fit "+fb->Name()+" is not a point (delta) basis, and only the delta "
                                     "route samples the density gradient (GGA stage 3)");
     if (!quad.GetMesh()) throw std::invalid_argument("MakeDensityGradientSampler: the delta basis needs its quadrature (the XC points)");
-    return std::make_shared<const SinglesGradientSampler>(fb, std::move(quad));
+    return std::make_shared<const SinglesGradientSampler>(fb, std::move(quad), std::move(folds));
 }
 
 std::shared_ptr<const tDensitySampler<double>>
