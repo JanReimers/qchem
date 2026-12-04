@@ -326,8 +326,8 @@ public:
 
     //! The run's memory and the run's request -- so a composite can rebuild THIS policy at ANOTHER scalar
     //! (the mixed-mesh cross arm) with one Factory call and no side channel.
-    OccupationState&        State()  const {return itsState;}
-    const OccupationConfig& Config() const {return itsConfig;}
+    OccupationState&        State()  const [[clang::lifetimebound]] {return itsState;}
+    const OccupationConfig& Config() const [[clang::lifetimebound]] {return itsConfig;}
 
 protected:
     OccupationState& itsState;    //!< the run's persistent memory (not owned; outlives every policy)

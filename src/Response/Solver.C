@@ -120,7 +120,7 @@ public:
     LR_HubbardU(QMeshResponse r, std::vector<Hamiltonian::HubbardChannel> channels);
     virtual std::vector<Hamiltonian::HubbardEstimate> Evaluate() const override;
     virtual std::ostream& Write(std::ostream&) const override;
-    const QMeshResponse& Response() const {return itsR;}
+    const QMeshResponse& Response() const [[clang::lifetimebound]] {return itsR;}
 private:
     QMeshResponse                           itsR;
     std::vector<Hamiltonian::HubbardChannel> itsChannels;

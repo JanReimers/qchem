@@ -873,7 +873,7 @@ public:
     ~SolidSession();
     //! How the LAST point's rasters were decided: "piloted" (its own raster pilot ran) or "frozen" (it sampled on the first point's).  Empty
     //! before any point.  For a driver's history (lane H, relax item 5: what each point paid).
-    const std::string& LastPointRasters() const {return itsLastRasters;}
+    const std::string& LastPointRasters() const [[clang::lifetimebound]] {return itsLastRasters;}
     PESGeometry Reference() const override;
     //! THROWS when \a cell is empty, when \a R has not one position per atom, or when the atoms MOVED on a setup resolved from a
     //! pre-built basis (no recipe to remake it with -- resolve the setup from a \c GaussianBasisRecipe).  A cell that differs

@@ -58,9 +58,9 @@ public:
         [[maybe_unused]] bool itsOwned=false;
     };
 
-    const Cache2& Omega() const {return itsΩ;}      //!< Ω of a primitive pair, keyed (serial a, serial b)
-    const Cache2& RNLM () const {return itsRNLM;}   //!< the 3/4-centre RNLM, keyed (Ω serial, primitive or Ω serial)
-    const Cache3& H3   () const {return itsH3;}     //!< the 3-centre Hermite block, keyed by the primitive triple's serials
+    const Cache2& Omega() const [[clang::lifetimebound]] {return itsΩ;}      //!< Ω of a primitive pair, keyed (serial a, serial b)
+    const Cache2& RNLM () const [[clang::lifetimebound]] {return itsRNLM;}   //!< the 3/4-centre RNLM, keyed (Ω serial, primitive or Ω serial)
+    const Cache3& H3   () const [[clang::lifetimebound]] {return itsH3;}     //!< the 3-centre Hermite block, keyed by the primitive triple's serials
 
     size_t RAMsize() const {return itsΩ.RAMsize()+itsRNLM.RAMsize()+itsH3.RAMsize();}
 

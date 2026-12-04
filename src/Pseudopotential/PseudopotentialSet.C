@@ -22,8 +22,8 @@ public:
     //! Every set name in the data file, in file order.
     static std::vector<std::string> Names();
 
-    const std::string& Name()       const {return itsName;}
-    const std::string& Functional() const {return itsFunctional;}   //!< the XC functional the entries were generated for ("LDA", ...)
+    const std::string& Name()       const [[clang::lifetimebound]] {return itsName;}
+    const std::string& Functional() const [[clang::lifetimebound]] {return itsFunctional;}   //!< the XC functional the entries were generated for ("LDA", ...)
 
     //! Does the set resolve \a element: an explicit entry, or (the RULE) any GTH entry for the set's functional.
     bool Covers(const std::string& element) const;

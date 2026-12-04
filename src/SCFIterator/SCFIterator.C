@@ -345,10 +345,10 @@ public:
     //! energy past the layout's bound (\c FirstEnergyRefusal) names a broken Hamiltonian (2026-11-01, beta-MnO2 on a dense-d basis:
     //! +4.19e4 Ha, an aliased raster amplified by an ill-conditioned S), and iterating it only turns the defect into a
     //! plausible-looking non-convergence.  The facade turns it into its failed Outcome.
-    const std::string&  UnphysicalStop() const {return itsUnphysicalStop;}
+    const std::string&  UnphysicalStop() const [[clang::lifetimebound]] {return itsUnphysicalStop;}
     //! \brief What the last \c Iterate's line search did at GDM's energy floor (\c EnergyFloorRecord; \c fired false = never reached it).
     //! The facade, which owns policy, files it as policy GDMEnergyFloor after the stage.
-    const EnergyFloorRecord& EnergyFloor() const {return itsEnergyFloor;}
+    const EnergyFloorRecord& EnergyFloor() const [[clang::lifetimebound]] {return itsEnergyFloor;}
 
 protected:
     // --- PER-SYSTEM iteration display (doc/GPWPlan1.md item 2) -------------------------------------------
@@ -391,7 +391,7 @@ protected:
     //! The Hamiltonian this run assembles, for the DISPLAY only: a layout has to ask it whether the virial
     //! theorem is meaningful (V1.27 IsVirialValid), and a subclass layout lives outside the base's privates.
     //! Const reference, not the pointer -- a layout may ASK the Hamiltonian, never re-seat it.
-    const ham_t& Hamiltonian_() const {return *itsHamiltonian;}
+    const ham_t& Hamiltonian_() const [[clang::lifetimebound]] {return *itsHamiltonian;}
 
     // --- PER-SYSTEM density mixing (doc/CleanupCandidates.md V1.10b) ------------------------------------
     //! \brief Build this run's density mixer.  Called once at the top of \c Iterate, after the seed density

@@ -92,7 +92,7 @@ public:
     ~ExpectedCapHits();
     ExpectedCapHits(const ExpectedCapHits&)=delete;
     ExpectedCapHits& operator=(const ExpectedCapHits&)=delete;
-    const std::vector<SCFCapHit>& Hits() const {return itsHits;}
+    const std::vector<SCFCapHit>& Hits() const [[clang::lifetimebound]] {return itsHits;}
 private:
     friend void ReportSCFCapHit(const SCFCapHit&);
     std::vector<SCFCapHit> itsHits;

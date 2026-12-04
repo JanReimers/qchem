@@ -42,8 +42,8 @@ public:
     TOrbitalImp(const tobs_t<T>*,const vec_t<T>& C, const vec_t<T>& CPrime, double e, const Orbital_QNs&);
 
     virtual void   AddDensityMatrix(hmat_t<T>& D, hmat_t<T>& DPrime) const;
-    virtual const vec_t<T>& GetCoeffPrime() const {return itsCoeffPrime;}
-    virtual const vec_t<T>& GetCoeff     () const {return itsCoeff;}
+    virtual const vec_t<T>& GetCoeffPrime() const [[clang::lifetimebound]] {return itsCoeffPrime;}
+    virtual const vec_t<T>& GetCoeff     () const [[clang::lifetimebound]] {return itsCoeff;}
 
     virtual T         operator()(const rvec3_t&) const;
     virtual vec3_t<T> Gradient  (const rvec3_t&) const;

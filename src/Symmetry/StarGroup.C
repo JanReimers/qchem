@@ -67,10 +67,10 @@ class GIndexSpace : public StarIndexSpace
 {
 public:
     explicit GIndexSpace(std::vector<ivec3_t> gs);
-    const StarSpaceKey&         Key () const override {return itsKey;}
+    const StarSpaceKey&         Key () const [[clang::lifetimebound]] override {return itsKey;}
     size_t                      Size() const override {return itsGs.size();}
     bool Images(const SymOp& g, std::span<int> img, std::span<dcmplx> phase) const override;
-    const std::vector<ivec3_t>& Gs  () const {return itsGs;}
+    const std::vector<ivec3_t>& Gs  () const [[clang::lifetimebound]] {return itsGs;}
 private:
     std::vector<ivec3_t> itsGs;
     StarSpaceKey         itsKey;

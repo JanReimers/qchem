@@ -144,7 +144,7 @@ public:
     { assert(RasterEvaluator()); return RasterKerker(*RasterEvaluator(), in, out, itsRelax, itsG0); }
     double                   Relax()      const { return itsRelax; }
     bool                     HasGFilter() const { return itsG0>0.0; }   //!< G0 = 0 is the linear filter
-    const ReciprocalLattice& Recip()      const { return itsRecip; }
+    const ReciprocalLattice& Recip()      const [[clang::lifetimebound]] { return itsRecip; }
 private:
     double itsRelax, itsG0;
     std::shared_ptr<const BasisSet::cFIT_SF_ABS> itsFit;

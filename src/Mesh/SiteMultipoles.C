@@ -68,8 +68,8 @@ public:
     int    LMax       () const {return itsLMax;}
     size_t NumChannels() const {return NumSites()*itsR.size()*itsNLM;}
     //! The nodes with r > 0.  An MHL rule's first node is r = 0 with weight 0: the point at the nucleus carries no charge.
-    const std::vector<double>& Radii       () const {return itsR;}
-    const std::vector<double>& ShellWeights() const {return itsW;}   //!< \f$r_i^2dr_i\f$ on those nodes
+    const std::vector<double>& Radii       () const [[clang::lifetimebound]] {return itsR;}
+    const std::vector<double>& ShellWeights() const [[clang::lifetimebound]] {return itsW;}   //!< \f$r_i^2dr_i\f$ on those nodes
 
     //! Is point \a g on a shell of its site, so that a charge there has moments?  Only the rule's zero-weight node AT a nucleus is not.
     //! CLIENT: the δ operator's symmetrization, which has no column for such a point (\c RadialPoissonCoulomb::Potential).

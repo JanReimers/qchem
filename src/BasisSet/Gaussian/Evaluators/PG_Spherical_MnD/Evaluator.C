@@ -34,7 +34,7 @@ struct SphData
     //! Fills ns from the raw self-overlaps (the Cartesian kernel) and takes \a store, the host's parent's PrimitiveStore (S5).
     void        Init(std::shared_ptr<const PrimitiveStore> store);
     //! The store this evaluator's lookups over its own (and its parent's other blocks') primitives land in.
-    const PrimitiveStore& Primitives() const {return *itsStore;}
+    const PrimitiveStore& Primitives() const [[clang::lifetimebound]] {return *itsStore;}
     std::shared_ptr<const PrimitiveStore> itsStore=std::make_shared<PrimitiveStore>();
     std::string BasisSetID() const;  // geometry-aware cache identity (the integral cache key)
 };

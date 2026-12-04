@@ -67,11 +67,11 @@ public:
     FoldedMesh(std::shared_ptr<const Mesh> mesh, Fold fold, SiteAction sites);
 
     //! The mesh.  Null on a default-constructed (free-run) bundle -- ask before dereferencing.
-    const std::shared_ptr<const Mesh>& GetMesh() const {return itsMesh;}
+    const std::shared_ptr<const Mesh>& GetMesh() const [[clang::lifetimebound]] {return itsMesh;}
     //! \brief WHAT THIS QUADRATURE IS FOR, as a report names it ("XC mesh" unless its builder says otherwise; lane G 2026-12-03: the radial
     //! atom's Hartree route filed its own 200-point mesh's fold as "XC mesh" beside the real XC mesh's).  The BUILDER names it -- it is the
     //! one that knows which mesh it built -- and a fit over it announces its fold under this name.  A copy carries it.
-    const std::string& Role() const {return itsRole;}
+    const std::string& Role() const [[clang::lifetimebound]] {return itsRole;}
     //! A copy of this quadrature under the role \a role (the builder's naming; value semantics, nothing shared changes).
     FoldedMesh WithRole(std::string role) const {FoldedMesh m(*this); m.itsRole=std::move(role); return m;}
     bool   HasFold  () const {return !itsFold.owner.empty();}   //!< is a partition present at all?
@@ -120,14 +120,14 @@ public:
     //! \brief The Shubnikov spin actions, parallel to the op list the fold was built under.  READ-only,
     //! and for OBSERVATION (a gate counting flips, a report line) -- the projection itself is
     //! \c SymmetrizeSpin above, which is where the tags and the fold are used together correctly.
-    const std::vector<SpinAction>& GetSpinOps() const {return itsSigmas;}
+    const std::vector<SpinAction>& GetSpinOps() const [[clang::lifetimebound]] {return itsSigmas;}
     //! Is mesh point \a g fixed by some \f$\sigma\f$=Flip op?  \f$m\f$ must vanish there exactly.
     bool   IsFlipFixed(size_t g) const {return g<itsFlipFixed.size() && itsFlipFixed[g];}
     size_t NumFlipFixed() const {return itsFlipFixed.size();}   //!< 0 = no odd-field audit was supplied
 
     //! The raw partition, for the few consumers that must walk orbits themselves (the orbit-consistency
     //! filter).  Prefer the two members above: they are why this type exists.
-    const Fold& GetFold() const {return itsFold;}
+    const Fold& GetFold() const [[clang::lifetimebound]] {return itsFold;}
 
     //! \name THE PER-ORBIT CONSUMER'S VIEW (OpenWork §3, the cost lever V-FOLD-NEUTRAL did not buy; lane H 2026-11-24)
     //! On an invariant mesh, for an integrand \f$f\f$ that is itself INVARIANT under the fold's group,
@@ -145,7 +145,7 @@ public:
     //! samples of an INVARIANT field, exactly.  With no fold, the identity.
     rvec_t CopyOut(const rvec_t& repValues) const;
     //! The full-mesh index of each representative, in \c MakeRepresentativeMesh order.
-    const std::vector<size_t>& RepresentativeIndices() const {return itsRepIndex;}
+    const std::vector<size_t>& RepresentativeIndices() const [[clang::lifetimebound]] {return itsRepIndex;}
     //! \brief The REPRESENTATIVES AS A QUADRATURE: \c MakeRepresentativeMesh with no fold (nothing is left to star-average), holding
     //! THIS folded mesh as its \c Parent -- what a geometry derivative on it needs (the full mesh's weight response, the site action).
     FoldedMesh MakeRepresentatives() const;
@@ -162,7 +162,7 @@ public:
     //! Is a \c SiteAction present?
     bool HasSiteAction() const {return !itsSites.image.empty();}
     //! The site action itself, for a consumer that carries more than 3-vectors (the radial channels' real-harmonic blocks, \c SiteMultipoles::MakeChannelAction).
-    const SiteAction& GetSiteAction() const {return itsSites;}
+    const SiteAction& GetSiteAction() const [[clang::lifetimebound]] {return itsSites;}
     //! \brief The GROUP AVERAGE of one 3-vector per site: \f$g_A\leftarrow\tfrac1{|H|}\sum_k W_k^\top g_{\sigma_k(A)}\f$ -- the totally
     //! symmetric projection \f$P\f$, under which the gradient of an invariant energy at a symmetric geometry is fixed.  It is also how a
     //! per-orbit consumer gets that gradient: a member's contribution is the representative's carried by the edge op,

@@ -70,7 +70,7 @@ public:
     //! A SALC's label from the raw block's (an abstract-to-abstract cross-cast; empty when the raw block names none): its centres are
     //! the orbit of the AOs its column touches; its l, component and exponents are theirs when they all agree (-1 / empty when mixed).
     virtual std::vector<FunctionLabel> MakeFunctionLabels() const override;
-    const rmat_t&  GetO() const {return itsO;}        // this irrep's SALC columns
+    const rmat_t&  GetO() const [[clang::lifetimebound]] {return itsO;}        // this irrep's SALC columns
 
     // 1-electron integrals in the irrep basis (O^T M_raw O).
     virtual rsmat_t MakeOverlap()                 const override;

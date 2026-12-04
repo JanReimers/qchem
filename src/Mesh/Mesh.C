@@ -75,7 +75,7 @@ public:
     //! INLINE BY DESIGN (D-BUILD-BLAST, lane B 2026-11-18): \c Weights, \c size and the site-block bounds are read inside point loops,
     //! and the build has no LTO, so an out-of-line body would cost a call per loop test in every importer.  Bodies that a loop does
     //! not call live in Imp/Mesh.C.
-    const rvec_t&     Weights() const {return itsW;} //!< w_i, for the integrators.
+    const rvec_t&     Weights() const [[clang::lifetimebound]] {return itsW;} //!< w_i, for the integrators.
     size_t            size   () const {return itsW.size();}
 
     //! \name SITE BLOCKS — the partition an atom-centred mesh already carries
@@ -99,7 +99,7 @@ public:
     //! (before any wrap into a home cell).  What a GEOMETRY DERIVATIVE of an atom-centred quadrature needs: the point rides its owner, so
     //! the partition is re-evaluated at \f$R_A+u_i\f$ and the virial carries \f$u_i\f$ (lane B 2026-11-19).  EMPTY when the builder did not
     //! record it (a product or uniform grid has no owners); otherwise one per point.
-    const rvec3vec_t& OwnerOffsets() const {return itsU;}
+    const rvec3vec_t& OwnerOffsets() const [[clang::lifetimebound]] {return itsU;}
     //!@}
 
     //! Append one (point,weight) pair.  Builders (the incremental Becke mesh) push here.
@@ -160,8 +160,8 @@ class RadialMesh
 public:
     RadialMesh() = default;
     RadialMesh(rvec_t r, rvec_t w) : itsR(std::move(r)), itsW(std::move(w)) {}
-    const rvec_t& R() const {return itsR;}   //!< r_i
-    const rvec_t& W() const {return itsW;}   //!< w_i  (includes the r^2 jacobian)
+    const rvec_t& R() const [[clang::lifetimebound]] {return itsR;}   //!< r_i
+    const rvec_t& W() const [[clang::lifetimebound]] {return itsW;}   //!< w_i  (includes the r^2 jacobian)
     size_t      size() const {return itsR.size();}
 private:
     rvec_t itsR, itsW;
@@ -174,8 +174,8 @@ class AngularMesh
 public:
     AngularMesh() = default;
     AngularMesh(rvec3vec_t d, rvec_t w) : itsD(std::move(d)), itsW(std::move(w)) {}
-    const rvec3vec_t& Dirs() const {return itsD;}   //!< unit directions Omega_i
-    const rvec_t&     W   () const {return itsW;}   //!< weights, sum = 4*pi
+    const rvec3vec_t& Dirs() const [[clang::lifetimebound]] {return itsD;}   //!< unit directions Omega_i
+    const rvec_t&     W   () const [[clang::lifetimebound]] {return itsW;}   //!< weights, sum = 4*pi
     size_t          size  () const {return itsD.size();}
 private:
     rvec3vec_t itsD;

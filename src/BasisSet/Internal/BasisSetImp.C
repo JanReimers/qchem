@@ -61,7 +61,7 @@ public:
     //! every block built for this set is constructed with it, and the blocks co-own it.  PUBLIC (this class is Internal, so only the
     //! basis family and tests see it) because the builders that Insert blocks into a set they made need it at the block's construction:
     //! SphericalLatticeView's builder and the unit tests that assemble a set block by block.
-    const std::shared_ptr<BasisCache>& BlockCache() const {return itsBlockCache;}
+    const std::shared_ptr<BasisCache>& BlockCache() const [[clang::lifetimebound]] {return itsBlockCache;}
 
 protected:
     //! TAKES OWNERSHIP.  TWO overloads, one per block scalar (Step 3b): the child slot is typed by the

@@ -79,7 +79,7 @@ public:
         return Outcome<CostValue, CostFailure>::Fail(CostFailure{r.Error().details});
     }
     //! The failure of the LAST evaluation, if it failed.
-    const std::optional<Fail>& LastFailure() const {return itsFailure;}
+    const std::optional<Fail>& LastFailure() const [[clang::lifetimebound]] {return itsFailure;}
 private:
     std::optional<Fail> itsFailure;
 };
