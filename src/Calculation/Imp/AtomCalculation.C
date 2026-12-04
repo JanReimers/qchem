@@ -237,6 +237,7 @@ void AtomCalculation::BuildGraph()
 void AtomCalculation::EnterStage(const SCFStage& stage, size_t index)
 {
     AdmitStageRecipe(stage, itsSetup->opts, "atom");
+    RefuseGSpaceMixing(stage.params, "an atom, schedule stage "+std::to_string(index));   // policy DensityMixerGSpace, per stage
     // THE STAGE'S ACCELERATOR (OOD "Per-stage accelerator on a molecule or an atom", 2026-12-04): Auto is the setup's; a stated one passes
     // the setup's own admission (Null, pin 32), so no stage runs a type nobody vetted.
     const SCFAccelerators::Type t = stage.accelerator==SCFAccelerators::Type::Auto ? itsSetup->accelerator

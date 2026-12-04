@@ -257,6 +257,7 @@ std::shared_ptr<const AtomSetup> AtomSetup::Resolve(const Structure& atom, const
     RefuseUnroutedGradient(*o.model, "an atom");
     if (o.atom.xc) RefuseUnroutedGradient(*o.atom.xc, "an atom (atom.xc)");
     s->accelerator=s->AdmitAccelerator(o.accelerator, "qchem::AtomCalculation");   // Auto = DIIS; Null refused; pin 32
+    RefuseGSpaceMixing(o.scf, "an atom");   // policy DensityMixerGSpace: no G-space density to screen
     const bool densityFock = s->DensityFock();
     // The Vxc product space's admission (pin 30), asked HERE, before the basis and the Hamiltonian are built, as the molecule and the cell
     // ask it (Group face step 3b): until then the atom met it only as the Hamiltonian factory's throw, after the work was done.

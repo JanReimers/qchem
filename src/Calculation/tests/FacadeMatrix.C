@@ -762,6 +762,7 @@ public:
     {
         std::string why;
         why+=RefusedBy("the Null accelerator", "AcceleratorType", [&]{ RunOptions o=Options(); o.accelerator=SCFAccelerators::Type::Null; return AtomSetup::Admit(Atom(Z), o); });
+        why+=RefusedBy("the Kerker mixer", "DensityMixerGSpace", [&]{ RunOptions o=Options(); o.scf.Mixer=SCFParams::Mixing::Kerker; o.scf.KerkerG0=0.8; return AtomSetup::Admit(Atom(Z), o); });
         why+=RefusedBy("a stated multiplicity", "ForeignOption", [&]{ RunOptions o=Options(); o.multiplicity=3; return AtomSetup::Admit(Atom(Z), o); });
         why+=RefusedBy("two atoms", "AtomStructure", [&]{ return AtomSetup::Admit(StructureData::GetMolecule("H2O"), Options()); });
         return why;
@@ -917,7 +918,14 @@ public:
     {
         auto ramped=MoleculeCalculation::Prepare(Setup()).TakeValue();
         auto direct=MoleculeCalculation::Prepare(Setup()).TakeValue();
-        return Scheduled(*ramped, *direct, SCFParams{});
+        std::string why=Scheduled(*ramped, *direct, SCFParams{});
+        // a stage stating a mixer a molecule cannot run is refused by name, as a value (policy DensityMixerGSpace, per stage)
+        SCFParams kerker; kerker.Mixer=SCFParams::Mixing::Kerker; kerker.KerkerG0=0.8;
+        auto k=MoleculeCalculation::Prepare(Setup()).TakeValue()->Converge({SCFStage{.params=kerker}});
+        if (k) why+="a Kerker stage RAN on a molecule; ";
+        else if (k.Error().why!=SCFFailure::Why::StageRefused || k.Error().details.find("DensityMixerGSpace")==std::string::npos)
+            why+="a Kerker stage was refused for another reason: "+k.Error().details+"; ";
+        return why;
     }
     std::string StagesStateTheirAccelerator() override
     {
@@ -933,6 +941,12 @@ public:
         const RunOptions o={.model=Model::LDA, .pp="gth-lda-valence", .molecule={.basis="dzvp"}};
         std::string why;
         why+=RefusedBy("the Null accelerator", "AcceleratorType", [&]{ RunOptions d=o; d.accelerator=SCFAccelerators::Type::Null; return MoleculeSetup::Admit(h2o, d); });
+        why+=RefusedBy("Kerker-preconditioned Pulay", "DensityMixerGSpace", [&]{ RunOptions d=o; d.scf.Mixer=SCFParams::Mixing::Pulay; d.scf.KerkerG0=0.8; d.scf.PulayDepth=8; return MoleculeSetup::Admit(h2o, d); });
+        why+=RefusedBy("an Auto mixer with a Pulay depth it would drop", "DensityMixerGSpace", [&]{ RunOptions d=o; d.scf.PulayDepth=8; return MoleculeSetup::Admit(h2o, d); });
+        {   // Pulay on D (KerkerG0 0) runs on a molecule: admitted
+            RunOptions d=o; d.scf.Mixer=SCFParams::Mixing::Pulay; d.scf.PulayDepth=8;
+            if (!MoleculeSetup::Admit(h2o, d)) why+="Pulay on D (KerkerG0 0) was refused on a molecule; ";
+        }
         why+=RefusedBy("a doublet on 8 valence electrons", "SpinMultiplicity", [&]{ RunOptions d=o; d.multiplicity=2; return MoleculeSetup::Admit(h2o, d); });
         why+=RefusedBy("a stated Nelec", "ForeignOption", [&]{ RunOptions d=o; d.Nelec=8; return MoleculeSetup::Admit(h2o, d); });
         return why;
