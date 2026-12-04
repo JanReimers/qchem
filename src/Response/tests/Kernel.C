@@ -35,6 +35,7 @@ import qchem.CompositeCD;
 import qchem.ChargeDensity.Internal.TransitionDensity; // the concrete the friend reads (tests may cheat)
 import qchem.Structure;
 import qchem.MoleculeCalculation;
+import qchem.Reporting;                               // report::Run: the response's policy rows reach the console inside a run
 import qchem.SolidCalculation;                        // the converged GPW solid the periodic gates run on (R2)
 import qchem.Lattice_3D;
 import qchem.BasisSet.Lattice.BasisSet;                             // the converged H2O the FD-driven polarisability runs on
@@ -1240,6 +1241,7 @@ CarryOver SiK222BeckeCarryOver(bool impose)
                                     BasisSet::Gaussian::Engine::MnD, BasisSet::Gaussian::Angular::Cartesian));
     RunOptions o{.Nelec=8, .multiplicity=0, .species={{"Si",4}}, .solid={.densityEcut=20.0, .responseQMeshes={ivec3_t(1,1,1)}}};
     o.imposeSymmetry=impose;
+    o.solid.littleGroupResponse=true;   // the consumer this gate stands for (ruling 1's measurement): policy XCMeshInvariance builds the free run's mesh invariant
     SolidXCMesh(o).cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke);
     o.scf=SiParams(); auto calc=SolidCalculation::Prepare(SolidSetup::Resolve(lat, mol, o)).TakeValue(); (void)calc->Converge();
 
@@ -1391,6 +1393,7 @@ void LittleGroupEqualsFull(ivec3_t Nq, qcMesh::UnitCellKind xc=qcMesh::UnitCellK
                                     BasisSet::Gaussian::Engine::MnD, BasisSet::Gaussian::Angular::Cartesian));
     RunOptions o{.Nelec=8, .multiplicity=0, .species={{"Si",4}}, .solid={.densityEcut=20.0, .hubbard={{.site=0, .l=1, .U=0.0, .projector=qchem::Hamiltonian::HubbardProjectorKind::SiteShells}}, .responseQMeshes={ivec3_t(1,1,1)}}};
     o.spins={0,0};
+    o.solid.littleGroupResponse=true;   // the reduced solve below: policy XCMeshInvariance builds the free run's mesh invariant, as a deck stating littleGroupK does
     SolidXCMesh(o).cellKind=qcMesh::CellKind::RecipeStated(xc);
     o.scf=SiParams(); auto calc=SolidCalculation::Prepare(SolidSetup::Resolve(lat, mol, o)).TakeValue(); (void)calc->Converge();
     ASSERT_TRUE(calc->DidConverge());
@@ -1432,3 +1435,42 @@ TEST(ResponseLittleGroup, GPW_Si_k222_q211_Becke_ReducedEqualsFull)      {Little
 //! The SAFETY NET (ruling 1): the uniform-raster XC route breaks the group numerically (OpenWork §3, F off by up to 7e-3 Ha), so
 //! the orbital measurement must REJECT the ops it breaks -- and the reduced answer still equals the full one.
 TEST(ResponseLittleGroup, GPW_Si_k222_q211_ReducedEqualsFull_Long) {LittleGroupEqualsFull(ivec3_t(2,1,1), qcMesh::UnitCellKind::Uniform);}
+
+//! POLICY LittleGroupOnAPlainMesh (with XCMeshInvariance, lane S 2026-12-03): a little-group response asked of a FREE run whose Becke
+//! mesh resolved PLAIN (no consumer stated at setup) reduces nothing -- the measurement rejects the ops the mesh breaks, so the answer
+//! is the full mesh's -- and says so by name (WARN AND RUN: the number is right, the speed-up is lost).  The twin states the consumer
+//! and is silent.  Si Γ (one block): the row is the setup's mesh, not the k count.
+namespace {
+std::string LittleGroupConsole(bool consumerStated)
+{
+    FCCUnitCell cell(10.26);
+    cell.AddAtom(14, {0,0,0});
+    cell.AddAtom(14, {0.25,0.25,0.25});
+    Lattice_3D lat(cell, ivec3_t(1,1,1));
+    auto mol=std::shared_ptr<const BasisSet::Real_BS>(
+        BasisSet::Gaussian::Factory(BasisSet::Gaussian::BasisSetData::SIPP_SR, &cell,
+                                    BasisSet::Gaussian::Engine::MnD, BasisSet::Gaussian::Angular::Cartesian));
+    RunOptions o{.Nelec=8, .multiplicity=0, .species={{"Si",4}}, .solid={.densityEcut=20.0, .hubbard={{.site=0, .l=1, .U=0.0, .projector=qchem::Hamiltonian::HubbardProjectorKind::SiteShells}}, .responseQMeshes={ivec3_t(1,1,1)}}};
+    o.spins={0,0};
+    o.solid.littleGroupResponse=consumerStated;
+    SolidXCMesh(o).cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke);
+    o.scf=SiParams(); auto calc=SolidCalculation::Prepare(SolidSetup::Resolve(lat, mol, o)).TakeValue(); (void)calc->Converge();
+    EXPECT_TRUE(calc->DidConverge());
+    const qchem::report::Run run("littleGroupOnAPlainMesh");   // the response's policy rows file into this run's report
+    testing::internal::CaptureStdout();
+    auto r=calc->HubbardLinearResponse(ivec3_t(1,1,1), KrylovParams{.tol=1e-9}, {}, Response::HubbardResolution::Manifold, false, true);
+    const std::string out=testing::internal::GetCapturedStdout()+qchem::report::CurrentRunReport().dump();   // the console and the run's json
+    EXPECT_TRUE(r.IsOk()) << "the response runs either way: " << (r.IsOk() ? std::string() : r.Error().detail);
+    return out;
+}
+} // namespace
+TEST(ResponseLittleGroup, GPW_Si_Γ_Becke_OnAPlainMeshWarnsByName)
+{
+    const std::string out=LittleGroupConsole(false);
+    EXPECT_NE(out.find("LittleGroupOnAPlainMesh"), std::string::npos) << "a reduction the plain mesh cannot give must say so by name";
+}
+TEST(ResponseLittleGroup, GPW_Si_Γ_Becke_ConsumerStatedIsSilent)
+{
+    const std::string out=LittleGroupConsole(true);
+    EXPECT_EQ(out.find("LittleGroupOnAPlainMesh"), std::string::npos) << "the consumer stated at setup: the mesh is invariant, nothing to warn";
+}

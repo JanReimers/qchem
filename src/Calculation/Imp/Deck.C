@@ -491,7 +491,7 @@ json ToJson(const RunOptions& o)
     json solid={{"densityEcut",o.solid.densityEcut},{"cutoffFactor",o.solid.cutoffFactor},{"ladderFactor",o.solid.ladderFactor},
             {"images",NameOf(o.solid.images,kImages)},{"kShift",{o.solid.kShift.x,o.solid.kShift.y,o.solid.kShift.z}},
             {"tolerances",ToJson(o.solid.tolerances)},{"policy",ToJson(o.solid.policy)},{"hubbard",hub},
-            {"perKFermiLevels",o.solid.perKFermiLevels},{"xcMeshSymmetric",o.solid.xcMeshSymmetric},
+            {"perKFermiLevels",o.solid.perKFermiLevels},
             {"xcOrbitalTables",NameOf(o.solid.xcOrbitalTables,kOrbitalTables)},
             {"xcPointsRetention",NameOf(o.solid.xcPointsRetention,kXCPointsRetention)},
             {"xcRungFeed",NameOf(o.solid.xcRungFeed,kXCRungFeed)},
@@ -499,6 +499,7 @@ json ToJson(const RunOptions& o)
             {"numBands",o.solid.numBands},
             {"spinsShareFermi",o.solid.spinsShareFermi},{"greyImposition",o.solid.greyImposition},{"momFromSeed",o.solid.momFromSeed},
             {"siteCharges",o.solid.siteCharges}};
+    if (o.solid.xcMeshSymmetric) solid["xcMeshSymmetric"]=*o.solid.xcMeshSymmetric;   // stated only: unstated is policy XCMeshInvariance
     if (o.solid.grid.eta) solid["accuracyCalibration"]={{"vlocLong",o.solid.grid.eta->vlocLong},{"density",o.solid.grid.eta->density}};   // stated only
     if (o.solid.grid.vlocRoutingEta!=BasisSet::Gaussian::GridAccuracy{}.vlocRoutingEta) solid["accuracyCalibration"]["vlocRouting"]=o.solid.grid.vlocRoutingEta;
     if (o.solid.grid.rungGateC!=BasisSet::Gaussian::GridAccuracy{}.rungGateC) solid["accuracyCalibration"]["rungGateC"]=o.solid.grid.rungGateC;
@@ -625,7 +626,7 @@ static void SolidBlockFromJson(const json& j, RunOptions& o)
         throw std::runtime_error("deck: solid.globalFermi is RETIRED -- one Fermi level across the k-mesh is now the DEFAULT for a "
                                  "smeared run; delete the key (true), or set solid.perKFermiLevels true for the old per-k default (false)");
     f.Get("perKFermiLevels",o.solid.perKFermiLevels);
-    f.Get("xcMeshSymmetric",o.solid.xcMeshSymmetric);   // false = the plain atom-centred mesh: a displacement path needs it (RunOptions)
+    GetOpt(f,j,"xcMeshSymmetric",o.solid.xcMeshSymmetric);   // unstated = policy XCMeshInvariance; false = the plain atom-centred mesh (RunOptions)
     f.GetEnum("xcOrbitalTables",o.solid.xcOrbitalTables,kOrbitalTables);   // dense | images | auto: a memory-vs-speed trade-off (RunOptions)
     f.GetEnum("xcPointsRetention",o.solid.xcPointsRetention,kXCPointsRetention);   // keep | rebuild | auto: the pilot's reference meshes across rounds
     f.GetEnum("xcRungFeed",o.solid.xcRungFeed,kXCRungFeed);   // auto | pairsOnL0 (B) | rungMultiple (C): a cost choice (qchem.XCRungPolicy)
@@ -1337,7 +1338,7 @@ Materials::Material Resolve(RunSpec& spec)
                 if (a.group==PostAction::RelaxGroup::None && spec.opts.imposeSymmetry)
                     throw std::runtime_error(who+"group none moves atoms off the imposed group -- relax a free run (imposeSymmetry false), or keep group detected");
                 // The session's own refusal (SolidSession throws it), run here so the deck fails before its SCF.
-                if (!spec.opts.imposeSymmetry && spec.basis.family==RunOptions::Solid::OrbitalBasis::GPW && spec.opts.solid.xcMeshSymmetric)
+                if (!spec.opts.imposeSymmetry && spec.basis.family==RunOptions::Solid::OrbitalBasis::GPW && spec.opts.solid.xcMeshSymmetric.value_or(false))   // unstated resolves plain here: no little-group response on a path
                     throw std::runtime_error(who+"a free Gaussian run's XC mesh follows the group detected at EACH geometry, so the surface jumps "
                                              "as the atoms move -- set solid.xcMeshSymmetric false (the plain atom-centred mesh)");
             }
@@ -1365,7 +1366,7 @@ Materials::Material Resolve(RunSpec& spec)
                 displaced=true;
                 // The session's own refusal, run here so a deck fails before its SCF: a free mesh made invariant under the group detected at
                 // EACH geometry switches along a path that breaks it (OpenWork, closed 2026-10-30).
-                if (!spec.opts.imposeSymmetry && spec.basis.family==RunOptions::Solid::OrbitalBasis::GPW && spec.opts.solid.xcMeshSymmetric)
+                if (!spec.opts.imposeSymmetry && spec.basis.family==RunOptions::Solid::OrbitalBasis::GPW && spec.opts.solid.xcMeshSymmetric.value_or(false))   // unstated resolves plain here
                     throw std::runtime_error(who+"a free Gaussian run's XC mesh must be the plain one along a path -- set solid.xcMeshSymmetric false");
                 for (size_t k=0;k<a.points.size();++k)
                 {
@@ -2641,6 +2642,9 @@ static Outcome<std::shared_ptr<const SolidSetup>, SetupRefusal> AdmitSetup(const
     Lattice_3D lat(*mat.cell, spec.kmesh);
     RunOptions so=spec.opts; so.scf=stages.front().params; so.accelerator=stages.front().accelerator; so.recipe=stages.front().recipe;
     so.solid.responseQMeshes = part==RunPart::GroundState ? std::vector<ivec3_t>{} : PlannedResponseQMeshes(spec);
+    // The invariant XC mesh's one consumer, for EVERY part: the ground state builds the mesh its little-group response reads.
+    for (const auto& a : spec.postSCF)
+        so.solid.littleGroupResponse = so.solid.littleGroupResponse || (a.kind==PostAction::Kind::HubbardLinearResponse && a.littleGroupK);
     return SolidSetup::Admit(lat, RecipeOf(spec.basis), so, spec.accel);
 }
 static std::string Refusal(const SetupRefusal& r) {return "deck: the setup refused the deck (policy "+r.policy+"): "+r.reason;}

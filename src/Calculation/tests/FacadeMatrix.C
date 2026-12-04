@@ -188,7 +188,7 @@ std::string SetupFiled(const rjson* build, const std::string& prefix, size_t row
         if (!it->is_object()) return "hamiltonian."+it.key()+" is neither a mesh nor a term";
         if (it->contains("coulombRoute") && !it->contains("fitbasis"))   // the exact four-centre J (the route policy's pick): a term that fits nothing
         {
-            terms.insert(it.key());
+            terms.insert(it->value("operator", ""));
             continue;
         }
         if (!it->contains("fitbasis"))
@@ -196,12 +196,12 @@ std::string SetupFiled(const rjson* build, const std::string& prefix, size_t row
             if (!it->contains("points") || (*it)["points"].get<long>()<=0) return "hamiltonian."+it.key()+" files no points";
             continue;
         }
-        terms.insert(it.key());
+        terms.insert(it->value("operator", ""));   // a term files its OPERATOR (D-REPORT-TREE-REVIEW D4); its section is the route's rule name
         for (const auto& fit : (*it)["fitbasis"])
             if (fit.value("role","").empty() || fit.value("name","").empty() || fit.value("nFunctions",0L)<=0)
                 return "a hamiltonian."+it.key()+".fitbasis row is incomplete: "+fit.dump();
     }
-    for (const char* term : {"Hartree", "Vxc_DFT"}) if (!terms.count(term)) return std::string("no hamiltonian.")+term+" (its fitbasis, or an exact J's coulombRoute)";
+    for (const char* op : {"Vee", "Vxc"}) if (!terms.count(op)) return std::string("no hamiltonian term with operator ")+op+" (its fitbasis, or an exact J's coulombRoute)";
     if (b.contains("scf") && b["scf"].contains("standard")) return "the build run holds an SCF header";
     return "";
 }

@@ -9,6 +9,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -581,7 +582,7 @@ TEST(SolidSetup, ACellSymmetricToItsStatedDigitsIsSnappedBeforeAnythingIsBuilt)
     EXPECT_EQ(setup->lattice.GetSpaceGroup().Order(), 12u) << "R-3m";
     EXPECT_LT(OrthogonalityError(setup->lattice), 1e-14) << "the setup's lattice carries the group exactly";
     EXPECT_EQ(setup->lattice.GetSymmetryTol(), RunOptions{}.symmetryTol) << "the lattice carries the run's tolerance";
-    EXPECT_TRUE(setup->opts.solid.xcMeshSymmetric) << "a snapped free run keeps its symmetric numerics";
+    EXPECT_EQ(setup->opts.solid.xcMeshSymmetric, std::optional<bool>(false)) << "a snapped free run with nothing consuming invariance: the plain mesh (policy XCMeshInvariance)";
     const auto rows=SnapRows("SnapEightDigit");
     ASSERT_EQ(rows.size(), 1u);
     EXPECT_EQ(rows[0]["verdict"], "choose") << rows[0].dump();
@@ -612,7 +613,7 @@ TEST(SolidSetup, AnUnsnappedInexactCellRunsThePlainMeshAndRefusesImposition)
     const UnitCell stated=EightDigitR3m();
     RunOptions o=NaFOn(stated); o.snapToSymmetry=false; o.symmetryTol=2e-4;
     const auto setup=SolidSetup::Resolve(Lattice_3D(stated, ivec3_t(1,1,1)), kNaF, o);
-    EXPECT_FALSE(setup->opts.solid.xcMeshSymmetric) << "no exact invariant rule for an inexact cell: the plain mesh";
+    EXPECT_EQ(setup->opts.solid.xcMeshSymmetric, std::optional<bool>(false)) << "no exact invariant rule for an inexact cell: the plain mesh";
     EXPECT_EQ(setup->lattice.GetSymmetryTol(), 2e-4) << "the stated tolerance is the lattice's";
     EXPECT_GT(OrthogonalityError(setup->lattice), 1e-9) << "not snapped: the stated cell";
     RunOptions imposed=o; imposed.imposeSymmetry=true;
@@ -674,4 +675,49 @@ TEST(SolidSetup, BothBasisPathsFileOneElementsRowPerElementUnderBasis)
         naFunctions[autoTrim]=rows[0]["nFunctions"].get<long>();
     }
     EXPECT_LT(naFunctions[true], naFunctions[false]) << "the trimmed run's row is its trimmed basis, not the file's";
+}
+
+// POLICY XCMeshInvariance (lane S 2026-12-02, PARKED for the user's ruling): a FREE run's unstated xcMeshSymmetric resolves PLAIN unless a
+// little-group response consumes the invariance; a stated value wins; an imposed run's mesh is its group's, so the policy neither decides
+// nor files a row.  The row names the consumer and both meshes' modelled point counts on the resolved recipe.
+TEST(SolidSetup, AFreeRunsUnstatedXCMeshIsPlainUnlessALittleGroupResponseConsumesTheInvariance)
+{
+    const auto si=Materials::Get("Si_diamond");
+    auto resolve=[&](const std::string& tag, std::optional<bool> stated, bool littleGroup, bool imposed)
+    {
+        RunOptions o; o.solid.densityEcut=20.0; o.xcMesh=qcMesh::BeckeXCParams();
+        o.solid.xcMeshSymmetric=stated; o.solid.littleGroupResponse=littleGroup; o.imposeSymmetry=imposed;
+        std::shared_ptr<const SolidSetup> s;
+        { report::Run run(tag);
+          s=SolidSetup::Resolve(Lattice_3D(*si.cell, ivec3_t(1,1,1)), GaussianBasisRecipe{.data=BasisSetData::SIPP}, o); }
+        return std::make_pair(s, PolicyRows(tag, "XCMeshInvariance"));
+    };
+    {
+        const auto [s, rows]=resolve("xcinv free unstated", std::nullopt, false, false);
+        EXPECT_EQ(s->opts.solid.xcMeshSymmetric, std::optional<bool>(false));
+        EXPECT_FALSE(s->InvariantXCMesh());
+        ASSERT_EQ(rows.size(), 1u);
+        EXPECT_NE(rows[0].value("decided","").find("PLAIN"), std::string::npos) << rows[0].dump();
+        EXPECT_EQ(rows[0]["detail"].value("consumer",""), "none") << rows[0].dump();
+        ASSERT_TRUE(rows[0]["detail"].contains("pointsInvariantModel")) << rows[0].dump();
+        EXPECT_GT(rows[0]["detail"]["pointsInvariantModel"].get<long>(), rows[0]["detail"]["pointsPlainModel"].get<long>()) << rows[0].dump();
+    }
+    {
+        const auto [s, rows]=resolve("xcinv free little group", std::nullopt, true, false);
+        EXPECT_EQ(s->opts.solid.xcMeshSymmetric, std::optional<bool>(true));
+        EXPECT_TRUE(s->InvariantXCMesh());
+        ASSERT_EQ(rows.size(), 1u);
+        EXPECT_NE(rows[0].value("decided","").find("INVARIANT"), std::string::npos) << rows[0].dump();
+    }
+    for (bool stated : {false, true})
+    {
+        const auto [s, rows]=resolve(std::string("xcinv free stated ")+(stated ? "true" : "false"), stated, !stated, false);
+        EXPECT_EQ(s->opts.solid.xcMeshSymmetric, std::optional<bool>(stated)) << "a stated value wins over the consumer rule";
+        EXPECT_TRUE(rows.empty()) << "a stated value: the policy does not fire";
+    }
+    {
+        const auto [s, rows]=resolve("xcinv imposed unstated", std::nullopt, false, true);
+        EXPECT_TRUE(s->InvariantXCMesh()) << "an imposed run's mesh is its group's";
+        EXPECT_TRUE(rows.empty());
+    }
 }

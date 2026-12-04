@@ -1013,7 +1013,8 @@ TEST(Deck, DisplaceRoundTripsAndRefusesWhatASessionCannotRun)
     const json j=deck::ToJson(r); deck::RunSpec back; deck::FromJson(j,back);
     EXPECT_EQ(deck::ToJson(back),j); EXPECT_TRUE(back.postSCF==r.postSCF);
     EXPECT_EQ(msg(base(pts,plain)),"NO THROW");
-    EXPECT_NE(msg(base(pts,json::object())).find("xcMeshSymmetric false"),std::string::npos) << "the free default mesh switches along a path";
+    EXPECT_NE(msg(base(pts,{{"xcMeshSymmetric",true}})).find("xcMeshSymmetric false"),std::string::npos) << "a stated invariant free mesh switches along a path";
+    EXPECT_EQ(msg(base(pts,json::object())),"NO THROW") << "unstated resolves plain on a path (policy XCMeshInvariance: no little-group response)";
     EXPECT_EQ(msg(base(pts,json::object(),{{"imposeSymmetry",true}})),"NO THROW") << "an imposed run's mesh is the group's: the session refuses a point that breaks it";
     EXPECT_NE(msg(base({{{"atoms",{2}},{"delta",{0.1,0,0}}}},plain)).find("past the structure"),std::string::npos);
     EXPECT_NE(msg(base({{{"atoms",{0}},{"delta",{0,0,0}}}},plain)).find("zero delta"),std::string::npos);

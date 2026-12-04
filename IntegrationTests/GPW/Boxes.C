@@ -684,6 +684,7 @@ TEST(GPW_Mn2Box, Γ_Becke_PBE_Shub_Pol_Smear_eqFree)
     o.ortho=qchem::CholeskyPivoted; o.orthoTol=1e-4;
     o.xcMesh=qcMesh::BeckeXCParams(20, -1.0, 11);
     SolidXCMesh(o).cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke);
+    o.solid.xcMeshSymmetric=true;   // STATED: both arms on the same invariant mesh (unstated is policy XCMeshInvariance: plain)
     struct Arm {double E, m1, m2; std::optional<double> health;};
     auto run=[&]{
         SCFParams par=TightGates(100);

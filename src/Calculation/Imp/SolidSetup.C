@@ -147,6 +147,39 @@ static void RefuseUnrealizedRoutes(const RunOptions& o)
 //   - the Becke mesh is admitted (policy.beckeXC), so the fallback exists (under the CP2K veto the route is uniform anyway);
 //   - the basis sharpness is known (the uniform cutoff is sized from it).
 // A GEOMETRY run's factory still switches an unstated mesh to Becke afterwards (the XC must follow the atoms) and clears the fallback.
+// POLICY XCMeshInvariance (OpenWork row "GGA XC-mesh cost" item 4; lane S 2026-12-02, PARKED for the user's ruling on the default): a FREE
+// run's unstated RunOptions::xcMeshSymmetric.  The invariant mesh gives symmetric NUMERICS (E and forces equivariant to roundoff), never fewer
+// k blocks on an SCF (Li bcc PBE k222: 8 real blocks either way); its one consumer is a little-group response (KAxisPlan ruling 1), which
+// measures the ops on the orbitals and finds none on a non-invariant mesh.  It costs 2.6-3.1x the plain mesh's points (MnBox Γ 9480 -> 24672,
+// LiCoO₂ PBE+U k222 255k -> 788k).  So: INVARIANT when RunOptions::littleGroupResponse, else PLAIN.  A stated value wins; an imposed run's
+// mesh is its group's, and a plane-wave run's XC is its FFT raster, so neither decides anything here (resolved false, no row).  Resolved in
+// place, so every reader after Resolve sees a value.  Returns whether the policy decided (its row is filed once the recipe is known).
+static bool ResolveXCMeshInvariance(SolidSetup& s)
+{
+    auto& sym=s.opts.solid.xcMeshSymmetric;
+    if (sym) return false;
+    const bool decides = !s.imposed && !s.planeWave;
+    sym = decides && s.opts.solid.littleGroupResponse;
+    return decides;
+}
+static void ReportXCMeshInvariance(const SolidSetup& s, qcMesh::XCMeshSharpness sharp)
+{
+    const bool inv=s.opts.solid.xcMeshSymmetric.value();
+    const std::string decided = inv ? "the INVARIANT XC mesh (built under the detected space group, the density not averaged)"
+                                    : "the PLAIN atom-centred XC mesh";
+    const std::string reason  = inv
+        ? "a planned response solves on its little group (littleGroupK), which measures the ops on the orbitals: only an invariant mesh lets them pass"
+        : "no consumer of the invariance (no little-group response): a free SCF keeps every k block on either mesh, and the invariant one "
+          "costs 2.6-3.1x the points (measured); state solid.xcMeshSymmetric true for symmetric numerics";
+    report::json detail={{"consumer", s.opts.solid.littleGroupResponse ? "littleGroupK response" : "none"}};
+    if (s.xcMesh.cellKind==qcMesh::UnitCellKind::Becke && sharp.nAtoms>0)
+    {   // the point model's two arms on the resolved recipe (BeckeMeshCost: a 2x model; measured 2.6-3.1x)
+        sharp.invariantMesh=false; detail["pointsPlainModel"]    =qcMesh::BeckeMeshCost(s.xcMesh, sharp);
+        sharp.invariantMesh=true;  detail["pointsInvariantModel"]=qcMesh::BeckeMeshCost(s.xcMesh, sharp);
+    }
+    policy::Report("XCMeshInvariance", decided, policy::Verdict::Choose, reason, std::nullopt, detail);
+}
+
 static void ResolveXCRoute(SolidSetup& s, const qcMesh::MeshParams& asked, const qcMesh::XCMeshSharpness& sharp, bool beckeKindOnly, bool homeCellOnly)
 {
     using qcMesh::UnitCellKind;
@@ -353,7 +386,7 @@ Lattice_3D SnappedToSymmetry(const Lattice_3D& lat0, RunOptions& opts, bool basi
         policy::Refuse("SymmetrySnap", "imposeSymmetry on a cell that is not exactly symmetric",
                        why+", and "+measured.str()+": imposing would enforce a group the cell carries only to that.  Snap it (snapToSymmetry "
                        "true), state it symmetric to full precision, or run without imposeSymmetry");
-    if (opts.solid.xcMeshSymmetric)
+    if (opts.solid.xcMeshSymmetric.value_or(true))   // stated true, or unstated (which XCMeshInvariance could resolve invariant)
     {
         opts.solid.xcMeshSymmetric=false;
         policy::Report("SymmetrySnap", "not snapped: the FREE run's XC mesh is the plain one", policy::Verdict::Choose,
@@ -729,6 +762,7 @@ std::shared_ptr<SolidSetup> SolidSetup::Decide(const Lattice_3D& lat, std::share
     if (s->decoration.empty()) s->decoration.assign(lat.GetUnitCell().GetNumAtoms(), 0);
 
     s->planeWave = opts.solid.orbitalBasis==RunOptions::Solid::OrbitalBasis::PlaneWave;
+    const bool xcInvarianceDecided=ResolveXCMeshInvariance(*s);   // policy XCMeshInvariance: the free run's unstated xcMeshSymmetric
     // THE RASTER DEMANDS (C2 step 3, doc/GridEpsilonPlan.md §1): eps = 0 states them (the tolerances as given); a stated calibration
     // derives them here; otherwise the run's own pilot audit sizes them after its SCF (rastersResolved false: the pilot starts on the
     // ball's own rasters).  Stating a demand beside a target would be two answers to one question.
@@ -801,6 +835,7 @@ std::shared_ptr<SolidSetup> SolidSetup::Decide(const Lattice_3D& lat, std::share
         if (gga && !s->planeWave && asked.cellKind==qcMesh::UnitCellKind::Auto) {asked.cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke); s->ggaChoseBecke=true;}   // the default IS the Becke recipe under Auto
         const qcMesh::XCMeshSharpness sharp=GatherSharpness(lat, *s->mol, *s->pp, s->InvariantXCMesh());
         s->xcMesh = qcMesh::ResolveXCMesh(asked, sharp, s->policy.BeckeXC());
+        if (xcInvarianceDecided) ReportXCMeshInvariance(*s, sharp);   // its row, with both meshes' point counts on the resolved recipe
         ResolveXCRoute(*s, asked, sharp, beckeKindOnly, opts.solid.images==BasisSet::Gaussian::CellImages::HomeCellOnly);   // selector A: an energy run with a pilot tries the uniform route first (policy SolidXCRoute)
         // ...AND SIZED FROM EPS (controller ruling 2026-11-21, pin 31): a pilot to come climbs this mesh as a geometry run's does, so it ENTERS at
         // the calibrated rung for the per-element target, not at the energy-calibrated (40, 29), which left NaF PBE 29 uHa short (L47 vs L65).
