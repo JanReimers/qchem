@@ -443,7 +443,7 @@ protected:
         double seedN=0.0;
     };
     //! The block path's read of \c itsRefreshed: throws if the refresh never saw \a cd; records the Fock pass's pin-28 source.
-    const Refreshed& RefreshedFor(DensityID) const;
+    const Refreshed& RefreshedFor(DensityID) const [[clang::lifetimebound]];
     //! Fill \c itsRefreshed for \a cd: what the blocks read and the energy does not.  Called by \c BuildBlocks only.
     void BuildPotential(const tbs_t<T>* bs, const tChargeDensity<T>* cd) const;
     //! \brief THE rho-tilde SAMPLER'S ONE TOLERANCE tau (step 2, user rulings 2026-11-04), derived HERE because only this term has

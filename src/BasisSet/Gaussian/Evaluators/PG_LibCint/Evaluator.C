@@ -111,7 +111,7 @@ public:
     // pullbacks are Enzyme over MnD (2026-11-13; the libcint ShellPairImageGradient they used until then is gone, the user's 2026-11-10
     // ruling that libcint and MnD are not entangled outside oracle tests).
     size_t                     NumShells() const;
-    const std::vector<size_t>& ShellComponents(size_t s) const;   //!< the shell's global (PG-order) component indices, in libcint order
+    const std::vector<size_t>& ShellComponents(size_t s) const [[clang::lifetimebound]];   //!< the shell's global (PG-order) component indices, in libcint order
     size_t                     ShellAtom(size_t s) const;         //!< the site of the structure the shell sits on
     //! The VALUE beside it, <p|O|q(· − R)>: what the gradient differentiates.  CLIENT: the gate that libcint's lattice image integral is the
     //! energy engine's (MnD) one, image by image (tests/M_LatticePullback.C), so a force/energy mismatch is attributed to the right code.

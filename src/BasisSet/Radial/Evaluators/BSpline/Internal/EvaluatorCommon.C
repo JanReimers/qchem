@@ -94,8 +94,8 @@ public:
     virtual size_t RAMsize () const;
 
 private:
-    GridData<K>&       ensureGrid(const bspline::Grid<double>& g);       //find-or-build the per-grid bundle
-    const GridData<K>& gridFor   (const bspline::Grid<double>& g) const; //Create() only asks for built grids
+    GridData<K>&       ensureGrid(const bspline::Grid<double>& g) [[clang::lifetimebound]];       //find-or-build the per-grid bundle
+    const GridData<K>& gridFor   (const bspline::Grid<double>& g) const [[clang::lifetimebound]]; //Create() only asks for built grids
 
     func_t wp,wm; //Weight functions for Slater integrals.
     size_t Kp;

@@ -229,10 +229,10 @@ protected:
     //! A schedule stage's setup edit this kind cannot apply: REFUSED naming the edit (the policy row \c StageSetup, doc/OpenWork.md
     //! "Setup-changing schedule stage").  THROWS \c policy::Refused, which \c Converge answers as an \c SCFFailure.
     [[noreturn]] void RefuseSetupEdit(const SetupEdit& edit, size_t index) const;
-    //! A molecule's or an atom's schedule stage runs on the accelerator and recipe its SETUP admitted (the admission's refusals ran on
-    //! those); a stage naming another is REFUSED by name (the policy row \c StageAccelerator), not run on a type nobody vetted.  \a resolved
-    //! is the setup's accelerator as resolved (\c Setup::accelerator); \c Auto and the options' own type both name it.
-    static void AdmitStageOnSetup(const SCFStage& stage, const RunOptions& opts, SCFAccelerators::Type resolved, const std::string& kind);
+    //! A molecule's or an atom's schedule stage runs under the recipe its SETUP states (a molecular recipe has one column: Auto |
+    //! Insulator); a stage naming another is REFUSED by name (the policy row \c StageRecipe).  The stage's ACCELERATOR is its own: each
+    //! kind admits it per stage through its setup's door (\c MoleculeSetup::AdmitAccelerator, \c AtomSetup::AdmitAccelerator).
+    static void AdmitStageRecipe(const SCFStage& stage, const RunOptions& opts, const std::string& kind);
 };
 
 //! \brief The ZERO FIELD, analytic: \f$m(r)=0\f$, the spin density of an unpolarized run (user ruling R2, 2026-11-17: "Return zero is

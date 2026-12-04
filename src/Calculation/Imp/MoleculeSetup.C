@@ -535,11 +535,18 @@ std::shared_ptr<const MoleculeSetup> MoleculeSetup::Decide(std::shared_ptr<Molec
     }
 
     AdmitRecipe(opts.recipe, /*kT: not read for a molecule*/0.0, /*molecule*/true);   // Auto | Insulator only (R4.1 ruling (c))
-    s->accelerator = MolecularAcceleratorType(opts.accelerator, "qchem::MoleculeCalculation");   // Auto = DIIS; Null refused
-    if (dft) RefuseGradientConsumers(opts.vxcFit, opts.xcRho, NameOf(s->accelerator));   // GDM needs H = dE/dD (pin 32)
+    s->accelerator = s->AdmitAccelerator(opts.accelerator, "qchem::MoleculeCalculation");   // Auto = DIIS; Null refused; pin 32
     const double eMax=DIISEngageGate(acc.diis.engageBelowFD.value_or(0.0), point->GetNuclearCharge(), dft);   // DIIS from the start on a density Fock
     s->accParams = ResolveAcceleratorParams(acc, MolecularAcceleratorDefaults(eMax));   // the gate lands in accParams.diis.EngageBelowFD
     return s;
+}
+
+SCFAccelerators::Type MoleculeSetup::AdmitAccelerator(SCFAccelerators::Type asked, const std::string& who) const
+{
+    const SCFAccelerators::Type t=MolecularAcceleratorType(asked, who);   // Auto = DIIS; Null refused
+    const bool densityFock=Hamiltonian::IsDFT(*opts.model);   // a pseudopotential run is LDA or PADE (PseudopotentialIsLDA)
+    if (densityFock) RefuseGradientConsumers(opts.vxcFit, opts.xcRho, NameOf(t));   // GDM needs H = dE/dD (pin 32)
+    return t;
 }
 
 std::vector<Hamiltonian::PPFunctionalCheck> MoleculeSetup::PPFunctionalChecks() const

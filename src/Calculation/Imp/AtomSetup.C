@@ -171,6 +171,15 @@ Outcome<std::shared_ptr<const AtomSetup>, SetupRefusal> AtomSetup::Admit(const S
     return AdmitBy([&]{ return Resolve(atom, opts, acc); });
 }
 
+bool AtomSetup::DensityFock() const {return PseudoAtom() || opts.atom.xc.has_value() || Hamiltonian::IsDFT(*opts.model);}
+
+SCFAccelerators::Type AtomSetup::AdmitAccelerator(SCFAccelerators::Type asked, const std::string& who) const
+{
+    const SCFAccelerators::Type t=MolecularAcceleratorType(asked, who);   // Auto = DIIS; Null refused
+    if (DensityFock()) RefuseGradientConsumers(opts.vxcFit, opts.xcRho, NameOf(t));   // GDM needs H = dE/dD (pin 32)
+    return t;
+}
+
 int AtomSetup::PseudoValence() const
 {
     return pp ? pp->Valence(thePeriodicTable().GetSymbol(Z)) : 0;
@@ -244,12 +253,11 @@ std::shared_ptr<const AtomSetup> AtomSetup::Resolve(const Structure& atom, const
     // THE ACCELERATOR: the options' type, its ONE home for every kind (V-FACADE-PARITY P2; Auto = DIIS, Null refused).  The atom block's json
     // escape hatch is RETIRED (seam (3) of OOD "The common Setup", then OOD "Atom options", 2026-12-03), and its `directmin` alias with it
     // (= accelerator GDM with diis.engageBelowFD 1e10: GDM stepping from the first iteration).
-    s->accelerator=MolecularAcceleratorType(o.accelerator, "qchem::AtomCalculation");
     // A GGA (stated model, or an atom.xc override): built, but the radial atom route does not sample the gradient yet (GGA stage 1).
     RefuseUnroutedGradient(*o.model, "an atom");
     if (o.atom.xc) RefuseUnroutedGradient(*o.atom.xc, "an atom (atom.xc)");
-    const bool densityFock = s->PseudoAtom() || o.atom.xc.has_value() || Hamiltonian::IsDFT(*o.model);
-    if (densityFock) RefuseGradientConsumers(o.vxcFit, o.xcRho, NameOf(s->accelerator));   // GDM needs H = dE/dD (pin 32)
+    s->accelerator=s->AdmitAccelerator(o.accelerator, "qchem::AtomCalculation");   // Auto = DIIS; Null refused; pin 32
+    const bool densityFock = s->DensityFock();
     // The Vxc product space's admission (pin 30), asked HERE, before the basis and the Hamiltonian are built, as the molecule and the cell
     // ask it (Group face step 3b): until then the atom met it only as the Hamiltonian factory's throw, after the work was done.
     if (densityFock) RequireVxcAdmitted(*s->structure, o.vxcFit, s->xcMesh, "atom");

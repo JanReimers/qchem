@@ -13,6 +13,7 @@ add_executable(UTRadial_BS gtestmain.C
    DiracIntegral.C 
    ERI4.C 
    GaussianIntegral.C 
+   GaussianRk.C          # RkEngine reads the one Gaussian R^k kernel (D-RK-ONCE)
 #    GaussianERIIntegral.C
    RelAngular.C 
 #    OpenMP.C

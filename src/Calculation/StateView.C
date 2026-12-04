@@ -36,17 +36,17 @@ public:
     StateView(const StateView&)            = delete;
     StateView& operator=(const StateView&) = delete;
 
-    const sf_t& Density()     const;   //!< rho(r) of the saved D
-    const sf_t& SpinDensity() const;   //!< m(r) = rho_up - rho_down; the zero field for an unpolarized state
+    const sf_t& Density()     const [[clang::lifetimebound]];   //!< rho(r) of the saved D
+    const sf_t& SpinDensity() const [[clang::lifetimebound]];   //!< m(r) = rho_up - rho_down; the zero field for an unpolarized state
     //! EVERY level of the saved state, in \c Calculation::MakeLevels' order (so a level index from the live run means the same
     //! level here).  EMPTY for a state that saved no orbitals (a solid 1.x file).
-    const std::vector<Calculation::Level>& GetLevels() const;
+    const std::vector<Calculation::Level>& GetLevels() const [[clang::lifetimebound]];
     //! \brief Level \a i's orbital, as a real field: \f$\psi_i(r)=\sum_\mu C_{\mu i}\chi_\mu(r)\f$.  REFUSED (the call only; rho and
     //! m still draw) when the state saved no orbitals, when \a i is out of range, or when the level is a COMPLEX Bloch orbital
     //! (drawing one needs a choice of part or modulus nobody has made yet; the live solid facade samples none either).
     Outcome<const sf_t*, RestartRefusal> Orbital(size_t i) const;
-    const StateSummary&   Summary()   const;   //!< what the saving run said of itself (label, converged, E)
-    const RestartSummary& Judgement() const;   //!< \c JudgeView's verdict: the warm differences, the electrons on this basis
+    const StateSummary&   Summary()   const [[clang::lifetimebound]];   //!< what the saving run said of itself (label, converged, E)
+    const RestartSummary& Judgement() const [[clang::lifetimebound]];   //!< \c JudgeView's verdict: the warm differences, the electrons on this basis
 
 private:
     struct Imp;

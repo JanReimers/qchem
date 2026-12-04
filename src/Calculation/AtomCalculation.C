@@ -75,7 +75,7 @@ public:
     static Outcome<std::unique_ptr<AtomCalculation>, RestartRefusal>
         PrepareRestart(const std::string& path, std::shared_ptr<const AtomSetup> setup, const SCFParams& params = {},
                        Observer onIteration = nullptr);
-    const std::optional<RestartSummary>& RestartedFrom() const override;   //!< \c PrepareRestart's judgement; empty for a fresh run
+    const std::optional<RestartSummary>& RestartedFrom() const [[clang::lifetimebound]] override;   //!< \c PrepareRestart's judgement; empty for a fresh run
     //!@}
 
     //! \brief A SAVED STATE, DRAWN (\c StateView, lane G 2026-11-13): the state at \a path on the basis \a setup builds (as
@@ -92,9 +92,9 @@ public:
     qchem::EnergyBreakdown EnergyTerms() const;
     double                 TotalCharge() const;
 
-    const sf_t&       Density()         const;
-    const sf_t&       HOMO()            const;
-    const sf_t&       Orbital(size_t i) const;
+    const sf_t&       Density()         const [[clang::lifetimebound]];
+    const sf_t&       HOMO()            const [[clang::lifetimebound]];
+    const sf_t&       Orbital(size_t i) const [[clang::lifetimebound]];
     size_t            NumOccupied()     const;
     const orbitals_t* Orbitals(const Irrep&) const;
 
@@ -116,7 +116,7 @@ private:
     AtomCalculation(BuildOnly, std::shared_ptr<const AtomSetup> setup, Observer onIteration);
     //! The accelerator, the basis (first time), the Hamiltonian and the SCF iterator -- inside the caller's open report run.
     void BuildGraph();
-    std::string AcceleratorTag() const;   //!< the accelerator type the setup resolved, as the scf header names it
+    std::string AcceleratorTag() const;   //!< the accelerator type the graph is built on (\c itsAccelType), as the scf header names it
     bool itsPrepared = false;             //!< \c Prepare built the graph: the next Converge reuses it instead of rebuilding
     void RebuildSampling();
     //! Hands the iterator the base's row keeper (\c KeepingLastRow), forwarding to the caller's observer: at every iterator built
@@ -126,8 +126,9 @@ private:
     //!@{
     //! One stage: the recipe's report, the graph (\c Prepare's, reused once, else rebuilt), the SCF, the grid pilot, the result line.
     bool RunStage(const SCFParams& params) override;
-    //! A schedule's stage (P4): on the setup's accelerator and recipe (\c AdmitStageOnSetup refuses another), from the density the last
-    //! stage reached once any SCF has run -- stage 0 of a \c Prepare'd graph runs on that graph, from the setup's seed.
+    //! A schedule's stage (P4): on ITS accelerator (\c Auto: the setup's), admitted through the setup's door (\c AdmitAccelerator), under
+    //! the setup's recipe (\c AdmitStageRecipe refuses another), from the density the last stage reached once any SCF has run.  Stage 0 of
+    //! a \c Prepare'd graph runs on that graph when its accelerator is the one it was built on, else on a rebuild from the same start.
     void EnterStage(const SCFStage& stage, size_t index) override;
     //!@}
     //! \name THE PROOF'S ANSWERS (\c tCalculation's hooks)
@@ -136,7 +137,7 @@ private:
     EnergyBreakdown                       ProofEnergyTerms() const override;
     double                                ProofCharge()      const override;
     size_t                                ProofIterations()  const override;
-    const ChargeDensity::tDM_CD<double>&  ProofDensity()     const override;
+    const ChargeDensity::tDM_CD<double>&  ProofDensity()     const [[clang::lifetimebound]] override;
     const ScalarFunction<double>&         ProofSpinDensity() const override;
     //!@}
     mutable std::unique_ptr<const sf_t>   itsSpin;   //!< m(r) of a polarized attempt, built on first use (reset by \c RebuildSampling)
@@ -157,6 +158,12 @@ private:
     std::string FunctionalName() const;                                        //!< the model as the fingerprint and summary name it
     bool                          itsRestoredExact = false;
     bool                          itsStartOnGDM    = false;   //!< the next accelerator is a Ladder started on its GDM rung, once
+    //! The accelerator the graph is (or will be) built on: the setup's until a schedule stage admits its own (\c EnterStage).
+    SCFAccelerators::Type         itsAccelType = SCFAccelerators::Type::Auto;
+    //! THE GRAPH'S START, kept until the graph has iterated: the restored density \c BuildGraph consumed (empty: the setup's seed), so a
+    //! first stage whose accelerator differs from the one \c Prepare built on can rebuild from the same start.
+    std::vector<hmat_t<double>>   itsGraphStart;
+    bool                          itsGraphStartExact = false;
     double                        itsLastkT        = 0.0;
     std::optional<RestartSummary> itsRestartedFrom;
 

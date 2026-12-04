@@ -87,7 +87,7 @@ public:
     const rvec3_t&  GetCenter  () const [[clang::lifetimebound]] {return itsCenter;}
     int             GetL       () const {return itsL;}
     GData           GetGData   () const {return GData{itsIndex,itsExponent,itsCenter,itsL};}
-    const Hermite1& GetH1      () const;                              // cached Hermite1(exp,L)
+    const Hermite1& GetH1      () const [[clang::lifetimebound]];                              // cached Hermite1(exp,L)
     Hermite3*       GetH3      (const PrimGaussian&, const PrimGaussian&) const; // this is centre C
 
     double          GetNormalization(const Polarization&) const;
@@ -155,7 +155,7 @@ struct Ω : public Cacheable2
 
     // The 2-centre self-auxiliary RNLM(this) is 1:1 with the charge distribution, so it is a lazy
     // member rather than a separate cache entry.  Used by the 2-centre Coulomb (Repulsion2C).
-    const RNLM& SelfRNLM() const;
+    const RNLM& SelfRNLM() const [[clang::lifetimebound]];
 
     size_t   itsIndex;     // content-based registry id (the RNLM cache keys on it); set first
     int      Ltotal;       // total angular momentum

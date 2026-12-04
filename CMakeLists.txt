@@ -273,6 +273,7 @@ set(QCHEM_KNOWNRED_SHORT
     "GPW_Na2Box.Γ_Pol_Null_Linear_SpinSeed_Converges_Panel"                  # OpenWork §3 "Na₂ polarized singlet won't converge from AFM seed" (~25 s)
     "GPW_MnOBox.Γ_M6_GDM_Converges_Panel"                                    # OpenWork §3 "GDM crawls at a near-degenerate frontier" (~31 s; was _Panel_Long)
     "ResponsePolarizability.GPW_Si_Γ_Pol_OneSpinAlpha_KeepsZeroMoment_Panel" # OpenWork §3 "Polarized Γ Si JUMPS" (panel #10; ~4 s)
+    "FacadeStages.ASolidsRestoredFirstStageOnAnotherAcceleratorResumesExactly" # OpenWork §3H "A solid's restored first stage on another accelerator re-seeds" (~15 s)
 )
 set(QCHEM_NIGHTLY
     "GPW_MnO2.Γ_U_Shub_Pol_Smear_Kerker_Pulay_Converges_Panel_Long"          # OpenWork §3 "Kerker+Pulay overshoots β-MnO₂'s U = 1 eV basin"
@@ -315,7 +316,7 @@ function(qchem_discover_tests target)
         set(_sig TIMEOUT_SIGNAL_NAME SIGTERM TIMEOUT_SIGNAL_GRACE_PERIOD ${QCHEM_ITMAIN_TIMEOUT_GRACE})
     endif()
     gtest_discover_tests(${target}
-        TEST_FILTER -*_Long:*_Panel:${_qchemNightly}
+        TEST_FILTER -*_Long:*_Panel:${_qchemNightly}:${_qchemKnownRedShort}   # a short known red is discovered once, labelled knownRed
         DISCOVERY_EXTRA_ARGS --gtest_output=
         PROPERTIES FAIL_REGULAR_EXPRESSION "no tests were run" ${_sig})
     gtest_discover_tests(${target}

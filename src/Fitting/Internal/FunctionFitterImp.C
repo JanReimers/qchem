@@ -115,7 +115,7 @@ private:
     void Constrain(T N);
     //! The (forward, adjoint) VIEW for one orbital block, built on first use over the basis's cached
     //! tensor and keyed by the block's spatial symmetry -- the same idiom as \c DeltaScalarFitter::Integrator.
-    const DensePairProjectionIntegrator<T>& Integrator(const BasisSet::Orbital_DFT_IBS<T,T>&) const;
+    const DensePairProjectionIntegrator<T>& Integrator(const BasisSet::Orbital_DFT_IBS<T,T>&) const [[clang::lifetimebound]];
     fbs_t    itsBasisSet;
     vec_t<T> itsFitCoeff;
     mutable InstanceSlotMap<DensePairProjectionIntegrator<T>> itsInt;   //!< by value, by the block's instance: no ownership question to get wrong
