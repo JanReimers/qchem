@@ -37,20 +37,14 @@ template <class T> class Vector3D
   Vector3D(                 ): x(  0),y(  0),z(  0) {};
   //! Contruct from individual components.
   Vector3D(T _x,T _y,T _z   ): x( _x),y( _y),z( _z) {};
-  //! Copy constructor.
-  Vector3D(const Vector3D& v): x(v.x),y(v.y),z(v.z) {};
   //! Construct from another data type.
   template <class T1> Vector3D(T1 _x,T1 _y,T1 _z    ) : x( _x),y( _y),z( _z) {}
   //! Construct form another Vector3D type.
   template <class T1> Vector3D(const Vector3D<T1>& v) : x(v.x),y(v.y),z(v.z) {}
 
-  //! Assign
-  Vector3D& operator =(const Vector3D& v) {x=v.x;y=v.y;z=v.z;return *this;}
   //! Assign form another Vector3D type.
   template <class T1> Vector3D& operator =(const Vector3D<T1>& v) {x=v.x;y=v.y;z=v.z;return *this;}
   //@}
-
- ~Vector3D() {};
 
   //! Element access
   // const T& operator()(index_t i) const {return (&x)[i-1];}
@@ -67,6 +61,10 @@ template <class T> class Vector3D
   T z; //!< \a z coordinate.
   //@}
 };
+// The copy, move, assignment and destructor are the compiler's (user 2026-12-03: the 1991 hand-written ones did what the
+// defaults do, and only made Vector3D non-trivially-copyable, which hid it from memcpy/vectorization and drew clang's
+// -Wrange-loop-construct).  Keep it that way: a plain bundle of three T.
+static_assert(std::is_trivially_copyable_v<Vector3D<double>>, "Vector3D must stay trivially copyable");
 } // export namespace qchem (class Vector3D)
 
 export namespace qchem {
