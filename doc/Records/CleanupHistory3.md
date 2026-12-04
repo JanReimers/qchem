@@ -1429,3 +1429,13 @@ had, which no test reached).  Short sweep 2117/2117, anchordiff vs main's land-g
 warnings.  It touches the XC force path, so a cloud panel at landing (controller).  Remainder: the k-fold's KFoldable cast, row
 D-KFOLDABLE-CAST.
 
+## D-BODIES-TU-LOCAL ✅ (closed 2026-12-04, lane G)
+
+The row as it stood:
+
+| [G9] **D-BODIES-TU-LOCAL** (lane H 2026-11-23, the clang 23 exposure grep of V-MESH-FACTORY step 5; controller: one row under the bodies-to-Imp rule) | Four module INTERFACE units hold non-inline function bodies that reach TU-local helpers.  This is not ill-formed: clang 23's -WTU-local-entity-exposure fired only on `qchem.SymmetrizeMesh`, whose exported INLINE bodies called static helpers, and those bodies moved to `Lattice_3D/Imp/SymmetrizeMesh.C` (aedca3550).  These four are the same shape one `inline` away, and every edit to a body rebuilds every importer: `src/Mesh/XCPolicy.C` and `src/Mesh/BeckeClimb.C` (static helpers), `src/Calculation/GeometryOptimizer.C` and `src/Calculation/WyckoffMap.C` (anonymous namespaces) | REMAINDER: `src/Mesh/XCPolicy.C` only, after lane S's lane-s-xcinv and lane-s-xcinv-plain land (controller 2026-12-03); BeckeClimb, GeometryOptimizer and WyckoffMap DONE lane G 2026-12-03 (one commit each, verbatim moves to their `Imp/` TU).  Move each body and its helpers to the module's `Imp/` TU (CLAUDE.md: "Function bodies belong in Imp/XXX.C"), one commit per module.  0 movers expected; `scripts/import-blast --diff` gives each one's saved rebuild · lane H step 5 READY (side-session-notes) |
+
+**Closed.**  The last of the four, `src/Mesh/XCPolicy.C` (lane S's plain-mesh branch landed as 7dd0efcc7): its 289 lines of non-exported
+bodies -- the Becke recipe and ladder (`BeckeXCParams`, the rung functions over the static degree/radial tables), the cost model, the
+Uniform-vs-Becke selector `ResolveXCMesh` and its static helpers -- moved verbatim to the new `src/Mesh/Imp/XCPolicy.C`, with the
+`<cassert>` global fragment (all five asserts are in the bodies).  The interface now holds declarations, templates and constexpr only.
