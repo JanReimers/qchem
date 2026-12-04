@@ -60,6 +60,13 @@ inline void Report(const std::string& name, const std::string& decided, Verdict 
     if (!detail.is_null()) rpt::Set("detail", detail);
 }
 
+//! Every \c policy row in \a run's tree, in run order, at whatever depth it fired: the reader's half of \c Report.  A policy writes its
+//! row at the cursor where it fired (the run's root, \c basis, \c scf, \c hamiltonian, a pilot's round), so \c policy arrays sit at
+//! several levels by design: nesting is the run sequence (ruled 2026-11-07, "a reader collects every policy array in the run's tree";
+//! D-REPORT-TREE-REVIEW B7).  \a name empty: every row; else only the rows of that policy.  \a run is one filed run (a \c GlobalReport
+//! entry, or \c CurrentRunReport); a nested reference run (\c report::SubRun) is filed apart and is not searched.
+std::vector<qchem::report::json> Rows(const qchem::report::json& run, std::string_view name={});
+
 //! \brief A REFUSAL IN FLIGHT: the one exception a setup's refusals travel in, from wherever they fire (the setup itself, or a factory it
 //! calls: BasisCoverage, XCRhoPolicy, SCFRecipe) to the setup's \c Admit door, which turns it into a \c SetupRefusal VALUE (2026-11-14,
 //! OpenWork "SolidSetup refusals are throws").  It is still a \c std::invalid_argument, so a caller that states its own options and

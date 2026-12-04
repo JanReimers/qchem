@@ -18,6 +18,7 @@ export import qchem.BasisSet.Gaussian.Point.Factory;     // Gaussian::Factory, B
 export import qchem.SCFParams;                           // SCFParams
 export import qchem.SCFIterator;                         // IterationRow, SolidSCFIterator::Observer
 export import qchem.Reporting;                           // report:: (the run bracket)
+import qchem.Policy;                            // policy::Rows: a run's policy rows, wherever they fired
 export import qchem.Mesh;                                // qcMesh::MeshParams / UnitCellKind
 export import qchem.Mesh.XCPolicy;                       // BeckeXCParams
 export import qchem.ChargeDensity.DensitySampler;        // DensitySampler, MakeDensitySampler
@@ -619,18 +620,7 @@ std::vector<qchem::report::json> XCMeshRows(const std::string& prefix, const std
     for (auto it=G.begin(); it!=G.end(); ++it) if (it.key().rfind(prefix,0)==0) last=&it.value();
     if (!last) throw std::logic_error("no filed run "+prefix);
     std::vector<qchem::report::json> rows;
-    std::function<void(const qchem::report::json&)> walk=[&](const qchem::report::json& x)
-    {
-        if (x.is_object())
-            for (auto it=x.begin(); it!=x.end(); ++it)
-            {
-                if (it.key()=="policy" && it.value().is_array())
-                    for (const auto& r : it.value()) if (r.contains("name") && r["name"].get<std::string>().rfind(name,0)==0) rows.push_back(r);
-                walk(it.value());
-            }
-        else if (x.is_array()) for (const auto& y : x) walk(y);
-    };
-    walk(*last);
+    for (const auto& r : qchem::policy::Rows(*last)) if (r.value("name","").rfind(name,0)==0) rows.push_back(r);
     return rows;
 }
 } // namespace qchem::tests::gpw

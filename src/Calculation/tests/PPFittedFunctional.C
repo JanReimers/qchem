@@ -29,23 +29,6 @@ using Hamiltonian::Model;
 
 namespace
 {
-std::vector<report::json> PolicyRows(const report::json& j, const std::string& name)
-{
-    std::vector<report::json> out;
-    std::function<void(const report::json&)> walk=[&](const report::json& x)
-    {
-        if (x.is_object())
-            for (auto it=x.begin(); it!=x.end(); ++it)
-            {
-                if (it.key()=="policy" && it.value().is_array())
-                    for (const auto& r : it.value()) if (r.contains("name") && r["name"]==name) out.push_back(r);
-                walk(it.value());
-            }
-        else if (x.is_array()) for (const auto& y : x) walk(y);
-    };
-    walk(j);
-    return out;
-}
 const report::json& FiledRun(const std::string& prefix)
 {
     const auto& G=report::GlobalReport();
@@ -121,7 +104,7 @@ TEST(PPFittedFunctional, ThePolicyNamesBothAndSaysWhatToDo)
         report::Run run("ppfitted helper differ");
         policy::PPFittedFunctional(cc);
     }
-    const auto rows=PolicyRows(FiledRun("ppfitted helper differ@"), "PPFittedFunctional");
+    const auto rows=policy::Rows(FiledRun("ppfitted helper differ@"), "PPFittedFunctional");
     ASSERT_EQ(rows.size(), 1u) << "ONE row naming every mismatched element";
     EXPECT_EQ(rows[0]["verdict"], "warn") << "warn and run, never a refusal or a switch";
     const std::string decided=rows[0]["decided"], reason=rows[0]["reason"];
@@ -145,7 +128,7 @@ TEST(PPFittedFunctional, AFitNoModelMatchesWarnsAndPointsAtThePPs)
         report::Run run("ppfitted helper pbe");
         policy::PPFittedFunctional(cc);
     }
-    const auto rows=PolicyRows(FiledRun("ppfitted helper pbe@"), "PPFittedFunctional");
+    const auto rows=policy::Rows(FiledRun("ppfitted helper pbe@"), "PPFittedFunctional");
     ASSERT_EQ(rows.size(), 1u);
     const std::string reason=rows[0]["reason"];
     EXPECT_NE(reason.find("use pseudopotentials fitted for PADE"), std::string::npos) << reason;
@@ -160,7 +143,7 @@ TEST(PPFittedFunctional, ThePolicyIsSilentWhenTheyMatch)
         report::Run run("ppfitted helper match");
         policy::PPFittedFunctional(cc);
     }
-    EXPECT_TRUE(PolicyRows(FiledRun("ppfitted helper match@"), "PPFittedFunctional").empty());
+    EXPECT_TRUE(policy::Rows(FiledRun("ppfitted helper match@"), "PPFittedFunctional").empty());
 }
 
 // THE PRE-RUN QUERY (user 2026-11-12: "track this, warn and guide, mostly in the GUI"): a setup answers every element's check without
@@ -193,10 +176,10 @@ TEST(PPFittedFunctional, APseudoAtomWarnsUnderLDAAndIsSilentUnderPADE)
 {
     const double eLDA =SiPseudoAtom(Model::LDA,  "ppfitted si lda");
     const double ePADE=SiPseudoAtom(Model::PADE, "ppfitted si pade");
-    const auto warned=PolicyRows(FiledRun("ppfitted si lda@"), "PPFittedFunctional");
+    const auto warned=policy::Rows(FiledRun("ppfitted si lda@"), "PPFittedFunctional");
     ASSERT_EQ(warned.size(), 1u);
     EXPECT_EQ(warned[0]["detail"]["Si"]["fitted"], "PADE");
-    EXPECT_TRUE(PolicyRows(FiledRun("ppfitted si pade@"), "PPFittedFunctional").empty()) << "a GTH-PADE PP under PADE matches";
+    EXPECT_TRUE(policy::Rows(FiledRun("ppfitted si pade@"), "PPFittedFunctional").empty()) << "a GTH-PADE PP under PADE matches";
     std::printf("  [Si q4 pseudo-atom] LDA %.8f  PADE %.8f  diff %.3e Ha\n", eLDA, ePADE, ePADE-eLDA);
     EXPECT_GT(std::fabs(ePADE-eLDA), 1e-5) << "PADE and Dirac + VWN5 are different functionals";
     EXPECT_LT(std::fabs(ePADE-eLDA), 5e-3) << "...but both are the LDA: mHa apart, not Ha";

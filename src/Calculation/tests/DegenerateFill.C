@@ -19,6 +19,7 @@ import qchem.SCFAccelerator.Factory;
 import qchem.SCFCap;
 import qchem.Mesh;
 import qchem.Reporting;
+import qchem.Policy;                            // policy::Rows: a run's policy rows, wherever they fired
 import qchem.Types;
 
 using namespace qchem;
@@ -26,24 +27,6 @@ using Fill=SCFParams::DegenerateLevelFill;
 
 namespace
 {
-//! Every `policy` row named \a name anywhere in \a j.
-std::vector<report::json> PolicyRows(const report::json& j, const std::string& name)
-{
-    std::vector<report::json> out;
-    std::function<void(const report::json&)> walk=[&](const report::json& x)
-    {
-        if (x.is_object())
-            for (auto it=x.begin(); it!=x.end(); ++it)
-            {
-                if (it.key()=="policy" && it.value().is_array())
-                    for (const auto& r : it.value()) if (r.contains("name") && r["name"]==name) out.push_back(r);
-                walk(it.value());
-            }
-        else if (x.is_array()) for (const auto& y : x) walk(y);
-    };
-    walk(j);
-    return out;
-}
 const report::json& FiledRun(const std::string& prefix)
 {
     const auto& G=report::GlobalReport();
@@ -99,12 +82,12 @@ TEST(DegenerateFillPolicy, AMoleculeWithGDMAndTheFillUnstatedTakesTheIntegerFill
         BoundedSCF bounded("the policy rows are filed before the first iteration; the SCF is not the subject");
         auto c=MoleculeCalculation::Prepare(BoronGDM(Fill::Auto)).TakeValue(); (void)c->Converge();
     }
-    const auto rows=PolicyRows(FiledRun("degen gdm molecule auto@"), "DegenerateLevelFill");
+    const auto rows=policy::Rows(FiledRun("degen gdm molecule auto@"), "DegenerateLevelFill");
     ASSERT_EQ(rows.size(), 1u);
     EXPECT_TRUE(Has(rows[0], "decided", "IntegerOccupancy")) << rows[0].dump(1);
     EXPECT_TRUE(Has(rows[0], "reason", "GDM works only on integer occupations")) << rows[0].dump(1);
     EXPECT_TRUE(Has(rows[0], "reason", "degenerateLevelFill: Shared")) << "the row names how to get the symmetric state";
-    EXPECT_TRUE(PolicyRows(FiledRun("degen gdm molecule auto@"), "DegenerateLevelFillUnderGDM").empty());
+    EXPECT_TRUE(policy::Rows(FiledRun("degen gdm molecule auto@"), "DegenerateLevelFillUnderGDM").empty());
 }
 
 TEST(DegenerateFillPolicy, AMoleculeWithGDMAndSharedStatedIsWarnedWhatWillRun)
@@ -115,11 +98,11 @@ TEST(DegenerateFillPolicy, AMoleculeWithGDMAndSharedStatedIsWarnedWhatWillRun)
         auto c=MoleculeCalculation::Prepare(BoronGDM(Fill::Shared)).TakeValue(); (void)c->Converge();
     }
     const auto& R=FiledRun("degen gdm molecule shared@");
-    const auto choose=PolicyRows(R, "DegenerateLevelFill");
+    const auto choose=policy::Rows(R, "DegenerateLevelFill");
     ASSERT_EQ(choose.size(), 1u);
     EXPECT_TRUE(Has(choose[0], "decided", "SharedDegenerateOccupancy"));
     EXPECT_TRUE(Has(choose[0], "reason", "stated by the caller"));
-    const auto warn=PolicyRows(R, "DegenerateLevelFillUnderGDM");
+    const auto warn=policy::Rows(R, "DegenerateLevelFillUnderGDM");
     ASSERT_EQ(warn.size(), 1u);
     EXPECT_EQ(warn[0]["verdict"], "warn");
     EXPECT_TRUE(Has(warn[0], "decided", "GDM will DECLINE")) << warn[0].dump(1);
@@ -133,11 +116,11 @@ TEST(DegenerateFillPolicy, ASolidWithGDMAndTheFillUnstatedTakesTheIntegerFillAnd
         BoundedSCF bounded("the policy rows are filed before the first iteration; the SCF is not the subject");
         auto c=SolidCalculation::Prepare(SiGammaGDM("degen gdm solid auto", Fill::Auto)).TakeValue(); (void)c->Converge();
     }
-    const auto rows=PolicyRows(FiledRun("degen gdm solid auto@"), "DegenerateLevelFill");
+    const auto rows=policy::Rows(FiledRun("degen gdm solid auto@"), "DegenerateLevelFill");
     ASSERT_EQ(rows.size(), 1u);
     EXPECT_TRUE(Has(rows[0], "decided", "IntegerOccupancy")) << rows[0].dump(1);
     EXPECT_TRUE(Has(rows[0], "reason", "GDM works only on integer occupations")) << rows[0].dump(1);
-    EXPECT_TRUE(PolicyRows(FiledRun("degen gdm solid auto@"), "DegenerateLevelFillUnderGDM").empty());
+    EXPECT_TRUE(policy::Rows(FiledRun("degen gdm solid auto@"), "DegenerateLevelFillUnderGDM").empty());
 }
 
 TEST(DegenerateFillPolicy, ASolidWithGDMAndSharedStatedIsWarnedWhatWillRun)
@@ -148,10 +131,10 @@ TEST(DegenerateFillPolicy, ASolidWithGDMAndSharedStatedIsWarnedWhatWillRun)
         auto c=SolidCalculation::Prepare(SiGammaGDM("degen gdm solid shared", Fill::Shared)).TakeValue(); (void)c->Converge();
     }
     const auto& R=FiledRun("degen gdm solid shared@");
-    const auto choose=PolicyRows(R, "DegenerateLevelFill");
+    const auto choose=policy::Rows(R, "DegenerateLevelFill");
     ASSERT_EQ(choose.size(), 1u);
     EXPECT_TRUE(Has(choose[0], "decided", "SharedDegenerateOccupancy"));
-    const auto warn=PolicyRows(R, "DegenerateLevelFillUnderGDM");
+    const auto warn=policy::Rows(R, "DegenerateLevelFillUnderGDM");
     ASSERT_EQ(warn.size(), 1u);
     EXPECT_EQ(warn[0]["verdict"], "warn");
     EXPECT_TRUE(Has(warn[0], "decided", "GDM will DECLINE")) << warn[0].dump(1);

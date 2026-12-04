@@ -19,6 +19,7 @@ import qchem.BasisSet.Gaussian.Point.Factory;
 import qchem.SCFParams;
 import qchem.Mesh;
 import qchem.Reporting;
+import qchem.Policy;                            // policy::Rows: a run's policy rows, wherever they fired
 import qchem.Types;
 
 using namespace qchem;
@@ -250,24 +251,6 @@ std::shared_ptr<const SolidSetup> SiGamma(bool pilot, const SCFParams& scf, cons
     o.solid.memorySources=room;
     return SolidSetup::Resolve(Lattice_3D(*mat.cell, ivec3_t(1,1,1)), GaussianBasisRecipe{.data=basis}, o);
 }
-//! Every `policy` row named \a name anywhere in a filed run's tree.
-std::vector<report::json> PolicyRows(const report::json& j, const std::string& name)
-{
-    std::vector<report::json> out;
-    std::function<void(const report::json&)> walk=[&](const report::json& x)
-    {
-        if (x.is_object())
-            for (auto it=x.begin(); it!=x.end(); ++it)
-            {
-                if (it.key()=="policy" && it.value().is_array())
-                    for (const auto& r : it.value()) if (r.contains("name") && r["name"]==name) out.push_back(r);
-                walk(it.value());
-            }
-        else if (x.is_array()) for (const auto& y : x) walk(y);
-    };
-    walk(j);
-    return out;
-}
 const report::json* FiledRun(const std::string& prefix)
 {
     const auto& G=report::GlobalReport();
@@ -296,7 +279,7 @@ std::pair<double,bool> RefusedRunEstimate(bool pilot, double room, const std::st
     }
     const auto* run=FiledRun(label+"@");
     if (!run) { ADD_FAILURE() << "no filed run"; return {0.0, false}; }
-    const auto rows=PolicyRows(*run, "RunRasterMemory");
+    const auto rows=policy::Rows(*run, "RunRasterMemory");
     if (rows.size()!=1u) { ADD_FAILURE() << label << ": " << rows.size() << " RunRasterMemory rows"; return {0.0, false}; }
     return {rows.front()["detail"]["estimateBytes"].get<double>(), rows.front()["detail"]["blocksKnown"].get<bool>()};
 }
@@ -336,9 +319,9 @@ TEST(AuditFootprint, APilotThatCannotFitIsRefusedAtPrepare)
     }
     const auto* run=FiledRun("audit memory preflight@");
     ASSERT_NE(run, nullptr);
-    EXPECT_TRUE(PolicyRows(*run, "RunRasterMemory").empty() || PolicyRows(*run, "RunRasterMemory").front()["verdict"]=="warn")
+    EXPECT_TRUE(policy::Rows(*run, "RunRasterMemory").empty() || policy::Rows(*run, "RunRasterMemory").front()["verdict"]=="warn")
         << "the run's own rasters were admitted";
-    const auto rows=PolicyRows(*run, "AuditReferenceMemory");
+    const auto rows=policy::Rows(*run, "AuditReferenceMemory");
     ASSERT_EQ(rows.size(), 1u) << "the first reference refused; the second is never judged";
     const auto& r=rows.front();
     EXPECT_EQ(r["verdict"], "resource");
@@ -389,7 +372,7 @@ TEST(AuditFootprint, AnAllElectronBasisUnderAPPIsRefusedBeforeItsRasterLadderIsB
                                "OOM run reached its density fit at 477 s";
     const auto* run=FiledRun("run raster memory@");
     ASSERT_NE(run, nullptr);
-    const auto rows=PolicyRows(*run, "RunRasterMemory");
+    const auto rows=policy::Rows(*run, "RunRasterMemory");
     ASSERT_EQ(rows.size(), 1u);
     const auto& d=rows.front()["detail"];
     EXPECT_EQ(rows.front()["verdict"], "resource");
@@ -400,7 +383,7 @@ TEST(AuditFootprint, AnAllElectronBasisUnderAPPIsRefusedBeforeItsRasterLadderIsB
     EXPECT_GT(d["fixedRoomBytes"].get<double>(), 0.0);
     EXPECT_FALSE(d["blocksKnown"].get<bool>()) << "refused on the lower bound, before the ladder and the basis";
     // The model choice behind it is a WARN at setup (pin 31), naming the species.
-    const auto core=PolicyRows(*run, "PPBasisCoreMismatch");
+    const auto core=policy::Rows(*run, "PPBasisCoreMismatch");
     ASSERT_EQ(core.size(), 1u) << "the setup warned on the basis before the build";
     EXPECT_EQ(core.front()["verdict"], "warn");
     EXPECT_EQ(core.front()["detail"]["species"][0]["element"], "Si");
@@ -417,6 +400,6 @@ TEST(AuditFootprint, AMatchedValenceBasisHasNoCoreMismatchAndItsRastersFit)
     }
     const auto* run=FiledRun("run raster memory matched@");
     ASSERT_NE(run, nullptr);
-    EXPECT_TRUE(PolicyRows(*run, "RunRasterMemory").empty());
-    EXPECT_TRUE(PolicyRows(*run, "PPBasisCoreMismatch").empty());
+    EXPECT_TRUE(policy::Rows(*run, "RunRasterMemory").empty());
+    EXPECT_TRUE(policy::Rows(*run, "PPBasisCoreMismatch").empty());
 }
