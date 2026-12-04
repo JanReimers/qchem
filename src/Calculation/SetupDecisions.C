@@ -11,7 +11,6 @@
 // The bodies live in Imp/SetupDecisions.C.
 export module qchem.SetupDecisions;
 import std.compat;
-import qchem.Json;   // nlohmann::json, from its ONE owner (Common/Json.C)
 export import qchem.SeedPolicy;              // ResolveSeed, SeedKeyOf, SeedLibraryCovers: the seed's Auto rule (re-exported: one door)
 import qchem.ChargeDensity.Seed;             // SeedStrategy
 import qchem.ChargeDensity.AtomicDensity;    // SeedKey
@@ -64,15 +63,6 @@ SCFAccelerators::AcceleratorParams MolecularAcceleratorDefaults(double eMax);
 //! 0.5 and hands off on the ENERGY change).  The library's \c AcceleratorParams holds no recipe (a knob unstated is refused), so a solid
 //! run and the deck writer start from this one.
 SCFAccelerators::AcceleratorParams SolidAcceleratorDefaults();
-
-//! \brief THE ATOM'S ACCELERATOR-SWEEP ESCAPE HATCH, read in the policy layer (OOD-SOLID V-JSON-AT-THE-EDGE slice 1, lane B 2026-12-03: the
-//! library's json door is retired).  Each knob key of \a knobs (\c RunOptions::atom.accelerator, the scfrun driver's) is merged over \a a
-//! as the door read it: "NProj", "EngageBelowFD" (DIIS, and standalone GDM through the shared gate), "SVTol", "SVTolRel", "Trust" (standalone
-//! GDM AND the Ladder's GDM rung), "ethresh", "stall", "floor", "switchat", "signal" ("Error" | "EnergyChange").
-//! REFUSED by name: the retired "type" (policy \c AcceleratorType; the type's one home is \c RunOptions::accelerator, seam (3) of OOD "The
-//! common Setup", 2026-12-03), the retired "EMax" (policy \c AcceleratorKnob; spell it "EngageBelowFD") and any key the door never read
-//! (it ignored them silently).
-void ApplyAcceleratorKnobs(AcceleratorOptions& a, const nlohmann::json& knobs);
 
 //=== THE SEED ===========================================================================================================================
 //! The run's resolved seed and the key of the seed library it reads.

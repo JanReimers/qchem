@@ -28,15 +28,16 @@ inline constexpr qchem::Ortho kAtomDefaultOrtho = qchem::Auto;
 //! solid's seed, which is no default at all but the structure-neutral Auto rule (\c qchem.SeedPolicy, policy AutoSeed) reading the run's
 //! species and periodicity: the radial atom never takes the SAD superposition unless it is stated.
 inline constexpr ChargeDensity::SeedStrategy kAtomDefaultSeed = ChargeDensity::SeedStrategy::CoreGuess;
-//! THE PSEUDO-ATOM'S SET (OOD row "The common Setup", seam (2)): a radial pseudo-atom (\c opts.atom.pseudopotential) runs the GTH-LDA
-//! potential at its valence (\c AtomSetup::PseudoValence), so its \c Setup::pp is this set with that one element's q stated.
-inline constexpr const char* kAtomPseudoAtomSet = "gth-lda-valence";
+//! THE FUNCTIONAL A RADIAL PSEUDO-ATOM REALIZES (OOD row "Atom options", 2026-12-03): a pseudo-atom is stated as every kind states its
+//! pseudopotentials, the top-level \c pp set (+ \c species for its q), and the radial atom builds the GTH potentials of an LDA set only
+//! (its GGA route is not built: GGA stage 1).  A set made for another functional is REFUSED (policy AtomPseudopotential), never substituted.
+inline constexpr const char* kAtomPseudoAtomFunctional = "LDA";
 //! A relativistic (j-coupled) model: the atom's configuration is the Dirac one, with no spin channels.
 inline constexpr bool IsDirac(Hamiltonian::Model m) {return m==Hamiltonian::Model::DE1 || m==Hamiltonian::Model::DHF;}
 //! THE ATOM'S VIEW of the options tree: \a asked with the atom's defaults filled (\c kAtomDefaultModel, \c kAtomMeshDefault, \c kAtomDefaultOrtho, \c kAtomDefaultSeed; policy KindDefaults names each one filled) and what an
 //! atom does not consume REFUSED (policy ForeignOption): the molecule and solid blocks, Nelec / charge / multiplicity (the atom's Z and
-//! charge are its structure's, its spin from the configuration), pp / species (the atom block's pseudopotential + valence), the
-//! imposition, spins, orthoTol, label.  (\c saveStateTo is every kind's checkpoint, V-FACADE-PARITY P3.)
+//! charge are its structure's, its spin from the configuration), the imposition, orthoTol, label.  (\c pp / \c species state a
+//! pseudo-atom, as they state every kind's pseudopotentials.)  (\c saveStateTo is every kind's checkpoint, V-FACADE-PARITY P3.)
 RunOptions AtomOptions(const RunOptions& asked);
 //! A caller that edits ONE field of an atom's XC mesh starts from the atom's default (\c kAtomMeshDefault), filled on first use.
 inline qcMesh::MeshParams& AtomXCMesh(RunOptions& o) { if (!o.xcMesh) o.xcMesh=kAtomMeshDefault; return *o.xcMesh; }
@@ -46,7 +47,7 @@ inline qcMesh::MeshParams& AtomXCMesh(RunOptions& o) { if (!o.xcMesh) o.xcMesh=k
 //! The shared decisions are the base's (\c Setup): \c opts (the atom's view; \c seed filled by the view: \c kAtomDefaultSeed unless
 //! told otherwise; the old radial-only spelling, Lebedev at degree 0, read as \c AngularKind::None), \c acc, \c accParams (over the molecular
 //! defaults at the atom's Z-scaled DIIS engage gate), \c accelerator, \c structure (the lone atom at the origin, its net charge), \c Ne,
-//! \c pp (a pseudo-atom's: \c kAtomPseudoAtomSet with its element at \c PseudoValence(); empty all-electron), \c seedKey (the pseudo-atom's
+//! \c pp (a pseudo-atom's: the stated set with \c species over it; empty all-electron), \c seedKey (the pseudo-atom's
 //! valence density at the set's functional, else unkeyed) and \c xcMesh (\c *opts.xcMesh; the radial count the run climbs to is the
 //! calculation's grid policy).  NOT decided here: \c imposed and \c spins (an atom's symmetry is spherical by construction).  \c nUp /
 //! \c nDown are the configuration's (\c ec): its spin channels, both 0 for a j-coupled (Dirac) one.
@@ -60,7 +61,9 @@ struct AtomSetup : Setup
     //! \brief \c Admit, THROWING its refusal.  For CODE that states its own options (tests, probes, the valence-basis generator), where a
     //! refusal is the caller's programming error (CLAUDE.md).
     static std::shared_ptr<const AtomSetup> Resolve(const Structure& atom, const RunOptions& opts = {}, const AcceleratorOptions& acc = {});
-    //! \c Resolve for the atom of nuclear charge \a Z and net charge \a charge (electrons = Z - charge), at the origin.
+    //! \c Resolve for the atom of nuclear charge \a Z and net charge \a charge, at the origin: the ion's REAL charge, every kind's meaning
+    //! (electrons = Z - charge all-electron, q - charge for a pseudo-atom of valence q; until 2026-12-03 a pseudo-atom spelled Z minus its
+    //! valence electrons here, with the retired \c atom.pseudopotential).
     static std::shared_ptr<const AtomSetup> Resolve(int Z, int charge = 0, const RunOptions& opts = {}, const AcceleratorOptions& acc = {});
 
     int  Z = 0;               //!< the nuclear charge
@@ -73,9 +76,10 @@ struct AtomSetup : Setup
     //! REFUSED here, so \c Admit returns it as a \c SetupRefusal before any calculation is built.
     std::shared_ptr<const ElectronConfiguration> ec;
 
-    //! The pseudo-atom's valence (Zion) AS STATED: \c opts.atom.valence when stated, else \c Ne (a neutral pseudo-atom).  Meaningful only
-    //! under \c opts.atom.pseudopotential, and read only to build \c pp: the run reads its valence from \c pp.
-    int PseudoValence() const {return opts.atom.valence>0 ? opts.atom.valence : Ne;}
+    //! A pseudo-atom (\c pp holds its set), not an all-electron one.
+    bool PseudoAtom() const {return pp.has_value();}
+    //! The pseudo-atom's valence q (its element's in \c pp); 0 all-electron.
+    int PseudoValence() const;
 
     //! \brief GRIDS A PILOT ALREADY SIZED for this setup's eps (V-FACADE-HOIST (b), 2026-11-25): set only by a restart or a view of a
     //! state that was made at the same eps (\c AtomCalculation's \c SizedBySavedState, the molecule's and the solid's twin).  The run

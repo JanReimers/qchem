@@ -82,14 +82,14 @@ int main(int argc, char** argv)
 
     // --- the pseudo-atom in the pool (every l up to 2; the EC occupies what the charge state fills) ---
     RunOptions o;
-    o.atom.type=AtomType::Gaussian; o.atom.pseudopotential=true; o.atom.valence=Zion;
+    o.atom.type=AtomType::Gaussian; o.pp="gth-lda-valence"; o.species={{element, Zion}};   // the radial pseudo-atom: an LDA set's GTH potentials
     const std::vector<double> pool=Pool(npool, emin, emax);
     // The pool's l range: the occupied l's of the valence configuration (an empty extra channel only costs
     // the SCF its convergence): d-block from Sc on carries l=2, the p-block l=1, H/He/alkali l=0.
     if (lmaxPool<0) lmaxPool = (Z>=21 && Z<=30) || (Z>=39 && Z<=48) || (Z>=57 && Z<=80) ? 2 : (Z<=2 || Z==3 || Z==11 || Z==19 || Z==37 || Z==55) ? 0 : 1;
     for (int l=0;l<=lmaxPool;l++) o.atom.exponentsByL.push_back({l, pool});
     SCFParams& p=o.scf; p.MinVirial=std::nullopt; p.NMaxIter=200; p.Verbose=std::getenv("GTH2UPF_VERBOSE")!=nullptr;   // the setup's (R10)
-    auto built=AtomCalculation::Prepare(AtomSetup::Resolve(Z, Z-Zion, o));
+    auto built=AtomCalculation::Prepare(AtomSetup::Resolve(Z, 0, o));
     if (!built) { std::cerr<<"gth2upf: REFUSED (policy "<<built.Error().policy<<"): "<<built.Error().reason<<"\n"; return 2; }
     auto atom=built.TakeValue();
     (void)atom->Converge();
