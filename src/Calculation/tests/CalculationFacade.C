@@ -131,6 +131,44 @@ TEST(CalculationFacade, AGTHPseudopotentialOnGPWBuildsNoPPNonLocalMesh)
     EXPECT_FALSE(built) << "a GTH run built the ppNonLocal mesh: the analytic KB path fell back to the mesh quadrature";
 }
 
+//! THE GPW MEMOS ARE IN THE RAM TALLY (D-CACHE-BYTES-MATRIXFREE, lane G 2026-12-04): the density and gather replay memos hold
+//! density-sized storage (88.6 MB of MnO k222's 435 MB peak) that no RAM figure saw.  Each memo files the change of what it holds under the
+//! report's `cache` after every store, so a solid's filed run totals what its memos hold: positive, and never negative anywhere.  The
+//! depth that sets their size (GPW_COLLOC_MEMO, a resource kept in the environment: user ruling 2026-12-04 "(a) Keep, report it") is
+//! filed beside them by each GPW block as it is built.
+TEST(CalculationFacade, AGPWSolidsReplayMemosFileTheBytesTheyHold)
+{
+    {
+        qchem::report::Run run("memo bytes Si");
+        RunOptions o; o.Nelec=8; o.solid.densityEcut=20.0; o.label="memo bytes Si"; o.accuracy.eps=0.0;   // stated raster: no pilot
+        auto calc=SolidCalculation::Prepare(SolidSetup::Resolve(Lattice_3D(UnitCell(*Materials::Get("Si_diamond").cell), ivec3_t(1,1,1)),
+                                                                {.data=BasisSet::Gaussian::BasisSetData::SIPP_SR}, o)).TakeValue();
+        ASSERT_TRUE(calc->Converge());
+    }
+    std::map<std::string,double> held;
+    long depth=-1;   // the memos' depth, filed once by each GPW block as it is built (the GPW_COLLOC_MEMO ruling, 2026-12-04)
+    std::function<void(const qchem::report::json&)> walk=[&](const qchem::report::json& x)
+    {
+        if (x.is_object())
+            for (auto it=x.begin(); it!=x.end(); ++it)
+            {
+                if (it.key()=="cache" && it->is_object())
+                    for (auto c=it->begin(); c!=it->end(); ++c)
+                    {
+                        if      (c.key().ends_with("MemoBytes")) held[c.key()]+=c->get<double>();
+                        else if (c.key()=="memoDepth")           depth=c->get<long>();
+                    }
+                walk(it.value());
+            }
+        else if (x.is_array()) for (const auto& v : x) walk(v);
+    };
+    for (auto it=qchem::report::GlobalReport().begin(); it!=qchem::report::GlobalReport().end(); ++it)
+        if (it.key().rfind("memo bytes Si",0)==0) walk(it.value());
+    ASSERT_TRUE(held.count("densityMemoBytes")) << "the density replay memo filed nothing";
+    for (const auto& [k,b] : held) EXPECT_GT(b, 0.0) << k << ": a memo's held bytes total " << b;
+    EXPECT_GE(depth, 0) << "no GPW block filed the memos' depth (cache.memoDepth): the resource knob must be visible in the run";
+}
+
 TEST(CalculationFacade, LevelsListEveryMOAscendingAndTheOccupiedOnesAreTheOrbitals)
 {
     auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(GetMolecule("H2O"), {.model=Model::HF, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
