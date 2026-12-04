@@ -112,6 +112,6 @@ User ruling 2026-11-27: *"The memory grows as N⁴ ... so it is very problem dep
 ## Provenance
 
 - **Decks and logs** (run data, not in the repo): `~/Code/qchem6-runs/Q2/` (`decks/`, `logs/`, `rows.txt` fitted arms, `rows_exact.txt` exact column + audits, `run_fitted.sh`, `run_exact.sh`).
-- **Driver:** `CLIapps/q2probe` (`--audit` prints `auditExact_dEH` / `auditExact_maxdJ`: the arm's J and E_H against the four-centre J at the arm's converged D).
+- **Driver:** `CLIapps/q2probe` (`--audit` prints `auditExact_dEH` / `auditExact_maxdJ`: the arm's J and E_H against the four-centre J at the arm's converged D).  RETIRED 2026-12-04 (lane A ood12): re-run a row as `rundeck <deck>` with postSCF `[{"coulombAudit":{"route":"Exact"}}]`; the `RUN` line carries setup_s / scf_s / iterations / peakRSS_MB / mesh / pilotRounds / Eee, and the record's `results.postSCF[0]` dE_H / maxAbsDJ / wallSeconds.  (The banked `run_*.sh` call a copied q2probe binary under `notes/lane-s/`.)
 - **PySCF cross-checks:** `~/Code/qchem6-runs/Q2/xcheck/` (`jcheck.py`: J at our D; `hybrid.py`: the LDA-hybrid water references that `M_DFT.WaterLDAHybrid_*` gates).
 - **Open work** cut from this record: OpenWork §3 "The δ Poisson Hartree misses ε on heavy all-electron molecules"; OpenWork §4 "The Analytic (ij|δ_g) Hartree is ~300× Poisson".

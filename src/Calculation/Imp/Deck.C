@@ -828,6 +828,7 @@ const char* PostName(PostAction::Kind k)
     case PostAction::Kind::Displace:                return "displace";
     case PostAction::Kind::Gradient:                return "gradient";
     case PostAction::Kind::Relax:                   return "relax";
+    case PostAction::Kind::CoulombAudit:            return "coulombAudit";
     }
     throw std::logic_error("deck: PostAction kind");
 }
@@ -876,6 +877,9 @@ json PostJson(const PostAction& a)
         p={{"cell",a.cell},{"positions",a.positions},{"eps",a.eps ? json(*a.eps) : json(nullptr)},{"algorithm",NameOf(a.algorithm,kRelaxAlgorithm)},
            {"maxSteps",a.maxSteps},{"pressure_GPa",a.pressureGPa},{"group",NameOf(a.group,kRelaxGroup)},{"writeDeck",a.writeDeck}};
         if (!a.hessian.empty()) { p["hessian"]=a.hessian; p["trustRadius"]=a.trustRadius; }   // only when carried: a stated relax writes none
+        break;
+    case PostAction::Kind::CoulombAudit:
+        p={{"route",NameOf(a.coulombReference.route,kHartreeRoute)},{"fit",NameOf(a.coulombReference.fit,kCoulFit)},{"auxBasis",a.coulombReference.auxBasis}};
         break;
     }
     return json::object({{PostName(a.kind),p}});
@@ -950,7 +954,15 @@ PostAction PostFromJson(const json& j, const std::string& path)
             if (row.size()!=a.hessian.size()) throw std::runtime_error("deck: relax.hessian at "+path+" is not square ("+std::to_string(a.hessian.size())
                                                                       +" rows, one of "+std::to_string(row.size())+" columns)");
     }
-    else throw std::runtime_error("deck: unknown postSCF action '"+name+"' at "+path+" (legal: estimateHubbardU, hubbardLoop, independentResponse, hubbardLinearResponse, hubbardFiniteDifference, gridAudit, eggBox, xcMeshAudit, displace, gradient, relax)");
+    else if (name=="coulombAudit")
+    {
+        a.kind=PostAction::Kind::CoulombAudit;
+        f.GetEnum("route",a.coulombReference.route,kHartreeRoute); f.GetEnum("fit",a.coulombReference.fit,kCoulFit); f.Get("auxBasis",a.coulombReference.auxBasis);
+        if (a.coulombReference.route==Hamiltonian::HartreeRoute::Auto)
+            throw std::runtime_error("deck: '"+path+".coulombAudit.route' Auto -- an audit's reference is STATED (no policy runs in an audit): Exact (the "
+                                     "four-centre J, the default) or Fit with its fit (and auxBasis)");
+    }
+    else throw std::runtime_error("deck: unknown postSCF action '"+name+"' at "+path+" (legal: estimateHubbardU, hubbardLoop, independentResponse, hubbardLinearResponse, hubbardFiniteDifference, gridAudit, eggBox, xcMeshAudit, displace, gradient, relax, coulombAudit)");
     f.Done();
     return a;
 }
@@ -1083,6 +1095,7 @@ json ToJson(const RunSpec& r)
             j["state"]=st;
         }
         if (r.threads!=ThreadCounts{}) j["threads"]={{"openmp",r.threads.openmp},{"blas",r.threads.blas}};
+        if (!r.postSCF.empty()) { json a=json::array(); for (const auto& x : r.postSCF) a.push_back(PostJson(x)); j["postSCF"]=a; }   // a molecule's coulombAudit
         if (r.schedule.empty()) j["scf"]=StageScfJson(r.opts.scf,r.opts.recipe);
         else
         {
@@ -1137,6 +1150,7 @@ void FromJson(const json& jIn, RunSpec& r)
             RunSpec named=r; size_t i=0;
             for (const auto& a : j.at("postSCF")) named.postSCF.push_back(PostFromJson(a,"postSCF."+std::to_string(i++)));
             RefuseCellOnly(named, kind, "the deck");
+            r.postSCF=named.postSCF;   // what this kind runs (a molecule's coulombAudit)
         }
         if (kind==RunKind::Atom && j.contains("basis"))
             throw std::runtime_error("deck: 'basis' stated for an atom ('"+r.structure+"') -- the radial atom's basis is its 'atom' block "
@@ -1283,6 +1297,9 @@ Materials::Material Resolve(RunSpec& spec)
         for (const auto& a : spec.postSCF)
         {
             const std::string who="deck: postSCF."+std::to_string(i++)+" ("+PostName(a.kind)+"): ";
+            if (a.kind==PostAction::Kind::CoulombAudit)   // a molecule's Hartree routes; a cell's J is the plane-wave Poisson solve, exact on its raster
+                throw std::runtime_error(who+"a molecule's audit (its Hartree route against the four-centre J): a cell's J is the G-space Poisson "
+                                         "solve on its raster, audited by gridAudit");
             if (a.kind==PostAction::Kind::GridAudit)   // the one action that is not about +U: it needs a raster, and a different one
             {
                 if (spec.basis.family!=RunOptions::Solid::OrbitalBasis::GPW) throw std::runtime_error(who+"a plane-wave run has no raster to audit");
@@ -1633,6 +1650,8 @@ static std::string NonPeriodicPostSCF(RunSpec::PostAction::Kind k, bool atom)
                     : "not yet: a molecule's MeshAudit exists, not yet behind a deck key";
     case K::EggBox:
         return "a cell's: the egg-box test translates the atoms against a lattice raster";
+    case K::CoulombAudit:
+        return atom ? "not yet: the atom's Hartree route is audited by its grid pilot, not yet behind a deck key" : "";   // "" = a molecule runs it
     case K::EstimateHubbardU: case K::HubbardLoop: case K::HubbardLinearResponse: case K::HubbardFiniteDifference: case K::IndependentResponse:
         return "a cell's today: the +U manifolds and the q-mesh responses are built on the periodic run";
     }
@@ -1645,8 +1664,9 @@ static void RefuseCellOnly(const RunSpec& spec, RunKind kind, const std::string&
     if (!spec.postSCF.empty())
     {
         std::string why;
-        for (const auto& a : spec.postSCF) why+=std::string("; postSCF ")+PostName(a.kind)+": "+NonPeriodicPostSCF(a.kind, atom);
-        throw std::runtime_error(who+" states a postSCF action it cannot run"+why+" -- drop it");
+        for (const auto& a : spec.postSCF)
+            if (const std::string w=NonPeriodicPostSCF(a.kind, atom); !w.empty()) why+=std::string("; postSCF ")+PostName(a.kind)+": "+w;
+        if (!why.empty()) throw std::runtime_error(who+" states a postSCF action it cannot run"+why+" -- drop it");
     }
     if (spec.kmesh!=ivec3_t(1,1,1))
         throw std::runtime_error(who+": a kmesh -- it has no Brillouin zone: drop it");
@@ -2076,10 +2096,50 @@ static void FileRefusal(RunOutcome& out, const std::string& policy, const std::s
 //! A molecule's or an atom's deck run, after the record is claimed (\c Run's kind-neutral skeleton around it): the kind's setup
 //! (\c Admit, a refusal filed in the record as the solid's is), \c Prepare or \c PrepareRestart, the schedule, the verdict.  The
 //! state is saved by the facade (\c opts.saveStateTo, every Converge's checkpoint), and the record's \c results carry the answer.
-template <class Calc, class SetupT> static void ConvergeNonPeriodic(Outcome<std::shared_ptr<const SetupT>, SetupRefusal> setup, const RunSpec& spec,
-                                                                   const std::vector<SCFStage>& stages, std::shared_ptr<RunControl> control,
-                                                                   RunOutcome& out)
+//! THE RUN SUMMARY (OOD deck row remainder (a), 2026-12-04; q2probe's line, now rundeck's for every kind): the WALL of the setup (Admit +
+//! Prepare: basis, meshes, fits and integral tables built before the first iteration) and of the SCF (Converge: every stage, a pilot's climb
+//! and re-convergence included), the iterations, and the process's peak RSS.  A molecule adds its XC mesh, its pilot's rounds and E_ee.  The
+//! per-term costs stay in the run's own `timing` ledger.
+template <class Calc> static json RunSummary(const Calc& calc, double setupSeconds, double scfSeconds)
 {
+    json j={{"setupSeconds",setupSeconds},{"scfSeconds",scfSeconds},{"iterations",calc.IterationCount()},{"peakRSS_MB",qchem::report::PeakRSS_MB()}};
+    if constexpr (std::is_same_v<Calc, MoleculeCalculation>)
+    {
+        const auto S=calc.SizedSetup();
+        j["xcMesh"]={{"nRadial",S->xcMesh.nRadial},{"angularDegree",S->xcMesh.angularDegree}};
+        j["pilotRounds"]=calc.PilotCost().rounds;
+        j["Eee"]=calc.EnergyTerms()["Eee"];
+    }
+    return j;
+}
+//! The summary as ONE machine-readable console line (what the Q2 table and scripts/bench-style greps read): `key=value` pairs.
+static std::string RunSummaryLine(const RunOutcome& out)
+{
+    std::ostringstream os; os<<std::setprecision(12)<<"RUN converged="<<out.converged;
+    if (out.energy) os<<" E="<<*out.energy;
+    const json& r=out.run;
+    if (r.is_object())
+    {
+        os<<" iterations="<<r.value("iterations",0L)   // not `iters=`: the result line already prints that, and scripts/anchordiff sums every one<<std::setprecision(4)<<" setup_s="<<r.value("setupSeconds",0.0)<<" scf_s="<<r.value("scfSeconds",0.0)
+          <<" peakRSS_MB="<<r.value("peakRSS_MB",0.0);
+        if (r.contains("xcMesh")) os<<" mesh="<<r["xcMesh"]["nRadial"].get<int>()<<"/"<<r["xcMesh"]["angularDegree"].get<int>();
+        if (r.contains("pilotRounds")) os<<" pilotRounds="<<r["pilotRounds"].get<int>();
+        if (r.contains("Eee")) os<<std::setprecision(12)<<" Eee="<<r["Eee"].get<double>();
+    }
+    return os.str();
+}
+
+//! A molecule's or an atom's deck run, after the record is claimed (\c Run's kind-neutral skeleton around it): the kind's setup
+//! (\c Admit, a refusal filed in the record as the solid's is), \c Prepare or \c PrepareRestart, the schedule, the verdict, the run
+//! summary, and the postSCF actions the kind runs (a molecule's \c coulombAudit; \c RefuseCellOnly refused every other before the claim).
+//! The state is saved by the facade (\c opts.saveStateTo, every Converge's checkpoint), and the record's \c results carry the answer.
+template <class Calc, class SetupT> static void ConvergeNonPeriodic(const std::function<Outcome<std::shared_ptr<const SetupT>, SetupRefusal>()>& admit,
+                                                                   const RunSpec& spec, const std::vector<SCFStage>& stages,
+                                                                   std::shared_ptr<RunControl> control, RunOutcome& out)
+{
+    using clock=std::chrono::steady_clock;
+    const auto t0=clock::now();
+    auto setup=admit();
     if (!setup) { FileRefusal(out, setup.Error().policy, setup.Error().reason); return; }
     std::unique_ptr<Calc> calc;
     if (spec.state.restartFrom.empty())
@@ -2094,8 +2154,10 @@ template <class Calc, class SetupT> static void ConvergeNonPeriodic(Outcome<std:
         if (!P) throw std::runtime_error("deck: state.restartFrom "+spec.state.restartFrom+" refused: "+P.Error().details);   // never a silent re-seed
         calc=P.TakeValue();
     }
+    const auto t1=clock::now();
     calc->Control(control);
     (void)calc->Converge(stages);
+    const auto t2=clock::now();
     if (auto R=calc->Result())
     {
         out.converged=true; out.energy=R->Energy();
@@ -2104,8 +2166,38 @@ template <class Calc, class SetupT> static void ConvergeNonPeriodic(Outcome<std:
     }
     else out.summary=FailureSummary(R.Error());
     out.stopped=calc->Stopped();
+    out.run=RunSummary(*calc, std::chrono::duration<double>(t1-t0).count(), std::chrono::duration<double>(t2-t1).count());
+
+    // postSCF: what this kind runs, each reporting itself (a result, never an exception: the remaining actions still run)
+    json results=json::array();
+    const std::string stem=out.revision.stem().string();
+    for (const auto& a : spec.postSCF)
+    {
+        RunOutcome::PostResult pr; pr.action=PostName(a.kind);
+        json rj={{"action",pr.action}};
+        if (out.stopped) pr.ok=false, pr.summary="SKIPPED: the run was stopped by run control";
+        else
+        {
+            std::cout<<"["<<stem<<"] postSCF: "<<pr.action<<(out.converged ? "" : "  (the SCF did NOT converge -- a diagnostic only)")<<std::endl;
+            if constexpr (std::is_same_v<Calc, MoleculeCalculation>)
+            {
+                if (a.kind!=RunSpec::PostAction::Kind::CoulombAudit) throw std::logic_error("deck: a molecule's postSCF reached "+pr.action);
+                MoleculeCalculation::CoulombAuditResult A;
+                { qchem::report::Section sec("coulombAudit"); A=calc->CoulombAudit(a.coulombReference); }
+                rj["reference"]=A.reference; rj["EH_run"]=A.EH_run; rj["EH_ref"]=A.EH_ref; rj["dE_H"]=A.ΔE_H; rj["maxAbsDJ"]=A.maxAbsΔJ;
+                rj["wallSeconds"]=A.wallSeconds;
+                std::ostringstream os; os<<std::scientific<<std::setprecision(4)<<"vs "<<A.reference<<": dE_H "<<A.ΔE_H<<" Ha, max|dJ_ij| "<<A.maxAbsΔJ
+                                         <<std::fixed<<", "<<A.wallSeconds<<" s";
+                pr.summary=os.str();
+            }
+            else throw std::logic_error("deck: an atom's postSCF reached "+pr.action+" (RefuseCellOnly refuses every one)");
+        }
+        rj["ok"]=pr.ok; rj["summary"]=pr.summary; results.push_back(rj);
+        out.postSCF.push_back(pr);
+    }
+
     std::ifstream in(out.revision); json rec=json::parse(in); in.close();
-    rec["results"]={{"converged",out.converged},{"postSCF",json::array()}};
+    rec["results"]={{"converged",out.converged},{"postSCF",results},{"run",out.run}};
     if (out.energy) rec["results"]["energy"]=*out.energy;
     if (out.stopped) rec["results"]["stopped"]=out.summary;
     std::ofstream os(out.revision,std::ios::trunc); os<<rec.dump(2)<<"\n";
@@ -2117,8 +2209,10 @@ static void RunNonPeriodic(const RunSpec& spec, RunKind kind, const std::vector<
     o.scf=stages.front().params;      // Converge()'s settings are the setup's (R10); the schedule states each stage's own
     o.saveStateTo=spec.state.save;    // resolved by Run (auto / a bare name / a path)
     const Molecule st=StructureData::GetMolecule(spec.structure);
-    if (kind==RunKind::Molecule) ConvergeNonPeriodic<MoleculeCalculation>(MoleculeSetup::Admit(st, o, spec.accel), spec, stages, control, out);
-    else                         ConvergeNonPeriodic<AtomCalculation>(AtomSetup::Admit(st, o, spec.accel), spec, stages, control, out);
+    if (kind==RunKind::Molecule)
+        ConvergeNonPeriodic<MoleculeCalculation, MoleculeSetup>([&]{ return MoleculeSetup::Admit(st, o, spec.accel); }, spec, stages, control, out);
+    else
+        ConvergeNonPeriodic<AtomCalculation, AtomSetup>([&]{ return AtomSetup::Admit(st, o, spec.accel); }, spec, stages, control, out);
 }
 
 RunOutcome Run(RunSpec spec, Provenance prov, const std::filesystem::path& outDir, std::shared_ptr<RunControl> control)
@@ -2194,12 +2288,14 @@ RunOutcome Run(RunSpec spec, Provenance prov, const std::filesystem::path& outDi
     {
         RunNonPeriodic(spec, kind, stages, control, out);
         deckTiming.Report();   // the run's `timing`, at its root, as the solid's
+        if (out.run.is_object()) std::cout<<"["<<stem<<"] "<<RunSummaryLine(out)<<std::endl;
         return out;
     }
     // THE TWO-RUN SPLIT (SplitsAtResponse): run #1 is the ground state on a setup with no response planned (real TRIM blocks); the
     // responses run on run #2, which adopts run #1's state (below, at the first linear response).
     const bool split=SplitsAtResponse(spec);
     ApplyRelaxPolicies(spec);   // a cell relax's strain allowance, before the setup sizes anything on it (reported under policy)
+    const auto tSetup=std::chrono::steady_clock::now();   // the run summary's setup wall: the prepare (resolve, basis, rasters, tables)
     auto prepared=PrepareOf(spec, nullptr, split ? RunPart::GroundState : RunPart::Whole);   // ONE path with the GUI's (Build): built, then converged here
     if (!prepared)
     {   // REFUSED by the setup: the outcome says so and the record (claimed above) files it -- no SCF ran, so no postSCF action did either
@@ -2208,7 +2304,10 @@ RunOutcome Run(RunSpec spec, Provenance prov, const std::filesystem::path& outDi
     }
     std::unique_ptr<SolidCalculation> calc=prepared.TakeValue();   // not const: the split replaces run #1 by run #2
     calc->Control(control);   // the front end's commands (rundeck: runctl, signals); a run never relies on the process's default
+    const auto tSCF=std::chrono::steady_clock::now();
     (void)calc->Converge(stages);
+    out.run=RunSummary(*calc, std::chrono::duration<double>(tSCF-tSetup).count(),
+                       std::chrono::duration<double>(std::chrono::steady_clock::now()-tSCF).count());   // before postSCF: the SCF's own
     if (auto R=calc->Result())
     {
         out.converged=true; out.energy=calc->LastIterateTerms().GetTotalEnergy();
@@ -2433,6 +2532,7 @@ RunOutcome Run(RunSpec spec, Provenance prov, const std::filesystem::path& outDi
             std::cout<<"[gradient] "<<pr.summary<<std::endl;
             break;
         }
+        case K::CoulombAudit: throw std::logic_error("deck: coulombAudit reached a cell's run (Resolve's pre-flight refuses it)");
         case K::Relax:   // the LAST action (Vet): the converged run moves into the geometry session as its first point
         {
             if (!out.converged) { pr.ok=false; pr.summary="SKIPPED: the run did not converge, so it has no point to start from"; break; }
@@ -2508,10 +2608,10 @@ RunOutcome Run(RunSpec spec, Provenance prov, const std::filesystem::path& outDi
         out.postSCF.push_back(pr);
     }
     deckTiming.Report();   // the run's `timing`, at its root: sorted by cost + PEAK RSS + SETUP / SCF TOTAL (what scripts/retake5a greps)
-    if (!results.empty() || refused)
+    std::cout<<"["<<stem<<"] "<<RunSummaryLine(out)<<std::endl;
     {   // fold the results into the record (the revision written before the run keeps the deck; `results` is what the run produced)
         std::ifstream in(out.revision); json rec=json::parse(in); in.close();
-        rec["results"]={{"converged",out.converged},{"postSCF",results}};
+        rec["results"]={{"converged",out.converged},{"postSCF",results},{"run",out.run}};
         if (refused) rec["results"]["refusedOnResources"]=Describe(refused->footprint, refused->room);
         if (out.energy) rec["results"]["energy"]=*out.energy;
         if (out.stopped) rec["results"]["stopped"]=out.summary;   // run control: resumable, and where the state went

@@ -1833,6 +1833,14 @@ TEST(Deck, AMoleculeDeckRunsWritesItsRecordAndEqualsTheSameRunBuiltByHand)
     EXPECT_TRUE(rec.at("results").at("converged").get<bool>()) << "a molecule's record files its verdict";
     EXPECT_DOUBLE_EQ(rec.at("results").at("energy").get<double>(), *out.energy);
     EXPECT_EQ(rec.at("provenance").at("basisFile"),"dzvp.bsd") << "the record names the molecule's basis FILE";
+    // THE RUN SUMMARY (q2probe's line, now every kind's): the walls, the iterations, the peak RSS, a molecule's mesh / pilot / E_ee
+    const json& run=rec.at("results").at("run");
+    EXPECT_EQ(run, out.run);
+    for (const char* k : {"setupSeconds","scfSeconds","peakRSS_MB"}) EXPECT_GT(run.at(k).get<double>(), 0.0) << k;
+    EXPECT_GT(run.at("iterations").get<long>(), 0);
+    EXPECT_GT(run.at("xcMesh").at("nRadial").get<int>(), 0);
+    EXPECT_TRUE(run.contains("pilotRounds"));
+    EXPECT_TRUE(run.at("Eee").is_number());
     EXPECT_EQ(rec.at("provenance").at("basisChecksum").get<std::string>().size(),16u);
     deck::RunSpec again; deck::FromJson(deck::LoadDeck(out.revision,"t"),again);
     EXPECT_EQ(deck::ToJson(again), deck::ToJson(spec)) << "the record reloads to the deck that ran";
@@ -1842,7 +1850,48 @@ TEST(Deck, AMoleculeDeckRunsWritesItsRecordAndEqualsTheSameRunBuiltByHand)
     (void)calc->Converge();
     auto R=calc->Result(); ASSERT_TRUE(R);
     EXPECT_DOUBLE_EQ(R->Energy(), *out.energy);
+    EXPECT_EQ(run.at("iterations").get<size_t>(), calc->IterationCount());
+    EXPECT_DOUBLE_EQ(run.at("Eee").get<double>(), calc->EnergyTerms()["Eee"]);
     fs::remove_all(dir);
+}
+
+TEST(Deck, AMoleculesCoulombAuditIsAPostSCFActionAndEqualsTheFacadesAudit)
+{
+    const json payload={{"structure","H2O"},{"model","LDA"},{"pp","gth-lda-valence"},{"basis",{{"data","dzvp"}}},
+                        {"postSCF",{{{"coulombAudit",json::object()}}}}};
+    deck::RunSpec spec; deck::FromJson(payload,spec);
+    ASSERT_EQ(spec.postSCF.size(),1u);
+    EXPECT_EQ(spec.postSCF[0].coulombReference.route, Hamiltonian::HartreeRoute::Exact) << "the default reference: the four-centre J";
+    EXPECT_EQ(deck::ToJson(spec).at("postSCF"), json::array({{{"coulombAudit",{{"route","Exact"},{"fit","Auto"},{"auxBasis",""}}}}})) << "the record states it whole";
+    deck::RunSpec again; deck::FromJson(deck::ToJson(spec),again);
+    EXPECT_EQ(deck::ToJson(again), deck::ToJson(spec));
+
+    const fs::path dir=TmpDir("molaudit");
+    deck::Provenance pv; pv.codeVersion="t";
+    const auto out=deck::Run(spec,pv,dir);
+    ASSERT_TRUE(out.converged) << out.summary;
+    ASSERT_EQ(out.postSCF.size(),1u); EXPECT_TRUE(out.postSCF[0].ok) << out.postSCF[0].summary;
+    const json a=json::parse(std::ifstream(out.revision)).at("results").at("postSCF").at(0);
+    EXPECT_EQ(a.at("action"),"coulombAudit");
+    for (const char* k : {"EH_run","EH_ref","dE_H","maxAbsDJ","wallSeconds"}) EXPECT_TRUE(a.at(k).is_number()) << k;
+
+    // the same audit through the facade, at the same converged D
+    auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(StructureData::GetMolecule("H2O"), spec.opts, spec.accel)).TakeValue();
+    (void)calc->Converge();
+    const auto A=calc->CoulombAudit({.route=Hamiltonian::HartreeRoute::Exact});
+    EXPECT_DOUBLE_EQ(a.at("dE_H").get<double>(), A.ΔE_H);
+    EXPECT_DOUBLE_EQ(a.at("maxAbsDJ").get<double>(), A.maxAbsΔJ);
+    fs::remove_all(dir);
+
+    // refused where it does not run: an atom ("not yet"), a cell (its J is the G-space Poisson solve), an Auto reference (no policy in an audit)
+    auto refuses=[](const json& j, const std::string& phrase, bool resolve)
+    {
+        try { deck::RunSpec r; deck::FromJson(j,r); if (resolve) (void)deck::Resolve(r); ADD_FAILURE() << j.dump() << " was accepted"; }
+        catch (const std::runtime_error& e) { EXPECT_NE(std::string(e.what()).find(phrase),std::string::npos) << e.what(); }
+    };
+    refuses({{"structure","B"},{"postSCF",{{{"coulombAudit",json::object()}}}}}, "postSCF coulombAudit: not yet", false);
+    refuses({{"structure","Si_diamond"},{"basis",{{"data","SIPP_SR"}}},{"postSCF",{{{"coulombAudit",json::object()}}}}}, "a molecule's audit", true);
+    refuses({{"structure","H2O"},{"postSCF",{{{"coulombAudit",{{"route","Auto"}}}}}}}, "an audit's reference is STATED", false);
 }
 
 TEST(Deck, AMoleculeScheduleSavesAndAStemRestartIsAnExactResumeWithItsViewDrawn)
