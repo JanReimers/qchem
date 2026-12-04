@@ -25,6 +25,7 @@ import qchem.Types;
 import qchem.SCFCap;   // BoundedSCF: the failure arm runs a deliberately bounded SCF
 import qchem.BasisSet.Gaussian.Point.BasisFiles;   // BasisFile / BasisFileChecksum (a stated basis file)
 import qchem.Reporting;   // the run report the molecular mesh files itself into
+import qchem.Policy;      // policy::Rows: a run's policy rows, wherever they fired
 import qchem.Mesh;        // qcMesh::AngularKind (the atom's radial-only XC set)
 import qchem.SolidCalculation;   // the GPW twin of the no-PP-quadrature gate
 import qchem.Materials;
@@ -580,27 +581,10 @@ TEST(CalculationFacade, EveryFacadeCarriesTheAccuracyTargetAndSaysWhoConsumesIt)
 TEST(CalculationFacade, TheGaussianDeltaXCCellWarnsAndRefusesGDM)
 {
     const auto water=GetMolecule("H2O");
-    auto rowsNamed=[](const qchem::report::json& j, const std::string& name)
-    {
-        std::vector<qchem::report::json> out;
-        std::function<void(const qchem::report::json&)> walk=[&](const qchem::report::json& x)
-        {
-            if (x.is_object())
-                for (auto it=x.begin(); it!=x.end(); ++it)
-                {
-                    if (it.key()=="policy" && it.value().is_array())
-                        for (const auto& r : it.value()) if (r.contains("name") && r["name"]==name) out.push_back(r);
-                    walk(it.value());
-                }
-            else if (x.is_array()) for (const auto& y : x) walk(y);
-        };
-        walk(j);
-        return out;
-    };
     { qchem::report::Run run("H2O A1 rhoD resolve"); MoleculeSetup::Resolve(water, {.model=Model::LDA, .vxcFit=Hamiltonian::VxcFit::Auxiliary, .molecule={.basis="dzvp"}}); }
     const auto* warned=FiledRun("H2O A1 rhoD resolve@");
     ASSERT_NE(warned, nullptr);
-    const auto w=rowsNamed(*warned, "XCRhoFittedPotential");
+    const auto w=qchem::policy::Rows(*warned, "XCRhoFittedPotential");
     ASSERT_FALSE(w.empty()) << warned->dump(1);
     for (const auto& r : w)
     {
@@ -631,7 +615,7 @@ TEST(CalculationFacade, TheGaussianDeltaXCCellWarnsAndRefusesGDM)
       catch (const std::invalid_argument& e) { EXPECT_NE(std::string(e.what()).find("pin 28"), std::string::npos) << e.what(); } }
     const auto* refused=FiledRun("H2O A1 Prho resolve@");
     ASSERT_NE(refused, nullptr);
-    const auto c=rowsNamed(*refused, "XCRhoProjectedRefused");
+    const auto c=qchem::policy::Rows(*refused, "XCRhoProjectedRefused");
     ASSERT_FALSE(c.empty()) << refused->dump(1);
     for (const auto& r : c) EXPECT_EQ(r["verdict"].get<std::string>(), "refuse");
 }
@@ -700,20 +684,8 @@ TEST(AtomConfiguration, AnUnstatedCationTakesNISTsFirstCationOrTheRemovalRuleAnd
             channels[runName]={setup->nUp, setup->nDown};
             EXPECT_TRUE(AtomCalculation::Prepare(setup));
         }
-        std::vector<qchem::report::json> out;
-        std::function<void(const qchem::report::json&)> walk=[&](const qchem::report::json& x)
-        {
-            if (!x.is_object()) return;
-            for (auto it=x.begin(); it!=x.end(); ++it)
-            {
-                if (it.key()=="policy" && it.value().is_array())
-                    for (const auto& r : it.value()) if (r.value("name","")=="AtomConfiguration") out.push_back(r);
-                walk(it.value());
-            }
-        };
         const auto* filed=FiledRun(runName+"@");
-        if (filed) walk(*filed);
-        return out;
+        return filed ? qchem::policy::Rows(*filed, "AtomConfiguration") : std::vector<qchem::report::json>{};
     };
     const auto fe1=row("cation Fe+", 26, 1);
     ASSERT_EQ(fe1.size(), 1u);

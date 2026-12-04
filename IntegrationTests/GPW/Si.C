@@ -64,6 +64,7 @@ import qchem.Outcome;                           // Outcome<Converged,SCFFailure>
 import qchem.SolidCalculation;                    // the NAMED periodic facade (Step 4 3/3)
 import qchem.Deck;                            // deck::Run -- the supercell gate below is run FROM A DECK (D-ENV step 6d.5)
 import qchem.Reporting;                       // the run report: the split's policy rows and run #2's adoption numbers
+import qchem.Policy;                            // policy::Rows: a run's policy rows, wherever they fired
 import qchem.Tests.GPW_Harness;                   // THE HARNESS (IntegrationTests/GPW/Harness.C): Materials cells, gates, recipes, the XC probes
 import qchem.Materials;                           // Materials::Get -- the cells come from src/Structure/Data/materials.json (row MD)
 import qchem.ChargeDensity.DensitySampler;  // the XC sampling engine (its own module
@@ -750,22 +751,9 @@ qchem::report::json XCRungRow(const std::string& prefix)
     const qchem::report::json* last=nullptr;
     for (auto it=G.begin(); it!=G.end(); ++it) if (it.key().rfind(prefix,0)==0) last=&it.value();
     if (!last) throw std::logic_error("no filed run "+prefix);
-    std::optional<qchem::report::json> row;
-    std::function<void(const qchem::report::json&)> walk=[&](const qchem::report::json& x)
-    {
-        if (row) return;
-        if (x.is_object())
-            for (auto it=x.begin(); it!=x.end() && !row; ++it)
-            {
-                if (it.key()=="policy" && it.value().is_array())
-                    for (const auto& r : it.value()) if (!row && r.contains("name") && r["name"]=="XCRungFeed") row=r;
-                walk(it.value());
-            }
-        else if (x.is_array()) for (const auto& y : x) walk(y);
-    };
-    walk(*last);
-    if (!row) throw std::logic_error("run "+prefix+" filed no XCRungFeed policy row");
-    return *row;
+    const auto rows=qchem::policy::Rows(*last, "XCRungFeed");
+    if (rows.empty()) throw std::logic_error("run "+prefix+" filed no XCRungFeed policy row");
+    return rows.front();
 }
 //! The two arms on \a lat (\a imposed: the imposed group; a k mesh runs free, the audit's pointwise reference is not star-averaged yet).
 void RungFeedArms(const Lattice_3D& lat, const std::string& where, bool imposed)
@@ -1826,22 +1814,11 @@ TEST(GPW_Si, Γ_U_FiniteDifferencePlansComplexBlocks)
     const nlohmann::json rec=nlohmann::json::parse(in);
     fs::remove_all(dir);
     std::vector<qchem::report::json> split, ansatz;
-    std::function<void(const qchem::report::json&)> walk=[&](const qchem::report::json& j)
+    for (const auto& row : qchem::policy::Rows(qchem::report::GlobalReport()))
     {
-        if (j.is_object())
-            for (auto it=j.begin(); it!=j.end(); ++it)
-            {
-                if (it.key()=="policy" && it.value().is_array())
-                    for (const auto& row : it.value())
-                    {
-                        if (row.value("name","")=="ResponseSplit") split.push_back(row);
-                        if (row.value("name","")=="Ansatz")        ansatz.push_back(row);
-                    }
-                walk(it.value());
-            }
-        else if (j.is_array()) for (const auto& e : j) walk(e);
-    };
-    walk(qchem::report::GlobalReport());
+        if (row.value("name","")=="ResponseSplit") split.push_back(row);
+        if (row.value("name","")=="Ansatz")        ansatz.push_back(row);
+    }
     // The setup files its decision: one Ansatz row, every block complex.  (Until 2026-11-22 a Scope("policy") in the GPW point build erased
     // the setup's rows from the deck's report; the probe running -- on REAL blocks it throws -- was then the only proof the plan worked.)
     ASSERT_EQ(ansatz.size(), 1u) << "the setup's Ansatz row is not in the deck run's report";

@@ -8,6 +8,7 @@ import qchem.AtomSetup;
 import qchem.MoleculeSetup;
 import qchem.SolidSetup;
 import qchem.Reporting;
+import qchem.Policy;                            // policy::Rows: a run's policy rows, wherever they fired
 
 using namespace qchem;
 
@@ -20,22 +21,9 @@ std::pair<report::json, RunOptions> Fill(const std::function<RunOptions(const Ru
     const RunOptions o=options(asked);
     const report::json doc=report::CurrentRunReport();
     report::End();
-    report::json row=report::json::object();
-    int rows=0;
-    std::function<void(const report::json&)> walk=[&](const report::json& x)
-    {
-        if (x.is_object())
-            for (auto it=x.begin(); it!=x.end(); ++it)
-            {
-                if (it.key()=="policy" && it.value().is_array())
-                    for (const auto& r : it.value()) if (r.value("name","")=="KindDefaults") { row=r; ++rows; }
-                walk(it.value());
-            }
-        else if (x.is_array()) for (const auto& y : x) walk(y);
-    };
-    walk(doc);
-    EXPECT_LE(rows, 1) << "one KindDefaults row per Options call";
-    return {row, o};
+    const auto rows=policy::Rows(doc, "KindDefaults");
+    EXPECT_LE(rows.size(), 1u) << "one KindDefaults row per Options call";
+    return {rows.empty() ? report::json::object() : rows.back(), o};
 }
 
 //! Every key the row names is one the caller left unstated and the kind filled; every key the caller left unstated is named.

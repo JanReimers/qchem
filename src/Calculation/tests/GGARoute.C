@@ -21,6 +21,7 @@ import qchem.Structure;
 import qchem.Types;
 import qchem.Mesh;                    // UnitCellKind, BeckeXCParams: the solid route families
 import qchem.Reporting;               // the filed run's policy row
+import qchem.Policy;                            // policy::Rows: a run's policy rows, wherever they fired
 import qchem.Deck;                    // a deck stating model PBE
 
 using namespace qchem;
@@ -51,20 +52,7 @@ std::vector<report::json> GGARouteRows(const std::string& runName)
     const report::json* last=nullptr;
     for (auto it=G.begin(); it!=G.end(); ++it) if (it.key().rfind(runName+"@",0)==0) last=&it.value();
     if (!last) throw std::logic_error("no filed run "+runName);
-    std::vector<report::json> out;
-    std::function<void(const report::json&)> walk=[&](const report::json& x)
-    {
-        if (x.is_object())
-            for (auto it=x.begin(); it!=x.end(); ++it)
-            {
-                if (it.key()=="policy" && it.value().is_array())
-                    for (const auto& r : it.value()) if (r.contains("name") && r["name"]=="GGARoute") out.push_back(r);
-                walk(it.value());
-            }
-        else if (x.is_array()) for (const auto& y : x) walk(y);
-    };
-    walk(*last);
-    return out;
+    return policy::Rows(*last, "GGARoute");
 }
 
 //! One XC route family, and the setup call that would take a GGA down it.
