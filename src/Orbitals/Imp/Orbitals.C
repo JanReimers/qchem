@@ -68,7 +68,8 @@ double FermiLevel(const rvec_t& e, const rvec_t& g, double target, double kT)
     assert(n>0 && g.size()==n);
     // Total capacity Σ g_i must cover the target (else too few levels -- same contract as aufbau's assert),
     // and the level range brackets μ once padded by ±50 kT.
-    double cap=0.0, emin=e[0], emax=e[0];
+    [[maybe_unused]] double cap=0.0;   // read only by the capacity assert (NDEBUG)
+    double emin=e[0], emax=e[0];
     for (size_t i=0;i<n;++i){ cap+=g[i]; emin=std::min(emin,e[i]); emax=std::max(emax,e[i]); }
     assert(target<=cap+1e-9 && "Fermi fill: too few orbitals for the electron count (basis/mesh too small)");
     auto count=[&](double mu)->double

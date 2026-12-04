@@ -724,7 +724,7 @@ tSinglesDensitySampler<T>::FoldedBlocksT(const SampledBlocks<T>& b, const Struct
 template <class T> Outcome<rvec3vec_t,AD::NoGradient> tSinglesDensitySampler<T>::MakeMatrixPullbackBlocks(const SampledBlocks<T>& b, const Structure* st) const
 {
     auto r=FoldedBlocksT<rvec3vec_t>(b, st, rvec3vec_t{},
-        [this](const auto& p){return FinishPullback(p);},
+        [this](const auto& p){return this->FinishPullback(p);},
         [](rvec3vec_t& F, const rvec3vec_t& f)
         {
             if (F.size()==0) { F=f; return; }
@@ -739,7 +739,7 @@ template <class T> Outcome<rvec3vec_t,AD::NoGradient> tSinglesDensitySampler<T>:
 template <class T> Outcome<rmat3d_t,AD::NoGradient> tSinglesDensitySampler<T>::MakeMatrixVirialBlocks(const SampledBlocks<T>& b, const Structure* st) const
 {
     auto r=FoldedBlocksT<rmat3d_t>(b, st, rmat3d_t(0,0,0, 0,0,0, 0,0,0),
-        [this](const auto& p){return FinishVirial(p);},
+        [this](const auto& p){return this->FinishVirial(p);},
         [](rmat3d_t& V, const rmat3d_t& v){V+=v;});
     if (!r) return r;
     rmat3d_t V=*r;

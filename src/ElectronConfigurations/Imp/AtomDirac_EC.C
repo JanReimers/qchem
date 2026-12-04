@@ -46,8 +46,8 @@ AtomDirac_EC::AtomDirac_EC(int Z) : Atom_EC(Z, NsOnly_t{})
                     assert(gu+gp<=g);
                     rvec_t mj_p(gp),mj_u(gu);
                     double mj=-j;
-                    for (size_t i=0;i<gu;i++) mj_u[i]=mj++;
-                    for (size_t i=0;i<gp;i++) mj_p[i]=mj++;
+                    for (int i=0;i<gu;i++) mj_u[i]=mj++;
+                    for (int i=0;i<gp;i++) mj_p[i]=mj++;
                     sym_t sp=Symmetry::ΩFactory(κ,mj_p);
                     sym_t su=Symmetry::ΩFactory(κ,mj_u);
                     SetSplitOccupations(sp,su,NCoreLevels,gp,gu,Npair,Nu);
@@ -82,8 +82,8 @@ AtomDirac_EC::AtomDirac_EC(int Z) : Atom_EC(Z, NsOnly_t{})
                 int gp=NCoreLevels>0 ? 2*g-gu : 2*Npair;
                 rvec_t mj_p(gp),mj_u(gu);
                 double mj=-j;
-                for (size_t i=0;i<gp;i++) mj_p[i]=mj++;
-                for (size_t i=0;i<gu;i++) mj_u[i]=mj++;
+                for (int i=0;i<gp;i++) mj_p[i]=mj++;
+                for (int i=0;i<gu;i++) mj_u[i]=mj++;
                 sym_t sp=Symmetry::ΩFactory(κ,mj_p);
                 sym_t su=Symmetry::ΩFactory(κ,mj_u);
                 gp/=2;

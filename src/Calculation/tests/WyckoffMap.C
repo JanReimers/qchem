@@ -358,7 +358,6 @@ std::vector<rvec3_t> WurtziteFrac(double zZn, double u)
 const std::vector<int> WurtziteZ={30,30,8,8};
 double Length(const rmat3d_t& A, size_t col) {return norm(A.GetCol(col));}
 std::vector<Symmetry::SymOp> P1() {return {Symmetry::SymOp{rmat3d_t(1,0,0, 0,1,0, 0,0,1), rvec3_t(0,0,0)}};}
-double Trace3(const rmat3d_t& a) {return a(1,1)+a(2,2)+a(3,3);}
 
 //! The rutile model's minimum over (a, c, u), found directly (cached: three tests share it).
 const std::vector<double>& RutileDirectMinimum()

@@ -37,7 +37,7 @@ template <size_t K> std::vector<double> EvaluatorCommon<K>::MakeLogKnots(size_t 
     std::vector<double> knots;
     size_t numberOfZeros = 1;
 
-    if (K + 1 > l)  numberOfZeros = K + 1 - l;
+    if (K + 1 > size_t(l))  numberOfZeros = K + 1 - l;   // l >= 0
 
     for (size_t i = 0; i < numberOfZeros; i++) knots.push_back(0.0);
 
@@ -114,7 +114,7 @@ template <size_t K> void Cache4<K>::Register(Cache4_Client * eval)
     auto geval=dynamic_cast<Internal::EvaluatorCommon<K>*>(eval);
     assert(geval);
     geval->Register(&grouper); //insert this eval's splines (lossless keying across grids)
-    if (geval->Getl()>itsMaxl) itsMaxl=geval->Getl();
+    if (size_t(geval->Getl())>itsMaxl) itsMaxl=geval->Getl();
     GridData<K>& gd=ensureGrid(geval->GetGrid());
     //
     //  Drop any cached Rk now stale w.r.t. the (possibly) raised itsMaxl -- see Cache4::Register.

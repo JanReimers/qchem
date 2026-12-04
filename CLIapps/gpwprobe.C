@@ -38,11 +38,6 @@ void Check(bool ok, const std::string& what)
     std::cout << (ok ? "[PASS] " : "[FAIL] ") << what << std::endl;
     if (!ok) ++nFailed;
 }
-void CheckNear(double x, double ref, double tol, const std::string& what)
-{
-    std::ostringstream s; s << what << ": " << std::setprecision(10) << x << " vs " << ref << " (tol " << tol << ")";
-    Check(std::fabs(x-ref)<=tol, s.str());
-}
 
 //========================================================================================================
 // RETIRED 2026-10-04 (D-ENV step 6d.5), each as a DECK (rundeck <deck> [--set key=value]...) or a hard-coded test -- the env knobs went with them:

@@ -22,7 +22,6 @@ public:
     // per-fixture cache to tear down and recreate (the Cache4 registry self-invalidates on Register).
     void Orthogonality(BasisSet::Radial::Type type)
     {
-        const double trunc_tol=0;
         for (size_t Z:{1,10,20,40,80,100})
         {
             cout << "---------------- Z=" << Z << " ---------------"<< endl;

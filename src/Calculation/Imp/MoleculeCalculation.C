@@ -100,13 +100,13 @@ Outcome<std::unique_ptr<MoleculeCalculation>, BuildRefusal> MoleculeCalculation:
 MoleculeCalculation::MoleculeCalculation(BuildOnly, std::shared_ptr<const MoleculeSetup> setup, MoleculeSetup::Point point,
                          std::unique_ptr<const Carry> carry, Observer onIteration, bool geometryPoint)
     : itsGeometryPoint(geometryPoint)
+    , itsCarry(std::move(carry))
     , itsSetup(std::move(setup))
     // A pseudopotential run works on the VALENCE ions (Z-Zion charge) so the electron count is the valence count -- the
     // structure the basis and the EC both read.
     , itsStructure(std::move(point.structure))
     , itsMeshMaker(std::move(point.meshMaker))
     , itsMeshSymmetry(std::move(point.meshSymmetry))
-    , itsCarry(std::move(carry))
     , itsObserver(std::move(onIteration))
 {
     itsEC    = MakeMoleculeEC(*itsSetup);

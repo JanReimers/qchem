@@ -17,7 +17,7 @@ using namespace ::qchem::BasisSet::Gaussian::Evaluators::PG_Cart_MnD;  // Cartes
 rsmat_t MakeOverlap2C(const PGData* ab)
 {
     assert(ab);
-    int N=ab->size();
+    const size_t N=ab->size();
     rsmat_t s(N);
     for (size_t ia=0;ia<N;ia++)
         for (size_t ib=ia;ib<N;ib++)
@@ -29,7 +29,7 @@ rsmat_t MakeOverlap2C(const PGData* ab)
 rsmat_t MakeRepulsion2C(const PGData* ab)
 {
     assert(ab);
-    int N=ab->size();
+    const size_t N=ab->size();
     rsmat_t s(N);
     for (size_t ia=0;ia<N;ia++)
         for (size_t ib=ia;ib<N;ib++)

@@ -2283,7 +2283,6 @@ AuditReferenceSize SolidCalculation::SizeReference(const std::string& name, cons
 AuditReferenceSize SolidCalculation::SizeOnRasters(const std::string& name, double rasterPoints, const qcMesh::MeshParams* xcMesh) const
 {
     const SolidSetup&       S    = *itsImp->setup;
-    const RunOptions& opts = S.opts;
     AuditReferenceSize z;
     z.name=name;
     z.rasterPoints=rasterPoints;
