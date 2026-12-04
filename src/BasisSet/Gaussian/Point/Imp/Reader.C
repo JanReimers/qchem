@@ -10,7 +10,10 @@ namespace qchem::BasisSet::Gaussian
 std::vector<ReadShell> ReadShells(Reader& bsr, const Structure& cl, bool spherical)
 {
     namespace rpt = qchem::report;
-    const bool report=rpt::InSection("basis");
+    // Announced where a caller set a home for it: the orbital basis's `basis` section, or a fit's own `fitbasis` row (D-REPORT-TREE-REVIEW
+    // B3: the fit opens its row before it reads its file, so its elements land in it; under B2 the seed's fit is no longer built inside
+    // the molecule's basis section, and a basis-only test filed no fit elements at all).
+    const bool report=rpt::InSection("basis") || rpt::InSection("fitbasis");
     std::map<int,size_t> atoms;                    // Z -> atoms of it (the row's count)
     if (report) for (const Site& site : cl.Sites()) ++atoms[site.Z];
     std::map<int,bool> reported;                   // Z -> its row filed (once per element, from its first site)

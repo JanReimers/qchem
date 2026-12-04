@@ -196,6 +196,9 @@ void MoleculeCalculation::BuildGraph()
         rpt::Set("angular",    opts.molecule.angular == Angular::Spherical ? "spherical" : "cartesian");
         rpt::Set("nFunctions", (long)itsBasis->GetNumFunctions());
         qchem::BasisSet::ReportConditioning(*itsBasis);
+    }   // THE BASIS SECTION CLOSES HERE (D-REPORT-TREE-REVIEW B2): the seed the iterator builds next is the RUN's, not the basis's -- it
+        // filed under basis ▸ seedDensity / seedHamiltonian, while the solid files it at the run's level, as here now.
+    {
         // R2.22: the iterator no longer deletes what it is handed, so this facade adopts the pair.  Order is
         // deliberate -- the PREVIOUS iterator dies first, then the previous Hamiltonian/accelerator it pointed
         // at are freed by these resets, which is exactly when `delete itsScf` used to free them.

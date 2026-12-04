@@ -333,7 +333,11 @@ TEST(CalculationFacade, PrepareFilesTheWholeSetupInItsCallersBuildRunBeforeAnySC
     };
     find(*build, "");
     ASSERT_FALSE(seedAt.empty()) << "the SAD seed's grid is not filed: " << build->dump(1);
-    for (const auto& at : seedAt) EXPECT_EQ(at.find("hamiltonian"), std::string::npos) << at;
+    for (const auto& at : seedAt)
+    {
+        EXPECT_EQ(at.find("hamiltonian"), std::string::npos) << at;
+        EXPECT_EQ(at.find("basis"), std::string::npos) << at << ": the seed is the run's, not the basis's (D-REPORT-TREE-REVIEW B2)";
+    }
     // No SCF ran: no scf header (Converge files it) -- an "scf" key may hold a setup fact the seed build files (xcRhoRoutes)
     EXPECT_FALSE(build->contains("scf") && (*build)["scf"].contains("standard")) << "the build run holds an SCF: " << (*build)["scf"].dump(1);
 
@@ -986,6 +990,32 @@ TEST(CalculationFacade, AFitBasisFilesItsElementsInsideItsOwnRow)
         if (it.key().rfind("fit elements H2O",0)==0) walk(it.value(), it.key());
     ASSERT_GT(rows, 0u) << "the run builds term fits";
     EXPECT_GT(withElements, 0u) << "a Gaussian fit (A1_coul) files its own element rows inside its row";
+}
+
+// A MESH'S FOLD ROW NAMES ITS OWN MESH (lane G 2026-12-03): the radial atom's Hartree route builds its own mesh, and its δ fit announced it
+// as "XC mesh" beside the real XC mesh's row.  The quadrature's builder names it (FoldedMesh::WithRole), so it files as "Hartree mesh".
+TEST(CalculationFacade, TheHartreeRoutesMeshFilesUnderItsOwnName)
+{
+    {
+        qchem::report::Run run("hartree mesh Ne");
+        auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(10, 0, {.model=Model::LDA, .atom={.type=AtomType::Slater, .basisPool=BasisSetAccuracy::Low}})).TakeValue();
+        ASSERT_TRUE(calc->Converge());
+    }
+    size_t hartree=0;
+    std::function<void(const qchem::report::json&, const std::string&)> walk=[&](const qchem::report::json& x, const std::string& at)
+    {
+        if (x.is_object())
+            for (auto it=x.begin(); it!=x.end(); ++it)
+            {
+                if (it.key()=="folds" && it.value().is_array() && at.find("/Hartree")!=std::string::npos)   // under the term (its fitbasis row: B3)
+                    for (const auto& r : it.value()) { ++hartree; EXPECT_EQ(r.value("site",std::string()), "Hartree mesh") << at; }
+                walk(it.value(), at+"/"+it.key());
+            }
+        else if (x.is_array()) for (size_t i=0;i<x.size();++i) walk(x[i], at+"["+std::to_string(i)+"]");
+    };
+    for (auto it=qchem::report::GlobalReport().begin(); it!=qchem::report::GlobalReport().end(); ++it)
+        if (it.key().rfind("hartree mesh Ne",0)==0) walk(it.value(), it.key());
+    EXPECT_GT(hartree, 0u) << "the Hartree term's mesh files its fold row";
 }
 
 TEST(CalculationFacade, EveryRowCarriesItsBasisUsageAndTheResultFilesTheLast)

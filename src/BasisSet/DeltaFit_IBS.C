@@ -165,7 +165,7 @@ public:
         // Providers self-report (user ruling 2026-08-16): the star-average this basis will apply to rho on
         // EVERY iteration announces itself at birth, armed or not.  nOps is known only for a magnetic fold
         // (sigmas run parallel to the ops); 0 = "not reported", NOT "not armed".
-        qchem::report::EmitFold("XC mesh", itsQuad.NumSpinOps(), itsQuad.GetMesh()->size(),
+        qchem::report::EmitFold(itsQuad.Role(), itsQuad.NumSpinOps(), itsQuad.GetMesh()->size(),   // the mesh's role, as its builder named it
                                 itsQuad.NumOrbits(),
                                 (itsQuad.NumSpinOps()==0) ? std::string() : std::string("magnetic (Shubnikov)"));
     }
