@@ -2513,6 +2513,7 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
     // mesh when its XC term is over eps with no uniform knob left.  The switch starts a NEW ladder: the Becke climb's round-0 rule (a full climb at this D) and the round
     // budget count from it, so a route is never starved by the rounds the other spent (2 x kPilotRounds in all, at most).
     int  routeRound0=0;                                 // the round at which the current XC route entered
+    std::vector<qcMesh::BeckeClimbStep> xcClimbBefore;  // the previous round's Becke climb steps, at its D: a confirming round carries their ratios
     bool switchedToBecke=false;                         // the pilot left the uniform route (the policy rows below say so)
     std::string rastersBefore;                          // the rasters of that round (the switch row names both)
     // The conditioning bound ln(1/lambda_min(S)) an unstationary raster term jumps to (JudgeRasterTerm): S's eigenvalues once a round at
@@ -2649,8 +2650,10 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
             // the radial error have different shapes and different largest elements, 2026-11-05).
             // Every rung pair is compared THROUGH the run: H(a) - H(b) = (H_run - H(b)) - (H_run - H(a)), each mesh sampled once at this D and
             // cached (the round's two references seed the cache, so a mesh that meets the target at once costs no extra build).  The XC term on
-            // Becke depends on the mesh alone (above), so a reference on the run's own rasters isolates it.  A confirming round has no ratio from
-            // the round before (that was another D): its estimate is d alone, as the addendum's replay ran it.
+            // Becke depends on the mesh alone (above), so a reference on the run's own rasters isolates it.  A confirming round CARRIES the round
+            // before's ratio for the same rung pair (its other difference, at that D, re-formed with this round's d1; lane S 2026-12-04): MnO's
+            // 12-op site has no invariant rung past L53, so without it every imposed MnO run's confirming audit ended unaudited on the L47 round 0
+            // had confirmed with r 0.07, and NaF rebuilt its L77 look-ahead reference.
             const bool stated=itsImp->setup->opts.xcMesh->cellKind!=qcMesh::UnitCellKind::Auto && !itsImp->setup->opts.xcMeshKindOnly;   // the kind alone: sized
             auto key=[](const qcMesh::MeshParams& m)
             {
@@ -2710,7 +2713,7 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
             const int cap = qcMesh::BeckePilotMaxRaises(qcMesh::BeckePilotRoleOf(stated), round-routeRound0);   // THE rule (qchem.Mesh.BeckeClimb), as the molecule; a switched route's first round climbs
             qcMesh::BeckeClimbResult climb;
             const qcMesh::BeckeAngularRuleQuery ruleOn=[this](int degree){return itsImp->meshMaker->AngularRuleOn(degree, *itsImp->symmetry);};
-            try { climb=qcMesh::ClimbBeckeLadder(xcCur, xcTarget, itsImp->setup->opts.solid.beckeLadder, distance, cap, ruleOn); }
+            try { climb=qcMesh::ClimbBeckeLadder(xcCur, xcTarget, itsImp->setup->opts.solid.beckeLadder, distance, cap, ruleOn, xcClimbBefore); }
             catch (ClimbRefused& c)
             {
                 std::cout<<tag<<"round "<<round<<"  REFUSED ON RESOURCES in the Becke climb: the pilot stops here, NOT SETTLED -- "<<c.r.Summary()<<std::endl;
@@ -2718,6 +2721,7 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
                 itsImp->resourceRefusal=std::move(c.r);
             }
             if (itsImp->resourceRefusal) break;
+            xcClimbBefore=climb.steps;
             for (const qcMesh::BeckeClimbStep& step : climb.steps)
             {
                 std::cout<<tag<<"round "<<round<<"  "<<std::setw(24)<<std::left<<(std::string("XC mesh, ")+step.axis)<<std::right<<" delivered "<<std::scientific
@@ -2725,7 +2729,15 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
                 const double hStep=onH ? step.delivered : distanceH(step.rung, step.reference).delivered;   // ruling part 1: always measured
                 if (!onH) std::cout<<" [max|dH_xc| "<<hStep<<", reported]";
                 std::cout<<" on "<<BeckeName(step.rung)<<" against "<<BeckeName(step.reference);
-                if (step.beyond) std::cout<<" [one rung past: d2 "<<step.beyondDelivered<<" against "<<BeckeName(*step.beyond)<<", r = d2/d1 "<<step.ratio<<"]";
+                if (step.carried)
+                {
+                    std::cout<<" [carried from the previous round's D: ";
+                    if (step.beyond) std::cout<<"d2 "<<step.beyondDelivered<<" against "<<BeckeName(*step.beyond);
+                    else             std::cout<<"the difference below "<<step.below;
+                    if (step.beyondAtRoundoff) std::cout<<", at its roundoff: estimate d1 + d2]";
+                    else                       std::cout<<", r re-formed with this d1 "<<step.ratio<<"]";
+                }
+                else if (step.beyond) std::cout<<" [one rung past: d2 "<<step.beyondDelivered<<" against "<<BeckeName(*step.beyond)<<", r = d2/d1 "<<step.ratio<<"]";
                 std::cout<<"  ";
                 if (!step.over)    std::cout<<"meets "<<xcTarget<<std::endl;
                 else if (stated)
@@ -2738,6 +2750,7 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
                 terms.push_back({{"term","XC Becke mesh"},{"axis",step.axis},{"measure",measure},{"delivered",step.delivered},{"maxAbsΔH",hStep},{"tailEstimate",step.tailEstimate},{"mesh",BeckeName(step.rung)},
                                  {"reference",BeckeName(step.reference)},{"over",step.over}});
                 if (step.beyond) {terms.back()["beyond"]=BeckeName(*step.beyond); terms.back()["d1"]=step.delivered; terms.back()["d2"]=step.beyondDelivered; terms.back()["r"]=step.ratio;}
+                if (step.carried) {terms.back()["carried"]=true; terms.back()["r"]=step.ratio; if (!step.beyond) terms.back()["below"]=step.below;}
             }
             const char* end = climb.end==qcMesh::BeckeClimbResult::End::Settled ? "settled"
                             : climb.end==qcMesh::BeckeClimbResult::End::AxisEnd ? "axisEnd" : "raiseCap";
