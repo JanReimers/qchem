@@ -7,6 +7,7 @@ add_library(qcMath)
 # Module implementation units (no module interface; not part of the BMI file set).
 target_sources(qcMath PRIVATE
     Imp/PointSampling.C
+    Imp/GaussianSlater.C
     )
 target_sources(qcMath PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
     Constants.cpp
@@ -23,6 +24,7 @@ target_sources(qcMath PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
     matrix3d.C
     SpecialFunctions.C
     Angular.C
+    GaussianSlater.C                      # the Gaussian Slater integral R^k kernel, below both radial and atom-centred sets (D-RK-ONCE)
     SolidHarmonics.C
     Gaussian.C
     FFT.C
