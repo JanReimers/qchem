@@ -453,15 +453,20 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
     }
     if (itsCarried)
     {
-        // A stated Shared fill is not the default either: a carried shared D' (boron's 2p at 1/3 each) refilled orbital by orbital
-        // became idempotent, GDM engaged, and the re-convergence after a mesh-pilot raise left the shared state for the integer one,
-        // 2.3 mHa lower (M_Calculation.BoronLDASharedLevelGDMDeclines, lane S 2026-12-03).
-        const bool theRunsFillIsNotTheSeedsDefault = ipar.SmearingkT>0.0 || ipar.UseMOM
-                                                  || ipar.DegenerateLevels==SCFParams::DegenerateLevelFill::Shared;
-        if (theRunsFillIsNotTheSeedsDefault)
+        if (ipar.SmearingkT>0.0 || ipar.UseMOM)
         {
             SetWorkingCD(cd_t(itsWaveFunction->Init(*itsHamiltonian, itsCarried.get(), *itsOccPolicy, 0.0001)));
             RecordFockInput(itsCarried);
+        }
+        // A stated Shared fill at kT = 0 is not the default either: a carried shared D' (boron's 2p at 1/3 each) refilled orbital by
+        // orbital came back idempotent, GDM engaged, and the re-convergence after a mesh-pilot raise left the shared state for the
+        // integer one, 2.3 mHa lower (M_Calculation.BoronLDASharedLevelGDMDeclines, lane S 2026-12-03).  Only the FILL is redone, as for a
+        // fresh seed above: the orbitals are already the carried Fock's, and an Init here would rebuild that Fock into the accelerator's
+        // history a second time (SolidSession's pilot re-convergence 5 -> 12 iterations on a closed shell, where the fill is unchanged).
+        else if (ipar.DegenerateLevels==SCFParams::DegenerateLevelFill::Shared)
+        {
+            itsWaveFunction->FillOrbitals(*itsOccPolicy, ipar.MergeTol);
+            SetWorkingCD(cd_t(itsWaveFunction->GetChargeDensity()));
         }
         if (itsCarriedIsWorking) SetWorkingCD(itsCarried);   // EXACT RESUME: the saved state itself drives the first Fock
         itsCarried.reset();
