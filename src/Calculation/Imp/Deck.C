@@ -2120,7 +2120,7 @@ static std::string RunSummaryLine(const RunOutcome& out)
     const json& r=out.run;
     if (r.is_object())
     {
-        os<<" iters="<<r.value("iterations",0L)<<std::setprecision(4)<<" setup_s="<<r.value("setupSeconds",0.0)<<" scf_s="<<r.value("scfSeconds",0.0)
+        os<<" iterations="<<r.value("iterations",0L)   // not `iters=`: the result line already prints that, and scripts/anchordiff sums every one<<std::setprecision(4)<<" setup_s="<<r.value("setupSeconds",0.0)<<" scf_s="<<r.value("scfSeconds",0.0)
           <<" peakRSS_MB="<<r.value("peakRSS_MB",0.0);
         if (r.contains("xcMesh")) os<<" mesh="<<r["xcMesh"]["nRadial"].get<int>()<<"/"<<r["xcMesh"]["angularDegree"].get<int>();
         if (r.contains("pilotRounds")) os<<" pilotRounds="<<r["pilotRounds"].get<int>();
