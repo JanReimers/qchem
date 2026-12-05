@@ -196,6 +196,14 @@ so a few meV per formula unit.  This is a precision test on the hull at x > 0.93
   control for refs 1 and 5, which used LDA.
 - **A5 The 6×6×2 cell (287 atoms, 34 GB) leaves L0 on this box.**  It returns only as a trend check, wherever it fits.
 
+- **A6 Cost (lane H's estimate, ±2×): L0 as amended is ~5500 h serial in VASP, and 74 % of that is the 127-atom family.**
+  Two changes for the 4×4×2 family only:
+  - D3 enters as a static at the non-D3 geometry.  A declared check measures, on the 3×3×2 cell, how far that is from a
+    D3 relax.
+  - The bAFM seed runs only for the NEAR vacancy pair, because exchange between the far pair is negligible.
+- **A7 Phasing.**  L0a (end members, 3×3×2, the metal set) runs first.  L0b (the 4×4×2 family) is COMMITTED to run
+  afterwards, WHATEVER L0a shows; only its venue (janr2 or the cloud) is decided later, by cost.
+
 ### SCF protocol at every configuration (two bases of solutions, keep the lower)
 - **Seed (a) DELOCALIZED:** the default seed, with the hole in the t₂g band.
 - **Seed (b) BOUND HOLE:** a moment and a missing electron placed on the Co/O cluster around the vacancy.
