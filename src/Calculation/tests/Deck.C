@@ -1037,7 +1037,7 @@ TEST(Deck, APolarizedPlusUDeckMustStateItsMagneticOrdering)
         return std::string("NO THROW");
     };
     const json H={{"site",0},{"l",2},{"U_eV",4.0}};
-    EXPECT_NE(msg({{"multiplicity",1},{"spin","Polarized"},{"solid",{{"hubbard",{H}}}}}).find("siteSpins"),std::string::npos) << "never derived from the seed any more";
+    EXPECT_NE(msg({{"multiplicity",1},{"spin","Polarized"},{"solid",{{"hubbard",{H}}}}}).find("please state spins"),std::string::npos) << "never derived from the seed any more; the deck key is named";
     EXPECT_NE(msg({{"multiplicity",1},{"spin","Polarized"},{"solid",{{"hubbard",{H}}}}}).find("Ni Ni O O"),std::string::npos) << "the message names the sites";
     EXPECT_EQ(msg({{"multiplicity",1},{"spin","Polarized"},{"spins",{1,-1,0,0}},{"solid",{{"hubbard",{H}}}}}),"NO THROW");
     EXPECT_EQ(msg({{"multiplicity",1},{"spin","Polarized"},{"solid",{{"hubbard",{H}},{"greyImposition",true}}}}),"NO THROW") << "the erasure control states 'no decoration'";
@@ -1078,7 +1078,7 @@ TEST(Deck, AStatedChargeOrderIsOnePerSiteNeutralAndIonicSAD)
         return std::string("NO THROW");
     };
     EXPECT_EQ(msg({{"solid",{{"siteCharges",{2,2,-2,-2}}}}}),"NO THROW") << "IonicSAD is the default seed";
-    EXPECT_NE(msg({{"solid",{{"siteCharges",{2,-2}}}}}).find("solid.siteCharges -- siteCharges has 2 entries for 4 sites (Ni Ni O O)"),std::string::npos);
+    { const std::string m=msg({{"solid",{{"siteCharges",{2,-2}}}}}); EXPECT_NE(m.find("deck: solid.siteCharges has 2 entries for 4 sites (Ni Ni O O)"),std::string::npos) << m; }
     EXPECT_NE(msg({{"solid",{{"siteCharges",{3,2,-2,-2}}}}}).find("sum to 1, not 0"),std::string::npos);
     EXPECT_NE(msg({{"seed","SAD"},{"solid",{{"siteCharges",{2,2,-2,-2}}}}}).find("not IonicSAD"),std::string::npos) << "nothing else reads it";
 }

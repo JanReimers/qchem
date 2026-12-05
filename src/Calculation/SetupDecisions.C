@@ -83,6 +83,13 @@ RunSeed ResolveRunSeed(ChargeDensity::SeedStrategy stated, const Structure& st, 
 //! dead in Release.  Every setup calls it on its resolved seed (DE1, the one-electron Dirac model, reads no density: not refused).
 void RefuseMatrixFreeSeedUnderDirac(Hamiltonian::Model model, ChargeDensity::SeedStrategy seed);
 
+//! \brief POLICY DensityMixerGSpace (OOD [G5] (b), lane A 2026-12-04; until then a GUI copy, and in the library an invalid_argument from
+//! \c ResolveMixing at the first Iterate, after the whole build, with no policy row): a run with NO G-space density -- a molecule or an
+//! atom -- states a mixer it cannot run: Kerker, Kerker-preconditioned Pulay (\c KerkerG0 > 0), or an \c Auto mixer with a stated
+//! \c KerkerG0 or \c PulayDepth, which \c Auto would silently drop for linear D-mixing.  REFUSED before anything is built, naming the
+//! mixers that do run there (\c Linear, \c Pulay with \c KerkerG0 0: Pulay on D).  \a where names the run and the stage.
+void RefuseGSpaceMixing(const SCFParams& p, const std::string& where);
+
 //=== THE ACCELERATOR ====================================================================================================================
 //! \brief The accelerator a run STATES BY NAME: DIIS | GDM | Ladder.  Any other name is REFUSED (row AcceleratorType), naming the three
 //! -- never a silent DIIS.  \a who prefixes the refusal.

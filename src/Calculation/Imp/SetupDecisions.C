@@ -132,6 +132,20 @@ RunSeed ResolveRunSeed(ChargeDensity::SeedStrategy stated, const Structure& st, 
     return r;
 }
 
+void RefuseGSpaceMixing(const SCFParams& p, const std::string& where)
+{
+    using M=SCFParams::Mixing;
+    std::string what;
+    if (p.Mixer==M::Kerker)                                what="scf.mixer Kerker";
+    else if (p.Mixer==M::Pulay && p.KerkerG0>0.0)          what="scf.mixer Pulay with scf.kerkerG0 > 0 (Kerker-preconditioned)";
+    else if (p.Mixer==M::Auto && p.KerkerG0>0.0)           what="scf.kerkerG0 > 0 under scf.mixer Auto (which would drop it)";
+    else if (p.Mixer==M::Auto && p.PulayDepth>0)           what="scf.pulayDepth > 0 under scf.mixer Auto (which would drop it for linear mixing)";
+    if (what.empty()) return;
+    policy::Refuse("DensityMixerGSpace", what+" on "+where,
+                   "Kerker screens the density in G space, which only a periodic run has; a molecule or an atom mixes its density matrix -- "
+                   "To fix this, please state scf.mixer Linear, or scf.mixer Pulay with scf.kerkerG0 0 (Pulay on D)");
+}
+
 void RefuseMatrixFreeSeedUnderDirac(Hamiltonian::Model model, ChargeDensity::SeedStrategy seed)
 {
     using ChargeDensity::SeedStrategy;

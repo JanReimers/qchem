@@ -721,3 +721,31 @@ TEST(SolidSetup, AFreeRunsUnstatedXCMeshIsPlainUnlessALittleGroupResponseConsume
         EXPECT_TRUE(rows.empty());
     }
 }
+
+// THE HOUSE FORM (OOD [G5] (d), lane A 2026-12-04): a solid's refusal names the DECK keys a user states, not C++ fields, and says how to
+// fix it.  Each case below is cheap (refused before a basis is built).
+TEST(SolidSetup, ARefusalNamesTheDeckKeysAndHowToFixIt)
+{
+    UnitCell cell(8.0);
+    cell.AddAtom(11,{0.0,0.0,0.0});
+    cell.AddAtom( 9,{0.5,0.5,0.5});
+    Lattice_3D lat(cell, ivec3_t(1,1,1));
+    const GaussianBasisRecipe q9{.file="valence_lowq_sr2_naq9.bsd"};
+    const RunOptions base{.pp="gth-lda-valence", .species={{"Na",9},{"F",7}}};
+    auto refused=[&](RunOptions o, const std::string& policyName, const std::string& key)
+    {
+        const auto r=SolidSetup::Admit(lat, q9, o);
+        ASSERT_FALSE(r) << policyName << " was admitted";
+        EXPECT_EQ(r.Error().policy, policyName);
+        const std::string& w=r.Error().reason;
+        EXPECT_NE(w.find(key), std::string::npos) << "names the deck key " << key << ": " << w;
+        EXPECT_NE(w.find("To fix this, please"), std::string::npos) << "the house form: " << w;
+        EXPECT_EQ(w.find("RunOptions"), std::string::npos) << "names no C++ type: " << w;
+    };
+    { RunOptions o=base; o.spins={1}; refused(o, "SiteSpins", "spins"); }
+    { RunOptions o=base; o.solid.siteCharges={1,1}; refused(o, "SiteCharges", "solid.siteCharges"); }
+    { RunOptions o=base; o.Nelec=8; refused(o, "ElectronCount", "Nelec"); }
+    { RunOptions o=base; o.solid.numBands=2; refused(o, "NumBands", "solid.numBands"); }
+    { RunOptions o=base; o.solid.orbitalBasis=RunOptions::Solid::OrbitalBasis::PlaneWave; refused(o, "PlaneWaveEcut", "basis.ecut"); }
+    { RunOptions o=base; o.spin=SpinGroup::Polarized; o.imposeSymmetry=true; refused(o, "StatedMagneticOrdering", "spins"); }
+}
