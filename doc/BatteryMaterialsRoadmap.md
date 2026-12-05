@@ -204,6 +204,18 @@ so a few meV per formula unit.  This is a precision test on the hull at x > 0.93
 - **A7 Phasing.**  L0a (end members, 3×3×2, the metal set) runs first.  L0b (the 4×4×2 family) is COMMITTED to run
   afterwards, WHATEVER L0a shows; only its venue (janr2 or the cloud) is decided later, by cost.
 
+- **A8 Spurious metal magnetism (user yes 2026-12-05).**  The hull uses the lowest-energy solution of each configuration, as usual.
+  - **Why the guard is needed.**  A GGA or +U metal side readily turns ferromagnetic, with gains of tens of meV/f.u.  The real
+    metal is (as recalled; to be verified) paramagnetic at 300 K, and the related Na_xCoO₂ orders only at about 20 K.
+  - **The extra C4 test.**  A rung whose lowest METAL-side solution carries an ordered moment worth more than a few meV/f.u.
+    FAILS C4: a lowered metal side pushes toward a plateau, so such a plateau would come from spurious magnetism.
+  - **Reporting.**  Every rung reports the NM and the magnetic hull side by side.  The vacancy cells still run polarized,
+    because a half-filled impurity band opens a gap in mean field only through spin polarization.
+  - **The L0 control.**  It first reproduces refs 1–2 with NM (as they ran), then adds spin.
+- **Status (user 2026-12-05): the plan is READY and PARKED.**  "I don't really want to slow down and stop our code development in
+  order to get the plateau working."  It guides which features the code needs.  The mini-L0 (x = 1, 5/6, 4/5, 3/4 and CoO₂;
+  lane H's cost ~2.4–7.4 days at -np 8) is the first piece to run when it is un-parked.
+
 ### SCF protocol at every configuration (two bases of solutions, keep the lower)
 - **Seed (a) DELOCALIZED:** the default seed, with the hole in the t₂g band.
 - **Seed (b) BOUND HOLE:** a moment and a missing electron placed on the Co/O cluster around the vacancy.
@@ -239,7 +251,24 @@ it can create the plateau or only shape it.
 - **S2 electronic, in the metal:** −(π²/6)(kT)²g(E_F).  At g ≈ 1–3 states/eV/f.u. this is about 1–3 meV/f.u. at 300 K.
   Lowering the metal side relative to the dilute insulator pushes TOWARD non-convexity.  The same order as C1's scale, so it
   is not negligible.
-- **S3 spin and orientational, of the bound holes:** about kT·ln2 per hole, so ≈ 0.9 meV/f.u. at x = 0.95.  It favours the
+- **S1′ (user 2026-12-05, replaces S1 + S3 for the insulating phase): a COUPLED cluster expansion over Li/vacancy, the hole's
+  site (Co⁴⁺ or a Co/O cluster), and its spin, with the constraint that holes equal vacancies; then Monte Carlo.**
+  - It gives G_ins(x, T) with all three entropies together: Li configuration, the hole's position around its vacancy, and spin.
+  - The metal has no Co⁴⁺ labels, so it keeps a Li-only expansion plus the electronic free energy, giving G_met(x, T).
+  - The plateau is the common tangent of G_ins and G_met, at any T.
+  - **Prior art** (from memory, to verify):
+    - Zhou, Maxisch & Ceder PRL 97, 155704 (2006): Li + Fe²⁺/Fe³⁺ in Li_xFePO₄;
+    - magnetic cluster expansion: Lavrentiev, Nguyen-Manh & Dudarev, Fe–Cr;
+    - Drautz & Fähnle, spin-cluster expansion.
+
+    No coupled Li + charge + spin expansion of the layered cobaltates is known to us.
+  - **What it needs:**
+    - training on localized DFT solutions with chosen hole sites and spins (the "Seed a BOUND hole" row);
+    - classical Ising spins for the S = ½ holes, which give the entropy right and quantum fluctuations wrong (minor when dilute).
+  - **What it cannot do:** fix a rung whose insulator sits too high at T = 0.
+  - **Scope:** it generalizes to every mixed-valence Li–TMO (Fe²⁺/³⁺, Mn³⁺/⁴⁺), so it is a design target for our own Stage 5
+    module.
+- **S3 spin and orientational, of the bound holes (superseded by S1′; kept as the estimate):** about kT·ln2 per hole, so ≈ 0.9 meV/f.u. at x = 0.95.  It favours the
   insulator, which also pushes toward a plateau.
 - **S4 vibrational:** phonons of the two phases.  The size is unknown; compute it at the 3×3×2 cell first.
 
