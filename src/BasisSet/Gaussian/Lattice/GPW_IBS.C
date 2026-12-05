@@ -30,6 +30,7 @@ export import qchem.BasisSet.OrbitalImageSource;     // the image of this block'
 export import qchem.BasisSet.BareCoulombSource;      // the ACBN0 face it forwards too (+U increment 3, 2026-09-21)
 export import qchem.BasisSet.AtomCentredSet;       // the +U projector functions' overlap face (HubbardProjectorPlan D2)
 export import qchem.BasisSet.Transition_DFT_IBS;     // the (k+q, k) transition pair (LinearResponsePlan B2)
+export import qchem.BasisSet.IrrepFold;              // the irrep fold: my lattice basis's other k-blocks share my real-space walks (D-KFOLDABLE-CAST)
 export import qchem.UnitCell;                      // UnitCell (the direct lattice handed to the ctor)
 export import qchem.Mesh.Maker;                    // qcMesh::MeshMaker (the PP fallback quadrature's maker handed to the ctor)
 export import qchem.BasisSet.Gaussian.Lattice.RasterLadder;  // GpwRasterLadder (the point's shared ladder handed to the ctor)
@@ -78,7 +79,8 @@ template <class T> class tGPW_IBS
     , public virtual BasisSet::AtomCentredOverlapSource<T>   // <chi_i^k|an atom-centred function> (+U projectors, HubbardProjectorPlan D2)
     , public virtual BasisSet::Transition_DFT_IBS   // the (k+q, k) transition density, this block the ket (LinearResponsePlan B2)
     , public Symmetry::DenseRepresentation<T>       // M_g on this block (S3): the Bloch op rep, for g in the little group of k
-    , public virtual BasisSet::KFoldable            // the k-fold: my lattice basis's other k-blocks share my real-space walks (lane A 2026-11-22)
+    , public virtual BasisSet::KFoldable            // the Bloch phases my fold transform carries (lane A 2026-11-22)
+    , public virtual BasisSet::IrrepFoldAdjoint<T>  // the irrep fold of my centre adjoint: one walk for every k-block of my basis (D-KFOLDABLE-CAST)
 {
 protected:
     //! \f$M_g\f$ = \c OrbitalImage(g) -- the shell permutation × angular rep × Bloch phase -- when \a g maps k onto itself
@@ -215,16 +217,19 @@ public:
     //! \copydoc BasisSet::CentreAdjoint::CanAdjoint -- false exactly in the home-only mode, where every Adjoint above refuses.
     virtual bool CanAdjoint() const override {return GPW_Evaluator::CanOneElectronPullback();}
     virtual bool CanAdjointGGA() const override {return GPW_Evaluator::CanOneElectronPullback();}
-    //! \copydoc BasisSet::CentreAdjoint::AdjointFolded -- \c GPW_Evaluator::PointSetPullbackFolded.
+    //! \copydoc BasisSet::IrrepFoldAdjoint::AdjointFolded -- \c GPW_Evaluator::PointSetPullbackFolded, each member's Bloch phases read off its
+    //! fold transform (the members of my domain are k-blocks of my basis, so a Bloch transform; any other THROWS).
     virtual Outcome<typename BasisSet::CentreAdjoint<T>::Result,AD::NoGradient>
-        AdjointFolded(const rvec3vec_t& pts, const rvec_t& c, const std::vector<BasisSet::KFoldTerm>& terms,
+        AdjointFolded(const rvec3vec_t& pts, const rvec_t& c, const std::vector<BasisSet::IrrepFoldTerm>& terms,
                                    const Structure* st) const override;
-    //! \copydoc BasisSet::CentreAdjoint::AdjointGGAFolded -- \c GPW_Evaluator::PointSetPullbackGGAFolded.
+    //! \copydoc BasisSet::IrrepFoldAdjoint::AdjointGGAFolded -- \c GPW_Evaluator::PointSetPullbackGGAFolded.
     virtual Outcome<typename BasisSet::CentreAdjoint<T>::Result,AD::NoGradient>
-        AdjointGGAFolded(const rvec3vec_t& pts, const rvec_t& c, const rvec3vec_t& b, const std::vector<BasisSet::KFoldTerm>& terms,
+        AdjointGGAFolded(const rvec3vec_t& pts, const rvec_t& c, const rvec3vec_t& b, const std::vector<BasisSet::IrrepFoldTerm>& terms,
                                       const Structure* st) const override;
-    //! \copydoc BasisSet::KFoldable::FoldDomain
+    //! \copydoc BasisSet::IrrepFold::FoldDomain -- the one answer to both faces that ask it (\c IrrepFold, \c KFoldable).
     virtual std::array<uint64_t,2> FoldDomain() const override {return GPW_Evaluator::FoldDomain();}
+    //! \copydoc BasisSet::IrrepFold::FoldTransform -- my Bloch phases.
+    virtual BasisSet::IrrepFoldTransform FoldTransform() const override {return BasisSet::IrrepFoldTransform::Bloch(*this);}
     //! \copydoc BasisSet::KFoldable::FoldPhase
     virtual dcmplx FoldPhase(const ivec3_t& n) const override {return GPW_Evaluator::FoldPhase(n);}
 

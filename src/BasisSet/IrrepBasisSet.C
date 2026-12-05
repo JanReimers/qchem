@@ -4,7 +4,6 @@ import std.compat;
 export import :CentreJets;            // the slab of function jets CentreForward::Forward fills (GeometryOptimizationPlan §13.2)
 export import qchem.AD;               // NoGradient: a family with no derivative yet refuses
 export import qchem.Outcome;
-export import qchem.BasisSet.KFoldable;   // KFoldTerm: the k-fold of Evaluatable_IBS's point-set pullback
 export import qchem.Structure;        // the atoms a derivative is taken in
 export import qchem.Symmetry.Irrep;
 export import qchem.BasisSet.DBCacheClient;         // the cache-key contract this face implements (V1.20d: the cache MECHANISM is Internal and no longer re-exported)
@@ -162,7 +161,8 @@ protected:
 //! Every \c Evaluatable_IBS IS one, so a client handed a block takes this face by an implicit upcast: it was a separate face before, found
 //! by 12 cross-casts.  CLIENTS: the atom-centred XC sampler's MakeMatrixPullback / MakeMatrixVirial, the δ density fitter's repulsion
 //! pullback, the SALC block's forwarders.  The DEFAULTS refuse by name: a family that implements the derivative overrides both its \c Can
-//! and its member.
+//! and its member.  The FOLDED adjoint (several irrep blocks of one parent, one real-space pass) is NOT here: it is \c IrrepFoldAdjoint
+//! (qchem.BasisSet.IrrepFold), implemented only by the blocks that fold, so no molecular block carries it (D-KFOLDABLE-CAST, 2026-12-04).
 template <class T> class CentreAdjoint
 {
 public:
@@ -193,18 +193,6 @@ public:
     {return Outcome<Result,AD::NoGradient>::Fail({"this block's point-set pullback has no density-gradient (GGA) part: its family has no basis Hessian yet"});}
     //! Can \c AdjointGGA answer?  CLIENT: the GGA sampler's \c CanPullbackMatrixGGA (the GGA term's MissingGradients entry).
     virtual bool CanAdjointGGA() const {return false;}
-    //! \brief THE k-FOLD (user ruling 2026-11-22 "yes"): the SUM of \c Adjoint over \a terms, blocks of MY fold domain (me among them;
-    //! \c KFoldable), each with its own D -- the functions evaluated once at each point for all of them.  CLIENT: the XC sampler's
-    //! multi-block pullback, which groups the blocks.  Default: a named refusal (a block that does not fold).
-    virtual Outcome<Result,AD::NoGradient> AdjointFolded(const rvec3vec_t& /*pts*/, const rvec_t& /*c*/, const std::vector<KFoldTerm>& /*terms*/,
-                                                         const Structure* /*st*/) const
-    {return Outcome<Result,AD::NoGradient>::Fail({"this block's point-set pullback does not fold over k"});}
-    //! \brief THE k-FOLD OF THE GGA SIBLING (lane S 2026-11-29): the SUM of \c AdjointGGA over \a terms, blocks of MY fold domain, at ONE
-    //! field {\a c, \a b} (one spin's), each term with its own D.  CLIENT: the GGA sampler's multi-block pullback.  Default: a named refusal
-    //! (a block that does not fold, or has no GGA pullback).
-    virtual Outcome<Result,AD::NoGradient> AdjointGGAFolded(const rvec3vec_t& /*pts*/, const rvec_t& /*c*/, const rvec3vec_t& /*b*/,
-                                                            const std::vector<KFoldTerm>& /*terms*/, const Structure* /*st*/) const
-    {return Outcome<Result,AD::NoGradient>::Fail({"this block's GGA point-set pullback does not fold over k"});}
 };
 
 //! \brief An \c IrrepBasisSet whose functions really can be EVALUATED at an arbitrary point -- the

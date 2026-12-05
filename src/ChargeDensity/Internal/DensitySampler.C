@@ -34,6 +34,7 @@ import qchem.SlotMap;                       // InstanceSlotMap: the per-block ad
 import qchem.BasisSet.GradOverlap3C;   // the δ basis's gradient 3-centre overlap (GGA stage 2)
 import qchem.BasisSet.PairProjection;  // ScreenedMatrixIntegrator -- the pair route's MatrixAdjoint view
 import qchem.BasisSet.GSpaceDensityProjector;
+import qchem.BasisSet.IrrepFold;   // FoldPlan: which blocks fold, handed in by the factory that built them (D-KFOLDABLE-CAST)
 export import qchem.Mesh.Integrator;        // qcMesh::MatrixAdjoint -- the ONE face this engine names
 import qchem.Types;
 import qchem.Symmetry.Group;                 // Forces (Group face step 3)
@@ -119,8 +120,11 @@ public:
     //! the delta fit), so \c SiteIntegrals still answers; an atom-centred mesh answers from its blocks and never asks it.
     //! \a accuracy: what the run states for a Fourier series sampled on my points (the rho-tilde sampler, step 2), the seed of MY sampling
     //! slot (\c FourierTarget); unset (the default) = the step-1 fixed tolerance.
+    //! \a folds: which of the blocks I will be handed fold together (\c BasisSet::FoldPlan), from the factory that built them (the
+    //! plane-wave Hamiltonian's, D-KFOLDABLE-CAST); empty (the default) = every block goes alone, as a molecule's and an atom's do.
     tSinglesDensitySampler(fit_t, BasisSet::FitQuadrature quad={}, const XCSourceRoute& source={},
-                           std::shared_ptr<const qcMesh::SitePartition> sites={}, const SamplingAccuracy& accuracy={});
+                           std::shared_ptr<const qcMesh::SitePartition> sites={}, const SamplingAccuracy& accuracy={},
+                           BasisSet::FoldPlan folds={});
     double Integrate(const rvec_t& f) const override;
     size_t NumPoints() const override;
     //! MY sampling slot (the δ basis samples a field ON my mesh: \c DeltaFit_IBS::Overlap -> \c SampleOn, through \c SizedField).  Mine,
@@ -158,8 +162,8 @@ public:
     Outcome<rvec3vec_t,AD::NoGradient> MakeMatrixPullback(const tobs_t<T>* bs, const rvec_t& v, const hmat_t<T>& D, const Structure* st) const override;
     bool CanVirialMatrix(const tobs_t<T>* bs) const override;
     Outcome<rmat3d_t,AD::NoGradient> MakeMatrixVirial(const tobs_t<T>* bs, const rvec_t& v, const hmat_t<T>& D, const Structure* st) const override;
-    //! \brief THE k-FOLD of the two above (user ruling 2026-11-22 "yes"): blocks of one lattice basis (\c BasisSet::KFoldable, equal domains)
-    //! that see the SAME field go through the first one's \c AdjointFolded together -- the functions evaluated once per point
+    //! \brief THE k-FOLD of the two above (user ruling 2026-11-22 "yes"): blocks of one parent basis that MY fold plan names (\c BasisSet::FoldPlan,
+    //! equal domains) and that see the SAME field go through the first one's \c IrrepFoldAdjoint::AdjointFolded together -- the functions evaluated once per point
     //! for all of them -- and the per-point terms ride their owners once.  Every other block goes alone, as \c MakeMatrixPullback.
     Outcome<rvec3vec_t,AD::NoGradient> MakeMatrixPullbackBlocks(const SampledBlocks<T>& b, const Structure* st) const override;
     Outcome<rmat3d_t,AD::NoGradient>   MakeMatrixVirialBlocks  (const SampledBlocks<T>& b, const Structure* st) const override;
@@ -195,7 +199,10 @@ protected:   // the periodic subclass contracts through the same fitter and tabl
         const tobs_t<double>* rbs=nullptr; const hmat_t<double>* rD=nullptr;
         const rvec_t*     v=nullptr;
         const rvec3vec_t* w=nullptr;
-        const BasisSet::KFoldable* kf=nullptr;
+        //! The block's fold face from MY fold plan (null: it goes alone); exactly the one for its scalar.
+        const BasisSet::IrrepFoldAdjoint<T>*      fold=nullptr;
+        const BasisSet::IrrepFoldAdjoint<double>* rfold=nullptr;
+        const BasisSet::IrrepFold* Fold() const {if (fold) return fold; return rfold;}
     };
     //! The fold of the whole-density calls: \a finish turns each group's or block's point-set result into the answer (summed by \a add).
     //! Entries of one fold domain and one field go through the lead's folded face together (the GGA one when \c w is set).
@@ -234,6 +241,8 @@ protected:   // the periodic subclass contracts through the same fitter and tabl
     //! is what makes \c SiteIntegrals' indexing and the fold's orbit indexing correct by construction; the
     //! asserts pin it anyway.
     BasisSet::FitQuadrature itsQuad;
+    //! Which blocks fold together (construction-time, never changed): the whole-density calls group by it.
+    BasisSet::FoldPlan itsFoldPlan;
     //! MY sampling slot (\c FourierTarget): written by my samplers (loads, the delivered window) and by the XC term on the seed (tau).
     //! Mutable: run state, like the caches below, behind the same const face.
     mutable SamplingTarget itsTarget;
@@ -386,7 +395,7 @@ template <class T, class Base=tSinglesDensitySampler<T>> class tSinglesGradientS
     , public virtual tDensityGradientSampler<T>
 {
 public:
-    tSinglesGradientSampler(typename tSinglesDensitySampler<T>::fit_t fit, BasisSet::FitQuadrature quad);
+    tSinglesGradientSampler(typename tSinglesDensitySampler<T>::fit_t fit, BasisSet::FitQuadrature quad, BasisSet::FoldPlan folds={});
     using Base::Matrix;
     //! \f$\rho=\rho_\uparrow+\rho_\downarrow\f$ off the spin cache (never the base's scalar cache: see the class note).
     const rvec_t& Rho(const tChargeDensity<T>* cd) const [[clang::lifetimebound]] override;
@@ -415,7 +424,7 @@ protected:
     template <class U> Outcome<rmat3d_t,AD::NoGradient>   VirialGGAT  (const tobs_t<U>* bs, const rvec_t& v, const rvec3vec_t& w, const hmat_t<U>& D, const Structure* st) const;
 private:
     //! The fold engine's entries for \a b (THROWS on a block without its w).
-    static std::vector<typename Base::FoldEntry> GGAEntries(const SampledBlocksGGA<T>& b);
+    std::vector<typename Base::FoldEntry> GGAEntries(const SampledBlocksGGA<T>& b) const;
     rvec3vec_t ProjectGradDM(const tDM_CD<T>& dm) const;
     rvec3vec_t ProjectGradField(const tChargeDensity<T>& cd) const;
     rvec3vec_t Unpack(const rvec_t& c) const;   //!< component-major 3N -> one 3-vector per point

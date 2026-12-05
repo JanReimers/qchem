@@ -190,21 +190,32 @@ tGPW_IBS<T>::AdjointGGA(const rvec3vec_t& pts, const rvec_t& c, const rvec3vec_t
     const auto p=GPW_Evaluator::PointSetPullbackGGA(pts, c, b, WidenD<T>(D), st);
     return R::Ok({p.gradient, p.moment, p.perPoint});
 }
+// The irrep fold's members as the lattice engine's own fold list: each member's Bloch phases off its fold transform (one-of-N, Bloch here).
+static std::vector<BasisSet::KFoldTerm> BlochTerms(const std::vector<BasisSet::IrrepFoldTerm>& terms)
+{
+    std::vector<BasisSet::KFoldTerm> k; k.reserve(terms.size());
+    for (const BasisSet::IrrepFoldTerm& t : terms)
+    {
+        if (!t.member) throw std::logic_error("tGPW_IBS::AdjointFolded: a fold term without its member");
+        k.push_back({&t.member->FoldTransform().Bloch(), t.D});
+    }
+    return k;
+}
 template <class T> Outcome<typename BasisSet::CentreAdjoint<T>::Result,AD::NoGradient>
-tGPW_IBS<T>::AdjointFolded(const rvec3vec_t& pts, const rvec_t& c, const std::vector<BasisSet::KFoldTerm>& terms, const Structure* st) const
+tGPW_IBS<T>::AdjointFolded(const rvec3vec_t& pts, const rvec_t& c, const std::vector<BasisSet::IrrepFoldTerm>& terms, const Structure* st) const
 {
     using R=Outcome<typename BasisSet::CentreAdjoint<T>::Result,AD::NoGradient>;
     if (!GPW_Evaluator::CanOneElectronPullback()) return R::Fail({"a home-only (molecule in a box) GPW block gives no point-set pullback"});
-    const auto p=GPW_Evaluator::PointSetPullbackFolded(pts, c, terms, st);
+    const auto p=GPW_Evaluator::PointSetPullbackFolded(pts, c, BlochTerms(terms), st);
     return R::Ok({p.gradient, p.moment, p.perPoint});
 }
 template <class T> Outcome<typename BasisSet::CentreAdjoint<T>::Result,AD::NoGradient>
-tGPW_IBS<T>::AdjointGGAFolded(const rvec3vec_t& pts, const rvec_t& c, const rvec3vec_t& b, const std::vector<BasisSet::KFoldTerm>& terms,
+tGPW_IBS<T>::AdjointGGAFolded(const rvec3vec_t& pts, const rvec_t& c, const rvec3vec_t& b, const std::vector<BasisSet::IrrepFoldTerm>& terms,
                                            const Structure* st) const
 {
     using R=Outcome<typename BasisSet::CentreAdjoint<T>::Result,AD::NoGradient>;
     if (!GPW_Evaluator::CanOneElectronPullback()) return R::Fail({"a home-only (molecule in a box) GPW block gives no point-set pullback"});
-    const auto p=GPW_Evaluator::PointSetPullbackGGAFolded(pts, c, b, terms, st);
+    const auto p=GPW_Evaluator::PointSetPullbackGGAFolded(pts, c, b, BlochTerms(terms), st);
     return R::Ok({p.gradient, p.moment, p.perPoint});
 }
 

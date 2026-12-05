@@ -1439,3 +1439,43 @@ The row as it stood:
 bodies -- the Becke recipe and ladder (`BeckeXCParams`, the rung functions over the static degree/radial tables), the cost model, the
 Uniform-vs-Becke selector `ResolveXCMesh` and its static helpers -- moved verbatim to the new `src/Mesh/Imp/XCPolicy.C`, with the
 `<cassert>` global fragment (all five asserts are in the bodies).  The interface now holds declarations, templates and constexpr only.
+
+## D-KFOLDABLE-CAST ✅ (2026-12-04, lane B, 2106e7c24)
+
+The row as it stood:
+
+| [G1] **D-KFOLDABLE-CAST** (lane B 2026-12-04, split from D-POINTSET-CAST) | the XC sampler's k-fold finds a block's fold domain by `dynamic_cast<const BasisSet::KFoldable*>(bs)` (`DensitySampler_Singles.C` `FoldedBlocksT` and its GGA twin, 4 sites; `Vee_Fit_Forces.C` FitBlocks may share the shape): the same pattern D-POINTSET-CAST removed, a block capability outside the type every hand-over carries | design note first: the precedent is a face `Evaluatable_IBS` derives (fold domain + phase, default "does not fold"), a widening of `Orbital_1E_IBS` that needs a hub ruling · `src/ChargeDensity/Internal/Imp/DensitySampler_Singles.C`, `src/BasisSet/KFoldable.C` |
+
+User ruling 2026-12-04 (through the controller): "(a) F, the lattice-only face (recommended);" with the question "If we think k folding as
+really irrep folding, does the concept of irrep folding apply to molecules?  COnnection with SALC?"  The controller's GO: build F in the
+NEUTRAL shape, Bloch realization only.  The design note (options K1-K4, F, F', and §5 on the irrep-fold generalization) is
+`side-session-notes/.../laneB-D-KFOLDABLE-CAST-design.md`.
+
+**The answer to the question.**  Yes: every centre adjoint is linear in D, so the irrep blocks of ONE parent basis share one real-space pass
+whenever their densities fold to one parent density.  Bloch: D(R_n) = Σ_k D_k e^{-ik·R_n} (what the k-fold already did).  SALC:
+D_AO = Σ_Γ O_Γ D_Γ O_Γᵀ (what `WholeSystemFock_IBS` already does for HF, and what the SALC block's `FoldUp` does one block at a time).
+
+**Rejected.**  K1 (`CentreAdjoint` derives `KFoldable`): a lattice question on every orbital block, seen by every molecular client of the
+face, the weaker ISP fit.  K2 (a third face on `Evaluatable_IBS`): the same reach.  K3 (the domain in `SampledBlock` / `BlockDensity`): the
+D-POINTSET-CAST "B" reason, three hubs up the chain.  F' (move only the domain to the plan): leaves `CentreAdjoint` its two lattice members.
+K4: keep the casts.
+
+**The design (F, neutral names).**
+- `qchem.BasisSet.IrrepFold` (new, not a snapshotted hub): `IrrepFold` = `FoldDomain()` + `FoldTransform()`.  The transform is a one-of-N
+  record (`IrrepFoldTransform`, V-ONE-OF-N): the BLOCH realization wraps the block's `KFoldable` phases; its typed accessor `Bloch()` throws
+  on a mismatch; the SALC arm is the open row D-IRREPFOLD-SALC.
+- `IrrepFoldAdjoint<T>` : `IrrepFold` carries `AdjointFolded` / `AdjointGGAFolded` over `IrrepFoldTerm {member, D}`.  They LEFT
+  `CentreAdjoint`, which keeps only the per-block `Adjoint` / `AdjointGGA`: no molecular face carries a lattice member.
+- `FoldPlan`: built by the factory (`Ham_PW_DFT::BuildTerms`, `FoldPlanOf`, the one cross-cast, where the factory convention allows it),
+  keyed by the block's `Instance()` serial (not a pointer), handed through `MakeDensitySampler` / `MakeDensityGradientSampler` /
+  `MakeAuxiliaryFitSampler`.  Empty = every block goes alone (molecular runs).  A NON-empty plan THROWS for a block it does not know, so
+  the design note's risk (a stale plan silently un-folding) cannot happen quietly.
+- `GPW_IBS` implements `IrrepFoldAdjoint<T>` and converts the terms to `KFoldTerm` for `GPW_Evaluator::PointSetPullbackFolded`;
+  `KFoldTerm` / `LatticeFoldTerms` are untouched (lane G's file).
+- HubInterfaceAudit green, snapshot unchanged.
+
+Gate: `RealComplexTerms.TheBeckeXcPullbackFoldsTheKBlocksOfOneLatticeBasisToThePerBlockSum` now builds its plan explicitly; folded vs per-block sum 8.69e-15 (F), 2.35e-13 (V), so
+the fold is active, not silently alone.  `RadialFactory.ARadialBlockRefusesACentreAdjointWithAReason` checks a radial block is not an
+`IrrepFold`.  Short sweep 2117/2117, anchordiff vs lane-b-pointset 0 movers of 2093; Release and RelChecked 0 warnings.  It touches the XC
+force path, so a cloud panel at landing (controller).  Remainders, filed as DEBT of this structure-neutral fix (user: "it is temporary
+technical debt, not a new feature"): D-IRREPFOLD-SALC, D-IRREPFOLD-FORWARD.

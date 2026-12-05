@@ -13,6 +13,7 @@
 import qchem.BasisSet.Radial.Factory;
 import qchem.BasisSet.FunctionLabels;   // FunctionLabels_IBS (the radial blocks' labels)
 import qchem.BasisSet;
+import qchem.BasisSet.IrrepFold;   // the fold face a radial block must NOT carry
 import qchem.Structure;
 import qchem.Mesh.Quadrature;           // qcMesh quadrature + ScalarField/BasisField
 import qchem.VectorFunction;
@@ -182,8 +183,9 @@ TEST(RadialFactory, ARadialBlockRefusesACentreAdjointWithAReason)
             ASSERT_FALSE(p) << int(t) << ": a block without the derivative answered";
             EXPECT_NE(p.Error().why.find("gives no point-set pullback"), std::string::npos) << p.Error().why;
             EXPECT_FALSE(face.AdjointGGA(pts, c, rvec3vec_t{rvec3_t(0,0,0)}, D, nullptr));
-            EXPECT_FALSE(face.AdjointFolded(pts, c, {}, nullptr));
-            EXPECT_FALSE(face.AdjointGGAFolded(pts, c, rvec3vec_t{rvec3_t(0,0,0)}, {}, nullptr));
+            // ...and it carries NO fold member (D-KFOLDABLE-CAST, 2026-12-04): the irrep fold is a face only what folds implements (a test
+            // may cross-cast to show the absence).
+            EXPECT_EQ(dynamic_cast<const qchem::BasisSet::IrrepFold*>(oi), nullptr) << int(t) << ": a radial block is not an irrep fold";
         }
     }
 }
