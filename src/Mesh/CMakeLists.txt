@@ -4,6 +4,7 @@ target_sources(qcMesh PRIVATE
     Imp/Mesh.C
     Imp/Recipe.C
     Imp/BeckeClimb.C
+    Imp/XCPolicy.C
     Imp/SiteMultipoles.C
     Imp/SitePartition.C
     Internal/MHLRadialMesh.C
