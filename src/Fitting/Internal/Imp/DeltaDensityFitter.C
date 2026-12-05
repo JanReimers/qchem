@@ -6,8 +6,9 @@ import std.compat;
 namespace qchem::Fitting
 {
 
-DeltaDensityFitter::DeltaDensityFitter(fbs_t fbs, const BasisSet::PointCoulombIntegrals& coulomb, const BasisSet::FitQuadrature& quad)
-    : itsFitBasis(std::move(fbs)), itsCoulomb(&coulomb), itsQuad(quad), itsMesh(quad.GetMesh())
+DeltaDensityFitter::DeltaDensityFitter(fbs_t fbs, const BasisSet::PointCoulombIntegrals& coulomb, const BasisSet::FitQuadrature& quad,
+                                       BasisSet::FoldPlan folds)
+    : itsFitBasis(std::move(fbs)), itsCoulomb(&coulomb), itsQuad(quad), itsMesh(quad.GetMesh()), itsFoldPlan(std::move(folds))
 {
     if (!itsFitBasis) throw std::logic_error("DeltaDensityFitter: needs a fit basis");
     if (!itsMesh) throw std::logic_error("DeltaDensityFitter: needs the fit basis's mesh");
@@ -53,16 +54,81 @@ Outcome<rvec3vec_t,AD::NoGradient> DeltaDensityFitter::MakeRepulsionPullback(con
     if (const std::string gap=AtomsGap(st); !gap.empty()) return R::Fail({gap});
     const BasisSet::CentreAdjoint<double>& face=orb;
     if (!face.CanAdjoint()) return R::Fail({"the orbital block "+orb.Name()+" gives no point-set pullback"});
-    const qcMesh::Mesh& m=*itsMesh;
-    rvec_t c(m.size());
-    for (size_t g=0; g<c.size(); g++) c[g]=(*itsW)[g]*itsV[g];
-    const auto p=face.Adjoint(m.Points(), c, D, st);
+    const auto p=face.Adjoint(itsMesh->Points(), LegTwoField(), D, st);
     if (!p) return R::Fail(p.Error());
-    rvec3vec_t G=p->gradient;
+    return R::Ok(FinishLegTwo(*p));
+}
+rvec_t DeltaDensityFitter::LegTwoField() const
+{
+    rvec_t c(itsMesh->size());
+    for (size_t g=0; g<c.size(); g++) c[g]=(*itsW)[g]*itsV[g];
+    return c;
+}
+rvec3vec_t DeltaDensityFitter::FinishLegTwo(const BasisSet::CentreAdjoint<double>::Result& p) const
+{
+    const qcMesh::Mesh& m=*itsMesh;
+    rvec3vec_t G=p.gradient;
     for (size_t a=0; a<m.NSites(); a++)
-        for (size_t g=m.SiteBegin(a); g<m.SiteEnd(a); g++) G[a]+=p->perPoint[g];   // the point rides its owner
+        for (size_t g=m.SiteBegin(a); g<m.SiteEnd(a); g++) G[a]+=p.perPoint[g];   // the point rides its owner
     ProjectOntoA1(G);   // on the representatives, c_o = W_o v_o took each orbit |o| times: g~, and P g~ is the full mesh's
-    return R::Ok(std::move(G));
+    return G;
+}
+
+// THE IRREP FOLD of leg 2 (D-IRREPFOLD-SALC): one field for every block, so every block my plan names with one fold domain is one group,
+// whatever its spin.  Linear end to end: the finish (owners, the A1 projection) of a summed result is the sum of the finishes.
+Outcome<rvec3vec_t,AD::NoGradient> DeltaDensityFitter::MakeRepulsionPullbackBlocks(const std::vector<const BasisSet::Orbital_DFT_IBS<double,double>*>& blocks,
+                                                                                  const std::vector<const hmat_t<double>*>& Ds, const Structure* st) const
+{
+    using R=Outcome<rvec3vec_t,AD::NoGradient>;
+    if (itsFoldPlan.empty()) return FirstOrderDensityFit<double>::MakeRepulsionPullbackBlocks(blocks, Ds, st);
+    if (blocks.size()!=Ds.size()) throw std::logic_error("DeltaDensityFitter::MakeRepulsionPullbackBlocks: "+std::to_string(Ds.size())+" density matrices for "+std::to_string(blocks.size())+" blocks");
+    if (const std::string gap=AtomsGap(st); !gap.empty()) return R::Fail({gap});
+    std::vector<const BasisSet::IrrepFoldAdjoint<double>*> fold(blocks.size(), nullptr);
+    for (size_t b=0;b<blocks.size();b++)
+    {
+        if (!blocks[b] || !Ds[b]) throw std::logic_error("DeltaDensityFitter::MakeRepulsionPullbackBlocks: block "+std::to_string(b)+" or its density matrix is missing");
+        fold[b]=itsFoldPlan.Find(*blocks[b]);   // THROWS for a block a non-empty plan does not know
+    }
+    rvec3vec_t F;
+    auto add=[&](const rvec3vec_t& g)
+    {
+        if (F.size()==0) { F=g; return; }
+        if (g.size()!=F.size()) throw std::logic_error("DeltaDensityFitter::MakeRepulsionPullbackBlocks: two blocks answered for different atom counts");
+        for (size_t A=0;A<F.size();A++) F[A]+=g[A];
+    };
+    std::vector<bool> done(blocks.size(), false);
+    for (size_t i=0;i<blocks.size();i++)
+    {
+        if (done[i]) continue;
+        done[i]=true;
+        std::vector<size_t> grp{i};
+        if (fold[i] && fold[i]->FoldDomain()[0]!=0)
+            for (size_t j=i+1;j<blocks.size();j++)
+                if (!done[j] && fold[j] && fold[j]->FoldDomain()==fold[i]->FoldDomain()) { grp.push_back(j); done[j]=true; }
+        if (grp.size()==1)
+        {
+            const R r=MakeRepulsionPullback(*blocks[i], *Ds[i], st);
+            if (!r) return r;
+            add(*r);
+            continue;
+        }
+        const BasisSet::CentreAdjoint<double>& face=*blocks[i];
+        if (!face.CanAdjoint()) return R::Fail({"the orbital block "+blocks[i]->Name()+" gives no point-set pullback"});
+        std::vector<chmat_t> widened; widened.reserve(grp.size());   // reserved: the terms point into it
+        std::vector<BasisSet::IrrepFoldTerm> terms;
+        for (size_t j : grp)
+        {
+            const hmat_t<double>& D=*Ds[j];
+            chmat_t d(D.rows());
+            for (size_t r=0;r<d.rows();r++) for (size_t s=r;s<d.rows();s++) d(r,s)=dcmplx(D(r,s),0.0);
+            widened.push_back(std::move(d));
+            terms.push_back({fold[j], &widened.back()});
+        }
+        const auto p=fold[i]->AdjointFolded(itsMesh->Points(), LegTwoField(), terms, st);
+        if (!p) return R::Fail(p.Error());
+        add(FinishLegTwo(*p));
+    }
+    return R::Ok(std::move(F));
 }
 
 Outcome<rvec3vec_t,AD::NoGradient> DeltaDensityFitter::MakeHartreePullback(const Structure* st) const

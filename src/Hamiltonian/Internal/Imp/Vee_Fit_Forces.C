@@ -80,7 +80,20 @@ template <class T> void FitBlocks(const ChargeDensity::DensityBlocks<T>& b, std:
 
 template <class T> rvec3vec_t Vee_Fit<T>::PullbackBlocks(const ChargeDensity::DensityBlocks<T>& b, const Structure* st) const
 {
-    if constexpr (!std::is_same_v<T,dcmplx>) return tStatic_PC<T>::PullbackBlocks(b, st);
+    if constexpr (!std::is_same_v<T,dcmplx>)
+    {   // a molecule's blocks: the fitter's whole-density face, which folds the SALC blocks of one raw basis (D-IRREPFOLD-SALC)
+        if (!b.real.empty()) throw std::logic_error("Vee_Fit::PullbackBlocks: a real-scalar density carries no separate real TRIM blocks");
+        std::vector<const BasisSet::Orbital_DFT_IBS<double,double>*> refs; std::vector<const hmat_t<double>*> Ds;
+        for (const auto& x : b.blocks)
+        {
+            const auto* dft=DFTof<T>(x.bs);
+            if (!dft) throw std::logic_error("Vee_Fit::PullbackBlocks: the block has no DFT tier (MissingGradients() names it before a force is asked)");
+            refs.push_back(dft); Ds.push_back(x.D);
+        }
+        const auto r=itsFit->MakeRepulsionPullbackBlocks(refs, Ds, st);
+        if (!r) throw std::logic_error("Vee_Fit::PullbackBlocks: "+r.Error().why+" (MissingGradients() names it before a force is asked)");
+        return *r;
+    }
     else
     {
         std::vector<BasisSet::FoldBlockRef> refs; std::vector<BasisSet::FoldBlockD> Ds;
