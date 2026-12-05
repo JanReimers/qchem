@@ -15,6 +15,7 @@ import qchem.BasisSet.AoShellSource;           // FunctionName: the audit's larg
 import qchem.BasisSet.Conditioning;            // ReportConditioning, MinOverlapEigenvalue
 import qchem.BasisSet.G_FieldEvaluator;           // G_RasterTransform: the XC sampler audit evaluates rho[D] at L0's own voxels
 import qchem.RasterPilotXC;                    // UniformXCDemand: the uniform XC term's two-arm demand (L0 / rho)
+import qchem.RasterPilotBall;                  // BallClimb: the density ball's climb at a fixed D (B1) and its measured step (B2)
 import qchem.BasisSet.Orbital_1E_IBS;          // Real_OIBS / Complex_OIBS (the per-irrep bases to iterate)
 import qchem.Pseudopotential.Set;             // PseudopotentialSet -- the run's chosen pseudopotential, resolved once by SolidSetup::Resolve
 import qchem.Pseudopotential.GTH_Potentials;  // MakeMultiSpeciesLocal -- the local the ladder is sized for (the Hamiltonian's own builder)
@@ -2510,7 +2511,8 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
     // Hartree row (0.373 Ha at x 3.958, C 0.315 Ha) demanded x 17.57 and a raster only ratchets up, so the run kept it; its settled-ball
     // reading (round 2, cutoffFactor 8, C 2.05e-2 Ha) demands x ~14.2.  The reading is not biased one way: on GPW_O2Box C read 0.617 / 0.087
     // / 0.548 Ha at cutoffFactor 2 / 4 / 8 (the last settled).  So a round whose ball doubles DEFERS the Hartree raster demand (policy row
-    // PilotHartreeAtWrongBall) and the first round whose ball meets eps applies its own clean demand (PilotHartreeAtSettledBall).  Every other
+    // PilotHartreeAtWrongBall; a round whose ball CLIMBS at its D, qchem.RasterPilotBall, moves the ball too and defers the same way) and the
+    // first round whose ball meets eps applies its own clean demand (PilotHartreeAtSettledBall).  Every other
     // term is judged as before (V_long's C moved 2.5x across LiCoO2's ball change, not 15-270x; the Becke XC reads rho from D).
     // NO LOWERING: a raise the pilot applies was read at a ball that met eps, so it is clean even if the ball later doubles for its own miss
     // (GPW_Na.k222s: re-deriving such a raise at the bigger ball cost a round and changed no grid -- the bigger ball's own raster was finer).
@@ -2551,7 +2553,12 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
             xcRadial =qcMesh::BeckeRadialRungAbove(xcCur);
         }
         auto withRung=[](std::string name, const std::optional<qcMesh::MeshParams>& rung) {return rung ? name+" + "+BeckeName(*rung) : name;};
-        std::vector<hmat_t<dcmplx>> ΔHangular, ΔHradial;   // the two rungs' XC H_run - H_rung: the Becke climb's first cache entries
+        // The two rungs' XC H_run - H_rung (the Becke climb's first cache entries) and the ball reference's Hartree H_run - H_2C (the ball
+        // climb's first, qchem.RasterPilotBall): keyed by the term's energy entries, as CompareAtFixedD fills them.
+        TermΔH ΔHangular, ΔHradial;
+        if (xcAngular) ΔHangular["Exc"];
+        if (xcRadial)  ΔHradial["Exc"];
+        ΔHradial["Eee"];
         // THE AUDIT RSS POLICY, EVERY ROUND (OpenWork (e)): round 0 repeats the preflight's sizes at the run's real usage; a raised round's
         // references are knowable only now.  A refusal keeps the converged run and this record, and ends the pilot NOT SETTLED.
         {
@@ -2579,9 +2586,9 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
                 xcAngular.reset();
             }
         const GridAuditResult R =CompareAtFixedD("gridPilot", ReferenceRasters(kReferenceMargin), rvec3_t(0,0,0), withRung("pilot reference (x + "+std::to_string(int(kReferenceMargin))+")", xcAngular),
-                                                 xcAngular ? &*xcAngular : nullptr, 1.0, xcAngular ? &ΔHangular : nullptr);
+                                                 xcAngular ? &*xcAngular : nullptr, 1.0, &ΔHangular);
         const GridAuditResult Bl=CompareAtFixedD("gridPilot", itsImp->setup->opts.solid.tolerances, rvec3_t(0,0,0), withRung("density ball x 2", xcRadial), xcRadial ? &*xcRadial : nullptr, 2.0,
-                                                 xcRadial ? &ΔHradial : nullptr);
+                                                 &ΔHradial);
         // R is GridAudit(kReferenceMargin) at this D exactly when its reference carries no XC rung (a postSCF gridAudit keeps the run's mesh).
         if (xcAngular) itsImp->pilotLastAudit.reset();
         else
@@ -2670,8 +2677,8 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
             };
             std::map<std::string, std::vector<hmat_t<dcmplx>>> ΔHof;   // keyed by the rung's spelling (never a pointer); empty = the run itself
             ΔHof[key(xcCur)]={};
-            if (xcAngular) ΔHof[key(*xcAngular)]=std::move(ΔHangular);
-            if (xcRadial)  ΔHof[key(*xcRadial)] =std::move(ΔHradial);
+            if (xcAngular) ΔHof[key(*xcAngular)]=std::move(ΔHangular["Exc"]);
+            if (xcRadial)  ΔHof[key(*xcRadial)] =std::move(ΔHradial["Exc"]);
             // ... and each mesh's E_xc - E_xc(run) at this D (the audit's Exc rows: E_run - E_reference, so the reference's own is minus it)
             auto excOf=[](const GridAuditResult& a){double e=0.0; for (const auto& T : a.terms) if (T.entries=="Exc") e-=T.ΔE; return e;};
             std::map<std::string, double> ΔEof;
@@ -2688,10 +2695,10 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
                 if (auto r=AdmitReference(SizeReference("Becke climb: "+BeckeName(m), itsImp->setup->opts.solid.tolerances, 1.0, &m),
                                           "Becke climb, pilot round "+std::to_string(round), kPilotEscape))
                     throw ClimbRefused{std::move(*r)};
-                std::vector<hmat_t<dcmplx>> d;
+                TermΔH d{{"Exc",{}}};
                 ΔEof[key(m)]=excOf(CompareAtFixedD("gridPilot", itsImp->setup->opts.solid.tolerances, rvec3_t(0,0,0), "Becke climb: "+BeckeName(m), &m, 1.0, &d));
                 ++built;
-                return ΔHof.emplace(key(m), std::move(d)).first->second;   // std::map: references stay valid across later inserts
+                return ΔHof.emplace(key(m), std::move(d["Exc"])).first->second;   // std::map: references stay valid across later inserts
             };
             const qcMesh::BeckeRungDistance distanceH=[&](const qcMesh::MeshParams& a, const qcMesh::MeshParams& b)
             {
@@ -2796,7 +2803,8 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
         // the x + 8 reference above keeps the run's ball, so its truncation sat on BOTH sides and cancelled (lane B: H2O MOLOPT O, auto
         // densityEcut 24 Ha, 330 uHa from CP2K; 100 Ha closes it to 2.5 uHa).  A nested ladder like the Becke mesh's: the run against a
         // reference with TWICE the ball at the same rasters, at this D, judged on Hartree (below); an auto ball over the target doubles
-        // (cutoffFactor), a STATED densityEcut is honoured and reported.  The target is the run's eps (pin 31), so the ladder's START
+        // (cutoffFactor) -- or, missing by more than one doubling cures, CLIMBS at this D (qchem.RasterPilotBall, lane B 2026-12-04) --
+        // and a STATED densityEcut is honoured and reported.  The target is the run's eps (pin 31), so the ladder's START
         // (cutoffFactor x alpha_max) is only where it begins: a better start -- a basis Resolution(eps) query -- changes no answer.
         std::optional<double> ballNext;
         std::string ballOtherOver;   // a term the ball audit finds OVER that a bigger ball does not cure (it blocks SETTLED, honestly)
@@ -2836,7 +2844,113 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
                      <<std::setprecision(3)<<d<<" ["<<worst<<"] (tail estimate "<<est<<") on "<<ball<<" against twice it  ";
             if (est<=target) std::cout<<"meets "<<target<<std::endl;
             else if (stated) { std::cout<<"OVER, and densityEcut is STATED: honoured (leave it auto to let the pilot size the ball)"<<std::endl; ballStatedOver=true; ballStatedMiss=est; }
-            else             { std::cout<<"OVER: the ball doubles (cutoffFactor "<<2.0*o.solid.cutoffFactor<<")"<<std::endl; ballNext=2.0*o.solid.cutoffFactor; }
+            else if (!BallClimb::Climbs(est, target))
+            { std::cout<<"OVER: the ball doubles (cutoffFactor "<<2.0*o.solid.cutoffFactor<<")"<<std::endl; ballNext=2.0*o.solid.cutoffFactor; }
+            else
+            {
+                // THE BALL'S CLIMB AT THIS D (B1 + B2, qchem.RasterPilotBall says why; controller ruling 2026-12-04).  A miss one doubling
+                // cannot cure climbs here, through more ball references compared THROUGH the run (H(a) - H(b) = (H_run - H(b)) -
+                // (H_run - H(a)), the Becke climb's rule), with no SCF between them; the run then re-converges ONCE, and the next round's x2
+                // reference confirms the ball at its D.  Each probe after the first is the ball the rate MEASURED here predicts.
+                std::cout<<"OVER by more than one doubling cures: the ball CLIMBS at this D"<<std::endl;
+                const double c0=o.solid.cutoffFactor;
+                double eeeScale=0.0;   // the Hartree term's magnitude: the roundoff scale of a reading
+                for (const auto& T : Bl.terms) if (T.entries=="Eee") eeeScale=std::max(eeeScale, std::fabs(T.E));
+                auto eeeOf=[](const GridAuditResult& a){double e=0.0; for (const auto& T : a.terms) if (T.entries=="Eee") e+=T.ΔE; return e;};
+                struct BallRef { std::vector<hmat_t<dcmplx>> ΔH; double ΔE=0.0; };   // H_run - H_ref, E_run - E_ref (Hartree); the run's own: empty, 0
+                std::map<double, BallRef> refs;   // keyed by the ball's cutoffFactor (a value, never a pointer)
+                refs[c0]={};
+                refs[2.0*c0]={std::move(ΔHradial["Eee"]), eeeOf(Bl)};
+                auto distance=[&](double a, double b)
+                {
+                    const BallRef& A=refs.at(a); const BallRef& B=refs.at(b);
+                    if (!onH) return std::fabs(B.ΔE-A.ΔE);
+                    if (!A.ΔH.empty() && !B.ΔH.empty() && A.ΔH.size()!=B.ΔH.size())
+                        throw std::logic_error("CalibrateRasters: two density-ball references hand back different Hartree block lists");
+                    double worst=0.0;
+                    for (size_t k=0;k<std::max(A.ΔH.size(), B.ΔH.size());k++)
+                    {
+                        const size_t n = A.ΔH.empty() ? B.ΔH[k].rows() : A.ΔH[k].rows();
+                        for (size_t r=0;r<n;r++) for (size_t c=r;c<n;c++)
+                            worst=std::max(worst, std::abs((B.ΔH.empty() ? dcmplx(0.0) : B.ΔH[k](r,c)) - (A.ΔH.empty() ? dcmplx(0.0) : A.ΔH[k](r,c))));
+                    }
+                    return worst;
+                };
+                int built=0;
+                std::optional<ResourceRefusal> climbRefusal;   // a reference the climb could not build: the fallback reports it, the run goes on
+                auto build=[&](double c)   // false: the audit RSS policy refused it (climbRefusal says why)
+                {
+                    if (refs.contains(c)) return true;
+                    std::ostringstream name; name<<"density ball climb: cutoffFactor "<<c;
+                    if (auto r=AdmitReference(SizeReference(name.str(), itsImp->setup->opts.solid.tolerances, c/c0, nullptr),
+                                              "density ball climb, pilot round "+std::to_string(round), kPilotEscape))
+                    {
+                        climbRefusal=std::move(r);
+                        return false;
+                    }
+                    TermΔH dh{{"Eee",{}}};
+                    const GridAuditResult A=CompareAtFixedD("gridPilot", itsImp->setup->opts.solid.tolerances, rvec3_t(0,0,0), name.str(), nullptr, c/c0, &dh);
+                    refs[c]={std::move(dh["Eee"]), eeeOf(A)};
+                    ++built;
+                    return true;
+                };
+                const BallClimb::Reader read=[&](double c) -> std::optional<BallReading>   // ball c against the nearest ball built above it
+                {
+                    if (!build(c)) return std::nullopt;
+                    auto above=refs.upper_bound(c);
+                    if (above==refs.end())
+                    {
+                        if (!build(2.0*c)) return std::nullopt;
+                        above=refs.upper_bound(c);
+                    }
+                    return BallReading{c, above->first, distance(c, above->first)};
+                };
+                rpt::json probes=rpt::json::array();
+                const BallClimb::Result C=BallClimb::Climb({c0, 2.0*c0, distance(c0, 2.0*c0)}, est, read, target, eeeScale,
+                    [&](const BallClimb::Probe& p)
+                    {
+                        const BallReading& r=p.reading;
+                        std::cout<<tag<<"round "<<round<<"  "<<std::setw(24)<<std::left<<"  ball climb"<<std::right<<" delivered "<<std::scientific<<std::setprecision(3)
+                                 <<r.d<<" [Eee] (tail estimate "<<p.tailEstimate<<(p.roundoff ? ", at roundoff" : "")<<") on cutoffFactor "<<std::defaultfloat<<r.c1
+                                 <<" against "<<r.c2<<"  "<<(p.meets ? "meets" : "OVER")<<"  -- "<<p.why<<std::endl;
+                        probes.push_back({{"ball",r.c1},{"against",r.c2},{"delivered",r.d},{"tailEstimate",p.tailEstimate},{"roundoff",p.roundoff},{"why",p.why},
+                                          {"rate",p.rate}});
+                    });
+                // Settled: re-converge at the ball that met.  Out of probes: at the next proposal, and go on next round.  REFUSED on resources
+                // (controller ruling 2026-12-05): at the proposal, UNCERTIFIED -- never left at the ball read over (BallClimb::Climb says why).
+                ballNext=C.next;
+                std::ostringstream decided, why;
+                decided<<"the density ball rises from cutoffFactor "<<c0<<" to "<<C.next<<" at this D ("
+                       <<(C.settled ? "it meets eps there"
+                          : C.refused ? (C.model ? "UNCERTIFIED: chosen by the decay rate measured on this run; its reference was refused on resources"
+                                                 : "UNCERTIFIED: no rate measured yet, so it doubles; the climb's reference was refused on resources")
+                          : "the climb's probe budget ran out")<<")";
+                why<<std::scientific<<std::setprecision(3)<<"the ball read "<<est<<" Ha against twice it, over "<<BallClimb::kClimbOver
+                   <<"x the target "<<target<<": one doubling cannot cure it, so the ball climbs at this D ("<<built
+                   <<" reference(s) beyond the round's two) instead of re-converging once per doubling; "<<C.why;
+                if (C.refused)
+                {
+                    why<<"; REFUSED ON RESOURCES ("<<climbRefusal->Summary()<<"), so instead of staying at cutoffFactor "<<std::defaultfloat<<C.lastOver
+                       <<std::scientific<<", which misses by "<<C.lastOverMiss<<" Ha, the run re-converges at the proposal";
+                    if (C.model) why<<", whose PREDICTED tail is "<<C.predictedTail<<" Ha (an estimate from the measured rate, not a reading)";
+                    why<<"; a later round's confirming reference certifies the ball when it fits";
+                }
+                std::cout<<tag<<"round "<<round<<"  "<<std::setw(24)<<std::left<<"  ball climb"<<std::right<<" "<<decided.str()<<std::endl;
+                if (C.refused)
+                {
+                    std::cout<<tag<<"round "<<round<<"  "<<std::setw(24)<<std::left<<"  ball climb"<<std::right<<" REFUSED ON RESOURCES: "<<climbRefusal->Summary()
+                             <<std::scientific<<std::setprecision(3)<<" -- the ball is UNCERTIFIED: ";
+                    if (C.model) std::cout<<"predicted tail "<<C.predictedTail<<" Ha"; else std::cout<<"no rate measured";
+                    std::cout<<", replacing the miss "<<C.lastOverMiss<<" Ha at cutoffFactor "<<std::defaultfloat<<C.lastOver<<std::endl;
+                }
+                policy::Report("PilotBallClimb", decided.str(), C.refused ? policy::Verdict::Warn : policy::Verdict::Choose, why.str(), std::nullopt,
+                               {{"round",round},{"from",c0},{"to",C.next},{"settled",C.settled},{"certified",!C.refused},{"referencesBuilt",built},{"target",target},
+                                {"first",{{"delivered",distance(c0, 2.0*c0)},{"tailEstimate",est}}},{"probes",probes},
+                                {"refusedOnResources", climbRefusal ? rpt::json(climbRefusal->Summary()) : rpt::json(nullptr)},
+                                {"rate", C.model ? rpt::json(C.model->b) : rpt::json(nullptr)},
+                                {"predictedTail", C.refused && C.model ? rpt::json(C.predictedTail) : rpt::json(nullptr)},
+                                {"replacedMiss",{{"ball",C.lastOver},{"tailEstimate",C.lastOverMiss}}}});
+            }
             if (dOther>target)
             {
                 ballOtherOver=otherTerm;
@@ -2860,7 +2974,7 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
             if (dHartree>0.0)
             {
                 std::ostringstream why;
-                why<<std::scientific<<std::setprecision(3)<<"the density ball ("<<ballNow<<") misses by "<<ballMiss<<" Ha and doubles this round; the ball is "
+                why<<std::scientific<<std::setprecision(3)<<"the density ball ("<<ballNow<<") misses by "<<ballMiss<<" Ha and rises this round; the ball is "
                    <<"the Hartree term's own quadrature, so the raster row read at it ("<<hartreeD<<" Ha at x "<<std::defaultfloat<<std::setprecision(4)
                    <<hartreeX<<") measures the ball's truncation too.  The raster is judged at the first round whose ball meets eps";
                 policy::Report("PilotHartreeAtWrongBall", std::format("the Hartree raster demand x {:.4g} is deferred until the ball settles", dHartree),
@@ -3298,7 +3412,7 @@ Outcome<SolidCalculation::XCSamplerAudit, std::string> SolidCalculation::AuditXC
 
 SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const char* by, const BasisSet::Gaussian::GPWTolerances& raster, const rvec3_t& shift,
                                                                     const std::string& referenceName, const qcMesh::MeshParams* xcMesh,
-                                                                    double ballScale, std::vector<hmat_t<dcmplx>>* xcΔH) const
+                                                                    double ballScale, TermΔH* termΔH) const
 {
     namespace rpt=qchem::report;
     const SolidSetup&       S    = *itsImp->setup;
@@ -3448,13 +3562,14 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const char* 
             auto fold=[&](const auto& a, const auto& b)
             {
                 FoldΔH(a, b, sb, *frame, Dp, spin, i, R.terms, R.fdΔ);
-                if (xcΔH) for (size_t t=0;t<a.size();t++) if (R.terms[t].entries=="Exc")   // the climb's cache: H_run - H_reference, as FoldΔH reads it
-                {
-                    const size_t n=a[t].rows();
-                    hmat_t<dcmplx> d(n);
-                    for (size_t r=0;r<n;r++) for (size_t c=r;c<n;c++) d(r,c)=dcmplx(a[t](r,c))-dcmplx(b[t](r,c));
-                    xcΔH->push_back(std::move(d));
-                }
+                if (termΔH) for (size_t t=0;t<a.size();t++)   // the climbs' caches: H_run - H_reference, as FoldΔH reads it
+                    if (auto it=termΔH->find(R.terms[t].entries); it!=termΔH->end())
+                    {
+                        const size_t n=a[t].rows();
+                        hmat_t<dcmplx> d(n);
+                        for (size_t r=0;r<n;r++) for (size_t c=r;c<n;c++) d(r,c)=dcmplx(a[t](r,c))-dcmplx(b[t](r,c));
+                        it->second.push_back(std::move(d));
+                    }
             };
             if (rb) fold(itsImp->ham->MakeTermMatrices(rb,s,dRun), hamRef->MakeTermMatrices(rr,s,dRef));
             else    fold(itsImp->ham->MakeTermMatrices((*itsImp->bs)[i],s,dRun), hamRef->MakeTermMatrices((*bsRef)[i],s,dRef));

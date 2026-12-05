@@ -19,7 +19,7 @@
 # discipline (ctest -j8, -j2 beside a big run) remains the first-line defense.  This is the net.
 #
 # Usage:
-#   scripts/memsafe [-H SIZE] [-p] [-T] [-n N] command [args...]
+#   scripts/memsafe [-H SIZE] [-p] [-T] [-n N] [-m SIZE] command [args...]
 #     -H SIZE   MemoryHigh for the scope (default 9G: ~9G for the work, ~5G for the desktop)
 #     -p        PROTECT from the kernel OOM killer too (oom_score_adj -900) -- for unattended
 #               overnight runs.  Prompts for sudo ONCE at launch (lowering the score needs
@@ -30,6 +30,7 @@
 #               exhausted) -- this flag is belt over suspenders.
 #     -T        TIMED: a timing run on N dedicated physical cores (below).  No sudo.
 #     -n N      with -T: how many physical cores to reserve (default 4).
+#     -m SIZE   with -T: MemoryLow, the RAM protected from reclaim (default: the -H value; 0 = off).  Capped below.
 #
 # Examples:
 #   scripts/memsafe ctest -j8                       # the regression sweep, bounded
@@ -55,15 +56,23 @@
 # a test hook): .timed.lock, held by the timed job for its whole life (fd 7, inherited across exec, released by the kernel on
 # any exit, crash included), and .timed, the CPU sets, read by every launch while the lock is held.  `heavy` needs no change: its
 # jobs are memsafe jobs.  Combine them as usual -- `heavy memsafe -T ...` takes a heavy slot AND the cores.
-# WHAT NEEDS ROOT, and is therefore left out (the task said: no sudo):
-#   * AllowedCPUs= (a cgroup cpuset): the user manager delegates only cpu/memory/pids (user@.service Delegate=no), so systemd
-#     ACCEPTS AllowedCPUs on a --user scope and silently ignores it -- verified 2026-12-05, the scope still saw CPUs 0-15.  Root fix:
-#     a drop-in /etc/systemd/system/user@.service.d/delegate.conf with `[Service] Delegate=cpu cpuset io memory pids`.  taskset
-#     affinity does the same job here for our own processes; it does not bind processes we did not launch through memsafe.
-#   * MemoryLow= / MemoryMin=: settable on the scope, but INERT -- with memory_recursiveprot a cgroup's protection is capped by
-#     its ancestors', and user-1000.slice and user@1000.service both have memory.low 0 (root-owned units).  Root fix:
-#     `systemctl set-property user-1000.slice MemoryLow=…` (and on user@1000.service).  Until then the swap-peak column of the
-#     footer is the honest check that the timed job was not paged.
+# THE TWO ROOT FIXES -- APPLIED by the user 2026-12-05 (memsafe itself never needs sudo for -T):
+#   * MemoryLow (RAM protection).  With memory_recursiveprot a cgroup's protection is capped by its ancestors', so it needed
+#     `systemctl set-property user-1000.slice MemoryLow=10G` and the same on user@1000.service (both root-owned): DONE, the kernel
+#     reads memory.low 10737418240 on both.  So -T now protects its scope: MemoryLow = -m SIZE (default the -H value; memory.low
+#     protects only what the job actually USES, so a big default on a small job costs the others nothing).  It is CAPPED so the
+#     protections under user@ sum below user@'s own memory.low: cap = user@ low - (every other memory.low under user@) - 1G
+#     headroom for the desktop.  app.slice (user-owned) must carry the protection down to the scope, so -T raises app.slice's
+#     MemoryLow with `systemctl --user set-property --runtime` for the job's life and restores the old value after (--runtime:
+#     nothing persists past a reboot; a crashed timed job leaves app.slice raised until the next -T or reboot, harmless).
+#   * cpuset (hard CPU partition).  The user manager delegated only cpu/memory/pids, so AllowedCPUs= on a --user scope was
+#     accepted and silently ignored.  The drop-in /etc/systemd/system/user@.service.d/delegate.conf (`Delegate=cpu cpuset io memory
+#     pids`) is in place (systemctl shows DelegateControllers=cpu cpuset io memory pids), but the live user@ cgroup only gains
+#     cpuset at the user's NEXT LOGOUT OR REBOOT.  memsafe DETECTS it (cpuset listed in user@'s cgroup.subtree_control;
+#     MEMSAFE_CPUSET=0/1 overrides, a test hook) and from then on ALSO sets AllowedCPUs: the run set on the timed scope, the rest
+#     on every other memsafe scope (running ones via `systemctl --user set-property --runtime`, reset to all CPUs after).  It
+#     switches on by itself; until then taskset affinity alone does the job.  taskset stays on either way: with cpuset it is
+#     redundant, without it it is the partition (it binds only processes launched through memsafe; cpuset binds the scope).
 # PAUSING another job to clear the box (the quiet-window lesson): use `scripts/runctl <pid> save-and-stop` (a rundeck/GUI run
 # saves its state and exits cleanly; restart it from the state), NEVER SIGSTOP -- a stopped process keeps its RAM and its heavy
 # slot, and a SIGSTOP'd OpenMP team can leave a sibling spinning.
@@ -77,13 +86,15 @@ high="9G"
 protect=()
 timed=""
 ncores=4
-usage() { echo "usage: memsafe [-H SIZE] [-p] [-T] [-n N] command [args...]" >&2; exit 2; }
-while getopts "H:pTn:" opt; do
+low=""
+usage() { echo "usage: memsafe [-H SIZE] [-p] [-T] [-n N] [-m SIZE] command [args...]" >&2; exit 2; }
+while getopts "H:pTn:m:" opt; do
     case $opt in
         H) high="$OPTARG" ;;
         p) protect=1 ;;
         T) timed=1 ;;
         n) ncores="$OPTARG" ;;
+        m) low="$OPTARG" ;;
         *) usage ;;
     esac
 done
@@ -95,9 +106,16 @@ ranges() { sort -n -u | awk 'NR==1{s=p=$1;next} $1==p+1{p=$1;next} {printf "%s%s
 allcpus() { lscpu -p=CPU | grep -v '^#' | ranges; }
 # The memsafe scopes of this user's manager (app.slice/memsafe-*.scope), all their processes.
 scopepids() {
-    local cg; cg="/sys/fs/cgroup$(systemctl --user show -p ControlGroup --value app.slice)"
-    cat "$cg"/memsafe-*.scope/cgroup.procs 2>/dev/null || true
+    cat "$APPCG"/memsafe-*.scope/cgroup.procs 2>/dev/null || true
 }
+UCG="/sys/fs/cgroup/user.slice/user-$(id -u).slice/user@$(id -u).service"
+APPCG="/sys/fs/cgroup$(systemctl --user show -p ControlGroup --value app.slice)"
+# Is the cpuset controller live under the user manager (the delegate.conf drop-in takes effect at the next logout/reboot)?
+cpuset_live() {
+    case "${MEMSAFE_CPUSET:-}" in 0) return 1 ;; 1) return 0 ;; esac
+    grep -qw cpuset "$UCG/cgroup.subtree_control" 2>/dev/null
+}
+bytes() { numfmt --from=iec "$1"; }
 # Re-pin every memsafe process whose affinity is exactly $1 to $2, all threads.
 repin() {
     local from="$1" to="$2" p cur
@@ -123,7 +141,10 @@ if [ -z "$timed" ]; then
     # An ordinary job: if a timed job is live (its lock is held), start on the cores it left us.
     if [ -s "$D/.timed" ] && ! ( exec 7>>"$D/.timed.lock"; flock -n 7 ) 2>/dev/null; then
         rest=$(sed -n 's/^rest=//p' "$D/.timed")
-        [ -n "$rest" ] && exec "${scope[@]}" -- taskset -c "$rest" "$@"
+        if [ -n "$rest" ]; then
+            cpuset_live && scope+=(-p AllowedCPUs="$rest")
+            exec "${scope[@]}" -- taskset -c "$rest" "$@"
+        fi
     fi
     # --scope: the command runs as a child of this shell (cwd + environment inherited), just accounted
     # in its own cgroup.  Unique unit name so systemd-cgtop / oomctl output is recognizable.
@@ -150,7 +171,44 @@ rest=$(comm -23 <(lscpu -p=CPU | grep -v '^#' | sort) <(printf '%s\n' "${reserve
 all=$(allcpus)
 printf 'pid=%s\nrun=%s\nreserved=%s\nrest=%s\nunit=%s\ncommand=%s\n' "$$" "$runset" "$resset" "$rest" "$unit" "$*" > "$D/.timed"
 repin "$all" "$rest"     # only jobs on the whole box: one pinned on purpose keeps its pinning
-echo "[memsafe -T] timed job on CPUs $runset (cores reserved: $resset); other memsafe jobs confined to $rest" >&2
+timedprops=(-p CPUWeight=1000)
+cpusetunits=()
+if cpuset_live; then
+    timedprops+=(-p AllowedCPUs="$runset")
+    for d in "$APPCG"/memsafe-*.scope; do
+        [ -d "$d" ] || continue
+        u=$(basename "$d")
+        [ -z "$(systemctl --user show -p AllowedCPUs --value "$u" 2>/dev/null)" ] || continue   # pinned on purpose: leave it
+        systemctl --user set-property --runtime "$u" AllowedCPUs="$rest" 2>/dev/null && cpusetunits+=("$u")
+    done
+    cpumsg="cpuset AllowedCPUs + taskset"
+else
+    cpumsg="taskset only: cpuset is not delegated yet (live after the next logout/reboot)"
+fi
+# MemoryLow: protect the timed job's RAM, capped so every protection under user@ sums below user@'s own low.
+applow_old=$(systemctl --user show -p MemoryLow --value app.slice)
+lowmsg="MemoryLow off"
+[ -n "$low" ] || low="$high"
+lowb=$(bytes "$low")
+if [ "$lowb" -gt 0 ]; then
+    ulow=$(cat "$UCG/memory.low")
+    others=0
+    for f in "$UCG"/*/memory.low "$APPCG"/*/memory.low; do
+        case "$f" in "$APPCG/memory.low") continue ;; esac
+        others=$((others + $(cat "$f" 2>/dev/null || echo 0)))
+    done
+    cap=$((ulow - others - 1073741824))
+    if [ "$cap" -le 0 ]; then
+        lowmsg="MemoryLow off: user@ low $((ulow>>20)) MB leaves no room (others protect $((others>>20)) MB)"
+    else
+        [ "$lowb" -gt "$cap" ] && lowb=$cap
+        timedprops+=(-p MemoryLow="$lowb")
+        [ "$applow_old" = "infinity" ] || [ "${applow_old:-0}" -ge "$lowb" ] 2>/dev/null \
+            || systemctl --user set-property --runtime app.slice MemoryLow="$lowb"
+        lowmsg="MemoryLow $((lowb>>20)) MB (cap $((cap>>20)) MB)"
+    fi
+fi
+echo "[memsafe -T] timed job on CPUs $runset (cores reserved: $resset); other memsafe jobs confined to $rest [$cpumsg]; $lowmsg" >&2
 
 # The command runs INSIDE the scope under a small wrapper that reads the scope's own cgroup counters when it ends.  This shell
 # waits (no exec) so it can widen the others afterwards; the lock fd 7 is closed for the child so only this shell holds it.
@@ -171,10 +229,13 @@ exit $rc
 MEMSAFE_PERF=""
 if command -v perf >/dev/null 2>&1 && perf stat -x, -e cycles -o /dev/null -- true >/dev/null 2>&1; then MEMSAFE_PERF="$perfout"; fi
 set +e
-MEMSAFE_PERF="$MEMSAFE_PERF" "${scope[@]}" -p CPUWeight=1000 -- taskset -c "$runset" bash -c "$inner" memsafe-timed "$@" 7>&-
+MEMSAFE_PERF="$MEMSAFE_PERF" "${scope[@]}" "${timedprops[@]}" -- taskset -c "$runset" bash -c "$inner" memsafe-timed "$@" 7>&-
 rc=$?
 set -e
 rm -f "$D/.timed" "$perfout"
+[ "$(systemctl --user show -p MemoryLow --value app.slice)" = "${applow_old}" ] \
+    || systemctl --user set-property --runtime app.slice MemoryLow="${applow_old:-0}" 2>/dev/null || true
+for u in "${cpusetunits[@]}"; do systemctl --user set-property --runtime "$u" AllowedCPUs= 2>/dev/null || true; done
 repin "$rest" "$all"; sleep 1; repin "$rest" "$all"
 flock -u 7
 exit $rc

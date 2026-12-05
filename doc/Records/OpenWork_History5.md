@@ -4622,3 +4622,29 @@ code neither reads nor writes them.
 The row (verbatim):
 
 | **`CalculationFacade.ARunWhoseStateCannotBeSavedIsNotGreen` races concurrent sweeps** (lane B, 2026-12-04, low) | its state directory is a FIXED name under `temp_directory_path()` (`qchem_no_such_dir_StateNotSaved`), shared by every sweep on the box; in lane-b-rk's short sweep another process's `remove_all` took the file the test had just saved (line 527, `exists(path)` false); it passes alone.  Any test with a fixed /tmp name has the same race | make the name per-process (pid, or a gtest `TempDir()` + unique suffix); grep `temp_directory_path` in tests for the rest · this row |
+
+## ✅ The "density ball ×2" audit reference on Li bcc: a MISREAD, the reference was right (lane B, 2026-12-04; OpenWork §3)
+
+The row said: the Li bcc PBE k444 run agrees with CP2K to 3 µHa, yet its audit against the ball ×2 reference reports Hartree ΔE −0.636 mHa,
+so the reference looks off.  The run's log (`~/Code/qchem6-runs/Li/li_bcc_pbe_k444.log`), round by round:
+
+| pilot round | ball | E (Ha) | ball ×2 audit, Hartree ΔE |
+|---|---|---|---|
+| 1 | cutoffFactor 4 | −7.471199000 | −6.360e-4 (OVER: the ball doubles) |
+| 2 | cutoffFactor 8 | −7.470563412 | 0.000e+00 (meets: SETTLED) |
+
+- E(cf 8) − E(cf 4) = +6.357e-4 Ha, what the cf-4 run's ×2 reference predicted to 0.3 µHa.
+- The 3 µHa CP2K agreement is for the FINAL energy, at cf 8.
+- The −0.636 mHa compared the cf-4 run with its cf-8 reference.  That reference was right: the cf-4 run was 0.64 mHa off, and the
+  pilot raised it.
+- `~/Code/qe-runs/Li/RECORD.md` says the ball settled "2 -> 4"; the log settles at cutoffFactor 8.  That is the misread.
+- No code change.
+
+Residual, carried into the ball-policy design (`side-session-notes/.../laneB-ball-policy-DESIGN.md` §5): the cf 8 vs cf 16 reading is
+EXACTLY 0.000, and that is NOT yet explained.  It is not a raster clip: L0's FFT box is sized to max(the ball's ecut sphere, the x demand)
+(`GpwRasterLadder::PlanL0`), so a bigger ball grows the grid.  Until it is understood, a ball reading at roundoff carries no rate
+information, and the ball policy must not fit a decay rate through it.
+
+The row (verbatim):
+
+| **The pilot's "density ball ×2" audit reference disagrees with CP2K on Li bcc** (lane H 2026-12-02) | Li bcc PBE k444, DZVP-MOLOPT-SR: after the raise our E = −7.470563 Ha agrees with CP2K (same basis + PP, 800/1200 Ry) to 3 µHa, yet the audit against its ball×2 reference reports −0.64 mHa (η_E 1.74 over its bound).  If the converged answer matches an independent code to 3 µHa, a 0.64 mHa audit gap says the REFERENCE is off, so the audit can raise a grid for nothing (or certify against the wrong value).  Record: `~/Code/qe-runs/Li/RECORD.md` | Rebuild the ×2 reference on Li k444 and compare its E with CP2K; find which piece of it is not converged (its raster, its fit, its quadrature) · `src/Calculation/Imp/SolidCalculation.C` (pilot audit) |

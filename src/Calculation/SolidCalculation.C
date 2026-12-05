@@ -784,11 +784,12 @@ private:
     //! ("gridAudit" | "gridPilot" | "xcMeshAudit" | "toleranceAudit" | "eggBox").  \a reference names the reference in the report.  \a xcMesh: the reference's XC
     //! quadrature (null = the run's own; the pilot's nested Becke audit passes the next ladder rung).  \a ballScale: the reference's density
     //! G-ball cutoff over the run's (1 = the run's own; the pilot's nested ball audit passes 2 -- \c cutoffFactor when the ball is auto,
-    //! \c densityEcut when it is stated).  \a xcΔH: when given, also hands back the XC term(s)' H_run - H_reference, one matrix per (channel,
-    //! Exc term) in the fold's order -- the Becke climb's cache (\c CalibrateRasters), which compares two REFERENCE meshes through the run's.
+    //! \c densityEcut when it is stated).  \a termΔH: when given, also hands back H_run - H_reference for each term whose energy entries
+    //! name a KEY already in the map ("Exc", "Eee"), one matrix per (channel, matching term) in the fold's order -- the climbs' caches
+    //! (\c CalibrateRasters: the Becke climb reads "Exc", the density ball's climb "Eee"), which compare two REFERENCES through the run's.
+    using TermΔH = std::map<std::string, std::vector<hmat_t<dcmplx>>>;
     GridAuditResult CompareAtFixedD(const char* by, const BasisSet::Gaussian::GPWTolerances& raster, const rvec3_t& shift, const std::string& reference,
-                                    const qcMesh::MeshParams* xcMesh=nullptr, double ballScale=1.0,
-                                    std::vector<hmat_t<dcmplx>>* xcΔH=nullptr) const;
+                                    const qcMesh::MeshParams* xcMesh=nullptr, double ballScale=1.0, TermΔH* termΔH=nullptr) const;
     //! The D every fixed-D audit compares at, with each block's overlap on the run's basis: the last iterate's (its wave function), else
     //! the D \c PrepareRestart restored.  THROWS when the run has neither.
     SavedState FixedD() const;
