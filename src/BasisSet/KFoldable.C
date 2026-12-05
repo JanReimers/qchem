@@ -10,8 +10,9 @@ export namespace qchem::BasisSet
 //! \c PairProjection::foldDomain).  Several blocks of a periodic density are one Gaussian lattice basis at several k: the functions'
 //! values, gradients and pair products in real space are k-INDEPENDENT, and only each block's coefficient \f$D_{ij}e^{-ik\cdot R}\f$
 //! differs.  A derivative that walks real space can therefore walk ONCE for all of them, if it knows which blocks share the walk and each
-//! block's phase.  CLIENT: a per-block derivative face's folded variant (\c CentreAdjoint::AdjointFolded), reached by an
-//! abstract -> abstract cross-cast from the block it is handed.  Data-free.
+//! block's phase.  The BLOCH realization of the irrep fold (\c IrrepFoldTransform::Bloch, qchem.BasisSet.IrrepFold; D-KFOLDABLE-CAST
+//! 2026-12-04): CLIENT the lattice engine's folded walk (\c GPW_Evaluator::LatticeFoldTerms), reached through a member's fold transform,
+//! never by a cast on a block.  Data-free.
 class KFoldable
 {
 public:

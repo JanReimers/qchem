@@ -143,6 +143,25 @@ BasisSet::FitQuadrature HandedInQuadrature(const XCQuadrature& q, const qcMesh::
     std::cout<<"[XC quadrature] handed in, built by "<<q.builtBy<<" ("<<q.quadrature.size()<<" points): not rebuilt"<<std::endl;
     return q.quadrature;   // a FoldedMesh copy shares its shared_ptr<const Mesh>: no point is copied
 }
+//! WHICH BLOCKS FOLD (D-KFOLDABLE-CAST F, user rulings 2026-12-04): this factory holds the run's lattice basis, so it is the one place that
+//! knows which of its blocks are irrep blocks of one parent; it hands the XC sampler their fold faces, and no client discovers one on a
+//! block.  The one cross-cast (abstract -> abstract, onto the fold face) is the factory's: the constructor/factory convention concentrates
+//! concrete knowledge here.  A real TRIM child joins under its own scalar.  A plane-wave basis has no fold face: an empty plan.
+BasisSet::FoldPlan FoldPlanOf(const cbs_t& bs)
+{
+    BasisSet::FoldPlan plan;
+    for (size_t i=0;i<bs.GetNumIBS();++i)
+    {
+        if (const tobs_t<double>* r=bs.GetRealIBS(i))
+        {
+            if (const auto* f=dynamic_cast<const BasisSet::IrrepFoldAdjoint<double>*>(r)) plan.Add(*r, *f);
+            continue;
+        }
+        const tobs_t<dcmplx>* c=bs[i];
+        if (const auto* f=dynamic_cast<const BasisSet::IrrepFoldAdjoint<dcmplx>*>(c)) plan.Add(*c, *f);
+    }
+    return plan;
+}
 } //anon
 
 void Ham_PW_DFT::BuildTerms(const st_t& st, const cbs_t* bs, const CoulombFitSlot<dcmplx>& coulombFit, double numElectrons, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry, const Pseudopotential::LocalPotential* loc,
@@ -273,6 +292,7 @@ void Ham_PW_DFT::BuildTerms(const st_t& st, const cbs_t* bs, const CoulombFitSlo
     // values of xc.rho are one cell.  Any other ball (GPW) splits them, and a cell with no realization is REFUSED (invalid_argument: the
     // caller did not ask \c qchem.XCRhoPolicy first), never run as the other value of the axis.
     const auto xcPoints=quadrature.GetMesh();   // the XC point set, held past the moves below (null on the ball's own raster: its group is the fit's)
+    BasisSet::FoldPlan folds=FoldPlanOf(*bs);   // the irrep blocks the XC sampler may walk together (D-KFOLDABLE-CAST)
     std::shared_ptr<const ChargeDensity::DensitySampler> a1Sampler;   // the periodic A1 cells' strategy, else empty (the factory decides)
     if (resolved==VxcFit::Auxiliary)
     {
@@ -288,7 +308,7 @@ void Ham_PW_DFT::BuildTerms(const st_t& st, const cbs_t* bs, const CoulombFitSlo
                                         "XC must see rho[D] (doc/Pins.md pin 28; the rho axis retired 2026-11-15)");
         std::cout<<"[Vxc fit] the periodic A1 Gaussian set ("<<a1.set->GetNumFunctions()<<" functions, lattice-summed at Gamma), "
                  <<"v(rho[D]) fitted for H"<<std::endl;
-        a1Sampler=ChargeDensity::MakeAuxiliaryFitSampler(XFitBasis, std::move(quadrature), a1, route.xcSource, xc.sampling);
+        a1Sampler=ChargeDensity::MakeAuxiliaryFitSampler(XFitBasis, std::move(quadrature), a1, route.xcSource, xc.sampling, folds);
     }
     else if (resolved==VxcFit::PlaneWave)
     {
@@ -314,7 +334,7 @@ void Ham_PW_DFT::BuildTerms(const st_t& st, const cbs_t* bs, const CoulombFitSlo
             if (resolved!=VxcFit::Delta)
                 throw std::invalid_argument("Ham_PW_DFT: a GGA samples the density gradient on the delta Vxc fit only (GGA stage 3) -- the "
                                             "setup should have refused this fit (policy GGARoute)");
-            auto gsampler=ChargeDensity::MakeDensityGradientSampler(XFitBasis, std::move(quadrature), route.xcSource);
+            auto gsampler=ChargeDensity::MakeDensityGradientSampler(XFitBasis, std::move(quadrature), route.xcSource, folds);
             RequireForcedWithinG(*gsampler, xcPoints.get(), *st);
             HoldNonlinearMesh(gsampler);
             ReportMeshClients(false, "Vxc_DFT_GGA");
@@ -328,7 +348,7 @@ void Ham_PW_DFT::BuildTerms(const st_t& st, const cbs_t* bs, const CoulombFitSlo
         const auto sites = noSiteBlocks ? meshMaker.MakeSitePartition(xc) : nullptr;
         std::shared_ptr<const ChargeDensity::DensitySampler> sampler=a1Sampler ? a1Sampler
                                                                     : ChargeDensity::MakeDensitySampler(XFitBasis, std::move(quadrature), route.xcSource, sites,
-                                                                                                        xc.sampling);
+                                                                                                        xc.sampling, folds);
         RequireForcedWithinG(*sampler, xcPoints.get(), *st);
         HoldNonlinearMesh(sampler);   // the Hamiltonian's nonlinear mesh (V-NONLINEAR-MESH): the XC term is one client of it
         if (sites) ReportMeshClients(false, "Vxc_DFT", "sitePartition", sites->Describe());

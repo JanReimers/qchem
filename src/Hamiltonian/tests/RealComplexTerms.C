@@ -961,7 +961,10 @@ TEST(RealComplexTerms, TheBeckeXcPullbackFoldsTheKBlocksOfOneLatticeBasisToThePe
     }
     auto q = MakeMeshMaker(cell)->Make(qcMesh::BeckeXCParams(30, -1.0, 11), qcMesh::NoSymmetry());   // a small atom-centred mesh: owners and a weight response
     auto dfb=std::make_shared<const BasisSet::DeltaFit_IBS<dcmplx>>(std::make_shared<::qchem::BasisSet::BasisCache>(), q, Symmetry::BlochFactory(ivec3_t(1,1,1), ivec3_t(0,0,0)));
-    auto engine=ChargeDensity::MakeDensitySampler(dfb, q);
+    // THE FOLD PLAN, as the plane-wave Hamiltonian's factory builds it (D-KFOLDABLE-CAST): the three blocks' fold faces, by their instance.
+    BasisSet::FoldPlan folds;
+    folds.Add(re, re); folds.Add(cx1, cx1); folds.Add(cx2, cx2);
+    auto engine=ChargeDensity::MakeDensitySampler(dfb, q, {}, {}, {}, folds);
     {
         const auto gap=engine->MakeQuadraturePullback(rvec_t(dfb->GetNumFunctions(), 0.0), st.get());
         ASSERT_TRUE(gap) << "the Becke mesh must give the derivatives: " << gap.Error().why;
