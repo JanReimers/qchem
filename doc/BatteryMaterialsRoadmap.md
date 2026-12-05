@@ -179,6 +179,23 @@ so a few meV per formula unit.  This is a precision test on the hull at x > 0.93
 - **Relaxation:** cell and positions at every rung (C5 needs c), with D3 on and off (OpenWork "A dispersion correction";
   small for x > 0.75 but recorded).
 
+**Amendments before any run (2026-12-05, controller, from lane H's L0 prep; no result existed, so none can have steered them):**
+- **A1 Metal-side set.**  Refs 1–2 publish only the x = 1/2 ordering.  Lane H enumerated every distinct ordering with ≤ 6 Li
+  sites (Hart–Forcade): 153 cells (1/2: 58, 2/3: 51, 3/4: 12, 4/5: 9, 5/6: 23).
+  - x = 3/4, 4/5 and 5/6 decide C1 and C2.  All 44 of them get a DFT screen: fixed geometry, seed (a), at the cheaper relax
+    setting of A3.
+  - x = 2/3 and 1/2 get a point-charge (Ewald) pre-screen, and the lowest 10 per x then get the DFT screen.
+  - What enters the ladder: every ordering within 5 meV/f.u. of the lowest at its x, and at least the lowest 3.
+  - **The screen is REPEATED at every rung**, at its cheap setting, and the union of the survivors enters, because +U can
+    re-rank orderings (charge order).  A set frozen at L0 would let L0 choose for the other rungs.
+- **A2 k-density.**  A convergence test fixes one Δk for every cell, to 0.5 meV/f.u. in E_f, on the hardest (metallic) cell.
+  It replaces the inherited 8³ density.
+- **A3 Relax cheap, then a static at full settings.**  The relax uses Δk × 2 and EDIFF 1e-5 at 520 eV.  The full static then
+  reports its residual forces and stress, and a cell whose residual is over threshold is re-relaxed at full settings.
+- **A4 LDA.**  PBE runs on every configuration.  LDA runs on the end members, the 3×3×2 cell and the metal set: the matched
+  control for refs 1 and 5, which used LDA.
+- **A5 The 6×6×2 cell (287 atoms, 34 GB) leaves L0 on this box.**  It returns only as a trend check, wherever it fits.
+
 ### SCF protocol at every configuration (two bases of solutions, keep the lower)
 - **Seed (a) DELOCALIZED:** the default seed, with the hole in the t₂g band.
 - **Seed (b) BOUND HOLE:** a moment and a missing electron placed on the Co/O cluster around the vacancy.
