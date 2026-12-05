@@ -421,7 +421,7 @@ TEST(GPW_O2Box, Γ_Becke_Imp_M3_Pulay_PilotSizesTheRaster)
     std::cout<<"[table store] O2: rounds "<<cost.rounds<<"; ledger: quadratures "<<quadratures<<", Phi "<<phi<<"; stores: Phi "<<cost.phiBuilds<<std::endl;
     // FOUR distinct meshes since the angular look-ahead (lane S 2026-12-03, the NaF PBE tier escape): the run's (40, L29), its two rungs up
     // (L35, nR 60), and the angular rung PAST L35 (L41) that a first angular measurement now reads its ratio from -- each still built once.
-    EXPECT_EQ(quadratures, 4u) << "the run's mesh, its two rungs and the angular look-ahead's, each built once over the 3 rounds";
+    EXPECT_EQ(quadratures, 4u) << "the run's mesh, its two rungs and the angular look-ahead's, each built once over the 2 rounds";
     EXPECT_EQ(phi, 4u) << "one block on each of the four point sets, built once";
     EXPECT_EQ(cost.phiBuilds, phi) << "every table went through the run's stores";
     EXPECT_EQ(cost.retiredPhiStoresAlive, 0u) << "the pilot's end frees the rungs' tables";
@@ -430,19 +430,23 @@ TEST(GPW_O2Box, Γ_Becke_Imp_M3_Pulay_PilotSizesTheRaster)
     // said so, and the run keeps cutoffFactor 16.  Pinned as measured; when the ball's slow O tail is understood this goes back to settled.
     // UNDERSTOOD 2026-11-24 (lane A): the tail was the relative pair rule re-routing with the ball (kO2PulayCutoffFactor); under the absolute
     // pair routing the pilot SETTLES in 3 rounds on cutoffFactor 8, 22 re-convergence iterations.
+    // THE BALL CLIMBS AT ROUND 0'S D (lane B 2026-12-04, qchem.RasterPilotBall, policy row PilotBallClimb): round 0's ball misses by 0.42 Ha,
+    // over 25x the target, so it climbs 2 -> 4 -> 8 through two more references at that D (4 vs 8: 2.2e-2 over; 8 vs 16: 1.8e-11, meets)
+    // and the run re-converges ONCE at cutoffFactor 8; round 1 confirms the ball and reads the Hartree raster clean.  2 rounds, not 3, on
+    // the same grids.
     EXPECT_TRUE(cost.settled) << "the raster and the ball both meet the 2e-5 target";
-    EXPECT_EQ(cost.rounds, 3);
+    EXPECT_EQ(cost.rounds, 2) << "round 0 climbs the ball at its D, round 1 confirms";
     EXPECT_EQ(cost.xcQuadratureBuilds, 1u) << "the Becke mesh never moves in this pilot, so its rounds keep the run's one quadrature (hub option B stage 3 (1))";
-    EXPECT_LE(cost.reconvergeIterations, 30u) << "two re-convergences from the audited D (22 measured 2026-11-24; 37 under the relative rule)";
+    EXPECT_LE(cost.reconvergeIterations, 30u) << "one re-convergence from the audited D (two, 22 iterations, before the climb; 37 under the relative rule)";
     EXPECT_EQ(calc->SizedSetup()->opts.solid.cutoffFactor, kO2PulayCutoffFactor) << "the ball it ends on";
     // THE BALL BEFORE THE HARTREE RASTER (lane B 2026-12-01; policy rows PilotHartreeAtWrongBall / PilotHartreeAtSettledBall): this case's
     // round 0 is the LiCoO2 pattern -- the ball 0.42 Ha off at cutoffFactor 2 while the Hartree row, read through it, demands x 19.2.
-    // Rounds 0 and 1 double the ball, so their Hartree demands (x 19.2, 16.85) are DEFERRED, not applied; round 2's ball meets eps, its
+    // Round 0's ball climbs to cutoffFactor 8, so its Hartree demand (x 19.2) is DEFERRED, not applied; round 1's ball meets eps, its
     // Hartree reading is clean, and the ball's own raster at cutoffFactor 8 (x 19.52) already meets it, so the raster stays the ball's.
     // That is the grid the panel case states (rasterX 19.2 at cutoffFactor 8 rounds to the same x 19.52), and the energy below is its.
     const auto deferred=qchem::policy::Rows(qchem::report::CurrentRunReport(), "PilotHartreeAtWrongBall");
     const auto settled =qchem::policy::Rows(qchem::report::CurrentRunReport(), "PilotHartreeAtSettledBall");
-    ASSERT_EQ(deferred.size(), 2u) << "one deferral per round whose ball doubles (rounds 0 and 1)";
+    ASSERT_EQ(deferred.size(), 1u) << "one deferral per round whose ball rises (round 0, which climbs)";
     for (const auto& r : deferred)
     {
         EXPECT_GT(r["detail"]["ballMiss"].get<double>(), 2e-5) << "a deferral needs a ball over its target";
@@ -451,8 +455,12 @@ TEST(GPW_O2Box, Γ_Becke_Imp_M3_Pulay_PilotSizesTheRaster)
     EXPECT_EQ(deferred[0]["detail"]["round"].get<int>(), 0);
     ASSERT_EQ(settled.size(), 1u) << "the clean judgement, once, at the first round whose ball meets eps";
     const auto& s=settled[0]["detail"];
-    EXPECT_EQ(s["round"].get<int>(), 2);
-    EXPECT_EQ(s["replacesDeferred"]["round"].get<int>(), 1) << "it names the deferred demand it replaces";
+    EXPECT_EQ(s["round"].get<int>(), 1);
+    EXPECT_EQ(s["replacesDeferred"]["round"].get<int>(), 0) << "it names the deferred demand it replaces";
+    const auto climbs=qchem::policy::Rows(qchem::report::CurrentRunReport(), "PilotBallClimb");
+    ASSERT_EQ(climbs.size(), 1u) << "round 0 climbs, once";
+    EXPECT_EQ(climbs[0]["detail"]["to"].get<double>(), kO2PulayCutoffFactor) << "to the ball the doubling rounds reached";
+    EXPECT_TRUE(climbs[0]["detail"]["settled"].get<bool>()) << "it met eps at that D";
     EXPECT_LE(s["rasterAfter"].get<double>(), s["cleanDemand"].get<double>()) << "the raster is no finer than the clean demand";
     EXPECT_LE(calc->SizedSetup()->opts.solid.tolerances.rasterX, kO2PulayRasterX) << "never above the panel case's stated raster";
     EXPECT_NEAR(R->Energy(), kO2PulayE, 1e-6) << "the pilot's re-converged point is the stated-grid panel case's";
@@ -460,8 +468,9 @@ TEST(GPW_O2Box, Γ_Becke_Imp_M3_Pulay_PilotSizesTheRaster)
 
 // THE RETENTION POLICY'S OTHER ANSWER (hub option B stage 3 (2); controller 2026-12-01, the RAM condition): with `xcPointsRetention rebuild`
 // stated -- what `auto` answers when the meshes held would not fit the memory budget -- the pilot keeps ONLY the run's points and builds,
-// uses and frees each round's two rung-up meshes as before the registry, plus round 0's angular look-ahead (L41): 1 + 2 x 3 rounds + 1 = 8
-// quadratures and 8 Phi tables (one block), and nothing retired stays alive.  The confirming rounds CARRY round 0's look past (lane S
+// uses and frees each round's two rung-up meshes as before the registry, plus round 0's angular look-ahead (L41): 1 + 2 x 2 rounds + 1 = 6
+// quadratures and 6 Phi tables (one block), and nothing retired stays alive.  (2 rounds since the ball climbs at round 0's D, lane B
+// 2026-12-04; its references are on the run's own mesh, so they build no quadrature.)  The confirming rounds CARRY round 0's look past (lane S
 // 2026-12-04, OpenWork §4 lever (c)), so L41 is built once, not once per round (10 before).  The default (`auto`, this small box fits) is the
 // test above: 4 of each.  The same pilot, the same numbers.
 TEST(GPW_O2Box, Γ_Becke_Imp_M3_Pulay_PilotRebuildsItsReferencesWhenRetentionSaysSo)
@@ -484,9 +493,9 @@ TEST(GPW_O2Box, Γ_Becke_Imp_M3_Pulay_PilotRebuildsItsReferencesWhenRetentionSay
     };
     const size_t quadratures=calls("setup: XC quadrature build (mesh + fold are its children)"), phi=calls("setup: XC-mesh Phi tables");
     std::cout<<"[table store] O2 rebuild: rounds "<<cost.rounds<<"; ledger: quadratures "<<quadratures<<", Phi "<<phi<<std::endl;
-    ASSERT_EQ(cost.rounds, 3);
-    EXPECT_EQ(quadratures, 1u+2u*3u+1u) << "the run's points kept, each round's two rung meshes rebuilt, round 0's look-ahead once (the confirming rounds carry it)";
-    EXPECT_EQ(phi, 1u+2u*3u+1u);
+    ASSERT_EQ(cost.rounds, 2);
+    EXPECT_EQ(quadratures, 1u+2u*2u+1u) << "the run's points kept, each round's two rung meshes rebuilt, round 0's look-ahead once (the confirming rounds carry it)";
+    EXPECT_EQ(phi, 1u+2u*2u+1u);
     EXPECT_EQ(cost.retiredPhiStoresAlive, 0u) << "a rebuilt reference's tables are freed with it";
     EXPECT_NEAR(R->Energy(), kO2PulayE, 1e-6) << "retention moves no number";
 }
