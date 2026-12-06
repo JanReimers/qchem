@@ -508,7 +508,7 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
     bool exhaustedStop=false;       // the opt-in ladder-exhaustion stage end (a deliberate early stop, not a cap)
     itsUnphysicalStop.clear();      // set when iteration 1's energy is physically impossible (UnphysicalStop)
     itsEnergyFloor={};              // set when a direct-min line search reaches GDM's energy floor (EnergyFloor)
-    itsLineMemoryT=1.0; itsFloorMemoryT=1.0; itsStepCurvature=1.0;   // the line search's step memory and measured curvature are per stage (DirectMinStep)
+    itsLineMemoryT=1.0; itsFloorMemoryT=1.0; itsStepCurvature=1.0; itsENoiseLimited=false;   // the line search's step memory and measured curvature are per stage (DirectMinStep)
     itsStoppedByControl=false;      // set when the run-control boundary hook ends the loop (SetBoundaryHook)
     OccupiedConfiguration prevConfig;   // previous occupied configuration (the cfg '*' change flag; item 2)
     bool extrapolatedSaid=false;
@@ -959,6 +959,12 @@ template <class T> typename tSCFIterator<T>::cd_t tSCFIterator<T>::DirectMinStep
         cd_t cdt(itsWaveFunction->GetChargeDensity());                //std-managed (no freed-address reuse)
         return itsHamiltonian->At(nullptr, cdt.get()).GetTotalEnergy().GetTotalEnergy()+itsOccPolicy->EntropyTerm();
     };
+    // RESOLVED DESCENT (a named calibration, lane B's review 2026-12-06).  A line search LEARNS (step memory, kappa) only from an accept
+    // that lowered E by at least ResolvedDescentSigmas x sigmaE: the parabola's curvature error scales like sigmaE / (drop), so a drop
+    // of a few sigmaE "measures" a noise kappa (LiCoO2 ball 4: a 4.6e-13 Ha drop, 0.14 sigmaE, read kappa 8.6e3 against 7.5 one step
+    // before), and a branch on a noise-sized number flips with the thread count.  A margin of 10 puts the kappa error under ~10%;
+    // the last LEARNING accept there dropped 1.1e-9 Ha = 340 sigmaE.  Anything below is UNRESOLVED (see below).
+    constexpr double ResolvedDescentSigmas=10.0;
     // THE ENERGY FLOOR (OpenWork 3D, lane B 2026-12-02; controller ruling: switch the CRITERION, never add a slack to E).  Measured on
     // NaF Gamma: the line-search energy carries ~1e-13 Ha of evaluation noise, and below [F,D] ~2e-7 no step can lower E by more than
     // that, so `E(t) < E0` was decided by noise -- it accepted full steps that GREW [F,D] x1.47 along a stiff mode, backtracked on noise
@@ -991,7 +997,9 @@ template <class T> typename tSCFIterator<T>::cd_t tSCFIterator<T>::DirectMinStep
             floorFD  = GDMEnergyFloorFD(capacity, itsStepCurvature*gapUsed, sigmaE);       // the rigorous half, evaluated
         }
     }
-    const bool onFD = G0>0.0 && G0<=floorFD;
+    // ...or MEASURED: an E-path accept that lowered E by less than ResolvedDescentSigmas x sigmaE (below) shows E cannot judge here, whatever the bound
+    // predicts (LiCoO2 ball 4: at [F,D] 5.9e-6, above the kappa-scaled bound 3.4e-6, the search halved to t 1.3e-4 for a 4.6e-13 drop).
+    const bool onFD = G0>0.0 && (G0<=floorFD || (itsENoiseLimited && sigmaE>0.0));
     auto trialFD=[&]
     {
         cd_t cdt(itsWaveFunction->GetChargeDensity());
@@ -1060,9 +1068,12 @@ template <class T> typename tSCFIterator<T>::cd_t tSCFIterator<T>::DirectMinStep
             {
                 itsEnergyFloor={.fired=true, .iteration=itsIterationCount, .fd=G0, .bound=floorFD, .sigmaE=sigmaE,
                                 .calibration=energyNoise, .gap=gapUsed, .capacity=capacity, .onFD=0, .eDrift=0.0,
-                                .curvature=itsStepCurvature};
+                                .curvature=itsStepCurvature, .unresolved=itsENoiseLimited ? itsUnresolvedDrop : -1.0};
                 std::ostringstream why;
-                why<<std::scientific<<std::setprecision(3)<<"[F,D] "<<G0<<" <= the energy floor sqrt(2 g kappa Delta sigmaE) = "<<floorFD
+                if (G0>floorFD)
+                    why<<std::scientific<<std::setprecision(3)<<"MEASURED: the last E-path accept lowered E by only "<<itsUnresolvedDrop
+                       <<" Ha < "<<std::defaultfloat<<ResolvedDescentSigmas<<std::scientific<<" sigmaE "<<sigmaE<<" Ha, at [F,D] "<<G0<<" (above the predicted floor "<<floorFD<<"): E cannot judge a step here.  ";
+                why<<std::scientific<<std::setprecision(3)<<"[F,D] "<<G0<<(G0<=floorFD ? " <= " : " vs ")<<"the energy floor sqrt(2 g kappa Delta sigmaE) = "<<floorFD
                    <<" (g "<<std::defaultfloat<<capacity<<std::scientific<<", Delta "<<gapUsed<<" Ha, kappa "<<std::defaultfloat<<itsStepCurvature
                    <<" the measured step curvature over the gap model's"<<std::scientific<<", sigmaE = "<<std::defaultfloat<<energyNoise
                    <<std::scientific<<" eps|E| = "<<sigmaE<<" Ha): no step can lower E by more than its noise";
@@ -1111,6 +1122,23 @@ template <class T> typename tSCFIterator<T>::cd_t tSCFIterator<T>::DirectMinStep
         if (found)
         {   // the memory and the measured curvature for the NEXT search (a floor step measures no curvature: E had no vote)
             if (onFD) itsFloorMemoryT = k==0 ? std::min(1.0, 2.0*t) : t;   // accepted at once: try twice as far next time
+            else if (E0-Et<ResolvedDescentSigmas*sigmaE && sigmaE>0.0)
+            {   // NOT RESOLVED (LiCoO2 ball 4, 2026-12-06): a descent no larger than E's noise teaches nothing.  Its parabola there read
+                // t* 1.2e-4, kappa 8.6e3, and the raised floor then held every later step at t 1.2e-4 (10 iterations at [F,D] 5.9e-6).
+                // So the memory and kappa are KEPT.  The stage hands the vote to [F,D] (itsENoiseLimited, onFD above) only when this
+                // search HALVED (k > 0): E refused the start on noise and paid trials for it (LiCoO2: 10 halvings).  An unresolved drop
+                // accepted at the first trial costs nothing, and the E path kept CG's pace there (Deck gradient test, Si: latching on a
+                // t = 1 accept put the stage on a fixed t = 0.5 [F,D] path at 0.68 per step, 22 -> 32 iterations).
+                const bool halvedOnNoise = k>0;
+                if (halvedOnNoise) { itsENoiseLimited=true; itsUnresolvedDrop=E0-Et; }
+                if (trace)
+                {
+                    qchem::report::FormatGuard g(std::cout);
+                    std::cout << "[gdm] UNRESOLVED descent E0-E(t)=" << std::scientific << setprecision(2) << E0-Et << " < "
+                              << ResolvedDescentSigmas << " sigmaE " << sigmaE
+                              << ": memory and kappa kept" << (halvedOnNoise ? ", [F,D] judges from the next step (it halved on noise)" : "") << std::endl;
+                }
+            }
             else
             {   // a start in (1/2, 1) that descends at once cannot probe 2t (past the model step): return to the model step next time
                 itsLineMemoryT = (k==0 && 2.0*t0>1.0) ? 1.0 : t;

@@ -79,6 +79,7 @@ struct EnergyFloorRecord
     size_t onFD         = 0;       //!< steps accepted on the [F,D] decrease
     double eDrift       = 0.0;     //!< sum of E(t) - E(0) over those steps (Ha): what E did while it had no vote
     double curvature    = 1.0;     //!< kappa: the MEASURED step curvature over the gap model's (1/t* of the last line minimum), scaling Delta
+    double unresolved   = -1.0;    //!< >= 0: the floor was MEASURED, not predicted -- an E-path accept lowered E by only this (Ha, < 10 sigmaE)
 };
 
 //! \brief ONE CELL of the SCF iteration row: one column of the trace, as the console prints it AND as a plot wants it.
@@ -509,6 +510,10 @@ private:
     //! kappa >= 1: the measured curvature along the last geodesic LINE MINIMUM over the gap model's, 1/t* (reset to 1 by every
     //! Iterate).  It scales Delta in the energy floor's bound (GDMEnergyFloorFD).  See DirectMinStep.
     double          itsStepCurvature=1.0;
+    //! An E-path search HALVED to an accept that lowered E by less than 10 sigmaE (ResolvedDescentSigmas: a MEASURED floor, whatever the bound says): from then on the stage
+    //! judges on [F,D] (reset to false by every Iterate).  See DirectMinStep.
+    bool            itsENoiseLimited=false;
+    double          itsUnresolvedDrop=0.0;   //!< ...and that accept's E0 - E(t) (Ha), for the hand-off and the policy record
     std::string     itsUnphysicalStop;   //!< \c UnphysicalStop: empty unless the last Iterate refused its first energy
     std::shared_ptr<tDM_CD<T>> itsCarried;   //!< a WorkingDensity / ExactResume seed, held to the first Iterate (see SeedRole)
     bool            itsCarriedIsWorking=false;   //!< ExactResume: the carried D becomes the working density there
