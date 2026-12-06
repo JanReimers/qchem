@@ -115,9 +115,12 @@ private:
 //! ITS POTENTIAL IS \f$Kq\f$, NOT \f$\bar Kq\f$, AND NEITHER IS \f$\partial E/\partial D\f$: H is not dE/dD here (doc/Pins.md pin 32).  MEASURED
 //! 2026-12-06 (lane B, gate \c HamiltonianForces.EachTermsHAgainstItsEnergysDGradient_DeltaAndMultipole: water LDA dzvp, Tr(J dD) against the
 //! central difference of E_H, worst of 3 random symmetric dD, scaled by \f$\|J\|_F\|dD\|_F\f$).  \f$\bar K=\tfrac12(K+K^T)\f$ is the gradient of
-//! \f$\tfrac12q^TKq\f$ (\c RadialPoissonCoulomb, 1.6e-12 there), but this energy is \f$q^TKq-\tfrac12S(q)\f$, and the own-shell \f$S\f$ carries
-//! the same cross-site asymmetry as \f$K\f$: \f$Kq\f$ misses dE/dD by 6.9e-8, \f$\bar Kq\f$ by 1.4e-7, so the δ operator's \f$\bar K\f$ would be
-//! the worse choice here.  The exact Fock,
+//! \f$\tfrac12q^TKq\f$ (\c RadialPoissonCoulomb, 1.6e-12 there), but this energy is \f$q^TKq-\tfrac12S(q)\f$.  On ONE site the synthesis at the
+//! site's own nodes is the moments' transpose, so \f$q^TKq=Q^T\mathrm{Solve}\,Q=S\f$ and \f$Kq\f$ misses by the radial solve's own asymmetry,
+//! growing with l (gate \c HamiltonianForces.OneSitesMultipoleHartreeHIsItsEnergysDGradient: Ne as a molecule 7.0e-8, the l = 0 atom
+//! facade 4.5e-10; standalone GDM on Ar and Ne atoms still converges [F,D] < 1e-8); there \f$\bar Kq\f$ would be exact.  With several sites
+//! the cross-site reads add to it and \f$\bar Kq\f$ stops being the gradient: on water \f$Kq\f$ misses dE/dD by 6.9e-8, \f$\bar Kq\f$ by 1.4e-7,
+//! so the δ operator's \f$\bar K\f$ would be the worse choice here.  The exact Fock,
 //! \f$2\bar Kq-\tfrac12\nabla_qS\f$, and the force it makes buildable: OpenWork §3B "The multipole Hartree's Fock is not dE/dD" (X-a-2).
 class MultipoleCoulomb : public virtual CoulombOperator
 {
