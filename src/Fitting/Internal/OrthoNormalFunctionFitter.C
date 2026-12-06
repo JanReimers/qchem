@@ -1,6 +1,6 @@
 // File: Fitting/Internal/OrthoNormalFunctionFitter.C  Scalar fitter for an ORTHONORMAL fit basis.
 //
-// THE METRIC IT ASSUMES IS IN ITS NAME (user, 2026-08-22).  isOrtho() asks ORTHOGONAL -- metric DIAGONAL,
+// THE METRIC IT ASSUMES IS IN ITS NAME (user, 2026-08-22).  FIT_SF_Ortho (R1.0) is ORTHOGONAL -- metric DIAGONAL,
 // so no linear SOLVE -- and that admits two cases: orthoNORMAL (metric = I), where the projection IS the
 // fit outright, and merely orthogonal (metric = diag(<f_a|f_a>)), where the fit is that projection DIVIDED
 // by the diagonal.  A plane-wave {G} basis over the cell is the first; a delta basis, with
@@ -36,7 +36,7 @@ class OrthoNormalScalarFitter
     , public virtual ScalarFunction<double>   // ...and its fit IS an evaluatable field (inverse transform)
 {
 public:
-    typedef std::shared_ptr<const BasisSet::cFIT_SF_ABS> fbs_t;
+    typedef std::shared_ptr<const BasisSet::cFIT_SF_Ortho> fbs_t;   //!< a diagonal metric by type (R1.0); this class assumes it is ONES
     explicit OrthoNormalScalarFitter(const fbs_t& fbs) : itsFitBasis(fbs) {}
 
     //! The "fit": batch-sample v_xc(r) on the fit basis's own RASTER, then forward-transform.  Orthonormal

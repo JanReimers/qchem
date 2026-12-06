@@ -26,7 +26,7 @@ export module qchem.Fitting.Internal.DeltaFunctionFitter;
 import std.compat;
 export import qchem.Fitting.FunctionFitter;  // FunctionFitter_Scalar + FitContraction<U,TFit>, ProjectedScalar_R
 import qchem.Fitting.Types;                   // robs_t<U>
-import qchem.BasisSet.Orbital_DFT_IBS;                // cFIT_SF_ABS + Integrals_Overlap3C<U,TFit> (the held fit basis)
+import qchem.BasisSet.Orbital_DFT_IBS;                // FIT_SF_Ortho + Integrals_Overlap3C<U,TFit> (the held fit basis)
 import qchem.Fitting.FitOperations;           // OrthogonalFit -- this library's projection/diagonal fit
 import qchem.Blaze;                           // hmat_t<U>
 import qchem.Parallel;                        // LazyLock -- the per-block caches' guard
@@ -85,11 +85,10 @@ template <class T> class DeltaScalarFitter
 {
     friend class DeltaAxisFitFaces<DeltaScalarFitter<T>,T>;
 public:
-    typedef std::shared_ptr<const BasisSet::FIT_SF_ABS<T>> fbs_t;
+    typedef std::shared_ptr<const BasisSet::FIT_SF_Ortho<T>> fbs_t;   //!< a diagonal metric, by type (R1.0)
     explicit DeltaScalarFitter(const fbs_t& fbs) : itsFitBasis(fbs)
     {
-        assert(itsFitBasis && itsFitBasis->isOrtho() &&
-               "DeltaScalarFitter: a delta basis is orthogonal (diagonal metric) by construction");
+        if (!itsFitBasis) throw std::logic_error("DeltaScalarFitter: needs a fit basis");
     }
 
     //! The fit, in the ONE shape every scalar fitter has: take the basis's projection and apply my metric.

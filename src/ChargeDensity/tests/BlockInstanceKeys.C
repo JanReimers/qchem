@@ -84,7 +84,7 @@ TEST(FitterBlockKeys, TwoBlocksOfEqualSymmetryAskedOfOneFitterGetTheirOwnViews)
                                   .angular=qcMesh::AngularKind::Lebedev, .angularDegree=17, .beckeOrder=2};
     BasisSet::FitQuadrature quad=MakeMeshMaker(mol1)->Make(mesh, qcMesh::NoSymmetry());
     std::shared_ptr<const BasisSet::FIT_SF_ABS<double>> delta(bs1->CreateVxcFitBasisSet(&mol1, BasisSet::VxcFit::Delta, &quad));
-    const auto cdelta=std::make_shared<const BasisSet::CoulombDeltaFit_IBS>(std::make_shared<BasisSet::BasisCache>(), delta,
+    const auto cdelta=std::make_shared<const BasisSet::CoulombDeltaFit_IBS>(std::make_shared<BasisSet::BasisCache>(), BasisSet::RequireDiagonalMetric(delta, "the test"),
                                                                              qcMesh::MakeDirectSumCoulomb(*quad.GetMesh()), sym_t(new UnitQN));
     const std::shared_ptr<const BasisSet::rFIT_CD_ABS> gauss(bs1->CreateCDFitBasisSet(&mol1));
 

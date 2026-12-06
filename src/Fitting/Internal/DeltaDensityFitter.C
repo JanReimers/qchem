@@ -48,7 +48,7 @@ class DeltaDensityFitter
     : public virtual FirstOrderDensityFit<double>
 {
 public:
-    typedef std::shared_ptr<const BasisSet::rFIT_SF_ABS> fbs_t;
+    typedef std::shared_ptr<const BasisSet::rFIT_SF_Ortho> fbs_t;   //!< a diagonal metric, by type (R1.0)
     //! The constructor DEMANDS the basis's Coulomb-integral face \a coulomb (the same object as \a fbs, gathered by the factory): the
     //! physics belongs to the basis (ruling (f)), and this fitter only asks it.
     //! And it demands the δ basis's own quadrature \a quad (gathered by the factory too): the force reads its owners and its weight

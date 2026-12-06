@@ -75,7 +75,7 @@ MakeDeltaDensityFitter(std::shared_ptr<const BasisSet::rFIT_SF_ABS> deltaBasis, 
         throw std::logic_error("MakeDeltaDensityFitter: the fit basis '"+deltaBasis->Name()+"' carries no Coulomb integrals "
                                "(wrap a δ basis in BasisSet::CoulombDeltaFit_IBS with its operator)");
     if (!quad.GetMesh()) throw std::logic_error("MakeDeltaDensityFitter: no mesh for the fit basis '"+deltaBasis->Name()+"'");
-    return std::make_unique<DeltaDensityFitter>(std::move(deltaBasis), *coulomb, quad, std::move(folds));
+    return std::make_unique<DeltaDensityFitter>(BasisSet::RequireDiagonalMetric(deltaBasis, "MakeDeltaDensityFitter"), *coulomb, quad, std::move(folds));
 }
 
 std::unique_ptr<FirstOrderDensityFit<double>>
@@ -83,14 +83,14 @@ MakeDeltaProjectionDensityFitter(std::shared_ptr<const BasisSet::rFIT_SF_ABS> de
 {
     if (!deltaBasis) throw std::logic_error("MakeDeltaProjectionDensityFitter: no fit basis");
     if (!mesh) throw std::logic_error("MakeDeltaProjectionDensityFitter: no mesh for the fit basis '"+deltaBasis->Name()+"'");
-    return std::make_unique<DeltaProjectionDensityFitter>(std::move(deltaBasis), std::move(mesh));
+    return std::make_unique<DeltaProjectionDensityFitter>(BasisSet::RequireDiagonalMetric(deltaBasis, "MakeDeltaProjectionDensityFitter"), std::move(mesh));
 }
 
 std::unique_ptr<DunlapDensityFit<double>> MakeDunlapDensityFitter(std::shared_ptr<const BasisSet::rFIT_CD_ABS> fbs, DensityFitConstraint constraint)
 {
     if (!fbs) throw std::logic_error("MakeDunlapDensityFitter: no fit basis");
     auto nonOrtho=std::dynamic_pointer_cast<const BasisSet::FIT_CD_NonOrtho>(fbs);   // its Coulomb metric-solve face
-    if (fbs->isOrtho() || !nonOrtho)
+    if (!nonOrtho)
         throw std::logic_error("MakeDunlapDensityFitter: the fit basis '"+fbs->Name()+"' has no Coulomb metric to solve in");
     return std::make_unique<IntegralConstrainedFF<double>>(nonOrtho, constraint==DensityFitConstraint::Charge);
 }

@@ -79,9 +79,8 @@ MakeDensitySampler(const std::shared_ptr<const BasisSet::rFIT_SF_ABS>& fb, Basis
     assert(fb);
     // A non-orthogonal (A1) fit's projection P rho is not rho[D]: it never reaches XC (pin 28; its projected strategy is deleted with the rho
     // axis, 2026-11-15).  The A1 cell is the fitted-potential sampler, which samples rho[D] through the delta basis.
-    if (!fb->isOrtho())
-        throw std::invalid_argument("MakeDensitySampler: the non-orthogonal fit "+fb->Name()+" would hand XC its projection P rho, not rho[D] "
-                                    "(doc/Pins.md pin 28) -- its cell is MakeFittedPotentialSampler");
+    (void)BasisSet::RequireDiagonalMetric(fb, "MakeDensitySampler (a non-orthogonal fit would hand XC its projection P rho, not rho[D], "
+                                              "doc/Pins.md pin 28 -- its cell is MakeFittedPotentialSampler)");   // R1.0: the admission
     return std::make_shared<const tSinglesDensitySampler<double>>(fb, std::move(quad), XCSourceRoute{}, nullptr, SamplingAccuracy{}, std::move(folds));
 }
 
@@ -89,9 +88,7 @@ std::shared_ptr<const tDensityGradientSampler<double>>
 MakeDensityGradientSampler(const std::shared_ptr<const BasisSet::rFIT_SF_ABS>& fb, BasisSet::FitQuadrature quad, BasisSet::FoldPlan folds)
 {
     if (!fb) throw std::logic_error("MakeDensityGradientSampler: no fit basis");
-    if (!fb->isOrtho())
-        throw std::invalid_argument("MakeDensityGradientSampler: the non-orthogonal fit "+fb->Name()+" is not a point (delta) basis, and only "
-                                    "the delta route samples the density gradient (GGA stage 2)");
+    (void)BasisSet::RequireDiagonalMetric(fb, "MakeDensityGradientSampler (only the delta route samples the density gradient, GGA stage 2)");
     if (!quad.GetMesh()) throw std::invalid_argument("MakeDensityGradientSampler: the delta basis needs its quadrature (the XC points)");
     return std::make_shared<const tSinglesGradientSampler<double>>(fb, std::move(quad), std::move(folds));
 }
@@ -103,9 +100,7 @@ MakeDensityGradientSampler(const fitbasis_t& fb, BasisSet::FitQuadrature quad, c
         throw std::invalid_argument("MakeDensityGradientSampler: policy.xcFromDM is not wired on the density-gradient (GGA) route -- "
                                     "no field gives the gradient of its retained-D repair yet");
     if (!fb) throw std::logic_error("MakeDensityGradientSampler: no fit basis");
-    if (!fb->isOrtho())
-        throw std::invalid_argument("MakeDensityGradientSampler: the fit "+fb->Name()+" is not a point (delta) basis, and only the delta "
-                                    "route samples the density gradient (GGA stage 3)");
+    (void)BasisSet::RequireDiagonalMetric(fb, "MakeDensityGradientSampler (only the delta route samples the density gradient, GGA stage 3)");
     if (!quad.GetMesh()) throw std::invalid_argument("MakeDensityGradientSampler: the delta basis needs its quadrature (the XC points)");
     return std::make_shared<const SinglesGradientSampler>(fb, std::move(quad), std::move(folds));
 }

@@ -34,7 +34,7 @@ class DeltaProjectionDensityFitter
     : public virtual FirstOrderDensityFit<double>
 {
 public:
-    typedef std::shared_ptr<const BasisSet::rFIT_SF_ABS> fbs_t;
+    typedef std::shared_ptr<const BasisSet::rFIT_SF_Ortho> fbs_t;   //!< a diagonal metric, by type (R1.0)
     //! \a fbs is the δ fit basis (orthogonal: its projection is its fit; its \c Overlap3C gives \f$\langle ij|\delta_g\rangle\f$), and \a mesh
     //! its own point set (the factory gathers it: the basis keeps its points private), whose points the blocks' \c PointCoulomb integrals are
     //! taken at.  THROWS when the basis is not orthogonal or the mesh is not its points.

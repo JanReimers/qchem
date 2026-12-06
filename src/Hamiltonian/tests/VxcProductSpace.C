@@ -585,7 +585,7 @@ TEST(VxcProductSpace, EverySamplersPin28CertificateMatchesItsMeasuredDistanceFro
         const ChargeDensity::FiniteIrrepCD cd(D, orb, orb->GetIrrep(Spin::None));
         const rvec_t ref=RhoDAt(cd, quad);
         add("molecule: delta singles",           *MakeDensitySampler(delta, quad), &cd, ref);
-        EXPECT_THROW((void)MakeDensitySampler(a1, quad), std::invalid_argument) << "the A1 projection never reaches XC (pin 28)";
+        EXPECT_THROW((void)MakeDensitySampler(a1, quad), std::logic_error) << "the A1 projection never reaches XC (pin 28): RequireDiagonalMetric refuses it (R1.0)";
         add("molecule: A1 fitted potential",      *MakeFittedPotentialSampler(delta, quad, a1), &cd, ref);
     }
     {   // PERIODIC, GPW orbitals: one Si atom in an 8-bohr cube at Gamma

@@ -37,9 +37,6 @@ DeltaProjectionDensityFitter::DeltaProjectionDensityFitter(fbs_t fbs, std::share
 {
     if (!itsFitBasis) throw std::logic_error("DeltaProjectionDensityFitter: needs a fit basis");
     if (!itsMesh) throw std::logic_error("DeltaProjectionDensityFitter: needs the fit basis's mesh");
-    if (!itsFitBasis->isOrtho())
-        throw std::logic_error("DeltaProjectionDensityFitter: the fit basis '"+itsFitBasis->Name()+"' is not orthogonal, so its projection "
-                               "is not its fit -- a δ-projection fit needs a diagonal metric");
     itsW=std::make_shared<const rvec_t>(itsFitBasis->OverlapDiagonal());
     if (itsMesh->size()!=itsW->size())
         throw std::logic_error("DeltaProjectionDensityFitter: the mesh has "+std::to_string(itsMesh->size())+" points for the fit basis's "

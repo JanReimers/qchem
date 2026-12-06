@@ -213,7 +213,7 @@ public:
 //! \name Fitter factory
 //! Create the fitter matched to a fit basis, dispatched by the basis's fit face (density vs potential) and its
 //! representation \a T (real Gaussian vs complex plane-wave); the ortho-vs-non-ortho pick within each is made
-//! by the basis's \c isOrtho() contract, not by interrogating concrete identity.  Four overloads with distinct
+//! by the basis's metric dispatch (\c AcceptMetric, R1.0), not by interrogating concrete identity.  Four overloads with distinct
 //! return types (as in \c BasisSet::Factory / \c LASolver::Factory); a caller holds the narrow fit face, so the
 //! overload resolves unambiguously.  Caller owns the result; the concrete type stays hidden.
 //!@{
@@ -223,9 +223,8 @@ public:
 //! so a real \f$\delta\f$ basis tripped it).  CAPABILITY decides, never \a T or class identity:
 //!   - a RASTER transform (\c G_RasterTransform)  -> the orthoNORMAL G-space fitter: batch FFT projection, coefficient lookup
 //!     at the orbital basis's reciprocal-index differences (only a plane-wave basis offers it);
-//!   - else an orthogonal metric (\c isOrtho())    -> the \f$\delta\f$ / diagonal-metric fitter: projection over the diagonal;
-//!   - else the overlap-metric solve face (\c FIT_SF_NonOrtho) -> the Gaussian (A1) fitter: \f$S^{-1}\f$ on the projection.
-//! A basis offering none of the three THROWS naming what it lacks (pin 30: a combination that fails is an OOD defect).
+//!   - else the METRIC (\c AcceptMetric, R1.0): \c FIT_SF_Ortho -> the \f$\delta\f$ / diagonal-metric fitter, projection over the
+//!     diagonal; \c FIT_SF_NonOrtho -> the Gaussian (A1) fitter, \f$S^{-1}\f$ on the projection.  Every basis is one of the two, by type.
 template <class T> std::unique_ptr<ScalarFit<T>>
 Factory(std::shared_ptr<const BasisSet::FIT_SF_ABS<T>>&);
 

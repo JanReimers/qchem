@@ -109,7 +109,7 @@ TEST(DeltaProjectionHartree, ItsChargeIsTheMeshsAndItsEnergyIsTheDirectSumRoutes
     const double E=Fit(*f, *s.block, D).first;
     // the operator route on the same δ points (same charges q_g; its potential the direct sum over the other points, no self term): a
     // sanity bound only, the direct sum's own error on this coarse mesh is the larger one
-    const auto cdelta=std::make_shared<const BasisSet::CoulombDeltaFit_IBS>(std::make_shared<BasisSet::BasisCache>(), s.delta,
+    const auto cdelta=std::make_shared<const BasisSet::CoulombDeltaFit_IBS>(std::make_shared<BasisSet::BasisCache>(), BasisSet::RequireDiagonalMetric(s.delta, "the test"),
                                   qcMesh::MakeDirectSumCoulomb(*s.quad.GetMesh()), sym_t(new UnitQN));
     auto p=Fitting::MakeDeltaDensityFitter(cdelta, s.quad);
     const double Ep=Fit(*p, *s.block, D).first;

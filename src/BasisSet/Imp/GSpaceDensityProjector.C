@@ -12,7 +12,7 @@ std::unique_ptr<PairProjector<dcmplx>> MakeGSpaceDensityProjector(std::shared_pt
     if (!sf) throw std::logic_error("MakeGSpaceDensityProjector: no fit basis");
     auto* rt=dynamic_cast<const G_RasterTransform*>(sf.get());   // the factory gathers the raster face of the same object
     if (!rt) throw std::logic_error("MakeGSpaceDensityProjector: the fit basis '"+sf->Name()+"' has no raster (G_RasterTransform)");
-    return std::make_unique<GSpaceDensityProjector>(std::move(sf), *rt, std::move(starAverageBucket));
+    return std::make_unique<GSpaceDensityProjector>(RequireDiagonalMetric(sf, "MakeGSpaceDensityProjector (its projection is ρ̃ only on a diagonal metric)"), *rt, std::move(starAverageBucket));
 }
 
 std::shared_ptr<const cFIT_SF_ABS> ProjectionFaceOf(const std::shared_ptr<const cFIT_CD_ABS>& densityFit)

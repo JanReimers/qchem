@@ -12,9 +12,6 @@ DeltaDensityFitter::DeltaDensityFitter(fbs_t fbs, const BasisSet::PointCoulombIn
 {
     if (!itsFitBasis) throw std::logic_error("DeltaDensityFitter: needs a fit basis");
     if (!itsMesh) throw std::logic_error("DeltaDensityFitter: needs the fit basis's mesh");
-    if (!itsFitBasis->isOrtho())
-        throw std::logic_error("DeltaDensityFitter: the fit basis '"+itsFitBasis->Name()+"' is not orthogonal, so its projection "
-                               "is not its fit -- a grid density fit needs a diagonal metric");
     itsW=std::make_shared<const rvec_t>(itsFitBasis->OverlapDiagonal());
     double total=0.0;   // <f_g|1> = w_g on a δ basis: its diagonal IS its charge
     for (size_t g=0; g<itsW->size(); g++) total+=(*itsW)[g];
