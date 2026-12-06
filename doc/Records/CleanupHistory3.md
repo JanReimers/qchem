@@ -1725,3 +1725,50 @@ change, and a DM-backed density owns no G set).
 The row, verbatim:
 
 | [G1][G6] **V-MIXER-GBALL** (found 2026-10-05; C1 → **C2**, controller ruling 2026-10-30: chosen with C2's density ball; the seam is `KerkerPreconditioner`'s G-space argument, B3 R1.4) | The Kerker/Pulay DENSITY MIXER gets its ρ̃(G) raster by calling the whole-set **Vxc-fit factory** (`ComposePeriodic`, `src/ChargeDensity/Imp/DensityMixer.C`: `basis->CreateVxcFitBasisSet(...)`), which is why a Becke-XC run prints `grids ▸ vxcFitGrid kind Uniform`.  User: *"The Vxc fitting framework is not a public service for providing {G} balls.  Its only jobs are 1) fit Vxc(ρ(r)) with some basis 2) provide an H_ij matrix <i|FittedVxc|j> over an orbital basis.  There is no guarantee that a Vxc fit even has a {G} ball, and if it does it might not be the right ball for ρ̃(G)."*  ISP/SRP: a client borrowing a face for a capability the face does not promise | decide WHICH object owns the mixer's G-space: proposal = the DENSITY's own G-space representation (Kerker's metric is Hartree's 4π/G², which lives with the Coulomb/CD fit ball), asked through a face named for what the mixer consumes; then the mixer stops importing the Vxc fit |
+
+## X-a ✅ (2026-12-06, lane B, 86a15a07c): the multipole leaves the FIT_SF family
+
+**Why.**  Born from R1.0's naming question (user: "There must be something wrong here, that it like saying the integer is odd but
+divisible by 2...").  `MultipoleFit_IBS` was a Becke–Dickson analysis/synthesis pair, a quasi-interpolant rather than a fit onto
+span{f}.  Its `Overlap(f)` returned ⟨dual|f⟩ and its `OverlapDiagonal` was a divisor, not a self-overlap.  Its one client was the δ
+Hartree fitter, and its XC half had already left the family on 2026-11-15 (lane S's `MultipoleFitSpace`).  User go: "1 yes good
+analysis from lane B."  Assessment: the shared notes' `laneB-multipole-service-NOTE.md`.
+
+**What moved.**
+- `qcMesh::MultipoleCoulomb` is now a point operator on the δ fit: Kq = Synthesize∘Solve∘Moments, plus today's two-leg energy
+  Tr(DV) − ½⟨ρ̃|ρ̃⟩ from the same moments and shell weights.
+- The Hartree factory hands it to `CoulombDeltaFit_IBS` on the full δ, like the other point routes.
+- `MultipoleFit_IBS.C` is deleted.
+- `DeltaDensityFitter` drops its `itsCharge` ≠ `itsW` special case.
+- No hub lines.
+- R1.0's `OverlapDiagonal` doc ("the diagonal of the self-overlap") is now true for every implementer.
+
+**What the measurement changed.**
+- The approved design took the δ operator's K̄ = ½(K+Kᵀ) as the potential, on the prediction that this would make the Fock dE/dD.
+- Measured, that prediction was false: K̄q is the gradient of ½qᵀKq, not of the two-leg energy qᵀKq − ½S(q).
+- So X-a-1 keeps Kq.  The numbers are today's to summation order.
+- Controller ruling: "X-a-1 is approved as you describe it, and X-a-2 should be filed as its own OpenWork row."
+
+**Gates.**
+- **Unit** (user: "the required, more efficient, more specific *unit* test"):
+  `HamiltonianForces.EachTermsHAgainstItsEnergysDGradient_DeltaAndMultipole`.  Water LDA dzvp, worst of 3 random dD, scaled by ‖H‖‖dD‖.
+  - δ Hartree 1.6e-12, δ XC 5.7e-12 (the controls).
+  - Multipole Hartree: Kq 6.9e-8 against K̄q 1.4e-7, gated Kq < K̄q and Kq < 1e-7.
+  - Multipole XC: 4.7e-7, gated < 6e-7.
+  - On the both-multipole setup, the whole H's departure equals the Hartree's plus the XC's along each direction (no term missed).
+- **Integration** ("the optional 'let's be sure'"): known red `M_DFT.WaterLDA_Multipole_GDM_ReachesTightFD` (QCHEM_NIGHTLY).
+  - Standalone GDM on both multipole terms settles E to 1e-14 by iteration 13, then floors [F,D] at 2e-6..1.3e-5.
+  - Asserted: cap 30, [F,D] 9.75e-6 inside [1e-7, 1e-4], E inside the oracle band.
+  - Attribution: each term alone floors at the final (100, 29) mesh (Hartree 5e-6..2e-5, Vxc 4e-6..1.8e-5) but converges on the
+    pilot's (80, 29) mesh.  Together they floor there.  The no-term-missed check shows this is GDM's dynamics on two departures, not
+    a term gate 1 missed.
+- **Numbers.**
+  - `M_DFT.WaterLDA_MultipoleCoulomb` −75.8773072276 (anchor −75.8773072275).
+  - Short sweep 2141/2141.  `scripts/anchordiff` against the pre-change lane-B short log: 1 mover of 2116 at 1e-10,
+    `A_DFT_heavy.MultipoleHartreeLandsAboveNIST/SL_Xe` −1.000e-10 Ha, iterations unchanged.  That is 1.4e-14 relative, the channels
+    scaled in a new order: roundoff.
+  - `_eqLCut_Long` passes.  allTests ×2 and RelChecked, 0 warnings.
+
+**Rows it filed (OpenWork §3B).**
+- "The multipole Hartree's Fock is not dE/dD (X-a-2)": the exact ∂E/∂q, and the force it makes buildable.
+- "The multipole Vxc's H is not dE/dD, and nothing warns or refuses GDM on it": `XCRhoPolicy` covers the A1 cell only.
