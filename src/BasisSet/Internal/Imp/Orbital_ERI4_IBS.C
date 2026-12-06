@@ -6,6 +6,7 @@ import std.compat;
 import qchem.Blaze;   // blazem:: in the asserts: invisible to an NDEBUG build
 import qchem.BasisSet.Internal.ERI4;
 import qchem.BasisSet.BasisCache;
+import qchem.Reporting;   // report::Timed -- the ERI4 build and contraction buckets (the molecular cost census, 2026-12-05)
 
 namespace qchem::BasisSet
 {
@@ -46,13 +47,13 @@ template <class T> bool Orbital_ERI4_IBS<T>::IsCanonical(const Orbital_ERI4_IBS<
 template <class T> const ERI4& Orbital_ERI4_IBS<T>::Direct(const Orbital_ERI4_IBS<T>& c) const
 {
     RequireSameParent(c);
-    return this->Cache().Get(BasisCache::Pair::Direct, this->CacheIndex(), c.CacheIndex(), [this,&c]{ return MakeDirect(c); });
+    return this->Cache().Get(BasisCache::Pair::Direct, this->CacheIndex(), c.CacheIndex(), [this,&c]{ qchem::report::Timed timed("setup: ERI4 Direct (J) tensor build"); return MakeDirect(c); });
 }
 
 template <class T> const   ERI4&  Orbital_ERI4_IBS<T>::Exchange(const Orbital_ERI4_IBS<T>& c) const
 {
     RequireSameParent(c);
-    return this->Cache().Get(BasisCache::Pair::Exchange, this->CacheIndex(), c.CacheIndex(), [this,&c]{ return MakeExchange(c); });
+    return this->Cache().Get(BasisCache::Pair::Exchange, this->CacheIndex(), c.CacheIndex(), [this,&c]{ qchem::report::Timed timed("setup: ERI4 Exchange (K) tensor build"); return MakeExchange(c); });
 }
 
 template <class T> void Orbital_ERI4_IBS<T>::AccumulateDirect(rsmat_t& Sab, const smat_t<T>& Dcd, const Orbital_HF_IBS<T>* cd) const
@@ -60,6 +61,7 @@ template <class T> void Orbital_ERI4_IBS<T>::AccumulateDirect(rsmat_t& Sab, cons
     assert(!blazem::isnan(Dcd));
     assert(blazem::max(blazem::abs(Dcd))>0.0);  //Dcd should be pre-screened for zero.
     const Orbital_ERI4_IBS<T>* ab=this;
+    qchem::report::Timed timed("scf: ERI4 J contraction (J += (ab|cd) D_cd)");   // the census: its build is its own (nested) bucket
     MatMul(Sab,ab->Direct(Substrate(cd)),Dcd); //ERI4 Jabcd=ab->Direct(*cd);
 }
 
@@ -68,6 +70,7 @@ template <class T> void Orbital_ERI4_IBS<T>::AccumulateExchange(rsmat_t& Sab, co
     assert(!blazem::isnan(Dcd));
     assert(blazem::max(blazem::abs(Dcd))>0.0);  //Dcd should be pre-screened for zero.
     const Orbital_ERI4_IBS<T>* ab=this;
+    qchem::report::Timed timed("scf: ERI4 K contraction (K += (ac|bd) D_cd)");
     MatMul(Sab,ab->Exchange(Substrate(cd)),Dcd); // ERI4 Kabcd=ab->Exchange(*cd);
 }
 
@@ -83,6 +86,7 @@ template <class T> void Orbital_ERI4_IBS<T>::AccumulateDirectBoth(rsmat_t& Ji, r
 {
     assert(!blazem::isnan(Di) && !blazem::isnan(Dj));
     const Orbital_ERI4_IBS<T>& e=Substrate(cd);
+    qchem::report::Timed timed("scf: ERI4 J contraction (J += (ab|cd) D_cd)");
     if (IsCanonical(e))                       Direct(e).ScatterBoth(Ji,Jj,Di,Dj);        // canonical (this,cd)
     else                                      e.Direct(*this).ScatterBoth(Jj,Ji,Dj,Di);  // canonical (cd,this): swap
 }
@@ -92,6 +96,7 @@ template <class T> void Orbital_ERI4_IBS<T>::AccumulateExchangeBoth(rsmat_t& Ki,
 {
     assert(!blazem::isnan(Di) && !blazem::isnan(Dj));
     const Orbital_ERI4_IBS<T>& e=Substrate(cd);
+    qchem::report::Timed timed("scf: ERI4 K contraction (K += (ac|bd) D_cd)");
     if (IsCanonical(e))                       Exchange(e).ScatterBoth(Ki,Kj,Di,Dj);        // canonical (this,cd)
     else                                      e.Exchange(*this).ScatterBoth(Kj,Ki,Dj,Di);  // canonical (cd,this): swap
 }

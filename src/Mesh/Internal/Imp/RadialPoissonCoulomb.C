@@ -3,6 +3,7 @@
 module qchem.Mesh.Internal.RadialPoissonCoulomb;
 import std.compat;
 import qchem.Parallel;   // OuterFor: every item writes only its own slots
+import qchem.Reporting;  // report::Timed -- the Delta route's Poisson bucket (the molecular cost census, 2026-12-05)
 import qchem.Types;
 import qchem.Mesh.Folded;
 
@@ -195,6 +196,8 @@ void RadialPoissonSolver::SolveAdjoint(const std::vector<double>& W, int l, std:
 //
 rvec_t RadialPoissonCoulomb::Potential(const rvec_t& q) const
 {
+    // The molecular cost census (2026-12-05): over half of an H2O LDA Delta run, and no bucket named it.
+    qchem::report::Timed timed("scf: Delta Hartree radial Poisson (v at the mesh points, K and K^T)");
     const rvec_t Kq =itsSites->Synthesize(itsSolver.Solve(itsSites->Moments(q)));
     const rvec_t KTq=itsSites->MomentsAdjoint(itsSolver.SolveAdjoint(itsSites->SynthesizeAdjoint(q)));
     rvec_t v(Kq.size());
@@ -220,6 +223,7 @@ public:
         : itsSites(sites), itsSolver(sites), itsReps(std::move(reps)), itsAction(std::move(action)) {}
     rvec_t Potential(const rvec_t& Q) const override
     {
+        qchem::report::Timed timed("scf: Delta Hartree radial Poisson (v at the mesh points, K and K^T)");   // as the full mesh's (the census)
         if (Q.size()!=itsReps.size())
             throw std::invalid_argument("qcMesh::RadialPoissonOnRepresentatives: "+std::to_string(Q.size())+" charges for "
                                         +std::to_string(itsReps.size())+" representatives");
