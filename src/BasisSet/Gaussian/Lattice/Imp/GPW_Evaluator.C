@@ -202,11 +202,6 @@ GPW_Evaluator::GPW_Evaluator(std::shared_ptr<const BasisSet::Real_BS> mol, const
     // The DFT tier's density/collocation grid: GPW's ONLY grid -- the LADDER's (built once per geometry point from k-independent
     // inputs and shared by every block; its densityEcut auto/off/explicit rule and the under-resolution warning live there).
     itsFFT_R_G_Grids=itsLadder->DensityGrid();
-    // THE REPLAY MEMOS' DEPTH, filed by their owner as it is built (user ruling 2026-12-04 on GPW_COLLOC_MEMO: "(a) Keep, report it"):
-    // a per-process resource, so one value; the memos file the BYTES they hold as they fill (`*MemoBytes`, from their Store).  Here,
-    // in the serial block build, one level into the caller's scope; a second block files the same value, so the console shows it once.
-    qchem::report::Scope here("cache");
-    qchem::report::Set("memoDepth", (long)CollocMemo::Depth());
 }
 
 // Out of line (the class is polymorphic and the dtor is the key function).  It used to hand this block's
@@ -233,48 +228,6 @@ Gaussian::LatticeSum1E::cellphase_t GPW_Evaluator::CellPhase() const
 // Hartree fitter's physics round, never a projection (V-ONE-OF-N 3c retired the Coulomb-baked forward).  The closure
 // keeps the level grids + molecular basis alive (captured shared_ptrs) since it lives in the framework-cached
 // PairProjection<dcmplx>.
-std::function<ΔG_Map(const chmat_t&)> GPW_Evaluator::MakeCollocator(std::shared_ptr<const PlaneWave::PW_Grid_Evaluator> grid) const
-{
-    // The ladder derives from the REQUESTED fit grid (not the block's own itsFFT_R_G_Grids); the closure captures it.
-    RasterLevels lad=itsLadder->MakeLevels(grid);   // the fit grid's ladder: the ladder's rule over a different reference
-    auto levels=std::move(lad.levels);
-    auto N_L=std::move(lad.N);
-    auto ecut_L=std::move(lad.ecut);
-    const UnitCell A = itsCell;                             // the direct cell (stored; see the member note)
-    auto mol    = itsMol;                                   // shared_ptr -> keep the molecular basis (lat) alive
-    const Gaussian::Periodic_Gaussian_IBS* lat = itsLat;
-    auto phase  = CellPhase();
-    if (!itsCollocMemo) itsCollocMemo=std::make_shared<CollocMemo>();
-    auto memo   = itsCollocMemo;                            // ONE memo across the Coulomb + overlap closures
-    auto screen = itsScreener;                              // the tolerance POLICY: immutable, so the cached
-                                                            // closure may capture it (doc/OldPlans/ScreeningPlan.md §4)
-    return [A,levels,N_L,ecut_L,mol,lat,phase,memo,screen,fold=itsFold,relFS=itsRelFieldSharp](const chmat_t& D) -> ΔG_Map
-    {
-        // ⚠ CALL CENSUS (2026-08-28).  These four closures are the ONLY consumers of the analytic
-        // collocate/integrate pair, so bucketing their bodies gives the ledger a per-SITE call COUNT for
-        // free -- and, because the inner CollocateDensity/IntegratePotential buckets are exclusive
-        // CHILDREN, the site bucket's own time is exactly the FFT + spectral-transfer work that was
-        // previously unattributed.  Two answers from one label; see doc/OpenWork.md's call-census note.
-        qchem::report::Timed timer("scf: rho ball closure (FFT + G-combine)");
-        // Replay a density this evaluator has ALREADY collocated on this ladder (the sibling tensor's call,
-        // or the other spin channel's).  Exact equality or recompute -- see CollocMemo::Lookup.
-        std::vector<rvec_t> rho;
-        if (!memo->Lookup(D, ecut_L, N_L, rho))
-        {
-            rho = lat->CollocateDensity(D, phase, A, N_L, ecut_L, *screen, relFS, fold.get());
-            memo->Store(D, rho, ecut_L, N_L);
-        }
-        else { qchem::report::Timed t("scf: rho memo replay (D seen before)"); }
-        ΔG_Map out;
-        for (size_t l=0; l<levels.size(); l++)
-        {
-            cvec_t rhoTilde = levels[l]->ForwardFFT(rho[l]);            // this level's rho-tilde(G)
-            for (const ivec3_t& dm : levels[l]->Gs())                   // nested combine over the level's own {G}
-                out[dm] += levels[l]->GridCoeff(rhoTilde, dm);
-        }
-        return out;
-    };
-}
 std::array<uint64_t,2> GPW_Evaluator::FoldDomain() const {return {itsOrb->Instance().Serial(), itsLadder->Instance().Serial()};}
 
 // Coulomb 3-centre tensor, ADJOINT ONLY (V-ONE-OF-N 3c): the integrate-back with the Poisson kernel applied, over the REQUESTED
@@ -312,24 +265,27 @@ PairProjection<dcmplx> GPW_Evaluator::Overlap3CTensor(std::shared_ptr<const Plan
     PairProjection<dcmplx> g;
     g.volume=grid->Volume();
     for (const ivec3_t& dm : grid->Gs()) g.columns.push_back({dm,{}});
-    g.apply       =MakeCollocator(grid);                    // forward: D -> rho-tilde
+    // ONE collocation, two finishes (lane G option A step 2): the levels, and rho-tilde / the raw raster finished from them.
+    g.applyLevels      =MakeLevelCollocator(grid);
+    g.applyLevelsFolded=MakeFoldedLevelCollocator(grid);
+    g.apply       =[lev=g.applyLevels](const chmat_t& D){return lev(D).Ball();};          // forward: D -> rho-tilde
     g.foldDomain  =FoldDomain();                            // ... and the k-fold: blocks of one lattice basis + ladder collocate together
     g.foldPhase   =CellPhase();
-    g.applyFolded =MakeFoldedCollocator(grid);
+    g.applyFolded =[lev=g.applyLevelsFolded](const FoldTerms& t){return lev(t).Ball();};
     g.applyAdjoint=MakeIntegrator(grid);                    // backward: v_xc-tilde -> <i|v_xc|j>
     g.applyAdjointPullback=MakeIntegratorPullback(grid);    //           ... its derivative at fixed D (§13.2)
     g.applyAdjointVirial  =MakeIntegratorVirial(grid);      //           ... its strain derivative at fixed D (the orbital side)
     g.applyAdjointPullbackFolded=MakeIntegratorPullbackFolded(grid);   //    ... and their k-folds
     g.applyAdjointVirialFolded  =MakeIntegratorVirialFolded(grid);
-    g.applyRaw       =MakeRawCollocator(grid);              // 0.5(f2): D -> rho_DM(r) raw (XC feed)
-    g.applyRawFolded =MakeFoldedRawCollocator(grid);        //          ... and its k-fold
+    g.applyRaw       =[lev=g.applyLevels](const chmat_t& D){return lev(D).Raster();};       // 0.5(f2): D -> rho_DM(r) raw (XC feed)
+    g.applyRawFolded =[lev=g.applyLevelsFolded](const FoldTerms& t){return lev(t).Raster();};   // ... and its k-fold
     g.applyRawAdjoint=MakeRawIntegrator(grid);              //          v(r) -> <i|v|j> (exact transpose)
     g.applyRawAdjointPullback=MakeRawIntegratorPullback(grid);   //     ... its derivative at fixed v and D (§13.2)
     g.applyRawAdjointVirial  =MakeRawIntegratorVirial(grid);     //     ... its strain derivative (moment + the weight's dilation)
     return g;
 }
 
-// The PairProjection<dcmplx> BACKWARD realization (the adjoint of MakeCollocator): a SELF-CONTAINED integrate-back closure over
+// The PairProjection<dcmplx> BACKWARD realization (the adjoint of the rho-tilde forward): a SELF-CONTAINED integrate-back closure over
 // the fit \a grid's REL_CUTOFF ladder -- <i|f|j> = analytic per-pair gather of the field f (LatticeSum1E::
 // IntegratePotential), the exact adjoint of the collocation on the SAME grid.  So Overlap3C/Repulsion3C(fit)
 // carry BOTH directions on the fit grid; the KS matrix is built by ContractAdjoint (doc/GPWPlan §0e step2).
@@ -345,7 +301,6 @@ GPW_Evaluator::MakeIntegrator(std::shared_ptr<const PlaneWave::PW_Grid_Evaluator
     auto mol   = itsMol;                                    // keep the molecular basis (lat) alive in the closure
     const Gaussian::Periodic_Gaussian_IBS* lat = itsLat;
     auto phase = CellPhase();
-    if (!itsCollocMemo) itsCollocMemo=std::make_shared<CollocMemo>();
     auto screen= itsScreener;                               // the SAME policy the collocation got -- adjointness
                                                             // needs both directions truncating on one rule
     return [A,levels,N_L,ecut_L,mol,lat,phase,screen,fold=itsFold,relFS=itsRelFieldSharp](const std::function<dcmplx(const ivec3_t&)>& Vtilde) -> chmat_t
@@ -500,111 +455,9 @@ static void TransferBand(const cvec_t& src, const ivec3_t& Ns, cvec_t& dst, cons
                 src[(w(ix,Ns.x)*Ns.y+w(iy,Ns.y))*Ns.z+w(iz,Ns.z)];
 }
 
-// --- CollocMemo: the density replay cache (doc/OpenWork.md, the 2026-08-28 call census) ---------------
-// ONE copy of the match/store logic.  It used to be written out twice -- once in MakeCollocator, once in
-// MakeRawCollocator with the comment "the MakeCollocator memo logic, verbatim" -- and this tree has already
-// paid once for a second copy of a screening rule that drifted (the integrate-back Re[D conj(phase)] defect,
-// doc/CollocationRewritePlan.md step 7).  Two call sites, one definition.
-// THE ONE ENVIRONMENT READ OF THE REPLAY MEMOS' DEPTH, as a const function-local static (CLAUDE.md requires a written justification for a
-// static; user ruling 2026-12-04 on GPW_COLLOC_MEMO: "(a) Keep, report it").
-//   WHAT IT HOLDS: how many OLDER (D, rho) / (V, h) pairs each replay memo keeps beyond the most recent (default 4; 0 = the old depth-1
-//     memo), read from GPW_COLLOC_MEMO once.
-//   WHY PER-PROCESS IS RIGHT: it is a RESOURCE knob -- memory against time, and it cannot change a number (every replay is an EXACT-key
-//     hit, bit-identical to the work it replaces) -- so it sits with the thread counts in the environment (user rulings 2026-10-03/04,
-//     doc/InputDeck.md §2 rule 1; scripts/audit-getenv allows it).  What it costs is not hidden: each GPW block files `cache.memoDepth`
-//     as it is built, and every memo files the bytes it holds (`*MemoBytes`).
-//   WHY IT IS THREAD-SAFE: a const local static, initialized once under C++11's thread-safe static initialization and never written.
-size_t GPW_Evaluator::CollocMemo::Depth()
-{
-    static const size_t d=[]{ const char* s=std::getenv("GPW_COLLOC_MEMO"); return s ? size_t(std::atoi(s)) : 4u; }();
-    return d;
-}
-namespace {
-//! The ladder's rasters, exactly: a level's raster can change without its cutoff (XCRungFeed's C rung), so the key carries both.
-bool SameRasters(const std::vector<ivec3_t>& a, const std::vector<ivec3_t>& b)
-{
-    if (a.size()!=b.size()) return false;
-    for (size_t l=0;l<a.size();l++) if (a[l].x!=b[l].x || a[l].y!=b[l].y || a[l].z!=b[l].z) return false;
-    return true;
-}
-//! EXACT equality on the upper triangle -- never a relaxed compare.  A replay must be bit-identical to the
-//! collocation it stands in for, or the memo becomes a silent accuracy knob.
-//! THE MEMOS' HELD BYTES (D-CACHE-BYTES-MATRIXFREE, lane G 2026-12-04: on MnO k222 they held 88.6 MB of a 435 MB peak and no RAM figure
-//! saw them).  A memo grows and turns over during the SCF, so it files the CHANGE of what it holds after each Store under the run report's
-//! `cache` (cursor-relative: where the iteration ran), and the record's totals are what it holds.  Counted once, here at its owner.
-double HeldBytes(const chmat_t& m) {return double(m.rows())*double(m.columns())*sizeof(dcmplx);}
-double HeldBytes(const std::vector<rvec_t>& v) {double b=0.0; for (const auto& x : v) b+=double(x.size())*sizeof(double); return b;}
-void FileHeld(double& held, double now, const char* key)
-{
-    if (now!=held) qchem::report::Accumulate("cache", key, now-held);
-    held=now;
-}
-bool SameDensity(const chmat_t& a, const chmat_t& b)
-{
-    if (a.rows()!=b.rows()) return false;
-    for (size_t i=0;i<a.rows();i++)
-        for (size_t j=i;j<a.columns();j++) if (a(i,j)!=b(i,j)) return false;
-    return true;
-}
-} // anon
-bool GPW_Evaluator::CollocMemo::Lookup(const chmat_t& d, const std::vector<double>& ec, const std::vector<ivec3_t>& n,
-                                       std::vector<rvec_t>& rhoOut)
-{
-    // The ladder is part of the key: the SAME D on a DIFFERENT ladder has a different rho (the cross-block
-    // seed hands one density to two grids), and replaying the wrong grid is the one way this can be wrong.
-    if (valid && ecut==ec && SameRasters(N,n) && SameDensity(D,d)) { rhoOut=rho; return true; }
-    for (size_t k=0;k<past.size();k++)
-        if (past[k].ecut==ec && SameRasters(past[k].N,n) && SameDensity(past[k].D,d))
-        {
-            Entry hit=std::move(past[k]);                  // PROMOTE: `D` must stay "the most recent"
-            past.erase(past.begin()+long(k));
-            if (valid) past.insert(past.begin(), Entry{D, rho, ecut, N});
-            D=hit.D; rho=hit.rho; ecut=hit.ecut; N=hit.N; valid=true;
-            if (past.size()>Depth()) past.resize(Depth());
-            rhoOut=rho;
-            return true;
-        }
-    return false;
-}
-void GPW_Evaluator::CollocMemo::Store(const chmat_t& d, const std::vector<rvec_t>& r,
-                                      const std::vector<double>& ec, const std::vector<ivec3_t>& n)
-{
-    if (valid) past.insert(past.begin(), Entry{D, rho, ecut, N});   // retire the previous most-recent
-    if (past.size()>Depth()) past.resize(Depth());
-    D=d; rho=r; ecut=ec; N=n; valid=true;
-    double now=HeldBytes(D)+HeldBytes(rho);
-    for (const auto& e : past) now+=HeldBytes(e.D)+HeldBytes(e.rho);
-    FileHeld(heldBytes, now, "densityMemoBytes");
-}
-
-// THE k-FOLD (lane A 2026-11-22): MakeCollocator's / MakeRawCollocator's post-processing over ONE collocation of the summed blocks.  The
+// THE k-FOLD (lane A 2026-11-22): the levels' finishes over ONE collocation of the summed blocks.  The
 // blocks' own phases come from their projections (foldPhase); each must be in MY fold domain, or the box walk would run their D on the
-// wrong basis -- a THROW.  The level densities go through MY fold memo, which the ball and raw closures share.
-bool GPW_Evaluator::FoldMemo::Lookup(const FoldTerms& terms, const std::vector<double>& ecut, const std::vector<ivec3_t>& N, std::vector<rvec_t>& rhoOut)
-{
-    for (size_t e=0;e<entries.size();e++)
-    {
-        const Entry& x=entries[e];
-        if (x.ecut!=ecut || !SameRasters(x.N,N) || x.D.size()!=terms.size()) continue;
-        bool same=true;
-        for (size_t t=0;t<terms.size() && same;t++) same=SameDensity(x.D[t], *terms[t].first);
-        if (!same) continue;
-        rhoOut=x.rho;
-        if (e>0) { Entry hit=std::move(entries[e]); entries.erase(entries.begin()+long(e)); entries.insert(entries.begin(), std::move(hit)); }
-        return true;
-    }
-    return false;
-}
-void GPW_Evaluator::FoldMemo::Store(const FoldTerms& terms, const std::vector<double>& ecut, const std::vector<ivec3_t>& N, const std::vector<rvec_t>& rho)
-{
-    Entry x; x.ecut=ecut; x.N=N; x.rho=rho;
-    for (const auto& t : terms) x.D.push_back(*t.first);
-    entries.insert(entries.begin(), std::move(x));
-    if (entries.size()>CollocMemo::Depth()) entries.resize(CollocMemo::Depth());
-    double now=0.0;
-    for (const auto& e : entries) { now+=HeldBytes(e.rho); for (const auto& d : e.D) now+=HeldBytes(d); }
-    FileHeld(heldBytes, now, "foldMemoBytes");
-}
+// wrong basis -- a THROW.
 std::vector<std::pair<const chmat_t*, const Gaussian::LatticeSum1E::cellphase_t*>>
 GPW_Evaluator::PhasedTerms(const FoldTerms& terms, const std::array<uint64_t,2>& domain)
 {
@@ -620,40 +473,9 @@ GPW_Evaluator::PhasedTerms(const FoldTerms& terms, const std::array<uint64_t,2>&
 }
 std::vector<rvec_t> GPW_Evaluator::FoldedLevels(const FoldTerms& terms, const std::array<uint64_t,2>& domain, const Gaussian::Periodic_Gaussian_IBS* lat,
                                                 const UnitCell& A, const std::vector<ivec3_t>& N_L, const std::vector<double>& ecut_L,
-                                                const Gaussian::LatticeScreener& screen, double relFS, FoldMemo& memo,
-                                                const Gaussian::StreamFold* fold)
+                                                const Gaussian::LatticeScreener& screen, double relFS, const Gaussian::StreamFold* fold)
 {
-    std::vector<rvec_t> rho;
-    if (memo.Lookup(terms, ecut_L, N_L, rho)) { qchem::report::Timed t("scf: rho memo replay (D seen before)"); return rho; }
-    rho=lat->CollocateDensityFolded(PhasedTerms(terms, domain), A, N_L, ecut_L, screen, relFS, fold);
-    memo.Store(terms, ecut_L, N_L, rho);
-    return rho;
-}
-std::function<ΔG_Map(const FoldTerms&)> GPW_Evaluator::MakeFoldedCollocator(std::shared_ptr<const PlaneWave::PW_Grid_Evaluator> grid) const
-{
-    RasterLevels lad=itsLadder->MakeLevels(grid);
-    auto levels=std::move(lad.levels);
-    auto N_L=std::move(lad.N);
-    auto ecut_L=std::move(lad.ecut);
-    const UnitCell A = itsCell;
-    auto mol    = itsMol;
-    const Gaussian::Periodic_Gaussian_IBS* lat = itsLat;
-    auto screen = itsScreener;
-    if (!itsFoldMemo) itsFoldMemo=std::make_shared<FoldMemo>();
-    auto memo   = itsFoldMemo;
-    const std::array<uint64_t,2> domain=FoldDomain();
-    return [A,levels,N_L,ecut_L,mol,lat,screen,fold=itsFold,memo,domain,relFS=itsRelFieldSharp](const FoldTerms& terms) -> ΔG_Map
-    {
-        qchem::report::Timed timer("scf: rho ball closure (FFT + G-combine)");
-        const std::vector<rvec_t> rho=FoldedLevels(terms, domain, lat, A, N_L, ecut_L, *screen, relFS, *memo, fold.get());
-        ΔG_Map out;
-        for (size_t l=0; l<levels.size(); l++)
-        {
-            cvec_t rhoTilde = levels[l]->ForwardFFT(rho[l]);
-            for (const ivec3_t& dm : levels[l]->Gs()) out[dm] += levels[l]->GridCoeff(rhoTilde, dm);
-        }
-        return out;
-    };
+    return lat->CollocateDensityFolded(PhasedTerms(terms, domain), A, N_L, ecut_L, screen, relFS, fold);
 }
 // THE XC FEED (user rulings 2026-11-26: "(a) Real-space fix", then "Auto, with B as the fallback"; lane A).  The raw XC raster is rho[D]
 // AT L0's POINTS, exactly: every pair collocated in real space, L0's own kept raw (exact point values), the coarser levels brought up by an
@@ -670,7 +492,7 @@ std::function<ΔG_Map(const FoldTerms&)> GPW_Evaluator::MakeFoldedCollocator(std
 struct GPW_Evaluator::XCFeed
 {
     std::vector<std::shared_ptr<const PlaneWave::PW_Grid_Evaluator>> levels;   //!< Hartree's ladder (C: its rung already at m N0)
-    std::vector<ivec3_t> N;       //!< Hartree's rasters: the SHARED collocation's (the memo key with ecut)
+    std::vector<ivec3_t> N;       //!< Hartree's rasters: the SHARED collocation's
     std::vector<ivec3_t> NX;      //!< the XC route's rasters: B moves the rung's pairs to L0's raster, else == N
     std::vector<double>  ecut;
     size_t     nBase=0;           //!< levels before the rung; the rung (when present) is level nBase, the last
@@ -849,68 +671,104 @@ std::shared_ptr<const GPW_Evaluator::XCFeed> GPW_Evaluator::MakeXCFeed(RasterLev
     return f;
 }
 
-std::function<rvec_t(const FoldTerms&)> GPW_Evaluator::MakeFoldedRawCollocator(std::shared_ptr<const PlaneWave::PW_Grid_Evaluator> grid) const
+// THE SHARED COLLOCATION (lane G option A step 2, controller ruling 2026-12-06).  One collocation of D on the fit grid's ladder (and,
+// under the XC feed's route B, the rung's pairs a second time onto L0's raster), returned as LevelFields with the ladder's finish; the
+// G-ball rho-tilde (apply) and the raw XC raster (applyRaw) are its two finishes.  A density keeps the levels (the level projector, a
+// Stage of both density projectors), so the Hartree fit, the mixer and the XC sampler share one collocation per density.
+namespace
+{
+//! A ladder's two finishes as closures (built where the XC feed is in scope: \c GPW_Evaluator::MakeLevelFinish).
+class LadderFinish : public LevelFinish
+{
+public:
+    LadderFinish(std::function<ΔG_Map(const LevelFields&)> ball, std::function<rvec_t(const LevelFields&)> raster)
+        : itsBall(std::move(ball)), itsRaster(std::move(raster)) {}
+    ΔG_Map Ball  (const LevelFields& L) const override {return itsBall(L);}
+    rvec_t Raster(const LevelFields& L) const override {return itsRaster(L);}
+private:
+    std::function<ΔG_Map(const LevelFields&)> itsBall;
+    std::function<rvec_t(const LevelFields&)> itsRaster;
+};
+} //anon
+
+// The ladder's finishes over one XC feed (its levels ARE Hartree's ladder for the grid).
+std::shared_ptr<const LevelFinish> GPW_Evaluator::MakeLevelFinish(std::shared_ptr<const XCFeed> feed)
+{
+    // rho-tilde(G): each level FFT'd and combined NESTED in G-space (a coarse level contributes over its own {G}; beyond it the pair's
+    // spectrum is below tolerance by construction).  rho-tilde(G)=FFT[rho]/Npts (the quadrature's 1/Omega and Omega/Npts cancel).
+    auto ball=[feed](const LevelFields& L) -> ΔG_Map
+    {
+        qchem::report::Timed timer("scf: rho ball closure (FFT + G-combine)");
+        const auto& levels=feed->levels;
+        if (L.rho.size()!=levels.size())
+            throw std::logic_error("GPW rho-tilde: the collocation holds "+std::to_string(L.rho.size())+" levels, the ladder "+std::to_string(levels.size()));
+        ΔG_Map out;
+        for (size_t l=0; l<levels.size(); l++)
+        {
+            cvec_t rhoTilde = levels[l]->ForwardFFT(L.rho[l]);          // this level's rho-tilde(G)
+            for (const ivec3_t& dm : levels[l]->Gs())                   // nested combine over the level's own {G}
+                out[dm] += levels[l]->GridCoeff(rhoTilde, dm);
+        }
+        return out;
+    };
+    // rho[D] at L0's points: the XC feed's Assemble (under B, the rung's own pairs from the levels' rung part).
+    auto raster=[feed](const LevelFields& L) -> rvec_t
+    {
+        qchem::report::Timed timer("scf: rho raw closure (spectral transfer)");
+        return feed->Assemble(L.rho, feed->B() ? &L.rung : nullptr);
+    };
+    return std::make_shared<LadderFinish>(std::move(ball), std::move(raster));
+}
+
+// The closures capture the level grids + molecular basis (shared_ptrs) since they live in the framework-cached PairProjection<dcmplx>.
+std::function<LevelFields(const chmat_t&)> GPW_Evaluator::MakeLevelCollocator(std::shared_ptr<const PlaneWave::PW_Grid_Evaluator> grid) const
 {
     auto feed=MakeXCFeed(itsLadder->MakeLevels(grid), itsLadder->Inputs().tol.xcRungFeed, itsLat, itsRelFieldSharp);   // THE XC FEED (above)
+    auto fin =MakeLevelFinish(feed);
+    const UnitCell A = itsCell;                             // the direct cell (stored; see the member note)
+    auto mol   = itsMol;                                    // shared_ptr -> keep the molecular basis (lat) alive
+    const Gaussian::Periodic_Gaussian_IBS* lat = itsLat;
+    auto phase = CellPhase();
+    auto screen= itsScreener;                               // the tolerance POLICY: immutable, so the cached closure may capture it
+    return [A,feed,fin,mol,lat,phase,screen,fold=itsFold,relFS=itsRelFieldSharp](const chmat_t& D) -> LevelFields
+    {
+        LevelFields L;
+        L.finish=fin;
+        L.rho=lat->CollocateDensity(D, phase, A, feed->N, feed->ecut, *screen, relFS, fold.get());
+        if (feed->B())
+        {
+            qchem::report::Timed t("scf: XC rung pairs onto L0 (B)");
+            L.rung=lat->CollocateDensity(feed->RungPairs(D), phase, A, feed->NX, feed->ecut, *screen, relFS, fold.get());
+        }
+        return L;
+    };
+}
+std::function<LevelFields(const FoldTerms&)> GPW_Evaluator::MakeFoldedLevelCollocator(std::shared_ptr<const PlaneWave::PW_Grid_Evaluator> grid) const
+{
+    auto feed=MakeXCFeed(itsLadder->MakeLevels(grid), itsLadder->Inputs().tol.xcRungFeed, itsLat, itsRelFieldSharp);   // THE XC FEED (above)
+    auto fin =MakeLevelFinish(feed);
     const UnitCell A = itsCell;
     auto mol    = itsMol;
     const Gaussian::Periodic_Gaussian_IBS* lat = itsLat;
     auto screen = itsScreener;
-    if (!itsFoldMemo) itsFoldMemo=std::make_shared<FoldMemo>();
-    if (!itsRungFoldMemo) itsRungFoldMemo=std::make_shared<FoldMemo>();
-    auto memo   = itsFoldMemo;                          // Hartree's own: the ball closure collocates the same summed density
-    auto rmemo  = itsRungFoldMemo;                      // B's rung pairs on L0 (its own memo: it holds a different collocation)
     const std::array<uint64_t,2> domain=FoldDomain();
-    return [A,feed,mol,lat,screen,fold=itsFold,memo,rmemo,domain,relFS=itsRelFieldSharp](const FoldTerms& terms) -> rvec_t
+    return [A,feed,fin,mol,lat,screen,fold=itsFold,domain,relFS=itsRelFieldSharp](const FoldTerms& terms) -> LevelFields
     {
-        qchem::report::Timed timer("scf: rho raw closure (spectral transfer)");
-        const std::vector<rvec_t> rhoH=FoldedLevels(terms, domain, lat, A, feed->N, feed->ecut, *screen, relFS, *memo, fold.get());
-        if (!feed->B()) return feed->Assemble(rhoH, nullptr);
-        std::vector<chmat_t> masked; masked.reserve(terms.size());
-        for (const auto& t : terms) masked.push_back(feed->RungPairs(*t.first));
-        FoldTerms mterms;
-        for (size_t t=0;t<terms.size();t++) mterms.push_back({&masked[t], terms[t].second});
-        const std::vector<rvec_t> rhoR=[&]{ qchem::report::Timed t("scf: XC rung pairs onto L0 (B)");
-                                            return FoldedLevels(mterms, domain, lat, A, feed->NX, feed->ecut, *screen, relFS, *rmemo, fold.get()); }();
-        return feed->Assemble(rhoH, &rhoR);
+        LevelFields L;
+        L.finish=fin;
+        L.rho=FoldedLevels(terms, domain, lat, A, feed->N, feed->ecut, *screen, relFS, fold.get());
+        if (feed->B())
+        {
+            std::vector<chmat_t> masked; masked.reserve(terms.size());   // reserved: mterms hold pointers into it
+            for (const auto& t : terms) masked.push_back(feed->RungPairs(*t.first));
+            FoldTerms mterms;
+            for (size_t t=0;t<terms.size();t++) mterms.push_back({&masked[t], terms[t].second});
+            qchem::report::Timed tm("scf: XC rung pairs onto L0 (B)");
+            L.rung=FoldedLevels(mterms, domain, lat, A, feed->NX, feed->ecut, *screen, relFS, fold.get());
+        }
+        return L;
     };
 }
-
-// D -> rho_DM(r) on grid's raster: level 0 (== grid) RAW, every other level spectrally transferred in, the rung's pairs per the XC feed.
-std::function<rvec_t(const chmat_t&)> GPW_Evaluator::MakeRawCollocator(std::shared_ptr<const PlaneWave::PW_Grid_Evaluator> grid) const
-{
-    auto feed=MakeXCFeed(itsLadder->MakeLevels(grid), itsLadder->Inputs().tol.xcRungFeed, itsLat, itsRelFieldSharp);   // THE XC FEED (above)
-    const UnitCell A = itsCell;
-    auto mol   = itsMol;
-    const Gaussian::Periodic_Gaussian_IBS* lat = itsLat;
-    auto phase = CellPhase();
-    if (!itsCollocMemo) itsCollocMemo=std::make_shared<CollocMemo>();
-    if (!itsRungMemo) itsRungMemo=std::make_shared<CollocMemo>();
-    auto memo  = itsCollocMemo;                         // Hartree's: the ball closure collocates the same (D, ecut, N)
-    auto rmemo = itsRungMemo;                           // B's rung pairs on L0: apart from Hartree's memo (the same key, a different rho)
-    auto screen= itsScreener;
-    return [A,feed,mol,lat,phase,memo,rmemo,screen,fold=itsFold,relFS=itsRelFieldSharp](const chmat_t& D) -> rvec_t
-    {
-        qchem::report::Timed timer("scf: rho raw closure (spectral transfer)");
-        std::vector<rvec_t> rhoH;                           // ONE memo, ONE definition (see CollocMemo::Lookup): Hartree's collocation, shared
-        if (!memo->Lookup(D, feed->ecut, feed->N, rhoH))
-        {
-            rhoH = lat->CollocateDensity(D, phase, A, feed->N, feed->ecut, *screen, relFS, fold.get());
-            memo->Store(D, rhoH, feed->ecut, feed->N);
-        }
-        else { qchem::report::Timed t("scf: rho memo replay (D seen before)"); }
-        if (!feed->B()) return feed->Assemble(rhoH, nullptr);
-        std::vector<rvec_t> rhoR;
-        if (!rmemo->Lookup(D, feed->ecut, feed->NX, rhoR))
-        {
-            qchem::report::Timed t("scf: XC rung pairs onto L0 (B)");
-            rhoR = lat->CollocateDensity(feed->RungPairs(D), phase, A, feed->NX, feed->ecut, *screen, relFS, fold.get());
-            rmemo->Store(D, rhoR, feed->ecut, feed->NX);    // keyed on the FULL D: the mask is a function of it and the ladder
-        }
-        return feed->Assemble(rhoH, &rhoR);
-    };
-}
-
 
 // The exact transpose: v(r) on grid's raster -> <i|v|j>.  V_0 = v identity (adjoint of the raw keep);
 // V_L = BackwardFFT_L(TransferBand(ForwardFFT_T(v))) -- the ForwardFFT 1/Npts against IntegratePotential's
@@ -1078,7 +936,7 @@ PairProjection<dcmplx> GPW_Evaluator::Repulsion3CTensor() const {return Repulsio
 PairProjection<dcmplx> GPW_Evaluator::Overlap3CTensor  () const {return Overlap3CTensor  (itsFFT_R_G_Grids);}
 
 // The potential->KS bridge (the applyAdjoint realization) -- the ANALYTIC integrate-back,
-// the exact adjoint of MakeCollocator's density collocation.  Restrict Vtilde to each REL_CUTOFF level's own
+// the exact adjoint of MakeLevelCollocator's density collocation.  Restrict Vtilde to each REL_CUTOFF level's own
 // {G} (a SPECTRAL low-pass -- no ringing), inverse-FFT to that level's grid, and let the molecular side gather
 // each orbital pair analytically on ITS level (LatticeSum1E::IntegratePotential -- same boxes, same wrap, same
 // level assignment as the density side, so <collocate(D),V> == <D,integrate(V)> to machine precision).  Only V

@@ -1803,3 +1803,56 @@ analysis from lane B."  Assessment: the shared notes' `laneB-multipole-service-N
   - `GPW_UT`: the PW diagonal through the admission;
   - `VxcProductSpace`: the A1 refusal is the admission's `logic_error`;
   - three `CoulombDeltaFit_IBS` test builds.
+## D-COLLOCMEMO-DENSITY-STATE ✅ (lane G 2026-12-06, lane-g-optionA)
+
+**Rulings.**  User 2026-12-05 (option A): DM densities cache their projections, keyed by (block Versions, projector ContentKey); the
+evaluator-held memos, the depth knob's static and its getenv go.  Controller 2026-12-06 (option 2, Stage/Finish; option 3, one closure
+vending both outputs, rejected): GPW ρ̃ and the raw XC raster are two linear finishes of ONE per-level collocation, and the density
+caches that collocation once.
+
+**What changed.**
+- `tComposite_CD::ProjectionMemo` (a mutex, the blocks' Versions, entries keyed by `ProjectionKey`) holds every keyed projection of an
+  immutable density.  `CollocMemo`, `FoldMemo`, the rung memos, `CollocMemo::Depth()`'s static and `GPW_COLLOC_MEMO` are deleted
+  (`scripts/audit-getenv`, `doc/InputDeck.md` updated).
+- `PairProjector<dcmplx>::Stage(blocks)` / `Finish(staged)` (not tier-1 hubs; Doxygen states the invariant
+  `Project(p) == p.Finish(Project(*p.Stage(blocks)))`).  `Stage` takes the blocks: a plane-wave orbital block projects ρ̃ through
+  columns and has no ladder, so only GPW blocks name a stage.
+- `Projections` gains its third realization, `Levels` (`LevelFields`: the per-level rasters, rung B's masked collocation onto NX, and the
+  `LevelFinish` that turns them into the ball or the raster); `Levels()` throws on a mismatch, like `Vector()` / `GMap()`.  No client
+  above the producers branches on the realization.
+- The stage is its own projector (`Internal_Levels::LevelCollocationProjector`), keyed by the GRID's content (`BasisSetID`), not the
+  fit-basis instance: the ρ̃ fitter and the raster each hold their own `PlaneWaveFit_IBS` over one grid (Si Γ: instances 7 and 8), and
+  an instance key gave each finish a private stage (Si 43 → 78 collocations, found by printing the keys).
+- `GPW_Evaluator`: `MakeLevelCollocator` / `MakeFoldedLevelCollocator` build the stage (rung B's collocation is part of it, so it is
+  cached once); `MakeLevelFinish` holds the ball (FFT + G-combine) and raster (spectral transfer) finishes.  The four old collocators
+  are gone.
+
+**Measured** (rundeck, `QCHEM_OPENMP_THREADS=4`; E and iteration counts bit-identical to the memo baseline in every run).  The
+`collocate density` timer counts the rung collocations too (`XC rung pairs onto L0 (B)`, about 0.1 ms each), so both columns are split:
+
+| run | memo (before) | option A alone | Stage/Finish |
+|---|---|---|---|
+| Si diamond Γ, 10 it | 43 = 22 ρ + 21 rung | 63 | 47 = 24 ρ + 23 rung |
+| MnO AFM-II Γ pol, 5 it | 127 = 85 ρ + 42 rung | 249 | 156 = 91 ρ + 65 rung |
+
+MnO peak RSS 592 → 581 MB.  The rung count rises because every stage now carries it (before, only the raster asked for it); each costs
+~0.1 ms.  The residual density collocations (Si +2, MnO +6) are densities the depth-4 memo matched by D VALUE across distinct density
+objects; a key on the density's own Version cannot see them, by design.
+
+**Gates.**  `UTHamiltonian` `DensityProjectionMemo.*`: a cached answer is bit-identical to a fresh one; a threaded k-block ask; ρ̃ and
+the raster over TWO fit-basis instances of one grid share ONE stage projection (counted through a decorator), each finish equal to the
+direct closures (bit for bit for one block, 1e-13 across two blocks, where the stage sums levels before the linear finish); a record read
+as another realization throws.  Sweep, anchordiff and RelChecked in the READY.
+
+**A gate the old memo was holding up.**  `ResponseKernel.GPW_Si_k311_FockIsBitIdenticalAcrossThreads_{Raster_Pol,Becke_Pol,Becke_UnPol}`
+failed at rounding level (≤1.3e-15 relative) in the first sweep.  Not a race: the gate varied the outer block-loop width AND, through its
+thread scope, the inner thread count of the first block, which makes the density's projections, and the threaded GPW scatter is
+deterministic at a fixed thread count but not thread-count invariant (one accumulator per thread, `PG_Cart_MnD/Evaluator.C`).  The
+evaluator's D-value `CollocMemo` carried the threaded pass's ρ into the serial pass, so the gate never saw the second variable.  Now
+the first block runs at the same inner count in both passes and only the outer loop varies; the gate still compares with `==` and
+passes at the default and at `QCHEM_OPENMP_THREADS=4`.  (Stage bypassed by a probe: same failure, so option A's memo deletion, not
+the stage, exposed it.)
+
+The row, verbatim:
+
+| [G9] **D-COLLOCMEMO-DENSITY-STATE** (lane G 2026-12-04; controller: split from D-CACHE-BYTES-MATRIXFREE so it is not lost) | **CollocMemo holds density state inside a framework-cached PairProjection.**  `GPW_Evaluator::MakeCollocator` captures the evaluator's shared `CollocMemo` (`src/BasisSet/Gaussian/Lattice/GPW_Evaluator.C:397`: the last D, its screen, the per-level rho rasters, and `past` entries up to `Depth()`) into closures that live in the framework-cached `PairProjection<dcmplx>` (the Coulomb and overlap 3-centre tables, filled once by `BasisCache`).  The user's rule (2026-11-07, CLAUDE.md "Lazy caching only for what never changes"): density-dependent state may NOT live in a lazily cached object, EVEN WHEN CORRECT -- it is a hidden write, depends on call order ("the density I saw last"), races under threads, and grows special cases.  This memo is correct (it replays only on an exact D match), which is why it survived; the rule still applies  **PROGRESS (lane G 2026-12-04, lane-g-memodepth):** the depth knob stays an environment RESOURCE (user ruling: "(a) Keep, report it"; the 2026-10-03/04 env ruling): a justification at `CollocMemo::Depth()`'s static, and each GPW block files `cache.memoDepth` as it is built; the memos' bytes are counted (D-CACHE-BYTES-MATRIXFREE).  Found: `CollocMemo::Dscr`, the union D-screen, is DEAD since 2026-09-04 (the gather passes `screenD=nullptr`; the integrator still captures the memo and never uses it), so no memo state changes a number any more.  Design note for the rest: side-session-notes `laneG-gpw-memos-design-note.md` (A: the replay on the immutable density, a hub ruling; B: one collocation at RefreshForDensity; C: justify), with a census per caller first  **(i) DONE (lane G 2026-12-04, lane-g-dscr):** Dscr, its widening, the stale screen comments and the integrator's unused memo capture deleted; 0 movers.  **(ii) CENSUS DONE (lane G 2026-12-05; tables in the design note):** stage-by-stage hit/miss counts on Si Γ, MnO AFM-II Γ pol and MnO k222 pol.  Every hit is the CURRENT iteration's density re-asked by a second consumer: the residual collocates D_out (the misses), then the Kerker/Pulay mixer (MnO Γ 80 hits / 0 misses; k222 72/0) and the energy (MnO Γ 46/14; k222 48/12) ask again.  The refresh holds none of the ρ hits (the Kerker-mixed ρ reaches it as fit coefficients), so B covers nothing measured.  The memos save ~290 s of a ~420 s MnO Γ run.  **(iii) VERDICT:** A (ρ̃ cached on the immutable density, a ChargeDensity hub change) is with the user via the controller; until then C, a census note at `CollocMemo`/`FoldMemo`.  **GatherMemo DELETED** (lane-g-gathermemo; history H3 §"D-GATHERMEMO"; E_T reads through the new `tHamiltonian::Read`, user ruling 2026-12-05).  Measured (MnO AFM-II Γ pol, 2026-12-06): gathers 84 → 93, about +21 s at 2.4 s/call; peak RSS 656 → 592 MB; same E and iterations.  **FOLLOW-UP:** the 9 now-open gathers are re-refreshes at an already-refreshed density (6 after the two grid audits, 3 at the reconvergence restart's first refresh): those callers should `Read` the Hamiltonian rather than `At` it. | Move it to the density refresh (`RefreshForDensity`: the term that consumes the collocation builds rho once per density and the closures read it, checked by `DensityID`), or write the justification at the memo's declaration and bring it to the user (what the replay saves, measured; why the refresh cannot carry it).  Measure the replay's hit rate and saved time first (the `scf: rho memo replay` timing bucket counts hits).  Two more in the same pass: the memos are not CollocMemo alone -- `FoldMemo`, `GatherMemo` and the rung memos hold density/field state the same way (MnO k222: 88.6 MB between them, D-CACHE-BYTES-MATRIXFREE); and their depth comes from `CollocMemo::Depth()`, a function-local static reading `getenv("GPW_COLLOC_MEMO")` (default 4): a tuning knob through a static and an env side channel, both on CLAUDE.md's not-acceptable list · `src/BasisSet/Gaussian/Lattice/GPW_Evaluator.C`, `Imp/GPW_Evaluator.C` MakeCollocator |

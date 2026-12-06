@@ -7,6 +7,7 @@ import std.compat;
 export import qchem.BasisSet.PairProjector;     // PairProjector<dcmplx>, AnalyticFourier
 import qchem.BasisSet.PairProjection;           // GSpacePairProjectionIntegrator
 import qchem.BasisSet.Internal.FoldedForward;   // the k-fold (Route::Ball)
+import qchem.BasisSet.Internal.LevelCollocationProjector;   // my STAGE on a ladder basis (lane G option A step 2)
 import qchem.BasisSet.Orbital_DFT_IBS;          // cFIT_SF_Ortho, Orbital_DFT_IBS<U,dcmplx>
 import qchem.BasisSet.G_FieldEvaluator;         // G_RasterTransform (the raster a field is sampled on)
 import qchem.BasisSet.GMap;                     // GMapStarField (ρ̃ as a field the group averages)
@@ -27,6 +28,7 @@ public:
     //! \a sf is a DIAGONAL-metric face by type (R1.0), so its projection is ρ̃.
     GSpaceDensityProjector(std::shared_ptr<const cFIT_SF_Ortho> sf, const G_RasterTransform& rt, std::string starAverageBucket)
         : itsSF(std::move(sf)), itsRT(&rt), itsBucket(std::move(starAverageBucket))
+        , itsLevels(itsSF ? Internal_Levels::MakeLevelCollocationProjector(itsSF) : nullptr)
     {
         if (!itsSF) throw std::logic_error("GSpaceDensityProjector: no fit basis");
     }
@@ -48,6 +50,21 @@ public:
     //! on one ladder, at several k) collocate TOGETHER, through the first one's \c applyFolded -- one box walk for all of them; a block in
     //! no domain, or alone in its domain, contracts through its own forward as before (bit for bit).
     std::unique_ptr<MultiBlockForward> ForwardBlocks(std::vector<FoldBlockRef> blocks) const override;
+    //! ρ̃ on my plane-wave fit basis: a pure function of the density, so a density may keep it (\c ProjectionKey).  The star-average
+    //! bucket is a ledger label only, so it is not part of the key.
+    std::optional<ProjectionKey> ContentKey() const override {return ProjectionKey{"rho tilde", itsSF->Instance().Serial()};}
+    //! \copydoc PairProjector<dcmplx>::Stage -- the level collocation, when every block collocates on a ladder over my fit basis (GPW):
+    //! ρ̃ is then its \c Ball finish, and the raw-raster projector finishes the same kept levels (one collocation per density for both).
+    const PairProjector<dcmplx>* Stage(const std::vector<FoldBlockRef>& blocks) const override
+    {
+        return Internal_Levels::CollocatesOnLevels(*itsSF, blocks) ? itsLevels.get() : nullptr;
+    }
+    //! ρ̃ from the kept levels: FFT per level, combined over each level's own {G} (\c LevelFinish::Ball).
+    Projections Finish(const Projections& staged) const override
+    {
+        if (staged.IsEmpty()) return Zero();
+        return Projections(staged.Levels().Ball());
+    }
     //! The IBZ star-average of ρ̃: my functions are plane waves, so a point op permutes their G's.
     void StarAverage(Projections& p, const Symmetry::StarGroup& group) const override
     {
@@ -73,6 +90,7 @@ private:
     std::shared_ptr<const cFIT_SF_Ortho> itsSF;   //!< the plane-wave fit basis (its overlap face)
     const G_RasterTransform*           itsRT;     //!< ...its raster
     std::string                        itsBucket; //!< the star-average's ledger row
+    std::shared_ptr<const PairProjector<dcmplx>> itsLevels;   //!< my stage (the level collocation on itsSF)
     mutable InstanceSlotMap<GSpacePairProjectionIntegrator<double>> itsIntR;   //!< real TRIM blocks
     mutable InstanceSlotMap<GSpacePairProjectionIntegrator<dcmplx>> itsIntC;   //!< Bloch blocks
     qchem::LazyLock itsCacheLock;
