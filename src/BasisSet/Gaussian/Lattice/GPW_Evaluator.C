@@ -380,6 +380,16 @@ private:
     //! (EXACT equality on the upper triangle, plus the ladder), so a hit is bit-identical as before.
     //! \c GPW_COLLOC_MEMO sets how many extra entries are kept (0 restores the old depth-1 behaviour): a RESOURCE knob kept in the
     //! environment by user ruling (2026-12-04, "(a) Keep, report it"; see \c Depth's definition), filed as `cache.memoDepth`.
+    //! ⚠ WHY IT STAYS, FOR NOW: DENSITY STATE ON A BASIS-SIDE OBJECT (D-COLLOCMEMO-DENSITY-STATE; lane G census 2026-12-05, stage by
+    //! stage on Si Γ, MnO AFM-II Γ polarized and MnO k222 polarized).  Every hit is a density of the CURRENT iteration, D_out or the
+    //! mixed D per spin, asked for its ρ̃ again by a second consumer; nothing re-asks a density older than the Pulay window.  The
+    //! convergence residual collocates D_out first (the misses).  The Kerker/Pulay mixer then asks again (MnO Γ 80 hits / 0 misses,
+    //! k222 72/0, through \c FoldMemo), and so does the energy (MnO Γ 46/14, k222 48/12).  It saves ~290 s of a ~420 s MnO Γ run
+    //! (178 hits at ~1.6 s each), so deleting it now would roughly double that run.  The density refresh is NOT where the hits are:
+    //! the Kerker-mixed ρ reaches it as fit coefficients, so a refresh-time build (option B) would cover none of them.  The proper
+    //! home is ρ̃ of a density held ON the immutable density: a pure function of fixed inputs, which the lazy-caching rule allows to
+    //! be cached forever (option A).  That touches the ChargeDensity hub and waits for the user's ruling.  Until then the memo IS that
+    //! cache, keyed by exact equality of D in place of the density's identity.  The record: doc/CleanCode.md D-COLLOCMEMO-DENSITY-STATE.
     struct CollocMemo
     {
         bool valid=false;                        //!< \c D / \c rho / \c ecut / \c N describe the MOST RECENT collocation
@@ -404,6 +414,8 @@ private:
     //! \brief The k-FOLD's collocation memo: the level densities of the last few FOLDED densities (the list of block D's, exact), shared
     //! by this block's ball and raw folded closures -- so when this block leads a fold, the Hartree ρ̃ and the raw XC raster collocate
     //! the summed density ONCE between them (as \c CollocMemo dedups the per-block calls).  Keyed on every term's D and the ladder.
+    //! The same density state on a basis-side object, kept for the same reason (\c CollocMemo's 2026-12-05 census note): on MnO k222
+    //! it served 152 of 216 folded collocations, all from the mixer, the energy and the residual re-asking the current iteration's density.
     struct FoldMemo
     {
         struct Entry { std::vector<chmat_t> D; std::vector<double> ecut; std::vector<ivec3_t> N; std::vector<rvec_t> rho; };
@@ -429,32 +441,10 @@ private:
     std::function<rvec_t(const std::vector<std::pair<const chmat_t*, const PairProjection<dcmplx>*>>&)>
         MakeFoldedRawCollocator(std::shared_ptr<const PlaneWave::PW_Grid_Evaluator> grid) const;
 
-    //! \brief The GATHER's sibling: an exact \f$(V_L,\ \text{screen})\to h\f$ replay cache, per k-block.
-    //!
-    //! ⚠ WHY IT IS HERE AND NOT THE MOLECULAR SIDE'S \c IntegrateMemo (2026-08-28 census).  That memo
-    //! stores the PHASE-INDEPENDENT per-offset reductions \f$B_{ij}(n)\f$ so a second k-block can contract
-    //! new phases over one sweep — a different and still valuable capability — and it deliberately bypasses
-    //! itself on two paths: screened calls (the active set moves with \f$D\f$ while its key is \f$V\f$
-    //! alone) and FOLDED calls (its \c nb records \f$b\f$ WITHOUT the orbit multiplicity \c wm, and the
-    //! replay never runs \c fillImages, so a folded replay would be wrong).  An imposed polarized run is
-    //! BOTH, so it never memoized at all.
-    //!
-    //! The census measured what that costs: **30 gathers, 14 distinct, 16 with V AND screen bit-identical**
-    //! — 53% pure repeat.  Caching the FINISHED \f$h\f$ sidesteps both bypasses, because if the field, the
-    //! screen, the fold and the k-block all match then \f$h\f$ matches, whatever route produced it.  Living
-    //! in \c GPW_Evaluator is what makes "the same k-block" true by construction — the molecular evaluator
-    //! is SHARED across k and only ever sees the phase as an opaque callable.
-    struct GatherMemo
-    {
-        struct Entry { std::vector<rvec_t> V_L; chmat_t screen; bool hasScreen=false; chmat_t h; };
-        std::vector<Entry> entries;                      //!< most-recent-first, bounded by CollocMemo::Depth()
-        //! EXACT match on every field sample and every screen element — never a relaxed compare, for the
-        //! same reason the density memo is exact: a replay must be bit-identical to the sweep it replaces.
-        bool Lookup(const std::vector<rvec_t>& V_L, const chmat_t* screen, chmat_t& hOut) const;
-        void Store (const std::vector<rvec_t>& V_L, const chmat_t* screen, const chmat_t& h);
-        double heldBytes=0.0;   //!< as CollocMemo::heldBytes: the bytes it holds, filed as each Store's change
-    };
-    mutable std::shared_ptr<GatherMemo> itsGatherMemo;    //!< shared by the ball and raw integrator closures
+    //! (No gather memo since 2026-12-05.  An exact (V_L, screen) -> h replay lived here from the 2026-08-28 census, when 53% of the
+    //! gathers repeated a field.  The lane G census of 2026-12-05 found 0 hits in 312 on a k-folded run, and every Γ hit was a
+    //! caller rebuilding blocks at a density they were just built for: the first-order energy E_T, fixed to refresh without a
+    //! basis.  A memo that only hides a redundant caller is a defect, so it went.  doc/Records/CleanupHistory3.md, D-GATHERMEMO.)
     //! The REL_CUTOFF ladder of a fit grid, as the transition pair needs it -- geometry-fixed, so built once per
     //! fit basis (keyed by its content ID, never a pointer) instead of once per kernel application.
     //! THE XC FEED (defined in the Imp): rho[D] at L0's points, the completion rung's pairs by the ladder's \c XCRungFeed.  ONE

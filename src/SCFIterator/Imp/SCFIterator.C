@@ -1151,7 +1151,7 @@ namespace
 //! \brief F[D_in] AS A FIXED MATRIX: at a fixed density the Fock is a static operator, so the density's own static contraction
 //! (\c tDM_CD::DM_Contract(tStatic_CC*)) computes \f$\mathrm{Tr}(D\,F[D_{in}])\f$ over every spin/k/irrep block, the real TRIM blocks
 //! of a complex run included (their face is the \c tStatic_CC<double> base).  The blocks are assembled from the Hamiltonian AT D_in
-//! (OOD V1.41: a READ of what the refresh built; the gather's exact V replay serves the GPW integrate-back).  Held by value in a
+//! (OOD V1.41: tHamiltonian::Read, a READ of the blocks this step's Fock refresh built, none rebuilt).  Held by value in a
 //! deque only because the face returns a reference.
 template <class T> class FockAtDensity;
 template <> class FockAtDensity<double> : public virtual qchem::ChargeDensity::tStatic_CC<double>
@@ -1184,8 +1184,12 @@ template <class T> std::optional<EnergyBreakdown> tSCFIterator<T>::TaylorEnergy(
     const auto* din=dynamic_cast<const tDM_CD<T>*>(&in);   // abstract -> abstract: a field mixer's ρ̃ has no D
     if (!din) return std::nullopt;
     qchem::report::Phase censusPhase("energyT"); qchem::report::Timed timed("scf: first-order energy E_T (E[D_in] + Tr F[D_in](D_out-D_in))");
-    // E[D_in]: the Hamiltonian is ALREADY refreshed at D_in (this step's Fock), so this is the terms' energy pass only.
-    const auto H=itsHamiltonian->At(itsBS, din);
+    // E[D_in]: the Hamiltonian is ALREADY refreshed at D_in (this step's Fock), so this is a READ, no refresh: At(itsBS, D_in)
+    // rebuilt every Fock block at the density they were just built for (BuildBlocks always rebuilds) -- a whole second GPW
+    // integrate-back per step, hidden by the gather memo (lane G census 2026-12-05: Si Γ, 20 of that memo's 22 hits).  Read()
+    // (user ruling 2026-12-05) keeps the blocks this step's Fock built, stamped with D_in; the stamp check throws if they were
+    // built for another density.
+    const auto H=itsHamiltonian->Read(itsBS, din);
     EnergyBreakdown eb=H.GetTotalEnergy();
     // Re Tr(F[D_in] ΔD), ΔD = D_out - D_in formed by the density's own arithmetic (one contraction, one block assembly).
     auto dD=out.MakeCopy();

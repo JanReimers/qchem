@@ -1657,3 +1657,20 @@ under Auto and the stated mesh otherwise.  The selector's unit tests moved with 
 `XCMeshSelector.*`, plus a test of the veto); the library keeps a test of `RequireNoRecipeUnderAuto`.
 
 **Gates.**  allTests built twice (the second says no work to do), 0 qchem warnings; short sweep 2138/2138; RelChecked `allTests` clean, 0 warnings.  anchordiff against `lane-b-fwd_short.log`: one mover, `ValenceBasisGen.Fluorine_q7_StandaloneGDMWaitsUnderTheRelaxCapAndReachesTheLadder` at −3.9e-9 Ha with equal iterations (40).  It is an atom on the standalone-GDM path, which lane A's 0ea29990f (merged in 4afde884d) changed; the selector runs only from `SolidSetup`, so the move is not this change's.  No mesh moved: every solid anchor stayed within 1e-10.
+## D-GATHERMEMO ✅ (lane G 2026-12-05, lane-g-gathermemo; part of D-COLLOCMEMO-DENSITY-STATE)
+
+`GPW_Evaluator::GatherMemo` was an exact (V_L, screen) → h replay of the GPW integrate-back (2026-08-28, when 53% of the gathers
+repeated a field).  The 2026-12-05 census found it close to dead weight:
+- MnO k222 pol (k-folded): 0 hits in 312.  It held field-sized state (part of the 59 MB "gather memos" in D-CACHE-BYTES-MATRIXFREE's
+  MnO measurement) for nothing.
+- Si Γ: 20 of its 22 hits were `tSCFIterator::TaylorEnergy` (the first-order energy E_T) calling `At(itsBS, D_in)`.  That reran
+  every term's BuildBlocks at the density this step's Fock had JUST built them for (BuildBlocks always rebuilds), a second
+  integrate-back per step that the memo hid.
+- MnO Γ pol: 9 hits.  6 are after the two grid audits and 3 at the reconvergence restart's first refresh, each a re-refresh at a
+  density already refreshed.
+
+Fix: TaylorEnergy READS the Hamiltonian at D_in with no refresh, through a new hub face `tHamiltonian::Read(wholeBasis, cd)`
+(user ruling 2026-12-05: "I agree: Add a read-only view to tHamiltonian"), so the step's Fock blocks, stamped with D_in, are
+read, not rebuilt; a stamp mismatch throws.  (A first try, `At(nullptr, D_in)`, broke 84 HF tests: the view then carried a null
+composite basis, which the HF term's read refuses by contract.)  The memo, its two closure captures and the `gatherMemoBytes` filing were deleted.
+The MnO Γ re-refreshes now cost their gathers in the open (measured in the READY); their callers are a follow-up, not hidden.

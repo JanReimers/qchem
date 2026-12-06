@@ -521,6 +521,7 @@ namespace qchem::Hamiltonian {
         virtual rmat3d_t MakeVirial(const tbs_t<T>* wholeBasis, const tDM_CD<T>* D, const tDM_CD<T>* W, const Structure* st) const=0;
         virtual void RefreshForDensity(const tbs_t<T>*, const tChargeDensity<T>*) const;
         tHamiltonianAt<T> At(const tbs_t<T>* wholeBasis, const tChargeDensity<T>* cd) const;
+        tHamiltonianAt<T> Read(const tbs_t<T>* wholeBasis, const tChargeDensity<T>* cd) const;
         virtual std::vector<TermEnergy> MakeTermEnergies(const tDM_CD<T>*) const;
         virtual std::vector<TermForce> MakeTermForces(const tbs_t<T>*, const tDM_CD<T>*, const Structure*) const;
         virtual std::vector<TermVirial> MakeTermVirials(const tbs_t<T>*, const tDM_CD<T>*, const Structure*) const;
