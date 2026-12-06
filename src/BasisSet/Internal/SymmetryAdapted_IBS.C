@@ -57,6 +57,7 @@ class SymmetryAdapted_IBS
     , public virtual PointCoulomb<double>       // (ij|δ_g): the raw basis's, forward on the AO-folded D, adjoint transformed (lane S 2026-11-25)
     , public virtual FunctionLabels_IBS         // names its SALCs from the raw block's labels (D-USAGE-LABELS, option A)
     , public virtual IrrepFoldAdjoint<double>   // the blocks of one raw basis fold: Σ_Γ O_Γ D_Γ O_Γᵀ, ONE raw pass (D-IRREPFOLD-SALC, lane B 2026-12-05)
+    , public virtual IrrepFoldForward<double>   // ...and evaluate it ONCE per point chunk for every block's Φ table (D-IRREPFOLD-FORWARD)
 {
 public:
     // raw: the whole-molecule AO basis (not owned).  Oblock: this irrep's SALC columns
@@ -111,6 +112,12 @@ public:
     virtual Outcome<CentreAdjoint<double>::Result,AD::NoGradient>
             AdjointGGAFolded(const rvec3vec_t& pts, const rvec_t& c, const rvec3vec_t& b, const std::vector<IrrepFoldTerm>& terms,
                              const Structure* st) const override;
+    //! \brief THE FOLDED FORWARD (\c IrrepFoldForward, D-IRREPFOLD-FORWARD): the raw basis at a point set (its own batched op), and a
+    //! block's rows from the raw rows, \f$P\,O_\Gamma\f$.  The δ fit basis asks the raw values once per point chunk for every block of my
+    //! fold domain, instead of once per block.
+    virtual mat_t<double>               ParentPointValues   (const rvec3vec_t& pts) const override {return (*itsRaw)(pts);}
+    virtual std::array<mat_t<double>,3> ParentPointGradients(const rvec3vec_t& pts) const override {return itsRaw->Gradients(pts);}
+    virtual mat_t<double>               FromParent(const mat_t<double>& parentRows) const override;
     //! The point-charge Coulomb integrals (PointCoulomb), the raw basis's through the SALC columns: (Γ_iΓ_j|δ_g) = (Oᵀ A_raw(g) O)_ij, so the
     //! forward is the raw forward on the folded-up D (Σ_ij D_ij (Oᵀ A O)_ij = Tr(O D Oᵀ A)) and the adjoint the raw adjoint transformed.  The
     //! raw pass runs per block, so k irreps pay k raw passes (a whole-system pass, built once and sliced, is the later lever).
@@ -178,6 +185,10 @@ public:
 
     // VectorFunction: a SALC evaluated at r is O^T applied to the raw AO values.
     virtual rvec_t     operator()(const rvec3_t&) const override;
+    //! The point-SET op and gradients (VectorFunction's batched faces): the raw basis's, then \f$O_\Gamma\f$ -- so a block alone also takes
+    //! the raw basis's batched evaluation, not a pointwise loop.
+    virtual mat_t<double>               operator()(const rvec3vec_t& rs) const override {return FromParent((*itsRaw)(rs));}
+    virtual std::array<mat_t<double>,3> Gradients (const rvec3vec_t& rs) const override;
     // d/dR, forward (GeometryOptimizationPlan §13.2): the gradient source awaits the user's ruling, so every family refuses for now.
     virtual Outcome<size_t,AD::NoGradient> Forward(const rvec3vec_t&, size_t, const Structure*, BasisSet::CentreJets<double>&) const override
         {return BasisSet::NoGeometryDerivativeYet<size_t>("a symmetry-adapted (SALC) block", "function jets");}

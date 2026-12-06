@@ -1521,3 +1521,115 @@ filed: once per geometry step, and a fold of the 1E faces needs a whole-density 
 per-block sum 2.2e-15 (LDA, of 3.0) and 2.8e-14 (GGA, of 89), gradient, per-point and moment; the record's accessors and the non-real-D refusal.
 End to end, `HamiltonianForces.ASymmetryBlockedRunsForceIsTheUnblockedRunsForce` still holds blocked == free at 1e-6 through the folded paths
 (δ XC on Becke, δ Hartree).  Remainder: D-IRREPFOLD-FORWARD (the per-iteration forward twin), unchanged.
+
+## D-IRREPFOLD-FORWARD ✅ (2026-12-05, lane B, 9f0ad370e)
+
+**The row, verbatim (OOD-SOLID-Cleanup.md):**
+
+| [G1] **D-IRREPFOLD-FORWARD** (lane B 2026-12-04; DEBT left by the structure-neutral D-KFOLDABLE-CAST fix, same ruling) | the bigger molecular lever of the same fold, on the FORWARD side and once per SCF ITERATION: a symmetry-blocked molecule's δ quadrature and its PointCoulomb projection run the raw basis per irrep block (the SALC header: "k irreps pay k raw passes (a whole-system pass, built once and sliced, is the later lever)"), while HF already folds (`WholeSystemFock_IBS`, V1.31: one AO density, one AO Fock, sliced).  ESTIMATE, not measured: the per-iteration XC collocation and δ-Hartree projection of a g-irrep molecule cost up to g× their whole-system pass, so ~4× on that bucket for C2v and ~8× for D2h, scaled by the bucket's share of the iteration | design note first: the forward twin of the irrep fold (fold the irrep D into the parent once, collocate / project once, slice the matrix back per irrep), on the same `IrrepFold` face and `FoldPlan`, beside `WholeSystemFock_IBS`; measure the bucket's share on water and a D2h molecule first · `src/BasisSet/Internal/SymmetryAdapted_IBS.C`, `src/ChargeDensity/Internal/Imp/DensitySampler_Singles.C` |
+
+**The premise, measured and refuted.**  Serial (QCHEM_OPENMP_THREADS=1), DZVP, each case converged blocked and free in one process, from each
+run's own timing ledger (design note `side-session-notes/…/laneB-irrepfold-forward-DESIGN.md`):
+
+| run | SCF s/iter free | SCF s/iter blocked | H_xc + ρ sampling, free | same, blocked |
+|---|---|---|---|---|
+| H2O LDA δ-Hartree (C2v, 4 blocks) | 0.94 | 0.29 | 2.04 s | 0.27 s |
+| SF6 LDA δ-Hartree (D2h, 8 blocks) | 14.7 | 1.73 | 91.8 s | 6.4 s |
+| SF6 PBE default route (D2h, 8 blocks) | 8.14 | 5.19 | 30.5 s | 2.7 s |
+
+The per-iteration forward is far CHEAPER blocked.  The imposed mesh folds to one point per orbit (g× fewer points), and the per-block tables
+are n_Γ wide (Σ_Γ npts·n_Γ² < npts·N²).  The δ Hartree goes through `DeltaDensityFitter` on the same singles tables, not through the
+analytic (ij|δ) route (`SymmetryAdapted_IBS::MakePointCoulomb`, one raw pass per block in both directions), which the molecular term factory
+never picks; that route stays unfolded, unreachable today.
+
+**The debt that did exist: the SETUP tables.**  `DeltaFit_IBS::Table` / `GradTable` asked each SALC block for its values at a point chunk,
+and the block had only the POINTWISE op (Oᵀχ(r)), so each of the g blocks evaluated the whole raw basis at every point.  On SF6 the folded
+mesh's Φ / ∇Φ tables therefore cost a free run's (PBE: 25.7 s blocked vs 22.4 s free, 29% of the blocked wall).
+
+**What landed.**
+- `IrrepFoldForward<T>` (qchem.BasisSet.IrrepFold, beside `IrrepFoldAdjoint<T>`; not a hub): `ParentPointValues` / `ParentPointGradients`
+  (the parent basis at a point chunk) and `FromParent` (a block's rows, P·O_Γ).  `SymmetryAdapted_IBS` implements it, and gains the
+  point-SET op and `Gradients` (raw batched evaluation, then O_Γ), so a block alone also stops looping pointwise.
+- `DeltaFit_IBS::UseFolds` (the factory's fold step, the SALC twin of lane S's k roster): blocks whose fold face names a shared domain are
+  listed together.  The first table ask of any member fills them all, the raw basis once per point chunk, threaded over chunks (each chunk
+  writes its own rows, so identical at any thread count).  The tables are shared with the per-block caches, never held twice.
+- `tBasisSet<double>::CreateVxcFitBasisSet` (Delta) hands the roster its blocks and a `FoldOf` closure, the abstract-to-abstract cross-cast
+  living in the factory as the periodic path's `imageSourceOf` does.
+
+**Measured after** (same probe, serial; the box was ~15% more loaded, the unchanged free runs slowed by the same amount):
+
+| SF6 D2h | tables before | tables after | free run's tables |
+|---|---|---|---|
+| PBE (Φ + ∇Φ) | 25.7 s | 5.25 s | 23.0 s |
+| LDA δ (Φ) | 18.4 s | 4.66 s | 23.4 s |
+
+SF6 PBE blocked wall 88.6 → 73.8 s despite the load.  Energies unchanged at the printed 12 digits.
+
+**Gates.**  `GeometryDerivatives.SALCBlocksFillTheirPhiTablesFromOneRawPass`, water C2v and SF6 D2h: (1) the face against the per-point
+route at every quadrature point, Φ and the three ∇Φ tables, ≤ 1e-14 of the table's largest entry, and a parent of the wrong width throws; (2) the
+factory's (folded) δ basis against a hand-built unfolded one on the same quadrature: every block's forward ρ(r_g), adjoint H, and gradient
+forward / adjoint to roundoff.  Short sweep 2135/2135, RelChecked clean, 0 warnings.  anchordiff against the SALC-fold baseline: the O2 pilot
+pair from the ball merge (dE 0, 35 -> 25 iterations) and `HamiltonianForces.ASymmetryBlockedRunsForceIsTheUnblockedRunsForce` at -1e-10 Ha,
+214 -> 215 iterations: the fold's re-ordered sum, roundoff (its blocked = free force identity still holds).
+
+**Side finding** (not this row; controller: added to the OpenWork reference-reuse row): the molecular production run rebuilds δ bases, and so
+Φ tables, on meshes its pilot already built (H2O LDA: 89404, 107466 and 128276 points, each twice).
+
+
+## D-IRREPFOLD-1E (measured 2026-12-06, lane B; OPEN, parked: the row stays in OOD-SOLID-Cleanup)
+
+The argument behind the open row; the design note `laneB-irrepfold-1e-DESIGN.md` (controller notes folder) is the same content.
+
+**The 2026-12-05 figure timed setup.**  The row was filed from SF6 D2h term forces of 60.4 s blocked vs 49.8 s free, but that harness timed the
+whole `TermForcesAt`: `BuildGraph` (basis, fit bases, Φ tables), the density refresh, AND the terms.  Re-measured on lane-b-1e (the SALC and
+forward folds in), serial, SF6 LDA δ DZVP, each phase timed.  The box was ~1.45× more loaded than on 12-05 (Hartree 17.3 → 25 s), so read the
+ratios.
+
+| phase (s) | free (2 reps) | blocked (2 reps) |
+|---|---|---|
+| BuildGraph | 16.2 / 16.1 | 18.0 / 17.4 |
+| RefreshForDensity | 15.0 / 14.5 | 13.9 / 13.3 |
+| all term forces | 42.0 / 41.2 | 46.3 / 43.8 |
+| of which kinetic | 0.21 / 0.18 | 1.37 / 1.24 |
+| of which nuclear | 0.60 / 0.50 | 3.56 / 3.27 |
+| of which δ Hartree | 26.0 / 25.1 | 26.4 / 24.3 |
+| of which XC | 15.3 / 15.4 | 14.9 / 14.9 |
+| Pulay Σ Tr(W ∂S) | 0.18 / 0.18 | 1.33 / 1.29 |
+
+The 1E legs (kinetic + nuclear + Pulay W) are 0.93 s free and 6.0 s blocked, 6.5×: about 3.5 s on an unloaded box, about 7% of a blocked SF6
+force evaluation, and 0 on an unblocked run.  Hartree and XC match free within noise.  BuildGraph's +1.5 s blocked is a separate cost (OpenWork §4).
+
+**Cause.**  Every static term's force is `D->DM_Pullback(term)` → `tComposite_CD::DM_Pullback` → the term's `PullbackBlocks(joined)`, whose
+default (`tStatic_PC<T>::PullbackBlocks`, qchem.ChargeDensity) sums block by block; `SymmetryAdapted_IBS::Make*Pullback` answers each block
+with `itsRaw->Make*Pullback(O_Γ D_Γ O_Γᵀ)`.  The pullback is linear in D, so Σ_Γ P_raw(O_Γ D_Γ O_Γᵀ) = P_raw(Σ_Γ O_Γ D_Γ O_Γᵀ): one raw pass per
+spin is exact (a re-ordered sum).
+
+**Options.**
+- (A) A factory-handed plan, no hub touched: an `IrrepFoldDensity` face in qchem.BasisSet.IrrepFold (`Parent()`, `AddToParent(Dp, D)` = O D Oᵀ,
+  SymmetryAdapted_IBS only) and a `FoldedStaticPullback` mixin overriding `PullbackBlocks` (group the planned blocks by fold domain and spin,
+  sum into the parent's D, call the term's own `Pullback` once).  Kinetic, Ven, PP_Local, PP_NonLocal and the Pulay client take the plan in
+  their constructors, from `MolecularTermContext`: about 10 sites.  Controller (2026-12-06): not worth ~7%.
+- (B) The fold in the density layer: `BlockDensity` carries its block's fold face (set by the leaf irrep CD, as `FiniteIrrepCD::WholeSystemFock()`
+  does for HF), and the default `PullbackBlocks` folds, so every static term gets it.  A tier-1 hub change; the controller took it to the user
+  as a ruling question, the user's own design question pointing there ("why not ask the ChargeDensity to do that for you?").
+- (C) Park: the controller's choice on 2026-12-06 pending (B)'s ruling.
+
+**Gate when built.**  A blocked molecule's per-term forces folded vs block by block to roundoff (water C2v: kinetic, nuclear, W; a PP molecule:
+PP_Local, PP_NonLocal; unpolarized and polarized), then the short sweep, anchordiff and RelChecked.
+
+## V-FOLD-NEUTRAL ✅ (closed 2026-12-06, tracker harvest by lane B)
+
+The row was stale.  It still read "the molecular fold is BUILT but NOT ENGAGED", but every part of its ask has landed:
+- the neutral face, home and name, with V-MESH-FACTORY (2026-11-23, `qcMesh::SymmetrySource`; `XCMeshSource` / `MakeXCMesh` / `MakeXCQuadrature`
+  deleted);
+- the molecular realization, step 2 (251a2c988: `MolecularPointGroupSource`, the oriented mesh on every run);
+- the engagement, lane H's per-orbit consumer (9a7da63a1, e65f2514d, 765aa19f2, 52ccafb07 "engage the molecular mesh fold on imposed δ-fit DFT
+  runs", closed in b97b4c5f4; its OpenWork row and timings are in `OpenWork_History5.md`).
+
+Seen in the tree on 2026-12-05 (D-IRREPFOLD-FORWARD measurements): an imposed H₂O C2v LDA δ run samples 24308 points against the free run's
+89404, and an imposed SF₆ D2h run's XC costs 1.73 s/iteration against 14.7 s free.  Remainder: OpenWork §3C "Three molecular mesh-orientation
+limits of V-FOLD-NEUTRAL".
+
+The row's text, verbatim:
+
+| [G3] **V-FOLD-NEUTRAL** (user 2026-11-06: the fold should be structure neutral) | `qcMesh::FoldedMesh` is neutral (index bookkeeping, no geometry), but its only source is crystal-side: `XCMeshSource` is declared in `Structure/Lattice_3D/Imposition.C` and `CrystalImposition` is its one realization, so a molecule with a point group builds an unfolded mesh (`MakeXCQuadrature`, `BasisSet/Imp/BasisSet.C`, falls back to no fold when there is no source; `CrystalImposition` is confirmed as the only realization).  Symmetry on the XC mesh, and on any Hartree route over it, is therefore a solid-only feature by accident of where the interface lives | `XCMeshSource` moves out of `Lattice_3D`, and a point-group imposition realizes it, so molecule and solid get the same fold through the same face.  The name goes too (user 2026-11-06: it is not an XC mesh, it is the mesh for any non-linear integral): `XCMeshSource` / `MakeXCMesh` take V-NONLINEAR-MESH's name when they move, so the neutral home and the neutral name land together.  Sequence with V-SYM-ONE-SYMOP (two SymOp types; `SymmetryImposition` names `Lattice_3D` types).  Motivated by the (ij\|δ) Hartree cost row in `doc/OpenWork.md`.  2026-11-22 (user: *"Regarding CrystalImposition, we should also folding/imposing for molecules"*): V-MESH-FACTORY step 3c's `QuadratureMaker` (`qchem.Mesh.Maker`, injected into the Hamiltonian factories, `CrystalImposition` its solid realization, a plain wrapper for molecules) is the neutral face this row asks for; the molecular point-group imposition then realizes it with no library change.  Payoff: the molecular δ Coulomb default is mesh-bound (SF₆ 76 s, TeF₆ 102 s vs A fits 9-46 s, lane S 2026-11-22), and both are Oh (48 ops).  **2026-11-23 (lane H): the neutral face, home and name LANDED with V-MESH-FACTORY** (`qcMesh::SymmetrySource`; `XCMeshSource` / `MakeXCMesh` / `MakeXCQuadrature` deleted in step 4b), so what is left is the molecular REALIZATION.  Design note to the controller and the user: side-session-notes `lane-h-V-FOLD-NEUTRAL-design.md`.  It proposes the H-invariant mesh (the abelian SALC subgroup: the one shared Lebedev set rotated into H's frame, Lebedev being Oh-invariant), the Euclidean fold, and a per-point molecular source; `MeshFoldNotBuilt` retires.  RULED (user 2026-11-23, "I agree wit your recommendations for D{1,2,3}"): D1 H now, D2 free runs get the oriented mesh too, D3 C1 stays in the lab frame.  **Step 1 (the molecular hooks + UTs, 0 movers) LANDED (lane-h-fold-neutral e89394f98).  Step 2 `9fb57e3e7` + `716754718` (MolecularPointGroupSource, the per-point MeshSymmetry policy, `MeshFoldNotBuilt` retired, the maker polishes the detected ops against the atoms, gate `M_Calculation.WaterLDA_eqRotated` at 1e-8, measured ~1e-11) awaits its anchor batch.**  Every symmetric molecular DFT/PP run gets the ORIENTED mesh; the molecular fold is BUILT but NOT ENGAGED, on imposed runs too.  A folded mesh has no geometry gradient (no forces, so no geometry optimization) and cannot rotate a GGA's density gradient, and an imposed SALC run's ρ is already H-invariant to roundoff.  So engaging it waits for the per-orbit consumer that would pay for it.  A stated rotated angular rule (`angRot`) keeps the lab frame, with a row.  The fold itself buys exactness, not speed.  Follow-ups are OpenWork §3 rows: the per-orbit consumer, full-G invariance, and three orientation limits · `src/Structure/Lattice_3D/Imposition.C`, `src/Symmetry/Imposition.C`, `src/Mesh/FoldedMesh.C` |

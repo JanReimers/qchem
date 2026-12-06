@@ -42,6 +42,9 @@ import qchem.BasisSet.Gaussian.PG_Cart.Symmetry;               // ExtractAoShell
 import qchem.BasisSet.Internal.SymmetryAdapted_IBS;
 import qchem.BasisSet.Gaussian.Point.SymmetryAdaptedBasisSet;
 import qchem.Symmetry.Molecule.SALC;                            // BuildAbelianGroup, BuildSALCs
+import qchem.BasisSet.DeltaFit_IBS;                             // the folded Φ tables' gate: a hand-built UNFOLDED δ basis beside the factory's
+import qchem.Structure.MeshFactory;                             // MakeMeshMaker: that gate's quadrature
+import qchem.Symmetry.Unit;                                      // UnitQN: the hand-built δ basis's trivial irrep
 import qchem.Structure;
 import qchem.Types;
 
@@ -970,3 +973,92 @@ TEST(GeometryDerivatives, EveryPointGaussianFamilysGradientIsTheFiniteDifference
         EXPECT_GT(largest, 0.1) << name << ": the derivatives probed are not trivially small";
     }
 }
+
+// D-IRREPFOLD-FORWARD (lane B 2026-12-05): a molecule's SALC blocks fill their Φ / ∇Φ tables from ONE raw evaluation per point chunk
+// (IrrepFoldForward: ParentPointValues / ParentPointGradients, then each block's FromParent = P O_Γ), where each block evaluated the whole raw
+// basis at every point before (Oᵀχ(r), pointwise).  (1) The face against that per-point route, at every point of the quadrature, values and
+// the three gradient tables, water C2v and SF6 D2h: equal to a re-ordered sum, 1e-14 of the table's largest entry.  (2) The δ fit basis the
+// factory builds (which lists the blocks in its fold roster) against a hand-built UNFOLDED one on the same quadrature: every block's
+// forward ρ(r_g), its adjoint H and the gradient tensor's forward and adjoint agree to roundoff.
+TEST(GeometryDerivatives, SALCBlocksFillTheirPhiTablesFromOneRawPass)
+{
+    using SALCBlock=BasisSet::SymmetryAdapted_IBS;
+    for (const char* name : {"H2O", "SF6"})
+    {
+        const auto mol=std::make_unique<Molecule>(StructureData::GetMolecule(name));
+        const auto raw=Dzvp(mol.get());
+        const auto sp=BasisSet::Gaussian::PG_Cart::StructureToSymPoints(*mol);
+        const auto grp=Symmetry::Molecule::BuildAbelianGroup(sp, 1e-4);
+        const auto salc=Symmetry::Molecule::BuildSALCs(BasisSet::Gaussian::PG_Cart::ExtractAoShells(*raw), grp, Symmetry::Molecule::Centroid(sp), 1e-4);
+        const BasisSet::Gaussian::SymmetryAdaptedBasisSet sab(raw.get(), salc);
+        std::vector<const SALCBlock*> B;
+        for (auto oi : sab.Iterate<BasisSet::Real_OIBS>()) B.push_back(dynamic_cast<const SALCBlock*>(oi));   // a test may cheat
+        ASSERT_GE(B.size(), 4u) << name << ": blocked";
+        const BasisSet::FitQuadrature quad=MakeMeshMaker(*mol)->Make(qcMesh::MeshParams{}, qcMesh::NoSymmetry());
+        const rvec3vec_t& pts=quad.GetMesh()->Points();
+        ASSERT_GT(pts.size(), 1000u) << name;
+
+        // (1) the face against the per-point route
+        const mat_t<double>               P=B[0]->ParentPointValues(pts);
+        const std::array<mat_t<double>,3> G=B[0]->ParentPointGradients(pts);
+        for (const SALCBlock* b : B)
+        {
+            ASSERT_TRUE(b->FoldDomain()==B[0]->FoldDomain()) << name << ": one raw basis, one fold domain";
+            const mat_t<double> F=b->FromParent(P);
+            std::array<mat_t<double>,3> FG; for (size_t a=0;a<3;a++) FG[a]=b->FromParent(G[a]);
+            double big=0.0, gbig=0.0, d=0.0, gd=0.0;
+            for (size_t q=0;q<pts.size();q++)
+            {
+                const rvec_t     v=(*b)(pts[q]);             // Oᵀχ(r): the pointwise op
+                const rvec3vec_t g=b->Gradient(pts[q]);
+                for (size_t i=0;i<v.size();i++)
+                {
+                    big=std::max(big, std::fabs(v[i])); d=std::max(d, std::fabs(F(q,i)-v[i]));
+                    const double ga[3]={g[i].x, g[i].y, g[i].z};
+                    for (size_t a=0;a<3;a++) { gbig=std::max(gbig, std::fabs(ga[a])); gd=std::max(gd, std::fabs(FG[a](q,i)-ga[a])); }
+                }
+            }
+            EXPECT_GT(big, 0.1) << name << " " << b->Name() << ": the values are not trivially small";
+            EXPECT_LE(d,  1e-14*big)  << name << " " << b->Name() << ": folded Φ against the pointwise op (largest " << big << ")";
+            EXPECT_LE(gd, 1e-14*gbig) << name << " " << b->Name() << ": folded ∇Φ against the pointwise gradient (largest " << gbig << ")";
+        }
+        EXPECT_THROW((void)B[0]->FromParent(mat_t<double>(3, P.columns()+1)), std::logic_error) << name << ": a parent of another width throws";
+
+        // (2) the factory's δ basis (folded) against a hand-built unfolded one on the same quadrature
+        std::unique_ptr<BasisSet::rFIT_SF_ABS> folded(sab.CreateVxcFitBasisSet(mol.get(), BasisSet::VxcFit::Delta, &quad));
+        BasisSet::DeltaFit_IBS<double> alone(std::make_shared<BasisSet::BasisCache>(), quad, sym_t(new UnitQN));
+        const auto& f3 =dynamic_cast<const BasisSet::Integrals_Overlap3C<double,double>&>(*folded);
+        const auto& fg3=dynamic_cast<const BasisSet::Integrals_GradOverlap3C<double,double>&>(*folded);
+        std::mt19937 rng(17); std::uniform_real_distribution<double> U(-0.5,0.5);
+        rvec_t c(pts.size()), c3(3*pts.size());
+        for (size_t q=0;q<c.size();q++) c[q]=U(rng);
+        for (size_t q=0;q<c3.size();q++) c3[q]=U(rng);
+        for (const SALCBlock* b : B)
+        {
+            const auto& orb=dynamic_cast<const BasisSet::Orbital_DFT_IBS<double,double>&>(*b);
+            const size_t n=b->GetNumFunctions();
+            hmat_t<double> D(n);
+            for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++) D(i,j)=U(rng);
+            auto vecClose=[&](const rvec_t& x, const rvec_t& y, const char* what)
+            {
+                ASSERT_EQ(x.size(), y.size()) << name << " " << what;
+                double big=0.0, d=0.0;
+                for (size_t k=0;k<x.size();k++) { big=std::max(big, std::fabs(y[k])); d=std::max(d, std::fabs(x[k]-y[k])); }
+                EXPECT_LE(d, 1e-12*std::max(big,1.0)) << name << " " << b->Name() << ": " << what;
+            };
+            auto matClose=[&](const hmat_t<double>& x, const hmat_t<double>& y, const char* what)
+            {
+                double big=0.0, d=0.0;
+                for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++) { big=std::max(big, std::fabs(y(i,j))); d=std::max(d, std::fabs(x(i,j)-y(i,j))); }
+                EXPECT_LE(d, 1e-12*std::max(big,1.0)) << name << " " << b->Name() << ": " << what;
+            };
+            const auto& pf=f3.Overlap3C(orb);   const auto& pa=alone.Overlap3C(orb);
+            vecClose(pf.applyRaw(D), pa.applyRaw(D), "forward ρ(r_g)");
+            matClose(pf.applyRawAdjoint(c), pa.applyRawAdjoint(c), "adjoint H");
+            const auto& gf=fg3.GradOverlap3C(orb); const auto& ga=alone.GradOverlap3C(orb);
+            vecClose(gf.applyRaw(D), ga.applyRaw(D), "gradient forward ∇ρ(r_g)");
+            matClose(gf.applyRawAdjoint(c3), ga.applyRawAdjoint(c3), "gradient adjoint");
+        }
+    }
+}
+
