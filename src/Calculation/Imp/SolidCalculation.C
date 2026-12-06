@@ -2426,7 +2426,7 @@ Outcome<SolidCalculation::GridAuditResult, ResourceRefusal> SolidCalculation::Gr
     }
     const BasisSet::Gaussian::GPWTolerances ref=ReferenceRasters(referenceMargin);
     if (auto r=AdmitReference(SizeReference(RasterName(ref), ref, 1.0, nullptr), "postSCF gridAudit", kAuditEscape)) return O::Fail(std::move(*r));
-    return O::Ok(CompareAtFixedD("gridAudit", ref, rvec3_t(0,0,0), RasterName(ref)));
+    return O::Ok(CompareAtFixedD("gridAudit", MakeFixedDPoint(), ref, rvec3_t(0,0,0), RasterName(ref)));
 }
 
 ClientConsumes SolidCalculation::Consumes() const {return itsImp->consumes;}
@@ -2586,9 +2586,12 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
                          <<rule.Error().site<<" has no rule of degree "<<rule.Error().degree<<"): the rasters are judged without it"<<std::endl;
                 xcAngular.reset();
             }
-        const GridAuditResult R =CompareAtFixedD("gridPilot", ReferenceRasters(kReferenceMargin), rvec3_t(0,0,0), withRung("pilot reference (x + "+std::to_string(int(kReferenceMargin))+")", xcAngular),
+        // THE ROUND'S FIXED D, restored on the run's basis ONCE: both references and every climb rung below compare against this one density
+        // (FixedDPoint), released before the round's re-convergence rebuilds the basis.
+        FixedDPoint fixedD=MakeFixedDPoint();
+        const GridAuditResult R =CompareAtFixedD("gridPilot", fixedD, ReferenceRasters(kReferenceMargin), rvec3_t(0,0,0), withRung("pilot reference (x + "+std::to_string(int(kReferenceMargin))+")", xcAngular),
                                                  xcAngular ? &*xcAngular : nullptr, 1.0, &ΔHangular);
-        const GridAuditResult Bl=CompareAtFixedD("gridPilot", itsImp->setup->opts.solid.tolerances, rvec3_t(0,0,0), withRung("density ball x 2", xcRadial), xcRadial ? &*xcRadial : nullptr, 2.0,
+        const GridAuditResult Bl=CompareAtFixedD("gridPilot", fixedD, itsImp->setup->opts.solid.tolerances, rvec3_t(0,0,0), withRung("density ball x 2", xcRadial), xcRadial ? &*xcRadial : nullptr, 2.0,
                                                  &ΔHradial);
         // R is GridAudit(kReferenceMargin) at this D exactly when its reference carries no XC rung (a postSCF gridAudit keeps the run's mesh).
         if (xcAngular) itsImp->pilotLastAudit.reset();
@@ -2697,7 +2700,7 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
                                           "Becke climb, pilot round "+std::to_string(round), kPilotEscape))
                     throw ClimbRefused{std::move(*r)};
                 TermΔH d{{"Exc",{}}};
-                ΔEof[key(m)]=excOf(CompareAtFixedD("gridPilot", itsImp->setup->opts.solid.tolerances, rvec3_t(0,0,0), "Becke climb: "+BeckeName(m), &m, 1.0, &d));
+                ΔEof[key(m)]=excOf(CompareAtFixedD("gridPilot", fixedD, itsImp->setup->opts.solid.tolerances, rvec3_t(0,0,0), "Becke climb: "+BeckeName(m), &m, 1.0, &d));
                 ++built;
                 return ΔHof.emplace(key(m), std::move(d["Exc"])).first->second;   // std::map: references stay valid across later inserts
             };
@@ -2890,7 +2893,7 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
                         return false;
                     }
                     TermΔH dh{{"Eee",{}}};
-                    const GridAuditResult A=CompareAtFixedD("gridPilot", itsImp->setup->opts.solid.tolerances, rvec3_t(0,0,0), name.str(), nullptr, c/c0, &dh);
+                    const GridAuditResult A=CompareAtFixedD("gridPilot", fixedD, itsImp->setup->opts.solid.tolerances, rvec3_t(0,0,0), name.str(), nullptr, c/c0, &dh);
                     refs[c]={std::move(dh["Eee"]), eeeOf(A)};
                     ++built;
                     return true;
@@ -3102,6 +3105,7 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
         // density to LINEAR mixing at relax 0.3 -- Si's energy pilot spent 39 iterations there.  A stated accelerator is obeyed.
         SCFAccelerators::Type asked=itsImp->stageAccelAsked;
         if (asked==SCFAccelerators::Type::Auto && params.SmearingkT==0.0) asked=SCFAccelerators::Type::Ladder;
+        fixedD.run.reset();   // a density on the basis about to be dropped
         itsImp->spin.reset(); itsImp->scf.reset(); itsImp->accel.reset(); itsImp->cd.reset(); itsImp->ham.reset(); itsImp->ec.reset();
         itsImp->bs.reset();
         BuildPoint(std::move(sized), lat, mol);
@@ -3215,7 +3219,7 @@ Outcome<SolidCalculation::GridAuditResult, ResourceRefusal> SolidCalculation::XC
     const std::string name = reference.cellKind==qcMesh::UnitCellKind::Becke ? BeckeName(reference) : std::string("uniform XC");
     if (auto r=AdmitReference(SizeReference(name, itsImp->setup->opts.solid.tolerances, 1.0, &reference), "postSCF xcMeshAudit", kAuditEscape))
         return O::Fail(std::move(*r));
-    return O::Ok(CompareAtFixedD("xcMeshAudit", itsImp->setup->opts.solid.tolerances, rvec3_t(0,0,0), name, &reference));
+    return O::Ok(CompareAtFixedD("xcMeshAudit", MakeFixedDPoint(), itsImp->setup->opts.solid.tolerances, rvec3_t(0,0,0), name, &reference));
 }
 
 Outcome<SolidCalculation::GridAuditResult, ResourceRefusal>
@@ -3226,7 +3230,7 @@ SolidCalculation::ToleranceAudit(const BasisSet::Gaussian::GPWTolerances& refere
     qchem::report::Timed timed("postSCF: tolerance audit (reference Hamiltonian + term matrices)");
     if (auto r=AdmitReference(SizeReference(name, reference, 1.0, nullptr), "tolerance audit", kAuditEscape))
         return O::Fail(std::move(*r));
-    return O::Ok(CompareAtFixedD("toleranceAudit", reference, rvec3_t(0,0,0), name));
+    return O::Ok(CompareAtFixedD("toleranceAudit", MakeFixedDPoint(), reference, rvec3_t(0,0,0), name));
 }
 
 SavedState SolidCalculation::FixedD() const
@@ -3254,7 +3258,7 @@ Outcome<SolidCalculation::GridAuditResult, ResourceRefusal> SolidCalculation::Eg
     std::ostringstream os; os<<"shift ("<<shift.x<<", "<<shift.y<<", "<<shift.z<<") bohr";
     if (auto r=AdmitReference(SizeReference("egg-box "+os.str(), S.opts.solid.tolerances, 1.0, nullptr), "postSCF eggBox", kAuditEscape))
         return O::Fail(std::move(*r));
-    return O::Ok(CompareAtFixedD("eggBox", S.opts.solid.tolerances, shift, os.str()));
+    return O::Ok(CompareAtFixedD("eggBox", MakeFixedDPoint(), S.opts.solid.tolerances, shift, os.str()));
 }
 
 // THE XC SAMPLER'S INTERPOLATION AUDIT: the formulas, the bound and the combining rule are at the declaration.
@@ -3411,9 +3415,19 @@ Outcome<SolidCalculation::XCSamplerAudit, std::string> SolidCalculation::AuditXC
     return O::Ok(A);
 }
 
-SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const char* by, const BasisSet::Gaussian::GPWTolerances& raster, const rvec3_t& shift,
-                                                                    const std::string& referenceName, const qcMesh::MeshParams* xcMesh,
-                                                                    double ballScale, TermΔH* termΔH) const
+SolidCalculation::FixedDPoint SolidCalculation::MakeFixedDPoint() const
+{
+    const SpinGroup g = itsImp->setup->Polarized() ? SpinGroup::Polarized : SpinGroup::UnPolarized;
+    FixedDPoint p{FixedD(), nullptr};
+    auto cd=RestoreDensity(p.state, *itsImp->bs, g, itsImp->setup->densityMaker);
+    if (!cd) throw std::logic_error("SolidCalculation: the fixed D does not restore onto the run's own basis: "+cd.Error().details);
+    p.run=cd.TakeValue();
+    return p;
+}
+
+SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const char* by, const FixedDPoint& at, const BasisSet::Gaussian::GPWTolerances& raster,
+                                                                    const rvec3_t& shift, const std::string& referenceName,
+                                                                    const qcMesh::MeshParams* xcMesh, double ballScale, TermΔH* termΔH) const
 {
     namespace rpt=qchem::report;
     const SolidSetup&       S    = *itsImp->setup;
@@ -3432,7 +3446,7 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const char* 
     const rpt::json verdicts=verdictsOf(*itsImp->ladder);
     rpt::json refVerdicts=rpt::json::object();
 
-    const SavedState st=FixedD();
+    const SavedState& st=at.state;
     std::unique_ptr<BasisSet::Complex_BS> bsRef;
     qchem::Hamiltonian::CoulombFitSlot<dcmplx> coulombFitRef;   // the reference basis's own Coulomb fit (S2b): not the run's, a different basis
     std::shared_ptr<const BasisSet::Gaussian::GpwRasterLadder> ladderRef;
@@ -3519,10 +3533,10 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const char* 
                                                  qchem::Hamiltonian::ModelToXC(*opts.model), PeriodicA1Set(opts, *stRef),
                                                  {.xcQuadrature = ptsRef.quadrature}, PointDispersion(S, latRef)));
     }
-    auto cdRun=RestoreDensity(st, *itsImp->bs, g, itsImp->setup->densityMaker);
     auto cdRef=RestoreDensity(st, *bsRef, g, itsImp->setup->densityMaker);
-    if (!cdRun || !cdRef) throw std::logic_error("GridAudit: the converged D does not restore onto "+std::string(cdRun ? "the reference" : "its own")+" basis");
-    const qchem::ChargeDensity::cDM_CD* dRun=cdRun->get();
+    if (!cdRef) throw std::logic_error("GridAudit: the converged D does not restore onto the reference basis: "+cdRef.Error().details);
+    if (!at.run) throw std::logic_error("GridAudit: the fixed-D point carries no density on the run's basis");
+    const qchem::ChargeDensity::cDM_CD* dRun=at.run.get();   // the caller's, shared by its comparisons (FixedDPoint)
     const qchem::ChargeDensity::cDM_CD* dRef=cdRef->get();
     itsImp->ham->RefreshForDensity(itsImp->bs.get(), dRun);
     hamRef     ->RefreshForDensity(bsRef.get(),       dRef);
