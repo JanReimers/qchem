@@ -16,6 +16,7 @@ export import qchem.Mesh;                     // qcMesh::Mesh (the points a dire
 export import qchem.Mesh.SiteMultipoles;      // what a radial solve runs over
 export import qchem.Mesh.CoulombOperator;     // the point set's Coulomb integrals (moved to qcMesh, V-ONE-OF-N 3b-ii)
 export import qchem.BasisSet.Fit_Types;       // FitQuadrature: the δ basis's own point set, folded or not
+export import qchem.BasisSet.IrrepFold;       // FoldPlan: MakeDeltaDensityFitter's which-blocks-fold argument (D-IRREPFOLD-SALC)
 
 export namespace qchem::Fitting
 {
@@ -56,6 +57,12 @@ public:
     virtual bool CanPullbackRepulsion(const BasisSet::Orbital_DFT_IBS<double,double>&) const=0;
     virtual Outcome<rvec3vec_t,AD::NoGradient> MakeRepulsionPullback(const BasisSet::Orbital_DFT_IBS<double,double>&, const hmat_t<double>& D,
                                                                      const Structure* st) const=0;
+    //! \brief THE WHOLE DENSITY's orbital side (the irrep fold, D-IRREPFOLD-SALC, lane B 2026-12-05; the <dcmplx> face's k-fold twin): the SUM
+    //! of \c MakeRepulsionPullback over \a blocks, each with its D in \a Ds (the same order), asked once.  A fit whose blocks share one raw
+    //! walk (the δ fitter over a SALC basis, through the fold plan its factory hands it) overrides it to walk once.  DEFAULT: block by
+    //! block, the first refusal the answer.  CLIENT: Vee_Fit's PullbackBlocks.
+    virtual Outcome<rvec3vec_t,AD::NoGradient> MakeRepulsionPullbackBlocks(const std::vector<const BasisSet::Orbital_DFT_IBS<double,double>*>& blocks,
+                                                                           const std::vector<const hmat_t<double>*>& Ds, const Structure* st) const;
     //!@}
     //! \name THE FIT SIDE of the fixed-D force, the derivative of \c HartreeEnergy beside it (lane S 2026-11-23; the user's 2026-11-08
     //! pre-approval of derivative faces): what \f$\partial E_H/\partial R_A|_D\f$ holds BESIDES the blocks' \c MakeRepulsionPullback, from the
@@ -180,8 +187,10 @@ std::unique_ptr<DunlapDensityFit<double>> MakeDunlapDensityFitter(std::shared_pt
 //! \a quad is the δ basis's own quadrature: the fixed-D force reads its points' owners and its weight response.  On the
 //! REPRESENTATIVES of a folded mesh (\c FitQuadrature::IsRepresentatives) the force reads the PARENT's: its weight response and its
 //! site action, which turns the representatives' contributions into the full mesh's gradient (the A1 projection).
+//! \a folds: which of the run's orbital blocks fold together (the SALC blocks of one raw basis, D-IRREPFOLD-SALC), from the term factory
+//! that knows its blocks: their force's orbital leg walks the raw basis once.  Empty = every block alone.
 std::unique_ptr<FirstOrderDensityFit<double>>
-MakeDeltaDensityFitter(std::shared_ptr<const BasisSet::rFIT_SF_ABS> deltaBasis, const BasisSet::FitQuadrature& quad);
+MakeDeltaDensityFitter(std::shared_ptr<const BasisSet::rFIT_SF_ABS> deltaBasis, const BasisSet::FitQuadrature& quad, BasisSet::FoldPlan folds={});
 
 //! \brief The δ-PROJECTION density fit on \a deltaBasis (lane S 2026-11-25): the same δ fit and overlap projection, with the Coulomb side the
 //! orbital blocks' analytic point-charge integrals \f$(ij|\delta_g)\f$ at \a mesh's points (\c BasisSet::PointCoulomb) instead of an

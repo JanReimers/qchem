@@ -846,6 +846,77 @@ TEST(GeometryDerivatives, SALCPullbacksAreTheFiniteDifferenceOfTheirOwnBlocksWit
     EXPECT_FALSE(bool(r)); if (!r) EXPECT_FALSE(r.Error().why.empty());
 }
 
+// GATE 6b, THE SALC IRREP FOLD (D-IRREPFOLD-SALC, lane B 2026-12-05): the SALC blocks of one raw basis share a fold domain, and the folded
+// point-set pullback, AdjointFolded (and its GGA sibling), walks the raw basis ONCE on Σ_Γ O_Γ D_Γ O_Γᵀ.  The adjoint is linear in D, so that is
+// the per-block sum Σ_Γ Adjoint(D_Γ) -- gradient, per-point and moment -- to roundoff (the same terms, summed before the walk instead of after).
+// C2v water's DZVP blocks with random symmetric D_Γ, widened onto the complex face as the XC sampler hands them.
+TEST(GeometryDerivatives, SALCBlocksFoldTheirPointSetPullbackIntoOneRawPass)
+{
+    using SALCBlock=BasisSet::SymmetryAdapted_IBS;
+    const auto h2o=Water();
+    const auto R=Sites(*h2o);
+    const auto raw=Dzvp(h2o.get());
+    const auto sp=BasisSet::Gaussian::PG_Cart::StructureToSymPoints(*h2o);
+    const auto grp=Symmetry::Molecule::BuildAbelianGroup(sp, 1e-4);
+    const auto salc=Symmetry::Molecule::BuildSALCs(BasisSet::Gaussian::PG_Cart::ExtractAoShells(*raw), grp, Symmetry::Molecule::Centroid(sp), 1e-4);
+    const BasisSet::Gaussian::SymmetryAdaptedBasisSet sab(raw.get(), salc);
+    std::vector<const SALCBlock*> B;
+    for (auto oi : sab.Iterate<BasisSet::Real_OIBS>()) B.push_back(dynamic_cast<const SALCBlock*>(oi));   // a test may cheat
+    ASSERT_EQ(B.size(), 4u) << "C2v: four irreps";
+    std::mt19937 rng(31); std::uniform_real_distribution<double> U(-0.5,0.5);
+    std::vector<rsmat_t> D; std::vector<chmat_t> Dc;
+    for (const SALCBlock* b : B)
+    {
+        ASSERT_NE(b, nullptr);
+        ASSERT_TRUE(b->FoldDomain()==B[0]->FoldDomain()) << "one raw basis: one fold domain";
+        const size_t n=b->GetNumFunctions();
+        rsmat_t X(n); chmat_t Y(n);
+        for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++) { X(i,j)=U(rng); Y(i,j)=dcmplx(X(i,j),0.0); }
+        D.push_back(X); Dc.push_back(Y);
+    }
+    ASSERT_NE(B[0]->FoldDomain()[0], 0u);
+    std::vector<BasisSet::IrrepFoldTerm> terms;
+    for (size_t k=0;k<B.size();k++) terms.push_back({B[k], &Dc[k]});
+    std::vector<rvec3_t> pv;
+    for (const rvec3_t& r : R) for (const rvec3_t& off : {rvec3_t(0.21,-0.17,0.09), rvec3_t(-0.5,0.45,0.35)}) pv.push_back(r+off);
+    pv.push_back(rvec3_t(1.9,-1.4,1.6));
+    rvec3vec_t pts(pv.size()); for (size_t q=0;q<pv.size();q++) pts[q]=pv[q];
+    rvec_t c(pts.size()); rvec3vec_t b(pts.size());
+    for (size_t q=0;q<pts.size();q++) { c[q]=U(rng); b[q]=rvec3_t(U(rng),U(rng),U(rng)); }
+    auto compare=[&](const char* what, const auto& folded, auto perBlock)
+    {
+        ASSERT_TRUE(bool(folded)) << what << ": " << folded.Error().why;
+        BasisSet::CentreAdjoint<double>::Result sum;
+        for (size_t k=0;k<B.size();k++)
+        {
+            const auto p=perBlock(k);
+            ASSERT_TRUE(bool(p)) << what << ": " << p.Error().why;
+            if (k==0) { sum=*p; continue; }
+            for (size_t A=0;A<R.size();A++) sum.gradient[A]+=p->gradient[A];
+            for (size_t q=0;q<pts.size();q++) sum.perPoint[q]+=p->perPoint[q];
+            sum.moment+=p->moment;
+        }
+        double big=0.0, d=0.0;
+        for (size_t A=0;A<R.size();A++) for (int k=0;k<3;k++)
+        { big=std::max(big, std::fabs(C(sum.gradient[A],k))); d=std::max(d, std::fabs(C(folded->gradient[A],k)-C(sum.gradient[A],k))); }
+        for (size_t q=0;q<pts.size();q++) for (int k=0;k<3;k++)
+        { big=std::max(big, std::fabs(C(sum.perPoint[q],k))); d=std::max(d, std::fabs(C(folded->perPoint[q],k)-C(sum.perPoint[q],k))); }
+        for (int a=1;a<=3;a++) for (int bb=1;bb<=3;bb++)
+        { big=std::max(big, std::fabs(sum.moment(a,bb))); d=std::max(d, std::fabs(folded->moment(a,bb)-sum.moment(a,bb))); }
+        std::printf("  [SALC fold, %s] max %.3e  |folded - per-block sum| %.2e\n", what, big, d);
+        EXPECT_GT(big, 1e-3) << what << ": a vanishing pullback cannot show the fold is wired";
+        EXPECT_LT(d, 1e-12*big) << what << ": the folded SALC pullback differs from the per-block sum";
+    };
+    compare("LDA", B[0]->AdjointFolded(pts, c, terms, h2o.get()), [&](size_t k){return B[k]->Adjoint(pts, c, D[k], h2o.get());});
+    compare("GGA", B[0]->AdjointGGAFolded(pts, c, b, terms, h2o.get()), [&](size_t k){return B[k]->AdjointGGA(pts, c, b, D[k], h2o.get());});
+    // The one-of-N record: a SALC block's transform is SALC, and asking it for Bloch phases throws; a D that is not real is refused.
+    EXPECT_EQ(&B[1]->FoldTransform().SALC(), &B[1]->GetO());
+    EXPECT_THROW((void)B[1]->FoldTransform().Bloch(), std::logic_error);
+    chmat_t bad=Dc[0]; if (bad.rows()>1) bad(0,1)=dcmplx(bad(0,1).real(), 0.25);
+    std::vector<BasisSet::IrrepFoldTerm> badTerms{{B[0], &bad}};
+    EXPECT_THROW((void)B[0]->AdjointFolded(pts, c, badTerms, h2o.get()), std::logic_error);
+}
+
 // GATE 7, THE GRADIENT AUDIT (lane B 2026-11-09; the Cartesian families' Gradient(r) is Enzyme's since the same day): every other
 // point-Gaussian family's Gradient(r) against the central difference of its own operator()(r), every function, at points near (≈0.3 bohr),
 // far (≈3 bohr) and on the z axis through each atom (as GATE 2).  PG_Spherical (s through g uncontracted, and the contracted DZVP), PG_LibCint Cartesian and spherical (the same two), and a

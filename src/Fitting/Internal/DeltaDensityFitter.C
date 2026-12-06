@@ -38,6 +38,7 @@ import qchem.Structure;                   // the force's atoms
 import qchem.Blaze;
 import qchem.Parallel;                // LazyLock -- the per-block cache's guard
 import qchem.SlotMap;                 // InstanceSlotMap
+import qchem.BasisSet.IrrepFold;      // FoldPlan: the SALC blocks of one raw basis walk it once (D-IRREPFOLD-SALC)
 
 export namespace qchem::Fitting
 {
@@ -57,7 +58,8 @@ public:
     //! the full mesh's exactly and nothing here changes.  Only the force does: legs 1 and 2 are the representatives' contributions taken
     //! at \f$W_o\f$, \f$\tilde g=\sum_o|o|c(r_o)\f$, and the full mesh's gradient is their A1 projection \f$P\tilde g\f$ through the parent's
     //! site action (as the XC route's, \c DensitySampler_Singles.C); leg 1 contracts the PARENT's weight response.
-    DeltaDensityFitter(fbs_t fbs, const BasisSet::PointCoulombIntegrals& coulomb, const BasisSet::FitQuadrature& quad);
+    //! \a folds: which orbital blocks fold together (the SALC blocks of one raw basis, D-IRREPFOLD-SALC), from the factory that knows them.
+    DeltaDensityFitter(fbs_t fbs, const BasisSet::PointCoulombIntegrals& coulomb, const BasisSet::FitQuadrature& quad, BasisSet::FoldPlan folds={});
 
     double HartreeEnergy(const std::function<double()>& trDV) const override;
     //! \copydoc FirstOrderDensityFit<double>::DoFit -- on a δ basis the projections ARE the fit (values at the points).
@@ -69,6 +71,11 @@ public:
     bool CanPullbackRepulsion(const BasisSet::Orbital_DFT_IBS<double,double>& orb) const override;
     Outcome<rvec3vec_t,AD::NoGradient> MakeRepulsionPullback(const BasisSet::Orbital_DFT_IBS<double,double>& orb, const hmat_t<double>& D,
                                                              const Structure* st) const override;
+    //! \brief Leg 2 for the WHOLE density (D-IRREPFOLD-SALC): the blocks MY fold plan names with one fold domain (the SALC blocks of one raw
+    //! basis, both spins: the Hartree field is spin-free) go through their lead's \c IrrepFoldAdjoint::AdjointFolded, ONE raw walk for the
+    //! group; the rest go alone.  Linear in D, so it is the per-block sum.
+    Outcome<rvec3vec_t,AD::NoGradient> MakeRepulsionPullbackBlocks(const std::vector<const BasisSet::Orbital_DFT_IBS<double,double>*>& blocks,
+                                                                   const std::vector<const hmat_t<double>*>& Ds, const Structure* st) const override;
     //! Legs 1 and 3, the fit side: \f$\sum_gv_g\rho_g\,\partial w_g+\tfrac12q^T\partial Kq\f$.
     bool CanPullbackHartree() const override {return ForceGap().empty();}
     Outcome<rvec3vec_t,AD::NoGradient> MakeHartreePullback(const Structure* st) const override;
@@ -86,6 +93,10 @@ private:
     std::string AtomsGap(const Structure* st) const;
     //! The A1 projection of a gradient taken on the representatives (\f$P\tilde g\f$); the identity on an unfolded mesh.
     void ProjectOntoA1(rvec3vec_t& g) const {if (itsQuad.IsRepresentatives()) itsQuad.Parent()->SymmetrizeSiteVectors(g);}
+    //! Leg 2's field at the points, \f$c_g=w_gv_g\f$ (one for every block: the Hartree potential).
+    rvec_t LegTwoField() const;
+    //! Leg 2 from a point-set pullback at \c LegTwoField: each point rides its owner, then the A1 projection.
+    rvec3vec_t FinishLegTwo(const BasisSet::CentreAdjoint<double>::Result& p) const;
     rvec_t Projection() const {return (*itsW)*itsC;}   // <f_a|rho>.  Blaze: element-wise for two column vectors
     //! The forward+adjoint pair for one orbital block, off the basis's cached tensor.  Locked for the same reason
     //! DeltaScalarFitter::Integrator is: a parallel Fock pass's blocks share this fitter.
@@ -97,6 +108,7 @@ private:
     const BasisSet::PointCoulombIntegrals* itsCoulomb;   //!< the basis's own Coulomb integrals (a face of itsFitBasis, co-owned there)
     BasisSet::FitQuadrature itsQuad;   //!< the δ basis's points (the force's owners and weight response), or the representatives of a fold
     std::shared_ptr<const qcMesh::Mesh> itsMesh;   //!< \c itsQuad's mesh
+    BasisSet::FoldPlan itsFoldPlan;   //!< which orbital blocks fold together (from the factory); empty = every block alone
     std::shared_ptr<const rvec_t> itsW;   //!< \f$\langle f_a|f_a\rangle\f$: the mesh weights on a \f$\delta\f$ basis (shared with the views)
     rvec_t itsCharge;   //!< \f$\langle f_a|1\rangle\f$: the same numbers there, not on a multipole basis
     rvec_t itsC;   //!< the fit: on a \f$\delta\f$ basis, the density's values at the points

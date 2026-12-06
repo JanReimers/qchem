@@ -197,6 +197,47 @@ SymmetryAdapted_IBS::Adjoint(const rvec3vec_t& pts, const rvec_t& c, const hmat_
         return Outcome<CentreAdjoint<double>::Result,AD::NoGradient>::Fail({"the raw basis under the SALC block "+Name()+" gives no point-set pullback"});
     return itsRaw->Adjoint(pts, c, FoldUp(D), st);
 }
+// THE IRREP FOLD (D-IRREPFOLD-SALC, lane B 2026-12-05).  My domain is my raw basis (its instance serial; no grid ladder: 0), so every SALC
+// block over one raw basis folds with me and nothing else does.
+std::array<uint64_t,2> SymmetryAdapted_IBS::FoldDomain() const {return {itsRaw->Instance().Serial(), 0};}
+rsmat_t SymmetryAdapted_IBS::FoldUp(const std::vector<IrrepFoldTerm>& terms) const
+{
+    rsmat_t Dao=blazem::zero<double>(AODimension());
+    for (const IrrepFoldTerm& t : terms)
+    {
+        if (!t.member || !t.D) throw std::logic_error("SymmetryAdapted_IBS::AdjointFolded: a fold term without its member or its D");
+        if (t.member->FoldDomain()!=FoldDomain())
+            throw std::logic_error("SymmetryAdapted_IBS::AdjointFolded: a fold member over another raw basis than "+Name()+"'s");
+        const rmat_t& O=t.member->FoldTransform().SALC();   // THROWS for a member of another family
+        const chmat_t& Dc=*t.D;
+        if (O.rows()!=AODimension() || O.columns()!=Dc.rows())
+            throw std::logic_error("SymmetryAdapted_IBS::AdjointFolded: a member's SALC columns and its D disagree in size");
+        rsmat_t D(Dc.rows());   // the member's D, widened onto the complex face by the sampler: real by construction, so the imaginary part is 0
+        for (size_t r=0;r<D.rows();r++) for (size_t s=r;s<D.rows();s++)
+        {
+            if (Dc(r,s).imag()!=0.0) throw std::logic_error("SymmetryAdapted_IBS::AdjointFolded: a SALC block's D is not real");
+            D(r,s)=Dc(r,s).real();
+        }
+        Dao += SymCopy(O * D * blazem::trans(O));
+    }
+    return Dao;
+}
+Outcome<CentreAdjoint<double>::Result,AD::NoGradient>
+SymmetryAdapted_IBS::AdjointFolded(const rvec3vec_t& pts, const rvec_t& c, const std::vector<IrrepFoldTerm>& terms, const Structure* st) const
+{
+    if (!itsRaw->CanAdjoint())
+        return Outcome<CentreAdjoint<double>::Result,AD::NoGradient>::Fail({"the raw basis under the SALC block "+Name()+" gives no point-set pullback"});
+    return itsRaw->Adjoint(pts, c, FoldUp(terms), st);
+}
+Outcome<CentreAdjoint<double>::Result,AD::NoGradient>
+SymmetryAdapted_IBS::AdjointGGAFolded(const rvec3vec_t& pts, const rvec_t& c, const rvec3vec_t& b, const std::vector<IrrepFoldTerm>& terms,
+                                      const Structure* st) const
+{
+    if (!itsRaw->CanAdjointGGA())
+        return Outcome<CentreAdjoint<double>::Result,AD::NoGradient>::Fail({"the raw basis under the SALC block "+Name()+" gives no GGA point-set pullback"});
+    return itsRaw->AdjointGGA(pts, c, b, FoldUp(terms), st);
+}
+
 bool SymmetryAdapted_IBS::CanAdjointGGA() const {return itsRaw->CanAdjointGGA();}
 Outcome<CentreAdjoint<double>::Result,AD::NoGradient>
 SymmetryAdapted_IBS::AdjointGGA(const rvec3vec_t& pts, const rvec_t& c, const rvec3vec_t& b, const hmat_t<double>& D, const Structure* st) const

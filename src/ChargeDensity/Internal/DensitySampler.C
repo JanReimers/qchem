@@ -121,7 +121,8 @@ public:
     //! \a accuracy: what the run states for a Fourier series sampled on my points (the rho-tilde sampler, step 2), the seed of MY sampling
     //! slot (\c FourierTarget); unset (the default) = the step-1 fixed tolerance.
     //! \a folds: which of the blocks I will be handed fold together (\c BasisSet::FoldPlan), from the factory that built them (the
-    //! plane-wave Hamiltonian's, D-KFOLDABLE-CAST); empty (the default) = every block goes alone, as a molecule's and an atom's do.
+    //! plane-wave Hamiltonian's, D-KFOLDABLE-CAST; the molecular term factory's for SALC blocks, D-IRREPFOLD-SALC); empty (the default) =
+    //! every block goes alone, as an unblocked molecule's and an atom's do.
     tSinglesDensitySampler(fit_t, BasisSet::FitQuadrature quad={}, const XCSourceRoute& source={},
                            std::shared_ptr<const qcMesh::SitePartition> sites={}, const SamplingAccuracy& accuracy={},
                            BasisSet::FoldPlan folds={});

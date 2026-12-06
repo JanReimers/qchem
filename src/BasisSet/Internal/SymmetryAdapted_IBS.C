@@ -27,6 +27,7 @@ export import qchem.BasisSet.Orbital_DFT_IBS;        // DFT 3-centre mixin (fitt
 import qchem.BasisSet.Internal.IrrepBasisSetImp;
 export import qchem.BasisSet.PointCoulomb;       // (ij|δ_g), the δ-projection Hartree's face the decorator forwards
 export import qchem.BasisSet.FunctionLabels;     // FunctionLabels_IBS: a SALC's label, from the AOs its column touches
+export import qchem.BasisSet.IrrepFold;          // IrrepFoldAdjoint<double>: the irrep blocks of one raw basis fold into one raw pass (D-IRREPFOLD-SALC)
 import qchem.BasisSet.Internal.CachedIntegrals;   // the Cached* mixins the family lists beside its Make* (D-BASISCACHE-FANIN)
 import qchem.Structure;
 import qchem.Types;
@@ -55,6 +56,7 @@ class SymmetryAdapted_IBS
                                                          // identities -- for the ops of the group it was adapted under (S3)
     , public virtual PointCoulomb<double>       // (ij|δ_g): the raw basis's, forward on the AO-folded D, adjoint transformed (lane S 2026-11-25)
     , public virtual FunctionLabels_IBS         // names its SALCs from the raw block's labels (D-USAGE-LABELS, option A)
+    , public virtual IrrepFoldAdjoint<double>   // the blocks of one raw basis fold: Σ_Γ O_Γ D_Γ O_Γᵀ, ONE raw pass (D-IRREPFOLD-SALC, lane B 2026-12-05)
 {
 public:
     // raw: the whole-molecule AO basis (not owned).  Oblock: this irrep's SALC columns
@@ -99,6 +101,16 @@ public:
     virtual bool CanAdjointGGA() const override;
     virtual Outcome<CentreAdjoint<double>::Result,AD::NoGradient>
             AdjointGGA(const rvec3vec_t& pts, const rvec_t& c, const rvec3vec_t& b, const hmat_t<double>& D, const Structure* st) const override;
+    //! \brief THE IRREP FOLD (D-IRREPFOLD-SALC; \c IrrepFoldAdjoint): the blocks of one raw basis (my fold domain) fold their densities up into
+    //! ONE AO density, D_AO = Σ_Γ O_Γ D_Γ O_Γᵀ, and the raw basis walks the points ONCE: the point-set pullback is linear in D, so this is the
+    //! sum of the members' \c Adjoint calls, for one raw pass instead of g (g irreps).  Each member's O_Γ is read off its fold transform.
+    virtual std::array<uint64_t,2> FoldDomain() const override;
+    virtual IrrepFoldTransform     FoldTransform() const override {return IrrepFoldTransform::SALC(itsO);}
+    virtual Outcome<CentreAdjoint<double>::Result,AD::NoGradient>
+            AdjointFolded(const rvec3vec_t& pts, const rvec_t& c, const std::vector<IrrepFoldTerm>& terms, const Structure* st) const override;
+    virtual Outcome<CentreAdjoint<double>::Result,AD::NoGradient>
+            AdjointGGAFolded(const rvec3vec_t& pts, const rvec_t& c, const rvec3vec_t& b, const std::vector<IrrepFoldTerm>& terms,
+                             const Structure* st) const override;
     //! The point-charge Coulomb integrals (PointCoulomb), the raw basis's through the SALC columns: (Γ_iΓ_j|δ_g) = (Oᵀ A_raw(g) O)_ij, so the
     //! forward is the raw forward on the folded-up D (Σ_ij D_ij (Oᵀ A O)_ij = Tr(O D Oᵀ A)) and the adjoint the raw adjoint transformed.  The
     //! raw pass runs per block, so k irreps pay k raw passes (a whole-system pass, built once and sliced, is the later lever).
@@ -179,6 +191,7 @@ private:
     rsmat_t      PairAOFock(const rsmat_t& Dcd, const Orbital_HF_IBS<double>* bs_cd, bool exchange) const;
     rsmat_t      Transform(const rsmat_t& Mraw) const;          // O^T Mraw O, symmetrized
     rsmat_t      FoldUp(const rsmat_t& D) const;                // O D O^T, symmetrized: the pullbacks' AO density
+    rsmat_t      FoldUp(const std::vector<IrrepFoldTerm>& terms) const;   // Σ_Γ O_Γ D_Γ O_Γᵀ over a fold's members (THROWS on another domain)
     PairProjection<double> Transform3C(const PairProjection<double>& raw) const; // Transform each fit-function matrix
 
     const Orbital_1E_IBS<double>*  itsRaw;            // raw whole-molecule AO basis (not owned)
