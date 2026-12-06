@@ -1772,3 +1772,34 @@ analysis from lane B."  Assessment: the shared notes' `laneB-multipole-service-N
 **Rows it filed (OpenWork §3B).**
 - "The multipole Hartree's Fock is not dE/dD (X-a-2)": the exact ∂E/∂q, and the force it makes buildable.
 - "The multipole Vxc's H is not dE/dD, and nothing warns or refuses GDM on it": `XCRhoPolicy` covers the A1 cell only.
+
+
+## R1.0 ✅ (2026-12-06, lane B, 01d043b1e + snapshot 0829569eb): the metric axis
+
+**The row, verbatim (OOD-SOLID-Cleanup.md, before closing).**
+
+| [G1] **R1.0 (metric axis)** | `OverlapDiagonal()` sits on the metric-NEUTRAL face so `Fit_IBS` invents an answer in the wrong normalisation.  ⚠ Must NOT become `dynamic_cast<FIT_SF_NonOrtho*>`; the `isOrtho()` sites now branch as well as assert: `Fitting::Factory`, `MolecularVxcTerm`, `DensitySampler.C:48`, `DeltaDensityFitter` | Move `OverlapDiagonal()` to new `FIT_SF_Ortho<T>` (δ and PW derive; `MultipoleFit_IBS` LEFT the family 2026-12-06 as a Coulomb operator on the δ fit, X-a, H3 §"X-a", so `OverlapDiagonal` = "the diagonal of the self-overlap" is true for every implementer; name ruled 2026-08-23, go 2026-12-06), `Fit_IBS` loses it, `OrthogonalFit(const FIT_SF_Ortho<T>&)`; mirror `FIT_CD_ABS::isOrtho()` same increment.  Interim (lane B 2026-11-11): `Fit_IBS::OverlapDiagonal` now THROWS; with the norm analytic, its old value would have become the all-ones "corrected" answer this row forbids · H2 R1.0 "NEXT INCREMENT, SPECCED" |
+
+**Ruling.**  User 2026-08-23 (H2 R1.0 "NEXT INCREMENT, SPECCED").  Go 2026-12-06, after X-a took the multipole dual pair out of the family, so `OverlapDiagonal`'s doc ("the diagonal of the self-overlap") is true for every implementer.  Design note: the shared notes' `laneB-R1.0-metric-axis-DESIGN.md`; the snapshot diff is exactly its §2.
+
+**What moved.**
+- `FIT_SF_ABS<T>` loses `isOrtho()` and `OverlapDiagonal()` and gains `AcceptMetric(FitMetricVisitor<T>&)`.
+  - The two metric faces define it `final`: `FIT_SF_Ortho<T>` calls `Diagonal`, `FIT_SF_NonOrtho` calls `Solve`.  No leaf does.
+  - `FitMetricVisitor<double>` has both cases.  `<dcmplx>` has `Diagonal` only, since no complex solve face exists.
+- `FIT_CD_ABS` loses `isOrtho()` and is memberless.
+- `RequireDiagonalMetric(b, who)` is the one named admission: an aliasing shared_ptr, or a `logic_error` naming the consumer and the basis.
+- The two CHOOSING sites dispatch by visitor, with no type test: `Fitting::Factory` and the molecular Vxc term factory.
+- The REQUIRING sites take the Ortho face by type: `DeltaScalarFitter`, `OrthoNormalScalarFitter`, `OrthogonalFit`, `GSpaceDensityProjector`, `DeltaDensityFitter`, `DeltaProjectionDensityFitter` and `CoulombDeltaFit_IBS`.  Their factories admit.
+- The sampler factories admit in place of their `isOrtho` throws.  Their signatures are kept: they are admission points, and keeping them spared about 25 call sites.
+- The three `assert(isOrtho)` are gone.  `Fit_IBS`'s throwing `OverlapDiagonal` is deleted, not corrected.
+- The Dunlap and G-space CD factories ask for the face they need, by name.
+
+**Gates.**  Pure refactor.
+- allTests ×2 (no work to do), 0 warnings.  RelChecked: 0 warnings.  HubInterfaceAudit is green after `--update`.
+- Short sweep 2141/2141.  `scripts/anchordiff` against the X-a short log: 0 moved of 2116 at 1e-10.
+- No panel: no SCF, mixer, grid or routing rule changed.
+- Tests changed:
+  - `M_Gaussian94Reader`: a Gaussian fit dispatches to `Solve`, and the admission refuses it by name;
+  - `GPW_UT`: the PW diagonal through the admission;
+  - `VxcProductSpace`: the A1 refusal is the admission's `logic_error`;
+  - three `CoulombDeltaFit_IBS` test builds.
