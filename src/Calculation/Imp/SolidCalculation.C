@@ -1662,7 +1662,7 @@ Outcome<SolidCalculation::Converged, SCFFailure> SolidCalculation::IterateStage(
     // ★ THE CONVERGE RESIDUE (doc/ParallelAndOraclePlan.md 1.1(a)).  The work AFTER Iterate returns is not
     // bookkeeping: GetChargeDensity() builds a fresh composite density and GetSpinDensity() rasters BOTH
     // spin channels, once per stage -- and an annealed run has a stage per schedule entry.
-    qchem::report::Timed residue("scf: converge (residue -- final density + m(r) extraction)");
+    qchem::report::Phase censusPhase("final"); qchem::report::Timed residue("scf: converge (residue -- final density + m(r) extraction)");
     ++itsImp->dGeneration;   // this stage moves D: no earlier audit measured the D it ends on
     // The banner and the recipe say what the iterator WILL build: SCFParams::Mixing::Auto resolved by the iterator itself.
     const SCFParams resolved=itsImp->scf->ResolveMixing(params, AutoMixingRecipe());
@@ -2449,6 +2449,7 @@ std::shared_ptr<const SolidSetup> SolidCalculation::SizedSetup() const
 
 void SolidCalculation::CalibrateRasters(const SCFParams& params)
 {
+    const qchem::report::Phase censusPhase("pilot");   // the cost census: the pilot's re-convergences and audits read "pilot/..." under their stage
     namespace G   = BasisSet::Gaussian;
     namespace L3  = BasisSet::Lattice;
     namespace rpt = qchem::report;

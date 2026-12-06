@@ -85,7 +85,7 @@ public:
         c.wf->FillOrbitals(*c.pol, c.mergeTol);
         typename LoopContext<T>::cd_t fresh;
         {
-            qchem::report::Timed timed("scf: new density from D (install + lineage)");
+            qchem::report::Phase censusPhase("install"); qchem::report::Timed timed("scf: new density from D (install + lineage)");
             fresh=typename LoopContext<T>::cd_t(c.wf->GetChargeDensity());
         }
         // BOTH DENSITIES LIVE AND ACTIVE: D_in (the working density, or the mixer's own copy) before installNew supersedes it and
@@ -93,19 +93,19 @@ public:
         // so E[D_in] asked after it re-sampled D_in (MnO PulD: 27 -> 38 samplings, measured 2026-11-09).
         if (c.beforeMix) c.beforeMix(*c.mixer->FockDensity(**c.cur), *fresh);
         {
-            qchem::report::Timed timed("scf: new density from D (install + lineage)");
+            qchem::report::Phase censusPhase("install"); qchem::report::Timed timed("scf: new density from D (install + lineage)");
             c.installNew(std::move(fresh));
         }
         // THE RESIDUAL, before Mix replaces the field: rho_in is the density THIS Fock was built from (the mixer's
         // presentation for Kerker/Pulay; the working D for linear mixing -- FockDensity of the previous working D).
         if (c.residualOut)
         {
-            qchem::report::Timed timed("scf: convergence residual");
+            qchem::report::Phase censusPhase("residual"); qchem::report::Timed timed("scf: convergence residual");
             const auto pair=c.mixer->ResidualDensities(**c.cur);    // a field mixer's like-for-like pair; empty for a D-mixer
             *c.residualOut = pair.in ? c.residual(*pair.in, *pair.out)
                                      : c.residual(*c.mixer->FockDensity(**c.old), **c.cur);
         }
-        qchem::report::Timed timed("scf: density mix (Kerker/linear/Pulay)");
+        qchem::report::Phase censusPhase("mix"); qchem::report::Timed timed("scf: density mix (Kerker/linear/Pulay)");
         const double d = c.mix ? c.mix(**c.cur, **c.old) : c.mixer->Mix(**c.cur, **c.old);   // fold rho_out into rho_in
         SeatDMSource(*c.mixer, *c.cur);
         return d;
@@ -121,7 +121,7 @@ public:
         c.installNew(c.directMinStep(c.Eold, c.mergeTol));
         if (c.residualOut)   // no mixing: the distance between successive iterates
         {
-            qchem::report::Timed timed("scf: convergence residual");
+            qchem::report::Phase censusPhase("residual"); qchem::report::Timed timed("scf: convergence residual");
             *c.residualOut=c.residual(**c.old, **c.cur);
         }
         return (*c.cur)->GetChangeFrom(**c.old)/(*c.cur)->GetTotalCharge();

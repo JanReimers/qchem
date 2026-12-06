@@ -726,6 +726,7 @@ size_t AtomCalculation::PilotGrids(const SCFParams& params)
 {
     size_t reconverged=0;
     namespace rpt = qchem::report;
+    const rpt::Phase censusPhase("pilot");   // the cost census: the pilot's re-convergences and audits read "pilot/..." under their stage
     namespace H = qchem::Hamiltonian;
     itsPiloted=true;
     const double target=itsSetup->opts.accuracy.Target(ClientConsumes::Energy, 1);

@@ -490,6 +490,40 @@ TEST(Reporting, ATimingWindowReportsItsOwnShareOfTheLedger)
     ClearGlobal();
 }
 
+// -- the census fields: first call vs the rest, and WHO asked (user 2026-12-05: spot the extra calls) ---------------------------------
+// An average hid the LiCoO₂ local PP's one 2.1 ks build behind "[x2, 1048 s/call]"; the record now carries the first call and the rest
+// apart, and each call's phase label (the open Phase path, "setup" with none open).
+TEST(Reporting, TheLedgerSeparatesTheFirstCallAndCountsCallsByPhase)
+{
+    ClearGlobal();
+    AddTime("scf: census", 7.0);                                   // before the window: its first call is not this window's
+    TimingWindow w("census", /*driver*/false);
+    AddTime("scf: census", 4.0);                                   // setup (no phase open)
+    {
+        const Phase scf("scf");
+        { const Phase fock("fock"); AddTime("scf: census", 1.0); AddTime("scf: census", 0.5); }
+        { const Phase energy("energy"); AddTime("scf: census", 0.5); }
+    }
+    const json j=w.Breakdown();
+    ASSERT_TRUE(j.contains("scf: census")) << j.dump();
+    const json& b=j.at("scf: census");
+    EXPECT_EQ(b.at("calls").get<size_t>(), 4u);
+    EXPECT_DOUBLE_EQ(b.at("first").get<double>(), 4.0)       << "the window's own first call, not the process's";
+    EXPECT_DOUBLE_EQ(b.at("restPerCall").get<double>(), 2.0/3.0);
+    EXPECT_DOUBLE_EQ(b.at("min").get<double>(), 0.5);
+    EXPECT_DOUBLE_EQ(b.at("max").get<double>(), 4.0);
+    const json& p=b.at("phases");
+    EXPECT_EQ(p.at("setup").at("calls").get<size_t>(), 1u);
+    EXPECT_EQ(p.at("scf/fock").at("calls").get<size_t>(), 2u);
+    EXPECT_DOUBLE_EQ(p.at("scf/fock").at("seconds").get<double>(), 1.5);
+    EXPECT_EQ(p.at("scf/energy").at("calls").get<size_t>(), 1u);
+    EXPECT_FALSE(p.contains("scf"))                             << "a call is charged to the innermost path only";
+    // Every phase's calls add up to the bucket's: the tally loses nothing.
+    size_t n=0; for (const auto& [label,v] : p.items()) n+=v.at("calls").get<size_t>();
+    EXPECT_EQ(n, b.at("calls").get<size_t>());
+    ClearGlobal();
+}
+
 // -- a key is an array of rows OR an object scope, never re-typed (OpenWork G5, 2026-11-22) --------------------------------------
 // A Scope("policy") in the GPW point build turned the setup's `policy` ROWS into an empty object, and the next Row turned that back into
 // an array: both sides' entries vanished from every deck run's report, silently.  Now the collision throws, and rows and scopes still nest.

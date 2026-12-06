@@ -557,6 +557,7 @@ template <class T> Outcome<typename tCalculation<T>::Converged, SCFFailure> tCal
 template <class T> Outcome<typename tCalculation<T>::Converged, SCFFailure> tCalculation<T>::ConvergeStage(const SCFParams& params)
 {
     if (Stopped()) return Result();   // sticky: a stopped calculation runs no further SCF (its drivers' later stages end here)
+    const report::Phase censusPhase("scf");   // the cost census's phase (report::Phase): a stage's calls read "scf/...", the build's "setup"
     if (RunStage(params)) itsSaveFailure=Checkpoint(Options().saveStateTo, Tag());
     return Result();
 }
