@@ -72,8 +72,6 @@ namespace qchem::BasisSet {
         virtual const PairProjection<U>& Overlap3C(const Orbital_DFT_IBS<U,TFit>& orb) const=0;
     };
     template <class T> class FIT_CD_ABS : public virtual IrrepBasisSet<T> {
-    public:
-        virtual bool isOrtho() const=0;
     };
     using rFIT_CD_ABS = FIT_CD_ABS<double>;
     using cFIT_CD_ABS = FIT_CD_ABS<dcmplx>;
@@ -86,19 +84,41 @@ namespace qchem::BasisSet {
         virtual const rmat_t& Repulsion (const rFIT_CD_ABS& g) const [[clang::lifetimebound]]=0;
         virtual const rsmat_t& InvRepulsion() const [[clang::lifetimebound]]=0;
     };
+    template <class T> class FIT_SF_Ortho;
+    class FIT_SF_NonOrtho;
+    template <class T> class FitMetricVisitor;
+    template <> class FitMetricVisitor<double> {
+    public:
+        virtual ~FitMetricVisitor() = default;
+        virtual void Diagonal(const FIT_SF_Ortho<double>&)=0;
+        virtual void Solve (const FIT_SF_NonOrtho&)=0;
+    };
+    template <> class FitMetricVisitor<dcmplx> {
+    public:
+        virtual ~FitMetricVisitor() = default;
+        virtual void Diagonal(const FIT_SF_Ortho<dcmplx>&)=0;
+    };
     template <class T> class FIT_SF_ABS : public virtual IrrepBasisSet<T> , public virtual Integrals_Overlap3C<T,T> {
     public:
-        virtual bool isOrtho() const=0;
+        virtual void AcceptMetric(FitMetricVisitor<T>& v) const=0;
         virtual Symmetry::GroupPtr Forces() const=0;
         virtual vec_t<T> Overlap(const ScalarFunction<double>& f) const=0;
         const PairProjection<T>& Overlap3C(const Orbital_DFT_IBS<T,T>& orb) const override;
         virtual vec_t<T> Charge() const=0;
-        virtual vec_t<T> OverlapDiagonal() const=0;
     };
     using rFIT_SF_ABS = FIT_SF_ABS<double>;
     using cFIT_SF_ABS = FIT_SF_ABS<dcmplx>;
+    template <class T> class FIT_SF_Ortho : public virtual FIT_SF_ABS<T> {
+    public:
+        void AcceptMetric(FitMetricVisitor<T>& v) const final;
+        virtual vec_t<T> OverlapDiagonal() const=0;
+    };
+    using rFIT_SF_Ortho = FIT_SF_Ortho<double>;
+    using cFIT_SF_Ortho = FIT_SF_Ortho<dcmplx>;
+    template <class T> std::shared_ptr<const FIT_SF_Ortho<T>> RequireDiagonalMetric(const std::shared_ptr<const FIT_SF_ABS<T>>& b, std::string_view who);
     class FIT_SF_NonOrtho : public virtual rFIT_SF_ABS , public virtual Integrals_Overlap<double> {
     public:
+        void AcceptMetric(FitMetricVisitor<double>& v) const final;
         using Integrals_Overlap<double>::Overlap;
         using Integrals_Overlap<double>::MakeOverlap;
         using rFIT_SF_ABS::Overlap;
