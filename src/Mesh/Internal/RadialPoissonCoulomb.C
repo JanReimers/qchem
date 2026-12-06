@@ -112,31 +112,31 @@ private:
 //! IT IS AN OPERATOR ON THE \f$\delta\f$ FIT, NOT A FIT BASIS (X-a, lane B 2026-12-06; user "1 yes good analysis from lane B"): the multipole
 //! channel basis this replaced (\c MultipoleFit_IBS) was a quasi-interpolant, not a fit onto a span, and its one client was this solve.
 //!
-//! ITS POTENTIAL IS \f$Kq\f$, NOT \f$\bar Kq\f$, AND NEITHER IS \f$\partial E/\partial D\f$: H is not dE/dD here (doc/Pins.md pin 32).  MEASURED
-//! 2026-12-06 (lane B, gate \c HamiltonianForces.EachTermsHAgainstItsEnergysDGradient_DeltaAndMultipole: water LDA dzvp, Tr(J dD) against the
-//! central difference of E_H, worst of 3 random symmetric dD, scaled by \f$\|J\|_F\|dD\|_F\f$).  \f$\bar K=\tfrac12(K+K^T)\f$ is the gradient of
-//! \f$\tfrac12q^TKq\f$ (\c RadialPoissonCoulomb, 1.6e-12 there), but this energy is \f$q^TKq-\tfrac12S(q)\f$.  On ONE site the synthesis at the
-//! site's own nodes is the moments' transpose, so \f$q^TKq=Q^T\mathrm{Solve}\,Q=S\f$ and \f$Kq\f$ misses by the radial solve's own asymmetry,
-//! growing with l (gate \c HamiltonianForces.OneSitesMultipoleHartreeHIsItsEnergysDGradient: Ne as a molecule 7.0e-8, the l = 0 atom
-//! facade 4.5e-10; standalone GDM on Ar and Ne atoms still converges [F,D] < 1e-8); there \f$\bar Kq\f$ would be exact.  With several sites
-//! the cross-site reads add to it and \f$\bar Kq\f$ stops being the gradient: on water \f$Kq\f$ misses dE/dD by 6.9e-8, \f$\bar Kq\f$ by 1.4e-7,
-//! so the δ operator's \f$\bar K\f$ would be the worse choice here.  The exact Fock,
-//! \f$2\bar Kq-\tfrac12\nabla_qS\f$, and the force it makes buildable: OpenWork §3B "The multipole Hartree's Fock is not dE/dD" (X-a-2).
+//! ITS POTENTIAL IS THE EXACT GRADIENT \f$\partial E/\partial q\f$ OF ITS OWN TWO-LEG ENERGY (X-a-2, lane B 2026-12-06; user "Do the known fix for
+//! #2? For the Hartree, yes"), so H = dE/dD to roundoff and the SCF stops where the energy it reports is stationary.  The energy is
+//! \f$E(q)=q^TKq-\tfrac12S(q)\f$, \f$K\f$ = Synthesize o Solve o Moments, and \f$S\f$ the own-shell leg, bilinear in the expansion's channels
+//! \f$C=Q/W\f$ and the potential's \f$V=\mathrm{Solve}\,Q\f$ (\f$Q\f$ = Moments\f$(q)\f$):
+//! \f[ \partial E/\partial q=(K+K^T)q-\tfrac12\,\mathrm{Moments}^T\big[(\partial S/\partial C)/W+\mathrm{Solve}^T\,\partial S/\partial V\big], \f]
+//! \f$\partial S/\partial C\f$ the own-shell projection of the synthesized field and \f$\partial S/\partial V\f$ its adjoint
+//! (\c SiteMultipoles::OwnShellProjection / \c OwnShellProjectionAdjoint).  WHY NOT \f$Kq\f$ OR \f$\bar Kq\f$ (MEASURED before this, worst of 3
+//! random dD scaled by \f$\|J\|\|dD\|\f$): \f$Kq\f$ missed dE/dD by 6.9e-8 on water and by the radial solve's own asymmetry on one site (Ne
+//! as a molecule 7.0e-8, the l = 0 atom 4.5e-10); \f$\bar Kq\f$ is exact on one site but missed by 1.4e-7 on water, where the cross-site
+//! reads add to it (doc/Pins.md pin 32a; gates \c HamiltonianForces.EachTermsHAgainstItsEnergysDGradient_DeltaAndMultipole and
+//! \c OneSitesMultipoleHartreeHIsItsEnergysDGradient, both now at the δ level).  The force stays refused until the second leg's geometry
+//! pullback is built (its own row): \c CanPullbackSelfRepulsion is false.
 class MultipoleCoulomb : public virtual CoulombOperator
 {
 public:
     explicit MultipoleCoulomb(std::shared_ptr<const qcMesh::SiteMultipoles> sites) : itsSites(sites), itsSolver(sites) {}
     //! \copydoc CoulombOperator::Potential
-    //! \f$Kq\f$ = Synthesize o Solve o Moments (see the class: not symmetrized).
+    //! \f$\partial E/\partial q\f$, see the class.
     rvec_t Potential(const rvec_t& q) const override;
-    //! \f$\langle\tilde\rho|\tilde\rho\rangle\f$ on each site's own shells, from \a q's own channels (\a v is not read: the expansion's channels
-    //! are not the points' potential).
+    //! \f$\langle\tilde\rho|\tilde\rho\rangle=S(q)\f$ on each site's own shells, from \a q's own channels (\a v is not read).
     double SelfRepulsion(const rvec_t& q, const rvec_t& v) const override;
     //! \copydoc CoulombOperator::HartreeEnergy
-    //! Here the legs differ, and the second is what cancels the \f$l\f$ truncation: first order in the mesh, second in \f$l\f$
-    //! (accepted 2026-11-06).
-    double HartreeEnergy(double trDV, const rvec_t& q, const rvec_t& v) const override;
-    bool UsesTrDV() const override {return true;}
+    //! \f$q^TKq-\tfrac12S(q)\f$ from \a q alone (\a v, the gradient, is not \f$Kq\f$).  The second leg cancels the \f$l\f$ truncation: first
+    //! order in the mesh, second in \f$l\f$ (accepted 2026-11-06).
+    double HartreeEnergy(const rvec_t& q, const rvec_t& v) const override;
 private:
     std::shared_ptr<const qcMesh::SiteMultipoles> itsSites;
     RadialPoissonSolver itsSolver;

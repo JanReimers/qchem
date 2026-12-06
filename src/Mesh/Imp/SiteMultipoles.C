@@ -436,6 +436,78 @@ double SiteMultipoles::OwnShellOverlap(const channels_t& F, const channels_t& G)
     return e;
 }
 
+SiteMultipoles::channels_t SiteMultipoles::OwnShellProjection(const channels_t& G) const
+{
+    const size_t nA=NumSites(), nR=itsR.size(), nD=itsDirs.size();
+    const ColumnSplines logR(itsLogR);
+    channels_t M(nA);
+    OuterFor(nA, [&](size_t a) {M[a]=logR.SecondDerivatives(G[a],itsNLM);});
+    channels_t P(nA, std::vector<double>(nR*itsNLM, 0.0));
+    OuterFor(nA*nR, [&](size_t item)
+    {
+        const size_t a=item/nR, i=item%nR;
+        std::vector<double> y(itsNLM);
+        double* p=&P[a][i*itsNLM];
+        for (size_t d=0; d<nD; d++)
+        {
+            const rvec3_t x=itsCentres[a]+itsR[i]*itsDirs[d];
+            double g=0.0;
+            for (size_t b=0; b<nA; b++) g+=AtPoint(logR,G[b],M[b],x-itsCentres[b],y.data());
+            const double* yd=&itsDirY[d*itsNLM];
+            const double wg=itsW[i]*itsDirW[d]*g;
+            for (size_t c=0; c<itsNLM; c++) p[c]+=wg*yd[c];
+        }
+    });
+    return P;
+}
+
+SiteMultipoles::channels_t SiteMultipoles::OwnShellProjectionAdjoint(const channels_t& F) const
+{
+    const size_t nA=NumSites(), nR=itsR.size(), nD=itsDirs.size(), nCh=nR*itsNLM, nPts=nA*nR*nD;
+    const ColumnSplines logR(itsLogR);
+    // The weight at each shell point (site a, shell i, direction d): W_i a_d f_a(r_i, Ω_d).
+    std::vector<double> w(nPts);
+    OuterFor(nA*nR, [&](size_t item)
+    {
+        const size_t a=item/nR, i=item%nR;
+        const double* f=&F[a][i*itsNLM];
+        for (size_t d=0; d<nD; d++)
+        {
+            const double* yd=&itsDirY[d*itsNLM];
+            double fd=0.0;
+            for (size_t c=0; c<itsNLM; c++) fd+=f[c]*yd[c];
+            w[(a*nR+i)*nD+d]=itsW[i]*itsDirW[d]*fd;
+        }
+    });
+    const size_t nChunk=std::max<size_t>(1,(theChunks+nA-1)/nA), chunk=(nPts+nChunk-1)/nChunk;
+    std::vector<std::vector<double>> GV(nA*nChunk), GM(nA*nChunk);
+    OuterFor(nA*nChunk, [&](size_t item)
+    {
+        const size_t b=item/nChunk, c=item%nChunk;   // the SOURCE site b whose channels every shell point reads
+        std::vector<double>& gv=GV[item]; std::vector<double>& gm=GM[item];
+        gv.assign(nCh,0.0); gm.assign(nCh,0.0);
+        std::vector<double> y(itsNLM);
+        for (size_t k=c*chunk; k<std::min(nPts,(c+1)*chunk); k++)
+        {
+            if (w[k]==0.0) continue;
+            const size_t a=k/(nR*nD), i=(k/nD)%nR, d=k%nD;
+            const rvec3_t x=itsCentres[a]+itsR[i]*itsDirs[d];
+            AtPointAdjoint(logR,w[k],x-itsCentres[b],y.data(),gv.data(),gm.data());
+        }
+    });
+    channels_t W(nA);
+    OuterFor(nA, [&](size_t b)
+    {
+        std::vector<double> gv(nCh,0.0), gm(nCh,0.0);
+        for (size_t k=0; k<nChunk; k++)
+            for (size_t c=0; c<nCh; c++) {gv[c]+=GV[b*nChunk+k][c]; gm[c]+=GM[b*nChunk+k][c];}
+        const std::vector<double> fromM=logR.SecondDerivativesAdjoint(gm,itsNLM);
+        for (size_t c=0; c<nCh; c++) gv[c]+=fromM[c];
+        W[b]=std::move(gv);
+    });
+    return W;
+}
+
 rvec_t SiteMultipoles::Flatten(const channels_t& Q) const
 {
     rvec_t f(NumChannels());

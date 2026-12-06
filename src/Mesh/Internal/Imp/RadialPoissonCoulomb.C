@@ -262,7 +262,25 @@ std::unique_ptr<CoulombOperator> RadialPoissonCoulomb::MakeOnRepresentatives(con
 //
 rvec_t MultipoleCoulomb::Potential(const rvec_t& q) const
 {
-    return itsSites->Synthesize(itsSolver.Solve(itsSites->Moments(q)));
+    qchem::report::Timed timed("scf: multipole Hartree radial Poisson (dE/dq at the mesh points)");
+    typedef qcMesh::SiteMultipoles::channels_t channels_t;
+    const channels_t Q=itsSites->Moments(q);
+    const channels_t V=itsSolver.Solve(Q);
+    const rvec_t Kq =itsSites->Synthesize(V);
+    const rvec_t KTq=itsSites->MomentsAdjoint(itsSolver.SolveAdjoint(itsSites->SynthesizeAdjoint(q)));
+    // The second leg S(C, V), C = Q/W: dS/dQ = (dS/dC)/W + Solve^T dS/dV.
+    const auto& W=itsSites->ShellWeights();
+    const size_t nLM=itsSites->NumLM();
+    channels_t C=Q;
+    for (auto& c : C) for (size_t i=0; i<W.size(); i++) for (size_t m=0; m<nLM; m++) c[i*nLM+m]/=W[i];
+    channels_t dSdQ=itsSites->OwnShellProjection(V);
+    for (auto& d : dSdQ) for (size_t i=0; i<W.size(); i++) for (size_t m=0; m<nLM; m++) d[i*nLM+m]/=W[i];
+    const channels_t fromV=itsSolver.SolveAdjoint(itsSites->OwnShellProjectionAdjoint(C));
+    for (size_t a=0; a<dSdQ.size(); a++) for (size_t c=0; c<dSdQ[a].size(); c++) dSdQ[a][c]+=fromV[a][c];
+    const rvec_t dSdq=itsSites->MomentsAdjoint(dSdQ);
+    rvec_t v(Kq.size());
+    for (size_t g=0; g<v.size(); g++) v[g]=Kq[g]+KTq[g]-0.5*dSdq[g];   // a point on no shell: Kq (its K^T q and dS/dq are zero)
+    return v;
 }
 
 double MultipoleCoulomb::SelfRepulsion(const rvec_t& q, const rvec_t& /*v*/) const
@@ -277,9 +295,12 @@ double MultipoleCoulomb::SelfRepulsion(const rvec_t& q, const rvec_t& /*v*/) con
     return itsSites->OwnShellOverlap(C,itsSolver.Solve(Q));
 }
 
-double MultipoleCoulomb::HartreeEnergy(double trDV, const rvec_t& q, const rvec_t& v) const
+double MultipoleCoulomb::HartreeEnergy(const rvec_t& q, const rvec_t& v) const
 {
-    return trDV-0.5*SelfRepulsion(q,v);
+    const rvec_t Kq=itsSites->Synthesize(itsSolver.Solve(itsSites->Moments(q)));
+    double qKq=0.0;
+    for (size_t g=0; g<q.size(); g++) qKq+=q[g]*Kq[g];
+    return qKq-0.5*SelfRepulsion(q,v);
 }
 
 } //namespace

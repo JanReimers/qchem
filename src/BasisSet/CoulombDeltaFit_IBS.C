@@ -28,8 +28,7 @@ public:
     virtual ~PointCoulombIntegrals() = default;
     virtual rvec_t Potential    (const rvec_t& q) const=0;                               //!< the potential's coefficients
     virtual double SelfRepulsion(const rvec_t& q, const rvec_t& v) const=0;              //!< \f$\langle\tilde\rho|\tilde\rho\rangle\f$
-    virtual double HartreeEnergy(double trDV, const rvec_t& q, const rvec_t& v) const=0; //!< the first-order \f$E_H\f$
-    virtual bool   UsesTrDV     () const=0;                                              //!< does \c HartreeEnergy read \a trDV?
+    virtual double HartreeEnergy(const rvec_t& q, const rvec_t& v) const=0;              //!< \f$E_H(q)\f$, whose gradient \c Potential is
     //! \copydoc qcMesh::CoulombOperator::MakeSelfRepulsionPullback
     virtual bool       CanPullbackSelfRepulsion() const {return false;}
     virtual rvec3vec_t MakeSelfRepulsionPullback(const rvec_t&) const
@@ -63,8 +62,7 @@ public:
     // --- its Coulomb integrals
     rvec_t Potential    (const rvec_t& q) const override                               {return itsOp->Potential(q);}
     double SelfRepulsion(const rvec_t& q, const rvec_t& v) const override              {return itsOp->SelfRepulsion(q,v);}
-    double HartreeEnergy(double trDV, const rvec_t& q, const rvec_t& v) const override {return itsOp->HartreeEnergy(trDV,q,v);}
-    bool   UsesTrDV     () const override                                              {return itsOp->UsesTrDV();}
+    double HartreeEnergy(const rvec_t& q, const rvec_t& v) const override              {return itsOp->HartreeEnergy(q,v);}
     bool       CanPullbackSelfRepulsion() const override                 {return itsOp->CanPullbackSelfRepulsion();}
     rvec3vec_t MakeSelfRepulsionPullback(const rvec_t& q) const override {return itsOp->MakeSelfRepulsionPullback(q);}
 

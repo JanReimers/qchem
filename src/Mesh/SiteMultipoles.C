@@ -145,6 +145,15 @@ public:
     //! 80/29, in the bonds, unmoved by the angular rule, and it stalls at 1e-4 with the radial count.  That made Eee 6.4 mHa wrong.
     //! Here \f$Y_{lm}\f$ is orthonormal, so \f$f\f$ keeps its charge exactly; \f$g\f$, the smooth one, is the one that travels.
     double OwnShellOverlap(const channels_t& F, const channels_t& G) const;
+    //! \brief \f$\partial/\partial F\f$ of \c OwnShellOverlap(F, G): each site's OWN-SHELL projection of the field whose channels are \a G,
+    //! \f$P_{A,lm}(i)=W_i\sum_da_dY_{lm}(\Omega_d)\,g(R_A+r_i\Omega_d)\f$, so \c OwnShellOverlap(F,G) = F . P.  CLIENT: the multipole Hartree's
+    //! exact Fock (X-a-2, \c MultipoleCoulomb).  Threaded over (site, shell), each item its own: the same bits at any thread count.
+    channels_t OwnShellProjection(const channels_t& G) const;
+    //! \brief \f$\partial/\partial G\f$ of \c OwnShellOverlap(F, G): the shell grid's synthesis read BACKWARDS, every site's channels from the
+    //! weights \f$W_ia_df_A(r_i,\Omega_d)\f$ at each site's shell points (\c AtPointAdjoint, as \c SynthesizeAdjoint at the mesh points).
+    //! Threaded over (site, chunk of shell points) with a FIXED chunk count, each chunk's sums reduced in chunk order: the same bits at any
+    //! thread count.  CLIENT: the multipole Hartree's exact Fock (X-a-2).
+    channels_t OwnShellProjectionAdjoint(const channels_t& F) const;
 
     //! The channels as one vector, sites in order: the coefficient axis of a fit basis over them.
     rvec_t     Flatten(const channels_t& Q) const;

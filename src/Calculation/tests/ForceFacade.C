@@ -1749,9 +1749,8 @@ TEST(HamiltonianForces, TheDeltaHartreeForceAtFixedDIsItsEnergysFiniteDifference
 // how much one direction cancels: 2.7e-7 and 2.3e-6 on two draws).  Hartree energies are exactly quadratic in D, so one central difference
 // is exact to roundoff; XC is not, so its difference is Richardson-extrapolated over h and h/2 (error O(h^4)).
 //  - δ Hartree (K̄q, the gradient of ½qᵀKq) and δ XC (pin 30's exact pair): H = dE/dD, the controls.
-//  - The multipole Hartree operator answers Kq for its two-leg energy qᵀKq − ½S(q): neither Kq nor K̄q is that gradient (pin 32).  Asserted:
-//    Kq is the closer of the two (the reason X-a kept it), under a ceiling at the measured value: Kq 6.9e-8, K̄q 1.4e-7.  The exact Fock is OpenWork §3B "The
-//    multipole Hartree's Fock is not dE/dD" (X-a-2); when it lands this case tightens to the δ one.
+//  - The multipole Hartree operator answers the EXACT ∂E/∂q of its two-leg energy qᵀKq − ½S(q) since X-a-2 (2026-12-06), so it is gated
+//    at the δ level.  Before, Kq missed by 6.9e-8 and K̄q by 1.4e-7 here: neither is that energy's gradient on several sites (pin 32a).
 //  - The multipole Vxc (VxcFit::Multipole, lane S's MultipoleFitSpace, never MultipoleFit_IBS) is a fitted-potential cell: H is the fitted
 //    v, the energy is E_xc[ρ[D]] (pin 28), so H is not dE/dD either.  A ceiling at the measured value, 4.7e-7.
 // The controls measured 1.6e-12 (δ Hartree) and 5.7e-12 (δ XC).  Worst of 3 directions, scaled by ‖H‖_F ‖dD‖_F, 2026-12-06.
@@ -1813,15 +1812,12 @@ TEST(HamiltonianForces, EachTermsHAgainstItsEnergysDGradient_DeltaAndMultipole)
         std::printf("  [H vs dE/dD] delta Hartree      %.3e   delta XC %.3e   (worst of %d, scaled by |H| |dD|)\n", eH, eX, nDir);
         EXPECT_LT(eH, 1e-10) << "δ Hartree: K̄q is dE/dD";
         EXPECT_LT(eX, 1e-10) << "δ XC: pin 30's exact pair";
-        // The multipole Hartree at ITS converged D: Kq (its own H) and K̄q (the δ operator's, the same D) against its energy.
+        // The multipole Hartree at ITS converged D: its H (the exact ∂E/∂q, X-a-2) against its energy.
         auto m=prepare(CoulombFit::Multipole, VxcFit::Auto);
         const auto Dm=ForceFacadeTests::Carry(*m);
-        const auto Kbar=ForceFacadeTests::TermMatrices(*c, Dm, "Eee");
-        double eKbar=0.0;
-        const double eK=worst(*m, ForceFacadeTests::TermMatrices(*m, Dm, "Eee"), "Eee", true, &Kbar, eKbar);
-        std::printf("  [H vs dE/dD] multipole Hartree  Kq %.3e   K̄q %.3e\n", eK, eKbar);
-        EXPECT_LT(eK, eKbar) << "the multipole operator keeps Kq because it is the closer of the two to its energy's gradient";
-        EXPECT_LT(eK, 1e-7) << "OpenWork §3B X-a-2: measured 6.9e-8 (K̄q 1.4e-7)";
+        const double eK=worst(*m, ForceFacadeTests::TermMatrices(*m, Dm, "Eee"), "Eee", true, nullptr, unused);
+        std::printf("  [H vs dE/dD] multipole Hartree  %.3e\n", eK);
+        EXPECT_LT(eK, 1e-10) << "the multipole Hartree's H is its energy's exact gradient (X-a-2)";
     }
     {
         auto c=prepare(CoulombFit::Delta, VxcFit::Multipole);
@@ -1908,7 +1904,7 @@ TEST(HamiltonianForces, OneSitesMultipoleHartreeHIsItsEnergysDGradient)
             worst=std::max(worst, std::fabs(trace(H,dir)-(E[0]-E[1])/(2*h))/(frob(H)*frob(dir)));
         }
         std::printf("  [one site] Ne molecule, multipole Hartree: %.3e (worst of 3, scaled)\n", worst);
-        EXPECT_LT(worst, 1e-7) << "one site, channels to lMax: the radial solve's asymmetry (measured 7.0e-8)";
+        EXPECT_LT(worst, 1e-10) << "one site, channels to lMax: the exact gradient (X-a-2; Kq missed by the solve's asymmetry, 7.0e-8)";
     }
     // (b) the ATOM facade, its Hartree unstated (the radial l = 0 multipole route)
     {
@@ -1925,7 +1921,7 @@ TEST(HamiltonianForces, OneSitesMultipoleHartreeHIsItsEnergysDGradient)
             worst=std::max(worst, std::fabs(trace(H,dir)-fd)/(frob(H)*frob(dir)));
         }
         std::printf("  [one site] Ar atom facade, Hartree unstated (multipole l = 0): %.3e (worst of 3, scaled, %zu blocks)\n", worst, H.size());
-        EXPECT_LT(worst, 1e-9) << "the atom facade's l = 0 multipole Hartree: the l = 0 solve's asymmetry (measured 4.5e-10)";
+        EXPECT_LT(worst, 1e-10) << "the atom facade's l = 0 multipole Hartree: the exact gradient (X-a-2; Kq missed by 4.5e-10)";
     }
 }
 
