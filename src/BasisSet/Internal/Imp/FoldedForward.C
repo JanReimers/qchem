@@ -13,7 +13,7 @@ using Terms=std::vector<std::pair<const chmat_t*, const PairProjection<dcmplx>*>
 bool CanFold(const PairProjection<dcmplx>& g, Route r)
 {
     if (g.foldDomain[0]==0) return false;
-    return r==Route::Ball ? bool(g.applyFolded) : bool(g.applyRawFolded);
+    return r==Route::Ball ? bool(g.applyFolded) : r==Route::Raw ? bool(g.applyRawFolded) : bool(g.applyLevelsFolded);
 }
 
 //! A real TRIM block's D on the complex face the fold takes (upper triangle: hmat_t stores one).
@@ -50,8 +50,9 @@ public:
                 else throw std::logic_error("FoldedForward: block "+std::to_string(b)+" has no density matrix");
             }
             const PairProjection<dcmplx>& lead=*itsG[grp.front()];
-            if (itsRoute==Route::Ball) ro+=Projections(lead.applyFolded(terms));
-            else                       ro+=Projections(lead.applyRawFolded(terms));
+            if      (itsRoute==Route::Ball) ro+=Projections(lead.applyFolded(terms));
+            else if (itsRoute==Route::Raw ) ro+=Projections(lead.applyRawFolded(terms));
+            else                            ro+=Projections(lead.applyLevelsFolded(terms));
         }
         if (!itsAlone.empty())
         {

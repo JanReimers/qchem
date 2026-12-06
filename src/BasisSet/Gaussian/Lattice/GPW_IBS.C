@@ -237,8 +237,8 @@ public:
     virtual std::string BasisSetID() const override; // geometry-aware cache key (Name + molecular ID + k + nR)
 
     // (The DFT 3-centre tensors are the base accessors' since S3a (doc/IntegralCacheOwnershipPlan.md §7): the PARENT's cache, keyed by
-    //  the fit's instance serial.  GPW's tensors are MATRIX-FREE closures capturing this evaluator's mutable per-SCF state (the
-    //  CollocMemo D-screen, the collocation streams), so they must not outlive the run: the 2026-08-18 first-run anomaly was a process-
+    //  the fit's instance serial.  GPW's tensors are MATRIX-FREE closures capturing this evaluator's per-run state (once the
+    //  CollocMemo D-screen, deleted 2026-12-04; the collocation streams), so they must not outlive the run: the 2026-08-18 first-run anomaly was a process-
     //  wide cache carrying one run's converged D-screen into the next.  The parent's cache dies with the basis, which is the run's, so
     //  every run still replays fresh-process behaviour; this class's own instance memo (keyed by the fit's content ID) is retired.)
 

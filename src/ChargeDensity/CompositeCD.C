@@ -165,6 +165,29 @@ private:
     std::vector<Block>      itsBlocks;   // the walk order: insertion == the basis order, per spin irrep
     std::shared_ptr<const Symmetry::StarGroup> itsGroup;          //!< the IBZ star-average group (null = {E})
     std::map<Spin,std::unique_ptr<tComposite_CD>> itsChannels;     //!< the channel views (empty in a view / single-spin set)
+
+    //! \brief MY OWN PROJECTIONS, KEPT (lane G option A, user ruling 2026-12-05; the replay moved here from the GPW evaluator's memos).
+    //! A projection is a pure function of this density's D's and the projector's content, so it may be cached for as long as the D's
+    //! stand (CLAUDE.md "Lazy caching only for what never changes": D is fixed between mutations).  The census (2026-12-05) is why it
+    //! pays: the residual, the mixer and the energy each ask the current iteration's density for the same rho (MnO AFM-II Γ: 178 of 236
+    //! collocations were such re-asks), and a GPW collocation costs ~1.6 s there.  Keyed by the projector's \c ContentKey (a projector
+    //! without one is never cached) and by EVERY block's \c Version(): a mutation (MixIn, ReScale) moves them and empties the memo,
+    //! and a channel view, sharing blocks with its total, keeps a memo of its own.  A copy starts empty (it is a new density state).
+    //! THREADS: \c Project is const and may be called concurrently (k-blocks, spin channels): one mutex guards the entries; the
+    //! projection itself runs outside it, so two threads asking different keys do not serialize.
+    struct ProjectionMemo
+    {
+        std::mutex mutex;
+        std::vector<size_t> versions;   //!< every block's Version() the entries were computed at
+        std::vector<std::pair<BasisSet::ProjectionKey,Projections>> entries;
+        ProjectionMemo() = default;
+        ProjectionMemo(const ProjectionMemo&) {}                          //!< a copy starts empty
+        ProjectionMemo& operator=(const ProjectionMemo&) {return *this;}  //!< ... and so does an assigned-to one
+    };
+    mutable ProjectionMemo itsProjectionMemo;
+    std::vector<size_t> BlockVersions() const;
+    //! The projection itself (the k-fold, then the star-average): what \c Project caches.
+    Projections ProjectNow(const BasisSet::PairProjector<dcmplx>&) const;
 };
 
 using rComposite_CD = tComposite_CD<double>;   using cComposite_CD = tComposite_CD<dcmplx>;

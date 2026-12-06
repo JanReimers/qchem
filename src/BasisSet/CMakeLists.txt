@@ -23,6 +23,7 @@ target_sources(qcBasisSet PRIVATE
   Imp/RasterDensityProjector.C
   Imp/PairProjector.C
   Internal/Imp/FoldedForward.C
+  Internal/Imp/LevelCollocationProjector.C
   Internal/Imp/ERI4.C
   Internal/Imp/ERI4T.C
 
@@ -78,6 +79,7 @@ target_sources(qcBasisSet PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
   PairProjection.C
   PairProjector.C
   Internal/FoldedForward.C              # the k-fold multi-block forward the folding projectors share (lane A 2026-11-22)
+  Internal/LevelCollocationProjector.C  # the level-collocation STAGE the ρ̃ and raw projectors finish from (lane G 2026-12-06)
   GMap.C
   Internal/ERI4.C
   Internal/ERI4T.C

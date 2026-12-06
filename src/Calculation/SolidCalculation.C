@@ -461,7 +461,7 @@ public:
     //! that interpolation on its own merits ... We still need to pump it through Vxc to get an epsilon comparison"; pins 28 + 31).
     //!
     //! On the uniform XC route the term evaluates \f$E_{xc}=\sum_g w_g\,e(\rho_g)\f$ on L0's voxels, and \f$\rho_g\f$ is what the pair
-    //! sampler hands it: every pair collocated on its routed level and the levels brought onto L0 spectrally (\c MakeRawCollocator) --
+    //! sampler hands it: every pair collocated on its routed level and the levels brought onto L0 spectrally (the raster finish of \c MakeLevelCollocator's levels) --
     //! an INTERPOLATION \f$\rho^{\rm int}\f$ of \f$\rho[D]\f$.  This audit measures that interpolation alone: at the converged D, on L0's
     //! OWN points and weights, against \f$\rho[D]\f$ evaluated DIRECTLY at the same points (the density's own pointwise evaluation,
     //! \c G_RasterTransform::Sample).  Same points, same weights, so L0's quadrature error cancels out of it completely.  With

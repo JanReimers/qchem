@@ -26,6 +26,19 @@ export namespace qchem::BasisSet
 
 template <class TFit> class PairProjector;
 
+//! \brief WHAT A PROJECTION COMPUTES, as a key a density may cache its answer under (lane G option A, user ruling 2026-12-05: the
+//! replay of rho_DM moves from the GPW evaluator's memos onto the density; "For double dispatch I think dynamic_cast is unavoidable ...
+//! My point is don't go too far re-arranging things just avoid the dynamic_cast").  Two projectors with EQUAL keys must return the
+//! same \c Projections for any one density, star-average included: \a what names the realization (the raw raster, rho-tilde),
+//! \a onBasis the serial of the fit basis it lands on (\c InstanceToken, never reused).  So the Hartree fitter, the mixer and the
+//! XC sampler share one answer when they project onto one basis the same way.
+struct ProjectionKey
+{
+    std::string what;
+    uint64_t    onBasis=0;
+    bool operator==(const ProjectionKey&) const=default;
+};
+
 //! \brief The MOLECULAR lineage: real orbital blocks on a real fit axis.
 template <> class PairProjector<double>
 {
@@ -92,6 +105,30 @@ public:
     //! basis at several k) overrides it to sum the blocks' coefficients BEFORE the grid -- one collocation whatever the k mesh.  The
     //! DEFAULT is the block-by-block sum through \c Forward, today's behaviour, so every other projector is unchanged.
     virtual std::unique_ptr<MultiBlockForward> ForwardBlocks(std::vector<FoldBlockRef> blocks) const;
+    //! \brief WHAT I COMPUTE, so a density may keep my answer for the rest of its life (\c ProjectionKey).  CLIENT: a density matrix
+    //! density's \c Project, which answers a second projector with an equal key from its cache instead of collocating its D again (the
+    //! residual, the mixer and the energy each ask the current iteration's density; lane G census 2026-12-05).  EMPTY (the default):
+    //! do not cache, recompute every time -- right for any projector whose answer is not a pure function of the density.
+    virtual std::optional<ProjectionKey> ContentKey() const {return std::nullopt;}
+    //! \brief A STAGE: the projector whose answer mine is FINISHED from, for a density made of \a blocks (lane G option A step 2,
+    //! controller ruling 2026-12-06, on the user's ProjectionKey ruling of 2026-12-05).
+    //!
+    //! WHAT A STAGE IS: work two projectors share.  GPW's \f$\tilde\rho\f$ (the Hartree fit, the mixer) and its raw raster (the XC sampler)
+    //! are two finishes of ONE collocation of D on the ladder's rasters (\c LevelFields); a stage projector computes that collocation, keyed
+    //! by its own \c ContentKey, so the density keeps it once and both finishes read it.  WHO FINISHES FROM IT: the projector that named it,
+    //! through \c Finish.  THE INVARIANT, for every density whose blocks are \a blocks:
+    //! \f[ \mathtt{Project}(p) = p.\mathtt{Finish}(\mathtt{Project}(*p.\mathtt{Stage}(blocks))) \f]
+    //! (then star-averaged by \a p, as any projection), equal to roundoff (the finish is linear, so the sum over blocks moves inside it).
+    //! CLIENT: the k-composite density's \c Project; any other density simply projects through \c Forward, which gives the same answer.
+    //! It takes the BLOCKS because whether they collocate on a ladder is the orbital basis's property, not mine (a plane-wave orbital
+    //! block projects \f$\tilde\rho\f$ through dense columns, with no ladder).  NULL (the default): no stage, project directly.
+    virtual const PairProjector<dcmplx>* Stage(const std::vector<FoldBlockRef>& /*blocks*/) const {return nullptr;}
+    //! \brief My answer from the projection of my \c Stage: an empty \a staged (every block zero) finishes to \c Zero().  THROWS unless I
+    //! name a stage (the default), or when \a staged is not the stage's realization (\c Projections' typed accessor).
+    virtual Projections Finish(const Projections& /*staged*/) const
+    {
+        throw std::logic_error("PairProjector::Finish: this projector names no stage, so it has nothing to finish from");
+    }
 };
 
 //! \brief A field that knows its own FOURIER COMPONENTS on a plane-wave basis -- a generic \c ScalarFunction capability (user

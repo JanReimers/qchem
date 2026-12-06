@@ -2,7 +2,8 @@
 //
 // ONE operation, "this density's projections onto that basis", has two realizations chosen by the PRODUCER (a
 // MatrixForward): an rvec_t (<f_a|rho> on a Gaussian basis; rho(r_g) on a delta basis or a mesh; occupation blocks for
-// a Hubbard projector) or a ΔG_Map (rho-tilde(G) on a plane-wave basis).  The house shape for that (CLAUDE.md "One
+// a Hubbard projector) or a ΔG_Map (rho-tilde(G) on a plane-wave basis) -- or, as a STAGE two projectors finish from, a ladder's
+// level collocation (LevelFields, lane G option A step 2).  The house shape for that (CLAUDE.md "One
 // result, several realizations", user 2026-11-07) is a record holding every realization with exactly one populated --
 // not a class hierarchy, not a std::variant with a visit in every client.
 //
@@ -62,6 +63,65 @@ template <class Range> inline ΔG_Map LinearCombination(const Range& fields, con
     return r;
 }
 
+struct LevelFields;
+
+//! \brief How a LADDER turns its per-level collocation into the two densities the fits read (lane G option A step 2, controller ruling
+//! 2026-12-06, building on the user's ProjectionKey ruling of 2026-12-05).  A multi-grid (GPW) basis collocates a density matrix once,
+//! level by level (\c LevelFields); the G-space fit wants \f$\tilde\rho(G)\f$ (\c Ball: each level FFT'd and combined over its own
+//! \f$\{G\}\f$) and the XC sampler wants \f$\rho_{DM}\f$ at the finest raster's points (\c Raster: the coarse levels brought up spectrally,
+//! the finest kept raw, the completion rung per its feed).  Both are LINEAR in the levels, so a sum of blocks' levels finishes to the sum
+//! of their answers.  The producing basis implements it (it owns the ladder); the record carries it so a projector can finish a staged
+//! projection without knowing which basis made it.  Data-free face.
+class LevelFinish
+{
+public:
+    virtual ~LevelFinish() = default;
+    virtual ΔG_Map Ball  (const LevelFields&) const=0;   //!< \f$\tilde\rho(G)\f$ on the ladder's fit grid
+    virtual rvec_t Raster(const LevelFields&) const=0;   //!< \f$\rho_{DM}(r)\f$ at the finest level's raster points
+};
+
+//! \brief A density's COLLOCATION on a ladder of rasters: the shared intermediate of \f$\tilde\rho\f$ and the raw raster (see
+//! \c LevelFinish).  \a rho[l] is the density on level l's raster; \a rung (empty unless the ladder's XC feed collocates the completion
+//! rung's pairs a second time, onto the finest raster: GPW's route B) is that extra collocation, kept here so it too is done once.
+struct LevelFields
+{
+    std::vector<rvec_t> rho;
+    std::vector<rvec_t> rung;
+    std::shared_ptr<const LevelFinish> finish;   //!< the ladder that collocated them (shared: the basis's closures own it)
+
+    ΔG_Map Ball()   const {Require(); return finish->Ball(*this);}
+    rvec_t Raster() const {Require(); return finish->Raster(*this);}
+    //! Level-by-level sum (a sum over k-blocks of one ladder); THROWS when the two do not have the same levels.
+    LevelFields& Add(const LevelFields& b, double sign)
+    {
+        if (!finish) finish=b.finish;
+        AddLevels(rho, b.rho, sign, "levels");
+        AddLevels(rung, b.rung, sign, "rung levels");
+        return *this;
+    }
+    LevelFields& Scale(double s) { for (rvec_t& r:rho) r*=s; for (rvec_t& r:rung) r*=s; return *this; }
+    double MaxAbs() const
+    {
+        double x=0.0;
+        for (const rvec_t& r:rho) for (double v:r) x=std::max(x,std::abs(v));
+        for (const rvec_t& r:rung) for (double v:r) x=std::max(x,std::abs(v));
+        return x;
+    }
+private:
+    void Require() const { if (!finish) throw std::logic_error("LevelFields: no ladder to finish the collocation on (an empty record)"); }
+    static void AddLevels(std::vector<rvec_t>& a, const std::vector<rvec_t>& b, double sign, const char* what)
+    {
+        if (b.empty()) return;
+        if (a.empty()) { a.assign(b.size(), rvec_t()); for (size_t l=0;l<b.size();l++) a[l]=rvec_t(b[l].size(), 0.0); }
+        if (a.size()!=b.size()) throw std::logic_error(std::string("LevelFields: cannot add ")+what+" of different ladders");
+        for (size_t l=0;l<a.size();l++)
+        {
+            if (a[l].size()!=b[l].size()) throw std::logic_error(std::string("LevelFields: ")+what+" of different rasters");
+            if (sign>0) a[l]+=b[l]; else a[l]-=b[l];
+        }
+    }
+};
+
 //! \brief A density's projections onto ONE basis's functions.  Exactly one realization is populated,
 //! chosen by the PRODUCER (a \c MatrixForward, a fitter); see the file header for who may read which.
 //!
@@ -76,6 +136,7 @@ public:
     Projections() = default;                                        //!< empty: the additive identity
     explicit Projections(rvec_t a) : itsKind(Kind::Vector), itsA(std::move(a)) {} //!< a Gaussian fit's c_a, a δ fit's values at its points, a mesh's values
     explicit Projections(ΔG_Map g) : itsKind(Kind::GMap),   itsG(std::move(g)) {} //!< a plane-wave basis's projections ρ̃(G)
+    explicit Projections(LevelFields l) : itsKind(Kind::Levels), itsL(std::move(l)) {} //!< a ladder's collocation (a STAGE, see \c LevelFields)
 
     //! \name The PAIRED implementations' typed reads -- each THROWS on a mismatch (see the file header).
     //! The rvalue overloads move the member out, so `const rvec_t& v=f.Forward(D).Vector();` binds to a
@@ -85,6 +146,7 @@ public:
     rvec_t        Vector()      && { RequireKind(Kind::Vector, "Vector()"); return std::move(itsA); }
     const ΔG_Map& GMap()   const & { RequireKind(Kind::GMap,   "GMap()");   return itsG; }
     ΔG_Map        GMap()        && { RequireKind(Kind::GMap,   "GMap()");   return std::move(itsG); }
+    const LevelFields& Levels() const & { RequireKind(Kind::Levels, "Levels()"); return itsL; }
     //@}
 
     //! \name Dispatching operations: every client may use these.  A realization mismatch THROWS.
@@ -95,12 +157,16 @@ public:
     {
         if (itsKind==Kind::Vector) itsA*=s;
         else if (itsKind==Kind::GMap) itsG*=s;
+        else if (itsKind==Kind::Levels) itsL.Scale(s);
         return *this;
     }
+    //! True for the additive identity (no realization yet: e.g. the sum over a density's blocks when every block is zero).
+    bool IsEmpty() const {return itsKind==Kind::None;}
     //! The ∞-norm, \f$\max_a|c_a|\f$ (0 for an empty record).
     double MaxAbs() const
     {
         if (itsKind==Kind::GMap) return qchem::MaxAbs(itsG);
+        if (itsKind==Kind::Levels) return itsL.MaxAbs();
         double x=0.0;
         for (double v : itsA) x=std::max(x,std::abs(v));
         return x;
@@ -110,7 +176,7 @@ public:
 private:
     //! Which member is populated.  A private tag rather than "which member is non-empty", because an
     //! EMPTY vector (a block with no fit functions) is still the vector realization.
-    enum class Kind { None, Vector, GMap };
+    enum class Kind { None, Vector, GMap, Levels };
 
     void RequireKind(Kind k, const char* what) const
     {
@@ -121,7 +187,8 @@ private:
     }
     static const char* Name(Kind k)
     {
-        return k==Kind::Vector ? "a coefficient vector (rvec_t)" : k==Kind::GMap ? "a G-space map (ΔG_Map)" : "nothing (empty)";
+        return k==Kind::Vector ? "a coefficient vector (rvec_t)" : k==Kind::GMap ? "a G-space map (ΔG_Map)"
+             : k==Kind::Levels ? "a ladder's level collocation (LevelFields)" : "nothing (empty)";
     }
     Projections& Accumulate(const Projections& b, double sign, const char* what)
     {
@@ -136,6 +203,7 @@ private:
                 throw std::logic_error(std::string("Projections::operator")+what+": coefficient vectors of different lengths");
             if (sign>0) itsA+=b.itsA; else itsA-=b.itsA;
         }
+        else if (itsKind==Kind::Levels) itsL.Add(b.itsL, sign);
         else
         {
             if (sign>0) itsG+=b.itsG; else itsG-=b.itsG;
@@ -146,6 +214,7 @@ private:
     Kind   itsKind=Kind::None;
     rvec_t itsA;   //!< populated iff itsKind==Vector
     ΔG_Map itsG;   //!< populated iff itsKind==GMap
+    LevelFields itsL;   //!< populated iff itsKind==Levels
 };
 
 } // namespace qchem

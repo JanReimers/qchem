@@ -279,7 +279,7 @@ TEST(GPW_Si, Γ_RunsReal)
 //  CROSS-RUN DETERMINISM GATE (2026-08-18).  Three IDENTICAL SolidCalculation runs in one process
 //  must give the SAME energy -- i.e. every run must replay fresh-process behaviour.  This is the
 //  regression gate for the first-run anomaly: the GPW matrix-free 3C tensor closures capture the
-//  evaluator's mutable per-SCF state (the CollocMemo D-screen), and when they were stored in the
+//  evaluator's mutable per-SCF state (then the CollocMemo D-screen, deleted 2026-12-04), and when they were stored in the
 //  process-wide DBCache a second identical run inherited the first run's converged D-screen -- its
 //  seed Fock swept the full Hartree/Vxc pair set where a fresh process's (screened by the diagonal
 //  SAD seed D) is diagonal-only: seed s-levels shifted ~0.24 Ha, converged E ~5e-6.  Fixed by
@@ -1660,7 +1660,7 @@ TEST(GPW_Si, Γ_U_Kerker_Pulay_Cplx_LinearResponseUIsAFixedPoint_Panel)   // PAN
     // RE-BASELINED 2026-11-27 (lane A pilotxc, controller ruling): 36 -> 47 measured under the EXACT rung sampling of the XC feed
     // (XCRungPolicy; B and C give the same trace to 1e-12).  ONE stage takes it all: the first carried stage after U 0 -> U_0 opens at
     // [F,D] 2.1e-6 vs 2.1e-7 before and runs 13 iterations vs 3.  Not a stale cache: the memos are exact content keys and a flushed memo
-    // (GPW_COLLOC_MEMO=0) opens identically.  U_SC moved 2.5e-5 eV, the fixed point still holds to 1.7e-7.  Cause OPEN: OpenWork §3
+    // (GPW_COLLOC_MEMO=0, a knob until the 2026-12-06 density memo) opens identically.  U_SC moved 2.5e-5 eV, the fixed point still holds to 1.7e-7.  Cause OPEN: OpenWork §3
     // "Uniform XC: first carried stage after a U step opens at [F,D] 10x main's" (record: lane A's pilotxc overlap note).  Budget 47 + ~10%.
     qchem::IterationBudget budget(52, "Si +U linear-response loop + fixed-point arm (regime 5; 47 measured, 2026-11-27 exact-rung re-baseline)");
     namespace fs=std::filesystem;

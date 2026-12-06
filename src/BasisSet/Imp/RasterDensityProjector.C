@@ -3,6 +3,7 @@ module qchem.BasisSet.RasterDensityProjector;
 import std.compat;
 import qchem.BasisSet.PairProjection;      // PairProjection<dcmplx>::applyRaw (the block's raw collocation)
 import qchem.BasisSet.Internal.FoldedForward;   // the k-fold (Route::Raw)
+import qchem.BasisSet.Internal.LevelCollocationProjector;   // my STAGE on a ladder basis (lane G option A step 2)
 import qchem.BasisSet.G_FieldEvaluator;    // G_RasterTransform (the raster's size)
 import qchem.BasisSet.G_RasterStarField;   // the real-space star field over a raster array
 import qchem.Symmetry;                     // StarGroup, StarField
@@ -39,7 +40,7 @@ class RasterDensityProjector : public virtual PairProjector<dcmplx>
 {
 public:
     RasterDensityProjector(std::shared_ptr<const cFIT_SF_ABS> sf, const G_RasterTransform& rt, const G_RasterStarField& star)
-        : itsSF(std::move(sf)), itsRT(&rt), itsStar(&star) {}
+        : itsSF(std::move(sf)), itsRT(&rt), itsStar(&star), itsLevels(Internal_Levels::MakeLevelCollocationProjector(itsSF)) {}
 
     const qcMesh::MatrixForward<double>& Forward(const Orbital_DFT_IBS<double,dcmplx>& orb) const override {return Raw<double>(orb);}
     const qcMesh::MatrixForward<dcmplx>& Forward(const Orbital_DFT_IBS<dcmplx,dcmplx>& orb) const override {return Raw<dcmplx>(orb);}
@@ -55,6 +56,20 @@ public:
     size_t NumCoefficients() const override {return itsRT->RasterSize();}
     //! THE k-FOLD: blocks whose overlap tensors share a fold domain collocate their summed density ONCE (\c applyRawFolded).
     std::unique_ptr<MultiBlockForward> ForwardBlocks(std::vector<FoldBlockRef> blocks) const override;
+    //! rho_DM raw on my fit basis's raster: a pure function of the density, so a density may keep it (\c ProjectionKey).
+    std::optional<ProjectionKey> ContentKey() const override {return ProjectionKey{"raw raster", itsSF->Instance().Serial()};}
+    //! \copydoc PairProjector<dcmplx>::Stage -- the level collocation, when every block collocates on a ladder over my fit basis (GPW):
+    //! the raw raster is then its \c Raster finish, and the ρ̃ projector finishes the same kept levels (one collocation for both).
+    const PairProjector<dcmplx>* Stage(const std::vector<FoldBlockRef>& blocks) const override
+    {
+        return Internal_Levels::CollocatesOnLevels(*itsSF, blocks) ? itsLevels.get() : nullptr;
+    }
+    //! The raw raster from the kept levels: the XC feed's assembly onto the finest raster (\c LevelFinish::Raster).
+    Projections Finish(const Projections& staged) const override
+    {
+        if (staged.IsEmpty()) return Zero();
+        return Projections(staged.Levels().Raster());
+    }
     //! The IBZ star-average IN REAL SPACE: my raster says how its voxels transform under one op (a permutation plus an FFT glide), the
     //! composite's group iterates the ops.  Exactly the average the k-composite applied to its summed raster before 2026-11-19.
     void StarAverage(Projections& p, const Symmetry::StarGroup& group) const override
@@ -93,6 +108,7 @@ private:
     std::shared_ptr<const cFIT_SF_ABS> itsSF;     //!< the plane-wave fit basis whose raster this is
     const G_RasterTransform*           itsRT;     //!< ...its raster
     const G_RasterStarField*           itsStar;   //!< ...and how the raster's voxels transform
+    std::shared_ptr<const PairProjector<dcmplx>> itsLevels;   //!< my stage (the level collocation on itsSF)
     mutable InstanceSlotMap<RawRasterForward<double>> itsRawR;   //!< real TRIM blocks
     mutable InstanceSlotMap<RawRasterForward<dcmplx>> itsRawC;   //!< Bloch blocks
     qchem::LazyLock itsCacheLock;

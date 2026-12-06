@@ -357,89 +357,15 @@ private:
     std::shared_ptr<const PlaneWave::PW_Grid_Evaluator> itsFFT_R_G_Grids;     //!< the ladder's density/collocation grid (null if DFT tier off)
     // NO hand-rolled tensor cache: the collocation tensor is a stateless build; the FRAMEWORK caches it
     // (BasisSet::Orbital_DFT_IBS<dcmplx>::Repulsion3C/Overlap3C, in the parent's BasisCache keyed by the fit's instance token: S3a).
-    //! \brief Last-density collocation memo, SHARED by every \c MakeCollocator closure of this evaluator (one per fit grid's
-    //! overlap tensor): each SCF iteration collocates the SAME \f$D\f$ for several clients -- the XC / mixer
-    //! \f$\tilde\rho\f$ and the Hartree fit's -- so a later call on the same ladder replays the level densities for free
-    //! (exact-equality keyed on \f$D\f$; the phase/cell/ladder are fixed per evaluator, i.e. per k-block).
-    //! The G-space post-processing (FFT + nested combine) stays per-call.
-    //! \c ecut pins the LADDER the cached \c rho was collocated on: the memo dedups the two same-grid closures
-    //! (Coulomb + overlap) collocating the same \f$D\f$ per iteration, but the SAME \f$D\f$ can be collocated on
-    //! a DIFFERENT grid (a coarse block asked for a fine fit grid -- the grid-continuation seed), where replaying
-    //! the wrong-ladder \c rho is a dimension mismatch (segfault).  So \c sameD requires \c ecut to match too.
-    //! NO DENSITY SCREEN (lane G 2026-12-04, D-COLLOCMEMO-DENSITY-STATE).  The memo used to keep \c Dscr, the UNION of every
-    //! collocated |D| as the shared integrate-back's D-aware screen, and with it a widen-only LIFETIME PIN (scoping the tensors per basis
-    //! instance so a second run could not inherit the first's union).  The gather stopped D-screening on 2026-09-04 (MakeIntegrator's
-    //! note: \c screenD is null), so \c Dscr had no reader; it was deleted with its widening, and no memo state can change a number:
-    //! every replay is an exact-key hit, bit-identical to the work it replaces.  (The pin cited a gate, GPW_SCF.CrossRunFirstRunAnomalyProbe, that no longer exists.)
-    //! ⚠ AND IT IS A CACHE OF DEPTH \c Depth()+1, NOT 1 (2026-08-28).  A CALL CENSUS on the MnO row
-    //! measured **64 closure calls with 4 memo hits — 6%** — because \c sameD compared against the LAST
-    //! collocation only, and a POLARIZED run alternates \f$D_\uparrow\f$ and \f$D_\downarrow\f$ through the
-    //! same memo: every call evicted the entry the next one wanted.  The unpolarized runs that the memo was
-    //! written against never showed it (Si Γ makes 1.45 collocations per iteration; MnO makes ~20).
-    //! Keeping a few OLDER (D, ρ) pairs turns that thrash into replay; the match rule is unchanged
-    //! (EXACT equality on the upper triangle, plus the ladder), so a hit is bit-identical as before.
-    //! \c GPW_COLLOC_MEMO sets how many extra entries are kept (0 restores the old depth-1 behaviour): a RESOURCE knob kept in the
-    //! environment by user ruling (2026-12-04, "(a) Keep, report it"; see \c Depth's definition), filed as `cache.memoDepth`.
-    //! ⚠ WHY IT STAYS, FOR NOW: DENSITY STATE ON A BASIS-SIDE OBJECT (D-COLLOCMEMO-DENSITY-STATE; lane G census 2026-12-05, stage by
-    //! stage on Si Γ, MnO AFM-II Γ polarized and MnO k222 polarized).  Every hit is a density of the CURRENT iteration, D_out or the
-    //! mixed D per spin, asked for its ρ̃ again by a second consumer; nothing re-asks a density older than the Pulay window.  The
-    //! convergence residual collocates D_out first (the misses).  The Kerker/Pulay mixer then asks again (MnO Γ 80 hits / 0 misses,
-    //! k222 72/0, through \c FoldMemo), and so does the energy (MnO Γ 46/14, k222 48/12).  It saves ~290 s of a ~420 s MnO Γ run
-    //! (178 hits at ~1.6 s each), so deleting it now would roughly double that run.  The density refresh is NOT where the hits are:
-    //! the Kerker-mixed ρ reaches it as fit coefficients, so a refresh-time build (option B) would cover none of them.  The proper
-    //! home is ρ̃ of a density held ON the immutable density: a pure function of fixed inputs, which the lazy-caching rule allows to
-    //! be cached forever (option A).  That touches the ChargeDensity hub and waits for the user's ruling.  Until then the memo IS that
-    //! cache, keyed by exact equality of D in place of the density's identity.  The record: doc/CleanCode.md D-COLLOCMEMO-DENSITY-STATE.
-    struct CollocMemo
-    {
-        bool valid=false;                        //!< \c D / \c rho / \c ecut / \c N describe the MOST RECENT collocation
-        chmat_t D;
-        std::vector<rvec_t> rho;
-        std::vector<double> ecut;
-        std::vector<ivec3_t> N;                  //!<   the ladder's rasters: part of the key with \c ecut (a level's raster can change
-                                                 //!<   without its cutoff -- XCRungFeed's rung -- and a replay must say what it holds)
-        struct Entry { chmat_t D; std::vector<rvec_t> rho; std::vector<double> ecut; std::vector<ivec3_t> N; };
-        std::vector<Entry> past;                 //!< older pairs, most-recent-first, bounded by \c Depth()
-        //! Exact (D, ladder) lookup.  A hit is PROMOTED to the most-recent slot (most-recent-first keeps the likeliest next hit
-        //! cheapest).  \c rho is filled on a hit.
-        bool Lookup(const chmat_t& d, const std::vector<double>& ec, const std::vector<ivec3_t>& n, std::vector<rvec_t>& rhoOut);
-        //! Record a fresh collocation and retire the previous most-recent into \c past.
-        void Store(const chmat_t& d, const std::vector<rvec_t>& r, const std::vector<double>& ec, const std::vector<ivec3_t>& n);
-        static size_t Depth();                   //!< GPW_COLLOC_MEMO extra entries (default 4)
-        //! The bytes it holds (D, rho and every past entry), as last filed in the run report's `cache` (D-CACHE-BYTES-MATRIXFREE):
-        //! each Store files the CHANGE, so the record totals what the memo holds, counted once here at its owner.
-        double heldBytes=0.0;
-    };
-    mutable std::shared_ptr<CollocMemo> itsCollocMemo;    //!< shared so both framework-cached closures see it
-    //! \brief The k-FOLD's collocation memo: the level densities of the last few FOLDED densities (the list of block D's, exact), shared
-    //! by this block's ball and raw folded closures -- so when this block leads a fold, the Hartree ρ̃ and the raw XC raster collocate
-    //! the summed density ONCE between them (as \c CollocMemo dedups the per-block calls).  Keyed on every term's D and the ladder.
-    //! The same density state on a basis-side object, kept for the same reason (\c CollocMemo's 2026-12-05 census note): on MnO k222
-    //! it served 152 of 216 folded collocations, all from the mixer, the energy and the residual re-asking the current iteration's density.
-    struct FoldMemo
-    {
-        struct Entry { std::vector<chmat_t> D; std::vector<double> ecut; std::vector<ivec3_t> N; std::vector<rvec_t> rho; };
-        std::vector<Entry> entries;   //!< most recent first, at most CollocMemo::Depth()
-        bool Lookup(const std::vector<std::pair<const chmat_t*, const PairProjection<dcmplx>*>>& terms, const std::vector<double>& ecut,
-                    const std::vector<ivec3_t>& N, std::vector<rvec_t>& rhoOut);
-        void Store (const std::vector<std::pair<const chmat_t*, const PairProjection<dcmplx>*>>& terms, const std::vector<double>& ecut,
-                    const std::vector<ivec3_t>& N, const std::vector<rvec_t>& rho);
-        double heldBytes=0.0;   //!< as CollocMemo::heldBytes: the bytes it holds, filed as each Store's change
-    };
-    mutable std::shared_ptr<FoldMemo> itsFoldMemo;
-    //! The XC feed's B route (\c XCRungFeed::PairsOnL0): the rung's pairs collocated onto L0, memoised APART from Hartree's collocation
-    //! (the same (D, ladder) key holds a DIFFERENT collocation there, so one memo would replay the wrong rho), keyed on the full D and
-    //! the feed's rasters.
-    mutable std::shared_ptr<CollocMemo> itsRungMemo;
-    mutable std::shared_ptr<FoldMemo>   itsRungFoldMemo;
-    //! The summed blocks' level densities: \a memo's replay, or ONE \c CollocateDensityFolded on \a lat (every term in \a domain).
+    //! (No collocation memos since lane G's option A, user ruling 2026-12-05.  CollocMemo, FoldMemo and the rung memos replayed a
+    //! density's per-level rho by EXACT equality of D, here on a basis-side object (D-COLLOCMEMO-DENSITY-STATE).  The census showed every
+    //! replay was the current iteration's density re-asked by a second consumer, so the replay now lives ON THE DENSITY, keyed by its
+    //! own Version() and the projector's ContentKey (tComposite_CD's ProjectionMemo).  The GPW_COLLOC_MEMO knob went with them.)
+    //! The summed blocks' level densities: ONE \c CollocateDensityFolded on \a lat (every term in \a domain).
     static std::vector<rvec_t> FoldedLevels(const std::vector<std::pair<const chmat_t*, const PairProjection<dcmplx>*>>& terms,
                                             const std::array<uint64_t,2>& domain, const Gaussian::Periodic_Gaussian_IBS* lat, const UnitCell& A,
                                             const std::vector<ivec3_t>& N_L, const std::vector<double>& ecut_L,
-                                            const Gaussian::LatticeScreener& screen, double relFS, FoldMemo& memo, const Gaussian::StreamFold* fold);
-    //! The raw-raster twin of \c MakeFoldedCollocator (PairProjection::applyRawFolded).
-    std::function<rvec_t(const std::vector<std::pair<const chmat_t*, const PairProjection<dcmplx>*>>&)>
-        MakeFoldedRawCollocator(std::shared_ptr<const PlaneWave::PW_Grid_Evaluator> grid) const;
+                                            const Gaussian::LatticeScreener& screen, double relFS, const Gaussian::StreamFold* fold);
 
     //! (No gather memo since 2026-12-05.  An exact (V_L, screen) -> h replay lived here from the 2026-08-28 census, when 53% of the
     //! gathers repeated a field.  The lane G census of 2026-12-05 found 0 hits in 312 on a k-folded run, and every Γ hit was a
@@ -452,6 +378,8 @@ private:
     struct XCFeed;
     //! \a lad's feed under \a mode.  THROWS on a ladder the feed cannot read (see the Imp).
     static std::shared_ptr<const XCFeed> MakeXCFeed(RasterLevels lad, XCRungFeed mode, const Gaussian::Periodic_Gaussian_IBS* lat, double relFS);
+    //! The ladder's \c LevelFinish over \a feed (Ball: FFT + nested G-combine over Hartree's ladder; Raster: the feed's Assemble).
+    static std::shared_ptr<const LevelFinish> MakeLevelFinish(std::shared_ptr<const XCFeed> feed);
     struct TransitionLadder
     {
         std::vector<std::shared_ptr<const PlaneWave::PW_Grid_Evaluator>> levels;
@@ -482,12 +410,17 @@ private:
     //! the \c PairProjection<dcmplx>::apply realization.
     //! The collocator over an EXPLICIT fit grid: the ladder derives from \a grid (the tensor's requested
     //! \f$\{G\}\f$), NOT the block's own \c itsFFT_R_G_Grids -- the closure captures its own ladder built from \a grid.
-    std::function<ΔG_Map(const chmat_t&)> MakeCollocator(std::shared_ptr<const PlaneWave::PW_Grid_Evaluator> grid) const;
-    //! \brief The k-FOLDED forward (PairProjection::applyFolded): \c MakeCollocator for the SUM of several blocks' densities, every
-    //! block in this block's fold domain (the same lattice basis and ladder), in ONE collocation (LatticeSum1E::CollocateDensityFolded).
-    std::function<ΔG_Map(const std::vector<std::pair<const chmat_t*, const PairProjection<dcmplx>*>>&)>
-        MakeFoldedCollocator(std::shared_ptr<const PlaneWave::PW_Grid_Evaluator> grid) const;
-    //! The BACKWARD adjoint of \c MakeCollocator: a self-contained field->matrix integrate-back over \a grid's
+    //!
+    //! ★ ONE COLLOCATION, TWO FINISHES (lane G option A step 2, controller ruling 2026-12-06).  The closure is \c MakeLevelCollocator:
+    //! D -> the per-level collocation (\c LevelFields, PairProjection::applyLevels), the completion rung's pairs collocated a second time
+    //! when the XC feed is route B.  \f$\tilde\rho\f$ (\c apply) and the raw raster (\c applyRaw) are its two finishes (\c LevelFinish:
+    //! Ball, Raster), so a density that keeps the levels (its projection memo, through the projectors' \c Stage) collocates once for both.
+    std::function<LevelFields(const chmat_t&)> MakeLevelCollocator(std::shared_ptr<const PlaneWave::PW_Grid_Evaluator> grid) const;
+    //! \brief The k-FOLDED levels (PairProjection::applyLevelsFolded): \c MakeLevelCollocator for the SUM of several blocks' densities,
+    //! every block in this block's fold domain (the same lattice basis and ladder), in ONE collocation (LatticeSum1E::CollocateDensityFolded).
+    std::function<LevelFields(const std::vector<std::pair<const chmat_t*, const PairProjection<dcmplx>*>>&)>
+        MakeFoldedLevelCollocator(std::shared_ptr<const PlaneWave::PW_Grid_Evaluator> grid) const;
+    //! The BACKWARD adjoint of the ρ̃ forward (\c MakeLevelCollocator + Ball): a self-contained field->matrix integrate-back over \a grid's
     //! ladder -- the \c PairProjection<dcmplx>::applyAdjoint the Overlap3C/Repulsion3C(grid) tensors carry (doc/GPWPlan §0e step2).
     std::function<chmat_t(const std::function<dcmplx(const ivec3_t&)>&)>
         MakeIntegrator(std::shared_ptr<const PlaneWave::PW_Grid_Evaluator> grid) const;
@@ -513,14 +446,12 @@ private:
     static std::vector<std::pair<const chmat_t*, const Gaussian::LatticeSum1E::cellphase_t*>>
         PhasedTerms(const std::vector<std::pair<const chmat_t*, const PairProjection<dcmplx>*>>& terms, const std::array<uint64_t,2>& domain);
     //! \brief The RAW-RASTER pair (doc/GPWPlan 0.5(f2)) -- \c PairProjection<dcmplx>::applyRaw / \c applyRawAdjoint.
-    //! \c MakeRawCollocator: \f$D\to\rho_{DM}(r)\f$ on \a grid's raster -- the finest ladder level kept RAW
+    //! The raw forward, \f$D\to\rho_{DM}(r)\f$ on \a grid's raster (\c LevelFinish::Raster of the levels) -- the finest ladder level kept RAW
     //! (its analytic samples are pointwise \f$\ge 0\f$ to screening-\f$\varepsilon\f$ for PSD \f$D\f$), every
     //! other level transferred SPECTRALLY (zero-pad up / band-drop down, no ball restriction anywhere).
     //! \c MakeRawIntegrator: the exact transpose -- \f$v(r)\f$ band-truncates to each level's box, inverse-FFTs,
     //! and gathers through the SAME analytic \c IntegratePotential, so \f$H_{xc}=\partial E_{xc}/\partial D\f$
     //! exactly (the FFT normalisations cancel against the \f$\Omega/N_{pts}\f$ quadrature weights -- no factors).
-    //! Both share \c CollocMemo with the ball closures (one collocation per (D, ladder) per iteration).
-    std::function<rvec_t(const chmat_t&)> MakeRawCollocator(std::shared_ptr<const PlaneWave::PW_Grid_Evaluator> grid) const;
     std::function<chmat_t(const rvec_t&)> MakeRawIntegrator(std::shared_ptr<const PlaneWave::PW_Grid_Evaluator> grid) const;
     //! The derivatives of \c MakeRawIntegrator's closure at fixed \a v and \a D (\c PairProjection::applyRawAdjointPullback / Virial; lane B
     //! 2026-11-19): the SAME ladder and the SAME spectral transfer of \a v onto its levels (\c RawLevelFields), then the gather's pullback /
@@ -532,7 +463,7 @@ private:
     qcMesh::MeshParams PPMeshParams(const Structure* cl, const SpeciesProjectorSet_R& sep) const;
 
     //! The ladder over the density grid (\c GpwRasterLadder::Levels): level [0] the density grid (resolution reference), coarser
-    //! levels following, the top completion rung LAST.  The density collocation (MakeCollocator), the integrate-back (OverlapMatrix)
+    //! levels following, the top completion rung LAST.  The density collocation (MakeLevelCollocator), the integrate-back (OverlapMatrix)
     //! and the local-PP sweep (MakeLocalPP) all run per-pair on the FULL ladder; nBase only labels the top rung (diagnostics).
     const RasterLevels& Levels() const {return itsLadder->Levels();}
 

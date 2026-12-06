@@ -239,20 +239,57 @@ template <class T> Projections tComposite_CD<T>::Project(const BasisSet::PairPro
     for (const Block& b:itsBlocks) std::visit([&](const auto* c){ ro+=c->Project(p); }, b.cd);
     return ro;
 }
+template <class T> std::vector<size_t> tComposite_CD<T>::BlockVersions() const
+{
+    std::vector<size_t> v;
+    v.reserve(itsBlocks.size());
+    for (const Block& b:itsBlocks) v.push_back(std::visit([](const auto* c){return c->Version();}, b.cd));
+    return v;
+}
+// THE CACHED PROJECTION (ProjectionMemo, user ruling 2026-12-05).  A hit returns the kept answer; a miss projects outside the lock and
+// keeps the answer only if the density did not move meanwhile and no other thread filed the same key first.
 template <class T> Projections tComposite_CD<T>::Project(const BasisSet::PairProjector<dcmplx>& p) const
+{
+    const std::optional<BasisSet::ProjectionKey> key=p.ContentKey();
+    if (!key) return ProjectNow(p);
+    std::vector<size_t> v=BlockVersions();
+    {
+        std::lock_guard<std::mutex> lock(itsProjectionMemo.mutex);
+        if (itsProjectionMemo.versions!=v) { itsProjectionMemo.entries.clear(); itsProjectionMemo.versions=v; }
+        for (const auto& [k,proj] : itsProjectionMemo.entries)
+            if (k==*key) return proj;
+    }
+    Projections ro=ProjectNow(p);
+    std::lock_guard<std::mutex> lock(itsProjectionMemo.mutex);
+    const bool stillMine=itsProjectionMemo.versions==v
+        && std::none_of(itsProjectionMemo.entries.begin(), itsProjectionMemo.entries.end(), [&](const auto& e){return e.first==*key;});
+    if (stillMine) itsProjectionMemo.entries.emplace_back(*key, ro);
+    return ro;
+}
+template <class T> Projections tComposite_CD<T>::ProjectNow(const BasisSet::PairProjector<dcmplx>& p) const
 {
     // THE WHOLE DENSITY PROJECTS ITSELF (the k-FOLD, user ruling 2026-11-22 "I agree A"): the blocks that can join hand the projector
     // their orbital blocks, it vends ONE forward for them, and I apply it to their D's -- so a basis whose k-blocks collocate the same
     // pair products (GPW) sums them before the grid, once.  A block that declines (zero, factored, not a D block) projects itself.
-    Projections ro;
     std::vector<BasisSet::FoldBlockRef> fold;
     std::vector<BasisSet::FoldBlockD>   foldD;
+    std::vector<const Block*>           alone;
     for (const Block& b:itsBlocks) std::visit([&](const auto* c)
     {
         const auto* f=dynamic_cast<const FoldableBlock*>(c);   // a cross-cast between abstract faces of one library's family
-        if (!f || !f->JoinFold(p, fold, foldD)) ro+=c->Project(p);
+        if (!f || !f->JoinFold(p, fold, foldD)) alone.push_back(&b);
     }, b.cd);
-    if (!fold.empty()) ro+=p.ForwardBlocks(std::move(fold))->Forward(foldD);
+    Projections ro;
+    // A STAGE (lane G option A step 2, controller ruling 2026-12-06): when p is a finish of work another projector shares (GPW's ρ̃ and
+    // raw raster both finish ONE level collocation), I project the stage -- kept in my memo under its own key -- and p finishes it.
+    // The stage covers every block, so nothing is projected per block here.
+    if (const BasisSet::PairProjector<dcmplx>* stage=p.Stage(fold))
+        ro=p.Finish(Project(*stage));
+    else
+    {
+        for (const Block* b:alone) std::visit([&](const auto* c){ ro+=c->Project(p); }, b->cd);
+        if (!fold.empty()) ro+=p.ForwardBlocks(std::move(fold))->Forward(foldD);
+    }
     // THE IBZ STAR-AVERAGE, ONCE, ON THE SUM (as GetFourierDensity always did).  I hold the group; the BASIS owns how its
     // functions transform under one op, so the projector wraps ro as a field the group averages (a no-op on a delta /
     // occupation axis: today's behaviour).

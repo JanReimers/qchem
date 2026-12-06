@@ -109,6 +109,14 @@ template <class T> struct PairProjection
     //! The RAW-raster twin of \ref applyFolded (\ref applyRaw for the summed blocks).
     std::function<rvec_t(const std::vector<std::pair<const hmat_t<T>*, const PairProjection*>>& terms)> applyRawFolded;
     //!@}
+    //! \name THE SHARED COLLOCATION (lane G option A step 2, controller ruling 2026-12-06)
+    //! A ladder basis's \ref apply and \ref applyRaw are two finishes of ONE collocation of D on its rasters: \ref applyLevels returns it
+    //! (\c LevelFields, which carries its own \c LevelFinish), so the level projector a density keeps (\c PairProjector::Stage) collocates
+    //! once for both.  Set by a basis that collocates on a ladder (GPW); empty otherwise.
+    //!@{
+    std::function<LevelFields(const hmat_t<T>& D)> applyLevels;
+    std::function<LevelFields(const std::vector<std::pair<const hmat_t<T>*, const PairProjection*>>& terms)> applyLevelsFolded;
+    //!@}
     //! MATRIX-FREE BACKWARD -- the ADJOINT of \ref apply: assemble the KS matrix \f$\langle i|f|j\rangle=\sum_k
     //! f(G_k)\,W_k(i,j)\f$ from a fitted G-space field \a f (\f$v_{xc}\f$ or \f$V_H\f$).  For a plane-wave basis
     //! this is the Fourier lookup \f$f(m_i-m_j)\f$; for GPW the analytic integrate-back on the fit grid's

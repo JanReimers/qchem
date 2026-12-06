@@ -54,6 +54,11 @@ public:
     Projections Zero() const override {return itsProjector->Zero();}
     void StarAverage(Projections& p, const Symmetry::StarGroup& group) const override
         {itsProjector->StarAverage(p,group);}
+    //! Every projection face above is my projector's, so its answer is mine.
+    std::optional<BasisSet::ProjectionKey> ContentKey() const override {return itsProjector->ContentKey();}
+    //! The ρ̃ projector's stage and finish (lane G option A step 2), so the Hartree fit shares the density's kept level collocation.
+    const BasisSet::PairProjector<dcmplx>* Stage(const std::vector<BasisSet::FoldBlockRef>& blocks) const override {return itsProjector->Stage(blocks);}
+    Projections Finish(const Projections& staged) const override {return itsProjector->Finish(staged);}
 
     // --- the first-order fitted Hartree face
     //! The fit, and its field's bound (built HERE, the refresh: \c RepulsionBound is then a pure read).

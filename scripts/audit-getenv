@@ -13,7 +13,6 @@ import re, sys, glob, os
 root = sys.argv[1]
 ALLOW = {"QCHEM_OPENMP_THREADS", "GPW_OMP_THREADS", "QCHEM_BLAS_THREADS",      # resources (D-THREADS)
          "OMP_NUM_THREADS", "KMP_BLOCKTIME",                                   # read only to DESCRIBE the run on the banner
-         "GPW_COLLOC_MEMO",                                                    # replay-cache depth: memory against time
          "QCHEM_DIAGNOSTICS",                                                  # output-only registry (qchem.Diagnostics)
          "GTH2UPF_VERBOSE"}                                                    # the gth2upf converter's print switch
 # Variables allowed ONLY in the named files.  HOME: the run-control directory ~/Code/qchem6-runs/control, read by the two FRONT-END mains

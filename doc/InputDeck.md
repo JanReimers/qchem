@@ -17,7 +17,7 @@ cd build/Release && ninja rundeck                                  # the one CLI
 ## 2. The rules (user rulings, 2026-10-03/04)
 
 1. **The deck is the only way to set a calculation choice or numerical-method value.**  There is no override-by-environment, no precedence rule.  A retired variable that is still set is reported once on stderr, **ignored**, and recorded in the run's
-   `provenance.ignoredEnvironment`.  What stays in the environment cannot change a number: threads (`QCHEM_OPENMP_THREADS`, `QCHEM_BLAS_THREADS`), `GPW_COLLOC_MEMO`, `QCHEM_DIAGNOSTICS=...`.  `scripts/audit-getenv` (ctest `GetenvAudit`) enforces it.
+   `provenance.ignoredEnvironment`.  What stays in the environment cannot change a number: threads (`QCHEM_OPENMP_THREADS`, `QCHEM_BLAS_THREADS`), `QCHEM_DIAGNOSTICS=...` (`GPW_COLLOC_MEMO` retired 2026-12-06 with the GPW memos).  `scripts/audit-getenv` (ctest `GetenvAudit`) enforces it.
 2. **The structure is just a NAME** — a key of `src/Structure/Data/materials.json` (`molecules.json` is not driven by decks yet).  Lattice, atoms, spin decoration and the pseudopotential vocabulary come from it and are never restated.  A supercell is a
    materials entry (`Si_diamond_2x2x2`), not a deck key.  Nothing FM/AFM-specific lives in the framework: an "arm" is built by the integration test that wants it.
    **The one exception, an INLINE structure** (2026-10-31, the GUI's door: a cell a user built has no registry name): `structure` is an OBJECT,
