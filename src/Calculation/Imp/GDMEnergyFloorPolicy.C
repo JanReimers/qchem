@@ -14,13 +14,14 @@ void ReportGDMEnergyFloor(const SCFIterator::EnergyFloorRecord& r)
     decided<<"the GDM line search judged its steps on the DECREASE of [F,D] from iteration "<<r.iteration<<" ("<<r.onFD
            <<" step(s)); E, which had no vote, drifted "<<std::scientific<<std::setprecision(2)<<r.eDrift<<" Ha over them";
     why<<std::scientific<<std::setprecision(3)<<"[F,D] "<<r.fd<<" reached the energy floor: no step on the orbital manifold can lower E by "
-       <<"more than G^2/(2 g Delta), which meets the energy's evaluation noise sigmaE at sqrt(2 g Delta sigmaE) = "<<r.bound
-       <<" (the rigorous bound, g "<<std::defaultfloat<<r.capacity<<std::scientific<<", Delta "<<r.gap<<" Ha; sigmaE = "
+       <<"more than G^2/(2 g kappa Delta), which meets the energy's evaluation noise sigmaE at sqrt(2 g kappa Delta sigmaE) = "<<r.bound
+       <<" (the rigorous bound, g "<<std::defaultfloat<<r.capacity<<std::scientific<<", Delta "<<r.gap<<" Ha, kappa "<<std::defaultfloat
+       <<r.curvature<<" the step curvature the line search measured over the gap model's"<<std::scientific<<"; sigmaE = "
        <<std::defaultfloat<<r.calibration<<std::scientific<<" eps|E| = "<<r.sigmaE<<" Ha, the calibration SCFParams::GDMEnergyNoise).  "
        <<"Below it an energy line search decides on noise, so [F,D] -- the gate's own measure -- decides instead";
     Report("GDMEnergyFloor", decided.str(), Verdict::Choose, why.str(), std::nullopt,
            {{"iteration",(long)r.iteration},{"fd",r.fd},{"bound",r.bound},{"capacity",r.capacity},{"gap",r.gap},
-            {"sigmaE",r.sigmaE},{"calibration",r.calibration},{"acceptedOnFD",(long)r.onFD},{"eDrift",r.eDrift}});
+            {"sigmaE",r.sigmaE},{"calibration",r.calibration},{"acceptedOnFD",(long)r.onFD},{"eDrift",r.eDrift},{"curvature",r.curvature}});
 }
 
 } // namespace qchem::policy

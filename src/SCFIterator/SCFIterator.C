@@ -78,6 +78,7 @@ struct EnergyFloorRecord
     double capacity     = 0.0;     //!< g, the level capacity (2 unpolarized, 1 per spin channel)
     size_t onFD         = 0;       //!< steps accepted on the [F,D] decrease
     double eDrift       = 0.0;     //!< sum of E(t) - E(0) over those steps (Ha): what E did while it had no vote
+    double curvature    = 1.0;     //!< kappa: the MEASURED step curvature over the gap model's (1/t* of the last line minimum), scaling Delta
 };
 
 //! \brief ONE CELL of the SCF iteration row: one column of the trace, as the console prints it AND as a plot wants it.
@@ -499,6 +500,15 @@ private:
     double          itsLineT=std::numeric_limits<double>::quiet_NaN();   //!< that geodesic's t (NaN when none was committed)
     bool            itsLineFallback=false;    //!< ...and whether the line minimum's safeguard kept the halving t
     EnergyFloorRecord itsEnergyFloor;   //!< \c EnergyFloor: reset by every Iterate
+    //! STEP MEMORY (OpenWork [G7], lane A 2026-12-05): the geodesic t the last line search accepted; the next one starts its halving
+    //! there, not at the model's t = 1 (reset to 1 by every Iterate).  See DirectMinStep.
+    double          itsLineMemoryT=1.0;
+    //! The floor path's own memory (an [F,D]-judged step measures no energy curvature): the t its last search accepted, DOUBLED
+    //! (to at most 1) when that search accepted its first trial, so it can never trap a crawl (reset to 1 by every Iterate).
+    double          itsFloorMemoryT=1.0;
+    //! kappa >= 1: the measured curvature along the last geodesic LINE MINIMUM over the gap model's, 1/t* (reset to 1 by every
+    //! Iterate).  It scales Delta in the energy floor's bound (GDMEnergyFloorFD).  See DirectMinStep.
+    double          itsStepCurvature=1.0;
     std::string     itsUnphysicalStop;   //!< \c UnphysicalStop: empty unless the last Iterate refused its first energy
     std::shared_ptr<tDM_CD<T>> itsCarried;   //!< a WorkingDensity / ExactResume seed, held to the first Iterate (see SeedRole)
     bool            itsCarriedIsWorking=false;   //!< ExactResume: the carried D becomes the working density there
