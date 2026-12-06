@@ -36,6 +36,7 @@ import qchem.HDF5;
 import qchem.Types;
 import qchem.Mesh;   // qcMesh::UnitCellKind (the field-mixer restart gate's XC mesh)
 import qchem.RunPolicy;   // RunPolicy::Deviations (the policy-keys gate)
+import qchem.RunControl;  // RunControl, RunCommand (the mid-SCF save-and-stop gate)
 
 using namespace qchem;
 namespace {
@@ -120,6 +121,60 @@ void ExpectExactResume(int multiplicity, bool complexBlocks)
 
 TEST(SolidState, ExactResume_UnPol_Real)  {ExpectExactResume(0, false);}
 TEST(SolidState, ExactResume_Pol_Complex) {ExpectExactResume(1, true);}
+
+// AN EXACT RESUME OF AN UNCONVERGED STATE ONTO GDM STARTS FROM THE TRUE GRADIENT (OpenWork [G7] "An EXACT RESUME of an unconverged
+// state onto the GDM rung starts with a zero gradient", lane A 2026-12-05).  A runctl save-and-stop in mid-SCF -- the recommended way
+// to pause a run -- saves D_in; the resume diagonalises F[D_in], so its orbitals' own D is D_out != D_in.  GDM's first Fock was built
+// from D_in and read in F[D_in]'s own eigenbasis: a gradient of ZERO by construction (LiCoO2 ball 4: [F,D] 3.7e-14 against a true
+// 1.44e-4), the energy floor switched on, no trial could beat it, and 24 line-search builds went before a STALLED mixed step.  The
+// claim: the first GDM row's [F,D] is the orbitals' true one -- of the order of the stopped run's last [F,D], never roundoff -- and
+// the line search never stalls on the way to the converged answer.  The ExactResume gates above restore CONVERGED states (D_in ~
+// D_out), which is why they never saw it.
+namespace {
+class ScriptedControl : public RunControl
+{
+public:
+    explicit ScriptedControl(std::vector<std::vector<RunCommand>> script) : itsScript(std::move(script)) {}
+    std::vector<RunCommand> Poll() override {return itsPolls<itsScript.size() ? itsScript[itsPolls++] : (++itsPolls, std::vector<RunCommand>{});}
+private:
+    std::vector<std::vector<RunCommand>> itsScript;
+    size_t itsPolls=0;
+};
+} // namespace
+TEST(SolidState, ExactResume_Unconverged_GDMStartsFromTheTrueGradient)
+{
+    SiRun si=Si(ivec3_t(2,2,2));
+    const std::string path=TempPath("ck1_si_stopped.h5");
+    std::filesystem::remove(path);
+    std::vector<double> stoppedFD;
+    {   // a cold run, stopped and saved at the end of iteration 3: far from converged
+        RunCommand save; save.kind=RunCommand::Kind::SaveAndStop; save.path=path;
+        auto calc=SolidCalculation::Prepare(SolidSetup::Resolve(*si.lat, si.mol, Options(0, "")),
+                                            [&stoppedFD](const SCFIterator::IterationRow& pr){ stoppedFD.push_back(pr.ValueOf("[F,D]")); }).TakeValue();
+        calc->Control(std::make_shared<ScriptedControl>(std::vector<std::vector<RunCommand>>{{}, {}, {save}}));
+        qchem::SetSCFCapHook([](const std::string&){});   // the stop is the point: it is reported, not a failure here
+        auto r=calc->Converge();
+        qchem::SetSCFCapHook([](const std::string& what){ ADD_FAILURE() << what; });
+        ASSERT_FALSE(r) << "the save-and-stop must stop the run at iteration 3 (pick a slower case if it converged)";
+        ASSERT_TRUE(std::filesystem::exists(path));
+    }
+    ASSERT_EQ(stoppedFD.size(), 3u);
+    RunOptions o=Options(0, "");
+    o.accelerator=SCFAccelerators::Type::GDM;
+    std::vector<double> FD;
+    testing::internal::CaptureStdout();
+    auto c=SolidCalculation::Restart(path, SolidSetup::Resolve(*si.lat, si.mol, o), Params(),
+                                     [&FD](const SCFIterator::IterationRow& pr){ FD.push_back(pr.ValueOf("[F,D]")); });
+    const std::string out=testing::internal::GetCapturedStdout();
+    std::filesystem::remove(path);
+    ASSERT_TRUE(c) << c.Error().details;
+    EXPECT_NE(out.find("EXACT RESUME"), std::string::npos) << "the gate is about an exact resume";
+    ASSERT_FALSE(FD.empty());
+    EXPECT_GT(FD.front(), 1e-3*stoppedFD.back()) << "GDM's first [F,D] is the orbitals' true one, not the zero of F[D_in] in its own eigenbasis";
+    EXPECT_EQ(out.find("line search STALLED"), std::string::npos) << "a resume from a true gradient descends";
+    auto r=(*c)->Result();
+    ASSERT_TRUE(r) << "the resumed GDM run converges";
+}
 
 // A state SIZED FOR ITS TARGET carries the density ball with its rasters: the auto ball is pilot-sized (the ball ladder doubles
 // cutoffFactor), and adopting the saved rasters skips the pilot, so a resume that kept the setup's own starting ball would walk to that
