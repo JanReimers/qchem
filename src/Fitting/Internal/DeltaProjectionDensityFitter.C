@@ -47,8 +47,7 @@ public:
     //! The cross term \f$(\rho|\tilde\rho)\f$ is exact (analytic \f$(kl|\delta_g)\f$); the self term \f$(\tilde\rho|\tilde\rho)\f$ that
     //! Dunlap's robust form also needs is NOT available (\f$(\delta_g|\delta_h)\f$ is singular at \f$g=h\f$), so the energy is first order
     //! in the fit error: \f$E_H-E_H^{exact}=\tfrac12(\rho|\tilde\rho-\rho)\f$, the mesh's charge error weighted by the exact potential.
-    //! \a trDV is not read.
-    double HartreeEnergy(const std::function<double()>& trDV) const override;
+    double HartreeEnergy() const override;
     //! \copydoc FirstOrderDensityFit<double>::DoFit -- the projections are \f$[\rho(r_g);\ \tilde v_g]\f$ (two per point, see the header).
     void DoFit(const Projections& proj) override;
     //! \brief THE FOCK MATRIX, \f$V_{ij}=\partial E_H/\partial D_{ij}\f$ exactly.  \f$E_H=\tfrac12\sum_gq_g\tilde v_g\f$ is bilinear in D

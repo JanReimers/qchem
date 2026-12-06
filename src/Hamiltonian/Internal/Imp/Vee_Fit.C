@@ -90,8 +90,7 @@ template <class T> void Vee_Fit<T>::RefreshForDensity(const tChargeDensity<T>* c
 template <class T> void Vee_Fit<T>::GetEnergy(EnergyBreakdown& te,const tDM_CD<T>* cd) const
 {
     if (this->newCD(cd)) Fit(*cd);
-    // Tr(D V) is a full contraction of every block, so it is computed only for a fitter whose energy reads it (a multipole).
-    const double e=itsFit->HartreeEnergy([&]{return cd->DM_Contract(this,cd);});
+    const double e=itsFit->HartreeEnergy();   // the fit's own E_H (no Tr(DV): X-a-2 retired its last reader, the multipole)
     te.Add("Eee", e, EnergyRole::Potential);   // Tr(D V_H[rho_mix]) under mixing is NOT 2e: not claimed
     if (itsNumElectrons>0.0)
     {

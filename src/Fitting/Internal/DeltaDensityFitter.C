@@ -62,7 +62,7 @@ public:
     //! \a folds: which orbital blocks fold together (the SALC blocks of one raw basis, D-IRREPFOLD-SALC), from the factory that knows them.
     DeltaDensityFitter(fbs_t fbs, const BasisSet::PointCoulombIntegrals& coulomb, const BasisSet::FitQuadrature& quad, BasisSet::FoldPlan folds={});
 
-    double HartreeEnergy(const std::function<double()>& trDV) const override;
+    double HartreeEnergy() const override;
     //! \copydoc FirstOrderDensityFit<double>::DoFit -- on a δ basis the projections ARE the fit (values at the points).
     void DoFit(const Projections& rho) override;
     //! \copydoc FirstOrderDensityFit<double>::Repulsion

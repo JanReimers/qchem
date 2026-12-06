@@ -4648,3 +4648,33 @@ information, and the ball policy must not fit a decay rate through it.
 The row (verbatim):
 
 | **The pilot's "density ball ×2" audit reference disagrees with CP2K on Li bcc** (lane H 2026-12-02) | Li bcc PBE k444, DZVP-MOLOPT-SR: after the raise our E = −7.470563 Ha agrees with CP2K (same basis + PP, 800/1200 Ry) to 3 µHa, yet the audit against its ball×2 reference reports −0.64 mHa (η_E 1.74 over its bound).  If the converged answer matches an independent code to 3 µHa, a 0.64 mHa audit gap says the REFERENCE is off, so the audit can raise a grid for nothing (or certify against the wrong value).  Record: `~/Code/qe-runs/Li/RECORD.md` | Rebuild the ×2 reference on Li k444 and compare its E with CP2K; find which piece of it is not converged (its raster, its fit, its quadrature) · `src/Calculation/Imp/SolidCalculation.C` (pilot audit) |
+
+
+## X-a-2 ✅ (2026-12-06, lane B, 44dda599c): the multipole Hartree's Fock is its energy's exact gradient
+
+**The row, verbatim (OpenWork §3B, before closing).**
+
+| **The multipole Hartree's Fock is not dE/dD (X-a-2)** (lane B 2026-12-06, measured in X-a; controller: its own row) | The multipole route's operator (`qcMesh::MultipoleCoulomb`, an operator on the δ fit since X-a) answers v = Kq for its two-leg energy E = qᵀKq − ½S(q), S the own-shell ⟨ρ̃|ρ̃⟩.  Neither Kq nor the δ operator's K̄q = ½(K+Kᵀ)q is that energy's gradient (pin 32).  WHY (corrected 2026-12-06, the one-site gate `HamiltonianForces.OneSitesMultipoleHartreeHIsItsEnergysDGradient`; X-a's first reading said cross-site): on ONE site Synthesize at the own nodes is Momentsᵀ, so qᵀKq = QᵀSolveQ = S and E = ½QᵀSolveQ; Kq then misses by the radial solve's own asymmetry ½(Solve − Solveᵀ), which grows with l (Ne one-site molecule 7.0e-8, Ar atom facade at l = 0 4.5e-10), and there K̄q would be exact.  With several sites the cross-site reads add to it, and K̄q is no longer the gradient (water: Kq 6.9e-8, K̄q 1.4e-7).  MEASURED, water LDA dzvp, Tr(J dD) against the central difference of E_H (exact for a quadratic E), worst of 3 random symmetric dD, scaled by ‖J‖_F‖dD‖_F (`HamiltonianForces.EachTermsHAgainstItsEnergysDGradient_DeltaAndMultipole`): **δ with K̄q 1.6e-12; multipole with Kq 6.9e-8; the multipole energy with K̄q 1.4e-7** (single-direction ratios to Tr(J dD) read 2.7e-7 and 2.3e-6 on two draws: a cancelling direction inflates them).  The multipole Vxc (a fitted-potential cell) misses by 4.7e-7 on the same measure.  So the SCF does not minimize the energy it reports, and the route has no force (`DeltaDensityFitter::ForceGap`: two-leg energy). | The operator answers the exact ∂E/∂q = 2K̄q − ½∇_qS(q) and computes E(q) itself, so `UsesTrDV` goes and Tr(DV) is no longer paid.  ∇S needs the adjoint of the own-shell travel; its pieces exist (`SynthesizeAdjoint`, `MomentsAdjoint`, `RadialPoissonSolver::SolveAdjoint`).  Payoff: H = dE/dD to roundoff, and the route's fixed-D force becomes buildable (the δ fitter's three legs plus the second leg's pullback).  Gate: `HamiltonianForces.EachTermsHAgainstItsEnergysDGradient_DeltaAndMultipole` tightens its multipole Hartree case (ceiling 1e-7) to the δ one (1e-10); the converged energy moves at second order in the 2.7e-7 Fock error, judged by pin 10 against `M_DFT.WaterLDA_MultipoleCoulomb`'s oracle. |
+
+**Ruling.**  The user's multipole plan, step 1: "Do the known fix for #2? For the Hartree, yes".  Design accepted by the controller (shared notes `laneB-X-a-2-DESIGN.md`).  Removing trDV ruled: "It's dead once the multipole computes its own E".
+
+**What moved.**
+- `qcMesh::MultipoleCoulomb::Potential` = ∂E/∂q of E = qᵀKq − ½S(q), computed as (K+Kᵀ)q − ½ Momentsᵀ[(∂S/∂C)/W + Solveᵀ ∂S/∂V].
+- `HartreeEnergy` takes E from q.  Two new `SiteMultipoles` functions, each with its transpose gate:
+  - `OwnShellProjection` (∂S/∂C);
+  - `OwnShellProjectionAdjoint` (∂S/∂V).
+- Tr(DV) is retired with its last reader: the operator, `PointCoulombIntegrals`, `FirstOrderDensityFit` and `Vee_Fit`.
+
+**Gates.**
+- H against the finite difference of E, worst of 3 random dD, scaled by ‖H‖‖dD‖:
+  - water: 1.5e-12 (was 6.9e-8);
+  - Ne as a one-site molecule: 5.5e-13 (was 7.0e-8);
+  - Ar via the atom facade: 1.3e-14 (was 4.5e-10);
+  - the δ controls: 1.6e-12 / 5.7e-12.
+- Short sweep 2142/2142.  The movers, judged by pin 10, all second order in the old 1e-7..1e-10 Fock error:
+  - water's multipole −1e-10;
+  - Xe ±1e-10;
+  - the Z=54 atom −1e-10;
+  - four GPW +U identity tests, 0.7..2.7e-9: deterministic, because the +U pseudo-atom's Hartree is the atom default, the multipole.
+- `_eqLCut_Long` passes.  RelChecked: 0 warnings.
+- The known red is restated to the multipole Vxc alone (that row stays open).

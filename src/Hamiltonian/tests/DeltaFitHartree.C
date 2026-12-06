@@ -129,7 +129,7 @@ TEST(DirectSumCoulomb, Linear)
     const auto op=qcMesh::MakeDirectSumCoulomb(mesh);
     const rvec_t v=op->Potential(q), v2=op->Potential(2.0*q);
     for (size_t g=0; g<mesh.size(); g+=997) EXPECT_NEAR(v2[g], 2.0*v[g], 1e-10*std::fabs(v[g]));
-    EXPECT_EQ(op->HartreeEnergy(7.0,q,v), 0.5*op->SelfRepulsion(q,v)) << "on points both legs are one number, so Tr(DV) is not needed";
+    EXPECT_EQ(op->HartreeEnergy(q,v), 0.5*op->SelfRepulsion(q,v)) << "on points both legs are one number";
 }
 
 // The energy the solve delivers, not its pointwise error.  The radial map r(t) inside each interval only shows here: a quadratic in log r
@@ -210,7 +210,12 @@ TEST(SiteMultipoles, OwnShellSelfEnergyMatchesTheClosedForm)
     const double p=a*b/(a+b);
     const double exact=std::sqrt(2*a/std::numbers::pi)+std::sqrt(2*b/std::numbers::pi)+2*std::erf(std::sqrt(p)*R)/R;
     EXPECT_NEAR(op->SelfRepulsion(q,v), exact, 2e-5);
-    EXPECT_EQ(op->HartreeEnergy(7.0,q,v), 7.0-0.5*op->SelfRepulsion(q,v)) << "a multipole's energy has two legs: Tr(DV) is the density's";
+    // Two legs, from q alone (X-a-2): q.Kq, which the δ operator's ½(K+Kᵀ)q gives exactly, less half the own-shell second leg.
+    const rvec_t Kbar=qcMesh::MakeRadialPoissonCoulomb(sites)->Potential(q);
+    double qKq=0.0;
+    for (size_t g=0; g<q.size(); g++) qKq+=q[g]*Kbar[g];
+    const double E=op->HartreeEnergy(q,v);
+    EXPECT_NEAR(E, qKq-0.5*op->SelfRepulsion(q,v), 1e-12*std::fabs(E)) << "a multipole's energy has two legs, both from the charges";
 }
 
 // H = dE/dD needs v = K q with K symmetric, which forces rely on.  The direct sum is, by construction.  The radial solve expands each
@@ -293,6 +298,10 @@ TEST(SiteMultipoles, EachStageOfTheAdjointIsTheTransposeOfItsForwardStage)
     const auto solver=qcMesh::RadialPoissonSolver(sites);
     const double py=Dot(G,solver.Solve(V)), pa=Dot(solver.SolveAdjoint(G),V);
     EXPECT_NEAR(py, pa, 1e-12*std::fabs(py)) << "the radial solve";
+    // The multipole's own-shell leg (X-a-2): OwnShellOverlap(F, G) = F . OwnShellProjection(G) = OwnShellProjectionAdjoint(F) . G.
+    const double so=sites->OwnShellOverlap(V,G), sp=Dot(V,sites->OwnShellProjection(G)), sq=Dot(sites->OwnShellProjectionAdjoint(V),G);
+    EXPECT_NEAR(sp, so, 1e-12*std::fabs(so)) << "OwnShellProjection is d/dF of OwnShellOverlap";
+    EXPECT_NEAR(sq, so, 1e-12*std::fabs(so)) << "OwnShellProjectionAdjoint is d/dG of OwnShellOverlap (the shell grid's synthesis, transposed)";
 }
 
 // A multipole fit is the one combination refused on a periodic structure: a correctness limit, stated as one.  The direct sum runs

@@ -18,10 +18,10 @@ DeltaDensityFitter::DeltaDensityFitter(fbs_t fbs, const BasisSet::PointCoulombIn
     itsC=rvec_t(itsW->size(),1.0/total);   // the initial guess: a uniform density of unit charge, as ConstrainedFF's guess is
 }
 
-double DeltaDensityFitter::HartreeEnergy(const std::function<double()>& trDV) const
+double DeltaDensityFitter::HartreeEnergy() const
 {
     if (itsV.size()==0) throw std::logic_error("DeltaDensityFitter: asked for an energy before any DoFit");
-    return itsCoulomb->HartreeEnergy(itsCoulomb->UsesTrDV() ? trDV() : 0.0, Projection(), itsV);
+    return itsCoulomb->HartreeEnergy(Projection(), itsV);
 }
 
 void DeltaDensityFitter::DoFit(const Projections& rho)
@@ -155,8 +155,8 @@ double DeltaDensityFitter::Integral() const
 
 std::string DeltaDensityFitter::ForceGap() const
 {
-    if (itsCoulomb->UsesTrDV()) return "the multipole operator's two-leg Hartree energy gives no force yet";
-    if (!itsCoulomb->CanPullbackSelfRepulsion()) return "the δ fit's Coulomb operator gives no pullback (the direct sum)";
+    if (!itsCoulomb->CanPullbackSelfRepulsion())
+        return "the δ fit's Coulomb operator gives no pullback (the direct sum; the multipole's second energy leg, its own row)";
     const qcMesh::Mesh& m=*itsMesh;
     if (m.size()!=itsW->size()) return "the δ fit's functions are not its mesh's points";
     if (m.NSites()==0 || m.OwnerOffsets().size()!=m.size()) return "the δ fit's mesh records no point owners (not an atom-centred build)";
