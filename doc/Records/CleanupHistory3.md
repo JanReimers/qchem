@@ -1657,3 +1657,18 @@ under Auto and the stated mesh otherwise.  The selector's unit tests moved with 
 `XCMeshSelector.*`, plus a test of the veto); the library keeps a test of `RequireNoRecipeUnderAuto`.
 
 **Gates.**  allTests built twice (the second says no work to do), 0 qchem warnings; short sweep 2138/2138; RelChecked `allTests` clean, 0 warnings.  anchordiff against `lane-b-fwd_short.log`: one mover, `ValenceBasisGen.Fluorine_q7_StandaloneGDMWaitsUnderTheRelaxCapAndReachesTheLadder` at −3.9e-9 Ha with equal iterations (40).  It is an atom on the standalone-GDM path, which lane A's 0ea29990f (merged in 4afde884d) changed; the selector runs only from `SolidSetup`, so the move is not this change's.  No mesh moved: every solid anchor stayed within 1e-10.
+
+## One magnetic ordering ✅ (closed 2026-12-06, tracker harvest by lane B)
+
+The row was STALE: its fix landed on 2026-11-12 as 8a46a068b ("The seed reads a stated siteSpins: one source for the magnetic ordering").
+`SolidSetup::Resolve` passes the stated `spins` (deck `solid.siteSpins`) into the seed key (`ResolveRunSeed`, qchem.SetupDecisions), and
+`Seed.C` takes `key.siteSpins` over the structure's flip bits, so the structure's atom spins are only the default when no ordering is stated.
+A stated ordering whose flips differ from the structure's files policy row `SeedSpins` (verdict choose).  The row's gate (an inline cell
+without atom spins seeds the stated AFM ordering) is three tests, all green in lane B's 2026-12-06 short sweep (lane-b-selector_short.log):
+`SeedSpins.AStatedOrderingOnASpinlessCellSeedsWhatTheStructuresFlipsSeed` (channel by channel to 1e-12),
+`GPW_MnO.Γ_Shub_Pol_SeedReadsTheStatedOrdering` (through the imposed engine; the unstated control is erased) and
+`SolidSetup.AStatedMagneticOrderingIsTheSeedsAndOverridesTheStructuresSpins`.
+
+The row, verbatim:
+
+· **One magnetic ordering has TWO sources of truth: the IonicSAD seed reads the STRUCTURE's atom `spin`, the imposition and stated ordering read `solid.siteSpins`** (lane G 2026-11-12, the user's actual "m_site 0.00000 at iteration 1"; owner lane B, with the Kerker row above).  A deck stating siteSpins [1,-1,0,0] on an inline cell WITHOUT atom spins seeds NON-magnetic, silently.  NiO AFM-II VA, autoTrim 1e-6, imposed, 1 iteration: inline without atom spin, no seed moment, iteration-1 m_site +0.000000; by name (NiO_AFM2) or inline WITH atom spin, seed mu ±3.372, m_site +2.480.  (The user's NiO_AFM2_JR2 lives in 'mine', so the GUI sent it inline; the GUI now carries the atom spins, qchem-GUI c7eb045, but a hand deck still hits it.)  FIX (one source): a stated `siteSpins` IS the run's ordering and the seed reads it; the structure's spins are only the default when siteSpins is absent; a stated siteSpins that differs from the structure's spins is printed as an override.  Gate: the inline-no-spin deck seeds ±3.372.  (NOT the Kerker row's cause: all three Kerker A/B decks name the shipped NiO_AFM2, so every arm carried atom spins; kerkerG0 is the only variable, checked 2026-11-12.)
