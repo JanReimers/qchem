@@ -74,8 +74,8 @@ public:
     std::optional<double> RepulsionBound() const override {RequireFit("a field bound"); return itsRepulsionBound;}
     hmat_t<double> Repulsion(const BasisSet::Orbital_DFT_IBS<double,dcmplx>& orb) const override {return RepulsionT<double>(orb);}
     hmat_t<dcmplx> Repulsion(const BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>& orb) const override {return RepulsionT<dcmplx>(orb);}
-    //! \f$E_H=\tfrac12\Omega\sum_G k(G)|\tilde\rho(G)|^2\f$: first order is exact on an orthonormal basis, so \a trDV is not asked.
-    double HartreeEnergy(const std::function<double()>&) const override
+    //! \f$E_H=\tfrac12\Omega\sum_G k(G)|\tilde\rho(G)|^2\f$: first order is exact on an orthonormal basis.
+    double HartreeEnergy() const override
     {
         RequireFit("an energy");
         qchem::report::Timed timer("scf: E_H G-space pairing (no matrix)");
@@ -124,7 +124,7 @@ public:
     Outcome<rmat3d_t,AD::NoGradient> MakeHartreeVirial() const override
     {
         RequireFit("a Hartree virial");
-        const double E=HartreeEnergy({});
+        const double E=HartreeEnergy();
         rmat3d_t V(0,0,0, 0,0,0, 0,0,0);
         for (const auto& [dm,r] : itsRho)
         {

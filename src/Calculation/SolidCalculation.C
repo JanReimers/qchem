@@ -788,11 +788,27 @@ private:
     //! name a KEY already in the map ("Exc", "Eee"), one matrix per (channel, matching term) in the fold's order -- the climbs' caches
     //! (\c CalibrateRasters: the Becke climb reads "Exc", the density ball's climb "Eee"), which compare two REFERENCES through the run's.
     using TermΔH = std::map<std::string, std::vector<hmat_t<dcmplx>>>;
-    GridAuditResult CompareAtFixedD(const char* by, const BasisSet::Gaussian::GPWTolerances& raster, const rvec3_t& shift, const std::string& reference,
-                                    const qcMesh::MeshParams* xcMesh=nullptr, double ballScale=1.0, TermΔH* termΔH=nullptr) const;
+    //! \a at: the fixed D and its density on the run's basis (\c MakeFixedDPoint), the caller's, shared by every comparison it makes.
+    struct FixedDPoint;
+    GridAuditResult CompareAtFixedD(const char* by, const FixedDPoint& at, const BasisSet::Gaussian::GPWTolerances& raster, const rvec3_t& shift,
+                                    const std::string& reference, const qcMesh::MeshParams* xcMesh=nullptr, double ballScale=1.0,
+                                    TermΔH* termΔH=nullptr) const;
     //! The D every fixed-D audit compares at, with each block's overlap on the run's basis: the last iterate's (its wave function), else
     //! the D \c PrepareRestart restored.  THROWS when the run has neither.
     SavedState FixedD() const;
+    //! \brief The fixed D (\c FixedD) and its density RESTORED ONCE on the run's basis: what one caller hands to every \c CompareAtFixedD it
+    //! makes while it holds D and the run's basis fixed (a pilot round, with its two references and every climb rung; a postSCF audit).
+    //! The run's side of a comparison is then the same density object each time, so refreshing the run's Hamiltonian on it again is a
+    //! read of what that density already keeps (its \c ProjectionMemo, the samplers' density state).  A restore per comparison built the
+    //! same density anew, and every refresh collocated it again: the lane G census (2026-12-06) found that this was every duplicate
+    //! collocation of a run's D (MnO Γ 7, Si Γ 2), once the D-value memo that hid them was deleted.  Valid until the run's basis or D
+    //! moves (a pilot round's re-convergence rebuilds both: the next round makes its own).
+    struct FixedDPoint
+    {
+        SavedState state;                                     //!< the D and each block's overlap on the run's basis (\c FixedD)
+        std::unique_ptr<qchem::ChargeDensity::cDM_CD> run;    //!< its density on the run's basis (\c RestoreDensity), never null
+    };
+    FixedDPoint MakeFixedDPoint() const;
     //! The reference tolerances of a grid audit: every raster demand at what the run's raster DELIVERS plus \a margin.
     BasisSet::Gaussian::GPWTolerances ReferenceRasters(double margin) const;
     //! \brief What a \c CompareAtFixedD reference on (\a raster, \a ballScale, \a xcMesh) will build, in sizes known BEFORE building it:

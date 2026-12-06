@@ -78,7 +78,7 @@ struct HartreeFixture
 std::pair<double,hmat_t<double>> Fit(Fitting::FirstOrderDensityFit<double>& f, const BasisSet::Real_DFT_OIBS& b, const hmat_t<double>& D)
 {
     f.DoFit(f.Forward(b).Forward(D));
-    return {f.HartreeEnergy([]{return 0.0;}), f.Repulsion(b)};
+    return {f.HartreeEnergy(), f.Repulsion(b)};
 }
 } // namespace
 

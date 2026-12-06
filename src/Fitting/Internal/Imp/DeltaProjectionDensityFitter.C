@@ -46,7 +46,7 @@ DeltaProjectionDensityFitter::DeltaProjectionDensityFitter(fbs_t fbs, std::share
 
 DeltaProjectionDensityFitter::~DeltaProjectionDensityFitter() = default;
 
-double DeltaProjectionDensityFitter::HartreeEnergy(const std::function<double()>&) const
+double DeltaProjectionDensityFitter::HartreeEnergy() const
 {
     if (itsV.size()==0) throw std::logic_error("DeltaProjectionDensityFitter: asked for an energy before any DoFit");
     double e=0.0;

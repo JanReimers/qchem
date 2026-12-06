@@ -31,7 +31,7 @@ export namespace qchem::Fitting
 //!     \f$\sum_f c_f\langle ab|1/r|f\rangle\f$.  So the term applies the repulsion by asking for it, and the basis answers in its own
 //!     realization (a \f$\delta\f$ mesh through its Coulomb operator; a plane wave as \f$k(G)\langle ab|G\rangle\f$).  No basis-kind
 //!     branch anywhere above.
-//!   - \c HartreeEnergy is the first-order energy; \a trDV is asked for only by a fitter whose energy needs it.
+//!   - \c HartreeEnergy is the fit's own energy, from its own coefficients (X-a-2 retired the density's Tr(DV) argument).
 //! One specialization per fit lineage, as \c PairProjector: the periodic one serves both block scalars.
 template <class T> class FirstOrderDensityFit;
 template <> class FirstOrderDensityFit<double> : public virtual BasisSet::PairProjector<double>
@@ -40,7 +40,7 @@ public:
     virtual ~FirstOrderDensityFit() = default;
     virtual void DoFit(const Projections& rho)=0;                                          //!< \f$\langle f|\rho\rangle\f$ from \c Project(*this)
     virtual hmat_t<double> Repulsion(const BasisSet::Orbital_DFT_IBS<double,double>&) const=0; //!< \f$\sum_f c_f\langle ab|1/r|f\rangle\f$
-    virtual double HartreeEnergy(const std::function<double()>& trDV) const=0;             //!< the first-order \f$E_H\f$ of the last fit
+    virtual double HartreeEnergy() const=0;                                                //!< the first-order \f$E_H\f$ of the last fit
     virtual double Integral() const=0;                                                     //!< the fit's charge \f$\int\tilde\rho\f$
     //! \brief A BOUND ON THE COULOMB FIELD this fit represents, for the quotient range audit (v2 §3; the user's 2026-11-27 framing ruling:
     //! the bound belongs to the face whose operator it bounds, and \c Repulsion is Coulomb, so the kernel is this face's own):
@@ -83,7 +83,7 @@ public:
     virtual void DoFit(const Projections& rho)=0;
     virtual hmat_t<double> Repulsion(const BasisSet::Orbital_DFT_IBS<double,dcmplx>&) const=0;   //!< a real TRIM block
     virtual hmat_t<dcmplx> Repulsion(const BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>&) const=0;   //!< a Bloch block
-    virtual double HartreeEnergy(const std::function<double()>& trDV) const=0;
+    virtual double HartreeEnergy() const=0;
     virtual double Integral() const=0;
     //! \brief A BOUND ON THE COULOMB FIELD this fit represents, for the quotient range audit (v2 §3; the user's 2026-11-27 framing ruling:
     //! the bound belongs to the face whose operator it bounds, and \c Repulsion is Coulomb, so the kernel is this face's own):

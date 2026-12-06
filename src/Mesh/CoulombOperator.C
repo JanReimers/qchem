@@ -39,13 +39,10 @@ public:
         for (size_t g=0; g<q.size(); g++) e+=q[g]*v[g];
         return e;
     }
-    //! \brief The Hartree energy of \a q and its own \a v.  \a trDV is \f$\mathrm{Tr}(DV)\f$, which only the density can supply.  On points
-    //! both legs of \f$\mathrm{Tr}(DV)-\tfrac12\langle\tilde\rho|\tilde\rho\rangle\f$ are the same number, so it is \f$\tfrac12\sum_gq_gv_g\f$
-    //! and \a trDV is not needed: first order in the mesh (ruled 2026-11-06).
-    virtual double HartreeEnergy(double /*trDV*/, const rvec_t& q, const rvec_t& v) const {return 0.5*SelfRepulsion(q,v);}
-    //! Does \c HartreeEnergy read \a trDV?  Only an operator whose two legs differ does (the multipole); the caller then
-    //! pays for \f$\mathrm{Tr}(DV)\f$, a full matrix contraction, only when it is used.
-    virtual bool UsesTrDV() const {return false;}
+    //! \brief The Hartree energy of \a q and its own \a v, \f$E(q)\f$, whose gradient \c Potential answers.  On points it is
+    //! \f$\tfrac12\sum_gq_gv_g\f$: first order in the mesh (ruled 2026-11-06).  An operator with a second energy leg (the multipole) computes
+    //! its own from \a q: it never needs the density's \f$\mathrm{Tr}(DV)\f$ (X-a-2, 2026-12-06: that parameter retired with its last user).
+    virtual double HartreeEnergy(const rvec_t& q, const rvec_t& v) const {return 0.5*SelfRepulsion(q,v);}
     //! \name THE DERIVATIVE of \c SelfRepulsion beside it, AT FIXED CHARGES (lane S 2026-11-23, the δ Hartree force's operator leg):
     //! \f$\partial(q^TKq)/\partial R_A\f$ per site of an atom-centred mesh, with \a q held and every point riding its owner site, so only the
     //! operator \f$K(R)\f$ moves -- scaled as the value is (no ½).  \f$q^TdKq\f$ is the exact derivative of the quadratic form for any K,
