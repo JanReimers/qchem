@@ -1,47 +1,19 @@
-// File: XCPolicy.C  The XC-quadrature RUN POLICY: the Becke recipe, the cost model, and the
-// Uniform-vs-Becke selector.
+// File: XCPolicy.C  The XC-quadrature RECIPES and COST MODEL: the calibrated Becke recipe and its ladder, the uniform sizing, the two
+// meshes' point counts, the radial-adequacy statistic, and the Auto-recipe check.
 //
 // Split from qchem.Mesh deliberately.  qchem.Mesh is the geometry-free VALUE layer (Mesh, MeshParams, the
-// Nyquist arithmetic) -- no I/O, no environment, no opinions.  Everything here is POLICY: which grid a run
-// should use, what the calibrated resolution is, and what to tell the user when they overrule it.  Keeping
-// the two apart is what lets the value layer stay quiet and the policy layer stay loud.
+// Nyquist arithmetic) -- no I/O, no environment, no opinions.  Here are the CALIBRATIONS: what the measured resolution of each
+// mesh kind is, and what a recipe costs.  (The module keeps its historical name; the choice between the kinds left, below.)
 //
-// WHY THE POLICY IS HERE AT ALL (D6, 2026-08-07): the production Becke recipe and the Auto resolution used
+// WHY THE CALIBRATIONS ARE HERE AT ALL (D6, 2026-08-07): the production Becke recipe and the Auto resolution used
 // to live in the anonymous namespace of IntegrationTests/GPW_SCF_UT.C -- a test file defining production
-// behaviour.  Tests read this policy now; they do not define it.
+// behaviour.  Tests read them now; they do not define them.
 //
-// THE SELECTOR (V1.26, user ruling 2026-08-07).  Uniform vs Becke is a SMOOTHNESS question, and smoothness
-// turns out to be a COST question with a computable crossover, because the two grids scale differently:
-//
-//   uniform:  n^3, n = UniformDivisions(a, E)          =>  ~ a^3 * alpha_max^(3/2)   -- grows with the
-//                                                          cell volume AND the sharpness of the basis
-//   Becke:    nAtoms * nRadial * nDirs(scheme, degree) =>  INDEPENDENT of alpha_max  -- grows with nAtoms
-//
-// So for a soft PP in a big smooth cell uniform wins easily, for sharp Gaussians Becke wins easily, and the
-// crossover is a division rather than a judgement call.  Measured with the production recipe: Si/sipp
-// (alpha_max=2, a=10.26) wants 6,859 uniform points against ~36,000 free-Becke; F (alpha_max=40, a=8.7)
-// wants 357,911 against the same ~36,000.  A factor ~7 either way -- which is why the user's "GPW with any
-// high exponents have to, in practice, use Becke" is a statement about cost, not taste.
-//
-// THREE THINGS THE COST MODEL IS NOT ALLOWED TO FORGET (all one asymmetry -- see kUniformMargin):
-//   (1) The comparison is NOT equal-accuracy.  UniformDivisions sizes for the band-limited DENSITY, but the
-//       XC integrand v_xc(rho) ~ rho^(1/3) is pointwise-NONLINEAR and not band-limited at all (this is what
-//       relCutoff exists for).  So the uniform number is a LOWER BOUND on what uniform really needs, while
-//       Becke's radial clustering handles the core natively.  The comparison is biased toward uniform.
-//   (2) => therefore a MARGIN, not a tie-break: uniform must win by kUniformMargin to be chosen, so the grey
-//       zone defaults to the safe grid.
-//   (3) => therefore the diagnostics are ASYMMETRIC: forcing Uniform where Becke is cheaper is usually the
-//       dearer AND weaker choice and warns; forcing Becke where uniform is cheaper is usually just wasteful,
-//       and only says so.
-//
-// "USUALLY", NOT "ALWAYS" -- a counterexample the tree already knew about, found by running these diagnostics
-// over the suite (GPW_SCF.SiPseudoAtomInBoxMatchesFinite).  BECKE IS NOT UNCONDITIONALLY SAFE: a freely
-// rotating DEGENERATE density (that gate's half-filled 3p atom) has orientation-DEPENDENT quadrature error on
-// Becke's FIXED-AXIS angular grid -- v_xc is nonlinear, so an anisotropic rho's error rotates with it -- which
-// turned an energy-neutral rotation into a ~Ha-scale oscillation.  That test pins Uniform for exactly this
-// reason.  So the warning states the COST FACT and names the exception; it does not prescribe Becke.
-// (Smearing fixes it -- fractional occupation restores the symmetric density -- so the exception is narrow,
-// but it is real, and it is the one case where the asymmetry above inverts.)
+// THE SELECTOR LEFT (V-AUTO-XC-SELECTOR-IN-LIBRARY, lane B 2026-12-06): which grid an unstated run takes (Uniform vs Becke on the point
+// counts below, kUniformMargin) and what to say about a stated one is a POLICY, and policies live only in the policy layer (CLAUDE.md,
+// framework vs efficiency).  It is \c qchem::policy::ResolveXCMesh (qchem.XCRoutePolicy), beside selector A, and it files its rows there.
+// What stays here is what any caller may ask of a mesh recipe: its calibrated values, its size and its cost.
+
 export module qchem.Mesh.XCPolicy;
 import std.compat;
 export import qchem.Mesh;
@@ -204,7 +176,7 @@ MeshParams XCAuditReference(MeshParams run, int nRadial, int angularDegree, cons
 //! SHARPNESS sources, both expressed as Gaussian exponents so one predicate covers both.
 //!
 //! A default-constructed value means "no information", which the selector reads as "choose the safe grid"
-//! rather than guessing -- see \c ResolveXCMesh.
+//! rather than guessing -- see \c qchem::policy::ResolveXCMesh.
 struct XCMeshSharpness
 {
     double cellEdge = 0.0;   //!< Longest cell edge (a.u.).  Binds the isotropic uniform division count.
@@ -227,11 +199,6 @@ struct XCMeshSharpness
 
     bool Known() const {return cellEdge>0.0 && nAtoms>0 && alphaMax>0.0;}
 };
-
-//! \brief The margin uniform must win by to be selected.  NOT a tuning knob for accuracy -- it exists
-//! because the cost comparison is systematically biased toward uniform (see the file header), so a bare
-//! `<` would pick the riskier grid throughout the grey zone.
-inline constexpr double kUniformMargin = 2.0;
 
 //! \brief The density-scale cutoff a uniform mesh must reach for this run: \f$C\alpha_{\max}+\alpha_{pp}\f$.
 //!
@@ -273,38 +240,10 @@ double RadialResolutionRatio(const MeshParams&, double alphaMax);
 //! {Si, Mn-atom, Al, MnO} before promoting it -- MnO is the open-shell oxide none of the four cover.
 inline constexpr double kRadialRatioFloor = 3.0;
 
-//! \brief Resolve the XC-quadrature choice for a run whose sharpness is KNOWN.
-//!
-//! - explicit \c Uniform or \c Becke: HONOURED, with an ASYMMETRIC diagnostic -- a warning for the
-//!   strictly-dominated choice (forced Uniform where Becke is cheaper, or a Uniform mesh too coarse for the
-//!   system), an information line for the merely-wasteful one.  This half is LIVE.
-//! - \c cellKind==Auto: the cost comparison is computed and ANNOUNCED, but the answer is still the calibrated
-//!   Becke recipe unless the selector is ARMED (\c GPW_XCGRID_AUTOSELECT=1).
-//!
-//! \warning WHY \c Auto DOES NOT YET ACT ON THE VERDICT.  The margin is not calibrated, and the cost model
-//! disagrees with a measurement already in the tree: for Si/sipp it makes uniform ~3-5x cheaper, which would
-//! undo the 2026-08-01 Becke-default flip that was itself the result of a measurement.  Since the comparison
-//! is known to be biased toward uniform (it sizes for the band-limited density, not for the nonlinear
-//! \f$v_{xc}(\rho)\f$ -- see the file header), the disagreement is exactly what \c kUniformMargin is supposed
-//! to absorb, and its value is a guess until the D8-compliant grid-convergence measurement fixes it.  Arming
-//! it before then would move every pinned anchor on a heuristic.  Announcing it on every run makes each
-//! existing GPW test print its own crossover data, which IS the instrument that calibration needs.
-MeshParams ResolveXCMesh(const MeshParams& mp, const XCMeshSharpness&);
-
-//! \brief \a allowBecke=false FORCES the uniform grid, sized from the basis, whatever \a mp asked for.
-//!
-//! The seam for \c qchem::RunPolicy::BeckeXC (\c CP2K_COMPAT): CP2K evaluates \f$V_{xc}\f$ on the uniform
-//! realspace grid, so a head-to-head row must too.  The POLICY lives with the caller and the SIZING lives
-//! here — handing back a bare \c cellKind would leave \c nUniform's basis-blind default of 20 in charge,
-//! which is precisely the under-resolution the selector exists to prevent.  \a allowBecke=true is exactly
-//! the two-argument overload above.
-MeshParams ResolveXCMesh(const MeshParams& mp, const XCMeshSharpness&, bool allowBecke);
-
-//! \brief The no-information overload: resolve \c Auto to Becke, the SAFE grid.
-//!
-//! Not a convenience -- a deliberate fallback for a caller that cannot state the run's sharpness.  Becke is
-//! correct for every system and merely wasteful for smooth ones, so it is the right answer to "I do not
-//! know"; guessing uniform from a default-constructed sharpness would be an under-resolution.
-MeshParams ResolveXCMesh(const MeshParams& mp);
+//! \brief AUTO PICKS THE KIND, NOT THE RECIPE (OpenWork §3, 2026-10-26): under \c cellKind Auto a grid field set beside it would be
+//! IGNORED (Auto resolves to a calibrated recipe), so a set field THROWS \c std::invalid_argument naming it.  "Not set" = equal to the
+//! facade default (\c XCMeshDefault) or to the bare struct default.  A kind other than Auto passes.  A fact about the recipe, so it
+//! stays in the library; its clients are the selector (\c qchem::policy::ResolveXCMesh) and the deck's resolve-time check.
+void RequireNoRecipeUnderAuto(const MeshParams&);
 
 } //export namespace qchem::qcMesh

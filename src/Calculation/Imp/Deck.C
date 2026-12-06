@@ -33,7 +33,7 @@ import qchem.BasisSet.Gaussian.Point.Readers.Gaussian94Import;   // SubsetBasis:
 import qchem.XCRhoPolicy;                   // RefuseUnroutedGradient: Vet refuses a GGA as the setup will
 import qchem.SetupDecisions;                // RequireVxcAdmitted: Vet refuses a pin-30 cell as the setup will
 import qchem.SolidSetup;                    // SolidXCMesh: the cell's XC mesh, defaulted as the setup does
-import qchem.Mesh.XCPolicy;                 // ResolveXCMesh (a recipe field under cellKind Auto is refused at resolve)
+import qchem.Mesh.XCPolicy;                 // RequireNoRecipeUnderAuto (a recipe field under cellKind Auto is refused at resolve)
 import qchem.BasisSet.Gaussian.Point.Factory;
 import qchem.StructureData;   // KindOf
 import qchem.MoleculeSetup;        // MoleculeSetup::Admit, MoleculeXCMesh: a molecule deck's setup (P0c)
@@ -1288,7 +1288,7 @@ Materials::Material Resolve(RunSpec& spec)
     try { RequireConsistentSiteCharges(spec.opts, *m.cell); }
     catch (const std::invalid_argument& e) { throw std::runtime_error("deck: "+std::string(e.what())); }   // the refusal names its own deck key (OOD [G5] (d))
     // AUTO PICKS THE KIND, NOT THE RECIPE (OpenWork §3, 2026-10-26): the mesh policy's own refusal, run here so --check catches it too.
-    try { (void)qcMesh::ResolveXCMesh(spec.opts.xcMesh.value_or(qcMesh::XCMeshDefault())); }
+    try { qcMesh::RequireNoRecipeUnderAuto(spec.opts.xcMesh.value_or(qcMesh::XCMeshDefault())); }
     catch (const std::invalid_argument& e) { const std::string w=e.what(); throw std::runtime_error("deck: xc.mesh"+(w.rfind("xcMesh",0)==0 ? w.substr(6) : ": "+w)); }
 
     // PRE-FLIGHT of the postSCF list (each message names the action and what to change): the old probes found these out AFTER the SCF.

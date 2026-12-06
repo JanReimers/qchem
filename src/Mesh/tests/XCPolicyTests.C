@@ -1,11 +1,12 @@
-// File: src/Mesh/tests/XCPolicyTests.C  The XC-quadrature policy: Nyquist arithmetic, cost model, selector.
+// File: src/Mesh/tests/XCPolicyTests.C  The XC-quadrature calibrations: Nyquist arithmetic, cost model, the Becke ladder (the
+// selector's own tests moved with it to src/Calculation/tests/XCRoutePolicy.C, 2026-12-06).
 //
 // V1.26.  Two things are pinned here that are easy to get wrong silently:
 //   (1) UniformDivisions/UniformCutoff are INVERSES.  They are the bridge between MeshParams' two spellings
 //       of one quantity (eCut and nUniform), so every resolution question in the project routes through
 //       them; if they drifted apart, "is this mesh fine enough?" would get a different answer from "how fine
 //       is this mesh?".
-//   (2) The selector's DIRECTION.  The whole point is that the crossover moves with alpha_max, so a soft
+//   (2) The cost model's DIRECTION.  The whole point is that the crossover moves with alpha_max, so a soft
 //       system must favour uniform and a sharp one must favour Becke -- and Becke's cost must NOT move with
 //       alpha_max at all, which is what makes the crossover exist.
 #include "gtest/gtest.h"
@@ -153,69 +154,23 @@ TEST(XCPolicy, RadialRatioFloorSeparatesProductionFromTheMeasuredInadequateClass
 }
 
 //================================================================================================
-//  The selector
+//  The Auto-recipe check (the selector itself is policy: qchem::policy::ResolveXCMesh, src/Calculation/tests/XCRoutePolicy.C)
 //================================================================================================
 
-// Explicit choices are HONOURED -- the user's ruling is that this is their decision, so no verdict of the
-// cost model may override it.  (The diagnostics are console-only; what is pinned here is the return value.)
-TEST(XCPolicy, ExplicitChoiceIsAlwaysHonoured)
-{
-    XCMeshSharpness sharp{.cellEdge=8.7, .nAtoms=2, .alphaMax=40.0};    // Becke territory
-    MeshParams u; u.cellKind=UnitCellKind::Uniform; u.nUniform=20;
-    EXPECT_EQ(ResolveXCMesh(u,sharp).cellKind, UnitCellKind::Uniform)   // dominated, but honoured
-        << "the selector must never override an explicit grid choice";
-    MeshParams b; b.cellKind=CellKind::RecipeStated(UnitCellKind::Becke);
-    XCMeshSharpness soft{.cellEdge=10.26, .nAtoms=2, .alphaMax=2.0};
-    EXPECT_EQ(ResolveXCMesh(b,soft).cellKind, UnitCellKind::Becke);
-}
-
-// Auto with NO sharpness information must fall back to Becke, the SAFE grid -- never guess uniform from a
-// default-constructed sharpness, which would be an under-resolution dressed as a decision.
-TEST(XCPolicy, AutoWithoutSharpnessTakesTheSafeGrid)
-{
-    MeshParams a; a.cellKind=UnitCellKind::Auto;
-    EXPECT_EQ(ResolveXCMesh(a, XCMeshSharpness{}).cellKind, UnitCellKind::Becke);
-    EXPECT_EQ(ResolveXCMesh(a).cellKind,                    UnitCellKind::Becke);
-}
-
 // AUTO PICKS THE KIND, NOT THE RECIPE (OpenWork §3, 2026-10-26): a grid field set beside Auto used to be DROPPED (a β-MnO₂ mesh-
-// convergence run came back bit-identical).  It now throws, naming the field; stating the kind honours the same field.
+// convergence run came back bit-identical).  It now throws, naming the field; a stated kind passes.
 TEST(XCPolicy, AGridFieldSetUnderAutoThrowsNamingIt)
 {
     MeshParams a; a.cellKind=UnitCellKind::Auto; a.nRadial=60;
-    try { (void)ResolveXCMesh(a); FAIL() << "nRadial under Auto must throw"; }
+    try { RequireNoRecipeUnderAuto(a); FAIL() << "nRadial under Auto must throw"; }
     catch (const std::invalid_argument& e) { EXPECT_NE(std::string(e.what()).find("nRadial"), std::string::npos) << e.what(); }
-    EXPECT_THROW((void)ResolveXCMesh(a, XCMeshSharpness{}), std::invalid_argument) << "the sharpness overload too";
     MeshParams u; u.cellKind=UnitCellKind::Auto; u.eCut=50.0;
-    EXPECT_THROW((void)ResolveXCMesh(u), std::invalid_argument) << "a uniform recipe field is dropped by Auto as well";
+    EXPECT_THROW(RequireNoRecipeUnderAuto(u), std::invalid_argument) << "a uniform recipe field is dropped by Auto as well";
     MeshParams b=a; b.cellKind=CellKind::RecipeStated(UnitCellKind::Becke);
-    EXPECT_EQ(ResolveXCMesh(b).nRadial, 60) << "stating the kind: the field is honoured";
+    EXPECT_NO_THROW(RequireNoRecipeUnderAuto(b)) << "stating the kind: the field is honoured";
     MeshParams d; d.cellKind=UnitCellKind::Auto;
-    EXPECT_NO_THROW((void)ResolveXCMesh(d)) << "nothing set: Auto as before";
-}
-
-// ARMED 2026-08-08 (V2.4): Auto now ACTS on the cost verdict.  The margin was validated by converged-run
-// A/B on both systems the selector routes to uniform (GPW_SCF.DISABLED_GridRouteAB_*): uniform at its own
-// cutoff matched the fine reference at least as well as the PRODUCTION Becke mesh, for 4-15x fewer points.
-// This test replaces AutoStillResolvesToBeckeWhileTheSelectorIsDisarmed, deliberately, as that item required.
-TEST(XCPolicy, AutoActsOnTheCostVerdict)
-{
-    MeshParams a; a.cellKind=UnitCellKind::Auto;
-    // A genuinely soft PP-free system.  NB this WAS Si/sipp (alphaPP=2.58, uniform 13,824 pts) -- the
-    // R2.15 Lebedev flip cheapened the Becke side 450->302 dirs (36,000->24,160 pts), which moves
-    // Si/sipp INSIDE the 2x margin: it now routes to Becke, the safe direction, exactly as the cost
-    // model should.  What this test pins is the MECHANISM (the verdict is acted on and sized), so the
-    // uniform-side case is one that wins on either scheme.
-    XCMeshSharpness soft{.cellEdge=10.26, .nAtoms=2, .alphaMax=2.0};
-    EXPECT_LE(double(UniformMeshCost(soft))*kUniformMargin, double(BeckeMeshCost(BeckeXCParams(),soft)));
-    const MeshParams u=ResolveXCMesh(a,soft);
-    EXPECT_EQ(u.cellKind, UnitCellKind::Uniform);
-    // ...and it must SIZE what it chose.  Handing back a bare cellKind would leave nUniform's basis-blind
-    // default of 20 in charge, which is the under-resolution the selector exists to prevent.
-    EXPECT_DOUBLE_EQ(u.eCut, RequiredUniformCutoff(soft));
-
-    XCMeshSharpness sharp{.cellEdge=8.7, .nAtoms=2, .alphaMax=40.0};                  // F-like: Becke wins
-    EXPECT_EQ(ResolveXCMesh(a,sharp).cellKind, UnitCellKind::Becke);
+    EXPECT_NO_THROW(RequireNoRecipeUnderAuto(d)) << "nothing set";
+    EXPECT_NO_THROW(RequireNoRecipeUnderAuto(XCMeshDefault())) << "the facade default";
 }
 
 // When the selector IS armed it must SIZE the uniform mesh it hands back -- returning a bare cellKind would

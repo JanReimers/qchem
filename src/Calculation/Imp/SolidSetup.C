@@ -8,7 +8,8 @@ import qchem.BasisSet.Gaussian.Lattice.LatticeSum1E;   // ToleranceBinding (the 
 import qchem.BasisSet.Gaussian.Lattice.RasterLadder;   // ExponentAtCutoff, kResolutionEps: alpha_max from the basis's Resolution
 import qchem.Pseudopotential.GTH_Potentials;   // GetGTH -> HGH local PP -> alpha_pp
 import qchem.PeriodicTable;                    // thePeriodicTable().GetZ (element symbol -> Z)
-import qchem.Mesh.XCPolicy;                    // XCMeshSharpness / ResolveXCMesh (the grid decision)
+import qchem.Mesh.XCPolicy;                    // XCMeshSharpness, the recipes and the cost model the grid decision reads
+import qchem.XCRoutePolicy;                    // policy::ResolveXCMesh, the point-count selector (the grid decision)
 import qchem.SetupDecisions;   // the structure-neutral decisions (spin channels, seed, Vxc admission), shared with MoleculeSetup
 import qchem.BasisSet.Gaussian.Lattice.SphericalLatticeView;   // MakeSphericalLatticeView (GaussianBasisRecipe::angular)
 import qchem.Policy;                           // policy::Refuse: each refusal files its row where it fires
@@ -130,7 +131,7 @@ static void RefuseUnrealizedRoutes(const RunOptions& o)
 // dense Φ tables; every other periodic route refuses with what to state instead.  An admitted GGA files a "choose" row.
 // SELECTOR A, THE ENTRY (user ruling 2026-11-25, relayed: "I agree for 1. uniform first for LDA energy runs"; the rule, kept neutral to the
 // structure and the functional: THE CHEAPEST ROUTE THAT CAN MEET EPS, the uniform route tried first where it is the cheap one).  Under an
-// unstated xc.mesh the point-count selector (qcMesh::ResolveXCMesh) picks Becke for every system with sharp cores, but its count is not the
+// unstated xc.mesh the point-count selector (policy::ResolveXCMesh) picks Becke for every system with sharp cores, but its count is not the
 // run's cost: the uniform XC rides the raster the Hartree term builds anyway.  MEASURED (lane B, same decks, the uniform route against
 // the Becke climb): on main fb77 MnO eps 1e-5 179 vs 992 s, eps 1e-6 394 vs 2605 s; on main 6002b2492 (lane A's routing) NaF Γ eps 1e-5
 // 181 s NOT SETTLED vs 79 s, so the claim is per system and re-measured on the six-case table (doc: the selector-A design note) before
@@ -238,7 +239,7 @@ static void ResolveXCRoute(SolidSetup& s, const qcMesh::MeshParams& asked, const
                    std::string("xc.mesh is unstated and ")+(!beckeIsAFallback ? "the Becke mesh is vetoed (policy.beckeXC)"
                                                           : !pilotWillMeasure ? "no pilot measures this run (accuracy 0, or a stated calibration)"
                                                           :                     "the basis sharpness is unknown")
-                   +": the point-count selector picks ("+counts+", uniform must win by "+std::to_string(qcMesh::kUniformMargin)+"x)");
+                   +": the point-count selector picks ("+counts+", uniform must win by "+std::to_string(policy::kUniformMargin)+"x)");
 }
 
 void ResolveRasterRouting(SolidSetup& s, Hamiltonian::VxcFit asked)
@@ -834,7 +835,7 @@ std::shared_ptr<SolidSetup> SolidSetup::Decide(const Lattice_3D& lat, std::share
         const bool gga=Hamiltonian::IsDFT(*opts.model) && Hamiltonian::ConsumesDensityGradient(Hamiltonian::ModelToXC(*opts.model));
         if (gga && !s->planeWave && asked.cellKind==qcMesh::UnitCellKind::Auto) {asked.cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke); s->ggaChoseBecke=true;}   // the default IS the Becke recipe under Auto
         const qcMesh::XCMeshSharpness sharp=GatherSharpness(lat, *s->mol, *s->pp, s->InvariantXCMesh());
-        s->xcMesh = qcMesh::ResolveXCMesh(asked, sharp, s->policy.BeckeXC());
+        s->xcMesh = policy::ResolveXCMesh(asked, sharp, s->policy.BeckeXC());
         if (xcInvarianceDecided) ReportXCMeshInvariance(*s, sharp);   // its row, with both meshes' point counts on the resolved recipe
         ResolveXCRoute(*s, asked, sharp, beckeKindOnly, opts.solid.images==BasisSet::Gaussian::CellImages::HomeCellOnly);   // selector A: an energy run with a pilot tries the uniform route first (policy SolidXCRoute)
         // ...AND SIZED FROM EPS (controller ruling 2026-11-21, pin 31): a pilot to come climbs this mesh as a geometry run's does, so it ENTERS at
