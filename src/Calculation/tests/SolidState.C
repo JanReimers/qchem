@@ -141,23 +141,27 @@ private:
     size_t itsPolls=0;
 };
 } // namespace
+// A cold Si k222 run, stopped and saved by runctl at the end of iteration 3 (far from converged); returns its [F,D] per row.
+static std::vector<double> SaveStoppedSi(const SiRun& si, const std::string& path)
+{
+    std::filesystem::remove(path);
+    std::vector<double> stoppedFD;
+    RunCommand save; save.kind=RunCommand::Kind::SaveAndStop; save.path=path;
+    auto calc=SolidCalculation::Prepare(SolidSetup::Resolve(*si.lat, si.mol, Options(0, "")),
+                                        [&stoppedFD](const SCFIterator::IterationRow& pr){ stoppedFD.push_back(pr.ValueOf("[F,D]")); }).TakeValue();
+    calc->Control(std::make_shared<ScriptedControl>(std::vector<std::vector<RunCommand>>{{}, {}, {save}}));
+    qchem::SetSCFCapHook([](const std::string&){});   // the stop is the point: it is reported, not a failure here
+    auto r=calc->Converge();
+    qchem::SetSCFCapHook([](const std::string& what){ ADD_FAILURE() << what; });
+    EXPECT_FALSE(r) << "the save-and-stop must stop the run at iteration 3 (pick a slower case if it converged)";
+    EXPECT_TRUE(std::filesystem::exists(path));
+    return stoppedFD;
+}
 TEST(SolidState, ExactResume_Unconverged_GDMStartsFromTheTrueGradient)
 {
     SiRun si=Si(ivec3_t(2,2,2));
     const std::string path=TempPath("ck1_si_stopped.h5");
-    std::filesystem::remove(path);
-    std::vector<double> stoppedFD;
-    {   // a cold run, stopped and saved at the end of iteration 3: far from converged
-        RunCommand save; save.kind=RunCommand::Kind::SaveAndStop; save.path=path;
-        auto calc=SolidCalculation::Prepare(SolidSetup::Resolve(*si.lat, si.mol, Options(0, "")),
-                                            [&stoppedFD](const SCFIterator::IterationRow& pr){ stoppedFD.push_back(pr.ValueOf("[F,D]")); }).TakeValue();
-        calc->Control(std::make_shared<ScriptedControl>(std::vector<std::vector<RunCommand>>{{}, {}, {save}}));
-        qchem::SetSCFCapHook([](const std::string&){});   // the stop is the point: it is reported, not a failure here
-        auto r=calc->Converge();
-        qchem::SetSCFCapHook([](const std::string& what){ ADD_FAILURE() << what; });
-        ASSERT_FALSE(r) << "the save-and-stop must stop the run at iteration 3 (pick a slower case if it converged)";
-        ASSERT_TRUE(std::filesystem::exists(path));
-    }
+    const std::vector<double> stoppedFD=SaveStoppedSi(si, path);
     ASSERT_EQ(stoppedFD.size(), 3u);
     RunOptions o=Options(0, "");
     o.accelerator=SCFAccelerators::Type::GDM;
@@ -174,6 +178,37 @@ TEST(SolidState, ExactResume_Unconverged_GDMStartsFromTheTrueGradient)
     EXPECT_EQ(out.find("line search STALLED"), std::string::npos) << "a resume from a true gradient descends";
     auto r=(*c)->Result();
     ASSERT_TRUE(r) << "the resumed GDM run converges";
+}
+
+// AN EXACT RESUME'S FIRST ROW READS AN HONEST [F,D] (OpenWork [G7], lane S's finding on LiCoO2 r007, lane A 2026-12-06).  The fixed-point
+// twin of the gate above: the saved D_in drives the first Fock and the restored orbitals diagonalise F[D_in] itself, so the accelerator
+// read that F in its own eigenbasis -- roundoff by construction -- and a run gated on [F,D] alone printed "CONVERGED iters=1" without
+// moving (Si_off Gamma: saved at 4.3e-8, gate 1e-11, read 9.1e-15).  The claim: row 1's [F,D] is the output's own, of the order of the
+// stopped run's, and the resume ITERATES to its gate.  Every other gate is off, so nothing but [F,D] can stop it.
+TEST(SolidState, ExactResume_Unconverged_FixedPointFirstRowIsNotRoundoff)
+{
+    SiRun si=Si(ivec3_t(2,2,2));
+    const std::string path=TempPath("ck1_si_stopped_fp.h5");
+    const std::vector<double> stoppedFD=SaveStoppedSi(si, path);
+    ASSERT_EQ(stoppedFD.size(), 3u);
+    RunOptions o=Options(0, "");
+    o.accelerator=SCFAccelerators::Type::Null;   // the fixed-point driver: no line search rebuilds the Fock
+    SCFParams p=Params();
+    p.MinΔρPerElectron=std::nullopt; p.MinΔE=std::nullopt; p.MinΔFD=std::nullopt; p.MinFD=1e-9;
+    std::vector<double> FD;
+    testing::internal::CaptureStdout();
+    auto c=SolidCalculation::Restart(path, SolidSetup::Resolve(*si.lat, si.mol, o), p,
+                                     [&FD](const SCFIterator::IterationRow& pr){ FD.push_back(pr.ValueOf("[F,D]")); });
+    const std::string out=testing::internal::GetCapturedStdout();
+    std::filesystem::remove(path);
+    ASSERT_TRUE(c) << c.Error().details;
+    EXPECT_NE(out.find("EXACT RESUME"), std::string::npos) << "the gate is about an exact resume";
+    ASSERT_FALSE(FD.empty());
+    EXPECT_GT(FD.front(), 1e-3*stoppedFD.back()) << "row 1's [F,D] is the output's own, not F[D_in] read in its own eigenbasis";
+    EXPECT_GT(FD.size(), 1u) << "a state stopped at [F,D] " << stoppedFD.back() << " cannot meet a 1e-9 gate without iterating";
+    auto r=(*c)->Result();
+    ASSERT_TRUE(r) << "the resume reaches its gate honestly";
+    EXPECT_LT(FD.back(), 1e-9);
 }
 
 // A state SIZED FOR ITS TARGET carries the density ball with its rasters: the auto ball is pilot-sized (the ball ladder doubles

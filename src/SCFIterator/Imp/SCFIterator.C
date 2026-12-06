@@ -468,7 +468,7 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
             itsWaveFunction->FillOrbitals(*itsOccPolicy, ipar.MergeTol);
             SetWorkingCD(cd_t(itsWaveFunction->GetChargeDensity()));
         }
-        if (itsCarriedIsWorking) SetWorkingCD(itsCarried);   // EXACT RESUME: the saved state itself drives the first Fock
+        if (itsCarriedIsWorking) { SetWorkingCD(itsCarried); itsExactResumeRow=true; }   // EXACT RESUME: the saved state itself drives the first Fock
         itsCarried.reset();
         itsCarriedIsWorking=false;
     }
@@ -672,6 +672,22 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
         dE=(E-Eold)/fabs(E);
         itsAccelerator->SetEnergy(E); //the ladder gates its hand-off on the energy change
         FD=itsAccelerator->GetError(); //i.e. [F,D]
+        // THE FIRST ROW OF AN EXACT RESUME MEASURES ITS OWN [F,D] (OpenWork [G7], lane S's r007 finding, lane A 2026-12-06).  The saved
+        // D_in drove this Fock, and the restored orbitals diagonalise F[D_in] itself, so the accelerator's [F',D'] above is F read in its
+        // own eigenbasis: roundoff by construction (r007: 3.4e-14, then 7.1e-6 at iteration 2 against a saved 8.1e-6).  MEASURED as a
+        // false convergence: an Si state saved at [F,D] 4.3e-8, resumed with minFD 1e-11 and the Delta-rho gate off, printed "CONVERGED
+        // iters=1" at 9.1e-15 without moving.  So the row's [F,D] is measured at the output it reports, [F[D_out],D_out] (one Fock build,
+        // on this row only): the stationarity of the state the run would return.  The direct-min driver needs none of this: its step
+        // builds the Fock from the orbitals' own density (DirectMinStep), so its accelerator error is already that measure.
+        if (itsExactResumeRow && !lineSearch)
+        {
+            const double roundoff=FD;
+            FD=itsWaveFunction->GradientNormAt(*itsHamiltonian, itsCD.get());
+            qchem::report::FormatGuard keep(cout);
+            cout << "[exact resume] iteration 1 [F,D] measured at D_out: " << std::scientific << std::setprecision(3) << FD
+                 << " (the accelerator's read of F[D_in] in its own eigenbasis, " << roundoff << ", is roundoff by construction)" << endl;
+        }
+        itsExactResumeRow=false;
         dFD=(FD-FDold);
         // THE ORDER PARAMETER (§9 diagnostic metric): the signed max-|μ| INTEGRATED site moment, read off the
         // breakdown the energy pass just filled (R1.0h) -- no probe, no second sampling.
