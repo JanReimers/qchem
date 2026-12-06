@@ -1005,6 +1005,22 @@ template <class T> typename tSCFIterator<T>::cd_t tSCFIterator<T>::DirectMinStep
         cd_t cdt(itsWaveFunction->GetChargeDensity());
         return itsWaveFunction->GradientNormAt(*itsHamiltonian, cdt.get());
     };
+    // DIAGNOSTIC gdm_fdscan (OpenWork [G7] "GDM below the energy floor converges LINEARLY", lane A 2026-12-06): on a floor step, print
+    // [F,D](t)/[F,D](0) and (E(t)-E0)/sigmaE along this step's direction at fixed t, before the search.  Trial moves only (the search
+    // below moves the orbitals again), so it changes no number; it costs a Fock build and an energy per point.
+    if (onFD && qchem::Diagnostics::Enabled("gdm_fdscan"))
+    {
+        qchem::report::FormatGuard keep(std::cout);
+        std::cout << "[gdm scan] [F,D](0)=" << std::scientific << setprecision(3) << G0 << "  kappa=" << itsStepCurvature
+                  << "  floorMemory=" << itsFloorMemoryT << std::endl;
+        for (double ts : {2.0, 1.5, 1.0, 0.75, 0.5, 0.375, 0.25, 0.125, 0.0625})
+        {
+            itsWaveFunction->MoveOrbitals(held,ts,false,mergeTol);
+            const double Es=lineEnergy(), Gs=trialFD();
+            std::cout << "[gdm scan] t=" << std::fixed << setprecision(4) << ts << "  [F,D](t)/[F,D](0)=" << std::scientific
+                      << setprecision(4) << Gs/G0 << "  (E(t)-E0)/sigmaE=" << setprecision(2) << (Es-E0)/sigmaE << std::endl;
+        }
+    }
     double prevBest=1e300;   // best(E_t) of the PREVIOUS rejected attempt -- the scale-invariance probe
     for (;;)
     {

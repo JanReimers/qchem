@@ -16,6 +16,7 @@ const std::vector<Entry>& Registry()
         {"energy_taylor",    "",                      "per D-mixing iteration, the exact E_KS[D_out] beside the trace's first-order E_T, their gap and the Taylor step |D_out-D_in|_F (one extra density refresh per iteration)"},
         {"field_spectrum",   "GPW_FIELD_SPECTRUM",    "cumulative |c|^2 spectrum of a fitted field"},
         {"gdm_trace",        "GPW_GDMTRACE",          "GDM line-search energy trace"},
+        {"gdm_fdscan",       "",                      "on each GDM floor step, [F,D](t) and E(t) along the step at fixed t before the search (a Fock build + energy per point)"},
         {"grid_charge",      "",                      "each density collocation: the raster charge vs Tr(DS) and the charge lost to the grid (CP2K's 'Electronic density on regular grids'), plus the pair route's negative-rho census (was the never-set ReportGridCharge toggle)"},
         {"frontier",         "",                      "the frontier level window e(occ/degen) on every SCF trace row; value = levels each side (default 4) (was test-only ReportBandGap)"},
         {"integrate_census", "GPW_INTEGRATE_CENSUS",  "NEW / REPEAT census of integrate-back calls"},
