@@ -262,14 +262,19 @@ std::unique_ptr<CoulombOperator> RadialPoissonCoulomb::MakeOnRepresentatives(con
 //
 rvec_t MultipoleCoulomb::Potential(const rvec_t& q) const
 {
-    return itsSites->Flatten(itsSolver.Solve(itsSites->Split(q)));
+    return itsSites->Synthesize(itsSolver.Solve(itsSites->Moments(q)));
 }
 
-double MultipoleCoulomb::SelfRepulsion(const rvec_t& q, const rvec_t& v) const
+double MultipoleCoulomb::SelfRepulsion(const rvec_t& q, const rvec_t& /*v*/) const
 {
-    rvec_t c(q.size());
-    for (size_t a=0; a<c.size(); a++) c[a]=q[a]/itsMetric[a];
-    return itsSites->OwnShellOverlap(itsSites->Split(c),itsSites->Split(v));
+    typedef qcMesh::SiteMultipoles::channels_t channels_t;
+    const channels_t Q=itsSites->Moments(q);
+    // The expansion's channels: each shell's moments over its shell weight r_i^2 dr_i, f^A_lm(r_i).
+    channels_t C=Q;
+    const auto& W=itsSites->ShellWeights();
+    const size_t nLM=itsSites->NumLM();
+    for (auto& c : C) for (size_t i=0; i<W.size(); i++) for (size_t m=0; m<nLM; m++) c[i*nLM+m]/=W[i];
+    return itsSites->OwnShellOverlap(C,itsSolver.Solve(Q));
 }
 
 double MultipoleCoulomb::HartreeEnergy(double trDV, const rvec_t& q, const rvec_t& v) const

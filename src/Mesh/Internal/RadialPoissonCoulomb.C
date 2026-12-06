@@ -101,33 +101,42 @@ private:
     RadialPoissonSolver itsSolver;
 };
 
-//! \brief The same solve on a multipole fit's own coefficient axis: charge channels in, potential channels out.
+//! \brief The same radial solve with the MULTIPOLE route's two-leg energy: charges at the mesh points in, the potential at those points out.
 //!
-//! THE SECOND LEG IS THE ONE THING THIS ROUTE ADDS OVER \f$\delta\f$ x Poisson.  \f$v\f$ and \f$J\f$ are the same numbers.  But here the
-//! fit is a function, so \f$\langle\tilde\rho|\tilde\rho\rangle\f$ is available, taken on each site's own shells (see
-//! \c SiteMultipoles::OwnShellOverlap), and the two-leg \f$2E_{fit}-E_{fitfit}\f$ cancels the \f$l\f$ truncation to second order.  The
-//! mesh's own charge error stays, first order, so at a given rung this matches \f$\delta\f$ and does not beat it.  What it buys is a lower
-//! \f$l\f$: at fixed density, all-electron TeF₆ 150/47 is -6.6e-5 at l = 8, where \f$\delta\f$ needs l = 20 for -7.0e-5.
+//! THE SECOND LEG IS THE ONE THING THIS ROUTE ADDS OVER \f$\delta\f$ x Poisson.  The charges' site expansion is a function, so
+//! \f$\langle\tilde\rho|\tilde\rho\rangle\f$ is available, taken on each site's own shells (\c SiteMultipoles::OwnShellOverlap), and the
+//! two-leg \f$\mathrm{Tr}(DV)-\tfrac12\langle\tilde\rho|\tilde\rho\rangle\f$ cancels the \f$l\f$ truncation to second order.  The mesh's own
+//! charge error stays, first order, so at a given rung this matches \f$\delta\f$ and does not beat it.  What it buys is a lower \f$l\f$: at
+//! fixed density, all-electron TeF₆ 150/47 is -6.6e-5 at l = 8, where \f$\delta\f$ needs l = 20 for -7.0e-5.
+//!
+//! IT IS AN OPERATOR ON THE \f$\delta\f$ FIT, NOT A FIT BASIS (X-a, lane B 2026-12-06; user "1 yes good analysis from lane B"): the multipole
+//! channel basis this replaced (\c MultipoleFit_IBS) was a quasi-interpolant, not a fit onto a span, and its one client was this solve.
+//!
+//! ITS POTENTIAL IS \f$Kq\f$, NOT \f$\bar Kq\f$, AND NEITHER IS \f$\partial E/\partial D\f$: H is not dE/dD here (doc/Pins.md pin 32).  MEASURED
+//! 2026-12-06 (lane B, gate \c HamiltonianForces.EachTermsHAgainstItsEnergysDGradient_DeltaAndMultipole: water LDA dzvp, Tr(J dD) against the
+//! central difference of E_H, worst of 3 random symmetric dD, scaled by \f$\|J\|_F\|dD\|_F\f$).  \f$\bar K=\tfrac12(K+K^T)\f$ is the gradient of
+//! \f$\tfrac12q^TKq\f$ (\c RadialPoissonCoulomb, 1.6e-12 there), but this energy is \f$q^TKq-\tfrac12S(q)\f$, and the own-shell \f$S\f$ carries
+//! the same cross-site asymmetry as \f$K\f$: \f$Kq\f$ misses dE/dD by 6.9e-8, \f$\bar Kq\f$ by 1.4e-7, so the δ operator's \f$\bar K\f$ would be
+//! the worse choice here.  The exact Fock,
+//! \f$2\bar Kq-\tfrac12\nabla_qS\f$, and the force it makes buildable: OpenWork §3B "The multipole Hartree's Fock is not dE/dD" (X-a-2).
 class MultipoleCoulomb : public virtual CoulombOperator
 {
 public:
-    //! \a metric is the fit basis's diagonal.
-    MultipoleCoulomb(std::shared_ptr<const qcMesh::SiteMultipoles> sites, rvec_t metric)
-        : itsSites(sites), itsSolver(sites), itsMetric(std::move(metric)) {}
+    explicit MultipoleCoulomb(std::shared_ptr<const qcMesh::SiteMultipoles> sites) : itsSites(sites), itsSolver(sites) {}
     //! \copydoc CoulombOperator::Potential
+    //! \f$Kq\f$ = Synthesize o Solve o Moments (see the class: not symmetrized).
     rvec_t Potential(const rvec_t& q) const override;
-    //! \copydoc CoulombOperator::SelfRepulsion
+    //! \f$\langle\tilde\rho|\tilde\rho\rangle\f$ on each site's own shells, from \a q's own channels (\a v is not read: the expansion's channels
+    //! are not the points' potential).
     double SelfRepulsion(const rvec_t& q, const rvec_t& v) const override;
     //! \copydoc CoulombOperator::HartreeEnergy
     //! Here the legs differ, and the second is what cancels the \f$l\f$ truncation: first order in the mesh, second in \f$l\f$
-    //! (accepted 2026-11-06).  \a trDV is NOT \f$q\cdot v\f$: each site's channels hold only that site's own potential, so \f$q\cdot v\f$
-    //! misses every cross-site term (23.5 Ha on water).
+    //! (accepted 2026-11-06).
     double HartreeEnergy(double trDV, const rvec_t& q, const rvec_t& v) const override;
     bool UsesTrDV() const override {return true;}
 private:
     std::shared_ptr<const qcMesh::SiteMultipoles> itsSites;
     RadialPoissonSolver itsSolver;
-    rvec_t itsMetric;
 };
 
 } //namespace

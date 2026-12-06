@@ -502,6 +502,31 @@ under ij ↔ kl, which holds exactly when the SAME object sits on both pairs.
 Earned by the TeF₆ δ measurement (2026-11-06, `doc/Records/HartreeFitConsistency.md`): the one-sided analytic form J^a
 was 15× more accurate in max|ΔJ| than J^b and would have been chosen on accuracy, yet it is the one with no energy.
 
+### 32a. What H ≠ dE/dD breaks: a symptom table (user, 2026-12-06: "available to every agent as they work")
+
+The SCF stops where [F,D] = 0 for the F it builds, and that point is NOT stationary in the E it reports.  Everything that
+assumes "the SCF answer is a minimum of E" is then slightly wrong.  **GDM is the best detector, not the only casualty.**  When
+one of these symptoms shows up, check H against dE/dD for every term FIRST, before hunting in the optimizer: the FD gate
+`HamiltonianForces.EachTermsHAgainstItsEnergysDGradient_DeltaAndMultipole` (ForceFacade.C) is the template, worst of 3 random
+dD scaled by ‖H‖‖dD‖, with the δ terms as controls at ~1e-12.
+
+| consequence | order in the H error δF | symptom you will see |
+|---|---|---|
+| energy at the fixed point | second order (harmless) | none |
+| **GDM, and any energy line search, trust region or energy guard** | -- | E settles, [F,D] floors, the SCF hits the cap; the Ladder's GDM rung stalls |
+| **forces, stress** | FIRST order: the force formula drops dD/dR because E is assumed stationary | forces ≠ FD of E; a geometry optimizer wanders near convergence; MD drifts in energy |
+| **response, Hessian** | the kernel dH/dD is not ∂²E/∂D², and not even symmetric | linear response, Newton steps and CG/Krylov solvers misbehave; a stability or broken-symmetry probe tests the F map, not E |
+| **occupations (Janak)** | ε_i ≠ dE/dn_i | the smeared (Fermi–Dirac) free energy is not minimized; MOM / ΔSCF / near-degenerate fills choose on the wrong numbers |
+| **error budgets** | the energy error becomes FIRST order in the density error | an ε budget that leans on E's second-order insensitivity (pin 31) under-estimates the error |
+| Taylor steering energy E_T | vanishes as ΔD → 0 | only a convergence gate's steering is off |
+
+Not consumers: DIIS, linear mixing, MOM's overlap choice, the [F,D] gate itself.
+
+Where it bit (2026-12-06, X-a, lane B): the multipole Hartree (6.9e-8 scaled) and the multipole Vxc (4.7e-7) each pass FD by eye,
+yet together they floor GDM's [F,D] at 2e-6..1e-5 on water LDA while E settles to 1e-14.  Status on those routes then: forces
+refused, stress unreachable, molecular response not built, no molecular stability probe; GDM refusal being added (user ruling
+2026-12-06); the exact Fock is OpenWork X-a-2.
+
 ## 33. A Coulomb fit has no integration grid (user, 2026-11-11)
 
 "The way I think about it any Coulomb fit (to any fit basis set) has no *integration* grid.  SOmetimes the fit basis set looks

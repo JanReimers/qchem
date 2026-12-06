@@ -817,7 +817,7 @@ private:
 };
 
 //! \brief THE MULTIPOLE CHANNELS as a fit space (FittedVxc's retirement, lane S 2026-11-15): the site multipole expansion on the atom-centred
-//! XC mesh it was built from (\c BasisSet::MultipoleFit_IBS's transforms, without the basis): coefficients c = moments(w x) / shell weight,
+//! XC mesh it was built from (the transforms the retired \c MultipoleFit_IBS had, without the basis): coefficients c = moments(w x) / shell weight,
 //! and back at the points by the radial splines, R x = Synthesize(c).  A dual pair, not an orthogonal projection, so R is NOT self-adjoint
 //! in w: it serves the fitted-potential cell (Matrix = inner.Matrix(R v), target W) and refuses the projected one (\c AtPoints throws:
 //! multipole x P rho is an open X cell of VxcProductSpace).

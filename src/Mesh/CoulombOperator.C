@@ -51,7 +51,7 @@ public:
     //! operator \f$K(R)\f$ moves -- scaled as the value is (no ½).  \f$q^TdKq\f$ is the exact derivative of the quadratic form for any K,
     //! symmetric or not: it sees only K's symmetric part.  The charges' own motion (the weights, the density at the points) is the
     //! caller's.  \c Can is false exactly when \c Make would throw.  Default: no pullback (the direct sum: its self term reads the weights;
-    //! the multipole: its axis is channels, not points).  CLIENT: the grid density fitter's \c MakeHartreePullback.
+    //! the multipole: its two-leg energy's second leg has none yet).  CLIENT: the grid density fitter's \c MakeHartreePullback.
     //!@{
     virtual bool       CanPullbackSelfRepulsion() const {return false;}
     virtual rvec3vec_t MakeSelfRepulsionPullback(const rvec_t& q) const;
@@ -71,8 +71,9 @@ std::unique_ptr<CoulombOperator> MakeDirectSumCoulomb(const qcMesh::Mesh& mesh);
 //! rule must be uniform in its index.  \f$O(N_{pts}N_{sites}(l+1)^2)\f$.
 std::unique_ptr<CoulombOperator> MakeRadialPoissonCoulomb(std::shared_ptr<const qcMesh::SiteMultipoles> sites);
 
-//! \brief The same solve for a multipole fit over \a sites: \a metric is that basis's diagonal.
-std::unique_ptr<CoulombOperator> MakeMultipoleCoulomb(std::shared_ptr<const qcMesh::SiteMultipoles> sites, rvec_t metric);
+//! \brief The same solve over \a sites with the multipole route's two-leg energy (its second leg cancels the \f$l\f$ truncation), for
+//! charges at the points: an operator on the \f$\delta\f$ fit, as the others are.  Its potential is \f$Kq\f$ (not symmetrized: see the class).
+std::unique_ptr<CoulombOperator> MakeMultipoleCoulomb(std::shared_ptr<const qcMesh::SiteMultipoles> sites);
 
 //! \brief A point operator on the REPRESENTATIVES of a folded mesh: \a full runs over every point of \a folded's mesh, and this one answers
 //! for one point per orbit (lane H 2026-11-24, the δ-fit Hartree on the representatives; OpenWork §3).

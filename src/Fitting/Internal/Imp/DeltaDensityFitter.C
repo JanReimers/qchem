@@ -16,9 +16,8 @@ DeltaDensityFitter::DeltaDensityFitter(fbs_t fbs, const BasisSet::PointCoulombIn
         throw std::logic_error("DeltaDensityFitter: the fit basis '"+itsFitBasis->Name()+"' is not orthogonal, so its projection "
                                "is not its fit -- a grid density fit needs a diagonal metric");
     itsW=std::make_shared<const rvec_t>(itsFitBasis->OverlapDiagonal());
-    itsCharge=itsFitBasis->Charge();
-    double total=0.0;
-    for (size_t g=0; g<itsCharge.size(); g++) total+=itsCharge[g];
+    double total=0.0;   // <f_g|1> = w_g on a δ basis: its diagonal IS its charge
+    for (size_t g=0; g<itsW->size(); g++) total+=(*itsW)[g];
     itsC=rvec_t(itsW->size(),1.0/total);   // the initial guess: a uniform density of unit charge, as ConstrainedFF's guess is
 }
 
@@ -153,13 +152,13 @@ Outcome<rvec3vec_t,AD::NoGradient> DeltaDensityFitter::MakeHartreePullback(const
 double DeltaDensityFitter::Integral() const
 {
     double n=0.0;
-    for (size_t g=0; g<itsC.size(); g++) n+=itsCharge[g]*itsC[g];
+    for (size_t g=0; g<itsC.size(); g++) n+=(*itsW)[g]*itsC[g];
     return n;
 }
 
 std::string DeltaDensityFitter::ForceGap() const
 {
-    if (itsCoulomb->UsesTrDV()) return "a multipole fit's two-leg Hartree energy gives no force yet";
+    if (itsCoulomb->UsesTrDV()) return "the multipole operator's two-leg Hartree energy gives no force yet";
     if (!itsCoulomb->CanPullbackSelfRepulsion()) return "the δ fit's Coulomb operator gives no pullback (the direct sum)";
     const qcMesh::Mesh& m=*itsMesh;
     if (m.size()!=itsW->size()) return "the δ fit's functions are not its mesh's points";

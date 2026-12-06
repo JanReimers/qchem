@@ -472,8 +472,9 @@ TEST(M_DFT, WaterLDA_DeltaCoulomb_CoulombAuditAgainstExactJ)
     EXPECT_THROW(calc->CoulombAudit({.fit = Hamiltonian::CoulombFit::Auxiliary}), std::invalid_argument) << "a Gaussian-fit reference states its file";
 }
 
-// The multipole fit has δ x Poisson's potential, so its SCF is the same one; only the energy's second leg differs.  Re-judged with the
-// δ case above (2026-11-08): the pilot's (100, 29) moves it -39.5 μHa, from +32 to -7.9 μHa off the oracle.
+// The multipole operator on the δ fit: δ x Poisson's unsymmetrized potential Kq (the δ route answers ½(K + Kᵀ)q since 2026-11-23, so the
+// two SCFs differ at 1e-6) and the energy's second leg.  Re-judged with the δ case above (2026-11-08): the pilot's (100, 29) moves it
+// -39.5 μHa, from +32 to -7.9 μHa off the oracle.  X-a (2026-12-06) moved it from a fit basis to an operator: the same numbers.
 TEST(M_DFT, WaterLDA_MultipoleCoulomb)
 {
     auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::LDA, .coulomb={.fit = Hamiltonian::CoulombFit::Multipole}, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
@@ -496,6 +497,33 @@ TEST(M_DFT, WaterLDA_MultipoleCoulomb_eqLCut_Long)
     const double e12=energy(12);
     EXPECT_NEAR(e12, energy(16), 2e-5);
     EXPECT_NEAR(e12, -75.87729931, 2e-5) << "ORACLE: PySCF, exact J and XC";
+}
+
+// THE MULTIPOLE ROUTES UNDER A GRADIENT CONSUMER: A KNOWN RED (lane B 2026-12-06, X-a; user: 'the optional "let's be sure" integration test,
+// verifying we didn't miss any items in' the per-term gate HamiltonianForces.EachTermsHAgainstItsEnergysDGradient_DeltaAndMultipole).  Water
+// LDA with the multipole for BOTH Coulomb and Vxc, standalone GDM, a tight [F,D] (1e-8).  GDM descends E along H, and neither multipole
+// term's H is dE/dD (pin 32; the per-term gate measures each, and that the whole H's departure is exactly their sum).  So E settles to 1e-14
+// by iteration 13 and [F,D] then floors: MEASURED 2e-6..1.3e-5 for 87 more iterations on the pilot's (80, 29) mesh.  Each term ALONE
+// floors there at the final (100, 29) mesh (5e-6..2e-5) but not at (80, 29).  The known failure asserted: the cap, [F,D] inside
+// [1e-7, 1e-4], the energy settled inside the oracle's band.  Owned by OpenWork §3B "The multipole Hartree's Fock is not dE/dD" (X-a-2)
+// and "The multipole Vxc's H is not dE/dD, and nothing warns or refuses GDM on it"; when both land the plain gate returns.  QCHEM_NIGHTLY.
+TEST(M_DFT, WaterLDA_Multipole_GDM_ReachesTightFD)
+{
+    SCFParams scf; scf.MinFD=1e-8; scf.NMaxIter=30;
+    qchem::ExpectedCapHits red("OpenWork §3B X-a-2 and the multipole Vxc row: standalone GDM floors [F,D] at ~1e-5 on the multipole routes");
+    auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"),
+        {.model=Model::LDA, .vxcFit=Hamiltonian::VxcFit::Multipole, .coulomb={.fit=Hamiltonian::CoulombFit::Multipole},
+         .accelerator=qchem::SCFAccelerators::Type::GDM, .scf=scf, .molecule={.basis="dzvp"}})).TakeValue();
+    const auto r=calc->Converge();
+    EXPECT_FALSE(r) << "FIXED: GDM reached [F,D] < 1e-8 on the multipole Coulomb and Vxc -- take this case off QCHEM_NIGHTLY, restore the plain "
+                       "gate (ASSERT_TRUE, no ExpectedCapHits) and close the rows";
+    ASSERT_EQ(red.Hits().size(), 1u) << "the known failure is ONE SCF ending at its cap";
+    const qchem::SCFCapHit& hit=red.Hits().front();
+    std::printf("  [known red] M_DFT.WaterLDA_Multipole_GDM_ReachesTightFD: cap %zu, [F,D] %.2e, E %.10f\n", hit.nMaxIter, hit.fd, hit.energy);
+    EXPECT_EQ(hit.nMaxIter, 30u);
+    EXPECT_GT(hit.fd, 1e-7) << "the floor is the known H error's";
+    EXPECT_LT(hit.fd, 1e-4) << "a floor this high is not the known one";
+    EXPECT_NEAR(hit.energy, -75.87729931, 5e-5) << "the energy settles (ΔE 1e-14 from iteration 13), inside the oracle's band (PySCF, exact J and XC)";
 }
 
 // Multipole for Vxc, through the fitter as the A1 route is.  The Hartree stays on the default route, so only the XC term changed.
@@ -570,3 +598,4 @@ TEST(M_DFT, Hydroxide_PP_KeepsItsChargeVsPySCF)
     std::cout << "[charged PP] OH- E = " << std::setprecision(12) << calc->Energy() << std::endl;
     EXPECT_NEAR(calc->Energy(), -16.5335495587, 1e-5) << "PySCF, same basis / PP / functional";
 }
+

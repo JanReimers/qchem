@@ -205,21 +205,12 @@ TEST(SiteMultipoles, OwnShellSelfEnergyMatchesTheClosedForm)
         q[g]=mesh.Weights()[g]*(Rho(a,x*x)+Rho(b,y*y));
     }
     const auto sites=Sites(mesh,theMesh,10,{A,B});
-    const auto Q=sites->Moments(q);
-    const rvec_t metric=[&]
-    {
-        rvec_t d(sites->NumChannels());
-        size_t k=0;
-        for (size_t s=0; s<sites->NumSites(); s++) for (double w : sites->ShellWeights()) for (size_t c=0; c<sites->NumLM(); c++) d[k++]=w;
-        return d;
-    }();
-    const rvec_t qf=sites->Flatten(Q);
-    const auto op=qcMesh::MakeMultipoleCoulomb(sites,metric);
-    const rvec_t v=op->Potential(qf);
+    const auto op=qcMesh::MakeMultipoleCoulomb(sites);   // an operator on the point charges (X-a, 2026-12-06)
+    const rvec_t v=op->Potential(q);
     const double p=a*b/(a+b);
     const double exact=std::sqrt(2*a/std::numbers::pi)+std::sqrt(2*b/std::numbers::pi)+2*std::erf(std::sqrt(p)*R)/R;
-    EXPECT_NEAR(op->SelfRepulsion(qf,v), exact, 2e-5);
-    EXPECT_EQ(op->HartreeEnergy(7.0,qf,v), 7.0-0.5*op->SelfRepulsion(qf,v)) << "a multipole's energy has two legs: Tr(DV) is the density's";
+    EXPECT_NEAR(op->SelfRepulsion(q,v), exact, 2e-5);
+    EXPECT_EQ(op->HartreeEnergy(7.0,q,v), 7.0-0.5*op->SelfRepulsion(q,v)) << "a multipole's energy has two legs: Tr(DV) is the density's";
 }
 
 // H = dE/dD needs v = K q with K symmetric, which forces rely on.  The direct sum is, by construction.  The radial solve expands each

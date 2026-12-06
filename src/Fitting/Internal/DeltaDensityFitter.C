@@ -11,7 +11,7 @@
 //
 // ENERGY IS FIRST ORDER (user ruling 2026-11-06).  Tr(DV) = sum_g w_g rho_g v_g = <rho~|rho~> here, so the energy is the plain
 // 1/2 <rho~|rho~>; Dunlap's 2 EeeFit - EeeFitFit is second-order only where the cross term is exact, which needs a real rho~ with a
-// solved potential.  The operator answers (HartreeEnergy), so a multipole fit keeps its two legs and Vee_DFT never asks which it got.
+// solved potential.  The operator answers (HartreeEnergy), so the multipole operator keeps its two legs and Vee_DFT never asks which it got.
 //
 // THE FIXED-D FORCE (lane S 2026-11-23; design note lane-s-DeltaHartree-force-design.md).  E_H = ½ qᵀ K q with q_g = w_g ρ_D(r_g):
 //     dE_H/dR = Σ_g v̄_g dq_g + ½ qᵀ dK q,   v̄ = ½(K + Kᵀ) q,   dq_g = ρ_g dw_g + w_g dρ_D(r_g)   (the points ride their owners)
@@ -19,7 +19,8 @@
 // per block, the block's point-set pullback (lane B's piece B) -- MakeRepulsionPullback; (3) the operator, ½ qᵀ dK q, its cross-site
 // reads moving (CoulombOperator::MakeSelfRepulsionPullback).  (1) + (3) are the fit side, MakeHartreePullback, taken once.
 // Legs 1-2 read v̄, and so does the Fock: the δ operator answers the symmetrized ½(K + Kᵀ) itself (user ruling 2026-11-23; why, and the
-// measurement that forced it, at RadialPoissonCoulomb), so v = Kq IS v̄ here and H = ∂E_H/∂D exactly.
+// measurement that forced it, at RadialPoissonCoulomb), so v = Kq IS v̄ here and H = ∂E_H/∂D exactly.  Not on the multipole operator,
+// whose two-leg energy has no force yet and whose H is not ∂E_H/∂D (measured at qcMesh::MultipoleCoulomb).
 //
 // NO CHARGE CONSTRAINT (user ruling 2026-11-06).  Dunlap's shift is a Coulomb-metric object, and a uniform rescale was declined
 // for now: the mesh's charge error is reported instead (Vee_DFT, as a diagnostic).  So Integral() is the mesh's charge, not N.
@@ -110,7 +111,6 @@ private:
     std::shared_ptr<const qcMesh::Mesh> itsMesh;   //!< \c itsQuad's mesh
     BasisSet::FoldPlan itsFoldPlan;   //!< which orbital blocks fold together (from the factory); empty = every block alone
     std::shared_ptr<const rvec_t> itsW;   //!< \f$\langle f_a|f_a\rangle\f$: the mesh weights on a \f$\delta\f$ basis (shared with the views)
-    rvec_t itsCharge;   //!< \f$\langle f_a|1\rangle\f$: the same numbers there, not on a multipole basis
     rvec_t itsC;   //!< the fit: on a \f$\delta\f$ basis, the density's values at the points
     rvec_t itsV;   //!< the potential's coefficients; empty until the first DoFit
 };
