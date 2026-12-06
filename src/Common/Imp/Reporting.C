@@ -277,7 +277,9 @@ void renderKeyValue(const std::vector<std::pair<std::string, const json*>>& rows
         t.add_row(Table::Row_t{ k, fmtScalar(k, *v, /*withUnit*/ true) });
     t.format().hide_border();                       // key/value reads better without a grid
     t.format().multi_byte_characters(true).locale(kConsoleWidthLocale);   // DISPLAY width: a UTF-8 key (ΔE/E) is one column a character
-    std::istringstream in(t.str());
+    // The molecular cost census (2026-12-05): tabulate measures each cell's width by swapping the GLOBAL locale (std::locale::global, twice a
+    // cell), ~40% of a sub-second H2O HF run.  Named so a run's console cost is visible beside its physics.
+    std::istringstream in([&]{ Timed timed("report: console table render (tabulate, a global locale swap per cell)"); return t.str(); }());
     for (std::string line; std::getline(in, line); ) os << pad(indent) << line << "\n";
 }
 
@@ -324,7 +326,9 @@ void renderTable(const json& arr, std::ostream& os, int indent)
         if (!groupBoundary) t.row(i).format().hide_border_top();           // rule only at a group boundary
     }
 
-    std::istringstream in(t.str());
+    // The molecular cost census (2026-12-05): tabulate measures each cell's width by swapping the GLOBAL locale (std::locale::global, twice a
+    // cell), ~40% of a sub-second H2O HF run.  Named so a run's console cost is visible beside its physics.
+    std::istringstream in([&]{ Timed timed("report: console table render (tabulate, a global locale swap per cell)"); return t.str(); }());
     for (std::string line; std::getline(in, line); ) os << pad(indent) << line << "\n";
 }
 
@@ -636,6 +640,23 @@ std::map<std::string,double> g_times;
 // (doc/OpenWork.md: the 1.70-vs-35.0 reading that made the low-rank win look 20x.)  One counter per
 // bucket makes the per-call price -- the quantity an optimisation decision actually needs -- readable.
 std::map<std::string,size_t> g_calls;
+// PER-CALL SAMPLES and PER-PHASE TALLIES beside the totals (the molecular cost census, user 2026-12-05): a total over N calls is an
+// AVERAGE, which hides a first build behind memo hits (the LiCoO₂ local PP's one 2.1 ks build read "[x2, 1048 s/call]"), and it says
+// nothing about WHO asked.  g_samples[key][i] is the i-th counted call's exclusive seconds, so a window reads its first call at the
+// count it opened on; g_phases[key][label] is {calls, seconds} charged under each \c Phase label.  Diagnostic: 4 bytes a call.
+std::map<std::string,std::vector<float>> g_samples;
+std::map<std::string,std::map<std::string,std::pair<size_t,double>>> g_phases;
+// THE PHASE STACK (per thread) and the DRIVING thread's last label (a mutable static, justified: a diagnostic that cannot change a number,
+// CLAUDE.md 2026-11-23's lighter standard).  A worker thread opens no phase, so it charges the label the driving thread last set: exact on
+// a serial run, the enclosing phase of an outer loop otherwise.  Guarded by g_timesMutex.
+thread_local std::vector<std::string> g_phaseStack;
+std::string g_lastPhase="setup";
+std::string PhaseLabel()
+{
+    std::string l;
+    for (const auto& p : g_phaseStack) { if (!l.empty()) l+="/"; l+=p; }
+    return l;
+}
 // Nesting stack for EXCLUSIVE times: each open Timed accumulates its children's ELAPSED here, and
 // charges only (elapsed - children) to its own bucket -- so buckets are disjoint (see the interface doc).
 // PER THREAD: a worker's Timed nests only under that worker's own open scopes (a worker starts with an empty stack,
@@ -654,7 +675,26 @@ void AddTime(const std::string& key, double seconds)
 {
     std::lock_guard<std::mutex> lock(g_timesMutex);
     g_times[key]+=seconds;
-    if (seconds > 1e-9) g_calls[key]++;    // sub-ns == a pass-through entry, not a unit of work
+    if (seconds > 1e-9)    // sub-ns == a pass-through entry, not a unit of work
+    {
+        g_calls[key]++;
+        g_samples[key].push_back(float(seconds));
+        const std::string label = g_phaseStack.empty() ? g_lastPhase : PhaseLabel();
+        auto& ph=g_phases[key][label]; ph.first++; ph.second+=seconds;
+    }
+}
+
+Phase::Phase(std::string name)
+{
+    std::lock_guard<std::mutex> lock(g_timesMutex);
+    g_phaseStack.push_back(std::move(name));
+    g_lastPhase=PhaseLabel();
+}
+Phase::~Phase()
+{
+    std::lock_guard<std::mutex> lock(g_timesMutex);
+    g_phaseStack.pop_back();
+    g_lastPhase = g_phaseStack.empty() ? std::string("setup") : PhaseLabel();
 }
 
 Timed::Timed(std::string key)
@@ -683,8 +723,11 @@ long long NowNs()
 }
 //! THE TABLE from a share of the ledger (\a times, \a calls: what was charged in a window), sorted by cost.  The split into SETUP and SCF is
 //! by bucket PREFIX, which is why every bucket in the tree is named "setup: ..." or "scf: ..." -- that convention is load-bearing here.
+//! One bucket's per-call samples in a window: the first call, the rest's mean, the min and the max.
+struct CallSpread { double first=0.0, restPerCall=0.0, min=0.0, max=0.0; };
+using PhaseTally=std::map<std::string,std::map<std::string,std::pair<size_t,double>>>;
 json LedgerTable(const std::map<std::string,double>& times, const std::map<std::string,size_t>& calls, size_t nIterations,
-                 std::optional<double> wall)
+                 std::optional<double> wall, const std::map<std::string,CallSpread>& spread={}, const PhaseTally& phases={})
 {
     double setupTotal=0.0, scfTotal=0.0, all=0.0;
     for (const auto& [k,v] : times)
@@ -705,6 +748,17 @@ json LedgerTable(const std::map<std::string,double>& times, const std::map<std::
         const size_t n=calls.count(k) ? calls.at(k) : 0;
         json b; b["seconds"]=s; b["calls"]=n;
         if (n>1) b["perCall"]=s/double(n);
+        if (n>1 && spread.count(k))
+        {
+            const CallSpread& c=spread.at(k);
+            b["first"]=c.first; b["restPerCall"]=c.restPerCall; b["min"]=c.min; b["max"]=c.max;
+        }
+        if (phases.count(k))
+        {
+            json p=json::object();
+            for (const auto& [label,cs] : phases.at(k)) p[label]={{"calls",cs.first},{"seconds",cs.second}};
+            b["phases"]=p;
+        }
         j[k]=b;                                 // ordered_json keeps the sorted-by-cost order
     }
     // PEAK RAM beside the time buckets.  VmHWM is the process-wide high-water mark, so on a multi-run process it is the WATERMARK SO FAR.
@@ -733,7 +787,23 @@ json ConsoleTable(const json& record)
         if (n>1)
         {
             std::ostringstream lbl;
-            lbl<<it.key()<<"  [x"<<n<<", "<<std::setprecision(4)<<(s/double(n))<<" s/call]";
+            lbl<<it.key()<<"  [x"<<n<<", "<<std::setprecision(4);
+            if (it.value().contains("first"))
+                lbl<<"first "<<it.value().at("first").get<double>()<<" s, rest "<<it.value().at("restPerCall").get<double>()<<" s/call]";
+            else
+                lbl<<(s/double(n))<<" s/call]";
+            // WHO ASKED, when more than one phase did: "{scf/fock 20, pilot/fock 6}" (the census's extra-call question).
+            if (it.value().contains("phases") && it.value().at("phases").size()>1)
+            {
+                lbl<<" {";
+                bool firstPhase=true;
+                for (auto p=it.value().at("phases").begin(); p!=it.value().at("phases").end(); ++p)
+                {
+                    lbl<<(firstPhase ? "" : ", ")<<p.key()<<" "<<p.value().at("calls").get<size_t>();
+                    firstPhase=false;
+                }
+                lbl<<"}";
+            }
             c[lbl.str()]=s;
         }
         else c[it.key()]=s;
@@ -741,15 +811,37 @@ json ConsoleTable(const json& record)
     return c;
 }
 //! The ledger as it stands, and the difference from a snapshot (a bucket that did not move is left out).
-void Snapshot(std::map<std::string,double>& times, std::map<std::string,size_t>& calls)
+void Snapshot(std::map<std::string,double>& times, std::map<std::string,size_t>& calls, PhaseTally& phases)
 {
     std::lock_guard<std::mutex> lock(g_timesMutex);
-    times=g_times; calls=g_calls;
+    times=g_times; calls=g_calls; phases=g_phases;
 }
-void Since(const std::map<std::string,double>& t0, const std::map<std::string,size_t>& c0,
-           std::map<std::string,double>& dt, std::map<std::string,size_t>& dc)
+//! The share since a snapshot, with each moved bucket's per-call spread (from the samples past the snapshot's count) and its phase tally.
+void Since(const std::map<std::string,double>& t0, const std::map<std::string,size_t>& c0, const PhaseTally& p0,
+           std::map<std::string,double>& dt, std::map<std::string,size_t>& dc, std::map<std::string,CallSpread>& spread, PhaseTally& dp)
 {
     std::lock_guard<std::mutex> lock(g_timesMutex);
+    for (const auto& [k,byLabel] : g_phases)
+    {
+        const auto old=p0.find(k);
+        for (const auto& [label,cs] : byLabel)
+        {
+            std::pair<size_t,double> was{0,0.0};
+            if (old!=p0.end()) if (const auto w=old->second.find(label); w!=old->second.end()) was=w->second;
+            if (cs.first>was.first) dp[k][label]={cs.first-was.first, cs.second-was.second};
+        }
+    }
+    for (const auto& [k,v] : g_samples)
+    {
+        const auto ic=c0.find(k);
+        const size_t from = ic==c0.end() ? 0 : ic->second;
+        if (v.size()<=from) continue;
+        CallSpread c; c.first=v[from]; c.min=v[from]; c.max=v[from];
+        double rest=0.0;
+        for (size_t i=from+1; i<v.size(); ++i) { rest+=v[i]; c.min=std::min(c.min,double(v[i])); c.max=std::max(c.max,double(v[i])); }
+        if (v.size()>from+1) c.restPerCall=rest/double(v.size()-from-1);
+        spread[k]=c;
+    }
     for (const auto& [k,v] : g_times)
     {
         const auto it=t0.find(k);
@@ -770,20 +862,20 @@ std::atomic<int>             g_driversOpen{0};
 
 TimingWindow::TimingWindow(std::string label, bool driver) : itsLabel(std::move(label)), itsDriver(driver), itsT0(NowNs())
 {
-    Snapshot(itsTimes, itsCalls);
+    Snapshot(itsTimes, itsCalls, itsPhases);
     if (itsDriver) ++g_driversOpen;
 }
 TimingWindow::~TimingWindow() { if (itsDriver) --g_driversOpen; }
 
 bool TimingWindow::DriverOpen() { return g_driversOpen.load()>0; }
 
-void TimingWindow::Restart() { Snapshot(itsTimes, itsCalls); itsT0=NowNs(); }
+void TimingWindow::Restart() { Snapshot(itsTimes, itsCalls, itsPhases); itsT0=NowNs(); }
 
 json TimingWindow::Breakdown(size_t nIterations) const
 {
-    std::map<std::string,double> dt; std::map<std::string,size_t> dc;
-    Since(itsTimes, itsCalls, dt, dc);
-    return LedgerTable(dt, dc, nIterations, double(NowNs()-itsT0)*1e-9);
+    std::map<std::string,double> dt; std::map<std::string,size_t> dc; std::map<std::string,CallSpread> spread; PhaseTally dp;
+    Since(itsTimes, itsCalls, itsPhases, dt, dc, spread, dp);
+    return LedgerTable(dt, dc, nIterations, double(NowNs()-itsT0)*1e-9, spread, dp);
 }
 
 void TimingWindow::Report(size_t nIterations, const std::string& key, const std::string& label)

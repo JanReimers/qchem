@@ -683,7 +683,7 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
         {
             // "all fields, all cheap" is a CLAIM -- HomoLumo and OccupationsByBlock both walk every irrep's
             // spectrum and occupations, once per iteration, and nothing was measuring them.
-            qchem::report::Timed timed("scf: iteration trace + display (HomoLumo, cfg, columns)");
+            qchem::report::Phase censusPhase("trace"); qchem::report::Timed timed("scf: iteration trace + display (HomoLumo, cfg, columns)");
             // Build the full per-iteration trace (all fields, all cheap) and let the per-system display
             // virtual render its honest columns (item 2).  The cfg '*' flags an occupation change vs the
             // previous iteration (blank on iteration 1 -- there is no prior config to differ from).
@@ -938,7 +938,7 @@ template <class T> typename tSCFIterator<T>::cd_t tSCFIterator<T>::DirectMinStep
     // POLICY object wrapping the run's (shared IMOM clocks + the -TS aggregate), not a bool.
     qchem::HeldOccupationPolicy<T> held(*itsOccPolicy);
     itsWaveFunction->MoveOrbitals(held,0.0,false,mergeTol);
-    const double E0 = [&]{ qchem::report::Timed timed("scf: line-search energy E(t) (density build + all terms)");
+    const double E0 = [&]{ qchem::report::Phase censusPhase("linesearch"); qchem::report::Timed timed("scf: line-search energy E(t) (density build + all terms)");
                            cd_t cd0(itsWaveFunction->GetChargeDensity());
                            return itsHamiltonian->At(nullptr, cd0.get()).GetTotalEnergy().GetTotalEnergy()
                                 + itsOccPolicy->EntropyTerm(); }();
@@ -954,7 +954,7 @@ template <class T> typename tSCFIterator<T>::cd_t tSCFIterator<T>::DirectMinStep
     // GetEntropyTerm is current); GetEntropyTerm()=0 with no smearing => molecular direct-min unchanged.  GPWPlan1 4b.
     auto lineEnergy=[&]
     {
-        qchem::report::Timed timed("scf: line-search energy E(t) (density build + all terms)");
+        qchem::report::Phase censusPhase("linesearch"); qchem::report::Timed timed("scf: line-search energy E(t) (density build + all terms)");
         cd_t cdt(itsWaveFunction->GetChargeDensity());                //std-managed (no freed-address reuse)
         return itsHamiltonian->At(nullptr, cdt.get()).GetTotalEnergy().GetTotalEnergy()+itsOccPolicy->EntropyTerm();
     };
@@ -1140,7 +1140,7 @@ template <class T> EnergyBreakdown tSCFIterator<T>::TotalEnergy(const tDM_CD<T>*
 {
     // Bucketed because a term's GetEnergy is real per-iteration work, not bookkeeping: the Hartree pairing
     // and the XC energies both live under here (doc/ParallelAndOraclePlan.md 1.1).
-    qchem::report::Timed timed("scf: total energy (all terms)");
+    qchem::report::Phase censusPhase("energy"); qchem::report::Timed timed("scf: total energy (all terms)");
     EnergyBreakdown eb=itsHamiltonian->At(nullptr, cd).GetTotalEnergy();   // the Hamiltonian AT cd (OOD V1.41)
     eb.Add("MinusTS", itsOccPolicy->EntropyTerm(), EnergyRole::Entropy, 0.0);   // the Mermin -TS: an energy, not in any eigenvalue
     return eb;
@@ -1183,7 +1183,7 @@ template <class T> std::optional<EnergyBreakdown> tSCFIterator<T>::TaylorEnergy(
 {
     const auto* din=dynamic_cast<const tDM_CD<T>*>(&in);   // abstract -> abstract: a field mixer's ρ̃ has no D
     if (!din) return std::nullopt;
-    qchem::report::Timed timed("scf: first-order energy E_T (E[D_in] + Tr F[D_in](D_out-D_in))");
+    qchem::report::Phase censusPhase("energyT"); qchem::report::Timed timed("scf: first-order energy E_T (E[D_in] + Tr F[D_in](D_out-D_in))");
     // E[D_in]: the Hamiltonian is ALREADY refreshed at D_in (this step's Fock), so this is the terms' energy pass only.
     const auto H=itsHamiltonian->At(itsBS, din);
     EnergyBreakdown eb=H.GetTotalEnergy();

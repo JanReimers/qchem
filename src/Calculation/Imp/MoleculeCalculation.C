@@ -126,6 +126,7 @@ MoleculeCalculation::~MoleculeCalculation()
 void MoleculeCalculation::BuildGraph()
 {
     namespace rpt = qchem::report;
+    rpt::Timed timed("setup: molecule graph build (basis, Hamiltonian, iterator; residue)");   // the cost census: the builds it calls nest
     const RunOptions& opts=itsSetup->opts;
     // The setup's accelerator block resolved over the molecular defaults: the TYPED door, as the solid's (V-FACADE-PARITY P0b-1).
     // The facade sets the context, the accelerator files what it was built with (THE RUN REPORT): one `accelerators` row per
@@ -837,6 +838,7 @@ bool HartreeConvergesWithMesh(const Hamiltonian::CoulombRoute& c)
 void MoleculeCalculation::PilotMesh(const SCFParams& params)
 {
     namespace rpt = qchem::report;
+    const rpt::Phase censusPhase("pilot");   // the cost census: the pilot's re-convergences and audits read "pilot/..." under their stage
     itsPiloted=true;
     const bool   stated=itsSetup->meshStated;
     const ClientConsumes c=Consumes();
@@ -874,6 +876,7 @@ void MoleculeCalculation::PilotMesh(const SCFParams& params)
         std::map<std::string, Probe> probes;
         auto sample=[&](const qchem::Hamiltonian::rHamiltonian& h)
         {
+            rpt::Timed timed("scf: mesh pilot sample (each term's energy and matrices on a rung)");   // the cost census: its term buckets nest
             Probe p;
             for (const auto& te : h.MakeTermEnergies(d)) { p.E.push_back(te.E); p.climbed.push_back(climbHartree || te.entries!="Eee"); }
             p.H.resize(p.E.size());
@@ -893,6 +896,7 @@ void MoleculeCalculation::PilotMesh(const SCFParams& params)
             if (auto it=probes.find(MeshName(m)); it!=probes.end()) return it->second;
             // A REFERENCE RUN: its own mesh and fit reports go to a nested run, under its own `hamiltonian` (B1), so this run's
             // `hamiltonian` keeps describing what it USED.
+            rpt::Timed timed("scf: mesh pilot reference build (a Hamiltonian on a candidate rung, refreshed)");   // the census: mesh + terms nest
             rpt::SubRun run("mesh pilot reference "+MeshName(m), "gridPilot", {{"mesh", MeshName(m)}});
             rpt::Scope hamiltonian("hamiltonian");
             const std::unique_ptr<qchem::Hamiltonian::rHamiltonian> h(MakeHamiltonianOn(m));

@@ -164,6 +164,22 @@ private:
 };
 
 
+//! \brief RAII: the SCF PHASE the ledger charges each call to while this scope is open (user 2026-12-05, the molecular cost census:
+//! "identify the top 10 time consumers ... Then we can spot unnecessary (extra) calls that don't make sense").  A bucket's total and
+//! count say how much and how often; the phase says WHO asked (setup, pilot, refresh, fock, energy, mix, residual, ...), which is what
+//! tells a necessary call from an extra one.  Phases NEST and the label is the path ("scf/fock", "pilot/linesearch"); a call charged
+//! with no phase open is "setup".  The caller opens the phase around the work it drives; the buckets underneath need no change.
+//! DIAGNOSTIC ONLY: it changes no number (CLAUDE.md's lighter standard for diagnostics).  The stack is per thread; a thread with none
+//! open (an outer-loop or OpenMP worker) charges the label the driving thread last set, which is exact for a serial run.
+class Phase
+{
+public:
+    explicit Phase(std::string name);
+    ~Phase();
+    Phase(const Phase&)            = delete;
+    Phase& operator=(const Phase&) = delete;
+};
+
 //! \brief ONE RUN'S SHARE of the ledger: the buckets charged since this window opened (or since its last \c Report), never the process's
 //! total (user 2026-11-22: "we used to have exactly this breakdown at end of every run").  The ledger is process-global, so a test, a
 //! session or a GUI that runs several calculations would otherwise read one merged total; a window snapshots it at open and reports
@@ -177,7 +193,9 @@ private:
 //! cursor-relative as \a key when a run is open, so a point's breakdown sits in the row its caller opened; and it prints the table on
 //! the console ALWAYS, headed "[timing] <label>", because a facade run driven from a test or a session has no report run open and was
 //! silent (the breakdown went missing exactly there).  Rows: the buckets by cost, each KEYED BY ITS NAME with {seconds, calls, perCall} (the console
-//! label adds \c [xN, s/call] when a bucket fired more than once), peak RSS, SETUP TOTAL ("setup:" buckets), SCF TOTAL ("scf:" buckets), SCF s/ITERATION when \a nIterations > 0, the window's
+//! label adds \c [xN, first F s, rest R s/call] when a bucket fired more than once, and the calls per phase when more than one phase
+//! asked; the record adds {first, restPerCall, min, max} and {phases: {label: {calls, seconds}}}: an AVERAGE hides a first build behind
+//! memo hits, as it hid the LiCoO₂ local PP's one build behind "[x2, 1048 s/call]" on 2026-12-05), peak RSS, SETUP TOTAL ("setup:" buckets), SCF TOTAL ("scf:" buckets), SCF s/ITERATION when \a nIterations > 0, the window's
 //! WALL and the UNBUCKETED remainder (wall minus every bucket: what nothing names).  Bucket seconds are wall seconds of the charging
 //! thread; a bucket filled by outer-loop workers sums THREAD-seconds (see the ledger note), so the remainder can be negative there.
 class TimingWindow
@@ -206,7 +224,8 @@ private:
     std::string                   itsLabel;
     bool                          itsDriver;
     std::map<std::string,double>  itsTimes;   //!< the ledger at open (or at the last Report / Restart)
-    std::map<std::string,size_t>  itsCalls;
+    std::map<std::string,size_t>  itsCalls;   //!< also each bucket's first per-call sample in this window (the samples are indexed by count)
+    std::map<std::string,std::map<std::string,std::pair<size_t,double>>> itsPhases;   //!< per bucket, per phase label: {calls, seconds}
     long long                     itsT0;      //!< steady_clock ns at open (or at the last Report / Restart)
 };
 

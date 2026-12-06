@@ -1217,6 +1217,8 @@ double PointGroupGeometryError(const Structure& s, const std::vector<Symmetry::S
 static qcMesh::Mesh InvariantMolecularMesh(const Molecule& mol, const qcMesh::MeshParams& mp, const std::vector<Symmetry::SymOp>& ops,
                                            std::vector<int>* images)
 {
+    // The molecular cost census (2026-12-05): a fifth of an H2O LDA pilot run (each candidate rung's mesh), and no bucket named it.
+    qchem::report::Timed timed("setup: molecular XC mesh build (invariant points + the image check)");
     assert(!ops.empty());
     RequirePointGroupOps(ops, "MakeMesh");
     Symmetry::Lattice_3D::RequireClosedGroup(ops, "MakeMesh(Molecule, ops)");

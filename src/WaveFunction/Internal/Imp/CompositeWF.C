@@ -250,13 +250,13 @@ template <class T> void tCompositeWF<T>::DoSCFIteration(tHamiltonian<T>& ham,con
         // ⚠ IT IS A PRE-WARM, NOT A REPLACEMENT.  Every memo keeps its own density-serial guard and those
         // guards remain the correctness mechanism; this only means that in the ordinary path nothing is
         // written below.  See tDynamic_HT::RefreshForDensity for why a stronger claim would be false.
-        qchem::report::Timed timed("scf: eager refresh (density-derived, k-independent)");
+        qchem::report::Phase censusPhase("refresh"); qchem::report::Timed timed("scf: eager refresh (density-derived, k-independent)");
         H.emplace(ham.At(itsBS, cd));   // THE HAMILTONIAN AT cd (OOD V1.41): the refresh runs here, the blocks below only read
     }
     {
         // itsBS (the whole/composite basis) IS the cross-irrep view a dynamic term may exploit: Iterate<tobs_t>()
         // over it yields every irrep block (doc/ERI4Rework.md §5.4).  Static terms and most dynamic terms ignore it.
-        qchem::report::Timed timed("scf: Fock assembly (its term buckets are children)");
+        qchem::report::Phase censusPhase("fock"); qchem::report::Timed timed("scf: Fock assembly (its term buckets are children)");
         AssembleFock(*H); //Feed F,D' into all the irrep accelerators.
     }
     {
@@ -267,7 +267,7 @@ template <class T> void tCompositeWF<T>::DoSCFIteration(tHamiltonian<T>& ham,con
         qchem::report::Timed timed("scf: accelerator projections (DIIS/MOM history)");
         itsAccelerator->CalculateProjections();
     }
-    qchem::report::Timed timed("scf: next orbitals (extrapolate + DIAGONALIZE)");
+    qchem::report::Phase censusPhase("orbitals"); qchem::report::Timed timed("scf: next orbitals (extrapolate + DIAGONALIZE)");
     for (auto& w:itsIWFs) std::visit([](const auto& p){p->DoSCFIteration();}, w);
 }
 
@@ -287,14 +287,14 @@ template <class T> bool tCompositeWF<T>::BuildFockAndComputeSteps(tHamiltonian<T
 {
     std::optional<qchem::Hamiltonian::tHamiltonianAt<T>> H;
     {   // the same eager refresh the fixed-point path runs -- see DoSCFIteration for why
-        qchem::report::Timed timed("scf: eager refresh (density-derived, k-independent)");
+        qchem::report::Phase censusPhase("refresh"); qchem::report::Timed timed("scf: eager refresh (density-derived, k-independent)");
         H.emplace(ham.At(itsBS, cd));
     }
     {
-        qchem::report::Timed timed("scf: Fock assembly (its term buckets are children)");
+        qchem::report::Phase censusPhase("fock"); qchem::report::Timed timed("scf: Fock assembly (its term buckets are children)");
         AssembleFock(*H);
     }
-    qchem::report::Timed timed("scf: direct-min step (gradient + geodesic)");
+    qchem::report::Phase censusPhase("orbitals"); qchem::report::Timed timed("scf: direct-min step (gradient + geodesic)");
     bool allStepped=true;
     for (auto& w:itsIWFs) allStepped &= std::visit([](const auto& p){return p->ComputeStep();}, w);
     return allStepped;
