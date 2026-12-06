@@ -910,6 +910,15 @@ template <class T> typename tSCFIterator<T>::cd_t tSCFIterator<T>::DirectMinStep
         SeatDMSource(*itsMixer, fresh);                  // the exact rho_out, for XC (see LoopDriver)
         return fresh;
     };
+    // THE GRADIENT IS F AT THE GEODESIC'S OWN START (OpenWork [G7] "An EXACT RESUME of an unconverged state onto the GDM rung starts
+    // with a zero gradient", lane A 2026-12-05).  The line search below moves the ORBITALS from t = 0, whose own density D(0) is the
+    // wave function's; the step direction must be F[D(0)] read in those orbitals.  The working density is that D(0) after a geodesic
+    // commit or a mixed fallback (both install GetChargeDensity()), but NOT after an exact resume (the saved D_in, while the orbitals
+    // diagonalise F[D_in]: F[D_in] in its own eigenbasis is a gradient of ZERO by construction -- LiCoO2 ball 4: [F,D] 3.7e-14 against
+    // a true 1.44e-4, the energy floor switched on, 24 rejected trials, a STALLED mixed step) nor after a fixed-point step (the mixed /
+    // extrapolated density, the Ladder's hand-off).  So the Fock is built from D(0) itself, which becomes the working density: on the
+    // plain GDM path that is the same density, rebuilt once (a D product, cheap beside the Fock it feeds).
+    SetWorkingCD(cd_t(itsWaveFunction->GetChargeDensity()));
     // Seed / bail: no geodesic this step (normally pre-empted by CanLineSearch() -> FixedPointDriver, but
     // reachable if [F,D] jumps above EngageBelowFD between that check and the fresh Fock).
     if (!itsWaveFunction->BuildFockAndComputeSteps(*itsHamiltonian,itsCD.get())) return mixedStep("no geodesic step (seed, or [F,D] above the engage threshold)");
