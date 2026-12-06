@@ -256,6 +256,8 @@ template <class T> template <class U> auto DeltaFit_IBS<T>::Table(const Instance
                 report::Accumulate("cache", "deltaPhiImageBlocks", 1.0);
                 return R;
             }
+        if constexpr (std::is_same_v<U,double>)   // a SALC block listed by the factory's fold step: its whole domain fills in one raw pass
+            if (auto folded=FoldedPhi(orb)) {R.dense=std::move(folded); return R;}
         mat_t<U> P;
         if constexpr (std::is_same_v<U,double>)   // the factory's own evaluation of its blocks (the atom's radial face), when it gave one
             if (itsRealValues)
@@ -956,6 +958,112 @@ template <class T> void DeltaFit_IBS<T>::ChunkPhasedFill(const KRoster& ro, bool
     }
 }
 
+
+// THE FOLD ROSTER (D-IRREPFOLD-FORWARD, lane B 2026-12-05): the SALC twin of the k roster above.  A SALC block's functions are its raw basis's
+// times its columns O_Γ, so the raw basis is evaluated ONCE per point chunk and every member's rows are taken from that (FromParent), instead
+// of each member evaluating the whole raw basis at every point.  Each chunk writes its own rows of every member, so the tables are identical
+// at any thread count; against the per-block build (Oᵀχ(r) per point) they differ by the re-ordered sum only.
+template <class T> void DeltaFit_IBS<T>::UseFolds(const std::vector<const Orbital_1E_IBS<double>*>& blocks, const FoldOf& foldOf)
+{
+    itsFoldRosters.clear();
+    itsFoldDomainOf.clear();
+    if (!foldOf) return;
+    std::map<std::array<uint64_t,2>, std::vector<FoldMember>> rosters;
+    for (const Orbital_1E_IBS<double>* b : blocks)
+    {
+        if (!b) throw std::logic_error("DeltaFit_IBS::UseFolds: a null block");
+        const IrrepFoldForward<double>* f=foldOf(*b);
+        if (!f) continue;
+        const std::array<uint64_t,2> dom=f->FoldDomain();
+        if (dom[0]==0) continue;
+        rosters[dom].push_back(FoldMember{b->Instance().Serial(), f, b->GetNumFunctions()});
+    }
+    for (auto& [dom, members] : rosters)
+    {
+        if (members.size()<2) continue;   // a domain of one gains nothing: that block fills alone
+        for (const FoldMember& m : members) itsFoldDomainOf[m.serial]=dom;
+        report::Accumulate("cache", "deltaPhiFoldedBlocks", double(members.size()));
+        itsFoldRosters[dom]=std::move(members);
+    }
+}
+
+namespace {
+//! Every member's (npts x cols) tables of one fold domain, \a nd per member (1: Φ; 3: ∂_aΦ), the parent evaluated once per point chunk.
+template <class Member, class Parent>
+std::vector<std::array<mat_t<double>,3>> FoldFill(const std::vector<Member>& members, const rvec3vec_t& R, size_t nd, Parent parent)
+{
+    const size_t npts=R.size(), nb=members.size();
+    std::vector<std::array<mat_t<double>,3>> out(nb);
+    for (size_t s=0; s<nb; s++) for (size_t a=0; a<nd; a++) out[s][a]=mat_t<double>(npts, members[s].cols);
+    const size_t nchunk=std::max<size_t>(1, npts/256), nblk=(npts+nchunk-1)/nchunk;   // MakePhiAt's chunks
+    ForEachIndex(nblk, [&](size_t b)
+    {
+        const size_t lo=b*nchunk, hi=std::min(npts, lo+nchunk);
+        if (lo>=hi) return;
+        rvec3vec_t sub(hi-lo);
+        for (size_t g=lo; g<hi; g++) sub[g-lo]=R[g];
+        const std::array<mat_t<double>,3> P=parent(*members[0].fold, sub);   // the raw basis, ONCE for every member
+        for (size_t s=0; s<nb; s++)
+            for (size_t a=0; a<nd; a++)
+            {
+                const mat_t<double> B=members[s].fold->FromParent(P[a]);
+                if (B.rows()!=hi-lo || B.columns()!=members[s].cols)
+                    throw std::logic_error("DeltaFit_IBS: a folded block's rows are not (points x its functions)");
+                for (size_t g=lo; g<hi; g++) for (size_t i=0; i<members[s].cols; i++) out[s][a](g,i)=B(g-lo,i);
+            }
+    });
+    return out;
+}
+} // namespace
+
+template <class T> std::shared_ptr<const mat_t<double>> DeltaFit_IBS<T>::FoldedPhi(const Orbital_1E_IBS<double>& orb) const
+{
+    const auto d=itsFoldDomainOf.find(orb.Instance().Serial());
+    if (d==itsFoldDomainOf.end()) return nullptr;
+    std::lock_guard<std::mutex> lock(itsFoldLock.m);
+    if (!itsFoldPhi.contains(orb.Instance().Serial()))
+    {
+        const std::vector<FoldMember>& members=itsFoldRosters.at(d->second);
+        std::vector<std::array<mat_t<double>,3>> tables;
+        {
+            qchem::report::Timed timed("setup: XC-mesh Phi tables");
+            tables=FoldFill(members, itsQuad.GetMesh()->Points(), 1,
+                            [](const IrrepFoldForward<double>& f, const rvec3vec_t& sub){return std::array<mat_t<double>,3>{f.ParentPointValues(sub)};});
+        }
+        for (size_t s=0; s<members.size(); s++)
+        {
+            ReportPhiSparsity(tables[s][0], *itsQuad.GetMesh());
+            report::Accumulate("cache", "deltaPhiBytes",   double(tables[s][0].rows())*double(tables[s][0].columns())*sizeof(double));
+            report::Accumulate("cache", "deltaPhiEntries", 1.0);
+            itsFoldPhi[members[s].serial]=std::make_shared<const mat_t<double>>(std::move(tables[s][0]));
+        }
+    }
+    return itsFoldPhi.at(orb.Instance().Serial());
+}
+
+template <class T> auto DeltaFit_IBS<T>::FoldedGrad(const Orbital_1E_IBS<double>& orb) const -> std::shared_ptr<const GradRows<double>>
+{
+    const auto d=itsFoldDomainOf.find(orb.Instance().Serial());
+    if (d==itsFoldDomainOf.end()) return nullptr;
+    std::lock_guard<std::mutex> lock(itsFoldLock.m);
+    if (!itsFoldGrad.contains(orb.Instance().Serial()))
+    {
+        const std::vector<FoldMember>& members=itsFoldRosters.at(d->second);
+        std::vector<std::array<mat_t<double>,3>> tables;
+        {
+            qchem::report::Timed timed("setup: XC-mesh grad-Phi tables");
+            tables=FoldFill(members, itsQuad.GetMesh()->Points(), 3,
+                            [](const IrrepFoldForward<double>& f, const rvec3vec_t& sub){return f.ParentPointGradients(sub);});
+        }
+        for (size_t s=0; s<members.size(); s++)
+        {
+            report::Accumulate("cache", "deltaGradPhiBytes", 3.0*double(tables[s][0].rows())*double(tables[s][0].columns())*sizeof(double));
+            itsFoldGrad[members[s].serial]=std::make_shared<const GradRows<double>>(std::move(tables[s]));
+        }
+    }
+    return itsFoldGrad.at(orb.Instance().Serial());
+}
+
 // ONE OF TWO REALIZATIONS, the one the block's Φ takes (Table's own test): the shared records on the images route, else the dense tables.
 template <class T> template <class U> auto DeltaFit_IBS<T>::GradTable(const Orbital_1E_IBS<U>& orb) const -> const GradPhiRows<U>&
 {
@@ -975,6 +1083,8 @@ template <class T> template <class U> auto DeltaFit_IBS<T>::GradTable(const Orbi
                         throw std::logic_error("DeltaFit_IBS: a block's gradient image record is not (my points x its functions)");
                 return G;
             }
+        if constexpr (std::is_same_v<U,double>)   // a SALC block listed by the factory's fold step (as Table)
+            if (auto folded=FoldedGrad(orb)) {G.dense=std::move(folded); return G;}
         auto build=[&]
         {
             GradRows<U> D=MakeGradPhiAt<U>(orb, itsQuad.GetMesh()->Points());

@@ -34,6 +34,8 @@ export import qchem.BasisSet.Fit_Types;   // FitQuadrature / VxcFit -- the fit-f
 export import qchem.BasisSet.PointImages;          // PhiRealization / PhiTableInputs / PhiTableStore / BlochImageSource: the shared-Φ realization (2026-11-19)
 export import qchem.BasisSet.Transition_DFT_IBS;   // Transition_Overlap3C: the (k+q, k) pair on my Φ tables (LinearResponsePlan B2)
 export import qchem.BasisSet.GradOverlap3C;        // Integrals_GradOverlap3C: the GGA's ∇(χ_iχ_j) at my points (GGA stage 2)
+export import qchem.BasisSet.IrrepFold;            // IrrepFoldForward<double>: a molecule's SALC blocks fill their Φ tables in ONE raw pass (FoldOf)
+import qchem.Parallel;                             // LazyLock: the fold roster's pending tables
 import qchem.BasisSet.Internal.IrrepBasisSetImp;         // GetSymmetry/GetSymt/GetIrrep + itsSymmetry
 import qchem.Symmetry;                                   // sym_t (the Bloch irrep)
 import qchem.Symmetry.Group;   // Symmetry::GroupPtr / TrivialGroup (Forces, Group face step 3)
@@ -147,6 +149,10 @@ public:
     //! 2026-11-19): the periodic factory hands a closure answering a block's \c BlochImageSource face, or null for a block without one.
     //! Concrete wiring in the factory, never a capability cast here.  Empty (every non-periodic lineage): no images, dense tables.
     using ImageSourceOf=std::function<const BlochImageSource*(const IrrepBasisSet_IDs&)>;
+    //! \brief Whether a REAL block FOLDS FORWARD with its siblings (D-IRREPFOLD-FORWARD, lane B 2026-12-05), when its basis set's factory says
+    //! so: the molecular factory hands a closure answering a block's \c IrrepFoldForward face (a SALC block's), or null.  The real-axis twin of
+    //! \c ImageSourceOf; concrete wiring in the factory, never a capability cast here.
+    using FoldOf=std::function<const IrrepFoldForward<double>*(const Orbital_1E_IBS<double>&)>;
     //! \a q is the FINISHED quadrature (mesh + fold + Shubnikov tags) from the run point's mesh maker, and \a sym the irrep the caller's lineage gives a fit block (see the class note).
     //! \a realValues: see \c RealPointValues (empty = each block's \c op(r)).  \a imageSourceOf: see \c ImageSourceOf.
     DeltaFit_IBS(const std::shared_ptr<BasisCache>& cache, FitQuadrature q, const sym_t& sym, RealPointValues realValues={},
@@ -220,6 +226,12 @@ public:
     //! instead of my own per-block caches.  THROWS unless \a store is bound to my points.  Before \c ChoosePhiRealization (the images
     //! route builds its records there).  A block with no image source (no molecular identity to key it by) keeps its table here, as before.
     void UseStore(std::shared_ptr<PhiTableStore> store);
+    //! \brief THE FACTORY'S FOLD STEP (D-IRREPFOLD-FORWARD, the SALC twin of the k roster below): the real orbital \a blocks whose \a foldOf
+    //! face names a shared fold domain (two or more blocks of one raw basis) are listed together, and the first table ask of any of them
+    //! fills them ALL, the raw basis evaluated ONCE per point chunk and each block's rows taken from it (\c IrrepFoldForward::FromParent).
+    //! MEASURED on SF6 D2h (8 blocks, serial PBE): every block evaluated the whole raw basis at every point, so the Φ / ∇Φ tables of the
+    //! 8× smaller folded mesh cost a free run's (25.7 s vs 22.4 s).  A block that is not listed fills alone, as before.  Re-listing replaces.
+    void UseFolds(const std::vector<const Orbital_1E_IBS<double>*>& blocks, const FoldOf& foldOf);
 
     //! One \f$\delta\f$ function per mesh point -- ~100k of them, so anything reasoning about a fit basis
     //! by COUNTING functions (grid sizing, memory reports, cache dimensions) must not choke on that.
@@ -387,6 +399,20 @@ private:
     //! no-op when \a key is not on a roster.
     void FillAcrossK(const PhiTableStore::Key& key, bool gradient) const;
     void ChunkPhasedFill(const KRoster& r, bool gradient) const;
+    //! \brief THE FOLD ROSTER (\c UseFolds): per fold domain (its two IDs), the member blocks (by \c Instance serial, never an address), each with
+    //! its fold face and width, and which domain a listed block belongs to.  Set once at setup; read only after.
+    struct FoldMember { uint64_t serial=0; const IrrepFoldForward<double>* fold=nullptr; size_t cols=0; };
+    std::map<std::array<uint64_t,2>, std::vector<FoldMember>> itsFoldRosters;
+    std::map<uint64_t, std::array<uint64_t,2>>                itsFoldDomainOf;
+    //! The folded tables, by member serial, SHARED with the per-block caches (\c itsPhiR / \c itsGradPhiR take the same pointer, so no table
+    //! is held twice): a domain fills every member at its first ask, and each member's own cache slot then takes its entry.  Geometry-fixed
+    //! (the lazy-caching rule allows it), guarded by \c itsFoldLock: the parallel Fock pass reaches \c Table per block.
+    mutable std::map<uint64_t, std::shared_ptr<const mat_t<double>>>    itsFoldPhi;
+    mutable std::map<uint64_t, std::shared_ptr<const GradRows<double>>> itsFoldGrad;
+    qchem::LazyLock itsFoldLock;
+    //! A listed block's folded Φ (all its domain's members filled at the first ask), or null for a block that is not listed.
+    std::shared_ptr<const mat_t<double>>    FoldedPhi (const Orbital_1E_IBS<double>& orb) const;
+    std::shared_ptr<const GradRows<double>> FoldedGrad(const Orbital_1E_IBS<double>& orb) const;
 };
 
 } //namespace

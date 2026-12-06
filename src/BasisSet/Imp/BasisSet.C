@@ -71,7 +71,13 @@ template <class T> FIT_SF_ABS<T>* tBasisSet<T>::CreateVxcFitBasisSet(const Struc
     {
         if (!quad) throw std::invalid_argument("tBasisSet::CreateVxcFitBasisSet: VxcFit::Delta is built over a quadrature, and none was "
                                                "handed in");
-        return new DeltaFit_IBS<double>(std::make_shared<BasisCache>(), *quad, sym_t(new UnitQN));   // a fit basis gets its OWN cache (S3a)
+        auto* d=new DeltaFit_IBS<double>(std::make_shared<BasisCache>(), *quad, sym_t(new UnitQN));   // a fit basis gets its OWN cache (S3a)
+        // THE FORWARD FOLD (D-IRREPFOLD-FORWARD): the SALC blocks of one raw basis fill their Φ tables in one raw pass.  The concrete wiring is
+        // HERE: the closure is the factory's abstract-to-abstract cross-cast (as the periodic path's imageSourceOf), and the δ fit never casts.
+        std::vector<const Orbital_1E_IBS<double>*> blocks;
+        for (size_t i=0;i<this->GetNumIBS();i++) blocks.push_back(this->GetIBS(i));
+        d->UseFolds(blocks, [](const Orbital_1E_IBS<double>& b){return dynamic_cast<const IrrepFoldForward<double>*>(&b);});
+        return d;
     }
     if (fit==VxcFit::PlaneWave)
         throw std::logic_error("tBasisSet: VxcFit::PlaneWave has no realization on a non-periodic (molecular / atom) basis -- an open "

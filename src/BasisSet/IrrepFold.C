@@ -78,6 +78,23 @@ public:
                                                             const std::vector<IrrepFoldTerm>& terms, const Structure* st) const=0;
 };
 
+//! \brief THE FOLDED FORWARD (D-IRREPFOLD-FORWARD, lane B 2026-12-05; controller GO the same day): a block's values at a point set are its
+//! parent's, transformed, so the blocks of one fold domain evaluate their parent ONCE per point chunk and each takes its own rows from it.
+//! It is the SALC twin of the k-blocks' chunk-phased fill (\c DeltaFit_IBS::ChunkPhasedFill), which serves the Bloch realization already;
+//! only a SALC block implements it.  MEASURED on SF6 D2h (8 blocks): each block evaluated the whole raw basis at every point of the folded
+//! mesh, so the Φ / ∇Φ tables cost a free run's (25.7 s blocked vs 22.4 s free, serial PBE).  CLIENT: the δ fit basis's table fill, through
+//! the factory's \c DeltaFit_IBS::FoldOf closure (never a cast in the δ basis).
+template <class T> class IrrepFoldForward : public virtual IrrepFold
+{
+public:
+    //! The PARENT basis's functions at \a pts (npts x n_parent): asked of ONE member (the lead) per point chunk.
+    virtual mat_t<T>               ParentPointValues   (const rvec3vec_t& pts) const=0;
+    //! The parent's three Cartesian gradient tables at \a pts (each npts x n_parent).
+    virtual std::array<mat_t<T>,3> ParentPointGradients(const rvec3vec_t& pts) const=0;
+    //! MY rows from the parent's (rows x n_mine): SALC, \f$P\,O_\Gamma\f$.  Linear, so it serves the values and each gradient table alike.
+    virtual mat_t<T>               FromParent(const mat_t<T>& parentRows) const=0;
+};
+
 //! \brief WHICH BLOCKS FOLD, handed to the XC sampler by the factory that built them (D-KFOLDABLE-CAST F): each folding block's fold face,
 //! keyed by the block's \c Instance() serial (never reused; not a pointer).  Built ONCE with the basis and never changed.  EMPTY = nothing
 //! folds: every block goes alone (an unblocked molecule, an atom, a plane-wave basis).  A NON-empty plan must know every block it is asked about: a

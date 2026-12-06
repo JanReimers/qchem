@@ -347,6 +347,20 @@ rvec_t SymmetryAdapted_IBS::operator()(const rvec3_t& r) const
     return blazem::trans(itsO) * (*itsRaw)(r);     // dGamma SALC values from nAO AO values
 }
 
+mat_t<double> SymmetryAdapted_IBS::FromParent(const mat_t<double>& parentRows) const
+{
+    if (parentRows.columns()!=itsO.rows())
+        throw std::logic_error("SymmetryAdapted_IBS::FromParent: "+std::to_string(parentRows.columns())+" raw columns for a block of "
+                               +std::to_string(itsO.rows())+" raw functions ("+Name()+")");
+    return parentRows*itsO;   // (rows x nAO)(nAO x dGamma)
+}
+std::array<mat_t<double>,3> SymmetryAdapted_IBS::Gradients(const rvec3vec_t& rs) const
+{
+    std::array<mat_t<double>,3> g=itsRaw->Gradients(rs);
+    for (auto& ga : g) ga=FromParent(ga);
+    return g;
+}
+
 rvec3vec_t SymmetryAdapted_IBS::Gradient(const rvec3_t& r) const
 {
     rvec3vec_t g = itsRaw->Gradient(r);            // nAO gradients
