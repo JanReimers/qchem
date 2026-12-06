@@ -1662,7 +1662,7 @@ Outcome<SolidCalculation::Converged, SCFFailure> SolidCalculation::IterateStage(
     // ★ THE CONVERGE RESIDUE (doc/ParallelAndOraclePlan.md 1.1(a)).  The work AFTER Iterate returns is not
     // bookkeeping: GetChargeDensity() builds a fresh composite density and GetSpinDensity() rasters BOTH
     // spin channels, once per stage -- and an annealed run has a stage per schedule entry.
-    qchem::report::Phase censusPhase("final"); qchem::report::Timed residue("scf: converge (residue -- final density + m(r) extraction)");
+    qchem::report::Timed residue("scf: converge (residue -- final density + m(r) extraction)");
     ++itsImp->dGeneration;   // this stage moves D: no earlier audit measured the D it ends on
     // The banner and the recipe say what the iterator WILL build: SCFParams::Mixing::Auto resolved by the iterator itself.
     const SCFParams resolved=itsImp->scf->ResolveMixing(params, AutoMixingRecipe());
@@ -1683,6 +1683,7 @@ Outcome<SolidCalculation::Converged, SCFFailure> SolidCalculation::IterateStage(
                        + " PulayDepth="+std::to_string(resolved.PulayDepth)+" NMaxIter="+std::to_string(params.NMaxIter);
     itsImp->samplingScfWorst=0.0; itsImp->samplingScfFirstOver=0;
     itsImp->scf->Iterate(ExactResumeMixing(params, resolved));   // the exact-resume Pulay policy (here: only the kind holds these params)
+    qchem::report::Phase finalPhase("final");   // the residue AFTER the loop (opened here, not above: the loop's own phases are not "final")
     policy::ReportGDMEnergyFloor(itsImp->scf->EnergyFloor());   // the line search's energy-floor switch, if this stage reached it
     itsImp->stageIterated=true;   // a schedule's stage 0 no longer finds this graph fresh
     if (itsImp->samplingScfWorst>1.0)   // never silent: reported here, acted on (once) at the next SCF boundary
