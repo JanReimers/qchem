@@ -7,7 +7,7 @@
 //   MixRhoM     -> ChargeDensity/Imp/DensityMixer.C     (which channel basis the G-space factories compose in)
 //   XCFromDM    -> Hamiltonian/Internal/Imp/PWTerms.C   (which rho the XC term is fed)
 //   SymmetryImposition -> Calculation/Imp/SolidCalculation.C (ANDed with RunOptions::imposeSymmetry)
-//   BeckeXC     -> Calculation/Imp/SolidCalculation.C          (passed to qcMesh::ResolveXCMesh as allowBecke)
+//   BeckeXC     -> Calculation/Imp/SolidCalculation.C          (passed to policy::ResolveXCMesh as allowBecke)
 //   DAwareScreen-> BasisSet/Lattice/Evaluators/GPW/Imp/Evaluator.C (WHICH LatticeScreener the evaluator builds)
 // Two further CP2K deviations are TYPED OPTIONS rather than env flags and are therefore NOT here:
 // the raster demands (0 = the ball's own raster, which IS CP2K's bet, vindicated by doc/OpenWork.md N2) and

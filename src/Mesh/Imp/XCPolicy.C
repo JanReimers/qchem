@@ -1,5 +1,6 @@
 // File: src/Mesh/Imp/XCPolicy.C  The bodies of qchem.Mesh.XCPolicy (CleanCode D-BODIES-TU-LOCAL: the interface holds declarations only;
-// its static helpers -- the Becke ladder tables, AtBeckeDegree, WarnRadialAdequacy, RequireNoRecipeUnderAuto -- stay TU-local here).
+// its static helpers -- the Becke ladder tables, AtBeckeDegree -- stay TU-local here).  The Uniform-vs-Becke selector moved to the
+// policy layer (qchem::policy::ResolveXCMesh, qchem.XCRoutePolicy; V-AUTO-XC-SELECTOR-IN-LIBRARY 2026-12-06).
 module;
 #include <cassert>
 module qchem.Mesh.XCPolicy;
@@ -136,21 +137,6 @@ double RadialResolutionRatio(const MeshParams& mp, double alphaMax)
     return rPeak/(drdx/mp.nRadial);                              // MHLRadial: x uniform, del=1/nRadial
 }
 
-// The V2.7 diagnostic, spoken whenever a Becke mesh is the outcome and the sharpness is known.  One level
-// only, and deliberately quiet for every production config (NaF, the tightest, sits at 3.1): the two-level
-// version with a metal info-line was considered and rejected -- it would print on every NaF run to warn
-// about a metallicity the cost model cannot see.  The metal fact rides in the text instead.
-static void WarnRadialAdequacy(const MeshParams& mp, const XCMeshSharpness& s)
-{
-    const double ratio=RadialResolutionRatio(mp, s.alphaMax);
-    if (ratio>=kRadialRatioFloor) return;
-    std::cerr<<"[XC grid] WARNING: the Becke RADIAL mesh (nRadial="<<mp.nRadial<<", MHL alpha="<<mp.mhl_alpha
-             <<") resolves the sharpest density feature (alpha_max="<<s.alphaMax<<") with only "
-             <<ratio<<" nodes per peak radius at the peak -- measurement (V2.6 ladders) puts every rung "
-               "below ~"<<kRadialRatioFloor<<" OUTSIDE the XC gate, by up to 50x.  Raise nRadial.  NB the "
-               "floor is insulator-fitted: a simple METAL needs ~4.2 (Al, nR=40), so passing this check "
-               "is not adequacy evidence for one."<<std::endl;
-}
 
 long UniformMeshCost(const XCMeshSharpness& s, double cutoffFactor)
 {
@@ -163,22 +149,6 @@ long BeckeMeshCost(const MeshParams& mp, const XCMeshSharpness& s)
     assert(s.nAtoms>0 && "BeckeMeshCost: a Becke mesh is one atom-centred grid per atom");
     const long dirs=AngularDirections(mp.angular, mp.angularDegree);
     return long(s.nAtoms)*mp.nRadial*dirs*(s.invariantMesh ? 2 : 1);
-}
-
-// The one place the choice is made and narrated.  Both branches print, because the standing pin is that a run
-// always says which XC route is in play -- and here it must also say WHY, since the answer now depends on the
-// system rather than on a fixed default.
-MeshParams ResolveXCMesh(const MeshParams& mp, const XCMeshSharpness& s, bool allowBecke)
-{
-    if (allowBecke) return ResolveXCMesh(mp,s);
-    // CP2K PARITY: the atom-centred mesh is off the table, so resolve to the uniform grid AT THE CUTOFF THIS
-    // SYSTEM NEEDS -- the same sizing the Auto branch applies, never the caller's (or nUniform's) guess.
-    MeshParams u=mp;
-    u.cellKind=UnitCellKind::Uniform;
-    u.eCut    = s.Known() ? RequiredUniformCutoff(s) : mp.eCut;
-    std::cout<<"[XC grid choice] BECKE VETOED by run policy (policy.beckeXC / policy.cp2kCompat) -> UNIFORM (eCut="
-             <<u.eCut<<" Ha)"<<std::endl;
-    return u;
 }
 
 MeshParams XCMeshDefault()
@@ -194,7 +164,7 @@ MeshParams XCMeshDefault()
 // the Becke recipe's, so "honour what was set" cannot tell a stated field from a default: a set field THROWS instead, naming it.
 // "Not set" = equal to the facade default (XCMeshDefault) OR to the bare struct default: records written before 2026-11-01 carry the
 // struct values under Auto (ToJson writes every field), and library callers default-construct one -- neither ever stated a recipe.
-static void RequireNoRecipeUnderAuto(const MeshParams& mp)
+void RequireNoRecipeUnderAuto(const MeshParams& mp)
 {
     if (mp.cellKind!=UnitCellKind::Auto) return;
     const MeshParams d, f=XCMeshDefault();
@@ -212,84 +182,6 @@ static void RequireNoRecipeUnderAuto(const MeshParams& mp)
     if (!set.empty())
         throw std::invalid_argument("xcMesh: cellKind Auto picks the grid KIND and its calibrated recipe, so the grid field(s) set here ("
                                     +set+") would be IGNORED.  State cellKind Becke or Uniform to set a recipe.");
-}
-
-MeshParams ResolveXCMesh(const MeshParams& mp, const XCMeshSharpness& s)
-{
-    RequireNoRecipeUnderAuto(mp);
-    if (!s.Known()) return ResolveXCMesh(mp);   // caller could not state the sharpness -> the safe grid
-
-    const MeshParams becke  =BeckeXCParams();
-    const long       cBecke =BeckeMeshCost(becke,s);
-    const long       cUnif  =UniformMeshCost(s);
-    const double     eReq   =RequiredUniformCutoff(s);
-    const bool       uniformWins = double(cUnif)*kUniformMargin <= double(cBecke);
-
-    if (mp.cellKind==UnitCellKind::Auto)
-    {
-        // ALWAYS announce the comparison: this line is the calibration instrument (see the interface warning).
-        std::cout<<"[XC grid choice] Auto: uniform "<<cUnif<<" pts (eCut="<<eReq<<" Ha) vs Becke "<<cBecke
-                 <<" pts  [alpha_max="<<s.alphaMax<<", alpha_pp="<<s.alphaPP
-                 <<(s.invariantMesh?", invariant mesh":", plain mesh")<<"]  => selector would pick "
-                 <<(uniformWins?"UNIFORM":"BECKE")<<std::endl;
-        // ARMED 2026-08-08 (V2.4).  Opt-OUT now, not opt-in: the two systems the selector routes to uniform
-        // were measured by converged-run A/B (GPW_SCF.DISABLED_GridRouteAB_*) and uniform at its own cutoff
-        // matched the fine reference at least as well as the PRODUCTION Becke mesh, for 4-15x fewer points.
-        // To get the unconditional Becke, state it: xcMesh.cellKind=CellKind::RecipeStated(UnitCellKind::Becke) (the old env valve
-        // GPW_XCGRID_NOSELECT was a second, silent way to say the same thing -- removed, D-ENV).
-        if (!uniformWins)
-        {
-            std::cout<<"[XC grid choice] Auto -> BECKE"<<std::endl;
-            WarnRadialAdequacy(becke, s);   // V2.7: the chosen Becke mesh must also be radially adequate
-            return becke;
-        }
-        // SIZE the uniform mesh from the basis.  Handing back a bare cellKind would leave nUniform's
-        // basis-blind default of 20 in charge, which is the under-resolution this selector exists to prevent.
-        MeshParams u=mp;
-        u.cellKind=UnitCellKind::Uniform;
-        u.eCut    =eReq;
-        std::cout<<"[XC grid choice] Auto -> UNIFORM (eCut="
-                 <<eReq<<" Ha)"<<std::endl;
-        return u;
-    }
-
-    // EXPLICIT: honoured either way.  The two mistakes are not symmetric, so neither are the two messages --
-    // Becke is never WRONG, only sometimes wasteful, while an under-resolved uniform grid is wrong.
-    if (mp.cellKind==UnitCellKind::Uniform)
-    {
-        // Is the mesh the caller actually specified fine enough?  This is the question `nUniform` cannot
-        // answer on its own, which is what UniformCutoff is for.
-        const double eHave = mp.eCut>0.0 ? mp.eCut : UniformCutoff(s.cellEdge, mp.nUniform);
-        if (eHave < eReq)
-            std::cerr<<"[XC grid] WARNING: the requested UNIFORM XC mesh resolves eCut="<<eHave
-                     <<" Ha but this system needs "<<eReq<<" Ha (alpha_max="<<s.alphaMax
-                     <<", alpha_pp="<<s.alphaPP<<"): rho is under-resolved on it -- charge leaks off-grid and "
-                       "the XC energy is quadratured on an aliased density.  Raise eCut/nUniform (the remedy "
-                       "that is always right), or switch to UnitCellKind::Becke (estimated "<<cBecke
-                     <<" pts) IF the system suits it -- see the degenerate-density caveat on the sibling "
-                       "warning."<<std::endl;
-        if (cBecke < cUnif)
-            std::cerr<<"[XC grid] WARNING: UNIFORM was requested but is the DEARER choice here -- resolving "
-                       "this system on it WOULD NEED "<<cUnif<<" pts against Becke's "<<cBecke
-                     <<", and a uniform grid is also the weaker quadrature for the pointwise-nonlinear "
-                       "v_xc(rho).  Becke is usually the better trade here -- but check it suits the system "
-                       "first (a freely-rotating DEGENERATE density gets orientation-dependent error on "
-                       "Becke's fixed-axis angular grid)."<<std::endl;
-        return mp;
-    }
-    assert(mp.cellKind==UnitCellKind::Becke);
-    if (double(cUnif)*kUniformMargin <= double(cBecke))
-        std::cout<<"[XC grid] note: BECKE was requested ("<<cBecke<<" pts) where a uniform mesh would cost "
-                 <<cUnif<<" -- honoured, and never wrong, just denser than this smooth system needs."<<std::endl;
-    WarnRadialAdequacy(mp, s);              // V2.7: an explicit Becke mesh gets the radial check too
-    return mp;
-}
-
-MeshParams ResolveXCMesh(const MeshParams& mp)
-{
-    RequireNoRecipeUnderAuto(mp);
-    if (mp.cellKind!=UnitCellKind::Auto) return mp;
-    return BeckeXCParams();   // the calibrated default recipe (nR=40, alpha=2, GL degree 29; GPW_BECKE_* sweepable)
 }
 
 } //namespace qchem::qcMesh

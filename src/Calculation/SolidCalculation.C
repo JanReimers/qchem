@@ -14,7 +14,7 @@
 //
 // DECISIONS THIS CLASS OWNS (the point of it):
 //   - WHICH XC QUADRATURE the run uses.  It gathers the run's sharpness (basis alpha_max + local-PP
-//     alpha_pp, both off ABSTRACT capability faces) and hands it to qcMesh::ResolveXCMesh, which costs
+//     alpha_pp, both off ABSTRACT capability faces) and hands it to policy::ResolveXCMesh, which costs
 //     the two grids and picks (V1.26/V2.4).  A caller may still pin cellKind and be obeyed.
 //   - WHICH ACCELERATOR, by policy name rather than by constructing internals.
 //   - The SPIN BOOKKEEPING: multiplicity -> (nUp,nDown) -> Crystal_EC, with the parity check that

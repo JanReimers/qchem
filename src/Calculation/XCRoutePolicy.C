@@ -1,13 +1,74 @@
-// File: Calculation/XCRoutePolicy.C  Selector A's switch: when the raster pilot leaves the uniform XC route for the Becke mesh.
+// File: Calculation/XCRoutePolicy.C  The XC ROUTE POLICIES of a solid run: which XC mesh an unstated run takes (the point-count selector),
+// what a stated one is told, and selector A's switch, when the raster pilot leaves the uniform XC route for the Becke mesh.
 //
 // The setup tries the uniform XC route first on an energy run its pilot measures (SolidSetup's ResolveXCRoute, policy SolidXCRoute); this
 // module holds the ONE rule that says when the pilot gives it up (policy SolidXCRouteSwitched).  The rule is a pure function of what the
 // pilot measured, so it is unit-tested here and called from SolidCalculation::CalibrateRasters.
+//
+// THE POINT-COUNT SELECTOR moved here from the library qchem.Mesh.XCPolicy (V-AUTO-XC-SELECTOR-IN-LIBRARY, lane B 2026-12-06): which grid
+// an unstated run takes is a policy, and policies live only in the policy layer (CLAUDE.md, framework vs efficiency).  The library keeps
+// what it is chosen FROM (the recipes, the uniform sizing, the two meshes' point counts).  Its console lines became policy rows.
+//
+// THE SELECTOR (V1.26, user ruling 2026-08-07).  Uniform vs Becke is a SMOOTHNESS question, and smoothness
+// turns out to be a COST question with a computable crossover, because the two grids scale differently:
+//
+//   uniform:  n^3, n = UniformDivisions(a, E)          =>  ~ a^3 * alpha_max^(3/2)   -- grows with the
+//                                                          cell volume AND the sharpness of the basis
+//   Becke:    nAtoms * nRadial * nDirs(scheme, degree) =>  INDEPENDENT of alpha_max  -- grows with nAtoms
+//
+// So for a soft PP in a big smooth cell uniform wins easily, for sharp Gaussians Becke wins easily, and the
+// crossover is a division rather than a judgement call.  Measured with the production recipe: Si/sipp
+// (alpha_max=2, a=10.26) wants 6,859 uniform points against ~36,000 free-Becke; F (alpha_max=40, a=8.7)
+// wants 357,911 against the same ~36,000.  A factor ~7 either way -- which is why the user's "GPW with any
+// high exponents have to, in practice, use Becke" is a statement about cost, not taste.
+//
+// THREE THINGS THE COST MODEL IS NOT ALLOWED TO FORGET (all one asymmetry -- see kUniformMargin):
+//   (1) The comparison is NOT equal-accuracy.  UniformDivisions sizes for the band-limited DENSITY, but the
+//       XC integrand v_xc(rho) ~ rho^(1/3) is pointwise-NONLINEAR and not band-limited at all (this is what
+//       relCutoff exists for).  So the uniform number is a LOWER BOUND on what uniform really needs, while
+//       Becke's radial clustering handles the core natively.  The comparison is biased toward uniform.
+//   (2) => therefore a MARGIN, not a tie-break: uniform must win by kUniformMargin to be chosen, so the grey
+//       zone defaults to the safe grid.
+//   (3) => therefore the diagnostics are ASYMMETRIC: forcing Uniform where Becke is cheaper is usually the
+//       dearer AND weaker choice and warns; forcing Becke where uniform is cheaper is usually just wasteful,
+//       and only says so.
+//
+// "USUALLY", NOT "ALWAYS" -- a counterexample the tree already knew about, found by running these diagnostics
+// over the suite (GPW_SCF.SiPseudoAtomInBoxMatchesFinite).  BECKE IS NOT UNCONDITIONALLY SAFE: a freely
+// rotating DEGENERATE density (that gate's half-filled 3p atom) has orientation-DEPENDENT quadrature error on
+// Becke's FIXED-AXIS angular grid -- v_xc is nonlinear, so an anisotropic rho's error rotates with it -- which
+// turned an energy-neutral rotation into a ~Ha-scale oscillation.  That test pins Uniform for exactly this
+// reason.  So the warning states the COST FACT and names the exception; it does not prescribe Becke.
+// (Smearing fixes it -- fractional occupation restores the symmetric density -- so the exception is narrow,
+// but it is real, and it is the one case where the asymmetry above inverts.)
 export module qchem.XCRoutePolicy;
 import std.compat;
+export import qchem.Mesh.XCPolicy;   // MeshParams, XCMeshSharpness and the cost model the selector reads
 
 export namespace qchem::policy
 {
+
+//! \brief The margin uniform must win by to be selected.  NOT a tuning knob for accuracy -- it exists
+//! because the cost comparison is systematically biased toward uniform (see the file header), so a bare
+//! `<` would pick the riskier grid throughout the grey zone.
+inline constexpr double kUniformMargin = 2.0;
+
+//! \brief THE POINT-COUNT SELECTOR: the XC mesh of a run whose sharpness is \a s (CLIENT: \c SolidSetup's resolve, then selector A's
+//! \c ResolveXCRoute, which may send an Auto energy run to the uniform route first).
+//!
+//! - \c cellKind Auto: uniform when its point count times \c kUniformMargin is at most the calibrated Becke mesh's, SIZED from the basis
+//!   (\c RequiredUniformCutoff, never \c nUniform's basis-blind default); else the calibrated Becke recipe.  ARMED 2026-08-08 (V2.4): the
+//!   two systems it then routed to uniform were measured by converged-run A/B (uniform at its own cutoff matched the fine reference at
+//!   least as well as the production Becke mesh, for 4-15x fewer points).  Its verdict is reported by \c SolidXCRoute.  A sharpness that
+//!   is not \c Known() takes the Becke recipe, the SAFE grid: Becke is correct for every system and merely wasteful for smooth ones.
+//! - a STATED \c Uniform or \c Becke is HONOURED, with an ASYMMETRIC warn-and-run row: a uniform mesh too coarse for the system
+//!   (\c SolidXCMeshUniformCoarse) or dearer than Becke (\c SolidXCMeshUniformDearer), a Becke mesh denser than a smooth system needs
+//!   (\c SolidXCMeshBeckeDenser).  Any Becke mesh the run takes is checked radially (\c SolidXCMeshRadial, \c kRadialRatioFloor).
+//! - \a allowBecke false (\c RunPolicy::BeckeXC, \c CP2K_COMPAT): the uniform grid, sized from the basis, whatever was asked
+//!   (\c SolidXCMeshVetoed): CP2K evaluates V_xc on its uniform realspace grid, so a head-to-head row must too.
+//!
+//! THROWS \c std::invalid_argument for a grid field set beside Auto (\c qcMesh::RequireNoRecipeUnderAuto).
+qcMesh::MeshParams ResolveXCMesh(const qcMesh::MeshParams& asked, const qcMesh::XCMeshSharpness& s, bool allowBecke=true);
 
 //! \brief What the pilot does with the uniform XC route after a round (\c JudgeUniformXC).
 enum class UniformXCVerdict
