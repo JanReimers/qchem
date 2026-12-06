@@ -6,7 +6,6 @@ export module qchem.ChargeDensity.Internal.PolarizedDensityMixer;
 import std.compat;
 export import qchem.ChargeDensity.DensityMixer;
 export import qchem.ChargeDensity.Internal.FieldMixer;
-import qchem.BasisSet.GSpaceDensityProjector;   // the ρ̃ projector factory
 import qchem.ReciprocalLattice;
 import qchem.Types;
 
@@ -184,23 +183,19 @@ class PolarizedDensityMixer : public tDensityMixer<dcmplx>
 public:
     //! \a a/\a b are the two leaves and must BOTH be field mixers: under \c SpinChannels they mix ρ↑/ρ↓,
     //! under \c TotalAndMoment ρ and m=ρ↑−ρ↓ (m is a difference of maps, so it can only be driven through the
-    //! G-space face -- see \c GField).  \a fit reads the working channels' ρ̃; \a recip gives the rebuilt
-    //! channel pair its metric.  Both are REQUIRED in either basis: the channel fields are formed HERE now,
-    //! so that a history-carrying pair can be staged before either is committed.
+    //! G-space face -- see \c GField).  \a g is the density's G-space (\c DensityGSpace, the one the leaves read): its ρ̃ projector
+    //! reads the working channels, its reciprocal lattice gives the rebuilt channel pair its metric.  REQUIRED in either basis: the
+    //! channel fields are formed HERE now, so that a history-carrying pair can be staged before either is committed.
     PolarizedDensityMixer(std::unique_ptr<tDensityMixer<dcmplx>> a,
                           std::unique_ptr<tDensityMixer<dcmplx>> b,
-                          std::shared_ptr<const BasisSet::cFIT_SF_ABS> fit,
-                          const ReciprocalLattice& recip,
-                          ChannelBasis basis, bool cusp=false,
-                          std::shared_ptr<const BasisSet::PairProjector<dcmplx>> raster={})
-        : itsUp(std::move(a)), itsDn(std::move(b)), itsBasis(basis), itsCuspDeficit(cusp)
-        , itsFit(std::move(fit))
-        , itsProjector(itsFit ? BasisSet::MakeGSpaceDensityProjector(itsFit, kMixerStarAverageBucket) : nullptr)
-        , itsRaster(std::move(raster)), itsRecip(recip)
+                          DensityGSpace g,
+                          ChannelBasis basis, bool cusp=false)
+        : itsUp(std::move(a)), itsDn(std::move(b)), itsBasis(basis), itsCuspDeficit(cusp), itsG(std::move(g))
     {
         itsAF=dynamic_cast<tFieldMixer*>(itsUp.get());
         itsBF=dynamic_cast<tFieldMixer*>(itsDn.get());
-        assert(itsAF && itsBF && itsFit && "PolarizedDensityMixer: both leaves must be field mixers");
+        if (!itsG.rho) throw std::logic_error("PolarizedDensityMixer: the density's G-space has no ρ̃ projector");
+        assert(itsAF && itsBF && "PolarizedDensityMixer: both leaves must be field mixers");
         itsAH=itsAF->History(); itsBH=itsBF->History();
         if (itsAH && itsBH)
             std::cerr << "[Pulay] JOINT HISTORY: one B summed over both channels, one coefficient vector "
@@ -262,16 +257,16 @@ public:
     {
         auto [wu,wd]=Channels(working);
         const double qUp=wu->GetTotalCharge(), qDn=wd->GetTotalCharge();
-        auto outUp=Present(FieldOf(*wu, *itsProjector, itsRaster.get()), itsRecip, qUp);
-        auto outDn=Present(FieldOf(*wd, *itsProjector, itsRaster.get()), itsRecip, qDn);
+        auto outUp=Present(FieldOf(*wu, *itsG.rho, itsG.raster.get()), itsG.recip, qUp);
+        auto outDn=Present(FieldOf(*wd, *itsG.rho, itsG.raster.get()), itsG.recip, qDn);
         const GField& a=itsAF->Field();
         const GField& b=itsBF->Field();
         std::shared_ptr<FourierMixCD> inUp, inDn;
-        if (itsBasis==ChannelBasis::SpinChannels) { inUp=Present(a, itsRecip, qUp); inDn=Present(b, itsRecip, qDn); }
+        if (itsBasis==ChannelBasis::SpinChannels) { inUp=Present(a, itsG.recip, qUp); inDn=Present(b, itsG.recip, qDn); }
         else
         {
-            inUp=Present(GField{0.5*(a.tilde+b.tilde), RawCombine(a.raster,b.raster,+1.0,0.5)}, itsRecip, qUp);
-            inDn=Present(GField{0.5*(a.tilde-b.tilde), RawCombine(a.raster,b.raster,-1.0,0.5)}, itsRecip, qDn);
+            inUp=Present(GField{0.5*(a.tilde+b.tilde), RawCombine(a.raster,b.raster,+1.0,0.5)}, itsG.recip, qUp);
+            inDn=Present(GField{0.5*(a.tilde-b.tilde), RawCombine(a.raster,b.raster,-1.0,0.5)}, itsG.recip, qDn);
         }
         return {std::make_shared<OwnedChannelPair>(inUp, inDn), std::make_shared<OwnedChannelPair>(outUp, outDn)};
     }
@@ -299,7 +294,7 @@ private:
     struct LeafFields { GField a, b; ΔG_Map up, dn; };
     LeafFields LeafFieldsOf(const cChargeDensity* wu, const cChargeDensity* wd) const
     {
-        GField gu=FieldOf(*wu, *itsProjector, itsRaster.get()), gd=FieldOf(*wd, *itsProjector, itsRaster.get());
+        GField gu=FieldOf(*wu, *itsG.rho, itsG.raster.get()), gd=FieldOf(*wd, *itsG.rho, itsG.raster.get());
         LeafFields l;
         l.up=std::move(gu.tilde); l.dn=std::move(gd.tilde);
         const rvec_t rup=std::move(gu.raster), rdn=std::move(gd.raster);
@@ -321,17 +316,14 @@ private:
         // N4 per SPIN channel: rho_sigma,mix - rho_sigma,out (linear in (ρ,m), so formed here, not by the leaves).
         ΔG_Map corrUp, corrDn;
         if (itsCuspDeficit && outUp && outDn) { corrUp=up.tilde-*outUp; corrDn=dn.tilde-*outDn; }
-        itsChUp=Present(up, itsRecip, qUp, corrUp);
-        itsChDn=Present(dn, itsRecip, qDn, corrDn);
+        itsChUp=Present(up, itsG.recip, qUp, corrUp);
+        itsChDn=Present(dn, itsG.recip, qDn, corrDn);
         itsFock.Seat(itsChUp.get(), itsChDn.get());
     }
     std::unique_ptr<tDensityMixer<dcmplx>> itsUp, itsDn;
     ChannelBasis itsBasis;
     bool         itsCuspDeficit=false;   //!< (ρ,m) only: form the per-spin N4 corrections (a (ρ↑,ρ↓) leaf forms its own)
-    std::shared_ptr<const BasisSet::cFIT_SF_ABS> itsFit;   //!< reads the working channels' ρ̃
-    std::shared_ptr<const BasisSet::PairProjector<dcmplx>> itsProjector;   //!< ρ̃ on itsFit (V-ONE-OF-N 3c)
-    std::shared_ptr<const BasisSet::PairProjector<dcmplx>> itsRaster;      //!< raw ρ_DM on itsFit's raster; null = no raw route (R1.0n/o)
-    ReciprocalLattice itsRecip;                            //!< metric of the rebuilt channels ((ρ,m) mode)
+    DensityGSpace itsG;   //!< the density's G-space: reads the working channels' ρ̃ (+ raster shadow); its recip = the rebuilt channels' metric
     tFieldMixer *itsAF=nullptr, *itsBF=nullptr;            //!< the leaves' FIELD face
     tFieldExtrapolator *itsAH=nullptr, *itsBH=nullptr;     //!< ...and their HISTORY face (null = memoryless)
     mutable std::shared_ptr<FourierMixCD> itsChUp, itsChDn;//!< the rebuilt channel pair ((ρ,m) mode)

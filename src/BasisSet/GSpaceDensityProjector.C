@@ -23,4 +23,10 @@ export namespace qchem::BasisSet
 std::unique_ptr<PairProjector<dcmplx>> MakeGSpaceDensityProjector(std::shared_ptr<const cFIT_SF_ABS> sf,
                                                                   std::string starAverageBucket="scf: rho-tilde IBZ star-average (SymmetrizeGMap)");
 
+//! \brief THE DENSITY FIT'S PROJECTION FACE: the plane-wave density fit \a densityFit (the Hartree ball, from
+//! \c Orbital_DFT_IBS::CreateCDFitBasisSet) as the overlap basis its ρ̃ projectors read, co-owned through \a densityFit (an aliasing
+//! \c shared_ptr).  The CD-to-SF association of ONE object lives here, the factory's abstract-to-abstract cross-cast, shared by the
+//! Hartree fitter's factory and the ρ̃ mixers' (V-MIXER-GBALL: the mixer's G-space is the density's).  THROWS when the fit has none.
+std::shared_ptr<const cFIT_SF_ABS> ProjectionFaceOf(const std::shared_ptr<const cFIT_CD_ABS>& densityFit);
+
 } //namespace

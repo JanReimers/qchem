@@ -7,10 +7,9 @@ module;
 export module qchem.ChargeDensity.Internal.FieldMixer;
 import std.compat;
 export import qchem.ChargeDensity;                        // tChargeDensity<dcmplx>::Project, ΔG_Map + its field algebra
-import qchem.BasisSet.GSpaceDensityProjector;             // the ρ̃ projector factory (V-ONE-OF-N 3c; it returns the PairProjector face)
 export import qchem.ChargeDensity.FourierMixCD;           // FourierMixCD (the field's PRESENTATION as a density)
 export import qchem.ReciprocalLattice;                    // KerkerStep's |G|
-import qchem.BasisSet.G_FieldEvaluator;            // G_SpectralFilter: the raster Kerker step (0.5(f2))
+export import qchem.BasisSet.G_FieldEvaluator;     // G_SpectralFilter: the raster Kerker step (0.5(f2)), held by DensityGSpace
 import qchem.Math.DIIS;                             // the shared Pulay/DIIS bordered-solve engine
 import qchem.Blaze;                                 // rsmat_t/rvec_t/ivec3_t + blazem::zero
 import qchem.Types;
@@ -51,15 +50,29 @@ inline rvec_t RasterKerker(const BasisSet::G_SpectralFilter& ge, const rvec_t& i
 //! the input side, which is where it now lives.
 struct GField
 {
-    ΔG_Map tilde;    //!< \f$\tilde f(G)\f$ on the fit basis's difference set
+    ΔG_Map tilde;    //!< \f$\tilde f(G)\f$ on the density fit's G set (\c DensityGSpace)
     rvec_t raster;   //!< the raw-raster shadow (doc/GPWPlan 0.5(f2)); empty = the raw pipeline is off
 };
 
 //! The ledger row a mixer's ρ̃ star-average is timed under (its projector's; the Hartree fitter keeps its own).
 inline constexpr const char* kMixerStarAverageBucket="mixer: rho-tilde IBZ star-average (SymmetrizeGMap)";
 
-//! \brief \a d's field on the mixer's G-space: ρ̃(G), the density's projection onto \a p (the fit's ρ̃ projector; V-ONE-OF-N 3c),
-//! and its raw-raster shadow, the density's projection onto \a raster (the same fit's raw ρ_DM projector; R1.0n/o, 2026-11-19).
+//! \brief THE DENSITY'S G-SPACE, as the ρ̃ mixers consume it (OOD V-MIXER-GBALL, 2026-12-06): what a mixer reads a density's field
+//! on, built ONCE by the mixer factory from the run's DENSITY fit (the Hartree ball, \c Orbital_DFT_IBS::CreateCDFitBasisSet) and shared
+//! by every leaf and the polarized composition.  Kerker's metric is Hartree's 4π/G², and ρ̃ is the density fit's own coefficients.
+//! No mixer holds a fit basis: it consumes these four things and nothing else.  (It was the Vxc fit until 2026-12-06: the user,
+//! "The Vxc fitting framework is not a public service for providing {G} balls".)  A record built with only \c recip drives the
+//! algebra on hand-made fields (the unit tests); it cannot read a density.
+struct DensityGSpace
+{
+    std::shared_ptr<const BasisSet::PairProjector<dcmplx>> rho;      //!< ρ̃(G) of a density on {G}_ρ; null = no density can be read
+    std::shared_ptr<const BasisSet::PairProjector<dcmplx>> raster;   //!< raw ρ_DM on {G}_ρ's raster; null = no raw route (R1.0n/o)
+    std::shared_ptr<const BasisSet::G_SpectralFilter>     filter;   //!< the raster's spectral filter (the raw shadow's Kerker); null = none
+    ReciprocalLattice                                      recip;    //!< |G| for the Kerker filter and the presented fields' metric
+};
+
+//! \brief \a d's field on the mixer's G-space: ρ̃(G), the density's projection onto \a p (\c DensityGSpace::rho; V-ONE-OF-N 3c),
+//! and its raw-raster shadow, the density's projection onto \a raster (\c DensityGSpace::raster; R1.0n/o, 2026-11-19).
 //! \a raster is null when the run has no raw route (decided once at setup, from the orbital lineage): the shadow is then empty, the
 //! raw pipeline off.  A density with no D answers its own raster values, empty when it has none (a seed; the pipeline not yet on).
 inline GField FieldOf(const tChargeDensity<dcmplx>& d, const BasisSet::PairProjector<dcmplx>& p, const BasisSet::PairProjector<dcmplx>* raster)
@@ -114,43 +127,32 @@ inline std::shared_ptr<FourierMixCD> PresentFromD(const GField& f, const Recipro
 //! a value the ONE extrapolator holds and applies to whatever pair it hands it (the plain pair while priming, the
 //! extrapolated pair after), never a second mixer.  \c KerkerMixer is (this, no history); \c PulayMixer is (this, a Pulay
 //! history); a Broyden is a drop-in sibling that holds one too.  G0 = 0 is the linear filter (the (ρ,m) basis's m leaf).
-//! It also owns the mixer's G-SPACE (the fit basis a density's field is read on, and the raster shadow's evaluator) --
-//! today the Vxc fit set's (OOD V-MIXER-GBALL: which object should own it is the open half of R1.5).
+//! It reads fields on the DENSITY's G-space (\c DensityGSpace, OOD V-MIXER-GBALL), handed in by the factory.
 class KerkerPreconditioner
 {
 public:
-    //! \a raster is the fit's raw ρ_DM projector, or null when the run has no raw route (the shadow is then off for the run).
-    KerkerPreconditioner(double relax, double G0, std::shared_ptr<const BasisSet::cFIT_SF_ABS> fit, ReciprocalLattice recip,
-                         std::shared_ptr<const BasisSet::PairProjector<dcmplx>> raster={})
-        : itsRelax(relax), itsG0(G0), itsFit(std::move(fit))
-        , itsProjector(itsFit ? BasisSet::MakeGSpaceDensityProjector(itsFit, kMixerStarAverageBucket) : nullptr)
-        , itsRaster(std::move(raster))
-        , itsRecip(std::move(recip)) {}
-    //! \a d's field on this mixer's G-space: ρ̃(G) and its raster shadow.  A preconditioner built with no fit basis (a unit test
+    KerkerPreconditioner(double relax, double G0, DensityGSpace g) : itsRelax(relax), itsG0(G0), itsG(std::move(g)) {}
+    //! \a d's field on this mixer's G-space: ρ̃(G) and its raster shadow.  A preconditioner built with no ρ̃ projector (a unit test
     //! driving the algebra on hand-made fields) cannot answer.
     GField FieldOf(const tChargeDensity<dcmplx>& d) const
     {
-        if (!itsProjector) throw std::logic_error("KerkerPreconditioner::FieldOf: built with no fit basis, so it has no G-space to project onto");
-        return ChargeDensity::FieldOf(d, *itsProjector, itsRaster.get());
+        if (!itsG.rho) throw std::logic_error("KerkerPreconditioner::FieldOf: built with no ρ̃ projector, so it has no G-space to project onto");
+        return ChargeDensity::FieldOf(d, *itsG.rho, itsG.raster.get());
     }
     //! The filtered step on the (in, out) pair the extrapolator chose (\c KerkerStep; \a cusp forms the N4 correction).
     KerkerStepResult Step(const ΔG_Map& in, const ΔG_Map& out, bool cusp=false) const
-    { return KerkerStep(in, out, itsRelax, itsG0, itsRecip, cusp); }
+    { return KerkerStep(in, out, itsRelax, itsG0, itsG.recip, cusp); }
     //! The raster shadow's evaluator, or nullptr when the G-space cannot raster (⇒ the raw pipeline is off).
-    const BasisSet::G_SpectralFilter* RasterEvaluator() const
-    { return dynamic_cast<const BasisSet::G_SpectralFilter*>(itsFit.get()); }
+    const BasisSet::G_SpectralFilter* RasterEvaluator() const { return itsG.filter.get(); }
     //! The same filtered step on the raster shadow (\c RasterKerker).  Only with a \c RasterEvaluator.
     rvec_t RasterStep(const rvec_t& in, const rvec_t& out) const
     { assert(RasterEvaluator()); return RasterKerker(*RasterEvaluator(), in, out, itsRelax, itsG0); }
     double                   Relax()      const { return itsRelax; }
     bool                     HasGFilter() const { return itsG0>0.0; }   //!< G0 = 0 is the linear filter
-    const ReciprocalLattice& Recip()      const [[clang::lifetimebound]] { return itsRecip; }
+    const ReciprocalLattice& Recip()      const [[clang::lifetimebound]] { return itsG.recip; }
 private:
     double itsRelax, itsG0;
-    std::shared_ptr<const BasisSet::cFIT_SF_ABS> itsFit;
-    std::shared_ptr<const BasisSet::PairProjector<dcmplx>> itsProjector;   //!< ρ̃ on itsFit (shared: a preconditioner is copyable)
-    std::shared_ptr<const BasisSet::PairProjector<dcmplx>> itsRaster;      //!< raw ρ_DM on itsFit's raster; null = no raw route
-    ReciprocalLattice itsRecip;
+    DensityGSpace itsG;   //!< shared projectors: a preconditioner is copyable
 };
 
 class tFieldExtrapolator;   // the HISTORY face, below
