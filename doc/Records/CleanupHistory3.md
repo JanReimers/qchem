@@ -1672,3 +1672,39 @@ without atom spins seeds the stated AFM ordering) is three tests, all green in l
 The row, verbatim:
 
 · **One magnetic ordering has TWO sources of truth: the IonicSAD seed reads the STRUCTURE's atom `spin`, the imposition and stated ordering read `solid.siteSpins`** (lane G 2026-11-12, the user's actual "m_site 0.00000 at iteration 1"; owner lane B, with the Kerker row above).  A deck stating siteSpins [1,-1,0,0] on an inline cell WITHOUT atom spins seeds NON-magnetic, silently.  NiO AFM-II VA, autoTrim 1e-6, imposed, 1 iteration: inline without atom spin, no seed moment, iteration-1 m_site +0.000000; by name (NiO_AFM2) or inline WITH atom spin, seed mu ±3.372, m_site +2.480.  (The user's NiO_AFM2_JR2 lives in 'mine', so the GUI sent it inline; the GUI now carries the atom spins, qchem-GUI c7eb045, but a hand deck still hits it.)  FIX (one source): a stated `siteSpins` IS the run's ordering and the seed reads it; the structure's spins are only the default when siteSpins is absent; a stated siteSpins that differs from the structure's spins is printed as an override.  Gate: the inline-no-spin deck seeds ±3.372.  (NOT the Kerker row's cause: all three Kerker A/B decks name the shipped NiO_AFM2, so every arm carried atom spins; kerkerG0 is the only variable, checked 2026-11-12.)
+
+## V-MIXER-GBALL ✅ (2026-12-06, lane B, ab4fb85f1)
+
+**Who owns the mixer's ρ̃(G): the DENSITY fit.**  Design note `side-session-notes/.../laneB-V-MIXER-GBALL-DESIGN.md`, option (A),
+controller-approved (no hub change, so the controller's call).
+- On both lineages the density fit (`Orbital_DFT_IBS::CreateCDFitBasisSet`, the Hartree term's ball) is the SAME `PlaneWaveFit_IBS`
+  the mixer used to borrow from the whole-set Vxc-fit factory.  On GPW both are `DensityGrid()`; on PW orbitals both are 4·Ecut, since
+  the mixer passed fitCutoffFactor 1.  They differ only in the report role.
+- Kerker's 4π/G² is that fit's Poisson kernel, and ρ̃ is its own coefficients, so the density fit is the owner R1.5 proposed.
+- No mixer ever fitted anything with the borrowed basis.  Each one consumed a ρ̃ projector, the raw-raster projector, the raster's
+  `G_SpectralFilter` and the reciprocal lattice.
+
+**What moved.**
+- `ComposePeriodic` (`ChargeDensity/Imp/DensityMixer.C`) builds the density fit once under its `densityMixer` report scope.  It
+  gathers the fit's faces into a `DensityGSpace` record {rho, raster, filter, recip} (`Internal/FieldMixer.C`, non-hub) and hands it
+  to every leaf and to `PolarizedDensityMixer`.
+- `KerkerPreconditioner` and `PolarizedDensityMixer` hold the record.  Each had held the Vxc fit and built its OWN ρ̃ projector (three
+  per polarized run, now one), and the preconditioner cross-cast its fit to `G_SpectralFilter` on every `RasterEvaluator()` call.
+- The CD-to-SF association has one home, `BasisSet::ProjectionFaceOf(densityFit)` (qchem.BasisSet.GSpaceDensityProjector).  It is
+  shared with the Hartree fitter's factory `MakeGSpaceDensityFitter`, which made the same cross-cast inline.
+- The report under `densityMixer` reads `densityFit` instead of `vxcFitGrid`: the row's symptom.  The controller told lane G
+  (the GUI reads the key).
+- Test: `KerkerMix.TheMixersGSpaceIsTheDensityFits`.  The presented channels at iteration 0 are the seed's channels projected on the
+  density fit, and on PW orbitals the density fit and the old Vxc-fit borrow give the same ρ̃ bit for bit.
+- The `MnBox` fixture reads ρ̃ through the density fit's face.
+
+**Gates.**  allTests built twice (second build "no work to do"), 0 warnings in Release and RelChecked (`ninja -C build/RelChecked -k 0 allTests`).  Short sweep 2140/2140; `scripts/anchordiff` against the pre-change lane-B short log: 0 of 2114 moved at 1e-10 (the only new test is `KerkerMix.TheMixersGSpaceIsTheDensityFits`).  Panel+periodic (`ctest -L "panel|periodic"`, it touches the mixers): 26/29 passed.  The 3 reds, `GPW_Si.k333_RelaxesToCP2KsCell_Long`, `GPW_NaF.k222_RelaxesToCP2KsCell_Long` and `GPW_MnO.k222_Becke_Shub_Pol_Smear_CP2K_Long`, are all REFUSED ON RESOURCES by the grid audit's RAM check (it needs 5-10 GB and had 3-4 GB of room under the sweep's 6.4 GB memsafe cap at -j4).  Each test's SCF converged and printed its energies first.  The same kind of refusal is in earlier lane-B panel logs, so it is the box's RAM, not this change.  Log: `~/Code/qchem6-runs/anchors/lane-b-gball_panel.log`.
+
+**Left.**  `AnalyticFourier::FourierComponents` and `RasterValuedField::RasterValues` still take a `const cFIT_SF_ABS&` that every
+implementer ignores: CleanCode D-DEAD-FIELD-BASIS-ARG.  Considered and not done: (B) inject Hartree's very instance into both the
+Hamiltonian and the SCF iterator (one `PlaneWaveFit_IBS` instead of two; RAM/setup only); (C) a G-space face on the density (a hub
+change, and a DM-backed density owns no G set).
+
+The row, verbatim:
+
+| [G1][G6] **V-MIXER-GBALL** (found 2026-10-05; C1 → **C2**, controller ruling 2026-10-30: chosen with C2's density ball; the seam is `KerkerPreconditioner`'s G-space argument, B3 R1.4) | The Kerker/Pulay DENSITY MIXER gets its ρ̃(G) raster by calling the whole-set **Vxc-fit factory** (`ComposePeriodic`, `src/ChargeDensity/Imp/DensityMixer.C`: `basis->CreateVxcFitBasisSet(...)`), which is why a Becke-XC run prints `grids ▸ vxcFitGrid kind Uniform`.  User: *"The Vxc fitting framework is not a public service for providing {G} balls.  Its only jobs are 1) fit Vxc(ρ(r)) with some basis 2) provide an H_ij matrix <i|FittedVxc|j> over an orbital basis.  There is no guarantee that a Vxc fit even has a {G} ball, and if it does it might not be the right ball for ρ̃(G)."*  ISP/SRP: a client borrowing a face for a capability the face does not promise | decide WHICH object owns the mixer's G-space: proposal = the DENSITY's own G-space representation (Kerker's metric is Hartree's 4π/G², which lives with the Coulomb/CD fit ball), asked through a face named for what the mixer consumes; then the mixer stops importing the Vxc fit |

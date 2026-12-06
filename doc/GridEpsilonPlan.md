@@ -186,7 +186,7 @@ Both routes remove the term with the largest measured alias error (GridSharpTerm
   that test and star-average ρ under crystal ∩ mesh.  Γ and isotropic meshes: no change (nothing banked moves); anisotropic meshes
   (Si k211-class gates, any `k2x1x1`) move — in THIS window, re-judged once.  Forces need it: the energy must be stationary in ρ at
   the given sampling for Hellmann–Feynman to be dE/dR.
-- **R1.5 (V-MIXER-GBALL).**  The mixer's G-space is the DENSITY's ball: Kerker's metric is Hartree's 4π/G², and the mixer mixes ρ̃.
+- **R1.5 (V-MIXER-GBALL; LANDED 2026-12-06 as lane B ab4fb85f1: the mixer reads the DENSITY fit through a `DensityGSpace` record, bit-identical, CleanupHistory3 §"V-MIXER-GBALL ✅").**  The mixer's G-space is the DENSITY's ball: Kerker's metric is Hartree's 4π/G², and the mixer mixes ρ̃.
   Today it borrows the Vxc fit set.  Facts that make this cheap:
   - At LDA {G}_vxc == {G}_ρ (relCutoff 1), so swapping the source is **bit-identical at LDA** if the raster shadow comes along.
   - B3 R1.4 (`02de08b2`) put the G-space in ONE place: `KerkerPreconditioner`'s constructor (fit basis + reciprocal lattice).
