@@ -37,7 +37,7 @@ import qchem.Mesh;                          // qcMesh::Mesh/MeshParams (the quad
 import qchem.Mesh.SiteMultipoles;           // the multipole fitted-potential cell's channels
 export import qchem.Mesh.SitePartition;     // qcMesh::SitePartition: MakeDensitySampler's site-partition argument
 export import qchem.Mesh.Integrator;        // qcMesh::MatrixAdjoint -- the ONE face this engine names
-export import qchem.BasisSet.IrrepFold;     // FoldPlan: the periodic factories' which-blocks-fold argument (D-KFOLDABLE-CAST)
+export import qchem.BasisSet.IrrepFold;     // FoldPlan: the factories' which-blocks-fold argument (D-KFOLDABLE-CAST; molecular: D-IRREPFOLD-SALC)
 import qchem.Types;
 import qchem.RunPolicy;                      // XCSourceRoute: the XC-from-D route the singles strategy is handed
 import qchem.Symmetry.Group;                 // Symmetry::GroupPtr: what a fit FORCES (Forces, Group face step 3a)
@@ -484,14 +484,16 @@ MakeDensitySampler(const fitbasis_t& fb, BasisSet::FitQuadrature quad={}, const 
 //! \brief The REAL path's strategy (V-XC-ONE-TERM, 2026-10-31): a molecule's or an atom's δ basis -- points and nothing else,
 //! so SINGLES.  A non-orthogonal (A1 Gaussian) fit THROWS \c invalid_argument: its projection \f$P\rho\f$ is not \f$\rho[D]\f$ and never
 //! reaches XC (pin 28; the projected strategy was deleted with the ρ axis, 2026-11-15) -- its cell is \c MakeFittedPotentialSampler.
+//! \a folds: which of the run's orbital blocks fold together (the SALC blocks of one raw basis, D-IRREPFOLD-SALC), built by the molecular
+//! term factory that knows its blocks; empty = every block alone.
 std::shared_ptr<const tDensitySampler<double>>
-MakeDensitySampler(const std::shared_ptr<const BasisSet::rFIT_SF_ABS>& fb, BasisSet::FitQuadrature quad={});
+MakeDensitySampler(const std::shared_ptr<const BasisSet::rFIT_SF_ABS>& fb, BasisSet::FitQuadrature quad={}, BasisSet::FoldPlan folds={});
 
 //! \brief THE MOLECULAR DENSITY-GRADIENT STRATEGY (GGA stage 2): Singles on a real δ basis that has the gradient 3-centre overlap
 //! (\c BasisSet::Integrals_GradOverlap3C).  THROWS \c invalid_argument for a fit basis that is not δ or has no gradient face, and for a FOLDED
 //! quadrature (the star-average of a vector field rotates it, which no fold does yet): both are refused above, by policy, first.
 std::shared_ptr<const tDensityGradientSampler<double>>
-MakeDensityGradientSampler(const std::shared_ptr<const BasisSet::rFIT_SF_ABS>& fb, BasisSet::FitQuadrature quad={});
+MakeDensityGradientSampler(const std::shared_ptr<const BasisSet::rFIT_SF_ABS>& fb, BasisSet::FitQuadrature quad={}, BasisSet::FoldPlan folds={});
 
 //! \brief THE PERIODIC DENSITY-GRADIENT STRATEGY (GGA stage 3): Singles on the periodic δ basis, over its dense Φ tables.  THROWS
 //! \c invalid_argument as the molecular one does (not δ, no gradient face, a FOLDED quadrature).

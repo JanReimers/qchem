@@ -12,7 +12,24 @@ import qchem.BasisSet.CoulombDeltaFit_IBS;   // PointCoulombIntegrals   // the p
 namespace qchem::Fitting
 {
 
-// The whole-density defaults (the k-fold's per-block fallback): each block through its own derivative, summed.
+// The whole-density defaults (the k-fold's and the irrep fold's per-block fallback): each block through its own derivative, summed.
+Outcome<rvec3vec_t,AD::NoGradient> FirstOrderDensityFit<double>::MakeRepulsionPullbackBlocks(const std::vector<const BasisSet::Orbital_DFT_IBS<double,double>*>& blocks,
+                                                                                            const std::vector<const hmat_t<double>*>& Ds, const Structure* st) const
+{
+    using R=Outcome<rvec3vec_t,AD::NoGradient>;
+    if (blocks.size()!=Ds.size()) throw std::logic_error("MakeRepulsionPullbackBlocks: "+std::to_string(Ds.size())+" density matrices for "+std::to_string(blocks.size())+" blocks");
+    rvec3vec_t F;
+    for (size_t b=0;b<blocks.size();b++)
+    {
+        if (!blocks[b] || !Ds[b]) throw std::logic_error("MakeRepulsionPullbackBlocks: block "+std::to_string(b)+" or its density matrix is missing");
+        const R r=MakeRepulsionPullback(*blocks[b], *Ds[b], st);
+        if (!r) return r;
+        if (F.size()==0) { F=*r; continue; }
+        if (r->size()!=F.size()) throw std::logic_error("MakeRepulsionPullbackBlocks: two blocks answered for different atom counts");
+        for (size_t A=0;A<F.size();A++) F[A]+=(*r)[A];
+    }
+    return R::Ok(std::move(F));
+}
 Outcome<rvec3vec_t,AD::NoGradient> FirstOrderDensityFit<dcmplx>::MakeRepulsionPullbackBlocks(const std::vector<BasisSet::FoldBlockRef>& blocks,
                                                                                             const std::vector<BasisSet::FoldBlockD>& Ds, const Structure* st) const
 {
@@ -49,7 +66,7 @@ Outcome<rmat3d_t,AD::NoGradient> FirstOrderDensityFit<dcmplx>::MakeRepulsionViri
 }
 
 std::unique_ptr<FirstOrderDensityFit<double>>
-MakeDeltaDensityFitter(std::shared_ptr<const BasisSet::rFIT_SF_ABS> deltaBasis, const BasisSet::FitQuadrature& quad)
+MakeDeltaDensityFitter(std::shared_ptr<const BasisSet::rFIT_SF_ABS> deltaBasis, const BasisSet::FitQuadrature& quad, BasisSet::FoldPlan folds)
 {
     // The factory gathers the basis's Coulomb-integral face (the concrete association lives here, not in the class).
     if (!deltaBasis) throw std::logic_error("MakeDeltaDensityFitter: no fit basis");
@@ -58,7 +75,7 @@ MakeDeltaDensityFitter(std::shared_ptr<const BasisSet::rFIT_SF_ABS> deltaBasis, 
         throw std::logic_error("MakeDeltaDensityFitter: the fit basis '"+deltaBasis->Name()+"' carries no Coulomb integrals "
                                "(wrap a δ basis in BasisSet::CoulombDeltaFit_IBS with its operator)");
     if (!quad.GetMesh()) throw std::logic_error("MakeDeltaDensityFitter: no mesh for the fit basis '"+deltaBasis->Name()+"'");
-    return std::make_unique<DeltaDensityFitter>(std::move(deltaBasis), *coulomb, quad);
+    return std::make_unique<DeltaDensityFitter>(std::move(deltaBasis), *coulomb, quad, std::move(folds));
 }
 
 std::unique_ptr<FirstOrderDensityFit<double>>

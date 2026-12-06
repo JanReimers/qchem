@@ -6,9 +6,9 @@
 // projection coefficients O_Γ of a point-group irrep.  The point-set pullback is LINEAR in D, so the blocks of one parent can be folded
 // into the parent's own density and walked ONCE: D(R_n) = Σ_k D_k e^{-ik.R_n} for Bloch, D_AO = Σ_Γ O_Γ D_Γ O_Γᵀ for SALC.
 //
-// The face is structure-NEUTRAL; only what folds implements it (today GPW_IBS: no molecular or radial block carries a fold member), and
-// a client never discovers it on a block: the factory that knows its blocks fold (the plane-wave Hamiltonian's) hands the sampler a
-// \c FoldPlan.  The SALC realization is its own row (OOD "the molecular irrep fold").
+// The face is structure-NEUTRAL; only what folds implements it (GPW_IBS, Bloch; SymmetryAdapted_IBS, SALC, D-IRREPFOLD-SALC 2026-12-05:
+// no radial block carries a fold member), and a client never discovers it on a block: the factory that knows its blocks fold (the
+// plane-wave Hamiltonian's, the molecular XC term's) hands the sampler a \c FoldPlan.
 export module qchem.BasisSet.IrrepFold;
 import std.compat;
 export import qchem.BasisSet.KFoldable;        // the Bloch realization (FoldPhase) and KFoldTerm, the lattice engine's own fold list
@@ -20,20 +20,29 @@ export namespace qchem::BasisSet
 
 //! \brief HOW ONE IRREP BLOCK FOLDS INTO ITS PARENT: a ONE-OF-N record (V-ONE-OF-N), exactly one realization populated, named for what it
 //! is (the fold transform), not for its first realization.  Bloch: the block's phase provider (\c KFoldable::FoldPhase, e^{ik.R_n}).
-//! SALC (a later row): the coefficient matrix O_Γ.  Its OWN clients are the families that fold (the lead block reads its members'
-//! transforms through the typed accessor, which THROWS on a mismatch); no client above them reads it.
+//! SALC (D-IRREPFOLD-SALC, lane B 2026-12-05): the block's coefficient columns O_Γ (nAO x d_Γ), so its D folds up as O_Γ D_Γ O_Γᵀ.  Its OWN
+//! clients are the families that fold (the lead block reads its members' transforms through the typed accessors, which THROW on a
+//! mismatch); no client above them reads it.
 class IrrepFoldTransform
 {
 public:
     static IrrepFoldTransform Bloch(const KFoldable& phases) {IrrepFoldTransform t; t.itsBloch=&phases; return t;}
+    static IrrepFoldTransform SALC (const rmat_t& O)         {IrrepFoldTransform t; t.itsSALC =&O;      return t;}
     //! The Bloch realization; THROWS when the record holds another (a lead folding a member of another family: a broken invariant).
     const KFoldable& Bloch() const
     {
         if (!itsBloch) throw std::logic_error("IrrepFoldTransform::Bloch: this fold transform is not a Bloch phase");
         return *itsBloch;
     }
+    //! The SALC realization, O_Γ; THROWS when the record holds another.
+    const rmat_t& SALC() const
+    {
+        if (!itsSALC) throw std::logic_error("IrrepFoldTransform::SALC: this fold transform is not a SALC coefficient block");
+        return *itsSALC;
+    }
 private:
     const KFoldable* itsBloch=nullptr;   //!< the block's Bloch phases (not owned: the block is)
+    const rmat_t*    itsSALC =nullptr;   //!< the block's SALC columns O_Γ (not owned: the block is)
 };
 
 //! \brief AN IRREP BLOCK THAT FOLDS (data-free, scalar-free: a real TRIM block and a Bloch block of one basis fold together).
@@ -56,7 +65,8 @@ struct IrrepFoldTerm
 
 //! \brief THE FOLDED CENTRE ADJOINT: \c CentreAdjoint::Adjoint (and its GGA sibling) SUMMED over \a terms, blocks of MY fold domain (me among
 //! them), each with its own D, the functions evaluated once at each point for all of them.  Moved here from \c CentreAdjoint (2026-12-04)
-//! so no molecular block carries it.  CLIENT: the XC sampler's multi-block pullback, through its \c FoldPlan.
+//! so only a block that folds carries it (a Bloch block; a SALC block, whose members' D fold up into ONE raw AO D).  CLIENT: the XC
+//! sampler's multi-block pullback, through its \c FoldPlan.
 template <class T> class IrrepFoldAdjoint : public virtual IrrepFold
 {
 public:
@@ -70,7 +80,7 @@ public:
 
 //! \brief WHICH BLOCKS FOLD, handed to the XC sampler by the factory that built them (D-KFOLDABLE-CAST F): each folding block's fold face,
 //! keyed by the block's \c Instance() serial (never reused; not a pointer).  Built ONCE with the basis and never changed.  EMPTY = nothing
-//! folds: every block goes alone (a molecule, an atom, a plane-wave basis).  A NON-empty plan must know every block it is asked about: a
+//! folds: every block goes alone (an unblocked molecule, an atom, a plane-wave basis).  A NON-empty plan must know every block it is asked about: a
 //! block it does not know was built after it, or by another basis, which \c Find refuses (THROWS) instead of quietly walking it alone.
 class FoldPlan
 {

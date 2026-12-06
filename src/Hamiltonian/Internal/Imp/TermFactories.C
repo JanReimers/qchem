@@ -59,6 +59,19 @@ static bool NeedsPPQuadrature(const rbs_t* bs, const BasisSet::SpeciesRadialFiel
     return false;
 }
 
+//! WHICH BLOCKS FOLD (D-IRREPFOLD-SALC, lane B 2026-12-05; the molecular twin of the plane-wave Hamiltonian's \c FoldPlanOf): this factory
+//! holds the run's basis, so it is the one place that knows which blocks are irrep blocks of one raw basis (a SALC-blocked molecule's
+//! irreps); it hands the XC sampler their fold faces, and no client discovers one on a block.  The cross-cast is abstract -> abstract (onto
+//! the fold face), the factory's.  An unblocked molecule or an atom: no block has the face, so the plan is empty and every block goes alone.
+static BasisSet::FoldPlan FoldPlanOf(const rbs_t* bs)
+{
+    BasisSet::FoldPlan plan;
+    if (!bs) return plan;
+    for (size_t i=0;i<bs->GetNumIBS();++i)
+        if (const auto* f=dynamic_cast<const BasisSet::IrrepFoldAdjoint<double>*>((*bs)[i])) plan.Add(*(*bs)[i], *f);
+    return plan;
+}
+
 std::shared_ptr<const qcMesh::Mesh> MolecularTermContext::PPQuadrature(const BasisSet::SpeciesRadialField& vloc, const BasisSet::SpeciesProjectorSet* sep)
 {
     if (itsPPAsked) return itsPPMesh;
@@ -238,7 +251,7 @@ rmesh_t MolecularNonlinearMesh(const st_t& st, const rbs_t* bs, MolecularTermCon
     const auto points=quad.GetMesh();   // held past the move: the point set answers for itself
     if (fb->isOrtho())
     {
-        auto sampler=ChargeDensity::MakeDensitySampler(fb, std::move(quad));
+        auto sampler=ChargeDensity::MakeDensitySampler(fb, std::move(quad), FoldPlanOf(bs));   // a SALC basis's irreps fold (D-IRREPFOLD-SALC)
         RequireForcedWithinG(*sampler, points.get(), *st);
         return sampler;
     }
@@ -266,7 +279,7 @@ rgmesh_t MolecularGradientMesh(const st_t& st, MolecularTermContext& share, XCRo
         return d;
     });
     const auto points=quad.GetMesh();   // held past the move
-    auto sampler=ChargeDensity::MakeDensityGradientSampler(fb, std::move(quad));
+    auto sampler=ChargeDensity::MakeDensityGradientSampler(fb, std::move(quad), FoldPlanOf(share.Basis()));   // as the LDA's
     RequireForcedWithinG(*sampler, points.get(), *st);
     return sampler;
 }
@@ -349,17 +362,18 @@ rTerm MakeCoulombTerm(MolecularTermContext& share, const CoulombRoute& coulomb, 
     // On the representatives the full-mesh operator is wrapped: the orbits' charges scattered to every point, v read back per orbit.
     auto onFitPoints=[&](std::unique_ptr<qcMesh::CoulombOperator> op)
         {return fitQuad.IsRepresentatives() ? qcMesh::MakeFoldedCoulomb(std::move(op), quad) : std::move(op);};
-    if (direct) return rTerm::Of(new Vee_Fit<double>(Fitting::MakeDeltaDensityFitter(withCoulomb(onFitPoints(qcMesh::MakeDirectSumCoulomb(mesh))), fitQuad), st->GetNumElectrons()));
+    const BasisSet::FoldPlan folds=FoldPlanOf(share.Basis());   // a SALC basis's irreps walk the raw basis once in the force (D-IRREPFOLD-SALC)
+    if (direct) return rTerm::Of(new Vee_Fit<double>(Fitting::MakeDeltaDensityFitter(withCoulomb(onFitPoints(qcMesh::MakeDirectSumCoulomb(mesh))), fitQuad, folds), st->GetNumElectrons()));
     // The analytic route needs no operator: the δ basis's own points (the representatives on a folded run, each weight its orbit's) ARE
     // where ρ̃'s potential is taken, from the orbital blocks' (ij|δ_g).  Exact per orbit for the invariant density such a run has.
     // A matrix-free seed (SAD) has no (ρ|δ_g): the fitter says so (CanProjectField false), the term then RequiresDensityMatrix, and the
     // SCF's existing bootstrap (SCFIterator: one iteration-0 step through an LDA sibling) manufactures D0 before this term sees a density.
     if (analytic) return rTerm::Of(new Vee_Fit<double>(Fitting::MakeDeltaProjectionDensityFitter(fb, fitQuad.GetMesh()), st->GetNumElectrons()));
     const auto sites=MakeSiteMultipoles(st, mesh, hmp, lMax);
-    if (!multipole) return rTerm::Of(new Vee_Fit<double>(Fitting::MakeDeltaDensityFitter(withCoulomb(onFitPoints(qcMesh::MakeRadialPoissonCoulomb(sites))), fitQuad), st->GetNumElectrons()));
+    if (!multipole) return rTerm::Of(new Vee_Fit<double>(Fitting::MakeDeltaDensityFitter(withCoulomb(onFitPoints(qcMesh::MakeRadialPoissonCoulomb(sites))), fitQuad, folds), st->GetNumElectrons()));
     // A multipole fit basis owns its own solve (over its sites, in its own metric).
     const auto mfb=std::make_shared<const BasisSet::MultipoleFit_IBS>(std::make_shared<BasisSet::BasisCache>(), fb, sites, sym_t(new UnitQN));
-    return rTerm::Of(new Vee_Fit<double>(Fitting::MakeDeltaDensityFitter(mfb, quad), st->GetNumElectrons()));
+    return rTerm::Of(new Vee_Fit<double>(Fitting::MakeDeltaDensityFitter(mfb, quad, folds), st->GetNumElectrons()));
 }
 
 namespace

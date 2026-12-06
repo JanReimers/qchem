@@ -1479,3 +1479,45 @@ the fold is active, not silently alone.  `RadialFactory.ARadialBlockRefusesACent
 `IrrepFold`.  Short sweep 2117/2117, anchordiff vs lane-b-pointset 0 movers of 2093; Release and RelChecked 0 warnings.  It touches the XC
 force path, so a cloud panel at landing (controller).  Remainders, filed as DEBT of this structure-neutral fix (user: "it is temporary
 technical debt, not a new feature"): D-IRREPFOLD-SALC, D-IRREPFOLD-FORWARD.
+
+## D-IRREPFOLD-SALC ✅ (2026-12-05, lane B, ed5065614)
+
+The row, verbatim:
+
+| [G1] **D-IRREPFOLD-SALC** (lane B 2026-12-04; DEBT left by the structure-neutral D-KFOLDABLE-CAST fix, user 2026-12-04: *"it is temporary technical debt, not a new feature"*) | the neutral `BasisSet::IrrepFold` face exists (qchem.BasisSet.IrrepFold: `FoldDomain` + the one-of-N `IrrepFoldTransform`, `IrrepFoldAdjoint<T>`, the factory-handed `FoldPlan`), but only its BLOCH realization is built.  A symmetry-blocked molecule does not use it: `SymmetryAdapted_IBS::Adjoint` / `AdjointGGA` forward to `itsRaw` on `FoldUp(D)` = O_Γ D_Γ O_Γᵀ ONE BLOCK AT A TIME, so the XC force/virial's orbital side (and the δ fitter's repulsion pullback) runs g full raw passes for g irreps where one pass of D_AO = Σ_Γ O_Γ D_Γ O_Γᵀ gives the same sum (the adjoint is linear in D).  Pass count g: 4 for C2v water, 8 for D2h; NOT measured yet, and FORCE-only (once per geometry step) | the SALC realization: `IrrepFoldTransform`'s SALC arm (O_Γ), `SymmetryAdapted_IBS` implements `IrrepFoldAdjoint<double>` (Σ_Γ FoldUp, one raw `Adjoint`), a `FoldPlan` from the MOLECULAR DFT Hamiltonian factory, the δ fitter through the same plan; gate: folded == per-block sum (as `RealComplexTerms.TheBeckeXcPullbackFoldsTheKBlocksOfOneLatticeBasisToThePerBlockSum`); MEASURE the force call on water (C2v) and a D2h molecule before and after, and record the g× here · `src/BasisSet/IrrepFold.C`, `src/BasisSet/Internal/SymmetryAdapted_IBS.C`, H3 §"D-KFOLDABLE-CAST" |
+
+**What landed.**  The SALC arm of the irrep fold, on the face D-KFOLDABLE-CAST built for it:
+- `IrrepFoldTransform::SALC(O_Γ)` (the one-of-N record's second realization; the typed accessor `SALC()` throws on a mismatch, as `Bloch()` does).
+- `SymmetryAdapted_IBS` implements `IrrepFoldAdjoint<double>`: its fold domain is its raw basis (`{raw Instance serial, 0}`: no grid ladder),
+  and `AdjointFolded` / `AdjointGGAFolded` fold every member's D up into ONE AO density, `D_AO = Σ_Γ O_Γ D_Γ O_Γᵀ`, then call the raw
+  basis's `Adjoint` / `AdjointGGA` ONCE.  A member's D arrives widened onto the complex face (the sampler's convention); a non-zero
+  imaginary part THROWS.
+- `FoldPlanOf(const rbs_t*)` in the molecular term factory (`TermFactories.C`, the one abstract-to-abstract cross-cast) hands the plan to:
+  - the XC samplers (`MakeDensitySampler` / `MakeDensityGradientSampler` on a real δ basis gained the `folds` argument; the singles sampler's
+    existing `FoldedEntriesT` groups the blocks, unchanged);
+  - the δ Hartree fitter: `MakeDeltaDensityFitter(..., folds)`.  `FirstOrderDensityFit<double>` gained the whole-density face
+    `MakeRepulsionPullbackBlocks` (per-block default, the `<dcmplx>` face's twin), and `DeltaDensityFitter` overrides it.  Its leg 2 (ρ at
+    the moving points) groups every block of one domain, BOTH spins (the Hartree field is spin-free), and walks the raw basis once.
+    `Vee_Fit<double>::PullbackBlocks` now asks that face instead of the tStatic_PC per-block default.
+
+**Measured** (the row asked for it; serial, `QCHEM_OPENMP_THREADS=1`, min of 3 repetitions, LDA + δ Hartree, DZVP, the per-term
+`AddForces` at the converged D; a busy box, `memsafe -T` was held by another timed job, so blocked vs free in ONE process is the comparison):
+
+| run | XC force | δ Hartree force | all term forces |
+|---|---|---|---|
+| SF6 free (1 block, 731960 points) | 10.6 s | 17.3 s | 49.8 s |
+| SF6 blocked D2h (8 irreps), before | 67.8 s | 88.2 s | 191.0 s |
+| SF6 blocked D2h, after | 10.7 s | 17.4 s | 60.4 s |
+| water free (89404 points) | 0.144 s | 0.361 s | 1.77 s |
+| water blocked C2v (4 irreps, 24308 points: the folded mesh), before | 0.083 s | 0.302 s | 1.13 s |
+| water blocked C2v, after | 0.040 s | 0.248 s | 0.95 s |
+
+So the g× was real: 6.3× on the D2h XC force and 5.1× on its δ Hartree force, now gone (blocked == free to within 1%).  Water's blocked run
+was never g× slower than its free run, because the imposed mesh folds to one point per orbit; the fold still halves its XC force.  The 10 s SF6
+blocked-vs-free remainder is the 1E pullbacks (kinetic, nuclear: per block through `FoldUp`, 7× of a small bucket) and SCF-side setup, not
+filed: once per geometry step, and a fold of the 1E faces needs a whole-density face on each.
+
+**Gates.**  `GeometryDerivatives.SALCBlocksFoldTheirPointSetPullbackIntoOneRawPass` (C2v water's four blocks, random D_Γ): folded vs the
+per-block sum 2.2e-15 (LDA, of 3.0) and 2.8e-14 (GGA, of 89), gradient, per-point and moment; the record's accessors and the non-real-D refusal.
+End to end, `HamiltonianForces.ASymmetryBlockedRunsForceIsTheUnblockedRunsForce` still holds blocked == free at 1e-6 through the folded paths
+(δ XC on Becke, δ Hartree).  Remainder: D-IRREPFOLD-FORWARD (the per-iteration forward twin), unchanged.
