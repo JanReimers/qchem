@@ -10,6 +10,8 @@
 // consumed by the GUI team and must stay stable, and atoms genuinely differ (atomic exponent-pool bases,
 // atomic / Dirac / pseudo ECs, the degree-0 (1-direction) atomic mesh, relativistic + PP models the molecule facade
 // has no business expressing).  The two share the SCFIterator converge machinery and AcceleratorOptions.
+module;
+#include "forward.H"   // ForceFacadeTests -- a term's energy and matrix at a frozen D (the one-site H = dE/dD gate, lane B 2026-12-06)
 export module qchem.AtomCalculation;
 import std.compat;
 import qchem.Json;   // nlohmann::json, from its ONE owner (Common/Json.C)
@@ -110,6 +112,7 @@ public:
     const AtomSetup& GetSetup()       const [[clang::lifetimebound]] override {return *itsSetup;}   //!< the setup this atom was built from (a restart or a sibling reads its decisions); the base's hook, covariant
 
 private:
+    friend class ::ForceFacadeTests;   // the one-site H = dE/dD gate reads the Hamiltonian at a frozen D (a test may cheat)
     typedef std::pair<double, const sf_t*> occ_t;
     struct BuildOnly {};
     //! Everything but the SCF: the members and the electron configuration (the graph is \c BuildGraph's).
