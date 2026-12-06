@@ -1086,9 +1086,9 @@ TEST(ResponseKernel, GPW_Si_k311_q13_KernelIsBitIdenticalAcrossThreads_Becke_UnP
 //=====================================================================================================
 //  doc/KAxisPlan.md P2 / OOD V1.41 stage 1: THE SCF FOCK LOOP THREADED OVER ITS BASIS BLOCKS IS BIT-IDENTICAL TO SERIAL.  The
 //  loop of tCompositeWF::AssembleFock, read through the Hamiltonian AT a density (H.At): one task per basis block with its spin
-//  children together, the first block alone (it builds the shared memos), the rest an OUTER loop.  Threaded FIRST, so the
-//  concurrent blocks find memos the serial pass then replays (a hit is bit-identical to recomputing).  A FRESH density per pass:
-//  the terms' per-block caches refill.  Compared with ==: a race, or a memo freed under a reader, shows up as a differing bit.
+//  children together, the first block alone (it makes the density's shared projections), the rest an OUTER loop.  A FRESH
+//  density per pass: its projections and the terms' per-block caches refill.  Compared with ==: a race, or a memo freed under a
+//  reader, shows up as a differing bit.
 //=====================================================================================================
 namespace {
 void FockIsBitIdenticalAcrossThreads(qcMesh::UnitCellKind xc, SpinGroup g)
@@ -1106,14 +1106,21 @@ void FockIsBitIdenticalAcrossThreads(qcMesh::UnitCellKind xc, SpinGroup g)
     }
     const int width=int(blocks.size())-1;   // the outer loop's width (the first block runs alone)
     ASSERT_GE(width, 2);
+    // ONLY THE OUTER LOOP VARIES.  The first block runs alone at the SAME inner thread count in both passes (width): it is where the
+    // density's projections are made, and the threaded GPW scatter is deterministic at a fixed thread count but NOT thread-count
+    // invariant (one accumulator per thread, PG_Cart_MnD/Evaluator.C; CleanCode "short tier is NOT green at 4 threads").  Until
+    // 2026-12-06 the evaluator's D-value CollocMemo carried the threaded pass's rho into the serial pass, which hid that confounder;
+    // the density now keeps its own projections (lane G option A), so each pass collocates for itself.  Inside the outer loop every
+    // item's inner regions run on 1 thread in both passes (an outer item, or a 1-worker scope).
     auto fock=[&](int workers)
     {
-        qchem::ScopedWorkerThreads scope(workers);
+        qchem::ScopedWorkerThreads first(width);
         const auto cd=wf.GetChargeDensity();
         const auto At=H.At(&calc->Basis(), cd.get());
         std::vector<std::vector<chmat_t>> F(blocks.size());
         auto block=[&](size_t b){for (const auto& [bs,s] : blocks[b]) F[b].push_back(At.GetMatrix(bs, s));};
         block(0);
+        qchem::ScopedWorkerThreads outer(workers);
         qchem::OuterFor(blocks.size()-1, [&](size_t i){block(i+1);});
         return F;
     };
