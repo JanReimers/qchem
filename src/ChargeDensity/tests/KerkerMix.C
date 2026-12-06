@@ -216,13 +216,13 @@ struct MnBox
     std::shared_ptr<const Structure> st;
     std::unique_ptr<BasisSet::Complex_BS> bs;
     std::shared_ptr<const BasisSet::cFIT_CD_ABS> fitCD;   //!< the seed's density-fit basis
-    std::shared_ptr<const BasisSet::cFIT_SF_ABS> fitSF;   //!< the ρ̃ readers' fit basis
+    std::shared_ptr<const BasisSet::cFIT_SF_ABS> fitSF;   //!< the ρ̃ readers' face: the density fit's own (V-MIXER-GBALL)
     const qchem::ChargeDensity::SeedKey key{"LDA", {{25,7}}};   //!< the library holds Mn q7 AND q15: name the variant
     MnBox() : lat((cell.AddAtom(25, rvec3_t(0.5,0.5,0.5)), cell), ivec3_t(1,1,1))
             , st(lat.GetStructure())
             , bs(BasisSet::Lattice::Factory(BasisSet::Lattice::Type::PW, lat, /*Ecut*/4.0))
             , fitCD(bs->CreateCDFitBasisSet (st.get()))
-            , fitSF(bs->CreateVxcFitBasisSet(st.get(), BasisSet::VxcFit::Auto, nullptr))
+            , fitSF(BasisSet::ProjectionFaceOf(fitCD))
     {}
 };
 
@@ -311,6 +311,26 @@ TEST(KerkerMix, PolarizedSeedComposesPerChannel)
                   RhoTildeOf(ChannelOf(&seed, Spin::Up), *box.fitSF), 1e-12, "up channel at iteration 0");
     ExpectSameMap(RhoTildeOf(dn, *box.fitSF),
                   RhoTildeOf(ChannelOf(&seed, Spin::Down), *box.fitSF), 1e-12, "down channel at iteration 0");
+}
+
+// THE MIXER'S G-SPACE IS THE DENSITY'S (OOD V-MIXER-GBALL, 2026-12-06): the factory reads ρ̃ on the run's DENSITY fit (the Hartree
+// ball), not on the Vxc fit it borrowed until that date.  The presented channels at iteration 0 are the seed's channels projected on the
+// density fit, entry for entry.  And on this lineage the two balls are ONE ball (both 4 Ecut), bit for bit: the move changed no number.
+TEST(KerkerMix, TheMixersGSpaceIsTheDensityFits)
+{
+    MnBox box;
+    PolarizedSeedCD seed(box.fitCD, box.lat.GetUnitCell(), box.key);
+    auto mixer=KerkerMixerFactory(KerkerParams{.relax=0.5, .G0=1.0, .mixRhoM=false}, box.bs.get(), box.lat.GetUnitCell(), &seed);
+    tComposite_CD<dcmplx> untouched;
+    const cChargeDensity* fock=mixer->FockDensity(untouched);
+    ASSERT_NE(fock, nullptr);
+    const auto rhoFace=BasisSet::ProjectionFaceOf(box.fitCD);
+    for (Spin s : {Spin::Up, Spin::Down})
+        ExpectSameMap(RhoTildeOf(ChannelOf(fock, s), *rhoFace), RhoTildeOf(ChannelOf(&seed, s), *rhoFace), 1e-12,
+                      "a presented channel is the seed's on the density fit");
+    const std::shared_ptr<const BasisSet::cFIT_SF_ABS> vxcFit(box.bs->CreateVxcFitBasisSet(box.st.get(), BasisSet::VxcFit::Auto, nullptr));
+    ExpectSameMap(RhoTildeOf(ChannelOf(&seed, Spin::Up), *rhoFace), RhoTildeOf(ChannelOf(&seed, Spin::Up), *vxcFit), 0.0,
+                  "on plane-wave orbitals the density fit and the old Vxc-fit borrow are one ball");
 }
 
 // The step itself mixes EACH channel against its OWN output: a fresh density whose channels moved the

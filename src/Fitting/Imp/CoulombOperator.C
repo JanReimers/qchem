@@ -99,14 +99,12 @@ std::unique_ptr<FirstOrderDensityFit<dcmplx>> MakeGSpaceDensityFitter(std::share
 {
     // The factory gathers the plane-wave fit basis's faces (the concrete association lives here, not in the class).
     if (!pw) throw std::logic_error("MakeGSpaceDensityFitter: no fit basis");
-    auto* sf=dynamic_cast<const BasisSet::cFIT_SF_ABS*>(pw.get());
     auto* pk=dynamic_cast<const BasisSet::G_PoissonKernel*>(pw.get());
     auto* rt=dynamic_cast<const BasisSet::G_RasterTransform*>(pw.get());
-    if (!sf || !pk || !rt)
-        throw std::logic_error("MakeGSpaceDensityFitter: the fit basis '"+pw->Name()+"' lacks a G-space face (overlap, Poisson kernel, raster)");
-    // The projection half: ρ̃ on the same object's overlap face, co-owned through pw (an aliasing shared_ptr).
-    auto projector=BasisSet::MakeGSpaceDensityProjector(std::shared_ptr<const BasisSet::cFIT_SF_ABS>(pw, sf),
-                                                       "scf: rho-tilde IBZ star-average (SymmetrizeGMap)");
+    if (!pk || !rt)
+        throw std::logic_error("MakeGSpaceDensityFitter: the fit basis '"+pw->Name()+"' lacks a G-space face (Poisson kernel, raster)");
+    // The projection half: ρ̃ on the same object's overlap face (ProjectionFaceOf, shared with the ρ̃ mixers' factory).
+    auto projector=BasisSet::MakeGSpaceDensityProjector(BasisSet::ProjectionFaceOf(pw), "scf: rho-tilde IBZ star-average (SymmetrizeGMap)");
     return std::make_unique<GSpaceDensityFitter>(std::move(pw), *pk, *rt, std::move(projector));
 }
 

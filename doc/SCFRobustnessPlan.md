@@ -158,7 +158,7 @@ support the policy as worded in `QueueCampaignPlan.md` §3; the change is stated
 - **R1.4 D9: residual → per-channel preconditioner → the one extrapolator.**  `PulayMixer` today OWNS Kerker; split it into a
   `KerkerPreconditioner` decorator over a preconditioner-free extrapolator (SCFStrategyPlan §3 "a decorator, not a hand-off").  Then
   Broyden is a drop-in sibling and "plain Kerker" is (Kerker, linear) with no special class.
-- **R1.5 V-MIXER-GBALL** (MOVED TO C2, controller ruling 2026-10-30: C2 re-sizes the density/pair ball from the one accuracy
+- **R1.5 V-MIXER-GBALL; LANDED 2026-12-06 as lane B ab4fb85f1: the mixer reads the DENSITY fit through a `DensityGSpace` record, bit-identical, CleanupHistory3 §"V-MIXER-GBALL ✅"** (MOVED TO C2, controller ruling 2026-10-30: C2 re-sizes the density/pair ball from the one accuracy
   target and re-judges every moved anchor once -- the mixer's G-space is chosen there, with the FourierDensity face it needs):
   the mixer's G-space comes from the density's own representation through a face named for what the mixer
   consumes, not from `CreateVxcFitBasisSet`.  (Structural, rides R1.4.)

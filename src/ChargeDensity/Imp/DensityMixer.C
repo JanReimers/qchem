@@ -8,10 +8,10 @@ import qchem.BasisSet.RasterDensityProjector;   // the raw ρ_DM projector facto
 import qchem.ChargeDensity.Internal.KerkerMixer;
 import qchem.ChargeDensity.Internal.PulayMixer;
 import qchem.ChargeDensity.Internal.PolarizedDensityMixer;
-import qchem.BasisSet.Orbital_DFT_IBS;             // Orbital_DFT_IBS<dcmplx>::CreateVxcFitBasisSet
+import qchem.BasisSet.Orbital_DFT_IBS;             // cFIT_CD_ABS (the density fit the mixer's G-space is read off) + the periodic face
 import qchem.ReciprocalLattice;
 import qchem.Mesh;                                 // qcMesh::MeshParams
-import qchem.Reporting;                            // report::Scope (the mixer's fit grid)
+import qchem.Reporting;                            // report::Scope (the mixer's G-space grid)
 import qchem.Types;
 
 namespace qchem::ChargeDensity
@@ -24,10 +24,8 @@ namespace {
 //! emitted HERE because this is where the ρ̃ map and the raw-raster shadow are in hand.
 //! \a cusp: does THIS leaf present the N4 correction?  Yes for an unpolarized or (ρ↑,ρ↓) leaf; no for a (ρ,m) leaf, whose
 //! channel is not a spin channel -- there the polarized mixer forms the per-spin corrections itself.
-using rproj_t = std::shared_ptr<const BasisSet::PairProjector<dcmplx>>;   //!< the raw ρ_DM projector (null = no raw route)
 using LeafBuilder = std::function<std::unique_ptr<tDensityMixer<dcmplx>>(
-    GField seed0, double charge, double G0, const std::string& label,
-    std::shared_ptr<const BasisSet::cFIT_SF_ABS> fit, const ReciprocalLattice& recip, bool cusp, rproj_t raster)>;
+    GField seed0, double charge, double G0, const std::string& label, const DensityGSpace& g, bool cusp)>;
 
 //! THE RAW ROUTE, DECIDED ONCE FROM THE ORBITAL LINEAGE (R1.0n/o): every block collocates its pair products raw on a raster (GPW).  A
 //! plane-wave block's pair products ARE plane waves, so it has no raw route and the mixer's raster shadow stays off for the run.  Until
@@ -52,8 +50,8 @@ void Banner(const char* tag, const std::string& label, double G0, double charge,
 }
 
 
-//! The periodic COMPOSITION shared by both G-space recipes: check the preconditions, build the fit basis and
-//! reciprocal lattice, then either ONE leaf (unpolarized), or the polarized pair in the run's channel basis.
+//! The periodic COMPOSITION shared by both G-space recipes: check the preconditions, gather the DENSITY's G-space once
+//! (\c DensityGSpace), then either ONE leaf (unpolarized), or the polarized pair in the run's channel basis.
 std::unique_ptr<tDensityMixer<dcmplx>> ComposePeriodic(
     const KerkerParams& p, const char* tag, const BasisSet::tBasisSet<dcmplx>* basis, const UnitCell& cell,
     const tChargeDensity<dcmplx>* seed, const LeafBuilder& leaf)
@@ -61,14 +59,21 @@ std::unique_ptr<tDensityMixer<dcmplx>> ComposePeriodic(
     if (!CanMixInGSpace(basis, seed))
         throw std::runtime_error(std::string(tag)+"MixerFactory: a G-space mixer needs a periodic Orbital_DFT_IBS<dcmplx> "
                                  "basis and a seed.");
-    // The WHOLE-SET fit factory (mixed-aware since doc/RealComplexPlan.md 3c-3): serves from the first block
-    // of either scalar; a non-periodic basis still fails loudly (the factory throws when no block carries the face).
-    auto fit=[&]{ qchem::report::Scope here("densityMixer");   // the mixer's own fit grid reports one level in
-                  return std::shared_ptr<const BasisSet::cFIT_SF_ABS>(basis->CreateVxcFitBasisSet(&cell, BasisSet::VxcFit::Auto, nullptr)); }();
-    ReciprocalLattice recip(cell.MakeReciprocal());
-    const auto proj=BasisSet::MakeGSpaceDensityProjector(fit, kMixerStarAverageBucket);   // the seed's ρ̃ (V-ONE-OF-N 3c)
-    const rproj_t raster=HasRawRasterRoute(*basis) ? rproj_t(BasisSet::MakeRasterDensityProjector(fit)) : rproj_t{};
-    auto field=[&](const tChargeDensity<dcmplx>& cd){return FieldOf(cd, *proj, raster.get());};
+    // THE MIXER'S G-SPACE IS THE DENSITY'S (OOD V-MIXER-GBALL, 2026-12-06): the run's density fit, the Hartree ball, whose Poisson
+    // kernel is Kerker's 4π/G² and whose coefficients ρ̃ ARE.  Read off the WHOLE-SET density-fit factory (it serves from the first
+    // periodic block; a non-periodic basis fails loudly there), gathered ONCE into the record every leaf shares.  It was the Vxc fit
+    // set until this date -- the same ball on GPW (both DensityGrid()) and on plane-wave orbitals (both 4 Ecut), so no number moved.
+    auto densityFit=[&]{ qchem::report::Scope here("densityMixer");   // the mixer's G-space grid reports one level in
+                         return std::shared_ptr<const BasisSet::cFIT_CD_ABS>(basis->CreateCDFitBasisSet(&cell)); }();
+    const auto sf=BasisSet::ProjectionFaceOf(densityFit);
+    const auto* filter=dynamic_cast<const BasisSet::G_SpectralFilter*>(sf.get());   // abstract -> abstract: the raster's Kerker face
+    const DensityGSpace g{
+        .rho   =BasisSet::MakeGSpaceDensityProjector(sf, kMixerStarAverageBucket),   // ρ̃ (V-ONE-OF-N 3c), ONE for every leaf
+        .raster=HasRawRasterRoute(*basis) ? std::shared_ptr<const BasisSet::PairProjector<dcmplx>>(BasisSet::MakeRasterDensityProjector(sf))
+                                          : nullptr,
+        .filter=filter ? std::shared_ptr<const BasisSet::G_SpectralFilter>(sf, filter) : nullptr,   // co-owned through the fit
+        .recip =ReciprocalLattice(cell.MakeReciprocal())};
+    auto field=[&](const tChargeDensity<dcmplx>& cd){return FieldOf(cd, *g.rho, g.raster.get());};
     // POLARIZED: one ρ̃ mixer PER CHANNEL, composed (PolarizedDensityMixer).  A single-map mixer would hand the
     // Fock a spin-blind total and collapse v_xc to the ζ=0 branch from iteration 1 -- the MnO AFM-II collapse,
     // 2026-08-07.  (KerkerParams::spinBlind takes the single-map path on a polarized density anyway: the negative
@@ -94,26 +99,24 @@ std::unique_ptr<tDensityMixer<dcmplx>> ComposePeriodic(
             // leaves present none.
             const GField gu=field(*up), gd=field(*dn);
             auto mr=leaf(GField{gu.tilde+gd.tilde, RawCombine(gu.raster,gd.raster,+1.0,1.0)},
-                         up->GetTotalCharge()+dn->GetTotalCharge(), p.G0, "ρ", fit, recip, /*cusp*/false, raster);
+                         up->GetTotalCharge()+dn->GetTotalCharge(), p.G0, "ρ", g, /*cusp*/false);
             auto mm=leaf(GField{gu.tilde-gd.tilde, RawCombine(gu.raster,gd.raster,-1.0,1.0)},
-                         0.0, /*G0*/0.0, "m: LINEAR, undamped", fit, recip, /*cusp*/false, raster);
-            return std::make_unique<PolarizedDensityMixer>(std::move(mr), std::move(mm), fit, recip,
-                                                           ChannelBasis::TotalAndMoment, p.cuspDeficit, raster);
+                         0.0, /*G0*/0.0, "m: LINEAR, undamped", g, /*cusp*/false);
+            return std::make_unique<PolarizedDensityMixer>(std::move(mr), std::move(mm), g, ChannelBasis::TotalAndMoment, p.cuspDeficit);
         }
-        auto mu=leaf(field(*up), up->GetTotalCharge(), p.G0, "↑", fit, recip, p.cuspDeficit, raster);
-        auto md=leaf(field(*dn), dn->GetTotalCharge(), p.G0, "↓", fit, recip, p.cuspDeficit, raster);
-        return std::make_unique<PolarizedDensityMixer>(std::move(mu), std::move(md), fit, recip,
-                                                       ChannelBasis::SpinChannels, /*cusp*/false, raster);
+        auto mu=leaf(field(*up), up->GetTotalCharge(), p.G0, "↑", g, p.cuspDeficit);
+        auto md=leaf(field(*dn), dn->GetTotalCharge(), p.G0, "↓", g, p.cuspDeficit);
+        return std::make_unique<PolarizedDensityMixer>(std::move(mu), std::move(md), g, ChannelBasis::SpinChannels, /*cusp*/false);
     }
-    return leaf(field(*seed), seed->GetTotalCharge(), p.G0, "", fit, recip, p.cuspDeficit, raster);
+    return leaf(field(*seed), seed->GetTotalCharge(), p.G0, "", g, p.cuspDeficit);
 }
 
 } // anonymous
 
 bool CanMixInGSpace(const BasisSet::tBasisSet<dcmplx>* basis, const tChargeDensity<dcmplx>* seed)
 {
-    // A PERIODIC basis -- every block carries the G-space DFT face (\c Orbital_DFT_IBS<.,dcmplx>), which is what the fit factory below
-    // builds the mixer's fit raster from -- and a seed.  (Until R1.0n/o the seed's interim raw-raster face stood in for "periodic".)
+    // A PERIODIC basis -- every block carries the G-space DFT face (\c Orbital_DFT_IBS<.,dcmplx>), which is what the density-fit factory
+    // builds the mixer's G-space from -- and a seed.  (Until R1.0n/o the seed's interim raw-raster face stood in for "periodic".)
     if (!basis || !seed || basis->GetNumIBS()==0) return false;
     for (size_t i=0;i<basis->GetNumIBS();++i)
     {
@@ -142,12 +145,11 @@ template std::unique_ptr<tDensityMixer<dcmplx>> PulayDMixerFactory<dcmplx>(doubl
 std::unique_ptr<tDensityMixer<dcmplx>> KerkerMixerFactory(const KerkerParams& p, const BasisSet::tBasisSet<dcmplx>* basis,
                                                           const UnitCell& cell, const tChargeDensity<dcmplx>* seed)
 {
-    LeafBuilder leaf=[&p](GField seed0, double charge, double G0, const std::string& label,
-                          std::shared_ptr<const BasisSet::cFIT_SF_ABS> fit, const ReciprocalLattice& recip, bool cusp, rproj_t raster)
+    LeafBuilder leaf=[&p](GField seed0, double charge, double G0, const std::string& label, const DensityGSpace& g, bool cusp)
     {
         Banner("Kerker", label, G0, charge, seed0);
         return std::unique_ptr<tDensityMixer<dcmplx>>(
-            std::make_unique<KerkerMixer>(KerkerPreconditioner(p.relax, G0, std::move(fit), recip, std::move(raster)), std::move(seed0), charge, cusp));
+            std::make_unique<KerkerMixer>(KerkerPreconditioner(p.relax, G0, g), std::move(seed0), charge, cusp));
     };
     return ComposePeriodic(p, "Kerker", basis, cell, seed, leaf);
 }
@@ -160,12 +162,11 @@ std::unique_ptr<tDensityMixer<dcmplx>> PulayMixerFactory(const PulayParams& p, c
                                     ") -- the caller states its recipe; PulayParams holds none");
     // N4 (pin 28) on the Pulay arm: the correction is rho_mix - rho_fit of the LATEST output (PulayMixer::ApplyJoint), the
     // D XC samples -- the extrapolation only changes which rho_mix is presented, not what the deficit is measured against.
-    LeafBuilder leaf=[&p](GField seed0, double charge, double G0, const std::string& label,
-                          std::shared_ptr<const BasisSet::cFIT_SF_ABS> fit, const ReciprocalLattice& recip, bool cusp, rproj_t raster)
+    LeafBuilder leaf=[&p](GField seed0, double charge, double G0, const std::string& label, const DensityGSpace& g, bool cusp)
     {
         Banner("Pulay", label, G0, charge, seed0);
         return std::unique_ptr<tDensityMixer<dcmplx>>(
-            std::make_unique<PulayMixer>(KerkerPreconditioner(p.relax, G0, std::move(fit), recip, std::move(raster)), p.depth, p.start,
+            std::make_unique<PulayMixer>(KerkerPreconditioner(p.relax, G0, g), p.depth, p.start,
                                          std::move(seed0), charge, cusp));
     };
     return ComposePeriodic(p, "Pulay", basis, cell, seed, leaf);

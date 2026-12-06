@@ -15,4 +15,12 @@ std::unique_ptr<PairProjector<dcmplx>> MakeGSpaceDensityProjector(std::shared_pt
     return std::make_unique<GSpaceDensityProjector>(std::move(sf), *rt, std::move(starAverageBucket));
 }
 
+std::shared_ptr<const cFIT_SF_ABS> ProjectionFaceOf(const std::shared_ptr<const cFIT_CD_ABS>& densityFit)
+{
+    if (!densityFit) throw std::logic_error("ProjectionFaceOf: no density fit basis");
+    auto* sf=dynamic_cast<const cFIT_SF_ABS*>(densityFit.get());   // abstract -> abstract: the overlap face of the same object
+    if (!sf) throw std::logic_error("ProjectionFaceOf: the density fit basis '"+densityFit->Name()+"' has no overlap (projection) face");
+    return std::shared_ptr<const cFIT_SF_ABS>(densityFit, sf);
+}
+
 } //namespace
