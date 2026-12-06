@@ -1575,3 +1575,44 @@ pair from the ball merge (dE 0, 35 -> 25 iterations) and `HamiltonianForces.ASym
 **Side finding** (not this row; controller: added to the OpenWork reference-reuse row): the molecular production run rebuilds δ bases, and so
 Φ tables, on meshes its pilot already built (H2O LDA: 89404, 107466 and 128276 points, each twice).
 
+
+## D-IRREPFOLD-1E (measured 2026-12-06, lane B; OPEN, parked: the row stays in OOD-SOLID-Cleanup)
+
+The argument behind the open row; the design note `laneB-irrepfold-1e-DESIGN.md` (controller notes folder) is the same content.
+
+**The 2026-12-05 figure timed setup.**  The row was filed from SF6 D2h term forces of 60.4 s blocked vs 49.8 s free, but that harness timed the
+whole `TermForcesAt`: `BuildGraph` (basis, fit bases, Φ tables), the density refresh, AND the terms.  Re-measured on lane-b-1e (the SALC and
+forward folds in), serial, SF6 LDA δ DZVP, each phase timed.  The box was ~1.45× more loaded than on 12-05 (Hartree 17.3 → 25 s), so read the
+ratios.
+
+| phase (s) | free (2 reps) | blocked (2 reps) |
+|---|---|---|
+| BuildGraph | 16.2 / 16.1 | 18.0 / 17.4 |
+| RefreshForDensity | 15.0 / 14.5 | 13.9 / 13.3 |
+| all term forces | 42.0 / 41.2 | 46.3 / 43.8 |
+| of which kinetic | 0.21 / 0.18 | 1.37 / 1.24 |
+| of which nuclear | 0.60 / 0.50 | 3.56 / 3.27 |
+| of which δ Hartree | 26.0 / 25.1 | 26.4 / 24.3 |
+| of which XC | 15.3 / 15.4 | 14.9 / 14.9 |
+| Pulay Σ Tr(W ∂S) | 0.18 / 0.18 | 1.33 / 1.29 |
+
+The 1E legs (kinetic + nuclear + Pulay W) are 0.93 s free and 6.0 s blocked, 6.5×: about 3.5 s on an unloaded box, about 7% of a blocked SF6
+force evaluation, and 0 on an unblocked run.  Hartree and XC match free within noise.  BuildGraph's +1.5 s blocked is a separate cost (OpenWork §4).
+
+**Cause.**  Every static term's force is `D->DM_Pullback(term)` → `tComposite_CD::DM_Pullback` → the term's `PullbackBlocks(joined)`, whose
+default (`tStatic_PC<T>::PullbackBlocks`, qchem.ChargeDensity) sums block by block; `SymmetryAdapted_IBS::Make*Pullback` answers each block
+with `itsRaw->Make*Pullback(O_Γ D_Γ O_Γᵀ)`.  The pullback is linear in D, so Σ_Γ P_raw(O_Γ D_Γ O_Γᵀ) = P_raw(Σ_Γ O_Γ D_Γ O_Γᵀ): one raw pass per
+spin is exact (a re-ordered sum).
+
+**Options.**
+- (A) A factory-handed plan, no hub touched: an `IrrepFoldDensity` face in qchem.BasisSet.IrrepFold (`Parent()`, `AddToParent(Dp, D)` = O D Oᵀ,
+  SymmetryAdapted_IBS only) and a `FoldedStaticPullback` mixin overriding `PullbackBlocks` (group the planned blocks by fold domain and spin,
+  sum into the parent's D, call the term's own `Pullback` once).  Kinetic, Ven, PP_Local, PP_NonLocal and the Pulay client take the plan in
+  their constructors, from `MolecularTermContext`: about 10 sites.  Controller (2026-12-06): not worth ~7%.
+- (B) The fold in the density layer: `BlockDensity` carries its block's fold face (set by the leaf irrep CD, as `FiniteIrrepCD::WholeSystemFock()`
+  does for HF), and the default `PullbackBlocks` folds, so every static term gets it.  A tier-1 hub change; the controller took it to the user
+  as a ruling question, the user's own design question pointing there ("why not ask the ChargeDensity to do that for you?").
+- (C) Park: the controller's choice on 2026-12-06 pending (B)'s ruling.
+
+**Gate when built.**  A blocked molecule's per-term forces folded vs block by block to roundoff (water C2v: kinetic, nuclear, W; a PP molecule:
+PP_Local, PP_NonLocal; unpolarized and polarized), then the short sweep, anchordiff and RelChecked.
