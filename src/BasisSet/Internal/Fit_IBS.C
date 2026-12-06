@@ -44,9 +44,6 @@ class Fit_IBS
 public:
     using Integrals_Overlap<double>::Overlap;       // un-hide the metric Overlap() past the Overlap(Sf) override
     using Integrals_Overlap<double>::MakeOverlap;
-    //! A Gaussian/Slater/BSpline auxiliary basis is inherently NON-orthonormal (it carries both metric-solve
-    //! refinements) -- the single override that satisfies the \c isOrtho contract for BOTH fit faces.
-    bool isOrtho() const override {return false;}
     const rsmat_t& Repulsion() const [[clang::lifetimebound]] override;
     const  rmat_t& Repulsion(const rFIT_CD_ABS& b) const [[clang::lifetimebound]] override;
     const rsmat_t& InvOverlap() const [[clang::lifetimebound]] override;
@@ -70,12 +67,6 @@ public:
     //! keyed by the mesh in the cache after a coarse-mesh value leaked into a fine run (a 585 ppm drift); a norm is a
     //! property of the function, so it has no mesh to key on.
     const rvec_t& Norm   ()           const [[clang::lifetimebound]] override;
-    //! \brief REFUSED: a non-orthogonal fit has no honest diagonal-only answer.  Doc/CleanupCandidates.md R1.0 (user ruling
-    //! 2026-08-23): this is to be DELETED from the metric-neutral face, never corrected -- a corrected value is all ones,
-    //! indistinguishable from the plane-wave answer.  It returned \f$1/\mathrm{Norm}_a^2\f$ of the MESH norm until the norm
-    //! went analytic (2026-11-11), when it would have become exactly that corrected value; nothing reads it (a Gaussian fit
-    //! takes the full \f$S^{-1}\f$ solve), so it throws until R1.0 moves it onto an orthogonal refinement.
-    rvec_t OverlapDiagonal() const override;
     //! \copydoc BasisSet::FIT_SF_ABS::Overlap  (a mesh quadrature over the VXC fit's projection mesh, in the NORMALISED
     //! convention, \f$\langle\hat f_a|f\rangle\f$ with \f$\hat f_a=f_a\,\mathrm{Norm}_a\f$, which \c InvOverlap()'s metric and
     //! \c Charge() are also in).  THROWS on a Coulomb fit, which owns no mesh.

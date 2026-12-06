@@ -43,13 +43,13 @@ public:
 
 
 
-//! \brief Abstract interface for an orthogonal (not necessarily normalized) charge density auxilliary fit basis set.
-//! No behaviour beyond IrrepBasisSet is defined at this level.
+//! \brief Abstract interface for a charge density auxilliary fit basis set: the type \c Orbital_DFT_IBS::Repulsion3C and
+//! \c CreateCDFitBasisSet speak.  No behaviour beyond IrrepBasisSet is defined at this level, and it has no metric query (R1.0, user
+//! ruling 2026-08-23): no CD consumer CHOOSES between metrics -- Dunlap requires the \c FIT_CD_NonOrtho face, the G-space fitter its G
+//! faces -- so each asks for the face it needs, by name.
 template <class T> class FIT_CD_ABS
     : public virtual IrrepBasisSet<T>
 {
-public:
-    virtual bool isOrtho() const=0; //!< Is the metric/self-overlap DIAGONAL?, \f$\langle f_a|f_b\rangle=0\f$ for a!=b.
 };
 using rFIT_CD_ABS = FIT_CD_ABS<double>;  //!< real (Gaussian/Slater/BSpline) density-fit basis
 using cFIT_CD_ABS = FIT_CD_ABS<dcmplx>;  //!< complex (plane-wave, G-space) density-fit basis
@@ -79,7 +79,28 @@ public:
     virtual const rsmat_t& InvRepulsion() const [[clang::lifetimebound]]=0;  //!< inverse of the Coulomb metric, cached.
 };
 
-//! \brief Abstract interface for an orthogonal (not necessarily normalized) auxilliary fit basis set, for fitting  scalar functions.
+template <class T> class FIT_SF_Ortho;
+class FIT_SF_NonOrtho;
+//! \brief THE METRIC DISPATCH of a scalar fit basis (R1.0, user ruling 2026-08-23 and go 2026-12-06): one case per metric face, so a
+//! site that CHOOSES between metrics (the scalar fitter factory, the molecular Vxc term factory) is told which it holds without a type
+//! test.  A new metric face breaks every visitor at compile time.  The callback interface belongs to this, the lower, layer (DIP).
+template <class T> class FitMetricVisitor;
+template <> class FitMetricVisitor<double>
+{
+public:
+    virtual ~FitMetricVisitor() = default;
+    virtual void Diagonal(const FIT_SF_Ortho<double>&)=0;   //!< the projection divided by the diagonal IS the fit: no solve
+    virtual void Solve   (const FIT_SF_NonOrtho&)=0;        //!< the overlap-metric solve (Gaussian/Slater/BSpline auxiliaries)
+};
+template <> class FitMetricVisitor<dcmplx>   //!< no complex NonOrtho face exists (FIT_SF_NonOrtho is real only)
+{
+public:
+    virtual ~FitMetricVisitor() = default;
+    virtual void Diagonal(const FIT_SF_Ortho<dcmplx>&)=0;
+};
+
+//! \brief Abstract interface for an auxilliary fit basis set, for fitting  scalar functions.  Its METRIC is one of two faces,
+//! \c FIT_SF_Ortho (diagonal) or \c FIT_SF_NonOrtho (a solve), and \c AcceptMetric says which.
 //! Typical scalar functions that require fitting are Vxc, Vc, Vex potentials.  Charge density is also a scalar function,
 //! but we almost never fit the CD using op(r), insterad we take advantage of density matrix representation and use analytic
 //! integrals to compute the projection onto the fit basis.  
@@ -88,7 +109,8 @@ template <class T> class FIT_SF_ABS
     , public virtual Integrals_Overlap3C<T,T>   // <chi_i|f|chi_j> against a SAME-SCALAR orbital block
 {
 public:
-    virtual bool isOrtho() const=0; //!< \copydoc BasisSet::FIT_CD_ABS::isOrtho 
+    //! Which metric face this basis is: \a v's case for it is called.  Defined by the two metric faces, never by a leaf.
+    virtual void AcceptMetric(FitMetricVisitor<T>& v) const=0;
     //! \brief H: the group this fit FORCES on the potential it carries, in its OWN Cartesian frame (doc/Pins.md pin 30; Group face step 3,
     //! USER RULING 2026-11-21, "I agree with your recommendations": admission on the built object).  The kernel of its action: plane waves
     //! T of the cell they live on, an l = 0 set O(3) about its centre, atom-centred sets and \f$\delta\f$ functions {e}.  CLIENT: the XC
@@ -108,10 +130,6 @@ public:
 
     
     virtual vec_t<T> Charge() const=0; //!< \copydoc BasisSet::FIT_SF_ABS::Charge 
-    
-
-    //! \brief The DIAGONAL of the fit basis self overlap metric, \f$\langle f_a|f_a\rangle\f$ 
-    virtual vec_t<T> OverlapDiagonal() const=0;
 
     // GONE 2026-08-24 (user): Symmetrize / SymmetrizeSpin.  "These look like functions that need access to
     // Fit_IBS's internal (none of your business) integration mesh.  They do not belong in a fit basis set
@@ -128,12 +146,32 @@ public:
 using rFIT_SF_ABS = FIT_SF_ABS<double>;  //!< real (Gaussian/Slater/BSpline) potential-fit basis
 using cFIT_SF_ABS = FIT_SF_ABS<dcmplx>;  //!< complex (plane-wave, G-space) potential-fit basis
 
+//! \brief A scalar fit basis with a DIAGONAL metric, \f$\langle f_a|f_b\rangle=0\f$ for a != b (orthogonal, not necessarily normalized):
+//! the projection divided by \c OverlapDiagonal IS the fit, with no solve (R1.0, user ruling 2026-08-23).  The \f$\delta\f$ basis (the mesh
+//! weights) and the plane-wave fit (all ones) are its implementers.
+template <class T> class FIT_SF_Ortho
+    : public virtual FIT_SF_ABS<T>
+{
+public:
+    void AcceptMetric(FitMetricVisitor<T>& v) const final {v.Diagonal(*this);}
+    //! \brief The DIAGONAL of the fit basis self overlap metric, \f$\langle f_a|f_a\rangle\f$ 
+    virtual vec_t<T> OverlapDiagonal() const=0;
+};
+using rFIT_SF_Ortho = FIT_SF_Ortho<double>;
+using cFIT_SF_Ortho = FIT_SF_Ortho<dcmplx>;
+
+//! \brief THE ADMISSION a factory makes when its consumer needs a diagonal metric: \a b as its \c FIT_SF_Ortho face (co-owning, the
+//! aliasing constructor), or THROWS std::logic_error naming \a who and the basis.  Replaces the hand-written `if (!isOrtho()) throw` checks;
+//! the consumer behind it demands the face in its type.  The body is in Imp/Fit_IBS.C.
+template <class T> std::shared_ptr<const FIT_SF_Ortho<T>> RequireDiagonalMetric(const std::shared_ptr<const FIT_SF_ABS<T>>& b, std::string_view who);
+
 //! \brief Extension of FIT_SF_ABS for non-orthogonal (Gaussian/Slater/BSpline) density-fit basis sets.
 class FIT_SF_NonOrtho
     : public virtual rFIT_SF_ABS
     , public virtual Integrals_Overlap<double> 
 {
 public:
+    void AcceptMetric(FitMetricVisitor<double>& v) const final;   //!< \a v.Solve(*this) (Imp/Fit_IBS.C)
     using Integrals_Overlap<double>::Overlap;       // the metric <f_a|f_b> (un-hidden past Overlap(Sf))
     using Integrals_Overlap<double>::MakeOverlap;
     using rFIT_SF_ABS::Overlap;                     // ...and the projection <f_a|f>, now inherited

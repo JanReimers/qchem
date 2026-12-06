@@ -7,7 +7,7 @@ import std.compat;
 export import qchem.BasisSet.PairProjector;     // PairProjector<dcmplx>, AnalyticFourier
 import qchem.BasisSet.PairProjection;           // GSpacePairProjectionIntegrator
 import qchem.BasisSet.Internal.FoldedForward;   // the k-fold (Route::Ball)
-import qchem.BasisSet.Orbital_DFT_IBS;          // cFIT_SF_ABS, Orbital_DFT_IBS<U,dcmplx>
+import qchem.BasisSet.Orbital_DFT_IBS;          // cFIT_SF_Ortho, Orbital_DFT_IBS<U,dcmplx>
 import qchem.BasisSet.G_FieldEvaluator;         // G_RasterTransform (the raster a field is sampled on)
 import qchem.BasisSet.GMap;                     // GMapStarField (ρ̃ as a field the group averages)
 import qchem.Symmetry;                          // StarGroup
@@ -24,12 +24,11 @@ public:
     //! The constructor DEMANDS the fit basis \a sf (co-owned) and its raster face \a rt, of the same object (CLAUDE.md "Constructors
     //! pass concrete objects"); \c MakeGSpaceDensityProjector gathers them.  \a starAverageBucket names the ledger row the
     //! star-average is timed under (each client keeps its own, so the ledgers stay comparable across 3c).
-    GSpaceDensityProjector(std::shared_ptr<const cFIT_SF_ABS> sf, const G_RasterTransform& rt, std::string starAverageBucket)
+    //! \a sf is a DIAGONAL-metric face by type (R1.0), so its projection is ρ̃.
+    GSpaceDensityProjector(std::shared_ptr<const cFIT_SF_Ortho> sf, const G_RasterTransform& rt, std::string starAverageBucket)
         : itsSF(std::move(sf)), itsRT(&rt), itsBucket(std::move(starAverageBucket))
     {
         if (!itsSF) throw std::logic_error("GSpaceDensityProjector: no fit basis");
-        if (!itsSF->isOrtho())
-            throw std::logic_error("GSpaceDensityProjector: the fit basis '"+itsSF->Name()+"' is not orthonormal, so its projection is not ρ̃");
     }
 
     const qcMesh::MatrixForward<double>& Forward(const Orbital_DFT_IBS<double,dcmplx>& orb) const override {return Integrator<double>(orb);}
@@ -71,7 +70,7 @@ private:
     template <class U> InstanceSlotMap<GSpacePairProjectionIntegrator<U>>& Cache() const
     { if constexpr (std::is_same_v<U,double>) return itsIntR; else return itsIntC; }
 
-    std::shared_ptr<const cFIT_SF_ABS> itsSF;     //!< the plane-wave fit basis (its overlap face)
+    std::shared_ptr<const cFIT_SF_Ortho> itsSF;   //!< the plane-wave fit basis (its overlap face)
     const G_RasterTransform*           itsRT;     //!< ...its raster
     std::string                        itsBucket; //!< the star-average's ledger row
     mutable InstanceSlotMap<GSpacePairProjectionIntegrator<double>> itsIntR;   //!< real TRIM blocks

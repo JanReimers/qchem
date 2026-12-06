@@ -142,7 +142,7 @@ TEST(Gaussian94Reader, TheFitBasesCarryEveryShellOfTheirFile)
 
 // THE COULOMB (ρ) FIT IS 100% ANALYTIC (user 2026-11-11, "The rho fit should be 100% analytic, no grid"): its factory takes no mesh,
 // its Norm is the analytic metric diagonal's (1 to roundoff: the shells are analytically normalised), and it has no points to project a
-// field on, so that refuses with a reason.  OverlapDiagonal refuses on any Gaussian fit (R1.0: delete, don't correct).  The Vxc fit
+// field on, so that refuses with a reason.  A Gaussian fit has no OverlapDiagonal (R1.0: deleted, not corrected).  The Vxc fit
 // keeps its projection mesh and answers <f_a|f> there.
 TEST(Gaussian94Reader, TheCoulombFitIsAnalyticAndOwnsNoMesh)
 {
@@ -155,7 +155,7 @@ TEST(Gaussian94Reader, TheCoulombFitIsAnalyticAndOwnsNoMesh)
     n2.Insert(Site{7, Vector3D(-1.03,0.0,0.0)});
     n2.Insert(Site{7, Vector3D( 1.04,0.0,0.0)});
     std::unique_ptr<BasisSet::Real_BS> bs(Factory(BasisSetData::DZVP, &n2));
-    std::unique_ptr<BasisSet::rFIT_CD_ABS> cd(bs->CreateCDFitBasisSet(&n2));
+    std::shared_ptr<BasisSet::rFIT_CD_ABS> cd(bs->CreateCDFitBasisSet(&n2));
     const auto& asSF=dynamic_cast<const BasisSet::FIT_SF_NonOrtho&>(*cd);   // the Dunlap fitter's overlap-solve face
     const rvec_t& n=asSF.Norm();
     const rsmat_t& S=asSF.Overlap();
@@ -166,7 +166,18 @@ TEST(Gaussian94Reader, TheCoulombFitIsAnalyticAndOwnsNoMesh)
         EXPECT_NEAR(n[a], 1.0, 1e-12) << "function " << a << ": the shells are analytically normalised";
     }
     EXPECT_THROW((void)asSF.Overlap(one), std::logic_error) << "a Coulomb fit owns no mesh to project a field on";
-    EXPECT_THROW((void)asSF.OverlapDiagonal(), std::logic_error) << "R1.0: a non-orthogonal fit refuses a diagonal-only metric";
+    // R1.0: a non-orthogonal fit has NO diagonal-only metric to ask for: its metric dispatch lands on the solve, and the admission a
+    // diagonal-metric consumer's factory makes refuses it by name.
+    struct Which : BasisSet::FitMetricVisitor<double>
+    {
+        bool solve=false;
+        void Diagonal(const BasisSet::rFIT_SF_Ortho&) override {}
+        void Solve   (const BasisSet::FIT_SF_NonOrtho&) override {solve=true;}
+    } which;
+    asSF.AcceptMetric(which);
+    EXPECT_TRUE(which.solve) << "a Gaussian fit's metric is the overlap solve";
+    const std::shared_ptr<const BasisSet::rFIT_SF_ABS> sfShared(cd, &asSF);
+    EXPECT_THROW((void)BasisSet::RequireDiagonalMetric(sfShared, "the test"), std::logic_error) << "R1.0: refused by the admission, by name";
     const qcMesh::MeshParams mesh{.radial=qcMesh::RadialKind::MHL, .nRadial=80, .mhl_m=3, .mhl_alpha=2.0, .angular=qcMesh::AngularKind::Lebedev,
                                  .angularDegree=29, .beckeOrder=2};   // the molecular entry rung
     const BasisSet::FitQuadrature quad=MakeMeshMaker(n2)->Make(mesh, qcMesh::NoSymmetry());

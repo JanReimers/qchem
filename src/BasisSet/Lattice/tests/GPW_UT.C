@@ -1608,7 +1608,7 @@ TEST(GPW, MagneticSymmetryDefectsSeparateMirrorKeepersFromBreakers)
 // {0.18, 0.38, 24.0} -- the convicted diffuse d, the healthy-control d, and a tight exponent so the
 // multigrid ladder is DEEP (the failing runs' routing conditions).  DISABLED: ~2-4 min hand gate.
 // THE METRIC DIAGONAL OF EACH SCALAR FIT BASIS, against its definition -- the gate behind the
-// orthogonal-vs-orthoNORMAL distinction (user, 2026-08-22).  isOrtho() asks ORTHOGONAL: metric DIAGONAL,
+// orthogonal-vs-orthoNORMAL distinction (user, 2026-08-22).  FIT_SF_Ortho (R1.0) is ORTHOGONAL: metric DIAGONAL,
 // hence no linear solve.  That admits two cases, and the difference between them is a factor w_g in the
 // fit coefficients, so each basis's answer is PINNED here rather than assumed:
 //
@@ -1627,7 +1627,8 @@ TEST(GPW, OverlapDiagonalPerRepresentation)
     qcMesh::MeshParams mp;
 
     // (1) The PLANE-WAVE fit representation: ones, one per {G}.
-    std::unique_ptr<const BasisSet::cFIT_SF_ABS> pwFit(gpw.CreateVxcFitBasisSet(&cell, nullptr, mp.relCutoff));
+    // R1.0: the diagonal is the FIT_SF_Ortho face's, reached by the admission a factory makes (RequireDiagonalMetric).
+    const auto pwFit=BasisSet::RequireDiagonalMetric(std::shared_ptr<const BasisSet::cFIT_SF_ABS>(gpw.CreateVxcFitBasisSet(&cell, nullptr, mp.relCutoff)), "the test");
     const vec_t<dcmplx> dPW=pwFit->OverlapDiagonal();
     ASSERT_EQ(dPW.size(), pwFit->GetNumFunctions()) << "one metric diagonal entry per fit function";
     for (size_t g=0; g<dPW.size(); g++) EXPECT_EQ(dPW[g], dcmplx(1.0)) << "plane waves are orthoNORMAL";
@@ -1710,7 +1711,8 @@ TEST(GPW, FitProjectionAndIntegralsPerRepresentation)
 
     // (2) PLANE WAVE: <e^{iG r}/sqrt(Omega)|1> = sqrt(Omega) delta_{G,0} -- a cell integral kills every
     // wave but the constant one.
-    std::unique_ptr<const BasisSet::cFIT_SF_ABS> pwFit(gpw.CreateVxcFitBasisSet(&cell, nullptr, mp.relCutoff));
+    // R1.0: the diagonal is the FIT_SF_Ortho face's, reached by the admission a factory makes (RequireDiagonalMetric).
+    const auto pwFit=BasisSet::RequireDiagonalMetric(std::shared_ptr<const BasisSet::cFIT_SF_ABS>(gpw.CreateVxcFitBasisSet(&cell, nullptr, mp.relCutoff)), "the test");
     const vec_t<dcmplx> iPW=pwFit->Charge();
     ASSERT_EQ(iPW.size(), pwFit->GetNumFunctions());
     size_t nNonZero=0;
@@ -1722,7 +1724,7 @@ TEST(GPW, FitProjectionAndIntegralsPerRepresentation)
     for (const auto& [name, f, exact] : {std::tuple<const char*, const CellField*, double>{"constant", &one,  2.0*Omega},
                                          std::tuple<const char*, const CellField*, double>{"harmonic", &wave, 2.0*Omega}})
     {
-        auto integrateFit=[&](const BasisSet::cFIT_SF_ABS& b)
+        auto integrateFit=[&](const BasisSet::cFIT_SF_Ortho& b)
         {
             const rvec_t  c=Fitting::OrthogonalFit(b, *f);
             const vec_t<dcmplx> I=b.Charge();

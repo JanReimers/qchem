@@ -25,9 +25,9 @@ namespace qchem::Fitting
 //                        (ΔG_Map, ForwardFFT, GridCoeff keyed by an integer reciprocal-index difference), so only a raster-backed
 //                        G-space basis implements it, and its fitter is complex.  (The fitter's op(r) additionally consumes the
 //                        G_FieldEvaluator evaluate face -- checked with it, same seam, since the concrete engine carries both.)
-//   isOrtho()         -- the METRIC axis: DIAGONAL, so no linear solve -- the projection IS the fit up to that known diagonal.
-//                        A δ basis (metric diag(w_g)) on either axis; any orthogonal basis without a raster.
-//   FIT_SF_NonOrtho   -- the overlap-metric SOLVE face (S, S^-1, its norms): the Gaussian/Slater/BSpline auxiliary bases.
+//   the METRIC axis   -- AcceptMetric (R1.0): FIT_SF_Ortho, DIAGONAL, so no linear solve -- the projection IS the fit up to that
+//                        known diagonal (a δ basis, metric diag(w_g), on either axis); or FIT_SF_NonOrtho, the overlap-metric SOLVE
+//                        face (S, S^-1, its norms): the Gaussian/Slater/BSpline auxiliary bases.  A visitor, so no type test.
 // The checks used to live at FIRST USE (OrthoScalarFitter::FitGrid): a basis constructed happily and tripped later, somewhere
 // else -- so every contract is established here, once, where the object is made.
 template <class T> std::unique_ptr<ScalarFit<T>>
@@ -35,22 +35,45 @@ Factory(std::shared_ptr<const BasisSet::FIT_SF_ABS<T>>& bs)
 {
     if (dynamic_cast<const BasisSet::G_RasterTransform*>(bs.get()))
     {
-        assert(bs->isOrtho() && "Fitting::Factory: a raster fit basis is orthonormal by construction");
         assert(dynamic_cast<const BasisSet::G_FieldEvaluator*>(bs.get())
                && "Fitting::Factory: a raster fit basis must provide G_FieldEvaluator so the "
                   "fitted v_xc,fit(r) stays evaluatable (GUI / fit-residual)");
         // The raster fitter is reciprocal-space -- complex -- BY ITS FACE, not by a choice made here: a REAL basis claiming a
         // raster transform has no fitter to go to, and that is a design defect to name, not an input to refuse quietly.
-        if constexpr (std::is_same_v<T,dcmplx>) return std::make_unique<OrthoNormalScalarFitter>(bs);
+        if constexpr (std::is_same_v<T,dcmplx>) return std::make_unique<OrthoNormalScalarFitter>(BasisSet::RequireDiagonalMetric(bs, "Fitting::Factory (a raster fit basis)"));
         else throw std::logic_error("Fitting::Factory: a REAL fit basis offers G_RasterTransform, whose fitter is reciprocal-space "
                                     "(complex) by its face -- there is no real raster fitter (an OOD gap, pin 30)");
     }
-    if (bs->isOrtho()) return std::make_unique<DeltaScalarFitter<T>>(bs);   // no raster: projection / metric diagonal
+    // No raster: the METRIC decides, by double dispatch (R1.0).  Each case re-wraps the face it is shown in bs's own shared_ptr (the
+    // aliasing constructor: co-owning, no cast).
+    struct Pick : BasisSet::FitMetricVisitor<T>
+    {
+        const std::shared_ptr<const BasisSet::FIT_SF_ABS<T>>& bs;
+        std::unique_ptr<ScalarFit<T>> fitter;
+        explicit Pick(const std::shared_ptr<const BasisSet::FIT_SF_ABS<T>>& b) : bs(b) {}
+        void Diagonal(const BasisSet::FIT_SF_Ortho<T>& o) override   // projection / metric diagonal
+            {fitter=std::make_unique<DeltaScalarFitter<T>>(std::shared_ptr<const BasisSet::FIT_SF_Ortho<T>>(bs, &o));}
+    };
     if constexpr (std::is_same_v<T,double>)
-        if (auto nonOrtho=std::dynamic_pointer_cast<const BasisSet::FIT_SF_NonOrtho>(bs))
-            return std::make_unique<FunctionFitterImp<double>>(nonOrtho);
-    throw std::logic_error("Fitting::Factory: the scalar fit basis '"+bs->Name()+"' is neither orthogonal (isOrtho) nor offers the "
-                           "overlap-metric solve face (FIT_SF_NonOrtho) -- no fitter can use it (an OOD gap, pin 30)");
+    {
+        struct PickReal : Pick
+        {
+            using Pick::Pick;
+            void Solve(const BasisSet::FIT_SF_NonOrtho& n) override   // the overlap-metric solve
+            {
+                std::shared_ptr<const BasisSet::FIT_SF_NonOrtho> nonOrtho(this->bs, &n);   // FunctionFitterImp takes an lvalue
+                this->fitter=std::make_unique<FunctionFitterImp<double>>(nonOrtho);
+            }
+        } v(bs);
+        bs->AcceptMetric(v);
+        return std::move(v.fitter);
+    }
+    else
+    {
+        Pick v(bs);
+        bs->AcceptMetric(v);
+        return std::move(v.fitter);
+    }
 }
 template std::unique_ptr<ScalarFit<double>> Factory<double>(std::shared_ptr<const BasisSet::FIT_SF_ABS<double>>&);
 template std::unique_ptr<ScalarFit<dcmplx>> Factory<dcmplx>(std::shared_ptr<const BasisSet::FIT_SF_ABS<dcmplx>>&);
@@ -58,9 +81,9 @@ template std::unique_ptr<ScalarFit<dcmplx>> Factory<dcmplx>(std::shared_ptr<cons
 template <class T> std::unique_ptr<DeltaScalarFit<T>>
 MakeDeltaScalarFitter(std::shared_ptr<const BasisSet::FIT_SF_ABS<T>>& bs)
 {
-    if (!bs->isOrtho() || dynamic_cast<const BasisSet::G_RasterTransform*>(bs.get()))
-        throw std::logic_error("Fitting::MakeDeltaScalarFitter: the fit basis '"+bs->Name()+"' is not a delta basis (orthogonal, no raster)");
-    return std::make_unique<DeltaScalarFitter<T>>(bs);
+    if (dynamic_cast<const BasisSet::G_RasterTransform*>(bs.get()))
+        throw std::logic_error("Fitting::MakeDeltaScalarFitter: the fit basis '"+bs->Name()+"' is not a delta basis (it has a raster)");
+    return std::make_unique<DeltaScalarFitter<T>>(BasisSet::RequireDiagonalMetric(bs, "Fitting::MakeDeltaScalarFitter"));
 }
 template std::unique_ptr<DeltaScalarFit<double>> MakeDeltaScalarFitter<double>(std::shared_ptr<const BasisSet::FIT_SF_ABS<double>>&);
 template std::unique_ptr<DeltaScalarFit<dcmplx>> MakeDeltaScalarFitter<dcmplx>(std::shared_ptr<const BasisSet::FIT_SF_ABS<dcmplx>>&);

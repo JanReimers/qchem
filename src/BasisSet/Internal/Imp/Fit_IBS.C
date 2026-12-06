@@ -57,12 +57,6 @@ const rmat_t& Fit_IBS::Repulsion(const rFIT_CD_ABS& b) const
     return itsCrossRepulsion.GetOrFill(b.Instance(), Reported("fitCrossRepulsion", [this,&b]{ return MakeRepulsion(b); }));
 }
 
-rvec_t Fit_IBS::OverlapDiagonal() const
-{
-    throw std::logic_error("Fit_IBS::OverlapDiagonal: a non-orthogonal fit basis ('"+Name()+"') has no diagonal-only metric to give; "
-                           "it takes the full S^-1 solve (doc/CleanupCandidates.md R1.0: delete, don't correct)");
-}
-
 rvec_t Fit_IBS::MakeNorm() const
 {
     const rsmat_t& S=Overlap();   // analytic, in op(r)'s normalisation (the cached overlap: a virtual call, the family lists CachedOverlap)

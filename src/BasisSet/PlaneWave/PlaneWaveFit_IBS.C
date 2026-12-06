@@ -41,7 +41,7 @@ RasterVoxelMapT RasterVoxelMap(const Matrix3D<double>& W, const ivec3_t& N);
 //! evaluator via the mixin.
 class PlaneWaveFit_IBS
     : public virtual BasisSet::cFIT_CD_ABS            // FIT_CD_ABS<dcmplx> : IrrepBasisSet<dcmplx> (density-fit face)
-    , public virtual BasisSet::cFIT_SF_ABS            // FIT_SF_ABS<dcmplx> : IrrepBasisSet<dcmplx> (potential-fit face)
+    , public virtual BasisSet::cFIT_SF_Ortho          // FIT_SF_Ortho<dcmplx> : FIT_SF_ABS<dcmplx> (potential-fit face, diagonal metric; R1.0)
     , public         Lattice::Irrep_IBS<PW_Grid_Evaluator> // op()/Gradient/GetNumFunctions from the evaluator
     , public         BasisSet::IrrepBasisSetImp<dcmplx> // GetSymmetry/GetSymt/GetIrrep
     , public         Symmetry::IdentityRepresentation<dcmplx> // identity at E only: no matrix-image client of a fit set (S3)
@@ -100,15 +100,13 @@ public:
         return I;
     }
 
-    //! \copydoc BasisSet::FIT_SF_ABS::OverlapDiagonal
+    //! \copydoc BasisSet::FIT_SF_Ortho::OverlapDiagonal
     //! ALL ONES: plane waves over the cell are orthoNORMAL, which is the special case
     //! \c OrthoNormalFunctionFitter is built on -- it asserts this contract and then never calls this,
     //! so the vector below is materialised only if someone asks (a test, or a general fitter).
     vec_t<dcmplx> OverlapDiagonal() const override {return vec_t<dcmplx>(PW_Evaluator::size(), dcmplx(1.0));}
 
-    //! A plane-wave {G} fit basis IS orthonormal (metric = I, the projection IS the fit) -- the single override
-    //! satisfying the \c isOrtho contract for BOTH the density and potential fit faces.
-    bool isOrtho() const override {return true;}
+    // A plane-wave {G} fit basis IS orthonormal (metric = I, the projection IS the fit): the FIT_SF_Ortho face (R1.0).
     //! Plane waves on the lattice's reciprocal vectors are invariant under every lattice translation: T.
     //! T of MY cell: the direct lattice dual to the reciprocal one the waves live on, \f$A=2\pi B^{-\top}\f$ (Group face step 3).
     Symmetry::GroupPtr Forces() const override

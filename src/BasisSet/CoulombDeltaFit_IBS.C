@@ -38,19 +38,18 @@ public:
 
 //! \brief The δ basis \a delta with the Coulomb operator \a op over its points.
 class CoulombDeltaFit_IBS
-    : public virtual rFIT_SF_ABS
+    : public virtual rFIT_SF_Ortho   // the δ basis's diagonal metric, kept (R1.0)
     , public virtual PointCoulombIntegrals
     , public         IrrepBasisSetImp<double>
     , public         Symmetry::IdentityRepresentation<double>
 {
 public:
-    CoulombDeltaFit_IBS(const std::shared_ptr<BasisCache>& cache, std::shared_ptr<const rFIT_SF_ABS> delta, std::unique_ptr<qcMesh::CoulombOperator> op, const sym_t& sym)
+    CoulombDeltaFit_IBS(const std::shared_ptr<BasisCache>& cache, std::shared_ptr<const rFIT_SF_Ortho> delta, std::unique_ptr<qcMesh::CoulombOperator> op, const sym_t& sym)
         : IrrepBasisSetImp<double>(sym, cache), itsDelta(std::move(delta)), itsOp(std::move(op))
     {
         if (!itsDelta || !itsOp) throw std::logic_error("CoulombDeltaFit_IBS: needs a δ basis and its Coulomb operator");
     }
     // --- the δ basis, unchanged
-    bool   isOrtho        () const override {return itsDelta->isOrtho();}
     Symmetry::GroupPtr      Forces () const override {return itsDelta->Forces ();}   //!< the \f$\delta\f$ basis's ({e})
     rvec_t Overlap        (const ScalarFunction<double>& f) const override {return itsDelta->Overlap(f);}
     rvec_t OverlapDiagonal() const override {return itsDelta->OverlapDiagonal();}
@@ -70,7 +69,7 @@ public:
     rvec3vec_t MakeSelfRepulsionPullback(const rvec_t& q) const override {return itsOp->MakeSelfRepulsionPullback(q);}
 
 private:
-    std::shared_ptr<const rFIT_SF_ABS>       itsDelta;
+    std::shared_ptr<const rFIT_SF_Ortho> itsDelta;
     std::unique_ptr<qcMesh::CoulombOperator> itsOp;
 };
 

@@ -2,6 +2,7 @@ add_library(qcBasisSet)
 target_sources(qcBasisSet PRIVATE 
   Imp/BasisSet.C
   Imp/Fit_Types.C
+  Imp/Fit_IBS.C                         # the scalar fit faces' metric dispatch and RequireDiagonalMetric (R1.0)
   Imp/Conditioning.C
   Imp/BareCoulombSource.C
   Imp/AtomCentredSet.C

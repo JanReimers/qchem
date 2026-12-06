@@ -121,7 +121,7 @@ private:
 //! but nothing keys an integral cache on a \f$\delta\f$ basis today: it has no 3-centre tensor, because the quadrature
 //! route never forms one.
 template <class T> class DeltaFit_IBS
-    : public virtual FIT_SF_ABS<T>                   // the neutral scalar-fit face (+ Integrals_Overlap3C<T,T>)
+    : public virtual FIT_SF_Ortho<T>                 // the scalar-fit face with a DIAGONAL metric (R1.0; + Integrals_Overlap3C<T,T>)
     , public         DeltaPeriodicFaces<DeltaFit_IBS<T>,T>   // dcmplx only: the real TRIM block + the transition pair
     , public         DeltaGradFaces<DeltaFit_IBS<T>,T>       // the GGA's gradient 3-centre overlap, every block scalar the axis serves
     , public         IrrepBasisSetImp<T>             // GetSymmetry/GetSymt/GetIrrep
@@ -131,12 +131,8 @@ template <class T> class DeltaFit_IBS
     friend class DeltaPeriodicFaces<DeltaFit_IBS<T>,T>;
     friend class DeltaGradFaces<DeltaFit_IBS<T>,T>;
 public:
-    //! ORTHOGONAL, with \f$\langle\delta_g|\delta_g\rangle=w_g\f$ -- diagonal, so no metric SOLVE, which
-    //! is what \c isOrtho asks.  (Not orthoNORMAL: a fit through this basis divides by that diagonal,
-    //! \f$c_g=\langle\delta_g|f\rangle/w_g=f(r_g)\f$.)  Answered HERE since 2026-08-23 -- it was the last
-    //! thing holding up a \f$\delta\f$-only FACE, and "my metric is diagonal" is a fact about this
-    //! implementation, not a type other code needs to name.
-    bool isOrtho() const override {return true;}
+    // ORTHOGONAL, with <δ_g|δ_g> = w_g -- diagonal, so no metric SOLVE: the FIT_SF_Ortho face (R1.0).  (Not orthoNORMAL: a fit through
+    // this basis divides by that diagonal, c_g = <δ_g|f>/w_g = f(r_g).)
     //! \f$\delta\f$ functions at points force nothing of their own: {e}.  The POINTS carry any group (\c qcMesh::Mesh::Forces).
     Symmetry::GroupPtr Forces() const override {return BasisSet::Forces(VxcFit::Delta, {}).Value();}
     //! \brief How a REAL orbital block is evaluated at this basis's points, when its OWN basis set's factory says so (R1.0 step 2,

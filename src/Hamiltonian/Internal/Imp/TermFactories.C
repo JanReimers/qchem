@@ -248,7 +248,16 @@ rmesh_t MolecularNonlinearMesh(const st_t& st, const rbs_t* bs, MolecularTermCon
         return std::shared_ptr<const BasisSet::rFIT_SF_ABS>(bs->CreateVxcFitBasisSet(st.get(), resolved, &quad, mp.relCutoff));
     });
     const auto points=quad.GetMesh();   // held past the move: the point set answers for itself
-    if (fb->isOrtho())
+    // THE METRIC picks the sampler (R1.0, a visitor: no type test).  Diagonal: the fit's points ARE the sampling (δ singles).  A solve:
+    // the fitted-potential cell, rho[D] sampled through a δ basis on the same points and v fitted onto the auxiliary basis.
+    struct Pick : BasisSet::FitMetricVisitor<double>
+    {
+        bool diagonal=false;
+        void Diagonal(const BasisSet::rFIT_SF_Ortho&) override {diagonal=true;}
+        void Solve   (const BasisSet::FIT_SF_NonOrtho&) override {}
+    } metric;
+    fb->AcceptMetric(metric);
+    if (metric.diagonal)
     {
         auto sampler=ChargeDensity::MakeDensitySampler(fb, std::move(quad), FoldPlanOf(bs));   // a SALC basis's irreps fold (D-IRREPFOLD-SALC)
         RequireForcedWithinG(*sampler, points.get(), *st);
@@ -357,7 +366,8 @@ rTerm MakeCoulombTerm(MolecularTermContext& share, const CoulombRoute& coulomb, 
     const qcMesh::Mesh& mesh=*quad.GetMesh();
     // The δ basis carries its Coulomb integrals (V-ONE-OF-N 3b-ii, ruling (f)): the operator is the BASIS's physics, chosen here.
     auto withCoulomb=[&](std::unique_ptr<qcMesh::CoulombOperator> op)
-        {return std::make_shared<const BasisSet::CoulombDeltaFit_IBS>(std::make_shared<BasisSet::BasisCache>(), fb, std::move(op), sym_t(new UnitQN));};
+        {return std::make_shared<const BasisSet::CoulombDeltaFit_IBS>(std::make_shared<BasisSet::BasisCache>(),
+                                                                    BasisSet::RequireDiagonalMetric(fb, "the δ-fit Hartree"), std::move(op), sym_t(new UnitQN));};
     // On the representatives the full-mesh operator is wrapped: the orbits' charges scattered to every point, v read back per orbit.
     auto onFitPoints=[&](std::unique_ptr<qcMesh::CoulombOperator> op)
         {return fitQuad.IsRepresentatives() ? qcMesh::MakeFoldedCoulomb(std::move(op), quad) : std::move(op);};

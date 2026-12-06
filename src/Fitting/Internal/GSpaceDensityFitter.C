@@ -38,8 +38,7 @@ public:
     {
         if (!itsProjector) throw std::logic_error("GSpaceDensityFitter: no projector");
         if (!itsCD) throw std::logic_error("GSpaceDensityFitter: no fit basis");
-        if (!itsCD->isOrtho())
-            throw std::logic_error("GSpaceDensityFitter: the fit basis '"+itsCD->Name()+"' is not orthonormal, so its projection is not its fit");
+        // Its projection is its fit: carried by the projector's type (built over cFIT_SF_Ortho, R1.0), not asked of the CD face.
         itsVolume=itsRT->Integral(rvec_t(itsRT->RasterSize(),1.0));                 // Ω through the raster's own rule
     }
 
