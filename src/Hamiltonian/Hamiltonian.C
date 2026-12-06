@@ -528,6 +528,17 @@ public:
         RefreshForDensity(wholeBasis, cd);
         return tHamiltonianAt<T>(*this, wholeBasis, cd);
     }
+    //! \brief THE HAMILTONIAN AT AN ALREADY-REFRESHED \a cd, WITHOUT a refresh (user ruling 2026-12-05: "I agree: Add a read-only view
+    //! to tHamiltonian").  For a caller that reads, at the SAME density, what this step's \c At(wholeBasis, cd) already built (the
+    //! SCF's first-order energy E_T reads F[D_in] after the Fock pass): \c At would rebuild every block (dynamic terms ALWAYS rebuild),
+    //! a whole second GPW integrate-back per step.  A pure read, per the 2026-11-07 rule (density state is built at the refresh, the
+    //! block query only reads it).  \a wholeBasis is the composite basis the HF terms read against, the one the refresh latched.
+    //! A read for a density the terms were NOT refreshed for THROWS (\c std::logic_error from the terms' \c DensityID stamp check),
+    //! never a silent stale block.
+    tHamiltonianAt<T>       Read(const tbs_t<T>* wholeBasis, const tChargeDensity<T>* cd) const
+    {
+        return tHamiltonianAt<T>(*this, wholeBasis, cd);
+    }
     //! \brief The GRID AUDIT's two faces (doc/GridEpsilonPlan.md §3): every term's own energy at \a cd, and its own block -- the SAME
     //! assembly as \c GetMatrix / \c GetTotalEnergy, NOT summed, in ONE term order (static terms first: V_loc long is one).  For the
     //! audit only (it compares each term across two rasters at one D); \a cd must have been refreshed for (\c At / RefreshForDensity).

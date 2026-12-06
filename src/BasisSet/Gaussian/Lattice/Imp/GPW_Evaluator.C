@@ -346,11 +346,9 @@ GPW_Evaluator::MakeIntegrator(std::shared_ptr<const PlaneWave::PW_Grid_Evaluator
     const Gaussian::Periodic_Gaussian_IBS* lat = itsLat;
     auto phase = CellPhase();
     if (!itsCollocMemo) itsCollocMemo=std::make_shared<CollocMemo>();
-    if (!itsGatherMemo) itsGatherMemo=std::make_shared<GatherMemo>();
-    auto gmemo = itsGatherMemo;                             // the gather's exact (V, screen) -> h replay
     auto screen= itsScreener;                               // the SAME policy the collocation got -- adjointness
                                                             // needs both directions truncating on one rule
-    return [A,levels,N_L,ecut_L,mol,lat,phase,gmemo,screen,fold=itsFold,relFS=itsRelFieldSharp](const std::function<dcmplx(const ivec3_t&)>& Vtilde) -> chmat_t
+    return [A,levels,N_L,ecut_L,mol,lat,phase,screen,fold=itsFold,relFS=itsRelFieldSharp](const std::function<dcmplx(const ivec3_t&)>& Vtilde) -> chmat_t
     {
         qchem::report::Timed timer("scf: h ball closure (level restrict + inverse FFT)");
         const size_t K=levels.size();
@@ -386,11 +384,7 @@ GPW_Evaluator::MakeIntegrator(std::shared_ptr<const PlaneWave::PW_Grid_Evaluator
         // for a matrix that has a SECOND consumer, so it never belonged on this side.  The collocation
         // keeps its screen, where the weight really IS the scatter weight.
         const chmat_t* screenD = nullptr;
-        chmat_t h;
-        if (gmemo->Lookup(V_L, screenD, h)) { qchem::report::Timed t("scf: h memo replay (V+screen seen)"); return h; }
-        h = lat->IntegratePotential(V_L, phase, A, N_L, ecut_L, *screen, 0.0, screenD, 0.0, relFS, nullptr, fold.get());   // 0 = the relative rule (adjoint-paired with collocation)
-        gmemo->Store(V_L, screenD, h);
-        return h;
+        return lat->IntegratePotential(V_L, phase, A, N_L, ecut_L, *screen, 0.0, screenD, 0.0, relFS, nullptr, fold.get());   // 0 = the relative rule (adjoint-paired with collocation)
     };
 }
 // The derivative of MakeIntegrator's closure at fixed D (§13.2; lane B 2026-11-09): the SAME ladder from the SAME fit grid, the SAME
@@ -882,44 +876,6 @@ std::function<rvec_t(const FoldTerms&)> GPW_Evaluator::MakeFoldedRawCollocator(s
     };
 }
 
-bool GPW_Evaluator::GatherMemo::Lookup(const std::vector<rvec_t>& V_L, const chmat_t* screen,
-                                       chmat_t& hOut) const
-{
-    auto sameField=[&](const std::vector<rvec_t>& a)->bool
-    {
-        if (a.size()!=V_L.size()) return false;
-        for (size_t l=0;l<a.size();l++)
-        {
-            if (a[l].size()!=V_L[l].size()) return false;
-            for (size_t k=0,m=a[l].size(); k<m; k++) if (a[l][k]!=V_L[l][k]) return false;   // exact
-        }
-        return true;
-    };
-    auto sameScreen=[&](const Entry& e)->bool
-    {
-        if (e.hasScreen != (screen!=nullptr)) return false;
-        if (!screen) return true;
-        if (e.screen.rows()!=screen->rows()) return false;
-        for (size_t i=0;i<screen->rows();i++)
-            for (size_t j=i;j<screen->columns();j++) if (e.screen(i,j)!=(*screen)(i,j)) return false;
-        return true;
-    };
-    for (const Entry& e : entries)
-        if (sameScreen(e) && sameField(e.V_L)) { hOut=e.h; return true; }
-    return false;
-}
-void GPW_Evaluator::GatherMemo::Store(const std::vector<rvec_t>& V_L, const chmat_t* screen, const chmat_t& h)
-{
-    Entry e;
-    e.V_L=V_L; e.h=h; e.hasScreen=(screen!=nullptr);
-    if (screen) e.screen=*screen;
-    entries.insert(entries.begin(), std::move(e));
-    if (entries.size()>CollocMemo::Depth()) entries.resize(CollocMemo::Depth());
-    double now=0.0;
-    for (const auto& x : entries) now+=HeldBytes(x.V_L)+HeldBytes(x.screen)+HeldBytes(x.h);
-    FileHeld(heldBytes, now, "gatherMemoBytes");
-}
-
 // D -> rho_DM(r) on grid's raster: level 0 (== grid) RAW, every other level spectrally transferred in, the rung's pairs per the XC feed.
 std::function<rvec_t(const chmat_t&)> GPW_Evaluator::MakeRawCollocator(std::shared_ptr<const PlaneWave::PW_Grid_Evaluator> grid) const
 {
@@ -966,10 +922,8 @@ std::function<chmat_t(const rvec_t&)> GPW_Evaluator::MakeRawIntegrator(std::shar
     auto mol   = itsMol;
     const Gaussian::Periodic_Gaussian_IBS* lat = itsLat;
     auto phase = CellPhase();
-    if (!itsGatherMemo) itsGatherMemo=std::make_shared<GatherMemo>();
-    auto gmemo = itsGatherMemo;
     auto screen= itsScreener;
-    return [A,feed,mol,lat,phase,gmemo,screen,fold=itsFold,relFS=itsRelFieldSharp](const rvec_t& v) -> chmat_t
+    return [A,feed,mol,lat,phase,screen,fold=itsFold,relFS=itsRelFieldSharp](const rvec_t& v) -> chmat_t
     {
         qchem::report::Timed timer("scf: h raw closure (spectral transfer)");
         const std::vector<rvec_t> V_L=feed->LevelFields(v);   // the exact transpose of the feed's Assemble
@@ -992,11 +946,7 @@ std::function<chmat_t(const rvec_t&)> GPW_Evaluator::MakeRawIntegrator(std::shar
         // for a matrix that has a SECOND consumer, so it never belonged on this side.  The collocation
         // keeps its screen, where the weight really IS the scatter weight.
         const chmat_t* screenD = nullptr;
-        chmat_t h;
-        if (gmemo->Lookup(V_L, screenD, h)) { qchem::report::Timed t("scf: h memo replay (V+screen seen)"); return h; }
-        h = lat->IntegratePotential(V_L, phase, A, feed->NX, feed->ecut, *screen, 0.0, screenD, 0.0, relFS, nullptr, fold.get());
-        gmemo->Store(V_L, screenD, h);
-        return h;
+        return lat->IntegratePotential(V_L, phase, A, feed->NX, feed->ecut, *screen, 0.0, screenD, 0.0, relFS, nullptr, fold.get());
     };
 }
 
