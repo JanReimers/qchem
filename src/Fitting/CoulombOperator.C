@@ -182,7 +182,7 @@ std::unique_ptr<DunlapDensityFit<double>> MakeDunlapDensityFitter(std::shared_pt
                                                                   DensityFitConstraint constraint=DensityFitConstraint::Charge);
 
 //! \brief A density fit on \a deltaBasis (an orthogonal, \f$\delta\f$-like fit basis that answers its own Coulomb integrals,
-//! \c BasisSet::PointCoulombIntegrals: a \c CoulombDeltaFit_IBS or a \c MultipoleFit_IBS).  THROWS when the basis is not orthogonal or
+//! \c BasisSet::PointCoulombIntegrals: a \c CoulombDeltaFit_IBS).  THROWS when the basis is not orthogonal or
 //! carries no Coulomb integrals.
 //! \a quad is the δ basis's own quadrature: the fixed-D force reads its points' owners and its weight response.  On the
 //! REPRESENTATIVES of a folded mesh (\c FitQuadrature::IsRepresentatives) the force reads the PARENT's: its weight response and its

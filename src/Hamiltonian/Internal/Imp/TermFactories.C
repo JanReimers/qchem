@@ -5,7 +5,6 @@ import std.compat;
 import qchem.Hamiltonian.Internal.Terms;
 import qchem.Hamiltonian.Internal.Mixed;            // the hybrid: 1*V_xc^DFT + a*V_xc^HF (V-HAM-COMPOSE step 3)
 import qchem.Types;                               // rsmat_t / rmat_t (RequireInvariantPairProducts)
-import qchem.BasisSet.MultipoleFit_IBS;           // the multipole route, built here over a δ basis
 import qchem.Symmetry.Unit;                       // UnitQN: the molecular fit lineage's trivial irrep
 import qchem.Hamiltonian.Types;
 import qchem.Fitting.CoulombOperator;            // the δ-fit Hartree route: the fitter (the operators are qcMesh's, re-exported)
@@ -333,8 +332,8 @@ rTerm MakeCoulombTerm(MolecularTermContext& share, const CoulombRoute& coulomb, 
         qchem::report::Set("energyOrder", "first");
         // On the XC mesh's own parameters the quadrature and the δ fit are the Hamiltonian's ONE pair (P2), shared with the Vxc term.
         // A FOLDED mesh (an imposed run, policy MeshSymmetry): the δ basis is one point per orbit and the operator scatters over the
-        // orbits (exact for the invariant density such a run has; MolecularTermContext's per-orbit route).  A multipole fit's axis is its
-        // channels, not the points, so it keeps the full δ.
+        // orbits (exact for the invariant density such a run has; MolecularTermContext's per-orbit route).  The multipole operator keeps
+        // the full δ: its two-leg energy reads every point's charge, and the fold wraps only a potential (MakeFoldedCoulomb).
         if (hmp.nRadial==mp.nRadial)
         {
             bool built=false;
@@ -371,9 +370,8 @@ rTerm MakeCoulombTerm(MolecularTermContext& share, const CoulombRoute& coulomb, 
     if (analytic) return rTerm::Of(new Vee_Fit<double>(Fitting::MakeDeltaProjectionDensityFitter(fb, fitQuad.GetMesh()), st->GetNumElectrons()));
     const auto sites=MakeSiteMultipoles(st, mesh, hmp, lMax);
     if (!multipole) return rTerm::Of(new Vee_Fit<double>(Fitting::MakeDeltaDensityFitter(withCoulomb(onFitPoints(qcMesh::MakeRadialPoissonCoulomb(sites))), fitQuad, folds), st->GetNumElectrons()));
-    // A multipole fit basis owns its own solve (over its sites, in its own metric).
-    const auto mfb=std::make_shared<const BasisSet::MultipoleFit_IBS>(std::make_shared<BasisSet::BasisCache>(), fb, sites, sym_t(new UnitQN));
-    return rTerm::Of(new Vee_Fit<double>(Fitting::MakeDeltaDensityFitter(mfb, quad, folds), st->GetNumElectrons()));
+    // The multipole route is an OPERATOR on the same δ fit (X-a, lane B 2026-12-06): the radial solve with its two-leg energy.
+    return rTerm::Of(new Vee_Fit<double>(Fitting::MakeDeltaDensityFitter(withCoulomb(qcMesh::MakeMultipoleCoulomb(sites)), quad, folds), st->GetNumElectrons()));
 }
 
 namespace

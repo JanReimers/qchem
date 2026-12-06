@@ -280,6 +280,7 @@ set(QCHEM_NIGHTLY
     "GPW_MnO2.Γ_U_Shub_Pol_Smear_Kerker_ConvergesAtU2eV_Panel_Long"          # same row: control U = 2 eV limit-cycles under plain Kerker
     "GPW_TiO2.k222_CP2KsCellIsStationary_Long"                               # OpenWork §3 "TiO2 k222 energy vs CP2K is MESH-limited on the stated (40,29) Becke mesh": E -142 uHa, stationarity passes
     "GPW_TiO2.k222_RelaxesToCP2KsCell_Long"                                  # the same row (controller ruling 2026-11-28): u +2.6e-4 and E -163 uHa off CP2K on the stated mesh, routing converged
+    "M_DFT.WaterLDA_Multipole_GDM_ReachesTightFD"                            # OpenWork §3B X-a-2 + the multipole Vxc row: GDM floors [F,D] ~1e-5 (H not dE/dD), ~3 min
 )
 set(QCHEM_PERIODIC
     "GPW_MnO.Γ_Becke_U_Shub_Pol_Smear_CP2K_Long"                                   # twin: GPW_MnO.Γ_Becke_U_Shub_Pol_Smear_Saved_CP2K_Long (vendored states)

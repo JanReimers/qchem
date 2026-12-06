@@ -2,10 +2,11 @@
 //
 // V-ONE-OF-N 3b-ii (user ruling 2026-11-08 (f), doc/Records/VOneOfN_D2Design.md §1a): 1/r12 plays two roles, and on a mesh the
 // PHYSICS one is the point set's Coulomb integrals.  A Gaussian fit basis answers it analytically (⟨ab|1/r|f⟩, ⟨f|1/r|g⟩); a plane-
-// wave basis as k(G)⟨ab|G⟩; a δ basis through a CoulombOperator (direct sum, radial Poisson, multipole).  So the operator belongs
+// wave basis as k(G)⟨ab|G⟩; a δ basis through a CoulombOperator (direct sum, radial Poisson, multipole: X-a 2026-12-06 made the
+// multipole an operator here, not a fit basis of its own).  So the operator belongs
 // to the BASIS, not to the fitter that runs on it, and the fitter asks the basis for its potential.
 //
-// A DECORATOR OF THE δ BASIS, as MultipoleFit_IBS is: the same functions, the same forward and adjoint, plus the integrals.  The δ
+// A DECORATOR OF THE δ BASIS: the same functions, the same forward and adjoint, plus the integrals.  The δ
 // basis itself stays operator-free because the XC quadrature uses the same point set and needs no 1/r12.
 export module qchem.BasisSet.CoulombDeltaFit_IBS;
 import std.compat;

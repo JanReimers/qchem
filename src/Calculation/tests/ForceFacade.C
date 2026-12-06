@@ -12,6 +12,7 @@
 #include <string>
 #include <memory>
 #include <vector>
+#include <random>
 #include "forward.H"
 import qchem.MoleculeCalculation;
 import qchem.SolidCalculation;        // the GPW gate: a Bloch basis's MissingGradients
@@ -209,6 +210,42 @@ public:
             return H;   // one block (checked by the caller against the kernel's nbf)
         }
         return {};
+    }
+    //! The term \a entries' energy (\c "*": every term's sum) at each of \a Ds on the converged point's geometry, the point BUILT ONCE (TermEnergiesAt builds one per call).
+    static std::vector<double> TermEnergyAtEach(const MoleculeCalculation& c, const std::vector<MoleculeCalculation::Carry>& Ds, const std::string& entries)
+    {
+        MoleculeCalculation b(MoleculeCalculation::BuildOnly{}, c.itsSetup, PointAt(*c.itsSetup, *c.itsStructure), nullptr, nullptr);
+        b.BuildGraph();
+        std::vector<double> E;
+        for (const auto& D : Ds)
+        {
+            const auto cd=b.MakeCarriedDensity(D);
+            b.itsHam->RefreshForDensity(b.itsBasis, cd.get());
+            double e=0.0; bool found=false;
+            for (const auto& t : b.itsHam->MakeTermEnergies(cd.get())) if (entries=="*" || t.entries==entries) { e+=t.E; found=true; }
+            EXPECT_TRUE(found) << "no " << entries << " term";
+            E.push_back(e);
+        }
+        return E;
+    }
+    //! TermMatrix on EVERY block of the first spin (a symmetry-blocked run has several), in the carry's block order; \c "*" sums every term.
+    static std::vector<hmat_t<double>> TermMatrices(const MoleculeCalculation& c, const MoleculeCalculation::Carry& D, const std::string& entries)
+    {
+        MoleculeCalculation b(MoleculeCalculation::BuildOnly{}, c.itsSetup, PointAt(*c.itsSetup, *c.itsStructure), nullptr, nullptr);
+        b.BuildGraph();
+        const auto cd=b.MakeCarriedDensity(D);
+        b.itsHam->RefreshForDensity(b.itsBasis, cd.get());
+        const auto es=b.itsHam->MakeTermEnergies(cd.get());
+        const Spin s=SpinIrreps(b.itsSetup->opts.spin).front();
+        std::vector<hmat_t<double>> out;
+        for (auto ibs : b.itsBasis->Iterate<BasisSet::Real_OIBS>())
+        {
+            const auto Hs=b.itsHam->MakeTermMatrices(ibs, s, cd.get());
+            hmat_t<double> H(ibs->GetNumFunctions());
+            for (size_t t=0;t<es.size();t++) if (entries=="*" || es[t].entries==entries) H+=Hs[t];
+            out.push_back(H);
+        }
+        return out;
     }
     //! The AD kernel's data copied out of the converged point \a c: its positions' order, the (sized) mesh's one-centre template, the
     //! Cartesian shells of its single block, and the carried total D.
@@ -1661,6 +1698,129 @@ TEST(HamiltonianForces, TheDeltaHartreeForceAtFixedDIsItsEnergysFiniteDifference
     std::printf("  [δ Hartree force] max |analytic - FD| %.2e Ha/bohr (measured 1.1e-8: the FD's own h² error)\n", worst);
     EXPECT_GT(largest, 1e-2) << "the force is not trivially small (a sign would show)";
     EXPECT_LT(norm(sum), 1e-8) << "translation invariance";
+}
+
+// EACH TERM'S H AGAINST ITS OWN ENERGY'S D-GRADIENT, ON THE δ AND MULTIPOLE ROUTES (lane B 2026-12-06, X-a; user: "the required, more
+// efficient, more specific *unit* test").  Water LDA dzvp, along several random symmetric directions dD: Tr(H_t dD) against the central
+// difference of the term's energy E_t(D ± h dD) at fixed geometry, the error scaled by ‖H_t‖_F ‖dD‖_F (a ratio to Tr(H dD) itself depends on
+// how much one direction cancels: 2.7e-7 and 2.3e-6 on two draws).  Hartree energies are exactly quadratic in D, so one central difference
+// is exact to roundoff; XC is not, so its difference is Richardson-extrapolated over h and h/2 (error O(h^4)).
+//  - δ Hartree (K̄q, the gradient of ½qᵀKq) and δ XC (pin 30's exact pair): H = dE/dD, the controls.
+//  - The multipole Hartree operator answers Kq for its two-leg energy qᵀKq − ½S(q): neither Kq nor K̄q is that gradient (pin 32).  Asserted:
+//    Kq is the closer of the two (the reason X-a kept it), under a ceiling at the measured value: Kq 6.9e-8, K̄q 1.4e-7.  The exact Fock is OpenWork §3B "The
+//    multipole Hartree's Fock is not dE/dD" (X-a-2); when it lands this case tightens to the δ one.
+//  - The multipole Vxc (VxcFit::Multipole, lane S's MultipoleFitSpace, never MultipoleFit_IBS) is a fitted-potential cell: H is the fitted
+//    v, the energy is E_xc[ρ[D]] (pin 28), so H is not dE/dD either.  A ceiling at the measured value, 4.7e-7.
+// The controls measured 1.6e-12 (δ Hartree) and 5.7e-12 (δ XC).  Worst of 3 directions, scaled by ‖H‖_F ‖dD‖_F, 2026-12-06.
+TEST(HamiltonianForces, EachTermsHAgainstItsEnergysDGradient_DeltaAndMultipole)
+{
+    using Hamiltonian::CoulombFit; using Hamiltonian::VxcFit;
+    const Molecule h2o=GetMolecule("H2O");
+    auto prepare=[&](CoulombFit coulomb, VxcFit vxc)
+    {
+        auto c=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(h2o, {.model=Model::LDA, .vxcFit=vxc, .coulomb={.fit=coulomb}, .scf=Tight(), .molecule={.basis="dzvp"}})).TakeValue();
+        (void)c->Converge();
+        EXPECT_TRUE(c->IsConverged());
+        return c;
+    };
+    auto frob=[](const auto& M){ double s=0.0; for (const auto& b : M) for (size_t i=0;i<b.rows();i++) for (size_t j=0;j<b.rows();j++) s+=b(i,j)*b(i,j); return std::sqrt(s); };
+    auto trace=[](const auto& H, const auto& X){ double t=0.0; for (size_t b=0;b<H.size();b++) for (size_t i=0;i<H[b].rows();i++) for (size_t j=0;j<H[b].rows();j++) t+=H[b](i,j)*X[b](i,j); return t; };
+    std::mt19937 rng(20261206);
+    std::uniform_real_distribution<double> u(-1.0,1.0);
+    const int nDir=3;
+    const double h=1e-3;
+    //! The worst scaled error of \a H against \a c's term \a entries over nDir random directions, and the same for an alternative \a H2.
+    auto worst=[&](const MoleculeCalculation& c, const std::vector<hmat_t<double>>& H, const std::string& entries, bool quadratic,
+                   const std::vector<hmat_t<double>>* H2, double& worst2)
+    {
+        const auto D=ForceFacadeTests::Carry(c);
+        std::vector<std::remove_cvref_t<decltype(D)>> at;
+        std::vector<std::vector<hmat_t<double>>> dirs;
+        const std::vector<double> steps= quadratic ? std::vector<double>{h,-h} : std::vector<double>{h,-h,h/2,-h/2};
+        for (int n=0;n<nDir;n++)
+        {
+            auto dir=D.D;
+            for (auto& b : dir) for (size_t i=0;i<b.rows();i++) for (size_t j=i;j<b.rows();j++) b(i,j)=u(rng);
+            for (double s : steps)
+            {
+                auto x=D;
+                for (size_t b=0;b<x.D.size();b++) for (size_t i=0;i<x.D[b].rows();i++) for (size_t j=i;j<x.D[b].rows();j++) x.D[b](i,j)+=s*dir[b](i,j);
+                at.push_back(x);
+            }
+            dirs.push_back(dir);
+        }
+        const std::vector<double> E=ForceFacadeTests::TermEnergyAtEach(c, at, entries);
+        double w=0.0; worst2=0.0;
+        for (int n=0;n<nDir;n++)
+        {
+            const double* e=&E[n*steps.size()];
+            const double fd= quadratic ? (e[0]-e[1])/(2*h) : (4*(e[2]-e[3])/h-(e[0]-e[1])/(2*h))/3;
+            const double scale=frob(H)*frob(dirs[n]);
+            w=std::max(w, std::fabs(trace(H,dirs[n])-fd)/scale);
+            if (H2) worst2=std::max(worst2, std::fabs(trace(*H2,dirs[n])-fd)/scale);
+        }
+        return w;
+    };
+    double unused=0.0;
+    {
+        auto c=prepare(CoulombFit::Delta, VxcFit::Auto);
+        const auto D=ForceFacadeTests::Carry(*c);
+        const double eH=worst(*c, ForceFacadeTests::TermMatrices(*c, D, "Eee"), "Eee", true, nullptr, unused);
+        const double eX=worst(*c, ForceFacadeTests::TermMatrices(*c, D, "Exc"), "Exc", false, nullptr, unused);
+        std::printf("  [H vs dE/dD] delta Hartree      %.3e   delta XC %.3e   (worst of %d, scaled by |H| |dD|)\n", eH, eX, nDir);
+        EXPECT_LT(eH, 1e-10) << "δ Hartree: K̄q is dE/dD";
+        EXPECT_LT(eX, 1e-10) << "δ XC: pin 30's exact pair";
+        // The multipole Hartree at ITS converged D: Kq (its own H) and K̄q (the δ operator's, the same D) against its energy.
+        auto m=prepare(CoulombFit::Multipole, VxcFit::Auto);
+        const auto Dm=ForceFacadeTests::Carry(*m);
+        const auto Kbar=ForceFacadeTests::TermMatrices(*c, Dm, "Eee");
+        double eKbar=0.0;
+        const double eK=worst(*m, ForceFacadeTests::TermMatrices(*m, Dm, "Eee"), "Eee", true, &Kbar, eKbar);
+        std::printf("  [H vs dE/dD] multipole Hartree  Kq %.3e   K̄q %.3e\n", eK, eKbar);
+        EXPECT_LT(eK, eKbar) << "the multipole operator keeps Kq because it is the closer of the two to its energy's gradient";
+        EXPECT_LT(eK, 1e-7) << "OpenWork §3B X-a-2: measured 6.9e-8 (K̄q 1.4e-7)";
+    }
+    {
+        auto c=prepare(CoulombFit::Delta, VxcFit::Multipole);
+        const double eX=worst(*c, ForceFacadeTests::TermMatrices(*c, ForceFacadeTests::Carry(*c), "Exc"), "Exc", false, nullptr, unused);
+        std::printf("  [H vs dE/dD] multipole XC       %.3e\n", eX);
+        EXPECT_LT(eX, 6e-7) << "the multipole Vxc is a fitted-potential cell (pin 32): measured 4.7e-7";
+    }
+    // NO TERM MISSED (the claim the user's optional GDM integration test checks end to end, M_DFT.WaterLDA_Multipole_GDM_*): with the multipole
+    // for BOTH, along the same directions, the WHOLE H's departure from dE/dD is the Hartree's plus the XC's, every other term exact.
+    {
+        auto c=prepare(CoulombFit::Multipole, VxcFit::Multipole);
+        const auto D=ForceFacadeTests::Carry(*c);
+        std::vector<std::vector<hmat_t<double>>> dirs;
+        std::vector<std::remove_cvref_t<decltype(D)>> at;
+        for (int n=0;n<nDir;n++)
+        {
+            auto dir=D.D;
+            for (auto& b : dir) for (size_t i=0;i<b.rows();i++) for (size_t j=i;j<b.rows();j++) b(i,j)=u(rng);
+            for (double s : {h,-h,h/2,-h/2})
+            {
+                auto x=D;
+                for (size_t b=0;b<x.D.size();b++) for (size_t i=0;i<x.D[b].rows();i++) for (size_t j=i;j<x.D[b].rows();j++) x.D[b](i,j)+=s*dir[b](i,j);
+                at.push_back(x);
+            }
+            dirs.push_back(dir);
+        }
+        auto miss=[&](const std::string& entries)   // per direction: Tr(H dD) - dE/dD (Richardson: exact for the quadratic Hartree too)
+        {
+            const auto H=ForceFacadeTests::TermMatrices(*c, D, entries);
+            const auto E=ForceFacadeTests::TermEnergyAtEach(*c, at, entries);
+            std::vector<double> m;
+            for (int n=0;n<nDir;n++) { const double* e=&E[4*n]; m.push_back(trace(H,dirs[n])-(4*(e[2]-e[3])/h-(e[0]-e[1])/(2*h))/3); }
+            return m;
+        };
+        const auto mH=miss("Eee"), mX=miss("Exc"), mAll=miss("*");
+        for (int n=0;n<nDir;n++)
+        {
+            std::printf("  [H vs dE/dD] both multipole, direction %d: whole H % .3e = Hartree % .3e + XC % .3e (sum % .3e)\n", n, mAll[n], mH[n], mX[n], mH[n]+mX[n]);
+            EXPECT_NEAR(mAll[n], mH[n]+mX[n], 1e-3*std::fabs(mAll[n])+1e-9) << "a term other than the multipole Hartree and XC departs from dE/dD";
+            EXPECT_GT(std::fabs(mAll[n]), 1e-7) << "the two departures are not trivially small here (else this check proves nothing)";
+        }
+    }
 }
 
 // THE WHOLE LDA FORCE ON THE δ DEFAULT (lane S 2026-11-23): the δ Hartree's force (above) with lane B's δ XC, the 1E terms, the ion-ion sum
