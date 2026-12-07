@@ -10,11 +10,11 @@
 //     E_U = Sum_{sigma,M} Sum_i (U_i/2) lambda_i (1 - lambda_i)                (Macke et al. 2024, eq 6)
 //     W^sigma_M = Sum_i U_i (1/2 - lambda_i) v_i v_i^T,   V^sigma_k = T_k W^sigma_M T_k^dagger.
 // Increment 1 carried ONE U per manifold (U_i == U: the shell-averaged special case, exactly what CP2K's
-// &DFT_PLUS_U computes).  Increment 2 (2026-09-21) is the per-site-irrep U_i: ManifoldSymmetry (below) names
+// &DFT_PLUS_U computes).  Increment 2 (2026-09-21) is the per-site-irrep U_i: the SlotTable (below) names
 // every eigenvector of the density's OWN n by a (site irrep, chemical parent irrep) SLOT -- a1g<t2g,
 // e_g<e_g, e_g<t2g on an AFM-II Mn -- and HubbardManifold::Uirrep is one U per slot.  n is never
-// symmetrised; equal Uirrep is bit-identical with the shell-averaged run (gates: UTHamiltonian
-// ManifoldSymmetry.*, UTStructure SiteGroups.*, gpwprobe mno MNO_U_IRREP).
+// symmetrised; equal Uirrep is bit-identical with the shell-averaged run (gates: UTSymmetry
+// IsotypicDecomposition.*, UTHamiltonian SlotTable.*, UTStructure SiteGroups.*, gpwprobe mno MNO_U_IRREP).
 //
 // ★ BORN ON THE PAIR (user, 2026-09-11).  The occupation-matrix FORWARD (D -> n) and the potential ADJOINT
 // (W -> V) are the two faces of ONE object per orbital block, LowdinProjector<TBlock>: the same T_k
@@ -54,7 +54,8 @@ import qchem.BasisSet.BareCoulombSource;         // ERI4Block (ManifoldIntegrals
 import qchem.Mesh.Integrator;                   // qcMesh::MatrixForward / MatrixAdjoint
 import qchem.Symmetry;                          // sym_t
 import qchem.SlotMap;                           // InstanceSlotMap: the per-block projectors
-import qchem.Symmetry.Molecule.OperationRep;    // AoShell (rep + per-component norm) -- the site group on a shell
+import qchem.Symmetry.Molecule.OperationRep;    // AoShell (rep + per-component norm), BuildOnSiteRep -- the site group on a manifold
+export import qchem.Symmetry.IsotypicDecomposition;   // the slot table IS its branches (V1.40)
 import qchem.Symmetry.Irrep;                    // Spin, SpinGroup, SpinIrreps
 import qchem.Structure;
 import qchem.Parallel;                           // LazyLock (the per-block projector lazy; concurrent Fock blocks)
@@ -118,80 +119,27 @@ private:
     LowdinProjector() : itsN(0) {}   //!< for \c Atomic
 };
 
-//! \brief THE SITE GROUP ON ONE HUBBARD MANIFOLD, and the names it gives the occupation eigenvectors
-//! (increment 2, the orbital resolution of pin 23).
+//! \brief THE U SLOTS OF ONE HUBBARD MANIFOLD (increment 2, the orbital resolution of pin 23): the branches of
+//! the manifold's \c Symmetry::IsotypicDecomposition.
 //!
-//! The manifold's \f$m\f$ functions carry a representation \f$D(g)\f$ of the site group (block-diagonal
-//! over its shells, one \c ShellRep::Rep block each).  Its irreps are CLUSTERED, not looked up -- the
-//! molecular character tables are abelian-only and a d shell on a cubic or trigonal site carries 3-D and
-//! 2-D irreps: a generic symmetric matrix symmetrised under \f$D\f$ has degenerate clusters that ARE irrep
-//! copies, and a cluster's character vector \f$\chi(g)=\mathrm{Tr}(P\,D(g))\f$ names it.  The isotypic
-//! projectors \f$P_k\propto\sum_g\chi_k(g)D(g)\f$ then say, for ANY vector, how much of it lies in irrep k.
-//!
-//! TWO GROUPS.  The SITE group is the declared magnetic decoration's stabiliser (AFM-II MnO: \f$D_{3d}\f$,
-//! which splits \f$t_{2g}\to a_{1g}+e_g\f$); the GREY group is the spin-blind stabiliser (\f$O_h\f$), kept
-//! for PARENTAGE only -- so a level is named "\f$e_g\f$ (site) < \f$t_{2g}\f$ (grey)".  A U SLOT is the
-//! INTERSECTION of a site isotypic component with a grey one, \f$\dim=\mathrm{Tr}(P^{site}_kP^{grey}_p)\f$
-//! (the two commute: the site group is a subgroup), fixed by group theory before any density -- so
-//! \c HubbardManifold::Uirrep addresses slots that never move.  MnO's d under \f$D_{3d}<O_h\f$: {1, 2, 2}.
+//! The manifold's \f$m\f$ functions carry a representation of two groups (\c Symmetry::Molecule::BuildOnSiteRep).
+//! The SITE group is the declared magnetic decoration's stabiliser (AFM-II MnO: \f$D_{3d}\f$, which splits
+//! \f$t_{2g}\to a_{1g}+e_g\f$); the GREY group is the spin-blind stabiliser (\f$O_h\f$), the decomposition's
+//! PARENT, kept for parentage only -- so a level is named "\f$e_g\f$ (site) < \f$t_{2g}\f$ (grey)".  A U SLOT is
+//! a BRANCH: the intersection of a site isotypic component with a grey one, fixed by group theory before any
+//! density -- so \c HubbardManifold::Uirrep addresses slots that never move.  MnO's d under \f$D_{3d}<O_h\f$:
+//! {1, 2, 2}.  The slot order is the decomposition's branch order.
 //!
 //! \f$n\f$ IS NEVER SYMMETRISED (user, 2026-09-21): the functional is evaluated on the density's OWN
-//! occupations; symmetry only NAMES their eigenvectors -- each takes the slot whose projectors carry most
-//! of it, and the labelling reports its \c purity (min site weight) and per-slot \c parentage (min grey
-//! weight) so an impure n is visible, never hidden.  Inside a DEGENERATE cluster the eigenbasis is
-//! LAPACK's arbitrary choice, so the cluster is rotated to diagonalise the projectors first (the seed
-//! n = 0 is one big cluster; an exact symmetric n has them by construction) -- the spectral decomposition
-//! of n is unchanged, the names become well-defined.
-class ManifoldSymmetry
-{
-public:
-    //! ONE irrep of the manifold's representation: its characters over the ops and its dimension.  Two
-    //! clusters with the same characters are the same irrep.
-    struct IrrepSig { rvec_t chi; size_t dim=0; };
-    //! ONE U SLOT: (site irrep, grey parent) with \f$\dim=\mathrm{Tr}(P^{site}_kP^{grey}_p)\f$ -- more than
-    //! the irrep's dimension when the irrep occurs several times inside one parent.
-    struct Slot { size_t irrep; size_t parent; size_t dim; };
-    //! What one eigen-decomposition was told about itself.
-    struct Labelling
-    {
-        std::vector<size_t> slot;        //!< per eigenvalue: its slot index
-        double              purity=1.0;  //!< min over eigenvectors of the chosen site irrep's weight (1 = symmetric n)
-        rvec_t              parentage;   //!< per slot: min over its eigenvectors of the grey parent's weight (1 if unused)
-    };
-
-    //! \a D the site group on the manifold, \a Dgrey the grey stabiliser on it (the same list when the run
-    //! has no magnetic decoration).  Both lists must contain the identity and be closed under products.
-    ManifoldSymmetry(std::vector<rmat_t> D, std::vector<rmat_t> Dgrey);
-    //! The manifold representation of the Cartesian ops \a ops on the shells \a shells: block-diagonal, one
-    //! block per shell in \a shells order, each \f$(N_a/N_b)\,\mathrm{Rep}(b,a)\f$ -- the shell's angular
-    //! rep carried from its RAW components to its NORMALISED ones by \c AoShell::norm, exactly as
-    //! \c BuildOperationRep does (the occupation matrix lives in the normalised functions; the raw real
-    //! harmonics' norms differ across m, so the raw rep is not orthogonal).  An empty op list is
-    //! \f$C_1\f$ (the identity only).
-    static std::vector<rmat_t> Rep(const std::vector<Symmetry::Molecule::AoShell>& shells, const std::vector<rmat3d_t>& ops);
-
-    //! Eigen-decompose \a n (\a lam ascending, \a v its eigenvectors in columns) and name each eigenvector.
-    Labelling Label(const rsmat_t& n, rvec_t& lam, rmat_t& v) const;
-
-    size_t Size()       const {return itsM;}              //!< \f$m\f$, the manifold's function count
-    size_t NumOps()     const {return itsD.size();}
-    size_t NumGreyOps() const {return itsDgrey.size();}
-    bool   Graded()     const {return itsDgrey.size()!=itsD.size();}   //!< is there a parentage to report?
-    const std::vector<IrrepSig>& Irreps() const [[clang::lifetimebound]] {return itsIrreps;}
-    const std::vector<IrrepSig>& Grey()   const [[clang::lifetimebound]] {return itsGrey;}
-    const std::vector<Slot>&     Slots()  const [[clang::lifetimebound]] {return itsSlots;}
-    const rmat_t& SiteProjector(size_t k) const {return itsPsite[k];}
-    const rmat_t& GreyProjector(size_t p) const {return itsPgrey[p];}
-    //! The slot table as the term prints it: "[k] dim d (site irrep i) < grey irrep p dim dp  U=... eV".
-    std::ostream& WriteSlots(std::ostream&, double U, const std::vector<double>& Uirrep) const;
-
-private:
-    size_t                itsM;
-    std::vector<rmat_t>   itsD, itsDgrey;
-    std::vector<IrrepSig> itsIrreps, itsGrey;
-    std::vector<rmat_t>   itsPsite, itsPgrey;
-    std::vector<Slot>     itsSlots;
-};
+//! occupations; \c IsotypicDecomposition::Label only NAMES their eigenvectors, and its \c purity / \c parentage
+//! keep an impure n visible, never hidden.
+//!
+//! All that is Hubbard's here is the word "slot", the U per slot, and the printed table (OOD-SOLID-Cleanup V1.40,
+//! 2026-12-07: the group theory moved to qcSymmetry).
+using SlotTable = Symmetry::IsotypicDecomposition;
+using Slot      = SlotTable::Branch;
+//! The slot table as the term prints it: "[k] dim d (site irrep i dim di) < grey irrep p dim dp  U=... eV".
+std::ostream& WriteSlots(std::ostream&, const SlotTable&, double U, const std::vector<double>& Uirrep);
 
 //! \brief Dudarev in the occupation eigenbasis with ONE U PER SLOT (Macke et al. 2024 eq 6):
 //! \f$E_U=\sum_i\tfrac{U_i}2\lambda_i(1-\lambda_i)\f$, \f$W=\sum_iU_i(\tfrac12-\lambda_i)v_iv_i^T\f$
@@ -332,11 +280,11 @@ public:
     //!@{
     //! The manifold's U slots: one per (site irrep, grey parent) intersection, in \c Uirrep order; empty
     //! before \c BuildBlocks (or under CP2K's population form, which has no eigenvectors to name).
-    const std::vector<ManifoldSymmetry::Slot>& Slots(size_t M) const;
+    const std::vector<Slot>& Slots(size_t M) const;
     //! \f$\sum\lambda\f$ per slot of manifold \a M in channel \a s (the occupation of each level).
     const rvec_t& OccupationByLabel(size_t M, const Spin& s) const;
     //! How well the last density's eigenvectors sat in the slots (1 = a site-symmetric \f$n\f$).
-    const ManifoldSymmetry::Labelling& LastLabelling(size_t M, const Spin& s) const;
+    const SlotTable::Labelling& LastLabelling(size_t M, const Spin& s) const;
     //!@}
 
     //! \name BasisSet::PairProjector<dcmplx> -- the forward vendor (what tChargeDensity::Project asks)
@@ -406,9 +354,9 @@ private:
         rvec_t              W;     //!< the flattened potential blocks (the adjoint's input)
         std::vector<rvec_t> occ;   //!< per manifold: the eigenvalues \f$\lambda_i\f$
         std::vector<rvec_t> byLabel;   //!< per manifold: \f$\sum\lambda\f$ per slot (the printed resolution)
-        std::vector<ManifoldSymmetry::Labelling> lab;   //!< per manifold: the last labelling's diagnostics
+        std::vector<SlotTable::Labelling> lab;   //!< per manifold: the last labelling's diagnostics
     };
-    mutable std::vector<std::shared_ptr<const ManifoldSymmetry>> itsSym;   //!< per manifold, built in BuildBlocks (null = C_1 or the population form)
+    mutable std::vector<std::shared_ptr<const SlotTable>> itsSym;   //!< per manifold, built in BuildBlocks (null = C_1 or the population form)
     mutable std::vector<std::vector<std::string>> itsComponents;          //!< per manifold: its functions' names (BuildSymmetry)
     mutable std::map<Spin,Channel> itsChannels;   //!< one per spin irrep of the subgroup
     mutable size_t itsOccVersion = size_t(-1);

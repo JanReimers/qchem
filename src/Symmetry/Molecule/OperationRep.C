@@ -48,5 +48,12 @@ rmat_t BuildOperationRep(const std::vector<AoShell>& shells, const rmat3d_t& R,
 //! \c Symmetry::SymOp: A = 1).  THROWS (std::logic_error) when a shell has no image -- \a g is not a symmetry of the basis --
 //! because a caller can hand any op (the Representation face, V-BS-SYMMETRY S3).  σ is ignored (a spatial rep).
 rmat_t BuildOperationRep(const std::vector<AoShell>& shells, const ::qchem::Symmetry::SymOp& g, double tol);
+//! \brief The rep of the Cartesian ops \a ops on shells that all sit on ONE site and map onto THEMSELVES: block-diagonal,
+//! one block per shell in \a shells order, each \f$(N_a/N_b)\,\mathrm{Rep}(b,a)\f$ -- the shell's angular rep carried
+//! from its RAW components to its NORMALISED ones by \c AoShell::norm, exactly as \c BuildOperationRep does.  No centre
+//! permutation and no image search (the centres, offsets and shell types are not read): a manifold of several
+//! same-type shells on a site under its site group, where \c BuildOperationRep would match a shell to the FIRST
+//! same-type shell at its image.  An empty op list is \f$C_1\f$ (the identity only).  One matrix per op.
+std::vector<rmat_t> BuildOnSiteRep(const std::vector<AoShell>& shells, const std::vector<rmat3d_t>& ops);
 
 } //namespace

@@ -63,4 +63,25 @@ rmat_t BuildOperationRep(const std::vector<AoShell>& shells, const ::qchem::Symm
     return M;
 }
 
+std::vector<rmat_t> BuildOnSiteRep(const std::vector<AoShell>& shells, const std::vector<rmat3d_t>& ops)
+{
+    size_t m=0; for (const auto& sh : shells) m+=sh.nComponents();
+    std::vector<rmat3d_t> R=ops; if (R.empty()) R.push_back(rmat3d_t(1.0,0,0, 0,1.0,0, 0,0,1.0));
+    std::vector<rmat_t> D;
+    for (const rmat3d_t& r : R)
+    {
+        rmat_t d(m,m,0.0); size_t at=0;
+        for (const auto& sh : shells)
+        {
+            const rmat_t b=sh.rep->Rep(r); const size_t k=sh.nComponents();
+            if (sh.norm.size()!=k) throw std::logic_error("BuildOnSiteRep: a shell without its per-component norms");
+            // normalised rep (BuildOperationRep's convention): phi_a(R^-1 r) = Sum_b (N_a/N_b) Rep(b,a) phi_b(r)
+            for (size_t bb=0;bb<k;bb++) for (size_t a=0;a<k;a++) d(at+bb,at+a)=(sh.norm[a]/sh.norm[bb])*b(bb,a);
+            at+=k;
+        }
+        D.push_back(std::move(d));
+    }
+    return D;
+}
+
 } //namespace
