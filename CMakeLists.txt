@@ -7,6 +7,13 @@ if(NOT CMAKE_VERSION VERSION_GREATER_EQUAL 4.2 OR CMAKE_VERSION VERSION_GREATER_
         "-- To fix this, please configure with CMake 4.2.x, or update CMAKE_EXPERIMENTAL_CXX_IMPORT_STD in the root CMakeLists.txt to this "
         "CMake's UUID (Help/dev/experimental.rst) and widen this check.")
 endif()
+# C++ modules build only under Ninja (or Visual Studio).  CMake's default on Linux is Unix Makefiles, and with it configure runs to the
+# end and fails at the GENERATE step, one raw error per target (measured in a stock Ubuntu 26.04 container, lane G 2026-12-06); a
+# CMakeLists cannot choose its own generator, so it refuses here, first.
+if(NOT CMAKE_GENERATOR MATCHES "^Ninja")
+    message(FATAL_ERROR "This project is C++ modules throughout, which CMake builds only with the Ninja generators; this tree uses "
+        "'${CMAKE_GENERATOR}'.\n-- To fix this, please configure a FRESH (wiped) tree with -G Ninja (the ninja-build package).")
+endif()
 set(CMAKE_EXPERIMENTAL_CXX_IMPORT_STD "d0edc3af-4c50-42ea-a356-e2862fe7a444")
 set(CMAKE_CXX_MODULE_STD ON)
 set(CMAKE_CXX_STANDARD 23)
@@ -191,6 +198,17 @@ endif()
 # NB the code CHOOSES ITS SHAPE from this: with BLAS mode on, PWTerms' quadrature does ONE whole-matrix
 # product (Blaze only dispatches when the DESTINATION is a plain matrix -- see the note there); with it
 # off, the hand-blocked threaded triangular form.  So flipping this is not purely a numerics switch.
+# OpenBLAS and LAPACK are REQUIRED whatever QCHEM_BLAZE_BLAS says: qcCommon calls openblas_set_num_threads (src/Common/CMakeLists.txt)
+# and Blaze_Import below asks for BLAS and LAPACK.  Checked HERE, so a box without them gets one refusal that names the fix instead of
+# FindBLAS's raw error from inside Blaze's import (stock Ubuntu 26.04 container, lane G 2026-12-06).
+find_library(QCHEM_OPENBLAS_LIBRARY NAMES openblas)
+find_package(LAPACK QUIET)
+if(NOT QCHEM_OPENBLAS_LIBRARY OR NOT LAPACK_FOUND)
+    message(FATAL_ERROR "OpenBLAS and LAPACK are required (Blaze's dense products and its LAPACK calls; qchem.Parallel pins OpenBLAS's "
+        "threads): OpenBLAS '${QCHEM_OPENBLAS_LIBRARY}', LAPACK found '${LAPACK_FOUND}'.\n"
+        "-- To fix this, please install them (Debian/Ubuntu: libopenblas-dev liblapack-dev) and reconfigure, or state "
+        "-DQCHEM_OPENBLAS_LIBRARY=<path to libopenblas.so>.")
+endif()
 option(QCHEM_BLAZE_BLAS "Route Blaze's dense products through the system BLAS (needs OpenBLAS)" ON)
 if(QCHEM_BLAZE_BLAS)
     add_compile_definitions(BLAZE_BLAS_MODE=1 BLAZE_BLAS_IS_PARALLEL=0)
