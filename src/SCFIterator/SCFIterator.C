@@ -505,11 +505,16 @@ private:
     //! It carries the committed DENSITY with the energy: the carried E is used only when the next step's t = 0 density IS that density
     //! (exact D equality).  Anything that moves the t = 0 point between the two -- the GDM aufbau re-pick swapping columns into the
     //! occupied block (lane B review 2026-12-07), or any future change there -- then falls back to measuring E(0).
-    struct HeldE0 { double E; cd_t cd; };
+    //! \c fockRefreshed: the Hamiltonian's last refresh was over the whole basis AT \c cd (the commit was a line-search [F,D] trial's,
+    //! \c GradientNormAt), so the next step's Fock READS it instead of refreshing again (user ruling 2026-12-07 on the face).
+    struct HeldE0 { double E; cd_t cd; bool fockRefreshed; };
     std::optional<HeldE0> itsHeldE0;
     //! The density \c DirectMinStep returned IS the one its last line-search evaluation refreshed the Hamiltonian at (the committed t was
     //! the last trial), so the row's energy is a READ of that refresh (\c tHamiltonian::Read), not a second one.  Cleared once read.
     bool            itsCDRefreshed=false;
+    bool            itsCDRefreshedWithBasis=false;   //!< ...and that refresh was over the whole basis (an [F,D] trial): the next Fock may Read it
+    //! THE [F,D] AT \a cd with a fresh refresh over the whole basis: the line-search trial's and the exact resume's measure.
+    double GradientNormRefreshedAt(const tChargeDensity<T>* cd);
     double          itsLineT=std::numeric_limits<double>::quiet_NaN();   //!< that geodesic's t (NaN when none was committed)
     bool            itsLineFallback=false;    //!< ...and whether the line minimum's safeguard kept the halving t
     EnergyFloorRecord itsEnergyFloor;   //!< \c EnergyFloor: reset by every Iterate

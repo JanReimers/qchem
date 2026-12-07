@@ -283,16 +283,12 @@ template <class T> std::unique_ptr<tDM_CD<T>> tCompositeWF<T>::Init(tHamiltonian
 // Build the Fock and have each irrep accelerator compute its (un-taken) step.  Returns true
 // only if every irrep produced a geodesic step; false means at least one wants to diagonalize
 // (the seed step) -- the caller should fall back to DoSCFIteration().
-template <class T> bool tCompositeWF<T>::BuildFockAndComputeSteps(tHamiltonian<T>& ham,const tChargeDensity<T>* cd)
+// The caller hands in the Hamiltonian AT the orbitals' density, refreshed or read (tSCFWaveFunction::BuildFockAndComputeSteps).
+template <class T> bool tCompositeWF<T>::BuildFockAndComputeSteps(const qchem::Hamiltonian::tHamiltonianAt<T>& H)
 {
-    std::optional<qchem::Hamiltonian::tHamiltonianAt<T>> H;
-    {   // the same eager refresh the fixed-point path runs -- see DoSCFIteration for why
-        qchem::report::Phase censusPhase("refresh"); qchem::report::Timed timed("scf: eager refresh (density-derived, k-independent)");
-        H.emplace(ham.At(itsBS, cd));
-    }
     {
         qchem::report::Phase censusPhase("fock"); qchem::report::Timed timed("scf: Fock assembly (its term buckets are children)");
-        AssembleFock(*H);
+        AssembleFock(H);
     }
     qchem::report::Phase censusPhase("orbitals"); qchem::report::Timed timed("scf: direct-min step (gradient + geodesic)");
     bool allStepped=true;
@@ -300,17 +296,12 @@ template <class T> bool tCompositeWF<T>::BuildFockAndComputeSteps(tHamiltonian<T
     return allStepped;
 }
 
-// The line-search trial's [F,D]: refresh the Hamiltonian AT the trial density, read every child's Fock and measure it against the
+// The line-search trial's [F,D]: at the Hamiltonian the caller refreshed AT the trial density, read every child's Fock and measure it against the
 // child's current D' -- no accelerator is fed, nothing stored (tSCFWaveFunction::GradientNormAt).  The children run in parallel
 // like the Fock loop; the reduction is a MAX, exact in any order.
-template <class T> double tCompositeWF<T>::GradientNormAt(tHamiltonian<T>& ham,const tChargeDensity<T>* cd)
+template <class T> double tCompositeWF<T>::GradientNormAt(const qchem::Hamiltonian::tHamiltonianAt<T>& H)
 {
-    std::optional<qchem::Hamiltonian::tHamiltonianAt<T>> H;
-    {
-        qchem::report::Timed timed("scf: line-search [F,D] trial (refresh + every block's Fock)");
-        H.emplace(ham.At(itsBS, cd));
-    }
-    qchem::report::Timed timed("scf: line-search [F,D] trial (refresh + every block's Fock)");
+    qchem::report::Timed timed("scf: line-search [F,D] trial (every block's Fock)");
     std::vector<double> g(itsIWFs.size(), 0.0);
     qchem::OuterFor(itsIWFs.size(), [&](size_t c)
     {
@@ -318,7 +309,7 @@ template <class T> double tCompositeWF<T>::GradientNormAt(tHamiltonian<T>& ham,c
         {
             using WT=std::decay_t<decltype(*p)>;
             if constexpr (std::is_same_v<WT,tIrrepWF<T>> || std::is_same_v<T,dcmplx>)
-                return p->GradientNormAt(*H);
+                return p->GradientNormAt(H);
             else
                 throw std::logic_error("tCompositeWF: a complex child inside a real-faced run is impossible");
         }, itsIWFs[c]);

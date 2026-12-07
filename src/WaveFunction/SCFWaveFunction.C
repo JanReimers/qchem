@@ -66,16 +66,21 @@ public:
     //! lost charge on metals when anything assumed otherwise (the D11 lesson).
     virtual std::unique_ptr<tDM_CD<T>> Init(tHamiltonian<T>&,const tChargeDensity<T>* seed,
                                             OccupationPolicy<T>& pol, double mergeTol)=0;
-    // Direct-minimization hooks (cf. the SCFIterator direct-min loop):
-    //   build the Fock and ask each accelerator to compute its step (no orbital move);
-    //   returns false in the seed step (the caller should DoSCFIteration to diagonalize).
-    virtual bool       BuildFockAndComputeSteps(tHamiltonian<T>&,const tChargeDensity<T>*) =0;
+    //! \brief Direct-min hook: assemble every block's Fock from \a H, THE HAMILTONIAN AT the density the orbitals sit at, and ask each
+    //! block's accelerator for its (un-taken) geodesic step; no orbital moves.  Returns false if any block wants to diagonalize (the
+    //! seed step, or [F,D] above the engage gate): the caller then takes a fixed-point step.
+    //! The CALLER owns the refresh (user ruling 2026-12-07, "yes approve lane A's signature change"; OpenWork [G7] "GDM below the
+    //! energy floor"): \c RefreshFor(wholeBasis, cd) builds it, \c Read(wholeBasis, cd) reuses the refresh a line-search [F,D] trial
+    //! already ran at that same density -- one collocation and one integrate-back saved per step.  A Read for a density the terms
+    //! were not refreshed at throws (the DensityID stamp check), never a stale Fock.
+    virtual bool       BuildFockAndComputeSteps(const Hamiltonian::tHamiltonianAt<T>& H) =0;
     //! \brief The orbital gradient [F,D] AT A LINE-SEARCH TRIAL, in the SCF gate's own measure (every block's
-    //! \c GradientNorm(OrbitalGradient(F', D')), the worst block), with NO accelerator side effect: \a cd is the trial's density
-    //! (the orbitals already moved there by \c MoveOrbitals), the Hamiltonian is refreshed AT it and each block's Fock read and
-    //! measured against its current D' -- nothing is fed to an accelerator, nothing stored.  The direct minimiser's line search asks
-    //! it once the energy can no longer resolve a step (its energy floor, OpenWork 3D): a full Fock build per call.
-    virtual double     GradientNormAt(tHamiltonian<T>&,const tChargeDensity<T>* cd) =0;
+    //! \c GradientNorm(OrbitalGradient(F', D')), the worst block), with NO accelerator side effect: \a H is the Hamiltonian AT the
+    //! trial's density (the orbitals already moved there by \c MoveOrbitals; the caller refreshed it, as for
+    //! \c BuildFockAndComputeSteps), each block's Fock is read from it and measured against the block's current D' -- nothing is fed to
+    //! an accelerator, nothing stored.  The direct minimiser's line search asks it once the energy can no longer resolve a step (its
+    //! energy floor, OpenWork 3D).
+    virtual double     GradientNormAt(const Hamiltonian::tHamiltonianAt<T>& H) =0;
     //   move the orbitals to geodesic fraction t (commit=false is a line-search trial) and refill.
     //! Move the orbitals to geodesic fraction \a t (\a commit=false is a line-search trial) and REFILL
     //! under \a pol.  The direct-min driver passes a \c HeldOccupationPolicy (keep the stored occupied

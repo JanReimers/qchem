@@ -65,8 +65,8 @@ public:
     //! Iteration-0 seed.  BUILDS and hands over the first real density (V1.25: owning return).
     virtual std::unique_ptr<tDM_CD<T>> Init(tHamiltonian<T>&,const tChargeDensity<T>*,
                                             OccupationPolicy<T>&, double mergeTol);
-    virtual bool            BuildFockAndComputeSteps(tHamiltonian<T>&,const tChargeDensity<T>*);
-    virtual double          GradientNormAt(tHamiltonian<T>&,const tChargeDensity<T>*);
+    virtual bool            BuildFockAndComputeSteps(const qchem::Hamiltonian::tHamiltonianAt<T>&);
+    virtual double          GradientNormAt(const qchem::Hamiltonian::tHamiltonianAt<T>&);
     virtual void            MoveOrbitals    (OccupationPolicy<T>&, double t, bool commit, double mergeTol);
     virtual const Orbitals* GetOrbitals     (const Irrep&) const;
     virtual       Orbitals* GetOrbitals     (const Irrep&)      ;

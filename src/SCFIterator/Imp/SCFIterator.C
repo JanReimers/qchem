@@ -518,7 +518,7 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
     itsUnphysicalStop.clear();      // set when iteration 1's energy is physically impossible (UnphysicalStop)
     itsEnergyFloor={};              // set when a direct-min line search reaches GDM's energy floor (EnergyFloor)
     itsLineMemoryT=1.0; itsFloorMemoryT=0.0; itsStepCurvature=1.0; itsENoiseLimited=false;
-    itsHeldE0.reset(); itsCDRefreshed=false;   // a stage's first E(t=0) is measured, never carried (DirectMinStep)   // the line search's step memory and measured curvature are per stage (DirectMinStep)
+    itsHeldE0.reset(); itsCDRefreshed=false; itsCDRefreshedWithBasis=false;   // a stage's first E(t=0) is measured, never carried (DirectMinStep)   // the line search's step memory and measured curvature are per stage (DirectMinStep)
     itsStoppedByControl=false;      // set when the run-control boundary hook ends the loop (SetBoundaryHook)
     OccupiedConfiguration prevConfig;   // previous occupied configuration (the cfg '*' change flag; item 2)
     bool extrapolatedSaid=false;
@@ -686,7 +686,8 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
         ReportImposedGroup(eb.charge.xcGroupResidual, eb.charge.xcAdjointResidual, itsIterationCount);
         E=eb.GetTotalEnergy();
         dE=(E-Eold)/fabs(E);
-        if (lineSearch && itsGeodesicTaken) itsHeldE0=HeldE0{E,itsCD}; else itsHeldE0.reset();   // the next geodesic's E(t=0) (DirectMinStep)
+        if (lineSearch && itsGeodesicTaken) itsHeldE0=HeldE0{E,itsCD,itsCDRefreshedWithBasis}; else itsHeldE0.reset();
+        itsCDRefreshedWithBasis=false;   // the next geodesic's E(t=0) (DirectMinStep)
         itsAccelerator->SetEnergy(E); //the ladder gates its hand-off on the energy change
         FD=itsAccelerator->GetError(); //i.e. [F,D]
         // THE FIRST ROW OF AN EXACT RESUME MEASURES ITS OWN [F,D] (OpenWork [G7], lane S's r007 finding, lane A 2026-12-06).  The saved
@@ -703,7 +704,7 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
         if (exactResumeRow && !lineSearch)
         {
             const double roundoff=FD;
-            FD=itsWaveFunction->GradientNormAt(*itsHamiltonian, itsCD.get());
+            FD=GradientNormRefreshedAt(itsCD.get());
             qchem::report::FormatGuard keep(cout);
             cout << "[exact resume] iteration 1 [F,D] measured at D_out: " << std::scientific << std::setprecision(3) << FD;
             if (roundoff!=0.0) cout << " (the accelerator read " << roundoff << ": F[D_in] against the restored orbitals, roundoff when they are F[D_in]'s own)";
@@ -959,7 +960,25 @@ template <class T> typename tSCFIterator<T>::cd_t tSCFIterator<T>::DirectMinStep
     // extrapolated density, the Ladder's hand-off).  So the Fock is built from D(0) itself, which becomes the working density: on the
     // plain GDM path that is the same density, rebuilt once (a D product, cheap beside the Fock it feeds).
     cd_t mixedIn=itsCD;   // the working density this iteration was entered with (a fixed-point step's MIXED D_in), kept for a bail
-    SetWorkingCD(cd_t(itsWaveFunction->GetChargeDensity()));
+    // THE STEP'S FOCK READS THE LAST [F,D] TRIAL'S REFRESH when this step starts where that trial was committed (OpenWork [G7] "GDM below
+    // the energy floor"; user ruling 2026-12-07 on the face): the trial refreshed the Hamiltonian over the whole basis AT the committed
+    // density, and D(0) is that density bit for bit (the same orbitals, before ComputeStep rotates them), so the committed object stays
+    // the working density and the Fock is a Read -- one collocation and one integrate-back saved.  Anything else refreshes.
+    cd_t d0(itsWaveFunction->GetChargeDensity());
+    const bool readFock = itsHeldE0 && itsHeldE0->fockRefreshed && d0->GetChangeFrom(*itsHeldE0->cd)==0.0;
+    SetWorkingCD(readFock ? itsHeldE0->cd : std::move(d0));
+    bool stepped=false;
+    {
+        std::optional<qchem::Hamiltonian::tHamiltonianAt<T>> H;
+        if (readFock)
+            H.emplace(itsHamiltonian->Read(itsBS, itsCD.get()));
+        else
+        {   // the same eager refresh the fixed-point path runs -- see tCompositeWF::DoSCFIteration for why
+            qchem::report::Phase censusPhase("refresh"); qchem::report::Timed timed("scf: eager refresh (density-derived, k-independent)");
+            H.emplace(itsHamiltonian->At(itsBS, itsCD.get()));
+        }
+        stepped=itsWaveFunction->BuildFockAndComputeSteps(*H);
+    }
     // Seed / bail: no geodesic this step (normally pre-empted by CanLineSearch() -> FixedPointDriver, but
     // reachable if [F,D] jumps above EngageBelowFD between that check and the fresh Fock).
     // A BAIL RETURNS TO THE MIXED D_in (OpenWork §3D "Standalone GDM: two atom findings", Rn LDA cold start, lane A 2026-12-06).  The
@@ -968,7 +987,7 @@ template <class T> typename tSCFIterator<T>::cd_t tSCFIterator<T>::DirectMinStep
     // D_out then threw away the damping the waiting steps had built (relax 0.25): an undamped jump each time the gate opened, a
     // 2-cycle of [F,D] 13 <-> 30 for 60 iterations, and no geodesic step ever taken.  So a bail mixes from the density the iteration
     // was entered with, as the fixed-point step it replaces would have.
-    if (!itsWaveFunction->BuildFockAndComputeSteps(*itsHamiltonian,itsCD.get()))
+    if (!stepped)
     {
         SetWorkingCD(std::move(mixedIn));
         return mixedStep("no geodesic step (seed, or [F,D] above the engage threshold)");
@@ -993,6 +1012,7 @@ template <class T> typename tSCFIterator<T>::cd_t tSCFIterator<T>::DirectMinStep
     // row's energy READS that refresh instead of building the same density again (itsCDRefreshed; OpenWork [G7] "GDM below the energy
     // floor", lane A 2026-12-07: a floor iteration built 6 densities, two of them repeats).
     cd_t lastRefreshed;
+    bool lastWithBasis=false;   // ...over the whole basis (an [F,D] trial): the next step's Fock may then Read it
     itsCDRefreshed=false;
     // E(t = 0) IS ALREADY KNOWN after a committed geodesic step: this search starts AT the committed point, under the same held fill, and
     // the row just evaluated its energy (itsHeldE0).  The carried E is used only when the t = 0 density just built IS the committed one
@@ -1011,7 +1031,7 @@ template <class T> typename tSCFIterator<T>::cd_t tSCFIterator<T>::DirectMinStep
                   << (carryE0 ? " -- E(0) carried" : " -- E(0) measured") << std::endl;
     const double E0 = carryE0 ? itsHeldE0->E
                     : [&]{ qchem::report::Phase censusPhase("linesearch"); qchem::report::Timed timed("scf: line-search energy E(t) (density build + all terms)");
-                           lastRefreshed=cd0;
+                           lastRefreshed=cd0; lastWithBasis=false;
                            return itsHamiltonian->At(nullptr, cd0.get()).GetTotalEnergy().GetTotalEnergy()
                                 + itsOccPolicy->EntropyTerm(); }();
     const bool trace=qchem::Diagnostics::Enabled("gdm_trace");
@@ -1028,7 +1048,7 @@ template <class T> typename tSCFIterator<T>::cd_t tSCFIterator<T>::DirectMinStep
     {
         qchem::report::Phase censusPhase("linesearch"); qchem::report::Timed timed("scf: line-search energy E(t) (density build + all terms)");
         cd_t cdt(itsWaveFunction->GetChargeDensity());                //std-managed (no freed-address reuse)
-        lastRefreshed=cdt;
+        lastRefreshed=cdt; lastWithBasis=false;
         return itsHamiltonian->At(nullptr, cdt.get()).GetTotalEnergy().GetTotalEnergy()+itsOccPolicy->EntropyTerm();
     };
     // RESOLVED DESCENT (a named calibration, lane B's review 2026-12-06).  A line search LEARNS (step memory, kappa) only from an accept
@@ -1076,7 +1096,8 @@ template <class T> typename tSCFIterator<T>::cd_t tSCFIterator<T>::DirectMinStep
     {
         cd_t cdt(itsWaveFunction->GetChargeDensity());
         lastRefreshed=cdt;
-        return itsWaveFunction->GradientNormAt(*itsHamiltonian, cdt.get());
+        lastWithBasis=true;
+        return GradientNormRefreshedAt(cdt.get());
     };
     // DIAGNOSTIC gdm_fdscan (OpenWork [G7] "GDM below the energy floor converges LINEARLY", lane A 2026-12-06): on a floor step, print
     // [F,D](t)/[F,D](0) and (E(t)-E0)/sigmaE along this step's direction at fixed t, before the search.  Trial moves only (the search
@@ -1327,6 +1348,7 @@ template <class T> typename tSCFIterator<T>::cd_t tSCFIterator<T>::DirectMinStep
             if (lastRefreshed && committed->GetChangeFrom(*lastRefreshed)==0.0)
             {
                 itsCDRefreshed=true;
+                itsCDRefreshedWithBasis=lastWithBasis;
                 return lastRefreshed;
             }
             return committed;
@@ -1440,6 +1462,18 @@ private:
     mutable std::deque<hmat_t<double>> itsR;
 };
 } // anon
+
+// The [F,D] at cd with a fresh refresh over the whole basis (tSCFWaveFunction::GradientNormAt takes the Hamiltonian AT cd; the iterator
+// owns the refresh, user ruling 2026-12-07).
+template <class T> double tSCFIterator<T>::GradientNormRefreshedAt(const tChargeDensity<T>* cd)
+{
+    std::optional<qchem::Hamiltonian::tHamiltonianAt<T>> H;
+    {
+        qchem::report::Timed timed("scf: line-search [F,D] trial refresh (density-derived, k-independent)");
+        H.emplace(itsHamiltonian->At(itsBS, cd));
+    }
+    return itsWaveFunction->GradientNormAt(*H);
+}
 
 template <class T> std::optional<EnergyBreakdown> tSCFIterator<T>::TaylorEnergy(const tChargeDensity<T>& in, const tDM_CD<T>& out) const
 {
