@@ -1,0 +1,17 @@
+# A STOCK build box: Ubuntu 26.04 with only what any C++ developer has (a C toolchain, git, CMake, ninja), and NO qchem toolchain.
+# It answers the CleanCode row "configure and build in a clean container, given only the compiler path" (user 2026-11-23: "external
+# users who try and build, just need to provide a compiler path ... and our cmake files handle the rest"): every configure failure
+# here is either derived in CMake or refused with a "-- To fix this, please ..." message.
+#   podman build -t localhost/qchem-stock:ubuntu26.04 -f container/Dockerfile.stock container
+#   container/selftest.sh --image localhost/qchem-stock:ubuntu26.04 --tier none -- -DCMAKE_CXX_COMPILER=<clang++ path>
+# The compiler is NOT installed: bind-mount an LLVM release tree (the selftest passes only the compiler path).
+# EXTRA_PKGS adds packages one probe at a time (--build-arg EXTRA_PKGS="libhdf5-dev ..."), to find each thing configure or the
+# build takes from the box.
+FROM docker.io/library/ubuntu:26.04
+ARG EXTRA_PKGS=""
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+        build-essential git ca-certificates cmake ninja-build $EXTRA_PKGS \
+    && rm -rf /var/lib/apt/lists/*
+RUN git config --system --add safe.directory '*'
+ENV LANG=C.UTF-8
+WORKDIR /work

@@ -229,6 +229,11 @@ protected:
     //! A schedule stage's setup edit this kind cannot apply: REFUSED naming the edit (the policy row \c StageSetup, doc/OpenWork.md
     //! "Setup-changing schedule stage").  THROWS \c policy::Refused, which \c Converge answers as an \c SCFFailure.
     [[noreturn]] void RefuseSetupEdit(const SetupEdit& edit, size_t index) const;
+    //! \brief THE SEED'S ROLE, filed as the kind builds its iterator (doc/OpenWork.md "The run report never files the SEED a run took"):
+    //! opens `seed` one level into the kind's scope and sets \a role (the \c SeedRole's name: Guess, ExactResume, WorkingDensity,
+    //! Adopted) and, when \a restored (the seed IS the state \c RestartedFrom judged, not a pilot's or a stage's carry), `restoredFrom`.
+    //! A Guess's strategy and per-site facts are filed by the seed itself, inside the same `seed` scope its caller opens.
+    void FileSeed(std::string_view role, bool restored) const;
     //! A molecule's or an atom's schedule stage runs under the recipe its SETUP states (a molecular recipe has one column: Auto |
     //! Insulator); a stage naming another is REFUSED by name (the policy row \c StageRecipe).  The stage's ACCELERATOR is its own: each
     //! kind admits it per stage through its setup's door (\c MoleculeSetup::AdmitAccelerator, \c AtomSetup::AdmitAccelerator).

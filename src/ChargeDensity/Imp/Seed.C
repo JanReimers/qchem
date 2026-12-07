@@ -15,7 +15,7 @@ import qchem.BasisSet.Orbital_DFT_IBS;           // Orbital_DFT_IBS<dcmplx> (the
 import qchem.Structure;                       // Structure, Atom (atom Z + positions)
 import qchem.Blaze;                           // blazem::zeroH, hmat_t
 import qchem.Types;                           // dcmplx
-import qchem.Reporting;                       // report::Scope (SeedFit)
+import qchem.Reporting;                       // report::Scope (SeedFit), report::Set (the seed files what it built, one level in)
 
 namespace qchem::ChargeDensity
 {
@@ -225,12 +225,53 @@ static tChargeDensity<double>* PolarizedSeed(const std::vector<SADSite>& sites, 
     return new PolarizedNumericCD(std::move(up), std::move(dn));
 }
 
+//! THE SEED FILES WHAT IT BUILT, one level into the caller's scope (the caller opens `seed`; doc/OpenWork.md "The run report never
+//! files the SEED a run took"): the strategy it RESOLVED (\a stated Default names the overload's own default, and says so), and the
+//! polarization.  The per-site facts (formal charges, spins) are filed by the arm that decides them.
+static void FileStrategy(SeedStrategy stated, SeedStrategy resolved, bool polarized)
+{
+    const auto name=[](SeedStrategy x)
+    {
+        switch (x)
+        {
+        case SeedStrategy::CoreGuess: return "CoreGuess";
+        case SeedStrategy::Uniform:   return "Uniform";
+        case SeedStrategy::SAD:       return "SAD";
+        case SeedStrategy::IonicSAD:  return "IonicSAD";
+        default:                      return "Default";
+        }
+    };
+    qchem::report::Set("strategy", name(resolved));
+    if (stated==SeedStrategy::Default) qchem::report::Set("default", true);
+    qchem::report::Set("polarized", polarized);
+}
+
+//! The per-site spin SIGN a polarized seed gives each site's Hund pair: the STATED ordering (\c SeedKey::siteSpins) wins over the
+//! structure's flips -- the rule both seeds apply (a site without a pair is spin-blind whatever its sign).
+static std::vector<int> SiteSpinSigns(const Structure* st, const SeedKey& key)
+{
+    if (!key.siteSpins.empty()) return key.siteSpins;
+    std::vector<int> out;
+    st->ForEachSite([&](int, const rvec3_t&, bool flip){ out.push_back(flip ? -1 : +1); });
+    return out;
+}
+
+//! The periodic IonicSAD per-site FORMAL CHARGES, and in \a nval each site's neutral valence count (the valence library's charge):
+//! a STATED charge order (the run's siteCharges, checked at resolve) wins; else the heuristic (Na+1, F-1, charge conserved).
+static std::vector<int> IonicSADCharges(const Structure* st, const SeedKey& key, std::vector<int>& nval)
+{
+    return SiteFormalCharges(st,
+        [&key](int Z){ return (int)std::lround(GetAtomicDensity(Z,key.functional,"atomic_valence_densities.json",-1,key.Q(Z)).Charge()); },
+        key.siteCharges, nval);
+}
+
 tChargeDensity<double>* MakeSeedDensity(SeedStrategy s, const BasisSet::tBasisSet<double>* bs,
                                         const Structure* st, const ElectronConfiguration* ec, const qcMesh::MeshParams& quadrature,
                                         const qcMesh::MeshMaker& meshMaker, const SeedKey& key, const DensityMaker& maker, bool polarized)
 {
     assert(bs);
     assert(ec);
+    FileStrategy(s, s==SeedStrategy::Default ? SeedStrategy::CoreGuess : s, polarized);
     if (s==SeedStrategy::Default || s==SeedStrategy::CoreGuess) return nullptr;   // density-independent core-Hamiltonian guess (cd=0)
     if (s==SeedStrategy::Uniform) return UniformSeed<double>(bs, ec, maker);
     if (s!=SeedStrategy::SAD && s!=SeedStrategy::IonicSAD)
@@ -252,6 +293,7 @@ tChargeDensity<double>* MakeSeedDensity(SeedStrategy s, const BasisSet::tBasisSe
         const auto nvalOf=[&](int Z){ return key.Q(Z)>=0 ? int(std::lround(neutral(Z).Charge())) : PeriodicValence(Z); };
         std::vector<int> nval;
         q=SiteFormalCharges(st, nvalOf, {}, nval);
+        qchem::report::Set("formalCharges", q);
     }
     std::vector<SADSite> sites;
     size_t i=0;
@@ -284,6 +326,7 @@ tChargeDensity<double>* MakeSeedDensity(SeedStrategy s, const BasisSet::tBasisSe
         }
         sites.push_back(std::move(one));
     });
+    if (polarized) qchem::report::Set("siteSpins", SiteSpinSigns(st, key));
     // The seed is only a function on space, so it OWNS the points it integrates itself on (a Coulomb fit has none, doc/Pins.md):
     // the run's XC mesh, built by the run point's maker and reported one level into the seed's own context.
     auto mesh=[&]{ qchem::report::Scope here("seedDensity"); return std::make_shared<const qcMesh::Mesh>(meshMaker.Make(quadrature)); }();
@@ -298,6 +341,8 @@ tChargeDensity<dcmplx>* MakeSeedDensity(SeedStrategy s, const BasisSet::tBasisSe
 {
     assert(bs);
     assert(ec);
+    FileStrategy(s, s==SeedStrategy::Default ? SeedStrategy::Uniform : s, polarized);
+    if (polarized && (s==SeedStrategy::SAD || s==SeedStrategy::IonicSAD)) qchem::report::Set("siteSpins", SiteSpinSigns(&cell, key));
     switch (s)
     {
     case SeedStrategy::CoreGuess:
@@ -324,7 +369,11 @@ tChargeDensity<dcmplx>* MakeSeedDensity(SeedStrategy s, const BasisSet::tBasisSe
         // Whole-set fit factory, as in the SAD arm above (mixed-aware since 3c-3).
         auto fb=SeedFit(bs, &cell);
 
-        const std::vector<int> targets = IonicSADTargets(&cell, key);   // the ONE resolution (S3 shares it), per site
+        std::vector<int> nval;
+        const std::vector<int> q = IonicSADCharges(&cell, key, nval);   // the ONE resolution (S3 shares it, IonicSADTargets), per site
+        qchem::report::Set("formalCharges", q);
+        std::vector<int> targets(nval.size());
+        for (size_t i=0;i<nval.size();i++) targets[i] = nval[i] - q[i];
         if (polarized) return new PolarizedSeedCD(fb, cell, key, targets);   // §10: the two-channel ionic seed
         return new SeedCD(fb, cell, key, targets);               // SeedCD prefers the DIFFUSE charge-state density
     }
@@ -339,11 +388,8 @@ tChargeDensity<dcmplx>* MakeSeedDensity(SeedStrategy s, const BasisSet::tBasisSe
 // kept only the LAST atom's target, collapsing a mixed-valence cell onto one charge state.
 std::vector<int> IonicSADTargets(const Structure* st, const SeedKey& key)
 {
-    // A STATED charge order (the run's siteCharges, checked at resolve) wins; else the heuristic: Na+1, F-1, charge conserved.
     std::vector<int> nval;
-    const std::vector<int> q=SiteFormalCharges(st,
-        [&key](int Z){ return (int)std::lround(GetAtomicDensity(Z,key.functional,"atomic_valence_densities.json",-1,key.Q(Z)).Charge()); },
-        key.siteCharges, nval);
+    const std::vector<int> q=IonicSADCharges(st, key, nval);
     std::vector<int> targets(nval.size());                    // site i -> TARGET valence count N_val-q_i
     for (size_t i=0;i<nval.size();i++)
         targets[i] = nval[i] - q[i];

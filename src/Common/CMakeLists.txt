@@ -42,8 +42,14 @@ target_link_libraries(qcCommon PRIVATE openblas)
 # qchem.HDF5 (the saved-SCF-state carrier, CK-1): the SERIAL HDF5 C library, named explicitly -- this box
 # also carries the OpenMPI build (libhdf5_openmpi), which FindHDF5 can pick up instead, and an MPI-linked
 # HDF5 inside a serial program is the singleton-init hang waiting to happen (CLAUDE.md, oracle codes).
-find_path(HDF5_SERIAL_INCLUDE hdf5.h PATHS /usr/include/hdf5/serial NO_DEFAULT_PATH REQUIRED)
-find_library(HDF5_SERIAL_LIB NAMES hdf5_serial REQUIRED)
+find_path(HDF5_SERIAL_INCLUDE hdf5.h PATHS /usr/include/hdf5/serial NO_DEFAULT_PATH)
+find_library(HDF5_SERIAL_LIB NAMES hdf5_serial)
+if(NOT HDF5_SERIAL_INCLUDE OR NOT HDF5_SERIAL_LIB)
+    message(FATAL_ERROR "qchem.HDF5 (saved SCF states) needs the SERIAL HDF5 C library: hdf5.h under /usr/include/hdf5/serial "
+        "('${HDF5_SERIAL_INCLUDE}') and libhdf5_serial ('${HDF5_SERIAL_LIB}').\n"
+        "-- To fix this, please install it (Debian/Ubuntu: libhdf5-dev) and reconfigure, or state -DHDF5_SERIAL_INCLUDE=<dir> "
+        "-DHDF5_SERIAL_LIB=<libhdf5_serial.so>.")
+endif()
 target_include_directories(qcCommon PRIVATE ${HDF5_SERIAL_INCLUDE})
 target_link_libraries(qcCommon PRIVATE ${HDF5_SERIAL_LIB})
 

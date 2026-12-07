@@ -342,6 +342,15 @@ TEST(CalculationFacade, PrepareFilesTheWholeSetupInItsCallersBuildRunBeforeAnySC
         EXPECT_EQ(at.find("hamiltonian"), std::string::npos) << at;
         EXPECT_EQ(at.find("basis"), std::string::npos) << at << ": the seed is the run's, not the basis's (D-REPORT-TREE-REVIEW B2)";
     }
+    // THE SEED THE RUN TOOK (OpenWork "The run report never files the SEED a run took"): `seed` at the run's level, its role filed by
+    // the facade and its strategy by the seed itself, one level into the same scope -- and its grid inside it.
+    ASSERT_TRUE(build->contains("seed")) << build->dump(1);
+    const auto& seed=(*build)["seed"];
+    EXPECT_EQ(seed.value("role",""), "Guess") << seed.dump(1);
+    EXPECT_EQ(seed.value("strategy",""), "SAD") << seed.dump(1);
+    EXPECT_FALSE(seed.value("polarized",true)) << seed.dump(1);
+    EXPECT_FALSE(seed.contains("restoredFrom")) << "a fresh run restored nothing: " << seed.dump(1);
+    EXPECT_TRUE(seed.contains("seedDensity")) << "the seed's grid files inside the seed: " << seed.dump(1);
     // No SCF ran: no scf header (Converge files it) -- an "scf" key may hold a setup fact the seed build files (xcRhoRoutes)
     EXPECT_FALSE(build->contains("scf") && (*build)["scf"].contains("standard")) << "the build run holds an SCF: " << (*build)["scf"].dump(1);
 

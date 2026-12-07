@@ -199,10 +199,13 @@ void AtomCalculation::BuildGraph()
         ham = MakeHamiltonianOn(itsGrids, *itsCoulombFit);
     }
     {
-        rpt::Section basis("basis");
-        rpt::Set("type",       AtomTypeName(itsSetup->opts.atom.type));
-        rpt::Set("nFunctions", (long)itsBasis->GetNumFunctions());
-        qchem::BasisSet::ReportConditioning(*itsBasis);
+        {
+            rpt::Section basis("basis");
+            rpt::Set("type",       AtomTypeName(itsSetup->opts.atom.type));
+            rpt::Set("nFunctions", (long)itsBasis->GetNumFunctions());
+            qchem::BasisSet::ReportConditioning(*itsBasis);
+        }   // THE BASIS SECTION CLOSES HERE, as the molecule's does (D-REPORT-TREE-REVIEW B2): the seed the iterator builds next is the
+            // RUN's, filed at the run's level, not under basis.
         // R2.22: the iterator no longer deletes what it is handed, so this facade adopts the pair.  Order is
         // deliberate -- the PREVIOUS iterator dies first, then the previous Hamiltonian/accelerator it pointed
         // at are freed by these resets, which is exactly when `delete itsScf` used to free them.
@@ -210,6 +213,8 @@ void AtomCalculation::BuildGraph()
         itsHam.reset(ham);
         itsAccel.reset(accel);
         SeededIterator(!itsCarried && !itsRestored.empty() && itsRestoredExact);   // the exact-resume Pulay policy's first-stage bit
+        FileSeed(itsCarried ? "WorkingDensity" : itsRestored.empty() ? "Guess" : itsRestoredExact ? "ExactResume" : "WorkingDensity",
+                 !itsCarried && !itsRestored.empty());   // a pilot's carry is not a restore
         if (itsCarried)   // the atom pilot's re-convergence on raised grids: the converged D drives the first Fock
             itsScf = new SCFIter(itsBasis, itsEC, itsHam.get(), itsAccel.get(), std::unique_ptr<qchem::WaveFunction::tSCFWaveFunction<double>>(qchem::WaveFunction::Factory(itsHam.get(), itsBasis, itsEC, itsAccel.get(), itsSetup->densityMaker, ortho, 0.0, 0)),
                                  itsCarried.release(), itsSetup->structure.get(), qchem::SCFIterator::SeedRole::WorkingDensity);

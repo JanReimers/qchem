@@ -212,6 +212,16 @@ Outcome<std::vector<std::string>, RestartRefusal> Calculation::JudgeState(const 
     return CompareFingerprints(saved->fingerprint, now.fp, StateMigration());
 }
 
+void Calculation::FileSeed(std::string_view role, bool restored) const
+{
+    report::Scope seed("seed");
+    report::Set("role", std::string(role));
+    if (!restored) return;
+    if (const auto& r=RestartedFrom())
+        report::Set("restoredFrom", report::json{{"path",r->path},{"exact",r->exact},{"warm",r->warm},{"maxDisplacement",r->maxDisplacement},
+                                                 {"electrons",r->electrons}});
+}
+
 Outcome<RestartSummary, RestartRefusal> Calculation::JudgeView(const SavedState& saved) const
 {
     using O=Outcome<RestartSummary, RestartRefusal>;

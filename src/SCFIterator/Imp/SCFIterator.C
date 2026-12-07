@@ -131,7 +131,7 @@ static const qcMesh::MeshMaker& DemandMaker(const std::shared_ptr<const qcMesh::
 // the SAD seed, which integrates itself on \a seedMesh (a Coulomb fit has no grid, doc/Pins.md); bs/st and \a seedMesh are also
 // forwarded for the HF/DHF bootstrap (its LDA sibling's mesh).
 template <class T> tSCFIterator<T>::tSCFIterator(const tbs_t<T>* bs, const ElectronConfiguration* ec,ham_t* H,acc_t* acc,std::unique_ptr<scfwf_t> wf,const ChargeDensity::DensityMaker& seedMaker,ChargeDensity::SeedStrategy seed,const Structure* st,const qcMesh::MeshParams& seedMesh,std::shared_ptr<const qcMesh::MeshMaker> seedMeshMaker,const ChargeDensity::SeedKey& seedKey) requires std::is_same_v<T,double>
-    : tSCFIterator(bs,ec,H,acc, std::move(wf), ChargeDensity::MakeSeedDensity(seed,bs,st,ec,seedMesh,DemandMaker(seedMeshMaker),seedKey, seedMaker, H&&H->GetSpinGroup()==SpinGroup::Polarized), st, std::optional<qcMesh::MeshParams>(seedMesh), seedMeshMaker, SeedRole::Guess)
+    : tSCFIterator(bs,ec,H,acc, std::move(wf), [&]{ qchem::report::Scope here("seed"); return ChargeDensity::MakeSeedDensity(seed,bs,st,ec,seedMesh,DemandMaker(seedMeshMaker),seedKey, seedMaker, H&&H->GetSpinGroup()==SpinGroup::Polarized); }(), st, std::optional<qcMesh::MeshParams>(seedMesh), seedMeshMaker, SeedRole::Guess)
 {}
 
 // The explicit-seed ctor (grid-continuation): \a seedDensity is a pre-built density (owned; consumed in
@@ -1910,7 +1910,8 @@ SolidSCFIterator::SolidSCFIterator(const tbs_t<dcmplx>* bs, const ElectronConfig
                                    const ChargeDensity::DensityMaker& seedMaker,
                                    const UnitCell& cell, bool mixRhoM, FirstIterateFloor floor, ChargeDensity::SeedStrategy seed)
     : SolidSCFIterator(bs,ec,H,acc, std::move(wf), cell, mixRhoM, std::move(floor),
-                       ChargeDensity::MakeSeedDensity(seed,bs,cell,ec, seedMaker, H&&H->GetSpinGroup()==SpinGroup::Polarized), SeedRole::Guess)
+                       [&]{ qchem::report::Scope here("seed"); return ChargeDensity::MakeSeedDensity(seed,bs,cell,ec, seedMaker, H&&H->GetSpinGroup()==SpinGroup::Polarized); }(),
+                       SeedRole::Guess)   // the seed files what it builds one level into `seed`
 {}
 
 SolidSCFIterator::SolidSCFIterator(const tbs_t<dcmplx>* bs, const ElectronConfiguration* ec, qchem::Hamiltonian::tHamiltonian<dcmplx>* H,

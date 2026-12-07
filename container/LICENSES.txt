@@ -1,0 +1,24 @@
+qchem-toolchain image -- what is in it, and under which licence (lane G, 2026-11-28).
+A TOOLCHAIN only: no qchem binaries or sources, no VASP, no CP2K / Quantum Espresso / ABINIT.
+
+/opt/LLVM-23.1.4-Linux-X64   LLVM 23.1.4 release (clang, flang, lld, libc++, libc++abi, libunwind, libomp, compiler-rt):
+                             Apache-2.0 WITH LLVM-exception.  Source: https://github.com/llvm/llvm-project/releases/tag/llvmorg-23.1.4
+/opt/Enzyme-cdd0d1c2         Enzyme at cdd0d1c207c2d438e00b9307f981b6594a3cfbdc (source + its LLVM-23 clang plugin):
+                             Apache-2.0 WITH LLVM-exception.  Source: https://github.com/EnzymeAD/Enzyme
+/opt/qchem-deps/src          pinned sources, each with its own licence file:
+    blaze        BSD-3-Clause   https://github.com/JanReimers/blaze (a fork of https://bitbucket.org/blaze-lib/blaze)
+    json         MIT            https://github.com/nlohmann/json
+    BSplinebasis Unlicense      https://github.com/okruz/BSplinebasis
+    tabulate     MIT            https://github.com/p-ranav/tabulate
+    pocketfft    BSD-3-Clause   https://github.com/mreineck/pocketfft
+    googletest   BSD-3-Clause   https://github.com/google/googletest
+    libxc        MPL-2.0        https://github.com/JanReimers/libxc (a fork of https://gitlab.com/libxc/libxc); its full source is in src/
+    libcint      Apache-2.0     https://github.com/sunqm/libcint
+    s-dftd3      LGPL-3.0-or-later  https://github.com/dftd3/simple-dftd3 (v1.7.0); its full source is in src/
+    mctc-lib     Apache-2.0     https://github.com/grimme-lab/mctc-lib (simple-dftd3's dependency)
+    toml-f       Apache-2.0 OR MIT  https://github.com/toml-f/toml-f (simple-dftd3's CLI only)
+/opt/qchem-deps/clang-23.1.4 libxc and libcint built from the sources above (same licences).
+/opt/qchem-deps/gfortran-15.2.0 simple-dftd3 (shared library + its s-dftd3 CLI) with mctc-lib and toml-f, built by gfortran 15.2 from the
+                             sources above (same licences; added 2026-12-03).
+Everything else            Ubuntu 26.04 packages (docker.io/library/ubuntu:26.04 + apt): each package's licence is in
+                             /usr/share/doc/<package>/copyright.
