@@ -44,43 +44,65 @@ std::vector<EigenRow> UnpolarizedEigenRows(const EnergyLevels& els)
     return rows;
 }
 
-std::vector<PolarizedEigenRow> PolarizedEigenRows(const EnergyLevels& combined, const EnergyLevels& up, const EnergyLevels& dn)
+std::vector<PolarizedEigenRow> PolarizedEigenRows(const EnergyLevels& up, const EnergyLevels& dn)
 {
     // The HIGHEST occupied energy over BOTH channels: a doubly-empty level is dropped only when it sits ABOVE the
     // frontier, where it is one virtual among many.  BELOW the frontier it is a HOLE -- the whole point of looking.
     // (The old rule was silently inconsistent between cold and smeared runs: under Fermi smearing no occupation is
     // exactly 0.0, so nothing was ever dropped.)
     double eHomo=-1e300;
-    for (const auto& elp : combined) if (elp.second.occ > 0.0) eHomo=std::max(eHomo, elp.second.e);
-    std::set<Orbital_QNs> alreadyGotIt;
-    std::vector<PolarizedEigenRow> rows;
-    for (const auto& elp : combined)
+    for (const EnergyLevels* ch : {&up, &dn}) for (const auto& [e,el] : *ch) if (el.occ > 0.0) eHomo=std::max(eHomo, e);
+
+    // PAIRING (D10).  n indexes a DEGENERATE GROUP, and the exchange splitting reorders levels between the channels, so
+    // pairing by (n, symmetry) mispaired every row past the first crossing (O2 triplet HF, no symmetry: sigma_g lies
+    // ABOVE pi_u for spin up and BELOW it for spin down).  A level's degeneracy is a symmetry property the channels share
+    // even when the imposed group is smaller than the true one, so a level pairs with the level of the other channel
+    // that has the same symmetry label AND degeneracy and the same RANK in energy among those.  No energy tolerance to
+    // get wrong (an exchange splitting can exceed any: several eV on MnO d levels).  LIMIT: a group one channel keeps
+    // degenerate and the other splits has no partner and prints "--" opposite; within one (label, degeneracy) class a
+    // crossing still pairs by rank.
+    struct Slot {const EnergyLevel* u=nullptr; const EnergyLevel* d=nullptr; double e=0.0;};
+    auto classOf=[](const EnergyLevel& el) {std::ostringstream os; os << *el.qns.sym << "|" << el.degen; return os.str();};
+    std::map<std::string, std::map<int, Slot>> byClass;   // (symmetry label, degeneracy) -> rank in energy -> the pair
+    for (const auto& [ch, isUp] : {std::pair{&up, true}, std::pair{&dn, false}})
     {
-        const EnergyLevel& el=elp.second;
-        Orbital_QNs upqns(el.qns.n, Spin::Up  , el.qns.sym);
-        Orbital_QNs dnqns(el.qns.n, Spin::Down, el.qns.sym);
-        if (alreadyGotIt.find(upqns)!=alreadyGotIt.end()) continue;
-        alreadyGotIt.insert(upqns);
-        alreadyGotIt.insert(dnqns);
-        // A combined level need NOT exist in both spin channels (open shell).  Guard both lookups (find()==UB on a
-        // miss in Release) and take the label + l from el.qns, whose sym is always valid.
-        const EnergyLevel* u=up.FindOrNull(upqns);
-        const EnergyLevel* d=dn.FindOrNull(dnqns);
+        std::map<std::string, int> rank;
+        for (const auto& [e,el] : *ch)
+        {
+            const std::string c=classOf(el);
+            Slot& slot=byClass[c][rank[c]++];
+            (isUp ? slot.u : slot.d)=&el;
+        }
+    }
+    std::vector<Slot> slots;
+    for (auto& [c,ranks] : byClass) for (auto& [k,slot] : ranks)
+    {
+        slot.e=std::min(slot.u ? slot.u->e : 1e300, slot.d ? slot.d->e : 1e300);
+        slots.push_back(slot);
+    }
+    std::stable_sort(slots.begin(), slots.end(), [](const Slot& a, const Slot& b) {return a.e<b.e;});
+
+    std::vector<PolarizedEigenRow> rows;
+    for (const Slot& slot : slots)
+    {
+        const EnergyLevel* u=slot.u;
+        const EnergyLevel* d=slot.d;
         const double upOcc=u?u->occ:0.0, dnOcc=d?d->occ:0.0;
-        if (upOcc==0.0 && dnOcc==0.0 && el.e>eHomo) continue;
+        if (upOcc==0.0 && dnOcc==0.0 && slot.e>eHomo) continue;
         // ABSENT IS NOT EMPTY (2026-08-10, MnO run 29).  An absent channel used to fall back to the COMBINED level's
         // energy -- the OTHER channel's number -- and a fabricated occupancy of 0, so the row read as a level empty
         // AT THE SAME ENERGY with the splitting printing exactly 0.00000000; on MnO that manufactured a spin-up
         // "hole".  Now an absent level prints "--" and contributes no difference.
         const int upDeg=u?u->degen:(d?d->degen:1), dnDeg=d?d->degen:upDeg;
+        const EnergyLevel& named=u ? *u : *d;
         PolarizedEigenRow r;
         r.occUp = u ? OccupationCell(upOcc, upDeg) : "--";
         r.eUp   = u ? Fixed8(u->e) : "--";
-        r.label = LabelOf(el);
+        r.label = LabelOf(named);
         r.occDn = d ? OccupationCell(dnOcc, dnDeg) : "--";
         r.eDn   = d ? Fixed8(d->e) : "--";
         r.dE    = (u && d) ? Fixed8(u->e-d->e) : "--";
-        r.l     = el.qns.sym->GetPrincipleOffset();
+        r.l     = named.qns.sym->GetPrincipleOffset();
         r.dnDim = (dnOcc==0.0);
         rows.push_back(std::move(r));
     }
