@@ -1190,7 +1190,7 @@ BlockAudit AuditReference(const SolidCalculation& calc)
         for (const auto* o : os->template Iterate<Orbitals::TOrbital<dcmplx>>()) orbs.push_back(o);
         mat_t<dcmplx> C(n, orbs.size());
         for (size_t i=0;i<orbs.size();i++) for (size_t m=0;m<n;m++) C(m,i)=orbs[i]->GetCoeff()[m];
-        const mat_t<dcmplx> S(bs->Overlap()), F(H.GetMatrix(bs, ir.ms, D.get(), &calc.Basis()));
+        const mat_t<dcmplx> S(bs->Overlap().Ref()), F(H.GetMatrix(bs, ir.ms, D.get(), &calc.Basis()));
         const mat_t<dcmplx> CSC=blazem::ctrans(C)*S*C, CFC=blazem::ctrans(C)*F*C;
         for (size_t i=0;i<orbs.size();i++)
         {

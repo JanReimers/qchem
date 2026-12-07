@@ -360,7 +360,7 @@ template <class U> LowdinProjector<U> Hubbard_U::AtomicProjector(const BasisSet:
     if (!itsCapturedSaid)
     {
         itsCapturedSaid=true;
-        const hmat_t<U> R=LowdinProjector<U>::Represented(B, orb.Overlap());
+        const hmat_t<U> R=LowdinProjector<U>::Represented(B, orb.Overlap().Ref());
         std::ostringstream os;
         os<<"[+U projector] pseudo-atomic (independent of the orbital basis); captured by the block, min over m of B'S^-1B/O:";
         for (size_t M=0;M<itsManifolds.size();M++)
@@ -472,7 +472,7 @@ template <class U> const LowdinProjector<U>& Hubbard_U::Projector(const BasisSet
             return p;
         }
         const Selection sel=Select(orb);
-        LowdinProjector<U> p(orb.Overlap(), sel.cols);
+        LowdinProjector<U> p(orb.Overlap().Ref(), sel.cols);
         if (!first(p) && itsNCoeff!=p.NumCoefficients())
             throw std::logic_error("Hubbard_U: blocks disagree on the manifold size -- the shell layout is not uniform across k");
         return p;

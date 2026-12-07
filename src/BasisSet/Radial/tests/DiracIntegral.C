@@ -112,7 +112,7 @@ TEST_F(DiracIntegralTests, SlaterOverlap)
     
     for (auto oi:sbs->Iterate<Real_OIBS >())
     {
-        rsmat_t S=oi->Overlap();
+        rsmat_t S=oi->Overlap().Ref();
         {
             rvec_t d=blazem::diagonal(S);
             for (size_t i=0;i<d.size()/2;i++) EXPECT_NEAR(d[i],1.0,1e-15);
@@ -132,7 +132,7 @@ TEST_F(DiracIntegralTests, GaussianOverlap)
     
     for (auto oi:gbs->Iterate<Real_OIBS >())
     {
-        rsmat_t S=oi->Overlap();
+        rsmat_t S=oi->Overlap().Ref();
         {
             rvec_t d=blazem::diagonal(S);
             for (size_t i=0;i<d.size()/2;i++) EXPECT_NEAR(d[i],1.0,1e-15);

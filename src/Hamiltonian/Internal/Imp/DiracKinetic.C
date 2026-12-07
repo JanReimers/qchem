@@ -15,7 +15,7 @@ namespace qchem::Hamiltonian
 // UNVERIFIED -- to be sorted in a dedicated relativistic-kinetic cleanup.  See BasisSet/Orbital_1E_IBS.C.
 rsmat_t DiracKinetic::MakeMatrix(const robs_t* bs,const Spin&) const
 {
-    return bs->Kinetic();
+    return bs->Kinetic().Ref();
 }
 
 void DiracKinetic::GetEnergy(EnergyBreakdown& te,const rDM_CD* cd) const

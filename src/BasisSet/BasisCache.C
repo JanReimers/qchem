@@ -56,9 +56,11 @@ public:
     //! A new block's index in this cache (its residual key).  Called once, by the block's constructor.
     size_t Enrol() {return itsBlocks++;}
 
-    template <class T, class F> const hmat_t<T>& Get(Own op, size_t block, F&& make) const
+    //! A block's own table, held as the storage a \c ReadOnly shares (V-CACHED-TABLE-RETURN): \a make's value is moved in, never copied.
+    template <class T, class F> const std::shared_ptr<const hmat_t<T>>& Get(Own op, size_t block, F&& make) const
     {
-        return Own2<T>().GetOrFill(std::make_tuple(op, block), Reported(NameOf(op), std::forward<F>(make)));
+        return Own2<T>().GetOrFill(std::make_tuple(op, block), Reported(NameOf(op),
+            [make=std::forward<F>(make)]() mutable {return std::make_shared<const hmat_t<T>>(make());}));
     }
     //! The RKB L/S cross kinetic: a table over the large block and the small-component partner it OWNS, so keyed by the block alone.
     template <class T, class F> const mat_t<T>& GetRKBCross(size_t block, F&& make) const
@@ -146,6 +148,7 @@ private:
     template <class M> static double MatrixBytes(const M& m) {return double(m.rows())*double(m.columns())*sizeof(typename M::ElementType);}
     template <class M> requires requires (const M& m) {m.rows(); m.columns();}
     static double BytesOf(const M& m) {return MatrixBytes(m);}   // every dense table (hmat_t / mat_t are aliases: T is not deducible through them)
+    template <class M> static double BytesOf(const std::shared_ptr<const M>& m) {return BytesOf(*m);}   // a shared table (Own)
     static double BytesOf(const ERI4& e)   // one value per unordered outer pair (blaze's non-scalar adaptor shares (a,b) and (b,a)), each full
     {
         const double nab=double(e.Nab()), ncd=e.Nab() ? double(e.Ncd()) : 0.0;
@@ -187,7 +190,7 @@ private:
     using pair_key  = std::tuple<Pair,size_t,size_t>;
     using three_key = std::tuple<Three,size_t,uint64_t>;
 
-    template <class T> const once_t<hmat_t<T>,own_key>& Own2() const
+    template <class T> const once_t<std::shared_ptr<const hmat_t<T>>,own_key>& Own2() const
     {
         if constexpr (std::is_same_v<T,double>) return itsOwn_r; else return itsOwn_c;
     }
@@ -207,8 +210,8 @@ private:
     };
 
     std::atomic<size_t>                       itsBlocks{0};
-    once_t<hmat_t<double>,own_key>            itsOwn_r;
-    once_t<hmat_t<dcmplx>,own_key>            itsOwn_c;
+    once_t<std::shared_ptr<const hmat_t<double>>,own_key> itsOwn_r;   //!< shared: Overlap()/Kinetic() hand out ReadOnly shares of them
+    once_t<std::shared_ptr<const hmat_t<dcmplx>>,own_key> itsOwn_c;
     once_t<mat_t<double>,size_t>              itsCross_r;
     once_t<mat_t<dcmplx>,size_t>              itsCross_c;
     once_t<ERI4,pair_key>                     itsERI4;

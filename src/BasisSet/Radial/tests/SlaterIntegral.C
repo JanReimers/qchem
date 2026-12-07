@@ -73,7 +73,7 @@ TEST_F(SlaterRadialIntegralTests, Overlap)
 {
     for (auto oi:bs->Iterate<Real_OIBS >())
     {
-        rsmat_t S=oi->Overlap();
+        rsmat_t S=oi->Overlap().Ref();
         for (auto d:blazem::diagonal(S)) EXPECT_NEAR(d,1.0,1e-15);
         rsmat_t Snum = qcMesh::Overlap(itsMesh,*oi);
         EXPECT_NEAR(blazem::max(blazem::abs(S-Snum)),0.0,1e-8);
@@ -95,7 +95,7 @@ TEST_F(SlaterRadialIntegralTests, Kinetic)
 {
     for (auto oi:bs->Iterate<Real_OIBS >())
     {
-        rsmat_t K=oi->Kinetic();   // the <p^2>=<-nabla^2> block (no 1/2); see BasisSet/Orbital_1E_IBS.C
+        rsmat_t K=oi->Kinetic().Ref();   // the <p^2>=<-nabla^2> block (no 1/2); see BasisSet/Orbital_1E_IBS.C
         //cout << S << endl;
         int l=qchem::Symmetry::Atom::Getl(oi->GetSymmetry());;
         // ...which equals Grad2 (radial) + centrifugal l(l+1)<r^-2>, confirming the no-1/2 convention.

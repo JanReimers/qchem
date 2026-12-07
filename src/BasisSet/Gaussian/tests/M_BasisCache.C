@@ -180,11 +180,11 @@ TEST(M_BasisCache, TwoOwnersOfEqualPrimitivesNeverShareAPrimitiveKey)
     EXPECT_EQ(&dynamic_cast<const NR&>(*b1).Primitives(), &s1) << "a block's evaluator must look up in its PARENT's store";
 
     const size_t i1=s1.Omega().Inserts();
-    const rsmat_t S1=b1->Overlap();                    // fills bs1's store
+    const rsmat_t S1=b1->Overlap().Ref();                    // fills bs1's store
     const size_t d1=s1.Omega().Inserts()-i1;
     ASSERT_GT(d1, 0u) << "the overlap built no Ω in its parent's store: the gate would be vacuous";
     const size_t i2=s2.Omega().Inserts(), l1=s1.Omega().Lookups();
-    const rsmat_t S2=b2->Overlap();                    // the same content in another owner
+    const rsmat_t S2=b2->Overlap().Ref();                    // the same content in another owner
     EXPECT_EQ(s2.Omega().Inserts()-i2, d1) << "the second owner must build its own Ω for every primitive pair (none served from the first)";
     EXPECT_EQ(s1.Omega().Lookups(), l1) << "the second owner's integrals looked up in the first owner's store";
     EXPECT_EQ(S1, S2) << "the same primitives in two owners give the same numbers";

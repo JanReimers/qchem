@@ -5,9 +5,9 @@ module qchem.BasisSet.Internal.CachedIntegrals;
 namespace qchem::BasisSet
 {
 
-template <class T> const hmat_t<T>& CachedKinetic<T>::Kinetic() const
+template <class T> ReadOnly<hmat_t<T>> CachedKinetic<T>::Kinetic() const
 {
-    return this->Cache().template Get<T>(BasisCache::Own::Kinetic, this->CacheIndex(), [this]{ return this->MakeKinetic(); });
+    return ReadOnly<hmat_t<T>>(this->Cache().template Get<T>(BasisCache::Own::Kinetic, this->CacheIndex(), [this]{ return this->MakeKinetic(); }));
 }
 template class CachedKinetic<double>;
 template class CachedKinetic<dcmplx>;   // the periodic 1E bases (plane waves, GPW)

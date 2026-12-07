@@ -536,7 +536,7 @@ template <class T> double IrrepCD_Core<T>::GetTotalCharge() const
     // The trans matters for a genuinely COMPLEX Hermitian D,S (the complex-k Bloch case): sum(D % S) would be
     // Tr(D S^T) -- a different (still-real) value.  Same transpose fix as DM_Contract above; a no-op for real
     // symmetric S (trans(S)==S, byte-identical at Gamma / half-integer k).
-    return std::real(blazem::sum(Schur(itsDensityMatrix, blazem::trans(itsBasisSet->Overlap()))));
+    return std::real(blazem::sum(Schur(itsDensityMatrix, blazem::trans(itsBasisSet->Overlap().Ref()))));
 }
 
 
@@ -600,7 +600,7 @@ template <class T> double IrrepCD_Core<T>::SquaredDistanceTo(const tMixableDensi
     const IrrepCD_Core<T>* eicd = dynamic_cast<const IrrepCD_Core<T>*>(&cd);
     assert(eicd);
     assert(itsBasisSet->GetID() == eicd->itsBasisSet->GetID());
-    const mat_t<T> X=(itsDensityMatrix-eicd->itsDensityMatrix)*itsBasisSet->Overlap();
+    const mat_t<T> X=(itsDensityMatrix-eicd->itsDensityMatrix)*itsBasisSet->Overlap().Ref();
     return std::max(0.0, std::real(blazem::sum(Schur(X, blazem::trans(X)))));   // >= 0 exactly; the max takes off roundoff at the fixed point
 }
 
@@ -658,7 +658,7 @@ template class IrrepCD_HFPair<FiniteIrrepCD>;   // the finite leaf itself is no 
 template <class T> double PeriodicIrrepCD<T>::GetTotalCharge() const
 {
     if constexpr (std::is_same_v<T,dcmplx>)
-        return std::real(blazem::sum(Schur(this->itsDensityMatrix, blazem::trans(this->itsBasisSet->Overlap()))));   // the CACHED S: Make built two n×n temporaries per call
+        return std::real(blazem::sum(Schur(this->itsDensityMatrix, blazem::trans(this->itsBasisSet->Overlap().Ref()))));   // the CACHED S: Make built two n×n temporaries per call
     else
         return IrrepCD_Core<T>::GetTotalCharge();
 }

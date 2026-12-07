@@ -118,7 +118,7 @@ OrbitalImages MakeOrbitalImages(const Reference& ref, const WaveFunction::cWaveF
             const auto* img=dynamic_cast<const BasisSet::OrbitalImageSource*>(os.GetBasisSet());   // abstract -> abstract
             if (!bs || !img) throw std::logic_error("Response::MakeOrbitalImages: a block basis that cannot image its orbitals");
             Block b{Symmetry::Lattice_3D::Getk(ir.sym), ir.ms, bs, img, Coefficients(os, bs->GetNumFunctions()),
-                    cmat_t(bs->Overlap()), rvec_t(os.GetNumOrbitals()), rvec_t(os.GetNumOrbitals())};
+                    cmat_t(bs->Overlap().Ref()), rvec_t(os.GetNumOrbitals()), rvec_t(os.GetNumOrbitals())};
             size_t i=0;
             for (const auto* o : os.Iterate()) {b.e[i]=o->GetEigenEnergy(); b.f[i]=o->GetOccupation()/o->GetDegeneracy(); i++;}
             blocks.push_back(std::move(b));

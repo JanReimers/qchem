@@ -573,7 +573,7 @@ GridAuditResult MoleculeCalculation::AuditAgainst(const qcMesh::MeshParams& refe
             for (auto ibs : itsBasis->Iterate<BasisSet::Real_OIBS>())
             {
                 const std::unique_ptr<LASolver<double>> frame(LASolver<double>::Factory(qchem::Cholesky));
-                frame->SetBasisOverlap(ibs->Overlap());
+                frame->SetBasisOverlap(ibs->Overlap().Ref());
                 const std::string spin = s==Spin::Up ? "up" : s==Spin::Down ? "down" : "none";
                 FoldΔH(itsHam->MakeTermMatrices(ibs,s,d), hamRef->MakeTermMatrices(ibs,s,d), D.at(channel), 1.0, *frame, spin, block, R.terms);
                 if (shellsOf.size()<=block)   // a block's shells, once (the spin channels share the blocks); a SALC block is not an AO block

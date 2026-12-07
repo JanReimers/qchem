@@ -136,7 +136,7 @@ namespace qchem::BasisSet {
     template <class T> class Integrals_Kinetic : public virtual IrrepBasisSet_IDs {
     public:
         virtual hmat_t<T> MakeKinetic() const=0;
-        virtual const hmat_t<T>& Kinetic() const [[clang::lifetimebound]]=0;
+        virtual ReadOnly<hmat_t<T>> Kinetic() const=0;
         virtual bool CanPullbackKinetic() const=0;
         virtual Outcome<rvec3vec_t,AD::NoGradient> MakeKineticPullback(const hmat_t<T>& D, const Structure* st) const=0;
         virtual bool CanVirialKinetic() const;
