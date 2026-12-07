@@ -502,7 +502,11 @@ private:
     //! THE ENERGY OF A COMMITTED GEODESIC POINT, ALREADY IN HAND (OpenWork [G7] "GDM below the energy floor", lane A 2026-12-07).  Set by the
     //! loop to the row's E when the iteration committed a geodesic step: the next \c DirectMinStep starts AT that point under the same held
     //! fill, so its E(t = 0) is this number and needs no density build.  Empty after any other step and at a stage's start.
-    std::optional<double> itsHeldE0;
+    //! It carries the committed DENSITY with the energy: the carried E is used only when the next step's t = 0 density IS that density
+    //! (exact D equality).  Anything that moves the t = 0 point between the two -- the GDM aufbau re-pick swapping columns into the
+    //! occupied block (lane B review 2026-12-07), or any future change there -- then falls back to measuring E(0).
+    struct HeldE0 { double E; cd_t cd; };
+    std::optional<HeldE0> itsHeldE0;
     //! The density \c DirectMinStep returned IS the one its last line-search evaluation refreshed the Hamiltonian at (the committed t was
     //! the last trial), so the row's energy is a READ of that refresh (\c tHamiltonian::Read), not a second one.  Cleared once read.
     bool            itsCDRefreshed=false;

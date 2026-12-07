@@ -38,6 +38,12 @@ using std::ios;
 namespace qchem::SCFIterator
 {
 
+//! THE ROUNDOFF OF A WITHIN-BLOCK UNITARY ON D, relative to ‖D‖_F (DirectMinStep's carried E(t=0)).  D = C_occ C_occ† after C_occ → C_occ R
+//! (R unitary, the pseudo-canonical rotation) is the same D in exact arithmetic; in floating point each element picks up O(n ε) from the
+//! two products, which over the matrix is a few ε‖D‖_F (MEASURED Si k222: ~1e-15 relative, ≈ 5 ε).  1e4 ε (2.2e-12) leaves a margin of
+//! ~400 for larger blocks (the error grows like √n ε) and stays ~10 orders below a re-pick, whose ‖ΔD‖_F/‖D‖_F ≥ 1/√N_occ.
+constexpr double kSameDensityRoundoff = 1e4*std::numeric_limits<double>::epsilon();
+
 // Frontier spectrum of the current orbitals.  The energy levels are energy-ordered (multimap key), so
 // ε_HOMO is the highest-energy level still carrying occupation and ε_LUMO the LOWEST empty level -- over
 // ALL unoccupied levels, NOT just those above ε_HOMO (doc/GPWPlan 0h: the old above-the-HOMO-index scan
@@ -680,7 +686,7 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
         ReportImposedGroup(eb.charge.xcGroupResidual, eb.charge.xcAdjointResidual, itsIterationCount);
         E=eb.GetTotalEnergy();
         dE=(E-Eold)/fabs(E);
-        if (lineSearch && itsGeodesicTaken) itsHeldE0=E; else itsHeldE0.reset();   // the next geodesic's E(t=0) (DirectMinStep)
+        if (lineSearch && itsGeodesicTaken) itsHeldE0=HeldE0{E,itsCD}; else itsHeldE0.reset();   // the next geodesic's E(t=0) (DirectMinStep)
         itsAccelerator->SetEnergy(E); //the ladder gates its hand-off on the energy change
         FD=itsAccelerator->GetError(); //i.e. [F,D]
         // THE FIRST ROW OF AN EXACT RESUME MEASURES ITS OWN [F,D] (OpenWork [G7], lane S's r007 finding, lane A 2026-12-06).  The saved
@@ -989,11 +995,22 @@ template <class T> typename tSCFIterator<T>::cd_t tSCFIterator<T>::DirectMinStep
     cd_t lastRefreshed;
     itsCDRefreshed=false;
     // E(t = 0) IS ALREADY KNOWN after a committed geodesic step: this search starts AT the committed point, under the same held fill, and
-    // the row just evaluated its energy (itsHeldE0).  Evaluated only after any other step (a mixed fallback, a fixed-point hand-off, a
-    // stage's first step), where the convention may differ (above).
-    const double E0 = itsHeldE0 ? *itsHeldE0
+    // the row just evaluated its energy (itsHeldE0).  The carried E is used only when the t = 0 density just built IS the committed one
+    // (one D product, no collocation): the GDM aufbau re-pick, run inside BuildFockAndComputeSteps above, swaps columns into the occupied
+    // block, so t = 0 can sit on another manifold (lane B review 2026-12-07).  Measured after any other step (a mixed fallback, a
+    // fixed-point hand-off, a stage's first step), where the convention may differ (above), and whenever t = 0 moved.
+    // "IS" is equality up to ROUNDOFF, not bit equality: ComputeStep rotates each block's occupied columns to pseudo-canonical form, a
+    // unitary within the block that leaves D unchanged in exact arithmetic and moves it by a few ε‖D‖ in floating point (MEASURED, Si
+    // k222 resume: ‖ΔD‖_F 2.1-3.1e-15 on every carried step, so an exact == never carries).  A re-pick moves a whole orbital: ‖ΔD‖_F
+    // ≥ √2 × its occupation, O(1).  The gate sits between the two, sized to the roundoff of the rotation (kSameDensityRoundoff).
+    cd_t cd0(itsWaveFunction->GetChargeDensity());
+    const double dD0 = itsHeldE0 ? cd0->GetChangeFrom(*itsHeldE0->cd) : 0.0;
+    const bool carryE0 = itsHeldE0 && dD0 <= kSameDensityRoundoff*std::sqrt(cd0->Dot(*cd0));
+    if (qchem::Diagnostics::Enabled("gdm_trace") && itsHeldE0)
+        std::cout << "[gdm] t=0 vs committed D: |dD|_F " << dD0 << " of |D|_F " << std::sqrt(cd0->Dot(*cd0))
+                  << (carryE0 ? " -- E(0) carried" : " -- E(0) measured") << std::endl;
+    const double E0 = carryE0 ? itsHeldE0->E
                     : [&]{ qchem::report::Phase censusPhase("linesearch"); qchem::report::Timed timed("scf: line-search energy E(t) (density build + all terms)");
-                           cd_t cd0(itsWaveFunction->GetChargeDensity());
                            lastRefreshed=cd0;
                            return itsHamiltonian->At(nullptr, cd0.get()).GetTotalEnergy().GetTotalEnergy()
                                 + itsOccPolicy->EntropyTerm(); }();

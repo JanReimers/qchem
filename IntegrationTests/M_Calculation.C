@@ -14,6 +14,8 @@
 #include <memory>
 #include <string>
 #include <vector>
+#include <cstdio>      // sscanf: the GDM trace lines (DZVP_C repick gate)
+#include <sstream>
 
 import qchem.MoleculeCalculation;
 import qchem.AtomCalculation;     // a molecule state offered to an atom run (refused by kind)
@@ -26,6 +28,7 @@ import qchem.Types;        // Vector3D
 import qchem.Reporting;    // report:: -- the run report the facade emits (scf section)
 import qchem.Hamiltonian.Types;   // CoulombRoute / CoulombFit (the δ-fit sharing gate)
 import qchem.Mesh;                // qcMesh::MeshParams
+import qchem.Diagnostics;         // Diagnostics::Scoped (the GDM trace, DZVP_C repick gate)
 using namespace qchem;
 
 using qchem::MoleculeCalculation;
@@ -658,4 +661,35 @@ TEST(DZVP_H2O, HF_ASavedStateIsJudgedByClass)
     std::filesystem::remove(path);
     ASSERT_FALSE(atom);
     EXPECT_EQ(atom.Error().why, qchem::RestartRefusal::Why::Kind);
+}
+
+
+// A GDM STEP CARRIES ITS E(t = 0) ONLY WHEN t = 0 IS THE COMMITTED DENSITY (OpenWork [G7] "GDM below the energy floor", lane B's review
+// 2026-12-07).  The next step's E(t=0) is the row's E, carried, so no density is built for it -- but the aufbau re-pick runs INSIDE the
+// next BuildFockAndComputeSteps and swaps columns into the occupied block, so t = 0 then sits on another manifold and the carried E is
+// the OLD manifold's.  Carbon's LDA triplet in dzvp re-picks right after committed step 1 (a 0.3 mHa 2p crossing, ‖ΔD‖_F 1.04 of 2.03);
+// every later step carries (‖ΔD‖_F ~1e-15: the pseudo-canonical rotation's roundoff).  The trace states which path each step took.
+TEST(DZVP_C, LDA_M3_GDM_ARepickedStepMeasuresItsE0)
+{
+    qchem::AcceleratorOptions acc; acc.gdm.aufbauTol=1e-6;
+    Molecule c; c.Insert(Site{6, Vector3D<double>(0,0,0)});
+    qchem::Diagnostics::Scoped trace("gdm_trace");
+    testing::internal::CaptureStdout();
+    auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(c, {.multiplicity=3, .model=Model::LDA,
+        .accelerator=qchem::SCFAccelerators::Type::GDM, .molecule={.basis="dzvp"}}, acc)).TakeValue();
+    (void)calc->Converge();
+    const std::string out=testing::internal::GetCapturedStdout();
+    ASSERT_TRUE(calc->IsConverged()) << out;
+    // Each "[gdm] t=0 vs committed D: |dD|_F x of |D|_F y -- E(0) carried|measured" line: a carried step's t = 0 is the committed D to
+    // roundoff, a measured one after a committed step moved by a whole orbital (the re-pick).
+    std::istringstream is(out); std::string line; int carried=0, measured=0;
+    while (std::getline(is,line))
+    {
+        double dD=0, D=0;
+        if (std::sscanf(line.c_str(), "[gdm] t=0 vs committed D: |dD|_F %lf of |D|_F %lf", &dD, &D)!=2) continue;
+        if (line.find("E(0) carried")!=std::string::npos) { carried++;  EXPECT_LT(dD, 1e-12*D) << line; }
+        else                                              { measured++; EXPECT_GT(dD, 0.1*D)   << line << ": measured without a re-pick"; }
+    }
+    EXPECT_GE(measured, 1) << "the re-pick after committed step 1 must make the next step MEASURE its E(0)\n" << out;
+    EXPECT_GE(carried, 5)  << "every later step starts at its committed D and carries E(0)\n" << out;
 }
