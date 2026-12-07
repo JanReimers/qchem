@@ -25,7 +25,7 @@ import qchem.Reporting;
 import qchem.Pseudopotential.Set;           // PseudopotentialSet -- the run's PP, which the basis file's provenance is checked against
 import qchem.Outcome;
 import qchem.BasisSet.Lattice.BasisSet;   // VetStageTrim, GPWParams
-import qchem.BasisSet.Gaussian.Point.ShellTrim;
+import qchem.BasisSet.Gaussian.Point.LMultipletTrim;
 import qchem.RunPolicy;
 import qchem.Policy;                        // policy::Report: the two-run split files its row
 import qchem.PeriodicTable;                 // the material's element symbols, for an inlined basis
@@ -217,7 +217,7 @@ GaussianBasisRecipe RecipeOf(const RunSpec::Basis& b)
     GaussianBasisRecipe r{.file=b.inlineBsd.empty() ? b.file : MaterializedBasis(b.inlineBsd), .autoTrim=b.autoTrim, .angular=b.angular};
     // A REGISTERED name keeps its typed handle; any other stem in the data directory is read as that file.
     if (!BasisSet::Gaussian::RegisteredBasis(b.data, r.data) && r.file.empty()) r.file=BasisSet::Gaussian::BasisFileOfName(b.data);
-    for (const auto& t : b.trim) r.trim.shells.push_back({t.Z, t.l, rvec_t(1,t.alpha)});
+    for (const auto& t : b.trim) r.trim.removed.push_back({t.Z, t.l, rvec_t(1,t.alpha)});
     return r;
 }
 

@@ -1,5 +1,5 @@
-// File: BasisSet/Gaussian/Point/Imp/ShellTrim.C  The trim value and its reader decorator.
-module qchem.BasisSet.Gaussian.Point.ShellTrim;
+// File: BasisSet/Gaussian/Point/Imp/LMultipletTrim.C  The trim value and its reader decorator.
+module qchem.BasisSet.Gaussian.Point.LMultipletTrim;
 import std.compat;
 import qchem.PeriodicTable;   // the element symbol in the report
 import qchem.Structure;       // Site::Z
@@ -7,9 +7,9 @@ import qchem.Structure;       // Site::Z
 namespace qchem::BasisSet::Gaussian
 {
 
-bool ShellTrim::Removes(int Z, int l, const rvec_t& ex) const
+bool LMultipletTrim::Removes(int Z, int l, const rvec_t& ex) const
 {
-    for (const auto& s : shells)
+    for (const auto& s : removed)
     {
         if (s.Z!=Z || s.l!=l || s.exponents.size()!=ex.size()) continue;
         bool same=true;
@@ -20,12 +20,12 @@ bool ShellTrim::Removes(int Z, int l, const rvec_t& ex) const
     return false;
 }
 
-std::ostream& ShellTrim::Write(std::ostream& os) const
+std::ostream& LMultipletTrim::Write(std::ostream& os) const
 {
-    if (shells.empty()) return os << "(none)";
-    for (size_t i=0;i<shells.size();i++)
+    if (removed.empty()) return os << "(none)";
+    for (size_t i=0;i<removed.size();i++)
     {
-        const auto& s=shells[i];
+        const auto& s=removed[i];
         os << (i?"; ":"") << thePeriodicTable().GetSymbol(s.Z) << " l=" << s.l << " {";
         for (size_t k=0;k<s.exponents.size();k++) os << (k?",":"") << s.exponents[k];
         os << "}";

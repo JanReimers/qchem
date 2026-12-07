@@ -105,13 +105,13 @@ namespace qchem::BasisSet::Gaussian
     }
 
     tBasisSet<double>* Factory(BasisSetData data, const Structure* cl, Engine engine, Angular angular,
-                               const ShellTrim& trim)
+                               const LMultipletTrim& trim)
     {
         return FactoryFromFile(BasisName(data)+".bsd", cl, engine, angular, trim);
     }
 
     tBasisSet<double>* FactoryFromFile(const std::string& bsdFile, const Structure* cl, Engine engine, Angular angular,
-                                       const ShellTrim& trim)
+                                       const LMultipletTrim& trim)
     {
         Gaussian94Reader file(BasisFile(bsdFile));
         TrimmingReader reader(file, trim);   // pin 22: the vet-stage trim applied AS the file is read

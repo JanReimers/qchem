@@ -9,7 +9,7 @@ target_sources(qcGaussian_BS PRIVATE
     Imp/BasisFiles.C
     Readers/Imp/Gaussian94.C
     Readers/Imp/Gaussian94Import.C
-    Imp/ShellTrim.C
+    Imp/LMultipletTrim.C
     Imp/Reader.C         # ReadContractions: the one shell loop, and its basis.elements report rows
 )
 target_sources(qcGaussian_BS PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
@@ -20,7 +20,7 @@ target_sources(qcGaussian_BS PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FIL
     Reader.C
     Readers/Gaussian94.C
     Readers/Gaussian94Import.C   # a Gaussian94 basis from outside (the Basis Set Exchange) -> the BasisSetData layout
-    ShellTrim.C          # the vet-stage basis trim (pin 22): a value + a Reader decorator
+    LMultipletTrim.C          # the vet-stage basis trim (pin 22): a value + a Reader decorator
 )
 add_subdirectory(PG_Spherical)
 add_subdirectory(PG_LibCint)

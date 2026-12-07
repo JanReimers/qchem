@@ -4645,10 +4645,10 @@ Outcome<PESPoint, PESFailure> SolidSession::ConvergeAt(const std::optional<rmat3
         const GaussianBasisRecipe& recipe=*S.recipe;
         if (S.opts.orthoTol>0.0)
         {
-            auto make=[&](const BasisSet::Gaussian::ShellTrim& t)
+            auto make=[&](const BasisSet::Gaussian::LMultipletTrim& t)
             {
                 GaussianBasisRecipe r=recipe;
-                r.trim.shells.insert(r.trim.shells.end(), t.shells.begin(), t.shells.end());
+                r.trim.removed.insert(r.trim.removed.end(), t.removed.begin(), t.removed.end());
                 return r.Make(*point->cell, *S.pp);
             };
             BasisSet::Lattice::VetTrimResult vet;

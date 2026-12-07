@@ -21,7 +21,7 @@ import qchem.Structure;
 import qchem.UnitCell;
 import qchem.BasisSet;
 import qchem.BasisSet.Gaussian.Point.Factory;
-import qchem.BasisSet.Lattice.BasisSet;   // VetStageTrim, ShellTrim
+import qchem.BasisSet.Lattice.BasisSet;   // VetStageTrim, LMultipletTrim
 import qchem.Types;
 import qchem.BasisSet.Gaussian.Lattice.LatticeSum1E;   // GaussianSharpness::Tolerances (what the built basis computes at)
 import qchem.Materials;   // Si_diamond (the xc.rho policy case)
@@ -35,7 +35,7 @@ import qchem.Structure.MeshFactory;   // MakeMeshMaker (a GPW basis demands its 
 
 using namespace qchem;
 using BasisSet::Gaussian::BasisSetData;
-using BasisSet::Gaussian::ShellTrim;
+using BasisSet::Gaussian::LMultipletTrim;
 
 namespace
 {
@@ -58,13 +58,13 @@ TEST(SolidSetup, ARecipeFreezesTheTrimTheVetLoopDecides)
     ASSERT_TRUE(setup->recipe);
     EXPECT_FALSE(setup->recipe->autoTrim) << "the vet loop runs ONCE, at the reference geometry; the recipe keeps its decision";
     // The deck's twin: the same loop, run by hand on the same cell.
-    auto make=[&](const ShellTrim& t){ return std::shared_ptr<const BasisSet::Real_BS>(BasisSet::Gaussian::Factory(
+    auto make=[&](const LMultipletTrim& t){ return std::shared_ptr<const BasisSet::Real_BS>(BasisSet::Gaussian::Factory(
         BasisSetData::VALENCE_LOWQ_VA, &cell, BasisSet::Gaussian::Engine::MnD, BasisSet::Gaussian::Angular::Cartesian, t)); };
     const auto twin=BasisSet::Lattice::VetStageTrim(lat, MakeMeshMaker(lat.GetUnitCell()), make, {}, kNa2.orthoTol);
     ASSERT_FALSE(twin.trim.empty()) << "the compressed cell must be near-dependent, or this test tests nothing";
-    const ShellTrim& frozen=setup->recipe->trim;
-    ASSERT_EQ(frozen.shells.size(), twin.trim.shells.size());
-    for (const auto& s : twin.trim.shells)
+    const LMultipletTrim& frozen=setup->recipe->trim;
+    ASSERT_EQ(frozen.removed.size(), twin.trim.removed.size());
+    for (const auto& s : twin.trim.removed)
         EXPECT_TRUE(frozen.Removes(s.Z, s.l, s.exponents)) << "Z=" << s.Z << " l=" << s.l;
     EXPECT_EQ(setup->mol->GetNumFunctions(), twin.mol->GetNumFunctions());
     // Rebuilt from the frozen recipe -- what a geometry step does -- the basis is the trimmed one, with no second vet.
@@ -108,7 +108,7 @@ TEST(SolidSetup, TheShellWhatIfNeedsARecipe)
     UnitCell cell=TwoNa(5.0);
     Lattice_3D lat(cell, ivec3_t(1,1,1));
     std::shared_ptr<const BasisSet::Real_BS> mol(BasisSet::Gaussian::Factory(BasisSetData::VALENCE_LOWQ_VA, &cell,
-        BasisSet::Gaussian::Engine::MnD, BasisSet::Gaussian::Angular::Cartesian, ShellTrim{}));
+        BasisSet::Gaussian::Engine::MnD, BasisSet::Gaussian::Angular::Cartesian, LMultipletTrim{}));
     const auto setup=SolidSetup::Resolve(lat, mol, kNa2);
     EXPECT_THROW(setup->MakeShellConditioning(), std::invalid_argument) << "a pre-built basis has no recipe to clear the trim of";
     EXPECT_THROW(setup->MakeVetTrim(1e-4), std::invalid_argument);
@@ -125,7 +125,7 @@ TEST(SolidSetup, AnAutoTrimAtStatedPairLoopTolerancesResolves)
     const auto setup=SolidSetup::Resolve(lat, GaussianBasisRecipe{.data=BasisSetData::VALENCE_LOWQ_VA, .autoTrim=true}, o);
     EXPECT_FALSE(setup->recipe->trim.empty());
     EXPECT_FALSE(setup->MakeShellConditioning()->Shells().empty());
-    EXPECT_EQ(setup->MakeVetTrim(o.orthoTol).shells.size(), setup->recipe->trim.shells.size());
+    EXPECT_EQ(setup->MakeVetTrim(o.orthoTol).removed.size(), setup->recipe->trim.removed.size());
 }
 
 TEST(SolidSetup, AnAutoTrimWithNoOrthoTolIsRefused)
