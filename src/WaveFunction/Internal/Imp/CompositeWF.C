@@ -251,7 +251,7 @@ template <class T> void tCompositeWF<T>::DoSCFIteration(tHamiltonian<T>& ham,con
         // guards remain the correctness mechanism; this only means that in the ordinary path nothing is
         // written below.  See tDynamic_HT::RefreshForDensity for why a stronger claim would be false.
         qchem::report::Phase censusPhase("refresh"); qchem::report::Timed timed("scf: eager refresh (density-derived, k-independent)");
-        H.emplace(ham.At(itsBS, cd));   // THE HAMILTONIAN AT cd (OOD V1.41): the refresh runs here, the blocks below only read
+        H.emplace(ham.RefreshFor(itsBS, cd));   // THE HAMILTONIAN AT cd (OOD V1.41): the refresh runs here, the blocks below only read
     }
     {
         // itsBS (the whole/composite basis) IS the cross-irrep view a dynamic term may exploit: Iterate<tobs_t>()

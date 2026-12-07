@@ -975,7 +975,7 @@ template <class T> typename tSCFIterator<T>::cd_t tSCFIterator<T>::DirectMinStep
         else
         {   // the same eager refresh the fixed-point path runs -- see tCompositeWF::DoSCFIteration for why
             qchem::report::Phase censusPhase("refresh"); qchem::report::Timed timed("scf: eager refresh (density-derived, k-independent)");
-            H.emplace(itsHamiltonian->At(itsBS, itsCD.get()));
+            H.emplace(itsHamiltonian->RefreshFor(itsBS, itsCD.get()));
         }
         stepped=itsWaveFunction->BuildFockAndComputeSteps(*H);
     }
@@ -1032,7 +1032,7 @@ template <class T> typename tSCFIterator<T>::cd_t tSCFIterator<T>::DirectMinStep
     const double E0 = carryE0 ? itsHeldE0->E
                     : [&]{ qchem::report::Phase censusPhase("linesearch"); qchem::report::Timed timed("scf: line-search energy E(t) (density build + all terms)");
                            lastRefreshed=cd0; lastWithBasis=false;
-                           return itsHamiltonian->At(nullptr, cd0.get()).GetTotalEnergy().GetTotalEnergy()
+                           return itsHamiltonian->RefreshFor(nullptr, cd0.get()).GetTotalEnergy().GetTotalEnergy()
                                 + itsOccPolicy->EntropyTerm(); }();
     const bool trace=qchem::Diagnostics::Enabled("gdm_trace");
     if (trace && std::fabs(E0-Ecur)>1e-6)
@@ -1049,7 +1049,7 @@ template <class T> typename tSCFIterator<T>::cd_t tSCFIterator<T>::DirectMinStep
         qchem::report::Phase censusPhase("linesearch"); qchem::report::Timed timed("scf: line-search energy E(t) (density build + all terms)");
         cd_t cdt(itsWaveFunction->GetChargeDensity());                //std-managed (no freed-address reuse)
         lastRefreshed=cdt; lastWithBasis=false;
-        return itsHamiltonian->At(nullptr, cdt.get()).GetTotalEnergy().GetTotalEnergy()+itsOccPolicy->EntropyTerm();
+        return itsHamiltonian->RefreshFor(nullptr, cdt.get()).GetTotalEnergy().GetTotalEnergy()+itsOccPolicy->EntropyTerm();
     };
     // RESOLVED DESCENT (a named calibration, lane B's review 2026-12-06).  A line search LEARNS (step memory, kappa) only from an accept
     // that lowered E by at least ResolvedDescentSigmas x sigmaE: the parabola's curvature error scales like sigmaE / (drop), so a drop
@@ -1425,7 +1425,7 @@ template <class T> EnergyBreakdown tSCFIterator<T>::TotalEnergy(const tDM_CD<T>*
     // Bucketed because a term's GetEnergy is real per-iteration work, not bookkeeping: the Hartree pairing
     // and the XC energies both live under here (doc/ParallelAndOraclePlan.md 1.1).
     qchem::report::Phase censusPhase("energy"); qchem::report::Timed timed("scf: total energy (all terms)");
-    EnergyBreakdown eb=itsHamiltonian->At(nullptr, cd).GetTotalEnergy();   // the Hamiltonian AT cd (OOD V1.41)
+    EnergyBreakdown eb=itsHamiltonian->RefreshFor(nullptr, cd).GetTotalEnergy();   // the Hamiltonian AT cd (OOD V1.41)
     eb.Add("MinusTS", itsOccPolicy->EntropyTerm(), EnergyRole::Entropy, 0.0);   // the Mermin -TS: an energy, not in any eigenvalue
     return eb;
 }
@@ -1470,7 +1470,7 @@ template <class T> double tSCFIterator<T>::GradientNormRefreshedAt(const tCharge
     std::optional<qchem::Hamiltonian::tHamiltonianAt<T>> H;
     {
         qchem::report::Timed timed("scf: line-search [F,D] trial refresh (density-derived, k-independent)");
-        H.emplace(itsHamiltonian->At(itsBS, cd));
+        H.emplace(itsHamiltonian->RefreshFor(itsBS, cd));
     }
     return itsWaveFunction->GradientNormAt(*H);
 }
@@ -1480,7 +1480,7 @@ template <class T> std::optional<EnergyBreakdown> tSCFIterator<T>::TaylorEnergy(
     const auto* din=dynamic_cast<const tDM_CD<T>*>(&in);   // abstract -> abstract: a field mixer's ρ̃ has no D
     if (!din) return std::nullopt;
     qchem::report::Phase censusPhase("energyT"); qchem::report::Timed timed("scf: first-order energy E_T (E[D_in] + Tr F[D_in](D_out-D_in))");
-    // E[D_in]: the Hamiltonian is ALREADY refreshed at D_in (this step's Fock), so this is a READ, no refresh: At(itsBS, D_in)
+    // E[D_in]: the Hamiltonian is ALREADY refreshed at D_in (this step's Fock), so this is a READ, no refresh: RefreshFor(itsBS, D_in)
     // rebuilt every Fock block at the density they were just built for (BuildBlocks always rebuilds) -- a whole second GPW
     // integrate-back per step, hidden by the gather memo (lane G census 2026-12-05: Si Γ, 20 of that memo's 22 hits).  Read()
     // (user ruling 2026-12-05) keeps the blocks this step's Fock built, stamped with D_in; the stamp check throws if they were

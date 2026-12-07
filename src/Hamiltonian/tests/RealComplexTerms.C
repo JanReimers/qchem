@@ -849,7 +849,7 @@ TEST(RealComplexTerms, ARealTRIMGPWBlockGivesTheOneElectronAndPPForcesAndVirials
     EXPECT_LT(dV, 1e-12*bigV) << "the real TRIM block and the Bloch block give different kinetic + PP + Pulay virials";
 
     // The STRESS is the virial over the cell volume, unsymmetrised (CellHalf_Design §5); with a term that has no virial it REFUSES, naming it.
-    const rmat3d_t σ=ham.At(&cxBS, cdc.get()).Stress(cdc.get(), cell);
+    const rmat3d_t σ=ham.RefreshFor(&cxBS, cdc.get()).Stress(cdc.get(), cell);
     const double Ω=cell.GetCellVolume();
     for (size_t a=1;a<=3;a++) for (size_t b=1;b<=3;b++) EXPECT_DOUBLE_EQ(σ(a,b), Vc(a,b)/Ω) << "Stress = MakeVirial / Ω, component " << a << b;
     // A local field WITHOUT the closed-Gaussian form (a Gaussian-smeared nucleus) takes GPW's grid sweep, which has no derivative: the term
@@ -860,7 +860,7 @@ TEST(RealComplexTerms, ARealTRIMGPWBlockGivesTheOneElectronAndPPForcesAndVirials
     ASSERT_EQ(mv.size(), 1u) << "exactly the grid-swept short PP has no virial";
     EXPECT_NE(mv[0].find("Ven_PP_Short"), std::string::npos) << mv[0];
     EXPECT_NE(mv[0].find("virial"), std::string::npos) << mv[0];
-    try { (void)withPP.At(&cxBS, cdc.get()).Stress(cdc.get(), cell); FAIL() << "a Stress with a missing virial must throw"; }
+    try { (void)withPP.RefreshFor(&cxBS, cdc.get()).Stress(cdc.get(), cell); FAIL() << "a Stress with a missing virial must throw"; }
     catch (const std::logic_error& e) { EXPECT_NE(std::string(e.what()).find("MissingVirials"), std::string::npos) << e.what(); }
 }
 

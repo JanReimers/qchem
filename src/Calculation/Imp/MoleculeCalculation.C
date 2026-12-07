@@ -482,7 +482,7 @@ rvec3vec_t MoleculeCalculation::MakeForces() const
     if (!itsScf || !itsHam) throw std::logic_error("MoleculeCalculation::MakeForces: no converged point yet");
     const auto D=MakeCarriedDensity(MakeCarry());
     const auto W=MakeCarriedDensity(Carry{MakeEnergyWeightedDensity()});
-    return itsHam->At(itsBasis, D.get()).Forces(W.get(), itsStructure.get());
+    return itsHam->RefreshFor(itsBasis, D.get()).Forces(W.get(), itsStructure.get());
 }
 
 std::unique_ptr<qchem::ChargeDensity::rDM_CD> MoleculeCalculation::MakeCarriedDensity(const Carry& carry) const

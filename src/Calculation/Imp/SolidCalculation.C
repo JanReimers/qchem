@@ -4375,7 +4375,7 @@ rvec3vec_t SolidCalculation::MakeForces() const
     if (!itsImp->ham || !itsImp->cd) throw std::logic_error("SolidCalculation::MakeForces: no converged run");
     const auto W=MakeEnergyWeightedDensity();
     itsImp->ham->RefreshForDensity(itsImp->bs.get(), itsImp->cd.get());   // the terms' density state (a post-SCF audit may have moved it)
-    return itsImp->ham->At(itsImp->bs.get(), itsImp->cd.get()).Forces(W.get(), itsImp->st.get());
+    return itsImp->ham->RefreshFor(itsImp->bs.get(), itsImp->cd.get()).Forces(W.get(), itsImp->st.get());
 }
 
 rmat3d_t SolidCalculation::MakeStress(const UnitCell& cell) const
@@ -4383,7 +4383,7 @@ rmat3d_t SolidCalculation::MakeStress(const UnitCell& cell) const
     if (!itsImp->ham || !itsImp->cd) throw std::logic_error("SolidCalculation::MakeStress: no converged run");
     const auto W=MakeEnergyWeightedDensity();
     itsImp->ham->RefreshForDensity(itsImp->bs.get(), itsImp->cd.get());
-    return itsImp->ham->At(itsImp->bs.get(), itsImp->cd.get()).Stress(W.get(), cell);
+    return itsImp->ham->RefreshFor(itsImp->bs.get(), itsImp->cd.get()).Stress(W.get(), cell);
 }
 
 SolidCalculation::PointGradient SolidCalculation::Gradient(bool stress) const
