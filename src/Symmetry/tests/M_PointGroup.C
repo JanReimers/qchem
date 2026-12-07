@@ -380,3 +380,31 @@ TEST(PointGroup, SymOp_basics)
     EXPECT_NEAR(Rr.y, -2.0, 1e-12);
     EXPECT_NEAR(Rr.z,  3.0, 1e-12);
 }
+
+// V-SYM-ONE-SYMOP step 1: the factories of the one SymOp type build the named operations' matrices BIT FOR BIT (so moving a
+// caller onto them cannot move a number), and a point op that carries a translation is refused.
+TEST(PointGroup, ThePointOpFactoriesBuildTheNamedOperationsBitForBit)
+{
+    const rvec3_t a(0.3,-1.1,0.7), b(1.0,0.0,0.0);
+    auto same=[](const Matrix3D<double>& x, const Matrix3D<double>& y)
+    {
+        for (int i=1;i<=3;i++) for (int j=1;j<=3;j++) if (x(i,j)!=y(i,j)) return false;
+        return true;
+    };
+    EXPECT_TRUE(same(Op::E().W,         SymOp::E().Matrix()));
+    EXPECT_TRUE(same(Op::Inversion().W, SymOp::Inversion().Matrix()));
+    for (int n : {2,3,4,6}) for (int p : {1,2})
+    {
+        EXPECT_TRUE(same(Op::Cn(a,n,p).W, SymOp::Cn(a,n,p).Matrix()));
+        EXPECT_TRUE(same(Op::Sn(a,n,p).W, SymOp::Sn(a,n,p).Matrix()));
+    }
+    EXPECT_TRUE(same(Op::Sigma(a).W, SymOp::Sigma(a).Matrix()));
+    EXPECT_TRUE(same(Op::Sigma(b).W, SymOp::Sigma(b).Matrix()));
+    const auto c2=Op::Cn(rvec3_t(0,0,1),2);
+    EXPECT_EQ(c2.tau*c2.tau, 0.0);
+
+    const std::vector<SymPoint> pts{{1, rvec3_t(1,0,0)}, {1, rvec3_t(-1,0,0)}};
+    EXPECT_TRUE(IsSymmetryOf(c2, pts, rvec3_t(0,0,0), 1e-9));
+    auto shifted=c2; shifted.tau=rvec3_t(0.5,0,0);
+    EXPECT_THROW(IsSymmetryOf(shifted, pts, rvec3_t(0,0,0), 1e-9), std::invalid_argument);
+}

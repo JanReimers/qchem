@@ -2,6 +2,7 @@
 module qchem.Symmetry.Molecule.PointGroup;
 import std.compat;
 import qchem.Matrix3D;      // Matrix3D, Eigen3 + SymEigen3 (real symmetric 3x3 eigensolve)
+import qchem.Symmetry.SymOp;
 
 namespace qchem::Symmetry::Molecule
 {
@@ -54,6 +55,17 @@ SymOp SymOp::Sn(const rvec3_t& axis, int n, int power)
     return SymOp(ReflMatrix(u) * RotMatrix(u, 2.0*Pi*power/n), Kind::Sn, n, u); // sigma_h o C_n^power
 }
 
+namespace Op
+{
+using PointOp=::qchem::Symmetry::SymOp;
+static PointOp At(const Matrix3D<double>& W) {return {W, rvec3_t(0,0,0), ::qchem::Symmetry::SpinAction::None};}
+PointOp E        () {return At(Matrix3D<double>(1,0,0, 0,1,0, 0,0,1));}
+PointOp Inversion() {return At(Matrix3D<double>(-1,0,0,0,-1,0,0,0,-1));}
+PointOp Cn   (const rvec3_t& axis, int n, int power) {const rvec3_t u=Normalize(axis); return At(RotMatrix(u, 2.0*Pi*power/n));}
+PointOp Sigma(const rvec3_t& normal)                 {return At(ReflMatrix(Normalize(normal)));}
+PointOp Sn   (const rvec3_t& axis, int n, int power) {const rvec3_t u=Normalize(axis); return At(ReflMatrix(u) * RotMatrix(u, 2.0*Pi*power/n));}
+} // namespace Op
+
 std::string SymOp::Label() const
 {
     switch (itsKind)
@@ -78,10 +90,16 @@ rvec3_t Centroid(const std::vector<SymPoint>& pts)
 bool IsSymmetryOf(const SymOp& op, const std::vector<SymPoint>& pts,
                   const rvec3_t& origin, double tol)
 {
+    return IsSymmetryOf(::qchem::Symmetry::SymOp{op.Matrix(), rvec3_t(0,0,0), ::qchem::Symmetry::SpinAction::None}, pts, origin, tol);
+}
+bool IsSymmetryOf(const ::qchem::Symmetry::SymOp& op, const std::vector<SymPoint>& pts,
+                  const rvec3_t& origin, double tol)
+{
+    if (op.tau*op.tau!=0.0) throw std::invalid_argument("IsSymmetryOf: a point operation about a held origin has tau = 0");
     double tol2 = Square(tol);
     for (const auto& p : pts)
     {
-        rvec3_t image = origin + op.Apply(p.r - origin);
+        rvec3_t image = origin + op.W*(p.r - origin);
         bool found = false;
         for (const auto& q : pts)
         {

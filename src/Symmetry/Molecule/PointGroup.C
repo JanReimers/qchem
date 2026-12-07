@@ -11,6 +11,7 @@ export module qchem.Symmetry.Molecule.PointGroup;
 import std.compat;
 export import qchem.Types;       // rvec3_t
 export import qchem.Matrix3D;    // Matrix3D, Vector3D, Determinant, operators
+import qchem.Symmetry.SymOp;     // Symmetry::SymOp {W|tau}: the ONE operation type (V-SYM-ONE-SYMOP)
 
 export namespace qchem::Symmetry::Molecule
 {
@@ -55,12 +56,30 @@ private:
     rvec3_t          itsAxis;
 };
 
+//! \brief The named point-group operations, as FACTORIES of the one structure-neutral \c Symmetry::SymOp
+//! (OOD-SOLID-Cleanup V-SYM-ONE-SYMOP): a point group is the \f$\tau=0\f$, \f$A=1\f$ case \c SymOp.C documents.
+//! Each returns \f$\{W|0\}\f$ with \a W Cartesian, acting about a shared origin the caller holds (the centroid);
+//! \c IsSymmetryOf and \c FiniteGroup take that origin.  The axis / plane normal need not be unit length.
+//!   proper   (det +1):  E, C_n;   improper (det -1):  i, sigma, S_n
+namespace Op
+{
+    ::qchem::Symmetry::SymOp E        ();
+    ::qchem::Symmetry::SymOp Inversion();
+    ::qchem::Symmetry::SymOp Cn       (const rvec3_t& axis,   int n, int power=1); //!< proper rotation C_n^power
+    ::qchem::Symmetry::SymOp Sigma    (const rvec3_t& normal);                     //!< mirror plane (given its normal)
+    ::qchem::Symmetry::SymOp Sn       (const rvec3_t& axis,   int n, int power=1); //!< improper rotation S_n^power = sigma_h o C_n^power
+}
+
 // Symmetry-invariant origin: the (unweighted) centroid of the points.  Every symmetry
 // operation of the set permutes the points, hence fixes their centroid.
 rvec3_t Centroid(const std::vector<SymPoint>& pts);
 
 // Does `op` (acting about `origin`) map every point onto a same-species point within `tol`?
 bool IsSymmetryOf(const SymOp& op, const std::vector<SymPoint>& pts,
+                  const rvec3_t& origin, double tol);
+//! The same test for a point operation \f$\{W|0\}\f$ acting about \a origin.  THROWS (std::invalid_argument) on
+//! \f$\tau\neq0\f$: an op that carries its own translation is not a point operation about a held origin.
+bool IsSymmetryOf(const ::qchem::Symmetry::SymOp& op, const std::vector<SymPoint>& pts,
                   const rvec3_t& origin, double tol);
 
 //---------------------------------------------------------------------------------------
