@@ -224,6 +224,14 @@ set(ChargeDensityDataPath "CHARGEDENSITY_DATA_PATH=\"${PROJECT_SOURCE_DIR}/src/C
 
 enable_language (Fortran)
 enable_testing()
+# The source audits below (HubInterfaceAudit, SettingsDocAudit, GetenvAudit, CrossProductAudit) run python3.  Without it each one fails
+# in 0.01 s with "python3: command not found", a red that names no fix (stock Ubuntu 26.04 container, lane G 2026-12-06), so it is
+# refused here instead.  Not skipped: a skipped gate reads green.
+find_program(QCHEM_PYTHON3 NAMES python3)
+if(NOT QCHEM_PYTHON3)
+    message(FATAL_ERROR "The source audits ctest runs (HubInterfaceAudit, SettingsDocAudit, GetenvAudit, CrossProductAudit) need python3, "
+        "and none is on the PATH.\n-- To fix this, please install python3 (Debian/Ubuntu: python3) and reconfigure.")
+endif()
 # The written module rule as a test: no PUBLIC module unit may re-export an .Internal. module (V1.20c/d).
 add_test(NAME InternalReexportAudit COMMAND ${PROJECT_SOURCE_DIR}/scripts/audit-internal-reexports ${PROJECT_SOURCE_DIR}/src)
 # The tier-1 abstract hubs are PROTECTED faces (V-INTERFACE-TIERS step 3): each one's exported declarations and re-exports against
