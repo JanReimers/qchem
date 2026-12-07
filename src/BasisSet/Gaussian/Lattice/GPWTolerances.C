@@ -81,7 +81,15 @@ struct CollocationRoute
 //!    and XC subsamples Hartree's OWN collocation: one collocation per iteration, Hartree's rung raster raised.
 //! A ladder with no rung ignores it.  The deck states \c Auto, \c PairsOnL0 or \c RungMultiple (`solid.xcRungFeed`); the facade
 //! resolves Auto to one of these two before the ladder is built.
-enum class XCRungFeed { PairsOnL0, RungMultiple };
+//!  - \c None: the run has NO raw XC feed (its XC is a Becke mesh or a delta fit, not the plane-wave fit on the raster), so nothing reads
+//!    \f$\rho[D]\f$ at L0's points and the rung's pairs are collocated once, for Hartree only.  The facade sets it (\c XCRungNotOnRaster);
+//!    a raw assembly on a ladder WITH a rung then THROWS, since dropping the rung would be the band-truncation error above.  Before
+//!    2026-12-07 such a run carried \c PairsOnL0 ("B is no work there"), true while the B collocation sat inside the raw closure; once the
+//!    level stage collocated it eagerly (D-COLLOCMEMO-DENSITY-STATE, 1c1a68834) every density paid it unread (LiCoO2 k222: +220 s, +30%).
+enum class XCRungFeed { PairsOnL0, RungMultiple, None };
+//! The realization's short name (the tolerances' Describe and cache key, the policy rows).
+inline const char* ShortName(XCRungFeed f)
+{ return f==XCRungFeed::RungMultiple ? "C" : f==XCRungFeed::None ? "none" : "B"; }
 
 //! \brief The GPW evaluator's tolerances.  Every default is today's behaviour; none of them is a convenience knob.
 struct GPWTolerances
