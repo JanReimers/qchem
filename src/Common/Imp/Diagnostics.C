@@ -19,6 +19,7 @@ const std::vector<Entry>& Registry()
         {"gdm_fdscan",       "",                      "on each GDM floor step, [F,D](t) and E(t) along the step at fixed t before the search (a Fock build + energy per point)"},
         {"grid_charge",      "",                      "each density collocation: the raster charge vs Tr(DS) and the charge lost to the grid (CP2K's 'Electronic density on regular grids'), plus the pair route's negative-rho census (was the never-set ReportGridCharge toggle)"},
         {"frontier",         "",                      "the frontier level window e(occ/degen) on every SCF trace row; value = levels each side (default 4) (was test-only ReportBandGap)"},
+        {"collocate_census", "",                      "per density collocation: tasks, separable-kernel cubes and box points by grid level (shell-pair vs primitive-pair routing) and the distinct set-pair cube count (CP2K's task list)"},
         {"integrate_census", "GPW_INTEGRATE_CENSUS",  "NEW / REPEAT census of integrate-back calls"},
         {"kerker_spectrum",  "GPW_KERKER_SPECTRUM",   "Kerker residual power binned by G/G0"},
         {"localpp_timing",   "",                      "times the local-PP build"},   // no legacy alias: GPW_LOCALPP_RELCUTOFF is the numeric kappa knob
