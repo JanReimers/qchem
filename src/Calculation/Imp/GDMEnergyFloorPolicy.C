@@ -12,7 +12,7 @@ void ReportGDMEnergyFloor(const SCFIterator::EnergyFloorRecord& r)
     if (!r.fired) return;
     std::ostringstream decided, why;
     decided<<"the GDM line search judged its steps on the DECREASE of [F,D] from iteration "<<r.iteration<<" ("<<r.onFD
-           <<" step(s)); E, which had no vote, drifted "<<std::scientific<<std::setprecision(2)<<r.eDrift<<" Ha over them";
+           <<" step(s)); E, which had no vote, drifted "<<std::scientific<<std::setprecision(2)<<r.eDrift<<" Ha from the first of them to the start of the last (a floor trial evaluates no energy, so the last step's own change is not in it)";
     if (r.unresolved>=0.0)
         why<<std::scientific<<std::setprecision(3)<<"MEASURED before predicted: an energy line search lowered E by only "<<r.unresolved
            <<" Ha, under 10 sigmaE, at [F,D] "<<r.fd<<" -- E could not judge a step there, whatever the bound below says.  ";
