@@ -503,6 +503,14 @@ struct GPW_Evaluator::XCFeed
     std::vector<char> onRung;     //!< B: [i*n+j] routes to the rung
     bool B() const {return rung && mode==XCRungFeed::PairsOnL0;}
     bool C() const {return rung && mode==XCRungFeed::RungMultiple;}
+    //! A raw assembly (or its transpose) needs a route for the rung: under \c XCRungFeed::None the run has no raw XC feed, and summing
+    //! the levels without the rung would be the band-truncated rho[D] (the O2-box 9e-4 Ha error), so it THROWS.  No rung: nothing to lose.
+    void RequireRawRoute(const char* who) const
+    {
+        if (rung && mode==XCRungFeed::None)
+            throw std::logic_error(std::string("GPW raw XC feed (")+who+"): this ladder was built with NO raw XC feed (XCRungFeed::None: the run's "
+                                   "XC is not the plane-wave fit on the raster), so its completion rung has no route to L0's points");
+    }
 
     //! B: \a D masked to the rung's pairs (the scatter skips a zero pair; the fold's orbits keep exponents, hence levels, so it is fold-safe).
     chmat_t RungPairs(const chmat_t& D) const
@@ -524,6 +532,7 @@ struct GPW_Evaluator::XCFeed
     //! The transition raster (complex: the periodic part of e^{-iq.r} drho), the same assembly as the real \c Assemble.
     cvec_t Assemble(const std::vector<cvec_t>& uH, const std::vector<cvec_t>* uRung) const
     {
+        RequireRawRoute("transition assembly");
         if (uH.size()!=levels.size())
             throw std::logic_error("GPW transition raw feed: the collocation holds "+std::to_string(uH.size())+" levels, the feed's ladder "
                                    +std::to_string(levels.size()));
@@ -553,6 +562,7 @@ struct GPW_Evaluator::XCFeed
     {
         const ivec3_t NT=N[0];
         const size_t nT=size_t(NT.x)*NT.y*NT.z;
+        RequireRawRoute("transition gather");
         if (v.size()!=nT) throw std::invalid_argument("GPW transition raw gather: the field is not on the raster");
         std::vector<cvec_t> V_L(levels.size());
         V_L[0]=v;
@@ -579,6 +589,7 @@ struct GPW_Evaluator::XCFeed
     //! rho[D] at L0's points from Hartree's level densities \a rhoH (and, under B, the rung pairs' own collocation \a rhoRung on NX).
     rvec_t Assemble(const std::vector<rvec_t>& rhoH, const std::vector<rvec_t>* rhoRung) const
     {
+        RequireRawRoute("assembly");
         if (rhoH.size()!=levels.size())
             throw std::logic_error("GPW raw XC feed: the collocation holds "+std::to_string(rhoH.size())+" levels, the feed's ladder "
                                    +std::to_string(levels.size()));
@@ -609,6 +620,7 @@ struct GPW_Evaluator::XCFeed
     {
         const ivec3_t NT=N[0];
         const size_t nT=size_t(NT.x)*NT.y*NT.z;
+        RequireRawRoute("gather");
         if (v.size()!=nT) throw std::invalid_argument("GPW raw gather: the field is not on the integration raster");
         std::vector<rvec_t> V_L(levels.size());
         V_L[0]=v;

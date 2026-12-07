@@ -2001,6 +2001,46 @@ TEST(GPW_Si, Γ_Becke_PBE_PilotBuildsEachXCTableOnce)
     EXPECT_EQ(cost.retiredPhiStoresAlive, 0u);
 }
 
+// ONE COLLOCATION PER DENSITY ON A BECKE-XC RUN (lane S 2026-12-07, from the LiCoO2 CP2K attribution).  The raw XC raster (rho[D] at L0's
+// points) is read only by a uniform-XC run; its route B collocates the completion rung's pairs a SECOND time per density.  Since the level
+// stage became eager (D-COLLOCMEMO-DENSITY-STATE, 1c1a68834) a Becke run carrying B paid that collocation unread: LiCoO2 k222 U=0, 42
+// scatters for 21 densities, +220 s (+30%) each.  The policy now gives a run with no raw XC feed XCRungFeed::None.  The COUNT is the
+// ledger's: `rho ball closure` is one per density's rho-tilde, `pair scatter` one per collocation, `XC rung pairs onto L0 (B)` one per B pass.
+// The CONTROL arm states uniform XC with route B on the same grids, so the rung exists and B fires there (else the Becke claim is vacuous).
+TEST(GPW_Si, Γ_Becke_CollocatesEachDensityOnce)
+{
+    const Material si=qchem::Materials::Get("Si_diamond");
+    const Lattice_3D lat=LatticeOf(si);
+    auto calls=[](const report::json& table, const std::string& bucket)
+    {
+        return table.contains(bucket) ? table.at(bucket).at("calls").get<size_t>() : size_t(0);
+    };
+    struct Count {size_t densities=0, scatters=0, rungB=0;};
+    auto run=[&](bool becke) -> Count
+    {
+        RunOptions o=OptionsFor(si, becke ? "Si Gamma Becke one collocation" : "Si Gamma uniform B control");
+        o.solid.densityEcut=20.0;
+        if (becke) o.xcMesh=qcMesh::BeckeXCParams(/*nRadial*/20, /*mhlAlpha: default*/-1.0, /*angularDegree*/11);
+        else {SolidXCMesh(o).cellKind=qcMesh::UnitCellKind::Uniform; o.solid.xcRungFeed=qchem::policy::XCRungRoute::PairsOnL0;}
+        o.solid.xcMeshSymmetric=false;
+        o.scf=ProductionGates();
+        report::TimingWindow window(becke ? "Si Becke collocation count" : "Si uniform B control", /*driver*/false);
+        auto calc=qchem::SolidCalculation::Prepare(SolidSetup::Resolve(lat, MakeBasisSR(*si.cell), o)).TakeValue(); (void)calc->Converge();
+        const report::json ledger=window.Breakdown();
+        EXPECT_TRUE(calc->Result()) << Why(calc->Result());
+        return Count{calls(ledger, "scf: rho ball closure (FFT + G-combine)"), calls(ledger, "scf: collocate density (pair scatter)"),
+                     calls(ledger, "scf: XC rung pairs onto L0 (B)")};
+    };
+    const Count u=run(false), b=run(true);
+    std::cout<<"[collocations] uniform B: densities "<<u.densities<<", scatters "<<u.scatters<<", B passes "<<u.rungB
+             <<"; Becke: densities "<<b.densities<<", scatters "<<b.scatters<<", B passes "<<b.rungB<<std::endl;
+    ASSERT_GT(u.rungB, 0u) << "the control: these grids have a completion rung, and route B collocates its pairs again";
+    EXPECT_GT(u.scatters, u.densities) << "the control: the B passes are collocations of their own";
+    ASSERT_GT(b.densities, 0u);
+    EXPECT_EQ(b.rungB, 0u) << "a Becke-XC run has no raw XC feed: no B pass";
+    EXPECT_EQ(b.scatters, b.densities) << "one collocation per density";
+}
+
 // THE PERIODIC GGA (GGA stage 3, the free Becke delta point route) vs CP2K's raster route on the same cell, basis (SIPP_SR) and GTH family
 // at Gamma (~/Code/cp2k-runs/Si/si_gga_{lda,pbe}.inp: IntegrationTests/CP2K/si_fcc_gpw.inp at CUTOFF 400 Ry, flat there; PBE with
 // GTH-PBE-q4 = our gth-pbe-valence).  CP2K: LDA -7.115057694, PBE -7.068464765.  OURS on the Becke ladder (measured 2026-11-21):

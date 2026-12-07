@@ -36,7 +36,10 @@ inline const char* NameOf(XCRungRoute r)
     }
 }
 inline const char* NameOf(BasisSet::Gaussian::XCRungFeed f)
-{return f==BasisSet::Gaussian::XCRungFeed::RungMultiple ? "rungMultiple (C)" : "pairsOnL0 (B)";}
+{
+    using F=BasisSet::Gaussian::XCRungFeed;
+    return f==F::RungMultiple ? "rungMultiple (C)" : f==F::None ? "none (no raw XC feed)" : "pairsOnL0 (B)";
+}
 
 //! \brief THE COST MODEL, rigorous in form (no constant).  The collocation of a Gaussian pair scatters onto every raster point inside its
 //! screened support; that support is a fixed region of space (its radius is set by the pair's exponents and the collocation floor), so the
@@ -170,14 +173,18 @@ inline BasisSet::Gaussian::XCRungFeed XCRungPolicy(XCRungRoute stated, const Bas
 }
 
 //! \brief The run's XC is NOT the plane-wave fit on the raster (a Becke mesh, a delta fit): there is no raw XC feed, so the plain ladder
-//! (B: no work) is kept.  A STATED route is reported as having nothing to act on; Auto files nothing (the policy did not fire).
+//! is kept and the feed is \c XCRungFeed::None (the rung's pairs collocated once, for Hartree; a raw assembly would throw).  It DECIDES
+//! (None), so it reports every time (CLAUDE.md: every policy reports itself): a stated route as having nothing to act on, Auto as None.
 inline BasisSet::Gaussian::XCRungFeed XCRungNotOnRaster(XCRungRoute stated)
 {
-    if (stated!=XCRungRoute::Auto)
-        Report("XCRungFeed", std::string("stated ")+NameOf(stated)+" has nothing to act on", Verdict::Choose,
-               "the run's XC is not the plane-wave fit on the GPW raster (a Becke mesh or a delta fit), so there is no raw XC feed for the "
-               "completion rung to reach; the ladder is built plain", std::nullopt, report::json{{"stated", NameOf(stated)}, {"chosen", "none"}});
-    return BasisSet::Gaussian::XCRungFeed::PairsOnL0;
+    const char* why="the run's XC is not the plane-wave fit on the GPW raster (a Becke mesh or a delta fit), so nothing reads rho[D] at L0's "
+                    "points: the completion rung's pairs are collocated once, for Hartree, and the ladder is built plain";
+    Report("XCRungFeed", stated!=XCRungRoute::Auto ? std::string("stated ")+NameOf(stated)+" has nothing to act on: none (no raw XC feed)"
+                                                   : std::string("none (no raw XC feed)"),
+           Verdict::Choose, why, std::nullopt, report::json{{"stated", NameOf(stated)}, {"chosen", "none"}});
+    // NONE, not B (lane S 2026-12-07): B is a SECOND collocation of the rung's pairs per density, and the level stage does it eagerly, so a
+    // Becke-XC run carrying B paid it for a raster nobody reads (LiCoO2 k222 U=0: 42 scatters for 21 densities, +220 s each).
+    return BasisSet::Gaussian::XCRungFeed::None;
 }
 
 } // namespace qchem::policy
