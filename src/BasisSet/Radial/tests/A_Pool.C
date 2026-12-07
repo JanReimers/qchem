@@ -3,6 +3,7 @@
 #include "gtest/gtest.h"
 
 import qchem.BasisSet.Radial.Factory;
+import qchem.BasisSet.Orbital_DFT_IBS;
 import qchem.LASolver;
 import qchem.Blaze;
 using namespace qchem;
@@ -60,5 +61,23 @@ TEST_F(BasisSetPoolTests,BSplineOrthogonality)
     Orthogonality(BasisSet::Radial::Type::BSpline6);
 }
 
-
-
+// ProvidesDFTIntegrals answers from the class the factory builds: every block of every family's basis agrees with it (and the families the
+// facades run DFT on do provide it).
+TEST(RadialFactory, ProvidesDFTIntegralsAgreesWithTheBlocksTheFactoryBuilds)
+{
+    using enum BasisSet::Radial::Type;
+    for (auto t : {Slater, Gaussian, BSpline6, BSpliner6, Slater_RKB, Gaussian_RKB})
+    {
+        std::unique_ptr<Real_BS> bs(Factory(Low, t, 10));
+        size_t blocks=0;
+        for (auto ibs : bs->Iterate<Real_OIBS>())
+        {
+            ++blocks;
+            const bool face=dynamic_cast<const BasisSet::Orbital_DFT_IBS<double,double>*>(ibs)!=nullptr;
+            EXPECT_EQ(face, ProvidesDFTIntegrals(t)) << "type " << int(t) << ", block " << *ibs;
+        }
+        EXPECT_GT(blocks, 0u) << "type " << int(t);
+    }
+    EXPECT_TRUE(ProvidesDFTIntegrals(Slater));
+    EXPECT_TRUE(ProvidesDFTIntegrals(Gaussian));
+}
