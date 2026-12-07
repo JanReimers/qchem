@@ -4697,3 +4697,18 @@ Gate: `CalculationFacade.PrepareFilesTheWholeSetupInItsCallersBuildRunBeforeAnyS
 "Started from" row on the Setup tab; `tests/test_seedinfo.py`.
 **Not covered:** a molecule's setup resolves an unstated seed (Auto → SAD) before the seed runs, so the seed cannot say `default` there; that
 choice is the setup's policy row, not the seed's.
+
+
+## ✅ GDM floor backtrack to t = 0.5: SUPERSEDED by the ‖[F,D]‖² line minimum (lane A, 2026-12-07; re-measured on main 50c047780)
+
+**Verdict.** c9541f5d8 (lane A, the ‖[F,D]‖² line minimum on the floor path, landed with the floorlinear stack) replaced the fixed
+start-at-t = 1-then-halve step this row complained about.  Re-measured serial on main 50c047780:
+- `Deck.TheGradientActionReportsTheConvergedRunsGradientOverTheDetectedGroup` (restored Si GDM stage): **10 iterations, 2 on the floor
+  path** (policy GDMEnergyFloor: "judged its steps on the DECREASE of [F,D] from iteration 9 (2 step(s))"); the row recorded 18, 7 of them
+  on the [F,D] acceptance.
+- `GPW_NaF.Γ_Imp_EnergyRunSizesItsBeckeMeshFromEps_Long`: stages 26/6/1 and 26/4/1 (the row recorded 27/5/1/28/5/1), the floor judging 2
+  steps.  That gate FAILS on main for an unrelated reason (its ε 1e-5 run climbs to Becke L35: the angular tail rule reads r = d2/d1 1.375
+  across the Lebedev L29/L35 -> GL L41 rungs as "tail inf"), reported to the controller the same day.
+
+**The row as it stood:**
+| [G7] **Below the GDM energy floor the [F,D]-accepted step backtracks to t = 0.5 every iteration** (controller 2026-12-02, the REMAINDER of the merged energy-floor row, ✅ main part 2026-12-02 lane B cb53301bb → `Records/OpenWork_History5.md` "GDM energy floor") | The line search restarts at t = 1 each iteration; on a stiff mode the full step grows [F,D], so it backtracks to 0.5 and [F,D] contracts only x0.69 per iteration: `Deck.TheGradientActionReportsTheConvergedRunsGradientOverTheDetectedGroup` (restored Si GDM stage) went 15 -> 18 iterations, 7 of them on the [F,D] acceptance, Etot identical (re-judged, accepted).  Cost only. | start each trial at the last accepted t (or at the secant root of [F,D](t) from the two trials); measure on that stage and on NaF's warm stage (`GPW_NaF.Γ_Imp_EnergyRunSizesItsBeckeMeshFromEps_Long`, now 27/5/1/28/5/1).  Touches GDM: `-L "panel|periodic"` · History5 "GDM energy floor" |
