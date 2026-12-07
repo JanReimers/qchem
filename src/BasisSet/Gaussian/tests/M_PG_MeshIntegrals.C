@@ -97,7 +97,7 @@ TEST_F(MeshIntegralsTests, PolGaussianOverlap)
             for (auto ibs:bs->Iterate<Real_OIBS>())
             {
                 // cout << *ibs << endl;
-                rsmat_t delta= ibs->Overlap()-qcMesh::Overlap(mesh,*ibs);
+                rsmat_t delta= ibs->Overlap().Ref()-qcMesh::Overlap(mesh,*ibs);
                 double err=blazem::norm(delta);
                 double merr=blazem::max(blazem::abs(delta));
                 if (err<min1)

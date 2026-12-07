@@ -43,11 +43,11 @@ public:
         auto ibs2=bs2->Iterate<OIBS>().begin();
         for (auto ibs1:bs1->Iterate<OIBS>())
         {
-            auto& S1=ibs1->Overlap();
-            auto& S2=(*ibs2)->Overlap();
-            EXPECT_EQ(S1,S2);
-            EXPECT_EQ(&S1,&ibs1->Overlap()) << "the same owner asked twice is a HIT";
-            EXPECT_NE(&S1,&S2) << "each basis set owns its blocks' integrals (doc/IntegralCacheOwnershipPlan.md S3a)";
+            const auto S1=ibs1->Overlap();
+            const auto S2=(*ibs2)->Overlap();
+            EXPECT_EQ(S1.Ref(),S2.Ref());
+            EXPECT_TRUE(S1.SharesStorageWith(ibs1->Overlap())) << "the same owner asked twice is a HIT";
+            EXPECT_FALSE(S1.SharesStorageWith(S2)) << "each basis set owns its blocks' integrals (doc/IntegralCacheOwnershipPlan.md S3a)";
             ++ibs2;
         }
     }
@@ -58,11 +58,11 @@ public:
         {
             // Kinetic() here (a Dirac/RKB basis -> relativistic kinetic block) is just a representative
             // cached matrix for the cache-identity check; its physics is incidental here.
-            auto& S1=ibs1->Kinetic();
-            auto& S2=(*ibs2)->Kinetic();
-            EXPECT_EQ(S1,S2);
-            EXPECT_EQ(&S1,&ibs1->Kinetic()) << "the same owner asked twice is a HIT";
-            EXPECT_NE(&S1,&S2) << "each basis set owns its blocks' integrals (doc/IntegralCacheOwnershipPlan.md S3a)";
+            const auto S1=ibs1->Kinetic();
+            const auto S2=(*ibs2)->Kinetic();
+            EXPECT_EQ(S1.Ref(),S2.Ref());
+            EXPECT_TRUE(S1.SharesStorageWith(ibs1->Kinetic())) << "the same owner asked twice is a HIT";
+            EXPECT_FALSE(S1.SharesStorageWith(S2)) << "each basis set owns its blocks' integrals (doc/IntegralCacheOwnershipPlan.md S3a)";
             ++ibs2;
         }
     }

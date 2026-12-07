@@ -89,7 +89,7 @@ TEST(PGSymmetry, decorator_blocks_real_overlap)
     auto salc   = BuildSALCs(shells, g, o, 1e-4);
 
     const ::qchem::BasisSet::Orbital_1E_IBS<double>& bsi = ibs;  // cached Overlap() lives on the interface (collides
-    const rsmat_t& Sraw = bsi.Overlap();        // with the evaluator kernel on the concrete IBS now)
+    const rsmat_t  Sraw = bsi.Overlap().Ref();        // with the evaluator kernel on the concrete IBS now)
     size_t nAO = Sraw.rows();
     ASSERT_EQ(nAO, salc.O.columns());
 

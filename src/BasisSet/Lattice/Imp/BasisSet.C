@@ -276,7 +276,8 @@ VetTrimResult VetStageTrim(const ::qchem::Lattice_3D& lat, std::shared_ptr<const
         for (size_t i=0;i<cbs.GetNumIBS();++i)
             std::visit([&](const auto& b)
             {
-                const auto& S=b->Overlap();                                  // ANALYTIC, grid-free
+                const auto Sh=b->Overlap();                                  // ANALYTIC, grid-free
+                const auto& S=Sh.Ref();
                 using U=typename std::decay_t<decltype(S)>::ElementType;
                 {
                     rvec_t w; mat_t<U> Uw; blazem::eigen(S, w, Uw);          // ascending
@@ -395,7 +396,7 @@ ShellConditioning::ShellConditioning(const ::qchem::Lattice_3D& lat, std::shared
         {
             std::ostringstream os; os << b->GetSymmetry();
             itsK.push_back(os.str());
-            itsS.push_back(b->Overlap());                                    // the block's own scalar, as the vet stage factorizes it
+            itsS.push_back(b->Overlap().Ref());                                    // the block's own scalar, as the vet stage factorizes it
             const auto* src=dynamic_cast<const BasisSet::AoShellSource*>(b.get());   // abstract -> abstract
             if (!src) throw std::logic_error("ShellConditioning: a Bloch block that cannot name its shells (no AoShellSource)");
             std::vector<std::vector<size_t>> aos(itsShells.size());

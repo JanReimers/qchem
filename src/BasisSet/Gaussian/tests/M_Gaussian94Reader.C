@@ -158,7 +158,7 @@ TEST(Gaussian94Reader, TheCoulombFitIsAnalyticAndOwnsNoMesh)
     std::shared_ptr<BasisSet::rFIT_CD_ABS> cd(bs->CreateCDFitBasisSet(&n2));
     const auto& asSF=dynamic_cast<const BasisSet::FIT_SF_NonOrtho&>(*cd);   // the Dunlap fitter's overlap-solve face
     const rvec_t& n=asSF.Norm();
-    const rsmat_t& S=asSF.Overlap();
+    const rsmat_t S=asSF.Overlap().Ref();
     ASSERT_EQ(n.size(), cd->GetNumFunctions());
     for (size_t a=0; a<n.size(); a++)
     {

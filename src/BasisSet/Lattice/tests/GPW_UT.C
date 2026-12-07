@@ -982,7 +982,7 @@ TEST(GPW, AtomCentredOverlapOfBasisFunctionsIsOverlapColumns)
         ASSERT_EQ(B.rows(), g.GetNumFunctions());
         ASSERT_EQ(B.columns(), set.NumFunctions());
         std::vector<std::pair<size_t,double>> match;
-        const double w=WorstColumnMatch(B, g.Overlap(), set, shells, picked, &match);
+        const double w=WorstColumnMatch(B, g.Overlap().Ref(), set, shells, picked, &match);
         std::cout << "[atom-centred overlap] k index " << ik << ": worst |B[:,c] -+ S[:,j]|/|S[:,j]| = " << w << std::endl;
         EXPECT_LT(w, 1e-12);
         if (ik.x==1) EXPECT_GT(MaxImag(B), 1e-4) << "k!=0 with images: B must be genuinely complex";
@@ -1033,7 +1033,7 @@ TEST(GPW, AtomCentredOverlapDChannelOnSphericalView)
         ASSERT_GT(nd, 0u) << "the view must expose 5-component d shells";
         const Complex_OIBS& g=gpw;
         std::vector<std::pair<size_t,double>> match;
-        const double w=WorstColumnMatch(gpw.MakeAtomCentredOverlap(set), g.Overlap(), set, shells, picked, &match);
+        const double w=WorstColumnMatch(gpw.MakeAtomCentredOverlap(set), g.Overlap().Ref(), set, shells, picked, &match);
         std::cout << "[atom-centred overlap d] k index " << ik << ": worst = " << w << std::endl;
         EXPECT_LT(w, 1e-11);
         const hmat_t<dcmplx> O=gpw.MakeSetOverlap(set);
@@ -1117,7 +1117,7 @@ TEST(GPW, GeneralK_OneElectronMatricesAreContinuousAtQuarterK)
         const GPW_Evaluator& ev = gpw;
         const Complex_OIBS& g = gpw;
         std::vector<chmat_t> m;
-        m.push_back(g.Overlap()); m.push_back(g.Kinetic());
+        m.push_back(g.Overlap().Ref()); m.push_back(g.Kinetic().Ref());
         m.push_back(ev.MakeLocalPPLong(&cell, gth0.local));
         m.push_back(ev.MakeLocalPPShort(&cell, gth0.local));
         m.push_back(ev.MakeSeparablePP(&cell, gth0.nonlocal));
@@ -1278,7 +1278,7 @@ TEST(GPW, GeneralK_OneElectronSpectrumIsContinuousAtQuarterK)
             for (size_t j=i;j<H.columns();j++)
                 H(i,j)=0.5*T(i,j)+L(i,j)+Sh(i,j)+K(i,j);        // Grad2 = -nabla^2, the 1/2 lives here
         std::unique_ptr<LASolver<dcmplx>> la(LASolver<dcmplx>::Factory(qchem::Cholesky));
-        la->SetBasisOverlap(g.Overlap());
+        la->SetBasisOverlap(g.Overlap().Ref());
         return std::get<rvec_t>(la->Solve(H));
     };
 
@@ -2940,7 +2940,7 @@ void OrbitalImageGate(const UnitCell& cell, const std::vector<SL3::AtomSite>& si
         if (!b) b=std::make_unique<GPW_IBS>(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), N, ivec3_t(m[0],m[1],m[2]), mol, /*densityEcut=*/0.0);
         return *b;
     };
-    auto S=[](const GPW_IBS& b){ return mat_t<dcmplx>(static_cast<const Complex_OIBS&>(b).Overlap()); };
+    auto S=[](const GPW_IBS& b){ return mat_t<dcmplx>(static_cast<const Complex_OIBS&>(b).Overlap().Ref()); };
 
     const GPW_IBS& bk=block(rvec3_t(double(kIndex.x)/N.x, double(kIndex.y)/N.y, double(kIndex.z)/N.z));
     const rvec3_t k=SL3::Getk(bk.GetSymmetry());

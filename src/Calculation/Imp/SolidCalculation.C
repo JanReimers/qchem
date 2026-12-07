@@ -123,8 +123,8 @@ std::optional<Hamiltonian::TermRangeAudit> AuditTermRanges(const BasisSet::Compl
     namespace rpt = qchem::report;
     std::vector<Hamiltonian::WeakDirections<dcmplx>> weak;
     for (size_t i=0;i<bs.GetNumIBS();i++)
-        if (const auto* r=bs.GetRealIBS(i)) weak.push_back(WeakDirectionsOf<double>(r->Overlap(), floor));
-        else                                weak.push_back(WeakDirectionsOf<dcmplx>(bs[i]->Overlap(), floor));
+        if (const auto* r=bs.GetRealIBS(i)) weak.push_back(WeakDirectionsOf<double>(r->Overlap().Ref(), floor));
+        else                                weak.push_back(WeakDirectionsOf<dcmplx>(bs[i]->Overlap().Ref(), floor));
     const std::vector<Hamiltonian::TermRangeAudit> audit=ham.MakeTermRangeAudit(&bs, weak);
     const Hamiltonian::TermRangeAudit* worst=nullptr;
     {

@@ -123,7 +123,7 @@ private:
     //! ONE body for both block scalars (V1.35): the native block, and on <dcmplx> the real TRIM block (Static_HT_RealBlock_Of).
     template <class U> hmat_t<U> MakeBlock(const tobs_t<U>* bs, const Spin&) const
     {
-        return 0.5*bs->Kinetic();   // T = 1/2 <p^2>; Kinetic() is the cached <p^2> accessor
+        return 0.5*bs->Kinetic().Ref();   // T = 1/2 <p^2>; Kinetic() is the cached <p^2> accessor
     }
     //! ONE pullback body for both block scalars: the native block, and on <dcmplx> the real TRIM block (tStatic_PC_RealBlock_Of).
     template <class U> rvec3vec_t PullbackBlock(const tobs_t<U>* bs, const Spin&, const hmat_t<U>& D, const Structure* st) const

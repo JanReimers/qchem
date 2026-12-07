@@ -55,7 +55,8 @@ size_t OrthoDrops(const Lattice_3D& lat, std::shared_ptr<const Real_BS> mol)
     for (size_t i=0;i<bs->GetNumIBS();++i)
         std::visit([&](const auto& b)
         {
-            const auto& S=b->Overlap();
+            const auto Sh=b->Overlap();
+            const auto& S=Sh.Ref();
             using U=typename std::decay_t<decltype(S)>::ElementType;
             n+=PivotedCholeskyDrops<U>(S, kTol).size();
         }, imp->GetChild(i));

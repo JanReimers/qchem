@@ -118,7 +118,7 @@ TEST(ShubnikovPair, ItIsAProjectorThatConservesCharge)
     const auto& b=f.Block();
     const size_t n=b.GetNumFunctions();
     chmat_t Du=RandomHermitian(n,3), Dd=RandomHermitian(n,4);
-    const chmat_t& S=b.Overlap();
+    const chmat_t S=b.Overlap().Ref();
     auto N=[&](const chmat_t& D){ dcmplx t=0; for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++) t+=D(i,j)*S(j,i); return std::real(t); };
     const double N0=N(Du)+N(Dd);
 
@@ -211,7 +211,7 @@ TEST(ShubnikovPair, EveryLatticeBlockIsARepresentationAdjointUnderTheTracePairin
         ASSERT_FALSE(imp->SpinPairOps().empty()) << "a magnetic Γ imposition projects the pair";
         const auto& b=Fixture::BlockOf(*bs);
         const Symmetry::Representation<dcmplx>& rep=b;   // no cast: the face IS a representation
-        const chmat_t S=b.Overlap();
+        const chmat_t S=b.Overlap().Ref();
         const size_t n=S.rows();
         const chmat_t X=RandomHermitian(n,21), O=RandomHermitian(n,22);
         auto Tr=[](const mat_t<dcmplx>& A){ dcmplx t=0; for (size_t i=0;i<A.rows();i++) t+=A(i,i); return t; };

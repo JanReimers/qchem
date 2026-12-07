@@ -71,7 +71,7 @@ TEST(DensityMatrixDistance, IsTheOverlapMetricNormOfTheChange)
     const std::unique_ptr<tDM_CD<double>> b(IrrepCD_Factory<double>(hmat_t<double>(Db), block, bs->GetIrreps(Spin::None)[0], qchem::ChargeDensity::RhoRoute::PivotedCholesky));
     const auto& d=dynamic_cast<const tDensityMatrixDistance<double>&>(*a);
 
-    const double expected=TraceByHand(hmat_t<double>(Da-Db), block->Overlap());
+    const double expected=TraceByHand(hmat_t<double>(Da-Db), block->Overlap().Ref());
     EXPECT_NEAR(d.SquaredDistanceTo(*b), expected, 1e-9*expected);
     EXPECT_NEAR(d.SquaredDistanceTo(*b), dynamic_cast<const tDensityMatrixDistance<double>&>(*b).SquaredDistanceTo(*a), 1e-9*expected) << "a distance is symmetric";
     EXPECT_EQ(d.SquaredDistanceTo(*a), 0.0) << "exactly 0 at the fixed point: the gate's whole meaning";
@@ -109,7 +109,7 @@ TEST(DensityMatrixDistance, ACompositesBlocksAddTheirSquares)
     a.Insert(leaf(0.3,up), up); a.Insert(leaf(1.1,dn), dn);
     b.Insert(leaf(1.9,up), up); b.Insert(leaf(2.7,dn), dn);
 
-    const double expected=TraceByHand(hmat_t<double>(SomeD<double>(n,0.3)-SomeD<double>(n,1.9)), block->Overlap())
-                         +TraceByHand(hmat_t<double>(SomeD<double>(n,1.1)-SomeD<double>(n,2.7)), block->Overlap());
+    const double expected=TraceByHand(hmat_t<double>(SomeD<double>(n,0.3)-SomeD<double>(n,1.9)), block->Overlap().Ref())
+                         +TraceByHand(hmat_t<double>(SomeD<double>(n,1.1)-SomeD<double>(n,2.7)), block->Overlap().Ref());
     EXPECT_NEAR(a.SquaredDistanceTo(b), expected, 1e-9*expected);
 }

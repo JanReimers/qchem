@@ -37,7 +37,7 @@ template <class T> class CachedOverlap
     , public    virtual Integrals_Overlap<T>
 {
 public:
-    const hmat_t<T>& Overlap() const override;
+    ReadOnly<hmat_t<T>> Overlap() const override;   //!< shares the parent cache's table (one refcount)
 };
 
 } //namespace

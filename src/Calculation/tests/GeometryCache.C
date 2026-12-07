@@ -57,7 +57,7 @@ public:
         for (size_t f=0;f<a.size();++f) a[f]=1.0/(1.0+f);
         for (auto ibs : c.itsBasis->Iterate<BasisSet::Real_OIBS>())
         {
-            s.overlap.push_back(ibs->Overlap());
+            s.overlap.push_back(ibs->Overlap().Ref());
             const auto* dft=dynamic_cast<const BasisSet::Orbital_DFT_IBS<double,double>*>(ibs);   // abstract face to abstract face
             EXPECT_NE(dft, nullptr);
             if (dft) s.repulsion3C.push_back(DensePairProjectionIntegrator<double>(dft->Repulsion3C(fit), fit.Charge()).Adjoint(a));

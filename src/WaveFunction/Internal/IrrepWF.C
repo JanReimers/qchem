@@ -68,7 +68,7 @@ public:
     rvec_t      Get_BS_Diagonal () const;
     //! Occupation-weighted Mulliken gross population per basis function (the basis-usage heat map, doc/GPWPlan1
     //! §1): delegate to the orbitals (which own D) with THIS irrep's AO overlap.  Sum = the irrep's electrons.
-    rvec_t      GetBasisPopulations() const {return itsOrbitals->GetBasisPopulations(itsBasisSet->Overlap());}
+    rvec_t      GetBasisPopulations() const {return itsOrbitals->GetBasisPopulations(itsBasisSet->Overlap().Ref());}
     //! My block's function labels, when it names them (an abstract-to-abstract cross-cast to the opt-in face); none otherwise.
     std::optional<std::vector<BasisSet::FunctionLabel>> MakeFunctionLabels() const
     {

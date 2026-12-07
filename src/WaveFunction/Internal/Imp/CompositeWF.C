@@ -161,7 +161,8 @@ template <class T> void tCompositeWF<T>::MakeIrrepWFs(Spin s)
 template <class T> template <class U> void tCompositeWF<T>::MakeOneIrrepWF(const tobs_t<U>* b, Spin s)
 {
     {
-        const hmat_t<U>& S = b->Overlap();
+        const ReadOnly<hmat_t<U>> Sh = b->Overlap();
+        const hmat_t<U>& S = Sh.Ref();
         LASolver<U>* lasb=LASolver<U>::Factory(itsBasisOrtho, itsBasisOrthoTol, itsNumBands);
         Irrep qns(b->GetIrrep(s));
 

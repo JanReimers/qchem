@@ -36,8 +36,8 @@ TEST(M_Evaluator, kernels_match_IBS_integrals)
     // reference: on the concrete Orbital_IBS the bare names now collide with the evaluator's element
     // kernels (Overlap(i,j), Nuclear(i,j,cl)), since the IBS IS-A PG_Evaluator.
     const BasisSet::Orbital_1E_IBS<double>& bs1e = ibs;
-    const rsmat_t& S = bs1e.Overlap();       // normalized 1E matrices the IBS already builds
-    const rsmat_t& K = bs1e.Kinetic();       // the <p^2> block (no 1/2)
+    const rsmat_t  S = bs1e.Overlap().Ref();       // normalized 1E matrices the IBS already builds
+    const rsmat_t  K = bs1e.Kinetic().Ref();       // the <p^2> block (no 1/2)
     const rsmat_t V = bs1e.MakeNuclear(&h2o);
 
     for (size_t i=0; i<ev.size(); ++i)
