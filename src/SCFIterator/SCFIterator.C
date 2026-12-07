@@ -431,6 +431,7 @@ private:
     //! (0 with no smearing => plain E).  The entropy is a WF-side scalar (the Hamiltonian terms never
     //! see occupations), so the iterator -- which owns both -- is the seam that joins them.  doc/GPWPlan1.md 4b.
     EnergyBreakdown TotalEnergy(const tDM_CD<T>* cd) const;
+    EnergyBreakdown TotalEnergyRead(const tDM_CD<T>* cd) const;   //!< TotalEnergy at the density the Hamiltonian was last refreshed at (no refresh)
     //! \brief THE ENERGY'S DENSITY IS THIS ITERATION'S OUTPUT (an assert-level invariant, 2026-11-09): the working density -- what
     //! the energy pass, the saved state and the converged result read -- equals the wavefunction's own C f C† for the fill it
     //! assigned this iteration, to roundoff.  Fractional fills included (smearing, a shared degenerate level), where an
@@ -498,6 +499,13 @@ private:
     bool            itsAdopting=false;   //!< built with SeedRole::Adopted: AdoptConvergedOrbitals installs the state, Iterate refuses
     bool            itsDeclinedRelaxApplied=false;   //!< the declined-GDM linear ceiling (SCFParams::DeclinedDirectMinRelax) is in force
     bool            itsGeodesicTaken=false;   //!< the last \c DirectMinStep committed a geodesic (else it fell back to a MIXED step)
+    //! THE ENERGY OF A COMMITTED GEODESIC POINT, ALREADY IN HAND (OpenWork [G7] "GDM below the energy floor", lane A 2026-12-07).  Set by the
+    //! loop to the row's E when the iteration committed a geodesic step: the next \c DirectMinStep starts AT that point under the same held
+    //! fill, so its E(t = 0) is this number and needs no density build.  Empty after any other step and at a stage's start.
+    std::optional<double> itsHeldE0;
+    //! The density \c DirectMinStep returned IS the one its last line-search evaluation refreshed the Hamiltonian at (the committed t was
+    //! the last trial), so the row's energy is a READ of that refresh (\c tHamiltonian::Read), not a second one.  Cleared once read.
+    bool            itsCDRefreshed=false;
     double          itsLineT=std::numeric_limits<double>::quiet_NaN();   //!< that geodesic's t (NaN when none was committed)
     bool            itsLineFallback=false;    //!< ...and whether the line minimum's safeguard kept the halving t
     EnergyFloorRecord itsEnergyFloor;   //!< \c EnergyFloor: reset by every Iterate
