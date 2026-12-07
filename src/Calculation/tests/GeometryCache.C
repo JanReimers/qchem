@@ -51,8 +51,8 @@ public:
         EXPECT_NE(nonOrtho, nullptr) << "the run's Coulomb fit is not the Dunlap (non-orthogonal) kind";
         if (!nonOrtho) return s;
         const BasisSet::FIT_CD_NonOrtho& fit=*nonOrtho;
-        s.metric=fit.Repulsion();
-        s.inverse=fit.InvRepulsion();
+        s.metric=fit.Repulsion().Ref();
+        s.inverse=fit.InvRepulsion().Ref();
         rvec_t a(fit.GetNumFunctions());
         for (size_t f=0;f<a.size();++f) a[f]=1.0/(1.0+f);
         for (auto ibs : c.itsBasis->Iterate<BasisSet::Real_OIBS>())

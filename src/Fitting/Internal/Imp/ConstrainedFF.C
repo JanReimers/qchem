@@ -20,7 +20,7 @@ ConstrainedFF(fbs_t& fbs, const vec_t<T>& theg, bool constrained)
     : itsBasisSet(fbs)
     , itsFitCoeff(fbs->GetNumFunctions(),0.0)
     , g  (theg)
-    , gS (blazem::trans(g)*fbs->InvRepulsion())
+    , gS (blazem::trans(g)*fbs->InvRepulsion().Ref())
     , gSg(gS*g)
     , itsConstrained(constrained)
 {
@@ -57,7 +57,7 @@ template <class T> void ConstrainedFF<T>::Constrain(T N)
 // It minimizes the Coulomb self-energy of the residual at exact charge, so the fitted Vee is variational (second order in the fit error).
 template <class T> void ConstrainedFF<T>::DoFit(const Projections& rho, double charge)
 {
-    itsFitCoeff = itsBasisSet->InvRepulsion() * rho.Vector();   // c0 = G^-1 <f|1/r12|rho>
+    itsFitCoeff = itsBasisSet->InvRepulsion().Ref() * rho.Vector();   // c0 = G^-1 <f|1/r12|rho>
     if (itsConstrained) Constrain(charge);   // the constraint axis (V-FIT-AXES); off: the plain Coulomb least-squares fit
 }
 
@@ -79,8 +79,8 @@ template <class T> Projections ConstrainedFF<T>::ProjectField(const ScalarFuncti
     if (!sf) throw std::logic_error("ConstrainedFF::ProjectField: the fit basis has no overlap metric (FIT_SF_NonOrtho face)");
     const auto* values=dynamic_cast<const BasisSet::Evaluatable_IBS<double>*>(itsBasisSet.get());   // f_a(r), to integrate against
     if (!values) throw std::logic_error("ConstrainedFF::ProjectField: the fit basis cannot be evaluated at a point (Evaluatable_IBS face)");
-    const rvec_t c0=sf->InvOverlap()*field->OverlapWith(*values);          // S^-1 <f|rho>, <f|rho> on the field's own points
-    return Projections(rvec_t(itsBasisSet->Repulsion()*c0));          // G c0: the Coulomb projections of that fit
+    const rvec_t c0=sf->InvOverlap().Ref()*field->OverlapWith(*values);          // S^-1 <f|rho>, <f|rho> on the field's own points
+    return Projections(rvec_t(itsBasisSet->Repulsion().Ref()*c0));          // G c0: the Coulomb projections of that fit
 }
 
 //---------------------------------------------------------------------------
@@ -90,7 +90,7 @@ template <class T> Projections ConstrainedFF<T>::ProjectField(const ScalarFuncti
 template <class T> double ConstrainedFF<T>::SelfRepulsion() const
 {
     // The CROSS metric on itself (the form the old FitGetRepulsion used), so the energy keeps its bits.
-    return 0.5*(blazem::trans(itsFitCoeff) * itsBasisSet->Repulsion(*itsBasisSet) * itsFitCoeff);   // 1/2 <fit|1/r12|fit>
+    return 0.5*(blazem::trans(itsFitCoeff) * itsBasisSet->Repulsion(*itsBasisSet).Ref() * itsFitCoeff);   // 1/2 <fit|1/r12|fit>
 }
 
 //---------------------------------------------------------------------------

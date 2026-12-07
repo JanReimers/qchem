@@ -64,6 +64,7 @@ export import qchem.BasisSet.IrrepBasisSet;
 export import qchem.ScalarFunction;
 export import qchem.BasisSet.Orbital_1E_IBS;
 export import qchem.BasisSet.PairProjection;
+export import qchem.Math.ReadOnly;
 namespace qchem::BasisSet {
     template <class T, class TFit> class Orbital_DFT_IBS;
     template <class U, class TFit> class Integrals_Overlap3C {
@@ -78,11 +79,11 @@ namespace qchem::BasisSet {
     class FIT_CD_NonOrtho : public virtual rFIT_CD_ABS {
     public:
         virtual rvec_t Charge() const=0;
-        virtual const rsmat_t& Repulsion () const [[clang::lifetimebound]]=0;
+        virtual ReadOnly<rsmat_t> Repulsion () const=0;
         virtual bool CanPullbackRepulsion() const=0;
         virtual Outcome<rvec3vec_t,AD::NoGradient> MakeRepulsionPullback(const rsmat_t& A, const Structure* st) const=0;
-        virtual const rmat_t& Repulsion (const rFIT_CD_ABS& g) const [[clang::lifetimebound]]=0;
-        virtual const rsmat_t& InvRepulsion() const [[clang::lifetimebound]]=0;
+        virtual ReadOnly< rmat_t> Repulsion (const rFIT_CD_ABS& g) const=0;
+        virtual ReadOnly<rsmat_t> InvRepulsion() const=0;
     };
     template <class T> class FIT_SF_Ortho;
     class FIT_SF_NonOrtho;
@@ -124,7 +125,7 @@ namespace qchem::BasisSet {
         using rFIT_SF_ABS::Overlap;
         typedef ScalarFunction<double> Sf;
         virtual const rvec_t& Norm () const [[clang::lifetimebound]]=0;
-        virtual const rsmat_t& InvOverlap() const [[clang::lifetimebound]]=0;
+        virtual ReadOnly<rsmat_t> InvOverlap() const=0;
     };
 }
 

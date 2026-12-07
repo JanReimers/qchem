@@ -36,7 +36,7 @@ template <class T, class Face, class FBS> std::ostream& FitImpBase<T,Face,FBS>::
 template <class T> void FunctionFitterImp<T>::DoFit(const ProjectedScalar_R& r)
 {
     auto Sinv=this->itsBasisSet->InvOverlap();
-    this->itsFitCoeff = Sinv * this->itsBasisSet->Overlap(*r.GetScalarFunction());
+    this->itsFitCoeff = Sinv.Ref() * this->itsBasisSet->Overlap(*r.GetScalarFunction());
 }
 
 // ASK THE FIT BASIS for <i|f_a|j>, then contract MY coefficients into it (2026-08-23).  Same object and
