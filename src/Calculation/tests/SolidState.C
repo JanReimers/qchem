@@ -191,24 +191,37 @@ TEST(SolidState, ExactResume_Unconverged_FixedPointFirstRowIsNotRoundoff)
     const std::string path=TempPath("ck1_si_stopped_fp.h5");
     const std::vector<double> stoppedFD=SaveStoppedSi(si, path);
     ASSERT_EQ(stoppedFD.size(), 3u);
-    RunOptions o=Options(0, "");
-    o.accelerator=SCFAccelerators::Type::Null;   // the fixed-point driver: no line search rebuilds the Fock
-    SCFParams p=Params();
-    p.MinΔρPerElectron=std::nullopt; p.MinΔE=std::nullopt; p.MinΔFD=std::nullopt; p.MinFD=1e-9;
-    std::vector<double> FD;
-    testing::internal::CaptureStdout();
-    auto c=SolidCalculation::Restart(path, SolidSetup::Resolve(*si.lat, si.mol, o), p,
-                                     [&FD](const SCFIterator::IterationRow& pr){ FD.push_back(pr.ValueOf("[F,D]")); });
-    const std::string out=testing::internal::GetCapturedStdout();
+    // Null: the fixed-point driver with nothing between the Fock and the next orbitals.  DIIS: the accelerator's own row-1 error is
+    // the same roundoff, and an entry at ~1e-14 would carry every later extrapolation's weight (SCFAccelerator::SeedRow; lane B review).
+    for (auto acc : {SCFAccelerators::Type::Null, SCFAccelerators::Type::DIIS})
+    {
+        SCOPED_TRACE(acc==SCFAccelerators::Type::Null ? "Null" : "DIIS");
+        RunOptions o=Options(0, "");
+        o.accelerator=acc;   // fixed-point steps: no line search rebuilds the Fock
+        SCFParams p=Params();
+        p.MinΔρPerElectron=std::nullopt; p.MinΔE=std::nullopt; p.MinΔFD=std::nullopt; p.MinFD=1e-9;
+        std::vector<double> FD, depth;   // depth: the DIIS history behind each extrapolated row (NaN when the row was not extrapolated)
+        testing::internal::CaptureStdout();
+        auto c=SolidCalculation::Restart(path, SolidSetup::Resolve(*si.lat, si.mol, o), p,
+                                         [&FD,&depth](const SCFIterator::IterationRow& pr)
+                                         { FD.push_back(pr.ValueOf("[F,D]")); depth.push_back(pr.ValueOf("accel")); });
+        const std::string out=testing::internal::GetCapturedStdout();
+        ASSERT_TRUE(c) << c.Error().details;
+        EXPECT_NE(out.find("EXACT RESUME"), std::string::npos) << "the gate is about an exact resume";
+        ASSERT_FALSE(FD.empty());
+        EXPECT_GT(FD.front(), 1e-3*stoppedFD.back()) << "row 1's [F,D] is the output's own, not F[D_in] read in its own eigenbasis";
+        EXPECT_GT(FD.size(), 1u) << "a state stopped at [F,D] " << stoppedFD.back() << " cannot meet a 1e-9 gate without iterating";
+        auto r=(*c)->Result();
+        ASSERT_TRUE(r) << "the resume reaches its gate honestly";
+        EXPECT_LT(FD.back(), 1e-9);
+        // SeedRow's teeth: row 1 is never a DIIS entry, so row k extrapolates over at most k-1 entries (row k's own is appended first).
+        size_t extrapolated=0;
+        for (size_t k=1; k<=depth.size(); k++)
+            if (std::isfinite(depth[k-1])) { ++extrapolated; EXPECT_LE(depth[k-1], double(k-1)) << "row " << k << ": row 1's roundoff error is in the history"; }
+        if (acc==SCFAccelerators::Type::DIIS) EXPECT_GT(extrapolated, 0u) << "the DIIS arm must extrapolate to gate SeedRow";
+        std::cout << "[exact resume gate] " << (acc==SCFAccelerators::Type::Null ? "Null" : "DIIS") << ": " << FD.size() << " rows" << std::endl;
+    }
     std::filesystem::remove(path);
-    ASSERT_TRUE(c) << c.Error().details;
-    EXPECT_NE(out.find("EXACT RESUME"), std::string::npos) << "the gate is about an exact resume";
-    ASSERT_FALSE(FD.empty());
-    EXPECT_GT(FD.front(), 1e-3*stoppedFD.back()) << "row 1's [F,D] is the output's own, not F[D_in] read in its own eigenbasis";
-    EXPECT_GT(FD.size(), 1u) << "a state stopped at [F,D] " << stoppedFD.back() << " cannot meet a 1e-9 gate without iterating";
-    auto r=(*c)->Result();
-    ASSERT_TRUE(r) << "the resume reaches its gate honestly";
-    EXPECT_LT(FD.back(), 1e-9);
 }
 
 // A state SIZED FOR ITS TARGET carries the density ball with its rasters: the auto ball is pilot-sized (the ball ladder doubles

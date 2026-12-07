@@ -57,6 +57,7 @@ void SCFAcceleratorLadder::SetEnergy(double E) { itsPrevE=itsLastE; itsLastE=E; 
 bool SCFAcceleratorLadder::CalculateProjections()
 {
     bool ok = Active()->CalculateProjections();
+    if (itsSeedRow) { itsSeedRow=false; return ok; }   // SeedRow: a roundoff error is no best, and a tail switch on it would be false
 
     // Track the best error so far on this rung: a rung that keeps beating its own best is
     // still making progress, so it is not "stuck".  The tracker starts at the FIRST REAL error: before

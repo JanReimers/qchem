@@ -108,6 +108,7 @@ public:
     virtual tSCFIrrepAccelerator<double>* Create(const LASolver<double>*,const Irrep&, int occ);
     virtual tSCFIrrepAccelerator<dcmplx>* Create(const LASolver<dcmplx>*,const Irrep&, int occ);
     virtual bool   CalculateProjections();
+    virtual void   SeedRow() {itsSeedRow=true; Active()->SeedRow();}   // the ACTIVE rung reads the next row (forwarding to idle rungs would leak)
     virtual void   ShowLabels     (std::ostream&) const;
     virtual void   ShowConvergence(std::ostream&) const;
     virtual double GetError() const;
@@ -152,6 +153,7 @@ private:
     size_t                       itsActive=0;
     double                       itsBestErr=1e300; //best (smallest) error since this rung started
     int                          itsNoImprove=0;   //consecutive steps without beating itsBestErr
+    bool                         itsSeedRow=false; //!< the next CalculateProjections reads roundoff: no best, no hand-off (SeedRow)
     bool                         itsVetoAnnounced=false; //hand-off veto printed once (reset on any rung change)
     std::optional<HandOffRequest> itsHandOff;            //a rung change not yet taken by the owner (R1.3)
     double                       itsLastE=0.0, itsPrevE=0.0; //last two reported total energies

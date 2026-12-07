@@ -451,6 +451,9 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
         }
         itsFreshSeedFill=false;
     }
+    // The first row of an EXACT RESUME owes an honest [F,D] (see below, after GetError): a local of this call, so no early exit can
+    // carry it into the next Iterate (lane B review).
+    bool exactResumeRow=false;
     if (itsCarried)
     {
         if (ipar.SmearingkT>0.0 || ipar.UseMOM)
@@ -468,7 +471,7 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
             itsWaveFunction->FillOrbitals(*itsOccPolicy, ipar.MergeTol);
             SetWorkingCD(cd_t(itsWaveFunction->GetChargeDensity()));
         }
-        if (itsCarriedIsWorking) { SetWorkingCD(itsCarried); itsExactResumeRow=true; }   // EXACT RESUME: the saved state itself drives the first Fock
+        if (itsCarriedIsWorking) { SetWorkingCD(itsCarried); exactResumeRow=true; }   // EXACT RESUME: the saved state itself drives the first Fock
         itsCarried.reset();
         itsCarriedIsWorking=false;
     }
@@ -606,6 +609,7 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
         // driver records its own (only its mixed fallback feeds the accelerator).
         if (!lineSearch)
             RecordNextFockInput();
+        if (exactResumeRow && !lineSearch) itsAccelerator->SeedRow();   // its [F,D] is roundoff by construction (see below, after GetError)
         ChargeDensityChange = driver.Step(lc);
         // R1.3: the deciders that cannot act (the accelerator cannot see the mixer) REPORT; the iterator, which owns both, prints.
         if (auto h=itsAccelerator->TakeHandOff()) HandOff(*h, false);
@@ -679,15 +683,21 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
         // iters=1" at 9.1e-15 without moving.  So the row's [F,D] is measured at the output it reports, [F[D_out],D_out] (one Fock build,
         // on this row only): the stationarity of the state the run would return.  The direct-min driver needs none of this: its step
         // builds the Fock from the orbitals' own density (DirectMinStep), so its accelerator error is already that measure.
-        if (itsExactResumeRow && !lineSearch)
+        // NOTE the two measures differ by one Fock: this row reads [F[D_out],D_out], a later row (a mixed step) reads [F[D_in],D_in'] with
+        // D_in' the orbitals F[D_in] gave -- both are the stationarity of a state the run holds, and at convergence they agree.  The
+        // accelerator was told before the step that this row's error is roundoff (SeedRow): DIIS appends no entry, the Ladder tracks no
+        // best and makes no hand-off on it.  It is never handed D_out's commutator beside F[D_in] (an inconsistent pair, lane B review).
+        if (exactResumeRow && !lineSearch)
         {
             const double roundoff=FD;
             FD=itsWaveFunction->GradientNormAt(*itsHamiltonian, itsCD.get());
             qchem::report::FormatGuard keep(cout);
-            cout << "[exact resume] iteration 1 [F,D] measured at D_out: " << std::scientific << std::setprecision(3) << FD
-                 << " (the accelerator's read of F[D_in] in its own eigenbasis, " << roundoff << ", is roundoff by construction)" << endl;
+            cout << "[exact resume] iteration 1 [F,D] measured at D_out: " << std::scientific << std::setprecision(3) << FD;
+            if (roundoff!=0.0) cout << " (the accelerator read " << roundoff << ": F[D_in] against the restored orbitals, roundoff when they are F[D_in]'s own)";
+            else               cout << " (the accelerator took this row as a seed row: no error read)";
+            cout << endl;
         }
-        itsExactResumeRow=false;
+        exactResumeRow=false;
         dFD=(FD-FDold);
         // THE ORDER PARAMETER (§9 diagnostic metric): the signed max-|μ| INTEGRATED site moment, read off the
         // breakdown the energy pass just filled (R1.0h) -- no probe, no second sampling.

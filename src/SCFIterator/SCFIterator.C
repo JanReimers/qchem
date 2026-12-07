@@ -517,9 +517,6 @@ private:
     std::string     itsUnphysicalStop;   //!< \c UnphysicalStop: empty unless the last Iterate refused its first energy
     std::shared_ptr<tDM_CD<T>> itsCarried;   //!< a WorkingDensity / ExactResume seed, held to the first Iterate (see SeedRole)
     bool            itsCarriedIsWorking=false;   //!< ExactResume: the carried D becomes the working density there
-    //! The first row of an EXACT RESUME still owes an honest [F,D]: its accelerator read F[D_in] in the restored orbitals, which ARE
-    //! F[D_in]'s eigenvectors, so the commutator is roundoff by construction (see Iterate, where it is measured instead).
-    bool            itsExactResumeRow=false;
     //! A FRESH seed's iteration-0 orbitals are pending a refill under the run's own degenerate-level rule (D-DEGEN-FILL): the
     //! constructor fills them on the policy's default, orbital by orbital, and on a symmetric seed that alone breaks the symmetry a
     //! Shared run exists to keep (boron LDA, 2026-11-08).  Cleared by the first Iterate.

@@ -987,6 +987,9 @@ TEST(GPW_MnO, k222_Uni_Shub_Pol_Smear_Saved_FixedDHoldsItsAnchor)
     // (4cb017f0 reverted) moves E1 -170 uHa; the per-block collocation instead of the k-fold (3c973a2b8) +0.67 uHa.
     const auto p=qchem::fixedD::MeasureDeck(deck, {}, /*withRoutes*/false);
     EXPECT_NEAR(p.E1, -61.3325920728, 1e-8) << "the first iterate's energy at the vendored D";
-    // [F,D] 5.0224e-8 measured (the state's max|dD| 1e-8 convergence); a weak detector beside E1 (the routing revert moved it 0.07%).
-    EXPECT_NEAR(p.FD1, 5.022352e-8, 1e-3*5.022352e-8) << "the first iterate's [F,D] at the vendored D";
+    // [F,D] 5.0161e-8 measured (the state's max|dD| 1e-8 convergence); a weak detector beside E1 (the routing revert moved it 0.07%).
+    // Re-measured 2026-12-06 (lane A, exact resume row 1 measured at D_out, OpenWork [G7]): an exact resume's first row now reads
+    // [F[D_out],D_out], one diagonalisation past the vendored D, where it read F[D_in] against the restored orbitals, 5.0224e-8.  The
+    // MEASURE changed, not the state: E1 is unmoved.
+    EXPECT_NEAR(p.FD1, 5.016145e-8, 1e-3*5.016145e-8) << "the first iterate's [F,D] one diagonalisation past the vendored D";
 }
