@@ -29,6 +29,11 @@ class RasterPairCollocation
 {
 public:
     virtual ~RasterPairCollocation() = default;
+    //! Does an XC term of this run READ the raw \f$\rho_{DM}\f$ on the raster (the uniform-XC raster fit)?  CLIENT: the rho-tilde mixer, which
+    //! keeps a raw-raster shadow of every mixed density only for such a reader.  The setup decides it once, up front (the XC route's rung
+    //! feed, \c XCRungFeed::None for a Becke or delta run), so a run with no reader never collocates for one (lane S 2026-12-07: a Becke
+    //! run's Kerker shadow paid route B's second collocation per density, and nothing read it).
+    virtual bool XCReadsRawRaster() const=0;
 };
 
 //! \brief A field with NO density matrix that carries its own values on a raster: the ρ̃ mixers' presentation (its raw-raster shadow)

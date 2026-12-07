@@ -282,6 +282,8 @@ public:
     //     memoised (every transition density is new).  \a dD is bra x ket; \a q fractional. ---
     //! The identity of the AO set these Bloch functions are built over (the molecular block + the cell).
     std::string TransitionID() const;
+    //! Was my ladder built for a raw XC feed (any \c XCRungFeed but \c None)?  The face \c RasterPairCollocation::XCReadsRawRaster.
+    bool FeedsRawXC() const {return itsTol.xcRungFeed!=XCRungFeed::None;}
     //! \f$\delta V_H(G+q)\f$ on \a grid's ball: collocate the periodic part per level, FFT, nested combine,
     //! \f$4\pi/|G+q|^2\f$ (G = 0 kept iff q != 0).
     ΔGq_Map       TransitionRepulsionField(const std::string& key, const PlaneWave::PW_Grid_Evaluator& grid,

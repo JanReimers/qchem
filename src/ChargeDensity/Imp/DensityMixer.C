@@ -29,15 +29,16 @@ using LeafBuilder = std::function<std::unique_ptr<tDensityMixer<dcmplx>>(
 
 //! THE RAW ROUTE, DECIDED ONCE FROM THE ORBITAL LINEAGE (R1.0n/o): every block collocates its pair products raw on a raster (GPW).  A
 //! plane-wave block's pair products ARE plane waves, so it has no raw route and the mixer's raster shadow stays off for the run.  Until
-//! 2026-11-19 this was rediscovered on every call, by an empty vector from each block.
+//! 2026-11-19 this was rediscovered on every call, by an empty vector from each block.  AND an XC term must READ it (lane S 2026-12-07): a
+//! Becke or delta run has no raw reader, so its mixer keeps no shadow (which cost route B's second collocation per density, unread).
 bool HasRawRasterRoute(const BasisSet::tBasisSet<dcmplx>& bs)
 {
     if (bs.GetNumIBS()==0) return false;
     for (size_t i=0;i<bs.GetNumIBS();++i)
     {
-        const bool raw = bs.GetRealIBS(i) ? dynamic_cast<const BasisSet::RasterPairCollocation*>(bs.GetRealIBS(i))!=nullptr
-                                          : dynamic_cast<const BasisSet::RasterPairCollocation*>(bs[i])!=nullptr;   // abstract -> abstract
-        if (!raw) return false;
+        const auto* raw = bs.GetRealIBS(i) ? dynamic_cast<const BasisSet::RasterPairCollocation*>(bs.GetRealIBS(i))
+                                           : dynamic_cast<const BasisSet::RasterPairCollocation*>(bs[i]);   // abstract -> abstract
+        if (!raw || !raw->XCReadsRawRaster()) return false;
     }
     return true;
 }

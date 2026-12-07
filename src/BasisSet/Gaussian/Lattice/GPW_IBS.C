@@ -94,6 +94,7 @@ public:
     //! the ground-state tensors; the evaluator is complex internally, so both block scalars answer.
     //!@{
     virtual std::string TransitionBasisID() const override {return GPW_Evaluator::TransitionID();}
+    virtual bool XCReadsRawRaster() const override {return GPW_Evaluator::FeedsRawXC();}   // RasterPairCollocation: the setup's feed decision
     virtual ΔGq_Map TransitionRepulsion(const cFIT_CD_ABS& c, const BasisSet::Transition_DFT_IBS& bra,
                                         const mat_t<dcmplx>& dD, const rvec3_t& q) const override;
     virtual mat_t<dcmplx> TransitionPotential(const cFIT_CD_ABS& c, const BasisSet::Transition_DFT_IBS& bra,
