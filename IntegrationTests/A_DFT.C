@@ -190,6 +190,29 @@ INSTANTIATE_TEST_SUITE_P(Heavy, A_DFT_heavy, ::testing::Values(
     HeavyCase{"SG_U",  AtomType::Gaussian, 92, SpinGroup::Polarized,   -25658.474515, 5.0e-3}),
     [](const testing::TestParamInfo<HeavyCase>& i){ return std::string(i.param.name); });
 
+// THE MULTIPOLE HARTREE TO HIGH PRECISION ON EASY ATOMS (lane B 2026-12-06, the user's multipole plan step 2: "get multipole working to high
+// precision for easy atoms").  The atom facade's unstated Hartree is the radial-Poisson multipole route, whose H is its energy's exact
+// gradient since X-a-2 (HamiltonianForces.OneSitesMultipoleHartreeHIsItsEnergysDGradient: Ne, Ar, Rn at 5e-14..2e-13).  With an
+// even-tempered Slater pool (24 functions, exponents 0.1 .. 4Z) and the grids sized at eps = 1e-7, LDA lands on NIST's converged radial LDA
+// totals (src/Common/Data/nistLDA.json, 6 decimals): MEASURED Ne -0.13 μHa (inside NIST's rounding), Ar +1.2 μHa.  The stock Slater High pool
+// sits +7.9 / +19.9 μHa above (its incompleteness).  Rn's high-precision DFT limit is the BASIS POOL: it stays +0.25..0.75 mHa above NIST
+// on every Slater pool tried (an even-tempered 48 loses its conditioning first).  The B-splines, which would reach it, are HF-only BY
+// DESIGN (user, 2026-12-06), and a DFT atom on them is refused (policy AtomBasisDFT).
+TEST(A_DFT_precise, NeAndArOnTheMultipoleHartreeReachNIST)
+{
+    struct Case {int Z; double nist, tol;};
+    for (const Case& c : {Case{10,-128.233481,1e-6}, Case{18,-525.946195,3e-6}})
+    {
+        RunOptions o{.model=Model::LDA, .atom={.type=AtomType::Slater, .N=24, .emin=0.1, .emax=4.0*c.Z}};
+        o.accuracy.eps=1e-7;
+        auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(c.Z, 0, o)).TakeValue();
+        (void)calc->Converge();
+        ASSERT_TRUE(calc->IsConverged()) << "Z=" << c.Z;
+        printf("Z=%d multipole Hartree, Slater ET24, eps 1e-7: E - E_NIST = %+.3f μHa\n", c.Z, (calc->Energy()-c.nist)*1e6);
+        EXPECT_NEAR(calc->Energy(), c.nist, c.tol) << "Z=" << c.Z << ": ORACLE NIST LDA (a converged numerical radial code)";
+    }
+}
+
 // THE PILOT'S WARM START (policy AtomPilotWarmStart, lane B 2026-11-17): the pilot raises SG_Xe's grids and re-converges from the carried
 // D, which is already at the answer in energy.  Its first iterate must sit within 1e-8 Ha of the re-converged energy (measured 2.3e-9), and
 // the re-convergence must take at most 6 iterations (measured 5; 21 when it restarted the linear step at the cold-start relax 0.1).  Each

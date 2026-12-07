@@ -11,6 +11,7 @@ import qchem.BasisSet.Radial.Evaluators.BSpline.IBS;
 import qchem.BasisSet.Radial.Evaluators.BSpline.IBS_r;
 import qchem.BasisSet.Radial.Evaluators.Gaussian.IBS; 
 import qchem.BasisSet.Radial.Evaluators.Slater.IBS;
+import qchem.BasisSet.Orbital_DFT_IBS;   // ProvidesDFTIntegrals: the face a density fit reads
 import qchem.Blaze;
 
 
@@ -36,6 +37,22 @@ static const char* TypeName(Type t)
         case Type::Gaussian_RKB: return "Gaussian_RKB"; case Type::Slater_RKB: return "Slater_RKB";
     }
     return "?";
+}
+
+// The block class each family's basis is built from (the switch in Factory below) either derives the DFT face or does not.
+template <class IBS> constexpr bool kDFTFace=std::derived_from<IBS, qchem::BasisSet::Orbital_DFT_IBS<double,double>>;
+bool ProvidesDFTIntegrals(Type t)
+{
+    switch (t)
+    {
+    case Type::Slater:       return kDFTFace<BasisSet_HF<Slater::NR_Evaluator>::EOrbital_HF_IBS>;
+    case Type::Gaussian:     return kDFTFace<BasisSet_HF<Gaussian::NR_Evaluator>::EOrbital_HF_IBS>;
+    case Type::BSpline6:     return kDFTFace<BasisSet_1E_HF<BSpline::Evaluator<6>>::Orbital_1E_HF_IBS>;
+    case Type::BSpliner6:    return kDFTFace<BasisSet_1E_HF<BSpline::Evaluator_r<6>>::Orbital_1E_HF_IBS>;
+    case Type::Slater_RKB:   return kDFTFace<BasisSet_RKB<Slater::RKBL_Evaluator,Slater::RKBS_Evaluator>::EOrbital_RKB_IBS>;
+    case Type::Gaussian_RKB: return kDFTFace<BasisSet_RKB<Gaussian::RKBL_Evaluator,Gaussian::RKBS_Evaluator>::EOrbital_RKB_IBS>;
+    }
+    throw std::invalid_argument("BasisSet::Radial::ProvidesDFTIntegrals: an unknown Type");
 }
 
 // The one reader of the one-of-N Spec: exactly one realization, and one this family can take, else a throw naming both.

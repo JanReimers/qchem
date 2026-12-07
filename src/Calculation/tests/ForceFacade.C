@@ -1906,9 +1906,11 @@ TEST(HamiltonianForces, OneSitesMultipoleHartreeHIsItsEnergysDGradient)
         std::printf("  [one site] Ne molecule, multipole Hartree: %.3e (worst of 3, scaled)\n", worst);
         EXPECT_LT(worst, 1e-10) << "one site, channels to lMax: the exact gradient (X-a-2; Kq missed by the solve's asymmetry, 7.0e-8)";
     }
-    // (b) the ATOM facade, its Hartree unstated (the radial l = 0 multipole route)
+    // (b) the ATOM facade, its Hartree unstated (the radial l = 0 multipole route): Ne, Ar and Rn (the user's multipole plan step 2; Rn
+    // measured 7e-14..1e-13 on its Slater pools)
+    for (int Z : {10, 18, 86})
     {
-        auto c=AtomCalculation::Prepare(AtomSetup::Resolve(18, 0, {.model=Model::LDA})).TakeValue();
+        auto c=AtomCalculation::Prepare(AtomSetup::Resolve(Z, 0, {.model=Model::LDA})).TakeValue();
         (void)c->Converge();
         const auto D=ForceFacadeTests::AtomD(*c);
         const auto H=ForceFacadeTests::AtomTermMatrices(*c, D, "Eee");
@@ -1920,8 +1922,8 @@ TEST(HamiltonianForces, OneSitesMultipoleHartreeHIsItsEnergysDGradient)
             const double fd=(ForceFacadeTests::AtomTermEnergyAt(*c, shifted(D,dir,h), "Eee")-ForceFacadeTests::AtomTermEnergyAt(*c, shifted(D,dir,-h), "Eee"))/(2*h);
             worst=std::max(worst, std::fabs(trace(H,dir)-fd)/(frob(H)*frob(dir)));
         }
-        std::printf("  [one site] Ar atom facade, Hartree unstated (multipole l = 0): %.3e (worst of 3, scaled, %zu blocks)\n", worst, H.size());
-        EXPECT_LT(worst, 1e-10) << "the atom facade's l = 0 multipole Hartree: the exact gradient (X-a-2; Kq missed by 4.5e-10)";
+        std::printf("  [one site] Z=%d atom facade, Hartree unstated (multipole l = 0): %.3e (worst of 3, scaled, %zu blocks)\n", Z, worst, H.size());
+        EXPECT_LT(worst, 1e-10) << "Z=" << Z << ": the atom facade's l = 0 multipole Hartree is the exact gradient (X-a-2; Ar's Kq missed by 4.5e-10)";
     }
 }
 
@@ -2180,4 +2182,5 @@ TEST(HamiltonianForces, TheFoldedXCForceIsTheUnfoldedOne_O2Triplet_Long)
     o2.Insert(Site{8, Vector3D<double>(0, 0, -1.10)});
     ExpectTheFoldedForceIsTheUnfoldedOne(o2, {.multiplicity=3, .model=Model::LDA}, "O2 triplet D2h LSDA");
 }
+
 
