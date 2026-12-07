@@ -761,7 +761,7 @@ template <class T> void tCompositeWF<T>::DisplayEigenPolarized() const
     eigen_table.format().multi_byte_characters(true).locale(kConsoleWidthLocale);   // qchem.Strings: display width, under a stated locale
     eigen_table.add_row({"Occ/Degen ↑","ϵ↑ (au)","n,Symmetry","Occ/Degen ↓","ϵ↓ (au)","ϵ↑-ϵ↓ (au)"});
     // The ROWS are built by a pure function (EigenRows.C, D10) so every past table bug is a unit test; this only draws.
-    for (const auto& r : PolarizedEigenRows(this->GetEnergyLevels(), this->GetEnergyLevels(Spin::Up), this->GetEnergyLevels(Spin::Down)))
+    for (const auto& r : PolarizedEigenRows(this->GetEnergyLevels(Spin::Up), this->GetEnergyLevels(Spin::Down)))
     {
         RowStream rs;
         rs << r.occUp << r.eUp << r.label << r.occDn << r.eDn << r.dE;

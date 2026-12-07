@@ -10,9 +10,9 @@
 //! reader sees, so the next one is a unit test (src/WaveFunction/tests/EigenRowsUT.C).  The renderer
 //! (tCompositeWF::DisplayEigen*) only draws them.
 //!
-//! KNOWN LIMIT, kept visible rather than hidden: polarized rows are still PAIRED by (n, symmetry), and \c n indexes
-//! a DEGENERATE GROUP whose grouping can differ between spin channels once the exchange splitting is nonzero --
-//! pairing by energy/character is the open remainder of D10 (doc/CleanCode.md).
+//! Polarized rows PAIR the two channels' levels by rank in energy within a (symmetry label, degeneracy) class, not by
+//! \c n: \c n indexes a DEGENERATE GROUP, and the exchange splitting reorders levels between the channels (D10's
+//! remainder, closed 2026-12-07).
 export module qchem.WaveFunction.EigenRows;
 import std.compat;
 export import qchem.EnergyLevel;     // EnergyLevels, EnergyLevel, Orbital_QNs
@@ -42,12 +42,11 @@ struct PolarizedEigenRow
 //! the first empty level past it ends the table.  Stops by OCCUPATION, not by the sign of the energy.
 std::vector<EigenRow> UnpolarizedEigenRows(const Orbitals::EnergyLevels& els);
 
-//! \brief The polarized rows.  \a combined supplies the order and the frontier; \a up / \a dn the per-channel levels,
-//! looked up by (n, symmetry).  A doubly-empty level is dropped only when it sits ABOVE the highest occupied
-//! energy over both channels.
-std::vector<PolarizedEigenRow> PolarizedEigenRows(const Orbitals::EnergyLevels& combined,
-                                                  const Orbitals::EnergyLevels& up,
-                                                  const Orbitals::EnergyLevels& dn);
+//! \brief The polarized rows of the per-channel levels \a up and \a dn.  A level of one channel pairs with the level of
+//! the other that has the same symmetry label and degeneracy and the same rank in energy among those; an unpaired
+//! level (a degeneracy only one channel has) prints "--" opposite.  Rows are in order of the pair's lower energy.  A doubly-empty level is dropped only when it sits
+//! ABOVE the highest occupied energy over both channels.
+std::vector<PolarizedEigenRow> PolarizedEigenRows(const Orbitals::EnergyLevels& up, const Orbitals::EnergyLevels& dn);
 
 //! \brief "n/deg" with the occupation as an integer when it is one (gapped insulator) and with two decimals otherwise
 //! (Fermi-smeared) -- a smeared 0.996 must NOT print as "1/1".
