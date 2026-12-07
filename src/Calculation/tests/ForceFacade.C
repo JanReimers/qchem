@@ -88,7 +88,7 @@ public:
         const auto W=c.MakeCarriedDensity(MoleculeCalculation::Carry{c.MakeEnergyWeightedDensity()});
         const auto missing=h->MissingGradients(c.itsBasis, c.itsStructure.get());
         EXPECT_TRUE(missing.empty()) << (missing.empty() ? std::string() : missing.front());
-        return h->At(c.itsBasis, D.get()).Forces(W.get(), c.itsStructure.get());
+        return h->RefreshFor(c.itsBasis, D.get()).Forces(W.get(), c.itsStructure.get());
     }
     //! The setup's point at the POSITIONS of \a at (V-MESH-FACTORY: a point comes out of the setup's typed builder, with its mesh maker).
     static MoleculeSetup::Point PointAt(const MoleculeSetup& setup, const Structure& at)
@@ -137,7 +137,7 @@ public:
     static rvec3vec_t Forces(const MoleculeCalculation& c, const MoleculeCalculation::Carry& D, const MoleculeCalculation::Carry& W)
     {
         const auto cd=c.MakeCarriedDensity(D), wd=c.MakeCarriedDensity(W);
-        return c.itsHam->At(c.itsBasis, cd.get()).Forces(wd.get(), c.itsStructure.get());
+        return c.itsHam->RefreshFor(c.itsBasis, cd.get()).Forces(wd.get(), c.itsStructure.get());
     }
     static std::vector<std::string> MissingGradients(const MoleculeCalculation& c) {return c.itsHam->MissingGradients(c.itsBasis, c.itsStructure.get());}
     static size_t NumBlocks(const MoleculeCalculation& c) {return c.itsBasis->GetNumIBS();}

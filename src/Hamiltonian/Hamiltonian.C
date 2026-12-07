@@ -369,7 +369,7 @@ struct TermRangeAudit
 
 template <class T> class tHamiltonian;
 //! \brief THE HAMILTONIAN AT ONE DENSITY (OOD V1.41 stage 1): what the SCF consumes -- the Fock/KS blocks and the energy
-//! at that density -- as a VALUE, made by \c tHamiltonian::At (which runs the refresh).  The block query is \c (bs, spin):
+//! at that density -- as a VALUE, made by \c tHamiltonian::RefreshFor (which runs the refresh).  The block query is \c (bs, spin):
 //! everything density-derived was built before the value existed, so every query is a READ and blocks may be assembled
 //! concurrently (\c tCompositeWF's Fock loop).
 //!
@@ -397,7 +397,7 @@ public:
     //! antisymmetric part is a rotation and must vanish at a converged density (the client's gate).  Takes the CELL, so a molecule cannot
     //! ask (no cell, no stress, at compile time).  THROWS when MissingVirials() is not empty, as Forces does.
     rmat3d_t   Stress(const tDM_CD<T>* W, const UnitCell& cell) const;
-    DensityID ID() const {return itsID;}   //!< by value: one serial, and At() returns this view by value (user 2026-12-04, D-WARNINGS 2c)
+    DensityID ID() const {return itsID;}   //!< by value: one serial, and RefreshFor() returns this view by value (user 2026-12-04, D-WARNINGS 2c)
 private:
     friend class tHamiltonian<T>;
     tHamiltonianAt(const tHamiltonian<T>& h, const tbs_t<T>* wholeBasis, const tChargeDensity<T>* cd)
@@ -523,14 +523,14 @@ public:
     //! \brief THE HAMILTONIAN AT \a cd (OOD V1.41): run the refresh over \a wholeBasis (null = no slots to pre-create,
     //! e.g. an energy evaluation) and hand back the value the SCF reads its Fock blocks and energy from.
     //! The preferred entry for every SCF caller; \c GetMatrix / \c GetTotalEnergy above remain for the term-level tests.
-    tHamiltonianAt<T>       At(const tbs_t<T>* wholeBasis, const tChargeDensity<T>* cd) const
+    tHamiltonianAt<T>       RefreshFor(const tbs_t<T>* wholeBasis, const tChargeDensity<T>* cd) const
     {
         RefreshForDensity(wholeBasis, cd);
         return tHamiltonianAt<T>(*this, wholeBasis, cd);
     }
     //! \brief THE HAMILTONIAN AT AN ALREADY-REFRESHED \a cd, WITHOUT a refresh (user ruling 2026-12-05: "I agree: Add a read-only view
-    //! to tHamiltonian").  For a caller that reads, at the SAME density, what this step's \c At(wholeBasis, cd) already built (the
-    //! SCF's first-order energy E_T reads F[D_in] after the Fock pass): \c At would rebuild every block (dynamic terms ALWAYS rebuild),
+    //! to tHamiltonian").  For a caller that reads, at the SAME density, what this step's \c RefreshFor(wholeBasis, cd) already built (the
+    //! SCF's first-order energy E_T reads F[D_in] after the Fock pass): \c RefreshFor would rebuild every block (dynamic terms ALWAYS rebuild),
     //! a whole second GPW integrate-back per step.  A pure read, per the 2026-11-07 rule (density state is built at the refresh, the
     //! block query only reads it).  \a wholeBasis is the composite basis the HF terms read against, the one the refresh latched.
     //! A read for a density the terms were NOT refreshed for THROWS (\c std::logic_error from the terms' \c DensityID stamp check),
@@ -541,7 +541,7 @@ public:
     }
     //! \brief The GRID AUDIT's two faces (doc/GridEpsilonPlan.md §3): every term's own energy at \a cd, and its own block -- the SAME
     //! assembly as \c GetMatrix / \c GetTotalEnergy, NOT summed, in ONE term order (static terms first: V_loc long is one).  For the
-    //! audit only (it compares each term across two rasters at one D); \a cd must have been refreshed for (\c At / RefreshForDensity).
+    //! audit only (it compares each term across two rasters at one D); \a cd must have been refreshed for (\c RefreshFor / RefreshForDensity).
     //! Empty for a Hamiltonian with no term list.
     virtual std::vector<TermEnergy>     MakeTermEnergies(const tDM_CD<T>*) const {return {};}
     //! THE PER-TERM FORCE at \a cd (GeometryOptimizationPlan §13.2; the user's 2026-11-08 pre-approval of derivative versions beside an

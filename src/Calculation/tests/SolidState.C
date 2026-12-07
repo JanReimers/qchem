@@ -37,6 +37,7 @@ import qchem.Types;
 import qchem.Mesh;   // qcMesh::UnitCellKind (the field-mixer restart gate's XC mesh)
 import qchem.RunPolicy;   // RunPolicy::Deviations (the policy-keys gate)
 import qchem.RunControl;  // RunControl, RunCommand (the mid-SCF save-and-stop gate)
+import qchem.Reporting;   // report::TimingWindow (the GDM read gate's ledger)
 
 using namespace qchem;
 namespace {
@@ -178,6 +179,46 @@ TEST(SolidState, ExactResume_Unconverged_GDMStartsFromTheTrueGradient)
     EXPECT_EQ(out.find("line search STALLED"), std::string::npos) << "a resume from a true gradient descends";
     auto r=(*c)->Result();
     ASSERT_TRUE(r) << "the resumed GDM run converges";
+}
+
+// A GDM STEP BUILDS EACH DENSITY ONCE (OpenWork [G7] "GDM below the energy floor converges LINEARLY", lane A 2026-12-07; lane S priced a
+// GDM iteration at 4.7 DIIS ones on LiCoO2, nearly all of it density builds).  Two of a step's builds were the SAME density again: the
+// row's energy, at the point the line search committed, which is its last trial when the search ends there, and the next step's E(t = 0),
+// which is that row's energy under the same held fill.  So the row READS the last trial's refresh (tHamiltonian::Read) and the next
+// E(0) is carried (SCFIterator::itsHeldE0).  MEASURED on the Si Dispersion deck: a floor step 12 -> 8 collocations, an E-path step
+// that accepts its first trial 8 -> 4.  The claim, from the ledger: some rows' energies are reads, and fewer rows than not build their
+// energy afresh (each did, before).  And a step whose committed density was a floor trial's, refreshed over the basis, BUILDS ITS FOCK
+// FROM THAT REFRESH (a Read; tSCFWaveFunction::BuildFockAndComputeSteps(tHamiltonianAt), user ruling 2026-12-07): fewer eager refreshes
+// than rows (each row had one, before; measured 16 of 19).
+TEST(SolidState, GDMResumeReadsTheRowEnergyItsLineSearchJustBuilt)
+{
+    SiRun si=Si(ivec3_t(2,2,2));
+    const std::string path=TempPath("ck1_si_stopped_gdmreads.h5");
+    const std::vector<double> stoppedFD=SaveStoppedSi(si, path);
+    ASSERT_EQ(stoppedFD.size(), 3u);
+    RunOptions o=Options(0, "");
+    o.accelerator=SCFAccelerators::Type::GDM;
+    // Gated on [F,D] alone, tight: the run then takes several steps below the energy floor, where the line search's trials refresh over
+    // the basis and the next step's Fock can be a read (the default gates stop it on the handoff row, before any floor step commits).
+    SCFParams p=Params();
+    p.MinΔρPerElectron=std::nullopt; p.MinΔE=std::nullopt; p.MinΔFD=std::nullopt; p.MinFD=1e-10;
+    size_t rows=0;
+    qchem::report::TimingWindow w("GDM resume", false);
+    auto c=SolidCalculation::Restart(path, SolidSetup::Resolve(*si.lat, si.mol, o), p,
+                                     [&rows](const SCFIterator::IterationRow&){ ++rows; });
+    std::filesystem::remove(path);
+    ASSERT_TRUE(c) << c.Error().details;
+    ASSERT_TRUE((*c)->Result()) << "the resumed GDM run converges";
+    const auto b=w.Breakdown();   // keyed by bucket name: {seconds, calls, ...}
+    auto calls=[&b](const std::string& bucket) -> size_t { return b.contains(bucket) ? b.at(bucket).at("calls").get<size_t>() : 0u; };
+    const size_t reads=calls("scf: total energy, read at the last refresh (all terms)"), fresh=calls("scf: total energy (all terms)");
+    std::printf("[gdm reads] %zu rows: %zu row energies read at the last trial's refresh, %zu built afresh (the final E included)\n", rows, reads, fresh);
+    const size_t eager=calls("scf: eager refresh (density-derived, k-independent)"), trials=calls("scf: line-search [F,D] trial refresh (density-derived, k-independent)");
+    std::printf("[gdm reads] step Fock: %zu eager refreshes, %zu [F,D] trial refreshes\n", eager, trials);
+    EXPECT_GT(trials, 0u) << "no floor step: the gate no longer reaches the path whose Fock it is about";
+    EXPECT_LT(eager, rows) << "every step refreshed its Fock: a floor step's last trial refresh (over the basis) is not being read";
+    EXPECT_GT(reads, 0u) << "a commit at the last trial reads that trial's refresh";
+    EXPECT_LT(fresh, rows) << "every row built its energy afresh: the line search's last refresh is not being read";
 }
 
 // AN EXACT RESUME'S FIRST ROW READS AN HONEST [F,D] (OpenWork [G7], lane S's finding on LiCoO2 r007, lane A 2026-12-06).  The fixed-point

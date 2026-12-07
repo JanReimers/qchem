@@ -1085,7 +1085,7 @@ TEST(ResponseKernel, GPW_Si_k311_q13_KernelIsBitIdenticalAcrossThreads_Raster_Po
 TEST(ResponseKernel, GPW_Si_k311_q13_KernelIsBitIdenticalAcrossThreads_Becke_UnPol) {KernelIsBitIdenticalAcrossThreads(qcMesh::UnitCellKind::Becke,   SpinGroup::UnPolarized);}
 //=====================================================================================================
 //  doc/KAxisPlan.md P2 / OOD V1.41 stage 1: THE SCF FOCK LOOP THREADED OVER ITS BASIS BLOCKS IS BIT-IDENTICAL TO SERIAL.  The
-//  loop of tCompositeWF::AssembleFock, read through the Hamiltonian AT a density (H.At): one task per basis block with its spin
+//  loop of tCompositeWF::AssembleFock, read through the Hamiltonian AT a density (H.RefreshFor): one task per basis block with its spin
 //  children together, the first block alone (it makes the density's shared projections), the rest an OUTER loop.  A FRESH
 //  density per pass: its projections and the terms' per-block caches refill.  Compared with ==: a race, or a memo freed under a
 //  reader, shows up as a differing bit.
@@ -1116,7 +1116,7 @@ void FockIsBitIdenticalAcrossThreads(qcMesh::UnitCellKind xc, SpinGroup g)
     {
         qchem::ScopedWorkerThreads first(width);
         const auto cd=wf.GetChargeDensity();
-        const auto At=H.At(&calc->Basis(), cd.get());
+        const auto At=H.RefreshFor(&calc->Basis(), cd.get());
         std::vector<std::vector<chmat_t>> F(blocks.size());
         auto block=[&](size_t b){for (const auto& [bs,s] : blocks[b]) F[b].push_back(At.GetMatrix(bs, s));};
         block(0);
