@@ -28,13 +28,13 @@ IrrepBasisSet::IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, Reader* b
     : IrrepBasisSetImp<double>(sym_t(new UnitQN), cache)
 {
     //
-    //  Read in all the radial functions and their l-sets -- the SAME ReadShells as PG_Cart, so the
+    //  Read in all the radial functions and their l-sets -- the SAME ReadContractions as PG_Cart, so the
     //  (radial, Ls) set is identical; the only divergence is the angular expansion below.
     //
-    std::vector<ReadShell> shells=ReadShells(*bsr, *cl, true);
+    std::vector<ReadContraction> contractions=ReadContractions(*bsr, *cl, true);
     std::vector<std::unique_ptr<GaussianRF>> radials;
     std::vector<std::vector<int> >    Ls;
-    for (auto& sh : shells) { radials.push_back(std::move(sh.rf)); Ls.push_back(sh.Ls); }
+    for (auto& sh : contractions) { radials.push_back(std::move(sh.rf)); Ls.push_back(sh.Ls); }
     //
     //  Expand each radial into the 2l+1 real solid harmonics for each of its L's.  itsRadials owns the
     //  GaussianRF objects; comps hold borrowed pointers (the heap objects never move as itsRadials grows).

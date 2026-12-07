@@ -55,13 +55,13 @@ IrrepBasisSet::IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, Reader* b
     : IrrepBasisSetImp<double>(sym_t(new UnitQN), cache)
 {
     //
-    //  Read in all the radial functions (contracted or single Gaussians) and their l-sets (ReadShells: a shared-exponent
+    //  Read in all the radial functions (contracted or single Gaussians) and their l-sets (ReadContractions: a shared-exponent
     //  shell of another l is its own block, for orbital and fit bases alike).
     //
-    std::vector<ReadShell> shells=ReadShells(*bsr, *cl, false);
+    std::vector<ReadContraction> contractions=ReadContractions(*bsr, *cl, false);
     std::vector<std::unique_ptr<GaussianRF>> radials;
     std::vector<std::vector<int> >    Ls;
-    for (auto& sh : shells) { radials.push_back(std::move(sh.rf)); Ls.push_back(sh.Ls); }
+    for (auto& sh : contractions) { radials.push_back(std::move(sh.rf)); Ls.push_back(sh.Ls); }
 
 //
 //  Automatically build the basis set from a list of atoms and a basis function reader.

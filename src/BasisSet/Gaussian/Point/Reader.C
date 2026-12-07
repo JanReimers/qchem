@@ -25,7 +25,8 @@ public:
     virtual std::vector<int> GetLs   (           ) const=0;
 };
 
-struct ReadShell { std::unique_ptr<GaussianRF> rf; std::vector<int> Ls; };
+//! One Contraction as read (its radial function) and the Ls it carries (two or more for a shared-exponent SP block).
+struct ReadContraction { std::unique_ptr<GaussianRF> rf; std::vector<int> Ls; };
 //! Every shell \a bsr holds for every atom of \a cl -- the ONE copy of the loop the three Gaussian IrrepBasisSet readers
 //! (PG_Cart, PG_Spherical, PG_LibCint) each used to carry verbatim.  When two shells on one atom share a radial (same centre,
 //! same exponents within 0.1 % -- \c GaussianRF::operator==, which ignores L), a duplicate is the same radial AND the same
@@ -44,7 +45,7 @@ struct ReadShell { std::unique_ptr<GaussianRF> rf; std::vector<int> Ls; };
 //! atom: 2l+1 per l when \a spherical, else (l+1)(l+2)/2)}.  Silent unless a "basis" section is open (the caller's context: an
 //! orbital build is, a fit basis built under "hamiltonian" is not), so the run report holds what the file gave the run and a
 //! client (the GUI's Basis tab) reads it there instead of parsing the .bsd a second time.
-std::vector<ReadShell> ReadShells(Reader& bsr, const Structure& cl, bool spherical);
+std::vector<ReadContraction> ReadContractions(Reader& bsr, const Structure& cl, bool spherical);
 
 } //namespace qchem::BasisSet::Gaussian
 
