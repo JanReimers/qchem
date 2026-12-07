@@ -2,7 +2,6 @@
 module qchem.Symmetry.Molecule.PointGroup;
 import std.compat;
 import qchem.Matrix3D;      // Matrix3D, Eigen3 + SymEigen3 (real symmetric 3x3 eigensolve)
-import qchem.Symmetry.SymOp;
 
 namespace qchem::Symmetry::Molecule
 {
@@ -33,51 +32,16 @@ static Matrix3D<double> ReflMatrix(const rvec3_t& n)
         -2*x*z,   -2*y*z,   1-2*z*z);
 }
 
-SymOp::SymOp(const Matrix3D<double>& m, Kind k, int n, const rvec3_t& axis)
-    : itsM(m), itsKind(k), itsN(n), itsAxis(axis) {}
-
-SymOp SymOp::E()         { return SymOp(Matrix3D<double>(1,0,0, 0,1,0, 0,0,1),  Kind::E,   1, rvec3_t(0,0,1)); }
-SymOp SymOp::Inversion() { return SymOp(Matrix3D<double>(-1,0,0,0,-1,0,0,0,-1), Kind::Inv, 2, rvec3_t(0,0,1)); }
-
-SymOp SymOp::Cn(const rvec3_t& axis, int n, int power)
-{
-    rvec3_t u = Normalize(axis);
-    return SymOp(RotMatrix(u, 2.0*Pi*power/n), Kind::Cn, n, u);
-}
-SymOp SymOp::Sigma(const rvec3_t& normal)
-{
-    rvec3_t u = Normalize(normal);
-    return SymOp(ReflMatrix(u), Kind::Sigma, 1, u);
-}
-SymOp SymOp::Sn(const rvec3_t& axis, int n, int power)
-{
-    rvec3_t u = Normalize(axis);
-    return SymOp(ReflMatrix(u) * RotMatrix(u, 2.0*Pi*power/n), Kind::Sn, n, u); // sigma_h o C_n^power
-}
-
 namespace Op
 {
-using PointOp=::qchem::Symmetry::SymOp;
-static PointOp At(const Matrix3D<double>& W) {return {W, rvec3_t(0,0,0), ::qchem::Symmetry::SpinAction::None};}
+using PointOp=SymOp;
+static PointOp At(const Matrix3D<double>& W) {return {W, rvec3_t(0,0,0), SpinAction::None};}
 PointOp E        () {return At(Matrix3D<double>(1,0,0, 0,1,0, 0,0,1));}
 PointOp Inversion() {return At(Matrix3D<double>(-1,0,0,0,-1,0,0,0,-1));}
 PointOp Cn   (const rvec3_t& axis, int n, int power) {const rvec3_t u=Normalize(axis); return At(RotMatrix(u, 2.0*Pi*power/n));}
 PointOp Sigma(const rvec3_t& normal)                 {return At(ReflMatrix(Normalize(normal)));}
 PointOp Sn   (const rvec3_t& axis, int n, int power) {const rvec3_t u=Normalize(axis); return At(ReflMatrix(u) * RotMatrix(u, 2.0*Pi*power/n));}
 } // namespace Op
-
-std::string SymOp::Label() const
-{
-    switch (itsKind)
-    {
-        case Kind::E:     return "E";
-        case Kind::Inv:   return "i";
-        case Kind::Sigma: return "σ";
-        case Kind::Cn:    return "C"+std::to_string(itsN);
-        case Kind::Sn:    return "S"+std::to_string(itsN);
-    }
-    return "?";
-}
 
 rvec3_t Centroid(const std::vector<SymPoint>& pts)
 {
@@ -88,11 +52,6 @@ rvec3_t Centroid(const std::vector<SymPoint>& pts)
 }
 
 bool IsSymmetryOf(const SymOp& op, const std::vector<SymPoint>& pts,
-                  const rvec3_t& origin, double tol)
-{
-    return IsSymmetryOf(::qchem::Symmetry::SymOp{op.Matrix(), rvec3_t(0,0,0), ::qchem::Symmetry::SpinAction::None}, pts, origin, tol);
-}
-bool IsSymmetryOf(const ::qchem::Symmetry::SymOp& op, const std::vector<SymPoint>& pts,
                   const rvec3_t& origin, double tol)
 {
     if (op.tau*op.tau!=0.0) throw std::invalid_argument("IsSymmetryOf: a point operation about a held origin has tau = 0");
@@ -213,7 +172,7 @@ std::vector<RotationAxis> FindRotationAxes(const std::vector<SymPoint>& pts,
     std::vector<RotationAxis> axes;
     for (const auto& d : CandidateAxes(pts,origin))           // highest C_n per candidate line
         for (int n=Nmax; n>=2; --n)
-            if (IsSymmetryOf(SymOp::Cn(d,n), pts, origin, tol)) { axes.push_back({d,n}); break; }
+            if (IsSymmetryOf(Op::Cn(d,n), pts, origin, tol)) { axes.push_back({d,n}); break; }
     SortByOrderDesc(axes);
     return axes;
 }
@@ -232,13 +191,13 @@ std::vector<rvec3_t> FindMirrorPlanes(const std::vector<SymPoint>& pts,
 
     std::vector<rvec3_t> planes;
     for (const auto& nrm : cand)
-        if (IsSymmetryOf(SymOp::Sigma(nrm), pts, origin, tol)) planes.push_back(nrm);
+        if (IsSymmetryOf(Op::Sigma(nrm), pts, origin, tol)) planes.push_back(nrm);
     return planes;
 }
 
 bool HasInversion(const std::vector<SymPoint>& pts, const rvec3_t& origin, double tol)
 {
-    return IsSymmetryOf(SymOp::Inversion(), pts, origin, tol);
+    return IsSymmetryOf(Op::Inversion(), pts, origin, tol);
 }
 
 std::vector<RotationAxis> FindImproperAxes(const std::vector<SymPoint>& pts,
@@ -248,7 +207,7 @@ std::vector<RotationAxis> FindImproperAxes(const std::vector<SymPoint>& pts,
     std::vector<RotationAxis> axes;
     for (const auto& d : CandidateAxes(pts,origin))           // highest S_n (n>=3) per line
         for (int n=Smax; n>=3; --n)                           // S_1=sigma, S_2=i handled elsewhere
-            if (IsSymmetryOf(SymOp::Sn(d,n), pts, origin, tol)) { axes.push_back({d,n}); break; }
+            if (IsSymmetryOf(Op::Sn(d,n), pts, origin, tol)) { axes.push_back({d,n}); break; }
     SortByOrderDesc(axes);
     return axes;
 }

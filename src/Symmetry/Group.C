@@ -15,7 +15,6 @@ export module qchem.Symmetry.Group;
 import std.compat;
 export import qchem.Symmetry.SymOp;               // SymOp {W|tau, sigma}, read here in the CARTESIAN frame
 import qchem.Symmetry.Lattice_3D.SpaceGroup;
-import qchem.Symmetry.Molecule.PointGroup;
 export import qchem.Outcome;
 
 export namespace qchem::Symmetry
@@ -166,7 +165,7 @@ GroupPtr FiniteGroup(const std::vector<SymOp>& cartesianOps, const GroupToleranc
 //! A molecular point group from the detected ops about \a origin (each op acts as r -> R (r - origin) + origin).  \a name is what the
 //! issuer says the group IS, and \c Describe leads with it: a molecule issuing its abelian subgroup names it so, e.g. "D2h (abelian
 //! subgroup of D6h)", so nobody reads it as the full point group (user, 2026-11-20).
-GroupPtr FiniteGroup(const std::vector<Molecule::SymOp>& ops, const rvec3_t& origin, const GroupTolerance& tol, const std::string& name={});
+GroupPtr FiniteGroup(const std::vector<SymOp>& pointOps, const rvec3_t& origin, const GroupTolerance& tol, const std::string& name={});
 //! The space group of a crystal: \a sg's {W|tau} on the cell \a A (columns, a.u.).  A centring translation among the ops (a
 //! non-primitive cell) joins the lattice, so the group's translations are its FULL translation subgroup.
 GroupPtr CrystalGroup(const Lattice_3D::SpaceGroup& sg, const GroupTolerance& tol);

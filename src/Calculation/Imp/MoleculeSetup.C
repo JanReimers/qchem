@@ -361,7 +361,7 @@ std::shared_ptr<const qcMesh::SymmetrySource> MoleculeSetup::MeshSymmetryAt(cons
     }
     // The geometry must carry H to the mesh's precision, not just to the detection tolerance (measured after the maker's polish).
     std::vector<Symmetry::SymOp> ops;
-    for (const auto& op : H.ops) ops.push_back({op.Matrix(), rvec3_t(0,0,0)});
+    for (const auto& op : H.ops) ops.push_back({op.W, rvec3_t(0,0,0)});
     const double d=PointGroupGeometryError(point, ops);
     if (d>kMeshGeometryTol)
     {

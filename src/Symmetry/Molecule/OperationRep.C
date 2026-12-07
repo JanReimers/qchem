@@ -8,7 +8,7 @@
 // CartesianShellRep, so the dispatcher cannot live in either).
 export module qchem.Symmetry.Molecule.OperationRep;
 import std.compat;
-import qchem.Symmetry.SymOp;                       // SymOp {W|tau} (the Cartesian-frame overload; NOT re-exported: Molecule::SymOp clashes)
+import qchem.Symmetry.SymOp;                       // SymOp {W|tau} (the Cartesian-frame overload)
 export import qchem.Symmetry.Molecule.ShellRep;   // ShellRep (the angular rep abstraction), rmat_t / rmat3d_t / rvec_t
 
 export namespace qchem::Symmetry::Molecule

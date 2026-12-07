@@ -573,10 +573,14 @@ GroupPtr FiniteGroup(const std::vector<SymOp>& cartesianOps, const GroupToleranc
 {
     return std::make_shared<FiniteRealization>(cartesianOps, tol);
 }
-GroupPtr FiniteGroup(const std::vector<Molecule::SymOp>& ops, const rvec3_t& origin, const GroupTolerance& tol, const std::string& name)
+GroupPtr FiniteGroup(const std::vector<SymOp>& pointOps, const rvec3_t& origin, const GroupTolerance& tol, const std::string& name)
 {
     std::vector<SymOp> cart;
-    for (const Molecule::SymOp& op:ops) cart.push_back({op.Matrix(), origin-op.Matrix()*origin, SpinAction::None});
+    for (const SymOp& op:pointOps)
+    {
+        if (op.tau*op.tau!=0.0) throw std::invalid_argument("FiniteGroup: a point operation about a held origin has tau = 0");
+        cart.push_back({op.W, origin-op.W*origin, op.sigma});
+    }
     return std::make_shared<FiniteRealization>(cart, tol, name);
 }
 namespace

@@ -11,7 +11,7 @@ export module qchem.Symmetry.Molecule.PointGroup;
 import std.compat;
 export import qchem.Types;       // rvec3_t
 export import qchem.Matrix3D;    // Matrix3D, Vector3D, Determinant, operators
-import qchem.Symmetry.SymOp;     // Symmetry::SymOp {W|tau}: the ONE operation type (V-SYM-ONE-SYMOP)
+export import qchem.Symmetry.SymOp;   // Symmetry::SymOp {W|tau}: the ONE operation type (V-SYM-ONE-SYMOP)
 
 export namespace qchem::Symmetry::Molecule
 {
@@ -24,38 +24,6 @@ struct SymPoint
     rvec3_t r;
 };
 
-// One point-symmetry operation: a 3x3 real orthogonal matrix about a shared origin.
-//   proper   (det +1):  E, C_n
-//   improper (det -1):  i, sigma, S_n
-class SymOp
-{
-public:
-    enum class Kind { E, Cn, Sigma, Inv, Sn };
-
-    // Named constructors.  The axis / plane-normal need not be unit length.
-    static SymOp E();
-    static SymOp Inversion();
-    static SymOp Cn   (const rvec3_t& axis,   int n, int power=1); // proper rotation C_n^power
-    static SymOp Sigma(const rvec3_t& normal);                     // mirror plane (given its normal)
-    static SymOp Sn   (const rvec3_t& axis,   int n, int power=1); // improper rotation S_n^power
-
-    // Apply about the origin: r is taken relative to the shared origin (see IsSymmetryOf).
-    rvec3_t                 Apply  (const rvec3_t& r) const {return itsM*r;}
-    Matrix3D<double>        Matrix () const {return itsM;}
-    Kind                    GetKind() const {return itsKind;}
-    int                     GetOrder() const {return itsN;}        // n for C_n/S_n, else 1
-    rvec3_t                 Axis   () const {return itsAxis;}
-    bool                    IsProper() const {return Determinant(itsM)>0.0;}
-    std::string             Label  () const;
-
-private:
-    SymOp(const Matrix3D<double>& m, Kind k, int n, const rvec3_t& axis);
-    Matrix3D<double> itsM;
-    Kind             itsKind;
-    int              itsN;
-    rvec3_t          itsAxis;
-};
-
 //! \brief The named point-group operations, as FACTORIES of the one structure-neutral \c Symmetry::SymOp
 //! (OOD-SOLID-Cleanup V-SYM-ONE-SYMOP): a point group is the \f$\tau=0\f$, \f$A=1\f$ case \c SymOp.C documents.
 //! Each returns \f$\{W|0\}\f$ with \a W Cartesian, acting about a shared origin the caller holds (the centroid);
@@ -63,23 +31,20 @@ private:
 //!   proper   (det +1):  E, C_n;   improper (det -1):  i, sigma, S_n
 namespace Op
 {
-    ::qchem::Symmetry::SymOp E        ();
-    ::qchem::Symmetry::SymOp Inversion();
-    ::qchem::Symmetry::SymOp Cn       (const rvec3_t& axis,   int n, int power=1); //!< proper rotation C_n^power
-    ::qchem::Symmetry::SymOp Sigma    (const rvec3_t& normal);                     //!< mirror plane (given its normal)
-    ::qchem::Symmetry::SymOp Sn       (const rvec3_t& axis,   int n, int power=1); //!< improper rotation S_n^power = sigma_h o C_n^power
+    SymOp E        ();
+    SymOp Inversion();
+    SymOp Cn       (const rvec3_t& axis,   int n, int power=1); //!< proper rotation C_n^power
+    SymOp Sigma    (const rvec3_t& normal);                     //!< mirror plane (given its normal)
+    SymOp Sn       (const rvec3_t& axis,   int n, int power=1); //!< improper rotation S_n^power = sigma_h o C_n^power
 }
 
 // Symmetry-invariant origin: the (unweighted) centroid of the points.  Every symmetry
 // operation of the set permutes the points, hence fixes their centroid.
 rvec3_t Centroid(const std::vector<SymPoint>& pts);
 
-// Does `op` (acting about `origin`) map every point onto a same-species point within `tol`?
-bool IsSymmetryOf(const SymOp& op, const std::vector<SymPoint>& pts,
-                  const rvec3_t& origin, double tol);
-//! The same test for a point operation \f$\{W|0\}\f$ acting about \a origin.  THROWS (std::invalid_argument) on
+//! Does the point operation \f$\{W|0\}\f$, acting about \a origin, map every point onto a same-species point within \a tol?  THROWS (std::invalid_argument) on
 //! \f$\tau\neq0\f$: an op that carries its own translation is not a point operation about a held origin.
-bool IsSymmetryOf(const ::qchem::Symmetry::SymOp& op, const std::vector<SymPoint>& pts,
+bool IsSymmetryOf(const SymOp& op, const std::vector<SymPoint>& pts,
                   const rvec3_t& origin, double tol);
 
 //---------------------------------------------------------------------------------------
