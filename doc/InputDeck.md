@@ -108,6 +108,9 @@ forces Polarized.  An AFM crystal states `"spin": "Polarized", "multiplicity": 1
                "metric": "Auto", "constraint": "Auto",   // the Auxiliary fit's two axes (V-FIT-AXES): metric Coulomb (Dunlap) | Overlap
                                           //   (not built yet, refused); constraint Charge | None.  Auto = Coulomb x Charge.  Delta / Multipole
                                           //   refuse a stated metric and the Charge constraint
+               "lMax": 0, "nRadial": 0,   // the Delta / Multipole Hartree's grid knobs: lMax = the radial Poisson's l cut (0 = the route's own: 16 for
+                                          //   Delta, the angular rule's bound degree/2 for Multipole, which refuses more); nRadial = the Hartree's own
+                                          //   radial count (0 = the XC mesh's).  Exact refuses both by name.  Also keys of a coulombAudit reference
                "auxBasis": "A2_coul" },   // the Auxiliary route's fit file stem (A1_coul, A2_coul); empty = A2 (A1 where A2 misses an element).  An atom
                                           //   refuses it; so do the Delta / Multipole routes (on HF it selects RI-J HF).  Every Auxiliary run reports the fit's J error,
                                           //   one delta J at the seed and at the converged density (policy CoulombFitResidual), WARNING over eps x N
@@ -161,6 +164,10 @@ forces Polarized.  An AFM crystal states `"spin": "Polarized", "multiplicity": 1
                                                                          //   MANIFOLDS (all their channels are perturbed); prints a [response] channel table with each channel's composition
                                                                          //   on the projector functions, and the U lines full / 1x1
     {"hubbardFiniteDifference": {"perturb":[0], "alpha_eV":0.027}},      // the FD cross-check of the above
+    {"coulombAudit": {"route":"Exact"}},                                 // a MOLECULE's Hartree against a STATED reference route at the converged D, on the
+                                                                         //   run's mesh: dE_H, max|dJ_ij|, wall (an Auto route is refused).  A Fit reference
+                                                                         //   takes fit / auxBasis / lMax / nRadial as the coulomb block does: one D, one mesh,
+                                                                         //   every l cut (multipole plan step 4)
     {"gridAudit": {"referenceMargin":8}},                                // GRID AUDIT (doc/GridEpsilonPlan.md §3): every term rebuilt on rasters referenceMargin FINER (alias
                                                                          //   exponent x_ref - x_run) at the converged D; per term max|dH_ij| and dE + the run's own grid-audit
                                                                          //   verdicts (console, report section `gridAudit`, `results`).  Needs no +U

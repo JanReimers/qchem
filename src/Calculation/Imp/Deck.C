@@ -108,6 +108,18 @@ private:
 template <class E> std::string NameOf(E v, std::initializer_list<std::pair<const char*,E>> names)
 { for (const auto& n : names) if (n.second==v) return n.first; throw std::runtime_error("deck: enum value has no name"); }
 
+//! A fitted Hartree's two grid knobs, read the same way in the run's \c coulomb block and a \c coulombAudit reference: \c lMax, the l cut
+//! of the radial Poisson solve (0 = \c Hamiltonian::ResolvedLMax: 16 for the δ fit, the angular rule's bound for a multipole fit), and
+//! \c nRadial, the Hartree's own radial count (0 = the XC mesh's).  The admission (\c AdmitCoulomb) already refused both by these deck
+//! names, on the Exact route and past a multipole's bound, before a deck could state them (lane B 2026-12-07, multipole plan step 4).
+void CoulombGridFromJson(Fields& f, Hamiltonian::CoulombRoute& c, const std::string& path)
+{
+    f.Get("lMax",c.lMax); f.Get("nRadial",c.nRadial);
+    if (c.lMax<0 || c.nRadial<0)
+        throw std::runtime_error("deck: '"+path+".lMax' / '.nRadial' = "+std::to_string(c.lMax)+" / "+std::to_string(c.nRadial)
+                                 +" -- To fix this, please state a count >= 0 (0 = the route's own)");
+}
+
 using BasisSet::Gaussian::CellImages;
 using ChargeDensity::SeedStrategy;
 using AccType = SCFAccelerators::Type;
@@ -754,7 +766,8 @@ void ReadRunOptions(Fields& f, const json& j, RunOptions& o)
     if (j.contains("coulomb"))   // the Hartree route (a molecule's; an atom refuses auxBasis, a solid any of it -- ForeignOption)
     {
         Fields cf(f.At("coulomb"),"coulomb"); cf.GetEnum("route",o.coulomb.route,kHartreeRoute); cf.GetEnum("fit",o.coulomb.fit,kCoulFit); cf.Get("auxBasis",o.coulomb.auxBasis); cf.GetEnum("solver",o.coulomb.solver,kCoulSolver);
-        cf.GetEnum("metric",o.coulomb.metric,kCoulMetric); cf.GetEnum("constraint",o.coulomb.constraint,kCoulConstraint); cf.Done();   // V-FIT-AXES
+        cf.GetEnum("metric",o.coulomb.metric,kCoulMetric); cf.GetEnum("constraint",o.coulomb.constraint,kCoulConstraint);   // V-FIT-AXES
+        CoulombGridFromJson(cf, o.coulomb, "coulomb"); cf.Done();
     }
     else f.At("coulomb");
     if (j.contains("atom")) AtomBlockFromJson(f.At("atom"),o.atom); else f.At("atom");
@@ -880,7 +893,8 @@ json PostJson(const PostAction& a)
         if (!a.hessian.empty()) { p["hessian"]=a.hessian; p["trustRadius"]=a.trustRadius; }   // only when carried: a stated relax writes none
         break;
     case PostAction::Kind::CoulombAudit:
-        p={{"route",NameOf(a.coulombReference.route,kHartreeRoute)},{"fit",NameOf(a.coulombReference.fit,kCoulFit)},{"auxBasis",a.coulombReference.auxBasis}};
+        p={{"route",NameOf(a.coulombReference.route,kHartreeRoute)},{"fit",NameOf(a.coulombReference.fit,kCoulFit)},{"auxBasis",a.coulombReference.auxBasis},
+           {"lMax",a.coulombReference.lMax},{"nRadial",a.coulombReference.nRadial}};
         break;
     }
     return json::object({{PostName(a.kind),p}});
@@ -959,6 +973,7 @@ PostAction PostFromJson(const json& j, const std::string& path)
     {
         a.kind=PostAction::Kind::CoulombAudit;
         f.GetEnum("route",a.coulombReference.route,kHartreeRoute); f.GetEnum("fit",a.coulombReference.fit,kCoulFit); f.Get("auxBasis",a.coulombReference.auxBasis);
+        CoulombGridFromJson(f, a.coulombReference, path+".coulombAudit");
         if (a.coulombReference.route==Hamiltonian::HartreeRoute::Auto)
             throw std::runtime_error("deck: '"+path+".coulombAudit.route' Auto -- an audit's reference is STATED (no policy runs in an audit): Exact (the "
                                      "four-centre J, the default) or Fit with its fit (and auxBasis)");
@@ -1060,7 +1075,8 @@ static json NonPeriodicJson(const RunOptions& o, RunKind kind)
     else
     {
         j["coulomb"]={{"route",NameOf(o.coulomb.route,kHartreeRoute)},{"fit",NameOf(o.coulomb.fit,kCoulFit)},{"auxBasis",o.coulomb.auxBasis},{"solver",NameOf(o.coulomb.solver,kCoulSolver)},
-                     {"metric",NameOf(o.coulomb.metric,kCoulMetric)},{"constraint",NameOf(o.coulomb.constraint,kCoulConstraint)}};
+                     {"metric",NameOf(o.coulomb.metric,kCoulMetric)},{"constraint",NameOf(o.coulomb.constraint,kCoulConstraint)},
+                     {"lMax",o.coulomb.lMax},{"nRadial",o.coulomb.nRadial}};
         j.update({{"multiplicity",o.multiplicity},
                   {"imposeSymmetry",o.imposeSymmetry},{"symmetryTol",o.symmetryTol},{"label",o.label},{"saveStateTo",o.saveStateTo}});
     }
