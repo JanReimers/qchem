@@ -182,6 +182,13 @@ bool SCFAcceleratorDIIS::CalculateProjections()
     blazem::clear(itsCs);
     itsEn=0.0;
     bailoutReason="            ";
+    if (itsSeedRow)
+    {   // SeedRow: an exact resume's first row reads [F,D] ~1e-14 by construction; an entry at that error would carry every later
+        // extrapolation's weight.  No entry, and the error reads 0, "no real error yet", as a zero-density start's does.
+        itsSeedRow=false;
+        bailoutReason="seed row    ";
+        return false;
+    }
     // A zero error guards two distinct cases: (1) the zero-initial-density first iterations (every
     // channel's [F',D']==0 until it has a density -- atoms rely on this), and (2) a permanently-empty
     // irrep (e.g. A2 for H2O).  We must still BAIL on (1) but SKIP (2), else symmetric molecules

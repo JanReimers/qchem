@@ -451,6 +451,9 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
         }
         itsFreshSeedFill=false;
     }
+    // The first row of an EXACT RESUME owes an honest [F,D] (see below, after GetError): a local of this call, so no early exit can
+    // carry it into the next Iterate (lane B review).
+    bool exactResumeRow=false;
     if (itsCarried)
     {
         if (ipar.SmearingkT>0.0 || ipar.UseMOM)
@@ -468,7 +471,7 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
             itsWaveFunction->FillOrbitals(*itsOccPolicy, ipar.MergeTol);
             SetWorkingCD(cd_t(itsWaveFunction->GetChargeDensity()));
         }
-        if (itsCarriedIsWorking) SetWorkingCD(itsCarried);   // EXACT RESUME: the saved state itself drives the first Fock
+        if (itsCarriedIsWorking) { SetWorkingCD(itsCarried); exactResumeRow=true; }   // EXACT RESUME: the saved state itself drives the first Fock
         itsCarried.reset();
         itsCarriedIsWorking=false;
     }
@@ -508,7 +511,7 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
     bool exhaustedStop=false;       // the opt-in ladder-exhaustion stage end (a deliberate early stop, not a cap)
     itsUnphysicalStop.clear();      // set when iteration 1's energy is physically impossible (UnphysicalStop)
     itsEnergyFloor={};              // set when a direct-min line search reaches GDM's energy floor (EnergyFloor)
-    itsLineMemoryT=1.0; itsFloorMemoryT=1.0; itsStepCurvature=1.0; itsENoiseLimited=false;   // the line search's step memory and measured curvature are per stage (DirectMinStep)
+    itsLineMemoryT=1.0; itsFloorMemoryT=0.0; itsStepCurvature=1.0; itsENoiseLimited=false;   // the line search's step memory and measured curvature are per stage (DirectMinStep)
     itsStoppedByControl=false;      // set when the run-control boundary hook ends the loop (SetBoundaryHook)
     OccupiedConfiguration prevConfig;   // previous occupied configuration (the cfg '*' change flag; item 2)
     bool extrapolatedSaid=false;
@@ -606,6 +609,7 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
         // driver records its own (only its mixed fallback feeds the accelerator).
         if (!lineSearch)
             RecordNextFockInput();
+        if (exactResumeRow && !lineSearch) itsAccelerator->SeedRow();   // its [F,D] is roundoff by construction (see below, after GetError)
         ChargeDensityChange = driver.Step(lc);
         // R1.3: the deciders that cannot act (the accelerator cannot see the mixer) REPORT; the iterator, which owns both, prints.
         if (auto h=itsAccelerator->TakeHandOff()) HandOff(*h, false);
@@ -672,6 +676,28 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
         dE=(E-Eold)/fabs(E);
         itsAccelerator->SetEnergy(E); //the ladder gates its hand-off on the energy change
         FD=itsAccelerator->GetError(); //i.e. [F,D]
+        // THE FIRST ROW OF AN EXACT RESUME MEASURES ITS OWN [F,D] (OpenWork [G7], lane S's r007 finding, lane A 2026-12-06).  The saved
+        // D_in drove this Fock, and the restored orbitals diagonalise F[D_in] itself, so the accelerator's [F',D'] above is F read in its
+        // own eigenbasis: roundoff by construction (r007: 3.4e-14, then 7.1e-6 at iteration 2 against a saved 8.1e-6).  MEASURED as a
+        // false convergence: an Si state saved at [F,D] 4.3e-8, resumed with minFD 1e-11 and the Delta-rho gate off, printed "CONVERGED
+        // iters=1" at 9.1e-15 without moving.  So the row's [F,D] is measured at the output it reports, [F[D_out],D_out] (one Fock build,
+        // on this row only): the stationarity of the state the run would return.  The direct-min driver needs none of this: its step
+        // builds the Fock from the orbitals' own density (DirectMinStep), so its accelerator error is already that measure.
+        // NOTE the two measures differ by one Fock: this row reads [F[D_out],D_out], a later row (a mixed step) reads [F[D_in],D_in'] with
+        // D_in' the orbitals F[D_in] gave -- both are the stationarity of a state the run holds, and at convergence they agree.  The
+        // accelerator was told before the step that this row's error is roundoff (SeedRow): DIIS appends no entry, the Ladder tracks no
+        // best and makes no hand-off on it.  It is never handed D_out's commutator beside F[D_in] (an inconsistent pair, lane B review).
+        if (exactResumeRow && !lineSearch)
+        {
+            const double roundoff=FD;
+            FD=itsWaveFunction->GradientNormAt(*itsHamiltonian, itsCD.get());
+            qchem::report::FormatGuard keep(cout);
+            cout << "[exact resume] iteration 1 [F,D] measured at D_out: " << std::scientific << std::setprecision(3) << FD;
+            if (roundoff!=0.0) cout << " (the accelerator read " << roundoff << ": F[D_in] against the restored orbitals, roundoff when they are F[D_in]'s own)";
+            else               cout << " (the accelerator took this row as a seed row: no error read)";
+            cout << endl;
+        }
+        exactResumeRow=false;
         dFD=(FD-FDold);
         // THE ORDER PARAMETER (§9 diagnostic metric): the signed max-|μ| INTEGRATED site moment, read off the
         // breakdown the energy pass just filled (R1.0h) -- no probe, no second sampling.
@@ -1005,6 +1031,22 @@ template <class T> typename tSCFIterator<T>::cd_t tSCFIterator<T>::DirectMinStep
         cd_t cdt(itsWaveFunction->GetChargeDensity());
         return itsWaveFunction->GradientNormAt(*itsHamiltonian, cdt.get());
     };
+    // DIAGNOSTIC gdm_fdscan (OpenWork [G7] "GDM below the energy floor converges LINEARLY", lane A 2026-12-06): on a floor step, print
+    // [F,D](t)/[F,D](0) and (E(t)-E0)/sigmaE along this step's direction at fixed t, before the search.  Trial moves only (the search
+    // below moves the orbitals again), so it changes no number; it costs a Fock build and an energy per point.
+    if (onFD && qchem::Diagnostics::Enabled("gdm_fdscan"))
+    {
+        qchem::report::FormatGuard keep(std::cout);
+        std::cout << "[gdm scan] [F,D](0)=" << std::scientific << setprecision(3) << G0 << "  kappa=" << itsStepCurvature
+                  << "  floorMemory=" << itsFloorMemoryT << std::endl;
+        for (double ts : {2.0, 1.5, 1.0, 0.75, 0.5, 0.375, 0.25, 0.125, 0.0625})
+        {
+            itsWaveFunction->MoveOrbitals(held,ts,false,mergeTol);
+            const double Es=lineEnergy(), Gs=trialFD();
+            std::cout << "[gdm scan] t=" << std::fixed << setprecision(4) << ts << "  [F,D](t)/[F,D](0)=" << std::scientific
+                      << setprecision(4) << Gs/G0 << "  (E(t)-E0)/sigmaE=" << setprecision(2) << (Es-E0)/sigmaE << std::endl;
+        }
+    }
     double prevBest=1e300;   // best(E_t) of the PREVIOUS rejected attempt -- the scale-invariance probe
     for (;;)
     {
@@ -1016,24 +1058,30 @@ template <class T> typename tSCFIterator<T>::cd_t tSCFIterator<T>::DirectMinStep
         // vanishes there.  MEASURED (Si k222 pilot re-convergence, SolidSession.SessionSizesItsRastersOnMatrixElements): kappa 3.48, the
         // E path's last line minimum at t* 0.29; the floor path then took t = 0.5 every step, |1 - 1.74| = 0.74, and [F,D] fell only
         // 20% per iteration (10 iterations against 8).
-        const double t0 = onFD ? std::min(itsFloorMemoryT, 1.0/itsStepCurvature) : itsLineMemoryT;
+        // Once the floor path has taken a step it starts at the t its [F,D] line minimum committed (below): the minimum moves from step
+        // to step along the CG directions (Si: t ~0.35-0.5, then ~1), so the 1/kappa start only seeds the FIRST floor step.
+        const double t0 = !onFD ? itsLineMemoryT : itsFloorMemoryT>0.0 ? itsFloorMemoryT : std::min(1.0, 1.0/itsStepCurvature);
         double t=t0, Et=0, best=1e300; int k=0; bool found=false;
         double E2t=0.0;   // E at the previous, REJECTED trial (= 2t once k > 0): the third point of the parabola below
+        double Gt=0.0, G2t=0.0;   // the floor path's [F,D] at the trial t and at the previous, rejected one (2t once k > 0)
         for (;k<12;k++)
         {
-            if (k>0) E2t=Et;
+            if (k>0) { E2t=Et; G2t=Gt; }
             itsWaveFunction->MoveOrbitals(held,t,false,mergeTol);   //trial, ON the geodesic
-            Et=lineEnergy();
-            best=std::min(best,Et);
-            if (!onFD) { if (Et<E0) { found=true; break; } }
+            if (!onFD)
+            {
+                Et=lineEnergy();
+                best=std::min(best,Et);
+                if (Et<E0) { found=true; break; }
+            }
             else
-            {   // at the floor: [F,D] decides alone (E has no vote: see above)
-                const double Gt=trialFD();
+            {   // at the floor: [F,D] decides alone, and E, which has no vote, is not evaluated (see above)
+                Gt=trialFD();
+                best=std::min(best,Gt);   // on the floor path best is the lowest [F,D] tried: the STALLED test below reads it
                 if (trace)
                 {
                     qchem::report::FormatGuard keep(std::cout);
-                    std::cout << "[gdm] floor trial t=" << std::scientific << setprecision(2) << t << "  (Et-E0)/sigmaE=" << (Et-E0)/sigmaE
-                              << "  [F,D](t)/[F,D](0)=" << Gt/G0 << std::endl;
+                    std::cout << "[gdm] floor trial t=" << std::scientific << setprecision(2) << t << "  [F,D](t)/[F,D](0)=" << Gt/G0 << std::endl;
                 }
                 if (Gt<G0) { found=true; break; }
             }
@@ -1049,7 +1097,7 @@ template <class T> typename tSCFIterator<T>::cd_t tSCFIterator<T>::DirectMinStep
         {
             qchem::report::FormatGuard keep(std::cout);
             std::cout << "[gdm] " << (found ? "DESCENT " : "FALLBACK") << " t=" << std::scientific << setprecision(2)
-                      << t << " k=" << k << "  best(Et-E0)=" << (best-E0) << "  (from t0=" << t0 << ", kappa=" << itsStepCurvature
+                      << t << " k=" << k << (onFD ? "  best [F,D]/[F,D](0)=" : "  best(Et-E0)=") << (onFD ? best/G0 : best-E0) << "  (from t0=" << t0 << ", kappa=" << itsStepCurvature
                       << ", floor " << floorFD << ")" << std::endl;
         }
         // THE LINE MINIMUM (lane A 2026-11-13, controller ruling (a); doc/SCFRobustnessPlan.md B6(a)).  Halving alone lands on a
@@ -1066,6 +1114,7 @@ template <class T> typename tSCFIterator<T>::cd_t tSCFIterator<T>::DirectMinStep
         {   // THE SWITCH, recorded for the facade's policy row and announced once per stage, with the bound, the calibration and the result.
             if (!itsEnergyFloor.fired)
             {
+                itsFloorStartE=E0;
                 itsEnergyFloor={.fired=true, .iteration=itsIterationCount, .fd=G0, .bound=floorFD, .sigmaE=sigmaE,
                                 .calibration=energyNoise, .gap=gapUsed, .capacity=capacity, .onFD=0, .eDrift=0.0,
                                 .curvature=itsStepCurvature, .unresolved=itsENoiseLimited ? itsUnresolvedDrop : -1.0};
@@ -1080,7 +1129,72 @@ template <class T> typename tSCFIterator<T>::cd_t tSCFIterator<T>::DirectMinStep
                 HandOff({"GDM energy line search", "acceptance on the [F,D] decrease (E has no vote)", why.str()}, false);
             }
             ++itsEnergyFloor.onFD;
-            itsEnergyFloor.eDrift+=Et-E0;   // what E did over the steps it could not judge (reported, never gated)
+            itsEnergyFloor.eDrift=E0-itsFloorStartE;   // what E did over the floor steps before this one (reported, never gated)
+            // THE [F,D] LINE MINIMUM (OpenWork [G7] "GDM below the energy floor converges LINEARLY", lane A 2026-12-06).  Accepting the
+            // first trial that lowers [F,D] took a FIXED step, so the stage contracted at whatever that step gave: MEASURED (gdm_fdscan,
+            // the Si Dispersion deck's pilot re-convergence) 0.59, 0.40, 0.73, 0.74, 0.74, 0.75 per step at t = 1/kappa = 0.30, while along
+            // the same directions [F,D] bottomed out at 0.39 (t ~0.35) and then 0.18-0.28 (t ~1).  The gradient is linear in t near the
+            // minimum, so ||[F,D]||^2 is a PARABOLA in t (there: the fit through t = 0, 0.30, 0.50 named t* 0.34 and ratio 0.38, read 0.39 at
+            // 0.375); the NORM is a V, which is why a secant on the norm alone failed.  Three points name it: t = 0 and this trial, plus the
+            // rejected 2t when the search halved, else one more trial at the secant zero of the norm, t/(1 - r), kept inside [1.5t, 4t]
+            // (a model step, not a measured curvature: the parabola below decides).  Its vertex is tried only when the model promises
+            // at least 20% below the better of the two, and the step commits at the lowest [F,D] MEASURED, so a poor model costs one
+            // Fock and never a worse step.  CG is kept: plain steepest descent measured slower (16 vs 12 iterations there, 8 vs 5 on the
+            // gradient re-stage).
+            // [F,D] here is the WORST irrep's max over blocks, so ||[F,D]||^2 is the max of several parabolas: the model is exact only
+            // while one block leads, and the commit at the lowest MEASURED value is what keeps a block change harmless.
+            {
+                constexpr double MinModelGain=0.8;   // the vertex's predicted ||[F,D]||^2 must be below 0.8 of the best measured to be tried
+                constexpr double MaxFloorT=2.0;      // the scan's range: no floor step past twice the model's
+                // TIES (lane B review): two trials whose [F,D] differ by roundoff only (another thread count re-orders the sums) must
+                // commit the same t, so a larger t wins only when it is lower by more than this relative margin.
+                constexpr double TieMargin=1e-8;
+                auto lowerAtLargerT=[](double rLarge, double rSmall) { return rLarge<rSmall*(1.0-TieMargin); };
+                const double rA=Gt/G0;
+                double tB, rB;
+                if (k>0) { tB=2.0*t; rB=G2t/G0; }   // the rejected trial: rB >= 1 > rA
+                else
+                {   // the secant zero of the norm, kept inside [1.5t, 4t] and the scan's range.  Near the top of that range the clamp
+                    // collapses it onto t (t = 2 gave tB = t, a 0/0 model, lane B review): probe BELOW instead, at t/2.
+                    tB=std::min(MaxFloorT, std::clamp(t/(1.0-rA), 1.5*t, 4.0*t));
+                    if (tB<1.25*t) tB=0.5*t;
+                    itsWaveFunction->MoveOrbitals(held,tB,false,mergeTol);
+                    rB=trialFD()/G0;
+                    best=std::min(best,rB*G0);
+                }
+                const bool aIsLo = t<tB;
+                const double rLo=aIsLo ? rA : rB, rHi=aIsLo ? rB : rA;
+                double tBest=lowerAtLargerT(rHi,rLo) ? std::max(t,tB) : std::min(t,tB), rBest=std::min(rA,rB);
+                // q(s) = 1 + b s + a s^2 through (t, rA^2) and (tB, rB^2).  Two trials that read the SAME [F,D] (the trust radius caps
+                // both steps at one geometry, lane B review) carry no curvature: no model then.
+                const bool distinct = std::fabs(rA-rB) > TieMargin*std::max(rA,rB);
+                const double qa=(rA*rA-1.0)/t, qb=(rB*rB-1.0)/tB;   // = b + a s at s = t, tB
+                const double a=distinct ? (qb-qa)/(tB-t) : 0.0, b=qa-a*t;
+                double tS=std::numeric_limits<double>::quiet_NaN(), rS=std::numeric_limits<double>::quiet_NaN();
+                if (a>0.0)
+                {
+                    const double s=-b/(2.0*a), qs=1.0+b*s+a*s*s;
+                    if (s>0.0 && s<=MaxFloorT && qs<MinModelGain*rBest*rBest)
+                    {
+                        tS=s;
+                        itsWaveFunction->MoveOrbitals(held,tS,false,mergeTol);
+                        rS=trialFD()/G0;
+                        best=std::min(best,rS*G0);
+                        const bool sWins = tS>tBest ? lowerAtLargerT(rS,rBest) : !lowerAtLargerT(rBest,rS);
+                        if (sWins) { tBest=tS; rBest=std::min(rS,rBest); }
+                    }
+                }
+                if (trace)
+                {
+                    qchem::report::FormatGuard g(std::cout);
+                    std::cout << "[gdm] [F,D] LINE MINIMUM  t " << std::scientific << setprecision(2) << t << " -> " << rA << ",  t " << tB
+                              << " -> " << rB;
+                    if (std::isfinite(tS)) std::cout << ",  vertex t " << tS << " -> " << rS;
+                    else std::cout << ",  vertex not tried" << (!distinct ? " (the two trials tie)" : a>0.0 ? " (no 20% gain predicted, or out of range)" : " (not convex)");
+                    std::cout << ":  committed t " << tBest << " ([F,D] x " << rBest << ")" << std::endl;
+                }
+                t=tBest;
+            }
         }
         // A REMEMBERED start that descends at once has no bracket: probe 2t (while 2t <= the model's 1).  Still lower, take it -- the
         // memory grows back toward the model step; higher, it brackets the minimum for the parabola below, as a rejected 2t does.
@@ -1121,7 +1235,7 @@ template <class T> typename tSCFIterator<T>::cd_t tSCFIterator<T>::DirectMinStep
         if (found) itsLineT=t;
         if (found)
         {   // the memory and the measured curvature for the NEXT search (a floor step measures no curvature: E had no vote)
-            if (onFD) itsFloorMemoryT = k==0 ? std::min(1.0, 2.0*t) : t;   // accepted at once: try twice as far next time
+            if (onFD) itsFloorMemoryT = t;   // the line minimum's t: the next floor step starts there
             else if (E0-Et<ResolvedDescentSigmas*sigmaE && sigmaE>0.0)
             {   // NOT RESOLVED (LiCoO2 ball 4, 2026-12-06): a descent no larger than E's noise teaches nothing.  Its parabola there read
                 // t* 1.2e-4, kappa 8.6e3, and the raised floor then held every later step at t 1.2e-4 (10 iterations at [F,D] 5.9e-6).

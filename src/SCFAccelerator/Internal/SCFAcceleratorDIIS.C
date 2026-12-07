@@ -83,6 +83,7 @@ public:
     virtual tSCFIrrepAccelerator<double>* Create(const LASolver<double>*,const Irrep&, int occ);
     virtual tSCFIrrepAccelerator<dcmplx>* Create(const LASolver<dcmplx>*,const Irrep&, int occ);
     virtual bool   CalculateProjections();
+    virtual void   SeedRow() {itsSeedRow=true;}
     virtual void   ShowLabels     (std::ostream&) const;
     virtual void   ShowConvergence(std::ostream&) const;
     virtual double GetError() const;
@@ -123,6 +124,7 @@ private:
     std::string bailoutReason;
     int itsStuckCount=0; //consecutive past-EngageBelowFD iterations with no successful extrapolation.
     bool itsSeeded=false; //true once any irrep has had a nonzero error (past the zero-density start)
+    bool itsSeedRow=false; //!< the next CalculateProjections reads roundoff by construction: no entry, error 0 (SeedRow)
 };
 
 using SCFIrrepAcceleratorDIIS = tSCFIrrepAcceleratorDIIS<double>;

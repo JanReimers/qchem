@@ -77,7 +77,7 @@ struct EnergyFloorRecord
     double gap          = 0.0;     //!< the HOMO-LUMO gap Delta the bound read (Ha)
     double capacity     = 0.0;     //!< g, the level capacity (2 unpolarized, 1 per spin channel)
     size_t onFD         = 0;       //!< steps accepted on the [F,D] decrease
-    double eDrift       = 0.0;     //!< sum of E(t) - E(0) over those steps (Ha): what E did while it had no vote
+    double eDrift       = 0.0;     //!< E(0) of the last floor step minus E(0) of the first (Ha): what E did while it had no vote
     double curvature    = 1.0;     //!< kappa: the MEASURED step curvature over the gap model's (1/t* of the last line minimum), scaling Delta
     double unresolved   = -1.0;    //!< >= 0: the floor was MEASURED, not predicted -- an E-path accept lowered E by only this (Ha, < 10 sigmaE)
 };
@@ -504,9 +504,10 @@ private:
     //! STEP MEMORY (OpenWork [G7], lane A 2026-12-05): the geodesic t the last line search accepted; the next one starts its halving
     //! there, not at the model's t = 1 (reset to 1 by every Iterate).  See DirectMinStep.
     double          itsLineMemoryT=1.0;
-    //! The floor path's own memory (an [F,D]-judged step measures no energy curvature): the t its last search accepted, DOUBLED
-    //! (to at most 1) when that search accepted its first trial, so it can never trap a crawl (reset to 1 by every Iterate).
-    double          itsFloorMemoryT=1.0;
+    //! The floor path's own memory (an [F,D]-judged step measures no energy curvature): the t its last [F,D] line minimum committed;
+    //! 0 = no floor step yet in this stage, which then starts at min(1, 1/kappa) (reset by every Iterate).  See DirectMinStep.
+    double          itsFloorMemoryT=0.0;
+    double          itsFloorStartE=0.0;    //!< E(t=0) at the stage's first floor step: EnergyFloorRecord::eDrift is measured from it
     //! kappa >= 1: the measured curvature along the last geodesic LINE MINIMUM over the gap model's, 1/t* (reset to 1 by every
     //! Iterate).  It scales Delta in the energy floor's bound (GDMEnergyFloorFD).  See DirectMinStep.
     double          itsStepCurvature=1.0;
