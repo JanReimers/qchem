@@ -15,6 +15,7 @@ add_executable(UTCommon gtestmain.C
     PositionJet.C   # qchem.PositionJet (qcMath): the first-order jet in the atom positions
     SpecialFunctions.C   # qchem.SpecialFunctions (qcMath): SphericalBessel against a hard-coded reference table
     GaussianSlater.C   # qchem.Math.GaussianSlater (qcMath): the Gaussian R^k kernel against a hard-coded reference table (D-RK-ONCE)
+    ReadOnly.C   # qchem.Math.ReadOnly (qcMath): the owning read-only matrix a cached or a direct accessor returns (V-CACHED-TABLE-RETURN)
     Hardening.C   # RelChecked: an overrun of a C-array member or a std::array TRAPS (the hardening canary)
 )
 

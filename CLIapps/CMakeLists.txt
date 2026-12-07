@@ -68,3 +68,11 @@ target_include_directories(gth2upf PRIVATE  ${QCHEM_JSON_INCLUDE})
 target_include_directories(gth2upf SYSTEM PRIVATE ${QCHEM_BLAZE_DIR})   # third-party headers: Blaze's own warnings stay out of our log (D-BLAZE-NOT-SYSTEM)
 target_link_libraries(gth2upf PUBLIC qchem qcMath qcCommon blas)
 
+
+# readonlybench: the V-CACHED-TABLE-RETURN prototype's micro-benchmark (qchem.Math.ReadOnly vs const rsmat_t& on
+# Fit_IBS::Repulsion()-sized tables, the real accessor wrapped once).  An instrument, not a gate.
+add_executable(readonlybench readonlybench.C)
+target_compile_definitions(readonlybench PRIVATE ${CXX_COMMON_COMPILE_DEFINITIONS})
+set_property(TARGET readonlybench PROPERTY CXX_STANDARD 23)
+target_include_directories(readonlybench SYSTEM PRIVATE ${QCHEM_BLAZE_DIR})   # third-party headers: Blaze's own warnings stay out of our log (D-BLAZE-NOT-SYSTEM)
+target_link_libraries(readonlybench PUBLIC qchem qcMath qcCommon blas)

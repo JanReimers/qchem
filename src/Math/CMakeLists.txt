@@ -17,6 +17,7 @@ target_sources(qcMath PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
     Math.C
     BlazeCore.C
     Blaze.C
+    ReadOnly.C                            # an owning read-only matrix returned by value (V-CACHED-TABLE-RETURN prototype)
     Types.C
     vector2d.C
     vector3d.C

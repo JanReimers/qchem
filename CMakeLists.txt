@@ -622,7 +622,7 @@ add_dependencies(allApps scfrun valgen gpwprobe rundeck gth2upf)   # add_depende
 add_custom_target(allBenches
     COMMENT "Build all benchmark / profiling drivers"
 )
-add_dependencies(allBenches MnDBench)   # add_dependencies, not DEPENDS: the executable audit below reads it
+add_dependencies(allBenches MnDBench readonlybench)   # add_dependencies, not DEPENDS: the executable audit below reads it
 # simple-dftd3 through its C API (cmake/Dftd3Smoke.cpp, the dependency check; the D3(BJ) term that will call it is lane A's, OpenWork §2):
 # the C API equals the library's own CLI, and its gradient and virial are the finite differences of its energy (~11 s, the ATM sum).
 # Optional (user ruling 2026-12-02): without simple-dftd3 it is not built at all, rather than built and failing.
