@@ -10,6 +10,7 @@ import qchem.Structure;               // Structure (the ctor builds the quadratu
 import qchem.Symmetry.Group;          // Symmetry::GroupPtr -- what a fit FORCES (Forces, Group face step 3)
 export import qchem.BasisSet.Orbital_1E_IBS;  // Orbital_1E_IBS<U> -- the block Integrals_Overlap3C takes
 export import qchem.BasisSet.PairProjection;  // PairProjection<U> -- the house CONTRACTIBLE 3-centre object
+export import qchem.Math.ReadOnly;            // ReadOnly<M>: the cached tables' owning read-only return (V-CACHED-TABLE-RETURN)
 
 export namespace qchem::BasisSet
 {
@@ -67,7 +68,10 @@ class FIT_CD_NonOrtho
 public:
     
     virtual rvec_t Charge() const=0; //!< \copydoc BasisSet::FIT_SF_ABS::Charge 
-    virtual const rsmat_t& Repulsion   () const [[clang::lifetimebound]]=0;  //!< Coulomb metric <f_a|1/r12|f_b>, cached.
+    //! Coulomb metric <f_a|1/r12|f_b>, cached.  The cached tables on this face return an OWNING read-only value
+    //! (V-CACHED-TABLE-RETURN): a caching realization shares its table (one refcount), a direct one hands over a fresh one.  It
+    //! cannot dangle, so no lifetimebound; \c .Ref() is the \c const M& for a Blaze expression.
+    virtual ReadOnly<rsmat_t> Repulsion   () const=0;
     //! Can this fit give MakeRepulsionPullback?  CLIENT: the Dunlap Hartree term's MissingGradients() entry, through its fitter.  False
     //! exactly when it would refuse.
     virtual bool CanPullbackRepulsion() const=0;
@@ -75,8 +79,8 @@ public:
     //! symmetric adjoint \a A = dE/dG, F[B] = Σ_kl A_kl ∂(f_k|f_l)/∂R_B for every atom B, the fit centres moving.  A family without it
     //! refuses with NoGradient.
     virtual Outcome<rvec3vec_t,AD::NoGradient> MakeRepulsionPullback(const rsmat_t& A, const Structure* st) const=0;
-    virtual const  rmat_t& Repulsion   (const rFIT_CD_ABS& g) const [[clang::lifetimebound]]=0; //!< cross Coulomb <f_a|1/r12|g_b>, cached.
-    virtual const rsmat_t& InvRepulsion() const [[clang::lifetimebound]]=0;  //!< inverse of the Coulomb metric, cached.
+    virtual ReadOnly< rmat_t> Repulsion   (const rFIT_CD_ABS& g) const=0; //!< cross Coulomb <f_a|1/r12|g_b>, cached.
+    virtual ReadOnly<rsmat_t> InvRepulsion() const=0;  //!< inverse of the Coulomb metric, cached.
 };
 
 template <class T> class FIT_SF_Ortho;
@@ -177,7 +181,7 @@ public:
     using rFIT_SF_ABS::Overlap;                     // ...and the projection <f_a|f>, now inherited
     typedef ScalarFunction<double> Sf;
     virtual const  rvec_t& Norm   ()            const [[clang::lifetimebound]]=0; //!< 1/sqrt(<f_a|f_a>), cached
-    virtual const rsmat_t& InvOverlap()         const [[clang::lifetimebound]]=0; //!< inverse of the overlap metric, cached
+    virtual ReadOnly<rsmat_t> InvOverlap()      const=0; //!< inverse of the overlap metric, cached (an owning read-only value, as Repulsion())
 };
 
 

@@ -1,6 +1,6 @@
 // File: readonlybench.C  V-CACHED-TABLE-RETURN prototype: the hot loops a cached-table client runs, through today's
 // `const rsmat_t&` and through the owning read-only handle `ReadOnly<rsmat_t>` (qchem.Math.ReadOnly), on
-// Fit_IBS::Repulsion()-sized tables.  NO hub declaration changes: the real accessor is wrapped here, once.
+// Fit_IBS::Repulsion()-sized tables.  The real accessor (a ReadOnly since V-CACHED-TABLE-RETURN batch 1) is copied once into both faces.
 //
 //   OPENBLAS_NUM_THREADS=1 build/Release/CLIapps/readonlybench          (serial: the honest comparison)
 //
@@ -79,7 +79,7 @@ rsmat_t WaterRepulsion(int k)
     using namespace BasisSet::Gaussian;
     std::unique_ptr<BasisSet::Real_BS> bs(Factory(BasisSetData::DZVP, &m, Engine::MnD, Angular::Cartesian));
     std::unique_ptr<const BasisSet::rFIT_CD_ABS> fit(bs->CreateCDFitBasisSet(&m));
-    return dynamic_cast<const BasisSet::FIT_CD_NonOrtho&>(*fit).Repulsion();   // the hub accessor, unchanged
+    return dynamic_cast<const BasisSet::FIT_CD_NonOrtho&>(*fit).Repulsion().Ref();   // the hub accessor (a ReadOnly since batch 1), copied once
 }
 
 void Bench(const std::string& name, const rsmat_t& G)
