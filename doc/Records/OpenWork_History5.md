@@ -4678,3 +4678,22 @@ The row (verbatim):
   - four GPW +U identity tests, 0.7..2.7e-9: deterministic, because the +U pseudo-atom's Hartree is the atom default, the multipole.
 - `_eqLCut_Long` passes.  RelChecked: 0 warnings.
 - The known red is restated to the multipole Vxc alone (that row stays open).
+
+## ✅ seed filing: the run report files the SEED each SCF took (lane G, 2026-12-06, lane-g-container 34014021f; qchem-GUI cdb9eba)
+
+The row, verbatim:
+
+| **The run report never files the SEED a run took** (lane G, 2026-11-26, found while scoping the GUI tests) | for molecules and crystals alike, the report has no record of the starting guess (SAD, spin SAD, a restart and from what, a warm start), so the GUI cannot show it without rebuilding the fact, which the run-report rule forbids | the seeding code `report::Set`s its choice one level into the caller's scope as it seeds (caller sets the context); the GUI reads it · `src/SCFIterator/Imp/SCFIterator.C` seed path, the facades' restart path |
+
+**What landed.**  The caller sets the scope, the seeding code writes one level in.  Each facade files `seed.role` through
+`Calculation::FileSeed` as it builds its iterator (Guess / ExactResume / WorkingDensity / Adopted), and after a restore `restoredFrom`
+{path, exact, warm, maxDisplacement, electrons} from `RestartedFrom` (a pilot's or stage's carry is not a restore).  The solid facade and
+the iterator's two `SeedStrategy` constructors open `seed` around `MakeSeedDensity`, which files the strategy it resolved (`default` when
+none was stated), `polarized`, an IonicSAD seed's `formalCharges` and a polarized seed's `siteSpins` (the sign rule both seeds apply:
+stated siteSpins, else the structure's flips; a site without a Hund pair is spin-blind).  The seed's grid (`seedDensity`) now nests inside
+`seed`.  The atom's `basis` section closes before its iterator is built, as the molecule's does (D-REPORT-TREE-REVIEW B2).
+Gate: `CalculationFacade.PrepareFilesTheWholeSetupInItsCallersBuildRunBeforeAnySCF` asserts the molecule's record.  Console, Si IonicSAD:
+`seed ▸ role Guess`, then `seed ▸ strategy IonicSAD, polarized false, formalCharges 0, 0`.  GUI: `qviz/seedinfo.py` (the one reader) and a
+"Started from" row on the Setup tab; `tests/test_seedinfo.py`.
+**Not covered:** a molecule's setup resolves an unstated seed (Auto → SAD) before the seed runs, so the seed cannot say `default` there; that
+choice is the setup's policy row, not the seed's.
