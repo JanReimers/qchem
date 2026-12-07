@@ -1093,6 +1093,17 @@ RunKind KindOf(const RunSpec& r)
 namespace
 {
 const char* KindName(RunKind k) { return k==RunKind::Solid ? "a cell" : k==RunKind::Molecule ? "a molecule" : "an atom"; }
+//! The run's XC mesh, unset, becomes its KIND's default: the setups' own helpers (MoleculeXCMesh / AtomXCMesh / SolidXCMesh), so a deck and
+//! a facade caller fill an unstated field the same way.
+void SeedKindMesh(RunKind kind, RunOptions& o)
+{
+    switch (kind)
+    {
+    case RunKind::Molecule: MoleculeXCMesh(o); return;
+    case RunKind::Atom:     AtomXCMesh(o);     return;
+    case RunKind::Solid:    SolidXCMesh(o);    return;
+    }
+}
 }
 
 json ToJson(const RunSpec& r)
@@ -1199,6 +1210,10 @@ void FromJson(const json& jIn, RunSpec& r)
             throw std::runtime_error("deck: 'threads' counts must be >= 0 (0 = the process's own: QCHEM_OPENMP_THREADS / QCHEM_BLAS_THREADS)");
     }
     else f.At("threads");
+    // A STATED xc.mesh fills what it leaves unstated from THIS KIND's default mesh, the one its setup would take (lane B 2026-12-07).
+    // ReadRunOptions alone fills from XCMeshDefault, the SOLID's recipe: a molecule deck stating only nRadial silently ran the solid's
+    // beckeOrder 3 and rotated rule (angRot 0.5), which also turned an imposed point group's mesh fold off (TeF6, multipole plan step 4).
+    if (j.contains("xc") && j.at("xc").is_object() && j.at("xc").contains("mesh")) SeedKindMesh(kind, r.opts);
     ReadRunOptions(f,j,r.opts);   // the run's options (shared keys, accuracy, xc, the solid block)
     if (j.contains("acceleratorOptions")) FromJson(f.At("acceleratorOptions"),r.accel); else f.At("acceleratorOptions");
     if (j.contains("postSCF"))

@@ -48,5 +48,10 @@
                { "el": "F", "xyz": [0, -3.439302, 0] },
                { "el": "F", "xyz": [0, 0, 3.439302] },
                { "el": "F", "xyz": [0, 0, -3.439302] } ]
+  },
+  "TeHeFar": {
+    "comment": "Te at the origin, a He spectator 60 bohr out on z: a MOLECULE-kind run of one heavy site (a one-atom entry runs the radial atom), its Becke weights in Te's core ~1e-13 off one.  Multipole plan step 4's one-site discriminator (lane B 2026-12-07)",
+    "atoms": [ { "el": "Te", "xyz": [0.0, 0.0, 0.0] },
+               { "el": "He", "xyz": [0.0, 0.0, 60.0] } ]
   }
 }
