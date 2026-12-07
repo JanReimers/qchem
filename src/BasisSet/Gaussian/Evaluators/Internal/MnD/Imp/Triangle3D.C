@@ -34,9 +34,13 @@ void Triangle3D::Add(const Triangle3D& theT, double theScale)
         N=theT.N;
         itsData.resize(theT.itsData.size(),0.0);
     }
-    std::vector<double>::iterator i(itsData.begin());
-    std::vector<double>::const_iterator  b(theT.itsData.begin());
-    for (; i!=itsData.end()&&b!=itsData.end(); i++,b++) *i+=*b * theScale;
+    // One index over both stores.  The old loop compared theT's iterator with THIS store's end(), so when the allocator placed theT's
+    // buffer exactly at this one's end (TSan's allocator packs same-size blocks back to back; glibc's chunk headers never do) the
+    // loop stopped before its first element and the sum silently stayed zero (the TSan-weekly value failures, 2026-12-02).
+    if (itsData.size()!=theT.itsData.size())
+        throw std::logic_error("Triangle3D::Add: sizes "+std::to_string(itsData.size())+" and "+std::to_string(theT.itsData.size())
+                               +" differ (MaxSum "+std::to_string(N)+" vs "+std::to_string(theT.N)+")");
+    for (size_t k=0; k<itsData.size(); ++k) itsData[k] += theT.itsData[k]*theScale;
 }
 
 
