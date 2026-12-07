@@ -282,225 +282,16 @@ SelectOn(const BasisSet::Orbital_1E_IBS<U>& orb, const std::vector<HubbardManifo
 
 } // anonymous namespace
 
-//================================================================================= ManifoldSymmetry
-// A representation is CLUSTERED, not looked up: the molecular character tables are abelian-only, and a
-// d shell on a cubic or trigonal site carries 3-D / 2-D irreps.  Symmetrise a generic matrix under the
-// group, eigen-decompose, and a degenerate cluster IS an irrep copy; its character vector chi(g) = Tr(P D(g))
-// names it -- two clusters with equal characters are the same irrep.
-namespace
-{
-using Sig = ManifoldSymmetry::IrrepSig;
-
-rsmat_t GenericSymmetric(size_t m)
-{
-    rsmat_t n(m);
-    unsigned long long x=88172645463325252ULL;                       // a fixed-seed xorshift: reproducible
-    auto rnd=[&]{ x^=x<<13; x^=x>>7; x^=x<<17; return double(x%1000003)/1000003.0-0.5; };
-    for (size_t a=0;a<m;a++) for (size_t b=a;b<m;b++) n(a,b)=rnd();
-    return n;
-}
-rsmat_t Symmetrise(const rsmat_t& n, const std::vector<rmat_t>& D)
-{
-    if (D.size()<=1) return n;
-    const size_t m=n.rows();
-    rmat_t acc(m,m,0.0);
-    for (const rmat_t& d : D) acc += d*rmat_t(n)*blazem::trans(d);
-    acc /= double(D.size());
-    rsmat_t out(m);
-    for (size_t a=0;a<m;a++) for (size_t b=a;b<m;b++) out(a,b)=0.5*(acc(a,b)+acc(b,a));
-    return out;
-}
-//! Cluster the (ascending) eigenvalues by degeneracy; each cluster's members are eigen indices.
-std::vector<std::vector<size_t>> ClusterDegenerate(const rvec_t& lam, double tol)
-{
-    std::vector<std::vector<size_t>> cl;
-    for (size_t i=0;i<lam.size();i++)
-    {
-        if (!cl.empty() && std::abs(lam[i]-lam[cl.back().back()])<=tol*std::max(1.0,std::abs(lam[i]))) cl.back().push_back(i);
-        else cl.push_back({i});
-    }
-    return cl;
-}
-rvec_t Characters(const std::vector<size_t>& members, const rmat_t& v, const std::vector<rmat_t>& D)
-{
-    rvec_t chi(D.size(), 0.0);
-    for (size_t g=0; g<D.size(); g++)
-    {
-        double t=0.0;
-        for (size_t i : members)
-        {
-            const auto vi=blazem::column(v,i);
-            t += blazem::dot(vi, D[g]*vi);
-        }
-        chi[g]=t;
-    }
-    return chi;
-}
-bool SameSig(const rvec_t& a, const rvec_t& b, double tol=1e-6)
-{
-    if (a.size()!=b.size()) return false;
-    for (size_t i=0;i<a.size();i++) if (std::abs(a[i]-b[i])>tol) return false;
-    return true;
-}
-//! The irreps a representation contains, in a FIXED order (dimension, then characters lexicographically),
-//! read off a generic symmetric matrix symmetrised under it -- so the table does not depend on any density.
-std::vector<Sig> IrrepsOf(const std::vector<rmat_t>& D, size_t m)
-{
-    rsmat_t nb=Symmetrise(GenericSymmetric(m), D);
-    rvec_t lam; rmat_t v; blazem::eigen(nb, lam, v);
-    std::vector<Sig> out;
-    for (const auto& c : ClusterDegenerate(lam, 1e-8))
-    {
-        Sig sg{Characters(c, v, D), c.size()};
-        bool seen=false; for (const Sig& o : out) if (SameSig(o.chi, sg.chi)) seen=true;
-        if (!seen) out.push_back(std::move(sg));
-    }
-    std::sort(out.begin(), out.end(), [](const Sig& a, const Sig& b)
-    {
-        if (a.dim!=b.dim) return a.dim<b.dim;
-        for (size_t i=0;i<a.chi.size();i++) if (std::abs(a.chi[i]-b.chi[i])>1e-6) return a.chi[i]>b.chi[i];
-        return false;
-    });
-    return out;
-}
-//! The isotypic projectors, one per irrep: A_k = Sum_g chi_k(g) D(g) is PROPORTIONAL to the projector onto
-//! irrep k's isotypic component (exactly (|G|/d_k) P_k for an absolutely irreducible irrep; a complex-type
-//! pair seen as one real 2-D cluster carries a different factor), so the scale is read off A itself:
-//! Tr(A^2)/Tr(A) = c for A = c P.  Symmetric because the characters are real and D orthogonal.
-std::vector<rmat_t> Projectors(const std::vector<Sig>& sigs, const std::vector<rmat_t>& D, size_t m)
-{
-    std::vector<rmat_t> P;
-    for (const Sig& g : sigs)
-    {
-        rmat_t A(m,m,0.0);
-        for (size_t o=0;o<D.size();o++) A += g.chi[o]*D[o];
-        double trA=0.0, trA2=0.0;
-        for (size_t a=0;a<m;a++) { trA+=A(a,a); for (size_t b=0;b<m;b++) trA2+=A(a,b)*A(b,a); }
-        if (trA<=1e-12) throw std::logic_error("ManifoldSymmetry: an irrep with an empty isotypic component");
-        A *= trA/trA2;
-        P.push_back(std::move(A));
-    }
-    return P;
-}
-} // anonymous namespace
-
-std::vector<rmat_t> ManifoldSymmetry::Rep(const std::vector<Symmetry::Molecule::AoShell>& shells, const std::vector<rmat3d_t>& ops)
-{
-    size_t m=0; for (const auto& sh : shells) m+=sh.nComponents();
-    std::vector<rmat3d_t> R=ops; if (R.empty()) R.push_back(rmat3d_t(1.0,0,0, 0,1.0,0, 0,0,1.0));
-    std::vector<rmat_t> D;
-    for (const rmat3d_t& r : R)
-    {
-        rmat_t d(m,m,0.0); size_t at=0;
-        for (const auto& sh : shells)
-        {
-            const rmat_t b=sh.rep->Rep(r); const size_t k=sh.nComponents();
-            assert(sh.norm.size()==k && "ManifoldSymmetry::Rep: a shell without its per-component norms");
-            // normalised rep (BuildOperationRep's convention): phi_a(R^-1 r) = Sum_b (N_a/N_b) Rep(b,a) phi_b(r)
-            for (size_t bb=0;bb<k;bb++) for (size_t a=0;a<k;a++) d(at+bb,at+a)=(sh.norm[a]/sh.norm[bb])*b(bb,a);
-            at+=k;
-        }
-        D.push_back(std::move(d));
-    }
-    return D;
-}
-
-ManifoldSymmetry::ManifoldSymmetry(std::vector<rmat_t> D, std::vector<rmat_t> Dgrey)
-    : itsM(D.empty() ? 0 : D[0].rows()), itsD(std::move(D)), itsDgrey(std::move(Dgrey))
-{
-    if (itsD.empty() || itsDgrey.empty()) throw std::invalid_argument("ManifoldSymmetry: an empty group (the identity is an op too)");
-    itsIrreps=IrrepsOf(itsD,     itsM);
-    itsGrey  =IrrepsOf(itsDgrey, itsM);
-    itsPsite =Projectors(itsIrreps, itsD,     itsM);
-    itsPgrey =Projectors(itsGrey,   itsDgrey, itsM);
-    // THE SLOTS, from group theory alone: dim = Tr(P_site,k P_grey,p), an integer because the two commute
-    // (the site group is a subgroup of the grey one) and their product is the projector onto the intersection.
-    for (size_t k=0;k<itsPsite.size();k++)
-        for (size_t p=0;p<itsPgrey.size();p++)
-        {
-            double t=0.0;
-            for (size_t a=0;a<itsM;a++) for (size_t b=0;b<itsM;b++) t+=itsPsite[k](a,b)*itsPgrey[p](b,a);
-            const long d=std::lround(t);
-            if (std::abs(t-double(d))>1e-6)
-                throw std::logic_error("ManifoldSymmetry: Tr(P_site P_grey) is not an integer -- the site group is not a subgroup of the grey one");
-            if (d>0) itsSlots.push_back({k, p, size_t(d)});
-        }
-    std::sort(itsSlots.begin(), itsSlots.end(), [](const Slot& a, const Slot& b)
-    { return a.dim!=b.dim ? a.dim<b.dim : a.parent!=b.parent ? a.parent<b.parent : a.irrep<b.irrep; });
-}
-
-ManifoldSymmetry::Labelling ManifoldSymmetry::Label(const rsmat_t& n, rvec_t& lam, rmat_t& v) const
-{
-    blazem::eigen(n, lam, v);                                         // the density's OWN occupations
-    const size_t m=lam.size();
-    // A degenerate cluster's eigenbasis is arbitrary: rotate it to diagonalise the projectors, so that a
-    // vector inside the cluster is EITHER in one slot or another (n = Sum lam v v^T is unchanged by any
-    // rotation inside the cluster).  Q's spectrum separates every (site irrep, grey parent) pair.
-    for (const auto& c : ClusterDegenerate(lam, 1e-7))
-    {
-        if (c.size()<2) continue;
-        rmat_t Q(c.size(), c.size(), 0.0);
-        auto add=[&](const std::vector<rmat_t>& P, double scale)
-        {
-            for (size_t k=0;k<P.size();k++)
-            {
-                const double w=scale*double(k+1);
-                for (size_t i=0;i<c.size();i++)
-                    for (size_t j=0;j<c.size();j++)
-                        Q(i,j)+=w*blazem::dot(blazem::column(v,c[i]), P[k]*blazem::column(v,c[j]));
-            }
-        };
-        add(itsPsite, 1.0);
-        add(itsPgrey, 1.0/double(itsPgrey.size()+1));   // the grey part stays below one site step
-        rsmat_t Qs(c.size());
-        for (size_t i=0;i<c.size();i++) for (size_t j=i;j<c.size();j++) Qs(i,j)=0.5*(Q(i,j)+Q(j,i));
-        rvec_t mu; rmat_t Y; blazem::eigen(Qs, mu, Y);
-        rmat_t Vc(m, c.size());
-        for (size_t i=0;i<c.size();i++) for (size_t a=0;a<m;a++) Vc(a,i)=v(a,c[i]);
-        rmat_t Vr=Vc*Y;
-        for (size_t i=0;i<c.size();i++) for (size_t a=0;a<m;a++) v(a,c[i])=Vr(a,i);
-    }
-    Labelling L;
-    L.slot.assign(m, size_t(-1));
-    L.parentage=rvec_t(itsSlots.size(), 1.0);
-    auto dominant=[&](const std::vector<rmat_t>& P, size_t i, double& weight)
-    {
-        const auto vi=blazem::column(v,i);
-        size_t best=0; weight=-1.0;
-        for (size_t k=0;k<P.size();k++) { const double w=blazem::dot(vi, P[k]*vi); if (w>weight) { weight=w; best=k; } }
-        return best;
-    };
-    for (size_t i=0;i<m;i++)
-    {
-        double wSite=0.0, wGrey=0.0;
-        const size_t irr   =dominant(itsPsite, i, wSite);
-        const size_t parent=dominant(itsPgrey, i, wGrey);
-        L.purity=std::min(L.purity, wSite);
-        // The slot (irr, parent); an impure vector whose dominant pair is not an intersection takes the
-        // slot of its site irrep with the heaviest allowed parent.
-        size_t slot=size_t(-1); double bestW=-1.0;
-        for (size_t k=0;k<itsSlots.size();k++)
-        {
-            if (itsSlots[k].irrep!=irr) continue;
-            if (itsSlots[k].parent==parent) { slot=k; bestW=wGrey; break; }
-            const double w=blazem::dot(blazem::column(v,i), itsPgrey[itsSlots[k].parent]*blazem::column(v,i));
-            if (w>bestW) { bestW=w; slot=k; }
-        }
-        assert(slot!=size_t(-1) && "ManifoldSymmetry::Label: every site irrep has at least one slot");
-        L.slot[i]=slot;
-        L.parentage[slot]=std::min(L.parentage[slot], bestW);
-    }
-    return L;
-}
-
-std::ostream& ManifoldSymmetry::WriteSlots(std::ostream& os, double U, const std::vector<double>& Uirrep) const
+//================================================================================= the slot table
+// The group theory (irreps, projectors, branching, labelling) is Symmetry::IsotypicDecomposition (V1.40).
+std::ostream& WriteSlots(std::ostream& os, const SlotTable& T, double U, const std::vector<double>& Uirrep)
 {
     report::FormatGuard keep(os);
-    for (size_t k=0;k<itsSlots.size();k++)
+    for (size_t k=0;k<T.Branches().size();k++)
     {
-        const Slot& S=itsSlots[k];
-        os<<"  ["<<k<<"] dim "<<S.dim<<" (site irrep "<<S.irrep<<" dim "<<itsIrreps[S.irrep].dim<<")";
-        if (Graded()) os<<" < grey irrep "<<S.parent<<" dim "<<itsGrey[S.parent].dim;
+        const Slot& S=T.Branches()[k];
+        os<<"  ["<<k<<"] dim "<<S.dim<<" (site irrep "<<S.irrep<<" dim "<<T.Irreps()[S.irrep].dim<<")";
+        if (T.Graded()) os<<" < grey irrep "<<S.parent<<" dim "<<T.ParentIrreps()[S.parent].dim;
         os<<" U="<<std::setprecision(3)<<(Uirrep.empty() ? U : Uirrep[k])*27.211386245988<<" eV";
     }
     return os;
@@ -535,7 +326,7 @@ double SphereMoment(int a, int b, int c)
 
 // ONE synthetic shell per manifold: the set's functions are SphericalShell(l)[l+m] x (positive unit-sphere scale)
 // x R(r) -- an AoShell over that raw harmonic with norm[m] = 1/|raw_m| describes exactly them (the radial is
-// common to all m and cancels in ManifoldSymmetry::Rep's N_a/N_b), so the site group and the slots are built by
+// common to all m and cancels in BuildOnSiteRep's N_a/N_b), so the site group and the slots are built by
 // the SAME code a basis shell uses.
 std::vector<Symmetry::Molecule::AoShell> Hubbard_U::SetShells(size_t M) const
 {
@@ -594,15 +385,15 @@ void Hubbard_U::BuildSymmetry(size_t M, const std::vector<Symmetry::Molecule::Ao
     if (itsSym.size()<itsManifolds.size()) itsSym.resize(itsManifolds.size());
     if (itsSym[M]) return;                                            // built once
     const HubbardManifold& man=itsManifolds[M];
-    auto sym=std::make_shared<const ManifoldSymmetry>(ManifoldSymmetry::Rep(shells, man.siteOps),
-                                                      ManifoldSymmetry::Rep(shells, man.greyOps.empty() ? man.siteOps : man.greyOps));
-    if (!man.Uirrep.empty() && man.Uirrep.size()!=sym->Slots().size())
+    auto sym=std::make_shared<const SlotTable>(Symmetry::Molecule::BuildOnSiteRep(shells, man.siteOps),
+                                               Symmetry::Molecule::BuildOnSiteRep(shells, man.greyOps.empty() ? man.siteOps : man.greyOps));
+    if (!man.Uirrep.empty() && man.Uirrep.size()!=sym->Branches().size())
         throw std::invalid_argument("Hubbard_U: manifold (site "+std::to_string(man.site)+", l="+std::to_string(man.l)
-            +") has "+std::to_string(sym->Slots().size())+" U slots (site irreps x grey parents) but Uirrep carries "
+            +") has "+std::to_string(sym->Branches().size())+" U slots (site irreps x grey parents) but Uirrep carries "
             +std::to_string(man.Uirrep.size())+" -- see the [+U] label table");
-    if (!man.alphaSlot.empty() && man.alphaSlot.size()!=sym->Slots().size())
+    if (!man.alphaSlot.empty() && man.alphaSlot.size()!=sym->Branches().size())
         throw std::invalid_argument("Hubbard_U: manifold (site "+std::to_string(man.site)+", l="+std::to_string(man.l)
-            +") has "+std::to_string(sym->Slots().size())+" U slots but alphaSlot carries "
+            +") has "+std::to_string(sym->Branches().size())+" U slots but alphaSlot carries "
             +std::to_string(man.alphaSlot.size())+" -- see the [+U] label table");
     itsSym[M]=sym;
     // The functions' names, for a report that must say what a slot IS: Cartesian monomials as written, real solid
@@ -627,19 +418,19 @@ void Hubbard_U::BuildSymmetry(size_t M, const std::vector<Symmetry::Molecule::Ao
     // so it goes to stdout as well as the console heartbeat.
     std::ostringstream os;
     os<<"[+U] site "<<man.site<<" l="<<man.l<<": "<<sym->Size()<<" functions, site group of "<<sym->NumOps()<<" ops (grey "
-      <<sym->NumGreyOps()<<");  U slots:";
-    sym->WriteSlots(os, man.U, man.Uirrep);
+      <<sym->NumParentOps()<<");  U slots:";
+    WriteSlots(os, *sym, man.U, man.Uirrep);
     std::cout<<os.str()<<std::endl;
     report::Log(os.str());
 }
 
-const std::vector<ManifoldSymmetry::Slot>& Hubbard_U::Slots(size_t M) const
+const std::vector<Slot>& Hubbard_U::Slots(size_t M) const
 {
-    static const std::vector<ManifoldSymmetry::Slot> none;
-    return (M<itsSym.size() && itsSym[M]) ? itsSym[M]->Slots() : none;
+    static const std::vector<Slot> none;
+    return (M<itsSym.size() && itsSym[M]) ? itsSym[M]->Branches() : none;
 }
 
-const ManifoldSymmetry::Labelling& Hubbard_U::LastLabelling(size_t M, const Spin& s) const
+const SlotTable::Labelling& Hubbard_U::LastLabelling(size_t M, const Spin& s) const
 {
     auto it=itsChannels.find(s);
     if (it==itsChannels.end()) throw std::logic_error("Hubbard_U::LastLabelling: no such spin channel on this term");
@@ -722,8 +513,8 @@ double Hubbard_U::Analyse(Spin s, Channel& ch) const
         else if (M<itsSym.size() && itsSym[M])
         {   // the density's own n, its eigenvectors NAMED by the site group (never symmetrised)
             ch.lab[M]=itsSym[M]->Label(nM, lam, v);
-            slot=ch.lab[M].slot;
-            rvec_t sums(itsSym[M]->Slots().size(), 0.0);
+            slot=ch.lab[M].branch;
+            rvec_t sums(itsSym[M]->Branches().size(), 0.0);
             for (size_t i=0;i<m;i++) sums[slot[i]]+=lam[i];
             ch.byLabel[M]=sums;
         }
@@ -741,13 +532,13 @@ double Hubbard_U::Analyse(Spin s, Channel& ch) const
         {   // the SLOT-resolved static shift: W += alpha_k P_k on each slot's FIXED isotypic projector, E += alpha_k Tr P_k n
             if (!itsEigenForm || M>=itsSym.size() || !itsSym[M])
                 throw std::logic_error("Hubbard_U: manifold site "+std::to_string(man.site)+" sets alphaSlot but has no slots (no site symmetry, or CP2K's population form)");
-            const ManifoldSymmetry& S=*itsSym[M];
-            assert(man.alphaSlot.size()==S.Slots().size());
-            for (size_t k=0;k<S.Slots().size();k++)
+            const SlotTable& S=*itsSym[M];
+            assert(man.alphaSlot.size()==S.Branches().size());
+            for (size_t k=0;k<S.Branches().size();k++)
             {
                 const double ak=man.alphaSlot[k];
                 if (ak==0.0) continue;
-                const rmat_t P=S.SiteProjector(S.Slots()[k].irrep)*S.GreyProjector(S.Slots()[k].parent);
+                const rmat_t P=S.Projector(S.Branches()[k].irrep)*S.ParentProjector(S.Branches()[k].parent);
                 assert(P.rows()==m && P.columns()==m);
                 for (size_t a=0;a<m;a++) for (size_t b=0;b<m;b++) {W(a,b)+=ak*P(a,b); EU+=ak*P(a,b)*nM(b,a);}
             }
@@ -1029,12 +820,12 @@ HubbardSlots Hubbard_U::SlotProjectors(size_t M) const
     if (!itsEigenForm) return out;                                   // the population form: no symmetry, one subspace
     if (M>=itsSym.size() || !itsSym[M])
         throw std::logic_error("Hubbard_U::SlotProjectors: the term has not seen a basis yet (slots are built in BuildBlocks)");
-    const ManifoldSymmetry& S=*itsSym[M];
+    const SlotTable& S=*itsSym[M];
     out.components=itsComponents[M];
-    for (const auto& s : S.Slots())
+    for (const auto& s : S.Branches())
     {
         std::ostringstream lab; lab<<"Γ"<<s.irrep; if (S.Graded()) lab<<"<"<<s.parent;
-        out.slots.push_back({lab.str(), S.Irreps()[s.irrep].dim, rmat_t(S.SiteProjector(s.irrep)*S.GreyProjector(s.parent))});
+        out.slots.push_back({lab.str(), S.Irreps()[s.irrep].dim, rmat_t(S.Projector(s.irrep)*S.ParentProjector(s.parent))});
     }
     return out;
 }
@@ -1102,7 +893,7 @@ std::ostream& Hubbard_U::Write(std::ostream& os) const
         if (man.Uirrep.empty()) os<<" U="<<man.U*27.211386245988<<" eV (shell-averaged)";
         else { os<<" Uirrep="; for (size_t k=0;k<man.Uirrep.size();k++) os<<(k?",":"")<<man.Uirrep[k]*27.211386245988; os<<" eV"; }
         if (man.alpha!=0.0) os<<" alpha="<<man.alpha<<" Ha (static shift)";
-        if (M<itsSym.size() && itsSym[M]) { os<<" slots:"; itsSym[M]->WriteSlots(os, man.U, man.Uirrep); }
+        if (M<itsSym.size() && itsSym[M]) { os<<" slots:"; WriteSlots(os, *itsSym[M], man.U, man.Uirrep); }
         os<<";";
     }
     os<<(itsEigenForm ? "  [eigenvalue form]" : "  [DIAGONAL populations, CP2K's form]");
