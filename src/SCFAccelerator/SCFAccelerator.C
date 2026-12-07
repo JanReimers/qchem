@@ -99,6 +99,11 @@ public:
     // The SCF iterator reports the current total energy each macro-iteration.  The ladder
     // uses the energy change to decide hand-offs (see SCFAcceleratorLadder); others ignore it.
     virtual void SetEnergy(double E) {}
+    //! THE NEXT ROW IS A SEED ROW (lane A 2026-12-06, an exact resume's first row; lane B review): the errors the next
+    //! \c CalculateProjections reads are roundoff BY CONSTRUCTION -- the orbitals were restored as the eigenvectors of the very Fock
+    //! they are read against.  Take them as "no error yet", as a zero-density start's: no history entry (a DIIS entry at ~1e-14 would
+    //! pin every later extrapolation onto it), no best error, no hand-off.  Holds for that one call only.  Default: nothing to do.
+    virtual void SeedRow() {}
     // Should the SCF iterator run its direct-minimization loop (geodesic line search, no
     // density mixing)?  True for a GDM-style minimizer; the ladder reports its active rung's.
     virtual bool WantsLineSearch() const {return false;}

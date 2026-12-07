@@ -78,6 +78,23 @@ TEST(AtomSetup, APseudoAtomTheRadialAtomCannotRealizeIsRefusedByName)
     refused({.pp="gth-lda-valence"}, 14, 4, "no electrons");              // Si4+ q4 carries none
 }
 
+//! A B-SPLINE RADIAL BASIS HAS NO DFT FACE (policy AtomBasisDFT, lane B 2026-12-06): a density-functional atom on it is refused by name before
+//! anything is built.  It threw std::bad_cast inside the first Hartree fit until then.  HF on the same basis is admitted.
+// The B-splines are HF-only by design (user, 2026-12-06): a density run on a basis without the DFT integrals face is refused by the
+// capability, before anything is built, and HF on it is admitted.
+TEST(AtomSetup, ABasisWithoutDFTIntegralsOnADensityFunctionalAtomIsRefusedByName)
+{
+    for (AtomType t : {AtomType::BSpline6, AtomType::BSpliner6})
+    {
+        ASSERT_FALSE(BasisSet::Radial::ProvidesDFTIntegrals(t)) << int(t);
+        const auto r=AtomSetup::Admit(Atom(10), {.model=Model::LDA, .atom={.type=t, .basisPool=BasisSetAccuracy::High}});
+        ASSERT_FALSE(r) << "LDA on a B-spline radial basis";
+        EXPECT_EQ(r.Error().policy, "AtomBasisDFT") << r.Error().reason;
+        EXPECT_NE(r.Error().reason.find("To fix this, please state"), std::string::npos) << r.Error().reason;
+        EXPECT_TRUE(AtomSetup::Admit(Atom(10), {.model=Model::HF, .atom={.type=t, .basisPool=BasisSetAccuracy::High}})) << "HF on it runs";
+    }
+}
+
 TEST(AtomSetup, ARadialOnlyMeshSpelledTheOldWayReadsAsWhatItIs)
 {
     RunOptions o; o.xcMesh=kAtomMeshDefault; o.xcMesh->angular=qcMesh::AngularKind::Lebedev; o.xcMesh->angularDegree=0;

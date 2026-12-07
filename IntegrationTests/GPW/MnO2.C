@@ -107,7 +107,15 @@ TEST(GPW_MnO2, Γ_U_Shub_Pol_Smear_Saved_FixedDHoldsItsAnchor_Long)   // ~6 min 
     EXPECT_NEAR(p.E1, -93.383386039, 1e-8) << "the first iterate's energy at the vendored D";
     // [F,D] measured 2.1257e-8 (2026-11-29, serial).  Gate 1e-3 relative = 2e-11 absolute: roundoff in F's elements is ~1e-13 (O(1) entries,
     // summation order over ~1e4 terms), while a rule change worth 1e-7 Ha moves F, and so [F,D], by ~1e-8 -- three decades apart.
-    EXPECT_NEAR(p.FD1, 2.1257e-8, 1e-3*2.1257e-8) << "the first iterate's [F,D] at the vendored D";
+    // Re-measured 2026-12-06 (lane A, an exact resume's row 1 measured at D_out, OpenWork [G7]): 6.7031e-4, where the accelerator's read of
+    // F[D_in] against the restored orbitals gave 2.1257e-8.  JUDGED BY MEASUREMENT (lane B review, controller), not absorbed
+    // (~/Code/qchem6-runs/MnO2/lanea_seedrow/{A,B}.log): this deck converges on Delta-rho, and re-converged from r015 on today's code it ends
+    // at [F,D] 9.2e-6, Delta-rho 7.5e-6 -- a loosely converged state.  Resumed EXACTLY, that fresh state's row 1 reads Delta-rho 2.9e-4 (the
+    // 40x first-step amplification the restore itself announces: no Pulay history is saved) and [F,D] at D_out 2.3e-3, then lands on its
+    // saved E to 2e-9 Ha in 5 iterations.  So the old 2e-8 was the own-eigenbasis artifact (a smeared restore re-diagonalises F[D_in], so the
+    // orbitals ARE its eigenvectors; it sat far below the producer's own 9.2e-6), and 6.7e-4 is the honest stationarity of the output.  At
+    // this size the 1e-3 band is 6.7e-7: E1 above is the sharp detector.
+    EXPECT_NEAR(p.FD1, 6.703099e-4, 1e-3*6.703099e-4) << "the first iterate's [F,D] one diagonalisation past the vendored D";
     ASSERT_TRUE(p.routes);
     EXPECT_LT(std::fabs(p.routes->routingΔE), qchem::fixedD::kRoutingDelivered) << "the pair routing against every pair on the finest level";
 }

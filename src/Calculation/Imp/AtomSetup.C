@@ -259,6 +259,14 @@ std::shared_ptr<const AtomSetup> AtomSetup::Resolve(const Structure& atom, const
     s->accelerator=s->AdmitAccelerator(o.accelerator, "qchem::AtomCalculation");   // Auto = DIIS; Null refused; pin 32
     RefuseGSpaceMixing(o.scf, "an atom");   // policy DensityMixerGSpace: no G-space density to screen
     const bool densityFock = s->DensityFock();
+    // THE RADIAL BASIS'S DFT FACE (policy AtomBasisDFT, lane B 2026-12-06): a basis family may support the integrals of only some theories,
+    // BY DESIGN (user, 2026-12-06: the B-splines are HF-only).  A density run needs the DFT integrals face (the three-centre integrals its
+    // fit or sampler reads); on a basis without it the run threw std::bad_cast inside its first Hartree fit.  Asked here, before anything is
+    // built, of the capability, so a future partial family is covered the day the factory builds it.
+    if (densityFock && !BasisSet::Radial::ProvidesDFTIntegrals(o.atom.type))
+        policy::Refuse("AtomBasisDFT", "a density-functional atom on a basis without DFT integrals",
+            "this basis (atom.type) provides no DFT integrals face, so the density cannot be fitted or sampled on it -- To fix this, please "
+            "state a basis that supports DFT, or HF");
     // The Vxc product space's admission (pin 30), asked HERE, before the basis and the Hamiltonian are built, as the molecule and the cell
     // ask it (Group face step 3b): until then the atom met it only as the Hamiltonian factory's throw, after the work was done.
     if (densityFock) RequireVxcAdmitted(*s->structure, o.vxcFit, s->xcMesh, "atom");
