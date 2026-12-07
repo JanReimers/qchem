@@ -471,8 +471,8 @@ private:
 
     //! \brief THE LONG-RANGE LOCAL PP's ASSEMBLY, shared by its matrix and its derivatives (one construction, so the force differentiates the
     //! matrix the energy uses): the custom ladder (\c GpwRasterLadder::MakeVlocLongLevels at the field's sharpness \a beta), the explicit
-    //! harmonic pair routing (\c StaticFieldPairLevels), a G-space field put on every level, and the gather on that routing.
-    struct LongPPAssembly { RasterLevels lad; std::vector<size_t> lv; };
+    //! harmonic pair routing (\c StaticFieldRoute), a G-space field put on every level, and the gather on that routing.
+    struct LongPPAssembly { RasterLevels lad; StaticFieldRoute route; };
     LongPPAssembly MakeLongPPAssembly(double beta) const;
     //! \a Vt on each level's {G} (dG = 0 dropped by the caller's closure); \a symmetric folds by the run's density group (only for a field
     //! with the group's symmetry: V_long itself, never a derivative field).

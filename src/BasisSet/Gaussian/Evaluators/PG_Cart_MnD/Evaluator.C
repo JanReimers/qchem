@@ -1268,48 +1268,48 @@ public:
     //! uncontracted shell pair (one primitive pair) routes exactly as before.  Measured on LiCoO2 DZVP-MOLOPT-SR (OpenWork §4, the
     //! collocation row): every MOLOPT shell carries its atom's sharpest exponent, so every one of the 253 shell pairs routed to the 60^3
     //! rung and its diffuse primitive pairs walked 1.29e12 box points per collocation against 7.1e10 at their own levels.
-    //! The collocation, the gather, its jets and the transition twins all route through here, so they stay exact adjoints.  A static-field
-    //! gather that hands in an explicit shell-pair assignment (\a pairLevels, the local PP's harmonic rule) keeps it: that rule needs the
-    //! field's beta, which this face does not see (OpenWork §4 row, the static-field follow-up).
+    //! The collocation, the gather, its jets and the transition twins all route through here, so they stay exact adjoints; a static-field
+    //! gather (\a staticField, the local PP's harmonic rule) routes every primitive pair by ITS rule the same way.
     struct LevelRoute
     {
         const std::vector<double>* ecut=nullptr;
         double absRelCutoff=0.0, fieldSharpness=0.0, relFieldSharp=-1.0;
-        bool   fixedPairLevels=false;   //!< an explicit shell-pair assignment (\a pairLevels): its primitives ride the shell pair's level
+        const StaticFieldRoute* staticField=nullptr;   //!< a static external field's harmonic rule, else the density rule
     };
+    //! The level a Gaussian pair of product exponent \a p takes under \a r: the static field's rule when it has one, else the density rule.
+    size_t RouteLevel(const LevelRoute& r, double p) const
+    {
+        return r.staticField ? StaticLevelForExponent(p, *r.ecut, *r.staticField)
+                             : LevelForExponent(p, *r.ecut, r.absRelCutoff, r.fieldSharpness, r.relFieldSharp);
+    }
     size_t PrimitivePairLevel(const LevelRoute& r, size_t contractionPairLevel, double ai, double aj) const
     {
-        if (r.fixedPairLevels) return contractionPairLevel;
-        const size_t L=LevelForExponent(ai+aj, *r.ecut, r.absRelCutoff, r.fieldSharpness, r.relFieldSharp);
-        assert((*r.ecut)[L]<=(*r.ecut)[contractionPairLevel] && "a primitive pair must never need a finer level than its shell pair");
+        const size_t L=RouteLevel(r, ai+aj);
+        assert((*r.ecut)[L]<=(*r.ecut)[contractionPairLevel] && "a primitive pair must never need a finer level than its contraction pair");
         return L;
     }
+    //! The level of contraction pair (\a i, \a j) under \a r: its most compact primitives' p, the FINEST any of its primitive pairs needs.
+    size_t ContractionPairLevel(const LevelRoute& r, size_t i, size_t j) const
+    { return RouteLevel(r, MaxExponent(i)+MaxExponent(j)); }
     //! STATIC-EXTERNAL-FIELD pair->level assignment (LatticeSum1E face; the physics doc there).  The
     //! requirement is the HARMONIC rule 2 lnEps p beta/(p+beta) -- the exact ball that bounds the
     //! truncation SUMMAND e^{-G^2(1/4p+1/4beta)} of a pair p against a static field beta by eps -- floored
     //! by the pair's OWN quadrature requirement (the relative rule, no field floor: the field term already
     //! covers sharp fields, and a static field needs no density-side low-G floor).  Selection = coarsest
     //! satisfying, else finest present (same convention as PairLevel).
-    std::vector<size_t> StaticFieldPairLevels(const std::vector<double>& ecut_L,
-                                              double beta, double lnEps) const
+    //! (\c StaticFieldRoute carries the physics doc.)  For a pair of product exponent \a p.
+    size_t StaticLevelForExponent(double p, const std::vector<double>& ecut_L, const StaticFieldRoute& f) const
     {
-        assert(beta>0.0 && lnEps>0.0);
-        const size_t n=size();
+        assert(f.beta>0.0 && f.lnEps>0.0);
         size_t Lf=0;                                                       // finest present (the fallback)
         for (size_t l=1; l<ecut_L.size(); l++) if (ecut_L[l]>ecut_L[Lf]) Lf=l;
-        std::vector<size_t> lv(n*n, Lf);
-        for (auto i:indices()) for (auto j:indices(i))
-        {
-            const double p=MaxExponent(i)+MaxExponent(j);
-            const double req=std::max(kRelSafety()*ecut_L[0]*p/(2.0*MaxExponent()),   // the pair's own quadrature
-                                      2.0*lnEps*p*beta/(p+beta));                   // static-field truncation
-            size_t L=Lf;
-            bool sat=false;
-            for (size_t l=0; l<ecut_L.size(); l++)
-                if (ecut_L[l]>=req && (!sat || ecut_L[l]<ecut_L[L])) { L=l; sat=true; }
-            lv[i*n+j]=L;
-        }
-        return lv;
+        const double req=std::max(kRelSafety()*ecut_L[0]*p/(2.0*MaxExponent()),   // the pair's own quadrature
+                                  2.0*f.lnEps*p*f.beta/(p+f.beta));             // static-field truncation
+        size_t L=Lf;
+        bool sat=false;
+        for (size_t l=0; l<ecut_L.size(); l++)
+            if (ecut_L[l]>=req && (!sat || ecut_L[l]<ecut_L[L])) { L=l; sat=true; }
+        return L;
     }
     //! The density route's assignment (LatticeSum1E face): \c PairLevel at the relative rule, both triangles.
     std::vector<size_t> DensityPairLevels(const std::vector<double>& ecut_L, double relFieldSharp) const
@@ -1972,10 +1972,10 @@ public:
     }
 
     //! The collocation census's tally (doc at \c CollocateCensusOn).
-    struct CollocationCensus
+    struct LevelCensus
     {
         struct Bin { size_t cubes=0; double points=0.0; };
-        explicit CollocationCensus(size_t K) : walked(K), contractionRouted(K), setPairs(K) {}
+        explicit LevelCensus(size_t K) : walked(K), contractionRouted(K), setPairs(K) {}
         size_t tasks=0, dead=0, walks=0, finerThanOwn=0;
         std::vector<Bin> walked, contractionRouted, setPairs;              // per level: cubes and their bounding-box points
         std::map<int,size_t> lpCubes, lpSetCubes;                    // cubes by polynomial degree l_i+l_j (set cubes: the set's max)
@@ -2004,7 +2004,7 @@ public:
     //! Each primitive pair on its OWN level (\c PrimitivePairLevel; \a contractionPairLevel the shell pair's), \a dst holding every level.
     bool ContractPrimitivePairs(size_t i0, size_t nI, size_t j0, size_t nJ, const rvec3_t& Roff, const UnitCell& A,
                                 const std::vector<ivec3_t>& N_L, const LevelRoute& route, size_t contractionPairLevel, double eps, const double* w,
-                                std::vector<rvec_t>& dst, CollocationCensus* census=nullptr) const
+                                std::vector<rvec_t>& dst, LevelCensus* census=nullptr) const
     {
         if (!MakePrimPairPoly(i0,nI,j0,nJ,Roff,nullptr,0,0).live) return false;   // lp is a shell property
         const rvec_t ei=radials[i0]->GetExponents(), ej=radials[j0]->GetExponents();
@@ -2018,7 +2018,7 @@ public:
                 ContractCube(bg, MakePrimPairPoly(i0,nI,j0,nJ,Roff,w,ip,jp), N_L[L], dst[L]);
                 if (census)   // the level its own exponent asks for, by the rule itself (not PrimitivePairLevel): what the cube SHOULD be on
                 {
-                    const size_t own=LevelForExponent(ei[ip]+ej[jp], *route.ecut, route.absRelCutoff, route.fieldSharpness, route.relFieldSharp);
+                    const size_t own=RouteLevel(route, ei[ip]+ej[jp]);
                     census->Walked(L, (*route.ecut)[L]>(*route.ecut)[own], BoxPoints(bg));
                 }
             }
@@ -2041,7 +2041,8 @@ public:
     //! Each primitive pair on its OWN level (\c PrimitivePairLevel), \a bOut in the shell level's weight (\c LevelWeightRatio).
     bool GatherPrimitivePairs(size_t i0, size_t nI, size_t j0, size_t nJ, const rvec3_t& Roff, const UnitCell& A,
                               const std::vector<ivec3_t>& N_L, const LevelRoute& route, size_t contractionPairLevel, double eps,
-                              const std::vector<rvec_t>& V_L, const std::vector<size_t>& sizes, double* bOut) const
+                              const std::vector<rvec_t>& V_L, const std::vector<size_t>& sizes, double* bOut,
+                              LevelCensus* census=nullptr) const
     {
         if (!MakePrimPairPoly(i0,nI,j0,nJ,Roff,nullptr,0,0).live) return false;
         for (size_t t=0;t<nI*nJ;t++) bOut[t]=0.0;
@@ -2055,6 +2056,7 @@ public:
                 const BoxGeom bg=MakeBoxGeomFor(ei[ip], Ri, ej[jp], Rj, A, N_L[L], eps);
                 if (!bg.live) continue;
                 const double wr=LevelWeightRatio(sizes, L, contractionPairLevel);
+                if (census) census->Walked(L, (*route.ecut)[L]>(*route.ecut)[RouteLevel(route,ei[ip]+ej[jp])], BoxPoints(bg));
                 const PairPoly pq=MakePrimPairPoly(i0,nI,j0,nJ,Roff,nullptr,ip,jp);
                 GridPoly W;
                 GatherCube(bg,pq,N_L[L],V_L[L],W);
@@ -2094,7 +2096,8 @@ public:
     //! truncation.  Returns false -- nothing written -- when l_p plus the shift is beyond the tensor extent (the caller walks).
     bool CubeJets(size_t i0, size_t j0, const rvec3_t& Roff, const UnitCell& A, const std::vector<ivec3_t>& N_L, const LevelRoute& route,
                   size_t contractionPairLevel, double eps, const std::vector<rvec_t>& V_L, const std::vector<size_t>& sizes,
-                  const std::vector<size_t>& ia, const std::vector<size_t>& jb, bool virial, double* acc) const
+                  const std::vector<size_t>& ia, const std::vector<size_t>& jb, bool virial, double* acc,
+                  LevelCensus* census=nullptr) const
     {
         const int extra = virial ? 2 : 1;
         int lp=0, lpj=0;
@@ -2114,6 +2117,7 @@ public:
                 const BoxGeom bg = contracted ? MakeBoxGeomFor(ei[ip], Ri, ej[jp], Rj, A, N, eps) : MakeBoxGeom(i0,j0,Roff,A,N,eps);
                 if (!bg.live) continue;
                 const double wr=LevelWeightRatio(sizes, L, contractionPairLevel);   // the caller's weight is the shell level's
+                if (census) census->Walked(L, contracted && (*route.ecut)[L]>(*route.ecut)[RouteLevel(route,ei[ip]+ej[jp])], BoxPoints(bg));
                 PairPoly pq=MakePrimPairPoly(i0,1,j0,1,Roff,nullptr,ip,jp);
                 pq.lp=lp+lpj+extra;
                 GridPoly W;
@@ -2181,21 +2185,55 @@ public:
     void ForShellPairBoxJets(size_t i0, size_t nI, size_t j0, size_t nJ, const rvec3_t& Roff,
                              const UnitCell& A, const ivec3_t& N, F&& f, double epsEff) const
     {   WalkShellPairBox<true>(i0,nI,j0,nJ,Roff,A,N,std::forward<F>(f),epsEff); }
+    //! \brief THE REFERENCE WALK, ROUTED (lane S 2026-12-07; user ruling that day: "no code path leads to diffuse pairs being cached in the
+    //! finest grid"): each PrimitivePair of contraction pair (\a i0, \a j0) walked on ITS OWN level (\c PrimitivePairLevel), exactly as the
+    //! separable kernel routes it, so the reference and the fast path agree by construction.  The walk is what runs when the kernel declines
+    //! (lp beyond \c kMaxPoly: g shells in a jet) and under a test's \c CollocationRoute::contractCube false.  \c f(level, rasterIndex, I, J)
+    //! with \c I, \c J the walk's per-point values (or jets); \a census tallies each box.  An uncontracted pair is one primitive pair: the
+    //! historical walk, bit for bit.
+    template <bool kJets, class F>
+    void ForPrimitivePairBoxes(size_t i0, size_t nI, size_t j0, size_t nJ, const rvec3_t& Roff, const UnitCell& A,
+                               const std::vector<ivec3_t>& N_L, const LevelRoute& route, size_t contractionPairLevel, double epsEff,
+                               F&& f, LevelCensus* census=nullptr) const
+    {
+        if (epsEff<0.0) epsEff=kDensityEps();
+        const rvec_t ei=radials[i0]->GetExponents(), ej=radials[j0]->GetExponents();
+        const bool whole = ei.size()==1 && ej.size()==1;
+        const rvec3_t Ri=radials[i0]->GetCenter(), Rj=radials[j0]->GetCenter()+Roff;
+        for (size_t ip=0;ip<ei.size();ip++)
+            for (size_t jp=0;jp<ej.size();jp++)
+            {
+                const size_t L = whole ? contractionPairLevel : PrimitivePairLevel(route, contractionPairLevel, ei[ip], ej[jp]);
+                if (census)
+                {
+                    const BoxGeom g=MakeBoxGeomFor(ei[ip],Ri,ej[jp],Rj,A,N_L[L],epsEff);
+                    const size_t own=RouteLevel(route, ei[ip]+ej[jp]);
+                    if (g.live) census->Walked(L, (*route.ecut)[L]>(*route.ecut)[own], BoxPoints(g));
+                }
+                WalkShellPairBox<kJets>(i0,nI,j0,nJ,Roff,A,N_L[L],
+                                        [&](size_t idx, const auto& I, const auto& J){ f(L,idx,I,J); }, epsEff,
+                                        whole ? -1 : int(ip), whole ? -1 : int(jp));
+            }
+    }
     //! The ONE walk body: \a kJets adds the gradients, and nothing else changes (the non-jet arm is the historical walk, unchanged).
+    //! \a ipOnly / \a jpOnly >= 0: walk ONE primitive of each contraction (\c ForPrimitivePairBoxes, which routes it to its own level);
+    //! -1 = the whole contraction, the historical walk.
     template <bool kJets, class F>
     void WalkShellPairBox(size_t i0, size_t nI, size_t j0, size_t nJ, const rvec3_t& Roff,
-                          const UnitCell& A, const ivec3_t& N, F&& f, double epsEff) const
+                          const UnitCell& A, const ivec3_t& N, F&& f, double epsEff, int ipOnly=-1, int jpOnly=-1) const
     {
         const size_t i=i0, j=j0;                             // the shell's representative (radials are shared)
-        const rvec_t ei=radials[i]->GetExponents(), gi=radials[i]->GetCoeffs();
-        const rvec_t ej=radials[j]->GetExponents(), gj=radials[j]->GetCoeffs();
+        rvec_t ei=radials[i]->GetExponents(), gi=radials[i]->GetCoeffs();
+        rvec_t ej=radials[j]->GetExponents(), gj=radials[j]->GetCoeffs();
+        if (ipOnly>=0) { const double e=ei[ipOnly], g=gi[ipOnly]; ei=rvec_t(1,e); gi=rvec_t(1,g); }
+        if (jpOnly>=0) { const double e=ej[jpOnly], g=gj[jpOnly]; ej=rvec_t(1,e); gj=rvec_t(1,g); }
         const rvec3_t Ri=radials[i]->GetCenter(), Rj=radials[j]->GetCenter()+Roff;   // chi_j imaged to cell Roff
         double aMinI=ei[0]; for (double e:ei) aMinI=std::min(aMinI,e);
         double aMinJ=ej[0]; for (double e:ej) aMinJ=std::min(aMinJ,e);
-        // The box geometry now lives in MakeBoxGeom, so the separable-contraction kernel shares it rather
-        // than re-deriving it (see BoxGeom).  Identical expressions in identical order -> bit-identical.
+        // The box geometry lives in MakeBoxGeomFor, so the separable-contraction kernel shares it rather than re-deriving it (see BoxGeom).
+        // On the whole contraction this is MakeBoxGeom's call exactly (same exponents, same centres) -> bit-identical.
         if (epsEff<0.0) epsEff=kDensityEps();
-        const BoxGeom bg=MakeBoxGeom(i0,j0,Roff,A,N,epsEff);
+        const BoxGeom bg=MakeBoxGeomFor(aMinI,Ri,aMinJ,Rj,A,N,epsEff);
         if (!bg.live) return;                                // screen (1): the whole box is below eps
         const rvec3_t P=bg.P;
         const int hwx=bg.hw[0], hwy=bg.hw[1], hwz=bg.hw[2];
@@ -2800,7 +2838,7 @@ public:
         return h;
     }
     //! Tally one live (shell pair, offset) task's SHELL-ROUTED and SET-PAIR views (the WALKED view is the kernel's own tally).
-    void CensusTask(CollocationCensus& cc, size_t i0, size_t j0, const rvec3_t& Roff, const UnitCell& A,
+    void CensusTask(LevelCensus& cc, size_t i0, size_t j0, const rvec3_t& Roff, const UnitCell& A,
                     const std::vector<ivec3_t>& N_L, const LevelRoute& route, size_t L, double eps) const
     {
         auto lTot=[&](size_t f){ const Polarization& q=pols[f]; return int(q.n+q.l+q.m); };
@@ -2837,10 +2875,26 @@ public:
             one(aMinI,aMinJ,L,false);
         }
     }
-    void ReportCollocationCensus(CollocationCensus& cc, const std::vector<ivec3_t>& N_L) const
+    //! A GATHER's census (\c collocate_census): its cubes and walks per level and how many sat finer than their own level, under \a key.
+    void ReportGatherCensus(const LevelCensus& cc, const std::vector<ivec3_t>& N_L, const char* key) const
+    {
+        size_t c=0; double p=0.0;
+        std::cout<<"[collocate census] "<<key<<": cubes walked finer than their own level "<<cc.finerThanOwn<<";";
+        qchem::report::json j;
+        for (size_t l=0;l<cc.walked.size();l++)
+        {
+            c+=cc.walked[l].cubes; p+=cc.walked[l].points;
+            j["cubesByLevel"].push_back((long)cc.walked[l].cubes); j["pointsByLevel"].push_back(cc.walked[l].points);
+            if (cc.walked[l].cubes) std::cout<<"  L"<<l<<"("<<N_L[l].x<<"x"<<N_L[l].y<<"x"<<N_L[l].z<<") "<<cc.walked[l].cubes<<" cubes "<<cc.walked[l].points<<" pts";
+        }
+        std::cout<<"  | total "<<c<<" cubes, "<<p<<" box points"<<std::endl;
+        j["finerThanOwn"]=(long)cc.finerThanOwn; j["cubes"]=(long)c; j["boxPoints"]=p;
+        if (qchem::report::Depth()>0) qchem::report::Set(key, j);
+    }
+    void ReportCollocationCensus(LevelCensus& cc, const std::vector<ivec3_t>& N_L) const
     {
         for (const auto& [h,lp] : cc.setKeys) { cc.lpSetCubes[lp]++; const auto& [Lw,pts]=cc.setBox.at(h); cc.setPairs[Lw].cubes++; cc.setPairs[Lw].points+=pts; }
-        auto line=[&](const char* what, const std::vector<CollocationCensus::Bin>& b)
+        auto line=[&](const char* what, const std::vector<LevelCensus::Bin>& b)
         {
             size_t c=0; double p=0.0;
             std::cout<<"[collocate census] "<<what<<":";
@@ -2933,8 +2987,8 @@ public:
         std::vector<std::pair<size_t,size_t>> sprs;
         for (size_t a=0;a<shells.size();a++) for (size_t b=a;b<shells.size();b++) sprs.push_back({a,b});
         const bool census=CollocateCensusOn();
-        CollocationCensus cc(K);                                         // diagnostic only (collocate_census)
-        const LevelRoute route{&ecut_L, 0.0, 0.0, relFieldSharp, false}; // each primitive pair on its own level (PrimitivePairLevel)
+        LevelCensus cc(K);                                         // diagnostic only (collocate_census)
+        const LevelRoute route{&ecut_L, 0.0, 0.0, relFieldSharp, nullptr}; // each primitive pair on its own level (PrimitivePairLevel)
         auto scatterShell=[&](size_t sp, std::vector<rvec_t>& dst)
         {
             const Shell& si=shells[sprs[sp].first]; const Shell& sj=shells[sprs[sp].second];
@@ -3062,11 +3116,12 @@ public:
                 // linearly with GPW_DENSITY_EPS (green again at 1e-12).  A component pair's own tolerance
                 // now survives ONLY inside the screener, as the input to the union -- which is exactly where
                 // it belongs, and the seam is what put it there (doc/OldPlans/ScreeningPlan.md).
-                ForShellPairBox(si.begin,si.end-si.begin,sj.begin,sj.end-sj.begin,Roff,A,N_L[L],
-                                [&](size_t idx, const double* fI, const double* fJ)
+                ForPrimitivePairBoxes<false>(si.begin,si.end-si.begin,sj.begin,sj.end-sj.begin,Roff,A,N_L,route,L,epsUnion,
+                                [&](size_t Lp, size_t idx, const double* fI, const double* fJ)
                 {
-                    for (size_t k=0;k<here.size();k++) r[idx]+=cwHere[k]*fI[iaHere[k]]*fJ[jbHere[k]];
-                }, epsUnion);
+                    rvec_t& rp=dst[Lp];
+                    for (size_t k=0;k<here.size();k++) rp[idx]+=cwHere[k]*fI[iaHere[k]]*fJ[jbHere[k]];
+                }, census ? &cc : nullptr);
             }
         };
 #ifdef QCHEM_OPENMP
@@ -3269,20 +3324,19 @@ public:
                                double absRelCutoff=0.0, const chmat_t* screenD=nullptr,
                                double fieldSharpness=0.0,         // beta_loc: the sharp field's own exponent (local-PP)
                                double relFieldSharp=-1.0,         // the relative rule's beta floor (must match collocation)
-                               const std::vector<size_t>* pairLevels=nullptr,          // explicit assignment (static fields)
+                               const StaticFieldRoute* staticField=nullptr,          // explicit assignment (static fields)
                                const StreamFold* fold=nullptr) const                  // the client's stream fold (null = free)
     {
         [[maybe_unused]] const size_t K=N_L.size();   // read only by the assert (NDEBUG)
         assert(K>0 && ecut_L.size()==K && V_L.size()==K);
-        assert(!pairLevels || pairLevels->size()==size()*size());
         assert(screener.Floor()>=kDensityEps() && "the box task list is a superset only at or above its floor");
         const size_t nn=size();
         // The collocation's sibling per-iteration bucket -- charged ONLY on the density-rule path (the KS
-        // field, once per k-block per iteration).  The STATIC sharp-field sweeps (local PP, explicit
-        // pairLevels) stay uncharged on purpose: they already sit inside their own named setup buckets
+        // field, once per k-block per iteration).  The STATIC sharp-field sweeps (local PP, \a staticField
+        // or a kappa rule) stay uncharged on purpose: they already sit inside their own named setup buckets
         // (setup: local-PP LONG/SHORT, separable PP), and an exclusive child here would hollow those out.
         std::optional<qchem::report::Timed> timer;
-        if (absRelCutoff==0.0 && !pairLevels)
+        if (absRelCutoff==0.0 && !staticField)
         {
             timer.emplace("scf: integrate-back (pair gather)");
             if (IntegrateCensus()) CensusIntegrateCall(V_L, screenD);
@@ -3291,7 +3345,7 @@ public:
         // T3 route (b) (§6b): the reduced gather runs only on the per-iteration density-rule path (the
         // static sharp-field sweeps and explicit-level calls keep their own machinery, incl. T1).  It
         // bypasses the memo like the screened calls: the reduced sweep is cheap by construction.
-        const StreamFold* sf = (absRelCutoff==0.0 && !pairLevels) ? fold : nullptr;
+        const StreamFold* sf = (absRelCutoff==0.0 && !staticField) ? fold : nullptr;
         const bool memoize = (screenD==nullptr && !sf);
         // T3.5: under a fold the D-aware screen must be ORBIT-INVARIANT (every member of a pair orbit
         // truncated the same way, since one representative now stands for all of them) -- the orbit MAX of
@@ -3355,7 +3409,7 @@ public:
         }
         // The SHELL-BLOCKED gather -- the exact mirror of `scatterShell`, and now the ONLY route.  It serves
         // both the per-iteration density path and the STATIC SHARP-FIELD sweeps (MakeLocalPP's kappa rule,
-        // the explicit-pairLevels V_loc ball): every pair of a shell pair shares one box walk.  The D-aware
+        // the static-field V_loc ball): every pair of a shell pair shares one box walk.  The D-aware
         // box resolves as the UNION of the component pairs' tolerances, exactly as on the density side, and
         // NEITHER side applies a per-component |v| screen on top of it -- which is what keeps collocate and
         // integrate on the SAME active set, hence exact adjoints (see the note in `scatterShell`).
@@ -3364,8 +3418,10 @@ public:
         const std::vector<Shell>& shells=Shells();
         std::vector<std::pair<size_t,size_t>> sprs;
         for (size_t a=0;a<shells.size();a++) for (size_t b=a;b<shells.size();b++) sprs.push_back({a,b});
-        const LevelRoute route{&ecut_L, absRelCutoff, fieldSharpness, relFieldSharp, pairLevels!=nullptr};   // as the collocation's
+        const LevelRoute route{&ecut_L, absRelCutoff, fieldSharpness, relFieldSharp, staticField};   // as the collocation's
         const std::vector<size_t> sizes=LevelSizes(V_L);
+        const bool census=CollocateCensusOn();
+        LevelCensus cc(N_L.size());                                          // diagnostic only (collocate_census)
         auto integrateShell=[&](size_t sp)
         {
             const Shell& si=shells[sprs[sp].first]; const Shell& sj=shells[sprs[sp].second];
@@ -3378,19 +3434,15 @@ public:
                     want.push_back(i*nn+j);
                 }
             if (want.empty()) return;
-            // The level is a shell-pair property in both regimes: the explicit pairLevels assignment
-            // (StaticFieldPairLevels keys on MaxExponent(i)+MaxExponent(j)) and PairLevel itself both read
-            // the shared radial.
+            // The contraction pair's level (its most compact primitives, the shared radial's MaxExponent) under either rule; each of its
+            // primitive pairs then takes its own (PrimitivePairLevel), and the weight below is this level's (LevelWeightRatio).
             const size_t i0=want.front()/nn, j0=want.front()%nn;
-            const size_t l = pairLevels ? (*pairLevels)[i0*nn+j0]
-                           :              PairLevel(i0,j0,ecut_L,absRelCutoff,fieldSharpness,relFieldSharp);
+            const size_t l=ContractionPairLevel(route, i0, j0);
             const rvec_t& V=V_L[l];
             const double  w=A.GetCellVolume()/double(V.size());
 #ifndef NDEBUG
             for (size_t key : want)                              // every component pair must agree on it
-                assert(l==(pairLevels ? (*pairLevels)[key]
-                          :             PairLevel(key/nn,key%nn,ecut_L,absRelCutoff,fieldSharpness,relFieldSharp))
-                       && "the pair->level assignment must be a shell-pair property");
+                assert(l==ContractionPairLevel(route, key/nn, key%nn) && "the pair->level assignment must be a contraction-pair property");
 #endif
             if (memo) for (size_t key : want) memo->B[key].level=l;
             std::vector<dcmplx> s(want.size(), dcmplx(0.0));
@@ -3474,7 +3526,7 @@ public:
                     if (IsContracted(si.begin,sj.begin))
                     {
                         double bAll[kMaxShell*kMaxShell];
-                        didContract=GatherPrimitivePairs(si.begin,nIs,sj.begin,nJs,Roff,A,N_L,route,l,epsUnion,V_L,sizes,bAll);
+                        didContract=GatherPrimitivePairs(si.begin,nIs,sj.begin,nJs,Roff,A,N_L,route,l,epsUnion,V_L,sizes,bAll,census ? &cc : nullptr);
                         if (didContract) for (size_t qq=0;qq<here.size();qq++) bHere[qq]=bAll[iaHere[qq]*nJs+jbHere[qq]];
                     }
                     else if (bg.live)
@@ -3484,6 +3536,7 @@ public:
                         {
                             GridPoly W;
                             GatherCube(bg,pq,N_L[l],V,W);
+                            if (census) cc.Walked(l,false,BoxPoints(bg));
                             double bAll[kMaxShell*kMaxShell];
                             MomentsToPairs(bg,pq,W,si.begin,nIs,sj.begin,nJs,bAll);
                             for (size_t qq=0;qq<here.size();qq++) bHere[qq]=bAll[iaHere[qq]*nJs+jbHere[qq]];
@@ -3492,12 +3545,12 @@ public:
                     }
                 }
                 if (!didContract)                    // no per-component |v| screen -- see scatterShell
-                ForShellPairBox(si.begin,si.end-si.begin,sj.begin,sj.end-sj.begin,Roff,A,N_L[l],
-                                [&](size_t idx, const double* fI, const double* fJ)
+                ForPrimitivePairBoxes<false>(si.begin,si.end-si.begin,sj.begin,sj.end-sj.begin,Roff,A,N_L,route,l,epsUnion,
+                                [&](size_t Lp, size_t idx, const double* fI, const double* fJ)
                 {
-                    const double Vv=V[idx];
+                    const double Vv=V_L[Lp][idx]*LevelWeightRatio(sizes, Lp, l);   // the shell level's weight is applied below
                     for (size_t q=0;q<here.size();q++) bHere[q]+=fI[iaHere[q]]*fJ[jbHere[q]]*Vv;
-                }, epsUnion);
+                }, census ? &cc : nullptr);
                 for (size_t q=0;q<here.size();q++)
                 {
                     if (memo) memo->B[want[here[q]]].nb.emplace_back(n,bHere[q]);
@@ -3547,12 +3600,14 @@ public:
             if (firstEx) std::rethrow_exception(firstEx);
             fillImages();
             publish();
+            if (census) ReportGatherCensus(cc, N_L, staticField ? "staticGatherCensus" : "gatherCensus");
             return h;
         }
 #endif
         for (size_t sp=0;sp<sprs.size();sp++) integrateShell(sp);           // serial (byte-identical default)
         fillImages();
         publish();
+        if (census) ReportGatherCensus(cc, N_L, staticField ? "staticGatherCensus" : "gatherCensus");
         return h;
     }
 
@@ -3572,9 +3627,9 @@ public:
     rvec3vec_t IntegratePotentialPullback(const std::vector<rvec_t>& V_L, const chmat_t& D, const cellphase_t& phase, const UnitCell& A,
                                           const std::vector<ivec3_t>& N_L, const std::vector<double>& ecut_L,
                                           const LatticeScreener& screener, double relFieldSharp, const Structure* st,
-                                          const std::vector<size_t>* pairLevels=nullptr) const
+                                          const StaticFieldRoute* staticField=nullptr) const
     {
-        return IntegratePotentialPullbackFolded(V_L, {{&D,&phase}}, A, N_L, ecut_L, screener, relFieldSharp, st, pairLevels);
+        return IntegratePotentialPullbackFolded(V_L, {{&D,&phase}}, A, N_L, ecut_L, screener, relFieldSharp, st, staticField);
     }
     //! \brief THE k-FOLD of \c IntegratePotentialPullback (user ruling 2026-11-22 "yes"): the SUM over several blocks of this basis, each
     //! its own (D, phase), in ONE jet walk -- the pair's weight is \f$\sum_b\mathrm{Re}[\bar D^b_{ij}e^{ik_b\cdot R}]\f$, the walk k-free.  One
@@ -3582,13 +3637,11 @@ public:
     rvec3vec_t IntegratePotentialPullbackFolded(const std::vector<rvec_t>& V_L, const std::vector<std::pair<const chmat_t*, const cellphase_t*>>& terms,
                                                 const UnitCell& A, const std::vector<ivec3_t>& N_L, const std::vector<double>& ecut_L,
                                                 const LatticeScreener& screener, double relFieldSharp, const Structure* st,
-                                                const std::vector<size_t>* pairLevels=nullptr) const
+                                                const StaticFieldRoute* staticField=nullptr) const
     {
         const size_t K=N_L.size(), nn=size();
         if (K==0 || ecut_L.size()!=K || V_L.size()!=K)
             throw std::invalid_argument("IntegratePotentialPullback: the level fields, grids and cutoffs disagree in count");
-        if (pairLevels && pairLevels->size()!=nn*nn)
-            throw std::invalid_argument("IntegratePotentialPullback: the explicit pair levels are not n x n");
         if (terms.empty()) throw std::invalid_argument("IntegratePotentialPullback: no density to pull back");
         for (const auto& t : terms)
             if (t.first->rows()!=nn)
@@ -3603,13 +3656,15 @@ public:
         const std::vector<Shell>& shells=Shells();
         std::vector<std::pair<size_t,size_t>> sprs;   // enumerated exactly as BoxTasks and IntegratePotential do
         for (size_t a=0;a<shells.size();a++) for (size_t b=a;b<shells.size();b++) sprs.push_back({a,b});
-        const LevelRoute route{&ecut_L, 0.0, 0.0, relFieldSharp, pairLevels!=nullptr};   // the gather's (PrimitivePairLevel)
+        const LevelRoute route{&ecut_L, 0.0, 0.0, relFieldSharp, staticField};   // the gather's (PrimitivePairLevel)
         const std::vector<size_t> sizes=LevelSizes(V_L);
+        const bool census=CollocateCensusOn();
+        LevelCensus cc(N_L.size());                                          // diagnostic only (collocate_census)
         auto pullShell=[&](size_t sp, rvec3vec_t& G)
         {
             const Shell& si=shells[sprs[sp].first]; const Shell& sj=shells[sprs[sp].second];
             const size_t nIs=si.end-si.begin, nJs=sj.end-sj.begin;
-            const size_t l=pairLevels ? (*pairLevels)[si.begin*nn+sj.begin] : PairLevel(si.begin,sj.begin,ecut_L,0.0,0.0,relFieldSharp);
+            const size_t l=ContractionPairLevel(route, si.begin, sj.begin);
             if (l>=K) throw std::invalid_argument("IntegratePotentialPullback: a pair's level is past the ladder");
             const rvec_t& V=V_L[l];
             const double  w=A.GetCellVolume()/double(V.size());
@@ -3638,11 +3693,11 @@ public:
                 if (c.empty()) continue;
                 acc.assign(6*c.size(),0.0);   // per kept pair: ∇ on the i side (3), on the j side (3)
                 // THE FAST PATH (the production gather's policy, UseContractCube): the contracted cube's jets; the walk is the reference
-                if (!(UseContractCube() && CubeJets(si.begin,sj.begin,task.Roff,A,N_L,route,l,plan.Tolerance(),V_L,sizes,ia,jb,/*virial*/false,acc.data())))
-                ForShellPairBoxJets(si.begin,nIs,sj.begin,nJs,task.Roff,A,N_L[l],
-                                    [&](size_t idx, const PointJets& I, const PointJets& J)
+                if (!(UseContractCube() && CubeJets(si.begin,sj.begin,task.Roff,A,N_L,route,l,plan.Tolerance(),V_L,sizes,ia,jb,/*virial*/false,acc.data(),census ? &cc : nullptr)))
+                ForPrimitivePairBoxes<true>(si.begin,nIs,sj.begin,nJs,task.Roff,A,N_L,route,l,plan.Tolerance(),
+                                    [&](size_t Lp, size_t idx, const PointJets& I, const PointJets& J)
                 {
-                    const double Vv=V[idx];
+                    const double Vv=V_L[Lp][idx]*LevelWeightRatio(sizes, Lp, l);   // c carries the contraction level's weight
                     for (size_t q=0;q<c.size();q++)
                     {
                         const double vJ=Vv*J.f[jb[q]], vI=Vv*I.f[ia[q]];
@@ -3650,7 +3705,7 @@ public:
                         o[0]+=vJ*I.g[0][ia[q]]; o[1]+=vJ*I.g[1][ia[q]]; o[2]+=vJ*I.g[2][ia[q]];
                         o[3]+=vI*J.g[0][jb[q]]; o[4]+=vI*J.g[1][jb[q]]; o[5]+=vI*J.g[2][jb[q]];
                     }
-                }, plan.Tolerance());
+                }, census ? &cc : nullptr);
                 for (size_t q=0;q<c.size();q++)   // ∂/∂R = -∇ on each side
                 {
                     const double* o=&acc[6*q];
@@ -3682,10 +3737,12 @@ public:
                 for (size_t a=0;a<nSites;a++) G[a]+=Gt[a];
             }
             if (firstEx) std::rethrow_exception(firstEx);
+            if (census) ReportGatherCensus(cc, N_L, "pullbackCensus");
             return G;
         }
 #endif
         for (size_t sp=0;sp<sprs.size();sp++) pullShell(sp, G);
+        if (census) ReportGatherCensus(cc, N_L, "pullbackCensus");
         return G;
     }
 
@@ -3701,22 +3758,20 @@ public:
     rmat3d_t IntegratePotentialVirial(const std::vector<rvec_t>& V_L, const chmat_t& D, const cellphase_t& phase, const UnitCell& A,
                                       const std::vector<ivec3_t>& N_L, const std::vector<double>& ecut_L,
                                       const LatticeScreener& screener, double relFieldSharp,
-                                      const std::vector<size_t>* pairLevels=nullptr) const
+                                      const StaticFieldRoute* staticField=nullptr) const
     {
-        return IntegratePotentialVirialFolded(V_L, {{&D,&phase}}, A, N_L, ecut_L, screener, relFieldSharp, pairLevels);
+        return IntegratePotentialVirialFolded(V_L, {{&D,&phase}}, A, N_L, ecut_L, screener, relFieldSharp, staticField);
     }
     //! \brief THE k-FOLD of \c IntegratePotentialVirial, as \c IntegratePotentialPullbackFolded is of the pullback: one jet walk for the sum
     //! over several (D, phase) blocks.  One term is \c IntegratePotentialVirial bit for bit.
     rmat3d_t IntegratePotentialVirialFolded(const std::vector<rvec_t>& V_L, const std::vector<std::pair<const chmat_t*, const cellphase_t*>>& terms,
                                             const UnitCell& A, const std::vector<ivec3_t>& N_L, const std::vector<double>& ecut_L,
                                             const LatticeScreener& screener, double relFieldSharp,
-                                            const std::vector<size_t>* pairLevels=nullptr) const
+                                            const StaticFieldRoute* staticField=nullptr) const
     {
         const size_t K=N_L.size(), nn=size();
         if (K==0 || ecut_L.size()!=K || V_L.size()!=K)
             throw std::invalid_argument("IntegratePotentialVirial: the level fields, grids and cutoffs disagree in count");
-        if (pairLevels && pairLevels->size()!=nn*nn)
-            throw std::invalid_argument("IntegratePotentialVirial: the explicit pair levels are not n x n");
         if (terms.empty()) throw std::invalid_argument("IntegratePotentialVirial: no density to differentiate");
         for (const auto& t : terms)
             if (t.first->rows()!=nn)
@@ -3728,14 +3783,16 @@ public:
         const std::vector<Shell>& shells=Shells();
         std::vector<std::pair<size_t,size_t>> sprs;   // enumerated exactly as BoxTasks and IntegratePotential do
         for (size_t a=0;a<shells.size();a++) for (size_t b=a;b<shells.size();b++) sprs.push_back({a,b});
-        const LevelRoute route{&ecut_L, 0.0, 0.0, relFieldSharp, pairLevels!=nullptr};   // the gather's (PrimitivePairLevel)
+        const LevelRoute route{&ecut_L, 0.0, 0.0, relFieldSharp, staticField};   // the gather's (PrimitivePairLevel)
         const std::vector<size_t> sizes=LevelSizes(V_L);
+        const bool census=CollocateCensusOn();
+        LevelCensus cc(N_L.size());                                          // diagnostic only (collocate_census)
         // out[0..8]: the moment, row-major (a,b); out[9]: Re Tr(D h), the dilation's coefficient
         auto virialShell=[&](size_t sp, double* out)
         {
             const Shell& si=shells[sprs[sp].first]; const Shell& sj=shells[sprs[sp].second];
             const size_t nIs=si.end-si.begin, nJs=sj.end-sj.begin;
-            const size_t l=pairLevels ? (*pairLevels)[si.begin*nn+sj.begin] : PairLevel(si.begin,sj.begin,ecut_L,0.0,0.0,relFieldSharp);
+            const size_t l=ContractionPairLevel(route, si.begin, sj.begin);
             if (l>=K) throw std::invalid_argument("IntegratePotentialVirial: a pair's level is past the ladder");
             const rvec_t& V=V_L[l];
             const double  w=A.GetCellVolume()/double(V.size());
@@ -3763,11 +3820,11 @@ public:
                     }
                 if (c.empty()) continue;
                 acc.assign(10*c.size(),0.0);
-                if (!(UseContractCube() && CubeJets(si.begin,sj.begin,task.Roff,A,N_L,route,l,plan.Tolerance(),V_L,sizes,ia,jb,/*virial*/true,acc.data())))
-                ForShellPairBoxJets(si.begin,nIs,sj.begin,nJs,task.Roff,A,N_L[l],
-                                    [&](size_t idx, const PointJets& I, const PointJets& J)
+                if (!(UseContractCube() && CubeJets(si.begin,sj.begin,task.Roff,A,N_L,route,l,plan.Tolerance(),V_L,sizes,ia,jb,/*virial*/true,acc.data(),census ? &cc : nullptr)))
+                ForPrimitivePairBoxes<true>(si.begin,nIs,sj.begin,nJs,task.Roff,A,N_L,route,l,plan.Tolerance(),
+                                    [&](size_t Lp, size_t idx, const PointJets& I, const PointJets& J)
                 {
-                    const double Vv=V[idx];
+                    const double Vv=V_L[Lp][idx]*LevelWeightRatio(sizes, Lp, l);   // c carries the contraction level's weight
                     const double dI[3]={I.d.x,I.d.y,I.d.z}, dJ[3]={J.d.x,J.d.y,J.d.z};
                     for (size_t q=0;q<c.size();q++)
                     {
@@ -3780,7 +3837,7 @@ public:
                         }
                         o[9]+=vJ*I.f[ia[q]];
                     }
-                }, plan.Tolerance());
+                }, census ? &cc : nullptr);
                 for (size_t q=0;q<c.size();q++) for (int k=0;k<10;k++) out[k]+=c[q]*acc[10*q+k];
             }
         };
@@ -3813,6 +3870,7 @@ public:
         for (size_t sp=0;sp<sprs.size();sp++) virialShell(sp, tot);
         rmat3d_t Vab(0,0,0, 0,0,0, 0,0,0);
         for (size_t a=1;a<=3;a++) for (size_t b=1;b<=3;b++) Vab(a,b)=tot[3*(a-1)+(b-1)]+(a==b ? tot[9] : 0.0);
+        if (census) ReportGatherCensus(cc, N_L, "virialCensus");
         return Vab;
     }
 
@@ -4044,7 +4102,7 @@ public:
         if (K==0 || ecut_L.size()!=K) throw std::invalid_argument("CollocateTransition: the ladder shapes disagree");
         if (dD.rows()!=nn || dD.columns()!=nn) throw std::invalid_argument("CollocateTransition: dD is not n x n in this basis");
         qchem::report::Timed timer("response: collocate transition density (pair scatter)");
-        const LevelRoute route{&ecut_L, 0.0, 0.0, relFieldSharp, false};   // as CollocateDensityFolded's
+        const LevelRoute route{&ecut_L, 0.0, 0.0, relFieldSharp, nullptr};   // as CollocateDensityFolded's
         std::vector<cvec_t> u(K);
         for (size_t l=0;l<K;l++) u[l]=cvec_t(size_t(N_L[l].x)*N_L[l].y*N_L[l].z, dcmplx(0.0));
         const std::vector<Shell>& shells=Shells();
@@ -4122,7 +4180,7 @@ public:
         const size_t K=N_L.size(), nn=size();
         if (K==0 || ecut_L.size()!=K || v_L.size()!=K) throw std::invalid_argument("IntegrateTransition: the ladder shapes disagree");
         qchem::report::Timed timer("response: integrate transition potential (pair gather)");
-        const LevelRoute route{&ecut_L, 0.0, 0.0, relFieldSharp, false};   // as CollocateTransition's
+        const LevelRoute route{&ecut_L, 0.0, 0.0, relFieldSharp, nullptr};   // as CollocateTransition's
         mat_t<dcmplx> h(nn, nn, dcmplx(0.0));
         const std::vector<Shell>& shells=Shells();
         std::vector<std::pair<size_t,size_t>> sprs;

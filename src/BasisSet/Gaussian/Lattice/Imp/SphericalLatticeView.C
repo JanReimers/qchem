@@ -393,15 +393,13 @@ public:
                                        const LatticeScreener& screener, double absRelCutoff=0.0,
                                        const chmat_t* screenD=nullptr, double fieldSharpness=0.0,
                                        double relFieldSharp=-1.0,
-                                       const std::vector<size_t>* pairLevels=nullptr, const StreamFold* fold=nullptr) const override
+                                       const StaticFieldRoute* staticField=nullptr, const StreamFold* fold=nullptr) const override
     {
         chmat_t Dexp; const chmat_t* sd=nullptr;
         if (screenD) { Dexp=Expand(*screenD); sd=&Dexp; }
-        // pairLevels is TOKEN-PASSED: produced by our StaticFieldPairLevels forward, so it is already
-        // inner(Cartesian)-pair-indexed -- the two forwards stay a consistent pair by construction.
-        // The screener is a stateless RULE, so it token-passes too -- there is nothing basis-shaped in it.
+        // staticField and the screener are stateless RULES (no function-pair index in either), so they pass straight through.
         return CongruenceC(itsLat->IntegratePotential(V_L,phase,A,N_L,ecut_L,screener,absRelCutoff,sd,
-                                                      fieldSharpness,relFieldSharp,pairLevels,fold));
+                                                      fieldSharpness,relFieldSharp,staticField,fold));
     }
     //! Through T: Tr(D_sph h_sph) = Tr(D_cart h_cart) with D_cart = T D_sph T^T, and T is geometry-free (a fixed cart->sphere map on
     //! each shell), so the pullback is the inner block's at the expanded density.
@@ -409,41 +407,38 @@ public:
                                                   const UnitCell& A, const std::vector<ivec3_t>& N_L,
                                                   const std::vector<double>& ecut_L, const LatticeScreener& screener,
                                                   double relFieldSharp, const Structure* st,
-                                                  const std::vector<size_t>* pairLevels=nullptr) const override
-    { return itsLat->IntegratePotentialPullback(V_L,Expand(D),phase,A,N_L,ecut_L,screener,relFieldSharp,st,pairLevels); }   // pairLevels token-passed (inner-pair-indexed)
+                                                  const StaticFieldRoute* staticField=nullptr) const override
+    { return itsLat->IntegratePotentialPullback(V_L,Expand(D),phase,A,N_L,ecut_L,screener,relFieldSharp,st,staticField); }   // staticField: a rule, passed through
     //! Through T as the pullback: T is geometry-free, so the strain derivative is the inner block's at the expanded density.
     virtual rmat3d_t IntegratePotentialVirial(const std::vector<rvec_t>& V_L, const chmat_t& D, const cellphase_t& phase,
                                               const UnitCell& A, const std::vector<ivec3_t>& N_L,
                                               const std::vector<double>& ecut_L, const LatticeScreener& screener,
-                                              double relFieldSharp, const std::vector<size_t>* pairLevels=nullptr) const override
-    { return itsLat->IntegratePotentialVirial(V_L,Expand(D),phase,A,N_L,ecut_L,screener,relFieldSharp,pairLevels); }
+                                              double relFieldSharp, const StaticFieldRoute* staticField=nullptr) const override
+    { return itsLat->IntegratePotentialVirial(V_L,Expand(D),phase,A,N_L,ecut_L,screener,relFieldSharp,staticField); }
     //! The k-folds through T: each term's D expanded, the phases passed through.
     virtual rvec3vec_t IntegratePotentialPullbackFolded(const std::vector<rvec_t>& V_L, const std::vector<std::pair<const chmat_t*, const cellphase_t*>>& terms,
                                                         const UnitCell& A, const std::vector<ivec3_t>& N_L,
                                                         const std::vector<double>& ecut_L, const LatticeScreener& screener,
                                                         double relFieldSharp, const Structure* st,
-                                                        const std::vector<size_t>* pairLevels=nullptr) const override
+                                                        const StaticFieldRoute* staticField=nullptr) const override
     {
         std::vector<chmat_t> expanded; expanded.reserve(terms.size());   // reserved: the pointers below stay valid
         for (const auto& t : terms) expanded.push_back(Expand(*t.first));
         std::vector<std::pair<const chmat_t*, const cellphase_t*>> cart;
         for (size_t b=0;b<terms.size();b++) cart.push_back({&expanded[b], terms[b].second});
-        return itsLat->IntegratePotentialPullbackFolded(V_L,cart,A,N_L,ecut_L,screener,relFieldSharp,st,pairLevels);
+        return itsLat->IntegratePotentialPullbackFolded(V_L,cart,A,N_L,ecut_L,screener,relFieldSharp,st,staticField);
     }
     virtual rmat3d_t IntegratePotentialVirialFolded(const std::vector<rvec_t>& V_L, const std::vector<std::pair<const chmat_t*, const cellphase_t*>>& terms,
                                                     const UnitCell& A, const std::vector<ivec3_t>& N_L,
                                                     const std::vector<double>& ecut_L, const LatticeScreener& screener,
-                                                    double relFieldSharp, const std::vector<size_t>* pairLevels=nullptr) const override
+                                                    double relFieldSharp, const StaticFieldRoute* staticField=nullptr) const override
     {
         std::vector<chmat_t> expanded; expanded.reserve(terms.size());
         for (const auto& t : terms) expanded.push_back(Expand(*t.first));
         std::vector<std::pair<const chmat_t*, const cellphase_t*>> cart;
         for (size_t b=0;b<terms.size();b++) cart.push_back({&expanded[b], terms[b].second});
-        return itsLat->IntegratePotentialVirialFolded(V_L,cart,A,N_L,ecut_L,screener,relFieldSharp,pairLevels);
+        return itsLat->IntegratePotentialVirialFolded(V_L,cart,A,N_L,ecut_L,screener,relFieldSharp,staticField);
     }
-    virtual std::vector<size_t> StaticFieldPairLevels(const std::vector<double>& ecut_L,
-                                                      double beta, double lnEps) const override
-    { return itsLat->StaticFieldPairLevels(ecut_L,beta,lnEps); }
     //! A view function's level is its Cartesian shell's (\c itsTnz[s] lists one shell's components): the inner assignment read at one
     //! component of each view function's shell.
     virtual std::vector<size_t> DensityPairLevels(const std::vector<double>& ecut_L, double relFieldSharp) const override

@@ -206,27 +206,25 @@ public:
                                        const LatticeScreener& screener, double relCutoffScale,
                                        const chmat_t* screenD, double fieldSharpness=0.0,
                                        double relFieldSharp=-1.0,
-                                       const std::vector<size_t>* pairLevels=nullptr, const StreamFold* fold=nullptr) const override;
+                                       const StaticFieldRoute* staticField=nullptr, const StreamFold* fold=nullptr) const override;
     virtual rvec3vec_t IntegratePotentialPullback(const std::vector<rvec_t>& V_L, const chmat_t& D, const cellphase_t& phase,
                                                   const UnitCell& A, const std::vector<ivec3_t>& N_L,
                                                   const std::vector<double>& ecut_L, const LatticeScreener& screener,
                                                   double relFieldSharp, const Structure* st,
-                                                  const std::vector<size_t>* pairLevels=nullptr) const override;
+                                                  const StaticFieldRoute* staticField=nullptr) const override;
     virtual rmat3d_t IntegratePotentialVirial(const std::vector<rvec_t>& V_L, const chmat_t& D, const cellphase_t& phase,
                                               const UnitCell& A, const std::vector<ivec3_t>& N_L,
                                               const std::vector<double>& ecut_L, const LatticeScreener& screener,
-                                              double relFieldSharp, const std::vector<size_t>* pairLevels=nullptr) const override;
+                                              double relFieldSharp, const StaticFieldRoute* staticField=nullptr) const override;
     virtual rvec3vec_t IntegratePotentialPullbackFolded(const std::vector<rvec_t>& V_L, const std::vector<std::pair<const chmat_t*, const cellphase_t*>>& terms,
                                                         const UnitCell& A, const std::vector<ivec3_t>& N_L,
                                                         const std::vector<double>& ecut_L, const LatticeScreener& screener,
                                                         double relFieldSharp, const Structure* st,
-                                                        const std::vector<size_t>* pairLevels=nullptr) const override;
+                                                        const StaticFieldRoute* staticField=nullptr) const override;
     virtual rmat3d_t IntegratePotentialVirialFolded(const std::vector<rvec_t>& V_L, const std::vector<std::pair<const chmat_t*, const cellphase_t*>>& terms,
                                                     const UnitCell& A, const std::vector<ivec3_t>& N_L,
                                                     const std::vector<double>& ecut_L, const LatticeScreener& screener,
-                                                    double relFieldSharp, const std::vector<size_t>* pairLevels=nullptr) const override;
-    virtual std::vector<size_t> StaticFieldPairLevels(const std::vector<double>& ecut_L,
-                                                      double beta, double lnEps) const override;
+                                                    double relFieldSharp, const StaticFieldRoute* staticField=nullptr) const override;
     virtual std::vector<size_t> DensityPairLevels(const std::vector<double>& ecut_L, double relFieldSharp) const override;
     virtual void EmitLatticeSumReport(const UnitCell& A) const override;             // lattice-sum economy readout
     virtual std::shared_ptr<const StreamFold> MakeStreamFold(const std::vector<Symmetry::Lattice_3D::DirectOp>& ops, const UnitCell& A,

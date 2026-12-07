@@ -84,6 +84,23 @@ export namespace qchem::BasisSet::Gaussian
 //! (a pure const builder), HELD by the collocation client (the Γ GPW block) and passed back on every \c CollocateDensity /
 //! \c IntegratePotential call; null = a free run.  Only the basis that built it reads its fields (OOD-SOLID V-SYMOPS-ON-BASIS, lane B
 //! 2026-12-03: it used to be mutable state ARMED onto the shared molecular basis, through a const_cast, and read implicitly).
+//! \brief THE STATIC-EXTERNAL-FIELD ROUTING RULE (lane S 2026-12-07; it replaced an explicit per-pair level VECTOR, the user's ruling that day:
+//! "I would think there should be no code path leads to diffuse pairs being cached in the finest grid").  A static G-space field of effective
+//! Gaussian exponent \a beta (its spectrum decays as \f$e^{-G^2/4\beta}\f$; the erf-Coulomb local-PP long tail has \f$\beta=1/(2r_{loc}^2)\f$),
+//! integrated to \f$\varepsilon=e^{-lnEps}\f$.  Unlike the per-iteration KS fields -- whose per-level band-limit is EXACT by adjoint-consistency
+//! with the density collocation -- a static field's level restriction is a plain truncation error, so the level must resolve the TRUNCATION
+//! SUMMAND \f$e^{-G^2(1/4p+1/4\beta)}\f$ of a Gaussian pair of exponent \f$p\f$: \f$e_{cut}\ge 2\,lnEps\,p\beta/(p+\beta)\f$ -- the HARMONIC
+//! combination, which SATURATES at \f$2\,lnEps\,\beta\f$ for sharp pairs (the field's own bandwidth is the ceiling) and lets a diffuse pair fall
+//! to deep coarse levels (its own spectrum kills the field's tail -- the reason the \f$\kappa\f$-rule's \f$\max(p,\beta)\f$ mis-routes THEM fine,
+//! the 180 s diffuse-NaF sweep).  The pair's own quadrature requirement (the relative rule, no field floor) is kept as a lower bound.
+//! (doc/GPWPlan1.md 0i increment 3 -- the custom V_loc G-ball.)  WHY A RULE, NOT A LEVEL PER FUNCTION PAIR: a contracted function pair is a
+//! sum of PrimitivePairs, each with its own p; the implementer applies the rule to each one (a vector indexed by function pair could only
+//! carry the contraction pair's level, which put LiCoO2's diffuse primitive pairs on the finest grid).
+struct StaticFieldRoute
+{
+    double beta=0.0;    //!< the field's effective Gaussian exponent
+    double lnEps=0.0;   //!< ln(1/eps), the truncation target
+};
 struct StreamFold
 {
     struct OpMap     { Matrix3D<double> W; std::vector<unsigned> to; std::vector<signed char> sgn; std::vector<ivec3_t> L; };
@@ -413,7 +430,7 @@ public:
     //! density keeps it, so the collocate/integrate ADJOINT is exact on the shared truncated operator and the
     //! sweep only touches terms the density resolves (the CP2K eps/|coef| radii).  \c nullptr = NO weight
     //! information, which the walk presents to the screener as a unit weight -- i.e. every rule then answers
-    //! with its floor, which is what the STATIC sharp-field sweeps (local PP, explicit \a pairLevels) have
+    //! with its floor, which is what the STATIC sharp-field sweeps (local PP, \a staticField) have
     //! always done.  Density language only: this face already speaks \c chmat_t densities.
     //!
     //! ⚠ THE TWO DIRECTIONS DO NOT SCREEN ON THE SAME QUANTITY, and that is deliberate (doc/OldPlans/ScreeningPlan.md
@@ -440,68 +457,52 @@ public:
     //! SHARP PP well off the coarse levels that cannot resolve the well (doc/GPWPlan1.md 4b).  0 for smooth fields.
     //! \a relFieldSharp: the RELATIVE rule's \f$\beta\f$ floor, as on CollocateDensity (must MATCH the
     //! collocation's value so collocate/integrate stay exact adjoints on the same level assignment).
-    //! \a pairLevels: OPTIONAL explicit per-pair level assignment (row-major \f$[i\cdot n+j]\f$, \f$j\ge i\f$
-    //! filled), overriding the internal rule -- the STATIC-EXTERNAL-FIELD caller computes it via
-    //! \c StaticFieldPairLevels (which needs the field's \f$\beta\f$ this face otherwise never sees).  With an
-    //! explicit assignment the stream cache is bypassed (its streams were built at the internal rule's levels);
-    //! the phase-independent memo still applies.
+    //! \a staticField: OPTIONAL static-external-field routing (\c StaticFieldRoute: the field's \f$\beta\f$, which this face otherwise
+    //! never sees), overriding the internal rule for every PrimitivePair.  With it the stream cache is bypassed (its streams were built at
+    //! the internal rule's levels); the phase-independent memo still applies.
     virtual chmat_t IntegratePotential(const std::vector<rvec_t>& V_L, const cellphase_t& phase, const UnitCell& A,
                                        const std::vector<ivec3_t>& N_L,
                                        const std::vector<double>& ecut_L,
                                        const LatticeScreener& screener, double absRelCutoff=0.0,
                                        const chmat_t* screenD=nullptr, double fieldSharpness=0.0,
                                        double relFieldSharp=-1.0,
-                                       const std::vector<size_t>* pairLevels=nullptr,
+                                       const StaticFieldRoute* staticField=nullptr,
                                        const StreamFold* fold=nullptr) const = 0;   //!< the client's stream fold (null = a free run; static sweeps ignore it)
     //! \brief THE DERIVATIVE of \c IntegratePotential beside it (GeometryOptimizationPlan §13.2; the user's 2026-11-08 pre-approval):
     //! \f$G_A=\partial_{R_A}\mathrm{Re}\,\mathrm{Tr}(D\,h[V])\f$ at FIXED level fields \a V_L and FIXED Hermitian \a D, for the KS gather's
     //! call (no D screen, the relative rule, \a relFieldSharp), one entry per site of \a st, both the bra's atom and the ket image's moving.
     //! So for a field V = δE/δρ held on the levels, the term's force is \f$-G\f$ summed over the blocks.  The jet twin of the reference box
     //! walk on the SAME task list and screens (never the stream fold).  CLIENT: the GPW 3-centre tensors' \c applyAdjointPullback.
-    //! \a pairLevels: the explicit per-pair level assignment of a STATIC-field gather (\c IntegratePotential's, from \c StaticFieldPairLevels),
-    //! so the pullback walks the levels that gather used (the long-range local PP's custom ladder; lane B 2026-11-19); null = the relative rule.
+    //! \a staticField: the static-field routing of that gather (\c IntegratePotential's), so the pullback walks the levels that gather used
+    //! (the long-range local PP's custom ladder; lane B 2026-11-19); null = the relative rule.
     virtual rvec3vec_t IntegratePotentialPullback(const std::vector<rvec_t>& V_L, const chmat_t& D, const cellphase_t& phase,
                                                   const UnitCell& A, const std::vector<ivec3_t>& N_L,
                                                   const std::vector<double>& ecut_L, const LatticeScreener& screener,
                                                   double relFieldSharp, const Structure* st,
-                                                  const std::vector<size_t>* pairLevels=nullptr) const = 0;
+                                                  const StaticFieldRoute* staticField=nullptr) const = 0;
     //! \brief THE STRAIN DERIVATIVE of \c IntegratePotential beside its pullback (doc/Records/CellHalf_Design.md §5; lane H 2026-11-11):
     //! \f$V_{ab}=\partial\,\mathrm{Re}\,\mathrm{Tr}(D\,h[V])/\partial\varepsilon_{ab}\f$ at FIXED level fields \a V_L (per raster index) and FIXED
     //! Hermitian \a D, the centres, images and raster strained together: the moment of the jets plus the raster weight's dilation.  The
     //! jet twin of the reference box walk on the SAME task list and screens, as the pullback.  CLIENT: the GPW 3-centre tensors'
-    //! \c applyAdjointVirial (the orbital side of a fitted term's virial).  \a pairLevels: as the pullback's.
+    //! \c applyAdjointVirial (the orbital side of a fitted term's virial).  \a staticField: as the pullback's.
     virtual rmat3d_t IntegratePotentialVirial(const std::vector<rvec_t>& V_L, const chmat_t& D, const cellphase_t& phase,
                                               const UnitCell& A, const std::vector<ivec3_t>& N_L,
                                               const std::vector<double>& ecut_L, const LatticeScreener& screener,
-                                              double relFieldSharp, const std::vector<size_t>* pairLevels=nullptr) const = 0;
+                                              double relFieldSharp, const StaticFieldRoute* staticField=nullptr) const = 0;
     //! \brief THE k-FOLDS of the two above (user ruling 2026-11-22 "yes"): the SUM over several blocks of this basis, each its own
     //! (D, phase), in ONE jet walk (the k-dependence is only in the pair's weight).  One term is the single-block call exactly.
     virtual rvec3vec_t IntegratePotentialPullbackFolded(const std::vector<rvec_t>& V_L, const std::vector<std::pair<const chmat_t*, const cellphase_t*>>& terms,
                                                         const UnitCell& A, const std::vector<ivec3_t>& N_L,
                                                         const std::vector<double>& ecut_L, const LatticeScreener& screener,
                                                         double relFieldSharp, const Structure* st,
-                                                        const std::vector<size_t>* pairLevels=nullptr) const = 0;
+                                                        const StaticFieldRoute* staticField=nullptr) const = 0;
     virtual rmat3d_t IntegratePotentialVirialFolded(const std::vector<rvec_t>& V_L, const std::vector<std::pair<const chmat_t*, const cellphase_t*>>& terms,
                                                     const UnitCell& A, const std::vector<ivec3_t>& N_L,
                                                     const std::vector<double>& ecut_L, const LatticeScreener& screener,
-                                                    double relFieldSharp, const std::vector<size_t>* pairLevels=nullptr) const = 0;
+                                                    double relFieldSharp, const StaticFieldRoute* staticField=nullptr) const = 0;
 
-    //! \brief Per-pair level assignment for integrating a STATIC EXTERNAL G-space field of effective Gaussian
-    //! exponent \a beta (its spectrum decays as \f$e^{-G^2/4\beta}\f$; the erf-Coulomb local-PP long tail has
-    //! \f$\beta=1/(2r_{loc}^2)\f$).  Unlike the per-iteration KS fields -- whose per-level band-limit is EXACT
-    //! by adjoint-consistency with the density collocation -- a static field's level restriction is a plain
-    //! truncation error, so the level must resolve the TRUNCATION SUMMAND \f$e^{-G^2(1/4p+1/4\beta)}\f$
-    //! (\f$p=\alpha_i+\alpha_j\f$): \f$e_{cut}\ge 2\ln(1/\varepsilon)\,p\beta/(p+\beta)\f$ -- the HARMONIC
-    //! combination, which SATURATES at \f$2\ln(1/\varepsilon)\beta\f$ for sharp pairs (the field's own
-    //! bandwidth is the ceiling) and lets a diffuse pair fall to deep coarse levels (its own spectrum kills the
-    //! field's tail -- the reason the \f$\kappa\f$-rule's \f$\max(p,\beta)\f$ mis-routes THEM fine, the 180 s
-    //! diffuse-NaF sweep).  The pair's own quadrature requirement (the relative rule, no field floor) is kept
-    //! as a lower bound.  Row-major \f$[i\cdot n+j]\f$, \f$j\ge i\f$ filled; feed to \c IntegratePotential's
-    //! \a pairLevels.  (doc/GPWPlan1.md 0i increment 3 -- the custom V_loc G-ball.)
-    virtual std::vector<size_t> StaticFieldPairLevels(const std::vector<double>& ecut_L,
-                                                      double beta, double lnEps) const = 0;
     //! \brief The DENSITY route's per-pair level assignment: the level \c CollocateDensity and the KS \c IntegratePotential (the relative
-    //! rule, no \a absRelCutoff, no \a pairLevels) send function pair \f$(i,j)\f$ to at \a ecut_L and \a relFieldSharp, row-major
+    //! rule, no \a absRelCutoff, no \a staticField) send function pair \f$(i,j)\f$ to at \a ecut_L and \a relFieldSharp, row-major
     //! \f$[i\cdot n+j]\f$, BOTH triangles filled.  A query, never a write: the collocation's own rule, answered.
     //! WHY ON THE FACE (lane A 2026-11-26; controller approval of the user's ruling "Auto, with B as the fallback"): the uniform XC's
     //! \c XCRungFeed::PairsOnL0 route collocates ONLY the completion rung's pairs a second time, onto L0's raster, by masking \f$D\f$ to

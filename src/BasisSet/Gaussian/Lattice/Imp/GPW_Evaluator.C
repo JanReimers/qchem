@@ -1262,7 +1262,7 @@ chmat_t GPW_Evaluator::MakeLocalPP(const Structure* cl, const SpeciesRadialField
 // band-limit is EXACT by adjoint-consistency with the density collocation -- its level restriction is a
 // plain truncation error, so it is ENTITLED TO ITS OWN G-BALL sized by the integrand's spectra (the user's
 // additive principle vlocEcut ~ 2 alpha_max + beta, sharpened to the exact HARMONIC truncation bound
-// 2 ln(1/eps) p beta/(p+beta) per pair -- StaticFieldPairLevels, doc there).  The assembly: the block's own
+// 2 ln(1/eps) p beta/(p+beta) per PrimitivePair -- StaticFieldRoute, doc there).  The assembly: the block's own
 // ladder plus ONE custom top level at the sharpest pair's requirement, each pair routed by the harmonic
 // rule.  This is BOTH the accuracy fix and the speed fix over the retired kappa sweep:
 //  - the smooth-fold experiment (0i increment 2, 2026-07-31) put mid pairs on the Ecut-80 ball where the
@@ -1312,9 +1312,7 @@ GPW_Evaluator::LongPPAssembly GPW_Evaluator::MakeLongPPAssembly(double beta) con
     const double lnE=-std::log(eps);
     // The custom ladder (the LADDER's arithmetic, GpwRasterLadder::MakeVlocLongLevels): the density levels + ONE top level at the
     // sharpest pair's harmonic requirement, every level re-sampled at V_long's own raster demand when it exceeds the density's.
-    LongPPAssembly a{itsLadder->MakeVlocLongLevels(beta, lnE), {}};
-    a.lv=itsLat->StaticFieldPairLevels(a.lad.ecut, beta, lnE);
-    return a;
+    return LongPPAssembly{itsLadder->MakeVlocLongLevels(beta, lnE), StaticFieldRoute{beta, lnE}};   // each PrimitivePair routes by this rule
 }
 
 std::vector<rvec_t> GPW_Evaluator::LongPPFields(const LongPPAssembly& a, const std::function<dcmplx(const ivec3_t&)>& Vt, bool symmetric) const
@@ -1342,7 +1340,7 @@ std::vector<rvec_t> GPW_Evaluator::LongPPFields(const LongPPAssembly& a, const s
 chmat_t GPW_Evaluator::GatherLongPP(const LongPPAssembly& a, const std::vector<rvec_t>& V_L) const
 {
     return itsLat->IntegratePotential(V_L, CellPhase(), itsCell, a.lad.N, a.lad.ecut, *itsScreener,
-                                      0.0, nullptr, 0.0, itsRelFieldSharp, &a.lv);   // explicit harmonic routing; NO D screen
+                                      0.0, nullptr, 0.0, itsRelFieldSharp, &a.route);   // the static field's harmonic routing; NO D screen
 }
 
 // THE LONG-RANGE PULLBACK AND VIRIAL (lane B 2026-11-19).  E = Re Tr(D h[V]), h = GatherLongPP (linear in the level fields V_L), V_L the
@@ -1391,7 +1389,7 @@ Gaussian::LatticeSum1E::GeometryPullback GPW_Evaluator::LocalPPLongPullback(cons
     Gaussian::LatticeSum1E::GeometryPullback out{rvec3vec_t(cl->GetNumAtoms(), rvec3_t(0,0,0)), rmat3d_t(0,0,0, 0,0,0, 0,0,0)};
     if (!virial)
     {
-        out.gradient=itsLat->IntegratePotentialPullback(V_L, D, CellPhase(), itsCell, a.lad.N, a.lad.ecut, *itsScreener, itsRelFieldSharp, cl, &a.lv);
+        out.gradient=itsLat->IntegratePotentialPullback(V_L, D, CellPhase(), itsCell, a.lad.N, a.lad.ecut, *itsScreener, itsRelFieldSharp, cl, &a.route);
         for (size_t A=0; A<cl->GetNumAtoms(); A++)
             for (int x=0;x<3;x++)
             {
@@ -1406,7 +1404,7 @@ Gaussian::LatticeSum1E::GeometryPullback GPW_Evaluator::LocalPPLongPullback(cons
             }
         return out;
     }
-    out.virial=itsLat->IntegratePotentialVirial(V_L, D, CellPhase(), itsCell, a.lad.N, a.lad.ecut, *itsScreener, itsRelFieldSharp, &a.lv);
+    out.virial=itsLat->IntegratePotentialVirial(V_L, D, CellPhase(), itsCell, a.lad.N, a.lad.ecut, *itsScreener, itsRelFieldSharp, &a.route);
     const double E=reTr(GatherLongPP(a, V_L));
     for (size_t u=1;u<=3;u++) out.virial(u,u)-=E;
     for (int p=0;p<3;p++)
