@@ -40,8 +40,8 @@ struct ReadContraction { std::unique_ptr<GaussianRF> rf; std::vector<int> Ls; };
 //!     integer occupation does not converge in PySCF either, with exact integrals or with the full fit.
 //!
 //! THE BASIS REPORT'S PER-ELEMENT SHELLS (OpenWork "The basis report has nFunctions per irrep but no shells per element", lane B
-//! 2026-11-18): while it reads, this loop files one `basis.elements` row per ELEMENT of \a cl -- {element, Z, atoms, shells
-//! ("3s 2p 1d", contracted shells as read, after the duplicate drop; an SP shell counts once as s and once as p), nFunctions (per
+//! 2026-11-18): while it reads, this loop files one `basis.elements` row per ELEMENT of \a cl -- {element, Z, atoms, contractions
+//! ("3s 2p 1d", Contractions per l as read, after the duplicate drop; an SP block counts once as s and once as p; the key was "shells" before V-NO-SHELL), nFunctions (per
 //! atom: 2l+1 per l when \a spherical, else (l+1)(l+2)/2)}.  Silent unless a "basis" section is open (the caller's context: an
 //! orbital build is, a fit basis built under "hamiltonian" is not), so the run report holds what the file gave the run and a
 //! client (the GUI's Basis tab) reads it there instead of parsing the .bsd a second time.

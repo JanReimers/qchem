@@ -321,7 +321,7 @@ VetTrimResult VetStageTrim(const ::qchem::Lattice_3D& lat, std::shared_ptr<const
             qchem::report::Set("lambdaMinBeforeAt", lambdas.front().k);
             qchem::report::Set("lambdaMinAfter", lambdas.back().value);
             qchem::report::Set("lambdaMinAfterAt", lambdas.back().k);
-            qchem::report::Set("nShellsRemoved", (long)r.trim.removed.size());
+            qchem::report::Set("nLMultipletsRemoved", (long)r.trim.removed.size());
             std::cout << "[basis trim] vet stage: ";
             if (r.trim.empty()) std::cout << "nothing to trim";
             else { std::cout << "trimmed "; r.trim.Write(std::cout); }

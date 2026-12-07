@@ -47,7 +47,7 @@ std::vector<ReadContraction> ReadContractions(Reader& bsr, const Structure& cl, 
         rpt::Set("element",    thePeriodicTable().GetSymbol(site.Z));
         rpt::Set("Z",          (long)site.Z);
         rpt::Set("atoms",      (long)atoms[site.Z]);
-        rpt::Set("shells",     perLCounts);
+        rpt::Set("contractions", perLCounts);
         rpt::Set("nFunctions", (long)nFunctions);
     }
     return out;

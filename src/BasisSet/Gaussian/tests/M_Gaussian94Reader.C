@@ -434,7 +434,7 @@ TEST(Gaussian94Reader, AnOrbitalBuildFilesItsShellsPerElement)
             size_t atoms=0; for (const Site& s : h2o.Sites()) if (s.Z==Z) ++atoms;
             EXPECT_EQ(r["atoms"].get<long>(), long(atoms)) << r.dump();
             EXPECT_EQ(r["element"].get<std::string>(), thePeriodicTable().GetSymbol(int(Z))) << r.dump();
-            EXPECT_EQ(functionsOf(r["shells"].get<std::string>(), spherical), size_t(r["nFunctions"].get<long>())) << r.dump();
+            EXPECT_EQ(functionsOf(r["contractions"].get<std::string>(), spherical), size_t(r["nFunctions"].get<long>())) << r.dump();
             total+=atoms*size_t(r["nFunctions"].get<long>());
         }
         for (const Site& s : h2o.Sites()) EXPECT_TRUE(seen.count(s.Z)) << "no row for Z=" << s.Z;

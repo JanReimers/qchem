@@ -669,7 +669,7 @@ TEST(SolidSetup, BothBasisPathsFileOneElementsRowPerElementUnderBasis)
         EXPECT_EQ(arrays.front().first, "basis") << tag << ": filed under the run's basis section";
         const report::json& rows=arrays.front().second;
         ASSERT_EQ(rows.size(), 1u) << tag << ": one element, one row";
-        for (const char* k : {"element", "Z", "atoms", "shells", "nFunctions"}) EXPECT_TRUE(rows[0].contains(k)) << tag << ": " << k;
+        for (const char* k : {"element", "Z", "atoms", "contractions", "nFunctions"}) EXPECT_TRUE(rows[0].contains(k)) << tag << ": " << k;
         EXPECT_EQ(rows[0]["element"], "Na");
         EXPECT_EQ(rows[0]["atoms"].get<long>(), 2);
         naFunctions[autoTrim]=rows[0]["nFunctions"].get<long>();
