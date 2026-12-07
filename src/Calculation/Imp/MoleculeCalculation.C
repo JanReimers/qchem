@@ -209,6 +209,9 @@ void MoleculeCalculation::BuildGraph()
         itsAccel.reset(accel);
         if (itsCarry && itsCarry->moved) itsCarry=std::make_unique<const Carry>(CarryOntoThisBasis(*itsCarry));   // a session step
         SeededIterator(itsCarry && itsCarryExact);   // the exact-resume Pulay policy's first-stage bit
+        // The seed's role, filed one level in; a carry is a RESTORE when PrepareRestart judged one (a session's moved carry files its
+        // move there too: RestartedFrom is the carry's own summary).
+        FileSeed(!itsCarry ? "Guess" : itsCarryExact ? "ExactResume" : "WorkingDensity", itsCarry && itsRestartedFrom.has_value());
         if (!itsCarry)
         {
             itsScf = new SCFIter(itsBasis, itsEC, itsHam.get(), itsAccel.get(), std::unique_ptr<qchem::WaveFunction::tSCFWaveFunction<double>>(qchem::WaveFunction::Factory(itsHam.get(), itsBasis, itsEC, itsAccel.get(), itsSetup->densityMaker, qchem::Auto, 0.0, 0)), itsSetup->densityMaker,

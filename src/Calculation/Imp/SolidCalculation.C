@@ -1067,8 +1067,10 @@ void SolidCalculation::BuildRun(std::unique_ptr<qchem::ChargeDensity::cChargeDen
                         : adopt       ? qchem::SCFIterator::SeedRole::Adopted
                         : exactResume ? qchem::SCFIterator::SeedRole::ExactResume
                         :               qchem::SCFIterator::SeedRole::WorkingDensity;   // restored = carried
+    FileSeed(!seed ? "Guess" : adopt ? "Adopted" : exactResume ? "ExactResume" : "WorkingDensity", restored);
     if (!seed)   // a RESTORED state arrives pre-built (Restart); otherwise the strategy the options name
     {
+        qchem::report::Scope here("seed");   // the seed files what it builds one level in (FileSeed opened it for the role)
         qchem::report::Timed timed("setup: seed density (SAD/IonicSAD atomic solves)");
         qchem::SetupSCF setup;   // the atomic solves are setup, not the run's convergence (a panel budget does not count them)
         seed.reset(qchem::ChargeDensity::MakeSeedDensity(opts.seed, itsImp->bs.get(), itsImp->lat->GetUnitCell(),
