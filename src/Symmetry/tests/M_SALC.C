@@ -66,7 +66,7 @@ TEST(SALC, columns_are_irrep_eigenvectors)
     for (size_t r=0;r<g.table.irreps.size();++r) irow[g.table.irreps[r]] = r;
 
     std::vector<rmat_t> M;
-    for (const auto& op : g.ops) M.push_back(BuildOperationRep(shells, op.Matrix(), o, 1e-6));
+    for (const auto& op : g.ops) M.push_back(BuildOperationRep(shells, op.W, o, 1e-6));
 
     for (size_t c=0;c<s.O.columns();++c)
     {

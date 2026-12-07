@@ -18,13 +18,13 @@ SALCs BuildSALCs(const std::vector<AoShell>& shells, const AbelianGroup& g,
 
     // Operation representation matrices M(g) on the AO basis.
     std::vector<rmat_t> M; M.reserve(nops);
-    for (const auto& op : g.ops) M.push_back(BuildOperationRep(shells, op.Matrix(), origin, tol));
+    for (const auto& op : g.ops) M.push_back(BuildOperationRep(shells, op.W, origin, tol));
 
     SALCs out;
     out.O = rmat_t(nAO, nAO, 0.0);
     out.irrep.resize(nAO);
     out.blockStart.push_back(0);
-    for (const auto& op : g.ops) out.ops.push_back({op.Matrix(), origin-op.Matrix()*origin});
+    for (const auto& op : g.ops) out.ops.push_back({op.W, origin-op.W*origin});
 
     size_t col = 0;
     for (size_t r=0; r<g.table.nIrreps(); ++r)
