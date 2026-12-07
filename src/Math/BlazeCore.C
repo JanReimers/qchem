@@ -29,6 +29,15 @@ export namespace blaze
     using blaze::rowMajor;
     using blaze::columnVector;
     using blaze::rowVector;
+    // A read-only window on storage someone else holds (qchem.Math.ReadOnly, V-CACHED-TABLE-RETURN): CustomMatrix and its
+    // alignment / padding flags (enums, so the enumerators export by name).
+    using blaze::CustomMatrix;
+    using blaze::AlignmentFlag;
+    using blaze::aligned;
+    using blaze::unaligned;
+    using blaze::PaddingFlag;
+    using blaze::padded;
+    using blaze::unpadded;
     // Functions (qchem.Blaze re-exports them into qchem::blazem).
     using blaze::ctrans;
     using blaze::eigen;
