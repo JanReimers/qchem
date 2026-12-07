@@ -24,6 +24,7 @@ import qchem.Types;                  // Vector3D
 import qchem.PeriodicTable;          // thePeriodicTable(): Slater alpha + NIST DFT oracle; RelativeError, RelativeDFTError
 import qchem.ChargeDensity.Seed;     // SeedStrategy
 import qchem.Reporting;              // report::Run, CurrentRunReport (the pilot warm start's policy row)
+import qchem.SCFAccelerator.Factory; // SCFAccelerators::Type (the Rn GDM cold start)
 using namespace qchem;
 
 namespace {
@@ -211,6 +212,28 @@ TEST(A_DFT_precise, NeAndArOnTheMultipoleHartreeReachNIST)
         printf("Z=%d multipole Hartree, Slater ET24, eps 1e-7: E - E_NIST = %+.3f μHa\n", c.Z, (calc->Energy()-c.nist)*1e6);
         EXPECT_NEAR(calc->Energy(), c.nist, c.tol) << "Z=" << c.Z << ": ORACLE NIST LDA (a converged numerical radial code)";
     }
+}
+
+// STANDALONE GDM FROM A COLD START ON A HEAVY ATOM (OpenWork §3D "Standalone GDM: two atom findings", lane B's case 2; lane A 2026-12-06).
+// Rn LDA from SAD: GDM waits behind its Z-scaled engage gate (Z^2*0.08/32 = 18.5) on linear steps capped at relax 0.25.  The gate is read at
+// the fixed-point row's MIXED D_in, but the geodesic starts at the unmixed D_out, where [F,D] was 14x larger (7.3 -> 105): the bail's
+// mixed step then ran from D_out, an undamped jump each time the gate opened -- a 2-cycle of [F,D] 13 <-> 30 for 80 iterations, no
+// geodesic step, E 24 Ha off.  A bail now mixes from the density the iteration was entered with: GDM engages at iteration 15 and lands
+// on DIIS's energy (both -21861.3445858427, MEASURED; the route's [F,D] floor is ~4e-8 for EITHER accelerator, so the gate is 1e-6).
+TEST(SL_Rn, LDA_GDM_eqDIIS)
+{
+    auto run=[](SCFAccelerators::Type acc)
+    {
+        RunOptions o{.model=Model::LDA, .accelerator=acc, .atom={.type=AtomType::Slater, .basisPool=BasisSetAccuracy::High}};
+        SCFParams p; p.MinFD=1e-6; p.MinVirial=std::nullopt; o.scf=p;
+        auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(86, 0, o)).TakeValue();
+        (void)calc->Converge();
+        EXPECT_TRUE(calc->IsConverged()) << (acc==SCFAccelerators::Type::GDM ? "GDM" : "DIIS") << " from SAD";
+        return calc->Energy();
+    };
+    const double gdm=run(SCFAccelerators::Type::GDM), diis=run(SCFAccelerators::Type::DIIS);
+    printf("SL_Rn LDA cold start: E_GDM - E_DIIS = %+.2e Ha\n", gdm-diis);
+    EXPECT_NEAR(gdm, diis, 1e-8) << "two accelerators, one fixed point";
 }
 
 // THE PILOT'S WARM START (policy AtomPilotWarmStart, lane B 2026-11-17): the pilot raises SG_Xe's grids and re-converges from the carried

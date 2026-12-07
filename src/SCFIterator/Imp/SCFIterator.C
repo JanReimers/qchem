@@ -945,10 +945,21 @@ template <class T> typename tSCFIterator<T>::cd_t tSCFIterator<T>::DirectMinStep
     // a true 1.44e-4, the energy floor switched on, 24 rejected trials, a STALLED mixed step) nor after a fixed-point step (the mixed /
     // extrapolated density, the Ladder's hand-off).  So the Fock is built from D(0) itself, which becomes the working density: on the
     // plain GDM path that is the same density, rebuilt once (a D product, cheap beside the Fock it feeds).
+    cd_t mixedIn=itsCD;   // the working density this iteration was entered with (a fixed-point step's MIXED D_in), kept for a bail
     SetWorkingCD(cd_t(itsWaveFunction->GetChargeDensity()));
     // Seed / bail: no geodesic this step (normally pre-empted by CanLineSearch() -> FixedPointDriver, but
     // reachable if [F,D] jumps above EngageBelowFD between that check and the fresh Fock).
-    if (!itsWaveFunction->BuildFockAndComputeSteps(*itsHamiltonian,itsCD.get())) return mixedStep("no geodesic step (seed, or [F,D] above the engage threshold)");
+    // A BAIL RETURNS TO THE MIXED D_in (OpenWork §3D "Standalone GDM: two atom findings", Rn LDA cold start, lane A 2026-12-06).  The
+    // engage gate is read at the fixed-point row's D_in, but the geodesic starts at D(0) = D_out, the UNMIXED diagonalisation: on a
+    // heavy atom far from the answer [F,D] there is many times larger (Rn SAD: 7.3 at D_in, 105 at D_out).  The mixed fallback from
+    // D_out then threw away the damping the waiting steps had built (relax 0.25): an undamped jump each time the gate opened, a
+    // 2-cycle of [F,D] 13 <-> 30 for 60 iterations, and no geodesic step ever taken.  So a bail mixes from the density the iteration
+    // was entered with, as the fixed-point step it replaces would have.
+    if (!itsWaveFunction->BuildFockAndComputeSteps(*itsHamiltonian,itsCD.get()))
+    {
+        SetWorkingCD(std::move(mixedIn));
+        return mixedStep("no geodesic step (seed, or [F,D] above the engage threshold)");
+    }
 
     // THE LINE-SEARCH REFERENCE MUST BE MEASURED IN THE TRIALS' OWN OCCUPATION CONVENTION.
     // \a Ecur is the PREVIOUS iteration's energy, and that iteration may have filled by a different rule --
