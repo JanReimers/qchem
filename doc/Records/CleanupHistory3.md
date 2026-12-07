@@ -1912,3 +1912,37 @@ by name when absent; stated with the two `-D` paths.  (3) deps prefix absent →
 (6) OpenMP under clang 21: not exercised (clang 23 tarball carries libomp).  (7) pybind: not tested (OFF by default).  (8) not reached.
 New, not in the list: HDF5 serial, the Ninja generator, python3 for the audits, `LANG=C.UTF-8` for the SCFTrace goldens (set in the image;
 a POSIX locale fails those goldens; logged in `container/README.md`).
+
+## V1.40 ✅ (lane G 2026-12-07, lane-g-container 589c1eefb)
+
+The row, verbatim:
+
+> | [G3] **V1.40** | `Hamiltonian::ManifoldSymmetry` is 3/4 group theory living in qcHamiltonian (irrep clustering, isotypic projectors, branching, labelling); `Rep(AoShells, ops)` is qcSymmetry's too | After +U settles: split into `Symmetry::IsotypicDecomposition` (qcSymmetry; may link `blazem::eigen` — ruled harmless) + thin Hubbard `SlotTable`; gates move `UTHamiltonian ManifoldSymmetry.*` → `UTSymmetry`; MnO slot table `{7,14,14}` + O_h characters are the finish line · H2 V1.40 |
+
+**Done.**
+- `qchem.Symmetry.IsotypicDecomposition` (qcSymmetry, `src/Symmetry/IsotypicDecomposition.C` + `Imp/`): the clustering
+  (irreps from a generic symmetric matrix averaged over the group), the isotypic projectors (scale from Tr A²/Tr A),
+  the BRANCHING of a subgroup's irreps against a parent's (dim = Tr P_k P′_p, a throw when not an integer), and the
+  labelling (dominant weight, degenerate clusters rotated onto the projectors).  Moved verbatim; the names are
+  generalised (slot → branch, grey → parent, `Labelling::slot` → `branch`).  qcSymmetry now calls `blazem::eigen`.
+- `Symmetry::Molecule::BuildOnSiteRep(shells, ops)` beside `BuildOperationRep`: it is NOT a special case of it.
+  `BuildOperationRep` finds a shell's image as the FIRST same-type shell at the image centre, which maps every one of
+  several same-type shells on one site (MnO's seven d shells) onto the first.  The on-site rep is block-diagonal with
+  no image search.  Its missing-norm check is now a throw (was an assert).
+- Hubbard: `using SlotTable = Symmetry::IsotypicDecomposition; using Slot = SlotTable::Branch;` and a free
+  `WriteSlots(os, table, U, Uirrep)`.  The row's "thin SlotTable" became an alias, not a class: every SlotTable
+  member would have forwarded, and the slot order IS the branch order.
+- No tier-1 hub declaration changed (HubbardChannels' `HubbardSlots` untouched).
+
+**Gates.**  UTSymmetry `IsotypicDecomposition.*` (6): the four ManifoldSymmetry gates (the Oh labelling half split
+from the Dudarev test) + `SevenDShellsOnAnAFM2MnSiteBranch_7_14_14_WithTheOhCharacters` (the finish line: 35
+functions, D3d (12) < Oh (48), branches {7,14,14}, parent characters on C4, C3, i, C2 = 7 × textbook, each branch
+projector idempotent with trace = dim) + `RefusesAGroupThatIsNotASubgroupOfItsParent` (D3d[111] vs D3d[11-1]).
+UTHamiltonian keeps `SlotTable.AnOhSymmetricOccupationGetsATwoSlotUirrepEnergyAndPotentialByHand`.  RelChecked: both
+exes green.
+
+**Sweep.**  Short tier 2147/2147 (2144 − 4 moved + 7), skips the 2 Hardening; anchordiff vs lane-g-seed_short: 0 moved
+of 2116.  The bit-for-bit check on the slot tables: every `[+U]` line of the sweep (682: the slot tables, graded and
+ungraded, and the per-iteration "by slot" occupations, purity and E_U), timestamps stripped, is identical to the
+previous sweep's.  Log: `~/Code/qchem6-runs/anchors/lane-g-v140_short.log`.
+
