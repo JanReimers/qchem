@@ -23,9 +23,9 @@ Mat I3() {return Diag(1,1,1);}
 //! An op about the point o: r -> R (r - o) + o.
 SymOp About(const Mat& R, const rvec3_t& o, SpinAction s=SpinAction::None) {return {R, o-R*o, s};}
 SymOp Translation(const rvec3_t& t, SpinAction s=SpinAction::None) {return {I3(), t, s};}
-Mat C4(const rvec3_t& axis) {return Molecule::SymOp::Cn(axis, 4).Matrix();}
-Mat C2(const rvec3_t& axis) {return Molecule::SymOp::Cn(axis, 2).Matrix();}
-Mat MirrorNormal(const rvec3_t& n) {return Molecule::SymOp::Sigma(n).Matrix();}
+Mat C4(const rvec3_t& axis) {return Molecule::Op::Cn(axis, 4).W;}
+Mat C2(const rvec3_t& axis) {return Molecule::Op::Cn(axis, 2).W;}
+Mat MirrorNormal(const rvec3_t& n) {return Molecule::Op::Sigma(n).W;}
 Mat Inversion() {return Diag(-1,-1,-1);}
 
 bool Has(const GroupPtr& g, const SymOp& op) {return g->Contains(Generator::Op(op));}
@@ -236,7 +236,7 @@ TEST(Group, AMagneticGroupPairsTheSublatticeTranslationWithAFlip)
 TEST(Group, AMolecularPointGroupIsClosedAndMeetsTheRest)
 {
     const rvec3_t o(0.2,0.1,-0.3);
-    const GroupPtr C4v=FiniteGroup({Molecule::SymOp::Cn(rvec3_t(0,0,1), 4), Molecule::SymOp::Sigma(rvec3_t(1,0,0))}, o, tol);
+    const GroupPtr C4v=FiniteGroup(std::vector<SymOp>{Molecule::Op::Cn(rvec3_t(0,0,1), 4), Molecule::Op::Sigma(rvec3_t(1,0,0))}, o, tol);
     EXPECT_TRUE (Has(C4v, About(C2(rvec3_t(0,0,1)), o)))              << "closure: C4^2";
     EXPECT_TRUE (Has(C4v, About(MirrorNormal(rvec3_t(1,1,0)), o)))    << "closure: a diagonal mirror";
     EXPECT_FALSE(Has(C4v, About(Inversion(), o)));

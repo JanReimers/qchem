@@ -68,16 +68,16 @@ AbelianGroup BuildAbelianGroup(const std::vector<SymPoint>& pts, double tol)
     AbelianGroup g; g.table = table;
     for (const std::string& tag : table.opTags)
     {
-        SymOp op = SymOp::E();
-        if      (tag=="E")   op = SymOp::E();
-        else if (tag=="i")   op = SymOp::Inversion();
-        else if (tag=="C2z") op = SymOp::Cn(ez,2);
-        else if (tag=="C2y") op = SymOp::Cn(ey,2);
-        else if (tag=="C2x") op = SymOp::Cn(ex,2);
-        else if (tag=="sxy") op = SymOp::Sigma(ez);   // plane _|_ z
-        else if (tag=="sxz") op = SymOp::Sigma(ey);   // plane _|_ y
-        else if (tag=="syz") op = SymOp::Sigma(ex);   // plane _|_ x
-        else if (tag=="sh")  op = SymOp::Sigma(ez);   // C2h / Cs principal plane
+        SymOp op = Op::E();
+        if      (tag=="E")   op = Op::E();
+        else if (tag=="i")   op = Op::Inversion();
+        else if (tag=="C2z") op = Op::Cn(ez,2);
+        else if (tag=="C2y") op = Op::Cn(ey,2);
+        else if (tag=="C2x") op = Op::Cn(ex,2);
+        else if (tag=="sxy") op = Op::Sigma(ez);   // plane _|_ z
+        else if (tag=="sxz") op = Op::Sigma(ey);   // plane _|_ y
+        else if (tag=="syz") op = Op::Sigma(ex);   // plane _|_ x
+        else if (tag=="sh")  op = Op::Sigma(ez);   // C2h / Cs principal plane
         assert(IsSymmetryOf(op, pts, o, tol) && "BuildAbelianGroup: constructed op is not a symmetry");
         g.ops.push_back(op);
     }

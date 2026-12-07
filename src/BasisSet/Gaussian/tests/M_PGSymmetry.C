@@ -55,7 +55,7 @@ TEST(PGSymmetry, water_extract_and_SALCs)
     std::map<std::string,size_t> irow;
     for (size_t r=0;r<g.table.irreps.size();++r) irow[g.table.irreps[r]] = r;
     std::vector<rmat_t> M;
-    for (const auto& op : g.ops) M.push_back(BuildOperationRep(shells, op.Matrix(), o, 1e-4));
+    for (const auto& op : g.ops) M.push_back(BuildOperationRep(shells, op.W, o, 1e-4));
 
     for (size_t c=0;c<salc.O.columns();++c)
     {

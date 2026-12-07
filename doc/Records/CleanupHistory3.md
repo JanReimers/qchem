@@ -1946,3 +1946,30 @@ of 2116.  The bit-for-bit check on the slot tables: every `[+U]` line of the swe
 ungraded, and the per-iteration "by slot" occupations, purity and E_U), timestamps stripped, is identical to the
 previous sweep's.  Log: `~/Code/qchem6-runs/anchors/lane-g-v140_short.log`.
 
+## V-SYM-ONE-SYMOP ✅ (lane G 2026-12-07, lane-g-container e79e8d5aa + 15a7eecc5)
+The row as it stood:
+| [G3] **V-SYM-ONE-SYMOP** (controller, 2026-11-03) | Two operation types for one idea: `Symmetry::Molecule::SymOp` (named point-group ops, `PointGroup.C:31`) and `Symmetry::SymOp` {W, τ, σ} (`SymOp.C:56`, space groups and Shubnikov); V-BS-SYMMETRY S3 needs an adapter between them to give the raw molecular AO block its Dense representation | one SymOp type for point and space groups (a point group is the τ=0, A=1 case `SymOp.C` already documents); the molecular builders keep their named constructors as factories of it |
+
+**Done.**  `Symmetry::SymOp` {W, τ, σ} is the one operation type.  The molecular named constructors became factories
+of it, `Symmetry::Molecule::Op::{E, Inversion, Cn, Sigma, Sn}`, returning {W|0} about the centroid the caller holds;
+`IsSymmetryOf(op, pts, origin, tol)` and `FiniteGroup(pointOps, origin, tol, name)` take that origin and REFUSE τ≠0.
+`Molecule::SymOp` is deleted: its Label / Kind / Order / Axis had no reader outside one unit test.  Callers moved:
+`AbelianGroup::ops`, `SALC`, `MoleculeSetup`'s mesh ops (`.Matrix()` → `.W`), six unit-test files.
+`qchem.Symmetry.Group` no longer imports the molecular point-group module.  The blast was 15 files, not the ~82 a
+grep for "SymOp" suggests (most of those already used the structure-neutral type).  No hub declaration changed
+(`HubInterfaceAudit` clean); pybind uses only `DetectPointGroup`, unchanged.
+
+**Two commits, mechanical.**  Step 1 added the factories beside the old type, gated BIT FOR BIT against it
+(`PointGroup.ThePointOpFactoriesBuildTheNamedOperationsBitForBit`, exact equality for every factory); step 2 moved
+the callers and deleted the old type, and the gate became
+`PointGroup.ThePointOpFactoriesBuildTranslationFreeOpsAndRefuseATranslatedOne`.  The operation ORDER is unchanged
+(AbelianGroup still builds one op per character-table tag).
+
+**Sweep.**  Short tier 2158/2158, skips the 2 Hardening; RelChecked `allTests` builds and UTSymmetry passes there.
+anchordiff vs lane-g-readonly_short: 4 moved of 2129, all from the merged base 7a127a50c, none a molecule:
+`HamiltonianForces.OneSitesMultipoleHartreeHIsItsEnergysDGradient` (lane B's multipole step 2 edited it),
+`SolidState.ASizedStateResumesOnItsOwnDensityBall`, `GPW_Si.Γ_U_Ladder_LinearResponseUIsAFixedPoint_Panel`,
+`Dispersion.ASolidRunAddsEdispToItsEnergyForceAndStressAndNothingElse` (lane A's exact-resume seed row and GDM floor
+path).  The golden traces (`SCFTrace.GoldenTracesUnderThePOSIXLocale`, `SolidConsoleIsTheGoldenTrace`,
+`AnElectronMovingBetweenIrrepsFlagsCfg`) pass byte for byte.  Log: `~/Code/qchem6-runs/anchors/lane-g-symop_short.log`.
+

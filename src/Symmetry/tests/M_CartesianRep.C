@@ -18,17 +18,17 @@ static std::vector<IVec3> Dshell() { return {{2,0,0},{0,2,0},{0,0,2},{1,1,0},{1,
 TEST(CartesianRep, p_shell_equals_R)
 {
     rvec3_t z(0,0,1), y(0,1,0);
-    for (const SymOp& op : { SymOp::Cn(z,2), SymOp::Cn(z,4), SymOp::Sigma(y), SymOp::Inversion() })
+    for (const SymOp& op : std::initializer_list<SymOp>{ Op::Cn(z,2), Op::Cn(z,4), Op::Sigma(y), Op::Inversion() })
     {
-        rmat_t D = CartesianShellRep(Pshell()).Rep(op.Matrix());
+        rmat_t D = CartesianShellRep(Pshell()).Rep(op.W);
         for (int i=1;i<=3;i++) for (int j=1;j<=3;j++)
-            EXPECT_NEAR(D(i-1,j-1), op.Matrix()(i,j), 1e-12);
+            EXPECT_NEAR(D(i-1,j-1), op.W(i,j), 1e-12);
     }
 }
 
 TEST(CartesianRep, identity_is_I)
 {
-    rmat_t D = CartesianShellRep(Dshell()).Rep(SymOp::E().Matrix());
+    rmat_t D = CartesianShellRep(Dshell()).Rep(Op::E().W);
     for (size_t i=0;i<6;i++) for (size_t j=0;j<6;j++)
         EXPECT_NEAR(D(i,j), (i==j)?1.0:0.0, 1e-12);
 }
@@ -37,8 +37,8 @@ TEST(CartesianRep, identity_is_I)
 TEST(CartesianRep, homomorphism_d_shell)
 {
     rvec3_t z(0,0,1), x(1,0,0);
-    Matrix3D<double> R1 = SymOp::Cn(z,4).Matrix();      // 90 deg about z
-    Matrix3D<double> R2 = SymOp::Cn(x,2).Matrix();      // C2 about x
+    Matrix3D<double> R1 = Op::Cn(z,4).W;      // 90 deg about z
+    Matrix3D<double> R2 = Op::Cn(x,2).W;      // C2 about x
     rmat_t D1  = CartesianShellRep(Dshell()).Rep(R1);
     rmat_t D2  = CartesianShellRep(Dshell()).Rep(R2);
     rmat_t D12 = CartesianShellRep(Dshell()).Rep(R1*R2);
@@ -52,7 +52,7 @@ TEST(CartesianRep, homomorphism_d_shell)
 TEST(CartesianRep, d_shell_C2z_is_identity)
 {
     rvec3_t z(0,0,1);
-    rmat_t D = CartesianShellRep(Dshell()).Rep(SymOp::Cn(z,2).Matrix());
+    rmat_t D = CartesianShellRep(Dshell()).Rep(Op::Cn(z,2).W);
     // C2(z): x->-x, y->-y, z->z.  xx,yy,zz,xy unchanged; xz->-xz, yz->-yz.
     std::vector<double> diag = {1,1,1,1,-1,-1};   // matches Dshell() order
     for (size_t i=0;i<6;i++) for (size_t j=0;j<6;j++)
@@ -84,7 +84,7 @@ static rvec3_t WaterOrigin()
 
 TEST(CartesianRep, water_identity)
 {
-    rmat_t M = BuildOperationRep(WaterShells(), SymOp::E().Matrix(), WaterOrigin(), 1e-6);
+    rmat_t M = BuildOperationRep(WaterShells(), Op::E().W, WaterOrigin(), 1e-6);
     for (size_t i=0;i<6;i++) for (size_t j=0;j<6;j++)
         EXPECT_NEAR(M(i,j), (i==j)?1.0:0.0, 1e-12);
 }
@@ -92,7 +92,7 @@ TEST(CartesianRep, water_identity)
 TEST(CartesianRep, water_C2_permutes_and_signs)
 {
     rvec3_t z(0,0,1);
-    rmat_t M = BuildOperationRep(WaterShells(), SymOp::Cn(z,2).Matrix(), WaterOrigin(), 1e-6);
+    rmat_t M = BuildOperationRep(WaterShells(), Op::Cn(z,2).W, WaterOrigin(), 1e-6);
     EXPECT_NEAR(M(0,0),  1.0, 1e-12);   // O s fixed
     EXPECT_NEAR(M(1,1), -1.0, 1e-12);   // O px -> -px
     EXPECT_NEAR(M(2,2), -1.0, 1e-12);   // O py -> -py
@@ -107,8 +107,8 @@ TEST(CartesianRep, water_homomorphism)
 {
     rvec3_t z(0,0,1), x(1,0,0);
     auto sh = WaterShells(); rvec3_t o = WaterOrigin();
-    Matrix3D<double> R1 = SymOp::Cn(z,2).Matrix();    // C2(z)
-    Matrix3D<double> R2 = SymOp::Sigma(x).Matrix();   // sigma(yz)
+    Matrix3D<double> R1 = Op::Cn(z,2).W;    // C2(z)
+    Matrix3D<double> R2 = Op::Sigma(x).W;   // sigma(yz)
     rmat_t M1  = BuildOperationRep(sh, R1,    o, 1e-6);
     rmat_t M2  = BuildOperationRep(sh, R2,    o, 1e-6);
     rmat_t M12 = BuildOperationRep(sh, R1*R2, o, 1e-6);
@@ -135,7 +135,7 @@ static HarmonicC2S Dsph()
 TEST(OperationRep, spherical_d_shell_dispatch)
 {
     rvec3_t z(0,0,1);
-    Matrix3D<double> R = SymOp::Cn(z,4).Matrix();           // 90 deg about z
+    Matrix3D<double> R = Op::Cn(z,4).W;           // 90 deg about z
     std::vector<AoShell> shells = { {0, rvec3_t(0,0,0), rvec_t{1.,1.,1.,1.,1.}, 0, std::make_shared<SphericalShellRep>(Dsph())} };
     rmat_t M = BuildOperationRep(shells, R, rvec3_t(0,0,0), 1e-9);
     rmat_t D = SphericalShellRep(Dsph()).Rep(R);

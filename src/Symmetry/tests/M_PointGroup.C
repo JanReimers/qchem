@@ -19,9 +19,9 @@ static bool GroupIsClosed(const AbelianGroup& g)
     };
     for (const auto& a : g.ops) for (const auto& b : g.ops)
     {
-        Matrix3D<double> p = a.Matrix()*b.Matrix();
+        Matrix3D<double> p = a.W*b.W;
         bool found=false;
-        for (const auto& c : g.ops) if (eq(p, c.Matrix())) { found=true; break; }
+        for (const auto& c : g.ops) if (eq(p, c.W)) { found=true; break; }
         if (!found) return false;
     }
     return true;
@@ -53,16 +53,16 @@ TEST(PointGroup, Water_is_C2v)
     rvec3_t x(1,0,0), y(0,1,0), z(0,0,1);
 
     // The four C2v operations { E, C2(z), sigma_v(xz), sigma_v'(yz) } are symmetries.
-    EXPECT_TRUE(IsSymmetryOf(SymOp::E(),      w, o, tol));
-    EXPECT_TRUE(IsSymmetryOf(SymOp::Cn(z,2),  w, o, tol)); // C2 about z
-    EXPECT_TRUE(IsSymmetryOf(SymOp::Sigma(y), w, o, tol)); // sigma(xz), normal along y
-    EXPECT_TRUE(IsSymmetryOf(SymOp::Sigma(x), w, o, tol)); // sigma(yz), normal along x
+    EXPECT_TRUE(IsSymmetryOf(Op::E(),      w, o, tol));
+    EXPECT_TRUE(IsSymmetryOf(Op::Cn(z,2),  w, o, tol)); // C2 about z
+    EXPECT_TRUE(IsSymmetryOf(Op::Sigma(y), w, o, tol)); // sigma(xz), normal along y
+    EXPECT_TRUE(IsSymmetryOf(Op::Sigma(x), w, o, tol)); // sigma(yz), normal along x
 
     // Operations water does NOT have.
-    EXPECT_FALSE(IsSymmetryOf(SymOp::Inversion(), w, o, tol)); // no inversion centre
-    EXPECT_FALSE(IsSymmetryOf(SymOp::Cn(z,3),     w, o, tol)); // no C3
-    EXPECT_FALSE(IsSymmetryOf(SymOp::Cn(x,2),     w, o, tol)); // no C2 perpendicular to z
-    EXPECT_FALSE(IsSymmetryOf(SymOp::Sigma(z),    w, o, tol)); // no sigma_h (xy plane)
+    EXPECT_FALSE(IsSymmetryOf(Op::Inversion(), w, o, tol)); // no inversion centre
+    EXPECT_FALSE(IsSymmetryOf(Op::Cn(z,3),     w, o, tol)); // no C3
+    EXPECT_FALSE(IsSymmetryOf(Op::Cn(x,2),     w, o, tol)); // no C2 perpendicular to z
+    EXPECT_FALSE(IsSymmetryOf(Op::Sigma(z),    w, o, tol)); // no sigma_h (xy plane)
 }
 
 // --- Molecular-top classification (stage 1b-1) ---------------------------------------
@@ -366,17 +366,30 @@ TEST(AbelianGroup, co2_D2h_from_linear)
 TEST(PointGroup, SymOp_basics)
 {
     rvec3_t z(0,0,1);
-    EXPECT_TRUE (SymOp::Cn(z,2).IsProper());
-    EXPECT_FALSE(SymOp::Sigma(z).IsProper());
-    EXPECT_FALSE(SymOp::Inversion().IsProper());
-    EXPECT_EQ   (SymOp::Cn(z,3).GetOrder(), 3);
-    EXPECT_EQ   (SymOp::Cn(z,2).Label(), "C2");
-    EXPECT_EQ   (SymOp::Inversion().Label(), "i");
+    EXPECT_GT(Determinant(Op::Cn(z,2).W), 0.0);       // proper
+    EXPECT_LT(Determinant(Op::Sigma(z).W), 0.0);      // improper
+    EXPECT_LT(Determinant(Op::Inversion().W), 0.0);
 
     // C2 about z maps (x,y,z) -> (-x,-y,z).
     rvec3_t r(1.0, 2.0, 3.0);
-    rvec3_t Rr = SymOp::Cn(z,2).Apply(r);
+    rvec3_t Rr = Op::Cn(z,2).W*r;
     EXPECT_NEAR(Rr.x, -1.0, 1e-12);
     EXPECT_NEAR(Rr.y, -2.0, 1e-12);
     EXPECT_NEAR(Rr.z,  3.0, 1e-12);
+}
+
+// V-SYM-ONE-SYMOP: the named point operations are factories of the one SymOp {W|0} (step 1 gated them BIT FOR BIT
+// against the retired Molecule::SymOp), and a point op that carries a translation is refused.
+TEST(PointGroup, ThePointOpFactoriesBuildTranslationFreeOpsAndRefuseATranslatedOne)
+{
+    for (const SymOp& g : {Op::E(), Op::Inversion(), Op::Cn(rvec3_t(0.3,-1.1,0.7),3), Op::Sigma(rvec3_t(1,0,0)), Op::Sn(rvec3_t(0,0,1),4)})
+    {
+        EXPECT_EQ(g.tau*g.tau, 0.0);
+        EXPECT_EQ(g.sigma, SpinAction::None);
+    }
+    const SymOp c2=Op::Cn(rvec3_t(0,0,1),2);
+    const std::vector<SymPoint> pts{{1, rvec3_t(1,0,0)}, {1, rvec3_t(-1,0,0)}};
+    EXPECT_TRUE(IsSymmetryOf(c2, pts, rvec3_t(0,0,0), 1e-9));
+    SymOp shifted=c2; shifted.tau=rvec3_t(0.5,0,0);
+    EXPECT_THROW(IsSymmetryOf(shifted, pts, rvec3_t(0,0,0), 1e-9), std::invalid_argument);
 }
