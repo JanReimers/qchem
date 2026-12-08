@@ -380,10 +380,10 @@ template <class T> class tHamiltonian;
 template <class T> class tHamiltonianAt
 {
 public:
-    //! One irrep's Fock/KS block.
-    hmat_t<T>       GetMatrix(const tobs_t<T>* bs, const Spin& s) const;
+    //! One irrep's Fock/KS block, computed (uncached, by value: MakeMatrix, user ruling 2026-12-07 on the MakeXxx analogue).
+    hmat_t<T>       MakeMatrix(const tobs_t<T>* bs, const Spin& s) const;
     //! One REAL TRIM block of a complex run (Step 3c-2's Ham_RealBlock face).
-    hmat_t<double>  GetMatrix(const tobs_t<double>* bs, const Spin& s) const requires std::is_same_v<T,dcmplx>;
+    hmat_t<double>  MakeMatrix(const tobs_t<double>* bs, const Spin& s) const requires std::is_same_v<T,dcmplx>;
     //! The energy at this density.  THROWS unless the density is a density-MATRIX one (a seed has no energy).
     EnergyBreakdown GetTotalEnergy() const;
     //! \brief −dE/dR_A for every atom of \a st, Ha/bohr, in its site order (doc/GeometryOptimizationPlan.md §13, approved 2026-11-07): Σ over
@@ -564,11 +564,11 @@ public:
     virtual std::vector<hmat_t<double>> MakeTermMatrices(const tobs_t<double>*, const Spin&, const tChargeDensity<dcmplx>*) const {return {};}
 };
 
-template <class T> hmat_t<T> tHamiltonianAt<T>::GetMatrix(const tobs_t<T>* bs, const Spin& s) const
+template <class T> hmat_t<T> tHamiltonianAt<T>::MakeMatrix(const tobs_t<T>* bs, const Spin& s) const
 {
     return itsH->MakeMatrix(bs, s, itsCD, itsWholeBasis);
 }
-template <class T> hmat_t<double> tHamiltonianAt<T>::GetMatrix(const tobs_t<double>* bs, const Spin& s) const
+template <class T> hmat_t<double> tHamiltonianAt<T>::MakeMatrix(const tobs_t<double>* bs, const Spin& s) const
     requires std::is_same_v<T,dcmplx>
 {
     return static_cast<const Ham_RealBlock&>(*itsH).MakeMatrix(bs, s, itsCD, itsWholeBasis);

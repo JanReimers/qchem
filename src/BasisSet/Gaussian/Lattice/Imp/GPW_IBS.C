@@ -54,7 +54,7 @@ template <class T> mat_t<T> tGPW_IBS<T>::MakeRepMatrix(const Symmetry::SymOp& g)
     // the irrep's exact fact) -- so a real TRIM block's M is real, and the project's ONE exact narrow takes it to T.
     try
     {
-        return Lattice::ToScalar<T>(Symmetry::Lattice_3D::BuildBlochOperationRep(GetAoShells(), GPW_Evaluator::Cell().GetCellMatrix(),
+        return Lattice::ToScalar<T>(Symmetry::Lattice_3D::BuildBlochOperationRep(GetAoLMultiplets(), GPW_Evaluator::Cell().GetCellMatrix(),
                                                                                   g, k, 1e-6, this->IsReal()));
     }
     catch (const std::runtime_error& e) {throw std::logic_error(std::string("tGPW_IBS::MakeRepMatrix: ")+e.what());}
@@ -62,7 +62,7 @@ template <class T> mat_t<T> tGPW_IBS<T>::MakeRepMatrix(const Symmetry::SymOp& g)
 
 template <class T> mat_t<dcmplx> tGPW_IBS<T>::OrbitalImage(const Symmetry::SymOp& g) const
 {
-    return Symmetry::Lattice_3D::BuildBlochOperationRep(GetAoShells(), GPW_Evaluator::Cell().GetCellMatrix(), g,
+    return Symmetry::Lattice_3D::BuildBlochOperationRep(GetAoLMultiplets(), GPW_Evaluator::Cell().GetCellMatrix(), g,
                                                         Symmetry::Lattice_3D::Getk(this->GetSymmetry()));
 }
 

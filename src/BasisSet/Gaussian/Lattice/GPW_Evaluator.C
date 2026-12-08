@@ -272,7 +272,7 @@ public:
     //! crystal ops act in).
     const UnitCell& Cell() const [[clang::lifetimebound]] {return itsCell;}
     //! The molecular block these Bloch sums are built over -- for a consumer that needs its SHELL layout
-    //! (the AoShellSource face on the Bloch block forwards here; +U manifolds, 2026-09-19).
+    //! (the AoLMultipletSource face on the Bloch block forwards here; +U manifolds, 2026-09-19).
     const BasisSet::Real_OIBS& MolecularBlock() const [[clang::lifetimebound]] {return *itsOrb;}
 
     // --- THE TRANSITION PAIR (doc/LinearResponsePlan.md §3d B2): the (k+q, k) siblings of the four ground-state

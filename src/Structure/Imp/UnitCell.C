@@ -249,36 +249,36 @@ double UnitCell::G0Background(const std::function<double(int)>& f) const
 // max|n_i| == n, n >= 1 (G = 0 excluded).  The same stop and the same throw as SumAroundSite below.
 std::optional<double> UnitCell::SumOverReciprocalLattice(const std::function<double(const rvec3_t& G)>& g) const
 {
-    constexpr int kMaxShells=200;
+    constexpr int kMaxLayers=200;
     const CellGeometry B=MakeReciprocal();
     double total=0.0;
-    for (int n=1;n<=kMaxShells;n++)
+    for (int n=1;n<=kMaxLayers;n++)
     {
-        double shell=0.0;
+        double layer=0.0;
         for (int i=-n;i<=n;i++) for (int j=-n;j<=n;j++) for (int k=-n;k<=n;k++)
         {
             if (std::max(std::abs(i),std::max(std::abs(j),std::abs(k)))!=n) continue;
-            shell+=g(B.ToCartesian(rvec3_t(i,j,k)));
+            layer+=g(B.ToCartesian(rvec3_t(i,j,k)));
         }
-        total+=shell;
-        if (std::abs(shell)<=1e-16*std::abs(total)) return total/GetCellVolume();
+        total+=layer;
+        if (std::abs(layer)<=1e-16*std::abs(total)) return total/GetCellVolume();
         if (n>=2 && total==0.0) return 0.0;
     }
-    throw std::runtime_error("UnitCell::SumOverReciprocalLattice: the sum has not converged after "+std::to_string(kMaxShells)
-                             +" shells -- the summand does not decay");
+    throw std::runtime_error("UnitCell::SumOverReciprocalLattice: the sum has not converged after "+std::to_string(kMaxLayers)
+                             +" cell layers -- the summand does not decay");
 }
 
 // The shell-by-shell image sum (Structure::SumAroundSite's contract): shell n holds the translations with max|n_i| == n.  A Gaussian
-// envelope converges in a few shells; one that has not after kMaxShells is not decaying, which is a defect in the caller's bound.
+// envelope converges in a few shells; one that has not after kMaxLayers is not decaying, which is a defect in the caller's bound.
 double UnitCell::SumAroundSite(size_t a, const std::function<double(int Z, double d)>& g) const
 {
     if (a>=GetNumAtoms()) throw std::logic_error("UnitCell::SumAroundSite: no site "+std::to_string(a));
-    constexpr int kMaxShells=200;
+    constexpr int kMaxLayers=200;
     const rvec3_t ra=Sites()[a].R;
     double total=0.0;
-    for (int n=0;n<=kMaxShells;n++)
+    for (int n=0;n<=kMaxLayers;n++)
     {
-        double shell=0.0;
+        double layer=0.0;
         for (int i=-n;i<=n;i++) for (int j=-n;j<=n;j++) for (int k=-n;k<=n;k++)
         {
             if (std::max(std::abs(i),std::max(std::abs(j),std::abs(k)))!=n) continue;
@@ -287,15 +287,15 @@ double UnitCell::SumAroundSite(size_t a, const std::function<double(int Z, doubl
             {
                 if (n==0 && b==a) continue;
                 const rvec3_t d=Sites()[b].R+R-ra;
-                shell+=g(Sites()[b].Z, norm(d));
+                layer+=g(Sites()[b].Z, norm(d));
             }
         }
-        total+=shell;
-        if (n>=1 && std::abs(shell)<=1e-16*std::abs(total)) return total;
+        total+=layer;
+        if (n>=1 && std::abs(layer)<=1e-16*std::abs(total)) return total;
         if (n>=2 && total==0.0) return 0.0;
     }
-    throw std::runtime_error("UnitCell::SumAroundSite: the image sum has not converged after "+std::to_string(kMaxShells)
-                             +" shells -- the envelope does not decay");
+    throw std::runtime_error("UnitCell::SumAroundSite: the image sum has not converged after "+std::to_string(kMaxLayers)
+                             +" cell layers -- the envelope does not decay");
 }
 
 double CellGeometry::GetCellVolume() const

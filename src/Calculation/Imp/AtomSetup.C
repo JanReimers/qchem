@@ -52,10 +52,10 @@ RunOptions AtomOptions(const RunOptions& asked)
         o.model=kAtomDefaultModel;
         filled.push_back({"model", Hamiltonian::Name(kAtomDefaultModel), "the radial atom's reference model (Saito's HF tables are its oracle)"});
     }
-    if (!o.xcMesh)
+    if (!o.quadratureMesh)
     {
-        o.xcMesh=kAtomMeshDefault;
-        filled.push_back({"xcMesh", "radial-only MHL", "the atom's density is spherical by construction, so one direction is exact; nRadial climbs to eps"});
+        o.quadratureMesh=kAtomMeshDefault;
+        filled.push_back({"mesh", "radial-only MHL", "the atom's density is spherical by construction, so one direction is exact; nRadial climbs to eps"});
     }
     if (!o.ortho)
     {
@@ -85,30 +85,30 @@ ElectronConfiguration* MakeCationConfiguration(int Z, const std::string& el, int
 {
     const std::string ion=el+"+"+(q>1 ? std::to_string(q) : std::string());
     const std::string& nist = q==1 ? thePeriodicTable().GetFirstCationConfiguration(Z) : std::string();
-    ShellOccupations shells;
+    NLManifoldOccupations manifolds;
     std::string branch;
     if (!nist.empty())
     {
         const auto parsed=ParseConfiguration(nist);
         if (!parsed) throw std::logic_error("AtomSetup: the shipped NIST first-cation configuration of "+el+" does not parse: "+parsed.Error());
-        shells=parsed.Value().All();
+        manifolds=parsed.Value().All();
         branch="NIST's first cation (q = +1, Z <= 92; dftdata/configurations)";
     }
     else
     {
         const auto removed=CationByRemoval(Z, q);
         if (!removed) policy::Refuse("AtomConfiguration", ion+" unstated", removed.Error());
-        shells=removed.Value();
+        manifolds=removed.Value();
         branch=std::string("the removal rule from the neutral (")+(q>1 ? "q >= +2" : "Z > 92: NIST tabulates no first cation")
                +"; highest n first, highest l within an n)";
     }
-    if (const std::string why=WhyNotRepresentable(shells, /*fromLowestN*/true); !why.empty())
-        policy::Refuse("AtomConfiguration", ion+" derived "+ConfigurationText(shells), why+"; state the configuration to run another");
-    const int mult=HundMultiplicity(shells);
-    policy::Report("AtomConfiguration", el+" "+ConfigurationText(shells)+" (multiplicity "+std::to_string(mult)+")", policy::Verdict::Choose,
+    if (const std::string why=WhyNotRepresentable(manifolds, /*fromLowestN*/true); !why.empty())
+        policy::Refuse("AtomConfiguration", ion+" derived "+ConfigurationText(manifolds), why+"; state the configuration to run another");
+    const int mult=HundMultiplicity(manifolds);
+    policy::Report("AtomConfiguration", el+" "+ConfigurationText(manifolds)+" (multiplicity "+std::to_string(mult)+")", policy::Verdict::Choose,
                    "unstated cation "+ion+": "+branch+"; Hund's high spin", std::nullopt,
                    qchem::report::json{{"branch", q==1 && !nist.empty() ? "NISTFirstCation" : "RemovalRule"}, {"multiplicity", mult}});
-    return new Atom_EC(shells);
+    return new Atom_EC(manifolds);
 }
 
 //! The electron configuration the SCF occupies: \c opts.atom.configuration STATED (checked, refused when it cannot run) or derived (filed
@@ -125,7 +125,7 @@ ElectronConfiguration* MakeConfiguration(const AtomSetup* itsSetup)
         const int q=itsSetup->Z-itsSetup->Ne;
         if (!itsSetup->PseudoAtom() && q>0) return MakeCationConfiguration(itsSetup->Z, el, q);
         Atom_EC* ec=itsSetup->PseudoAtom() ? new PseudoAtom_EC(itsSetup->Z, zion-itsSetup->Ne, zion) : new Atom_EC(itsSetup->Ne);
-        policy::Report("AtomConfiguration", el+" "+ConfigurationText(ec->Shells()), policy::Verdict::Choose,
+        policy::Report("AtomConfiguration", el+" "+ConfigurationText(ec->NLManifolds()), policy::Verdict::Choose,
                        itsSetup->PseudoAtom() ? "unstated: the pseudo-ion rule (a cation empties s before d)"
                                                : "unstated: the isoelectronic neutral's configuration (a neutral atom, or an anion: its extra "
                                                  "electrons fill the lowest open l)");
@@ -138,13 +138,13 @@ ElectronConfiguration* MakeConfiguration(const AtomSetup* itsSetup)
     const auto parsed=ParseConfiguration(itsSetup->opts.atom.configuration);
     if (!parsed) policy::Refuse("AtomConfiguration", stated, parsed.Error());
     const StatedConfiguration& c=parsed.Value();
-    // A pseudo-atom's [X] is the core its pseudopotential REPLACES (the SCF carries only the named shells); an all-electron atom carries its
+    // A pseudo-atom's [X] is the core its pseudopotential REPLACES (the SCF carries only the named manifolds); an all-electron atom carries its
     // [X] too, so there the electron count below is the whole check.
     if (itsSetup->PseudoAtom() && c.CoreElectrons()!=core)
         policy::Refuse("AtomConfiguration", stated+" for "+el+" q"+std::to_string(zion),
                        "its ["+c.coreSymbol+"] core holds "+std::to_string(c.CoreElectrons())+" electrons, but the pseudopotential replaces "
                        +std::to_string(core)+" (Z - q): write the core it replaces and name the rest");
-    const ShellOccupations carried=itsSetup->PseudoAtom() ? c.named : c.All();
+    const NLManifoldOccupations carried=itsSetup->PseudoAtom() ? c.named : c.All();
     int n=0; for (const auto& o : carried) n+=o.count;
     if (n!=itsSetup->Ne)
         policy::Refuse("AtomConfiguration", stated+" for "+el+" at charge "+std::to_string(itsSetup->Z-itsSetup->Ne-core),
@@ -240,9 +240,9 @@ std::shared_ptr<const AtomSetup> AtomSetup::Resolve(const Structure& atom, const
     // THE RADIAL-ONLY ALIAS (V-XC-ONE-TERM step 5, controller 2026-11-14: deck backward compatibility).  Before AngularKind::None the atom
     // spelled its radial-only set Lebedev at degree 0, the 1-direction rule: the SAME points (one direction at 4 pi).  On the atom that
     // spelling still reads as it always did, now under its own name, so the admission rule and the reports see what the mesh IS.
-    if (o.xcMesh->angular==qcMesh::AngularKind::Lebedev && o.xcMesh->angularDegree==0) o.xcMesh->angular=qcMesh::AngularKind::None;
-    if (o.xcMesh->angular==qcMesh::AngularKind::None) o.xcMesh->angularDegree=0;   // not read by the rule: one value, one mesh ID
-    s->xcMesh=*o.xcMesh;
+    if (o.quadratureMesh->angular==qcMesh::AngularKind::Lebedev && o.quadratureMesh->angularDegree==0) o.quadratureMesh->angular=qcMesh::AngularKind::None;
+    if (o.quadratureMesh->angular==qcMesh::AngularKind::None) o.quadratureMesh->angularDegree=0;   // not read by the rule: one value, one mesh ID
+    s->quadratureMesh=*o.quadratureMesh;
     // The seed: filled by AtomOptions (kAtomDefaultSeed, the core guess) unless stated, and a stated SAD reads the run's own atom: the GTH
     // pseudo-atom at its Zion (the valence library), else all-electron.
     if (o.seed==ChargeDensity::SeedStrategy::Default) throw std::logic_error("AtomSetup: AtomOptions left the seed unfilled");
@@ -269,7 +269,7 @@ std::shared_ptr<const AtomSetup> AtomSetup::Resolve(const Structure& atom, const
             "state a basis that supports DFT, or HF");
     // The Vxc product space's admission (pin 30), asked HERE, before the basis and the Hamiltonian are built, as the molecule and the cell
     // ask it (Group face step 3b): until then the atom met it only as the Hamiltonian factory's throw, after the work was done.
-    if (densityFock) RequireVxcAdmitted(*s->structure, o.vxcFit, s->xcMesh, "atom");
+    if (densityFock) RequireVxcAdmitted(*s->structure, o.vxcFit, s->quadratureMesh, "atom");
     // THE CONFIGURATION (OOD row "The common Setup", seam (1), 2026-12-03): resolved HERE, so a configuration that cannot run is refused by
     // Admit as a value, and the setup carries the spin channels it occupies, as every other kind's does.
     {

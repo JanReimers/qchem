@@ -49,7 +49,7 @@ target_sources(qcSymmetry PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
     # --- Molecule/ ---
     Molecule/Irrep.C
     Molecule/PointGroup.C
-    Molecule/ShellRep.C
+    Molecule/LMultipletRep.C
     Molecule/CartesianRep.C
     Molecule/SphericalRep.C
     Molecule/OperationRep.C

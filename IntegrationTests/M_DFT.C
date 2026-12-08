@@ -264,7 +264,7 @@ TEST(M_DFT, TeF6_PP_Spherical_Converges_Long)
     o.species = {{"Te", 6}};                                    // the basis's Te block is q6 (its PP-PROVENANCE line)
     o.molecule.angular    = Angular::Spherical;
     o.seed       = ChargeDensity::SeedStrategy::CoreGuess;
-    MoleculeXCMesh(o).nRadial = 50; MoleculeXCMesh(o).angularDegree = 17;                // the first rung that died
+    MoleculeQuadratureMesh(o).nRadial = 50; MoleculeQuadratureMesh(o).angularDegree = 17;                // the first rung that died
     o.coulomb.auxBasis = "A1_coul";   // the recipe's Hartree, STATED: the δ default (user ruling 2026-11-22) on this coarse mesh is 35 mHa off
     auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(MakeTeF6(), o)).TakeValue(); (void)calc->Converge();
     ASSERT_TRUE(calc->Result()) << "the 2026-11-05 crash recipe must converge";
@@ -489,7 +489,7 @@ TEST(M_DFT, WaterLDA_MultipoleCoulomb_eqLCut_Long)
     auto energy=[](int lMax)
     {
         auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"),
-            {.model=Model::LDA, .xcMesh=qcMesh::MeshParams{.radial = qcMesh::RadialKind::MHL, .nRadial = 150, .mhl_m = 3, .mhl_alpha = 2.0,
+            {.model=Model::LDA, .quadratureMesh=qcMesh::MeshParams{.radial = qcMesh::RadialKind::MHL, .nRadial = 150, .mhl_m = 3, .mhl_alpha = 2.0,
                                                       .angular = qcMesh::AngularKind::Lebedev, .angularDegree = 35, .beckeOrder = 2}, .coulomb={.fit = Hamiltonian::CoulombFit::Multipole, .lMax = lMax}, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
         EXPECT_TRUE(calc->Result());
         return calc->Energy();
@@ -582,7 +582,7 @@ TEST(M_DFT, Hydroxide_PP_KeepsItsChargeVsPySCF)
     RunOptions o{.model=Model::LDA, .pp="gth-lda-valence", .molecule={.basis="dzvp_molopt_gth"}};
     o.molecule.angular=Angular::Spherical;
     o.coulomb.fit=Hamiltonian::CoulombFit::Delta;
-    MoleculeXCMesh(o).nRadial=150; MoleculeXCMesh(o).angularDegree=47;
+    MoleculeQuadratureMesh(o).nRadial=150; MoleculeQuadratureMesh(o).angularDegree=47;
     auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(MakeHydroxide(), o)).TakeValue(); (void)calc->Converge();
     ASSERT_TRUE(calc->Result()) << "OH- with GTH must converge";
     std::cout << "[charged PP] OH- E = " << std::setprecision(12) << calc->Energy() << std::endl;

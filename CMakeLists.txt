@@ -224,12 +224,12 @@ set(ChargeDensityDataPath "CHARGEDENSITY_DATA_PATH=\"${PROJECT_SOURCE_DIR}/src/C
 
 enable_language (Fortran)
 enable_testing()
-# The source audits below (HubInterfaceAudit, SettingsDocAudit, GetenvAudit, CrossProductAudit) run python3.  Without it each one fails
+# The source audits below (HubInterfaceAudit, SettingsDocAudit, GetenvAudit, CrossProductAudit, NoShellAudit) run python3.  Without it each one fails
 # in 0.01 s with "python3: command not found", a red that names no fix (stock Ubuntu 26.04 container, lane G 2026-12-06), so it is
 # refused here instead.  Not skipped: a skipped gate reads green.
 find_program(QCHEM_PYTHON3 NAMES python3)
 if(NOT QCHEM_PYTHON3)
-    message(FATAL_ERROR "The source audits ctest runs (HubInterfaceAudit, SettingsDocAudit, GetenvAudit, CrossProductAudit) need python3, "
+    message(FATAL_ERROR "The source audits ctest runs (HubInterfaceAudit, SettingsDocAudit, GetenvAudit, CrossProductAudit, NoShellAudit) need python3, "
         "and none is on the PATH.\n-- To fix this, please install python3 (Debian/Ubuntu: python3) and reconfigure.")
 endif()
 # The written module rule as a test: no PUBLIC module unit may re-export an .Internal. module (V1.20c/d).
@@ -248,6 +248,9 @@ add_test(NAME CrossProductAudit COMMAND ${PROJECT_SOURCE_DIR}/scripts/audit-cros
 # The BasisSet G-tag rule as a test (doc/Records/BasisSetTaxonomyPlan.md §1.6 rule 2, step 3): no qchem.BasisSet.Gaussian.Point.*
 # module imports a lattice; no qchem.BasisSet.Radial.* module imports a lattice or the molecular point-group symmetry.
 add_test(NAME BasisSetGTagAudit COMMAND ${PROJECT_SOURCE_DIR}/scripts/audit-basisset-gtags ${PROJECT_SOURCE_DIR}/src/BasisSet)
+# V-NO-SHELL (user 2026-12-07): no identifier may contain "shell" (any case) -- name the concept (NLManifold, LMultiplet, Contraction,
+# ExponentSet, ...).  No exemptions; comments and string literals are prose and are not scanned.
+add_test(NAME NoShellAudit COMMAND ${PROJECT_SOURCE_DIR}/scripts/audit-no-shell ${PROJECT_SOURCE_DIR})
 include(CTest)
 include(GoogleTest)
 # qchem_discover_tests(<exe>): gtest_discover_tests with the two guards every test exe in this tree needs
@@ -290,7 +293,11 @@ include(GoogleTest)
 #      message says so: take it off this list, restore the plain gate, and close the row.
 #      Labels `long;nightly;knownRed`, TIMEOUT 14400: OUT of the landing sweep (`-LE long`) and of the panel (`-L "panel|periodic"`);
 #      `scripts/nightly` runs them with the long tier (`-L long -LE "panel|periodic"`), and `ctest -L nightly` lists them.
-#      A case also on QCHEM_PERIODIC is taken off the periodic tier: the nightly tier is where it runs.
+#      A case ALSO on QCHEM_PERIODIC (a cold gate whose claim is known red) runs in BOTH those tiers and in no other: it adds the label
+#      `periodicAndNightly`, which the periodic tier's `-L "panel|periodic"` and every long tier's `-LE "panel|periodic"` match as a
+#      substring, so a landing or box long tier skips it, while `scripts/nightly` excludes only the EXACT labels (`-LE "^(panel|periodic)$"`)
+#      and keeps it (controller 2026-12-08, user "yes move the TiO2 row ahead": the cold rutile relaxation, ~2800 s serial, alone set
+#      every long tier's wall; OpenWork §4).
 #      CHEAP KNOWN REDS RUN SHORT (user ruling 2026-12-03: "So I think they should move into the short tier." / "yes send it"; after the
 #      2026-12-02 tier escape, when two nightly-only bands went stale unseen while the nightly was down, OpenWork G7): a known red that
 #      runs in under ~60 s is listed in QCHEM_KNOWNRED_SHORT instead, labelled `knownRed` ONLY, so the landing sweep (`-LE long`) runs it
@@ -306,7 +313,6 @@ set(QCHEM_NIGHTLY
     "GPW_MnO2.Γ_U_Shub_Pol_Smear_Kerker_ConvergesAtU2eV_Panel_Long"          # same row: control U = 2 eV limit-cycles under plain Kerker
     "GPW_TiO2.k222_CP2KsCellIsStationary_Long"                               # OpenWork §3 "TiO2 k222 energy vs CP2K is MESH-limited on the stated (40,29) Becke mesh": E -142 uHa, stationarity passes
     "GPW_TiO2.k222_RelaxesToCP2KsCell_Long"                                  # the same row (controller ruling 2026-11-28): u +2.6e-4 and E -163 uHa off CP2K on the stated mesh, routing converged
-    "GPW_NaF.Γ_Imp_EnergyRunSizesItsBeckeMeshFromEps_Long"                   # OpenWork §3A the Becke angular look-ahead row: eps 1e-5 raises L29 -> L35 (r 1.37 across Lebedev -> GL), ~5.5 min
 )
 set(QCHEM_PERIODIC
     "GPW_MnO.Γ_Becke_U_Shub_Pol_Smear_CP2K_Long"                                   # twin: GPW_MnO.Γ_Becke_U_Shub_Pol_Smear_Saved_CP2K_Long (vendored states)
@@ -326,6 +332,19 @@ set(_qchemPeriodicOnly ${QCHEM_PERIODIC})
 list(REMOVE_ITEM _qchemPeriodicOnly ${QCHEM_NIGHTLY})
 list(JOIN _qchemPeriodicOnly ":" _qchemPeriodic)
 list(JOIN QCHEM_NIGHTLY ":" _qchemNightly)
+# item 6: the known reds that are also periodic cold gates, and the rest
+set(_qchemNightlyPeriodicList "")
+foreach(_t IN LISTS QCHEM_NIGHTLY)
+    if (_t IN_LIST QCHEM_PERIODIC)
+        list(APPEND _qchemNightlyPeriodicList ${_t})
+    endif()
+endforeach()
+set(_qchemNightlyOnlyList ${QCHEM_NIGHTLY})
+if (_qchemNightlyPeriodicList)
+    list(REMOVE_ITEM _qchemNightlyOnlyList ${_qchemNightlyPeriodicList})
+endif()
+list(JOIN _qchemNightlyPeriodicList ":" _qchemNightlyPeriodic)
+list(JOIN _qchemNightlyOnlyList ":" _qchemNightlyOnly)
 list(JOIN QCHEM_KNOWNRED_SHORT ":" _qchemKnownRedShort)
 # RUN CONTROL AT A ctest TIMEOUT (ITMain only; user 2026-11-25: "for ctest runs it would be useful to be able to control ITMain ... we don't
 # need it for the UT* tests").  By default ctest KILLS a timed-out case (SIGKILL: nothing can save); with these properties it sends SIGTERM,
@@ -366,10 +385,18 @@ function(qchem_discover_tests target)
         TEST_FILTER ${_qchemKnownRedShort}
         DISCOVERY_EXTRA_ARGS --gtest_output=
         PROPERTIES FAIL_REGULAR_EXPRESSION "no tests were run" LABELS knownRed ${_sig})
-    gtest_discover_tests(${target}   # item 6, the nightly tier: ordinary tests, each asserting its own known failure
-        TEST_FILTER ${_qchemNightly}
-        DISCOVERY_EXTRA_ARGS --gtest_output=
-        PROPERTIES FAIL_REGULAR_EXPRESSION "no tests were run" LABELS "long\;nightly\;knownRed" TIMEOUT 14400 ${_sig})
+    if (_qchemNightlyOnly)   # an empty TEST_FILTER would discover every test
+        gtest_discover_tests(${target}   # item 6, the nightly tier: ordinary tests, each asserting its own known failure
+            TEST_FILTER ${_qchemNightlyOnly}
+            DISCOVERY_EXTRA_ARGS --gtest_output=
+            PROPERTIES FAIL_REGULAR_EXPRESSION "no tests were run" LABELS "long\;nightly\;knownRed" TIMEOUT 14400 ${_sig})
+    endif()
+    if (_qchemNightlyPeriodic)
+        gtest_discover_tests(${target}   # item 6, a known red that is also a periodic cold gate: the periodic tier and the nightly only
+            TEST_FILTER ${_qchemNightlyPeriodic}
+            DISCOVERY_EXTRA_ARGS --gtest_output=
+            PROPERTIES FAIL_REGULAR_EXPRESSION "no tests were run" LABELS "long\;nightly\;knownRed\;periodicAndNightly" TIMEOUT 14400 ${_sig})
+    endif()
 endfunction()
 # THE SOURCE DEPENDENCIES: one pin table (cmake/Dependencies.cmake, doc/SharedDependenciesPlan.md); the submodules were retired in step 3 (2026-12-01).
 include(${PROJECT_SOURCE_DIR}/cmake/Dependencies.cmake)

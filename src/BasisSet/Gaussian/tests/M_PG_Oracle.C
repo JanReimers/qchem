@@ -35,7 +35,7 @@ using PG::Polarization;
 
 static const double TOL = 1e-9;
 
-static GaussianRF makeShell(const json& s)
+static GaussianRF makeLMultiplet(const json& s)
 {
     auto c = s["center"];
     return GaussianRF(s["alpha"].get<double>(), rvec3_t(c[0],c[1],c[2]), s["L"].get<int>());
@@ -57,7 +57,7 @@ static void check2C(const json& section, const char* name, Kernel2C kern, double
     size_t n=0, fails=0; double maxerr=0;
     for (const auto& rec : section)
     {
-        GaussianRF a = makeShell(rec["a"]), b = makeShell(rec["b"]);
+        GaussianRF a = makeLMultiplet(rec["a"]), b = makeLMultiplet(rec["b"]);
         for (const auto& e : rec["elements"])
         {
             Polarization pa = pol(e["a"]), pb = pol(e["b"]);
@@ -112,7 +112,7 @@ TEST(M_PG_Oracle, eri)
     size_t n=0, fails=0; double maxerr=0;
     for (const auto& rec : d["eri"])
     {
-        GaussianRF a=makeShell(rec["a"]), b=makeShell(rec["b"]), c=makeShell(rec["c"]), e=makeShell(rec["d"]);
+        GaussianRF a=makeLMultiplet(rec["a"]), b=makeLMultiplet(rec["b"]), c=makeLMultiplet(rec["c"]), e=makeLMultiplet(rec["d"]);
         for (const auto& el : rec["elements"])
         {
             Polarization pa=pol(el["a"]), pb=pol(el["b"]), pc=pol(el["c"]), pd=pol(el["d"]);
@@ -140,7 +140,7 @@ static void check3C(const json& section, const char* name, Kernel3C kern)
     size_t n=0, fails=0; double maxerr=0;
     for (const auto& rec : section)
     {
-        GaussianRF a=makeShell(rec["a"]), b=makeShell(rec["b"]), c=makeShell(rec["c"]);
+        GaussianRF a=makeLMultiplet(rec["a"]), b=makeLMultiplet(rec["b"]), c=makeLMultiplet(rec["c"]);
         for (const auto& el : rec["elements"])
         {
             Polarization pa=pol(el["a"]), pb=pol(el["b"]), pc=pol(el["c"]);

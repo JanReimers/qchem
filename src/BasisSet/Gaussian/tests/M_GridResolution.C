@@ -12,7 +12,7 @@
 #include <stdexcept>
 import qchem.BasisSet;
 import qchem.BasisSet.GridResolution;
-import qchem.BasisSet.AoShellSource;                  // the shells (their l and exponents) the margin is checked over
+import qchem.BasisSet.AoLMultipletSource;                  // the shells (their l and exponents) the margin is checked over
 import qchem.BasisSet.Gaussian.Lattice.LatticeSum1E;   // GaussianSharpness: the exponent range the answer must agree with
 import qchem.BasisSet.Gaussian.Point.Factory;
 import qchem.Structure;
@@ -101,7 +101,7 @@ TEST(GridResolution, AnEpsOutsideTheUnitIntervalIsRefused)
 
 //! The s-formula answer and an l>0 shell (user note, 2026-11-02): r^l e^{-a r^2}, measured against ITS peak (r0^2 = l/2a), sits at
 //! eps (2eL/l)^{l/2} at the returned radius -- above eps, but within that stated margin, for every shell of every block.
-TEST(GridResolution, AnLShellsTailStaysWithinItsPrefactorMargin)
+TEST(GridResolution, AnLMultipletsTailStaysWithinItsPrefactorMargin)
 {
     const Molecule m=MakeWater();
     const auto bs=Water(m);
@@ -110,9 +110,9 @@ TEST(GridResolution, AnLShellsTailStaysWithinItsPrefactorMargin)
     for (const auto* ibs : bs->Iterate())
     {
         const BasisSet::Resolution r=dynamic_cast<const BasisSet::GridResolution&>(*ibs).MakeResolution(eps);
-        const auto* src=dynamic_cast<const BasisSet::AoShellSource*>(ibs);
+        const auto* src=dynamic_cast<const BasisSet::AoLMultipletSource*>(ibs);
         ASSERT_NE(src, nullptr);
-        for (const auto& sh : src->GetAoShells())
+        for (const auto& sh : src->GetAoLMultiplets())
         {
             const int l=sh.rep->L();
             for (double a : sh.exponents)

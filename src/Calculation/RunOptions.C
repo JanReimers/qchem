@@ -8,7 +8,7 @@ import std.compat;
 export import qchem.Symmetry.Spin;              // SpinGroup
 export import qchem.Hamiltonian.Factory;        // Model, VxcFit, XCρ, CoulombRoute, HubbardManifold
 export import qchem.Mesh;                       // qcMesh::MeshParams
-export import qchem.Mesh.XCPolicy;              // qcMesh::BeckeLadderCalibration, XCMeshDefault
+export import qchem.Mesh.XCPolicy;              // qcMesh::BeckeLadderCalibration, QuadratureMeshDefault
 export import qchem.BasisSet.Lattice.BasisSet;  // CellImages, GPWTolerances, GridAccuracy
 export import qchem.BasisSet.Gaussian.Point.Factory;   // BasisSet::Gaussian::Angular
 export import qchem.RunPolicy;                  // RunPolicySpec
@@ -156,16 +156,16 @@ struct RunOptions
     //! \name XC and the Hartree route
     //!@{
     //! The XC quadrature mesh.  UNSTATED = the kind's default: a molecule's Becke mesh climbed to eps from its entry rung (80 / 29),
-    //! an atom's radial-only set climbed from 50, a solid's \c qcMesh::XCMeshDefault (cellKind Auto: the cheaper of a uniform and a
+    //! an atom's radial-only set climbed from 50, a solid's \c qcMesh::QuadratureMeshDefault (cellKind Auto: the cheaper of a uniform and a
     //! Becke mesh).  A stated mesh is honoured (audited, never raised).
-    std::optional<qcMesh::MeshParams> xcMesh;
-    //! \brief THE KIND STATED, THE RECIPE SIZED (controller ruling 2026-11-26, lane B selector A): \c xcMesh states \c cellKind Becke and NO
-    //! recipe field (the deck's `xc.mesh {"cellKind": "Becke"}`), so a SOLID runs the Becke route with its mesh sized by eps -- entered at
+    std::optional<qcMesh::MeshParams> quadratureMesh;
+    //! \brief THE KIND STATED, THE RECIPE SIZED (controller ruling 2026-11-26, lane B selector A): \c quadratureMesh states \c cellKind Becke and NO
+    //! recipe field (the deck's `mesh {"cellKind": "Becke"}`), so a SOLID runs the Becke route with its mesh sized by eps -- entered at
     //! the calibrated recipe and climbed by the raster pilot as an unstated mesh is (policy SolidXCRoute: "Becke stated; mesh sized by eps").
     //! Any stated recipe field keeps a stated mesh's meaning: audited, WARN on a miss, never raised.  The deck reader sets it; a library
-    //! caller states the kind alone by setting it beside \c xcMesh = \c qcMesh::BeckeXCParams().  (A molecule reads its own rule: an
+    //! caller states the kind alone by setting it beside \c quadratureMesh = \c qcMesh::BeckeXCParams().  (A molecule reads its own rule: an
     //! unstated recipe field there is a zero nRadial / angularDegree.)
-    bool xcMeshKindOnly = false;
+    bool quadratureMeshKindOnly = false;
     //! WHICH fit basis represents v_xc -- ORTHOGONAL to the grid above.  \c Auto picks Delta whenever the
     //! plane-wave fit cannot serve (Becke grid, or a polarized run).
     Hamiltonian::VxcFit vxcFit = Hamiltonian::VxcFit::Auto;
@@ -398,12 +398,12 @@ struct RunOptions
         //! BREAKS the group, which the invariant mesh cannot: its group, and so its points, change with the geometry.  The open question
         //! (OpenWork, X): a session invariant under the group the WHOLE session keeps (a symmetry-preserving relaxation keeps its space
         //! group), so one mesh serves both.
-        //! UNSTATED (\c std::nullopt) = the setup decides (policy \c XCMeshInvariance, \c SolidSetup::Resolve; lane S 2026-12-02, PARKED for the
+        //! UNSTATED (\c std::nullopt) = the setup decides (policy \c QuadratureMeshInvariance, \c SolidSetup::Resolve; lane S 2026-12-02, PARKED for the
         //! user's ruling): PLAIN unless \c littleGroupResponse (below) consumes the invariance.  MEASURED: a free SCF keeps every k block on
         //! either mesh (Li bcc PBE k222: 8 real blocks), while the invariant mesh costs 2.6-3.1x the points (MnBox Γ 9480 -> 24672; LiCoO₂
         //! PBE+U k222 255k -> 788k, whose dense GGA tables were then refused at 10.9 GB).  A STATED value always wins.  The setup resolves
         //! it in place: every reader after \c Resolve sees a value.
-        std::optional<bool> xcMeshSymmetric;
+        std::optional<bool> quadratureMeshSymmetric;
         //! \brief A PLANNED RESPONSE SOLVES ON ITS LITTLE GROUP (\c HubbardLinearResponse's \c littleGroupK, KAxisPlan ruling 1): the one
         //! consumer of a free run's invariant XC mesh, which the unstated \c xcMeshSymmetric resolves to.  Set for EVERY part of a deck's
         //! two-run split (the ground state builds the mesh its response reads); code that calls the response with \c littleGroupK states it.

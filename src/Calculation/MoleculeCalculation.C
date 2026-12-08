@@ -258,7 +258,7 @@ private:
     void CheckCoulombFit(const qchem::ChargeDensity::rDM_CD* d, const std::string& when);
     std::string FitCaveat(double target) const;   //!< the mesh pilot's "meets" line on a Gaussian-fit Hartree: the fit's error is not the mesh's
     //! Does this run integrate on a mesh at all (a DFT model or a pseudopotential)?  HF has none: nothing to audit or climb.
-    bool HasXCMesh() const;
+    bool HasQuadratureMesh() const;
     //! THE MESH PILOT (§14.2): climb at the converged D, rebuild + re-converge once per raise, freeze into \c itsSetup.  From \c Converge.
     void PilotMesh(const SCFParams& params);
     //! Point the new iterator's observer at this facade (the last row, and the caller's sink).

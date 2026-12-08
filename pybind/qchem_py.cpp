@@ -277,32 +277,32 @@ private:
     qcb_calc* h = nullptr;
 };
 
-// The Python-facing owner of one basis what-if table (deck::MakeBasisShells): built once from a deck, queried per kept-shell set.
-class BasisShells
+// The Python-facing owner of one basis what-if table (deck::MakeBasisContractions): built once from a deck, queried per kept-shell set.
+class BasisContractions
 {
 public:
-    explicit BasisShells(const std::string& deckJson)
+    explicit BasisContractions(const std::string& deckJson)
     {
         char err[errlen] = {0};
         {
             nb::gil_scoped_release nogil;
-            h = qcb_shells_make(deckJson.c_str(), err, errlen);
+            h = qcb_contractions_make(deckJson.c_str(), err, errlen);
         }
         if (!h) throw std::runtime_error(err);
     }
-    ~BasisShells() { qcb_shells_free(h); }
-    BasisShells(const BasisShells&)            = delete;
-    BasisShells& operator=(const BasisShells&) = delete;
+    ~BasisContractions() { qcb_contractions_free(h); }
+    BasisContractions(const BasisContractions&)            = delete;
+    BasisContractions& operator=(const BasisContractions&) = delete;
     std::string Query(const std::string& req)
     {
         int n;
-        { nb::gil_scoped_release nogil; n = qcb_shells_query(h, req.c_str(), nullptr, 0); }
+        { nb::gil_scoped_release nogil; n = qcb_contractions_query(h, req.c_str(), nullptr, 0); }
         std::string out(size_t(n) + 1, '\0');
-        out.resize(size_t(qcb_shells_query(h, nullptr, out.data(), int(out.size()))));
+        out.resize(size_t(qcb_contractions_query(h, nullptr, out.data(), int(out.size()))));
         return out;
     }
 private:
-    qcb_shells* h = nullptr;
+    qcb_contractions* h = nullptr;
 };
 
 // The Python-facing owner of one periodic calculation, built from a deck (qchem::deck::Build).
@@ -622,10 +622,10 @@ NB_MODULE(qchem_py, mod)
         .def("__enter__", [](Threads& t) -> Threads& { t.Open(); return t; }, nb::rv_policy::reference)
         .def("__exit__", [](Threads& t, nb::args) { t.Close(); });
 
-    nb::class_<BasisShells>(mod, "BasisShells")
+    nb::class_<BasisContractions>(mod, "BasisContractions")
         .def(nb::init<const std::string&>(), nb::arg("deck_json"),
              "The shell what-if of a deck's basis: the deck's setup resolved as Build does, its untrimmed basis analysed once (analytic S per k, no grids, no SCF)")
-        .def("query", &BasisShells::Query, nb::arg("request") = "{}",
+        .def("query", &BasisContractions::Query, nb::arg("request") = "{}",
              "JSON {\"kept\": [bool per shell]} (absent: the deck's own trim) in; out: the library's basisTrimAnalysis record -- "
              "the verdict (healthy, lambdaMin, worstK, cond, aoDrops at the floor), a row per k, a row per shell (lambdaMinToggled, "
              "condToggled, aoDropsToggled, participation), deckKept and the autoTrimKept reference");

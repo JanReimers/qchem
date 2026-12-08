@@ -54,7 +54,7 @@ inline rvec_t MergedCoulombFitExponents(const std::vector<rvec_t>& perBlock, int
 //! power (Slater): each block's fit exponents \a perBlock[b] (already x 2) at half-power \a ls[b] = that block's l, the density's own diagonal
 //! products r^{2l} e^{-2 zeta r}; rung r inserts 2^{r-1} - 1 geometric points between each block's neighbours (near-duplicates within a
 //! block, 2%, dropped first), so each rung holds the rung below.  Returns (exponents, powers).
-inline std::pair<rvec_t,std::vector<int>> ShellPowerCoulombFit(const std::vector<rvec_t>& perBlock, const std::vector<int>& ls, int rung)
+inline std::pair<rvec_t,std::vector<int>> BlockLPowerCoulombFit(const std::vector<rvec_t>& perBlock, const std::vector<int>& ls, int rung)
 {
     std::vector<double> es; std::vector<int> ms;
     const int m=(1<<(rung-1))-1;
@@ -200,7 +200,7 @@ public:
         {
             std::vector<int> ls;
             for (const auto* b : itsBlocks) ls.push_back(b->BlockL());
-            const auto [es, ms]=ShellPowerCoulombFit(perBlock, ls, rung);
+            const auto [es, ms]=BlockLPowerCoulombFit(perBlock, ls, rung);
             return itsBlocks.front()->MakeCoulombFitOver(es, ms);
         }
         else

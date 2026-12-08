@@ -15,9 +15,9 @@
 #include <stdexcept>
 #include <vector>
 import qchem.Hamiltonian.Internal.Hubbard;   // LowdinProjector, SlotTable (unit tests may import Internal)
-import qchem.Symmetry.Molecule.SphericalRep;  // SphericalShellRep (a d shell's operation rep)
-import qchem.Symmetry.Molecule.OperationRep;  // AoShell
-import qchem.Math.Angular;                    // Math::SphericalShell(2)
+import qchem.Symmetry.Molecule.SphericalRep;  // SphericalLMultipletRep (a d shell's operation rep)
+import qchem.Symmetry.Molecule.OperationRep;  // AoLMultiplet
+import qchem.Math.Angular;                    // Math::SphericalLMultiplet(2)
 import qchem.Types;
 import qchem.Blaze;
 
@@ -221,17 +221,17 @@ TEST(LowdinProjector, AtomicSet_RefusesABrokenInput)
 //=============================================================================================== increment 2
 namespace
 {
-using Symmetry::Molecule::AoShell;
-using Symmetry::Molecule::SphericalShellRep;
+using Symmetry::Molecule::AoLMultiplet;
+using Symmetry::Molecule::SphericalLMultipletRep;
 
 //! ONE d shell as a basis reports it: the raw real harmonics' rep, and per-component norms N = 1/|chi_m|
 //! (angular norms^2 of xy, yz, z^2-(x^2+y^2)/2, xz, x^2-y^2 are 4pi/15, 4pi/15, 4pi/5, 4pi/15, 16pi/15 --
 //! the ratio 1 : 3 : 4 that makes the RAW rep non-orthogonal and the normalised one orthogonal).
-AoShell DShell(size_t offset=0)
+AoLMultiplet DMultiplet(size_t offset=0)
 {
-    AoShell sh;
-    sh.shellType=2; sh.center=rvec3_t(0,0,0); sh.offset=offset;
-    sh.rep=std::make_shared<SphericalShellRep>(Math::SphericalShell(2));
+    AoLMultiplet sh;
+    sh.lMultipletType=2; sh.center=rvec3_t(0,0,0); sh.offset=offset;
+    sh.rep=std::make_shared<SphericalLMultipletRep>(Math::SphericalLMultiplet(2));
     sh.norm=rvec_t{1.0, 1.0, 1.0/std::sqrt(3.0), 1.0, 0.5};
     return sh;
 }
@@ -265,7 +265,7 @@ double MaxAbs(const rmat_t& A) { double m=0; for (size_t i=0;i<A.rows();i++) for
 
 TEST(SlotTable, AnOhSymmetricOccupationGetsATwoSlotUirrepEnergyAndPotentialByHand)
 {
-    const std::vector<rmat_t> D=Symmetry::Molecule::BuildOnSiteRep({DShell()}, Oh());
+    const std::vector<rmat_t> D=Symmetry::Molecule::BuildOnSiteRep({DMultiplet()}, Oh());
     const SlotTable sym(D, D);
     const double b=0.35, a=0.90;                             // e_g and t2g occupations (slot order: e_g first)
     const rsmat_t n=FromProjectors(sym, {b, a});

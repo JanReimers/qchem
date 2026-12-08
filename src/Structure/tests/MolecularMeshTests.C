@@ -875,7 +875,7 @@ TEST(MolecularPointGroupMesh, TheRepresentativesServeAnInvariantIntegrand)
 // A FINE radial rule on a site far off the origin: every point but the nuclear node finds its shell.  The point is stored as centre +
 // r*dir, so its distance read back carries ~eps*|centre| of roundoff, and MHL m=3, N=600 puts the first node at 9e-9 bohr: a relative-only
 // shell match threw there (TeF6 AE, the δ Hartree at nRadial 600; lane B 2026-12-07, multipole plan step 4).
-TEST(MolecularMesh, AFineRadialRuleFindsEveryShellOffTheOrigin)
+TEST(MolecularMesh, AFineRadialRuleFindsEveryRadialSphereOffTheOrigin)
 {
     qcMesh::MeshParams mp=Params(); mp.mhl_m=3; mp.nRadial=600;
     const rvec3_t RA(0,0,0), RB(20.3,-11.7,6.1);
@@ -888,7 +888,7 @@ TEST(MolecularMesh, AFineRadialRuleFindsEveryShellOffTheOrigin)
     ASSERT_NO_THROW(sites=std::make_unique<qcMesh::SiteMultipoles>(m, centres, qcMesh::MakeRadial(mp), qcMesh::MakeAngular(mp), 4));
     for (size_t a=0;a<centres.size();a++)
         for (size_t g=m.SiteBegin(a);g<m.SiteEnd(a);g++)
-            if (norm(m.Points()[g]-centres[a])>0.0) EXPECT_TRUE(sites->OnShell(g)) << "site " << a << " point " << g;
+            if (norm(m.Points()[g]-centres[a])>0.0) EXPECT_TRUE(sites->OnRadialSphere(g)) << "site " << a << " point " << g;
 }
 
 namespace

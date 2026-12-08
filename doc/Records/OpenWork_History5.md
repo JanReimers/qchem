@@ -4718,6 +4718,12 @@ start-at-t = 1-then-halve step this row complained about.  Re-measured serial on
 **The row as it stood:**
 | [G7] **Below the GDM energy floor the [F,D]-accepted step backtracks to t = 0.5 every iteration** (controller 2026-12-02, the REMAINDER of the merged energy-floor row, ✅ main part 2026-12-02 lane B cb53301bb → `Records/OpenWork_History5.md` "GDM energy floor") | The line search restarts at t = 1 each iteration; on a stiff mode the full step grows [F,D], so it backtracks to 0.5 and [F,D] contracts only x0.69 per iteration: `Deck.TheGradientActionReportsTheConvergedRunsGradientOverTheDetectedGroup` (restored Si GDM stage) went 15 -> 18 iterations, 7 of them on the [F,D] acceptance, Etot identical (re-judged, accepted).  Cost only. | start each trial at the last accepted t (or at the secant root of [F,D](t) from the two trials); measure on that stage and on NaF's warm stage (`GPW_NaF.Γ_Imp_EnergyRunSizesItsBeckeMeshFromEps_Long`, now 27/5/1/28/5/1).  Touches GDM: `-L "panel|periodic"` · History5 "GDM energy floor" |
 
+### ✅ 2026-12-08: a threaded Si Γ run is not bit-reproducible run to run → CLOSED, not a defect (user ruling "Fix the test only")
+
+The 7-ULP difference is threaded roundoff, ten orders below ε.  The four `Deck` deck-vs-by-hand checks now compare to 1e-12 relative (`kSameRunRoundoff`, `src/Calculation/tests/Deck.C`).  The user, the same day: "for this sort of bit identical testing, if you have a good reason for it, then we need to put the extra effort to find a short *unit* test that demos the problem, rather than using brute force full SCF integration tests."
+
+**The row as it stood:**
+| **Two identical Si Γ runs at 6 OpenMP threads differ by 7 ULP: a threaded run is not bit-reproducible run to run** (controller 2026-12-08, the day-20 cloud box, first box day at threads=6; every earlier box and every local sweep ran serial, so this never showed) | `Deck.ARunFromADeckEqualsTheSameRunBuiltByHand_Si_Gamma` (SIPP_SR, imposed, densityEcut 20): the deck run gives E = -7.1150614851034035, the same run built by hand -7.1150614851033973 (Δ 6.2e-15 > EXPECT_DOUBLE_EQ's 4 ULP), at the SAME worker count, so it is a schedule-dependent reduction (dynamic scheduling, an atomic or a critical accumulation), not the worker-count order of the row above.  It passed at 1 thread on main-06cb1c05 / land-day20 / land-day20h the same day | reproduce locally at `QCHEM_OPENMP_THREADS=6` in a loop, bisect the threaded regions (`QCHEM_DIAGNOSTICS` per term) to the first one whose output bits vary, make its reduction order-fixed; keep the test's bit claim (it is the right claim) · owner lane H · box log `~/Code/qchem6-runs/cloud/20261208-111136/land-day20b/LastTest.short.log` |
 
 ## ✅ GDM from a molecule's SAD seed: two defects let GDM line-search the RAW SEED ORBITALS (lane A, 2026-12-07, lane-a-floorlinear)
 
@@ -4813,9 +4819,91 @@ and compares bit for bit (|F_c-F_r| = |V_c-V_r| = 0 at 1, 2, 4, 8 threads; the t
 **Sweep** (`~/Code/qchem6-runs/sweeps/lane-h-reduction/`): base 0c6106041 2176/2176, fix 2dc51eb25 2177/2177, anchordiff 0 moved of 2152 at 1e-10;
 RelChecked `allTests` builds (rc 0).  Not re-run: the TSan tree (the weekly will show it).
 
-### ✅ 2026-12-08: a threaded Si Γ run is not bit-reproducible run to run → CLOSED, not a defect (user ruling "Fix the test only")
+## ✅ quadratureMesh rename (2026-12-08, lane B, 37187fbd4..b869e8270): the run's one mesh recipe is named for what it is
 
-The 7-ULP difference is threaded roundoff, ten orders below ε.  The four `Deck` deck-vs-by-hand checks now compare to 1e-12 relative (`kSameRunRoundoff`, `src/Calculation/tests/Deck.C`).  The user, the same day: "for this sort of bit identical testing, if you have a good reason for it, then we need to put the extra effort to find a short *unit* test that demos the problem, rather than using brute force full SCF integration tests."
+**Ruling.** User 2026-12-07, relayed by the controller: *"yes rename it, quadratureMesh is fine."* and *"I am, suspicious because we do
+sometimes also evaluate things like ||rho[D]-rhi_fit||."*  The recipe called `xcMesh` builds every mesh a run makes, not the XC mesh
+alone: a molecule's or an atom's XC term, its mesh-borne Hartree (δ / direct sum / analytic / radial Poisson / multipole), its
+pseudopotential (molecule PP_Local / PP_NonLocal, the pseudo-atom's KB radial quadrature), the SAD seed and the HF seed's LDA sibling;
+on every kind the Δρ convergence measure and the site moments; on a solid the site partition, the raster routing, the pilot, the audits
+and the restart fingerprint.  The inventory (file:line, by consumer) is the notes file `laneB-xcMesh-inventory.md` of 2026-12-07.
+Renamed everywhere, solid included.  No number moves: every stage is a respelling.
 
-**The row as it stood:**
-| **Two identical Si Γ runs at 6 OpenMP threads differ by 7 ULP: a threaded run is not bit-reproducible run to run** (controller 2026-12-08, the day-20 cloud box, first box day at threads=6; every earlier box and every local sweep ran serial, so this never showed) | `Deck.ARunFromADeckEqualsTheSameRunBuiltByHand_Si_Gamma` (SIPP_SR, imposed, densityEcut 20): the deck run gives E = -7.1150614851034035, the same run built by hand -7.1150614851033973 (Δ 6.2e-15 > EXPECT_DOUBLE_EQ's 4 ULP), at the SAME worker count, so it is a schedule-dependent reduction (dynamic scheduling, an atomic or a critical accumulation), not the worker-count order of the row above.  It passed at 1 thread on main-06cb1c05 / land-day20 / land-day20h the same day | reproduce locally at `QCHEM_OPENMP_THREADS=6` in a loop, bisect the threaded regions (`QCHEM_DIAGNOSTICS` per term) to the first one whose output bits vary, make its reduction order-fixed; keep the test's bit claim (it is the right claim) · owner lane H · box log `~/Code/qchem6-runs/cloud/20261208-111136/land-day20b/LastTest.short.log` |
+**Stage 1, the C++ identifiers (37187fbd4).**  Old → new:
+- `RunOptions::xcMesh` / `Setup::xcMesh` / `RunIdentity::xcMesh` → `quadratureMesh`; `xcMeshKindOnly` → `quadratureMeshKindOnly`;
+  `RunOptions::Solid::xcMeshSymmetric` → `quadratureMeshSymmetric`
+- `MoleculeXCMesh` / `AtomXCMesh` / `SolidXCMesh` → `MoleculeQuadratureMesh` / `AtomQuadratureMesh` / `SolidQuadratureMesh`
+  (`MoleculeXCMesh` KEPT as a forwarding alias: pybind/ calls it, and lib-side work does not edit pybind/ -- flagged for its owner)
+- `qcMesh::XCMeshDefault` / `XCMeshSharpness` → `QuadratureMeshDefault` / `QuadratureMeshSharpness`; `policy::ResolveXCMesh` →
+  `ResolveQuadratureMesh`; `SolidSetup::InvariantXCMesh` → `InvariantQuadratureMesh`; `SolidCalculation::ResolvedXCMesh` →
+  `ResolvedQuadratureMesh`; `MoleculeCalculation::HasXCMesh` → `HasQuadratureMesh`
+- `SolidCalculation::XCMeshAudit` and `PostAction::Kind::XCMeshAudit` → `MeshAudit`
+- test names: `XCMeshSelector` suite → `QuadratureMeshSelector`; `GPW_LiF.Γ_Becke_XCMeshAuditReadsTheCurvatureError_Long` →
+  `Γ_Becke_MeshAuditReadsTheCurvatureError_Long`; the Deck / SolidSetup / Mesh cases spelling XCMesh likewise
+
+**Stage 2, the deck keys (5b9619644; doc 2e701d089).**  The old names keep READING as aliases, to the same run; a deck stating both
+spellings is refused; a record writes the new names only:
+- `xc.mesh` (and before it `solid.xcMesh`, the retired schema-1 place) → top-level `mesh`
+- `solid.xcMeshSymmetric` → `solid.meshSymmetric`
+- postSCF `xcMeshAudit` → `meshAudit` (the audit's record `action` too)
+- the record's `run.xcMesh` (a molecule's run summary) → `run.mesh`; the pilot's restate line writes `mesh`; the retired `QCHEM_BECKE_*` variables point at
+  `mesh.*`
+- the 13 repo decks stating `xc.mesh` and the 9 stating `solid.xcMeshSymmetric` respelled; `decks/states/` untouched
+
+**Stage 3, the record and fingerprint keys (f869f3af4).**  A state written before the rename reads its old keys as the new ones
+(`RecordOnlyLegacy`, SCFState.C), so it compares as a new file would; the vendored states stay unrefreshed:
+- fingerprint `grids.xcMesh` (solid, atom) → `grids.mesh`; `grids.xcMeshRadial` / `grids.xcMeshDegree` (molecule) → `grids.meshRadial` /
+  `grids.meshDegree`
+- report: gridPilot `sizes` `xcMesh` → `mesh`; `nonlinearMesh.siteMoments.source` → `mesh`; the solid pilot summary and `statedOver.grid`
+  → `mesh`; policy KindDefaults' filled-key name `xcMesh` → `mesh` (the deck key it fills); the run banner `mesh=`
+- gate `SolidState.AVendoredStatesOldMeshKeyReadsAsTheNewOne` (every file in decks/states/ reads with grids.mesh, none with the old key),
+  and end to end the resumed anchors GPW_MnO.Γ_U_Shub_Pol_Smear_Saved_CP2K_Long, GPW_MnO2.Γ_U_Shub_Pol_Smear_Saved_FixedDHoldsItsAnchor_Long,
+  GPW_Mn2Box.Γ_Becke_Pol_Smear_Saved_WidenedKeepsEachOrder_Long pass (2026-12-08)
+
+**Stage 4, the policy rows (b869e8270; trackers 00b61ce0f).**  A grep of the `policy` scope finds them under the new names:
+- `XCMeshInvariance` → `QuadratureMeshInvariance`
+- `SolidXCMeshRadial` / `Vetoed` / `UniformCoarse` / `UniformDearer` / `BeckeDenser` / `Settled` / `NotSettled` → `SolidQuadratureMesh…`
+- `MolecularXCMeshClimbs` / `PartlyStated` / `Settled` / `NotSettled` → `MolecularQuadratureMesh…`
+- `StatedXCMeshMissesEps` → `StatedQuadratureMeshMissesEps`; `XCMeshAngularUnaudited` → `QuadratureMeshAngularUnaudited`
+- the live trackers (OpenWork.md, OOD-SOLID-Cleanup.md) cite the new names; the history files keep the old ones verbatim
+
+**Left as they were:** comments naming retired classes (`XCMeshShare`, `MakeXCMesh`, `XCMeshSource`, `xcMeshPilot`), the histories, and
+the XC-specific names that ARE XC's (`MakeXCQuadrature`, `XCQuadratureParams`, `BeckeXCParams`, `XCPolicy.C`).
+
+**Landing sweep** (all four stages and 56cf68332): short 2174/2174; `scripts/anchordiff` against land42's log (its test names mapped through
+stage 1's renames) at 1e-10: 0 of 2147 moved, the three new gates in one log only.  Panel and periodic tiers not run; the resumed anchors
+above cover the restore path.  A tracker's descriptive text that spells `xc.mesh` or `xcMeshSymmetric` for past work stays: both read.
+
+## ✅ The Becke angular look-ahead raised an entry rung on a rule-family switch (lane A, 2026-12-08, lane-a-floorlinear 92a7d7450)
+
+**Fix: the chain estimate.**  r = d2/d1 >= 1 is "not geometric YET", not "divergent", when the rungs cross a rule family (Lebedev L35 ->
+GL L41).  `BeckeChainEstimate` telescopes the measured differences and closes at the first converging ratio, e0 = sum_{i<k} d_i +
+d_k/(1 - d_{k+1}/d_k) (k = 1 is the old `BeckeLookAheadEstimate`).  `ClimbBeckeLadder` looks one rung further (`BeckeClimbStep::further`)
+only while no ratio has converged AND the measured sum meets the target; a sum over the target (NaF PBE's plateau 1.45e-5 + 1.49e-5) or no
+rung further (the ladder's end, a site without the rule) raises as before.  On NaF LDA ε 1e-5: L29/L35 1.847e-6, L35/GL L41 2.538e-6,
+GL L41/L47 6.542e-7 -> estimate 5.27e-6 against 2e-5, (40, L29) kept, E -24.4310716159 = `kNaFBeckeE_eps1e5`.  The estimate over-reads
+here (it takes the jump d2 as the head of the geometric tail): the safe side.  Lane S's NaF PBE gates (free, imposed) still pass.
+
+**Tier escape (why short missed it):** no short gate had a ratio >= 1 under the target across a family switch; the only case was the
+`_Long` NaF eps test, and nobody read the nightly that went red 2026-12-04.  **Short gate now:** UTMesh
+`BeckeClimb.ARatioAboveOneAcrossARuleFamilySwitchLooksFurtherWhileTheMeasuredPartMeetsTheTarget` (the NaF numbers),
+`TheChainEstimateSumsTheMeasuredPartAndClosesAtTheFirstConvergingRatio`, `AnOpenChainWithNoRungFurtherRaisesAsBefore`.  The NaF test is
+off QCHEM_NIGHTLY with its plain gate restored.
+
+**Movers (short sweep 2176/2176):** 6, each a look-further on the same L35 -> GL L41 jump, each one angular rung lower within its ε
+(|dE| <= 7.9e-7; iterations equal or fewer): M_DFT H2S SADSeed eqCoreGuess (+7.9e-7, 20 -> 18), LiF IonicSAD (+2.4e-7), OxygenTripletPP
+SpinResolvedSeed (+9.3e-8, 47 -> 31), GPW_SiBox Γ_Imp_Smear_eqFinite, OSi_PP_U MultiSpeciesRouting, MeshAudit DunlapHartreeIsMeshFree
+(17 -> 9).  Observed, not changed: at ε 5e-6 the NaF (60, L29) rung reads r 0.887 across the same switch, a converging but near-1 ratio
+whose estimate (2.4e-5) over-reads and raises; the run settles at (60, GL L41).
+
+**The row as it stood:** | **The Becke angular look-ahead raises an entry rung 10× under target on a rule-family switch: NaF LDA ε 1e-5 climbs L29 -> L35** (lane A 2026-12-07, controller-filed; TIER ESCAPE: red on every nightly since 2026-12-04, unread) | The look-ahead (lane S 50d12d89a, landed 2026-12-04 as 0dc023897 "NaF PBE fix") settles the angular axis only on a converging ratio: r = d2/d1 >= 1 gives tail estimate = inf and a raise.  On `GPW_NaF.Γ_Imp_EnergyRunSizesItsBeckeMeshFromEps_Long` at ε 1e-5 (target 2e-5), pilot round 0: the entry rung (nR 40, L29 Lebedev) reads |dE_xc| **1.847e-6** against L35 Lebedev, then L35 against **GL L41 2.538e-6**, **r = 1.375** -> OVER, raised to (40, L35) (there r = 0.258, meets).  So an entry rung 10× under target is raised because the third rung switches rule FAMILY (Lebedev -> GL): the d2 across a family switch is not the same tail as d1.  The radial axis meets (1.437e-5).  The test asserted the entry rung (measured 2026-11-24, lane B); RED on main 50c047780 (serial, janr2) and on the day-19 cloud box alike; last GREEN nightly 2026-12-03 (f5d9264f, before 50d12d89a), red 12-04 af96abb4 onward.  A cost, not a wrong number (one raise).  The look-ahead exists for exactly this switch (NaF PBE L47/L53 agreed by accident across families, 31 uHa off), so "ignore the switch" is not a fix | design: take d2 within ONE family (the next rung of the same rule, Lebedev L41 if it exists, else the switch is a NEW measurement and r is not formed), or carry the family into the ratio; re-check lane S's NaF PBE case and the SeedTestReport replays.  Answer the tier escape: which short gate captures an angular raise on a family switch.  The test is on QCHEM_NIGHTLY asserting that one raise · owner lane A, after §3D "GDM from a molecule's SAD seed" · `src/Mesh/BeckeClimb.C` (`BeckeLookAheadEstimate`), `src/Mesh/Imp/BeckeClimb.C` ~104 |
+
+## ✅ The cold rutile relaxation set every long tier's wall (lane A, 2026-12-08, lane-a-floorlinear faf5cc8fe)
+
+A case on BOTH QCHEM_NIGHTLY and QCHEM_PERIODIC adds the label `periodicAndNightly`.  Every long tier's `-LE "panel|periodic"` and the
+periodic tier's `-L "panel|periodic"` match it as a substring; `scripts/nightly` now excludes only the exact labels (`-LE
+"^(panel|periodic)$"`) and keeps it.  Checked with ctest -N: the routine long tier 53 tests (the relax gone, its stationary twin kept), the
+periodic selection lists it, the nightly selection 54.  Only GPW_TiO2.k222_RelaxesToCP2KsCell_Long is on both lists today.  The §3E
+Uni-twin fix still takes it off QCHEM_NIGHTLY altogether when it lands.
+
+**The row as it stood:** · **The cold rutile relaxation sets every long tier's wall, serial, and idles the cloud box** (user 2026-12-08: "The c;loud box is only 50% utilized for much of this run." / "should I file an OpenWork row to move the cold TiO2 relaxation to the periodic tier?" "Yes"; controller-filed).  On the cpx62 box days 19 and 20 the long tier (`-L long -LE "panel|periodic"`, -j8 x1 thread) ran 2899 s / 2803 s, and that wall IS one test: `GPW_TiO2.k222_RelaxesToCP2KsCell_Long` (the next longest, 1315 s, ends ~25 min earlier, leaving 1 of 16 vCPU busy).  It is on QCHEM_PERIODIC (cold gate, twin `GPW_TiO2.k222_CP2KsCellIsStationary_Long`, "55 min, 4 threads"), but ALSO on QCHEM_NIGHTLY as a known red (the §3E "TiO2 k222 energy vs CP2K is MESH-limited" row), and the CMake rule "a case also on QCHEM_PERIODIC is taken off the periodic tier" relabels it `long;nightly;knownRed`, so every landing long sweep, every box long tier and the nightly run it, at the tier's thread count.  Controller fix already taken: box queues state `threads=1,4,4` from the next box day (runq's own default is x2).  Next action: run the cold relaxation in the PERIODIC tier only: the nightly known-red label set for a QCHEM_PERIODIC case becomes `long;periodic;nightly;knownRed` (or the long-tier filter drops `nightly` where the nightly already covers it), so the landing long tier sees the cheap twin and the panel/periodic pass the cold run; check `scripts/nightly` still runs it; then the long tier's wall falls to ~1300 s.  Owner: lane A (owns the TiO2 known-red row, whose Uni-twin fix takes it off QCHEM_NIGHTLY anyway) · root `CMakeLists.txt` QCHEM_NIGHTLY / QCHEM_PERIODIC, `~/Code/qchem6-runs/cloud/20261208-111136/main-06cb1c05/long.out`

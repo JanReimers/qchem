@@ -182,7 +182,7 @@ TEST(M_Calculation, OneDeltaFitPerHamiltonianHoldsEachBlocksPhiOnce)
         {
             report::Run run("H2O");
             auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"),
-                                     {.model=Model::LDA, .xcMesh=mesh, .coulomb=coulomb, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
+                                     {.model=Model::LDA, .quadratureMesh=mesh, .coulomb=coulomb, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
             EXPECT_TRUE(calc->Result());
             energy=calc->Energy();
         }
@@ -273,7 +273,7 @@ TEST(DZVP_H2O, HF_Imp_eqFree)
 }
 
 // engine=LibCint + {.imposeSymmetry=true}: the libcint-Cartesian orbital IBS is ALSO symmetry-adaptable (it
-// implements GetAoShells via Gaussian::Orbital_1E_IBS, like the MnD bases), so this must converge to the
+// implements GetAoLMultiplets via Gaussian::Orbital_1E_IBS, like the MnD bases), so this must converge to the
 // same energy as the MnD/un-blocked run.  Guards the {engine=libcint}x{symmetry} combination, previously
 // untested -- a symmetry-adaptation refactor once silently regressed it (libcint adapted via the old PGData
 // cast); this test locks it in.
@@ -539,7 +539,7 @@ TEST(M_Calculation, WaterLDASymmetryExactResumeStartsAtTheSavedAnswer)
 // CLAIM (ruled 2026-12-03, OOD row "fingerprint entries that classify REPRESENTATION"): the ENGINE is not the basis.  A saved D is a
 // matrix over the functions in their order and convention, and libcint's Cartesian components are permuted into PG's order, so a state
 // saved under MnD resumes EXACTLY under libcint (basis.componentConvention "pg-cartesian" both): the first iterate is the saved answer.
-// (The spherical crossing refuses by the same key; no libcint-spherical state can be written yet -- its GetAoShells is not wired, S3b.)
+// (The spherical crossing refuses by the same key; no libcint-spherical state can be written yet -- its GetAoLMultiplets is not wired, S3b.)
 TEST(DZVP_H2O, LibCint_HF_Saved_AnMnDStateResumesExactly)
 {
     const std::string path=StatePath("h2o_hf_mnd.h5");
@@ -564,9 +564,9 @@ TEST(DZVP_H2O, LibCint_HF_Saved_AnMnDStateResumesExactly)
 // the shells and cannot report them, so the state used to record only the basis name, irreps and sizes: a .bsd edited under the same
 // name with the same block sizes restarted without a refusal.  Now the facade records its unsymmetrized basis's shells, the very keys
 // that refuse an edited basis on an AO run -- so the two states of one basis carry them EQUAL.
-TEST(DZVP_H2O, HF_ASymmetryBlockedStateIdentifiesItsBasisByItsShells)
+TEST(DZVP_H2O, HF_ASymmetryBlockedStateIdentifiesItsBasisByItsLMultiplets)
 {
-    const auto shellKeys=[](bool symmetry)
+    const auto lMultipletKeys=[](bool symmetry)
     {
         const std::string path=StatePath(symmetry ? "h2o_salc_id.h5" : "h2o_ao_id.h5");
         auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::HF, .imposeSymmetry=symmetry, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
@@ -577,7 +577,7 @@ TEST(DZVP_H2O, HF_ASymmetryBlockedStateIdentifiesItsBasisByItsShells)
         EXPECT_TRUE(st) << (st ? "" : st.Error().details);
         return st ? st.Value().fingerprint.refuseNum : std::map<std::string, std::vector<double>>{};
     };
-    const auto salc=shellKeys(true), ao=shellKeys(false);
+    const auto salc=lMultipletKeys(true), ao=lMultipletKeys(false);
     for (const char* key : {"basis.shellL", "basis.shellComponents", "basis.shellPrimitives", "basis.exponents", "basis.coefficients"})
     {
         ASSERT_TRUE(salc.contains(key)) << "a SALC state does not record " << key;

@@ -125,7 +125,7 @@ public:
     //! same-species triple, so the candidates are \f$R=BA^{-1}\f$ over those triples, kept when
     //! orthogonal and a symmetry of the whole environment.  Always contains the identity; every
     //! \c SiteRotations op is among them (a crystal symmetry fixing the site maps its environment onto itself).
-    std::vector<rmat3d_t> SiteEnvironmentRotations(size_t atom, size_t shells=3, double tol=1e-4) const;
+    std::vector<rmat3d_t> SiteEnvironmentRotations(size_t atom, size_t coordinationSpheres=3, double tol=1e-4) const;
 
     size_t    GetNumSites     () const;
     size_t    GetNumBasisSites() const;
@@ -139,7 +139,7 @@ public:
     rvec3_t         GetCoordinate  (size_t SiteNumber) const;
     void          SplitCoordinate(const rvec3_t& r, rvec3_t& basis, Vector3D<int>& cell) const;
 
-    rvec_t      GetDistances    (size_t NumShells) const;
+    rvec_t      GetDistances    (size_t NumCoordinationSpheres) const;
     rvec3vec_t  GetBonds        (size_t BasisNumber, double distance) const;
     rvec3vec_t  GetBondsInSphere(size_t BasisNumber, double distance) const;
     //! The direct translations \f$R=A\,n\f$ of this lattice with \f$|R|\le\f$ \a distance, as integer triples \a n -- the

@@ -69,11 +69,11 @@ public:
     size_t NumChannels() const {return NumSites()*itsR.size()*itsNLM;}
     //! The nodes with r > 0.  An MHL rule's first node is r = 0 with weight 0: the point at the nucleus carries no charge.
     const std::vector<double>& Radii       () const [[clang::lifetimebound]] {return itsR;}
-    const std::vector<double>& ShellWeights() const [[clang::lifetimebound]] {return itsW;}   //!< \f$r_i^2dr_i\f$ on those nodes
+    const std::vector<double>& RadialSphereWeights() const [[clang::lifetimebound]] {return itsW;}   //!< \f$r_i^2dr_i\f$ on those nodes
 
     //! Is point \a g on a shell of its site, so that a charge there has moments?  Only the rule's zero-weight node AT a nucleus is not.
     //! CLIENT: the δ operator's symmetrization, which has no column for such a point (\c RadialPoissonCoulomb::Potential).
-    bool OnShell(size_t g) const {return itsItem[g]!=theNoShell;}
+    bool OnRadialSphere(size_t g) const {return itsItem[g]!=theNoRadialSphere;}
 
     //! \f$Q_{lm}(i)=\sum_{g\in\text{shell }i}q_gY_{lm}(\Omega_g)\f$ for each site, of \a q, one entry per mesh point.
     channels_t Moments(const rvec_t& q) const;
@@ -144,16 +144,16 @@ public:
     //! their channels are not smooth in r, and a spline to the other sites' points loses charge: 30x the mesh's own error on TeF₆ PP
     //! 80/29, in the bonds, unmoved by the angular rule, and it stalls at 1e-4 with the radial count.  That made Eee 6.4 mHa wrong.
     //! Here \f$Y_{lm}\f$ is orthonormal, so \f$f\f$ keeps its charge exactly; \f$g\f$, the smooth one, is the one that travels.
-    double OwnShellOverlap(const channels_t& F, const channels_t& G) const;
-    //! \brief \f$\partial/\partial F\f$ of \c OwnShellOverlap(F, G): each site's OWN-SHELL projection of the field whose channels are \a G,
-    //! \f$P_{A,lm}(i)=W_i\sum_da_dY_{lm}(\Omega_d)\,g(R_A+r_i\Omega_d)\f$, so \c OwnShellOverlap(F,G) = F . P.  CLIENT: the multipole Hartree's
+    double OwnRadialSphereOverlap(const channels_t& F, const channels_t& G) const;
+    //! \brief \f$\partial/\partial F\f$ of \c OwnRadialSphereOverlap(F, G): each site's OWN-SHELL projection of the field whose channels are \a G,
+    //! \f$P_{A,lm}(i)=W_i\sum_da_dY_{lm}(\Omega_d)\,g(R_A+r_i\Omega_d)\f$, so \c OwnRadialSphereOverlap(F,G) = F . P.  CLIENT: the multipole Hartree's
     //! exact Fock (X-a-2, \c MultipoleCoulomb).  Threaded over (site, shell), each item its own: the same bits at any thread count.
-    channels_t OwnShellProjection(const channels_t& G) const;
-    //! \brief \f$\partial/\partial G\f$ of \c OwnShellOverlap(F, G): the shell grid's synthesis read BACKWARDS, every site's channels from the
+    channels_t OwnRadialSphereProjection(const channels_t& G) const;
+    //! \brief \f$\partial/\partial G\f$ of \c OwnRadialSphereOverlap(F, G): the shell grid's synthesis read BACKWARDS, every site's channels from the
     //! weights \f$W_ia_df_A(r_i,\Omega_d)\f$ at each site's shell points (\c AtPointAdjoint, as \c SynthesizeAdjoint at the mesh points).
     //! Threaded over (site, chunk of shell points) with a FIXED chunk count, each chunk's sums reduced in chunk order: the same bits at any
     //! thread count.  CLIENT: the multipole Hartree's exact Fock (X-a-2).
-    channels_t OwnShellProjectionAdjoint(const channels_t& F) const;
+    channels_t OwnRadialSphereProjectionAdjoint(const channels_t& F) const;
 
     //! The channels as one vector, sites in order: the coefficient axis of a fit basis over them.
     rvec_t     Flatten(const channels_t& Q) const;
@@ -195,10 +195,10 @@ private:
     int    itsLMax;
     size_t itsNLM;
     std::vector<double> itsLogR;
-    std::vector<std::vector<size_t>> itsShell;   //!< point indices per (site, shell)
+    std::vector<std::vector<size_t>> itsRadialSpheres;   //!< point indices per (site, shell)
     std::vector<size_t> itsOwner;                //!< each point's site block (\c NumSites() for none)
-    static constexpr size_t theNoShell=size_t(-1);
-    std::vector<size_t> itsItem;                 //!< each point's (site, shell) item \f$a\,n_R+i\f$, \c theNoShell for none (\c OnShell)
+    static constexpr size_t theNoRadialSphere=size_t(-1);
+    std::vector<size_t> itsItem;                 //!< each point's (site, shell) item \f$a\,n_R+i\f$, \c theNoRadialSphere for none (\c OnRadialSphere)
     std::vector<size_t> All() const;             //!< every point, in order: the full transforms' \a idx
     std::vector<double> itsPmm, itsA, itsB;      //!< the \f$Y_{lm}\f$ recursion's constants
 };

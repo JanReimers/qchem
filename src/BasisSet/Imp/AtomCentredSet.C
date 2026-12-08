@@ -3,7 +3,7 @@ module;
 #include <cmath>
 module qchem.BasisSet.AtomCentredSet;
 import std.compat;
-import qchem.Math.Angular;   // Math::SphericalShell -- the set's harmonics (BareCoulomb's Gaunt factors)
+import qchem.Math.Angular;   // Math::SphericalLMultiplet -- the set's harmonics (BareCoulomb's Gaunt factors)
 import qchem.Math.GaussianSlater;   // Math::SlaterRk: R^k between the radial pair densities (the one kernel, D-RK-ONCE)
 
 namespace qchem::BasisSet
@@ -44,10 +44,10 @@ double SphereMoment(int a, int b, int c)
     return 2.0*std::tgamma(0.5*(a+1))*std::tgamma(0.5*(b+1))*std::tgamma(0.5*(c+1))/std::tgamma(0.5*(a+b+c+3));
 }
 using Harmonic = std::vector<Math::CartTerm>;
-// The set's angular convention: SphericalShell(l)[l+m] at a POSITIVE scale to unit norm on the sphere.
+// The set's angular convention: SphericalLMultiplet(l)[l+m] at a POSITIVE scale to unit norm on the sphere.
 std::vector<Harmonic> UnitHarmonics(int l)
 {
-    std::vector<Harmonic> h=Math::SphericalShell(l);
+    std::vector<Harmonic> h=Math::SphericalLMultiplet(l);
     for (Harmonic& y : h)
     {
         double n2=0.0;

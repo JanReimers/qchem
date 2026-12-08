@@ -62,7 +62,7 @@ class IrrepBasisSet
 
         //! libcint serves both angular kinds from one class; spherical mode delivers 2l+1 real-harmonic
         //! components while the PGData base still holds the Cartesian layout (so the extractor must NOT read
-        //! it as Cartesian -- see GetAoShells).
+        //! it as Cartesian -- see GetAoLMultiplets).
         bool IsSpherical() const {return itsSpherical;}
 
     private:
@@ -82,11 +82,11 @@ public:
     Orbital_IBS(const std::shared_ptr<BasisCache>& cache, Reader*, const Structure*, bool spherical=false);
     Orbital_IBS(const std::shared_ptr<BasisCache>& cache, const rvec_t& exponents, size_t L, const Structure*, bool spherical=false);
 
-    //! AO shells for SALC.  Cartesian mode delegates to the Cartesian ExtractAoShells (libcint's Cartesian
+    //! AO shells for SALC.  Cartesian mode delegates to the Cartesian ExtractAoLMultiplets (libcint's Cartesian
     //! PGData layout matches PG_Cart's); spherical mode throws -- libcint's own real-harmonic order/norm is
     //! not yet convention-matched (S3b), so it must NOT be silently read as Cartesian.
-    virtual std::vector<Symmetry::Molecule::AoShell> GetAoShells() const override;   // Gaussian::Orbital_1E_IBS
-    //! Its shells' labels in Cartesian mode; NONE (empty) in spherical mode, for the reason \c GetAoShells throws there: libcint's
+    virtual std::vector<Symmetry::Molecule::AoLMultiplet> GetAoLMultiplets() const override;   // Gaussian::Orbital_1E_IBS
+    //! Its shells' labels in Cartesian mode; NONE (empty) in spherical mode, for the reason \c GetAoLMultiplets throws there: libcint's
     //! real-harmonic component order is not ours, and naming its functions by ours would be the silent trap.
     virtual std::vector<FunctionLabel> MakeFunctionLabels() const override;
 };

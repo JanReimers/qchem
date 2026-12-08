@@ -99,10 +99,10 @@ TEST_F(RelAngularIntegralsTests, DirectSymmetry)
 // for a and c each collapse to 1 (completeness), and the two independent ms sums
 // each contribute a factor of 2.
 // Σ_{κa,κb∈{κm,κp}} Σ_{mja,mjc} RelDirect (κa,κb,mja,mjc) = 4 × Σ_{ma,mc} NR_Direct (l,l,ma,mc)
-TEST_F(RelAngularIntegralsTests, CombinedShellsEqualNR)
+TEST_F(RelAngularIntegralsTests, CombinedLMultipletsEqualNR)
 {
-    struct LShell { int l, κminus, κplus; }; // κminus=l (j=l-½), κplus=-(l+1) (j=l+½)
-    for (auto [l,κm,κp] : std::initializer_list<LShell>{{1,1,-2},{2,2,-3},{3,3,-4}})
+    struct RelativisticLPair { int l, κminus, κplus; }; // κminus=l (j=l-½), κplus=-(l+1) (j=l+½)
+    for (auto [l,κm,κp] : std::initializer_list<RelativisticLPair>{{1,1,-2},{2,2,-3},{3,3,-4}})
     {
         rvec11_t Ak_rel(0.0);
         for (int κa : {κm, κp})

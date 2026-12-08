@@ -42,7 +42,7 @@ import qchem.ChargeDensity.DensitySampler;  // the XC sampling engine (its own m
 import qchem.BasisSet.G_FieldEvaluator;           // G_RasterTransform -- the uniform probe's own point count
 import qchem.Mesh.Angular;                        // MakeAngular (the rotated-Lebedev bond-angle probe)
 import qchem.Mesh;                                // qcMesh::MeshParams / UnitCellKind (the Becke XC quadrature)
-import qchem.Mesh.XCPolicy;                       // BeckeXCParams / XCMeshSharpness (the grid calibrations)
+import qchem.Mesh.XCPolicy;                       // BeckeXCParams / QuadratureMeshSharpness (the grid calibrations)
 import qchem.SCFIterator;                        // cSCFIterator, SCFParams
 import qchem.SCFParams;                          // SCFParams
 import qchem.ChargeDensity.Seed;                 // SeedStrategy
@@ -262,7 +262,7 @@ TEST(GPW_Al, k222_Uni_Imp_Smear_GlobalMu_eqFree)
         RunOptions o=AlOptions(al, imposed ? "Al FCC 2x2x2 IBZ (stated grid)" : "Al FCC 2x2x2 full mesh (stated grid)");
         o.imposeSymmetry=imposed;
         o.solid.densityEcut=20.0; o.accuracy.eps=0.0;                     // ONE stated raster, no pilot: the claim is the fold, not the grid
-        SolidXCMesh(o).cellKind=qcMesh::UnitCellKind::Uniform;            // ... and one XC grid for both arms
+        SolidQuadratureMesh(o).cellKind=qcMesh::UnitCellKind::Uniform;            // ... and one XC grid for both arms
         SCFParams par=AlGates(); par.SmearingkT=0.01;
         o.scf=par;
         auto calc=qchem::SolidCalculation::Prepare(SolidSetup::Resolve(lat, MakeBasisLowQ(*al.cell, BasisSetData::VALENCE_LOWQ_SR), o)).TakeValue();

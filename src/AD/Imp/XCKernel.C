@@ -76,7 +76,7 @@ inline double IntPow(double x, int n) { double p=1.0; for (int i=0;i<n;i++) p*=x
 //! The basis values at \a r: Cartesian Gaussians riding with their atoms.
 inline void AO(const XCKernelData& d, const double* R, const double* r, double* phi)
 {
-    for (const XCShell& s : d.shells)
+    for (const XCLMultiplet& s : d.lMultiplets)
     {
         const double dx=r[0]-R[3*s.atom], dy=r[1]-R[3*s.atom+1], dz=r[2]-R[3*s.atom+2], r2=dx*dx+dy*dy+dz*dz;
         double rad=0.0;
@@ -178,7 +178,7 @@ void Check(const XCKernelData& d, const std::vector<double>& R)
     if (d.nbf>kMaxBF)      throw std::invalid_argument("XCKernel: "+std::to_string(d.nbf)+" basis functions; the kernel's tables hold "+std::to_string(kMaxBF));
     if (R.size()!=3*d.natom || d.D.size()!=d.nbf*d.nbf || d.u.size()!=3*d.w.size() || d.nBlocks<1)
         throw std::invalid_argument("XCKernel: inconsistent data (R, D, mesh template or block count)");
-    for (const XCShell& s : d.shells)
+    for (const XCLMultiplet& s : d.lMultiplets)
         if (s.atom>=d.natom || s.offset+s.powers.size()>d.nbf || s.norms.size()!=s.powers.size() || s.coefficients.size()!=s.exponents.size())
             throw std::invalid_argument("XCKernel: a shell does not fit the basis");
 }

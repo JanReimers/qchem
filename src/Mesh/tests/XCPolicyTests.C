@@ -72,8 +72,8 @@ TEST(XCPolicy, DefaultNUniformResolvesOnlyVerySoftBases)
 // would destroy the selector without failing any other test.
 TEST(XCPolicy, UniformCostGrowsWithSharpnessAndBeckeDoesNot)
 {
-    XCMeshSharpness soft {.cellEdge=10.26, .nAtoms=2, .alphaMax=2.0};
-    XCMeshSharpness sharp{.cellEdge=10.26, .nAtoms=2, .alphaMax=40.0};
+    QuadratureMeshSharpness soft {.cellEdge=10.26, .nAtoms=2, .alphaMax=2.0};
+    QuadratureMeshSharpness sharp{.cellEdge=10.26, .nAtoms=2, .alphaMax=40.0};
     EXPECT_GT(UniformMeshCost(sharp), 10*UniformMeshCost(soft))
         << "alpha_max 2 -> 40 is a 20x cutoff, so ~20^1.5 ~ 89x in points";
     const MeshParams becke=BeckeXCParams();
@@ -85,7 +85,7 @@ TEST(XCPolicy, UniformCostGrowsWithSharpnessAndBeckeDoesNot)
 // ~2x the free mesh -- measured 1.97x at degree 29).
 TEST(XCPolicy, BeckeCostIsAtomsTimesRadialTimesDirections)
 {
-    XCMeshSharpness s{.cellEdge=10.26, .nAtoms=2, .alphaMax=2.0};
+    QuadratureMeshSharpness s{.cellEdge=10.26, .nAtoms=2, .alphaMax=2.0};
     MeshParams mp=BeckeXCParams(40, 2.0, 29);
     mp.angular=AngularKind::GaussLegendre;
     EXPECT_EQ(AngularDirections(AngularKind::GaussLegendre,29), 450);   // (L+1)^2/2
@@ -110,8 +110,8 @@ TEST(XCPolicy, LebedevDirectionsRoundUpThroughTheGaps)
 // basis with a semicore PP (Na q9, alpha=15.4) needs a finer uniform grid than the basis alone implies.
 TEST(XCPolicy, PPSharpnessRaisesTheUniformRequirement)
 {
-    XCMeshSharpness noPP{.cellEdge=8.7, .nAtoms=2, .alphaMax=2.0};
-    XCMeshSharpness withPP=noPP; withPP.alphaPP=15.43;                  // Na q9
+    QuadratureMeshSharpness noPP{.cellEdge=8.7, .nAtoms=2, .alphaMax=2.0};
+    QuadratureMeshSharpness withPP=noPP; withPP.alphaPP=15.43;                  // Na q9
     EXPECT_DOUBLE_EQ(RequiredUniformCutoff(noPP  ), 4.0);
     EXPECT_DOUBLE_EQ(RequiredUniformCutoff(withPP), 4.0+15.43);
     EXPECT_GT(UniformMeshCost(withPP), UniformMeshCost(noPP));
@@ -154,7 +154,7 @@ TEST(XCPolicy, RadialRatioFloorSeparatesProductionFromTheMeasuredInadequateClass
 }
 
 //================================================================================================
-//  The Auto-recipe check (the selector itself is policy: qchem::policy::ResolveXCMesh, src/Calculation/tests/XCRoutePolicy.C)
+//  The Auto-recipe check (the selector itself is policy: qchem::policy::ResolveQuadratureMesh, src/Calculation/tests/XCRoutePolicy.C)
 //================================================================================================
 
 // AUTO PICKS THE KIND, NOT THE RECIPE (OpenWork §3, 2026-10-26): a grid field set beside Auto used to be DROPPED (a β-MnO₂ mesh-
@@ -170,7 +170,7 @@ TEST(XCPolicy, AGridFieldSetUnderAutoThrowsNamingIt)
     EXPECT_NO_THROW(RequireNoRecipeUnderAuto(b)) << "stating the kind: the field is honoured";
     MeshParams d; d.cellKind=UnitCellKind::Auto;
     EXPECT_NO_THROW(RequireNoRecipeUnderAuto(d)) << "nothing set";
-    EXPECT_NO_THROW(RequireNoRecipeUnderAuto(XCMeshDefault())) << "the facade default";
+    EXPECT_NO_THROW(RequireNoRecipeUnderAuto(QuadratureMeshDefault())) << "the facade default";
 }
 
 // When the selector IS armed it must SIZE the uniform mesh it hands back -- returning a bare cellKind would
@@ -178,7 +178,7 @@ TEST(XCPolicy, AGridFieldSetUnderAutoThrowsNamingIt)
 // (Verified through the arithmetic rather than the env latch, which is a process-lifetime static.)
 TEST(XCPolicy, AnArmedUniformVerdictWouldCarryItsOwnCutoff)
 {
-    XCMeshSharpness soft{.cellEdge=10.26, .nAtoms=2, .alphaMax=2.0, .alphaPP=2.58};
+    QuadratureMeshSharpness soft{.cellEdge=10.26, .nAtoms=2, .alphaMax=2.0, .alphaPP=2.58};
     const double eReq=RequiredUniformCutoff(soft);
     EXPECT_GT(eReq, UniformCutoff(soft.cellEdge, MeshParams{}.nUniform))
         << "if the default nUniform already sufficed, sizing the verdict would be pointless -- and this "
@@ -211,7 +211,7 @@ TEST(XCPolicy, NoDefaultRungOrAuditReferenceIsAligned)
     const qcMesh::MeshParams def=qcMesh::BeckeXCParams();
     EXPECT_EQ(def.angular, qcMesh::AngularKind::Lebedev);
     EXPECT_EQ(def.angRot, cal.angRot);
-    EXPECT_EQ(qcMesh::XCMeshDefault().angRot, cal.angRot);
+    EXPECT_EQ(qcMesh::QuadratureMeshDefault().angRot, cal.angRot);
     EXPECT_EQ(qcMesh::BeckeXCParams(20,2,24).angRot, 0.0) << "below degree 29 the rule is GL, unmeasured rotated";
     qcMesh::MeshParams m=def;
     while (auto n=qcMesh::BeckeAngularRungAbove(m, cal)) { EXPECT_EQ(n->angRot, cal.angRot) << "degree " << n->angularDegree; m=*n; }

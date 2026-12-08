@@ -464,7 +464,7 @@ private:
     //!@{
     //! NON-OWNING.  The composition root (SolidCalculation / MoleculeCalculation / AtomCalculation, or a test
     //! harness) owns the Hamiltonian and must outlive this iterator.  It is a pure function of
-    //! (structure, basis, species, functional, xcMesh, vxcFit), so ONE serves a whole annealed run.
+    //! (structure, basis, species, functional, quadratureMesh, vxcFit), so ONE serves a whole annealed run.
     ham_t*          itsHamiltonian;
     //! NON-OWNING, and deliberately REPLACED per anneal stage by the owner: a stage change invalidates the
     //! Pulay/DIIS history, and the accelerator TYPE itself changes (anneal on Ladder, finish on GDM).

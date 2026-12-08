@@ -3,7 +3,9 @@
 # move to nightly", and the long tier moves to nightly the same day).
 #
 # The known-red cases (root CMakeLists QCHEM_NIGHTLY: each asserts its OWN known failure, so it passes only on that failure) carry the
-# labels `long;nightly`, so ONE ctest selection runs both: `-L long -LE "panel|periodic"`.  One run, not two, because ctest balances
+# labels `long;nightly`, so ONE ctest selection runs both: `-L long -LE "^(panel|periodic)$"`.  The exclusion is ANCHORED: a known red that is
+# also a periodic cold gate carries `periodicAndNightly`, which the unanchored `-LE "panel|periodic"` of a landing or box long tier skips and
+# this run keeps (root CMakeLists item 6; the cold rutile relaxation, controller 2026-12-08).  One run, not two, because ctest balances
 # longest-first across -j4 and the rutile relaxation alone outlasts the rest of both tiers: run apart, three slots would sit idle.
 # It builds main's tip in its OWN worktree (~/Code/qchem-nightly, detached at the local `main` ref), never qchem-main, which the
 # controller leaves on unlanded merges.  Serial OpenMP, like a landing sweep.  The run goes through snaprun (one frozen build for the
@@ -32,7 +34,7 @@ if [ ! -f "$B/build.ninja" ]; then
 fi
 flock "$R/.build.lock" "$SRC/scripts/memsafe" -H 8G ninja -C "$B" -j4 allTests > "$TAG.out" 2>&1 \
     || { echo "BUILD FAILED at $SHA (see $TAG.out)" > "$TAG.summary"; cat "$TAG.summary"; exit 1; }
-cd "$B" && "$SRC/scripts/snaprun" "$R/heavy" "$SRC/scripts/memsafe" -H 6G ctest -j4 -L long -LE "panel|periodic" >> "$TAG.out" 2>&1
+cd "$B" && "$SRC/scripts/snaprun" "$R/heavy" "$SRC/scripts/memsafe" -H 6G ctest -j4 -L long -LE "^(panel|periodic)$" >> "$TAG.out" 2>&1
 cp "$B/Testing/Temporary/LastTest.log" "$TAG.log" 2>/dev/null
 BASE=$(ls -t "$R"/anchors/main-*_long.log 2>/dev/null | head -1)
 { echo "nightly $SHA $(date -Is)"

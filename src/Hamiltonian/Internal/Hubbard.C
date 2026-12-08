@@ -54,7 +54,7 @@ import qchem.BasisSet.BareCoulombSource;         // ERI4Block (ManifoldIntegrals
 import qchem.Mesh.Integrator;                   // qcMesh::MatrixForward / MatrixAdjoint
 import qchem.Symmetry;                          // sym_t
 import qchem.SlotMap;                           // InstanceSlotMap: the per-block projectors
-import qchem.Symmetry.Molecule.OperationRep;    // AoShell (rep + per-component norm), BuildOnSiteRep -- the site group on a manifold
+import qchem.Symmetry.Molecule.OperationRep;    // AoLMultiplet (rep + per-component norm), BuildOnSiteRep -- the site group on a manifold
 export import qchem.Symmetry.IsotypicDecomposition;   // the slot table IS its branches (V1.40)
 import qchem.Symmetry.Irrep;                    // Spin, SpinGroup, SpinIrreps
 import qchem.Structure;
@@ -224,12 +224,12 @@ public:
     virtual mat_t<dcmplx> GetMatrix(const cobs_t* bra, const cobs_t* ket, const Spin& s,
                              const TransitionDensity<dcmplx>& delta) const override;
     //!@}
-    //! What a manifold is on a block: its column indices (from the AoShellSource face; throws on a Cartesian
+    //! What a manifold is on a block: its column indices (from the AoLMultipletSource face; throws on a Cartesian
     //! d) and the shells that carry its angular rep (ALL the selected shells: a LOWDIN manifold is every l-shell).
     struct Selection
     {
         std::vector<std::vector<size_t>>                      cols;
-        std::vector<std::vector<Symmetry::Molecule::AoShell>> shells;
+        std::vector<std::vector<Symmetry::Molecule::AoLMultiplet>> lMultiplets;
     };
     Selection Select(const BasisSet::Orbital_1E_IBS<double>&) const;
     Selection Select(const BasisSet::Orbital_1E_IBS<dcmplx>&) const;
@@ -319,7 +319,7 @@ private:
     //!@{
     bool PseudoAtomic() const {return bool(itsSet);}
     template <class U> LowdinProjector<U> AtomicProjector(const BasisSet::Orbital_DFT_IBS<U,dcmplx>&) const;
-    std::vector<Symmetry::Molecule::AoShell> SetShells(size_t M) const;
+    std::vector<Symmetry::Molecule::AoLMultiplet> SetLMultiplets(size_t M) const;
     //!@}
     //! \name The derivative's pieces (Imp/Hubbard_Forces.C)
     //!@{
@@ -329,7 +329,7 @@ private:
     //!@}
     //! Build \c itsSym[M] from the manifold's shells and its \c siteOps / \c greyOps (once, in BuildBlocks),
     //! and say the slot table once (pin 17).
-    void BuildSymmetry(size_t M, const std::vector<Symmetry::Molecule::AoShell>& shells) const;
+    void BuildSymmetry(size_t M, const std::vector<Symmetry::Molecule::AoLMultiplet>& lMultiplets) const;
 
     std::shared_ptr<const Structure> itsSt;
     std::vector<HubbardManifold>     itsManifolds;

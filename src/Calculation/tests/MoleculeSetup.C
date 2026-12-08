@@ -28,7 +28,7 @@ Molecule OneAtom(int Z)
 }
 } // namespace
 
-TEST(MoleculeSetup, AnOpenShellIsPromotedToPolarizedAndItsParityIsChecked)
+TEST(MoleculeSetup, AMultiplicityAboveOneIsPromotedToPolarizedAndItsParityIsChecked)
 {
     const auto s=MoleculeSetup::Resolve(OneAtom(7), {.multiplicity=4, .model=Model::HF, .molecule={.basis="dzvp"}});
     EXPECT_EQ(s->opts.spin, SpinGroup::Polarized);
@@ -270,7 +270,7 @@ TEST(MoleculeSetup, APointsMeshMakerBuildsOverThePointNotTheReference)
     const std::vector<rvec3_t> at=positions(*p.structure), ref=positions(*s->structure);
     for (size_t a=0; a<R.size(); a++) EXPECT_EQ(norm(at[a]-R[a]), 0.0) << "the point is at R";
     EXPECT_EQ(norm(ref[1]-rvec3_t(0,0,1.4)), 0.0) << "the reference does not move";
-    qcMesh::MeshParams mp=s->xcMesh; mp.nRadial=20; mp.angularDegree=7;
+    qcMesh::MeshParams mp=s->quadratureMesh; mp.nRadial=20; mp.angularDegree=7;
     const qcMesh::Mesh got=p.meshMaker->Make(mp), want=MakeMesh(Molecule(*p.structure), mp);
     ASSERT_EQ(got.size(), want.size());
     ASSERT_EQ(got.NSites(), size_t(2));
@@ -350,6 +350,23 @@ TEST(MoleculeSetup, TheCoulombRouteHeuristicFilesItsCandidatesAndCalibration)
     EXPECT_TRUE(PolicyRows("CoulombRoute stated", "CoulombRoute").empty()) << "a stated route or Hartree grid: nothing was chosen";
 }
 
+// THE MULTIPOLE HARTREE IS AN EXPERT ROUTE (user ruling 2026-12-08, "Multipole. b) expert option"): stated, it runs as stated and files
+// ONE CoulombFit row that says so; the route heuristic never offers it (not a candidate), and an unstated run never resolves to it.
+TEST(MoleculeSetup, AStatedMultipoleHartreeRunsAsAnExpertRouteAndSaysSo)
+{
+    using CF=Hamiltonian::CoulombFit;
+    std::shared_ptr<const MoleculeSetup> mp, plain;
+    { report::Run run("Multipole stated");   mp   =MoleculeSetup::Resolve(Water(), {.model=Model::LDA, .coulomb={.fit=CF::Multipole}, .molecule={.basis="dzvp"}}); }
+    { report::Run run("Multipole unstated"); plain=MoleculeSetup::Resolve(Water(), {.model=Model::LDA, .molecule={.basis="dzvp"}}); }
+    EXPECT_EQ(mp->opts.coulomb.fit, CF::Multipole) << "honoured as stated";
+    const auto rows=PolicyRows("Multipole stated", "CoulombFit");
+    ASSERT_EQ(rows.size(), 1u);
+    EXPECT_NE(rows[0].dump().find("EXPERT"), std::string::npos) << rows[0].dump(1);
+    EXPECT_NE(plain->opts.coulomb.fit, CF::Multipole) << "never a default";
+    for (const auto& c : PolicyRows("Multipole unstated", "CoulombRoute").at(0)["detail"]["candidates"])
+        EXPECT_EQ(c["route"].get<std::string>().find("multipole"), std::string::npos) << "the heuristic never offers it: " << c.dump();
+}
+
 TEST(MoleculeSetup, AMoleculesMeshIsInvariantUnderItsD2hTypeSubgroupAndSaysSo)
 {
     std::shared_ptr<const MoleculeSetup> lda, imposed, hf;
@@ -389,15 +406,15 @@ TEST(MoleculeSetup, AMoleculesMeshKeepsTheLabFrameWhereItMustAndSaysWhy)
     EXPECT_NE(r[0].dump().find("symmetric to more digits"), std::string::npos) << r[0].dump();
 
     RunOptions o{.model=Model::LDA, .molecule={.basis="dzvp"}};
-    o.xcMesh=qcMesh::MeshParams{}; o.xcMesh->nRadial=40; o.xcMesh->angular=qcMesh::AngularKind::Lebedev; o.xcMesh->angularDegree=7;
+    o.quadratureMesh=qcMesh::MeshParams{}; o.quadratureMesh->nRadial=40; o.quadratureMesh->angular=qcMesh::AngularKind::Lebedev; o.quadratureMesh->angularDegree=7;
     { report::Run run("MeshSymmetry coarse"); coarse=MoleculeSetup::Resolve(Water(), o); }
     EXPECT_TRUE(coarse->MakePoint().meshSymmetry->MeshOps().empty()) << "the 24-direction rule cannot carry the frame";
     EXPECT_NE(PolicyRows("MeshSymmetry coarse", "MeshSymmetry")[0].dump().find("degree 9"), std::string::npos);
 
     // A ROTATED rule (BeckeXCParams() carries the cubic-site calibration's angRot) is a stated orientation: kept, in the lab frame.
     std::shared_ptr<const MoleculeSetup> rotated;
-    o.xcMesh=qcMesh::BeckeXCParams(); o.xcMesh->angularDegree=41;
-    ASSERT_NE(o.xcMesh->angRot, 0.0) << "this case needs the calibrated rotation";
+    o.quadratureMesh=qcMesh::BeckeXCParams(); o.quadratureMesh->angularDegree=41;
+    ASSERT_NE(o.quadratureMesh->angRot, 0.0) << "this case needs the calibrated rotation";
     { report::Run run("MeshSymmetry rotated"); rotated=MoleculeSetup::Resolve(Water(), o); }
     EXPECT_TRUE(rotated->MakePoint().meshSymmetry->MeshOps().empty()) << "a rotated rule cannot carry the frame";
     EXPECT_NE(PolicyRows("MeshSymmetry rotated", "MeshSymmetry")[0].dump().find("angRot"), std::string::npos);

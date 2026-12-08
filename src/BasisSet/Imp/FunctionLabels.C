@@ -5,12 +5,12 @@ import std.compat;
 namespace qchem::BasisSet
 {
 
-std::vector<FunctionLabel> LabelsFromAoShells(const std::vector<Symmetry::Molecule::AoShell>& shells)
+std::vector<FunctionLabel> LabelsFromAoLMultiplets(const std::vector<Symmetry::Molecule::AoLMultiplet>& lMultiplets)
 {
     size_t n=0;
-    for (const auto& sh : shells) n=std::max(n, sh.offset+sh.nComponents());
+    for (const auto& sh : lMultiplets) n=std::max(n, sh.offset+sh.nComponents());
     std::vector<FunctionLabel> labels(n);
-    for (const auto& sh : shells)
+    for (const auto& sh : lMultiplets)
     {
         const auto mono=sh.rep->Monomials();      // Cartesian: the monomial names its component; spherical: empty, named by index
         for (size_t c=0;c<sh.nComponents();c++)

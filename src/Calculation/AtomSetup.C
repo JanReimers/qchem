@@ -16,7 +16,7 @@ import qchem.Hamiltonian.Factory;   // Hamiltonian::Model (the view's default)
 export namespace qchem
 {
 
-//! The atom's DEFAULT XC mesh (unstated \c RunOptions::xcMesh): the RADIAL-ONLY set (\c AngularKind::None, one direction at 4 pi), exact
+//! The atom's DEFAULT XC mesh (unstated \c RunOptions::quadratureMesh): the RADIAL-ONLY set (\c AngularKind::None, one direction at 4 pi), exact
 //! because the atom's density is spherical by construction; \c nRadial 0 = unstated: the run enters at 50 MHL points and climbs to eps.
 inline const qcMesh::MeshParams kAtomMeshDefault = {.radial = qcMesh::RadialKind::MHL, .nRadial = 0, .mhl_m = 3, .mhl_alpha = 2.0,
                                                     .angular = qcMesh::AngularKind::None, .angularDegree = 0, .beckeOrder = 2};
@@ -40,7 +40,7 @@ inline constexpr bool IsDirac(Hamiltonian::Model m) {return m==Hamiltonian::Mode
 //! pseudo-atom, as they state every kind's pseudopotentials.)  (\c saveStateTo is every kind's checkpoint, V-FACADE-PARITY P3.)
 RunOptions AtomOptions(const RunOptions& asked);
 //! A caller that edits ONE field of an atom's XC mesh starts from the atom's default (\c kAtomMeshDefault), filled on first use.
-inline qcMesh::MeshParams& AtomXCMesh(RunOptions& o) { if (!o.xcMesh) o.xcMesh=kAtomMeshDefault; return *o.xcMesh; }
+inline qcMesh::MeshParams& AtomQuadratureMesh(RunOptions& o) { if (!o.quadratureMesh) o.quadratureMesh=kAtomMeshDefault; return *o.quadratureMesh; }
 
 //! \brief THE RUN SETUP of a radial atom: \c RunOptions as asked, plus every decision resolved from them ONCE.
 //!
@@ -48,7 +48,7 @@ inline qcMesh::MeshParams& AtomXCMesh(RunOptions& o) { if (!o.xcMesh) o.xcMesh=k
 //! told otherwise; the old radial-only spelling, Lebedev at degree 0, read as \c AngularKind::None), \c acc, \c accParams (over the molecular
 //! defaults at the atom's Z-scaled DIIS engage gate), \c accelerator, \c structure (the lone atom at the origin, its net charge), \c Ne,
 //! \c pp (a pseudo-atom's: the stated set with \c species over it; empty all-electron), \c seedKey (the pseudo-atom's
-//! valence density at the set's functional, else unkeyed) and \c xcMesh (\c *opts.xcMesh; the radial count the run climbs to is the
+//! valence density at the set's functional, else unkeyed) and \c quadratureMesh (\c *opts.quadratureMesh; the radial count the run climbs to is the
 //! calculation's grid policy).  NOT decided here: \c imposed and \c spins (an atom's symmetry is spherical by construction).  \c nUp /
 //! \c nDown are the configuration's (\c ec): its spin channels, both 0 for a j-coupled (Dirac) one.
 struct AtomSetup : Setup

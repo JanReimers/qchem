@@ -107,7 +107,7 @@ TEST(SetupDecisions, EachKindRefusesAnotherKindsBlockAndFillsItsOwnDefaults)
     EXPECT_EQ(*AtomOptions(RunOptions{}).model,     Hamiltonian::Model::HF);
     EXPECT_EQ(*SolidOptions(RunOptions{}).pp, "gth-lda-valence"); EXPECT_EQ(*MoleculeOptions(RunOptions{}).pp, "");
     EXPECT_EQ(*SolidOptions(RunOptions{}).ortho, qchem::Cholesky); EXPECT_EQ(*AtomOptions(RunOptions{}).ortho, qchem::Auto);
-    EXPECT_EQ(AtomOptions(RunOptions{}).xcMesh->angular, qcMesh::AngularKind::None) << "the atom's radial-only set";
+    EXPECT_EQ(AtomOptions(RunOptions{}).quadratureMesh->angular, qcMesh::AngularKind::None) << "the atom's radial-only set";
     RunOptions eps; eps.accuracy.eps=3e-6;
     EXPECT_EQ(SolidOptions(eps).solid.grid.eps, 3e-6) << "the grid's eps is the run's ONE accuracy target";
 }

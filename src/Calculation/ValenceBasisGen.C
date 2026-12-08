@@ -42,7 +42,7 @@ export namespace qchem
         std::string  functional  = "LDA";   //!< GTH parameter set (the GPW/PP stack is LDA today)
         //! The per-l shells: (l, exponents), one uncontracted primitive each.  Validated AND emitted verbatim.
         //! Exponents may be shared across l (see the class note).  Higher-l polarization shells go here too.
-        std::vector<std::pair<int,std::vector<double>>> shells;
+        std::vector<std::pair<int,std::vector<double>>> exponentSets;
         std::string  name;                  //!< reserved for future per-recipe naming (file title set at assembly)
         //! SPIN-RESOLVED seed density (doc/SCFSeedingPlan.md sec 10, GenerateSeedDensity only): run the
         //! pseudo-atom SCF POLARIZED (Hund ground state -- the atomic EC assigns the unpaired electrons) and
