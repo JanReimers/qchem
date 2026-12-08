@@ -837,7 +837,7 @@ TEST_F(ElectronConfigurationTests, Technesium)
 // must reproduce the historical closed-shell behaviour byte-for-byte; the two-arg form is the spin-native
 // open-shell (nUp, nDown).  Molecule_EC ignores the spatial irrep (global aufbau fills per spin channel),
 // so any sym exercises GetN's per-spin dispatch.
-TEST_F(ElectronConfigurationTests, MoleculeClosedShellEven)
+TEST_F(ElectronConfigurationTests, MoleculeUnpolarizedEven)
 {
     Molecule_EC ec(10);                 // 10 e- -> singlet: 5 up, 5 down (== the old closed-shell split)
     sym_t s=qn(0);
@@ -853,7 +853,7 @@ TEST_F(ElectronConfigurationTests, MoleculeMinimalSpinOdd)
     EXPECT_EQ(ec.GetN(Irrep(Spin::Down,s)), 4);
     EXPECT_EQ(ec.GetN(Irrep(Spin::None,s)), 9);
 }
-TEST_F(ElectronConfigurationTests, MoleculeOpenShellTriplet)
+TEST_F(ElectronConfigurationTests, MoleculePolarizedTriplet)
 {
     Molecule_EC ec(9, 7);               // explicit open shell: 9 up, 7 down (triplet, nUp-nDown = 2)
     sym_t s=qn(0);

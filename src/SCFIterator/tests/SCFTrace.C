@@ -426,7 +426,7 @@ TEST(SCFTrace, TheGoldenComparatorAbsorbsRoundoffAndCatchesAChange)
 // THE cfg '*' IS AN OCCUPATION CHANGE, NOT A REORDERING (OpenWork cfg row, 2026-11-03): CH₄ HF in C2v puts t2 on a₁ + b₁ + b₂, three
 // exactly degenerate levels of DIFFERENT irreps, all full.  Their energy order reshuffles on noise every iteration; the occupations never
 // move, so no row may flag.  (The energy-ordered label string flagged most rows here.)
-TEST(SCFTrace, ADegenerateClosedShellAcrossIrrepsNeverFlagsCfg)
+TEST(SCFTrace, ADegenerateFullLevelAcrossIrrepsNeverFlagsCfg)
 {
     const double a=1.18816;   // 1.089 Å
     Molecule ch4;

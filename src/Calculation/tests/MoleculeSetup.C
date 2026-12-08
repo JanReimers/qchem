@@ -28,7 +28,7 @@ Molecule OneAtom(int Z)
 }
 } // namespace
 
-TEST(MoleculeSetup, AnOpenShellIsPromotedToPolarizedAndItsParityIsChecked)
+TEST(MoleculeSetup, AMultiplicityAboveOneIsPromotedToPolarizedAndItsParityIsChecked)
 {
     const auto s=MoleculeSetup::Resolve(OneAtom(7), {.multiplicity=4, .model=Model::HF, .molecule={.basis="dzvp"}});
     EXPECT_EQ(s->opts.spin, SpinGroup::Polarized);
