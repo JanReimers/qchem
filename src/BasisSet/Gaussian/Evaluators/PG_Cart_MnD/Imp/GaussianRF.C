@@ -162,7 +162,6 @@ PrimGaussian::PrimGaussian(double theExponent, const rvec3_t& theCenter, int the
     , itsExponent(theExponent)
     , itsCenter  (theCenter)
     , itsL       (theL)
-    , itsH1      (0)
 {
     if (itsExponent < 0)
     {
@@ -170,16 +169,13 @@ PrimGaussian::PrimGaussian(double theExponent, const rvec3_t& theCenter, int the
             "exp(-alpha r^2) with alpha<0 DIVERGES, so every integral over this primitive is infinite; "
             "the usual source is a mis-parsed basis file or a sign lost in a contraction.");
     }
+    itsH1.reset(new Hermite1(itsExponent, itsL));
 }
 
-PrimGaussian::~PrimGaussian()
-{
-    delete itsH1;
-}
+PrimGaussian::~PrimGaussian() = default;
 
 const Hermite1& PrimGaussian::GetH1() const
 {
-    if (!itsH1) itsH1 = new Hermite1(itsExponent, itsL);
     return *itsH1;
 }
 

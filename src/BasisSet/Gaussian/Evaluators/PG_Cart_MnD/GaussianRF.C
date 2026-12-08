@@ -87,7 +87,7 @@ public:
     rvec3_t         GetCenter  () const {return itsCenter;}
     int             GetL       () const {return itsL;}
     GData           GetGData   () const {return GData{itsIndex,itsExponent,itsCenter,itsL};}
-    const Hermite1& GetH1      () const [[clang::lifetimebound]];                              // cached Hermite1(exp,L)
+    const Hermite1& GetH1      () const [[clang::lifetimebound]];                              // Hermite1(exp,L), built at construction
     Hermite3*       GetH3      (const PrimGaussian&, const PrimGaussian&) const; // this is centre C
 
     double          GetNormalization(const Polarization&) const;
@@ -137,7 +137,9 @@ private:
     double            itsExponent;
     rvec3_t           itsCenter;
     int               itsL;
-    mutable Hermite1* itsH1;
+    // Built in the constructor, never lazily: GetH1 is read from threaded fills (the 3C group blocks), and a lazy write raced there
+    // (TSan weekly, 2026-12-07).  A pure function of (exponent, L).
+    std::unique_ptr<const Hermite1> itsH1;
 };
 
 // Ω: the M&D charge distribution of a primitive pair (a,b).  Lives in the caller's PrimitiveStore (S5).
