@@ -4697,3 +4697,40 @@ Gate: `CalculationFacade.PrepareFilesTheWholeSetupInItsCallersBuildRunBeforeAnyS
 "Started from" row on the Setup tab; `tests/test_seedinfo.py`.
 **Not covered:** a molecule's setup resolves an unstated seed (Auto → SAD) before the seed runs, so the seed cannot say `default` there; that
 choice is the setup's policy row, not the seed's.
+
+## ✅ TSan weekly: 107 value failures with "0 races" were two UBs, three races and a parser that read every race as 0 (lane H, 2026-12-08, lane-h-tsan-ub; OpenWork §3)
+
+**The row as filed (controller, 2026-12-07):**
+
+· **The TSan weekly build fails 107 of 2058 tests on VALUE checks, with 0 races; untracked until 2026-12-07** (controller daily check, user 2026-12-07: *"yes file it for any lane you choose."*).  Run 2026-12-02 (445ded0d, `~/Code/qchem6-runs/tsan-weekly.d/2026-12-02_445ded0d.summary`, QCHEM_OPENMP_THREADS=4, archer): RACES 0; failures are real gtest value mismatches (e.g. `M_PG_Oracle.nuclear` at M_PG_Oracle.C:68), clustered in integral/derivative gates (collocation pullbacks and jets, libcint matches, 3C blocks, geometry derivatives, GPW forces, a few SCF traces).  The same tests pass in Release and RelChecked, so the TSan build computes different numbers: suspect its compile flags (the Enzyme derivative TUs' -O2/vector-width pin, -O1 under TSan, libcint or OpenMP/archer).  NEXT: diff the TSan tree's flags against Release for one failing TU, reproduce one failure under TSan, fix the build (or the code if TSan exposed a real UB); then the next Wednesday run must be green apart from races.  Owner lane H · `~/Code/qchem-tsan`, `qchem6-runs/tsan-weekly`.
+
+**Verdict: not the build flags.**  The TSan tree compiles the same code; it exposed real defects.
+- **UB, Triangle3D::Add** (65059097c): the loop compared theT's iterator with THIS store's `end()`.  TSan's allocator packs same-size blocks
+  back to back, so theT's buffer could start exactly at this one's end and the sum stayed zero (glibc's chunk headers never allow that).  One
+  index over both stores now, and a size mismatch throws.  This was most of the 107 (the integral, derivative and force gates).
+- **UB, Deck.C pre-flight** (1f071bcdf): `const SCFParams& fin=spec.Stages().back().scf` dangled (`Stages()` returns its vector by
+  value).  A copy now.  UB in Release too.
+- **Race, PrimGaussian::GetH1** (9530fb60b, corrected by 2f5da2739): a lazy `new Hermite1` on a mutable pointer, called from the threaded
+  3C group-block fill.  Built in the constructor for L <= Hermite1::LMax (3); `GetH1` refuses a larger L by name.  ⚠ 9530fb60b built it for
+  every L and broke 26 short-tier tests on g/h primitives; RelChecked and the TSan subset did not see it, the full Release sweep did.
+- **Race, Cache2::get** (50cc5ce9f): one PrimitiveStore is shared across irreps by AssembleFock's OuterFor, so the lookup/insert raced.  An
+  INTERIM `std::shared_mutex` (shared lookup, exclusive insert with a re-check; controller ruling 2026-12-07); lane S's ExponentSet note
+  replaces the keying.
+- **Race, GDM diagnostics** (a0a93985f): four `std::cerr <<` chains from threads (interleaved lines, and a race on cerr's format state).  Each
+  `[GDM]` line is now ONE `sputn` (`std::osyncstream` is still experimental in libc++).
+- **The weekly's parser** (`~/Code/qchem6-runs/tsan-weekly`, NOT versioned; backup `tsan-weekly.bak-2026-12-07`): ctest's LastTest.log
+  puts the `Testing:` and `Test:` lines next to each other, with the output after `Test:`, so the body regex always captured nothing and
+  every run reported "RACES 0".  Fixed; re-parsed, the 2026-12-02 log has 135 reports in 37 tests (the other 2 of its 137 SUMMARY lines are
+  SEGVs).
+- **archer's "double lock of a mutex"** (in `ompt_tsan_mutex_acquired`, on archer's own std::mutex): archer's false positive without
+  `TSAN_OPTIONS=ignore_noninstrumented_modules=1`, the option archer's own startup message asks for.  A/B on
+  `M_CollocationPullback.UnderAConstantFieldThePullbacksSumToTheEggBoxOnly`: without it, 1 report and exit 66; with it, clean.  The weekly
+  now sets the option; `scripts/tsan.supp` is unchanged.  qchem's own code stays instrumented, so its races are still reported.
+- **MolecularRelaxation's SEGV** (vector3d.C:88 from line 86): a downstream effect of the races; it passes under TSan now.  The test indexed the
+  geometry of a FAILED relax (`Relax` returns `{}`); it now asserts the geometry is not empty first.
+
+**Gates (2f5da2739):** Release short 2164/2164; anchordiff vs 65059097c 0 movers of 2140; RelChecked builds; TSan rerun of the 107 (105
+still match a test name) at QCHEM_OPENMP_THREADS=4 with archer: 104 pass, 0 race reports.  **Still red:**
+`RealComplexTerms.ARealTRIMGPWBlockGivesTheOneElectronAndPPForcesAndVirialsAndNamesTheRest`, an unordered reduction (it changes from run to run at 4
+threads and is exact serially) = the 3I row.  The lazy caches TSan has not reported yet (`Ω::SelfRNLM`, `Cache3::get`, the
+`PrimitiveStore::Use` single-thread assert) = the 3J row.
