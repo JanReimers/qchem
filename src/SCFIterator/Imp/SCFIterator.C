@@ -1443,7 +1443,7 @@ template <> class FockAtDensity<double> : public virtual qchem::ChargeDensity::t
 public:
     explicit FockAtDensity(const qchem::Hamiltonian::tHamiltonianAt<double>& H) : itsH(H) {}
     ReadOnly<hmat_t<double>> GetMatrix(const qchem::ChargeDensity::tobs_t<double>* bs, const Spin& s) const override
-    { return ReadOnly<hmat_t<double>>(itsH.GetMatrix(bs,s)); }
+    { return ReadOnly<hmat_t<double>>(itsH.MakeMatrix(bs,s)); }
 private:
     const qchem::Hamiltonian::tHamiltonianAt<double>& itsH;
 };
@@ -1452,9 +1452,9 @@ template <> class FockAtDensity<dcmplx> : public virtual qchem::ChargeDensity::t
 public:
     explicit FockAtDensity(const qchem::Hamiltonian::tHamiltonianAt<dcmplx>& H) : itsH(H) {}
     ReadOnly<hmat_t<dcmplx>> GetMatrix(const qchem::ChargeDensity::tobs_t<dcmplx>* bs, const Spin& s) const override
-    { return ReadOnly<hmat_t<dcmplx>>(itsH.GetMatrix(bs,s)); }
+    { return ReadOnly<hmat_t<dcmplx>>(itsH.MakeMatrix(bs,s)); }
     ReadOnly<hmat_t<double>> GetMatrix(const qchem::ChargeDensity::tobs_t<double>* bs, const Spin& s) const override   // a real TRIM block (Step 3c-2)
-    { return ReadOnly<hmat_t<double>>(itsH.GetMatrix(bs,s)); }
+    { return ReadOnly<hmat_t<double>>(itsH.MakeMatrix(bs,s)); }
 private:
     const qchem::Hamiltonian::tHamiltonianAt<dcmplx>& itsH;
 };

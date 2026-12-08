@@ -1118,7 +1118,7 @@ void FockIsBitIdenticalAcrossThreads(qcMesh::UnitCellKind xc, SpinGroup g)
         const auto cd=wf.GetChargeDensity();
         const auto At=H.RefreshFor(&calc->Basis(), cd.get());
         std::vector<std::vector<chmat_t>> F(blocks.size());
-        auto block=[&](size_t b){for (const auto& [bs,s] : blocks[b]) F[b].push_back(At.GetMatrix(bs, s));};
+        auto block=[&](size_t b){for (const auto& [bs,s] : blocks[b]) F[b].push_back(At.MakeMatrix(bs, s));};
         block(0);
         qchem::ScopedWorkerThreads outer(workers);
         qchem::OuterFor(blocks.size()-1, [&](size_t i){block(i+1);});
