@@ -4,8 +4,8 @@
 #include <string>
 #include <map>
 #include <memory>
-import qchem.Symmetry.Molecule.SALC;          // BuildSALCs, SALCs, AoShell, BuildOperationRep
-import qchem.Symmetry.Molecule.CartesianRep;  // CartesianShellRep, IVec3 (to build the test shells)
+import qchem.Symmetry.Molecule.SALC;          // BuildSALCs, SALCs, AoLMultiplet, BuildOperationRep
+import qchem.Symmetry.Molecule.CartesianRep;  // CartesianLMultipletRep, IVec3 (to build the test shells)
 import qchem.Symmetry.Molecule.AbelianGroup;  // BuildAbelianGroup
 import qchem.Symmetry.Molecule.PointGroup;    // SymPoint
 import qchem.Blaze;
@@ -22,11 +22,11 @@ static std::vector<SymPoint> WaterPts()
 {
     return { {8,O_}, {1,H1_}, {1,H2_} };
 }
-static AoShell Cart(int type, rvec3_t c, std::vector<IVec3> mon, rvec_t norm, size_t off)
+static AoLMultiplet Cart(int type, rvec3_t c, std::vector<IVec3> mon, rvec_t norm, size_t off)
 {
-    return AoShell{type, c, std::move(norm), off, std::make_shared<CartesianShellRep>(std::move(mon))};
+    return AoLMultiplet{type, c, std::move(norm), off, std::make_shared<CartesianLMultipletRep>(std::move(mon))};
 }
-static std::vector<AoShell> WaterShells()
+static std::vector<AoLMultiplet> WaterShells()
 {
     return {
         Cart(0, O_,  {{0,0,0}},                  {1.0},         0),

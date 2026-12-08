@@ -38,7 +38,7 @@ import qchem.Hamiltonian;
 import qchem.Symmetry.Spin;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.PGData;
 import qchem.BasisSet.Gaussian.Evaluators.PG_LibCint;
-import qchem.BasisSet.AoShellSource;   // the AD kernel's shells
+import qchem.BasisSet.AoLMultipletSource;   // the AD kernel's shells
 import qchem.Mesh.Product;             // the AD kernel's one-centre mesh template
 import qchem.AD.XCKernel;              // the Enzyme AD spike's kernel
 
@@ -306,9 +306,9 @@ public:
         {
             ++nblock;
             d.nbf=ibs->GetNumFunctions();
-            const auto* src=dynamic_cast<const BasisSet::AoShellSource*>(ibs);
+            const auto* src=dynamic_cast<const BasisSet::AoLMultipletSource*>(ibs);
             EXPECT_NE(src, nullptr);
-            for (const auto& sh : src->GetAoShells())
+            for (const auto& sh : src->GetAoLMultiplets())
             {
                 AD::XCShell x;
                 double best=1e300;

@@ -6,10 +6,10 @@ import std.compat;
 import qchem.Diagnostics;                     // the ONE diagnostics registry (D-ENV)
 import qchem.Energy;
 import qchem.ChargeDensity;                     // cDM_CD, ChannelOf, tDM_Sourced_CD (the DM-backed source)
-import qchem.BasisSet.AoShellSource;
+import qchem.BasisSet.AoLMultipletSource;
 import qchem.BasisSet.BareCoulombSource;        // the bare integrals a manifold is built over (ACBN0)            // the shell layout a manifold is selected from
-import qchem.Symmetry.Molecule.OperationRep;    // AoShell (+ ShellRep::L / Monomials)
-import qchem.Symmetry.Molecule.SphericalRep;    // SphericalShellRep -- the site group on a pseudo-atomic manifold's harmonics
+import qchem.Symmetry.Molecule.OperationRep;    // AoLMultiplet (+ LMultipletRep::L / Monomials)
+import qchem.Symmetry.Molecule.SphericalRep;    // SphericalLMultipletRep -- the site group on a pseudo-atomic manifold's harmonics
 import qchem.Math.Angular;                      // Math::SphericalShell (the set's m convention)
 import qchem.BasisSet.AtomCentredSet;           // the pseudo-atomic projector functions + the block's overlaps with them
 import qchem.Reporting;                         // the term's own [+U] line (pin 17: contemporaneous)
@@ -250,15 +250,15 @@ SelectOn(const BasisSet::Orbital_1E_IBS<U>& orb, const std::vector<HubbardManifo
          const std::vector<rvec3_t>& sites)
 {
     // "I am built from atom-centred shells" -- an abstract face, so this is abstract->abstract.
-    const auto* src=dynamic_cast<const BasisSet::AoShellSource*>(&orb);
+    const auto* src=dynamic_cast<const BasisSet::AoLMultipletSource*>(&orb);
     if (!src) throw std::runtime_error("Hubbard_U: the orbital block is not built from atom-centred shells "
-                                       "(no AoShellSource face) -- a Hubbard manifold cannot be selected on it");
-    const std::vector<Symmetry::Molecule::AoShell> shells=src->GetAoShells();
+                                       "(no AoLMultipletSource face) -- a Hubbard manifold cannot be selected on it");
+    const std::vector<Symmetry::Molecule::AoLMultiplet> shells=src->GetAoLMultiplets();
     Hubbard_U::Selection sel;
     for (const HubbardManifold& M : manifolds)
     {
         std::vector<size_t> c;
-        std::vector<Symmetry::Molecule::AoShell> picked;
+        std::vector<Symmetry::Molecule::AoLMultiplet> picked;
         for (const auto& sh : shells)
         {
             if (norm(sh.center-sites[M.site])>1e-8 || sh.rep->L()!=M.l) continue;
@@ -325,16 +325,16 @@ double SphereMoment(int a, int b, int c)
 }
 
 // ONE synthetic shell per manifold: the set's functions are SphericalShell(l)[l+m] x (positive unit-sphere scale)
-// x R(r) -- an AoShell over that raw harmonic with norm[m] = 1/|raw_m| describes exactly them (the radial is
+// x R(r) -- an AoLMultiplet over that raw harmonic with norm[m] = 1/|raw_m| describes exactly them (the radial is
 // common to all m and cancels in BuildOnSiteRep's N_a/N_b), so the site group and the slots are built by
 // the SAME code a basis shell uses.
-std::vector<Symmetry::Molecule::AoShell> Hubbard_U::SetLMultiplets(size_t M) const
+std::vector<Symmetry::Molecule::AoLMultiplet> Hubbard_U::SetLMultiplets(size_t M) const
 {
     const int l=itsSet->L(M);
-    Symmetry::Molecule::AoShell sh;
-    sh.shellType=l; sh.center=itsSet->Centre(M); sh.offset=0;
+    Symmetry::Molecule::AoLMultiplet sh;
+    sh.lMultipletType=l; sh.center=itsSet->Centre(M); sh.offset=0;
     const auto harm=Math::SphericalShell(l);
-    sh.rep=std::make_shared<Symmetry::Molecule::SphericalShellRep>(harm);
+    sh.rep=std::make_shared<Symmetry::Molecule::SphericalLMultipletRep>(harm);
     sh.norm=rvec_t(size_t(2*l+1));
     for (size_t c=0;c<sh.norm.size();c++)
     {
@@ -380,7 +380,7 @@ template <class U> LowdinProjector<U> Hubbard_U::AtomicProjector(const BasisSet:
 Hubbard_U::Selection Hubbard_U::Select(const BasisSet::Orbital_1E_IBS<double>& orb) const {return SelectOn<double>(orb, itsManifolds, itsSites);}
 Hubbard_U::Selection Hubbard_U::Select(const BasisSet::Orbital_1E_IBS<dcmplx>& orb) const {return SelectOn<dcmplx>(orb, itsManifolds, itsSites);}
 
-void Hubbard_U::BuildSymmetry(size_t M, const std::vector<Symmetry::Molecule::AoShell>& shells) const
+void Hubbard_U::BuildSymmetry(size_t M, const std::vector<Symmetry::Molecule::AoLMultiplet>& shells) const
 {
     if (itsSym.size()<itsManifolds.size()) itsSym.resize(itsManifolds.size());
     if (itsSym[M]) return;                                            // built once

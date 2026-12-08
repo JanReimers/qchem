@@ -9,7 +9,7 @@ import qchem.BasisSet.Gaussian.Point.Readers.Gaussian94;   // the auto fit-basis
 import qchem.BasisSet.Gaussian.Point.BasisFiles;           // A1_coul/A1_exch path (owned by BasisFiles)
 import qchem.Structure;
 import qchem.Symmetry.Unit;
-import qchem.BasisSet.Gaussian.Point.PG_Spherical.Symmetry;   // ExtractAoShells(const SphData&) -- for GetAoShells()
+import qchem.BasisSet.Gaussian.Point.PG_Spherical.Symmetry;   // ExtractAoLMultiplets(const SphData&) -- for GetAoLMultiplets()
 import qchem.Blaze;
 
 namespace qchem::BasisSet::Gaussian::PG_Spherical
@@ -126,8 +126,8 @@ rFIT_SF_ABS* Orbital_IBS::CreateVxcFitBasisSet(const Structure* cl, const FitQua
     Gaussian94Reader reader(BasisFile("A1_exch.bsd"));
     return new EFit_IBS(std::make_shared<BasisCache>(),&reader,cl,quad->GetMesh(),"A1_exch");
 }
-// Orbital_1E_IBS::GetAoShells: this orbital IBS IS-A SphData, so it hands its own spherical data to the extractor.
-std::vector<Symmetry::Molecule::AoShell> Orbital_IBS::GetAoShells() const {return ExtractAoShells(*this);}
+// Orbital_1E_IBS::GetAoLMultiplets: this orbital IBS IS-A SphData, so it hands its own spherical data to the extractor.
+std::vector<Symmetry::Molecule::AoLMultiplet> Orbital_IBS::GetAoLMultiplets() const {return ExtractAoLMultiplets(*this);}
 
 //----------------------------------------------------------------
 //

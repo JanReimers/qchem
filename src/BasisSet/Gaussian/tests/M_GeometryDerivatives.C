@@ -38,7 +38,7 @@ import qchem.BasisSet.Gaussian.Evaluators.PG_LibCint;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD;          // NR_Evaluator: the PP primitives' pullbacks (the IBS IS-A one)
 import qchem.Math.SolidHarmonics;                              // CartGaussian, YlmCartesian, MultiplyR2 (the PP field Gaussians)
 import qchem.Math.Angular;                                     // CartTerm, Monomial (the field polynomial)
-import qchem.BasisSet.Gaussian.PG_Cart.Symmetry;               // ExtractAoShells, StructureToSymPoints (the SALC gate)
+import qchem.BasisSet.Gaussian.PG_Cart.Symmetry;               // ExtractAoLMultiplets, StructureToSymPoints (the SALC gate)
 import qchem.BasisSet.Internal.SymmetryAdapted_IBS;
 import qchem.BasisSet.Gaussian.Point.SymmetryAdaptedBasisSet;
 import qchem.Symmetry.Molecule.SALC;                            // BuildAbelianGroup, BuildSALCs
@@ -763,7 +763,7 @@ TEST(GeometryDerivatives, SALCPullbacksAreTheFiniteDifferenceOfTheirOwnBlocksWit
     const auto raw=Dzvp(h2o.get());
     const auto pts=BasisSet::Gaussian::PG_Cart::StructureToSymPoints(*h2o);
     const auto grp=Symmetry::Molecule::BuildAbelianGroup(pts, 1e-4);
-    const auto salc=Symmetry::Molecule::BuildSALCs(BasisSet::Gaussian::PG_Cart::ExtractAoShells(*raw), grp, Symmetry::Molecule::Centroid(pts), 1e-4);
+    const auto salc=Symmetry::Molecule::BuildSALCs(BasisSet::Gaussian::PG_Cart::ExtractAoLMultiplets(*raw), grp, Symmetry::Molecule::Centroid(pts), 1e-4);
     auto blocks=[&](const BasisSet::Gaussian::SymmetryAdaptedBasisSet& sab)
     {
         std::vector<const SALCBlock*> b;
@@ -861,7 +861,7 @@ TEST(GeometryDerivatives, SALCBlocksFoldTheirPointSetPullbackIntoOneRawPass)
     const auto raw=Dzvp(h2o.get());
     const auto sp=BasisSet::Gaussian::PG_Cart::StructureToSymPoints(*h2o);
     const auto grp=Symmetry::Molecule::BuildAbelianGroup(sp, 1e-4);
-    const auto salc=Symmetry::Molecule::BuildSALCs(BasisSet::Gaussian::PG_Cart::ExtractAoShells(*raw), grp, Symmetry::Molecule::Centroid(sp), 1e-4);
+    const auto salc=Symmetry::Molecule::BuildSALCs(BasisSet::Gaussian::PG_Cart::ExtractAoLMultiplets(*raw), grp, Symmetry::Molecule::Centroid(sp), 1e-4);
     const BasisSet::Gaussian::SymmetryAdaptedBasisSet sab(raw.get(), salc);
     std::vector<const SALCBlock*> B;
     for (auto oi : sab.Iterate<BasisSet::Real_OIBS>()) B.push_back(dynamic_cast<const SALCBlock*>(oi));   // a test may cheat
@@ -942,7 +942,7 @@ TEST(GeometryDerivatives, EveryPointGaussianFamilysGradientIsTheFiniteDifference
     const auto raw=Dzvp(h2o.get());
     const auto pts=BasisSet::Gaussian::PG_Cart::StructureToSymPoints(*h2o);
     const auto grp=Symmetry::Molecule::BuildAbelianGroup(pts, 1e-4);
-    const auto salc=Symmetry::Molecule::BuildSALCs(BasisSet::Gaussian::PG_Cart::ExtractAoShells(*raw), grp, Symmetry::Molecule::Centroid(pts), 1e-4);
+    const auto salc=Symmetry::Molecule::BuildSALCs(BasisSet::Gaussian::PG_Cart::ExtractAoLMultiplets(*raw), grp, Symmetry::Molecule::Centroid(pts), 1e-4);
     const BasisSet::Gaussian::SymmetryAdaptedBasisSet sab(raw.get(), salc);
     std::vector<std::pair<std::string, const BasisSet::Orbital_1E_IBS<double>*>> all;
     for (const auto& [n,b] : blocks) all.emplace_back(n, b.get());
@@ -989,7 +989,7 @@ TEST(GeometryDerivatives, SALCBlocksFillTheirPhiTablesFromOneRawPass)
         const auto raw=Dzvp(mol.get());
         const auto sp=BasisSet::Gaussian::PG_Cart::StructureToSymPoints(*mol);
         const auto grp=Symmetry::Molecule::BuildAbelianGroup(sp, 1e-4);
-        const auto salc=Symmetry::Molecule::BuildSALCs(BasisSet::Gaussian::PG_Cart::ExtractAoShells(*raw), grp, Symmetry::Molecule::Centroid(sp), 1e-4);
+        const auto salc=Symmetry::Molecule::BuildSALCs(BasisSet::Gaussian::PG_Cart::ExtractAoLMultiplets(*raw), grp, Symmetry::Molecule::Centroid(sp), 1e-4);
         const BasisSet::Gaussian::SymmetryAdaptedBasisSet sab(raw.get(), salc);
         std::vector<const SALCBlock*> B;
         for (auto oi : sab.Iterate<BasisSet::Real_OIBS>()) B.push_back(dynamic_cast<const SALCBlock*>(oi));   // a test may cheat

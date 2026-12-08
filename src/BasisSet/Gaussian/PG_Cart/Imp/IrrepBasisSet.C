@@ -8,7 +8,7 @@ import qchem.BasisSet;
 import qchem.Structure;
 import qchem.UnitCell;   // UnitCell (CollocateDensity grid<->cell map)
 import qchem.Symmetry.Unit;
-import qchem.BasisSet.Gaussian.PG_Cart.Symmetry;   // ExtractAoShells(const PGData&) -- for GetAoShells()
+import qchem.BasisSet.Gaussian.PG_Cart.Symmetry;   // ExtractAoLMultiplets(const PGData&) -- for GetAoLMultiplets()
 import qchem.stl_io;
 import qchem.Streamable;
 import qchem.Blaze;
@@ -307,8 +307,8 @@ rFIT_SF_ABS* Orbital_IBS::CreateVxcFitBasisSet(const Structure* cl, const FitQua
     Gaussian94Reader reader(BasisFile("A1_exch.bsd"));
     return new EFit_IBS(std::make_shared<BasisCache>(),&reader,cl,quad->GetMesh(),"A1_exch");
 }
-// Orbital_1E_IBS::GetAoShells: this orbital IBS IS-A PGData, so it hands its own Cartesian data to the extractor.
-std::vector<Symmetry::Molecule::AoShell> Orbital_IBS::GetAoShells() const {return ExtractAoShells(*this);}
+// Orbital_1E_IBS::GetAoLMultiplets: this orbital IBS IS-A PGData, so it hands its own Cartesian data to the extractor.
+std::vector<Symmetry::Molecule::AoLMultiplet> Orbital_IBS::GetAoLMultiplets() const {return ExtractAoLMultiplets(*this);}
 
 // Gaussian::LatticeSum1E: the orbital IBS IS-A NR_Evaluator, which owns the radials/pols/ns and the shifted
 // two-centre kernels; forward the lattice sums straight to it (the GPW periodic-1E seam; the offsets are

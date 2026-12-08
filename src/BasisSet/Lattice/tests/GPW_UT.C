@@ -911,14 +911,14 @@ TEST(GPW, TRIM_RealBlockMatchesComplexBitwise)
 
 // (c4) THE ATOM-CENTRED OVERLAP (doc/HubbardProjectorPlan.md D2): B_{i,(M,m)} = <chi_i^k | R_M Y_lm>.  The
 // brute-force oracle is a set whose functions ARE basis functions: build one manifold per shell from the
-// shell's own raw radial (AoShell exponents/coefficients), and every column of B must be +-ONE column of S
+// shell's own raw radial (AoLMultiplet exponents/coefficients), and every column of B must be +-ONE column of S
 // (Hermitian-consistent with MakeOverlap: chi_{M,m} = chi_j => B[:,c] = S[:,j]) -- the sign is the harmonic
 // table's, the column the shell's ordering of the same component.  s and p on a Cartesian basis (the
 // Cartesian p IS the real l=1 set), d on the spherical view; Gamma and a complex k=(1/4,0,0); the real TRIM
 // block is the complex block's real part bitwise.
 namespace
 {
-qchem::BasisSet::GaussianAtomCentredSet SetFromShells(const std::vector<Symmetry::Molecule::AoShell>& shells,
+qchem::BasisSet::GaussianAtomCentredSet SetFromShells(const std::vector<Symmetry::Molecule::AoLMultiplet>& shells,
                                                       int lmax, std::vector<size_t>& picked)
 {
     qchem::BasisSet::GaussianAtomCentredSet set;
@@ -937,7 +937,7 @@ qchem::BasisSet::GaussianAtomCentredSet SetFromShells(const std::vector<Symmetry
 // Max over the set's columns of min over the shell's columns j and signs of |B[:,c] -+ S[:,j]|, relative to
 // |S[:,j]|; \a match receives each column's best (j, sign).
 template <class T> double WorstColumnMatch(const mat_t<T>& B, const hmat_t<T>& S, const qchem::BasisSet::AtomCentredSet& set,
-                                           const std::vector<Symmetry::Molecule::AoShell>& shells, const std::vector<size_t>& picked,
+                                           const std::vector<Symmetry::Molecule::AoLMultiplet>& shells, const std::vector<size_t>& picked,
                                            std::vector<std::pair<size_t,double>>* match=nullptr)
 {
     double worst=0.0;
@@ -973,7 +973,7 @@ TEST(GPW, AtomCentredOverlapOfBasisFunctionsIsOverlapColumns)
     for (const ivec3_t ik : {ivec3_t(0,0,0), ivec3_t(1,0,0)})      // Gamma and the complex k=(1/4,0,0)
     {
         tGPW_IBS<dcmplx> cx(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(4,4,4), ik, molCell, /*densityEcut=*/0.0);
-        const auto shells=cx.GetAoShells();
+        const auto shells=cx.GetAoLMultiplets();
         std::vector<size_t> picked;
         const auto set=SetFromShells(shells, 1, picked);
         ASSERT_GT(set.Count(), 2u);
@@ -1001,7 +1001,7 @@ TEST(GPW, AtomCentredOverlapOfBasisFunctionsIsOverlapColumns)
     tGPW_IBS<double> re(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(2,2,2), ivec3_t(1,1,1), molCell, 0.0);
     tGPW_IBS<dcmplx> cx(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(2,2,2), ivec3_t(1,1,1), molCell, 0.0);
     std::vector<size_t> picked;
-    const auto set=SetFromShells(cx.GetAoShells(), 1, picked);
+    const auto set=SetFromShells(cx.GetAoLMultiplets(), 1, picked);
     const mat_t<double> Br=re.MakeAtomCentredOverlap(set);
     const mat_t<dcmplx> Bc=cx.MakeAtomCentredOverlap(set);
     for (size_t i=0;i<Br.rows();i++)
@@ -1026,7 +1026,7 @@ TEST(GPW, AtomCentredOverlapDChannelOnSphericalView)
     for (const ivec3_t ik : {ivec3_t(0,0,0), ivec3_t(1,0,0)})
     {
         GPW_IBS gpw(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(4,4,4), ik, view, /*densityEcut=*/0.0);
-        const auto shells=gpw.GetAoShells();
+        const auto shells=gpw.GetAoLMultiplets();
         std::vector<size_t> picked;
         const auto set=SetFromShells(shells, 2, picked);
         size_t nd=0; for (size_t M=0;M<set.Count();M++) if (set.L(M)==2) nd++;

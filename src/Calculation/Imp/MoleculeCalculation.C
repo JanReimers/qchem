@@ -25,7 +25,7 @@ import qchem.Symmetry.Molecule.PointGroup;           // DetectPointGroup (a sess
 import qchem.Hamiltonian.Factory;
 import qchem.Response;          // MakeReference, MakeOrbitalFrame, MakeDipoleProbe
 import qchem.Response.Solver;   // LinearResponse
-import qchem.BasisSet.AoShellSource;   // MeshAudit: the largest element named by atom, shell and l
+import qchem.BasisSet.AoLMultipletSource;   // MeshAudit: the largest element named by atom, shell and l
 import qchem.Mesh.BeckeClimb;          // ClimbBeckeLadder: the mesh pilot's climb at a fixed D
 import qchem.Policy;                   // policy::Report: the pilot's decision files itself
 import qchem.ERI4MemoryPolicy;         // policy::ERI4Memory: the ERI4 RAM cap at setup (S6)
@@ -544,7 +544,7 @@ GridAuditResult MoleculeCalculation::AuditAgainst(const qcMesh::MeshParams& refe
     const qchem::ChargeDensity::rDM_CD* d=itsDensity.get();
     const std::vector<hmat_t<double>> D=BlockDensities(false);
     GridAuditResult R;
-    std::vector<std::vector<Symmetry::Molecule::AoShell>> shellsOf;   // per basis block: its AO shells, empty for a SALC block
+    std::vector<std::vector<Symmetry::Molecule::AoLMultiplet>> shellsOf;   // per basis block: its AO shells, empty for a SALC block
     R.reference = referenceName;
     {
         // A REFERENCE RUN: the reference Hamiltonian files its meshes and fit bases as it builds and first evaluates; a nested run keeps
@@ -578,8 +578,8 @@ GridAuditResult MoleculeCalculation::AuditAgainst(const qcMesh::MeshParams& refe
                 FoldΔH(itsHam->MakeTermMatrices(ibs,s,d), hamRef->MakeTermMatrices(ibs,s,d), D.at(channel), 1.0, *frame, spin, block, R.terms);
                 if (shellsOf.size()<=block)   // a block's shells, once (the spin channels share the blocks); a SALC block is not an AO block
                 {
-                    const auto* src=dynamic_cast<const BasisSet::AoShellSource*>(ibs);
-                    shellsOf.push_back(src && !itsSetup->imposed ? src->GetAoShells() : std::vector<Symmetry::Molecule::AoShell>{});
+                    const auto* src=dynamic_cast<const BasisSet::AoLMultipletSource*>(ibs);
+                    shellsOf.push_back(src && !itsSetup->imposed ? src->GetAoLMultiplets() : std::vector<Symmetry::Molecule::AoLMultiplet>{});
                 }
                 ++block; ++channel;
             }
@@ -1116,7 +1116,7 @@ void MoleculeCalculation::RecordState(StateRecord& r, double kT) const
         for (auto ibs : ao.Iterate<BasisSet::Real_OIBS>())
         {
             blocks.push_back(ibs);
-            all = all && dynamic_cast<const BasisSet::AoShellSource*>(ibs)!=nullptr;
+            all = all && dynamic_cast<const BasisSet::AoLMultipletSource*>(ibs)!=nullptr;
         }
         if (all) AddShells(fp, blocks);
         else

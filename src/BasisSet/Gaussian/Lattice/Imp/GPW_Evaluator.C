@@ -3,7 +3,7 @@ module;
 #include <cassert>
 module qchem.BasisSet.Gaussian.Lattice.GPW_Evaluator;
 import std.compat;
-import qchem.BasisSet.AoShellSource;  // the shell table: each centre's own most diffuse exponent (D12)
+import qchem.BasisSet.AoLMultipletSource;  // the shell table: each centre's own most diffuse exponent (D12)
 import qchem.Diagnostics;                     // the ONE diagnostics registry (D-ENV)
 import qchem.Blaze;       // rvec_t, rmat_t, rsmat_t, blazem::zeroH<dcmplx>
 import qchem.Vector3D;    // vec3_t + rvec3_t / rvec3vec_t arithmetic (r - R, componentwise add)
@@ -182,9 +182,9 @@ GPW_Evaluator::GPW_Evaluator(std::shared_ptr<const BasisSet::Real_BS> mol, const
     // max() of two formulas.  Now the list is exactly the R that the per-centre keep test (ImageReaches) can accept for r
     // in the cell: |R| <= cellRad + max_A(|A-ctr| + reach(A)) by the triangle inequality.
     {
-        const auto* src=dynamic_cast<const BasisSet::AoShellSource*>(itsOrb);   // abstract -> abstract
+        const auto* src=dynamic_cast<const BasisSet::AoLMultipletSource*>(itsOrb);   // abstract -> abstract
         if (src)
-            for (const auto& sh : src->GetAoShells())
+            for (const auto& sh : src->GetAoLMultiplets())
             {
                 double amin=1e300; for (double a : sh.exponents) amin=std::min(amin,a);
                 const double reach=std::sqrt(-std::log(1e-10)/amin);

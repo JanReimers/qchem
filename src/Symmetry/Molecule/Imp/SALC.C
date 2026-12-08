@@ -8,7 +8,7 @@ import qchem.Blaze;
 namespace qchem::Symmetry::Molecule
 {
 
-SALCs BuildSALCs(const std::vector<AoShell>& shells, const AbelianGroup& g,
+SALCs BuildSALCs(const std::vector<AoLMultiplet>& shells, const AbelianGroup& g,
                  const rvec3_t& origin, double tol)
 {
     size_t nAO = 0;

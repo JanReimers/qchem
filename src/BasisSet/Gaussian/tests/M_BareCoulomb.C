@@ -21,7 +21,7 @@
 import qchem.BasisSet;                                          // Real_BS / Real_OIBS iteration
 import qchem.BasisSet.Orbital_1E_IBS;
 import qchem.BasisSet.BareCoulombSource;
-import qchem.BasisSet.AoShellSource;                        // the face under test (+ ERI4Block)
+import qchem.BasisSet.AoLMultipletSource;                        // the face under test (+ ERI4Block)
 import qchem.BasisSet.AtomCentredSet;                       // the pseudo-atomic set's own one-centre integrals (HubbardProjectorPlan inc 4)
 import qchem.BasisSet.Gaussian.PG_Cart;                         // the Cartesian family
 import qchem.BasisSet.Gaussian.Lattice.SphericalLatticeView;    // MakeSphericalLatticeView
@@ -60,7 +60,7 @@ const BasisSet::Real_OIBS& FirstBlock(const std::shared_ptr<const BasisSet::Real
 std::vector<size_t> ShellColumns(const BasisSet::Real_OIBS& blk, int L)
 {
     std::vector<size_t> c;
-    for (const auto& sh : dynamic_cast<const BasisSet::AoShellSource&>(blk).GetAoShells())
+    for (const auto& sh : dynamic_cast<const BasisSet::AoLMultipletSource&>(blk).GetAoLMultiplets())
         if (sh.rep->L()==L) for (size_t k=0;k<sh.nComponents();k++) c.push_back(sh.offset+k);
     return c;
 }
@@ -146,7 +146,7 @@ std::shared_ptr<const BasisSet::Real_BS> EngineView(const rvec_t& exps, int LMax
 //! pass-through p shell in its Cartesian x,y,z order).
 std::vector<size_t> ViewShell(const BasisSet::Real_OIBS& blk, int L, double alpha)
 {
-    for (const auto& sh : dynamic_cast<const BasisSet::AoShellSource&>(blk).GetAoShells())
+    for (const auto& sh : dynamic_cast<const BasisSet::AoLMultipletSource&>(blk).GetAoLMultiplets())
         if (sh.rep->L()==L && sh.exponents.size()==1 && std::fabs(sh.exponents[0]-alpha)<1e-12)
         {
             std::vector<size_t> c;
@@ -212,7 +212,7 @@ TEST(BareCoulomb, TheAtomCentredSetMatchesTheEngineOverTheContractedShellItself)
     auto view=BasisSet::Gaussian::PG_Spherical::MakeSphericalLatticeView(cbs);
     const auto& blk=FirstBlock(view);
     std::vector<size_t> cols;
-    for (const auto& sh : dynamic_cast<const BasisSet::AoShellSource&>(blk).GetAoShells())
+    for (const auto& sh : dynamic_cast<const BasisSet::AoLMultipletSource&>(blk).GetAoLMultiplets())
         if (sh.rep->L()==2) for (size_t k=0;k<sh.nComponents();k++) cols.push_back(sh.offset+k);
     ASSERT_EQ(cols.size(), 5u);
     const BasisSet::ERI4Block eng=dynamic_cast<const BasisSet::BareCoulombSource&>(blk).BareCoulomb(cols);

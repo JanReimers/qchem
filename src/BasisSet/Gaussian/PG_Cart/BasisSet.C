@@ -107,8 +107,8 @@ public:
     virtual rFIT_CD_ABS* CreateCDFitBasisSet(const Structure *) const override;
     virtual rFIT_SF_ABS* CreateVxcFitBasisSet(const Structure *, const FitQuadrature* quad, double fitCutoffFactor) const override;
 
-    //! This basis's AO shells in Cartesian-monomial form (delegates to ExtractAoShells on its own PGData).
-    virtual std::vector<Symmetry::Molecule::AoShell> GetAoShells() const override;   // Gaussian::Orbital_1E_IBS
+    //! This basis's AO shells in Cartesian-monomial form (delegates to ExtractAoLMultiplets on its own PGData).
+    virtual std::vector<Symmetry::Molecule::AoLMultiplet> GetAoLMultiplets() const override;   // Gaussian::Orbital_1E_IBS
 
     // Gaussian::LatticeSum1E -- forward to the NR_Evaluator base subobject's lattice-sum kernels (it owns the
     // radials/pols/ns and ENUMERATES the offsets internally per shell pair: there is no cut in R).

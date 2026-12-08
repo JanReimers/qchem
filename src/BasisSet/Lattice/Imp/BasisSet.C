@@ -15,7 +15,7 @@ import qchem.Symmetry.Lattice_3D.BZReduction;  // ReduceToIBZ / IBZMesh (fold th
 import qchem.UnitCell;                          // UnitCell::GetCellMatrix / ToFractional (the space-group input)
 import qchem.Structure;                         // Atom (itsZ / itsR -- the fractional basis for SpaceGroup)
 import qchem.LASolver;                         // PivotedCholeskyDrops (the conditioning detector)
-import qchem.BasisSet.AoShellSource;           // the shells a Bloch block is built from (VetStageTrim)
+import qchem.BasisSet.AoLMultipletSource;           // the shells a Bloch block is built from (VetStageTrim)
 import qchem.Blaze;                            // blazem::eigen (grid-free overlap conditioning)
 import qchem.Matrix3D;                          // Matrix3D (space-group cell matrix)
 import qchem.Types;
@@ -286,9 +286,9 @@ VetTrimResult VetStageTrim(const ::qchem::Lattice_3D& lat, std::shared_ptr<const
                 const std::vector<size_t> drops=qchem::PivotedCholeskyDrops<U>(S, orthoTol);
                 if (drops.empty()) return;
                 nDrops+=drops.size();
-                const auto* src=dynamic_cast<const BasisSet::AoShellSource*>(b.get());   // abstract -> abstract
-                if (!src) throw std::logic_error("VetStageTrim: a Bloch block that cannot name its shells (no AoShellSource)");
-                const auto shells=src->GetAoShells();
+                const auto* src=dynamic_cast<const BasisSet::AoLMultipletSource*>(b.get());   // abstract -> abstract
+                if (!src) throw std::logic_error("VetStageTrim: a Bloch block that cannot name its shells (no AoLMultipletSource)");
+                const auto shells=src->GetAoLMultiplets();
                 for (size_t idx : drops)
                     for (const auto& sh : shells)
                     {
@@ -397,10 +397,10 @@ ShellConditioning::ShellConditioning(const ::qchem::Lattice_3D& lat, std::shared
             std::ostringstream os; os << b->GetSymmetry();
             itsK.push_back(os.str());
             itsS.push_back(b->Overlap().Ref());                                    // the block's own scalar, as the vet stage factorizes it
-            const auto* src=dynamic_cast<const BasisSet::AoShellSource*>(b.get());   // abstract -> abstract
-            if (!src) throw std::logic_error("ShellConditioning: a Bloch block that cannot name its shells (no AoShellSource)");
+            const auto* src=dynamic_cast<const BasisSet::AoLMultipletSource*>(b.get());   // abstract -> abstract
+            if (!src) throw std::logic_error("ShellConditioning: a Bloch block that cannot name its shells (no AoLMultipletSource)");
             std::vector<std::vector<size_t>> aos(itsShells.size());
-            for (const auto& sh : src->GetAoShells())
+            for (const auto& sh : src->GetAoLMultiplets())
             {
                 const size_t k=shellIndex(elementAt(sh.center), sh.rep->L(), sh.exponents);
                 if (aos.size()<itsShells.size()) aos.resize(itsShells.size());

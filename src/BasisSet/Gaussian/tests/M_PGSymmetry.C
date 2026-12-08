@@ -5,7 +5,7 @@
 #include <string>
 #include <map>
 #include <algorithm>
-import qchem.BasisSet.Gaussian.PG_Cart.Symmetry;  // ExtractAoShells, StructureToSymPoints
+import qchem.BasisSet.Gaussian.PG_Cart.Symmetry;  // ExtractAoLMultiplets, StructureToSymPoints
 import qchem.BasisSet.Gaussian.PG_Cart;           // Orbital_IBS
 import qchem.BasisSet.Orbital_1E_IBS;                         // cached Overlap() accessor (interface)
 import qchem.BasisSet.Internal.SymmetryAdapted_IBS;                    // SymmetryAdapted_IBS (1-e decorator)
@@ -35,7 +35,7 @@ TEST(PGSymmetry, water_extract_and_SALCs)
     rvec_t exps{1.0, 0.25};
     Orbital_IBS ibs(std::make_shared<::qchem::BasisSet::BasisCache>(), exps, 1, &h2o);                          // s + p shells, 2 exponents each
 
-    auto shells = ExtractAoShells(ibs);
+    auto shells = ExtractAoLMultiplets(ibs);
     auto pts    = StructureToSymPoints(h2o);
 
     // nAO = 3 atoms * (2 s-functions + 2 p-shells * 3) = 3 * 8 = 24.
@@ -82,7 +82,7 @@ TEST(PGSymmetry, decorator_blocks_real_overlap)
     rvec_t exps{1.0, 0.25};
     Orbital_IBS ibs(std::make_shared<::qchem::BasisSet::BasisCache>(), exps, 1, &h2o);
 
-    auto shells = ExtractAoShells(ibs);
+    auto shells = ExtractAoLMultiplets(ibs);
     auto pts    = StructureToSymPoints(h2o);
     auto g      = BuildAbelianGroup(pts, 1e-4);
     rvec3_t o   = Centroid(pts);
@@ -124,7 +124,7 @@ TEST(PGSymmetry, symmetry_adapted_basis_set)
     rvec_t exps{1.0, 0.25};
     Orbital_IBS ibs(std::make_shared<::qchem::BasisSet::BasisCache>(), exps, 1, &h2o);
 
-    auto shells = ExtractAoShells(ibs);
+    auto shells = ExtractAoLMultiplets(ibs);
     auto pts    = StructureToSymPoints(h2o);
     auto g      = BuildAbelianGroup(pts, 1e-4);
     auto salc   = BuildSALCs(shells, g, Centroid(pts), 1e-4);
@@ -157,7 +157,7 @@ TEST(PGSymmetry, decorator_coulomb_matches_AO_slice)
     rvec_t exps{1.0, 0.25};
     Orbital_IBS ibs(std::make_shared<::qchem::BasisSet::BasisCache>(), exps, 1, &h2o);
 
-    auto shells = ExtractAoShells(ibs);
+    auto shells = ExtractAoLMultiplets(ibs);
     auto pts    = StructureToSymPoints(h2o);
     auto g      = BuildAbelianGroup(pts, 1e-4);
     auto salc   = BuildSALCs(shells, g, Centroid(pts), 1e-4);
@@ -217,7 +217,7 @@ TEST(PGSymmetry, eri4_basis_rejects_a_substrate_free_partner)
     rvec_t exps{1.0, 0.25};
     Orbital_IBS ibs(std::make_shared<::qchem::BasisSet::BasisCache>(), exps, 1, &h2o);
 
-    auto shells = ExtractAoShells(ibs);
+    auto shells = ExtractAoLMultiplets(ibs);
     auto pts    = StructureToSymPoints(h2o);
     auto g      = BuildAbelianGroup(pts, 1e-4);
     auto salc   = BuildSALCs(shells, g, Centroid(pts), 1e-4);

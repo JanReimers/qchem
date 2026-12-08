@@ -11,7 +11,7 @@ import std.compat;
 import qchem.BasisSet.Gaussian.Point.Factory;     // FactoryFromFile: the A1_exch set on the cell's sites (the periodic A1 Vxc fit)
 import qchem.BasisSet.Gaussian.Lattice.GPW_IBS;   // tGPW_IBS<double>: the real Gamma block over it
 import qchem.BasisSet.Fit_Types;                  // BasisSet::Forces: what the A1 family forces in the cell's frame
-import qchem.BasisSet.AoShellSource;           // FunctionName: the audit's largest element, by atom, shell and l
+import qchem.BasisSet.AoLMultipletSource;           // FunctionName: the audit's largest element, by atom, shell and l
 import qchem.BasisSet.Conditioning;            // ReportConditioning, MinOverlapEigenvalue
 import qchem.BasisSet.G_FieldEvaluator;           // G_RasterTransform: the XC sampler audit evaluates rho[D] at L0's own voxels
 import qchem.RasterPilotXC;                    // UniformXCDemand: the uniform XC term's two-arm demand (L0 / rho)
@@ -2174,8 +2174,8 @@ qchem::report::json RestateKeys(const BasisSet::Gaussian::GPWTolerances& t, doub
         j["xc"]["mesh"]={{"cellKind","Uniform"},{"eCut",m.eCut}};
     return j;
 }
-//! One function of a block as a human reads it: its atom, its shell and l.  The shells' order is the block's function order (\c AoShellSource).
-std::string FunctionName(const std::vector<Symmetry::Molecule::AoShell>& shells, const Structure& st, size_t f)
+//! One function of a block as a human reads it: its atom, its shell and l.  The shells' order is the block's function order (\c AoLMultipletSource).
+std::string FunctionName(const std::vector<Symmetry::Molecule::AoLMultiplet>& shells, const Structure& st, size_t f)
 {
     for (size_t s=0;s<shells.size();s++)
     {
@@ -3592,12 +3592,12 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const char* 
             if (rb) fold(itsImp->ham->MakeTermMatrices(rb,s,dRun), hamRef->MakeTermMatrices(rr,s,dRef));
             else    fold(itsImp->ham->MakeTermMatrices((*itsImp->bs)[i],s,dRun), hamRef->MakeTermMatrices((*bsRef)[i],s,dRef));
         }
-    {   // the largest element of each term, named: block 0's shells speak for every block (AoShellSource's contract)
-        const auto* src = itsImp->bs->GetRealIBS(0) ? dynamic_cast<const BasisSet::AoShellSource*>(itsImp->bs->GetRealIBS(0))
-                                                    : dynamic_cast<const BasisSet::AoShellSource*>((*itsImp->bs)[0]);
+    {   // the largest element of each term, named: block 0's shells speak for every block (AoLMultipletSource's contract)
+        const auto* src = itsImp->bs->GetRealIBS(0) ? dynamic_cast<const BasisSet::AoLMultipletSource*>(itsImp->bs->GetRealIBS(0))
+                                                    : dynamic_cast<const BasisSet::AoLMultipletSource*>((*itsImp->bs)[0]);
         if (src)
         {
-            const auto shells=src->GetAoShells();
+            const auto shells=src->GetAoLMultiplets();
             for (auto& t : R.terms) if (t.maxAbsΔH>0.0)
             {
                 t.maxElement.functionI=FunctionName(shells, *itsImp->st, t.maxElement.i);

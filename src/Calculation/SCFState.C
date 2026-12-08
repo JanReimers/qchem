@@ -130,7 +130,7 @@ void AddElectrons(StateFingerprint&, int Nelec, SpinGroup, int multiplicity, con
 //! REFUSE blocks.ms, blocks.n, blocks.irrep (the spatial labels, joined).  No entry for a block's working type: representation, not
 //! physics (a real block widens exactly; a complex one narrows only when Im D is zero to round-off, judged on load).
 void AddBlocks(StateFingerprint&, const std::vector<StateBlock>&);
-//! The orbital SHELLS of an atom-centred Gaussian basis (\c AoShellSource), in the order given: REFUSE basis.shellL / Components /
+//! The orbital SHELLS of an atom-centred Gaussian basis (\c AoLMultipletSource), in the order given: REFUSE basis.shellL / Components /
 //! Primitives / exponents / coefficients, WARM basis.shellCenters (they follow the atoms).  THROWS if \a blocks is empty or a
 //! block does not report its shells.
 void AddShells(StateFingerprint&, const std::vector<const BasisSet::Orbital_1E_IBS<double>*>& blocks);

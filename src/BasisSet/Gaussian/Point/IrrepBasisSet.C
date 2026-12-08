@@ -27,11 +27,11 @@ import qchem.BasisSet.Internal.ERI4;
 import qchem.BasisSet.Internal.PrimitiveStore;   // Make3C's fill-scoped scratch store (S5)
 import qchem.BasisSet.Gaussian.Evaluators;      // concepts + generic 1E matrix builders
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD;   // NR_Evaluator: the evaluator whose own MnD kernels give the geometry pullbacks (Enzyme)
-export import qchem.BasisSet.AoShellSource;              // the GetAoShells face (+ Symmetry::Molecule::AoShell)
-export import qchem.BasisSet.FunctionLabels;             // AoShellLabels: the blocks' function labels, from their shells
+export import qchem.BasisSet.AoLMultipletSource;              // the GetAoLMultiplets face (+ Symmetry::Molecule::AoLMultiplet)
+export import qchem.BasisSet.FunctionLabels;             // AoLMultipletLabels: the blocks' function labels, from their shells
 export import qchem.BasisSet.BareCoulombSource;          // the BareCoulomb face (+ ERI4Block) -- ACBN0 (+U increment 3)
 import qchem.Structure;
-import qchem.Symmetry.Representation;               // DenseRepresentation (AoShellRepresentation, S3)
+import qchem.Symmetry.Representation;               // DenseRepresentation (AoLMultipletRepresentation, S3)
 import qchem.Symmetry.Molecule.OperationRep;         // BuildOperationRep (the Cartesian SymOp overload)
 import qchem.Types;
 
@@ -40,30 +40,30 @@ export namespace qchem::BasisSet::Gaussian
 
 // --- The molecular orbital 1E IBS interface -------------------------------------------------------
 // The non-templated interface that ADDS molecule-specific operations to the generic Real_OIBS
-// (::qchem::BasisSet::Orbital_1E_IBS<double>) -- currently just GetAoShells (the point-group SALC seam).
+// (::qchem::BasisSet::Orbital_1E_IBS<double>) -- currently just GetAoLMultiplets (the point-group SALC seam).
 // A client (PG::SymmetryAdapt) can Iterate<Gaussian::Orbital_1E_IBS> to reach every molecular orbital basis
 // polymorphically, WITHOUT knowing its evaluator; the evaluator-templated EOrbital_1E_IBS<E> below supplies
 // the evaluator-driven integral implementations.  Real-space by nature, so it lives on the molecule side and
 // is absent from the dcmplx plane-wave path.
 class Orbital_1E_IBS
     : public virtual ::qchem::BasisSet::Orbital_1E_IBS<double>
-    , public virtual ::qchem::BasisSet::AoShellSource   // GetAoShells -- the face moved UP (2026-09-19) so a
+    , public virtual ::qchem::BasisSet::AoLMultipletSource   // GetAoLMultiplets -- the face moved UP (2026-09-19) so a
                                                         // Bloch block over this one can answer it too
 {
 };
 
 //! \brief A molecular Gaussian AO block's REPRESENTATION (V-BS-SYMMETRY S3): \f$M_g\f$ is the shell permutation times each
-//! shell's angular rep, built from the block's own shells (\c GetAoShells) for an op \f$\{W|\tau\}\f$ in the Cartesian frame
+//! shell's angular rep, built from the block's own shells (\c GetAoLMultiplets) for an op \f$\{W|\tau\}\f$ in the Cartesian frame
 //! -- the molecular twin of a GPW block at Γ.  Dense (n_AO is small); built per op on first use and cached by the base.
 //! THROWS for an op that maps a shell onto no shell (not a symmetry of the molecule's basis).
-class AoShellRepresentation
+class AoLMultipletRepresentation
     : public virtual Symmetry::DenseRepresentation<double>
-    , public virtual ::qchem::BasisSet::AoShellSource
+    , public virtual ::qchem::BasisSet::AoLMultipletSource
 {
 protected:
     virtual rmat_t MakeRepMatrix(const Symmetry::SymOp& g) const override
     {
-        return Symmetry::Molecule::BuildOperationRep(GetAoShells(), g, 1e-6);
+        return Symmetry::Molecule::BuildOperationRep(GetAoLMultiplets(), g, 1e-6);
     }
 };
 
@@ -77,9 +77,9 @@ template <class E> requires (Evaluators::is1E_Evaluator<E> || Evaluators::isM_1E
 class EOrbital_1E_IBS
     : public virtual ::qchem::BasisSet::CachedOverlap<double>   // Overlap() / Kinetic(): the Make* below, cached in the parent's cache
     , public virtual ::qchem::BasisSet::CachedKinetic<double>   //   (D-BASISCACHE-FANIN)
-    , public virtual Orbital_1E_IBS         // the molecule 1E interface (IS-A Real_OIBS + GetAoShells)
-    , public virtual AoShellRepresentation  // every molecular Gaussian AO block states its representation (S3)
-    , public virtual ::qchem::BasisSet::AoShellLabels   // ... and names its functions from the same shells (the usage heat map's labels)
+    , public virtual Orbital_1E_IBS         // the molecule 1E interface (IS-A Real_OIBS + GetAoLMultiplets)
+    , public virtual AoLMultipletRepresentation  // every molecular Gaussian AO block states its representation (S3)
+    , public virtual ::qchem::BasisSet::AoLMultipletLabels   // ... and names its functions from the same shells (the usage heat map's labels)
 {
 protected:
     virtual rsmat_t MakeOverlap() const override

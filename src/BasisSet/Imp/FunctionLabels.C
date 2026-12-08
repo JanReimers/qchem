@@ -5,7 +5,7 @@ import std.compat;
 namespace qchem::BasisSet
 {
 
-std::vector<FunctionLabel> LabelsFromAoShells(const std::vector<Symmetry::Molecule::AoShell>& shells)
+std::vector<FunctionLabel> LabelsFromAoLMultiplets(const std::vector<Symmetry::Molecule::AoLMultiplet>& shells)
 {
     size_t n=0;
     for (const auto& sh : shells) n=std::max(n, sh.offset+sh.nComponents());

@@ -165,7 +165,7 @@ void EmitGpwGrids(const Gaussian::GpwRasterLadder& ladder, const BasisSet::Real_
 //!
 //! THE LOOP.  Build the Bloch blocks of \a make(trim) on \a lat's FULL k-mesh (analytic overlaps only -- no
 //! grids); ask every block which AOs a pivoted Cholesky at \a orthoTol would drop; map each to its shell
-//! (\c AoShellSource: centre -> element, rep -> l); trim the MOST DIFFUSE shell of the implicated (element, l)
+//! (\c AoLMultipletSource: centre -> element, rep -> l); trim the MOST DIFFUSE shell of the implicated (element, l)
 //! -- the conventional choice, and deterministic, unlike which member of a near-dependent pair a greedy pivot
 //! happens to discard -- and repeat until no block drops anything.  One shell per pass, because removing
 //! the most diffuse shell usually cures the rest of the near-dependence it was part of.

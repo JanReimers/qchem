@@ -12,8 +12,8 @@
 #include <stdexcept>
 #include <vector>
 import qchem.Symmetry.IsotypicDecomposition;
-import qchem.Symmetry.Molecule.SphericalRep;  // SphericalShellRep (a d shell's operation rep)
-import qchem.Symmetry.Molecule.OperationRep;  // AoShell, BuildOnSiteRep
+import qchem.Symmetry.Molecule.SphericalRep;  // SphericalLMultipletRep (a d shell's operation rep)
+import qchem.Symmetry.Molecule.OperationRep;  // AoLMultiplet, BuildOnSiteRep
 import qchem.Math.Angular;                    // Math::SphericalShell(2)
 import qchem.Vector3D;                        // norm(rvec3_t)
 import qchem.Types;
@@ -25,17 +25,17 @@ using namespace qchem::Symmetry::Molecule;
 
 namespace
 {
-using Symmetry::Molecule::AoShell;
-using Symmetry::Molecule::SphericalShellRep;
+using Symmetry::Molecule::AoLMultiplet;
+using Symmetry::Molecule::SphericalLMultipletRep;
 
 //! ONE d shell as a basis reports it: the raw real harmonics' rep, and per-component norms N = 1/|chi_m|
 //! (angular norms^2 of xy, yz, z^2-(x^2+y^2)/2, xz, x^2-y^2 are 4pi/15, 4pi/15, 4pi/5, 4pi/15, 16pi/15 --
 //! the ratio 1 : 3 : 4 that makes the RAW rep non-orthogonal and the normalised one orthogonal).
-AoShell DShell(size_t offset=0)
+AoLMultiplet DShell(size_t offset=0)
 {
-    AoShell sh;
-    sh.shellType=2; sh.center=rvec3_t(0,0,0); sh.offset=offset;
-    sh.rep=std::make_shared<SphericalShellRep>(Math::SphericalShell(2));
+    AoLMultiplet sh;
+    sh.lMultipletType=2; sh.center=rvec3_t(0,0,0); sh.offset=offset;
+    sh.rep=std::make_shared<SphericalLMultipletRep>(Math::SphericalShell(2));
     sh.norm=rvec_t{1.0, 1.0, 1.0/std::sqrt(3.0), 1.0, 0.5};
     return sh;
 }
@@ -141,7 +141,7 @@ TEST(IsotypicDecomposition, ADShellOnAD3dSiteInsideOhHasThreeBranches_1_2_2_With
 {
     const std::vector<rmat3d_t> site=D3d();
     ASSERT_EQ(site.size(), 12u);
-    const AoShell d=DShell();
+    const AoLMultiplet d=DShell();
     const IsotypicDecomposition sym(BuildOnSiteRep({d}, site), BuildOnSiteRep({d}, Oh()));
     EXPECT_TRUE(sym.Graded());
     ASSERT_EQ(sym.Irreps().size(), 2u);                     // a1g (1), e_g (2, twice)
@@ -158,7 +158,7 @@ TEST(IsotypicDecomposition, ADShellOnAD3dSiteInsideOhHasThreeBranches_1_2_2_With
     EXPECT_NEAR(Trace(Pa), 1.0, 1e-10);
     EXPECT_NEAR(MaxAbs(sym.ParentProjector(1)*Pa-Pa), 0.0, 1e-10);
     // Eight d shells: the branch dimensions scale, the table does not change shape.
-    std::vector<AoShell> eight; for (size_t k=0;k<8;k++) eight.push_back(DShell(5*k));
+    std::vector<AoLMultiplet> eight; for (size_t k=0;k<8;k++) eight.push_back(DShell(5*k));
     const IsotypicDecomposition sym8(BuildOnSiteRep(eight, site), BuildOnSiteRep(eight, Oh()));
     ASSERT_EQ(sym8.Branches().size(), 3u);
     EXPECT_EQ(sym8.Branches()[0].dim, 8u); EXPECT_EQ(sym8.Branches()[1].dim, 16u); EXPECT_EQ(sym8.Branches()[2].dim, 16u);
@@ -168,7 +168,7 @@ TEST(IsotypicDecomposition, AZeroMatrixIsOneDegenerateClusterAndIsStillNamedWith
 {
     // n = 0: LAPACK hands back the raw harmonics, which are NOT D_3d-adapted (d_xy mixes a1g and e_g along
     // [111]).  The labelling must rotate inside the cluster and come out pure, with the {1,2,2} counts.
-    const AoShell d=DShell();
+    const AoLMultiplet d=DShell();
     const IsotypicDecomposition sym(BuildOnSiteRep({d}, D3d()), BuildOnSiteRep({d}, Oh()));
     rsmat_t n(5); for (size_t a=0;a<5;a++) for (size_t b=a;b<5;b++) n(a,b)=0.0;
     rvec_t lam; rmat_t v;
@@ -198,7 +198,7 @@ TEST(IsotypicDecomposition, AZeroMatrixIsOneDegenerateClusterAndIsStillNamedWith
 //! ones times seven -- the slot table the +U term printed before the group theory moved here.
 TEST(IsotypicDecomposition, SevenDShellsOnAnAFM2MnSiteBranch_7_14_14_WithTheOhCharacters)
 {
-    std::vector<AoShell> seven; for (size_t k=0;k<7;k++) seven.push_back(DShell(5*k));
+    std::vector<AoLMultiplet> seven; for (size_t k=0;k<7;k++) seven.push_back(DShell(5*k));
     const std::vector<rmat3d_t> oh=Oh();
     const IsotypicDecomposition sym(BuildOnSiteRep(seven, D3d()), BuildOnSiteRep(seven, oh));
     ASSERT_EQ(sym.Size(), 35u);

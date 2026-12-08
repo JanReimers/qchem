@@ -72,7 +72,7 @@ void AddSolidKeys(StateFingerprint& fp, const rmat3d_t& M, const BasisSet::Compl
         fp.refuseNum["basis.planeWaveEcut"]={id.planeWaveEcut};
     else
     {
-        // The ORBITAL basis, shell by shell: every Bloch block is the Bloch sum of these shells (AoShellSource's own contract), so
+        // The ORBITAL basis, shell by shell: every Bloch block is the Bloch sum of these shells (AoLMultipletSource's own contract), so
         // block 0 speaks for all of them.
         if (const auto* rb=bs.GetRealIBS(0)) AddShells(fp, std::vector<const BasisSet::Orbital_1E_IBS<double>*>{rb});
         else                                 AddShells(fp, *bs[0]);

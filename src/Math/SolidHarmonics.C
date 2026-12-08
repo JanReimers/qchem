@@ -75,7 +75,7 @@ double RealYlm(int l, int m, double x, double y, double z)
 //! \c RealYlm (evaluate both at a generic unit direction and take the ratio, exact to machine precision
 //! since they are the same polynomial, and checked at a second direction).  POSITIVE scale: the harmonic is
 //! \c SphericalShell's raw polynomial times a positive unit-sphere norm, the convention an atom-centred set
-//! declares and a \c SphericalShellRep shell describes; so this is \c RealYlm up to a sign per \a m, which
+//! declares and a \c SphericalLMultipletRep shell describes; so this is \c RealYlm up to a sign per \a m, which
 //! the KB sum \f$|b|^2\f$ over \a m cannot see.
 std::vector<CartTerm> YlmCartesian(int l, int m)
 {

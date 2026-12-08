@@ -273,7 +273,7 @@ TEST(DZVP_H2O, HF_Imp_eqFree)
 }
 
 // engine=LibCint + {.imposeSymmetry=true}: the libcint-Cartesian orbital IBS is ALSO symmetry-adaptable (it
-// implements GetAoShells via Gaussian::Orbital_1E_IBS, like the MnD bases), so this must converge to the
+// implements GetAoLMultiplets via Gaussian::Orbital_1E_IBS, like the MnD bases), so this must converge to the
 // same energy as the MnD/un-blocked run.  Guards the {engine=libcint}x{symmetry} combination, previously
 // untested -- a symmetry-adaptation refactor once silently regressed it (libcint adapted via the old PGData
 // cast); this test locks it in.
@@ -539,7 +539,7 @@ TEST(M_Calculation, WaterLDASymmetryExactResumeStartsAtTheSavedAnswer)
 // CLAIM (ruled 2026-12-03, OOD row "fingerprint entries that classify REPRESENTATION"): the ENGINE is not the basis.  A saved D is a
 // matrix over the functions in their order and convention, and libcint's Cartesian components are permuted into PG's order, so a state
 // saved under MnD resumes EXACTLY under libcint (basis.componentConvention "pg-cartesian" both): the first iterate is the saved answer.
-// (The spherical crossing refuses by the same key; no libcint-spherical state can be written yet -- its GetAoShells is not wired, S3b.)
+// (The spherical crossing refuses by the same key; no libcint-spherical state can be written yet -- its GetAoLMultiplets is not wired, S3b.)
 TEST(DZVP_H2O, LibCint_HF_Saved_AnMnDStateResumesExactly)
 {
     const std::string path=StatePath("h2o_hf_mnd.h5");

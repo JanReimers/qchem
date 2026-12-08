@@ -1,11 +1,11 @@
 //! \file
-//! \brief Abstract per-shell operation representation -- the angular capability an \c AoShell needs, as an
+//! \brief Abstract per-shell operation representation -- the angular capability an \c AoLMultiplet needs, as an
 //! abstraction (Dependency Inversion): "given an orthogonal operation \f$R\f$, hand me the
 //! \f$n_c\times n_c\f$ rep matrix on my components."  Concrete implementations know whether the components
-//! are Cartesian monomials (\c CartesianShellRep) or real solid harmonics (\c SphericalShellRep); the
+//! are Cartesian monomials (\c CartesianLMultipletRep) or real solid harmonics (\c SphericalLMultipletRep); the
 //! whole-basis rep-builder (\c BuildOperationRep) depends only on THIS interface, so it neither branches on
 //! angular kind nor imports the concretes.
-export module qchem.Symmetry.Molecule.ShellRep;
+export module qchem.Symmetry.Molecule.LMultipletRep;
 import std.compat;
 export import qchem.Types;       // rmat_t, rmat3d_t (the fixed 3x3 operation matrix)
 import qchem.Math.Angular;       // Math::Monomial (the Monomials() soft capability)
@@ -17,10 +17,10 @@ export namespace qchem::Symmetry::Molecule
 //! \f$\phi_a(R^{-1}r)=\sum_b D(b,a)\,\phi_b(r)\f$ on the shell's components (in the shell's own order).
 //! \f$R\mapsto D(R)\f$ is a faithful representation: \f$D(R_1)D(R_2)=D(R_1R_2)\f$.  Unnormalized -- the
 //! whole-basis builder applies the per-component normalization separately.
-class ShellRep
+class LMultipletRep
 {
 public:
-    virtual ~ShellRep() {}
+    virtual ~LMultipletRep() {}
     virtual size_t nComponents() const = 0;
     virtual rmat_t Rep(const rmat3d_t& R) const = 0;
     //! \brief The shell's angular momentum \f$l\f$ -- the DEGREE of its components.  Both concretes know it
@@ -29,7 +29,7 @@ public:
     //! (which would read a Cartesian d shell, 6 components, as something it is not).  (+U, 2026-09-19.)
     virtual int    L() const = 0;
     //! \brief The component list AS Cartesian monomials, for shells whose components ARE Cartesian
-    //! monomials (\c CartesianShellRep answers; any other kind answers empty = "not my language").
+    //! monomials (\c CartesianLMultipletRep answers; any other kind answers empty = "not my language").
     //! A SOFT capability for consumers needing the Cartesian composition -- the spherical lattice
     //! view's \f$C_l\f$ builder (doc/SphericalLatticePlan.md I1) -- without a concrete-class cast;
     //! \c BuildOperationRep itself never calls it, so the rep abstraction stays angular-agnostic.

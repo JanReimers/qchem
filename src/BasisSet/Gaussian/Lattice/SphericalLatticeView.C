@@ -17,7 +17,7 @@
 // The harmonics come from Math::SphericalShell (RAW relative weights); each column is normalised
 // against the inner shell's own overlap block, so the m-ordering and normalisation conventions are
 // taken from the code's single source of truth rather than re-derived (the SphericalSALCPlan S3
-// lesson).  The shell composition is read through the ShellRep::Monomials() soft capability.
+// lesson).  The shell composition is read through the LMultipletRep::Monomials() soft capability.
 export module qchem.BasisSet.Gaussian.Lattice.SphericalLatticeView;
 import std.compat;
 import qchem.BasisSet;   // Real_BS (the only type in the exported surface)
@@ -29,7 +29,7 @@ export namespace qchem::BasisSet::Gaussian::PG_Spherical
 //! The returned Real_BS has one orbital block implementing Real_OIBS + LatticeSum1E in the spherical
 //! span (nSph = nCart - #contaminants); hand it to \c L3::GPWFactory exactly like the Cartesian one.
 //! Throws \c std::runtime_error if the wrapped basis's orbital block does not expose the faces the
-//! view composes (LatticeSum1E + GetAoShells with Cartesian-monomial shells).
+//! view composes (LatticeSum1E + GetAoLMultiplets with Cartesian-monomial shells).
 std::shared_ptr<const Real_BS> MakeSphericalLatticeView(std::shared_ptr<const Real_BS> cart);
 
 } //namespace

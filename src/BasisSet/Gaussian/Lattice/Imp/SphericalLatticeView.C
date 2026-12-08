@@ -9,14 +9,14 @@ module qchem.BasisSet.Gaussian.Lattice.SphericalLatticeView;
 import std.compat;
 import qchem.BasisSet;                        // Real_BS / tBasisSet<double>
 import qchem.BasisSet.Orbital_1E_IBS;         // Real_OIBS faces (IDs, 1E integrals, VectorFunction)
-import qchem.BasisSet.Gaussian.Point.IBS;           // Gaussian::Orbital_1E_IBS (GetAoShells -- the inner shell source)
+import qchem.BasisSet.Gaussian.Point.IBS;           // Gaussian::Orbital_1E_IBS (GetAoLMultiplets -- the inner shell source)
 import qchem.BasisSet.Gaussian.Lattice.LatticeSum1E;  // the periodic capability the view answers
 import qchem.BasisSet.Internal.BasisSetImp;   // the one-block Real_BS container
 import qchem.BasisSet.Internal.IrrepBasisSetImp;   // the view block's cache, index and token (S3a)
 import qchem.BasisSet.Internal.CachedIntegrals;   // the Cached* mixins the family lists beside its Make* (D-BASISCACHE-FANIN)
-import qchem.Symmetry.Molecule.OperationRep;  // AoShell (+ ShellRep::Monomials soft capability)
-import qchem.Symmetry.Molecule.SphericalRep;  // SphericalShellRep -- the view's own shell reps (GetAoShells)
-import qchem.BasisSet.AoShellSource;          // the face the inner block answers and this view forwards
+import qchem.Symmetry.Molecule.OperationRep;  // AoLMultiplet (+ LMultipletRep::Monomials soft capability)
+import qchem.Symmetry.Molecule.SphericalRep;  // SphericalLMultipletRep -- the view's own shell reps (GetAoLMultiplets)
+import qchem.BasisSet.AoLMultipletSource;          // the face the inner block answers and this view forwards
 import qchem.BasisSet.BareCoulombSource;      // idem, TRANSFORMED through T (ACBN0, +U increment 3)
 import qchem.Math.Angular;                    // Math::SphericalShell / Monomial (the C_l source of truth)
 import qchem.Structure;
@@ -25,7 +25,7 @@ import qchem.Blaze;
 
 namespace qchem::BasisSet::Gaussian::PG_Spherical
 {
-using Symmetry::Molecule::AoShell;
+using Symmetry::Molecule::AoLMultiplet;
 
 //--------------------------------------------------------------------------------------------------
 // The cart->sphere transform T (nCart x nSph), block-diagonal per shell.  A shell whose monomial
@@ -34,13 +34,13 @@ using Symmetry::Molecule::AoShell;
 // 2L+1 real solid harmonics: column coefficients c_t/N_c from Math::SphericalShell's RAW expansion
 // (the code's single source of truth for the m-convention), then each column is normalised against
 // the INNER shell's own overlap block -- so the normalisation convention is measured, not re-derived.
-// \a colNorm receives each view column's normalisation N in the AoShell convention (AO = N x raw):
-// the inner N_c for a pass-through s/p component, 1/nrm for a harmonic -- what the view's OWN AoShell
+// \a colNorm receives each view column's normalisation N in the AoLMultiplet convention (AO = N x raw):
+// the inner N_c for a pass-through s/p component, 1/nrm for a harmonic -- what the view's OWN AoLMultiplet
 // table reports, so BuildOperationRep's N_a/N_b ratio turns the RAW harmonic rep into the rep on the
 // view's unit-normalised functions.  (2026-09-21: the table used to say "all ones", which is false for the
 // raw harmonics -- their angular norms differ 1 : 3 : 4 across m -- and made the +U site-group rep
 // non-orthogonal: a d shell under O_h came out as THREE irreps.)
-static rmat_t BuildCartToSphere(const std::vector<AoShell>& shells, const hmat_t<double>& S, size_t nCart, rvec_t& colNorm)
+static rmat_t BuildCartToSphere(const std::vector<AoLMultiplet>& shells, const hmat_t<double>& S, size_t nCart, rvec_t& colNorm)
 {
     // Pass 1: the spherical column count.
     size_t nSph=0;
@@ -50,7 +50,7 @@ static rmat_t BuildCartToSphere(const std::vector<AoShell>& shells, const hmat_t
         const auto monos=shells[s].rep->Monomials();
         if (monos.empty())
             throw std::runtime_error("SphericalLatticeView: inner shell "+std::to_string(s)
-                +" does not expose Cartesian monomials (ShellRep::Monomials) -- only a Cartesian-monomial "
+                +" does not expose Cartesian monomials (LMultipletRep::Monomials) -- only a Cartesian-monomial "
                  "basis can be viewed spherically");
         const int L=monos.front().n+monos.front().l+monos.front().m;
         for (const auto& m : monos)
@@ -73,7 +73,7 @@ static rmat_t BuildCartToSphere(const std::vector<AoShell>& shells, const hmat_t
     size_t col=0;
     for (size_t s=0;s<shells.size();s++)
     {
-        const AoShell& sh=shells[s];
+        const AoLMultiplet& sh=shells[s];
         const auto monos=sh.rep->Monomials();
         const size_t nc=monos.size(), off=sh.offset;
         const int L=shellL[s];
@@ -109,7 +109,7 @@ static rmat_t BuildCartToSphere(const std::vector<AoShell>& shells, const hmat_t
 }
 
 //--------------------------------------------------------------------------------------------------
-// The view block: Real_OIBS + GetAoShells + LatticeSum1E in the spherical span, everything by
+// The view block: Real_OIBS + GetAoLMultiplets + LatticeSum1E in the spherical span, everything by
 // congruence/forward over the inner faces.  Hermitian/symmetric packing is explicit (upper triangle,
 // real diagonal), mirroring the GPW evaluator's own convention.
 class SphericalView_IBS
@@ -157,10 +157,10 @@ public:
     }
     //! SALC over the view is doc/SphericalLatticePlan.md I4 (needs spherical AoShells); loud until then.
     //! The view's OWN shell table (2026-09-19 -- it used to throw "plan I4"): one shell per inner shell, same
-    //! centre and shellType, offset in the VIEW's column order (the order BuildCartToSphere assigns), and the
+    //! centre and lMultipletType, offset in the VIEW's column order (the order BuildCartToSphere assigns), and the
     //! rep that describes what the view's functions ARE -- the inner Cartesian rep for \f$l\le1\f$ (those
     //! columns are the inner functions unchanged) and the \f$2l+1\f$ real solid harmonics above it.  Every
-    //! view function is unit-normalised (T's columns are S-normalised), and \c norm says so IN THE AoShell
+    //! view function is unit-normalised (T's columns are S-normalised), and \c norm says so IN THE AoLMultiplet
     //! CONVENTION (AO = N x raw component): the inner N for a pass-through s/p, 1/nrm for a harmonic -- the
     //! raw harmonics' angular norms differ across m, so "all ones" would hand a NON-orthogonal rep to
     //! BuildOperationRep and to +U's site-group table.  What a +U manifold selection reads; what a
@@ -180,20 +180,20 @@ public:
                 for (size_t i=0;i<cart.size();i++) if (cart[i]==c) Tsub(i,n)=t;
         return src.BareCoulomb(cart).Transform(Tsub);
     }
-    virtual std::vector<AoShell> GetAoShells() const override
+    virtual std::vector<AoLMultiplet> GetAoLMultiplets() const override
     {
-        const auto& src=dynamic_cast<const BasisSet::AoShellSource&>(*itsObs);
-        const std::vector<AoShell> inner=src.GetAoShells();
-        std::vector<AoShell> out; out.reserve(inner.size());
+        const auto& src=dynamic_cast<const BasisSet::AoLMultipletSource&>(*itsObs);
+        const std::vector<AoLMultiplet> inner=src.GetAoLMultiplets();
+        std::vector<AoLMultiplet> out; out.reserve(inner.size());
         size_t col=0;
-        for (const AoShell& sh : inner)
+        for (const AoLMultiplet& sh : inner)
         {
             const int L=sh.rep->L();
-            AoShell v;
-            v.shellType=sh.shellType; v.center=sh.center; v.offset=col;
+            AoLMultiplet v;
+            v.lMultipletType=sh.lMultipletType; v.center=sh.center; v.offset=col;
             v.exponents=sh.exponents; v.coefficients=sh.coefficients;          // the same radial
             if (L<=1) { v.rep=sh.rep; }
-            else       { v.rep=std::make_shared<Symmetry::Molecule::SphericalShellRep>(Math::SphericalShell(L)); }
+            else       { v.rep=std::make_shared<Symmetry::Molecule::SphericalLMultipletRep>(Math::SphericalShell(L)); }
             v.norm=rvec_t(v.rep->nComponents());
             for (size_t c=0;c<v.norm.size();c++) v.norm[c]=itsColNorm[col+c];
             col+=v.rep->nComponents();
@@ -514,7 +514,7 @@ private:
     const Gaussian::Orbital_1E_IBS* itsObs;     //!< the inner orbital faces (abstract)
     const Gaussian::Periodic_Gaussian_IBS* itsLat;   //!< the inner periodic capability (abstract, all four faces)
     rmat_t        itsT;                         //!< cart->sphere, nCart x nSph
-    rvec_t        itsColNorm;                   //!< per view column: its normalisation N (AoShell convention)
+    rvec_t        itsColNorm;                   //!< per view column: its normalisation N (AoLMultiplet convention)
     mat_t<dcmplx> itsTc;                        //!< the same T, complex, for the chmat congruences
     //! T's nonzeros per spherical function: (cartesian index, coefficient), ascending index.  The
     //! POINTWISE path only -- the matrix congruences keep the dense form, where blaze's blocked kernels
@@ -541,7 +541,7 @@ std::shared_ptr<const Real_BS> MakeSphericalLatticeView(std::shared_ptr<const Re
     const auto* lat=dynamic_cast<const Gaussian::Periodic_Gaussian_IBS*>(obs);
     if (!lat) throw std::runtime_error("MakeSphericalLatticeView: the wrapped orbital block has no Periodic_Gaussian_IBS capability");
     rvec_t colNorm;
-    const rmat_t T=BuildCartToSphere(obs->GetAoShells(), obs->Overlap().Ref(), obs->GetNumFunctions(), colNorm);
+    const rmat_t T=BuildCartToSphere(obs->GetAoLMultiplets(), obs->Overlap().Ref(), obs->GetNumFunctions(), colNorm);
     auto* bs=new ViewBS;
     bs->Insert(new SphericalView_IBS(bs->BlockCache(), cart, obs, lat, T, colNorm));
     return std::shared_ptr<const Real_BS>(bs);

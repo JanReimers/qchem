@@ -12,7 +12,7 @@
 #include <stdexcept>
 import qchem.BasisSet;
 import qchem.BasisSet.GridResolution;
-import qchem.BasisSet.AoShellSource;                  // the shells (their l and exponents) the margin is checked over
+import qchem.BasisSet.AoLMultipletSource;                  // the shells (their l and exponents) the margin is checked over
 import qchem.BasisSet.Gaussian.Lattice.LatticeSum1E;   // GaussianSharpness: the exponent range the answer must agree with
 import qchem.BasisSet.Gaussian.Point.Factory;
 import qchem.Structure;
@@ -110,9 +110,9 @@ TEST(GridResolution, AnLShellsTailStaysWithinItsPrefactorMargin)
     for (const auto* ibs : bs->Iterate())
     {
         const BasisSet::Resolution r=dynamic_cast<const BasisSet::GridResolution&>(*ibs).MakeResolution(eps);
-        const auto* src=dynamic_cast<const BasisSet::AoShellSource*>(ibs);
+        const auto* src=dynamic_cast<const BasisSet::AoLMultipletSource*>(ibs);
         ASSERT_NE(src, nullptr);
-        for (const auto& sh : src->GetAoShells())
+        for (const auto& sh : src->GetAoLMultiplets())
         {
             const int l=sh.rep->L();
             for (double a : sh.exponents)

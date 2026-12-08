@@ -23,7 +23,7 @@ dcmplx BlochPhase(const rvec3_t& kFrac, const ivec3_t& n, bool trim)
     return std::exp(dcmplx(0.0, 2.0*Pi*kn));
 }
 
-mat_t<dcmplx> BuildBlochOperationRep(const std::vector<Molecule::AoShell>& shells, const rmat3d_t& A,
+mat_t<dcmplx> BuildBlochOperationRep(const std::vector<Molecule::AoLMultiplet>& shells, const rmat3d_t& A,
                                      const SymOp& g, const rvec3_t& kFrac, double tol, bool trim)
 {
     const rmat3d_t Ainv=Invert(A);
@@ -38,11 +38,11 @@ mat_t<dcmplx> BuildBlochOperationRep(const std::vector<Molecule::AoShell>& shell
     for (const auto& B : shells)
     {
         const rvec3_t y=g.W*(Ainv*B.center)+g.tau;  // the image centre, fractional
-        const Molecule::AoShell* Bp=nullptr;
+        const Molecule::AoLMultiplet* Bp=nullptr;
         rvec3_t t(0,0,0);
         for (const auto& C : shells)
         {
-            if (C.shellType!=B.shellType || C.nComponents()!=B.nComponents()) continue;
+            if (C.lMultipletType!=B.lMultipletType || C.nComponents()!=B.nComponents()) continue;
             const rvec3_t d=y-Ainv*C.center;
             const rvec3_t n(std::round(d.x), std::round(d.y), std::round(d.z));
             const rvec3_t r=A*(d-n);                // Cartesian miss, modulo the lattice
