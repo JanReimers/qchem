@@ -412,3 +412,35 @@ TEST(MoleculeSetup, AMoleculesMeshKeepsTheLabFrameWhereItMustAndSaysWhy)
     ASSERT_EQ(s.size(), size_t(2)) << "the reference's row, and the step's change of group";
     EXPECT_NE(s[1].dump().find("this geometry point"), std::string::npos) << s[1].dump();
 }
+
+// THE PARTITION'S POLICIES (user rulings 2026-12-08).  PartitionForces: Laqua's normalisation has a kink at R_ij = R_cut, so a forces
+// request is an Outcome NoGradient naming it, refused before any SCF, with its row; an unshifted energy run is untouched.  PartitionRadii:
+// a size-adjusted partition on a molecule holding an element without a Bragg-Slater radius (Ar) is refused at setup, naming it.
+TEST(MoleculeSetup, LaquasPartitionRefusesForcesAndASizeAdjustmentRefusesAnElementWithoutARadius)
+{
+    RunOptions o{.model=Model::LDA, .molecule={.basis="dzvp"}};
+    MoleculeQuadratureMesh(o).partition.normalisation=qcMesh::PartitionNormalisation::Laqua;
+    {
+        report::Run run("Partition forces");
+        MoleculeSession pes(MoleculeSetup::Resolve(Water(), o), SCFParams{});
+        const auto F=pes.ConvergeAt(std::nullopt, pes.Reference().R, {.forces=true});
+        ASSERT_FALSE(F);
+        EXPECT_EQ(F.Error().why, PESFailure::Why::NoGradient);
+        EXPECT_NE(F.Error().details.find("Laqua"), std::string::npos) << F.Error().details;
+        EXPECT_NE(F.Error().details.find("To fix this"), std::string::npos) << F.Error().details;
+    }
+    // The first point asks a forces PROBE (a reference run of its own, report::SubRun "forces probe"): the row is filed there, where it fired.
+    EXPECT_FALSE(PolicyRows("forces probe", "PartitionForces").empty()) << "the refusal files its row";
+
+    Molecule arH;
+    arH.Insert(Site{18, rvec3_t(0,0,0)});
+    arH.Insert(Site{1,  rvec3_t(0,0,2.5)});
+    RunOptions s{.multiplicity=2, .model=Model::LDA, .molecule={.basis="dzvp"}};
+    MoleculeQuadratureMesh(s).partition.shift=qcMesh::PartitionShift::BraggSlater;
+    try { (void)MoleculeSetup::Resolve(arH, s); FAIL() << "Ar has no Bragg-Slater radius"; }
+    catch (const policy::Refused& e)
+    {
+        EXPECT_EQ(e.Name(), "PartitionRadii");
+        EXPECT_NE(std::string(e.what()).find("Ar"), std::string::npos) << e.what();
+    }
+}

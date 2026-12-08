@@ -749,3 +749,22 @@ TEST(SolidSetup, ARefusalNamesTheDeckKeysAndHowToFixIt)
     { RunOptions o=base; o.solid.orbitalBasis=RunOptions::Solid::OrbitalBasis::PlaneWave; refused(o, "PlaneWaveEcut", "basis.ecut"); }
     { RunOptions o=base; o.spin=SpinGroup::Polarized; o.imposeSymmetry=true; refused(o, "StatedMagneticOrdering", "spins"); }
 }
+
+// POLICY PartitionPeriodicCost (lane B 2026-12-08): a size-adjusted site partition on a solid RUNS, and files a Warn row with the measured
+// widening of the image gather; an unshifted one files nothing.
+TEST(SolidSetup, ASizeAdjustedPartitionOnASolidRunsAndWarnsOfItsGatherCost)
+{
+    const auto si=Materials::Get("Si_diamond");
+    for (const auto shift : {qcMesh::PartitionShift::None, qcMesh::PartitionShift::TreutlerAhlrichs})
+    {
+        RunOptions o; o.solid.densityEcut=20.0; o.quadratureMesh=qcMesh::BeckeXCParams(); o.solid.quadratureMeshSymmetric=false;
+        o.quadratureMesh->partition.shift=shift;
+        const std::string tag=std::string("partition cost ")+(shift==qcMesh::PartitionShift::None ? "none" : "TA");
+        { report::Run run(tag); (void)SolidSetup::Resolve(Lattice_3D(*si.cell, ivec3_t(1,1,1)), GaussianBasisRecipe{.data=BasisSetData::SIPP}, o); }
+        const auto rows=PolicyRows(tag, "PartitionPeriodicCost");
+        if (shift==qcMesh::PartitionShift::None) { EXPECT_TRUE(rows.empty()); continue; }
+        ASSERT_EQ(rows.size(), 1u);
+        EXPECT_EQ(rows[0].value("verdict",""), "warn") << rows[0].dump();
+        EXPECT_NE(rows[0].dump().find("x9.4"), std::string::npos) << rows[0].dump();
+    }
+}

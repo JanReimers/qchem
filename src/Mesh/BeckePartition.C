@@ -29,6 +29,8 @@ module;
 export module qchem.Mesh.BeckePartition;
 import std.compat;
 export import qchem.Mesh;      // BeckeCutoff (inline: a leaf this unit differentiates through), rvec3_t
+export import qchem.Mesh.Recipe;   // PartitionRecipe: the tags MakeCellPartition turns into classes
+import qchem.PeriodicTable;        // GetBraggSlaterRadius: the size-adjusted shifts' radii
 
 export namespace qchem::qcMesh
 {
@@ -68,8 +70,10 @@ public:
     //! is <= 1, so the full product is no larger): the RELATIVE SCREEN's early exit (\c kBeckeRelativeScreen).  0: the full product.
     virtual double CellFunction(const std::vector<BeckeImage>& im, size_t i, BeckePointCost& pc, bool census, double floor=0.0) const = 0;
     //! \brief An UPPER bound on any pair's s(ν(μ)) given only a LOWER bound \a muLow >= 0 on the plain μ = (d_i − d_j)/R_ij: the periodic
-    //! gather's admission screens (its bounds are on the plain μ, from the triangle inequality).
+    //! gather's admission screen for an UNSEEN image (its bounds are on the plain μ, from the triangle inequality).
     virtual double MaxS(double muLow) const = 0;
+    //! \brief The same bound for the pair of sites \a si, \a sj: a gathered image's own factor against the nearest one (its shift known).
+    virtual double MaxS(double muLow, size_t si, size_t sj) const = 0;
     //! \brief A LOWER bound on any pair's s(ν(μ)) given only an UPPER bound \a muHigh on the plain μ.
     virtual double MinS(double muHigh) const = 0;
     //! \brief ∂w/∂X for every gathered image X in \a im (P-set marked, as the periodic weight left them), the point riding its own centre
@@ -84,6 +88,11 @@ public:
 //! \brief Today's production partition: Becke's cell function of order \a k, plain μ, no shift (Partition<BeckeCell, PlainNormalisation,
 //! NoShift> below).  Built here, in the Enzyme TU, so no importer instantiates a partition's gradient.
 std::shared_ptr<const CellPartition> MakeBeckePartition(int k);
+//! \brief THE FACTORY: the partition \a recipe names, Becke order \a beckeOrder (read by the Becke cell only), over sites of atomic
+//! numbers \a Z (read by a size-adjusted shift only: its radii).  The one place the recipe's tags become classes.  THROWS
+//! \c std::invalid_argument when a shift needs a radius the table lacks (\c PeriodicTableSaito::GetBraggSlaterRadius): the policy
+//! layer refuses that structure first (qchem.PartitionPolicy), so the throw is a broken invariant.
+std::shared_ptr<const CellPartition> MakeCellPartition(const PartitionRecipe& recipe, int beckeOrder, const std::vector<int>& Z);
 
 } // export namespace qchem::qcMesh
 
@@ -105,6 +114,23 @@ private:
     int itsK;
 };
 
+//! \brief Stratmann, Scuseria and Frisch's cell function (Chem. Phys. Lett. 257, 213 (1996), eq. 14): s = 1 for ν <= −a, 0 for ν >= a,
+//! ½(1 − z(ν/a)) between, z(x) = (35x − 35x³ + 21x⁵ − 5x⁷)/16, a = 0.64.  EXACTLY 1 or 0 outside (−a, a), so an atom's weight is exactly
+//! zero on a ball about every other nucleus.  It has no order.
+class SSFCell
+{
+public:
+    static constexpr double a=0.64;   //!< the paper's (eq. 14); a value of its formula, not a calibration of ours
+    double S(double nu) const
+    {
+        if (nu<=-a) return 1.0;
+        if (nu>= a) return 0.0;
+        const double x=nu/a, x2=x*x;
+        return 0.5*(1.0-(x*(35.0+x2*(-35.0+x2*(21.0-5.0*x2))))/16.0);
+    }
+    std::string Name() const {return "Stratmann-Scuseria-Frisch 1996 cell (a = 0.64)";}
+};
+
 //------------------------------------------------------------------------------------------------------------------------------------------
 // AXIS 2, THE NORMALISATION of μ.
 //
@@ -120,6 +146,37 @@ public:
     std::string Name() const {return "";}
 };
 
+//! \brief Laqua, Kussmann and Ochsenfeld's normalisation (J. Chem. Phys. 149, 204111 (2018), eqs. 7-8): μ = (d_i − d_j)/min(R_cut, R_ij),
+//! clamped to [−1, 1].  Becke's own for R_ij <= R_cut; a pair farther apart sees a SHARPER boundary of fixed width, and a point more
+//! than R_cut nearer one atom sees the other's factor at exactly 0 (the finite reach).  R_cut: \c kLaquaRCut, a named calibration.
+//! ITS KINK: min() has a kink at R_ij = R_cut, so the weights' geometry derivative jumps there; a geometry run refuses this
+//! normalisation (user ruling 2026-12-08, policy PartitionForces).
+class LaquaNormalisation
+{
+public:
+    explicit LaquaNormalisation(double rCut) : itsRCut(rCut)
+    {
+        if (!(rCut>0.0)) throw std::invalid_argument("LaquaNormalisation: R_cut must be > 0, got "+std::to_string(rCut));
+    }
+    double Mu(double di, double dj, double Rij) const
+    {
+        if (!(Rij>0.0)) return 0.0;   // coincident atoms, as Becke's
+        const double m=(di-dj)/std::min(itsRCut,Rij);
+        return m<-1.0 ? -1.0 : m>1.0 ? 1.0 : m;
+    }
+    //! The plain μ scaled by R_ij/min(R_cut, R_ij) >= 1, then clamped: a non-negative lower bound stays one (the admission screens' use:
+    //! their x is >= 0), and a non-positive upper bound stays one.  A NEGATIVE lower bound bounds nothing, so it gives −1 (the gather only
+    //! asks one for a point farther from every atom than a cell spacing, and adds shells until it is not).  A POSITIVE upper bound is the
+    //! gather's tail test on a member farther out than the shell floor: there the plain partition's own value is not a rigorous bound
+    //! either (it is the series' practical stop, the shells growing past every P-set member), and the whole interval would never stop it
+    //! (measured 2026-12-08: the eps 1e-12 test cell did not finish), so it takes the plain value, as Becke's does.
+    double AtLeast(double x) const {return x>=0.0 ? x : -1.0;}
+    double AtMost (double x) const {return x;}
+    std::string Name() const {return "Laqua-Kussmann-Ochsenfeld 2018 normalisation (R_cut "+std::to_string(itsRCut)+" bohr)";}
+private:
+    double itsRCut;
+};
+
 //------------------------------------------------------------------------------------------------------------------------------------------
 // AXIS 3, THE BOUNDARY SHIFT ν(μ), indexed by the pair's SITES (a molecule's atoms; a cell's atoms, every image of one sharing its site).
 //
@@ -131,6 +188,66 @@ public:
     //! The largest |a_ij| a size adjustment adds (none here): the bounds' shift.
     double MaxA() const {return 0.0;}
     std::string Name() const {return "";}
+};
+
+//! \brief THE SIZE ADJUSTMENT's shared implementation (A. D. Becke, J. Chem. Phys. 88, 2547 (1988), appendix): ν = μ + a_ij(1 − μ²) with
+//! a_ij = u/(u² − 1), u = (χ − 1)/(χ + 1), i.e. a_ij = ¼(1/χ − χ), clamped to |a_ij| <= ½ (so ν stays monotone in μ and ν(±1) = ±1).
+//! a_ji = −a_ij.  χ_ij is the derived class's: Becke's R_i/R_j, Treutler-Ahlrichs' sqrt(R_i/R_j).  A larger atom (χ > 1) gets a < 0,
+//! so ν < μ and its cell grows.
+class SizeAdjustedShift
+{
+public:
+    double Nu(double mu, size_t si, size_t sj) const {return mu+itsA[si*itsN+sj]*(1.0-mu*mu);}
+    double MaxA() const {return itsMaxA;}
+    std::string Name() const {return itsName;}
+protected:
+    //! \a chi(i, j): the radius ratio of sites i and j; \a n sites.
+    template <class Chi> SizeAdjustedShift(size_t n, const Chi& chi, std::string name) : itsN(n), itsA(n*n, 0.0), itsName(std::move(name))
+    {
+        for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++) if (i!=j)
+        {
+            const double x=chi(i,j), a=0.25*(1.0/x-x);
+            itsA[i*n+j]= a<-0.5 ? -0.5 : a>0.5 ? 0.5 : a;
+            itsMaxA=std::max(itsMaxA, std::fabs(itsA[i*n+j]));
+        }
+    }
+    //! The radii of sites \a Z (bohr); THROWS naming an element the table lacks.
+    static std::vector<double> Radii(const std::vector<int>& Z, const char* who)
+    {
+        std::vector<double> r;
+        for (int z : Z)
+        {
+            const std::optional<double> x=thePeriodicTable().GetBraggSlaterRadius(size_t(z));
+            if (!x) throw std::invalid_argument(std::string(who)+": no Bragg-Slater radius for "+thePeriodicTable().GetSymbol(size_t(z))
+                                                +" (Z = "+std::to_string(z)+"; src/Common/Data/bragg_slater_radii.json)");
+            r.push_back(*x);
+        }
+        return r;
+    }
+private:
+    size_t              itsN;
+    std::vector<double> itsA;     //!< a_ij, row-major by site
+    double              itsMaxA=0.0;
+    std::string         itsName;
+};
+//! \brief Becke's own size adjustment (1988, appendix) on the Bragg-Slater radii: χ = R_i/R_j.
+class BraggSizeAdjusted : public SizeAdjustedShift
+{
+public:
+    explicit BraggSizeAdjusted(const std::vector<int>& Z) : BraggSizeAdjusted(Radii(Z, "BraggSizeAdjusted")) {}
+private:
+    explicit BraggSizeAdjusted(const std::vector<double>& r)
+        : SizeAdjustedShift(r.size(), [&r](size_t i, size_t j){return r[i]/r[j];}, "Becke 1988 size adjustment (Bragg-Slater radii)") {}
+};
+//! \brief Treutler and Ahlrichs' size adjustment (J. Chem. Phys. 102, 346 (1995)): χ = sqrt(R_i/R_j), on the same Bragg-Slater radii (as
+//! PySCF's treutler_atomic_radii_adjust; the paper's own radii table is not checked against these).
+class TreutlerAhlrichsSizeAdjusted : public SizeAdjustedShift
+{
+public:
+    explicit TreutlerAhlrichsSizeAdjusted(const std::vector<int>& Z) : TreutlerAhlrichsSizeAdjusted(Radii(Z, "TreutlerAhlrichsSizeAdjusted")) {}
+private:
+    explicit TreutlerAhlrichsSizeAdjusted(const std::vector<double>& r)
+        : SizeAdjustedShift(r.size(), [&r](size_t i, size_t j){return std::sqrt(r[i]/r[j]);}, "Treutler-Ahlrichs 1995 size adjustment (Bragg-Slater radii)") {}
 };
 
 //------------------------------------------------------------------------------------------------------------------------------------------
@@ -226,6 +343,7 @@ public:
         const double m=itsNorm.AtLeast(muLow), A=itsShift.MaxA();
         return itsCell.S(A==0.0 ? m : m-A*(1.0-m*m));
     }
+    double MaxS(double muLow, size_t si, size_t sj) const override {return itsCell.S(itsShift.Nu(itsNorm.AtLeast(muLow), si, sj));}
     double MinS(double muHigh) const override
     {
         const double m=itsNorm.AtMost(muHigh), A=itsShift.MaxA();
@@ -258,7 +376,7 @@ export namespace qchem::qcMesh
 //! \brief THE COMPETITOR GATHER the periodic partition rides (one home for the weight and the shares below): every image R_b + L of the
 //! cell atoms \a R gathered around \a r in expanding Chebyshev cell shells of \a cell until both tails are provably below \a eps, the
 //! P-set marked in \a im.  \a ia: the cell atom whose L = 0 image is the point's own centre (its index lands in \a target), or
-//! \c size_t(-1) for a point with no owner (a raster point: \a target stays -1).  \a dropAfterShellOne(dNear) is asked once, after
+//! \c size_t(-1) for a point with no owner (a raster point: \a target stays -1).  \a dropAfterShellOne(dNear, aNear) is asked once, after
 //! shells 0 and 1: true abandons the gather (a radial-tail point whose own cell function is already below eps).  Returns false then.
 //! The bounds are \a part's (\c MaxS / \c MinS) on the plain μ the triangle inequality bounds.
 template <class Cell, class Drop> bool GatherBeckeImages(const Cell& cell, const std::vector<rvec3_t>& R, double dPlane, size_t ia, const rvec3_t& r,
@@ -272,6 +390,7 @@ template <class Cell, class Drop> bool GatherBeckeImages(const Cell& cell, const
     const rvec3_t f=cell.ToFractional(r);
     const int n0x=int(std::floor(f.x)), n0y=int(std::floor(f.y)), n0z=int(std::floor(f.z));
     double dNear=1e300;
+    size_t aNear=0;   // the nearest image's cell atom (a size adjustment's pair bound reads its site)
     auto AddShell=[&](int s)
     {
         for (int i=-s; i<=s; i++)
@@ -287,13 +406,13 @@ template <class Cell, class Drop> bool GatherBeckeImages(const Cell& cell, const
                         double  d=norm(r-Rb);
                         if (b==ia && nx==0 && ny==0 && nz==0) target=long(im.size());
                         im.push_back({Rb,d,false,b});
-                        if (d<dNear) dNear=d;
+                        if (d<dNear) { dNear=d; aNear=b; }
                     }
                 }
     };
     AddShell(0);
     AddShell(1);
-    if (dropAfterShellOne(dNear)) return false;
+    if (dropAfterShellOne(dNear, aNear)) return false;
 
     for (int s=2; ; s++)
     {
@@ -305,7 +424,7 @@ template <class Cell, class Drop> bool GatherBeckeImages(const Cell& cell, const
             double facB=0;
             for (auto& b : im)
             {
-                double pb=part.MaxS((b.d-dNear)/(b.d+dNear));
+                double pb=part.MaxS((b.d-dNear)/(b.d+dNear), b.atom, aNear);   // P_b holds the factor of its pair with the nearest image
                 pc.retest++;
                 b.inPSet=(pb>=eps);
                 if (!b.inPSet) continue;
@@ -339,11 +458,11 @@ template <class Cell> double PeriodicPartitionWeight(const Cell& cell, const std
 {
     // Early drop of far radial-tail points: dNear over shells 0..1 only DECREASES as more shells arrive, and the bound is increasing in
     // dNear, so this is a valid upper bound on the point's own cell function.
-    auto tailDrop=[&](double dNear)
+    auto tailDrop=[&](double dNear, size_t aNear)
     {
         const double da=norm(r-R[ia]);
         pc.bound++;
-        return part.MaxS((da-dNear)/(da+dNear))<eps;
+        return part.MaxS((da-dNear)/(da+dNear), ia, aNear)<eps;
     };
     if (!GatherBeckeImages(cell, R, dPlane, ia, r, part, eps, im, target, pc, tailDrop)) return 0.0;
 
@@ -385,7 +504,7 @@ template <class Cell> void PeriodicPartitionShares(const Cell& cell, const std::
 {
     long target=-1;
     BeckePointCost pc;
-    (void)GatherBeckeImages(cell, R, dPlane, size_t(-1), r, part, eps, im, target, pc, [](double){return false;});
+    (void)GatherBeckeImages(cell, R, dPlane, size_t(-1), r, part, eps, im, target, pc, [](double, size_t){return false;});
     share.assign(R.size(), 0.0);
     // A POINT ON A NUCLEUS (a raster voxel at an atom: MnO's corner Mn on a 40^3 raster).  There mu_ij = -1 for the image under the point
     // and +1 for every other, so its cell function is 1 and theirs 0: the share is 1 for that atom, exactly.  It is stated, not computed,
@@ -539,9 +658,52 @@ std::vector<rvec3_t> Partition<Cell,Normalisation,Shift>::PeriodicWeightGradient
     return out;
 }
 
-// THE INSTANTIATIONS, here in the Enzyme TU (the file header).
+// THE INSTANTIATIONS, here in the Enzyme TU (the file header): every combination of the three axes.  The two size adjustments share one
+// implementation class (they differ only in how their a_ij are built), so 2 x 2 x 2 instantiations serve the 12 combinations.
 template class Partition<BeckeCell, PlainNormalisation, NoShift>;
+template class Partition<BeckeCell, PlainNormalisation, SizeAdjustedShift>;
+template class Partition<BeckeCell, LaquaNormalisation, NoShift>;
+template class Partition<BeckeCell, LaquaNormalisation, SizeAdjustedShift>;
+template class Partition<SSFCell,   PlainNormalisation, NoShift>;
+template class Partition<SSFCell,   PlainNormalisation, SizeAdjustedShift>;
+template class Partition<SSFCell,   LaquaNormalisation, NoShift>;
+template class Partition<SSFCell,   LaquaNormalisation, SizeAdjustedShift>;
 using BeckeOrderK = Partition<BeckeCell, PlainNormalisation, NoShift>;
+
+namespace
+{
+template <class C, class N> std::shared_ptr<const CellPartition> WithShift(C c, N n, PartitionShift shift, const std::vector<int>& Z)
+{
+    switch (shift)
+    {
+    case PartitionShift::None:             return std::make_shared<const Partition<C,N,NoShift>>(std::move(c), std::move(n), NoShift());
+    case PartitionShift::BraggSlater:      return std::make_shared<const Partition<C,N,SizeAdjustedShift>>(std::move(c), std::move(n), BraggSizeAdjusted(Z));
+    case PartitionShift::TreutlerAhlrichs: return std::make_shared<const Partition<C,N,SizeAdjustedShift>>(std::move(c), std::move(n), TreutlerAhlrichsSizeAdjusted(Z));
+    }
+    throw std::logic_error("MakeCellPartition: an unknown PartitionShift");
+}
+template <class C> std::shared_ptr<const CellPartition> WithNormalisation(C c, const PartitionRecipe& p, const std::vector<int>& Z)
+{
+    switch (p.normalisation)
+    {
+    case PartitionNormalisation::Plain: return WithShift(std::move(c), PlainNormalisation(), p.shift, Z);
+    case PartitionNormalisation::Laqua: return WithShift(std::move(c), LaquaNormalisation(p.laquaRCut), p.shift, Z);
+    }
+    throw std::logic_error("MakeCellPartition: an unknown PartitionNormalisation");
+}
+} // namespace
+
+std::shared_ptr<const CellPartition> MakeCellPartition(const PartitionRecipe& recipe, int beckeOrder, const std::vector<int>& Z)
+{
+    switch (recipe.cell)
+    {
+    case PartitionCell::Becke:
+        if (beckeOrder<0) throw std::invalid_argument("MakeCellPartition: a negative Becke order");
+        return WithNormalisation(BeckeCell(beckeOrder), recipe, Z);
+    case PartitionCell::SSF: return WithNormalisation(SSFCell(), recipe, Z);
+    }
+    throw std::logic_error("MakeCellPartition: an unknown PartitionCell");
+}
 
 std::shared_ptr<const CellPartition> MakeBeckePartition(int k)
 {return std::make_shared<const BeckeOrderK>(BeckeCell(k), PlainNormalisation(), NoShift());}

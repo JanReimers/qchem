@@ -39,6 +39,7 @@ import qchem.BasisSet.Gaussian.Lattice.RasterLadder;   // ExponentAtCutoff, kRes
 import qchem.Policy;                            // policy::Report: a stated grid that misses eps reports itself (StatedDensityEcutMissesEps)
 import qchem.PhiTablesPolicy;                    // MakeXCOrbitalTablesChooser: the δ fit's orbital tables (dense | images | auto)
 import qchem.XCRhoPolicy;                        // RefuseGradientConsumers: the fitted-potential cell refuses GDM / the Ladder
+import qchem.PartitionPolicy;                    // PartitionForcesRefusal: Laqua's kink refuses forces and stress
 import qchem.Parallel;                         // WorkerThreads() -- half of the thread state a row must state
 import qchem.SCFCap;                           // SetupSCF / AuditSCF -- the seed's atomic solves and the pilot's re-convergence are not the run's iterations
 import qchem.Reporting;                       // report::Timed -- the facade's own setup buckets (1.1, 2026-09-06)
@@ -4357,7 +4358,9 @@ std::unique_ptr<SolidCalculation> SolidCalculation::AtGeometry(std::shared_ptr<c
 std::vector<std::string> SolidCalculation::MissingGradients() const
 {
     if (!itsImp->ham) throw std::logic_error("SolidCalculation::MissingGradients: no Hamiltonian yet");
-    return itsImp->ham->MissingGradients(itsImp->bs.get(), itsImp->st.get());
+    std::vector<std::string> missing=itsImp->ham->MissingGradients(itsImp->bs.get(), itsImp->st.get());
+    if (auto why=policy::PartitionForcesRefusal(itsImp->setup->quadratureMesh)) missing.push_back(*why);   // the mesh's, not a term's
+    return missing;
 }
 
 std::unique_ptr<ChargeDensity::cDM_CD> SolidCalculation::MakeEnergyWeightedDensity() const
@@ -4407,7 +4410,9 @@ SolidCalculation::PointGradient SolidCalculation::Gradient(bool stress) const
 std::vector<std::string> SolidCalculation::MissingVirials() const
 {
     if (!itsImp->ham) throw std::logic_error("SolidCalculation::MissingVirials: no Hamiltonian yet");
-    return itsImp->ham->MissingVirials(itsImp->bs.get(), itsImp->st.get());
+    std::vector<std::string> missing=itsImp->ham->MissingVirials(itsImp->bs.get(), itsImp->st.get());
+    if (auto why=policy::PartitionForcesRefusal(itsImp->setup->quadratureMesh)) missing.push_back(*why);   // the mesh's, not a term's
+    return missing;
 }
 
 SavedState SolidCalculation::Carry() const
