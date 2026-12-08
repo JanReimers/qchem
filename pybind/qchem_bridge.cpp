@@ -365,8 +365,8 @@ MoleculeRequest molecule_request(const qcb_request* req)
     r.opts.imposeSymmetry  = req->symmetry != 0;
     r.opts.spin         = req->polarized ? qchem::SpinGroup::Polarized : qchem::SpinGroup::UnPolarized;
     r.opts.multiplicity = req->multiplicity;
-    if (req->meshRadial  > 0) qchem::MoleculeXCMesh(r.opts).nRadial       = req->meshRadial;
-    if (req->meshAngular > 0) qchem::MoleculeXCMesh(r.opts).angularDegree = req->meshAngular;
+    if (req->meshRadial  > 0) qchem::MoleculeQuadratureMesh(r.opts).nRadial       = req->meshRadial;
+    if (req->meshAngular > 0) qchem::MoleculeQuadratureMesh(r.opts).angularDegree = req->meshAngular;
     r.opts.accelerator = qchem::AcceleratorTypeByName(req->accelerator && *req->accelerator ? req->accelerator : "DIIS", "the GUI's accelerator");
     if (req->diisDepth    > 0)   r.acc.diis.nProj         = req->diisDepth;
     if (req->diisSVTol    > 0.0) r.acc.diis.svTol         = req->diisSVTol;
