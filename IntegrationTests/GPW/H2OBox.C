@@ -1,4 +1,4 @@
-// File: IntegrationTests/GPW/H2OBox.C  GPW H2O in a box on CP2K's DZVP-MOLOPT-GTH: the CONTRACTED-basis routing gate of the short tier.
+// File: IntegrationTests/GPW/H2OBox.C  GPW H2O in a box on CP2K's DZVP-MOLOPT-GTH: the CONTRACTED-basis routing gate through a full SCF (long tier).
 //
 // Almost every GPW test runs an uncontracted basis, where a contraction pair IS one primitive pair and its grid level cannot be wrong in
 // the way 0becd2eaf fixed: on a MOLOPT basis every contraction of an atom carries the atom's sharpest exponent, so routing by contraction
@@ -8,7 +8,9 @@
 // (decks/probes/H2O_dzvp_molopt.json) cut down: unpolarized, a 12 bohr box, densityEcut 25 Ha, a coarse Becke mesh, the grids STATED.
 // COST (2026-12-07): ~600 s serial, 13 SCF iterations at ~35 s (collocate 15 s + gather 20 s).  That is the contraction-pair walk, not
 // the recipe: each collocation walks ~60k cubes (every contraction pair of a set pair separately) where CP2K's task list has ~7.2k set-pair
-// cubes.  The ExponentSet-blocked kernel (lane S, next) removes that factor; this gate is then its timing canary too.
+// cubes.  The ExponentSet-blocked kernel (lane S, next) removes that factor.  So the routing claim's SHORT-tier gate is the fixed-D twin
+// M_PrimitiveLevels.MoloptWaterPairsCollocateOnTheirOwnLevelAndGatherIsTheAdjoint (UTGaussian_BS: the same box and ladder, one collocation
+// and one gather, no SCF); this one carries what only an SCF can: the run's own collocations and the energy anchor (controller 2026-12-07).
 #include "gtest/gtest.h"
 #include <unistd.h>    // getpid: per-PROCESS temp names (ctest runs each case as its own process, in parallel)
 #include <cstdio>
@@ -52,7 +54,7 @@ void Collect(const nlohmann::json& j, const std::string& key, std::vector<nlohma
 // kernel's own tally): NO cube walked on a finer level than its primitive pair's own, and the walk lighter than the contraction-pair routing
 // would have been (the diffuse primitive pairs reached coarser levels).  The energy is a regression anchor of this cheap recipe, banked on
 // lane-s-short3c; the recipe's accuracy is the probe's business (it meets CP2K's -17.1824875 to 1.3 uHa at 100 Ha / Becke (60, GL48)).
-TEST(GPW_H2OBox, Γ_Becke_PrimitivePairsTakeTheirOwnLevel)
+TEST(GPW_H2OBox, Γ_Becke_PrimitivePairsTakeTheirOwnLevel_Long)
 {
     qchem::Diagnostics::Scoped on("collocate_census");
     qchem::deck::RunSpec spec; qchem::deck::FromJson(H2ODeck(), spec);

@@ -824,3 +824,67 @@ TEST(LatticeSeries, TheLocalGaussianBuildsOneHermite3PerExponentSetTriple)
     EXPECT_EQ(c.at("hermite3Builds").get<long>(), c.at("primitiveTriples").get<long>())
         << "one Hermite3 per (ExponentSet pair, image, operator image, primitive triple)";
 }
+
+//! THE MOLOPT ROUTING GATE at FIXED D (lane S 2026-12-07; controller: the short-tier twin of the long SCF gate
+//! GPW_H2OBox.Γ_Becke_PrimitivePairsTakeTheirOwnLevel_Long, "the claim doesn't need an SCF").  DZVP-MOLOPT is a GENERAL contraction: every
+//! contraction of an atom carries the atom's sharpest exponent, so routing by contraction pair put EVERY diffuse primitive pair on the finest
+//! level (the defect 0becd2eaf fixed; LiCoO2 1.29e12 box points per collocation against 7.1e10).  The H2O box of that gate (12 bohr, the
+//! probe's geometry re-expressed, decks/probes/H2O_dzvp_molopt.json) on the ladder the gate's run builds (densityEcut 25 Ha, levels / 4).
+//! The census is a property of the geometry and the routing (GeometryOnlyScreener), so any Hermitian D serves; the adjoint identity is
+//! linear in D and V, so a random pair tests it everywhere.  One collocation and one gather: no SCF.
+TEST(M_PrimitiveLevels, MoloptWaterPairsCollocateOnTheirOwnLevelAndGatherIsTheAdjoint)
+{
+    const double L=12.0, s=15.0/L;
+    UnitCell cell(Matrix3D<double>(L,0.0,0.0, 0.0,L,0.0, 0.0,0.0,L));
+    cell.AddAtom(8, {0.5, 0.5,                 0.5+(0.4508-0.5)*s});
+    cell.AddAtom(1, {0.5, 0.5+(0.5954-0.5)*s,  0.5+(0.5246-0.5)*s});
+    cell.AddAtom(1, {0.5, 0.5+(0.4046-0.5)*s,  0.5+(0.5246-0.5)*s});
+    std::shared_ptr<const BasisSet::Real_BS> bs(FactoryFromFile("dzvp_molopt_gth.bsd", &cell, Engine::MnD, Angular::Cartesian));
+    const LatticeCollocation* lc=nullptr; size_t n=0;
+    for (auto ibs : const_cast<BasisSet::Real_BS&>(*bs).Iterate<BasisSet::Real_OIBS>()) { lc=dynamic_cast<const LatticeCollocation*>(ibs); n=ibs->GetNumFunctions(); break; }
+    ASSERT_NE(lc, nullptr);
+    const Ladder lad{{ivec3_t(48,48,48), ivec3_t(24,24,24), ivec3_t(12,12,12)}, {25.0, 6.25, 1.5625}};
+    // eps 1e-6, not CollocationEps() (1e-10): the routing (each primitive pair's level) does not depend on the screen, and the
+    // cube reach of the diffuse MOLOPT pairs at 1e-10 (~23 bohr) wraps a 12 bohr box ~4x per axis: the test took 26 s at 1e-10, 7 s here.
+    const GeometryOnlyScreener screen(1e-6);
+    const mat_t<dcmplx> dD=RandomMatrix(n, 0x6A09E667F3BCC909ULL, true);
+    chmat_t D(n); for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++) D(i,j)=dcmplx(dD(i,j).real(),0.0);
+    const auto ph=PhaseOf(rvec3_t(0,0,0));
+    Diagnostics::Scoped on("collocate_census");
+    report::Run run("M_PrimitiveLevels MOLOPT water");
+    const std::vector<rvec_t> rho=lc->CollocateDensity(D, ph, cell, lad.N, lad.ecut, screen, kHartreeOnly);
+    // The census.
+    const report::json& r=report::CurrentRunReport();
+    ASSERT_TRUE(r.contains("collocateCensus")) << "the census did not report (collocate_census)";
+    const report::json& c=r.at("collocateCensus");
+    const long finer=c.at("finerThanOwn").get<long>();
+    const double walked=c.at("walked").at("boxPoints").get<double>(), routed=c.at("contractionRouted").at("boxPoints").get<double>();
+    long coarse=0; const auto& byLevel=c.at("walked").at("cubesByLevel");
+    for (size_t l=1;l<byLevel.size();l++) coarse+=byLevel.at(l).get<long>();
+    std::printf("  [primitive levels] water dzvp-molopt 12 bohr: cubes %ld (coarser than L0 %ld), finer than own %ld; box points %.3e walked vs %.3e contraction-routed\n",
+                c.at("walked").at("cubes").get<long>(), coarse, finer, walked, routed);
+    EXPECT_EQ(finer, 0) << "a primitive pair was collocated on a finer level than its own exponent needs";
+    EXPECT_GT(coarse, 0) << "the diffuse primitive pairs must reach a coarse level (else this gate tests nothing)";
+    EXPECT_LT(walked, 0.9*routed) << "the diffuse primitive pairs did not reach coarser levels";
+    // The gather routes each primitive pair identically: sum_L w_L <rho_L, V_L> = Tr(D h[V]) to roundoff.
+    std::vector<rvec_t> V(rho.size());
+    unsigned long long x=0xBB67AE8584CAA73BULL;
+    for (size_t l=0;l<V.size();l++)
+    {
+        V[l]=rvec_t(rho[l].size());
+        for (size_t g=0;g<V[l].size();g++) { x^=x<<13; x^=x>>7; x^=x<<17; V[l][g]=double(x%2000)/1000.0-1.0; }
+    }
+    const chmat_t h=lc->IntegratePotential(V, ph, cell, lad.N, lad.ecut, screen, 0.0, nullptr, 0.0, kHartreeOnly);
+    double lhs=0.0, scale=0.0;
+    for (size_t l=0;l<V.size();l++)
+    {
+        const double w=cell.GetCellVolume()/double(V[l].size());
+        for (size_t g=0;g<V[l].size();g++) { lhs+=w*rho[l][g]*V[l][g]; scale+=w*std::abs(rho[l][g]*V[l][g]); }
+    }
+    dcmplx rhs(0.0);
+    for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++) rhs+=dcmplx(D(i,j))*dcmplx(h(j,i));
+    std::printf("  [primitive levels adjoint] water dzvp-molopt  <rho,V> %.15e  Tr(D h) %.15e  |diff| %.2e (scale %.2e)\n", lhs, rhs.real(), std::abs(lhs-rhs.real()), scale);
+    ASSERT_GT(scale, 1e-6) << "the pairing must be non-trivial";
+    // Roundoff: two sums of ~1e9 box-point products in different orders, each term bounded by scale; 1e-12 relative is ~1e4 ulps of room.
+    EXPECT_LT(std::abs(lhs-rhs.real()), 1e-12*scale) << "collocate and gather are not exact adjoints on the MOLOPT box";
+}
