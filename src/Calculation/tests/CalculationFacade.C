@@ -799,7 +799,7 @@ TEST(AtomPilot, EveryFacadesGridPilotFilesUnderOneName)
     }
     const auto* mol=pilotOf("pilot name H2O");
     ASSERT_NE(mol, nullptr) << "the molecule's mesh pilot files gridPilot";
-    EXPECT_EQ((*mol)["sizes"], "xcMesh");
+    EXPECT_EQ((*mol)["sizes"], "mesh");
     EXPECT_TRUE((*mol)["rounds"].is_array()) << "rounds is the array of round rows, never overwritten by a count";
     EXPECT_TRUE((*mol)["auditRounds"].is_number()) << "the count has its own key";
     expectReferences("pilot name H2O@");
@@ -836,8 +836,8 @@ TEST(AtomPilot, AnExactResumeAdoptsTheGridsThePilotSized)
     auto saved=ReadState(path);
     ASSERT_TRUE(saved) << saved.Error().details;
     const auto& w=saved->fingerprint.warmNum;
-    ASSERT_TRUE(w.count("grids.xcMesh")) << "the atom fingerprints its XC mesh";
-    EXPECT_EQ(w.at("grids.xcMesh").at(0), 75.0) << "the state names the XC radial count it CONVERGED on (the pilot's 75), not the entry 50";
+    ASSERT_TRUE(w.count("grids.mesh")) << "the atom fingerprints its quadrature mesh";
+    EXPECT_EQ(w.at("grids.mesh").at(0), 75.0) << "the state names the XC radial count it CONVERGED on (the pilot's 75), not the entry 50";
 
     std::optional<Outcome<std::unique_ptr<AtomCalculation>, RestartRefusal>> R;
     {

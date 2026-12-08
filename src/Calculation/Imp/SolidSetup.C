@@ -459,7 +459,7 @@ RunOptions SolidOptions(const RunOptions& asked)
     if (!o.quadratureMesh)
     {
         o.quadratureMesh=qcMesh::QuadratureMeshDefault();
-        filled.push_back({"xcMesh", "Auto", "the calibrated Becke recipe; the raster pilot audits it at the converged density"});
+        filled.push_back({"mesh", "Auto", "the calibrated Becke recipe; the raster pilot audits it at the converged density"});
     }
     if (!o.ortho)
     {

@@ -93,7 +93,7 @@ RunOptions MoleculeOptions(const RunOptions& asked)
     if (!o.quadratureMesh)
     {
         o.quadratureMesh=kMolecularMeshDefault;
-        filled.push_back({"xcMesh", "Becke MHL x Lebedev", "both counts unstated: the mesh climbs to eps from its entry rung"});
+        filled.push_back({"mesh", "Becke MHL x Lebedev", "both counts unstated: the mesh climbs to eps from its entry rung"});
     }
     policy::ReportKindDefaults("molecule", filled);
     ResolveHybrid(o);

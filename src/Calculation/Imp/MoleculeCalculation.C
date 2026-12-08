@@ -855,7 +855,7 @@ void MoleculeCalculation::PilotMesh(const SCFParams& params)
     // ONE NAME FOR ONE ROLE (D-REPORT-TREE-REVIEW B4, lane B 2026-12-03): the grid pilot is `gridPilot` in every facade (it was atomPilot /
     // xcMeshPilot / rasterPilot), with `sizes` saying which grid it sizes, so a reader finds it under one key.
     rpt::Section pilot("gridPilot");
-    rpt::Set("sizes", "xcMesh");
+    rpt::Set("sizes", "mesh");
     rpt::Set("measure", onE ? "E" : "H"); rpt::Set("target", target); rpt::Set("stated", stated); rpt::Set("entry", MeshName(entry));
     const bool climbHartree=HartreeConvergesWithMesh(itsSetup->opts.coulomb);
     if (!climbHartree)
@@ -1130,8 +1130,8 @@ void MoleculeCalculation::RecordState(StateRecord& r, double kT) const
     if (*o.model==Model::Xalpha) fp.warmNum["xc.xalpha"]={o.xalpha};
     if (HasQuadratureMesh())
     {
-        fp.warmNum["grids.xcMeshRadial"]={double(itsSetup->quadratureMesh.nRadial)};
-        fp.warmNum["grids.xcMeshDegree"]={double(itsSetup->quadratureMesh.angularDegree)};
+        fp.warmNum["grids.meshRadial"]={double(itsSetup->quadratureMesh.nRadial)};
+        fp.warmNum["grids.meshDegree"]={double(itsSetup->quadratureMesh.angularDegree)};
         fp.recordNum["accuracy.eps"]={o.accuracy.eps};   // RECORDED: the grids.* entries judge its effect; SizedBySavedState reads it
         fp.warmNum["xc.fit"]={double(int(o.vxcFit))};
     }
@@ -1154,7 +1154,7 @@ std::shared_ptr<const MoleculeSetup> SizedBySavedState(const std::shared_ptr<con
         const auto& m = std::string(k)=="accuracy.eps" ? saved.fingerprint.recordNum : saved.fingerprint.warmNum;
         auto it=m.find(k); return it!=m.end() && it->second.size()==1 ? std::optional<double>(it->second[0]) : std::nullopt;
     };
-    const auto nR=one("grids.xcMeshRadial"), L=one("grids.xcMeshDegree"), eps=one("accuracy.eps");
+    const auto nR=one("grids.meshRadial"), L=one("grids.meshDegree"), eps=one("accuracy.eps");
     if (!(nR && L && eps && *eps==setup->opts.accuracy.eps)) return nullptr;
     // An XC-mesh edit, not a GridEdit: lane S takes it with its XCMeshInvariance policy (OOD-SOLID-Cleanup row "Setup edits by
     // copy-and-patch move onto SetupEdit", split 2026-12-02).

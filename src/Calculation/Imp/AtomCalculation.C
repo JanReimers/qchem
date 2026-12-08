@@ -446,7 +446,7 @@ void AtomCalculation::RecordState(StateRecord& r, double kT) const
     // restart of this state at the same eps adopts them (SizedBySavedState) and compares equal; the entry mesh named only where it climbed FROM.
     const int xcRadial=itsDFT ? itsGrids.xcRadial : o.quadratureMesh->nRadial;
     const auto& route=itsDFT ? itsGrids.coulomb : o.coulomb;
-    fp.warmNum["grids.xcMesh"]={double(xcRadial), double(o.quadratureMesh->angularDegree), double(int(o.quadratureMesh->radial)), double(int(o.quadratureMesh->angular))};
+    fp.warmNum["grids.mesh"]={double(xcRadial), double(o.quadratureMesh->angularDegree), double(int(o.quadratureMesh->radial)), double(int(o.quadratureMesh->angular))};
     fp.warmNum["xc.fit"]={double(int(o.vxcFit))};
     fp.warmNum["coulomb.route"]={double(int(route.fit)), double(int(route.solver)), double(route.lMax), double(route.nRadial)};
     if (itsDFT)
@@ -490,7 +490,7 @@ std::shared_ptr<const AtomSetup> SizedBySavedState(const std::shared_ptr<const A
     { auto it=w.find(k); return it!=w.end() && it->second.size()==n ? &it->second : nullptr; };
     const auto& r=saved.fingerprint.recordNum;
     const auto* eps=[&]() -> const std::vector<double>* { auto it=r.find("accuracy.eps"); return it!=r.end() && it->second.size()==1 ? &it->second : nullptr; }();
-    const auto* xc =key("grids.xcMesh", 4);
+    const auto* xc =key("grids.mesh", 4);
     const auto* cr =key("coulomb.route", 4);
     const auto* fit=key("grids.coulombFitRung", 1);
     if (!(eps && xc && cr && fit && (*eps)[0]==setup->opts.accuracy.eps)) return nullptr;

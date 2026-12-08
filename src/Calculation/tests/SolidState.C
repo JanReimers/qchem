@@ -546,6 +546,26 @@ TEST(SolidState, AVendoredFormat1StateReadsThroughTheSharedReader)
     EXPECT_TRUE(solid);
 }
 
+// THE quadratureMesh RENAME (user 2026-12-07, "yes rename it, quadratureMesh is fine"): every VENDORED state (decks/states/, never
+// refreshed by a rename) names the run's mesh by its OLD fingerprint key, grids.xcMesh.  The reader moves it to grids.mesh, so the state
+// compares as a new one would and restores (the periodic tier's resumed anchors restore these files end to end).
+TEST(SolidState, AVendoredStatesOldMeshKeyReadsAsTheNewOne)
+{
+    size_t files=0, moved=0;
+    for (const auto& e : std::filesystem::directory_iterator(std::string(DECKS_DIR)+"/states"))
+    {
+        if (e.path().extension()!=".h5") continue;
+        files++;
+        auto st=ReadState(e.path().string());
+        ASSERT_TRUE(st) << e.path() << ": " << st.Error().details;
+        const auto& fp=st->fingerprint;
+        EXPECT_EQ(fp.warmStr.count("grids.xcMesh")+fp.warmNum.count("grids.xcMesh"), 0u) << e.path() << ": the old key survived the read";
+        moved+=fp.warmStr.count("grids.mesh")+fp.warmNum.count("grids.mesh");
+    }
+    EXPECT_GT(files, 0u) << "no vendored state found under " << DECKS_DIR;
+    EXPECT_GT(moved, 0u) << "the vendored states carry grids.xcMesh: the reader's translation has something to translate";
+}
+
 // D-STATE-SCHEMA (CleanCode): a minor version only ADDS optional fields, so a state written BEFORE one (format 1.0, no
 // densityChange) still reads and restores, and the restart says the field was not recorded.
 TEST(SolidState, AFormat10StateStillRestores)

@@ -55,7 +55,7 @@ RunOptions AtomOptions(const RunOptions& asked)
     if (!o.quadratureMesh)
     {
         o.quadratureMesh=kAtomMeshDefault;
-        filled.push_back({"xcMesh", "radial-only MHL", "the atom's density is spherical by construction, so one direction is exact; nRadial climbs to eps"});
+        filled.push_back({"mesh", "radial-only MHL", "the atom's density is spherical by construction, so one direction is exact; nRadial climbs to eps"});
     }
     if (!o.ortho)
     {

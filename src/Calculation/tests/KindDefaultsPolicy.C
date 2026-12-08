@@ -39,7 +39,7 @@ void ExpectNamesExactlyTheFilled(const report::json& row, const RunOptions& aske
     }
     auto named=[&](const char* k){ return d.contains(k); };
     EXPECT_EQ(named("model"),  !asked.model  && got.model.has_value());
-    EXPECT_EQ(named("xcMesh"), !asked.quadratureMesh && got.quadratureMesh.has_value());
+    EXPECT_EQ(named("mesh"), !asked.quadratureMesh && got.quadratureMesh.has_value());
     EXPECT_EQ(named("ortho"),  !asked.ortho  && got.ortho.has_value());
     EXPECT_EQ(named("pp"),     !asked.pp     && got.pp.has_value());
     EXPECT_EQ(named("seed"),   asked.seed==ChargeDensity::SeedStrategy::Default && got.seed!=asked.seed);

@@ -496,7 +496,7 @@ static void EmitRunBanner(const RunOptions& o, const RunPolicy& policy, const qc
              <<(o.solid.densityEcut<0 ? std::string("auto") : std::to_string(o.solid.densityEcut))
              <<" C="<<o.solid.cutoffFactor<<" raster x(density, V_long, XC L0)=("<<o.solid.tolerances.rasterX<<", "<<o.solid.tolerances.vlocRasterX
              <<", "<<o.solid.tolerances.xcRasterX<<")"
-             <<" xcMesh="<<MeshName(xc.cellKind);
+             <<" mesh="<<MeshName(xc.cellKind);
     // The radial/angular pair describes an ATOM-CENTRED mesh; printing it beside "Uniform" would be
     // stating a number that had no effect on the run, which is the opposite of self-description.
     if (xc.cellKind==qcMesh::UnitCellKind::Becke) std::cout<<" (nR="<<xc.nRadial<<" L="<<xc.angularDegree<<")";
@@ -1857,7 +1857,7 @@ std::shared_ptr<const SolidSetup> SizedBySavedState(const std::shared_ptr<const 
     std::string rung;
     if (geometry && setup->quadratureMesh.cellKind==qcMesh::UnitCellKind::Becke
         && (setup->opts.quadratureMesh->cellKind==qcMesh::UnitCellKind::Auto || setup->opts.quadratureMeshKindOnly))
-        if (auto it=saved.fingerprint.warmStr.find("grids.xcMesh"); it!=saved.fingerprint.warmStr.end())
+        if (auto it=saved.fingerprint.warmStr.find("grids.mesh"); it!=saved.fingerprint.warmStr.end())
         {
             int nR=0, L=0;
             if (std::sscanf(it->second.c_str(), "Becke nR=%d L=%d", &nR, &L)==2 && nR>0 && L>0)
@@ -3156,7 +3156,7 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
         policy::Report("StatedXCMeshMissesEps", mesh+" kept as stated", policy::Verdict::Warn,
                        "the XC-mesh audit (each axis against its next rung, at the converged D) delivers "+miss(xcStatedMiss)
                        +": a stated grid is honoured and reported, never raised (pin 31 rule 3); state mesh Auto to let the pilot size it");
-        statedOver.push_back({{"grid","xcMesh"},{"value",mesh},{"delivered",xcStatedMiss},{"target",target}});
+        statedOver.push_back({{"grid","mesh"},{"value",mesh},{"delivered",xcStatedMiss},{"target",target}});
     }
     // AN UNSTATED BECKE MESH REPORTS WHERE EPS PUT IT (the molecule's MolecularXCMeshSettled / NotSettled, the same rule): the row a user reads
     // to see that eps moved the mesh, and why.
@@ -3185,7 +3185,7 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
              <<" re-convergence iteration(s) beyond the run's own"<<std::endl;
     const rpt::json summary{{"consumes", onH ? "matrixElements" : "energy"},{"target",target},{"rounds",rounds},
                                              {"rasters",RasterName(itsImp->setup->opts.solid.tolerances)},
-                                             {"xcMesh", itsImp->setup->quadratureMesh.cellKind==qcMesh::UnitCellKind::Becke ? BeckeName(itsImp->setup->quadratureMesh) : std::string("uniform")},{"settled",itsImp->pilotCost.settled},{"statedOver",statedOver},{"restate",restate},
+                                             {"mesh", itsImp->setup->quadratureMesh.cellKind==qcMesh::UnitCellKind::Becke ? BeckeName(itsImp->setup->quadratureMesh) : std::string("uniform")},{"settled",itsImp->pilotCost.settled},{"statedOver",statedOver},{"restate",restate},
                                              {"auditRounds",itsImp->pilotCost.rounds},{"reconvergeIterations",(long)itsImp->pilotCost.reconvergeIterations},
                                              {"refusedOnResources",itsImp->resourceRefusal ? rpt::json(itsImp->resourceRefusal->Summary()) : rpt::json(nullptr)}};
     for (auto it=summary.begin(); it!=summary.end(); ++it) rpt::Set(it.key(), it.value());   // at the pilot's own cursor (A1)

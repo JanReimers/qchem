@@ -111,7 +111,7 @@ void AddSolidKeys(StateFingerprint& fp, const rmat3d_t& M, const BasisSet::Compl
     }
     fp.warmNum["grids.densityEcut"]={id.densityEcut};
     fp.warmNum["grids.cutoffFactor"]={id.cutoffFactor};
-    fp.warmStr["grids.xcMesh"]=id.quadratureMesh;
+    fp.warmStr["grids.mesh"]=id.quadratureMesh;
     fp.warmNum["ortho.kind"]={double(id.ortho)};
     fp.warmNum["ortho.tol"]={id.orthoTol};
     // The numerics that move the ground state (gap 2, 2026-10-30).  Each key exists only where it means something, so a
