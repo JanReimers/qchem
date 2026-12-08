@@ -280,7 +280,7 @@ public:
     }
     //! The periodic weight's final product-and-sum over the P-set \a inP, non-virtual: the screened Enzyme leaf (the early exit and the
     //! underflow guard as \c CellFunction has them, so Enzyme differentiates the arithmetic the weight returned).
-    double ScreenedWeightOf(const std::vector<rvec3_t>& X, const std::vector<size_t>& site, const char* inP, size_t target, const rvec3_t& r) const
+    double ScreenedWeightOf(const std::vector<rvec3_t>& X, const size_t* site, const char* inP, size_t target, const rvec3_t& r) const
     {
         const size_t n=X.size();
         std::vector<double> d(n);
@@ -606,8 +606,9 @@ template <class P> double ScreenedWeightOfPositions(const double* Xflat, const S
     const size_t n=c->n;
     std::vector<rvec3_t> X(n);
     for (size_t i=0;i<n;i++) X[i]=rvec3_t(Xflat[3*i], Xflat[3*i+1], Xflat[3*i+2]);
-    const std::vector<size_t> site(c->site, c->site+n);
-    return c->part->ScreenedWeightOf(X, site, c->inP, c->target, X[c->target]+c->offset);
+    // The sites by pointer, never copied into a vector: a copy is a memcpy whose type Enzyme cannot deduce under libc++'s hardening
+    // (the RelChecked tree, 2026-12-08).
+    return c->part->ScreenedWeightOf(X, c->site, c->inP, c->target, X[c->target]+c->offset);
 }
 
 template <class Cell, class Normalisation, class Shift>
