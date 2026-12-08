@@ -65,11 +65,11 @@ constexpr size_t kMolecularDIISNproj    = 4;      // the short history a few-blo
 constexpr double kMolecularGDMTrust     = 0.1;    // standalone GDM and the Ladder rung alike: a molecule descends from further away than a restart
 constexpr double kMolecularLadderGdmGate= 1e10;   // the Ladder's GDM rung always steps once it is the active one
 
-SCFAccelerators::AcceleratorParams MolecularAcceleratorDefaults(double eMax)
+SCFAccelerators::AcceleratorParams MolecularAcceleratorDefaults(double diisGate, double gdmGate)
 {
     SCFAccelerators::AcceleratorParams p;
-    p.diis      = SCFAccelerators::DIISParams{.Nproj=kMolecularDIISNproj, .EngageBelowFD=eMax, .SVTol=0.0, .SVTolRel=1e-4};
-    p.gdm       = SCFAccelerators::GDMParams{.EngageBelowFD=eMax, .Trust=kMolecularGDMTrust};
+    p.diis      = SCFAccelerators::DIISParams{.Nproj=kMolecularDIISNproj, .EngageBelowFD=diisGate, .SVTol=0.0, .SVTolRel=1e-4};
+    p.gdm       = SCFAccelerators::GDMParams{.EngageBelowFD=gdmGate, .Trust=kMolecularGDMTrust};
     p.ladderGdm = SCFAccelerators::GDMParams{.EngageBelowFD=kMolecularLadderGdmGate, .Trust=kMolecularGDMTrust};
     p.ladderEThresh=1e-8; p.ladderStall=5; p.ladderFloor=1e-8; p.ladderSwitchAt=1e-6;
     p.ladderSignal=SCFAccelerators::ScheduleSignal::EnergyChange;

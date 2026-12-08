@@ -57,8 +57,11 @@ SpinGroup ResolveSpinGroup(SpinGroup stated, int multiplicity);
 SCFAccelerators::AcceleratorParams ResolveAcceleratorParams(const AcceleratorOptions& acc, SCFAccelerators::AcceleratorParams p);
 
 //! \brief The MOLECULE's and the ATOM's defaults (the chain they always ran): Nproj 4, the absolute SV floor off, the relative prune
-//! 1e-4, standalone GDM engaging at the same gate \a eMax as DIIS, trust 0.1, a Ladder GDM rung that always steps (gate 1e10).
-SCFAccelerators::AcceleratorParams MolecularAcceleratorDefaults(double eMax);
+//! 1e-4, DIIS engaging at \a diisGate, standalone GDM at \a gdmGate, trust 0.1, a Ladder GDM rung that always steps (gate 1e10).
+//! TWO GATES (OpenWork §3D "GDM from a molecule's SAD seed", lane A 2026-12-07): a density Fock engages DIIS from iteration 0
+//! (\c DIISEngageGate, EMax 100), but GDM's geodesic is a LOCAL quadratic model, and the same 100 let a standalone GDM step from the raw
+//! seed orbitals (H2O LDA: [F,D] 23, refused at +42 Ha).  So GDM keeps the Z-scaled gate on every model, as the atom always did.
+SCFAccelerators::AcceleratorParams MolecularAcceleratorDefaults(double diisGate, double gdmGate);
 //! \brief The SOLID's defaults: the GPW production recipe (Nproj 8, the relative SV prune 1e-4, a Ladder whose GDM rung polishes at trust
 //! 0.5 and hands off on the ENERGY change).  The library's \c AcceleratorParams holds no recipe (a knob unstated is refused), so a solid
 //! run and the deck writer start from this one.

@@ -280,7 +280,7 @@ std::shared_ptr<const AtomSetup> AtomSetup::Resolve(const Structure& atom, const
     // The stated knobs (the typed block every kind reads) over the molecular defaults.  Atoms keep the proven Z-scaled DIIS engage gate
     // unless the caller pins one (DFT too: \c DIISEngageGate's density-Fock rule is the molecule's).
     const double eMax=DIISEngageGate(acc.diis.engageBelowFD.value_or(0.0), s->Z, /*the atom keeps the Z-scaled gate, DFT too*/false);
-    s->accParams=ResolveAcceleratorParams(acc, MolecularAcceleratorDefaults(eMax));
+    s->accParams=ResolveAcceleratorParams(acc, MolecularAcceleratorDefaults(eMax, eMax));
     return s;
 }
 
