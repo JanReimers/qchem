@@ -228,13 +228,16 @@ TEST(BeckePartition, ThePeriodicWeightsGradientIsItsFiniteDifferencePerAtomAndPe
 
 // THE RELATIVE SCREEN of the periodic weight (kBeckeRelativeScreen, lane B 2026-11-29): the weight build stops a P-set member's product once
 // it falls below delta*P_near.  It is a bound, so the screened weight is the unscreened one -- the same gathered images, every member's
-// product in full -- to |P-set|*delta relative (roundoff); and it must actually cut the work, or it is not the lever it claims to be.
-TEST(BeckePartition, ThePeriodicWeightsRelativeScreenMovesItByRoundoffAndCutsTheWork)
+// product in full -- to |P-set|*delta relative (roundoff).  It cut the product work 2-4x while the P-set admitted ~70 members per point on
+// one triangle-inequality factor; since the admission multiplies the EXACT factors against the nearest images (lane B 2026-12-08), the
+// P-set holds the few members that matter, so the cut happens there: the P-set is a small fraction of the gathered images, and the screen
+// has little left to cut (it must never add work).
+TEST(BeckePartition, ThePeriodicWeightsRelativeScreenMovesItByRoundoffAndTheAdmissionKeepsOnlyWhatMatters)
 {
     const TestCell cell{{{6.0,0.9,0.4},{0.3,5.5,0.7},{-0.2,0.5,6.4}}};
     const std::vector<rvec3_t> R={cell.ToCartesian(rvec3_t(0.12,0.21,0.08)), cell.ToCartesian(rvec3_t(0.47,0.55,0.61))};
     const int k=3; const double eps=1e-6;
-    double worst=0.0; size_t screened=0, full=0, n=0;
+    double worst=0.0; size_t screened=0, full=0, n=0, pset=0, gathered=0;
     for (size_t ia=0; ia<2; ia++)
         for (const rvec3_t& u : {rvec3_t(0.3,0.1,-0.2), rvec3_t(0.9,-0.6,1.3), rvec3_t(-1.7,1.1,0.6), rvec3_t(2.2,2.0,-1.9), rvec3_t(0.05,-0.04,0.02)})
         {
@@ -250,12 +253,15 @@ TEST(BeckePartition, ThePeriodicWeightsRelativeScreenMovesItByRoundoffAndCutsThe
             }
             worst=std::max(worst, std::fabs(w-Pt/sum)/(Pt/sum));
             screened+=pc.final_; full+=pf.final_; n++;
+            for (const auto& b : im) pset+=b.inPSet;
+            gathered+=im.size();
         }
     ASSERT_GT(n, 5u) << "too few live points to test the screen";
-    std::printf("  [relative screen] %zu points: worst |w - w_full|/w %.2e;  product factors %zu screened vs %zu in full (%.1fx)\n",
-                n, worst, screened, full, double(full)/double(std::max<size_t>(screened,1)));
+    std::printf("  [relative screen] %zu points: worst |w - w_full|/w %.2e;  product factors %zu screened vs %zu in full;  P-set %zu of %zu gathered\n",
+                n, worst, screened, full, pset, gathered);
     EXPECT_LT(worst, 1e-12) << "the screen is a bound: |P-set| x 1e-15 relative";
-    EXPECT_LT(2*screened, full) << "the screen must cut the product work at least in half, or it is not a lever";
+    EXPECT_LE(screened, full) << "the screen never adds work";
+    EXPECT_LT(20*pset, gathered) << "the admission keeps the members that matter, a small fraction of the gathered images";
 }
 
 // THE PARTITION FAMILY (user rulings 2026-11-21 and 2026-12-08): every combination of the three axes -- cell {Becke, SSF} x normalisation

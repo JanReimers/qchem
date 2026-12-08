@@ -768,3 +768,21 @@ TEST(SolidSetup, ASizeAdjustedPartitionOnASolidRunsAndWarnsOfItsGatherCost)
         EXPECT_NE(rows[0].dump().find("x9.4"), std::string::npos) << rows[0].dump();
     }
 }
+
+// THE PARTITION IS NOT A SIZE (lane B 2026-12-08, found by the partition table: every NaF partition gave the same energy): a solid setup that
+// swaps the run's mesh for the calibrated Becke recipe -- the kind alone sized by eps, an Auto resolved to Becke -- keeps the stated partition.
+TEST(SolidSetup, ACalibratedBeckeRecipeKeepsTheStatedPartition)
+{
+    const auto si=Materials::Get("Si_diamond");
+    for (const bool kindAlone : {true, false})
+    {
+        RunOptions o; o.solid.densityEcut=20.0; o.solid.quadratureMeshSymmetric=false;
+        o.quadratureMesh=qcMesh::QuadratureMeshDefault();   // cellKind Auto
+        if (kindAlone) { o.quadratureMesh->cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke); o.quadratureMeshKindOnly=true; }
+        o.quadratureMesh->partition.cell=qcMesh::PartitionCell::SSF;
+        std::shared_ptr<const SolidSetup> s;
+        { report::Run run(kindAlone ? "partition kept: kind alone" : "partition kept: Auto");
+          s=SolidSetup::Resolve(Lattice_3D(*si.cell, ivec3_t(1,1,1)), GaussianBasisRecipe{.data=BasisSetData::SIPP}, o); }
+        EXPECT_EQ(s->quadratureMesh.partition.cell, qcMesh::PartitionCell::SSF) << (kindAlone ? "kind alone" : "Auto");
+    }
+}

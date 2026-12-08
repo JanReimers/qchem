@@ -206,7 +206,7 @@ static void ResolveXCRoute(SolidSetup& s, const qcMesh::MeshParams& asked, const
     // with Periodic images the two routes agree to 0.4 uHa.  A STATED uniform mesh is honoured (OpenWork §3 row on the raster's images).
     if (homeCellOnly && beckeIsAFallback)
     {
-        if (s.quadratureMesh.cellKind!=UnitCellKind::Becke) s.quadratureMesh=qcMesh::BeckeXCParams();
+        if (s.quadratureMesh.cellKind!=UnitCellKind::Becke) s.quadratureMesh=qcMesh::BeckeXCParams(s.quadratureMesh.partition);
         const std::string decided="the Becke XC route";
         const std::string reason ="mesh is unstated and the orbital basis is home-cell-only (solid.images HomeCellOnly): the uniform XC raster "
                                   "is periodic and does not honour that model (the Si atom in a box: 151 uHa from Becke, which the finite molecule "
@@ -832,7 +832,7 @@ std::shared_ptr<SolidSetup> SolidSetup::Decide(const Lattice_3D& lat, std::share
         // THE KIND STATED, THE RECIPE SIZED (RunOptions::quadratureMeshKindOnly, controller ruling 2026-11-26): the Becke route at its calibrated
         // recipe, which the pilot then climbs as it climbs an unstated mesh (the pilot's role reads the same flag).
         const bool beckeKindOnly = opts.quadratureMeshKindOnly && asked.cellKind==qcMesh::UnitCellKind::Becke && !s->planeWave;
-        if (beckeKindOnly) asked=qcMesh::BeckeXCParams();
+        if (beckeKindOnly) asked=qcMesh::BeckeXCParams(asked.partition);   // the partition is not a size: it stays
         const bool gga=Hamiltonian::IsDFT(*opts.model) && Hamiltonian::ConsumesDensityGradient(Hamiltonian::ModelToXC(*opts.model));
         if (gga && !s->planeWave && asked.cellKind==qcMesh::UnitCellKind::Auto) {asked.cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke); s->ggaChoseBecke=true;}   // the default IS the Becke recipe under Auto
         const qcMesh::QuadratureMeshSharpness sharp=GatherSharpness(lat, *s->mol, *s->pp, s->InvariantQuadratureMesh());
