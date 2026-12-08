@@ -98,6 +98,7 @@ and **Kerker/Pulay as the default mixer** (OpenWork §3 row -- its plan is there
 |---|---|---|
 | [G7] **V1.24 (iii)** | GDM soft-direction preconditioning of near-degenerate diffuse modes changes the GDM trajectory (iteration counts, and the last digits of a converged anchor at the tolerance floor).  The (i) rename of `FDMax` stays in the main table | With the OT build (OpenWork §2) · H2 V1.24 |
 | **§K** | fit-{G} densification -- **RULED 2026-10-29 (user)**: one tolerance-sized ball for ρ AND v_xc (the pair ball, sized from the ONE accuracy target) + an XC-raster audit; lands in lane A chunk C2's grid window with the raster ruling | `doc/QueueCampaignPlan.md` §7 · H2 header L60–75 |
+| D-PRIM-SERIAL-COMMENTS (lane S 2026-12-07, found reading the 3-centre keys for the local-PP SHORT kernel) | Two comments still describe the pre-S5 CONTENT-interned ids: `Ω::itsIndex` (`PG_Cart_MnD/GaussianRF.C`, "content-based registry id (the RNLM cache keys on it)") is `PrimitiveStore::NextSerial()` (`Imp/GaussianRF.C` Ω ctor), and the `GaussianRF` copy ctor's "an equal copy interns to the SAME registry index -- and therefore shares cache entries" is false: every `PrimGaussian` ctor draws a fresh serial, so a copy shares nothing | reword both to say serial (no code change; a comment edit in a module interface recompiles its importers, so ride the next change to that file) · the OOD row V-PRIM-IDENTITY |
 
 Closed rows swept 2026-10-29 (C0) to `Records/CleanupHistory3.md` §"C0 tracker sweep": D-THREADS, D-MINDRHO, D5, V1.22, D12, D-FERMI-DEFAULT.
 

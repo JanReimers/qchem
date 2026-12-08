@@ -338,8 +338,122 @@ public:
         return Phase(GetLatticeSeries(key, [&]
         {
             const std::vector<OpTerm> ops=BuildOpTerms(cl,opForZ,&A);   // periodic: operator over its screened images
-            return MakeLatticeSeries(A, LocalGaussianKernel(ops), PairImages());
+            return MakeLocalGaussianSeries(A, ops);
         }), phase);
+    }
+    //! \brief THE LOCAL-GAUSSIAN SERIES, BLOCKED BY EXPONENTSET PAIR (lane S 2026-12-07, OpenWork §4 "local-PP SHORT"): the series
+    //! \c MakeLatticeSeries(A, LocalGaussianKernel(ops), PairImages()) builds, the same terms in the same layout, from ONE
+    //! \c GaussianRF::Overlap3CSetBlock per (ExponentSet pair, image, operator image) instead of one \c Overlap3C per (function pair, image,
+    //! operator monomial).  Measured on LiCoO2 DZVP-MOLOPT-SR before: the per-function kernel spent 38% building Hermite3 and 10.5% in the
+    //! Cache3 map lookup, the same block for every component pair of a contraction pair and every monomial of the operator.  The image list
+    //! is the per-function one (\c ForImageOffsets reads only the radials' exponents and centres, which an ExponentSet shares), and the
+    //! 3-centre screen is the kernel's (each set's most diffuse exponent).  Equal to the per-function series to summation-order roundoff
+    //! (\c M_PrimitiveLevels gate; the per-k route keeps the per-function kernel as the reference).
+    template <class OpTerms> LatticeSeries MakeLocalGaussianSeries(const UnitCell& A, const OpTerms& ops) const   // OpTerms = std::vector<OpTerm> (declared below)
+    {
+        const double lne=-std::log(kScreenEps());
+        const std::vector<Shell>& sh=Shells();
+        const std::vector<std::vector<size_t>>& X=ExponentSets();
+        const size_t n=size();
+        // the canonical pair index of LatticeSumPerK's (i, j >= i) order
+        std::vector<size_t> rowStart(n,0);
+        for (size_t i=1;i<n;i++) rowStart[i]=rowStart[i-1]+(n-(i-1));
+        auto pairIndex=[&](size_t i, size_t j){ return rowStart[i]+(j-i); };
+        std::vector<std::vector<LatticeSeries::Term>> perPair(n*(n+1)/2);
+        // the operator images, each a run of consecutive terms on one radial
+        struct OpGroup { const GaussianRF* gr; std::vector<Polarization> p; std::vector<double> w; };
+        std::vector<OpGroup> og;
+        for (const auto& ot : ops)
+        {
+            if (og.empty() || og.back().gr!=ot.gr.get()) og.push_back({ot.gr.get(),{},{}});
+            og.back().p.push_back(ot.pol); og.back().w.push_back(ot.c);
+        }
+        struct SetSlot { std::vector<const GaussianRF*> r; std::vector<const Polarization*> p; std::vector<size_t> n, f0; size_t N=0, fMin=0, fMax=0; };
+        auto slot=[&](size_t x)
+        {
+            SetSlot S;
+            for (size_t s : X[x])
+            {
+                S.r.push_back(radials[sh[s].begin]); S.p.push_back(&pols[sh[s].begin]);
+                S.n.push_back(sh[s].end-sh[s].begin); S.f0.push_back(sh[s].begin); S.N+=S.n.back();
+            }
+            S.fMin=sh[X[x].front()].begin; S.fMax=sh[X[x].back()].end-1;
+            return S;
+        };
+        const bool census=CollocateCensusOn();
+        size_t visits=0, builds=0, triples=0;   // census: (set pair, image, operator image) visits, Hermite3 builds, primitive triples
+        std::vector<SetSlot> slots; slots.reserve(X.size());
+        for (size_t x=0;x<X.size();x++) slots.push_back(slot(x));
+        std::vector<double> blk;
+        // Every ORDERED set pair that holds a function pair j >= i (i in xa, j in xb); the scatter keeps exactly those, so each series
+        // term is the per-function kernel's own (pair, image, operator images).  Sets that are contiguous function ranges in order (every
+        // MOLOPT and segmented file) visit each set pair once; interleaved ones (a site's s and p on shared exponents with another set
+        // between them) are visited in both orders, each keeping its own half.
+        for (size_t xa=0;xa<X.size();xa++)
+            for (size_t xb=0;xb<X.size();xb++)
+            {
+                const SetSlot &Sa=slots[xa], &Sb=slots[xb];
+                if (Sb.fMax<Sa.fMin) continue;   // no j >= i in this orientation
+                const size_t i0=Sa.f0[0], j0=Sb.f0[0];
+                const GaussianRF& ra=*radials[i0];
+                const rvec3_t Ri=ra.GetCenter(), cj=radials[j0]->GetCenter();
+                const double ai=MinExponent(i0), aj=MinExponent(j0);
+                blk.assign(Sa.N*Sb.N, 0.0);
+                ForImageOffsets(i0,j0,A,[&](const ivec3_t& nimg, const rvec3_t& Roff)
+                {
+                    const rvec3_t Rj=cj+Roff;
+                    std::vector<GaussianRF> imaged; imaged.reserve(Sb.r.size());
+                    std::vector<const GaussianRF*> rb;
+                    for (const GaussianRF* r : Sb.r) imaged.push_back(r->AtCenter(Rj));
+                    for (const GaussianRF& r : imaged) rb.push_back(&r);
+                    std::fill(blk.begin(), blk.end(), 0.0);
+                    const rvec3_t AB=Ri-Rj; const double AB2=AB*AB;
+                    for (const OpGroup& g : og)
+                    {
+                        const rvec3_t Rc=g.gr->GetCenter();
+                        const double c=g.gr->GetExponents()[0];
+                        const rvec3_t AC=Ri-Rc, BC=Rj-Rc;
+                        if ((ai*aj*AB2 + ai*c*(AC*AC) + aj*c*(BC*BC))/(ai+aj+c) > lne) continue;  // LocalGaussianKernel's screen
+                        const size_t built=GaussianRF::Overlap3CSetBlock(Sa.r.data(), Sa.p.data(), Sa.n.data(), Sa.r.size(),
+                                                                         rb.data(), Sb.p.data(), Sb.n.data(), rb.size(),
+                                                                         *g.gr, g.p.data(), g.w.data(), g.p.size(), blk.data());
+                        if (census)
+                        {
+                            ++visits; builds+=built;
+                            triples+=ra.GetExponents().size()*Sb.r[0]->GetExponents().size()*g.gr->GetExponents().size();
+                        }
+                    }
+                    // scatter into the per-function-pair series (j >= i only: a same-set pair's other orientation is its own term)
+                    size_t fa=0;
+                    for (size_t ia=0;ia<Sa.r.size();ia++)
+                        for (size_t a=0;a<Sa.n[ia];a++,fa++)
+                        {
+                            const size_t i=Sa.f0[ia]+a;
+                            size_t fb=0;
+                            for (size_t ib=0;ib<Sb.r.size();ib++)
+                                for (size_t b=0;b<Sb.n[ib];b++,fb++)
+                                {
+                                    const size_t j=Sb.f0[ib]+b;
+                                    if (j<i) continue;
+                                    perPair[pairIndex(i,j)].push_back({nimg, blk[fa*Sb.N+fb]});
+                                }
+                        }
+                });
+            }
+        LatticeSeries S;
+        S.start.reserve(perPair.size()+1);
+        for (const auto& v : perPair) { S.start.push_back(S.terms.size()); S.terms.insert(S.terms.end(), v.begin(), v.end()); }
+        S.start.push_back(S.terms.size());
+        if (census)
+        {
+            std::cout<<"[local-Gaussian census] "<<X.size()<<" ExponentSets over "<<sh.size()<<" contractions; "<<visits
+                     <<" (set pair, image, operator image) visits; "<<builds<<" Hermite3 builds for "<<triples<<" primitive triples; "
+                     <<S.terms.size()<<" series terms"<<std::endl;
+            if (qchem::report::Depth()>0)
+                qchem::report::Set("localGaussianCensus", qchem::report::json{{"exponentSets",(long)X.size()},{"contractions",(long)sh.size()},
+                    {"visits",(long)visits},{"hermite3Builds",(long)builds},{"primitiveTriples",(long)triples},{"terms",(long)S.terms.size()}});
+        }
+        return S;
     }
     chmat_t MakeLocalGaussianPerK(const cellphase_t& phase, const UnitCell& A, const Structure* cl,
                                   const std::function<Gaussian::LatticeSum1E::GaussianFunction(int)>& opForZ) const
@@ -4295,6 +4409,36 @@ public:
     //! on one exponent set are one group, a segmented basis's shells are groups of one.  Each entry is a half-open range of SHELL
     //! indices into \c ShellRanges().  Consecutive only, so a group-ordered loop visits shells in order (the canonical-quartet logic
     //! of the callers relies on it).  Geometry-fixed: built once.
+    //! \brief THE EXPONENTSETS (CP2K's "set"; user naming ruling 2026-12-07): the shells on ONE site built on ONE exponent list, of ANY l,
+    //! wherever the basis file lists them (user 2026-12-07: "this is where we want as much sharing of exponents as possible, across
+    //! polarization/l 'shells'").  Detected by content (the centre and the exponents, bit for bit), not by the file's grouping: MOLOPT
+    //! declares its sets, but a file may list s, p and d contractions on the same exponents separately (Pople SP-style), and those merge
+    //! too.  Each entry lists its member SHELL indices into \c Shells(), ascending; entries in order of their first shell.  Coarser than
+    //! \c ShellGroups (which also needs the same component list and consecutive shells).  Geometry-fixed: built once (the lazy rule).
+    //! CLIENT: \c MakeLocalGaussianSeries (one Hermite3 per set pair's primitive triple).
+    const std::vector<std::vector<size_t>>& ExponentSets() const
+    {
+        const std::vector<Shell>& sh=Shells();   // before our own lock: Shells() takes its own
+        std::lock_guard<std::mutex> lock(itsGroupsLock.m);
+        std::vector<std::vector<size_t>>& g=itsExponentSets;
+        if (!g.empty() || sh.empty()) return g;
+        auto sameSet=[&](size_t s, size_t t)
+        {
+            const GaussianRF &a=*radials[sh[s].begin], &b=*radials[sh[t].begin];
+            const rvec3_t ca=a.GetCenter(), cb=b.GetCenter();
+            const rvec_t ea=a.GetExponents(), eb=b.GetExponents();
+            bool same = ea.size()==eb.size() && ca.x==cb.x && ca.y==cb.y && ca.z==cb.z;
+            for (size_t k=0; same && k<ea.size(); k++) same = ea[k]==eb[k];
+            return same;
+        };
+        for (size_t s=0;s<sh.size();s++)
+        {
+            bool placed=false;
+            for (auto& set : g) if (sameSet(set.front(), s)) { set.push_back(s); placed=true; break; }
+            if (!placed) g.push_back({s});
+        }
+        return g;
+    }
     const std::vector<std::pair<size_t,size_t>>& ShellGroups() const
     {
         const std::vector<Shell>& sh=Shells();   // before our own lock: Shells() takes its own
@@ -4542,6 +4686,7 @@ private:
     friend class ::CollocationRouteTests;
     mutable std::vector<Shell>         itsShells;          //!< the shell partition (lazy; geometry-fixed)
     mutable std::vector<std::pair<size_t,size_t>> itsGroups;   //!< the general-contraction groups (lazy; geometry-fixed)
+    mutable std::vector<std::vector<size_t>> itsExponentSets;   //!< the ExponentSets' member shells (lazy; geometry-fixed; under itsGroupsLock)
     qchem::LazyLock                    itsGroupsLock;
     qchem::LazyLock                    itsShellsLock, itsBoxTasksLock;   //!< the two lazies above/below (outer-loop workers)
     mutable std::vector<std::pair<size_t,size_t>> itsFieldHistory;  //!< GPW_INTEGRATE_CENSUS (field, screen) hashes
