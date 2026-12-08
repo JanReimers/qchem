@@ -14,7 +14,7 @@ import qchem.SCFRecipe;                     // SCFRecipe, AdmitRecipe, FillRecip
 import qchem.SCFParams;                     // ResolveMixing: the mixer's admission, run at resolve so --check refuses it too
 import qchem.ChargeDensity.Seed;            // SeedStrategy
 import qchem.LASolver;                      // qchem::Ortho
-import qchem.LASolver.OverlapConditioning;  // ConditioningFloor (MakeBasisShells' default floor)
+import qchem.LASolver.OverlapConditioning;  // ConditioningFloor (MakeBasisContractions' default floor)
 import qchem.Types;
 import qchem.Materials;
 import qchem.SolidCalculation;
@@ -2666,7 +2666,7 @@ std::vector<SCFStage> ScheduleToRun(const RunSpec& spec)
 // decision the run makes before it builds anything.  The first stage's SCF settings, accelerator and recipe (a restart's: its one stage's)
 // are the setup's, so Prepare builds exactly stage 0; each later stage names its own.  \a spec is Build's (its family copied into solid, its save path resolved).
 // A deck is USER INPUT, so its setup goes through SolidSetup::Admit (OpenWork "SolidSetup refusals are throws", 2026-11-14): Run reports a
-// refusal as its outcome and files it in the record; the doors whose signatures carry no refusal (Build, View, MakeBasisShells: the GUI
+// refusal as its outcome and files it in the record; the doors whose signatures carry no refusal (Build, View, MakeBasisContractions: the GUI
 // binding calls them) say it as the deck's own refusal, a throw naming the policy -- the deck's convention for every key it refuses.
 static Outcome<std::shared_ptr<const SolidSetup>, SetupRefusal> AdmitSetup(const RunSpec& spec, const Materials::Material& mat,
                                                                            const std::vector<SCFStage>& stages, RunPart part=RunPart::Whole)
@@ -2801,7 +2801,7 @@ Outcome<std::unique_ptr<StateView>, RestartRefusal> View(const RunSpec& specIn, 
 }
 
 //=== The shell what-if: the deck's setup, its UNTRIMMED basis, and the shells its trim keeps =======================================
-BasisShells MakeBasisShells(RunSpec spec)
+BasisContractions MakeBasisContractions(RunSpec spec)
 {
     if (const RunKind kind=KindOf(spec); kind!=RunKind::Solid)
         throw std::runtime_error("deck: the basis-shell analysis of "+std::string(kind==RunKind::Molecule ? "a molecule" : "an atom")+" ('"+spec.structure
@@ -2809,7 +2809,7 @@ BasisShells MakeBasisShells(RunSpec spec)
                                  "trim it drives; a molecule's conditioning is in its run's [basis trim] line");
     const Materials::Material mat=Resolve(spec);
     spec.opts.solid.orbitalBasis=spec.basis.family; spec.opts.solid.planeWaveEcut=spec.basis.ecut;   // as Build: the basis block names the family
-    BasisShells out;
+    BasisContractions out;
     out.setup=SetupOf(spec, mat, ScheduleToRun(spec));
     out.table=out.setup->MakeContractionConditioning();
     out.floor=spec.opts.orthoTol>0.0 ? spec.opts.orthoTol : ConditioningFloor;
@@ -2818,7 +2818,7 @@ BasisShells MakeBasisShells(RunSpec spec)
     return out;
 }
 
-BasisSet::Lattice::ContractionConditioning::Answer BasisShells::Analyze(std::vector<bool> kept) const
+BasisSet::Lattice::ContractionConditioning::Answer BasisContractions::Analyze(std::vector<bool> kept) const
 {
     if (kept.empty()) kept=deckKept;
     auto a=table->Analyze(kept, floor);

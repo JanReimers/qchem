@@ -137,10 +137,10 @@ extern "C++" struct qcb_calc
     std::string                         id;          // the structure's ID: the name of the report runs the bridge opens
 };
 
-//! A basis what-if: the deck's setup and its untrimmed basis's shell table (deck::MakeBasisShells).
-extern "C++" struct qcb_shells
+//! A basis what-if: the deck's setup and its untrimmed basis's shell table (deck::MakeBasisContractions).
+extern "C++" struct qcb_contractions
 {
-    qchem::deck::BasisShells shells;
+    qchem::deck::BasisContractions contractions;
 };
 
 //! A crystal: the deck as read, and the calculation deck::Build made of it.
@@ -1179,15 +1179,15 @@ extern "C" int qcb_basis_import(const char* req, char* out, int outlen)
     return int(answer.size());
 }
 
-extern "C" qcb_shells* qcb_shells_make(const char* deckJson, char* err, int errlen)
+extern "C" qcb_contractions* qcb_contractions_make(const char* deckJson, char* err, int errlen)
 {
     const HostLocale host;
     try
     {
-        auto h = std::make_unique<qcb_shells>();
+        auto h = std::make_unique<qcb_contractions>();
         qchem::deck::RunSpec spec;
         qchem::deck::FromJson(nlohmann::json::parse(deckJson), spec);        // strict: an unknown key throws, naming it
-        h->shells = qchem::deck::MakeBasisShells(std::move(spec));
+        h->contractions = qchem::deck::MakeBasisContractions(std::move(spec));
         return h.release();
     }
     catch (const std::exception& e) { write_error(e.what(), err, errlen); }
@@ -1195,9 +1195,9 @@ extern "C" qcb_shells* qcb_shells_make(const char* deckJson, char* err, int errl
     return nullptr;
 }
 
-extern "C" void qcb_shells_free(qcb_shells* h) { delete h; }
+extern "C" void qcb_contractions_free(qcb_contractions* h) { delete h; }
 
-extern "C" int qcb_shells_query(qcb_shells* h, const char* req, char* out, int outlen)
+extern "C" int qcb_contractions_query(qcb_contractions* h, const char* req, char* out, int outlen)
 {
     static thread_local std::string answer;
     if (!out)
@@ -1211,14 +1211,14 @@ extern "C" int qcb_shells_query(qcb_shells* h, const char* req, char* out, int o
             const std::string name = "basisTrimAnalysis";
             {
                 const qchem::report::Run run(name);           // the driver's bracket; the analysis writes into it
-                h->shells.Analyze(std::move(kept));
+                h->contractions.Analyze(std::move(kept));
             }
             // THE RECORD the library filed: the newest "basisTrimAnalysis@<stamp>" (a repeat within one second reuses the key).
             const json* rec = nullptr;
             std::string key;
             for (const auto& [k, v] : qchem::report::GlobalReport().items())
                 if (k.rfind(name + "@", 0) == 0 && k >= key) { key = k; rec = &v; }
-            if (!rec) throw std::logic_error("qcb_shells_query: the analysis filed no " + name + " record");
+            if (!rec) throw std::logic_error("qcb_contractions_query: the analysis filed no " + name + " record");
             answer = rec->dump(-1, ' ', false, json::error_handler_t::replace);
         }
         catch (const std::exception& e) { answer = json{{"error", e.what()}}.dump(); }

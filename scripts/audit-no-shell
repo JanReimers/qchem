@@ -7,7 +7,7 @@
 #   Unpolarized / Polarized                                                      (for closed / open shell)
 #   RadialSphere        the mesh points at one radius about a site
 #   CoordinationSphere  a site's neighbours at one distance
-# FAILS on any identifier containing "shell" in any case, in src/, CLIapps/ and IntegrationTests/ (*.C, *.H).  NO EXEMPTIONS (user ruling):
+# FAILS on any identifier containing "shell" in any case, in src/, CLIapps/, IntegrationTests/ (*.C, *.H) and pybind/ (*.cpp, *.h).  NO EXEMPTIONS (user ruling):
 # comments and string literals are prose and are not scanned, so "closed-shell" may stay in a comment and a retired deck value may keep
 # reading as an alias, but no name may carry the word.
 #   scripts/audit-no-shell [repo-root]          fail on any identifier
@@ -27,8 +27,8 @@ def code_only(text):
 
 IDENT = re.compile(r'\b[A-Za-z_]\w*\b')
 hits = []
-for d in ("src", "CLIapps", "IntegrationTests"):
-    for ext in ("C", "H"):
+for d, exts in (("src", ("C", "H")), ("CLIapps", ("C", "H")), ("IntegrationTests", ("C", "H")), ("pybind", ("cpp", "h"))):
+    for ext in exts:
         for f in sorted(glob.glob(os.path.join(root, d, "**", "*." + ext), recursive=True)):
             rel = os.path.relpath(f, root)
             for ln, line in enumerate(code_only(open(f, errors="replace").read()).split("\n"), 1):

@@ -224,12 +224,12 @@ set(ChargeDensityDataPath "CHARGEDENSITY_DATA_PATH=\"${PROJECT_SOURCE_DIR}/src/C
 
 enable_language (Fortran)
 enable_testing()
-# The source audits below (HubInterfaceAudit, SettingsDocAudit, GetenvAudit, CrossProductAudit) run python3.  Without it each one fails
+# The source audits below (HubInterfaceAudit, SettingsDocAudit, GetenvAudit, CrossProductAudit, NoShellAudit) run python3.  Without it each one fails
 # in 0.01 s with "python3: command not found", a red that names no fix (stock Ubuntu 26.04 container, lane G 2026-12-06), so it is
 # refused here instead.  Not skipped: a skipped gate reads green.
 find_program(QCHEM_PYTHON3 NAMES python3)
 if(NOT QCHEM_PYTHON3)
-    message(FATAL_ERROR "The source audits ctest runs (HubInterfaceAudit, SettingsDocAudit, GetenvAudit, CrossProductAudit) need python3, "
+    message(FATAL_ERROR "The source audits ctest runs (HubInterfaceAudit, SettingsDocAudit, GetenvAudit, CrossProductAudit, NoShellAudit) need python3, "
         "and none is on the PATH.\n-- To fix this, please install python3 (Debian/Ubuntu: python3) and reconfigure.")
 endif()
 # The written module rule as a test: no PUBLIC module unit may re-export an .Internal. module (V1.20c/d).
@@ -248,6 +248,9 @@ add_test(NAME CrossProductAudit COMMAND ${PROJECT_SOURCE_DIR}/scripts/audit-cros
 # The BasisSet G-tag rule as a test (doc/Records/BasisSetTaxonomyPlan.md §1.6 rule 2, step 3): no qchem.BasisSet.Gaussian.Point.*
 # module imports a lattice; no qchem.BasisSet.Radial.* module imports a lattice or the molecular point-group symmetry.
 add_test(NAME BasisSetGTagAudit COMMAND ${PROJECT_SOURCE_DIR}/scripts/audit-basisset-gtags ${PROJECT_SOURCE_DIR}/src/BasisSet)
+# V-NO-SHELL (user 2026-12-07): no identifier may contain "shell" (any case) -- name the concept (NLManifold, LMultiplet, Contraction,
+# ExponentSet, ...).  No exemptions; comments and string literals are prose and are not scanned.
+add_test(NAME NoShellAudit COMMAND ${PROJECT_SOURCE_DIR}/scripts/audit-no-shell ${PROJECT_SOURCE_DIR})
 include(CTest)
 include(GoogleTest)
 # qchem_discover_tests(<exe>): gtest_discover_tests with the two guards every test exe in this tree needs

@@ -2020,7 +2020,7 @@ TEST(Deck, AMoleculeOrAnAtomStatingACellsKeyIsRefusedBeforeAnythingIsClaimed)
     refuses([&]{ (void)deck::Run(k,pv,dir); }, "no Brillouin zone");
     refuses([&]{ (void)deck::Vet(post,dir); }, "postSCF action");
     refuses([&]{ (void)deck::View(k,"none.h5"); }, "no Brillouin zone");
-    refuses([&]{ (void)deck::MakeBasisShells(m); }, "it is a CELL's");
+    refuses([&]{ (void)deck::MakeBasisContractions(m); }, "it is a CELL's");
     EXPECT_FALSE(fs::exists(dir/"H2O.r001.json")) << "a refused deck claims no revision";
     fs::remove_all(dir);
 }
