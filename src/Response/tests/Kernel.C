@@ -123,7 +123,7 @@ public:
         auto D1p=Displaced(dD, +itsH_), D1m=Displaced(dD, -itsH_), D2p=Displaced(dD, +2*itsH_), D2m=Displaced(dD, -2*itsH_);
         for (const auto& b : itsD0)
         {
-            auto F=[&](const auto& D){itsH->RefreshForDensity(itsWB, D.get()); return mat_t<T>(itsH->GetMatrix(b.bs, b.irrep.ms, D.get(), itsWB));};
+            auto F=[&](const auto& D){itsH->RefreshForDensity(itsWB, D.get()); return mat_t<T>(itsH->MakeMatrix(b.bs, b.irrep.ms, D.get(), itsWB));};
             const mat_t<T> d1=F(D1p)-F(D1m), d2=F(D2p)-F(D2m);
             dF->Add(b.irrep, b.irrep, mat_t<T>((T(8.0)*d1-d2)/T(12.0*itsH_)));
         }
@@ -1190,7 +1190,7 @@ BlockAudit AuditReference(const SolidCalculation& calc)
         for (const auto* o : os->template Iterate<Orbitals::TOrbital<dcmplx>>()) orbs.push_back(o);
         mat_t<dcmplx> C(n, orbs.size());
         for (size_t i=0;i<orbs.size();i++) for (size_t m=0;m<n;m++) C(m,i)=orbs[i]->GetCoeff()[m];
-        const mat_t<dcmplx> S(bs->Overlap().Ref()), F(H.GetMatrix(bs, ir.ms, D.get(), &calc.Basis()));
+        const mat_t<dcmplx> S(bs->Overlap().Ref()), F(H.MakeMatrix(bs, ir.ms, D.get(), &calc.Basis()));
         const mat_t<dcmplx> CSC=blazem::ctrans(C)*S*C, CFC=blazem::ctrans(C)*F*C;
         for (size_t i=0;i<orbs.size();i++)
         {
@@ -1272,7 +1272,7 @@ CarryOver SiK222BeckeCarryOver(bool impose)
             for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++) D(i,j)+=f*c[i]*std::conj(c[j]);
         }
         blocks.push_back({Symmetry::Lattice_3D::Getk(ir.sym), dynamic_cast<const BasisSet::OrbitalImageSource*>(bs),
-                          mat_t<dcmplx>(H.GetMatrix(bs, ir.ms, cd.get(), &calc->Basis())), D});
+                          mat_t<dcmplx>(H.MakeMatrix(bs, ir.ms, cd.get(), &calc->Basis())), D});
         if (!blocks.back().img) throw std::runtime_error("a GPW block must answer OrbitalImage");
     }
     auto stored=[&](const rvec3_t& k)->const Block*          // the IBZ of an imposed run: an image may not be stored

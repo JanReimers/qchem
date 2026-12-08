@@ -590,10 +590,10 @@ TEST(RealComplexTerms, HamiltonianAssemblyServesTheRealBlockBitwise)
 
     const qchem::tests::pw::OneBlockBS<dcmplx> cxBS(rig.cx.get()), reBS(rig.re.get());   // the block each arm reads: BuildBlocks builds it (V1.41 stage 3)
     ham.RefreshForDensity(&cxBS, cd.get());    // the contract (KAxisPlan P2): each arm refreshed for ITS density
-    const chmat_t Hc = ham.GetMatrix(rig.cx.get(), Spin::None, cd.get(), nullptr);
+    const chmat_t Hc = ham.MakeMatrix(rig.cx.get(), Spin::None, cd.get(), nullptr);
     auto& rb = dynamic_cast<Hamiltonian::Ham_RealBlock&>(ham);   // the face a real WF child drives
     ham.RefreshForDensity(&reBS, cdr.get());
-    const rsmat_t Hr = rb.GetMatrix(rig.re.get(), Spin::None, cdr.get(), nullptr);
+    const rsmat_t Hr = rb.MakeMatrix(rig.re.get(), Spin::None, cdr.get(), nullptr);
     ExpectBitwiseEqual(Hr, Hc, "Ham_RealBlock fold");
 }
 

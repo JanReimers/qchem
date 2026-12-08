@@ -193,7 +193,7 @@ TEST(PW_Si, Γ_eqPrototype)
     for (int it=0; it<400; it++)
     {
         ham.RefreshForDensity(&pwBS, cd.get());                // the contract (KAxisPlan P2)
-        chmat_t H=ham.GetMatrix(&pw, Spin::None, cd.get());      // sums the framework terms for the current density
+        chmat_t H=ham.MakeMatrix(&pw, Spin::None, cd.get());      // sums the framework terms for the current density
         LASolver<dcmplx>* las=LASolver<dcmplx>::Factory(qchem::Eigen);
         las->SetBasisOverlap(S);
         auto sol=las->Solve(H);

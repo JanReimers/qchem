@@ -665,7 +665,7 @@ MoleculeCalculation::CoulombAuditResult MoleculeCalculation::CoulombAudit(const 
         for (Spin s : SpinIrreps(StateSpin()))
             for (auto ibs : itsBasis->Iterate<BasisSet::Real_OIBS>())
             {
-                const hmat_t<double> Fr=itsHam->GetMatrix(ibs,s,d,itsBasis), Ff=ref->GetMatrix(ibs,s,d,itsBasis);
+                const hmat_t<double> Fr=itsHam->MakeMatrix(ibs,s,d,itsBasis), Ff=ref->MakeMatrix(ibs,s,d,itsBasis);
                 for (size_t r=0;r<Fr.rows();r++) for (size_t c=r;c<Fr.columns();c++) R.maxAbsΔJ=std::max(R.maxAbsΔJ, std::fabs(Fr(r,c)-Ff(r,c)));
             }
     }

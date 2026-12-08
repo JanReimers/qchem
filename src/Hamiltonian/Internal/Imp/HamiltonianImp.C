@@ -219,12 +219,12 @@ template <class T> void tHamiltonianImp<T>::Add(tTerm<T>&& t)
     if (t.hf)      Add(t.hf.release());
 }
 
-template <class T> hmat_t<T> tHamiltonianImp<T>::GetMatrix(const tobs_t<T>* bs,const Spin& S,const tChargeDensity<T>* cd,const tbs_t<T>* wholeBasis) const
+template <class T> hmat_t<T> tHamiltonianImp<T>::MakeMatrix(const tobs_t<T>* bs,const Spin& S,const tChargeDensity<T>* cd,const tbs_t<T>* wholeBasis) const
 {
     // Layer-2 lineage guard: never build a Fock from a SUPERSEDED density (a previous iteration's, or a stale
     // copy).  The active (live-head) density is trivially active; a superseded one trips here at the exact
     // call site instead of silently returning a plausible-but-wrong matrix.  See ChargeDensity::Lineage.
-    assert((!cd || cd->isActive()) && "Hamiltonian::GetMatrix computing with a superseded charge density");
+    assert((!cd || cd->isActive()) && "Hamiltonian::MakeMatrix computing with a superseded charge density");
     int n=bs->GetNumFunctions();
     hmat_t<T> H=blazem::zeroH<T>(n);
     for (auto& t:itsSHTs) H+=t->GetMatrix(bs,S).Ref();                       // static: no density
@@ -238,7 +238,7 @@ template <class T> hmat_t<T> tHamiltonianImp<T>::GetMatrix(const tobs_t<T>* bs,c
 }
 
 
-// The real-block fold (Step 3c-2): the same assembly as the native GetMatrix, through each term's
+// The real-block fold (Step 3c-2): the same assembly as the native MakeMatrix, through each term's
 // real block face, tStatic_CC<double> / tDynamic_CC<double> (V1.6/V1.7 cross-cast; a term without the face is a wiring
 // error and throws LOUDLY -- every periodic term has carried it since 3c-1).  Only ever called on the
 // <dcmplx> instantiation (the real WF children of a complex run); molecular Hamiltonians never see it.
@@ -260,12 +260,12 @@ template <class HT> const tDynamic_CC<double>& DynamicRealOf(const HT& t)
 }
 } //anon
 
-template <class Imp> hmat_t<double> HamiltonianImp_RealBlock<Imp>::GetMatrix(const tobs_t<double>* bs,const Spin& S,
+template <class Imp> hmat_t<double> HamiltonianImp_RealBlock<Imp>::MakeMatrix(const tobs_t<double>* bs,const Spin& S,
                                                                              const tChargeDensity<dcmplx>* cd,
                                                                              const tbs_t<dcmplx>*) const
 {
     const auto& itsSHTs=self().itsSHTs; const auto& itsDHTs=self().itsDHTs; const auto& itsHF_HTs=self().itsHF_HTs;
-    assert((!cd || cd->isActive()) && "Hamiltonian::GetMatrix computing with a superseded charge density");
+    assert((!cd || cd->isActive()) && "Hamiltonian::MakeMatrix computing with a superseded charge density");
     int n=bs->GetNumFunctions();
     hmat_t<double> H=blazem::zeroH<double>(n);
     for (auto& t:itsSHTs) H+=StaticRealOf(*t).GetMatrix(bs,S).Ref();

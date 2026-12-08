@@ -8,7 +8,7 @@
 //
 // ★ IT IS NOT A tChargeDensity, AND NOT A tDM_CD (LSP; user question 2026-09-28).  δD is traceless and
 // indefinite, is not normalisable and is not mixable along an SCF trajectory.  As a tDM_CD,
-// tHamiltonian::GetMatrix(bs,s,δD) would COMPILE -- and for XC be silently wrong (the functionals skip
+// tHamiltonian::MakeMatrix(bs,s,δD) would COMPILE -- and for XC be silently wrong (the functionals skip
 // ρ <= 0, dropping the negative half of δρ).  At q != 0 δD lives on a block PAIR and is no single irrep
 // block at all, and a plane-wave Sternheimer code has no δD matrix, so the inheritance would force a second
 // type at R3 anyway.  What a transition density IS, is narrower: at q = 0 it is a matrix that can be
