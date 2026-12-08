@@ -4750,3 +4750,39 @@ this defect for its first-stage Ladder is corrected (the Ladder stays the cell's
 
 **The row as it stood:**
 | **GDM from a molecule's SAD seed builds a broken first iterate** (lane A, 2026-12-04, found writing the FacadeMatrix per-stage accelerator cell; NOT caused by it: a plain GDM setup fails the same way) | H2O, LDA, `gth-lda-valence`, dzvp, the default SAD seed, `accelerator: GDM` (a setup, or a first schedule stage): the first iterate's energy above the structure constants is +34.99 Ha (Etot 41.97, Ekin 81.32, Eee 44.11), so the run is refused as "the Hamiltonian it was built from is broken".  The same molecule on DIIS, on the Ladder, or on GDM from a converged D (a later stage) converges to -17.0771396918.  A LOUD REFUSAL, not a wrong number: the run ends as a failed Outcome through the first-iterate guard, no energy is returned (measured on this H2O only; other molecules and routes unmeasured, so whether the guard catches every case is open).  The matrix-free SAD seed and GDM's first step disagree: GDM steps from orbitals the seed never built, or its first Fock reads no D | reproduce with `MoleculeCalculation::Prepare(MoleculeSetup::Resolve(H2O, {.model=LDA, .pp="gth-lda-valence", .accelerator=GDM, .molecule={.basis="dzvp"}}))` + `Converge()`; check what D the GDM accelerator's first iterate sees (CoreGuess seed as the control) · `src/Calculation/tests/FacadeMatrix.C` (`StagedAccelerators` uses the Ladder for the first stage because of this) |
+## ✅ TSan weekly: 107 value failures with "0 races" were two UBs, three races and a parser that read every race as 0 (lane H, 2026-12-08, lane-h-tsan-ub; OpenWork §3)
+
+**The row as filed (controller, 2026-12-07):**
+
+· **The TSan weekly build fails 107 of 2058 tests on VALUE checks, with 0 races; untracked until 2026-12-07** (controller daily check, user 2026-12-07: *"yes file it for any lane you choose."*).  Run 2026-12-02 (445ded0d, `~/Code/qchem6-runs/tsan-weekly.d/2026-12-02_445ded0d.summary`, QCHEM_OPENMP_THREADS=4, archer): RACES 0; failures are real gtest value mismatches (e.g. `M_PG_Oracle.nuclear` at M_PG_Oracle.C:68), clustered in integral/derivative gates (collocation pullbacks and jets, libcint matches, 3C blocks, geometry derivatives, GPW forces, a few SCF traces).  The same tests pass in Release and RelChecked, so the TSan build computes different numbers: suspect its compile flags (the Enzyme derivative TUs' -O2/vector-width pin, -O1 under TSan, libcint or OpenMP/archer).  NEXT: diff the TSan tree's flags against Release for one failing TU, reproduce one failure under TSan, fix the build (or the code if TSan exposed a real UB); then the next Wednesday run must be green apart from races.  Owner lane H · `~/Code/qchem-tsan`, `qchem6-runs/tsan-weekly`.
+
+**Verdict: not the build flags.**  The TSan tree compiles the same code; it exposed real defects.
+- **UB, Triangle3D::Add** (65059097c): the loop compared theT's iterator with THIS store's `end()`.  TSan's allocator packs same-size blocks
+  back to back, so theT's buffer could start exactly at this one's end and the sum stayed zero (glibc's chunk headers never allow that).  One
+  index over both stores now, and a size mismatch throws.  This was most of the 107 (the integral, derivative and force gates).
+- **UB, Deck.C pre-flight** (1f071bcdf): `const SCFParams& fin=spec.Stages().back().scf` dangled (`Stages()` returns its vector by
+  value).  A copy now.  UB in Release too.
+- **Race, PrimGaussian::GetH1** (9530fb60b, corrected by 2f5da2739): a lazy `new Hermite1` on a mutable pointer, called from the threaded
+  3C group-block fill.  Built in the constructor for L <= Hermite1::LMax (3); `GetH1` refuses a larger L by name.  ⚠ 9530fb60b built it for
+  every L and broke 26 short-tier tests on g/h primitives; RelChecked and the TSan subset did not see it, the full Release sweep did.
+- **Race, Cache2::get** (50cc5ce9f): one PrimitiveStore is shared across irreps by AssembleFock's OuterFor, so the lookup/insert raced.  An
+  INTERIM `std::shared_mutex` (shared lookup, exclusive insert with a re-check; controller ruling 2026-12-07); lane S's ExponentSet note
+  replaces the keying.
+- **Race, GDM diagnostics** (a0a93985f): four `std::cerr <<` chains from threads (interleaved lines, and a race on cerr's format state).  Each
+  `[GDM]` line is now ONE `sputn` (`std::osyncstream` is still experimental in libc++).
+- **The weekly's parser** (`~/Code/qchem6-runs/tsan-weekly`, NOT versioned; backup `tsan-weekly.bak-2026-12-07`): ctest's LastTest.log
+  puts the `Testing:` and `Test:` lines next to each other, with the output after `Test:`, so the body regex always captured nothing and
+  every run reported "RACES 0".  Fixed; re-parsed, the 2026-12-02 log has 135 reports in 37 tests (the other 2 of its 137 SUMMARY lines are
+  SEGVs).
+- **archer's "double lock of a mutex"** (in `ompt_tsan_mutex_acquired`, on archer's own std::mutex): archer's false positive without
+  `TSAN_OPTIONS=ignore_noninstrumented_modules=1`, the option archer's own startup message asks for.  A/B on
+  `M_CollocationPullback.UnderAConstantFieldThePullbacksSumToTheEggBoxOnly`: without it, 1 report and exit 66; with it, clean.  The weekly
+  now sets the option; `scripts/tsan.supp` is unchanged.  qchem's own code stays instrumented, so its races are still reported.
+- **MolecularRelaxation's SEGV** (vector3d.C:88 from line 86): a downstream effect of the races; it passes under TSan now.  The test indexed the
+  geometry of a FAILED relax (`Relax` returns `{}`); it now asserts the geometry is not empty first.
+
+**Gates (2f5da2739):** Release short 2164/2164; anchordiff vs 65059097c 0 movers of 2140; RelChecked builds; TSan rerun of the 107 (105
+still match a test name) at QCHEM_OPENMP_THREADS=4 with archer: 104 pass, 0 race reports.  **Still red:**
+`RealComplexTerms.ARealTRIMGPWBlockGivesTheOneElectronAndPPForcesAndVirialsAndNamesTheRest`, an unordered reduction (it changes from run to run at 4
+threads and is exact serially) = the 3I row.  The lazy caches TSan has not reported yet (`Ω::SelfRNLM`, `Cache3::get`, the
+`PrimitiveStore::Use` single-thread assert) = the 3J row.
