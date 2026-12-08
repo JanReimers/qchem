@@ -875,7 +875,7 @@ TEST(GPW_MnO, Γ_Pol_Smear_Kerker_Pulay_Converges_Panel_Long)
 // Becke partition at the mesh's own order and image eps, summed over each atom's images); the Becke mesh answers the same integral from its
 // site blocks.  AFM-II is the case a broken partition cannot fake: the moments cancel in pairs, so a partition read at the wrong points
 // (or a NaN read as zero, the 2026-11-28 on-nucleus defect: a 40^3 raster puts every MnO site on a voxel) gives ~0, not +-4.46.
-// THE MODEL (one deck, two arms; only xc.mesh differs): MnO AFM-II LOWQ_SR, imposed (Shubnikov), IonicSAD, Kerker + Pulay 8/5, kT 5e-3,
+// THE MODEL (one deck, two arms; only the mesh differs): MnO AFM-II LOWQ_SR, imposed (Shubnikov), IonicSAD, Kerker + Pulay 8/5, kT 5e-3,
 // grids stated (accuracy 0: no pilot).  The Becke arm states the production entry mesh (40, L29).
 namespace
 {
@@ -888,7 +888,7 @@ nlohmann::json MnOSitePartitionDeck(bool uniform)
                 {"minVirial","off"},{"minFD","off"},{"startingRelaxRo",0.45},{"mergeTol",1e-4},{"pulayDepth",8},{"pulayStart",5},
                 {"kerkerG0",1.0},{"useMOM",false},{"smearingkT",0.005}}},
         {"accuracy",0}};
-    deck["xc"]["mesh"]=uniform ? nlohmann::json{{"cellKind","Uniform"}} : nlohmann::json{{"cellKind","Becke"},{"nRadial",40},{"angularDegree",29}};
+    deck["mesh"]=uniform ? nlohmann::json{{"cellKind","Uniform"}} : nlohmann::json{{"cellKind","Becke"},{"nRadial",40},{"angularDegree",29}};
     return deck;
 }
 rvec_t MnOSiteMoments(bool uniform)

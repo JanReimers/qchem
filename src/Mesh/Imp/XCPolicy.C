@@ -180,7 +180,7 @@ void RequireNoRecipeUnderAuto(const MeshParams& mp)
     note(mp.nUniform!=d.nUniform && mp.nUniform!=f.nUniform,"nUniform");     note(mp.eCut!=d.eCut && mp.eCut!=f.eCut,"eCut");
     note(mp.beckeEps!=d.beckeEps && mp.beckeEps!=f.beckeEps,"beckeEps");
     if (!set.empty())
-        throw std::invalid_argument("xcMesh: cellKind Auto picks the grid KIND and its calibrated recipe, so the grid field(s) set here ("
+        throw std::invalid_argument("mesh: cellKind Auto picks the grid KIND and its calibrated recipe, so the grid field(s) set here ("
                                     +set+") would be IGNORED.  State cellKind Becke or Uniform to set a recipe.");
 }
 

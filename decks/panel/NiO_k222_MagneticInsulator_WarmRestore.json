@@ -20,7 +20,7 @@
    0,
    0
   ],
- "xc": { "mesh": {
+ "mesh": {
    "cellKind": "Becke",
    "nRadial": 40,
    "angularDegree": 29,
@@ -28,7 +28,7 @@
    "angRot": 0.5,
    "beckeOrder": 3,
    "mhlM": 2
-  } },
+  },
  "kmesh": [
   2,
   2,
@@ -40,7 +40,7 @@
  },
  "solid": {
   "cutoffFactor": 2.0,
-  "xcMeshSymmetric": true,
+  "meshSymmetric": true,
   "tolerances": {
    "rasterX": 0.0,
    "vlocRasterX": 0.0,

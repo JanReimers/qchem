@@ -552,8 +552,8 @@ static Outcome<SiteAngularSets, qcMesh::AngularRuleMissing> BuildSiteAngularSets
                 os<<"the site-adapted Becke mesh: atom "<<af.repRaw[o]<<" (site group of "<<siteOps.size()<<" ops) has no positive exact angular rule "
                   <<"of degree "<<L<<"; its Cartesian ops are orthogonal to "<<std::scientific<<std::setprecision(1)<<orthErr<<" (max |R^T R - I|)";
                 if (orthErr>1e-12) os<<" -- the cell carries its symmetry group only to that, so state the lattice vectors to full precision";
-                os<<".  "<<(!why ? "" : *why==qcMesh::MeshInvariance::ImposedSymmetry ? "Or lower xcMesh.angularDegree, or run without imposeSymmetry."
-                                                                                        : "Or build the plain mesh on this FREE run (solid.xcMeshSymmetric false), or lower xcMesh.angularDegree.")
+                os<<".  "<<(!why ? "" : *why==qcMesh::MeshInvariance::ImposedSymmetry ? "Or lower mesh.angularDegree, or run without imposeSymmetry."
+                                                                                        : "Or build the plain mesh on this FREE run (solid.meshSymmetric false), or lower xcMesh.angularDegree.")
                   <<"  ("<<built.Error()<<")";
                 return Outcome<SiteAngularSets, qcMesh::AngularRuleMissing>::Fail({L, af.repRaw[o], os.str()});
             }
@@ -606,7 +606,7 @@ qcMesh::Mesh MakeMesh(const UnitCell& cell, const qcMesh::MeshParams& mp, const 
     // degree (<= 0) takes the calibrated Becke default.
     const int L = mp.angularDegree>0 ? mp.angularDegree : 29;   // 29 = qcMesh::BeckeXCParams' calibrated default (qcMesh XCPolicy, not imported here)
     std::cout<<"[Becke grid] ⚠ "<<(why==qcMesh::MeshInvariance::ImposedSymmetry ? "imposed symmetry"
-                                     : "FREE run, symmetric numerics (xcMeshSymmetric; the density is not averaged)")
+                                     : "FREE run, symmetric numerics (solid.meshSymmetric; the density is not averaged)")
              <<": the requested "<<(mp.angular==qcMesh::AngularKind::Lebedev ? "Lebedev" : "GaussLegendre")<<" angular rule"
              <<(mp.angularDegree>0 ? "" : " (degree unset -> the Becke default)")
              <<" is REPLACED by the site-adapted invariant rule of degree "<<L<<std::endl;
@@ -935,7 +935,7 @@ qcMesh::Mesh MakeMesh(const Atom& atom, const qcMesh::MeshParams& mp, const std:
     if (mp.angular!=qcMesh::AngularKind::None)
         throw std::invalid_argument("MakeMesh(Atom, "+std::to_string(ops.size())+" ops): an angular mesh on an atom is not invariant under "
                                     "the atom's rotations (a finite direction set claims a symmetry it does not carry) -- To fix this, please "
-                                    "state the radial-only set (xcMesh angular None), whose angular part is analytic");
+                                    "state the radial-only set (mesh angular None), whose angular part is analytic");
     return MakeMesh(atom, mp);
 }
 qcMesh::FoldedMesh MakeFoldedMesh(const UnitCell& cell, const qcMesh::MeshParams& mp, const std::vector<Symmetry::SymOp>& ops)

@@ -29,7 +29,7 @@
   "angular": "spherical"
  },
  "solid": {
-  "xcMeshSymmetric": true
+  "meshSymmetric": true
  },
  "scf": {
   "recipe": "MagneticInsulator",

@@ -40,7 +40,7 @@ TEST(GPW_TiO2, k222_Pol_Smear_Kerker_Pulay_Converges_Panel_Long)
     deck["accuracy"]=0;
     deck["solid"]["cutoffFactor"]=4.0;
     deck["solid"]["tolerances"]={{"rasterX",8.437207815501397},{"vlocRasterX",0.0},{"xcRasterX",0.0},{"vlocEps",1e-6}};
-    deck["xc"]={{"mesh",{{"cellKind","Becke"},{"nRadial",60},{"angularDegree",35},{"angular","Lebedev"},{"angRot",0.5},{"beckeOrder",3},{"mhlM",2}}}};
+    deck["mesh"]={{"cellKind","Becke"},{"nRadial",60},{"angularDegree",35},{"angular","Lebedev"},{"angRot",0.5},{"beckeOrder",3},{"mhlM",2}};
     const auto o=qchem::panel::Run(deck, 49, "TiO2 k222 little-group reference to drho/N 1e-9 (regime 1, kT 5 mHa; 39 measured, 2026-10-29 panel baseline)");
     ASSERT_TRUE(o.run.converged) << o.run.summary;
 }

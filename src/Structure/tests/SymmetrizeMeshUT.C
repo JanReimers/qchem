@@ -461,7 +461,7 @@ TEST(SiteAdaptedBeckeMesh, ALatticeExactOnlyToItsStatedDigitsFailsFastAndSaysWhy
     const double seconds=timer.CPU();
     ASSERT_FALSE(msg.empty()) << "no exact rule exists for ops orthogonal only to 3.6e-9";
     EXPECT_NE(msg.find("full precision"), std::string::npos) << msg;
-    EXPECT_NE(msg.find("xcMeshSymmetric false"), std::string::npos) << "a FREE run's way out: " << msg;
+    EXPECT_NE(msg.find("meshSymmetric false"), std::string::npos) << "a FREE run's way out: " << msg;
     EXPECT_EQ(msg.find("imposeSymmetry"), std::string::npos) << "a free run is told nothing about imposition: " << msg;
     EXPECT_LT(seconds, 90.0) << "thread CPU (" << timer.Wall() << " s wall): fails fast, never the hours-long NNLS";
 }

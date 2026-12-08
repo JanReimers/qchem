@@ -781,7 +781,7 @@ private:
     void AttachProbes();
     //! The ONE comparison under both audits: the run against a reference built on \a raster at the atoms shifted by \a shift (zero
     //! for the raster audit), at the same D, term by term, in a reference run (\c report::SubRun) started \a by the operation that asked
-    //! ("gridAudit" | "gridPilot" | "xcMeshAudit" | "toleranceAudit" | "eggBox").  \a reference names the reference in the report.  \a quadratureMesh: the reference's XC
+    //! ("gridAudit" | "gridPilot" | "meshAudit" | "toleranceAudit" | "eggBox").  \a reference names the reference in the report.  \a quadratureMesh: the reference's XC
     //! quadrature (null = the run's own; the pilot's nested Becke audit passes the next ladder rung).  \a ballScale: the reference's density
     //! G-ball cutoff over the run's (1 = the run's own; the pilot's nested ball audit passes 2 -- \c cutoffFactor when the ball is auto,
     //! \c densityEcut when it is stated).  \a termΔH: when given, also hands back H_run - H_reference for each term whose energy entries

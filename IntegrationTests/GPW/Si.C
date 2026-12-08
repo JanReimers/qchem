@@ -1494,7 +1494,7 @@ TEST(GPW_Si, Γ_GridAuditReusesThePilotsLastRound)
     json b=deck; b["postSCF"]={{{"gridAudit",json::object()}}};
     b["accuracy"]=restate["accuracy"];
     for (auto it=restate["solid"].begin(); it!=restate["solid"].end(); ++it) b["solid"][it.key()]=it.value();
-    if (restate.contains("xc")) for (auto it=restate["xc"].begin(); it!=restate["xc"].end(); ++it) b["xc"][it.key()]=it.value();   // schema 2: xc.mesh
+    if (restate.contains("mesh")) b["mesh"]=restate["mesh"];   // the run's quadrature mesh (top-level since the quadratureMesh rename)
     const json B=run(b, conB);
     ASSERT_EQ(B.size(), 1u);
     EXPECT_EQ(B[0]["reference"].get<std::string>().find(reused), std::string::npos) << "no pilot ran: measured";

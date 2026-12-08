@@ -345,7 +345,7 @@ TEST(AuditFootprint, APostSCFAuditThatCannotFitIsRefusedAndTheRunStands)
     EXPECT_EQ(G.Error().when, "postSCF gridAudit");
     const auto X=c->MeshAudit(qcMesh::MeshParams{.nUniform=96, .cellKind=qcMesh::UnitCellKind::Uniform});   // finer than the run's own mesh
     ASSERT_FALSE(X);
-    EXPECT_EQ(X.Error().when, "postSCF xcMeshAudit");
+    EXPECT_EQ(X.Error().when, "postSCF meshAudit");
     ASSERT_TRUE(c->Result());
     EXPECT_EQ(c->Result()->Energy(), E) << "a refused audit builds nothing and leaves the run's answer alone";
 }

@@ -40,7 +40,7 @@ variables below are **retired and ignored** (reported once, recorded in `provena
 
 \section settings_numerics Numerical-method tolerances and grids — NOW DECK KEYS (the environment variables are retired)
 
-These moved numbers, so they are part of a run's input and live in the input deck (\c solid.tolerances.*, \c solid.xcMesh.*), where they are
+These moved numbers, so they are part of a run's input and live in the input deck (\c solid.tolerances.*, \c mesh.*), where they are
 reproducible from the run's numbered revision file.  The environment variables below are **retired and ignored**: each is reported once on
 stderr with its replacement, and recorded in the run's \c provenance.ignoredEnvironment.  Set one with \c --set \<deck key\>=\<value\>.
 
@@ -54,11 +54,11 @@ stderr with its replacement, and recorded in the run's \c provenance.ignoredEnvi
 | `GPW_LOCALPP_RELCUTOFF` | `solid.tolerances.localPPRelCutoff` | 30 Ha | Absolute pair→level rule κ for the local-PP sweeps. |
 | `GPW_MGRID_ECUTS` | `solid.tolerances.mgridEcuts` | — | Explicit multigrid cutoff list (Ha, descending) — for matching CP2K's `CUTOFF/3^i`. |
 | `GPW_RELCUTOFF` | `solid.tolerances.relCutoff` | 0 | Force the absolute pair→level rule at this κ (Ha) — the CP2K-matching experiment. |
-| `QCHEM_BECKE_NR` (`GPW_BECKE_NR`) | `solid.xcMesh.nRadial` | 40 | Becke XC mesh: radial points. |
-| `QCHEM_BECKE_ALPHA` (`GPW_BECKE_ALPHA`) | `solid.xcMesh.mhlAlpha` | 2.0 | Becke XC mesh: MHL radial scale. |
-| `QCHEM_BECKE_L` (`GPW_BECKE_L`) | `solid.xcMesh.angularDegree` | 29 | Becke XC mesh: angular polynomial degree. |
-| `QCHEM_BECKE_ROT` (`GPW_BECKE_ROT`) | `solid.xcMesh.angRot` | 0 | Becke XC mesh: rigid rotation of the angular grid (radians). |
-| `QCHEM_BECKE_EPS` (`GPW_BECKE_EPS`) | `solid.xcMesh.beckeEps` | 1e-6 | Becke competitor-series tolerance. |
+| `QCHEM_BECKE_NR` (`GPW_BECKE_NR`) | `mesh.nRadial` | 40 | Becke XC mesh: radial points. |
+| `QCHEM_BECKE_ALPHA` (`GPW_BECKE_ALPHA`) | `mesh.mhlAlpha` | 2.0 | Becke XC mesh: MHL radial scale. |
+| `QCHEM_BECKE_L` (`GPW_BECKE_L`) | `mesh.angularDegree` | 29 | Becke XC mesh: angular polynomial degree. |
+| `QCHEM_BECKE_ROT` (`GPW_BECKE_ROT`) | `mesh.angRot` | 0 | Becke XC mesh: rigid rotation of the angular grid (radians). |
+| `QCHEM_BECKE_EPS` (`GPW_BECKE_EPS`) | `mesh.beckeEps` | 1e-6 | Becke competitor-series tolerance. |
 
 The controls of the XC-from-D route moved with it, into the same `policy` block (retired variables, deck keys):
 

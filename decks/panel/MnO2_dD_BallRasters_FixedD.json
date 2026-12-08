@@ -166,13 +166,11 @@
   }
  ],
  "accuracy": 0,
- "xc": {
-  "mesh": {
+ "mesh": {
    "cellKind": "Becke",
    "nRadial": 40,
    "angularDegree": 29
-  }
- },
+  },
  "state": {
   "restartFrom": "MnO2_beta_A1AFM_dD_U0.h5"
  }

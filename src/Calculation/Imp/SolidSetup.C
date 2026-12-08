@@ -171,7 +171,7 @@ static void ReportQuadratureMeshInvariance(const SolidSetup& s, qcMesh::Quadratu
     const std::string reason  = inv
         ? "a planned response solves on its little group (littleGroupK), which measures the ops on the orbitals: only an invariant mesh lets them pass"
         : "no consumer of the invariance (no little-group response): a free SCF keeps every k block on either mesh, and the invariant one "
-          "costs 2.6-3.1x the points (measured); state solid.xcMeshSymmetric true for symmetric numerics";
+          "costs 2.6-3.1x the points (measured); state solid.meshSymmetric true for symmetric numerics";
     report::json detail={{"consumer", s.opts.solid.littleGroupResponse ? "littleGroupK response" : "none"}};
     if (s.quadratureMesh.cellKind==qcMesh::UnitCellKind::Becke && sharp.nAtoms>0)
     {   // the point model's two arms on the resolved recipe (BeckeMeshCost: a 2x model; measured 2.6-3.1x)
@@ -189,8 +189,8 @@ static void ResolveXCRoute(SolidSetup& s, const qcMesh::MeshParams& asked, const
         const std::string entry="(nR="+std::to_string(s.quadratureMesh.nRadial)+", L="+std::to_string(s.quadratureMesh.angularDegree)+")";
         const std::string decided="the Becke XC route (stated); its mesh sized by eps from "+entry;
         const std::string reason = !s.rastersResolved
-            ? "xc.mesh states cellKind Becke and no recipe field: the raster pilot climbs the mesh from its entry until both axes meet eps, as it climbs an unstated one"
-            : "xc.mesh states cellKind Becke and no recipe field, and no pilot measures this run (accuracy 0, or a stated calibration): the entry recipe is the mesh";
+            ? "mesh states cellKind Becke and no recipe field: the raster pilot climbs the mesh from its entry until both axes meet eps, as it climbs an unstated one"
+            : "mesh states cellKind Becke and no recipe field, and no pilot measures this run (accuracy 0, or a stated calibration): the entry recipe is the mesh";
         policy::Report("SolidXCRoute", decided, policy::Verdict::Choose, reason);
         return;
     }
@@ -207,7 +207,7 @@ static void ResolveXCRoute(SolidSetup& s, const qcMesh::MeshParams& asked, const
     {
         if (s.quadratureMesh.cellKind!=UnitCellKind::Becke) s.quadratureMesh=qcMesh::BeckeXCParams();
         const std::string decided="the Becke XC route";
-        const std::string reason ="xc.mesh is unstated and the orbital basis is home-cell-only (solid.images HomeCellOnly): the uniform XC raster "
+        const std::string reason ="mesh is unstated and the orbital basis is home-cell-only (solid.images HomeCellOnly): the uniform XC raster "
                                   "is periodic and does not honour that model (the Si atom in a box: 151 uHa from Becke, which the finite molecule "
                                   "confirms; with Periodic images the routes agree to 0.4 uHa, 2026-11-28)";
         policy::Report("SolidXCRoute", decided, policy::Verdict::Choose, reason);
@@ -227,7 +227,7 @@ static void ResolveXCRoute(SolidSetup& s, const qcMesh::MeshParams& asked, const
         s.xcUniformFirst=true;
         std::ostringstream e; e<<std::defaultfloat<<std::setprecision(6)<<s.quadratureMesh.eCut;
         const std::string decided="the uniform XC route (eCut "+e.str()+" Ha), measured by the raster pilot";
-        const std::string reason ="xc.mesh is unstated and a pilot will measure this energy run: the uniform route is tried first, a FIXED rule "
+        const std::string reason ="mesh is unstated and a pilot will measure this energy run: the uniform route is tried first, a FIXED rule "
                                   "and not yet a cost prediction (the XC rides the Hartree raster: measured faster on MnO 165 vs 893 s and the "
                                   "O2 box 65 vs 228 s, slower on NaF 123 vs 46 s, eps 1e-5, 2026-11-28; the point counts do not rank the routes: "
                                   +counts+"); if its XC term stays over eps with no uniform knob left, the pilot switches to the Becke mesh";
@@ -236,7 +236,7 @@ static void ResolveXCRoute(SolidSetup& s, const qcMesh::MeshParams& asked, const
     }
     const std::string kind = s.quadratureMesh.cellKind==UnitCellKind::Becke ? "Becke" : "uniform";
     policy::Report("SolidXCRoute", "the "+kind+" XC route", policy::Verdict::Choose,
-                   std::string("xc.mesh is unstated and ")+(!beckeIsAFallback ? "the Becke mesh is vetoed (policy.beckeXC)"
+                   std::string("mesh is unstated and ")+(!beckeIsAFallback ? "the Becke mesh is vetoed (policy.beckeXC)"
                                                           : !pilotWillMeasure ? "no pilot measures this run (accuracy 0, or a stated calibration)"
                                                           :                     "the basis sharpness is unknown")
                    +": the point-count selector picks ("+counts+", uniform must win by "+std::to_string(policy::kUniformMargin)+"x)");
@@ -271,7 +271,7 @@ void RouteSolidGradient(const RunOptions& o, const qcMesh::MeshParams& quadratur
                "-- state the Gaussian (GPW) orbital basis");
     if (quadratureMesh.cellKind!=qcMesh::UnitCellKind::Becke)
         refuse("on a uniform XC mesh", "the raster route does not sample the density gradient yet (GGA stage 4) -- state the Becke XC mesh "
-               "or leave xc.mesh unstated (a GGA then takes the Becke delta route)");
+               "or leave mesh unstated (a GGA then takes the Becke delta route)");
     const VxcFit fit= o.vxcFit==VxcFit::Auto ? VxcFit::Delta : o.vxcFit;
     if (fit!=VxcFit::Delta)
         refuse("with a non-delta Vxc fit", "only the delta Vxc fit samples the density gradient on a Becke mesh (GGA stage 3) -- state the delta "

@@ -10,13 +10,13 @@
   "ortho": "CholeskyPivoted",
   "orthoTol": 0.0001,
   "imposeSymmetry": true,
-  "xc": { "mesh": {
+  "mesh": {
       "cellKind": "Becke",
       "nRadial": 20,
       "mhlAlpha": 2.0,
       "angularDegree": 11,
       "angular": "GaussLegendre"
-    } },
+    },
   "kmesh": [
     2,
     2,

@@ -167,7 +167,7 @@ struct AngularRuleMissing
 };
 std::optional<MeshParams> BeckeRadialRungAbove(const MeshParams& mp);
 
-//! \brief The reference an \c xcMeshAudit compares \a run with: the run's own recipe (MHL scale, Becke order, ...) at the stated sizes, Lebedev at
+//! \brief The reference a \c meshAudit compares \a run with: the run's own recipe (MHL scale, Becke order, ...) at the stated sizes, Lebedev at
 //! degrees 29-35 and GaussLegendre otherwise, and never aligned.  An aligned reference carries the error it is there to measure: (200,35) sat
 //! 2.05e-5 Ha off the converged TeF6 box, and L 35 2.4e-4 off MnO (2026-11-06), so a run that states \c angRot 0 is still audited against a rotated rule.
 MeshParams XCAuditReference(MeshParams run, int nRadial, int angularDegree, const BeckeLadderCalibration& cal);

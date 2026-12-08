@@ -14,7 +14,7 @@
  "orthoTol": 0.0001,
  "imposeSymmetry": false,
  "accelerator": "GDM",
- "xc": { "mesh": { "cellKind": "Becke", "nRadial": 40, "angularDegree": 29 } },
+ "mesh": { "cellKind": "Becke", "nRadial": 40, "angularDegree": 29 },
  "basis": {
   "data": "VALENCE_LOWQ_VA",
   "angular": "spherical"
