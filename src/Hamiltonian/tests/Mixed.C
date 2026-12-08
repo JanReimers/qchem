@@ -61,10 +61,10 @@ class StubHF : public virtual rDynamic_HF_HT
 {
 public:
     explicit StubHF(hmat_t<double> M) : itsM(std::move(M)) {}
-    virtual const hmat_t<double>& GetMatrix(const robs_t*, const Spin&, DensityID, const rbs_t* whole) const override
+    virtual ReadOnly<hmat_t<double>> GetMatrix(const robs_t*, const Spin&, DensityID, const rbs_t* whole) const override
     {
         if (!whole) throw std::logic_error("StubHF: no whole basis");
-        return itsM;
+        return ReadOnly<hmat_t<double>>(hmat_t<double>(itsM));
     }
     virtual void RefreshForDensity(const rbs_t*, const rChargeDensity*) const override {++refreshes;}
     virtual void GetEnergy(EnergyBreakdown& e, const rDM_CD*) const override {e.Add("Eee", 1.25, EnergyRole::Potential, 2.5);}
@@ -109,8 +109,8 @@ struct Rig
         t.BuildBlocks(&one, cd);
         Out o;
         t.GetEnergy(o.e, cd);
-        o.V=t.GetMatrix (block, Spin::None, DensityID(cd));
-        o.E=t.GetEMatrix(block, Spin::None, DensityID(cd));
+        o.V=t.GetMatrix (block, Spin::None, DensityID(cd)).Ref();
+        o.E=t.GetEMatrix(block, Spin::None, DensityID(cd)).Ref();
         return o;
     }
 };
@@ -181,7 +181,7 @@ TEST(Mixed, AnHFChildMakesTheMixerWholeSystemAndItsBlockIsTheWeightedSum)
     qchem::tests::pw::OneBlockBS<double> one(rig.block);
     mixed.hf->RefreshForDensity(&one, cd.get());
     EXPECT_EQ(stub->refreshes, 1);
-    const hmat_t<double>& H=mixed.hf->GetMatrix(rig.block, Spin::None, DensityID(cd.get()), &one);
+    const hmat_t<double> H=mixed.hf->GetMatrix(rig.block, Spin::None, DensityID(cd.get()), &one).Ref();
     hmat_t<double> want=ref.V; want+=0.25*M;
     EXPECT_LT(MaxAbsDiff(H, want), 1e-15);
     EnergyBreakdown e;

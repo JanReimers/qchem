@@ -177,7 +177,7 @@ public:
     //! Fock build: assemble the whole-system blocks ONCE per (density, spin) from the composite \a wholeBasis
     //! using ERI4 bra-ket symmetry (canonical pairs -> ScatterBoth), cache the per-irrep blocks, return this
     //! irrep's block.  \a wholeBasis is required (HF is whole-system); a null basis throws.
-    virtual const rsmat_t& GetMatrix(const robs_t*,const Spin&,DensityID,const rbs_t* wholeBasis) const override;
+    virtual ReadOnly<rsmat_t> GetMatrix(const robs_t*,const Spin&,DensityID,const rbs_t* wholeBasis) const override;
     //! The ground-state refresh: latch \a wholeBasis (null = keep the latched one) and build the blocks of every spin irrep
     //! \a cd resolves (\c SpinIrrepsOf, folded through \c CacheSpin).
     virtual void RefreshForDensity(const rbs_t* wholeBasis, const rChargeDensity* cd) const override;
@@ -325,10 +325,9 @@ public:
     virtual Spin CacheSpin(const Spin&) const override {return Spin::None;}
     //! The ENERGY block GetEnergy contracts: BUILT from the fit the energy pass refreshed, with no memo -- the energy refresh has
     //! no basis, so it builds no blocks (V1.41 stage 3; the same shape as FittedVxc's eps block).
-    virtual const rsmat_t& GetEMatrix(const robs_t* bs,const Spin& s,DensityID id) const override
-    {itsEMat=MakeMatrix(bs,s,id); return itsEMat;}
+    virtual ReadOnly<rsmat_t> GetEMatrix(const robs_t* bs,const Spin& s,DensityID id) const override
+    {return ReadOnly<rsmat_t>(MakeMatrix(bs,s,id));}
 private:
-    mutable rsmat_t itsEMat;   //!< GetEMatrix's returned block (one serial contraction reads it at once)
     virtual rsmat_t MakeMatrix(const robs_t*,const Spin&,DensityID) const override;
     //! The density projects ITSELF onto the fitter, and the fit is constrained to the fixed electron count N.
     void Fit(const rChargeDensity& cd) const {itsFit->DoFit(cd.Project(*itsFit), itsNumElectrons);}
@@ -371,13 +370,12 @@ template <class D> class VeeFitCorners<dcmplx,D>
 public:
     explicit VeeFitCorners(std::shared_ptr<const BasisSet::cFIT_CD_ABS> fb) : Vee_Response(std::move(fb)) {}
     //! The real block's ENERGY block: built, as the scalar one is (the energy refresh builds no blocks).
-    virtual const rsmat_t& GetEMatrix(const robs_t* bs,const Spin& s,DensityID id) const override
-    {itsEMatR=MakeMatrix(bs,s,id); return itsEMatR;}
+    virtual ReadOnly<rsmat_t> GetEMatrix(const robs_t* bs,const Spin& s,DensityID id) const override
+    {return ReadOnly<rsmat_t>(MakeMatrix(bs,s,id));}
 protected:
     virtual rsmat_t MakeMatrix(const robs_t* bs,const Spin& s,DensityID id) const override
     {return static_cast<const D&>(*this).template MakeBlock<double>(bs,s,id);}
 private:
-    mutable rsmat_t itsEMatR;
 };
 
 //
@@ -418,7 +416,7 @@ public:
         if (this->itsFitID.IsNone()) { r.why="density-dependent: no density fitted yet (the audit at the seed asks after the first Fock build)"; return r; }
         const std::optional<double> B=itsFit->RepulsionBound();
         if (!B) { r.why="density-dependent: the fit's realization gives no bound on its Coulomb field (a delta fit's point weights)"; return r; }
-        const hmat_t<U> M=static_cast<const ChargeDensity::tDynamic_CC<U>&>(*this).GetMatrix(bs, Spin::None, this->itsFitID);
+        const hmat_t<U> M=static_cast<const ChargeDensity::tDynamic_CC<U>&>(*this).GetMatrix(bs, Spin::None, this->itsFitID).Ref();
         return AuditAlong<U>(M, -*B, *B, v, l);
     }
     // The virial (CellHalf_Design §5): the fitter's FIT side (MakeHartreeVirial) plus every block's ORBITAL side (MakeRepulsionVirial).
@@ -461,12 +459,11 @@ public:
     virtual Spin CacheSpin(const Spin&) const override {return Spin::None;}
     //! The ENERGY block (read only by a fitter whose energy needs Tr(DV), and by the eh_trace A/B): BUILT from the fit the energy pass
     //! refreshed, with no memo -- the energy refresh has no basis, so it builds no blocks (V1.41 stage 3).
-    virtual const hmat_t<T>& GetEMatrix(const tobs_t<T>* bs,const Spin& s,DensityID id) const override
-    {itsEMat=MakeMatrix(bs,s,id); return itsEMat;}
+    virtual ReadOnly<hmat_t<T>> GetEMatrix(const tobs_t<T>* bs,const Spin& s,DensityID id) const override
+    {return ReadOnly<hmat_t<T>>(MakeMatrix(bs,s,id));}
     //! One block's matrix, for either block scalar \a U on this run's fit axis: the fitter's physics round.  Public for the corner.
     template <class U> hmat_t<U> MakeBlock(const tobs_t<U>* bs, const Spin&, DensityID id) const;
 private:
-    mutable hmat_t<T> itsEMat;   //!< GetEMatrix's returned block (one serial contraction reads it at once)
     virtual hmat_t<T> MakeMatrix(const tobs_t<T>* bs,const Spin& s,DensityID id) const override {return MakeBlock<T>(bs,s,id);}
     void Fit(const tChargeDensity<T>& cd) const;
     FitPtr itsFit;
