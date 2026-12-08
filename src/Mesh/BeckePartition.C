@@ -72,7 +72,10 @@ public:
     //! \brief An UPPER bound on any pair's s(ν(μ)) given only a LOWER bound \a muLow >= 0 on the plain μ = (d_i − d_j)/R_ij: the periodic
     //! gather's admission screen for an UNSEEN image (its bounds are on the plain μ, from the triangle inequality).
     virtual double MaxS(double muLow) const = 0;
-    //! \brief The same bound for the pair of sites \a si, \a sj: a gathered image's own factor against the nearest one (its shift known).
+    //! \brief The cell function's factors over a SUBSET only: \f$\prod_{j\in S,\,j\ne i}s(\nu_{ij})\f$ over the gathered images \a subset
+    //! (\a n of them).  Every factor is in [0, 1], so it is a rigorous UPPER bound on \f$P_i\f$ (the gather's admission screen).
+    virtual double PartialCellFunction(const std::vector<BeckeImage>& im, size_t i, const size_t* subset, size_t n) const = 0;
+    //! \brief \c MaxS for the pair of sites \a si, \a sj (its shift known): a gathered image's one factor against the nearest image.
     virtual double MaxS(double muLow, size_t si, size_t sj) const = 0;
     //! \brief A LOWER bound on any pair's s(ν(μ)) given only an UPPER bound \a muHigh on the plain μ.
     virtual double MinS(double muHigh) const = 0;
@@ -344,6 +347,16 @@ public:
         return itsCell.S(A==0.0 ? m : m-A*(1.0-m*m));
     }
     double MaxS(double muLow, size_t si, size_t sj) const override {return itsCell.S(itsShift.Nu(itsNorm.AtLeast(muLow), si, sj));}
+    double PartialCellFunction(const std::vector<BeckeImage>& im, size_t i, const size_t* subset, size_t n) const override
+    {
+        double P=1.0;
+        for (size_t k=0; k<n; k++)
+        {
+            const size_t j=subset[k];
+            if (j!=i) P*=Pair(im[i].d, im[j].d, norm(im[i].R-im[j].R), im[i].atom, im[j].atom);
+        }
+        return P;
+    }
     double MinS(double muHigh) const override
     {
         const double m=itsNorm.AtMost(muHigh), A=itsShift.MaxA();
@@ -373,12 +386,32 @@ export namespace qchem::qcMesh
 // MakePeriodicBeckeMesh's header has the bounds).  The P-set (cell-function bound >= eps) enters the denominator sum; the products run over
 // every gathered image.  w = P_target / Σ_{P-set} P_i, or 0 when the point is a dropped tail.
 
+//! \brief How many of the gathered images nearest the point the gather's bounds multiply over (its subset S).  Not a calibration and not a
+//! screen: ANY count keeps the bounds rigorous (each factor is in [0, 1]); more factors bound tighter and cost one pair each per image per
+//! retest.  Four: the nearest neighbours of a point near any atom in the cells measured (NaF, Si, MnO) are within the first four images.
+inline constexpr size_t kGatherBoundFactors=4;
+
 //! \brief THE COMPETITOR GATHER the periodic partition rides (one home for the weight and the shares below): every image R_b + L of the
 //! cell atoms \a R gathered around \a r in expanding Chebyshev cell layers of \a cell until both tails are provably below \a eps, the
 //! P-set marked in \a im.  \a ia: the cell atom whose L = 0 image is the point's own centre (its index lands in \a target), or
-//! \c size_t(-1) for a point with no owner (a raster point: \a target stays -1).  \a dropAfterLayerOne(dNear, aNear) is asked once, after
-//! layers 0 and 1: true abandons the gather (a radial-tail point whose own cell function is already below eps).  Returns false then.
-//! The bounds are \a part's (\c MaxS / \c MinS) on the plain μ the triangle inequality bounds.
+//! \c size_t(-1) for a point with no owner (a raster point: \a target stays -1).  \a dropAfterLayerOne(im, near, target) is asked once,
+//! after layers 0 and 1: true abandons the gather (a radial-tail point whose own cell function is already below eps).  Returns false then.
+//!
+//! THE BOUNDS (lane B 2026-12-08, controller ruling "(a)": every partition).  Every factor \f$s(\nu)\f$ is in [0, 1], so for any subset
+//! \f$S\f$ of the images \f$P_b=\prod_{j\ne b}s(\nu_{bj})\le\prod_{j\in S\setminus b}s(\nu_{bj})\f$, a RIGOROUS upper bound.  The gather
+//! takes \f$S\f$ = the \c kGatherBoundFactors gathered images nearest the point (\a near), whose factors are EXACT (both positions known;
+//! \c CellPartition::PartialCellFunction).  Two decisions read it:
+//!  - THE P-SET: a member's bound \f$\bar P_b\f$ is the most it can add to the denominator, so the members are admitted, largest bound
+//!    first, until the bounds left out sum below eps: the dropped total is then \f$<\epsilon\f$ rigorously.  It replaced one
+//!    triangle-inequality factor against the nearest image (\f$s\f$ of \f$(d_b-d_{near})/(d_b+d_{near})\le\mu_{b,near}\f$), which admitted
+//!    ~70 members per point where ~4 matter.
+//!  - THE TAIL DROP: the point's own centre's \f$\bar P\f$ below eps drops the point.
+//! THE SERIES' STOP is not a bound on the infinite-image limit and is not changed: it is what the user's 2026-11-29 ruling makes the
+//! partition ("eps defines it", \c MeshParams::beckeEps).  An unseen image at \f$d_u\ge D_{low}\f$ has
+//! \f$\mu_{u,near}\ge(D_{low}-d_{near})/(D_{low}+d_{near})\f$ (triangle inequality, monotone in \f$d_u\f$), so its \f$P\f$ is at most
+//! \c MaxS of that; and each image the one-factor bound admits is tested for how much one unseen image could still move it,
+//! \f$\bar P_b\,(1-\f$ \c MinS of \f$(d_b-D_{low})/(d_b+D_{low}))\f$ with that one-factor \f$\bar P_b\f$.  Feeding the tight bound into
+//! this stop stopped the series too early (a supercell's weights 4.8e-6 off its primitive cell's at eps 1e-6, the gate 1e-6).
 template <class Cell, class Drop> bool GatherBeckeImages(const Cell& cell, const std::vector<rvec3_t>& R, double dPlane, size_t ia, const rvec3_t& r,
                                                          const CellPartition& part, double eps, std::vector<BeckeImage>& im, long& target,
                                                          BeckePointCost& pc, const Drop& dropAfterLayerOne)
@@ -389,8 +422,25 @@ template <class Cell, class Drop> bool GatherBeckeImages(const Cell& cell, const
     // The point's own cell n0 (layers are centred on it, so the s*dPlane floor holds).
     const rvec3_t f=cell.ToFractional(r);
     const int n0x=int(std::floor(f.x)), n0y=int(std::floor(f.y)), n0z=int(std::floor(f.z));
-    double dNear=1e300;
-    size_t aNear=0;   // the nearest image's cell atom (a size adjustment's pair bound reads its site)
+    std::vector<size_t> near;   // the kGatherBoundFactors gathered images nearest the point (the bounds' subset S)
+    std::vector<double> pb;     // each gathered image's bound on its cell function (the P-set's admission)
+    std::vector<double> loose;  // its one-factor bound against the nearest image (the series' stop)
+    std::vector<double> tight;  // its S product, cached while S is unchanged (< 0: not computed)
+    auto Nearest=[&]
+    {
+        std::vector<size_t> idx(im.size());
+        for (size_t k=0;k<idx.size();k++) idx[k]=k;
+        const size_t K=std::min(kGatherBoundFactors, idx.size());
+        std::partial_sort(idx.begin(), idx.begin()+K, idx.end(), [&](size_t a, size_t b){return im[a].d<im[b].d;});
+        if (!std::equal(near.begin(), near.end(), idx.begin(), idx.begin()+K) || near.size()!=K) tight.clear();   // S moved: recompute
+        near.assign(idx.begin(), idx.begin()+K);
+    };
+    auto Tight=[&](size_t ib)
+    {
+        if (tight.size()<im.size()) tight.resize(im.size(), -1.0);
+        if (tight[ib]<0.0) tight[ib]=part.PartialCellFunction(im, ib, near.data(), near.size());
+        return tight[ib];
+    };
     auto AddCellLayer=[&](int s)
     {
         for (int i=-s; i<=s; i++)
@@ -406,35 +456,74 @@ template <class Cell, class Drop> bool GatherBeckeImages(const Cell& cell, const
                         double  d=norm(r-Rb);
                         if (b==ia && nx==0 && ny==0 && nz==0) target=long(im.size());
                         im.push_back({Rb,d,false,b});
-                        if (d<dNear) { dNear=d; aNear=b; }
                     }
                 }
     };
     AddCellLayer(0);
     AddCellLayer(1);
-    if (dropAfterLayerOne(dNear, aNear)) return false;
+    Nearest();
+    if (dropAfterLayerOne(im, near, target)) return false;
 
     for (int s=2; ; s++)
     {
         const double Dlow=(s-1)*dPlane;   // distance floor for anything at cell distance >= s
         pc.bound++; pc.layers=unsigned(s);
-        const double newPB=part.MaxS((Dlow-dNear)/(Dlow+dNear));
+        const double dNear=im[near.front()].d;
+        const double newPB=part.MaxS((Dlow-dNear)/(Dlow+dNear));   // an unseen image's P: one triangle-inequality factor (the series' rule)
         if (newPB<eps)
         {
-            double facB=0;
-            for (auto& b : im)
+            // THE P-SET: admitted by the SUM of what it leaves out.  Each excluded member drops at most its bound pb from the denominator,
+            // so the members are admitted, largest bound first, until the bounds of the rest sum below eps: the dropped total is then
+            // < eps rigorously (a per-member pb >= eps test drops up to (#excluded) x eps -- measured 4.8e-6 in the weights of a
+            // supercell against its primitive cell at eps 1e-6, once the bounds were tight).
+            // Both bounds are rigorous, so their minimum is: the one-factor bound (one pair, cheap) for every image, the S product only
+            // where the one factor does not already put it far below eps.
+            pb.resize(im.size());
+            loose.resize(im.size());
+            const size_t aNear=im[near.front()].atom;
+            double out=0.0;
+            for (size_t ib=0; ib<im.size(); ib++)
             {
-                double pb=part.MaxS((b.d-dNear)/(b.d+dNear), b.atom, aNear);   // P_b holds the factor of its pair with the nearest image
+                loose[ib]=part.MaxS((im[ib].d-dNear)/(im[ib].d+dNear), im[ib].atom, aNear);
+                pb[ib]= loose[ib]<eps ? loose[ib] : std::min(loose[ib], Tight(ib));
                 pc.retest++;
-                b.inPSet=(pb>=eps);
-                if (!b.inPSet) continue;
-                double dev=pb*(1.0-part.MinS((b.d-Dlow)/(b.d+Dlow)));
+                im[ib].inPSet=(pb[ib]>=eps);
+                if (!im[ib].inPSet) out+=pb[ib];
+            }
+            if (out>=eps)   // the left-out bounds reach eps: tighten them before admitting any (a loose one would over-admit)
+            {
+                out=0.0;
+                for (size_t ib=0; ib<im.size(); ib++)
+                {
+                    if (im[ib].inPSet) continue;
+                    if (pb[ib]==loose[ib] && loose[ib]>=1e-6*eps) pb[ib]=std::min(loose[ib], Tight(ib));
+                    out+=pb[ib];
+                }
+            }
+            if (out>=eps)
+            {
+                std::vector<size_t> rest;
+                for (size_t ib=0; ib<im.size(); ib++) if (!im[ib].inPSet && pb[ib]>0.0) rest.push_back(ib);
+                std::sort(rest.begin(), rest.end(), [&](size_t a, size_t b){return pb[a]>pb[b];});
+                for (size_t k=0; k<rest.size() && out>=eps; k++) { im[rest[k]].inPSet=true; out-=pb[rest[k]]; }
+            }
+            // THE SERIES' STOP (unchanged, and it defines the gathered set: user ruling 2026-11-29, "eps defines it"): every image whose
+            // ONE-factor bound against the nearest image admits it is tested, with that bound as the prefactor.  The tight P-set above
+            // must not feed it: the series stopped too early with it (a supercell's weights read 4.8e-6 off its primitive cell's at eps
+            // 1e-6, the gate 1e-6), because one image's bound is a fair stop only beside the loose prefactor it was calibrated with.
+            double facB=0;
+            for (size_t ib=0; ib<im.size(); ib++)
+            {
+                const BeckeImage& b=im[ib];
+                if (!(loose[ib]>=eps)) continue;
+                double dev=loose[ib]*(1.0-part.MinS((b.d-Dlow)/(b.d+Dlow)));
                 pc.retest++;
                 if (dev>facB) facB=dev;
             }
             if (facB<eps) break;          // both tails below eps: the series is converged
         }
         AddCellLayer(s);
+        Nearest();
         if (s>=100) throw std::logic_error("GatherBeckeImages: the image series did not converge in 100 cell layers (eps "+std::to_string(eps)+")");
     }
     return true;
@@ -456,13 +545,12 @@ template <class Cell> double PeriodicPartitionWeight(const Cell& cell, const std
                                                      const CellPartition& part, double eps, std::vector<BeckeImage>& im, long& target,
                                                      BeckePointCost& pc, bool census)
 {
-    // Early drop of far radial-tail points: dNear over layers 0..1 only DECREASES as more layers arrive, and the bound is increasing in
-    // dNear, so this is a valid upper bound on the point's own cell function.
-    auto tailDrop=[&](double dNear, size_t aNear)
+    // Early drop of far radial-tail points: the own centre's exact factors against the nearest gathered images bound its cell function
+    // (every factor is in [0, 1]), whatever the later layers add.
+    auto tailDrop=[&](const std::vector<BeckeImage>& g, const std::vector<size_t>& near, long t)
     {
-        const double da=norm(r-R[ia]);
         pc.bound++;
-        return part.MaxS((da-dNear)/(da+dNear), ia, aNear)<eps;
+        return t>=0 && part.PartialCellFunction(g, size_t(t), near.data(), near.size())<eps;   // the own centre's P, bounded over S
     };
     if (!GatherBeckeImages(cell, R, dPlane, ia, r, part, eps, im, target, pc, tailDrop)) return 0.0;
 
@@ -504,12 +592,12 @@ template <class Cell> void PeriodicPartitionShares(const Cell& cell, const std::
 {
     long target=-1;
     BeckePointCost pc;
-    (void)GatherBeckeImages(cell, R, dPlane, size_t(-1), r, part, eps, im, target, pc, [](double, size_t){return false;});
+    (void)GatherBeckeImages(cell, R, dPlane, size_t(-1), r, part, eps, im, target, pc, [](const std::vector<BeckeImage>&, const std::vector<size_t>&, long){return false;});
     share.assign(R.size(), 0.0);
     // A POINT ON A NUCLEUS (a raster voxel at an atom: MnO's corner Mn on a 40^3 raster).  There mu_ij = -1 for the image under the point
     // and +1 for every other, so its cell function is 1 and theirs 0: the share is 1 for that atom, exactly.  It is stated, not computed,
-    // because the gather's P-set bound reads (d - dNear)/(d + dNear) = 0/0 for that image (a mesh build never meets it: no radial node
-    // sits at r = 0).  Coincident images (a degenerate structure) split it evenly, as mu = 0 between them does in the products.
+    // because the products there are degenerate (the pair under the point has d = 0; a mesh build never meets it: no radial node sits at
+    // r = 0).  Coincident images (a degenerate structure) split it evenly, as mu = 0 between them does in the products.
     {
         size_t onNucleus=0;
         for (const BeckeImage& b : im) if (b.d==0.0) onNucleus++;
