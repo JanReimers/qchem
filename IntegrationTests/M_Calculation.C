@@ -14,7 +14,7 @@
 #include <memory>
 #include <string>
 #include <vector>
-#include <cstdio>      // sscanf: the GDM trace lines (DZVP_C repick gate)
+#include <cstdio>      // sscanf: the GDM trace lines (DZVP_Si repick gate)
 #include <sstream>
 
 import qchem.MoleculeCalculation;
@@ -28,7 +28,7 @@ import qchem.Types;        // Vector3D
 import qchem.Reporting;    // report:: -- the run report the facade emits (scf section)
 import qchem.Hamiltonian.Types;   // CoulombRoute / CoulombFit (the δ-fit sharing gate)
 import qchem.Mesh;                // qcMesh::MeshParams
-import qchem.Diagnostics;         // Diagnostics::Scoped (the GDM trace, DZVP_C repick gate)
+import qchem.Diagnostics;         // Diagnostics::Scoped (the GDM trace, DZVP_Si repick gate)
 using namespace qchem;
 
 using qchem::MoleculeCalculation;
@@ -667,12 +667,15 @@ TEST(DZVP_H2O, HF_ASavedStateIsJudgedByClass)
 // A GDM STEP CARRIES ITS E(t = 0) ONLY WHEN t = 0 IS THE COMMITTED DENSITY (OpenWork [G7] "GDM below the energy floor", lane B's review
 // 2026-12-07).  The next step's E(t=0) is the row's E, carried, so no density is built for it -- but the aufbau re-pick runs INSIDE the
 // next BuildFockAndComputeSteps and swaps columns into the occupied block, so t = 0 then sits on another manifold and the carried E is
-// the OLD manifold's.  Carbon's LDA triplet in dzvp re-picks right after committed step 1 (a 0.3 mHa 2p crossing, ‖ΔD‖_F 1.04 of 2.03);
-// every later step carries (‖ΔD‖_F ~1e-15: the pseudo-canonical rotation's roundoff).  The trace states which path each step took.
-TEST(DZVP_C, LDA_M3_GDM_ARepickedStepMeasuresItsE0)
+// the OLD manifold's.  Silicon's LDA triplet in dzvp re-picks on steps 2-5 (a 3p crossing of 2-6 mHa, ‖ΔD‖_F 1.09 of 3.75), then the
+// re-pick gives up (the frontier crosses back) and every later step carries (‖ΔD‖_F ~1e-15: the pseudo-canonical rotation's roundoff).
+// Without aufbauTol nothing re-picks and nothing is measured.  (The case was carbon's triplet until 2026-12-07: its crossing sat on a
+// first line search from the raw seed orbitals, which GDM no longer takes -- OpenWork §3D "GDM from a molecule's SAD seed".)
+// The trace states which path each step took.
+TEST(DZVP_Si, LDA_M3_GDM_ARepickedStepMeasuresItsE0)
 {
     qchem::AcceleratorOptions acc; acc.gdm.aufbauTol=1e-6;
-    Molecule c; c.Insert(Site{6, Vector3D<double>(0,0,0)});
+    Molecule c; c.Insert(Site{14, Vector3D<double>(0,0,0)});
     qchem::Diagnostics::Scoped trace("gdm_trace");
     testing::internal::CaptureStdout();
     auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(c, {.multiplicity=3, .model=Model::LDA,
@@ -690,6 +693,23 @@ TEST(DZVP_C, LDA_M3_GDM_ARepickedStepMeasuresItsE0)
         if (line.find("E(0) carried")!=std::string::npos) { carried++;  EXPECT_LT(dD, 1e-12*D) << line; }
         else                                              { measured++; EXPECT_GT(dD, 0.1*D)   << line << ": measured without a re-pick"; }
     }
-    EXPECT_GE(measured, 1) << "the re-pick after committed step 1 must make the next step MEASURE its E(0)\n" << out;
+    EXPECT_GE(measured, 1) << "a re-pick must make its step MEASURE its E(0)\n" << out;
     EXPECT_GE(carried, 5)  << "every later step starts at its committed D and carries E(0)\n" << out;
+}
+
+// GDM FROM A MOLECULE'S SAD SEED (OpenWork §3D "GDM from a molecule's SAD seed builds a broken first iterate", lane A 2026-12-07).
+// H2O LDA gth-lda-valence dzvp on GDM from the default seed was refused at its first iterate (+35 Ha above the structure constants)
+// while DIIS converged the same setup.  The claim: GDM from the seed converges, to the DIIS energy.
+TEST(DZVP_H2O, LDA_GDM_ConvergesFromItsSADSeed)
+{
+    const auto setup=[](qchem::SCFAccelerators::Type t)
+    { return MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::LDA, .pp="gth-lda-valence", .accelerator=t,
+                                                                              .molecule={.basis="dzvp"}}); };
+    auto diis=MoleculeCalculation::Prepare(setup(qchem::SCFAccelerators::Type::DIIS)).TakeValue();
+    auto rd=diis->Converge();
+    ASSERT_TRUE(rd) << rd.Error().details;
+    auto gdm=MoleculeCalculation::Prepare(setup(qchem::SCFAccelerators::Type::GDM)).TakeValue();
+    auto rg=gdm->Converge();
+    ASSERT_TRUE(rg) << rg.Error().details;
+    EXPECT_NEAR(rg->Energy(), rd->Energy(), 1e-6) << "GDM from the SAD seed lands on the DIIS energy";
 }

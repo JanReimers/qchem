@@ -252,7 +252,7 @@ std::shared_ptr<const AtomSetup> AtomSetup::Resolve(const Structure& atom, const
 
     // THE ACCELERATOR: the options' type, its ONE home for every kind (V-FACADE-PARITY P2; Auto = DIIS, Null refused).  The atom block's json
     // escape hatch is RETIRED (seam (3) of OOD "The common Setup", then OOD "Atom options", 2026-12-03), and its `directmin` alias with it
-    // (= accelerator GDM with diis.engageBelowFD 1e10: GDM stepping from the first iteration).
+    // (= accelerator GDM with gdm.engageBelowFD 1e10: GDM stepping from the first iteration).
     // A GGA (stated model, or an atom.xc override): built, but the radial atom route does not sample the gradient yet (GGA stage 1).
     RefuseUnroutedGradient(*o.model, "an atom");
     if (o.atom.xc) RefuseUnroutedGradient(*o.atom.xc, "an atom (atom.xc)");
@@ -279,8 +279,11 @@ std::shared_ptr<const AtomSetup> AtomSetup::Resolve(const Structure& atom, const
     }
     // The stated knobs (the typed block every kind reads) over the molecular defaults.  Atoms keep the proven Z-scaled DIIS engage gate
     // unless the caller pins one (DFT too: \c DIISEngageGate's density-Fock rule is the molecule's).
+    // GDM's gate is its own, as on a molecule (lane B's review 2026-12-07): a stated diis.engageBelowFD moves DIIS only.
     const double eMax=DIISEngageGate(acc.diis.engageBelowFD.value_or(0.0), s->Z, /*the atom keeps the Z-scaled gate, DFT too*/false);
-    s->accParams=ResolveAcceleratorParams(acc, MolecularAcceleratorDefaults(eMax));
+    const double gdmGate=DIISEngageGate(0.0, s->Z, /*Z-scaled*/false);
+    s->accParams=ResolveAcceleratorParams(acc, MolecularAcceleratorDefaults(eMax, gdmGate));
+    ReportEngageGates("atom", s->accParams.diis->EngageBelowFD, s->accParams.gdm->EngageBelowFD, acc, /*the atom: Z-scaled, DFT too*/false);
     return s;
 }
 
