@@ -64,7 +64,7 @@ inline constexpr double kRelCutoffSafety = 2.0;
 //! D-MUTABLE-STATICS (2026-11-23): a test that forgot to reset one changed every later test in the process.
 struct CollocationRoute
 {
-    //! The separable-contraction cube kernel (default, since 2026-08-27); false = the reference box walk \c ForShellPairBox.
+    //! The separable-contraction cube kernel (default, since 2026-08-27); false = the reference box walk \c ForLMultipletPairBox.
     bool contractCube  = true;
     //! The exp recurrence in the cube's Mathieu tables (default); false = a direct exp per entry (ulp-level apart).
     bool expRecurrence = true;

@@ -314,7 +314,7 @@ protected:
     {
         if constexpr (Evaluators::isM_DFT_Evaluator<E>)
             return dynamic_cast<const E&>(*this).OverlapThreeC_Matrix(dynamic_cast<const E&>(c));
-        else if constexpr (Evaluators::isShellBlock_DFT_Evaluator<E>)
+        else if constexpr (Evaluators::isLMultipletBlock_DFT_Evaluator<E>)
             return Make3CGroups(c, false, [](const E& aE, const auto&, size_t ga, size_t gb, const E& cE, size_t gc, double* out)
                                    {aE.OverlapThreeCGroupBlock(ga, aE, gb, cE, gc, out);});
         else return Make3C(c, [](const auto& ps, const E& aE, size_t ia, size_t ib, const E& cE, size_t ic)
@@ -324,7 +324,7 @@ protected:
     {
         if constexpr (Evaluators::isM_DFT_Evaluator<E>)
             return dynamic_cast<const E&>(*this).RepulsionThreeC_Matrix(dynamic_cast<const E&>(c));
-        else if constexpr (Evaluators::isShellBlock_DFT_Evaluator<E>)
+        else if constexpr (Evaluators::isLMultipletBlock_DFT_Evaluator<E>)
             return Make3CGroups(c, true, [](const E& aE, const auto& pairΩ, size_t ga, size_t gb, const E& cE, size_t gc, double* out)
                                    {aE.RepulsionThreeCGroupBlock(pairΩ, ga, gb, cE, gc, out);});
         else return Make3C(c, [](const auto& ps, const E& aE, size_t ia, size_t ib, const E& cE, size_t ic)
@@ -391,8 +391,8 @@ private:
         const size_t Na=aE.size(), Nc=cE.size();
         PairProjection<double> s3;
         s3.dense.assign(Nc, rsmat_t(Na));
-        const auto SA=aE.ShellRanges(), SC=cE.ShellRanges();
-        const auto& GA=aE.ShellGroups(); const auto& GC=cE.ShellGroups();
+        const auto SA=aE.LMultipletRanges(), SC=cE.LMultipletRanges();
+        const auto& GA=aE.ExponentSets(); const auto& GC=cE.ExponentSets();
         auto width=[](const std::vector<std::pair<size_t,size_t>>& S, size_t s){return S[s].second-S[s].first;};
         struct Task { size_t ga, gb, gc; };
         std::vector<Task> tasks;
@@ -491,7 +491,7 @@ template <class E, class Task, class Fill> void RunGroupTasks(const std::vector<
 struct UniqueQuartets
 {
     std::vector<std::pair<size_t,size_t>> S;          //!< the shells, [begin, end)
-    std::vector<size_t> shellOf, offIn;               //!< per function: its shell and its place in it
+    std::vector<size_t> lMultipletOf, offIn;               //!< per function: its shell and its place in it
     std::vector<size_t> rank;                         //!< per shell pair Pair(s,t): its place in the GROUP-MAJOR pair order
     std::vector<size_t> blockOff;                     //!< per canonical quartet: its block's start in v
     std::vector<double> v;
@@ -499,14 +499,14 @@ struct UniqueQuartets
     size_t Rank(size_t s, size_t t) const {return rank[Pair(s,t)];}  //!< s <= t
     template <class E> void Build(const E& e)
     {
-        S=e.ShellRanges();
-        shellOf.assign(e.size(),0); offIn.assign(e.size(),0);
-        for (size_t k=0;k<S.size();k++) for (size_t f=S[k].first;f<S[k].second;f++) { shellOf[f]=k; offIn[f]=f-S[k].first; }
+        S=e.LMultipletRanges();
+        lMultipletOf.assign(e.size(),0); offIn.assign(e.size(),0);
+        for (size_t k=0;k<S.size();k++) for (size_t f=S[k].first;f<S[k].second;f++) { lMultipletOf[f]=k; offIn[f]=f-S[k].first; }
         // THE PAIR ORDER is GROUP-MAJOR (general-contraction groups, OpenWork §4): shell pairs ranked by their group pair first, then by
         // themselves.  A canonical quartet is one whose bra pair ranks no higher than its ket pair, so a group quartet with bra group
         // pair < ket group pair holds only canonical members, one with > holds none, and the canonical group quartets cover every
         // canonical shell quartet ONCE -- no group quartet is evaluated in both orientations.
-        const auto& G=e.ShellGroups();
+        const auto& G=e.ExponentSets();
         std::vector<size_t> groupOf(S.size());
         for (size_t g=0;g<G.size();g++) for (size_t k=G[g].first;k<G[g].second;k++) groupOf[k]=g;
         const size_t nP=S.size()*(S.size()+1)/2;
@@ -579,7 +579,7 @@ struct UniqueQuartets
     }
     double At(size_t ia, size_t ib, size_t ic, size_t id) const
     {
-        size_t sa=shellOf[ia], sb=shellOf[ib], sc=shellOf[ic], sd=shellOf[id];
+        size_t sa=lMultipletOf[ia], sb=lMultipletOf[ib], sc=lMultipletOf[ic], sd=lMultipletOf[id];
         size_t a=offIn[ia], b=offIn[ib], c=offIn[ic], d=offIn[id];
         if (sa>sb) { std::swap(sa,sb); std::swap(a,b); }
         if (sc>sd) { std::swap(sc,sd); std::swap(c,d); }
@@ -651,7 +651,7 @@ protected:
     {
         if constexpr (Evaluators::isM_HF_Evaluator<E>)
             return dynamic_cast<const E&>(*this).DirectMatrix(dynamic_cast<const E&>(_c));
-        else if constexpr (Evaluators::isShellBlock_HF_Evaluator<E>)
+        else if constexpr (Evaluators::isLMultipletBlock_HF_Evaluator<E>)
         {
             const E& aE=dynamic_cast<const E&>(*this);
             const E& cE=dynamic_cast<const E&>(_c);
@@ -674,8 +674,8 @@ protected:
             // its own J(a,b), so the fill is bit-identical at any thread count; the pairs' Ω are looked up HERE, serially, through aE's
             // store (where the store overload put them), and the workers read the tables (OpenWork §3, the serial-phase rule).
             ERI4 J(aE.size(),cE.size());
-            const auto SA=aE.ShellRanges(), SC=cE.ShellRanges();
-            const auto& GA=aE.ShellGroups(); const auto& GC=cE.ShellGroups();
+            const auto SA=aE.LMultipletRanges(), SC=cE.LMultipletRanges();
+            const auto& GA=aE.ExponentSets(); const auto& GC=cE.ExponentSets();
             const auto abΩ=aE.MakeGroupPairΩ(aE,aE), cdΩ=aE.MakeGroupPairΩ(cE,cE);
             std::vector<std::pair<size_t,size_t>> tasks;
             for (size_t ga=0;ga<GA.size();ga++) for (size_t gb=ga;gb<GA.size();gb++) tasks.push_back({ga,gb});
@@ -731,7 +731,7 @@ protected:
     {
         if constexpr (Evaluators::isM_HF_Evaluator<E>)
             return dynamic_cast<const E&>(*this).ExchangeMatrix(dynamic_cast<const E&>(_b));
-        else if constexpr (Evaluators::isShellBlock_HF_Evaluator<E>)
+        else if constexpr (Evaluators::isLMultipletBlock_HF_Evaluator<E>)
         {
             const E& aE=dynamic_cast<const E&>(*this);
             const E& bE=dynamic_cast<const E&>(_b);
@@ -760,8 +760,8 @@ protected:
             // serial one, so each entry's halves are added in the same order: bit-identical at any thread count.  The (a,b) group pairs'
             // Ω are looked up HERE, serially, through aE's store; both the bra (a b| and the ket |a b) read that one table.
             ERI4 K(aE.size(),bE.size());
-            const auto SA=aE.ShellRanges(), SB=bE.ShellRanges();
-            const auto& GA=aE.ShellGroups(); const auto& GB=bE.ShellGroups();
+            const auto SA=aE.LMultipletRanges(), SB=bE.LMultipletRanges();
+            const auto& GA=aE.ExponentSets(); const auto& GB=bE.ExponentSets();
             const auto abΩ=aE.MakeGroupPairΩ(aE,bE);
             std::vector<std::pair<size_t,size_t>> tasks;
             for (size_t ga=0;ga<GA.size();ga++) for (size_t gc=ga;gc<GA.size();gc++) tasks.push_back({ga,gc});
