@@ -204,6 +204,14 @@ static void ResolveCoulombFit(Hamiltonian::CoulombRoute& c, const Structure& poi
         if (!stated.empty())
             policy::Refuse("CoulombAuxBasisUnused", "coulomb.auxBasis \""+stated+"\" on the "+(c.fit==CF::Delta ? "Delta" : "Multipole")+" Hartree route",
                            "that route puts rho on the XC mesh and has no fit basis -- drop coulomb.auxBasis, or state coulomb.fit Auxiliary");
+        // THE MULTIPOLE HARTREE IS AN EXPERT ROUTE (user ruling 2026-12-08, "Multipole. b) expert option", after the multipole plan's
+        // step 4): a deck may state it and it runs as stated, but it is never a default and the route heuristic never picks it (it is
+        // not among ChooseCoulombRoute's candidates).  The run says so, with what step 4 measured against delta, the default fitted route.
+        if (c.fit==CF::Multipole)
+            policy::Report("CoulombFit", "the Hartree term: site multipoles (an EXPERT route, as stated)", policy::Verdict::Choose,
+                           "coulomb.fit Multipole is an expert option, never a default (user ruling 2026-12-08): it reaches exact J jointly with "
+                           "delta in (Hartree nRadial, lMax), at 1.3-12x delta's wall for equal accuracy (TeF6 / SF6 / water, "
+                           "doc/Records/MultipoleHartreeTrial.md step 4); drop coulomb.fit for the default route");
         return;
     }
     // A stated fit axis (V-FIT-AXES) implies the Gaussian route, as a stated fit file does: only that fit has the axes to choose.

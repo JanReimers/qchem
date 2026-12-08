@@ -334,6 +334,23 @@ TEST(MoleculeSetup, TheCoulombRouteHeuristicFilesItsCandidatesAndCalibration)
     EXPECT_TRUE(PolicyRows("CoulombRoute stated", "CoulombRoute").empty()) << "a stated route or Hartree grid: nothing was chosen";
 }
 
+// THE MULTIPOLE HARTREE IS AN EXPERT ROUTE (user ruling 2026-12-08, "Multipole. b) expert option"): stated, it runs as stated and files
+// ONE CoulombFit row that says so; the route heuristic never offers it (not a candidate), and an unstated run never resolves to it.
+TEST(MoleculeSetup, AStatedMultipoleHartreeRunsAsAnExpertRouteAndSaysSo)
+{
+    using CF=Hamiltonian::CoulombFit;
+    std::shared_ptr<const MoleculeSetup> mp, plain;
+    { report::Run run("Multipole stated");   mp   =MoleculeSetup::Resolve(Water(), {.model=Model::LDA, .coulomb={.fit=CF::Multipole}, .molecule={.basis="dzvp"}}); }
+    { report::Run run("Multipole unstated"); plain=MoleculeSetup::Resolve(Water(), {.model=Model::LDA, .molecule={.basis="dzvp"}}); }
+    EXPECT_EQ(mp->opts.coulomb.fit, CF::Multipole) << "honoured as stated";
+    const auto rows=PolicyRows("Multipole stated", "CoulombFit");
+    ASSERT_EQ(rows.size(), 1u);
+    EXPECT_NE(rows[0].dump().find("EXPERT"), std::string::npos) << rows[0].dump(1);
+    EXPECT_NE(plain->opts.coulomb.fit, CF::Multipole) << "never a default";
+    for (const auto& c : PolicyRows("Multipole unstated", "CoulombRoute").at(0)["detail"]["candidates"])
+        EXPECT_EQ(c["route"].get<std::string>().find("multipole"), std::string::npos) << "the heuristic never offers it: " << c.dump();
+}
+
 TEST(MoleculeSetup, AMoleculesMeshIsInvariantUnderItsD2hTypeSubgroupAndSaysSo)
 {
     std::shared_ptr<const MoleculeSetup> lda, imposed, hf;
