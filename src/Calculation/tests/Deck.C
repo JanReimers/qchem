@@ -353,7 +353,7 @@ TEST(Deck, TheStructureDecidesTheKindAndEachKindReadsItsOwnKeys)
 import qchem.Lattice_3D;
 import qchem.BasisSet;
 import qchem.BasisSet.Gaussian.Point.Factory;
-TEST(Deck, ARunFromADeckEqualsTheSameRunBuiltByHand_Si_Gamma)
+TEST(Deck, ADeckRunMeetsTheCP2KAnchorAndItsRecordReloads_Si_Gamma)
 {
     const json payload={
         {"structure","Si_diamond"}, {"basis",{{"data","SIPP_SR"}}},
@@ -373,15 +373,44 @@ TEST(Deck, ARunFromADeckEqualsTheSameRunBuiltByHand_Si_Gamma)
     deck::RunSpec again; deck::FromJson(deck::LoadDeck(out.revision,"t"),again);
     EXPECT_EQ(again.structure,"Si_diamond"); EXPECT_EQ(again.opts.Nelec,8) << "the resolved deck records the derived electron count";
 
-    // the SAME run assembled by hand: the same energy to roundoff, i.e. the deck path adds nothing
+    // "the deck path adds nothing" is TWO claims, each at its own seam, neither an SCF twin: the deck and the by-hand route resolve the
+    // same inputs bit for bit (TheDeckAndTheByHandRouteResolveTheSameInputsBitForBit_Si_Gamma, no SCF), and Run is Build + Converge
+    // (BuildStopsBeforeTheSCFAndRunIsBuildPlusConverge).  The by-hand SCF that stood here compared a pre-built basis's UNSNAPPED cell with
+    // the deck's snapped one: a different input by 2e-15 bohr, 4-7 ULP in E by thread count (the day-20 box, 2026-12-08).
+    fs::remove_all(dir);
+}
+
+// ---- THE DECK ROUTE AND THE BY-HAND ROUTE RESOLVE THE SAME INPUTS, bit for bit, with no SCF (user 2026-12-08: "a demarcation point between
+// setting up all the input structs (SCFParams, Grid params, structure, basis sets) and starting the run.  A unit test could then check
+// that all the input structs/objects are bit identical between the two routes, and skip the SCF part.").  The seam is deck::Setup, what
+// Build hands SolidCalculation::Prepare; deck::ToJson(SolidSetup) records every input at full precision, so == is a bit comparison.
+// The by-hand twin hands the setup a basis RECIPE, as the deck does: the setup snaps the cell onto its group, THEN builds the basis on
+// the snapped atoms.  A PRE-BUILT basis is centred on the stated atoms, which the setup cannot move, so it does not snap (SnappedToSymmetry's
+// basisBuilt): a different input, by ~2e-15 bohr -- the day-20 box's 7-ULP SCF miss (2026-12-08), which this test names in a second.
+TEST(Deck, TheDeckAndTheByHandRouteResolveTheSameInputsBitForBit_Si_Gamma)
+{
+    const json payload={
+        {"structure","Si_diamond"}, {"basis",{{"data","SIPP_SR"}}},
+        {"imposeSymmetry",true},{"solid",{{"densityEcut",20.0}}},
+        {"scf",{{"NMaxIter",60},{"minDeltaRhoPerElectron",1e-3},{"minDeltaE",1e-6},{"minDeltaFD","off"},{"minVirial","off"},{"minFD","off"},{"startingRelaxRo",0.3},{"mergeTol",1e-4}}}};
+    deck::RunSpec spec; deck::FromJson(payload,spec);
+    const json viaDeck=deck::ToJson(*deck::Setup(spec));
+
     const auto mat=Materials::Get("Si_diamond");
     Lattice_3D lat(*mat.cell, ivec3_t(1,1,1));
+    RunOptions o; o.Nelec=8; o.species=mat.species; o.solid.densityEcut=20.0; o.imposeSymmetry=true; o.scf=spec.opts.scf;
+    const json byHand=deck::ToJson(*SolidSetup::Resolve(lat, GaussianBasisRecipe{.data=BasisSet::Gaussian::BasisSetData::SIPP_SR}, o));
+    EXPECT_EQ(viaDeck, byHand) << "the routes resolved different inputs; the difference (JSON patch, deck -> by hand):\n" << json::diff(viaDeck, byHand).dump(1);
+    for (const char* k : {"options","structure","lattice","basis","xcMesh","accelerator","routes"})
+        EXPECT_TRUE(viaDeck.contains(k) && !viaDeck.at(k).is_null()) << k << ": the record is not vacuous";
+
+    // ...and a pre-built basis is a DIFFERENT input: the stated (unsnapped) geometry, and nothing else
     std::shared_ptr<const BasisSet::Real_BS> mol(BasisSet::Gaussian::Factory(BasisSet::Gaussian::BasisSetData::SIPP_SR, mat.cell.get()));
-    RunOptions o; o.Nelec=8; o.species=mat.species; o.solid.densityEcut=20.0; o.imposeSymmetry=true; o.label=out.revision.stem().string();
-    o.scf=spec.opts.scf; auto calc=SolidCalculation::Prepare(SolidSetup::Resolve(lat, mol, o)).TakeValue(); (void)calc->Converge();
-    auto R=calc->Result(); ASSERT_TRUE(R);
-    EXPECT_NEAR(R->Energy(), *out.energy, kSameRunRoundoff*std::abs(*out.energy)) << "the deck path adds nothing (to threaded roundoff)";
-    fs::remove_all(dir);
+    const json prebuilt=deck::ToJson(*SolidSetup::Resolve(lat, mol, o));
+    std::set<std::string> differ;
+    for (const auto& op : json::diff(viaDeck, prebuilt)) { const std::string path=op.at("path"); differ.insert(path.substr(0, path.find('/',1))); }
+    EXPECT_EQ(differ, (std::set<std::string>{"/basis","/lattice","/recipe","/structure"}))
+        << "a pre-built basis keeps the stated atoms (no snap) and carries no recipe; any other difference is a route defect";
 }
 
 TEST(Deck, ScfAndScheduleTogetherAreAmbiguousAndAScheduleRoundTrips)

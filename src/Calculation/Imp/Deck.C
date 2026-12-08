@@ -33,6 +33,7 @@ import qchem.BasisSet.Gaussian.Point.Readers.Gaussian94Import;   // SubsetBasis:
 import qchem.XCRhoPolicy;                   // RefuseUnroutedGradient: Vet refuses a GGA as the setup will
 import qchem.SetupDecisions;                // RequireVxcAdmitted: Vet refuses a pin-30 cell as the setup will
 import qchem.SolidSetup;                    // SolidXCMesh: the cell's XC mesh, defaulted as the setup does
+import qchem.SCFState;                      // AddShells: the basis's shells, as a saved state identifies them
 import qchem.Mesh.XCPolicy;                 // RequireNoRecipeUnderAuto (a recipe field under cellKind Auto is refused at resolve)
 import qchem.BasisSet.Gaussian.Point.Factory;
 import qchem.StructureData;   // KindOf
@@ -1781,6 +1782,69 @@ enum class RunPart {Whole, GroundState, Response};
 static std::shared_ptr<const SolidSetup> SetupOf(const RunSpec&, const Materials::Material&, const std::vector<SCFStage>&,
                                                  RunPart part=RunPart::Whole);
 // Build's body with the setup's refusal as a value (Run reports it, Build throws it); defined beside Build.
+//! \c Build's spec, ready for the setup: the structure resolved, the basis family copied into \c solid (the facade reads it there), a stated
+//! \c state.save path made the facade's.  Shared by \c PrepareOf and \c Setup, so the setup a test compares is the one \c Build prepares.
+static Materials::Material ForBuild(RunSpec& spec)
+{
+    const Materials::Material mat=Resolve(spec);
+    spec.opts.solid.orbitalBasis=spec.basis.family; spec.opts.solid.planeWaveEcut=spec.basis.ecut;   // the basis block names the family; the facade reads it from solid
+    if (!spec.state.save.empty())
+    {
+        if (spec.state.save=="auto") throw std::runtime_error("deck: state.save 'auto' names a file under Run's outDir; Build takes a path");
+        spec.opts.saveStateTo=spec.state.save;
+    }
+    return mat;
+}
+
+std::shared_ptr<const SolidSetup> Setup(const RunSpec& specIn)
+{
+    RunSpec spec=specIn;
+    const Materials::Material mat=ForBuild(spec);
+    return SetupOf(spec, mat, ScheduleToRun(spec), RunPart::Whole);
+}
+
+json ToJson(const SolidSetup& s)
+{
+    json j;
+    j["options"]=ToJson(s.opts);
+    j["accelerator"]={{"type",int(s.accelerator)},{"asked",StatedJson(s.acc)},{"params",ToJson(s.accParams)}};
+    j["pp"]= s.pp ? s.pp->Name() : std::string();
+    {   // the cell the run is built over: the lattice's (snapped or stated), its sites, and the k mesh
+        const Matrix3D<double> A=s.lattice.GetUnitCell().GetCellMatrix();
+        json a=json::array(); for (size_t i=1;i<=3;i++) for (size_t k=1;k<=3;k++) a.push_back(A(i,k));
+        const ivec3_t n=s.lattice.GetLimits();
+        j["lattice"]={{"cell",a},{"kmesh",{n.x,n.y,n.z}}};
+        json sites=json::array();
+        if (s.structure) for (const Site& st : s.structure->Sites()) sites.push_back({{"Z",st.Z},{"R",{st.R.x,st.R.y,st.R.z}}});
+        j["structure"]=sites;
+    }
+    j["electrons"]={{"Ne",s.Ne},{"nUp",s.nUp},{"nDown",s.nDown},{"spins",s.spins},{"decoration",s.decoration}};
+    j["seedKey"]={{"functional",s.seedKey.functional},{"q",s.seedKey.q},{"siteCharges",s.seedKey.siteCharges}};
+    j["xcMesh"]=ToJson(s.xcMesh);
+    if (s.mol)
+    {   // the basis AS BUILT: every shell's L, components, primitives, exponents, coefficients and centre (what a saved state checks)
+        StateFingerprint fp;
+        std::vector<const BasisSet::Orbital_1E_IBS<double>*> blocks;
+        for (auto ibs : s.mol->Iterate<BasisSet::Real_OIBS>()) blocks.push_back(ibs);
+        AddShells(fp, blocks);
+        json b; for (const auto& [k,v] : fp.refuseNum) b[k]=v; for (const auto& [k,v] : fp.warmNum) b[k]=v;
+        j["basis"]=b;
+    }
+    if (s.recipe)
+    {
+        json trim=json::array(); for (const auto& t : s.recipe->trim.removed) trim.push_back({{"Z",t.Z},{"l",t.l},{"exponents",std::vector<double>(t.exponents.begin(),t.exponents.end())}});
+        j["recipe"]={{"data",int(s.recipe->data)},{"file",s.recipe->file},{"autoTrim",s.recipe->autoTrim},{"angular",int(s.recipe->angular)},
+                     {"trim",trim},{"tolerances",ToJson(s.recipe->tolerances)}};
+    }
+    else j["recipe"]=nullptr;
+    j["firstIterateFloor"]= s.firstIterateFloor.energy ? json(*s.firstIterateFloor.energy) : json(nullptr);
+    j["dispersion"]={{"model",int(s.dispersion.model)},{"epsPerAtom",s.dispersion.epsPerAtom}};
+    j["routes"]={{"planeWave",s.planeWave},{"imposed",s.imposed},{"invariantXCMesh",s.InvariantXCMesh()},{"ggaChoseBecke",s.ggaChoseBecke},
+                 {"xcUniformFirst",s.xcUniformFirst},{"realTRIMBlocks",s.realTRIMBlocks},{"rasterFields",int(s.rasterFields)},
+                 {"xcFitOnRaster",s.xcFitOnRaster},{"rastersResolved",s.rastersResolved},{"rasterSource",RasterSourceName(s.rasterSource)}};
+    return j;
+}
+
 static Outcome<std::unique_ptr<SolidCalculation>, SetupRefusal> PrepareOf(const RunSpec& specIn, SolidCalculation::Observer onIteration,
                                                                           RunPart part=RunPart::Whole);
 // Run #2 of the split: the deck's RESPONSE setup, the saved ground state at \a statePath adopted on it (SolidCalculation::Adopt).
@@ -2726,7 +2790,7 @@ static Outcome<std::unique_ptr<SolidCalculation>, SetupRefusal> PrepareOf(const 
     using R=Outcome<std::unique_ptr<SolidCalculation>, SetupRefusal>;
     namespace fs=std::filesystem;
     RunSpec spec=specIn;
-    const Materials::Material mat=Resolve(spec);
+    const Materials::Material mat=ForBuild(spec);
     const std::string& r=spec.state.restartFrom;
     if (!r.empty())
     {
@@ -2734,12 +2798,6 @@ static Outcome<std::unique_ptr<SolidCalculation>, SetupRefusal> PrepareOf(const 
         if (!isPath) throw std::runtime_error("deck: state.restartFrom '"+r+"' is a revision STEM, which only Run (with its outDir) can resolve; "
                                               "Build takes the saved state's path");
         if (!fs::exists(r)) throw std::runtime_error("deck: state.restartFrom '"+r+"': no saved state there");
-    }
-    spec.opts.solid.orbitalBasis=spec.basis.family; spec.opts.solid.planeWaveEcut=spec.basis.ecut;   // the basis block names the family; the facade reads it from solid
-    if (!spec.state.save.empty())
-    {
-        if (spec.state.save=="auto") throw std::runtime_error("deck: state.save 'auto' names a file under Run's outDir; Build takes a path");
-        spec.opts.saveStateTo=spec.state.save;
     }
     const std::vector<SCFStage> stages=ScheduleToRun(spec);
     auto admitted=AdmitSetup(spec, mat, stages, part);
