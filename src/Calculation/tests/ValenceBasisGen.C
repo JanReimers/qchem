@@ -50,7 +50,7 @@ TEST(ValenceBasisGen, Fluorine_q7)
     // hand-off limit cycle ([F,D] 0.13-0.85, never under its engage gate) until its waiting phase took the DeclinedDirectMinRelax cap
     // (2026-11-17, the twin below); DIIS, the Ladder, directmin and now GDM all converge to -24.2047246 (the fit gave -24.2047251).
     r.accelerator    = "Ladder";
-    r.shells         = { {0, EvenTemperedWindow(8, 0.12, 40.0)},
+    r.exponentSets         = { {0, EvenTemperedWindow(8, 0.12, 40.0)},
                          {1, EvenTemperedWindow(6, 0.14, 12.0)} };
     GeneratedBasis g = GenerateValenceBasis(r, /*TMPTRACE*/true);
     std::cout << "[gen F] E=" << g.energy << " conv=" << g.converged << "\n" << g.block << std::endl;
@@ -72,7 +72,7 @@ TEST(ValenceBasisGen, Fluorine_q7_StandaloneGDMWaitsUnderTheRelaxCapAndReachesTh
     {
         ValenceBasisRecipe r;
         r.element="F"; r.Zion=7; r.electrons=8; r.accelerator=acc;
-        r.shells = { {0, EvenTemperedWindow(8, 0.12, 40.0)}, {1, EvenTemperedWindow(6, 0.14, 12.0)} };
+        r.exponentSets = { {0, EvenTemperedWindow(8, 0.12, 40.0)}, {1, EvenTemperedWindow(6, 0.14, 12.0)} };
         return r;
     };
     const GeneratedBasis ladder=GenerateValenceBasis(recipe("Ladder"));
@@ -93,7 +93,7 @@ TEST(ValenceBasisGen, Sodium_q1)
     r.element        = "Na";
     r.Zion           = 1;
     r.electrons      = 1;
-    r.shells         = { {0, EvenTemperedWindow(5, 0.03, 2.0)},
+    r.exponentSets         = { {0, EvenTemperedWindow(5, 0.03, 2.0)},
                          {1, EvenTemperedWindow(2, 0.05, 0.3)} };   // p polarization
     GeneratedBasis g = GenerateValenceBasis(r);
     std::cout << "[gen Na] E=" << g.energy << " conv=" << g.converged << "\n" << g.block << std::endl;
@@ -107,11 +107,11 @@ TEST(ValenceBasisGen, Sodium_q1)
 // V3.1/V3.2 (doc/CleanupCandidates.md): the fully-polarized ONE-electron pseudo-atom (Na q1 doublet,
 // nUp=1 nDown=0) and the riding-along unoccupied p window.  The library Na entry was hand-constructed to
 // dodge exactly this, so these are the regression anchors for the empty-minority-channel atom SCF.
-TEST(ValenceBasisGen, SodiumSeedDensityUnpolarizedWithPolarizationShell)
+TEST(ValenceBasisGen, SodiumSeedDensityUnpolarizedWithPolarizationExponentSet)
 {
     ValenceBasisRecipe r;
     r.element="Na"; r.Zion=1; r.electrons=1;
-    r.shells={ {0, EvenTemperedWindow(5, 0.03, 2.0)}, {1, EvenTemperedWindow(2, 0.09, 0.3)} };
+    r.exponentSets={ {0, EvenTemperedWindow(5, 0.03, 2.0)}, {1, EvenTemperedWindow(2, 0.09, 0.3)} };
     GeneratedSeedDensity g = GenerateSeedDensity(r);
     EXPECT_NEAR(g.charge, 1.0, 0.01);
     EXPECT_EQ(g.moment, 0.0);
@@ -123,7 +123,7 @@ TEST(ValenceBasisGen, ElectronsUnsetIsNeutralAndZeroIsRefused)
 {
     ValenceBasisRecipe r;
     r.element="Na"; r.Zion=1;                                        // electrons left unset
-    r.shells={ {0, EvenTemperedWindow(5, 0.03, 2.0)} };
+    r.exponentSets={ {0, EvenTemperedWindow(5, 0.03, 2.0)} };
     EXPECT_NEAR(GenerateSeedDensity(r).charge, 1.0, 0.01);          // neutral Na q1
     r.electrons=0;                                                   // Na+: nothing to validate or seed
     EXPECT_THROW(GenerateSeedDensity(r),  std::invalid_argument);
@@ -135,18 +135,18 @@ TEST(ValenceBasisGen, SodiumSeedDensitySpinResolved)             // V3.1: empty 
 {
     ValenceBasisRecipe r;
     r.element="Na"; r.Zion=1; r.electrons=1;
-    r.shells={ {0, EvenTemperedWindow(5, 0.03, 2.0)} };
+    r.exponentSets={ {0, EvenTemperedWindow(5, 0.03, 2.0)} };
     r.spinResolved=true;
     GeneratedSeedDensity g = GenerateSeedDensity(r);
     EXPECT_NEAR(g.charge, 1.0, 0.01);
     EXPECT_NEAR(g.moment, 1.0, 0.05);   // one unpaired electron, all of it in the up channel
 }
 
-TEST(ValenceBasisGen, SodiumSeedDensitySpinResolvedWithPolarizationShell)   // V3.2 on the polarized path
+TEST(ValenceBasisGen, SodiumSeedDensitySpinResolvedWithPolarizationExponentSet)   // V3.2 on the polarized path
 {
     ValenceBasisRecipe r;
     r.element="Na"; r.Zion=1; r.electrons=1;
-    r.shells={ {0, EvenTemperedWindow(5, 0.03, 2.0)}, {1, EvenTemperedWindow(2, 0.09, 0.3)} };
+    r.exponentSets={ {0, EvenTemperedWindow(5, 0.03, 2.0)}, {1, EvenTemperedWindow(2, 0.09, 0.3)} };
     r.spinResolved=true;
     GeneratedSeedDensity g = GenerateSeedDensity(r);
     EXPECT_NEAR(g.charge, 1.0, 0.01);
@@ -163,8 +163,8 @@ TEST(ValenceBasisGen, FluorineSeedDensityAnionIsDiffuse)
 {
     auto window = []{ return std::vector<std::pair<int,std::vector<double>>>{
         {0, EvenTemperedWindow(8, 0.12, 40.0)}, {1, EvenTemperedWindow(6, 0.14, 12.0)} }; };
-    ValenceBasisRecipe neutral; neutral.element="F"; neutral.Zion=7; neutral.electrons=7; neutral.shells=window();
-    ValenceBasisRecipe anion;   anion.element  ="F"; anion.Zion  =7; anion.electrons  =8; anion.shells  =window(); anion.accelerator="Ladder";   // see Fluorine_q7
+    ValenceBasisRecipe neutral; neutral.element="F"; neutral.Zion=7; neutral.electrons=7; neutral.exponentSets=window();
+    ValenceBasisRecipe anion;   anion.element  ="F"; anion.Zion  =7; anion.electrons  =8; anion.exponentSets  =window(); anion.accelerator="Ladder";   // see Fluorine_q7
 
     GeneratedSeedDensity n = GenerateSeedDensity(neutral);
     GeneratedSeedDensity a = GenerateSeedDensity(anion);
@@ -187,13 +187,13 @@ TEST(ValenceBasisGen, AssembleValenceLowqFile)
 {
     ValenceBasisRecipe f;
     f.element="F"; f.Zion=7; f.electrons=8; f.accelerator="Ladder";   // F-: see Fluorine_q7
-    f.shells={ {0, EvenTemperedWindow(8, 0.12, 40.0)}, {1, EvenTemperedWindow(6, 0.14, 12.0)} };
+    f.exponentSets={ {0, EvenTemperedWindow(8, 0.12, 40.0)}, {1, EvenTemperedWindow(6, 0.14, 12.0)} };
     ValenceBasisRecipe na;
     na.element="Na"; na.Zion=1; na.electrons=1;
-    na.shells={ {0, EvenTemperedWindow(5, 0.03, 2.0)}, {1, EvenTemperedWindow(2, 0.05, 0.3)} };
+    na.exponentSets={ {0, EvenTemperedWindow(5, 0.03, 2.0)}, {1, EvenTemperedWindow(2, 0.05, 0.3)} };
     ValenceBasisRecipe al;                          // Al metal (3s^2 3p^1), generated via CLIapps/valgen
     al.element="Al"; al.Zion=3; al.electrons=3;     // window tuned via the basis-usage heat map (0.75 mHa above the PP floor)
-    al.shells={ {0, EvenTemperedWindow(6, 0.04, 4.0)}, {1, EvenTemperedWindow(5, 0.05, 2.5)} };
+    al.exponentSets={ {0, EvenTemperedWindow(6, 0.04, 4.0)}, {1, EvenTemperedWindow(5, 0.05, 2.5)} };
 
     std::vector<std::string> blocks = { GenerateValenceBasis(f).block, GenerateValenceBasis(na).block,
                                         GenerateValenceBasis(al).block };
@@ -217,7 +217,7 @@ TEST(ValenceBasisGen, BasisUsageSumsToElectronCount)
     rpt::ClearGlobal();
     ValenceBasisRecipe r;
     r.element="Al"; r.Zion=3; r.electrons=3;
-    r.shells={ {0, EvenTemperedWindow(6, 0.04, 4.0)}, {1, EvenTemperedWindow(5, 0.05, 2.5)} };
+    r.exponentSets={ {0, EvenTemperedWindow(6, 0.04, 4.0)}, {1, EvenTemperedWindow(5, 0.05, 2.5)} };
     { rpt::Run run("valgen Al validate"); GenerateValenceBasis(r); }   // the test is the driver: its run records the atom's scf.basisUsage.usage
 
     double sum=0.0; size_t nrows=0; bool found=false;
@@ -406,7 +406,7 @@ TEST(ValenceBasisGen, ASharedSPWindowValidatesAndReadsBackWithEveryL)
     const std::vector<double> w=EvenTemperedWindow(6, 0.04, 4.0);
     ValenceBasisRecipe al;
     al.element="Al"; al.Zion=3; al.electrons=3;
-    al.shells={ {0, w}, {1, w} };
+    al.exponentSets={ {0, w}, {1, w} };
     const GeneratedBasis g=GenerateValenceBasis(al);
     EXPECT_TRUE(g.converged);
     EXPECT_GT(g.energy, -2.5) << "not a variational collapse";

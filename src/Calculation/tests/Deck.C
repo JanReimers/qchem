@@ -1590,9 +1590,9 @@ TEST(Deck, AGradientNeedsAStationarityGateAndAPlusUProjectorWithADerivative)
     const std::string energyOnly=msg(base({{"scf",{{"minFD","off"},{"minDeltaRhoPerElectron","off"},{"minDeltaE",1e-8}}}}));
     EXPECT_NE(energyOnly.find("stationary density"),std::string::npos) << energyOnly;
     EXPECT_NE(energyOnly.find("To fix this, please state scf.minFD"),std::string::npos) << energyOnly;
-    const json ortho={{"site",0},{"l",1},{"U_eV",2.0},{"orthoAtomic",true}}, shells={{"site",0},{"l",1},{"U_eV",2.0},{"projector","siteLMultiplets"}};
+    const json ortho={{"site",0},{"l",1},{"U_eV",2.0},{"orthoAtomic",true}}, siteLMultiplets={{"site",0},{"l",1},{"U_eV",2.0},{"projector","siteLMultiplets"}};
     EXPECT_NE(msg(base({{"solid",{{"hubbard",{ortho}}}}})).find("orthoAtomic"),std::string::npos);
-    EXPECT_NE(msg(base({{"solid",{{"hubbard",{shells}}}}})).find("siteLMultiplets"),std::string::npos);
+    EXPECT_NE(msg(base({{"solid",{{"hubbard",{siteLMultiplets}}}}})).find("siteLMultiplets"),std::string::npos);
     EXPECT_EQ(msg(base({{"solid",{{"hubbard",{{{"site",0},{"l",1},{"U_eV",2.0}}}}}}})),"NO THROW") << "the pseudo-atomic default has its derivative";
     EXPECT_NE(msg(json{{"structure","Si_diamond"},{"postSCF",{{{"gradient",{{"cel",true}}}}}}}).find("unknown key"),std::string::npos);
 }

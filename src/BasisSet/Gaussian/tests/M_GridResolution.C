@@ -101,7 +101,7 @@ TEST(GridResolution, AnEpsOutsideTheUnitIntervalIsRefused)
 
 //! The s-formula answer and an l>0 shell (user note, 2026-11-02): r^l e^{-a r^2}, measured against ITS peak (r0^2 = l/2a), sits at
 //! eps (2eL/l)^{l/2} at the returned radius -- above eps, but within that stated margin, for every shell of every block.
-TEST(GridResolution, AnLShellsTailStaysWithinItsPrefactorMargin)
+TEST(GridResolution, AnLMultipletsTailStaysWithinItsPrefactorMargin)
 {
     const Molecule m=MakeWater();
     const auto bs=Water(m);

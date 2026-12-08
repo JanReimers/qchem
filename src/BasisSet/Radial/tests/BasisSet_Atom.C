@@ -471,7 +471,7 @@ TEST_F(BasisSet_BS,Overlap) {TestOverlap(3e-11);}
 // A g shell (l = 4) works, not just builds (D-WARNINGS 2026-12-03: the old boundary-drop loop wrapped for l > 3 and aborted; user:
 // "an excited state calculation could require g functions").  Independent value: the analytic overlap of the l = 4 block against a
 // quadrature of the same functions on the atom mesh, as TestOverlap does for s..f.
-TEST_F(BasisSet_BS,AGShellOverlapMatchesItsQuadrature)
+TEST_F(BasisSet_BS,AGaussianContractionOverlapMatchesItsQuadrature)
 {
     BSpline::Evaluator<6> g(5,0.01,20.0,Symmetry::YFactory(4));
     const size_t N=g.size();
@@ -556,7 +556,7 @@ TEST(RadialHandGradient, EveryRadialFamilysGradientIsTheFiniteDifferenceOfItsVal
 // OpenWork §3 "valgen's usage heat map shows Gaussian exponents DOUBLED" (2026-11-02; closed 2026-11-11): the heat map labels its rows
 // from basis.exponents, which each exponential shell ANNOUNCES as it is built.  The announced values must be the exponents the caller
 // stated (alpha in exp(-alpha r^2) / exp(-zeta r)), for every l of a Gaussian and a Slater basis -- so the heat map's labels are the .bsd's.
-TEST(BasisSet_Atom, EachShellAnnouncesTheExponentsItWasGiven)
+TEST(BasisSet_Atom, EachExponentSetAnnouncesTheExponentsItWasGiven)
 {
     const std::vector<double> given={0.25,0.5,1,2.0,4.0};
     for (Type t : {Type::Gaussian, Type::Slater})

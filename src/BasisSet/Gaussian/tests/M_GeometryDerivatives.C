@@ -218,7 +218,7 @@ TEST(GeometryDerivatives, PG_CartsPullbacksAreTheFiniteDifferenceOfItsOwnMatrice
 // (0.3 bohr) and far (3 bohr) from the centres, and ON the z axis through each centre (x - C_x = 0 exactly: a branch on a zero coordinate,
 // as intpow has, would make AD read 0 there for a p_x function).  Step h = 1e-5: the error h²/6 |φ‴| is about 2e-11 |φ‴|, and |φ‴| ≲ (2α)^{3/2} for the exponents probed (≲ 1e3 for the DZVP
 // cores at 0.3 bohr), so 1e-7 absolute (relative above 1) is ≥ 5× the estimate.  The magnitude screen (|φ| < 1e-10 → 0) never fires here.
-TEST(GeometryDerivatives, PG_CartsGradientIsTheFiniteDifferenceOfItsValuesForEveryShellType)
+TEST(GeometryDerivatives, PG_CartsGradientIsTheFiniteDifferenceOfItsValuesForEveryLMultipletType)
 {
     const auto h2o=Water();
     const auto R=Sites(*h2o);
@@ -249,7 +249,7 @@ TEST(GeometryDerivatives, PG_CartsGradientIsTheFiniteDifferenceOfItsValuesForEve
 // central difference of Gradient(r) along v, at the same shells and points as GATE 2 and two directions (one off-axis, one along z, so a
 // p_x function on the z axis through its centre is probed).  Step h = 1e-5: the FD error is h²/6 |∂³(v·∇χ)|, one derivative above GATE 2's.
 // Gate 1e-6 (relative above 1); measured worst 9.1e-9 (2026-11-27), so the gate has two orders of headroom and still catches a wrong term.
-TEST(GeometryDerivatives, PG_CartsHessianTimesIsTheFiniteDifferenceOfItsGradientForEveryShellType)
+TEST(GeometryDerivatives, PG_CartsHessianTimesIsTheFiniteDifferenceOfItsGradientForEveryLMultipletType)
 {
     const auto h2o=Water();
     const auto R=Sites(*h2o);
