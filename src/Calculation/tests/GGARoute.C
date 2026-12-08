@@ -184,7 +184,7 @@ TEST(GGARoute, TheBeckeDeltaRouteRunsAGGAAndSaysSo)
         }
 }
 
-// XCMeshInvariance (4), ITS FIRST GATE (controller 2026-12-02): with the mesh unstated, an imposed run and a free run with symmetric numerics
+// QuadratureMeshInvariance (4), ITS FIRST GATE (controller 2026-12-02): with the mesh unstated, an imposed run and a free run with symmetric numerics
 // (quadratureMeshSymmetric, the default) build the SAME site-adapted invariant mesh, so they must enter the SAME rung.  Before, the entry asked
 // `imposed` alone: Li bcc PBE k222 entered L 47 imposed and L 53 free, a 3.6e-7 Ha split that was the mesh, not the gradient fold.  A free
 // run on the PLAIN mesh (quadratureMeshSymmetric false) is a different mesh, and its ladder is the plain one.

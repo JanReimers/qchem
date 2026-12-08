@@ -1875,7 +1875,7 @@ std::shared_ptr<const SolidSetup> SizedBySavedState(const std::shared_ptr<const 
     SolidSetup::GridEdit edit{.tolerances=t, .rastersResolved=true, .source=SolidSetup::RasterSource::SavedState, .why=why};
     if (adoptBall) edit.cutoffFactor=*cf;
     auto adopted=setup->Regridded(edit);
-    // The XC-mesh rung is NOT a GridEdit field: lane S takes the rung and route sites with its XCMeshInvariance policy (OOD-SOLID-Cleanup
+    // The XC-mesh rung is NOT a GridEdit field: lane S takes the rung and route sites with its QuadratureMeshInvariance policy (OOD-SOLID-Cleanup
     // row "Setup edits by copy-and-patch move onto SetupEdit", split 2026-12-02), so it is still patched here.
     if (rungMesh) adopted->quadratureMesh=*rungMesh;
     return adopted;
@@ -2785,14 +2785,14 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
             {
                 if (climb.raises>0) quadratureMeshNext=climb.mesh;
                 if (climb.end==qcMesh::BeckeClimbResult::End::AxisEnd) xcLadderEnd=climb.why;
-                // POLICY XCMeshAngularUnaudited (lane S 2026-12-03): a climb whose angular axis ran out -- a site without the invariant rule at
+                // POLICY QuadratureMeshAngularUnaudited (lane S 2026-12-03): a climb whose angular axis ran out -- a site without the invariant rule at
                 // the next degree (MnO's 12-op site past 53), or the ladder's end -- keeps the mesh it has and says, by name, that the angular
                 // error there is unmeasured.  The run is right to the measured part only: WARN AND RUN.
                 if (climb.end==qcMesh::BeckeClimbResult::End::AxisEnd)
                 {
                     report::json detail={{"mesh",BeckeName(climb.mesh)}};
                     if (climb.missingRule) {detail["site"]=climb.missingRule->site; detail["missingDegree"]=climb.missingRule->degree; detail["builder"]=climb.missingRule->why;}
-                    policy::Report("XCMeshAngularUnaudited", "the XC mesh stays at "+BeckeName(climb.mesh)+", its angular error UNAUDITED there",
+                    policy::Report("QuadratureMeshAngularUnaudited", "the XC mesh stays at "+BeckeName(climb.mesh)+", its angular error UNAUDITED there",
                                    policy::Verdict::Warn, climb.why+(climb.missingRule ? " (an invariant mesh: state solid.meshSymmetric false on a free run for "
                                    "the plain mesh's full ladder, or state mesh to take the mesh as it is)" : ""), std::nullopt, detail);
                 }
@@ -3094,7 +3094,7 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
         if (!(t==itsImp->setup->opts.solid.tolerances)) edit.source=SolidSetup::RasterSource::Pilot;   // only quadratureMesh / the ball rising leaves the rasters' source
         if (ballNext) edit.cutoffFactor=*ballNext;
         auto sized=itsImp->setup->Regridded(edit);
-        // The XC-mesh rung and the XC route are NOT GridEdit fields: lane S takes them with its XCMeshInvariance policy (OOD-SOLID-Cleanup
+        // The XC-mesh rung and the XC route are NOT GridEdit fields: lane S takes them with its QuadratureMeshInvariance policy (OOD-SOLID-Cleanup
         // row "Setup edits by copy-and-patch move onto SetupEdit", split 2026-12-02), so they are still patched on the regridded copy.
         if (quadratureMeshNext) sized->quadratureMesh=*quadratureMeshNext;
         if (switchNow)
@@ -3153,12 +3153,12 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
     {
         const std::string mesh=BeckeName(itsImp->setup->quadratureMesh);
         std::cout<<tag<<"WARNING: the STATED XC mesh "<<mesh<<" misses eps: its rung audit delivers "<<miss(xcStatedMiss)<<std::endl;
-        policy::Report("StatedXCMeshMissesEps", mesh+" kept as stated", policy::Verdict::Warn,
+        policy::Report("StatedQuadratureMeshMissesEps", mesh+" kept as stated", policy::Verdict::Warn,
                        "the XC-mesh audit (each axis against its next rung, at the converged D) delivers "+miss(xcStatedMiss)
                        +": a stated grid is honoured and reported, never raised (pin 31 rule 3); state mesh Auto to let the pilot size it");
         statedOver.push_back({{"grid","mesh"},{"value",mesh},{"delivered",xcStatedMiss},{"target",target}});
     }
-    // AN UNSTATED BECKE MESH REPORTS WHERE EPS PUT IT (the molecule's MolecularXCMeshSettled / NotSettled, the same rule): the row a user reads
+    // AN UNSTATED BECKE MESH REPORTS WHERE EPS PUT IT (the molecule's MolecularQuadratureMeshSettled / NotSettled, the same rule): the row a user reads
     // to see that eps moved the mesh, and why.
     const bool quadratureMeshStated=itsImp->setup->opts.quadratureMesh->cellKind!=qcMesh::UnitCellKind::Auto && !itsImp->setup->opts.quadratureMeshKindOnly;
     const bool pilotSizedABeckeMesh=(xcEntry.cellKind==qcMesh::UnitCellKind::Becke || switchedToBecke) && qcMesh::BeckePilotRoleOf(quadratureMeshStated)==qcMesh::BeckePilotRole::Climb;
@@ -3169,7 +3169,7 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
         const std::string mesh=BeckeName(itsImp->setup->quadratureMesh),
                           entered=switchedToBecke ? BeckeName(qcMesh::BeckeXCParams())+" after the uniform route" : BeckeName(xcEntry);
         const bool settled=itsImp->pilotCost.settled;
-        const std::string name   = settled ? "SolidXCMeshSettled" : "SolidXCMeshNotSettled";
+        const std::string name   = settled ? "SolidQuadratureMeshSettled" : "SolidQuadratureMeshNotSettled";
         const std::string decided= settled ? "the Becke XC mesh "+mesh+" (entered at "+entered+")" : "the Becke XC mesh stops at "+mesh+" (entered at "+entered+")";
         const std::string reason = settled
             ? "the mesh is unstated, so the pilot sizes it from eps: climbed at the converged density until both axes meet the target "+tg.str()+" Ha on "+measure+" (each axis against its next rung)"
@@ -3991,7 +3991,7 @@ SolidCalculation::HubbardLinearResponse(ivec3_t Nq, const KrylovParams& krylov, 
     std::optional<qchem::Response::OrbitalImages> images;
     if (littleGroupK)
     {
-        // POLICY LittleGroupOnAPlainMesh (lane S 2026-12-03, with XCMeshInvariance): the reduction measures each op on the orbitals to 1e-6
+        // POLICY LittleGroupOnAPlainMesh (lane S 2026-12-03, with QuadratureMeshInvariance): the reduction measures each op on the orbitals to 1e-6
         // and REJECTS the ops the XC numerics break, so on a plain free Becke mesh (F off by ~5e-4 under every op, measured) it reduces
         // nothing: the answer is the full mesh's (fails closed on the NUMBER, gate ResponseLittleGroup.*_ReducedEqualsFull_Long), only the
         // speed-up is lost.  Right answer at the full cost = WARN AND RUN, naming what would have bought the reduction.
@@ -4000,7 +4000,7 @@ SolidCalculation::HubbardLinearResponse(ivec3_t Nq, const KrylovParams& krylov, 
         if (reductionLostToAPlainBeckeMesh)
             policy::Report("LittleGroupOnAPlainMesh", "little-group reduction requested on a plain XC mesh: expect no reduction (the full mesh's cost)",
                            policy::Verdict::Warn,
-                           "the free run's Becke mesh is plain (policy XCMeshInvariance: no consumer was stated at setup), so the orbital "
+                           "the free run's Becke mesh is plain (policy QuadratureMeshInvariance: no consumer was stated at setup), so the orbital "
                            "measurement rejects the ops its numerics break and every (q, J) solves on the full k mesh; the answer is unchanged.  "
                            "State solid.meshSymmetric true (or, through a deck, hubbardLinearResponse.littleGroupK) when the ground state is built",
                            std::nullopt, report::json{{"kBlocks", itsImp->bs->GetNumIBS()}});
@@ -4280,7 +4280,7 @@ static std::shared_ptr<const SolidSetup> GeometryClientSetup(std::shared_ptr<con
         const bool toBecke=setup->quadratureMesh.cellKind!=qcMesh::UnitCellKind::Becke;
         if (toBecke || !setup->rastersResolved)
         {
-            // NOT a GridEdit (the XC mesh rung and route): lane S takes this site with its XCMeshInvariance policy (OOD-SOLID-Cleanup row
+            // NOT a GridEdit (the XC mesh rung and route): lane S takes this site with its QuadratureMeshInvariance policy (OOD-SOLID-Cleanup row
             // "Setup edits by copy-and-patch move onto SetupEdit", split 2026-12-02).
             auto becke=std::make_shared<SolidSetup>(*setup);
             if (toBecke) becke->quadratureMesh=qcMesh::BeckeXCParams();

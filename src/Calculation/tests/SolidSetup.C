@@ -582,7 +582,7 @@ TEST(SolidSetup, ACellSymmetricToItsStatedDigitsIsSnappedBeforeAnythingIsBuilt)
     EXPECT_EQ(setup->lattice.GetSpaceGroup().Order(), 12u) << "R-3m";
     EXPECT_LT(OrthogonalityError(setup->lattice), 1e-14) << "the setup's lattice carries the group exactly";
     EXPECT_EQ(setup->lattice.GetSymmetryTol(), RunOptions{}.symmetryTol) << "the lattice carries the run's tolerance";
-    EXPECT_EQ(setup->opts.solid.quadratureMeshSymmetric, std::optional<bool>(false)) << "a snapped free run with nothing consuming invariance: the plain mesh (policy XCMeshInvariance)";
+    EXPECT_EQ(setup->opts.solid.quadratureMeshSymmetric, std::optional<bool>(false)) << "a snapped free run with nothing consuming invariance: the plain mesh (policy QuadratureMeshInvariance)";
     const auto rows=SnapRows("SnapEightDigit");
     ASSERT_EQ(rows.size(), 1u);
     EXPECT_EQ(rows[0]["verdict"], "choose") << rows[0].dump();
@@ -677,7 +677,7 @@ TEST(SolidSetup, BothBasisPathsFileOneElementsRowPerElementUnderBasis)
     EXPECT_LT(naFunctions[true], naFunctions[false]) << "the trimmed run's row is its trimmed basis, not the file's";
 }
 
-// POLICY XCMeshInvariance (lane S 2026-12-02, PARKED for the user's ruling): a FREE run's unstated quadratureMeshSymmetric resolves PLAIN unless a
+// POLICY QuadratureMeshInvariance (lane S 2026-12-02, PARKED for the user's ruling): a FREE run's unstated quadratureMeshSymmetric resolves PLAIN unless a
 // little-group response consumes the invariance; a stated value wins; an imposed run's mesh is its group's, so the policy neither decides
 // nor files a row.  The row names the consumer and both meshes' modelled point counts on the resolved recipe.
 TEST(SolidSetup, AFreeRunsUnstatedQuadratureMeshIsPlainUnlessALittleGroupResponseConsumesTheInvariance)
@@ -690,7 +690,7 @@ TEST(SolidSetup, AFreeRunsUnstatedQuadratureMeshIsPlainUnlessALittleGroupRespons
         std::shared_ptr<const SolidSetup> s;
         { report::Run run(tag);
           s=SolidSetup::Resolve(Lattice_3D(*si.cell, ivec3_t(1,1,1)), GaussianBasisRecipe{.data=BasisSetData::SIPP}, o); }
-        return std::make_pair(s, PolicyRows(tag, "XCMeshInvariance"));
+        return std::make_pair(s, PolicyRows(tag, "QuadratureMeshInvariance"));
     };
     {
         const auto [s, rows]=resolve("xcinv free unstated", std::nullopt, false, false);

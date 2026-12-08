@@ -159,7 +159,7 @@ struct RunOptions
     //! Becke mesh).  A stated mesh is honoured (audited, never raised).
     std::optional<qcMesh::MeshParams> quadratureMesh;
     //! \brief THE KIND STATED, THE RECIPE SIZED (controller ruling 2026-11-26, lane B selector A): \c quadratureMesh states \c cellKind Becke and NO
-    //! recipe field (the deck's `xc.mesh {"cellKind": "Becke"}`), so a SOLID runs the Becke route with its mesh sized by eps -- entered at
+    //! recipe field (the deck's `mesh {"cellKind": "Becke"}`), so a SOLID runs the Becke route with its mesh sized by eps -- entered at
     //! the calibrated recipe and climbed by the raster pilot as an unstated mesh is (policy SolidXCRoute: "Becke stated; mesh sized by eps").
     //! Any stated recipe field keeps a stated mesh's meaning: audited, WARN on a miss, never raised.  The deck reader sets it; a library
     //! caller states the kind alone by setting it beside \c quadratureMesh = \c qcMesh::BeckeXCParams().  (A molecule reads its own rule: an
@@ -397,7 +397,7 @@ struct RunOptions
         //! BREAKS the group, which the invariant mesh cannot: its group, and so its points, change with the geometry.  The open question
         //! (OpenWork, X): a session invariant under the group the WHOLE session keeps (a symmetry-preserving relaxation keeps its space
         //! group), so one mesh serves both.
-        //! UNSTATED (\c std::nullopt) = the setup decides (policy \c XCMeshInvariance, \c SolidSetup::Resolve; lane S 2026-12-02, PARKED for the
+        //! UNSTATED (\c std::nullopt) = the setup decides (policy \c QuadratureMeshInvariance, \c SolidSetup::Resolve; lane S 2026-12-02, PARKED for the
         //! user's ruling): PLAIN unless \c littleGroupResponse (below) consumes the invariance.  MEASURED: a free SCF keeps every k block on
         //! either mesh (Li bcc PBE k222: 8 real blocks), while the invariant mesh costs 2.6-3.1x the points (MnBox Γ 9480 -> 24672; LiCoO₂
         //! PBE+U k222 255k -> 788k, whose dense GGA tables were then refused at 10.9 GB).  A STATED value always wins.  The setup resolves

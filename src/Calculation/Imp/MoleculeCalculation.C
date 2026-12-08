@@ -990,7 +990,7 @@ void MoleculeCalculation::PilotMesh(const SCFParams& params)
         if (climb.raises==0) { itsPilotCost.settled = climb.end==qcMesh::BeckeClimbResult::End::Settled; break; }
         if (round+1>=kPilotRounds) { itsPilotCost.settled=false; endWhy="the pilot's round cap ("+std::to_string(kPilotRounds)+")"; break; }
         // RAISED: rebuild the point on the settled rung and re-converge ONCE from this D (the carry: same basis, block for block).
-        // An XC-mesh edit, not a GridEdit: lane S takes it with its XCMeshInvariance policy (OOD-SOLID-Cleanup row "Setup edits by
+        // An XC-mesh edit, not a GridEdit: lane S takes it with its QuadratureMeshInvariance policy (OOD-SOLID-Cleanup row "Setup edits by
         // copy-and-patch move onto SetupEdit", split 2026-12-02).
         auto next=std::make_shared<MoleculeSetup>(*itsSetup);
         next->quadratureMesh=climb.mesh;
@@ -1007,7 +1007,7 @@ void MoleculeCalculation::PilotMesh(const SCFParams& params)
     // FREEZE (§2 rule 4): a session steps every later point on this mesh.  A stated mesh stays stated (it was never the pilot's to move).
     if (!stated)
     {
-        // An XC-mesh edit, not a GridEdit: lane S takes it with its XCMeshInvariance policy (OOD-SOLID-Cleanup row "Setup edits by
+        // An XC-mesh edit, not a GridEdit: lane S takes it with its QuadratureMeshInvariance policy (OOD-SOLID-Cleanup row "Setup edits by
         // copy-and-patch move onto SetupEdit", split 2026-12-02).
         auto sized=std::make_shared<MoleculeSetup>(*itsSetup);
         sized->meshResolved=true;
@@ -1022,18 +1022,18 @@ void MoleculeCalculation::PilotMesh(const SCFParams& params)
     if (itsPilotCost.statedOver)
     {
         std::cout<<tag<<"WARNING: the STATED XC mesh "<<MeshName(itsSetup->quadratureMesh)<<" misses the target "<<target<<"; honoured (leave the mesh unstated to let the run size it)"<<std::endl;
-        policy::Report("StatedXCMeshMissesEps", "the stated Becke XC mesh "+MeshName(itsSetup->quadratureMesh)+" is kept", policy::Verdict::Warn,
+        policy::Report("StatedQuadratureMeshMissesEps", "the stated Becke XC mesh "+MeshName(itsSetup->quadratureMesh)+" is kept", policy::Verdict::Warn,
                        "a stated mesh is honoured, never raised (pin 31 rule 3), and its delivered error is over the target "+std::to_string(target)
                        +" on "+(onE ? "|ΔE|" : "max|ΔH_ij|"));
     }
     else if (!stated && itsPilotCost.settled)
-        policy::Report("MolecularXCMeshSettled", "the Becke XC mesh "+MeshName(itsSetup->quadratureMesh)+" (entered at "+MeshName(entry)+")", policy::Verdict::Choose,
+        policy::Report("MolecularQuadratureMeshSettled", "the Becke XC mesh "+MeshName(itsSetup->quadratureMesh)+" (entered at "+MeshName(entry)+")", policy::Verdict::Choose,
                        "climbed at the converged density until both axes meet the target "+std::to_string(target)+" on "+(onE ? "|ΔE|" : "max|ΔH_ij|")
                        +FitCaveat(target)+"; "+cost);
     else if (!stated)
     {
         std::cout<<tag<<"WARNING: the XC mesh is NOT SETTLED at "<<MeshName(itsSetup->quadratureMesh)<<": "<<endWhy<<std::endl;
-        policy::Report("MolecularXCMeshNotSettled", "the Becke XC mesh stops at "+MeshName(itsSetup->quadratureMesh), policy::Verdict::Warn,
+        policy::Report("MolecularQuadratureMeshNotSettled", "the Becke XC mesh stops at "+MeshName(itsSetup->quadratureMesh), policy::Verdict::Warn,
                        endWhy+"; the delivered error may be over the target "+std::to_string(target)+"; "+cost);
     }
 }
@@ -1156,7 +1156,7 @@ std::shared_ptr<const MoleculeSetup> SizedBySavedState(const std::shared_ptr<con
     };
     const auto nR=one("grids.meshRadial"), L=one("grids.meshDegree"), eps=one("accuracy.eps");
     if (!(nR && L && eps && *eps==setup->opts.accuracy.eps)) return nullptr;
-    // An XC-mesh edit, not a GridEdit: lane S takes it with its XCMeshInvariance policy (OOD-SOLID-Cleanup row "Setup edits by
+    // An XC-mesh edit, not a GridEdit: lane S takes it with its QuadratureMeshInvariance policy (OOD-SOLID-Cleanup row "Setup edits by
     // copy-and-patch move onto SetupEdit", split 2026-12-02).
     auto adopted=std::make_shared<MoleculeSetup>(*setup);
     adopted->quadratureMesh.nRadial=int(*nR);

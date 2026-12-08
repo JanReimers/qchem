@@ -612,8 +612,8 @@ std::string ForceAndStressMisfit(const PESPoint& p, const OracleForcesAndStress&
 
 // The policy rows of a filed run, read back from the run report (the deck gates' check that a POLICY reported itself).  Moved here from
 // NaF.C 2026-11-28 (lane B selector A) when the route-switch gate moved to Si.
-//! The policy rows named \a name* (default: the XC-mesh rows SolidXCMeshSettled / NotSettled) of the LAST run filed under \a prefix.
-std::vector<qchem::report::json> QuadratureMeshRows(const std::string& prefix, const std::string& name="SolidXCMesh")
+//! The policy rows named \a name* (default: the XC-mesh rows SolidQuadratureMeshSettled / NotSettled) of the LAST run filed under \a prefix.
+std::vector<qchem::report::json> QuadratureMeshRows(const std::string& prefix, const std::string& name="SolidQuadratureMesh")
 {
     const auto& G=qchem::report::GlobalReport();
     const qchem::report::json* last=nullptr;

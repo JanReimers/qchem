@@ -62,10 +62,10 @@ inline constexpr double kUniformMargin = 2.0;
 //!   least as well as the production Becke mesh, for 4-15x fewer points).  Its verdict is reported by \c SolidXCRoute.  A sharpness that
 //!   is not \c Known() takes the Becke recipe, the SAFE grid: Becke is correct for every system and merely wasteful for smooth ones.
 //! - a STATED \c Uniform or \c Becke is HONOURED, with an ASYMMETRIC warn-and-run row: a uniform mesh too coarse for the system
-//!   (\c SolidXCMeshUniformCoarse) or dearer than Becke (\c SolidXCMeshUniformDearer), a Becke mesh denser than a smooth system needs
-//!   (\c SolidXCMeshBeckeDenser).  Any Becke mesh the run takes is checked radially (\c SolidXCMeshRadial, \c kRadialRatioFloor).
+//!   (\c SolidQuadratureMeshUniformCoarse) or dearer than Becke (\c SolidQuadratureMeshUniformDearer), a Becke mesh denser than a smooth system needs
+//!   (\c SolidQuadratureMeshBeckeDenser).  Any Becke mesh the run takes is checked radially (\c SolidQuadratureMeshRadial, \c kRadialRatioFloor).
 //! - \a allowBecke false (\c RunPolicy::BeckeXC, \c CP2K_COMPAT): the uniform grid, sized from the basis, whatever was asked
-//!   (\c SolidXCMeshVetoed): CP2K evaluates V_xc on its uniform realspace grid, so a head-to-head row must too.
+//!   (\c SolidQuadratureMeshVetoed): CP2K evaluates V_xc on its uniform realspace grid, so a head-to-head row must too.
 //!
 //! THROWS \c std::invalid_argument for a grid field set beside Auto (\c qcMesh::RequireNoRecipeUnderAuto).
 qcMesh::MeshParams ResolveQuadratureMesh(const qcMesh::MeshParams& asked, const qcMesh::QuadratureMeshSharpness& s, bool allowBecke=true);

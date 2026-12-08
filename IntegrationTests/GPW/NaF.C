@@ -353,7 +353,7 @@ TEST(GPW_NaF, Γ_Imp_EnergyRunSizesItsBeckeMeshFromEps_Long)
         const auto rows=QuadratureMeshRows("NaF_rocksalt");
         EXPECT_EQ(rows.size(), 1u) << "eps " << eps << ": one XC-mesh policy row";
         if (rows.empty()) return std::string();
-        EXPECT_EQ(rows[0]["name"], "SolidXCMeshSettled") << rows[0].dump();
+        EXPECT_EQ(rows[0]["name"], "SolidQuadratureMeshSettled") << rows[0].dump();
         EXPECT_EQ(rows[0]["verdict"], "choose");
         const std::string decided=rows[0]["decided"];
         std::cout << "[eps gate] eps " << eps << ": " << decided << std::endl;

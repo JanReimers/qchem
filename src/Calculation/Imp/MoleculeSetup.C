@@ -490,10 +490,10 @@ std::shared_ptr<const MoleculeSetup> MoleculeSetup::Decide(std::shared_ptr<Molec
     {
         const std::string rung="("+std::to_string(s->quadratureMesh.nRadial)+", "+std::to_string(s->quadratureMesh.angularDegree)+")";
         if (!s->meshStated)
-            policy::Report("MolecularXCMeshClimbs", "the Becke XC mesh climbs from "+rung+" to eps at the converged density", policy::Verdict::Choose,
+            policy::Report("MolecularQuadratureMeshClimbs", "the Becke XC mesh climbs from "+rung+" to eps at the converged density", policy::Verdict::Choose,
                            "no XC mesh stated: the run sizes it from the accuracy target (pin 31), from the entry rung and only up");
         else if (!statedR || !statedL)
-            policy::Report("MolecularXCMeshPartlyStated", "the Becke XC mesh "+rung+": the unstated axis takes the entry rung's", policy::Verdict::Choose,
+            policy::Report("MolecularQuadratureMeshPartlyStated", "the Becke XC mesh "+rung+": the unstated axis takes the entry rung's", policy::Verdict::Choose,
                            std::string("the mesh states only its ")+(statedR ? "radial count" : "angular degree")+"; a stated mesh is audited, never raised");
     }
 

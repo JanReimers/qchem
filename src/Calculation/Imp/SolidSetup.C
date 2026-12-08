@@ -148,7 +148,7 @@ static void RefuseUnrealizedRoutes(const RunOptions& o)
 //   - the Becke mesh is admitted (policy.beckeXC), so the fallback exists (under the CP2K veto the route is uniform anyway);
 //   - the basis sharpness is known (the uniform cutoff is sized from it).
 // A GEOMETRY run's factory still switches an unstated mesh to Becke afterwards (the XC must follow the atoms) and clears the fallback.
-// POLICY XCMeshInvariance (OpenWork row "GGA XC-mesh cost" item 4; lane S 2026-12-02, PARKED for the user's ruling on the default): a FREE
+// POLICY QuadratureMeshInvariance (OpenWork row "GGA XC-mesh cost" item 4; lane S 2026-12-02, PARKED for the user's ruling on the default): a FREE
 // run's unstated RunOptions::quadratureMeshSymmetric.  The invariant mesh gives symmetric NUMERICS (E and forces equivariant to roundoff), never fewer
 // k blocks on an SCF (Li bcc PBE k222: 8 real blocks either way); its one consumer is a little-group response (KAxisPlan ruling 1), which
 // measures the ops on the orbitals and finds none on a non-invariant mesh.  It costs 2.6-3.1x the plain mesh's points (MnBox Γ 9480 -> 24672,
@@ -178,7 +178,7 @@ static void ReportQuadratureMeshInvariance(const SolidSetup& s, qcMesh::Quadratu
         sharp.invariantMesh=false; detail["pointsPlainModel"]    =qcMesh::BeckeMeshCost(s.quadratureMesh, sharp);
         sharp.invariantMesh=true;  detail["pointsInvariantModel"]=qcMesh::BeckeMeshCost(s.quadratureMesh, sharp);
     }
-    policy::Report("XCMeshInvariance", decided, policy::Verdict::Choose, reason, std::nullopt, detail);
+    policy::Report("QuadratureMeshInvariance", decided, policy::Verdict::Choose, reason, std::nullopt, detail);
 }
 
 static void ResolveXCRoute(SolidSetup& s, const qcMesh::MeshParams& asked, const qcMesh::QuadratureMeshSharpness& sharp, bool beckeKindOnly, bool homeCellOnly)
@@ -387,7 +387,7 @@ Lattice_3D SnappedToSymmetry(const Lattice_3D& lat0, RunOptions& opts, bool basi
         policy::Refuse("SymmetrySnap", "imposeSymmetry on a cell that is not exactly symmetric",
                        why+", and "+measured.str()+": imposing would enforce a group the cell carries only to that.  Snap it (snapToSymmetry "
                        "true), state it symmetric to full precision, or run without imposeSymmetry");
-    if (opts.solid.quadratureMeshSymmetric.value_or(true))   // stated true, or unstated (which XCMeshInvariance could resolve invariant)
+    if (opts.solid.quadratureMeshSymmetric.value_or(true))   // stated true, or unstated (which QuadratureMeshInvariance could resolve invariant)
     {
         opts.solid.quadratureMeshSymmetric=false;
         policy::Report("SymmetrySnap", "not snapped: the FREE run's XC mesh is the plain one", policy::Verdict::Choose,
@@ -763,7 +763,7 @@ std::shared_ptr<SolidSetup> SolidSetup::Decide(const Lattice_3D& lat, std::share
     if (s->decoration.empty()) s->decoration.assign(lat.GetUnitCell().GetNumAtoms(), 0);
 
     s->planeWave = opts.solid.orbitalBasis==RunOptions::Solid::OrbitalBasis::PlaneWave;
-    const bool xcInvarianceDecided=ResolveQuadratureMeshInvariance(*s);   // policy XCMeshInvariance: the free run's unstated quadratureMeshSymmetric
+    const bool xcInvarianceDecided=ResolveQuadratureMeshInvariance(*s);   // policy QuadratureMeshInvariance: the free run's unstated quadratureMeshSymmetric
     // THE RASTER DEMANDS (C2 step 3, doc/GridEpsilonPlan.md §1): eps = 0 states them (the tolerances as given); a stated calibration
     // derives them here; otherwise the run's own pilot audit sizes them after its SCF (rastersResolved false: the pilot starts on the
     // ball's own rasters).  Stating a demand beside a target would be two answers to one question.

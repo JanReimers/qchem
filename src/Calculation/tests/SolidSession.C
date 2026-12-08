@@ -179,7 +179,7 @@ TEST(SolidSession, SessionSizesItsRastersOnMatrixElements)
     // re-routing pairs whenever the ball moved ecut_0.  Now Eee against twice the ball reads 8.8e-5 / 5.3e-5 / 2.6e-10 at cutoffFactor 2 / 4 / 8:
     // it settles on 8 in 3 rounds, 5 re-convergence iterations.
     // ... but its STATED coarse Becke mesh reads 1.8e-2 per element, OVER: honoured and reported, so the pilot is NOT settled (pin 31 rule 3;
-    // it read settled until lane G's Si Γ catch, 2026-11-07) and says why: statedOver, with a StatedXCMeshMissesEps warn row.
+    // it read settled until lane G's Si Γ catch, 2026-11-07) and says why: statedOver, with a StatedQuadratureMeshMissesEps warn row.
     EXPECT_FALSE(pes.Current()->PilotCost().settled) << "a stated grid over its target is not settled";
     EXPECT_TRUE(pes.Current()->PilotCost().statedOver);
     EXPECT_EQ(pes.Current()->PilotCost().rounds, 3) << "the rasters at the bound; the ball climbs cutoffFactor 2 -> 8";

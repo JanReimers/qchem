@@ -999,7 +999,7 @@ TEST(GPW_Si, k222_Becke_PBE_Imp_eqFree)
     o.model=qchem::Hamiltonian::Model::PBE; o.pp=std::string("gth-pbe-valence");
     o.quadratureMesh=qcMesh::BeckeXCParams(15, 2.0, 9);   // explicit coarse Becke; the free arm's mesh is the same invariant one (quadratureMeshSymmetric)
     SolidQuadratureMesh(o).cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke);
-    o.solid.quadratureMeshSymmetric=true;   // STATED: the free arm samples on the imposed arm's invariant mesh, for a roundoff-class comparison (unstated is policy XCMeshInvariance: plain)
+    o.solid.quadratureMeshSymmetric=true;   // STATED: the free arm samples on the imposed arm's invariant mesh, for a roundoff-class comparison (unstated is policy QuadratureMeshInvariance: plain)
     o.seed=qchem::ChargeDensity::SeedStrategy::Uniform;
     struct Arm {double E; std::optional<double> health; size_t it;};
     auto run=[&]{ GpwReport report("Si "+o.label, false);
@@ -2133,7 +2133,7 @@ TEST(GPW_Si, k222_Imp_EnergyRunSwitchesToBeckeWhenUniformStalls_Long)
         for (const auto& x : QuadratureMeshRows("Si_diamond", n)) if (x["name"]==n) r.push_back(x);
         return r;
     };
-    const auto route=named("SolidXCRoute"), switched=named("SolidXCRouteSwitched"), mesh=named("SolidXCMeshSettled");
+    const auto route=named("SolidXCRoute"), switched=named("SolidXCRouteSwitched"), mesh=named("SolidQuadratureMeshSettled");
     ASSERT_EQ(route.size(), 1u) << "the setup files its XC route once";
     EXPECT_NE(route[0]["decided"].get<std::string>().find("uniform XC route"), std::string::npos) << route[0].dump();
     ASSERT_EQ(switched.size(), 1u) << "the pilot switches once";

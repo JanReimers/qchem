@@ -511,7 +511,7 @@ json ToJson(const RunOptions& o)
             {"numBands",o.solid.numBands},
             {"spinsShareFermi",o.solid.spinsShareFermi},{"greyImposition",o.solid.greyImposition},{"momFromSeed",o.solid.momFromSeed},
             {"siteCharges",o.solid.siteCharges}};
-    if (o.solid.quadratureMeshSymmetric) solid["meshSymmetric"]=*o.solid.quadratureMeshSymmetric;   // stated only: unstated is policy XCMeshInvariance
+    if (o.solid.quadratureMeshSymmetric) solid["meshSymmetric"]=*o.solid.quadratureMeshSymmetric;   // stated only: unstated is policy QuadratureMeshInvariance
     if (o.solid.grid.eta) solid["accuracyCalibration"]={{"vlocLong",o.solid.grid.eta->vlocLong},{"density",o.solid.grid.eta->density}};   // stated only
     if (o.solid.grid.vlocRoutingEta!=BasisSet::Gaussian::GridAccuracy{}.vlocRoutingEta) solid["accuracyCalibration"]["vlocRouting"]=o.solid.grid.vlocRoutingEta;
     if (o.solid.grid.rungGateC!=BasisSet::Gaussian::GridAccuracy{}.rungGateC) solid["accuracyCalibration"]["rungGateC"]=o.solid.grid.rungGateC;
@@ -638,7 +638,7 @@ static void SolidBlockFromJson(const json& j, RunOptions& o)
         throw std::runtime_error("deck: solid.globalFermi is RETIRED -- one Fermi level across the k-mesh is now the DEFAULT for a "
                                  "smeared run; delete the key (true), or set solid.perKFermiLevels true for the old per-k default (false)");
     f.Get("perKFermiLevels",o.solid.perKFermiLevels);
-    // unstated = policy XCMeshInvariance; false = the plain atom-centred mesh (RunOptions).  `xcMeshSymmetric` is its old name, read as an
+    // unstated = policy QuadratureMeshInvariance; false = the plain atom-centred mesh (RunOptions).  `xcMeshSymmetric` is its old name, read as an
     // alias (the quadratureMesh rename, user 2026-12-07); both stated is refused.
     if (j.contains("meshSymmetric") && j.contains("xcMeshSymmetric"))
         throw std::runtime_error("deck: 'solid.meshSymmetric' and 'solid.xcMeshSymmetric' are both stated -- xcMeshSymmetric is meshSymmetric's old name: state one");

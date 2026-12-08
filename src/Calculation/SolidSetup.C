@@ -196,8 +196,8 @@ struct SolidSetup : Setup
     //! \brief IS THE XC MESH THE SITE-ADAPTED INVARIANT ONE?  The mesh factory builds it for an imposed run AND for a free run with symmetric
     //! numerics (\c opts.solid.quadratureMeshSymmetric, the default), so every decision that sizes, climbs or prices a Becke mesh asks THIS, never
     //! \c imposed alone.  Asking \c imposed sent the same Li bcc PBE k222 deck, mesh unstated, to L 47 imposed and L 53 free, a 3.6e-7 Ha
-    //! split that was the mesh, not the fold (lane S 2026-12-02, OpenWork XCMeshInvariance (4), its first gate).
-    bool InvariantQuadratureMesh() const {return imposed || opts.solid.quadratureMeshSymmetric.value();}   //!< resolved by Resolve (policy XCMeshInvariance)
+    //! split that was the mesh, not the fold (lane S 2026-12-02, OpenWork QuadratureMeshInvariance (4), its first gate).
+    bool InvariantQuadratureMesh() const {return imposed || opts.solid.quadratureMeshSymmetric.value();}   //!< resolved by Resolve (policy QuadratureMeshInvariance)
     //! \brief SELECTOR A (policy SolidXCRoute): the XC mesh is unstated and this run's raster pilot measures it, so the setup chose the UNIFORM
     //! route FIRST, with the Becke mesh as the fallback the pilot switches to when the uniform XC term stays over eps with no uniform knob left
     //! (\c SolidCalculation::CalibrateRasters, policy SolidXCRouteSwitched).  Cleared by whoever changes the route (a geometry factory, the switch).
@@ -247,7 +247,7 @@ struct SolidSetup : Setup
     //! by copy-and-patch move onto SetupEdit", lane A 2026-12-02).  The raster pilot, a conditioning restart, a saved state's adoption and
     //! a geometry client's start each change these mid-run; they ask \c Regridded instead of copying the setup and patching fields, so
     //! every such change is one door that re-checks what it may and files its policy row.  Pilot-internal: NOT the schedule's public
-    //! \c SetupEdit.  The XC mesh rung and the XC route are NOT here (lane S, its XCMeshInvariance policy): their sites still patch a copy.
+    //! \c SetupEdit.  The XC mesh rung and the XC route are NOT here (lane S, its QuadratureMeshInvariance policy): their sites still patch a copy.
     struct GridEdit
     {
         std::optional<BasisSet::Gaussian::GPWTolerances> tolerances;   //!< the raster demands (rasterX, vlocRasterX, xcRasterX) and the rest as carried
