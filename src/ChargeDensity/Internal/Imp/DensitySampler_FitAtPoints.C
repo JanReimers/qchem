@@ -146,7 +146,7 @@ static const Symmetry::GroupPtr& RequireForces(const LatticeSummedSet& a1)
     return a1.forces;
 }
 GaussianFitSpace::GaussianFitSpace(const LatticeSummedSet& a1, BasisSet::FitQuadrature points)
-    : GaussianFitSpace(RequireBlock(a1.set).Overlap(), [b=a1.set](const rvec3vec_t& R) {return rmat_t((*b)(R));}, std::move(points),
+    : GaussianFitSpace(RequireBlock(a1.set).Overlap().Ref(), [b=a1.set](const rvec3vec_t& R) {return rmat_t((*b)(R));}, std::move(points),
                        "the periodic A1 Gaussian set", RequireForces(a1))   // lattice-summed at Gamma: T of its cell
 {}
 GaussianFitSpace::GaussianFitSpace(const rsmat_t& S, Evaluator eval, BasisSet::FitQuadrature points, std::string name,

@@ -55,8 +55,7 @@ TEST(EigenRows, AnAbsentChannelPrintsDashesNeverTheOtherChannelsNumber)
 {
     const EnergyLevels up=Levels({ Level(-0.60, 1.0, 1, 1, Spin::Up, 0) });
     const EnergyLevels dn=Levels({});                                          // the down channel has no such level
-    const EnergyLevels combined=Levels({ Level(-0.60, 1.0, 1, 1, Spin::None, 0) });
-    const auto rows=PolarizedEigenRows(combined, up, dn);
+    const auto rows=PolarizedEigenRows(up, dn);
     ASSERT_EQ(rows.size(), 1u);
     EXPECT_EQ(rows[0].eUp, "-0.60000000");
     EXPECT_EQ(rows[0].occDn, "--");
@@ -69,8 +68,7 @@ TEST(EigenRows, ExchangeSplittingIsUpMinusDown)
 {
     const EnergyLevels up=Levels({ Level(-0.60, 1.0, 1, 1, Spin::Up,   0) });
     const EnergyLevels dn=Levels({ Level(-0.45, 0.0, 1, 1, Spin::Down, 0) });
-    const EnergyLevels combined=Levels({ Level(-0.60, 1.0, 1, 1, Spin::None, 0), Level(-0.45, 0.0, 1, 1, Spin::None, 0) });
-    const auto rows=PolarizedEigenRows(combined, up, dn);
+    const auto rows=PolarizedEigenRows(up, dn);
     ASSERT_EQ(rows.size(), 1u) << "the two combined entries are ONE (n,sym) row";
     EXPECT_EQ(rows[0].dE, "-0.15000000");
     EXPECT_EQ(rows[0].occUp, "1/1");
@@ -83,9 +81,7 @@ TEST(EigenRows, ADoublyEmptyLevelIsKeptBelowTheFrontierAndDroppedAbove)
 {
     const EnergyLevels up=Levels({ Level(-0.80, 0.0, 1, 1, Spin::Up, 0), Level(-0.60, 1.0, 1, 2, Spin::Up, 0), Level(0.40, 0.0, 1, 3, Spin::Up, 0) });
     const EnergyLevels dn=Levels({ Level(-0.80, 0.0, 1, 1, Spin::Down, 0), Level(-0.55, 1.0, 1, 2, Spin::Down, 0), Level(0.40, 0.0, 1, 3, Spin::Down, 0) });
-    const EnergyLevels combined=Levels({ Level(-0.80, 0.0, 2, 1, Spin::None, 0), Level(-0.60, 1.0, 1, 2, Spin::None, 0),
-                                         Level(-0.55, 1.0, 1, 2, Spin::None, 0), Level(0.40, 0.0, 2, 3, Spin::None, 0) });
-    const auto rows=PolarizedEigenRows(combined, up, dn);
+    const auto rows=PolarizedEigenRows(up, dn);
     ASSERT_EQ(rows.size(), 2u) << "the hole at -0.80 and the occupied level; the virtual at +0.40 is dropped";
     EXPECT_EQ(rows[0].occUp, "0/1");
     EXPECT_EQ(rows[1].occUp, "1/1");
@@ -95,9 +91,48 @@ TEST(EigenRows, SmearedOccupationsStayFractionalInThePolarizedTableToo)
 {
     const EnergyLevels up=Levels({ Level(-0.5, 0.996, 1, 1, Spin::Up,   0) });
     const EnergyLevels dn=Levels({ Level(-0.4, 0.004, 1, 1, Spin::Down, 0) });
-    const EnergyLevels combined=Levels({ Level(-0.5, 0.996, 1, 1, Spin::None, 0), Level(-0.4, 0.004, 1, 1, Spin::None, 0) });
-    const auto rows=PolarizedEigenRows(combined, up, dn);
+    const auto rows=PolarizedEigenRows(up, dn);
     ASSERT_EQ(rows.size(), 1u);
     EXPECT_EQ(rows[0].occUp, "1.00/1");
     EXPECT_EQ(rows[0].occDn, "0.00/1");
+}
+
+// D10's open remainder (CleanCode, user 2026-10-02): rows were PAIRED by (n, symmetry), but n indexes a DEGENERATE GROUP
+// and the exchange splitting REORDERS levels between the channels.  The O2 triplet (HF, no symmetry: SCFTrace's molecular
+// golden): spin up has pi_u (2-fold) BELOW sigma_g, spin down has it ABOVE, so the old table printed up "7" beside "--" and
+// down "6" alone, and paired pi_g with nothing like itself.  Degeneracy is the character both channels share.
+TEST(EigenRows, PolarizedRowsPairLevelsOfTheSameDegeneracyAcrossAnExchangeReordering)
+{
+    const EnergyLevels up=Levels({ Level(-1.21, 1.0, 1, 4, Spin::Up, 0),                                  // sigma
+                                   Level(-0.85, 2.0, 2, 5, Spin::Up, 0),                                  // pi_u
+                                   Level(-0.77, 1.0, 1, 7, Spin::Up, 0),                                  // sigma_g
+                                   Level(-0.56, 2.0, 2, 8, Spin::Up, 0),                                  // pi_g, both occupied
+                                   Level( 0.60, 0.0, 1, 10, Spin::Up, 0) });                              // sigma_u*
+    const EnergyLevels dn=Levels({ Level(-1.00, 1.0, 1, 4, Spin::Down, 0),
+                                   Level(-0.70, 1.0, 1, 5, Spin::Down, 0),                                // sigma_g, now BELOW pi_u
+                                   Level(-0.58, 2.0, 2, 6, Spin::Down, 0),                                // pi_u
+                                   Level( 0.10, 0.0, 2, 8, Spin::Down, 0),                                // pi_g, empty
+                                   Level( 0.70, 0.0, 1, 10, Spin::Down, 0) });
+    const auto rows=PolarizedEigenRows(up, dn);
+    ASSERT_EQ(rows.size(), 4u) << "sigma, pi_u, sigma_g, pi_g; the doubly-empty sigma_u* is past the frontier";
+    EXPECT_EQ(rows[0].dE, "-0.21000000");
+    EXPECT_EQ(rows[1].eUp, "-0.85000000"); EXPECT_EQ(rows[1].eDn, "-0.58000000") << "pi_u with pi_u, across the reordering";
+    EXPECT_EQ(rows[1].occUp, "2/2");       EXPECT_EQ(rows[1].occDn, "2/2");
+    EXPECT_EQ(rows[2].eUp, "-0.77000000"); EXPECT_EQ(rows[2].eDn, "-0.70000000") << "sigma_g with sigma_g";
+    EXPECT_EQ(rows[3].eUp, "-0.56000000"); EXPECT_EQ(rows[3].eDn, "0.10000000");
+    EXPECT_EQ(rows[3].occUp, "2/2");       EXPECT_EQ(rows[3].occDn, "0/2");
+    for (const auto& r : rows) EXPECT_NE(r.eUp, "--") << "every level here has a partner";
+}
+
+// A degeneracy only ONE channel has (a pair the other channel splits) has no partner: it prints "--" opposite, never
+// beside a level of another degeneracy.
+TEST(EigenRows, ADegenerateGroupTheOtherChannelSplitsPrintsAlone)
+{
+    const EnergyLevels up=Levels({ Level(-0.50, 2.0, 2, 2, Spin::Up, 0) });
+    const EnergyLevels dn=Levels({ Level(-0.46, 1.0, 1, 2, Spin::Down, 0), Level(-0.44, 1.0, 1, 3, Spin::Down, 0) });
+    const auto rows=PolarizedEigenRows(up, dn);
+    ASSERT_EQ(rows.size(), 3u);
+    EXPECT_EQ(rows[0].eUp, "-0.50000000"); EXPECT_EQ(rows[0].eDn, "--");
+    EXPECT_EQ(rows[1].eUp, "--");          EXPECT_EQ(rows[1].eDn, "-0.46000000");
+    EXPECT_EQ(rows[2].eUp, "--");          EXPECT_EQ(rows[2].eDn, "-0.44000000");
 }

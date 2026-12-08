@@ -27,7 +27,8 @@ template <class T> size_t ReportConditioning(const tBasisSet<T>& bs)
     std::string lambdaMinAt, condAt;
     ForEachBlock(bs, [&](const auto* b)
     {
-        const auto& S=b->Overlap();   // analytic: no grids needed
+        const auto Sh=b->Overlap();   // analytic: no grids needed
+        const auto& S=Sh.Ref();
         using U=typename std::decay_t<decltype(S)>::ElementType;
         const std::string label=b->GetSymmetry().GetLabel();
         const OverlapConditioning c=AnalyzeOverlap<U>(S);
@@ -78,7 +79,8 @@ template <class T> double MinOverlapEigenvalue(const tBasisSet<T>& bs)
     double lmin=1e300;
     ForEachBlock(bs, [&](const auto* b)
     {
-        const auto& S=b->Overlap();
+        const auto Sh=b->Overlap();
+        const auto& S=Sh.Ref();
         using U=typename std::decay_t<decltype(S)>::ElementType;
         lmin=std::min(lmin, AnalyzeOverlap<U>(S).lambdaMin);
     });

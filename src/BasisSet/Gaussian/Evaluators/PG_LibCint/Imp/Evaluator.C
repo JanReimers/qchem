@@ -42,7 +42,8 @@ static int ncart(int l) {return (l+1)*(l+2)/2;}
 
 // --- internal layout ------------------------------------------------------------------------------
 struct AtomRec { int Z; double x,y,z; };
-struct ShellDesc
+// One libcint basis slot ("shell" in libcint's own vocabulary) = one LMultiplet: one Contraction of one l on one site, all m.
+struct LMultipletDesc
 {
     int                 atom;   // index into the (shared) atom table
     int                 l;
@@ -57,15 +58,15 @@ struct NR_Evaluator::Imp
 {
     bool                   spherical=false;
     std::vector<AtomRec>   atoms;
-    std::vector<ShellDesc> shells;
+    std::vector<LMultipletDesc> multiplets;   // libcint's "shells": one Contraction of one l on one site, all m
     rvec_t                 scale;   // per global component: 1/sqrt(native self-overlap)
     size_t                 N=0;     // number of delivered components ((l+1)(l+2)/2 cart, 2l+1 sph, per shell)
 
     int dim(int l) const {return spherical ? 2*l+1 : (l+1)*(l+2)/2;}   // components per shell
 
     // Build atm/bas/env for the shared atom table + a concatenation of shell lists (slots).  Shell ids in
-    // the returned bas run in the order the ShellDesc pointers are given.
-    static void BuildMol(const std::vector<AtomRec>& atoms, const std::vector<const ShellDesc*>& sh,
+    // the returned bas run in the order the LMultipletDesc pointers are given.
+    static void BuildMol(const std::vector<AtomRec>& atoms, const std::vector<const LMultipletDesc*>& sh,
                          std::vector<int>& atm, std::vector<int>& bas, std::vector<double>& env)
     {
         atm.assign(atoms.size()*ATM_SLOTS, 0);
@@ -141,7 +142,7 @@ void NR_Evaluator::Init(const Structure* cl, bool spherical)
         while (j<Ncart && radials[j]==r && pols[j].GetTotalL()==L) gidx.push_back(j++);
         assert((int)gidx.size()==ncart(L) && "shell is not a complete Cartesian set");
 
-        ShellDesc sh;
+        LMultipletDesc sh;
         sh.atom = findAtom(r->GetCenter());
         sh.l    = L;
         { rvec_t es=r->GetExponents(); const rvec_t& cs=r->GetCoeffs();
@@ -165,7 +166,7 @@ void NR_Evaluator::Init(const Structure* cl, bool spherical)
                 for (size_t k=0;k<gidx.size();++k) if (pols[gidx[k]]==lp){ hit=k; break; }
                 assert(hit<gidx.size() && "missing Cartesian component"); sh.lc2pg.push_back(gidx[hit]);
             }
-        m.shells.push_back(std::move(sh));
+        m.multiplets.push_back(std::move(sh));
         i=j;
     }
     m.N = spherical ? gout : Ncart;
@@ -173,17 +174,17 @@ void NR_Evaluator::Init(const Structure* cl, bool spherical)
     // Per-component scale = 1/sqrt(native self-overlap) (libcint does not unit-normalize Cartesians; the
     // _sph harmonics are already normalized, so this is ~1 there, but compute it anyway -- convention-free).
     m.scale.resize(m.N);
-    std::vector<const ShellDesc*> self; for (auto& s:m.shells) self.push_back(&s);
+    std::vector<const LMultipletDesc*> self; for (auto& s:m.multiplets) self.push_back(&s);
     std::vector<int> atm,bas; std::vector<double> env; Imp::BuildMol(m.atoms, self, atm,bas,env);
-    int natm=(int)m.atoms.size(), nbas=(int)m.shells.size();
+    int natm=(int)m.atoms.size(), nbas=(int)m.multiplets.size();
     IntFn ovlp = spherical ? int1e_ovlp_sph : int1e_ovlp_cart;
     std::vector<double> buf;
-    for (size_t s=0;s<m.shells.size();++s)
+    for (size_t s=0;s<m.multiplets.size();++s)
     {
-        int d=m.dim(m.shells[s].l); buf.assign((size_t)d*d, 0.0);
+        int d=m.dim(m.multiplets[s].l); buf.assign((size_t)d*d, 0.0);
         int shls[2]={(int)s,(int)s};
         ovlp(buf.data(), nullptr, shls, atm.data(), natm, bas.data(), nbas, env.data(), nullptr, nullptr);
-        for (int p=0;p<d;++p) m.scale[m.shells[s].lc2pg[p]] = 1.0/std::sqrt(buf[p+d*p]);
+        for (int p=0;p<d;++p) m.scale[m.multiplets[s].lc2pg[p]] = 1.0/std::sqrt(buf[p+d*p]);
     }
 }
 
@@ -199,7 +200,7 @@ rvec_t NR_Evaluator::SphericalValues(const rvec3_t& r) const
     assert(m.spherical && "SphericalValues on a Cartesian libcint evaluator");
     rvec_t ret(m.N);
     std::vector<double> mono;
-    for (const ShellDesc& sh:m.shells)
+    for (const LMultipletDesc& sh:m.multiplets)
     {
         const AtomRec& A=m.atoms[sh.atom];
         const double dx=r.x-A.x, dy=r.y-A.y, dz=r.z-A.z, r2=dx*dx+dy*dy+dz*dz;
@@ -228,7 +229,7 @@ rvec3vec_t NR_Evaluator::SphericalGradient(const rvec3_t& r) const
     assert(m.spherical && "SphericalGradient on a Cartesian libcint evaluator");
     rvec3vec_t ret(m.N);
     std::vector<double> mono, gx, gy, gz;
-    for (const ShellDesc& sh:m.shells)
+    for (const LMultipletDesc& sh:m.multiplets)
     {
         const AtomRec& A=m.atoms[sh.atom];
         const double dx=r.x-A.x, dy=r.y-A.y, dz=r.z-A.z, r2=dx*dx+dy*dy+dz*dz;
@@ -281,23 +282,23 @@ rsmat_t NR_Evaluator::Build1(int which) const
 {
     const Imp& m=*itsImp;
     rsmat_t M(m.N);
-    std::vector<const ShellDesc*> self; for (auto& s:m.shells) self.push_back(&s);
+    std::vector<const LMultipletDesc*> self; for (auto& s:m.multiplets) self.push_back(&s);
     std::vector<int> atm,bas; std::vector<double> env; Imp::BuildMol(m.atoms, self, atm,bas,env);
-    int natm=(int)m.atoms.size(), nbas=(int)m.shells.size();
+    int natm=(int)m.atoms.size(), nbas=(int)m.multiplets.size();
     IntFn fn   = m.spherical
         ? (which==0 ? int1e_ovlp_sph  : which==1 ? int1e_kin_sph  : int1e_nuc_sph)
         : (which==0 ? int1e_ovlp_cart : which==1 ? int1e_kin_cart : int1e_nuc_cart);
     double pre = which==1 ? 2.0 : 1.0;   // KineticMatrix is <-nabla^2> = 2 x libcint's T = -1/2 nabla^2
     std::vector<double> buf;
-    for (size_t si=0;si<m.shells.size();++si)
-        for (size_t sj=si;sj<m.shells.size();++sj)
+    for (size_t si=0;si<m.multiplets.size();++si)
+        for (size_t sj=si;sj<m.multiplets.size();++sj)
         {
-            int di=m.dim(m.shells[si].l), dj=m.dim(m.shells[sj].l);
+            int di=m.dim(m.multiplets[si].l), dj=m.dim(m.multiplets[sj].l);
             buf.assign((size_t)di*dj, 0.0);
             int shls[2]={(int)si,(int)sj};
             fn(buf.data(), nullptr, shls, atm.data(), natm, bas.data(), nbas, env.data(), nullptr, nullptr);
-            for (int p=0;p<di;++p){ size_t gi=m.shells[si].lc2pg[p];
-                for (int q=0;q<dj;++q){ size_t gj=m.shells[sj].lc2pg[q];
+            for (int p=0;p<di;++p){ size_t gi=m.multiplets[si].lc2pg[p];
+                for (int q=0;q<dj;++q){ size_t gj=m.multiplets[sj].lc2pg[q];
                     M(gi,gj) = pre * buf[p+di*q] * m.scale[gi]*m.scale[gj]; } }
         }
     return M;
@@ -311,27 +312,27 @@ NR_Evaluator::GradientMatrices NR_Evaluator::BuildGradient(int which) const
 {
     const Imp& m=*itsImp;
     if (m.spherical) throw std::logic_error("PG_LibCint::NR_Evaluator: the 1E geometry gradients are Cartesian-only (no client asks for spherical yet)");
-    std::vector<const ShellDesc*> self; for (auto& s:m.shells) self.push_back(&s);
+    std::vector<const LMultipletDesc*> self; for (auto& s:m.multiplets) self.push_back(&s);
     std::vector<int> atm,bas; std::vector<double> env; Imp::BuildMol(m.atoms, self, atm,bas,env);
-    const int natm=(int)m.atoms.size(), nbas=(int)m.shells.size();
+    const int natm=(int)m.atoms.size(), nbas=(int)m.multiplets.size();
     const double pre = which==1 ? 2.0 : 1.0;   // <-nabla^2> = 2 x libcint's T
     std::vector<int> compAtom(m.N, -1);
-    for (const auto& sh : m.shells) for (size_t g : sh.lc2pg) compAtom[g]=sh.atom;
+    for (const auto& sh : m.multiplets) for (size_t g : sh.lc2pg) compAtom[g]=sh.atom;
     // X_c(i,j) = <d_c i| O |j> over every ordered shell pair (not symmetric), scaled into the delivered normalization
     auto ip=[&](IntFn fn)
     {
         std::array<rmat_t,3> X; for (auto& x : X) x=rmat_t(m.N, m.N, 0.0);
         std::vector<double> buf;
-        for (size_t si=0;si<m.shells.size();++si)
-            for (size_t sj=0;sj<m.shells.size();++sj)
+        for (size_t si=0;si<m.multiplets.size();++si)
+            for (size_t sj=0;sj<m.multiplets.size();++sj)
             {
-                const int di=m.dim(m.shells[si].l), dj=m.dim(m.shells[sj].l);
+                const int di=m.dim(m.multiplets[si].l), dj=m.dim(m.multiplets[sj].l);
                 buf.assign((size_t)di*dj*3, 0.0);
                 int shls[2]={(int)si,(int)sj};
                 fn(buf.data(), nullptr, shls, atm.data(), natm, bas.data(), nbas, env.data(), nullptr, nullptr);
                 for (int c=0;c<3;++c)
-                    for (int p=0;p<di;++p){ const size_t gi=m.shells[si].lc2pg[p];
-                        for (int q=0;q<dj;++q){ const size_t gj=m.shells[sj].lc2pg[q];
+                    for (int p=0;p<di;++p){ const size_t gi=m.multiplets[si].lc2pg[p];
+                        for (int q=0;q<dj;++q){ const size_t gj=m.multiplets[sj].lc2pg[q];
                             X[c](gi,gj) = pre * buf[p+di*(q+dj*c)] * m.scale[gi]*m.scale[gj]; } }
             }
         return X;
@@ -359,16 +360,16 @@ NR_Evaluator::GradientMatrices NR_Evaluator::BuildGradient(int which) const
 }
 // --- the lattice pieces: one ordered shell pair, the ket shell's atom translated by R (a two-atom, two-shell libcint table per call:
 // the image is a new centre, so it cannot reuse the home table).  The same ip convention and scaling as BuildGradient's X.
-size_t NR_Evaluator::NumShells() const {return itsImp->shells.size();}
-const std::vector<size_t>& NR_Evaluator::ShellComponents(size_t s) const {return itsImp->shells.at(s).lc2pg;}
-size_t NR_Evaluator::ShellAtom(size_t s) const {return size_t(itsImp->shells.at(s).atom);}
+size_t NR_Evaluator::NumLMultiplets() const {return itsImp->multiplets.size();}
+const std::vector<size_t>& NR_Evaluator::LMultipletComponents(size_t s) const {return itsImp->multiplets.at(s).lc2pg;}
+size_t NR_Evaluator::LMultipletAtom(size_t s) const {return size_t(itsImp->multiplets.at(s).atom);}
 namespace
 {
 //! The two-centre table of one ordered shell pair, the ket shell's atom translated by R, run through \a fn into \a buf (ncomp components).
-template <class Imp, class Fn> void ShellPairImage(const Imp& m, size_t si, size_t sj, const rvec3_t& R, Fn fn, int ncomp, std::vector<double>& buf,
+template <class Imp, class Fn> void LMultipletPairImage(const Imp& m, size_t si, size_t sj, const rvec3_t& R, Fn fn, int ncomp, std::vector<double>& buf,
                                                   int& di, int& dj)
 {
-    auto a=m.shells[si], b=m.shells[sj];
+    auto a=m.multiplets[si], b=m.multiplets[sj];
     auto B=m.atoms[b.atom]; B.x+=R.x; B.y+=R.y; B.z+=R.z;
     const std::vector<std::remove_cvref_t<decltype(B)>> atoms{m.atoms[a.atom], B};
     a.atom=0; b.atom=1;
@@ -379,16 +380,16 @@ template <class Imp, class Fn> void ShellPairImage(const Imp& m, size_t si, size
     fn(buf.data(), nullptr, shls, atm.data(), 2, bas.data(), 2, env.data(), nullptr, nullptr);
 }
 } // namespace
-rmat_t NR_Evaluator::ShellPairImageValue(int which, size_t si, size_t sj, const rvec3_t& R) const
+rmat_t NR_Evaluator::LMultipletPairImageValue(int which, size_t si, size_t sj, const rvec3_t& R) const
 {
     const Imp& m=*itsImp;
-    if (m.spherical) throw std::logic_error("PG_LibCint::ShellPairImageValue: the lattice pieces are Cartesian-only");
-    if (which!=0 && which!=1) throw std::invalid_argument("PG_LibCint::ShellPairImageValue: which is 0 (overlap) or 1 (kinetic), not "+std::to_string(which));
-    if (si>=m.shells.size() || sj>=m.shells.size()) throw std::out_of_range("PG_LibCint::ShellPairImageValue: a shell index is past the table");
+    if (m.spherical) throw std::logic_error("PG_LibCint::LMultipletPairImageValue: the lattice pieces are Cartesian-only");
+    if (which!=0 && which!=1) throw std::invalid_argument("PG_LibCint::LMultipletPairImageValue: which is 0 (overlap) or 1 (kinetic), not "+std::to_string(which));
+    if (si>=m.multiplets.size() || sj>=m.multiplets.size()) throw std::out_of_range("PG_LibCint::LMultipletPairImageValue: a shell index is past the table");
     std::vector<double> buf; int di=0, dj=0;
-    ShellPairImage(m, si, sj, R, which==0 ? int1e_ovlp_cart : int1e_kin_cart, 1, buf, di, dj);
+    LMultipletPairImage(m, si, sj, R, which==0 ? int1e_ovlp_cart : int1e_kin_cart, 1, buf, di, dj);
     const double pre = which==1 ? 2.0 : 1.0;
-    const auto& P=m.shells[si].lc2pg; const auto& Q=m.shells[sj].lc2pg;
+    const auto& P=m.multiplets[si].lc2pg; const auto& Q=m.multiplets[sj].lc2pg;
     rmat_t M(di, dj);
     for (int p=0;p<di;++p) for (int q=0;q<dj;++q) M(p,q) = pre * buf[p+di*q] * m.scale[P[p]]*m.scale[Q[q]];
     return M;
@@ -407,25 +408,25 @@ PairProjection<double> NR_Evaluator::Build3(const NR_Evaluator& fit, int which) 
 {
     const Imp& a=*itsImp; const Imp& c=*fit.itsImp;
     assert(!a.spherical && "3-centre (DFT) is Cartesian-only for the libcint evaluator");
-    std::vector<const ShellDesc*> sh; for (auto& s:a.shells) sh.push_back(&s);
-    size_t cOff=sh.size();           for (auto& s:c.shells) sh.push_back(&s);
+    std::vector<const LMultipletDesc*> sh; for (auto& s:a.multiplets) sh.push_back(&s);
+    size_t cOff=sh.size();           for (auto& s:c.multiplets) sh.push_back(&s);
     std::vector<int> atm,bas; std::vector<double> env; Imp::BuildMol(a.atoms, sh, atm,bas,env);
     int natm=(int)a.atoms.size(), nbas=(int)sh.size();
     IntFn fn = which==0 ? int3c1e_cart : int3c2e_cart;   // overlap : Coulomb
 
     PairProjection<double> s3; s3.dense.reserve(c.N); for (size_t i=0;i<c.N;++i) s3.dense.push_back(rsmat_t(a.N));
     std::vector<double> buf;
-    for (size_t sk=0;sk<c.shells.size();++sk)
-        for (size_t si=0;si<a.shells.size();++si)
-            for (size_t sj=si;sj<a.shells.size();++sj)
+    for (size_t sk=0;sk<c.multiplets.size();++sk)
+        for (size_t si=0;si<a.multiplets.size();++si)
+            for (size_t sj=si;sj<a.multiplets.size();++sj)
             {
-                int di=a.dim(a.shells[si].l), dj=a.dim(a.shells[sj].l), dk=c.dim(c.shells[sk].l);
+                int di=a.dim(a.multiplets[si].l), dj=a.dim(a.multiplets[sj].l), dk=c.dim(c.multiplets[sk].l);
                 buf.assign((size_t)di*dj*dk, 0.0);
                 int shls[3]={(int)si,(int)sj,(int)(cOff+sk)};
                 fn(buf.data(), nullptr, shls, atm.data(), natm, bas.data(), nbas, env.data(), nullptr, nullptr);
-                for (int p=0;p<di;++p){ size_t gia=a.shells[si].lc2pg[p];
-                    for (int q=0;q<dj;++q){ size_t gib=a.shells[sj].lc2pg[q];
-                        for (int rr=0;rr<dk;++rr){ size_t gic=c.shells[sk].lc2pg[rr];
+                for (int p=0;p<di;++p){ size_t gia=a.multiplets[si].lc2pg[p];
+                    for (int q=0;q<dj;++q){ size_t gib=a.multiplets[sj].lc2pg[q];
+                        for (int rr=0;rr<dk;++rr){ size_t gic=c.multiplets[sk].lc2pg[rr];
                             s3.dense[gic](gia,gib) = buf[p+di*(q+dj*rr)] * a.scale[gia]*a.scale[gib]*c.scale[gic]; } } }
             }
     return s3;
@@ -441,28 +442,28 @@ std::vector<rvec3_t> NR_Evaluator::RepulsionThreeC_Gradient(const NR_Evaluator& 
     if (D.rows()!=a.N || D.columns()!=a.N || cf.size()!=c.N)
         throw std::invalid_argument("PG_LibCint::RepulsionThreeC_Gradient: D is "+std::to_string(D.rows())+"x"+std::to_string(D.columns())+" and c has "
                                     +std::to_string(cf.size())+" for "+std::to_string(a.N)+" orbital and "+std::to_string(c.N)+" fit functions");
-    std::vector<const ShellDesc*> sh; for (auto& s:a.shells) sh.push_back(&s);
-    const size_t cOff=sh.size();      for (auto& s:c.shells) sh.push_back(&s);
+    std::vector<const LMultipletDesc*> sh; for (auto& s:a.multiplets) sh.push_back(&s);
+    const size_t cOff=sh.size();      for (auto& s:c.multiplets) sh.push_back(&s);
     std::vector<int> atm,bas; std::vector<double> env; Imp::BuildMol(a.atoms, sh, atm,bas,env);
     const int natm=(int)a.atoms.size(), nbas=(int)sh.size();
     std::vector<rvec3_t> g(a.atoms.size(), rvec3_t(0,0,0));
     std::vector<double> buf;
-    for (size_t sk=0;sk<c.shells.size();++sk)
-        for (size_t si=0;si<a.shells.size();++si)
-            for (size_t sj=0;sj<a.shells.size();++sj)
+    for (size_t sk=0;sk<c.multiplets.size();++sk)
+        for (size_t si=0;si<a.multiplets.size();++si)
+            for (size_t sj=0;sj<a.multiplets.size();++sj)
             {
-                const int di=a.dim(a.shells[si].l), dj=a.dim(a.shells[sj].l), dk=c.dim(c.shells[sk].l);
+                const int di=a.dim(a.multiplets[si].l), dj=a.dim(a.multiplets[sj].l), dk=c.dim(c.multiplets[sk].l);
                 int shls[3]={(int)si,(int)sj,(int)(cOff+sk)};
                 for (int which=0; which<2; ++which)
                 {
                     buf.assign((size_t)di*dj*dk*3, 0.0);
                     (which==0 ? int3c2e_ip1_cart : int3c2e_ip2_cart)(buf.data(), nullptr, shls, atm.data(), natm, bas.data(), nbas, env.data(), nullptr, nullptr);
-                    const int on = which==0 ? a.shells[si].atom : c.shells[sk].atom;
+                    const int on = which==0 ? a.multiplets[si].atom : c.multiplets[sk].atom;
                     double acc[3]={0,0,0};
                     for (int x=0;x<3;++x)
-                        for (int p=0;p<di;++p){ const size_t gi=a.shells[si].lc2pg[p];
-                            for (int q=0;q<dj;++q){ const size_t gj=a.shells[sj].lc2pg[q]; const double dij=D(gi,gj)*a.scale[gi]*a.scale[gj];
-                                for (int r=0;r<dk;++r){ const size_t gk=c.shells[sk].lc2pg[r];
+                        for (int p=0;p<di;++p){ const size_t gi=a.multiplets[si].lc2pg[p];
+                            for (int q=0;q<dj;++q){ const size_t gj=a.multiplets[sj].lc2pg[q]; const double dij=D(gi,gj)*a.scale[gi]*a.scale[gj];
+                                for (int r=0;r<dk;++r){ const size_t gk=c.multiplets[sk].lc2pg[r];
                                     acc[x]+=dij*cf[gk]*c.scale[gk]*buf[p+di*(q+dj*(r+dk*x))]; } } }
                     g[on]-=(which==0 ? 2.0 : 1.0)*rvec3_t(acc[0], acc[1], acc[2]);
                 }
@@ -484,24 +485,24 @@ std::vector<rvec3_t> NR_Evaluator::RepulsionTwoC_Gradient(const rsmat_t& A) cons
     const Imp& c=*itsImp;
     if (c.spherical) throw std::logic_error("PG_LibCint::NR_Evaluator: the 2-centre gradient is Cartesian-only");
     if (A.rows()!=c.N) throw std::invalid_argument("PG_LibCint::RepulsionTwoC_Gradient: the adjoint is "+std::to_string(A.rows())+" square for "+std::to_string(c.N)+" fit functions");
-    std::vector<const ShellDesc*> sh; for (auto& s:c.shells) sh.push_back(&s);
+    std::vector<const LMultipletDesc*> sh; for (auto& s:c.multiplets) sh.push_back(&s);
     std::vector<int> atm,bas; std::vector<double> env; Imp::BuildMol(c.atoms, sh, atm,bas,env);
     const int natm=(int)c.atoms.size(), nbas=(int)sh.size();
     std::vector<rvec3_t> g(c.atoms.size(), rvec3_t(0,0,0));
     std::vector<double> buf;
-    for (size_t sk=0;sk<c.shells.size();++sk)
-        for (size_t sl=0;sl<c.shells.size();++sl)
+    for (size_t sk=0;sk<c.multiplets.size();++sk)
+        for (size_t sl=0;sl<c.multiplets.size();++sl)
         {
-            const int dk=c.dim(c.shells[sk].l), dl=c.dim(c.shells[sl].l);
+            const int dk=c.dim(c.multiplets[sk].l), dl=c.dim(c.multiplets[sl].l);
             buf.assign((size_t)dk*dl*3, 0.0);
             int shls[2]={(int)sk,(int)sl};
             int2c2e_ip1_cart(buf.data(), nullptr, shls, atm.data(), natm, bas.data(), nbas, env.data(), nullptr, nullptr);
             double acc[3]={0,0,0};
             for (int x=0;x<3;++x)
-                for (int p=0;p<dk;++p){ const size_t gk=c.shells[sk].lc2pg[p];
-                    for (int q=0;q<dl;++q){ const size_t gl=c.shells[sl].lc2pg[q];
+                for (int p=0;p<dk;++p){ const size_t gk=c.multiplets[sk].lc2pg[p];
+                    for (int q=0;q<dl;++q){ const size_t gl=c.multiplets[sl].lc2pg[q];
                         acc[x]+=A(gk,gl)*c.scale[gk]*c.scale[gl]*buf[p+dk*(q+dl*x)]; } }
-            g[c.shells[sk].atom]-=2.0*rvec3_t(acc[0], acc[1], acc[2]);   // ordered (k, l): the k derivative; the l one is the same sum relabelled (A symmetric)
+            g[c.multiplets[sk].atom]-=2.0*rvec3_t(acc[0], acc[1], acc[2]);   // ordered (k, l): the k derivative; the l one is the same sum relabelled (A symmetric)
         }
     return g;
 }
@@ -512,8 +513,8 @@ std::vector<rvec3_t> NR_Evaluator::RepulsionTwoC_Gradient(const rsmat_t& A) cons
 // every integral over an s or p shell, so the weights take it back out.
 namespace
 {
-struct FieldShell { ShellDesc shell; std::vector<double> w; };
-FieldShell MakeFieldShell(const Math::CartGaussian& g, size_t gAtom, const std::vector<AtomRec>& atoms)
+struct FieldLMultiplet { LMultipletDesc multiplet; std::vector<double> w; };
+FieldLMultiplet MakeFieldLMultiplet(const Math::CartGaussian& g, size_t gAtom, const std::vector<AtomRec>& atoms)
 {
     if (gAtom>=atoms.size()) throw std::out_of_range("PG_LibCint: the field's atom is past the structure");
     const AtomRec& a=atoms[gAtom];
@@ -521,8 +522,8 @@ FieldShell MakeFieldShell(const Math::CartGaussian& g, size_t gAtom, const std::
         throw std::invalid_argument("PG_LibCint: the field Gaussian is not centred on atom "+std::to_string(gAtom));
     if (g.terms.empty()) throw std::invalid_argument("PG_LibCint: an empty field Gaussian");
     const int L=g.terms[0].p.n+g.terms[0].p.l+g.terms[0].p.m;
-    FieldShell f;
-    f.shell.atom=(int)gAtom; f.shell.l=L; f.shell.exp={g.alpha}; f.shell.coef={1.0};
+    FieldLMultiplet f;
+    f.multiplet.atom=(int)gAtom; f.multiplet.l=L; f.multiplet.exp={g.alpha}; f.multiplet.coef={1.0};
     f.w.assign(ncart(L), 0.0);
     for (const auto& t : g.terms)
     {
@@ -540,25 +541,25 @@ std::vector<rvec3_t> NR_Evaluator::OverlapWithGradient(const Math::CartGaussian&
     const Imp& a=*itsImp;
     if (a.spherical) throw std::logic_error("PG_LibCint::NR_Evaluator: the PP gradients are Cartesian-only");
     if (w.size()!=a.N) throw std::invalid_argument("PG_LibCint::OverlapWithGradient: "+std::to_string(w.size())+" weights for "+std::to_string(a.N)+" functions");
-    const FieldShell f=MakeFieldShell(g, gAtom, a.atoms);
-    std::vector<const ShellDesc*> sh; for (auto& s:a.shells) sh.push_back(&s);
-    const int fOff=(int)sh.size(); sh.push_back(&f.shell);
+    const FieldLMultiplet f=MakeFieldLMultiplet(g, gAtom, a.atoms);
+    std::vector<const LMultipletDesc*> sh; for (auto& s:a.multiplets) sh.push_back(&s);
+    const int fOff=(int)sh.size(); sh.push_back(&f.multiplet);
     std::vector<int> atm,bas; std::vector<double> env; Imp::BuildMol(a.atoms, sh, atm,bas,env);
-    const int natm=(int)a.atoms.size(), nbas=(int)sh.size(), dk=ncart(f.shell.l);
+    const int natm=(int)a.atoms.size(), nbas=(int)sh.size(), dk=ncart(f.multiplet.l);
     std::vector<rvec3_t> out(a.atoms.size(), rvec3_t(0,0,0));
     std::vector<double> buf;
-    for (size_t si=0;si<a.shells.size();++si)
+    for (size_t si=0;si<a.multiplets.size();++si)
     {
-        const int di=a.dim(a.shells[si].l);
+        const int di=a.dim(a.multiplets[si].l);
         buf.assign((size_t)di*dk*3, 0.0);
         int shls[2]={(int)si, fOff};
         int1e_ipovlp_cart(buf.data(), nullptr, shls, atm.data(), natm, bas.data(), nbas, env.data(), nullptr, nullptr);   // <∇i|g>
         double acc[3]={0,0,0};
         for (int x=0;x<3;++x)
-            for (int p=0;p<di;++p){ const size_t gi=a.shells[si].lc2pg[p]; const double wi=w[gi]*a.scale[gi];
+            for (int p=0;p<di;++p){ const size_t gi=a.multiplets[si].lc2pg[p]; const double wi=w[gi]*a.scale[gi];
                 for (int k=0;k<dk;++k) acc[x]+=wi*f.w[k]*buf[p+di*(k+dk*x)]; }
         const rvec3_t v(acc[0],acc[1],acc[2]);
-        out[a.shells[si].atom]-=v;   // ∂φ_i/∂R_i = −∇φ_i
+        out[a.multiplets[si].atom]-=v;   // ∂φ_i/∂R_i = −∇φ_i
         out[gAtom]+=v;               // and g moves the other way (translation invariance of a 2-centre integral)
     }
     return out;
@@ -570,27 +571,27 @@ std::vector<rvec3_t> NR_Evaluator::OperatorThreeCGradient(const Math::CartGaussi
     if (a.spherical) throw std::logic_error("PG_LibCint::NR_Evaluator: the PP gradients are Cartesian-only");
     if (D.rows()!=a.N || D.columns()!=a.N)
         throw std::invalid_argument("PG_LibCint::OperatorThreeCGradient: D is "+std::to_string(D.rows())+"x"+std::to_string(D.columns())+" for "+std::to_string(a.N)+" functions");
-    const FieldShell f=MakeFieldShell(g, gAtom, a.atoms);
-    std::vector<const ShellDesc*> sh; for (auto& s:a.shells) sh.push_back(&s);
-    const int fOff=(int)sh.size(); sh.push_back(&f.shell);
+    const FieldLMultiplet f=MakeFieldLMultiplet(g, gAtom, a.atoms);
+    std::vector<const LMultipletDesc*> sh; for (auto& s:a.multiplets) sh.push_back(&s);
+    const int fOff=(int)sh.size(); sh.push_back(&f.multiplet);
     std::vector<int> atm,bas; std::vector<double> env; Imp::BuildMol(a.atoms, sh, atm,bas,env);
-    const int natm=(int)a.atoms.size(), nbas=(int)sh.size(), dk=ncart(f.shell.l);
+    const int natm=(int)a.atoms.size(), nbas=(int)sh.size(), dk=ncart(f.multiplet.l);
     std::vector<rvec3_t> out(a.atoms.size(), rvec3_t(0,0,0));
     std::vector<double> buf;
-    for (size_t si=0;si<a.shells.size();++si)
-        for (size_t sj=0;sj<a.shells.size();++sj)
+    for (size_t si=0;si<a.multiplets.size();++si)
+        for (size_t sj=0;sj<a.multiplets.size();++sj)
         {
-            const int di=a.dim(a.shells[si].l), dj=a.dim(a.shells[sj].l);
+            const int di=a.dim(a.multiplets[si].l), dj=a.dim(a.multiplets[sj].l);
             buf.assign((size_t)di*dj*dk*3, 0.0);
             int shls[3]={(int)si,(int)sj,fOff};
             int3c1e_ip1_cart(buf.data(), nullptr, shls, atm.data(), natm, bas.data(), nbas, env.data(), nullptr, nullptr);   // <∇i j|g>
             double acc[3]={0,0,0};
             for (int x=0;x<3;++x)
-                for (int p=0;p<di;++p){ const size_t gi=a.shells[si].lc2pg[p];
-                    for (int q=0;q<dj;++q){ const size_t gj=a.shells[sj].lc2pg[q]; const double dij=D(gi,gj)*a.scale[gi]*a.scale[gj];
+                for (int p=0;p<di;++p){ const size_t gi=a.multiplets[si].lc2pg[p];
+                    for (int q=0;q<dj;++q){ const size_t gj=a.multiplets[sj].lc2pg[q]; const double dij=D(gi,gj)*a.scale[gi]*a.scale[gj];
                         for (int k=0;k<dk;++k) acc[x]+=dij*f.w[k]*buf[p+di*(q+dj*(k+dk*x))]; } }
             const rvec3_t v=2.0*rvec3_t(acc[0],acc[1],acc[2]);   // D symmetric: the j-centre's derivative is the same sum relabelled
-            out[a.shells[si].atom]-=v;
+            out[a.multiplets[si].atom]-=v;
             out[gAtom]+=v;                                       // translation invariance: the field takes the opposite
         }
     return out;
@@ -604,17 +605,17 @@ std::vector<rvec3_t> NR_Evaluator::GaussianRepulsionGradient(size_t gAtom, doubl
         throw std::invalid_argument("PG_LibCint::GaussianRepulsionGradient: D is "+std::to_string(D.rows())+"x"+std::to_string(D.columns())+" for "+std::to_string(a.N)+" functions");
     if (gAtom>=a.atoms.size()) throw std::out_of_range("PG_LibCint::GaussianRepulsionGradient: the atom is past the structure");
     const AtomRec& at=a.atoms[gAtom];
-    const FieldShell f=MakeFieldShell(Math::CartGaussian{rvec3_t(at.x,at.y,at.z), alpha, {Math::CartTerm{Math::Monomial{0,0,0},1.0}}}, gAtom, a.atoms);
-    std::vector<const ShellDesc*> sh; for (auto& s:a.shells) sh.push_back(&s);
-    const int fOff=(int)sh.size(); sh.push_back(&f.shell);
+    const FieldLMultiplet f=MakeFieldLMultiplet(Math::CartGaussian{rvec3_t(at.x,at.y,at.z), alpha, {Math::CartTerm{Math::Monomial{0,0,0},1.0}}}, gAtom, a.atoms);
+    std::vector<const LMultipletDesc*> sh; for (auto& s:a.multiplets) sh.push_back(&s);
+    const int fOff=(int)sh.size(); sh.push_back(&f.multiplet);
     std::vector<int> atm,bas; std::vector<double> env; Imp::BuildMol(a.atoms, sh, atm,bas,env);
     const int natm=(int)a.atoms.size(), nbas=(int)sh.size();
     std::vector<rvec3_t> out(a.atoms.size(), rvec3_t(0,0,0));
     std::vector<double> buf;
-    for (size_t si=0;si<a.shells.size();++si)
-        for (size_t sj=0;sj<a.shells.size();++sj)
+    for (size_t si=0;si<a.multiplets.size();++si)
+        for (size_t sj=0;sj<a.multiplets.size();++sj)
         {
-            const int di=a.dim(a.shells[si].l), dj=a.dim(a.shells[sj].l);
+            const int di=a.dim(a.multiplets[si].l), dj=a.dim(a.multiplets[sj].l);
             int shls[3]={(int)si,(int)sj,fOff};
             for (int which=0; which<2; ++which)
             {
@@ -622,10 +623,10 @@ std::vector<rvec3_t> NR_Evaluator::GaussianRepulsionGradient(size_t gAtom, doubl
                 (which==0 ? int3c2e_ip1_cart : int3c2e_ip2_cart)(buf.data(), nullptr, shls, atm.data(), natm, bas.data(), nbas, env.data(), nullptr, nullptr);
                 double acc[3]={0,0,0};
                 for (int x=0;x<3;++x)
-                    for (int p=0;p<di;++p){ const size_t gi=a.shells[si].lc2pg[p];
-                        for (int q=0;q<dj;++q){ const size_t gj=a.shells[sj].lc2pg[q];
+                    for (int p=0;p<di;++p){ const size_t gi=a.multiplets[si].lc2pg[p];
+                        for (int q=0;q<dj;++q){ const size_t gj=a.multiplets[sj].lc2pg[q];
                             acc[x]+=D(gi,gj)*a.scale[gi]*a.scale[gj]*f.w[0]*buf[p+di*(q+dj*x)]; } }
-                const int on = which==0 ? a.shells[si].atom : (int)gAtom;
+                const int on = which==0 ? a.multiplets[si].atom : (int)gAtom;
                 out[on]-=(which==0 ? 2.0 : 1.0)*rvec3_t(acc[0],acc[1],acc[2]);   // ip1 on i (and, D symmetric, on j); ip2 on the charge
             }
         }
@@ -646,8 +647,8 @@ std::vector<rvec3_t> NR_Evaluator::ERI4Gradient(const NR_Evaluator& other, const
         throw std::invalid_argument("PG_LibCint::ERI4Gradient: Da is "+std::to_string(Da.rows())+" and Db "+std::to_string(Db.rows())+" square, for "
                                     +std::to_string(A.N)+" and "+std::to_string(B.N)+" functions");
     if (A.atoms.size()!=B.atoms.size()) throw std::invalid_argument("PG_LibCint::ERI4Gradient: the two blocks are on different structures");
-    std::vector<const ShellDesc*> sh; for (auto& s:A.shells) sh.push_back(&s);
-    const size_t oB=sh.size();        for (auto& s:B.shells) sh.push_back(&s);
+    std::vector<const LMultipletDesc*> sh; for (auto& s:A.multiplets) sh.push_back(&s);
+    const size_t oB=sh.size();        for (auto& s:B.multiplets) sh.push_back(&s);
     std::vector<int> atm,bas; std::vector<double> env; Imp::BuildMol(A.atoms, sh, atm,bas,env);
     const int natm=(int)A.atoms.size(), nbas=(int)sh.size();
     std::vector<rvec3_t> g(A.atoms.size(), rvec3_t(0,0,0));
@@ -655,15 +656,15 @@ std::vector<rvec3_t> NR_Evaluator::ERI4Gradient(const NR_Evaluator& other, const
     // One side: X's shells carry the differentiated function (offset oX), Y's the other density (offset oY).
     auto side=[&](const Imp& X, size_t oX, const rmat_t& DX, const Imp& Y, size_t oY, const rmat_t& DY)
     {
-        for (size_t si=0;si<X.shells.size();++si)
+        for (size_t si=0;si<X.multiplets.size();++si)
         {
             double acc[3]={0,0,0};
-            const int di=X.dim(X.shells[si].l);
-            for (size_t sj=0;sj<X.shells.size();++sj)
-                for (size_t sk=0;sk<Y.shells.size();++sk)
-                    for (size_t sl=0;sl<Y.shells.size();++sl)
+            const int di=X.dim(X.multiplets[si].l);
+            for (size_t sj=0;sj<X.multiplets.size();++sj)
+                for (size_t sk=0;sk<Y.multiplets.size();++sk)
+                    for (size_t sl=0;sl<Y.multiplets.size();++sl)
                     {
-                        const int dj=X.dim(X.shells[sj].l), dk=Y.dim(Y.shells[sk].l), dl=Y.dim(Y.shells[sl].l);
+                        const int dj=X.dim(X.multiplets[sj].l), dk=Y.dim(Y.multiplets[sk].l), dl=Y.dim(Y.multiplets[sl].l);
                         buf.assign((size_t)di*dj*dk*dl*3, 0.0);
                         // Coulomb (i j | k l); exchange (i k | j l): the buffer's index order follows the shell order.
                         int shls[4];
@@ -671,15 +672,15 @@ std::vector<rvec3_t> NR_Evaluator::ERI4Gradient(const NR_Evaluator& other, const
                         else           { shls[0]=int(oX+si); shls[1]=int(oY+sk); shls[2]=int(oX+sj); shls[3]=int(oY+sl); }
                         int2e_ip1_cart(buf.data(), nullptr, shls, atm.data(), natm, bas.data(), nbas, env.data(), nullptr, nullptr);
                         for (int x=0;x<3;++x)
-                            for (int p=0;p<di;++p){ const size_t gi=X.shells[si].lc2pg[p];
-                                for (int q=0;q<dj;++q){ const size_t gj=X.shells[sj].lc2pg[q]; const double dij=DX(gi,gj)*X.scale[gi]*X.scale[gj];
+                            for (int p=0;p<di;++p){ const size_t gi=X.multiplets[si].lc2pg[p];
+                                for (int q=0;q<dj;++q){ const size_t gj=X.multiplets[sj].lc2pg[q]; const double dij=DX(gi,gj)*X.scale[gi]*X.scale[gj];
                                     if (dij==0.0) continue;
-                                    for (int r=0;r<dk;++r){ const size_t gk=Y.shells[sk].lc2pg[r];
-                                        for (int t=0;t<dl;++t){ const size_t gl=Y.shells[sl].lc2pg[t];
+                                    for (int r=0;r<dk;++r){ const size_t gk=Y.multiplets[sk].lc2pg[r];
+                                        for (int t=0;t<dl;++t){ const size_t gl=Y.multiplets[sl].lc2pg[t];
                                             const size_t at = !exchange ? p+di*(q+dj*(r+dk*(t+dl*x))) : p+di*(r+dk*(q+dj*(t+dl*x)));
                                             acc[x]+=dij*DY(gk,gl)*Y.scale[gk]*Y.scale[gl]*buf[at]; } } } }
                     }
-            g[X.shells[si].atom]-=2.0*rvec3_t(acc[0],acc[1],acc[2]);   // twice: the partner position on the same side
+            g[X.multiplets[si].atom]-=2.0*rvec3_t(acc[0],acc[1],acc[2]);   // twice: the partner position on the same side
         }
     };
     side(A, 0,  Da, B, oB, Db);
@@ -691,20 +692,20 @@ rsmat_t NR_Evaluator::RepulsionTwoC_Matrix() const
 {
     const Imp& c=*itsImp;
     if (c.spherical) throw std::logic_error("PG_LibCint::NR_Evaluator: the 2-centre Coulomb metric is Cartesian-only");
-    std::vector<const ShellDesc*> sh; for (auto& s:c.shells) sh.push_back(&s);
+    std::vector<const LMultipletDesc*> sh; for (auto& s:c.multiplets) sh.push_back(&s);
     std::vector<int> atm,bas; std::vector<double> env; Imp::BuildMol(c.atoms, sh, atm,bas,env);
     const int natm=(int)c.atoms.size(), nbas=(int)sh.size();
     rsmat_t M(c.N);
     std::vector<double> buf;
-    for (size_t sk=0;sk<c.shells.size();++sk)
-        for (size_t sl=sk;sl<c.shells.size();++sl)
+    for (size_t sk=0;sk<c.multiplets.size();++sk)
+        for (size_t sl=sk;sl<c.multiplets.size();++sl)
         {
-            const int dk=c.dim(c.shells[sk].l), dl=c.dim(c.shells[sl].l);
+            const int dk=c.dim(c.multiplets[sk].l), dl=c.dim(c.multiplets[sl].l);
             buf.assign((size_t)dk*dl, 0.0);
             int shls[2]={(int)sk,(int)sl};
             int2c2e_cart(buf.data(), nullptr, shls, atm.data(), natm, bas.data(), nbas, env.data(), nullptr, nullptr);
-            for (int p=0;p<dk;++p){ const size_t gk=c.shells[sk].lc2pg[p];
-                for (int q=0;q<dl;++q){ const size_t gl=c.shells[sl].lc2pg[q];
+            for (int p=0;p<dk;++p){ const size_t gk=c.multiplets[sk].lc2pg[p];
+                for (int q=0;q<dl;++q){ const size_t gl=c.multiplets[sl].lc2pg[q];
                     M(gk,gl)=buf[p+dk*q]*c.scale[gk]*c.scale[gl]; } }
         }
     return M;
@@ -719,32 +720,32 @@ std::vector<double> NR_Evaluator::Compute4(const NR_Evaluator& B, const NR_Evalu
 {
     const Imp& A=*itsImp; const Imp& mb=*B.itsImp; const Imp& mc=*C.itsImp; const Imp& md=*D.itsImp;
     size_t Na=A.N,Nb=mb.N,Nc=mc.N,Nd=md.N;
-    std::vector<const ShellDesc*> sh;
-    size_t oA=0;            for (auto& s:A.shells ) sh.push_back(&s);
-    size_t oB=sh.size();    for (auto& s:mb.shells) sh.push_back(&s);
-    size_t oC=sh.size();    for (auto& s:mc.shells) sh.push_back(&s);
-    size_t oD=sh.size();    for (auto& s:md.shells) sh.push_back(&s);
+    std::vector<const LMultipletDesc*> sh;
+    size_t oA=0;            for (auto& s:A.multiplets ) sh.push_back(&s);
+    size_t oB=sh.size();    for (auto& s:mb.multiplets) sh.push_back(&s);
+    size_t oC=sh.size();    for (auto& s:mc.multiplets) sh.push_back(&s);
+    size_t oD=sh.size();    for (auto& s:md.multiplets) sh.push_back(&s);
     std::vector<int> atm,bas; std::vector<double> env; Imp::BuildMol(A.atoms, sh, atm,bas,env);
     int natm=(int)A.atoms.size(), nbas=(int)sh.size();
 
     std::vector<double> G(Na*Nb*Nc*Nd, 0.0);
     auto idx=[&](size_t ia,size_t ib,size_t ic,size_t id){return ((ia*Nb+ib)*Nc+ic)*Nd+id;};
     std::vector<double> buf;
-    for (size_t sa=0;sa<A.shells.size();++sa)
-     for (size_t sb=0;sb<mb.shells.size();++sb)
-      for (size_t sc=0;sc<mc.shells.size();++sc)
-       for (size_t sd=0;sd<md.shells.size();++sd)
+    for (size_t sa=0;sa<A.multiplets.size();++sa)
+     for (size_t sb=0;sb<mb.multiplets.size();++sb)
+      for (size_t sc=0;sc<mc.multiplets.size();++sc)
+       for (size_t sd=0;sd<md.multiplets.size();++sd)
        {
-           int da=A.dim(A.shells[sa].l), db=mb.dim(mb.shells[sb].l),
-               dc=mc.dim(mc.shells[sc].l), dd=md.dim(md.shells[sd].l);
+           int da=A.dim(A.multiplets[sa].l), db=mb.dim(mb.multiplets[sb].l),
+               dc=mc.dim(mc.multiplets[sc].l), dd=md.dim(md.multiplets[sd].l);
            buf.assign((size_t)da*db*dc*dd, 0.0);
            int shls[4]={(int)(oA+sa),(int)(oB+sb),(int)(oC+sc),(int)(oD+sd)};
            IntFn fn = A.spherical ? int2e_sph : int2e_cart;
            fn(buf.data(), nullptr, shls, atm.data(), natm, bas.data(), nbas, env.data(), nullptr, nullptr);
-           for (int p=0;p<da;++p){ size_t gia=A.shells[sa].lc2pg[p];
-            for (int q=0;q<db;++q){ size_t gib=mb.shells[sb].lc2pg[q];
-             for (int rr=0;rr<dc;++rr){ size_t gic=mc.shells[sc].lc2pg[rr];
-              for (int s4=0;s4<dd;++s4){ size_t gid=md.shells[sd].lc2pg[s4];
+           for (int p=0;p<da;++p){ size_t gia=A.multiplets[sa].lc2pg[p];
+            for (int q=0;q<db;++q){ size_t gib=mb.multiplets[sb].lc2pg[q];
+             for (int rr=0;rr<dc;++rr){ size_t gic=mc.multiplets[sc].lc2pg[rr];
+              for (int s4=0;s4<dd;++s4){ size_t gid=md.multiplets[sd].lc2pg[s4];
                 G[idx(gia,gib,gic,gid)] = buf[p+da*(q+db*(rr+dc*s4))]
                     * A.scale[gia]*mb.scale[gib]*mc.scale[gic]*md.scale[gid]; } } } }
        }

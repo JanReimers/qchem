@@ -238,7 +238,7 @@ void EmitGpwGrids(const Gaussian::GpwRasterLadder& ladder, const BasisSet::Real_
 // ------------------------------------------------------------------ the VET-STAGE TRIM (pin 22)
 
 VetTrimResult VetStageTrim(const ::qchem::Lattice_3D& lat, std::shared_ptr<const qcMesh::MeshMaker> meshMaker,
-                           const std::function<std::shared_ptr<const BasisSet::Real_BS>(const Gaussian::ShellTrim&)>& make,
+                           const std::function<std::shared_ptr<const BasisSet::Real_BS>(const Gaussian::LMultipletTrim&)>& make,
                            const GPWParams& p, double orthoTol)
 {
     // The cell's sites, to name a shell's element from its centre.
@@ -276,7 +276,8 @@ VetTrimResult VetStageTrim(const ::qchem::Lattice_3D& lat, std::shared_ptr<const
         for (size_t i=0;i<cbs.GetNumIBS();++i)
             std::visit([&](const auto& b)
             {
-                const auto& S=b->Overlap();                                  // ANALYTIC, grid-free
+                const auto Sh=b->Overlap();                                  // ANALYTIC, grid-free
+                const auto& S=Sh.Ref();
                 using U=typename std::decay_t<decltype(S)>::ElementType;
                 {
                     rvec_t w; mat_t<U> Uw; blazem::eigen(S, w, Uw);          // ascending
@@ -320,7 +321,7 @@ VetTrimResult VetStageTrim(const ::qchem::Lattice_3D& lat, std::shared_ptr<const
             qchem::report::Set("lambdaMinBeforeAt", lambdas.front().k);
             qchem::report::Set("lambdaMinAfter", lambdas.back().value);
             qchem::report::Set("lambdaMinAfterAt", lambdas.back().k);
-            qchem::report::Set("nShellsRemoved", (long)r.trim.shells.size());
+            qchem::report::Set("nLMultipletsRemoved", (long)r.trim.removed.size());
             std::cout << "[basis trim] vet stage: ";
             if (r.trim.empty()) std::cout << "nothing to trim";
             else { std::cout << "trimmed "; r.trim.Write(std::cout); }
@@ -337,10 +338,10 @@ VetTrimResult VetStageTrim(const ::qchem::Lattice_3D& lat, std::shared_ptr<const
         for (const auto& h : hits) if (h.alphaMin<cut->alphaMin) cut=&h;
         if (r.trim.Removes(cut->Z, cut->l, cut->exponents))
             throw std::logic_error("VetStageTrim: the trimmed shell is still in the basis (the reader ignored the trim)");
-        r.trim.shells.push_back({cut->Z, cut->l, cut->exponents});
+        r.trim.removed.push_back({cut->Z, cut->l, cut->exponents});
         {
             qchem::report::Row row("passes");                      // one per pass: why it cut, and the shell it cut
-            std::ostringstream shell; Gaussian::ShellTrim one; one.shells.push_back(r.trim.shells.back()); one.Write(shell);
+            std::ostringstream shell; Gaussian::LMultipletTrim one; one.removed.push_back(r.trim.removed.back()); one.Write(shell);
             qchem::report::Set("lambdaMin", lmin.value);
             qchem::report::Set("at", lmin.k);
             qchem::report::Set("aoDrops", (long)nDrops);
@@ -351,7 +352,7 @@ VetTrimResult VetStageTrim(const ::qchem::Lattice_3D& lat, std::shared_ptr<const
         }
         std::cout << "[basis trim] vet stage pass " << pass << ": min eig S " << fmtLambda(lmin) << "; " << nDrops
                   << " AO drop(s) over the k-mesh at orthoTol=" << orthoTol << " -> removing ";
-        Gaussian::ShellTrim one; one.shells.push_back(r.trim.shells.back()); one.Write(std::cout);
+        Gaussian::LMultipletTrim one; one.removed.push_back(r.trim.removed.back()); one.Write(std::cout);
         std::cout << " from EVERY site of that element, every k" << std::endl;
     }
     throw std::runtime_error("VetStageTrim: 64 passes without a clean basis -- something other than diffuse shells is near-dependent");
@@ -395,7 +396,7 @@ ShellConditioning::ShellConditioning(const ::qchem::Lattice_3D& lat, std::shared
         {
             std::ostringstream os; os << b->GetSymmetry();
             itsK.push_back(os.str());
-            itsS.push_back(b->Overlap());                                    // the block's own scalar, as the vet stage factorizes it
+            itsS.push_back(b->Overlap().Ref());                                    // the block's own scalar, as the vet stage factorizes it
             const auto* src=dynamic_cast<const BasisSet::AoShellSource*>(b.get());   // abstract -> abstract
             if (!src) throw std::logic_error("ShellConditioning: a Bloch block that cannot name its shells (no AoShellSource)");
             std::vector<std::vector<size_t>> aos(itsShells.size());
@@ -411,7 +412,7 @@ ShellConditioning::ShellConditioning(const ::qchem::Lattice_3D& lat, std::shared
     if (!itsAOs.empty()) for (size_t k=0;k<itsShells.size();++k) itsShells[k].nAO=itsAOs[0][k].size();
 }
 
-std::vector<bool> ShellConditioning::KeptBy(const Gaussian::ShellTrim& trim) const
+std::vector<bool> ShellConditioning::KeptBy(const Gaussian::LMultipletTrim& trim) const
 {
     std::vector<bool> kept(itsShells.size(), true);
     for (size_t k=0;k<itsShells.size();++k) kept[k]=!trim.Removes(itsShells[k].Z, itsShells[k].l, itsShells[k].exponents);

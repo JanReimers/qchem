@@ -66,13 +66,12 @@ TEST(ReadOnly, TheSoleOwnerPathMovesTheStorageInAndCopiesNothing)
     const double* before=m.data();
     const double  last=m(299,199);
     const ReadOnly<rmat_t> r(std::move(m));
-    EXPECT_EQ(r.view().data(), before);              // the SAME buffer: moved, not copied
-    EXPECT_EQ(&r.Matrix()(0,0), before);
+    EXPECT_EQ(r.Ref().data(), before);              // the SAME buffer: moved, not copied
     EXPECT_EQ(r.Sharers(), 1);
     EXPECT_EQ(r(299,199), last);
     const ReadOnly<rmat_t> copy=r;                     // a copy is a refcount, not a buffer
     EXPECT_TRUE(copy.SharesStorageWith(r));
-    EXPECT_EQ(copy.view().data(), before);
+    EXPECT_EQ(copy.Ref().data(), before);
     EXPECT_EQ(r.Sharers(), 2);
 }
 
@@ -86,7 +85,7 @@ TEST(ReadOnly, OneInterfaceServesACachingAndANonCachingRealization)
         const ReadOnly<rsmat_t> a=s->Repulsion(), b=s->Repulsion();
         double trace=0.0; for (size_t i=0;i<a.rows();i++) trace+=a(i,i);   // the client code is the same for both
         EXPECT_NEAR(trace, 25.0*25.0+2.0*[]{ double t=0; for (size_t i=0;i<25;i++) t+=std::sin(0.3+0.48*i); return t; }(), 1e-12);
-        EXPECT_EQ(MaxDiff(rmat_t(a.view()), rmat_t(b.view())), 0.0);
+        EXPECT_EQ(MaxDiff(rmat_t(a.Ref()), rmat_t(b.Ref())), 0.0);
     }
     // ... and the realizations differ only in what is shared: the cache hands out ITS table, the direct one a fresh one.
     EXPECT_TRUE(cached.Repulsion().SharesStorageWith(cached.Repulsion()));
@@ -94,33 +93,33 @@ TEST(ReadOnly, OneInterfaceServesACachingAndANonCachingRealization)
     EXPECT_EQ(direct.Repulsion().Sharers(), 1);
 }
 
-TEST(ReadOnly, TheViewWorksInBlazeExpressions)
+TEST(ReadOnly, TheRefWorksInBlazeExpressions)
 {
     const rsmat_t S=SomeSymmetric(37, 0.9);
     const ReadOnly<rsmat_t> r(std::make_shared<const rsmat_t>(S));
     rvec_t x(37); for (size_t i=0;i<37;i++) x[i]=std::cos(0.2*i);
-    const rvec_t y1=r.view()*x, y2=S*x;
+    const rvec_t y1=r.Ref()*x, y2=S*x;
     for (size_t i=0;i<37;i++) EXPECT_NEAR(y1[i], y2[i], 1e-13);
-    const rvec_t y3=blazem::trans(r.view())*x;        // the full dense storage: symmetric, so S^T x = S x
+    const rvec_t y3=blazem::trans(r.Ref())*x;        // symmetric, so S^T x = S x
     for (size_t i=0;i<37;i++) EXPECT_NEAR(y3[i], y2[i], 1e-13);
-    const rrow_t y4=blazem::trans(x)*r.view();         // x^T S = (S x)^T
+    const rrow_t y4=blazem::trans(x)*r.Ref();         // x^T S = (S x)^T
     for (size_t i=0;i<37;i++) EXPECT_NEAR(y4[i], y2[i], 1e-13);
     for (size_t i=0;i<37;i++) EXPECT_NEAR(y3[i], y2[i], 1e-13);
-    const rmat_t twice=r.view()+S, prod=r.view()*r.view(), prodRef=rmat_t(S)*rmat_t(S);
+    const rmat_t twice=r.Ref()+S, prod=r.Ref()*r.Ref(), prodRef=rmat_t(S)*rmat_t(S);
     EXPECT_NEAR(MaxDiff(twice, 2.0*rmat_t(S)), 0.0, 1e-14);
     EXPECT_NEAR(MaxDiff(prod, prodRef), 0.0, 1e-11);
-    EXPECT_NEAR(blazem::dot(x, r.view()*x), blazem::dot(x, S*x), 1e-11);
+    EXPECT_NEAR(blazem::dot(x, r.Ref()*x), blazem::dot(x, S*x), 1e-11);
     // A rectangular general matrix, both storage orders' indexing through the inline op(i,j).
     rmat_t A(7, 4); for (size_t i=0;i<7;i++) for (size_t j=0;j<4;j++) A(i,j)=10.0*i+j;
     const ReadOnly<rmat_t> ra(rmat_t{A});
-    for (size_t i=0;i<7;i++) for (size_t j=0;j<4;j++) { EXPECT_EQ(ra(i,j), A(i,j)); EXPECT_EQ(ra.view()(i,j), A(i,j)); }
+    for (size_t i=0;i<7;i++) for (size_t j=0;j<4;j++) { EXPECT_EQ(ra(i,j), A(i,j)); EXPECT_EQ(ra.Ref()(i,j), A(i,j)); }
 }
 
-TEST(ReadOnly, AnEmptyHandleIsZeroByZeroAndRefusesItsMatrix)
+TEST(ReadOnly, AnEmptyHandleIsZeroByZeroAndRefusesItsRef)
 {
     const ReadOnly<rmat_t> e;
     EXPECT_EQ(e.rows(), 0u); EXPECT_EQ(e.columns(), 0u); EXPECT_EQ(e.Sharers(), 0);
-    EXPECT_THROW(e.Matrix(), std::logic_error);
+    EXPECT_THROW(e.Ref(), std::logic_error);
 }
 
 TEST(ReadOnly, MovingAndReassigningHandlesNeverWritesTheSharedTable)

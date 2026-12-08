@@ -15,7 +15,7 @@ export import qchem.BasisSet.Gaussian.Lattice.GPW_IBS;       // Gaussian::GPW_IB
 export import qchem.BasisSet.Gaussian.Lattice.RasterLadder;  // Gaussian::GpwRasterLadder (MakeRasterLadder, V-BS-RASTER)
 export import qchem.BasisSet.Gaussian.Lattice.LatticeScreener;  // GPWParams::screener + MakeLatticeScreener (V-SCREENER-ON-BASIS)
 export import qchem.BasisSet.PlaneWave.Evaluators; // PlaneWave::RasterFields (GPWParams::rasterFields)
-export import qchem.BasisSet.Gaussian.Point.ShellTrim;   // ShellTrim (VetStageTrim's decision, pin 22)
+export import qchem.BasisSet.Gaussian.Point.LMultipletTrim;   // LMultipletTrim (VetStageTrim's decision, pin 22)
 import qchem.BasisSet.Internal.BasisSetImp;            // BasisSetImp<dcmplx> (the PW_BasisSet base; NOT re-exported)
 import qchem.Types;                                    // dcmplx
 
@@ -178,12 +178,12 @@ void EmitGpwGrids(const Gaussian::GpwRasterLadder& ladder, const BasisSet::Real_
 struct VetTrimResult
 {
     std::shared_ptr<const BasisSet::Real_BS> mol;    //!< the trimmed cell basis (== make(trim))
-    Gaussian::ShellTrim                      trim;   //!< what was removed; empty when nothing was
+    Gaussian::LMultipletTrim                      trim;   //!< what was removed; empty when nothing was
 };
 //! \a meshMaker: the maker over \a lat's cell, which every GPW basis the vet builds demands (V-MESH-FACTORY §4.4); the vet's analytic
 //! overlaps build no mesh.
 VetTrimResult VetStageTrim(const ::qchem::Lattice_3D& lat, std::shared_ptr<const qcMesh::MeshMaker> meshMaker,
-                           const std::function<std::shared_ptr<const BasisSet::Real_BS>(const Gaussian::ShellTrim&)>& make,
+                           const std::function<std::shared_ptr<const BasisSet::Real_BS>(const Gaussian::LMultipletTrim&)>& make,
                            const GPWParams& p, double orthoTol);
 
 //! \brief THE SHELL WHAT-IF (the user 2026-11-11, the GUI's basis-conditioning table): which SHELL to switch off, judged by what
@@ -222,7 +222,7 @@ public:
     //! WRITES ITS RECORD one level in (the caller opens the scope): the verdict, a \c blocks row per k, a \c shells row per shell.
     Answer Analyze(const std::vector<bool>& kept, double floor) const;
     //! The \c Shells() flags a stated \a trim leaves on.
-    std::vector<bool> KeptBy(const Gaussian::ShellTrim& trim) const;
+    std::vector<bool> KeptBy(const Gaussian::LMultipletTrim& trim) const;
 private:
     struct Spectrum { double lambdaMin, cond; size_t aoDrops, nFunctions; };
     Spectrum Measure(size_t block, const std::vector<bool>& kept, double floor) const;

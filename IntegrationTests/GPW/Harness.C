@@ -93,7 +93,7 @@ std::shared_ptr<const Real_BS> MakeBasisSR(const Structure& st)
 //! \a trim: the vet-stage shell trim (doc/Pins.md pin 22, BasisSet::Lattice::VetStageTrim) the file is read
 //! without -- empty = the span as written.
 std::shared_ptr<const Real_BS> MakeBasisLowQ(const Structure& st, BasisSetData which=BasisSetData::VALENCE_LOWQ_SR,
-                                             const BasisSet::Gaussian::ShellTrim& trim={})
+                                             const BasisSet::Gaussian::LMultipletTrim& trim={})
 {
     return std::shared_ptr<const Real_BS>(
         BasisSet::Gaussian::Factory(which, &st,

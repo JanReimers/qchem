@@ -16,6 +16,9 @@ import qchem.SCFAccelerator.Factory;   // AcceleratorParams (the acceleratorOpti
 import qchem.SetupDecisions;          // SolidAcceleratorDefaults: the solid's recipe
 import qchem.Mesh;
 import qchem.Mesh.Recipe;          // UnitCellKind (the kind-alone xc.mesh test)
+import qchem.Mesh.XCPolicy;        // XCMeshDefault: a cell's stated mesh fills from it
+import qchem.MoleculeSetup;        // kMolecularMeshDefault: a molecule's stated mesh fills from it
+import qchem.AtomSetup;            // kAtomMeshDefault: an atom's
 import qchem.Materials;
 import qchem.StructureData;   // MoleculeNames
 import qchem.ChargeDensity.Seed;
@@ -1518,6 +1521,22 @@ TEST(Deck, AMoleculesCoulombBlockReadsAndRoundTrips)
     EXPECT_EQ(jn.at("coulomb").at("solver"), "Analytic");
     deck::RunSpec anBack; deck::FromJson(jn, anBack); EXPECT_EQ(deck::ToJson(anBack), jn);
     EXPECT_THROW(deck::FromJson(json{{"structure","H2O"},{"coulomb",{{"solver","Exact"}}}}, bad), std::runtime_error) << "an unknown solver name";
+    // The fitted Hartree's grid knobs (lane B 2026-12-07): the Poisson l cut and the Hartree's radial count, read and written back; a
+    // negative count is refused, and the Exact route refuses either BY ITS DECK NAME (AdmitCoulomb's wording, now reachable from a deck).
+    deck::RunSpec lg; deck::FromJson(json{{"structure","H2O"},{"coulomb",{{"fit","Delta"},{"lMax",24},{"nRadial",160}}}}, lg);
+    EXPECT_EQ(lg.opts.coulomb.lMax, 24);
+    EXPECT_EQ(lg.opts.coulomb.nRadial, 160);
+    const json jl=deck::ToJson(lg);
+    EXPECT_EQ(jl.at("coulomb").at("lMax"), 24);
+    EXPECT_EQ(jl.at("coulomb").at("nRadial"), 160);
+    deck::RunSpec lgBack; deck::FromJson(jl, lgBack); EXPECT_EQ(deck::ToJson(lgBack), jl);
+    EXPECT_THROW(deck::FromJson(json{{"structure","H2O"},{"coulomb",{{"lMax",-1}}}}, bad), std::runtime_error) << "a negative l cut";
+    try
+    {
+        deck::RunSpec ex; deck::FromJson(json{{"structure","H2O"},{"model","LDA"},{"basis",{{"data","dzvp"}}},{"coulomb",{{"route","Exact"},{"lMax",12}}}}, ex);
+        (void)deck::Prepare(ex); ADD_FAILURE() << "an Exact route with a stated lMax was accepted";
+    }
+    catch (const std::exception& e) { EXPECT_NE(std::string(e.what()).find("coulomb.lMax"),std::string::npos) << e.what(); }
     // The exact four-centre J is a Hartree ROUTE, not a fit (controller ruling 2026-11-25), and round-trips
     deck::RunSpec ex; deck::FromJson(json{{"structure","H2O"},{"coulomb",{{"route","Exact"}}}}, ex);
     EXPECT_EQ(ex.opts.coulomb.route, Hamiltonian::HartreeRoute::Exact);
@@ -1525,6 +1544,32 @@ TEST(Deck, AMoleculesCoulombBlockReadsAndRoundTrips)
     EXPECT_EQ(je.at("coulomb").at("route"), "Exact");
     deck::RunSpec exBack; deck::FromJson(je, exBack); EXPECT_EQ(deck::ToJson(exBack), je);
     EXPECT_THROW(deck::FromJson(json{{"structure","H2O"},{"coulomb",{{"route","FourCentre"}}}}, bad), std::runtime_error) << "an unknown route name";
+}
+
+// A STATED xc.mesh fills what it leaves unstated from ITS RUN KIND's default (lane B 2026-12-07).  It used to fill from the SOLID's recipe
+// (XCMeshDefault) for every kind: a molecule deck stating only nRadial silently ran beckeOrder 3 and the solid's rotated rule (angRot 0.5),
+// and MeshSymmetry keeps a rotated rule in the lab frame, so an imposed point group lost its mesh fold (TeF6, multipole plan step 4).
+TEST(Deck, AStatedXCMeshFillsTheRestFromItsKindsDefault)
+{
+    const json mesh={{"mesh",{{"nRadial",90}}}};
+    const auto resolved=[&](const char* structure)
+    {
+        deck::RunSpec r; deck::FromJson(json{{"structure",structure},{"xc",mesh}}, r);
+        EXPECT_TRUE(r.opts.xcMesh.has_value()) << structure;
+        return r.opts.xcMesh.value_or(qcMesh::MeshParams{});
+    };
+    const auto withN=[](qcMesh::MeshParams m) { m.nRadial=90; return m; };
+    const qcMesh::MeshParams mol=resolved("SF6");
+    EXPECT_EQ(mol, withN(kMolecularMeshDefault)) << "a molecule: the molecule's mesh, every unstated field";
+    EXPECT_EQ(mol.beckeOrder, kMolecularMeshDefault.beckeOrder) << "the molecule's partition order, not the solid's";
+    EXPECT_EQ(mol.angRot, 0.0) << "a lab-frame rule, so an imposed group can fold the mesh";
+    const qcMesh::MeshParams atom=resolved("B");
+    EXPECT_EQ(atom, withN(kAtomMeshDefault)) << "an atom: the radial-only set";
+    EXPECT_EQ(atom.angular, qcMesh::AngularKind::None);
+    EXPECT_EQ(resolved("Si_diamond"), withN(qcMesh::XCMeshDefault())) << "a cell keeps the solid's recipe";
+    // And the record reads back to the same run.
+    deck::RunSpec r; deck::FromJson(json{{"structure","SF6"},{"xc",mesh}}, r);
+    const json j=deck::ToJson(r); deck::RunSpec back; deck::FromJson(j, back); EXPECT_EQ(deck::ToJson(back), j);
 }
 
 // THE gradient ACTION (lane A 2026-12-01; lane H's stationarity check as a deck).  Its pre-flight: a Hellmann-Feynman gradient needs a
@@ -1863,9 +1908,15 @@ TEST(Deck, AMoleculesCoulombAuditIsAPostSCFActionAndEqualsTheFacadesAudit)
     deck::RunSpec spec; deck::FromJson(payload,spec);
     ASSERT_EQ(spec.postSCF.size(),1u);
     EXPECT_EQ(spec.postSCF[0].coulombReference.route, Hamiltonian::HartreeRoute::Exact) << "the default reference: the four-centre J";
-    EXPECT_EQ(deck::ToJson(spec).at("postSCF"), json::array({{{"coulombAudit",{{"route","Exact"},{"fit","Auto"},{"auxBasis",""}}}}})) << "the record states it whole";
+    EXPECT_EQ(deck::ToJson(spec).at("postSCF"), json::array({{{"coulombAudit",{{"route","Exact"},{"fit","Auto"},{"auxBasis",""},{"lMax",0},{"nRadial",0}}}}}))
+        << "the record states it whole";
     deck::RunSpec again; deck::FromJson(deck::ToJson(spec),again);
     EXPECT_EQ(deck::ToJson(again), deck::ToJson(spec));
+    // a fitted reference states its own l cut and radial count (the step-4 lMax scan: one converged D, one mesh, every cut)
+    deck::RunSpec cut; deck::FromJson(json{{"structure","H2O"},{"postSCF",{{{"coulombAudit",{{"route","Fit"},{"fit","Multipole"},{"lMax",8},{"nRadial",100}}}}}}}, cut);
+    EXPECT_EQ(cut.postSCF[0].coulombReference.lMax, 8);
+    EXPECT_EQ(cut.postSCF[0].coulombReference.nRadial, 100);
+    deck::RunSpec cutBack; deck::FromJson(deck::ToJson(cut),cutBack); EXPECT_EQ(deck::ToJson(cutBack), deck::ToJson(cut));
 
     const fs::path dir=TmpDir("molaudit");
     deck::Provenance pv; pv.codeVersion="t";

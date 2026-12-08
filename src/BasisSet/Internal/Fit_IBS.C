@@ -44,10 +44,10 @@ class Fit_IBS
 public:
     using Integrals_Overlap<double>::Overlap;       // un-hide the metric Overlap() past the Overlap(Sf) override
     using Integrals_Overlap<double>::MakeOverlap;
-    const rsmat_t& Repulsion() const [[clang::lifetimebound]] override;
-    const  rmat_t& Repulsion(const rFIT_CD_ABS& b) const [[clang::lifetimebound]] override;
-    const rsmat_t& InvOverlap() const [[clang::lifetimebound]] override;
-    const rsmat_t& InvRepulsion() const [[clang::lifetimebound]] override;
+    ReadOnly<rsmat_t> Repulsion() const override;                   //!< shares itsRepulsion (one refcount)
+    ReadOnly< rmat_t> Repulsion(const rFIT_CD_ABS& b) const override;
+    ReadOnly<rsmat_t> InvOverlap() const override;
+    ReadOnly<rsmat_t> InvRepulsion() const override;
 
 protected:
     //! \brief A COULOMB (rho) fit: analytic, no mesh (user 2026-11-11, "The rho fit should be 100% analytic, no grid").
@@ -91,9 +91,11 @@ private:
     //! THIS BASIS'S OWN INTEGRALS (doc/IntegralCacheOwnershipPlan.md S2): a function of the fit basis alone, so the basis holds
     //! them, built once on first ask and freed with it.  No key: an owner never keys itself.
     OnceSlot<rvec_t>  itsCharge, itsNorm;
-    OnceSlot<rsmat_t> itsRepulsion, itsInvOverlap, itsInvRepulsion;
-    OnceSlot<rmat_t>  itsSelfRepulsion;   //!< Repulsion(b) with b this basis (ConstrainedFF's only call)
-    InstanceSlotMap<rmat_t> itsCrossRepulsion;   //!< Repulsion(b) with b ANOTHER fit: keyed by b's instance token, freed when b dies (S6)
+    //! The matrix tables are held as the storage the returned ReadOnly shares (V-CACHED-TABLE-RETURN).
+    template <class M> using Shared=std::shared_ptr<const M>;
+    OnceSlot<Shared<rsmat_t>> itsRepulsion, itsInvOverlap, itsInvRepulsion;
+    OnceSlot<Shared< rmat_t>> itsSelfRepulsion;   //!< Repulsion(b) with b this basis (ConstrainedFF's only call)
+    InstanceSlotMap<Shared<rmat_t>> itsCrossRepulsion;   //!< Repulsion(b) with b ANOTHER fit: keyed by b's instance token, freed when b dies (S6)
 };
 
 }//namespace

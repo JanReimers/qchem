@@ -25,7 +25,7 @@ import qchem.Reporting;
 import qchem.Pseudopotential.Set;           // PseudopotentialSet -- the run's PP, which the basis file's provenance is checked against
 import qchem.Outcome;
 import qchem.BasisSet.Lattice.BasisSet;   // VetStageTrim, GPWParams
-import qchem.BasisSet.Gaussian.Point.ShellTrim;
+import qchem.BasisSet.Gaussian.Point.LMultipletTrim;
 import qchem.RunPolicy;
 import qchem.Policy;                        // policy::Report: the two-run split files its row
 import qchem.PeriodicTable;                 // the material's element symbols, for an inlined basis
@@ -107,6 +107,18 @@ private:
 
 template <class E> std::string NameOf(E v, std::initializer_list<std::pair<const char*,E>> names)
 { for (const auto& n : names) if (n.second==v) return n.first; throw std::runtime_error("deck: enum value has no name"); }
+
+//! A fitted Hartree's two grid knobs, read the same way in the run's \c coulomb block and a \c coulombAudit reference: \c lMax, the l cut
+//! of the radial Poisson solve (0 = \c Hamiltonian::ResolvedLMax: 16 for the δ fit, the angular rule's bound for a multipole fit), and
+//! \c nRadial, the Hartree's own radial count (0 = the XC mesh's).  The admission (\c AdmitCoulomb) already refused both by these deck
+//! names, on the Exact route and past a multipole's bound, before a deck could state them (lane B 2026-12-07, multipole plan step 4).
+void CoulombGridFromJson(Fields& f, Hamiltonian::CoulombRoute& c, const std::string& path)
+{
+    f.Get("lMax",c.lMax); f.Get("nRadial",c.nRadial);
+    if (c.lMax<0 || c.nRadial<0)
+        throw std::runtime_error("deck: '"+path+".lMax' / '.nRadial' = "+std::to_string(c.lMax)+" / "+std::to_string(c.nRadial)
+                                 +" -- To fix this, please state a count >= 0 (0 = the route's own)");
+}
 
 using BasisSet::Gaussian::CellImages;
 using ChargeDensity::SeedStrategy;
@@ -205,7 +217,7 @@ GaussianBasisRecipe RecipeOf(const RunSpec::Basis& b)
     GaussianBasisRecipe r{.file=b.inlineBsd.empty() ? b.file : MaterializedBasis(b.inlineBsd), .autoTrim=b.autoTrim, .angular=b.angular};
     // A REGISTERED name keeps its typed handle; any other stem in the data directory is read as that file.
     if (!BasisSet::Gaussian::RegisteredBasis(b.data, r.data) && r.file.empty()) r.file=BasisSet::Gaussian::BasisFileOfName(b.data);
-    for (const auto& t : b.trim) r.trim.shells.push_back({t.Z, t.l, rvec_t(1,t.alpha)});
+    for (const auto& t : b.trim) r.trim.removed.push_back({t.Z, t.l, rvec_t(1,t.alpha)});
     return r;
 }
 
@@ -754,7 +766,8 @@ void ReadRunOptions(Fields& f, const json& j, RunOptions& o)
     if (j.contains("coulomb"))   // the Hartree route (a molecule's; an atom refuses auxBasis, a solid any of it -- ForeignOption)
     {
         Fields cf(f.At("coulomb"),"coulomb"); cf.GetEnum("route",o.coulomb.route,kHartreeRoute); cf.GetEnum("fit",o.coulomb.fit,kCoulFit); cf.Get("auxBasis",o.coulomb.auxBasis); cf.GetEnum("solver",o.coulomb.solver,kCoulSolver);
-        cf.GetEnum("metric",o.coulomb.metric,kCoulMetric); cf.GetEnum("constraint",o.coulomb.constraint,kCoulConstraint); cf.Done();   // V-FIT-AXES
+        cf.GetEnum("metric",o.coulomb.metric,kCoulMetric); cf.GetEnum("constraint",o.coulomb.constraint,kCoulConstraint);   // V-FIT-AXES
+        CoulombGridFromJson(cf, o.coulomb, "coulomb"); cf.Done();
     }
     else f.At("coulomb");
     if (j.contains("atom")) AtomBlockFromJson(f.At("atom"),o.atom); else f.At("atom");
@@ -880,7 +893,8 @@ json PostJson(const PostAction& a)
         if (!a.hessian.empty()) { p["hessian"]=a.hessian; p["trustRadius"]=a.trustRadius; }   // only when carried: a stated relax writes none
         break;
     case PostAction::Kind::CoulombAudit:
-        p={{"route",NameOf(a.coulombReference.route,kHartreeRoute)},{"fit",NameOf(a.coulombReference.fit,kCoulFit)},{"auxBasis",a.coulombReference.auxBasis}};
+        p={{"route",NameOf(a.coulombReference.route,kHartreeRoute)},{"fit",NameOf(a.coulombReference.fit,kCoulFit)},{"auxBasis",a.coulombReference.auxBasis},
+           {"lMax",a.coulombReference.lMax},{"nRadial",a.coulombReference.nRadial}};
         break;
     }
     return json::object({{PostName(a.kind),p}});
@@ -959,6 +973,7 @@ PostAction PostFromJson(const json& j, const std::string& path)
     {
         a.kind=PostAction::Kind::CoulombAudit;
         f.GetEnum("route",a.coulombReference.route,kHartreeRoute); f.GetEnum("fit",a.coulombReference.fit,kCoulFit); f.Get("auxBasis",a.coulombReference.auxBasis);
+        CoulombGridFromJson(f, a.coulombReference, path+".coulombAudit");
         if (a.coulombReference.route==Hamiltonian::HartreeRoute::Auto)
             throw std::runtime_error("deck: '"+path+".coulombAudit.route' Auto -- an audit's reference is STATED (no policy runs in an audit): Exact (the "
                                      "four-centre J, the default) or Fit with its fit (and auxBasis)");
@@ -1060,7 +1075,8 @@ static json NonPeriodicJson(const RunOptions& o, RunKind kind)
     else
     {
         j["coulomb"]={{"route",NameOf(o.coulomb.route,kHartreeRoute)},{"fit",NameOf(o.coulomb.fit,kCoulFit)},{"auxBasis",o.coulomb.auxBasis},{"solver",NameOf(o.coulomb.solver,kCoulSolver)},
-                     {"metric",NameOf(o.coulomb.metric,kCoulMetric)},{"constraint",NameOf(o.coulomb.constraint,kCoulConstraint)}};
+                     {"metric",NameOf(o.coulomb.metric,kCoulMetric)},{"constraint",NameOf(o.coulomb.constraint,kCoulConstraint)},
+                     {"lMax",o.coulomb.lMax},{"nRadial",o.coulomb.nRadial}};
         j.update({{"multiplicity",o.multiplicity},
                   {"imposeSymmetry",o.imposeSymmetry},{"symmetryTol",o.symmetryTol},{"label",o.label},{"saveStateTo",o.saveStateTo}});
     }
@@ -1077,6 +1093,17 @@ RunKind KindOf(const RunSpec& r)
 namespace
 {
 const char* KindName(RunKind k) { return k==RunKind::Solid ? "a cell" : k==RunKind::Molecule ? "a molecule" : "an atom"; }
+//! The run's XC mesh, unset, becomes its KIND's default: the setups' own helpers (MoleculeXCMesh / AtomXCMesh / SolidXCMesh), so a deck and
+//! a facade caller fill an unstated field the same way.
+void SeedKindMesh(RunKind kind, RunOptions& o)
+{
+    switch (kind)
+    {
+    case RunKind::Molecule: MoleculeXCMesh(o); return;
+    case RunKind::Atom:     AtomXCMesh(o);     return;
+    case RunKind::Solid:    SolidXCMesh(o);    return;
+    }
+}
 }
 
 json ToJson(const RunSpec& r)
@@ -1183,6 +1210,10 @@ void FromJson(const json& jIn, RunSpec& r)
             throw std::runtime_error("deck: 'threads' counts must be >= 0 (0 = the process's own: QCHEM_OPENMP_THREADS / QCHEM_BLAS_THREADS)");
     }
     else f.At("threads");
+    // A STATED xc.mesh fills what it leaves unstated from THIS KIND's default mesh, the one its setup would take (lane B 2026-12-07).
+    // ReadRunOptions alone fills from XCMeshDefault, the SOLID's recipe: a molecule deck stating only nRadial silently ran the solid's
+    // beckeOrder 3 and rotated rule (angRot 0.5), which also turned an imposed point group's mesh fold off (TeF6, multipole plan step 4).
+    if (j.contains("xc") && j.at("xc").is_object() && j.at("xc").contains("mesh")) SeedKindMesh(kind, r.opts);
     ReadRunOptions(f,j,r.opts);   // the run's options (shared keys, accuracy, xc, the solid block)
     if (j.contains("acceleratorOptions")) FromJson(f.At("acceleratorOptions"),r.accel); else f.At("acceleratorOptions");
     if (j.contains("postSCF"))

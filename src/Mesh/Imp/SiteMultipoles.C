@@ -123,8 +123,14 @@ SiteMultipoles::SiteMultipoles(const Mesh& mesh, const rvec3vec_t& centres, cons
             if (r==0.0) continue;   // the rule's zero-weight node at the nucleus: no charge, no direction
             const size_t k=std::min<size_t>(std::lower_bound(itsR.begin(),itsR.end(),r)-itsR.begin(),itsR.size()-1);
             const size_t i=(k>0 && r-itsR[k-1]<itsR[k]-r) ? k-1 : k;
-            if (std::fabs(r-itsR[i])>1e-8*itsR[i])
-                throw std::logic_error("SiteMultipoles: a mesh point at r="+std::to_string(r)+" from its centre is on no shell of the radial rule");
+            // The point was stored as centre + r*dir, so r read back carries the position's roundoff, ~eps*(|centre|+r) ABSOLUTE.
+            // A fine rule's first node is far below that relative test: MHL m=3, N=600 puts it at 9e-9 bohr, and on a site 3.5 bohr
+            // out the roundoff is 5e-8 of it (TeF6, lane B 2026-12-07, multipole plan step 4).  64 eps covers the sum's few roundings
+            // with room; the nearest shells there are 6e-8 apart, five decades wider, so the floor cannot pick the wrong one.
+            const double roundoff=64.0*std::numeric_limits<double>::epsilon()*(norm(centres[a])+r);
+            if (std::fabs(r-itsR[i])>1e-8*itsR[i]+roundoff)
+                throw std::logic_error(std::format("SiteMultipoles: a mesh point at r={:.6e} from its centre is on no shell of the radial rule "
+                                                   "(nearest shell {:.6e}, off by {:.3e})",r,itsR[i],r-itsR[i]));
             itsShell[a*itsR.size()+i].push_back(g);
         }
     itsItem.assign(itsPoints.size(),theNoShell);

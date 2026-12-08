@@ -52,7 +52,7 @@ TEST(SALCRepresentation, WaterSALCBlocksAreIdentityExactlyWhereTheRawDenseRepSay
 
     // The raw block: Dense, unitary in the overlap metric, the trace pairing with S ≠ 1.
     const Symmetry::Representation<double>& raw=ibs;          // every IBS IS a Representation (no cast)
-    const rsmat_t S=static_cast<const ::qchem::BasisSet::Real_OIBS&>(ibs).Overlap();
+    const rsmat_t S=static_cast<const ::qchem::BasisSet::Real_OIBS&>(ibs).Overlap().Ref();
     const size_t n=S.rows();
     const rsmat_t A=RandomSymmetric(n,1), X=RandomSymmetric(n,2);
     for (const auto& op : salc.ops)

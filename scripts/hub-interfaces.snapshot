@@ -64,6 +64,7 @@ export import qchem.BasisSet.IrrepBasisSet;
 export import qchem.ScalarFunction;
 export import qchem.BasisSet.Orbital_1E_IBS;
 export import qchem.BasisSet.PairProjection;
+export import qchem.Math.ReadOnly;
 namespace qchem::BasisSet {
     template <class T, class TFit> class Orbital_DFT_IBS;
     template <class U, class TFit> class Integrals_Overlap3C {
@@ -78,11 +79,11 @@ namespace qchem::BasisSet {
     class FIT_CD_NonOrtho : public virtual rFIT_CD_ABS {
     public:
         virtual rvec_t Charge() const=0;
-        virtual const rsmat_t& Repulsion () const [[clang::lifetimebound]]=0;
+        virtual ReadOnly<rsmat_t> Repulsion () const=0;
         virtual bool CanPullbackRepulsion() const=0;
         virtual Outcome<rvec3vec_t,AD::NoGradient> MakeRepulsionPullback(const rsmat_t& A, const Structure* st) const=0;
-        virtual const rmat_t& Repulsion (const rFIT_CD_ABS& g) const [[clang::lifetimebound]]=0;
-        virtual const rsmat_t& InvRepulsion() const [[clang::lifetimebound]]=0;
+        virtual ReadOnly< rmat_t> Repulsion (const rFIT_CD_ABS& g) const=0;
+        virtual ReadOnly<rsmat_t> InvRepulsion() const=0;
     };
     template <class T> class FIT_SF_Ortho;
     class FIT_SF_NonOrtho;
@@ -124,7 +125,7 @@ namespace qchem::BasisSet {
         using rFIT_SF_ABS::Overlap;
         typedef ScalarFunction<double> Sf;
         virtual const rvec_t& Norm () const [[clang::lifetimebound]]=0;
-        virtual const rsmat_t& InvOverlap() const [[clang::lifetimebound]]=0;
+        virtual ReadOnly<rsmat_t> InvOverlap() const=0;
     };
 }
 
@@ -135,7 +136,7 @@ namespace qchem::BasisSet {
     template <class T> class Integrals_Kinetic : public virtual IrrepBasisSet_IDs {
     public:
         virtual hmat_t<T> MakeKinetic() const=0;
-        virtual const hmat_t<T>& Kinetic() const [[clang::lifetimebound]]=0;
+        virtual ReadOnly<hmat_t<T>> Kinetic() const=0;
         virtual bool CanPullbackKinetic() const=0;
         virtual Outcome<rvec3vec_t,AD::NoGradient> MakeKineticPullback(const hmat_t<T>& D, const Structure* st) const=0;
         virtual bool CanVirialKinetic() const;
@@ -540,7 +541,7 @@ namespace qchem::Hamiltonian {
         virtual std::vector<std::string> MissingVirials(const tbs_t<T>* wholeBasis, const Structure* st) const=0;
         virtual rmat3d_t MakeVirial(const tbs_t<T>* wholeBasis, const tDM_CD<T>* D, const tDM_CD<T>* W, const Structure* st) const=0;
         virtual void RefreshForDensity(const tbs_t<T>*, const tChargeDensity<T>*) const;
-        tHamiltonianAt<T> At(const tbs_t<T>* wholeBasis, const tChargeDensity<T>* cd) const;
+        tHamiltonianAt<T> RefreshFor(const tbs_t<T>* wholeBasis, const tChargeDensity<T>* cd) const;
         tHamiltonianAt<T> Read(const tbs_t<T>* wholeBasis, const tChargeDensity<T>* cd) const;
         virtual std::vector<TermEnergy> MakeTermEnergies(const tDM_CD<T>*) const;
         virtual std::vector<TermForce> MakeTermForces(const tbs_t<T>*, const tDM_CD<T>*, const Structure*) const;
@@ -593,6 +594,42 @@ namespace qchem::WaveFunction {
     };
     using WaveFunction = tWaveFunction<double>;
     using cWaveFunction = tWaveFunction<dcmplx>;
+}
+
+### qchem.WaveFunction.SCF   (src/WaveFunction/SCFWaveFunction.C)
+export import qchem.WaveFunction;
+export import qchem.Hamiltonian;
+export import qchem.ChargeDensity;
+export import qchem.Orbitals;
+export import qchem.Symmetry.Irrep;
+export import qchem.BasisSet.FunctionLabels;
+export import qchem.ElectronConfiguration.OccupationPolicy;
+namespace qchem::WaveFunction {
+    struct BasisUsageBlock {
+        std::string irrep;
+        rvec_t pop;
+    };
+    using BasisUsage = std::vector<BasisUsageBlock>;
+    struct BasisLabelBlock {
+        std::string irrep;
+        std::optional<std::vector<BasisSet::FunctionLabel>> labels;
+    };
+    using BasisLabels = std::vector<BasisLabelBlock>;
+    template <class T> class tSCFWaveFunction : public virtual tWaveFunction<T> {
+    public:
+        using tWaveFunction<T>::GetOrbitals;
+        virtual void DoSCFIteration (tHamiltonian<T>&,const tChargeDensity<T>*) =0;
+        virtual std::unique_ptr<tDM_CD<T>> Init(tHamiltonian<T>&,const tChargeDensity<T>* seed, OccupationPolicy<T>& pol, double mergeTol)=0;
+        virtual bool BuildFockAndComputeSteps(const Hamiltonian::tHamiltonianAt<T>& H) =0;
+        virtual double GradientNormAt(const Hamiltonian::tHamiltonianAt<T>& H) =0;
+        virtual void MoveOrbitals (OccupationPolicy<T>& pol, double t, bool commit, double mergeTol) =0;
+        virtual void FillOrbitals (OccupationPolicy<T>&, double mergeTol) =0;
+        virtual Orbitals* GetOrbitals (const Irrep&) =0;
+        virtual BasisUsage MakeBasisUsage () const =0;
+        virtual BasisLabels MakeBasisLabels () const =0;
+    };
+    using SCFWaveFunction = tSCFWaveFunction<double>;
+    using cSCFWaveFunction = tSCFWaveFunction<dcmplx>;
 }
 
 ### qchem.Fitting.FunctionFitter   (src/Fitting/FunctionFitter.C)

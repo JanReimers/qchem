@@ -10,6 +10,7 @@ export import qchem.BasisSet.DBCacheClient;         // the cache-key contract th
 export import qchem.VectorFunction;   // Evaluatable_IBS's base (NOT IrrepBasisSet's -- see above)
 export import qchem.Symmetry.Representation;   // every block IS a representation of its stabiliser (V-BS-SYMMETRY S3)
 export import qchem.InstanceToken;    // a block's identity as a cache PARTNER (IntegralCacheOwnershipPlan §3b)
+export import qchem.Math.ReadOnly;    // ReadOnly<M>: the cached tables' owning read-only return (V-CACHED-TABLE-RETURN)
 import qchem.Streamable;
 
 export namespace qchem::BasisSet
@@ -50,7 +51,7 @@ template <class V> Outcome<V,AD::NoGradient> NoGeometryDerivativeYet(const std::
 //! precise details of basis functions or basis set.  
 //! All integral functions except MakeNormalization return normalized integrals.
 //! Interfaces for 1 electron integrals used for all Irrep basis sets: 1E,Fit,HF,DFT,DHF  
-//! The calls return matrix refrences which implies they are buffered behind the scenes.
+//! The cached calls return an owning ReadOnly<M> (V-CACHED-TABLE-RETURN): buffered behind the scenes, shared, never dangling.
 //
 
 //! \brief Interface for overlap integrals.
@@ -59,8 +60,9 @@ template <class T> class Integrals_Overlap : public virtual IrrepBasisSet_IDs
 {
 public:
     virtual hmat_t<T>  MakeOverlap() const=0; //Only called once for a given {radial,angular} ID pair.
-    //! MakeOverlap(), cached.  Pure here: a family implements it by listing the Internal CachedOverlap<T> (the parent's cache).
-    virtual const hmat_t<T>& Overlap() const=0;
+    //! MakeOverlap(), cached.  Pure here: a family implements it by listing the Internal CachedOverlap<T> (the parent's cache).  An
+    //! OWNING read-only value (V-CACHED-TABLE-RETURN): it shares the cached table and cannot dangle; \c .Ref() is the \c const hmat_t<T>&.
+    virtual ReadOnly<hmat_t<T>> Overlap() const=0;
 
     //! \name d/dR (the user's ruling 2026-11-08: a derivative version beside a hub face's method; GeometryOptimizationPlan §13.2)
     //!@{

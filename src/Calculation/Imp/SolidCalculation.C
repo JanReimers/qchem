@@ -123,8 +123,8 @@ std::optional<Hamiltonian::TermRangeAudit> AuditTermRanges(const BasisSet::Compl
     namespace rpt = qchem::report;
     std::vector<Hamiltonian::WeakDirections<dcmplx>> weak;
     for (size_t i=0;i<bs.GetNumIBS();i++)
-        if (const auto* r=bs.GetRealIBS(i)) weak.push_back(WeakDirectionsOf<double>(r->Overlap(), floor));
-        else                                weak.push_back(WeakDirectionsOf<dcmplx>(bs[i]->Overlap(), floor));
+        if (const auto* r=bs.GetRealIBS(i)) weak.push_back(WeakDirectionsOf<double>(r->Overlap().Ref(), floor));
+        else                                weak.push_back(WeakDirectionsOf<dcmplx>(bs[i]->Overlap().Ref(), floor));
     const std::vector<Hamiltonian::TermRangeAudit> audit=ham.MakeTermRangeAudit(&bs, weak);
     const Hamiltonian::TermRangeAudit* worst=nullptr;
     {
@@ -4375,7 +4375,7 @@ rvec3vec_t SolidCalculation::MakeForces() const
     if (!itsImp->ham || !itsImp->cd) throw std::logic_error("SolidCalculation::MakeForces: no converged run");
     const auto W=MakeEnergyWeightedDensity();
     itsImp->ham->RefreshForDensity(itsImp->bs.get(), itsImp->cd.get());   // the terms' density state (a post-SCF audit may have moved it)
-    return itsImp->ham->At(itsImp->bs.get(), itsImp->cd.get()).Forces(W.get(), itsImp->st.get());
+    return itsImp->ham->RefreshFor(itsImp->bs.get(), itsImp->cd.get()).Forces(W.get(), itsImp->st.get());
 }
 
 rmat3d_t SolidCalculation::MakeStress(const UnitCell& cell) const
@@ -4383,7 +4383,7 @@ rmat3d_t SolidCalculation::MakeStress(const UnitCell& cell) const
     if (!itsImp->ham || !itsImp->cd) throw std::logic_error("SolidCalculation::MakeStress: no converged run");
     const auto W=MakeEnergyWeightedDensity();
     itsImp->ham->RefreshForDensity(itsImp->bs.get(), itsImp->cd.get());
-    return itsImp->ham->At(itsImp->bs.get(), itsImp->cd.get()).Stress(W.get(), cell);
+    return itsImp->ham->RefreshFor(itsImp->bs.get(), itsImp->cd.get()).Stress(W.get(), cell);
 }
 
 SolidCalculation::PointGradient SolidCalculation::Gradient(bool stress) const
@@ -4645,10 +4645,10 @@ Outcome<PESPoint, PESFailure> SolidSession::ConvergeAt(const std::optional<rmat3
         const GaussianBasisRecipe& recipe=*S.recipe;
         if (S.opts.orthoTol>0.0)
         {
-            auto make=[&](const BasisSet::Gaussian::ShellTrim& t)
+            auto make=[&](const BasisSet::Gaussian::LMultipletTrim& t)
             {
                 GaussianBasisRecipe r=recipe;
-                r.trim.shells.insert(r.trim.shells.end(), t.shells.begin(), t.shells.end());
+                r.trim.removed.insert(r.trim.removed.end(), t.removed.begin(), t.removed.end());
                 return r.Make(*point->cell, *S.pp);
             };
             BasisSet::Lattice::VetTrimResult vet;

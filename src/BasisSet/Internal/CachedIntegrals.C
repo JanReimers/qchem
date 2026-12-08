@@ -18,7 +18,7 @@ template <class T> class CachedKinetic
     , public    virtual Integrals_Kinetic<T>
 {
 public:
-    const hmat_t<T>& Kinetic() const override;
+    ReadOnly<hmat_t<T>> Kinetic() const override;   //!< shares the parent cache's table (one refcount)
 };
 
 //! The cached 3-centre tensors \f$\langle ab|c\rangle\f$ (overlap and repulsion metric), keyed by (this block's index, the fit's INSTANCE

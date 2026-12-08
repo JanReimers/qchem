@@ -14,7 +14,7 @@ export namespace qchem::BasisSet
 //! precise details of basis functions or basis set.  
 //! All integral functions except MakeNormalization return normalized integrals.
 //! Interfaces for 1 electron integrals used for all Irrep basis sets: 1E,Fit,HF,DFT,DHF  
-//! The calls return matrix refrences which implies they are buffered behind the scenes.
+//! The cached calls return an owning ReadOnly<M> (V-CACHED-TABLE-RETURN): buffered behind the scenes, shared, never dangling.
 //
 
 //! \brief Interface for the kinetic-energy BUILDING BLOCK -- which is NOT the kinetic energy.
@@ -37,8 +37,9 @@ public:
     //! \return \f$\langle p^2\rangle=\langle -\nabla^2\rangle\f$ (NO 1/2). Built once per {radial,angular} ID pair.
     virtual hmat_t<T>  MakeKinetic() const=0;
     //! Cached accessor for the \f$\langle p^2\rangle\f$ block (see MakeKinetic()).  Pure here: a family implements it by listing the
-    //! Internal CachedKinetic<T> (the parent's cache).
-    virtual const hmat_t<T>& Kinetic() const [[clang::lifetimebound]]=0;
+    //! Internal CachedKinetic<T> (the parent's cache).  An OWNING read-only value (V-CACHED-TABLE-RETURN): it shares the cached table
+    //! and cannot dangle; \c .Ref() is the \c const hmat_t<T>& for a Blaze expression.
+    virtual ReadOnly<hmat_t<T>> Kinetic() const=0;
 
     //! \name d/dR (the user's ruling 2026-11-08: a derivative version beside a hub face's method; GeometryOptimizationPlan §13.2)
     //!@{

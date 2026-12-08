@@ -1,6 +1,6 @@
 // File: readonlybench.C  V-CACHED-TABLE-RETURN prototype: the hot loops a cached-table client runs, through today's
 // `const rsmat_t&` and through the owning read-only handle `ReadOnly<rsmat_t>` (qchem.Math.ReadOnly), on
-// Fit_IBS::Repulsion()-sized tables.  NO hub declaration changes: the real accessor is wrapped here, once.
+// Fit_IBS::Repulsion()-sized tables.  The real accessor (a ReadOnly since V-CACHED-TABLE-RETURN batch 1) is copied once into both faces.
 //
 //   OPENBLAS_NUM_THREADS=1 build/Release/CLIapps/readonlybench          (serial: the honest comparison)
 //
@@ -8,7 +8,7 @@
 //   elem/get-once   one Get, then sum_ij G(i,j) x_i y_j through the inline op(i,j)            (the common client)
 //   elem/get-per-col  a Get per column (n Gets)                                                (a careless client)
 //   elem/get-per-elem a Get per ELEMENT (n^2 Gets): the worst case, all Get overhead
-//   gemv            y = G x as a Blaze expression (rsmat_t vs view())
+//   gemv            y = G x as a Blaze expression (rsmat_t& vs ReadOnly::Ref())
 //   gemm            Y = G X, X n x 16
 //   deep-copy       option (2), plain T by value: what a caching realization would pay per Get
 // Time per call = best of 7 trials, each repeated until >= 40 ms.
@@ -79,7 +79,7 @@ rsmat_t WaterRepulsion(int k)
     using namespace BasisSet::Gaussian;
     std::unique_ptr<BasisSet::Real_BS> bs(Factory(BasisSetData::DZVP, &m, Engine::MnD, Angular::Cartesian));
     std::unique_ptr<const BasisSet::rFIT_CD_ABS> fit(bs->CreateCDFitBasisSet(&m));
-    return dynamic_cast<const BasisSet::FIT_CD_NonOrtho&>(*fit).Repulsion();   // the hub accessor, unchanged
+    return dynamic_cast<const BasisSet::FIT_CD_NonOrtho&>(*fit).Repulsion().Ref();   // the hub accessor (a ReadOnly since batch 1), copied once
 }
 
 void Bench(const std::string& name, const rsmat_t& G)
@@ -107,10 +107,10 @@ void Bench(const std::string& name, const rsmat_t& G)
     auto pelRO =[&]{ double s=0; for (size_t j=0;j<n;j++) for (size_t i=0;i<n;i++) s+=V.Repulsion()(i,j)*x[i]*y[j]; return s; };
     row("elem/get-per-elem", Seconds(pelRef, sink), Seconds(pelRO, sink), pelRef(), pelRO());
     auto gemvRef=[&]{ const rvec_t z=R.Repulsion()*x; return z[n/2]; };
-    auto gemvRO =[&]{ const ReadOnly<rsmat_t> g=V.Repulsion(); const rvec_t z=g.view()*x; return z[n/2]; };
+    auto gemvRO =[&]{ const ReadOnly<rsmat_t> g=V.Repulsion(); const rvec_t z=g.Ref()*x; return z[n/2]; };
     row("gemv", Seconds(gemvRef, sink), Seconds(gemvRO, sink), gemvRef(), gemvRO());
     auto gemmRef=[&]{ const rmat_t Z=R.Repulsion()*X; return Z(n/2, 7); };
-    auto gemmRO =[&]{ const ReadOnly<rsmat_t> g=V.Repulsion(); const rmat_t Z=g.view()*X; return Z(n/2, 7); };
+    auto gemmRO =[&]{ const ReadOnly<rsmat_t> g=V.Repulsion(); const rmat_t Z=g.Ref()*X; return Z(n/2, 7); };
     row("gemm n x 16", Seconds(gemmRef, sink), Seconds(gemmRO, sink), gemmRef(), gemmRO());
     const CopySource& C=cp;
     auto copyGet=[&]{ const rsmat_t g=C.Repulsion(); return g(n/2, n/3); };

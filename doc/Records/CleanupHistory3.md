@@ -1973,3 +1973,25 @@ anchordiff vs lane-g-readonly_short: 4 moved of 2129, all from the merged base 7
 path).  The golden traces (`SCFTrace.GoldenTracesUnderThePOSIXLocale`, `SolidConsoleIsTheGoldenTrace`,
 `AnElectronMovingBetweenIrrepsFlagsCfg`) pass byte for byte.  Log: `~/Code/qchem6-runs/anchors/lane-g-symop_short.log`.
 
+## D10 (pairing remainder) ✅ (lane G 2026-12-07, lane-g-container 439c2a44c)
+The row as it stood:
+| **D10 (pairing remainder)** | The row BUILD is now a pure function (`src/WaveFunction/EigenRows.C`, 7 unit tests in `src/WaveFunction/tests/EigenRowsUT.C` -- the three past bugs: hole dropped, smeared 0.996 → "1/1", absent channel filled from the other).  OPEN: polarized rows are still PAIRED by `(n, sym)` but `n` indexes a DEGENERATE GROUP whose grouping differs between spin channels once ϵ↑≠ϵ↓.  Visible today in any polarized molecular run (e.g. `M_DFT` polarized water): spin-up level `7No Symmetry` prints beside `--` for spin-down while spin-down level `6No Symmetry` prints alone with `--` for up | **LOW PRIORITY (user 2026-10-02).**  Pair by energy/character instead.  User's concept: TWO tolerances -- `sym_tol` (levels this close are one DEGENERATE group; today's `mergeTol`, 1e-4) and `ex_tol = sym_tol * ex_tol_factor` (levels in the two spin channels this close are the SAME level, exchange-split), with `ex_tol_factor` the one exposed knob.  ⚠ `ex_tol` is LOOSER than `sym_tol`, not tighter (an exchange splitting is far larger than a symmetry splitting: up to several eV on MnO d-levels, so the factor must be ≳1e4, and a splitting larger than `ex_tol` still mis-pairs); fall back to matching by ORDER IN ENERGY within a symmetry label after merging degenerate groups, which has no tolerance to get wrong.  Add the failing case as a `PolarizedEigenRows` unit test first · `EigenRows.C` (the "KNOWN LIMIT" comment), H2 D10 |
+
+**Done.**  Polarized rows pair a level with the level of the other channel that has the same symmetry label AND
+degeneracy and the same rank in energy among those.  The row's own fallback (rank within a symmetry label after
+merging degenerate groups) was not enough: the first variant tried (pair by degeneracy-weighted STATE COUNT within a
+label) still mispaired the O₂ triplet golden, because the exchange splitting puts σ_g above π_u for spin up and below
+it for spin down, and under "No Symmetry" one label holds both.  Degeneracy is the character the two channels share
+even when the imposed group is smaller than the true one, so it separates them.  LIMIT (in the code comment): a
+degeneracy only one channel has prints "--" opposite, and a crossing within one (label, degeneracy) class still
+pairs by rank.  `PolarizedEigenRows(up, dn)` lost its `combined` argument.
+
+**A second bug the golden exposed.**  The old rows read each channel's level through the (n,sym) map, which
+`EnergyLevels::merge` never updates, so 2-fold π levels printed 1/1.  The rows now read the merged level (2/2).  The
+map defect itself is a new CleanCode row.
+
+**Golden.**  `SCFTrace` kMolecularGolden's level table, 4 rows → 3 (controller OK 2026-12-07; before/after in the
+commit message).  The solid golden is the unpolarized table, byte-identical.  Gates:
+`EigenRows.PolarizedRowsPairLevelsOfTheSameDegeneracyAcrossAnExchangeReordering` (the O₂ case),
+`EigenRows.ADegenerateGroupTheOtherChannelSplitsPrintsAlone`.
+

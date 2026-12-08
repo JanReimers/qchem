@@ -10,9 +10,9 @@ bool CacheSlot::SharesCacheWith(const CacheSlot& other) const
     return &other.Cache()==&Cache();
 }
 
-template <class T> const hmat_t<T>& CachedOverlap<T>::Overlap() const
+template <class T> ReadOnly<hmat_t<T>> CachedOverlap<T>::Overlap() const
 {
-    return this->Cache().template Get<T>(BasisCache::Own::Overlap, this->CacheIndex(), [this]{ return this->MakeOverlap(); });
+    return ReadOnly<hmat_t<T>>(this->Cache().template Get<T>(BasisCache::Own::Overlap, this->CacheIndex(), [this]{ return this->MakeOverlap(); }));
 }
 
 template class CachedOverlap<double>;

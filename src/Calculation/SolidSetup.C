@@ -11,7 +11,7 @@ import std.compat;
 import qchem.Lattice_3D;                      // Lattice_3D (crystal + BZ mesh)
 import qchem.Structure;                       // Structure
 import qchem.BasisSet;                        // Real_BS (the molecular orbital basis)
-import qchem.BasisSet.Lattice.BasisSet;       // CellImages, GPWTolerances, ShellTrim
+import qchem.BasisSet.Lattice.BasisSet;       // CellImages, GPWTolerances, LMultipletTrim
 import qchem.BasisSet.Gaussian.Point.Factory; // BasisSetData (the registered basis files)
 import qchem.Hamiltonian.Factory;             // HubbardManifold, VxcFit
 import qchem.SCFAccelerator.Factory;          // Type, AcceleratorParams
@@ -104,7 +104,7 @@ struct GaussianBasisRecipe
 {
     BasisSet::Gaussian::BasisSetData data = BasisSet::Gaussian::BasisSetData::VALENCE_LOWQ_SR;   //!< the registered basis file
     std::string                       file;   //!< a .bsd path (or a bare name in the shipped directory) used INSTEAD of \c data; empty = \c data
-    BasisSet::Gaussian::ShellTrim     trim;   //!< shells read the file WITHOUT (element, l, exponent); empty = the file as written
+    BasisSet::Gaussian::LMultipletTrim     trim;   //!< shells read the file WITHOUT (element, l, exponent); empty = the file as written
     //! Decide \c trim by the vet-stage loop at the run's \c orthoTol on the reference geometry's full k-mesh -- EXCLUSIVE with a
     //! stated \c trim.  \c SolidSetup::Resolve runs it once and stores the frozen result (\c autoTrim false, \c trim filled).
     //! Needs an \c orthoTol > 0, which it trims at; \c orthoTol alone never trims (user ruling 2026-11-04).
@@ -231,7 +231,7 @@ struct SolidSetup : Setup
     std::unique_ptr<BasisSet::Lattice::ShellConditioning> MakeShellConditioning() const;
     //! \brief What the vet-stage trim removes from the UNTRIMMED recipe at \a orthoTol -- the same loop \c Resolve runs for autoTrim,
     //! for any tolerance (the what-if's reference: "autoTrim would remove these").  Writes its passes one level in, as in \c Resolve.
-    BasisSet::Gaussian::ShellTrim MakeVetTrim(double orthoTol) const;
+    BasisSet::Gaussian::LMultipletTrim MakeVetTrim(double orthoTol) const;
     //! \brief The GPW raster demands in \c opts.solid.tolerances are FINAL (C2 step 3): stated (accuracy 0), derived from a stated calibration,
     //! or settled by a pilot audit (\c SolidCalculation::SizedSetup).  false = this setup's first SCF is the PILOT: it runs on the ball's
     //! own rasters and \c SolidCalculation sizes them from what it delivered.  A plane-wave run has no raster: true.

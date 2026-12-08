@@ -34,7 +34,7 @@ public:
                 {
                     // cout << BasisSetAccuracyStrs[static_cast<size_t>(acc)] << " " << *ibs;
                     LASolver<double>* las=LASolver<double>::Factory(qchem::Cholesky);
-                    las->SetBasisOverlap(ibs->Overlap());
+                    las->SetBasisOverlap(ibs->Overlap().Ref());
                     double smin=blazem::min(las->Get_BS_Diagonal());
                     cout << BasisSetAccuracyStrs[static_cast<size_t>(acc)] << " " 
                         << std::setprecision(2) << std::setw(6) << smin << "  " << *ibs;

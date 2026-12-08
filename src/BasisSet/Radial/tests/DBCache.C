@@ -50,6 +50,13 @@ public:
         EXPECT_EQ(a1,a2);          // another owner: the same numbers...
         EXPECT_NE(&a1,&a2);        // ...in its own cache
     }
+    //! The same claims for a table handed out as a ReadOnly (V-CACHED-TABLE-RETURN): one owner shares ONE storage.
+    template <class M> static void SameOwnerSharesOtherOwnerRecomputes(const ReadOnly<M>& a1, const ReadOnly<M>& a1again, const ReadOnly<M>& a2)
+    {
+        EXPECT_TRUE(a1.SharesStorageWith(a1again));
+        EXPECT_EQ(a1.Ref(),a2.Ref());
+        EXPECT_FALSE(a1.SharesStorageWith(a2));
+    }
     void TestOverlap() const
     {
         using OIBS=BasisSet::Real_OIBS;

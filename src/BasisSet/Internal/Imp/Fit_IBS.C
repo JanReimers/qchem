@@ -27,6 +27,9 @@ namespace
 {
     double BytesOf(const rvec_t& v) {return double(v.size())*sizeof(double);}
     template <class M> double BytesOf(const M& m) {return double(m.rows())*double(m.columns())*sizeof(double);}
+    template <class M> double BytesOf(const std::shared_ptr<const M>& m) {return BytesOf(*m);}
+    //! A cached table as the storage a ReadOnly shares: built by \a make, moved in, never copied.
+    template <class F> auto AsShared(F&& make) {return [make=std::forward<F>(make)]() mutable {return std::make_shared<const decltype(make())>(make());};}
     template <class F> auto Reported(const char* kind, F&& make)
     {
         return [kind, make=std::forward<F>(make)]() mutable
@@ -40,9 +43,9 @@ namespace
 }
 
 rvec_t         Fit_IBS::Charge      () const {return itsCharge      .GetOrFill(Reported("fitCharge",       [this]{return MakeCharge      ();}));}
-const rsmat_t& Fit_IBS::Repulsion   () const {return itsRepulsion   .GetOrFill(Reported("fitRepulsion",    [this]{return MakeRepulsion   ();}));}
-const rsmat_t& Fit_IBS::InvOverlap  () const {return itsInvOverlap  .GetOrFill(Reported("fitInvOverlap",   [this]{return MakeInvOverlap  ();}));}
-const rsmat_t& Fit_IBS::InvRepulsion() const {return itsInvRepulsion.GetOrFill(Reported("fitInvRepulsion", [this]{return MakeInvRepulsion();}));}
+ReadOnly<rsmat_t> Fit_IBS::Repulsion   () const {return ReadOnly<rsmat_t>(itsRepulsion   .GetOrFill(Reported("fitRepulsion",    AsShared([this]{return MakeRepulsion   ();}))));}
+ReadOnly<rsmat_t> Fit_IBS::InvOverlap  () const {return ReadOnly<rsmat_t>(itsInvOverlap  .GetOrFill(Reported("fitInvOverlap",   AsShared([this]{return MakeInvOverlap  ();}))));}
+ReadOnly<rsmat_t> Fit_IBS::InvRepulsion() const {return ReadOnly<rsmat_t>(itsInvRepulsion.GetOrFill(Reported("fitInvRepulsion", AsShared([this]{return MakeInvRepulsion();}))));}
 // Norm() is ANALYTIC (2026-11-11): a property of the functions alone.  It was a mesh quadrature, keyed by the mesh as well after the same
 // fit basis built on a coarse seed mesh served its Norm to a later run on a finer one (a 585 ppm drift).
 const rvec_t&  Fit_IBS::Norm        () const {return itsNorm        .GetOrFill(Reported("fitNorm",         [this]{return MakeNorm        ();}));}
@@ -50,16 +53,16 @@ const rvec_t&  Fit_IBS::Norm        () const {return itsNorm        .GetOrFill(R
 // The cross Coulomb against a fit basis \a b.  With itself (the only call today, ConstrainedFF) it is one of this basis's own
 // integrals.  Against ANOTHER fit it is a table over this basis's functions keyed by that partner's instance token (plan §2, "fit ×
 // another fit stays on the fit"), dropped when the partner dies (S6: it was the last entry of the process-wide cache).
-const rmat_t& Fit_IBS::Repulsion(const rFIT_CD_ABS& b) const
+ReadOnly<rmat_t> Fit_IBS::Repulsion(const rFIT_CD_ABS& b) const
 {
     if (&b==static_cast<const rFIT_CD_ABS*>(this))
-        return itsSelfRepulsion.GetOrFill(Reported("fitSelfRepulsion", [this,&b]{return MakeRepulsion(b);}));
-    return itsCrossRepulsion.GetOrFill(b.Instance(), Reported("fitCrossRepulsion", [this,&b]{ return MakeRepulsion(b); }));
+        return ReadOnly<rmat_t>(itsSelfRepulsion.GetOrFill(Reported("fitSelfRepulsion", AsShared([this,&b]{return MakeRepulsion(b);}))));
+    return ReadOnly<rmat_t>(itsCrossRepulsion.GetOrFill(b.Instance(), Reported("fitCrossRepulsion", AsShared([this,&b]{ return MakeRepulsion(b); }))));
 }
 
 rvec_t Fit_IBS::MakeNorm() const
 {
-    const rsmat_t& S=Overlap();   // analytic, in op(r)'s normalisation (the cached overlap: a virtual call, the family lists CachedOverlap)
+    const ReadOnly<rsmat_t> S=Overlap();   // analytic, in op(r)'s normalisation (the cached overlap: a virtual call, the family lists CachedOverlap)
     rvec_t n(S.rows());
     for (size_t a=0; a<n.size(); a++) n[a]=1.0/std::sqrt(S(a,a));
     return n;
