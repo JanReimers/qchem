@@ -70,7 +70,7 @@ class PeriodicBeckeResponse : public qcMesh::MeshWeightResponse
 {
 public:
     PeriodicBeckeResponse(const CellGeometry& cell, std::vector<rvec3_t> R, double dPlane, int k, double eps)
-        : itsCell(cell), itsR(std::move(R)), itsDPlane(dPlane), itsK(k), itsEps(eps) {}
+        : itsCell(cell), itsR(std::move(R)), itsDPlane(dPlane), itsPart(qcMesh::MakeBeckePartition(k)), itsEps(eps) {}
     Result Pullback(const qcMesh::Mesh& m, const rvec_t& f) const override
     {
         const size_t natom=itsR.size();
@@ -87,14 +87,14 @@ public:
             if (f[g]==0.0) return;
             std::vector<qcMesh::BeckeImage> im; long target=-1; BeckePointCost pc;
             const rvec3_t r=itsR[a]+U[g];
-            const double wP=qcMesh::PeriodicBeckeWeight(itsCell, itsR, itsDPlane, a, r, itsK, itsEps, im, target, pc, false);
+            const double wP=qcMesh::PeriodicPartitionWeight(itsCell, itsR, itsDPlane, a, r, *itsPart, itsEps, im, target, pc, false);
             if (!(wP>0.0) || target<0) return;   // the build kept it, so this is unreachable short of a changed geometry
             // THE PLATEAUS (cost; measured 2026-11-19, the AD was the whole Becke force): where W is 1 or 0 to 1e-14 the partition's other
             // cell functions are below 1e-14 of the point's own (or its own below theirs), and W's derivative is of that order -- a point
             // deep in its own basin, the bulk of a radial grid, contributes nothing to its weight response.
             if (wP>1.0-1e-14 || wP<1e-14) return;
             const double s=f[g]*W[g]/wP;          // f_g w_q
-            const std::vector<rvec3_t> dW=qcMesh::PeriodicBeckeWeightGradient(im, size_t(target), U[g], itsK);
+            const std::vector<rvec3_t> dW=itsPart->PeriodicWeightGradient(im, size_t(target), U[g]);
             for (size_t i=0;i<im.size();i++)
             {
                 const rvec3_t gi=s*dW[i];
@@ -142,7 +142,7 @@ private:
     CellGeometry         itsCell;
     std::vector<rvec3_t> itsR;
     double               itsDPlane;
-    int                  itsK;
+    std::shared_ptr<const qcMesh::CellPartition> itsPart;   //!< the build's partition (re-formed here with the build's arithmetic)
     double               itsEps;
 };
 
@@ -189,6 +189,7 @@ qcMesh::Mesh MakePeriodicBeckeMesh(const UnitCell& cell, const qcMesh::MeshParam
     qchem::report::Timed timed("setup: becke mesh build");
     using qcMesh::BeckeCutoff;
     const int    k  =mp.beckeOrder;
+    const std::shared_ptr<const qcMesh::CellPartition> part=qcMesh::MakeBeckePartition(k);   // ONE partition object for the whole build
     // Magnitude screen: eps DEFINES the partition (user ruling 2026-11-29; MeshParams::beckeEps holds the ruling
     // and its measured effects -- the face jumps, the force staircase, the answer's own eps dependence).  The
     // weights are NOT eps-converged image by image: one image's P still moves by 1e-5..1e-2 from shells >= 5,
@@ -278,7 +279,7 @@ qcMesh::Mesh MakePeriodicBeckeMesh(const UnitCell& cell, const qcMesh::MeshParam
             long target=-1;
             const rvec3_t& r=pts[q];
             // THE ONE PARTITION (qcMesh::PeriodicBeckeWeight, lane B 2026-11-19): the build and its geometry derivative are one computation.
-            const double w=qcMesh::PeriodicBeckeWeight(cell, R, dPlane, ia, r, k, eps, im, target, pc, census);
+            const double w=qcMesh::PeriodicPartitionWeight(cell, R, dPlane, ia, r, *part, eps, im, target, pc, census);
             if (census) { pc.im=unsigned(im.size()); cost[q]=pc; }
             if (w>0)   // wrapped into the home cell; slot-indexed so the threaded build stays ordered
             {
@@ -1499,10 +1500,11 @@ std::shared_ptr<const qcMesh::SitePartition> MakeSitePartition(const UnitCell& c
     const double dPlane=MinInterplanarSpacing(cell);
     std::ostringstream what;
     what<<"the periodic Becke partition (order "<<k<<", image eps "<<eps<<"), summed over each cell atom's images, at the points";
-    return MakePointwise(R.size(), what.str(), [cell,R,dPlane,k,eps](const rvec3_t& r, std::vector<double>& out)
+    const std::shared_ptr<const qcMesh::CellPartition> part=qcMesh::MakeBeckePartition(k);
+    return MakePointwise(R.size(), what.str(), [cell,R,dPlane,part,eps](const rvec3_t& r, std::vector<double>& out)
     {
         thread_local std::vector<qcMesh::BeckeImage> im;
-        qcMesh::PeriodicBeckeShares(cell, R, dPlane, r, k, eps, im, out);
+        qcMesh::PeriodicPartitionShares(cell, R, dPlane, r, *part, eps, im, out);
         return im.size();
     });
 }

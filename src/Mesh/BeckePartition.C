@@ -1,20 +1,28 @@
-// File: BeckePartition.C  The molecular Becke fuzzy-Voronoi partition weight, and its GEOMETRY GRADIENT.
+// File: BeckePartition.C  The site partition (Becke's fuzzy Voronoi cells and their published variants), and its GEOMETRY GRADIENT.
 //
-// One home for the weight a molecular (or atom) mesh point carries, so the force's grid response differentiates exactly the weight the
-// mesh was built with (doc/GeometryOptimizationPlan.md §4, the XC row's part (b); lane B, 2026-11-07).  qcStructure's MakeMolecularMesh
-// calls BeckePartitionWeight; the gradient lives beside it, in qcMesh, because lane S's V-NONLINEAR-MESH takes the mesh away from the
-// Hamiltonian term: whoever owns the mesh then, the weight's derivative is a property of the mesh.
+// One home for the weight an atom-centred mesh point carries, so the force's grid response differentiates exactly the weight the
+// mesh was built with (doc/GeometryOptimizationPlan.md §4, the XC row's part (b); lane B, 2026-11-07).  qcStructure's mesh factory
+// calls it; the gradient lives beside it, in qcMesh, because lane S's V-NONLINEAR-MESH takes the mesh away from the Hamiltonian term:
+// whoever owns the mesh then, the weight's derivative is a property of the mesh.
 //
 // THE PARTITION (A. D. Becke, J. Chem. Phys. 88, 2547 (1988)).  For atoms at R_i, a point r owned by atom A:
-//     w_A(r) = P_A(r) / Σ_i P_i(r),   P_i(r) = Π_{j≠i} s(μ_ij),   μ_ij = (|r − R_i| − |r − R_j|) / |R_i − R_j|,
-// with s = BeckeCutoff (the iterated polynomial).  No atomic-size adjustment (the production partition has none).
+//     w_A(r) = P_A(r) / Σ_i P_i(r),   P_i(r) = Π_{j≠i} s(ν_ij),   ν_ij = shift(μ_ij),   μ_ij = (|r − R_i| − |r − R_j|) / norm(R_ij).
+// The published variants change ONE of three orthogonal concerns, so each concern is its own axis of classes (user ruling 2026-12-08,
+// "Yes that like the clean approach", on the controller's three-axis reading of lane B's design note; doc/OpenWork.md "Partition classes"):
+//   - the CELL FUNCTION s(ν):        BeckeCell (the iterated polynomial, order k) | SSFCell (Stratmann-Scuseria-Frisch, a = 0.64);
+//   - the NORMALISATION of μ:        PlainNormalisation (R_ij) | LaquaNormalisation (min(R_cut, R_ij), clamped);
+//   - the BOUNDARY SHIFT ν(μ):       NoShift | the size adjustments (Becke 1988 appendix with Bragg-Slater radii; Treutler-Ahlrichs).
+// One class template, Partition<Cell, Normalisation, Shift>, composes one class from each axis: the pair's s(ν(μ)) is INLINE in the row
+// loop, and the virtual dispatch (the abstract face CellPartition) is once per (point, atom i) -- the BULK ROW of the user's 2026-11-21
+// ruling (a per-pair virtual cost ×1.3 against inline; a bulk row is free or faster, lane S's measurement).  No class enum, no bool.
 //
 // THE GRADIENT is Enzyme's (the user's ruling, 2026-11-08: derivatives are Enzyme's, not hand-coded; doc/GeometryOptimizationPlan.md, the
-// AD verdict): BeckePartitionWeight is a derivative LEAF, differentiated in place in this unit, with the point riding with its owner
+// AD verdict): each Partition's weight is a derivative LEAF, differentiated in place in this unit, with the point riding with its owner
 // (r = R_A + a fixed offset).  The XC force's grid-response term is Σ_g (w_rad w_ang)_g e_xc(ρ_g) ∂w_g/∂R_D (Johnson, Gill and Pople,
-// J. Chem. Phys. 98, 5612 (1993)), and translation invariance makes Σ_D ∂w/∂R_D = 0 exactly.  Enzyme is
-// required (user ruling 2026-11-09), so the gradient never refuses.  The hand derivation it replaced (2026-11-07) is the unit test's ORACLE (src/Mesh/tests/BeckePartitionTests.C), not a
-// production path.
+// J. Chem. Phys. 98, 5612 (1993)), and translation invariance makes Σ_D ∂w/∂R_D = 0 exactly.  Enzyme is required (user ruling 2026-11-09),
+// so the gradient never refuses.  The hand derivation it replaced (2026-11-07) is the unit test's ORACLE (src/Mesh/tests/BeckePartitionTests.C).
+// EVERY gradient is instantiated in THIS unit (the explicit instantiations at its end, the extern ones below): it is the one TU the Enzyme
+// plugin compiles (qchem_enzyme_sources in src/Mesh/CMakeLists.txt), so an importer must never instantiate a gradient itself.
 module;
 #include <cassert>
 #include <enzyme/enzyme>
@@ -25,27 +33,13 @@ export import qchem.Mesh;      // BeckeCutoff (inline: a leaf this unit differen
 export namespace qchem::qcMesh
 {
 
-//! \brief The partition weight w_owner(r) (the formula in the file header), at atoms \a R, Becke order \a k.  One atom: 1.  Coincident atoms
-//! (R_ij = 0) give μ = 0, as the mesh build always has.
-double BeckePartitionWeight(const std::vector<rvec3_t>& R, size_t owner, const rvec3_t& r, int k);
-
-//! \brief ∂w_owner(r)/∂R_D for every atom D, with the point riding with its owner (r = R_owner + a fixed offset), by reverse-mode AD of
-//! \c BeckePartitionWeight.  Sums to zero over D.
-std::vector<rvec3_t> BeckePartitionGradient(const std::vector<rvec3_t>& R, size_t owner, const rvec3_t& r, int k);
-
-// ---- THE PERIODIC PARTITION (moved here from qcStructure's MakePeriodicBeckeMesh, lane B 2026-11-19, so its BUILD and its DERIVATIVE are
-// one computation).  For a cell atom ia's template point r, the competitors are every periodic image R_b + L of the cell atoms, gathered in
-// expanding Chebyshev cell shells around r's own cell until both tails are provably below eps (the magnitude screen, never a radius:
-// MakePeriodicBeckeMesh's header has the bounds).  The P-set (cell-function bound >= eps) enters the denominator sum; the products run over
-// every gathered image.  w = P_target / Σ_{P-set} P_i, or 0 when the point is a dropped tail.
-
-//! One competitor image atom R_b + L at one mesh point.
+//! One competitor image atom R_b + L at one mesh point (a molecule's atoms are the images at L = 0).
 struct BeckeImage
 {
     rvec3_t R;        //!< image position
     double  d;        //!< |r - R|
     bool    inPSet;   //!< cell-function bound >= eps: P is computed and enters the denominator
-    size_t  atom;     //!< the cell atom b it images
+    size_t  atom;     //!< the cell atom b it images (the site index a boundary shift reads)
 };
 
 //! GPW_BECKE_COUNT=1: the per-point COST CENSUS of the partition (qcStructure's MakePeriodicBeckeMesh reads it; the counters' meaning is there).
@@ -54,14 +48,222 @@ struct BeckePointCost
     unsigned im=0, pset=0, shells=0, retest=0, final_=0, bound=0, dead=0, deadWork=0;
 };
 
+//------------------------------------------------------------------------------------------------------------------------------------------
+// THE ABSTRACT FACE (no data).  A client holds a CellPartition and asks whole-row questions; it never sees which classes compose it.
+//
+class CellPartition
+{
+public:
+    virtual ~CellPartition() = default;
+    //! \brief The partition weight w_owner(r) over atoms \a R (one atom: 1; coincident atoms: μ = 0).
+    virtual double Weight(const std::vector<rvec3_t>& R, size_t owner, const rvec3_t& r) const = 0;
+    //! \brief Every atom's weight at \a r at once (the cell functions computed once, not once per owner).  One atom: {1}.
+    virtual std::vector<double> Shares(const std::vector<rvec3_t>& R, const rvec3_t& r) const = 0;
+    //! \brief ∂w_owner(r)/∂R_D for every atom D, the point riding with its owner (r = R_owner + a fixed offset): Enzyme's reverse mode of
+    //! \c Weight.  Sums to zero over D.
+    virtual std::vector<rvec3_t> WeightGradient(const std::vector<rvec3_t>& R, size_t owner, const rvec3_t& r) const = 0;
+
+    //! \brief THE BULK ROW: the cell function \f$P_i=\prod_{j\ne i}s(\nu_{ij})\f$ of gathered image \a i over every gathered image.  \a census
+    //! counts the inner loop into \a pc.  \a floor > 0: stop once the partial product falls to \a floor or below and return it (every factor
+    //! is <= 1, so the full product is no larger): the RELATIVE SCREEN's early exit (\c kBeckeRelativeScreen).  0: the full product.
+    virtual double CellFunction(const std::vector<BeckeImage>& im, size_t i, BeckePointCost& pc, bool census, double floor=0.0) const = 0;
+    //! \brief An UPPER bound on any pair's s(ν(μ)) given only a LOWER bound \a muLow >= 0 on the plain μ = (d_i − d_j)/R_ij: the periodic
+    //! gather's admission screens (its bounds are on the plain μ, from the triangle inequality).
+    virtual double MaxS(double muLow) const = 0;
+    //! \brief A LOWER bound on any pair's s(ν(μ)) given only an UPPER bound \a muHigh on the plain μ.
+    virtual double MinS(double muHigh) const = 0;
+    //! \brief ∂w/∂X for every gathered image X in \a im (P-set marked, as the periodic weight left them), the point riding its own centre
+    //! im[\a target] at the fixed \a offset.  The competitor set and the P-set are HELD (their eps screens are step functions of the
+    //! geometry: an eps-level term, dropped as every screen's is).  Enzyme over the weight's own product-and-sum.  Sums to zero over the
+    //! images (translation).  CLIENT: an atom-centred quadrature's weight response (the XC term's grid response on a periodic mesh).
+    virtual std::vector<rvec3_t> PeriodicWeightGradient(const std::vector<BeckeImage>& im, size_t target, const rvec3_t& offset) const = 0;
+    //! \brief The partition as the literature names it, its calibrations included ("Becke 1988, order 3"): the run report's line.
+    virtual std::string Name() const = 0;
+};
+
+//! \brief Today's production partition: Becke's cell function of order \a k, plain μ, no shift (Partition<BeckeCell, PlainNormalisation,
+//! NoShift> below).  Built here, in the Enzyme TU, so no importer instantiates a partition's gradient.
+std::shared_ptr<const CellPartition> MakeBeckePartition(int k);
+
+} // export namespace qchem::qcMesh
+
+// THE CLASSES are this unit's own (not exported): a client sees only CellPartition and the factories, and every Partition -- its Enzyme
+// gradients included -- is instantiated HERE (the file header).
+namespace qchem::qcMesh
+{
+//------------------------------------------------------------------------------------------------------------------------------------------
+// AXIS 1, THE CELL FUNCTION s(ν): 1 at ν = −1, 0 at ν = +1, non-increasing.
+//
+//! \brief Becke's iterated smoothing polynomial (A. D. Becke, J. Chem. Phys. 88, 2547 (1988)), order \a k: \c BeckeCutoff.
+class BeckeCell
+{
+public:
+    explicit BeckeCell(int k) : itsK(k) {}
+    double S(double nu) const {return BeckeCutoff(nu,itsK);}
+    std::string Name() const {return "Becke 1988 cell, order "+std::to_string(itsK);}
+private:
+    int itsK;
+};
+
+//------------------------------------------------------------------------------------------------------------------------------------------
+// AXIS 2, THE NORMALISATION of μ.
+//
+//! \brief Becke's confocal elliptical coordinate μ = (d_i − d_j)/R_ij; coincident atoms (R_ij = 0) give μ = 0.  The triangle inequality
+//! keeps it in [−1, 1].
+class PlainNormalisation
+{
+public:
+    double Mu(double di, double dj, double Rij) const {return (Rij>0.0) ? (di-dj)/Rij : 0.0;}
+    //! The interval of THIS μ given a bound \a x on the plain μ: the plain μ itself.
+    double AtLeast(double x) const {return x;}
+    double AtMost (double x) const {return x;}
+    std::string Name() const {return "";}
+};
+
+//------------------------------------------------------------------------------------------------------------------------------------------
+// AXIS 3, THE BOUNDARY SHIFT ν(μ), indexed by the pair's SITES (a molecule's atoms; a cell's atoms, every image of one sharing its site).
+//
+//! \brief No shift: ν = μ (the production partition before 2026-12-08).
+class NoShift
+{
+public:
+    double Nu(double mu, size_t, size_t) const {return mu;}
+    //! The largest |a_ij| a size adjustment adds (none here): the bounds' shift.
+    double MaxA() const {return 0.0;}
+    std::string Name() const {return "";}
+};
+
+//------------------------------------------------------------------------------------------------------------------------------------------
+// THE COMPOSITION.  One class per combination, the pair function inline in every row loop.
+//
+template <class Cell, class Normalisation, class Shift> class Partition final : public virtual CellPartition
+{
+public:
+    Partition(Cell c, Normalisation n, Shift s) : itsCell(std::move(c)), itsNorm(std::move(n)), itsShift(std::move(s)) {}
+
+    //! The pair factor s(ν_ij(μ_ij)) of sites \a si, \a sj: the ONE formula every member below evaluates.
+    double Pair(double di, double dj, double Rij, size_t si, size_t sj) const {return itsCell.S(itsShift.Nu(itsNorm.Mu(di,dj,Rij), si, sj));}
+
+    //! The molecular weight's arithmetic, non-virtual: the Enzyme leaf.
+    double WeightOf(const std::vector<rvec3_t>& R, size_t owner, const rvec3_t& r) const
+    {
+        const size_t natom=R.size();
+        if (natom==1) return 1.0;
+        std::vector<double> dist(natom), P(natom);
+        for (size_t i=0; i<natom; i++) dist[i]=norm(r-R[i]);
+        for (size_t i=0; i<natom; i++)
+        {
+            double Pi=1.0;
+            for (size_t j=0; j<natom; j++) if (j!=i) Pi*=Pair(dist[i], dist[j], norm(R[i]-R[j]), i, j);
+            P[i]=Pi;
+        }
+        double sum=0.0;
+        for (size_t i=0; i<natom; i++) sum+=P[i];
+        return (sum>0.0) ? P[owner]/sum : 0.0;
+    }
+    //! The periodic weight's final product-and-sum over the P-set \a inP, non-virtual: the screened Enzyme leaf (the early exit and the
+    //! underflow guard as \c CellFunction has them, so Enzyme differentiates the arithmetic the weight returned).
+    double ScreenedWeightOf(const std::vector<rvec3_t>& X, const std::vector<size_t>& site, const char* inP, size_t target, const rvec3_t& r) const
+    {
+        const size_t n=X.size();
+        std::vector<double> d(n);
+        for (size_t i=0;i<n;i++) d[i]=norm(r-X[i]);
+        double sum=0, Pt=0;
+        for (size_t i=0; i<n; i++)
+        {
+            if (!inP[i]) continue;
+            double P=1.0;
+            for (size_t j=0; j<n && P>0; j++)
+            {
+                if (j==i) continue;
+                P*=Pair(d[i], d[j], norm(X[i]-X[j]), site[i], site[j]);
+                if (P<1e-300) P=0.0;
+            }
+            sum+=P;
+            if (i==target) Pt=P;
+        }
+        return (sum>0.0) ? Pt/sum : 0.0;
+    }
+
+    double Weight(const std::vector<rvec3_t>& R, size_t owner, const rvec3_t& r) const override {return WeightOf(R, owner, r);}
+    std::vector<double> Shares(const std::vector<rvec3_t>& R, const rvec3_t& r) const override
+    {
+        const size_t natom=R.size();
+        if (natom==1) return {1.0};
+        std::vector<double> dist(natom), P(natom);
+        for (size_t i=0; i<natom; i++) dist[i]=norm(r-R[i]);
+        double sum=0.0;
+        for (size_t i=0; i<natom; i++)
+        {
+            double Pi=1.0;
+            for (size_t j=0; j<natom; j++) if (j!=i) Pi*=Pair(dist[i], dist[j], norm(R[i]-R[j]), i, j);
+            P[i]=Pi;
+            sum+=Pi;
+        }
+        if (sum>0.0) for (double& p : P) p/=sum;
+        return P;
+    }
+    std::vector<rvec3_t> WeightGradient(const std::vector<rvec3_t>& R, size_t owner, const rvec3_t& r) const override;   // below: Enzyme's
+
+    double CellFunction(const std::vector<BeckeImage>& im, size_t i, BeckePointCost& pc, bool census, double floor=0.0) const override
+    {
+        double P=1.0;
+        unsigned jThis=0;
+        for (size_t j=0; j<im.size() && P>floor; j++)
+        {
+            if (j==i) continue;
+            P*=Pair(im[i].d, im[j].d, norm(im[i].R-im[j].R), im[i].atom, im[j].atom);
+            if (census) { pc.final_++; jThis++; }   // ONE predictable branch; nothing when off
+            if (P<1e-300) P=0.0;          // underflow guard, not a screen
+        }
+        if (census && P==0.0) { pc.dead++; pc.deadWork+=jThis; }
+        return P;
+    }
+    // THE BOUNDS.  ν = μ' + a(1 − μ'²) is increasing in μ' on [−1, 1] for |a| <= 1/2, and s is non-increasing, so the extreme s over every
+    // shift |a| <= MaxA at a μ' bound is at a = ∓MaxA.  The normalisation maps the plain-μ bound to a bound on its own μ'.
+    double MaxS(double muLow) const override
+    {
+        const double m=itsNorm.AtLeast(muLow), A=itsShift.MaxA();
+        return itsCell.S(A==0.0 ? m : m-A*(1.0-m*m));
+    }
+    double MinS(double muHigh) const override
+    {
+        const double m=itsNorm.AtMost(muHigh), A=itsShift.MaxA();
+        return itsCell.S(A==0.0 ? m : m+A*(1.0-m*m));
+    }
+    std::vector<rvec3_t> PeriodicWeightGradient(const std::vector<BeckeImage>& im, size_t target, const rvec3_t& offset) const override;   // below
+    std::string Name() const override
+    {
+        std::string s=itsCell.Name();
+        for (const std::string& t : {itsNorm.Name(), itsShift.Name()}) if (!t.empty()) s+=", "+t;
+        return s;
+    }
+private:
+    Cell          itsCell;
+    Normalisation itsNorm;
+    Shift         itsShift;
+};
+
+} // namespace qchem::qcMesh
+
+export namespace qchem::qcMesh
+{
+//------------------------------------------------------------------------------------------------------------------------------------------
+// THE PERIODIC PARTITION (moved here from qcStructure's MakePeriodicBeckeMesh, lane B 2026-11-19, so its BUILD and its DERIVATIVE are one
+// computation).  For a cell atom ia's template point r, the competitors are every periodic image R_b + L of the cell atoms, gathered in
+// expanding Chebyshev cell shells around r's own cell until both tails are provably below eps (the magnitude screen, never a radius:
+// MakePeriodicBeckeMesh's header has the bounds).  The P-set (cell-function bound >= eps) enters the denominator sum; the products run over
+// every gathered image.  w = P_target / Σ_{P-set} P_i, or 0 when the point is a dropped tail.
+
 //! \brief THE COMPETITOR GATHER the periodic partition rides (one home for the weight and the shares below): every image R_b + L of the
 //! cell atoms \a R gathered around \a r in expanding Chebyshev cell shells of \a cell until both tails are provably below \a eps, the
 //! P-set marked in \a im.  \a ia: the cell atom whose L = 0 image is the point's own centre (its index lands in \a target), or
 //! \c size_t(-1) for a point with no owner (a raster point: \a target stays -1).  \a dropAfterShellOne(dNear) is asked once, after
 //! shells 0 and 1: true abandons the gather (a radial-tail point whose own cell function is already below eps).  Returns false then.
+//! The bounds are \a part's (\c MaxS / \c MinS) on the plain μ the triangle inequality bounds.
 template <class Cell, class Drop> bool GatherBeckeImages(const Cell& cell, const std::vector<rvec3_t>& R, double dPlane, size_t ia, const rvec3_t& r,
-                                                         int k, double eps, std::vector<BeckeImage>& im, long& target, BeckePointCost& pc,
-                                                         const Drop& dropAfterShellOne)
+                                                         const CellPartition& part, double eps, std::vector<BeckeImage>& im, long& target,
+                                                         BeckePointCost& pc, const Drop& dropAfterShellOne)
 {
     im.clear();
     target=-1;
@@ -97,47 +299,26 @@ template <class Cell, class Drop> bool GatherBeckeImages(const Cell& cell, const
     {
         const double Dlow=(s-1)*dPlane;   // distance floor for anything at cell distance >= s
         pc.bound++; pc.shells=unsigned(s);
-        const double newPB=BeckeCutoff((Dlow-dNear)/(Dlow+dNear),k);
+        const double newPB=part.MaxS((Dlow-dNear)/(Dlow+dNear));
         if (newPB<eps)
         {
             double facB=0;
             for (auto& b : im)
             {
-                double pb=BeckeCutoff((b.d-dNear)/(b.d+dNear),k);
+                double pb=part.MaxS((b.d-dNear)/(b.d+dNear));
                 pc.retest++;
                 b.inPSet=(pb>=eps);
                 if (!b.inPSet) continue;
-                double dev=pb*(1.0-BeckeCutoff((b.d-Dlow)/(b.d+Dlow),k));
+                double dev=pb*(1.0-part.MinS((b.d-Dlow)/(b.d+Dlow)));
                 pc.retest++;
                 if (dev>facB) facB=dev;
             }
             if (facB<eps) break;          // both tails below eps: the series is converged
         }
         AddShell(s);
-        assert(s<100);                    // physically unreachable; guards a runaway series
+        if (s>=100) throw std::logic_error("GatherBeckeImages: the image series did not converge in 100 cell shells (eps "+std::to_string(eps)+")");
     }
     return true;
-}
-
-//! \brief The cell function \f$P_i(r)=\prod_{j\ne i}s(\mu_{ij})\f$ of gathered image \a i over every gathered image (the partition's
-//! numerator).  \a census counts the inner loop into \a pc.
-//! \a floor > 0: stop once the partial product falls to \a floor or below and return it (every factor is <= 1, so the full product is no
-//! larger): the RELATIVE SCREEN's early exit (\c kBeckeRelativeScreen).  0: the full product.
-inline double BeckeCellFunction(const std::vector<BeckeImage>& im, size_t i, int k, BeckePointCost& pc, bool census, double floor=0.0)
-{
-    double P=1.0;
-    unsigned jThis=0;
-    for (size_t j=0; j<im.size() && P>floor; j++)
-    {
-        if (j==i) continue;
-        double Rij=norm(im[i].R-im[j].R);
-        double mu = (Rij>0.0) ? (im[i].d-im[j].d)/Rij : 0.0;  // coincident atoms -> mu=0
-        P*=BeckeCutoff(mu,k);
-        if (census) { pc.final_++; jThis++; }   // ONE predictable branch; nothing when off
-        if (P<1e-300) P=0.0;          // underflow guard, not a screen
-    }
-    if (census && P==0.0) { pc.dead++; pc.deadWork+=jThis; }
-    return P;
 }
 
 //! \brief THE RELATIVE SCREEN of the periodic partition's products (a bound, not a calibration; the share build's since 2026-11-28, the weight
@@ -148,22 +329,23 @@ inline double BeckeCellFunction(const std::vector<BeckeImage>& im, size_t i, int
 //! or a share by < |P-set|*delta relative: below 1e-12 for a thousand members at delta = 1e-15, roundoff beside the gather's eps.
 inline constexpr double kBeckeRelativeScreen=1e-15;
 
-//! \brief The periodic Becke partition weight of cell atom \a ia's template point \a r (unwrapped: \a r = R[ia] + its template offset), over
+//! \brief The periodic partition weight of cell atom \a ia's template point \a r (unwrapped: \a r = R[ia] + its template offset), over
 //! the images of the cell atoms \a R in \a cell (a type with \c ToFractional / \c ToCartesian), \a dPlane the cell's minimum interplanar
 //! spacing.  Fills \a im (every gathered competitor, P-set marked) and \a target (this point's own centre, R[ia] at L = 0, or -1), and
 //! returns w (0 for a dropped tail).  \a census: count the inner loop's work into \a pc.
-template <class Cell> double PeriodicBeckeWeight(const Cell& cell, const std::vector<rvec3_t>& R, double dPlane, size_t ia, const rvec3_t& r,
-                                                 int k, double eps, std::vector<BeckeImage>& im, long& target, BeckePointCost& pc, bool census)
+template <class Cell> double PeriodicPartitionWeight(const Cell& cell, const std::vector<rvec3_t>& R, double dPlane, size_t ia, const rvec3_t& r,
+                                                     const CellPartition& part, double eps, std::vector<BeckeImage>& im, long& target,
+                                                     BeckePointCost& pc, bool census)
 {
-    // Early drop of far radial-tail points: dNear over shells 0..1 only DECREASES as more shells arrive, and s((da-dn)/(da+dn)) is
-    // increasing in dn, so this is a valid upper bound on the point's own cell function.
+    // Early drop of far radial-tail points: dNear over shells 0..1 only DECREASES as more shells arrive, and the bound is increasing in
+    // dNear, so this is a valid upper bound on the point's own cell function.
     auto tailDrop=[&](double dNear)
     {
         const double da=norm(r-R[ia]);
         pc.bound++;
-        return BeckeCutoff((da-dNear)/(da+dNear),k)<eps;
+        return part.MaxS((da-dNear)/(da+dNear))<eps;
     };
-    if (!GatherBeckeImages(cell, R, dPlane, ia, r, k, eps, im, target, pc, tailDrop)) return 0.0;
+    if (!GatherBeckeImages(cell, R, dPlane, ia, r, part, eps, im, target, pc, tailDrop)) return 0.0;
 
     // If the point's own centre was never gathered, its cell function is below the unseen-image bound (< eps) -- the partition assigns it
     // ~0 weight.
@@ -176,7 +358,7 @@ template <class Cell> double PeriodicBeckeWeight(const Cell& cell, const std::ve
     for (size_t i=0; i<im.size(); i++)
         if (im[i].inPSet && (iNear==im.size() || im[i].d<im[iNear].d)) iNear=i;
     assert(iNear<im.size());
-    const double Pnear=BeckeCellFunction(im, iNear, k, pc, census);
+    const double Pnear=part.CellFunction(im, iNear, pc, census);
     const double Pfloor=kBeckeRelativeScreen*Pnear;
     double sum=0, Pt=0;
     for (size_t i=0; i<im.size(); i++)
@@ -184,7 +366,7 @@ template <class Cell> double PeriodicBeckeWeight(const Cell& cell, const std::ve
         if (!im[i].inPSet) continue;
         pc.pset++;
         const bool own=long(i)==target;
-        const double P= i==iNear ? Pnear : BeckeCellFunction(im, i, k, pc, census, own ? 0.0 : Pfloor);
+        const double P= i==iNear ? Pnear : part.CellFunction(im, i, pc, census, own ? 0.0 : Pfloor);
         if (own) Pt=P;
         else if (P<=Pfloor) continue;
         sum+=P;
@@ -195,15 +377,15 @@ template <class Cell> double PeriodicBeckeWeight(const Cell& cell, const std::ve
 
 //! \brief THE SITE SHARES of a point \a r anywhere in the crystal: \f$s_a(r)=\sum_L w_{a+L}(r)\f$, the periodic partition summed over each
 //! cell atom's images, into \a share (one entry per cell atom, \f$\sum_a s_a=1\f$ to roundoff).  The same gather and cell functions as
-//! \c PeriodicBeckeWeight, with no owner (every P-set image enters its atom's share).  So \f$\int_{cell}s_a f=\int w_{a,0}f\f$ over all
+//! \c PeriodicPartitionWeight, with no owner (every P-set image enters its atom's share).  So \f$\int_{cell}s_a f=\int w_{a,0}f\f$ over all
 //! space for a periodic \a f: the integral an atom-centred Becke mesh's site block takes, read off any point set that covers the cell.
 //! CLIENT: \c SitePartition (a uniform raster's site integrals: the integrated site moments and charges).
-template <class Cell> void PeriodicBeckeShares(const Cell& cell, const std::vector<rvec3_t>& R, double dPlane, const rvec3_t& r, int k, double eps,
-                                               std::vector<BeckeImage>& im, std::vector<double>& share)
+template <class Cell> void PeriodicPartitionShares(const Cell& cell, const std::vector<rvec3_t>& R, double dPlane, const rvec3_t& r,
+                                                   const CellPartition& part, double eps, std::vector<BeckeImage>& im, std::vector<double>& share)
 {
     long target=-1;
     BeckePointCost pc;
-    (void)GatherBeckeImages(cell, R, dPlane, size_t(-1), r, k, eps, im, target, pc, [](double){return false;});
+    (void)GatherBeckeImages(cell, R, dPlane, size_t(-1), r, part, eps, im, target, pc, [](double){return false;});
     share.assign(R.size(), 0.0);
     // A POINT ON A NUCLEUS (a raster voxel at an atom: MnO's corner Mn on a 40^3 raster).  There mu_ij = -1 for the image under the point
     // and +1 for every other, so its cell function is 1 and theirs 0: the share is 1 for that atom, exactly.  It is stated, not computed,
@@ -224,13 +406,13 @@ template <class Cell> void PeriodicBeckeShares(const Cell& cell, const std::vect
     for (size_t i=0; i<im.size(); i++)
         if (im[i].inPSet && (iNear==im.size() || im[i].d<im[iNear].d)) iNear=i;
     assert(iNear<im.size());
-    const double Pnear=BeckeCellFunction(im, iNear, k, pc, false);
+    const double Pnear=part.CellFunction(im, iNear, pc, false);
     const double Pfloor=kBeckeRelativeScreen*Pnear;
     double sum=0.0;
     for (size_t i=0; i<im.size(); i++)
     {
         if (!im[i].inPSet) continue;
-        const double P= i==iNear ? Pnear : BeckeCellFunction(im, i, k, pc, false, Pfloor);
+        const double P= i==iNear ? Pnear : part.CellFunction(im, i, pc, false, Pfloor);
         if (P<=Pfloor) continue;
         share[im[i].atom]+=P;
         sum+=P;
@@ -239,15 +421,27 @@ template <class Cell> void PeriodicBeckeShares(const Cell& cell, const std::vect
     for (double& s : share) s/=sum;
 }
 
-//! \brief The molecular sibling: \f$s_a(r)=w_a(r)\f$ for every atom at once (\c BeckePartitionWeight's arithmetic, its cell functions
-//! computed once instead of once per owner).  One atom: {1}.
+//------------------------------------------------------------------------------------------------------------------------------------------
+// TODAY'S ENTRY POINTS, the Becke partition of order k (Partition<BeckeCell, PlainNormalisation, NoShift>): its callers keep their
+// signatures until the mesh recipe states a partition (the next step).
+//
+//! \brief The Becke partition weight w_owner(r) at atoms \a R, order \a k.
+double BeckePartitionWeight(const std::vector<rvec3_t>& R, size_t owner, const rvec3_t& r, int k);
+//! \brief ∂w_owner(r)/∂R_D (\c CellPartition::WeightGradient) of the Becke partition of order \a k.
+std::vector<rvec3_t> BeckePartitionGradient(const std::vector<rvec3_t>& R, size_t owner, const rvec3_t& r, int k);
+//! \brief Every atom's Becke weight at \a r at once, order \a k.
 std::vector<double> BeckePartitionShares(const std::vector<rvec3_t>& R, const rvec3_t& r, int k);
-
-//! \brief THE DERIVATIVE of \c PeriodicBeckeWeight beside it (GeometryOptimizationPlan §13.2; lane B 2026-11-19): ∂w/∂X for every gathered
-//! image X in \a im (P-set marked, as the weight left them), the point riding its own centre im[\a target] at the fixed \a offset (r =
-//! X_target + offset).  The competitor set and the P-set are HELD (their eps screens are step functions of the geometry: an eps-level term,
-//! dropped as every screen's is).  Enzyme over the weight's own product-and-sum (the same arithmetic \c PeriodicBeckeWeight returns).  Sums to
-//! zero over the images (translation).  CLIENT: an atom-centred quadrature's weight response (the XC term's grid response on a periodic mesh).
+//! \brief The cell function of gathered image \a i (\c CellPartition::CellFunction) of the Becke partition of order \a k.
+double BeckeCellFunction(const std::vector<BeckeImage>& im, size_t i, int k, BeckePointCost& pc, bool census, double floor=0.0);
+//! \brief \c PeriodicPartitionWeight of the Becke partition of order \a k.
+template <class Cell> double PeriodicBeckeWeight(const Cell& cell, const std::vector<rvec3_t>& R, double dPlane, size_t ia, const rvec3_t& r,
+                                                 int k, double eps, std::vector<BeckeImage>& im, long& target, BeckePointCost& pc, bool census)
+{return PeriodicPartitionWeight(cell, R, dPlane, ia, r, *MakeBeckePartition(k), eps, im, target, pc, census);}
+//! \brief \c PeriodicPartitionShares of the Becke partition of order \a k.
+template <class Cell> void PeriodicBeckeShares(const Cell& cell, const std::vector<rvec3_t>& R, double dPlane, const rvec3_t& r, int k, double eps,
+                                               std::vector<BeckeImage>& im, std::vector<double>& share)
+{PeriodicPartitionShares(cell, R, dPlane, r, *MakeBeckePartition(k), eps, im, share);}
+//! \brief \c CellPartition::PeriodicWeightGradient of the Becke partition of order \a k.
 std::vector<rvec3_t> PeriodicBeckeWeightGradient(const std::vector<BeckeImage>& im, size_t target, const rvec3_t& offset, int k);
 
 } // namespace qchem::qcMesh
@@ -255,121 +449,61 @@ std::vector<rvec3_t> PeriodicBeckeWeightGradient(const std::vector<BeckeImage>& 
 namespace qchem::qcMesh
 {
 
-double BeckePartitionWeight(const std::vector<rvec3_t>& R, size_t owner, const rvec3_t& r, int k)
-{
-    const size_t natom=R.size();
-    if (natom==1) return 1.0;
-    std::vector<double> dist(natom), P(natom);
-    for (size_t i=0; i<natom; i++) dist[i]=norm(r-R[i]);
-    for (size_t i=0; i<natom; i++)
-    {
-        double Pi=1.0;
-        for (size_t j=0; j<natom; j++) if (j!=i)
-        {
-            double Rij=norm(R[i]-R[j]);
-            double mu = (Rij>0.0) ? (dist[i]-dist[j])/Rij : 0.0;  // coincident atoms -> mu=0
-            Pi *= BeckeCutoff(mu,k);
-        }
-        P[i]=Pi;
-    }
-    double sum=0.0;
-    for (size_t i=0; i<natom; i++) sum+=P[i];
-    return (sum>0.0) ? P[owner]/sum : 0.0;
-}
-
-std::vector<double> BeckePartitionShares(const std::vector<rvec3_t>& R, const rvec3_t& r, int k)
-{
-    const size_t natom=R.size();
-    if (natom==1) return {1.0};
-    std::vector<double> dist(natom), P(natom);
-    for (size_t i=0; i<natom; i++) dist[i]=norm(r-R[i]);
-    double sum=0.0;
-    for (size_t i=0; i<natom; i++)
-    {
-        double Pi=1.0;
-        for (size_t j=0; j<natom; j++) if (j!=i)
-        {
-            double Rij=norm(R[i]-R[j]);
-            double mu = (Rij>0.0) ? (dist[i]-dist[j])/Rij : 0.0;  // coincident atoms -> mu=0
-            Pi *= BeckeCutoff(mu,k);
-        }
-        P[i]=Pi;
-        sum+=Pi;
-    }
-    if (sum>0.0) for (double& p : P) p/=sum;
-    return P;
-}
-
-// THE LEAF'S DERIVATIVE, registered right below it.  Enzyme's entry takes the weight as a function of the positions alone (flattened,
-// active), the owner, its offset and the order as a constant context; it differentiates BeckePartitionWeight, BeckeCutoff and norm in
-// this unit's IR (doc/Records/EnzymeSpike.md).  Struct and kernel have module linkage, not internal: Enzyme's entry is a template
-// declared and never defined, and an internal-linkage argument type makes that ill-formed.
-struct BeckeWeightCtx { size_t n, owner; rvec3_t offset; int k; };
-double BeckeWeightOfPositions(const double* Rflat, const BeckeWeightCtx* c)
+// THE LEAVES' DERIVATIVES.  Enzyme's entry takes the weight as a function of the positions alone (flattened, active); the partition, the
+// owner and its offset are constant context.  It differentiates the Partition's arithmetic (Pair, its axes' inline members, norm) in this
+// unit's IR (doc/Records/EnzymeSpike.md).  Structs and kernels have module linkage, not internal: Enzyme's entry is a template declared
+// and never defined, and an internal-linkage argument type makes that ill-formed.
+template <class P> struct WeightCtx { const P* part; size_t n, owner; rvec3_t offset; };
+template <class P> double WeightOfPositions(const double* Rflat, const WeightCtx<P>* c)
 {
     std::vector<rvec3_t> R(c->n);
     for (size_t i=0;i<c->n;i++) R[i]=rvec3_t(Rflat[3*i], Rflat[3*i+1], Rflat[3*i+2]);
-    return BeckePartitionWeight(R, c->owner, R[c->owner]+c->offset, c->k);
+    return c->part->WeightOf(R, c->owner, R[c->owner]+c->offset);
 }
 
-std::vector<rvec3_t> BeckePartitionGradient(const std::vector<rvec3_t>& R, size_t owner, const rvec3_t& r, int k)
+template <class Cell, class Normalisation, class Shift>
+std::vector<rvec3_t> Partition<Cell,Normalisation,Shift>::WeightGradient(const std::vector<rvec3_t>& R, size_t owner, const rvec3_t& r) const
 {
+    using Self=Partition<Cell,Normalisation,Shift>;
     const size_t n=R.size();
     std::vector<rvec3_t> out(n, rvec3_t(0,0,0));
-    // One atom (w = 1), or the point AT its owner's nucleus: there μ_Aj = -1, where every cutoff is flat (s' = 0), so the gradient is
-    // exactly zero -- and |r - R_A| = 0 would put d√x/dx = ∞ into the reverse pass (0·∞ = NaN).
+    // One atom (w = 1), or the point AT its owner's nucleus: there μ_Aj = -1, where every cell function is flat (s' = 0), so the gradient
+    // is exactly zero -- and |r - R_A| = 0 would put d√x/dx = ∞ into the reverse pass (0·∞ = NaN).
     const rvec3_t offset=r-R[owner];
     if (n==1 || norm(offset)==0.0) return out;
     std::vector<double> x(3*n), g(3*n, 0.0);
     for (size_t i=0;i<n;i++) { x[3*i]=R[i].x; x[3*i+1]=R[i].y; x[3*i+2]=R[i].z; }
-    const BeckeWeightCtx c{n, owner, offset, k};
-    __enzyme_autodiff<void>(reinterpret_cast<void*>(BeckeWeightOfPositions), enzyme_dup, x.data(), g.data(), enzyme_const, &c);
+    const WeightCtx<Self> c{this, n, owner, offset};
+    __enzyme_autodiff<void>(reinterpret_cast<void*>(WeightOfPositions<Self>), enzyme_dup, x.data(), g.data(), enzyme_const, &c);
     for (size_t i=0;i<n;i++) out[i]=rvec3_t(g[3*i], g[3*i+1], g[3*i+2]);
     return out;
 }
 
-// THE SCREENED LEAF: the P-set's weight as a function of the image positions alone (flattened, active); the P-set mask, the target and the
-// point's offset are constant context.  The same loop as PeriodicBeckeWeight's final double loop (the early exit and underflow guard
-// included), so Enzyme differentiates the arithmetic the weight returned.
-struct ScreenedBeckeCtx { size_t n, target; const char* inP; rvec3_t offset; int k; };
-double ScreenedBeckeWeightOfPositions(const double* Xflat, const ScreenedBeckeCtx* c)
+// THE SCREENED LEAF: the P-set's weight as a function of the image positions alone (flattened, active); the P-set mask, the sites, the target
+// and the point's offset are constant context.
+template <class P> struct ScreenedCtx { const P* part; size_t n, target; const char* inP; const size_t* site; rvec3_t offset; };
+template <class P> double ScreenedWeightOfPositions(const double* Xflat, const ScreenedCtx<P>* c)
 {
     const size_t n=c->n;
     std::vector<rvec3_t> X(n);
     for (size_t i=0;i<n;i++) X[i]=rvec3_t(Xflat[3*i], Xflat[3*i+1], Xflat[3*i+2]);
-    const rvec3_t r=X[c->target]+c->offset;
-    std::vector<double> d(n);
-    for (size_t i=0;i<n;i++) d[i]=norm(r-X[i]);
-    double sum=0, Pt=0;
-    for (size_t i=0; i<n; i++)
-    {
-        if (!c->inP[i]) continue;
-        double P=1.0;
-        for (size_t j=0; j<n && P>0; j++)
-        {
-            if (j==i) continue;
-            double Rij=norm(X[i]-X[j]);
-            double mu = (Rij>0.0) ? (d[i]-d[j])/Rij : 0.0;
-            P*=BeckeCutoff(mu,c->k);
-            if (P<1e-300) P=0.0;
-        }
-        sum+=P;
-        if (i==c->target) Pt=P;
-    }
-    return (sum>0.0) ? Pt/sum : 0.0;
+    const std::vector<size_t> site(c->site, c->site+n);
+    return c->part->ScreenedWeightOf(X, site, c->inP, c->target, X[c->target]+c->offset);
 }
 
-std::vector<rvec3_t> PeriodicBeckeWeightGradient(const std::vector<BeckeImage>& im, size_t target, const rvec3_t& offset, int k)
+template <class Cell, class Normalisation, class Shift>
+std::vector<rvec3_t> Partition<Cell,Normalisation,Shift>::PeriodicWeightGradient(const std::vector<BeckeImage>& im, size_t target, const rvec3_t& offset) const
 {
+    using Self=Partition<Cell,Normalisation,Shift>;
     const size_t n=im.size();
     std::vector<rvec3_t> out(n, rvec3_t(0,0,0));
-    // At the owner's nucleus (offset 0) every cutoff is flat in μ = -1 and |r - R| = 0 would put ∞ into the reverse pass: exactly zero.
+    // At the owner's nucleus (offset 0) every cell function is flat in μ = -1 and |r - R| = 0 would put ∞ into the reverse pass: exactly zero.
     if (n<=1 || norm(offset)==0.0) return out;
-    if (target>=n) throw std::invalid_argument("PeriodicBeckeWeightGradient: the target is not among the images");
+    if (target>=n) throw std::invalid_argument("PeriodicWeightGradient: the target is not among the images");
     // THE ACTIVE SET (cost, not a screen of the value: measured 2026-11-19, the AD over every gathered image was half a GPW Becke force).
-    // An image j outside the P-set enters only through the factors s(μ_ij), i in the P-set; where every one of them sits on the cutoff's
-    // plateau (s = 1 to the last bit, μ_ij <= -1 + δ, the iterated polynomial's flat end) its derivative is zero to that precision, so it is
-    // left out of the AD and its factors held at their value, 1.  The P-set and every image that bends some factor stay active.
+    // An image j outside the P-set enters only through the factors s(ν_ij), i in the P-set; where every one of them sits on the cell
+    // function's plateau (s = 1 to the last bit) its derivative is zero to that precision, so it is left out of the AD and its factors held
+    // at their value, 1.  The P-set and every image that bends some factor stay active.
     const rvec3_t r=im[target].R+offset;
     std::vector<size_t> act;
     act.reserve(n);
@@ -382,24 +516,46 @@ std::vector<rvec3_t> PeriodicBeckeWeightGradient(const std::vector<BeckeImage>& 
             for (size_t i=0;i<n && !keep;i++)
             {
                 if (!im[i].inPSet) continue;
-                const double Rij=norm(im[i].R-im[j].R);
-                const double mu = (Rij>0.0) ? (norm(r-im[i].R)-dj)/Rij : 0.0;
-                if (BeckeCutoff(mu,k)!=1.0) keep=true;
+                if (Pair(norm(r-im[i].R), dj, norm(im[i].R-im[j].R), im[i].atom, im[j].atom)!=1.0) keep=true;
             }
         }
         if (keep) act.push_back(j);
     }
     size_t t=act.size();
     for (size_t a=0;a<act.size();a++) if (act[a]==target) t=a;
-    if (t==act.size()) throw std::logic_error("PeriodicBeckeWeightGradient: the target is not in the P-set");
+    if (t==act.size()) throw std::logic_error("PeriodicWeightGradient: the target is not in the P-set");
     const size_t m=act.size();
     std::vector<double> x(3*m), g(3*m, 0.0);
     std::vector<char> inP(m);
-    for (size_t a=0;a<m;a++) { const BeckeImage& b=im[act[a]]; x[3*a]=b.R.x; x[3*a+1]=b.R.y; x[3*a+2]=b.R.z; inP[a]=b.inPSet ? 1 : 0; }
-    const ScreenedBeckeCtx c{m, t, inP.data(), offset, k};
-    __enzyme_autodiff<void>(reinterpret_cast<void*>(ScreenedBeckeWeightOfPositions), enzyme_dup, x.data(), g.data(), enzyme_const, &c);
+    std::vector<size_t> site(m);
+    for (size_t a=0;a<m;a++)
+    {
+        const BeckeImage& b=im[act[a]];
+        x[3*a]=b.R.x; x[3*a+1]=b.R.y; x[3*a+2]=b.R.z; inP[a]=b.inPSet ? 1 : 0; site[a]=b.atom;
+    }
+    const ScreenedCtx<Self> c{this, m, t, inP.data(), site.data(), offset};
+    __enzyme_autodiff<void>(reinterpret_cast<void*>(ScreenedWeightOfPositions<Self>), enzyme_dup, x.data(), g.data(), enzyme_const, &c);
     for (size_t a=0;a<m;a++) out[act[a]]=rvec3_t(g[3*a], g[3*a+1], g[3*a+2]);
     return out;
 }
+
+// THE INSTANTIATIONS, here in the Enzyme TU (the file header).
+template class Partition<BeckeCell, PlainNormalisation, NoShift>;
+using BeckeOrderK = Partition<BeckeCell, PlainNormalisation, NoShift>;
+
+std::shared_ptr<const CellPartition> MakeBeckePartition(int k)
+{return std::make_shared<const BeckeOrderK>(BeckeCell(k), PlainNormalisation(), NoShift());}
+
+// Today's entry points: the Becke partition of order k, built on the stack (no allocation per call), its arithmetic the Partition's.
+double BeckePartitionWeight(const std::vector<rvec3_t>& R, size_t owner, const rvec3_t& r, int k)
+{return BeckeOrderK(BeckeCell(k), PlainNormalisation(), NoShift()).WeightOf(R, owner, r);}
+std::vector<double> BeckePartitionShares(const std::vector<rvec3_t>& R, const rvec3_t& r, int k)
+{return BeckeOrderK(BeckeCell(k), PlainNormalisation(), NoShift()).Shares(R, r);}
+double BeckeCellFunction(const std::vector<BeckeImage>& im, size_t i, int k, BeckePointCost& pc, bool census, double floor)
+{return BeckeOrderK(BeckeCell(k), PlainNormalisation(), NoShift()).CellFunction(im, i, pc, census, floor);}
+std::vector<rvec3_t> BeckePartitionGradient(const std::vector<rvec3_t>& R, size_t owner, const rvec3_t& r, int k)
+{return BeckeOrderK(BeckeCell(k), PlainNormalisation(), NoShift()).WeightGradient(R, owner, r);}
+std::vector<rvec3_t> PeriodicBeckeWeightGradient(const std::vector<BeckeImage>& im, size_t target, const rvec3_t& offset, int k)
+{return BeckeOrderK(BeckeCell(k), PlainNormalisation(), NoShift()).PeriodicWeightGradient(im, target, offset);}
 
 } // namespace qchem::qcMesh
