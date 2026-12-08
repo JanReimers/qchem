@@ -564,9 +564,9 @@ TEST(DZVP_H2O, LibCint_HF_Saved_AnMnDStateResumesExactly)
 // the shells and cannot report them, so the state used to record only the basis name, irreps and sizes: a .bsd edited under the same
 // name with the same block sizes restarted without a refusal.  Now the facade records its unsymmetrized basis's shells, the very keys
 // that refuse an edited basis on an AO run -- so the two states of one basis carry them EQUAL.
-TEST(DZVP_H2O, HF_ASymmetryBlockedStateIdentifiesItsBasisByItsShells)
+TEST(DZVP_H2O, HF_ASymmetryBlockedStateIdentifiesItsBasisByItsLMultiplets)
 {
-    const auto shellKeys=[](bool symmetry)
+    const auto lMultipletKeys=[](bool symmetry)
     {
         const std::string path=StatePath(symmetry ? "h2o_salc_id.h5" : "h2o_ao_id.h5");
         auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"), {.model=Model::HF, .imposeSymmetry=symmetry, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
@@ -577,7 +577,7 @@ TEST(DZVP_H2O, HF_ASymmetryBlockedStateIdentifiesItsBasisByItsShells)
         EXPECT_TRUE(st) << (st ? "" : st.Error().details);
         return st ? st.Value().fingerprint.refuseNum : std::map<std::string, std::vector<double>>{};
     };
-    const auto salc=shellKeys(true), ao=shellKeys(false);
+    const auto salc=lMultipletKeys(true), ao=lMultipletKeys(false);
     for (const char* key : {"basis.shellL", "basis.shellComponents", "basis.shellPrimitives", "basis.exponents", "basis.coefficients"})
     {
         ASSERT_TRUE(salc.contains(key)) << "a SALC state does not record " << key;

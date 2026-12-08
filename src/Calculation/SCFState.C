@@ -133,8 +133,8 @@ void AddBlocks(StateFingerprint&, const std::vector<StateBlock>&);
 //! The orbital SHELLS of an atom-centred Gaussian basis (\c AoLMultipletSource), in the order given: REFUSE basis.shellL / Components /
 //! Primitives / exponents / coefficients, WARM basis.shellCenters (they follow the atoms).  THROWS if \a blocks is empty or a
 //! block does not report its shells.
-void AddShells(StateFingerprint&, const std::vector<const BasisSet::Orbital_1E_IBS<double>*>& blocks);
-void AddShells(StateFingerprint&, const BasisSet::Orbital_1E_IBS<dcmplx>& block);
+void AddLMultiplets(StateFingerprint&, const std::vector<const BasisSet::Orbital_1E_IBS<double>*>& blocks);
+void AddLMultiplets(StateFingerprint&, const BasisSet::Orbital_1E_IBS<dcmplx>& block);
 //!@}
 
 //! \brief A migration of a saved fingerprint written under an older schema of one KIND, given this run's (\a now), applied before the

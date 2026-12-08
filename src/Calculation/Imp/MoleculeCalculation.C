@@ -544,7 +544,7 @@ GridAuditResult MoleculeCalculation::AuditAgainst(const qcMesh::MeshParams& refe
     const qchem::ChargeDensity::rDM_CD* d=itsDensity.get();
     const std::vector<hmat_t<double>> D=BlockDensities(false);
     GridAuditResult R;
-    std::vector<std::vector<Symmetry::Molecule::AoLMultiplet>> shellsOf;   // per basis block: its AO shells, empty for a SALC block
+    std::vector<std::vector<Symmetry::Molecule::AoLMultiplet>> lMultipletsOf;   // per basis block: its AO shells, empty for a SALC block
     R.reference = referenceName;
     {
         // A REFERENCE RUN: the reference Hamiltonian files its meshes and fit bases as it builds and first evaluates; a nested run keeps
@@ -576,19 +576,19 @@ GridAuditResult MoleculeCalculation::AuditAgainst(const qcMesh::MeshParams& refe
                 frame->SetBasisOverlap(ibs->Overlap().Ref());
                 const std::string spin = s==Spin::Up ? "up" : s==Spin::Down ? "down" : "none";
                 FoldΔH(itsHam->MakeTermMatrices(ibs,s,d), hamRef->MakeTermMatrices(ibs,s,d), D.at(channel), 1.0, *frame, spin, block, R.terms);
-                if (shellsOf.size()<=block)   // a block's shells, once (the spin channels share the blocks); a SALC block is not an AO block
+                if (lMultipletsOf.size()<=block)   // a block's shells, once (the spin channels share the blocks); a SALC block is not an AO block
                 {
                     const auto* src=dynamic_cast<const BasisSet::AoLMultipletSource*>(ibs);
-                    shellsOf.push_back(src && !itsSetup->imposed ? src->GetAoLMultiplets() : std::vector<Symmetry::Molecule::AoLMultiplet>{});
+                    lMultipletsOf.push_back(src && !itsSetup->imposed ? src->GetAoLMultiplets() : std::vector<Symmetry::Molecule::AoLMultiplet>{});
                 }
                 ++block; ++channel;
             }
         }
     }
-    for (auto& t : R.terms) if (t.maxAbsΔH>0.0 && !shellsOf.at(t.maxElement.block).empty())   // the largest element of each term, named
+    for (auto& t : R.terms) if (t.maxAbsΔH>0.0 && !lMultipletsOf.at(t.maxElement.block).empty())   // the largest element of each term, named
     {
-        t.maxElement.functionI=FunctionName(shellsOf[t.maxElement.block], *itsStructure, t.maxElement.i);
-        t.maxElement.functionJ=FunctionName(shellsOf[t.maxElement.block], *itsStructure, t.maxElement.j);
+        t.maxElement.functionI=FunctionName(lMultipletsOf[t.maxElement.block], *itsStructure, t.maxElement.i);
+        t.maxElement.functionJ=FunctionName(lMultipletsOf[t.maxElement.block], *itsStructure, t.maxElement.j);
     }
     for (auto& t : R.terms)
     {
@@ -1118,7 +1118,7 @@ void MoleculeCalculation::RecordState(StateRecord& r, double kT) const
             blocks.push_back(ibs);
             all = all && dynamic_cast<const BasisSet::AoLMultipletSource*>(ibs)!=nullptr;
         }
-        if (all) AddShells(fp, blocks);
+        if (all) AddLMultiplets(fp, blocks);
         else
         {
             fp.refuseStr["basis.shells"]="unreported";
