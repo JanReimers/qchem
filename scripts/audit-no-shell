@@ -1,0 +1,45 @@
+#!/bin/bash
+# audit-no-shell -- V-NO-SHELL (user 2026-12-07, doc/OOD-SOLID-Cleanup.md): "Shell" is REFUSED in identifiers.
+#
+# The one word covered at least four things (a libcint contraction of one l, a Pople/CP2K exponent set, an atomic n/(n,l) shell, a closed/open
+# spin state) and one routing bug came of reading one as another.  Code names the concept instead:
+#   Primitive, PrimitivePair, ExponentSet, Contraction, LMultiplet, NLManifold   (the six ruled names)
+#   Unpolarized / Polarized                                                      (for closed / open shell)
+#   RadialSphere        the mesh points at one radius about a site
+#   CoordinationSphere  a site's neighbours at one distance
+# FAILS on any identifier containing "shell" in any case, in src/, CLIapps/ and IntegrationTests/ (*.C, *.H).  NO EXEMPTIONS (user ruling):
+# comments and string literals are prose and are not scanned, so "closed-shell" may stay in a comment and a retired deck value may keep
+# reading as an alias, but no name may carry the word.
+#   scripts/audit-no-shell [repo-root]          fail on any identifier
+#   scripts/audit-no-shell --count [repo-root]  inventory: each identifier and how often it occurs
+set -eu
+COUNT=0
+if [ "${1:-}" = "--count" ]; then COUNT=1; shift; fi
+ROOT="${1:-$(dirname "$0")/..}"
+python3 - "$ROOT" "$COUNT" <<'PY'
+import re, sys, glob, os, collections
+root, count = sys.argv[1], sys.argv[2] == "1"
+
+# One pass over the source: blank comments and the insides of string / char literals (keeping newlines, so line numbers hold).
+TOKEN = re.compile(r'//[^\n]*|/\*.*?\*/|R"([^(\s]*)\(.*?\)\1"|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'', re.S)
+def code_only(text):
+    return TOKEN.sub(lambda m: re.sub(r'[^\n]', ' ', m.group(0)), text)
+
+IDENT = re.compile(r'\b[A-Za-z_]\w*\b')
+hits = []
+for d in ("src", "CLIapps", "IntegrationTests"):
+    for ext in ("C", "H"):
+        for f in sorted(glob.glob(os.path.join(root, d, "**", "*." + ext), recursive=True)):
+            rel = os.path.relpath(f, root)
+            for ln, line in enumerate(code_only(open(f, errors="replace").read()).split("\n"), 1):
+                for m in IDENT.finditer(line):
+                    if "shell" in m.group(0).lower(): hits.append((rel, ln, m.group(0)))
+if count:
+    for name, n in collections.Counter(h[2] for h in hits).most_common(): print(f"{n:6d} {name}")
+    print(f"{len(hits)} occurrences in {len({h[0] for h in hits})} files")
+    sys.exit(0)
+for rel, ln, name in hits:
+    print(f"NO-SHELL AUDIT: {rel}:{ln}: '{name}' -- \"shell\" is refused in identifiers (V-NO-SHELL): name the concept (NLManifold, LMultiplet, "
+          "Contraction, ExponentSet, PrimitivePair, Unpolarized/Polarized, RadialSphere, CoordinationSphere)")
+sys.exit(1 if hits else 0)
+PY
