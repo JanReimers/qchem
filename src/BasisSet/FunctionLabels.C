@@ -34,7 +34,7 @@ public:
 };
 
 //! The labels of a block built from atom-centred shells, one per component, in the block's order (each shell at its \c offset).
-std::vector<FunctionLabel> LabelsFromAoLMultiplets(const std::vector<Symmetry::Molecule::AoLMultiplet>& shells);
+std::vector<FunctionLabel> LabelsFromAoLMultiplets(const std::vector<Symmetry::Molecule::AoLMultiplet>& lMultiplets);
 
 //! \brief THE MIXIN for every block that already answers \c GetAoLMultiplets (the molecular Gaussian blocks, the GPW Bloch blocks over them):
 //! its labels ARE its shells.  The \c AoLMultipletRepresentation pattern: a data-free face implemented once from the shells.

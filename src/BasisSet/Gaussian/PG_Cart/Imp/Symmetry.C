@@ -28,7 +28,7 @@ static int LMultipletTypeId(const GaussianRF* r, std::map<std::string,int>& type
 
 std::vector<AoLMultiplet> ExtractAoLMultiplets(const PGData& pg)
 {
-    std::vector<AoLMultiplet> shells;
+    std::vector<AoLMultiplet> lMultiplets;
     std::map<std::string,int> types;
     const size_t n = pg.size();
     size_t i = 0;
@@ -51,10 +51,10 @@ std::vector<AoLMultiplet> ExtractAoLMultiplets(const PGData& pg)
         sh.rep  = std::make_shared<CartesianLMultipletRep>(std::move(monomials));  // this shell's Cartesian rep
         sh.norm = norm.take();
         sh.exponents=r->GetExponents(); sh.coefficients=r->GetCoeffs();        // the radial, for recognition
-        shells.push_back(std::move(sh));
+        lMultiplets.push_back(std::move(sh));
         i = j;
     }
-    return shells;
+    return lMultiplets;
 }
 
 std::vector<SymPoint> StructureToSymPoints(const Structure& atoms)

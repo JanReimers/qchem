@@ -39,7 +39,7 @@ rvec3_t ImageOfK(const SymOp& g, const rvec3_t& kFrac);
 //! \a trim: the block is at a TRIM k (its irrep's exact fact) -- the phases are then built in \c BlochPhase's exact ±1 form,
 //! the same realification the block's own functions carry, so M is exactly real and a real TRIM block narrows it exactly.
 //! Default false: the transcendental form (Response's cross-block images, unchanged).
-mat_t<dcmplx> BuildBlochOperationRep(const std::vector<Molecule::AoLMultiplet>& shells, const rmat3d_t& A,
+mat_t<dcmplx> BuildBlochOperationRep(const std::vector<Molecule::AoLMultiplet>& lMultiplets, const rmat3d_t& A,
                                      const SymOp& g, const rvec3_t& kFrac, double tol=1e-6, bool trim=false);
 
 } //namespace

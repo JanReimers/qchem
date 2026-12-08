@@ -229,7 +229,7 @@ public:
     struct Selection
     {
         std::vector<std::vector<size_t>>                      cols;
-        std::vector<std::vector<Symmetry::Molecule::AoLMultiplet>> shells;
+        std::vector<std::vector<Symmetry::Molecule::AoLMultiplet>> lMultiplets;
     };
     Selection Select(const BasisSet::Orbital_1E_IBS<double>&) const;
     Selection Select(const BasisSet::Orbital_1E_IBS<dcmplx>&) const;
@@ -329,7 +329,7 @@ private:
     //!@}
     //! Build \c itsSym[M] from the manifold's shells and its \c siteOps / \c greyOps (once, in BuildBlocks),
     //! and say the slot table once (pin 17).
-    void BuildSymmetry(size_t M, const std::vector<Symmetry::Molecule::AoLMultiplet>& shells) const;
+    void BuildSymmetry(size_t M, const std::vector<Symmetry::Molecule::AoLMultiplet>& lMultiplets) const;
 
     std::shared_ptr<const Structure> itsSt;
     std::vector<HubbardManifold>     itsManifolds;

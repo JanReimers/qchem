@@ -18,7 +18,7 @@ import qchem.Symmetry.Molecule.OperationRep;  // AoLMultiplet (+ LMultipletRep::
 import qchem.Symmetry.Molecule.SphericalRep;  // SphericalLMultipletRep -- the view's own shell reps (GetAoLMultiplets)
 import qchem.BasisSet.AoLMultipletSource;          // the face the inner block answers and this view forwards
 import qchem.BasisSet.BareCoulombSource;      // idem, TRANSFORMED through T (ACBN0, +U increment 3)
-import qchem.Math.Angular;                    // Math::SphericalShell / Monomial (the C_l source of truth)
+import qchem.Math.Angular;                    // Math::SphericalLMultiplet / Monomial (the C_l source of truth)
 import qchem.Structure;
 import qchem.UnitCell;
 import qchem.Blaze;
@@ -31,7 +31,7 @@ using Symmetry::Molecule::AoLMultiplet;
 // The cart->sphere transform T (nCart x nSph), block-diagonal per shell.  A shell whose monomial
 // degree is <=1 (s, p) passes through as identity -- a Cartesian s/p IS a spherical s/p (kept in the
 // basis's own component order).  A degree-L>=2 Cartesian shell ((L+1)(L+2)/2 components) maps to its
-// 2L+1 real solid harmonics: column coefficients c_t/N_c from Math::SphericalShell's RAW expansion
+// 2L+1 real solid harmonics: column coefficients c_t/N_c from Math::SphericalLMultiplet's RAW expansion
 // (the code's single source of truth for the m-convention), then each column is normalised against
 // the INNER shell's own overlap block -- so the normalisation convention is measured, not re-derived.
 // \a colNorm receives each view column's normalisation N in the AoLMultiplet convention (AO = N x raw):
@@ -40,14 +40,14 @@ using Symmetry::Molecule::AoLMultiplet;
 // view's unit-normalised functions.  (2026-09-21: the table used to say "all ones", which is false for the
 // raw harmonics -- their angular norms differ 1 : 3 : 4 across m -- and made the +U site-group rep
 // non-orthogonal: a d shell under O_h came out as THREE irreps.)
-static rmat_t BuildCartToSphere(const std::vector<AoLMultiplet>& shells, const hmat_t<double>& S, size_t nCart, rvec_t& colNorm)
+static rmat_t BuildCartToSphere(const std::vector<AoLMultiplet>& lMultiplets, const hmat_t<double>& S, size_t nCart, rvec_t& colNorm)
 {
     // Pass 1: the spherical column count.
     size_t nSph=0;
-    std::vector<int> shellL(shells.size());
-    for (size_t s=0;s<shells.size();s++)
+    std::vector<int> lMultipletL(lMultiplets.size());
+    for (size_t s=0;s<lMultiplets.size();s++)
     {
-        const auto monos=shells[s].rep->Monomials();
+        const auto monos=lMultiplets[s].rep->Monomials();
         if (monos.empty())
             throw std::runtime_error("SphericalLatticeView: inner shell "+std::to_string(s)
                 +" does not expose Cartesian monomials (LMultipletRep::Monomials) -- only a Cartesian-monomial "
@@ -56,7 +56,7 @@ static rmat_t BuildCartToSphere(const std::vector<AoLMultiplet>& shells, const h
         for (const auto& m : monos)
             if (m.n+m.l+m.m != L)
                 throw std::runtime_error("SphericalLatticeView: mixed-degree shell (not a pure-L Cartesian shell)");
-        shellL[s]=L;
+        lMultipletL[s]=L;
         if (L<=1) nSph+=monos.size();
         else
         {
@@ -71,19 +71,19 @@ static rmat_t BuildCartToSphere(const std::vector<AoLMultiplet>& shells, const h
     rmat_t T(nCart,nSph,0.0);
     colNorm=rvec_t(nSph,0.0);
     size_t col=0;
-    for (size_t s=0;s<shells.size();s++)
+    for (size_t s=0;s<lMultiplets.size();s++)
     {
-        const AoLMultiplet& sh=shells[s];
+        const AoLMultiplet& sh=lMultiplets[s];
         const auto monos=sh.rep->Monomials();
         const size_t nc=monos.size(), off=sh.offset;
-        const int L=shellL[s];
+        const int L=lMultipletL[s];
         if (L<=1)
         {
             for (size_t c=0;c<nc;c++) { T(off+c,col+c)=1.0; colNorm[col+c]=sh.norm[c]; }
             col+=nc;
             continue;
         }
-        const Math::HarmonicC2S c2s=Math::SphericalShell(L);      // 2L+1 harmonics, RAW relative weights
+        const Math::HarmonicC2S c2s=Math::SphericalLMultiplet(L);      // 2L+1 harmonics, RAW relative weights
         for (const auto& harmonic : c2s)
         {
             rvec_t v(nc,0.0);
@@ -193,7 +193,7 @@ public:
             v.lMultipletType=sh.lMultipletType; v.center=sh.center; v.offset=col;
             v.exponents=sh.exponents; v.coefficients=sh.coefficients;          // the same radial
             if (L<=1) { v.rep=sh.rep; }
-            else       { v.rep=std::make_shared<Symmetry::Molecule::SphericalLMultipletRep>(Math::SphericalShell(L)); }
+            else       { v.rep=std::make_shared<Symmetry::Molecule::SphericalLMultipletRep>(Math::SphericalLMultiplet(L)); }
             v.norm=rvec_t(v.rep->nComponents());
             for (size_t c=0;c<v.norm.size();c++) v.norm[c]=itsColNorm[col+c];
             col+=v.rep->nComponents();

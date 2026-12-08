@@ -14,7 +14,7 @@
 import qchem.Symmetry.IsotypicDecomposition;
 import qchem.Symmetry.Molecule.SphericalRep;  // SphericalLMultipletRep (a d shell's operation rep)
 import qchem.Symmetry.Molecule.OperationRep;  // AoLMultiplet, BuildOnSiteRep
-import qchem.Math.Angular;                    // Math::SphericalShell(2)
+import qchem.Math.Angular;                    // Math::SphericalLMultiplet(2)
 import qchem.Vector3D;                        // norm(rvec3_t)
 import qchem.Types;
 import qchem.Blaze;
@@ -31,11 +31,11 @@ using Symmetry::Molecule::SphericalLMultipletRep;
 //! ONE d shell as a basis reports it: the raw real harmonics' rep, and per-component norms N = 1/|chi_m|
 //! (angular norms^2 of xy, yz, z^2-(x^2+y^2)/2, xz, x^2-y^2 are 4pi/15, 4pi/15, 4pi/5, 4pi/15, 16pi/15 --
 //! the ratio 1 : 3 : 4 that makes the RAW rep non-orthogonal and the normalised one orthogonal).
-AoLMultiplet DShell(size_t offset=0)
+AoLMultiplet DMultiplet(size_t offset=0)
 {
     AoLMultiplet sh;
     sh.lMultipletType=2; sh.center=rvec3_t(0,0,0); sh.offset=offset;
-    sh.rep=std::make_shared<SphericalLMultipletRep>(Math::SphericalShell(2));
+    sh.rep=std::make_shared<SphericalLMultipletRep>(Math::SphericalLMultiplet(2));
     sh.norm=rvec_t{1.0, 1.0, 1.0/std::sqrt(3.0), 1.0, 0.5};
     return sh;
 }
@@ -80,11 +80,11 @@ double MaxAbs(const rmat_t& A) { double m=0; for (size_t i=0;i<A.rows();i++) for
 rmat_t Identity(size_t m) { rmat_t I(m,m,0.0); for (size_t i=0;i<m;i++) I(i,i)=1.0; return I; }
 }
 
-TEST(IsotypicDecomposition, ADShellUnderOhSplitsEgPlusT2gWithTheTextbookCharacters)
+TEST(IsotypicDecomposition, ADMultipletUnderOhSplitsEgPlusT2gWithTheTextbookCharacters)
 {
     const std::vector<rmat3d_t> ops=Oh();
     ASSERT_EQ(ops.size(), 48u);
-    const std::vector<rmat_t> D=BuildOnSiteRep({DShell()}, ops);
+    const std::vector<rmat_t> D=BuildOnSiteRep({DMultiplet()}, ops);
     for (const rmat_t& d : D) EXPECT_NEAR(MaxAbs(blazem::trans(d)*d-Identity(5)), 0.0, 1e-12);   // orthogonal in the normalised basis
     const IsotypicDecomposition sym(D, D);
     ASSERT_EQ(sym.Size(), 5u);
@@ -120,7 +120,7 @@ TEST(IsotypicDecomposition, ADShellUnderOhSplitsEgPlusT2gWithTheTextbookCharacte
 
 TEST(IsotypicDecomposition, AnOhSymmetricMatrixIsLabelledOneBranchPerIrrep)
 {
-    const IsotypicDecomposition sym(BuildOnSiteRep({DShell()}, Oh()), BuildOnSiteRep({DShell()}, Oh()));
+    const IsotypicDecomposition sym(BuildOnSiteRep({DMultiplet()}, Oh()), BuildOnSiteRep({DMultiplet()}, Oh()));
     const double b=0.35, a=0.90;                             // e_g and t2g eigenvalues (branch order: e_g first)
     const rsmat_t n=FromProjectors(sym, {b, a});
     rvec_t lam; rmat_t v;
@@ -137,11 +137,11 @@ TEST(IsotypicDecomposition, AnOhSymmetricMatrixIsLabelledOneBranchPerIrrep)
     EXPECT_NEAR(MaxAbs(back-rmat_t(n)), 0.0, 1e-12);
 }
 
-TEST(IsotypicDecomposition, ADShellOnAD3dSiteInsideOhHasThreeBranches_1_2_2_WithTheirParents)
+TEST(IsotypicDecomposition, ADMultipletOnAD3dSiteInsideOhHasThreeBranches_1_2_2_WithTheirParents)
 {
     const std::vector<rmat3d_t> site=D3d();
     ASSERT_EQ(site.size(), 12u);
-    const AoLMultiplet d=DShell();
+    const AoLMultiplet d=DMultiplet();
     const IsotypicDecomposition sym(BuildOnSiteRep({d}, site), BuildOnSiteRep({d}, Oh()));
     EXPECT_TRUE(sym.Graded());
     ASSERT_EQ(sym.Irreps().size(), 2u);                     // a1g (1), e_g (2, twice)
@@ -158,7 +158,7 @@ TEST(IsotypicDecomposition, ADShellOnAD3dSiteInsideOhHasThreeBranches_1_2_2_With
     EXPECT_NEAR(Trace(Pa), 1.0, 1e-10);
     EXPECT_NEAR(MaxAbs(sym.ParentProjector(1)*Pa-Pa), 0.0, 1e-10);
     // Eight d shells: the branch dimensions scale, the table does not change shape.
-    std::vector<AoLMultiplet> eight; for (size_t k=0;k<8;k++) eight.push_back(DShell(5*k));
+    std::vector<AoLMultiplet> eight; for (size_t k=0;k<8;k++) eight.push_back(DMultiplet(5*k));
     const IsotypicDecomposition sym8(BuildOnSiteRep(eight, site), BuildOnSiteRep(eight, Oh()));
     ASSERT_EQ(sym8.Branches().size(), 3u);
     EXPECT_EQ(sym8.Branches()[0].dim, 8u); EXPECT_EQ(sym8.Branches()[1].dim, 16u); EXPECT_EQ(sym8.Branches()[2].dim, 16u);
@@ -168,7 +168,7 @@ TEST(IsotypicDecomposition, AZeroMatrixIsOneDegenerateClusterAndIsStillNamedWith
 {
     // n = 0: LAPACK hands back the raw harmonics, which are NOT D_3d-adapted (d_xy mixes a1g and e_g along
     // [111]).  The labelling must rotate inside the cluster and come out pure, with the {1,2,2} counts.
-    const AoLMultiplet d=DShell();
+    const AoLMultiplet d=DMultiplet();
     const IsotypicDecomposition sym(BuildOnSiteRep({d}, D3d()), BuildOnSiteRep({d}, Oh()));
     rsmat_t n(5); for (size_t a=0;a<5;a++) for (size_t b=a;b<5;b++) n(a,b)=0.0;
     rvec_t lam; rmat_t v;
@@ -196,9 +196,9 @@ TEST(IsotypicDecomposition, AZeroMatrixIsOneDegenerateClusterAndIsStillNamedWith
 //! THE MnO FINISH LINE (OOD-SOLID-Cleanup V1.40): seven d shells on an AFM-II Mn site, D_3d inside grey O_h,
 //! branch {7, 14, 14} = a1g < t2g, e_g < e_g, e_g < t2g, and the grey O_h characters are the textbook e_g / t2g
 //! ones times seven -- the slot table the +U term printed before the group theory moved here.
-TEST(IsotypicDecomposition, SevenDShellsOnAnAFM2MnSiteBranch_7_14_14_WithTheOhCharacters)
+TEST(IsotypicDecomposition, SevenDMultipletsOnAnAFM2MnSiteBranch_7_14_14_WithTheOhCharacters)
 {
-    std::vector<AoLMultiplet> seven; for (size_t k=0;k<7;k++) seven.push_back(DShell(5*k));
+    std::vector<AoLMultiplet> seven; for (size_t k=0;k<7;k++) seven.push_back(DMultiplet(5*k));
     const std::vector<rmat3d_t> oh=Oh();
     const IsotypicDecomposition sym(BuildOnSiteRep(seven, D3d()), BuildOnSiteRep(seven, oh));
     ASSERT_EQ(sym.Size(), 35u);
@@ -239,5 +239,5 @@ TEST(IsotypicDecomposition, RefusesAGroupThatIsNotASubgroupOfItsParent)
     // Tr(P_k P'_p) is not an integer, and the branching would be meaningless -- the constructor throws.
     std::vector<rmat3d_t> other;
     for (const rmat3d_t& R : Oh()) { const rvec3_t a(1,1,-1), Ra=R*a; if (norm(Ra-a)<1e-12 || norm(Ra+a)<1e-12) other.push_back(R); }
-    EXPECT_THROW(IsotypicDecomposition(BuildOnSiteRep({DShell()}, D3d()), BuildOnSiteRep({DShell()}, other)), std::logic_error);
+    EXPECT_THROW(IsotypicDecomposition(BuildOnSiteRep({DMultiplet()}, D3d()), BuildOnSiteRep({DMultiplet()}, other)), std::logic_error);
 }

@@ -19,7 +19,7 @@ export namespace qchem::Symmetry::Molecule
 //! The c2s expansion the spherical rep projects through: a list of harmonics, each a list of
 //! (Cartesian monomial, coefficient) \c CartTerm's, in the BASIS'S OWN m-ordering (the convention must match
 //! the basis these reps adapt -- see the per-basis extractors).  This is the SAME shared type the
-//! spherical-Gaussian evaluator produces (\c qchem::Math::SphericalShell), so the extractor hands the basis's
+//! spherical-Gaussian evaluator produces (\c qchem::Math::SphericalLMultiplet), so the extractor hands the basis's
 //! own terms across with no re-derivation.  Per-harmonic scale is irrelevant (it cancels in the projection).
 using qchem::Math::CartTerm;
 using HarmonicC2S = qchem::Math::HarmonicC2S;

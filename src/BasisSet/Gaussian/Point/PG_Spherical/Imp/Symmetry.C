@@ -29,7 +29,7 @@ static int LMultipletTypeId(const Cart::GaussianRF* r, std::map<std::string,int>
 
 std::vector<AoLMultiplet> ExtractAoLMultiplets(const Sph::SphData& sph)
 {
-    std::vector<AoLMultiplet> shells;
+    std::vector<AoLMultiplet> lMultiplets;
     std::map<std::string,int> types;
     const size_t n = sph.size();
     size_t i = 0;
@@ -54,10 +54,10 @@ std::vector<AoLMultiplet> ExtractAoLMultiplets(const Sph::SphData& sph)
         sh.rep  = std::make_shared<SphericalLMultipletRep>(std::move(c2s));   // this shell's spherical rep
         sh.norm = norm.take();
         sh.exponents=r->GetExponents(); sh.coefficients=r->GetCoeffs();   // the radial, for recognition
-        shells.push_back(std::move(sh));
+        lMultiplets.push_back(std::move(sh));
         i = j;
     }
-    return shells;
+    return lMultiplets;
 }
 
 } //namespace

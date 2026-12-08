@@ -11,7 +11,7 @@ import qchem.Mesh.Quadrature; // qcMesh::MatrixOverlap / Overlap (the real-space
 import qchem.Mesh.XCPolicy;   // qcMesh::RequiredUniformCutoff (the KB mesh fallback's floor, V2.5)
 import qchem.ScalarFunction;  // ScalarFunction<double> (the V_loc / beta*Ylm fields handed to the quadrature)
 import qchem.Math.SolidHarmonics;   // RealYlm, YlmCartesian, MultiplyR2 (the analytic KB polynomials)
-import qchem.Math.Angular;    // Monomial/CartTerm/SphericalShell (the analytic KB Cartesian expansion)
+import qchem.Math.Angular;    // Monomial/CartTerm/SphericalLMultiplet (the analytic KB Cartesian expansion)
 import qchem.Structure;       // Structure / Atom (the PP centres + Z)
 import qchem.UnitCell;        // UnitCell (the direct cell for CollocateDensity / IntegratePotential grid<->cell)
 import qchem.Reporting;       // the run report -- EmitGridsReport builds the `grids` section

@@ -15,7 +15,7 @@ import qchem.Structure;          // Atom (itsZ, itsR) + atom iteration for MakeN
 import qchem.SpecialFunctions;   // LegendreP (the (2l+1)P_l angular factor)
 import qchem.BasisSet.PlaneWave.Internal.KPlusG;     // KPlusG (Cartesian k+G, |k+G|, cos gamma)
 import qchem.BasisSet.PlaneWave.Internal.GVectors;   // BuildGs (the enlarged sphere of MakeSetOverlap)
-import qchem.Math.Angular;       // SphericalShell (the set's raw solid harmonics)
+import qchem.Math.Angular;       // SphericalLMultiplet (the set's raw solid harmonics)
 import qchem.Reporting;          // report::Timed (the +U set-overlap bucket)
 import qchem.Blaze;
 import qchem.Vector3D;           // dot product (operator*) + vector arithmetic
@@ -317,7 +317,7 @@ double Laguerre(int n, double a, double x)
     return L1;
 }
 // One set MANIFOLD in the form its transform needs: the 2l+1 raw solid harmonics of the set's convention
-// (SphericalShell(l)[l+m], each scaled POSITIVELY to unit norm on the sphere -- BasisSet.AtomCentredSet) sharing ONE
+// (SphericalLMultiplet(l)[l+m], each scaled POSITIVELY to unit norm on the sphere -- BasisSet.AtomCentredSet) sharing ONE
 // radial and ONE phase, so a G vector costs one radial + one phase per manifold, not per function.
 struct SetManifold
 {
@@ -354,11 +354,11 @@ std::vector<SetManifold> Manifolds(const BasisSet::AtomCentredSet& set)
     for (size_t M=0;M<set.Count();M++)
     {
         const int l=set.L(M);
-        const auto shell=qchem::Math::SphericalShell(l);
+        const auto lMultiplet=qchem::Math::SphericalLMultiplet(l);
         SetManifold sm{set.Centre(M), l, {}, g->AsGaussians(M)};
         for (int m=-l;m<=l;m++)
         {
-            auto harm=shell[size_t(l+m)];
+            auto harm=lMultiplet[size_t(l+m)];
             double n2=0.0;
             for (const auto& a : harm) for (const auto& b : harm) n2+=a.c*b.c*SphereMoment(a.p.n+b.p.n, a.p.l+b.p.l, a.p.m+b.p.m);
             for (auto& t : harm) t.c/=std::sqrt(n2);

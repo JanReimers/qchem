@@ -3,7 +3,7 @@ module qchem.BasisSet.Gaussian.Point.PG_Spherical;
 import std.compat;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.GaussianRF;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Polarization;
-import qchem.Math.Angular;                                                   // SphericalShell, CartTerm
+import qchem.Math.Angular;                                                   // SphericalLMultiplet, CartTerm
 import qchem.BasisSet.Gaussian.Point.Reader;
 import qchem.BasisSet.Gaussian.Point.Readers.Gaussian94;   // the auto fit-basis reader
 import qchem.BasisSet.Gaussian.Point.BasisFiles;           // A1_coul/A1_exch path (owned by BasisFiles)
@@ -16,7 +16,7 @@ namespace qchem::BasisSet::Gaussian::PG_Spherical
 {
 using Cart::GaussianRF;
 using Cart::Polarization;
-using qchem::Math::SphericalShell;
+using qchem::Math::SphericalLMultiplet;
 
 template <class T> T Max(const std::vector<T>& v) {return *std::max_element(v.begin(), v.end());}
 
@@ -45,7 +45,7 @@ IrrepBasisSet::IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, Reader* b
         itsRadials.push_back(std::move(r));
         const GaussianRF* rp=itsRadials.back().get();
         for (int L:Ls[i])
-            for (auto& terms:SphericalShell(L))
+            for (auto& terms:SphericalLMultiplet(L))
                 comps.push_back({rp, terms});
         i++;
     }
@@ -61,7 +61,7 @@ IrrepBasisSet::IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, const rve
             {
                 itsRadials.push_back(std::make_unique<GaussianRF>(e,atom.R,L));
                 const GaussianRF* rp=itsRadials.back().get();
-                for (auto& terms:SphericalShell(L)) comps.push_back({rp, terms});
+                for (auto& terms:SphericalLMultiplet(L)) comps.push_back({rp, terms});
             }
     SphData::Init(this->Cache().Primitives());   // the parent's primitive store (S5)
 }

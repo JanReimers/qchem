@@ -26,7 +26,7 @@ static AoLMultiplet Cart(int type, rvec3_t c, std::vector<IVec3> mon, rvec_t nor
 {
     return AoLMultiplet{type, c, std::move(norm), off, std::make_shared<CartesianLMultipletRep>(std::move(mon))};
 }
-static std::vector<AoLMultiplet> WaterShells()
+static std::vector<AoLMultiplet> WaterLMultiplets()
 {
     return {
         Cart(0, O_,  {{0,0,0}},                  {1.0},         0),
@@ -40,7 +40,7 @@ static rvec3_t WaterOrigin() { return (O_+H1_+H2_)/3.0; }
 TEST(SALC, water_spans_and_block_dims)
 {
     auto g = BuildAbelianGroup(WaterPts(), 1e-6);
-    auto s = BuildSALCs(WaterShells(), g, WaterOrigin(), 1e-6);
+    auto s = BuildSALCs(WaterLMultiplets(), g, WaterOrigin(), 1e-6);
 
     EXPECT_EQ(s.O.columns(), 6u);     // SALCs span the full AO space
     EXPECT_EQ(s.O.rows(),    6u);
@@ -56,17 +56,17 @@ TEST(SALC, water_spans_and_block_dims)
 // The defining property: each SALC column v of irrep Gamma satisfies M(g) v = chi^Gamma(g) v.
 TEST(SALC, columns_are_irrep_eigenvectors)
 {
-    auto shells = WaterShells();
+    auto lMultiplets = WaterLMultiplets();
     rvec3_t o = WaterOrigin();
     auto g = BuildAbelianGroup(WaterPts(), 1e-6);
-    auto s = BuildSALCs(shells, g, o, 1e-6);
+    auto s = BuildSALCs(lMultiplets, g, o, 1e-6);
 
     // index of each irrep label in the character table
     std::map<std::string,size_t> irow;
     for (size_t r=0;r<g.table.irreps.size();++r) irow[g.table.irreps[r]] = r;
 
     std::vector<rmat_t> M;
-    for (const auto& op : g.ops) M.push_back(BuildOperationRep(shells, op.W, o, 1e-6));
+    for (const auto& op : g.ops) M.push_back(BuildOperationRep(lMultiplets, op.W, o, 1e-6));
 
     for (size_t c=0;c<s.O.columns();++c)
     {

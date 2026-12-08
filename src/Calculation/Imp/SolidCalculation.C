@@ -2175,11 +2175,11 @@ qchem::report::json RestateKeys(const BasisSet::Gaussian::GPWTolerances& t, doub
     return j;
 }
 //! One function of a block as a human reads it: its atom, its shell and l.  The shells' order is the block's function order (\c AoLMultipletSource).
-std::string FunctionName(const std::vector<Symmetry::Molecule::AoLMultiplet>& shells, const Structure& st, size_t f)
+std::string FunctionName(const std::vector<Symmetry::Molecule::AoLMultiplet>& lMultiplets, const Structure& st, size_t f)
 {
-    for (size_t s=0;s<shells.size();s++)
+    for (size_t s=0;s<lMultiplets.size();s++)
     {
-        const auto& sh=shells[s];
+        const auto& sh=lMultiplets[s];
         if (f<sh.offset || f>=sh.offset+sh.nComponents()) continue;
         size_t atom=0, a=0; int z=0; double best=std::numeric_limits<double>::max();
         for (const Site& site : st.Sites()) { const double d=norm(site.R-sh.center); if (d<best) {best=d; atom=a; z=site.Z;} a++; }
@@ -3597,11 +3597,11 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const char* 
                                                     : dynamic_cast<const BasisSet::AoLMultipletSource*>((*itsImp->bs)[0]);
         if (src)
         {
-            const auto shells=src->GetAoLMultiplets();
+            const auto lMultiplets=src->GetAoLMultiplets();
             for (auto& t : R.terms) if (t.maxAbsΔH>0.0)
             {
-                t.maxElement.functionI=FunctionName(shells, *itsImp->st, t.maxElement.i);
-                t.maxElement.functionJ=FunctionName(shells, *itsImp->st, t.maxElement.j);
+                t.maxElement.functionI=FunctionName(lMultiplets, *itsImp->st, t.maxElement.i);
+                t.maxElement.functionJ=FunctionName(lMultiplets, *itsImp->st, t.maxElement.j);
             }
         }
     }

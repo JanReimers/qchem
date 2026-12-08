@@ -180,7 +180,7 @@ TEST(Fold, ShiftedKMeshStarsStillPartition)
 //  FoldGVectors: the T1 {G}-sum bookkeeping -- representatives x n_star reproduce the
 //  full sum exactly (integer arithmetic, so equality is exact, not 1e-13).
 //
-TEST(Fold, GBallFoldsToShellStarsAndSumsExactly)
+TEST(Fold, GBallFoldsToStarsAndSumsExactly)
 {
     std::vector<AtomSite> basis = {{14, rvec3_t(0,0,0)}};
     SpaceGroup sg = SpaceGroup::Detect(Matrix3D<double>(), basis);   // simple cubic, O_h

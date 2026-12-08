@@ -8,17 +8,17 @@ import qchem.Blaze;
 namespace qchem::Symmetry::Molecule
 {
 
-SALCs BuildSALCs(const std::vector<AoLMultiplet>& shells, const AbelianGroup& g,
+SALCs BuildSALCs(const std::vector<AoLMultiplet>& lMultiplets, const AbelianGroup& g,
                  const rvec3_t& origin, double tol)
 {
     size_t nAO = 0;
-    for (const auto& s : shells) nAO = std::max(nAO, s.offset + s.nComponents());  // angular-agnostic (Cart or sph)
+    for (const auto& s : lMultiplets) nAO = std::max(nAO, s.offset + s.nComponents());  // angular-agnostic (Cart or sph)
     const size_t nops = g.ops.size();
     const double h = double(nops);
 
     // Operation representation matrices M(g) on the AO basis.
     std::vector<rmat_t> M; M.reserve(nops);
-    for (const auto& op : g.ops) M.push_back(BuildOperationRep(shells, op.W, origin, tol));
+    for (const auto& op : g.ops) M.push_back(BuildOperationRep(lMultiplets, op.W, origin, tol));
 
     SALCs out;
     out.O = rmat_t(nAO, nAO, 0.0);

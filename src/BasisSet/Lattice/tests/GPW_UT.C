@@ -918,13 +918,13 @@ TEST(GPW, TRIM_RealBlockMatchesComplexBitwise)
 // block is the complex block's real part bitwise.
 namespace
 {
-qchem::BasisSet::GaussianAtomCentredSet SetFromShells(const std::vector<Symmetry::Molecule::AoLMultiplet>& shells,
+qchem::BasisSet::GaussianAtomCentredSet SetFromLMultiplets(const std::vector<Symmetry::Molecule::AoLMultiplet>& lMultiplets,
                                                       int lmax, std::vector<size_t>& picked)
 {
     qchem::BasisSet::GaussianAtomCentredSet set;
-    for (size_t s=0;s<shells.size();s++)
+    for (size_t s=0;s<lMultiplets.size();s++)
     {
-        const auto& sh=shells[s];
+        const auto& sh=lMultiplets[s];
         const int l=sh.rep->L();
         if (l>lmax || sh.rep->nComponents()!=size_t(2*l+1)) continue;   // a Cartesian d is 6 functions: not one manifold
         std::vector<qchem::Math::Gaussian> radial;
@@ -937,14 +937,14 @@ qchem::BasisSet::GaussianAtomCentredSet SetFromShells(const std::vector<Symmetry
 // Max over the set's columns of min over the shell's columns j and signs of |B[:,c] -+ S[:,j]|, relative to
 // |S[:,j]|; \a match receives each column's best (j, sign).
 template <class T> double WorstColumnMatch(const mat_t<T>& B, const hmat_t<T>& S, const qchem::BasisSet::AtomCentredSet& set,
-                                           const std::vector<Symmetry::Molecule::AoLMultiplet>& shells, const std::vector<size_t>& picked,
+                                           const std::vector<Symmetry::Molecule::AoLMultiplet>& lMultiplets, const std::vector<size_t>& picked,
                                            std::vector<std::pair<size_t,double>>* match=nullptr)
 {
     double worst=0.0;
     if (match) match->assign(set.NumFunctions(), {0,1.0});
     for (size_t M=0;M<set.Count();M++)
     {
-        const auto& sh=shells[picked[M]];
+        const auto& sh=lMultiplets[picked[M]];
         for (size_t c=0;c<set.Size(M);c++)
         {
             double best=1e300;
@@ -973,16 +973,16 @@ TEST(GPW, AtomCentredOverlapOfBasisFunctionsIsOverlapColumns)
     for (const ivec3_t ik : {ivec3_t(0,0,0), ivec3_t(1,0,0)})      // Gamma and the complex k=(1/4,0,0)
     {
         tGPW_IBS<dcmplx> cx(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(4,4,4), ik, molCell, /*densityEcut=*/0.0);
-        const auto shells=cx.GetAoLMultiplets();
+        const auto lMultiplets=cx.GetAoLMultiplets();
         std::vector<size_t> picked;
-        const auto set=SetFromShells(shells, 1, picked);
+        const auto set=SetFromLMultiplets(lMultiplets, 1, picked);
         ASSERT_GT(set.Count(), 2u);
         const mat_t<dcmplx> B=cx.MakeAtomCentredOverlap(set);
         const Complex_OIBS& g=cx;
         ASSERT_EQ(B.rows(), g.GetNumFunctions());
         ASSERT_EQ(B.columns(), set.NumFunctions());
         std::vector<std::pair<size_t,double>> match;
-        const double w=WorstColumnMatch(B, g.Overlap().Ref(), set, shells, picked, &match);
+        const double w=WorstColumnMatch(B, g.Overlap().Ref(), set, lMultiplets, picked, &match);
         std::cout << "[atom-centred overlap] k index " << ik << ": worst |B[:,c] -+ S[:,j]|/|S[:,j]| = " << w << std::endl;
         EXPECT_LT(w, 1e-12);
         if (ik.x==1) EXPECT_GT(MaxImag(B), 1e-4) << "k!=0 with images: B must be genuinely complex";
@@ -1001,7 +1001,7 @@ TEST(GPW, AtomCentredOverlapOfBasisFunctionsIsOverlapColumns)
     tGPW_IBS<double> re(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(2,2,2), ivec3_t(1,1,1), molCell, 0.0);
     tGPW_IBS<dcmplx> cx(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(2,2,2), ivec3_t(1,1,1), molCell, 0.0);
     std::vector<size_t> picked;
-    const auto set=SetFromShells(cx.GetAoLMultiplets(), 1, picked);
+    const auto set=SetFromLMultiplets(cx.GetAoLMultiplets(), 1, picked);
     const mat_t<double> Br=re.MakeAtomCentredOverlap(set);
     const mat_t<dcmplx> Bc=cx.MakeAtomCentredOverlap(set);
     for (size_t i=0;i<Br.rows();i++)
@@ -1026,14 +1026,14 @@ TEST(GPW, AtomCentredOverlapDChannelOnSphericalView)
     for (const ivec3_t ik : {ivec3_t(0,0,0), ivec3_t(1,0,0)})
     {
         GPW_IBS gpw(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(4,4,4), ik, view, /*densityEcut=*/0.0);
-        const auto shells=gpw.GetAoLMultiplets();
+        const auto lMultiplets=gpw.GetAoLMultiplets();
         std::vector<size_t> picked;
-        const auto set=SetFromShells(shells, 2, picked);
+        const auto set=SetFromLMultiplets(lMultiplets, 2, picked);
         size_t nd=0; for (size_t M=0;M<set.Count();M++) if (set.L(M)==2) nd++;
         ASSERT_GT(nd, 0u) << "the view must expose 5-component d shells";
         const Complex_OIBS& g=gpw;
         std::vector<std::pair<size_t,double>> match;
-        const double w=WorstColumnMatch(gpw.MakeAtomCentredOverlap(set), g.Overlap().Ref(), set, shells, picked, &match);
+        const double w=WorstColumnMatch(gpw.MakeAtomCentredOverlap(set), g.Overlap().Ref(), set, lMultiplets, picked, &match);
         std::cout << "[atom-centred overlap d] k index " << ik << ": worst = " << w << std::endl;
         EXPECT_LT(w, 1e-11);
         const hmat_t<dcmplx> O=gpw.MakeSetOverlap(set);

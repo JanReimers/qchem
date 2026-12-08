@@ -35,12 +35,12 @@ TEST(PGSymmetry, water_extract_and_SALCs)
     rvec_t exps{1.0, 0.25};
     Orbital_IBS ibs(std::make_shared<::qchem::BasisSet::BasisCache>(), exps, 1, &h2o);                          // s + p shells, 2 exponents each
 
-    auto shells = ExtractAoLMultiplets(ibs);
+    auto lMultiplets = ExtractAoLMultiplets(ibs);
     auto pts    = StructureToSymPoints(h2o);
 
     // nAO = 3 atoms * (2 s-functions + 2 p-shells * 3) = 3 * 8 = 24.
     size_t nAO = 0;
-    for (const auto& s : shells) nAO = std::max(nAO, s.offset + s.nComponents());
+    for (const auto& s : lMultiplets) nAO = std::max(nAO, s.offset + s.nComponents());
     EXPECT_EQ(nAO, 24u);
     EXPECT_EQ(pts.size(), 3u);
 
@@ -48,14 +48,14 @@ TEST(PGSymmetry, water_extract_and_SALCs)
     EXPECT_EQ(g.table.symbol, "C2v");
 
     rvec3_t o = Centroid(pts);
-    auto salc = BuildSALCs(shells, g, o, 1e-4);
+    auto salc = BuildSALCs(lMultiplets, g, o, 1e-4);
     EXPECT_EQ(salc.O.columns(), nAO);     // SALCs span the full AO space
 
     // Defining property: each SALC column v of irrep Gamma satisfies M(g) v = chi^Gamma(g) v.
     std::map<std::string,size_t> irow;
     for (size_t r=0;r<g.table.irreps.size();++r) irow[g.table.irreps[r]] = r;
     std::vector<rmat_t> M;
-    for (const auto& op : g.ops) M.push_back(BuildOperationRep(shells, op.W, o, 1e-4));
+    for (const auto& op : g.ops) M.push_back(BuildOperationRep(lMultiplets, op.W, o, 1e-4));
 
     for (size_t c=0;c<salc.O.columns();++c)
     {
@@ -82,11 +82,11 @@ TEST(PGSymmetry, decorator_blocks_real_overlap)
     rvec_t exps{1.0, 0.25};
     Orbital_IBS ibs(std::make_shared<::qchem::BasisSet::BasisCache>(), exps, 1, &h2o);
 
-    auto shells = ExtractAoLMultiplets(ibs);
+    auto lMultiplets = ExtractAoLMultiplets(ibs);
     auto pts    = StructureToSymPoints(h2o);
     auto g      = BuildAbelianGroup(pts, 1e-4);
     rvec3_t o   = Centroid(pts);
-    auto salc   = BuildSALCs(shells, g, o, 1e-4);
+    auto salc   = BuildSALCs(lMultiplets, g, o, 1e-4);
 
     const ::qchem::BasisSet::Orbital_1E_IBS<double>& bsi = ibs;  // cached Overlap() lives on the interface (collides
     const rsmat_t  Sraw = bsi.Overlap().Ref();        // with the evaluator kernel on the concrete IBS now)
@@ -124,10 +124,10 @@ TEST(PGSymmetry, symmetry_adapted_basis_set)
     rvec_t exps{1.0, 0.25};
     Orbital_IBS ibs(std::make_shared<::qchem::BasisSet::BasisCache>(), exps, 1, &h2o);
 
-    auto shells = ExtractAoLMultiplets(ibs);
+    auto lMultiplets = ExtractAoLMultiplets(ibs);
     auto pts    = StructureToSymPoints(h2o);
     auto g      = BuildAbelianGroup(pts, 1e-4);
-    auto salc   = BuildSALCs(shells, g, Centroid(pts), 1e-4);
+    auto salc   = BuildSALCs(lMultiplets, g, Centroid(pts), 1e-4);
 
     SymmetryAdaptedBasisSet sab(&ibs, salc);
 
@@ -157,10 +157,10 @@ TEST(PGSymmetry, decorator_coulomb_matches_AO_slice)
     rvec_t exps{1.0, 0.25};
     Orbital_IBS ibs(std::make_shared<::qchem::BasisSet::BasisCache>(), exps, 1, &h2o);
 
-    auto shells = ExtractAoLMultiplets(ibs);
+    auto lMultiplets = ExtractAoLMultiplets(ibs);
     auto pts    = StructureToSymPoints(h2o);
     auto g      = BuildAbelianGroup(pts, 1e-4);
-    auto salc   = BuildSALCs(shells, g, Centroid(pts), 1e-4);
+    auto salc   = BuildSALCs(lMultiplets, g, Centroid(pts), 1e-4);
     size_t nAO  = salc.O.columns();
 
     // Per-irrep decorators, SALC blocks, and a symmetric non-zero density block per irrep.
@@ -217,10 +217,10 @@ TEST(PGSymmetry, eri4_basis_rejects_a_substrate_free_partner)
     rvec_t exps{1.0, 0.25};
     Orbital_IBS ibs(std::make_shared<::qchem::BasisSet::BasisCache>(), exps, 1, &h2o);
 
-    auto shells = ExtractAoLMultiplets(ibs);
+    auto lMultiplets = ExtractAoLMultiplets(ibs);
     auto pts    = StructureToSymPoints(h2o);
     auto g      = BuildAbelianGroup(pts, 1e-4);
-    auto salc   = BuildSALCs(shells, g, Centroid(pts), 1e-4);
+    auto salc   = BuildSALCs(lMultiplets, g, Centroid(pts), 1e-4);
     size_t nAO  = salc.O.columns();
 
     size_t start=salc.blockStart[0], dG=salc.blockStart[1]-start;

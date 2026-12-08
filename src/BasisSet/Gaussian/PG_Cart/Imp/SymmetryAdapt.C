@@ -18,9 +18,9 @@ SymmetryAdapt(std::shared_ptr<const ::qchem::BasisSet::tBasisSet<double>> rawBas
     // cast-back.  No client dynamic_cast, no PGData/SphData knowledge, no per-delivery branch.  A delivery
     // that can't honour a correct AO-shell layout (e.g. libcint-spherical, S3b) throws from GetAoLMultiplets.
     const ::qchem::BasisSet::Real_OIBS*  rawIBS = nullptr;
-    std::vector<Symmetry::Molecule::AoLMultiplet>       shells;
+    std::vector<Symmetry::Molecule::AoLMultiplet>       lMultiplets;
     for (auto src : rawBasis->Iterate<const Gaussian::Orbital_1E_IBS>())
-        { rawIBS = src; shells = src->GetAoLMultiplets(); break; }   // src IS-A Real_OIBS: plain upcast
+        { rawIBS = src; lMultiplets = src->GetAoLMultiplets(); break; }   // src IS-A Real_OIBS: plain upcast
 
     if (!rawIBS)
         throw std::runtime_error("PG::SymmetryAdapt: the orbital basis is not symmetry-adaptable "
@@ -28,7 +28,7 @@ SymmetryAdapt(std::shared_ptr<const ::qchem::BasisSet::tBasisSet<double>> rawBas
 
     auto pts    = StructureToSymPoints(st);
     auto grp    = Symmetry::Molecule::BuildAbelianGroup(pts, tol);
-    auto salc   = Symmetry::Molecule::BuildSALCs(shells, grp, Symmetry::Molecule::Centroid(pts), tol);
+    auto salc   = Symmetry::Molecule::BuildSALCs(lMultiplets, grp, Symmetry::Molecule::Centroid(pts), tol);
 
     auto* sab = new ::qchem::BasisSet::Gaussian::SymmetryAdaptedBasisSet(rawIBS, salc);
     sab->KeepAlive(rawBasis);                    // self-contained: holds the raw basis alive
