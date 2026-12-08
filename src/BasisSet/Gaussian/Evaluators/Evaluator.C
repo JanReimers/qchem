@@ -124,12 +124,12 @@ template <class E> concept isM_DFT_Evaluator = std::derived_from<E, Evaluator>
 //! A scalar HF evaluator (\c isHF_Evaluator) that ALSO delivers a whole shell quartet of \c FourC at once, each value the one FourC
 //! gives: the ERI4 loops then walk shell quartets and do the per-primitive-quartet work once per quartet, not once per component
 //! quartet (lane H 2026-11-11, the molecular geometry point's ERI4 cost).  Additive: the per-element FourC stays (BareCoulomb, oracles).
-//! It also delivers whole GENERAL-CONTRACTION GROUP quartets (\c ExponentSets: consecutive shells on the same primitives; \c FourCGroupBlock),
+//! It also delivers whole GENERAL-CONTRACTION GROUP quartets (\c GeneralContractions: consecutive shells on the same primitives; \c FourCGroupBlock),
 //! each primitive quartet evaluated once for every member quartet (McMurchie-Davidson's evaluation in blocks; OpenWork §4).
 template <class E> concept isLMultipletBlock_HF_Evaluator = isHF_Evaluator<E> && requires (const E e, size_t i, double* out)
 {
     {e.LMultipletRanges()} -> std::same_as<std::vector<std::pair<size_t,size_t>>>;
-    {e.ExponentSets()} -> std::same_as<const std::vector<std::pair<size_t,size_t>>&>;
+    {e.GeneralContractions()} -> std::same_as<const std::vector<std::pair<size_t,size_t>>&>;
     {e.FourCBlock(i, i, e, i, i, e, i, i, e, i, i, out)} -> std::same_as<void>;
     {e.FourCGroupBlock(i, e, i, e, i, e, i, out)} -> std::same_as<void>;
     // the THREADED fill (OpenWork §3): the group pairs' Ω built serially, a worker-safe block on them, and how many workers may run it
@@ -143,7 +143,7 @@ template <class E> concept isLMultipletBlock_HF_Evaluator = isHF_Evaluator<E> &&
 template <class E> concept isLMultipletBlock_DFT_Evaluator = isDFT_Evaluator<E> && requires (const E e, size_t i, double* out)
 {
     {e.LMultipletRanges()} -> std::same_as<std::vector<std::pair<size_t,size_t>>>;
-    {e.ExponentSets()} -> std::same_as<const std::vector<std::pair<size_t,size_t>>&>;
+    {e.GeneralContractions()} -> std::same_as<const std::vector<std::pair<size_t,size_t>>&>;
     {e.RepulsionThreeCGroupBlock(i, e, i, e, i, out)} -> std::same_as<void>;
     {e.OverlapThreeCGroupBlock  (i, e, i, e, i, out)} -> std::same_as<void>;
     // the THREADED fill (OpenWork §3): the orbital group pairs' Ω built serially, a worker-safe repulsion block on them, the worker count

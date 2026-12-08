@@ -45,7 +45,7 @@ void GroupedIsElementwise(const char* what, const std::string& file, bool expect
     {
         const auto* e=dynamic_cast<const MnD*>(ibs);   // a test may cheat: the block IS its evaluator
         ASSERT_TRUE(e) << what;
-        if (expectGroups) EXPECT_LT(e->ExponentSets().size(), e->LMultipletRanges().size()) << what << ": no general contraction to group";
+        if (expectGroups) EXPECT_LT(e->GeneralContractions().size(), e->LMultipletRanges().size()) << what << ": no general contraction to group";
         std::unique_ptr<BasisSet::FIT_CD_ABS<double>> cd(ibs->CreateCDFitBasisSet (&mol));
         std::unique_ptr<BasisSet::FIT_SF_ABS<double>> sf(ibs->CreateVxcFitBasisSet(&mol, &quad, 1.0));
         const auto* ecd=dynamic_cast<const MnD*>(cd.get());
@@ -66,7 +66,7 @@ void GroupedIsElementwise(const char* what, const std::string& file, bool expect
             if (O.dense[ic](ia,ib)!=e->OverlapThreeC(ia, *e, ib, *esf, ic)) ++badO;
         const double elementwise=std::chrono::duration<double>(std::chrono::steady_clock::now()-t1).count();
         std::printf("  [3C blocks] %-12s N %zu, fits %zu + %zu: %zu entries; %zu shells in %zu groups; grouped %.2f s, per-element %.2f s\n",
-                    what, N, ecd->size(), esf->size(), checked, e->LMultipletRanges().size(), e->ExponentSets().size(), grouped, elementwise);
+                    what, N, ecd->size(), esf->size(), checked, e->LMultipletRanges().size(), e->GeneralContractions().size(), grouped, elementwise);
         EXPECT_EQ(badR, 0u) << what << ": Repulsion3C entries not the per-element kernel's bit for bit";
         EXPECT_EQ(badO, 0u) << what << ": Overlap3C entries not the per-element kernel's bit for bit";
         break;   // one block (no symmetry)

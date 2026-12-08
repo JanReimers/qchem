@@ -4414,7 +4414,7 @@ public:
     //! polarization/l 'shells'").  Detected by content (the centre and the exponents, bit for bit), not by the file's grouping: MOLOPT
     //! declares its sets, but a file may list s, p and d contractions on the same exponents separately (Pople SP-style), and those merge
     //! too.  Each entry lists its member SHELL indices into \c Shells(), ascending; entries in order of their first shell.  Coarser than
-    //! \c ExponentSets (which also needs the same component list and consecutive shells).  Geometry-fixed: built once (the lazy rule).
+    //! \c GeneralContractions (which also needs the same component list and consecutive shells).  Geometry-fixed: built once (the lazy rule).
     //! CLIENT: \c MakeLocalGaussianSeries (one Hermite3 per set pair's primitive triple).
     const std::vector<std::vector<size_t>>& ExponentSets() const
     {
@@ -4439,7 +4439,7 @@ public:
         }
         return g;
     }
-    const std::vector<std::pair<size_t,size_t>>& ExponentSets() const
+    const std::vector<std::pair<size_t,size_t>>& GeneralContractions() const
     {
         const std::vector<LMultiplet>& sh=LMultiplets();   // before our own lock: Shells() takes its own
         std::lock_guard<std::mutex> lock(itsGroupsLock.m);
@@ -4459,7 +4459,7 @@ public:
         }
         return g;
     }
-    //! \brief A GROUP QUARTET of \c FourC at once (groups \a gA.. index each evaluator's \c ExponentSets): for member shells
+    //! \brief A GROUP QUARTET of \c FourC at once (groups \a gA.. index each evaluator's \c GeneralContractions): for member shells
     //! (ia, ib, ic, id) of the four groups, \a out[m*n+q] with m=((ia*mb+ib)*mc+ic)*md+id and q=((a*nb+b)*nc+c)*nd+d (n=na*nb*nc*nd, the
     //! components of one member) is FourC of those functions, BIT FOR BIT (\c GaussianRF::Repulsion4CGroupBlock, then the four norms in
     //! FourC's order).  The per-primitive-quartet integrals are evaluated once per group quartet, not once per member quartet.
@@ -4478,7 +4478,7 @@ public:
     using GroupPairΩ=std::vector<PrimitivePairTable>;
     GroupPairΩ MakeGroupPairΩ() const
     {
-        const auto& G=ExponentSets();
+        const auto& G=GeneralContractions();
         const std::vector<LMultiplet>& sh=LMultiplets();
         GroupPairΩ t(G.size()*(G.size()+1)/2);
         for (size_t gb=0;gb<G.size();gb++) for (size_t ga=0;ga<=gb;ga++)
@@ -4502,7 +4502,7 @@ public:
     //! same objects and the fill the same bits.  SERIAL ONLY; read by \c FourCGroupBlock(ab, ..., cd, out) on the workers.
     GroupPairΩ MakeGroupPairΩ(const NR_Evaluator& eA, const NR_Evaluator& eB) const
     {
-        const auto& GA=eA.ExponentSets(); const auto& GB=eB.ExponentSets();
+        const auto& GA=eA.GeneralContractions(); const auto& GB=eB.GeneralContractions();
         const std::vector<LMultiplet>& sa=eA.LMultiplets(); const std::vector<LMultiplet>& sb=eB.LMultiplets();
         GroupPairΩ t(GA.size()*GB.size());
         for (size_t ga=0;ga<GA.size();ga++) for (size_t gb=0;gb<GB.size();gb++)
@@ -4546,7 +4546,7 @@ public:
     //! \c GaussianRF::PointCoulombGroupBlock.  No screening yet: every pair at every point.
     template <class Sink> void PointCoulombPass(const GroupPairΩ& t, const rvec3vec_t& pts, size_t p0, size_t p1, Sink&& sink) const
     {
-        const auto& G=ExponentSets();
+        const auto& G=GeneralContractions();
         if (t.size()!=G.size()*(G.size()+1)/2) throw std::invalid_argument("NR_Evaluator::PointCoulombPass: the Ω table is not this block's group pairs");
         std::vector<GroupSlot> slot; slot.reserve(G.size());
         for (size_t g=0;g<G.size();g++) slot.emplace_back(*this,g);
@@ -4587,7 +4587,7 @@ private:
         GroupSlot(const NR_Evaluator& e, size_t g)
         {
             const std::vector<LMultiplet>& sh=e.LMultiplets();
-            const auto& G=e.ExponentSets();
+            const auto& G=e.GeneralContractions();
             if (g>=G.size()) throw std::out_of_range("NR_Evaluator group block: group "+std::to_string(g)+" of "+std::to_string(G.size()));
             for (size_t s=G[g].first;s<G[g].second;s++) { r.push_back(e.radials[sh[s].begin]); f0.push_back(sh[s].begin); }
             m=r.size(); n=sh[G[g].first].end-sh[G[g].first].begin; p=&e.pols[f0[0]];
