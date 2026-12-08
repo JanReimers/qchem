@@ -17,6 +17,7 @@ import std.compat;
 import qchem.Json;   // nlohmann::json, from its ONE owner (Common/Json.C)
 
 import qchem.SolidCalculation;     // RunOptions
+import qchem.SolidSetup;           // SolidSetup: what Setup resolves
 export import qchem.Calculation;   // Calculation: what \c Prepare builds, whatever the structure
 export import qchem.StateView;     // View's answer: a deck run's saved state, drawn
 import qchem.SCFParams;            // SCFParams
@@ -324,6 +325,18 @@ RunOutcome Run(RunSpec spec, Provenance prov, const std::filesystem::path& outDi
 //! when the caller states a path, is the facade's).  \c state.restartFrom must be a PATH here (a revision stem needs \c Run's
 //! outDir); a refused restart THROWS, as in \c Run -- a deck never silently re-seeds.
 std::unique_ptr<SolidCalculation> Build(const RunSpec& spec, SolidCalculation::Observer onIteration = nullptr);
+//! \brief THE DEMARCATION between the inputs and the run (user 2026-12-08: "a demarcation point between setting up all the input
+//! structs (SCFParams, Grid params, structure, basis sets) and starting the run"): \a spec resolved to the \c SolidSetup that \c Build
+//! hands \c SolidCalculation::Prepare -- the snapped cell, the basis (the trim frozen), the SCF and grid settings, every route decided --
+//! with NOTHING built on it (no Hamiltonian, no mesh, no SCF).  \c Build is this plus \c Prepare: ONE path.  A refused setup THROWS its
+//! sentence, as in \c Build.  The first stage's SCF settings are the setup's, as in \c Build.
+std::shared_ptr<const SolidSetup> Setup(const RunSpec& spec);
+//! \brief A RESOLVED SETUP AS DATA: every input a \c SolidSetup carries into the run -- \c opts (\c ToJson(RunOptions)), the accelerator
+//! resolved, the pp, the cell and its sites, the k mesh, the electrons and spins, the XC mesh, the basis shells (exponents, coefficients,
+//! centres), the recipe, the route flags -- with every double at FULL precision, so two setups are the same inputs exactly when their
+//! records are \c == (the deck-vs-by-hand twin compares setups, not SCF energies; user 2026-12-08).  A field added to \c SolidSetup that
+//! changes the run belongs here too.
+json ToJson(const SolidSetup&);
 
 //! \brief PREPARE a deck's calculation, ANY structure (V-FACADE-PARITY P0c): the solid's \c Build, the molecule's
 //! \c MoleculeSetup::Admit + \c MoleculeCalculation::Prepare, or the atom's \c AtomSetup::Admit + \c AtomCalculation::Prepare (its Z and charge the
