@@ -87,8 +87,9 @@ struct AcceleratorOptions
     };
     struct GDM
     {
-        //! Engage the geodesic step once [F,D] < this.  A molecule's / atom's UNSTATED standalone-GDM gate is the DIIS gate (stated or
-        //! Z-scaled), as the flat \c eMax always was; the Ladder's GDM rung keeps its own (1e10 there: it always steps).
+        //! Engage the geodesic step once [F,D] < this.  A molecule's / atom's UNSTATED standalone-GDM gate is the Z-scaled one
+        //! (Z^2*0.08/32, on every model; a stated diis.engageBelowFD moves DIIS only -- OpenWork_History5, lane B's review 2026-12-07);
+        //! the Ladder's GDM rung keeps its own (1e10 there: it always steps).
         std::optional<double> engageBelowFD;
         std::optional<double> trust;          //!< the largest geodesic rotation (radians) per step
         std::optional<double> trustBackoff, trustMin, pcFloor, aufbauTol;

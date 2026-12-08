@@ -73,6 +73,9 @@ template <class T> void tSCFIrrepAcceleratorGDM<T>::UseFD(const hmat_t<T>& F, co
     itsFp = itsLASolver->Transform(F);           // F' = Vd F V (orthonormal basis)
     const mat_t<T> E = OrbitalGradient<T>(itsFp, DPrime);   // [F',D'] commutator (anti-Hermitian)
     itsEn = GradientNorm<T>(E);
+    // Did this reading see a DENSITY (orbitals held, or a non-zero D')?  The composite decides from every block at once (see
+    // SCFAcceleratorGDM::CanLineSearch): one block's zero D' may be an honest empty irrep or spin block.
+    itsSawADensity = itsHaveC || std::real(blazem::norm(DPrime))>0.0;
     // STANDING-PRECONDITION half 1 (Engageable): is D' IDEMPOTENT, i.e. integer occupations?  For Hermitian
     // D', Tr(D'^2) = sum_ij |D'_ij|^2, so the defect Tr(D') - Tr(D'^2) is >= 0 and vanishes iff every
     // occupation is 0 or 1.  Fermi smearing makes it O(kT * N_frontier) -- enormous beside the tolerance --
@@ -418,11 +421,23 @@ bool SCFAcceleratorGDM::RejectStep()
     return all;
 }
 
+// A READING AGAINST NO DENSITY IS NOT A MEASUREMENT (OpenWork §3D "GDM from a molecule's SAD seed", lane A 2026-12-07; decided here, at
+// the composite, per lane B's review).  Before the wave function's first fill every block's D' is the ZERO placeholder (tIrrepWF's
+// constructor), so the seed Fock's UseFD read [F',0] = 0 exactly in every block -- under any engage gate -- and a standalone GDM then
+// line-searched iteration 1 from the raw seed orbitals (H2O LDA from its matrix-free SAD seed: E(t=0) +45.7 Ha, refused at +42 Ha, where
+// DIIS's first diagonalisation lands at -9.3).  The placeholder is zero in EVERY block at once, while an honest empty block (an empty irrep,
+// CH4 C2v's a2; an empty spin block) sits beside occupied ones whose D' is not: so the reading is unmeasured only when NO block saw a density.
+// Decided per block it held a Ladder's GDM rung back one iteration after hand-off on the empty block's zero (lane B's review).
 bool SCFAcceleratorGDM::CanLineSearch() const
 {
     if (itsIrreps.empty()) return false;
-    for (auto k:itsIrreps) if (!k->Ready()) return false;
-    return true;
+    bool sawADensity=false;
+    for (auto k:itsIrreps)
+    {
+        if (!k->Ready()) return false;
+        sawADensity = sawADensity || k->SawADensity();
+    }
+    return sawADensity;
 }
 
 // The STANDING precondition, per irrep (see the interface contract): optimistically true before any UseFD

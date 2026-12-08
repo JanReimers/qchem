@@ -654,6 +654,11 @@ TEST(SCFTrace, AMolecularLadderEngagesGDMOnASymmetryBlockedMolecule)
     for (size_t i=0; i<ladder.size(); i++) if (gdm==ladder.size() && accel(ladder[i]).rfind("GDM",0)==0) gdm=i;
     ASSERT_LT(gdm, ladder.size()) << "the Ladder never handed off to GDM";
     for (size_t i=gdm; i<ladder.size(); i++) EXPECT_EQ(accel(ladder[i]).rfind("GDM",0), 0u) << "row " << i+1 << " retreated off GDM";
+    // ...and STEPS on the iteration right after the hand-off: the hand-off row (the first GDM row) seeds the rung; every later row is a
+    // geodesic (a t_ls).  The empty a2 block reads D' = 0 beside occupied blocks that do not, so it must not hold the rung back (lane B's
+    // review 2026-12-07: a per-block "no density" verdict cost row 10 a mixed step -- this assertion failed there).
+    for (size_t i=gdm+1; i<ladder.size(); i++)
+        EXPECT_FALSE(std::isnan(ladder[i].ValueOf("t_ls"))) << "row " << i+1 << " (the hand-off is row " << gdm+1 << "): the GDM rung took no geodesic";
     for (size_t i=gdm+1; i<ladder.size(); i++)
         EXPECT_LE(ladder[i].eb.GetTotalEnergy(), ladder[i-1].eb.GetTotalEnergy()+1e-12) << "row " << i+1 << ": GDM must descend";
     EXPECT_NEAR(El, Ed, 1e-8) << "GDM and DIIS reach the same fixed point";

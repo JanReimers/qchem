@@ -4717,3 +4717,36 @@ start-at-t = 1-then-halve step this row complained about.  Re-measured serial on
 
 **The row as it stood:**
 | [G7] **Below the GDM energy floor the [F,D]-accepted step backtracks to t = 0.5 every iteration** (controller 2026-12-02, the REMAINDER of the merged energy-floor row, ✅ main part 2026-12-02 lane B cb53301bb → `Records/OpenWork_History5.md` "GDM energy floor") | The line search restarts at t = 1 each iteration; on a stiff mode the full step grows [F,D], so it backtracks to 0.5 and [F,D] contracts only x0.69 per iteration: `Deck.TheGradientActionReportsTheConvergedRunsGradientOverTheDetectedGroup` (restored Si GDM stage) went 15 -> 18 iterations, 7 of them on the [F,D] acceptance, Etot identical (re-judged, accepted).  Cost only. | start each trial at the last accepted t (or at the secant root of [F,D](t) from the two trials); measure on that stage and on NaF's warm stage (`GPW_NaF.Γ_Imp_EnergyRunSizesItsBeckeMeshFromEps_Long`, now 27/5/1/28/5/1).  Touches GDM: `-L "panel|periodic"` · History5 "GDM energy floor" |
+
+
+## ✅ GDM from a molecule's SAD seed: two defects let GDM line-search the RAW SEED ORBITALS (lane A, 2026-12-07, lane-a-floorlinear)
+
+**Reproduced on main 50c047780** (gate `DZVP_H2O.LDA_GDM_ConvergesFromItsSADSeed`): H2O LDA gth-lda-valence dzvp, DIIS 11 iterations to
+-17.0771396918; GDM refused at iteration 1, E(t=0) +45.7144 Ha (the seed orbitals' own density), +41.97 after its t = 1 step.  DIIS's first
+diagonalisation lands at -9.33 from the same seed.
+
+**Defect 1, the engage READING.**  `tIrrepWF` holds a ZERO D' until its first fill, so the seed Fock's `UseFD` read [F',0] = 0 exactly,
+and `CanLineSearch` at iteration 1 engaged GDM under ANY gate.  Fix (`SCFAcceleratorGDM`, `itsEnMeasured`): a reading counts only when it
+was taken against a density -- orbitals held, or a non-zero D' (a Ladder rung fed DIIS-era densities keeps engaging as before).
+REVISED on lane B's review (756a2a5f0): decided at the COMPOSITE, not per block.  Each irrep reports `SawADensity()`; `CanLineSearch`
+engages when every block is `Ready()` and at least ONE saw a density, so an empty irrep (CH4 C2v a2, D' = 0 for good) cannot veto the
+step.  Gate: SCFTrace's CH4 C2v HF Ladder asserts a geodesic (t_ls) on every row after the hand-off (the per-block rule fails row 10).
+
+**Defect 2, the engage GATE.**  The molecular defaults gave standalone GDM DIIS's gate, and `DIISEngageGate` is 100 on a density Fock
+(DIIS engages from iteration 0 there).  So even with defect 1 fixed, iteration 1's diagonalisation committed a full geodesic from the
+seed orbitals at [F,D] 23 (same +41.97).  GDM's geodesic is a LOCAL quadratic model; a stated gate of 1.0 converged in 15 iterations, the
+Z-scaled 0.25 in 20.  Fix (policy layer, `MolecularAcceleratorDefaults(diisGate, gdmGate)`): a molecule's GDM keeps the Z-scaled gate on
+every model, as the atom always did; a stated `gdm.engageBelowFD` still wins.  756a2a5f0 makes the atom's GDM gate its own too (a stated
+`diis.engageBelowFD` moves DIIS only; the retired `directmin` alias is `gdm.engageBelowFD` 1e10) and files both gates as the policy row
+`AcceleratorEngageGates` (molecule and atom: stated / a density Fock / Z-scaled).  Same 11 movers on the re-sweep.
+
+**Movers (short sweep vs land39, 2165/2165 green): 11, iterations only, every energy unchanged** -- solid GDM stages from a carried
+density, which used to engage at iteration 1 on defect 1's fake zero and now take one fixed-point step first: 9 fewer (GDMResumeReads
+22 -> 18, SiBox eqUnfolded 64 -> 56, eqFinite 47 -> 43, Al EverySeed 101 -> 92, SessionSizes 42 -> 40, Deck gradient 22 -> 20, SizedState
+23 -> 22, PilotsReconvergence 18 -> 17, Dispersion 59 -> 58), 2 one more (FacadeMatrix Solid_Stages, FacadeStages restored first stage
+17 -> 18).  `DZVP_C.LDA_M3_GDM_ARepickedStepMeasuresItsE0` lost its re-pick (carbon's 2p crossing sat on the first line search from the
+seed), so the gate moved to Si's triplet (`DZVP_Si…`, re-picks on steps 2-5).  The `FacadeMatrix` StagedAccelerators comment that blamed
+this defect for its first-stage Ladder is corrected (the Ladder stays the cell's choice).
+
+**The row as it stood:**
+| **GDM from a molecule's SAD seed builds a broken first iterate** (lane A, 2026-12-04, found writing the FacadeMatrix per-stage accelerator cell; NOT caused by it: a plain GDM setup fails the same way) | H2O, LDA, `gth-lda-valence`, dzvp, the default SAD seed, `accelerator: GDM` (a setup, or a first schedule stage): the first iterate's energy above the structure constants is +34.99 Ha (Etot 41.97, Ekin 81.32, Eee 44.11), so the run is refused as "the Hamiltonian it was built from is broken".  The same molecule on DIIS, on the Ladder, or on GDM from a converged D (a later stage) converges to -17.0771396918.  A LOUD REFUSAL, not a wrong number: the run ends as a failed Outcome through the first-iterate guard, no energy is returned (measured on this H2O only; other molecules and routes unmeasured, so whether the guard catches every case is open).  The matrix-free SAD seed and GDM's first step disagree: GDM steps from orbitals the seed never built, or its first Fock reads no D | reproduce with `MoleculeCalculation::Prepare(MoleculeSetup::Resolve(H2O, {.model=LDA, .pp="gth-lda-valence", .accelerator=GDM, .molecule={.basis="dzvp"}}))` + `Converge()`; check what D the GDM accelerator's first iterate sees (CoreGuess seed as the control) · `src/Calculation/tests/FacadeMatrix.C` (`StagedAccelerators` uses the Ladder for the first stage because of this) |
