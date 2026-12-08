@@ -227,12 +227,12 @@ template <class T> hmat_t<T> tHamiltonianImp<T>::GetMatrix(const tobs_t<T>* bs,c
     assert((!cd || cd->isActive()) && "Hamiltonian::GetMatrix computing with a superseded charge density");
     int n=bs->GetNumFunctions();
     hmat_t<T> H=blazem::zeroH<T>(n);
-    for (auto& t:itsSHTs) H+=t->GetMatrix(bs,S);                       // static: no density
+    for (auto& t:itsSHTs) H+=t->GetMatrix(bs,S).Ref();                       // static: no density
     // Leave these terms out if we don't have guess for the charge density.
     if (cd)
     {
-        for (auto& t:itsDHTs)   H+=t->GetMatrix(bs,S,DensityID(cd));  // per-irrep dynamic (DFT/fitted)
-        for (auto& t:itsHF_HTs) H+=t->GetMatrix(bs,S,DensityID(cd),wholeBasis);  // whole-system HF (needs the composite basis)
+        for (auto& t:itsDHTs)   H+=t->GetMatrix(bs,S,DensityID(cd)).Ref();  // per-irrep dynamic (DFT/fitted)
+        for (auto& t:itsHF_HTs) H+=t->GetMatrix(bs,S,DensityID(cd),wholeBasis).Ref();  // whole-system HF (needs the composite basis)
     }
     return H;
 }
@@ -268,10 +268,10 @@ template <class Imp> hmat_t<double> HamiltonianImp_RealBlock<Imp>::GetMatrix(con
     assert((!cd || cd->isActive()) && "Hamiltonian::GetMatrix computing with a superseded charge density");
     int n=bs->GetNumFunctions();
     hmat_t<double> H=blazem::zeroH<double>(n);
-    for (auto& t:itsSHTs) H+=StaticRealOf(*t).GetMatrix(bs,S);
+    for (auto& t:itsSHTs) H+=StaticRealOf(*t).GetMatrix(bs,S).Ref();
     if (cd)
     {
-        for (auto& t:itsDHTs) H+=DynamicRealOf(*t).GetMatrix(bs,S,DensityID(cd));
+        for (auto& t:itsDHTs) H+=DynamicRealOf(*t).GetMatrix(bs,S,DensityID(cd)).Ref();
         // No whole-system HF on the periodic path (exact exchange is real-molecular-only by construction);
         // a real block asked of an HF term would be a wiring error.
         if (!itsHF_HTs.empty())
@@ -330,8 +330,8 @@ template <class T> std::vector<hmat_t<T>> tHamiltonianImp<T>::MakeTermMatrices(c
 {
     assert(cd && cd->isActive());
     std::vector<hmat_t<T>> out;   // the whole-system HF terms left out, as MakeTermEnergies does
-    for (auto& t:itsSHTs) out.push_back(t->GetMatrix(bs,S));
-    for (auto& t:itsDHTs) out.push_back(t->GetMatrix(bs,S,DensityID(cd)));
+    for (auto& t:itsSHTs) out.push_back(t->GetMatrix(bs,S).Ref());
+    for (auto& t:itsDHTs) out.push_back(t->GetMatrix(bs,S,DensityID(cd)).Ref());
     return out;
 }
 
@@ -343,8 +343,8 @@ template <class T> std::vector<hmat_t<double>> tHamiltonianImp<T>::MakeTermMatri
         assert(cd && cd->isActive());
         if (!itsHF_HTs.empty()) throw std::logic_error("Hamiltonian::MakeTermMatrices: whole-system HF terms cannot serve a real TRIM block");
         std::vector<hmat_t<double>> out;
-        for (auto& t:itsSHTs) out.push_back(StaticRealOf(*t).GetMatrix(bs,S));
-        for (auto& t:itsDHTs) out.push_back(DynamicRealOf(*t).GetMatrix(bs,S,DensityID(cd)));
+        for (auto& t:itsSHTs) out.push_back(StaticRealOf(*t).GetMatrix(bs,S).Ref());
+        for (auto& t:itsDHTs) out.push_back(DynamicRealOf(*t).GetMatrix(bs,S,DensityID(cd)).Ref());
         return out;
     }
     else throw std::logic_error("Hamiltonian::MakeTermMatrices: a real block of a REAL Hamiltonian is the native overload");

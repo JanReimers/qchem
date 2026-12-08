@@ -224,7 +224,7 @@ TEST(A_PP, PerLKleinmanBylanderOracle)
         {
             // ASK the block for its momentum -- do NOT assume iteration order == l (it is not).
             const int lBlk=dynamic_cast<const BasisSet::ImplicitAngular_IBS&>(*blk).ImplicitL();
-            const rsmat_t& V=static_cast<const Hamiltonian::rStatic_HT&>(term).GetMatrix(blk, Spin::None);
+            const rsmat_t V=static_cast<const Hamiltonian::rStatic_HT&>(term).GetMatrix(blk, Spin::None).Ref();
             // reference: 4pi D (int chi_i beta r^2)(int chi_j beta r^2) on the l-matching block, else 0
             const size_t n=blk->GetNumFunctions();
             rvec_t bref(n, 0.0);

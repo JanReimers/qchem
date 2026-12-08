@@ -120,7 +120,7 @@ public:
     using tDynamic_HT_Imp<T>::GetMatrix;
     virtual void              RefreshForDensity(const tChargeDensity<T>* cd) const override {itsChildren.RefreshState(nullptr,cd);}
     virtual void              BuildBlocks(const tbs_t<T>* bs, const tChargeDensity<T>* cd) const override;
-    virtual const hmat_t<T>&  GetEMatrix(const tobs_t<T>* bs, const Spin& s, DensityID id) const override;
+    virtual ReadOnly<hmat_t<T>> GetEMatrix(const tobs_t<T>* bs, const Spin& s, DensityID id) const override;
     virtual void              GetEnergy(EnergyBreakdown& e, const tDM_CD<T>* cd) const override {itsChildren.Energy(e,cd);}
     virtual bool              RequiresDensityMatrix() const override {return itsChildren.RequiresDensityMatrix();}
     virtual bool              IsRelativistic() const override {return itsChildren.IsRelativistic();}
@@ -134,7 +134,7 @@ public:
 private:
     virtual hmat_t<T> MakeMatrix(const tobs_t<T>* bs, const Spin& s, DensityID id) const override {return itsChildren.Sum(bs,s,id,nullptr,false);}
     tMixedChildren<T> itsChildren;
-    mutable SlotMap<Irrep,hmat_t<T>,SlotDiscipline::Refresh> itsECache;   //!< the energy blocks, built beside the potential blocks
+    mutable SlotMap<Irrep,std::shared_ptr<const hmat_t<T>>,SlotDiscipline::Refresh> itsECache;   //!< the energy blocks, built beside the potential blocks
 };
 
 //! A mixer with a whole-system HF child: itself whole-system HF.  RefreshForDensity latches the whole basis, refreshes the children, and
@@ -146,7 +146,7 @@ template <class T> class tMixed_HF_HT
 {
 public:
     explicit tMixed_HF_HT(tMixedChildren<T>&& c) : itsChildren(std::move(c)) {}
-    virtual const hmat_t<T>&  GetMatrix(const tobs_t<T>* bs, const Spin& s, DensityID id, const tbs_t<T>* wholeBasis) const override;
+    virtual ReadOnly<hmat_t<T>> GetMatrix(const tobs_t<T>* bs, const Spin& s, DensityID id, const tbs_t<T>* wholeBasis) const override;
     virtual void              RefreshForDensity(const tbs_t<T>* wholeBasis, const tChargeDensity<T>* cd) const override;
     virtual void              GetEnergy(EnergyBreakdown& e, const tDM_CD<T>* cd) const override {itsChildren.Energy(e,cd);}
     virtual bool              RequiresDensityMatrix() const override {return itsChildren.RequiresDensityMatrix();}
@@ -160,7 +160,7 @@ public:
     virtual std::ostream&     Write(std::ostream& os) const override {return itsChildren.Write(os);}
 private:
     tMixedChildren<T> itsChildren;
-    mutable SlotMap<Irrep,hmat_t<T>,SlotDiscipline::Refresh> itsCache;
+    mutable SlotMap<Irrep,std::shared_ptr<const hmat_t<T>>,SlotDiscipline::Refresh> itsCache;
     mutable DensityID itsCacheID=tMixedChildren<T>::NoDensity();
 };
 

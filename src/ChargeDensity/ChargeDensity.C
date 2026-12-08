@@ -10,6 +10,7 @@ import qchem.Structure;   // DM_Pullback: the atoms a force is taken in
 export import qchem.BasisSet.PairProjector;   // the one projection face a density answers (V-ONE-OF-N 3a)
 export import qchem.Fitting.FunctionFitter;   // the scalar fitter faces this hub's consumers reach through it (no hub
                                               // declaration names it since V-ONE-OF-N 3c: trimming it is a follow-up)
+export import qchem.Math.ReadOnly;    // ReadOnly<M>: the cached blocks' owning read-only return (V-CACHED-TABLE-RETURN batch 3)
 import qchem.ChargeDensity.Types;
 
 export namespace qchem::ChargeDensity
@@ -155,7 +156,7 @@ private:
 template <class T> class tStatic_CC //Contract client for static Ham terms.
 {
 public:
-    virtual const hmat_t<T>& GetMatrix(const tobs_t<T>*,const Spin&) const [[clang::lifetimebound]]=0;
+    virtual ReadOnly<hmat_t<T>> GetMatrix(const tobs_t<T>*,const Spin&) const=0;
 };
 
 //! \brief The PULLBACK client of a static term: the force twin of \c tStatic_CC (doc/GeometryOptimizationPlan.md §13.2; the user's ruling
@@ -261,12 +262,12 @@ public:
     //! two faces shared the \c GetMatrix spelling a term could only ever offer ONE of the two matrices, which
     //! is why the xc terms had to hang a second \c tDynamic_CC object (an "eps adapter") off the side purely
     //! to carry the other one.  Distinct names dissolve that collision (V1.3).
-    virtual const hmat_t<T>& GetEMatrix(const tobs_t<T>*,const Spin&,DensityID) const [[clang::lifetimebound]]=0;
+    virtual ReadOnly<hmat_t<T>> GetEMatrix(const tobs_t<T>*,const Spin&,DensityID) const=0;
     //! This irrep's POTENTIAL block (V) for basis \a bs / spin \a s, for the density \a id names -- what the Fock/KS assembly
     //! adds up.  A READ of what the term's refresh built for that density (V1.41): the block cannot compute from rho, and a
     //! block of the other scalar (a real TRIM block of a complex run) is the \c tDynamic_CC<double> face of the same term
     //! (V1.35: the mixed corner is not a type).
-    virtual const hmat_t<T>& GetMatrix(const tobs_t<T>*,const Spin&,DensityID) const [[clang::lifetimebound]]=0;
+    virtual ReadOnly<hmat_t<T>> GetMatrix(const tobs_t<T>*,const Spin&,DensityID) const=0;
 };
 
 //====================================================================================================

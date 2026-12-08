@@ -380,8 +380,8 @@ TEST(RealComplexTerms, StaticTermsServeTheRealBlockBitwise)
     {
         auto* rb=dynamic_cast<const tStatic_CC<double>*>(t);
         ASSERT_NE(rb,nullptr) << name << " must carry the real-block capability (Step 3c)";
-        ExpectBitwiseEqual(rb->GetMatrix(rig.re.get(), Spin::None),
-                           t ->GetMatrix(rig.cx.get(), Spin::None), name);
+        ExpectBitwiseEqual(rb->GetMatrix(rig.re.get(), Spin::None).Ref(),
+                           t ->GetMatrix(rig.cx.get(), Spin::None).Ref(), name);
     }
 }
 
@@ -401,9 +401,9 @@ TEST(RealComplexTerms, HartreeAndBeckeXcServeTheRealBlockBitwise)
         ASSERT_NE(rb,nullptr) << "the periodic Hartree term must carry the real-block capability (Step 3c)";
         // Concrete-typed calls are ambiguous across the two GetMatrix base classes; go through the faces.
         RefreshTerm(static_cast<const cDynamic_HT&>(vh), cd.get(), rig.cx.get());    // each arm refreshed for ITS density (KAxisPlan P2)
-        const chmat_t Vc=static_cast<const cDynamic_HT&>(vh).GetMatrix(rig.cx.get(), Spin::None, DensityID(cd.get()));
+        const chmat_t Vc=static_cast<const cDynamic_HT&>(vh).GetMatrix(rig.cx.get(), Spin::None, DensityID(cd.get())).Ref();
         RefreshTerm(static_cast<const cDynamic_HT&>(vh), cdr.get(), rig.re.get());
-        const rsmat_t Vr=rb->GetMatrix(rig.re.get(), Spin::None, DensityID(cdr.get()));
+        const rsmat_t Vr=rb->GetMatrix(rig.re.get(), Spin::None, DensityID(cdr.get())).Ref();
         ExpectBitwiseEqual(Vr, Vc, "Vee_Fit<dcmplx>");
     }
 
@@ -417,9 +417,9 @@ TEST(RealComplexTerms, HartreeAndBeckeXcServeTheRealBlockBitwise)
         auto* rb=dynamic_cast<const tDynamic_CC<double>*>(&vxc);
         ASSERT_NE(rb,nullptr) << "cVxc_DFT must carry the real-block capability (Step 3c)";
         RefreshTerm(static_cast<const cDynamic_HT&>(vxc), cd.get(), rig.cx.get());    // each arm refreshed for ITS density (KAxisPlan P2)
-        const chmat_t Vc=static_cast<const cDynamic_HT&>(vxc).GetMatrix(rig.cx.get(), Spin::None, DensityID(cd.get()));
+        const chmat_t Vc=static_cast<const cDynamic_HT&>(vxc).GetMatrix(rig.cx.get(), Spin::None, DensityID(cd.get())).Ref();
         RefreshTerm(static_cast<const cDynamic_HT&>(vxc), cdr.get(), rig.re.get());
-        const rsmat_t Vr=rb->GetMatrix(rig.re.get(), Spin::None, DensityID(cdr.get()));
+        const rsmat_t Vr=rb->GetMatrix(rig.re.get(), Spin::None, DensityID(cdr.get())).Ref();
         ExpectMachineEqual(Vr, Vc, "cVxc_DFT");
     }
 }
@@ -462,8 +462,8 @@ TEST(RealComplexTerms, StaticTermsServeTheRealBlockBitwise_FccDiamond)
     {
         auto* rb=dynamic_cast<const tStatic_CC<double>*>(t);
         ASSERT_NE(rb,nullptr) << name;
-        ExpectBitwiseEqual(rb->GetMatrix(rig.re.get(), Spin::None),
-                           t ->GetMatrix(rig.cx.get(), Spin::None), name);
+        ExpectBitwiseEqual(rb->GetMatrix(rig.re.get(), Spin::None).Ref(),
+                           t ->GetMatrix(rig.cx.get(), Spin::None).Ref(), name);
     }
 }
 
@@ -559,9 +559,9 @@ TEST(RealComplexTerms, RawRouteXcServesTheRealBlockBitwise)
     auto* rb=dynamic_cast<const tDynamic_CC<double>*>(&vxc);
     ASSERT_NE(rb,nullptr) << "cVxc_DFT must carry the real-block capability (Step 3c)";
     RefreshTerm(static_cast<const cDynamic_HT&>(vxc), cd.get(), rig.cx.get());    // each arm refreshed for ITS density (KAxisPlan P2)
-    const chmat_t Vc=static_cast<const cDynamic_HT&>(vxc).GetMatrix(rig.cx.get(), Spin::None, DensityID(cd.get()));
+    const chmat_t Vc=static_cast<const cDynamic_HT&>(vxc).GetMatrix(rig.cx.get(), Spin::None, DensityID(cd.get())).Ref();
     RefreshTerm(static_cast<const cDynamic_HT&>(vxc), cdr.get(), rig.re.get());
-    const rsmat_t Vr=rb->GetMatrix(rig.re.get(), Spin::None, DensityID(cdr.get()));
+    const rsmat_t Vr=rb->GetMatrix(rig.re.get(), Spin::None, DensityID(cdr.get())).Ref();
     ExpectBitwiseEqual(Vr, Vc, "cVxc_DFT (pair) raw");
 }
 

@@ -243,9 +243,9 @@ Ven_PP_Short::Ven_PP_Short(const st_t& st, const Pseudopotential::LocalPotential
 }
 
 TermRangeAudit Ven_PP_Short::AuditRange(const cobs_t* bs, const Spin& s, const mat_t<dcmplx>& v, const rvec_t& l) const
-{return AuditOwn<dcmplx>(cStatic_HT_Imp::GetMatrix(bs,s), itsRange.none, itsRange.lower, itsRange.upper, v, l);}
+{return AuditOwn<dcmplx>(cStatic_HT_Imp::GetMatrix(bs,s).Ref(), itsRange.none, itsRange.lower, itsRange.upper, v, l);}
 TermRangeAudit Ven_PP_Short::AuditRange(const robs_t* bs, const Spin& s, const mat_t<double>& v, const rvec_t& l) const
-{return AuditOwn<double>(Static_HT_RealBlock_Imp::GetMatrix(bs,s), itsRange.none, itsRange.lower, itsRange.upper, v, l);}
+{return AuditOwn<double>(Static_HT_RealBlock_Imp::GetMatrix(bs,s).Ref(), itsRange.none, itsRange.lower, itsRange.upper, v, l);}
 
 // Assemble the external matrix from the MODEL the term owns: hand the basis the abstract local model and
 // let it assemble <i|V_loc,short|j>.  The dynamic_cast is the sanctioned abstract->abstract move
@@ -292,9 +292,9 @@ Ven_PP_NonLocal::Ven_PP_NonLocal(const st_t& st, const Pseudopotential::Separabl
 }
 
 TermRangeAudit Ven_PP_NonLocal::AuditRange(const cobs_t* bs, const Spin& s, const mat_t<dcmplx>& v, const rvec_t& l) const
-{return AuditOwn<dcmplx>(cStatic_HT_Imp::GetMatrix(bs,s), itsRange.none, itsRange.lower, itsRange.upper, v, l);}
+{return AuditOwn<dcmplx>(cStatic_HT_Imp::GetMatrix(bs,s).Ref(), itsRange.none, itsRange.lower, itsRange.upper, v, l);}
 TermRangeAudit Ven_PP_NonLocal::AuditRange(const robs_t* bs, const Spin& s, const mat_t<double>& v, const rvec_t& l) const
-{return AuditOwn<double>(Static_HT_RealBlock_Imp::GetMatrix(bs,s), itsRange.none, itsRange.lower, itsRange.upper, v, l);}
+{return AuditOwn<double>(Static_HT_RealBlock_Imp::GetMatrix(bs,s).Ref(), itsRange.none, itsRange.lower, itsRange.upper, v, l);}
 
 template <class U> hmat_t<U> Ven_PP_NonLocal::MakeMatrixT(const tobs_t<U>* bs, const Spin&) const
 {
@@ -377,13 +377,13 @@ Ven_PP_Long::Ven_PP_Long(const st_t& st, const Pseudopotential::LocalPotential* 
 // the raster a finer one would come from.  (Its ladder also rides the density raster: on beta-MnO2 x 4 raising V_long's alone cured it.)
 TermRangeAudit Ven_PP_Long::AuditRange(const cobs_t* bs, const Spin& s, const mat_t<dcmplx>& v, const rvec_t& l) const
 {
-    TermRangeAudit a=AuditOwn<dcmplx>(cStatic_HT_Imp::GetMatrix(bs,s), itsRange.none, itsRange.lower, itsRange.upper, v, l);
+    TermRangeAudit a=AuditOwn<dcmplx>(cStatic_HT_Imp::GetMatrix(bs,s).Ref(), itsRange.none, itsRange.lower, itsRange.upper, v, l);
     a.raster=RasterRole::VlocLong;
     return a;
 }
 TermRangeAudit Ven_PP_Long::AuditRange(const robs_t* bs, const Spin& s, const mat_t<double>& v, const rvec_t& l) const
 {
-    TermRangeAudit a=AuditOwn<double>(Static_HT_RealBlock_Imp::GetMatrix(bs,s), itsRange.none, itsRange.lower, itsRange.upper, v, l);
+    TermRangeAudit a=AuditOwn<double>(Static_HT_RealBlock_Imp::GetMatrix(bs,s).Ref(), itsRange.none, itsRange.lower, itsRange.upper, v, l);
     a.raster=RasterRole::VlocLong;
     return a;
 }
