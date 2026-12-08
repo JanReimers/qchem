@@ -85,30 +85,30 @@ ElectronConfiguration* MakeCationConfiguration(int Z, const std::string& el, int
 {
     const std::string ion=el+"+"+(q>1 ? std::to_string(q) : std::string());
     const std::string& nist = q==1 ? thePeriodicTable().GetFirstCationConfiguration(Z) : std::string();
-    ShellOccupations shells;
+    NLManifoldOccupations manifolds;
     std::string branch;
     if (!nist.empty())
     {
         const auto parsed=ParseConfiguration(nist);
         if (!parsed) throw std::logic_error("AtomSetup: the shipped NIST first-cation configuration of "+el+" does not parse: "+parsed.Error());
-        shells=parsed.Value().All();
+        manifolds=parsed.Value().All();
         branch="NIST's first cation (q = +1, Z <= 92; dftdata/configurations)";
     }
     else
     {
         const auto removed=CationByRemoval(Z, q);
         if (!removed) policy::Refuse("AtomConfiguration", ion+" unstated", removed.Error());
-        shells=removed.Value();
+        manifolds=removed.Value();
         branch=std::string("the removal rule from the neutral (")+(q>1 ? "q >= +2" : "Z > 92: NIST tabulates no first cation")
                +"; highest n first, highest l within an n)";
     }
-    if (const std::string why=WhyNotRepresentable(shells, /*fromLowestN*/true); !why.empty())
-        policy::Refuse("AtomConfiguration", ion+" derived "+ConfigurationText(shells), why+"; state the configuration to run another");
-    const int mult=HundMultiplicity(shells);
-    policy::Report("AtomConfiguration", el+" "+ConfigurationText(shells)+" (multiplicity "+std::to_string(mult)+")", policy::Verdict::Choose,
+    if (const std::string why=WhyNotRepresentable(manifolds, /*fromLowestN*/true); !why.empty())
+        policy::Refuse("AtomConfiguration", ion+" derived "+ConfigurationText(manifolds), why+"; state the configuration to run another");
+    const int mult=HundMultiplicity(manifolds);
+    policy::Report("AtomConfiguration", el+" "+ConfigurationText(manifolds)+" (multiplicity "+std::to_string(mult)+")", policy::Verdict::Choose,
                    "unstated cation "+ion+": "+branch+"; Hund's high spin", std::nullopt,
                    qchem::report::json{{"branch", q==1 && !nist.empty() ? "NISTFirstCation" : "RemovalRule"}, {"multiplicity", mult}});
-    return new Atom_EC(shells);
+    return new Atom_EC(manifolds);
 }
 
 //! The electron configuration the SCF occupies: \c opts.atom.configuration STATED (checked, refused when it cannot run) or derived (filed
@@ -125,7 +125,7 @@ ElectronConfiguration* MakeConfiguration(const AtomSetup* itsSetup)
         const int q=itsSetup->Z-itsSetup->Ne;
         if (!itsSetup->PseudoAtom() && q>0) return MakeCationConfiguration(itsSetup->Z, el, q);
         Atom_EC* ec=itsSetup->PseudoAtom() ? new PseudoAtom_EC(itsSetup->Z, zion-itsSetup->Ne, zion) : new Atom_EC(itsSetup->Ne);
-        policy::Report("AtomConfiguration", el+" "+ConfigurationText(ec->Shells()), policy::Verdict::Choose,
+        policy::Report("AtomConfiguration", el+" "+ConfigurationText(ec->NLManifolds()), policy::Verdict::Choose,
                        itsSetup->PseudoAtom() ? "unstated: the pseudo-ion rule (a cation empties s before d)"
                                                : "unstated: the isoelectronic neutral's configuration (a neutral atom, or an anion: its extra "
                                                  "electrons fill the lowest open l)");
@@ -138,13 +138,13 @@ ElectronConfiguration* MakeConfiguration(const AtomSetup* itsSetup)
     const auto parsed=ParseConfiguration(itsSetup->opts.atom.configuration);
     if (!parsed) policy::Refuse("AtomConfiguration", stated, parsed.Error());
     const StatedConfiguration& c=parsed.Value();
-    // A pseudo-atom's [X] is the core its pseudopotential REPLACES (the SCF carries only the named shells); an all-electron atom carries its
+    // A pseudo-atom's [X] is the core its pseudopotential REPLACES (the SCF carries only the named manifolds); an all-electron atom carries its
     // [X] too, so there the electron count below is the whole check.
     if (itsSetup->PseudoAtom() && c.CoreElectrons()!=core)
         policy::Refuse("AtomConfiguration", stated+" for "+el+" q"+std::to_string(zion),
                        "its ["+c.coreSymbol+"] core holds "+std::to_string(c.CoreElectrons())+" electrons, but the pseudopotential replaces "
                        +std::to_string(core)+" (Z - q): write the core it replaces and name the rest");
-    const ShellOccupations carried=itsSetup->PseudoAtom() ? c.named : c.All();
+    const NLManifoldOccupations carried=itsSetup->PseudoAtom() ? c.named : c.All();
     int n=0; for (const auto& o : carried) n+=o.count;
     if (n!=itsSetup->Ne)
         policy::Refuse("AtomConfiguration", stated+" for "+el+" at charge "+std::to_string(itsSetup->Z-itsSetup->Ne-core),
