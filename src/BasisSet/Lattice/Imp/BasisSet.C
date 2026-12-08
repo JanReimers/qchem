@@ -288,9 +288,9 @@ VetTrimResult VetStageTrim(const ::qchem::Lattice_3D& lat, std::shared_ptr<const
                 nDrops+=drops.size();
                 const auto* src=dynamic_cast<const BasisSet::AoLMultipletSource*>(b.get());   // abstract -> abstract
                 if (!src) throw std::logic_error("VetStageTrim: a Bloch block that cannot name its shells (no AoLMultipletSource)");
-                const auto shells=src->GetAoLMultiplets();
+                const auto lMultiplets=src->GetAoLMultiplets();
                 for (size_t idx : drops)
-                    for (const auto& sh : shells)
+                    for (const auto& sh : lMultiplets)
                     {
                         if (idx<sh.offset || idx>=sh.offset+sh.nComponents()) continue;
                         const int l=sh.rep->L();
@@ -301,7 +301,7 @@ VetTrimResult VetStageTrim(const ::qchem::Lattice_3D& lat, std::shared_ptr<const
                         const int Z=elementAt(sh.center);
                         // The most diffuse shell of this (element, l) among ALL the block's shells.
                         Candidate best{Z,l,{},1e300};
-                        for (const auto& t : shells)
+                        for (const auto& t : lMultiplets)
                         {
                             if (t.rep->L()!=l || elementAt(t.center)!=Z || t.exponents.size()==0) continue;
                             double amin=t.exponents[0]; for (double a : t.exponents) amin=std::min(amin,a);
@@ -341,11 +341,11 @@ VetTrimResult VetStageTrim(const ::qchem::Lattice_3D& lat, std::shared_ptr<const
         r.trim.removed.push_back({cut->Z, cut->l, cut->exponents});
         {
             qchem::report::Row row("passes");                      // one per pass: why it cut, and the shell it cut
-            std::ostringstream shell; Gaussian::LMultipletTrim one; one.removed.push_back(r.trim.removed.back()); one.Write(shell);
+            std::ostringstream text; Gaussian::LMultipletTrim one; one.removed.push_back(r.trim.removed.back()); one.Write(text);
             qchem::report::Set("lambdaMin", lmin.value);
             qchem::report::Set("at", lmin.k);
             qchem::report::Set("aoDrops", (long)nDrops);
-            qchem::report::Set("removes", shell.str());
+            qchem::report::Set("removes", text.str());
             qchem::report::Set("Z", (long)cut->Z);
             qchem::report::Set("l", (long)cut->l);
             qchem::report::Set("alphaMin", cut->alphaMin);
@@ -359,7 +359,7 @@ VetTrimResult VetStageTrim(const ::qchem::Lattice_3D& lat, std::shared_ptr<const
 }
 
 //--------------------------------------------------------------------------------------------- THE SHELL WHAT-IF
-ShellConditioning::ShellConditioning(const ::qchem::Lattice_3D& lat, std::shared_ptr<const qcMesh::MeshMaker> meshMaker,
+ContractionConditioning::ContractionConditioning(const ::qchem::Lattice_3D& lat, std::shared_ptr<const qcMesh::MeshMaker> meshMaker,
                                      std::shared_ptr<const BasisSet::Real_BS> untrimmed, const GPWParams& p)
 {
     std::vector<std::pair<int,rvec3_t>> sites;
@@ -371,19 +371,19 @@ ShellConditioning::ShellConditioning(const ::qchem::Lattice_3D& lat, std::shared
             const rvec3_t d=c-R;
             if (d.x*d.x+d.y*d.y+d.z*d.z < 1e-12) return Z;
         }
-        throw std::logic_error("ShellConditioning: a basis shell whose centre is no site of the cell");
+        throw std::logic_error("ContractionConditioning: a basis shell whose centre is no site of the cell");
     };
-    auto shellIndex=[&](int Z, int l, const rvec_t& e)       // one entry per (element, l, exponents): a basis fact, pin 22
+    auto contractionIndex=[&](int Z, int l, const rvec_t& e)       // one entry per (element, l, exponents): a basis fact, pin 22
     {
-        for (size_t i=0;i<itsShells.size();++i)
+        for (size_t i=0;i<itsContractions.size();++i)
         {
-            const Shell& s=itsShells[i];
+            const Contraction& s=itsContractions[i];
             if (s.Z!=Z || s.l!=l || s.exponents.size()!=e.size()) continue;
             bool same=true; for (size_t a=0;a<e.size();++a) same=same && s.exponents[a]==e[a];
             if (same) return i;
         }
-        itsShells.push_back({Z,l,e,0});
-        return itsShells.size()-1;
+        itsContractions.push_back({Z,l,e,0});
+        return itsContractions.size()-1;
     };
     GPWParams full=p;
     full.imposeSymmetry=false;                 // every k of the mesh, no fold: the rank question is the BASIS's (as VetStageTrim)
@@ -398,24 +398,24 @@ ShellConditioning::ShellConditioning(const ::qchem::Lattice_3D& lat, std::shared
             itsK.push_back(os.str());
             itsS.push_back(b->Overlap().Ref());                                    // the block's own scalar, as the vet stage factorizes it
             const auto* src=dynamic_cast<const BasisSet::AoLMultipletSource*>(b.get());   // abstract -> abstract
-            if (!src) throw std::logic_error("ShellConditioning: a Bloch block that cannot name its shells (no AoLMultipletSource)");
-            std::vector<std::vector<size_t>> aos(itsShells.size());
+            if (!src) throw std::logic_error("ContractionConditioning: a Bloch block that cannot name its shells (no AoLMultipletSource)");
+            std::vector<std::vector<size_t>> aos(itsContractions.size());
             for (const auto& sh : src->GetAoLMultiplets())
             {
-                const size_t k=shellIndex(elementAt(sh.center), sh.rep->L(), sh.exponents);
-                if (aos.size()<itsShells.size()) aos.resize(itsShells.size());
+                const size_t k=contractionIndex(elementAt(sh.center), sh.rep->L(), sh.exponents);
+                if (aos.size()<itsContractions.size()) aos.resize(itsContractions.size());
                 for (size_t c=0;c<sh.nComponents();++c) aos[k].push_back(sh.offset+c);
             }
             itsAOs.push_back(std::move(aos));
         }, bs.GetChild(i));
-    for (auto& aos : itsAOs) aos.resize(itsShells.size());     // a shell first met in a later block: empty in the earlier ones
-    if (!itsAOs.empty()) for (size_t k=0;k<itsShells.size();++k) itsShells[k].nAO=itsAOs[0][k].size();
+    for (auto& aos : itsAOs) aos.resize(itsContractions.size());     // a shell first met in a later block: empty in the earlier ones
+    if (!itsAOs.empty()) for (size_t k=0;k<itsContractions.size();++k) itsContractions[k].nAO=itsAOs[0][k].size();
 }
 
-std::vector<bool> ShellConditioning::KeptBy(const Gaussian::LMultipletTrim& trim) const
+std::vector<bool> ContractionConditioning::KeptBy(const Gaussian::LMultipletTrim& trim) const
 {
-    std::vector<bool> kept(itsShells.size(), true);
-    for (size_t k=0;k<itsShells.size();++k) kept[k]=!trim.Removes(itsShells[k].Z, itsShells[k].l, itsShells[k].exponents);
+    std::vector<bool> kept(itsContractions.size(), true);
+    for (size_t k=0;k<itsContractions.size();++k) kept[k]=!trim.Removes(itsContractions[k].Z, itsContractions[k].l, itsContractions[k].exponents);
     return kept;
 }
 
@@ -438,7 +438,7 @@ template <class M> M Restricted(const M& S, const std::vector<size_t>& idx)   //
 }
 }
 
-ShellConditioning::Spectrum ShellConditioning::Measure(size_t block, const std::vector<bool>& kept, double floor) const
+ContractionConditioning::Spectrum ContractionConditioning::Measure(size_t block, const std::vector<bool>& kept, double floor) const
 {
     const std::vector<size_t> idx=KeptAOs(itsAOs[block], kept);
     Spectrum out{std::numeric_limits<double>::infinity(), 0.0, 0, idx.size()};   // no function at this k: nothing near-dependent
@@ -455,11 +455,11 @@ ShellConditioning::Spectrum ShellConditioning::Measure(size_t block, const std::
     return out;
 }
 
-ShellConditioning::Answer ShellConditioning::Analyze(const std::vector<bool>& kept, double floor) const
+ContractionConditioning::Answer ContractionConditioning::Analyze(const std::vector<bool>& kept, double floor) const
 {
-    if (kept.size()!=itsShells.size())
-        throw std::invalid_argument("ShellConditioning::Analyze: "+std::to_string(kept.size())+" flags for "+std::to_string(itsShells.size())+" shells");
-    if (!(floor>0.0)) throw std::invalid_argument("ShellConditioning::Analyze: the floor must be > 0 (an orthoTol)");
+    if (kept.size()!=itsContractions.size())
+        throw std::invalid_argument("ContractionConditioning::Analyze: "+std::to_string(kept.size())+" flags for "+std::to_string(itsContractions.size())+" shells");
+    if (!(floor>0.0)) throw std::invalid_argument("ContractionConditioning::Analyze: the floor must be > 0 (an orthoTol)");
     Answer a;
     size_t worst=0;
     a.lambdaMin=std::numeric_limits<double>::infinity();
@@ -474,7 +474,7 @@ ShellConditioning::Answer ShellConditioning::Analyze(const std::vector<bool>& ke
         a.blocks.push_back(blk);
     }
     // the near-null space at the worst k, and each shell's share of it
-    a.participation.assign(itsShells.size(), 0.0);
+    a.participation.assign(itsContractions.size(), 0.0);
     if (!itsS.empty())
     {
         const std::vector<size_t> idx=KeptAOs(itsAOs[worst], kept);
@@ -487,17 +487,17 @@ ShellConditioning::Answer ShellConditioning::Analyze(const std::vector<bool>& ke
                 const size_t use=std::max<size_t>(nv,1);
                 std::vector<size_t> pos(S.rows(), size_t(-1));
                 for (size_t r=0;r<idx.size();++r) pos[idx[r]]=r;
-                for (size_t k=0;k<itsShells.size();++k)
+                for (size_t k=0;k<itsContractions.size();++k)
                     if (kept[k])
                         for (size_t ao : itsAOs[worst][k])
                             for (size_t v=0;v<use;++v) a.participation[k]+=std::norm(V(pos[ao],v))/double(use);
             }, itsS[worst]);
     }
     // what toggling each shell ALONE does, worst over k
-    a.lambdaMinToggled.assign(itsShells.size(), std::numeric_limits<double>::infinity());
-    a.condToggled.assign(itsShells.size(), 0.0);
-    a.aoDropsToggled.assign(itsShells.size(), 0);
-    for (size_t k=0;k<itsShells.size();++k)
+    a.lambdaMinToggled.assign(itsContractions.size(), std::numeric_limits<double>::infinity());
+    a.condToggled.assign(itsContractions.size(), 0.0);
+    a.aoDropsToggled.assign(itsContractions.size(), 0);
+    for (size_t k=0;k<itsContractions.size();++k)
     {
         std::vector<bool> t=kept; t[k]=!t[k];
         for (size_t b=0;b<itsS.size();++b)
@@ -525,10 +525,10 @@ ShellConditioning::Answer ShellConditioning::Analyze(const std::vector<bool>& ke
         qchem::report::Set("cond", blk.cond);
         qchem::report::Set("aoDrops", (long)blk.aoDrops);
     }
-    for (size_t k=0;k<itsShells.size();++k)
+    for (size_t k=0;k<itsContractions.size();++k)
     {
-        const Shell& sh=itsShells[k];
-        qchem::report::Row row("shells");
+        const Contraction& sh=itsContractions[k];
+        qchem::report::Row row("contractions");
         qchem::report::Set("Z", (long)sh.Z);
         qchem::report::Set("l", (long)sh.l);
         std::vector<double> e; for (size_t i=0;i<sh.exponents.size();++i) e.push_back(sh.exponents[i]);

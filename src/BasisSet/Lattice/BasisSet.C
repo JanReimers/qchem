@@ -193,10 +193,10 @@ VetTrimResult VetStageTrim(const ::qchem::Lattice_3D& lat, std::shared_ptr<const
 //! k, never one AO.  Switching shells off is deleting their rows and columns of S -- the overlap of the trimmed basis -- so a question
 //! is a handful of factorizations, never a rebuild.  ONE METRIC with the vet stage: lambda_min and cond from S's spectrum, and HEALTHY
 //! = no k-block drops an AO under \c PivotedCholeskyDrops at the floor (the vet stage's own stopping test at its orthoTol).
-class ShellConditioning
+class ContractionConditioning
 {
 public:
-    struct Shell { int Z; int l; rvec_t exponents; size_t nAO; };   //!< nAO: its functions in ONE k-block (every site of Z)
+    struct Contraction { int Z; int l; rvec_t exponents; size_t nAO; };   //!< nAO: its functions in ONE k-block (every site of Z)
     struct Block { std::string k; size_t nFunctions; double lambdaMin, cond; size_t aoDrops; };
     //! The conditioning of the basis with only the \a kept shells, and per shell what TOGGLING it alone would do.
     struct Answer
@@ -215,9 +215,9 @@ public:
         std::vector<double> participation;
         bool Healthy() const {return aoDrops==0;}
     };
-    ShellConditioning(const ::qchem::Lattice_3D& lat, std::shared_ptr<const qcMesh::MeshMaker> meshMaker,   //!< \a meshMaker as VetStageTrim's
+    ContractionConditioning(const ::qchem::Lattice_3D& lat, std::shared_ptr<const qcMesh::MeshMaker> meshMaker,   //!< \a meshMaker as VetStageTrim's
                       std::shared_ptr<const BasisSet::Real_BS> untrimmed, const GPWParams& p);
-    const std::vector<Shell>& Shells() const [[clang::lifetimebound]] {return itsShells;}
+    const std::vector<Contraction>& Contractions() const [[clang::lifetimebound]] {return itsContractions;}
     //! \a kept: one flag per \c Shells() entry.  \a floor: the pivot floor (an orthoTol) and the near-null eigenvalue bound.
     //! WRITES ITS RECORD one level in (the caller opens the scope): the verdict, a \c blocks row per k, a \c shells row per shell.
     Answer Analyze(const std::vector<bool>& kept, double floor) const;
@@ -226,7 +226,7 @@ public:
 private:
     struct Spectrum { double lambdaMin, cond; size_t aoDrops, nFunctions; };
     Spectrum Measure(size_t block, const std::vector<bool>& kept, double floor) const;
-    std::vector<Shell>                                         itsShells;
+    std::vector<Contraction>                                         itsContractions;
     std::vector<std::string>                                   itsK;      //!< per block
     std::vector<std::variant<hmat_t<double>,hmat_t<dcmplx>>>   itsS;      //!< per block, its native scalar (real at a real k)
     std::vector<std::vector<std::vector<size_t>>>              itsAOs;    //!< [block][shell] -> AO indices

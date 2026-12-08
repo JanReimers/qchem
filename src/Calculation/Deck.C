@@ -29,7 +29,7 @@ export import qchem.RunControl;    // RunControl: the commands a front end hands
 import qchem.SCFAccelerator.Factory;   // SCFAccelerators::Type (a stage names its accelerator)
 import qchem.Materials;            // Material (the structure section's name resolves to one)
 import qchem.BasisSet.Gaussian.Lattice.GPWTolerances;
-import qchem.BasisSet.Lattice.BasisSet;   // ShellConditioning (BasisShells)
+import qchem.BasisSet.Lattice.BasisSet;   // ContractionConditioning (BasisShells)
 import qchem.BasisSet.Gaussian.Point.Factory;   // BasisSet::Gaussian::Angular (basis.angular)
 
 export namespace qchem::deck
@@ -282,13 +282,13 @@ VetReport Vet(RunSpec spec, const std::filesystem::path& outDir);
 struct BasisShells
 {
     std::shared_ptr<const SolidSetup>                      setup;
-    std::unique_ptr<BasisSet::Lattice::ShellConditioning> table;
+    std::unique_ptr<BasisSet::Lattice::ContractionConditioning> table;
     std::vector<bool> deckKept;       //!< the shells the deck's trim keeps: its stated basis.trim, or its autoTrim's frozen choice
     std::vector<bool> autoTrimKept;   //!< the REFERENCE: what the vet-stage trim keeps at \c floor
     double            floor=0.0;      //!< orthoTol when stated, else the conditioning report's floor
     //! One question, \a kept a flag per shell (empty: the deck's own trim).  WRITES ITS RECORD one level in -- the driver opens
     //! the run (the GUI bridge: \c basisTrimAnalysis): the analysis, then \c floor, \c deckKept and the \c autoTrimKept reference.
-    BasisSet::Lattice::ShellConditioning::Answer Analyze(std::vector<bool> kept) const;
+    BasisSet::Lattice::ContractionConditioning::Answer Analyze(std::vector<bool> kept) const;
 };
 BasisShells MakeBasisShells(RunSpec spec);
 

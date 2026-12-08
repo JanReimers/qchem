@@ -2811,14 +2811,14 @@ BasisShells MakeBasisShells(RunSpec spec)
     spec.opts.solid.orbitalBasis=spec.basis.family; spec.opts.solid.planeWaveEcut=spec.basis.ecut;   // as Build: the basis block names the family
     BasisShells out;
     out.setup=SetupOf(spec, mat, ScheduleToRun(spec));
-    out.table=out.setup->MakeShellConditioning();
+    out.table=out.setup->MakeContractionConditioning();
     out.floor=spec.opts.orthoTol>0.0 ? spec.opts.orthoTol : ConditioningFloor;
     out.deckKept=out.table->KeptBy(out.setup->recipe->trim);              // the trim FROZEN in the setup: stated, or autoTrim's choice
     out.autoTrimKept=out.table->KeptBy(out.setup->MakeVetTrim(out.floor));
     return out;
 }
 
-BasisSet::Lattice::ShellConditioning::Answer BasisShells::Analyze(std::vector<bool> kept) const
+BasisSet::Lattice::ContractionConditioning::Answer BasisShells::Analyze(std::vector<bool> kept) const
 {
     if (kept.empty()) kept=deckKept;
     auto a=table->Analyze(kept, floor);

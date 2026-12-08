@@ -64,7 +64,7 @@ size_t OrthoDrops(const Lattice_3D& lat, std::shared_ptr<const Real_BS> mol)
 }
 } // namespace
 
-TEST(VetStageTrim, ReaderRemovesExactlyTheNamedShell)
+TEST(VetStageTrim, ReaderRemovesExactlyTheNamedContraction)
 {
     UnitCell one(30.0);
     one.AddAtom(11,{0.5,0.5,0.5});
