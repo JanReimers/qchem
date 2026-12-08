@@ -2754,12 +2754,21 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
                 if (step.carried)
                 {
                     std::cout<<" [carried from the previous round's D: ";
-                    if (step.beyond) std::cout<<"d2 "<<step.beyondDelivered<<" against "<<BeckeName(*step.beyond);
+                    if (step.beyond)
+                {
+                    std::cout<<"d2 "<<step.beyondDelivered<<" against "<<BeckeName(*step.beyond);
+                    for (const auto& f : step.further) std::cout<<", further "<<f.delivered<<" against "<<BeckeName(f.rung);
+                }
                     else             std::cout<<"the difference below "<<step.below;
                     if (step.beyondAtRoundoff) std::cout<<", at its roundoff: estimate d1 + d2]";
-                    else                       std::cout<<", r re-formed with this d1 "<<step.ratio<<"]";
+                    else                       std::cout<<", r = d2/d1 re-formed with this d1 "<<step.ratio<<"]";
                 }
-                else if (step.beyond) std::cout<<" [one rung past: d2 "<<step.beyondDelivered<<" against "<<BeckeName(*step.beyond)<<", r = d2/d1 "<<step.ratio<<"]";
+                else if (step.beyond)
+                {
+                    std::cout<<" [one rung past: d2 "<<step.beyondDelivered<<" against "<<BeckeName(*step.beyond)<<", r = d2/d1 "<<step.ratio;
+                    for (const auto& f : step.further) std::cout<<"; r >= 1 under the target, so further: "<<f.delivered<<" against "<<BeckeName(f.rung)<<(f.atRoundoff ? " (at its roundoff)" : "");
+                    std::cout<<"]";
+                }
                 std::cout<<"  ";
                 if (!step.over)    std::cout<<"meets "<<xcTarget<<std::endl;
                 else if (stated)
@@ -2771,7 +2780,8 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
                 std::cout<<std::defaultfloat<<std::setprecision(prec0);
                 terms.push_back({{"term","XC Becke mesh"},{"axis",step.axis},{"measure",measure},{"delivered",step.delivered},{"maxAbsΔH",hStep},{"tailEstimate",step.tailEstimate},{"mesh",BeckeName(step.rung)},
                                  {"reference",BeckeName(step.reference)},{"over",step.over}});
-                if (step.beyond) {terms.back()["beyond"]=BeckeName(*step.beyond); terms.back()["d1"]=step.delivered; terms.back()["d2"]=step.beyondDelivered; terms.back()["r"]=step.ratio;}
+                if (step.beyond) {terms.back()["beyond"]=BeckeName(*step.beyond); terms.back()["d1"]=step.delivered; terms.back()["d2"]=step.beyondDelivered; terms.back()["r"]=step.ratio;
+                                  for (const auto& f : step.further) terms.back()["further"].push_back({{"mesh",BeckeName(f.rung)},{"delivered",f.delivered},{"atRoundoff",f.atRoundoff}});}
                 if (step.carried) {terms.back()["carried"]=true; terms.back()["r"]=step.ratio; if (!step.beyond) terms.back()["below"]=step.below;}
             }
             const char* end = climb.end==qcMesh::BeckeClimbResult::End::Settled ? "settled"

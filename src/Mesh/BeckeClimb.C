@@ -60,6 +60,27 @@ inline double BeckeLookAheadEstimate(double d1, double d2)
     return std::numeric_limits<double>::infinity();
 }
 
+//! \brief THE MODEL ALONG A CHAIN OF LOOKS PAST: a rung's error from its difference to the rung above, \f$d_1\f$, and the differences further
+//! up, \f$d_2, d_3, \dots\f$ (\a d, in order).  The error telescopes, \f$e_0 = d_1 + d_2 + \dots + d_k + e_k\f$, and the first converging ratio
+//! \f$r = d_{k+1}/d_k < 1\f$ closes it with the geometric tail \f$e_{k-1} = d_k/(1-r)\f$:
+//! \f[ e_0 = \sum_{i<k} d_i + \frac{d_k}{1 - d_{k+1}/d_k}. \f]
+//! For \f$k = 1\f$ this is \c BeckeLookAheadEstimate.  WHY A CHAIN (lane A 2026-12-08, OpenWork §3A): the angular ladder switches rule
+//! FAMILIES (Lebedev L35 -> GL L41 on NaF), and a difference across the switch is not the same tail as the one below it, so r >= 1 there says
+//! "not geometric YET", not "divergent".  NaF LDA eps 1e-5: \f$d_1\f$ 1.85e-6, \f$d_2\f$ 2.54e-6 (r 1.37) -- the measured part alone is 4.4e-6,
+//! a fifth of the 2e-5 target, and was raised.  A plateau then a jump (NaF PBE: 1.45e-5 then 1.49e-5) has a measured part OVER the target
+//! and is raised as before: that decision is \c ClimbBeckeLadder's, which looks further only while \f$\sum d_i\f$ meets the target.
+//! Returns \f$+\infty\f$ when no ratio in \a d converges (the chain is OPEN).  No calibrated factor: every \f$d_i\f$ is measured.
+inline double BeckeChainEstimate(const std::vector<double>& d)
+{
+    double measured=0.0;
+    for (size_t k=0;k+1<d.size();++k)
+    {
+        if (d[k+1]<d[k]) return measured+d[k]/(1.0-d[k+1]/d[k]);
+        measured+=d[k];
+    }
+    return std::numeric_limits<double>::infinity();
+}
+
 //! \brief Can the mesh be built at this angular degree?  The site-adapted (invariant) builder's answer per site (\c MeshMaker::AngularRuleOn);
 //! an empty query means every degree can (a plain mesh).
 using BeckeAngularRuleQuery = std::function<Outcome<int, AngularRuleMissing>(int degree)>;
@@ -101,9 +122,14 @@ struct BeckeClimbStep
     bool        over=false;      //!< the estimate is above the target
     std::optional<MeshParams> beyond;   //!< the angular look-ahead: the rung past \c reference, measured against it (none: no look-ahead)
     double      beyondDelivered=0.0;    //!< d2: max|ΔH_xc| between \c reference and \c beyond
+    //! One more rung past \c beyond: the look past CONTINUED because no ratio so far converged and the measured differences still met the
+    //! target (\c BeckeChainEstimate; a rule-family switch, NaF L35 -> GL L41).  In order: \c further[0] is \c beyond against the rung past it.
+    struct LookPast {MeshParams rung; double delivered=0.0; bool atRoundoff=false;};
+    std::vector<LookPast> further;
     double      ratio=0.0;              //!< r = d2/d1 when the axis looked one rung past (\c BeckeLookAheadEstimate), or the ratio a \c carried step
                                         //!< re-formed with this round's d1; else 0
-    bool        beyondAtRoundoff=false; //!< d2 is at its roundoff: the look past saw no change, so the estimate is d1 + d2 (no ratio formed)
+    bool        beyondAtRoundoff=false; //!< d2 is at its roundoff: the look past saw no change, so the estimate is d1 + d2 (no ratio formed);
+                                        //!< likewise the last of \c further at ITS roundoff: the estimate is the sum of the chain
     double      below=0.0;              //!< the axis's previous difference at a lower rung that \c BeckeTailEstimate used (r = d/below), 0 = none
     bool        carried=false;          //!< the ratio's OTHER difference (\c below, or \c beyond's d2) is the PREVIOUS round's, at its D, on this same
                                         //!< rung pair; \c ratio is then the ratio this round formed with its own d1 (nothing of it re-measured)
@@ -144,8 +170,11 @@ constexpr int BeckePilotMaxRaises(BeckePilotRole role, int round) {return (role=
 //! lifted out so it can climb at one D and be tested on its own.  THE ANGULAR AXIS does not settle on a difference without a converging ratio
 //! (none measured below, or r >= 1): it measures the rung above against the one past it and takes \c BeckeLookAheadEstimate.  A degree
 //! \a ruleOn says the mesh cannot be built at (a site with no invariant rule there) ends the angular axis, unaudited: AxisEnd, never Settled,
-//! with \c missingRule saying which site.  Every rung pair is measured at most once (a look-ahead's pair is the next raise's audit).  A
+//! with \c missingRule saying which site.  Every rung pair is measured at most once (a look-ahead's pair is the next raise's audit). A
 //! look-past difference at its roundoff (\c BeckeRungDifference::AtRoundoff) saw no change, so no ratio is formed: the estimate is d1 + d2.
+//! A look past whose ratio does not converge (r >= 1) LOOKS FURTHER while the measured differences still meet the target
+//! (\c BeckeChainEstimate, \c BeckeClimbStep::further): across a rule-family switch r >= 1 is not a divergent tail.  Their sum over the target,
+//! or no rung further (the ladder's end, a site without the rule), raises the axis as before.
 //! A CONFIRMING ROUND CARRIES THE RATIO (lane S 2026-12-04): \a carried is the previous round's steps, at that round's D.  When the angular
 //! axis has no converging ratio of its own and a carried step audited the SAME rung pair with one (its difference below, or its look past),
 //! that other difference is kept and the ratio re-formed with THIS round's d1: the D moved by one re-convergence, the tail above a rung is
