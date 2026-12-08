@@ -408,7 +408,7 @@ chmat_t PlaneWave_IBS::MakeSetOverlap(const AtomCentredSet& set) const
     const CellGeometry& B=Recip().GetCell();
     mat_t<dcmplx> O(N,N,dcmplx(0.0));
     std::vector<dcmplx> v(N);
-    auto addShell=[&](double Elo, double Ehi)   // the G with Elo <= 1/2|k+G|^2 < Ehi; returns max |dO|
+    auto addEnergyBand=[&](double Elo, double Ehi)   // the G with Elo <= 1/2|k+G|^2 < Ehi; returns max |dO|
     {
         const std::vector<ivec3_t> G=Internal::BuildGs(Recip(), kFrac(), Ehi);
         if (G.size()>40000000)
@@ -427,8 +427,8 @@ chmat_t PlaneWave_IBS::MakeSetOverlap(const AtomCentredSet& set) const
         return d;
     };
     double E=std::max(Ecut(), 10.0);
-    addShell(-1.0, E);
-    while (addShell(E, 2.0*E)>=1e-12) E*=2.0;
+    addEnergyBand(-1.0, E);
+    while (addEnergyBand(E, 2.0*E)>=1e-12) E*=2.0;
     chmat_t H=blazem::zeroH<dcmplx>(N);
     for (size_t a=0;a<N;a++) for (size_t b=a;b<N;b++) H(a,b)= a==b ? dcmplx(std::real(O(a,b)),0.0) : O(a,b);
     return H;

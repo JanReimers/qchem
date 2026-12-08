@@ -51,17 +51,17 @@ struct BeckeImage
 //! GPW_BECKE_COUNT=1: the per-point COST CENSUS of the partition (qcStructure's MakePeriodicBeckeMesh reads it; the counters' meaning is there).
 struct BeckePointCost
 {
-    unsigned im=0, pset=0, shells=0, retest=0, final_=0, bound=0, dead=0, deadWork=0;
+    unsigned im=0, pset=0, layers=0, retest=0, final_=0, bound=0, dead=0, deadWork=0;
 };
 
 //! \brief THE COMPETITOR GATHER the periodic partition rides (one home for the weight and the shares below): every image R_b + L of the
 //! cell atoms \a R gathered around \a r in expanding Chebyshev cell shells of \a cell until both tails are provably below \a eps, the
 //! P-set marked in \a im.  \a ia: the cell atom whose L = 0 image is the point's own centre (its index lands in \a target), or
-//! \c size_t(-1) for a point with no owner (a raster point: \a target stays -1).  \a dropAfterShellOne(dNear) is asked once, after
+//! \c size_t(-1) for a point with no owner (a raster point: \a target stays -1).  \a dropAfterLayerOne(dNear) is asked once, after
 //! shells 0 and 1: true abandons the gather (a radial-tail point whose own cell function is already below eps).  Returns false then.
 template <class Cell, class Drop> bool GatherBeckeImages(const Cell& cell, const std::vector<rvec3_t>& R, double dPlane, size_t ia, const rvec3_t& r,
                                                          int k, double eps, std::vector<BeckeImage>& im, long& target, BeckePointCost& pc,
-                                                         const Drop& dropAfterShellOne)
+                                                         const Drop& dropAfterLayerOne)
 {
     im.clear();
     target=-1;
@@ -70,7 +70,7 @@ template <class Cell, class Drop> bool GatherBeckeImages(const Cell& cell, const
     const rvec3_t f=cell.ToFractional(r);
     const int n0x=int(std::floor(f.x)), n0y=int(std::floor(f.y)), n0z=int(std::floor(f.z));
     double dNear=1e300;
-    auto AddShell=[&](int s)
+    auto AddCellLayer=[&](int s)
     {
         for (int i=-s; i<=s; i++)
             for (int j=-s; j<=s; j++)
@@ -89,14 +89,14 @@ template <class Cell, class Drop> bool GatherBeckeImages(const Cell& cell, const
                     }
                 }
     };
-    AddShell(0);
-    AddShell(1);
-    if (dropAfterShellOne(dNear)) return false;
+    AddCellLayer(0);
+    AddCellLayer(1);
+    if (dropAfterLayerOne(dNear)) return false;
 
     for (int s=2; ; s++)
     {
         const double Dlow=(s-1)*dPlane;   // distance floor for anything at cell distance >= s
-        pc.bound++; pc.shells=unsigned(s);
+        pc.bound++; pc.layers=unsigned(s);
         const double newPB=BeckeCutoff((Dlow-dNear)/(Dlow+dNear),k);
         if (newPB<eps)
         {
@@ -113,7 +113,7 @@ template <class Cell, class Drop> bool GatherBeckeImages(const Cell& cell, const
             }
             if (facB<eps) break;          // both tails below eps: the series is converged
         }
-        AddShell(s);
+        AddCellLayer(s);
         assert(s<100);                    // physically unreachable; guards a runaway series
     }
     return true;

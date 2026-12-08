@@ -228,7 +228,7 @@ qcMesh::Mesh MakePeriodicBeckeMesh(const UnitCell& cell, const qcMesh::MeshParam
     qcMesh::MeshBuilder out;
     // GPW_BECKE_COUNT totals over the whole mesh; each atom's slot-indexed census folds in below.
     struct { size_t pts=0, live=0, im=0, pset=0, retest=0, final_=0, bound=0,
-                    dead=0, deadWork=0, imMax=0, psetMax=0, shellMax=0; } tot;
+                    dead=0, deadWork=0, imMax=0, psetMax=0, layerMax=0; } tot;
     assert(!repOf || (angPerAtom && repOf->size()==natom));
     std::vector<std::vector<char>> keepOf(natom);     // per REPRESENTATIVE: its keep decisions and kept weights (V1.22)
     std::vector<rvec_t>            kwtOf (natom);
@@ -311,7 +311,7 @@ qcMesh::Mesh MakePeriodicBeckeMesh(const UnitCell& cell, const qcMesh::MeshParam
             tot.retest+=c.retest; tot.final_+=c.final_; tot.bound+=c.bound;
             tot.dead+=c.dead; tot.deadWork+=c.deadWork;
             tot.imMax=max(tot.imMax,size_t(c.im)); tot.psetMax=max(tot.psetMax,size_t(c.pset));
-            tot.shellMax=max(tot.shellMax,size_t(c.shells));
+            tot.layerMax=max(tot.layerMax,size_t(c.layers));
         }
         // GPW_BECKE_ATOMS: the PER-ATOM breakdown.  Sum(w) is the partition's share of unity assigned to
         // this atom -- for two crystallographically EQUIVALENT atoms it must be identical, and so must the
@@ -369,7 +369,7 @@ qcMesh::Mesh MakePeriodicBeckeMesh(const UnitCell& cell, const qcMesh::MeshParam
         report::FormatGuard keep_(std::cout);
         std::cout<<std::setprecision(4)
                  <<"[Becke count] pts="<<tot.pts<<" live="<<tot.live
-                 <<" images/pt="<<tot.im/perPt<<" (max "<<tot.imMax<<", shells<="<<tot.shellMax<<")"
+                 <<" images/pt="<<tot.im/perPt<<" (max "<<tot.imMax<<", layers<="<<tot.layerMax<<")"
                  <<" Pset/pt="<<tot.pset/perPt<<" (max "<<tot.psetMax<<")"
                  <<"\n[Becke count] BeckeCutoff/live-pt: final="<<tot.final_/perPt
                  <<" retest="<<tot.retest/perPt<<" bound="<<tot.bound/perPt
