@@ -138,7 +138,7 @@ private:
     rvec3_t           itsCenter;
     int               itsL;
     // Built in the constructor, never lazily: GetH1 is read from threaded fills (the 3C group blocks), and a lazy write raced there
-    // (TSan weekly, 2026-12-07).  A pure function of (exponent, L).
+    // (TSan weekly, 2026-12-07).  A pure function of (exponent, L).  Null for L > Hermite1::LMax (GetH1 then throws).
     std::unique_ptr<const Hermite1> itsH1;
 };
 
