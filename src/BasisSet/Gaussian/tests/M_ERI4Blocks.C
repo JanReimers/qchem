@@ -5,7 +5,7 @@
 // shared by J and K).  THE CLAIM: every J and K entry is the per-element FourC loops' to 1e-14 of the largest integral -- each value is
 // FourC at its canonical permutation (bit-identical there: FourCBlock is FourC's sum and arithmetic), so a permuted one differs by
 // roundoff only -- checked element by element against those loops written out here, and EXACTLY at each canonical entry.  Since the
-// GENERAL-CONTRACTION groups (2026-11-11), the blocks are filled a group quartet at a time (FourCGroupBlock: each primitive quartet once for
+// LContractionGroups (2026-11-11), the blocks are filled a group quartet at a time (FourCGroupBlock: each primitive quartet once for
 // every member quartet), so a DZVP-MOLOPT fixture (every shell of an O on one exponent set) joins.  Fixtures: H2O2 dzvp (the relaxation's molecule: contracted s/p, d on O) and TiH dzvp (contracted d shells).
 #include "gtest/gtest.h"
 #include <chrono>
@@ -51,20 +51,20 @@ void BlockedIsElementwise(const std::vector<Atom>& atoms, const char* what, cons
         const auto* e =dynamic_cast<const MnD*>(ibs);   // a test may cheat: the block IS its evaluator
         const auto* hf=dynamic_cast<const BasisSet::Orbital_ERI4_IBS<double>*>(ibs);
         ASSERT_TRUE(e && hf) << what;
-        if (expectGroups) EXPECT_LT(e->GeneralContractions().size(), e->LMultipletRanges().size()) << what << ": no general contraction to group";
+        if (expectGroups) EXPECT_LT(e->LContractionGroups().size(), e->LMultipletRanges().size()) << what << ": no general contraction to group";
         const size_t N=e->size();
         const auto t0=std::chrono::steady_clock::now();
         const ERI4 J=hf->Direct(*hf), K=hf->Exchange(*hf);
         const double blocked=std::chrono::duration<double>(std::chrono::steady_clock::now()-t0).count();
         // THE REFERENCE: the per-element loops and packing the shell-blocked route replaced (Point/IrrepBasisSet.C's else branches).
         // BIT FOR BIT at the canonical orientation: a J entry whose shell quartet is canonical (shells sa <= sb, sc <= sd, pair (sa,sb)
-        // <= pair (sc,sd) in the group-major order) is stored straight from the group block, so it IS FourC there -- the general-contraction groups (OpenWork §4)
+        // <= pair (sc,sd) in the group-major order) is stored straight from the group block, so it IS FourC there -- the LContractionGroups (OpenWork §4)
         // change no number.
         const auto S=e->LMultipletRanges();
         std::vector<size_t> lMultipletOf(N);
         for (size_t k=0;k<S.size();k++) for (size_t f=S[k].first;f<S[k].second;f++) lMultipletOf[f]=k;
         // the GROUP-MAJOR pair order UniqueQuartets uses (group pair first, then shell pair)
-        const auto& G=e->GeneralContractions();
+        const auto& G=e->LContractionGroups();
         std::vector<size_t> groupOf(S.size());
         for (size_t g=0;g<G.size();g++) for (size_t k=G[g].first;k<G[g].second;k++) groupOf[k]=g;
         auto pair=[&](size_t s, size_t t){ auto P=[](size_t x, size_t y){return y*(y+1)/2+x;};
@@ -77,7 +77,7 @@ void BlockedIsElementwise(const std::vector<Atom>& atoms, const char* what, cons
             if (const_cast<ERI4&>(J)(a,b)(c,d)!=e->FourC(a, *e, b, *e, c, *e, d)) ++inexact;
         }
         EXPECT_EQ(inexact, 0u) << what << ": " << inexact << " of " << exact << " canonical J entries are not FourC's bit for bit";
-        std::printf("  [ERI4 blocks] %-10s %zu shells in %zu general-contraction groups\n", what, S.size(), e->GeneralContractions().size());
+        std::printf("  [ERI4 blocks] %-10s %zu LMultiplets in %zu LContractionGroups\n", what, S.size(), e->LContractionGroups().size());
         if (!packing) { std::printf("  [ERI4 blocks] %-10s N %zu: %zu canonical entries bit for bit; unique-quartet J+K %.2f s\n", what, N, exact, blocked); break; }
         // THE PACKING: every J and K entry against the per-element loops (the dzvp fixtures; ~6x the canonical check's FourC calls).
         const auto t1=std::chrono::steady_clock::now();
@@ -200,7 +200,7 @@ TEST(M_ERI4Blocks, TheGroupBlockedJAndKAreTheElementwiseOnes_GeneralContraction)
 {
     BlockedIsElementwise({{8,{0,0,0}}, {1,{0,0,1.832}}}, "OH molopt", "dzvp_molopt_gth.bsd", true, /*packing*/false);
 }
-//! The threaded unique-quartet fill IS the serial one, bit for bit: segmented (H2O2 dzvp, one shell per group) and general-contraction
+//! The threaded unique-quartet fill IS the serial one, bit for bit: segmented (H2O2 dzvp, one shell per group) and general (k > 1)
 //! groups (OH DZVP-MOLOPT), at 4 workers.
 TEST(M_ERI4Blocks, TheThreadedFillIsTheSerialOne)
 {
@@ -208,7 +208,7 @@ TEST(M_ERI4Blocks, TheThreadedFillIsTheSerialOne)
     ThreadedIsSerial({{8,{0,0,0}}, {1,{0,0,1.832}}}, "OH molopt", "dzvp_molopt_gth.bsd", 4);
 }
 //! The threaded CROSS-BLOCK Direct and Exchange (one block against another) IS the serial fill, bit for bit: segmented (H2O2 dzvp) and
-//! general-contraction groups (OH DZVP-MOLOPT), at 4 workers.
+//! LContractionGroups (OH DZVP-MOLOPT), at 4 workers.
 TEST(M_ERI4Blocks, TheThreadedCrossBlockFillIsTheSerialOne)
 {
     CrossThreadedIsSerial({{8,{-1.322808,0,0}}, {8,{1.322808,0,0}}, {1,{-0.949557,1.520749,0.878005}}, {1,{0.949557,-1.520749,0.878005}}}, "H2O2 dzvp", "", 4);

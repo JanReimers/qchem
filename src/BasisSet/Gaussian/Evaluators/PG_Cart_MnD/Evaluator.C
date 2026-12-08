@@ -4404,21 +4404,16 @@ public:
             out[q] = out[q] * ns[a0+a] * eB.ns[b0+b] * eC.ns[c0+c] * eD.ns[d0+d];
     }
 
-    //! \brief THE GENERAL-CONTRACTION GROUPS (OpenWork §4, lane H 2026-11-11): the shell partition cut into maximal runs of CONSECUTIVE
-    //! shells built on the same primitives (\c GaussianRF::SharesPrimitivesWith) with the same component list -- MOLOPT's two s shells
-    //! on one exponent set are one group, a segmented basis's shells are groups of one.  Each entry is a half-open range of SHELL
-    //! indices into \c LMultipletRanges().  Consecutive only, so a group-ordered loop visits shells in order (the canonical-quartet logic
-    //! of the callers relies on it).  Geometry-fixed: built once.
     //! \brief THE EXPONENTSETS (CP2K's "set"; user naming ruling 2026-12-07): the shells on ONE site built on ONE exponent list, of ANY l,
     //! wherever the basis file lists them (user 2026-12-07: "this is where we want as much sharing of exponents as possible, across
     //! polarization/l 'shells'").  Detected by content (the centre and the exponents, bit for bit), not by the file's grouping: MOLOPT
     //! declares its sets, but a file may list s, p and d contractions on the same exponents separately (Pople SP-style), and those merge
-    //! too.  Each entry lists its member SHELL indices into \c Shells(), ascending; entries in order of their first shell.  Coarser than
-    //! \c GeneralContractions (which also needs the same component list and consecutive shells).  Geometry-fixed: built once (the lazy rule).
+    //! too.  Each entry lists its member LMultiplet indices into \c LMultiplets(), ascending; entries in order of their first member.
+    //! Coarser than \c LContractionGroups (one l, consecutive members).  Geometry-fixed: built once (the lazy rule).
     //! CLIENT: \c MakeLocalGaussianSeries (one Hermite3 per set pair's primitive triple).
     const std::vector<std::vector<size_t>>& ExponentSets() const
     {
-        const std::vector<LMultiplet>& sh=LMultiplets();   // before our own lock: Shells() takes its own
+        const std::vector<LMultiplet>& sh=LMultiplets();   // before our own lock: LMultiplets() takes its own
         std::lock_guard<std::mutex> lock(itsGroupsLock.m);
         std::vector<std::vector<size_t>>& g=itsExponentSets;
         if (!g.empty() || sh.empty()) return g;
@@ -4439,9 +4434,15 @@ public:
         }
         return g;
     }
-    const std::vector<std::pair<size_t,size_t>>& GeneralContractions() const
+    //! \brief THE L-CONTRACTION GROUPS (OpenWork §4, lane H 2026-11-11; name: user ruling 2026-12-08): the LMultiplets cut into maximal
+    //! runs of CONSECUTIVE contractions of ONE l on the same primitives (\c GaussianRF::SharesPrimitivesWith, the same component list) --
+    //! the slice of an \c ExponentSets entry at a single l.  This is Raffenetti's GENERAL contraction: k coefficient vectors over one
+    //! exponent list (MOLOPT's two s contractions on one set are one group of k = 2).  A basis whose groups all have k = 1 is Raffenetti's
+    //! SEGMENTED basis.  Each entry is a half-open range of LMultiplet indices into \c LMultipletRanges().  Consecutive only, so a
+    //! group-ordered loop visits the LMultiplets in order (the canonical-quartet logic of the callers relies on it).  Geometry-fixed: built once.
+    const std::vector<std::pair<size_t,size_t>>& LContractionGroups() const
     {
-        const std::vector<LMultiplet>& sh=LMultiplets();   // before our own lock: Shells() takes its own
+        const std::vector<LMultiplet>& sh=LMultiplets();   // before our own lock: LMultiplets() takes its own
         std::lock_guard<std::mutex> lock(itsGroupsLock.m);
         std::vector<std::pair<size_t,size_t>>& g=itsGroups;
         if (!g.empty() || sh.empty()) return g;
@@ -4459,7 +4460,7 @@ public:
         }
         return g;
     }
-    //! \brief A GROUP QUARTET of \c FourC at once (groups \a gA.. index each evaluator's \c GeneralContractions): for member shells
+    //! \brief A GROUP QUARTET of \c FourC at once (groups \a gA.. index each evaluator's \c LContractionGroups): for member shells
     //! (ia, ib, ic, id) of the four groups, \a out[m*n+q] with m=((ia*mb+ib)*mc+ic)*md+id and q=((a*nb+b)*nc+c)*nd+d (n=na*nb*nc*nd, the
     //! components of one member) is FourC of those functions, BIT FOR BIT (\c GaussianRF::Repulsion4CGroupBlock, then the four norms in
     //! FourC's order).  The per-primitive-quartet integrals are evaluated once per group quartet, not once per member quartet.
@@ -4478,7 +4479,7 @@ public:
     using GroupPairΩ=std::vector<PrimitivePairTable>;
     GroupPairΩ MakeGroupPairΩ() const
     {
-        const auto& G=GeneralContractions();
+        const auto& G=LContractionGroups();
         const std::vector<LMultiplet>& sh=LMultiplets();
         GroupPairΩ t(G.size()*(G.size()+1)/2);
         for (size_t gb=0;gb<G.size();gb++) for (size_t ga=0;ga<=gb;ga++)
@@ -4502,7 +4503,7 @@ public:
     //! same objects and the fill the same bits.  SERIAL ONLY; read by \c FourCGroupBlock(ab, ..., cd, out) on the workers.
     GroupPairΩ MakeGroupPairΩ(const NR_Evaluator& eA, const NR_Evaluator& eB) const
     {
-        const auto& GA=eA.GeneralContractions(); const auto& GB=eB.GeneralContractions();
+        const auto& GA=eA.LContractionGroups(); const auto& GB=eB.LContractionGroups();
         const std::vector<LMultiplet>& sa=eA.LMultiplets(); const std::vector<LMultiplet>& sb=eB.LMultiplets();
         GroupPairΩ t(GA.size()*GB.size());
         for (size_t ga=0;ga<GA.size();ga++) for (size_t gb=0;gb<GB.size();gb++)
@@ -4546,7 +4547,7 @@ public:
     //! \c GaussianRF::PointCoulombGroupBlock.  No screening yet: every pair at every point.
     template <class Sink> void PointCoulombPass(const GroupPairΩ& t, const rvec3vec_t& pts, size_t p0, size_t p1, Sink&& sink) const
     {
-        const auto& G=GeneralContractions();
+        const auto& G=LContractionGroups();
         if (t.size()!=G.size()*(G.size()+1)/2) throw std::invalid_argument("NR_Evaluator::PointCoulombPass: the Ω table is not this block's group pairs");
         std::vector<GroupSlot> slot; slot.reserve(G.size());
         for (size_t g=0;g<G.size();g++) slot.emplace_back(*this,g);
@@ -4587,7 +4588,7 @@ private:
         GroupSlot(const NR_Evaluator& e, size_t g)
         {
             const std::vector<LMultiplet>& sh=e.LMultiplets();
-            const auto& G=e.GeneralContractions();
+            const auto& G=e.LContractionGroups();
             if (g>=G.size()) throw std::out_of_range("NR_Evaluator group block: group "+std::to_string(g)+" of "+std::to_string(G.size()));
             for (size_t s=G[g].first;s<G[g].second;s++) { r.push_back(e.radials[sh[s].begin]); f0.push_back(sh[s].begin); }
             m=r.size(); n=sh[G[g].first].end-sh[G[g].first].begin; p=&e.pols[f0[0]];
@@ -4685,7 +4686,7 @@ private:
     CollocationRoute                   itsRoute;
     friend class ::CollocationRouteTests;
     mutable std::vector<LMultiplet>         itsLMultiplets;          //!< the shell partition (lazy; geometry-fixed)
-    mutable std::vector<std::pair<size_t,size_t>> itsGroups;   //!< the general-contraction groups (lazy; geometry-fixed)
+    mutable std::vector<std::pair<size_t,size_t>> itsGroups;   //!< the LContractionGroups (lazy; geometry-fixed)
     mutable std::vector<std::vector<size_t>> itsExponentSets;   //!< the ExponentSets' member shells (lazy; geometry-fixed; under itsGroupsLock)
     qchem::LazyLock                    itsGroupsLock;
     qchem::LazyLock                    itsLMultipletsLock, itsBoxTasksLock;   //!< the two lazies above/below (outer-loop workers)

@@ -1,6 +1,6 @@
 // File: BasisSet/Gaussian/tests/M_ThreeCBlocks.C  THE GROUP-BLOCKED 3-CENTRE INTEGRALS (lane H 2026-11-11; OpenWork §4, McMurchie-Davidson
 // "evaluation in blocks"): the Gaussian IBS builds the Dunlap <ab|c> tensors (Repulsion3C for the Coulomb fit, Overlap3C for the Vxc fit)
-// a GENERAL-CONTRACTION GROUP triple at a time (NR_Evaluator::RepulsionThreeCGroupBlock: per primitive triple one Ω and one RNLM lookup,
+// an L-CONTRACTION GROUP triple at a time (NR_Evaluator::RepulsionThreeCGroupBlock: per primitive triple one Ω and one RNLM lookup,
 // the component integrals once for every member shell triple) instead of one per-element kernel call per (ia, ib, ic).  THE CLAIM: every
 // entry is the per-element kernel's value BIT FOR BIT -- the same primitive values, coefficient products and accumulation order -- checked
 // element by element against those kernels (the reference seam), on a general contraction (DZVP-MOLOPT: O's s, p and d shells on ONE
@@ -45,7 +45,7 @@ void GroupedIsElementwise(const char* what, const std::string& file, bool expect
     {
         const auto* e=dynamic_cast<const MnD*>(ibs);   // a test may cheat: the block IS its evaluator
         ASSERT_TRUE(e) << what;
-        if (expectGroups) EXPECT_LT(e->GeneralContractions().size(), e->LMultipletRanges().size()) << what << ": no general contraction to group";
+        if (expectGroups) EXPECT_LT(e->LContractionGroups().size(), e->LMultipletRanges().size()) << what << ": no general contraction to group";
         std::unique_ptr<BasisSet::FIT_CD_ABS<double>> cd(ibs->CreateCDFitBasisSet (&mol));
         std::unique_ptr<BasisSet::FIT_SF_ABS<double>> sf(ibs->CreateVxcFitBasisSet(&mol, &quad, 1.0));
         const auto* ecd=dynamic_cast<const MnD*>(cd.get());
@@ -66,7 +66,7 @@ void GroupedIsElementwise(const char* what, const std::string& file, bool expect
             if (O.dense[ic](ia,ib)!=e->OverlapThreeC(ia, *e, ib, *esf, ic)) ++badO;
         const double elementwise=std::chrono::duration<double>(std::chrono::steady_clock::now()-t1).count();
         std::printf("  [3C blocks] %-12s N %zu, fits %zu + %zu: %zu entries; %zu shells in %zu groups; grouped %.2f s, per-element %.2f s\n",
-                    what, N, ecd->size(), esf->size(), checked, e->LMultipletRanges().size(), e->GeneralContractions().size(), grouped, elementwise);
+                    what, N, ecd->size(), esf->size(), checked, e->LMultipletRanges().size(), e->LContractionGroups().size(), grouped, elementwise);
         EXPECT_EQ(badR, 0u) << what << ": Repulsion3C entries not the per-element kernel's bit for bit";
         EXPECT_EQ(badO, 0u) << what << ": Overlap3C entries not the per-element kernel's bit for bit";
         break;   // one block (no symmetry)

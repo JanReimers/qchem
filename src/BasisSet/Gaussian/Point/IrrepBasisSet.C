@@ -376,7 +376,7 @@ private:
         }
         return s3;
     }
-    //! The same tensor, walked as GENERAL-CONTRACTION GROUP triples (lane H 2026-11-11, OpenWork §4): each group pair ga <= gb of this
+    //! The same tensor, walked as L-CONTRACTION GROUP triples (lane H 2026-11-11, OpenWork §4): each group pair ga <= gb of this
     //! block against each fit group, every member triple from one \a block call (the primitive integrals once per group triple).  Each
     //! value is the per-element kernel's bit for bit (tests/M_ThreeCBlocks.C), so this is \c Make3C's tensor exactly.  Groups are
     //! consecutive shells, so a member pair sa <= sb visits every function pair ia <= ib once.
@@ -392,7 +392,7 @@ private:
         PairProjection<double> s3;
         s3.dense.assign(Nc, rsmat_t(Na));
         const auto SA=aE.LMultipletRanges(), SC=cE.LMultipletRanges();
-        const auto& GA=aE.GeneralContractions(); const auto& GC=cE.GeneralContractions();
+        const auto& GA=aE.LContractionGroups(); const auto& GC=cE.LContractionGroups();
         auto width=[](const std::vector<std::pair<size_t,size_t>>& S, size_t s){return S[s].second-S[s].first;};
         struct Task { size_t ga, gb, gc; };
         std::vector<Task> tasks;
@@ -502,11 +502,11 @@ struct UniqueQuartets
         S=e.LMultipletRanges();
         lMultipletOf.assign(e.size(),0); offIn.assign(e.size(),0);
         for (size_t k=0;k<S.size();k++) for (size_t f=S[k].first;f<S[k].second;f++) { lMultipletOf[f]=k; offIn[f]=f-S[k].first; }
-        // THE PAIR ORDER is GROUP-MAJOR (general-contraction groups, OpenWork §4): shell pairs ranked by their group pair first, then by
+        // THE PAIR ORDER is GROUP-MAJOR (LContractionGroups, OpenWork §4): shell pairs ranked by their group pair first, then by
         // themselves.  A canonical quartet is one whose bra pair ranks no higher than its ket pair, so a group quartet with bra group
         // pair < ket group pair holds only canonical members, one with > holds none, and the canonical group quartets cover every
         // canonical shell quartet ONCE -- no group quartet is evaluated in both orientations.
-        const auto& G=e.GeneralContractions();
+        const auto& G=e.LContractionGroups();
         std::vector<size_t> groupOf(S.size());
         for (size_t g=0;g<G.size();g++) for (size_t k=G[g].first;k<G[g].second;k++) groupOf[k]=g;
         const size_t nP=S.size()*(S.size()+1)/2;
@@ -675,7 +675,7 @@ protected:
             // store (where the store overload put them), and the workers read the tables (OpenWork §3, the serial-phase rule).
             ERI4 J(aE.size(),cE.size());
             const auto SA=aE.LMultipletRanges(), SC=cE.LMultipletRanges();
-            const auto& GA=aE.GeneralContractions(); const auto& GC=cE.GeneralContractions();
+            const auto& GA=aE.LContractionGroups(); const auto& GC=cE.LContractionGroups();
             const auto abΩ=aE.MakeGroupPairΩ(aE,aE), cdΩ=aE.MakeGroupPairΩ(cE,cE);
             std::vector<std::pair<size_t,size_t>> tasks;
             for (size_t ga=0;ga<GA.size();ga++) for (size_t gb=ga;gb<GA.size();gb++) tasks.push_back({ga,gb});
@@ -761,7 +761,7 @@ protected:
             // Ω are looked up HERE, serially, through aE's store; both the bra (a b| and the ket |a b) read that one table.
             ERI4 K(aE.size(),bE.size());
             const auto SA=aE.LMultipletRanges(), SB=bE.LMultipletRanges();
-            const auto& GA=aE.GeneralContractions(); const auto& GB=bE.GeneralContractions();
+            const auto& GA=aE.LContractionGroups(); const auto& GB=bE.LContractionGroups();
             const auto abΩ=aE.MakeGroupPairΩ(aE,bE);
             std::vector<std::pair<size_t,size_t>> tasks;
             for (size_t ga=0;ga<GA.size();ga++) for (size_t gc=ga;gc<GA.size();gc++) tasks.push_back({ga,gc});
