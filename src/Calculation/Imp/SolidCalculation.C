@@ -3036,7 +3036,7 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
             if (j.Switch())
             {
                 switchNow=true; switchedToBecke=true;
-                quadratureMeshNext=qcMesh::BeckeXCParams();   // the energy-calibrated entry; the next round climbs it at the re-converged D
+                quadratureMeshNext=qcMesh::BeckeXCParams(itsImp->setup->quadratureMesh.partition);   // the energy-calibrated entry; the next round climbs it at the re-converged D
                 t.xcRasterX=was.xcRasterX;            // the uniform XC raster's demand is moot: on Becke the delta fit samples V_xc at the mesh points
                 const std::string decided="the XC route switches uniform -> "+BeckeName(*quadratureMeshNext)+", which the pilot climbs from the next round";
                 const std::string reason =j.why+(rastersBefore.empty() ? "" : "; rasters "+rastersBefore+" at round "+std::to_string(round-1)+", ")
@@ -4294,7 +4294,7 @@ static std::shared_ptr<const SolidSetup> GeometryClientSetup(std::shared_ptr<con
             // NOT a GridEdit (the XC mesh rung and route): lane S takes this site with its QuadratureMeshInvariance policy (OOD-SOLID-Cleanup row
             // "Setup edits by copy-and-patch move onto SetupEdit", split 2026-12-02).
             auto becke=std::make_shared<SolidSetup>(*setup);
-            if (toBecke) becke->quadratureMesh=qcMesh::BeckeXCParams();
+            if (toBecke) becke->quadratureMesh=qcMesh::BeckeXCParams(setup->quadratureMesh.partition);
             becke->xcUniformFirst=false;   // the geometry run's route is Becke: no uniform-first fallback (selector A is an energy run's)
             // The raster then serves V_H alone, as a setup that chose Becke routes it (lane A's RasterRouting): until 2026-11-26 a mesh switched
             // here kept the uniform route's HartreeXC field floor.

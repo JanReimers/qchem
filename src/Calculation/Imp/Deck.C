@@ -405,15 +405,26 @@ void FromJson(const json& j, AcceleratorOptions& o)
 }
 
 //=== MeshParams =================================================================================
+json PartitionJson(const qcMesh::PartitionRecipe& p)
+{
+    return {{"cell",NameOf(p.cell,kPartCell)},{"normalisation",NameOf(p.normalisation,kPartNorm)},{"shift",NameOf(p.shift,kPartShift)},
+            {"laquaRCut",p.laquaRCut}};
+}
 json ToJson(const qcMesh::MeshParams& m)
 {
     json j={{"radial",NameOf(m.radial,kRadial)},{"nRadial",m.nRadial},{"mhlM",m.mhl_m},{"mhlAlpha",m.mhl_alpha},{"logStart",m.logStart},
             {"logStop",m.logStop},{"de2Alpha",m.de2_alpha},{"de2RMin",m.de2_rMin},{"de2RMax",m.de2_rMax},{"angular",NameOf(m.angular,kAngular)},{"angularDegree",m.angularDegree},{"angRot",m.angRot},
             {"beckeOrder",m.beckeOrder},{"nUniform",m.nUniform},{"eCut",m.eCut},{"relCutoff",m.relCutoff},
             {"cellKind",NameOf(qcMesh::UnitCellKind(m.cellKind),kCell)},{"beckeEps",m.beckeEps},
-            {"partition",{{"cell",NameOf(m.partition.cell,kPartCell)},{"normalisation",NameOf(m.partition.normalisation,kPartNorm)},
-                          {"shift",NameOf(m.partition.shift,kPartShift)},{"laquaRCut",m.partition.laquaRCut}}}};
+            {"partition",PartitionJson(m.partition)}};
     if (m.partition.cell==qcMesh::PartitionCell::SSF) j.erase("beckeOrder");   // SSF has no order: the reader refuses one beside it
+    return j;
+}
+//! The kind alone (sized by eps), with its partition when one is stated: the record reloads to the same run.
+json KindAloneJson(const qcMesh::MeshParams& m)
+{
+    json j={{"cellKind","Becke"}};
+    if (!(m.partition==qcMesh::PartitionRecipe{})) j["partition"]=PartitionJson(m.partition);
     return j;
 }
 //! THE PARTITION'S PAPER NAMES: each a published combination of the three axes (qchem.Mesh.Recipe, PartitionRecipe), the shorthand a deck
@@ -577,7 +588,7 @@ json ToJson(const RunOptions& o)
             {"label",o.label},{"saveStateTo",o.saveStateTo},
             {"accuracy",o.accuracy.eps},
             {"xc",{{"fit",NameOf(o.vxcFit,kVxc)},{"rho",NameOf(o.xcRho,kRho)}}},
-            {"mesh",o.quadratureMeshKindOnly ? json{{"cellKind","Becke"}} : ToJson(o.quadratureMesh.value_or(qcMesh::QuadratureMeshDefault()))},   // the kind alone round-trips as the kind alone
+            {"mesh",o.quadratureMeshKindOnly ? KindAloneJson(*o.quadratureMesh) : ToJson(o.quadratureMesh.value_or(qcMesh::QuadratureMeshDefault()))},   // the kind alone round-trips as the kind alone
             {"solid",solid}};
     if (o.dispersion!=Hamiltonian::Dispersion::None) out["dispersion"]=NameOf(o.dispersion,kDispersion);   // only when stated: older records reload unchanged
     return out;
@@ -867,7 +878,8 @@ void ReadRunOptions(Fields& f, const json& j, RunOptions& o)
         f.At("mesh");
         qcMesh::MeshParams m=o.quadratureMesh.value_or(qcMesh::QuadratureMeshDefault()); FromJson(*jm,m); o.quadratureMesh=m;
         // `{"cellKind": "Becke"}` and nothing else: the Becke route, its mesh sized by eps (RunOptions::quadratureMeshKindOnly)
-        const bool onlyTheKind = jm->is_object() && jm->size()==1 && jm->contains("cellKind");
+        // The partition is not a size: {"cellKind": "Becke", "partition": ...} is still the kind alone, sized by eps (lane B 2026-12-08).
+        const bool onlyTheKind = jm->is_object() && jm->contains("cellKind") && jm->size()==(jm->contains("partition") ? 2u : 1u);
         o.quadratureMeshKindOnly = onlyTheKind && m.cellKind==qcMesh::UnitCellKind::Becke;
     }
     else f.At("mesh");

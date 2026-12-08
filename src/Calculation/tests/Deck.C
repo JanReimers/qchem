@@ -97,6 +97,11 @@ TEST(Deck, TheBeckeKindAloneIsSizedByEpsAndRoundTripsAsTheKindAlone)
 
     deck::RunSpec r; deck::FromJson(json{{"structure","Si_diamond"},{"xc",{{"mesh",{{"cellKind","Becke"},{"nRadial",40}}}}}}, r);
     EXPECT_FALSE(r.opts.quadratureMeshKindOnly) << "a recipe field beside the kind: a stated mesh";
+    deck::RunSpec pk; deck::FromJson(json{{"structure","Si_diamond"},{"mesh",{{"cellKind","Becke"},{"partition","SSF"}}}}, pk);
+    EXPECT_TRUE(pk.opts.quadratureMeshKindOnly) << "the partition is not a size: the kind and a partition are still sized by eps";
+    EXPECT_EQ(pk.opts.quadratureMesh->partition.cell, qcMesh::PartitionCell::SSF);
+    { const json j=deck::ToJson(pk); deck::RunSpec back; deck::FromJson(j, back);
+      EXPECT_TRUE(back.opts.quadratureMeshKindOnly && back.opts.quadratureMesh->partition.cell==qcMesh::PartitionCell::SSF) << "round-trips: " << j.at("mesh").dump(); }
     deck::RunSpec u; deck::FromJson(json{{"structure","Si_diamond"},{"xc",{{"mesh",{{"cellKind","Uniform"}}}}}}, u);
     EXPECT_FALSE(u.opts.quadratureMeshKindOnly) << "the kind-alone form is Becke's (a uniform mesh has no climb)";
     deck::RunSpec d; deck::FromJson(json{{"structure","Si_diamond"}}, d);

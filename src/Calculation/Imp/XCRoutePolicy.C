@@ -39,9 +39,9 @@ qcMesh::MeshParams ResolveQuadratureMesh(const qcMesh::MeshParams& mp, const qcM
         return u;
     }
     qcMesh::RequireNoRecipeUnderAuto(mp);
-    if (!s.Known()) return mp.cellKind==UnitCellKind::Auto ? qcMesh::BeckeXCParams() : mp;   // no sharpness: the safe grid, or what was stated
+    if (!s.Known()) return mp.cellKind==UnitCellKind::Auto ? qcMesh::BeckeXCParams(mp.partition) : mp;   // no sharpness: the safe grid, or what was stated
 
-    const MeshParams becke =qcMesh::BeckeXCParams();
+    const MeshParams becke =qcMesh::BeckeXCParams(mp.partition);
     const long       cBecke=qcMesh::BeckeMeshCost(becke, s);
     const long       cUnif =qcMesh::UniformMeshCost(s);
     const double     eReq  =qcMesh::RequiredUniformCutoff(s);

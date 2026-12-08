@@ -104,6 +104,9 @@ export namespace qchem::qcMesh
 //!                         orbits off the bond axes (doc/SymmetryUpgradePlan.md §6a; free runs only --
 //!                         needed below degree ~15, not at the calibrated 29).
 MeshParams BeckeXCParams(int nRadial=-1, double mhlAlpha=-1.0, int angularDegree=-1);
+//! \brief The calibrated Becke recipe (\c BeckeXCParams()) on the site partition \a partition: the partition is not a size, so a site that
+//! swaps a run's mesh for the calibrated recipe (a route switch, the kind alone, an Auto resolved to Becke) keeps the run's partition.
+inline MeshParams BeckeXCParams(const PartitionRecipe& partition) {MeshParams m=BeckeXCParams(); m.partition=partition; return m;}
 
 //! \brief The facade's DEFAULT \c xcMesh (\c SolidCalcOptions::xcMesh): \c cellKind Auto carrying \c BeckeXCParams()'s recipe, so a deck or
 //! a caller that states ONLY \c cellKind Becke gets the calibrated (40, 2.0, 29) mesh -- ONE source of the Becke numbers.  Before
