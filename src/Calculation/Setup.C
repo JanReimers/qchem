@@ -1,7 +1,7 @@
 // File: Calculation/Setup.C  qchem::Setup -- what EVERY run setup holds, whatever the structure (V-FACADE-PARITY P1, rulings R3/R4/R6).
 //
 // The three setups (AtomSetup, MoleculeSetup, SolidSetup) grew apart, each naming the same decision in its own words: a solid's
-// `polarized` was a molecule's promoted `opts.spin`, a molecule's `seed` was a solid's `opts.seed`, `mesh` and `xcMesh`, `reference` and
+// `polarized` was a molecule's promoted `opts.spin`, a molecule's `seed` was a solid's `opts.seed`, `mesh` and `quadratureMesh`, `reference` and
 // `cell`.  The user (2026-11-17, R4): the rows are nearly all ONE concept -- "accidents of how each setup grew ... with this refactor the
 // compiler will then be able to help us keep things harmonized".  So the shared decisions live here, under ONE name each, and a
 // derived setup adds only what is truly its own (the basis and its recipe, the lattice and its k mesh, the radial atom's grids).
@@ -54,7 +54,7 @@ struct Setup
     //! and reports the decision (policy DensityRoute).
     ChargeDensity::DensityMaker densityMaker{ChargeDensity::RhoRoute::PivotedCholesky};
     ChargeDensity::SeedKey seedKey;   //!< the seed library's key: the run's own pseudo-atoms (\c SeedKeyOf), unkeyed all-electron
-    qcMesh::MeshParams     xcMesh;    //!< THE RUN'S XC MESH, every unstated axis resolved (an entry rung, \c Auto, the radial-only set)
+    qcMesh::MeshParams     quadratureMesh;    //!< THE RUN'S XC MESH, every unstated axis resolved (an entry rung, \c Auto, the radial-only set)
     //! The run IMPOSES its symmetry: the caller asked AND the policy allowed it (a solid's run policy can veto it).  Nothing reads
     //! \c opts.imposeSymmetry after \c Resolve, or the two would drift.
     bool imposed = false;

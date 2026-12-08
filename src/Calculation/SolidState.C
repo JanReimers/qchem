@@ -61,7 +61,7 @@ struct RunIdentity
     std::string                                  ppSet;        //!< the pseudopotential SET's name (the family; q per Z is in \c species)
     std::vector<Hamiltonian::HubbardManifold>    hubbard;      //!< the U the Hamiltonian CURRENTLY carries
     double                                       densityEcut = 0.0, cutoffFactor = 0.0;
-    std::string                                  xcMesh;       //!< the RESOLVED XC quadrature, named
+    std::string                                  quadratureMesh;       //!< the RESOLVED XC quadrature, named
     int                                          ortho = 0;
     double                                       orthoTol = 0.0;
     //! The orbital basis FAMILY, "gaussian" or "planeWave" (REFUSE: D is a matrix over one family's functions).  A Gaussian

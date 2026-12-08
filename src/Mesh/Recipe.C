@@ -36,7 +36,7 @@ constexpr int ExactAngularDegree(AngularKind k, int angularDegree) {return k==An
 //! fuzzy-Voronoi grid (dense radial near each nucleus, cheap diffuse tails -- the XC quadrature;
 //! uses the \c radial / \c angularDegree / \c beckeOrder knobs).  See doc/GPWPlan1.md "Becke XC grid".
 //! \brief Which quadrature a UnitCell builds for a lattice mesh.  \c Auto = "the caller did not choose"; the
-//! POLICY layer resolves it (\c qchem::policy::ResolveXCMesh in \c qchem.XCRoutePolicy, which weighs the two grids'
+//! POLICY layer resolves it (\c qchem::policy::ResolveQuadratureMesh in \c qchem.XCRoutePolicy, which weighs the two grids'
 //! costs against the run's basis and PP sharpness).  Any consumer reached WITHOUT resolution treats \c Auto as
 //! the historical \c Uniform (every consumer compares \c ==Becke, so Auto falls through safely) -- so resolve
 //! at the point the mesh spec enters the Hamiltonian.
@@ -46,7 +46,7 @@ enum class UnitCellKind {Uniform, Becke, Auto};
 //!
 //! The struct's other defaults are the 30 / 1 / degree-5 grid, not the Becke recipe, so a bare \c MeshParams{.cellKind=Becke} built
 //! a degree-5 mesh; that cost a bogus 40 mHa "symmetry bug".  So stating \c Becke does not compile: ask for the recipe,
-//! \c BeckeXCParams(), or, where the struct already holds one (the facade's \c xcMesh does) or the caller states every field, say so
+//! \c BeckeXCParams(), or, where the struct already holds one (the facade's \c quadratureMesh does) or the caller states every field, say so
 //! with \c RecipeStated.  A value known only at run time takes \c RecipeStated too.
 class CellKind
 {
@@ -107,7 +107,7 @@ struct MeshParams
     int         nUniform  = 20;  //!< Uniform periodic real-space grid: points per cell axis (lattice mesh only; \f$n^3\f$ total). Manual fallback when \c eCut<=0.
     double      eCut      = 0.0;  //!< Real-space integration-mesh energy cutoff (a.u.). If >0, the uniform lattice mesh DERIVES its \c nUniform from the Nyquist bound \f$n\gtrsim 2a\sqrt{2E_{cut}}/\pi\f$ (\f$a\f$=longest cell edge; the \f$\times2\f$ is the density bandwidth), and \c nUniform is ignored. 0=use the manual \c nUniform.
     double      relCutoff = 1.0;  //!< Fit-grid density multiplier (CP2K \c REL_CUTOFF): the fit basis scales its \f$E_{cut}\f$ by this. 1=wavefunction bandwidth (LDA); GGA wants >1. Set by the Hamiltonian from the functional's \c GridCutoffFactor().
-    //! Which quadrature the STRUCTURE builds: a lattice resolves \c Auto by policy (\c qchem::policy::ResolveXCMesh; unresolved, it reads as
+    //! Which quadrature the STRUCTURE builds: a lattice resolves \c Auto by policy (\c qchem::policy::ResolveQuadratureMesh; unresolved, it reads as
     //! \c Uniform); a molecule or an atom builds its atom-centred mesh for \c Auto or \c Becke and REFUSES a stated \c Uniform
     //! (a cell mesh imposes a translation group the structure lacks).  Default \c Auto (2026-10-31; was \c Uniform, which every
     //! molecular run carried while building Becke anyway -- the default could not be told from a request).

@@ -300,16 +300,16 @@ export namespace qchem::Hamiltonian
     {
         std::shared_ptr<const XCQuadrature> xcQuadrature;   //!< null = the factory builds its own
     };
-    //! \brief The XC quadrature the solid factory would build for (\a xcMesh, \a route, \a xc) over \a meshMaker's geometry under \a symmetry, or
+    //! \brief The XC quadrature the solid factory would build for (\a quadratureMesh, \a route, \a xc) over \a meshMaker's geometry under \a symmetry, or
     //! null when that route builds none (the plane-wave fit on its raster).  The same code path as the factory's own build, reporting under
     //! the caller's current scope ("nonlinearMesh").  \a builtBy names the builder in the report of every factory later handed it.
-    std::shared_ptr<const XCQuadrature> MakeXCQuadrature(const qcMesh::MeshParams& xcMesh, const XCRoute& route, const XCFunctional& xc,
+    std::shared_ptr<const XCQuadrature> MakeXCQuadrature(const qcMesh::MeshParams& quadratureMesh, const XCRoute& route, const XCFunctional& xc,
                                                          const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry,
                                                          std::string builtBy);
     //! \brief Why \a q is NOT the quadrature \c MakeXCQuadrature would build for these inputs (EMPTY = it is): the geometry, the points
     //! recipe (sampling excluded: it sizes the consumer), the ops or the averaging differ, or the route builds none.  The one rule a handed-in
     //! quadrature is checked by.  CLIENT: a run deciding whether to KEEP its quadrature across a pilot round (hub option B stage 3 (1)).
-    std::string XCQuadratureDiffers(const XCQuadrature& q, const qcMesh::MeshParams& xcMesh, const XCRoute& route, const XCFunctional& xc,
+    std::string XCQuadratureDiffers(const XCQuadrature& q, const qcMesh::MeshParams& quadratureMesh, const XCRoute& route, const XCFunctional& xc,
                                     const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry);
 
     //! \brief A dispersion correction to ADD to a Hamiltonian (OpenWork §2 D3 row): the model, its damping parameters (the policy layer's
@@ -335,9 +335,9 @@ export namespace qchem::Hamiltonian
     //! That is the real reason the GPW driver lived in an integration-test file -- the test was the only
     //! place the cheat was legal.  A facade in \c src/Calculation/ needs this door to exist.
     //!
-    //! \a xcMesh chooses the real-space XC quadrature and \a fit chooses which basis represents
+    //! \a quadratureMesh chooses the real-space XC quadrature and \a fit chooses which basis represents
     //! \f$v_{xc}\f$; the two are ORTHOGONAL (see \c VxcFit).  Resolve \c UnitCellKind::Auto BEFORE
-    //! calling -- \c qchem::policy::ResolveXCMesh is the policy, and an unresolved \c Auto reads as \c Uniform here.
+    //! calling -- \c qchem::policy::ResolveQuadratureMesh is the policy, and an unresolved \c Auto reads as \c Uniform here.
     //! \a hubbard: the DFT+U manifold list (empty = no Hubbard term).  \a fit carries the rho axis too (\c XCRoute; I3 and the periodic A1).
     //! \a vxcAux: the periodic A1 Vxc fit's real Gamma set -- the A1_exch set on the cell's sites as a GPW block at Gamma -- which a caller
     //! stating xc.fit Auxiliary builds (V-XC-ONE-TERM step 6: this library does not link the Gaussian factories), with T of the cell it is
@@ -347,7 +347,7 @@ export namespace qchem::Hamiltonian
     //! and a mismatch THROWS std::logic_error (a wiring defect, never a silent rebuild); a route that builds no quadrature ignores it.
     //! \a dispersion: a D3 term (\c Edisp_D3) added beside the ion-ion term, at the point's own geometry (\c DispersionTerm).
     cHamiltonian* Factory(SpinGroup, const st_t& st, const cbs_t* bs, const CoulombFitSlot<dcmplx>& coulombFit, double numElectrons,
-                          const Pseudopotential::PseudopotentialSet& pp, const qcMesh::MeshParams& xcMesh, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry,
+                          const Pseudopotential::PseudopotentialSet& pp, const qcMesh::MeshParams& quadratureMesh, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry,
                           XCRoute fit = {}, std::vector<HubbardManifold> hubbard = {}, const XCFunctional& xc = {},
                           ChargeDensity::LatticeSummedSet vxcAux = {}, const TermInputs& given = {}, const DispersionTerm& dispersion = {});
 

@@ -16,7 +16,7 @@ import qchem.SCFAccelerator.Factory;   // AcceleratorParams (the acceleratorOpti
 import qchem.SetupDecisions;          // SolidAcceleratorDefaults: the solid's recipe
 import qchem.Mesh;
 import qchem.Mesh.Recipe;          // UnitCellKind (the kind-alone xc.mesh test)
-import qchem.Mesh.XCPolicy;        // XCMeshDefault: a cell's stated mesh fills from it
+import qchem.Mesh.XCPolicy;        // QuadratureMeshDefault: a cell's stated mesh fills from it
 import qchem.MoleculeSetup;        // kMolecularMeshDefault: a molecule's stated mesh fills from it
 import qchem.AtomSetup;            // kAtomMeshDefault: an atom's
 import qchem.Materials;
@@ -59,7 +59,8 @@ TEST(Deck, TheXCObjectHoldsTheFitAndTheRhoAndTheFlatVxcFitIsRetired)
 {
     deck::RunSpec def; deck::FromJson(json{{"structure","Si_diamond"}}, def);
     EXPECT_EQ(deck::ToJson(def).at("xc").at("fit"),"Auto"); EXPECT_EQ(deck::ToJson(def).at("xc").at("rho"),"exact") << "the record states both, at their defaults";
-    EXPECT_TRUE(deck::ToJson(def).at("xc").contains("mesh")) << "schema 2: the XC mesh is the run's, beside the fit and the rho";
+    EXPECT_TRUE(deck::ToJson(def).contains("mesh")) << "the quadrature mesh is the run's: the top-level `mesh` (the quadratureMesh rename)";
+    EXPECT_FALSE(deck::ToJson(def).at("xc").contains("mesh")) << "the record never writes the mesh's old place";
     json d={{"structure","Si_diamond"},{"xc",{{"fit","Delta"}}}};
     deck::ApplySet(d, "xc.rho=fit");
     deck::RunSpec r; deck::FromJson(d, r);
@@ -80,23 +81,55 @@ TEST(Deck, TheXCObjectHoldsTheFitAndTheRhoAndTheFlatVxcFitIsRetired)
 }
 
 // xc.mesh's KIND ALONE (controller ruling 2026-11-26): {"cellKind": "Becke"} with no recipe field is the Becke route sized by eps
-// (RunOptions::xcMeshKindOnly), and the record writes it back as the kind alone; any recipe field beside it is a stated mesh.
+// (RunOptions::quadratureMeshKindOnly), and the record writes it back as the kind alone; any recipe field beside it is a stated mesh.
 TEST(Deck, TheBeckeKindAloneIsSizedByEpsAndRoundTripsAsTheKindAlone)
 {
     deck::RunSpec k; deck::FromJson(json{{"structure","Si_diamond"},{"xc",{{"mesh",{{"cellKind","Becke"}}}}}}, k);
-    EXPECT_TRUE(k.opts.xcMeshKindOnly);
-    ASSERT_TRUE(k.opts.xcMesh);
-    EXPECT_EQ(qcMesh::UnitCellKind(k.opts.xcMesh->cellKind), qcMesh::UnitCellKind::Becke);
+    EXPECT_TRUE(k.opts.quadratureMeshKindOnly);
+    ASSERT_TRUE(k.opts.quadratureMesh);
+    EXPECT_EQ(qcMesh::UnitCellKind(k.opts.quadratureMesh->cellKind), qcMesh::UnitCellKind::Becke);
     const json j=deck::ToJson(k);
-    EXPECT_EQ(j.at("xc").at("mesh"), (json{{"cellKind","Becke"}})) << "the kind alone, not a recipe that would read back as stated";
-    deck::RunSpec back; deck::FromJson(j, back); EXPECT_TRUE(back.opts.xcMeshKindOnly); EXPECT_EQ(deck::ToJson(back), j);
+    EXPECT_EQ(j.at("mesh"), (json{{"cellKind","Becke"}})) << "the kind alone, not a recipe that would read back as stated";
+    deck::RunSpec back; deck::FromJson(j, back); EXPECT_TRUE(back.opts.quadratureMeshKindOnly); EXPECT_EQ(deck::ToJson(back), j);
 
     deck::RunSpec r; deck::FromJson(json{{"structure","Si_diamond"},{"xc",{{"mesh",{{"cellKind","Becke"},{"nRadial",40}}}}}}, r);
-    EXPECT_FALSE(r.opts.xcMeshKindOnly) << "a recipe field beside the kind: a stated mesh";
+    EXPECT_FALSE(r.opts.quadratureMeshKindOnly) << "a recipe field beside the kind: a stated mesh";
     deck::RunSpec u; deck::FromJson(json{{"structure","Si_diamond"},{"xc",{{"mesh",{{"cellKind","Uniform"}}}}}}, u);
-    EXPECT_FALSE(u.opts.xcMeshKindOnly) << "the kind-alone form is Becke's (a uniform mesh has no climb)";
+    EXPECT_FALSE(u.opts.quadratureMeshKindOnly) << "the kind-alone form is Becke's (a uniform mesh has no climb)";
     deck::RunSpec d; deck::FromJson(json{{"structure","Si_diamond"}}, d);
-    EXPECT_FALSE(d.opts.xcMeshKindOnly) << "unstated is not the kind alone";
+    EXPECT_FALSE(d.opts.quadratureMeshKindOnly) << "unstated is not the kind alone";
+}
+
+// THE RUN'S QUADRATURE MESH IS THE TOP-LEVEL `mesh` (user 2026-12-07, "yes rename it, quadratureMesh is fine": the mesh also carries the
+// Hartree, the pseudopotential, the seed and the Δρ measure).  The old names keep reading as aliases -- `xc.mesh`, `solid.xcMeshSymmetric`,
+// the postSCF `xcMeshAudit` -- to the SAME run; the record writes the new names; a deck stating both spellings is refused.
+TEST(Deck, TheMeshIsTopLevelAndItsOldNamesReadAsAliases)
+{
+    auto msg=[](const json& d) -> std::string
+    { try { deck::RunSpec r; deck::FromJson(d,r); return "NO THROW"; } catch (const std::runtime_error& e) { return e.what(); } };
+    const json mesh={{"cellKind","Becke"},{"nRadial",60},{"angularDegree",35}};
+    for (const char* structure : {"Si_diamond","H2O"})
+    {
+        deck::RunSpec top; deck::FromJson(json{{"structure",structure},{"mesh",mesh}}, top);
+        deck::RunSpec old; deck::FromJson(json{{"structure",structure},{"xc",{{"mesh",mesh}}}}, old);
+        ASSERT_TRUE(top.opts.quadratureMesh && old.opts.quadratureMesh) << structure;
+        EXPECT_EQ(deck::ToJson(top), deck::ToJson(old)) << structure << ": the alias reads to the same run";
+        EXPECT_EQ(top.opts.quadratureMesh->nRadial, 60);
+        const json j=deck::ToJson(old);
+        EXPECT_TRUE(j.contains("mesh")) << structure;
+        EXPECT_FALSE(j.contains("xc") && j.at("xc").contains("mesh")) << structure << ": the record writes the new place only";
+        const std::string both=msg({{"structure",structure},{"mesh",mesh},{"xc",{{"mesh",mesh}}}});
+        EXPECT_NE(both.find("'mesh' and 'xc.mesh' are both stated"), std::string::npos) << both;
+    }
+    deck::RunSpec s; deck::FromJson(json{{"structure","Si_diamond"},{"solid",{{"xcMeshSymmetric",false}}}}, s);
+    EXPECT_EQ(s.opts.solid.quadratureMeshSymmetric, std::optional<bool>(false)) << "solid.xcMeshSymmetric reads as meshSymmetric";
+    EXPECT_TRUE(deck::ToJson(s).at("solid").contains("meshSymmetric"));
+    EXPECT_FALSE(deck::ToJson(s).at("solid").contains("xcMeshSymmetric")) << "the record writes the new name only";
+    EXPECT_NE(msg({{"structure","Si_diamond"},{"solid",{{"xcMeshSymmetric",false},{"meshSymmetric",false}}}}).find("both stated"), std::string::npos);
+    deck::RunSpec a; deck::FromJson(json{{"structure","NaF_rocksalt"},{"postSCF",{{{"xcMeshAudit",json::object()}}}}}, a);
+    ASSERT_EQ(a.postSCF.size(), 1u);
+    EXPECT_EQ(a.postSCF[0].kind, deck::RunSpec::PostAction::Kind::MeshAudit);
+    EXPECT_TRUE(deck::ToJson(a).at("postSCF").at(0).contains("meshAudit")) << "the record writes the action's new name";
 }
 
 // SCFParams gates (2026-11-02): an OFF gate is spelled "off" -- in the deck and in the record it writes (the 1e30 sentinel is retired);
@@ -149,7 +182,7 @@ TEST(Deck, NonDefaultValuesSurviveTheRoundTrip)
     o.Nelec=48; o.multiplicity=1; o.spin=SpinGroup::Polarized; o.species={{"Mn",15},{"O",6}}; o.solid.kShift=rvec3_t(0.25,0,0.5);
     o.seed=qchem::ChargeDensity::SeedStrategy::Uniform; o.ortho=qchem::CholeskyPivoted; o.imposeSymmetry=true; o.spins={1,-1,0,0};
     o.solid.siteCharges={2,2,-2,-2};
-    o.solid.tolerances.screenEps=1e-8; o.solid.tolerances.mgridEcuts={53.3,17.8}; SolidXCMesh(o).beckeEps=1e-7; SolidXCMesh(o).cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke);
+    o.solid.tolerances.screenEps=1e-8; o.solid.tolerances.mgridEcuts={53.3,17.8}; SolidQuadratureMesh(o).beckeEps=1e-7; SolidQuadratureMesh(o).cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke);
     o.solid.hubbard.push_back(HubbardU_OrthoAtomic(0,2,4.0));
     const json j=deck::ToJson(o);
     RunOptions back; deck::FromJson(j,back);
@@ -983,20 +1016,20 @@ TEST(Deck, EggBoxRoundTripsAndRefusesWhatCannotTranslate)
 
 // The XC-mesh audit action (doc/OpenWork.md §3 "A curvature needs an XC-MESH ladder"): round-trips its reference mesh, defaults to lane B's
 // (80, 48), and is refused before the SCF where it cannot work (a plane-wave run has no Becke mesh) or names no mesh.
-TEST(Deck, XCMeshAuditRoundTripsAndRefusesANonPositiveMesh)
+TEST(Deck, MeshAuditRoundTripsAndRefusesANonPositiveMesh)
 {
     auto msg=[](json d){ try { deck::RunSpec s; deck::FromJson(d,s); deck::Resolve(s); } catch (const std::runtime_error& e) { return std::string(e.what()); } return std::string("NO THROW"); };
     auto base=[](json post) { return json{{"structure","NaF_rocksalt"},{"postSCF",post}}; };
     deck::RunSpec r;
-    deck::FromJson(base({{{"xcMeshAudit",json::object()}}, {{"xcMeshAudit",{{"nRadial",60},{"angularDegree",35}}}}}), r);
+    deck::FromJson(base({{{"meshAudit",json::object()}}, {{"xcMeshAudit",{{"nRadial",60},{"angularDegree",35}}}}}), r);   // xcMeshAudit: the old name, an alias
     ASSERT_EQ(r.postSCF.size(),2u);
     EXPECT_EQ(r.postSCF[0].xcRefNRadial, 80); EXPECT_EQ(r.postSCF[0].xcRefAngularDegree, 48);
     EXPECT_EQ(r.postSCF[1].xcRefNRadial, 60); EXPECT_EQ(r.postSCF[1].xcRefAngularDegree, 35);
     const json j=deck::ToJson(r); deck::RunSpec back; deck::FromJson(j,back);
     EXPECT_EQ(deck::ToJson(back),j); EXPECT_TRUE(back.postSCF==r.postSCF);
-    EXPECT_EQ(msg(base({{{"xcMeshAudit",json::object()}}})),"NO THROW");
-    EXPECT_NE(msg(base({{{"xcMeshAudit",{{"nRadial",0}}}}})).find("> 0"),std::string::npos);
-    EXPECT_NE(msg(base({{{"xcMeshAudit",{{"angularDeg",40}}}}})).find("angularDeg"),std::string::npos) << "a typo is refused, not ignored";
+    EXPECT_EQ(msg(base({{{"meshAudit",json::object()}}})),"NO THROW");
+    EXPECT_NE(msg(base({{{"meshAudit",{{"nRadial",0}}}}})).find("> 0"),std::string::npos);
+    EXPECT_NE(msg(base({{{"meshAudit",{{"angularDeg",40}}}}})).find("angularDeg"),std::string::npos) << "a typo is refused, not ignored";
 }
 
 // The displace action (OpenWork F): its points round-trip, and a deck is refused before the SCF where ONE SolidSession could not run
@@ -1004,7 +1037,7 @@ TEST(Deck, XCMeshAuditRoundTripsAndRefusesANonPositiveMesh)
 TEST(Deck, DisplaceRoundTripsAndRefusesWhatASessionCannotRun)
 {
     auto msg=[](json d){ try { deck::RunSpec s; deck::FromJson(d,s); deck::Resolve(s); } catch (const std::runtime_error& e) { return std::string(e.what()); } return std::string("NO THROW"); };
-    const json plain={{"xcMeshSymmetric",false}};
+    const json plain={{"meshSymmetric",false}};
     auto base=[](json pts, json solid, json top=json::object())
     { json d={{"structure","NaF_rocksalt"},{"solid",solid},{"postSCF",{{{"displace",{{"points",pts}}}}}}}; d.update(top); return d; };
     const json pts={{{"atoms",{1}},{"delta",{0.1,0,0}}}, {{"atoms",json::array()},{"delta",{0.1,0,0}}}};   // one ion, then the rigid twin
@@ -1016,8 +1049,8 @@ TEST(Deck, DisplaceRoundTripsAndRefusesWhatASessionCannotRun)
     const json j=deck::ToJson(r); deck::RunSpec back; deck::FromJson(j,back);
     EXPECT_EQ(deck::ToJson(back),j); EXPECT_TRUE(back.postSCF==r.postSCF);
     EXPECT_EQ(msg(base(pts,plain)),"NO THROW");
-    EXPECT_NE(msg(base(pts,{{"xcMeshSymmetric",true}})).find("xcMeshSymmetric false"),std::string::npos) << "a stated invariant free mesh switches along a path";
-    EXPECT_EQ(msg(base(pts,json::object())),"NO THROW") << "unstated resolves plain on a path (policy XCMeshInvariance: no little-group response)";
+    EXPECT_NE(msg(base(pts,{{"meshSymmetric",true}})).find("meshSymmetric false"),std::string::npos) << "a stated invariant free mesh switches along a path";
+    EXPECT_EQ(msg(base(pts,json::object())),"NO THROW") << "unstated resolves plain on a path (policy QuadratureMeshInvariance: no little-group response)";
     EXPECT_EQ(msg(base(pts,json::object(),{{"imposeSymmetry",true}})),"NO THROW") << "an imposed run's mesh is the group's: the session refuses a point that breaks it";
     EXPECT_NE(msg(base({{{"atoms",{2}},{"delta",{0.1,0,0}}}},plain)).find("past the structure"),std::string::npos);
     EXPECT_NE(msg(base({{{"atoms",{0}},{"delta",{0,0,0}}}},plain)).find("zero delta"),std::string::npos);
@@ -1025,7 +1058,7 @@ TEST(Deck, DisplaceRoundTripsAndRefusesWhatASessionCannotRun)
     EXPECT_NE(msg(base({{{"atoms",{0}},{"delta",{0.1,0}}}},plain)).find("[x,y,z]"),std::string::npos);
     EXPECT_NE(msg(base({{{"atom",0},{"delta",{0.1,0,0}}}},plain)).find("unknown key"),std::string::npos);
     // An audit reads the deck's own positions: after a displace it would pass for the displaced point's, before one it says what it is.
-    const json audit={{"xcMeshAudit",{{"nRadial",120},{"angularDegree",53}}}}, move={{"displace",{{"points",pts}}}};
+    const json audit={{"meshAudit",{{"nRadial",120},{"angularDegree",53}}}}, move={{"displace",{{"points",pts}}}};
     auto listed=[&](json post) { return json{{"structure","NaF_rocksalt"},{"solid",plain},{"postSCF",post}}; };
     EXPECT_NE(msg(listed({move,audit})).find("not a displaced point"),std::string::npos);
     EXPECT_EQ(msg(listed({audit,move})),"NO THROW");
@@ -1088,11 +1121,11 @@ TEST(Deck, AStatedChargeOrderIsOnePerSiteNeutralAndIonicSAD)
 
 //! A grid field set beside cellKind Auto used to be DROPPED (Auto resolves to a calibrated recipe): a β-MnO₂ mesh-convergence run came
 //! back bit-identical.  Resolve refuses it, naming the field, so --check catches it before a revision is claimed.
-TEST(Deck, AnXCMeshRecipeFieldUnderAutoIsRefusedAtResolve)
+TEST(Deck, AQuadratureMeshRecipeFieldUnderAutoIsRefusedAtResolve)
 {
-    auto msg=[](json xcMesh)
+    auto msg=[](json quadratureMesh)
     {
-        deck::RunSpec s; deck::FromJson(json{{"structure","Si_diamond"},{"xc",{{"mesh",xcMesh}}}},s);
+        deck::RunSpec s; deck::FromJson(json{{"structure","Si_diamond"},{"xc",{{"mesh",quadratureMesh}}}},s);
         try { deck::Resolve(s); } catch (const std::runtime_error& e) { return std::string(e.what()); }
         return std::string("NO THROW");
     };
@@ -1455,7 +1488,7 @@ TEST(Deck, ASchemaOneDeckIsRefusedNamingEachKeysHome)
     EXPECT_NE(one.find("doc/InputDeck.md"), std::string::npos) << one;
     EXPECT_NE(msg({{"schema",3},{"structure","Si_diamond"}}).find("'schema' is 2"), std::string::npos);
     for (const auto& [old, home] : std::vector<std::pair<std::string,std::string>>{{"multiplicity","multiplicity"}, {"seed","seed"},
-                                       {"siteSpins","spins"}, {"xcMesh","xc.mesh"}, {"Nelec","Nelec"}, {"accelerator","accelerator"}})
+                                       {"siteSpins","spins"}, {"xcMesh","mesh"}, {"Nelec","Nelec"}, {"accelerator","accelerator"}})
     {
         const std::string m=msg({{"structure","Si_diamond"},{"solid",{{old, json::object()}}}});
         EXPECT_NE(m.find("'solid."+old+"' is the RETIRED schema-1 place of '"+home+"'"), std::string::npos) << m;
@@ -1547,16 +1580,16 @@ TEST(Deck, AMoleculesCoulombBlockReadsAndRoundTrips)
 }
 
 // A STATED xc.mesh fills what it leaves unstated from ITS RUN KIND's default (lane B 2026-12-07).  It used to fill from the SOLID's recipe
-// (XCMeshDefault) for every kind: a molecule deck stating only nRadial silently ran beckeOrder 3 and the solid's rotated rule (angRot 0.5),
+// (QuadratureMeshDefault) for every kind: a molecule deck stating only nRadial silently ran beckeOrder 3 and the solid's rotated rule (angRot 0.5),
 // and MeshSymmetry keeps a rotated rule in the lab frame, so an imposed point group lost its mesh fold (TeF6, multipole plan step 4).
-TEST(Deck, AStatedXCMeshFillsTheRestFromItsKindsDefault)
+TEST(Deck, AStatedQuadratureMeshFillsTheRestFromItsKindsDefault)
 {
     const json mesh={{"mesh",{{"nRadial",90}}}};
     const auto resolved=[&](const char* structure)
     {
         deck::RunSpec r; deck::FromJson(json{{"structure",structure},{"xc",mesh}}, r);
-        EXPECT_TRUE(r.opts.xcMesh.has_value()) << structure;
-        return r.opts.xcMesh.value_or(qcMesh::MeshParams{});
+        EXPECT_TRUE(r.opts.quadratureMesh.has_value()) << structure;
+        return r.opts.quadratureMesh.value_or(qcMesh::MeshParams{});
     };
     const auto withN=[](qcMesh::MeshParams m) { m.nRadial=90; return m; };
     const qcMesh::MeshParams mol=resolved("SF6");
@@ -1566,7 +1599,7 @@ TEST(Deck, AStatedXCMeshFillsTheRestFromItsKindsDefault)
     const qcMesh::MeshParams atom=resolved("B");
     EXPECT_EQ(atom, withN(kAtomMeshDefault)) << "an atom: the radial-only set";
     EXPECT_EQ(atom.angular, qcMesh::AngularKind::None);
-    EXPECT_EQ(resolved("Si_diamond"), withN(qcMesh::XCMeshDefault())) << "a cell keeps the solid's recipe";
+    EXPECT_EQ(resolved("Si_diamond"), withN(qcMesh::QuadratureMeshDefault())) << "a cell keeps the solid's recipe";
     // And the record reads back to the same run.
     deck::RunSpec r; deck::FromJson(json{{"structure","SF6"},{"xc",mesh}}, r);
     const json j=deck::ToJson(r); deck::RunSpec back; deck::FromJson(j, back); EXPECT_EQ(deck::ToJson(back), j);
@@ -1601,7 +1634,7 @@ TEST(Deck, AGradientNeedsAStationarityGateAndAPlusUProjectorWithADerivative)
 TEST(Deck, ARelaxIsRefusedAtCheckWhenItCannotRun)
 {
     auto msg=[](json d){ try { deck::RunSpec s; deck::FromJson(d,s); deck::Resolve(s); } catch (const std::runtime_error& e) { return std::string(e.what()); } return std::string("NO THROW"); };
-    auto base=[](json relax, json top){ json d={{"structure","Si_diamond"},{"solid",{{"xcMeshSymmetric",false}}},{"postSCF",{{{"relax",relax}}}}}; d.update(top); return d; };
+    auto base=[](json relax, json top){ json d={{"structure","Si_diamond"},{"solid",{{"meshSymmetric",false}}},{"postSCF",{{{"relax",relax}}}}}; d.update(top); return d; };
     deck::RunSpec r; deck::FromJson(base({{"cell",true},{"eps",3e-5},{"algorithm","lbfgs"},{"maxSteps",7},{"group","none"}}, json::object()), r);
     ASSERT_EQ(r.postSCF.size(),1u);
     EXPECT_EQ(r.postSCF[0].kind, deck::RunSpec::PostAction::Kind::Relax);
@@ -1616,7 +1649,7 @@ TEST(Deck, ARelaxIsRefusedAtCheckWhenItCannotRun)
         const std::string m=msg(base(relax, top));
         EXPECT_NE(m.find(what),std::string::npos) << m;
     };
-    refused(json::object(), {{"solid",{{"xcMeshSymmetric",true}}}}, "xcMeshSymmetric false");
+    refused(json::object(), {{"solid",{{"meshSymmetric",true}}}}, "meshSymmetric false");
     refused({{"positions",false}}, json::object(), "cell-only relax");
     refused({{"pressure_GPa",1.0}}, json::object(), "nonzero target pressure");
     refused({{"maxSteps",0}}, json::object(), "maxSteps");
@@ -1624,7 +1657,7 @@ TEST(Deck, ARelaxIsRefusedAtCheckWhenItCannotRun)
     refused(json::object(), {{"accuracy",0.0}}, "state relax.eps");
     refused({{"group","none"}}, {{"imposeSymmetry",true}}, "group none");
     refused(json::object(), {{"scf",{{"minFD","off"},{"minDeltaRhoPerElectron","off"},{"minDeltaE",1e-8}}}}, "stationary density");
-    const std::string notLast=msg(json{{"structure","Si_diamond"},{"solid",{{"xcMeshSymmetric",false}}},
+    const std::string notLast=msg(json{{"structure","Si_diamond"},{"solid",{{"meshSymmetric",false}}},
                                        {"postSCF",{{{"relax",json::object()}},{{"gradient",{{"cell",true}}}}}}});
     EXPECT_NE(notLast.find("LAST postSCF action"),std::string::npos) << notLast;
     EXPECT_NE(msg(base({{"cel",true}}, json::object())).find("unknown key"),std::string::npos);
@@ -1688,7 +1721,7 @@ TEST(Deck, TheRelaxActionStepsADisplacedAtomTowardItsSiteAndACappedRelaxLeavesIt
     const json d={{"structure",{{"name","Si_off"},{"lattice",{{"vectors_bohr",{{0,h,h},{h,0,h},{h,h,0}}}}},
                                 {"atoms",{{{"el","Si"},{"frac",{0,0,0}}},{{"el","Si"},{"frac",{off,off,off}}}}}}},
                   {"kmesh",{2,2,2}},{"basis",{{"data","sipp_sr"}}},{"accuracy",1e-3},{"scf",{{"minDeltaRhoPerElectron",1e-7}}},
-                  {"solid",{{"xcMeshSymmetric",false}}},{"postSCF",{{{"relax",{{"cell",false},{"maxSteps",1},{"eps",1e-5}}}}}}};
+                  {"solid",{{"meshSymmetric",false}}},{"postSCF",{{{"relax",{{"cell",false},{"maxSteps",1},{"eps",1e-5}}}}}}};
     deck::RunSpec spec; deck::FromJson(d, spec);
     const fs::path dir=fs::temp_directory_path()/("qchem_ut_relax1_"+std::to_string(::getpid()));
     fs::remove_all(dir);
@@ -1741,7 +1774,7 @@ TEST(Deck, ACappedRelaxResumedFromItsWrittenDeckIsExactCarriesItsCurvatureAndFin
     const json d={{"structure",{{"name","Si_off"},{"lattice",{{"vectors_bohr",{{0,h,h},{h,0,h},{h,h,0}}}}},
                                 {"atoms",{{{"el","Si"},{"frac",{0,0,0}}},{{"el","Si"},{"frac",{0.255,0.255,0.255}}}}}}},
                   {"kmesh",{2,2,2}},{"basis",{{"data","sipp_sr"}}},{"accuracy",1e-4},{"scf",{{"minDeltaRhoPerElectron",1e-8}}},
-                  {"solid",{{"xcMeshSymmetric",false}}},{"postSCF",{{{"relax",{{"cell",false},{"maxSteps",1}}}}}}};
+                  {"solid",{{"meshSymmetric",false}}},{"postSCF",{{{"relax",{{"cell",false},{"maxSteps",1}}}}}}};
     deck::RunSpec spec; deck::FromJson(d, spec);
     const fs::path dir=fs::temp_directory_path()/("qchem_ut_relaxresume_"+std::to_string(::getpid()));
     fs::remove_all(dir);
@@ -1788,7 +1821,7 @@ TEST(Deck, TheRelaxActionReturnsADisplacedAtomToItsSiteFromTheConvergedRun_Long)
     const json d={{"structure",{{"name","Si_off"},{"lattice",{{"vectors_bohr",{{0,h,h},{h,0,h},{h,h,0}}}}},
                                 {"atoms",{{{"el","Si"},{"frac",{0,0,0}}},{{"el","Si"},{"frac",{0.255,0.255,0.255}}}}}}},
                   {"kmesh",{2,2,2}},{"basis",{{"data","sipp_sr"}}},{"accuracy",1e-4},{"scf",{{"minDeltaRhoPerElectron",1e-8}}},
-                  {"solid",{{"xcMeshSymmetric",false}}},{"postSCF",{{{"relax",{{"cell",false}}}}}}};
+                  {"solid",{{"meshSymmetric",false}}},{"postSCF",{{{"relax",{{"cell",false}}}}}}};
     deck::RunSpec spec; deck::FromJson(d, spec);
     const fs::path dir=fs::temp_directory_path()/("qchem_ut_relax_"+std::to_string(::getpid()));
     fs::remove_all(dir);
@@ -1832,7 +1865,7 @@ TEST(Deck, ACellRelaxsWrittenDeckReRunsStressFree_Long)
     const json d={{"structure",{{"name","Si_cmp"},{"lattice",{{"vectors_bohr",{{0,h,h},{h,0,h},{h,h,0}}}}},
                                 {"atoms",{{{"el","Si"},{"frac",{0,0,0}}},{{"el","Si"},{"frac",{0.25,0.25,0.25}}}}}}},
                   {"kmesh",{2,2,2}},{"basis",{{"data","sipp_sr"}}},{"scf",{{"minDeltaRhoPerElectron",1e-8}}},
-                  {"solid",{{"xcMeshSymmetric",false}}},{"postSCF",{{{"relax",{{"cell",true}}}}}}};
+                  {"solid",{{"meshSymmetric",false}}},{"postSCF",{{{"relax",{{"cell",true}}}}}}};
     deck::RunSpec spec; deck::FromJson(d, spec);
     const fs::path dir=fs::temp_directory_path()/("qchem_ut_relaxcell_"+std::to_string(::getpid()));
     fs::remove_all(dir);
@@ -1884,7 +1917,7 @@ TEST(Deck, AMoleculeDeckRunsWritesItsRecordAndEqualsTheSameRunBuiltByHand)
     EXPECT_EQ(run, out.run);
     for (const char* k : {"setupSeconds","scfSeconds","peakRSS_MB"}) EXPECT_GT(run.at(k).get<double>(), 0.0) << k;
     EXPECT_GT(run.at("iterations").get<long>(), 0);
-    EXPECT_GT(run.at("xcMesh").at("nRadial").get<int>(), 0);
+    EXPECT_GT(run.at("mesh").at("nRadial").get<int>(), 0);
     EXPECT_TRUE(run.contains("pilotRounds"));
     EXPECT_TRUE(run.at("Eee").is_number());
     EXPECT_EQ(rec.at("provenance").at("basisChecksum").get<std::string>().size(),16u);

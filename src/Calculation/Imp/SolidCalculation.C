@@ -242,7 +242,7 @@ struct SolidCalculation::Imp
     std::unique_ptr<Crystal_EC>                 ec;
     //! OWNED HERE (R2.22).  It used to be a bare pointer handed to the iterator, which deleted it -- so
     //! every anneal stage had to build a fresh one (15.5 s/call).  The Hamiltonian is a pure function of
-    //! (structure, basis, species, functional, xcMesh, vxcFit), and a stage changes NONE of those, so ONE
+    //! (structure, basis, species, functional, quadratureMesh, vxcFit), and a stage changes NONE of those, so ONE
     //! serves the whole schedule.  Declared BEFORE `scf` so it outlives every iterator built over it.
     std::unique_ptr<qchem::Hamiltonian::cHamiltonian>     ham;
     //! The XC quadrature \c ham was built on (null on a route that builds none): built ONCE with it, and HANDED IN to every fixed-D reference
@@ -496,7 +496,7 @@ static void EmitRunBanner(const RunOptions& o, const RunPolicy& policy, const qc
              <<(o.solid.densityEcut<0 ? std::string("auto") : std::to_string(o.solid.densityEcut))
              <<" C="<<o.solid.cutoffFactor<<" raster x(density, V_long, XC L0)=("<<o.solid.tolerances.rasterX<<", "<<o.solid.tolerances.vlocRasterX
              <<", "<<o.solid.tolerances.xcRasterX<<")"
-             <<" xcMesh="<<MeshName(xc.cellKind);
+             <<" mesh="<<MeshName(xc.cellKind);
     // The radial/angular pair describes an ATOM-CENTRED mesh; printing it beside "Uniform" would be
     // stating a number that had no effect on the run, which is the opposite of self-description.
     if (xc.cellKind==qcMesh::UnitCellKind::Becke) std::cout<<" (nR="<<xc.nRadial<<" L="<<xc.angularDegree<<")";
@@ -761,7 +761,7 @@ void SolidCalculation::BuildPoint(std::shared_ptr<const SolidSetup> setup, const
         L3::GPWParams p{
             .densityEcut = opts.solid.densityEcut, .cutoffFactor = opts.solid.cutoffFactor,
             .images = opts.solid.images, .kShift = opts.solid.kShift, .ladderFactor = opts.solid.ladderFactor,
-            .imposeSymmetry = S.imposed, .rasterFields = S.rasterFields, .siteSpins = S.spins, .freeMeshInvariant = opts.solid.xcMeshSymmetric.value(), .tol = tol,
+            .imposeSymmetry = S.imposed, .rasterFields = S.rasterFields, .siteSpins = S.spins, .freeMeshInvariant = opts.solid.quadratureMeshSymmetric.value(), .tol = tol,
             .hamPreservesReal = S.realTRIMBlocks, .screener = BasisSet::Gaussian::MakeLatticeScreener(S.policy.DAwareScreen(), tol.densityEps), .streamFold = S.policy.StreamFold()};
         // POLICY RunRasterMemory before the ladder (a lower bound: no blocks yet), so its G spheres are never built for a run that cannot fit.
         ResolveGpwPoint(lat, mol, *S.pp, p, opts.solid.xcRungFeed, S.xcFitOnRaster, [&](const BasisSet::Gaussian::RasterLadderSizes& z)
@@ -914,7 +914,7 @@ void SolidCalculation::BuildRun(std::unique_ptr<qchem::ChargeDensity::cChargeDen
         // THE ACCURACY a Fourier series sampled on the XC quadrature must meet (the rho-tilde sampler, step 2; pin 31): the run's
         // target for what its client consumes, the density gate its sampled residual is judged on, and the two GPW calibrations.
         // The XC term derives the one tolerance tau from it on the seed.  No target (eps 0) leaves it unset: the step-1 fixed width.
-        qcMesh::MeshParams xc=itsImp->setup->xcMesh;
+        qcMesh::MeshParams xc=itsImp->setup->quadratureMesh;
         if (opts.accuracy.eps>0.0)
         {
             // THE ONE TIGHTENING, at this SCF boundary, when a finished SCF of the run measured the sampling over target (see the Impl).
@@ -1115,7 +1115,7 @@ void SolidCalculation::BuildRun(std::unique_ptr<qchem::ChargeDensity::cChargeDen
         }
         if (outside)
             RefuseOutOfRange(*outside, opts.solid.quotientAllowance, outside->raster==qchem::Hamiltonian::RasterRole::None
-                ? std::string("raise the XC mesh (xcMesh nRadial / L), or trim the basis (basis.autoTrim true with an orthoTol > 0): the term's "
+                ? std::string("raise the XC mesh (mesh nRadial / L), or trim the basis (basis.autoTrim true with an orthoTol > 0): the term's "
                               "quadrature is wrong along the basis's weakest direction at the seed density")
                 : std::string("raise ")+RasterKeyOf(outside->raster)+" (the term's raster), or trim the basis");
     }
@@ -1132,7 +1132,7 @@ void SolidCalculation::BuildRun(std::unique_ptr<qchem::ChargeDensity::cChargeDen
     // (T2's gate -- itsImp->setup->imposed -- was resolved by SolidSetup::Resolve: an imposition is an ASSERTION about the answer,
     // and only then is losing the order a contradiction rather than physics.)
 
-    EmitRunBanner(opts, itsImp->setup->policy, itsImp->setup->xcMesh, itsImp->st->GetNumAtoms(), imposed, hubbard);
+    EmitRunBanner(opts, itsImp->setup->policy, itsImp->setup->quadratureMesh, itsImp->st->GetNumAtoms(), imposed, hubbard);
     itsImp->hubbard = hubbard;        // RESOLVED (groups, radials): what the Hamiltonian carries and a save records
 }
 
@@ -1402,7 +1402,7 @@ void SolidCalculation::BuildStage(const std::string& why, SCFAccelerators::Type 
 {
     // ★ R2.22: A STAGE NO LONGER REBUILDS THE HAMILTONIAN.  It used to, and NOT for a physics reason --
     // the iterator deleted the one it had been handed, so the facade had no choice but to build another.
-    // The Hamiltonian is a pure function of (structure, basis, species, functional, xcMesh, vxcFit) and a
+    // The Hamiltonian is a pure function of (structure, basis, species, functional, quadratureMesh, vxcFit) and a
     // stage changes none of them; at 15.5 s/call that rebuild was 19% of a threaded MnO run
     // (doc/ParallelAndOraclePlan.md 1.1(b), doc/CleanupCandidates.md R2.22).  `itsImp->ham` now simply
     // persists, and the ledger's `setup: hamiltonian ctor` reads [x1] for any schedule length.
@@ -1771,21 +1771,21 @@ void SolidCalculation::RecordState(StateRecord& r, double kT) const
     Calculation::RecordState(r, kT);   // the shared keys and the blocks (StateBlocks)
     const auto& o=itsImp->setup->opts;
     std::ostringstream xc;
-    xc<<MeshName(itsImp->setup->xcMesh.cellKind);
-    if (itsImp->setup->xcMesh.cellKind==qcMesh::UnitCellKind::Becke) xc<<" nR="<<itsImp->setup->xcMesh.nRadial<<" L="<<itsImp->setup->xcMesh.angularDegree;
-    else                                                      xc<<" eCut="<<itsImp->setup->xcMesh.eCut;
-    // A free run on the PLAIN mesh (xcMeshSymmetric=false, what a SolidSession needs) quadratures on different points: name it, so a
+    xc<<MeshName(itsImp->setup->quadratureMesh.cellKind);
+    if (itsImp->setup->quadratureMesh.cellKind==qcMesh::UnitCellKind::Becke) xc<<" nR="<<itsImp->setup->quadratureMesh.nRadial<<" L="<<itsImp->setup->quadratureMesh.angularDegree;
+    else                                                      xc<<" eCut="<<itsImp->setup->quadratureMesh.eCut;
+    // A free run on the PLAIN mesh (quadratureMeshSymmetric=false, what a SolidSession needs) quadratures on different points: name it, so a
     // restart across the choice says the quadrature changed.  Only then -- every state written before the option keeps its string.
-    if (!itsImp->setup->imposed && !itsImp->setup->planeWave && !o.solid.xcMeshSymmetric.value()) xc<<" plain";
+    if (!itsImp->setup->imposed && !itsImp->setup->planeWave && !o.solid.quadratureMeshSymmetric.value()) xc<<" plain";
     RunIdentity id{.species=itsImp->setup->pp->Species(*itsImp->st), .ppSet=itsImp->setup->pp->Name(),
                          .hubbard=itsImp->hubbard, .densityEcut=o.solid.densityEcut, .cutoffFactor=o.solid.cutoffFactor,
-                         .xcMesh=xc.str(), .ortho=int(*o.ortho), .orthoTol=o.orthoTol,
+                         .quadratureMesh=xc.str(), .ortho=int(*o.ortho), .orthoTol=o.orthoTol,
                          .orbitalBasis=itsImp->setup->planeWave ? "planeWave" : "gaussian", .planeWaveEcut=o.solid.planeWaveEcut};
     // The numerics that move the ground state (OpenWork §3 "A restart's fingerprint is incomplete" gap 2).  The fit is the one the
     // Hamiltonian RESOLVES (Ham_PW_DFT: Auto -> Delta on a Becke mesh, else the plane-wave fit).
-    const bool becke=itsImp->setup->xcMesh.cellKind==qcMesh::UnitCellKind::Becke;
+    const bool becke=itsImp->setup->quadratureMesh.cellKind==qcMesh::UnitCellKind::Becke;
     id.vxcFit= o.vxcFit==Hamiltonian::VxcFit::Delta || (o.vxcFit==Hamiltonian::VxcFit::Auto && becke) ? "Delta" : "PlaneWave";
-    if (becke) id.beckeEps=itsImp->setup->xcMesh.beckeEps;
+    if (becke) id.beckeEps=itsImp->setup->quadratureMesh.beckeEps;
     if (!itsImp->setup->planeWave)
     {
         const auto& t=o.solid.tolerances;
@@ -1855,14 +1855,14 @@ std::shared_ptr<const SolidSetup> SizedBySavedState(const std::shared_ptr<const 
     // A stated recipe is the user's and stays.  (An energy run's Becke restart keeps its old behaviour: this flag is the relax resume's.)
     std::optional<qcMesh::MeshParams> rungMesh;
     std::string rung;
-    if (geometry && setup->xcMesh.cellKind==qcMesh::UnitCellKind::Becke
-        && (setup->opts.xcMesh->cellKind==qcMesh::UnitCellKind::Auto || setup->opts.xcMeshKindOnly))
-        if (auto it=saved.fingerprint.warmStr.find("grids.xcMesh"); it!=saved.fingerprint.warmStr.end())
+    if (geometry && setup->quadratureMesh.cellKind==qcMesh::UnitCellKind::Becke
+        && (setup->opts.quadratureMesh->cellKind==qcMesh::UnitCellKind::Auto || setup->opts.quadratureMeshKindOnly))
+        if (auto it=saved.fingerprint.warmStr.find("grids.mesh"); it!=saved.fingerprint.warmStr.end())
         {
             int nR=0, L=0;
             if (std::sscanf(it->second.c_str(), "Becke nR=%d L=%d", &nR, &L)==2 && nR>0 && L>0)
             {
-                rungMesh=qcMesh::BeckeRungAt(setup->xcMesh, nR, L, setup->opts.solid.beckeLadder);
+                rungMesh=qcMesh::BeckeRungAt(setup->quadratureMesh, nR, L, setup->opts.solid.beckeLadder);
                 rung=" and its Becke rung (nR "+std::to_string(nR)+", L "+std::to_string(L)+")";
             }
         }
@@ -1875,9 +1875,9 @@ std::shared_ptr<const SolidSetup> SizedBySavedState(const std::shared_ptr<const 
     SolidSetup::GridEdit edit{.tolerances=t, .rastersResolved=true, .source=SolidSetup::RasterSource::SavedState, .why=why};
     if (adoptBall) edit.cutoffFactor=*cf;
     auto adopted=setup->Regridded(edit);
-    // The XC-mesh rung is NOT a GridEdit field: lane S takes the rung and route sites with its XCMeshInvariance policy (OOD-SOLID-Cleanup
+    // The XC-mesh rung is NOT a GridEdit field: lane S takes the rung and route sites with its QuadratureMeshInvariance policy (OOD-SOLID-Cleanup
     // row "Setup edits by copy-and-patch move onto SetupEdit", split 2026-12-02), so it is still patched here.
-    if (rungMesh) adopted->xcMesh=*rungMesh;
+    if (rungMesh) adopted->quadratureMesh=*rungMesh;
     return adopted;
 }
 } //anonymous namespace
@@ -2167,11 +2167,11 @@ qchem::report::json RestateKeys(const BasisSet::Gaussian::GPWTolerances& t, doub
     qchem::report::json j={{"accuracy",0},{"solid",{{"cutoffFactor",cutoffFactor},
                  {"tolerances",{{"rasterX",t.rasterX},{"vlocRasterX",t.vlocRasterX},{"xcRasterX",t.xcRasterX},{"vlocEps",t.vlocEps}}}}}};
     if (m.cellKind==qcMesh::UnitCellKind::Becke)
-        j["xc"]["mesh"]={{"cellKind","Becke"},{"nRadial",m.nRadial},{"angularDegree",m.angularDegree},
+        j["mesh"]={{"cellKind","Becke"},{"nRadial",m.nRadial},{"angularDegree",m.angularDegree},
                               {"angular",m.angular==qcMesh::AngularKind::Lebedev ? "Lebedev" : "GaussLegendre"},{"angRot",m.angRot},
                               {"beckeOrder",m.beckeOrder},{"mhlM",m.mhl_m}};
     else   // the uniform route, sized: under accuracy 0 an unstated mesh is the point-count selector's (no pilot), which may pick Becke (selector A)
-        j["xc"]["mesh"]={{"cellKind","Uniform"},{"eCut",m.eCut}};
+        j["mesh"]={{"cellKind","Uniform"},{"eCut",m.eCut}};
     return j;
 }
 //! One function of a block as a human reads it: its atom, its shell and l.  The shells' order is the block's function order (\c AoShellSource).
@@ -2278,7 +2278,7 @@ const char* const kAuditEscape="the run's result stands without this audit; run 
 } //anon
 
 AuditReferenceSize SolidCalculation::SizeReference(const std::string& name, const BasisSet::Gaussian::GPWTolerances& raster, double ballScale,
-                                                    const qcMesh::MeshParams* xcMesh) const
+                                                    const qcMesh::MeshParams* quadratureMesh) const
 {
     namespace L3 = BasisSet::Lattice;
     const SolidSetup&       S    = *itsImp->setup;
@@ -2289,15 +2289,15 @@ AuditReferenceSize SolidCalculation::SizeReference(const std::string& name, cons
     const L3::GPWParams p{
         .densityEcut = autoBall ? opts.solid.densityEcut : ballScale*opts.solid.densityEcut, .cutoffFactor = autoBall ? ballScale*opts.solid.cutoffFactor : opts.solid.cutoffFactor,
         .images = opts.solid.images, .kShift = opts.solid.kShift, .ladderFactor = opts.solid.ladderFactor,
-        .imposeSymmetry = S.imposed, .rasterFields = S.rasterFields, .siteSpins = S.spins, .freeMeshInvariant = opts.solid.xcMeshSymmetric.value(), .tol = raster,
+        .imposeSymmetry = S.imposed, .rasterFields = S.rasterFields, .siteSpins = S.spins, .freeMeshInvariant = opts.solid.quadratureMeshSymmetric.value(), .tol = raster,
         .hamPreservesReal = S.realTRIMBlocks, .screener = BasisSet::Gaussian::MakeLatticeScreener(S.policy.DAwareScreen(), raster.densityEps), .streamFold = S.policy.StreamFold()};
     const std::shared_ptr<const Structure> held=itsImp->lat->GetStructure();
     const double ppSharpness=BasisSet::Gaussian::LocalPPSharpness(*held, *Pseudopotential::MakeMultiSpeciesLocal(S.pp->Species(*held), S.pp->Functional()));
     (void)ppSharpness;   // the PP sharpness sizes V_long's private levels only; the density levels below do not read it
-    return SizeOnRasters(name, L3::PredictRasterLadderSizes(*itsImp->lat, itsImp->mol, p).Points(), xcMesh);
+    return SizeOnRasters(name, L3::PredictRasterLadderSizes(*itsImp->lat, itsImp->mol, p).Points(), quadratureMesh);
 }
 
-AuditReferenceSize SolidCalculation::SizeOnRasters(const std::string& name, double rasterPoints, const qcMesh::MeshParams* xcMesh) const
+AuditReferenceSize SolidCalculation::SizeOnRasters(const std::string& name, double rasterPoints, const qcMesh::MeshParams* quadratureMesh) const
 {
     const SolidSetup&       S    = *itsImp->setup;
     AuditReferenceSize z;
@@ -2305,14 +2305,14 @@ AuditReferenceSize SolidCalculation::SizeOnRasters(const std::string& name, doub
     z.rasterPoints=rasterPoints;
     // THE XC MESH, before it exists: the XC selector's own count for a Becke mesh (qcMesh::BeckeMeshCost: atoms x radial x directions,
     // x 2 for the site-adapted invariant mesh, before the tail screen drops ~5%), n^3 for a uniform one.
-    const qcMesh::MeshParams& m = xcMesh ? *xcMesh : S.xcMesh;
+    const qcMesh::MeshParams& m = quadratureMesh ? *quadratureMesh : S.quadratureMesh;
     const UnitCell& cell=itsImp->lat->GetUnitCell();
     if (m.cellKind==qcMesh::UnitCellKind::Becke)
     {
-        qcMesh::XCMeshSharpness sh;
+        qcMesh::QuadratureMeshSharpness sh;
         sh.cellEdge=cell.GetMaximumCellEdge();
         sh.nAtoms  =int(cell.GetNumAtoms());
-        sh.invariantMesh=S.InvariantXCMesh();
+        sh.invariantMesh=S.InvariantQuadratureMesh();
         z.meshPoints=double(qcMesh::BeckeMeshCost(m, sh));
     }
     else
@@ -2365,7 +2365,7 @@ std::optional<ResourceRefusal> SolidCalculation::PilotPreflight() const
     const SolidSetup& S=*itsImp->setup;
     if (S.planeWave || S.rastersResolved || itsImp->rastersSettled || !itsImp->ladder) return std::nullopt;
     // ROUND 0's two references, exactly as CalibrateRasters names and builds them (a geometry run on Becke carries the rungs).
-    const qcMesh::MeshParams& xcCur=S.xcMesh;
+    const qcMesh::MeshParams& xcCur=S.quadratureMesh;
     // EVERY run on a Becke mesh judges it (qcMesh::BeckePilotRoleOf: unstated climbs, stated is audited), energy or geometry, LDA or GGA, as the
     // molecule does (D-BECKE-ENERGY-AUDIT, controller 2026-11-24).  Until then an LDA energy run kept (40, 29) whatever eps said (OpenWork G2 (1)).
     const bool xcOnBecke = xcCur.cellKind==qcMesh::UnitCellKind::Becke;
@@ -2483,7 +2483,7 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
     // on diffuse x diffuse pairs only (the empty Na p, F's most diffuse p), symmetry-forbidden elements included; not the partition (Becke
     // orders 2/3/5, SSF, modified Becke), not the image cut, not radial (that converges, 1.8e-5 -> 1.7e-6 from nR 100 to 200).  OpenWork row.
     const double xcTarget=target;
-    const qcMesh::MeshParams xcEntry=itsImp->setup->xcMesh;   // where the XC mesh entered: the policy row below names it beside where it ends
+    const qcMesh::MeshParams xcEntry=itsImp->setup->quadratureMesh;   // where the XC mesh entered: the policy row below names it beside where it ends
     qchem::report::Timed timed("postSCF: raster pilot (reference basis + audit; re-converge when a raster rises)");
     const std::streamsize prec0=std::cout.precision();
     report::FormatGuard keepFormat(std::cout);   // exact restore on every exit (prec0 alone missed the flags and the early returns)
@@ -2548,7 +2548,7 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
         // depends on the rasters and the ball alone.  So the raster reference also carries the angular rung, the ball reference the radial one, and each term is
         // read from the reference that moved it.  Four separate references built the run's own 259200-point mesh twice a round to compare it with itself
         // (MnO geometry, 2026-11-05: 6 of the stage's 15 mesh builds).  An admitted PlaneWave fit on Becke would break this: it would put a raster under XC.
-        const qcMesh::MeshParams& xcCur=itsImp->setup->xcMesh;
+        const qcMesh::MeshParams& xcCur=itsImp->setup->quadratureMesh;
         const bool xcOnBecke=xcCur.cellKind==qcMesh::UnitCellKind::Becke;   // every run on Becke judges it, as PilotPreflight (D-BECKE-ENERGY-AUDIT)
         std::optional<qcMesh::MeshParams> xcAngular, xcRadial;
         if (xcOnBecke)
@@ -2660,7 +2660,7 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
         // THE BECKE XC MESH on a run whose client consumes H (no raster: its own nested ladder).  BeckeXCParams() is calibrated on the
         // ENERGY; a displacement reads H (lane B, NaF/LiF 2026-11-01: (20, 2, 24) 4-10x wrong on a 0.1 bohr curvature), so the mesh is held
         // to max|dH_xc| <= target against the next rung at this D.  An atom-centred mesh moves with the atoms: the egg-box cannot see it.
-        std::optional<qcMesh::MeshParams> xcMeshNext;
+        std::optional<qcMesh::MeshParams> quadratureMeshNext;
         std::string xcLadderEnd;   // an axis with no finer rung: nothing checks it, so it blocks SETTLED, honestly
         if (xcOnBecke)
         {
@@ -2676,7 +2676,7 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
             // before's ratio for the same rung pair (its other difference, at that D, re-formed with this round's d1; lane S 2026-12-04): MnO's
             // 12-op site has no invariant rung past L53, so without it every imposed MnO run's confirming audit ended unaudited on the L47 round 0
             // had confirmed with r 0.07, and NaF rebuilt its L77 look-ahead reference.
-            const bool stated=itsImp->setup->opts.xcMesh->cellKind!=qcMesh::UnitCellKind::Auto && !itsImp->setup->opts.xcMeshKindOnly;   // the kind alone: sized
+            const bool stated=itsImp->setup->opts.quadratureMesh->cellKind!=qcMesh::UnitCellKind::Auto && !itsImp->setup->opts.quadratureMeshKindOnly;   // the kind alone: sized
             auto key=[](const qcMesh::MeshParams& m)
             {
                 std::ostringstream os; os<<BeckeName(m)<<" rot "<<std::setprecision(17)<<m.angRot<<" kind "<<int(m.angular);
@@ -2764,7 +2764,7 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
                 if (!step.over)    std::cout<<"meets "<<xcTarget<<std::endl;
                 else if (stated)
                 {
-                    std::cout<<"OVER, and the mesh is STATED: honoured (state xcMesh Auto to let the pilot size it)"<<std::endl;
+                    std::cout<<"OVER, and the mesh is STATED: honoured (state mesh Auto to let the pilot size it)"<<std::endl;
                     xcStatedOver=true; xcStatedMiss=std::max(xcStatedMiss, step.tailEstimate);
                 }
                 else             std::cout<<"OVER"<<std::endl;
@@ -2783,18 +2783,18 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
             }
             else
             {
-                if (climb.raises>0) xcMeshNext=climb.mesh;
+                if (climb.raises>0) quadratureMeshNext=climb.mesh;
                 if (climb.end==qcMesh::BeckeClimbResult::End::AxisEnd) xcLadderEnd=climb.why;
-                // POLICY XCMeshAngularUnaudited (lane S 2026-12-03): a climb whose angular axis ran out -- a site without the invariant rule at
+                // POLICY QuadratureMeshAngularUnaudited (lane S 2026-12-03): a climb whose angular axis ran out -- a site without the invariant rule at
                 // the next degree (MnO's 12-op site past 53), or the ladder's end -- keeps the mesh it has and says, by name, that the angular
                 // error there is unmeasured.  The run is right to the measured part only: WARN AND RUN.
                 if (climb.end==qcMesh::BeckeClimbResult::End::AxisEnd)
                 {
                     report::json detail={{"mesh",BeckeName(climb.mesh)}};
                     if (climb.missingRule) {detail["site"]=climb.missingRule->site; detail["missingDegree"]=climb.missingRule->degree; detail["builder"]=climb.missingRule->why;}
-                    policy::Report("XCMeshAngularUnaudited", "the XC mesh stays at "+BeckeName(climb.mesh)+", its angular error UNAUDITED there",
-                                   policy::Verdict::Warn, climb.why+(climb.missingRule ? " (an invariant mesh: state solid.xcMeshSymmetric false on a free run for "
-                                   "the plain mesh's full ladder, or state xcMesh to take the mesh as it is)" : ""), std::nullopt, detail);
+                    policy::Report("QuadratureMeshAngularUnaudited", "the XC mesh stays at "+BeckeName(climb.mesh)+", its angular error UNAUDITED there",
+                                   policy::Verdict::Warn, climb.why+(climb.missingRule ? " (an invariant mesh: state solid.meshSymmetric false on a free run for "
+                                   "the plain mesh's full ladder, or state mesh to take the mesh as it is)" : ""), std::nullopt, detail);
                 }
                 std::cout<<tag<<"round "<<round<<"  XC mesh "<<(round==routeRound0 ? "climb" : "confirming audit")<<" at this D: "<<BeckeName(xcCur);
                 if (climb.raises>0) std::cout<<" -> "<<BeckeName(climb.mesh)<<" in "<<climb.raises<<" raise(s)";
@@ -3025,39 +3025,39 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
             if (j.Switch())
             {
                 switchNow=true; switchedToBecke=true;
-                xcMeshNext=qcMesh::BeckeXCParams();   // the energy-calibrated entry; the next round climbs it at the re-converged D
+                quadratureMeshNext=qcMesh::BeckeXCParams();   // the energy-calibrated entry; the next round climbs it at the re-converged D
                 t.xcRasterX=was.xcRasterX;            // the uniform XC raster's demand is moot: on Becke the delta fit samples V_xc at the mesh points
-                const std::string decided="the XC route switches uniform -> "+BeckeName(*xcMeshNext)+", which the pilot climbs from the next round";
+                const std::string decided="the XC route switches uniform -> "+BeckeName(*quadratureMeshNext)+", which the pilot climbs from the next round";
                 const std::string reason =j.why+(rastersBefore.empty() ? "" : "; rasters "+rastersBefore+" at round "+std::to_string(round-1)+", ")
                                           +RasterName(was)+" at round "+std::to_string(round)+": no knob of the uniform route answers it";
                 std::cout<<tag<<"round "<<round<<"  policy SolidXCRouteSwitched: "<<decided<<" -- "<<reason<<std::endl;
                 policy::Report("SolidXCRouteSwitched", decided, policy::Verdict::Choose, reason);
-                rounds.back()["xcRouteSwitched"]={{"to",BeckeName(*xcMeshNext)},{"delivered",xcUniform},{"rasterReading",xcUniformRaster},
+                rounds.back()["xcRouteSwitched"]={{"to",BeckeName(*quadratureMeshNext)},{"delivered",xcUniform},{"rasterReading",xcUniformRaster},
                                                   {"besideTheBall",xcUniformBeside},{"why",j.why}};
                 routeRound0=round+1;
                 xcDemand=UniformXCDemand{}; xcOver=false; xcStalled=false;   // the uniform XC term's L0 history ends with its route
             }
             rastersBefore=RasterName(was);
         }
-        if (t==was && !xcMeshNext && !ballNext && !xcLadderEnd.empty())
+        if (t==was && !quadratureMeshNext && !ballNext && !xcLadderEnd.empty())
         {   // nothing left to climb, and one axis of the XC mesh unchecked
             std::cout<<tag<<"NOT SETTLED after "<<round<<" re-convergence(s): "<<xcLadderEnd<<" -- the run keeps these grids and says so"<<std::endl;
             break;
         }
-        if (t==was && !xcMeshNext && !ballNext && xcStalled)
+        if (t==was && !quadratureMeshNext && !ballNext && xcStalled)
         {   // the uniform XC term is over and raising L0 is refuted: no raster the pilot sizes answers it
             std::cout<<tag<<"NOT SETTLED after "<<round<<" re-convergence(s): the uniform XC term is over "<<target<<" Ha on "<<RasterName(t)
                      <<" and raising L0 did not move it -- the run keeps these grids and says so"<<std::endl;
             break;
         }
-        if (t==was && !xcMeshNext && !ballNext && !ballOtherOver.empty())
+        if (t==was && !quadratureMeshNext && !ballNext && !ballOtherOver.empty())
         {   // nothing the pilot sizes would change: another round would re-measure the same grids.  Stop and say so.
             std::cout<<tag<<"NOT SETTLED after "<<round<<" re-convergence(s): every grid the pilot sizes meets "<<target<<" Ha on "<<RasterName(t)
                      <<", but "<<ballOtherOver<<" is over it beside the ball (no knob of the pilot's answers it) -- the run keeps these grids and says so"
                      <<std::endl;
             break;
         }
-        if (t==was && !xcMeshNext && !ballNext)
+        if (t==was && !quadratureMeshNext && !ballNext)
         {
             // A STATED grid over its target is a miss the pilot may not fix (pin 31 rule 3: honoured and REPORTED, never silently), so the
             // run is NOT settled: Si Γ at a stated densityEcut 4 Ha read settled while its ball missed by 2.9 mHa, 140x eps (lane G, 2026-11-07).
@@ -3073,30 +3073,30 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
         if (!switchNow && round-routeRound0+1>=kPilotRounds)   // per route: a switch starts the Becke ladder's own budget
         {
             std::cout<<tag<<"NOT SETTLED after "<<kPilotRounds<<" rounds: a term still over its target on "<<RasterName(was)
-                     <<(xcMeshNext ? ", the XC on "+BeckeName(xcCur) : std::string())<<" (the XC raster has no bound: its measured tail can fall slower than the shape the pilot fits) -- the run keeps "
+                     <<(quadratureMeshNext ? ", the XC on "+BeckeName(xcCur) : std::string())<<" (the XC raster has no bound: its measured tail can fall slower than the shape the pilot fits) -- the run keeps "
                      <<"these rasters and says so"<<std::endl;
             if (xcOver && onH)
                 std::cout<<tag<<"ADVICE: the uniform XC raster is the term over -- v_xc[rho] sampled on a fixed raster does not follow the atoms, "
-                         <<"so a geometry run on it carries this as an egg-box; the atom-centred Becke mesh (xcMesh.cellKind Becke) follows "
+                         <<"so a geometry run on it carries this as an egg-box; the atom-centred Becke mesh (mesh.cellKind Becke) follows "
                          <<"them"<<std::endl;
             break;
         }
         // REBUILD THIS POINT on the raised rasters and re-converge from the D just audited: a restored stage on the same Hamiltonian
         // terms (the Ladder enters on its GDM rung at kT = 0, as a restart does).  Torn down iterator-first: each borrows the next.
         std::cout<<tag<<"raising the rasters to "<<RasterName(t);
-        if (xcMeshNext) std::cout<<" and the XC mesh to "<<BeckeName(*xcMeshNext);
+        if (quadratureMeshNext) std::cout<<" and the XC mesh to "<<BeckeName(*quadratureMeshNext);
         if (ballNext)   std::cout<<" and the density ball to cutoffFactor "<<*ballNext;
         std::cout<<" and re-converging from this D"<<std::endl;
         rpt::Row reconvergence("reconvergences");   // this round's rebuild and re-convergence (A1): its basis, grids, hamiltonian, scf, result
         rpt::Set("round", (long)round);
         const SavedState st=Carry();
         SolidSetup::GridEdit edit{.tolerances=t, .why="the raster pilot's round "+std::to_string(round)+" found a grid over eps"};
-        if (!(t==itsImp->setup->opts.solid.tolerances)) edit.source=SolidSetup::RasterSource::Pilot;   // only xcMesh / the ball rising leaves the rasters' source
+        if (!(t==itsImp->setup->opts.solid.tolerances)) edit.source=SolidSetup::RasterSource::Pilot;   // only quadratureMesh / the ball rising leaves the rasters' source
         if (ballNext) edit.cutoffFactor=*ballNext;
         auto sized=itsImp->setup->Regridded(edit);
-        // The XC-mesh rung and the XC route are NOT GridEdit fields: lane S takes them with its XCMeshInvariance policy (OOD-SOLID-Cleanup
+        // The XC-mesh rung and the XC route are NOT GridEdit fields: lane S takes them with its QuadratureMeshInvariance policy (OOD-SOLID-Cleanup
         // row "Setup edits by copy-and-patch move onto SetupEdit", split 2026-12-02), so they are still patched on the regridded copy.
-        if (xcMeshNext) sized->xcMesh=*xcMeshNext;
+        if (quadratureMeshNext) sized->quadratureMesh=*quadratureMeshNext;
         if (switchNow)
         {   // the route changed after the setup: the raster now serves V_H alone, as a setup that chose Becke routes it
             sized->xcUniformFirst=false;
@@ -3151,25 +3151,25 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
     }
     if (xcStatedOver)
     {
-        const std::string mesh=BeckeName(itsImp->setup->xcMesh);
+        const std::string mesh=BeckeName(itsImp->setup->quadratureMesh);
         std::cout<<tag<<"WARNING: the STATED XC mesh "<<mesh<<" misses eps: its rung audit delivers "<<miss(xcStatedMiss)<<std::endl;
-        policy::Report("StatedXCMeshMissesEps", mesh+" kept as stated", policy::Verdict::Warn,
+        policy::Report("StatedQuadratureMeshMissesEps", mesh+" kept as stated", policy::Verdict::Warn,
                        "the XC-mesh audit (each axis against its next rung, at the converged D) delivers "+miss(xcStatedMiss)
-                       +": a stated grid is honoured and reported, never raised (pin 31 rule 3); state xcMesh Auto to let the pilot size it");
-        statedOver.push_back({{"grid","xcMesh"},{"value",mesh},{"delivered",xcStatedMiss},{"target",target}});
+                       +": a stated grid is honoured and reported, never raised (pin 31 rule 3); state mesh Auto to let the pilot size it");
+        statedOver.push_back({{"grid","mesh"},{"value",mesh},{"delivered",xcStatedMiss},{"target",target}});
     }
-    // AN UNSTATED BECKE MESH REPORTS WHERE EPS PUT IT (the molecule's MolecularXCMeshSettled / NotSettled, the same rule): the row a user reads
+    // AN UNSTATED BECKE MESH REPORTS WHERE EPS PUT IT (the molecule's MolecularQuadratureMeshSettled / NotSettled, the same rule): the row a user reads
     // to see that eps moved the mesh, and why.
-    const bool xcMeshStated=itsImp->setup->opts.xcMesh->cellKind!=qcMesh::UnitCellKind::Auto && !itsImp->setup->opts.xcMeshKindOnly;
-    const bool pilotSizedABeckeMesh=(xcEntry.cellKind==qcMesh::UnitCellKind::Becke || switchedToBecke) && qcMesh::BeckePilotRoleOf(xcMeshStated)==qcMesh::BeckePilotRole::Climb;
+    const bool quadratureMeshStated=itsImp->setup->opts.quadratureMesh->cellKind!=qcMesh::UnitCellKind::Auto && !itsImp->setup->opts.quadratureMeshKindOnly;
+    const bool pilotSizedABeckeMesh=(xcEntry.cellKind==qcMesh::UnitCellKind::Becke || switchedToBecke) && qcMesh::BeckePilotRoleOf(quadratureMeshStated)==qcMesh::BeckePilotRole::Climb;
     if (pilotSizedABeckeMesh)
     {
         std::ostringstream tg; tg<<std::defaultfloat<<std::setprecision(3)<<target;
         const std::string measure = onH ? "max|ΔH_xc|" : "|ΔE_xc|";
-        const std::string mesh=BeckeName(itsImp->setup->xcMesh),
+        const std::string mesh=BeckeName(itsImp->setup->quadratureMesh),
                           entered=switchedToBecke ? BeckeName(qcMesh::BeckeXCParams())+" after the uniform route" : BeckeName(xcEntry);
         const bool settled=itsImp->pilotCost.settled;
-        const std::string name   = settled ? "SolidXCMeshSettled" : "SolidXCMeshNotSettled";
+        const std::string name   = settled ? "SolidQuadratureMeshSettled" : "SolidQuadratureMeshNotSettled";
         const std::string decided= settled ? "the Becke XC mesh "+mesh+" (entered at "+entered+")" : "the Becke XC mesh stops at "+mesh+" (entered at "+entered+")";
         const std::string reason = settled
             ? "the mesh is unstated, so the pilot sizes it from eps: climbed at the converged density until both axes meet the target "+tg.str()+" Ha on "+measure+" (each axis against its next rung)"
@@ -3177,7 +3177,7 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
         std::cout<<tag<<"policy "<<name<<": "<<decided<<" -- "<<reason<<std::endl;   // the console's copy of the row (rundeck's record does not carry the report)
         policy::Report(name, decided, settled ? policy::Verdict::Choose : policy::Verdict::Warn, reason);
     }
-    const rpt::json restate=RestateKeys(itsImp->setup->opts.solid.tolerances, itsImp->setup->opts.solid.cutoffFactor, itsImp->setup->xcMesh);
+    const rpt::json restate=RestateKeys(itsImp->setup->opts.solid.tolerances, itsImp->setup->opts.solid.cutoffFactor, itsImp->setup->quadratureMesh);
     // NOT SETTLED keeps the grids it reached, so the keys still restate THIS run -- but not a run that met the target: the line says so.
     std::cout<<tag<<"a deck restates these grids"<<(itsImp->pilotCost.settled ? "" : " (NOT SETTLED: these miss the target)")<<" as: "
              <<restate.dump()<<std::endl;   // json writes each double round-trip exact
@@ -3185,7 +3185,7 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
              <<" re-convergence iteration(s) beyond the run's own"<<std::endl;
     const rpt::json summary{{"consumes", onH ? "matrixElements" : "energy"},{"target",target},{"rounds",rounds},
                                              {"rasters",RasterName(itsImp->setup->opts.solid.tolerances)},
-                                             {"xcMesh", itsImp->setup->xcMesh.cellKind==qcMesh::UnitCellKind::Becke ? BeckeName(itsImp->setup->xcMesh) : std::string("uniform")},{"settled",itsImp->pilotCost.settled},{"statedOver",statedOver},{"restate",restate},
+                                             {"mesh", itsImp->setup->quadratureMesh.cellKind==qcMesh::UnitCellKind::Becke ? BeckeName(itsImp->setup->quadratureMesh) : std::string("uniform")},{"settled",itsImp->pilotCost.settled},{"statedOver",statedOver},{"restate",restate},
                                              {"auditRounds",itsImp->pilotCost.rounds},{"reconvergeIterations",(long)itsImp->pilotCost.reconvergeIterations},
                                              {"refusedOnResources",itsImp->resourceRefusal ? rpt::json(itsImp->resourceRefusal->Summary()) : rpt::json(nullptr)}};
     for (auto it=summary.begin(); it!=summary.end(); ++it) rpt::Set(it.key(), it.value());   // at the pilot's own cursor (A1)
@@ -3214,15 +3214,15 @@ SolidCalculation::RasterTermVerdict SolidCalculation::JudgeRasterTerm(const Grid
     return v;
 }
 
-Outcome<SolidCalculation::GridAuditResult, ResourceRefusal> SolidCalculation::XCMeshAudit(const qcMesh::MeshParams& reference) const
+Outcome<SolidCalculation::GridAuditResult, ResourceRefusal> SolidCalculation::MeshAudit(const qcMesh::MeshParams& reference) const
 {
     using O=Outcome<GridAuditResult, ResourceRefusal>;
-    if (itsImp->setup->planeWave) throw std::invalid_argument("SolidCalculation::XCMeshAudit: a plane-wave run has no GPW basis to rebuild");
+    if (itsImp->setup->planeWave) throw std::invalid_argument("SolidCalculation::MeshAudit: a plane-wave run has no GPW basis to rebuild");
     qchem::report::Timed timed("postSCF: XC-mesh audit (reference Hamiltonian + term matrices)");
     const std::string name = reference.cellKind==qcMesh::UnitCellKind::Becke ? BeckeName(reference) : std::string("uniform XC");
-    if (auto r=AdmitReference(SizeReference(name, itsImp->setup->opts.solid.tolerances, 1.0, &reference), "postSCF xcMeshAudit", kAuditEscape))
+    if (auto r=AdmitReference(SizeReference(name, itsImp->setup->opts.solid.tolerances, 1.0, &reference), "postSCF meshAudit", kAuditEscape))
         return O::Fail(std::move(*r));
-    return O::Ok(CompareAtFixedD("xcMeshAudit", MakeFixedDPoint(), itsImp->setup->opts.solid.tolerances, rvec3_t(0,0,0), name, &reference));
+    return O::Ok(CompareAtFixedD("meshAudit", MakeFixedDPoint(), itsImp->setup->opts.solid.tolerances, rvec3_t(0,0,0), name, &reference));
 }
 
 Outcome<SolidCalculation::GridAuditResult, ResourceRefusal>
@@ -3270,7 +3270,7 @@ Outcome<SolidCalculation::XCSamplerAudit, std::string> SolidCalculation::AuditXC
     using O=Outcome<XCSamplerAudit, std::string>;
     namespace rpt=qchem::report;
     const SolidSetup& S=*itsImp->setup;
-    if (ResolvedXCMesh().cellKind!=qcMesh::UnitCellKind::Uniform)
+    if (ResolvedQuadratureMesh().cellKind!=qcMesh::UnitCellKind::Uniform)
         return O::Fail("the run's XC quadrature is not the uniform raster (an atom-centred mesh samples rho[D] pointwise: nothing interpolates)");
     const qchem::Hamiltonian::XCFunctional xc=qchem::Hamiltonian::ModelToXC(*S.opts.model);
     if (qchem::Hamiltonian::ConsumesDensityGradient(xc))
@@ -3430,7 +3430,7 @@ SolidCalculation::FixedDPoint SolidCalculation::MakeFixedDPoint() const
 
 SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const char* by, const FixedDPoint& at, const BasisSet::Gaussian::GPWTolerances& raster,
                                                                     const rvec3_t& shift, const std::string& referenceName,
-                                                                    const qcMesh::MeshParams* xcMesh, double ballScale, TermΔH* termΔH) const
+                                                                    const qcMesh::MeshParams* quadratureMesh, double ballScale, TermΔH* termΔH) const
 {
     namespace rpt=qchem::report;
     const SolidSetup&       S    = *itsImp->setup;
@@ -3504,7 +3504,7 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const char* 
         L3::GPWParams p{
             .densityEcut = autoBall ? opts.solid.densityEcut : ballScale*opts.solid.densityEcut, .cutoffFactor = autoBall ? ballScale*opts.solid.cutoffFactor : opts.solid.cutoffFactor,
             .images = opts.solid.images, .kShift = opts.solid.kShift, .ladderFactor = opts.solid.ladderFactor,
-            .imposeSymmetry = S.imposed, .rasterFields = S.rasterFields, .siteSpins = S.spins, .freeMeshInvariant = opts.solid.xcMeshSymmetric.value(), .tol = raster,
+            .imposeSymmetry = S.imposed, .rasterFields = S.rasterFields, .siteSpins = S.spins, .freeMeshInvariant = opts.solid.quadratureMeshSymmetric.value(), .tol = raster,
             .hamPreservesReal = S.realTRIMBlocks, .screener = BasisSet::Gaussian::MakeLatticeScreener(S.policy.DAwareScreen(), raster.densityEps), .streamFold = S.policy.StreamFold()};
         ResolveGpwPoint(latRef, molRef, *S.pp, p, S.opts.solid.xcRungFeed, S.xcFitOnRaster);   // the reference's own ladder (its rasters / ball differ), sized for the same PP
         ladderRef=p.ladder;
@@ -3526,11 +3526,11 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const char* 
         qchem::Hamiltonian::XCRoute routeRef(opts.vxcFit, opts.xcRho); routeRef.xcSource=S.policy.XCSource();
         Imp::XCPoints ptsRef;
         if (!eggBox)
-            ptsRef=itsImp->XCPointsFor(xcMesh ? *xcMesh : S.xcMesh, routeRef, qchem::Hamiltonian::ModelToXC(*opts.model), *makerRef, *p.imposition,
+            ptsRef=itsImp->XCPointsFor(quadratureMesh ? *quadratureMesh : S.quadratureMesh, routeRef, qchem::Hamiltonian::ModelToXC(*opts.model), *makerRef, *p.imposition,
                                        "the reference '"+referenceName+"'");
         if (sharesTables) routeRef.phiTables.store=ptsRef.store;
         retain.emplace(RetainAtEnd{*itsImp, ptsRef.quadrature.get(), "the reference '"+referenceName+"'", opts.solid.xcPointsRetention});
-        hamRef.reset(qchem::Hamiltonian::Factory(g, stRef, bsRef.get(), coulombFitRef, double(S.opts.Nelec), *S.pp, xcMesh ? *xcMesh : S.xcMesh, *makerRef, *p.imposition,
+        hamRef.reset(qchem::Hamiltonian::Factory(g, stRef, bsRef.get(), coulombFitRef, double(S.opts.Nelec), *S.pp, quadratureMesh ? *quadratureMesh : S.quadratureMesh, *makerRef, *p.imposition,
                                                  routeRef,
                                                  itsImp->hubbard,
                                                  qchem::Hamiltonian::ModelToXC(*opts.model), PeriodicA1Set(opts, *stRef),
@@ -3991,18 +3991,18 @@ SolidCalculation::HubbardLinearResponse(ivec3_t Nq, const KrylovParams& krylov, 
     std::optional<qchem::Response::OrbitalImages> images;
     if (littleGroupK)
     {
-        // POLICY LittleGroupOnAPlainMesh (lane S 2026-12-03, with XCMeshInvariance): the reduction measures each op on the orbitals to 1e-6
+        // POLICY LittleGroupOnAPlainMesh (lane S 2026-12-03, with QuadratureMeshInvariance): the reduction measures each op on the orbitals to 1e-6
         // and REJECTS the ops the XC numerics break, so on a plain free Becke mesh (F off by ~5e-4 under every op, measured) it reduces
         // nothing: the answer is the full mesh's (fails closed on the NUMBER, gate ResponseLittleGroup.*_ReducedEqualsFull_Long), only the
         // speed-up is lost.  Right answer at the full cost = WARN AND RUN, naming what would have bought the reduction.
         const SolidSetup& S=*itsImp->setup;
-        const bool reductionLostToAPlainBeckeMesh = !S.InvariantXCMesh() && S.xcMesh.cellKind==qcMesh::UnitCellKind::Becke;
+        const bool reductionLostToAPlainBeckeMesh = !S.InvariantQuadratureMesh() && S.quadratureMesh.cellKind==qcMesh::UnitCellKind::Becke;
         if (reductionLostToAPlainBeckeMesh)
             policy::Report("LittleGroupOnAPlainMesh", "little-group reduction requested on a plain XC mesh: expect no reduction (the full mesh's cost)",
                            policy::Verdict::Warn,
-                           "the free run's Becke mesh is plain (policy XCMeshInvariance: no consumer was stated at setup), so the orbital "
+                           "the free run's Becke mesh is plain (policy QuadratureMeshInvariance: no consumer was stated at setup), so the orbital "
                            "measurement rejects the ops its numerics break and every (q, J) solves on the full k mesh; the answer is unchanged.  "
-                           "State solid.xcMeshSymmetric true (or, through a deck, hubbardLinearResponse.littleGroupK) when the ground state is built",
+                           "State solid.meshSymmetric true (or, through a deck, hubbardLinearResponse.littleGroupK) when the ground state is built",
                            std::nullopt, report::json{{"kBlocks", itsImp->bs->GetNumIBS()}});
         images=qchem::Response::MakeOrbitalImages(ref, *wf, itsImp->lat->ShubnikovOps(itsImp->setup->decoration));
         images->Write(std::cout);
@@ -4245,7 +4245,7 @@ size_t SolidCalculation::IterationCount() const         { return itsImp->scf->Ge
 
 const RunDiagnostics& SolidCalculation::Diagnostics() const { return itsImp->diag; }
 
-qcMesh::MeshParams  SolidCalculation::ResolvedXCMesh() const { return itsImp->setup->xcMesh; }
+qcMesh::MeshParams  SolidCalculation::ResolvedQuadratureMesh() const { return itsImp->setup->quadratureMesh; }
 const BasisSet::Complex_BS& SolidCalculation::Basis() const { return *itsImp->bs; }
 
 
@@ -4274,29 +4274,29 @@ static std::shared_ptr<const SolidSetup> GeometryClientSetup(std::shared_ptr<con
     // to come, and that audit stays the gate.  A later point keeps the mesh the first one settled.  What stays at (40, 29) is an ENERGY point, not a
     // geometry one: a deck's own run before its `displace` builds that mesh seven times on MnO, once for its SCF and the rest for its raster pilot's
     // rebuilds of the same mesh, and no ladder is involved there.
-    const bool xcRecipeUnstated = setup->opts.xcMesh->cellKind==qcMesh::UnitCellKind::Auto || setup->opts.xcMeshKindOnly;   // the kind alone: sized too
+    const bool xcRecipeUnstated = setup->opts.quadratureMesh->cellKind==qcMesh::UnitCellKind::Auto || setup->opts.quadratureMeshKindOnly;   // the kind alone: sized too
     if (!setup->planeWave && xcRecipeUnstated && setup->policy.BeckeXC())
     {
-        const bool toBecke=setup->xcMesh.cellKind!=qcMesh::UnitCellKind::Becke;
+        const bool toBecke=setup->quadratureMesh.cellKind!=qcMesh::UnitCellKind::Becke;
         if (toBecke || !setup->rastersResolved)
         {
-            // NOT a GridEdit (the XC mesh rung and route): lane S takes this site with its XCMeshInvariance policy (OOD-SOLID-Cleanup row
+            // NOT a GridEdit (the XC mesh rung and route): lane S takes this site with its QuadratureMeshInvariance policy (OOD-SOLID-Cleanup row
             // "Setup edits by copy-and-patch move onto SetupEdit", split 2026-12-02).
             auto becke=std::make_shared<SolidSetup>(*setup);
-            if (toBecke) becke->xcMesh=qcMesh::BeckeXCParams();
+            if (toBecke) becke->quadratureMesh=qcMesh::BeckeXCParams();
             becke->xcUniformFirst=false;   // the geometry run's route is Becke: no uniform-first fallback (selector A is an energy run's)
             // The raster then serves V_H alone, as a setup that chose Becke routes it (lane A's RasterRouting): until 2026-11-26 a mesh switched
             // here kept the uniform route's HartreeXC field floor.
             if (toBecke) ResolveRasterRouting(*becke, becke->opts.vxcFit);
             const double target=setup->opts.accuracy.eps;   // per matrix element on this consumer (GridAccuracy::Target)
-            if (!setup->rastersResolved) becke->xcMesh=qcMesh::BeckeEntryRung(becke->xcMesh, target, setup->opts.solid.beckeLadder);
+            if (!setup->rastersResolved) becke->quadratureMesh=qcMesh::BeckeEntryRung(becke->quadratureMesh, target, setup->opts.solid.beckeLadder);
             const auto& b=setup->opts.solid.beckeLadder;
-            std::cout<<"[XC grid choice] the client consumes H (a geometry run): the XC mesh must follow the atoms -> "<<BeckeName(becke->xcMesh)
-                     <<"  (no rigorous bound; calibrated entry: angular "<<b.angularError53*std::pow(b.angularFactor, (becke->xcMesh.angularDegree-53)/6.0)
-                     <<", radial "<<b.radialError100*std::pow(b.radialFactor, (becke->xcMesh.nRadial-100)/20.0)<<", target "<<target<<")"<<std::endl;
+            std::cout<<"[XC grid choice] the client consumes H (a geometry run): the XC mesh must follow the atoms -> "<<BeckeName(becke->quadratureMesh)
+                     <<"  (no rigorous bound; calibrated entry: angular "<<b.angularError53*std::pow(b.angularFactor, (becke->quadratureMesh.angularDegree-53)/6.0)
+                     <<", radial "<<b.radialError100*std::pow(b.radialFactor, (becke->quadratureMesh.nRadial-100)/20.0)<<", target "<<target<<")"<<std::endl;
             {
                 qchem::report::Scope here("beckeEntry");
-                qchem::report::Set("mesh", BeckeName(becke->xcMesh));
+                qchem::report::Set("mesh", BeckeName(becke->quadratureMesh));
                 qchem::report::Set("target", target);
             }
             setup=std::move(becke);
@@ -4434,10 +4434,10 @@ SolidSession::SolidSession(std::shared_ptr<const SolidSetup> setup, std::vector<
     : itsSetup(std::move(setup)), itsSchedule(std::move(schedule)), itsObserver(std::move(onIteration)), itsCarry(carry)
 {
     if (itsSchedule.empty()) throw std::invalid_argument("SolidSession: an EMPTY schedule has no meaning -- pass at least one stage.");
-    if (!itsSetup->imposed && !itsSetup->planeWave && itsSetup->opts.solid.xcMeshSymmetric.value())
-        throw std::invalid_argument("SolidSession: a FREE setup with xcMeshSymmetric=true builds its XC mesh invariant under the group "
+    if (!itsSetup->imposed && !itsSetup->planeWave && itsSetup->opts.solid.quadratureMeshSymmetric.value())
+        throw std::invalid_argument("SolidSession: a FREE setup with meshSymmetric=true builds its XC mesh invariant under the group "
                                     "detected at EACH geometry, so the mesh switches as the atoms move and the surface jumps -- resolve "
-                                    "the setup with RunOptions::xcMeshSymmetric=false (the plain atom-centred mesh)");
+                                    "the setup with RunOptions::Solid::quadratureMeshSymmetric=false (deck solid.meshSymmetric false) (the plain atom-centred mesh)");
 }
 SolidSession::SolidSession(std::unique_ptr<SolidCalculation> converged, std::vector<SCFStage> schedule, SolidCalculation::Observer onIteration,
                            Carry carry)

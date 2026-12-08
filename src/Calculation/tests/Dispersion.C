@@ -98,7 +98,7 @@ TEST(Dispersion, ASolidRunAddsEdispToItsEnergyForceAndStressAndNothingElse)
                                   {"atoms",{{{"el","Si"},{"frac",{0,0,0}}},{{"el","Si"},{"frac",{0.26,0.25,0.25}}}}}}},
                     {"model","PBE"},{"pp","gth-pbe-valence"},{"basis",{{"data","SIPP_SR"}}},{"dispersion",disp},
                     {"xc",{{"fit","Delta"},{"mesh",{{"cellKind","Becke"},{"nRadial",20},{"angularDegree",11}}}}},
-                    {"scf",{{"minDeltaRhoPerElectron",1e-8}}},{"solid",{{"xcMeshSymmetric",false}}},
+                    {"scf",{{"minDeltaRhoPerElectron",1e-8}}},{"solid",{{"meshSymmetric",false}}},
                     {"postSCF",{{{"gradient",{{"cell",true}}}}}}};
     };
     struct Out { double Etot; json grad; };

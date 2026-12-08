@@ -52,10 +52,10 @@ RunOptions AtomOptions(const RunOptions& asked)
         o.model=kAtomDefaultModel;
         filled.push_back({"model", Hamiltonian::Name(kAtomDefaultModel), "the radial atom's reference model (Saito's HF tables are its oracle)"});
     }
-    if (!o.xcMesh)
+    if (!o.quadratureMesh)
     {
-        o.xcMesh=kAtomMeshDefault;
-        filled.push_back({"xcMesh", "radial-only MHL", "the atom's density is spherical by construction, so one direction is exact; nRadial climbs to eps"});
+        o.quadratureMesh=kAtomMeshDefault;
+        filled.push_back({"mesh", "radial-only MHL", "the atom's density is spherical by construction, so one direction is exact; nRadial climbs to eps"});
     }
     if (!o.ortho)
     {
@@ -240,9 +240,9 @@ std::shared_ptr<const AtomSetup> AtomSetup::Resolve(const Structure& atom, const
     // THE RADIAL-ONLY ALIAS (V-XC-ONE-TERM step 5, controller 2026-11-14: deck backward compatibility).  Before AngularKind::None the atom
     // spelled its radial-only set Lebedev at degree 0, the 1-direction rule: the SAME points (one direction at 4 pi).  On the atom that
     // spelling still reads as it always did, now under its own name, so the admission rule and the reports see what the mesh IS.
-    if (o.xcMesh->angular==qcMesh::AngularKind::Lebedev && o.xcMesh->angularDegree==0) o.xcMesh->angular=qcMesh::AngularKind::None;
-    if (o.xcMesh->angular==qcMesh::AngularKind::None) o.xcMesh->angularDegree=0;   // not read by the rule: one value, one mesh ID
-    s->xcMesh=*o.xcMesh;
+    if (o.quadratureMesh->angular==qcMesh::AngularKind::Lebedev && o.quadratureMesh->angularDegree==0) o.quadratureMesh->angular=qcMesh::AngularKind::None;
+    if (o.quadratureMesh->angular==qcMesh::AngularKind::None) o.quadratureMesh->angularDegree=0;   // not read by the rule: one value, one mesh ID
+    s->quadratureMesh=*o.quadratureMesh;
     // The seed: filled by AtomOptions (kAtomDefaultSeed, the core guess) unless stated, and a stated SAD reads the run's own atom: the GTH
     // pseudo-atom at its Zion (the valence library), else all-electron.
     if (o.seed==ChargeDensity::SeedStrategy::Default) throw std::logic_error("AtomSetup: AtomOptions left the seed unfilled");
@@ -269,7 +269,7 @@ std::shared_ptr<const AtomSetup> AtomSetup::Resolve(const Structure& atom, const
             "state a basis that supports DFT, or HF");
     // The Vxc product space's admission (pin 30), asked HERE, before the basis and the Hamiltonian are built, as the molecule and the cell
     // ask it (Group face step 3b): until then the atom met it only as the Hamiltonian factory's throw, after the work was done.
-    if (densityFock) RequireVxcAdmitted(*s->structure, o.vxcFit, s->xcMesh, "atom");
+    if (densityFock) RequireVxcAdmitted(*s->structure, o.vxcFit, s->quadratureMesh, "atom");
     // THE CONFIGURATION (OOD row "The common Setup", seam (1), 2026-12-03): resolved HERE, so a configuration that cannot run is refused by
     // Admit as a value, and the setup carries the spin channels it occupies, as every other kind's does.
     {

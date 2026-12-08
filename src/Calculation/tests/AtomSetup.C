@@ -98,10 +98,10 @@ TEST(AtomSetup, ABasisWithoutDFTIntegralsOnADensityFunctionalAtomIsRefusedByName
 
 TEST(AtomSetup, ARadialOnlyMeshSpelledTheOldWayReadsAsWhatItIs)
 {
-    RunOptions o; o.xcMesh=kAtomMeshDefault; o.xcMesh->angular=qcMesh::AngularKind::Lebedev; o.xcMesh->angularDegree=0;
+    RunOptions o; o.quadratureMesh=kAtomMeshDefault; o.quadratureMesh->angular=qcMesh::AngularKind::Lebedev; o.quadratureMesh->angularDegree=0;
     const auto s=AtomSetup::Resolve(8, 0, o);
-    EXPECT_EQ(s->xcMesh.angular, qcMesh::AngularKind::None);
-    EXPECT_EQ(s->opts.xcMesh->angular, qcMesh::AngularKind::None);
+    EXPECT_EQ(s->quadratureMesh.angular, qcMesh::AngularKind::None);
+    EXPECT_EQ(s->opts.quadratureMesh->angular, qcMesh::AngularKind::None);
 }
 
 TEST(AtomSetup, OnlyOneAtomIsAdmitted)

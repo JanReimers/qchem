@@ -54,7 +54,7 @@ void WithAlN(double a0, double c0, double u0, const char* label,
     RunOptions o; o.Nelec=16; o.species={{"Al",3},{"N",5}}; o.label=label; o.scf=p;
     o.model=Hamiltonian::Model::PADE;   // the GTH-PADE PPs' own functional, and CP2K's &PADE
     o.solid.cellStrainAllowance=0.07;   // CP2K's minimum is 5.4 % compressed in c from the experimental start
-    o.solid.xcMeshSymmetric=false;      // a FREE geometry run: one plain Becke mesh at every point
+    o.solid.quadratureMeshSymmetric=false;      // a FREE geometry run: one plain Becke mesh at every point
     // STATED GRIDS: the default accuracy's raster pilot at CP2K's cell (2026-11-22, its "a deck restates these grids as" line: the ball
     // doubled to cutoffFactor 16, Becke (100, 53); its audit reference needed 3.05 GB, "it may not fit"), so the twin and the cold run skip it.
     o.accuracy.eps=0.0;
@@ -62,7 +62,7 @@ void WithAlN(double a0, double c0, double u0, const char* label,
     o.solid.tolerances.rasterX=o.solid.tolerances.xcRasterX=19.35139721329466;
     o.solid.tolerances.vlocRasterX=21.583068172270572;
     o.solid.tolerances.vlocEps=1e-6;
-    o.xcMesh=qcMesh::BeckeXCParams(100, 2.0, 53);
+    o.quadratureMesh=qcMesh::BeckeXCParams(100, 2.0, 53);
     const auto setup=SolidSetup::Resolve(Lattice_3D(cell, ivec3_t(2,2,2)), {.file="valence_lowq_aln.bsd"}, o);
     auto run=MakeSolidGeometryRun(setup, {SCFStage{p, SCFAccelerators::Type::Auto}}, nullptr, SolidSession::Carry::AO, /*relaxCell*/true);
     const PESGeometry ref=run.surface->Reference();
