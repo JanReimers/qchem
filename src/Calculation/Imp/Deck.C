@@ -1362,7 +1362,7 @@ Materials::Material Resolve(RunSpec& spec)
             {
                 // Controller ruling 2026-12-01 (priority 1): an energy-only stage stays energy-only for an ENERGY run (user 2026-11-30), but a
                 // gradient at an energy-converged D can be wrong in its leading order, so the final stage must certify stationarity.
-                const SCFParams& fin=spec.Stages().back().scf;
+                const SCFParams fin=spec.Stages().back().scf;   // a COPY: Stages() returns its vector by value, so a reference would dangle
                 if (!fin.MinFD && !fin.MinΔρPerElectron)
                     throw std::runtime_error(who+"forces need a stationary density, and the final SCF stage gates neither [F,D] nor the density change "
                                              "-- To fix this, please state scf.minFD (or minDeltaRhoPerElectron)");
