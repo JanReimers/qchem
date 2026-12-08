@@ -4786,3 +4786,30 @@ still match a test name) at QCHEM_OPENMP_THREADS=4 with archer: 104 pass, 0 race
 `RealComplexTerms.ARealTRIMGPWBlockGivesTheOneElectronAndPPForcesAndVirialsAndNamesTheRest`, an unordered reduction (it changes from run to run at 4
 threads and is exact serially) = the 3I row.  The lazy caches TSan has not reported yet (`Ω::SelfRNLM`, `Cache3::get`, the
 `PrimitiveStore::Use` single-thread assert) = the 3J row.
+
+## ✅ Unordered force / virial reductions: three arrival-order folds, now summed in item order (lane H, 2026-12-08, lane-h-reduction; OpenWork §3I)
+
+**The row as filed (lane H, 2026-12-08, from the TSan weekly):**
+
+| **A force / virial walk sums in a thread-dependent order: it changes run to run at a FIXED thread count** (lane H, 2026-12-08, from the TSan weekly) | `RealComplexTerms.ARealTRIMGPWBlockGivesTheOneElectronAndPPForcesAndVirialsAndNamesTheRest` at QCHEM_OPENMP_THREADS=4 (TSan tree, archer): \|V_c - V_r\| 1.27e-13 in one run, 8.9e-16 in the next; `Stress` vs `MakeVirial/Ω` misses EXPECT_DOUBLE_EQ by ~4e-15 relative (line 854); serial it is exact.  An unordered reduction = a CODE DEFECT (CLAUDE.md), never a looser gate; the routine sweeps are serial, so only the weekly sees it | find the reduction in the kinetic + PP + Pulay force/virial walk on a GPW block (atomic / critical accumulation, or partials summed in completion order) and order it; the gate stays bit-for-bit · `Records/OpenWork_History5.md` "TSan weekly" |
+
+**Verdict: three arrival-order folds.**  Each walked its work items under `#pragma omp parallel for schedule(dynamic)`, kept per-thread
+partials, and summed them under `omp critical`: the summation order was the order threads FINISHED, so the bits changed run to run at a fixed
+thread count (a CODE DEFECT by CLAUDE.md, never a looser gate).  The fix keeps one slot per work item whose size depends only on the work, and sums
+the slots in item order after the loop, on the serial and threaded paths alike, so the result is the same bits at ANY thread count (stronger than
+the round-robin accumulators of the collocation scatter, which are deterministic only at a fixed count).
+- **GPW potential pullback (force)** (`PG_Cart_MnD/Evaluator.C` `IntegratePotentialPullbackFolded`, 2c58f3f57): one (G_i, G_j) pair per shell pair,
+  added to the shells' sites in shell-pair order (a shell spanning two sites now throws `logic_error`).
+- **Its virial** (`IntegratePotentialVirialFolded`, 2c58f3f57): ten doubles per shell pair, summed in shell-pair order.
+- **The periodic Becke weight response** (`Structure/Imp/MeshFactory.C` `PeriodicBeckeResponse::Pullback`, 2dc51eb25): the same defect, found by the
+  sweep for the pattern; fixed chunks of max(64, n/1024) points, partials summed in chunk order.  The molecular Becke response is serial; the other
+  threaded loops in MeshFactory partition their OUTPUT, so they are fine.
+
+**Gates** (each fails on the old code, passes on the new; sweeps are serial, so each sets its own worker count through `ScopedWorkerThreads` and
+asserts it took): `RealComplexTerms` ARealTRIMGPWBlockGivesTheOneElectronAndPPForcesAndVirialsAndNamesTheRest now computes F and V at 1 and 4 workers
+and compares bit for bit (|F_c-F_r| = |V_c-V_r| = 0 at 1, 2, 4, 8 threads; the test went 8 s -> 19 s);
+`LatticeMesh.ThePeriodicBeckeWeightResponseIsTheSameBitsAtAnyWorkerCount` (new, 2 s; red 3 of 3 runs on the old code).
+
+**Sweep** (`~/Code/qchem6-runs/sweeps/lane-h-reduction/`): base 0c6106041 2176/2176, fix 2dc51eb25 2177/2177, anchordiff 0 moved of 2152 at 1e-10;
+RelChecked `allTests` builds (rc 0).  Not re-run: the TSan tree (the weekly will show it).
+
