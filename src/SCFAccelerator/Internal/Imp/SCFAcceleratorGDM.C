@@ -19,6 +19,14 @@ namespace qchem::SCFAccelerators
 using std::cout;
 using std::endl;
 
+// ONE [GDM] diagnostic line, written as ONE piece: formatted into its own buffer, then handed to cerr's streambuf in a single sputn when
+// the temporary dies.  The per-block accelerators run on threads, and a plain `std::cerr << a << b` chain interleaved with another block's
+// and raced on cerr's format state (TSan weekly, 2026-12-07).  (std::osyncstream would do this; libc++ still ships it as experimental.)
+struct DiagLine : std::ostringstream
+{
+    ~DiagLine() { const std::string s=str(); std::cerr.rdbuf()->sputn(s.data(), (std::streamsize)s.size()); }
+};
+
 // Scalar conjugate that is the IDENTITY for real T (std::conj(double) would promote to complex).
 static inline double Conj(double x){return x;}
 static inline dcmplx Conj(dcmplx z){return std::conj(z);}
@@ -73,6 +81,9 @@ template <class T> void tSCFIrrepAcceleratorGDM<T>::UseFD(const hmat_t<T>& F, co
     itsFp = itsLASolver->Transform(F);           // F' = Vd F V (orthonormal basis)
     const mat_t<T> E = OrbitalGradient<T>(itsFp, DPrime);   // [F',D'] commutator (anti-Hermitian)
     itsEn = GradientNorm<T>(E);
+    // Did this reading see a DENSITY (orbitals held, or a non-zero D')?  The composite decides from every block at once (see
+    // SCFAcceleratorGDM::CanLineSearch): one block's zero D' may be an honest empty irrep or spin block.
+    itsSawADensity = itsHaveC || std::real(blazem::norm(DPrime))>0.0;
     // STANDING-PRECONDITION half 1 (Engageable): is D' IDEMPOTENT, i.e. integer occupations?  For Hermitian
     // D', Tr(D'^2) = sum_ij |D'_ij|^2, so the defect Tr(D') - Tr(D'^2) is >= 0 and vanishes iff every
     // occupation is 0 or 1.  Fermi smearing makes it O(kT * N_frontier) -- enormous beside the tolerance --
@@ -98,7 +109,7 @@ template <class T> void tSCFIrrepAcceleratorGDM<T>::UseFD(const hmat_t<T>& F, co
         const bool idem = std::fabs(g*trD-trD2) < 1e-6*std::max(1.0,g*trD);
         if (idem) { itsCap=g; itsNocc=(size_t)std::lround(trD/g); }
         if (itsIdempotent && !idem)
-            std::cerr << "[GDM] DECLINING to engage: D' is not idempotent (Tr(D')=" << trD
+            DiagLine() << "[GDM] DECLINING to engage: D' is not idempotent (Tr(D')=" << trD
                       << " vs Tr(D'^2)=" << trD2 << ", capacity " << g << ") -- fractional (Fermi-smeared) occupations are outside "
                          "the integer-occupation determinant manifold GDM rotates." << std::endl;
         itsIdempotent = idem;
@@ -125,7 +136,7 @@ template <class T> void tSCFIrrepAcceleratorGDM<T>::UseFD(const hmat_t<T>& F, co
         }
         const bool ok = std::fabs(inBlock-(double)(itsCap*itsNocc)) < 1e-6*(double)(itsCap*itsNocc);
         if (itsBlockOccupied && !ok)
-            std::cerr << "[GDM] DECLINING to engage: the occupied density is NOT this block's leading " << itsNocc
+            DiagLine() << "[GDM] DECLINING to engage: the occupied density is NOT this block's leading " << itsNocc
                       << " orbitals (Tr(D')/" << itsCap << " = " << itsNocc << " occupied, but Tr(D'P_leading) = " << inBlock
                       << " of " << itsCap*itsNocc << ").  D' is idempotent, so the occupied set is a non-aufbau one -- MOM's"
                          " overlap pick.  GDM rotates a leading-index block, so its gradient would sit on a different"
@@ -219,7 +230,7 @@ template <class T> bool tSCFIrrepAcceleratorGDM<T>::ComputeStep()
                 if (k<no && c>=no) moved++;                     // a virtual promoted into the occupied block
                 blazem::column(Cnew,k) = (c<no) ? blazem::column(CoccPC,c) : blazem::column(CvirPC,c-no);
             }
-            std::cerr << "[GDM] AUFBAU RE-PICK (block occ " << no << "): lowest virtual " << ev[0]
+            DiagLine() << "[GDM] AUFBAU RE-PICK (block occ " << no << "): lowest virtual " << ev[0]
                       << " < highest occupied " << eo[no-1] << " Ha -- " << moved
                       << " orbital(s) swapped into the occupied block, CG restarted" << std::endl;
             itsCp = Cnew;
@@ -229,7 +240,7 @@ template <class T> bool tSCFIrrepAcceleratorGDM<T>::ComputeStep()
         }
         else if (itsRepicks == itsParams.AufbauMaxRepicks)
         {
-            std::cerr << "[GDM] AUFBAU RE-PICK GAVE UP after " << itsRepicks << " swaps in this block (occ " << no
+            DiagLine() << "[GDM] AUFBAU RE-PICK GAVE UP after " << itsRepicks << " swaps in this block (occ " << no
                       << "): the frontier crosses back after every swap, so it has NO integer aufbau solution -- the"
                          " ground state is fractional (use smearing).  Continuing on the non-aufbau manifold." << std::endl;
             itsRepicks++;                                       // say it once
@@ -418,11 +429,23 @@ bool SCFAcceleratorGDM::RejectStep()
     return all;
 }
 
+// A READING AGAINST NO DENSITY IS NOT A MEASUREMENT (OpenWork §3D "GDM from a molecule's SAD seed", lane A 2026-12-07; decided here, at
+// the composite, per lane B's review).  Before the wave function's first fill every block's D' is the ZERO placeholder (tIrrepWF's
+// constructor), so the seed Fock's UseFD read [F',0] = 0 exactly in every block -- under any engage gate -- and a standalone GDM then
+// line-searched iteration 1 from the raw seed orbitals (H2O LDA from its matrix-free SAD seed: E(t=0) +45.7 Ha, refused at +42 Ha, where
+// DIIS's first diagonalisation lands at -9.3).  The placeholder is zero in EVERY block at once, while an honest empty block (an empty irrep,
+// CH4 C2v's a2; an empty spin block) sits beside occupied ones whose D' is not: so the reading is unmeasured only when NO block saw a density.
+// Decided per block it held a Ladder's GDM rung back one iteration after hand-off on the empty block's zero (lane B's review).
 bool SCFAcceleratorGDM::CanLineSearch() const
 {
     if (itsIrreps.empty()) return false;
-    for (auto k:itsIrreps) if (!k->Ready()) return false;
-    return true;
+    bool sawADensity=false;
+    for (auto k:itsIrreps)
+    {
+        if (!k->Ready()) return false;
+        sawADensity = sawADensity || k->SawADensity();
+    }
+    return sawADensity;
 }
 
 // The STANDING precondition, per irrep (see the interface contract): optimistically true before any UseFD

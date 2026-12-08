@@ -31,25 +31,25 @@
         "site": 0,
         "l": 2,
         "U_eV": 2.0,
-        "projector": "siteShells"
+        "projector": "siteLMultiplets"
       },
       {
         "site": 1,
         "l": 2,
         "U_eV": 2.0,
-        "projector": "siteShells"
+        "projector": "siteLMultiplets"
       },
       {
         "site": 2,
         "l": 2,
         "U_eV": 2.0,
-        "projector": "siteShells"
+        "projector": "siteLMultiplets"
       },
       {
         "site": 3,
         "l": 2,
         "U_eV": 2.0,
-        "projector": "siteShells"
+        "projector": "siteLMultiplets"
       }
     ]
   },

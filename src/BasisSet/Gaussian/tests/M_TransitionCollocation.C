@@ -338,7 +338,7 @@ TEST(GPWTolerances, DefaultsAreTodaysBehaviourAndTheRetiredEnvironmentIsIgnoredA
     for (const auto& r : set)
     {
         if (r.name=="GPW_SCREEN_EPS")  { sawScreen=true; EXPECT_EQ(r.deckKey,"solid.tolerances.screenEps"); }
-        if (r.name=="QCHEM_BECKE_NR")  { sawNR=true;     EXPECT_EQ(r.deckKey,"xc.mesh.nRadial"); }
+        if (r.name=="QCHEM_BECKE_NR")  { sawNR=true;     EXPECT_EQ(r.deckKey,"mesh.nRadial"); }
     }
     EXPECT_TRUE(sawScreen && sawNR);
     EXPECT_EQ(GPWTolerances{}.screenEps, 1e-10) << "a retired variable must not reach the typed default";
@@ -418,10 +418,12 @@ TEST(GPWTolerances, TheExpRecurrenceIsUlpLevelAndTheRouteIsPerBasis)
 // several k (Gamma, a TRIM, two generic) on a two-atom cell, the series route equals the per-k definition block by block.  The
 // series repeats the per-k arithmetic term for term, so the two agree to the last bit; the bound allows a roundoff ulp.
 namespace {
-void SeriesEqualsPerK(BasisSetData data, const UnitCell& cell, const char* what)
+//! \a file: a basis FILE to read instead of \a data (the MOLOPT case, whose ExponentSets span several l).
+void SeriesEqualsPerK(BasisSetData data, const UnitCell& cell, const char* what, const std::string& file="")
 {
     using Evaluators::PG_Cart_MnD::NR_Evaluator;
-    std::shared_ptr<const BasisSet::Real_BS> bs(Factory(data, &cell, Engine::MnD, Angular::Cartesian));
+    std::shared_ptr<const BasisSet::Real_BS> bs(file.empty() ? Factory(data, &cell, Engine::MnD, Angular::Cartesian)
+                                                             : FactoryFromFile(file, &cell, Engine::MnD, Angular::Cartesian));
     const NR_Evaluator* ev=nullptr;
     size_t n=0;
     for (auto ibs : const_cast<BasisSet::Real_BS&>(*bs).Iterate<BasisSet::Real_OIBS>())
@@ -455,19 +457,58 @@ void SeriesEqualsPerK(BasisSetData data, const UnitCell& cell, const char* what)
         {
             double scale=0;
             const double d=maxDiff(o.series, o.perK, scale);
+            // The local Gaussian's series is built by ExponentSet pair (MakeLocalGaussianSeries: one Hermite3 per primitive triple, the
+            // operator's monomials summed inside), the per-k reference by function pair, term by term: the same terms in another order, so
+            // its gate is summation roundoff (a few hundred terms per element at ~1e-16 each), not the bit-identity of the other three.
+            const double tol = std::string(o.name)=="local Gaussian" ? 1e-13 : 1e-14;
             EXPECT_GT(scale, 0.0) << what << " " << o.name;
-            EXPECT_LE(d, 1e-14*scale) << what << " " << o.name << " at k=(" << k.x << "," << k.y << "," << k.z << ")";
+            EXPECT_LE(d, tol*scale) << what << " " << o.name << " at k=(" << k.x << "," << k.y << "," << k.z << ")";
+            if (std::string(o.name)=="local Gaussian")
+                std::printf("  [series vs per-k] %-28s local Gaussian k=(%g,%g,%g)  max|d| %.2e (scale %.2e)\n", what, k.x,k.y,k.z, d, scale);
         }
     }
     // The memo is a function of its inputs: a second call at another k reads the same series and still matches.
     const auto phase=PhaseOf(rvec3_t(0.375,-0.125,0.25));
     double scale=0;
-    EXPECT_LE(maxDiff(ev->MakeLocalGaussian(phase,cell,&cell,opForZ), ev->MakeLocalGaussianPerK(phase,cell,&cell,opForZ), scale), 1e-14*scale);
+    EXPECT_LE(maxDiff(ev->MakeLocalGaussian(phase,cell,&cell,opForZ), ev->MakeLocalGaussianPerK(phase,cell,&cell,opForZ), scale), 1e-13*scale);
 }
 } // namespace
 
 TEST(LatticeSeries, TheRResolvedRouteEqualsThePerKRoute_Si)  { SeriesEqualsPerK(BasisSetData::SIPP_SR, SiCell(),  "Si SIPP_SR"); }
 TEST(LatticeSeries, TheRResolvedRouteEqualsThePerKRoute_MnO) { SeriesEqualsPerK(BasisSetData::VALENCE_LOWQ_VA, MnOCell(), "MnO valence (d shells)"); }
+//! MOLOPT: every contraction of an atom on one exponent vector, so an ExponentSet holds s, p and d members together (the case the
+//! set-blocked local Gaussian exists for; LiCoO2's local-PP SHORT).  The local Gaussian ONLY, at Gamma and one non-TRIM k, in a 14 bohr
+//! box: the per-function reference is the slow kernel this replaced (the four-k, four-operator SeriesEqualsPerK on the 9-10 bohr water box
+//! ran 39 min), and the S / T / nuclear series do not change with it.
+TEST(LatticeSeries, TheSetBlockedLocalGaussianEqualsThePerFunctionKernel_WaterMolopt)
+{
+    using Evaluators::PG_Cart_MnD::NR_Evaluator;
+    UnitCell cell(Matrix3D<double>(14.0,0.0,0.0, 0.0,14.5,0.0, 0.0,0.0,15.0));
+    cell.AddAtom(8, {0.50,0.50,0.50});
+    cell.AddAtom(1, {0.565,0.555,0.50});
+    cell.AddAtom(1, {0.45,0.56,0.50});
+    std::shared_ptr<const BasisSet::Real_BS> bs(FactoryFromFile("dzvp_molopt_gth.bsd", &cell, Engine::MnD, Angular::Cartesian));
+    const NR_Evaluator* ev=nullptr; size_t n=0;
+    for (auto ibs : const_cast<BasisSet::Real_BS&>(*bs).Iterate<BasisSet::Real_OIBS>()) { ev=dynamic_cast<const NR_Evaluator*>(ibs); n=ibs->GetNumFunctions(); break; }
+    ASSERT_NE(ev, nullptr);
+    auto opForZ=[](int)
+    {
+        LatticeSum1E::GaussianFunction g; g.alpha=0.9;
+        g.terms.push_back({{0,0,0},-1.3});
+        g.terms.push_back({{2,0,0},0.4}); g.terms.push_back({{0,2,0},0.4}); g.terms.push_back({{0,0,2},0.4});
+        return g;
+    };
+    for (const rvec3_t& k : {rvec3_t(0,0,0), rvec3_t(0.25,0.0,0.125)})
+    {
+        const chmat_t a=ev->MakeLocalGaussian(PhaseOf(k),cell,&cell,opForZ), b=ev->MakeLocalGaussianPerK(PhaseOf(k),cell,&cell,opForZ);
+        double d=0, scale=0;
+        for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++)
+        {   d=std::max(d,std::abs(dcmplx(a(i,j))-dcmplx(b(i,j)))); scale=std::max(scale,std::abs(dcmplx(b(i,j)))); }
+        std::printf("  [series vs per-k] water dzvp_molopt_gth 14 bohr  local Gaussian k=(%g,%g,%g)  max|d| %.2e (scale %.2e)\n", k.x,k.y,k.z, d, scale);
+        ASSERT_GT(scale, 0.0);
+        EXPECT_LE(d, 1e-13*scale) << "the set-blocked series and the per-function kernel differ beyond summation roundoff";
+    }
+}
 
 // ---- THE PER-KERNEL 1E SERIES SCREEN (lane B 2026-11-10; NR_Evaluator::KernelBound, doc/Pins.md pin 1) ---------------------------
 // The overlap and kinetic series used to screen on the pair prefactor exp(-mu d^2) alone, and so dropped kinetic terms up to 1.9e-6 Ha
@@ -751,4 +792,99 @@ TEST(M_PrimitiveLevels, TheReferenceWalkRoutesEachPrimitivePair)
     ASSERT_GT(sr, 1e-6); ASSERT_GT(sg, 1e-8);
     EXPECT_LT(dr, 1e-9*sr) << "the routed walk and the kernel collocate different densities";
     EXPECT_LT(dg, 1e-9*sg) << "the routed jet walk and the kernel's jets pull back different gradients";
+}
+//! THE SET-BLOCKED LOCAL GAUSSIAN BUILDS ONE HERMITE3 PER (ExponentSet pair, image, operator image, primitive triple) (user 2026-12-07: "as
+//! much sharing of exponents as possible, across polarization/l 'shells'").  MOLOPT water: O's five contractions (s s p p d) are ONE set,
+//! each H's three (s s p) one more, so 3 sets over 11 contractions; the census (collocate_census) counts the builds against the triples the
+//! visits hold.  The per-function kernel built (or looked one up in Cache3) once per component pair and operator monomial.
+TEST(LatticeSeries, TheLocalGaussianBuildsOneHermite3PerExponentSetTriple)
+{
+    using Evaluators::PG_Cart_MnD::NR_Evaluator;
+    const UnitCell cell=WaterBox();
+    std::shared_ptr<const BasisSet::Real_BS> bs(FactoryFromFile("dzvp_molopt_gth.bsd", &cell, Engine::MnD, Angular::Cartesian));
+    const NR_Evaluator* ev=nullptr;
+    for (auto ibs : const_cast<BasisSet::Real_BS&>(*bs).Iterate<BasisSet::Real_OIBS>()) { ev=dynamic_cast<const NR_Evaluator*>(ibs); break; }
+    ASSERT_NE(ev, nullptr);
+    auto opForZ=[](int)
+    {
+        LatticeSum1E::GaussianFunction g; g.alpha=0.9;
+        g.terms.push_back({{0,0,0},-1.3});
+        g.terms.push_back({{2,0,0},0.4}); g.terms.push_back({{0,2,0},0.4}); g.terms.push_back({{0,0,2},0.4});
+        return g;
+    };
+    Diagnostics::Scoped on("collocate_census");
+    report::Run run("LatticeSeries local Gaussian census");
+    (void)ev->MakeLocalGaussian(PhaseOf(rvec3_t(0,0,0)), cell, &cell, opForZ);
+    const report::json& r=report::CurrentRunReport();
+    ASSERT_TRUE(r.contains("localGaussianCensus")) << "the census did not report";
+    const report::json& c=r.at("localGaussianCensus");
+    EXPECT_EQ(c.at("exponentSets").get<long>(), 3) << "O's s s p p d and each H's s s p share one exponent list: one set per atom";
+    EXPECT_EQ(c.at("contractions").get<long>(), 11);
+    EXPECT_GT(c.at("visits").get<long>(), 0);
+    EXPECT_EQ(c.at("hermite3Builds").get<long>(), c.at("primitiveTriples").get<long>())
+        << "one Hermite3 per (ExponentSet pair, image, operator image, primitive triple)";
+}
+
+//! THE MOLOPT ROUTING GATE at FIXED D (lane S 2026-12-07; controller: the short-tier twin of the long SCF gate
+//! GPW_H2OBox.Γ_Becke_PrimitivePairsTakeTheirOwnLevel_Long, "the claim doesn't need an SCF").  DZVP-MOLOPT is a GENERAL contraction: every
+//! contraction of an atom carries the atom's sharpest exponent, so routing by contraction pair put EVERY diffuse primitive pair on the finest
+//! level (the defect 0becd2eaf fixed; LiCoO2 1.29e12 box points per collocation against 7.1e10).  The H2O box of that gate (12 bohr, the
+//! probe's geometry re-expressed, decks/probes/H2O_dzvp_molopt.json) on the ladder the gate's run builds (densityEcut 25 Ha, levels / 4).
+//! The census is a property of the geometry and the routing (GeometryOnlyScreener), so any Hermitian D serves; the adjoint identity is
+//! linear in D and V, so a random pair tests it everywhere.  One collocation and one gather: no SCF.
+TEST(M_PrimitiveLevels, MoloptWaterPairsCollocateOnTheirOwnLevelAndGatherIsTheAdjoint)
+{
+    const double L=12.0, s=15.0/L;
+    UnitCell cell(Matrix3D<double>(L,0.0,0.0, 0.0,L,0.0, 0.0,0.0,L));
+    cell.AddAtom(8, {0.5, 0.5,                 0.5+(0.4508-0.5)*s});
+    cell.AddAtom(1, {0.5, 0.5+(0.5954-0.5)*s,  0.5+(0.5246-0.5)*s});
+    cell.AddAtom(1, {0.5, 0.5+(0.4046-0.5)*s,  0.5+(0.5246-0.5)*s});
+    std::shared_ptr<const BasisSet::Real_BS> bs(FactoryFromFile("dzvp_molopt_gth.bsd", &cell, Engine::MnD, Angular::Cartesian));
+    const LatticeCollocation* lc=nullptr; size_t n=0;
+    for (auto ibs : const_cast<BasisSet::Real_BS&>(*bs).Iterate<BasisSet::Real_OIBS>()) { lc=dynamic_cast<const LatticeCollocation*>(ibs); n=ibs->GetNumFunctions(); break; }
+    ASSERT_NE(lc, nullptr);
+    const Ladder lad{{ivec3_t(48,48,48), ivec3_t(24,24,24), ivec3_t(12,12,12)}, {25.0, 6.25, 1.5625}};
+    // eps 1e-6, not CollocationEps() (1e-10): the routing (each primitive pair's level) does not depend on the screen, and the
+    // cube reach of the diffuse MOLOPT pairs at 1e-10 (~23 bohr) wraps a 12 bohr box ~4x per axis: the test took 26 s at 1e-10, 7 s here.
+    const GeometryOnlyScreener screen(1e-6);
+    const mat_t<dcmplx> dD=RandomMatrix(n, 0x6A09E667F3BCC909ULL, true);
+    chmat_t D(n); for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++) D(i,j)=dcmplx(dD(i,j).real(),0.0);
+    const auto ph=PhaseOf(rvec3_t(0,0,0));
+    Diagnostics::Scoped on("collocate_census");
+    report::Run run("M_PrimitiveLevels MOLOPT water");
+    const std::vector<rvec_t> rho=lc->CollocateDensity(D, ph, cell, lad.N, lad.ecut, screen, kHartreeOnly);
+    // The census.
+    const report::json& r=report::CurrentRunReport();
+    ASSERT_TRUE(r.contains("collocateCensus")) << "the census did not report (collocate_census)";
+    const report::json& c=r.at("collocateCensus");
+    const long finer=c.at("finerThanOwn").get<long>();
+    const double walked=c.at("walked").at("boxPoints").get<double>(), routed=c.at("contractionRouted").at("boxPoints").get<double>();
+    long coarse=0; const auto& byLevel=c.at("walked").at("cubesByLevel");
+    for (size_t l=1;l<byLevel.size();l++) coarse+=byLevel.at(l).get<long>();
+    std::printf("  [primitive levels] water dzvp-molopt 12 bohr: cubes %ld (coarser than L0 %ld), finer than own %ld; box points %.3e walked vs %.3e contraction-routed\n",
+                c.at("walked").at("cubes").get<long>(), coarse, finer, walked, routed);
+    EXPECT_EQ(finer, 0) << "a primitive pair was collocated on a finer level than its own exponent needs";
+    EXPECT_GT(coarse, 0) << "the diffuse primitive pairs must reach a coarse level (else this gate tests nothing)";
+    EXPECT_LT(walked, 0.9*routed) << "the diffuse primitive pairs did not reach coarser levels";
+    // The gather routes each primitive pair identically: sum_L w_L <rho_L, V_L> = Tr(D h[V]) to roundoff.
+    std::vector<rvec_t> V(rho.size());
+    unsigned long long x=0xBB67AE8584CAA73BULL;
+    for (size_t l=0;l<V.size();l++)
+    {
+        V[l]=rvec_t(rho[l].size());
+        for (size_t g=0;g<V[l].size();g++) { x^=x<<13; x^=x>>7; x^=x<<17; V[l][g]=double(x%2000)/1000.0-1.0; }
+    }
+    const chmat_t h=lc->IntegratePotential(V, ph, cell, lad.N, lad.ecut, screen, 0.0, nullptr, 0.0, kHartreeOnly);
+    double lhs=0.0, scale=0.0;
+    for (size_t l=0;l<V.size();l++)
+    {
+        const double w=cell.GetCellVolume()/double(V[l].size());
+        for (size_t g=0;g<V[l].size();g++) { lhs+=w*rho[l][g]*V[l][g]; scale+=w*std::abs(rho[l][g]*V[l][g]); }
+    }
+    dcmplx rhs(0.0);
+    for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++) rhs+=dcmplx(D(i,j))*dcmplx(h(j,i));
+    std::printf("  [primitive levels adjoint] water dzvp-molopt  <rho,V> %.15e  Tr(D h) %.15e  |diff| %.2e (scale %.2e)\n", lhs, rhs.real(), std::abs(lhs-rhs.real()), scale);
+    ASSERT_GT(scale, 1e-6) << "the pairing must be non-trivial";
+    // Roundoff: two sums of ~1e9 box-point products in different orders, each term bounded by scale; 1e-12 relative is ~1e4 ulps of room.
+    EXPECT_LT(std::abs(lhs-rhs.real()), 1e-12*scale) << "collocate and gather are not exact adjoints on the MOLOPT box";
 }

@@ -172,6 +172,12 @@ Hartree's radial count are not ε-sized and the pilot budgets neither.  At equal
 case, and the multipole adds no accuracy δ lacks.  Against exact J both fitted routes are slower per call at this size; their case is
 scaling (no N⁴ tensor), which needs the direct-J comparison that does not yet exist.
 
+**The verdict (user, 2026-12-08): "Multipole. b) expert option".**  The multipole Hartree is KEPT as an expert route: a deck may state
+`coulomb.fit Multipole` and it runs unchanged, but it is never a default and the route heuristic never picks it (it is not among
+`ChooseCoulombRoute`'s candidates); δ stays the molecular default.  A stated multipole files policy row CoulombFit ("an EXPERT route")
+with the cost ratio above (lane B, 56cf68332).  Nothing is retired and no deck key changes.  The open ε work (the l cut and the
+Hartree's radial count from ε, OpenWork §3A) covers both routes.
+
 
 ## Appendix: the step-3 H probe (temporary, never committed; applies to `src/Calculation/tests/ForceFacade.C` at main 164fb2d60)
 

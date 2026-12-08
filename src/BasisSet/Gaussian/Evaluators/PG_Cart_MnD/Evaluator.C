@@ -338,8 +338,122 @@ public:
         return Phase(GetLatticeSeries(key, [&]
         {
             const std::vector<OpTerm> ops=BuildOpTerms(cl,opForZ,&A);   // periodic: operator over its screened images
-            return MakeLatticeSeries(A, LocalGaussianKernel(ops), PairImages());
+            return MakeLocalGaussianSeries(A, ops);
         }), phase);
+    }
+    //! \brief THE LOCAL-GAUSSIAN SERIES, BLOCKED BY EXPONENTSET PAIR (lane S 2026-12-07, OpenWork §4 "local-PP SHORT"): the series
+    //! \c MakeLatticeSeries(A, LocalGaussianKernel(ops), PairImages()) builds, the same terms in the same layout, from ONE
+    //! \c GaussianRF::Overlap3CSetBlock per (ExponentSet pair, image, operator image) instead of one \c Overlap3C per (function pair, image,
+    //! operator monomial).  Measured on LiCoO2 DZVP-MOLOPT-SR before: the per-function kernel spent 38% building Hermite3 and 10.5% in the
+    //! Cache3 map lookup, the same block for every component pair of a contraction pair and every monomial of the operator.  The image list
+    //! is the per-function one (\c ForImageOffsets reads only the radials' exponents and centres, which an ExponentSet shares), and the
+    //! 3-centre screen is the kernel's (each set's most diffuse exponent).  Equal to the per-function series to summation-order roundoff
+    //! (\c M_PrimitiveLevels gate; the per-k route keeps the per-function kernel as the reference).
+    template <class OpTerms> LatticeSeries MakeLocalGaussianSeries(const UnitCell& A, const OpTerms& ops) const   // OpTerms = std::vector<OpTerm> (declared below)
+    {
+        const double lne=-std::log(kScreenEps());
+        const std::vector<LMultiplet>& sh=LMultiplets();
+        const std::vector<std::vector<size_t>>& X=ExponentSets();
+        const size_t n=size();
+        // the canonical pair index of LatticeSumPerK's (i, j >= i) order
+        std::vector<size_t> rowStart(n,0);
+        for (size_t i=1;i<n;i++) rowStart[i]=rowStart[i-1]+(n-(i-1));
+        auto pairIndex=[&](size_t i, size_t j){ return rowStart[i]+(j-i); };
+        std::vector<std::vector<LatticeSeries::Term>> perPair(n*(n+1)/2);
+        // the operator images, each a run of consecutive terms on one radial
+        struct OpGroup { const GaussianRF* gr; std::vector<Polarization> p; std::vector<double> w; };
+        std::vector<OpGroup> og;
+        for (const auto& ot : ops)
+        {
+            if (og.empty() || og.back().gr!=ot.gr.get()) og.push_back({ot.gr.get(),{},{}});
+            og.back().p.push_back(ot.pol); og.back().w.push_back(ot.c);
+        }
+        struct SetSlot { std::vector<const GaussianRF*> r; std::vector<const Polarization*> p; std::vector<size_t> n, f0; size_t N=0, fMin=0, fMax=0; };
+        auto slot=[&](size_t x)
+        {
+            SetSlot S;
+            for (size_t s : X[x])
+            {
+                S.r.push_back(radials[sh[s].begin]); S.p.push_back(&pols[sh[s].begin]);
+                S.n.push_back(sh[s].end-sh[s].begin); S.f0.push_back(sh[s].begin); S.N+=S.n.back();
+            }
+            S.fMin=sh[X[x].front()].begin; S.fMax=sh[X[x].back()].end-1;
+            return S;
+        };
+        const bool census=CollocateCensusOn();
+        size_t visits=0, builds=0, triples=0;   // census: (set pair, image, operator image) visits, Hermite3 builds, primitive triples
+        std::vector<SetSlot> slots; slots.reserve(X.size());
+        for (size_t x=0;x<X.size();x++) slots.push_back(slot(x));
+        std::vector<double> blk;
+        // Every ORDERED set pair that holds a function pair j >= i (i in xa, j in xb); the scatter keeps exactly those, so each series
+        // term is the per-function kernel's own (pair, image, operator images).  Sets that are contiguous function ranges in order (every
+        // MOLOPT and segmented file) visit each set pair once; interleaved ones (a site's s and p on shared exponents with another set
+        // between them) are visited in both orders, each keeping its own half.
+        for (size_t xa=0;xa<X.size();xa++)
+            for (size_t xb=0;xb<X.size();xb++)
+            {
+                const SetSlot &Sa=slots[xa], &Sb=slots[xb];
+                if (Sb.fMax<Sa.fMin) continue;   // no j >= i in this orientation
+                const size_t i0=Sa.f0[0], j0=Sb.f0[0];
+                const GaussianRF& ra=*radials[i0];
+                const rvec3_t Ri=ra.GetCenter(), cj=radials[j0]->GetCenter();
+                const double ai=MinExponent(i0), aj=MinExponent(j0);
+                blk.assign(Sa.N*Sb.N, 0.0);
+                ForImageOffsets(i0,j0,A,[&](const ivec3_t& nimg, const rvec3_t& Roff)
+                {
+                    const rvec3_t Rj=cj+Roff;
+                    std::vector<GaussianRF> imaged; imaged.reserve(Sb.r.size());
+                    std::vector<const GaussianRF*> rb;
+                    for (const GaussianRF* r : Sb.r) imaged.push_back(r->AtCenter(Rj));
+                    for (const GaussianRF& r : imaged) rb.push_back(&r);
+                    std::fill(blk.begin(), blk.end(), 0.0);
+                    const rvec3_t AB=Ri-Rj; const double AB2=AB*AB;
+                    for (const OpGroup& g : og)
+                    {
+                        const rvec3_t Rc=g.gr->GetCenter();
+                        const double c=g.gr->GetExponents()[0];
+                        const rvec3_t AC=Ri-Rc, BC=Rj-Rc;
+                        if ((ai*aj*AB2 + ai*c*(AC*AC) + aj*c*(BC*BC))/(ai+aj+c) > lne) continue;  // LocalGaussianKernel's screen
+                        const size_t built=GaussianRF::Overlap3CSetBlock(Sa.r.data(), Sa.p.data(), Sa.n.data(), Sa.r.size(),
+                                                                         rb.data(), Sb.p.data(), Sb.n.data(), rb.size(),
+                                                                         *g.gr, g.p.data(), g.w.data(), g.p.size(), blk.data());
+                        if (census)
+                        {
+                            ++visits; builds+=built;
+                            triples+=ra.GetExponents().size()*Sb.r[0]->GetExponents().size()*g.gr->GetExponents().size();
+                        }
+                    }
+                    // scatter into the per-function-pair series (j >= i only: a same-set pair's other orientation is its own term)
+                    size_t fa=0;
+                    for (size_t ia=0;ia<Sa.r.size();ia++)
+                        for (size_t a=0;a<Sa.n[ia];a++,fa++)
+                        {
+                            const size_t i=Sa.f0[ia]+a;
+                            size_t fb=0;
+                            for (size_t ib=0;ib<Sb.r.size();ib++)
+                                for (size_t b=0;b<Sb.n[ib];b++,fb++)
+                                {
+                                    const size_t j=Sb.f0[ib]+b;
+                                    if (j<i) continue;
+                                    perPair[pairIndex(i,j)].push_back({nimg, blk[fa*Sb.N+fb]});
+                                }
+                        }
+                });
+            }
+        LatticeSeries S;
+        S.start.reserve(perPair.size()+1);
+        for (const auto& v : perPair) { S.start.push_back(S.terms.size()); S.terms.insert(S.terms.end(), v.begin(), v.end()); }
+        S.start.push_back(S.terms.size());
+        if (census)
+        {
+            std::cout<<"[local-Gaussian census] "<<X.size()<<" ExponentSets over "<<sh.size()<<" contractions; "<<visits
+                     <<" (set pair, image, operator image) visits; "<<builds<<" Hermite3 builds for "<<triples<<" primitive triples; "
+                     <<S.terms.size()<<" series terms"<<std::endl;
+            if (qchem::report::Depth()>0)
+                qchem::report::Set("localGaussianCensus", qchem::report::json{{"exponentSets",(long)X.size()},{"contractions",(long)sh.size()},
+                    {"visits",(long)visits},{"hermite3Builds",(long)builds},{"primitiveTriples",(long)triples},{"terms",(long)S.terms.size()}});
+        }
+        return S;
     }
     chmat_t MakeLocalGaussianPerK(const cellphase_t& phase, const UnitCell& A, const Structure* cl,
                                   const std::function<Gaussian::LatticeSum1E::GaussianFunction(int)>& opForZ) const
@@ -462,7 +576,7 @@ public:
     //! component c of the shell (the overlap KernelBound with the raw g in the chi_j slot, summed over g's terms).
     double GaussReach(size_t i, const Gaussian::LatticeSum1E::GaussianFunction& g) const
     {
-        const auto [b,e]=ShellRange(i);
+        const auto [b,e]=LMultipletRange(i);
         const rvec_t ea=radials[i]->GetExponents(); const rvec_t& ca=radials[i]->GetCoeffs();
         auto f=[&](double r)
         {
@@ -576,20 +690,20 @@ public:
     //! radial.  \c PGData::Init flattens the basis \c Block by \c Block (one \c GaussianRF + its
     //! polarizations), so a shell IS a contiguous run over which \c radials[i] is the same object -- the
     //! same fact the pointwise sweep's shell hoist uses (PG_Cart::IrrepBasisSet::operator()).
-    struct Shell { size_t begin=0, end=0; };
+    struct LMultiplet { size_t begin=0, end=0; };
     //! The shell partition of the function index range, built once (geometry-fixed) by scanning \c radials
     //! for runs of the same object.  NOT a pointer-keyed container -- an adjacency scan over a flat vector.
-    const std::vector<Shell>& Shells() const
+    const std::vector<LMultiplet>& LMultiplets() const
     {
-        std::lock_guard<std::mutex> lock(itsShellsLock.m);   // lazy, and k-block workers may arrive first (KAxisPlan P1)
-        if (!itsShells.empty() || size()==0) return itsShells;
+        std::lock_guard<std::mutex> lock(itsLMultipletsLock.m);   // lazy, and k-block workers may arrive first (KAxisPlan P1)
+        if (!itsLMultiplets.empty() || size()==0) return itsLMultiplets;
         const GaussianRF* last=nullptr;
         for (size_t i=0;i<size();i++)
         {
-            if (radials[i]!=last) { itsShells.push_back({i,i}); last=radials[i]; }
-            itsShells.back().end=i+1;
+            if (radials[i]!=last) { itsLMultiplets.push_back({i,i}); last=radials[i]; }
+            itsLMultiplets.back().end=i+1;
         }
-        return itsShells;
+        return itsLMultiplets;
     }
 
     // Enumerate the screened cross-cell offsets R for the ordered pair (i,j): chi_i (home, at R_i) vs chi_j at
@@ -691,8 +805,8 @@ public:
         for (const Site& s : st->Sites()) { C.push_back(s.R); Z.push_back(double(s.Z)); }
         rvec3vec_t g(st->GetNumAtoms(), rvec3_t(0,0,0));
         std::vector<double> W; std::vector<rvec3_t> gC;
-        for (const Shell& si : Shells())
-            for (const Shell& sj : Shells())
+        for (const LMultiplet& si : LMultiplets())
+            for (const LMultiplet& sj : LMultiplets())
             {
                 const size_t i0=si.begin, j0=sj.begin, ni=si.end-si.begin, nj=sj.end-sj.begin;
                 W.assign(ni*nj, 0.0);
@@ -723,7 +837,7 @@ public:
         for (const auto& t : g.terms) { pt.push_back(Polarization(t.p)); ct.push_back(t.c); }
         rvec3vec_t F(st->GetNumAtoms(), rvec3_t(0,0,0));
         std::vector<double> W;
-        for (const Shell& si : Shells())
+        for (const LMultiplet& si : LMultiplets())
         {
             const size_t i0=si.begin, ni=si.end-si.begin;
             W.assign(ni*pt.size(), 0.0);
@@ -763,7 +877,7 @@ public:
         Gaussian::LatticeSum1E::GeometryPullback r{rvec3vec_t(st->GetNumAtoms(), rvec3_t(0,0,0)), rmat3d_t(0,0,0, 0,0,0, 0,0,0)};
         double V[3][3]={{0,0,0},{0,0,0},{0,0,0}};
         std::vector<double> W;
-        for (const Shell& si : Shells())
+        for (const LMultiplet& si : LMultiplets())
         {
             const size_t i0=si.begin, ni=si.end-si.begin;
             const double rr=GaussReach(i0, g);                 // MakeOverlap's per-shell reach and keep test
@@ -822,12 +936,12 @@ public:
             const double gg[3]={g.x,g.y,g.z}, xx[3]={X.x,X.y,X.z};
             for (int a=0;a<3;a++) for (int b=0;b<3;b++) V[a][b]+=gg[a]*xx[b];
         };
-        const std::vector<Shell>& shells=Shells();
+        const std::vector<LMultiplet>& lMultiplets=LMultiplets();
         std::vector<double> W;
-        for (size_t s=0;s<shells.size();s++)
-            for (size_t t=s;t<shells.size();t++)
+        for (size_t s=0;s<lMultiplets.size();s++)
+            for (size_t t=s;t<lMultiplets.size();t++)
             {
-                const Shell& si=shells[s]; const Shell& sj=shells[t];
+                const LMultiplet& si=lMultiplets[s]; const LMultiplet& sj=lMultiplets[t];
                 const size_t i0=si.begin, j0=sj.begin, ni=si.end-si.begin, nj=sj.end-sj.begin;
                 const rvec3_t Ri=radials[i0]->GetCenter(), Rj=radials[j0]->GetCenter();
                 const double ai=MinExponent(i0), aj=MinExponent(j0);
@@ -889,7 +1003,7 @@ public:
         const std::vector<size_t> atom=ComponentSites(st, what), fitAtom=fit.ComponentSites(st, what);
         rvec3vec_t F(st->GetNumAtoms(), rvec3_t(0,0,0));
         std::vector<double> ct;
-        for (const Shell& s : fit.Shells())
+        for (const LMultiplet& s : fit.LMultiplets())
         {
             ct.resize(s.end-s.begin);
             for (size_t k=s.begin;k<s.end;k++) ct[k-s.begin]=a[k]*fit.ns[k];
@@ -929,12 +1043,12 @@ public:
             throw std::invalid_argument(std::string(what)+": the partner density is "+std::to_string(Db.rows())+" square for "
                                         +std::to_string(other.size())+" functions");
         const std::vector<size_t> atomA=ComponentSites(st, what), atomB=other.ComponentSites(st, what);
-        const std::vector<Shell>& SA=Shells();
-        const std::vector<Shell>& SB=other.Shells();
+        const std::vector<LMultiplet>& SA=LMultiplets();
+        const std::vector<LMultiplet>& SB=other.LMultiplets();
         rvec3vec_t F(st->GetNumAtoms(), rvec3_t(0,0,0));
         std::vector<double> W;
         // One quartet: slots 0..3 on the evaluators e[], shells sh[], sites at[]; W = factor * weight(P,Q,R,S) * the four norms.
-        auto quartet=[&](const NR_Evaluator* const e[4], const Shell* const sh[4], const std::vector<size_t>* const at[4], double factor, auto weight)
+        auto quartet=[&](const NR_Evaluator* const e[4], const LMultiplet* const sh[4], const std::vector<size_t>* const at[4], double factor, auto weight)
         {
             const size_t o0=sh[0]->begin, o1=sh[1]->begin, o2=sh[2]->begin, o3=sh[3]->begin;
             const size_t n0=sh[0]->end-o0, n1=sh[1]->end-o1, n2=sh[2]->end-o2, n3=sh[3]->end-o3;
@@ -953,7 +1067,7 @@ public:
             for (size_t i=0;i<SA.size();i++) for (size_t j=i;j<SA.size();j++)
                 for (size_t k=0;k<SB.size();k++) for (size_t l=k;l<SB.size();l++)
                 {
-                    const Shell* const sh[4]={&SA[i], &SA[j], &SB[k], &SB[l]};
+                    const LMultiplet* const sh[4]={&SA[i], &SA[j], &SB[k], &SB[l]};
                     quartet(e, sh, at, (i<j ? 2.0 : 1.0)*(k<l ? 2.0 : 1.0),
                             [&](size_t P, size_t Q, size_t R, size_t S){ return double(Da(P,Q))*double(Db(R,S)); });
                 }
@@ -968,7 +1082,7 @@ public:
                 {
                     const size_t P=i*nB+k, Q=j*nB+l;   // the shell pairs (i,k) and (j,l)
                     if (Q<P) continue;
-                    const Shell* const sh[4]={&SA[i], &SB[k], &SA[j], &SB[l]};
+                    const LMultiplet* const sh[4]={&SA[i], &SB[k], &SA[j], &SB[l]};
                     quartet(e, sh, at, P<Q ? 2.0 : 1.0,
                             [&](size_t I, size_t K, size_t J, size_t L){ return double(Da(I,J))*double(Db(K,L)); });
                 }
@@ -1001,8 +1115,8 @@ private:
                                const rmat_t& D, const std::vector<size_t>& atom, rvec3vec_t& F) const
     {
         std::vector<double> W;
-        for (const Shell& si : Shells())
-            for (const Shell& sj : Shells())
+        for (const LMultiplet& si : LMultiplets())
+            for (const LMultiplet& sj : LMultiplets())
             {
                 const size_t i0=si.begin, j0=sj.begin, ni=si.end-si.begin, nj=sj.end-sj.begin;
                 W.assign(ni*nj, 0.0);
@@ -1023,8 +1137,8 @@ private:
                                  double (*V)[3]) const
     {
         std::vector<double> W;
-        for (const Shell& si : Shells())
-            for (const Shell& sj : Shells())
+        for (const LMultiplet& si : LMultiplets())
+            for (const LMultiplet& sj : LMultiplets())
             {
                 const size_t i0=si.begin, j0=sj.begin, ni=si.end-si.begin, nj=sj.end-sj.begin;
                 const size_t a=atom[i0], b=atom[j0];
@@ -1139,8 +1253,8 @@ public:
     double SeriesReach(SeriesKernel K, size_t i, size_t j) const
     {
         const double eps=kScreenEps();
-        const auto [bi,ei]=ShellRange(i);
-        const auto [bj,ej]=ShellRange(j);
+        const auto [bi,ei]=LMultipletRange(i);
+        const auto [bj,ej]=LMultipletRange(j);
         std::string key=(K==SeriesKernel::Overlap ? "S|" : "T|")+KeyOf(eps)+RadialKey(bi,ei)+"#"+RadialKey(bj,ej);
         {
             std::lock_guard<std::mutex> lock(itsReachLock.m);
@@ -1177,7 +1291,7 @@ public:
     }
 private:
     //! The contiguous component run sharing radials[i] (a shell; PGData::Init flattens block by block).
-    std::pair<size_t,size_t> ShellRange(size_t i) const
+    std::pair<size_t,size_t> LMultipletRange(size_t i) const
     {
         size_t b=i, e=i+1;
         while (b>0 && radials[b-1]==radials[i]) b--;
@@ -1369,7 +1483,7 @@ public:
     //! it touches a grid point.  Extracted 2026-08-27 so the walk and the separable-contraction kernel
     //! (doc/CollocationRewritePlan.md step 5) CANNOT DRIFT APART -- they are the same geometry by
     //! construction, not by two copies of the same twenty lines.  Pure move: every expression and its
-    //! evaluation order is unchanged, so \c ForShellPairBox stays bit-identical.
+    //! evaluation order is unchanged, so \c ForLMultipletPairBox stays bit-identical.
     struct BoxGeom
     {
         bool     live=false;      //!< false = screen (1) killed the whole box; nothing to walk
@@ -1443,7 +1557,7 @@ public:
     //   3. contract onto the cube with "Mathieu's trick": the quadratic form factors EXACTLY into three 2-D
     //      exponential tables, e^{-p|u|^2} = T12 T23 T31, so the innermost loop is lp+1 fused multiply-adds
     //      and three table lookups -- no exp, no monomial, no component loop.
-    // ON BY DEFAULT since 2026-08-27 (GPW_CONTRACT_CUBE=0 opts out); ForShellPairBox remains the reference
+    // ON BY DEFAULT since 2026-08-27 (GPW_CONTRACT_CUBE=0 opts out); ForLMultipletPairBox remains the reference
     // and src/BasisSet/Gaussian/tests/M_PG_BoxWalk.C is the oracle.
 
     //! \f$(u+p_a)^{n_a}(u+p_b)^{n_b}=\sum_s\alpha_s u^s\f$ -- the ONE-DIMENSIONAL re-expansion about the
@@ -1461,7 +1575,7 @@ public:
     static double IntPow(double x, int n) { double r=1.0; for (int t=0;t<n;t++) r*=x; return r; }
 
     static constexpr int kMaxPoly=9;      //!< polynomial extent: lp = La+Lb, so L<=4 per shell
-    static constexpr size_t kMaxShell=45; //!< widest Cartesian shell: (L+1)(L+2)/2 = 45 at L=8
+    static constexpr size_t kMaxLMultiplet=45; //!< widest Cartesian shell: (L+1)(L+2)/2 = 45 at L=8
 
     //! The collapsed shell pair: one Gaussian \f$e^{-p|r-P|^2}\f$ times one polynomial in \f$u=r-P\f$,
     //! with the caller's per-component weights already summed in.
@@ -2048,7 +2162,7 @@ public:
         for (size_t t=0;t<nI*nJ;t++) bOut[t]=0.0;
         const rvec_t ei=radials[i0]->GetExponents(), ej=radials[j0]->GetExponents();
         const rvec3_t Ri=radials[i0]->GetCenter(), Rj=radials[j0]->GetCenter()+Roff;
-        double bp[kMaxShell*kMaxShell];
+        double bp[kMaxLMultiplet*kMaxLMultiplet];
         for (size_t ip=0;ip<ei.size();ip++)
             for (size_t jp=0;jp<ej.size();jp++)
             {
@@ -2087,7 +2201,7 @@ public:
         return v;
     }
     //! \brief THE CONTRACTED-CUBE JETS (the fast path of the jet walk, lane H 2026-11-11): for the kept component pairs (\a ia, \a jb) of
-    //! shell pair (\a i0, \a j0) at \a Roff, accumulate into \a acc what \c WalkShellPairBox's jet arm feeds the pullback and the virial:
+    //! shell pair (\a i0, \a j0) at \a Roff, accumulate into \a acc what \c WalkLMultipletPairBox's jet arm feeds the pullback and the virial:
     //! a Cartesian Gaussian's gradient is \f$\partial_x[x^n\ldots e^{-\alpha r^2}]=n\,x^{n-1}\ldots-2\alpha\,x^{n+1}\ldots\f$, the SAME
     //! Gaussian, so each jet is two polarization-shifted pair integrals of the cube's moments (degree l_p+1), and the virial's moment
     //! \f$d_b\partial_a\chi\f$ one shift more (l_p+2).  Layout per kept pair: \a virial false, 6 = \f$\sum V\partial\chi_i\chi_j\f$ (3) then
@@ -2163,28 +2277,28 @@ public:
     //! since 2026-08-27: the separable contraction is 3.6-5.0x faster than the walk AND measurably more
     //! accurate (it carries no per-component screen -- doc/CollocationRewritePlan.md steps 5+6), and step 7
     //! deleted the value cache that used to hide the walk's cost, so the walk is no longer an affordable
-    //! default.  \c CollocationRoute::contractCube false (a unit test's route, bound per basis; the env var is retired, D-ENV 6c) is the opt-OUT, back onto \c ForShellPairBox -- kept because that
+    //! default.  \c CollocationRoute::contractCube false (a unit test's route, bound per basis; the env var is retired, D-ENV 6c) is the opt-OUT, back onto \c ForLMultipletPairBox -- kept because that
     //! walk is the REFERENCE implementation the unit oracle in \c M_PG_BoxWalk.C checks the kernel against.
     bool UseContractCube() const { return itsRoute.contractCube; }
 
     //! \param f called \c f(rasterIndex, fI, fJ) at each point surviving the ellipsoid pre-screen.
     template <class F>
-    void ForShellPairBox(size_t i0, size_t nI, size_t j0, size_t nJ, const rvec3_t& Roff,
+    void ForLMultipletPairBox(size_t i0, size_t nI, size_t j0, size_t nJ, const rvec3_t& Roff,
                          const UnitCell& A, const ivec3_t& N, F&& f, double epsEff=-1.0) const   // epsEff<0: the floor kDensityEps()
-    {   WalkShellPairBox<false>(i0,nI,j0,nJ,Roff,A,N,std::forward<F>(f),epsEff); }
-    //! The components and their r-GRADIENTS at one walk point (\c ForShellPairBoxJets): \c f[a] and \c g[c][a] = \f$\partial_c\f$ of it, and
+    {   WalkLMultipletPairBox<false>(i0,nI,j0,nJ,Roff,A,N,std::forward<F>(f),epsEff); }
+    //! The components and their r-GRADIENTS at one walk point (\c ForLMultipletPairBoxJets): \c f[a] and \c g[c][a] = \f$\partial_c\f$ of it, and
     //! the point's displacement \c d from the function's (imaged) centre, which a strain derivative weights the gradient by.
     struct PointJets { const double* f; const double* g[3]; rvec3_t d; };   //!< \c d: the point's displacement from the function's centre (r − R)
-    //! \brief THE JET TWIN of \c ForShellPairBox (GeometryOptimizationPlan §13.2, lane B 2026-11-09): the SAME box, chord, screens,
+    //! \brief THE JET TWIN of \c ForLMultipletPairBox (GeometryOptimizationPlan §13.2, lane B 2026-11-09): the SAME box, chord, screens,
     //! wrap and points, delivering each component's value AND its gradient in r, \c f(rasterIndex, jetsI, jetsJ).  One walk body
-    //! (\c WalkShellPairBox) serves both, so the twin cannot drift from the reference: its values are BIT-IDENTICAL to the walk's.
+    //! (\c WalkLMultipletPairBox) serves both, so the twin cannot drift from the reference: its values are BIT-IDENTICAL to the walk's.
     //! The gradient of a Cartesian Gaussian in closed form, per axis:
     //! \f$\partial_x[x^n y^l z^m R(r^2)]=n x^{n-1}y^l z^m R+x^{n+1}y^l z^m\,2R'\f$, \f$2R'=\sum_p g_p(-2\alpha_p)e^{-\alpha_p r^2}\f$.
     //! CLIENT: \c IntegratePotentialPullback (the derivative of the gather at fixed field).
     template <class F>
-    void ForShellPairBoxJets(size_t i0, size_t nI, size_t j0, size_t nJ, const rvec3_t& Roff,
+    void ForLMultipletPairBoxJets(size_t i0, size_t nI, size_t j0, size_t nJ, const rvec3_t& Roff,
                              const UnitCell& A, const ivec3_t& N, F&& f, double epsEff) const
-    {   WalkShellPairBox<true>(i0,nI,j0,nJ,Roff,A,N,std::forward<F>(f),epsEff); }
+    {   WalkLMultipletPairBox<true>(i0,nI,j0,nJ,Roff,A,N,std::forward<F>(f),epsEff); }
     //! \brief THE REFERENCE WALK, ROUTED (lane S 2026-12-07; user ruling that day: "no code path leads to diffuse pairs being cached in the
     //! finest grid"): each PrimitivePair of contraction pair (\a i0, \a j0) walked on ITS OWN level (\c PrimitivePairLevel), exactly as the
     //! separable kernel routes it, so the reference and the fast path agree by construction.  The walk is what runs when the kernel declines
@@ -2210,7 +2324,7 @@ public:
                     const size_t own=RouteLevel(route, ei[ip]+ej[jp]);
                     if (g.live) census->Walked(L, (*route.ecut)[L]>(*route.ecut)[own], BoxPoints(g));
                 }
-                WalkShellPairBox<kJets>(i0,nI,j0,nJ,Roff,A,N_L[L],
+                WalkLMultipletPairBox<kJets>(i0,nI,j0,nJ,Roff,A,N_L[L],
                                         [&](size_t idx, const auto& I, const auto& J){ f(L,idx,I,J); }, epsEff,
                                         whole ? -1 : int(ip), whole ? -1 : int(jp));
             }
@@ -2219,7 +2333,7 @@ public:
     //! \a ipOnly / \a jpOnly >= 0: walk ONE primitive of each contraction (\c ForPrimitivePairBoxes, which routes it to its own level);
     //! -1 = the whole contraction, the historical walk.
     template <bool kJets, class F>
-    void WalkShellPairBox(size_t i0, size_t nI, size_t j0, size_t nJ, const rvec3_t& Roff,
+    void WalkLMultipletPairBox(size_t i0, size_t nI, size_t j0, size_t nJ, const rvec3_t& Roff,
                           const UnitCell& A, const ivec3_t& N, F&& f, double epsEff, int ipOnly=-1, int jpOnly=-1) const
     {
         const size_t i=i0, j=j0;                             // the shell's representative (radials are shared)
@@ -2257,10 +2371,10 @@ public:
         const rvec3_t sx=bg.sx, sy=bg.sy, sz=bg.sz;          // the constant per-index lattice steps
         const rvec3_t r00=bg.r00;                            // the box's first corner
         const double Rq=bg.Rq, Csz=bg.Csz;                   // the chord bound and its leading coefficient
-        // The per-component factor arrays, allocated ONCE per box (kMaxShell bounds a Cartesian shell:
+        // The per-component factor arrays, allocated ONCE per box (kMaxLMultiplet bounds a Cartesian shell:
         // (L+1)(L+2)/2 = 45 at L=8, well past any basis this evaluator sees).
-        assert(nI<=kMaxShell && nJ<=kMaxShell && "ForShellPairBox: shell wider than kMaxShell components");
-        double fI[kMaxShell], fJ[kMaxShell];
+        assert(nI<=kMaxLMultiplet && nJ<=kMaxLMultiplet && "ForLMultipletPairBox: shell wider than kMaxLMultiplet components");
+        double fI[kMaxLMultiplet], fJ[kMaxLMultiplet];
         // MONOMIAL POWER TABLES (2026-08-26).  The point body used to evaluate pols[i](d) per component --
         // three intpow/uintpow calls each -- and BOTH Polarization::operator() and uintpow are out-of-line
         // CROSS-DSO calls from here (perf on the uncached Si kernel: Polarization 12.1% + 1.7% @plt,
@@ -2268,8 +2382,8 @@ public:
         // components are the monomials of ONE degree over the SAME displacement, so the per-axis powers
         // x^0..x^{Lx} are SHARED across them: build the three tables once per point and index them.
         // PowerTable reproduces uintpow's exact associations, so every fI/fJ is BIT-IDENTICAL.
-        static constexpr int kMaxDeg=8;                     // (L+1)(L+2)/2 = 45 = kMaxShell at L=8
-        int pnI[kMaxShell], plI[kMaxShell], pmI[kMaxShell], pnJ[kMaxShell], plJ[kMaxShell], pmJ[kMaxShell];
+        static constexpr int kMaxDeg=8;                     // (L+1)(L+2)/2 = 45 = kMaxLMultiplet at L=8
+        int pnI[kMaxLMultiplet], plI[kMaxLMultiplet], pmI[kMaxLMultiplet], pnJ[kMaxLMultiplet], plJ[kMaxLMultiplet], pmJ[kMaxLMultiplet];
         int LxI=0,LyI=0,LzI=0, LxJ=0,LyJ=0,LzJ=0;
         for (size_t a=0;a<nI;a++)
         {
@@ -2284,10 +2398,10 @@ public:
             LxJ=std::max(LxJ,p.n); LyJ=std::max(LyJ,p.l); LzJ=std::max(LzJ,p.m);
         }
         assert(LxI<=kMaxDeg && LyI<=kMaxDeg && LzI<=kMaxDeg && LxJ<=kMaxDeg && LyJ<=kMaxDeg && LzJ<=kMaxDeg
-               && "ForShellPairBox: monomial degree beyond kMaxDeg");
+               && "ForLMultipletPairBox: monomial degree beyond kMaxDeg");
         // +2: the jet arm reads x^{n+1} (the non-jet arm fills and reads only 0..L, as it always did).
         double pxI[kMaxDeg+2], pyI[kMaxDeg+2], pzI[kMaxDeg+2], pxJ[kMaxDeg+2], pyJ[kMaxDeg+2], pzJ[kMaxDeg+2];
-        [[maybe_unused]] double gIx[kMaxShell], gIy[kMaxShell], gIz[kMaxShell], gJx[kMaxShell], gJy[kMaxShell], gJz[kMaxShell];   // the jet arm's
+        [[maybe_unused]] double gIx[kMaxLMultiplet], gIy[kMaxLMultiplet], gIz[kMaxLMultiplet], gJx[kMaxLMultiplet], gJy[kMaxLMultiplet], gJz[kMaxLMultiplet];   // the jet arm's
         // INCREMENTAL MODULO WRAP (2026-08-26).  The wrap used to cost SIX integer divisions per point
         // (((g%N)+N)%N on each axis) even though the grid index advances by exactly ONE per loop step.
         // Starting from an in-range residue and bumping it by 1 with a compare reproduces the same
@@ -2376,7 +2490,7 @@ public:
     }
     //! \brief The shell pair's product PREFACTOR exponent at cross-cell offset \a Roff:
     //! \f$\mathrm{pf}=\tfrac{\alpha^I_{\min}\alpha^J_{\min}}{\alpha^I_{\min}+\alpha^J_{\min}}|R_i-R_j-R_{off}|^2\f$,
-    //! screen (1) of \c ForShellPairBox.  \f$e^{-\mathrm{pf}}\f$ bounds EVERY value in the box, so a
+    //! screen (1) of \c ForLMultipletPairBox.  \f$e^{-\mathrm{pf}}\f$ bounds EVERY value in the box, so a
     //! consumer whose tolerance is \f$\varepsilon\f$ can drop the whole (pair, offset) term when
     //! \f$\mathrm{pf}\ge-\ln\varepsilon\f$ -- without walking anything.
     //!
@@ -2395,7 +2509,7 @@ public:
         const rvec3_t dij=radials[i0]->GetCenter()-(radials[j0]->GetCenter()+Roff);
         return (aMinI*aMinJ/(aMinI+aMinJ))*(dij.x*dij.x+dij.y*dij.y+dij.z*dij.z);
     }
-    //! The SINGLE-PAIR box (the \f$1\times1\f$ case of \c ForShellPairBox): calls
+    //! The SINGLE-PAIR box (the \f$1\times1\f$ case of \c ForLMultipletPairBox): calls
     //! \c f(rasterIndex, \f$\chi_i(r)\chi_j(r-R_j-R_{off})\f$) at each screened-in, wrapped grid point.
     //! Kept as the name every single-pair consumer speaks; the walk itself is not duplicated.
     template <class F>
@@ -2403,7 +2517,7 @@ public:
                     double epsEff=-1.0) const   // epsEff<0: the floor kDensityEps()
     {
         if (epsEff<0.0) epsEff=kDensityEps();
-        ForShellPairBox(i,1,j,1,Roff,A,N,
+        ForLMultipletPairBox(i,1,j,1,Roff,A,N,
                         [&](size_t idx, const double* fI, const double* fJ)
                         {
                             const double val=fI[0]*fJ[0];
@@ -2443,26 +2557,26 @@ public:
         rvec3_t Roff{0,0,0};   //!< its Cartesian translation
         double  pf=0.0;        //!< PairPrefactorExp: screen (1), a shell-pair property of this offset
     };
-    struct ShellPairTasks { std::vector<BoxTask> tasks; };
+    struct LMultipletPairTasks { std::vector<BoxTask> tasks; };
     //! The tasks of every shell pair, indexed exactly as the (a<=b) shell-pair loops enumerate them.  Built
     //! lazily on first use and never invalidated -- \a A and the centres are this basis instance's own data,
     //! the same assumption the integrate-back memo makes.
-    const std::vector<ShellPairTasks>& BoxTasks(const UnitCell& A) const
+    const std::vector<LMultipletPairTasks>& BoxTasks(const UnitCell& A) const
     {
         std::lock_guard<std::mutex> lock(itsBoxTasksLock.m);   // lazy (KAxisPlan P1); Shells() below takes its OWN lock
         if (!itsBoxTasks.empty()) return itsBoxTasks;
         qchem::report::Timed timer("setup: box task list");
-        const std::vector<Shell>& shells=Shells();
+        const std::vector<LMultiplet>& lMultiplets=LMultiplets();
         const double lnE=-std::log(kDensityEps());
         size_t nTasks=0;
-        for (size_t a=0;a<shells.size();a++)
-            for (size_t b=a;b<shells.size();b++)
+        for (size_t a=0;a<lMultiplets.size();a++)
+            for (size_t b=a;b<lMultiplets.size();b++)
             {
                 itsBoxTasks.emplace_back();
                 std::vector<BoxTask>& t=itsBoxTasks.back().tasks;
-                ForImageOffsets(shells[a].begin,shells[b].begin,A,[&](const ivec3_t& n, const rvec3_t& Roff)
+                ForImageOffsets(lMultiplets[a].begin,lMultiplets[b].begin,A,[&](const ivec3_t& n, const rvec3_t& Roff)
                 {
-                    const double pf=PairPrefactorExp(shells[a].begin,shells[b].begin,Roff);
+                    const double pf=PairPrefactorExp(lMultiplets[a].begin,lMultiplets[b].begin,Roff);
                     if (pf<lnE) t.push_back({n,Roff,pf});   // else the whole box is sub-eps for EVERY D
                 });
                 nTasks+=t.size();
@@ -2495,7 +2609,7 @@ public:
     const std::vector<size_t>& BoxTaskOrder(const UnitCell& A) const
     {
         if (!itsBoxTaskOrder.empty()) return itsBoxTaskOrder;
-        const std::vector<ShellPairTasks>& tl=BoxTasks(A);
+        const std::vector<LMultipletPairTasks>& tl=BoxTasks(A);
         itsBoxTaskOrder.resize(tl.size());
         for (size_t i=0;i<tl.size();i++) itsBoxTaskOrder[i]=i;
         std::stable_sort(itsBoxTaskOrder.begin(),itsBoxTaskOrder.end(),
@@ -2966,10 +3080,10 @@ public:
         std::vector<std::vector<dcmplx>> Dsym;                  // per term
         for (const auto& t : terms) Dsym.push_back(FoldProjectedD(*t.first, sf));
         const size_t nT=terms.size();
-        const std::vector<ShellPairTasks>& tl=BoxTasks(A);
+        const std::vector<LMultipletPairTasks>& tl=BoxTasks(A);
         // Each term's conjugated phase, tabulated once on the task list's offset box (PhaseTable): the walk below asks it per task.
         ivec3_t nLo{0,0,0}, nHi{-1,-1,-1}; bool anyTask=false;
-        for (const ShellPairTasks& spt : tl) for (const BoxTask& task : spt.tasks) Cover(nLo, nHi, task.n, anyTask);
+        for (const LMultipletPairTasks& spt : tl) for (const BoxTask& task : spt.tasks) Cover(nLo, nHi, task.n, anyTask);
         std::vector<PhaseTable> phT; phT.reserve(nT);
         for (const auto& t : terms) phT.emplace_back(*t.second, nLo, nHi, true);
         // THE SHELL-BLOCKED SCATTER -- now the ONLY route.  Every component pair of ONE shell pair shares
@@ -2983,15 +3097,15 @@ public:
         // that one large-|D| component makes its siblings pay the bigger box.  (Terms a per-component box
         // would have killed WHOLE via the prefactor early-out are instead killed point-by-point -- same
         // result, a little more work.)
-        const std::vector<Shell>& shells=Shells();
+        const std::vector<LMultiplet>& lMultiplets=LMultiplets();
         std::vector<std::pair<size_t,size_t>> sprs;
-        for (size_t a=0;a<shells.size();a++) for (size_t b=a;b<shells.size();b++) sprs.push_back({a,b});
+        for (size_t a=0;a<lMultiplets.size();a++) for (size_t b=a;b<lMultiplets.size();b++) sprs.push_back({a,b});
         const bool census=CollocateCensusOn();
         LevelCensus cc(K);                                         // diagnostic only (collocate_census)
         const LevelRoute route{&ecut_L, 0.0, 0.0, relFieldSharp, nullptr}; // each primitive pair on its own level (PrimitivePairLevel)
-        auto scatterShell=[&](size_t sp, std::vector<rvec_t>& dst)
+        auto scatterLMultiplet=[&](size_t sp, std::vector<rvec_t>& dst)
         {
-            const Shell& si=shells[sprs[sp].first]; const Shell& sj=shells[sprs[sp].second];
+            const LMultiplet& si=lMultiplets[sprs[sp].first]; const LMultiplet& sj=lMultiplets[sprs[sp].second];
             // The component pairs of this shell pair with a live D and (under a fold) a representative edge.
             std::vector<size_t> want;                                   // encoded i*nn+j
             for (size_t i=si.begin;i<si.end;i++)
@@ -3090,7 +3204,7 @@ public:
                 bool didContract=false;
                 if (UseContractCube())
                 {
-                    double wd[kMaxShell*kMaxShell];
+                    double wd[kMaxLMultiplet*kMaxLMultiplet];
                     for (size_t t=0;t<nIs*nJs;t++) wd[t]=0.0;
                     for (size_t k=0;k<here.size();k++) wd[iaHere[k]*nJs+jbHere[k]]=cwHere[k];
                     const BoxGeom bg=MakeBoxGeom(si.begin,sj.begin,Roff,A,N_L[L],epsUnion);
@@ -3157,7 +3271,7 @@ public:
                 for (size_t l=0;l<K;l++) mine[l]=rvec_t(rho[l].size(),0.0);
                 for (size_t q=c;q<order.size();q+=nacc)
                 {
-                    try { scatterShell(order[q],mine); }
+                    try { scatterLMultiplet(order[q],mine); }
                     catch (...)
                     {
                         #pragma omp critical (gpw_pair_throw)
@@ -3173,7 +3287,7 @@ public:
             return rho;
         }
 #endif
-        for (size_t sp=0;sp<sprs.size();sp++) scatterShell(sp,rho);       // serial (byte-identical default)
+        for (size_t sp=0;sp<sprs.size();sp++) scatterLMultiplet(sp,rho);       // serial (byte-identical default)
         if (census) ReportCollocationCensus(cc,N_L);
         return rho;
     }
@@ -3206,10 +3320,10 @@ public:
     }
     //! Each term's phase tabulated on the task list's offset box (\c PhaseTable): what a folded walk asks per task.
     std::vector<PhaseTable> TermPhases(const std::vector<std::pair<const chmat_t*, const cellphase_t*>>& terms,
-                                       const std::vector<ShellPairTasks>& tl) const
+                                       const std::vector<LMultipletPairTasks>& tl) const
     {
         ivec3_t lo{0,0,0}, hi{-1,-1,-1}; bool any=false;
-        for (const ShellPairTasks& spt : tl) for (const BoxTask& task : spt.tasks) Cover(lo, hi, task.n, any);
+        for (const LMultipletPairTasks& spt : tl) for (const BoxTask& task : spt.tasks) Cover(lo, hi, task.n, any);
         std::vector<PhaseTable> out; out.reserve(terms.size());
         for (const auto& t : terms) out.emplace_back(*t.second, lo, hi, false);
         return out;
@@ -3383,7 +3497,7 @@ public:
         // Miss: evaluate every (shell pair, offset) task live, recording B for the next caller.  There is
         // no value cache any more (plan step 7) -- the TASK LIST supplies the geometry and the contraction
         // kernel supplies the arithmetic, in both directions.
-        const std::vector<ShellPairTasks>& tl=BoxTasks(A);
+        const std::vector<LMultipletPairTasks>& tl=BoxTasks(A);
         // A miss builds into a PRIVATE memo, published (under the lock, evicting the oldest) only once complete -- so no
         // reader ever sees a half-built one, and a throw mid-sweep leaves nothing behind.  Two blocks missing on the same
         // field concurrently both build it (correct, duplicated work); the SCF's Fock loop avoids that by assembling its
@@ -3415,16 +3529,16 @@ public:
         // integrate on the SAME active set, hence exact adjoints (see the note in `scatterShell`).
         // Each pair still writes only its own h(i,j) and its own memo slot -- no reduction, so unlike the
         // scatter this pass may run in any order.
-        const std::vector<Shell>& shells=Shells();
+        const std::vector<LMultiplet>& lMultiplets=LMultiplets();
         std::vector<std::pair<size_t,size_t>> sprs;
-        for (size_t a=0;a<shells.size();a++) for (size_t b=a;b<shells.size();b++) sprs.push_back({a,b});
+        for (size_t a=0;a<lMultiplets.size();a++) for (size_t b=a;b<lMultiplets.size();b++) sprs.push_back({a,b});
         const LevelRoute route{&ecut_L, absRelCutoff, fieldSharpness, relFieldSharp, staticField};   // as the collocation's
         const std::vector<size_t> sizes=LevelSizes(V_L);
         const bool census=CollocateCensusOn();
         LevelCensus cc(N_L.size());                                          // diagnostic only (collocate_census)
-        auto integrateShell=[&](size_t sp)
+        auto integrateLMultiplet=[&](size_t sp)
         {
-            const Shell& si=shells[sprs[sp].first]; const Shell& sj=shells[sprs[sp].second];
+            const LMultiplet& si=lMultiplets[sprs[sp].first]; const LMultiplet& sj=lMultiplets[sprs[sp].second];
             std::vector<size_t> want;                                   // encoded i*nn+j
             for (size_t i=si.begin;i<si.end;i++)
                 for (size_t j=std::max(i,sj.begin);j<sj.end;j++)
@@ -3525,7 +3639,7 @@ public:
                     const BoxGeom bg=MakeBoxGeom(si.begin,sj.begin,Roff,A,N_L[l],epsUnion);
                     if (IsContracted(si.begin,sj.begin))
                     {
-                        double bAll[kMaxShell*kMaxShell];
+                        double bAll[kMaxLMultiplet*kMaxLMultiplet];
                         didContract=GatherPrimitivePairs(si.begin,nIs,sj.begin,nJs,Roff,A,N_L,route,l,epsUnion,V_L,sizes,bAll,census ? &cc : nullptr);
                         if (didContract) for (size_t qq=0;qq<here.size();qq++) bHere[qq]=bAll[iaHere[qq]*nJs+jbHere[qq]];
                     }
@@ -3537,7 +3651,7 @@ public:
                             GridPoly W;
                             GatherCube(bg,pq,N_L[l],V,W);
                             if (census) cc.Walked(l,false,BoxPoints(bg));
-                            double bAll[kMaxShell*kMaxShell];
+                            double bAll[kMaxLMultiplet*kMaxLMultiplet];
                             MomentsToPairs(bg,pq,W,si.begin,nIs,sj.begin,nJs,bAll);
                             for (size_t qq=0;qq<here.size();qq++) bHere[qq]=bAll[iaHere[qq]*nJs+jbHere[qq]];
                             didContract=true;
@@ -3590,7 +3704,7 @@ public:
             #pragma omp parallel for schedule(dynamic) num_threads(nthreads)
             for (size_t q=0;q<order.size();q++)
             {
-                try { integrateShell(order[q]); }
+                try { integrateLMultiplet(order[q]); }
                 catch (...)
                 {
                     #pragma omp critical (gpw_pair_throw)
@@ -3604,7 +3718,7 @@ public:
             return h;
         }
 #endif
-        for (size_t sp=0;sp<sprs.size();sp++) integrateShell(sp);           // serial (byte-identical default)
+        for (size_t sp=0;sp<sprs.size();sp++) integrateLMultiplet(sp);           // serial (byte-identical default)
         fillImages();
         publish();
         if (census) ReportGatherCensus(cc, N_L, staticField ? "staticGatherCensus" : "gatherCensus");
@@ -3650,19 +3764,29 @@ public:
         const std::vector<size_t> atom=ComponentSites(st, "IntegratePotentialPullback");
         size_t nSites=0; st->ForEachSite([&](int, const rvec3_t&, bool){ nSites++; });   // as ComponentSites counts them
         qchem::report::Timed timer("force: gather pullback (jet walk)");
-        const std::vector<ShellPairTasks>& tl=BoxTasks(A);
+        const std::vector<LMultipletPairTasks>& tl=BoxTasks(A);
         const std::vector<PhaseTable> phT=TermPhases(terms, tl);   // each term's phase, once per offset
         const size_t nT=terms.size();
-        const std::vector<Shell>& shells=Shells();
+        const std::vector<LMultiplet>& lMultiplets=LMultiplets();
         std::vector<std::pair<size_t,size_t>> sprs;   // enumerated exactly as BoxTasks and IntegratePotential do
-        for (size_t a=0;a<shells.size();a++) for (size_t b=a;b<shells.size();b++) sprs.push_back({a,b});
+        for (size_t a=0;a<lMultiplets.size();a++) for (size_t b=a;b<lMultiplets.size();b++) sprs.push_back({a,b});
         const LevelRoute route{&ecut_L, 0.0, 0.0, relFieldSharp, staticField};   // the gather's (PrimitivePairLevel)
         const std::vector<size_t> sizes=LevelSizes(V_L);
         const bool census=CollocateCensusOn();
         LevelCensus cc(N_L.size());                                          // diagnostic only (collocate_census)
-        auto pullShell=[&](size_t sp, rvec3vec_t& G)
+        // A shell sits on ONE site (its functions share a centre), so a shell pair's pullback is two vectors: on si's site and on sj's.
+        std::vector<size_t> lMultipletSite(lMultiplets.size());
+        for (size_t s=0;s<lMultiplets.size();s++)
         {
-            const Shell& si=shells[sprs[sp].first]; const Shell& sj=shells[sprs[sp].second];
+            lMultipletSite[s]=atom[lMultiplets[s].begin];
+            for (size_t f=lMultiplets[s].begin; f<lMultiplets[s].end; f++)
+                if (atom[f]!=lMultipletSite[s])
+                    throw std::logic_error("IntegratePotentialPullback: shell "+std::to_string(s)+" spans sites "+std::to_string(lMultipletSite[s])
+                                           +" and "+std::to_string(atom[f])+"; a shell's functions share one centre");
+        }
+        auto pullLMultiplet=[&](size_t sp, rvec3_t& Gi, rvec3_t& Gj)
+        {
+            const LMultiplet& si=lMultiplets[sprs[sp].first]; const LMultiplet& sj=lMultiplets[sprs[sp].second];
             const size_t nIs=si.end-si.begin, nJs=sj.end-sj.begin;
             const size_t l=ContractionPairLevel(route, si.begin, sj.begin);
             if (l>=K) throw std::invalid_argument("IntegratePotentialPullback: a pair's level is past the ladder");
@@ -3709,39 +3833,42 @@ public:
                 for (size_t q=0;q<c.size();q++)   // ∂/∂R = -∇ on each side
                 {
                     const double* o=&acc[6*q];
-                    G[atom[si.begin+ia[q]]]-=c[q]*rvec3_t(o[0],o[1],o[2]);
-                    G[atom[sj.begin+jb[q]]]-=c[q]*rvec3_t(o[3],o[4],o[5]);
+                    Gi-=c[q]*rvec3_t(o[0],o[1],o[2]);
+                    Gj-=c[q]*rvec3_t(o[3],o[4],o[5]);
                 }
             }
         };
-        rvec3vec_t G(nSites, rvec3_t(0,0,0));
+        // ORDERED REDUCTION (OpenWork 3I, lane H 2026-12-08): each shell pair fills its OWN slot (Gi, Gj), and the slots are summed in
+        // shell-pair order after the loop, threaded or not.  The old per-thread partials folded under `omp critical` summed in arrival
+        // order, so a 4-thread force changed run to run (RealComplexTerms, |V_c - V_r| 1e-13 one run, 9e-16 the next).  Now the result is
+        // the same bits at ANY thread count, serial included.  Two vectors per pair: the slots cost nothing beside the walk.
+        std::vector<rvec3_t> Gi(sprs.size(), rvec3_t(0,0,0)), Gj(sprs.size(), rvec3_t(0,0,0));
 #ifdef QCHEM_OPENMP
         if (const int nthreads=PairThreads(); nthreads>1)
         {
             const std::vector<size_t>& order=BoxTaskOrder(A);
             std::exception_ptr firstEx;
-            #pragma omp parallel num_threads(nthreads)
+            #pragma omp parallel for schedule(dynamic) num_threads(nthreads)
+            for (size_t q=0;q<order.size();q++)
             {
-                rvec3vec_t Gt(nSites, rvec3_t(0,0,0));
-                #pragma omp for schedule(dynamic)
-                for (size_t q=0;q<order.size();q++)
+                try { pullLMultiplet(order[q], Gi[order[q]], Gj[order[q]]); }
+                catch (...)
                 {
-                    try { pullShell(order[q], Gt); }
-                    catch (...)
-                    {
-                        #pragma omp critical (gpw_pair_throw)
-                        if (!firstEx) firstEx=std::current_exception();
-                    }
+                    #pragma omp critical (gpw_pair_throw)
+                    if (!firstEx) firstEx=std::current_exception();
                 }
-                #pragma omp critical (gpw_pullback_reduce)
-                for (size_t a=0;a<nSites;a++) G[a]+=Gt[a];
             }
             if (firstEx) std::rethrow_exception(firstEx);
-            if (census) ReportGatherCensus(cc, N_L, "pullbackCensus");
-            return G;
         }
+        else
 #endif
-        for (size_t sp=0;sp<sprs.size();sp++) pullShell(sp, G);
+        for (size_t sp=0;sp<sprs.size();sp++) pullLMultiplet(sp, Gi[sp], Gj[sp]);
+        rvec3vec_t G(nSites, rvec3_t(0,0,0));
+        for (size_t sp=0;sp<sprs.size();sp++)
+        {
+            G[lMultipletSite[sprs[sp].first ]]+=Gi[sp];
+            G[lMultipletSite[sprs[sp].second]]+=Gj[sp];
+        }
         if (census) ReportGatherCensus(cc, N_L, "pullbackCensus");
         return G;
     }
@@ -3777,20 +3904,20 @@ public:
             if (t.first->rows()!=nn)
                 throw std::invalid_argument("IntegratePotentialVirial: D is "+std::to_string(t.first->rows())+" square for "+std::to_string(nn)+" functions");
         qchem::report::Timed timer("stress: gather virial (jet walk)");
-        const std::vector<ShellPairTasks>& tl=BoxTasks(A);
+        const std::vector<LMultipletPairTasks>& tl=BoxTasks(A);
         const std::vector<PhaseTable> phT=TermPhases(terms, tl);
         const size_t nT=terms.size();
-        const std::vector<Shell>& shells=Shells();
+        const std::vector<LMultiplet>& lMultiplets=LMultiplets();
         std::vector<std::pair<size_t,size_t>> sprs;   // enumerated exactly as BoxTasks and IntegratePotential do
-        for (size_t a=0;a<shells.size();a++) for (size_t b=a;b<shells.size();b++) sprs.push_back({a,b});
+        for (size_t a=0;a<lMultiplets.size();a++) for (size_t b=a;b<lMultiplets.size();b++) sprs.push_back({a,b});
         const LevelRoute route{&ecut_L, 0.0, 0.0, relFieldSharp, staticField};   // the gather's (PrimitivePairLevel)
         const std::vector<size_t> sizes=LevelSizes(V_L);
         const bool census=CollocateCensusOn();
         LevelCensus cc(N_L.size());                                          // diagnostic only (collocate_census)
         // out[0..8]: the moment, row-major (a,b); out[9]: Re Tr(D h), the dilation's coefficient
-        auto virialShell=[&](size_t sp, double* out)
+        auto virialLMultiplet=[&](size_t sp, double* out)
         {
-            const Shell& si=shells[sprs[sp].first]; const Shell& sj=shells[sprs[sp].second];
+            const LMultiplet& si=lMultiplets[sprs[sp].first]; const LMultiplet& sj=lMultiplets[sprs[sp].second];
             const size_t nIs=si.end-si.begin, nJs=sj.end-sj.begin;
             const size_t l=ContractionPairLevel(route, si.begin, sj.begin);
             if (l>=K) throw std::invalid_argument("IntegratePotentialVirial: a pair's level is past the ladder");
@@ -3841,33 +3968,31 @@ public:
                 for (size_t q=0;q<c.size();q++) for (int k=0;k<10;k++) out[k]+=c[q]*acc[10*q+k];
             }
         };
-        double tot[10]={0,0,0,0,0,0,0,0,0,0};
+        // ORDERED REDUCTION, as the pullback's: each shell pair fills its own 10 slots, summed in shell-pair order after the loop, so the
+        // virial is the same bits at any thread count (the arrival-order fold under `omp critical` changed it run to run; OpenWork 3I).
+        std::vector<double> part(10*sprs.size(), 0.0);
 #ifdef QCHEM_OPENMP
         if (const int nthreads=PairThreads(); nthreads>1)
         {
             const std::vector<size_t>& order=BoxTaskOrder(A);
             std::exception_ptr firstEx;
-            #pragma omp parallel num_threads(nthreads)
+            #pragma omp parallel for schedule(dynamic) num_threads(nthreads)
+            for (size_t q=0;q<order.size();q++)
             {
-                double t[10]={0,0,0,0,0,0,0,0,0,0};
-                #pragma omp for schedule(dynamic)
-                for (size_t q=0;q<order.size();q++)
+                try { virialLMultiplet(order[q], &part[10*order[q]]); }
+                catch (...)
                 {
-                    try { virialShell(order[q], t); }
-                    catch (...)
-                    {
-                        #pragma omp critical (gpw_pair_throw)
-                        if (!firstEx) firstEx=std::current_exception();
-                    }
+                    #pragma omp critical (gpw_pair_throw)
+                    if (!firstEx) firstEx=std::current_exception();
                 }
-                #pragma omp critical (gpw_virial_reduce)
-                for (int k=0;k<10;k++) tot[k]+=t[k];
             }
             if (firstEx) std::rethrow_exception(firstEx);
         }
         else
 #endif
-        for (size_t sp=0;sp<sprs.size();sp++) virialShell(sp, tot);
+        for (size_t sp=0;sp<sprs.size();sp++) virialLMultiplet(sp, &part[10*sp]);
+        double tot[10]={0,0,0,0,0,0,0,0,0,0};
+        for (size_t sp=0;sp<sprs.size();sp++) for (int k=0;k<10;k++) tot[k]+=part[10*sp+k];
         rmat3d_t Vab(0,0,0, 0,0,0, 0,0,0);
         for (size_t a=1;a<=3;a++) for (size_t b=1;b<=3;b++) Vab(a,b)=tot[3*(a-1)+(b-1)]+(a==b ? tot[9] : 0.0);
         if (census) ReportGatherCensus(cc, N_L, "virialCensus");
@@ -4074,11 +4199,11 @@ public:
     void ForTransitionBoxes(size_t sp, const std::vector<std::pair<size_t,size_t>>& sprs, const UnitCell& A,
                             const std::vector<ivec3_t>& N_L, const LevelRoute& route, size_t contractionPairLevel, Body&& body) const
     {
-        const std::vector<Shell>& shells=Shells();
-        const Shell& si=shells[sprs[sp].first]; const Shell& sj=shells[sprs[sp].second];
+        const std::vector<LMultiplet>& lMultiplets=LMultiplets();
+        const LMultiplet& si=lMultiplets[sprs[sp].first]; const LMultiplet& sj=lMultiplets[sprs[sp].second];
         const size_t nIs=si.end-si.begin, nJs=sj.end-sj.begin;
         const rvec_t ei=radials[si.begin]->GetExponents(), ej=radials[sj.begin]->GetExponents();
-        const std::vector<ShellPairTasks>& tl=BoxTasks(A);
+        const std::vector<LMultipletPairTasks>& tl=BoxTasks(A);
         for (const BoxTask& task : tl[sp].tasks)
             for (size_t ip=0;ip<ei.size();ip++)
                 for (size_t jp=0;jp<ej.size();jp++)
@@ -4105,15 +4230,15 @@ public:
         const LevelRoute route{&ecut_L, 0.0, 0.0, relFieldSharp, nullptr};   // as CollocateDensityFolded's
         std::vector<cvec_t> u(K);
         for (size_t l=0;l<K;l++) u[l]=cvec_t(size_t(N_L[l].x)*N_L[l].y*N_L[l].z, dcmplx(0.0));
-        const std::vector<Shell>& shells=Shells();
+        const std::vector<LMultiplet>& lMultiplets=LMultiplets();
         std::vector<std::pair<size_t,size_t>> sprs;
-        for (size_t a=0;a<shells.size();a++) for (size_t b=a;b<shells.size();b++) sprs.push_back({a,b});
-        auto scatterShell=[&](size_t sp, std::vector<cvec_t>& dst)
+        for (size_t a=0;a<lMultiplets.size();a++) for (size_t b=a;b<lMultiplets.size();b++) sprs.push_back({a,b});
+        auto scatterLMultiplet=[&](size_t sp, std::vector<cvec_t>& dst)
         {
-            const Shell& si=shells[sprs[sp].first]; const Shell& sj=shells[sprs[sp].second];
+            const LMultiplet& si=lMultiplets[sprs[sp].first]; const LMultiplet& sj=lMultiplets[sprs[sp].second];
             const size_t nIs=si.end-si.begin, nJs=sj.end-sj.begin;
             const size_t L=PairLevel(si.begin,sj.begin,ecut_L,0.0,0.0,relFieldSharp);
-            double wr[kMaxShell*kMaxShell], wi[kMaxShell*kMaxShell];
+            double wr[kMaxLMultiplet*kMaxLMultiplet], wi[kMaxLMultiplet*kMaxLMultiplet];
             ivec3_t lastN(1<<30,0,0);
             ForTransitionBoxes(sp, sprs, A, N_L, route, L, [&](const BoxTask& task, const BoxGeom& bg, const PairPoly&, size_t ip, size_t jp, size_t Lp)
             {
@@ -4156,7 +4281,7 @@ public:
                 for (size_t l=0;l<K;l++) mine[l]=cvec_t(u[l].size(), dcmplx(0.0));
                 for (size_t t=c;t<order.size();t+=nacc)
                 {
-                    try { scatterShell(order[t], mine); }
+                    try { scatterLMultiplet(order[t], mine); }
                     catch (...)
                     {
                         #pragma omp critical (gpw_transition_throw)
@@ -4169,7 +4294,7 @@ public:
             return u;
         }
 #endif
-        for (size_t sp=0;sp<sprs.size();sp++) scatterShell(sp,u);
+        for (size_t sp=0;sp<sprs.size();sp++) scatterLMultiplet(sp,u);
         return u;
     }
     //! \copydoc TransitionCollocation::IntegrateTransition
@@ -4182,15 +4307,15 @@ public:
         qchem::report::Timed timer("response: integrate transition potential (pair gather)");
         const LevelRoute route{&ecut_L, 0.0, 0.0, relFieldSharp, nullptr};   // as CollocateTransition's
         mat_t<dcmplx> h(nn, nn, dcmplx(0.0));
-        const std::vector<Shell>& shells=Shells();
+        const std::vector<LMultiplet>& lMultiplets=LMultiplets();
         std::vector<std::pair<size_t,size_t>> sprs;
-        for (size_t a=0;a<shells.size();a++) for (size_t b=a;b<shells.size();b++) sprs.push_back({a,b});
-        auto integrateShell=[&](size_t sp)
+        for (size_t a=0;a<lMultiplets.size();a++) for (size_t b=a;b<lMultiplets.size();b++) sprs.push_back({a,b});
+        auto integrateLMultiplet=[&](size_t sp)
         {
-            const Shell& si=shells[sprs[sp].first]; const Shell& sj=shells[sprs[sp].second];
+            const LMultiplet& si=lMultiplets[sprs[sp].first]; const LMultiplet& sj=lMultiplets[sprs[sp].second];
             const size_t nIs=si.end-si.begin, nJs=sj.end-sj.begin;
             const size_t L=PairLevel(si.begin,sj.begin,ecut_L,0.0,0.0,relFieldSharp);
-            double br[kMaxShell*kMaxShell], bi[kMaxShell*kMaxShell];
+            double br[kMaxLMultiplet*kMaxLMultiplet], bi[kMaxLMultiplet*kMaxLMultiplet];
             ForTransitionBoxes(sp, sprs, A, N_L, route, L, [&](const BoxTask& task, const BoxGeom& bg, const PairPoly& pq, size_t, size_t, size_t Lp)
             {
                 if (v_L[Lp].size()==0) throw std::logic_error("IntegrateTransition: a primitive pair routes to level "+std::to_string(Lp)+", which the field does not carry");
@@ -4221,7 +4346,7 @@ public:
             #pragma omp parallel for num_threads(nthreads) schedule(dynamic)
             for (size_t sp=0;sp<sprs.size();sp++)
             {
-                try { integrateShell(sp); }
+                try { integrateLMultiplet(sp); }
                 catch (...)
                 {
                     #pragma omp critical (gpw_transition_gthrow)
@@ -4232,7 +4357,7 @@ public:
             return h;
         }
 #endif
-        for (size_t sp=0;sp<sprs.size();sp++) integrateShell(sp);
+        for (size_t sp=0;sp<sprs.size();sp++) integrateLMultiplet(sp);
         return h;
     }
 
@@ -4271,10 +4396,10 @@ public:
              * ns[iA] * eB.ns[iB] * eC.ns[iC] * eD.ns[iD];
     }
     //! The shell partition as half-open function ranges [begin, end): what a shell-blocked ERI loop walks (\c Shells).
-    std::vector<std::pair<size_t,size_t>> ShellRanges() const
+    std::vector<std::pair<size_t,size_t>> LMultipletRanges() const
     {
         std::vector<std::pair<size_t,size_t>> r;
-        for (const Shell& s : Shells()) r.push_back({s.begin, s.end});
+        for (const LMultiplet& s : LMultiplets()) r.push_back({s.begin, s.end});
         return r;
     }
     //! \brief A SHELL QUARTET of \c FourC at once: \a out[((a*nb+b)*nc+c)*nd+d] = FourC(a0+a, eB, b0+b, eC, c0+c, eD, d0+d), each the
@@ -4290,14 +4415,45 @@ public:
             out[q] = out[q] * ns[a0+a] * eB.ns[b0+b] * eC.ns[c0+c] * eD.ns[d0+d];
     }
 
-    //! \brief THE GENERAL-CONTRACTION GROUPS (OpenWork §4, lane H 2026-11-11): the shell partition cut into maximal runs of CONSECUTIVE
-    //! shells built on the same primitives (\c GaussianRF::SharesPrimitivesWith) with the same component list -- MOLOPT's two s shells
-    //! on one exponent set are one group, a segmented basis's shells are groups of one.  Each entry is a half-open range of SHELL
-    //! indices into \c ShellRanges().  Consecutive only, so a group-ordered loop visits shells in order (the canonical-quartet logic
-    //! of the callers relies on it).  Geometry-fixed: built once.
-    const std::vector<std::pair<size_t,size_t>>& ShellGroups() const
+    //! \brief THE EXPONENTSETS (CP2K's "set"; user naming ruling 2026-12-07): the shells on ONE site built on ONE exponent list, of ANY l,
+    //! wherever the basis file lists them (user 2026-12-07: "this is where we want as much sharing of exponents as possible, across
+    //! polarization/l 'shells'").  Detected by content (the centre and the exponents, bit for bit), not by the file's grouping: MOLOPT
+    //! declares its sets, but a file may list s, p and d contractions on the same exponents separately (Pople SP-style), and those merge
+    //! too.  Each entry lists its member LMultiplet indices into \c LMultiplets(), ascending; entries in order of their first member.
+    //! Coarser than \c LContractionGroups (one l, consecutive members).  Geometry-fixed: built once (the lazy rule).
+    //! CLIENT: \c MakeLocalGaussianSeries (one Hermite3 per set pair's primitive triple).
+    const std::vector<std::vector<size_t>>& ExponentSets() const
     {
-        const std::vector<Shell>& sh=Shells();   // before our own lock: Shells() takes its own
+        const std::vector<LMultiplet>& sh=LMultiplets();   // before our own lock: LMultiplets() takes its own
+        std::lock_guard<std::mutex> lock(itsGroupsLock.m);
+        std::vector<std::vector<size_t>>& g=itsExponentSets;
+        if (!g.empty() || sh.empty()) return g;
+        auto sameSet=[&](size_t s, size_t t)
+        {
+            const GaussianRF &a=*radials[sh[s].begin], &b=*radials[sh[t].begin];
+            const rvec3_t ca=a.GetCenter(), cb=b.GetCenter();
+            const rvec_t ea=a.GetExponents(), eb=b.GetExponents();
+            bool same = ea.size()==eb.size() && ca.x==cb.x && ca.y==cb.y && ca.z==cb.z;
+            for (size_t k=0; same && k<ea.size(); k++) same = ea[k]==eb[k];
+            return same;
+        };
+        for (size_t s=0;s<sh.size();s++)
+        {
+            bool placed=false;
+            for (auto& set : g) if (sameSet(set.front(), s)) { set.push_back(s); placed=true; break; }
+            if (!placed) g.push_back({s});
+        }
+        return g;
+    }
+    //! \brief THE L-CONTRACTION GROUPS (OpenWork §4, lane H 2026-11-11; name: user ruling 2026-12-08): the LMultiplets cut into maximal
+    //! runs of CONSECUTIVE contractions of ONE l on the same primitives (\c GaussianRF::SharesPrimitivesWith, the same component list) --
+    //! the slice of an \c ExponentSets entry at a single l.  This is Raffenetti's GENERAL contraction: k coefficient vectors over one
+    //! exponent list (MOLOPT's two s contractions on one set are one group of k = 2).  A basis whose groups all have k = 1 is Raffenetti's
+    //! SEGMENTED basis.  Each entry is a half-open range of LMultiplet indices into \c LMultipletRanges().  Consecutive only, so a
+    //! group-ordered loop visits the LMultiplets in order (the canonical-quartet logic of the callers relies on it).  Geometry-fixed: built once.
+    const std::vector<std::pair<size_t,size_t>>& LContractionGroups() const
+    {
+        const std::vector<LMultiplet>& sh=LMultiplets();   // before our own lock: LMultiplets() takes its own
         std::lock_guard<std::mutex> lock(itsGroupsLock.m);
         std::vector<std::pair<size_t,size_t>>& g=itsGroups;
         if (!g.empty() || sh.empty()) return g;
@@ -4305,7 +4461,7 @@ public:
         {
             if (!g.empty())
             {
-                const Shell& f=sh[g.back().first];   // the group's first shell
+                const LMultiplet& f=sh[g.back().first];   // the group's first shell
                 const size_t n=f.end-f.begin;
                 bool same = sh[s].end-sh[s].begin==n && radials[f.begin]->SharesPrimitivesWith(*radials[sh[s].begin]);
                 for (size_t i=0;same && i<n;i++) same = pols[f.begin+i]==pols[sh[s].begin+i];
@@ -4315,7 +4471,7 @@ public:
         }
         return g;
     }
-    //! \brief A GROUP QUARTET of \c FourC at once (groups \a gA.. index each evaluator's \c ShellGroups): for member shells
+    //! \brief A GROUP QUARTET of \c FourC at once (groups \a gA.. index each evaluator's \c LContractionGroups): for member shells
     //! (ia, ib, ic, id) of the four groups, \a out[m*n+q] with m=((ia*mb+ib)*mc+ic)*md+id and q=((a*nb+b)*nc+c)*nd+d (n=na*nb*nc*nd, the
     //! components of one member) is FourC of those functions, BIT FOR BIT (\c GaussianRF::Repulsion4CGroupBlock, then the four norms in
     //! FourC's order).  The per-primitive-quartet integrals are evaluated once per group quartet, not once per member quartet.
@@ -4334,8 +4490,8 @@ public:
     using GroupPairΩ=std::vector<PrimitivePairTable>;
     GroupPairΩ MakeGroupPairΩ() const
     {
-        const auto& G=ShellGroups();
-        const std::vector<Shell>& sh=Shells();
+        const auto& G=LContractionGroups();
+        const std::vector<LMultiplet>& sh=LMultiplets();
         GroupPairΩ t(G.size()*(G.size()+1)/2);
         for (size_t gb=0;gb<G.size();gb++) for (size_t ga=0;ga<=gb;ga++)
             t[gb*(gb+1)/2+ga]=GaussianRF::PairTable(Primitives(), *radials[sh[G[ga].first].begin], *radials[sh[G[gb].first].begin]);
@@ -4358,8 +4514,8 @@ public:
     //! same objects and the fill the same bits.  SERIAL ONLY; read by \c FourCGroupBlock(ab, ..., cd, out) on the workers.
     GroupPairΩ MakeGroupPairΩ(const NR_Evaluator& eA, const NR_Evaluator& eB) const
     {
-        const auto& GA=eA.ShellGroups(); const auto& GB=eB.ShellGroups();
-        const std::vector<Shell>& sa=eA.Shells(); const std::vector<Shell>& sb=eB.Shells();
+        const auto& GA=eA.LContractionGroups(); const auto& GB=eB.LContractionGroups();
+        const std::vector<LMultiplet>& sa=eA.LMultiplets(); const std::vector<LMultiplet>& sb=eB.LMultiplets();
         GroupPairΩ t(GA.size()*GB.size());
         for (size_t ga=0;ga<GA.size();ga++) for (size_t gb=0;gb<GB.size();gb++)
             t[ga*GB.size()+gb]=GaussianRF::PairTable(Primitives(), *eA.radials[sa[GA[ga].first].begin], *eB.radials[sb[GB[gb].first].begin]);
@@ -4402,7 +4558,7 @@ public:
     //! \c GaussianRF::PointCoulombGroupBlock.  No screening yet: every pair at every point.
     template <class Sink> void PointCoulombPass(const GroupPairΩ& t, const rvec3vec_t& pts, size_t p0, size_t p1, Sink&& sink) const
     {
-        const auto& G=ShellGroups();
+        const auto& G=LContractionGroups();
         if (t.size()!=G.size()*(G.size()+1)/2) throw std::invalid_argument("NR_Evaluator::PointCoulombPass: the Ω table is not this block's group pairs");
         std::vector<GroupSlot> slot; slot.reserve(G.size());
         for (size_t g=0;g<G.size();g++) slot.emplace_back(*this,g);
@@ -4442,8 +4598,8 @@ private:
         size_t                         n=0, m=0;
         GroupSlot(const NR_Evaluator& e, size_t g)
         {
-            const std::vector<Shell>& sh=e.Shells();
-            const auto& G=e.ShellGroups();
+            const std::vector<LMultiplet>& sh=e.LMultiplets();
+            const auto& G=e.LContractionGroups();
             if (g>=G.size()) throw std::out_of_range("NR_Evaluator group block: group "+std::to_string(g)+" of "+std::to_string(G.size()));
             for (size_t s=G[g].first;s<G[g].second;s++) { r.push_back(e.radials[sh[s].begin]); f0.push_back(sh[s].begin); }
             m=r.size(); n=sh[G[g].first].end-sh[G[g].first].begin; p=&e.pols[f0[0]];
@@ -4540,12 +4696,13 @@ private:
     //! kernel A/B tests set it through their friend (\c CollocationRouteTests, src/forward.H) on a fresh basis, before any work.
     CollocationRoute                   itsRoute;
     friend class ::CollocationRouteTests;
-    mutable std::vector<Shell>         itsShells;          //!< the shell partition (lazy; geometry-fixed)
-    mutable std::vector<std::pair<size_t,size_t>> itsGroups;   //!< the general-contraction groups (lazy; geometry-fixed)
+    mutable std::vector<LMultiplet>         itsLMultiplets;          //!< the shell partition (lazy; geometry-fixed)
+    mutable std::vector<std::pair<size_t,size_t>> itsGroups;   //!< the LContractionGroups (lazy; geometry-fixed)
+    mutable std::vector<std::vector<size_t>> itsExponentSets;   //!< the ExponentSets' member shells (lazy; geometry-fixed; under itsGroupsLock)
     qchem::LazyLock                    itsGroupsLock;
-    qchem::LazyLock                    itsShellsLock, itsBoxTasksLock;   //!< the two lazies above/below (outer-loop workers)
+    qchem::LazyLock                    itsLMultipletsLock, itsBoxTasksLock;   //!< the two lazies above/below (outer-loop workers)
     mutable std::vector<std::pair<size_t,size_t>> itsFieldHistory;  //!< GPW_INTEGRATE_CENSUS (field, screen) hashes
-    mutable std::vector<ShellPairTasks> itsBoxTasks;      //!< the (shell pair, offset) geometry, derived once
+    mutable std::vector<LMultipletPairTasks> itsBoxTasks;      //!< the (shell pair, offset) geometry, derived once
     mutable std::vector<size_t>        itsBoxTaskOrder;  //!< its longest-first permutation (threaded loops)
     mutable bool                       itsFoldReported=false;  //!< the [fold] line is emitted once per basis (a diagnostic: the console order)
     mutable std::vector<std::shared_ptr<const IntegrateMemo>> itsIntegrateMemos;  //!< phase-independent B_ij(n) per exact field (LRU)

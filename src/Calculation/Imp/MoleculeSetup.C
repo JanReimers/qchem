@@ -90,10 +90,10 @@ RunOptions MoleculeOptions(const RunOptions& asked)
         o.pp=std::string();
         filled.push_back({"pp", "all-electron", "a molecule keeps its core unless it states a pseudopotential set"});
     }
-    if (!o.xcMesh)
+    if (!o.quadratureMesh)
     {
-        o.xcMesh=kMolecularMeshDefault;
-        filled.push_back({"xcMesh", "Becke MHL x Lebedev", "both counts unstated: the mesh climbs to eps from its entry rung"});
+        o.quadratureMesh=kMolecularMeshDefault;
+        filled.push_back({"mesh", "Becke MHL x Lebedev", "both counts unstated: the mesh climbs to eps from its entry rung"});
     }
     policy::ReportKindDefaults("molecule", filled);
     ResolveHybrid(o);
@@ -204,6 +204,14 @@ static void ResolveCoulombFit(Hamiltonian::CoulombRoute& c, const Structure& poi
         if (!stated.empty())
             policy::Refuse("CoulombAuxBasisUnused", "coulomb.auxBasis \""+stated+"\" on the "+(c.fit==CF::Delta ? "Delta" : "Multipole")+" Hartree route",
                            "that route puts rho on the XC mesh and has no fit basis -- drop coulomb.auxBasis, or state coulomb.fit Auxiliary");
+        // THE MULTIPOLE HARTREE IS AN EXPERT ROUTE (user ruling 2026-12-08, "Multipole. b) expert option", after the multipole plan's
+        // step 4): a deck may state it and it runs as stated, but it is never a default and the route heuristic never picks it (it is
+        // not among ChooseCoulombRoute's candidates).  The run says so, with what step 4 measured against delta, the default fitted route.
+        if (c.fit==CF::Multipole)
+            policy::Report("CoulombFit", "the Hartree term: site multipoles (an EXPERT route, as stated)", policy::Verdict::Choose,
+                           "coulomb.fit Multipole is an expert option, never a default (user ruling 2026-12-08): it reaches exact J jointly with "
+                           "delta in (Hartree nRadial, lMax), at 1.3-12x delta's wall for equal accuracy (TeF6 / SF6 / water, "
+                           "doc/Records/MultipoleHartreeTrial.md step 4); drop coulomb.fit for the default route");
         return;
     }
     // A stated fit axis (V-FIT-AXES) implies the Gaussian route, as a stated fit file does: only that fit has the axes to choose.
@@ -342,18 +350,18 @@ std::shared_ptr<const qcMesh::SymmetrySource> MoleculeSetup::MeshSymmetryAt(cons
     };
     if (H.ops.size()<=1) return none;            // a group with no D2h-type element beyond E (C3, ...): nothing to orient to
     // The angular rule must carry the frame's reflections (MolecularPointGroupMesh.EveryLebedevRuleFromDegree9CarriesTheFrame).
-    if (xcMesh.angular!=qcMesh::AngularKind::Lebedev || xcMesh.angularDegree<9)
+    if (quadratureMesh.angular!=qcMesh::AngularKind::Lebedev || quadratureMesh.angularDegree<9)
     {
         row("point group "+group+" detected; the XC mesh stays in the lab frame",
-            "its angular rule (degree "+std::to_string(xcMesh.angularDegree)+") cannot carry the group's frame reflections: only a Lebedev rule of "
+            "its angular rule (degree "+std::to_string(quadratureMesh.angularDegree)+") cannot carry the group's frame reflections: only a Lebedev rule of "
             "degree 9 or more does -- the answer then depends on how the deck orients the molecule, at the mesh's orientation error");
         return none;
     }
     // A ROTATED angular rule (angRot, the cubic-site calibration that steers Lebedev's special orbits off a crystal's bonds) is a stated
     // orientation of its own: the group's frame would undo it, so it is kept, and the mesh with it in the lab frame.
-    if (xcMesh.angRot!=0.0)
+    if (quadratureMesh.angRot!=0.0)
     {
-        std::ostringstream a; a << xcMesh.angRot;
+        std::ostringstream a; a << quadratureMesh.angRot;
         row("point group "+group+" detected; the XC mesh stays in the lab frame",
             "its angular rule is stated ROTATED (angRot "+a.str()+" rad), an orientation of its own that the group's frame would undo -- the "
             "answer then depends on how the deck orients the molecule, at the mesh's orientation error.  To fix this, please state angRot 0");
@@ -481,19 +489,19 @@ std::shared_ptr<const MoleculeSetup> MoleculeSetup::Decide(std::shared_ptr<Molec
 
     // THE XC MESH (pin 31; doc/GeometryOptimizationPlan.md §14.1): an axis left at 0 is unstated and takes the entry rung's; a mesh with
     // neither stated climbs from there at the converged D (MoleculeCalculation's pilot), only up.  A stated one is honoured and audited.
-    s->xcMesh=*opts.xcMesh;
-    const bool statedR=opts.xcMesh->nRadial>0, statedL=opts.xcMesh->angularDegree>0;
+    s->quadratureMesh=*opts.quadratureMesh;
+    const bool statedR=opts.quadratureMesh->nRadial>0, statedL=opts.quadratureMesh->angularDegree>0;
     s->meshStated=statedR || statedL;
-    if (!statedR) s->xcMesh.nRadial      =kMolecularMeshEntryRadial;
-    if (!statedL) s->xcMesh.angularDegree=kMolecularMeshEntryDegree;
+    if (!statedR) s->quadratureMesh.nRadial      =kMolecularMeshEntryRadial;
+    if (!statedL) s->quadratureMesh.angularDegree=kMolecularMeshEntryDegree;
     if (dft)
     {
-        const std::string rung="("+std::to_string(s->xcMesh.nRadial)+", "+std::to_string(s->xcMesh.angularDegree)+")";
+        const std::string rung="("+std::to_string(s->quadratureMesh.nRadial)+", "+std::to_string(s->quadratureMesh.angularDegree)+")";
         if (!s->meshStated)
-            policy::Report("MolecularXCMeshClimbs", "the Becke XC mesh climbs from "+rung+" to eps at the converged density", policy::Verdict::Choose,
+            policy::Report("MolecularQuadratureMeshClimbs", "the Becke XC mesh climbs from "+rung+" to eps at the converged density", policy::Verdict::Choose,
                            "no XC mesh stated: the run sizes it from the accuracy target (pin 31), from the entry rung and only up");
         else if (!statedR || !statedL)
-            policy::Report("MolecularXCMeshPartlyStated", "the Becke XC mesh "+rung+": the unstated axis takes the entry rung's", policy::Verdict::Choose,
+            policy::Report("MolecularQuadratureMeshPartlyStated", "the Becke XC mesh "+rung+": the unstated axis takes the entry rung's", policy::Verdict::Choose,
                            std::string("the mesh states only its ")+(statedR ? "radial count" : "angular degree")+"; a stated mesh is audited, never raised");
     }
 
@@ -501,8 +509,8 @@ std::shared_ptr<const MoleculeSetup> MoleculeSetup::Decide(std::shared_ptr<Molec
     // none), built on THIS mesh: the entry rung when none is stated, the mesh a DFT user gets (lane A 2026-11-10: the old hidden
     // 12-direction rule split O2's pi_g by 13 mHa at the seed, and a stated Shared fill converged to the broken state).
     if (!dft && s->opts.seed==SeedStrategy::SAD)
-        policy::Report("HFSeedFockMesh", "the SAD seed reaches HF through one LDA Fock on the XC mesh ("+std::to_string(s->xcMesh.nRadial)+", "
-                       +std::to_string(s->xcMesh.angularDegree)+")", policy::Verdict::Choose,
+        policy::Report("HFSeedFockMesh", "the SAD seed reaches HF through one LDA Fock on the XC mesh ("+std::to_string(s->quadratureMesh.nRadial)+", "
+                       +std::to_string(s->quadratureMesh.angularDegree)+")", policy::Verdict::Choose,
                        std::string(s->meshStated ? "the stated mesh" : "the molecular entry rung, no mesh stated")
                        +": a seed Fock coarser than the run's mesh can break the molecule's symmetry before the first iteration");
 
@@ -510,8 +518,8 @@ std::shared_ptr<const MoleculeSetup> MoleculeSetup::Decide(std::shared_ptr<Molec
     // and the Hamiltonian are built: the Factory throws the same reason, but only once the work is done.
     if (dft)
     {
-        RequireVxcAdmitted(*point, opts.vxcFit, s->xcMesh, "molecule");
-        if (const auto a=Hamiltonian::AdmitCoulomb(*point, opts.coulomb, s->xcMesh, opts.vxcFit); !a)
+        RequireVxcAdmitted(*point, opts.vxcFit, s->quadratureMesh, "molecule");
+        if (const auto a=Hamiltonian::AdmitCoulomb(*point, opts.coulomb, s->quadratureMesh, opts.vxcFit); !a)
             policy::Refuse("AdmitCoulomb", "the stated Hartree route on this molecule", a.Error());
         ReportXCRho(opts.vxcFit, opts.xcRho);   // the ρ axis (user ruling 2026-11-09): warns on the Gaussian x δ cell
     }
@@ -519,7 +527,7 @@ std::shared_ptr<const MoleculeSetup> MoleculeSetup::Decide(std::shared_ptr<Molec
         RouteSizes sizes;
         sizes.bsdFile=!opts.molecule.basisFile.empty() ? opts.molecule.basisFile : BasisSet::Gaussian::BasisFileOfName(opts.molecule.basis);
         sizes.spherical=opts.molecule.angular==Angular::Spherical;
-        sizes.nRadial=s->xcMesh.nRadial; sizes.angularDegree=s->xcMesh.angularDegree;
+        sizes.nRadial=s->quadratureMesh.nRadial; sizes.angularDegree=s->quadratureMesh.angularDegree;
         sizes.allElectron=opts.pp->empty();
         ResolveCoulombFit(s->opts.coulomb, *point, dft, sizes);   // policies CoulombFit / CoulombRoute: named here, never in a library
     }
@@ -538,7 +546,9 @@ std::shared_ptr<const MoleculeSetup> MoleculeSetup::Decide(std::shared_ptr<Molec
     RefuseGSpaceMixing(opts.scf, "a molecule");   // policy DensityMixerGSpace: no G-space density to screen
     s->accelerator = s->AdmitAccelerator(opts.accelerator, "qchem::MoleculeCalculation");   // Auto = DIIS; Null refused; pin 32
     const double eMax=DIISEngageGate(acc.diis.engageBelowFD.value_or(0.0), point->GetNuclearCharge(), dft);   // DIIS from the start on a density Fock
-    s->accParams = ResolveAcceleratorParams(acc, MolecularAcceleratorDefaults(eMax));   // the gate lands in accParams.diis.EngageBelowFD
+    const double gdmGate=DIISEngageGate(0.0, point->GetNuclearCharge(), /*GDM keeps the Z-scaled gate, DFT too*/false);
+    s->accParams = ResolveAcceleratorParams(acc, MolecularAcceleratorDefaults(eMax, gdmGate));   // a stated gdm.engageBelowFD still wins
+    ReportEngageGates("molecule", s->accParams.diis->EngageBelowFD, s->accParams.gdm->EngageBelowFD, acc, dft);
     return s;
 }
 

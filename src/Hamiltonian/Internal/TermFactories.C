@@ -98,9 +98,9 @@ VxcFit MolecularVxcFit(VxcFit fit);
 //! The site structure of an atom-centred mesh built from \a mp, in the structure's own site order.
 std::shared_ptr<const qcMesh::SiteMultipoles> MakeSiteMultipoles(const st_t& st, const qcMesh::Mesh& mesh, const qcMesh::MeshParams& mp, int lMax);
 //! THE NONLINEAR MESH'S CLIENTS, listed under its report scope (V-NONLINEAR-MESH).
-//! \a siteMoments: WHICH partition gives the integrated site moments, a token ("xcMesh": the XC mesh's own site blocks;
+//! \a siteMoments: WHICH partition gives the integrated site moments, a token ("mesh": the quadrature mesh's own site blocks;
 //! "sitePartition": a separate partition, named by \a siteMomentsWhat) -- the record files {source, what} (D-REPORT-TREE-REVIEW D3).
-void ReportMeshClients(bool ppQuadrature, const char* xcClient="Vxc_DFT", const char* siteMoments="xcMesh",
+void ReportMeshClients(bool ppQuadrature, const char* xcClient="Vxc_DFT", const char* siteMoments="mesh",
                        const std::string& siteMomentsWhat="the XC mesh's site blocks");
 //! The run's nonlinear-integral quadrature at \a mp, under the "nonlinearMesh" scope.
 BasisSet::FitQuadrature BuildMeshQuadrature(const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry, const qcMesh::MeshParams& mp);

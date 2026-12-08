@@ -204,6 +204,7 @@ export import qchem.Symmetry.Spin;
 export import qchem.BasisSet.PairProjection;
 export import qchem.BasisSet.PairProjector;
 export import qchem.Fitting.FunctionFitter;
+export import qchem.Math.ReadOnly;
 namespace qchem::ChargeDensity {
     inline size_t NextDensityVersion();
     class Lineage {
@@ -251,7 +252,7 @@ namespace qchem::ChargeDensity {
     };
     template <class T> class tStatic_CC {
     public:
-        virtual const hmat_t<T>& GetMatrix(const tobs_t<T>*,const Spin&) const [[clang::lifetimebound]]=0;
+        virtual ReadOnly<hmat_t<T>> GetMatrix(const tobs_t<T>*,const Spin&) const=0;
     };
     template <class T> struct BlockDensity {
         const tobs_t<T>* bs=nullptr;
@@ -278,8 +279,8 @@ namespace qchem::ChargeDensity {
     template <class T> rmat3d_t tStatic_VC<T>::VirialBlocks(const DensityBlocks<T>& b, const Structure* st) const;
     template <class T> class tDynamic_CC {
     public:
-        virtual const hmat_t<T>& GetEMatrix(const tobs_t<T>*,const Spin&,DensityID) const [[clang::lifetimebound]]=0;
-        virtual const hmat_t<T>& GetMatrix(const tobs_t<T>*,const Spin&,DensityID) const [[clang::lifetimebound]]=0;
+        virtual ReadOnly<hmat_t<T>> GetEMatrix(const tobs_t<T>*,const Spin&,DensityID) const=0;
+        virtual ReadOnly<hmat_t<T>> GetMatrix(const tobs_t<T>*,const Spin&,DensityID) const=0;
     };
     class RealBlockEnergy_CD {
     public:
@@ -424,7 +425,7 @@ namespace qchem::Hamiltonian {
     };
     template <class T> class tStatic_HT : public virtual Streamable , public virtual tStatic_CC<T> , public virtual HT_BlockOwner<T> {
     public:
-        virtual const hmat_t<T>& GetMatrix(const tobs_t<T>*,const Spin&) const [[clang::lifetimebound]]=0;
+        virtual ReadOnly<hmat_t<T>> GetMatrix(const tobs_t<T>*,const Spin&) const=0;
         virtual void GetEnergy(EnergyBreakdown&, const tDM_CD<T>*) const=0;
         virtual bool IsRelativistic() const;
         virtual bool IsVirialValid () const;
@@ -433,7 +434,7 @@ namespace qchem::Hamiltonian {
     template <class T> class tDynamic_HT : public virtual Streamable , public virtual tDynamic_CC<T> , public virtual HT_BlockOwner<T> {
     public:
         virtual void RefreshForDensity(const tChargeDensity<T>*) const=0;
-        virtual const hmat_t<T>& GetEMatrix(const tobs_t<T>* bs,const Spin& s,DensityID id) const [[clang::lifetimebound]] override;
+        virtual ReadOnly<hmat_t<T>> GetEMatrix(const tobs_t<T>* bs,const Spin& s,DensityID id) const override;
         virtual void GetEnergy(EnergyBreakdown&, const tDM_CD<T>*) const=0;
         virtual bool IsRelativistic() const;
         virtual bool IsVirialValid () const;
@@ -441,7 +442,7 @@ namespace qchem::Hamiltonian {
     };
     template <class T> class tDynamic_HF_HT : public virtual Streamable {
     public:
-        virtual const hmat_t<T>& GetMatrix(const tobs_t<T>*,const Spin&,DensityID, const tbs_t<T>* wholeBasis) const [[clang::lifetimebound]]=0;
+        virtual ReadOnly<hmat_t<T>> GetMatrix(const tobs_t<T>*,const Spin&,DensityID, const tbs_t<T>* wholeBasis) const=0;
         virtual void RefreshForDensity(const tbs_t<T>* wholeBasis, const tChargeDensity<T>* cd) const=0;
         virtual void GetEnergy(EnergyBreakdown&, const tDM_CD<T>*) const=0;
         virtual bool IsRelativistic() const;
@@ -462,7 +463,7 @@ namespace qchem::Hamiltonian {
     class Ham_RealBlock {
     public:
         virtual ~Ham_RealBlock();
-        virtual hmat_t<double> GetMatrix(const tobs_t<double>*,const Spin&,const tChargeDensity<dcmplx>*, const tbs_t<dcmplx>* wholeBasis) const=0;
+        virtual hmat_t<double> MakeMatrix(const tobs_t<double>*,const Spin&,const tChargeDensity<dcmplx>*, const tbs_t<dcmplx>* wholeBasis) const=0;
     };
     struct NoHam_RealBlock {
     };
@@ -502,8 +503,8 @@ namespace qchem::Hamiltonian {
     template <class T> class tHamiltonian;
     template <class T> class tHamiltonianAt {
     public:
-        hmat_t<T> GetMatrix(const tobs_t<T>* bs, const Spin& s) const;
-        hmat_t<double> GetMatrix(const tobs_t<double>* bs, const Spin& s) const requires std::is_same_v<T,dcmplx>;
+        hmat_t<T> MakeMatrix(const tobs_t<T>* bs, const Spin& s) const;
+        hmat_t<double> MakeMatrix(const tobs_t<double>* bs, const Spin& s) const requires std::is_same_v<T,dcmplx>;
         EnergyBreakdown GetTotalEnergy() const;
         rvec3vec_t Forces(const tDM_CD<T>* W, const Structure* st) const;
         rmat3d_t Stress(const tDM_CD<T>* W, const UnitCell& cell) const;
@@ -521,8 +522,8 @@ namespace qchem::Hamiltonian {
         virtual void Add ( tStatic_HT<T>*)=0;
         virtual void Add ( tDynamic_HT<T>*)=0;
         virtual void Add (tDynamic_HF_HT<T>*)=0;
-        virtual hmat_t<T> GetMatrix(const tobs_t<T>*,const Spin&,const tChargeDensity<T>*,const tbs_t<T>* wholeBasis) const=0;
-        virtual hmat_t<T> GetMatrix(const tobs_t<T>* bs,const Spin& s,const tChargeDensity<T>* cd) const;
+        virtual hmat_t<T> MakeMatrix(const tobs_t<T>*,const Spin&,const tChargeDensity<T>*,const tbs_t<T>* wholeBasis) const=0;
+        virtual hmat_t<T> MakeMatrix(const tobs_t<T>* bs,const Spin& s,const tChargeDensity<T>* cd) const;
         virtual EnergyBreakdown GetTotalEnergy ( const tDM_CD<T>* ) const=0;
         virtual SpinGroup GetSpinGroup () const=0;
         virtual bool IsRelativistic() const=0;
@@ -550,8 +551,8 @@ namespace qchem::Hamiltonian {
         virtual std::vector<TermRangeAudit> MakeTermRangeAudit(const tbs_t<T>* wholeBasis, const std::vector<WeakDirections<T>>& weak) const;
         virtual std::vector<hmat_t<double>> MakeTermMatrices(const tobs_t<double>*, const Spin&, const tChargeDensity<dcmplx>*) const;
     };
-    template <class T> hmat_t<T> tHamiltonianAt<T>::GetMatrix(const tobs_t<T>* bs, const Spin& s) const;
-    template <class T> hmat_t<double> tHamiltonianAt<T>::GetMatrix(const tobs_t<double>* bs, const Spin& s) const requires std::is_same_v<T,dcmplx>;
+    template <class T> hmat_t<T> tHamiltonianAt<T>::MakeMatrix(const tobs_t<T>* bs, const Spin& s) const;
+    template <class T> hmat_t<double> tHamiltonianAt<T>::MakeMatrix(const tobs_t<double>* bs, const Spin& s) const requires std::is_same_v<T,dcmplx>;
     template <class T> rvec3vec_t tHamiltonianAt<T>::Forces(const tDM_CD<T>* W, const Structure* st) const;
     template <class T> rmat3d_t tHamiltonianAt<T>::Stress(const tDM_CD<T>* W, const UnitCell& cell) const;
     template <class T> EnergyBreakdown tHamiltonianAt<T>::GetTotalEnergy() const;

@@ -475,15 +475,15 @@ namespace qchem::Hamiltonian
     // The SOLID front door (Step 4): the cHamiltonian twin of the PP factory above.
     // The solid door's term stack without the dispersion term (the body below Factory); Factory adds Edisp_D3 when asked.
     cHamiltonian* SolidHamiltonian(SpinGroup p, const st_t& st, const cbs_t* bs, const CoulombFitSlot<dcmplx>& coulombFit, double numElectrons,
-                          const Pseudopotential::PseudopotentialSet& pp, const qcMesh::MeshParams& xcMesh, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry, XCRoute fit,
+                          const Pseudopotential::PseudopotentialSet& pp, const qcMesh::MeshParams& quadratureMesh, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry, XCRoute fit,
                           std::vector<HubbardManifold> hubbard, const XCFunctional& xc,
                           ChargeDensity::LatticeSummedSet vxcAux, const TermInputs& given);
     cHamiltonian* Factory(SpinGroup p, const st_t& st, const cbs_t* bs, const CoulombFitSlot<dcmplx>& coulombFit, double numElectrons,
-                          const Pseudopotential::PseudopotentialSet& pp, const qcMesh::MeshParams& xcMesh, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry, XCRoute fit,
+                          const Pseudopotential::PseudopotentialSet& pp, const qcMesh::MeshParams& quadratureMesh, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry, XCRoute fit,
                           std::vector<HubbardManifold> hubbard, const XCFunctional& xc,
                           ChargeDensity::LatticeSummedSet vxcAux, const TermInputs& given, const DispersionTerm& dispersion)
     {
-        cHamiltonian* h=SolidHamiltonian(p, st, bs, coulombFit, numElectrons, pp, xcMesh, meshMaker, symmetry, std::move(fit), std::move(hubbard), xc,
+        cHamiltonian* h=SolidHamiltonian(p, st, bs, coulombFit, numElectrons, pp, quadratureMesh, meshMaker, symmetry, std::move(fit), std::move(hubbard), xc,
                                          std::move(vxcAux), given);
         if (dispersion.model!=Dispersion::None)
         {
@@ -493,30 +493,30 @@ namespace qchem::Hamiltonian
         return h;
     }
     cHamiltonian* SolidHamiltonian(SpinGroup p, const st_t& st, const cbs_t* bs, const CoulombFitSlot<dcmplx>& coulombFit, double numElectrons,
-                          const Pseudopotential::PseudopotentialSet& pp, const qcMesh::MeshParams& xcMesh, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry, XCRoute fit,
+                          const Pseudopotential::PseudopotentialSet& pp, const qcMesh::MeshParams& quadratureMesh, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry, XCRoute fit,
                           std::vector<HubbardManifold> hubbard, const XCFunctional& xc,
                           ChargeDensity::LatticeSummedSet vxcAux, const TermInputs& given)
     {
-        RequireAdmitted(*st,fit.fit,xcMesh);
+        RequireAdmitted(*st,fit.fit,quadratureMesh);
         // A hybrid needs its a*K beside the (1-a)-scaled exchange; the periodic route has no exact exchange, so building the DFT side alone
         // would be a SILENT substitution (0.75 E_x and nothing else).  The setup refuses it first (SolidOptions); this is the library's check.
         if (xc.exactExchange!=0.0)
             throw std::invalid_argument("Hamiltonian::Factory (solid): "+Describe(xc)+" is a hybrid, and there is no periodic exact exchange");
         if (xc.kind==XC::LibXCGGA)   // GGA stage 3: the periodic point route (the setup admitted it: policy GGARoute)
-            return new Ham_PW_DFT(st, bs, coulombFit, numElectrons, meshMaker, symmetry, pp.Species(*st), pp.Functional(), xcMesh, fit, p, std::move(hubbard), {},
+            return new Ham_PW_DFT(st, bs, coulombFit, numElectrons, meshMaker, symmetry, pp.Species(*st), pp.Functional(), quadratureMesh, fit, p, std::move(hubbard), {},
                                   std::move(vxcAux), MakeGGAFunctional(xc), given.xcQuadrature);
-        return new Ham_PW_DFT(st, bs, coulombFit, numElectrons, meshMaker, symmetry, pp.Species(*st), pp.Functional(), xcMesh, fit, p, std::move(hubbard), MakeXCParts(xc),
+        return new Ham_PW_DFT(st, bs, coulombFit, numElectrons, meshMaker, symmetry, pp.Species(*st), pp.Functional(), quadratureMesh, fit, p, std::move(hubbard), MakeXCParts(xc),
                               std::move(vxcAux), {}, given.xcQuadrature);
     }
 
     // The solid door's XC quadrature, built as the factory above would build it (the same parts, recipe and builder), for a caller to hand in.
-    std::shared_ptr<const XCQuadrature> MakeXCQuadrature(const qcMesh::MeshParams& xcMesh, const XCRoute& route, const XCFunctional& xc,
+    std::shared_ptr<const XCQuadrature> MakeXCQuadrature(const qcMesh::MeshParams& quadratureMesh, const XCRoute& route, const XCFunctional& xc,
                                                          const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry,
                                                          std::string builtBy)
     {
-        if (!BuildsXCQuadrature(xcMesh, route.fit)) return nullptr;
+        if (!BuildsXCQuadrature(quadratureMesh, route.fit)) return nullptr;
         // The GGA door hands the term no LDA parts (its fit-grid density is then the default LDA's), exactly as the factory above.
-        const qcMesh::MeshParams mp=XCQuadratureParams(xcMesh, xc.kind==XC::LibXCGGA ? std::vector<std::shared_ptr<ExFunctional>>{} : MakeXCParts(xc));
+        const qcMesh::MeshParams mp=XCQuadratureParams(quadratureMesh, xc.kind==XC::LibXCGGA ? std::vector<std::shared_ptr<ExFunctional>>{} : MakeXCParts(xc));
         auto q=std::make_shared<XCQuadrature>();
         {
             qchem::report::Timed timed("setup: XC quadrature build (mesh + fold are its children)");
@@ -530,11 +530,11 @@ namespace qchem::Hamiltonian
         return q;
     }
 
-    std::string XCQuadratureDiffers(const XCQuadrature& q, const qcMesh::MeshParams& xcMesh, const XCRoute& route, const XCFunctional& xc,
+    std::string XCQuadratureDiffers(const XCQuadrature& q, const qcMesh::MeshParams& quadratureMesh, const XCRoute& route, const XCFunctional& xc,
                                     const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry)
     {
-        if (!BuildsXCQuadrature(xcMesh, route.fit)) return " the route builds no XC quadrature;";
-        const qcMesh::MeshParams mp=XCQuadratureParams(xcMesh, xc.kind==XC::LibXCGGA ? std::vector<std::shared_ptr<ExFunctional>>{} : MakeXCParts(xc));
+        if (!BuildsXCQuadrature(quadratureMesh, route.fit)) return " the route builds no XC quadrature;";
+        const qcMesh::MeshParams mp=XCQuadratureParams(quadratureMesh, xc.kind==XC::LibXCGGA ? std::vector<std::shared_ptr<ExFunctional>>{} : MakeXCParts(xc));
         return QuadratureDifferences(q, mp, meshMaker, symmetry);
     }
 

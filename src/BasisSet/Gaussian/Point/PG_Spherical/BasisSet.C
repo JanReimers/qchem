@@ -75,8 +75,8 @@ public:
     virtual rFIT_CD_ABS* CreateCDFitBasisSet (const Structure*) const override;
     virtual rFIT_SF_ABS* CreateVxcFitBasisSet(const Structure*, const FitQuadrature* quad, double fitCutoffFactor) const override;
 
-    //! This basis's AO shells in real-solid-harmonic form (delegates to ExtractAoShells on its own SphData).
-    virtual std::vector<Symmetry::Molecule::AoShell> GetAoShells() const override;   // Gaussian::Orbital_1E_IBS
+    //! This basis's AO shells in real-solid-harmonic form (delegates to ExtractAoLMultiplets on its own SphData).
+    virtual std::vector<Symmetry::Molecule::AoLMultiplet> GetAoLMultiplets() const override;   // Gaussian::Orbital_1E_IBS
 };
 // The spherical fit (auxiliary) basis: same IBS tree, exposing the Coulomb-fit metric + charges.  E prefix
 // to avoid the clash with the interface class Fit_IBS (as in PG_Cart).

@@ -27,6 +27,7 @@ export namespace qchem::BasisSet::Gaussian::Evaluators::PG_Cart_MnD
 class Hermite1
 {
 public:
+    static constexpr int LMax=LMAX;   //!< the largest L the fixed table holds; the constructor refuses a larger one
     Hermite1();
     Hermite1(double αₚ, int L);
 

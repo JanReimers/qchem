@@ -6,11 +6,11 @@ import std.compat;
 import qchem.Diagnostics;                     // the ONE diagnostics registry (D-ENV)
 import qchem.Energy;
 import qchem.ChargeDensity;                     // cDM_CD, ChannelOf, tDM_Sourced_CD (the DM-backed source)
-import qchem.BasisSet.AoShellSource;
+import qchem.BasisSet.AoLMultipletSource;
 import qchem.BasisSet.BareCoulombSource;        // the bare integrals a manifold is built over (ACBN0)            // the shell layout a manifold is selected from
-import qchem.Symmetry.Molecule.OperationRep;    // AoShell (+ ShellRep::L / Monomials)
-import qchem.Symmetry.Molecule.SphericalRep;    // SphericalShellRep -- the site group on a pseudo-atomic manifold's harmonics
-import qchem.Math.Angular;                      // Math::SphericalShell (the set's m convention)
+import qchem.Symmetry.Molecule.OperationRep;    // AoLMultiplet (+ LMultipletRep::L / Monomials)
+import qchem.Symmetry.Molecule.SphericalRep;    // SphericalLMultipletRep -- the site group on a pseudo-atomic manifold's harmonics
+import qchem.Math.Angular;                      // Math::SphericalLMultiplet (the set's m convention)
 import qchem.BasisSet.AtomCentredSet;           // the pseudo-atomic projector functions + the block's overlaps with them
 import qchem.Reporting;                         // the term's own [+U] line (pin 17: contemporaneous)
 import qchem.Vector3D;                          // norm(rvec3_t) -- the site match
@@ -220,7 +220,7 @@ Hubbard_U::Hubbard_U(const std::shared_ptr<const Structure>& st, std::vector<Hub
     if (nAtomic>0)
     {
         if (nAtomic!=itsManifolds.size())
-            throw std::invalid_argument("Hubbard_U: every manifold of a run must use the same projector kind (PseudoAtomic or SiteShells)");
+            throw std::invalid_argument("Hubbard_U: every manifold of a run must use the same projector kind (PseudoAtomic or SiteLMultiplets)");
         auto set=std::make_shared<BasisSet::GaussianAtomCentredSet>();
         for (const HubbardManifold& M : itsManifolds)
         {
@@ -250,16 +250,16 @@ SelectOn(const BasisSet::Orbital_1E_IBS<U>& orb, const std::vector<HubbardManifo
          const std::vector<rvec3_t>& sites)
 {
     // "I am built from atom-centred shells" -- an abstract face, so this is abstract->abstract.
-    const auto* src=dynamic_cast<const BasisSet::AoShellSource*>(&orb);
+    const auto* src=dynamic_cast<const BasisSet::AoLMultipletSource*>(&orb);
     if (!src) throw std::runtime_error("Hubbard_U: the orbital block is not built from atom-centred shells "
-                                       "(no AoShellSource face) -- a Hubbard manifold cannot be selected on it");
-    const std::vector<Symmetry::Molecule::AoShell> shells=src->GetAoShells();
+                                       "(no AoLMultipletSource face) -- a Hubbard manifold cannot be selected on it");
+    const std::vector<Symmetry::Molecule::AoLMultiplet> lMultiplets=src->GetAoLMultiplets();
     Hubbard_U::Selection sel;
     for (const HubbardManifold& M : manifolds)
     {
         std::vector<size_t> c;
-        std::vector<Symmetry::Molecule::AoShell> picked;
-        for (const auto& sh : shells)
+        std::vector<Symmetry::Molecule::AoLMultiplet> picked;
+        for (const auto& sh : lMultiplets)
         {
             if (norm(sh.center-sites[M.site])>1e-8 || sh.rep->L()!=M.l) continue;
             // CP2K PARITY (dft_plus_u.F): the manifold is EVERY shell of angular momentum l on the site --
@@ -275,7 +275,7 @@ SelectOn(const BasisSet::Orbital_1E_IBS<U>& orb, const std::vector<HubbardManifo
         if (c.empty())
             throw std::runtime_error("Hubbard_U: no l="+std::to_string(M.l)+" shell on site "+std::to_string(M.site));
         sel.cols.push_back(std::move(c));
-        sel.shells.push_back(std::move(picked));
+        sel.lMultiplets.push_back(std::move(picked));
     }
     return sel;
 }
@@ -324,17 +324,17 @@ double SphereMoment(int a, int b, int c)
 }
 }
 
-// ONE synthetic shell per manifold: the set's functions are SphericalShell(l)[l+m] x (positive unit-sphere scale)
-// x R(r) -- an AoShell over that raw harmonic with norm[m] = 1/|raw_m| describes exactly them (the radial is
+// ONE synthetic shell per manifold: the set's functions are SphericalLMultiplet(l)[l+m] x (positive unit-sphere scale)
+// x R(r) -- an AoLMultiplet over that raw harmonic with norm[m] = 1/|raw_m| describes exactly them (the radial is
 // common to all m and cancels in BuildOnSiteRep's N_a/N_b), so the site group and the slots are built by
 // the SAME code a basis shell uses.
-std::vector<Symmetry::Molecule::AoShell> Hubbard_U::SetShells(size_t M) const
+std::vector<Symmetry::Molecule::AoLMultiplet> Hubbard_U::SetLMultiplets(size_t M) const
 {
     const int l=itsSet->L(M);
-    Symmetry::Molecule::AoShell sh;
-    sh.shellType=l; sh.center=itsSet->Centre(M); sh.offset=0;
-    const auto harm=Math::SphericalShell(l);
-    sh.rep=std::make_shared<Symmetry::Molecule::SphericalShellRep>(harm);
+    Symmetry::Molecule::AoLMultiplet sh;
+    sh.lMultipletType=l; sh.center=itsSet->Centre(M); sh.offset=0;
+    const auto harm=Math::SphericalLMultiplet(l);
+    sh.rep=std::make_shared<Symmetry::Molecule::SphericalLMultipletRep>(harm);
     sh.norm=rvec_t(size_t(2*l+1));
     for (size_t c=0;c<sh.norm.size();c++)
     {
@@ -380,13 +380,13 @@ template <class U> LowdinProjector<U> Hubbard_U::AtomicProjector(const BasisSet:
 Hubbard_U::Selection Hubbard_U::Select(const BasisSet::Orbital_1E_IBS<double>& orb) const {return SelectOn<double>(orb, itsManifolds, itsSites);}
 Hubbard_U::Selection Hubbard_U::Select(const BasisSet::Orbital_1E_IBS<dcmplx>& orb) const {return SelectOn<dcmplx>(orb, itsManifolds, itsSites);}
 
-void Hubbard_U::BuildSymmetry(size_t M, const std::vector<Symmetry::Molecule::AoShell>& shells) const
+void Hubbard_U::BuildSymmetry(size_t M, const std::vector<Symmetry::Molecule::AoLMultiplet>& lMultiplets) const
 {
     if (itsSym.size()<itsManifolds.size()) itsSym.resize(itsManifolds.size());
     if (itsSym[M]) return;                                            // built once
     const HubbardManifold& man=itsManifolds[M];
-    auto sym=std::make_shared<const SlotTable>(Symmetry::Molecule::BuildOnSiteRep(shells, man.siteOps),
-                                               Symmetry::Molecule::BuildOnSiteRep(shells, man.greyOps.empty() ? man.siteOps : man.greyOps));
+    auto sym=std::make_shared<const SlotTable>(Symmetry::Molecule::BuildOnSiteRep(lMultiplets, man.siteOps),
+                                               Symmetry::Molecule::BuildOnSiteRep(lMultiplets, man.greyOps.empty() ? man.siteOps : man.greyOps));
     if (!man.Uirrep.empty() && man.Uirrep.size()!=sym->Branches().size())
         throw std::invalid_argument("Hubbard_U: manifold (site "+std::to_string(man.site)+", l="+std::to_string(man.l)
             +") has "+std::to_string(sym->Branches().size())+" U slots (site irreps x grey parents) but Uirrep carries "
@@ -397,11 +397,11 @@ void Hubbard_U::BuildSymmetry(size_t M, const std::vector<Symmetry::Molecule::Ao
             +std::to_string(man.alphaSlot.size())+" -- see the [+U] label table");
     itsSym[M]=sym;
     // The functions' names, for a report that must say what a slot IS: Cartesian monomials as written, real solid
-    // harmonics in SphericalShell's m = -l..l order.
+    // harmonics in SphericalLMultiplet's m = -l..l order.
     if (itsComponents.size()<itsManifolds.size()) itsComponents.resize(itsManifolds.size());
     static const std::vector<std::vector<std::string>> harmonic={{"s"},{"y","z","x"},{"xy","yz","z2","xz","x2-y2"},
         {"y(3x2-y2)","xyz","yz2","z3","xz2","z(x2-y2)","x(x2-3y2)"}};
-    for (const auto& sh : shells)
+    for (const auto& sh : lMultiplets)
     {
         const auto monos=sh.rep->Monomials();
         const int l=sh.rep->L();
@@ -678,11 +678,11 @@ void Hubbard_U::BuildGeometry(const cbs_t* bs) const
     if (bs->GetNumIBS()>0 && itsEigenForm)
     {
         if (PseudoAtomic())
-            for (size_t M=0;M<itsManifolds.size();M++) BuildSymmetry(M, SetShells(M));
+            for (size_t M=0;M<itsManifolds.size();M++) BuildSymmetry(M, SetLMultiplets(M));
         else
         {
             const Selection sel = bs->GetRealIBS(0) ? Select(*bs->GetRealIBS(0)) : Select(*(*bs)[0]);
-            for (size_t M=0;M<itsManifolds.size();M++) BuildSymmetry(M, sel.shells[M]);
+            for (size_t M=0;M<itsManifolds.size();M++) BuildSymmetry(M, sel.lMultiplets[M]);
         }
     }
 }

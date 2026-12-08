@@ -73,7 +73,7 @@ import qchem.ChargeDensity.DensitySampler;  // the XC sampling engine (its own m
 import qchem.BasisSet.G_FieldEvaluator;           // G_RasterTransform -- the uniform probe's own point count
 import qchem.Mesh.Angular;                        // MakeAngular (the rotated-Lebedev bond-angle probe)
 import qchem.Mesh;                                // qcMesh::MeshParams / UnitCellKind (the Becke XC quadrature)
-import qchem.Mesh.XCPolicy;                       // BeckeXCParams / XCMeshSharpness (the grid calibrations)
+import qchem.Mesh.XCPolicy;                       // BeckeXCParams / QuadratureMeshSharpness (the grid calibrations)
 import qchem.Pseudopotential.GTH_Potentials;      // GetGTH -> HGH local PP (alpha_pp = 1/2r_loc^2, for the selector)
 import qchem.SCFIterator;                        // cSCFIterator, SCFParams
 import qchem.SCFParams;                          // SCFParams
@@ -152,8 +152,8 @@ TEST(GPW_Si, Γ_CP2K)
            "recipe it fronts is worse than no facade";
     // The facade OWNS the grid decision, so it must be able to say what it chose (V1.26/V2.4): Si is soft
     // enough that the cost selector routes it to the uniform mesh, SIZED from this run's sharpness.
-    EXPECT_EQ(calc->ResolvedXCMesh().cellKind, qcMesh::UnitCellKind::Uniform);
-    EXPECT_GT(calc->ResolvedXCMesh().eCut, 0.0) << "an Auto-resolved uniform mesh must carry its own cutoff, "
+    EXPECT_EQ(calc->ResolvedQuadratureMesh().cellKind, qcMesh::UnitCellKind::Uniform);
+    EXPECT_GT(calc->ResolvedQuadratureMesh().eCut, 0.0) << "an Auto-resolved uniform mesh must carry its own cutoff, "
                                                   "never fall back on nUniform's basis-blind default";
     // rho(r) is reachable through the same neutral ScalarFunction face the molecular facade exposes.
     EXPECT_GT(r->Density()(rvec3_t(0.1,0.1,0.1)), 0.0);
@@ -613,7 +613,7 @@ TEST(GPW_Si, Γ_Becke_Imp_eqUni)
     RunOptions o=OptionsFor(si, "Si Becke gate");
     o.imposeSymmetry=true;   // V1.30: was the DEFAULT; now stated, because an imposition you did not ask for is invisible in the result
     o.solid.densityEcut=60.0;
-    SolidXCMesh(o).cellKind=qcMesh::UnitCellKind::Uniform;   // the gate's SCF arm is the uniform route BY DESIGN (Auto would flip it)
+    SolidQuadratureMesh(o).cellKind=qcMesh::UnitCellKind::Uniform;   // the gate's SCF arm is the uniform route BY DESIGN (Auto would flip it)
     SCFParams par=ProductionGates(); par.MergeTol=SCFParams{}.MergeTol;   // (this gate never set MergeTol)
     GpwReport report("Si "+o.label, false);
     o.scf=par; auto calc=qchem::SolidCalculation::Prepare(SolidSetup::Resolve(lat, MakeBasisSR(*si.cell), o)).TakeValue(); (void)calc->Converge();
@@ -660,7 +660,7 @@ TEST(GPW_Si, Γ_Becke_Imp_Kerker_CP2K)
     const Lattice_3D lat=LatticeOf(si);
     RunOptions o=OptionsFor(si, "Si SR Gamma Becke Kerker");
     o.solid.densityEcut=20.0; o.imposeSymmetry=true;
-    o.xcMesh=qcMesh::BeckeXCParams();   // the SINGLES route
+    o.quadratureMesh=qcMesh::BeckeXCParams();   // the SINGLES route
     SCFParams par=ProductionGates(); par.KerkerG0=1.0;                                 // THE ASK: ρ̃ mixing
     report::ClearGlobal();
     {
@@ -686,7 +686,7 @@ TEST(GPW_Si, Γ_Becke_Imp_Kerker_FitXC_Pin28Throws)
     const Lattice_3D lat=LatticeOf(si);
     RunOptions o=OptionsFor(si, "Si SR Gamma Becke Kerker fitted-XC control");
     o.solid.densityEcut=20.0; o.imposeSymmetry=true;
-    o.xcMesh=qcMesh::BeckeXCParams();
+    o.quadratureMesh=qcMesh::BeckeXCParams();
     SCFParams par=ProductionGates(); par.KerkerG0=1.0; par.XCCuspDeficit=false;
     report::ClearGlobal();
     std::string what;
@@ -721,11 +721,11 @@ TEST(GPW_Si, Γ_Uni_DeltaFit_Imp_eqPWFit)
                      auto r=calc->Result(); EXPECT_TRUE(r) << Why(r);
                      return r ? r->Energy() : 0.0; };
 
-    SolidXCMesh(o).cellKind=qcMesh::UnitCellKind::Uniform;                        // (PlaneWave, raster)
+    SolidQuadratureMesh(o).cellKind=qcMesh::UnitCellKind::Uniform;                        // (PlaneWave, raster)
     const double P=energy();
 
     o.label="Si Delta-fit uniform"; o.vxcFit=Hamiltonian::VxcFit::Delta;    // (Delta, uniform mesh)
-    SolidXCMesh(o).eCut=o.solid.densityEcut;                                            // resolve rho on the midpoint mesh
+    SolidQuadratureMesh(o).eCut=o.solid.densityEcut;                                            // resolve rho on the midpoint mesh
     const double D=energy();
 
     EXPECT_NEAR(D, P, 5e-3)
@@ -768,7 +768,7 @@ void RungFeedArms(const Lattice_3D& lat, const std::string& where, bool imposed)
         {
             RunOptions o=OptionsFor(si, "Si "+where+" rung feed "+tag);
             o.solid.densityEcut=20.0; o.imposeSymmetry=imposed;
-            SolidXCMesh(o).cellKind=qcMesh::UnitCellKind::Uniform;
+            SolidQuadratureMesh(o).cellKind=qcMesh::UnitCellKind::Uniform;
             o.accuracy.eps=0.0; o.solid.tolerances.rasterX=arm.rasterX; o.solid.tolerances.xcRasterX=arm.xcRasterX;   // STATED rasters: both routes on one ladder
             o.solid.xcRungFeed=route;
             o.scf=ProductionGates();
@@ -831,7 +831,7 @@ TEST(GPW_Si, Γ_Uni_PWFit_Imp_Pol_eqUnpol)
     o.imposeSymmetry=true;
     o.solid.densityEcut=20.0;
     o.seed=qchem::ChargeDensity::SeedStrategy::Uniform;
-    SolidXCMesh(o).cellKind=qcMesh::UnitCellKind::Uniform;   // (PlaneWave, raster): Auto resolves the PW fit here
+    SolidQuadratureMesh(o).cellKind=qcMesh::UnitCellKind::Uniform;   // (PlaneWave, raster): Auto resolves the PW fit here
     SCFParams par=ProductionGates(); par.MergeTol=SCFParams{}.MergeTol;
     struct Arm { double charge, E; };
     auto arm=[&]() -> Arm { GpwReport report("Si "+o.label, false);
@@ -960,7 +960,7 @@ TEST(GPW_Si, k222_Becke_Imp_eqFree)
     const Lattice_3D lat=LatticeOf(si, ivec3_t(2,2,2));
     RunOptions o=OptionsFor(si, "Si diamond Becke FULL");
     o.solid.densityEcut=20.0;
-    o.xcMesh=qcMesh::BeckeXCParams(15, 2.0, 9);          // explicit coarse Becke (nR=15, GL-9), same on both arms
+    o.quadratureMesh=qcMesh::BeckeXCParams(15, 2.0, 9);          // explicit coarse Becke (nR=15, GL-9), same on both arms
     o.seed=qchem::ChargeDensity::SeedStrategy::Uniform;
     auto energy=[&]{ GpwReport report("Si "+o.label, false);
                      o.scf=ProductionGates(); auto calc=qchem::SolidCalculation::Prepare(SolidSetup::Resolve(lat, MakeBasisSR(*si.cell), o)).TakeValue(); (void)calc->Converge();
@@ -987,7 +987,7 @@ TEST(GPW_Si, k222_Becke_Imp_eqFree)
 // IBZ k-blocks and star-averages rho over the invariant Becke mesh's orbits -- and now grad rho with it, as a VECTOR (each member's gradient
 // rotated back by its op, the representative's projected onto its stabiliser's invariant subspace; FoldedMesh::SymmetrizeGradSpin).  The
 // {v, w} gather applies no projection.  Claim: PBE imposed reproduces PBE free on the SAME invariant mesh (the free arm's default
-// xcMeshSymmetric) to the SCF's own convergence, and the run's health measure max|Qw-w|/max|w| reads roundoff.  At k222 the IBZ k-sum
+// quadratureMeshSymmetric) to the SCF's own convergence, and the run's health measure max|Qw-w|/max|w| reads roundoff.  At k222 the IBZ k-sum
 // leaves the raw grad rho far from the group (R2.1 reads ~0.17 on rho), so the fold does real work.  Measured 2026-12-02 on the stated
 // nR=40/L=17 mesh: free -7.7243166382, imposed -7.7243166390 (8e-10); this gate's coarse mesh keeps it short.
 TEST(GPW_Si, k222_Becke_PBE_Imp_eqFree)
@@ -997,9 +997,9 @@ TEST(GPW_Si, k222_Becke_PBE_Imp_eqFree)
     RunOptions o=OptionsFor(si, "Si diamond Becke PBE free");
     o.solid.densityEcut=20.0;
     o.model=qchem::Hamiltonian::Model::PBE; o.pp=std::string("gth-pbe-valence");
-    o.xcMesh=qcMesh::BeckeXCParams(15, 2.0, 9);   // explicit coarse Becke; the free arm's mesh is the same invariant one (xcMeshSymmetric)
-    SolidXCMesh(o).cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke);
-    o.solid.xcMeshSymmetric=true;   // STATED: the free arm samples on the imposed arm's invariant mesh, for a roundoff-class comparison (unstated is policy XCMeshInvariance: plain)
+    o.quadratureMesh=qcMesh::BeckeXCParams(15, 2.0, 9);   // explicit coarse Becke; the free arm's mesh is the same invariant one (quadratureMeshSymmetric)
+    SolidQuadratureMesh(o).cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke);
+    o.solid.quadratureMeshSymmetric=true;   // STATED: the free arm samples on the imposed arm's invariant mesh, for a roundoff-class comparison (unstated is policy QuadratureMeshInvariance: plain)
     o.seed=qchem::ChargeDensity::SeedStrategy::Uniform;
     struct Arm {double E; std::optional<double> health; size_t it;};
     auto run=[&]{ GpwReport report("Si "+o.label, false);
@@ -1081,7 +1081,7 @@ TEST(GPW_Si, k222s_Becke_eqImages)
     const Lattice_3D lat=LatticeOf(si, ivec3_t(2,2,2));
     RunOptions o=OptionsFor(si, "Si 2x2x2 shifted Becke");
     o.solid.densityEcut=20.0; o.imposeSymmetry=false; o.solid.kShift=rvec3_t(0.5,0.5,0.5);
-    o.xcMesh=qcMesh::BeckeXCParams(15, 2.0, 9);          // explicit coarse Becke, same on both arms
+    o.quadratureMesh=qcMesh::BeckeXCParams(15, 2.0, 9);          // explicit coarse Becke, same on both arms
     o.seed=qchem::ChargeDensity::SeedStrategy::Uniform;
     auto run=[&](qchem::policy::XCOrbitalTables t)
     {
@@ -1158,7 +1158,7 @@ TEST(GPW_Si, Γ_U_ZeroUIsExactlyAbsent)
     RunOptions o=OptionsFor(si, "Si SR Gamma (free)");
     o.solid.densityEcut=20.0;
     o.scf=ProductionGates(); auto plain=qchem::SolidCalculation::Prepare(SolidSetup::Resolve(lat, MakeBasisSR(*si.cell), o)).TakeValue(); (void)plain->Converge();
-    o.solid.hubbard={HubbardU_SiteShells(0,1,0.0), HubbardU_SiteShells(1,1,0.0)};   // the term is BUILT, with U=0 on both Si p shells
+    o.solid.hubbard={HubbardU_SiteLMultiplets(0,1,0.0), HubbardU_SiteLMultiplets(1,1,0.0)};   // the term is BUILT, with U=0 on both Si p shells
     o.label="Si SR Gamma (free, U=0)";
     o.scf=ProductionGates(); auto withU=qchem::SolidCalculation::Prepare(SolidSetup::Resolve(lat, MakeBasisSR(*si.cell), o)).TakeValue(); (void)withU->Converge();
     auto a=plain->Result(), b=withU->Result();
@@ -1174,7 +1174,7 @@ TEST(GPW_Si, Γ_U_IsAPositiveSelfConsistentFunctional)
     const Lattice_3D lat=LatticeOf(si);
     RunOptions o=OptionsFor(si, "Si SR Gamma (free, U=2 eV on p)");
     o.solid.densityEcut=20.0;
-    o.solid.hubbard={HubbardU_SiteShells(0,1,2.0), HubbardU_SiteShells(1,1,2.0)};
+    o.solid.hubbard={HubbardU_SiteLMultiplets(0,1,2.0), HubbardU_SiteLMultiplets(1,1,2.0)};
     o.scf=ProductionGates(); auto calc=qchem::SolidCalculation::Prepare(SolidSetup::Resolve(lat, MakeBasisSR(*si.cell), o)).TakeValue(); (void)calc->Converge();
     auto r=calc->Result();
     ASSERT_TRUE(r) << (r ? std::string() : r.Error().details);
@@ -1197,7 +1197,7 @@ TEST(GPW_Si, Γ_U_Imp_Pol_Kerker_eqUnpol)
     const Lattice_3D lat=LatticeOf(si);
     RunOptions o=OptionsFor(si, "Si SR Gamma Kerker U=2 eV");
     o.solid.densityEcut=20.0; o.imposeSymmetry=true;
-    o.solid.hubbard={HubbardU_SiteShells(0,1,2.0), HubbardU_SiteShells(1,1,2.0)};
+    o.solid.hubbard={HubbardU_SiteLMultiplets(0,1,2.0), HubbardU_SiteLMultiplets(1,1,2.0)};
     SCFParams par=ProductionGates(); par.KerkerG0=1.0;                                 // the rho-tilde mixer
     o.scf=par; auto unpol=qchem::SolidCalculation::Prepare(SolidSetup::Resolve(lat, MakeBasisSR(*si.cell), o)).TakeValue(); (void)unpol->Converge();
     o.multiplicity=1; o.spin=SpinGroup::Polarized; o.spins={0,0}; o.label="Si SR Gamma Kerker U=2 eV pol-singlet";                // PolarizedMixCD in the loop
@@ -1224,7 +1224,7 @@ TEST(GPW_Si, Γ_U_ACBN0_Imp_Pol_eqUnpol)
     const Lattice_3D lat=LatticeOf(si);
     RunOptions o=OptionsFor(si, "Si SR Gamma ACBN0 on p");
     o.solid.densityEcut=20.0; o.imposeSymmetry=true;
-    o.solid.hubbard={HubbardU_SiteShells(0,1,0.0), HubbardU_SiteShells(1,1,0.0)};                                  // U=0: a plain LDA run that carries the manifolds
+    o.solid.hubbard={HubbardU_SiteLMultiplets(0,1,0.0), HubbardU_SiteLMultiplets(1,1,0.0)};                                  // U=0: a plain LDA run that carries the manifolds
     SCFParams par=ProductionGates();
     o.scf=par; auto unpol=qchem::SolidCalculation::Prepare(SolidSetup::Resolve(lat, MakeBasisSR(*si.cell), o)).TakeValue(); (void)unpol->Converge();
     o.multiplicity=1; o.spin=SpinGroup::Polarized; o.spins={0,0}; o.label="Si SR Gamma ACBN0 on p, pol-singlet";
@@ -1308,7 +1308,7 @@ TEST(GPW_Si, Γ_U_ACBN0_OuterLoopFeelsTheNewU)
     const Lattice_3D lat=LatticeOf(si);
     RunOptions o=OptionsFor(si, "Si SR Gamma ACBN0 outer loop from U=0");
     o.solid.densityEcut=20.0; o.imposeSymmetry=true;
-    o.solid.hubbard={HubbardU_SiteShells(0,1,0.0), HubbardU_SiteShells(1,1,0.0)};
+    o.solid.hubbard={HubbardU_SiteLMultiplets(0,1,0.0), HubbardU_SiteLMultiplets(1,1,0.0)};
     SCFParams par=ProductionGates();
     o.scf=par; auto calc=qchem::SolidCalculation::Prepare(SolidSetup::Resolve(lat, MakeBasisSR(*si.cell), o)).TakeValue(); (void)calc->Converge();
     ASSERT_TRUE(calc->Result()) << Why(calc->Result());
@@ -1494,7 +1494,7 @@ TEST(GPW_Si, Γ_GridAuditReusesThePilotsLastRound)
     json b=deck; b["postSCF"]={{{"gridAudit",json::object()}}};
     b["accuracy"]=restate["accuracy"];
     for (auto it=restate["solid"].begin(); it!=restate["solid"].end(); ++it) b["solid"][it.key()]=it.value();
-    if (restate.contains("xc")) for (auto it=restate["xc"].begin(); it!=restate["xc"].end(); ++it) b["xc"][it.key()]=it.value();   // schema 2: xc.mesh
+    if (restate.contains("mesh")) b["mesh"]=restate["mesh"];   // the run's quadrature mesh (top-level since the quadratureMesh rename)
     const json B=run(b, conB);
     ASSERT_EQ(B.size(), 1u);
     EXPECT_EQ(B[0]["reference"].get<std::string>().find(reused), std::string::npos) << "no pilot ran: measured";
@@ -1557,10 +1557,10 @@ TEST(GPW_Si, k211_Uni_Cplx_ChiRealSpaceEqSupercell_Long)   // ~3.5 min CPU
     auto run=[](const std::string& structure, nlohmann::json kmesh, size_t nAtoms, nlohmann::json nq)
     {
         nlohmann::json hub=nlohmann::json::array();
-        for (size_t a=0;a<nAtoms;a++) hub.push_back({{"site",a},{"l",1},{"U_eV",0.0},{"projector","siteShells"}});
+        for (size_t a=0;a<nAtoms;a++) hub.push_back({{"site",a},{"l",1},{"U_eV",0.0},{"projector","siteLMultiplets"}});
         const nlohmann::json deck={
             {"structure",structure}, {"kmesh",kmesh}, {"basis",{{"data","SIPP_SR"}}},
-            // xcMesh STATED: Auto resolves to the uniform raster on the multi-k primitive arm but to BECKE on the Γ supercell arm (measured
+            // quadratureMesh STATED: Auto resolves to the uniform raster on the multi-k primitive arm but to BECKE on the Γ supercell arm (measured
             // 2026-10-04), and the arms must differ only in the cell.
             {"xc",{{"mesh",{{"cellKind","Uniform"}}}}},{"solid",{{"densityEcut",20.0},{"hubbard",hub}}},
             // The Kerker/Pulay recipe (the TMO one), on BOTH arms: SiParams' linear relax-1.0 D-mixing ran the primitive k211 ground state into
@@ -1675,7 +1675,7 @@ TEST(GPW_Si, Γ_U_Kerker_Pulay_Cplx_LinearResponseUIsAFixedPoint_Panel)   // PAN
         scf.update(mixing);
         const nlohmann::json deck={
             {"structure","Si_diamond"}, {"kmesh",{1,1,1}}, {"basis",{{"data","SIPP_SR"}}},
-            {"solid",{{"densityEcut",20.0},{"hubbard",{{{"site",0},{"l",1},{"U_eV",U_eV},{"projector","siteShells"}}}}}},
+            {"solid",{{"densityEcut",20.0},{"hubbard",{{{"site",0},{"l",1},{"U_eV",U_eV},{"projector","siteLMultiplets"}}}}}},
             {"scf",scf}, {"postSCF",post}};
         qchem::deck::RunSpec spec; qchem::deck::FromJson(deck, spec);
         const fs::path dir=fs::temp_directory_path()/("qchem_it_si_lrloop_"+tag+"_"+std::to_string(::getpid()));
@@ -1732,7 +1732,7 @@ TEST(GPW_Si, Γ_U_LinearResponseAdoptsTheRealGroundState)
         const nlohmann::json deck={
             {"structure","Si_diamond"}, {"kmesh",{1,1,1}}, {"basis",{{"data","SIPP_SR"}}},
             {"solid",{{"densityEcut",20.0},
-                      {"hubbard",{{{"site",0},{"l",1},{"U_eV",0.0},{"projector","siteShells"}}}}}},
+                      {"hubbard",{{{"site",0},{"l",1},{"U_eV",0.0},{"projector","siteLMultiplets"}}}}}},
             {"scf",scf}, {"postSCF",post}};
         qchem::deck::RunSpec spec; qchem::deck::FromJson(deck, spec);
         const fs::path dir=fs::temp_directory_path()/("qchem_it_si_lr_adopt_"+tag+"_"+std::to_string(::getpid()));
@@ -1801,7 +1801,7 @@ TEST(GPW_Si, Γ_U_FiniteDifferencePlansComplexBlocks)
                               {"minFD","off"},{"pulayDepth",8},{"pulayStart",5},{"kerkerG0",1.0},{"startingRelaxRo",0.45}};
     const nlohmann::json deck={
         {"structure","Si_diamond"}, {"kmesh",{1,1,1}}, {"basis",{{"data","SIPP_SR"}}},
-        {"solid",{{"densityEcut",20.0},{"hubbard",{{{"site",0},{"l",1},{"U_eV",0.0},{"projector","siteShells"}}}}}},
+        {"solid",{{"densityEcut",20.0},{"hubbard",{{{"site",0},{"l",1},{"U_eV",0.0},{"projector","siteLMultiplets"}}}}}},
         {"scf",scf}, {"postSCF",{{{"hubbardFiniteDifference",{{"perturb",{0}},{"alpha_eV",0.1}}}}}}};
     qchem::deck::RunSpec spec; qchem::deck::FromJson(deck, spec);
     const fs::path dir=fs::temp_directory_path()/("qchem_it_si_fd_"+std::to_string(::getpid()));
@@ -1848,7 +1848,7 @@ TEST(GPW_Si, Γ_U_Ladder_LinearResponseUIsAFixedPoint_Panel)
         {"structure","Si_diamond"}, {"kmesh",{1,1,1}}, {"basis",{{"data","SIPP_SR"}}},
         {"accelerator","Ladder"},
         {"solid",{{"densityEcut",20.0},
-                  {"hubbard",{{{"site",0},{"l",1},{"U_eV",0.0},{"projector","siteShells"}}}}}},
+                  {"hubbard",{{{"site",0},{"l",1},{"U_eV",0.0},{"projector","siteLMultiplets"}}}}}},
         {"scf",scf},
         {"postSCF",{{{"hubbardLoop",{{"estimator","linearResponse"},{"perturb",{0}},{"tolU_eV",1e-4},{"maxOuter",12}}}}}}};
     qchem::deck::RunSpec spec; qchem::deck::FromJson(deck, spec);
@@ -1892,7 +1892,7 @@ void WithSi(double a0, bool stated, const char* label,
     RunOptions o; o.Nelec=8; o.species={{"Si",4}}; o.label=label; o.scf=p;
     o.model=Hamiltonian::Model::PADE;   // the GTH-PADE PP's own functional, and CP2K's &PADE
     o.solid.cellStrainAllowance=0.05;   // the minimum is COMPRESSED from the start: the frozen sizes over-converge
-    o.solid.xcMeshSymmetric=false;      // a FREE geometry run: one plain Becke mesh at every point
+    o.solid.quadratureMeshSymmetric=false;      // a FREE geometry run: one plain Becke mesh at every point
     if (stated)
     {
         o.accuracy.eps=0.0;
@@ -1900,7 +1900,7 @@ void WithSi(double a0, bool stated, const char* label,
         o.solid.tolerances.rasterX=o.solid.tolerances.xcRasterX=19.35139721329466;
         o.solid.tolerances.vlocRasterX=21.583068172270572;
         o.solid.tolerances.vlocEps=1e-6;
-        o.xcMesh=qcMesh::BeckeXCParams(100, 2.0, 53);
+        o.quadratureMesh=qcMesh::BeckeXCParams(100, 2.0, 53);
     }
     const auto setup=SolidSetup::Resolve(Lattice_3D(cell, ivec3_t(3,3,3)), {.data=BasisSet::Gaussian::BasisSetData::SIPP_SR}, o);
     auto run=MakeSolidGeometryRun(setup, {SCFStage{p, SCFAccelerators::Type::Auto}}, nullptr, SolidSession::Carry::AO, /*relaxCell*/true);
@@ -1972,7 +1972,7 @@ TEST(GPW_Si, Γ_Becke_PBE_PilotBuildsEachXCTableOnce)
     RunOptions o=OptionsFor(si, "Si Gamma Becke PBE table store");
     o.solid.densityEcut=20.0;
     o.model=qchem::Hamiltonian::Model::PBE; o.pp=std::string("gth-pbe-valence");
-    o.xcMesh=qcMesh::BeckeXCParams(/*nRadial*/20, /*mhlAlpha: default*/-1.0, /*angularDegree*/11); o.solid.xcMeshSymmetric=false;
+    o.quadratureMesh=qcMesh::BeckeXCParams(/*nRadial*/20, /*mhlAlpha: default*/-1.0, /*angularDegree*/11); o.solid.quadratureMeshSymmetric=false;
     o.scf=ProductionGates();
     // THE COUNT IS THE TIMING LEDGER'S, not the store's: every Φ / ∇Φ build charges its bucket wherever it happens, so a fit that bypassed the
     // store (and built privately) is counted too -- stage 1's lesson, a sharing gate must not read the sharer's own bookkeeping.
@@ -2020,9 +2020,9 @@ TEST(GPW_Si, Γ_Becke_CollocatesEachDensityOnce)
     {
         RunOptions o=OptionsFor(si, becke ? "Si Gamma Becke one collocation" : "Si Gamma uniform B control");
         o.solid.densityEcut=20.0;
-        if (becke) o.xcMesh=qcMesh::BeckeXCParams(/*nRadial*/20, /*mhlAlpha: default*/-1.0, /*angularDegree*/11);
-        else {SolidXCMesh(o).cellKind=qcMesh::UnitCellKind::Uniform; o.solid.xcRungFeed=qchem::policy::XCRungRoute::PairsOnL0;}
-        o.solid.xcMeshSymmetric=false;
+        if (becke) o.quadratureMesh=qcMesh::BeckeXCParams(/*nRadial*/20, /*mhlAlpha: default*/-1.0, /*angularDegree*/11);
+        else {SolidQuadratureMesh(o).cellKind=qcMesh::UnitCellKind::Uniform; o.solid.xcRungFeed=qchem::policy::XCRungRoute::PairsOnL0;}
+        o.solid.quadratureMeshSymmetric=false;
         o.scf=ProductionGates();
         report::TimingWindow window(becke ? "Si Becke collocation count" : "Si uniform B control", /*driver*/false);
         auto calc=qchem::SolidCalculation::Prepare(SolidSetup::Resolve(lat, MakeBasisSR(*si.cell), o)).TakeValue(); (void)calc->Converge();
@@ -2083,7 +2083,7 @@ TEST(GPW_Si, Γ_Becke_PBE_ForcesAndStressAreCP2Ks_Long)
     RunOptions o=OptionsFor(si, "Si Gamma Becke PBE forces");
     o.solid.densityEcut=20.0;   // the energy gate's
     o.model=Hamiltonian::Model::PBE; o.pp=std::string("gth-pbe-valence");
-    o.imposeSymmetry=false; o.solid.xcMeshSymmetric=false;   // a SolidSession point: the plain atom-centred mesh
+    o.imposeSymmetry=false; o.solid.quadratureMeshSymmetric=false;   // a SolidSession point: the plain atom-centred mesh
     SCFParams par=TightGates(60); par.MinΔρPerElectron=1e-7;
     o.scf=par;
     SolidSession pes(SolidSetup::Resolve(Lattice_3D(cell, ivec3_t(1,1,1)), {.data=BasisSetData::SIPP_SR}, o), {SCFStage{par, o.accelerator}});
@@ -2130,10 +2130,10 @@ TEST(GPW_Si, k222_Imp_EnergyRunSwitchesToBeckeWhenUniformStalls_Long)
     auto named=[](const std::string& n)
     {
         std::vector<qchem::report::json> r;
-        for (const auto& x : XCMeshRows("Si_diamond", n)) if (x["name"]==n) r.push_back(x);
+        for (const auto& x : QuadratureMeshRows("Si_diamond", n)) if (x["name"]==n) r.push_back(x);
         return r;
     };
-    const auto route=named("SolidXCRoute"), switched=named("SolidXCRouteSwitched"), mesh=named("SolidXCMeshSettled");
+    const auto route=named("SolidXCRoute"), switched=named("SolidXCRouteSwitched"), mesh=named("SolidQuadratureMeshSettled");
     ASSERT_EQ(route.size(), 1u) << "the setup files its XC route once";
     EXPECT_NE(route[0]["decided"].get<std::string>().find("uniform XC route"), std::string::npos) << route[0].dump();
     ASSERT_EQ(switched.size(), 1u) << "the pilot switches once";

@@ -38,7 +38,7 @@ static EnergyBreakdown Run(const Molecule& mol, Model model, SpinGroup pol, bool
     RunOptions o{.spin=pol, .model=model, .imposeSymmetry=symmetry, .scf=tight, .molecule={.basis="dzvp", .angular=angular}};
     // The claim is symmetric == non-symmetric ON ONE MESH, so it needs no converged mesh: the DFT runs keep the old 12-direction
     // one (MHL 30 / Lebedev 5).  On the converged default (80 / 29, 2026-10-31) the four SALC DFT runs cost 107 s + 175 s.
-    MoleculeXCMesh(o).nRadial=30; MoleculeXCMesh(o).angularDegree=5;
+    MoleculeQuadratureMesh(o).nRadial=30; MoleculeQuadratureMesh(o).angularDegree=5;
     // The Hartree is STATED as the A1_coul fit, which no mesh reaches: the δ default (user ruling 2026-11-22) puts the Hartree on this
     // 12-direction mesh, where the SCF does not converge (Δρ/N 0.3 at the cap).
     if (model!=Model::HF) o.coulomb.auxBasis="A1_coul";
@@ -85,7 +85,7 @@ TEST(M_Sym, water_HF_polarized)   { CheckWaterHF(SpinGroup::Polarized); }
 
 // SPHERICAL SALC end-to-end (OpenWork A, S3a-S5): the in-house MnD-spherical basis (real solid harmonics;
 // water/dzvp carries the O d-shell, so the harmonic path is genuinely exercised) symmetry-adapted must
-// equal the un-adapted spherical run.  This drives ExtractAoShells(SphData) + SphericalShellRep through the
+// equal the un-adapted spherical run.  This drives ExtractAoLMultiplets(SphData) + SphericalLMultipletRep through the
 // SALC pipeline and the SymmetryAdapt SphData dispatch.  We assert only adapted == un-adapted (the SALC
 // invariant); the spherical absolute energy differs from Cartesian by the dropped d s-contaminant (see
 // M_DFT.WaterSpherical), so we bound it loosely for physical sanity.

@@ -20,6 +20,7 @@ import qchem.Lattice_3D.Imposition;   // ResolveImposition: a crystal run's Symm
 import qchem.Mesh.CoulombOperator;   // the radial Poisson solve and its folded decorator (the δ-fit Hartree on the representatives)
 import qchem.Mesh.Radial;            // MakeRadial / MakeAngular: the rules a SiteMultipoles reads
 import qchem.Mesh.Angular;
+import qchem.Parallel;               // ScopedWorkerThreads (the periodic response's thread-invariance gate)
 using namespace qchem;
 
 // Note: this TU sees BOTH the old global `Mesh`/`MeshParams` (via qchem.Structure) and the new
@@ -386,6 +387,39 @@ TEST(MolecularMesh, TheMeshFilesItsFieldsOneLevelIntoTheCallersScope)
 // THE MOLECULAR BECKE MESH's WEIGHT RESPONSE (lane B 2026-11-22): for a field f held per point (here a smooth function of the point's
 // owner offset u, so it rides with its atom), Pullback(m, f) is d(Σ_g f_g w_g)/dR_D, the points riding their owners.  Against the central
 // difference of the rebuilt mesh at R_D ± h, on a bent triatomic (water's shape, unequal Z).  The partition is smooth: h = 1e-4, 1e-8.
+// The PERIODIC Becke weight response is the same bits at 1 and 4 workers (OpenWork 3I, lane H 2026-12-08): its points are cut into fixed
+// chunks whose partials are summed in chunk order.  The old per-thread partials folded in arrival order changed the threaded force from run
+// to run; the routine sweeps are serial, so this gate sets the worker count itself.
+TEST(LatticeMesh, ThePeriodicBeckeWeightResponseIsTheSameBitsAtAnyWorkerCount)
+{
+    UnitCell cell(6.0);
+    cell.AddAtom(1, rvec3_t(0,0,0));
+    cell.AddAtom(1, rvec3_t(0.31,0.27,0.22));
+    qcMesh::MeshParams mp=BeckeParams(); mp.nRadial=20; mp.angularDegree=11;   // coarse: the claim is the reduction order, not the integral
+    const qcMesh::Mesh m=MakeMesh(cell, mp);
+    ASSERT_NE(m.WeightResponse(), nullptr) << "the periodic Becke mesh installs its weight response";
+    ASSERT_GT(m.size(), 4*64u) << "too few points for the response to split into several chunks";
+    rvec_t f(m.size());
+    for (size_t g=0;g<f.size();g++) { const rvec3_t& u=m.OwnerOffsets()[g]; f[g]=std::exp(-0.3*(u*u))*(1.0+0.4*u.x-0.2*u.y+0.7*u.z); }
+    qcMesh::MeshWeightResponse::Result r1, r4;
+    { qchem::ScopedWorkerThreads one(1);  r1=m.WeightResponse()->Pullback(m, f); }
+    { qchem::ScopedWorkerThreads four(4);
+      ASSERT_EQ(qchem::WorkerThreads(), 4) << "the response would not run at 4 workers (a vacuous gate)";
+      r4=m.WeightResponse()->Pullback(m, f); }
+    ASSERT_EQ(r1.gradient.size(), 2u);
+    double big=0.0;
+    for (size_t a=0;a<2;a++)
+    {
+        big=std::max({big, std::fabs(r1.gradient[a].x), std::fabs(r1.gradient[a].y), std::fabs(r1.gradient[a].z)});
+        EXPECT_EQ(r4.gradient[a].x, r1.gradient[a].x) << "atom " << a << ": the 4-worker response is not the serial one bit for bit";
+        EXPECT_EQ(r4.gradient[a].y, r1.gradient[a].y) << "atom " << a << ": the 4-worker response is not the serial one bit for bit";
+        EXPECT_EQ(r4.gradient[a].z, r1.gradient[a].z) << "atom " << a << ": the 4-worker response is not the serial one bit for bit";
+    }
+    ASSERT_GT(big, 1e-6) << "a vanishing response cannot show the reduction is ordered";
+    for (size_t a=1;a<=3;a++) for (size_t b=1;b<=3;b++)
+        EXPECT_EQ(r4.virial(a,b), r1.virial(a,b)) << "the 4-worker response virial is not the serial one, component " << a << b;
+}
+
 TEST(MolecularMesh, TheWeightResponseIsTheFiniteDifferenceOfTheRebuiltMesh)
 {
     qcMesh::MeshParams mp=Params();
@@ -841,7 +875,7 @@ TEST(MolecularPointGroupMesh, TheRepresentativesServeAnInvariantIntegrand)
 // A FINE radial rule on a site far off the origin: every point but the nuclear node finds its shell.  The point is stored as centre +
 // r*dir, so its distance read back carries ~eps*|centre| of roundoff, and MHL m=3, N=600 puts the first node at 9e-9 bohr: a relative-only
 // shell match threw there (TeF6 AE, the δ Hartree at nRadial 600; lane B 2026-12-07, multipole plan step 4).
-TEST(MolecularMesh, AFineRadialRuleFindsEveryShellOffTheOrigin)
+TEST(MolecularMesh, AFineRadialRuleFindsEveryRadialSphereOffTheOrigin)
 {
     qcMesh::MeshParams mp=Params(); mp.mhl_m=3; mp.nRadial=600;
     const rvec3_t RA(0,0,0), RB(20.3,-11.7,6.1);
@@ -854,7 +888,7 @@ TEST(MolecularMesh, AFineRadialRuleFindsEveryShellOffTheOrigin)
     ASSERT_NO_THROW(sites=std::make_unique<qcMesh::SiteMultipoles>(m, centres, qcMesh::MakeRadial(mp), qcMesh::MakeAngular(mp), 4));
     for (size_t a=0;a<centres.size();a++)
         for (size_t g=m.SiteBegin(a);g<m.SiteEnd(a);g++)
-            if (norm(m.Points()[g]-centres[a])>0.0) EXPECT_TRUE(sites->OnShell(g)) << "site " << a << " point " << g;
+            if (norm(m.Points()[g]-centres[a])>0.0) EXPECT_TRUE(sites->OnRadialSphere(g)) << "site " << a << " point " << g;
 }
 
 namespace

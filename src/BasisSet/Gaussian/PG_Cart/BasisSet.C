@@ -30,7 +30,7 @@ using namespace ::qchem::BasisSet::Gaussian::Evaluators::PG_Cart_MnD;  // Cartes
 //! \f$R(r)=\sum_i c_i\, r^l e^{-\alpha_i r^2}\f$ about \a centre, with \a coefficients on the RAW primitives -- the convention of a
 //! `Math::Gaussian{c, 0, alpha}` radial (a pseudo-atomic +U projector), NOT a basis file's coefficients on unit-normalised primitives.
 //! The overall scale is free: each Cartesian component is renormalised to unit self-overlap (PGData::Init), as for a file's shell.
-struct ContractedShell
+struct ContractedLMultiplet
 {
     rvec3_t centre;
     int     l;
@@ -56,7 +56,7 @@ class IrrepBasisSet
         IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, const rvec_t &exponents, size_t L);
         //! One block per shell, its (l+1)(l+2)/2 Cartesian components (D-CONTRACTED-SHELL).  Throws on an empty shell, a negative l, a
         //! coefficient count that is not the exponent count, or a non-positive exponent.
-        IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, const std::vector<ContractedShell>& shells);
+        IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, const std::vector<ContractedLMultiplet>& lMultiplets);
         virtual ~IrrepBasisSet(); //g++ 15.2 BUG Compiler generated, or inline destructor does instance std::vector templates destructor.
 
         virtual size_t  GetNumFunctions() const override {return PGData::size();}
@@ -102,13 +102,13 @@ public:
     Orbital_IBS(const std::shared_ptr<BasisCache>& cache, const rvec_t& exponents, size_t L);
     //! CLIENT: a holder of a contracted radial (a +U projector) asking the engine for its integrals over the CONTRACTED shell -- 6
     //! functions for a d, not one shell per primitive (D-CONTRACTED-SHELL).
-    Orbital_IBS(const std::shared_ptr<BasisCache>& cache, const std::vector<ContractedShell>& shells);
+    Orbital_IBS(const std::shared_ptr<BasisCache>& cache, const std::vector<ContractedLMultiplet>& lMultiplets);
 
     virtual rFIT_CD_ABS* CreateCDFitBasisSet(const Structure *) const override;
     virtual rFIT_SF_ABS* CreateVxcFitBasisSet(const Structure *, const FitQuadrature* quad, double fitCutoffFactor) const override;
 
-    //! This basis's AO shells in Cartesian-monomial form (delegates to ExtractAoShells on its own PGData).
-    virtual std::vector<Symmetry::Molecule::AoShell> GetAoShells() const override;   // Gaussian::Orbital_1E_IBS
+    //! This basis's AO shells in Cartesian-monomial form (delegates to ExtractAoLMultiplets on its own PGData).
+    virtual std::vector<Symmetry::Molecule::AoLMultiplet> GetAoLMultiplets() const override;   // Gaussian::Orbital_1E_IBS
 
     // Gaussian::LatticeSum1E -- forward to the NR_Evaluator base subobject's lattice-sum kernels (it owns the
     // radials/pols/ns and ENUMERATES the offsets internally per shell pair: there is no cut in R).

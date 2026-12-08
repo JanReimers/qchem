@@ -220,7 +220,7 @@ void AtomCalculation::BuildGraph()
                                  itsCarried.release(), itsSetup->structure.get(), qchem::SCFIterator::SeedRole::WorkingDensity);
         else if (itsRestored.empty())
             itsScf = new SCFIter(itsBasis, itsEC, itsHam.get(), itsAccel.get(), std::unique_ptr<qchem::WaveFunction::tSCFWaveFunction<double>>(qchem::WaveFunction::Factory(itsHam.get(), itsBasis, itsEC, itsAccel.get(), itsSetup->densityMaker, ortho, 0.0, 0)), itsSetup->densityMaker,
-                                 seed, itsSetup->structure.get(), *itsSetup->opts.xcMesh,   // an HF SAD seed's sibling: the run's mesh
+                                 seed, itsSetup->structure.get(), *itsSetup->opts.quadratureMesh,   // an HF SAD seed's sibling: the run's mesh
                                  itsSetup->meshMaker, itsSetup->seedKey);   // a stated SAD seed reads the run's own atom (the setup's key)
         else
         {
@@ -444,9 +444,9 @@ void AtomCalculation::RecordState(StateRecord& r, double kT) const
     if (*o.model==Model::Xalpha) fp.warmNum["xc.xalpha"]={o.xalpha};
     // The grids the run CONVERGED ON (V-FACADE-HOIST (b)): a DFT atom's are \c itsGrids, as resolved and as its pilot raised them, so a
     // restart of this state at the same eps adopts them (SizedBySavedState) and compares equal; the entry mesh named only where it climbed FROM.
-    const int xcRadial=itsDFT ? itsGrids.xcRadial : o.xcMesh->nRadial;
+    const int xcRadial=itsDFT ? itsGrids.xcRadial : o.quadratureMesh->nRadial;
     const auto& route=itsDFT ? itsGrids.coulomb : o.coulomb;
-    fp.warmNum["grids.xcMesh"]={double(xcRadial), double(o.xcMesh->angularDegree), double(int(o.xcMesh->radial)), double(int(o.xcMesh->angular))};
+    fp.warmNum["grids.mesh"]={double(xcRadial), double(o.quadratureMesh->angularDegree), double(int(o.quadratureMesh->radial)), double(int(o.quadratureMesh->angular))};
     fp.warmNum["xc.fit"]={double(int(o.vxcFit))};
     fp.warmNum["coulomb.route"]={double(int(route.fit)), double(int(route.solver)), double(route.lMax), double(route.nRadial)};
     if (itsDFT)
@@ -490,7 +490,7 @@ std::shared_ptr<const AtomSetup> SizedBySavedState(const std::shared_ptr<const A
     { auto it=w.find(k); return it!=w.end() && it->second.size()==n ? &it->second : nullptr; };
     const auto& r=saved.fingerprint.recordNum;
     const auto* eps=[&]() -> const std::vector<double>* { auto it=r.find("accuracy.eps"); return it!=r.end() && it->second.size()==1 ? &it->second : nullptr; }();
-    const auto* xc =key("grids.xcMesh", 4);
+    const auto* xc =key("grids.mesh", 4);
     const auto* cr =key("coulomb.route", 4);
     const auto* fit=key("grids.coulombFitRung", 1);
     if (!(eps && xc && cr && fit && (*eps)[0]==setup->opts.accuracy.eps)) return nullptr;
@@ -628,8 +628,8 @@ void AtomCalculation::ResolveGrids()
     if (itsGrids.coulomb.route==H::HartreeRoute::Auto) itsGrids.coulomb.route=H::HartreeRoute::Fit;
     if (!itsDFT) return;   // HF, Dirac, 1-electron: no mesh, no Hartree grid to size
     const bool sized=itsSetup->opts.accuracy.eps>0.0;
-    itsGrids.xcStated=itsSetup->opts.xcMesh->nRadial>0;
-    itsGrids.xcRadial=itsGrids.xcStated ? itsSetup->opts.xcMesh->nRadial : kAtomXCRadials[0];
+    itsGrids.xcStated=itsSetup->opts.quadratureMesh->nRadial>0;
+    itsGrids.xcRadial=itsGrids.xcStated ? itsSetup->opts.quadratureMesh->nRadial : kAtomXCRadials[0];
     using CF=H::CoulombFit;
     if (itsGrids.coulomb.fit==CF::Delta)
         policy::Refuse("AtomHartreeRoute", "the δ Hartree route on an atom",
@@ -645,7 +645,7 @@ void AtomCalculation::ResolveGrids()
     }
     if (itsGrids.coulomb.fit==CF::Multipole)
     {
-        if (const auto a=H::AdmitCoulomb(*itsSetup->structure, itsGrids.coulomb, *itsSetup->opts.xcMesh); !a)
+        if (const auto a=H::AdmitCoulomb(*itsSetup->structure, itsGrids.coulomb, *itsSetup->opts.quadratureMesh); !a)
             policy::Refuse("AdmitCoulomb", "the stated Hartree route on this atom", a.Error());
         itsGrids.hStated=itsGrids.coulomb.nRadial>0;
         if (!itsGrids.hStated) itsGrids.coulomb.nRadial=kAtomHartreeRadials[0];
@@ -675,7 +675,7 @@ void AtomCalculation::ResolveGrids()
 qchem::Hamiltonian::rHamiltonian* AtomCalculation::MakeHamiltonianOn(const Grids& g, const Hamiltonian::CoulombFitSlot<double>& slot) const
 {
     namespace H = qchem::Hamiltonian;
-    qcMesh::MeshParams mesh=*itsSetup->opts.xcMesh;
+    qcMesh::MeshParams mesh=*itsSetup->opts.quadratureMesh;
     mesh.nRadial=g.xcRadial;
     if (itsDFT && g.coulomb.fit==H::CoulombFit::Auxiliary && g.fitRung>0)
     {

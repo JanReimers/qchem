@@ -54,7 +54,7 @@ static rmat_t SmallInverse(rmat_t A)
     return I;
 }
 
-rmat_t SphericalShellRep::Rep(const rmat3d_t& R) const
+rmat_t SphericalLMultipletRep::Rep(const rmat3d_t& R) const
 {
     const HarmonicC2S& c2s = itsC2S;
     const size_t nSph = c2s.size();
@@ -71,7 +71,7 @@ rmat_t SphericalShellRep::Rep(const rmat3d_t& R) const
     for (size_t m = 0; m < nSph; ++m)
         for (const auto& [e, c] : c2s[m]) C(m, index[e]) += c;
 
-    const rmat_t Dcart = CartesianShellRep(exps).Rep(R); // nCart x nCart, the Cartesian rep on `exps`
+    const rmat_t Dcart = CartesianLMultipletRep(exps).Rep(R); // nCart x nCart, the Cartesian rep on `exps`
     const rmat_t Ct    = transpose(C);
     const rmat_t Ginv  = SmallInverse(matmul(C, Ct));            // (C C^T)^{-1}, nSph x nSph
     return matmul(Ginv, matmul(C, matmul(Dcart, Ct)));          // D_sph = (CC^T)^{-1} C Dcart C^T

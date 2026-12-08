@@ -43,7 +43,7 @@ A record is written in schema 2 (`"schema": 2`; absent reads as 2).  **Schema 1 
 schema 2, qchem-GUI c38d196): a deck stamped `"schema": 1`, or a key at its schema-1 place, is REFUSED by name, naming its home and this
 section -- never read with a guessed meaning.  The moves, to respell an old deck by hand: `solid.Nelec`, `charge`, `multiplicity`, `pp`,
 `species`, `model`, `seed`, `ortho`, `orthoTol`, `imposeSymmetry`, `accelerator`, `label`, `saveStateTo` go to the TOP under the same name;
-`solid.siteSpins` goes to `spins`; `solid.xcMesh` to `xc.mesh`; and a schema-1 `solid.multiplicity >= 1` meant a POLARIZED solid (before R6
+`solid.siteSpins` goes to `spins`; `solid.xcMesh` to `mesh` (it went to `xc.mesh` until the quadratureMesh rename of 2026-12-08); and a schema-1 `solid.multiplicity >= 1` meant a POLARIZED solid (before R6
 the solid had no spin knob), so it is respelled `"multiplicity": N, "spin": "Polarized"`.  A banked `.rNNN.json` record written in schema 1
 no longer resolves (user ruling 2026-11-17: "removing keys is fine as long as we update all our decks accordingly").
 
@@ -80,11 +80,14 @@ forces Polarized.  An AFM crystal states `"spin": "Polarized", "multiplicity": 1
   "imposeSymmetry": false, "spins": [1,-1,0,0],   // spins: the stated magnetic ordering, +1/-1/0 per site (was solid.siteSpins)
   "accuracy": 1e-5,                       // THE ONE accuracy target eps (pin 31)
   "xc": { "fit": "Auto", "rho": "exact",  // the Vxc fit basis, the density XC sees
-          "exactExchange": 0.25,          // a MOLECULE's hybrid fraction a in (0,1]: a*K_HF + (1-a)*E_x^LDA + E_c (absent = 0, pure DFT).  LDA
+          "exactExchange": 0.25 },        // a MOLECULE's hybrid fraction a in (0,1]: a*K_HF + (1-a)*E_x^LDA + E_c (absent = 0, pure DFT).  LDA
                                           //   models only for now (a GGA / PBE / PADE hybrid is REFUSED, policy row Hybrid); a solid or an atom
                                           //   refuses the key.  Needs the four-index tensor (the ERI4 RAM check fires).  V-HAM-COMPOSE step 3, lane S 2026-11-27
-          "mesh": { "cellKind": "Auto|Uniform|Becke", "nRadial": 40, "angularDegree": 29, "beckeEps": 1e-6, ... } },   // was solid.xcMesh
-          // A SOLID's xc.mesh, three forms (2026-11-26):
+  "mesh": { "cellKind": "Auto|Uniform|Becke", "nRadial": 40, "angularDegree": 29, "beckeEps": 1e-6, ... },
+          // THE RUN'S QUADRATURE MESH (user 2026-12-07, "yes rename it, quadratureMesh is fine"): one recipe for every mesh the run builds --
+          //   XC, a mesh-based Hartree (delta / multipole), the molecular pseudopotential, the SAD seed, the Δρ measure and the site moments.
+          //   Its OLD place `xc.mesh` (earlier `solid.xcMesh`) still reads as an alias; stating both is refused; a record writes `mesh`.
+          // A SOLID's mesh, three forms (2026-11-26):
           //   unstated (or cellKind Auto): the policy picks the route.  An energy run its raster pilot measures tries UNIFORM first and switches
           //     to the Becke mesh when the uniform XC term stalls over eps (policy rows SolidXCRoute, SolidXCRouteSwitched); a GGA takes Becke;
           //     a geometry run takes Becke; with no pilot (accuracy 0) the point-count selector picks.
@@ -118,7 +121,7 @@ forces Polarized.  An AFM crystal states `"spin": "Polarized", "multiplicity": 1
     "kShift": [0,0,0], "densityEcut": -1, "cutoffFactor": 2,
     "firstIterateMargin": 1.0,            // EXPERT, Ha per atom: iterate 1 below (sum of the free pseudo-atoms' energies) - margin x N_atoms is REFUSED as a collapse (kFirstIterateMargin, its record at the declaration); >= 0
     "quotientAllowance": 1e-7,            // EXPERT: the quotient range audit's allowance factor eta (kQuotientAllowance, its record at the declaration): a static term whose Rayleigh quotient along the basis's weakest directions leaves its rigorous range by more than eta x |A|_F/lambda is REFUSED before iteration 1; >= 0
-    "xcMeshSymmetric": true,              // FREE run: XC mesh invariant under the group detected at THIS geometry; false = the plain atom-centred mesh (a displacement path needs false)
+    "meshSymmetric": true,                // (old name xcMeshSymmetric, an alias) FREE run: XC mesh invariant under the group detected at THIS geometry; false = the plain atom-centred mesh (a displacement path needs false)
     "xcRungFeed": "auto",                 // EXPERT, uniform XC only: how the XC raster (rho[D] at L0's points) sees the ladder's completion rung -- two
                                           //   exact routes that differ in COST (user ruling 2026-11-26, qchem.XCRungPolicy):
                                           //   "pairsOnL0" (B) the rung's pairs collocated a second time onto L0's raster;
@@ -139,7 +142,7 @@ forces Polarized.  An AFM crystal states `"spin": "Polarized", "multiplicity": 1
     "hubbard": [ { "site":0, "l":2, "U_eV":4.0, "orthoAtomic":true, "Uirrep_eV":[...], "alpha_eV":0 } ],
     // "projector": "pseudoAtomic" (DEFAULT since 2026-10-25: the GTH pseudo-atom's l orbital in its OWN 16-exponent pool,
     //              independent of the orbital basis -- QE/hp.x's projector; "orthoAtomic" = QE's ortho-atomic over the set)
-    //            | "siteShells" (CP2K's LOWDIN: every l-shell of the orbital basis on the site; the CP2K-parity route, say it
+    //            | "siteLMultiplets" (read alias "siteShells"; CP2K's LOWDIN: every l LMultiplet of the orbital basis on the site; the CP2K-parity route, say it
     //              where it is meant).  One kind per run.  "radial" / "atomicRadial" are RETIRED (a deck asking for a
     //              contraction is refused; an old record's inert defaults still load).  Record: Records/HubbardUHistory.md (HubbardProjectorPlan, retired)
   },
@@ -171,17 +174,19 @@ forces Polarized.  An AFM crystal states `"spin": "Polarized", "multiplicity": 1
     {"gridAudit": {"referenceMargin":8}},                                // GRID AUDIT (doc/GridEpsilonPlan.md §3): every term rebuilt on rasters referenceMargin FINER (alias
                                                                          //   exponent x_ref - x_run) at the converged D; per term max|dH_ij| and dE + the run's own grid-audit
                                                                          //   verdicts (console, report section `gridAudit`, `results`).  Needs no +U
+    {"meshAudit": {"nRadial":80,"angularDegree":48}},                    // the converged D re-evaluated on a finer REFERENCE Becke mesh (defaults 80 / 48), term by
+                                                                         //   term (old name xcMeshAudit, an alias; a solid's, a plane-wave run refused)
     {"eggBox": {"shift":[0.03,0.02,0.01]}},                              // the rigid translation (bohr) of every atom at the converged D, term by term (free, U = 0, GPW)
     {"displace": {"points":[{"atoms":[0],"delta":[0.1,0,0]},            // GEOMETRY POINTS through ONE SolidSession (OpenWork F): the reference at the deck's positions, then each
                             {"atoms":[],"delta":[0.1,0,0]}]}},           //   point -- `atoms` (structure order; [] = every atom, the egg-box twin) moved by `delta` bohr.  The session
                                                                          //   sizes its rasters on max|dH_ij| (pin 31) and freezes them and the basis across the points; the main
                                                                          //   run (sized on |dE|/atom) is NOT reused.  Results: reference energy, per point E and dE.  A free GPW
-                                                                         //   run needs solid.xcMeshSymmetric false (the plain mesh).  Use it, not two Energy decks, for a curvature
+                                                                         //   run needs solid.meshSymmetric false (the plain mesh).  Use it, not two Energy decks, for a curvature
     {"gradient": {"cell":true}}                                          // THE CONVERGED RUN'S GRADIENT (lane A 2026-12-01), no SCF re-run: E, forces, (cell) the stress and
                                                                          //   pressure, and g over the free coordinates of the group DETECTED at the deck's geometry (Wyckoff
                                                                          //   parameters, then free strains), max|g|, and the OFF-GROUP residual (what a free run breaks).  The
                                                                          //   record carries the run's gates.  REFUSED unless the final stage gates [F,D] or Δρ (a Hellmann-
-                                                                         //   Feynman gradient needs a stationary density), and on an orthoAtomic / siteShells +U projector
+                                                                         //   Feynman gradient needs a stationary density), and on an orthoAtomic / siteLMultiplets +U projector
     {"relax": {"cell":true, "positions":true, "eps":1e-5, "algorithm":"auto",   // A GEOMETRY RELAXATION (lane A 2026-12-02), the LAST action: the converged run IS point 0 (no second
                "maxSteps":50, "pressure_GPa":0, "group":"detected",   //   SCF), every later point carries D and samples on its rasters (history: rasters held/frozen/piloted).
                "writeDeck":true}}                                        //   q = the free Wyckoff parameters (+ free strains with cell) of the group DETECTED at the deck's
@@ -195,7 +200,7 @@ forces Polarized.  An AFM crystal states `"spin": "Polarized", "multiplicity": 1
                                                                          //   map's is reported, policy RelaxCurvature, and the model Hessian used).  Record: map, thresholds, resume
                                                                          //   (exact, warm keys, SCF iterations), curvature (carried | model), history (E, max|g|, rms, |s|, accepted,
                                                                          //   SCF iterations, rasters, seconds, cell + R per point), final E.  REFUSED at --check: not last;
-                                                                         //   positions false; pressure_GPa != 0; a free GPW run with xcMeshSymmetric true; group none on an
+                                                                         //   positions false; pressure_GPa != 0; a free GPW run with meshSymmetric true; group none on an
                                                                          //   imposed run; no stationarity gate (as gradient); a +U projector with no derivative.
                                                                          //   A cell relax needs solid.cellStrainAllowance > 0: unstated, the policy RelaxCellStrainAllowance takes 0.05.
   ]

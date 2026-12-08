@@ -1435,31 +1435,28 @@ namespace
 //! \brief F[D_in] AS A FIXED MATRIX: at a fixed density the Fock is a static operator, so the density's own static contraction
 //! (\c tDM_CD::DM_Contract(tStatic_CC*)) computes \f$\mathrm{Tr}(D\,F[D_{in}])\f$ over every spin/k/irrep block, the real TRIM blocks
 //! of a complex run included (their face is the \c tStatic_CC<double> base).  The blocks are assembled from the Hamiltonian AT D_in
-//! (OOD V1.41: tHamiltonian::Read, a READ of the blocks this step's Fock refresh built, none rebuilt).  Held by value in a
-//! deque only because the face returns a reference.
+//! (OOD V1.41: tHamiltonian::Read, a READ of the blocks this step's Fock refresh built, none rebuilt).  Each assembled block is handed
+//! out as an owning \c ReadOnly (V-CACHED-TABLE-RETURN batch 3), so nothing is kept here.
 template <class T> class FockAtDensity;
 template <> class FockAtDensity<double> : public virtual qchem::ChargeDensity::tStatic_CC<double>
 {
 public:
     explicit FockAtDensity(const qchem::Hamiltonian::tHamiltonianAt<double>& H) : itsH(H) {}
-    const hmat_t<double>& GetMatrix(const qchem::ChargeDensity::tobs_t<double>* bs, const Spin& s) const override
-    { itsBlocks.push_back(itsH.GetMatrix(bs,s)); return itsBlocks.back(); }
+    ReadOnly<hmat_t<double>> GetMatrix(const qchem::ChargeDensity::tobs_t<double>* bs, const Spin& s) const override
+    { return ReadOnly<hmat_t<double>>(itsH.MakeMatrix(bs,s)); }
 private:
     const qchem::Hamiltonian::tHamiltonianAt<double>& itsH;
-    mutable std::deque<hmat_t<double>> itsBlocks;
 };
 template <> class FockAtDensity<dcmplx> : public virtual qchem::ChargeDensity::tStatic_CC<dcmplx>, public virtual qchem::ChargeDensity::tStatic_CC<double>
 {
 public:
     explicit FockAtDensity(const qchem::Hamiltonian::tHamiltonianAt<dcmplx>& H) : itsH(H) {}
-    const hmat_t<dcmplx>& GetMatrix(const qchem::ChargeDensity::tobs_t<dcmplx>* bs, const Spin& s) const override
-    { itsC.push_back(itsH.GetMatrix(bs,s)); return itsC.back(); }
-    const hmat_t<double>& GetMatrix(const qchem::ChargeDensity::tobs_t<double>* bs, const Spin& s) const override   // a real TRIM block (Step 3c-2)
-    { itsR.push_back(itsH.GetMatrix(bs,s)); return itsR.back(); }
+    ReadOnly<hmat_t<dcmplx>> GetMatrix(const qchem::ChargeDensity::tobs_t<dcmplx>* bs, const Spin& s) const override
+    { return ReadOnly<hmat_t<dcmplx>>(itsH.MakeMatrix(bs,s)); }
+    ReadOnly<hmat_t<double>> GetMatrix(const qchem::ChargeDensity::tobs_t<double>* bs, const Spin& s) const override   // a real TRIM block (Step 3c-2)
+    { return ReadOnly<hmat_t<double>>(itsH.MakeMatrix(bs,s)); }
 private:
     const qchem::Hamiltonian::tHamiltonianAt<dcmplx>& itsH;
-    mutable std::deque<hmat_t<dcmplx>> itsC;
-    mutable std::deque<hmat_t<double>> itsR;
 };
 } // anon
 

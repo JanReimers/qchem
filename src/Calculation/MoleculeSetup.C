@@ -40,7 +40,7 @@ using Hamiltonian::Model;          // {E1, HF, DE1, DHF}
 //! \c shared_ptr<const MoleculeSetup>.
 //! The Becke XC mesh's ENTRY RUNG on a molecule (pin 31; doc/GeometryOptimizationPlan.md §14.1): an unstated mesh starts here and
 //! climbs only up, so an anchor moves only where this rung misses eps.  Today's former default, kept so nothing moves that met eps.
-//! The molecule's DEFAULT XC mesh (unstated \c RunOptions::xcMesh): MHL m3 alpha 2, Lebedev, Becke order 2, both counts UNSTATED (0) so
+//! The molecule's DEFAULT XC mesh (unstated \c RunOptions::quadratureMesh): MHL m3 alpha 2, Lebedev, Becke order 2, both counts UNSTATED (0) so
 //! the run climbs the Becke ladder from the entry rung below (pin 31 rule 1).  Was \c CalcOptions::mesh's member default.
 inline const qcMesh::MeshParams kMolecularMeshDefault = {.radial = qcMesh::RadialKind::MHL, .nRadial = 0, .mhl_m = 3, .mhl_alpha = 2.0,
                                                          .angular = qcMesh::AngularKind::Lebedev, .angularDegree = 0, .beckeOrder = 2};
@@ -52,8 +52,8 @@ inline constexpr Hamiltonian::Model kMoleculeDefaultModel = Hamiltonian::Model::
 //! and what a molecule does not consume REFUSED (policy ForeignOption): the `solid` block, Nelec / charge, ortho, spins, the top-level
 //! accelerator / recipe.
 RunOptions MoleculeOptions(const RunOptions& asked);
-//! A caller that edits ONE field of a molecule's XC mesh starts from the molecule's default (\c kMolecularMeshDefault), filled on first use.
-inline qcMesh::MeshParams& MoleculeXCMesh(RunOptions& o) { if (!o.xcMesh) o.xcMesh=kMolecularMeshDefault; return *o.xcMesh; }
+//! A caller that edits ONE field of a molecule's quadrature mesh starts from the molecule's default (\c kMolecularMeshDefault), filled on first use.
+inline qcMesh::MeshParams& MoleculeQuadratureMesh(RunOptions& o) { if (!o.quadratureMesh) o.quadratureMesh=kMolecularMeshDefault; return *o.quadratureMesh; }
 inline constexpr int kMolecularMeshEntryRadial = 80;
 inline constexpr int kMolecularMeshEntryDegree = 29;
 
@@ -73,11 +73,11 @@ struct MoleculeSetup : Setup
 
     //! The shared decisions are the base's (\c Setup): \c opts (\c spin promoted for an open shell, \c seed resolved per model), \c acc,
     //! \c accParams (the DIIS engage gate: the model's default when unstated), \c accelerator, \c pp, \c structure (deep-copied, TRUE charges),
-    //! \c Ne / \c nUp / \c nDown, \c seedKey, and \c xcMesh: \c *opts.xcMesh with an unstated axis at the entry rung
+    //! \c Ne / \c nUp / \c nDown, \c seedKey, and \c quadratureMesh: \c *opts.quadratureMesh with an unstated axis at the entry rung
     //! (\c kMolecularMeshEntryRadial / \c kMolecularMeshEntryDegree), or the rung a pilot settled on (\c MoleculeCalculation::SizedSetup).
-    //! Every Hamiltonian of a point is built on \c xcMesh, never on \c opts.xcMesh.
-    bool meshStated   = false;   //!< the caller stated \c *opts.xcMesh (either number): audited against eps, never raised (pin 31 rule 3)
-    bool meshResolved = false;   //!< a pilot settled \c xcMesh already (a session's later points): no climb, no audit
+    //! Every Hamiltonian of a point is built on \c quadratureMesh, never on \c opts.quadratureMesh.
+    bool meshStated   = false;   //!< the caller stated \c *opts.quadratureMesh (either number): audited against eps, never raised (pin 31 rule 3)
+    bool meshResolved = false;   //!< a pilot settled \c quadratureMesh already (a session's later points): no climb, no audit
 
     //! \brief ONE GEOMETRY POINT: the structure it is built over and the mesh maker over THAT structure (V-MESH-FACTORY §8 step 2).
     //! The structure is the reference's atoms (moved, for \c MakePoint(R)), each ADDING its core charge Z - Zion to the net charge it

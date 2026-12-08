@@ -65,11 +65,11 @@ constexpr size_t kMolecularDIISNproj    = 4;      // the short history a few-blo
 constexpr double kMolecularGDMTrust     = 0.1;    // standalone GDM and the Ladder rung alike: a molecule descends from further away than a restart
 constexpr double kMolecularLadderGdmGate= 1e10;   // the Ladder's GDM rung always steps once it is the active one
 
-SCFAccelerators::AcceleratorParams MolecularAcceleratorDefaults(double eMax)
+SCFAccelerators::AcceleratorParams MolecularAcceleratorDefaults(double diisGate, double gdmGate)
 {
     SCFAccelerators::AcceleratorParams p;
-    p.diis      = SCFAccelerators::DIISParams{.Nproj=kMolecularDIISNproj, .EngageBelowFD=eMax, .SVTol=0.0, .SVTolRel=1e-4};
-    p.gdm       = SCFAccelerators::GDMParams{.EngageBelowFD=eMax, .Trust=kMolecularGDMTrust};
+    p.diis      = SCFAccelerators::DIISParams{.Nproj=kMolecularDIISNproj, .EngageBelowFD=diisGate, .SVTol=0.0, .SVTolRel=1e-4};
+    p.gdm       = SCFAccelerators::GDMParams{.EngageBelowFD=gdmGate, .Trust=kMolecularGDMTrust};
     p.ladderGdm = SCFAccelerators::GDMParams{.EngageBelowFD=kMolecularLadderGdmGate, .Trust=kMolecularGDMTrust};
     p.ladderEThresh=1e-8; p.ladderStall=5; p.ladderFloor=1e-8; p.ladderSwitchAt=1e-6;
     p.ladderSignal=SCFAccelerators::ScheduleSignal::EnergyChange;
@@ -174,6 +174,21 @@ SCFAccelerators::Type MolecularAcceleratorType(SCFAccelerators::Type asked, cons
         policy::RefuseAs("AcceleratorType", who+": the Null accelerator -- a molecular SCF has no density mixer to pair it with (expected "
                                             "DIIS | GDM | Ladder, or Auto = DIIS)");
     return asked;
+}
+
+void ReportEngageGates(const std::string& kind, double diisGate, double gdmGate, const AcceleratorOptions& acc, bool densityFock)
+{
+    const bool diisStated=acc.diis.engageBelowFD.has_value(), gdmStated=acc.gdm.engageBelowFD.has_value();
+    const std::string diisWhy = diisStated ? "stated" : densityFock ? "a density Fock: DIIS engages from iteration 0 (EMax 100)"
+                                                                    : "the Z-scaled gate Z^2*0.08/32";
+    const std::string gdmWhy  = gdmStated ? "stated" : "the Z-scaled gate Z^2*0.08/32 on every model";
+    policy::Report("AcceleratorEngageGates",
+                   std::format("the {}'s engage gates on [F,D]: DIIS below {:.4g} ({}), standalone GDM below {:.4g} ({})", kind, diisGate, diisWhy,
+                               gdmGate, gdmWhy),
+                   policy::Verdict::Choose,
+                   "DIIS extrapolates harmlessly from far away, so a density Fock engages it from the start; GDM's geodesic is a LOCAL "
+                   "quadratic model and stepped from the raw seed orbitals under DIIS's 100 (H2O LDA: refused at +42 Ha; OpenWork §3D, "
+                   "lane A 2026-12-07), so it keeps the Z-scaled gate.  A stated diis/gdm.engageBelowFD wins.");
 }
 
 double DIISEngageGate(double stated, int Z, bool densityFock)

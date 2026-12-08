@@ -29,7 +29,7 @@ export import qchem.RunControl;    // RunControl: the commands a front end hands
 import qchem.SCFAccelerator.Factory;   // SCFAccelerators::Type (a stage names its accelerator)
 import qchem.Materials;            // Material (the structure section's name resolves to one)
 import qchem.BasisSet.Gaussian.Lattice.GPWTolerances;
-import qchem.BasisSet.Lattice.BasisSet;   // ShellConditioning (BasisShells)
+import qchem.BasisSet.Lattice.BasisSet;   // ContractionConditioning (BasisContractions)
 import qchem.BasisSet.Gaussian.Point.Factory;   // BasisSet::Gaussian::Angular (basis.angular)
 
 export namespace qchem::deck
@@ -109,7 +109,7 @@ struct RunSpec
     //! itself to the console; its result summary goes in the revision record under `results`.  Prerequisites are checked by \c Resolve BEFORE the SCF starts.
     struct PostAction
     {
-        enum class Kind { EstimateHubbardU, HubbardLoop, IndependentResponse, HubbardLinearResponse, HubbardFiniteDifference, GridAudit, EggBox, XCMeshAudit, Displace, Gradient, Relax, CoulombAudit };
+        enum class Kind { EstimateHubbardU, HubbardLoop, IndependentResponse, HubbardLinearResponse, HubbardFiniteDifference, GridAudit, EggBox, MeshAudit, Displace, Gradient, Relax, CoulombAudit };
         Kind                kind = Kind::EstimateHubbardU;
         size_t              maxOuter = 20;        //!< hubbardLoop: outer steps allowed
         double              tolU_eV  = 1e-4;      //!< hubbardLoop: |dU| convergence per manifold (eV)
@@ -135,7 +135,7 @@ struct RunSpec
         //! eggBox: the rigid translation (bohr) of every atom; the default is a GENERIC direction (no symmetry plane), 0.037 bohr -- the
         //! NaF F-site egg-box was measured at 0.03 (doc/GridEpsilonPlan.md §5 verdict 5)
         rvec3_t shift{0.03,0.02,0.01};
-        //! xcMeshAudit: the REFERENCE Becke mesh (radial count, angular degree) the run's converged D is re-evaluated on, every other
+        //! meshAudit (old name xcMeshAudit, an alias): the REFERENCE Becke mesh (radial count, angular degree) the run's converged D is re-evaluated on, every other
         //! recipe field the run's own; Lebedev at degree 29-35 (the menu's last), GaussLegendre otherwise.  ΔE_xc at that FROZEN D is the
         //! XC mesh's quadrature error (a restart with NMaxIter 1 is NOT a frozen D: it rebuilds and re-diagonalises).  Default (80, 48):
         //! lane B's LiF calibration reference (doc/OpenWork.md §3, "A curvature needs an XC-MESH ladder").
@@ -221,7 +221,7 @@ void FromJson(const json&, RunSpec&);
 //! \brief Resolve \a spec against the structure files (or its inline entry): returns the Material (cell + atoms + species) and FILLS \c spec.opts.Nelec /
 //! \c species when they were left to derive, so \c ToJson(spec) afterwards is the complete record.  THROWS (listing the known names)
 //! on an unknown structure, and for a molecule or an atom (a CELL's resolve: \c Run, \c Vet, \c View and \c Prepare take every kind and
-//! call it for a cell only; \c Build and \c MakeBasisShells are a cell's).  Also PRE-FLIGHT-VALIDATES the deck's `postSCF` against
+//! call it for a cell only; \c Build and \c MakeBasisContractions are a cell's).  Also PRE-FLIGHT-VALIDATES the deck's `postSCF` against
 //! the run (a response needs +U manifolds, a full k-mesh, the complex ansatz, a q-mesh dividing the k-mesh ...) so a deck that cannot work fails in
 //! milliseconds, not after the SCF.
 Materials::Material Resolve(RunSpec& spec);
@@ -279,18 +279,18 @@ VetReport Vet(RunSpec spec, const std::filesystem::path& outDir);
 //! \brief THE SHELL WHAT-IF of a deck's basis (the user 2026-11-11, the GUI's conditioning table): the deck's setup, resolved as
 //! \c Build resolves it, and its UNTRIMMED basis as a \c ShellConditioning (analytic S on the full k-mesh, no grids, no SCF).  THROWS
 //! what \c Build would, and for a plane-wave deck.
-struct BasisShells
+struct BasisContractions
 {
     std::shared_ptr<const SolidSetup>                      setup;
-    std::unique_ptr<BasisSet::Lattice::ShellConditioning> table;
+    std::unique_ptr<BasisSet::Lattice::ContractionConditioning> table;
     std::vector<bool> deckKept;       //!< the shells the deck's trim keeps: its stated basis.trim, or its autoTrim's frozen choice
     std::vector<bool> autoTrimKept;   //!< the REFERENCE: what the vet-stage trim keeps at \c floor
     double            floor=0.0;      //!< orthoTol when stated, else the conditioning report's floor
     //! One question, \a kept a flag per shell (empty: the deck's own trim).  WRITES ITS RECORD one level in -- the driver opens
     //! the run (the GUI bridge: \c basisTrimAnalysis): the analysis, then \c floor, \c deckKept and the \c autoTrimKept reference.
-    BasisSet::Lattice::ShellConditioning::Answer Analyze(std::vector<bool> kept) const;
+    BasisSet::Lattice::ContractionConditioning::Answer Analyze(std::vector<bool> kept) const;
 };
-BasisShells MakeBasisShells(RunSpec spec);
+BasisContractions MakeBasisContractions(RunSpec spec);
 
 //! \brief What a deck run produced.  \c energy is present ONLY for a converged run (a failed run's last iterate is deliberately not
 //! offered as "the energy" -- see \c SCFFailure::lastEnergy).
@@ -304,7 +304,7 @@ struct RunOutcome
     struct PostResult { std::string action; bool ok=true; std::string summary; };
     std::vector<PostResult> postSCF;              //!< one per \c RunSpec::postSCF entry, in order (also written to the revision's `results`)
     //! THE RUN SUMMARY, every kind (the record's `results.run`, and rundeck's `RUN ...` line; it replaced CLIapps/q2probe, 2026-12-04):
-    //! setupSeconds / scfSeconds (walls), iterations, peakRSS_MB; a molecule adds xcMesh, pilotRounds, Eee.  Null when no SCF ran.
+    //! setupSeconds / scfSeconds (walls), iterations, peakRSS_MB; a molecule adds quadratureMesh, pilotRounds, Eee.  Null when no SCF ran.
     json                    run;
 };
 //! \brief RUN a deck, ANY structure: resolve it, CLAIM and WRITE its revision `<outDir>/<structure>.rNNN.json` (BEFORE the SCF, so even a

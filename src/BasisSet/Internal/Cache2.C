@@ -58,17 +58,24 @@ public:
     // make is a TEMPLATE parameter (not std::function): findΩ/findRNLM call get() from the innermost
     // contraction loops, and the cache is ~99.9% hits, so a std::function would heap/construct a wrapper
     // every call only to (almost) never invoke it -- profiling put that at several % of MnD integral time.
+    //
+    // THREAD-SAFE (itsMutex below): a hit takes the SHARED lock; a miss builds the entry with NO lock held (make may do nested gets on
+    // other Cache2s, and building is the expensive part), then takes the EXCLUSIVE lock and checks again, so two threads that missed the
+    // same key keep ONE entry and the loser's is discarded.  std::map nodes never move on insert, so the returned reference stays valid
+    // until Clear / Register (which must not run beside a get).
     template <class Make>
     const Cacheable2& get(size_t i1, size_t i2, Make&& make) const
     {
         ++itsLookups;
-        cache_2& sub = cache[i1];                  // outer map: find-or-create the i1 sub-map
-        auto it = sub.find(i2);
-        if (it==sub.end())
         {
-            ++itsInserts;
-            it = sub.emplace(i2, std::unique_ptr<const Cacheable2>(make())).first;
+            std::shared_lock read(itsMutex);
+            if (auto s=cache.find(i1); s!=cache.end())
+                if (auto it=s->second.find(i2); it!=s->second.end()) return *it->second;
         }
+        std::unique_ptr<const Cacheable2> made(make());
+        std::unique_lock write(itsMutex);
+        auto [it,inserted] = cache[i1].try_emplace(i2, std::move(made));   // try_emplace leaves `made` alone when the key is already there
+        if (inserted) ++itsInserts;
         return *it->second;
     }
 
@@ -85,7 +92,7 @@ public:
     //! per-instance IDs: a lattice sum mints fresh image clones per (pair, offset), so the cache grows
     //! without bound unless the driver clears at scope boundaries (doc/GPWPlan.md, the full-SR OOM).
     //! Purely a cost decision -- entries are always rebuildable.  const because storage is mutable.
-    void Clear() const {cache.clear(); i1_cache=nullptr;}
+    void Clear() const {std::unique_lock write(itsMutex); cache.clear(); i1_cache=nullptr;}
 
     // Hit/miss stats (high reuse = the cache is shared, e.g. Omega across SALC irreps).  Report takes
     // the cache's name (its RadialType key, which the cache itself does not store).
@@ -99,8 +106,13 @@ private:
 
     mutable cache_t  cache;
     mutable cache_2* i1_cache;
-    mutable size_t   i1,i2; //Current indexes
-    mutable size_t   itsLookups=0, itsInserts=0; //hit/miss stats
+    mutable size_t   i1,i2; //Current indexes (the loop_1/loop_2 descent form: single-threaded, the lock does not cover it)
+    mutable std::atomic<size_t> itsLookups=0, itsInserts=0; //hit/miss stats
+    // INTERIM LOCK (controller ruling 2026-12-07, TSan weekly): the facade form get() is called from threaded loops (AssembleFock's
+    // per-irrep OuterFor builds each irrep's Ven, and every irrep's MnD kernels share one PrimitiveStore's Omega cache), so an insert
+    // raced a lookup on the same std::map.  A shared_mutex keeps the ~99.9% hits concurrent.  It guards `cache` for get() and Clear()
+    // only.  Lane S's ExponentSet design note will replace this keying (and with it the lock); keep it a plain member, never a static.
+    mutable std::shared_mutex itsMutex;
 };
 
 } // namespace qchem

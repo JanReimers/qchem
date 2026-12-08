@@ -3,7 +3,7 @@ module;
 #include <cassert>
 module qchem.BasisSet.Gaussian.Lattice.GPW_Evaluator;
 import std.compat;
-import qchem.BasisSet.AoShellSource;  // the shell table: each centre's own most diffuse exponent (D12)
+import qchem.BasisSet.AoLMultipletSource;  // the shell table: each centre's own most diffuse exponent (D12)
 import qchem.Diagnostics;                     // the ONE diagnostics registry (D-ENV)
 import qchem.Blaze;       // rvec_t, rmat_t, rsmat_t, blazem::zeroH<dcmplx>
 import qchem.Vector3D;    // vec3_t + rvec3_t / rvec3vec_t arithmetic (r - R, componentwise add)
@@ -11,7 +11,7 @@ import qchem.Mesh.Quadrature; // qcMesh::MatrixOverlap / Overlap (the real-space
 import qchem.Mesh.XCPolicy;   // qcMesh::RequiredUniformCutoff (the KB mesh fallback's floor, V2.5)
 import qchem.ScalarFunction;  // ScalarFunction<double> (the V_loc / beta*Ylm fields handed to the quadrature)
 import qchem.Math.SolidHarmonics;   // RealYlm, YlmCartesian, MultiplyR2 (the analytic KB polynomials)
-import qchem.Math.Angular;    // Monomial/CartTerm/SphericalShell (the analytic KB Cartesian expansion)
+import qchem.Math.Angular;    // Monomial/CartTerm/SphericalLMultiplet (the analytic KB Cartesian expansion)
 import qchem.Structure;       // Structure / Atom (the PP centres + Z)
 import qchem.UnitCell;        // UnitCell (the direct cell for CollocateDensity / IntegratePotential grid<->cell)
 import qchem.Reporting;       // the run report -- EmitGridsReport builds the `grids` section
@@ -182,9 +182,9 @@ GPW_Evaluator::GPW_Evaluator(std::shared_ptr<const BasisSet::Real_BS> mol, const
     // max() of two formulas.  Now the list is exactly the R that the per-centre keep test (ImageReaches) can accept for r
     // in the cell: |R| <= cellRad + max_A(|A-ctr| + reach(A)) by the triangle inequality.
     {
-        const auto* src=dynamic_cast<const BasisSet::AoShellSource*>(itsOrb);   // abstract -> abstract
+        const auto* src=dynamic_cast<const BasisSet::AoLMultipletSource*>(itsOrb);   // abstract -> abstract
         if (src)
-            for (const auto& sh : src->GetAoShells())
+            for (const auto& sh : src->GetAoLMultiplets())
             {
                 double amin=1e300; for (double a : sh.exponents) amin=std::min(amin,a);
                 const double reach=std::sqrt(-std::log(1e-10)/amin);

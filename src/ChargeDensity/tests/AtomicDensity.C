@@ -87,7 +87,7 @@ TEST(AtomicDensity, SpinPairChargesAndMoments)
 }
 
 // Closed-shell (or spin-agnostic legacy) entries carry no pair: Has is false and Get throws.
-TEST(AtomicDensity, SpinPairAbsentForClosedShells)
+TEST(AtomicDensity, SpinPairAbsentForUnpolarizedEntries)
 {
     EXPECT_FALSE(HasAtomicSpinPair( 8, "LDA", vdb, 8));   // O2- (closed p^6, generated unpolarized)
     EXPECT_FALSE(HasAtomicSpinPair(14, "LDA", vdb, 4));   // Si (legacy spin-agnostic entry)

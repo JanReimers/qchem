@@ -136,7 +136,7 @@ Molecule Water()
 }
 }
 
-TEST(Gaussian94Import, AnExchangeCCpVDZBuildsWaterWithEveryShellOfTheFile)
+TEST(Gaussian94Import, AnExchangeCCpVDZBuildsWaterWithEveryContractionOfTheFile)
 {
     const auto r=ImportGaussian94(kCCpVDZ_HO, "cc-pVDZ", {"source: Basis Set Exchange", "version: 1"});
     ASSERT_TRUE(r) << r.Error();
@@ -152,7 +152,7 @@ TEST(Gaussian94Import, AnExchangeCCpVDZBuildsWaterWithEveryShellOfTheFile)
     EXPECT_EQ(Functions(Written("ccpvdz", r->bsd), Water()), 25u);
 }
 
-TEST(Gaussian94Import, APopleSPShellIsItsSAndItsPContractionsOnTheSameExponents)
+TEST(Gaussian94Import, APopleSPExponentSetIsItsSAndItsPContractionsOnTheSameExponents)
 {
     const auto r=ImportGaussian94(k631G_O, "6-31G");
     ASSERT_TRUE(r) << r.Error();

@@ -155,7 +155,7 @@ subgroup.  The recipe for doing so is a **branching rule**.
   the five functions were re-sorted into two blocks.
 - In this code: a Gaussian shell on an atom carries \f$Y_{lm}\f$ (an \f$O(3)\f$ carrier); in a molecule it is
   subduced to the atom's **site group** \f$S_a\subseteq P\f$ (the point-group operations that leave that atom
-  in place).  That is `Symmetry::Molecule::{Cartesian,Spherical}ShellRep`.
+  in place).  That is `Symmetry::Molecule::{Cartesian,Spherical}LMultipletRep`.
 - Plane waves \f$e^{i\mathbf q\cdot\mathbf r}\f$ are carriers of the continuous translation group of all of
   \f$\mathbb R^3\f$; in a crystal they are subduced to the lattice translations, \f$\mathbb R^3\downarrow T\f$,
   which is precisely the \f$\mathbf q=\mathbf k+\mathbf G\f$ labelling: every wave with the same \f$\mathbf k\f$
@@ -245,7 +245,7 @@ family-agnostic and becomes its own library only when it must see two or more en
 | `qcLattice_BS` | `qchem.BasisSet.Lattice.*` | the \f$T\f$ container: the \f$\bigoplus_{\mathbf k}\f$ `BasisSet` + factories, `BandStructure`, `APW_IBS`, `LAPW_IBS` | `qcPlaneWave_BS qcGaussian_BS qcLASolver` |
 
 **Why `PG_Cart` carries no G tag.**  The Cartesian-Gaussian AO block is the family's raw seed: it answers
-`GetAoShells` so that `Point/SymmetryAdaptedBasisSet` can induce it up to \f$P\f$, and it answers
+`GetAoLMultiplets` so that `Point/SymmetryAdaptedBasisSet` can induce it up to \f$P\f$, and it answers
 `LatticeSum1E` so that `Lattice/GPW` can Bloch-sum it up to \f$T\f$.  Both constructions act on it from
 outside; the block itself carries \f$G=1\f$.  It therefore sits beside `Evaluators/` with no tag, and the
 audit does not apply to it.

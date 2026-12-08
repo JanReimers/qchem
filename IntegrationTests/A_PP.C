@@ -202,12 +202,12 @@ TEST(A_PP, PerLKleinmanBylanderOracle)
     qcMesh::RadialMesh rad = qcMesh::MakeRadial({.radial=qcMesh::RadialKind::Log, .nRadial=6000,
                                                  .logStart=1e-5, .logStop=15.0});
     // A hydrogen-centred atomic Gaussian basis spanning s..f (one even-tempered window per l).
-    std::map<int,std::vector<double>> shells;
+    std::map<int,std::vector<double>> exponentsByL;
     const std::vector<double> es{0.25, 0.8, 2.5};
-    for (int l=0;l<=3;l++) shells[l]=es;
+    for (int l=0;l<=3;l++) exponentsByL[l]=es;
     ElectronConfiguration::syms_t dummy;
     std::unique_ptr<BasisSet::Real_BS> bs(
-        BasisSet::Radial::Factory({.type=AtomType::Gaussian, .exponentsByL=shells}, size_t(58)));
+        BasisSet::Radial::Factory({.type=AtomType::Gaussian, .exponentsByL=exponentsByL}, size_t(58)));
     //          ^ Ce: the EC occupies s,p,d AND f, so the factory emits all four angular blocks
 
     auto st=std::make_shared<Atom>(Z, 0.0, rvec3_t(0,0,0));
@@ -224,7 +224,7 @@ TEST(A_PP, PerLKleinmanBylanderOracle)
         {
             // ASK the block for its momentum -- do NOT assume iteration order == l (it is not).
             const int lBlk=dynamic_cast<const BasisSet::ImplicitAngular_IBS&>(*blk).ImplicitL();
-            const rsmat_t& V=static_cast<const Hamiltonian::rStatic_HT&>(term).GetMatrix(blk, Spin::None);
+            const rsmat_t V=static_cast<const Hamiltonian::rStatic_HT&>(term).GetMatrix(blk, Spin::None).Ref();
             // reference: 4pi D (int chi_i beta r^2)(int chi_j beta r^2) on the l-matching block, else 0
             const size_t n=blk->GetNumFunctions();
             rvec_t bref(n, 0.0);

@@ -5,7 +5,7 @@ import std.compat;
 namespace qchem::Symmetry::Molecule
 {
 
-rmat_t CartesianShellRep::Rep(const rmat3d_t& R) const
+rmat_t CartesianLMultipletRep::Rep(const rmat3d_t& R) const
 {
     const std::vector<IVec3>& exps = itsExps;
     using Poly = std::map<IVec3,double>;          // monomial exponents -> coefficient

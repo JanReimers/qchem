@@ -47,7 +47,7 @@ TEST(CoulombFitLadder, RungZeroIsTheBasissOwnFitAndTheRungsAboveAreNested)
 
 // A Slater rung >= 1 fits each l-shell with its own shape, r^{2l} e^{-zeta r}: U's rung 1 adds the p, d and f blocks' functions to the s
 // block's, and every one is a normalized positive charge distribution (a power-m function with a wrong norm or power shows here first).
-TEST(CoulombFitLadder, ASlaterRungAboveZeroCarriesEachShellsOwnPower)
+TEST(CoulombFitLadder, ASlaterRungAboveZeroCarriesEachBlocksOwnPower)
 {
     const auto bs=HighPool(Type::Slater, 92);
     const auto* ladder=dynamic_cast<const CoulombFitLadder*>(bs.get());

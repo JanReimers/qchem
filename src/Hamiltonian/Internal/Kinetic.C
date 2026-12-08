@@ -116,7 +116,7 @@ public:
     {return AuditBlock<T>(bs, s, v, l);}
     //! ONE body for both block scalars (the real TRIM block routes here through \c tHT_RangeAuditor_RealBlock_Of).
     template <class U> TermRangeAudit AuditBlock(const tobs_t<U>* bs, const Spin& s, const mat_t<U>& v, const rvec_t& l) const
-    {return AuditAlong<U>(static_cast<const tStatic_CC<U>&>(*this).GetMatrix(bs, s), 0.0, std::numeric_limits<double>::infinity(), v, l);}
+    {return AuditAlong<U>(static_cast<const tStatic_CC<U>&>(*this).GetMatrix(bs, s).Ref(), 0.0, std::numeric_limits<double>::infinity(), v, l);}
 
 private:
     virtual hmat_t<T> MakeMatrix(const tobs_t<T>* bs, const Spin& s) const override {return MakeBlock<T>(bs,s);}

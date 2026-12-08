@@ -16,13 +16,16 @@ import qchem.Blaze;
 namespace qchem::Hamiltonian
 {
 
-const rsmat_t& Dynamic_HF_HT_Imp::GetMatrix(const robs_t* bs,const Spin& s,DensityID id,
-                                            const rbs_t* wholeBasis) const
+ReadOnly<rsmat_t> Dynamic_HF_HT_Imp::GetMatrix(const robs_t* bs,const Spin& s,DensityID id,
+                                               const rbs_t* wholeBasis) const
 {
     if (!wholeBasis || wholeBasis!=itsWholeBasis)
         throw std::runtime_error("HF term: GetMatrix's composite basis is not the one the refresh latched (a null one, or "
                                  "RefreshForDensity(wholeBasis, cd) was skipped).");
-    return RefreshedBlocks(id, CacheSpin(s)).at(bs->GetIrrep(Spin::None));
+    // A COPY of the block (O(n^2), beside the O(n^4) build), not a share: the blocks sit by value in the map the energy pass hands to
+    // the hub's DM_ContractBlocks(const std::map<Irrep,hmat_t>&), so sharing them would change that face too (V-CACHED-TABLE-RETURN
+    // batch 3, listed for a ruling).
+    return ReadOnly<rsmat_t>(rsmat_t(RefreshedBlocks(id, CacheSpin(s)).at(bs->GetIrrep(Spin::None))));
 }
 
 // THE GROUND-STATE REFRESH (V1.41 stage 2, ruling 2026-11-07): every block GetMatrix and GetEnergy will read, built here.  The spin

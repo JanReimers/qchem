@@ -104,7 +104,7 @@ private:
 //! \brief The same radial solve with the MULTIPOLE route's two-leg energy: charges at the mesh points in, the potential at those points out.
 //!
 //! THE SECOND LEG IS THE ONE THING THIS ROUTE ADDS OVER \f$\delta\f$ x Poisson.  The charges' site expansion is a function, so
-//! \f$\langle\tilde\rho|\tilde\rho\rangle\f$ is available, taken on each site's own shells (\c SiteMultipoles::OwnShellOverlap), and the
+//! \f$\langle\tilde\rho|\tilde\rho\rangle\f$ is available, taken on each site's own shells (\c SiteMultipoles::OwnRadialSphereOverlap), and the
 //! two-leg \f$\mathrm{Tr}(DV)-\tfrac12\langle\tilde\rho|\tilde\rho\rangle\f$ cancels the \f$l\f$ truncation to second order.  The mesh's own
 //! charge error stays, first order, so at a given rung this matches \f$\delta\f$ and does not beat it.  What it buys is a lower \f$l\f$: at
 //! fixed density, all-electron TeF₆ 150/47 is -6.6e-5 at l = 8, where \f$\delta\f$ needs l = 20 for -7.0e-5.
@@ -118,7 +118,7 @@ private:
 //! \f$C=Q/W\f$ and the potential's \f$V=\mathrm{Solve}\,Q\f$ (\f$Q\f$ = Moments\f$(q)\f$):
 //! \f[ \partial E/\partial q=(K+K^T)q-\tfrac12\,\mathrm{Moments}^T\big[(\partial S/\partial C)/W+\mathrm{Solve}^T\,\partial S/\partial V\big], \f]
 //! \f$\partial S/\partial C\f$ the own-shell projection of the synthesized field and \f$\partial S/\partial V\f$ its adjoint
-//! (\c SiteMultipoles::OwnShellProjection / \c OwnShellProjectionAdjoint).  WHY NOT \f$Kq\f$ OR \f$\bar Kq\f$ (MEASURED before this, worst of 3
+//! (\c SiteMultipoles::OwnRadialSphereProjection / \c OwnRadialSphereProjectionAdjoint).  WHY NOT \f$Kq\f$ OR \f$\bar Kq\f$ (MEASURED before this, worst of 3
 //! random dD scaled by \f$\|J\|\|dD\|\f$): \f$Kq\f$ missed dE/dD by 6.9e-8 on water and by the radial solve's own asymmetry on one site (Ne
 //! as a molecule 7.0e-8, the l = 0 atom 4.5e-10); \f$\bar Kq\f$ is exact on one site but missed by 1.4e-7 on water, where the cross-site
 //! reads add to it (doc/Pins.md pin 32a; gates \c HamiltonianForces.EachTermsHAgainstItsEnergysDGradient_DeltaAndMultipole and

@@ -12,7 +12,7 @@
 export module qchem.GridAudit;
 import std.compat;
 export import qchem.Structure;                       // Structure, Site (FunctionName)
-export import qchem.Symmetry.Molecule.OperationRep;  // AoShell (FunctionName)
+export import qchem.Symmetry.Molecule.OperationRep;  // AoLMultiplet (FunctionName)
 export import qchem.LASolver;                        // LASolver: the run's orthonormal frame (the S-metric norm)
 import qchem.Types;
 import qchem.Reporting;
@@ -80,8 +80,8 @@ void FoldΔH(const std::vector<M>& a, const std::vector<M>& b, const DM& D, doub
 }
 
 //! One function of an AO block as a human reads it: its atom, its shell and l, and the shell's exponent range.  The shells' order is the
-//! block's function order (\c AoShellSource).  THROWS when \a f is in no shell.
-std::string FunctionName(const std::vector<Symmetry::Molecule::AoShell>& shells, const Structure& st, size_t f);
+//! block's function order (\c AoLMultipletSource).  THROWS when \a f is in no shell.
+std::string FunctionName(const std::vector<Symmetry::Molecule::AoLMultiplet>& lMultiplets, const Structure& st, size_t f);
 
 //! \brief THE WRITER: the audit as console rows (prefix \a tag, e.g. "[mesh audit]") and as report fields AT THE CURSOR (the caller opens
 //! the scope: the report nesting rule).  \a run and \a target describe the run's side and the pin-31 target on \a measure ("E" or "H");
@@ -93,11 +93,11 @@ void ReportGridAudit(const GridAuditResult& R, const std::string& tag, const std
 namespace qchem
 {
 
-std::string FunctionName(const std::vector<Symmetry::Molecule::AoShell>& shells, const Structure& st, size_t f)
+std::string FunctionName(const std::vector<Symmetry::Molecule::AoLMultiplet>& lMultiplets, const Structure& st, size_t f)
 {
-    for (size_t s=0;s<shells.size();s++)
+    for (size_t s=0;s<lMultiplets.size();s++)
     {
-        const auto& sh=shells[s];
+        const auto& sh=lMultiplets[s];
         if (f<sh.offset || f>=sh.offset+sh.nComponents()) continue;
         size_t atom=0, a=0; int z=0; double best=std::numeric_limits<double>::max();
         for (const Site& site : st.Sites()) { const double d=norm(site.R-sh.center); if (d<best) {best=d; atom=a; z=site.Z;} a++; }

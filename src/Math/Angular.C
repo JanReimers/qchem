@@ -63,7 +63,7 @@ using HarmonicC2S = std::vector<std::vector<CartTerm>>;
 //! \f$r^lP_l^{|m|}(\cos\theta)\{\cos,\sin\}(|m|\phi) = \mathrm{Re/Im}\,(x+iy)^{|m|}\sum_k a_k z^{l-|m|-2k}r^{2k}\f$
 //! with \f$a_k=(-1)^k(2l-2k)!/(k!(l-k)!(l-|m|-2k)!)\f$ (the Rodrigues coefficients of
 //! \f$d^{|m|}P_l/dt^{|m|}\f$ up to the common \f$2^{-l}\f$), ordered \f$m=-l..+l\f$ (sin for \f$m<0\f$, cos for
-//! \f$m\ge0\f$).  Each harmonic equals \c SphericalShell's table for \f$l\le3\f$ up to a POSITIVE scale (gated in
+//! \f$m\ge0\f$).  Each harmonic equals \c SphericalLMultiplet's table for \f$l\le3\f$ up to a POSITIVE scale (gated in
 //! M_Spherical), which is all the callers rely on.  Zero terms (cancellations) are dropped.
 inline HarmonicC2S GenerateSolidHarmonics(int l)
 {
@@ -109,7 +109,7 @@ inline HarmonicC2S GenerateSolidHarmonics(int l)
 //! each \f$m\f$ matter (the overall per-harmonic scale is fixed elsewhere by unit self-overlap).  Shared by
 //! the spherical-Gaussian basis evaluator (which folds in normalisation) and the qcSymmetry spherical
 //! operation-rep builder (which projects the Cartesian rep through this map).
-inline HarmonicC2S SphericalShell(int l)
+inline HarmonicC2S SphericalLMultiplet(int l)
 {
     using M = Monomial;   // M{a,b,c} == monomial x^a y^b z^c
     switch (l)

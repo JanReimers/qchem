@@ -47,7 +47,7 @@ namespace rpt = qchem::report;
 // from emin to emax inclusive.  A SHARED window names several l, "0,1:N:emin:emax": every l gets the SAME exponents
 // (an SP-style shell set; the reader keeps every l of a shared exponent since e7cd6cab).  Exits with a message on a
 // malformed spec.
-static std::vector<std::pair<int,std::vector<double>>> ParseShell(const string& spec)
+static std::vector<std::pair<int,std::vector<double>>> ParseExponentSet(const string& spec)
 {
     std::vector<string> f;
     std::stringstream ss(spec); string tok;
@@ -131,19 +131,19 @@ static void RenderUsageHeatMap()
     // ---- ADVICE (rules 1-3): per-shell verdicts, translated to the even-tempered knobs the user actually has
     //      (emin/emax/N/β) -- diffuse end must be well-populated; sharp low-pop is fine (shape fns); NEVER
     //      alternating ±.  Also surfaces the pivoted-Cholesky redundant list + the per-shell condition number. ----
-    struct Shell { string irrep; std::vector<std::pair<double,double>> ep; double cond=0; std::vector<size_t> redund; };
-    std::vector<Shell> sh;
-    auto shellOf=[&](const string& irr)->Shell&{ for (auto& s:sh) if (s.irrep==irr) return s; sh.push_back({irr,{},0,{}}); return sh.back(); };
+    struct IrrepExponents { string irrep; std::vector<std::pair<double,double>> ep; double cond=0; std::vector<size_t> redund; };
+    std::vector<IrrepExponents> sh;
+    auto irrepOf=[&](const string& irr)->IrrepExponents&{ for (auto& s:sh) if (s.irrep==irr) return s; sh.push_back({irr,{},0,{}}); return sh.back(); };
     for (const auto& u : usage)
     {
         const string irr=u["irrep"].get<string>(), sp=spatial(irr); const size_t idx=u["index"].get<size_t>();
         const double e=(exps.count(sp)&&idx<exps[sp].size())?exps[sp][idx]:0.0;
-        shellOf(irr).ep.emplace_back(e, u["pop"].get<double>());
+        irrepOf(irr).ep.emplace_back(e, u["pop"].get<double>());
     }
     if (basis.contains("perIrrep")) for (const auto& pr:basis["perIrrep"])
-        if (pr.contains("irrep")&&pr.contains("cond")) shellOf(pr["irrep"].get<string>()).cond=pr["cond"].get<double>();
+        if (pr.contains("irrep")&&pr.contains("cond")) irrepOf(pr["irrep"].get<string>()).cond=pr["cond"].get<double>();
     if (basis.contains("redundant")) for (const auto& rm:basis["redundant"])
-        if (rm.contains("irrep")&&rm.contains("index")) shellOf(rm["irrep"].get<string>()).redund.push_back(rm["index"].get<size_t>());
+        if (rm.contains("irrep")&&rm.contains("index")) irrepOf(rm["irrep"].get<string>()).redund.push_back(rm["index"].get<size_t>());
 
     cout << "\nbasis usage - advice  (even-tempered knobs: raise beta = fewer N or wider emin..emax; shift emin for the diffuse end)\n";
     for (auto& s : sh)
@@ -193,7 +193,7 @@ int main(int argc, char** argv)
     int    nmax       = 0;                              // --nmax: pseudo-atom SCF iteration cap (0 = the default 20)
     bool   floor = false;                                // also compute the complete-basis (pool) energy floor
     int    ngrid = 400; double rmin = 1e-4, rmax = 20.0; // seed-density radial log grid
-    std::vector<std::pair<int,std::vector<double>>> shells;
+    std::vector<std::pair<int,std::vector<double>>> exponentSets;
 
     // ---- help text ----
     auto usage = [&](std::ostream& os){
@@ -274,7 +274,7 @@ int main(int argc, char** argv)
         else if (a=="--floor")      floor      = true;
         else if (a=="--electrons")  electrons  = std::stoi(need(i));
         else if (a=="--functional") functional = need(i);
-        else if (a=="--shell")      for (auto& sh : ParseShell(need(i))) shells.push_back(std::move(sh));
+        else if (a=="--shell")      for (auto& sh : ParseExponentSet(need(i))) exponentSets.push_back(std::move(sh));
         else if (a=="--seed")       seed       = true;
         else if (a=="--spin")     { spin       = true; seed = true; }
         else if (a=="--ngrid")      ngrid      = std::stoi(need(i));
@@ -289,7 +289,7 @@ int main(int argc, char** argv)
     }
 
     if (element.empty()) { cout << "valgen: --element is required\n"; usage(cout); return 1; }
-    if (shells.empty())  { cout << "valgen: at least one --shell l:N:emin:emax is required\n"; usage(cout); return 1; }
+    if (exponentSets.empty())  { cout << "valgen: at least one --shell l:N:emin:emax is required\n"; usage(cout); return 1; }
     if (electrons == 0 || electrons < -1)
     {
         cout << "valgen: --electrons " << electrons << (electrons == 0
@@ -331,7 +331,7 @@ int main(int argc, char** argv)
     r.Zion       = q;
     r.electrons  = electrons;
     r.functional = functional;
-    r.shells     = shells;
+    r.exponentSets     = exponentSets;
     r.spinResolved = spin;
     r.nMaxIter   = nmax;
 
@@ -362,9 +362,9 @@ int main(int argc, char** argv)
               rpt::Set("qAvailable", os.str()); }          // all tabulated variants (valence..semicore)
             rpt::Set("electrons",  (long)(electrons>=0?electrons:q));  // occupancy; unset (-1) => neutral (== q)
             rpt::Set("functional", functional);
-            for (const auto& [l, es] : shells)
+            for (const auto& [l, es] : exponentSets)
             {
-                rpt::Row shell("shells");
+                rpt::Row row("exponentSets");
                 rpt::Set("l",     (long)l);
                 rpt::Set("N",     (long)es.size());
                 rpt::Set("emin",  es.empty() ? 0.0 : es.front());
@@ -372,7 +372,7 @@ int main(int argc, char** argv)
             }
         }
 
-        // -- validate: run the pseudo-atom SCF in exactly these shells (records basis.exponents + scf.basisUsage.usage) --
+        // -- validate: run the pseudo-atom SCF in exactly these exponentSets (records basis.exponents + scf.basisUsage.usage) --
         rpt::Log("valgen: running the pseudo-atom SCF to validate the window...");
         { rpt::Run validate("valgen " + element + " validate"); g = GenerateValenceBasis(r, iterations); }   // --iterations prints the per-iteration convergence trace
         RenderUsageHeatMap();      // valgen's joined exponent+population heat map (before seed adds a 2nd run)
@@ -384,7 +384,7 @@ int main(int argc, char** argv)
             rpt::json result;
             result["energy"]     = g.energy;
             result["converged"]  = g.converged;
-            long nExp = 0; for (const auto& [l, es] : shells) nExp += (long)es.size();
+            long nExp = 0; for (const auto& [l, es] : exponentSets) nExp += (long)es.size();
             result["nExponents"] = nExp;
             if (floor)   // the complete-basis (accuracy-pool) reference + how far this window sits above it
             {

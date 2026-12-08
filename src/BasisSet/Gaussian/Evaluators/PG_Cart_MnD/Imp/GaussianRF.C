@@ -162,7 +162,6 @@ PrimGaussian::PrimGaussian(double theExponent, const rvec3_t& theCenter, int the
     , itsExponent(theExponent)
     , itsCenter  (theCenter)
     , itsL       (theL)
-    , itsH1      (0)
 {
     if (itsExponent < 0)
     {
@@ -170,16 +169,18 @@ PrimGaussian::PrimGaussian(double theExponent, const rvec3_t& theCenter, int the
             "exp(-alpha r^2) with alpha<0 DIVERGES, so every integral over this primitive is infinite; "
             "the usual source is a mis-parsed basis file or a sign lost in a contraction.");
     }
+    // Only an L the fixed Hermite1 table holds: g/h primitives are built here too (spherical families, PP fits) and never ask for
+    // H1, so an unconditional build would refuse them all.  GetH1 refuses such a primitive by name, as the lazy build did.
+    if (itsL<=Hermite1::LMax) itsH1.reset(new Hermite1(itsExponent, itsL));
 }
 
-PrimGaussian::~PrimGaussian()
-{
-    delete itsH1;
-}
+PrimGaussian::~PrimGaussian() = default;
 
 const Hermite1& PrimGaussian::GetH1() const
 {
-    if (!itsH1) itsH1 = new Hermite1(itsExponent, itsL);
+    if (!itsH1)
+        throw std::out_of_range("PrimGaussian::GetH1: L="+std::to_string(itsL)+" exceeds the fixed Hermite1 table (LMAX="
+                                +std::to_string(Hermite1::LMax)+")");
     return *itsH1;
 }
 
@@ -799,6 +800,72 @@ void GaussianRF::Overlap3CGroupBlock(const GaussianRF* const* ra, size_t ma, con
                     for (size_t q2=0;q2<n;q2++) o[q2] += pref * t[q2];
                 }
             }
+}
+
+namespace
+{
+//! An ExponentSet slot's members must sit on one centre and one exponent vector (any l): the kernel reads them off member 0.
+void RequireOneExponentSet(const GaussianRF* const* r, size_t m, const char* slot)
+{
+    if (m==0) throw std::invalid_argument(std::string("GaussianRF::Overlap3CSetBlock: slot ")+slot+" has no members");
+    const rvec_t e0=r[0]->GetExponents();
+    const rvec3_t c0=r[0]->GetCenter();
+    for (size_t i=1;i<m;i++)
+    {
+        const rvec_t e=r[i]->GetExponents();
+        const rvec3_t c=r[i]->GetCenter();
+        bool same = e.size()==e0.size() && c.x==c0.x && c.y==c0.y && c.z==c0.z;
+        for (size_t k=0; same && k<e.size(); k++) same = e[k]==e0[k];
+        if (!same) throw std::invalid_argument(std::string("GaussianRF::Overlap3CSetBlock: the members of slot ")+slot
+                                               +" are not one ExponentSet (one centre, one exponent vector)");
+    }
+}
+}
+size_t GaussianRF::Overlap3CSetBlock(const GaussianRF* const* ra, const Polarization* const* pa, const size_t* na, size_t ma,
+                                   const GaussianRF* const* rb, const Polarization* const* pb, const size_t* nb, size_t mb,
+                                   const GaussianRF& rc, const Polarization* pc, const double* wc, size_t nc, double* out)
+{
+    RequireOneExponentSet(ra,ma,"a"); RequireOneExponentSet(rb,mb,"b");
+    int La=0, Lb=0;
+    size_t NB=0;
+    for (size_t ia=0;ia<ma;ia++) La=std::max(La,ra[ia]->itsL);
+    for (size_t ib=0;ib<mb;ib++) { Lb=std::max(Lb,rb[ib]->itsL); NB+=nb[ib]; }
+    const GaussianRF &A=*ra[0], &B=*rb[0];
+    size_t builds=0;
+    for (size_t ip=0;ip<A.itsPrims.size();++ip)
+        for (size_t jp=0;jp<B.itsPrims.size();++jp)
+            for (size_t k=0;k<rc.itsPrims.size();++k)
+            {
+                const PrimGaussian &ga=*A.itsPrims[ip], &gb=*B.itsPrims[jp], &gc=*rc.itsPrims[k];
+                const ThreeCentreProduct t=MakeThreeCentreProduct(ga.GetExponent(),ga.GetCenter(),gb.GetExponent(),gb.GetCenter(),
+                                                                  gc.GetExponent(),gc.GetCenter());   // GetH3's construction
+                const Hermite3 H3(t.alphaQ,t.QA,t.QB,t.QC,La,Lb,rc.itsL,t.Eabc);                  // ONCE for the whole set pair
+                ++builds;
+                const double ck=rc.itsCoeff[k];
+                size_t fa=0;
+                for (size_t ia=0;ia<ma;ia++)
+                {
+                    const double ca=ra[ia]->itsCoeff[ip]*ck;
+                    for (size_t a=0;a<na[ia];a++)
+                    {
+                        double* row=out+(fa+a)*NB;
+                        size_t fb=0;
+                        for (size_t ib=0;ib<mb;ib++)
+                        {
+                            const double cab=ca*rb[ib]->itsCoeff[jp];
+                            for (size_t b=0;b<nb[ib];b++)
+                            {
+                                double v=0.0;
+                                for (size_t q=0;q<nc;q++) v+=wc[q]*H3(pa[ia][a],pb[ib][b],pc[q]);
+                                row[fb+b]+=cab*v;
+                            }
+                            fb+=nb[ib];
+                        }
+                    }
+                    fa+=na[ia];
+                }
+            }
+    return builds;
 }
 
 std::ostream& GaussianRF::Write(std::ostream& os) const

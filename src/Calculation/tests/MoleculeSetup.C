@@ -28,7 +28,7 @@ Molecule OneAtom(int Z)
 }
 } // namespace
 
-TEST(MoleculeSetup, AnOpenShellIsPromotedToPolarizedAndItsParityIsChecked)
+TEST(MoleculeSetup, AMultiplicityAboveOneIsPromotedToPolarizedAndItsParityIsChecked)
 {
     const auto s=MoleculeSetup::Resolve(OneAtom(7), {.multiplicity=4, .model=Model::HF, .molecule={.basis="dzvp"}});
     EXPECT_EQ(s->opts.spin, SpinGroup::Polarized);
@@ -131,14 +131,14 @@ TEST(MoleculeSetup, AnAcceleratorAMoleculeCannotRunIsRefusedAtResolve)
 // states nothing runs what it always ran -- the molecular defaults over the Z-scaled gate -- and every stated knob lands in its field.
 TEST(MoleculeSetup, EveryAcceleratorKnobReachesTheFactoryDoor)
 {
-    const SCFAccelerators::AcceleratorParams def=ResolveAcceleratorParams(AcceleratorOptions{}, MolecularAcceleratorDefaults(0.3));
+    const SCFAccelerators::AcceleratorParams def=ResolveAcceleratorParams(AcceleratorOptions{}, MolecularAcceleratorDefaults(0.3, 0.2));
     EXPECT_EQ(def.diis->Nproj, 4u); EXPECT_EQ(def.diis->EngageBelowFD, 0.3); EXPECT_EQ(def.diis->SVTol, 0.0); EXPECT_EQ(def.diis->SVTolRel, 1e-4);
-    EXPECT_EQ(def.gdm->EngageBelowFD, 0.3) << "the standalone GDM gate follows the DIIS gate, as the flat eMax always did";
+    EXPECT_EQ(def.gdm->EngageBelowFD, 0.2) << "the standalone GDM gate is its OWN (a DFT molecule's DIIS engages at 100, GDM keeps the Z-scaled gate)";
     EXPECT_EQ(def.gdm->Trust, 0.1); EXPECT_EQ(def.ladderGdm->EngageBelowFD, 1e10) << "the Ladder's GDM rung always steps";
     EXPECT_EQ(def.ladderEThresh, 1e-8); EXPECT_EQ(def.ladderStall, 5); EXPECT_EQ(def.ladderFloor, 1e-8); EXPECT_EQ(def.ladderSwitchAt, 1e-6);
     EXPECT_EQ(def.ladderSignal, SCFAccelerators::ScheduleSignal::EnergyChange);
     AcceleratorOptions a; a.diis.nProj=6; a.ladder.gdm.trust=0.25; a.ladder.eThresh=2e-8; a.ladder.stall=7; a.ladder.floor=3e-8; a.ladder.switchAt=1e-6;
-    const SCFAccelerators::AcceleratorParams p=ResolveAcceleratorParams(a, MolecularAcceleratorDefaults(0.5));
+    const SCFAccelerators::AcceleratorParams p=ResolveAcceleratorParams(a, MolecularAcceleratorDefaults(0.5, 0.5));
     EXPECT_EQ(p.diis->Nproj, 6u); EXPECT_EQ(p.diis->EngageBelowFD, 0.5); EXPECT_EQ(p.ladderGdm->Trust, 0.25); EXPECT_EQ(p.gdm->Trust, 0.1) << "stated for the rung only";
     EXPECT_EQ(p.ladderEThresh, 2e-8); EXPECT_EQ(p.ladderStall, 7); EXPECT_EQ(p.ladderFloor, 3e-8); EXPECT_EQ(p.ladderSwitchAt, 1e-6);
 }
@@ -270,7 +270,7 @@ TEST(MoleculeSetup, APointsMeshMakerBuildsOverThePointNotTheReference)
     const std::vector<rvec3_t> at=positions(*p.structure), ref=positions(*s->structure);
     for (size_t a=0; a<R.size(); a++) EXPECT_EQ(norm(at[a]-R[a]), 0.0) << "the point is at R";
     EXPECT_EQ(norm(ref[1]-rvec3_t(0,0,1.4)), 0.0) << "the reference does not move";
-    qcMesh::MeshParams mp=s->xcMesh; mp.nRadial=20; mp.angularDegree=7;
+    qcMesh::MeshParams mp=s->quadratureMesh; mp.nRadial=20; mp.angularDegree=7;
     const qcMesh::Mesh got=p.meshMaker->Make(mp), want=MakeMesh(Molecule(*p.structure), mp);
     ASSERT_EQ(got.size(), want.size());
     ASSERT_EQ(got.NSites(), size_t(2));
@@ -303,6 +303,22 @@ Molecule Water(double dy=0.0)
 }
 } //anon
 
+// THE ENGAGE GATES REPORT THEMSELVES (policy AcceleratorEngageGates, lane A 2026-12-07; OpenWork §3D "GDM from a molecule's SAD seed"):
+// a DFT molecule's DIIS engages from the start (100) while its standalone GDM keeps the Z-scaled gate; a stated GDM gate wins and says so.
+TEST(MoleculeSetup, TheEngageGatesFileARowAndGDMKeepsTheZScaledGate)
+{
+    { report::Run run("EngageGates LDA"); (void)MoleculeSetup::Resolve(Water(), {.model=Model::LDA, .molecule={.basis="dzvp"}}); }
+    const auto rows=PolicyRows("EngageGates LDA", "AcceleratorEngageGates");
+    ASSERT_EQ(rows.size(), 1u);
+    const std::string d=rows[0]["decided"];
+    EXPECT_NE(d.find("DIIS below 100"), std::string::npos) << d;
+    EXPECT_NE(d.find("standalone GDM below 0.25 (the Z-scaled gate"), std::string::npos) << "Z = 10: 100*0.08/32. " << d;
+    AcceleratorOptions acc; acc.gdm.engageBelowFD=1.0;
+    { report::Run run("EngageGates stated"); (void)MoleculeSetup::Resolve(Water(), {.model=Model::LDA, .molecule={.basis="dzvp"}}, acc); }
+    const std::string ds=PolicyRows("EngageGates stated", "AcceleratorEngageGates").at(0)["decided"];
+    EXPECT_NE(ds.find("standalone GDM below 1 (stated)"), std::string::npos) << ds;
+}
+
 // THE ROUTE HEURISTIC REPORTS ITSELF (policy CoulombRoute, lane S 2026-11-27): an unstated Hartree files ONE row naming its pick, every
 // candidate with its predicted cost and why it is or is not eligible, the calibration it priced them with (the build ratio marked
 // "uncalibrated" until measured), and the DETERMINISTIC budget it judged RAM against.  A stated route, or any fit key (a Hartree grid
@@ -332,6 +348,23 @@ TEST(MoleculeSetup, TheCoulombRouteHeuristicFilesItsCandidatesAndCalibration)
       (void)MoleculeSetup::Resolve(Water(), {.model=Model::LDA, .coulomb={.route=Hamiltonian::HartreeRoute::Exact}, .molecule={.basis="dzvp"}});
       (void)MoleculeSetup::Resolve(Water(), {.model=Model::LDA, .coulomb={.nRadial=90}, .molecule={.basis="dzvp"}}); }
     EXPECT_TRUE(PolicyRows("CoulombRoute stated", "CoulombRoute").empty()) << "a stated route or Hartree grid: nothing was chosen";
+}
+
+// THE MULTIPOLE HARTREE IS AN EXPERT ROUTE (user ruling 2026-12-08, "Multipole. b) expert option"): stated, it runs as stated and files
+// ONE CoulombFit row that says so; the route heuristic never offers it (not a candidate), and an unstated run never resolves to it.
+TEST(MoleculeSetup, AStatedMultipoleHartreeRunsAsAnExpertRouteAndSaysSo)
+{
+    using CF=Hamiltonian::CoulombFit;
+    std::shared_ptr<const MoleculeSetup> mp, plain;
+    { report::Run run("Multipole stated");   mp   =MoleculeSetup::Resolve(Water(), {.model=Model::LDA, .coulomb={.fit=CF::Multipole}, .molecule={.basis="dzvp"}}); }
+    { report::Run run("Multipole unstated"); plain=MoleculeSetup::Resolve(Water(), {.model=Model::LDA, .molecule={.basis="dzvp"}}); }
+    EXPECT_EQ(mp->opts.coulomb.fit, CF::Multipole) << "honoured as stated";
+    const auto rows=PolicyRows("Multipole stated", "CoulombFit");
+    ASSERT_EQ(rows.size(), 1u);
+    EXPECT_NE(rows[0].dump().find("EXPERT"), std::string::npos) << rows[0].dump(1);
+    EXPECT_NE(plain->opts.coulomb.fit, CF::Multipole) << "never a default";
+    for (const auto& c : PolicyRows("Multipole unstated", "CoulombRoute").at(0)["detail"]["candidates"])
+        EXPECT_EQ(c["route"].get<std::string>().find("multipole"), std::string::npos) << "the heuristic never offers it: " << c.dump();
 }
 
 TEST(MoleculeSetup, AMoleculesMeshIsInvariantUnderItsD2hTypeSubgroupAndSaysSo)
@@ -373,15 +406,15 @@ TEST(MoleculeSetup, AMoleculesMeshKeepsTheLabFrameWhereItMustAndSaysWhy)
     EXPECT_NE(r[0].dump().find("symmetric to more digits"), std::string::npos) << r[0].dump();
 
     RunOptions o{.model=Model::LDA, .molecule={.basis="dzvp"}};
-    o.xcMesh=qcMesh::MeshParams{}; o.xcMesh->nRadial=40; o.xcMesh->angular=qcMesh::AngularKind::Lebedev; o.xcMesh->angularDegree=7;
+    o.quadratureMesh=qcMesh::MeshParams{}; o.quadratureMesh->nRadial=40; o.quadratureMesh->angular=qcMesh::AngularKind::Lebedev; o.quadratureMesh->angularDegree=7;
     { report::Run run("MeshSymmetry coarse"); coarse=MoleculeSetup::Resolve(Water(), o); }
     EXPECT_TRUE(coarse->MakePoint().meshSymmetry->MeshOps().empty()) << "the 24-direction rule cannot carry the frame";
     EXPECT_NE(PolicyRows("MeshSymmetry coarse", "MeshSymmetry")[0].dump().find("degree 9"), std::string::npos);
 
     // A ROTATED rule (BeckeXCParams() carries the cubic-site calibration's angRot) is a stated orientation: kept, in the lab frame.
     std::shared_ptr<const MoleculeSetup> rotated;
-    o.xcMesh=qcMesh::BeckeXCParams(); o.xcMesh->angularDegree=41;
-    ASSERT_NE(o.xcMesh->angRot, 0.0) << "this case needs the calibrated rotation";
+    o.quadratureMesh=qcMesh::BeckeXCParams(); o.quadratureMesh->angularDegree=41;
+    ASSERT_NE(o.quadratureMesh->angRot, 0.0) << "this case needs the calibrated rotation";
     { report::Run run("MeshSymmetry rotated"); rotated=MoleculeSetup::Resolve(Water(), o); }
     EXPECT_TRUE(rotated->MakePoint().meshSymmetry->MeshOps().empty()) << "a rotated rule cannot carry the frame";
     EXPECT_NE(PolicyRows("MeshSymmetry rotated", "MeshSymmetry")[0].dump().find("angRot"), std::string::npos);

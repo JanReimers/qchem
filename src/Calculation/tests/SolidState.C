@@ -546,6 +546,26 @@ TEST(SolidState, AVendoredFormat1StateReadsThroughTheSharedReader)
     EXPECT_TRUE(solid);
 }
 
+// THE quadratureMesh RENAME (user 2026-12-07, "yes rename it, quadratureMesh is fine"): every VENDORED state (decks/states/, never
+// refreshed by a rename) names the run's mesh by its OLD fingerprint key, grids.xcMesh.  The reader moves it to grids.mesh, so the state
+// compares as a new one would and restores (the periodic tier's resumed anchors restore these files end to end).
+TEST(SolidState, AVendoredStatesOldMeshKeyReadsAsTheNewOne)
+{
+    size_t files=0, moved=0;
+    for (const auto& e : std::filesystem::directory_iterator(std::string(DECKS_DIR)+"/states"))
+    {
+        if (e.path().extension()!=".h5") continue;
+        files++;
+        auto st=ReadState(e.path().string());
+        ASSERT_TRUE(st) << e.path() << ": " << st.Error().details;
+        const auto& fp=st->fingerprint;
+        EXPECT_EQ(fp.warmStr.count("grids.xcMesh")+fp.warmNum.count("grids.xcMesh"), 0u) << e.path() << ": the old key survived the read";
+        moved+=fp.warmStr.count("grids.mesh")+fp.warmNum.count("grids.mesh");
+    }
+    EXPECT_GT(files, 0u) << "no vendored state found under " << DECKS_DIR;
+    EXPECT_GT(moved, 0u) << "the vendored states carry grids.xcMesh: the reader's translation has something to translate";
+}
+
 // D-STATE-SCHEMA (CleanCode): a minor version only ADDS optional fields, so a state written BEFORE one (format 1.0, no
 // densityChange) still reads and restores, and the restart says the field was not recorded.
 TEST(SolidState, AFormat10StateStillRestores)
@@ -674,7 +694,7 @@ void ExpectFieldMixerExactResume(double kerkerG0)
     const std::string path=TempPath("ck1_si_fieldmix_m1_"+std::to_string(int(kerkerG0*10))+".h5");
     RunOptions o=Options(1, path);               // POLARIZED: the (ρ,m) mixer, as on the TiO2 / NiO campaign decks
     o.accelerator=SCFAccelerators::Type::Null;
-    SolidXCMesh(o).cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke);     // the singles route: rho[D] only through the N4 correction
+    SolidQuadratureMesh(o).cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke);     // the singles route: rho[D] only through the N4 correction
     double saved=0.0;
     {
         o.scf=p; auto calc=SolidCalculation::Prepare(SolidSetup::Resolve(*si.lat, si.mol, o)).TakeValue(); (void)calc->Converge();
@@ -799,7 +819,7 @@ TEST(SolidState, AnOverTargetSamplerIsFlaggedAndTightenedOnceAtTheNextSCF)
     p.Mixer=SCFParams::Mixing::Kerker; p.KerkerG0=1.0; p.StartingRelaxRo=0.4;   // Kerker at relax 1 diverges on this Si cell
     RunOptions o{.Nelec=8, .multiplicity=0, .species={{"Si",4}}, .label="sampler"};
     o.accelerator=SCFAccelerators::Type::Null;
-    SolidXCMesh(o).cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke);     // the singles route: the N4 correction is NUFFT-sampled every iteration
+    SolidQuadratureMesh(o).cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke);     // the singles route: the N4 correction is NUFFT-sampled every iteration
     o.solid.grid.samplerEta=1e-3;   // ~150x below the measured 0.147: the NUFFT runs over its tau, by an error still far below what moves the SCF
     std::vector<std::optional<double>> col;
     testing::internal::CaptureStdout();
@@ -833,7 +853,7 @@ TEST(SolidState, TheDefaultSamplerCalibrationMeetsItsTarget)
     p.Mixer=SCFParams::Mixing::Kerker; p.KerkerG0=1.0; p.StartingRelaxRo=0.4;
     RunOptions o{.Nelec=8, .multiplicity=0, .species={{"Si",4}}, .label="sampler"};
     o.accelerator=SCFAccelerators::Type::Null;
-    SolidXCMesh(o).cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke);
+    SolidQuadratureMesh(o).cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke);
     std::vector<std::optional<double>> col;
     o.scf=p; auto calc=SolidCalculation::Prepare(SolidSetup::Resolve(*si.lat, si.mol, o), [&col](const SCFIterator::IterationRow& r){ col.push_back(r.eb.charge.samplingOverTau); }).TakeValue(); (void)calc->Converge();
     ASSERT_TRUE(calc->Result());

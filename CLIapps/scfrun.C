@@ -397,15 +397,15 @@ static int Main(int argc, char** argv)
     opts.atom.type   = bases[basis];
     opts.atom.basisPool    = accs[acc];
     opts.accelerator = AcceleratorTypeByName(accel, "scfrun --accel");   // the type's one home: the options
-    if (xcNRadial>0) AtomXCMesh(opts).nRadial=xcNRadial;   // a stated XC radial count (default: sized from eps by the atom pilot)
+    if (xcNRadial>0) AtomQuadratureMesh(opts).nRadial=xcNRadial;   // a stated XC radial count (default: sized from eps by the atom pilot)
     if (!xcRadial.empty())
     {
         static const std::map<string,qcMesh::RadialKind> rks={{"MHL",qcMesh::RadialKind::MHL},{"DE2",qcMesh::RadialKind::DE2}};
         if (!rks.count(xcRadial)) {cout<<"--radial takes MHL | DE2"<<endl; return 1;}
-        AtomXCMesh(opts).radial=rks.at(xcRadial);
+        AtomQuadratureMesh(opts).radial=rks.at(xcRadial);
     }
-    if (de2Alpha>0.0) AtomXCMesh(opts).de2_alpha=de2Alpha;
-    if (de2RMax >0.0) AtomXCMesh(opts).de2_rMax =de2RMax;
+    if (de2Alpha>0.0) AtomQuadratureMesh(opts).de2_alpha=de2Alpha;
+    if (de2RMax >0.0) AtomQuadratureMesh(opts).de2_rMax =de2RMax;
     if (!coulombFit.empty())
     {
         using CF=qchem::Hamiltonian::CoulombFit;

@@ -87,7 +87,7 @@ public:
     rvec3_t         GetCenter  () const {return itsCenter;}
     int             GetL       () const {return itsL;}
     GData           GetGData   () const {return GData{itsIndex,itsExponent,itsCenter,itsL};}
-    const Hermite1& GetH1      () const [[clang::lifetimebound]];                              // cached Hermite1(exp,L)
+    const Hermite1& GetH1      () const [[clang::lifetimebound]];                              // Hermite1(exp,L), built at construction
     Hermite3*       GetH3      (const PrimGaussian&, const PrimGaussian&) const; // this is centre C
 
     double          GetNormalization(const Polarization&) const;
@@ -137,7 +137,9 @@ private:
     double            itsExponent;
     rvec3_t           itsCenter;
     int               itsL;
-    mutable Hermite1* itsH1;
+    // Built in the constructor, never lazily: GetH1 is read from threaded fills (the 3C group blocks), and a lazy write raced there
+    // (TSan weekly, 2026-12-07).  A pure function of (exponent, L).  Null for L > Hermite1::LMax (GetH1 then throws).
+    std::unique_ptr<const Hermite1> itsH1;
 };
 
 // Ω: the M&D charge distribution of a primitive pair (a,b).  Lives in the caller's PrimitiveStore (S5).
@@ -516,6 +518,20 @@ public:
     static void PointCoulombGroupBlock(const GaussianRF* const* ra, size_t ma, const GaussianRF* const* rb, size_t mb,
                                        const Polarization* pa, size_t na, const Polarization* pb, size_t nb,
                                        const PrimitivePairTable& abΩ, const rvec3_t& r, RNLM& R, std::vector<double>& t, double* out);
+    //! \brief THE EXPONENT-SET 3-CENTRE OVERLAP BLOCK (lane S 2026-12-07, the local-PP SHORT lever, OpenWork §4): \f$\langle a|c|b\rangle\f$
+    //! for EVERY component of every member of two ExponentSets against one operator radial.  An ExponentSet (CP2K's "set") is the radials on
+    //! ONE centre built on ONE exponent vector, of any l: every MOLOPT contraction of an atom.  \a ra[ia] are set A's members, \a pa[ia] /
+    //! \a na[ia] member ia's components; likewise B (at its image centre).  \a rc is the operator radial (centre C), whose \a nc monomial
+    //! terms \a pc[t] carry weights \a wc[t].  \a out (row-major NA x NB, NA = sum na, members in order) ACCUMULATES
+    //! \f$\sum_t wc_t\langle a|c_t|b\rangle\f$ with the radial coefficients applied and the norms NOT, i.e. \c Overlap3C's value summed over
+    //! the terms.  ONE Hermite3 per primitive triple, built to the sets' lmax: the McMurchie-Davidson E coefficients depend on the exponents,
+    //! the centres and the l bound only (never on a contraction coefficient or a member's own l), and a lower entry does not depend on the
+    //! bound.  The per-function kernel built (or looked up in Cache3) the same block once per component pair and per term.  No store:
+    //! worker-safe.  THROWS when a set's members differ in centre or exponents.  RETURNS the Hermite3 blocks it built (one per primitive
+    //! triple: the census's gate).
+    static size_t Overlap3CSetBlock(const GaussianRF* const* ra, const Polarization* const* pa, const size_t* na, size_t ma,
+                                  const GaussianRF* const* rb, const Polarization* const* pb, const size_t* nb, size_t mb,
+                                  const GaussianRF& rc, const Polarization* pc, const double* wc, size_t nc, double* out);
     //! WORKER-SAFE as it stands: each primitive triple's Hermite3 is built locally (the cold tensor meets each triple once, so the global
     //! Cache3 would only insert), and nothing else is shared.
     static void Overlap3CGroupBlock  (const GaussianRF* const* ra, size_t ma, const GaussianRF* const* rb, size_t mb,

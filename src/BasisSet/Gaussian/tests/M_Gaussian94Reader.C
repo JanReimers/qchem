@@ -100,7 +100,7 @@ ScratchFile SharedExponentFile()
 }
 }
 
-TEST(Gaussian94Reader, ReadShellsKeepsEachLOfASharedExponent)
+TEST(Gaussian94Reader, ReadContractionsKeepsEachLOfASharedExponent)
 {
     Molecule m; m.Insert(Site{1, Vector3D(0,0,0)});
     const auto file=SharedExponentFile();
@@ -115,7 +115,7 @@ TEST(Gaussian94Reader, ReadShellsKeepsEachLOfASharedExponent)
 // shells on the SAME exponents, and the fit bases' old merge never added the new l -- N2's A1_coul loaded 32 functions, not 68, and
 // the Coulomb fit sat 4-62 mHa low against PySCF's own A1_coul density fit.  Invariant: the fit basis has exactly the Cartesian
 // functions of the file's shells for each atom, counted here from the file through the reader, independently of the basis.
-TEST(Gaussian94Reader, TheFitBasesCarryEveryShellOfTheirFile)
+TEST(Gaussian94Reader, TheFitBasesCarryEveryContractionOfTheirFile)
 {
     Molecule n2;
     n2.Insert(Site{7, Vector3D(-1.03,0.0,0.0)});
@@ -189,7 +189,7 @@ TEST(Gaussian94Reader, TheCoulombFitIsAnalyticAndOwnsNoMesh)
     EXPECT_LT(worst, 1e-4) << "the Vxc fit's projection of 1 is its charge, to the mesh's quadrature error";
 }
 
-TEST(Gaussian94Reader, AnOrbitalBasisLoadsEveryShellOfASharedExponent)
+TEST(Gaussian94Reader, AnOrbitalBasisLoadsEveryContractionOfASharedExponent)
 {
     Molecule m; m.Insert(Site{1, Vector3D(0,0,0)});
     const auto scratch=SharedExponentFile();
@@ -399,15 +399,15 @@ TEST(Gaussian94Reader, EveryShippedFileReadsEveryBlockItHolds)
 // (no count pins): its atoms are the structure's count of that element, its shells string agrees with its per-atom function count
 // under the basis's angular kind, and the rows' functions times atoms add up to the basis the factory built; built OUTSIDE a "basis"
 // section (a fit basis under "hamiltonian", a bare unit test) the same loop files nothing.
-TEST(Gaussian94Reader, AnOrbitalBuildFilesItsShellsPerElement)
+TEST(Gaussian94Reader, AnOrbitalBuildFilesItsContractionsPerElement)
 {
     Molecule h2o;
     h2o.Insert(Site{8, Vector3D( 0.0, 0.0, 0.0)});
     h2o.Insert(Site{1, Vector3D( 1.4, 1.1, 0.0)});
     h2o.Insert(Site{1, Vector3D(-1.4, 1.1, 0.0)});
-    auto functionsOf=[](const std::string& shells, bool spherical)   // "3s 2p 1d" -> functions per atom
+    auto functionsOf=[](const std::string& contractions, bool spherical)   // "3s 2p 1d" -> functions per atom
     {
-        std::istringstream is(shells); std::string tok; size_t n=0;
+        std::istringstream is(contractions); std::string tok; size_t n=0;
         while (is>>tok)
         {
             const int l=int(std::string("spdfghik").find(tok.back()));

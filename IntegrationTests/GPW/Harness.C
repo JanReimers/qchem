@@ -372,13 +372,13 @@ hmat_t<dcmplx> ProbeBlockMatrix(Hamiltonian::cDynamic_HT& t, const BasisSet::Com
     {
         const auto* face=dynamic_cast<const ChargeDensity::tDynamic_CC<double>*>(&t);
         if (!face) throw std::runtime_error("ProbeBlockMatrix: a real block needs the term's real-block face (3c-1)");
-        const rsmat_t R=face->GetMatrix(rb,Spin::None,ChargeDensity::DensityID(cd));
+        const rsmat_t R=face->GetMatrix(rb,Spin::None,ChargeDensity::DensityID(cd)).Ref();
         hmat_t<dcmplx> M(R.rows());
         for (size_t r=0;r<R.rows();r++)
             for (size_t s=r;s<R.columns();s++) M(r,s)=R(r,s);
         return M;
     }
-    return t.GetMatrix(bs[i],Spin::None,ChargeDensity::DensityID(cd));
+    return t.GetMatrix(bs[i],Spin::None,ChargeDensity::DensityID(cd)).Ref();
 }
 
 XCProbe ProbeXC(const std::string& label, const GpwHandles& h,
@@ -612,8 +612,8 @@ std::string ForceAndStressMisfit(const PESPoint& p, const OracleForcesAndStress&
 
 // The policy rows of a filed run, read back from the run report (the deck gates' check that a POLICY reported itself).  Moved here from
 // NaF.C 2026-11-28 (lane B selector A) when the route-switch gate moved to Si.
-//! The policy rows named \a name* (default: the XC-mesh rows SolidXCMeshSettled / NotSettled) of the LAST run filed under \a prefix.
-std::vector<qchem::report::json> XCMeshRows(const std::string& prefix, const std::string& name="SolidXCMesh")
+//! The policy rows named \a name* (default: the XC-mesh rows SolidQuadratureMeshSettled / NotSettled) of the LAST run filed under \a prefix.
+std::vector<qchem::report::json> QuadratureMeshRows(const std::string& prefix, const std::string& name="SolidQuadratureMesh")
 {
     const auto& G=qchem::report::GlobalReport();
     const qchem::report::json* last=nullptr;

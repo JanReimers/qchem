@@ -39,7 +39,7 @@ TEST(SetupRegrid, AnEditLandsOnACopyAndChangesOnlyItsFields)
     EXPECT_TRUE(r->rasterSource==SolidSetup::RasterSource::Pilot);
     EXPECT_FALSE(s->rastersResolved) << "the original is untouched";
     EXPECT_NE(s->opts.solid.tolerances.rasterX, 12.5);
-    EXPECT_TRUE(r->xcMesh==s->xcMesh) << "the XC mesh is not a grid edit's (lane S's half)";
+    EXPECT_TRUE(r->quadratureMesh==s->quadratureMesh) << "the XC mesh is not a grid edit's (lane S's half)";
     EXPECT_EQ(r->Ne, s->Ne);
 }
 

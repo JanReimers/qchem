@@ -12,7 +12,7 @@
 #include <vector>
 
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.GaussianRF;      // GaussianRF (Cartesian kernels)
-import qchem.Math.Angular;                                            // SphericalShell, CartTerm
+import qchem.Math.Angular;                                            // SphericalLMultiplet, CartTerm
 import qchem.BasisSet.Gaussian.Evaluators.PG_Spherical_MnD;            // NR_Evaluator (1E)
 import qchem.BasisSet;                                                // Real_BS / Real_OIBS iteration (view gates)
 import qchem.BasisSet.Orbital_1E_IBS;                                 // Real_OIBS faces
@@ -30,7 +30,7 @@ using namespace qchem::BasisSet::Gaussian::Evaluators;
 //! The PrimitiveStore these direct kernel calls look up in (S5: every looking-up kernel takes one).  One per test file, single-threaded.
 static const qchem::BasisSet::PrimitiveStore& TestStore() {static const qchem::BasisSet::PrimitiveStore s; return s;}
 
-using qchem::Math::SphericalShell;
+using qchem::Math::SphericalLMultiplet;
 using PG_Spherical_MnD::NR_Evaluator;
 using PG_Cart_MnD::GaussianRF;
 
@@ -38,7 +38,7 @@ using PG_Cart_MnD::GaussianRF;
 static void check_orthogonal(int l)
 {
     GaussianRF rf(1.3, rvec3_t(0,0,0), l);     // one exponent
-    auto sh = SphericalShell(l);
+    auto sh = SphericalLMultiplet(l);
     ASSERT_EQ(sh.size(), size_t(2*l+1));
 
     for (size_t i=0;i<sh.size();++i)
@@ -69,7 +69,7 @@ TEST(M_Spherical, generated_harmonics_match_tables_and_are_harmonic)
     { for (const auto& t : h) if (t.p==p) return t.c; return 0.0; };
     for (int l=0;l<=3;l++)
     {
-        const auto tab=SphericalShell(l), gen=GenerateSolidHarmonics(l);
+        const auto tab=SphericalLMultiplet(l), gen=GenerateSolidHarmonics(l);
         ASSERT_EQ(gen.size(), tab.size());
         for (size_t m=0;m<tab.size();m++)
         {
@@ -113,12 +113,12 @@ TEST(M_Spherical, evaluator_1E)
 
     NR_Evaluator ev;
     std::vector<int> centre;                  // which centre each component belongs to (0=A, 1=B)
-    auto addShell = [&](size_t r, int l, int c)
+    auto addLMultiplet = [&](size_t r, int l, int c)
     {
-        for (auto& terms : SphericalShell(l)) { ev.comps.push_back({&radials[r], terms}); centre.push_back(c); }
+        for (auto& terms : SphericalLMultiplet(l)) { ev.comps.push_back({&radials[r], terms}); centre.push_back(c); }
     };
-    addShell(0,0,0); addShell(1,2,0);   // A: 1 + 5 = 6 components
-    addShell(2,0,1); addShell(3,2,1);   // B: 1 + 5 = 6 components
+    addLMultiplet(0,0,0); addLMultiplet(1,2,0);   // A: 1 + 5 = 6 components
+    addLMultiplet(2,0,1); addLMultiplet(3,2,1);   // B: 1 + 5 = 6 components
     ev.Init(std::make_shared<BasisSet::PrimitiveStore>());   // a standalone evaluator: its own store
     ASSERT_EQ(ev.size(), size_t(12));
 
@@ -146,8 +146,8 @@ TEST(M_Spherical, evaluator_3C4C_symmetry)
     radials.push_back(GaussianRF(0.60, rvec3_t(0,0, 1.2), 2));   // d on B
 
     NR_Evaluator ev;
-    auto addShell = [&](size_t r,int l){ for (auto& t : SphericalShell(l)) ev.comps.push_back({&radials[r],t}); };
-    addShell(0,2); addShell(1,2);     // 10 components (0..4 on A, 5..9 on B)
+    auto addLMultiplet = [&](size_t r,int l){ for (auto& t : SphericalLMultiplet(l)) ev.comps.push_back({&radials[r],t}); };
+    addLMultiplet(0,2); addLMultiplet(1,2);     // 10 components (0..4 on A, 5..9 on B)
     ev.Init(std::make_shared<BasisSet::PrimitiveStore>());   // a standalone evaluator: its own store
     ASSERT_EQ(ev.size(), size_t(10));
 
@@ -177,7 +177,7 @@ TEST(M_Spherical, fit_kernels)
     radials.push_back(GaussianRF(0.70, rvec3_t(0,0,0), 2));   // d
 
     NR_Evaluator ev;
-    auto add = [&](size_t r,int l){ for (auto& t : SphericalShell(l)) ev.comps.push_back({&radials[r],t}); };
+    auto add = [&](size_t r,int l){ for (auto& t : SphericalLMultiplet(l)) ev.comps.push_back({&radials[r],t}); };
     add(0,0); add(1,2);     // 1 s + 5 d = 6 components
     ev.Init(std::make_shared<BasisSet::PrimitiveStore>());   // a standalone evaluator: its own store
 
@@ -301,13 +301,13 @@ static void check_view_matches_native(size_t LMax)
 }
 
 TEST(M_SphericalView, d_matches_native_family) { check_view_matches_native(2); }
-// l=4 (OpenWork §3 "l=4 (g) shells in a lattice basis", 2026-10-21): SphericalShell(4) was EMPTY in Release, so
+// l=4 (OpenWork §3 "l=4 (g) shells in a lattice basis", 2026-10-21): SphericalLMultiplet(4) was EMPTY in Release, so
 // the view built 9 all-zero columns per g shell (CholeskyPivoted dropped all 18 Ti g on TiO2) and a 0-component
 // shell table (the vet's "drops that map to no nameable shell", +U's "different component counts").
 TEST(M_SphericalView, g_matches_native_family) { check_view_matches_native(4); }
 
 // The view's OWN shell table and normalisation for a g shell: 9 components, every view function unit-normalised.
-TEST(M_SphericalView, g_shell_keeps_nine_unit_components)
+TEST(M_SphericalView, g_multiplet_keeps_nine_unit_components)
 {
     Molecule mol;
     mol.Insert(Site{22, Vector3D<double>(0,0,0)});

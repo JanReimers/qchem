@@ -72,10 +72,10 @@ void AddSolidKeys(StateFingerprint& fp, const rmat3d_t& M, const BasisSet::Compl
         fp.refuseNum["basis.planeWaveEcut"]={id.planeWaveEcut};
     else
     {
-        // The ORBITAL basis, shell by shell: every Bloch block is the Bloch sum of these shells (AoShellSource's own contract), so
+        // The ORBITAL basis, shell by shell: every Bloch block is the Bloch sum of these shells (AoLMultipletSource's own contract), so
         // block 0 speaks for all of them.
-        if (const auto* rb=bs.GetRealIBS(0)) AddShells(fp, std::vector<const BasisSet::Orbital_1E_IBS<double>*>{rb});
-        else                                 AddShells(fp, *bs[0]);
+        if (const auto* rb=bs.GetRealIBS(0)) AddLMultiplets(fp, std::vector<const BasisSet::Orbital_1E_IBS<double>*>{rb});
+        else                                 AddLMultiplets(fp, *bs[0]);
     }
     {   // the solid's own block identity: each block's k and BZ weight (ms, n and the labels are the shared keys)
         std::vector<double> k, w;
@@ -111,7 +111,7 @@ void AddSolidKeys(StateFingerprint& fp, const rmat3d_t& M, const BasisSet::Compl
     }
     fp.warmNum["grids.densityEcut"]={id.densityEcut};
     fp.warmNum["grids.cutoffFactor"]={id.cutoffFactor};
-    fp.warmStr["grids.xcMesh"]=id.xcMesh;
+    fp.warmStr["grids.mesh"]=id.quadratureMesh;
     fp.warmNum["ortho.kind"]={double(id.ortho)};
     fp.warmNum["ortho.tol"]={id.orthoTol};
     // The numerics that move the ground state (gap 2, 2026-10-30).  Each key exists only where it means something, so a

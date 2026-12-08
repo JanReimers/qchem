@@ -39,7 +39,7 @@ public:
 //! WHY a mesh is built invariant under its ops: what the builder says when it has to REPLACE a stated recipe to get there (a stated
 //! Lebedev / Gauss-Legendre rule cannot be honoured under a low-order site group, and the site-adapted invariant rule of the same degree
 //! stands in).  The two causes are different user choices, so the message names the right one: an IMPOSED symmetry (the density is
-//! averaged over the ops' orbits), or a FREE run's symmetric numerics (\c xcMeshSymmetric: the mesh is invariant, the density is not averaged).
+//! averaged over the ops' orbits), or a FREE run's symmetric numerics (\c quadratureMeshSymmetric: the mesh is invariant, the density is not averaged).
 enum class MeshInvariance {ImposedSymmetry, FreeSymmetricNumerics};
 
 //! The null source: no ops, no averaging.  A molecule's, an atom's, the plane-wave family's.

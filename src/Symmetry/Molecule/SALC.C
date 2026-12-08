@@ -13,7 +13,7 @@
 export module qchem.Symmetry.Molecule.SALC;
 import std.compat;
 export import qchem.Symmetry.Molecule.AbelianGroup;   // AbelianGroup (SymOp, CharacterTable)
-export import qchem.Symmetry.Molecule.OperationRep;   // AoShell, BuildOperationRep, rmat_t (depends only on ShellRep)
+export import qchem.Symmetry.Molecule.OperationRep;   // AoLMultiplet, BuildOperationRep, rmat_t (depends only on LMultipletRep)
 import qchem.Symmetry.SymOp;                          // SALCs::ops (the group as Cartesian {R|o-Ro})
 
 export namespace qchem::Symmetry::Molecule
@@ -32,7 +32,7 @@ struct SALCs
 
 //! \brief Build the SALC transform \f$O\f$ for an AO basis (described by \a shells) under the abelian
 //! group \a g, about \a origin (the point set centroid), matching centres to a tolerance \a tol.
-SALCs BuildSALCs(const std::vector<AoShell>& shells, const AbelianGroup& g,
+SALCs BuildSALCs(const std::vector<AoLMultiplet>& lMultiplets, const AbelianGroup& g,
                  const rvec3_t& origin, double tol);
 
 } //namespace

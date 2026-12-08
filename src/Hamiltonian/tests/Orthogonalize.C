@@ -146,7 +146,7 @@ TEST_F(OrthogonalizeTests, BlazeHydrogen)
         {
             LASolver<double>* las=LASolver<double>::Factory(ortho,tol_for(ortho,trunc_tol/10));
             las->SetBasisOverlap(ibs->Overlap().Ref());
-            auto [U,e]=las->Solve(Ham->GetMatrix(ibs,Spin::Down,0));
+            auto [U,e]=las->Solve(Ham->MakeMatrix(ibs,Spin::Down,0));
             cout << "s=" << las->Get_BS_Diagonal() << endl;
             cout << OrthStrs[ortho] << " " << ibs->GetSymmetry() << " " << e[0]+0.5 << " " << e[1]+0.125 << endl;
             EXPECT_NEAR(e[0],-0.5  ,1e-12);   // ~machine-eps; 1e-12 tolerates BLAS-impl roundoff (OpenBLAS vs netlib)

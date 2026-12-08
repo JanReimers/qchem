@@ -349,7 +349,7 @@ public:
             const rvec_t& pot=R.v[sp==Spin::Down ? 1 : 0];
             double lo=pot[0], hi=0.0;
             for (size_t g=0;g<pot.size();g++) { lo=std::min(lo,pot[g]); hi=std::max(hi,pot[g]); }
-            const hmat_t<U> M=static_cast<const ChargeDensity::tDynamic_CC<U>&>(*this).GetMatrix(bs, sp, R.id);
+            const hmat_t<U> M=static_cast<const ChargeDensity::tDynamic_CC<U>&>(*this).GetMatrix(bs, sp, R.id).Ref();
             const TermRangeAudit a=AuditAlong<U>(M, lo, hi, v, l);
             if (!any || a.Excess()>worst.Excess()) worst=a;
             any=true;

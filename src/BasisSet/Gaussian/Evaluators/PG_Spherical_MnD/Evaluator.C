@@ -11,7 +11,7 @@ import std.compat;
 import qchem.BasisSet.Gaussian.Evaluators;                                  // Evaluator + concepts
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.GaussianRF;           // Cartesian kernels (reused)
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Polarization;
-import qchem.Math.Angular;                                                  // SphericalShell, CartTerm, Monomial
+import qchem.Math.Angular;                                                  // SphericalLMultiplet, CartTerm, Monomial
 import qchem.Math.SolidHarmonics;                                           // CartGaussian
 import qchem.Structure;
 import qchem.Types;

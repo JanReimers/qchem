@@ -8,7 +8,7 @@ import qchem.BasisSet;
 import qchem.Structure;
 import qchem.UnitCell;   // UnitCell (CollocateDensity grid<->cell map)
 import qchem.Symmetry.Unit;
-import qchem.BasisSet.Gaussian.PG_Cart.Symmetry;   // ExtractAoShells(const PGData&) -- for GetAoShells()
+import qchem.BasisSet.Gaussian.PG_Cart.Symmetry;   // ExtractAoLMultiplets(const PGData&) -- for GetAoLMultiplets()
 import qchem.stl_io;
 import qchem.Streamable;
 import qchem.Blaze;
@@ -111,10 +111,10 @@ IrrepBasisSet::IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, const rve
 // Contracted shells from code (D-CONTRACTED-SHELL).  GaussianRF's contracted constructor takes a basis file's coefficients, on
 // primitives normalised as x^l e^{-alpha r^2}, and folds that norm back in; so a RAW coefficient c_i enters as c_i / N_i with
 //   N_i^{-2} = \int x^{2l} e^{-2 alpha r^2} d^3r = (pi/(2 alpha))^{3/2} (2l-1)!! / (4 alpha)^l.
-IrrepBasisSet::IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, const std::vector<ContractedShell>& shells)
+IrrepBasisSet::IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, const std::vector<ContractedLMultiplet>& lMultiplets)
     : IrrepBasisSetImp<double>(sym_t(new UnitQN), cache)
 {
-    for (const ContractedShell& sh : shells)
+    for (const ContractedLMultiplet& sh : lMultiplets)
     {
         if (sh.l<0 || sh.exponents.size()==0 || sh.coefficients.size()!=sh.exponents.size())
             throw std::invalid_argument("PG_Cart::IrrepBasisSet: a contracted shell needs l >= 0 and one coefficient per exponent (l="
@@ -283,8 +283,8 @@ Orbital_IBS::Orbital_IBS(const std::shared_ptr<BasisCache>& cache, const rvec_t&
 Orbital_IBS::Orbital_IBS(const std::shared_ptr<BasisCache>& cache, const rvec_t& exponents, size_t L)
     : IrrepBasisSet(cache,exponents,L)
 {};
-Orbital_IBS::Orbital_IBS(const std::shared_ptr<BasisCache>& cache, const std::vector<ContractedShell>& shells)
-    : IrrepBasisSet(cache,shells)
+Orbital_IBS::Orbital_IBS(const std::shared_ptr<BasisCache>& cache, const std::vector<ContractedLMultiplet>& lMultiplets)
+    : IrrepBasisSet(cache,lMultiplets)
 {};
     
 rFIT_CD_ABS* Orbital_IBS::CreateCDFitBasisSet(const Structure* cl) const
@@ -307,8 +307,8 @@ rFIT_SF_ABS* Orbital_IBS::CreateVxcFitBasisSet(const Structure* cl, const FitQua
     Gaussian94Reader reader(BasisFile("A1_exch.bsd"));
     return new EFit_IBS(std::make_shared<BasisCache>(),&reader,cl,quad->GetMesh(),"A1_exch");
 }
-// Orbital_1E_IBS::GetAoShells: this orbital IBS IS-A PGData, so it hands its own Cartesian data to the extractor.
-std::vector<Symmetry::Molecule::AoShell> Orbital_IBS::GetAoShells() const {return ExtractAoShells(*this);}
+// Orbital_1E_IBS::GetAoLMultiplets: this orbital IBS IS-A PGData, so it hands its own Cartesian data to the extractor.
+std::vector<Symmetry::Molecule::AoLMultiplet> Orbital_IBS::GetAoLMultiplets() const {return ExtractAoLMultiplets(*this);}
 
 // Gaussian::LatticeSum1E: the orbital IBS IS-A NR_Evaluator, which owns the radials/pols/ns and the shifted
 // two-centre kernels; forward the lattice sums straight to it (the GPW periodic-1E seam; the offsets are

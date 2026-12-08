@@ -143,7 +143,7 @@ TEST(PW_Terms, PWPseudoTermMatchesBasis)
     qchem::Hamiltonian::Ven_PP_NonLocal extN(si, &nl);
     qchem::Hamiltonian::cStatic_HT*     termS=&extS;    // the public term interface (as the Hamiltonian holds it)
     qchem::Hamiltonian::cStatic_HT*     termN=&extN;
-    chmat_t M  = termS->GetMatrix(&pw, Spin::None) + termN->GetMatrix(&pw, Spin::None);
+    chmat_t M  = termS->GetMatrix(&pw, Spin::None).Ref() + termN->GetMatrix(&pw, Spin::None).Ref();
     chmat_t ref= pw.MakeSpeciesFieldMatrix(si.get(), loc, qchem::BasisSet::FieldRange::Short) + pw.MakeProjectorMatrix(si.get(),nl);
 
     size_t n=pw.GetNumFunctions();
@@ -196,7 +196,7 @@ TEST(PW_Terms, PWDynamicTermsMatchBasis)
     std::unique_ptr<qchem::Hamiltonian::Vee_Fit<dcmplx>> h(NewPWHartree(F.pw));
     qchem::Hamiltonian::cDynamic_HT* ht=h.get();
     RefreshTerm(*ht, static_cast<const qchem::ChargeDensity::cChargeDensity*>(&cd), &F.pw);
-    const chmat_t& Mh = ht->GetMatrix(&F.pw, Spin::None, ChargeDensity::DensityID(&cd));
+    const chmat_t Mh = ht->GetMatrix(&F.pw, Spin::None, ChargeDensity::DensityID(&cd)).Ref();
     chmat_t refh = RepulsionField(F.pw, cd);
     for (size_t i=0;i<n;i++)
         for (size_t j=i;j<n;j++)
@@ -208,7 +208,7 @@ TEST(PW_Terms, PWDynamicTermsMatchBasis)
     std::unique_ptr<qchem::Hamiltonian::cVxc_DFT> xc(NewPWXC(F.pw, dirac));
     qchem::Hamiltonian::cDynamic_HT* xt=xc.get();
     RefreshTerm(*xt, static_cast<const qchem::ChargeDensity::cChargeDensity*>(&cd), &F.pw);
-    const chmat_t& Mx = xt->GetMatrix(&F.pw, Spin::None, ChargeDensity::DensityID(&cd));
+    const chmat_t Mx = xt->GetMatrix(&F.pw, Spin::None, ChargeDensity::DensityID(&cd)).Ref();
     rvec_t rho=DensityGridOf(F.pw).RhoOnGrid(RhoTilde(F.pw, D));
     rvec_t vxc(rho.size());
     for (size_t q=0;q<rho.size();q++) vxc[q]=dirac->GetVxc(rho[q]);
@@ -243,7 +243,7 @@ TEST(PW_Terms, ItemK_RelCutoffDensifiesAndConvergesVxc)
             new qchem::Hamiltonian::cVxc_DFT(dirac, qchem::ChargeDensity::MakeDensitySampler(fb), SpinGroup::UnPolarized));
         qchem::Hamiltonian::cDynamic_HT* t=xc.get();
         RefreshTerm(*t, static_cast<const qchem::ChargeDensity::cChargeDensity*>(&cd), &F.pw);
-        return chmat_t(t->GetMatrix(&F.pw, Spin::None, ChargeDensity::DensityID(&cd)));
+        return chmat_t(t->GetMatrix(&F.pw, Spin::None, ChargeDensity::DensityID(&cd)).Ref());
     };
     auto froDiff=[&](const chmat_t& A, const chmat_t& B)
     {
@@ -300,7 +300,7 @@ TEST(PW_Terms, DynamicTermCacheFreshAcrossDensity)
     // self-resetting cache, and before that (the original bug) by cd1's stale matrix.
     EXPECT_THROW(ht->GetMatrix(&F.pw, Spin::None, ChargeDensity::DensityID(&cd2)), std::logic_error);
     RefreshTerm(*ht, static_cast<const cChargeDensity*>(&cd2), &F.pw);
-    const chmat_t& M2 = ht->GetMatrix(&F.pw, Spin::None, ChargeDensity::DensityID(&cd2));   // ...and after the refresh, cd2's own matrix
+    const chmat_t M2 = ht->GetMatrix(&F.pw, Spin::None, ChargeDensity::DensityID(&cd2)).Ref();   // ...and after the refresh, cd2's own matrix
 
     chmat_t ref2=RepulsionField(F.pw, cd2);                            // the correct V_H for cd2
     double  diff=0.0;
@@ -379,7 +379,7 @@ TEST(PW_Terms, ThePPAndIonIonForcesAtFixedDAreTheirEnergysFiniteDifference)
     };
     auto energy=[&](const qchem::Hamiltonian::cStatic_HT& t)
     {
-        const chmat_t M=t.GetMatrix(&pw, Spin::None);
+        const chmat_t M=t.GetMatrix(&pw, Spin::None).Ref();
         double e=0.0; for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++) e+=std::real(std::conj(dcmplx(D(i,j)))*dcmplx(M(i,j)));
         EnergyBreakdown eb; t.GetEnergy(eb, &cd);
         return e+eb["Enn"];   // the ion-ion term's constant; the PP terms' E_alphaZ is N·α, fixed at fixed D and cell
@@ -448,7 +448,7 @@ TEST(PW_Terms, TheXCMatrixIsItsEnergysDerivative)
     };
     const qchem::ChargeDensity::PeriodicIrrepCD<dcmplx> cd0(D, &pw, irr);
     RefreshTerm(*t, static_cast<const qchem::ChargeDensity::cChargeDensity*>(&cd0), &pw);
-    const chmat_t H=t->GetMatrix(&pw, Spin::None, ChargeDensity::DensityID(&cd0));
+    const chmat_t H=t->GetMatrix(&pw, Spin::None, ChargeDensity::DensityID(&cd0)).Ref();
     double an=0.0, anT=0.0;
     for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++)
     {
