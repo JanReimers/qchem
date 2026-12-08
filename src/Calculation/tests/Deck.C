@@ -28,6 +28,9 @@ import qchem.SCFCap;              // BoundedSCF: the vlocRouting test builds the
 import qchem.BasisSet.Gaussian.Lattice.GPWTolerances;   // AccuracyCalibration: the vlocRouting test states eta (no pilot)
 import qchem.Reporting;           // the filed run: its grids.audit* rows (the write-only gate)
 import qchem.Parallel;            // ScopedWorkerThreads, WorkerThreads, BlasThreads: the run's threads key
+// Two runs of the same deck agree to roundoff, not to the bit: a threaded reduction may sum in a different order on each run
+// (7 ULP measured at 6 OpenMP threads on the 2026-12-08 cloud box).  User ruling 2026-12-08: fix the claim, not the summation order.
+constexpr double kSameRunRoundoff=1e-12;   // relative
 
 using namespace qchem;
 using qchem::deck::json;
@@ -370,14 +373,14 @@ TEST(Deck, ARunFromADeckEqualsTheSameRunBuiltByHand_Si_Gamma)
     deck::RunSpec again; deck::FromJson(deck::LoadDeck(out.revision,"t"),again);
     EXPECT_EQ(again.structure,"Si_diamond"); EXPECT_EQ(again.opts.Nelec,8) << "the resolved deck records the derived electron count";
 
-    // the SAME run assembled by hand: bit-identical energy, i.e. the deck path adds nothing
+    // the SAME run assembled by hand: the same energy to roundoff, i.e. the deck path adds nothing
     const auto mat=Materials::Get("Si_diamond");
     Lattice_3D lat(*mat.cell, ivec3_t(1,1,1));
     std::shared_ptr<const BasisSet::Real_BS> mol(BasisSet::Gaussian::Factory(BasisSet::Gaussian::BasisSetData::SIPP_SR, mat.cell.get()));
     RunOptions o; o.Nelec=8; o.species=mat.species; o.solid.densityEcut=20.0; o.imposeSymmetry=true; o.label=out.revision.stem().string();
     o.scf=spec.opts.scf; auto calc=SolidCalculation::Prepare(SolidSetup::Resolve(lat, mol, o)).TakeValue(); (void)calc->Converge();
     auto R=calc->Result(); ASSERT_TRUE(R);
-    EXPECT_DOUBLE_EQ(R->Energy(), *out.energy);
+    EXPECT_NEAR(R->Energy(), *out.energy, kSameRunRoundoff*std::abs(*out.energy)) << "the deck path adds nothing (to threaded roundoff)";
     fs::remove_all(dir);
 }
 
@@ -1393,7 +1396,7 @@ TEST(Deck, BuildStopsBeforeTheSCFAndRunIsBuildPlusConverge)
     deck::Provenance pv; pv.commandLine="test"; pv.codeVersion="t";
     const deck::RunOutcome out=deck::Run(spec,pv,dir);
     ASSERT_TRUE(out.converged) << out.summary;
-    EXPECT_DOUBLE_EQ(R->Energy(), *out.energy);
+    EXPECT_NEAR(R->Energy(), *out.energy, kSameRunRoundoff*std::abs(*out.energy)) << "the deck path adds nothing (to threaded roundoff)";
     fs::remove_all(dir);
 
     deck::RunSpec stem=spec; stem.state.restartFrom="Si_diamond.r001";
@@ -1895,9 +1898,9 @@ TEST(Deck, AMoleculeDeckRunsWritesItsRecordAndEqualsTheSameRunBuiltByHand)
     auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(StructureData::GetMolecule("H2O"), spec.opts, spec.accel)).TakeValue();
     (void)calc->Converge();
     auto R=calc->Result(); ASSERT_TRUE(R);
-    EXPECT_DOUBLE_EQ(R->Energy(), *out.energy);
+    EXPECT_NEAR(R->Energy(), *out.energy, kSameRunRoundoff*std::abs(*out.energy)) << "the deck path adds nothing (to threaded roundoff)";
     EXPECT_EQ(run.at("iterations").get<size_t>(), calc->IterationCount());
-    EXPECT_DOUBLE_EQ(run.at("Eee").get<double>(), calc->EnergyTerms()["Eee"]);
+    EXPECT_NEAR(run.at("Eee").get<double>(), calc->EnergyTerms()["Eee"], kSameRunRoundoff*std::abs(calc->EnergyTerms()["Eee"]));
     fs::remove_all(dir);
 }
 
@@ -1987,7 +1990,7 @@ TEST(Deck, AnAtomDeckRunsAndEqualsTheSameRunBuiltByHand)
     auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(StructureData::GetMolecule("B"), spec.opts, spec.accel)).TakeValue();
     (void)calc->Converge();
     auto R=calc->Result(); ASSERT_TRUE(R);
-    EXPECT_DOUBLE_EQ(R->Energy(), *out.energy);
+    EXPECT_NEAR(R->Energy(), *out.energy, kSameRunRoundoff*std::abs(*out.energy)) << "the deck path adds nothing (to threaded roundoff)";
     fs::remove_all(dir);
 }
 
