@@ -953,23 +953,30 @@ void MoleculeCalculation::PilotMesh(const SCFParams& params)
                      <<(step.carried ? " [carried from the previous round's D: " : step.beyond ? " [one rung past: d2 " : "");
             if (step.carried)
             {
-                if (step.beyond) std::cout<<"d2 "<<step.beyondDelivered<<" against "<<MeshName(*step.beyond);
+                if (step.beyond)
+                {
+                    std::cout<<"d2 "<<step.beyondDelivered<<" against "<<MeshName(*step.beyond);
+                    for (const auto& f : step.further) std::cout<<", further "<<f.delivered<<" against "<<MeshName(f.rung);
+                }
                 else             std::cout<<"the difference below "<<step.below;
                 if (step.beyondAtRoundoff) std::cout<<", at its roundoff: estimate d1 + d2]";
-                else                       std::cout<<", r re-formed with this d1 "<<step.ratio<<"]";
+                else                       std::cout<<", r = d2/d1 re-formed with this d1 "<<step.ratio<<"]";
             }
             else if (step.beyond)
             {
                 std::cout<<step.beyondDelivered<<" against "<<MeshName(*step.beyond);
                 if (step.beyondAtRoundoff) std::cout<<", at its roundoff: no change seen, estimate d1 + d2]";
-                else                       std::cout<<", r = d2/d1 "<<step.ratio<<"]";
+                else                       std::cout<<", r = d2/d1 "<<step.ratio;
+                for (const auto& f : step.further) std::cout<<"; r >= 1 under the target, so further: "<<f.delivered<<" against "<<MeshName(f.rung)<<(f.atRoundoff ? " (at its roundoff)" : "");
+                if (!step.beyondAtRoundoff) std::cout<<"]";
             }
             std::cout<<"  "
                      <<(!step.over ? "meets " : stated ? "OVER, and the mesh is STATED: honoured, " : "OVER ")<<(onE ? "|ΔE| " : "max|ΔH| ")<<"target "
                      <<target<<std::endl<<std::defaultfloat<<std::setprecision(prec0);
             steps.push_back({{"axis",step.axis},{"delivered",step.delivered},{"tailEstimate",step.tailEstimate},{"mesh",MeshName(step.rung)},
                              {"reference",MeshName(step.reference)},{"over",step.over}});
-            if (step.beyond) {steps.back()["beyond"]=MeshName(*step.beyond); steps.back()["d1"]=step.delivered; steps.back()["d2"]=step.beyondDelivered; steps.back()["r"]=step.ratio; steps.back()["d2AtRoundoff"]=step.beyondAtRoundoff;}
+            if (step.beyond) {steps.back()["beyond"]=MeshName(*step.beyond); steps.back()["d1"]=step.delivered; steps.back()["d2"]=step.beyondDelivered; steps.back()["r"]=step.ratio; steps.back()["d2AtRoundoff"]=step.beyondAtRoundoff;
+                             for (const auto& f : step.further) steps.back()["further"].push_back({{"mesh",MeshName(f.rung)},{"delivered",f.delivered},{"atRoundoff",f.atRoundoff}});}
             if (step.carried) {steps.back()["carried"]=true; steps.back()["r"]=step.ratio; if (!step.beyond) steps.back()["below"]=step.below;}
         }
         const char* end = climb.end==qcMesh::BeckeClimbResult::End::Settled ? "settled"
