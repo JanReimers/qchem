@@ -540,6 +540,7 @@ std::shared_ptr<const MoleculeSetup> MoleculeSetup::Decide(std::shared_ptr<Molec
     const double eMax=DIISEngageGate(acc.diis.engageBelowFD.value_or(0.0), point->GetNuclearCharge(), dft);   // DIIS from the start on a density Fock
     const double gdmGate=DIISEngageGate(0.0, point->GetNuclearCharge(), /*GDM keeps the Z-scaled gate, DFT too*/false);
     s->accParams = ResolveAcceleratorParams(acc, MolecularAcceleratorDefaults(eMax, gdmGate));   // a stated gdm.engageBelowFD still wins
+    ReportEngageGates("molecule", s->accParams.diis->EngageBelowFD, s->accParams.gdm->EngageBelowFD, acc, dft);
     return s;
 }
 

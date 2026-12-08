@@ -176,6 +176,21 @@ SCFAccelerators::Type MolecularAcceleratorType(SCFAccelerators::Type asked, cons
     return asked;
 }
 
+void ReportEngageGates(const std::string& kind, double diisGate, double gdmGate, const AcceleratorOptions& acc, bool densityFock)
+{
+    const bool diisStated=acc.diis.engageBelowFD.has_value(), gdmStated=acc.gdm.engageBelowFD.has_value();
+    const std::string diisWhy = diisStated ? "stated" : densityFock ? "a density Fock: DIIS engages from iteration 0 (EMax 100)"
+                                                                    : "the Z-scaled gate Z^2*0.08/32";
+    const std::string gdmWhy  = gdmStated ? "stated" : "the Z-scaled gate Z^2*0.08/32 on every model";
+    policy::Report("AcceleratorEngageGates",
+                   std::format("the {}'s engage gates on [F,D]: DIIS below {:.4g} ({}), standalone GDM below {:.4g} ({})", kind, diisGate, diisWhy,
+                               gdmGate, gdmWhy),
+                   policy::Verdict::Choose,
+                   "DIIS extrapolates harmlessly from far away, so a density Fock engages it from the start; GDM's geodesic is a LOCAL "
+                   "quadratic model and stepped from the raw seed orbitals under DIIS's 100 (H2O LDA: refused at +42 Ha; OpenWork §3D, "
+                   "lane A 2026-12-07), so it keeps the Z-scaled gate.  A stated diis/gdm.engageBelowFD wins.");
+}
+
 double DIISEngageGate(double stated, int Z, bool densityFock)
 {
     return stated>0.0 ? stated : (densityFock ? 100.0 : Z*Z*0.08/32);

@@ -39,6 +39,7 @@ public:
     virtual bool   Ready()      const=0;   //!< geodesic step ready THIS iteration (seeded, gated, not forced-diag)
     virtual bool   Engageable() const=0;   //!< STANDING precondition (idempotent + leading-block D')
     virtual bool   Active()     const=0;   //!< contributing to the current step (the Nactive display)
+    virtual bool   SawADensity() const=0;  //!< the last UseFD read [F',D'] against a density (orbitals held or D' != 0), not the zero placeholder
     virtual bool   RejectStep()      =0;   //!< bail-out (same final overrider as tSCFIrrepAccelerator's)
 };
 
@@ -74,8 +75,7 @@ private:
     //! the caller.  Cleared in NextOrbitals' diagonalize branch, NOT in ComputeStep, so it cannot be consumed
     //! by a mere query.)
     //! A PASSIVE block (itsNocc 0 or every orbital: no occupied-virtual pair) is ready too -- its step is a diagonalization.
-    //! A reading taken against no density (\c itsEnMeasured false: the seed Fock against the zero placeholder D') engages nothing.
-    virtual bool Ready() const { return itsHaveC && itsFp.rows()>0 && itsEnMeasured && itsEn<itsParams.EngageBelowFD
+    virtual bool Ready() const { return itsHaveC && itsFp.rows()>0 && itsEn<itsParams.EngageBelowFD
                                 && !itsForceDiag && itsBlockOccupied && itsIdempotent; }
     //! The STANDING precondition (see tSCFAccelerator::Engageable): an integer-occupation density
     //! (D' idempotent -- false under Fermi smearing, knowable from the very first UseFD with no orbitals)
@@ -83,6 +83,7 @@ private:
     //! stays true -- optimistic -- until then and the ladder's retreat covers the late discovery).
     virtual bool Engageable() const { return itsIdempotent && itsBlockOccupied; }
     virtual bool Active()     const { return itsActive; }
+    virtual bool SawADensity() const { return itsSawADensity; }
 
     GDMParams               itsParams;
     const LASolver<T>*      itsLASolver;
@@ -94,7 +95,7 @@ private:
     mat_t<T>                itsCp;      //Orthonormal-basis orbitals (n x n), columns = MOs.
     hmat_t<T>               itsFp;      //Orthonormal-basis Fock matrix.
     double                  itsEn;      //||[F',D']|| error for this irrep.
-    bool                    itsEnMeasured=false;   //itsEn was read against a DENSITY (orbitals held, or a non-zero D'): see UseFD
+    bool                    itsSawADensity=false;  //the last UseFD read against a density (orbitals held, or a non-zero D'): see UseFD
     bool                    itsActive;
     double                  itsTrust;      //LIVE trust radius (starts at itsParams.Trust; RejectStep shrinks
                                            //  it, an ACCEPTED step restores it -- the backoff is per-step

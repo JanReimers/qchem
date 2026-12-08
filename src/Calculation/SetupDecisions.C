@@ -62,6 +62,10 @@ SCFAccelerators::AcceleratorParams ResolveAcceleratorParams(const AcceleratorOpt
 //! (\c DIISEngageGate, EMax 100), but GDM's geodesic is a LOCAL quadratic model, and the same 100 let a standalone GDM step from the raw
 //! seed orbitals (H2O LDA: [F,D] 23, refused at +42 Ha).  So GDM keeps the Z-scaled gate on every model, as the atom always did.
 SCFAccelerators::AcceleratorParams MolecularAcceleratorDefaults(double diisGate, double gdmGate);
+//! \brief POLICY AcceleratorEngageGates: files the [F,D] gates below which DIIS and standalone GDM engage on a molecule or an atom (\a kind),
+//! and why each has its value -- \a diisGate / \a gdmGate as resolved, stated or not in \a acc; \a densityFock: the DIIS gate is the
+//! density-Fock 100 (\c DIISEngageGate).  GDM's is its own: see \c MolecularAcceleratorDefaults.
+void ReportEngageGates(const std::string& kind, double diisGate, double gdmGate, const AcceleratorOptions& acc, bool densityFock);
 //! \brief The SOLID's defaults: the GPW production recipe (Nproj 8, the relative SV prune 1e-4, a Ladder whose GDM rung polishes at trust
 //! 0.5 and hands off on the ENERGY change).  The library's \c AcceleratorParams holds no recipe (a knob unstated is refused), so a solid
 //! run and the deck writer start from this one.

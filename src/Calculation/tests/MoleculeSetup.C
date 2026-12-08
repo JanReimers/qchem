@@ -303,6 +303,22 @@ Molecule Water(double dy=0.0)
 }
 } //anon
 
+// THE ENGAGE GATES REPORT THEMSELVES (policy AcceleratorEngageGates, lane A 2026-12-07; OpenWork §3D "GDM from a molecule's SAD seed"):
+// a DFT molecule's DIIS engages from the start (100) while its standalone GDM keeps the Z-scaled gate; a stated GDM gate wins and says so.
+TEST(MoleculeSetup, TheEngageGatesFileARowAndGDMKeepsTheZScaledGate)
+{
+    { report::Run run("EngageGates LDA"); (void)MoleculeSetup::Resolve(Water(), {.model=Model::LDA, .molecule={.basis="dzvp"}}); }
+    const auto rows=PolicyRows("EngageGates LDA", "AcceleratorEngageGates");
+    ASSERT_EQ(rows.size(), 1u);
+    const std::string d=rows[0]["decided"];
+    EXPECT_NE(d.find("DIIS below 100"), std::string::npos) << d;
+    EXPECT_NE(d.find("standalone GDM below 0.25 (the Z-scaled gate"), std::string::npos) << "Z = 10: 100*0.08/32. " << d;
+    AcceleratorOptions acc; acc.gdm.engageBelowFD=1.0;
+    { report::Run run("EngageGates stated"); (void)MoleculeSetup::Resolve(Water(), {.model=Model::LDA, .molecule={.basis="dzvp"}}, acc); }
+    const std::string ds=PolicyRows("EngageGates stated", "AcceleratorEngageGates").at(0)["decided"];
+    EXPECT_NE(ds.find("standalone GDM below 1 (stated)"), std::string::npos) << ds;
+}
+
 // THE ROUTE HEURISTIC REPORTS ITSELF (policy CoulombRoute, lane S 2026-11-27): an unstated Hartree files ONE row naming its pick, every
 // candidate with its predicted cost and why it is or is not eligible, the calibration it priced them with (the build ratio marked
 // "uncalibrated" until measured), and the DETERMINISTIC budget it judged RAM against.  A stated route, or any fit key (a Hartree grid
