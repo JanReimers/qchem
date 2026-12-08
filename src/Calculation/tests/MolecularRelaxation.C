@@ -83,6 +83,7 @@ TEST(MolecularRelaxation, HFWaterReachesPySCFsMinimum)
     {
         const auto r=Relax(h2o, alg, "H2O");
         const auto& R=r.geometry.R;
+        ASSERT_FALSE(R.empty()) << "H2O: the relaxation failed (above), so there is no geometry to measure";
         std::cout<<"[relax]   E "<<std::setprecision(12)<<r.value<<" (PySCF -76.0232244736)  r(OH) "<<Distance(R,0,1)<<" "<<Distance(R,0,2)
                  <<" (1.788807)  HOH "<<Angle(R,1,0,2)<<" (106.4775)"<<std::endl;
         EXPECT_NEAR(r.value, -76.0232244736, 1e-7);
@@ -101,6 +102,7 @@ TEST(MolecularRelaxation, HFPeroxideUnwindsItsTorsionToPySCFsMinimum_Long)
     const Molecule h2o2=Make({{8,{-1.322808,0,0}}, {8,{1.322808,0,0}}, {1,{-0.949557,1.520749,0.878005}}, {1,{0.949557,-1.520749,0.878005}}});
     const auto r=Relax(h2o2, OptimizerOptions::Algorithm::BFGS_RFO, "H2O2");
     const auto& R=r.geometry.R;
+    ASSERT_FALSE(R.empty()) << "H2O2: the relaxation failed (above), so there is no geometry to measure";
     std::cout<<"[relax]   E "<<std::setprecision(12)<<r.value<<" (PySCF -150.7819917055)  r(OO) "<<Distance(R,0,1)<<" (2.636291)  r(OH) "<<Distance(R,0,2)
              <<" (1.792327)  OOH "<<Angle(R,1,0,2)<<" (102.7434)  HOOH "<<Dihedral(R,2,0,1,3)<<" (113.7064)"<<std::endl;
     EXPECT_NEAR(r.value, -150.7819917055, 1e-7);

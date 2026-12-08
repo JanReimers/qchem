@@ -3774,7 +3774,17 @@ public:
         const std::vector<size_t> sizes=LevelSizes(V_L);
         const bool census=CollocateCensusOn();
         LevelCensus cc(N_L.size());                                          // diagnostic only (collocate_census)
-        auto pullLMultiplet=[&](size_t sp, rvec3vec_t& G)
+        // A shell sits on ONE site (its functions share a centre), so a shell pair's pullback is two vectors: on si's site and on sj's.
+        std::vector<size_t> lMultipletSite(lMultiplets.size());
+        for (size_t s=0;s<lMultiplets.size();s++)
+        {
+            lMultipletSite[s]=atom[lMultiplets[s].begin];
+            for (size_t f=lMultiplets[s].begin; f<lMultiplets[s].end; f++)
+                if (atom[f]!=lMultipletSite[s])
+                    throw std::logic_error("IntegratePotentialPullback: shell "+std::to_string(s)+" spans sites "+std::to_string(lMultipletSite[s])
+                                           +" and "+std::to_string(atom[f])+"; a shell's functions share one centre");
+        }
+        auto pullLMultiplet=[&](size_t sp, rvec3_t& Gi, rvec3_t& Gj)
         {
             const LMultiplet& si=lMultiplets[sprs[sp].first]; const LMultiplet& sj=lMultiplets[sprs[sp].second];
             const size_t nIs=si.end-si.begin, nJs=sj.end-sj.begin;
@@ -3823,39 +3833,42 @@ public:
                 for (size_t q=0;q<c.size();q++)   // ∂/∂R = -∇ on each side
                 {
                     const double* o=&acc[6*q];
-                    G[atom[si.begin+ia[q]]]-=c[q]*rvec3_t(o[0],o[1],o[2]);
-                    G[atom[sj.begin+jb[q]]]-=c[q]*rvec3_t(o[3],o[4],o[5]);
+                    Gi-=c[q]*rvec3_t(o[0],o[1],o[2]);
+                    Gj-=c[q]*rvec3_t(o[3],o[4],o[5]);
                 }
             }
         };
-        rvec3vec_t G(nSites, rvec3_t(0,0,0));
+        // ORDERED REDUCTION (OpenWork 3I, lane H 2026-12-08): each shell pair fills its OWN slot (Gi, Gj), and the slots are summed in
+        // shell-pair order after the loop, threaded or not.  The old per-thread partials folded under `omp critical` summed in arrival
+        // order, so a 4-thread force changed run to run (RealComplexTerms, |V_c - V_r| 1e-13 one run, 9e-16 the next).  Now the result is
+        // the same bits at ANY thread count, serial included.  Two vectors per pair: the slots cost nothing beside the walk.
+        std::vector<rvec3_t> Gi(sprs.size(), rvec3_t(0,0,0)), Gj(sprs.size(), rvec3_t(0,0,0));
 #ifdef QCHEM_OPENMP
         if (const int nthreads=PairThreads(); nthreads>1)
         {
             const std::vector<size_t>& order=BoxTaskOrder(A);
             std::exception_ptr firstEx;
-            #pragma omp parallel num_threads(nthreads)
+            #pragma omp parallel for schedule(dynamic) num_threads(nthreads)
+            for (size_t q=0;q<order.size();q++)
             {
-                rvec3vec_t Gt(nSites, rvec3_t(0,0,0));
-                #pragma omp for schedule(dynamic)
-                for (size_t q=0;q<order.size();q++)
+                try { pullLMultiplet(order[q], Gi[order[q]], Gj[order[q]]); }
+                catch (...)
                 {
-                    try { pullLMultiplet(order[q], Gt); }
-                    catch (...)
-                    {
-                        #pragma omp critical (gpw_pair_throw)
-                        if (!firstEx) firstEx=std::current_exception();
-                    }
+                    #pragma omp critical (gpw_pair_throw)
+                    if (!firstEx) firstEx=std::current_exception();
                 }
-                #pragma omp critical (gpw_pullback_reduce)
-                for (size_t a=0;a<nSites;a++) G[a]+=Gt[a];
             }
             if (firstEx) std::rethrow_exception(firstEx);
-            if (census) ReportGatherCensus(cc, N_L, "pullbackCensus");
-            return G;
         }
+        else
 #endif
-        for (size_t sp=0;sp<sprs.size();sp++) pullLMultiplet(sp, G);
+        for (size_t sp=0;sp<sprs.size();sp++) pullLMultiplet(sp, Gi[sp], Gj[sp]);
+        rvec3vec_t G(nSites, rvec3_t(0,0,0));
+        for (size_t sp=0;sp<sprs.size();sp++)
+        {
+            G[lMultipletSite[sprs[sp].first ]]+=Gi[sp];
+            G[lMultipletSite[sprs[sp].second]]+=Gj[sp];
+        }
         if (census) ReportGatherCensus(cc, N_L, "pullbackCensus");
         return G;
     }
@@ -3955,33 +3968,31 @@ public:
                 for (size_t q=0;q<c.size();q++) for (int k=0;k<10;k++) out[k]+=c[q]*acc[10*q+k];
             }
         };
-        double tot[10]={0,0,0,0,0,0,0,0,0,0};
+        // ORDERED REDUCTION, as the pullback's: each shell pair fills its own 10 slots, summed in shell-pair order after the loop, so the
+        // virial is the same bits at any thread count (the arrival-order fold under `omp critical` changed it run to run; OpenWork 3I).
+        std::vector<double> part(10*sprs.size(), 0.0);
 #ifdef QCHEM_OPENMP
         if (const int nthreads=PairThreads(); nthreads>1)
         {
             const std::vector<size_t>& order=BoxTaskOrder(A);
             std::exception_ptr firstEx;
-            #pragma omp parallel num_threads(nthreads)
+            #pragma omp parallel for schedule(dynamic) num_threads(nthreads)
+            for (size_t q=0;q<order.size();q++)
             {
-                double t[10]={0,0,0,0,0,0,0,0,0,0};
-                #pragma omp for schedule(dynamic)
-                for (size_t q=0;q<order.size();q++)
+                try { virialLMultiplet(order[q], &part[10*order[q]]); }
+                catch (...)
                 {
-                    try { virialLMultiplet(order[q], t); }
-                    catch (...)
-                    {
-                        #pragma omp critical (gpw_pair_throw)
-                        if (!firstEx) firstEx=std::current_exception();
-                    }
+                    #pragma omp critical (gpw_pair_throw)
+                    if (!firstEx) firstEx=std::current_exception();
                 }
-                #pragma omp critical (gpw_virial_reduce)
-                for (int k=0;k<10;k++) tot[k]+=t[k];
             }
             if (firstEx) std::rethrow_exception(firstEx);
         }
         else
 #endif
-        for (size_t sp=0;sp<sprs.size();sp++) virialLMultiplet(sp, tot);
+        for (size_t sp=0;sp<sprs.size();sp++) virialLMultiplet(sp, &part[10*sp]);
+        double tot[10]={0,0,0,0,0,0,0,0,0,0};
+        for (size_t sp=0;sp<sprs.size();sp++) for (int k=0;k<10;k++) tot[k]+=part[10*sp+k];
         rmat3d_t Vab(0,0,0, 0,0,0, 0,0,0);
         for (size_t a=1;a<=3;a++) for (size_t b=1;b<=3;b++) Vab(a,b)=tot[3*(a-1)+(b-1)]+(a==b ? tot[9] : 0.0);
         if (census) ReportGatherCensus(cc, N_L, "virialCensus");

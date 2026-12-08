@@ -109,7 +109,7 @@ struct RunSpec
     //! itself to the console; its result summary goes in the revision record under `results`.  Prerequisites are checked by \c Resolve BEFORE the SCF starts.
     struct PostAction
     {
-        enum class Kind { EstimateHubbardU, HubbardLoop, IndependentResponse, HubbardLinearResponse, HubbardFiniteDifference, GridAudit, EggBox, XCMeshAudit, Displace, Gradient, Relax, CoulombAudit };
+        enum class Kind { EstimateHubbardU, HubbardLoop, IndependentResponse, HubbardLinearResponse, HubbardFiniteDifference, GridAudit, EggBox, MeshAudit, Displace, Gradient, Relax, CoulombAudit };
         Kind                kind = Kind::EstimateHubbardU;
         size_t              maxOuter = 20;        //!< hubbardLoop: outer steps allowed
         double              tolU_eV  = 1e-4;      //!< hubbardLoop: |dU| convergence per manifold (eV)
@@ -135,7 +135,7 @@ struct RunSpec
         //! eggBox: the rigid translation (bohr) of every atom; the default is a GENERIC direction (no symmetry plane), 0.037 bohr -- the
         //! NaF F-site egg-box was measured at 0.03 (doc/GridEpsilonPlan.md §5 verdict 5)
         rvec3_t shift{0.03,0.02,0.01};
-        //! xcMeshAudit: the REFERENCE Becke mesh (radial count, angular degree) the run's converged D is re-evaluated on, every other
+        //! meshAudit (old name xcMeshAudit, an alias): the REFERENCE Becke mesh (radial count, angular degree) the run's converged D is re-evaluated on, every other
         //! recipe field the run's own; Lebedev at degree 29-35 (the menu's last), GaussLegendre otherwise.  ΔE_xc at that FROZEN D is the
         //! XC mesh's quadrature error (a restart with NMaxIter 1 is NOT a frozen D: it rebuilds and re-diagonalises).  Default (80, 48):
         //! lane B's LiF calibration reference (doc/OpenWork.md §3, "A curvature needs an XC-MESH ladder").
@@ -304,7 +304,7 @@ struct RunOutcome
     struct PostResult { std::string action; bool ok=true; std::string summary; };
     std::vector<PostResult> postSCF;              //!< one per \c RunSpec::postSCF entry, in order (also written to the revision's `results`)
     //! THE RUN SUMMARY, every kind (the record's `results.run`, and rundeck's `RUN ...` line; it replaced CLIapps/q2probe, 2026-12-04):
-    //! setupSeconds / scfSeconds (walls), iterations, peakRSS_MB; a molecule adds xcMesh, pilotRounds, Eee.  Null when no SCF ran.
+    //! setupSeconds / scfSeconds (walls), iterations, peakRSS_MB; a molecule adds quadratureMesh, pilotRounds, Eee.  Null when no SCF ran.
     json                    run;
 };
 //! \brief RUN a deck, ANY structure: resolve it, CLAIM and WRITE its revision `<outDir>/<structure>.rNNN.json` (BEFORE the SCF, so even a

@@ -76,19 +76,19 @@
    ]
   ],
  "imposeSymmetry": false,
- "xc": { "mesh": {
+ "mesh": {
    "cellKind": "Becke",
    "nRadial": 60,
    "mhlAlpha": 2.0,
    "angularDegree": 48,
    "angular": "GaussLegendre"
-  } },
+  },
  "basis": {
   "data": "dzvp_molopt_gth",
   "angular": "spherical"
  },
  "solid": {
-  "xcMeshSymmetric": false,
+  "meshSymmetric": false,
   "densityEcut": 100.0
  },
  "scf": {

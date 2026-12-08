@@ -83,7 +83,7 @@ public:
         } f;
         f.ops=c.itsMeshSymmetry->MeshOps();
         f.averages=!c.itsMeshSymmetry->AveragesDensityOverOrbits();
-        const std::unique_ptr<Hamiltonian::rHamiltonian> h(c.MakeHamiltonianOn(c.itsSetup->xcMesh, f));
+        const std::unique_ptr<Hamiltonian::rHamiltonian> h(c.MakeHamiltonianOn(c.itsSetup->quadratureMesh, f));
         const auto D=c.MakeCarriedDensity(c.MakeCarry());
         const auto W=c.MakeCarriedDensity(MoleculeCalculation::Carry{c.MakeEnergyWeightedDensity()});
         const auto missing=h->MissingGradients(c.itsBasis, c.itsStructure.get());
@@ -297,7 +297,7 @@ public:
         AD::XCKernelData d;
         std::vector<rvec3_t> R; c.itsStructure->ForEachSite([&](int, const rvec3_t& r, bool){ R.push_back(r); });
         d.natom=R.size();
-        const qcMesh::MeshParams& mp=c.itsSetup->xcMesh;
+        const qcMesh::MeshParams& mp=c.itsSetup->quadratureMesh;
         d.beckeOrder=mp.beckeOrder;
         const qcMesh::Mesh t=qcMesh::ProductMesh(qcMesh::MakeRadial(mp), qcMesh::MakeAngular(mp));
         for (size_t q=0;q<t.size();q++) { d.u.push_back(t.Points()[q].x); d.u.push_back(t.Points()[q].y); d.u.push_back(t.Points()[q].z); d.w.push_back(t.Weights()[q]); }
@@ -616,7 +616,7 @@ TEST(HamiltonianForces, OnAGPWBlockEveryTermWithoutAPullbackNamesItself)
     for (Arm arm : {Arm::Uniform, Arm::Becke, Arm::BeckeImposed})
     {
         RunOptions o; o.Nelec=8; o.solid.densityEcut=20.0; o.label="gpw forces"; o.accuracy.eps=0.0;   // stated rasters: no pilot (not the subject)
-        if (arm==Arm::Uniform) SolidXCMesh(o).cellKind=qcMesh::UnitCellKind::Uniform; else o.xcMesh=qcMesh::BeckeXCParams();
+        if (arm==Arm::Uniform) SolidQuadratureMesh(o).cellKind=qcMesh::UnitCellKind::Uniform; else o.quadratureMesh=qcMesh::BeckeXCParams();
         if (arm==Arm::BeckeImposed) o.imposeSymmetry=true;
         const char* name= arm==Arm::Uniform ? "uniform" : arm==Arm::Becke ? "Becke" : "Becke imposed";
         o.scf=p; auto c=SolidCalculation::Prepare(SolidSetup::Resolve(Lattice_3D(UnitCell(*mat.cell), ivec3_t(1,1,1)), {.data=BasisSet::Gaussian::BasisSetData::SIPP_SR}, o)).TakeValue(); (void)c->Converge();
@@ -828,7 +828,7 @@ TEST(HamiltonianStress, OnPlaneWavesTheWholeVirialIsTheStrainDerivativeOfTheReco
 TEST(HamiltonianStress, OnAGPWBasisEachTermsVirialAtFixedDIsItsEnergysStrainFiniteDifference)
 {
     RunOptions o; o.Nelec=8; o.species={{"Si",4}}; o.solid.densityEcut=20.0; o.label="gpw stress"; o.accuracy.eps=0.0;   // stated rasters
-    SolidXCMesh(o).cellKind=qcMesh::UnitCellKind::Uniform; o.solid.cellStrainAllowance=kPWStressAllowance;
+    SolidQuadratureMesh(o).cellKind=qcMesh::UnitCellKind::Uniform; o.solid.cellStrainAllowance=kPWStressAllowance;
     // THE 1E SCREEN AT 1e-12 (default 1e-10): a lattice-series term crossing the screen between the ±h strains is a ~screenEps step, read by
     // the central difference as screenEps/h ~ 1e-6 -- MEASURED 2026-11-19 on the short local PP's (3,3), 1.2e-6 against neighbours at 2e-9.
     // The gate tests the derivative of the series, so it runs it where such a step is far below the gate (as M_LatticePullback does).
@@ -876,7 +876,7 @@ TEST(HamiltonianStress, OnAGPWBasisEachTermsVirialAtFixedDIsItsEnergysStrainFini
 TEST(HamiltonianForces, OnRealTRIMBlocksAtK222EachTermsForceAndVirialAtFixedDAreItsEnergysFiniteDifference)
 {
     RunOptions o; o.Nelec=8; o.species={{"Si",4}}; o.solid.densityEcut=20.0; o.label="gpw k222"; o.accuracy.eps=0.0;   // stated rasters
-    SolidXCMesh(o).cellKind=qcMesh::UnitCellKind::Uniform; o.solid.cellStrainAllowance=kPWStressAllowance;
+    SolidQuadratureMesh(o).cellKind=qcMesh::UnitCellKind::Uniform; o.solid.cellStrainAllowance=kPWStressAllowance;
     o.scf=PWStressParams(); o.scf.MinΔρPerElectron=1e-6;   // D is frozen: its convergence is not the subject
     const auto setup=SolidSetup::Resolve(Lattice_3D(PWStressCell(PWStressA()), ivec3_t(2,2,2)), {.data=BasisSet::Gaussian::BasisSetData::SIPP_SR}, o);
     auto c0=SolidCalculation::Prepare(setup).TakeValue(); (void)c0->Converge();
@@ -950,7 +950,7 @@ void ExpectTheUForceAndVirialAreItsEnergysFiniteDifference(bool polarized, bool 
 {
     RunOptions o; o.Nelec=8; o.species={{"Si",4}}; o.solid.densityEcut=20.0; o.accuracy.eps=0.0;   // stated rasters
     o.label=polarized ? "gpw +U pol" : "gpw +U unpol";
-    SolidXCMesh(o).cellKind=qcMesh::UnitCellKind::Uniform; o.solid.cellStrainAllowance=kPWStressAllowance;
+    SolidQuadratureMesh(o).cellKind=qcMesh::UnitCellKind::Uniform; o.solid.cellStrainAllowance=kPWStressAllowance;
     o.solid.tolerances.screenEps=1e-12;   // the 1E screen's steps, as the raster gates (a series crossing the screen inside ±h reads as eps/h)
     o.solid.hubbard={HubbardU(0,1,4.0), HubbardU(1,1,4.0)};
     if (dMultiplet)
@@ -1022,7 +1022,7 @@ TEST(HamiltonianForces, TheUProjectorsWithNoDerivativeAreNamedNotZero)
     for (const bool ortho : {true, false})
     {
         RunOptions o; o.Nelec=8; o.species={{"Si",4}}; o.solid.densityEcut=20.0; o.accuracy.eps=0.0; o.label="gpw +U refusal";
-        SolidXCMesh(o).cellKind=qcMesh::UnitCellKind::Uniform;
+        SolidQuadratureMesh(o).cellKind=qcMesh::UnitCellKind::Uniform;
         o.solid.hubbard = ortho ? std::vector{HubbardU_OrthoAtomic(0,1,4.0), HubbardU_OrthoAtomic(1,1,4.0)}
                                 : std::vector{HubbardU_SiteLMultiplets(0,1,4.0), HubbardU_SiteLMultiplets(1,1,4.0)};
         o.scf=PWStressParams(); o.scf.NMaxIter=1;
@@ -1050,7 +1050,7 @@ TEST(HamiltonianForces, OnAGPWBasisTheUForceAndVirialAtFixedDAreItsEnergysFinite
 TEST(HamiltonianForces, OnAFreeBeckeMeshEachTermsForceAndVirialAtFixedDAreItsEnergysFiniteDifference_Long)
 {
     RunOptions o; o.Nelec=8; o.species={{"Si",4}}; o.solid.densityEcut=20.0; o.label="gpw becke"; o.accuracy.eps=0.0;   // stated rasters
-    o.xcMesh=qcMesh::BeckeXCParams(/*nRadial*/20, /*mhlAlpha: default*/-1.0, /*angularDegree*/11); o.xcMesh->beckeEps=1e-10; o.solid.xcMeshSymmetric=false; o.solid.cellStrainAllowance=kPWStressAllowance;
+    o.quadratureMesh=qcMesh::BeckeXCParams(/*nRadial*/20, /*mhlAlpha: default*/-1.0, /*angularDegree*/11); o.quadratureMesh->beckeEps=1e-10; o.solid.quadratureMeshSymmetric=false; o.solid.cellStrainAllowance=kPWStressAllowance;
     o.solid.tolerances.screenEps=1e-12;   // the 1E screen's steps, as the raster Γ gate (the short PP's (3,3) read 1.2e-6 at the default)
     o.scf=PWStressParams(); o.scf.MinΔρPerElectron=1e-6;   // D is frozen: its convergence is not the subject
     const auto setup=SolidSetup::Resolve(Lattice_3D(PWStressCell(PWStressA()), ivec3_t(1,1,1)), {.data=BasisSet::Gaussian::BasisSetData::SIPP_SR}, o);
@@ -1127,8 +1127,8 @@ void PBEForceAndVirialAtFixedDAreTheFiniteDifference(const char* what, const PBE
                                                      ivec3_t kmesh, size_t atom, double minF, double minV)
 {
     o.model=Hamiltonian::Model::PBE; o.pp=std::string("gth-pbe-valence"); o.accuracy.eps=0.0;   // stated rasters and mesh: no pilot
-    o.xcMesh=qcMesh::BeckeXCParams(/*nRadial*/20, /*mhlAlpha: default*/-1.0, /*angularDegree*/11); o.xcMesh->beckeEps=1e-10;
-    o.solid.xcMeshSymmetric=false; o.solid.cellStrainAllowance=kPWStressAllowance; o.solid.tolerances.screenEps=1e-12;
+    o.quadratureMesh=qcMesh::BeckeXCParams(/*nRadial*/20, /*mhlAlpha: default*/-1.0, /*angularDegree*/11); o.quadratureMesh->beckeEps=1e-10;
+    o.solid.quadratureMeshSymmetric=false; o.solid.cellStrainAllowance=kPWStressAllowance; o.solid.tolerances.screenEps=1e-12;
     o.scf=PWStressParams(); o.scf.MinΔρPerElectron=1e-6; o.scf.KerkerG0=0.0;   // D is frozen: its convergence is not the subject
     const auto setup=SolidSetup::Resolve(Lattice_3D(MakeGateCell(g, g.A), kmesh), basis, o);
     auto c0=SolidCalculation::Prepare(setup).TakeValue(); (void)c0->Converge();
@@ -1279,8 +1279,8 @@ TEST(ForceFacade, TheSharedEnergyWeightedSnapshotIsTheFacadesW)
 TEST(HamiltonianForces, OnAGPWRasterTheSessionsForceAndStressAreTheDerivativesOfItsEnergy_Long)
 {
     RunOptions o; o.Nelec=8; o.species={{"Si",4}}; o.solid.densityEcut=20.0; o.label="gpw whole"; o.scf=PWStressParams(); o.accuracy.eps=0.0;
-    SolidXCMesh(o).cellKind=qcMesh::UnitCellKind::Uniform; o.solid.cellStrainAllowance=kPWStressAllowance;
-    o.solid.xcMeshSymmetric=false;   // a FREE geometry run: one plain mesh at every point (SolidSession refuses a group-adapted one)
+    SolidQuadratureMesh(o).cellKind=qcMesh::UnitCellKind::Uniform; o.solid.cellStrainAllowance=kPWStressAllowance;
+    o.solid.quadratureMeshSymmetric=false;   // a FREE geometry run: one plain mesh at every point (SolidSession refuses a group-adapted one)
     const auto setup=SolidSetup::Resolve(Lattice_3D(PWStressCell(PWStressA()), ivec3_t(1,1,1)), {.data=BasisSet::Gaussian::BasisSetData::SIPP_SR}, o);
     SolidSession pes(setup, {SCFStage{PWStressParams(), SCFAccelerators::Type::Auto}});
     const PESGeometry ref=pes.Reference();

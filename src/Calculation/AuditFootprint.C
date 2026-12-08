@@ -1,7 +1,7 @@
 // File: Calculation/AuditFootprint.C  How much memory an audit reference will take, and how much the run has: the resource half of
 // the raster pilot's and the postSCF audits' policy (OpenWork (e), "the audit RSS refusal", ruled 2026-11-07).
 //
-// An audit (the pilot's x + 8 and density-ball x 2 references, a Becke climb rung, a postSCF gridAudit / xcMeshAudit / eggBox) builds a
+// An audit (the pilot's x + 8 and density-ball x 2 references, a Becke climb rung, a postSCF gridAudit / meshAudit / eggBox) builds a
 // whole REFERENCE basis and Hamiltonian beside the run's, at the converged D.  On Li q3 aug k12 the Becke audit alone added 2.0 GB to a
 // 1.3 GB run.  The policy layer (SolidCalculation) asks this module, before each reference is built, what it will take, and REFUSES ON
 // RESOURCES when even the low end of the band will not fit (CLAUDE.md: three outcomes).

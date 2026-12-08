@@ -939,10 +939,10 @@ std::unique_ptr<SolidCalculation> SiState(ivec3_t kmesh, qcMesh::UnitCellKind xc
     SCFParams par=SiParams();
     par.NMaxIter=12;                                         // not converged, and need not be (see above)
     RunOptions o{.Nelec=8, .multiplicity = g==SpinGroup::Polarized ? 1 : 0, .spin=g, .species={{"Si",4}}, .solid={.densityEcut=20.0, .responseQMeshes={ivec3_t(1,1,1)}}};
-    SolidXCMesh(o).cellKind=qcMesh::CellKind::RecipeStated(xc);
+    SolidQuadratureMesh(o).cellKind=qcMesh::CellKind::RecipeStated(xc);
     // The pre-2026-11-01 bare-Becke mesh (30, 1.0, Lebedev 5), stated: the Fock thread identity holds bit for bit only there -- on the
     // calibrated BeckeXCParams() mesh 21 of 1728 near-zero elements differ at 5e-30 (an order-dependent sum, doc/OpenWork.md §3).
-    if (coarseBecke) { SolidXCMesh(o).nRadial=30; SolidXCMesh(o).mhl_alpha=1.0; SolidXCMesh(o).angularDegree=5; }
+    if (coarseBecke) { SolidQuadratureMesh(o).nRadial=30; SolidQuadratureMesh(o).mhl_alpha=1.0; SolidQuadratureMesh(o).angularDegree=5; }
     if (pbe) {o.model=Hamiltonian::Model::PBE; o.pp=std::string("gth-pbe-valence");}   // GGA stage 6: the GGA kernel (Becke only)
     qchem::BoundedSCF bounded("the kernel identities (Hermiticity, linearity, thread identity) hold about ANY positive rho0: "
                               "12 iterations only supply one");
@@ -1248,8 +1248,8 @@ CarryOver SiK222BeckeCarryOver(bool impose)
                                     BasisSet::Gaussian::Engine::MnD, BasisSet::Gaussian::Angular::Cartesian));
     RunOptions o{.Nelec=8, .multiplicity=0, .species={{"Si",4}}, .solid={.densityEcut=20.0, .responseQMeshes={ivec3_t(1,1,1)}}};
     o.imposeSymmetry=impose;
-    o.solid.littleGroupResponse=true;   // the consumer this gate stands for (ruling 1's measurement): policy XCMeshInvariance builds the free run's mesh invariant
-    SolidXCMesh(o).cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke);
+    o.solid.littleGroupResponse=true;   // the consumer this gate stands for (ruling 1's measurement): policy QuadratureMeshInvariance builds the free run's mesh invariant
+    SolidQuadratureMesh(o).cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke);
     o.scf=SiParams(); auto calc=SolidCalculation::Prepare(SolidSetup::Resolve(lat, mol, o)).TakeValue(); (void)calc->Converge();
 
     const auto& wf=ResponseFacadeTests::WF(*calc);
@@ -1400,8 +1400,8 @@ void LittleGroupEqualsFull(ivec3_t Nq, qcMesh::UnitCellKind xc=qcMesh::UnitCellK
                                     BasisSet::Gaussian::Engine::MnD, BasisSet::Gaussian::Angular::Cartesian));
     RunOptions o{.Nelec=8, .multiplicity=0, .species={{"Si",4}}, .solid={.densityEcut=20.0, .hubbard={{.site=0, .l=1, .U=0.0, .projector=qchem::Hamiltonian::HubbardProjectorKind::SiteLMultiplets}}, .responseQMeshes={ivec3_t(1,1,1)}}};
     o.spins={0,0};
-    o.solid.littleGroupResponse=true;   // the reduced solve below: policy XCMeshInvariance builds the free run's mesh invariant, as a deck stating littleGroupK does
-    SolidXCMesh(o).cellKind=qcMesh::CellKind::RecipeStated(xc);
+    o.solid.littleGroupResponse=true;   // the reduced solve below: policy QuadratureMeshInvariance builds the free run's mesh invariant, as a deck stating littleGroupK does
+    SolidQuadratureMesh(o).cellKind=qcMesh::CellKind::RecipeStated(xc);
     o.scf=SiParams(); auto calc=SolidCalculation::Prepare(SolidSetup::Resolve(lat, mol, o)).TakeValue(); (void)calc->Converge();
     ASSERT_TRUE(calc->DidConverge());
     const KrylovParams kp{.tol=1e-9};
@@ -1443,7 +1443,7 @@ TEST(ResponseLittleGroup, GPW_Si_k222_q211_Becke_ReducedEqualsFull)      {Little
 //! the orbital measurement must REJECT the ops it breaks -- and the reduced answer still equals the full one.
 TEST(ResponseLittleGroup, GPW_Si_k222_q211_ReducedEqualsFull_Long) {LittleGroupEqualsFull(ivec3_t(2,1,1), qcMesh::UnitCellKind::Uniform);}
 
-//! POLICY LittleGroupOnAPlainMesh (with XCMeshInvariance, lane S 2026-12-03): a little-group response asked of a FREE run whose Becke
+//! POLICY LittleGroupOnAPlainMesh (with QuadratureMeshInvariance, lane S 2026-12-03): a little-group response asked of a FREE run whose Becke
 //! mesh resolved PLAIN (no consumer stated at setup) reduces nothing -- the measurement rejects the ops the mesh breaks, so the answer
 //! is the full mesh's -- and says so by name (WARN AND RUN: the number is right, the speed-up is lost).  The twin states the consumer
 //! and is silent.  Si Γ (one block): the row is the setup's mesh, not the k count.
@@ -1460,7 +1460,7 @@ std::string LittleGroupConsole(bool consumerStated)
     RunOptions o{.Nelec=8, .multiplicity=0, .species={{"Si",4}}, .solid={.densityEcut=20.0, .hubbard={{.site=0, .l=1, .U=0.0, .projector=qchem::Hamiltonian::HubbardProjectorKind::SiteLMultiplets}}, .responseQMeshes={ivec3_t(1,1,1)}}};
     o.spins={0,0};
     o.solid.littleGroupResponse=consumerStated;
-    SolidXCMesh(o).cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke);
+    SolidQuadratureMesh(o).cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke);
     o.scf=SiParams(); auto calc=SolidCalculation::Prepare(SolidSetup::Resolve(lat, mol, o)).TakeValue(); (void)calc->Converge();
     EXPECT_TRUE(calc->DidConverge());
     const qchem::report::Run run("littleGroupOnAPlainMesh");   // the response's policy rows file into this run's report

@@ -12,13 +12,13 @@
   "orthoTol": 0.0001,
   "imposeSymmetry": true,
   "accelerator": "Null",
-  "xc": { "mesh": {
+  "mesh": {
       "cellKind": "Becke",
       "nRadial": 20,
       "mhlAlpha": 2.0,
       "angularDegree": 24,
       "angular": "GaussLegendre"
-    } },
+    },
   "kmesh": [
     1,
     1,

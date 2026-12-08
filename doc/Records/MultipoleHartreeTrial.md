@@ -89,7 +89,7 @@ E − exact mixes in an XC-mesh difference of order ε: the exact arm's pilot st
    3.3–25× (TeF₆ AE e6: 3854 s vs 156 s), and its Hartree (16–30 s per call) is about half of that.  The multipole's peak RAM reaches
    6.1 GB (TeF₆ AE e6), level with δ's.
 
-## Step 4: the keep-or-retire trial (design; results to follow here)
+## Step 4: the keep-or-retire trial (design, then results)
 
 Two amendments from the user (2026-12-07, verbatim): "in principle both the δ fit basis and the multipole route should converge (without
 singular metric problems).  If so then it sounds like we have an implmentation problem."  And: "'Exact J is both the fastest' does that
@@ -110,6 +110,74 @@ methods timing."
   no Schwarz screening anywhere in the molecular ERI4 code: Σ_{i≤j} n_i(n_i+1)/2 · n_j² doubles (`policy::CountERI4Bytes`), about N⁴/2 on
   one block.  Integral-direct J does not exist yet (OOD V-DIRECT-SCF), so stored-J wall time is not the keep-or-retire bar.  The report
   gives its bytes, build seconds, per-call contraction seconds, and the basis size at which the tensor stops fitting in 14 GB.
+
+### Step 4 results (lane B, 2026-12-07)
+
+All runs: LDA dzvp all-electron, an exact-J SCF at ε 1e-6, imposeSymmetry false, MHL m3 α2 N140 XC mesh, Becke order 2 unless named; each
+`coulombAudit` arm is one reference Hamiltonian at that converged D.  dE_H = E_H(exact) − E_H(arm), max|dJ| over the Fock elements.  "Wall"
+is the arm's audit wall time (build its tables, one Fock, one energy), not a per-iteration cost.  Logs and decks:
+`~/Code/qchem6-runs/{TeF6,SF6,H2O,TeHeFar}/mpplan-s4_*`.
+
+**The meshes that differ from step 3.**  Until 6608d3a72 a molecule deck stating any `xc.mesh` field filled the rest from the SOLID's
+default (OpenWork_History5 "xc.mesh fill").  Step 4 states nRadial, mhlM, mhlAlpha, the angular rule and beckeOrder, so only the angular
+rotation leaked: the runs logged before the fix ran angRot 0.5 (H2O main, TeF6 main / radial / becke2-4 / map_a0.6, TeHeFar), the later
+ones angRot 0.  With imposeSymmetry false there is no fold to lose.  The two TeF6 L65 order-2 decks that differ only there agree to
+1.5e-6 in dE_H at 280 radial (δ32: 1.13e-6 angRot 0.5, 2.68e-6 angRot 0): that is the angular term at this rung, the noise floor
+of every comparison below.
+
+**TeF₆, the 2-D grid** (Lebedev 65, the deck `grid2d`; the Hartree's own radial mesh at nRadial):
+
+| lMax \ nRadial | δ 200 | δ 280 | δ 400 | multipole 200 | multipole 280 | multipole 400 |
+|---|---|---|---|---|---|---|
+| 16 | 2.4e-4 | 2.3e-4 | 2.3e-4 | | | |
+| 24 | 2.5e-5 | 1.7e-5 | 1.3e-5 | | | |
+| 32 | 1.2e-5 | 2.7e-6 | −1.3e-6 | 1.4e-5 | 4.8e-6 | 9.0e-7 |
+| 40 | 1.4e-5 | 4.4e-6 | 4.1e-7 | | | |
+| wall, lMax 32 | 35 s | 43 s | 72 s | 262 s | 395 s | 538 s |
+
+Exact J's audit took 13 s (its stored tensor is the run's own, cached).  At the run's 140 radial every route sits on one plateau,
+−6.5e-5 (δ and multipole, lMax ≥ 20, deck `main`).
+
+**Findings.**
+1. **No implementation defect.**  δ and the multipole converge to exact J TOGETHER, jointly in (nRadial, lMax): at matched points they
+   agree within the 1-2e-6 angular floor, and both fall from 6.5e-5 (140) to 1e-6 (400).  The user's premise holds: "in principle both
+   the δ fit basis and the multipole route should converge".
+2. **The l cut floors first.**  lMax 16 (today's δ default) stalls at 2.3e-4 on TeF₆ whatever the radial; 24 at 1-2e-5; 32 is radial-
+   limited.  On SF₆ and water 16 floors at 5e-6 / 2e-6, 20 is enough.  So lMax must be read from ε and the system, as the mesh axes are.
+3. **Then the radial count.**  The Hartree's own radial count carries the rest: TeF₆ 6.5e-5 (140) → 1.2e-5 (200) → 2.7e-6 (280) →
+   ~1e-6 (400); SF₆ 1.7e-5 → 5e-7 (280); water −1.4e-6 → −1e-7 (280).  The one-site probe TeHeFar (Te alone, He 60 bohr away) shows it is
+   the heavy atom's own radial solve: 5.7e-5 at 140, 1.4e-5 at 200, 3.6e-6 at 280 (δ16 and multipole20 alike, l is not the limit on one
+   site).  Neither knob is ε-sized today, and the pilot climbs neither (OpenWork §3A, "A fitted Hartree's ε budget").
+4. **The angular rule does not carry it.**  At 140 radial, L53 / L65 / GL65 / GL77 all give −6.3e-5 to −6.6e-5 on TeF₆ (lMax ≥ 26);
+   SF₆ 1.2-2.1e-5, water 1.3-1.5e-6.  At 280, L53 reads 3.8e-6 (δ32), GL65 −1.9e-6 / 1.5e-7 (δ32 / δ40): within the floor.
+5. **Becke order 2 is the best partition** (TeF₆ L65 at 280, δ32 / multipole20): order 2 1.1e-6 / −1.3e-6; order 3 7.1e-6 / 7.4e-6;
+   order 4 3.0e-5 / 3.1e-5.  A sharper cell boundary costs accuracy at this precision, as the 2026-11-07 XC measurement found
+   (`RadialRuleReport.md`).  My earlier reading "the partition is the floor" (from order 3) is RETRACTED: like-for-like, order 2 converges.
+6. **Radial maps** (TeF₆ L65, Hartree at the run's own 140 radial, δ32 / multipole20): MHL α 1.0 −4.0e-5 / −3.7e-5, α 1.5 3.9e-5 / 3.4e-5,
+   α 0.6 3.3e-4; DE2 (α 1.0) 5.9e-5 / 5.8e-5, DE2 α 1.9 2.5e-5 / 2.3e-5 (δ32 on its own DE2 280 radial: 7.7e-7, the best 280 point of step 4).  At a fixed count no map reaches 1e-6; the
+   count, not the map, is the lever.
+7. **Cost at the same accuracy.**  δ is 1.3-12× cheaper than the multipole at matched (nRadial, lMax): TeF₆ at 400, 72 s against 538 s;
+   SF₆ at 280, δ32 54 s against multipole20 254 s and multipole32 643 s; water at 280, 30 s against 40-92 s.  Step 3's per-call
+   figures stand: δ's radial Poisson 5.6 s/call (TeF₆ AE, 140 / L53), the multipole 48.7 s/call (140 / L65).  Exact J: TeF₆ AE one
+   block, 1.4e8 integrals, 1.04 GB, build ~80 s, contraction 0.127 s/call; dense, no Schwarz, so 14 GB at about N = 240 functions.
+   Integral-direct J does not exist (OOD V-DIRECT-SCF), so stored J is not the bar for DFT scaling.
+8. **What did not run.**  TeF₆ GL77's three 280-radial arms (OOM-killed: a 5.9 M-point Hartree mesh, no `-p`); the radial deck's 600 /
+   800 arms (the SiteMultipoles shell-match throw, fixed in 49dfd5fa7; the 2-D grid's 400 covers the trend, and 600+ would exceed the
+   mesh that went OOM).
+9. **The known red on the way** (`M_DFT.WaterLDA_MultipoleVxc_GDM_ReachesTightFD`) was a mis-measurement: built at 44dda599c it is
+   green (6e-9 in 14 iterations); restored as a plain `_Long` gate in 49dfd5fa7.
+
+**Verdict inputs (the verdict is the user's).**  Both fitted routes are correct and converge; the gap is POLICY: the l cut and the
+Hartree's radial count are not ε-sized and the pilot budgets neither.  At equal accuracy δ costs a fraction of the multipole on every
+case, and the multipole adds no accuracy δ lacks.  Against exact J both fitted routes are slower per call at this size; their case is
+scaling (no N⁴ tensor), which needs the direct-J comparison that does not yet exist.
+
+**The verdict (user, 2026-12-08): "Multipole. b) expert option".**  The multipole Hartree is KEPT as an expert route: a deck may state
+`coulomb.fit Multipole` and it runs unchanged, but it is never a default and the route heuristic never picks it (it is not among
+`ChooseCoulombRoute`'s candidates); δ stays the molecular default.  A stated multipole files policy row CoulombFit ("an EXPERT route")
+with the cost ratio above (lane B, 56cf68332).  Nothing is retired and no deck key changes.  The open ε work (the l cut and the
+Hartree's radial count from ε, OpenWork §3A) covers both routes.
+
 
 ## Appendix: the step-3 H probe (temporary, never committed; applies to `src/Calculation/tests/ForceFacade.C` at main 164fb2d60)
 

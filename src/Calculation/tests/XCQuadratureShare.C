@@ -30,15 +30,15 @@ std::shared_ptr<const SolidSetup> SiBecke(bool densityMixing=false)
     // eps 0: the stated rasters and mesh, no pilot.  The density-mixing run keeps the default eps: the sampler is SIZED from it (the
     // run's MeshParams::sampling), which is what makes its slot carry state (tau, loads, the samp/τ window) for the check to watch.
     if (!densityMixing) o.accuracy.eps=0.0;
-    o.solid.xcMeshSymmetric=false;
+    o.solid.quadratureMeshSymmetric=false;
     if (densityMixing)   // the singles route samples rho-tilde every iteration, so every row carries a samp/τ value
     {
         o.scf.Mixer=SCFParams::Mixing::Kerker; o.scf.KerkerG0=1.0; o.scf.StartingRelaxRo=0.4;   // Kerker at relax 1 diverges on this Si cell
         o.accelerator=SCFAccelerators::Type::Null;
         o.scf.MinΔρPerElectron=1e-6;                                       // the check compares rows, not a converged number: keep it short
-        SolidXCMesh(o).nRadial=20; SolidXCMesh(o).angularDegree=11;          // a small stated Becke mesh (the pilot only warns on a stated one)
+        SolidQuadratureMesh(o).nRadial=20; SolidQuadratureMesh(o).angularDegree=11;          // a small stated Becke mesh (the pilot only warns on a stated one)
     }
-    SolidXCMesh(o).cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke);   // the facade's xcMesh holds the Becke recipe
+    SolidQuadratureMesh(o).cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke);   // the facade's quadratureMesh holds the Becke recipe
     return SolidSetup::Resolve(Lattice_3D(UnitCell(*Materials::Get("Si_diamond").cell), ivec3_t(1,1,1)),
                                GaussianBasisRecipe{.data=BasisSet::Gaussian::BasisSetData::SIPP_SR}, o);
 }
@@ -62,7 +62,7 @@ TEST(XCQuadratureShare, ASameMeshReferenceIsHandedTheRunsQuadratureAndAStatedOne
     EXPECT_EQ(MaxXCΔH(*handed), 0.0) << "the handed-in quadrature is the run's: the XC term at the same D is the run's, bit for bit";
 
     testing::internal::CaptureStdout();
-    const auto rebuilt=c->XCMeshAudit(c->ResolvedXCMesh());
+    const auto rebuilt=c->MeshAudit(c->ResolvedQuadratureMesh());
     const std::string rebuiltOut=testing::internal::GetCapturedStdout();
     ASSERT_TRUE(rebuilt) << rebuilt.Error().Summary();
     // A STATED reference mesh equal to the run's recipe is matched BY VALUE in the run's registry (XCQuadratureDiffers, hub option B stage

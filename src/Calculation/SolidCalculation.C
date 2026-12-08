@@ -14,7 +14,7 @@
 //
 // DECISIONS THIS CLASS OWNS (the point of it):
 //   - WHICH XC QUADRATURE the run uses.  It gathers the run's sharpness (basis alpha_max + local-PP
-//     alpha_pp, both off ABSTRACT capability faces) and hands it to policy::ResolveXCMesh, which costs
+//     alpha_pp, both off ABSTRACT capability faces) and hands it to policy::ResolveQuadratureMesh, which costs
 //     the two grids and picks (V1.26/V2.4).  A caller may still pin cellKind and be obeyed.
 //   - WHICH ACCELERATOR, by policy name rather than by constructing internals.
 //   - The SPIN BOOKKEEPING: multiplicity -> (nUp,nDown) -> Crystal_EC, with the parity check that
@@ -535,7 +535,7 @@ public:
     //! \brief THE XC-MESH AUDIT: the run against the SAME rasters with the XC quadrature replaced by \a reference, at the same D, term by
     //! term -- the gate of an atom-centred mesh, which the egg-box cannot see (the mesh moves with the atoms).  The pilot's nested Becke
     //! ladder is this comparison against \c qcMesh::BeckeAngularRungAbove and \c BeckeRadialRungAbove; a test gates a settled mesh against a rung of its own choosing.
-    Outcome<GridAuditResult, ResourceRefusal> XCMeshAudit(const qcMesh::MeshParams& reference) const;   //!< refused on resources as \c GridAudit
+    Outcome<GridAuditResult, ResourceRefusal> MeshAudit(const qcMesh::MeshParams& reference) const;   //!< refused on resources as \c GridAudit
     //! \brief THE TOLERANCE AUDIT (lane A 2026-11-29, the tier-escape gates; controller, from the user: "can a short test capture it?"): the
     //! run against the SAME rasters, ball and XC mesh with the GPW evaluator's tolerances replaced by \a reference, at the same D, term by
     //! term -- one independent route per tolerance a change can move a number through: every pair on the finest level (\c pairRoutingEps
@@ -631,12 +631,12 @@ public:
     //!
     //! Exposed because the resolution is a real decision made here on the run's behalf, and a caller that
     //! wants to reproduce, pin, or report the run needs to see what was chosen rather than re-deriving it.
-    qcMesh::MeshParams  ResolvedXCMesh() const;
+    qcMesh::MeshParams  ResolvedQuadratureMesh() const;
 
     //! \brief The GPW (Bloch) basis this run built, for a caller that must ASK IT SOMETHING -- e.g. build a
     //! fit basis to take a Fourier component of the converged density.
     //!
-    //! Exposed for the same reason \c ResolvedXCMesh is: the facade MADE this object on the run's behalf,
+    //! Exposed for the same reason \c ResolvedQuadratureMesh is: the facade MADE this object on the run's behalf,
     //! and a campaign diagnostic that needs to interrogate it should not have to rebuild a second one and
     //! hope the two agree.  It is a const view -- the calculation keeps ownership.
     const BasisSet::Complex_BS& Basis() const [[clang::lifetimebound]];
@@ -781,7 +781,7 @@ private:
     void AttachProbes();
     //! The ONE comparison under both audits: the run against a reference built on \a raster at the atoms shifted by \a shift (zero
     //! for the raster audit), at the same D, term by term, in a reference run (\c report::SubRun) started \a by the operation that asked
-    //! ("gridAudit" | "gridPilot" | "xcMeshAudit" | "toleranceAudit" | "eggBox").  \a reference names the reference in the report.  \a xcMesh: the reference's XC
+    //! ("gridAudit" | "gridPilot" | "meshAudit" | "toleranceAudit" | "eggBox").  \a reference names the reference in the report.  \a quadratureMesh: the reference's XC
     //! quadrature (null = the run's own; the pilot's nested Becke audit passes the next ladder rung).  \a ballScale: the reference's density
     //! G-ball cutoff over the run's (1 = the run's own; the pilot's nested ball audit passes 2 -- \c cutoffFactor when the ball is auto,
     //! \c densityEcut when it is stated).  \a termΔH: when given, also hands back H_run - H_reference for each term whose energy entries
@@ -791,7 +791,7 @@ private:
     //! \a at: the fixed D and its density on the run's basis (\c MakeFixedDPoint), the caller's, shared by every comparison it makes.
     struct FixedDPoint;
     GridAuditResult CompareAtFixedD(const char* by, const FixedDPoint& at, const BasisSet::Gaussian::GPWTolerances& raster, const rvec3_t& shift,
-                                    const std::string& reference, const qcMesh::MeshParams* xcMesh=nullptr, double ballScale=1.0,
+                                    const std::string& reference, const qcMesh::MeshParams* quadratureMesh=nullptr, double ballScale=1.0,
                                     TermΔH* termΔH=nullptr) const;
     //! The D every fixed-D audit compares at, with each block's overlap on the run's basis: the last iterate's (its wave function), else
     //! the D \c PrepareRestart restored.  THROWS when the run has neither.
@@ -811,14 +811,14 @@ private:
     FixedDPoint MakeFixedDPoint() const;
     //! The reference tolerances of a grid audit: every raster demand at what the run's raster DELIVERS plus \a margin.
     BasisSet::Gaussian::GPWTolerances ReferenceRasters(double margin) const;
-    //! \brief What a \c CompareAtFixedD reference on (\a raster, \a ballScale, \a xcMesh) will build, in sizes known BEFORE building it:
+    //! \brief What a \c CompareAtFixedD reference on (\a raster, \a ballScale, \a quadratureMesh) will build, in sizes known BEFORE building it:
     //! its ladder's points (the ladder alone is built: no basis block, no Hamiltonian), its XC mesh's points (\c qcMesh::BeckeMeshCost or
     //! n^3), and the run's blocks.  The input of the audit RSS policy (\c AdmitReference).
     AuditReferenceSize SizeReference(const std::string& name, const BasisSet::Gaussian::GPWTolerances& raster, double ballScale,
-                                     const qcMesh::MeshParams* xcMesh) const;
+                                     const qcMesh::MeshParams* quadratureMesh) const;
     //! The same sizes on \a rasterPoints already known (a ladder's predicted or built levels): the XC mesh's points as \c SizeReference
     //! counts them, and the run's blocks when its basis is built (before it, none: the estimate is then a LOWER bound, every term >= 0).
-    AuditReferenceSize SizeOnRasters(const std::string& name, double rasterPoints, const qcMesh::MeshParams* xcMesh) const;
+    AuditReferenceSize SizeOnRasters(const std::string& name, double rasterPoints, const qcMesh::MeshParams* quadratureMesh) const;
     //! \brief THE AUDIT RSS POLICY (OpenWork (e), ruled 2026-11-07): may a reference of \a size be built now?  Its calibrated estimate
     //! (\c EstimateAuditFootprint) against \c QueryResourceRoom: REFUSE (returned, with a `resource` policy row) when even the band's low
     //! end will not fit in the FIXED room (the limit less the run's own memory: deterministic, user ruling 2026-11-27), WARN AND RUN (a
@@ -846,7 +846,7 @@ private:
     //! Repeats until every term meets its target (at most \c kPilotRounds); idempotent once settled.  No-op on a resolved setup.
     //! A run on a Becke XC mesh -- energy or geometry, LDA or GGA (\c qcMesh::BeckePilotRoleOf, the molecule's rule) -- also audits that mesh
     //! against the next rung on each axis of the nested ladder, on |dE_xc| or max|dH_xc| as the client consumes
-    //! (\c qcMesh::BeckeAngularRungAbove, \c BeckeRadialRungAbove).  When the mesh was the facade's choice (\c xcMesh Auto) it CLIMBS at the
+    //! (\c qcMesh::BeckeAngularRungAbove, \c BeckeRadialRungAbove).  When the mesh was the facade's choice (\c quadratureMesh Auto) it CLIMBS at the
     //! audited D (\c qcMesh::ClimbBeckeLadder): round 0 walks the ladder to settled with no re-convergence between rungs, and every later round
     //! is the confirming audit (one raise at most).  A STATED Becke mesh is audited and reported, never raised (the grid is a user decision).
     void CalibrateRasters(const SCFParams& params);
@@ -876,7 +876,7 @@ public:
     enum class Carry { AO, Lowdin };
     //! \a schedule: the SCF recipe -- the first point runs all of it from the setup's seed, every later point its FINAL stage
     //! from the carried density, moved onto the new basis as \a carry says.  THROWS on a free Gaussian setup resolved with
-    //! \c RunOptions::xcMeshSymmetric (the XC mesh would follow the group detected at each geometry and switch along a path).
+    //! \c RunOptions::quadratureMeshSymmetric (the XC mesh would follow the group detected at each geometry and switch along a path).
     //! \a onIteration observes every point's SCF (each \c ConvergeAt), from its first iteration -- as \c MoleculeSession.
     SolidSession(std::shared_ptr<const SolidSetup> setup, std::vector<SCFStage> schedule, SolidCalculation::Observer onIteration = nullptr,
                  Carry carry=Carry::AO);

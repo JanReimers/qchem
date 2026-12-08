@@ -59,7 +59,7 @@ import qchem.ChargeDensity.DensitySampler;  // the XC sampling engine (its own m
 import qchem.BasisSet.G_FieldEvaluator;           // G_RasterTransform -- the uniform probe's own point count
 import qchem.Mesh.Angular;                        // MakeAngular (the rotated-Lebedev bond-angle probe)
 import qchem.Mesh;                                // qcMesh::MeshParams / UnitCellKind (the Becke XC quadrature)
-import qchem.Mesh.XCPolicy;                       // BeckeXCParams / XCMeshSharpness (the grid calibrations)
+import qchem.Mesh.XCPolicy;                       // BeckeXCParams / QuadratureMeshSharpness (the grid calibrations)
 import qchem.SCFIterator;                        // cSCFIterator, SCFParams
 import qchem.SCFParams;                          // SCFParams
 import qchem.ChargeDensity.Seed;                 // SeedStrategy
@@ -127,7 +127,7 @@ TEST(GPW_SiBox, Γ_Uni_Imp_eqFinite)
     o.solid.densityEcut=10.0; o.imposeSymmetry=true;
     o.seed=qchem::ChargeDensity::SeedStrategy::Uniform;
     o.solid.images=BasisSet::Gaussian::CellImages::HomeCellOnly;    // the finite-molecule mode
-    SolidXCMesh(o).cellKind=qcMesh::UnitCellKind::Uniform;
+    SolidQuadratureMesh(o).cellKind=qcMesh::UnitCellKind::Uniform;
     SCFParams par=TightGates(40);
     GpwReport report("Si "+o.label, par.Verbose);
     o.scf=par; auto calc=qchem::SolidCalculation::Prepare(SolidSetup::Resolve(lat, MakeBasis(*box.cell), o)).TakeValue(); (void)calc->Converge();
@@ -203,7 +203,7 @@ TEST(GPW_SiBox, Γ_Uni_Imp_eqUnfolded)
     RunOptions o=OptionsFor(box, "Si atom-in-box Γ open-shell fold A/B");
     o.solid.densityEcut=10.0; o.imposeSymmetry=true;
     o.solid.images=BasisSet::Gaussian::CellImages::HomeCellOnly;    // the finite-molecule mode of the parent gate
-    SolidXCMesh(o).cellKind=qcMesh::UnitCellKind::Uniform;            // ditto: the rotating degenerate density and
+    SolidQuadratureMesh(o).cellKind=qcMesh::UnitCellKind::Uniform;            // ditto: the rotating degenerate density and
     o.seed=qchem::ChargeDensity::SeedStrategy::Uniform;         //   a fixed-axis Becke grid do not mix
     SCFParams par=TightGates(40); par.SmearingkT=0.0;           // INTEGER AUFBAU -- the symmetry-broken D
     struct Arm { double charge, E; };
@@ -401,7 +401,7 @@ TEST(GPW_O2Box, Γ_Becke_Imp_M3_Pulay_PilotSizesTheRaster)
     const Material box=qchem::Materials::Get("O2_box16");
     const Lattice_3D lat=LatticeOf(box);
     RunOptions o=O2PulayOnDOptions(box, "O2 in-box triplet, Pulay on D, pilot");
-    o.xcMesh=qcMesh::BeckeXCParams(); o.xcMeshKindOnly=true;   // the Becke kind alone: the panel case's route, its mesh sized by eps
+    o.quadratureMesh=qcMesh::BeckeXCParams(); o.quadratureMeshKindOnly=true;   // the Becke kind alone: the panel case's route, its mesh sized by eps
     GpwReport report("O "+o.label, false);
     qchem::report::TimingWindow window("O2 pilot table count", /*driver*/false);
     o.scf=O2PulayOnDParams(); auto calc=qchem::SolidCalculation::Prepare(SolidSetup::Resolve(lat, MakeBasis(*box.cell), o)).TakeValue(); (void)calc->Converge();
@@ -478,7 +478,7 @@ TEST(GPW_O2Box, Γ_Becke_Imp_M3_Pulay_PilotRebuildsItsReferencesWhenRetentionSay
     const Material box=qchem::Materials::Get("O2_box16");
     const Lattice_3D lat=LatticeOf(box);
     RunOptions o=O2PulayOnDOptions(box, "O2 in-box triplet, Pulay on D, pilot, rebuild");
-    o.xcMesh=qcMesh::BeckeXCParams(); o.xcMeshKindOnly=true;
+    o.quadratureMesh=qcMesh::BeckeXCParams(); o.quadratureMeshKindOnly=true;
     o.solid.xcPointsRetention=qchem::policy::XCPointsRetention::Rebuild;
     GpwReport report("O "+o.label, false);
     qchem::report::TimingWindow window("O2 pilot table count, rebuild", /*driver*/false);
@@ -522,11 +522,11 @@ rvec_t O2BoxSiteMoments(bool uniform)
     o.solid.images=BasisSet::Gaussian::CellImages::Periodic;
     o.solid.densityEcut=60.0;
     o.accuracy.eps=0.0;
-    if (uniform) SolidXCMesh(o).cellKind=qcMesh::UnitCellKind::Uniform;
+    if (uniform) SolidQuadratureMesh(o).cellKind=qcMesh::UnitCellKind::Uniform;
     else
     {
-        o.xcMesh=qcMesh::BeckeXCParams(40, -1.0, 29);
-        SolidXCMesh(o).cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke);
+        o.quadratureMesh=qcMesh::BeckeXCParams(40, -1.0, 29);
+        SolidQuadratureMesh(o).cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke);
     }
     GpwReport report("O "+o.label, false);
     o.scf=TightGates(60);
@@ -645,8 +645,8 @@ TEST(GPW_Mn2Box, Γ_Becke_Shub_Pol_Smear_KeepsOrder)
     o.seed=qchem::ChargeDensity::SeedStrategy::SAD;      // neutral Mn: the library's d5s2 spin pair
     o.imposeSymmetry=true;                                // S3 resolves the SHUBNIKOV group from the flips
     o.ortho=qchem::CholeskyPivoted; o.orthoTol=1e-4;
-    o.xcMesh=qcMesh::BeckeXCParams(20, -1.0, 11);         // coarse quadrature: symmetry, not accuracy
-    SolidXCMesh(o).cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke);
+    o.quadratureMesh=qcMesh::BeckeXCParams(20, -1.0, 11);         // coarse quadrature: symmetry, not accuracy
+    SolidQuadratureMesh(o).cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke);
     SCFParams par=Gates(6, 1e-9, std::nullopt);                   // BOUNDED: this gate tests symmetry through the loop, not convergence
     par.SmearingkT=5e-3;                                  // the open-d-manifold tie smoother
     par.StartingRelaxRo=0.45;
@@ -691,9 +691,9 @@ TEST(GPW_Mn2Box, Γ_Becke_PBE_Shub_Pol_Smear_eqFree)
     o.spins={+1,-1};
     o.seed=qchem::ChargeDensity::SeedStrategy::SAD;
     o.ortho=qchem::CholeskyPivoted; o.orthoTol=1e-4;
-    o.xcMesh=qcMesh::BeckeXCParams(20, -1.0, 11);
-    SolidXCMesh(o).cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke);
-    o.solid.xcMeshSymmetric=true;   // STATED: both arms on the same invariant mesh (unstated is policy XCMeshInvariance: plain)
+    o.quadratureMesh=qcMesh::BeckeXCParams(20, -1.0, 11);
+    SolidQuadratureMesh(o).cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke);
+    o.solid.quadratureMeshSymmetric=true;   // STATED: both arms on the same invariant mesh (unstated is policy QuadratureMeshInvariance: plain)
     struct Arm {double E, m1, m2; std::optional<double> health;};
     auto run=[&]{
         SCFParams par=TightGates(100);
@@ -742,8 +742,8 @@ TEST(GPW_Mn2Box, Γ_Becke_Shub_Pol_Smear_RowMomentsAreTheIterates)
         o.seed=qchem::ChargeDensity::SeedStrategy::SAD;
         o.imposeSymmetry=true;
         o.ortho=qchem::CholeskyPivoted; o.orthoTol=1e-4;
-        o.xcMesh=qcMesh::BeckeXCParams(20, -1.0, 11);
-        SolidXCMesh(o).cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke);
+        o.quadratureMesh=qcMesh::BeckeXCParams(20, -1.0, 11);
+        SolidQuadratureMesh(o).cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke);
         SCFParams par=Gates(3, 1e-9, std::nullopt);
         par.SmearingkT=5e-3;
         par.StartingRelaxRo=0.45;
@@ -783,8 +783,8 @@ TEST(GPW_Mn2Box, Γ_Becke_Pol_Smear_Saved_WidenedKeepsEachOrder_Long)   // ~3 mi
         RunOptions o=OptionsFor(box, label);
         o.seed=qchem::ChargeDensity::SeedStrategy::SAD;
         o.ortho=qchem::CholeskyPivoted; o.orthoTol=1e-4;
-        o.xcMesh=qcMesh::BeckeXCParams(20, -1.0, 11);
-        SolidXCMesh(o).cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke);
+        o.quadratureMesh=qcMesh::BeckeXCParams(20, -1.0, 11);
+        SolidQuadratureMesh(o).cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke);
         SCFParams par=TightGates(100);
         par.SmearingkT=5e-3;
         par.StartingRelaxRo=0.45;
@@ -852,7 +852,7 @@ TEST(GPW_Mn2Box, Γ_Becke_Pol_Smear_Saved_WidenedKeepsEachOrder_Long)   // ~3 mi
 // either way, the smeared default), and its extra G-vectors carry no density.  So the gate is BOUNDED (3 iterations; the free AFM dimer
 // does not converge on any recipe tried, measured: 150 iterations of Kerker+Pulay) and compares the last iterates.  Si's gates never put
 // d shells or a polarized density through this identity.  EXACT by construction: FREE (no imposition, so no group-dependent mesh), the
-// PLAIN Becke mesh (xcMeshSymmetric=false: the supercell's atom-centred mesh is the primitive's replicated,
+// PLAIN Becke mesh (quadratureMeshSymmetric=false: the supercell's atom-centred mesh is the primitive's replicated,
 // BeckeMesh.FreeSupercellMeshIsThePrimitiveMeshReplicated), the same stated recipe on both sides, and a CONVERGED density grid: the
 // supercell's raster is not the primitive's replicated (an isotropic N from the longest edge), and at the auto 72 Ha the two cells'
 // discretizations differ by 1.4 mHa -- which is all the 0.35 mHa NiO supercell gap of 2026-11-13 was.
@@ -867,11 +867,11 @@ TEST(GPW_Mn2Box, k211_Becke_Pol_Smear_EqualsItsSupercellAtGamma_Long)   // ~4.5 
         o.spins=std::move(spins);
         o.seed=qchem::ChargeDensity::SeedStrategy::SAD;
         o.imposeSymmetry=false;
-        o.solid.xcMeshSymmetric=false;                              // the plain mesh: replicated exactly in the supercell
+        o.solid.quadratureMeshSymmetric=false;                              // the plain mesh: replicated exactly in the supercell
         o.ortho=qchem::CholeskyPivoted; o.orthoTol=1e-4;
         o.accelerator=qchem::SCFAccelerators::Type::Null;
-        o.xcMesh=qcMesh::BeckeXCParams(20, -1.0, 11);
-        SolidXCMesh(o).cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke);
+        o.quadratureMesh=qcMesh::BeckeXCParams(20, -1.0, 11);
+        SolidQuadratureMesh(o).cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke);
         o.solid.densityEcut=288.0;   // the two cells' rasters are NOT replicas (isotropic N from the longest edge: (27)^3 vs (54)^3), so the identity
                                // holds only as the density grid converges -- MEASURED at iteration 1: auto 72 Ha 1.4e-3, 144 Ha 5.8e-6, 288 Ha 7.7e-8
         return o;
@@ -962,7 +962,7 @@ void Na2OrderLostGate(bool uniform)
     o.imposeSymmetry=true;                                    // S3 resolves the SHUBNIKOV group from the flips
     if (uniform)
     {
-        SolidXCMesh(o).cellKind=qcMesh::UnitCellKind::Uniform;   // the raster: its moments through the structure's site partition
+        SolidQuadratureMesh(o).cellKind=qcMesh::UnitCellKind::Uniform;   // the raster: its moments through the structure's site partition
         // ...and its grids STATED (no raster pilot), as the Becke arm states its mesh: a piloted run re-converges on each finer raster
         // FROM the carried density, so the diagnostics' seed would be the last stage's (the dead order, 1.4e-5 e, MEASURED 2026-11-28),
         // not the raw SAD seed's staggering (+-0.47 e on this raster, as on the Becke mesh) this gate asserts below.
@@ -970,8 +970,8 @@ void Na2OrderLostGate(bool uniform)
     }
     else
     {
-        o.xcMesh=qcMesh::BeckeXCParams(20, -1.0, 11);             // coarse: this gate tests the POSTCONDITION
-        SolidXCMesh(o).cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke);            // PINNED -- see the header
+        o.quadratureMesh=qcMesh::BeckeXCParams(20, -1.0, 11);             // coarse: this gate tests the POSTCONDITION
+        SolidQuadratureMesh(o).cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke);            // PINNED -- see the header
     }
 
     o.scf=par; auto calc=qchem::SolidCalculation::Prepare(SolidSetup::Resolve(lat, MakeBasisLowQ(*box.cell, BasisSetData::VALENCE_LOWQ_SR), o)).TakeValue(); (void)calc->Converge();
@@ -1151,7 +1151,7 @@ TEST(GPW_Na2Box, Γ_Pol_Null_Linear_SpinSeed_Converges_Panel)
         // XC mesh.  Unstated, selector A (b32d69eac, merged 0a12c03df) runs the uniform route first and the raster pilot raises the TWIN's XC
         // raster (3375 -> 13824 points), while the capped run SKIPS its pilot: E - E_twin read 1.47e-4, a cross-grid difference.  On one grid it
         // is 3.03e-6, the measured failure.  The mesh is the calibrated Becke (40, 2.0, 29) the band was measured on (Auto picked it then).
-        o.xcMesh=qcMesh::BeckeXCParams();
+        o.quadratureMesh=qcMesh::BeckeXCParams();
         return o;
     };
     double Eunpol=0.0;

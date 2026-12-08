@@ -41,7 +41,7 @@ double Converged(const Molecule& m, Model model, int mult=1, SpinGroup spin=Spin
     RunOptions o{.multiplicity=mult, .spin=spin, .model=model, .coulomb={.auxBasis="A1_coul"}, .scf=kTight, .molecule={.basis="dzvp"}};
     qcMesh::MeshParams mp=qcMesh::BeckeXCParams();
     mp.nRadial=120; mp.angularDegree=41;
-    o.xcMesh=mp;
+    o.quadratureMesh=mp;
     auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(m, o)).TakeValue();
     EXPECT_TRUE(calc->Converge());
     return calc->Energy();
@@ -74,7 +74,7 @@ double ConvergedPBE0(const Molecule& m, int mult=1, SpinGroup spin=SpinGroup::Un
                  .molecule={.basis="dzvp"}};
     qcMesh::MeshParams mp=qcMesh::BeckeXCParams();
     mp.nRadial=120; mp.angularDegree=41;
-    o.xcMesh=mp;
+    o.quadratureMesh=mp;
     auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(m, o)).TakeValue();
     EXPECT_TRUE(calc->Converge());
     return calc->Energy();

@@ -263,8 +263,8 @@ std::vector<std::string> XCRhoRows(XCRhoCell cell, Hamiltonian::XCρ rho, const 
 {
     const auto mat=Materials::Get("Si_diamond");
     RunOptions o; o.Nelec=8; o.solid.densityEcut=20.0; o.accuracy.eps=0.0; o.xcRho=rho; o.vxcFit=fit;
-    if (cell==XCRhoCell::Becke) o.xcMesh=qcMesh::BeckeXCParams(20, -1.0, 11);   // a small recipe: only the setup runs
-    else                        SolidXCMesh(o).cellKind=qcMesh::UnitCellKind::Uniform;
+    if (cell==XCRhoCell::Becke) o.quadratureMesh=qcMesh::BeckeXCParams(20, -1.0, 11);   // a small recipe: only the setup runs
+    else                        SolidQuadratureMesh(o).cellKind=qcMesh::UnitCellKind::Uniform;
     if (cell==XCRhoCell::PlaneWaveRaster) { o.solid.orbitalBasis=RunOptions::Solid::OrbitalBasis::PlaneWave; o.solid.planeWaveEcut=4.0; }
     { report::Run run(tag);
       (void)SolidSetup::Resolve(Lattice_3D(*mat.cell, ivec3_t(1,1,1)), GaussianBasisRecipe{.data=BasisSetData::SIPP_SR}, o); }
@@ -325,7 +325,7 @@ std::vector<report::json> AutoSeedRows(const std::string& material, BasisSetData
                                        const std::string& tag, ChargeDensity::SeedStrategy& resolved)
 {
     const auto mat=Materials::Get(material);
-    RunOptions o; o.solid.densityEcut=20.0; o.accuracy.eps=0.0; SolidXCMesh(o).cellKind=qcMesh::UnitCellKind::Uniform; o.seed=seed;
+    RunOptions o; o.solid.densityEcut=20.0; o.accuracy.eps=0.0; SolidQuadratureMesh(o).cellKind=qcMesh::UnitCellKind::Uniform; o.seed=seed;
     { report::Run run(tag);
       resolved=SolidSetup::Resolve(Lattice_3D(*mat.cell, ivec3_t(1,1,1)), GaussianBasisRecipe{.data=data}, o)->opts.seed; }
     return PolicyRows(tag, "AutoSeed");
@@ -341,7 +341,7 @@ TEST(SolidSetup, AStatedMagneticOrderingIsTheSeedsAndOverridesTheStructuresSpins
     for (Site s : mno.cell->Sites()) { s.spinFlip=false; spinless.Insert(s); }
     auto resolve=[](const UnitCell& cell, std::vector<int> spins, const std::string& tag)
     {
-        RunOptions o; o.solid.densityEcut=20.0; o.accuracy.eps=0.0; SolidXCMesh(o).cellKind=qcMesh::UnitCellKind::Uniform;
+        RunOptions o; o.solid.densityEcut=20.0; o.accuracy.eps=0.0; SolidQuadratureMesh(o).cellKind=qcMesh::UnitCellKind::Uniform;
         o.multiplicity=1; o.spin=SpinGroup::Polarized; o.imposeSymmetry=true; o.spins=std::move(spins);
         report::Run run(tag);
         return SolidSetup::Resolve(Lattice_3D(cell, ivec3_t(1,1,1)), GaussianBasisRecipe{.data=BasisSetData::VALENCE_LOWQ_SR}, o)->seedKey.siteSpins;
@@ -395,7 +395,7 @@ TEST(SolidSetup, AKMeshCoarserThanTheCalibratedSpacingIsWarnedNamingTheMeshThatM
     const auto si=Materials::Get("Si_diamond");
     auto rows=[&](const ivec3_t& k, const std::string& tag)
     {
-        RunOptions o; o.solid.densityEcut=20.0; o.accuracy.eps=0.0; SolidXCMesh(o).cellKind=qcMesh::UnitCellKind::Uniform;
+        RunOptions o; o.solid.densityEcut=20.0; o.accuracy.eps=0.0; SolidQuadratureMesh(o).cellKind=qcMesh::UnitCellKind::Uniform;
         { report::Run run(tag); (void)SolidSetup::Resolve(Lattice_3D(*si.cell, k), GaussianBasisRecipe{.data=BasisSetData::SIPP}, o); }
         return PolicyRows(tag, "KSampling");
     };
@@ -459,7 +459,7 @@ TEST(SolidSetup, ThePeriodicA1FittedPotentialCellRefusesGDMAndTheLadder)
 {
     const auto mat=Materials::Get("Si_diamond");
     RunOptions o; o.Nelec=8; o.solid.densityEcut=12.0; o.accuracy.eps=0.0; o.xcRho=Hamiltonian::XCρ::Exact; o.vxcFit=Hamiltonian::VxcFit::Auxiliary;
-    o.xcMesh=qcMesh::BeckeXCParams(20, -1.0, 11);
+    o.quadratureMesh=qcMesh::BeckeXCParams(20, -1.0, 11);
     for (auto t : {SCFAccelerators::Type::GDM, SCFAccelerators::Type::Ladder})
     {
         o.accelerator=t;
@@ -509,7 +509,7 @@ TEST(SolidSetup, AHomeCellOnlyEnergyRunKeepsTheBeckeXCRouteAndAPeriodicOneTriesU
         RunOptions o; o.solid.densityEcut=20.0; o.solid.images=images;   // xc.mesh unstated, accuracy at its default: the pilot measures
         qcMesh::UnitCellKind kind;
         { report::Run run(tag);
-          kind=SolidSetup::Resolve(Lattice_3D(*si.cell, ivec3_t(1,1,1)), GaussianBasisRecipe{.data=BasisSetData::SIPP}, o)->xcMesh.cellKind; }
+          kind=SolidSetup::Resolve(Lattice_3D(*si.cell, ivec3_t(1,1,1)), GaussianBasisRecipe{.data=BasisSetData::SIPP}, o)->quadratureMesh.cellKind; }
         const auto rows=PolicyRows(tag, "SolidXCRoute");
         EXPECT_EQ(rows.size(), 1u) << tag;
         return std::make_pair(kind, rows.empty() ? report::json() : rows[0]);
@@ -582,7 +582,7 @@ TEST(SolidSetup, ACellSymmetricToItsStatedDigitsIsSnappedBeforeAnythingIsBuilt)
     EXPECT_EQ(setup->lattice.GetSpaceGroup().Order(), 12u) << "R-3m";
     EXPECT_LT(OrthogonalityError(setup->lattice), 1e-14) << "the setup's lattice carries the group exactly";
     EXPECT_EQ(setup->lattice.GetSymmetryTol(), RunOptions{}.symmetryTol) << "the lattice carries the run's tolerance";
-    EXPECT_EQ(setup->opts.solid.xcMeshSymmetric, std::optional<bool>(false)) << "a snapped free run with nothing consuming invariance: the plain mesh (policy XCMeshInvariance)";
+    EXPECT_EQ(setup->opts.solid.quadratureMeshSymmetric, std::optional<bool>(false)) << "a snapped free run with nothing consuming invariance: the plain mesh (policy QuadratureMeshInvariance)";
     const auto rows=SnapRows("SnapEightDigit");
     ASSERT_EQ(rows.size(), 1u);
     EXPECT_EQ(rows[0]["verdict"], "choose") << rows[0].dump();
@@ -613,7 +613,7 @@ TEST(SolidSetup, AnUnsnappedInexactCellRunsThePlainMeshAndRefusesImposition)
     const UnitCell stated=EightDigitR3m();
     RunOptions o=NaFOn(stated); o.snapToSymmetry=false; o.symmetryTol=2e-4;
     const auto setup=SolidSetup::Resolve(Lattice_3D(stated, ivec3_t(1,1,1)), kNaF, o);
-    EXPECT_EQ(setup->opts.solid.xcMeshSymmetric, std::optional<bool>(false)) << "no exact invariant rule for an inexact cell: the plain mesh";
+    EXPECT_EQ(setup->opts.solid.quadratureMeshSymmetric, std::optional<bool>(false)) << "no exact invariant rule for an inexact cell: the plain mesh";
     EXPECT_EQ(setup->lattice.GetSymmetryTol(), 2e-4) << "the stated tolerance is the lattice's";
     EXPECT_GT(OrthogonalityError(setup->lattice), 1e-9) << "not snapped: the stated cell";
     RunOptions imposed=o; imposed.imposeSymmetry=true;
@@ -677,25 +677,25 @@ TEST(SolidSetup, BothBasisPathsFileOneElementsRowPerElementUnderBasis)
     EXPECT_LT(naFunctions[true], naFunctions[false]) << "the trimmed run's row is its trimmed basis, not the file's";
 }
 
-// POLICY XCMeshInvariance (lane S 2026-12-02, PARKED for the user's ruling): a FREE run's unstated xcMeshSymmetric resolves PLAIN unless a
+// POLICY QuadratureMeshInvariance (lane S 2026-12-02, PARKED for the user's ruling): a FREE run's unstated quadratureMeshSymmetric resolves PLAIN unless a
 // little-group response consumes the invariance; a stated value wins; an imposed run's mesh is its group's, so the policy neither decides
 // nor files a row.  The row names the consumer and both meshes' modelled point counts on the resolved recipe.
-TEST(SolidSetup, AFreeRunsUnstatedXCMeshIsPlainUnlessALittleGroupResponseConsumesTheInvariance)
+TEST(SolidSetup, AFreeRunsUnstatedQuadratureMeshIsPlainUnlessALittleGroupResponseConsumesTheInvariance)
 {
     const auto si=Materials::Get("Si_diamond");
     auto resolve=[&](const std::string& tag, std::optional<bool> stated, bool littleGroup, bool imposed)
     {
-        RunOptions o; o.solid.densityEcut=20.0; o.xcMesh=qcMesh::BeckeXCParams();
-        o.solid.xcMeshSymmetric=stated; o.solid.littleGroupResponse=littleGroup; o.imposeSymmetry=imposed;
+        RunOptions o; o.solid.densityEcut=20.0; o.quadratureMesh=qcMesh::BeckeXCParams();
+        o.solid.quadratureMeshSymmetric=stated; o.solid.littleGroupResponse=littleGroup; o.imposeSymmetry=imposed;
         std::shared_ptr<const SolidSetup> s;
         { report::Run run(tag);
           s=SolidSetup::Resolve(Lattice_3D(*si.cell, ivec3_t(1,1,1)), GaussianBasisRecipe{.data=BasisSetData::SIPP}, o); }
-        return std::make_pair(s, PolicyRows(tag, "XCMeshInvariance"));
+        return std::make_pair(s, PolicyRows(tag, "QuadratureMeshInvariance"));
     };
     {
         const auto [s, rows]=resolve("xcinv free unstated", std::nullopt, false, false);
-        EXPECT_EQ(s->opts.solid.xcMeshSymmetric, std::optional<bool>(false));
-        EXPECT_FALSE(s->InvariantXCMesh());
+        EXPECT_EQ(s->opts.solid.quadratureMeshSymmetric, std::optional<bool>(false));
+        EXPECT_FALSE(s->InvariantQuadratureMesh());
         ASSERT_EQ(rows.size(), 1u);
         EXPECT_NE(rows[0].value("decided","").find("PLAIN"), std::string::npos) << rows[0].dump();
         EXPECT_EQ(rows[0]["detail"].value("consumer",""), "none") << rows[0].dump();
@@ -704,20 +704,20 @@ TEST(SolidSetup, AFreeRunsUnstatedXCMeshIsPlainUnlessALittleGroupResponseConsume
     }
     {
         const auto [s, rows]=resolve("xcinv free little group", std::nullopt, true, false);
-        EXPECT_EQ(s->opts.solid.xcMeshSymmetric, std::optional<bool>(true));
-        EXPECT_TRUE(s->InvariantXCMesh());
+        EXPECT_EQ(s->opts.solid.quadratureMeshSymmetric, std::optional<bool>(true));
+        EXPECT_TRUE(s->InvariantQuadratureMesh());
         ASSERT_EQ(rows.size(), 1u);
         EXPECT_NE(rows[0].value("decided","").find("INVARIANT"), std::string::npos) << rows[0].dump();
     }
     for (bool stated : {false, true})
     {
         const auto [s, rows]=resolve(std::string("xcinv free stated ")+(stated ? "true" : "false"), stated, !stated, false);
-        EXPECT_EQ(s->opts.solid.xcMeshSymmetric, std::optional<bool>(stated)) << "a stated value wins over the consumer rule";
+        EXPECT_EQ(s->opts.solid.quadratureMeshSymmetric, std::optional<bool>(stated)) << "a stated value wins over the consumer rule";
         EXPECT_TRUE(rows.empty()) << "a stated value: the policy does not fire";
     }
     {
         const auto [s, rows]=resolve("xcinv imposed unstated", std::nullopt, false, true);
-        EXPECT_TRUE(s->InvariantXCMesh()) << "an imposed run's mesh is its group's";
+        EXPECT_TRUE(s->InvariantQuadratureMesh()) << "an imposed run's mesh is its group's";
         EXPECT_TRUE(rows.empty());
     }
 }

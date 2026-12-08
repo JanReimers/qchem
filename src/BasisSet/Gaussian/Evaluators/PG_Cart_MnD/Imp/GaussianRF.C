@@ -162,7 +162,6 @@ PrimGaussian::PrimGaussian(double theExponent, const rvec3_t& theCenter, int the
     , itsExponent(theExponent)
     , itsCenter  (theCenter)
     , itsL       (theL)
-    , itsH1      (0)
 {
     if (itsExponent < 0)
     {
@@ -170,16 +169,18 @@ PrimGaussian::PrimGaussian(double theExponent, const rvec3_t& theCenter, int the
             "exp(-alpha r^2) with alpha<0 DIVERGES, so every integral over this primitive is infinite; "
             "the usual source is a mis-parsed basis file or a sign lost in a contraction.");
     }
+    // Only an L the fixed Hermite1 table holds: g/h primitives are built here too (spherical families, PP fits) and never ask for
+    // H1, so an unconditional build would refuse them all.  GetH1 refuses such a primitive by name, as the lazy build did.
+    if (itsL<=Hermite1::LMax) itsH1.reset(new Hermite1(itsExponent, itsL));
 }
 
-PrimGaussian::~PrimGaussian()
-{
-    delete itsH1;
-}
+PrimGaussian::~PrimGaussian() = default;
 
 const Hermite1& PrimGaussian::GetH1() const
 {
-    if (!itsH1) itsH1 = new Hermite1(itsExponent, itsL);
+    if (!itsH1)
+        throw std::out_of_range("PrimGaussian::GetH1: L="+std::to_string(itsL)+" exceeds the fixed Hermite1 table (LMAX="
+                                +std::to_string(Hermite1::LMax)+")");
     return *itsH1;
 }
 

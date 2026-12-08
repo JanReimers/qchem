@@ -15,11 +15,11 @@
   "orthoTol": 0.0001,
   "imposeSymmetry": true,
   "spins": [1,-1,0,0],
-  "xc": { "mesh": {
+  "mesh": {
       "cellKind": "Becke",
       "nRadial": 80,
       "angularDegree": 35
-    } },
+    },
   "kmesh": [
     2,
     2,

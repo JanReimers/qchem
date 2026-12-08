@@ -4750,3 +4750,120 @@ this defect for its first-stage Ladder is corrected (the Ladder stays the cell's
 
 **The row as it stood:**
 | **GDM from a molecule's SAD seed builds a broken first iterate** (lane A, 2026-12-04, found writing the FacadeMatrix per-stage accelerator cell; NOT caused by it: a plain GDM setup fails the same way) | H2O, LDA, `gth-lda-valence`, dzvp, the default SAD seed, `accelerator: GDM` (a setup, or a first schedule stage): the first iterate's energy above the structure constants is +34.99 Ha (Etot 41.97, Ekin 81.32, Eee 44.11), so the run is refused as "the Hamiltonian it was built from is broken".  The same molecule on DIIS, on the Ladder, or on GDM from a converged D (a later stage) converges to -17.0771396918.  A LOUD REFUSAL, not a wrong number: the run ends as a failed Outcome through the first-iterate guard, no energy is returned (measured on this H2O only; other molecules and routes unmeasured, so whether the guard catches every case is open).  The matrix-free SAD seed and GDM's first step disagree: GDM steps from orbitals the seed never built, or its first Fock reads no D | reproduce with `MoleculeCalculation::Prepare(MoleculeSetup::Resolve(H2O, {.model=LDA, .pp="gth-lda-valence", .accelerator=GDM, .molecule={.basis="dzvp"}}))` + `Converge()`; check what D the GDM accelerator's first iterate sees (CoreGuess seed as the control) · `src/Calculation/tests/FacadeMatrix.C` (`StagedAccelerators` uses the Ladder for the first stage because of this) |
+## ✅ TSan weekly: 107 value failures with "0 races" were two UBs, three races and a parser that read every race as 0 (lane H, 2026-12-08, lane-h-tsan-ub; OpenWork §3)
+
+**The row as filed (controller, 2026-12-07):**
+
+· **The TSan weekly build fails 107 of 2058 tests on VALUE checks, with 0 races; untracked until 2026-12-07** (controller daily check, user 2026-12-07: *"yes file it for any lane you choose."*).  Run 2026-12-02 (445ded0d, `~/Code/qchem6-runs/tsan-weekly.d/2026-12-02_445ded0d.summary`, QCHEM_OPENMP_THREADS=4, archer): RACES 0; failures are real gtest value mismatches (e.g. `M_PG_Oracle.nuclear` at M_PG_Oracle.C:68), clustered in integral/derivative gates (collocation pullbacks and jets, libcint matches, 3C blocks, geometry derivatives, GPW forces, a few SCF traces).  The same tests pass in Release and RelChecked, so the TSan build computes different numbers: suspect its compile flags (the Enzyme derivative TUs' -O2/vector-width pin, -O1 under TSan, libcint or OpenMP/archer).  NEXT: diff the TSan tree's flags against Release for one failing TU, reproduce one failure under TSan, fix the build (or the code if TSan exposed a real UB); then the next Wednesday run must be green apart from races.  Owner lane H · `~/Code/qchem-tsan`, `qchem6-runs/tsan-weekly`.
+
+**Verdict: not the build flags.**  The TSan tree compiles the same code; it exposed real defects.
+- **UB, Triangle3D::Add** (65059097c): the loop compared theT's iterator with THIS store's `end()`.  TSan's allocator packs same-size blocks
+  back to back, so theT's buffer could start exactly at this one's end and the sum stayed zero (glibc's chunk headers never allow that).  One
+  index over both stores now, and a size mismatch throws.  This was most of the 107 (the integral, derivative and force gates).
+- **UB, Deck.C pre-flight** (1f071bcdf): `const SCFParams& fin=spec.Stages().back().scf` dangled (`Stages()` returns its vector by
+  value).  A copy now.  UB in Release too.
+- **Race, PrimGaussian::GetH1** (9530fb60b, corrected by 2f5da2739): a lazy `new Hermite1` on a mutable pointer, called from the threaded
+  3C group-block fill.  Built in the constructor for L <= Hermite1::LMax (3); `GetH1` refuses a larger L by name.  ⚠ 9530fb60b built it for
+  every L and broke 26 short-tier tests on g/h primitives; RelChecked and the TSan subset did not see it, the full Release sweep did.
+- **Race, Cache2::get** (50cc5ce9f): one PrimitiveStore is shared across irreps by AssembleFock's OuterFor, so the lookup/insert raced.  An
+  INTERIM `std::shared_mutex` (shared lookup, exclusive insert with a re-check; controller ruling 2026-12-07); lane S's ExponentSet note
+  replaces the keying.
+- **Race, GDM diagnostics** (a0a93985f): four `std::cerr <<` chains from threads (interleaved lines, and a race on cerr's format state).  Each
+  `[GDM]` line is now ONE `sputn` (`std::osyncstream` is still experimental in libc++).
+- **The weekly's parser** (`~/Code/qchem6-runs/tsan-weekly`, NOT versioned; backup `tsan-weekly.bak-2026-12-07`): ctest's LastTest.log
+  puts the `Testing:` and `Test:` lines next to each other, with the output after `Test:`, so the body regex always captured nothing and
+  every run reported "RACES 0".  Fixed; re-parsed, the 2026-12-02 log has 135 reports in 37 tests (the other 2 of its 137 SUMMARY lines are
+  SEGVs).
+- **archer's "double lock of a mutex"** (in `ompt_tsan_mutex_acquired`, on archer's own std::mutex): archer's false positive without
+  `TSAN_OPTIONS=ignore_noninstrumented_modules=1`, the option archer's own startup message asks for.  A/B on
+  `M_CollocationPullback.UnderAConstantFieldThePullbacksSumToTheEggBoxOnly`: without it, 1 report and exit 66; with it, clean.  The weekly
+  now sets the option; `scripts/tsan.supp` is unchanged.  qchem's own code stays instrumented, so its races are still reported.
+- **MolecularRelaxation's SEGV** (vector3d.C:88 from line 86): a downstream effect of the races; it passes under TSan now.  The test indexed the
+  geometry of a FAILED relax (`Relax` returns `{}`); it now asserts the geometry is not empty first.
+
+**Gates (2f5da2739):** Release short 2164/2164; anchordiff vs 65059097c 0 movers of 2140; RelChecked builds; TSan rerun of the 107 (105
+still match a test name) at QCHEM_OPENMP_THREADS=4 with archer: 104 pass, 0 race reports.  **Still red:**
+`RealComplexTerms.ARealTRIMGPWBlockGivesTheOneElectronAndPPForcesAndVirialsAndNamesTheRest`, an unordered reduction (it changes from run to run at 4
+threads and is exact serially) = the 3I row.  The lazy caches TSan has not reported yet (`Ω::SelfRNLM`, `Cache3::get`, the
+`PrimitiveStore::Use` single-thread assert) = the 3J row.
+
+## ✅ Unordered force / virial reductions: three arrival-order folds, now summed in item order (lane H, 2026-12-08, lane-h-reduction; OpenWork §3I)
+
+**The row as filed (lane H, 2026-12-08, from the TSan weekly):**
+
+| **A force / virial walk sums in a thread-dependent order: it changes run to run at a FIXED thread count** (lane H, 2026-12-08, from the TSan weekly) | `RealComplexTerms.ARealTRIMGPWBlockGivesTheOneElectronAndPPForcesAndVirialsAndNamesTheRest` at QCHEM_OPENMP_THREADS=4 (TSan tree, archer): \|V_c - V_r\| 1.27e-13 in one run, 8.9e-16 in the next; `Stress` vs `MakeVirial/Ω` misses EXPECT_DOUBLE_EQ by ~4e-15 relative (line 854); serial it is exact.  An unordered reduction = a CODE DEFECT (CLAUDE.md), never a looser gate; the routine sweeps are serial, so only the weekly sees it | find the reduction in the kinetic + PP + Pulay force/virial walk on a GPW block (atomic / critical accumulation, or partials summed in completion order) and order it; the gate stays bit-for-bit · `Records/OpenWork_History5.md` "TSan weekly" |
+
+**Verdict: three arrival-order folds.**  Each walked its work items under `#pragma omp parallel for schedule(dynamic)`, kept per-thread
+partials, and summed them under `omp critical`: the summation order was the order threads FINISHED, so the bits changed run to run at a fixed
+thread count (a CODE DEFECT by CLAUDE.md, never a looser gate).  The fix keeps one slot per work item whose size depends only on the work, and sums
+the slots in item order after the loop, on the serial and threaded paths alike, so the result is the same bits at ANY thread count (stronger than
+the round-robin accumulators of the collocation scatter, which are deterministic only at a fixed count).
+- **GPW potential pullback (force)** (`PG_Cart_MnD/Evaluator.C` `IntegratePotentialPullbackFolded`, 2c58f3f57): one (G_i, G_j) pair per shell pair,
+  added to the shells' sites in shell-pair order (a shell spanning two sites now throws `logic_error`).
+- **Its virial** (`IntegratePotentialVirialFolded`, 2c58f3f57): ten doubles per shell pair, summed in shell-pair order.
+- **The periodic Becke weight response** (`Structure/Imp/MeshFactory.C` `PeriodicBeckeResponse::Pullback`, 2dc51eb25): the same defect, found by the
+  sweep for the pattern; fixed chunks of max(64, n/1024) points, partials summed in chunk order.  The molecular Becke response is serial; the other
+  threaded loops in MeshFactory partition their OUTPUT, so they are fine.
+
+**Gates** (each fails on the old code, passes on the new; sweeps are serial, so each sets its own worker count through `ScopedWorkerThreads` and
+asserts it took): `RealComplexTerms` ARealTRIMGPWBlockGivesTheOneElectronAndPPForcesAndVirialsAndNamesTheRest now computes F and V at 1 and 4 workers
+and compares bit for bit (|F_c-F_r| = |V_c-V_r| = 0 at 1, 2, 4, 8 threads; the test went 8 s -> 19 s);
+`LatticeMesh.ThePeriodicBeckeWeightResponseIsTheSameBitsAtAnyWorkerCount` (new, 2 s; red 3 of 3 runs on the old code).
+
+**Sweep** (`~/Code/qchem6-runs/sweeps/lane-h-reduction/`): base 0c6106041 2176/2176, fix 2dc51eb25 2177/2177, anchordiff 0 moved of 2152 at 1e-10;
+RelChecked `allTests` builds (rc 0).  Not re-run: the TSan tree (the weekly will show it).
+
+## ✅ quadratureMesh rename (2026-12-08, lane B, 37187fbd4..b869e8270): the run's one mesh recipe is named for what it is
+
+**Ruling.** User 2026-12-07, relayed by the controller: *"yes rename it, quadratureMesh is fine."* and *"I am, suspicious because we do
+sometimes also evaluate things like ||rho[D]-rhi_fit||."*  The recipe called `xcMesh` builds every mesh a run makes, not the XC mesh
+alone: a molecule's or an atom's XC term, its mesh-borne Hartree (δ / direct sum / analytic / radial Poisson / multipole), its
+pseudopotential (molecule PP_Local / PP_NonLocal, the pseudo-atom's KB radial quadrature), the SAD seed and the HF seed's LDA sibling;
+on every kind the Δρ convergence measure and the site moments; on a solid the site partition, the raster routing, the pilot, the audits
+and the restart fingerprint.  The inventory (file:line, by consumer) is the notes file `laneB-xcMesh-inventory.md` of 2026-12-07.
+Renamed everywhere, solid included.  No number moves: every stage is a respelling.
+
+**Stage 1, the C++ identifiers (37187fbd4).**  Old → new:
+- `RunOptions::xcMesh` / `Setup::xcMesh` / `RunIdentity::xcMesh` → `quadratureMesh`; `xcMeshKindOnly` → `quadratureMeshKindOnly`;
+  `RunOptions::Solid::xcMeshSymmetric` → `quadratureMeshSymmetric`
+- `MoleculeXCMesh` / `AtomXCMesh` / `SolidXCMesh` → `MoleculeQuadratureMesh` / `AtomQuadratureMesh` / `SolidQuadratureMesh`
+  (`MoleculeXCMesh` KEPT as a forwarding alias: pybind/ calls it, and lib-side work does not edit pybind/ -- flagged for its owner)
+- `qcMesh::XCMeshDefault` / `XCMeshSharpness` → `QuadratureMeshDefault` / `QuadratureMeshSharpness`; `policy::ResolveXCMesh` →
+  `ResolveQuadratureMesh`; `SolidSetup::InvariantXCMesh` → `InvariantQuadratureMesh`; `SolidCalculation::ResolvedXCMesh` →
+  `ResolvedQuadratureMesh`; `MoleculeCalculation::HasXCMesh` → `HasQuadratureMesh`
+- `SolidCalculation::XCMeshAudit` and `PostAction::Kind::XCMeshAudit` → `MeshAudit`
+- test names: `XCMeshSelector` suite → `QuadratureMeshSelector`; `GPW_LiF.Γ_Becke_XCMeshAuditReadsTheCurvatureError_Long` →
+  `Γ_Becke_MeshAuditReadsTheCurvatureError_Long`; the Deck / SolidSetup / Mesh cases spelling XCMesh likewise
+
+**Stage 2, the deck keys (5b9619644; doc 2e701d089).**  The old names keep READING as aliases, to the same run; a deck stating both
+spellings is refused; a record writes the new names only:
+- `xc.mesh` (and before it `solid.xcMesh`, the retired schema-1 place) → top-level `mesh`
+- `solid.xcMeshSymmetric` → `solid.meshSymmetric`
+- postSCF `xcMeshAudit` → `meshAudit` (the audit's record `action` too)
+- the record's `run.xcMesh` (a molecule's run summary) → `run.mesh`; the pilot's restate line writes `mesh`; the retired `QCHEM_BECKE_*` variables point at
+  `mesh.*`
+- the 13 repo decks stating `xc.mesh` and the 9 stating `solid.xcMeshSymmetric` respelled; `decks/states/` untouched
+
+**Stage 3, the record and fingerprint keys (f869f3af4).**  A state written before the rename reads its old keys as the new ones
+(`RecordOnlyLegacy`, SCFState.C), so it compares as a new file would; the vendored states stay unrefreshed:
+- fingerprint `grids.xcMesh` (solid, atom) → `grids.mesh`; `grids.xcMeshRadial` / `grids.xcMeshDegree` (molecule) → `grids.meshRadial` /
+  `grids.meshDegree`
+- report: gridPilot `sizes` `xcMesh` → `mesh`; `nonlinearMesh.siteMoments.source` → `mesh`; the solid pilot summary and `statedOver.grid`
+  → `mesh`; policy KindDefaults' filled-key name `xcMesh` → `mesh` (the deck key it fills); the run banner `mesh=`
+- gate `SolidState.AVendoredStatesOldMeshKeyReadsAsTheNewOne` (every file in decks/states/ reads with grids.mesh, none with the old key),
+  and end to end the resumed anchors GPW_MnO.Γ_U_Shub_Pol_Smear_Saved_CP2K_Long, GPW_MnO2.Γ_U_Shub_Pol_Smear_Saved_FixedDHoldsItsAnchor_Long,
+  GPW_Mn2Box.Γ_Becke_Pol_Smear_Saved_WidenedKeepsEachOrder_Long pass (2026-12-08)
+
+**Stage 4, the policy rows (b869e8270; trackers 00b61ce0f).**  A grep of the `policy` scope finds them under the new names:
+- `XCMeshInvariance` → `QuadratureMeshInvariance`
+- `SolidXCMeshRadial` / `Vetoed` / `UniformCoarse` / `UniformDearer` / `BeckeDenser` / `Settled` / `NotSettled` → `SolidQuadratureMesh…`
+- `MolecularXCMeshClimbs` / `PartlyStated` / `Settled` / `NotSettled` → `MolecularQuadratureMesh…`
+- `StatedXCMeshMissesEps` → `StatedQuadratureMeshMissesEps`; `XCMeshAngularUnaudited` → `QuadratureMeshAngularUnaudited`
+- the live trackers (OpenWork.md, OOD-SOLID-Cleanup.md) cite the new names; the history files keep the old ones verbatim
+
+**Left as they were:** comments naming retired classes (`XCMeshShare`, `MakeXCMesh`, `XCMeshSource`, `xcMeshPilot`), the histories, and
+the XC-specific names that ARE XC's (`MakeXCQuadrature`, `XCQuadratureParams`, `BeckeXCParams`, `XCPolicy.C`).
+
+**Landing sweep** (all four stages and 56cf68332): short 2174/2174; `scripts/anchordiff` against land42's log (its test names mapped through
+stage 1's renames) at 1e-10: 0 of 2147 moved, the three new gates in one log only.  Panel and periodic tiers not run; the resumed anchors
+above cover the restore path.  A tracker's descriptive text that spells `xc.mesh` or `xcMeshSymmetric` for past work stays: both read.

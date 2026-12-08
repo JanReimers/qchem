@@ -247,7 +247,7 @@ std::shared_ptr<const SolidSetup> SiGamma(bool pilot, const SCFParams& scf, cons
 {
     const auto mat=Materials::Get("Si_diamond");
     RunOptions o; o.Nelec=8; o.solid.densityEcut=densityEcut; o.label="auditMemory"; o.scf=scf;
-    if (!pilot) { o.accuracy.eps=0.0; SolidXCMesh(o).cellKind=qcMesh::UnitCellKind::Uniform; }
+    if (!pilot) { o.accuracy.eps=0.0; SolidQuadratureMesh(o).cellKind=qcMesh::UnitCellKind::Uniform; }
     o.solid.memorySources=room;
     return SolidSetup::Resolve(Lattice_3D(*mat.cell, ivec3_t(1,1,1)), GaussianBasisRecipe{.data=basis}, o);
 }
@@ -343,9 +343,9 @@ TEST(AuditFootprint, APostSCFAuditThatCannotFitIsRefusedAndTheRunStands)
     const auto G=c->GridAudit();
     ASSERT_FALSE(G);
     EXPECT_EQ(G.Error().when, "postSCF gridAudit");
-    const auto X=c->XCMeshAudit(qcMesh::MeshParams{.nUniform=96, .cellKind=qcMesh::UnitCellKind::Uniform});   // finer than the run's own mesh
+    const auto X=c->MeshAudit(qcMesh::MeshParams{.nUniform=96, .cellKind=qcMesh::UnitCellKind::Uniform});   // finer than the run's own mesh
     ASSERT_FALSE(X);
-    EXPECT_EQ(X.Error().when, "postSCF xcMeshAudit");
+    EXPECT_EQ(X.Error().when, "postSCF meshAudit");
     ASSERT_TRUE(c->Result());
     EXPECT_EQ(c->Result()->Energy(), E) << "a refused audit builds nothing and leaves the run's answer alone";
 }

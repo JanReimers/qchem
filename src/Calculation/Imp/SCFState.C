@@ -147,7 +147,7 @@ std::string Consequence(const std::string& key)
         {"grids.cutoffFactor",    "the density grid's floor changed"+moves},
         {"grids.ladderFactor",    "the multigrid ladder changed"+moves},
         {"grids.raster",          "the density raster changed"+moves},
-        {"grids.xcMesh",          "the XC quadrature changed"+moves},
+        {"grids.mesh",            "the quadrature mesh changed"+moves},
         {"grids.beckeEps",        "the Becke partition tolerance changed"+moves},
         {"xc.fit",                "the v_xc fit basis changed"+moves},
         {"xc.",                   "the v_xc route changed"+moves},
@@ -441,6 +441,14 @@ void RecordOnlyLegacy(StateFingerprint& fp)
         const auto ang=fp.refuseStr.find("basis.angular");
         fp.refuseStr["basis.componentConvention"]=ComponentConvention(it->second=="libcint", ang!=fp.refuseStr.end() && ang->second=="spherical");
         fp.refuseStr.erase("basis.engine");
+    }
+    // The quadratureMesh rename (user 2026-12-07, "yes rename it, quadratureMesh is fine"): a state written before it names the run's
+    // mesh grids.xcMesh (solid, atom) / grids.xcMeshRadial, grids.xcMeshDegree (molecule).  Same values, new names, so an old file
+    // judges as a new one would; the vendored states in decks/states/ carry the old names and stay unrefreshed.
+    for (auto [o, n] : {std::pair{"grids.xcMesh", "grids.mesh"}, {"grids.xcMeshRadial", "grids.meshRadial"}, {"grids.xcMeshDegree", "grids.meshDegree"}})
+    {
+        if (auto it=fp.warmNum.find(o); it!=fp.warmNum.end()) { fp.warmNum[n]=std::move(it->second); fp.warmNum.erase(it); }
+        if (auto it=fp.warmStr.find(o); it!=fp.warmStr.end()) { fp.warmStr[n]=std::move(it->second); fp.warmStr.erase(it); }
     }
     for (const char* k : {"accuracy.eps", "gpw.accuracyEps"})
         if (auto it=fp.warmNum.find(k); it!=fp.warmNum.end()) { fp.recordNum["accuracy.eps"]=std::move(it->second); fp.warmNum.erase(it); }

@@ -48,7 +48,7 @@ import qchem.ChargeDensity.DensitySampler;  // the XC sampling engine (its own m
 import qchem.BasisSet.G_FieldEvaluator;           // G_RasterTransform -- the uniform probe's own point count
 import qchem.Mesh.Angular;                        // MakeAngular (the rotated-Lebedev bond-angle probe)
 import qchem.Mesh;                                // qcMesh::MeshParams / UnitCellKind (the Becke XC quadrature)
-import qchem.Mesh.XCPolicy;                       // BeckeXCParams / XCMeshSharpness (the grid calibrations)
+import qchem.Mesh.XCPolicy;                       // BeckeXCParams / QuadratureMeshSharpness (the grid calibrations)
 import qchem.SCFIterator;                        // cSCFIterator, SCFParams
 import qchem.SCFParams;                          // SCFParams
 import qchem.ChargeDensity.Seed;                 // SeedStrategy
@@ -100,8 +100,8 @@ TEST(GPW_NaF, Γ_Imp_Anchor)   // RE-ENABLED 2026-09-15: 15 s, converged in 23 i
     const Lattice_3D lat=LatticeOf(naf);
     RunOptions o=NaFOptions(naf, "NaF GPW Gamma");
     o.imposeSymmetry=true;   // V1.30: was the DEFAULT; now stated, because an imposition you did not ask for is invisible in the result
-    o.xcMesh          = qcMesh::BeckeXCParams(20,2,24);   // BELOW the calibrated default (nR 40, degree 29): this anchor's number only, never a curvature (OpenWork "A curvature needs an XC-MESH ladder")
-    SolidXCMesh(o).cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke);
+    o.quadratureMesh          = qcMesh::BeckeXCParams(20,2,24);   // BELOW the calibrated default (nR 40, degree 29): this anchor's number only, never a curvature (OpenWork "A curvature needs an XC-MESH ladder")
+    SolidQuadratureMesh(o).cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke);
     SCFParams par=NaFGates(); par.StartingRelaxRo=0.25; par.MergeTol=1e-4;
     GpwReport report("NaF "+o.label, par.Verbose);
     o.scf=par; auto calc=qchem::SolidCalculation::Prepare(SolidSetup::Resolve(lat, MakeBasisNaFSR2(*naf.cell), o)).TakeValue(); (void)calc->Converge();
@@ -120,8 +120,8 @@ TEST(GPW_NaF, Γ_Imp_BatchDensityIsPointwise)
     const Lattice_3D lat=LatticeOf(naf);
     RunOptions o=NaFOptions(naf, "NaF GPW Gamma batch density");
     o.imposeSymmetry=true;
-    o.xcMesh          = qcMesh::BeckeXCParams(20,2,24);   // the anchor's cheap mesh: this test is about sampling the answer, not its energy
-    SolidXCMesh(o).cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke);
+    o.quadratureMesh          = qcMesh::BeckeXCParams(20,2,24);   // the anchor's cheap mesh: this test is about sampling the answer, not its energy
+    SolidQuadratureMesh(o).cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke);
     SCFParams par=NaFGates(); par.StartingRelaxRo=0.25; par.MergeTol=1e-4;
     o.scf=par; auto calc=qchem::SolidCalculation::Prepare(SolidSetup::Resolve(lat, MakeBasisNaFSR2(*naf.cell), o)).TakeValue(); (void)calc->Converge();
     auto R=calc->Result();
@@ -173,8 +173,8 @@ RunOptions NaFAnchorOptions(const Material& naf, const std::string& label)
 {
     RunOptions o=NaFOptions(naf, label);
     o.imposeSymmetry=true;
-    o.xcMesh          = qcMesh::BeckeXCParams(20,2,24);   // BELOW the calibrated default (nR 40, degree 29): this anchor's number only, never a curvature (OpenWork "A curvature needs an XC-MESH ladder")
-    SolidXCMesh(o).cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke);
+    o.quadratureMesh          = qcMesh::BeckeXCParams(20,2,24);   // BELOW the calibrated default (nR 40, degree 29): this anchor's number only, never a curvature (OpenWork "A curvature needs an XC-MESH ladder")
+    SolidQuadratureMesh(o).cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke);
     return o;
 }
 SCFParams NaFAnchorParams() { SCFParams par=NaFGates(); par.StartingRelaxRo=0.25; par.MergeTol=1e-4; return par; }
@@ -328,7 +328,7 @@ TEST(GPW_NaF, Γ_Becke_Imp_eqUni)   // RE-ENABLED 2026-09-15: 24 s, Becke intern
 
 
 // CLAIM (D-BECKE-ENERGY-AUDIT, controller 2026-11-24; user: "I was playing eps and becke grid would not budge"): an LDA ENERGY run on the Becke
-// mesh its facade chose (xcMesh unstated) sizes that mesh FROM EPS, and its policy row says so.  The solid now takes the molecule's rule
+// mesh its facade chose (quadratureMesh unstated) sizes that mesh FROM EPS, and its policy row says so.  The solid now takes the molecule's rule
 // (qcMesh::BeckePilotRoleOf: unstated climbs, stated is audited) on every run, not only a geometry run or a GGA; until then an LDA energy run
 // kept (40, L29) whatever eps said -- on MnO FM that mesh was 161 uHa low at its own D (OpenWork §3 "Becke vs uniform XC").
 // MEASURED 2026-11-24 (rundeck, `~/Code/qchem6-runs/NaF/laneB_becke_eps/`): eps 1e-4 and 1e-5 settle on (40, L29) (radial |dE_xc| 1.44e-5
@@ -350,10 +350,10 @@ TEST(GPW_NaF, Γ_Imp_EnergyRunSizesItsBeckeMeshFromEps_Long)
         const auto out=qchem::deck::Run(spec, pv, dir);
         fs::remove_all(dir);
         EXPECT_TRUE(out.converged) << "eps " << eps << ": " << out.summary;
-        const auto rows=XCMeshRows("NaF_rocksalt");
+        const auto rows=QuadratureMeshRows("NaF_rocksalt");
         EXPECT_EQ(rows.size(), 1u) << "eps " << eps << ": one XC-mesh policy row";
         if (rows.empty()) return std::string();
-        EXPECT_EQ(rows[0]["name"], "SolidXCMeshSettled") << rows[0].dump();
+        EXPECT_EQ(rows[0]["name"], "SolidQuadratureMeshSettled") << rows[0].dump();
         EXPECT_EQ(rows[0]["verdict"], "choose");
         const std::string decided=rows[0]["decided"];
         std::cout << "[eps gate] eps " << eps << ": " << decided << std::endl;
@@ -402,7 +402,7 @@ TEST(GPW_NaF, Γ_Imp_EnergyRunSettlesOnUniform_Long)
     auto named=[](const std::string& n)
     {
         std::vector<qchem::report::json> r;
-        for (const auto& x : XCMeshRows("NaF_rocksalt", n)) if (x["name"]==n) r.push_back(x);
+        for (const auto& x : QuadratureMeshRows("NaF_rocksalt", n)) if (x["name"]==n) r.push_back(x);
         return r;
     };
     const auto route=named("SolidXCRoute"), switched=named("SolidXCRouteSwitched");
@@ -413,7 +413,7 @@ TEST(GPW_NaF, Γ_Imp_EnergyRunSettlesOnUniform_Long)
     EXPECT_NEAR(*out.energy, kNaFBeckeE_eps1e5, 2e-5) << "the energy the Becke route reaches at this eps (target eps x 2 atoms)";
 }
 
-// CLAIM (user ruling 2026-11-01, pin 31): a geometry point with NO XC-mesh choice -- xcMesh Auto -- takes the atom-centred Becke mesh and
+// CLAIM (user ruling 2026-11-01, pin 31): a geometry point with NO XC-mesh choice -- quadratureMesh Auto -- takes the atom-centred Becke mesh and
 // its pilot sizes that mesh on the nested ladder (qcMesh::BeckeAngularRungAbove, BeckeRadialRungAbove) to max|dH_xc| <= eps per element; gated by an INDEPENDENT
 // audit two rungs above the settled mesh.  The egg-box cannot gate this (the mesh moves with the atoms); the nested ladder is the gate.
 // Why the default recipe is not enough here: lane B's NaF/LiF curvature (2026-11-01) -- (20, 2, 24), the path test's mesh below, was 4-10x
@@ -425,8 +425,8 @@ TEST(GPW_NaF, Γ_GeometryRunSizesItsBeckeMesh_Long)
     const Material naf=qchem::Materials::Get("NaF_rocksalt");
     RunOptions o=NaFOptions(naf, "NaF geometry XC mesh");
     o.imposeSymmetry=false;
-    o.solid.xcMeshSymmetric=false;
-    o.xcMesh=qcMesh::MeshParams{.cellKind=qcMesh::UnitCellKind::Auto};
+    o.solid.quadratureMeshSymmetric=false;
+    o.quadratureMesh=qcMesh::MeshParams{.cellKind=qcMesh::UnitCellKind::Auto};
     SCFParams par=NaFAnchorParams(); par.MinΔρPerElectron=1e-6;
     const GaussianBasisRecipe sr2{.data=BasisSetData::VALENCE_LOWQ_SR2};
     qchem::SolidSession pes(SolidSetup::Resolve(LatticeOf(naf), sr2, o), {SCFStage{par, o.accelerator}});
@@ -434,11 +434,11 @@ TEST(GPW_NaF, Γ_GeometryRunSizesItsBeckeMesh_Long)
     auto P=pes.ConvergeAt(ref.cell, ref.R);
     ASSERT_TRUE(P) << P.Error().details;
     const SolidCalculation& c=*pes.Current();
-    const qcMesh::MeshParams xc=c.ResolvedXCMesh();
+    const qcMesh::MeshParams xc=c.ResolvedQuadratureMesh();
     ASSERT_EQ(xc.cellKind, qcMesh::UnitCellKind::Becke) << "a geometry run's XC follows the atoms";
     EXPECT_TRUE(c.PilotCost().settled);
     const qcMesh::BeckeLadderCalibration cal;   // two rungs up on the angular axis, one on the radial
-    const auto A=c.XCMeshAudit(*qcMesh::BeckeRadialRungAbove(*qcMesh::BeckeAngularRungAbove(*qcMesh::BeckeAngularRungAbove(xc, cal), cal)));
+    const auto A=c.MeshAudit(*qcMesh::BeckeRadialRungAbove(*qcMesh::BeckeAngularRungAbove(*qcMesh::BeckeAngularRungAbove(xc, cal), cal)));
     ASSERT_TRUE(A) << A.Error().Summary();
     double dXC=0.0;
     for (const auto& t : A->terms) if (t.entries=="Exc") dXC=std::max(dXC, t.maxAbsΔH);
@@ -462,7 +462,7 @@ TEST(GPW_NaF, Γ_GeometryRunSizesItsBeckeMesh_Long)
 // site, and rocksalt's mirror through F makes E(+δ) = E(−δ) -- a second invariant that a path walked in ONE direction (carry from
 // −δ toward +δ) has to meet.  CAUGHT (2026-10-30, the claim's first run): a free run's XC mesh was built invariant under the group
 // DETECTED at each geometry -- 48 ops on the site, 8 off it -- so the mesh switched along the path: mirror 1.7e-5 Ha, Δ⁵ 5.9e-6;
-// a SolidSession now requires the plain atom-centred mesh (RunOptions::xcMeshSymmetric=false): 5e-10 and 2.0e-8.
+// a SolidSession now requires the plain atom-centred mesh (RunOptions::quadratureMeshSymmetric=false): 5e-10 and 2.0e-8.
 // NOT claimed: that the site is a minimum.  With GTH-q1 Na it is not, in CP2K either (a weak maximum, E'' ≈ -0.005 Ha/bohr² at k222
 // on a resolved grid; q9 Na gives +0.029 ours / +0.028 CP2K on the same basis) -- doc/OpenWork.md "A light-PP ion has NO restoring
 // force on its site".  (The -0.03 once quoted here was this run's raster egg-box: its rigid-translation control moves E 1e-5.)
@@ -471,9 +471,9 @@ TEST(GPW_NaF, Γ_PathIsContinuous_Long)
     const Material naf=qchem::Materials::Get("NaF_rocksalt");
     RunOptions o=NaFOptions(naf, "NaF PES path");
     o.imposeSymmetry=false;   // a displaced F lowers the group: an imposed session throws on it: a displaced-atom driver runs a lower-group setup
-    o.solid.xcMeshSymmetric=false;  // ... and a free session's XC mesh must not follow the group detected at each point (see above)
-    o.xcMesh          = qcMesh::BeckeXCParams(20,2,24);   // BELOW the calibrated default: the CONTINUITY claim only -- a site curvature on it is 4-10x off (LiF/NaF, OpenWork "A curvature needs an XC-MESH ladder")
-    SolidXCMesh(o).cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke);
+    o.solid.quadratureMeshSymmetric=false;  // ... and a free session's XC mesh must not follow the group detected at each point (see above)
+    o.quadratureMesh          = qcMesh::BeckeXCParams(20,2,24);   // BELOW the calibrated default: the CONTINUITY claim only -- a site curvature on it is 4-10x off (LiF/NaF, OpenWork "A curvature needs an XC-MESH ladder")
+    SolidQuadratureMesh(o).cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke);
     o.solid.densityEcut     = 80.0;   // STATED, the old auto ball (2 alpha_max): the pilot would double it (Hartree 1.9e-2 over at 80 Ha) and the 20 serial points cost 2574 s, not ~600 -- the CONTINUITY claim does not need the ball converged, only fixed along the path
     SCFParams par=NaFAnchorParams(); par.MinΔρPerElectron=1e-6;
     const GaussianBasisRecipe sr2{.data=BasisSetData::VALENCE_LOWQ_SR2};
@@ -535,13 +535,13 @@ void WithNaF(double a0, const char* label,
     RunOptions o; o.Nelec=16; o.species={{"Na",9},{"F",7}}; o.label=label; o.scf=p;
     o.model=Hamiltonian::Model::PADE;   // the GTH-PADE PPs' own functional, and CP2K's &PADE
     o.solid.cellStrainAllowance=0.05;   // the minimum is 2.4 % COMPRESSED from the cold start: the frozen sizes over-converge
-    o.solid.xcMeshSymmetric=false;      // a FREE geometry run: one plain Becke mesh at every point
+    o.solid.quadratureMeshSymmetric=false;      // a FREE geometry run: one plain Becke mesh at every point
     o.accuracy.eps=0.0;                 // the pilot's grids, stated (above)
     o.solid.cutoffFactor=8.0;
     o.solid.tolerances.rasterX=o.solid.tolerances.xcRasterX=19.35139721329466;
     o.solid.tolerances.vlocRasterX=21.583068172270572;
     o.solid.tolerances.vlocEps=1e-6;
-    o.xcMesh=qcMesh::BeckeXCParams(100, 2.0, 53);
+    o.quadratureMesh=qcMesh::BeckeXCParams(100, 2.0, 53);
     const auto setup=SolidSetup::Resolve(Lattice_3D(cell, ivec3_t(2,2,2)), {.file="valence_lowq_sr2_naq9.bsd"}, o);
     auto run=MakeSolidGeometryRun(setup, {SCFStage{p, SCFAccelerators::Type::Auto}}, nullptr, SolidSession::Carry::AO, /*relaxCell*/true);
     const PESGeometry ref=run.surface->Reference();
@@ -665,14 +665,14 @@ TEST(GPW_NaF, Γ_Becke_PBE_ForcesAndStressAreCP2Ks_Long)
     cell.AddAtom( 9, rvec3_t(0.52,0.49,0.51));
     RunOptions o=NaFOptions(naf, "NaF Gamma Becke PBE forces");
     o.model=Hamiltonian::Model::PBE; o.pp=std::string("gth-pbe-valence");
-    o.imposeSymmetry=false; o.solid.xcMeshSymmetric=false;   // a SolidSession point: the plain atom-centred mesh
+    o.imposeSymmetry=false; o.solid.quadratureMeshSymmetric=false;   // a SolidSession point: the plain atom-centred mesh
     // THE XC MESH STATED.  A geometry point settles its mesh on max|dH_xc| <= eps, which NaF under PBE cannot meet (OpenWork §3 "The NaF
     // max|dH_xc| floor under a GGA": ~3.5e-5 between angular rungs, flat to GL89), so the pilot climbs past 650k points (measured
     // 2026-11-29, stopped).  The floor shows in the derivatives too (2026-11-29, 4 threads): at (100, L53), the PBE ENERGY gate's settled
     // rung, the forces sit 6.8e-5 Ha/bohr from CP2K's; one rung up each way, (120, L65), they move 5.4e-5 and sit 1.4e-5 from CP2K's
     // (CP2K's own 1000 -> 1600 Ry spread is 3.6e-5); the stress moves 0.4-1.0e-6 Ha/bohr^3 between the two in both directions, the
     // floor's orientation noise, not a converging tail.  So this rung, 374 s.
-    o.xcMesh=qcMesh::BeckeXCParams(120, 2.0, 65);
+    o.quadratureMesh=qcMesh::BeckeXCParams(120, 2.0, 65);
     SCFParams par=NaFGates(); par.KerkerG0=0.0; par.MinΔρPerElectron=1e-7;   // a GGA refuses Kerker (the energy gate's recipe)
     o.scf=par;
     SolidSession pes(SolidSetup::Resolve(Lattice_3D(cell, ivec3_t(1,1,1)), {.data=BasisSetData::VALENCE_LOWQ_SR2}, o), {SCFStage{par, o.accelerator}});

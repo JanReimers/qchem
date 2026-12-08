@@ -1,7 +1,7 @@
 // File: IntegrationTests/GPW/LiF.C  GPW LiF (rocksalt, a = 7.6 bohr): the Li-site curvature's XC-MESH error (doc/OpenWork.md §3 "A curvature
 // needs an XC-MESH ladder as well as the egg-box").  An atom-centred Becke mesh moves WITH the atoms, so the egg-box (a rigid translation) is
 // blind to it; a ONE-ion displacement moves the Becke partition between dissimilar neighbours, and what that costs a curvature is read here
-// at a FROZEN D: each geometry's converged D re-evaluated on a finer reference mesh (the postSCF `xcMeshAudit`; a restart with NMaxIter 1 is
+// at a FROZEN D: each geometry's converged D re-evaluated on a finer reference mesh (the postSCF `meshAudit`; a restart with NMaxIter 1 is
 // NOT a frozen D -- it rebuilds and re-diagonalises).
 #include "gtest/gtest.h"
 #include <unistd.h>    // getpid: per-PROCESS temp names (ctest runs each case as its own process, in parallel)
@@ -10,14 +10,14 @@
 #include <string>
 #include <filesystem>
 #include <nlohmann/json.hpp>
-import qchem.Deck;     // deck::Run -- the gate is run FROM A DECK, so it also gates the xcMeshAudit action
+import qchem.Deck;     // deck::Run -- the gate is run FROM A DECK, so it also gates the meshAudit action
 
 namespace
 {
 namespace fs=std::filesystem;
 // Li q1 (lane B's light-PP config) at Γ, the plain atom-centred mesh (a displacement path needs it), the Becke recipe BeckeXCParams() (40, 2.0,
 // Lebedev 29) STATED field by field: the audit reads THIS mesh's curvature error.  (Until 2026-11-26 the deck said cellKind Becke alone, which
-// then meant this recipe stated; the kind alone now means "sized by eps" (RunOptions::xcMeshKindOnly), which would climb the mesh away.)
+// then meant this recipe stated; the kind alone now means "sized by eps" (RunOptions::quadratureMeshKindOnly), which would climb the mesh away.)
 // The vet-stage trim (pin 22) is STATED so both geometries carry the same basis.
 nlohmann::json LiFDeck(double dx)
 {
@@ -29,9 +29,9 @@ nlohmann::json LiFDeck(double dx)
         {"seed","IonicSAD"},{"imposeSymmetry",false},{"species",nlohmann::json::array({nlohmann::json::array({"Li",1}),nlohmann::json::array({"F",7})})},
         {"xc",{{"mesh",{{"cellKind","Becke"},{"radial","MHL"},{"nRadial",40},{"mhlM",2},{"mhlAlpha",2.0},{"angular","Lebedev"},{"angularDegree",29},
                          {"angRot",0.5},{"beckeOrder",3}}}}},{"ortho","CholeskyPivoted"},{"orthoTol",1e-4},
-        {"solid",{{"xcMeshSymmetric",false}}},
+        {"solid",{{"meshSymmetric",false}}},
         {"scf",{{"NMaxIter",100},{"minDeltaRhoPerElectron",1e-7},{"minDeltaE",1e-10}}},
-        {"postSCF",{{{"xcMeshAudit",nlohmann::json::object()}}}}};   // default reference (80, 48)
+        {"postSCF",{{{"meshAudit",nlohmann::json::object()}}}}};   // default reference (80, 48)
 }
 struct Audited { double energy, dExc, dHxc; };
 Audited RunAudited(double dx, const std::string& tag)
@@ -44,7 +44,7 @@ Audited RunAudited(double dx, const std::string& tag)
     EXPECT_TRUE(out.converged) << out.summary;
     std::ifstream in(out.revision); const nlohmann::json rec=nlohmann::json::parse(in);
     const auto& a=rec["results"]["postSCF"][0];
-    EXPECT_EQ(a["action"], "xcMeshAudit");
+    EXPECT_EQ(a["action"], "meshAudit");
     EXPECT_NE(a["reference"].get<std::string>().find("nR=80"), std::string::npos) << a["reference"];
     Audited r{out.energy.value_or(0.0), 0.0, 0.0};
     for (const auto& t : a["terms"])
@@ -66,7 +66,7 @@ Audited RunAudited(double dx, const std::string& tag)
 // Lane B's k222 calibration (CP2K -3.78e-5): (20,24) -1.34e-4, (40,36) -2.08e-5, (60,48) -2.63e-5.
 // Thresholds: each audit to 10% of its measured value, the curvature error to 15% -- a mesh change, or an audit that stops reading the
 // frozen D, moves them by far more.
-TEST(GPW_LiF, Γ_Becke_XCMeshAuditReadsTheCurvatureError_Long)
+TEST(GPW_LiF, Γ_Becke_MeshAuditReadsTheCurvatureError_Long)
 {
     const Audited e0=RunAudited(0.0, "0"), e1=RunAudited(0.1, "p10");
     const double curvature=e1.energy-e0.energy, meshError=e1.dExc-e0.dExc;
