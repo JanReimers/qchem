@@ -4717,3 +4717,58 @@ start-at-t = 1-then-halve step this row complained about.  Re-measured serial on
 
 **The row as it stood:**
 | [G7] **Below the GDM energy floor the [F,D]-accepted step backtracks to t = 0.5 every iteration** (controller 2026-12-02, the REMAINDER of the merged energy-floor row, ✅ main part 2026-12-02 lane B cb53301bb → `Records/OpenWork_History5.md` "GDM energy floor") | The line search restarts at t = 1 each iteration; on a stiff mode the full step grows [F,D], so it backtracks to 0.5 and [F,D] contracts only x0.69 per iteration: `Deck.TheGradientActionReportsTheConvergedRunsGradientOverTheDetectedGroup` (restored Si GDM stage) went 15 -> 18 iterations, 7 of them on the [F,D] acceptance, Etot identical (re-judged, accepted).  Cost only. | start each trial at the last accepted t (or at the secant root of [F,D](t) from the two trials); measure on that stage and on NaF's warm stage (`GPW_NaF.Γ_Imp_EnergyRunSizesItsBeckeMeshFromEps_Long`, now 27/5/1/28/5/1).  Touches GDM: `-L "panel|periodic"` · History5 "GDM energy floor" |
+
+## ✅ quadratureMesh rename (2026-12-08, lane B, 37187fbd4..b869e8270): the run's one mesh recipe is named for what it is
+
+**Ruling.** User 2026-12-07, relayed by the controller: *"yes rename it, quadratureMesh is fine."* and *"I am, suspicious because we do
+sometimes also evaluate things like ||rho[D]-rhi_fit||."*  The recipe called `xcMesh` builds every mesh a run makes, not the XC mesh
+alone: a molecule's or an atom's XC term, its mesh-borne Hartree (δ / direct sum / analytic / radial Poisson / multipole), its
+pseudopotential (molecule PP_Local / PP_NonLocal, the pseudo-atom's KB radial quadrature), the SAD seed and the HF seed's LDA sibling;
+on every kind the Δρ convergence measure and the site moments; on a solid the site partition, the raster routing, the pilot, the audits
+and the restart fingerprint.  The inventory (file:line, by consumer) is the notes file `laneB-xcMesh-inventory.md` of 2026-12-07.
+Renamed everywhere, solid included.  No number moves: every stage is a respelling.
+
+**Stage 1, the C++ identifiers (37187fbd4).**  Old → new:
+- `RunOptions::xcMesh` / `Setup::xcMesh` / `RunIdentity::xcMesh` → `quadratureMesh`; `xcMeshKindOnly` → `quadratureMeshKindOnly`;
+  `RunOptions::Solid::xcMeshSymmetric` → `quadratureMeshSymmetric`
+- `MoleculeXCMesh` / `AtomXCMesh` / `SolidXCMesh` → `MoleculeQuadratureMesh` / `AtomQuadratureMesh` / `SolidQuadratureMesh`
+  (`MoleculeXCMesh` KEPT as a forwarding alias: pybind/ calls it, and lib-side work does not edit pybind/ -- flagged for its owner)
+- `qcMesh::XCMeshDefault` / `XCMeshSharpness` → `QuadratureMeshDefault` / `QuadratureMeshSharpness`; `policy::ResolveXCMesh` →
+  `ResolveQuadratureMesh`; `SolidSetup::InvariantXCMesh` → `InvariantQuadratureMesh`; `SolidCalculation::ResolvedXCMesh` →
+  `ResolvedQuadratureMesh`; `MoleculeCalculation::HasXCMesh` → `HasQuadratureMesh`
+- `SolidCalculation::XCMeshAudit` and `PostAction::Kind::XCMeshAudit` → `MeshAudit`
+- test names: `XCMeshSelector` suite → `QuadratureMeshSelector`; `GPW_LiF.Γ_Becke_XCMeshAuditReadsTheCurvatureError_Long` →
+  `Γ_Becke_MeshAuditReadsTheCurvatureError_Long`; the Deck / SolidSetup / Mesh cases spelling XCMesh likewise
+
+**Stage 2, the deck keys (5b9619644; doc 2e701d089).**  The old names keep READING as aliases, to the same run; a deck stating both
+spellings is refused; a record writes the new names only:
+- `xc.mesh` (and before it `solid.xcMesh`, the retired schema-1 place) → top-level `mesh`
+- `solid.xcMeshSymmetric` → `solid.meshSymmetric`
+- postSCF `xcMeshAudit` → `meshAudit` (the audit's record `action` too)
+- the record's `run.xcMesh` (a molecule's run summary) → `run.mesh`; the pilot's restate line writes `mesh`; the retired `QCHEM_BECKE_*` variables point at
+  `mesh.*`
+- the 13 repo decks stating `xc.mesh` and the 9 stating `solid.xcMeshSymmetric` respelled; `decks/states/` untouched
+
+**Stage 3, the record and fingerprint keys (f869f3af4).**  A state written before the rename reads its old keys as the new ones
+(`RecordOnlyLegacy`, SCFState.C), so it compares as a new file would; the vendored states stay unrefreshed:
+- fingerprint `grids.xcMesh` (solid, atom) → `grids.mesh`; `grids.xcMeshRadial` / `grids.xcMeshDegree` (molecule) → `grids.meshRadial` /
+  `grids.meshDegree`
+- report: gridPilot `sizes` `xcMesh` → `mesh`; `nonlinearMesh.siteMoments.source` → `mesh`; the solid pilot summary and `statedOver.grid`
+  → `mesh`; policy KindDefaults' filled-key name `xcMesh` → `mesh` (the deck key it fills); the run banner `mesh=`
+- gate `SolidState.AVendoredStatesOldMeshKeyReadsAsTheNewOne` (every file in decks/states/ reads with grids.mesh, none with the old key),
+  and end to end the resumed anchors GPW_MnO.Γ_U_Shub_Pol_Smear_Saved_CP2K_Long, GPW_MnO2.Γ_U_Shub_Pol_Smear_Saved_FixedDHoldsItsAnchor_Long,
+  GPW_Mn2Box.Γ_Becke_Pol_Smear_Saved_WidenedKeepsEachOrder_Long pass (2026-12-08)
+
+**Stage 4, the policy rows (b869e8270; trackers 00b61ce0f).**  A grep of the `policy` scope finds them under the new names:
+- `XCMeshInvariance` → `QuadratureMeshInvariance`
+- `SolidXCMeshRadial` / `Vetoed` / `UniformCoarse` / `UniformDearer` / `BeckeDenser` / `Settled` / `NotSettled` → `SolidQuadratureMesh…`
+- `MolecularXCMeshClimbs` / `PartlyStated` / `Settled` / `NotSettled` → `MolecularQuadratureMesh…`
+- `StatedXCMeshMissesEps` → `StatedQuadratureMeshMissesEps`; `XCMeshAngularUnaudited` → `QuadratureMeshAngularUnaudited`
+- the live trackers (OpenWork.md, OOD-SOLID-Cleanup.md) cite the new names; the history files keep the old ones verbatim
+
+**Left as they were:** comments naming retired classes (`XCMeshShare`, `MakeXCMesh`, `XCMeshSource`, `xcMeshPilot`), the histories, and
+the XC-specific names that ARE XC's (`MakeXCQuadrature`, `XCQuadratureParams`, `BeckeXCParams`, `XCPolicy.C`).
+
+**Landing sweep** (all four stages and 56cf68332): short 2174/2174; `scripts/anchordiff` against land42's log (its test names mapped through
+stage 1's renames) at 1e-10: 0 of 2147 moved, the three new gates in one log only.  Panel and periodic tiers not run; the resumed anchors
+above cover the restore path.  A tracker's descriptive text that spells `xc.mesh` or `xcMeshSymmetric` for past work stays: both read.
