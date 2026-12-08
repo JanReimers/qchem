@@ -499,32 +499,21 @@ TEST(M_DFT, WaterLDA_MultipoleCoulomb_eqLCut_Long)
     EXPECT_NEAR(e12, -75.87729931, 2e-5) << "ORACLE: PySCF, exact J and XC";
 }
 
-// THE MULTIPOLE VXC UNDER A GRADIENT CONSUMER: A KNOWN RED (lane B 2026-12-06; was the both-multipole case, the user's optional "let's be
-// sure" integration gate behind HamiltonianForces.EachTermsHAgainstItsEnergysDGradient_DeltaAndMultipole).  Since X-a-2 the multipole
-// HARTREE's H is its energy's exact gradient (that gate, 1.5e-12); the multipole Vxc's is not (4.7e-7, pin 32a: a fitted-potential cell).
-// Water LDA, the δ Hartree, the multipole Vxc, standalone GDM, a tight [F,D] (1e-8): the pilot's (80, 29) stage converges (2.2e-8 by
-// iteration 32), then on the final (100, 29) mesh E settles to 1e-14 and [F,D] FLOORS: MEASURED 3.4e-6..1.8e-5 for 70 iterations (cap 100,
-// 1.81e-5).  (With the multipole Hartree too, the same run happened to converge, in 45: trajectory-dependent with the Vxc departure still
-// present, so not a gate.)  The known failure asserted: the cap, [F,D] inside [1e-7, 1e-4], the energy settled inside the oracle's band.
-// Owned by OpenWork §3B "The multipole Vxc's H is not dE/dD, and nothing warns or refuses GDM on it"; when it lands the plain gate returns.
-// QCHEM_NIGHTLY (about 8 minutes serial).
-TEST(M_DFT, WaterLDA_MultipoleVxc_GDM_ReachesTightFD)
+// THE MULTIPOLE VXC UNDER A GRADIENT CONSUMER (lane B 2026-12-06; was the both-multipole case, the user's optional "let's be sure"
+// integration gate behind HamiltonianForces.EachTermsHAgainstItsEnergysDGradient_DeltaAndMultipole).  The multipole Vxc's H is not its
+// energy's exact gradient (4.7e-7, pin 32a: a fitted-potential cell; OpenWork §3B), so E settles to 1e-14 well before [F,D] does.  Water LDA,
+// the δ Hartree, the multipole Vxc, standalone GDM, a tight [F,D] (1e-8).  It sat in QCHEM_NIGHTLY as a KNOWN RED from 44dda599c to
+// 2026-12-07 ("[F,D] floors at 3.4e-6..1.8e-5"), a MIS-MEASUREMENT: built AT 44dda599c the case converges (the final stage reaches
+// [F,D] 6e-9 in 14 GDM iterations), so the floor was measured on an intermediate tree, never the committed one (lane B 2026-12-07; the
+// first nightly that ran it, 4ce5d986, printed FIXED).  The H error itself is still open (§3B).  ~80-190 s serial: the long tier.
+TEST(M_DFT, WaterLDA_MultipoleVxc_GDM_ReachesTightFD_Long)
 {
     SCFParams scf; scf.MinFD=1e-8; scf.NMaxIter=50;
-    qchem::ExpectedCapHits red("OpenWork §3B the multipole Vxc row: standalone GDM floors [F,D] at ~1e-5 on the final mesh");
     auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"),
         {.model=Model::LDA, .vxcFit=Hamiltonian::VxcFit::Multipole, .coulomb={.fit=Hamiltonian::CoulombFit::Delta},
          .accelerator=qchem::SCFAccelerators::Type::GDM, .scf=scf, .molecule={.basis="dzvp"}})).TakeValue();
-    const auto r=calc->Converge();
-    EXPECT_FALSE(r) << "FIXED: GDM reached [F,D] < 1e-8 on the multipole Vxc -- take this case off QCHEM_NIGHTLY, restore the plain "
-                       "gate (ASSERT_TRUE, no ExpectedCapHits) and close the row";
-    ASSERT_EQ(red.Hits().size(), 1u) << "the known failure is ONE SCF ending at its cap";
-    const qchem::SCFCapHit& hit=red.Hits().front();
-    std::printf("  [known red] M_DFT.WaterLDA_MultipoleVxc_GDM_ReachesTightFD: cap %zu, [F,D] %.2e, E %.10f\n", hit.nMaxIter, hit.fd, hit.energy);
-    EXPECT_EQ(hit.nMaxIter, 50u);
-    EXPECT_GT(hit.fd, 1e-7) << "the floor is the multipole Vxc's known H error";
-    EXPECT_LT(hit.fd, 1e-4) << "a floor this high is not the known one";
-    EXPECT_NEAR(hit.energy, -75.87729931, 5e-5) << "the energy settles, inside the oracle's band (PySCF, exact J and XC)";
+    ASSERT_TRUE(calc->Converge()) << "standalone GDM reaches [F,D] < 1e-8 on the multipole Vxc";
+    EXPECT_NEAR(calc->Energy(), -75.87729931, 5e-5) << "ORACLE: PySCF, exact J and XC";
 }
 
 // Multipole for Vxc, through the fitter as the A1 route is.  The Hartree stays on the default route, so only the XC term changed.

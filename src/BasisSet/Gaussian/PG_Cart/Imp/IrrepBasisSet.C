@@ -55,13 +55,13 @@ IrrepBasisSet::IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, Reader* b
     : IrrepBasisSetImp<double>(sym_t(new UnitQN), cache)
 {
     //
-    //  Read in all the radial functions (contracted or single Gaussians) and their l-sets (ReadShells: a shared-exponent
+    //  Read in all the radial functions (contracted or single Gaussians) and their l-sets (ReadContractions: a shared-exponent
     //  shell of another l is its own block, for orbital and fit bases alike).
     //
-    std::vector<ReadShell> shells=ReadShells(*bsr, *cl, false);
+    std::vector<ReadContraction> contractions=ReadContractions(*bsr, *cl, false);
     std::vector<std::unique_ptr<GaussianRF>> radials;
     std::vector<std::vector<int> >    Ls;
-    for (auto& sh : shells) { radials.push_back(std::move(sh.rf)); Ls.push_back(sh.Ls); }
+    for (auto& sh : contractions) { radials.push_back(std::move(sh.rf)); Ls.push_back(sh.Ls); }
 
 //
 //  Automatically build the basis set from a list of atoms and a basis function reader.
@@ -871,28 +871,28 @@ chmat_t Orbital_IBS::IntegratePotential(const std::vector<rvec_t>& V_L, const ce
                                         const std::vector<double>& ecut_L,
                                         const LatticeScreener& screener, double relCutoffScale,
                                         const chmat_t* screenD, double fieldSharpness, double relFieldSharp,
-                                        const std::vector<size_t>* pairLevels, const StreamFold* fold) const
-{   return NR_Evaluator::IntegratePotential(V_L,phase,A,N_L,ecut_L,screener,relCutoffScale,screenD,fieldSharpness,relFieldSharp,pairLevels,fold); }
+                                        const StaticFieldRoute* staticField, const StreamFold* fold) const
+{   return NR_Evaluator::IntegratePotential(V_L,phase,A,N_L,ecut_L,screener,relCutoffScale,screenD,fieldSharpness,relFieldSharp,staticField,fold); }
 rvec3vec_t Orbital_IBS::IntegratePotentialPullback(const std::vector<rvec_t>& V_L, const chmat_t& D, const cellphase_t& phase,
                                                    const UnitCell& A, const std::vector<ivec3_t>& N_L,
                                                    const std::vector<double>& ecut_L, const LatticeScreener& screener,
-                                                   double relFieldSharp, const Structure* st, const std::vector<size_t>* pairLevels) const
-{   return NR_Evaluator::IntegratePotentialPullback(V_L,D,phase,A,N_L,ecut_L,screener,relFieldSharp,st,pairLevels); }
+                                                   double relFieldSharp, const Structure* st, const StaticFieldRoute* staticField) const
+{   return NR_Evaluator::IntegratePotentialPullback(V_L,D,phase,A,N_L,ecut_L,screener,relFieldSharp,st,staticField); }
 rmat3d_t Orbital_IBS::IntegratePotentialVirial(const std::vector<rvec_t>& V_L, const chmat_t& D, const cellphase_t& phase,
                                                const UnitCell& A, const std::vector<ivec3_t>& N_L,
                                                const std::vector<double>& ecut_L, const LatticeScreener& screener,
-                                               double relFieldSharp, const std::vector<size_t>* pairLevels) const
-{   return NR_Evaluator::IntegratePotentialVirial(V_L,D,phase,A,N_L,ecut_L,screener,relFieldSharp,pairLevels); }
+                                               double relFieldSharp, const StaticFieldRoute* staticField) const
+{   return NR_Evaluator::IntegratePotentialVirial(V_L,D,phase,A,N_L,ecut_L,screener,relFieldSharp,staticField); }
 rvec3vec_t Orbital_IBS::IntegratePotentialPullbackFolded(const std::vector<rvec_t>& V_L, const std::vector<std::pair<const chmat_t*, const cellphase_t*>>& terms,
                                                          const UnitCell& A, const std::vector<ivec3_t>& N_L,
                                                          const std::vector<double>& ecut_L, const LatticeScreener& screener,
-                                                         double relFieldSharp, const Structure* st, const std::vector<size_t>* pairLevels) const
-{   return NR_Evaluator::IntegratePotentialPullbackFolded(V_L,terms,A,N_L,ecut_L,screener,relFieldSharp,st,pairLevels); }
+                                                         double relFieldSharp, const Structure* st, const StaticFieldRoute* staticField) const
+{   return NR_Evaluator::IntegratePotentialPullbackFolded(V_L,terms,A,N_L,ecut_L,screener,relFieldSharp,st,staticField); }
 rmat3d_t Orbital_IBS::IntegratePotentialVirialFolded(const std::vector<rvec_t>& V_L, const std::vector<std::pair<const chmat_t*, const cellphase_t*>>& terms,
                                                      const UnitCell& A, const std::vector<ivec3_t>& N_L,
                                                      const std::vector<double>& ecut_L, const LatticeScreener& screener,
-                                                     double relFieldSharp, const std::vector<size_t>* pairLevels) const
-{   return NR_Evaluator::IntegratePotentialVirialFolded(V_L,terms,A,N_L,ecut_L,screener,relFieldSharp,pairLevels); }
+                                                     double relFieldSharp, const StaticFieldRoute* staticField) const
+{   return NR_Evaluator::IntegratePotentialVirialFolded(V_L,terms,A,N_L,ecut_L,screener,relFieldSharp,staticField); }
 std::vector<cvec_t> Orbital_IBS::CollocateTransition(const mat_t<dcmplx>& dD, const cellphase_t& ketPhase, const rvec3_t& q,
                                                      const UnitCell& A, const std::vector<ivec3_t>& N_L,
                                                      const std::vector<double>& ecut_L, double relFieldSharp) const
@@ -901,9 +901,6 @@ mat_t<dcmplx> Orbital_IBS::IntegrateTransition(const std::vector<cvec_t>& v_L, c
                                                const UnitCell& A, const std::vector<ivec3_t>& N_L,
                                                const std::vector<double>& ecut_L, double relFieldSharp) const
 {   return NR_Evaluator::IntegrateTransition(v_L,ketPhase,q,A,N_L,ecut_L,relFieldSharp); }
-std::vector<size_t> Orbital_IBS::StaticFieldPairLevels(const std::vector<double>& ecut_L,
-                                                       double beta, double lnEps) const
-{   return NR_Evaluator::StaticFieldPairLevels(ecut_L,beta,lnEps); }
 std::vector<size_t> Orbital_IBS::DensityPairLevels(const std::vector<double>& ecut_L, double relFieldSharp) const
 {   return NR_Evaluator::DensityPairLevels(ecut_L,relFieldSharp); }
 void Orbital_IBS::EmitLatticeSumReport(const UnitCell& A) const

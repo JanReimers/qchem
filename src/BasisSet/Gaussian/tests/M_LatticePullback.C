@@ -26,7 +26,7 @@ import qchem.BasisSet.Gaussian.Point.Factory;               // Factory(BasisSetD
 import qchem.BasisSet.Gaussian.Lattice.LatticeSum1E;        // LatticeSum1E
 import qchem.BasisSet.Gaussian.Lattice.SphericalLatticeView;   // MakeSphericalLatticeView
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.PGData;   // the block's own PGData (a test may cheat: the libcint twin is built on it)
-import qchem.BasisSet.Gaussian.Evaluators.PG_LibCint;           // ShellPairImageValue (the per-image attribution gate)
+import qchem.BasisSet.Gaussian.Evaluators.PG_LibCint;           // LMultipletPairImageValue (the per-image attribution gate)
 import qchem.BasisSet;
 import qchem.BasisSet.Orbital_1E_IBS;
 import qchem.UnitCell;
@@ -207,11 +207,11 @@ void LibcintImagesAreTheEnergyEnginesImages(const Fixture& x)
         for (int which=0;which<2;which++)
         {
             const chmat_t M = which==0 ? b.ls->MakeOverlap(only, cell) : b.ls->MakeKinetic(only, cell);   // the upper triangle: K_ij(n0), i <= j
-            for (size_t si=0;si<lc.NumShells();si++)
-                for (size_t sj=0;sj<lc.NumShells();sj++)
+            for (size_t si=0;si<lc.NumLMultiplets();si++)
+                for (size_t sj=0;sj<lc.NumLMultiplets();sj++)
                 {
-                    const auto& P=lc.ShellComponents(si); const auto& Q=lc.ShellComponents(sj);
-                    const rmat_t V=lc.ShellPairImageValue(which, si, sj, R);
+                    const auto& P=lc.LMultipletComponents(si); const auto& Q=lc.LMultipletComponents(sj);
+                    const rmat_t V=lc.LMultipletPairImageValue(which, si, sj, R);
                     for (size_t p=0;p<P.size();p++) for (size_t q=0;q<Q.size();q++)
                     {
                         if (P[p]>Q[q]) continue;   // the lower triangle holds conj(M_ji), the image -n0's

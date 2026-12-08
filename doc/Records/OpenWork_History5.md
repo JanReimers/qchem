@@ -4698,6 +4698,11 @@ Gate: `CalculationFacade.PrepareFilesTheWholeSetupInItsCallersBuildRunBeforeAnyS
 **Not covered:** a molecule's setup resolves an unstated seed (Auto → SAD) before the seed runs, so the seed cannot say `default` there; that
 choice is the setup's policy row, not the seed's.
 
+## xc.mesh fill ✅ (2026-12-07, lane B, 6608d3a72): a stated xc.mesh field fills the rest from its run kind's default
+
+| row | what was open | resolution |
+|---|---|---|
+| [G1] **A molecule or atom deck that states ONE xc.mesh field ran the SOLID's mesh for the rest** (lane B 2026-12-07, multipole plan step 4) | `deck::FromJson` read `xc.mesh` onto `XCMeshDefault()` (the solid's Becke recipe) for every run kind, so a molecule deck stating only nRadial silently ran beckeOrder 3 (the molecule's is 2, `kMolecularMeshDefault`) and the solid's rotated rule (angRot 0.5).  MeshSymmetry keeps a rotated rule in the lab frame, so an imposed Oh run lost its mesh fold (every step-4 TeF₆ deck printed it).  A silent substitution; the audits it fed compare routes on one mesh, so their verdicts stand | FIX in lane B (controller 2026-12-07): the RunSpec parse seeds the stated mesh from its KIND's default (`MoleculeXCMesh` / `AtomXCMesh` / `SolidXCMesh`) before reading it; gate `Deck.AStatedXCMeshFillsTheRestFromItsKindsDefault`.  The options-only `deck::FromJson(json, RunOptions&)` has no structure and keeps the solid's fill (its callers today: unit tests only) · `doc/Records/MultipoleHartreeTrial.md` step 4 |
 
 ## ✅ GDM floor backtrack to t = 0.5: SUPERSEDED by the ‖[F,D]‖² line minimum (lane A, 2026-12-07; re-measured on main 50c047780)
 

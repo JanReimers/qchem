@@ -25,7 +25,7 @@ import qchem.Reporting;
 import qchem.Pseudopotential.Set;           // PseudopotentialSet -- the run's PP, which the basis file's provenance is checked against
 import qchem.Outcome;
 import qchem.BasisSet.Lattice.BasisSet;   // VetStageTrim, GPWParams
-import qchem.BasisSet.Gaussian.Point.ShellTrim;
+import qchem.BasisSet.Gaussian.Point.LMultipletTrim;
 import qchem.RunPolicy;
 import qchem.Policy;                        // policy::Report: the two-run split files its row
 import qchem.PeriodicTable;                 // the material's element symbols, for an inlined basis
@@ -217,7 +217,7 @@ GaussianBasisRecipe RecipeOf(const RunSpec::Basis& b)
     GaussianBasisRecipe r{.file=b.inlineBsd.empty() ? b.file : MaterializedBasis(b.inlineBsd), .autoTrim=b.autoTrim, .angular=b.angular};
     // A REGISTERED name keeps its typed handle; any other stem in the data directory is read as that file.
     if (!BasisSet::Gaussian::RegisteredBasis(b.data, r.data) && r.file.empty()) r.file=BasisSet::Gaussian::BasisFileOfName(b.data);
-    for (const auto& t : b.trim) r.trim.shells.push_back({t.Z, t.l, rvec_t(1,t.alpha)});
+    for (const auto& t : b.trim) r.trim.removed.push_back({t.Z, t.l, rvec_t(1,t.alpha)});
     return r;
 }
 
@@ -1093,6 +1093,17 @@ RunKind KindOf(const RunSpec& r)
 namespace
 {
 const char* KindName(RunKind k) { return k==RunKind::Solid ? "a cell" : k==RunKind::Molecule ? "a molecule" : "an atom"; }
+//! The run's XC mesh, unset, becomes its KIND's default: the setups' own helpers (MoleculeXCMesh / AtomXCMesh / SolidXCMesh), so a deck and
+//! a facade caller fill an unstated field the same way.
+void SeedKindMesh(RunKind kind, RunOptions& o)
+{
+    switch (kind)
+    {
+    case RunKind::Molecule: MoleculeXCMesh(o); return;
+    case RunKind::Atom:     AtomXCMesh(o);     return;
+    case RunKind::Solid:    SolidXCMesh(o);    return;
+    }
+}
 }
 
 json ToJson(const RunSpec& r)
@@ -1199,6 +1210,10 @@ void FromJson(const json& jIn, RunSpec& r)
             throw std::runtime_error("deck: 'threads' counts must be >= 0 (0 = the process's own: QCHEM_OPENMP_THREADS / QCHEM_BLAS_THREADS)");
     }
     else f.At("threads");
+    // A STATED xc.mesh fills what it leaves unstated from THIS KIND's default mesh, the one its setup would take (lane B 2026-12-07).
+    // ReadRunOptions alone fills from XCMeshDefault, the SOLID's recipe: a molecule deck stating only nRadial silently ran the solid's
+    // beckeOrder 3 and rotated rule (angRot 0.5), which also turned an imposed point group's mesh fold off (TeF6, multipole plan step 4).
+    if (j.contains("xc") && j.at("xc").is_object() && j.at("xc").contains("mesh")) SeedKindMesh(kind, r.opts);
     ReadRunOptions(f,j,r.opts);   // the run's options (shared keys, accuracy, xc, the solid block)
     if (j.contains("acceleratorOptions")) FromJson(f.At("acceleratorOptions"),r.accel); else f.At("acceleratorOptions");
     if (j.contains("postSCF"))
