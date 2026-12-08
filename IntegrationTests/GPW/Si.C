@@ -1158,7 +1158,7 @@ TEST(GPW_Si, Γ_U_ZeroUIsExactlyAbsent)
     RunOptions o=OptionsFor(si, "Si SR Gamma (free)");
     o.solid.densityEcut=20.0;
     o.scf=ProductionGates(); auto plain=qchem::SolidCalculation::Prepare(SolidSetup::Resolve(lat, MakeBasisSR(*si.cell), o)).TakeValue(); (void)plain->Converge();
-    o.solid.hubbard={HubbardU_SiteShells(0,1,0.0), HubbardU_SiteShells(1,1,0.0)};   // the term is BUILT, with U=0 on both Si p shells
+    o.solid.hubbard={HubbardU_SiteLMultiplets(0,1,0.0), HubbardU_SiteLMultiplets(1,1,0.0)};   // the term is BUILT, with U=0 on both Si p shells
     o.label="Si SR Gamma (free, U=0)";
     o.scf=ProductionGates(); auto withU=qchem::SolidCalculation::Prepare(SolidSetup::Resolve(lat, MakeBasisSR(*si.cell), o)).TakeValue(); (void)withU->Converge();
     auto a=plain->Result(), b=withU->Result();
@@ -1174,7 +1174,7 @@ TEST(GPW_Si, Γ_U_IsAPositiveSelfConsistentFunctional)
     const Lattice_3D lat=LatticeOf(si);
     RunOptions o=OptionsFor(si, "Si SR Gamma (free, U=2 eV on p)");
     o.solid.densityEcut=20.0;
-    o.solid.hubbard={HubbardU_SiteShells(0,1,2.0), HubbardU_SiteShells(1,1,2.0)};
+    o.solid.hubbard={HubbardU_SiteLMultiplets(0,1,2.0), HubbardU_SiteLMultiplets(1,1,2.0)};
     o.scf=ProductionGates(); auto calc=qchem::SolidCalculation::Prepare(SolidSetup::Resolve(lat, MakeBasisSR(*si.cell), o)).TakeValue(); (void)calc->Converge();
     auto r=calc->Result();
     ASSERT_TRUE(r) << (r ? std::string() : r.Error().details);
@@ -1197,7 +1197,7 @@ TEST(GPW_Si, Γ_U_Imp_Pol_Kerker_eqUnpol)
     const Lattice_3D lat=LatticeOf(si);
     RunOptions o=OptionsFor(si, "Si SR Gamma Kerker U=2 eV");
     o.solid.densityEcut=20.0; o.imposeSymmetry=true;
-    o.solid.hubbard={HubbardU_SiteShells(0,1,2.0), HubbardU_SiteShells(1,1,2.0)};
+    o.solid.hubbard={HubbardU_SiteLMultiplets(0,1,2.0), HubbardU_SiteLMultiplets(1,1,2.0)};
     SCFParams par=ProductionGates(); par.KerkerG0=1.0;                                 // the rho-tilde mixer
     o.scf=par; auto unpol=qchem::SolidCalculation::Prepare(SolidSetup::Resolve(lat, MakeBasisSR(*si.cell), o)).TakeValue(); (void)unpol->Converge();
     o.multiplicity=1; o.spin=SpinGroup::Polarized; o.spins={0,0}; o.label="Si SR Gamma Kerker U=2 eV pol-singlet";                // PolarizedMixCD in the loop
@@ -1224,7 +1224,7 @@ TEST(GPW_Si, Γ_U_ACBN0_Imp_Pol_eqUnpol)
     const Lattice_3D lat=LatticeOf(si);
     RunOptions o=OptionsFor(si, "Si SR Gamma ACBN0 on p");
     o.solid.densityEcut=20.0; o.imposeSymmetry=true;
-    o.solid.hubbard={HubbardU_SiteShells(0,1,0.0), HubbardU_SiteShells(1,1,0.0)};                                  // U=0: a plain LDA run that carries the manifolds
+    o.solid.hubbard={HubbardU_SiteLMultiplets(0,1,0.0), HubbardU_SiteLMultiplets(1,1,0.0)};                                  // U=0: a plain LDA run that carries the manifolds
     SCFParams par=ProductionGates();
     o.scf=par; auto unpol=qchem::SolidCalculation::Prepare(SolidSetup::Resolve(lat, MakeBasisSR(*si.cell), o)).TakeValue(); (void)unpol->Converge();
     o.multiplicity=1; o.spin=SpinGroup::Polarized; o.spins={0,0}; o.label="Si SR Gamma ACBN0 on p, pol-singlet";
@@ -1308,7 +1308,7 @@ TEST(GPW_Si, Γ_U_ACBN0_OuterLoopFeelsTheNewU)
     const Lattice_3D lat=LatticeOf(si);
     RunOptions o=OptionsFor(si, "Si SR Gamma ACBN0 outer loop from U=0");
     o.solid.densityEcut=20.0; o.imposeSymmetry=true;
-    o.solid.hubbard={HubbardU_SiteShells(0,1,0.0), HubbardU_SiteShells(1,1,0.0)};
+    o.solid.hubbard={HubbardU_SiteLMultiplets(0,1,0.0), HubbardU_SiteLMultiplets(1,1,0.0)};
     SCFParams par=ProductionGates();
     o.scf=par; auto calc=qchem::SolidCalculation::Prepare(SolidSetup::Resolve(lat, MakeBasisSR(*si.cell), o)).TakeValue(); (void)calc->Converge();
     ASSERT_TRUE(calc->Result()) << Why(calc->Result());
@@ -1557,7 +1557,7 @@ TEST(GPW_Si, k211_Uni_Cplx_ChiRealSpaceEqSupercell_Long)   // ~3.5 min CPU
     auto run=[](const std::string& structure, nlohmann::json kmesh, size_t nAtoms, nlohmann::json nq)
     {
         nlohmann::json hub=nlohmann::json::array();
-        for (size_t a=0;a<nAtoms;a++) hub.push_back({{"site",a},{"l",1},{"U_eV",0.0},{"projector","siteShells"}});
+        for (size_t a=0;a<nAtoms;a++) hub.push_back({{"site",a},{"l",1},{"U_eV",0.0},{"projector","siteLMultiplets"}});
         const nlohmann::json deck={
             {"structure",structure}, {"kmesh",kmesh}, {"basis",{{"data","SIPP_SR"}}},
             // xcMesh STATED: Auto resolves to the uniform raster on the multi-k primitive arm but to BECKE on the Γ supercell arm (measured
@@ -1675,7 +1675,7 @@ TEST(GPW_Si, Γ_U_Kerker_Pulay_Cplx_LinearResponseUIsAFixedPoint_Panel)   // PAN
         scf.update(mixing);
         const nlohmann::json deck={
             {"structure","Si_diamond"}, {"kmesh",{1,1,1}}, {"basis",{{"data","SIPP_SR"}}},
-            {"solid",{{"densityEcut",20.0},{"hubbard",{{{"site",0},{"l",1},{"U_eV",U_eV},{"projector","siteShells"}}}}}},
+            {"solid",{{"densityEcut",20.0},{"hubbard",{{{"site",0},{"l",1},{"U_eV",U_eV},{"projector","siteLMultiplets"}}}}}},
             {"scf",scf}, {"postSCF",post}};
         qchem::deck::RunSpec spec; qchem::deck::FromJson(deck, spec);
         const fs::path dir=fs::temp_directory_path()/("qchem_it_si_lrloop_"+tag+"_"+std::to_string(::getpid()));
@@ -1732,7 +1732,7 @@ TEST(GPW_Si, Γ_U_LinearResponseAdoptsTheRealGroundState)
         const nlohmann::json deck={
             {"structure","Si_diamond"}, {"kmesh",{1,1,1}}, {"basis",{{"data","SIPP_SR"}}},
             {"solid",{{"densityEcut",20.0},
-                      {"hubbard",{{{"site",0},{"l",1},{"U_eV",0.0},{"projector","siteShells"}}}}}},
+                      {"hubbard",{{{"site",0},{"l",1},{"U_eV",0.0},{"projector","siteLMultiplets"}}}}}},
             {"scf",scf}, {"postSCF",post}};
         qchem::deck::RunSpec spec; qchem::deck::FromJson(deck, spec);
         const fs::path dir=fs::temp_directory_path()/("qchem_it_si_lr_adopt_"+tag+"_"+std::to_string(::getpid()));
@@ -1801,7 +1801,7 @@ TEST(GPW_Si, Γ_U_FiniteDifferencePlansComplexBlocks)
                               {"minFD","off"},{"pulayDepth",8},{"pulayStart",5},{"kerkerG0",1.0},{"startingRelaxRo",0.45}};
     const nlohmann::json deck={
         {"structure","Si_diamond"}, {"kmesh",{1,1,1}}, {"basis",{{"data","SIPP_SR"}}},
-        {"solid",{{"densityEcut",20.0},{"hubbard",{{{"site",0},{"l",1},{"U_eV",0.0},{"projector","siteShells"}}}}}},
+        {"solid",{{"densityEcut",20.0},{"hubbard",{{{"site",0},{"l",1},{"U_eV",0.0},{"projector","siteLMultiplets"}}}}}},
         {"scf",scf}, {"postSCF",{{{"hubbardFiniteDifference",{{"perturb",{0}},{"alpha_eV",0.1}}}}}}};
     qchem::deck::RunSpec spec; qchem::deck::FromJson(deck, spec);
     const fs::path dir=fs::temp_directory_path()/("qchem_it_si_fd_"+std::to_string(::getpid()));
@@ -1848,7 +1848,7 @@ TEST(GPW_Si, Γ_U_Ladder_LinearResponseUIsAFixedPoint_Panel)
         {"structure","Si_diamond"}, {"kmesh",{1,1,1}}, {"basis",{{"data","SIPP_SR"}}},
         {"accelerator","Ladder"},
         {"solid",{{"densityEcut",20.0},
-                  {"hubbard",{{{"site",0},{"l",1},{"U_eV",0.0},{"projector","siteShells"}}}}}},
+                  {"hubbard",{{{"site",0},{"l",1},{"U_eV",0.0},{"projector","siteLMultiplets"}}}}}},
         {"scf",scf},
         {"postSCF",{{{"hubbardLoop",{{"estimator","linearResponse"},{"perturb",{0}},{"tolU_eV",1e-4},{"maxOuter",12}}}}}}};
     qchem::deck::RunSpec spec; qchem::deck::FromJson(deck, spec);

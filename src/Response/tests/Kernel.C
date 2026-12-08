@@ -365,8 +365,8 @@ std::unique_ptr<SolidCalculation> ConvergedSi(SpinGroup g, double alpha=0.0, dou
         BasisSet::Gaussian::Factory(BasisSet::Gaussian::BasisSetData::SIPP_SR, &cell,
                                     BasisSet::Gaussian::Engine::MnD, BasisSet::Gaussian::Angular::Cartesian));
     const SCFParams par=SiParams();
-    RunOptions o{.Nelec=8, .multiplicity = g==SpinGroup::Polarized ? 1 : 0, .spin=g, .species={{"Si",4}}, .solid={.densityEcut=20.0, .hubbard={{.site=0, .l=1, .U=U, .alpha=alpha, .alphaUp=alphaUp, .alphaDown=alphaDown, .alphaSlot=alphaSlot, .projector=qchem::Hamiltonian::HubbardProjectorKind::SiteShells}}, .responseQMeshes={ivec3_t(1,1,1)}}};
-    if (spectator) o.solid.hubbard.push_back({.site=1, .l=1, .U=0.0, .projector=qchem::Hamiltonian::HubbardProjectorKind::SiteShells});
+    RunOptions o{.Nelec=8, .multiplicity = g==SpinGroup::Polarized ? 1 : 0, .spin=g, .species={{"Si",4}}, .solid={.densityEcut=20.0, .hubbard={{.site=0, .l=1, .U=U, .alpha=alpha, .alphaUp=alphaUp, .alphaDown=alphaDown, .alphaSlot=alphaSlot, .projector=qchem::Hamiltonian::HubbardProjectorKind::SiteLMultiplets}}, .responseQMeshes={ivec3_t(1,1,1)}}};
+    if (spectator) o.solid.hubbard.push_back({.site=1, .l=1, .U=0.0, .projector=qchem::Hamiltonian::HubbardProjectorKind::SiteLMultiplets});
     o.imposeSymmetry=impose;
     o.spins={0,0};   // Si is non-magnetic: the polarized +U arm states it (OpenWork §3, 2026-10-26)
     o.scf=par; auto calc=SolidCalculation::Prepare(SolidSetup::Resolve(lat, mol, o)).TakeValue(); (void)calc->Converge();
@@ -675,7 +675,7 @@ std::unique_ptr<SolidCalculation> ConvergedSiWithD()
     Lattice_3D lat(cell, ivec3_t(2,1,1));                      // k211: at Gamma alone the E channel carries no weight (chi0 ~ 1e-12)
     std::shared_ptr<const BasisSet::Real_BS> mol(BasisSet::Gaussian::FactoryFromFile(path, &cell));
     mol=BasisSet::Gaussian::PG_Spherical::MakeSphericalLatticeView(std::move(mol));
-    RunOptions o{.Nelec=8, .multiplicity=0, .species={{"Si",4}}, .solid={.densityEcut=20.0, .hubbard={{.site=0, .l=2, .U=0.0, .projector=qchem::Hamiltonian::HubbardProjectorKind::SiteShells}}, .responseQMeshes={ivec3_t(1,1,1)}}};
+    RunOptions o{.Nelec=8, .multiplicity=0, .species={{"Si",4}}, .solid={.densityEcut=20.0, .hubbard={{.site=0, .l=2, .U=0.0, .projector=qchem::Hamiltonian::HubbardProjectorKind::SiteLMultiplets}}, .responseQMeshes={ivec3_t(1,1,1)}}};
     o.scf=SiParams(); auto calc=SolidCalculation::Prepare(SolidSetup::Resolve(lat, mol, o)).TakeValue(); (void)calc->Converge();
     EXPECT_TRUE(calc->DidConverge());
     return calc;
@@ -1398,7 +1398,7 @@ void LittleGroupEqualsFull(ivec3_t Nq, qcMesh::UnitCellKind xc=qcMesh::UnitCellK
     auto mol=std::shared_ptr<const BasisSet::Real_BS>(
         BasisSet::Gaussian::Factory(BasisSet::Gaussian::BasisSetData::SIPP_SR, &cell,
                                     BasisSet::Gaussian::Engine::MnD, BasisSet::Gaussian::Angular::Cartesian));
-    RunOptions o{.Nelec=8, .multiplicity=0, .species={{"Si",4}}, .solid={.densityEcut=20.0, .hubbard={{.site=0, .l=1, .U=0.0, .projector=qchem::Hamiltonian::HubbardProjectorKind::SiteShells}}, .responseQMeshes={ivec3_t(1,1,1)}}};
+    RunOptions o{.Nelec=8, .multiplicity=0, .species={{"Si",4}}, .solid={.densityEcut=20.0, .hubbard={{.site=0, .l=1, .U=0.0, .projector=qchem::Hamiltonian::HubbardProjectorKind::SiteLMultiplets}}, .responseQMeshes={ivec3_t(1,1,1)}}};
     o.spins={0,0};
     o.solid.littleGroupResponse=true;   // the reduced solve below: policy XCMeshInvariance builds the free run's mesh invariant, as a deck stating littleGroupK does
     SolidXCMesh(o).cellKind=qcMesh::CellKind::RecipeStated(xc);
@@ -1457,7 +1457,7 @@ std::string LittleGroupConsole(bool consumerStated)
     auto mol=std::shared_ptr<const BasisSet::Real_BS>(
         BasisSet::Gaussian::Factory(BasisSet::Gaussian::BasisSetData::SIPP_SR, &cell,
                                     BasisSet::Gaussian::Engine::MnD, BasisSet::Gaussian::Angular::Cartesian));
-    RunOptions o{.Nelec=8, .multiplicity=0, .species={{"Si",4}}, .solid={.densityEcut=20.0, .hubbard={{.site=0, .l=1, .U=0.0, .projector=qchem::Hamiltonian::HubbardProjectorKind::SiteShells}}, .responseQMeshes={ivec3_t(1,1,1)}}};
+    RunOptions o{.Nelec=8, .multiplicity=0, .species={{"Si",4}}, .solid={.densityEcut=20.0, .hubbard={{.site=0, .l=1, .U=0.0, .projector=qchem::Hamiltonian::HubbardProjectorKind::SiteLMultiplets}}, .responseQMeshes={ivec3_t(1,1,1)}}};
     o.spins={0,0};
     o.solid.littleGroupResponse=consumerStated;
     SolidXCMesh(o).cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke);

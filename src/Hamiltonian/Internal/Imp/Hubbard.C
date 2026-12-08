@@ -220,7 +220,7 @@ Hubbard_U::Hubbard_U(const std::shared_ptr<const Structure>& st, std::vector<Hub
     if (nAtomic>0)
     {
         if (nAtomic!=itsManifolds.size())
-            throw std::invalid_argument("Hubbard_U: every manifold of a run must use the same projector kind (PseudoAtomic or SiteShells)");
+            throw std::invalid_argument("Hubbard_U: every manifold of a run must use the same projector kind (PseudoAtomic or SiteLMultiplets)");
         auto set=std::make_shared<BasisSet::GaussianAtomCentredSet>();
         for (const HubbardManifold& M : itsManifolds)
         {
@@ -328,7 +328,7 @@ double SphereMoment(int a, int b, int c)
 // x R(r) -- an AoShell over that raw harmonic with norm[m] = 1/|raw_m| describes exactly them (the radial is
 // common to all m and cancels in BuildOnSiteRep's N_a/N_b), so the site group and the slots are built by
 // the SAME code a basis shell uses.
-std::vector<Symmetry::Molecule::AoShell> Hubbard_U::SetShells(size_t M) const
+std::vector<Symmetry::Molecule::AoShell> Hubbard_U::SetLMultiplets(size_t M) const
 {
     const int l=itsSet->L(M);
     Symmetry::Molecule::AoShell sh;
@@ -678,7 +678,7 @@ void Hubbard_U::BuildGeometry(const cbs_t* bs) const
     if (bs->GetNumIBS()>0 && itsEigenForm)
     {
         if (PseudoAtomic())
-            for (size_t M=0;M<itsManifolds.size();M++) BuildSymmetry(M, SetShells(M));
+            for (size_t M=0;M<itsManifolds.size();M++) BuildSymmetry(M, SetLMultiplets(M));
         else
         {
             const Selection sel = bs->GetRealIBS(0) ? Select(*bs->GetRealIBS(0)) : Select(*(*bs)[0]);

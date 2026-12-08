@@ -159,22 +159,24 @@ TEST(Deck, NonDefaultValuesSurviveTheRoundTrip)
     ASSERT_EQ(back.solid.hubbard.size(),1u); EXPECT_TRUE(back.solid.hubbard[0].orthoAtomic); EXPECT_NEAR(back.solid.hubbard[0].U,4.0/27.211386245988,1e-15);
 }
 
-// HubbardProjectorPlan D7 + increment 5: a manifold names its projector kind; the DEFAULT is pseudo-atomic, siteShells
+// HubbardProjectorPlan D7 + increment 5: a manifold names its projector kind; the DEFAULT is pseudo-atomic, siteLMultiplets
 // is said, the name round-trips, and a misspelled kind is refused.  The retired site-shell contraction: an old record's
 // inert defaults ("radial": [], "atomicRadial": false) still load; asking for a contraction is refused, naming the fix.
 TEST(Deck, AHubbardManifoldNamesItsProjectorKind)
 {
     using qchem::Hamiltonian::HubbardProjectorKind;
     RunOptions o;
-    deck::FromJson(json{{"solid",json{{"hubbard",{{{"site",0},{"l",2},{"U_eV",4.0}},{{"site",1},{"l",1},{"projector","siteShells"}}}}}}}, o);
+    deck::FromJson(json{{"solid",json{{"hubbard",{{{"site",0},{"l",2},{"U_eV",4.0}},{{"site",1},{"l",1},{"projector","siteLMultiplets"}}}}}}}, o);
     ASSERT_EQ(o.solid.hubbard.size(),2u);
     EXPECT_EQ(o.solid.hubbard[0].projector, HubbardProjectorKind::PseudoAtomic) << "the default since increment 5";
-    EXPECT_EQ(o.solid.hubbard[1].projector, HubbardProjectorKind::SiteShells);
+    EXPECT_EQ(o.solid.hubbard[1].projector, HubbardProjectorKind::SiteLMultiplets);
     const json j=deck::ToJson(o).at("solid").at("hubbard");
     EXPECT_EQ(j[0].at("projector"), "pseudoAtomic");
-    EXPECT_EQ(j[1].at("projector"), "siteShells");
+    EXPECT_EQ(j[1].at("projector"), "siteLMultiplets");
     RunOptions back; deck::FromJson(json{{"solid",json{{"hubbard",j}}}}, back);
-    EXPECT_EQ(back.solid.hubbard[1].projector, HubbardProjectorKind::SiteShells);
+    EXPECT_EQ(back.solid.hubbard[1].projector, HubbardProjectorKind::SiteLMultiplets);
+    RunOptions alias; deck::FromJson(json{{"solid",json{{"hubbard",{{{"site",0},{"l",1},{"projector","siteShells"}}}}}}}, alias);
+    EXPECT_EQ(alias.solid.hubbard[0].projector, HubbardProjectorKind::SiteLMultiplets) << "the pre-V-NO-SHELL value keeps reading as an alias";
     EXPECT_THROW(deck::FromJson(json{{"solid",json{{"hubbard",{{{"site",0},{"projector","pseudoatomic"}}}}}}}, o), std::runtime_error);
     EXPECT_NO_THROW(deck::FromJson(json{{"solid",json{{"hubbard",{{{"site",0},{"radial",json::array()},{"atomicRadial",false}}}}}}}, o));
     EXPECT_THROW(deck::FromJson(json{{"solid",json{{"hubbard",{{{"site",0},{"atomicRadial",true}}}}}}}, o), std::runtime_error);
@@ -1574,7 +1576,7 @@ TEST(Deck, AStatedXCMeshFillsTheRestFromItsKindsDefault)
 
 // THE gradient ACTION (lane A 2026-12-01; lane H's stationarity check as a deck).  Its pre-flight: a Hellmann-Feynman gradient needs a
 // STATIONARY density, so a final stage gating neither [F,D] nor Δρ is refused (controller ruling 2026-12-01, priority 1), and a +U
-// projector with no derivative yet (orthoAtomic, siteShells) is refused by name.  It round-trips.
+// projector with no derivative yet (orthoAtomic, siteLMultiplets) is refused by name.  It round-trips.
 TEST(Deck, AGradientNeedsAStationarityGateAndAPlusUProjectorWithADerivative)
 {
     auto msg=[](json d){ try { deck::RunSpec s; deck::FromJson(d,s); deck::Resolve(s); } catch (const std::runtime_error& e) { return std::string(e.what()); } return std::string("NO THROW"); };
@@ -1588,9 +1590,9 @@ TEST(Deck, AGradientNeedsAStationarityGateAndAPlusUProjectorWithADerivative)
     const std::string energyOnly=msg(base({{"scf",{{"minFD","off"},{"minDeltaRhoPerElectron","off"},{"minDeltaE",1e-8}}}}));
     EXPECT_NE(energyOnly.find("stationary density"),std::string::npos) << energyOnly;
     EXPECT_NE(energyOnly.find("To fix this, please state scf.minFD"),std::string::npos) << energyOnly;
-    const json ortho={{"site",0},{"l",1},{"U_eV",2.0},{"orthoAtomic",true}}, shells={{"site",0},{"l",1},{"U_eV",2.0},{"projector","siteShells"}};
+    const json ortho={{"site",0},{"l",1},{"U_eV",2.0},{"orthoAtomic",true}}, shells={{"site",0},{"l",1},{"U_eV",2.0},{"projector","siteLMultiplets"}};
     EXPECT_NE(msg(base({{"solid",{{"hubbard",{ortho}}}}})).find("orthoAtomic"),std::string::npos);
-    EXPECT_NE(msg(base({{"solid",{{"hubbard",{shells}}}}})).find("siteShells"),std::string::npos);
+    EXPECT_NE(msg(base({{"solid",{{"hubbard",{shells}}}}})).find("siteLMultiplets"),std::string::npos);
     EXPECT_EQ(msg(base({{"solid",{{"hubbard",{{{"site",0},{"l",1},{"U_eV",2.0}}}}}}})),"NO THROW") << "the pseudo-atomic default has its derivative";
     EXPECT_NE(msg(json{{"structure","Si_diamond"},{"postSCF",{{{"gradient",{{"cel",true}}}}}}}).find("unknown key"),std::string::npos);
 }

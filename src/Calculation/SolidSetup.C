@@ -43,10 +43,10 @@ inline Hamiltonian::HubbardManifold HubbardU(size_t site, int l, double U_eV)
 }
 //! CP2K's LOWDIN manifold, NAMED: every shell of angular momentum \a l on the site, \f$T=S^{1/2}[:,M]\f$ (the block's
 //! own columns).  The CP2K-parity route (the CP2K-gated +U tests and the CrossCode decks name it).
-inline Hamiltonian::HubbardManifold HubbardU_SiteShells(size_t site, int l, double U_eV)
+inline Hamiltonian::HubbardManifold HubbardU_SiteLMultiplets(size_t site, int l, double U_eV)
 {
     Hamiltonian::HubbardManifold M{site, l, U_eV/27.211386245988};
-    M.projector=Hamiltonian::HubbardProjectorKind::SiteShells;
+    M.projector=Hamiltonian::HubbardProjectorKind::SiteLMultiplets;
     return M;
 }
 //! The pseudo-atomic manifold, Löwdin-orthogonalised in the TRUE overlap among every ortho-atomic manifold of the run

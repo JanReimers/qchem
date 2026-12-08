@@ -1024,7 +1024,7 @@ TEST(HamiltonianForces, TheUProjectorsWithNoDerivativeAreNamedNotZero)
         RunOptions o; o.Nelec=8; o.species={{"Si",4}}; o.solid.densityEcut=20.0; o.accuracy.eps=0.0; o.label="gpw +U refusal";
         SolidXCMesh(o).cellKind=qcMesh::UnitCellKind::Uniform;
         o.solid.hubbard = ortho ? std::vector{HubbardU_OrthoAtomic(0,1,4.0), HubbardU_OrthoAtomic(1,1,4.0)}
-                                : std::vector{HubbardU_SiteShells (0,1,4.0), HubbardU_SiteShells (1,1,4.0)};
+                                : std::vector{HubbardU_SiteLMultiplets(0,1,4.0), HubbardU_SiteLMultiplets(1,1,4.0)};
         o.scf=PWStressParams(); o.scf.NMaxIter=1;
         const auto setup=SolidSetup::Resolve(Lattice_3D(PWStressCell(PWStressA()), ivec3_t(1,1,1)), {.data=BasisSet::Gaussian::BasisSetData::SIPP_SR}, o);
         auto c=SolidCalculation::Prepare(setup).TakeValue();

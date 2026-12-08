@@ -168,8 +168,9 @@ const auto kResolution = NAMES(Response::HubbardResolution, {"manifold",Response
                                {"slot",Response::HubbardResolution::Slot}, {"eigen",Response::HubbardResolution::Eigen});
 const auto kLoopEstimator = NAMES(SolidCalculation::HubbardLoop::Estimator, {"ACBN0",SolidCalculation::HubbardLoop::Estimator::ACBN0},
                                   {"linearResponse",SolidCalculation::HubbardLoop::Estimator::LinearResponse});
-const auto kProjector = NAMES(Hamiltonian::HubbardProjectorKind, {"siteShells",Hamiltonian::HubbardProjectorKind::SiteShells},
-                              {"pseudoAtomic",Hamiltonian::HubbardProjectorKind::PseudoAtomic});
+const auto kProjector = NAMES(Hamiltonian::HubbardProjectorKind, {"siteLMultiplets",Hamiltonian::HubbardProjectorKind::SiteLMultiplets},
+                              {"pseudoAtomic",Hamiltonian::HubbardProjectorKind::PseudoAtomic},
+                              {"siteShells",Hamiltonian::HubbardProjectorKind::SiteLMultiplets});   // alias, read only (V-NO-SHELL 2026-12-07)
 const auto kRadial = NAMES(RadialKind, {"MHL",RadialKind::MHL}, {"Log",RadialKind::Log}, {"Linear",RadialKind::Linear}, {"DE2",RadialKind::DE2});
 const auto kAngular= NAMES(AngularKind, {"Lebedev",AngularKind::Lebedev}, {"GaussLegendre",AngularKind::GaussLegendre}, {"none",AngularKind::None});
 using Measure = SCFParams::Measure;
@@ -483,7 +484,7 @@ void FromJson(const json& j, Hamiltonian::HubbardManifold& h, const std::string&
     f.Get("radial",radial); f.Get("atomicRadial",atomicRadial);
     if (!radial.empty() || atomicRadial)
         throw std::runtime_error("deck: "+path+": \"radial\" / \"atomicRadial\" are retired (2026-10-25) -- the +U projector is the "
-                                 "pseudo-atom orbital by default (\"projector\": \"pseudoAtomic\"); \"siteShells\" names CP2K's LOWDIN manifold");
+                                 "pseudo-atom orbital by default (\"projector\": \"pseudoAtomic\"); \"siteLMultiplets\" names CP2K's LOWDIN manifold");
     f.Get("orthoAtomic",h.orthoAtomic);
     f.GetEnum("projector",h.projector,kProjector);
     f.Done();
@@ -1385,8 +1386,8 @@ Materials::Material Resolve(RunSpec& spec)
                 for (size_t k=0;k<spec.opts.solid.hubbard.size();++k)
                 {
                     const auto& M=spec.opts.solid.hubbard[k];
-                    if (M.orthoAtomic || M.projector==qchem::Hamiltonian::HubbardProjectorKind::SiteShells)
-                        throw std::runtime_error(who+"solid.hubbard."+std::to_string(k)+" uses the "+(M.orthoAtomic ? "orthoAtomic" : "siteShells")
+                    if (M.orthoAtomic || M.projector==qchem::Hamiltonian::HubbardProjectorKind::SiteLMultiplets)
+                        throw std::runtime_error(who+"solid.hubbard."+std::to_string(k)+" uses the "+(M.orthoAtomic ? "orthoAtomic" : "siteLMultiplets")
                                                  +" +U projector, which has no force or stress yet (OpenWork 3I) -- use the default pseudo-atomic projector");
                 }
                 continue;

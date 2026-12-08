@@ -319,7 +319,7 @@ private:
     //!@{
     bool PseudoAtomic() const {return bool(itsSet);}
     template <class U> LowdinProjector<U> AtomicProjector(const BasisSet::Orbital_DFT_IBS<U,dcmplx>&) const;
-    std::vector<Symmetry::Molecule::AoShell> SetShells(size_t M) const;
+    std::vector<Symmetry::Molecule::AoShell> SetLMultiplets(size_t M) const;
     //!@}
     //! \name The derivative's pieces (Imp/Hubbard_Forces.C)
     //!@{
