@@ -991,3 +991,22 @@ TEST(MolecularPointGroupMesh, TheFoldedPoissonIsTheFullOneOnAnInvariantCharge)
             << "a free run's mesh has no orbits to fold over";
     }
 }
+
+// A PARTITION WITH EXACT ZEROS builds the invariant mesh (lane B 2026-12-08, the partition table: N2 and TeF6 under SSF threw "point has no
+// image": the N2 one is rebuilt here).  SSF's cell function is exactly 0 beyond a = 0.64 (and Laqua's at its clamp), so a point's partition weight is 0 where its
+// image's is ~1e-60 from roundoff; the maker drops both (kNegligiblePartitionWeight), and the mesh stays invariant.
+TEST(MolecularPointGroupMesh, AnSSFPartitionBuildsTheInvariantN2MeshUnderD2h)
+{
+    for (const qcMesh::PartitionCell cell : {qcMesh::PartitionCell::SSF, qcMesh::PartitionCell::Becke})
+        for (const qcMesh::PartitionNormalisation norm : {qcMesh::PartitionNormalisation::Plain, qcMesh::PartitionNormalisation::Laqua})
+        {
+            // N2 at its bond length on the molecular default recipe (MHL m 3, Lebedev 29, 80 radial): the failing run's mesh.
+            qcMesh::MeshParams mp=Params(); mp.nRadial=80; mp.mhl_m=3; mp.angularDegree=29;
+            mp.partition.cell=cell; mp.partition.normalisation=norm;
+            auto mol=Placed({Site{7, rvec3_t(-1.035,0,0)}, Site{7, rvec3_t(1.035,0,0)}}, kQ, rvec3_t(1.0,2.0,3.0));
+            Ops s; s.ops=PlacedOps(D2h(), kQ);
+            qcMesh::FoldedMesh q;
+            ASSERT_NO_THROW(q=StructureMeshMaker<Molecule>(mol).Make(mp, s)) << "cell " << int(cell) << ", normalisation " << int(norm);
+            ExpectAnOrbitConsistentFold(q);
+        }
+}

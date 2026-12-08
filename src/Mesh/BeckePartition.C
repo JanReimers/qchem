@@ -128,8 +128,10 @@ public:
     {
         if (nu<=-a) return 1.0;
         if (nu>= a) return 0.0;
-        const double x=nu/a, x2=x*x;
-        return 0.5*(1.0-(x*(35.0+x2*(-35.0+x2*(21.0-5.0*x2))))/16.0);
+        // THE FACTORED FORM: 1 - z(x) has a fourfold root at x = 1, 1 - z = (1-x)^4 (5x^3 + 20x^2 + 29x + 16)/16, so s goes to 0 smoothly
+        // instead of leaving 2^-54 of 1 - z's cancellation where z rounds to just below 1 (an exact zero's image read 5.6e-17).
+        const double x=nu/a, u=1.0-x, u2=u*u;
+        return u2*u2*(16.0+x*(29.0+x*(20.0+5.0*x)))/32.0;
     }
     std::string Name() const {return "Stratmann-Scuseria-Frisch 1996 cell (a = 0.64)";}
 };

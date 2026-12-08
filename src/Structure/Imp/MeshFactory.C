@@ -60,6 +60,14 @@ namespace {
 //! ~6.4e3 and ~1e2 times per point, measured at ~0.03% of the build, and stay ungated for legibility.
 using qcMesh::BeckePointCost;   // the census (qcMesh::PeriodicBeckeWeight fills it)
 
+//! \brief A point whose PARTITION weight is below this is dropped from an atom-centred mesh.  Not a calibration and not a screen of the
+//! integral (such a point carries at most 1e-15 of its template weight): a SYMMETRY requirement.  A cell function near zero is
+//! \f$s=\tfrac12(1-f)\f$ with \f$f\f$ rounding to 1: EXACTLY 0 at one point and \f$2^{-54}\approx5.6\times10^{-17}\f$ at its image
+//! under a group op.  Dropping on w <= 0 kept the image and not the point, and the invariant molecular mesh threw "point has no image"
+//! (lane B 2026-12-08, the partition table: N2 and TeF6 under SSF; measured P = 5.551115e-17 against 0).  So the threshold sits above that
+//! roundoff floor (every other factor is <= 1, so the noise is at most \f$2^{-54}\f$), and far below anything that integrates.
+inline constexpr double kNegligiblePartitionWeight=1e-15;
+
 //! \brief THE PERIODIC BECKE MESH's WEIGHT RESPONSE (qcMesh::MeshWeightResponse; lane B 2026-11-19, the XC term's grid response on the
 //! Becke mesh).  Installed by MakePeriodicBeckeMesh, which alone knows how the weights were made: each kept point g of site a carries
 //! w_g = w_q W_a(R_a + u_g), w_q its template weight, W_a the periodic partition (qcMesh::PeriodicBeckeWeight).  So for f held per point,
@@ -292,7 +300,7 @@ qcMesh::Mesh MakePeriodicBeckeMesh(const UnitCell& cell, const qcMesh::MeshParam
             // THE ONE PARTITION (qcMesh::PeriodicBeckeWeight, lane B 2026-11-19): the build and its geometry derivative are one computation.
             const double w=qcMesh::PeriodicPartitionWeight(cell, R, dPlane, ia, r, *part, eps, im, target, pc, census);
             if (census) { pc.im=unsigned(im.size()); cost[q]=pc; }
-            if (w>0)   // wrapped into the home cell; slot-indexed so the threaded build stays ordered
+            if (w>=kNegligiblePartitionWeight)   // wrapped into the home cell; slot-indexed so the threaded build stays ordered
             {
                 const rvec3_t f=cell.ToFractional(r);
                 keep[q]=1;
@@ -872,7 +880,7 @@ static qcMesh::Mesh AtomCentredMesh(const Structure& atoms, const qcMesh::MeshPa
 
             // ONE home for the partition weight: the force's grid response differentiates exactly this (qchem.Mesh.BeckePartition)
             const double w=part->Weight(R, ia, r);
-            if (w<=0.0) continue;
+            if (w<kNegligiblePartitionWeight) continue;
             out.Append(r, wts[q]*w, r-R[ia]);   // the owner offset: the point rides its atom (the weight response)
             if (sym) kept[ia].push_back({r-R[ia], wts[q]*w});
         }
