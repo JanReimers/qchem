@@ -563,3 +563,192 @@ TEST(LatticeSeries, KernelBoundHolds_MnO)   { KernelBoundHolds(BasisSetData::VAL
 TEST(LatticeSeries, KernelBoundHolds_Water) { KernelBoundHolds(BasisSetData::DZVP, WaterBox(), "water dzvp (contracted)"); }
 TEST(LatticeSeries, ScreenedSeriesConverges_Si)  { ScreenedSeriesConverges(BasisSetData::SIPP_SR, SiCell(), "Si SIPP_SR"); }
 TEST(LatticeSeries, ScreenedSeriesConverges_MnO) { ScreenedSeriesConverges(BasisSetData::VALENCE_LOWQ_VA, MnOCell(), "MnO valence (d shells)"); }
+
+// THE PRIMITIVE-PAIR LEVEL GATES (lane S 2026-12-07; user ruling that day: "I would think there should be no code path leads to diffuse
+// pairs being cached in the finest grid").  A CONTRACTED shell pair is a sum of primitive pairs; each is collocated and gathered on the
+// level ITS OWN exponent asks for, never on its shell pair's (the shell pair's level is set by its most compact primitives).  LiCoO2
+// DZVP-MOLOPT-SR walked all 291k cubes on the 60^3 rung before this (OpenWork §4, the collocation row).  On the dzvp water box the O and H
+// contractions carry sharp primitives (every shell pair routes to the fine level) and diffuse ones (their primitive pairs belong on the
+// coarse level), so the census (QCHEM_DIAGNOSTICS collocate_census, the kernel's own tally) must show: no cube finer than its own level, the
+// coarse level populated, and fewer box points than the shell-pair routing walked.  At Gamma and on a FOLDED two-block collocation.
+import qchem.Reporting;
+import qchem.Diagnostics;
+namespace
+{
+//! The census ladder: a fine level at 120 Ha and a coarse one at 30 Ha.  The routing bound is ecut >= 2 p ln(1/1e-7) = 32.2 p, so the
+//! primitive pairs with p < 0.93 (the dzvp diffuse H and O pairs) belong on the coarse level, while every contraction pair carries a sharp
+//! primitive and routed to the fine one (Two()'s 7.5 Ha coarse level takes only p < 0.23, which this basis does not have).
+Ladder CensusLadder() { return {{ivec3_t(48,48,48), ivec3_t(24,24,24)}, {120.0, 30.0}}; }
+//! relFieldSharp = 0: the HartreeOnly routing of a Becke-XC run (LiCoO2's), with no field floor.  Under the default (V_xc on the raster) the
+//! floor seats every pair at the reference level or finer whatever its exponent, so there is no coarse level for a diffuse pair to reach.
+constexpr double kHartreeOnly=0.0;
+struct CensusRead { long finer=-1, walkedCubes=0, contractionCubes=0, coarseCubes=0; double walkedPts=0, contractionPts=0; };
+CensusRead ReadCensus(const report::json& r)
+{
+    CensusRead c;
+    if (!r.contains("collocateCensus")) return c;
+    const report::json& s=r.at("collocateCensus");
+    c.finer      =s.at("finerThanOwn").get<long>();
+    c.walkedCubes=s.at("walked").at("cubes").get<long>();
+    c.walkedPts  =s.at("walked").at("boxPoints").get<double>();
+    c.contractionCubes =s.at("contractionRouted").at("cubes").get<long>();
+    c.contractionPts   =s.at("contractionRouted").at("boxPoints").get<double>();
+    c.coarseCubes=s.at("walked").at("cubesByLevel").at(1).get<long>();   // Two(): level 1 is the coarse one
+    return c;
+}
+void ExpectOwnLevels(const CensusRead& c, const char* what)
+{
+    std::printf("  [primitive levels] %-22s cubes %ld (coarse %ld), finer than own %ld; box points %.3e walked vs %.3e shell-routed\n",
+                what, c.walkedCubes, c.coarseCubes, c.finer, c.walkedPts, c.contractionPts);
+    ASSERT_GE(c.finer, 0) << what << ": the census did not report (collocate_census)";
+    EXPECT_EQ(c.finer, 0) << what << ": a primitive pair was collocated on a finer level than its own exponent needs";
+    EXPECT_EQ(c.walkedCubes, c.contractionCubes) << what << ": the same cubes, only their levels move";
+    EXPECT_GT(c.coarseCubes, 0) << what << ": the diffuse primitive pairs must reach the coarse level (else this gate tests nothing)";
+    EXPECT_LT(c.walkedPts, c.contractionPts) << what << ": per-primitive routing must walk fewer box points than the shell-pair routing";
+}
+} // namespace
+TEST(M_PrimitiveLevels, ContractedPairsCollocateOnTheirOwnLevel_Gamma)
+{
+    const UnitCell cell=WaterBox();
+    const Periodic p=Make(BasisSetData::DZVP, cell, false);
+    ASSERT_TRUE(p.lc);
+    const Ladder L=CensusLadder();
+    const mat_t<dcmplx> dD=RandomMatrix(p.n, 0x5DEECE66DULL, true);
+    chmat_t D(p.n); for (size_t i=0;i<p.n;i++) for (size_t j=i;j<p.n;j++) D(i,j)=dcmplx(dD(i,j).real(),0.0);
+    Diagnostics::Scoped on("collocate_census");
+    report::Run run("M_PrimitiveLevels Gamma");
+    (void)p.lc->CollocateDensity(D, PhaseOf(rvec3_t(0,0,0)), cell, L.N, L.ecut, GeometryOnlyScreener(CollocationEps()), kHartreeOnly);
+    ExpectOwnLevels(ReadCensus(report::CurrentRunReport()), "water dzvp, Gamma");
+}
+TEST(M_PrimitiveLevels, ContractedPairsCollocateOnTheirOwnLevel_FoldedK)
+{
+    const UnitCell cell=WaterBox();
+    const Periodic p=Make(BasisSetData::DZVP, cell, false);
+    ASSERT_TRUE(p.lc);
+    const Ladder L=CensusLadder();
+    const mat_t<dcmplx> d1=RandomMatrix(p.n, 0x2545F4914F6CDD1DULL, true), d2=RandomMatrix(p.n, 0x9E3779B97F4A7C15ULL, true);
+    chmat_t D1(p.n), D2(p.n);
+    for (size_t i=0;i<p.n;i++) for (size_t j=i;j<p.n;j++) { D1(i,j)=d1(i,j); D2(i,j)=d2(i,j); }
+    const LatticeSum1E::cellphase_t ph1=PhaseOf(rvec3_t(0.25,0.0,0.125)), ph2=PhaseOf(rvec3_t(-0.25,0.0,-0.125));
+    Diagnostics::Scoped on("collocate_census");
+    report::Run run("M_PrimitiveLevels folded k");
+    (void)p.lc->CollocateDensityFolded({{&D1,&ph1},{&D2,&ph2}}, cell, L.N, L.ecut, GeometryOnlyScreener(CollocationEps()), kHartreeOnly);
+    ExpectOwnLevels(ReadCensus(report::CurrentRunReport()), "water dzvp, folded k");
+}
+//! The collocation and the gather route each primitive pair IDENTICALLY, so they stay EXACT adjoints on a contracted basis with
+//! primitive pairs on both levels: sum_L w_L <rho_L, V_L> = Re Tr(D h[V]), at Gamma and at a non-TRIM k (complex D and h).
+TEST(M_PrimitiveLevels, ContractedCollocateAndGatherAreExactAdjoints)
+{
+    const UnitCell cell=WaterBox();
+    const Periodic p=Make(BasisSetData::DZVP, cell, false);
+    ASSERT_TRUE(p.lc);
+    const Ladder L=CensusLadder();   // primitive pairs on BOTH levels (the census tests show 332 of 1108 on the coarse one)
+    const GeometryOnlyScreener screen(CollocationEps());
+    for (const rvec3_t& k : {rvec3_t(0,0,0), rvec3_t(0.25,0.0,0.125)})
+    {
+        const bool gamma=(k.x==0.0 && k.y==0.0 && k.z==0.0);
+        const mat_t<dcmplx> dD=RandomMatrix(p.n, 0xD1B54A32D192ED03ULL, true);
+        chmat_t D(p.n);
+        for (size_t i=0;i<p.n;i++) for (size_t j=i;j<p.n;j++) D(i,j)= gamma ? dcmplx(dD(i,j).real(),0.0) : dD(i,j);
+        const std::vector<rvec_t> rho=p.lc->CollocateDensity(D, PhaseOf(k), cell, L.N, L.ecut, screen, kHartreeOnly);
+        std::vector<rvec_t> V(rho.size());
+        unsigned long long r=0x853C49E6748FEA9BULL;
+        for (size_t l=0;l<V.size();l++)
+        {
+            V[l]=rvec_t(rho[l].size());
+            for (size_t g=0;g<V[l].size();g++) { r^=r<<13; r^=r>>7; r^=r<<17; V[l][g]=double(r%2000)/1000.0-1.0; }
+        }
+        const chmat_t h=p.lc->IntegratePotential(V, PhaseOf(k), cell, L.N, L.ecut, screen, 0.0, nullptr, 0.0, kHartreeOnly);
+        double lhs=0.0, scale=0.0;
+        for (size_t l=0;l<V.size();l++)
+        {
+            const double w=cell.GetCellVolume()/double(V[l].size());
+            for (size_t g=0;g<V[l].size();g++) { lhs+=w*rho[l][g]*V[l][g]; scale+=w*std::abs(rho[l][g]*V[l][g]); }
+        }
+        dcmplx rhs(0.0);
+        for (size_t i=0;i<p.n;i++) for (size_t j=0;j<p.n;j++) rhs+=dcmplx(D(i,j))*dcmplx(h(j,i));
+        std::printf("  [primitive levels adjoint] k=(%g,%g,%g)  <rho,V> %.15e  Re Tr(D h) %.15e  |diff| %.2e (scale %.2e), Im %.2e\n",
+                    k.x,k.y,k.z, lhs, rhs.real(), std::abs(lhs-rhs.real()), scale, std::abs(rhs.imag()));
+        ASSERT_GT(scale, 1e-6) << "the pairing must be non-trivial";
+        EXPECT_LT(std::abs(lhs-rhs.real()), 1e-13*scale) << "collocate and gather are not exact adjoints at k=("<<k.x<<","<<k.y<<","<<k.z<<")";
+        EXPECT_LT(std::abs(rhs.imag()), 1e-13*scale) << "Tr(D h) must be real (both Hermitian)";
+    }
+}
+//! The STATIC-FIELD gather (the local PP's long tail, \c StaticFieldRoute) routes every primitive pair by the harmonic rule too.  Before the
+//! 2026-12-07 face change it took an explicit level per FUNCTION pair, i.e. the contraction pair's, so a contracted basis put its diffuse
+//! primitive pairs on the field's finest level (LiCoO2: the 1470 s local-PP LONG setup).  beta = 1 and eps = 1e-6: a primitive pair with
+//! p < 0.9 needs ecut <= 2 ln(1e6) p/(p+1) < 13 Ha, so it belongs on the 30 Ha level whatever its contraction carries.
+TEST(M_PrimitiveLevels, StaticFieldGatherRoutesEachPrimitivePair)
+{
+    const UnitCell cell=WaterBox();
+    const Periodic p=Make(BasisSetData::DZVP, cell, false);
+    ASSERT_TRUE(p.lc);
+    const Ladder L=CensusLadder();
+    const GeometryOnlyScreener screen(CollocationEps());
+    const StaticFieldRoute field{1.0, std::log(1e6)};
+    std::vector<rvec_t> V(L.N.size());
+    unsigned long long r=0x2545F4914F6CDD1DULL;
+    for (size_t l=0;l<V.size();l++)
+    {
+        V[l]=rvec_t(size_t(L.N[l].x)*L.N[l].y*L.N[l].z);
+        for (size_t g=0;g<V[l].size();g++) { r^=r<<13; r^=r>>7; r^=r<<17; V[l][g]=double(r%2000)/1000.0-1.0; }
+    }
+    const mat_t<dcmplx> dD=RandomMatrix(p.n, 0x5DEECE66DULL, true);
+    chmat_t D(p.n); for (size_t i=0;i<p.n;i++) for (size_t j=i;j<p.n;j++) D(i,j)=dcmplx(dD(i,j).real(),0.0);
+    Diagnostics::Scoped on("collocate_census");
+    report::Run run("M_PrimitiveLevels static field");
+    (void)p.lc->IntegratePotential(V, PhaseOf(rvec3_t(0,0,0)), cell, L.N, L.ecut, screen, 0.0, nullptr, 0.0, kHartreeOnly, &field);
+    (void)p.lc->IntegratePotentialPullback(V, D, PhaseOf(rvec3_t(0,0,0)), cell, L.N, L.ecut, screen, kHartreeOnly, &cell, &field);
+    const report::json& rep=report::CurrentRunReport();
+    for (const char* key : {"staticGatherCensus", "pullbackCensus"})
+    {
+        ASSERT_TRUE(rep.contains(key)) << key << ": the census did not report";
+        const long finer=rep.at(key).at("finerThanOwn").get<long>(), coarse=rep.at(key).at("cubesByLevel").at(1).get<long>();
+        std::printf("  [primitive levels] static field %-18s coarse cubes %ld, finer than own %ld\n", key, coarse, finer);
+        EXPECT_EQ(finer, 0) << key << ": a primitive pair was gathered on a finer level than the static rule asks";
+        EXPECT_GT(coarse, 0) << key << ": the diffuse primitive pairs must reach the coarse level (else this gate tests nothing)";
+    }
+}
+//! THE REFERENCE WALK routes per primitive pair too (the user's "no code path"): forced onto the walk (a test's CollocationRoute), the
+//! collocation and a JET gather (the pullback, which takes the walk in production when a g shell puts lp past kMaxPoly) walk no box finer
+//! than its own level, and agree with the separable kernel -- which routes the same way -- to roundoff.
+TEST(M_PrimitiveLevels, TheReferenceWalkRoutesEachPrimitivePair)
+{
+    const UnitCell cell=WaterBox();
+    ::qchem::BasisSet::Gaussian::CollocationRoute walk; walk.contractCube=false;
+    const Periodic w=Make(BasisSetData::DZVP, cell, false, walk), c=Make(BasisSetData::DZVP, cell, false);
+    ASSERT_TRUE(w.lc && c.lc);
+    const Ladder L=CensusLadder();
+    const GeometryOnlyScreener screen(CollocationEps());
+    const rvec3_t k(0.25,0.0,0.125);
+    const mat_t<dcmplx> dD=RandomMatrix(w.n, 0xD1B54A32D192ED03ULL, true);
+    chmat_t D(w.n); for (size_t i=0;i<w.n;i++) for (size_t j=i;j<w.n;j++) D(i,j)=dD(i,j);
+    std::vector<rvec_t> rhoW, rhoC; rvec3vec_t GW, GC;
+    {
+        Diagnostics::Scoped on("collocate_census");
+        report::Run run("M_PrimitiveLevels reference walk");
+        rhoW=w.lc->CollocateDensity(D, PhaseOf(k), cell, L.N, L.ecut, screen, kHartreeOnly);
+        const CensusRead cr=ReadCensus(report::CurrentRunReport());
+        std::printf("  [primitive levels] reference walk collocation: walked boxes %ld (coarse %ld), finer than own %ld\n",
+                    cr.walkedCubes, cr.coarseCubes, cr.finer);
+        EXPECT_EQ(cr.finer, 0) << "the walk collocated a primitive pair finer than its own level";
+        EXPECT_GT(cr.coarseCubes, 0) << "the walk's diffuse primitive pairs must reach the coarse level";
+        GW=w.lc->IntegratePotentialPullback(rhoW, D, PhaseOf(k), cell, L.N, L.ecut, screen, kHartreeOnly, &cell);
+        const report::json& pb=report::CurrentRunReport().at("pullbackCensus");
+        std::printf("  [primitive levels] reference walk pullback (jets): coarse boxes %ld, finer than own %ld\n",
+                    pb.at("cubesByLevel").at(1).get<long>(), pb.at("finerThanOwn").get<long>());
+        EXPECT_EQ(pb.at("finerThanOwn").get<long>(), 0) << "the jet walk gathered a primitive pair finer than its own level";
+        EXPECT_GT(pb.at("cubesByLevel").at(1).get<long>(), 0);
+    }
+    rhoC=c.lc->CollocateDensity(D, PhaseOf(k), cell, L.N, L.ecut, screen, kHartreeOnly);
+    GC=c.lc->IntegratePotentialPullback(rhoW, D, PhaseOf(k), cell, L.N, L.ecut, screen, kHartreeOnly, &cell);
+    double dr=0, sr=0;
+    for (size_t l=0;l<rhoW.size();l++) for (size_t g=0;g<rhoW[l].size();g++) { dr=std::max(dr,std::abs(rhoW[l][g]-rhoC[l][g])); sr=std::max(sr,std::abs(rhoC[l][g])); }
+    double dg=0, sg=0;
+    auto len=[](const rvec3_t& v){ return std::sqrt(v.x*v.x+v.y*v.y+v.z*v.z); };
+    for (size_t a=0;a<GC.size();a++) { dg=std::max(dg, len(GW[a]-GC[a])); sg=std::max(sg, len(GC[a])); }
+    std::printf("  [primitive levels] walk vs kernel: max|drho| %.2e (max|rho| %.2e), max|dG| %.2e (max|G| %.2e)\n", dr, sr, dg, sg);
+    ASSERT_GT(sr, 1e-6); ASSERT_GT(sg, 1e-8);
+    EXPECT_LT(dr, 1e-9*sr) << "the routed walk and the kernel collocate different densities";
+    EXPECT_LT(dg, 1e-9*sg) << "the routed jet walk and the kernel's jets pull back different gradients";
+}
