@@ -4723,12 +4723,17 @@ diagonalisation lands at -9.33 from the same seed.
 **Defect 1, the engage READING.**  `tIrrepWF` holds a ZERO D' until its first fill, so the seed Fock's `UseFD` read [F',0] = 0 exactly,
 and `CanLineSearch` at iteration 1 engaged GDM under ANY gate.  Fix (`SCFAcceleratorGDM`, `itsEnMeasured`): a reading counts only when it
 was taken against a density -- orbitals held, or a non-zero D' (a Ladder rung fed DIIS-era densities keeps engaging as before).
+REVISED on lane B's review (756a2a5f0): decided at the COMPOSITE, not per block.  Each irrep reports `SawADensity()`; `CanLineSearch`
+engages when every block is `Ready()` and at least ONE saw a density, so an empty irrep (CH4 C2v a2, D' = 0 for good) cannot veto the
+step.  Gate: SCFTrace's CH4 C2v HF Ladder asserts a geodesic (t_ls) on every row after the hand-off (the per-block rule fails row 10).
 
 **Defect 2, the engage GATE.**  The molecular defaults gave standalone GDM DIIS's gate, and `DIISEngageGate` is 100 on a density Fock
 (DIIS engages from iteration 0 there).  So even with defect 1 fixed, iteration 1's diagonalisation committed a full geodesic from the
 seed orbitals at [F,D] 23 (same +41.97).  GDM's geodesic is a LOCAL quadratic model; a stated gate of 1.0 converged in 15 iterations, the
 Z-scaled 0.25 in 20.  Fix (policy layer, `MolecularAcceleratorDefaults(diisGate, gdmGate)`): a molecule's GDM keeps the Z-scaled gate on
-every model, as the atom always did; a stated `gdm.engageBelowFD` still wins.
+every model, as the atom always did; a stated `gdm.engageBelowFD` still wins.  756a2a5f0 makes the atom's GDM gate its own too (a stated
+`diis.engageBelowFD` moves DIIS only; the retired `directmin` alias is `gdm.engageBelowFD` 1e10) and files both gates as the policy row
+`AcceleratorEngageGates` (molecule and atom: stated / a density Fock / Z-scaled).  Same 11 movers on the re-sweep.
 
 **Movers (short sweep vs land39, 2165/2165 green): 11, iterations only, every energy unchanged** -- solid GDM stages from a carried
 density, which used to engage at iteration 1 on defect 1's fake zero and now take one fixed-point step first: 9 fewer (GDMResumeReads
