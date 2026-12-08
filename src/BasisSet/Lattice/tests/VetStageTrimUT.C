@@ -15,7 +15,7 @@ import qchem.UnitCell;
 import qchem.Lattice_3D;
 import qchem.BasisSet;
 import qchem.BasisSet.Orbital_1E_IBS;              // Overlap() on the Bloch blocks
-import qchem.BasisSet.Gaussian.Point.Factory;      // Gaussian::Factory + ShellTrim
+import qchem.BasisSet.Gaussian.Point.Factory;      // Gaussian::Factory + LMultipletTrim
 import qchem.BasisSet.Lattice.BasisSet;            // VetStageTrim, GPWFactory, GPWParams
 import qchem.BasisSet.Internal.BasisSetImp;        // BasisSetImp<dcmplx>::GetChild (tests may cheat)
 import qchem.LASolver;                             // PivotedCholeskyDrops(S, tol)
@@ -25,13 +25,13 @@ import qchem.Structure.MeshFactory;   // MakeMeshMaker (the GPW block demands it
 using namespace qchem;
 using BasisSet::Real_BS;
 using BasisSet::Gaussian::BasisSetData;
-using BasisSet::Gaussian::ShellTrim;
+using BasisSet::Gaussian::LMultipletTrim;
 
 namespace
 {
 const double kTol=1e-4;   // the NiO runs' orthoTol
 
-std::shared_ptr<const Real_BS> NaBasis(const Structure& st, const ShellTrim& t={})
+std::shared_ptr<const Real_BS> NaBasis(const Structure& st, const LMultipletTrim& t={})
 {
     return std::shared_ptr<const Real_BS>(BasisSet::Gaussian::Factory(BasisSetData::VALENCE_LOWQ_VA, &st,
         BasisSet::Gaussian::Engine::MnD, BasisSet::Gaussian::Angular::Cartesian, t));   // s,p only: Cartesian == pure
@@ -69,10 +69,10 @@ TEST(VetStageTrim, ReaderRemovesExactlyTheNamedShell)
     UnitCell one(30.0);
     one.AddAtom(11,{0.5,0.5,0.5});
     const size_t n0=NaBasis(one)->GetNumFunctions();
-    ShellTrim s;  s.shells.push_back({11,0,{0.15}});
-    ShellTrim p;  p.shells.push_back({11,1,{0.09}});
-    ShellTrim no; no.shells.push_back({11,0,{0.1234}});   // no such shell: nothing happens
-    ShellTrim f;  f.shells.push_back({9,0,{0.15}});       // wrong element: nothing happens
+    LMultipletTrim s;  s.removed.push_back({11,0,{0.15}});
+    LMultipletTrim p;  p.removed.push_back({11,1,{0.09}});
+    LMultipletTrim no; no.removed.push_back({11,0,{0.1234}});   // no such shell: nothing happens
+    LMultipletTrim f;  f.removed.push_back({9,0,{0.15}});       // wrong element: nothing happens
     EXPECT_EQ(NaBasis(one,s )->GetNumFunctions(), n0-1);
     EXPECT_EQ(NaBasis(one,p )->GetNumFunctions(), n0-3);
     EXPECT_EQ(NaBasis(one,no)->GetNumFunctions(), n0);
@@ -83,7 +83,7 @@ TEST(VetStageTrim, DiluteCellNeedsNoTrim)
 {
     UnitCell cell=TwoNa(20.0);
     Lattice_3D lat(cell, ivec3_t(2,2,2));
-    auto make=[&](const ShellTrim& t){ return NaBasis(cell,t); };
+    auto make=[&](const LMultipletTrim& t){ return NaBasis(cell,t); };
     auto r=BasisSet::Lattice::VetStageTrim(lat, MakeMeshMaker(lat.GetUnitCell()), make, {}, kTol);
     EXPECT_TRUE(r.trim.empty());
     EXPECT_EQ(r.mol->GetNumFunctions(), NaBasis(cell)->GetNumFunctions());
@@ -94,16 +94,16 @@ TEST(VetStageTrim, CompressedCellTrimsWholeElementMostDiffuseFirstAndLeavesNothi
     UnitCell cell=TwoNa(5.0);                       // compressed: the diffuse Na s/p overlap into near-dependence
     Lattice_3D lat(cell, ivec3_t(2,2,2));
     ASSERT_GT(OrthoDrops(lat, NaBasis(cell)), 0u) << "the compressed cell must be near-dependent, or this test tests nothing";
-    auto make=[&](const ShellTrim& t){ return NaBasis(cell,t); };
+    auto make=[&](const LMultipletTrim& t){ return NaBasis(cell,t); };
     auto r=BasisSet::Lattice::VetStageTrim(lat, MakeMeshMaker(lat.GetUnitCell()), make, {}, kTol);
     ASSERT_FALSE(r.trim.empty());
     // The first cut is the most diffuse shell in the block: Na p alpha=0.09.
-    EXPECT_EQ(r.trim.shells[0].Z, 11);
-    EXPECT_EQ(r.trim.shells[0].l, 1);
-    EXPECT_NEAR(r.trim.shells[0].exponents[0], 0.09, 1e-12);
+    EXPECT_EQ(r.trim.removed[0].Z, 11);
+    EXPECT_EQ(r.trim.removed[0].l, 1);
+    EXPECT_NEAR(r.trim.removed[0].exponents[0], 0.09, 1e-12);
     // Every trimmed shell leaves BOTH sites: the count drops by 2 sites x (2l+1) per shell.
     size_t removed=0;
-    for (const auto& s : r.trim.shells) removed+=2*(2*s.l+1);
+    for (const auto& s : r.trim.removed) removed+=2*(2*s.l+1);
     EXPECT_EQ(r.mol->GetNumFunctions(), NaBasis(cell)->GetNumFunctions()-removed);
     // And the ortho step now has nothing to drop in ANY k-block.
     EXPECT_EQ(OrthoDrops(lat, r.mol), 0u);

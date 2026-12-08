@@ -7,7 +7,7 @@ import qchem.Reporting;       // basis.elements rows, only inside an open "basis
 namespace qchem::BasisSet::Gaussian
 {
 
-std::vector<ReadShell> ReadShells(Reader& bsr, const Structure& cl, bool spherical)
+std::vector<ReadContraction> ReadContractions(Reader& bsr, const Structure& cl, bool spherical)
 {
     namespace rpt = qchem::report;
     // Announced where a caller set a home for it: the orbital basis's `basis` section, or a fit's own `fitbasis` row (D-REPORT-TREE-REVIEW
@@ -18,7 +18,7 @@ std::vector<ReadShell> ReadShells(Reader& bsr, const Structure& cl, bool spheric
     if (report) for (const Site& site : cl.Sites()) ++atoms[site.Z];
     std::map<int,bool> reported;                   // Z -> its row filed (once per element, from its first site)
 
-    std::vector<ReadShell> out;
+    std::vector<ReadContraction> out;
     for (const Site& site : cl.Sites())
     {
         const size_t first=out.size();
@@ -41,13 +41,13 @@ std::vector<ReadShell> ReadShells(Reader& bsr, const Structure& cl, bool spheric
                 ++perL[l];
                 nFunctions+= spherical ? size_t(2*l+1) : size_t((l+1)*(l+2)/2);
             }
-        std::string shells;
-        for (const auto& [l,n] : perL) shells+=(shells.empty() ? "" : " ")+std::to_string(n)+(l<8 ? std::string(1,"spdfghik"[l]) : "(l="+std::to_string(l)+")");
+        std::string perLCounts;
+        for (const auto& [l,n] : perL) perLCounts+=(perLCounts.empty() ? "" : " ")+std::to_string(n)+(l<8 ? std::string(1,"spdfghik"[l]) : "(l="+std::to_string(l)+")");
         rpt::Row row("elements");
         rpt::Set("element",    thePeriodicTable().GetSymbol(site.Z));
         rpt::Set("Z",          (long)site.Z);
         rpt::Set("atoms",      (long)atoms[site.Z]);
-        rpt::Set("shells",     shells);
+        rpt::Set("contractions", perLCounts);
         rpt::Set("nFunctions", (long)nFunctions);
     }
     return out;

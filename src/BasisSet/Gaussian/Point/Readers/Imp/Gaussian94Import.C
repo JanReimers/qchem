@@ -37,7 +37,7 @@ std::string Preamble(std::string s)
     return s;
 }
 
-struct Shell
+struct ExponentSet   // one Gaussian-94 block: one exponent list shared by its labels (SP = an S and a P contraction)
 {
     std::string                           labels;    //!< "S", "SP", "D", ...
     std::vector<std::string>              exponents;
@@ -91,7 +91,7 @@ Outcome<ImportedBasis, std::string> ImportGaussian94(const std::string& text, co
         out.elements.push_back(SYM);
         ++i;
 
-        std::vector<Shell> shells;
+        std::vector<ExponentSet> sets;
         for (;;)
         {
             if (i>=lines.size()) return O::Fail("element "+sym+" has no '****' terminator");
@@ -101,7 +101,7 @@ Outcome<ImportedBasis, std::string> ImportGaussian94(const std::string& text, co
             if (lines[i].find("-ECP")!=std::string::npos)
                 return O::Fail("an ECP block in element "+sym+where(i)+": the library has no route for effective core potentials yet");
             if (h.size()!=3) return O::Fail("element "+sym+": expected a shell header '<L> <n> <scale>'"+where(i)+", found '"+lines[i]+"'");
-            Shell s;
+            ExponentSet s;
             for (char c : h[0])
             {
                 const char* p=std::strchr(kLabels, std::toupper((unsigned char)c));
@@ -134,13 +134,13 @@ Outcome<ImportedBasis, std::string> ImportGaussian94(const std::string& text, co
                 }
                 s.coeffs.push_back(row);
             }
-            shells.push_back(std::move(s));
+            sets.push_back(std::move(s));
         }
-        if (shells.empty()) return O::Fail("element "+sym+" has no shells");
+        if (sets.empty()) return O::Fail("element "+sym+" has no shells");
 
         // Write the element: one contraction per label (an SP shell is its S and its P on the same exponents -- exact).
         body<<" "<<SYM<<"   0\n";
-        for (const Shell& s : shells)
+        for (const ExponentSet& s : sets)
         {
             if (s.labels.size()>1) ++splitSP;
             for (size_t c=0; c<s.labels.size(); ++c)

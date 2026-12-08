@@ -20,7 +20,7 @@ export module qchem.BasisSet.Gaussian.Point.Factory;
 import std.compat;
 export import qchem.BasisSet;
 export import qchem.Structure;
-export import qchem.BasisSet.Gaussian.Point.ShellTrim;   // the vet-stage trim the data file is read through
+export import qchem.BasisSet.Gaussian.Point.LMultipletTrim;   // the vet-stage trim the data file is read through
 
 export namespace qchem::BasisSet::Gaussian
 {
@@ -80,19 +80,19 @@ export namespace qchem::BasisSet::Gaussian
     //! written.  Applied by a Reader decorator, so every engine/angular combination honours it alike.
     Real_BS* Factory(BasisSetData data, const Structure* cl,
                      Engine engine = Engine::MnD, Angular angular = Angular::Cartesian,
-                     const ShellTrim& trim = {});
+                     const LMultipletTrim& trim = {});
     //! The retired json door (OOD-SOLID V-JSON-AT-THE-EDGE, lane B 2026-12-03) fails to COMPILE: nlohmann::json converts implicitly to any
     //! enum, so a leftover \c Factory(json, cl) would otherwise bind to the \c BasisSetData overload and throw a json type_error at RUN
     //! time (two ResponseKernel tests did, on the first sweep).  Any first argument but a \c BasisSetData lands here, deleted.
     template <class Arg> requires (!std::is_same_v<std::remove_cvref_t<Arg>, BasisSetData>)
-    Real_BS* Factory(const Arg&, const Structure*, Engine = Engine::MnD, Angular = Angular::Cartesian, const ShellTrim& = {}) = delete;
+    Real_BS* Factory(const Arg&, const Structure*, Engine = Engine::MnD, Angular = Angular::Cartesian, const LMultipletTrim& = {}) = delete;
 
     //! The same, from a basis FILE rather than a registered \c BasisSetData: \a bsdFile is a bare name in the shipped
     //! BasisSetData directory, or any path (contains a '/') -- the deck's \c basis.file override, so a new .bsd can be
     //! tried without touching the registry or rebuilding.  \c Factory(BasisSetData,...) is this with the registered name.
     Real_BS* FactoryFromFile(const std::string& bsdFile, const Structure* cl,
                              Engine engine = Engine::MnD, Angular angular = Angular::Cartesian,
-                             const ShellTrim& trim = {});
+                             const LMultipletTrim& trim = {});
 
     //! The Coulomb (Dunlap) fit basis read from \a bsdFile (a bare name in the shipped BasisSetData directory, e.g. "A1_coul.bsd", or a
     //! path), in the family an orbital basis of \a engine / \a angular pairs with: MnD Cartesian -> PG_Cart, MnD spherical -> PG_Spherical

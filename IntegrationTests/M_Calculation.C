@@ -112,7 +112,7 @@ TEST(DZVP_H2O, HF_Imp_ReportsItsBasisSchema)
     std::set<long> seen;
     for (const report::json& row : (*basis)["elements"])
     {
-        for (const char* k : { "element", "Z", "atoms", "shells", "nFunctions" })
+        for (const char* k : { "element", "Z", "atoms", "contractions", "nFunctions" })
             EXPECT_TRUE(row.contains(k)) << "elements row missing key: " << k;
         EXPECT_TRUE(seen.insert(row["Z"].get<long>()).second) << "two rows for one element: " << row.dump();
         total+=row["atoms"].get<long>()*row["nFunctions"].get<long>();
