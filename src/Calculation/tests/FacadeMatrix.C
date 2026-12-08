@@ -477,8 +477,9 @@ std::string Joined(const std::vector<std::string>& v) {std::string s; for (const
 //! prepared DIIS graph); a one-stage schedule on the Ladder replaces the prepared DIIS graph by a Ladder one from the same seed; both
 //! land within 1e-6 Ha of each other; and a stage on \a unvetted (when the kind refuses one: Null for a molecule or an atom) is refused by
 //! name, as a value.  \a restart (the kind's PrepareRestart on the same DIIS setup; empty: the kind's claim is its own known-red test) resumes the DIIS -> GDM state with a first stage on the
-//! Ladder: the rebuild keeps the RESTORED start, so it is still an exact resume (to 1e-8, within 3 iterations).  (The first stage is the Ladder, not GDM: GDM from a molecule's SAD seed has a broken first iterate on this H2O,
-//! with or without a schedule -- doc/OpenWork.md row "GDM from a molecule's SAD seed".)
+//! Ladder: the rebuild keeps the RESTORED start, so it is still an exact resume (to 1e-8, within 3 iterations).  (The first stage is the Ladder.  It was chosen
+//! because GDM from a molecule's SAD seed was refused at its first iterate on this H2O; fixed 2026-12-07, gate
+//! DZVP_H2O.LDA_GDM_ConvergesFromItsSADSeed.)
 template <class C> std::string StagedAccelerators(const std::function<std::unique_ptr<C>()>& prepare,
                                                   const std::function<std::unique_ptr<C>(const std::string&)>& restart, const SCFParams& base,
                                                   const std::string& id, std::optional<SCFAccelerators::Type> unvetted, const std::string& refusedBy,

@@ -19,7 +19,7 @@ import qchem.BasisSet.PointCoulomb;
 import qchem.BasisSet.Gaussian.PG_Cart;
 import qchem.BasisSet.Gaussian.Point.BasisFiles;          // BasisFile (the contracted dzvp)
 import qchem.BasisSet.Gaussian.Point.Readers.Gaussian94;
-import qchem.BasisSet.Gaussian.PG_Cart.Symmetry;           // ExtractAoShells, StructureToSymPoints (the SALC gate)
+import qchem.BasisSet.Gaussian.PG_Cart.Symmetry;           // ExtractAoLMultiplets, StructureToSymPoints (the SALC gate)
 import qchem.BasisSet.Internal.SymmetryAdapted_IBS;
 import qchem.BasisSet.Gaussian.Point.SymmetryAdaptedBasisSet;
 import qchem.Symmetry.Molecule.SALC;                        // BuildAbelianGroup, BuildSALCs
@@ -83,7 +83,7 @@ TEST(PointCoulomb, SALCBlocksChargesAtPointsAreTheirNuclearMatrixAndTheForwardIs
     const auto raw=Dzvp(h2o.get());
     const auto sym=BasisSet::Gaussian::PG_Cart::StructureToSymPoints(*h2o);
     const auto grp=Symmetry::Molecule::BuildAbelianGroup(sym, 1e-4);
-    const auto salc=Symmetry::Molecule::BuildSALCs(BasisSet::Gaussian::PG_Cart::ExtractAoShells(*raw), grp, Symmetry::Molecule::Centroid(sym), 1e-4);
+    const auto salc=Symmetry::Molecule::BuildSALCs(BasisSet::Gaussian::PG_Cart::ExtractAoLMultiplets(*raw), grp, Symmetry::Molecule::Centroid(sym), 1e-4);
     const BasisSet::Gaussian::SymmetryAdaptedBasisSet sab(raw.get(), salc);
     const auto pts=Points(Sites(*h2o));
     std::shared_ptr<Structure> moved=h2o->Clone(); moved->MoveSites(pts);

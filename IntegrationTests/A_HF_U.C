@@ -29,7 +29,7 @@ struct HFCase { AtomType type; BasisSetAccuracy acc; int Z; double tol; bool low
 // Ne, Mg, Ar, Ca, Zn, Kr, Sr, Pd, Cd, Xe, Ba, Hg, Rn, Ra.  The de-noised version of the old commented
 // Z-lists; converges across the periodic table at the standard Slater/Medium grade.  (Yb(70) 4f¹⁴ and the
 // actinides/No(102)/Og(118) need a finer basis grade -- add them to a High sweep, not here.)
-static const std::vector<int> ClosedShell = {2,4,10,12,18,20,30,36,38,46,48,54,56,80,86,88};
+static const std::vector<int> UnpolarizedZs = {2,4,10,12,18,20,30,36,38,46,48,54,56,80,86,88};
 
 // Expand a Z-list into cases sharing one basis family / accuracy / tolerance / lower-bound flag.
 static std::vector<HFCase> Cases(AtomType t, BasisSetAccuracy a, double tol, bool lb, const std::vector<int>& Zs)
@@ -113,9 +113,9 @@ INSTANTIATE_TEST_SUITE_P(Slater_High,   A_HF_U, ::testing::ValuesIn(Cases(AtomTy
 
 #ifdef MEDIUM
 // Slater/Medium is the cheap, robust grade.  Regular runs spot-check light/mid/heavy; uncomment the
-// ClosedShell line for the full periodic sweep (fun, but ~10 s).
+// UnpolarizedZs line for the full periodic sweep (fun, but ~10 s).
 INSTANTIATE_TEST_SUITE_P(Slater_Medium,   A_HF_U, ::testing::ValuesIn(Cases(AtomType::Slater,   Medium,20e-6,false,{2,18,88})), CaseName);
-// INSTANTIATE_TEST_SUITE_P(Slater_sweep,  A_HF_U, ::testing::ValuesIn(Cases(AtomType::Slater,   Medium,20e-6,false,ClosedShell)), CaseName);
+// INSTANTIATE_TEST_SUITE_P(Slater_sweep,  A_HF_U, ::testing::ValuesIn(Cases(AtomType::Slater,   Medium,20e-6,false,UnpolarizedZs)), CaseName);
 INSTANTIATE_TEST_SUITE_P(Gaussian_Medium, A_HF_U, ::testing::ValuesIn(Cases(AtomType::Gaussian, Medium,2e-4,false,{2,4})), CaseName);
 INSTANTIATE_TEST_SUITE_P(BSpline_Medium,  A_HF_U, ::testing::ValuesIn(Cases(AtomType::BSpline6, Medium,1e-6,true,{2,4})), CaseName);
 INSTANTIATE_TEST_SUITE_P(BSpliner_Medium, A_HF_U, ::testing::ValuesIn(Cases(AtomType::BSpliner6,Medium,1e-6,true,{2,4})), CaseName);

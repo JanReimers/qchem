@@ -85,30 +85,30 @@ ElectronConfiguration* MakeCationConfiguration(int Z, const std::string& el, int
 {
     const std::string ion=el+"+"+(q>1 ? std::to_string(q) : std::string());
     const std::string& nist = q==1 ? thePeriodicTable().GetFirstCationConfiguration(Z) : std::string();
-    ShellOccupations shells;
+    NLManifoldOccupations manifolds;
     std::string branch;
     if (!nist.empty())
     {
         const auto parsed=ParseConfiguration(nist);
         if (!parsed) throw std::logic_error("AtomSetup: the shipped NIST first-cation configuration of "+el+" does not parse: "+parsed.Error());
-        shells=parsed.Value().All();
+        manifolds=parsed.Value().All();
         branch="NIST's first cation (q = +1, Z <= 92; dftdata/configurations)";
     }
     else
     {
         const auto removed=CationByRemoval(Z, q);
         if (!removed) policy::Refuse("AtomConfiguration", ion+" unstated", removed.Error());
-        shells=removed.Value();
+        manifolds=removed.Value();
         branch=std::string("the removal rule from the neutral (")+(q>1 ? "q >= +2" : "Z > 92: NIST tabulates no first cation")
                +"; highest n first, highest l within an n)";
     }
-    if (const std::string why=WhyNotRepresentable(shells, /*fromLowestN*/true); !why.empty())
-        policy::Refuse("AtomConfiguration", ion+" derived "+ConfigurationText(shells), why+"; state the configuration to run another");
-    const int mult=HundMultiplicity(shells);
-    policy::Report("AtomConfiguration", el+" "+ConfigurationText(shells)+" (multiplicity "+std::to_string(mult)+")", policy::Verdict::Choose,
+    if (const std::string why=WhyNotRepresentable(manifolds, /*fromLowestN*/true); !why.empty())
+        policy::Refuse("AtomConfiguration", ion+" derived "+ConfigurationText(manifolds), why+"; state the configuration to run another");
+    const int mult=HundMultiplicity(manifolds);
+    policy::Report("AtomConfiguration", el+" "+ConfigurationText(manifolds)+" (multiplicity "+std::to_string(mult)+")", policy::Verdict::Choose,
                    "unstated cation "+ion+": "+branch+"; Hund's high spin", std::nullopt,
                    qchem::report::json{{"branch", q==1 && !nist.empty() ? "NISTFirstCation" : "RemovalRule"}, {"multiplicity", mult}});
-    return new Atom_EC(shells);
+    return new Atom_EC(manifolds);
 }
 
 //! The electron configuration the SCF occupies: \c opts.atom.configuration STATED (checked, refused when it cannot run) or derived (filed
@@ -125,7 +125,7 @@ ElectronConfiguration* MakeConfiguration(const AtomSetup* itsSetup)
         const int q=itsSetup->Z-itsSetup->Ne;
         if (!itsSetup->PseudoAtom() && q>0) return MakeCationConfiguration(itsSetup->Z, el, q);
         Atom_EC* ec=itsSetup->PseudoAtom() ? new PseudoAtom_EC(itsSetup->Z, zion-itsSetup->Ne, zion) : new Atom_EC(itsSetup->Ne);
-        policy::Report("AtomConfiguration", el+" "+ConfigurationText(ec->Shells()), policy::Verdict::Choose,
+        policy::Report("AtomConfiguration", el+" "+ConfigurationText(ec->NLManifolds()), policy::Verdict::Choose,
                        itsSetup->PseudoAtom() ? "unstated: the pseudo-ion rule (a cation empties s before d)"
                                                : "unstated: the isoelectronic neutral's configuration (a neutral atom, or an anion: its extra "
                                                  "electrons fill the lowest open l)");
@@ -138,13 +138,13 @@ ElectronConfiguration* MakeConfiguration(const AtomSetup* itsSetup)
     const auto parsed=ParseConfiguration(itsSetup->opts.atom.configuration);
     if (!parsed) policy::Refuse("AtomConfiguration", stated, parsed.Error());
     const StatedConfiguration& c=parsed.Value();
-    // A pseudo-atom's [X] is the core its pseudopotential REPLACES (the SCF carries only the named shells); an all-electron atom carries its
+    // A pseudo-atom's [X] is the core its pseudopotential REPLACES (the SCF carries only the named manifolds); an all-electron atom carries its
     // [X] too, so there the electron count below is the whole check.
     if (itsSetup->PseudoAtom() && c.CoreElectrons()!=core)
         policy::Refuse("AtomConfiguration", stated+" for "+el+" q"+std::to_string(zion),
                        "its ["+c.coreSymbol+"] core holds "+std::to_string(c.CoreElectrons())+" electrons, but the pseudopotential replaces "
                        +std::to_string(core)+" (Z - q): write the core it replaces and name the rest");
-    const ShellOccupations carried=itsSetup->PseudoAtom() ? c.named : c.All();
+    const NLManifoldOccupations carried=itsSetup->PseudoAtom() ? c.named : c.All();
     int n=0; for (const auto& o : carried) n+=o.count;
     if (n!=itsSetup->Ne)
         policy::Refuse("AtomConfiguration", stated+" for "+el+" at charge "+std::to_string(itsSetup->Z-itsSetup->Ne-core),
@@ -252,7 +252,7 @@ std::shared_ptr<const AtomSetup> AtomSetup::Resolve(const Structure& atom, const
 
     // THE ACCELERATOR: the options' type, its ONE home for every kind (V-FACADE-PARITY P2; Auto = DIIS, Null refused).  The atom block's json
     // escape hatch is RETIRED (seam (3) of OOD "The common Setup", then OOD "Atom options", 2026-12-03), and its `directmin` alias with it
-    // (= accelerator GDM with diis.engageBelowFD 1e10: GDM stepping from the first iteration).
+    // (= accelerator GDM with gdm.engageBelowFD 1e10: GDM stepping from the first iteration).
     // A GGA (stated model, or an atom.xc override): built, but the radial atom route does not sample the gradient yet (GGA stage 1).
     RefuseUnroutedGradient(*o.model, "an atom");
     if (o.atom.xc) RefuseUnroutedGradient(*o.atom.xc, "an atom (atom.xc)");
@@ -279,8 +279,11 @@ std::shared_ptr<const AtomSetup> AtomSetup::Resolve(const Structure& atom, const
     }
     // The stated knobs (the typed block every kind reads) over the molecular defaults.  Atoms keep the proven Z-scaled DIIS engage gate
     // unless the caller pins one (DFT too: \c DIISEngageGate's density-Fock rule is the molecule's).
+    // GDM's gate is its own, as on a molecule (lane B's review 2026-12-07): a stated diis.engageBelowFD moves DIIS only.
     const double eMax=DIISEngageGate(acc.diis.engageBelowFD.value_or(0.0), s->Z, /*the atom keeps the Z-scaled gate, DFT too*/false);
-    s->accParams=ResolveAcceleratorParams(acc, MolecularAcceleratorDefaults(eMax));
+    const double gdmGate=DIISEngageGate(0.0, s->Z, /*Z-scaled*/false);
+    s->accParams=ResolveAcceleratorParams(acc, MolecularAcceleratorDefaults(eMax, gdmGate));
+    ReportEngageGates("atom", s->accParams.diis->EngageBelowFD, s->accParams.gdm->EngageBelowFD, acc, /*the atom: Z-scaled, DFT too*/false);
     return s;
 }
 

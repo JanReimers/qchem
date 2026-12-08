@@ -98,7 +98,7 @@ template <class T> class tStatic_HT
 {
 public:
     //! One-irrep matrix block \f$\langle i|\hat h|j\rangle\f$ for basis \a bs and spin \a s.
-    virtual const hmat_t<T>& GetMatrix(const tobs_t<T>*,const Spin&) const [[clang::lifetimebound]]=0;
+    virtual ReadOnly<hmat_t<T>> GetMatrix(const tobs_t<T>*,const Spin&) const=0;
     // BuildBlocks comes from HT_BlockOwner<T>.  ⚠ A static term's cache is NEVER cleared (its blocks are
     // geometry-fixed): it creates each slot in the phase, so no block read ever inserts, and fills a slot on first read.
     //! Add this term's energy contribution (contracted against the density matrix \a cd) into the breakdown.
@@ -173,7 +173,7 @@ public:
     //! Default: \f$E=D\cdot V\f$, so the energy matrix IS the potential block.  Overridden ONLY where that
     //! identity fails -- the xc family, whose energy density \f$\epsilon_{xc}\f$ is not its potential
     //! \f$v_{xc}\f$ (see \c tDynamic_CC::GetEMatrix).
-    virtual const hmat_t<T>& GetEMatrix(const tobs_t<T>* bs,const Spin& s,DensityID id) const [[clang::lifetimebound]] override
+    virtual ReadOnly<hmat_t<T>> GetEMatrix(const tobs_t<T>* bs,const Spin& s,DensityID id) const override
     {return this->GetMatrix(bs,s,id);}
     //! Add this term's energy contribution (density matrix \a cd) into the breakdown.
     virtual void             GetEnergy(EnergyBreakdown&,  const tDM_CD<T>*) const=0;
@@ -215,8 +215,8 @@ public:
     //! Whole-system Fock block for irrep \a bs / spin \a s for the density \a id names (a READ of what the refresh built), using \a wholeBasis (the
     //! composite basis) as the cross-irrep view.  \a wholeBasis is REQUIRED -- a null basis throws (an HF
     //! term cannot be built one irrep at a time).
-    virtual const hmat_t<T>& GetMatrix(const tobs_t<T>*,const Spin&,DensityID,
-                                       const tbs_t<T>* wholeBasis) const [[clang::lifetimebound]]=0;
+    virtual ReadOnly<hmat_t<T>> GetMatrix(const tobs_t<T>*,const Spin&,DensityID,
+                                       const tbs_t<T>* wholeBasis) const=0;
     //! \brief THE EAGER REFRESH PHASE for a whole-system term (V1.41 stage 2, user ruling 2026-11-07 "Approve (a)"): build the J/K
     //! blocks of every spin channel \a cd resolves, so \c GetMatrix and \c GetEnergy only READ them.  \a wholeBasis is the composite
     //! basis the blocks are keyed against; it is latched on the first non-null call and a null one (an energy evaluation) reuses it.
@@ -295,13 +295,13 @@ public:
 //! \brief The REAL-BLOCK ASSEMBLY face of a complex-run Hamiltonian (Step 3c-2): fold the term set's
 //! real block faces (tStatic_CC<double> / tDynamic_CC<double>) into one real Fock/KS block for a real TRIM basis block.
 //! Attached (conditionally) to \c tHamiltonian<dcmplx> only; a real-faced Hamiltonian's native
-//! \c GetMatrix already IS real.  The per-block WF child (\c tIrrepWF<double> inside a complex run)
+//! \c MakeMatrix already IS real.  The per-block WF child (\c tIrrepWF<double> inside a complex run)
 //! drives its Fock build through this face.
 class Ham_RealBlock
 {
 public:
     virtual ~Ham_RealBlock() {};
-    virtual hmat_t<double> GetMatrix(const tobs_t<double>*,const Spin&,const tChargeDensity<dcmplx>*,
+    virtual hmat_t<double> MakeMatrix(const tobs_t<double>*,const Spin&,const tChargeDensity<dcmplx>*,
                                      const tbs_t<dcmplx>* wholeBasis) const=0;
 };
 struct NoHam_RealBlock {};
@@ -380,10 +380,10 @@ template <class T> class tHamiltonian;
 template <class T> class tHamiltonianAt
 {
 public:
-    //! One irrep's Fock/KS block.
-    hmat_t<T>       GetMatrix(const tobs_t<T>* bs, const Spin& s) const;
+    //! One irrep's Fock/KS block, computed (uncached, by value: MakeMatrix, user ruling 2026-12-07 on the MakeXxx analogue).
+    hmat_t<T>       MakeMatrix(const tobs_t<T>* bs, const Spin& s) const;
     //! One REAL TRIM block of a complex run (Step 3c-2's Ham_RealBlock face).
-    hmat_t<double>  GetMatrix(const tobs_t<double>* bs, const Spin& s) const requires std::is_same_v<T,dcmplx>;
+    hmat_t<double>  MakeMatrix(const tobs_t<double>* bs, const Spin& s) const requires std::is_same_v<T,dcmplx>;
     //! The energy at this density.  THROWS unless the density is a density-MATRIX one (a seed has no energy).
     EnergyBreakdown GetTotalEnergy() const;
     //! \brief −dE/dR_A for every atom of \a st, Ha/bohr, in its site order (doc/GeometryOptimizationPlan.md §13, approved 2026-11-07): Σ over
@@ -422,11 +422,11 @@ public:
     //! Assemble the Fock/Hamiltonian for one irrep \a bs, given \a wholeBasis (the composite basis, threaded
     //! to the dynamic terms as the cross-irrep view).  This is the primary form the SCF (CompositeWF/IrrepWF)
     //! drives.
-    virtual hmat_t<T>       GetMatrix(const tobs_t<T>*,const Spin&,const tChargeDensity<T>*,const tbs_t<T>* wholeBasis) const=0;
+    virtual hmat_t<T>       MakeMatrix(const tobs_t<T>*,const Spin&,const tChargeDensity<T>*,const tbs_t<T>* wholeBasis) const=0;
     //! Convenience for callers with no cross-irrep view (e.g. stand-alone tests): null whole-basis, so every
     //! dynamic term takes its default (context-ignoring) path.
-    virtual hmat_t<T>       GetMatrix(const tobs_t<T>* bs,const Spin& s,const tChargeDensity<T>* cd) const
-    { return GetMatrix(bs,s,cd,nullptr); }
+    virtual hmat_t<T>       MakeMatrix(const tobs_t<T>* bs,const Spin& s,const tChargeDensity<T>* cd) const
+    { return MakeMatrix(bs,s,cd,nullptr); }
     virtual EnergyBreakdown GetTotalEnergy  (  const tDM_CD<T>*    ) const=0;
     //! \brief THE IMPOSED SPIN SUBGROUP this Hamiltonian was built for (V1.37 step 3).  A property of the
     //! RUN, fixed at construction like the point group -- not a fold over term types (no term declares a
@@ -522,7 +522,7 @@ public:
     virtual void            RefreshForDensity(const tbs_t<T>*, const tChargeDensity<T>*) const {}
     //! \brief THE HAMILTONIAN AT \a cd (OOD V1.41): run the refresh over \a wholeBasis (null = no slots to pre-create,
     //! e.g. an energy evaluation) and hand back the value the SCF reads its Fock blocks and energy from.
-    //! The preferred entry for every SCF caller; \c GetMatrix / \c GetTotalEnergy above remain for the term-level tests.
+    //! The preferred entry for every SCF caller; \c MakeMatrix / \c GetTotalEnergy above remain for the term-level tests.
     tHamiltonianAt<T>       RefreshFor(const tbs_t<T>* wholeBasis, const tChargeDensity<T>* cd) const
     {
         RefreshForDensity(wholeBasis, cd);
@@ -540,7 +540,7 @@ public:
         return tHamiltonianAt<T>(*this, wholeBasis, cd);
     }
     //! \brief The GRID AUDIT's two faces (doc/GridEpsilonPlan.md §3): every term's own energy at \a cd, and its own block -- the SAME
-    //! assembly as \c GetMatrix / \c GetTotalEnergy, NOT summed, in ONE term order (static terms first: V_loc long is one).  For the
+    //! assembly as \c MakeMatrix / \c GetTotalEnergy, NOT summed, in ONE term order (static terms first: V_loc long is one).  For the
     //! audit only (it compares each term across two rasters at one D); \a cd must have been refreshed for (\c RefreshFor / RefreshForDensity).
     //! Empty for a Hamiltonian with no term list.
     virtual std::vector<TermEnergy>     MakeTermEnergies(const tDM_CD<T>*) const {return {};}
@@ -560,18 +560,18 @@ public:
     //! itself, or answers "no static range".  Static blocks only, so it needs no density and may run before the seed.  The caller (the
     //! policy layer) decides what an excursion means: refuse before iteration 1, or report.  Empty for a Hamiltonian with no term list.
     virtual std::vector<TermRangeAudit> MakeTermRangeAudit(const tbs_t<T>* wholeBasis, const std::vector<WeakDirections<T>>& weak) const {return {};}
-    //! The REAL-TRIM-block twin (a real block of a complex run; see the real-block \c GetMatrix).
+    //! The REAL-TRIM-block twin (a real block of a complex run; see the real-block \c MakeMatrix).
     virtual std::vector<hmat_t<double>> MakeTermMatrices(const tobs_t<double>*, const Spin&, const tChargeDensity<dcmplx>*) const {return {};}
 };
 
-template <class T> hmat_t<T> tHamiltonianAt<T>::GetMatrix(const tobs_t<T>* bs, const Spin& s) const
+template <class T> hmat_t<T> tHamiltonianAt<T>::MakeMatrix(const tobs_t<T>* bs, const Spin& s) const
 {
-    return itsH->GetMatrix(bs, s, itsCD, itsWholeBasis);
+    return itsH->MakeMatrix(bs, s, itsCD, itsWholeBasis);
 }
-template <class T> hmat_t<double> tHamiltonianAt<T>::GetMatrix(const tobs_t<double>* bs, const Spin& s) const
+template <class T> hmat_t<double> tHamiltonianAt<T>::MakeMatrix(const tobs_t<double>* bs, const Spin& s) const
     requires std::is_same_v<T,dcmplx>
 {
-    return static_cast<const Ham_RealBlock&>(*itsH).GetMatrix(bs, s, itsCD, itsWholeBasis);
+    return static_cast<const Ham_RealBlock&>(*itsH).MakeMatrix(bs, s, itsCD, itsWholeBasis);
 }
 template <class T> rvec3vec_t tHamiltonianAt<T>::Forces(const tDM_CD<T>* W, const Structure* st) const
 {

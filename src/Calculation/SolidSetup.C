@@ -43,10 +43,10 @@ inline Hamiltonian::HubbardManifold HubbardU(size_t site, int l, double U_eV)
 }
 //! CP2K's LOWDIN manifold, NAMED: every shell of angular momentum \a l on the site, \f$T=S^{1/2}[:,M]\f$ (the block's
 //! own columns).  The CP2K-parity route (the CP2K-gated +U tests and the CrossCode decks name it).
-inline Hamiltonian::HubbardManifold HubbardU_SiteShells(size_t site, int l, double U_eV)
+inline Hamiltonian::HubbardManifold HubbardU_SiteLMultiplets(size_t site, int l, double U_eV)
 {
     Hamiltonian::HubbardManifold M{site, l, U_eV/27.211386245988};
-    M.projector=Hamiltonian::HubbardProjectorKind::SiteShells;
+    M.projector=Hamiltonian::HubbardProjectorKind::SiteLMultiplets;
     return M;
 }
 //! The pseudo-atomic manifold, Löwdin-orthogonalised in the TRUE overlap among every ortho-atomic manifold of the run
@@ -228,7 +228,7 @@ struct SolidSetup : Setup
     //! \brief THE SHELL WHAT-IF of this setup's basis (the user 2026-11-11, the GUI's conditioning table): its recipe with the trim
     //! CLEARED, built at the reference geometry and analysed on the full k-mesh (\c ShellConditioning).  THROWS for a plane-wave setup
     //! (no shells) and for one built from a pre-built basis (no recipe to clear the trim of).
-    std::unique_ptr<BasisSet::Lattice::ShellConditioning> MakeShellConditioning() const;
+    std::unique_ptr<BasisSet::Lattice::ContractionConditioning> MakeContractionConditioning() const;
     //! \brief What the vet-stage trim removes from the UNTRIMMED recipe at \a orthoTol -- the same loop \c Resolve runs for autoTrim,
     //! for any tolerance (the what-if's reference: "autoTrim would remove these").  Writes its passes one level in, as in \c Resolve.
     BasisSet::Gaussian::LMultipletTrim MakeVetTrim(double orthoTol) const;

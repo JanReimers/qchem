@@ -95,7 +95,7 @@ struct Rig
         qchem::tests::pw::OneBlockBS<double> one(block);
         term->BuildBlocks(&one, cd.get());
         const tDynamic_HT<double>& face=*term;   // the term face the Fock loop reads through
-        return face.GetEMatrix(block, Spin::None, DensityID(cd.get()));
+        return face.GetEMatrix(block, Spin::None, DensityID(cd.get())).Ref();
     }
 };
 } //anon

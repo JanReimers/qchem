@@ -23,7 +23,7 @@ import qchem.Pseudopotential.GTH_Potentials;   // GetGTH (H, Si pseudopotentials
 import qchem.Lattice_3D;     // UnitCell, Lattice_3D, ReciprocalLattice
 import qchem.Types;
 import qchem.Blaze;
-import qchem.Math.Angular;   // SphericalShell (the +U set's harmonic convention, the reference side of the PW-3 gates)
+import qchem.Math.Angular;   // SphericalLMultiplet (the +U set's harmonic convention, the reference side of the PW-3 gates)
 using namespace qchem;
 
 using BasisSet::PlaneWave::PlaneWave_IBS;
@@ -541,7 +541,7 @@ TEST_F(PlaneWaveTests, FitBasisAnswersPoissonKernelAndVolume)
 
 //------------------------------------------------------------------------------------------------------------
 //  The +U projector set on plane waves (AtomCentredOverlapSource; OpenWork PW-3).  The set's convention
-//  (BasisSet.AtomCentredSet): chi(r) = R(|r-C|) Y(r-C), Y = SphericalShell(l)[l+m] scaled positively to unit norm
+//  (BasisSet.AtomCentredSet): chi(r) = R(|r-C|) Y(r-C), Y = SphericalLMultiplet(l)[l+m] scaled positively to unit norm
 //  on the sphere, R = sum c r^{l+2n} e^{-alpha r^2} normalised.
 //------------------------------------------------------------------------------------------------------------
 namespace
@@ -555,7 +555,7 @@ double SetSphereMoment(int a, int b, int c)
 double SetFunctionAt(const BasisSet::GaussianAtomCentredSet& s, size_t M, int m, const rvec3_t& r)
 {
     const int l=s.L(M);
-    auto harm=Math::SphericalShell(l)[size_t(l+m)];
+    auto harm=Math::SphericalLMultiplet(l)[size_t(l+m)];
     double n2=0.0;
     for (const auto& a : harm) for (const auto& b : harm) n2+=a.c*b.c*SetSphereMoment(a.p.n+b.p.n, a.p.l+b.p.l, a.p.m+b.p.m);
     const rvec3_t d=r-s.Centre(M);

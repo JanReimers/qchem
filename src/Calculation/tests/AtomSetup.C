@@ -31,14 +31,15 @@ TEST(AtomSetup, TheAcceleratorIsStatedWhereEveryKindStatesIt)
     EXPECT_EQ(AtomSetup::Resolve(8, 0, gdm)->accelerator, AType::GDM) << "the options name it (its one home, every kind)";
     EXPECT_EQ(AtomSetup::Resolve(8, 0, RunOptions{})->accelerator, AType::DIIS) << "Auto is the atom's policy: DIIS";
 
-    // `directmin` is the type GDM with its engage gate wide open: both gates the old alias set.
+    // `directmin` is the type GDM with its engage gate wide open.  GDM's gate is its OWN (lane B's review 2026-12-07): a stated
+    // diis.engageBelowFD moves DIIS only, so the retired alias is now gdm.engageBelowFD 1e10.
     RunOptions dm; dm.accelerator=AType::GDM;
-    AcceleratorOptions wide; wide.diis.engageBelowFD=1e10;   // the typed block: the atom's json escape hatch is retired (OOD "Atom options")
+    AcceleratorOptions wide; wide.gdm.engageBelowFD=1e10;   // the typed block: the atom's json escape hatch is retired (OOD "Atom options")
     const auto s=AtomSetup::Resolve(8, 0, dm, wide);
     EXPECT_EQ(s->accelerator, AType::GDM);
     ASSERT_TRUE(s->accParams.gdm && s->accParams.diis);
     EXPECT_EQ(s->accParams.gdm->EngageBelowFD, 1e10) << "GDM steps from the first iteration";
-    EXPECT_EQ(s->accParams.diis->EngageBelowFD, 1e10);
+    EXPECT_EQ(s->accParams.diis->EngageBelowFD, 8.0*8.0*0.08/32) << "DIIS keeps its Z-scaled gate: a stated GDM gate does not move it";
 }
 
 TEST(AtomSetup, ThePseudoAtomKeysTheSeedLibraryAtItsValence)

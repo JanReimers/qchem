@@ -7,20 +7,20 @@ import std.compat;
 namespace qchem::Symmetry::Molecule
 {
 
-rmat_t BuildOperationRep(const std::vector<AoShell>& shells, const rmat3d_t& R,
+rmat_t BuildOperationRep(const std::vector<AoLMultiplet>& lMultiplets, const rmat3d_t& R,
                          const rvec3_t& origin, double tol)
 {
     size_t nAO = 0;
-    for (const auto& s : shells) nAO = std::max(nAO, s.offset + s.nComponents());
+    for (const auto& s : lMultiplets) nAO = std::max(nAO, s.offset + s.nComponents());
     rmat_t M(nAO, nAO, 0.0);
 
     double tol2 = tol*tol;
-    for (const auto& B : shells)
+    for (const auto& B : lMultiplets)
     {
         rvec3_t img = origin + R*(B.center - origin);     // where this shell's center maps to
-        const AoShell* Bp = nullptr;                      // the image shell (same type, at img)
-        for (const auto& C : shells)
-            if (C.shellType==B.shellType)
+        const AoLMultiplet* Bp = nullptr;                      // the image shell (same type, at img)
+        for (const auto& C : lMultiplets)
+            if (C.lMultipletType==B.lMultipletType)
             {
                 rvec3_t d = C.center - img;
                 if (d*d <= tol2) { Bp = &C; break; }
@@ -37,19 +37,19 @@ rmat_t BuildOperationRep(const std::vector<AoShell>& shells, const rmat3d_t& R,
     return M;
 }
 
-rmat_t BuildOperationRep(const std::vector<AoShell>& shells, const ::qchem::Symmetry::SymOp& g, double tol)
+rmat_t BuildOperationRep(const std::vector<AoLMultiplet>& lMultiplets, const ::qchem::Symmetry::SymOp& g, double tol)
 {
     size_t nAO = 0;
-    for (const auto& s : shells) nAO = std::max(nAO, s.offset + s.nComponents());
+    for (const auto& s : lMultiplets) nAO = std::max(nAO, s.offset + s.nComponents());
     rmat_t M(nAO, nAO, 0.0);
     const rmat3d_t R = g.W;
     double tol2 = tol*tol;
-    for (const auto& B : shells)
+    for (const auto& B : lMultiplets)
     {
         rvec3_t img = R*B.center + g.tau;
-        const AoShell* Bp = nullptr;
-        for (const auto& C : shells)
-            if (C.shellType==B.shellType)
+        const AoLMultiplet* Bp = nullptr;
+        for (const auto& C : lMultiplets)
+            if (C.lMultipletType==B.lMultipletType)
             {
                 rvec3_t d = C.center - img;
                 if (d*d <= tol2) { Bp = &C; break; }
@@ -63,15 +63,15 @@ rmat_t BuildOperationRep(const std::vector<AoShell>& shells, const ::qchem::Symm
     return M;
 }
 
-std::vector<rmat_t> BuildOnSiteRep(const std::vector<AoShell>& shells, const std::vector<rmat3d_t>& ops)
+std::vector<rmat_t> BuildOnSiteRep(const std::vector<AoLMultiplet>& lMultiplets, const std::vector<rmat3d_t>& ops)
 {
-    size_t m=0; for (const auto& sh : shells) m+=sh.nComponents();
+    size_t m=0; for (const auto& sh : lMultiplets) m+=sh.nComponents();
     std::vector<rmat3d_t> R=ops; if (R.empty()) R.push_back(rmat3d_t(1.0,0,0, 0,1.0,0, 0,0,1.0));
     std::vector<rmat_t> D;
     for (const rmat3d_t& r : R)
     {
         rmat_t d(m,m,0.0); size_t at=0;
-        for (const auto& sh : shells)
+        for (const auto& sh : lMultiplets)
         {
             const rmat_t b=sh.rep->Rep(r); const size_t k=sh.nComponents();
             if (sh.norm.size()!=k) throw std::logic_error("BuildOnSiteRep: a shell without its per-component norms");

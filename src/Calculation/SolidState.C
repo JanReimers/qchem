@@ -65,7 +65,7 @@ struct RunIdentity
     int                                          ortho = 0;
     double                                       orthoTol = 0.0;
     //! The orbital basis FAMILY, "gaussian" or "planeWave" (REFUSE: D is a matrix over one family's functions).  A Gaussian
-    //! basis is identified by its shells (AoShellSource); a plane-wave basis by \c planeWaveEcut -- with the cell and each
+    //! basis is identified by its shells (AoLMultipletSource); a plane-wave basis by \c planeWaveEcut -- with the cell and each
     //! block's k and size (both already REFUSE) that fixes its G-set.
     std::string                                  orbitalBasis = "gaussian";
     double                                       planeWaveEcut = 0.0;   //!< Ha, the plane-wave orbital cutoff (planeWave only)
@@ -88,7 +88,7 @@ struct RunIdentity
 
 //! The SOLID's own fingerprint keys, beside the shared ones \c Calculation::RecordState writes (structure, electrons, blocks, scf.kT):
 //! the cell matrix \a A (columns = lattice vectors), the species and PP set, the orbital basis of the built Bloch basis \a bs (the
-//! shells off the AoShellSource face, or a plane-wave cutoff), each block's k and BZ weight under spin group \a g, and the facade's
+//! shells off the AoLMultipletSource face, or a plane-wave cutoff), each block's k and BZ weight under spin group \a g, and the facade's
 //! \a id (+U, grids, GPW tolerances, policy routes).
 void AddSolidKeys(StateFingerprint& fp, const rmat3d_t& A, const BasisSet::Complex_BS& bs, SpinGroup g, const RunIdentity& id);
 

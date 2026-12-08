@@ -41,8 +41,8 @@ public:
     mutable int refreshes=0;
     mutable int matrices=0;
     mutable int slotPreps=0;
-    virtual const rsmat_t& GetMatrix(const robs_t*, const Spin&, DensityID) const override
-    { ++matrices; return itsM; }
+    virtual ReadOnly<rsmat_t> GetMatrix(const robs_t*, const Spin&, DensityID) const override
+    { ++matrices; return ReadOnly<rsmat_t>(rsmat_t(itsM)); }
     virtual void RefreshForDensity(const rChargeDensity*) const override {++refreshes;}
     virtual void BuildBlocks(const rbs_t*, const rChargeDensity*) const override {++slotPreps;}
     virtual void GetEnergy(EnergyBreakdown&, const rDM_CD*) const override {}
@@ -61,8 +61,8 @@ private:
 class SilentDynamic : public virtual rDynamic_HT
 {
 public:
-    virtual const rsmat_t& GetMatrix(const robs_t*, const Spin&, DensityID) const override
-    { return itsM; }
+    virtual ReadOnly<rsmat_t> GetMatrix(const robs_t*, const Spin&, DensityID) const override
+    { return ReadOnly<rsmat_t>(rsmat_t(itsM)); }
     virtual void RefreshForDensity(const rChargeDensity*) const override {}   // no memo: nothing to warm
     virtual void BuildBlocks(const rbs_t*, const rChargeDensity*) const override {}                 // no cache: no slots
     virtual void GetEnergy(EnergyBreakdown&, const rDM_CD*) const override {}
@@ -77,7 +77,7 @@ class SpyStatic : public virtual rStatic_HT
 public:
     mutable int touched=0;
     mutable int slotPreps=0;
-    virtual const rsmat_t& GetMatrix(const robs_t*, const Spin&) const override {++touched; return itsM;}
+    virtual ReadOnly<rsmat_t> GetMatrix(const robs_t*, const Spin&) const override {++touched; return ReadOnly<rsmat_t>(rsmat_t(itsM));}
     virtual void BuildBlocks(const rbs_t*, const rChargeDensity*) const override {++slotPreps;}
     virtual void GetEnergy(EnergyBreakdown&, const rDM_CD*) const override {}
     virtual std::ostream& Write(std::ostream& os) const override {return os;}

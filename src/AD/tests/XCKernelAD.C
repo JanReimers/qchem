@@ -16,9 +16,9 @@ AD::XCKernelData Small()
     d.natom=2; d.beckeOrder=3; d.nBlocks=3;
     const double u[][3]={{0.3,0.1,-0.2},{-0.7,0.9,0.4},{1.1,-0.5,0.8},{0.2,0.2,0.2},{-0.4,-0.6,0.1}};
     for (auto& p : u) { d.u.push_back(p[0]); d.u.push_back(p[1]); d.u.push_back(p[2]); d.w.push_back(0.37); }
-    d.shells.push_back({0, 0, {{0,0,0}}, {1.3}, {0.8, 2.5}, {0.6, 0.4}});
-    d.shells.push_back({1, 1, {{0,0,0}}, {0.9}, {1.1}, {1.0}});
-    d.shells.push_back({0, 2, {{1,0,0},{0,1,0},{0,0,1}}, {1.7,1.7,1.7}, {0.9}, {1.0}});
+    d.lMultiplets.push_back({0, 0, {{0,0,0}}, {1.3}, {0.8, 2.5}, {0.6, 0.4}});
+    d.lMultiplets.push_back({1, 1, {{0,0,0}}, {0.9}, {1.1}, {1.0}});
+    d.lMultiplets.push_back({0, 2, {{1,0,0},{0,1,0},{0,0,1}}, {1.7,1.7,1.7}, {0.9}, {1.0}});
     d.nbf=5;
     const double Dm[5][5]={{0.9,0.2,0.1,0.0,0.05},{0.2,0.7,0.0,0.1,0.0},{0.1,0.0,0.4,0.0,0.0},{0.0,0.1,0.0,0.3,0.02},{0.05,0.0,0.0,0.02,0.2}};
     for (auto& r : Dm) for (double v : r) d.D.push_back(v);

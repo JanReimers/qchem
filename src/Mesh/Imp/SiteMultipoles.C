@@ -115,7 +115,7 @@ SiteMultipoles::SiteMultipoles(const Mesh& mesh, const rvec3vec_t& centres, cons
     itsDirY.resize(itsDirs.size()*itsNLM);
     for (size_t d=0; d<itsDirs.size(); d++) Ylm(itsDirs[d],&itsDirY[d*itsNLM]);
     // Which shell of its own site each point is on, as lists per (site, shell).
-    itsShell.assign(centres.size()*itsR.size(),{});
+    itsRadialSpheres.assign(centres.size()*itsR.size(),{});
     for (size_t a=0; a<centres.size(); a++)
         for (size_t g=mesh.SiteBegin(a); g<mesh.SiteEnd(a); g++)
         {
@@ -131,10 +131,10 @@ SiteMultipoles::SiteMultipoles(const Mesh& mesh, const rvec3vec_t& centres, cons
             if (std::fabs(r-itsR[i])>1e-8*itsR[i]+roundoff)
                 throw std::logic_error(std::format("SiteMultipoles: a mesh point at r={:.6e} from its centre is on no shell of the radial rule "
                                                    "(nearest shell {:.6e}, off by {:.3e})",r,itsR[i],r-itsR[i]));
-            itsShell[a*itsR.size()+i].push_back(g);
+            itsRadialSpheres[a*itsR.size()+i].push_back(g);
         }
-    itsItem.assign(itsPoints.size(),theNoShell);
-    for (size_t item=0; item<itsShell.size(); item++) for (size_t g : itsShell[item]) itsItem[g]=item;
+    itsItem.assign(itsPoints.size(),theNoRadialSphere);
+    for (size_t item=0; item<itsRadialSpheres.size(); item++) for (size_t g : itsRadialSpheres[item]) itsItem[g]=item;
     itsOwner.assign(itsPoints.size(),centres.size());   // NumSites() = no owner
     for (size_t a=0; a<centres.size(); a++)
         for (size_t g=mesh.SiteBegin(a); g<mesh.SiteEnd(a); g++) itsOwner[g]=a;
@@ -163,7 +163,7 @@ SiteMultipoles::channels_t SiteMultipoles::MomentsAt(const std::vector<size_t>& 
     // The listed points per (site, shell) item, in idx order: on the full list that is each shell's own (ascending) order.
     std::vector<std::vector<size_t>> onItem(nA*nR);
     for (size_t k=0; k<idx.size(); k++)
-        if (itsItem[idx[k]]!=theNoShell) onItem[itsItem[idx[k]]].push_back(k);
+        if (itsItem[idx[k]]!=theNoRadialSphere) onItem[itsItem[idx[k]]].push_back(k);
     channels_t Q(nA,std::vector<double>(nR*itsNLM,0.0));
     OuterFor(nA*nR, [&](size_t item)
     {
@@ -211,7 +211,7 @@ rvec_t SiteMultipoles::MomentsAdjointAt(const channels_t& G, const std::vector<s
         for (size_t k=b*theBlock; k<std::min(n,(b+1)*theBlock); k++)
         {
             const size_t g=idx[k], item=itsItem[g];
-            if (item==theNoShell) {w[k]=0.0; continue;}
+            if (item==theNoRadialSphere) {w[k]=0.0; continue;}
             const size_t a=item/nR, i=item%nR;
             const rvec3_t d=itsPoints[g]-itsCentres[a];
             Ylm(d/norm(d),y.data());
@@ -412,13 +412,13 @@ rvec3vec_t SiteMultipoles::CrossSitePullback(const channels_t& V, const rvec_t& 
     return F;
 }
 
-double SiteMultipoles::OwnShellOverlap(const channels_t& F, const channels_t& G) const
+double SiteMultipoles::OwnRadialSphereOverlap(const channels_t& F, const channels_t& G) const
 {
     const size_t nA=NumSites(), nR=itsR.size(), nD=itsDirs.size();
     const ColumnSplines logR(itsLogR);
     channels_t M(nA);
     OuterFor(nA, [&](size_t a) {M[a]=logR.SecondDerivatives(G[a],itsNLM);});
-    std::vector<double> perShell(nA*nR);
+    std::vector<double> perRadialSphere(nA*nR);
     OuterFor(nA*nR, [&](size_t item)
     {
         const size_t a=item/nR, i=item%nR;
@@ -435,14 +435,14 @@ double SiteMultipoles::OwnShellOverlap(const channels_t& F, const channels_t& G)
             for (size_t b=0; b<nA; b++) g+=AtPoint(logR,G[b],M[b],p-itsCentres[b],y.data());
             s+=itsDirW[d]*fd*g;
         }
-        perShell[item]=itsW[i]*s;
+        perRadialSphere[item]=itsW[i]*s;
     });
     double e=0.0;
-    for (double x : perShell) e+=x;
+    for (double x : perRadialSphere) e+=x;
     return e;
 }
 
-SiteMultipoles::channels_t SiteMultipoles::OwnShellProjection(const channels_t& G) const
+SiteMultipoles::channels_t SiteMultipoles::OwnRadialSphereProjection(const channels_t& G) const
 {
     const size_t nA=NumSites(), nR=itsR.size(), nD=itsDirs.size();
     const ColumnSplines logR(itsLogR);
@@ -467,7 +467,7 @@ SiteMultipoles::channels_t SiteMultipoles::OwnShellProjection(const channels_t& 
     return P;
 }
 
-SiteMultipoles::channels_t SiteMultipoles::OwnShellProjectionAdjoint(const channels_t& F) const
+SiteMultipoles::channels_t SiteMultipoles::OwnRadialSphereProjectionAdjoint(const channels_t& F) const
 {
     const size_t nA=NumSites(), nR=itsR.size(), nD=itsDirs.size(), nCh=nR*itsNLM, nPts=nA*nR*nD;
     const ColumnSplines logR(itsLogR);

@@ -21,7 +21,7 @@ export namespace qchem::AD
 
 //! One Cartesian Gaussian shell: phi_c(r) = norms[c] (x-X)^px (y-Y)^py (z-Z)^pz Sum_k coefficients[k] exp(-exponents[k] |r-R_atom|^2),
 //! basis functions offset .. offset+powers.size()-1.
-struct XCShell
+struct XCLMultiplet
 {
     size_t atom=0, offset=0;
     std::vector<std::array<int,3>> powers;
@@ -35,7 +35,7 @@ struct XCKernelData
     size_t natom=0, nbf=0;
     int    beckeOrder=3;
     std::vector<double>  u, w;
-    std::vector<XCShell> shells;
+    std::vector<XCLMultiplet> lMultiplets;
     std::vector<double>  D;
     int    nBlocks=256;
 };

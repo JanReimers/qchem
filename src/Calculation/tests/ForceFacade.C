@@ -38,7 +38,7 @@ import qchem.Hamiltonian;
 import qchem.Symmetry.Spin;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.PGData;
 import qchem.BasisSet.Gaussian.Evaluators.PG_LibCint;
-import qchem.BasisSet.AoShellSource;   // the AD kernel's shells
+import qchem.BasisSet.AoLMultipletSource;   // the AD kernel's shells
 import qchem.Mesh.Product;             // the AD kernel's one-centre mesh template
 import qchem.AD.XCKernel;              // the Enzyme AD spike's kernel
 
@@ -306,11 +306,11 @@ public:
         {
             ++nblock;
             d.nbf=ibs->GetNumFunctions();
-            const auto* src=dynamic_cast<const BasisSet::AoShellSource*>(ibs);
+            const auto* src=dynamic_cast<const BasisSet::AoLMultipletSource*>(ibs);
             EXPECT_NE(src, nullptr);
-            for (const auto& sh : src->GetAoShells())
+            for (const auto& sh : src->GetAoLMultiplets())
             {
-                AD::XCShell x;
+                AD::XCLMultiplet x;
                 double best=1e300;
                 for (size_t A=0;A<R.size();A++) if (norm(R[A]-sh.center)<best) { best=norm(R[A]-sh.center); x.atom=A; }
                 EXPECT_LT(best, 1e-12) << "a shell sits on an atom";
@@ -320,7 +320,7 @@ public:
                 for (const auto& m : mono) x.powers.push_back({m.n, m.l, m.m});
                 for (size_t k=0;k<sh.norm.size();k++) x.norms.push_back(sh.norm[k]);
                 for (size_t k=0;k<sh.exponents.size();k++) { x.exponents.push_back(sh.exponents[k]); x.coefficients.push_back(sh.coefficients[k]); }
-                d.shells.push_back(std::move(x));
+                d.lMultiplets.push_back(std::move(x));
             }
         }
         EXPECT_EQ(nblock, 1u) << "the kernel's scope: one unblocked block";
@@ -946,14 +946,14 @@ namespace
 //! \a dShell: site 1's manifold is l = 2 with a STATED two-Gaussian radial (the facade fills atomicFunction only when it is empty; Si's
 //! pseudo-atom has no d), so the d expansion's multi-term Gaussian Y_lm (x²-y², 3z²-r²) and mixed manifold sizes (3 + 5 columns) are gated
 //! on the same cheap cell.  The derivative never asks what the radial is.
-void ExpectTheUForceAndVirialAreItsEnergysFiniteDifference(bool polarized, bool dShell=false)
+void ExpectTheUForceAndVirialAreItsEnergysFiniteDifference(bool polarized, bool dMultiplet=false)
 {
     RunOptions o; o.Nelec=8; o.species={{"Si",4}}; o.solid.densityEcut=20.0; o.accuracy.eps=0.0;   // stated rasters
     o.label=polarized ? "gpw +U pol" : "gpw +U unpol";
     SolidQuadratureMesh(o).cellKind=qcMesh::UnitCellKind::Uniform; o.solid.cellStrainAllowance=kPWStressAllowance;
     o.solid.tolerances.screenEps=1e-12;   // the 1E screen's steps, as the raster gates (a series crossing the screen inside ±h reads as eps/h)
     o.solid.hubbard={HubbardU(0,1,4.0), HubbardU(1,1,4.0)};
-    if (dShell)
+    if (dMultiplet)
     {
         o.solid.hubbard[1]=HubbardU(1,2,4.0);
         o.solid.hubbard[1].atomicFunction={{1.0,0,0.8},{0.6,0,0.25}};   // {c, n, alpha}: normalised by the set
@@ -1024,7 +1024,7 @@ TEST(HamiltonianForces, TheUProjectorsWithNoDerivativeAreNamedNotZero)
         RunOptions o; o.Nelec=8; o.species={{"Si",4}}; o.solid.densityEcut=20.0; o.accuracy.eps=0.0; o.label="gpw +U refusal";
         SolidQuadratureMesh(o).cellKind=qcMesh::UnitCellKind::Uniform;
         o.solid.hubbard = ortho ? std::vector{HubbardU_OrthoAtomic(0,1,4.0), HubbardU_OrthoAtomic(1,1,4.0)}
-                                : std::vector{HubbardU_SiteShells (0,1,4.0), HubbardU_SiteShells (1,1,4.0)};
+                                : std::vector{HubbardU_SiteLMultiplets(0,1,4.0), HubbardU_SiteLMultiplets(1,1,4.0)};
         o.scf=PWStressParams(); o.scf.NMaxIter=1;
         const auto setup=SolidSetup::Resolve(Lattice_3D(PWStressCell(PWStressA()), ivec3_t(1,1,1)), {.data=BasisSet::Gaussian::BasisSetData::SIPP_SR}, o);
         auto c=SolidCalculation::Prepare(setup).TakeValue();
@@ -1037,7 +1037,7 @@ TEST(HamiltonianForces, TheUProjectorsWithNoDerivativeAreNamedNotZero)
         }
     }
 }
-TEST(HamiltonianForces, OnAGPWBasisTheUForceAndVirialAtFixedDAreItsEnergysFiniteDifference_DShell)   {ExpectTheUForceAndVirialAreItsEnergysFiniteDifference(false, true);}
+TEST(HamiltonianForces, OnAGPWBasisTheUForceAndVirialAtFixedDAreItsEnergysFiniteDifference_DMultiplet)   {ExpectTheUForceAndVirialAreItsEnergysFiniteDifference(false, true);}
 
 // THE BECKE-MESH XC TERM AT FIXED D (lane B 2026-11-19, READY 4): on a FREE Becke mesh every GPW term answers its force and virial, the XC
 // term's being its blocks' (the functions moving, the points riding their owners) plus the mesh's weight response contracted against e.  Each

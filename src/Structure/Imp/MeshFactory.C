@@ -105,36 +105,45 @@ public:
         };
         std::vector<std::pair<size_t,size_t>> work;   // (site, point)
         for (size_t a=0;a<natom;a++) for (size_t g=m.SiteBegin(a); g<m.SiteEnd(a); g++) work.push_back({a,g});
+        // ORDERED REDUCTION (OpenWork 3I, lane H 2026-12-08): the points are cut into FIXED chunks (their count set by the work alone,
+        // never by the thread count), each chunk fills its own partial, and the partials are summed in chunk order after the loop,
+        // threaded or not.  The old per-thread partials folded under `omp critical` summed in arrival order, so the 4-worker Becke force
+        // changed from run to run.  Now it is the same bits at any thread count.  A point touches many atoms, so a slot per point would
+        // cost natom vectors per point; <= ~1024 chunks bound the partials at ~1024 x natom vectors.
+        const size_t chunk=std::max<size_t>(64, (work.size()+1023)/1024), nChunk=(work.size()+chunk-1)/chunk;
+        struct Partial { rvec3vec_t G; double V[3][3]={{0,0,0},{0,0,0},{0,0,0}}; };
+        std::vector<Partial> part(nChunk);
+        auto runChunk=[&](size_t c)
+        {
+            Partial& p=part[c];
+            p.G=rvec3vec_t(natom, rvec3_t(0,0,0));
+            for (size_t w=c*chunk, e=std::min(work.size(), (c+1)*chunk); w<e; w++) point(work[w].first, work[w].second, p.G, p.V);
+        };
 #ifdef QCHEM_OPENMP
         const int nthreads=qchem::InnerThreads();
         if (nthreads>1)
         {
             std::exception_ptr firstEx;
-            #pragma omp parallel num_threads(nthreads)
+            #pragma omp parallel for schedule(dynamic) num_threads(nthreads)
+            for (size_t c=0; c<nChunk; c++)
             {
-                rvec3vec_t Gt(natom, rvec3_t(0,0,0));
-                double Vt[3][3]={{0,0,0},{0,0,0},{0,0,0}};
-                #pragma omp for schedule(dynamic, 16)
-                for (size_t w=0; w<work.size(); w++)
+                try { runChunk(c); }
+                catch (...)
                 {
-                    try { point(work[w].first, work[w].second, Gt, Vt); }
-                    catch (...)
-                    {
-                        #pragma omp critical (becke_response_throw)
-                        if (!firstEx) firstEx=std::current_exception();
-                    }
-                }
-                #pragma omp critical (becke_response_reduce)
-                {
-                    for (size_t a=0;a<natom;a++) out.gradient[a]+=Gt[a];
-                    for (int x=0;x<3;x++) for (int y=0;y<3;y++) V[x][y]+=Vt[x][y];
+                    #pragma omp critical (becke_response_throw)
+                    if (!firstEx) firstEx=std::current_exception();
                 }
             }
             if (firstEx) std::rethrow_exception(firstEx);
         }
         else
 #endif
-        for (const auto& [a,g] : work) point(a, g, out.gradient, V);
+        for (size_t c=0; c<nChunk; c++) runChunk(c);
+        for (const Partial& p : part)
+        {
+            for (size_t a=0;a<natom;a++) out.gradient[a]+=p.G[a];
+            for (int x=0;x<3;x++) for (int y=0;y<3;y++) V[x][y]+=p.V[x][y];
+        }
         out.virial=rmat3d_t(V[0][0],V[0][1],V[0][2], V[1][0],V[1][1],V[1][2], V[2][0],V[2][1],V[2][2]);
         return out;
     }
@@ -231,7 +240,7 @@ qcMesh::Mesh MakePeriodicBeckeMesh(const UnitCell& cell, const qcMesh::MeshParam
     qcMesh::MeshBuilder out;
     // GPW_BECKE_COUNT totals over the whole mesh; each atom's slot-indexed census folds in below.
     struct { size_t pts=0, live=0, im=0, pset=0, retest=0, final_=0, bound=0,
-                    dead=0, deadWork=0, imMax=0, psetMax=0, shellMax=0; } tot;
+                    dead=0, deadWork=0, imMax=0, psetMax=0, layerMax=0; } tot;
     assert(!repOf || (angPerAtom && repOf->size()==natom));
     std::vector<std::vector<char>> keepOf(natom);     // per REPRESENTATIVE: its keep decisions and kept weights (V1.22)
     std::vector<rvec_t>            kwtOf (natom);
@@ -314,7 +323,7 @@ qcMesh::Mesh MakePeriodicBeckeMesh(const UnitCell& cell, const qcMesh::MeshParam
             tot.retest+=c.retest; tot.final_+=c.final_; tot.bound+=c.bound;
             tot.dead+=c.dead; tot.deadWork+=c.deadWork;
             tot.imMax=max(tot.imMax,size_t(c.im)); tot.psetMax=max(tot.psetMax,size_t(c.pset));
-            tot.shellMax=max(tot.shellMax,size_t(c.shells));
+            tot.layerMax=max(tot.layerMax,size_t(c.layers));
         }
         // GPW_BECKE_ATOMS: the PER-ATOM breakdown.  Sum(w) is the partition's share of unity assigned to
         // this atom -- for two crystallographically EQUIVALENT atoms it must be identical, and so must the
@@ -372,7 +381,7 @@ qcMesh::Mesh MakePeriodicBeckeMesh(const UnitCell& cell, const qcMesh::MeshParam
         report::FormatGuard keep_(std::cout);
         std::cout<<std::setprecision(4)
                  <<"[Becke count] pts="<<tot.pts<<" live="<<tot.live
-                 <<" images/pt="<<tot.im/perPt<<" (max "<<tot.imMax<<", shells<="<<tot.shellMax<<")"
+                 <<" images/pt="<<tot.im/perPt<<" (max "<<tot.imMax<<", layers<="<<tot.layerMax<<")"
                  <<" Pset/pt="<<tot.pset/perPt<<" (max "<<tot.psetMax<<")"
                  <<"\n[Becke count] BeckeCutoff/live-pt: final="<<tot.final_/perPt
                  <<" retest="<<tot.retest/perPt<<" bound="<<tot.bound/perPt

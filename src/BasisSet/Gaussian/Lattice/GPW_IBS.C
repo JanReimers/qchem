@@ -13,7 +13,7 @@
 export module qchem.BasisSet.Gaussian.Lattice.GPW_IBS;
 import std.compat;
 export import qchem.BasisSet.BasisCache;   // a block's constructor takes its parent's cache (IntegralCacheOwnershipPlan S3a)
-export import qchem.BasisSet.FunctionLabels;   // AoShellLabels (the usage heat map's function labels)
+export import qchem.BasisSet.FunctionLabels;   // AoLMultipletLabels (the usage heat map's function labels)
 import qchem.BasisSet.Gaussian.Lattice.GPW_Evaluator;  // GPW_Evaluator (base subobject) -- NOT re-exported (internal)
 import qchem.BasisSet.Gaussian.Lattice.LatticeSum1E;   // StreamFold: the primary ctor's stream-fold param (V-SYMOPS-ON-BASIS)
 import qchem.BasisSet.Lattice_IBS;                // the G=T spec: isLattice_{1E,DFT}_Evaluator + Lattice::Orbital_{1E,DFT}_IBS<E,T> (mixins)
@@ -23,7 +23,7 @@ import qchem.BasisSet.Internal.IrrepBasisSetImp;  // IrrepBasisSetImp<T>: GetSym
 export import qchem.BasisSet.Orbital_DFT_IBS;          // Orbital_DFT_IBS<T,dcmplx> (the DFT capability; Create*FitBasisSet)
 export import qchem.BasisSet.Orbital_PP_IBS;          // the species-field integral service (V1.2)
 export import qchem.BasisSet;                      // Real_BS (the molecular Gaussian basis handed to the ctor)
-export import qchem.BasisSet.AoShellSource;          // the shell-layout face this block forwards to its molecular block
+export import qchem.BasisSet.AoLMultipletSource;          // the shell-layout face this block forwards to its molecular block
 export import qchem.BasisSet.PointImages;            // BlochImageSource: my images, shared by every k-block over my molecular basis (shared Φ)
 export import qchem.BasisSet.RasterDensityProjector; // RasterPairCollocation: my pair products collocate RAW on a fit raster (R1.0n/o)
 export import qchem.BasisSet.OrbitalImageSource;     // the image of this block's orbitals under a crystal op (KAxisPlan P4)
@@ -70,8 +70,8 @@ template <class T> class tGPW_IBS
     , public BasisSet::IrrepBasisSetImp<T>          // supplies GetSymmetry/GetSymt/GetIrrep + itsSymmetry
     , public Orbital_PP_IBS<T>                     // species-field assembly (real-space); PW_Pseudo casts ACROSS to this
     , public GPW_Evaluator                          // the shared Gaussian evaluator (Cast() target for the mixins)
-    , public virtual BasisSet::AoShellSource        // built from the molecular block's shells, same order (+U, 2026-09-19)
-    , public virtual BasisSet::AoShellLabels        // its functions' labels ARE those shells' (a Bloch sum per AO; the usage heat map)
+    , public virtual BasisSet::AoLMultipletSource        // built from the molecular block's shells, same order (+U, 2026-09-19)
+    , public virtual BasisSet::AoLMultipletLabels        // its functions' labels ARE those shells' (a Bloch sum per AO; the usage heat map)
     , public virtual BasisSet::OrbitalImageSource   // C_{gk} = M C_k under a crystal op (KAxisPlan P4)
     , public virtual BasisSet::BlochImageSource     // the k-independent images of my functions on a point set (the δ fit's shared Φ)
     , public virtual BasisSet::RasterPairCollocation   // my pair products collocate RAW on a fit raster: the raw XC/mixer route (R1.0n/o)
@@ -104,12 +104,12 @@ public:
     virtual mat_t<dcmplx> TransitionGridAdjoint(const cFIT_SF_ABS& c, const BasisSet::Transition_DFT_IBS& bra,
                                                 const cvec_t& v, const rvec3_t& q) const override;
     //!@}
-    //! \copydoc BasisSet::AoShellSource::GetAoShells
+    //! \copydoc BasisSet::AoLMultipletSource::GetAoLMultiplets
     //! A Bloch sum per AO keeps the AO's shell layout, so the molecular block's answer IS this block's.
-    virtual std::vector<Symmetry::Molecule::AoShell> GetAoShells() const override
+    virtual std::vector<Symmetry::Molecule::AoLMultiplet> GetAoLMultiplets() const override
     {
-        const auto& src=dynamic_cast<const BasisSet::AoShellSource&>(GPW_Evaluator::MolecularBlock());
-        return src.GetAoShells();
+        const auto& src=dynamic_cast<const BasisSet::AoLMultipletSource&>(GPW_Evaluator::MolecularBlock());
+        return src.GetAoLMultiplets();
     }
     //! \copydoc BasisSet::OrbitalImageSource::OrbitalImage
     //! The Bloch sum keeps the molecular block's shells, so the image is that shell list's, on this block's cell and k.

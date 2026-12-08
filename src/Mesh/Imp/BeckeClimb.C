@@ -12,6 +12,17 @@ static bool SameRung(const MeshParams& a, const MeshParams& b)
     return a.nRadial==b.nRadial && a.angularDegree==b.angularDegree && a.angular==b.angular;
 }
 
+//! The angular differences a step measured, in order: d1 (\a d, this round's), d2 (its look past), then each further look.
+static std::vector<double> Chain(double d, const BeckeClimbStep& s)
+{
+    std::vector<double> c={d, s.beyondDelivered};
+    for (const auto& f : s.further) c.push_back(f.delivered);
+    return c;
+}
+//! The chain's last look past is at its roundoff: it saw no change, so the estimate is the chain's sum (no ratio formed).
+static bool LastAtRoundoff(const BeckeClimbStep& s) {return s.further.empty() ? s.beyondAtRoundoff : s.further.back().atRoundoff;}
+static double Sum(const std::vector<double>& c) {double t=0.0; for (double x : c) t+=x; return t;}
+
 BeckeClimbResult ClimbBeckeLadder(const MeshParams& start, double target, const BeckeLadderCalibration& cal,
                                   const BeckeRungDistance& distance, int maxRaises, const BeckeAngularRuleQuery& ruleOn,
                                   const std::vector<BeckeClimbStep>& carried)
@@ -77,16 +88,21 @@ BeckeClimbResult ClimbBeckeLadder(const MeshParams& start, double target, const 
             if (angularWithoutAConvergingRatio && est<=target)
                 if (const BeckeClimbStep* p=carriedFor(cur, *up[a]))
                 {   // the previous round's other difference on this pair, re-formed with this round's d1
-                    if (p->beyond && p->beyondAtRoundoff) { step.carried=true; est=d+p->beyondDelivered; }
-                    else if (p->beyond ? p->beyondDelivered<d : d<p->below)
+                    if (p->beyond)
+                    {   // its chain of looks past, re-formed with this round's d1
+                        const std::vector<double> chain=Chain(d, *p);
+                        const double e = LastAtRoundoff(*p) ? Sum(chain) : BeckeChainEstimate(chain);
+                        if (std::isfinite(e)) { step.carried=true; step.ratio=p->beyondDelivered/d; est=e; }
+                    }
+                    else if (d<p->below)
                     {
                         step.carried=true;
-                        step.ratio = p->beyond ? p->beyondDelivered/d : d/p->below;
-                        est = p->beyond ? BeckeLookAheadEstimate(d, p->beyondDelivered) : BeckeTailEstimate(d, p->below);
+                        step.ratio=d/p->below;
+                        est=BeckeTailEstimate(d, p->below);
                     }
                     if (step.carried)
                     {
-                        if (p->beyond) {step.beyond=p->beyond; step.beyondDelivered=p->beyondDelivered; step.beyondAtRoundoff=p->beyondAtRoundoff;}
+                        if (p->beyond) {step.beyond=p->beyond; step.beyondDelivered=p->beyondDelivered; step.beyondAtRoundoff=p->beyondAtRoundoff; step.further=p->further;}
                         else            step.below=p->below;
                         step.tailEstimate=est;
                     }
@@ -102,6 +118,17 @@ BeckeClimbResult ClimbBeckeLadder(const MeshParams& start, double target, const 
                 step.ratio=d2.delivered/d;
                 step.beyondAtRoundoff=d2.AtRoundoff();
                 est = step.beyondAtRoundoff ? d+d2.delivered : BeckeLookAheadEstimate(d, d2.delivered);
+                // No converging ratio yet, but the measured part meets the target: across a rule-family switch r >= 1 is not a divergent
+                // tail, so look one more rung past (BeckeChainEstimate).  No rung further: the raise stands (est stays +inf).
+                for (MeshParams last=*past; !std::isfinite(est) && Sum(Chain(d, step))<=target;)
+                {
+                    const std::optional<MeshParams> next=BeckeAngularRungAbove(last, cal);
+                    if (!next || missing(next->angularDegree)) break;
+                    const BeckeRungDifference dk=dist(last, *next);
+                    step.further.push_back({*next, dk.delivered, dk.AtRoundoff()});
+                    est = dk.AtRoundoff() ? Sum(Chain(d, step)) : BeckeChainEstimate(Chain(d, step));
+                    last=*next;
+                }
                 step.tailEstimate=est;
             }
             step.over=est>target;

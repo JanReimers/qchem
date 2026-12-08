@@ -86,7 +86,7 @@ template <class T> template <class TRun> void tIrrepWF<T>::CalculateH(const qche
     {
         const bool dump=DumpHOn();
         const auto Fprev = dump && itsF.rows()>0 ? std::optional<std::remove_cvref_t<decltype(itsF)>>(itsF) : std::nullopt;   // a copy only under dump_h
-        itsF=H.GetMatrix(itsBasisSet,itsIrrep.ms); //Hamiltonian or Fock matrix in the non-orthogonal basis.
+        itsF=H.MakeMatrix(itsBasisSet,itsIrrep.ms); //Hamiltonian or Fock matrix in the non-orthogonal basis.
         if (dump) DumpH(itsF, Fprev ? &*Fprev : nullptr);
     }
     else
@@ -95,7 +95,7 @@ template <class T> template <class TRun> void tIrrepWF<T>::CalculateH(const qche
         // the terms' real-block capabilities.  itsF is hmat_t<double>; everything downstream (the accelerator child,
         // the eigensolve, C/D) is already real.
         static_assert(std::is_same_v<T,double> && std::is_same_v<TRun,dcmplx>, "a complex child inside a real-faced run is impossible");
-        itsF=H.GetMatrix(itsBasisSet,itsIrrep.ms);
+        itsF=H.MakeMatrix(itsBasisSet,itsIrrep.ms);
     }
     itsAccelerator->UseFD(itsF,itsDPrime); //Feed non-ortho F into the accelerator with the (orthogonal-basis) density matrix.
 }
@@ -104,7 +104,7 @@ template <class T> template <class TRun> double tIrrepWF<T>::GradientNormAt(cons
     assert(itsOrbitals);
     // The same read as CalculateH (a real child inside a complex run takes the value's real-block query), then the accelerators'
     // own measure: F' = V^dag F V, the Frobenius norm of [F',D'].
-    const auto F=H.GetMatrix(itsBasisSet,itsIrrep.ms);
+    const auto F=H.MakeMatrix(itsBasisSet,itsIrrep.ms);
     return SCFAccelerators::GradientNorm<T>(SCFAccelerators::OrbitalGradient<T>(itsLASolver->Transform(F), itsDPrime));
 }
 template double tIrrepWF<double>::GradientNormAt<double>(const qchem::Hamiltonian::tHamiltonianAt<double>&) const;

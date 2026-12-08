@@ -151,12 +151,12 @@ export namespace qchem::Hamiltonian
     //! \brief WHAT A +U MANIFOLD PROJECTS ONTO (doc/HubbardProjectorPlan.md D7).  \c PseudoAtomic (THE DEFAULT since
     //! increment 5, 2026-10-25): the GTH pseudo-atom's own \f$l\f$ orbital in its own exponents (\c atomicFunction),
     //! NOT projected onto the basis -- the projector QE/hp.x use, independent of the orbital basis (an
-    //! \c BasisSet::AtomCentredSet; the block supplies only overlaps with it).  \c SiteShells: CP2K's LOWDIN manifold,
+    //! \c BasisSet::AtomCentredSet; the block supplies only overlaps with it).  \c SiteLMultiplets: CP2K's LOWDIN manifold,
     //! every \f$l\f$-shell of the orbital basis on the site, \f$T=S^{1/2}[:,M]\f$ -- the CP2K-parity route, named
     //! explicitly where it is meant (a MECHANISM manifold: 7 d shells ⇒ 35 functions, whose ACBN0 U is near-bare
     //! because the KS d states live entirely inside it).  The site-shell CONTRACTION (\c radial / \c atomicRadial,
     //! 2026-09-21 .. 10-25) is retired: the pseudo-atomic set is the same pseudo-atom orbital without the basis truncation.
-    enum class HubbardProjectorKind { SiteShells, PseudoAtomic };
+    enum class HubbardProjectorKind { SiteLMultiplets, PseudoAtomic };
 
     struct HubbardManifold
     {

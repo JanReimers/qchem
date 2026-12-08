@@ -41,7 +41,7 @@ std::vector<double> EvenTemperedWindow(int N, double emin, double emax)
 }
 
 // Append one uncontracted shell (one primitive per exponent) in Gaussian94 form.
-static void WriteShell(std::ostringstream& os, int l, const std::vector<double>& es)
+static void WriteExponentSet(std::ostringstream& os, int l, const std::vector<double>& es)
 {
     const char L = "SPDFGH"[(l >= 0 && l < 6) ? l : 0];
     for (double e : es)
@@ -83,7 +83,7 @@ GeneratedBasis GenerateValenceBasis(const ValenceBasisRecipe& r, bool showIterat
     o.pp                   = "gth-lda-valence";   // the radial pseudo-atom's set (it realizes an LDA set's GTH potentials only)
     o.species              = {{r.element, Zion}};
     if (!r.accelerator.empty()) o.accelerator=AcceleratorTypeByName(r.accelerator, "qchem::ValenceBasisGen");   // the type's one home
-    o.atom.exponentsByL    = r.shells;           // per-l independent lists: validate exactly what is emitted
+    o.atom.exponentsByL    = r.exponentSets;           // per-l independent lists: validate exactly what is emitted
     SCFParams p; p.Verbose = showIterations; // print the per-iteration convergence trace when asked
     if (r.nMaxIter>0) p.NMaxIter=size_t(r.nMaxIter);   // the recipe's cap (see ValenceBasisRecipe::nMaxIter)
     GateOnEnergy(p);                          // the pseudo-atom SCF is FITTED (see GateOnEnergy)
@@ -100,7 +100,7 @@ GeneratedBasis GenerateValenceBasis(const ValenceBasisRecipe& r, bool showIterat
     for (char& c : sym) c = char(std::toupper((unsigned char)c));
     std::ostringstream os;
     os << ' ' << sym << "   0\n";
-    for (const auto& [l, es] : r.shells) WriteShell(os, l, es);
+    for (const auto& [l, es] : r.exponentSets) WriteExponentSet(os, l, es);
     os << " ****\n";
 
     return { atom->Energy(), atom->IsConverged(), os.str() };
@@ -143,7 +143,7 @@ GeneratedSeedDensity GenerateSeedDensity(const ValenceBasisRecipe& r, int Ngrid,
     o.pp                   = "gth-lda-valence";   // the radial pseudo-atom's set (it realizes an LDA set's GTH potentials only)
     o.species              = {{r.element, Zion}};
     if (!r.accelerator.empty()) o.accelerator=AcceleratorTypeByName(r.accelerator, "qchem::ValenceBasisGen");   // the type's one home
-    o.atom.exponentsByL    = r.shells;
+    o.atom.exponentsByL    = r.exponentSets;
     if (r.spinResolved) o.spin = SpinGroup::Polarized;
     SCFParams p; p.MinVirial = std::nullopt;          // no virial gate under a PP (see GenerateValenceBasis)
     GateOnEnergy(p);

@@ -186,7 +186,7 @@ double EigenpairResidual(const WaveFunction::cWaveFunction& wf, Hamiltonian::cHa
             const auto* bs=dynamic_cast<const ChargeDensity::tobs_t<dcmplx>*>(os.GetBasisSet());
             if (!bs) throw std::logic_error("Response::EigenpairResidual: an orbital block that is not an Orbital_1E_IBS");
             const cmat_t C=Coefficients(os, bs->GetNumFunctions());
-            const cmat_t CFC=blazem::ctrans(C)*cmat_t(H.GetMatrix(bs, ir.ms, D.get(), wholeBasis))*C;
+            const cmat_t CFC=blazem::ctrans(C)*cmat_t(H.MakeMatrix(bs, ir.ms, D.get(), wholeBasis))*C;
             size_t i=0;
             for (const auto* o : os.Iterate())
             {

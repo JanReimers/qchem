@@ -63,9 +63,9 @@ template <class T> hmat_t<T> tMixedChildren<T>::Sum(const tobs_t<T>* bs, const S
 {
     if (!itsHF.empty() && !wholeBasis) throw std::logic_error("Hamiltonian mixer: an HF child needs the whole (composite) basis");
     hmat_t<T> H=blazem::zeroH<T>(bs->GetNumFunctions());
-    for (const auto& c : itsStatic)  H+=c.w*c.t->GetMatrix(bs,s);
-    for (const auto& c : itsDynamic) H+=c.w*(energy ? c.t->GetEMatrix(bs,s,id) : c.t->GetMatrix(bs,s,id));
-    for (const auto& c : itsHF)      H+=c.w*c.t->GetMatrix(bs,s,id,wholeBasis);
+    for (const auto& c : itsStatic)  H+=c.w*c.t->GetMatrix(bs,s).Ref();
+    for (const auto& c : itsDynamic) H+=c.w*(energy ? c.t->GetEMatrix(bs,s,id).Ref() : c.t->GetMatrix(bs,s,id).Ref());
+    for (const auto& c : itsHF)      H+=c.w*c.t->GetMatrix(bs,s,id,wholeBasis).Ref();
     return H;
 }
 
@@ -215,19 +215,19 @@ template <class T> void tMixed_Dynamic_HT<T>::BuildBlocks(const tbs_t<T>* bs, co
         if (const tobs_t<T>* b=(*bs)[i])
             for (const Spin& s : ChargeDensity::SpinIrrepsOf(cd))
             {
-                refreshV.Fill(b->GetIrrep(s), [&]{return itsChildren.Sum(b,s,id,nullptr,false);});
-                refreshE.Fill(b->GetIrrep(s), [&]{return itsChildren.Sum(b,s,id,nullptr,true);});
+                refreshV.Fill(b->GetIrrep(s), [&]{return std::make_shared<const hmat_t<T>>(itsChildren.Sum(b,s,id,nullptr,false));});
+                refreshE.Fill(b->GetIrrep(s), [&]{return std::make_shared<const hmat_t<T>>(itsChildren.Sum(b,s,id,nullptr,true));});
             }
     }
 }
 
-template <class T> const hmat_t<T>& tMixed_Dynamic_HT<T>::GetEMatrix(const tobs_t<T>* bs, const Spin& s, DensityID id) const
+template <class T> ReadOnly<hmat_t<T>> tMixed_Dynamic_HT<T>::GetEMatrix(const tobs_t<T>* bs, const Spin& s, DensityID id) const
 {
     if (id.IsNone() || !(id==this->itsCacheID))
         throw std::logic_error("Hamiltonian mixer GetEMatrix for a density it was not refreshed for (doc/KAxisPlan.md P2)");
-    const hmat_t<T>* block=itsECache.Read(bs->GetIrrep(s));
+    const std::shared_ptr<const hmat_t<T>>* block=itsECache.Read(bs->GetIrrep(s));
     if (!block) throw std::logic_error("Hamiltonian mixer GetEMatrix: a block the refresh did not build");
-    return *block;
+    return ReadOnly<hmat_t<T>>(*block);
 }
 
 // ---- the HF mixer: latch the basis, refresh the children, sum every block of every spin irrep cd resolves --------------------------------
@@ -244,18 +244,18 @@ template <class T> void tMixed_HF_HT<T>::RefreshForDensity(const tbs_t<T>* whole
         if (wholeBasis->GetRealIBS(i)) continue;
         if (const tobs_t<T>* b=(*wholeBasis)[i])
             for (const Spin& s : ChargeDensity::SpinIrrepsOf(cd))
-                refresh.Fill(b->GetIrrep(s), [&]{return itsChildren.Sum(b,s,id,wholeBasis,false);});
+                refresh.Fill(b->GetIrrep(s), [&]{return std::make_shared<const hmat_t<T>>(itsChildren.Sum(b,s,id,wholeBasis,false));});
     }
 }
 
-template <class T> const hmat_t<T>& tMixed_HF_HT<T>::GetMatrix(const tobs_t<T>* bs, const Spin& s, DensityID id, const tbs_t<T>*) const
+template <class T> ReadOnly<hmat_t<T>> tMixed_HF_HT<T>::GetMatrix(const tobs_t<T>* bs, const Spin& s, DensityID id, const tbs_t<T>*) const
 {
     if (id.IsNone() || !(id==itsCacheID))
         throw std::logic_error("Hamiltonian mixer GetMatrix for a density it was not refreshed for -- call "
                                "tHamiltonian::RefreshForDensity(bs, cd) first (doc/KAxisPlan.md P2)");
-    const hmat_t<T>* block=itsCache.Read(bs->GetIrrep(s));
+    const std::shared_ptr<const hmat_t<T>>* block=itsCache.Read(bs->GetIrrep(s));
     if (!block) throw std::logic_error("Hamiltonian mixer GetMatrix: a block the refresh did not build (a spin the density does not resolve)");
-    return *block;
+    return ReadOnly<hmat_t<T>>(*block);
 }
 
 template tTerm<double> Mix(std::vector<tWeightedTerm<double>>);

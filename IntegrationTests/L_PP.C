@@ -62,9 +62,11 @@ template <class Mat> double RelDiff(const Mat& A, const Mat& B)
 
 // A static term's matrix, taken through its PUBLIC abstract face rStatic_HT::GetMatrix (the concrete term
 // inherits GetMatrix privately from the Imp base, so we must up-cast to the interface to call it).
-const auto& StaticMatrix(const Hamiltonian::rStatic_HT& t, const Real_OIBS* orb)
+// GetMatrix returns an OWNING ReadOnly by value (V-CACHED-TABLE-RETURN), so the helper returns a copy, never a
+// reference into the temporary.
+hmat_t<double> StaticMatrix(const Hamiltonian::rStatic_HT& t, const Real_OIBS* orb)
 {
-    return t.GetMatrix(orb, Spin());
+    return t.GetMatrix(orb, Spin()).Ref();
 }
 
 // The single orbital block of a raw (no-SALC) single-atom sipp basis.

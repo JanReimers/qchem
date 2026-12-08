@@ -25,7 +25,7 @@ import qchem.Symmetry.Molecule.PointGroup;           // DetectPointGroup (a sess
 import qchem.Hamiltonian.Factory;
 import qchem.Response;          // MakeReference, MakeOrbitalFrame, MakeDipoleProbe
 import qchem.Response.Solver;   // LinearResponse
-import qchem.BasisSet.AoShellSource;   // MeshAudit: the largest element named by atom, shell and l
+import qchem.BasisSet.AoLMultipletSource;   // MeshAudit: the largest element named by atom, shell and l
 import qchem.Mesh.BeckeClimb;          // ClimbBeckeLadder: the mesh pilot's climb at a fixed D
 import qchem.Policy;                   // policy::Report: the pilot's decision files itself
 import qchem.ERI4MemoryPolicy;         // policy::ERI4Memory: the ERI4 RAM cap at setup (S6)
@@ -547,7 +547,7 @@ GridAuditResult MoleculeCalculation::AuditAgainst(const qcMesh::MeshParams& refe
     const qchem::ChargeDensity::rDM_CD* d=itsDensity.get();
     const std::vector<hmat_t<double>> D=BlockDensities(false);
     GridAuditResult R;
-    std::vector<std::vector<Symmetry::Molecule::AoShell>> shellsOf;   // per basis block: its AO shells, empty for a SALC block
+    std::vector<std::vector<Symmetry::Molecule::AoLMultiplet>> lMultipletsOf;   // per basis block: its AO shells, empty for a SALC block
     R.reference = referenceName;
     {
         // A REFERENCE RUN: the reference Hamiltonian files its meshes and fit bases as it builds and first evaluates; a nested run keeps
@@ -579,19 +579,19 @@ GridAuditResult MoleculeCalculation::AuditAgainst(const qcMesh::MeshParams& refe
                 frame->SetBasisOverlap(ibs->Overlap().Ref());
                 const std::string spin = s==Spin::Up ? "up" : s==Spin::Down ? "down" : "none";
                 FoldΔH(itsHam->MakeTermMatrices(ibs,s,d), hamRef->MakeTermMatrices(ibs,s,d), D.at(channel), 1.0, *frame, spin, block, R.terms);
-                if (shellsOf.size()<=block)   // a block's shells, once (the spin channels share the blocks); a SALC block is not an AO block
+                if (lMultipletsOf.size()<=block)   // a block's shells, once (the spin channels share the blocks); a SALC block is not an AO block
                 {
-                    const auto* src=dynamic_cast<const BasisSet::AoShellSource*>(ibs);
-                    shellsOf.push_back(src && !itsSetup->imposed ? src->GetAoShells() : std::vector<Symmetry::Molecule::AoShell>{});
+                    const auto* src=dynamic_cast<const BasisSet::AoLMultipletSource*>(ibs);
+                    lMultipletsOf.push_back(src && !itsSetup->imposed ? src->GetAoLMultiplets() : std::vector<Symmetry::Molecule::AoLMultiplet>{});
                 }
                 ++block; ++channel;
             }
         }
     }
-    for (auto& t : R.terms) if (t.maxAbsΔH>0.0 && !shellsOf.at(t.maxElement.block).empty())   // the largest element of each term, named
+    for (auto& t : R.terms) if (t.maxAbsΔH>0.0 && !lMultipletsOf.at(t.maxElement.block).empty())   // the largest element of each term, named
     {
-        t.maxElement.functionI=FunctionName(shellsOf[t.maxElement.block], *itsStructure, t.maxElement.i);
-        t.maxElement.functionJ=FunctionName(shellsOf[t.maxElement.block], *itsStructure, t.maxElement.j);
+        t.maxElement.functionI=FunctionName(lMultipletsOf[t.maxElement.block], *itsStructure, t.maxElement.i);
+        t.maxElement.functionJ=FunctionName(lMultipletsOf[t.maxElement.block], *itsStructure, t.maxElement.j);
     }
     for (auto& t : R.terms)
     {
@@ -668,7 +668,7 @@ MoleculeCalculation::CoulombAuditResult MoleculeCalculation::CoulombAudit(const 
         for (Spin s : SpinIrreps(StateSpin()))
             for (auto ibs : itsBasis->Iterate<BasisSet::Real_OIBS>())
             {
-                const hmat_t<double> Fr=itsHam->GetMatrix(ibs,s,d,itsBasis), Ff=ref->GetMatrix(ibs,s,d,itsBasis);
+                const hmat_t<double> Fr=itsHam->MakeMatrix(ibs,s,d,itsBasis), Ff=ref->MakeMatrix(ibs,s,d,itsBasis);
                 for (size_t r=0;r<Fr.rows();r++) for (size_t c=r;c<Fr.columns();c++) R.maxAbsΔJ=std::max(R.maxAbsΔJ, std::fabs(Fr(r,c)-Ff(r,c)));
             }
     }
@@ -956,23 +956,30 @@ void MoleculeCalculation::PilotMesh(const SCFParams& params)
                      <<(step.carried ? " [carried from the previous round's D: " : step.beyond ? " [one rung past: d2 " : "");
             if (step.carried)
             {
-                if (step.beyond) std::cout<<"d2 "<<step.beyondDelivered<<" against "<<MeshName(*step.beyond);
+                if (step.beyond)
+                {
+                    std::cout<<"d2 "<<step.beyondDelivered<<" against "<<MeshName(*step.beyond);
+                    for (const auto& f : step.further) std::cout<<", further "<<f.delivered<<" against "<<MeshName(f.rung);
+                }
                 else             std::cout<<"the difference below "<<step.below;
                 if (step.beyondAtRoundoff) std::cout<<", at its roundoff: estimate d1 + d2]";
-                else                       std::cout<<", r re-formed with this d1 "<<step.ratio<<"]";
+                else                       std::cout<<", r = d2/d1 re-formed with this d1 "<<step.ratio<<"]";
             }
             else if (step.beyond)
             {
                 std::cout<<step.beyondDelivered<<" against "<<MeshName(*step.beyond);
                 if (step.beyondAtRoundoff) std::cout<<", at its roundoff: no change seen, estimate d1 + d2]";
-                else                       std::cout<<", r = d2/d1 "<<step.ratio<<"]";
+                else                       std::cout<<", r = d2/d1 "<<step.ratio;
+                for (const auto& f : step.further) std::cout<<"; r >= 1 under the target, so further: "<<f.delivered<<" against "<<MeshName(f.rung)<<(f.atRoundoff ? " (at its roundoff)" : "");
+                if (!step.beyondAtRoundoff) std::cout<<"]";
             }
             std::cout<<"  "
                      <<(!step.over ? "meets " : stated ? "OVER, and the mesh is STATED: honoured, " : "OVER ")<<(onE ? "|ΔE| " : "max|ΔH| ")<<"target "
                      <<target<<std::endl<<std::defaultfloat<<std::setprecision(prec0);
             steps.push_back({{"axis",step.axis},{"delivered",step.delivered},{"tailEstimate",step.tailEstimate},{"mesh",MeshName(step.rung)},
                              {"reference",MeshName(step.reference)},{"over",step.over}});
-            if (step.beyond) {steps.back()["beyond"]=MeshName(*step.beyond); steps.back()["d1"]=step.delivered; steps.back()["d2"]=step.beyondDelivered; steps.back()["r"]=step.ratio; steps.back()["d2AtRoundoff"]=step.beyondAtRoundoff;}
+            if (step.beyond) {steps.back()["beyond"]=MeshName(*step.beyond); steps.back()["d1"]=step.delivered; steps.back()["d2"]=step.beyondDelivered; steps.back()["r"]=step.ratio; steps.back()["d2AtRoundoff"]=step.beyondAtRoundoff;
+                             for (const auto& f : step.further) steps.back()["further"].push_back({{"mesh",MeshName(f.rung)},{"delivered",f.delivered},{"atRoundoff",f.atRoundoff}});}
             if (step.carried) {steps.back()["carried"]=true; steps.back()["r"]=step.ratio; if (!step.beyond) steps.back()["below"]=step.below;}
         }
         const char* end = climb.end==qcMesh::BeckeClimbResult::End::Settled ? "settled"
@@ -1119,9 +1126,9 @@ void MoleculeCalculation::RecordState(StateRecord& r, double kT) const
         for (auto ibs : ao.Iterate<BasisSet::Real_OIBS>())
         {
             blocks.push_back(ibs);
-            all = all && dynamic_cast<const BasisSet::AoShellSource*>(ibs)!=nullptr;
+            all = all && dynamic_cast<const BasisSet::AoLMultipletSource*>(ibs)!=nullptr;
         }
-        if (all) AddShells(fp, blocks);
+        if (all) AddLMultiplets(fp, blocks);
         else
         {
             fp.refuseStr["basis.shells"]="unreported";

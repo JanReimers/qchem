@@ -11,7 +11,7 @@ import std.compat;
 import qchem.BasisSet.Gaussian.Point.Factory;     // FactoryFromFile: the A1_exch set on the cell's sites (the periodic A1 Vxc fit)
 import qchem.BasisSet.Gaussian.Lattice.GPW_IBS;   // tGPW_IBS<double>: the real Gamma block over it
 import qchem.BasisSet.Fit_Types;                  // BasisSet::Forces: what the A1 family forces in the cell's frame
-import qchem.BasisSet.AoShellSource;           // FunctionName: the audit's largest element, by atom, shell and l
+import qchem.BasisSet.AoLMultipletSource;           // FunctionName: the audit's largest element, by atom, shell and l
 import qchem.BasisSet.Conditioning;            // ReportConditioning, MinOverlapEigenvalue
 import qchem.BasisSet.G_FieldEvaluator;           // G_RasterTransform: the XC sampler audit evaluates rho[D] at L0's own voxels
 import qchem.RasterPilotXC;                    // UniformXCDemand: the uniform XC term's two-arm demand (L0 / rho)
@@ -2175,12 +2175,12 @@ qchem::report::json RestateKeys(const BasisSet::Gaussian::GPWTolerances& t, doub
         j["mesh"]={{"cellKind","Uniform"},{"eCut",m.eCut}};
     return j;
 }
-//! One function of a block as a human reads it: its atom, its shell and l.  The shells' order is the block's function order (\c AoShellSource).
-std::string FunctionName(const std::vector<Symmetry::Molecule::AoShell>& shells, const Structure& st, size_t f)
+//! One function of a block as a human reads it: its atom, its shell and l.  The shells' order is the block's function order (\c AoLMultipletSource).
+std::string FunctionName(const std::vector<Symmetry::Molecule::AoLMultiplet>& lMultiplets, const Structure& st, size_t f)
 {
-    for (size_t s=0;s<shells.size();s++)
+    for (size_t s=0;s<lMultiplets.size();s++)
     {
-        const auto& sh=shells[s];
+        const auto& sh=lMultiplets[s];
         if (f<sh.offset || f>=sh.offset+sh.nComponents()) continue;
         size_t atom=0, a=0; int z=0; double best=std::numeric_limits<double>::max();
         for (const Site& site : st.Sites()) { const double d=norm(site.R-sh.center); if (d<best) {best=d; atom=a; z=site.Z;} a++; }
@@ -2755,12 +2755,21 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
                 if (step.carried)
                 {
                     std::cout<<" [carried from the previous round's D: ";
-                    if (step.beyond) std::cout<<"d2 "<<step.beyondDelivered<<" against "<<BeckeName(*step.beyond);
+                    if (step.beyond)
+                {
+                    std::cout<<"d2 "<<step.beyondDelivered<<" against "<<BeckeName(*step.beyond);
+                    for (const auto& f : step.further) std::cout<<", further "<<f.delivered<<" against "<<BeckeName(f.rung);
+                }
                     else             std::cout<<"the difference below "<<step.below;
                     if (step.beyondAtRoundoff) std::cout<<", at its roundoff: estimate d1 + d2]";
-                    else                       std::cout<<", r re-formed with this d1 "<<step.ratio<<"]";
+                    else                       std::cout<<", r = d2/d1 re-formed with this d1 "<<step.ratio<<"]";
                 }
-                else if (step.beyond) std::cout<<" [one rung past: d2 "<<step.beyondDelivered<<" against "<<BeckeName(*step.beyond)<<", r = d2/d1 "<<step.ratio<<"]";
+                else if (step.beyond)
+                {
+                    std::cout<<" [one rung past: d2 "<<step.beyondDelivered<<" against "<<BeckeName(*step.beyond)<<", r = d2/d1 "<<step.ratio;
+                    for (const auto& f : step.further) std::cout<<"; r >= 1 under the target, so further: "<<f.delivered<<" against "<<BeckeName(f.rung)<<(f.atRoundoff ? " (at its roundoff)" : "");
+                    std::cout<<"]";
+                }
                 std::cout<<"  ";
                 if (!step.over)    std::cout<<"meets "<<xcTarget<<std::endl;
                 else if (stated)
@@ -2772,7 +2781,8 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
                 std::cout<<std::defaultfloat<<std::setprecision(prec0);
                 terms.push_back({{"term","XC Becke mesh"},{"axis",step.axis},{"measure",measure},{"delivered",step.delivered},{"maxAbsΔH",hStep},{"tailEstimate",step.tailEstimate},{"mesh",BeckeName(step.rung)},
                                  {"reference",BeckeName(step.reference)},{"over",step.over}});
-                if (step.beyond) {terms.back()["beyond"]=BeckeName(*step.beyond); terms.back()["d1"]=step.delivered; terms.back()["d2"]=step.beyondDelivered; terms.back()["r"]=step.ratio;}
+                if (step.beyond) {terms.back()["beyond"]=BeckeName(*step.beyond); terms.back()["d1"]=step.delivered; terms.back()["d2"]=step.beyondDelivered; terms.back()["r"]=step.ratio;
+                                  for (const auto& f : step.further) terms.back()["further"].push_back({{"mesh",BeckeName(f.rung)},{"delivered",f.delivered},{"atRoundoff",f.atRoundoff}});}
                 if (step.carried) {terms.back()["carried"]=true; terms.back()["r"]=step.ratio; if (!step.beyond) terms.back()["below"]=step.below;}
             }
             const char* end = climb.end==qcMesh::BeckeClimbResult::End::Settled ? "settled"
@@ -3593,16 +3603,16 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const char* 
             if (rb) fold(itsImp->ham->MakeTermMatrices(rb,s,dRun), hamRef->MakeTermMatrices(rr,s,dRef));
             else    fold(itsImp->ham->MakeTermMatrices((*itsImp->bs)[i],s,dRun), hamRef->MakeTermMatrices((*bsRef)[i],s,dRef));
         }
-    {   // the largest element of each term, named: block 0's shells speak for every block (AoShellSource's contract)
-        const auto* src = itsImp->bs->GetRealIBS(0) ? dynamic_cast<const BasisSet::AoShellSource*>(itsImp->bs->GetRealIBS(0))
-                                                    : dynamic_cast<const BasisSet::AoShellSource*>((*itsImp->bs)[0]);
+    {   // the largest element of each term, named: block 0's shells speak for every block (AoLMultipletSource's contract)
+        const auto* src = itsImp->bs->GetRealIBS(0) ? dynamic_cast<const BasisSet::AoLMultipletSource*>(itsImp->bs->GetRealIBS(0))
+                                                    : dynamic_cast<const BasisSet::AoLMultipletSource*>((*itsImp->bs)[0]);
         if (src)
         {
-            const auto shells=src->GetAoShells();
+            const auto lMultiplets=src->GetAoLMultiplets();
             for (auto& t : R.terms) if (t.maxAbsΔH>0.0)
             {
-                t.maxElement.functionI=FunctionName(shells, *itsImp->st, t.maxElement.i);
-                t.maxElement.functionJ=FunctionName(shells, *itsImp->st, t.maxElement.j);
+                t.maxElement.functionI=FunctionName(lMultiplets, *itsImp->st, t.maxElement.i);
+                t.maxElement.functionJ=FunctionName(lMultiplets, *itsImp->st, t.maxElement.j);
             }
         }
     }

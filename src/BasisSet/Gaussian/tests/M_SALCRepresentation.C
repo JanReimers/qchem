@@ -9,7 +9,7 @@
 #include <random>
 #include <stdexcept>
 #include <string>
-import qchem.BasisSet.Gaussian.PG_Cart.Symmetry;               // ExtractAoShells, StructureToSymPoints
+import qchem.BasisSet.Gaussian.PG_Cart.Symmetry;               // ExtractAoLMultiplets, StructureToSymPoints
 import qchem.BasisSet.Gaussian.PG_Cart;                        // Orbital_IBS
 import qchem.BasisSet.Orbital_1E_IBS;
 import qchem.BasisSet.Internal.SymmetryAdapted_IBS;
@@ -43,10 +43,10 @@ TEST(SALCRepresentation, WaterSALCBlocksAreIdentityExactlyWhereTheRawDenseRepSay
     h2o.Insert(Site{1, rvec3_t(0,-0.757, -0.467)});
     rvec_t exps{1.0, 0.25};
     Orbital_IBS ibs(std::make_shared<::qchem::BasisSet::BasisCache>(), exps, 1, &h2o);                          // s + p shells
-    auto shells=ExtractAoShells(ibs);
+    auto lMultiplets=ExtractAoLMultiplets(ibs);
     auto pts   =StructureToSymPoints(h2o);
     auto g     =Symmetry::Molecule::BuildAbelianGroup(pts, 1e-4);
-    auto salc  =Symmetry::Molecule::BuildSALCs(shells, g, Symmetry::Molecule::Centroid(pts), 1e-4);
+    auto salc  =Symmetry::Molecule::BuildSALCs(lMultiplets, g, Symmetry::Molecule::Centroid(pts), 1e-4);
     ASSERT_EQ(salc.ops.size(), g.ops.size());
     ::qchem::BasisSet::Gaussian::SymmetryAdaptedBasisSet sab(&ibs, salc);
 

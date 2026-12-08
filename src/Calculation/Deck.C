@@ -29,7 +29,7 @@ export import qchem.RunControl;    // RunControl: the commands a front end hands
 import qchem.SCFAccelerator.Factory;   // SCFAccelerators::Type (a stage names its accelerator)
 import qchem.Materials;            // Material (the structure section's name resolves to one)
 import qchem.BasisSet.Gaussian.Lattice.GPWTolerances;
-import qchem.BasisSet.Lattice.BasisSet;   // ShellConditioning (BasisShells)
+import qchem.BasisSet.Lattice.BasisSet;   // ContractionConditioning (BasisContractions)
 import qchem.BasisSet.Gaussian.Point.Factory;   // BasisSet::Gaussian::Angular (basis.angular)
 
 export namespace qchem::deck
@@ -221,7 +221,7 @@ void FromJson(const json&, RunSpec&);
 //! \brief Resolve \a spec against the structure files (or its inline entry): returns the Material (cell + atoms + species) and FILLS \c spec.opts.Nelec /
 //! \c species when they were left to derive, so \c ToJson(spec) afterwards is the complete record.  THROWS (listing the known names)
 //! on an unknown structure, and for a molecule or an atom (a CELL's resolve: \c Run, \c Vet, \c View and \c Prepare take every kind and
-//! call it for a cell only; \c Build and \c MakeBasisShells are a cell's).  Also PRE-FLIGHT-VALIDATES the deck's `postSCF` against
+//! call it for a cell only; \c Build and \c MakeBasisContractions are a cell's).  Also PRE-FLIGHT-VALIDATES the deck's `postSCF` against
 //! the run (a response needs +U manifolds, a full k-mesh, the complex ansatz, a q-mesh dividing the k-mesh ...) so a deck that cannot work fails in
 //! milliseconds, not after the SCF.
 Materials::Material Resolve(RunSpec& spec);
@@ -279,18 +279,18 @@ VetReport Vet(RunSpec spec, const std::filesystem::path& outDir);
 //! \brief THE SHELL WHAT-IF of a deck's basis (the user 2026-11-11, the GUI's conditioning table): the deck's setup, resolved as
 //! \c Build resolves it, and its UNTRIMMED basis as a \c ShellConditioning (analytic S on the full k-mesh, no grids, no SCF).  THROWS
 //! what \c Build would, and for a plane-wave deck.
-struct BasisShells
+struct BasisContractions
 {
     std::shared_ptr<const SolidSetup>                      setup;
-    std::unique_ptr<BasisSet::Lattice::ShellConditioning> table;
+    std::unique_ptr<BasisSet::Lattice::ContractionConditioning> table;
     std::vector<bool> deckKept;       //!< the shells the deck's trim keeps: its stated basis.trim, or its autoTrim's frozen choice
     std::vector<bool> autoTrimKept;   //!< the REFERENCE: what the vet-stage trim keeps at \c floor
     double            floor=0.0;      //!< orthoTol when stated, else the conditioning report's floor
     //! One question, \a kept a flag per shell (empty: the deck's own trim).  WRITES ITS RECORD one level in -- the driver opens
     //! the run (the GUI bridge: \c basisTrimAnalysis): the analysis, then \c floor, \c deckKept and the \c autoTrimKept reference.
-    BasisSet::Lattice::ShellConditioning::Answer Analyze(std::vector<bool> kept) const;
+    BasisSet::Lattice::ContractionConditioning::Answer Analyze(std::vector<bool> kept) const;
 };
-BasisShells MakeBasisShells(RunSpec spec);
+BasisContractions MakeBasisContractions(RunSpec spec);
 
 //! \brief What a deck run produced.  \c energy is present ONLY for a converged run (a failed run's last iterate is deliberately not
 //! offered as "the energy" -- see \c SCFFailure::lastEnergy).

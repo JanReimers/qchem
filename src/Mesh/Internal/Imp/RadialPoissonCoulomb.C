@@ -202,7 +202,7 @@ rvec_t RadialPoissonCoulomb::Potential(const rvec_t& q) const
     const rvec_t KTq=itsSites->MomentsAdjoint(itsSolver.SolveAdjoint(itsSites->SynthesizeAdjoint(q)));
     rvec_t v(Kq.size());
     // A point on no shell (the rule's zero-weight node at a nucleus) carries no charge, so K has no column for it: its potential is Kq.
-    for (size_t g=0; g<v.size(); g++) v[g]=itsSites->OnShell(g) ? 0.5*(Kq[g]+KTq[g]) : Kq[g];
+    for (size_t g=0; g<v.size(); g++) v[g]=itsSites->OnRadialSphere(g) ? 0.5*(Kq[g]+KTq[g]) : Kq[g];
     return v;
 }
 
@@ -235,7 +235,7 @@ public:
         itsSites->SymmetrizeChannels(S,itsAction);
         const rvec_t KTq=itsSites->MomentsAdjointAt(itsSolver.SolveAdjoint(S),itsReps);
         rvec_t v(Kq.size());
-        for (size_t o=0; o<v.size(); o++) v[o]=itsSites->OnShell(itsReps[o]) ? 0.5*(Kq[o]+KTq[o]) : Kq[o];
+        for (size_t o=0; o<v.size(); o++) v[o]=itsSites->OnRadialSphere(itsReps[o]) ? 0.5*(Kq[o]+KTq[o]) : Kq[o];
         return v;
     }
 private:
@@ -269,13 +269,13 @@ rvec_t MultipoleCoulomb::Potential(const rvec_t& q) const
     const rvec_t Kq =itsSites->Synthesize(V);
     const rvec_t KTq=itsSites->MomentsAdjoint(itsSolver.SolveAdjoint(itsSites->SynthesizeAdjoint(q)));
     // The second leg S(C, V), C = Q/W: dS/dQ = (dS/dC)/W + Solve^T dS/dV.
-    const auto& W=itsSites->ShellWeights();
+    const auto& W=itsSites->RadialSphereWeights();
     const size_t nLM=itsSites->NumLM();
     channels_t C=Q;
     for (auto& c : C) for (size_t i=0; i<W.size(); i++) for (size_t m=0; m<nLM; m++) c[i*nLM+m]/=W[i];
-    channels_t dSdQ=itsSites->OwnShellProjection(V);
+    channels_t dSdQ=itsSites->OwnRadialSphereProjection(V);
     for (auto& d : dSdQ) for (size_t i=0; i<W.size(); i++) for (size_t m=0; m<nLM; m++) d[i*nLM+m]/=W[i];
-    const channels_t fromV=itsSolver.SolveAdjoint(itsSites->OwnShellProjectionAdjoint(C));
+    const channels_t fromV=itsSolver.SolveAdjoint(itsSites->OwnRadialSphereProjectionAdjoint(C));
     for (size_t a=0; a<dSdQ.size(); a++) for (size_t c=0; c<dSdQ[a].size(); c++) dSdQ[a][c]+=fromV[a][c];
     const rvec_t dSdq=itsSites->MomentsAdjoint(dSdQ);
     rvec_t v(Kq.size());
@@ -289,10 +289,10 @@ double MultipoleCoulomb::SelfRepulsion(const rvec_t& q, const rvec_t& /*v*/) con
     const channels_t Q=itsSites->Moments(q);
     // The expansion's channels: each shell's moments over its shell weight r_i^2 dr_i, f^A_lm(r_i).
     channels_t C=Q;
-    const auto& W=itsSites->ShellWeights();
+    const auto& W=itsSites->RadialSphereWeights();
     const size_t nLM=itsSites->NumLM();
     for (auto& c : C) for (size_t i=0; i<W.size(); i++) for (size_t m=0; m<nLM; m++) c[i*nLM+m]/=W[i];
-    return itsSites->OwnShellOverlap(C,itsSolver.Solve(Q));
+    return itsSites->OwnRadialSphereOverlap(C,itsSolver.Solve(Q));
 }
 
 double MultipoleCoulomb::HartreeEnergy(const rvec_t& q, const rvec_t& v) const

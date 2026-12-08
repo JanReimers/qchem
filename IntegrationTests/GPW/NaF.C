@@ -360,17 +360,14 @@ TEST(GPW_NaF, Γ_Imp_EnergyRunSizesItsBeckeMeshFromEps_Long)
         return decided.substr(0, decided.find(" (entered at"));   // the mesh it settled on
     };
     const std::string loose=run(1e-5), tight=run(5e-6);
-    // KNOWN RED (QCHEM_NIGHTLY; OpenWork §3A "The Becke angular look-ahead raises an entry rung 10x under target on a rule-family switch"):
-    // since the angular look-ahead (50d12d89a, landed 2026-12-04) the eps 1e-5 run reads L29 vs L35 |dE_xc| 1.85e-6, then L35 vs GL L41
-    // 2.54e-6 (r = d2/d1 1.37 >= 1, tail estimate inf) and raises the angular axis to L35.  The gate below is unchanged; the known failure is
-    // that one raise, to (40, L35).
-    const bool keepsEntryRung = loose.find("nR=40, L=29")!=std::string::npos;
-    EXPECT_FALSE(keepsEntryRung) << "FIXED: eps 1e-5 keeps the entry rung (radial 1.44e-5 against 2e-5) -- take this case off QCHEM_NIGHTLY, "
-                                    "restore EXPECT_TRUE(keepsEntryRung) and close the OpenWork §3A look-ahead row: " << loose;
-    EXPECT_NE(loose.find("nR=40, L=35"), std::string::npos) << "the known failure is ONE angular raise, L29 -> L35, at nR 40: " << loose;
-    std::cout << "  [known red] GPW_NaF.Γ_Imp_EnergyRunSizesItsBeckeMeshFromEps_Long: eps 1e-5 settled on " << loose << std::endl;
+    // The entry rung meets eps 1e-5 (measured 2026-11-24, lane B).  The angular look-ahead (50d12d89a) raised it to L35 from 2026-12-04 to
+    // 2026-12-08: L29 vs L35 |dE_xc| 1.85e-6, then L35 vs GL L41 2.54e-6 across the rule-family switch, r 1.37 read as a divergent tail.  The
+    // chain estimate (lane A, OpenWork §3A, History5) looks one more rung past while the measured part meets the target: GL L41 vs L47 6.5e-7,
+    // estimate 5.3e-6, and L29 settles at the kNaFBeckeE_eps1e5 energy.  The short twin: UTMesh
+    // BeckeClimb.ARatioAboveOneAcrossARuleFamilySwitchLooksFurtherWhileTheMeasuredPartMeetsTheTarget.
+    EXPECT_NE(loose.find("nR=40, L=29"), std::string::npos) << "eps 1e-5 keeps the entry rung (radial 1.44e-5, angular 5.3e-6 against 2e-5): " << loose;
     EXPECT_NE(loose, tight) << "a tighter eps moves the Becke mesh on an LDA energy run";
-    EXPECT_EQ(tight.find("nR=40"), std::string::npos) << "eps 5e-6 raises the radial axis (measured (60, L29)): " << tight;
+    EXPECT_EQ(tight.find("nR=40"), std::string::npos) << "eps 5e-6 raises the radial axis (measured (60, GL L41) 2026-12-08): " << tight;
 }
 
 

@@ -366,7 +366,7 @@ TEST_F(ElectronConfigurationTests, ManganeseCationPseudoValence)
     EXPECT_EQ(ec.GetN(Irrep(Spin::None,d)), 5);
 }
 // And the multi-open-shell TM cation: Mn+ = 4s^1 3d^5 (the ^7S ground state) -- the per-shell Hund sum
-// counts BOTH open shells (1+5 = 6 unpaired).
+// counts BOTH open manifolds (1+5 = 6 unpaired).
 TEST_F(ElectronConfigurationTests, ManganeseMonocationPseudoValence)
 {
     PseudoAtom_EC ec(25, +1);         // Mn+: removes ONE 4s electron
@@ -376,7 +376,7 @@ TEST_F(ElectronConfigurationTests, ManganeseMonocationPseudoValence)
     EXPECT_EQ(ec.GetN(Irrep(Spin::Up  ,d)), 5);
     EXPECT_EQ(ec.GetN(Irrep(Spin::Down,d)), 0);
 }
-// SEMICORE pseudopotentials (2026-10-31): a q above the neutral valence keeps closed core shells -- the outermost of the noble-gas
+// SEMICORE pseudopotentials (2026-10-31): a q above the neutral valence keeps closed core manifolds -- the outermost of the noble-gas
 // core, highest n first.  Until then q was ignored and a q9 Na atom carried ONE electron (the periodic table's neutral valence).
 TEST_F(ElectronConfigurationTests, SodiumSemicoreQ9)
 {
@@ -406,7 +406,7 @@ TEST_F(ElectronConfigurationTests, ManganeseSemicoreQ15)
     EXPECT_EQ(mn.GetN(Irrep(Spin::Up  ,d)), 5);
     EXPECT_EQ(mn.GetN(Irrep(Spin::Down,d)), 0);
 }
-TEST_F(ElectronConfigurationTests, ASemicoreQThatSplitsAShellIsRefused)
+TEST_F(ElectronConfigurationTests, ASemicoreQThatSplitsAnNLManifoldIsRefused)
 {
     EXPECT_THROW(PseudoAtom_EC(11, 0, 5), std::invalid_argument);   // 4 semicore electrons: half of 2p
     EXPECT_THROW(PseudoAtom_EC(11, 0, 0), std::invalid_argument);   // fewer than the neutral valence
@@ -837,7 +837,7 @@ TEST_F(ElectronConfigurationTests, Technesium)
 // must reproduce the historical closed-shell behaviour byte-for-byte; the two-arg form is the spin-native
 // open-shell (nUp, nDown).  Molecule_EC ignores the spatial irrep (global aufbau fills per spin channel),
 // so any sym exercises GetN's per-spin dispatch.
-TEST_F(ElectronConfigurationTests, MoleculeClosedShellEven)
+TEST_F(ElectronConfigurationTests, MoleculeUnpolarizedEven)
 {
     Molecule_EC ec(10);                 // 10 e- -> singlet: 5 up, 5 down (== the old closed-shell split)
     sym_t s=qn(0);
@@ -853,7 +853,7 @@ TEST_F(ElectronConfigurationTests, MoleculeMinimalSpinOdd)
     EXPECT_EQ(ec.GetN(Irrep(Spin::Down,s)), 4);
     EXPECT_EQ(ec.GetN(Irrep(Spin::None,s)), 9);
 }
-TEST_F(ElectronConfigurationTests, MoleculeOpenShellTriplet)
+TEST_F(ElectronConfigurationTests, MoleculePolarizedTriplet)
 {
     Molecule_EC ec(9, 7);               // explicit open shell: 9 up, 7 down (triplet, nUp-nDown = 2)
     sym_t s=qn(0);
@@ -901,12 +901,12 @@ TEST(StatedConfiguration, NISTsNotationParsesWithItsCoreExpanded)
 // skipped; an all-electron atom also starts every l at n = l+1.
 TEST(StatedConfiguration, TheRadialAtomHoldsOnlyBottomUpFilledLBlocks)
 {
-    auto shells=[](const char* t){ return ParseConfiguration(t).Value().All(); };
-    EXPECT_EQ(WhyNotRepresentable(shells("[Ar] 3d^6 4s^1"), true), "");
-    EXPECT_NE(WhyNotRepresentable(shells("[Ne] 3s^1 5s^1"), true), "") << "a hole at 4s";
-    EXPECT_NE(WhyNotRepresentable(shells("1s^2 2s^1 3s^1"), true), "") << "2s open below an occupied 3s";
-    EXPECT_NE(WhyNotRepresentable(shells("2s^2"), true), "") << "an all-electron atom starts s at 1s";
-    EXPECT_EQ(WhyNotRepresentable(shells("3d^5"), false), "") << "a pseudo-atom's d block starts at its valence";
+    auto manifolds=[](const char* t){ return ParseConfiguration(t).Value().All(); };
+    EXPECT_EQ(WhyNotRepresentable(manifolds("[Ar] 3d^6 4s^1"), true), "");
+    EXPECT_NE(WhyNotRepresentable(manifolds("[Ne] 3s^1 5s^1"), true), "") << "a hole at 4s";
+    EXPECT_NE(WhyNotRepresentable(manifolds("1s^2 2s^1 3s^1"), true), "") << "2s open below an occupied 3s";
+    EXPECT_NE(WhyNotRepresentable(manifolds("2s^2"), true), "") << "an all-electron atom starts s at 1s";
+    EXPECT_EQ(WhyNotRepresentable(manifolds("3d^5"), false), "") << "a pseudo-atom's d block starts at its valence";
 }
 
 // Fe+ is NIST's [Ar] 3d^6 4s^1 (high spin: four unpaired d and the s), where its isoelectronic neutral Mn is 3d^5 4s^2 (2S = 5 too, but
@@ -916,42 +916,42 @@ TEST(StatedConfiguration, IronCationIsItsOwnConfigurationNotManganeses)
     const Atom_EC fe(ParseConfiguration("[Ar] 3d^6 4s^1").Value().All());
     EXPECT_EQ(Total(fe), 25);
     EXPECT_EQ(Spin2S(fe), 5);
-    EXPECT_EQ(ConfigurationText(fe.Shells()), "1s^2 2s^2 2p^6 3s^2 3p^6 3d^6 4s^1");
+    EXPECT_EQ(ConfigurationText(fe.NLManifolds()), "1s^2 2s^2 2p^6 3s^2 3p^6 3d^6 4s^1");
     const Atom_EC mn(25);
-    EXPECT_EQ(ConfigurationText(mn.Shells()), "1s^2 2s^2 2p^6 3s^2 3p^6 3d^5 4s^2") << "the derived rule: the isoelectronic neutral";
+    EXPECT_EQ(ConfigurationText(mn.NLManifolds()), "1s^2 2s^2 2p^6 3s^2 3p^6 3d^5 4s^2") << "the derived rule: the isoelectronic neutral";
     const Atom_EC v(ParseConfiguration("[Ar] 3d^4").Value().All());   // V+: 4s moved INTO 3d
     EXPECT_EQ(Spin2S(v), 4);
     EXPECT_THROW(Atom_EC(ParseConfiguration("[Ne] 3s^1 5s^1").Value().All()), std::logic_error) << "an unchecked shape is a broken invariant";
 }
 
-// A PSEUDO-ATOM's configuration text names its PHYSICAL shells, over whatever core its pseudopotential replaces -- not only a Madelung
-// prefix of Z - q electrons.  Kr q8 replaces [Ar] 3d^10, Cs q9 [Kr] 4d^10: Shells() used to fill the core in aufbau order and THREW for
+// A PSEUDO-ATOM's configuration text names its PHYSICAL manifolds, over whatever core its pseudopotential replaces -- not only a Madelung
+// prefix of Z - q electrons.  Kr q8 replaces [Ar] 3d^10, Cs q9 [Kr] 4d^10: NLManifolds() used to fill the core in aufbau order and THREW for
 // both (and for every lanthanide, actinide and 4d semicore q), so the atom facade could not run them (2026-11-15, row 189).
-TEST(StatedConfiguration, APseudoAtomNamesItsShellsOverTheCoreItsPseudopotentialReplaces)
+TEST(StatedConfiguration, APseudoAtomNamesItsNLManifoldsOverTheCoreItsPseudopotentialReplaces)
 {
-    EXPECT_EQ(ConfigurationText(PseudoAtom_EC(14, 0, 4).Shells()),  "3s^2 3p^2");
-    EXPECT_EQ(ConfigurationText(PseudoAtom_EC(25, 0, 15).Shells()), "3s^2 3p^6 3d^5 4s^2") << "Mn q15: the semicore 3s 3p";
-    EXPECT_EQ(ConfigurationText(PseudoAtom_EC(25, 3, 7).Shells()),  "3d^4")               << "Mn3+ q7: the cation empties 4s first";
-    EXPECT_EQ(ConfigurationText(PseudoAtom_EC(36, 0, 8).Shells()),  "4s^2 4p^6")          << "Kr q8 over [Ar] 3d^10";
-    EXPECT_EQ(ConfigurationText(PseudoAtom_EC(55, 0, 9).Shells()),  "5s^2 5p^6 6s^1")     << "Cs q9 over [Kr] 4d^10";
-    EXPECT_EQ(ConfigurationText(PseudoAtom_EC(38, 0, 10).Shells()), "4s^2 4p^6 5s^2")     << "Sr q10 over [Ar] 3d^10";
-    EXPECT_EQ(ConfigurationText(PseudoAtom_EC(55, 0, 1).Shells()),  "6s^1")               << "Cs q1 over [Xe]";
+    EXPECT_EQ(ConfigurationText(PseudoAtom_EC(14, 0, 4).NLManifolds()),  "3s^2 3p^2");
+    EXPECT_EQ(ConfigurationText(PseudoAtom_EC(25, 0, 15).NLManifolds()), "3s^2 3p^6 3d^5 4s^2") << "Mn q15: the semicore 3s 3p";
+    EXPECT_EQ(ConfigurationText(PseudoAtom_EC(25, 3, 7).NLManifolds()),  "3d^4")               << "Mn3+ q7: the cation empties 4s first";
+    EXPECT_EQ(ConfigurationText(PseudoAtom_EC(36, 0, 8).NLManifolds()),  "4s^2 4p^6")          << "Kr q8 over [Ar] 3d^10";
+    EXPECT_EQ(ConfigurationText(PseudoAtom_EC(55, 0, 9).NLManifolds()),  "5s^2 5p^6 6s^1")     << "Cs q9 over [Kr] 4d^10";
+    EXPECT_EQ(ConfigurationText(PseudoAtom_EC(38, 0, 10).NLManifolds()), "4s^2 4p^6 5s^2")     << "Sr q10 over [Ar] 3d^10";
+    EXPECT_EQ(ConfigurationText(PseudoAtom_EC(55, 0, 1).NLManifolds()),  "6s^1")               << "Cs q1 over [Xe]";
 }
 
 // RULE B (controller ruling 2026-11-15, row 189): a pseudopotential whose q is SMALLER than the periodic table's valence holds that valence's
 // closed f^14, then d^10, subshells in its core.  Before it, every such q was refused ("keeps FEWER electrons"), so the default smallest-q
 // set had no pseudo-atom for I, Ga, Zn, Cu or any 5d metal.  A q no whole-shell fold reaches is refused, never guessed.
-TEST(StatedConfiguration, ASmallQPseudopotentialFoldsTheClosedSubshellsItReplacesIntoItsCore)
+TEST(StatedConfiguration, ASmallQPseudopotentialFoldsTheFullNLManifoldsItReplacesIntoItsCore)
 {
-    EXPECT_EQ(ConfigurationText(PseudoAtom_EC(53, 0, 7).Shells()),  "5s^2 5p^5")          << "I q7 over [Kr] 4d^10";
-    EXPECT_EQ(ConfigurationText(PseudoAtom_EC(31, 0, 3).Shells()),  "4s^2 4p^1")          << "Ga q3 over [Ar] 3d^10";
-    EXPECT_EQ(ConfigurationText(PseudoAtom_EC(31, 0, 13).Shells()), "3d^10 4s^2 4p^1")    << "Ga q13 keeps its 3d";
-    EXPECT_EQ(ConfigurationText(PseudoAtom_EC(30, 0, 2).Shells()),  "4s^2")               << "Zn q2";
-    EXPECT_EQ(ConfigurationText(PseudoAtom_EC(29, 0, 1).Shells()),  "4s^1")               << "Cu q1";
-    EXPECT_EQ(ConfigurationText(PseudoAtom_EC(74, 0, 6).Shells()),  "5d^4 6s^2")          << "W q6 over [Xe] 4f^14";
-    EXPECT_EQ(ConfigurationText(PseudoAtom_EC(79, 0, 1).Shells()),  "6s^1")               << "Au q1 folds 4f^14 and 5d^10";
-    EXPECT_EQ(ConfigurationText(PseudoAtom_EC(72, 0, 12).Shells()), "5s^2 5p^6 5d^2 6s^2") << "Hf q12 folds 4f^14, keeps the 5s 5p semicore";
-    EXPECT_EQ(ConfigurationText(PseudoAtom_EC(53, -1, 7).Shells()), "5s^2 5p^6")          << "I- q7";
+    EXPECT_EQ(ConfigurationText(PseudoAtom_EC(53, 0, 7).NLManifolds()),  "5s^2 5p^5")          << "I q7 over [Kr] 4d^10";
+    EXPECT_EQ(ConfigurationText(PseudoAtom_EC(31, 0, 3).NLManifolds()),  "4s^2 4p^1")          << "Ga q3 over [Ar] 3d^10";
+    EXPECT_EQ(ConfigurationText(PseudoAtom_EC(31, 0, 13).NLManifolds()), "3d^10 4s^2 4p^1")    << "Ga q13 keeps its 3d";
+    EXPECT_EQ(ConfigurationText(PseudoAtom_EC(30, 0, 2).NLManifolds()),  "4s^2")               << "Zn q2";
+    EXPECT_EQ(ConfigurationText(PseudoAtom_EC(29, 0, 1).NLManifolds()),  "4s^1")               << "Cu q1";
+    EXPECT_EQ(ConfigurationText(PseudoAtom_EC(74, 0, 6).NLManifolds()),  "5d^4 6s^2")          << "W q6 over [Xe] 4f^14";
+    EXPECT_EQ(ConfigurationText(PseudoAtom_EC(79, 0, 1).NLManifolds()),  "6s^1")               << "Au q1 folds 4f^14 and 5d^10";
+    EXPECT_EQ(ConfigurationText(PseudoAtom_EC(72, 0, 12).NLManifolds()), "5s^2 5p^6 5d^2 6s^2") << "Hf q12 folds 4f^14, keeps the 5s 5p semicore";
+    EXPECT_EQ(ConfigurationText(PseudoAtom_EC(53, -1, 7).NLManifolds()), "5s^2 5p^6")          << "I- q7";
     EXPECT_THROW(PseudoAtom_EC(26, 0, 4), std::invalid_argument) << "Fe q4: 3d^6 4s^2 has no closed subshell to fold";
 }
 
@@ -1012,7 +1012,7 @@ TEST(CationConfiguration, TheDerivedRouteReproducesEveryIonTheSeedLibraryStates)
         {22,4,"[Ar]"}, {23,3,"[Ar] 3d^2"}, {23,4,"[Ar] 3d^1"}, {38,2,"[Kr]"}};
     for (const auto& [Z,q,stated] : cations) EXPECT_EQ(Removed(Z,q), Text(stated)) << thePeriodicTable().GetSymbol(Z) << q << "+";
     const std::vector<std::tuple<int,int,const char*>> anions={{9,-1,"[Ne]"}, {8,-2,"[Ne]"}, {17,-1,"[Ar]"}, {16,-2,"[Ar]"}};
-    for (const auto& [Z,q,stated] : anions) EXPECT_EQ(ConfigurationText(Atom_EC(Z-q).Shells()), Text(stated)) << thePeriodicTable().GetSymbol(Z) << -q << "-";
+    for (const auto& [Z,q,stated] : anions) EXPECT_EQ(ConfigurationText(Atom_EC(Z-q).NLManifolds()), Text(stated)) << thePeriodicTable().GetSymbol(Z) << -q << "-";
 }
 
 // Past the valence the rule strips the core in hydrogenic order (by n, then l): a one-electron ion is 1s^1 at any Z (Nd59+, Fm99+), N <= 18
@@ -1021,7 +1021,7 @@ TEST(CationConfiguration, TheDerivedRouteReproducesEveryIonTheSeedLibraryStates)
 TEST(CationConfiguration, PastTheValenceTheRemovalRuleStripsTheCoreInHydrogenicOrder)
 {
     for (int Z : {2, 20, 60, 86, 100}) EXPECT_EQ(Removed(Z, Z-1), "1s^1") << "Z " << Z;
-    for (int N=1; N<=18; N++) EXPECT_EQ(Removed(26, 26-N), ConfigurationText(Atom_EC(N).Shells())) << "Fe with " << N << " electrons";
+    for (int N=1; N<=18; N++) EXPECT_EQ(Removed(26, 26-N), ConfigurationText(Atom_EC(N).NLManifolds())) << "Fe with " << N << " electrons";
     EXPECT_EQ(Removed(60, 20), Text("[Kr] 4d^4"));
     EXPECT_FALSE(CationByRemoval(26, 0));
     EXPECT_FALSE(CationByRemoval(26, -1));
@@ -1035,13 +1035,13 @@ TEST_F(ElectronConfigurationTests, EveryNeutralStatedAgainOccupiesEveryIrrepAsTh
     for (int Z=1; Z<=92; Z++)
     {
         const Atom_EC derived(Z);
-        const ShellOccupations shells=derived.Shells();
-        ASSERT_EQ(WhyNotRepresentable(shells, true), "") << "Z=" << Z << " " << ConfigurationText(shells);
-        const Atom_EC stated(shells);
+        const NLManifoldOccupations manifolds=derived.NLManifolds();
+        ASSERT_EQ(WhyNotRepresentable(manifolds, true), "") << "Z=" << Z << " " << ConfigurationText(manifolds);
+        const Atom_EC stated(manifolds);
         EXPECT_EQ(Total(stated), Z) << "Z=" << Z;
-        EXPECT_EQ(Spin2S(stated), Spin2S(derived)) << "Z=" << Z << " " << ConfigurationText(shells);
+        EXPECT_EQ(Spin2S(stated), Spin2S(derived)) << "Z=" << Z << " " << ConfigurationText(manifolds);
         for (auto ir : derived.GetIrreps())
             for (Spin s : {Spin::Up, Spin::Down})
-                EXPECT_EQ(stated.GetN(Irrep(s,ir)), derived.GetN(Irrep(s,ir))) << "Z=" << Z << " " << ConfigurationText(shells);
+                EXPECT_EQ(stated.GetN(Irrep(s,ir)), derived.GetN(Irrep(s,ir))) << "Z=" << Z << " " << ConfigurationText(manifolds);
     }
 }

@@ -3,24 +3,24 @@
 #include <vector>
 #include <array>
 #include <memory>
-import qchem.Symmetry.Molecule.SphericalRep;   // CartesianShellRep + SphericalShellRep + IVec3 + HarmonicC2S
-import qchem.Symmetry.Molecule.OperationRep;   // AoShell + BuildOperationRep
+import qchem.Symmetry.Molecule.SphericalRep;   // CartesianLMultipletRep + SphericalLMultipletRep + IVec3 + HarmonicC2S
+import qchem.Symmetry.Molecule.OperationRep;   // AoLMultiplet + BuildOperationRep
 import qchem.Symmetry.Molecule.PointGroup;   // SymOp, to obtain operation matrices
 import qchem.Blaze; // matrix operator* in this (non-module) TU
 using namespace qchem;
 using namespace qchem::Symmetry;
 using namespace qchem::Symmetry::Molecule;
 
-static std::vector<IVec3> Pshell() { return {{1,0,0},{0,1,0},{0,0,1}}; }
-static std::vector<IVec3> Dshell() { return {{2,0,0},{0,2,0},{0,0,2},{1,1,0},{1,0,1},{0,1,1}}; }
+static std::vector<IVec3> PMultiplet() { return {{1,0,0},{0,1,0},{0,0,1}}; }
+static std::vector<IVec3> DMultiplet() { return {{2,0,0},{0,2,0},{0,0,2},{1,1,0},{1,0,1},{0,1,1}}; }
 
 // For a p-shell the representation matrix is the operation matrix R itself (p ~ x,y,z).
-TEST(CartesianRep, p_shell_equals_R)
+TEST(CartesianRep, p_multiplet_equals_R)
 {
     rvec3_t z(0,0,1), y(0,1,0);
     for (const SymOp& op : std::initializer_list<SymOp>{ Op::Cn(z,2), Op::Cn(z,4), Op::Sigma(y), Op::Inversion() })
     {
-        rmat_t D = CartesianShellRep(Pshell()).Rep(op.W);
+        rmat_t D = CartesianLMultipletRep(PMultiplet()).Rep(op.W);
         for (int i=1;i<=3;i++) for (int j=1;j<=3;j++)
             EXPECT_NEAR(D(i-1,j-1), op.W(i,j), 1e-12);
     }
@@ -28,20 +28,20 @@ TEST(CartesianRep, p_shell_equals_R)
 
 TEST(CartesianRep, identity_is_I)
 {
-    rmat_t D = CartesianShellRep(Dshell()).Rep(Op::E().W);
+    rmat_t D = CartesianLMultipletRep(DMultiplet()).Rep(Op::E().W);
     for (size_t i=0;i<6;i++) for (size_t j=0;j<6;j++)
         EXPECT_NEAR(D(i,j), (i==j)?1.0:0.0, 1e-12);
 }
 
 // Faithful representation: D(R1) D(R2) = D(R1 R2), checked on the d-shell.
-TEST(CartesianRep, homomorphism_d_shell)
+TEST(CartesianRep, homomorphism_d_multiplet)
 {
     rvec3_t z(0,0,1), x(1,0,0);
     Matrix3D<double> R1 = Op::Cn(z,4).W;      // 90 deg about z
     Matrix3D<double> R2 = Op::Cn(x,2).W;      // C2 about x
-    rmat_t D1  = CartesianShellRep(Dshell()).Rep(R1);
-    rmat_t D2  = CartesianShellRep(Dshell()).Rep(R2);
-    rmat_t D12 = CartesianShellRep(Dshell()).Rep(R1*R2);
+    rmat_t D1  = CartesianLMultipletRep(DMultiplet()).Rep(R1);
+    rmat_t D2  = CartesianLMultipletRep(DMultiplet()).Rep(R2);
+    rmat_t D12 = CartesianLMultipletRep(DMultiplet()).Rep(R1*R2);
     rmat_t prod = D1*D2;
     for (size_t i=0;i<6;i++) for (size_t j=0;j<6;j++)
         EXPECT_NEAR(prod(i,j), D12(i,j), 1e-10);
@@ -49,10 +49,10 @@ TEST(CartesianRep, homomorphism_d_shell)
 
 // d_{z2}-like component: under C2(z), every d monomial has even parity in (x,y) and is even
 // in z, so the whole d-shell is invariant (D = I) for C2(z).
-TEST(CartesianRep, d_shell_C2z_is_identity)
+TEST(CartesianRep, d_multiplet_C2z_is_identity)
 {
     rvec3_t z(0,0,1);
-    rmat_t D = CartesianShellRep(Dshell()).Rep(Op::Cn(z,2).W);
+    rmat_t D = CartesianLMultipletRep(DMultiplet()).Rep(Op::Cn(z,2).W);
     // C2(z): x->-x, y->-y, z->z.  xx,yy,zz,xy unchanged; xz->-xz, yz->-yz.
     std::vector<double> diag = {1,1,1,1,-1,-1};   // matches Dshell() order
     for (size_t i=0;i<6;i++) for (size_t j=0;j<6;j++)
@@ -62,11 +62,11 @@ TEST(CartesianRep, d_shell_C2z_is_identity)
 // --- Full-basis representation on H2O (stage 2b) --------------------------------------
 //
 // AO layout (6 functions): O s [0], O p [1,2,3], H1 s [4], H2 s [5].  C2v with C2 along z.
-static AoShell Cart(int type, rvec3_t c, std::vector<IVec3> mon, rvec_t norm, size_t off)
-{   // a Cartesian AoShell: geometry + norm + a CartesianShellRep built from the monomials
-    return AoShell{type, c, std::move(norm), off, std::make_shared<CartesianShellRep>(std::move(mon))};
+static AoLMultiplet Cart(int type, rvec3_t c, std::vector<IVec3> mon, rvec_t norm, size_t off)
+{   // a Cartesian AoLMultiplet: geometry + norm + a CartesianLMultipletRep built from the monomials
+    return AoLMultiplet{type, c, std::move(norm), off, std::make_shared<CartesianLMultipletRep>(std::move(mon))};
 }
-static std::vector<AoShell> WaterShells()
+static std::vector<AoLMultiplet> WaterLMultiplets()
 {
     rvec3_t O(0,0,0.117), H1(0,0.757,-0.467), H2(0,-0.757,-0.467);
     return {
@@ -84,7 +84,7 @@ static rvec3_t WaterOrigin()
 
 TEST(CartesianRep, water_identity)
 {
-    rmat_t M = BuildOperationRep(WaterShells(), Op::E().W, WaterOrigin(), 1e-6);
+    rmat_t M = BuildOperationRep(WaterLMultiplets(), Op::E().W, WaterOrigin(), 1e-6);
     for (size_t i=0;i<6;i++) for (size_t j=0;j<6;j++)
         EXPECT_NEAR(M(i,j), (i==j)?1.0:0.0, 1e-12);
 }
@@ -92,7 +92,7 @@ TEST(CartesianRep, water_identity)
 TEST(CartesianRep, water_C2_permutes_and_signs)
 {
     rvec3_t z(0,0,1);
-    rmat_t M = BuildOperationRep(WaterShells(), Op::Cn(z,2).W, WaterOrigin(), 1e-6);
+    rmat_t M = BuildOperationRep(WaterLMultiplets(), Op::Cn(z,2).W, WaterOrigin(), 1e-6);
     EXPECT_NEAR(M(0,0),  1.0, 1e-12);   // O s fixed
     EXPECT_NEAR(M(1,1), -1.0, 1e-12);   // O px -> -px
     EXPECT_NEAR(M(2,2), -1.0, 1e-12);   // O py -> -py
@@ -106,7 +106,7 @@ TEST(CartesianRep, water_C2_permutes_and_signs)
 TEST(CartesianRep, water_homomorphism)
 {
     rvec3_t z(0,0,1), x(1,0,0);
-    auto sh = WaterShells(); rvec3_t o = WaterOrigin();
+    auto sh = WaterLMultiplets(); rvec3_t o = WaterOrigin();
     Matrix3D<double> R1 = Op::Cn(z,2).W;    // C2(z)
     Matrix3D<double> R2 = Op::Sigma(x).W;   // sigma(yz)
     rmat_t M1  = BuildOperationRep(sh, R1,    o, 1e-6);
@@ -129,16 +129,16 @@ static HarmonicC2S Dsph()
     };
 }
 
-// S2/DIP: BuildOperationRep uses each shell's ShellRep with no angular branch.  A single spherical d-shell
-// (its rep a SphericalShellRep) at the origin maps to itself, so the whole-basis rep is exactly that
+// S2/DIP: BuildOperationRep uses each shell's LMultipletRep with no angular branch.  A single spherical d-shell
+// (its rep a SphericalLMultipletRep) at the origin maps to itself, so the whole-basis rep is exactly that
 // per-shell rep -- confirming the spherical rep is carried and placed correctly (5 components, norm 1).
-TEST(OperationRep, spherical_d_shell_dispatch)
+TEST(OperationRep, spherical_d_multiplet_dispatch)
 {
     rvec3_t z(0,0,1);
     Matrix3D<double> R = Op::Cn(z,4).W;           // 90 deg about z
-    std::vector<AoShell> shells = { {0, rvec3_t(0,0,0), rvec_t{1.,1.,1.,1.,1.}, 0, std::make_shared<SphericalShellRep>(Dsph())} };
-    rmat_t M = BuildOperationRep(shells, R, rvec3_t(0,0,0), 1e-9);
-    rmat_t D = SphericalShellRep(Dsph()).Rep(R);
+    std::vector<AoLMultiplet> lMultiplets = { {0, rvec3_t(0,0,0), rvec_t{1.,1.,1.,1.,1.}, 0, std::make_shared<SphericalLMultipletRep>(Dsph())} };
+    rmat_t M = BuildOperationRep(lMultiplets, R, rvec3_t(0,0,0), 1e-9);
+    rmat_t D = SphericalLMultipletRep(Dsph()).Rep(R);
     ASSERT_EQ(M.rows(), 5u);
     for (size_t i=0;i<5;i++) for (size_t j=0;j<5;j++)
         EXPECT_NEAR(M(i,j), D(i,j), 1e-12);

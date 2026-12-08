@@ -18,7 +18,7 @@ export namespace qchem::Hamiltonian
 template <class Imp> class HamiltonianImp_RealBlock : public virtual tHamiltonian<dcmplx>
 {
 public:
-    virtual hmat_t<double> GetMatrix(const tobs_t<double>*,const Spin& S,const tChargeDensity<dcmplx>*,
+    virtual hmat_t<double> MakeMatrix(const tobs_t<double>*,const Spin& S,const tChargeDensity<dcmplx>*,
                                      const tbs_t<dcmplx>* wholeBasis) const override;
 private:
     const Imp& self() const {return static_cast<const Imp&>(*this);}
@@ -57,8 +57,8 @@ public:
     virtual void Add(  tDynamic_HT<T>*) override;
     virtual void Add(tDynamic_HF_HT<T>*) override;
 
-    using tHamiltonian<T>::GetMatrix;   // keep the base 3-arg (null-basis) convenience overload visible
-    virtual hmat_t<T>       GetMatrix(const tobs_t<T>*,const Spin& S,const tChargeDensity<T>*,const tbs_t<T>* wholeBasis) const override;
+    using tHamiltonian<T>::MakeMatrix;   // keep the base 3-arg (null-basis) convenience overload visible
+    virtual hmat_t<T>       MakeMatrix(const tobs_t<T>*,const Spin& S,const tChargeDensity<T>*,const tbs_t<T>* wholeBasis) const override;
     //! The REAL-BLOCK assembly lives in \c HamiltonianImp_RealBlock (a base on the complex instantiation only).
     virtual EnergyBreakdown GetTotalEnergy  (const tDM_CD<T>* ) const override;
     virtual std::vector<TermEnergy>     MakeTermEnergies(const tDM_CD<T>*) const override;

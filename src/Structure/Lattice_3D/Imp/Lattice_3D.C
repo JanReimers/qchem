@@ -93,11 +93,11 @@ std::vector<rmat3d_t> Lattice_3D::SiteRotations(size_t atom, const std::vector<i
     return R;
 }
 
-std::vector<rmat3d_t> Lattice_3D::SiteEnvironmentRotations(size_t atom, size_t shells, double tol) const
+std::vector<rmat3d_t> Lattice_3D::SiteEnvironmentRotations(size_t atom, size_t coordinationSpheres, double tol) const
 {
     const Structure& st = itsUnitCell;
     assert(atom<st.GetNumAtoms() && "SiteEnvironmentRotations: atom index outside the cell");
-    assert(shells>=1);
+    assert(coordinationSpheres>=1);
     // The site and the cell's atoms, Cartesian.
     struct Pt { int Z; rvec3_t r; };
     std::vector<Pt> cell; rvec3_t site;
@@ -120,9 +120,9 @@ std::vector<rmat3d_t> Lattice_3D::SiteEnvironmentRotations(size_t atom, size_t s
     std::sort(dist.begin(), dist.end());
     std::vector<double> distinct;
     for (double d : dist) if (distinct.empty() || d-distinct.back()>tol*std::max(1.0,d)) distinct.push_back(d);
-    const double rcut = (shells<=distinct.size() ? distinct[shells-1] : distinct.back()) * (1.0+tol);
+    const double rcut = (coordinationSpheres<=distinct.size() ? distinct[coordinationSpheres-1] : distinct.back()) * (1.0+tol);
     std::vector<Pt> cl; for (const Pt& p : env) if (norm(p.r)<=rcut) cl.push_back(p);
-    std::vector<Pt> shell1; for (const Pt& p : cl) if (norm(p.r)<=distinct[0]*(1.0+tol)) shell1.push_back(p);
+    std::vector<Pt> firstSphere; for (const Pt& p : cl) if (norm(p.r)<=distinct[0]*(1.0+tol)) firstSphere.push_back(p);
     // A non-coplanar reference triple from the first shell (fall back to the whole cluster if the first
     // shell is planar or too small -- a linear/planar coordination).
     auto triple=[&](const std::vector<Pt>& pts, size_t& a, size_t& b, size_t& c)
@@ -135,8 +135,8 @@ std::vector<rmat3d_t> Lattice_3D::SiteEnvironmentRotations(size_t atom, size_t s
         return false;
     };
     size_t ia,ib,ic;
-    const bool fromShell1=triple(shell1, ia, ib, ic);
-    if (!fromShell1 && !triple(cl, ia, ib, ic))
+    const bool fromFirstSphere=triple(firstSphere, ia, ib, ic);
+    if (!fromFirstSphere && !triple(cl, ia, ib, ic))
     {
         // A PLANAR environment still has a finite point group (rutile O: its three Ti and its nearest O all lie in
         // one (1-10) mirror plane, so every one of the first three shells is coplanar -- found 2026-10-21 on the
@@ -156,7 +156,7 @@ std::vector<rmat3d_t> Lattice_3D::SiteEnvironmentRotations(size_t atom, size_t s
         [[maybe_unused]] const bool found=triple(cl, ia, ib, ic);
         assert(found && "SiteEnvironmentRotations: the plane-normal markers must lift a planar cluster out of the plane");
     }
-    const std::vector<Pt>& ref = fromShell1 ? shell1 : cl;
+    const std::vector<Pt>& ref = fromFirstSphere ? firstSphere : cl;
     const Matrix3D<double> Am(ref[ia].r.x,ref[ib].r.x,ref[ic].r.x, ref[ia].r.y,ref[ib].r.y,ref[ic].r.y, ref[ia].r.z,ref[ib].r.z,ref[ic].r.z);
     const Matrix3D<double> Ainv=Invert(Am);
     auto isSymmetry=[&](const rmat3d_t& R)
@@ -315,9 +315,9 @@ rvec3_t Lattice_3D::GetCoordinate(size_t SiteNumber) const
 //
 //  Advanced lattice questions.
 //
-rvec_t Lattice_3D::GetDistances(size_t NumShells) const
+rvec_t Lattice_3D::GetDistances(size_t NumCoordinationSpheres) const
 {
-    double maxd=itsUnitCell.GetMinimumCellEdge()*NumShells; //Initial guess.
+    double maxd=itsUnitCell.GetMinimumCellEdge()*NumCoordinationSpheres; //Initial guess.
     std::vector<double> distances; //scratch buffer: built by push_back, then sorted
 
     rvec3vec_t super_cells=GetSuperCells(maxd);
@@ -331,8 +331,8 @@ rvec_t Lattice_3D::GetDistances(size_t NumShells) const
             }
 
     std::sort(distances.begin(),distances.end());
-    assert(distances.size()>=NumShells); //guess radius minEdge*NumShells should be ample
-    return rvec_t(std::min(NumShells,distances.size()),distances.data());
+    assert(distances.size()>=NumCoordinationSpheres); //guess radius minEdge*NumCoordinationSpheres should be ample
+    return rvec_t(std::min(NumCoordinationSpheres,distances.size()),distances.data());
 }
 
 rvec3vec_t Lattice_3D::GetBonds(size_t BasisNumber, double Distance) const

@@ -446,7 +446,7 @@ TEST(CalculationFacade, AnAccuracyTargetIsRecordedNotComparedTheMeshesJudgeIt)
 //! contents at another path build the same calculation bit for bit; the report states the path and the checksum.  A saved state is
 //! judged on the basis CONTENTS (its shells), not its labels (ruled 2026-12-03): an edit that leaves every shell alone (a comment), or
 //! the shipped name with the same contents, is an exact resume; an edit that changes a shell refuses by the shell key, not the checksum.
-TEST(CalculationFacade, AStatedBasisFileIsItsContentsAndASavedStateRefusesAChangedBasisByItsShells)
+TEST(CalculationFacade, AStatedBasisFileIsItsContentsAndASavedStateRefusesAChangedBasisByItsLMultiplets)
 {
     namespace fs=std::filesystem;
     const fs::path dir=fs::path(testing::TempDir())/("qchem_UT_basisFile_"+std::to_string(::getpid()));  // per process: sweeps run side by side

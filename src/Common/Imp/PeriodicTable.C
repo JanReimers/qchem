@@ -42,7 +42,7 @@ static OrbitalRecordSaito ReadOrbital(nlohmann::json& j)
     return o;
 }
 
-std::set<size_t> fullShells({2,10,18,36,54,86,118});
+std::set<size_t> nobleGasZ({2,10,18,36,54,86,118});
 
 // Relativistic orbital labels in physical (n,l,j) order, matching doc/DHF_GS_Energies_rel.json.
 const std::vector<std::string> theDHFOrbitalLabels({
@@ -113,7 +113,7 @@ static ElementRecordSaito ReadElement(nlohmann::json& j)
     for (size_t l=0; l<4; l++)   // (plain loop: PeriodicTable no longer pulls qchem.Types for iv_t)
     {
         assert(e.ValConfig[l]<=2*(2*l+1));
-        if (fullShells.find(e.Z)!=fullShells.end()) e.ValConfig[l]=0; //Clear out full shells.
+        if (nobleGasZ.find(e.Z)!=nobleGasZ.end()) e.ValConfig[l]=0; //Clear out full manifolds.
     }
     return e;
 }

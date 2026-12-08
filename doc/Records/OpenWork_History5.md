@@ -4718,6 +4718,107 @@ start-at-t = 1-then-halve step this row complained about.  Re-measured serial on
 **The row as it stood:**
 | [G7] **Below the GDM energy floor the [F,D]-accepted step backtracks to t = 0.5 every iteration** (controller 2026-12-02, the REMAINDER of the merged energy-floor row, ✅ main part 2026-12-02 lane B cb53301bb → `Records/OpenWork_History5.md` "GDM energy floor") | The line search restarts at t = 1 each iteration; on a stiff mode the full step grows [F,D], so it backtracks to 0.5 and [F,D] contracts only x0.69 per iteration: `Deck.TheGradientActionReportsTheConvergedRunsGradientOverTheDetectedGroup` (restored Si GDM stage) went 15 -> 18 iterations, 7 of them on the [F,D] acceptance, Etot identical (re-judged, accepted).  Cost only. | start each trial at the last accepted t (or at the secant root of [F,D](t) from the two trials); measure on that stage and on NaF's warm stage (`GPW_NaF.Γ_Imp_EnergyRunSizesItsBeckeMeshFromEps_Long`, now 27/5/1/28/5/1).  Touches GDM: `-L "panel|periodic"` · History5 "GDM energy floor" |
 
+### ✅ 2026-12-08: a threaded Si Γ run is not bit-reproducible run to run → CLOSED, not a defect (user ruling "Fix the test only")
+
+The 7-ULP difference is threaded roundoff, ten orders below ε.  The four `Deck` deck-vs-by-hand checks now compare to 1e-12 relative (`kSameRunRoundoff`, `src/Calculation/tests/Deck.C`).  The user, the same day: "for this sort of bit identical testing, if you have a good reason for it, then we need to put the extra effort to find a short *unit* test that demos the problem, rather than using brute force full SCF integration tests."
+
+**The row as it stood:**
+| **Two identical Si Γ runs at 6 OpenMP threads differ by 7 ULP: a threaded run is not bit-reproducible run to run** (controller 2026-12-08, the day-20 cloud box, first box day at threads=6; every earlier box and every local sweep ran serial, so this never showed) | `Deck.ARunFromADeckEqualsTheSameRunBuiltByHand_Si_Gamma` (SIPP_SR, imposed, densityEcut 20): the deck run gives E = -7.1150614851034035, the same run built by hand -7.1150614851033973 (Δ 6.2e-15 > EXPECT_DOUBLE_EQ's 4 ULP), at the SAME worker count, so it is a schedule-dependent reduction (dynamic scheduling, an atomic or a critical accumulation), not the worker-count order of the row above.  It passed at 1 thread on main-06cb1c05 / land-day20 / land-day20h the same day | reproduce locally at `QCHEM_OPENMP_THREADS=6` in a loop, bisect the threaded regions (`QCHEM_DIAGNOSTICS` per term) to the first one whose output bits vary, make its reduction order-fixed; keep the test's bit claim (it is the right claim) · owner lane H · box log `~/Code/qchem6-runs/cloud/20261208-111136/land-day20b/LastTest.short.log` |
+
+## ✅ GDM from a molecule's SAD seed: two defects let GDM line-search the RAW SEED ORBITALS (lane A, 2026-12-07, lane-a-floorlinear)
+
+**Reproduced on main 50c047780** (gate `DZVP_H2O.LDA_GDM_ConvergesFromItsSADSeed`): H2O LDA gth-lda-valence dzvp, DIIS 11 iterations to
+-17.0771396918; GDM refused at iteration 1, E(t=0) +45.7144 Ha (the seed orbitals' own density), +41.97 after its t = 1 step.  DIIS's first
+diagonalisation lands at -9.33 from the same seed.
+
+**Defect 1, the engage READING.**  `tIrrepWF` holds a ZERO D' until its first fill, so the seed Fock's `UseFD` read [F',0] = 0 exactly,
+and `CanLineSearch` at iteration 1 engaged GDM under ANY gate.  Fix (`SCFAcceleratorGDM`, `itsEnMeasured`): a reading counts only when it
+was taken against a density -- orbitals held, or a non-zero D' (a Ladder rung fed DIIS-era densities keeps engaging as before).
+REVISED on lane B's review (756a2a5f0): decided at the COMPOSITE, not per block.  Each irrep reports `SawADensity()`; `CanLineSearch`
+engages when every block is `Ready()` and at least ONE saw a density, so an empty irrep (CH4 C2v a2, D' = 0 for good) cannot veto the
+step.  Gate: SCFTrace's CH4 C2v HF Ladder asserts a geodesic (t_ls) on every row after the hand-off (the per-block rule fails row 10).
+
+**Defect 2, the engage GATE.**  The molecular defaults gave standalone GDM DIIS's gate, and `DIISEngageGate` is 100 on a density Fock
+(DIIS engages from iteration 0 there).  So even with defect 1 fixed, iteration 1's diagonalisation committed a full geodesic from the
+seed orbitals at [F,D] 23 (same +41.97).  GDM's geodesic is a LOCAL quadratic model; a stated gate of 1.0 converged in 15 iterations, the
+Z-scaled 0.25 in 20.  Fix (policy layer, `MolecularAcceleratorDefaults(diisGate, gdmGate)`): a molecule's GDM keeps the Z-scaled gate on
+every model, as the atom always did; a stated `gdm.engageBelowFD` still wins.  756a2a5f0 makes the atom's GDM gate its own too (a stated
+`diis.engageBelowFD` moves DIIS only; the retired `directmin` alias is `gdm.engageBelowFD` 1e10) and files both gates as the policy row
+`AcceleratorEngageGates` (molecule and atom: stated / a density Fock / Z-scaled).  Same 11 movers on the re-sweep.
+
+**Movers (short sweep vs land39, 2165/2165 green): 11, iterations only, every energy unchanged** -- solid GDM stages from a carried
+density, which used to engage at iteration 1 on defect 1's fake zero and now take one fixed-point step first: 9 fewer (GDMResumeReads
+22 -> 18, SiBox eqUnfolded 64 -> 56, eqFinite 47 -> 43, Al EverySeed 101 -> 92, SessionSizes 42 -> 40, Deck gradient 22 -> 20, SizedState
+23 -> 22, PilotsReconvergence 18 -> 17, Dispersion 59 -> 58), 2 one more (FacadeMatrix Solid_Stages, FacadeStages restored first stage
+17 -> 18).  `DZVP_C.LDA_M3_GDM_ARepickedStepMeasuresItsE0` lost its re-pick (carbon's 2p crossing sat on the first line search from the
+seed), so the gate moved to Si's triplet (`DZVP_Si…`, re-picks on steps 2-5).  The `FacadeMatrix` StagedAccelerators comment that blamed
+this defect for its first-stage Ladder is corrected (the Ladder stays the cell's choice).
+
+**The row as it stood:**
+| **GDM from a molecule's SAD seed builds a broken first iterate** (lane A, 2026-12-04, found writing the FacadeMatrix per-stage accelerator cell; NOT caused by it: a plain GDM setup fails the same way) | H2O, LDA, `gth-lda-valence`, dzvp, the default SAD seed, `accelerator: GDM` (a setup, or a first schedule stage): the first iterate's energy above the structure constants is +34.99 Ha (Etot 41.97, Ekin 81.32, Eee 44.11), so the run is refused as "the Hamiltonian it was built from is broken".  The same molecule on DIIS, on the Ladder, or on GDM from a converged D (a later stage) converges to -17.0771396918.  A LOUD REFUSAL, not a wrong number: the run ends as a failed Outcome through the first-iterate guard, no energy is returned (measured on this H2O only; other molecules and routes unmeasured, so whether the guard catches every case is open).  The matrix-free SAD seed and GDM's first step disagree: GDM steps from orbitals the seed never built, or its first Fock reads no D | reproduce with `MoleculeCalculation::Prepare(MoleculeSetup::Resolve(H2O, {.model=LDA, .pp="gth-lda-valence", .accelerator=GDM, .molecule={.basis="dzvp"}}))` + `Converge()`; check what D the GDM accelerator's first iterate sees (CoreGuess seed as the control) · `src/Calculation/tests/FacadeMatrix.C` (`StagedAccelerators` uses the Ladder for the first stage because of this) |
+## ✅ TSan weekly: 107 value failures with "0 races" were two UBs, three races and a parser that read every race as 0 (lane H, 2026-12-08, lane-h-tsan-ub; OpenWork §3)
+
+**The row as filed (controller, 2026-12-07):**
+
+· **The TSan weekly build fails 107 of 2058 tests on VALUE checks, with 0 races; untracked until 2026-12-07** (controller daily check, user 2026-12-07: *"yes file it for any lane you choose."*).  Run 2026-12-02 (445ded0d, `~/Code/qchem6-runs/tsan-weekly.d/2026-12-02_445ded0d.summary`, QCHEM_OPENMP_THREADS=4, archer): RACES 0; failures are real gtest value mismatches (e.g. `M_PG_Oracle.nuclear` at M_PG_Oracle.C:68), clustered in integral/derivative gates (collocation pullbacks and jets, libcint matches, 3C blocks, geometry derivatives, GPW forces, a few SCF traces).  The same tests pass in Release and RelChecked, so the TSan build computes different numbers: suspect its compile flags (the Enzyme derivative TUs' -O2/vector-width pin, -O1 under TSan, libcint or OpenMP/archer).  NEXT: diff the TSan tree's flags against Release for one failing TU, reproduce one failure under TSan, fix the build (or the code if TSan exposed a real UB); then the next Wednesday run must be green apart from races.  Owner lane H · `~/Code/qchem-tsan`, `qchem6-runs/tsan-weekly`.
+
+**Verdict: not the build flags.**  The TSan tree compiles the same code; it exposed real defects.
+- **UB, Triangle3D::Add** (65059097c): the loop compared theT's iterator with THIS store's `end()`.  TSan's allocator packs same-size blocks
+  back to back, so theT's buffer could start exactly at this one's end and the sum stayed zero (glibc's chunk headers never allow that).  One
+  index over both stores now, and a size mismatch throws.  This was most of the 107 (the integral, derivative and force gates).
+- **UB, Deck.C pre-flight** (1f071bcdf): `const SCFParams& fin=spec.Stages().back().scf` dangled (`Stages()` returns its vector by
+  value).  A copy now.  UB in Release too.
+- **Race, PrimGaussian::GetH1** (9530fb60b, corrected by 2f5da2739): a lazy `new Hermite1` on a mutable pointer, called from the threaded
+  3C group-block fill.  Built in the constructor for L <= Hermite1::LMax (3); `GetH1` refuses a larger L by name.  ⚠ 9530fb60b built it for
+  every L and broke 26 short-tier tests on g/h primitives; RelChecked and the TSan subset did not see it, the full Release sweep did.
+- **Race, Cache2::get** (50cc5ce9f): one PrimitiveStore is shared across irreps by AssembleFock's OuterFor, so the lookup/insert raced.  An
+  INTERIM `std::shared_mutex` (shared lookup, exclusive insert with a re-check; controller ruling 2026-12-07); lane S's ExponentSet note
+  replaces the keying.
+- **Race, GDM diagnostics** (a0a93985f): four `std::cerr <<` chains from threads (interleaved lines, and a race on cerr's format state).  Each
+  `[GDM]` line is now ONE `sputn` (`std::osyncstream` is still experimental in libc++).
+- **The weekly's parser** (`~/Code/qchem6-runs/tsan-weekly`, NOT versioned; backup `tsan-weekly.bak-2026-12-07`): ctest's LastTest.log
+  puts the `Testing:` and `Test:` lines next to each other, with the output after `Test:`, so the body regex always captured nothing and
+  every run reported "RACES 0".  Fixed; re-parsed, the 2026-12-02 log has 135 reports in 37 tests (the other 2 of its 137 SUMMARY lines are
+  SEGVs).
+- **archer's "double lock of a mutex"** (in `ompt_tsan_mutex_acquired`, on archer's own std::mutex): archer's false positive without
+  `TSAN_OPTIONS=ignore_noninstrumented_modules=1`, the option archer's own startup message asks for.  A/B on
+  `M_CollocationPullback.UnderAConstantFieldThePullbacksSumToTheEggBoxOnly`: without it, 1 report and exit 66; with it, clean.  The weekly
+  now sets the option; `scripts/tsan.supp` is unchanged.  qchem's own code stays instrumented, so its races are still reported.
+- **MolecularRelaxation's SEGV** (vector3d.C:88 from line 86): a downstream effect of the races; it passes under TSan now.  The test indexed the
+  geometry of a FAILED relax (`Relax` returns `{}`); it now asserts the geometry is not empty first.
+
+**Gates (2f5da2739):** Release short 2164/2164; anchordiff vs 65059097c 0 movers of 2140; RelChecked builds; TSan rerun of the 107 (105
+still match a test name) at QCHEM_OPENMP_THREADS=4 with archer: 104 pass, 0 race reports.  **Still red:**
+`RealComplexTerms.ARealTRIMGPWBlockGivesTheOneElectronAndPPForcesAndVirialsAndNamesTheRest`, an unordered reduction (it changes from run to run at 4
+threads and is exact serially) = the 3I row.  The lazy caches TSan has not reported yet (`Ω::SelfRNLM`, `Cache3::get`, the
+`PrimitiveStore::Use` single-thread assert) = the 3J row.
+
+## ✅ Unordered force / virial reductions: three arrival-order folds, now summed in item order (lane H, 2026-12-08, lane-h-reduction; OpenWork §3I)
+
+**The row as filed (lane H, 2026-12-08, from the TSan weekly):**
+
+| **A force / virial walk sums in a thread-dependent order: it changes run to run at a FIXED thread count** (lane H, 2026-12-08, from the TSan weekly) | `RealComplexTerms.ARealTRIMGPWBlockGivesTheOneElectronAndPPForcesAndVirialsAndNamesTheRest` at QCHEM_OPENMP_THREADS=4 (TSan tree, archer): \|V_c - V_r\| 1.27e-13 in one run, 8.9e-16 in the next; `Stress` vs `MakeVirial/Ω` misses EXPECT_DOUBLE_EQ by ~4e-15 relative (line 854); serial it is exact.  An unordered reduction = a CODE DEFECT (CLAUDE.md), never a looser gate; the routine sweeps are serial, so only the weekly sees it | find the reduction in the kinetic + PP + Pulay force/virial walk on a GPW block (atomic / critical accumulation, or partials summed in completion order) and order it; the gate stays bit-for-bit · `Records/OpenWork_History5.md` "TSan weekly" |
+
+**Verdict: three arrival-order folds.**  Each walked its work items under `#pragma omp parallel for schedule(dynamic)`, kept per-thread
+partials, and summed them under `omp critical`: the summation order was the order threads FINISHED, so the bits changed run to run at a fixed
+thread count (a CODE DEFECT by CLAUDE.md, never a looser gate).  The fix keeps one slot per work item whose size depends only on the work, and sums
+the slots in item order after the loop, on the serial and threaded paths alike, so the result is the same bits at ANY thread count (stronger than
+the round-robin accumulators of the collocation scatter, which are deterministic only at a fixed count).
+- **GPW potential pullback (force)** (`PG_Cart_MnD/Evaluator.C` `IntegratePotentialPullbackFolded`, 2c58f3f57): one (G_i, G_j) pair per shell pair,
+  added to the shells' sites in shell-pair order (a shell spanning two sites now throws `logic_error`).
+- **Its virial** (`IntegratePotentialVirialFolded`, 2c58f3f57): ten doubles per shell pair, summed in shell-pair order.
+- **The periodic Becke weight response** (`Structure/Imp/MeshFactory.C` `PeriodicBeckeResponse::Pullback`, 2dc51eb25): the same defect, found by the
+  sweep for the pattern; fixed chunks of max(64, n/1024) points, partials summed in chunk order.  The molecular Becke response is serial; the other
+  threaded loops in MeshFactory partition their OUTPUT, so they are fine.
+
+**Gates** (each fails on the old code, passes on the new; sweeps are serial, so each sets its own worker count through `ScopedWorkerThreads` and
+asserts it took): `RealComplexTerms` ARealTRIMGPWBlockGivesTheOneElectronAndPPForcesAndVirialsAndNamesTheRest now computes F and V at 1 and 4 workers
+and compares bit for bit (|F_c-F_r| = |V_c-V_r| = 0 at 1, 2, 4, 8 threads; the test went 8 s -> 19 s);
+`LatticeMesh.ThePeriodicBeckeWeightResponseIsTheSameBitsAtAnyWorkerCount` (new, 2 s; red 3 of 3 runs on the old code).
+
+**Sweep** (`~/Code/qchem6-runs/sweeps/lane-h-reduction/`): base 0c6106041 2176/2176, fix 2dc51eb25 2177/2177, anchordiff 0 moved of 2152 at 1e-10;
+RelChecked `allTests` builds (rc 0).  Not re-run: the TSan tree (the weekly will show it).
+
 ## ✅ quadratureMesh rename (2026-12-08, lane B, 37187fbd4..b869e8270): the run's one mesh recipe is named for what it is
 
 **Ruling.** User 2026-12-07, relayed by the controller: *"yes rename it, quadratureMesh is fine."* and *"I am, suspicious because we do
@@ -4772,3 +4873,37 @@ the XC-specific names that ARE XC's (`MakeXCQuadrature`, `XCQuadratureParams`, `
 **Landing sweep** (all four stages and 56cf68332): short 2174/2174; `scripts/anchordiff` against land42's log (its test names mapped through
 stage 1's renames) at 1e-10: 0 of 2147 moved, the three new gates in one log only.  Panel and periodic tiers not run; the resumed anchors
 above cover the restore path.  A tracker's descriptive text that spells `xc.mesh` or `xcMeshSymmetric` for past work stays: both read.
+
+## ✅ The Becke angular look-ahead raised an entry rung on a rule-family switch (lane A, 2026-12-08, lane-a-floorlinear 92a7d7450)
+
+**Fix: the chain estimate.**  r = d2/d1 >= 1 is "not geometric YET", not "divergent", when the rungs cross a rule family (Lebedev L35 ->
+GL L41).  `BeckeChainEstimate` telescopes the measured differences and closes at the first converging ratio, e0 = sum_{i<k} d_i +
+d_k/(1 - d_{k+1}/d_k) (k = 1 is the old `BeckeLookAheadEstimate`).  `ClimbBeckeLadder` looks one rung further (`BeckeClimbStep::further`)
+only while no ratio has converged AND the measured sum meets the target; a sum over the target (NaF PBE's plateau 1.45e-5 + 1.49e-5) or no
+rung further (the ladder's end, a site without the rule) raises as before.  On NaF LDA ε 1e-5: L29/L35 1.847e-6, L35/GL L41 2.538e-6,
+GL L41/L47 6.542e-7 -> estimate 5.27e-6 against 2e-5, (40, L29) kept, E -24.4310716159 = `kNaFBeckeE_eps1e5`.  The estimate over-reads
+here (it takes the jump d2 as the head of the geometric tail): the safe side.  Lane S's NaF PBE gates (free, imposed) still pass.
+
+**Tier escape (why short missed it):** no short gate had a ratio >= 1 under the target across a family switch; the only case was the
+`_Long` NaF eps test, and nobody read the nightly that went red 2026-12-04.  **Short gate now:** UTMesh
+`BeckeClimb.ARatioAboveOneAcrossARuleFamilySwitchLooksFurtherWhileTheMeasuredPartMeetsTheTarget` (the NaF numbers),
+`TheChainEstimateSumsTheMeasuredPartAndClosesAtTheFirstConvergingRatio`, `AnOpenChainWithNoRungFurtherRaisesAsBefore`.  The NaF test is
+off QCHEM_NIGHTLY with its plain gate restored.
+
+**Movers (short sweep 2176/2176):** 6, each a look-further on the same L35 -> GL L41 jump, each one angular rung lower within its ε
+(|dE| <= 7.9e-7; iterations equal or fewer): M_DFT H2S SADSeed eqCoreGuess (+7.9e-7, 20 -> 18), LiF IonicSAD (+2.4e-7), OxygenTripletPP
+SpinResolvedSeed (+9.3e-8, 47 -> 31), GPW_SiBox Γ_Imp_Smear_eqFinite, OSi_PP_U MultiSpeciesRouting, MeshAudit DunlapHartreeIsMeshFree
+(17 -> 9).  Observed, not changed: at ε 5e-6 the NaF (60, L29) rung reads r 0.887 across the same switch, a converging but near-1 ratio
+whose estimate (2.4e-5) over-reads and raises; the run settles at (60, GL L41).
+
+**The row as it stood:** | **The Becke angular look-ahead raises an entry rung 10× under target on a rule-family switch: NaF LDA ε 1e-5 climbs L29 -> L35** (lane A 2026-12-07, controller-filed; TIER ESCAPE: red on every nightly since 2026-12-04, unread) | The look-ahead (lane S 50d12d89a, landed 2026-12-04 as 0dc023897 "NaF PBE fix") settles the angular axis only on a converging ratio: r = d2/d1 >= 1 gives tail estimate = inf and a raise.  On `GPW_NaF.Γ_Imp_EnergyRunSizesItsBeckeMeshFromEps_Long` at ε 1e-5 (target 2e-5), pilot round 0: the entry rung (nR 40, L29 Lebedev) reads |dE_xc| **1.847e-6** against L35 Lebedev, then L35 against **GL L41 2.538e-6**, **r = 1.375** -> OVER, raised to (40, L35) (there r = 0.258, meets).  So an entry rung 10× under target is raised because the third rung switches rule FAMILY (Lebedev -> GL): the d2 across a family switch is not the same tail as d1.  The radial axis meets (1.437e-5).  The test asserted the entry rung (measured 2026-11-24, lane B); RED on main 50c047780 (serial, janr2) and on the day-19 cloud box alike; last GREEN nightly 2026-12-03 (f5d9264f, before 50d12d89a), red 12-04 af96abb4 onward.  A cost, not a wrong number (one raise).  The look-ahead exists for exactly this switch (NaF PBE L47/L53 agreed by accident across families, 31 uHa off), so "ignore the switch" is not a fix | design: take d2 within ONE family (the next rung of the same rule, Lebedev L41 if it exists, else the switch is a NEW measurement and r is not formed), or carry the family into the ratio; re-check lane S's NaF PBE case and the SeedTestReport replays.  Answer the tier escape: which short gate captures an angular raise on a family switch.  The test is on QCHEM_NIGHTLY asserting that one raise · owner lane A, after §3D "GDM from a molecule's SAD seed" · `src/Mesh/BeckeClimb.C` (`BeckeLookAheadEstimate`), `src/Mesh/Imp/BeckeClimb.C` ~104 |
+
+## ✅ The cold rutile relaxation set every long tier's wall (lane A, 2026-12-08, lane-a-floorlinear faf5cc8fe)
+
+A case on BOTH QCHEM_NIGHTLY and QCHEM_PERIODIC adds the label `periodicAndNightly`.  Every long tier's `-LE "panel|periodic"` and the
+periodic tier's `-L "panel|periodic"` match it as a substring; `scripts/nightly` now excludes only the exact labels (`-LE
+"^(panel|periodic)$"`) and keeps it.  Checked with ctest -N: the routine long tier 53 tests (the relax gone, its stationary twin kept), the
+periodic selection lists it, the nightly selection 54.  Only GPW_TiO2.k222_RelaxesToCP2KsCell_Long is on both lists today.  The §3E
+Uni-twin fix still takes it off QCHEM_NIGHTLY altogether when it lands.
+
+**The row as it stood:** · **The cold rutile relaxation sets every long tier's wall, serial, and idles the cloud box** (user 2026-12-08: "The c;loud box is only 50% utilized for much of this run." / "should I file an OpenWork row to move the cold TiO2 relaxation to the periodic tier?" "Yes"; controller-filed).  On the cpx62 box days 19 and 20 the long tier (`-L long -LE "panel|periodic"`, -j8 x1 thread) ran 2899 s / 2803 s, and that wall IS one test: `GPW_TiO2.k222_RelaxesToCP2KsCell_Long` (the next longest, 1315 s, ends ~25 min earlier, leaving 1 of 16 vCPU busy).  It is on QCHEM_PERIODIC (cold gate, twin `GPW_TiO2.k222_CP2KsCellIsStationary_Long`, "55 min, 4 threads"), but ALSO on QCHEM_NIGHTLY as a known red (the §3E "TiO2 k222 energy vs CP2K is MESH-limited" row), and the CMake rule "a case also on QCHEM_PERIODIC is taken off the periodic tier" relabels it `long;nightly;knownRed`, so every landing long sweep, every box long tier and the nightly run it, at the tier's thread count.  Controller fix already taken: box queues state `threads=1,4,4` from the next box day (runq's own default is x2).  Next action: run the cold relaxation in the PERIODIC tier only: the nightly known-red label set for a QCHEM_PERIODIC case becomes `long;periodic;nightly;knownRed` (or the long-tier filter drops `nightly` where the nightly already covers it), so the landing long tier sees the cheap twin and the panel/periodic pass the cold run; check `scripts/nightly` still runs it; then the long tier's wall falls to ~1300 s.  Owner: lane A (owns the TiO2 known-red row, whose Uni-twin fix takes it off QCHEM_NIGHTLY anyway) · root `CMakeLists.txt` QCHEM_NIGHTLY / QCHEM_PERIODIC, `~/Code/qchem6-runs/cloud/20261208-111136/main-06cb1c05/long.out`

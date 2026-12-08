@@ -23,7 +23,7 @@ static const qchem::BasisSet::PrimitiveStore& TestStore() {static const qchem::B
 
 namespace {
 
-std::vector<Polarization> ShellComponents(int L)
+std::vector<Polarization> LMultipletComponents(int L)
 {
     std::vector<Polarization> p;
     for (int n=L;n>=0;n--) for (int l=L-n;l>=0;l--) p.push_back(Polarization(n,l,L-n-l));
@@ -48,7 +48,7 @@ const char* KernelName(GaussianRF::TwoCentre K) {return K==GaussianRF::TwoCentre
 
 } // namespace
 
-TEST(KetGradient, IsTheFiniteDifferenceOfTheCachedKernelForEveryShellPairThroughD)
+TEST(KetGradient, IsTheFiniteDifferenceOfTheCachedKernelForEveryLMultipletPairThroughD)
 {
     const rvec3_t A(0.13,-0.21,0.34);
     double worst=0.0;
@@ -62,7 +62,7 @@ TEST(KetGradient, IsTheFiniteDifferenceOfTheCachedKernelForEveryShellPairThrough
             {
                 const GaussianRF ra = contracted ? GaussianRF(rvec_t{0.6,0.4}, rvec_t{1.9,0.45}, A, La) : GaussianRF(0.83, A, La);
                 const GaussianRF rb = contracted ? GaussianRF(rvec_t{0.3,0.7}, rvec_t{2.6,0.38}, B0, Lb) : GaussianRF(0.57, B0, Lb);
-                const std::vector<Polarization> pa=ShellComponents(La), pb=ShellComponents(Lb);
+                const std::vector<Polarization> pa=LMultipletComponents(La), pb=LMultipletComponents(Lb);
                 std::vector<double> W(pa.size()*pb.size());
                 for (size_t k=0;k<W.size();k++) W[k]=std::sin(1.3*double(k)+0.7*La+0.3*Lb+contracted);   // dense, signed, no zeros
                 for (auto K : {GaussianRF::TwoCentre::Overlap, GaussianRF::TwoCentre::Grad2, GaussianRF::TwoCentre::Repulsion})
@@ -99,7 +99,7 @@ TEST(KetGradient, TheNuclearTwinIsTheFiniteDifferenceOfTheCachedKernelWithEveryC
             {
                 auto radA=[&](const rvec3_t& A){ return contracted ? GaussianRF(rvec_t{0.6,0.4}, rvec_t{1.9,0.45}, A, La) : GaussianRF(0.83, A, La); };
                 auto radB=[&](const rvec3_t& B){ return contracted ? GaussianRF(rvec_t{0.3,0.7}, rvec_t{2.6,0.38}, B, Lb) : GaussianRF(0.57, B, Lb); };
-                const std::vector<Polarization> pa=ShellComponents(La), pb=ShellComponents(Lb);
+                const std::vector<Polarization> pa=LMultipletComponents(La), pb=LMultipletComponents(Lb);
                 std::vector<double> W(pa.size()*pb.size());
                 for (size_t k=0;k<W.size();k++) W[k]=std::cos(0.9*double(k)+0.4*La+0.2*Lb+contracted);
                 auto value=[&](const rvec3_t& A, const rvec3_t& B, const std::vector<rvec3_t>& C)
@@ -152,7 +152,7 @@ TEST(KetGradient, TheThreeCentreTwinsAreTheFiniteDifferenceOfTheCachedKernelsWit
             auto radA=[&](const rvec3_t& A){ return GaussianRF(rvec_t{0.6,0.4}, rvec_t{1.9,0.45}, A, La); };
             auto radB=[&](const rvec3_t& B){ return GaussianRF(0.57, B, Lb); };
             auto radC=[&](const rvec3_t& C){ return GaussianRF(0.71, C, Lc); };
-            const std::vector<Polarization> pa=ShellComponents(La), pb=ShellComponents(Lb);
+            const std::vector<Polarization> pa=LMultipletComponents(La), pb=LMultipletComponents(Lb);
             const std::vector<Polarization> pt = Lc==0 ? std::vector<Polarization>{Polarization(0,0,0)} : std::vector<Polarization>{Polarization(2,0,0), Polarization(0,1,1)};
             const std::vector<double> ct = Lc==0 ? std::vector<double>{1.0} : std::vector<double>{0.8,-0.3};
             std::vector<double> W(pa.size()*pb.size());
@@ -212,7 +212,7 @@ TEST(KetGradient, TheFourCentreTwinIsTheFiniteDifferenceOfTheCachedKernelWithEve
         auto radB=[&](const rvec3_t& B){ return GaussianRF(0.57, B, L.b); };
         auto radC=[&](const rvec3_t& C){ return GaussianRF(rvec_t{0.5,0.5}, rvec_t{1.2,0.33}, C, L.c); };
         auto radD=[&](const rvec3_t& D){ return GaussianRF(0.83, D, L.d); };
-        const std::vector<Polarization> pa=ShellComponents(L.a), pb=ShellComponents(L.b), pc=ShellComponents(L.c), pd=ShellComponents(L.d);
+        const std::vector<Polarization> pa=LMultipletComponents(L.a), pb=LMultipletComponents(L.b), pc=LMultipletComponents(L.c), pd=LMultipletComponents(L.d);
         const size_t na=pa.size(), nb=pb.size(), nc=pc.size(), nd=pd.size();
         std::vector<double> W(na*nb*nc*nd);
         for (size_t k=0;k<W.size();k++) W[k]=std::sin(0.7*double(k)+0.5*L.a+0.25*L.b+0.3*L.c+0.15*L.d);

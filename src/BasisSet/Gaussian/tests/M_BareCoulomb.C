@@ -21,7 +21,7 @@
 import qchem.BasisSet;                                          // Real_BS / Real_OIBS iteration
 import qchem.BasisSet.Orbital_1E_IBS;
 import qchem.BasisSet.BareCoulombSource;
-import qchem.BasisSet.AoShellSource;                        // the face under test (+ ERI4Block)
+import qchem.BasisSet.AoLMultipletSource;                        // the face under test (+ ERI4Block)
 import qchem.BasisSet.AtomCentredSet;                       // the pseudo-atomic set's own one-centre integrals (HubbardProjectorPlan inc 4)
 import qchem.BasisSet.Gaussian.PG_Cart;                         // the Cartesian family
 import qchem.BasisSet.Gaussian.Lattice.SphericalLatticeView;    // MakeSphericalLatticeView
@@ -57,16 +57,16 @@ const BasisSet::Real_OIBS& FirstBlock(const std::shared_ptr<const BasisSet::Real
     throw std::logic_error("no block");
 }
 //! The columns of every l=\a L shell in the block (the (exponents, LMax) ctor builds EVERY shell 0..LMax).
-std::vector<size_t> ShellColumns(const BasisSet::Real_OIBS& blk, int L)
+std::vector<size_t> LMultipletColumns(const BasisSet::Real_OIBS& blk, int L)
 {
     std::vector<size_t> c;
-    for (const auto& sh : dynamic_cast<const BasisSet::AoShellSource&>(blk).GetAoShells())
+    for (const auto& sh : dynamic_cast<const BasisSet::AoLMultipletSource&>(blk).GetAoLMultiplets())
         if (sh.rep->L()==L) for (size_t k=0;k<sh.nComponents();k++) c.push_back(sh.offset+k);
     return c;
 }
 }
 
-TEST(BareCoulomb, OneDShellReproducesTheSlaterAveragesF0And5F2F4Over98)
+TEST(BareCoulomb, OneDMultipletReproducesTheSlaterAveragesF0And5F2F4Over98)
 {
     const double a=0.9;
     Molecule mol; mol.Insert(Site{25, Vector3D<double>(0,0,0)});
@@ -75,7 +75,7 @@ TEST(BareCoulomb, OneDShellReproducesTheSlaterAveragesF0And5F2F4Over98)
     std::shared_ptr<const BasisSet::Real_BS> cbs(cart);
     auto view=BasisSet::Gaussian::PG_Spherical::MakeSphericalLatticeView(cbs);
     const auto& sph=FirstBlock(view);
-    const std::vector<size_t> d=ShellColumns(sph, 2);             // the FIVE harmonics of the one d shell
+    const std::vector<size_t> d=LMultipletColumns(sph, 2);             // the FIVE harmonics of the one d shell
     ASSERT_EQ(d.size(), 5u);
     const BasisSet::ERI4Block eri=dynamic_cast<const BasisSet::BareCoulombSource&>(sph).BareCoulomb(d);
     ASSERT_EQ(eri.Size(), 5u);
@@ -112,7 +112,7 @@ TEST(BareCoulomb, TheCartesianBlockAnswersDirectlyAndASubsetIsASubTensor)
     cart->Insert(new BasisSet::Gaussian::PG_Cart::Orbital_IBS(cart->BlockCache(), rvec_t{0.9, 2.5}, 2, &mol));
     std::shared_ptr<const BasisSet::Real_BS> cbs(cart);
     const auto& blk=dynamic_cast<const BasisSet::BareCoulombSource&>(FirstBlock(cbs));
-    const std::vector<size_t> d=ShellColumns(FirstBlock(cbs), 2);   // 2 exponents x 6 Cartesian d
+    const std::vector<size_t> d=LMultipletColumns(FirstBlock(cbs), 2);   // 2 exponents x 6 Cartesian d
     ASSERT_EQ(d.size(), 12u);
     const BasisSet::ERI4Block all=blk.BareCoulomb(d);
     const std::vector<size_t> pick{d[3],d[7],d[10]};
@@ -144,9 +144,9 @@ std::shared_ptr<const BasisSet::Real_BS> EngineView(const rvec_t& exps, int LMax
 }
 //! The view's columns of the l=\a L shell with exponent \a alpha, in the SET's m order (p: y,z,x; the view keeps a
 //! pass-through p shell in its Cartesian x,y,z order).
-std::vector<size_t> ViewShell(const BasisSet::Real_OIBS& blk, int L, double alpha)
+std::vector<size_t> ViewLMultiplet(const BasisSet::Real_OIBS& blk, int L, double alpha)
 {
-    for (const auto& sh : dynamic_cast<const BasisSet::AoShellSource&>(blk).GetAoShells())
+    for (const auto& sh : dynamic_cast<const BasisSet::AoLMultipletSource&>(blk).GetAoLMultiplets())
         if (sh.rep->L()==L && sh.exponents.size()==1 && std::fabs(sh.exponents[0]-alpha)<1e-12)
         {
             std::vector<size_t> c;
@@ -166,17 +166,17 @@ void ExpectSameTensor(const BasisSet::ERI4Block& a, const BasisSet::ERI4Block& b
 }
 }
 
-TEST(BareCoulomb, TheAtomCentredSetMatchesTheEngineOnOnePrimitiveDShell)
+TEST(BareCoulomb, TheAtomCentredSetMatchesTheEngineOnOnePrimitiveDMultiplet)
 {
     const double a=0.9;
     BasisSet::GaussianAtomCentredSet set; set.Add(rvec3_t{0,0,0}, 2, {Math::Gaussian{1.0,0,a}});
     auto view=EngineView(rvec_t{a}, 2);
     const auto& blk=FirstBlock(view);
-    const BasisSet::ERI4Block eng=dynamic_cast<const BasisSet::BareCoulombSource&>(blk).BareCoulomb(ViewShell(blk,2,a));
+    const BasisSet::ERI4Block eng=dynamic_cast<const BasisSet::BareCoulombSource&>(blk).BareCoulomb(ViewLMultiplet(blk,2,a));
     ExpectSameTensor(set.BareCoulomb({0,1,2,3,4}), eng, 1e-12);
 }
 
-TEST(BareCoulomb, TheAtomCentredSetMatchesTheEngineOnAContractedDShell)
+TEST(BareCoulomb, TheAtomCentredSetMatchesTheEngineOnAContractedDMultiplet)
 {
     // R = 0.6 r^2 e^{-0.9 r^2} + 0.4 r^2 e^{-2.5 r^2} (normalised by the set); the engine's two unit-normalised d shells
     // carry it through T(s m, m) = c_s / (N_s Nset), N_s the shell's own radial norm.
@@ -188,7 +188,7 @@ TEST(BareCoulomb, TheAtomCentredSetMatchesTheEngineOnAContractedDShell)
     std::vector<size_t> cols; rmat_t T(10, 5, 0.0);
     for (size_t s=0;s<2;s++)
     {
-        const std::vector<size_t> sh=ViewShell(blk, 2, al[s]);
+        const std::vector<size_t> sh=ViewLMultiplet(blk, 2, al[s]);
         const double ns=1.0/std::sqrt(BasisSet::GaussianAtomCentredSet::RadialNorm2(2, {Math::Gaussian{1.0,0,al[s]}}));
         for (size_t mm=0;mm<5;mm++) { cols.push_back(sh[mm]); T(5*s+mm, mm)=c[s]/(ns*nset); }
     }
@@ -196,7 +196,7 @@ TEST(BareCoulomb, TheAtomCentredSetMatchesTheEngineOnAContractedDShell)
     ExpectSameTensor(set.BareCoulomb({0,1,2,3,4}), eng, 1e-12);
 }
 
-TEST(BareCoulomb, TheAtomCentredSetMatchesTheEngineOverTheContractedShellItself)
+TEST(BareCoulomb, TheAtomCentredSetMatchesTheEngineOverTheContractedLMultipletItself)
 {
     // D-CONTRACTED-SHELL: the engine built over the CONTRACTED d shell (6 Cartesian functions, 5 in the view) from the set's own
     // record -- no per-primitive shells and no hand transform.  Three primitives, signs mixed, as a pseudo-atomic radial has.
@@ -205,27 +205,27 @@ TEST(BareCoulomb, TheAtomCentredSetMatchesTheEngineOverTheContractedShellItself)
     BasisSet::GaussianAtomCentredSet set; set.Add(rvec3_t{0,0,0}, 2, radial);
 
     auto* cart=new BasisSet::Gaussian::PG_Cart::BasisSet;
-    auto* oibs=new BasisSet::Gaussian::PG_Cart::Orbital_IBS(cart->BlockCache(), {BasisSet::Gaussian::PG_Cart::ContractedShell{rvec3_t{0,0,0}, 2, al, c}});
+    auto* oibs=new BasisSet::Gaussian::PG_Cart::Orbital_IBS(cart->BlockCache(), {BasisSet::Gaussian::PG_Cart::ContractedLMultiplet{rvec3_t{0,0,0}, 2, al, c}});
     EXPECT_EQ(oibs->GetNumFunctions(), 6u) << "one contracted d shell: six Cartesian components, not 6 per primitive";
     cart->Insert(oibs);
     std::shared_ptr<const BasisSet::Real_BS> cbs(cart);
     auto view=BasisSet::Gaussian::PG_Spherical::MakeSphericalLatticeView(cbs);
     const auto& blk=FirstBlock(view);
     std::vector<size_t> cols;
-    for (const auto& sh : dynamic_cast<const BasisSet::AoShellSource&>(blk).GetAoShells())
+    for (const auto& sh : dynamic_cast<const BasisSet::AoLMultipletSource&>(blk).GetAoLMultiplets())
         if (sh.rep->L()==2) for (size_t k=0;k<sh.nComponents();k++) cols.push_back(sh.offset+k);
     ASSERT_EQ(cols.size(), 5u);
     const BasisSet::ERI4Block eng=dynamic_cast<const BasisSet::BareCoulombSource&>(blk).BareCoulomb(cols);
     ExpectSameTensor(set.BareCoulomb({0,1,2,3,4}), eng, 1e-12);
 }
 
-TEST(BareCoulomb, AContractedShellWithMismatchedCoefficientsIsRefused)
+TEST(BareCoulomb, AContractedLMultipletWithMismatchedCoefficientsIsRefused)
 {
     auto* cart=new BasisSet::Gaussian::PG_Cart::BasisSet;
     std::unique_ptr<BasisSet::Gaussian::PG_Cart::BasisSet> own(cart);
-    EXPECT_THROW(BasisSet::Gaussian::PG_Cart::Orbital_IBS(cart->BlockCache(), {BasisSet::Gaussian::PG_Cart::ContractedShell{rvec3_t{0,0,0}, 2, rvec_t{0.4, 1.1}, rvec_t{1.0}}}),
+    EXPECT_THROW(BasisSet::Gaussian::PG_Cart::Orbital_IBS(cart->BlockCache(), {BasisSet::Gaussian::PG_Cart::ContractedLMultiplet{rvec3_t{0,0,0}, 2, rvec_t{0.4, 1.1}, rvec_t{1.0}}}),
                  std::invalid_argument);
-    EXPECT_THROW(BasisSet::Gaussian::PG_Cart::Orbital_IBS(cart->BlockCache(), {BasisSet::Gaussian::PG_Cart::ContractedShell{rvec3_t{0,0,0}, 1, rvec_t{-0.4}, rvec_t{1.0}}}),
+    EXPECT_THROW(BasisSet::Gaussian::PG_Cart::Orbital_IBS(cart->BlockCache(), {BasisSet::Gaussian::PG_Cart::ContractedLMultiplet{rvec3_t{0,0,0}, 1, rvec_t{-0.4}, rvec_t{1.0}}}),
                  std::invalid_argument);
 }
 
@@ -238,7 +238,7 @@ TEST(BareCoulomb, TheAtomCentredSetMatchesTheEngineAcrossPAndDOnOneCentre)
     set.Add(rvec3_t{0,0,0}, 2, {Math::Gaussian{1.0,0,a}});
     auto view=EngineView(rvec_t{a}, 2);
     const auto& blk=FirstBlock(view);
-    std::vector<size_t> cols=ViewShell(blk,1,a); for (size_t x : ViewShell(blk,2,a)) cols.push_back(x);
+    std::vector<size_t> cols=ViewLMultiplet(blk,1,a); for (size_t x : ViewLMultiplet(blk,2,a)) cols.push_back(x);
     const BasisSet::ERI4Block eng=dynamic_cast<const BasisSet::BareCoulombSource&>(blk).BareCoulomb(cols);
     ExpectSameTensor(set.BareCoulomb({0,1,2,3,4,5,6,7}), eng, 1e-12);
 }

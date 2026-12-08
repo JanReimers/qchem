@@ -123,7 +123,7 @@ public:
         auto D1p=Displaced(dD, +itsH_), D1m=Displaced(dD, -itsH_), D2p=Displaced(dD, +2*itsH_), D2m=Displaced(dD, -2*itsH_);
         for (const auto& b : itsD0)
         {
-            auto F=[&](const auto& D){itsH->RefreshForDensity(itsWB, D.get()); return mat_t<T>(itsH->GetMatrix(b.bs, b.irrep.ms, D.get(), itsWB));};
+            auto F=[&](const auto& D){itsH->RefreshForDensity(itsWB, D.get()); return mat_t<T>(itsH->MakeMatrix(b.bs, b.irrep.ms, D.get(), itsWB));};
             const mat_t<T> d1=F(D1p)-F(D1m), d2=F(D2p)-F(D2m);
             dF->Add(b.irrep, b.irrep, mat_t<T>((T(8.0)*d1-d2)/T(12.0*itsH_)));
         }
@@ -365,8 +365,8 @@ std::unique_ptr<SolidCalculation> ConvergedSi(SpinGroup g, double alpha=0.0, dou
         BasisSet::Gaussian::Factory(BasisSet::Gaussian::BasisSetData::SIPP_SR, &cell,
                                     BasisSet::Gaussian::Engine::MnD, BasisSet::Gaussian::Angular::Cartesian));
     const SCFParams par=SiParams();
-    RunOptions o{.Nelec=8, .multiplicity = g==SpinGroup::Polarized ? 1 : 0, .spin=g, .species={{"Si",4}}, .solid={.densityEcut=20.0, .hubbard={{.site=0, .l=1, .U=U, .alpha=alpha, .alphaUp=alphaUp, .alphaDown=alphaDown, .alphaSlot=alphaSlot, .projector=qchem::Hamiltonian::HubbardProjectorKind::SiteShells}}, .responseQMeshes={ivec3_t(1,1,1)}}};
-    if (spectator) o.solid.hubbard.push_back({.site=1, .l=1, .U=0.0, .projector=qchem::Hamiltonian::HubbardProjectorKind::SiteShells});
+    RunOptions o{.Nelec=8, .multiplicity = g==SpinGroup::Polarized ? 1 : 0, .spin=g, .species={{"Si",4}}, .solid={.densityEcut=20.0, .hubbard={{.site=0, .l=1, .U=U, .alpha=alpha, .alphaUp=alphaUp, .alphaDown=alphaDown, .alphaSlot=alphaSlot, .projector=qchem::Hamiltonian::HubbardProjectorKind::SiteLMultiplets}}, .responseQMeshes={ivec3_t(1,1,1)}}};
+    if (spectator) o.solid.hubbard.push_back({.site=1, .l=1, .U=0.0, .projector=qchem::Hamiltonian::HubbardProjectorKind::SiteLMultiplets});
     o.imposeSymmetry=impose;
     o.spins={0,0};   // Si is non-magnetic: the polarized +U arm states it (OpenWork §3, 2026-10-26)
     o.scf=par; auto calc=SolidCalculation::Prepare(SolidSetup::Resolve(lat, mol, o)).TakeValue(); (void)calc->Converge();
@@ -675,7 +675,7 @@ std::unique_ptr<SolidCalculation> ConvergedSiWithD()
     Lattice_3D lat(cell, ivec3_t(2,1,1));                      // k211: at Gamma alone the E channel carries no weight (chi0 ~ 1e-12)
     std::shared_ptr<const BasisSet::Real_BS> mol(BasisSet::Gaussian::FactoryFromFile(path, &cell));
     mol=BasisSet::Gaussian::PG_Spherical::MakeSphericalLatticeView(std::move(mol));
-    RunOptions o{.Nelec=8, .multiplicity=0, .species={{"Si",4}}, .solid={.densityEcut=20.0, .hubbard={{.site=0, .l=2, .U=0.0, .projector=qchem::Hamiltonian::HubbardProjectorKind::SiteShells}}, .responseQMeshes={ivec3_t(1,1,1)}}};
+    RunOptions o{.Nelec=8, .multiplicity=0, .species={{"Si",4}}, .solid={.densityEcut=20.0, .hubbard={{.site=0, .l=2, .U=0.0, .projector=qchem::Hamiltonian::HubbardProjectorKind::SiteLMultiplets}}, .responseQMeshes={ivec3_t(1,1,1)}}};
     o.scf=SiParams(); auto calc=SolidCalculation::Prepare(SolidSetup::Resolve(lat, mol, o)).TakeValue(); (void)calc->Converge();
     EXPECT_TRUE(calc->DidConverge());
     return calc;
@@ -1118,7 +1118,7 @@ void FockIsBitIdenticalAcrossThreads(qcMesh::UnitCellKind xc, SpinGroup g)
         const auto cd=wf.GetChargeDensity();
         const auto At=H.RefreshFor(&calc->Basis(), cd.get());
         std::vector<std::vector<chmat_t>> F(blocks.size());
-        auto block=[&](size_t b){for (const auto& [bs,s] : blocks[b]) F[b].push_back(At.GetMatrix(bs, s));};
+        auto block=[&](size_t b){for (const auto& [bs,s] : blocks[b]) F[b].push_back(At.MakeMatrix(bs, s));};
         block(0);
         qchem::ScopedWorkerThreads outer(workers);
         qchem::OuterFor(blocks.size()-1, [&](size_t i){block(i+1);});
@@ -1190,7 +1190,7 @@ BlockAudit AuditReference(const SolidCalculation& calc)
         for (const auto* o : os->template Iterate<Orbitals::TOrbital<dcmplx>>()) orbs.push_back(o);
         mat_t<dcmplx> C(n, orbs.size());
         for (size_t i=0;i<orbs.size();i++) for (size_t m=0;m<n;m++) C(m,i)=orbs[i]->GetCoeff()[m];
-        const mat_t<dcmplx> S(bs->Overlap().Ref()), F(H.GetMatrix(bs, ir.ms, D.get(), &calc.Basis()));
+        const mat_t<dcmplx> S(bs->Overlap().Ref()), F(H.MakeMatrix(bs, ir.ms, D.get(), &calc.Basis()));
         const mat_t<dcmplx> CSC=blazem::ctrans(C)*S*C, CFC=blazem::ctrans(C)*F*C;
         for (size_t i=0;i<orbs.size();i++)
         {
@@ -1272,7 +1272,7 @@ CarryOver SiK222BeckeCarryOver(bool impose)
             for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++) D(i,j)+=f*c[i]*std::conj(c[j]);
         }
         blocks.push_back({Symmetry::Lattice_3D::Getk(ir.sym), dynamic_cast<const BasisSet::OrbitalImageSource*>(bs),
-                          mat_t<dcmplx>(H.GetMatrix(bs, ir.ms, cd.get(), &calc->Basis())), D});
+                          mat_t<dcmplx>(H.MakeMatrix(bs, ir.ms, cd.get(), &calc->Basis())), D});
         if (!blocks.back().img) throw std::runtime_error("a GPW block must answer OrbitalImage");
     }
     auto stored=[&](const rvec3_t& k)->const Block*          // the IBZ of an imposed run: an image may not be stored
@@ -1398,7 +1398,7 @@ void LittleGroupEqualsFull(ivec3_t Nq, qcMesh::UnitCellKind xc=qcMesh::UnitCellK
     auto mol=std::shared_ptr<const BasisSet::Real_BS>(
         BasisSet::Gaussian::Factory(BasisSet::Gaussian::BasisSetData::SIPP_SR, &cell,
                                     BasisSet::Gaussian::Engine::MnD, BasisSet::Gaussian::Angular::Cartesian));
-    RunOptions o{.Nelec=8, .multiplicity=0, .species={{"Si",4}}, .solid={.densityEcut=20.0, .hubbard={{.site=0, .l=1, .U=0.0, .projector=qchem::Hamiltonian::HubbardProjectorKind::SiteShells}}, .responseQMeshes={ivec3_t(1,1,1)}}};
+    RunOptions o{.Nelec=8, .multiplicity=0, .species={{"Si",4}}, .solid={.densityEcut=20.0, .hubbard={{.site=0, .l=1, .U=0.0, .projector=qchem::Hamiltonian::HubbardProjectorKind::SiteLMultiplets}}, .responseQMeshes={ivec3_t(1,1,1)}}};
     o.spins={0,0};
     o.solid.littleGroupResponse=true;   // the reduced solve below: policy QuadratureMeshInvariance builds the free run's mesh invariant, as a deck stating littleGroupK does
     SolidQuadratureMesh(o).cellKind=qcMesh::CellKind::RecipeStated(xc);
@@ -1457,7 +1457,7 @@ std::string LittleGroupConsole(bool consumerStated)
     auto mol=std::shared_ptr<const BasisSet::Real_BS>(
         BasisSet::Gaussian::Factory(BasisSet::Gaussian::BasisSetData::SIPP_SR, &cell,
                                     BasisSet::Gaussian::Engine::MnD, BasisSet::Gaussian::Angular::Cartesian));
-    RunOptions o{.Nelec=8, .multiplicity=0, .species={{"Si",4}}, .solid={.densityEcut=20.0, .hubbard={{.site=0, .l=1, .U=0.0, .projector=qchem::Hamiltonian::HubbardProjectorKind::SiteShells}}, .responseQMeshes={ivec3_t(1,1,1)}}};
+    RunOptions o{.Nelec=8, .multiplicity=0, .species={{"Si",4}}, .solid={.densityEcut=20.0, .hubbard={{.site=0, .l=1, .U=0.0, .projector=qchem::Hamiltonian::HubbardProjectorKind::SiteLMultiplets}}, .responseQMeshes={ivec3_t(1,1,1)}}};
     o.spins={0,0};
     o.solid.littleGroupResponse=consumerStated;
     SolidQuadratureMesh(o).cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke);

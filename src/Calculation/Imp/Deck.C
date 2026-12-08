@@ -14,7 +14,7 @@ import qchem.SCFRecipe;                     // SCFRecipe, AdmitRecipe, FillRecip
 import qchem.SCFParams;                     // ResolveMixing: the mixer's admission, run at resolve so --check refuses it too
 import qchem.ChargeDensity.Seed;            // SeedStrategy
 import qchem.LASolver;                      // qchem::Ortho
-import qchem.LASolver.OverlapConditioning;  // ConditioningFloor (MakeBasisShells' default floor)
+import qchem.LASolver.OverlapConditioning;  // ConditioningFloor (MakeBasisContractions' default floor)
 import qchem.Types;
 import qchem.Materials;
 import qchem.SolidCalculation;
@@ -169,8 +169,9 @@ const auto kResolution = NAMES(Response::HubbardResolution, {"manifold",Response
                                {"slot",Response::HubbardResolution::Slot}, {"eigen",Response::HubbardResolution::Eigen});
 const auto kLoopEstimator = NAMES(SolidCalculation::HubbardLoop::Estimator, {"ACBN0",SolidCalculation::HubbardLoop::Estimator::ACBN0},
                                   {"linearResponse",SolidCalculation::HubbardLoop::Estimator::LinearResponse});
-const auto kProjector = NAMES(Hamiltonian::HubbardProjectorKind, {"siteShells",Hamiltonian::HubbardProjectorKind::SiteShells},
-                              {"pseudoAtomic",Hamiltonian::HubbardProjectorKind::PseudoAtomic});
+const auto kProjector = NAMES(Hamiltonian::HubbardProjectorKind, {"siteLMultiplets",Hamiltonian::HubbardProjectorKind::SiteLMultiplets},
+                              {"pseudoAtomic",Hamiltonian::HubbardProjectorKind::PseudoAtomic},
+                              {"siteShells",Hamiltonian::HubbardProjectorKind::SiteLMultiplets});   // alias, read only (V-NO-SHELL 2026-12-07)
 const auto kRadial = NAMES(RadialKind, {"MHL",RadialKind::MHL}, {"Log",RadialKind::Log}, {"Linear",RadialKind::Linear}, {"DE2",RadialKind::DE2});
 const auto kAngular= NAMES(AngularKind, {"Lebedev",AngularKind::Lebedev}, {"GaussLegendre",AngularKind::GaussLegendre}, {"none",AngularKind::None});
 const auto kPartCell = NAMES(qcMesh::PartitionCell, {"Becke",qcMesh::PartitionCell::Becke}, {"SSF",qcMesh::PartitionCell::SSF});
@@ -523,7 +524,7 @@ void FromJson(const json& j, Hamiltonian::HubbardManifold& h, const std::string&
     f.Get("radial",radial); f.Get("atomicRadial",atomicRadial);
     if (!radial.empty() || atomicRadial)
         throw std::runtime_error("deck: "+path+": \"radial\" / \"atomicRadial\" are retired (2026-10-25) -- the +U projector is the "
-                                 "pseudo-atom orbital by default (\"projector\": \"pseudoAtomic\"); \"siteShells\" names CP2K's LOWDIN manifold");
+                                 "pseudo-atom orbital by default (\"projector\": \"pseudoAtomic\"); \"siteLMultiplets\" names CP2K's LOWDIN manifold");
     f.Get("orthoAtomic",h.orthoAtomic);
     f.GetEnum("projector",h.projector,kProjector);
     f.Done();
@@ -1440,7 +1441,7 @@ Materials::Material Resolve(RunSpec& spec)
                     if (auto why=policy::PartitionForcesRefusal(*spec.opts.quadratureMesh)) throw std::runtime_error(who+*why);
                 // Controller ruling 2026-12-01 (priority 1): an energy-only stage stays energy-only for an ENERGY run (user 2026-11-30), but a
                 // gradient at an energy-converged D can be wrong in its leading order, so the final stage must certify stationarity.
-                const SCFParams& fin=spec.Stages().back().scf;
+                const SCFParams fin=spec.Stages().back().scf;   // a COPY: Stages() returns its vector by value, so a reference would dangle
                 if (!fin.MinFD && !fin.MinΔρPerElectron)
                     throw std::runtime_error(who+"forces need a stationary density, and the final SCF stage gates neither [F,D] nor the density change "
                                              "-- To fix this, please state scf.minFD (or minDeltaRhoPerElectron)");
@@ -1448,8 +1449,8 @@ Materials::Material Resolve(RunSpec& spec)
                 for (size_t k=0;k<spec.opts.solid.hubbard.size();++k)
                 {
                     const auto& M=spec.opts.solid.hubbard[k];
-                    if (M.orthoAtomic || M.projector==qchem::Hamiltonian::HubbardProjectorKind::SiteShells)
-                        throw std::runtime_error(who+"solid.hubbard."+std::to_string(k)+" uses the "+(M.orthoAtomic ? "orthoAtomic" : "siteShells")
+                    if (M.orthoAtomic || M.projector==qchem::Hamiltonian::HubbardProjectorKind::SiteLMultiplets)
+                        throw std::runtime_error(who+"solid.hubbard."+std::to_string(k)+" uses the "+(M.orthoAtomic ? "orthoAtomic" : "siteLMultiplets")
                                                  +" +U projector, which has no force or stress yet (OpenWork 3I) -- use the default pseudo-atomic projector");
                 }
                 continue;
@@ -2728,7 +2729,7 @@ std::vector<SCFStage> ScheduleToRun(const RunSpec& spec)
 // decision the run makes before it builds anything.  The first stage's SCF settings, accelerator and recipe (a restart's: its one stage's)
 // are the setup's, so Prepare builds exactly stage 0; each later stage names its own.  \a spec is Build's (its family copied into solid, its save path resolved).
 // A deck is USER INPUT, so its setup goes through SolidSetup::Admit (OpenWork "SolidSetup refusals are throws", 2026-11-14): Run reports a
-// refusal as its outcome and files it in the record; the doors whose signatures carry no refusal (Build, View, MakeBasisShells: the GUI
+// refusal as its outcome and files it in the record; the doors whose signatures carry no refusal (Build, View, MakeBasisContractions: the GUI
 // binding calls them) say it as the deck's own refusal, a throw naming the policy -- the deck's convention for every key it refuses.
 static Outcome<std::shared_ptr<const SolidSetup>, SetupRefusal> AdmitSetup(const RunSpec& spec, const Materials::Material& mat,
                                                                            const std::vector<SCFStage>& stages, RunPart part=RunPart::Whole)
@@ -2863,7 +2864,7 @@ Outcome<std::unique_ptr<StateView>, RestartRefusal> View(const RunSpec& specIn, 
 }
 
 //=== The shell what-if: the deck's setup, its UNTRIMMED basis, and the shells its trim keeps =======================================
-BasisShells MakeBasisShells(RunSpec spec)
+BasisContractions MakeBasisContractions(RunSpec spec)
 {
     if (const RunKind kind=KindOf(spec); kind!=RunKind::Solid)
         throw std::runtime_error("deck: the basis-shell analysis of "+std::string(kind==RunKind::Molecule ? "a molecule" : "an atom")+" ('"+spec.structure
@@ -2871,16 +2872,16 @@ BasisShells MakeBasisShells(RunSpec spec)
                                  "trim it drives; a molecule's conditioning is in its run's [basis trim] line");
     const Materials::Material mat=Resolve(spec);
     spec.opts.solid.orbitalBasis=spec.basis.family; spec.opts.solid.planeWaveEcut=spec.basis.ecut;   // as Build: the basis block names the family
-    BasisShells out;
+    BasisContractions out;
     out.setup=SetupOf(spec, mat, ScheduleToRun(spec));
-    out.table=out.setup->MakeShellConditioning();
+    out.table=out.setup->MakeContractionConditioning();
     out.floor=spec.opts.orthoTol>0.0 ? spec.opts.orthoTol : ConditioningFloor;
     out.deckKept=out.table->KeptBy(out.setup->recipe->trim);              // the trim FROZEN in the setup: stated, or autoTrim's choice
     out.autoTrimKept=out.table->KeptBy(out.setup->MakeVetTrim(out.floor));
     return out;
 }
 
-BasisSet::Lattice::ShellConditioning::Answer BasisShells::Analyze(std::vector<bool> kept) const
+BasisSet::Lattice::ContractionConditioning::Answer BasisContractions::Analyze(std::vector<bool> kept) const
 {
     if (kept.empty()) kept=deckKept;
     auto a=table->Analyze(kept, floor);

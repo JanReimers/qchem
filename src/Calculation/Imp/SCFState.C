@@ -4,7 +4,7 @@ module qchem.SCFState;
 import std.compat;
 
 import qchem.HDF5;
-import qchem.BasisSet.AoShellSource;    // the orbital shells (the basis half of the fingerprint)
+import qchem.BasisSet.AoLMultipletSource;    // the orbital shells (the basis half of the fingerprint)
 import qchem.Blaze;                     // blazem::eigen (the Löwdin carry's S^{±1/2})
 
 namespace qchem
@@ -70,11 +70,11 @@ void AddBlocks(StateFingerprint& fp, const std::vector<StateBlock>& blocks)
 
 namespace
 {
-void AddShellList(StateFingerprint& fp, const std::vector<std::vector<Symmetry::Molecule::AoShell>>& lists)
+void AddLMultipletList(StateFingerprint& fp, const std::vector<std::vector<Symmetry::Molecule::AoLMultiplet>>& lists)
 {
     std::vector<double> L, nc, np, cen, ex, co;
-    for (const auto& shells : lists)
-        for (const auto& sh : shells)
+    for (const auto& lMultiplets : lists)
+        for (const auto& sh : lMultiplets)
         {
             L.push_back(sh.rep->L());
             nc.push_back(sh.nComponents());
@@ -90,23 +90,23 @@ void AddShellList(StateFingerprint& fp, const std::vector<std::vector<Symmetry::
     fp.refuseNum["basis.exponents"]=ex;
     fp.refuseNum["basis.coefficients"]=co;
 }
-template <class T> std::vector<Symmetry::Molecule::AoShell> ShellsOf(const BasisSet::Orbital_1E_IBS<T>& b)
+template <class T> std::vector<Symmetry::Molecule::AoLMultiplet> LMultipletsOf(const BasisSet::Orbital_1E_IBS<T>& b)
 {
-    const auto* src=dynamic_cast<const BasisSet::AoShellSource*>(&b);
-    if (!src) throw std::logic_error("SCFState: a basis block does not report its AO shells (AoShellSource) -- a saved state "
+    const auto* src=dynamic_cast<const BasisSet::AoLMultipletSource*>(&b);
+    if (!src) throw std::logic_error("SCFState: a basis block does not report its AO shells (AoLMultipletSource) -- a saved state "
                                      "cannot identify this basis");
-    return src->GetAoShells();
+    return src->GetAoLMultiplets();
 }
 } //anonymous namespace
 
-void AddShells(StateFingerprint& fp, const std::vector<const BasisSet::Orbital_1E_IBS<double>*>& blocks)
+void AddLMultiplets(StateFingerprint& fp, const std::vector<const BasisSet::Orbital_1E_IBS<double>*>& blocks)
 {
     if (blocks.empty()) throw std::logic_error("SCFState::AddShells: no blocks");
-    std::vector<std::vector<Symmetry::Molecule::AoShell>> lists;
-    for (const auto* b : blocks) lists.push_back(ShellsOf(*b));
-    AddShellList(fp, lists);
+    std::vector<std::vector<Symmetry::Molecule::AoLMultiplet>> lists;
+    for (const auto* b : blocks) lists.push_back(LMultipletsOf(*b));
+    AddLMultipletList(fp, lists);
 }
-void AddShells(StateFingerprint& fp, const BasisSet::Orbital_1E_IBS<dcmplx>& block) {AddShellList(fp, {ShellsOf(block)});}
+void AddLMultiplets(StateFingerprint& fp, const BasisSet::Orbital_1E_IBS<dcmplx>& block) {AddLMultipletList(fp, {LMultipletsOf(block)});}
 
 //---------------------------------------------------------------------------------------------------
 //  THE COMPARISON

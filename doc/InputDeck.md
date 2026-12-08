@@ -151,7 +151,7 @@ forces Polarized.  An AFM crystal states `"spin": "Polarized", "multiplicity": 1
     "hubbard": [ { "site":0, "l":2, "U_eV":4.0, "orthoAtomic":true, "Uirrep_eV":[...], "alpha_eV":0 } ],
     // "projector": "pseudoAtomic" (DEFAULT since 2026-10-25: the GTH pseudo-atom's l orbital in its OWN 16-exponent pool,
     //              independent of the orbital basis -- QE/hp.x's projector; "orthoAtomic" = QE's ortho-atomic over the set)
-    //            | "siteShells" (CP2K's LOWDIN: every l-shell of the orbital basis on the site; the CP2K-parity route, say it
+    //            | "siteLMultiplets" (read alias "siteShells"; CP2K's LOWDIN: every l LMultiplet of the orbital basis on the site; the CP2K-parity route, say it
     //              where it is meant).  One kind per run.  "radial" / "atomicRadial" are RETIRED (a deck asking for a
     //              contraction is refused; an old record's inert defaults still load).  Record: Records/HubbardUHistory.md (HubbardProjectorPlan, retired)
   },
@@ -195,7 +195,7 @@ forces Polarized.  An AFM crystal states `"spin": "Polarized", "multiplicity": 1
                                                                          //   pressure, and g over the free coordinates of the group DETECTED at the deck's geometry (Wyckoff
                                                                          //   parameters, then free strains), max|g|, and the OFF-GROUP residual (what a free run breaks).  The
                                                                          //   record carries the run's gates.  REFUSED unless the final stage gates [F,D] or Δρ (a Hellmann-
-                                                                         //   Feynman gradient needs a stationary density), and on an orthoAtomic / siteShells +U projector
+                                                                         //   Feynman gradient needs a stationary density), and on an orthoAtomic / siteLMultiplets +U projector
     {"relax": {"cell":true, "positions":true, "eps":1e-5, "algorithm":"auto",   // A GEOMETRY RELAXATION (lane A 2026-12-02), the LAST action: the converged run IS point 0 (no second
                "maxSteps":50, "pressure_GPa":0, "group":"detected",   //   SCF), every later point carries D and samples on its rasters (history: rasters held/frozen/piloted).
                "writeDeck":true}}                                        //   q = the free Wyckoff parameters (+ free strains with cell) of the group DETECTED at the deck's

@@ -343,101 +343,101 @@ TEST_F(Cache4Tests,HF2_SG_OneTablePerAtom)
 
 // }
 
-size_t ClosedShellZs[]={2,10,18,36,46,63,70,80,88};
-size_t   OpenShellZs[]={5,6,7,8,9,11,13,14,15,16,17,19,21,22,23,24,25,26,27,28,29,39,40,41,42,43,58,64,91,92};
+size_t UnpolarizedZs[]={2,10,18,36,46,63,70,80,88};
+size_t     PolarizedZs[]={5,6,7,8,9,11,13,14,15,16,17,19,21,22,23,24,25,26,27,28,29,39,40,41,42,43,58,64,91,92};
 
-TEST_F(Cache4Tests,HF2_SG_Direct_ClosedShell)
+TEST_F(Cache4Tests,HF2_SG_Direct_Unpolarized)
 {
-    for (auto Z:ClosedShellZs)
+    for (auto Z:UnpolarizedZs)
     {
         InitGaussian(Z);
         TestDirect(2.2e-15);
     }
 }
-TEST_F(Cache4Tests,HF2_SG_Exchange_ClosedShell)
+TEST_F(Cache4Tests,HF2_SG_Exchange_Unpolarized)
 {
-   for (auto Z:ClosedShellZs)
-    {
-        InitGaussian(Z);
-        TestExchange(2.2e-15);
-    }
-}
-TEST_F(Cache4Tests,HF2_SG_Direct_OpenShell)
-{
-    for (auto Z:OpenShellZs)
-    {
-        InitGaussian(Z);
-        TestDirect(2.2e-15);
-    }
-}
-TEST_F(Cache4Tests,HF2_SG_Exchange_OpenShell)
-{
-    for (auto Z:OpenShellZs)
+   for (auto Z:UnpolarizedZs)
     {
         InitGaussian(Z);
         TestExchange(2.2e-15);
     }
 }
-TEST_F(Cache4Tests,HF2_SL_Direct_ClosedShell)
+TEST_F(Cache4Tests,HF2_SG_Direct_Polarized)
 {
-    for (auto Z:ClosedShellZs)
+    for (auto Z:PolarizedZs)
+    {
+        InitGaussian(Z);
+        TestDirect(2.2e-15);
+    }
+}
+TEST_F(Cache4Tests,HF2_SG_Exchange_Polarized)
+{
+    for (auto Z:PolarizedZs)
+    {
+        InitGaussian(Z);
+        TestExchange(2.2e-15);
+    }
+}
+TEST_F(Cache4Tests,HF2_SL_Direct_Unpolarized)
+{
+    for (auto Z:UnpolarizedZs)
     {
         InitSlater(Z);
         TestDirect(2.2e-15);
     }
 }
-TEST_F(Cache4Tests,HF2_SL_Exchange_ClosedShell)
+TEST_F(Cache4Tests,HF2_SL_Exchange_Unpolarized)
 {
-    for (auto Z:ClosedShellZs)
+    for (auto Z:UnpolarizedZs)
     {
         InitSlater(Z);
         TestExchange(2.2e-15);
     }
 }
-TEST_F(Cache4Tests,HF2_SL_Direct_OpenShell)
+TEST_F(Cache4Tests,HF2_SL_Direct_Polarized)
 {
-    for (auto Z:OpenShellZs)
+    for (auto Z:PolarizedZs)
     {
         InitSlater(Z);
         TestDirect(2.2e-15);
     }
 }
-TEST_F(Cache4Tests,HF2_SL_Exchange_OpenShell)
+TEST_F(Cache4Tests,HF2_SL_Exchange_Polarized)
 {
-     for (auto Z:OpenShellZs)
+     for (auto Z:PolarizedZs)
     {
         InitSlater(Z);
         TestExchange(2.2e-15);
     }
 }
 
-TEST_F(Cache4Tests,HF2_BS_Direct_ClosedShell)
+TEST_F(Cache4Tests,HF2_BS_Direct_Unpolarized)
 {
-    for (auto Z:ClosedShellZs)
+    for (auto Z:UnpolarizedZs)
     {
         InitBSpline6(Z);
         TestDirect(2.2e-15,false);
     }
 }
-TEST_F(Cache4Tests,HF2_BS_Exchange_ClosedShell)
+TEST_F(Cache4Tests,HF2_BS_Exchange_Unpolarized)
 {
-    for (auto Z:ClosedShellZs)
+    for (auto Z:UnpolarizedZs)
     {
         InitBSpline6(Z);
         TestExchange(2.2e-15,false);
     }
 }
-TEST_F(Cache4Tests,HF2_BS_Direct_OpenShell)
+TEST_F(Cache4Tests,HF2_BS_Direct_Polarized)
 {
-    for (auto Z:OpenShellZs)
+    for (auto Z:PolarizedZs)
     {
         InitBSpline6(Z);
         TestDirect(2.2e-15,false);
     }
 }
-TEST_F(Cache4Tests,HF2_BS_Exchange_OpenShell)
+TEST_F(Cache4Tests,HF2_BS_Exchange_Polarized)
 {
-    for (auto Z:OpenShellZs)
+    for (auto Z:PolarizedZs)
     {
         InitBSpline6(Z);
         TestExchange(2.2e-15,false);

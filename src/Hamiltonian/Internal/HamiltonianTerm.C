@@ -68,7 +68,9 @@ template <class T, SlotDiscipline D> class tHT_Common
     : public virtual HT_SpinDependence
 {
 protected:
-    mutable SlotMap<Irrep,hmat_t<T>,D> itsCache;
+    //! Each block is held SHARED and const, so \c GetMatrix hands out a \c ReadOnly sharing it (V-CACHED-TABLE-RETURN batch 3): a
+    //! caller keeps a valid block even past the next refresh, which replaces the slot instead of rewriting the matrix in place.
+    mutable SlotMap<Irrep,std::shared_ptr<const hmat_t<T>>,D> itsCache;
 };
 
 
@@ -79,10 +81,11 @@ template <class T> class tStatic_HT_Imp
 public:
     //! Built on the first read of each block (once, whichever thread asks first), then served forever: a static term's cache is never
     //! cleared.
-    virtual const hmat_t<T>& GetMatrix(const tobs_t<T>* bs,const Spin& s) const override
+    virtual ReadOnly<hmat_t<T>> GetMatrix(const tobs_t<T>* bs,const Spin& s) const override
     {
         assert(bs);
-        return this->itsCache.GetOrFill(bs->GetIrrep(this->CacheSpin(s)), [&]{return MakeMatrix(bs,s);});
+        return ReadOnly<hmat_t<T>>(this->itsCache.GetOrFill(bs->GetIrrep(this->CacheSpin(s)),
+                                                            [&]{return std::make_shared<const hmat_t<T>>(MakeMatrix(bs,s));}));
     }
 
     //! \copydoc HT_BlockOwner::BuildBlocks
@@ -100,7 +103,7 @@ template <class T> class tDynamic_HT_Imp
     , protected tHT_Common<T,SlotDiscipline::Refresh>
 {
 public:
-    virtual const hmat_t<T>& GetMatrix(const tobs_t<T>* bs,const Spin& s,DensityID id) const override
+    virtual ReadOnly<hmat_t<T>> GetMatrix(const tobs_t<T>* bs,const Spin& s,DensityID id) const override
     {
         assert(bs);
         // A PURE READ (V1.41 stage 3, user rulings 2026-11-07): BuildBlocks -- the refresh -- built every block the run asks for,
@@ -108,11 +111,11 @@ public:
         if (id.IsNone() || !(id==itsCacheID))
             throw std::logic_error("Hamiltonian term GetMatrix for a density it was not refreshed for -- call "
                                    "tHamiltonian::RefreshForDensity(bs, cd) first (doc/KAxisPlan.md P2)");
-        const hmat_t<T>* block=this->itsCache.Read(bs->GetIrrep(this->CacheSpin(s)));
+        const std::shared_ptr<const hmat_t<T>>* block=this->itsCache.Read(bs->GetIrrep(this->CacheSpin(s)));
         if (!block)
             throw std::logic_error("Hamiltonian term GetMatrix: a block the refresh did not build (its BlockSpins, or the "
                                    "basis BuildBlocks was handed, does not cover it)");
-        return *block;
+        return ReadOnly<hmat_t<T>>(*block);
     }
 
     //! \copydoc HT_BlockOwner::BuildBlocks
@@ -131,7 +134,7 @@ public:
             if (bs->GetRealIBS(i)) continue;   // the real cache's (Dynamic_HT_RealBlock_Imp)
             if (const tobs_t<T>* b=(*bs)[i])
                 for (const Spin& s : this->BlockSpins())   // a spin-blind term folds the spins onto one block: built once
-                    refresh.Fill(b->GetIrrep(this->CacheSpin(s)), [&]{return MakeMatrix(b,s,id);});
+                    refresh.Fill(b->GetIrrep(this->CacheSpin(s)), [&]{return std::make_shared<const hmat_t<T>>(MakeMatrix(b,s,id));});
         }
     }
 
@@ -172,10 +175,11 @@ class Static_HT_RealBlock_Imp : public virtual ChargeDensity::tStatic_CC<double>
                               , public virtual HT_SpinDependence
 {
 public:
-    virtual const hmat_t<double>& GetMatrix(const tobs_t<double>* bs,const Spin& s) const override
+    virtual ReadOnly<hmat_t<double>> GetMatrix(const tobs_t<double>* bs,const Spin& s) const override
     {
         assert(bs);
-        return itsRealCache.GetOrFill(bs->GetIrrep(this->CacheSpin(s)), [&]{return MakeMatrix(bs,s);});   // see tStatic_HT_Imp
+        return ReadOnly<hmat_t<double>>(itsRealCache.GetOrFill(bs->GetIrrep(this->CacheSpin(s)),   // see tStatic_HT_Imp
+                                                               [&]{return std::make_shared<const hmat_t<double>>(MakeMatrix(bs,s));}));
     }
     //! \copydoc HT_BlockOwner::BuildBlocks
     //! MY (real) cache is filled on first read (static: never changes), so nothing to do.  A term that also has a scalar cache
@@ -183,7 +187,7 @@ public:
     virtual void BuildBlocks(const tbs_t<dcmplx>*, const tChargeDensity<dcmplx>*) const override {}
 protected:
     virtual hmat_t<double> MakeMatrix(const tobs_t<double>*,const Spin&) const=0;
-    mutable SlotMap<Irrep,hmat_t<double>,SlotDiscipline::FillOnce> itsRealCache;
+    mutable SlotMap<Irrep,std::shared_ptr<const hmat_t<double>>,SlotDiscipline::FillOnce> itsRealCache;   //!< shared: see tHT_Common
 };
 
 //! \brief THE BLOCK HELPER of a T-templated static term (V1.35 wrinkle 2): a virtual cannot carry a \c requires clause, so on
@@ -203,16 +207,16 @@ class Dynamic_HT_RealBlock_Imp : public virtual ChargeDensity::tDynamic_CC<doubl
                                , public virtual HT_SpinDependence
 {
 public:
-    virtual const hmat_t<double>& GetMatrix(const tobs_t<double>* bs,const Spin& s,DensityID id) const override
+    virtual ReadOnly<hmat_t<double>> GetMatrix(const tobs_t<double>* bs,const Spin& s,DensityID id) const override
     {
         assert(bs);
         if (!(id==itsRealCacheID))
             throw std::logic_error("Hamiltonian term (real block) GetMatrix for a density it was not refreshed for -- call "
                                    "tHamiltonian::RefreshForDensity(bs, cd) first (doc/KAxisPlan.md P2)");
-        const hmat_t<double>* block=itsRealCache.Read(bs->GetIrrep(this->CacheSpin(s)));   // a PURE READ -- see tDynamic_HT_Imp
+        const std::shared_ptr<const hmat_t<double>>* block=itsRealCache.Read(bs->GetIrrep(this->CacheSpin(s)));   // a PURE READ -- see tDynamic_HT_Imp
         if (!block)
             throw std::logic_error("Hamiltonian term (real block) GetMatrix: a block the refresh did not build");
-        return *block;
+        return ReadOnly<hmat_t<double>>(*block);
     }
     //! \copydoc HT_BlockOwner::BuildBlocks
     //! The real TRIM blocks of \a bs, built like tDynamic_HT_Imp's (always rebuilt; \a bs null builds nothing).
@@ -225,14 +229,14 @@ public:
         for (size_t i=0;i<bs->GetNumIBS();++i)
             if (const tobs_t<double>* b=bs->GetRealIBS(i))
                 for (const Spin& s : this->BlockSpins())
-                    refresh.Fill(b->GetIrrep(this->CacheSpin(s)), [&]{return MakeMatrix(b,s,id);});
+                    refresh.Fill(b->GetIrrep(this->CacheSpin(s)), [&]{return std::make_shared<const hmat_t<double>>(MakeMatrix(b,s,id));});
     }
     //! E = D.V for the real block too (the periodic xc terms never take the DM_Contract route, so no eps override is needed).
-    virtual const hmat_t<double>& GetEMatrix(const tobs_t<double>* bs,const Spin& s,DensityID id) const override
+    virtual ReadOnly<hmat_t<double>> GetEMatrix(const tobs_t<double>* bs,const Spin& s,DensityID id) const override
     { return GetMatrix(bs,s,id); }
 protected:
     virtual hmat_t<double> MakeMatrix(const tobs_t<double>*,const Spin&,DensityID) const=0;
-    mutable SlotMap<Irrep,hmat_t<double>,SlotDiscipline::Refresh> itsRealCache;
+    mutable SlotMap<Irrep,std::shared_ptr<const hmat_t<double>>,SlotDiscipline::Refresh> itsRealCache;   //!< shared: see tHT_Common
     mutable DensityID itsRealCacheID=DensityID(static_cast<const tChargeDensity<dcmplx>*>(nullptr));
 };
 

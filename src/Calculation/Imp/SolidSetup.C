@@ -988,10 +988,10 @@ static GaussianBasisRecipe Untrimmed(const std::optional<GaussianBasisRecipe>& r
     return bare;
 }
 
-std::unique_ptr<BasisSet::Lattice::ShellConditioning> SolidSetup::MakeShellConditioning() const
+std::unique_ptr<BasisSet::Lattice::ContractionConditioning> SolidSetup::MakeContractionConditioning() const
 {
     const GaussianBasisRecipe bare=Untrimmed(recipe, planeWave, "SolidSetup::MakeShellConditioning");
-    return std::make_unique<BasisSet::Lattice::ShellConditioning>(lattice, MakeMeshMaker(lattice.GetUnitCell()), bare.Make(*structure, *pp),
+    return std::make_unique<BasisSet::Lattice::ContractionConditioning>(lattice, MakeMeshMaker(lattice.GetUnitCell()), bare.Make(*structure, *pp),
                                                                   BasisSet::Lattice::GPWParams{.images=opts.solid.images, .kShift=opts.solid.kShift, .rasterFields=rasterFields,
                                                                                               .tol=bare.tolerances,
                                                                                               .screener=BasisSet::Gaussian::MakeLatticeScreener(policy.DAwareScreen(), bare.tolerances.densityEps),

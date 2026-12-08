@@ -56,6 +56,7 @@ import qchem.Fitting.FunctionFitter;               // DeltaScalarFit
 import qchem.BasisSet.GSpaceDensityProjector;      // ρ̃ through the one projection face (V-ONE-OF-N 3c)
 import qchem.BasisSet.RasterDensityProjector;      // raw ρ_DM through the same face (R1.0n/o)
 import qchem.Types;
+import qchem.Parallel;                             // ScopedWorkerThreads (the thread-invariance gate)
 import qchem.Reporting;                            // the factored leaf's health record (E-c (b))
 import qchem.Structure.MeshFactory;   // MakeMeshMaker (the GPW block demands its cell's mesh maker, V-MESH-FACTORY §4.4)
 
@@ -380,8 +381,8 @@ TEST(RealComplexTerms, StaticTermsServeTheRealBlockBitwise)
     {
         auto* rb=dynamic_cast<const tStatic_CC<double>*>(t);
         ASSERT_NE(rb,nullptr) << name << " must carry the real-block capability (Step 3c)";
-        ExpectBitwiseEqual(rb->GetMatrix(rig.re.get(), Spin::None),
-                           t ->GetMatrix(rig.cx.get(), Spin::None), name);
+        ExpectBitwiseEqual(rb->GetMatrix(rig.re.get(), Spin::None).Ref(),
+                           t ->GetMatrix(rig.cx.get(), Spin::None).Ref(), name);
     }
 }
 
@@ -401,9 +402,9 @@ TEST(RealComplexTerms, HartreeAndBeckeXcServeTheRealBlockBitwise)
         ASSERT_NE(rb,nullptr) << "the periodic Hartree term must carry the real-block capability (Step 3c)";
         // Concrete-typed calls are ambiguous across the two GetMatrix base classes; go through the faces.
         RefreshTerm(static_cast<const cDynamic_HT&>(vh), cd.get(), rig.cx.get());    // each arm refreshed for ITS density (KAxisPlan P2)
-        const chmat_t Vc=static_cast<const cDynamic_HT&>(vh).GetMatrix(rig.cx.get(), Spin::None, DensityID(cd.get()));
+        const chmat_t Vc=static_cast<const cDynamic_HT&>(vh).GetMatrix(rig.cx.get(), Spin::None, DensityID(cd.get())).Ref();
         RefreshTerm(static_cast<const cDynamic_HT&>(vh), cdr.get(), rig.re.get());
-        const rsmat_t Vr=rb->GetMatrix(rig.re.get(), Spin::None, DensityID(cdr.get()));
+        const rsmat_t Vr=rb->GetMatrix(rig.re.get(), Spin::None, DensityID(cdr.get())).Ref();
         ExpectBitwiseEqual(Vr, Vc, "Vee_Fit<dcmplx>");
     }
 
@@ -417,9 +418,9 @@ TEST(RealComplexTerms, HartreeAndBeckeXcServeTheRealBlockBitwise)
         auto* rb=dynamic_cast<const tDynamic_CC<double>*>(&vxc);
         ASSERT_NE(rb,nullptr) << "cVxc_DFT must carry the real-block capability (Step 3c)";
         RefreshTerm(static_cast<const cDynamic_HT&>(vxc), cd.get(), rig.cx.get());    // each arm refreshed for ITS density (KAxisPlan P2)
-        const chmat_t Vc=static_cast<const cDynamic_HT&>(vxc).GetMatrix(rig.cx.get(), Spin::None, DensityID(cd.get()));
+        const chmat_t Vc=static_cast<const cDynamic_HT&>(vxc).GetMatrix(rig.cx.get(), Spin::None, DensityID(cd.get())).Ref();
         RefreshTerm(static_cast<const cDynamic_HT&>(vxc), cdr.get(), rig.re.get());
-        const rsmat_t Vr=rb->GetMatrix(rig.re.get(), Spin::None, DensityID(cdr.get()));
+        const rsmat_t Vr=rb->GetMatrix(rig.re.get(), Spin::None, DensityID(cdr.get())).Ref();
         ExpectMachineEqual(Vr, Vc, "cVxc_DFT");
     }
 }
@@ -462,8 +463,8 @@ TEST(RealComplexTerms, StaticTermsServeTheRealBlockBitwise_FccDiamond)
     {
         auto* rb=dynamic_cast<const tStatic_CC<double>*>(t);
         ASSERT_NE(rb,nullptr) << name;
-        ExpectBitwiseEqual(rb->GetMatrix(rig.re.get(), Spin::None),
-                           t ->GetMatrix(rig.cx.get(), Spin::None), name);
+        ExpectBitwiseEqual(rb->GetMatrix(rig.re.get(), Spin::None).Ref(),
+                           t ->GetMatrix(rig.cx.get(), Spin::None).Ref(), name);
     }
 }
 
@@ -559,9 +560,9 @@ TEST(RealComplexTerms, RawRouteXcServesTheRealBlockBitwise)
     auto* rb=dynamic_cast<const tDynamic_CC<double>*>(&vxc);
     ASSERT_NE(rb,nullptr) << "cVxc_DFT must carry the real-block capability (Step 3c)";
     RefreshTerm(static_cast<const cDynamic_HT&>(vxc), cd.get(), rig.cx.get());    // each arm refreshed for ITS density (KAxisPlan P2)
-    const chmat_t Vc=static_cast<const cDynamic_HT&>(vxc).GetMatrix(rig.cx.get(), Spin::None, DensityID(cd.get()));
+    const chmat_t Vc=static_cast<const cDynamic_HT&>(vxc).GetMatrix(rig.cx.get(), Spin::None, DensityID(cd.get())).Ref();
     RefreshTerm(static_cast<const cDynamic_HT&>(vxc), cdr.get(), rig.re.get());
-    const rsmat_t Vr=rb->GetMatrix(rig.re.get(), Spin::None, DensityID(cdr.get()));
+    const rsmat_t Vr=rb->GetMatrix(rig.re.get(), Spin::None, DensityID(cdr.get())).Ref();
     ExpectBitwiseEqual(Vr, Vc, "cVxc_DFT (pair) raw");
 }
 
@@ -590,10 +591,10 @@ TEST(RealComplexTerms, HamiltonianAssemblyServesTheRealBlockBitwise)
 
     const qchem::tests::pw::OneBlockBS<dcmplx> cxBS(rig.cx.get()), reBS(rig.re.get());   // the block each arm reads: BuildBlocks builds it (V1.41 stage 3)
     ham.RefreshForDensity(&cxBS, cd.get());    // the contract (KAxisPlan P2): each arm refreshed for ITS density
-    const chmat_t Hc = ham.GetMatrix(rig.cx.get(), Spin::None, cd.get(), nullptr);
+    const chmat_t Hc = ham.MakeMatrix(rig.cx.get(), Spin::None, cd.get(), nullptr);
     auto& rb = dynamic_cast<Hamiltonian::Ham_RealBlock&>(ham);   // the face a real WF child drives
     ham.RefreshForDensity(&reBS, cdr.get());
-    const rsmat_t Hr = rb.GetMatrix(rig.re.get(), Spin::None, cdr.get(), nullptr);
+    const rsmat_t Hr = rb.MakeMatrix(rig.re.get(), Spin::None, cdr.get(), nullptr);
     ExpectBitwiseEqual(Hr, Hc, "Ham_RealBlock fold");
 }
 
@@ -847,6 +848,24 @@ TEST(RealComplexTerms, ARealTRIMGPWBlockGivesTheOneElectronAndPPForcesAndVirials
     ASSERT_GT(bigV, 1e-3) << "a vanishing virial cannot show the walk is wired";
     EXPECT_LT(dF, 1e-12*bigF) << "the real TRIM block and the Bloch block give different kinetic + PP + Pulay forces";
     EXPECT_LT(dV, 1e-12*bigV) << "the real TRIM block and the Bloch block give different kinetic + PP + Pulay virials";
+    // THREAD-INVARIANT, bit for bit (OpenWork 3I, lane H 2026-12-08): the jet walks fill one slot per shell pair and sum the slots in
+    // shell-pair order, so 1 and 4 workers give the SAME bits.  The old arrival-order fold changed the 4-worker force from run to run, and
+    // only the weekly TSan run (threaded) saw it; this gate runs in every (serial) sweep.
+    {
+        rvec3vec_t F1, F4; rmat3d_t V1, V4;
+        { qchem::ScopedWorkerThreads one(1);  F1=ham.MakeForces(&cxBS, cdc.get(), cdc.get(), st.get()); V1=ham.MakeVirial(&cxBS, cdc.get(), cdc.get(), st.get()); }
+        { qchem::ScopedWorkerThreads four(4);
+          ASSERT_EQ(qchem::WorkerThreads(), 4) << "the threaded walk would not run at 4 workers (a vacuous gate)";
+          F4=ham.MakeForces(&cxBS, cdc.get(), cdc.get(), st.get()); V4=ham.MakeVirial(&cxBS, cdc.get(), cdc.get(), st.get()); }
+        for (size_t A=0;A<2;A++)
+        {
+            EXPECT_EQ(F4[A].x, F1[A].x) << "atom " << A << ": the 4-worker force is not the serial one bit for bit";
+            EXPECT_EQ(F4[A].y, F1[A].y) << "atom " << A << ": the 4-worker force is not the serial one bit for bit";
+            EXPECT_EQ(F4[A].z, F1[A].z) << "atom " << A << ": the 4-worker force is not the serial one bit for bit";
+        }
+        for (size_t a=1;a<=3;a++) for (size_t b=1;b<=3;b++)
+            EXPECT_EQ(V4(a,b), V1(a,b)) << "the 4-worker virial is not the serial one bit for bit, component " << a << b;
+    }
 
     // The STRESS is the virial over the cell volume, unsymmetrised (CellHalf_Design §5); with a term that has no virial it REFUSES, naming it.
     const rmat3d_t σ=ham.RefreshFor(&cxBS, cdc.get()).Stress(cdc.get(), cell);

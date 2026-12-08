@@ -8,7 +8,7 @@ namespace qchem
 namespace
 {
 //! ln of a shell reading under the model, less ln A: ln(e^{-b c1} - e^{-b c2}) = -b c1 + ln(1 - e^{-b (c2 - c1)}).
-double LnShell(const BallReading& r, double b) {return -b*r.c1+std::log(-std::expm1(-b*(r.c2-r.c1)));}
+double LnAnnulus(const BallReading& r, double b) {return -b*r.c1+std::log(-std::expm1(-b*(r.c2-r.c1)));}
 }
 
 std::optional<BallTail> FitBallTail(const BallReading& lo, const BallReading& hi, double scale)
@@ -17,12 +17,12 @@ std::optional<BallTail> FitBallTail(const BallReading& lo, const BallReading& hi
     if (BallClimb::AtRoundoff(lo.d, scale) || BallClimb::AtRoundoff(hi.d, scale)) return std::nullopt;
     if (!(hi.d<lo.d)) return std::nullopt;
     const double want=std::log(lo.d/hi.d);
-    auto f=[&](double b){return LnShell(lo,b)-LnShell(hi,b)-want;};   // increasing in b: the further shell falls faster
+    auto f=[&](double b){return LnAnnulus(lo,b)-LnAnnulus(hi,b)-want;};   // increasing in b: the further shell falls faster
     double a=1e-9, z=1e3;
     if (f(a)>=0.0 || f(z)<=0.0) return std::nullopt;   // the ratio is under what any positive rate gives, or beyond any sane rate
     for (int i=0;i<200 && z-a>1e-12*z;i++) { const double m=0.5*(a+z); (f(m)<0.0 ? a : z)=m; }
     const double b=0.5*(a+z);
-    return BallTail{.A=hi.d*std::exp(-LnShell(hi,b)), .b=b};
+    return BallTail{.A=hi.d*std::exp(-LnAnnulus(hi,b)), .b=b};
 }
 
 std::optional<BallTail> LatestBallTail(const std::vector<BallReading>& readings, double scale)

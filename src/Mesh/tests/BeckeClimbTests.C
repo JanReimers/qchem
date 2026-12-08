@@ -119,6 +119,76 @@ TEST(BeckeClimb, APlateauThenAJumpDoesNotSettleOnThePlateau)
     EXPECT_GT(err(Rung(100,47)), target);
 }
 
+//! THE CHAIN ESTIMATE telescopes the measured differences and closes at the FIRST converging ratio; k = 1 is the look-ahead estimate.
+TEST(BeckeClimb, TheChainEstimateSumsTheMeasuredPartAndClosesAtTheFirstConvergingRatio)
+{
+    EXPECT_DOUBLE_EQ(qcMesh::BeckeChainEstimate({4e-6, 1e-6}), qcMesh::BeckeLookAheadEstimate(4e-6, 1e-6)) << "k = 1 is BeckeLookAheadEstimate";
+    EXPECT_NEAR(qcMesh::BeckeChainEstimate({1e-6, 2e-6, 5e-7}), 1e-6+2e-6/(1.0-0.25), 1e-20) << "d1 + d2/(1 - d3/d2)";
+    EXPECT_TRUE(std::isinf(qcMesh::BeckeChainEstimate({1e-6, 2e-6}))) << "no converging ratio: the chain is open";
+    EXPECT_TRUE(std::isinf(qcMesh::BeckeChainEstimate({1e-6, 2e-6, 3e-6})));
+    // exact on a geometric tail entered late: e_i = 8e-6 r^i for i >= 1, with a family-switch bump at the first difference
+    const double r=0.3, e1=8e-6, e0=e1+1e-6;
+    EXPECT_NEAR(qcMesh::BeckeChainEstimate({e0-e1, e1*(1-r), e1*r*(1-r)}), e0, 1e-18);
+}
+
+//! THE NaF LDA TIER ESCAPE (lane A 2026-12-08, OpenWork §3A; GPW_NaF.Γ_Imp_EnergyRunSizesItsBeckeMeshFromEps_Long).  Its entry rung L29 reads
+//! 1.847e-6 against L35 (Lebedev) and L35 reads 2.538e-6 against L41 (Gauss-Legendre): r = 1.375 across the rule-family switch, so the
+//! look-ahead's estimate was +inf and an entry rung TEN TIMES under the 2e-5 target was raised to L35.  The measured part, 4.4e-6, meets the
+//! target, so the climb looks one more rung past: from L41 on the tail converges and L29 settles.
+TEST(BeckeClimb, ARatioAboveOneAcrossARuleFamilySwitchLooksFurtherWhileTheMeasuredPartMeetsTheTarget)
+{
+    const qcMesh::BeckeLadderCalibration cal;
+    const double target=2e-5;
+    // error by degree above the converged value: L35 -> L41 crosses a family, then a geometric tail with r 0.3
+    const double e41=2.0e-6;
+    const std::map<int,double> ang={{29,e41+2.538e-6+1.847e-6},{35,e41+2.538e-6},{41,e41},{47,e41*0.3},{53,e41*0.09},{65,e41*0.027},{77,e41*0.0081},{89,e41*0.00243}};
+    auto err=[&](const MeshParams& m){return ang.at(m.angularDegree)+1e-9*std::pow(0.1, RadIndex(m.nRadial));};
+    std::map<std::pair<int,int>, int> calls;
+    const auto R=qcMesh::ClimbBeckeLadder(Rung(40,29), target, cal, [&](const MeshParams& a, const MeshParams& b)
+    {
+        ++calls[{a.nRadial*1000+a.angularDegree, b.nRadial*1000+b.angularDegree}];
+        return std::fabs(err(a)-err(b));
+    }, 0);
+    ASSERT_EQ(R.end, qcMesh::BeckeClimbResult::End::Settled) << R.why;
+    EXPECT_EQ(R.mesh.angularDegree, 29) << "the entry rung, 10x under the target, is kept";
+    ASSERT_FALSE(R.steps.empty());
+    const auto& s=R.steps.front();
+    ASSERT_EQ(s.axis, "angular");
+    EXPECT_GT(s.ratio, 1.0) << "the family switch: r = d2/d1 >= 1";
+    ASSERT_EQ(s.further.size(), 1u) << "one more rung past, L41 -> L47";
+    EXPECT_EQ(s.further[0].rung.angularDegree, 47);
+    // The chain closes on d3/d2 and so takes the jump d2 as the head of the geometric tail: an OVER-read here (7.5e-6 against the true
+    // 6.4e-6), the safe side, and still a third of the target.
+    EXPECT_GE(s.tailEstimate, err(Rung(40,29))) << "the chain estimate does not under-read this tail";
+    EXPECT_LE(s.tailEstimate, target);
+    for (const auto& [k, n] : calls) EXPECT_EQ(n, 1) << "each pair is measured once";
+}
+
+//! The chain looks further only while the measured part meets the target, and only where a rung further exists: with no rung past the look
+//! (a site without the rule), an open chain raises the axis exactly as the single look-ahead did.
+TEST(BeckeClimb, AnOpenChainWithNoRungFurtherRaisesAsBefore)
+{
+    const qcMesh::BeckeLadderCalibration cal;
+    const double target=2e-5;
+    const std::map<int,double> ang={{29,6e-6},{35,4.5e-6},{41,2e-6},{47,6e-7},{53,1.8e-7},{65,5e-8},{77,1.5e-8},{89,4e-9}};
+    auto err=[&](const MeshParams& m){return ang.at(m.angularDegree)+1e-9*std::pow(0.1, RadIndex(m.nRadial));};
+    auto dist=[&](const MeshParams& a, const MeshParams& b){return std::fabs(err(a)-err(b));};
+    const qcMesh::BeckeAngularRuleQuery stopsAt41=[](int degree)
+    {
+        using O=Outcome<int, qcMesh::AngularRuleMissing>;
+        return degree>41 ? O::Fail({degree, 0, "no rule past 41 on this site"}) : O::Ok(degree);
+    };
+    const auto R=qcMesh::ClimbBeckeLadder(Rung(40,29), target, cal, dist, 0, stopsAt41);
+    ASSERT_FALSE(R.steps.empty());
+    EXPECT_TRUE(R.steps.front().further.empty()) << "L47 cannot be built: nothing further measured";
+    EXPECT_TRUE(R.steps.front().over) << "the open chain is +inf, so the axis is raised";
+    EXPECT_GT(R.raises, 0);
+    // the same ladder with every rule: the chain closes and L29 settles
+    const auto all=qcMesh::ClimbBeckeLadder(Rung(40,29), target, cal, dist, 0);
+    EXPECT_EQ(all.end, qcMesh::BeckeClimbResult::End::Settled) << all.why;
+    EXPECT_EQ(all.mesh.angularDegree, 29);
+}
+
 //! A SPHERICAL ATOM (lane S 2026-12-03): every angular difference is roundoff, and two noise numbers form any ratio (boron read r =
 //! 1.4..3.2 on 6e-14..1.3e-13, and the look-ahead raised it L29 -> L53 to the pilot's round cap).  A look-past difference at its roundoff
 //! saw no change: the axis settles at its first rung, estimate d1 + d2.  A real jump above the roundoff still raises (the NaF test above).

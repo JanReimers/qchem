@@ -47,7 +47,7 @@ struct BeckeImage
 //! GPW_BECKE_COUNT=1: the per-point COST CENSUS of the partition (qcStructure's MakePeriodicBeckeMesh reads it; the counters' meaning is there).
 struct BeckePointCost
 {
-    unsigned im=0, pset=0, shells=0, retest=0, final_=0, bound=0, dead=0, deadWork=0;
+    unsigned im=0, pset=0, layers=0, retest=0, final_=0, bound=0, dead=0, deadWork=0;
 };
 
 //------------------------------------------------------------------------------------------------------------------------------------------
@@ -166,9 +166,9 @@ public:
     }
     //! The plain μ scaled by R_ij/min(R_cut, R_ij) >= 1, then clamped: a non-negative lower bound stays one (the admission screens' use:
     //! their x is >= 0), and a non-positive upper bound stays one.  A NEGATIVE lower bound bounds nothing, so it gives −1 (the gather only
-    //! asks one for a point farther from every atom than a cell spacing, and adds shells until it is not).  A POSITIVE upper bound is the
-    //! gather's tail test on a member farther out than the shell floor: there the plain partition's own value is not a rigorous bound
-    //! either (it is the series' practical stop, the shells growing past every P-set member), and the whole interval would never stop it
+    //! asks one for a point farther from every atom than a cell spacing, and adds layers until it is not).  A POSITIVE upper bound is the
+    //! gather's tail test on a member farther out than the layer floor: there the plain partition's own value is not a rigorous bound
+    //! either (it is the series' practical stop, the layers growing past every P-set member), and the whole interval would never stop it
     //! (measured 2026-12-08: the eps 1e-12 test cell did not finish), so it takes the plain value, as Becke's does.
     double AtLeast(double x) const {return x>=0.0 ? x : -1.0;}
     double AtMost (double x) const {return x;}
@@ -369,29 +369,29 @@ export namespace qchem::qcMesh
 //------------------------------------------------------------------------------------------------------------------------------------------
 // THE PERIODIC PARTITION (moved here from qcStructure's MakePeriodicBeckeMesh, lane B 2026-11-19, so its BUILD and its DERIVATIVE are one
 // computation).  For a cell atom ia's template point r, the competitors are every periodic image R_b + L of the cell atoms, gathered in
-// expanding Chebyshev cell shells around r's own cell until both tails are provably below eps (the magnitude screen, never a radius:
+// expanding Chebyshev cell layers around r's own cell until both tails are provably below eps (the magnitude screen, never a radius:
 // MakePeriodicBeckeMesh's header has the bounds).  The P-set (cell-function bound >= eps) enters the denominator sum; the products run over
 // every gathered image.  w = P_target / Σ_{P-set} P_i, or 0 when the point is a dropped tail.
 
 //! \brief THE COMPETITOR GATHER the periodic partition rides (one home for the weight and the shares below): every image R_b + L of the
-//! cell atoms \a R gathered around \a r in expanding Chebyshev cell shells of \a cell until both tails are provably below \a eps, the
+//! cell atoms \a R gathered around \a r in expanding Chebyshev cell layers of \a cell until both tails are provably below \a eps, the
 //! P-set marked in \a im.  \a ia: the cell atom whose L = 0 image is the point's own centre (its index lands in \a target), or
-//! \c size_t(-1) for a point with no owner (a raster point: \a target stays -1).  \a dropAfterShellOne(dNear, aNear) is asked once, after
-//! shells 0 and 1: true abandons the gather (a radial-tail point whose own cell function is already below eps).  Returns false then.
+//! \c size_t(-1) for a point with no owner (a raster point: \a target stays -1).  \a dropAfterLayerOne(dNear, aNear) is asked once, after
+//! layers 0 and 1: true abandons the gather (a radial-tail point whose own cell function is already below eps).  Returns false then.
 //! The bounds are \a part's (\c MaxS / \c MinS) on the plain μ the triangle inequality bounds.
 template <class Cell, class Drop> bool GatherBeckeImages(const Cell& cell, const std::vector<rvec3_t>& R, double dPlane, size_t ia, const rvec3_t& r,
                                                          const CellPartition& part, double eps, std::vector<BeckeImage>& im, long& target,
-                                                         BeckePointCost& pc, const Drop& dropAfterShellOne)
+                                                         BeckePointCost& pc, const Drop& dropAfterLayerOne)
 {
     im.clear();
     target=-1;
     const size_t natom=R.size();
-    // The point's own cell n0 (shells are centred on it, so the s*dPlane floor holds).
+    // The point's own cell n0 (layers are centred on it, so the s*dPlane floor holds).
     const rvec3_t f=cell.ToFractional(r);
     const int n0x=int(std::floor(f.x)), n0y=int(std::floor(f.y)), n0z=int(std::floor(f.z));
     double dNear=1e300;
     size_t aNear=0;   // the nearest image's cell atom (a size adjustment's pair bound reads its site)
-    auto AddShell=[&](int s)
+    auto AddCellLayer=[&](int s)
     {
         for (int i=-s; i<=s; i++)
             for (int j=-s; j<=s; j++)
@@ -410,14 +410,14 @@ template <class Cell, class Drop> bool GatherBeckeImages(const Cell& cell, const
                     }
                 }
     };
-    AddShell(0);
-    AddShell(1);
-    if (dropAfterShellOne(dNear, aNear)) return false;
+    AddCellLayer(0);
+    AddCellLayer(1);
+    if (dropAfterLayerOne(dNear, aNear)) return false;
 
     for (int s=2; ; s++)
     {
         const double Dlow=(s-1)*dPlane;   // distance floor for anything at cell distance >= s
-        pc.bound++; pc.shells=unsigned(s);
+        pc.bound++; pc.layers=unsigned(s);
         const double newPB=part.MaxS((Dlow-dNear)/(Dlow+dNear));
         if (newPB<eps)
         {
@@ -434,8 +434,8 @@ template <class Cell, class Drop> bool GatherBeckeImages(const Cell& cell, const
             }
             if (facB<eps) break;          // both tails below eps: the series is converged
         }
-        AddShell(s);
-        if (s>=100) throw std::logic_error("GatherBeckeImages: the image series did not converge in 100 cell shells (eps "+std::to_string(eps)+")");
+        AddCellLayer(s);
+        if (s>=100) throw std::logic_error("GatherBeckeImages: the image series did not converge in 100 cell layers (eps "+std::to_string(eps)+")");
     }
     return true;
 }
@@ -456,7 +456,7 @@ template <class Cell> double PeriodicPartitionWeight(const Cell& cell, const std
                                                      const CellPartition& part, double eps, std::vector<BeckeImage>& im, long& target,
                                                      BeckePointCost& pc, bool census)
 {
-    // Early drop of far radial-tail points: dNear over shells 0..1 only DECREASES as more shells arrive, and the bound is increasing in
+    // Early drop of far radial-tail points: dNear over layers 0..1 only DECREASES as more layers arrive, and the bound is increasing in
     // dNear, so this is a valid upper bound on the point's own cell function.
     auto tailDrop=[&](double dNear, size_t aNear)
     {

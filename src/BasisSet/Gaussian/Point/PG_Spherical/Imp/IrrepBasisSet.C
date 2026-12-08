@@ -3,20 +3,20 @@ module qchem.BasisSet.Gaussian.Point.PG_Spherical;
 import std.compat;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.GaussianRF;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Polarization;
-import qchem.Math.Angular;                                                   // SphericalShell, CartTerm
+import qchem.Math.Angular;                                                   // SphericalLMultiplet, CartTerm
 import qchem.BasisSet.Gaussian.Point.Reader;
 import qchem.BasisSet.Gaussian.Point.Readers.Gaussian94;   // the auto fit-basis reader
 import qchem.BasisSet.Gaussian.Point.BasisFiles;           // A1_coul/A1_exch path (owned by BasisFiles)
 import qchem.Structure;
 import qchem.Symmetry.Unit;
-import qchem.BasisSet.Gaussian.Point.PG_Spherical.Symmetry;   // ExtractAoShells(const SphData&) -- for GetAoShells()
+import qchem.BasisSet.Gaussian.Point.PG_Spherical.Symmetry;   // ExtractAoLMultiplets(const SphData&) -- for GetAoLMultiplets()
 import qchem.Blaze;
 
 namespace qchem::BasisSet::Gaussian::PG_Spherical
 {
 using Cart::GaussianRF;
 using Cart::Polarization;
-using qchem::Math::SphericalShell;
+using qchem::Math::SphericalLMultiplet;
 
 template <class T> T Max(const std::vector<T>& v) {return *std::max_element(v.begin(), v.end());}
 
@@ -45,7 +45,7 @@ IrrepBasisSet::IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, Reader* b
         itsRadials.push_back(std::move(r));
         const GaussianRF* rp=itsRadials.back().get();
         for (int L:Ls[i])
-            for (auto& terms:SphericalShell(L))
+            for (auto& terms:SphericalLMultiplet(L))
                 comps.push_back({rp, terms});
         i++;
     }
@@ -61,7 +61,7 @@ IrrepBasisSet::IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, const rve
             {
                 itsRadials.push_back(std::make_unique<GaussianRF>(e,atom.R,L));
                 const GaussianRF* rp=itsRadials.back().get();
-                for (auto& terms:SphericalShell(L)) comps.push_back({rp, terms});
+                for (auto& terms:SphericalLMultiplet(L)) comps.push_back({rp, terms});
             }
     SphData::Init(this->Cache().Primitives());   // the parent's primitive store (S5)
 }
@@ -126,8 +126,8 @@ rFIT_SF_ABS* Orbital_IBS::CreateVxcFitBasisSet(const Structure* cl, const FitQua
     Gaussian94Reader reader(BasisFile("A1_exch.bsd"));
     return new EFit_IBS(std::make_shared<BasisCache>(),&reader,cl,quad->GetMesh(),"A1_exch");
 }
-// Orbital_1E_IBS::GetAoShells: this orbital IBS IS-A SphData, so it hands its own spherical data to the extractor.
-std::vector<Symmetry::Molecule::AoShell> Orbital_IBS::GetAoShells() const {return ExtractAoShells(*this);}
+// Orbital_1E_IBS::GetAoLMultiplets: this orbital IBS IS-A SphData, so it hands its own spherical data to the extractor.
+std::vector<Symmetry::Molecule::AoLMultiplet> Orbital_IBS::GetAoLMultiplets() const {return ExtractAoLMultiplets(*this);}
 
 //----------------------------------------------------------------
 //

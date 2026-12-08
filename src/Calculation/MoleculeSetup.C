@@ -54,9 +54,6 @@ inline constexpr Hamiltonian::Model kMoleculeDefaultModel = Hamiltonian::Model::
 RunOptions MoleculeOptions(const RunOptions& asked);
 //! A caller that edits ONE field of a molecule's quadrature mesh starts from the molecule's default (\c kMolecularMeshDefault), filled on first use.
 inline qcMesh::MeshParams& MoleculeQuadratureMesh(RunOptions& o) { if (!o.quadratureMesh) o.quadratureMesh=kMolecularMeshDefault; return *o.quadratureMesh; }
-//! FORWARDING ALIAS for pybind/ (binding-owned, which lib-side work does not edit): the binding still calls the pre-rename name (user
-//! 2026-12-07, "yes rename it, quadratureMesh is fine").  Delete it once the binding owner moves to \c MoleculeQuadratureMesh.
-inline qcMesh::MeshParams& MoleculeXCMesh(RunOptions& o) { return MoleculeQuadratureMesh(o); }
 inline constexpr int kMolecularMeshEntryRadial = 80;
 inline constexpr int kMolecularMeshEntryDegree = 29;
 

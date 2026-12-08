@@ -636,7 +636,7 @@ std::pair<RunOptions,SCFParams> CP2KPlusURecipe(const Material& mno, double U_eV
     // dE vs CP2K unchanged), and the route predictor will move the default again.  So the recipe states the route its states were saved on:
     // Becke's kind alone, sized by eps, as main's Auto -> Becke was.
     o.quadratureMesh=qcMesh::BeckeXCParams(); o.quadratureMeshKindOnly=true;
-    if (U_eV>0.0) o.solid.hubbard={HubbardU_SiteShells(0,2,U_eV), HubbardU_SiteShells(1,2,U_eV)};
+    if (U_eV>0.0) o.solid.hubbard={HubbardU_SiteLMultiplets(0,2,U_eV), HubbardU_SiteLMultiplets(1,2,U_eV)};
     SCFParams par=Gates(200, 1e-6, std::nullopt);
     par.Δρmeasure=SCFParams::Measure::MaxΔD;             // CP2K's EPS_SCF measure (doc/Benchmark.md rule 3f)
     par.PulayDepth=8; par.PulayStart=5;                   // the density history, as NBUFFER 8

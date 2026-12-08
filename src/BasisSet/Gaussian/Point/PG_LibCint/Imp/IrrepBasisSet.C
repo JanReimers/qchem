@@ -9,7 +9,7 @@ import std.compat;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.GaussianRF;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Internal.Block;
 import qchem.BasisSet.Gaussian.Point.Reader;
-import qchem.BasisSet.Gaussian.PG_Cart.Symmetry;   // ExtractAoShells(const PGData&) -- libcint-Cartesian reuses it
+import qchem.BasisSet.Gaussian.PG_Cart.Symmetry;   // ExtractAoLMultiplets(const PGData&) -- libcint-Cartesian reuses it
 import qchem.Structure;
 import qchem.Symmetry.Unit;
 import qchem.Blaze;
@@ -124,21 +124,21 @@ std::ostream& IrrepBasisSet::Write(std::ostream& os) const {return os << BasisSe
 Orbital_IBS::Orbital_IBS(const std::shared_ptr<BasisCache>& cache, Reader* bsr, const Structure* cl, bool sph)                : IrrepBasisSet(cache,bsr,cl,sph) {};
 Orbital_IBS::Orbital_IBS(const std::shared_ptr<BasisCache>& cache, const rvec_t& es, size_t L, const Structure* cl, bool sph) : IrrepBasisSet(cache,es,L,cl,sph) {};
 
-// Orbital_1E_IBS::GetAoShells: libcint-Cartesian shares PG_Cart's Cartesian PGData layout, so it reuses that extractor.
+// Orbital_1E_IBS::GetAoLMultiplets: libcint-Cartesian shares PG_Cart's Cartesian PGData layout, so it reuses that extractor.
 // Spherical libcint carries libcint's own real-harmonic order/norm (S3b, not convention-matched) yet its
 // PGData base still holds the Cartesian layout -- reading it as Cartesian is the silent trap, so throw.
-std::vector<Symmetry::Molecule::AoShell> Orbital_IBS::GetAoShells() const
+std::vector<Symmetry::Molecule::AoLMultiplet> Orbital_IBS::GetAoLMultiplets() const
 {
     if (IsSpherical())
-        throw std::runtime_error("PG_LibCint::GetAoShells: libcint-spherical SALC is not wired (S3b) -- its "
+        throw std::runtime_error("PG_LibCint::GetAoLMultiplets: libcint-spherical SALC is not wired (S3b) -- its "
                                  "real-harmonic convention is not matched; use engine=MnD for spherical symmetry.");
-    return PG_Cart::ExtractAoShells(*this);   // *this IS-A PGData with Cartesian components
+    return PG_Cart::ExtractAoLMultiplets(*this);   // *this IS-A PGData with Cartesian components
 }
 
 std::vector<FunctionLabel> Orbital_IBS::MakeFunctionLabels() const
 {
-    if (IsSpherical()) return {};                       // filed "none": see GetAoShells
-    return LabelsFromAoShells(GetAoShells());
+    if (IsSpherical()) return {};                       // filed "none": see GetAoLMultiplets
+    return LabelsFromAoLMultiplets(GetAoLMultiplets());
 }
 
 } //namespace qchem::BasisSet::Gaussian::PG_LibCint

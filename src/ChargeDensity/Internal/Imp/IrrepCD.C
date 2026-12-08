@@ -192,14 +192,14 @@ Projections FiniteIrrepCD::Project(const BasisSet::PairProjector<double>& p) con
 // matters -- sum(D % V) would silently give the wrong (still-real) value.
 template <class T> double IrrepCD_Core<T>::DM_Contract(const tStatic_CC<T>* v) const
 {
-    T ComplexE=blazem::sum(Schur(itsDensityMatrix, blazem::trans(v->GetMatrix(itsBasisSet,itsSpin))));
+    T ComplexE=blazem::sum(Schur(itsDensityMatrix, blazem::trans(v->GetMatrix(itsBasisSet,itsSpin).Ref())));
     assert(fabs(std::imag(ComplexE))<1e-8);
     return std::real(ComplexE);
 }
 
 template <class T> double IrrepCD_Core<T>::DM_Contract(const tDynamic_CC<T>* v,const tDM_CD<T>* cd) const
 {
-    T ComplexE=blazem::sum(Schur(itsDensityMatrix, blazem::trans(v->GetEMatrix(itsBasisSet,itsSpin,DensityID(cd)))));
+    T ComplexE=blazem::sum(Schur(itsDensityMatrix, blazem::trans(v->GetEMatrix(itsBasisSet,itsSpin,DensityID(cd)).Ref())));
     assert(fabs(std::imag(ComplexE))<1e-8);
     return std::real(ComplexE);
 }
@@ -677,7 +677,7 @@ template <class T> rvec3_t PeriodicIrrepCD<T>::Gradient(const rvec3_t&) const
 template <class Leaf> double PeriodicIrrepCD_RealEnergy<Leaf>::DM_ContractE(const tDynamic_CC<double>* v, DensityID id) const
 {
     const Leaf& b=self();
-    return blazem::sum(Schur(b.itsDensityMatrix, blazem::trans(v->GetEMatrix(b.itsBasisSet,b.itsSpin,id))));
+    return blazem::sum(Schur(b.itsDensityMatrix, blazem::trans(v->GetEMatrix(b.itsBasisSet,b.itsSpin,id).Ref())));
 }
 
 template class PeriodicIrrepCD<double>;
