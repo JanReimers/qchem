@@ -5,6 +5,7 @@ import qchem.Json;   // nlohmann::json, from its ONE owner (Common/Json.C)
 
 import qchem.PeriodicTable;   // thePeriodicTable (Z -> element symbol, for the PP lookup)
 import qchem.Policy;          // policy::Refuse / Report: each policy files its row where it fires
+import qchem.PartitionPolicy; // policy::RequirePartitionRadii: a size-adjusted partition needs every radius
 import qchem.XCRhoPolicy;     // ReportXCRho: the XC ρ-axis decision
 import qchem.ChargeDensity.AtomicDensity;   // HasAtomicDensity: the SAD seed's coverage
 import qchem.SetupDecisions;  // the structure-neutral decisions (spin channels, seed, accelerator, Vxc admission), shared with SolidSetup
@@ -519,6 +520,10 @@ std::shared_ptr<const MoleculeSetup> MoleculeSetup::Decide(std::shared_ptr<Molec
     if (dft)
     {
         RequireVxcAdmitted(*point, opts.vxcFit, s->quadratureMesh, "molecule");
+        {   // policy PartitionRadii: a size-adjusted partition needs every element's Bragg-Slater radius
+            std::vector<int> Z; for (const Site& a : point->Sites()) Z.push_back(a.Z);
+            policy::RequirePartitionRadii(s->quadratureMesh, Z);
+        }
         if (const auto a=Hamiltonian::AdmitCoulomb(*point, opts.coulomb, s->quadratureMesh, opts.vxcFit); !a)
             policy::Refuse("AdmitCoulomb", "the stated Hartree route on this molecule", a.Error());
         ReportXCRho(opts.vxcFit, opts.xcRho);   // the ρ axis (user ruling 2026-11-09): warns on the Gaussian x δ cell

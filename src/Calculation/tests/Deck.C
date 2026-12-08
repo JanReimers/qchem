@@ -103,6 +103,40 @@ TEST(Deck, TheBeckeKindAloneIsSizedByEpsAndRoundTripsAsTheKindAlone)
     EXPECT_FALSE(d.opts.quadratureMeshKindOnly) << "unstated is not the kind alone";
 }
 
+// THE SITE PARTITION in the deck (user rulings 2026-12-08): `mesh.partition` is the three axes as an object {cell, normalisation, shift,
+// laquaRCut}, or a published paper's name as the shorthand; the record writes the object; a typo, an unknown paper and a beckeOrder stated
+// beside SSF (which has no order) are refused; a gradient or relax on Laqua's normalisation is refused before its SCF (policy PartitionForces).
+TEST(Deck, AMeshStatesItsPartitionByAxesOrByPaperName)
+{
+    using PC=qcMesh::PartitionCell; using PN=qcMesh::PartitionNormalisation; using PS=qcMesh::PartitionShift;
+    auto read=[](const json& mesh){ deck::RunSpec r; deck::FromJson(json{{"structure","Si_diamond"},{"mesh",mesh}}, r); return r; };
+    auto msg=[](const json& d) -> std::string
+    { try { deck::RunSpec r; deck::FromJson(d,r); deck::Resolve(r); return "NO THROW"; } catch (const std::runtime_error& e) { return e.what(); } };
+    struct Paper { const char* name; PC c; PN n; PS s; };
+    for (const Paper& p : {Paper{"Becke",PC::Becke,PN::Plain,PS::None}, Paper{"BeckeSizeAdjusted",PC::Becke,PN::Plain,PS::BraggSlater},
+                           Paper{"TreutlerAhlrichs",PC::Becke,PN::Plain,PS::TreutlerAhlrichs}, Paper{"SSF",PC::SSF,PN::Plain,PS::None},
+                           Paper{"ModifiedBecke",PC::Becke,PN::Laqua,PS::None}})
+    {
+        const deck::RunSpec r=read({{"cellKind","Becke"},{"nRadial",40},{"partition",p.name}});
+        ASSERT_TRUE(r.opts.quadratureMesh) << p.name;
+        const qcMesh::PartitionRecipe& q=r.opts.quadratureMesh->partition;
+        EXPECT_TRUE(q.cell==p.c && q.normalisation==p.n && q.shift==p.s) << p.name;
+        const json j=deck::ToJson(r);
+        EXPECT_TRUE(j.at("mesh").at("partition").is_object()) << "the record writes the axes";
+        deck::RunSpec back; deck::FromJson(j, back); EXPECT_EQ(deck::ToJson(back), j) << p.name << " round-trips";
+    }
+    const deck::RunSpec o=read({{"cellKind","Becke"},{"nRadial",40},{"partition",{{"cell","SSF"},{"normalisation","Laqua"},{"shift","TreutlerAhlrichs"},{"laquaRCut",6.0}}}});
+    EXPECT_EQ(o.opts.quadratureMesh->partition.laquaRCut, 6.0);
+    EXPECT_EQ(o.opts.quadratureMesh->partition.shift, PS::TreutlerAhlrichs);
+    EXPECT_FALSE(deck::ToJson(o).at("mesh").contains("beckeOrder")) << "SSF has no order: the record writes none";
+    EXPECT_NE(msg({{"structure","Si_diamond"},{"mesh",{{"partition","Voronoi"}}}}).find("not a published partition"), std::string::npos);
+    EXPECT_NE(msg({{"structure","Si_diamond"},{"mesh",{{"partition",{{"cel","SSF"}}}}}}).find("cel"), std::string::npos) << "typo guard";
+    EXPECT_NE(msg({{"structure","Si_diamond"},{"mesh",{{"partition","SSF"},{"beckeOrder",3}}}}).find("no order"), std::string::npos);
+    const std::string relax=msg({{"structure","Si_diamond"},{"solid",{{"meshSymmetric",false}}},{"mesh",{{"cellKind","Becke"},{"partition","ModifiedBecke"}}},
+                                 {"scf",{{"minFD",1e-6}}},{"postSCF",{{{"gradient",json::object()}}}}});
+    EXPECT_NE(relax.find("Laqua"), std::string::npos) << relax;
+}
+
 // THE RUN'S QUADRATURE MESH IS THE TOP-LEVEL `mesh` (user 2026-12-07, "yes rename it, quadratureMesh is fine": the mesh also carries the
 // Hartree, the pseudopotential, the seed and the Δρ measure).  The old names keep reading as aliases -- `xc.mesh`, `solid.xcMeshSymmetric`,
 // the postSCF `xcMeshAudit` -- to the SAME run; the record writes the new names; a deck stating both spellings is refused.

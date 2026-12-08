@@ -69,8 +69,8 @@ using qcMesh::BeckePointCost;   // the census (qcMesh::PeriodicBeckeWeight fills
 class PeriodicBeckeResponse : public qcMesh::MeshWeightResponse
 {
 public:
-    PeriodicBeckeResponse(const CellGeometry& cell, std::vector<rvec3_t> R, double dPlane, int k, double eps)
-        : itsCell(cell), itsR(std::move(R)), itsDPlane(dPlane), itsK(k), itsEps(eps) {}
+    PeriodicBeckeResponse(const CellGeometry& cell, std::vector<rvec3_t> R, double dPlane, std::shared_ptr<const qcMesh::CellPartition> part, double eps)
+        : itsCell(cell), itsR(std::move(R)), itsDPlane(dPlane), itsPart(std::move(part)), itsEps(eps) {}
     Result Pullback(const qcMesh::Mesh& m, const rvec_t& f) const override
     {
         const size_t natom=itsR.size();
@@ -87,14 +87,14 @@ public:
             if (f[g]==0.0) return;
             std::vector<qcMesh::BeckeImage> im; long target=-1; BeckePointCost pc;
             const rvec3_t r=itsR[a]+U[g];
-            const double wP=qcMesh::PeriodicBeckeWeight(itsCell, itsR, itsDPlane, a, r, itsK, itsEps, im, target, pc, false);
+            const double wP=qcMesh::PeriodicPartitionWeight(itsCell, itsR, itsDPlane, a, r, *itsPart, itsEps, im, target, pc, false);
             if (!(wP>0.0) || target<0) return;   // the build kept it, so this is unreachable short of a changed geometry
             // THE PLATEAUS (cost; measured 2026-11-19, the AD was the whole Becke force): where W is 1 or 0 to 1e-14 the partition's other
             // cell functions are below 1e-14 of the point's own (or its own below theirs), and W's derivative is of that order -- a point
             // deep in its own basin, the bulk of a radial grid, contributes nothing to its weight response.
             if (wP>1.0-1e-14 || wP<1e-14) return;
             const double s=f[g]*W[g]/wP;          // f_g w_q
-            const std::vector<rvec3_t> dW=qcMesh::PeriodicBeckeWeightGradient(im, size_t(target), U[g], itsK);
+            const std::vector<rvec3_t> dW=itsPart->PeriodicWeightGradient(im, size_t(target), U[g]);
             for (size_t i=0;i<im.size();i++)
             {
                 const rvec3_t gi=s*dW[i];
@@ -151,7 +151,7 @@ private:
     CellGeometry         itsCell;
     std::vector<rvec3_t> itsR;
     double               itsDPlane;
-    int                  itsK;
+    std::shared_ptr<const qcMesh::CellPartition> itsPart;   //!< the build's partition (re-formed here with the build's arithmetic)
     double               itsEps;
 };
 
@@ -224,8 +224,11 @@ qcMesh::Mesh MakePeriodicBeckeMesh(const UnitCell& cell, const qcMesh::MeshParam
     assert(k>=0);
 
     std::vector<rvec3_t> R;
-    for (const Site& a : cell.Sites()) R.push_back(a.R);
+    std::vector<int>     Z;
+    for (const Site& a : cell.Sites()) { R.push_back(a.R); Z.push_back(a.Z); }
     const size_t natom=R.size();
+    // ONE partition object for the whole build (the recipe's, qcMesh::MakeCellPartition): the build, its weight response and the report
+    const std::shared_ptr<const qcMesh::CellPartition> part=qcMesh::MakeCellPartition(mp.partition, k, Z);
     assert(natom>0);
 
     const double dPlane=MinInterplanarSpacing(cell);
@@ -287,7 +290,7 @@ qcMesh::Mesh MakePeriodicBeckeMesh(const UnitCell& cell, const qcMesh::MeshParam
             long target=-1;
             const rvec3_t& r=pts[q];
             // THE ONE PARTITION (qcMesh::PeriodicBeckeWeight, lane B 2026-11-19): the build and its geometry derivative are one computation.
-            const double w=qcMesh::PeriodicBeckeWeight(cell, R, dPlane, ia, r, k, eps, im, target, pc, census);
+            const double w=qcMesh::PeriodicPartitionWeight(cell, R, dPlane, ia, r, *part, eps, im, target, pc, census);
             if (census) { pc.im=unsigned(im.size()); cost[q]=pc; }
             if (w>0)   // wrapped into the home cell; slot-indexed so the threaded build stays ordered
             {
@@ -339,7 +342,7 @@ qcMesh::Mesh MakePeriodicBeckeMesh(const UnitCell& cell, const qcMesh::MeshParam
         }
     }
     qcMesh::Mesh mesh=out.take();
-    mesh.InstallWeightResponse(std::make_shared<PeriodicBeckeResponse>(cell, R, dPlane, k, eps));   // its weights' derivative (the XC grid response)
+    mesh.InstallWeightResponse(std::make_shared<PeriodicBeckeResponse>(cell, R, dPlane, part, eps));   // its weights' derivative (the XC grid response)
 
     // Announce the grid -- the console line (the [GPW grid] family: one line, run start) is HOW a user
     // tells the Becke XC quadrature is in play at all; the report addendum lands in the `grids` section
@@ -397,7 +400,7 @@ qcMesh::Mesh MakePeriodicBeckeMesh(const UnitCell& cell, const qcMesh::MeshParam
     rpt::Set("kind", "Becke"); rpt::Set("natom", (long)natom); rpt::Set("radial", RadialName(mp.radial));
     rpt::Set("nRadial", mp.nRadial); if (mp.radial==qcMesh::RadialKind::DE2) { rpt::Set("de2_alpha", mp.de2_alpha); rpt::Set("de2_rMax", mp.de2_rMax); } else rpt::Set("mhl_alpha", mp.mhl_alpha);
     rpt::Set("angular", angPerAtom ? "SiteAdapted" : AngularName(mp.angular)); rpt::Set("L", mp.angularDegree); rpt::Set("angRot", angRot);
-    rpt::Set("nDirs", (long)nDirs); rpt::Set("beckeOrder", k); rpt::Set("points", (long)kept);
+    rpt::Set("nDirs", (long)nDirs); rpt::Set("beckeOrder", k); rpt::Set("partition", part->Name()); rpt::Set("points", (long)kept);
     rpt::Set("dropped", (long)(total-kept)); rpt::Set("eps", eps);
     return mesh;
 }
@@ -737,12 +740,12 @@ static const char* AngularName(qcMesh::AngularKind a)
     }
     return "?";
 }
-static void ReportMolecularMesh(size_t natom, const qcMesh::MeshParams& mp, size_t nDirs, size_t total, size_t kept)
+static void ReportMolecularMesh(size_t natom, const qcMesh::MeshParams& mp, const qcMesh::CellPartition* part, size_t nDirs, size_t total, size_t kept)
 {
     namespace rpt=qchem::report;
     rpt::Set("kind", "Becke"); rpt::Set("natom", (long)natom); rpt::Set("radial", RadialName(mp.radial));
     rpt::Set("nRadial", mp.nRadial); if (mp.radial==qcMesh::RadialKind::DE2) { rpt::Set("de2_alpha", mp.de2_alpha); rpt::Set("de2_rMax", mp.de2_rMax); } else rpt::Set("mhl_alpha", mp.mhl_alpha); rpt::Set("angular", AngularName(mp.angular));
-    rpt::Set("L", mp.angularDegree); rpt::Set("nDirs", (long)nDirs); rpt::Set("beckeOrder", mp.beckeOrder);
+    rpt::Set("L", mp.angularDegree); rpt::Set("nDirs", (long)nDirs); rpt::Set("beckeOrder", mp.beckeOrder); rpt::Set("partition", part ? part->Name() : std::string("none (one site)"));
     rpt::Set("points", (long)kept); rpt::Set("dropped", (long)(total-kept));
 }
 
@@ -755,11 +758,11 @@ static void ReportMolecularMesh(size_t natom, const qcMesh::MeshParams& mp, size
 class MolecularBeckeResponse : public qcMesh::MeshWeightResponse
 {
 public:
-    MolecularBeckeResponse(std::vector<rvec3_t> R, int k) : itsR(std::move(R)), itsK(k) {}
+    MolecularBeckeResponse(std::vector<rvec3_t> R, std::shared_ptr<const qcMesh::CellPartition> part) : itsR(std::move(R)), itsPart(std::move(part)) {}
     Result Pullback(const qcMesh::Mesh& m, const rvec_t& f) const override;
 private:
     std::vector<rvec3_t> itsR;
-    int itsK;
+    std::shared_ptr<const qcMesh::CellPartition> itsPart;   //!< the build's partition
 };
 
 MolecularBeckeResponse::Result MolecularBeckeResponse::Pullback(const qcMesh::Mesh& m, const rvec_t& f) const
@@ -778,11 +781,11 @@ MolecularBeckeResponse::Result MolecularBeckeResponse::Pullback(const qcMesh::Me
         {
             if (f[g]==0.0) continue;
             const rvec3_t r=itsR[a]+U[g];
-            const double wP=qcMesh::BeckePartitionWeight(itsR, a, r, itsK);
+            const double wP=itsPart->Weight(itsR, a, r);
             // THE PLATEAUS (as the periodic response; measured there 2026-11-19): where W is 1 or 0 to 1e-14 its derivative is of that order.
             if (wP>1.0-1e-14 || wP<1e-14) continue;
             const double s=f[g]*W[g]/wP;   // f_g w_q
-            const std::vector<rvec3_t> dW=qcMesh::BeckePartitionGradient(itsR, a, r, itsK);
+            const std::vector<rvec3_t> dW=itsPart->WeightGradient(itsR, a, r);
             for (size_t D=0; D<natom; D++) out.gradient[D]+=s*dW[D];
         }
     for (size_t D=0; D<natom; D++)
@@ -824,7 +827,11 @@ static qcMesh::Mesh AtomCentredMesh(const Structure& atoms, const qcMesh::MeshPa
     size_t natom=atoms.GetNumAtoms();
 
     std::vector<rvec3_t> R(natom);
-    for (size_t i=0; i<natom; i++) R[i]=atoms.Sites()[i].R;
+    std::vector<int>     Z(natom);
+    for (size_t i=0; i<natom; i++) { R[i]=atoms.Sites()[i].R; Z[i]=atoms.Sites()[i].Z; }
+    // ONE partition object (the recipe's): the build and its weight response.  One atom has no partition (its weight is 1): none is
+    // built, so an atom never needs a size adjustment's radius.
+    const std::shared_ptr<const qcMesh::CellPartition> part= natom>1 ? qcMesh::MakeCellPartition(mp.partition, beckeOrder, Z) : nullptr;
 
     qcMesh::RadialMesh  rad=qcMesh::MakeRadial(mp);   // one single-center template reused (ShiftOrigin per atom)
     qcMesh::AngularMesh ang=qcMesh::MakeAngular(mp);
@@ -864,16 +871,16 @@ static qcMesh::Mesh AtomCentredMesh(const Structure& atoms, const qcMesh::MeshPa
             if (natom==1) { out.Append(r, wts[q], r-R[ia]); continue; }
 
             // ONE home for the partition weight: the force's grid response differentiates exactly this (qchem.Mesh.BeckePartition)
-            const double w=qcMesh::BeckePartitionWeight(R, ia, r, beckeOrder);
+            const double w=part->Weight(R, ia, r);
             if (w<=0.0) continue;
             out.Append(r, wts[q]*w, r-R[ia]);   // the owner offset: the point rides its atom (the weight response)
             if (sym) kept[ia].push_back({r-R[ia], wts[q]*w});
         }
     }
     qcMesh::Mesh mesh=out.take();
-    mesh.InstallWeightResponse(std::make_shared<MolecularBeckeResponse>(R, beckeOrder));   // its weights' derivative (the XC grid response)
+    mesh.InstallWeightResponse(std::make_shared<MolecularBeckeResponse>(R, part));   // its weights' derivative (the XC grid response)
     mesh.InstallForces(forced);
-    ReportMolecularMesh(natom, mp, ang.size(), rad.size()*ang.size()*natom, mesh.size());
+    ReportMolecularMesh(natom, mp, part.get(), ang.size(), rad.size()*ang.size()*natom, mesh.size());
     return mesh;
 }
 
@@ -1322,10 +1329,10 @@ static qcMesh::Mesh InvariantMolecularMesh(const Molecule& mol, const qcMesh::Me
         if (images) images->assign(opsC.size()*m.size(), -1);
         std::vector<size_t> siteOf(m.size(), 0);
         for (size_t a=0; a<m.NSites(); a++) for (size_t i=m.SiteBegin(a); i<m.SiteEnd(a); i++) siteOf[i]=a;
-        const int beckeOrder=mp.beckeOrder;
+        const std::shared_ptr<const qcMesh::CellPartition> part=qcMesh::MakeCellPartition(mp.partition, mp.beckeOrder, Z);   // the build's
         for (size_t i=0; i<m.size(); i++)
         {
-            const double P= w[i]==0.0 ? 0.0 : qcMesh::BeckePartitionWeight(Rv, siteOf[i], m.Points()[i], beckeOrder);   // once per point
+            const double P= w[i]==0.0 ? 0.0 : part->Weight(Rv, siteOf[i], m.Points()[i]);   // once per point
             const double reach=std::max(1.0, norm(m.Points()[i]-sites.c)/rMin);
             for (size_t k=0; k<opsC.size(); k++)
             {
@@ -1482,6 +1489,12 @@ std::vector<rvec3_t> SitePositions(const Structure& st)
     if (R.empty()) throw std::invalid_argument("MakeSitePartition: a structure with no sites has nothing to partition");
     return R;
 }
+std::vector<int> SiteNumbers(const Structure& st)
+{
+    std::vector<int> Z;
+    for (const Site& a : st.Sites()) Z.push_back(a.Z);
+    return Z;
+}
 } // namespace
 
 std::shared_ptr<const qcMesh::SitePartition> MakeSitePartition(const Atom& atom, const qcMesh::MeshParams&)
@@ -1495,8 +1508,9 @@ std::shared_ptr<const qcMesh::SitePartition> MakeSitePartition(const Molecule& m
     const std::vector<rvec3_t> R=SitePositions(mol);
     const int k=mp.beckeOrder;
     if (k<0) throw std::invalid_argument("MakeSitePartition: a negative Becke order");
-    return MakePointwise(R.size(), "the molecular Becke partition (order "+std::to_string(k)+") at the points",
-                         [R,k](const rvec3_t& r, std::vector<double>& out){out=qcMesh::BeckePartitionShares(R, r, k); return R.size();});
+    const std::shared_ptr<const qcMesh::CellPartition> part=qcMesh::MakeCellPartition(mp.partition, k, SiteNumbers(mol));
+    return MakePointwise(R.size(), "the molecular partition ("+part->Name()+") at the points",
+                         [R,part](const rvec3_t& r, std::vector<double>& out){out=part->Shares(R, r); return R.size();});
 }
 
 std::shared_ptr<const qcMesh::SitePartition> MakeSitePartition(const UnitCell& cell, const qcMesh::MeshParams& mp)
@@ -1507,11 +1521,12 @@ std::shared_ptr<const qcMesh::SitePartition> MakeSitePartition(const UnitCell& c
     if (k<0 || !(eps>0.0)) throw std::invalid_argument("MakeSitePartition: the periodic partition needs a Becke order >= 0 and an image eps > 0");
     const double dPlane=MinInterplanarSpacing(cell);
     std::ostringstream what;
-    what<<"the periodic Becke partition (order "<<k<<", image eps "<<eps<<"), summed over each cell atom's images, at the points";
-    return MakePointwise(R.size(), what.str(), [cell,R,dPlane,k,eps](const rvec3_t& r, std::vector<double>& out)
+    const std::shared_ptr<const qcMesh::CellPartition> part=qcMesh::MakeCellPartition(mp.partition, k, SiteNumbers(cell));
+    what<<"the periodic partition ("<<part->Name()<<", image eps "<<eps<<"), summed over each cell atom's images, at the points";
+    return MakePointwise(R.size(), what.str(), [cell,R,dPlane,part,eps](const rvec3_t& r, std::vector<double>& out)
     {
         thread_local std::vector<qcMesh::BeckeImage> im;
-        qcMesh::PeriodicBeckeShares(cell, R, dPlane, r, k, eps, im, out);
+        qcMesh::PeriodicPartitionShares(cell, R, dPlane, r, *part, eps, im, out);
         return im.size();
     });
 }

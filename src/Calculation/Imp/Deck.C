@@ -28,6 +28,7 @@ import qchem.BasisSet.Lattice.BasisSet;   // VetStageTrim, GPWParams
 import qchem.BasisSet.Gaussian.Point.LMultipletTrim;
 import qchem.RunPolicy;
 import qchem.Policy;                        // policy::Report: the two-run split files its row
+import qchem.PartitionPolicy;               // policy::PartitionForcesRefusal: the Vet pre-flight of a gradient / relax
 import qchem.PeriodicTable;                 // the material's element symbols, for an inlined basis
 import qchem.BasisSet.Gaussian.Point.Readers.Gaussian94Import;   // SubsetBasis: the elements a deck inlines
 import qchem.XCRhoPolicy;                   // RefuseUnroutedGradient: Vet refuses a GGA as the setup will
@@ -173,6 +174,10 @@ const auto kProjector = NAMES(Hamiltonian::HubbardProjectorKind, {"siteLMultiple
                               {"siteShells",Hamiltonian::HubbardProjectorKind::SiteLMultiplets});   // alias, read only (V-NO-SHELL 2026-12-07)
 const auto kRadial = NAMES(RadialKind, {"MHL",RadialKind::MHL}, {"Log",RadialKind::Log}, {"Linear",RadialKind::Linear}, {"DE2",RadialKind::DE2});
 const auto kAngular= NAMES(AngularKind, {"Lebedev",AngularKind::Lebedev}, {"GaussLegendre",AngularKind::GaussLegendre}, {"none",AngularKind::None});
+const auto kPartCell = NAMES(qcMesh::PartitionCell, {"Becke",qcMesh::PartitionCell::Becke}, {"SSF",qcMesh::PartitionCell::SSF});
+const auto kPartNorm = NAMES(qcMesh::PartitionNormalisation, {"Plain",qcMesh::PartitionNormalisation::Plain}, {"Laqua",qcMesh::PartitionNormalisation::Laqua});
+const auto kPartShift= NAMES(qcMesh::PartitionShift, {"None",qcMesh::PartitionShift::None}, {"BraggSlater",qcMesh::PartitionShift::BraggSlater},
+                             {"TreutlerAhlrichs",qcMesh::PartitionShift::TreutlerAhlrichs});
 using Measure = SCFParams::Measure;
 using BasisSet::Gaussian::BasisSetData;
 const auto kMeasure= NAMES(Measure, {"L1PerElectron",Measure::L1PerElectron}, {"MaxDeltaD",Measure::MaxΔD});
@@ -402,10 +407,40 @@ void FromJson(const json& j, AcceleratorOptions& o)
 //=== MeshParams =================================================================================
 json ToJson(const qcMesh::MeshParams& m)
 {
-    return {{"radial",NameOf(m.radial,kRadial)},{"nRadial",m.nRadial},{"mhlM",m.mhl_m},{"mhlAlpha",m.mhl_alpha},{"logStart",m.logStart},
+    json j={{"radial",NameOf(m.radial,kRadial)},{"nRadial",m.nRadial},{"mhlM",m.mhl_m},{"mhlAlpha",m.mhl_alpha},{"logStart",m.logStart},
             {"logStop",m.logStop},{"de2Alpha",m.de2_alpha},{"de2RMin",m.de2_rMin},{"de2RMax",m.de2_rMax},{"angular",NameOf(m.angular,kAngular)},{"angularDegree",m.angularDegree},{"angRot",m.angRot},
             {"beckeOrder",m.beckeOrder},{"nUniform",m.nUniform},{"eCut",m.eCut},{"relCutoff",m.relCutoff},
-            {"cellKind",NameOf(qcMesh::UnitCellKind(m.cellKind),kCell)},{"beckeEps",m.beckeEps}};
+            {"cellKind",NameOf(qcMesh::UnitCellKind(m.cellKind),kCell)},{"beckeEps",m.beckeEps},
+            {"partition",{{"cell",NameOf(m.partition.cell,kPartCell)},{"normalisation",NameOf(m.partition.normalisation,kPartNorm)},
+                          {"shift",NameOf(m.partition.shift,kPartShift)},{"laquaRCut",m.partition.laquaRCut}}}};
+    if (m.partition.cell==qcMesh::PartitionCell::SSF) j.erase("beckeOrder");   // SSF has no order: the reader refuses one beside it
+    return j;
+}
+//! THE PARTITION'S PAPER NAMES: each a published combination of the three axes (qchem.Mesh.Recipe, PartitionRecipe), the shorthand a deck
+//! may state as `mesh.partition: "<name>"` instead of the object.
+struct PartitionPaper { const char* name; qcMesh::PartitionCell cell; qcMesh::PartitionNormalisation norm; qcMesh::PartitionShift shift; };
+constexpr PartitionPaper kPartitionPapers[] = {
+    {"Becke",             qcMesh::PartitionCell::Becke, qcMesh::PartitionNormalisation::Plain, qcMesh::PartitionShift::None},              // Becke 1988
+    {"BeckeSizeAdjusted", qcMesh::PartitionCell::Becke, qcMesh::PartitionNormalisation::Plain, qcMesh::PartitionShift::BraggSlater},       // Becke 1988, appendix
+    {"TreutlerAhlrichs",  qcMesh::PartitionCell::Becke, qcMesh::PartitionNormalisation::Plain, qcMesh::PartitionShift::TreutlerAhlrichs},  // Treutler-Ahlrichs 1995
+    {"SSF",               qcMesh::PartitionCell::SSF,   qcMesh::PartitionNormalisation::Plain, qcMesh::PartitionShift::None},              // Stratmann-Scuseria-Frisch 1996
+    {"ModifiedBecke",     qcMesh::PartitionCell::Becke, qcMesh::PartitionNormalisation::Laqua, qcMesh::PartitionShift::None}};             // Laqua-Kussmann-Ochsenfeld 2018
+static void PartitionFromJson(const json& j, qcMesh::PartitionRecipe& p)
+{
+    if (j.is_string())
+    {
+        const std::string n=j.get<std::string>();
+        for (const PartitionPaper& x : kPartitionPapers)
+            if (n==x.name) { p.cell=x.cell; p.normalisation=x.norm; p.shift=x.shift; return; }
+        std::string legal;
+        for (const PartitionPaper& x : kPartitionPapers) legal+=(legal.empty() ? "" : ", ")+std::string(x.name);
+        throw std::runtime_error("deck: 'mesh.partition' \""+n+"\" is not a published partition ("+legal+"), nor an object {cell, normalisation, shift}");
+    }
+    Fields f(j,"mesh.partition");
+    f.GetEnum("cell",p.cell,kPartCell); f.GetEnum("normalisation",p.normalisation,kPartNorm); f.GetEnum("shift",p.shift,kPartShift);
+    f.Get("laquaRCut",p.laquaRCut);
+    f.Done();
+    if (!(p.laquaRCut>0.0)) throw std::runtime_error("deck: 'mesh.partition.laquaRCut' must be > 0 (bohr), got "+std::to_string(p.laquaRCut));
 }
 void FromJson(const json& j, qcMesh::MeshParams& m)
 {
@@ -415,6 +450,11 @@ void FromJson(const json& j, qcMesh::MeshParams& m)
     f.Get("de2Alpha",m.de2_alpha); f.Get("de2RMin",m.de2_rMin); f.Get("de2RMax",m.de2_rMax); f.GetEnum("angular",m.angular,kAngular);
     f.Get("angularDegree",m.angularDegree); f.Get("angRot",m.angRot); f.Get("beckeOrder",m.beckeOrder); f.Get("nUniform",m.nUniform);
     f.Get("eCut",m.eCut); f.Get("relCutoff",m.relCutoff); { qcMesh::UnitCellKind k=m.cellKind; f.GetEnum("cellKind",k,kCell); m.cellKind=qcMesh::CellKind::RecipeStated(k); } f.Get("beckeEps",m.beckeEps);
+    if (j.contains("partition")) PartitionFromJson(f.At("partition"), m.partition); else f.At("partition");
+    // SSF's cell function has no order: a stated beckeOrder beside it would be silently unread (user ruling 2026-12-08, the design note).
+    if (m.partition.cell==qcMesh::PartitionCell::SSF && j.contains("beckeOrder"))
+        throw std::runtime_error("deck: 'mesh.beckeOrder' is stated with the SSF partition, whose cell function has no order -- To fix this, "
+                                 "please drop mesh.beckeOrder, or state partition cell Becke");
     f.Done();
 }
 
@@ -1395,6 +1435,10 @@ Materials::Material Resolve(RunSpec& spec)
             }
             if (a.kind==PostAction::Kind::Gradient || a.kind==PostAction::Kind::Relax)   // forces need a STATIONARY density
             {
+                // policy PartitionForces (user ruling 2026-12-08): Laqua's kink refuses forces and stress -- the sessions' own refusal, here
+                // so the deck fails before its SCF.
+                if (spec.opts.quadratureMesh)
+                    if (auto why=policy::PartitionForcesRefusal(*spec.opts.quadratureMesh)) throw std::runtime_error(who+*why);
                 // Controller ruling 2026-12-01 (priority 1): an energy-only stage stays energy-only for an ENERGY run (user 2026-11-30), but a
                 // gradient at an energy-converged D can be wrong in its leading order, so the final stage must certify stationarity.
                 const SCFParams fin=spec.Stages().back().scf;   // a COPY: Stages() returns its vector by value, so a reference would dangle

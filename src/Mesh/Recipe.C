@@ -42,6 +42,36 @@ constexpr int ExactAngularDegree(AngularKind k, int angularDegree) {return k==An
 //! at the point the mesh spec enters the Hamiltonian.
 enum class UnitCellKind {Uniform, Becke, Auto};
 
+//! \brief THE SITE PARTITION's three orthogonal axes (user rulings 2026-11-21 and 2026-12-08, "Yes that like the clean approach";
+//! qchem.Mesh.BeckePartition holds the classes, and its factory \c MakeCellPartition is the ONE place these tags become classes).  Every
+//! combination is buildable: 2 x 2 x 3.  The paper names are combinations: Becke 1988 = {Becke, Plain, None}; Becke 1988 with its
+//! size adjustment = {Becke, Plain, BraggSlater}; Treutler-Ahlrichs 1995 = {Becke, Plain, TreutlerAhlrichs}; Stratmann-Scuseria-Frisch
+//! 1996 = {SSF, Plain, None}; Laqua-Kussmann-Ochsenfeld 2018 ("modified Becke") = {Becke, Laqua, None}.
+//!  - \c PartitionCell, the cell function s(ν): Becke's iterated polynomial (order \c MeshParams::beckeOrder) | SSF's piecewise polynomial
+//!    (a = 0.64; it has no order).
+//!  - \c PartitionNormalisation of μ: Becke's (d_i − d_j)/R_ij | Laqua's (d_i − d_j)/min(R_cut, R_ij), clamped to [−1, 1].
+//!  - \c PartitionShift, the boundary shift ν = μ + a_ij(1 − μ²): none | Becke's size adjustment on Bragg-Slater radii (χ = R_i/R_j) |
+//!    Treutler-Ahlrichs' (χ = sqrt(R_i/R_j)).
+enum class PartitionCell          {Becke, SSF};
+enum class PartitionNormalisation {Plain, Laqua};
+enum class PartitionShift         {None, BraggSlater, TreutlerAhlrichs};
+
+//! \brief LAQUA'S R_cut, AN EMPIRICAL CALIBRATION (kept apart from the formula, CLAUDE.md): H. Laqua, J. Kussmann and C. Ochsenfeld,
+//! J. Chem. Phys. 149, 204111 (2018), §III C: "R_cutoff = 5 bohrs provides optimal results in all our test cases and minor variations
+//! (±1 bohr) have virtually no influence on the accuracy" (their G2, L7 and S22×5 sets, PBE/def2-TZVP).  An expert knob
+//! (\c PartitionRecipe::laquaRCut).
+inline constexpr double kLaquaRCut = 5.0;
+
+//! \brief The site partition a mesh is built with (the three axes above).  Default: today's {Becke, Plain, None}.
+struct PartitionRecipe
+{
+    PartitionCell          cell          = PartitionCell::Becke;
+    PartitionNormalisation normalisation = PartitionNormalisation::Plain;
+    PartitionShift         shift         = PartitionShift::None;
+    double                 laquaRCut     = kLaquaRCut;   //!< bohr; read only by the Laqua normalisation
+    bool operator==(const PartitionRecipe&) const = default;
+};
+
 //! \brief \c MeshParams::cellKind: a \c UnitCellKind that cannot be set to \c Becke by itself (OOD BM(1)).
 //!
 //! The struct's other defaults are the 30 / 1 / degree-5 grid, not the Becke recipe, so a bare \c MeshParams{.cellKind=Becke} built
@@ -147,6 +177,9 @@ struct MeshParams
     //! breaks it (the cost table in qcStructure's MakePeriodicBeckeMesh, 2026-08-20).  Was the env override GPW_BECKE_EPS read inside
     //! the mesh build; typed here (D-ENV step 5).
     double      beckeEps  = 1.0e-6;
+    //! \brief THE SITE PARTITION (\c PartitionRecipe): which fuzzy cells an atom-centred mesh's weights, its weight response and its site
+    //! shares are made of.  Default today's Becke partition.  Read only by the mesh factory.
+    PartitionRecipe partition;
     //! \brief The accuracy a Fourier series sampled on this mesh must meet (the rho-tilde sampler's step 2; \c qchem::SamplingAccuracy):
     //! stated by the run for its XC quadrature, unset everywhere else.  It sizes a sampler ON the points, never the points.
     SamplingAccuracy sampling;

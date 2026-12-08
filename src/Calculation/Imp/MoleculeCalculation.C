@@ -29,6 +29,7 @@ import qchem.BasisSet.AoLMultipletSource;   // MeshAudit: the largest element na
 import qchem.Mesh.BeckeClimb;          // ClimbBeckeLadder: the mesh pilot's climb at a fixed D
 import qchem.Policy;                   // policy::Report: the pilot's decision files itself
 import qchem.ERI4MemoryPolicy;         // policy::ERI4Memory: the ERI4 RAM cap at setup (S6)
+import qchem.PartitionPolicy;          // PartitionForcesRefusal: Laqua's kink refuses forces
 import qchem.AuditFootprint;           // QueryAvailableMemory: the Coulomb-fit check's table budget
 
 namespace qchem
@@ -474,7 +475,9 @@ std::vector<hmat_t<double>> MoleculeCalculation::MakeEnergyWeightedDensity() con
 std::vector<std::string> MoleculeCalculation::MissingGradients() const
 {
     if (!itsHam) throw std::logic_error("MoleculeCalculation::MissingGradients: no Hamiltonian yet (BuildGraph builds it)");
-    return itsHam->MissingGradients(itsBasis, itsStructure.get());
+    std::vector<std::string> missing=itsHam->MissingGradients(itsBasis, itsStructure.get());
+    if (auto why=policy::PartitionForcesRefusal(itsSetup->quadratureMesh)) missing.push_back(*why);   // the mesh's, not a term's
+    return missing;
 }
 
 rvec3vec_t MoleculeCalculation::MakeForces() const

@@ -156,6 +156,23 @@ PeriodicTableSaito::PeriodicTableSaito()
         for (auto& jse:jsondata)
             if (jse.contains("config")) elements[jse["Z"].template get<size_t>()-1].FirstCationConfig=jse["config"].template get<std::string>();
     }
+    // The Bragg-Slater radii (the size-adjusted site partitions): angstrom in the file, as published; bohr here (a.u. inside).
+    {
+        const std::filesystem::path f=common_data_dir() / "bragg_slater_radii.json";
+        std::ifstream file(f);
+        if (!file) throw std::runtime_error("PeriodicTable: cannot open "+f.string());
+        nlohmann::json jsondata;
+        file >> jsondata;
+        if (jsondata.at("unit")!="angstrom") throw std::runtime_error("PeriodicTable: "+f.string()+" states a unit other than angstrom");
+        constexpr double kAngstromPerBohr=0.529177210903;   // CODATA 2018
+        braggSlater.assign(elements.size()+1, 0.0);
+        for (const auto& [symbol, r] : jsondata.at("radii").items())
+        {
+            const size_t Z=GetZ(symbol);
+            if (Z==0) throw std::runtime_error("PeriodicTable: "+f.string()+" names an unknown element '"+symbol+"'");
+            braggSlater[Z]=r.template get<double>()/kAngstromPerBohr;
+        }
+    }
     // Read in relativistic DHF data (total energy + spin-orbit split orbital eigenvalues).
     {
         std::ifstream file(common_data_dir() / "DHF_GS_Energies_rel.json");
@@ -252,6 +269,12 @@ namespace
         1.62, 2.33, 2.02, 2.00, 2.20, 0.0,                       // Tl Pb Bi Po At Rn
     };
     const size_t nPaulingEN = sizeof(thePaulingEN)/sizeof(thePaulingEN[0]);
+}
+
+std::optional<double> PeriodicTableSaito::GetBraggSlaterRadius(size_t Z) const
+{
+    if (Z==0 || Z>=braggSlater.size() || braggSlater[Z]==0.0) return std::nullopt;
+    return braggSlater[Z];
 }
 
 double PeriodicTableSaito::GetElectronegativity(size_t Z) const

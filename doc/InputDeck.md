@@ -87,6 +87,15 @@ forces Polarized.  An AFM crystal states `"spin": "Polarized", "multiplicity": 1
           // THE RUN'S QUADRATURE MESH (user 2026-12-07, "yes rename it, quadratureMesh is fine"): one recipe for every mesh the run builds --
           //   XC, a mesh-based Hartree (delta / multipole), the molecular pseudopotential, the SAD seed, the Δρ measure and the site moments.
           //   Its OLD place `xc.mesh` (earlier `solid.xcMesh`) still reads as an alias; stating both is refused; a record writes `mesh`.
+          // mesh.partition, THE SITE PARTITION (user rulings 2026-11-21 / 2026-12-08): the fuzzy cells an atom-centred mesh's weights, its
+          //   weight response and every site share are made of.  Three orthogonal axes, every combination buildable:
+          //     {"cell": "Becke" | "SSF", "normalisation": "Plain" | "Laqua", "shift": "None" | "BraggSlater" | "TreutlerAhlrichs",
+          //      "laquaRCut": 5.0}   (default {Becke, Plain, None}: today's partition)
+          //   or a published paper's name: "Becke" (1988), "BeckeSizeAdjusted" (Becke 1988 with its appendix's Bragg-Slater size adjustment),
+          //   "TreutlerAhlrichs" (1995), "SSF" (Stratmann-Scuseria-Frisch 1996), "ModifiedBecke" (Laqua-Kussmann-Ochsenfeld 2018).
+          //   REFUSED: mesh.beckeOrder beside SSF (no order); a size adjustment on an element without a Bragg-Slater radius (the noble gases,
+          //   At, Fr, Z > 95; policy PartitionRadii); forces or stress (relax, gradient, a forces request) on the Laqua normalisation, whose
+          //   min(R_cut, R_ij) kinks at R_cut (policy PartitionForces, user ruling 2026-12-08).
           // A SOLID's mesh, three forms (2026-11-26):
           //   unstated (or cellKind Auto): the policy picks the route.  An energy run its raster pilot measures tries UNIFORM first and switches
           //     to the Becke mesh when the uniform XC term stalls over eps (policy rows SolidXCRoute, SolidXCRouteSwitched); a GGA takes Becke;

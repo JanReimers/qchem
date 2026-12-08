@@ -13,6 +13,7 @@ import qchem.XCRoutePolicy;                    // policy::ResolveQuadratureMesh,
 import qchem.SetupDecisions;   // the structure-neutral decisions (spin channels, seed, Vxc admission), shared with MoleculeSetup
 import qchem.BasisSet.Gaussian.Lattice.SphericalLatticeView;   // MakeSphericalLatticeView (GaussianBasisRecipe::angular)
 import qchem.Policy;                           // policy::Refuse: each refusal files its row where it fires
+import qchem.PartitionPolicy;                  // policy::RequirePartitionRadii: a size-adjusted partition needs every radius
 import qchem.Reporting;                         // report::Scope: the vet-stage trim files under basisTrim
 import qchem.XCRhoPolicy;                      // ReportSolidXCRho: the XC rho-axis decision
 import qchem.KindDefaultsPolicy;               // ReportKindDefaults: each unstated option the solid fills, named
@@ -852,6 +853,11 @@ std::shared_ptr<SolidSetup> SolidSetup::Decide(const Lattice_3D& lat, std::share
     // The Vxc product space's admission (pin 30), asked of the Hamiltonian's rule HERE, before the Hamiltonian is built: the
     // Factory would throw the same reason later, after the basis and its fits.
     RequireVxcAdmitted(*st, opts.vxcFit, s->quadratureMesh, "cell");
+    {   // policy PartitionRadii: a size-adjusted partition needs every element's Bragg-Slater radius (the Becke mesh's and the site shares')
+        std::vector<int> Z; for (const Site& a : st->Sites()) Z.push_back(a.Z);
+        policy::RequirePartitionRadii(s->quadratureMesh, Z);
+        policy::PeriodicPartitionCost(s->quadratureMesh);   // WARN AND RUN: a size adjustment widens the image gather
+    }
     RouteSolidGradient(opts, s->quadratureMesh, s->imposed, s->ggaChoseBecke);   // a GGA: the free Becke delta point route, or a named refusal (GGA stage 3)
     {   // the rho axis, on the fit the Hamiltonian RESOLVES (Ham_PW_DFT: Auto -> Delta on a Becke mesh, else the plane-wave fit)
         using Hamiltonian::VxcFit;
