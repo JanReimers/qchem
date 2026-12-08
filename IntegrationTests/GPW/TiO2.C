@@ -78,7 +78,7 @@ void WithRutile(double a0, double c0, double u0, const char* label,
     // needs 8-16 GB (measured 2026-11-20: 'pilot reference (x + 8) + Becke (nR=100, L=65)', estimate 10.4 GB) and refuses on resources on
     // this box (OpenWork G2 "Mesh sizing for geometry runs").
     o.accuracy.eps=0.0;
-    o.solid.xcMeshSymmetric=false;   // a FREE geometry run: one plain Becke mesh at every point (SolidSession refuses a group-adapted one)
+    o.solid.quadratureMeshSymmetric=false;   // a FREE geometry run: one plain Becke mesh at every point (SolidSession refuses a group-adapted one)
     GaussianBasisRecipe recipe{.file="valence_lowq_tm.bsd", .angular=BasisSet::Gaussian::Angular::Spherical};
     const auto setup=SolidSetup::Resolve(Lattice_3D(cell, ivec3_t(2,2,2)), recipe, o);
     auto run=MakeSolidGeometryRun(setup, {SCFStage{p, SCFAccelerators::Type::Auto}}, nullptr, SolidSession::Carry::AO, /*relaxCell*/true);

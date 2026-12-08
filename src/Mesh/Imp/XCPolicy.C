@@ -1,6 +1,6 @@
 // File: src/Mesh/Imp/XCPolicy.C  The bodies of qchem.Mesh.XCPolicy (CleanCode D-BODIES-TU-LOCAL: the interface holds declarations only;
 // its static helpers -- the Becke ladder tables, AtBeckeDegree -- stay TU-local here).  The Uniform-vs-Becke selector moved to the
-// policy layer (qchem::policy::ResolveXCMesh, qchem.XCRoutePolicy; V-AUTO-XC-SELECTOR-IN-LIBRARY 2026-12-06).
+// policy layer (qchem::policy::ResolveQuadratureMesh, qchem.XCRoutePolicy; V-AUTO-XC-SELECTOR-IN-LIBRARY 2026-12-06).
 module;
 #include <cassert>
 module qchem.Mesh.XCPolicy;
@@ -13,7 +13,7 @@ namespace qchem::qcMesh
 MeshParams BeckeXCParams(int nRadial, double mhlAlpha, int angularDegree)
 {
     // The Becke recipe is stated, never read from the environment (D-ENV step 6a): a negative argument means "the default".  The settings
-    // are the deck's `xcMesh.*`; the retired QCHEM_BECKE_* variables are ignored (and reported) by qchem::WarnRetiredEnvironment.
+    // are the deck's `quadratureMesh.*`; the retired QCHEM_BECKE_* variables are ignored (and reported) by qchem::WarnRetiredEnvironment.
     if (nRadial      <0)   nRadial      =40;
     if (mhlAlpha     <0.0) mhlAlpha     =2.0;
     if (angularDegree<0)   angularDegree=29;
@@ -120,7 +120,7 @@ int AngularDirections(AngularKind kind, int degree)
     return best ? best->nDir : LebedevMenu().back().nDir;   // past the menu: price the densest rule we have
 }
 
-double RequiredUniformCutoff(const XCMeshSharpness& s, double cutoffFactor)
+double RequiredUniformCutoff(const QuadratureMeshSharpness& s, double cutoffFactor)
 {
     assert(s.alphaMax>0.0 && "RequiredUniformCutoff: no basis sharpness to size against");
     return cutoffFactor*s.alphaMax + s.alphaPP;
@@ -138,20 +138,20 @@ double RadialResolutionRatio(const MeshParams& mp, double alphaMax)
 }
 
 
-long UniformMeshCost(const XCMeshSharpness& s, double cutoffFactor)
+long UniformMeshCost(const QuadratureMeshSharpness& s, double cutoffFactor)
 {
     const long n=UniformDivisions(s.cellEdge, RequiredUniformCutoff(s,cutoffFactor));
     return n*n*n;
 }
 
-long BeckeMeshCost(const MeshParams& mp, const XCMeshSharpness& s)
+long BeckeMeshCost(const MeshParams& mp, const QuadratureMeshSharpness& s)
 {
     assert(s.nAtoms>0 && "BeckeMeshCost: a Becke mesh is one atom-centred grid per atom");
     const long dirs=AngularDirections(mp.angular, mp.angularDegree);
     return long(s.nAtoms)*mp.nRadial*dirs*(s.invariantMesh ? 2 : 1);
 }
 
-MeshParams XCMeshDefault()
+MeshParams QuadratureMeshDefault()
 {
     MeshParams mp=BeckeXCParams();
     mp.cellKind=UnitCellKind::Auto;
@@ -162,12 +162,12 @@ MeshParams XCMeshDefault()
 // resolves to a CALIBRATED recipe (BeckeXCParams, or a uniform mesh sized to the system), so a grid field the caller set beside Auto
 // used to be discarded -- a β-MnO₂ mesh-convergence run came back bit-identical.  The recipe fields' defaults (MeshParams{}) are not
 // the Becke recipe's, so "honour what was set" cannot tell a stated field from a default: a set field THROWS instead, naming it.
-// "Not set" = equal to the facade default (XCMeshDefault) OR to the bare struct default: records written before 2026-11-01 carry the
+// "Not set" = equal to the facade default (QuadratureMeshDefault) OR to the bare struct default: records written before 2026-11-01 carry the
 // struct values under Auto (ToJson writes every field), and library callers default-construct one -- neither ever stated a recipe.
 void RequireNoRecipeUnderAuto(const MeshParams& mp)
 {
     if (mp.cellKind!=UnitCellKind::Auto) return;
-    const MeshParams d, f=XCMeshDefault();
+    const MeshParams d, f=QuadratureMeshDefault();
     std::string set;
     auto note=[&set](bool differs, const char* name){ if (differs) set+=(set.empty()?"":", ")+std::string(name); };
     note(mp.radial!=d.radial && mp.radial!=f.radial,"radial");           note(mp.nRadial!=d.nRadial && mp.nRadial!=f.nRadial,"nRadial");

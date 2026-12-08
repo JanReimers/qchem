@@ -90,9 +90,9 @@ RunOptions MoleculeOptions(const RunOptions& asked)
         o.pp=std::string();
         filled.push_back({"pp", "all-electron", "a molecule keeps its core unless it states a pseudopotential set"});
     }
-    if (!o.xcMesh)
+    if (!o.quadratureMesh)
     {
-        o.xcMesh=kMolecularMeshDefault;
+        o.quadratureMesh=kMolecularMeshDefault;
         filled.push_back({"xcMesh", "Becke MHL x Lebedev", "both counts unstated: the mesh climbs to eps from its entry rung"});
     }
     policy::ReportKindDefaults("molecule", filled);
@@ -342,18 +342,18 @@ std::shared_ptr<const qcMesh::SymmetrySource> MoleculeSetup::MeshSymmetryAt(cons
     };
     if (H.ops.size()<=1) return none;            // a group with no D2h-type element beyond E (C3, ...): nothing to orient to
     // The angular rule must carry the frame's reflections (MolecularPointGroupMesh.EveryLebedevRuleFromDegree9CarriesTheFrame).
-    if (xcMesh.angular!=qcMesh::AngularKind::Lebedev || xcMesh.angularDegree<9)
+    if (quadratureMesh.angular!=qcMesh::AngularKind::Lebedev || quadratureMesh.angularDegree<9)
     {
         row("point group "+group+" detected; the XC mesh stays in the lab frame",
-            "its angular rule (degree "+std::to_string(xcMesh.angularDegree)+") cannot carry the group's frame reflections: only a Lebedev rule of "
+            "its angular rule (degree "+std::to_string(quadratureMesh.angularDegree)+") cannot carry the group's frame reflections: only a Lebedev rule of "
             "degree 9 or more does -- the answer then depends on how the deck orients the molecule, at the mesh's orientation error");
         return none;
     }
     // A ROTATED angular rule (angRot, the cubic-site calibration that steers Lebedev's special orbits off a crystal's bonds) is a stated
     // orientation of its own: the group's frame would undo it, so it is kept, and the mesh with it in the lab frame.
-    if (xcMesh.angRot!=0.0)
+    if (quadratureMesh.angRot!=0.0)
     {
-        std::ostringstream a; a << xcMesh.angRot;
+        std::ostringstream a; a << quadratureMesh.angRot;
         row("point group "+group+" detected; the XC mesh stays in the lab frame",
             "its angular rule is stated ROTATED (angRot "+a.str()+" rad), an orientation of its own that the group's frame would undo -- the "
             "answer then depends on how the deck orients the molecule, at the mesh's orientation error.  To fix this, please state angRot 0");
@@ -481,14 +481,14 @@ std::shared_ptr<const MoleculeSetup> MoleculeSetup::Decide(std::shared_ptr<Molec
 
     // THE XC MESH (pin 31; doc/GeometryOptimizationPlan.md §14.1): an axis left at 0 is unstated and takes the entry rung's; a mesh with
     // neither stated climbs from there at the converged D (MoleculeCalculation's pilot), only up.  A stated one is honoured and audited.
-    s->xcMesh=*opts.xcMesh;
-    const bool statedR=opts.xcMesh->nRadial>0, statedL=opts.xcMesh->angularDegree>0;
+    s->quadratureMesh=*opts.quadratureMesh;
+    const bool statedR=opts.quadratureMesh->nRadial>0, statedL=opts.quadratureMesh->angularDegree>0;
     s->meshStated=statedR || statedL;
-    if (!statedR) s->xcMesh.nRadial      =kMolecularMeshEntryRadial;
-    if (!statedL) s->xcMesh.angularDegree=kMolecularMeshEntryDegree;
+    if (!statedR) s->quadratureMesh.nRadial      =kMolecularMeshEntryRadial;
+    if (!statedL) s->quadratureMesh.angularDegree=kMolecularMeshEntryDegree;
     if (dft)
     {
-        const std::string rung="("+std::to_string(s->xcMesh.nRadial)+", "+std::to_string(s->xcMesh.angularDegree)+")";
+        const std::string rung="("+std::to_string(s->quadratureMesh.nRadial)+", "+std::to_string(s->quadratureMesh.angularDegree)+")";
         if (!s->meshStated)
             policy::Report("MolecularXCMeshClimbs", "the Becke XC mesh climbs from "+rung+" to eps at the converged density", policy::Verdict::Choose,
                            "no XC mesh stated: the run sizes it from the accuracy target (pin 31), from the entry rung and only up");
@@ -501,8 +501,8 @@ std::shared_ptr<const MoleculeSetup> MoleculeSetup::Decide(std::shared_ptr<Molec
     // none), built on THIS mesh: the entry rung when none is stated, the mesh a DFT user gets (lane A 2026-11-10: the old hidden
     // 12-direction rule split O2's pi_g by 13 mHa at the seed, and a stated Shared fill converged to the broken state).
     if (!dft && s->opts.seed==SeedStrategy::SAD)
-        policy::Report("HFSeedFockMesh", "the SAD seed reaches HF through one LDA Fock on the XC mesh ("+std::to_string(s->xcMesh.nRadial)+", "
-                       +std::to_string(s->xcMesh.angularDegree)+")", policy::Verdict::Choose,
+        policy::Report("HFSeedFockMesh", "the SAD seed reaches HF through one LDA Fock on the XC mesh ("+std::to_string(s->quadratureMesh.nRadial)+", "
+                       +std::to_string(s->quadratureMesh.angularDegree)+")", policy::Verdict::Choose,
                        std::string(s->meshStated ? "the stated mesh" : "the molecular entry rung, no mesh stated")
                        +": a seed Fock coarser than the run's mesh can break the molecule's symmetry before the first iteration");
 
@@ -510,8 +510,8 @@ std::shared_ptr<const MoleculeSetup> MoleculeSetup::Decide(std::shared_ptr<Molec
     // and the Hamiltonian are built: the Factory throws the same reason, but only once the work is done.
     if (dft)
     {
-        RequireVxcAdmitted(*point, opts.vxcFit, s->xcMesh, "molecule");
-        if (const auto a=Hamiltonian::AdmitCoulomb(*point, opts.coulomb, s->xcMesh, opts.vxcFit); !a)
+        RequireVxcAdmitted(*point, opts.vxcFit, s->quadratureMesh, "molecule");
+        if (const auto a=Hamiltonian::AdmitCoulomb(*point, opts.coulomb, s->quadratureMesh, opts.vxcFit); !a)
             policy::Refuse("AdmitCoulomb", "the stated Hartree route on this molecule", a.Error());
         ReportXCRho(opts.vxcFit, opts.xcRho);   // the ρ axis (user ruling 2026-11-09): warns on the Gaussian x δ cell
     }
@@ -519,7 +519,7 @@ std::shared_ptr<const MoleculeSetup> MoleculeSetup::Decide(std::shared_ptr<Molec
         RouteSizes sizes;
         sizes.bsdFile=!opts.molecule.basisFile.empty() ? opts.molecule.basisFile : BasisSet::Gaussian::BasisFileOfName(opts.molecule.basis);
         sizes.spherical=opts.molecule.angular==Angular::Spherical;
-        sizes.nRadial=s->xcMesh.nRadial; sizes.angularDegree=s->xcMesh.angularDegree;
+        sizes.nRadial=s->quadratureMesh.nRadial; sizes.angularDegree=s->quadratureMesh.angularDegree;
         sizes.allElectron=opts.pp->empty();
         ResolveCoulombFit(s->opts.coulomb, *point, dft, sizes);   // policies CoulombFit / CoulombRoute: named here, never in a library
     }

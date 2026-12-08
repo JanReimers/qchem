@@ -43,7 +43,7 @@
 // but it is real, and it is the one case where the asymmetry above inverts.)
 export module qchem.XCRoutePolicy;
 import std.compat;
-export import qchem.Mesh.XCPolicy;   // MeshParams, XCMeshSharpness and the cost model the selector reads
+export import qchem.Mesh.XCPolicy;   // MeshParams, QuadratureMeshSharpness and the cost model the selector reads
 
 export namespace qchem::policy
 {
@@ -68,7 +68,7 @@ inline constexpr double kUniformMargin = 2.0;
 //!   (\c SolidXCMeshVetoed): CP2K evaluates V_xc on its uniform realspace grid, so a head-to-head row must too.
 //!
 //! THROWS \c std::invalid_argument for a grid field set beside Auto (\c qcMesh::RequireNoRecipeUnderAuto).
-qcMesh::MeshParams ResolveXCMesh(const qcMesh::MeshParams& asked, const qcMesh::XCMeshSharpness& s, bool allowBecke=true);
+qcMesh::MeshParams ResolveQuadratureMesh(const qcMesh::MeshParams& asked, const qcMesh::QuadratureMeshSharpness& s, bool allowBecke=true);
 
 //! \brief What the pilot does with the uniform XC route after a round (\c JudgeUniformXC).
 enum class UniformXCVerdict

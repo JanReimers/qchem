@@ -57,7 +57,7 @@ import qchem.Mesh.XCPolicy;                       // BeckeXCParams (the +U oracl
 import qchem.Hamiltonian.Internal.SlaterExchange; // SlaterExchange (Dirac exchange, for the Becke XC gate)
 import qchem.Hamiltonian.Internal.VWN_Correlation;// VWN_Correlation (VWN5, for the Becke XC gate)
 import qchem.Mesh;                                // qcMesh::MeshParams / UnitCellKind (the Becke XC quadrature)
-import qchem.Mesh.XCPolicy;                       // BeckeXCParams / XCMeshSharpness (the grid calibrations)
+import qchem.Mesh.XCPolicy;                       // BeckeXCParams / QuadratureMeshSharpness (the grid calibrations)
 import qchem.SCFIterator;                        // cSCFIterator, SCFParams
 import qchem.SCFParams;                          // SCFParams
 import qchem.ChargeDensity.Seed;                 // SeedStrategy
@@ -635,7 +635,7 @@ std::pair<RunOptions,SCFParams> CP2KPlusURecipe(const Material& mno, double U_eV
     // tries the uniform route first; a resume of a Becke state on uniform is a changed Hamiltonian (5-6 iterations against the budget of 3,
     // dE vs CP2K unchanged), and the route predictor will move the default again.  So the recipe states the route its states were saved on:
     // Becke's kind alone, sized by eps, as main's Auto -> Becke was.
-    o.xcMesh=qcMesh::BeckeXCParams(); o.xcMeshKindOnly=true;
+    o.quadratureMesh=qcMesh::BeckeXCParams(); o.quadratureMeshKindOnly=true;
     if (U_eV>0.0) o.solid.hubbard={HubbardU_SiteShells(0,2,U_eV), HubbardU_SiteShells(1,2,U_eV)};
     SCFParams par=Gates(200, 1e-6, std::nullopt);
     par.Δρmeasure=SCFParams::Measure::MaxΔD;             // CP2K's EPS_SCF measure (doc/Benchmark.md rule 3f)
@@ -815,7 +815,7 @@ TEST(GPW_MnO, Γ_Uni_Shub_Pol_Smear_CP2K_Long)
     {
         auto [o,par]=CP2KPlusURecipe(mno, 0.0, label);   // the +U gate's U = 0 recipe: CP2K's loop shape, imposed, kT 5e-3
         if (ferro) { o.multiplicity=11; o.spins={+1,+1,0,0}; }
-        SolidXCMesh(o).cellKind=qcMesh::UnitCellKind::Uniform;   // CP2K's XC quadrature (see the header)
+        SolidQuadratureMesh(o).cellKind=qcMesh::UnitCellKind::Uniform;   // CP2K's XC quadrature (see the header)
         o.accuracy.eps=0.0;                                     // grids STATED and audited (see the header)
         o.solid.cutoffFactor=kStatedCutoffFactor;
         o.solid.tolerances.rasterX=ferro ? kFM_RasterX : kAFM_RasterX;

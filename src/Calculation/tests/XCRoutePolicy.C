@@ -38,69 +38,69 @@ TEST(XCRoutePolicy, ThePilotsEndOverEpsSwitches)
 }
 
 //================================================================================================
-//  The point-count selector (policy::ResolveXCMesh).  The rows it files are inert outside a run; what is pinned is the return value.
+//  The point-count selector (policy::ResolveQuadratureMesh).  The rows it files are inert outside a run; what is pinned is the return value.
 //================================================================================================
 namespace
 {
 using namespace qchem::qcMesh;
-using qchem::policy::ResolveXCMesh;
+using qchem::policy::ResolveQuadratureMesh;
 using qchem::policy::kUniformMargin;
 
 // Explicit choices are HONOURED -- the user's ruling is that this is their decision, so no verdict of the cost model may override it.
-TEST(XCMeshSelector, ExplicitChoiceIsAlwaysHonoured)
+TEST(QuadratureMeshSelector, ExplicitChoiceIsAlwaysHonoured)
 {
-    XCMeshSharpness sharp{.cellEdge=8.7, .nAtoms=2, .alphaMax=40.0};    // Becke territory
+    QuadratureMeshSharpness sharp{.cellEdge=8.7, .nAtoms=2, .alphaMax=40.0};    // Becke territory
     MeshParams u; u.cellKind=UnitCellKind::Uniform; u.nUniform=20;
-    EXPECT_EQ(ResolveXCMesh(u,sharp).cellKind, UnitCellKind::Uniform)   // dominated, but honoured
+    EXPECT_EQ(ResolveQuadratureMesh(u,sharp).cellKind, UnitCellKind::Uniform)   // dominated, but honoured
         << "the selector must never override an explicit grid choice";
     MeshParams b; b.cellKind=CellKind::RecipeStated(UnitCellKind::Becke);
-    XCMeshSharpness soft{.cellEdge=10.26, .nAtoms=2, .alphaMax=2.0};
-    EXPECT_EQ(ResolveXCMesh(b,soft).cellKind, UnitCellKind::Becke);
+    QuadratureMeshSharpness soft{.cellEdge=10.26, .nAtoms=2, .alphaMax=2.0};
+    EXPECT_EQ(ResolveQuadratureMesh(b,soft).cellKind, UnitCellKind::Becke);
 }
 
 // Auto with NO sharpness information falls back to Becke, the SAFE grid -- never a uniform guess from a default-constructed sharpness,
 // which would be an under-resolution dressed as a decision.
-TEST(XCMeshSelector, AutoWithoutSharpnessTakesTheSafeGrid)
+TEST(QuadratureMeshSelector, AutoWithoutSharpnessTakesTheSafeGrid)
 {
     MeshParams a; a.cellKind=UnitCellKind::Auto;
-    const MeshParams r=ResolveXCMesh(a, XCMeshSharpness{});
+    const MeshParams r=ResolveQuadratureMesh(a, QuadratureMeshSharpness{});
     EXPECT_EQ(r.cellKind, UnitCellKind::Becke);
     EXPECT_EQ(r.nRadial, BeckeXCParams().nRadial) << "the calibrated recipe";
 }
 
 // A grid field set beside Auto would be ignored, so the selector refuses it, with or without sharpness.
-TEST(XCMeshSelector, AGridFieldSetUnderAutoThrows)
+TEST(QuadratureMeshSelector, AGridFieldSetUnderAutoThrows)
 {
     MeshParams a; a.cellKind=UnitCellKind::Auto; a.nRadial=60;
-    EXPECT_THROW((void)ResolveXCMesh(a, XCMeshSharpness{}), std::invalid_argument);
-    EXPECT_THROW((void)ResolveXCMesh(a, XCMeshSharpness{.cellEdge=8.7, .nAtoms=2, .alphaMax=40.0}), std::invalid_argument);
+    EXPECT_THROW((void)ResolveQuadratureMesh(a, QuadratureMeshSharpness{}), std::invalid_argument);
+    EXPECT_THROW((void)ResolveQuadratureMesh(a, QuadratureMeshSharpness{.cellEdge=8.7, .nAtoms=2, .alphaMax=40.0}), std::invalid_argument);
     MeshParams b=a; b.cellKind=CellKind::RecipeStated(UnitCellKind::Becke);
-    EXPECT_EQ(ResolveXCMesh(b, XCMeshSharpness{}).nRadial, 60) << "stating the kind: the field is honoured";
+    EXPECT_EQ(ResolveQuadratureMesh(b, QuadratureMeshSharpness{}).nRadial, 60) << "stating the kind: the field is honoured";
 }
 
 // ARMED 2026-08-08 (V2.4): Auto ACTS on the cost verdict, and SIZES what it chose.
-TEST(XCMeshSelector, AutoActsOnTheCostVerdict)
+TEST(QuadratureMeshSelector, AutoActsOnTheCostVerdict)
 {
     MeshParams a; a.cellKind=UnitCellKind::Auto;
     // A genuinely soft PP-free system (Si/sipp moved inside the 2x margin with the R2.15 Lebedev flip, 450 -> 302 dirs, so it now routes to
     // Becke, the safe direction): what is pinned is the MECHANISM, on a case that wins uniform on either angular scheme.
-    XCMeshSharpness soft{.cellEdge=10.26, .nAtoms=2, .alphaMax=2.0};
+    QuadratureMeshSharpness soft{.cellEdge=10.26, .nAtoms=2, .alphaMax=2.0};
     EXPECT_LE(double(UniformMeshCost(soft))*kUniformMargin, double(BeckeMeshCost(BeckeXCParams(),soft)));
-    const MeshParams u=ResolveXCMesh(a,soft);
+    const MeshParams u=ResolveQuadratureMesh(a,soft);
     EXPECT_EQ(u.cellKind, UnitCellKind::Uniform);
     EXPECT_DOUBLE_EQ(u.eCut, RequiredUniformCutoff(soft)) << "a bare cellKind would leave nUniform's basis-blind default in charge";
 
-    XCMeshSharpness sharp{.cellEdge=8.7, .nAtoms=2, .alphaMax=40.0};                  // F-like: Becke wins
-    EXPECT_EQ(ResolveXCMesh(a,sharp).cellKind, UnitCellKind::Becke);
+    QuadratureMeshSharpness sharp{.cellEdge=8.7, .nAtoms=2, .alphaMax=40.0};                  // F-like: Becke wins
+    EXPECT_EQ(ResolveQuadratureMesh(a,sharp).cellKind, UnitCellKind::Becke);
 }
 
 // The CP2K veto (RunPolicy::BeckeXC false): uniform whatever was asked, sized from the basis when the sharpness is known.
-TEST(XCMeshSelector, TheBeckeVetoTakesASizedUniformMesh)
+TEST(QuadratureMeshSelector, TheBeckeVetoTakesASizedUniformMesh)
 {
-    XCMeshSharpness sharp{.cellEdge=8.7, .nAtoms=2, .alphaMax=40.0};
-    for (MeshParams asked : {XCMeshDefault(), BeckeXCParams()})
+    QuadratureMeshSharpness sharp{.cellEdge=8.7, .nAtoms=2, .alphaMax=40.0};
+    for (MeshParams asked : {QuadratureMeshDefault(), BeckeXCParams()})
     {
-        const MeshParams r=ResolveXCMesh(asked, sharp, false);
+        const MeshParams r=ResolveQuadratureMesh(asked, sharp, false);
         EXPECT_EQ(r.cellKind, UnitCellKind::Uniform);
         EXPECT_DOUBLE_EQ(r.eCut, RequiredUniformCutoff(sharp));
     }

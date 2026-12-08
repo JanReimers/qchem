@@ -32,11 +32,11 @@ import qchem.PeriodicTable;                 // the material's element symbols, f
 import qchem.BasisSet.Gaussian.Point.Readers.Gaussian94Import;   // SubsetBasis: the elements a deck inlines
 import qchem.XCRhoPolicy;                   // RefuseUnroutedGradient: Vet refuses a GGA as the setup will
 import qchem.SetupDecisions;                // RequireVxcAdmitted: Vet refuses a pin-30 cell as the setup will
-import qchem.SolidSetup;                    // SolidXCMesh: the cell's XC mesh, defaulted as the setup does
+import qchem.SolidSetup;                    // SolidQuadratureMesh: the cell's XC mesh, defaulted as the setup does
 import qchem.Mesh.XCPolicy;                 // RequireNoRecipeUnderAuto (a recipe field under cellKind Auto is refused at resolve)
 import qchem.BasisSet.Gaussian.Point.Factory;
 import qchem.StructureData;   // KindOf
-import qchem.MoleculeSetup;        // MoleculeSetup::Admit, MoleculeXCMesh: a molecule deck's setup (P0c)
+import qchem.MoleculeSetup;        // MoleculeSetup::Admit, MoleculeQuadratureMesh: a molecule deck's setup (P0c)
 import qchem.MoleculeCalculation;  // MoleculeCalculation::Prepare
 import qchem.AtomCalculation;      // AtomCalculation::Prepare, kAtomMeshDefault: an atom deck's (P0c)
 import qchem.GeometryOptimizer;    // GeometryOptimizer, OptimizerOptions: the relax action
@@ -511,7 +511,7 @@ json ToJson(const RunOptions& o)
             {"numBands",o.solid.numBands},
             {"spinsShareFermi",o.solid.spinsShareFermi},{"greyImposition",o.solid.greyImposition},{"momFromSeed",o.solid.momFromSeed},
             {"siteCharges",o.solid.siteCharges}};
-    if (o.solid.xcMeshSymmetric) solid["xcMeshSymmetric"]=*o.solid.xcMeshSymmetric;   // stated only: unstated is policy XCMeshInvariance
+    if (o.solid.quadratureMeshSymmetric) solid["xcMeshSymmetric"]=*o.solid.quadratureMeshSymmetric;   // stated only: unstated is policy XCMeshInvariance
     if (o.solid.grid.eta) solid["accuracyCalibration"]={{"vlocLong",o.solid.grid.eta->vlocLong},{"density",o.solid.grid.eta->density}};   // stated only
     if (o.solid.grid.vlocRoutingEta!=BasisSet::Gaussian::GridAccuracy{}.vlocRoutingEta) solid["accuracyCalibration"]["vlocRouting"]=o.solid.grid.vlocRoutingEta;
     if (o.solid.grid.rungGateC!=BasisSet::Gaussian::GridAccuracy{}.rungGateC) solid["accuracyCalibration"]["rungGateC"]=o.solid.grid.rungGateC;
@@ -536,7 +536,7 @@ json ToJson(const RunOptions& o)
             {"label",o.label},{"saveStateTo",o.saveStateTo},
             {"accuracy",o.accuracy.eps},
             {"xc",{{"fit",NameOf(o.vxcFit,kVxc)},{"rho",NameOf(o.xcRho,kRho)},
-                   {"mesh",o.xcMeshKindOnly ? json{{"cellKind","Becke"}} : ToJson(o.xcMesh.value_or(qcMesh::XCMeshDefault()))}}},   // the kind alone round-trips as the kind alone
+                   {"mesh",o.quadratureMeshKindOnly ? json{{"cellKind","Becke"}} : ToJson(o.quadratureMesh.value_or(qcMesh::QuadratureMeshDefault()))}}},   // the kind alone round-trips as the kind alone
             {"solid",solid}};
     if (o.dispersion!=Hamiltonian::Dispersion::None) out["dispersion"]=NameOf(o.dispersion,kDispersion);   // only when stated: older records reload unchanged
     return out;
@@ -638,7 +638,7 @@ static void SolidBlockFromJson(const json& j, RunOptions& o)
         throw std::runtime_error("deck: solid.globalFermi is RETIRED -- one Fermi level across the k-mesh is now the DEFAULT for a "
                                  "smeared run; delete the key (true), or set solid.perKFermiLevels true for the old per-k default (false)");
     f.Get("perKFermiLevels",o.solid.perKFermiLevels);
-    GetOpt(f,j,"xcMeshSymmetric",o.solid.xcMeshSymmetric);   // unstated = policy XCMeshInvariance; false = the plain atom-centred mesh (RunOptions)
+    GetOpt(f,j,"xcMeshSymmetric",o.solid.quadratureMeshSymmetric);   // unstated = policy XCMeshInvariance; false = the plain atom-centred mesh (RunOptions)
     f.GetEnum("xcOrbitalTables",o.solid.xcOrbitalTables,kOrbitalTables);   // dense | images | auto: a memory-vs-speed trade-off (RunOptions)
     f.GetEnum("xcPointsRetention",o.solid.xcPointsRetention,kXCPointsRetention);   // keep | rebuild | auto: the pilot's reference meshes across rounds
     f.GetEnum("xcRungFeed",o.solid.xcRungFeed,kXCRungFeed);   // auto | pairsOnL0 (B) | rungMultiple (C): a cost choice (qchem.XCRungPolicy)
@@ -801,11 +801,11 @@ void ReadRunOptions(Fields& f, const json& j, RunOptions& o)
         GetOpt(xf,j.at("xc"),"exactExchange",o.exactExchange);   // the hybrid's exact-exchange fraction (a molecule's; policy Hybrid)
         if (j.at("xc").contains("mesh"))
         {
-            qcMesh::MeshParams m=o.xcMesh.value_or(qcMesh::XCMeshDefault()); FromJson(xf.At("mesh"),m); o.xcMesh=m;
-            // `{"cellKind": "Becke"}` and nothing else: the Becke route, its mesh sized by eps (RunOptions::xcMeshKindOnly)
+            qcMesh::MeshParams m=o.quadratureMesh.value_or(qcMesh::QuadratureMeshDefault()); FromJson(xf.At("mesh"),m); o.quadratureMesh=m;
+            // `{"cellKind": "Becke"}` and nothing else: the Becke route, its mesh sized by eps (RunOptions::quadratureMeshKindOnly)
             const auto& jm=j.at("xc").at("mesh");
             const bool onlyTheKind = jm.is_object() && jm.size()==1 && jm.contains("cellKind");
-            o.xcMeshKindOnly = onlyTheKind && m.cellKind==qcMesh::UnitCellKind::Becke;
+            o.quadratureMeshKindOnly = onlyTheKind && m.cellKind==qcMesh::UnitCellKind::Becke;
         }
         else xf.At("mesh");
         xf.Done();
@@ -838,7 +838,7 @@ const char* PostName(PostAction::Kind k)
     case PostAction::Kind::HubbardFiniteDifference: return "hubbardFiniteDifference";
     case PostAction::Kind::GridAudit:               return "gridAudit";
     case PostAction::Kind::EggBox:                  return "eggBox";
-    case PostAction::Kind::XCMeshAudit:             return "xcMeshAudit";
+    case PostAction::Kind::MeshAudit:             return "xcMeshAudit";
     case PostAction::Kind::Displace:                return "displace";
     case PostAction::Kind::Gradient:                return "gradient";
     case PostAction::Kind::Relax:                   return "relax";
@@ -879,7 +879,7 @@ json PostJson(const PostAction& a)
     case PostAction::Kind::HubbardFiniteDifference: p={{"perturb",a.perturb},{"alpha_eV",ToEV(a.alpha)}}; break;
     case PostAction::Kind::GridAudit:               p={{"referenceMargin",a.referenceMargin}}; break;
     case PostAction::Kind::EggBox:                  p={{"shift",{a.shift.x,a.shift.y,a.shift.z}}}; break;
-    case PostAction::Kind::XCMeshAudit:             p={{"nRadial",a.xcRefNRadial},{"angularDegree",a.xcRefAngularDegree}}; break;
+    case PostAction::Kind::MeshAudit:             p={{"nRadial",a.xcRefNRadial},{"angularDegree",a.xcRefAngularDegree}}; break;
     case PostAction::Kind::Displace:
     {
         json pts=json::array();
@@ -937,7 +937,7 @@ PostAction PostFromJson(const json& j, const std::string& path)
         a.shift=rvec3_t(v[0],v[1],v[2]);
     }
     else if (name=="xcMeshAudit")
-    { a.kind=PostAction::Kind::XCMeshAudit; f.Get("nRadial",a.xcRefNRadial); f.Get("angularDegree",a.xcRefAngularDegree); }
+    { a.kind=PostAction::Kind::MeshAudit; f.Get("nRadial",a.xcRefNRadial); f.Get("angularDegree",a.xcRefAngularDegree); }
     else if (name=="displace")
     {
         a.kind=PostAction::Kind::Displace;
@@ -1059,7 +1059,7 @@ static json NonPeriodicJson(const RunOptions& o, RunKind kind)
     json j={{"spin",NameOf(o.spin,kSpin)},{"model",Hamiltonian::Name(o.model.value_or(atom ? kAtomDefaultModel : kMoleculeDefaultModel))},{"xalpha",o.xalpha},
             {"seed",NameOf(atom && o.seed==SeedStrategy::Default ? kAtomDefaultSeed : o.seed,kSeed)},{"accuracy",o.accuracy.eps},{"accelerator",NameOf(o.accelerator,kAcc)},
             {"xc",{{"fit",NameOf(o.vxcFit,kVxc)},{"rho",NameOf(o.xcRho,kRho)},
-                   {"mesh",ToJson(o.xcMesh.value_or(atom ? kAtomMeshDefault : kMolecularMeshDefault))}}}};
+                   {"mesh",ToJson(o.quadratureMesh.value_or(atom ? kAtomMeshDefault : kMolecularMeshDefault))}}}};
     if (o.exactExchange) j["xc"]["exactExchange"]=*o.exactExchange;   // the hybrid, only when stated (unstated = pure DFT)
     if (!o.spins.empty()) j["spins"]=o.spins;   // a widening restore's per-site seed (policy SpinWiden), only when stated
     {
@@ -1093,15 +1093,15 @@ RunKind KindOf(const RunSpec& r)
 namespace
 {
 const char* KindName(RunKind k) { return k==RunKind::Solid ? "a cell" : k==RunKind::Molecule ? "a molecule" : "an atom"; }
-//! The run's XC mesh, unset, becomes its KIND's default: the setups' own helpers (MoleculeXCMesh / AtomXCMesh / SolidXCMesh), so a deck and
+//! The run's XC mesh, unset, becomes its KIND's default: the setups' own helpers (MoleculeQuadratureMesh / AtomQuadratureMesh / SolidQuadratureMesh), so a deck and
 //! a facade caller fill an unstated field the same way.
 void SeedKindMesh(RunKind kind, RunOptions& o)
 {
     switch (kind)
     {
-    case RunKind::Molecule: MoleculeXCMesh(o); return;
-    case RunKind::Atom:     AtomXCMesh(o);     return;
-    case RunKind::Solid:    SolidXCMesh(o);    return;
+    case RunKind::Molecule: MoleculeQuadratureMesh(o); return;
+    case RunKind::Atom:     AtomQuadratureMesh(o);     return;
+    case RunKind::Solid:    SolidQuadratureMesh(o);    return;
     }
 }
 }
@@ -1211,7 +1211,7 @@ void FromJson(const json& jIn, RunSpec& r)
     }
     else f.At("threads");
     // A STATED xc.mesh fills what it leaves unstated from THIS KIND's default mesh, the one its setup would take (lane B 2026-12-07).
-    // ReadRunOptions alone fills from XCMeshDefault, the SOLID's recipe: a molecule deck stating only nRadial silently ran the solid's
+    // ReadRunOptions alone fills from QuadratureMeshDefault, the SOLID's recipe: a molecule deck stating only nRadial silently ran the solid's
     // beckeOrder 3 and rotated rule (angRot 0.5), which also turned an imposed point group's mesh fold off (TeF6, multipole plan step 4).
     if (j.contains("xc") && j.at("xc").is_object() && j.at("xc").contains("mesh")) SeedKindMesh(kind, r.opts);
     ReadRunOptions(f,j,r.opts);   // the run's options (shared keys, accuracy, xc, the solid block)
@@ -1319,7 +1319,7 @@ Materials::Material Resolve(RunSpec& spec)
     try { RequireConsistentSiteCharges(spec.opts, *m.cell); }
     catch (const std::invalid_argument& e) { throw std::runtime_error("deck: "+std::string(e.what())); }   // the refusal names its own deck key (OOD [G5] (d))
     // AUTO PICKS THE KIND, NOT THE RECIPE (OpenWork §3, 2026-10-26): the mesh policy's own refusal, run here so --check catches it too.
-    try { qcMesh::RequireNoRecipeUnderAuto(spec.opts.xcMesh.value_or(qcMesh::XCMeshDefault())); }
+    try { qcMesh::RequireNoRecipeUnderAuto(spec.opts.quadratureMesh.value_or(qcMesh::QuadratureMeshDefault())); }
     catch (const std::invalid_argument& e) { const std::string w=e.what(); throw std::runtime_error("deck: xc.mesh"+(w.rfind("xcMesh",0)==0 ? w.substr(6) : ": "+w)); }
 
     // PRE-FLIGHT of the postSCF list (each message names the action and what to change): the old probes found these out AFTER the SCF.
@@ -1338,7 +1338,7 @@ Materials::Material Resolve(RunSpec& spec)
                 if (!(a.referenceMargin>0.0)) throw std::runtime_error(who+"referenceMargin must be > 0 (the reference is FINER than the run)");
                 continue;
             }
-            if (a.kind==PostAction::Kind::XCMeshAudit) // the run's converged D on a reference Becke mesh: a Gaussian run with a positive mesh
+            if (a.kind==PostAction::Kind::MeshAudit) // the run's converged D on a reference Becke mesh: a Gaussian run with a positive mesh
             {
                 if (spec.basis.family!=RunOptions::Solid::OrbitalBasis::GPW) throw std::runtime_error(who+"a plane-wave run samples XC on its FFT grid, not a Becke mesh");
                 if (a.xcRefNRadial<=0 || a.xcRefAngularDegree<=0) throw std::runtime_error(who+"nRadial and angularDegree must be > 0");
@@ -1369,7 +1369,7 @@ Materials::Material Resolve(RunSpec& spec)
                 if (a.group==PostAction::RelaxGroup::None && spec.opts.imposeSymmetry)
                     throw std::runtime_error(who+"group none moves atoms off the imposed group -- relax a free run (imposeSymmetry false), or keep group detected");
                 // The session's own refusal (SolidSession throws it), run here so the deck fails before its SCF.
-                if (!spec.opts.imposeSymmetry && spec.basis.family==RunOptions::Solid::OrbitalBasis::GPW && spec.opts.solid.xcMeshSymmetric.value_or(false))   // unstated resolves plain here: no little-group response on a path
+                if (!spec.opts.imposeSymmetry && spec.basis.family==RunOptions::Solid::OrbitalBasis::GPW && spec.opts.solid.quadratureMeshSymmetric.value_or(false))   // unstated resolves plain here: no little-group response on a path
                     throw std::runtime_error(who+"a free Gaussian run's XC mesh follows the group detected at EACH geometry, so the surface jumps "
                                              "as the atoms move -- set solid.xcMeshSymmetric false (the plain atom-centred mesh)");
             }
@@ -1397,7 +1397,7 @@ Materials::Material Resolve(RunSpec& spec)
                 displaced=true;
                 // The session's own refusal, run here so a deck fails before its SCF: a free mesh made invariant under the group detected at
                 // EACH geometry switches along a path that breaks it (OpenWork, closed 2026-10-30).
-                if (!spec.opts.imposeSymmetry && spec.basis.family==RunOptions::Solid::OrbitalBasis::GPW && spec.opts.solid.xcMeshSymmetric.value_or(false))   // unstated resolves plain here
+                if (!spec.opts.imposeSymmetry && spec.basis.family==RunOptions::Solid::OrbitalBasis::GPW && spec.opts.solid.quadratureMeshSymmetric.value_or(false))   // unstated resolves plain here
                     throw std::runtime_error(who+"a free Gaussian run's XC mesh must be the plain one along a path -- set solid.xcMeshSymmetric false");
                 for (size_t k=0;k<a.points.size();++k)
                 {
@@ -1677,7 +1677,7 @@ static std::string NonPeriodicPostSCF(RunSpec::PostAction::Kind k, bool atom)
     case K::Gradient: case K::Relax: case K::Displace:
         return atom ? "a lone atom has no geometry to move"
                     : "not yet: a molecule's forces and relaxation live in MoleculeSession, not yet behind a deck key";
-    case K::GridAudit: case K::XCMeshAudit:
+    case K::GridAudit: case K::MeshAudit:
         return atom ? "not yet: the atom's grid pilot audits its own grids, not yet behind a deck key"
                     : "not yet: a molecule's MeshAudit exists, not yet behind a deck key";
     case K::EggBox:
@@ -1727,7 +1727,7 @@ VetReport Vet(RunSpec spec, const std::filesystem::path& outDir)
     // STATES.  An unstated (Auto) mesh is what the setup then CHOOSES for a GGA, Becke.  (OpenWork G4: Vet should run the setup itself.)
     if (spec.opts.model)
     {
-        qcMesh::MeshParams mesh=spec.opts.xcMesh.value_or(qcMesh::XCMeshDefault());
+        qcMesh::MeshParams mesh=spec.opts.quadratureMesh.value_or(qcMesh::QuadratureMeshDefault());
         if (mesh.cellKind==qcMesh::UnitCellKind::Auto) mesh.cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke);   // what the setup chooses (above)
         RouteSolidGradient(spec.opts, mesh, spec.opts.imposeSymmetry);
     }
@@ -1737,7 +1737,7 @@ VetReport Vet(RunSpec spec, const std::filesystem::path& outDir)
     try
     {
         RunOptions o=spec.opts;
-        RequireVxcAdmitted(*mat.cell, o.vxcFit, SolidXCMesh(o), "cell (deck)");
+        RequireVxcAdmitted(*mat.cell, o.vxcFit, SolidQuadratureMesh(o), "cell (deck)");
     }
     catch (const policy::Refused& r) {throw std::runtime_error(Refusal(SetupRefusal{r.Name(), r.what()}));}   // the setups' one wording
     VetReport v;
@@ -2138,7 +2138,7 @@ template <class Calc> static json RunSummary(const Calc& calc, double setupSecon
     if constexpr (std::is_same_v<Calc, MoleculeCalculation>)
     {
         const auto S=calc.SizedSetup();
-        j["xcMesh"]={{"nRadial",S->xcMesh.nRadial},{"angularDegree",S->xcMesh.angularDegree}};
+        j["xcMesh"]={{"nRadial",S->quadratureMesh.nRadial},{"angularDegree",S->quadratureMesh.angularDegree}};
         j["pilotRounds"]=calc.PilotCost().rounds;
         j["Eee"]=calc.EnergyTerms()["Eee"];
     }
@@ -2596,15 +2596,15 @@ RunOutcome Run(RunSpec spec, Provenance prov, const std::filesystem::path& outDi
         }
         case K::GridAudit:
         case K::EggBox:
-        case K::XCMeshAudit:
+        case K::MeshAudit:
         {
             auto xcRef=[&]
             {
                 const auto S=calc->SizedSetup();
-                return qcMesh::XCAuditReference(S->xcMesh, a.xcRefNRadial, a.xcRefAngularDegree, S->opts.solid.beckeLadder);
+                return qcMesh::XCAuditReference(S->quadratureMesh, a.xcRefNRadial, a.xcRefAngularDegree, S->opts.solid.beckeLadder);
             };
             const auto O= a.kind==K::EggBox      ? calc->EggBox(a.shift)
-                        : a.kind==K::XCMeshAudit ? calc->XCMeshAudit(xcRef())
+                        : a.kind==K::MeshAudit ? calc->MeshAudit(xcRef())
                         :                          calc->GridAudit(a.referenceMargin);
             if (!O)
             {   // REFUSED ON RESOURCES (the audit RSS policy): nothing was built; the record carries the numbers and the escape

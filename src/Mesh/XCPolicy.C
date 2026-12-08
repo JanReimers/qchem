@@ -11,7 +11,7 @@
 //
 // THE SELECTOR LEFT (V-AUTO-XC-SELECTOR-IN-LIBRARY, lane B 2026-12-06): which grid an unstated run takes (Uniform vs Becke on the point
 // counts below, kUniformMargin) and what to say about a stated one is a POLICY, and policies live only in the policy layer (CLAUDE.md,
-// framework vs efficiency).  It is \c qchem::policy::ResolveXCMesh (qchem.XCRoutePolicy), beside selector A, and it files its rows there.
+// framework vs efficiency).  It is \c qchem::policy::ResolveQuadratureMesh (qchem.XCRoutePolicy), beside selector A, and it files its rows there.
 // What stays here is what any caller may ask of a mesh recipe: its calibrated values, its size and its cost.
 
 export module qchem.Mesh.XCPolicy;
@@ -110,7 +110,7 @@ MeshParams BeckeXCParams(int nRadial=-1, double mhlAlpha=-1.0, int angularDegree
 //! 2026-11-01 the default carried the bare \c MeshParams struct values (nR 30, Lebedev degree 5): a bare stated Becke silently ran on a
 //! 12-direction rule, 1.8e-2 per H element on Si Γ (doc/OpenWork.md §3).  The struct's own defaults stay as they are for the MOLECULAR
 //! and projector meshes that default-construct one; only the periodic XC default moved.
-MeshParams XCMeshDefault();
+MeshParams QuadratureMeshDefault();
 
 //! \brief EMPIRICAL: what the Becke ladder's entry rung and its rule rotation are calibrated on (expert deck `solid.beckeLadder`).  There is NO
 //! rigorous bound for the XC mesh, so nothing here is one: these only pick where the pilot STARTS, and its audit stays the gate.
@@ -176,8 +176,8 @@ MeshParams XCAuditReference(MeshParams run, int nRadial, int angularDegree, cons
 //! SHARPNESS sources, both expressed as Gaussian exponents so one predicate covers both.
 //!
 //! A default-constructed value means "no information", which the selector reads as "choose the safe grid"
-//! rather than guessing -- see \c qchem::policy::ResolveXCMesh.
-struct XCMeshSharpness
+//! rather than guessing -- see \c qchem::policy::ResolveQuadratureMesh.
+struct QuadratureMeshSharpness
 {
     double cellEdge = 0.0;   //!< Longest cell edge (a.u.).  Binds the isotropic uniform division count.
     int    nAtoms   = 0;     //!< Atoms in the cell.  The Becke mesh is one atom-centred grid per atom.
@@ -193,7 +193,7 @@ struct XCMeshSharpness
     //! soft basis.  Shipped GTH spread: Na q9 15.4, F 10.5, Si 2.6, Na q1 0.64.
     double alphaPP  = 0.0;
     //! \brief Is the Becke mesh the site-adapted INVARIANT one?  An imposed run builds it, and so does a FREE run with symmetric numerics
-    //! (\c xcMeshSymmetric): the client is the mesh, not the imposition (lane S 2026-12-02; it was \c imposed, and a free run priced the plain
+    //! (\c quadratureMeshSymmetric): the client is the mesh, not the imposition (lane S 2026-12-02; it was \c imposed, and a free run priced the plain
     //! mesh it never built).  It prices ~2x the plain mesh (measured 1.97x at degree 29), so it must enter the Becke side of the comparison.
     bool   invariantMesh = false;
 
@@ -204,17 +204,17 @@ struct XCMeshSharpness
 //!
 //! The first term is the density product \f$2\alpha_{\max}\f$ as \c cutoffFactor already calibrates it; the
 //! second is the local PP, which sharpens the \f$\langle\chi|V|\chi\rangle\f$ integrand beyond the density.
-double RequiredUniformCutoff(const XCMeshSharpness&, double cutoffFactor=2.0);
+double RequiredUniformCutoff(const QuadratureMeshSharpness&, double cutoffFactor=2.0);
 
 //! \brief Point count of the uniform mesh that meets \c RequiredUniformCutoff -- \f$n^3\f$.
-long UniformMeshCost(const XCMeshSharpness&, double cutoffFactor=2.0);
+long UniformMeshCost(const QuadratureMeshSharpness&, double cutoffFactor=2.0);
 
 //! \brief Point count of the atom-centred Becke mesh \a mp builds: \f$n_{atoms}n_{radial}n_{dirs}\f$.
 //!
 //! An OVER-estimate by design: the builder drops ~30% of points in the diffuse tails, and over-stating the
 //! cost of the safe grid biases the selector toward it, which is the direction we want to err in.  Doubled
-//! for the site-adapted invariant mesh (\c XCMeshSharpness::invariantMesh: an imposed run, or a free one with symmetric numerics).
-long BeckeMeshCost(const MeshParams&, const XCMeshSharpness&);
+//! for the site-adapted invariant mesh (\c QuadratureMeshSharpness::invariantMesh: an imposed run, or a free one with symmetric numerics).
+long BeckeMeshCost(const MeshParams&, const QuadratureMeshSharpness&);
 
 //! \brief Directions a scheme delivers at a requested degree: \f$(L+1)^2/2\f$ for GaussLegendre, the
 //! cheapest sufficient tabulated rule for Lebedev.  QUIET -- unlike \c ResolveLebedev it announces nothing,
@@ -242,8 +242,8 @@ inline constexpr double kRadialRatioFloor = 3.0;
 
 //! \brief AUTO PICKS THE KIND, NOT THE RECIPE (OpenWork §3, 2026-10-26): under \c cellKind Auto a grid field set beside it would be
 //! IGNORED (Auto resolves to a calibrated recipe), so a set field THROWS \c std::invalid_argument naming it.  "Not set" = equal to the
-//! facade default (\c XCMeshDefault) or to the bare struct default.  A kind other than Auto passes.  A fact about the recipe, so it
-//! stays in the library; its clients are the selector (\c qchem::policy::ResolveXCMesh) and the deck's resolve-time check.
+//! facade default (\c QuadratureMeshDefault) or to the bare struct default.  A kind other than Auto passes.  A fact about the recipe, so it
+//! stays in the library; its clients are the selector (\c qchem::policy::ResolveQuadratureMesh) and the deck's resolve-time check.
 void RequireNoRecipeUnderAuto(const MeshParams&);
 
 } //export namespace qchem::qcMesh

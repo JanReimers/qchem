@@ -118,13 +118,13 @@ public:
     //! would not be one switch.  \c QCHEM_IMPOSE_SYMMETRY=1 is the stated escape hatch.
     bool SymmetryImposition() const {return itsImpose.value;}
     //! \brief May a run use the ATOM-CENTRED (Becke) XC quadrature?  DEFAULT true; false under
-    //! \c CP2K_COMPAT, which then routes XC onto the uniform grid however the caller set \c xcMesh.
+    //! \c CP2K_COMPAT, which then routes XC onto the uniform grid however the caller set \c quadratureMesh.
     //!
     //! WHY IT IS ON THIS LIST (2026-08-28).  CP2K evaluates \f$V_{xc}\f$ on the uniform realspace grid;
     //! qchem's default since 2026-08-02 is a periodic Becke atom-centred mesh, and on the MnO benchmark row
     //! that mesh is **158 s of 367 s wall — 43%, the single largest block**, ahead of the collocation.  A
     //! head-to-head row that leaves it on is qchem-with-Becke against CP2K-plain.  It reached this table
-    //! late because it is a TYPED option (\c RunOptions::xcMesh) rather than an env flag — the same
+    //! late because it is a TYPED option (\c RunOptions::quadratureMesh) rather than an env flag — the same
     //! gap \c raster and \c cutoffFactor still sit in.
     //! ⚠ Like \c SymmetryImposition this OVERRULES the caller, for the same reason: every banked recipe
     //! sets the mesh, and a switch that needed the recipe edited too would not be one switch.

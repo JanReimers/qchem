@@ -17,12 +17,12 @@ import qchem.Pseudopotential.GTH_Potentials;      // GTH_PP / GetGTH (the conven
 export namespace qchem::Hamiltonian
 {
 //=== The solid door's XC quadrature: the decisions MakeXCQuadrature and Ham_PW_DFT::BuildTerms share, so they are made once ===
-//! Does the solid route (\a xcMesh, \a fit) build an XC quadrature?  The delta and periodic-A1 fits do, on any mesh; on a Becke mesh every
+//! Does the solid route (\a quadratureMesh, \a fit) build an XC quadrature?  The delta and periodic-A1 fits do, on any mesh; on a Becke mesh every
 //! fit does (the plane-wave fit samples its ball at the Becke points).  The plane-wave fit on its own raster does not.
-bool BuildsXCQuadrature(const qcMesh::MeshParams& xcMesh, VxcFit fit);
-//! The recipe the solid route builds its XC quadrature from: \a xcMesh with the fit-grid density the functional's parts ask for
+bool BuildsXCQuadrature(const qcMesh::MeshParams& quadratureMesh, VxcFit fit);
+//! The recipe the solid route builds its XC quadrature from: \a quadratureMesh with the fit-grid density the functional's parts ask for
 //! (\a parts empty = Dirac + VWN5, the default LDA).
-qcMesh::MeshParams XCQuadratureParams(const qcMesh::MeshParams& xcMesh, std::vector<std::shared_ptr<ExFunctional>> parts);
+qcMesh::MeshParams XCQuadratureParams(const qcMesh::MeshParams& quadratureMesh, std::vector<std::shared_ptr<ExFunctional>> parts);
 //! THROWS std::logic_error, naming each difference, unless \a q was built over \a meshMaker's geometry (exactly), from the points recipe
 //! \a mp (every field but \c sampling, which is the consumer's accuracy written onto the mesh after its points are built) and under
 //! \a symmetry's ops and averaging (exactly).
@@ -110,25 +110,25 @@ class Ham_PW_DFT : public virtual cHamiltonian, private cHamiltonianImp
 public:
     //! \a bs (the composite plane-wave basis) is the density-fit-basis source: BuildTerms builds the Hartree
     //! fit basis from it ONCE, mirroring the molecular Ham DFT ctors that take \c bs for FittedVee.
-    //! Every ctor takes an optional \a xcMesh: the XC real-space GRID choice (qcMesh::MeshParams).  The
+    //! Every ctor takes an optional \a quadratureMesh: the XC real-space GRID choice (qcMesh::MeshParams).  The
     //! default (\c UnitCellKind::Uniform) is the fit-basis FFT raster -- bit-identical to before the
     //! parameter existed; \c UnitCellKind::Becke builds the geometry's periodic Becke mesh ONCE.  The
     //! runtime-vector ctor additionally takes the ORTHOGONAL \a fit knob (\c VxcFit) choosing which fit
     //! basis represents \f$v_{xc}\f$ on that grid; the others default to \c Auto (the historical pairing).
     //! \a numElectrons (every ctor): the run's FIXED electron count, what the local PP's G = 0 alignment multiplies (\c Ven_PP_Short's
     //! itsNumElectrons): the facade's resolved Nelec, never re-derived here (a stated charge lives in RunOptions, not on the sites).
-    //! \a meshMaker + \a symmetry (every ctor): build the XC quadrature at \a xcMesh when the route asks for one (δ, the Becke ball, the
+    //! \a meshMaker + \a symmetry (every ctor): build the XC quadrature at \a quadratureMesh when the route asks for one (δ, the Becke ball, the
     //! periodic A1); the raster route asks nothing.  The solid facade hands the point's cell maker and its \c CrystalImposition (V-MESH-FACTORY §4.1).
     //! Explicit-models ctor: the caller owns the local + optional KB nonlocal models (non-owning here).
     Ham_PW_DFT(const st_t& st, const cbs_t* bs, const CoulombFitSlot<dcmplx>& coulombFit, double numElectrons, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry, const Pseudopotential::LocalPotential* loc,
-               const Pseudopotential::SeparablePotential* nl=nullptr, const qcMesh::MeshParams& xcMesh={});
+               const Pseudopotential::SeparablePotential* nl=nullptr, const qcMesh::MeshParams& quadratureMesh={});
     //! Single-species convenience ctor: look up + own the GTH PP for \a element.
     Ham_PW_DFT(const st_t& st, const cbs_t* bs, const CoulombFitSlot<dcmplx>& coulombFit, double numElectrons, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry, const std::string& element,
-               const std::string& functional="LDA", int valence=0, const qcMesh::MeshParams& xcMesh={});
+               const std::string& functional="LDA", int valence=0, const qcMesh::MeshParams& quadratureMesh={});
     //! Multi-species convenience ctor: name each (element, valence); the database is looked up per species
     //! and a per-Z router model (MultiSpecies_*) is built + OWNED -- e.g. Ham_PW_DFT(st, bs, {{"Na",1},{"F",7}}).
     Ham_PW_DFT(const st_t& st, const cbs_t* bs, const CoulombFitSlot<dcmplx>& coulombFit, double numElectrons, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry, std::initializer_list<std::pair<std::string,int>> species,
-               const std::string& functional="LDA", const qcMesh::MeshParams& xcMesh={});
+               const std::string& functional="LDA", const qcMesh::MeshParams& quadratureMesh={});
     //! Multi-species, RUNTIME species list (the vector form the initializer_list can't provide) -- e.g. a
     //! LiCoO2 / f-oxide run assembled from the cell's distinct elements at run time.
     //! \a polarized selects the SPIN-NATIVE (open-shell) exchange-correlation term (cVxc_DFT on an
@@ -138,7 +138,7 @@ public:
     //! until designed.
     //! \a hubbard: the DFT+U manifolds (empty = no +U term; programme step 5, pin 23).
     Ham_PW_DFT(const st_t& st, const cbs_t* bs, const CoulombFitSlot<dcmplx>& coulombFit, double numElectrons, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry, const std::vector<std::pair<std::string,int>>& species,
-               const std::string& functional="LDA", const qcMesh::MeshParams& xcMesh={},
+               const std::string& functional="LDA", const qcMesh::MeshParams& quadratureMesh={},
                XCRoute fit={}, SpinGroup g=SpinGroup::UnPolarized,
                std::vector<HubbardManifold> hubbard={}, std::vector<std::shared_ptr<ExFunctional>> xc={},
                ChargeDensity::LatticeSummedSet vxcAux={},   //!< the periodic A1 Vxc fit's real Gamma set (xc.fit Auxiliary)
@@ -147,7 +147,7 @@ public:
 private:
     //! \a xc: the functional's parts; EMPTY = Dirac + VWN5, the default LDA (every ctor but the facade's leaves it so).
     void BuildTerms(const st_t& st, const cbs_t* bs, const CoulombFitSlot<dcmplx>& coulombFit, double numElectrons, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry, const Pseudopotential::LocalPotential* loc,
-                    const Pseudopotential::SeparablePotential* nl, const qcMesh::MeshParams& xcMesh,
+                    const Pseudopotential::SeparablePotential* nl, const qcMesh::MeshParams& quadratureMesh,
                     XCRoute fit={}, std::vector<HubbardManifold> hubbard={},
                     std::vector<std::shared_ptr<ExFunctional>> xc={},
                     ChargeDensity::LatticeSummedSet vxcAux={},
@@ -156,7 +156,7 @@ private:
     //! Look up each (element, valence) from the GTH database, build + OWN the (per-Z router) local +
     //! separable models, and assemble the terms against them.  The single-species ctor is the 1-species case.
     void BuildFromGTH(const st_t& st, const cbs_t* bs, const CoulombFitSlot<dcmplx>& coulombFit, double numElectrons, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry, const std::vector<std::pair<std::string,int>>& species,
-                      const std::string& functional, const qcMesh::MeshParams& xcMesh,
+                      const std::string& functional, const qcMesh::MeshParams& quadratureMesh,
                       XCRoute fit={}, std::vector<HubbardManifold> hubbard={},
                       std::vector<std::shared_ptr<ExFunctional>> xc={},
                       ChargeDensity::LatticeSummedSet vxcAux={},

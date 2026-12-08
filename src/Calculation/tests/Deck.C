@@ -16,7 +16,7 @@ import qchem.SCFAccelerator.Factory;   // AcceleratorParams (the acceleratorOpti
 import qchem.SetupDecisions;          // SolidAcceleratorDefaults: the solid's recipe
 import qchem.Mesh;
 import qchem.Mesh.Recipe;          // UnitCellKind (the kind-alone xc.mesh test)
-import qchem.Mesh.XCPolicy;        // XCMeshDefault: a cell's stated mesh fills from it
+import qchem.Mesh.XCPolicy;        // QuadratureMeshDefault: a cell's stated mesh fills from it
 import qchem.MoleculeSetup;        // kMolecularMeshDefault: a molecule's stated mesh fills from it
 import qchem.AtomSetup;            // kAtomMeshDefault: an atom's
 import qchem.Materials;
@@ -80,23 +80,23 @@ TEST(Deck, TheXCObjectHoldsTheFitAndTheRhoAndTheFlatVxcFitIsRetired)
 }
 
 // xc.mesh's KIND ALONE (controller ruling 2026-11-26): {"cellKind": "Becke"} with no recipe field is the Becke route sized by eps
-// (RunOptions::xcMeshKindOnly), and the record writes it back as the kind alone; any recipe field beside it is a stated mesh.
+// (RunOptions::quadratureMeshKindOnly), and the record writes it back as the kind alone; any recipe field beside it is a stated mesh.
 TEST(Deck, TheBeckeKindAloneIsSizedByEpsAndRoundTripsAsTheKindAlone)
 {
     deck::RunSpec k; deck::FromJson(json{{"structure","Si_diamond"},{"xc",{{"mesh",{{"cellKind","Becke"}}}}}}, k);
-    EXPECT_TRUE(k.opts.xcMeshKindOnly);
-    ASSERT_TRUE(k.opts.xcMesh);
-    EXPECT_EQ(qcMesh::UnitCellKind(k.opts.xcMesh->cellKind), qcMesh::UnitCellKind::Becke);
+    EXPECT_TRUE(k.opts.quadratureMeshKindOnly);
+    ASSERT_TRUE(k.opts.quadratureMesh);
+    EXPECT_EQ(qcMesh::UnitCellKind(k.opts.quadratureMesh->cellKind), qcMesh::UnitCellKind::Becke);
     const json j=deck::ToJson(k);
     EXPECT_EQ(j.at("xc").at("mesh"), (json{{"cellKind","Becke"}})) << "the kind alone, not a recipe that would read back as stated";
-    deck::RunSpec back; deck::FromJson(j, back); EXPECT_TRUE(back.opts.xcMeshKindOnly); EXPECT_EQ(deck::ToJson(back), j);
+    deck::RunSpec back; deck::FromJson(j, back); EXPECT_TRUE(back.opts.quadratureMeshKindOnly); EXPECT_EQ(deck::ToJson(back), j);
 
     deck::RunSpec r; deck::FromJson(json{{"structure","Si_diamond"},{"xc",{{"mesh",{{"cellKind","Becke"},{"nRadial",40}}}}}}, r);
-    EXPECT_FALSE(r.opts.xcMeshKindOnly) << "a recipe field beside the kind: a stated mesh";
+    EXPECT_FALSE(r.opts.quadratureMeshKindOnly) << "a recipe field beside the kind: a stated mesh";
     deck::RunSpec u; deck::FromJson(json{{"structure","Si_diamond"},{"xc",{{"mesh",{{"cellKind","Uniform"}}}}}}, u);
-    EXPECT_FALSE(u.opts.xcMeshKindOnly) << "the kind-alone form is Becke's (a uniform mesh has no climb)";
+    EXPECT_FALSE(u.opts.quadratureMeshKindOnly) << "the kind-alone form is Becke's (a uniform mesh has no climb)";
     deck::RunSpec d; deck::FromJson(json{{"structure","Si_diamond"}}, d);
-    EXPECT_FALSE(d.opts.xcMeshKindOnly) << "unstated is not the kind alone";
+    EXPECT_FALSE(d.opts.quadratureMeshKindOnly) << "unstated is not the kind alone";
 }
 
 // SCFParams gates (2026-11-02): an OFF gate is spelled "off" -- in the deck and in the record it writes (the 1e30 sentinel is retired);
@@ -149,7 +149,7 @@ TEST(Deck, NonDefaultValuesSurviveTheRoundTrip)
     o.Nelec=48; o.multiplicity=1; o.spin=SpinGroup::Polarized; o.species={{"Mn",15},{"O",6}}; o.solid.kShift=rvec3_t(0.25,0,0.5);
     o.seed=qchem::ChargeDensity::SeedStrategy::Uniform; o.ortho=qchem::CholeskyPivoted; o.imposeSymmetry=true; o.spins={1,-1,0,0};
     o.solid.siteCharges={2,2,-2,-2};
-    o.solid.tolerances.screenEps=1e-8; o.solid.tolerances.mgridEcuts={53.3,17.8}; SolidXCMesh(o).beckeEps=1e-7; SolidXCMesh(o).cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke);
+    o.solid.tolerances.screenEps=1e-8; o.solid.tolerances.mgridEcuts={53.3,17.8}; SolidQuadratureMesh(o).beckeEps=1e-7; SolidQuadratureMesh(o).cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke);
     o.solid.hubbard.push_back(HubbardU_OrthoAtomic(0,2,4.0));
     const json j=deck::ToJson(o);
     RunOptions back; deck::FromJson(j,back);
@@ -983,7 +983,7 @@ TEST(Deck, EggBoxRoundTripsAndRefusesWhatCannotTranslate)
 
 // The XC-mesh audit action (doc/OpenWork.md §3 "A curvature needs an XC-MESH ladder"): round-trips its reference mesh, defaults to lane B's
 // (80, 48), and is refused before the SCF where it cannot work (a plane-wave run has no Becke mesh) or names no mesh.
-TEST(Deck, XCMeshAuditRoundTripsAndRefusesANonPositiveMesh)
+TEST(Deck, MeshAuditRoundTripsAndRefusesANonPositiveMesh)
 {
     auto msg=[](json d){ try { deck::RunSpec s; deck::FromJson(d,s); deck::Resolve(s); } catch (const std::runtime_error& e) { return std::string(e.what()); } return std::string("NO THROW"); };
     auto base=[](json post) { return json{{"structure","NaF_rocksalt"},{"postSCF",post}}; };
@@ -1088,11 +1088,11 @@ TEST(Deck, AStatedChargeOrderIsOnePerSiteNeutralAndIonicSAD)
 
 //! A grid field set beside cellKind Auto used to be DROPPED (Auto resolves to a calibrated recipe): a β-MnO₂ mesh-convergence run came
 //! back bit-identical.  Resolve refuses it, naming the field, so --check catches it before a revision is claimed.
-TEST(Deck, AnXCMeshRecipeFieldUnderAutoIsRefusedAtResolve)
+TEST(Deck, AQuadratureMeshRecipeFieldUnderAutoIsRefusedAtResolve)
 {
-    auto msg=[](json xcMesh)
+    auto msg=[](json quadratureMesh)
     {
-        deck::RunSpec s; deck::FromJson(json{{"structure","Si_diamond"},{"xc",{{"mesh",xcMesh}}}},s);
+        deck::RunSpec s; deck::FromJson(json{{"structure","Si_diamond"},{"xc",{{"mesh",quadratureMesh}}}},s);
         try { deck::Resolve(s); } catch (const std::runtime_error& e) { return std::string(e.what()); }
         return std::string("NO THROW");
     };
@@ -1547,16 +1547,16 @@ TEST(Deck, AMoleculesCoulombBlockReadsAndRoundTrips)
 }
 
 // A STATED xc.mesh fills what it leaves unstated from ITS RUN KIND's default (lane B 2026-12-07).  It used to fill from the SOLID's recipe
-// (XCMeshDefault) for every kind: a molecule deck stating only nRadial silently ran beckeOrder 3 and the solid's rotated rule (angRot 0.5),
+// (QuadratureMeshDefault) for every kind: a molecule deck stating only nRadial silently ran beckeOrder 3 and the solid's rotated rule (angRot 0.5),
 // and MeshSymmetry keeps a rotated rule in the lab frame, so an imposed point group lost its mesh fold (TeF6, multipole plan step 4).
-TEST(Deck, AStatedXCMeshFillsTheRestFromItsKindsDefault)
+TEST(Deck, AStatedQuadratureMeshFillsTheRestFromItsKindsDefault)
 {
     const json mesh={{"mesh",{{"nRadial",90}}}};
     const auto resolved=[&](const char* structure)
     {
         deck::RunSpec r; deck::FromJson(json{{"structure",structure},{"xc",mesh}}, r);
-        EXPECT_TRUE(r.opts.xcMesh.has_value()) << structure;
-        return r.opts.xcMesh.value_or(qcMesh::MeshParams{});
+        EXPECT_TRUE(r.opts.quadratureMesh.has_value()) << structure;
+        return r.opts.quadratureMesh.value_or(qcMesh::MeshParams{});
     };
     const auto withN=[](qcMesh::MeshParams m) { m.nRadial=90; return m; };
     const qcMesh::MeshParams mol=resolved("SF6");
@@ -1566,7 +1566,7 @@ TEST(Deck, AStatedXCMeshFillsTheRestFromItsKindsDefault)
     const qcMesh::MeshParams atom=resolved("B");
     EXPECT_EQ(atom, withN(kAtomMeshDefault)) << "an atom: the radial-only set";
     EXPECT_EQ(atom.angular, qcMesh::AngularKind::None);
-    EXPECT_EQ(resolved("Si_diamond"), withN(qcMesh::XCMeshDefault())) << "a cell keeps the solid's recipe";
+    EXPECT_EQ(resolved("Si_diamond"), withN(qcMesh::QuadratureMeshDefault())) << "a cell keeps the solid's recipe";
     // And the record reads back to the same run.
     deck::RunSpec r; deck::FromJson(json{{"structure","SF6"},{"xc",mesh}}, r);
     const json j=deck::ToJson(r); deck::RunSpec back; deck::FromJson(j, back); EXPECT_EQ(deck::ToJson(back), j);

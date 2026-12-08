@@ -109,7 +109,7 @@ struct RunSpec
     //! itself to the console; its result summary goes in the revision record under `results`.  Prerequisites are checked by \c Resolve BEFORE the SCF starts.
     struct PostAction
     {
-        enum class Kind { EstimateHubbardU, HubbardLoop, IndependentResponse, HubbardLinearResponse, HubbardFiniteDifference, GridAudit, EggBox, XCMeshAudit, Displace, Gradient, Relax, CoulombAudit };
+        enum class Kind { EstimateHubbardU, HubbardLoop, IndependentResponse, HubbardLinearResponse, HubbardFiniteDifference, GridAudit, EggBox, MeshAudit, Displace, Gradient, Relax, CoulombAudit };
         Kind                kind = Kind::EstimateHubbardU;
         size_t              maxOuter = 20;        //!< hubbardLoop: outer steps allowed
         double              tolU_eV  = 1e-4;      //!< hubbardLoop: |dU| convergence per manifold (eV)
@@ -304,7 +304,7 @@ struct RunOutcome
     struct PostResult { std::string action; bool ok=true; std::string summary; };
     std::vector<PostResult> postSCF;              //!< one per \c RunSpec::postSCF entry, in order (also written to the revision's `results`)
     //! THE RUN SUMMARY, every kind (the record's `results.run`, and rundeck's `RUN ...` line; it replaced CLIapps/q2probe, 2026-12-04):
-    //! setupSeconds / scfSeconds (walls), iterations, peakRSS_MB; a molecule adds xcMesh, pilotRounds, Eee.  Null when no SCF ran.
+    //! setupSeconds / scfSeconds (walls), iterations, peakRSS_MB; a molecule adds quadratureMesh, pilotRounds, Eee.  Null when no SCF ran.
     json                    run;
 };
 //! \brief RUN a deck, ANY structure: resolve it, CLAIM and WRITE its revision `<outDir>/<structure>.rNNN.json` (BEFORE the SCF, so even a

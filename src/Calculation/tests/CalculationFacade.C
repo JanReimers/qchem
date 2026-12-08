@@ -52,7 +52,7 @@ TEST(CalculationFacade, ThePreparedObserverSeesTheSCFFromTheFirstIteration)
 //! A molecular DFT run's report holds its XC mesh BEFORE the SCF iterates, at hamiltonian.nonlinearMesh -- the path a solid files:
 //! the facade builds the Hamiltonian in its "hamiltonian" context, the nonlinear mesh opens "nonlinearMesh", the mesh builder writes
 //! one level in (OpenWork §3 "A molecule's mesh never reports itself", user rulings 2026-11-02, 2026-11-04).
-TEST(CalculationFacade, AMoleculesXCMeshIsInTheRunReportByIterationOne)
+TEST(CalculationFacade, AMoleculesQuadratureMeshIsInTheRunReportByIterationOne)
 {
     bool seen=false, checked=false;
     qchem::report::Run run("H2O");   // the test is the driver: it opens the run the facade writes into (user ruling D, 2026-11-02)
@@ -423,7 +423,7 @@ TEST(CalculationFacade, AnAccuracyTargetIsRecordedNotComparedTheMeshesJudgeIt)
     auto opts=[](double eps)
     {
         RunOptions o; o.molecule.basis="dzvp"; o.accuracy.eps=eps;
-        o.xcMesh=qcMesh::MeshParams{}; o.xcMesh->nRadial=40; o.xcMesh->angular=qcMesh::AngularKind::Lebedev; o.xcMesh->angularDegree=11;
+        o.quadratureMesh=qcMesh::MeshParams{}; o.quadratureMesh->nRadial=40; o.quadratureMesh->angular=qcMesh::AngularKind::Lebedev; o.quadratureMesh->angularDegree=11;
         return o;
     };
     const std::string state=(std::filesystem::temp_directory_path()/("qchem_UT_epsRecorded_"+std::to_string(::getpid())+".h5")).string();
@@ -642,7 +642,7 @@ TEST(CalculationFacade, AnAtomStatingLebedevDegreeZeroIsTheRadialOnlySetBitForBi
     auto run=[](qcMesh::AngularKind angular, int degree)
     {
         RunOptions o{.model=Model::LDA, .atom={.type=AtomType::Gaussian, .basisPool=BasisSetAccuracy::Low}};
-        AtomXCMesh(o).angular=angular; AtomXCMesh(o).angularDegree=degree;
+        AtomQuadratureMesh(o).angular=angular; AtomQuadratureMesh(o).angularDegree=degree;
         auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(2, 0, o)).TakeValue(); (void)calc->Converge();
         return std::pair{calc->Energy(), calc->IterationCount()};
     };
@@ -759,7 +759,7 @@ TEST(AtomPilot, TheIterationCountIsTheRunsTotalAndThePilotsShareIsFiled)
 
 // AN EXACT RESUME KEEPS THE GRIDS THE PILOT SIZED (V-FACADE-HOIST (b), controller's facade survey 2026-11-25): the molecule and the solid
 // adopt a saved state's sized grids (their SizedBySavedState) and fingerprint the grids they RAN on.  The atom fingerprinted the ENTRY
-// mesh (opts.xcMesh) and adopted nothing, so its own state read as an exact resume and then re-piloted from 50 radial points.  The same Mn
+// mesh (opts.quadratureMesh) and adopted nothing, so its own state read as an exact resume and then re-piloted from 50 radial points.  The same Mn
 // q7 pseudo-atom as above (its pilot raises xcRadial 50 -> 75): saved, restarted on the same setup, it must resume on the raised grids
 // with no pilot, at the saved energy, in at most 3 iterations, and the state must name the grids it was converged on.
 // ONE NAME FOR ONE ROLE (D-REPORT-TREE-REVIEW B4): every facade's grid pilot files `gridPilot` (was atomPilot / xcMeshPilot / rasterPilot)

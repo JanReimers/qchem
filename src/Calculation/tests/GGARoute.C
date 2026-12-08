@@ -95,7 +95,7 @@ std::vector<RouteCase> RouteFamilies()
     }
     // (the free Becke delta route -- chosen for an unstated mesh, or stated -- samples the gradient since stage 3:
     //  TheBeckeDeltaRouteRunsAGGAAndSaysSo)
-    cs.push_back({"GPW raster (Uniform, plane-wave fit)", []{RunOptions o=SiPBE(); o.xcMesh=qcMesh::XCMeshDefault(); o.xcMesh->cellKind=qcMesh::UnitCellKind::Uniform; o.vxcFit=Hamiltonian::VxcFit::PlaneWave; return AdmitSi(o);}});
+    cs.push_back({"GPW raster (Uniform, plane-wave fit)", []{RunOptions o=SiPBE(); o.quadratureMesh=qcMesh::QuadratureMeshDefault(); o.quadratureMesh->cellKind=qcMesh::UnitCellKind::Uniform; o.vxcFit=Hamiltonian::VxcFit::PlaneWave; return AdmitSi(o);}});
     // (an imposed run takes the Becke delta route too since lane S 2026-12-02: TheBeckeDeltaRouteRunsAGGAAndSaysSo, imposed arm)
     cs.push_back({"GPW Becke, Kerker mixing stated", []{RunOptions o=SiPBE(); o.scf.Mixer=SCFParams::Mixing::Kerker; o.scf.KerkerG0=1.0; return AdmitSi(o);}});
     // (stated image orbital tables run since the GGA gradient images, lane S 2026-12-01: OpenWork §4 "GGA XC-mesh cost" item 3)
@@ -167,7 +167,7 @@ TEST(GGARoute, TheBeckeDeltaRouteRunsAGGAAndSaysSo)
             const std::string run="ggaroute solid "+Hamiltonian::Name(m)+(stated ? " becke delta stated" : " mesh unstated")
                                  +(imposed ? " imposed" : "");
             RunOptions o=SiPBE(); o.model=m; o.imposeSymmetry=imposed;
-            if (stated) {o.xcMesh=qcMesh::BeckeXCParams(); o.vxcFit=Hamiltonian::VxcFit::Delta;}
+            if (stated) {o.quadratureMesh=qcMesh::BeckeXCParams(); o.vxcFit=Hamiltonian::VxcFit::Delta;}
             std::string policy;
             {
                 report::Run r(run);
@@ -185,28 +185,28 @@ TEST(GGARoute, TheBeckeDeltaRouteRunsAGGAAndSaysSo)
 }
 
 // XCMeshInvariance (4), ITS FIRST GATE (controller 2026-12-02): with the mesh unstated, an imposed run and a free run with symmetric numerics
-// (xcMeshSymmetric, the default) build the SAME site-adapted invariant mesh, so they must enter the SAME rung.  Before, the entry asked
+// (quadratureMeshSymmetric, the default) build the SAME site-adapted invariant mesh, so they must enter the SAME rung.  Before, the entry asked
 // `imposed` alone: Li bcc PBE k222 entered L 47 imposed and L 53 free, a 3.6e-7 Ha split that was the mesh, not the gradient fold.  A free
-// run on the PLAIN mesh (xcMeshSymmetric false) is a different mesh, and its ladder is the plain one.
+// run on the PLAIN mesh (quadratureMeshSymmetric false) is a different mesh, and its ladder is the plain one.
 TEST(GGARoute, AnUnstatedMeshEntersTheSameRungImposedAndFreeOnTheInvariantMesh)
 {
     const auto si=Materials::Get("Si_diamond");
     auto resolve=[&](bool imposed, bool symmetric)
     {
-        RunOptions o=SiPBE(); o.imposeSymmetry=imposed; o.solid.xcMeshSymmetric=symmetric;
+        RunOptions o=SiPBE(); o.imposeSymmetry=imposed; o.solid.quadratureMeshSymmetric=symmetric;
         report::Run r(std::string("xc mesh invariance ")+(imposed ? "imposed" : "free")+(symmetric ? "" : " plain"));
         return SolidSetup::Resolve(Lattice_3D(*si.cell, ivec3_t(1,1,1)), GaussianBasisRecipe{.data=BasisSet::Gaussian::BasisSetData::SIPP_SR}, o);
     };
     const auto imp=resolve(true, true), sym=resolve(false, true), plain=resolve(false, false);
-    EXPECT_TRUE (imp  ->InvariantXCMesh());
-    EXPECT_TRUE (sym  ->InvariantXCMesh()) << "a free run with symmetric numerics builds the invariant mesh too";
-    EXPECT_FALSE(plain->InvariantXCMesh());
-    ASSERT_EQ(imp->xcMesh.cellKind, qcMesh::UnitCellKind::Becke) << "a GGA with the mesh unstated takes the Becke delta route";
-    ASSERT_EQ(sym->xcMesh.cellKind, qcMesh::UnitCellKind::Becke);
-    EXPECT_EQ(sym->xcMesh.angularDegree, imp->xcMesh.angularDegree) << "the same invariant mesh enters the same angular rung";
-    EXPECT_EQ(sym->xcMesh.nRadial,       imp->xcMesh.nRadial);
-    EXPECT_EQ(sym->xcMesh.angular,       imp->xcMesh.angular);
-    EXPECT_EQ(sym->xcMesh.angRot,        imp->xcMesh.angRot);
+    EXPECT_TRUE (imp  ->InvariantQuadratureMesh());
+    EXPECT_TRUE (sym  ->InvariantQuadratureMesh()) << "a free run with symmetric numerics builds the invariant mesh too";
+    EXPECT_FALSE(plain->InvariantQuadratureMesh());
+    ASSERT_EQ(imp->quadratureMesh.cellKind, qcMesh::UnitCellKind::Becke) << "a GGA with the mesh unstated takes the Becke delta route";
+    ASSERT_EQ(sym->quadratureMesh.cellKind, qcMesh::UnitCellKind::Becke);
+    EXPECT_EQ(sym->quadratureMesh.angularDegree, imp->quadratureMesh.angularDegree) << "the same invariant mesh enters the same angular rung";
+    EXPECT_EQ(sym->quadratureMesh.nRadial,       imp->quadratureMesh.nRadial);
+    EXPECT_EQ(sym->quadratureMesh.angular,       imp->quadratureMesh.angular);
+    EXPECT_EQ(sym->quadratureMesh.angRot,        imp->quadratureMesh.angRot);
 }
 
 // A DECK stating model PBE on a route with no gradient sampler is refused the same way: by deck::Vet (vet-decks, before anything is built)

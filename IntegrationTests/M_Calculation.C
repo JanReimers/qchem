@@ -182,7 +182,7 @@ TEST(M_Calculation, OneDeltaFitPerHamiltonianHoldsEachBlocksPhiOnce)
         {
             report::Run run("H2O");
             auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(qchem::StructureData::GetMolecule("H2O"),
-                                     {.model=Model::LDA, .xcMesh=mesh, .coulomb=coulomb, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
+                                     {.model=Model::LDA, .quadratureMesh=mesh, .coulomb=coulomb, .molecule={.basis="dzvp"}})).TakeValue(); (void)calc->Converge();
             EXPECT_TRUE(calc->Result());
             energy=calc->Energy();
         }

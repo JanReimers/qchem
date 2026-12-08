@@ -90,7 +90,7 @@ TEST(RunPolicyLeak, AMoleculeAfterACP2KCompatSolidKeepsItsOwnDensityRoute)
 
     const auto mat=Materials::Get("Si_diamond");
     RunOptions o; o.Nelec=8; o.solid.densityEcut=20.0; o.label="cp2kCompat solid"; o.accuracy.eps=0.0;
-    SolidXCMesh(o).cellKind=qcMesh::UnitCellKind::Uniform;
+    SolidQuadratureMesh(o).cellKind=qcMesh::UnitCellKind::Uniform;
     o.solid.policy.cp2kCompat=true;
     const std::string run="runpolicyleak cp2kCompat solid";
     {
@@ -122,7 +122,7 @@ TEST(RunPolicyLeak, ABeckeSolidShowsItsDensityFactorHealthOnTheConsoleOnce)
         report::SetConsole(os, report::Detail::Normal);
         report::Run r(run);
         RunOptions o; o.Nelec=8; o.solid.densityEcut=20.0; o.label="densityFactor"; o.accuracy.eps=0.0;
-        SolidXCMesh(o).cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke);   // the facade's xcMesh holds the Becke recipe
+        SolidQuadratureMesh(o).cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke);   // the facade's quadratureMesh holds the Becke recipe
         auto setup=SolidSetup::Resolve(Lattice_3D(UnitCell(*Materials::Get("Si_diamond").cell), ivec3_t(1,1,1)),
                                        GaussianBasisRecipe{.data=BasisSet::Gaussian::BasisSetData::SIPP_SR}, o);
         auto calc=SolidCalculation::Prepare(setup).TakeValue();

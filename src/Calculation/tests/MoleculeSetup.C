@@ -270,7 +270,7 @@ TEST(MoleculeSetup, APointsMeshMakerBuildsOverThePointNotTheReference)
     const std::vector<rvec3_t> at=positions(*p.structure), ref=positions(*s->structure);
     for (size_t a=0; a<R.size(); a++) EXPECT_EQ(norm(at[a]-R[a]), 0.0) << "the point is at R";
     EXPECT_EQ(norm(ref[1]-rvec3_t(0,0,1.4)), 0.0) << "the reference does not move";
-    qcMesh::MeshParams mp=s->xcMesh; mp.nRadial=20; mp.angularDegree=7;
+    qcMesh::MeshParams mp=s->quadratureMesh; mp.nRadial=20; mp.angularDegree=7;
     const qcMesh::Mesh got=p.meshMaker->Make(mp), want=MakeMesh(Molecule(*p.structure), mp);
     ASSERT_EQ(got.size(), want.size());
     ASSERT_EQ(got.NSites(), size_t(2));
@@ -373,15 +373,15 @@ TEST(MoleculeSetup, AMoleculesMeshKeepsTheLabFrameWhereItMustAndSaysWhy)
     EXPECT_NE(r[0].dump().find("symmetric to more digits"), std::string::npos) << r[0].dump();
 
     RunOptions o{.model=Model::LDA, .molecule={.basis="dzvp"}};
-    o.xcMesh=qcMesh::MeshParams{}; o.xcMesh->nRadial=40; o.xcMesh->angular=qcMesh::AngularKind::Lebedev; o.xcMesh->angularDegree=7;
+    o.quadratureMesh=qcMesh::MeshParams{}; o.quadratureMesh->nRadial=40; o.quadratureMesh->angular=qcMesh::AngularKind::Lebedev; o.quadratureMesh->angularDegree=7;
     { report::Run run("MeshSymmetry coarse"); coarse=MoleculeSetup::Resolve(Water(), o); }
     EXPECT_TRUE(coarse->MakePoint().meshSymmetry->MeshOps().empty()) << "the 24-direction rule cannot carry the frame";
     EXPECT_NE(PolicyRows("MeshSymmetry coarse", "MeshSymmetry")[0].dump().find("degree 9"), std::string::npos);
 
     // A ROTATED rule (BeckeXCParams() carries the cubic-site calibration's angRot) is a stated orientation: kept, in the lab frame.
     std::shared_ptr<const MoleculeSetup> rotated;
-    o.xcMesh=qcMesh::BeckeXCParams(); o.xcMesh->angularDegree=41;
-    ASSERT_NE(o.xcMesh->angRot, 0.0) << "this case needs the calibrated rotation";
+    o.quadratureMesh=qcMesh::BeckeXCParams(); o.quadratureMesh->angularDegree=41;
+    ASSERT_NE(o.quadratureMesh->angRot, 0.0) << "this case needs the calibrated rotation";
     { report::Run run("MeshSymmetry rotated"); rotated=MoleculeSetup::Resolve(Water(), o); }
     EXPECT_TRUE(rotated->MakePoint().meshSymmetry->MeshOps().empty()) << "a rotated rule cannot carry the frame";
     EXPECT_NE(PolicyRows("MeshSymmetry rotated", "MeshSymmetry")[0].dump().find("angRot"), std::string::npos);

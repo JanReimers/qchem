@@ -184,7 +184,7 @@ void MoleculeCalculation::BuildGraph()
     decltype(itsHam.get()) ham=nullptr;
     {
         rpt::Scope hamiltonian("hamiltonian");
-        ham = MakeHamiltonianOn(itsSetup->xcMesh);
+        ham = MakeHamiltonianOn(itsSetup->quadratureMesh);
     }
     {
         rpt::Section basis("basis");
@@ -215,7 +215,7 @@ void MoleculeCalculation::BuildGraph()
         if (!itsCarry)
         {
             itsScf = new SCFIter(itsBasis, itsEC, itsHam.get(), itsAccel.get(), std::unique_ptr<qchem::WaveFunction::tSCFWaveFunction<double>>(qchem::WaveFunction::Factory(itsHam.get(), itsBasis, itsEC, itsAccel.get(), itsSetup->densityMaker, qchem::Auto, 0.0, 0)), itsSetup->densityMaker,
-                                 seed, itsStructure.get(), itsSetup->xcMesh, itsMeshMaker, itsSetup->seedKey);   // an HF SAD seed's sibling: the run's mesh
+                                 seed, itsStructure.get(), itsSetup->quadratureMesh, itsMeshMaker, itsSetup->seedKey);   // an HF SAD seed's sibling: the run's mesh
             // The fit's error BEFORE the SCF (warn and run): on D0, the seed's first matrix density (the iteration-0 Fock's fill).
             const auto D0=itsScf->GetWaveFunction()->GetChargeDensity();
             CheckCoulombFit(D0.get(), "seed");
@@ -297,7 +297,7 @@ bool MoleculeCalculation::RunStage(const SCFParams& asked)
         const SCFStageKind kind = !itsRestartedFrom ? SCFStageKind::Cold : itsRestartedFrom->exact ? SCFStageKind::Restored : SCFStageKind::Carried;
         ReportRecipe(Tag(), itsSetup->opts.recipe, kind, itsAccelType, itsAccelType, ResolveMixing(params, /*gSpace*/false, /*fockExtrapolates*/false, AutoMixingRecipe()),
                      {}, "accelerator (Auto = DIIS)", "the molecular column: the accelerator + linear D-mixing");
-        ReportAccuracy(itsSetup->opts.accuracy, !HasXCMesh()           ? std::string(kNoAccuracyConsumerYet)
+        ReportAccuracy(itsSetup->opts.accuracy, !HasQuadratureMesh()           ? std::string(kNoAccuracyConsumerYet)
                                               : itsSetup->meshResolved ? std::string("the Becke XC mesh (sized by an earlier pilot)")
                                               : itsSetup->meshStated   ? std::string("the Becke XC mesh (stated: audited, never raised)")
                                               :                          std::string("the Becke XC mesh (climbed at the converged density)"));
@@ -313,7 +313,7 @@ bool MoleculeCalculation::RunStage(const SCFParams& asked)
     RebuildSampling();
     // The pilot builds a fresh iterator per raised mesh, so its re-convergences are counted here (OpenWork row, the atom's twin 00dcde5b0).
     const size_t pilotBefore=itsPilotCost.reconvergeIterations;
-    if (!itsPiloted && HasXCMesh() && !itsSetup->meshResolved && itsScf->Converged()) PilotMesh(params);
+    if (!itsPiloted && HasQuadratureMesh() && !itsSetup->meshResolved && itsScf->Converged()) PilotMesh(params);
     const size_t pilotIterations=itsPilotCost.reconvergeIterations-pilotBefore;
     itsIterations+=pilotIterations;
     if (!itsFitConfirmed && itsScf->Converged()) { itsFitConfirmed=true; CheckCoulombFit(itsDensity.get(), "converged"); }   // the seed's estimate, confirmed
@@ -530,7 +530,7 @@ GridAuditResult MoleculeCalculation::FoldAudit() const
     if (itsMeshSymmetry->MeshOps().size()<2)
         throw std::invalid_argument("qchem::MoleculeCalculation::FoldAudit: this run's mesh has no point group to fold under (C1, or the lab frame kept)");
     const bool folded=itsMeshSymmetry->AveragesDensityOverOrbits();
-    return AuditAgainst(itsSetup->xcMesh, FlippedFold(*itsMeshSymmetry),
+    return AuditAgainst(itsSetup->quadratureMesh, FlippedFold(*itsMeshSymmetry),
                         std::string("the same mesh ")+(folded ? "unfolded" : "folded"), "[fold audit]", "foldAudit");
 }
 
@@ -596,7 +596,7 @@ GridAuditResult MoleculeCalculation::AuditAgainst(const qcMesh::MeshParams& refe
         if (t.entries=="Exc" && t.maxAbsΔH>0.0) t.etaOn="measured";   // the XC mesh has no rigorous bound
     }
     const ClientConsumes c=Consumes();
-    ReportGridAudit(R, title, "Becke mesh ("+std::to_string(itsSetup->xcMesh.nRadial)+", "+std::to_string(itsSetup->xcMesh.angularDegree)+")",
+    ReportGridAudit(R, title, "Becke mesh ("+std::to_string(itsSetup->quadratureMesh.nRadial)+", "+std::to_string(itsSetup->quadratureMesh.angularDegree)+")",
                     c==ClientConsumes::Energy ? 'E' : 'H', opts.accuracy.Target(c, itsStructure->GetNumAtoms()));
     return R;
 }
@@ -628,10 +628,10 @@ MoleculeCalculation::CoulombAuditResult MoleculeCalculation::CoulombAudit(const 
     if (!wf || !itsDensity) throw std::logic_error("qchem::MoleculeCalculation::CoulombAudit before a converged density (the audit runs at a fixed D)");
     // An HF run sizes no mesh, so its references are the mesh-free routes: the exact J, or a Gaussian fit (RI-J HF).
     const bool referenceOnMesh=reference.route==H::HartreeRoute::Fit && !H::UsesCoulombFitBasis(reference);
-    if (!HasXCMesh() && referenceOnMesh)
+    if (!HasQuadratureMesh() && referenceOnMesh)
         throw std::invalid_argument("qchem::MoleculeCalculation::CoulombAudit: a Hartree-Fock run sizes no mesh, so its reference is the exact J "
                                     "(coulomb.route Exact) or a Gaussian fit (coulomb.fit Auxiliary + auxBasis)");
-    if (const auto a=H::AdmitCoulomb(*itsStructure, reference, itsSetup->xcMesh, itsSetup->opts.vxcFit); !a)
+    if (const auto a=H::AdmitCoulomb(*itsStructure, reference, itsSetup->quadratureMesh, itsSetup->opts.vxcFit); !a)
         throw std::invalid_argument("qchem::MoleculeCalculation::CoulombAudit: the reference route is refused -- "+a.Error());
     if (H::UsesCoulombFitBasis(reference) && reference.auxBasis.empty())
         throw std::invalid_argument("qchem::MoleculeCalculation::CoulombAudit: a Gaussian-fit reference must state its auxBasis (no policy names it here)");
@@ -653,7 +653,7 @@ MoleculeCalculation::CoulombAuditResult MoleculeCalculation::CoulombAudit(const 
                 return std::shared_ptr<const BasisSet::rFIT_CD_ABS>(G::CoulombFitFromFile(reference.auxBasis+".bsd", reference.auxBasis, itsStructure.get(),
                     G::Engine::MnD, m.angular==Angular::Spherical ? G::Angular::Spherical : G::Angular::Cartesian));
             });
-        const std::unique_ptr<H::rHamiltonian> ref(MakeHamiltonianOn(itsSetup->xcMesh, reference, slot, itsMeshSymmetry.get()));
+        const std::unique_ptr<H::rHamiltonian> ref(MakeHamiltonianOn(itsSetup->quadratureMesh, reference, slot, itsMeshSymmetry.get()));
         itsHam->RefreshForDensity(itsBasis, d);
         ref->RefreshForDensity(itsBasis, d);
         const EnergyBreakdown eRun=itsHam->GetTotalEnergy(d), eRef=ref->GetTotalEnergy(d);
@@ -726,7 +726,7 @@ qchem::Hamiltonian::rHamiltonian* MoleculeCalculation::MakeHamiltonianOn(const q
 std::string MoleculeCalculation::FitCaveat(double target) const
 {
     const auto& c=itsSetup->opts.coulomb;
-    if (!HasXCMesh() || !qchem::Hamiltonian::UsesCoulombFitBasis(c)) return "";
+    if (!HasQuadratureMesh() || !qchem::Hamiltonian::UsesCoulombFitBasis(c)) return "";
     std::ostringstream os;
     os<<" on the MESH's error; the "<<c.auxBasis<<" Coulomb fit's own J error is not on the mesh";
     if (itsFitResidual>=0.0)
@@ -740,11 +740,11 @@ void MoleculeCalculation::CheckCoulombFit(const qchem::ChargeDensity::rDM_CD* d,
     namespace rpt=qchem::report;
     namespace H=qchem::Hamiltonian;
     const RunOptions& opts=itsSetup->opts;
-    if (!d || !HasXCMesh() || !H::UsesCoulombFitBasis(opts.coulomb)) return;
+    if (!d || !HasQuadratureMesh() || !H::UsesCoulombFitBasis(opts.coulomb)) return;
     const size_t nAtoms=itsStructure->GetNumAtoms(), nFun=itsBasis->GetNumFunctions();
     // The predicted delta table: points ~ atoms x radial x the angular rule's (L+1)^2/3 (Lebedev), x functions x 8 bytes.
-    const double L=itsSetup->xcMesh.angularDegree;
-    const double points=double(nAtoms)*itsSetup->xcMesh.nRadial*(L+1.0)*(L+1.0)/3.0;
+    const double L=itsSetup->quadratureMesh.angularDegree;
+    const double points=double(nAtoms)*itsSetup->quadratureMesh.nRadial*(L+1.0)*(L+1.0)/3.0;
     const double bytes=points*double(nFun)*sizeof(double);
     const double target=opts.accuracy.Target(ClientConsumes::Energy, nAtoms);
     const std::string tag="[coulomb fit] ";
@@ -776,7 +776,7 @@ void MoleculeCalculation::CheckCoulombFit(const qchem::ChargeDensity::rDM_CD* d,
         H::CoulombRoute deltaRoute=opts.coulomb; deltaRoute.fit=H::CoulombFit::Delta; deltaRoute.auxBasis.clear();
         deltaRoute.metric=H::CoulombMetric::Auto; deltaRoute.constraint=H::ChargeConstraint::Auto;   // the Gaussian fit's axes (V-FIT-AXES) are not the δ route's
         const H::CoulombFitSlot<double> none;   // the delta route reads no fit basis
-        const std::unique_ptr<H::rHamiltonian> ref(MakeHamiltonianOn(itsSetup->xcMesh, deltaRoute, none));
+        const std::unique_ptr<H::rHamiltonian> ref(MakeHamiltonianOn(itsSetup->quadratureMesh, deltaRoute, none));
         ref->RefreshForDensity(itsBasis, d);
         Jdelta=eee(*ref);
         itsHam->RefreshForDensity(itsBasis, d);   // a read of the run's own Hartree at d (every iteration refreshes it again)
@@ -803,7 +803,7 @@ void MoleculeCalculation::CheckCoulombFit(const qchem::ChargeDensity::rDM_CD* d,
 }
 
 //! A pseudopotential run needs no term of its own here: MoleculeSetup refuses it with any model but LDA or PADE (PseudopotentialIsLDA).
-bool MoleculeCalculation::HasXCMesh() const {return qchem::Hamiltonian::IsDFT(*itsSetup->opts.model);}
+bool MoleculeCalculation::HasQuadratureMesh() const {return qchem::Hamiltonian::IsDFT(*itsSetup->opts.model);}
 
 ClientConsumes MoleculeCalculation::Consumes() const {return itsGeometryPoint ? ClientConsumes::MatrixElements : ClientConsumes::Energy;}
 
@@ -848,7 +848,7 @@ void MoleculeCalculation::PilotMesh(const SCFParams& params)
     const bool   onE=c==ClientConsumes::Energy;
     const double target=itsSetup->opts.accuracy.Target(c, itsStructure->GetNumAtoms());
     const qcMesh::BeckeLadderCalibration cal{.angRot=0.0};   // the ladder's rungs unrotated, as the entry rung is (the rotation is a cubic-site calibration)
-    const qcMesh::MeshParams entry=itsSetup->xcMesh;
+    const qcMesh::MeshParams entry=itsSetup->quadratureMesh;
     const std::string tag="[mesh pilot] ";
     const std::streamsize prec0=std::cout.precision();
     report::FormatGuard keep(std::cout);
@@ -893,7 +893,7 @@ void MoleculeCalculation::PilotMesh(const SCFParams& params)
             return p;
         };
         itsHam->RefreshForDensity(itsBasis, d);
-        probes.emplace(MeshName(itsSetup->xcMesh), sample(*itsHam));
+        probes.emplace(MeshName(itsSetup->quadratureMesh), sample(*itsHam));
         auto probe=[&](const qcMesh::MeshParams& m) -> const Probe&
         {
             if (auto it=probes.find(MeshName(m)); it!=probes.end()) return it->second;
@@ -940,7 +940,7 @@ void MoleculeCalculation::PilotMesh(const SCFParams& params)
             return qcMesh::BeckeRungDifference(worst, qcMesh::MeshSumRoundoff(pointsAtMost(a), scale)+qcMesh::MeshSumRoundoff(pointsAtMost(b), scale));
         };
         const int cap = qcMesh::BeckePilotMaxRaises(qcMesh::BeckePilotRoleOf(stated), round);   // THE rule (qchem.Mesh.BeckeClimb), as the solid
-        const qcMesh::BeckeClimbResult climb=qcMesh::ClimbBeckeLadder(itsSetup->xcMesh, target, cal, distance, cap, {}, climbBefore);   // a confirming round carries the ratios
+        const qcMesh::BeckeClimbResult climb=qcMesh::ClimbBeckeLadder(itsSetup->quadratureMesh, target, cal, distance, cap, {}, climbBefore);   // a confirming round carries the ratios
         climbBefore=climb.steps;
         itsPilotCost.rounds=round+1;
         rpt::json steps=rpt::json::array();
@@ -974,7 +974,7 @@ void MoleculeCalculation::PilotMesh(const SCFParams& params)
         }
         const char* end = climb.end==qcMesh::BeckeClimbResult::End::Settled ? "settled"
                         : climb.end==qcMesh::BeckeClimbResult::End::AxisEnd ? "axisEnd" : "raiseCap";
-        rpt::Set("round", round); rpt::Set("from", MeshName(itsSetup->xcMesh)); rpt::Set("to", MeshName(climb.mesh));
+        rpt::Set("round", round); rpt::Set("from", MeshName(itsSetup->quadratureMesh)); rpt::Set("to", MeshName(climb.mesh));
         rpt::Set("raises", climb.raises); rpt::Set("end", end); rpt::Set("steps", steps);
         if (climb.end==qcMesh::BeckeClimbResult::End::AxisEnd) endWhy=climb.why;
         if (stated)
@@ -983,7 +983,7 @@ void MoleculeCalculation::PilotMesh(const SCFParams& params)
             itsPilotCost.settled=!over && climb.end==qcMesh::BeckeClimbResult::End::Settled;
             break;
         }
-        std::cout<<tag<<"round "<<round<<"  "<<(round==0 ? "climb" : "confirming audit")<<" at this D: "<<MeshName(itsSetup->xcMesh);
+        std::cout<<tag<<"round "<<round<<"  "<<(round==0 ? "climb" : "confirming audit")<<" at this D: "<<MeshName(itsSetup->quadratureMesh);
         if (climb.raises>0) std::cout<<" -> "<<MeshName(climb.mesh)<<" in "<<climb.raises<<" raise(s)";
         std::cout<<"; "<<(climb.end==qcMesh::BeckeClimbResult::End::Settled ? std::string("both axes meet the target")+FitCaveat(target)
                        : climb.end==qcMesh::BeckeClimbResult::End::AxisEnd ? climb.why : std::string("one raise, audited at the next round's D"))<<std::endl;
@@ -993,7 +993,7 @@ void MoleculeCalculation::PilotMesh(const SCFParams& params)
         // An XC-mesh edit, not a GridEdit: lane S takes it with its XCMeshInvariance policy (OOD-SOLID-Cleanup row "Setup edits by
         // copy-and-patch move onto SetupEdit", split 2026-12-02).
         auto next=std::make_shared<MoleculeSetup>(*itsSetup);
-        next->xcMesh=climb.mesh;
+        next->quadratureMesh=climb.mesh;
         itsSetup=next;
         itsCarry=std::make_unique<const Carry>(MakeCarry());
         BuildGraph();
@@ -1002,7 +1002,7 @@ void MoleculeCalculation::PilotMesh(const SCFParams& params)
         policy::ReportGDMEnergyFloor(itsScf->EnergyFloor());
         itsPilotCost.reconvergeIterations+=itsScf->GetIterationCount();
         RebuildSampling();
-        if (!itsScf->Converged()) { itsPilotCost.settled=false; endWhy="the re-convergence on "+MeshName(itsSetup->xcMesh)+" did not converge"; break; }
+        if (!itsScf->Converged()) { itsPilotCost.settled=false; endWhy="the re-convergence on "+MeshName(itsSetup->quadratureMesh)+" did not converge"; break; }
     }
     // FREEZE (§2 rule 4): a session steps every later point on this mesh.  A stated mesh stays stated (it was never the pilot's to move).
     if (!stated)
@@ -1016,24 +1016,24 @@ void MoleculeCalculation::PilotMesh(const SCFParams& params)
     // the round COUNT is `auditRounds` (the solid's spelling): `rounds` is the array of round rows above, which this Set used to OVERWRITE
     rpt::Set("auditRounds", itsPilotCost.rounds); rpt::Set("referencesBuilt", itsPilotCost.referencesBuilt);
     rpt::Set("reconvergeIterations", (long)itsPilotCost.reconvergeIterations); rpt::Set("settled", itsPilotCost.settled);
-    rpt::Set("statedOver", itsPilotCost.statedOver); rpt::Set("mesh", MeshName(itsSetup->xcMesh));
+    rpt::Set("statedOver", itsPilotCost.statedOver); rpt::Set("mesh", MeshName(itsSetup->quadratureMesh));
     const std::string cost=std::to_string(itsPilotCost.rounds)+" round(s), "+std::to_string(itsPilotCost.referencesBuilt)+" reference Hamiltonian(s), "
                           +std::to_string(itsPilotCost.reconvergeIterations)+" re-convergence iteration(s)";
     if (itsPilotCost.statedOver)
     {
-        std::cout<<tag<<"WARNING: the STATED XC mesh "<<MeshName(itsSetup->xcMesh)<<" misses the target "<<target<<"; honoured (leave the mesh unstated to let the run size it)"<<std::endl;
-        policy::Report("StatedXCMeshMissesEps", "the stated Becke XC mesh "+MeshName(itsSetup->xcMesh)+" is kept", policy::Verdict::Warn,
+        std::cout<<tag<<"WARNING: the STATED XC mesh "<<MeshName(itsSetup->quadratureMesh)<<" misses the target "<<target<<"; honoured (leave the mesh unstated to let the run size it)"<<std::endl;
+        policy::Report("StatedXCMeshMissesEps", "the stated Becke XC mesh "+MeshName(itsSetup->quadratureMesh)+" is kept", policy::Verdict::Warn,
                        "a stated mesh is honoured, never raised (pin 31 rule 3), and its delivered error is over the target "+std::to_string(target)
                        +" on "+(onE ? "|ΔE|" : "max|ΔH_ij|"));
     }
     else if (!stated && itsPilotCost.settled)
-        policy::Report("MolecularXCMeshSettled", "the Becke XC mesh "+MeshName(itsSetup->xcMesh)+" (entered at "+MeshName(entry)+")", policy::Verdict::Choose,
+        policy::Report("MolecularXCMeshSettled", "the Becke XC mesh "+MeshName(itsSetup->quadratureMesh)+" (entered at "+MeshName(entry)+")", policy::Verdict::Choose,
                        "climbed at the converged density until both axes meet the target "+std::to_string(target)+" on "+(onE ? "|ΔE|" : "max|ΔH_ij|")
                        +FitCaveat(target)+"; "+cost);
     else if (!stated)
     {
-        std::cout<<tag<<"WARNING: the XC mesh is NOT SETTLED at "<<MeshName(itsSetup->xcMesh)<<": "<<endWhy<<std::endl;
-        policy::Report("MolecularXCMeshNotSettled", "the Becke XC mesh stops at "+MeshName(itsSetup->xcMesh), policy::Verdict::Warn,
+        std::cout<<tag<<"WARNING: the XC mesh is NOT SETTLED at "<<MeshName(itsSetup->quadratureMesh)<<": "<<endWhy<<std::endl;
+        policy::Report("MolecularXCMeshNotSettled", "the Becke XC mesh stops at "+MeshName(itsSetup->quadratureMesh), policy::Verdict::Warn,
                        endWhy+"; the delivered error may be over the target "+std::to_string(target)+"; "+cost);
     }
 }
@@ -1128,10 +1128,10 @@ void MoleculeCalculation::RecordState(StateRecord& r, double kT) const
     }
     // ---- WARM: what moves the converged state without changing what D is a matrix over ----
     if (*o.model==Model::Xalpha) fp.warmNum["xc.xalpha"]={o.xalpha};
-    if (HasXCMesh())
+    if (HasQuadratureMesh())
     {
-        fp.warmNum["grids.xcMeshRadial"]={double(itsSetup->xcMesh.nRadial)};
-        fp.warmNum["grids.xcMeshDegree"]={double(itsSetup->xcMesh.angularDegree)};
+        fp.warmNum["grids.xcMeshRadial"]={double(itsSetup->quadratureMesh.nRadial)};
+        fp.warmNum["grids.xcMeshDegree"]={double(itsSetup->quadratureMesh.angularDegree)};
         fp.recordNum["accuracy.eps"]={o.accuracy.eps};   // RECORDED: the grids.* entries judge its effect; SizedBySavedState reads it
         fp.warmNum["xc.fit"]={double(int(o.vxcFit))};
     }
@@ -1159,8 +1159,8 @@ std::shared_ptr<const MoleculeSetup> SizedBySavedState(const std::shared_ptr<con
     // An XC-mesh edit, not a GridEdit: lane S takes it with its XCMeshInvariance policy (OOD-SOLID-Cleanup row "Setup edits by
     // copy-and-patch move onto SetupEdit", split 2026-12-02).
     auto adopted=std::make_shared<MoleculeSetup>(*setup);
-    adopted->xcMesh.nRadial=int(*nR);
-    adopted->xcMesh.angularDegree=int(*L);
+    adopted->quadratureMesh.nRadial=int(*nR);
+    adopted->quadratureMesh.angularDegree=int(*L);
     adopted->meshResolved=true;
     std::ostringstream os;
     os<<"the saved state's XC mesh ("<<int(*nR)<<" radial, degree "<<int(*L)<<") was sized for this accuracy (eps "<<*eps<<")";

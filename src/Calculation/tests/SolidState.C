@@ -674,7 +674,7 @@ void ExpectFieldMixerExactResume(double kerkerG0)
     const std::string path=TempPath("ck1_si_fieldmix_m1_"+std::to_string(int(kerkerG0*10))+".h5");
     RunOptions o=Options(1, path);               // POLARIZED: the (ρ,m) mixer, as on the TiO2 / NiO campaign decks
     o.accelerator=SCFAccelerators::Type::Null;
-    SolidXCMesh(o).cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke);     // the singles route: rho[D] only through the N4 correction
+    SolidQuadratureMesh(o).cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke);     // the singles route: rho[D] only through the N4 correction
     double saved=0.0;
     {
         o.scf=p; auto calc=SolidCalculation::Prepare(SolidSetup::Resolve(*si.lat, si.mol, o)).TakeValue(); (void)calc->Converge();
@@ -799,7 +799,7 @@ TEST(SolidState, AnOverTargetSamplerIsFlaggedAndTightenedOnceAtTheNextSCF)
     p.Mixer=SCFParams::Mixing::Kerker; p.KerkerG0=1.0; p.StartingRelaxRo=0.4;   // Kerker at relax 1 diverges on this Si cell
     RunOptions o{.Nelec=8, .multiplicity=0, .species={{"Si",4}}, .label="sampler"};
     o.accelerator=SCFAccelerators::Type::Null;
-    SolidXCMesh(o).cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke);     // the singles route: the N4 correction is NUFFT-sampled every iteration
+    SolidQuadratureMesh(o).cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke);     // the singles route: the N4 correction is NUFFT-sampled every iteration
     o.solid.grid.samplerEta=1e-3;   // ~150x below the measured 0.147: the NUFFT runs over its tau, by an error still far below what moves the SCF
     std::vector<std::optional<double>> col;
     testing::internal::CaptureStdout();
@@ -833,7 +833,7 @@ TEST(SolidState, TheDefaultSamplerCalibrationMeetsItsTarget)
     p.Mixer=SCFParams::Mixing::Kerker; p.KerkerG0=1.0; p.StartingRelaxRo=0.4;
     RunOptions o{.Nelec=8, .multiplicity=0, .species={{"Si",4}}, .label="sampler"};
     o.accelerator=SCFAccelerators::Type::Null;
-    SolidXCMesh(o).cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke);
+    SolidQuadratureMesh(o).cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke);
     std::vector<std::optional<double>> col;
     o.scf=p; auto calc=SolidCalculation::Prepare(SolidSetup::Resolve(*si.lat, si.mol, o), [&col](const SCFIterator::IterationRow& r){ col.push_back(r.eb.charge.samplingOverTau); }).TakeValue(); (void)calc->Converge();
     ASSERT_TRUE(calc->Result());

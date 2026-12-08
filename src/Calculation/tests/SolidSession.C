@@ -44,14 +44,14 @@ RunOptions SiGamma(bool imposed=false, bool statedRasters=true)
 {
     RunOptions o; o.Nelec=8; o.solid.densityEcut=20.0; o.imposeSymmetry=imposed; o.label="pes";
     o.scf=Tight();                   // a single point's settings (R10); a session states its own per stage
-    o.solid.xcMeshSymmetric=false;   // a session's free setup: the plain XC mesh, the same at every geometry (SolidSession requires it)
+    o.solid.quadratureMeshSymmetric=false;   // a session's free setup: the plain XC mesh, the same at every geometry (SolidSession requires it)
     // The SESSION machinery's gates state the rasters (accuracy 0: the ball's own), so a session point and a single point sample on the
     // same grids -- C2 step 3 sizes them by what the client consumes (a session: matrix elements; a single point: the energy), which
     // SessionSizesItsRastersOnMatrixElements gates on its own.
     if (statedRasters) o.accuracy.eps=0.0;
     // ... and the XC mesh: a session point is a geometry run, which pin 31 sends to Becke while the single point's Auto picks uniform on
     // Si Γ -- the machinery gates compare the two on ONE stated mesh (the uniform one, as before pin 31).
-    if (statedRasters) SolidXCMesh(o).cellKind=qcMesh::UnitCellKind::Uniform;
+    if (statedRasters) SolidQuadratureMesh(o).cellKind=qcMesh::UnitCellKind::Uniform;
     return o;
 }
 const GaussianBasisRecipe kSiBasis{.data=BasisSet::Gaussian::BasisSetData::SIPP_SR};
@@ -87,7 +87,7 @@ std::shared_ptr<const SolidSetup> SiImposedBeckeSetup(const std::vector<rvec3_t>
     UnitCell cell(*mat.cell);
     if (at) cell.MoveSites(*at);
     RunOptions o=SiGamma(/*imposed*/true, /*statedRasters*/true);
-    SolidXCMesh(o).cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke);   // the facade's xcMesh holds the Becke recipe
+    SolidQuadratureMesh(o).cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke);   // the facade's quadratureMesh holds the Becke recipe
     return SolidSetup::Resolve(Lattice_3D(cell, ivec3_t(1,1,1)), kSiBasis, o);
 }
 } // namespace
@@ -143,7 +143,7 @@ TEST(SolidSession, SessionSizesItsRastersOnMatrixElements)
     // facade's own choice, sized on the nested ladder, is GeometryRunPicksAndSizesTheBeckeMesh_Long.  (A bare cellKind Becke is
     // BeckeXCParams(), (40, 2.0, 29); this gate STATES a deliberately coarse (30, 1.0, Lebedev 5) one -- its subject is the raster terms,
     // and the calibrated mesh costs 107 s here against 17 s.  The audit reads 1.8e-2 per element on it: OVER, and honoured.)
-    SolidXCMesh(o).cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke); SolidXCMesh(o).nRadial=30; SolidXCMesh(o).mhl_alpha=1.0; SolidXCMesh(o).angularDegree=5; SolidXCMesh(o).angRot=0.0;
+    SolidQuadratureMesh(o).cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke); SolidQuadratureMesh(o).nRadial=30; SolidQuadratureMesh(o).mhl_alpha=1.0; SolidQuadratureMesh(o).angularDegree=5; SolidQuadratureMesh(o).angRot=0.0;
     o.scf=Tight(1e-7);   // why 1e-7, not 1e-8: below
     const auto setup=SolidSetup::Resolve(Lattice_3D(*mat.cell, ivec3_t(1,1,1)), kSiBasis, o);
     ASSERT_FALSE(setup->rastersResolved) << "the default setup self-calibrates";
@@ -230,7 +230,7 @@ TEST(SolidSession, GeometryRunPicksAndSizesTheBeckeMesh_Long)
     RunOptions o=SiGamma(false, /*statedRasters*/false);
     o.solid.densityEcut=-1.0;
     const auto setup=SolidSetup::Resolve(Lattice_3D(*mat.cell, ivec3_t(1,1,1)), kSiBasis, o);
-    ASSERT_EQ(setup->xcMesh.cellKind, qcMesh::UnitCellKind::Uniform) << "the premise: Auto routes this system's energy run to the uniform raster";
+    ASSERT_EQ(setup->quadratureMesh.cellKind, qcMesh::UnitCellKind::Uniform) << "the premise: Auto routes this system's energy run to the uniform raster";
 
     // Δρ/N 1e-7, not Tight()'s 1e-8 (user, 2026-11-10): the pilot RE-converges from an already-converged D, and GDM descends E, which
     // resolves a density change δ only as δ²·E -- at 1e-8 that is ~1e-15 Ha on Si's 7.1 Ha, the energy's roundoff floor.  There GDM's
@@ -241,7 +241,7 @@ TEST(SolidSession, GeometryRunPicksAndSizesTheBeckeMesh_Long)
     std::vector<rvec3_t> R=ref.R;
     ASSERT_TRUE(pes.ConvergeAt(ref.cell, R));
     const SolidCalculation& c=*pes.Current();
-    const qcMesh::MeshParams xc=c.ResolvedXCMesh();
+    const qcMesh::MeshParams xc=c.ResolvedQuadratureMesh();
     ASSERT_EQ(xc.cellKind, qcMesh::UnitCellKind::Becke) << "a geometry run's XC follows the atoms";
     EXPECT_GT(xc.nRadial, qcMesh::BeckeXCParams().nRadial) << "the energy-calibrated default does not meet 1e-5 per element on Si Gamma";
     EXPECT_TRUE(c.PilotCost().settled);
@@ -254,7 +254,7 @@ TEST(SolidSession, GeometryRunPicksAndSizesTheBeckeMesh_Long)
 
     const double eps=o.accuracy.eps;   // per matrix element on a geometry run (GridAccuracy::Target)
     const qcMesh::BeckeLadderCalibration cal;   // two rungs up on the angular axis, one on the radial
-    const auto A=c.XCMeshAudit(*qcMesh::BeckeRadialRungAbove(*qcMesh::BeckeAngularRungAbove(*qcMesh::BeckeAngularRungAbove(xc, cal), cal)));
+    const auto A=c.MeshAudit(*qcMesh::BeckeRadialRungAbove(*qcMesh::BeckeAngularRungAbove(*qcMesh::BeckeAngularRungAbove(xc, cal), cal)));
     ASSERT_TRUE(A) << A.Error().Summary();
     double dXC=0.0;
     for (const auto& t : A->terms) if (t.entries=="Exc") dXC=std::max(dXC, t.maxAbsΔH);
@@ -271,8 +271,8 @@ TEST(SolidSession, GeometryRunPicksAndSizesTheBeckeMesh_Long)
 
     R[1].x+=0.05;
     ASSERT_TRUE(pes.ConvergeAt(ref.cell, R));
-    EXPECT_EQ(pes.Current()->ResolvedXCMesh().nRadial, xc.nRadial) << "a later point samples on the XC mesh the first point settled";
-    EXPECT_EQ(pes.Current()->ResolvedXCMesh().angularDegree, xc.angularDegree);
+    EXPECT_EQ(pes.Current()->ResolvedQuadratureMesh().nRadial, xc.nRadial) << "a later point samples on the XC mesh the first point settled";
+    EXPECT_EQ(pes.Current()->ResolvedQuadratureMesh().angularDegree, xc.angularDegree);
 }
 
 TEST(SolidSession, RefusalsAreOutcomesAndAWrongCountThrows)
@@ -304,7 +304,7 @@ TEST(SolidSession, RefusalsAreOutcomesAndAWrongCountThrows)
     EXPECT_THROW((void)fixed.ConvergeAt(fr.cell, moved), std::invalid_argument);
 
     // A FREE setup whose XC mesh follows the group detected at each geometry would switch meshes along a path: refused at once.
-    RunOptions sym=SiGamma(); sym.solid.xcMeshSymmetric=true;
+    RunOptions sym=SiGamma(); sym.solid.quadratureMeshSymmetric=true;
     const auto symSetup=SolidSetup::Resolve(Lattice_3D(*mat.cell, ivec3_t(1,1,1)), kSiBasis, sym);
     EXPECT_THROW(SolidSession(symSetup, {SCFStage{Tight(), SCFAccelerators::Type::Auto}}), std::invalid_argument);
 }

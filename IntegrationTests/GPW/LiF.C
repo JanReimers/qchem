@@ -17,7 +17,7 @@ namespace
 namespace fs=std::filesystem;
 // Li q1 (lane B's light-PP config) at Γ, the plain atom-centred mesh (a displacement path needs it), the Becke recipe BeckeXCParams() (40, 2.0,
 // Lebedev 29) STATED field by field: the audit reads THIS mesh's curvature error.  (Until 2026-11-26 the deck said cellKind Becke alone, which
-// then meant this recipe stated; the kind alone now means "sized by eps" (RunOptions::xcMeshKindOnly), which would climb the mesh away.)
+// then meant this recipe stated; the kind alone now means "sized by eps" (RunOptions::quadratureMeshKindOnly), which would climb the mesh away.)
 // The vet-stage trim (pin 22) is STATED so both geometries carry the same basis.
 nlohmann::json LiFDeck(double dx)
 {
@@ -66,7 +66,7 @@ Audited RunAudited(double dx, const std::string& tag)
 // Lane B's k222 calibration (CP2K -3.78e-5): (20,24) -1.34e-4, (40,36) -2.08e-5, (60,48) -2.63e-5.
 // Thresholds: each audit to 10% of its measured value, the curvature error to 15% -- a mesh change, or an audit that stops reading the
 // frozen D, moves them by far more.
-TEST(GPW_LiF, Γ_Becke_XCMeshAuditReadsTheCurvatureError_Long)
+TEST(GPW_LiF, Γ_Becke_MeshAuditReadsTheCurvatureError_Long)
 {
     const Audited e0=RunAudited(0.0, "0"), e1=RunAudited(0.1, "p10");
     const double curvature=e1.energy-e0.energy, meshError=e1.dExc-e0.dExc;

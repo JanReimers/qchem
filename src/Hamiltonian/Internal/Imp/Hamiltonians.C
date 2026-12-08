@@ -75,20 +75,20 @@ std::vector<std::shared_ptr<ExFunctional>> OrDefaultLDA(std::vector<std::shared_
 }
 } //anon
 
-bool BuildsXCQuadrature(const qcMesh::MeshParams& xcMesh, VxcFit fit)
+bool BuildsXCQuadrature(const qcMesh::MeshParams& quadratureMesh, VxcFit fit)
 {
     // BuildTerms' resolution, folded: Auto reads the grid (Delta on Becke, PlaneWave on the raster), a stated Delta or Auxiliary builds its
     // points on any mesh, and any plane-wave fit on a Becke mesh samples its ball at the Becke points.  BuildTerms checks the two agree.
-    const bool becke = xcMesh.cellKind==qcMesh::UnitCellKind::Becke;
+    const bool becke = quadratureMesh.cellKind==qcMesh::UnitCellKind::Becke;
     return becke || fit==VxcFit::Delta || fit==VxcFit::Auxiliary;
 }
 
-qcMesh::MeshParams XCQuadratureParams(const qcMesh::MeshParams& xcMesh, std::vector<std::shared_ptr<ExFunctional>> functional)
+qcMesh::MeshParams XCQuadratureParams(const qcMesh::MeshParams& quadratureMesh, std::vector<std::shared_ptr<ExFunctional>> functional)
 {
     // The functionals' GridCutoffFactor() sets how dense the fit grid must be (the CP2K REL_CUTOFF seam); the parts share ONE Vxc fit
     // basis, so it takes the DENSEST of them.
     const std::vector<std::shared_ptr<ExFunctional>> parts=OrDefaultLDA(std::move(functional));
-    qcMesh::MeshParams mp=xcMesh;
+    qcMesh::MeshParams mp=quadratureMesh;
     mp.relCutoff=parts.front()->GridCutoffFactor();
     for (const auto& f : parts) mp.relCutoff=max(mp.relCutoff, f->GridCutoffFactor());
     return mp;
@@ -165,7 +165,7 @@ BasisSet::FoldPlan FoldPlanOf(const cbs_t& bs)
 } //anon
 
 void Ham_PW_DFT::BuildTerms(const st_t& st, const cbs_t* bs, const CoulombFitSlot<dcmplx>& coulombFit, double numElectrons, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry, const Pseudopotential::LocalPotential* loc,
-                            const Pseudopotential::SeparablePotential* nl, const qcMesh::MeshParams& xcMesh,
+                            const Pseudopotential::SeparablePotential* nl, const qcMesh::MeshParams& quadratureMesh,
                             XCRoute route, std::vector<HubbardManifold> hubbard, std::vector<std::shared_ptr<ExFunctional>> functional,
                             ChargeDensity::LatticeSummedSet vxcAux, std::shared_ptr<const GGAFunctional> gga, std::shared_ptr<const XCQuadrature> given)
 {
@@ -202,11 +202,11 @@ void Ham_PW_DFT::BuildTerms(const st_t& st, const cbs_t* bs, const CoulombFitSlo
     // the Hartree charge diagnostic (D-PW-HARTREE-N; it was 0, off, before every constructor took N).
     Add(new Vee_Fit<dcmplx>(Fitting::MakeGSpaceDensityFitter(CFitBasis), numElectrons, CFitBasis));
     // The FIT/GRID separation (doc/SymmetryUpgradePlan.md §6a, user 2026-08-01): WHICH fit basis
-    // represents v_xc (VxcFit) and WHICH real-space grid quadratures it (xcMesh.cellKind) are
+    // represents v_xc (VxcFit) and WHICH real-space grid quadratures it (quadratureMesh.cellKind) are
     // ORTHOGONAL choices.  Auto = the historical pairing (Delta on Becke, PlaneWave on the raster).
     // The route ANNOUNCES itself (user pin: the console always says which XC route is in play --
     // this is the one selection site).
-    const bool becke = xcMesh.cellKind==qcMesh::UnitCellKind::Becke;
+    const bool becke = quadratureMesh.cellKind==qcMesh::UnitCellKind::Becke;
     const VxcFit fit = route.fit;
     // ★★★ AUTO NOW READS THE GRID ALONE.  The rule used to be `becke || polarized`, and the `polarized`
     // half was a CONFLATION of two orthogonal things (user, 2026-08-28: *"polarization and XC grids ... in
@@ -238,7 +238,7 @@ void Ham_PW_DFT::BuildTerms(const st_t& st, const cbs_t* bs, const CoulombFitSlo
     // rho[D] on Becke points IS the delta cell, and a plane-wave-fitted v of rho[D] would break H = dE/dD.
     const bool ballOnBecke = resolved==VxcFit::PlaneWave && becke;
     // The user's mesh knobs (WHICH POINTS) + the functional's fit-grid density; the REPRESENTATION travels as its own argument.
-    const qcMesh::MeshParams xc=XCQuadratureParams(xcMesh, parts);
+    const qcMesh::MeshParams xc=XCQuadratureParams(quadratureMesh, parts);
 
     // ONE factory call and ONE ask for XC terms, whatever the combination (2026-08-22).  The fit basis
     // comes back CARRYING its quadrature -- delta functions on a Becke or uniform cell mesh, or plane
@@ -273,7 +273,7 @@ void Ham_PW_DFT::BuildTerms(const st_t& st, const cbs_t* bs, const CoulombFitSlo
         // this one reads as the fit basis's OWN construction over an already-built mesh.
         qchem::report::Timed timed("setup: Vxc fit basis (mesh build is its child)");
         const bool buildsQuadrature = resolved==VxcFit::Delta || ballOnBecke || resolved==VxcFit::Auxiliary;
-        if (buildsQuadrature!=BuildsXCQuadrature(xcMesh, fit))
+        if (buildsQuadrature!=BuildsXCQuadrature(quadratureMesh, fit))
             throw std::logic_error("Ham_PW_DFT: BuildsXCQuadrature disagrees with the route's own resolution -- update the one or the other");
         if (buildsQuadrature && given)
             quadrature=HandedInQuadrature(*given, xc, meshMaker, symmetry);   // built ONCE elsewhere, checked against this call's inputs
@@ -369,36 +369,36 @@ void Ham_PW_DFT::BuildTerms(const st_t& st, const cbs_t* bs, const CoulombFitSlo
 
 // Explicit-models ctor: the caller owns the models (itsOwnedLocal/Sep stay null).
 Ham_PW_DFT::Ham_PW_DFT(const st_t& st, const cbs_t* bs, const CoulombFitSlot<dcmplx>& coulombFit, double numElectrons, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry, const Pseudopotential::LocalPotential* loc,
-                       const Pseudopotential::SeparablePotential* nl, const qcMesh::MeshParams& xcMesh)
+                       const Pseudopotential::SeparablePotential* nl, const qcMesh::MeshParams& quadratureMesh)
     : cHamiltonianImp(SpinGroup::UnPolarized)
 {
-    BuildTerms(st, bs, coulombFit, numElectrons, meshMaker, symmetry, loc, nl, xcMesh);
+    BuildTerms(st, bs, coulombFit, numElectrons, meshMaker, symmetry, loc, nl, quadratureMesh);
 }
 
 // Single-species convenience ctor: the 1-species case of the multi-species build.
 Ham_PW_DFT::Ham_PW_DFT(const st_t& st, const cbs_t* bs, const CoulombFitSlot<dcmplx>& coulombFit, double numElectrons, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry, const std::string& element,
-                       const std::string& functional, int valence, const qcMesh::MeshParams& xcMesh)
+                       const std::string& functional, int valence, const qcMesh::MeshParams& quadratureMesh)
     : cHamiltonianImp(SpinGroup::UnPolarized)
 {
-    BuildFromGTH(st, bs, coulombFit, numElectrons, meshMaker, symmetry, {{element, valence}}, functional, xcMesh);
+    BuildFromGTH(st, bs, coulombFit, numElectrons, meshMaker, symmetry, {{element, valence}}, functional, quadratureMesh);
 }
 
 // Multi-species convenience ctor.
 Ham_PW_DFT::Ham_PW_DFT(const st_t& st, const cbs_t* bs, const CoulombFitSlot<dcmplx>& coulombFit, double numElectrons, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry, std::initializer_list<std::pair<std::string,int>> species,
-                       const std::string& functional, const qcMesh::MeshParams& xcMesh)
+                       const std::string& functional, const qcMesh::MeshParams& quadratureMesh)
     : cHamiltonianImp(SpinGroup::UnPolarized)
 {
-    BuildFromGTH(st, bs, coulombFit, numElectrons, meshMaker, symmetry, std::vector<std::pair<std::string,int>>(species), functional, xcMesh);
+    BuildFromGTH(st, bs, coulombFit, numElectrons, meshMaker, symmetry, std::vector<std::pair<std::string,int>>(species), functional, quadratureMesh);
 }
 
 // Multi-species, runtime vector form (LiCoO2 / f-oxides: distinct elements collected at run time).
 Ham_PW_DFT::Ham_PW_DFT(const st_t& st, const cbs_t* bs, const CoulombFitSlot<dcmplx>& coulombFit, double numElectrons, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry, const std::vector<std::pair<std::string,int>>& species,
-                       const std::string& functional, const qcMesh::MeshParams& xcMesh, XCRoute fit, SpinGroup g,
+                       const std::string& functional, const qcMesh::MeshParams& quadratureMesh, XCRoute fit, SpinGroup g,
                        std::vector<HubbardManifold> hubbard, std::vector<std::shared_ptr<ExFunctional>> xc,
                        ChargeDensity::LatticeSummedSet vxcAux, std::shared_ptr<const GGAFunctional> gga, std::shared_ptr<const XCQuadrature> given)
     : cHamiltonianImp(g)
 {
-    BuildFromGTH(st, bs, coulombFit, numElectrons, meshMaker, symmetry, species, functional, xcMesh, fit, std::move(hubbard), std::move(xc), std::move(vxcAux),
+    BuildFromGTH(st, bs, coulombFit, numElectrons, meshMaker, symmetry, species, functional, quadratureMesh, fit, std::move(hubbard), std::move(xc), std::move(vxcAux),
                  std::move(gga), std::move(given));
 }
 
@@ -407,7 +407,7 @@ Ham_PW_DFT::Ham_PW_DFT(const st_t& st, const cbs_t* bs, const CoulombFitSlot<dcm
 // FormFactor(a->itsZ,...) dispatches to the right species).  The owned models outlive the terms (members,
 // destroyed after the cHamiltonian base that holds them), so each term's &loc/&nl stays valid for the run.
 void Ham_PW_DFT::BuildFromGTH(const st_t& st, const cbs_t* bs, const CoulombFitSlot<dcmplx>& coulombFit, double numElectrons, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry, const std::vector<std::pair<std::string,int>>& species,
-                              const std::string& functional, const qcMesh::MeshParams& xcMesh, XCRoute fit,
+                              const std::string& functional, const qcMesh::MeshParams& quadratureMesh, XCRoute fit,
                               std::vector<HubbardManifold> hubbard, std::vector<std::shared_ptr<ExFunctional>> xc,
                               ChargeDensity::LatticeSummedSet vxcAux, std::shared_ptr<const GGAFunctional> gga, std::shared_ptr<const XCQuadrature> given)
 {
@@ -428,7 +428,7 @@ void Ham_PW_DFT::BuildFromGTH(const st_t& st, const cbs_t* bs, const CoulombFitS
     }
     itsOwnedLocal=loc;
     itsOwnedSep  =sep;
-    BuildTerms(st, bs, coulombFit, numElectrons, meshMaker, symmetry, loc.get(), sep.get(), xcMesh, fit, std::move(hubbard), std::move(xc), std::move(vxcAux),
+    BuildTerms(st, bs, coulombFit, numElectrons, meshMaker, symmetry, loc.get(), sep.get(), quadratureMesh, fit, std::move(hubbard), std::move(xc), std::move(vxcAux),
                std::move(gga), std::move(given));
 }
 

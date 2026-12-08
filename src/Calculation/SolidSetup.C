@@ -17,7 +17,7 @@ import qchem.Hamiltonian.Factory;             // HubbardManifold, VxcFit
 import qchem.SCFAccelerator.Factory;          // Type, AcceleratorParams
 import qchem.ChargeDensity.Seed;              // SeedStrategy
 import qchem.Mesh;                            // qcMesh::MeshParams / UnitCellKind
-import qchem.Mesh.XCPolicy;                   // qcMesh::XCMeshDefault (the BeckeXCParams recipe under Auto)
+import qchem.Mesh.XCPolicy;                   // qcMesh::QuadratureMeshDefault (the BeckeXCParams recipe under Auto)
 import qchem.RunPolicy;                       // RunPolicySpec
 export import qchem.RunOptions;               // RunOptions: the one options tree (V-FACADE-PARITY P0b-2)
 export import qchem.SetupDecisions;           // AcceleratorOptions (the accelerator block, every structure), the spin rule
@@ -71,12 +71,12 @@ inline constexpr const char* kSolidDefaultPP = "gth-lda-valence";
 //! The solid's DEFAULT ORTHOGONALISATION (unstated \c RunOptions::ortho): Cholesky -- a periodic basis's conditioning is vetted (and trimmed
 //! on request) at setup, so the solver takes no truncation of its own (\c orthoTol is the trim's, not the solver's).
 inline constexpr qchem::Ortho kSolidDefaultOrtho = qchem::Cholesky;
-//! THE SOLID'S VIEW of the options tree: \a asked with the solid's defaults filled (\c kSolidDefaultModel, \c kSolidDefaultPP, \c XCMeshDefault,
+//! THE SOLID'S VIEW of the options tree: \a asked with the solid's defaults filled (\c kSolidDefaultModel, \c kSolidDefaultPP, \c QuadratureMeshDefault,
 //! \c kSolidDefaultOrtho; \c solid.grid.eps = \c accuracy.eps; policy KindDefaults names each one filled) and what a periodic run does not consume REFUSED (policy ForeignOption): the
 //! `molecule` block, xalpha, a Hartree route, symmetryTol, a stated \c solid.grid.eps.
 RunOptions SolidOptions(const RunOptions& asked);
-//! A caller that edits ONE field of a periodic run's XC mesh starts from the solid's default (\c qcMesh::XCMeshDefault), filled on first use.
-inline qcMesh::MeshParams& SolidXCMesh(RunOptions& o) { if (!o.xcMesh) o.xcMesh=qcMesh::XCMeshDefault(); return *o.xcMesh; }
+//! A caller that edits ONE field of a periodic run's XC mesh starts from the solid's default (\c qcMesh::QuadratureMeshDefault), filled on first use.
+inline qcMesh::MeshParams& SolidQuadratureMesh(RunOptions& o) { if (!o.quadratureMesh) o.quadratureMesh=qcMesh::QuadratureMeshDefault(); return *o.quadratureMesh; }
 void RequireStatedMagneticOrdering(const RunOptions& o, const Structure& st);
 //! \brief REFUSES (\c policy::Refused, row SiteCharges) unless a stated \c o.solid.siteCharges has one entry per site of \a st, sums to zero
 //! (formal charges conserve the cell's charge, as the derived ones do), and seeds an \c IonicSAD run.  Empty passes.  Called by the
@@ -87,11 +87,11 @@ void RequireConsistentSiteCharges(const RunOptions& o, const Structure& st);
 //! (the EXPLICIT two-channel singlet, nUp = nDown) on an odd \a nel, unless \c o.solid.spinsShareFermi lets one Fermi level set the channels
 //! (a metal: the counts are only the split the occupations start from).  Called by the resolve phase and by \c deck::Resolve.
 std::pair<int,int> SpinChannelCounts(const RunOptions& o, int nel);
-//! \brief THE PERIODIC GGA ROUTE (GGA stage 3), asked once the XC mesh and the imposition are resolved (\a xcMesh, \a imposed): a GGA runs
+//! \brief THE PERIODIC GGA ROUTE (GGA stage 3), asked once the XC mesh and the imposition are resolved (\a quadratureMesh, \a imposed): a GGA runs
 //! on the FREE Becke δ point route, and every other periodic route REFUSES it by name (policy GGARoute).  A non-GGA passes silently.
 //! \a choseBecke: the setup itself picked the Becke mesh for an unstated one (the row says so).  CLIENTS: the setup (\c Resolve, on what it
 //! resolved) and \c deck::Vet (on the deck's stated mesh; an unstated one is what the setup will choose, Becke).
-void RouteSolidGradient(const RunOptions& o, const qcMesh::MeshParams& xcMesh, bool imposed, bool choseBecke=false);
+void RouteSolidGradient(const RunOptions& o, const qcMesh::MeshParams& quadratureMesh, bool imposed, bool choseBecke=false);
 
 //! \brief HOW the molecular orbital basis of a GPW run is made at a geometry: the frozen RECIPE a geometry step rebuilds
 //! (doc/CalcNetworkReview.md §3.2 item 2, §7).
@@ -194,10 +194,10 @@ struct SolidSetup : Setup
     FirstIterateFloor firstIterateFloor;
     bool ggaChoseBecke = false;   //!< a GGA with the XC mesh unstated: the setup chose the Becke delta route (policy GGARoute, GGA stage 3)
     //! \brief IS THE XC MESH THE SITE-ADAPTED INVARIANT ONE?  The mesh factory builds it for an imposed run AND for a free run with symmetric
-    //! numerics (\c opts.solid.xcMeshSymmetric, the default), so every decision that sizes, climbs or prices a Becke mesh asks THIS, never
+    //! numerics (\c opts.solid.quadratureMeshSymmetric, the default), so every decision that sizes, climbs or prices a Becke mesh asks THIS, never
     //! \c imposed alone.  Asking \c imposed sent the same Li bcc PBE k222 deck, mesh unstated, to L 47 imposed and L 53 free, a 3.6e-7 Ha
     //! split that was the mesh, not the fold (lane S 2026-12-02, OpenWork XCMeshInvariance (4), its first gate).
-    bool InvariantXCMesh() const {return imposed || opts.solid.xcMeshSymmetric.value();}   //!< resolved by Resolve (policy XCMeshInvariance)
+    bool InvariantQuadratureMesh() const {return imposed || opts.solid.quadratureMeshSymmetric.value();}   //!< resolved by Resolve (policy XCMeshInvariance)
     //! \brief SELECTOR A (policy SolidXCRoute): the XC mesh is unstated and this run's raster pilot measures it, so the setup chose the UNIFORM
     //! route FIRST, with the Becke mesh as the fallback the pilot switches to when the uniform XC term stays over eps with no uniform knob left
     //! (\c SolidCalculation::CalibrateRasters, policy SolidXCRouteSwitched).  Cleared by whoever changes the route (a geometry factory, the switch).
@@ -274,7 +274,7 @@ private:
                                               const RunOptions&, const AcceleratorOptions&);
 };
 
-//! \brief HOW THE GPW RASTER IS ROUTED on \a s's XC route (\c s.xcMesh) under the asked fit \a asked (policy RasterRouting, filed here).  It
+//! \brief HOW THE GPW RASTER IS ROUTED on \a s's XC route (\c s.quadratureMesh) under the asked fit \a asked (policy RasterRouting, filed here).  It
 //! sets both facts the ladder reads from the route: \c s.rasterFields (\c HartreeOnly exactly when the mesh is Becke and the fit resolves
 //! to the delta fit, V_xc sampled at the Becke points; else \c HartreeXC) and \c s.xcFitOnRaster (the fit resolves to the plane-wave fit,
 //! the one case lane A's XC rung feed policy decides).  CLIENTS: the setup (\c Resolve), and the two places that change the route AFTER it

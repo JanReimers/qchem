@@ -13,7 +13,7 @@ std::string Num(double v) {std::ostringstream os; os<<std::defaultfloat<<std::se
 
 //! A Becke mesh the run will take, checked radially (V2.7): warn and run below the measured floor.  NOT a selector -- the floor is
 //! insulator-fitted (a simple METAL needs ~4.2: Al, nR=40), so the row carries that caveat rather than refusing.
-void ReportRadialAdequacy(const qcMesh::MeshParams& mp, const qcMesh::XCMeshSharpness& s)
+void ReportRadialAdequacy(const qcMesh::MeshParams& mp, const qcMesh::QuadratureMeshSharpness& s)
 {
     const double ratio=qcMesh::RadialResolutionRatio(mp, s.alphaMax);
     if (ratio>=qcMesh::kRadialRatioFloor) return;
@@ -24,7 +24,7 @@ void ReportRadialAdequacy(const qcMesh::MeshParams& mp, const qcMesh::XCMeshShar
 }
 } // namespace
 
-qcMesh::MeshParams ResolveXCMesh(const qcMesh::MeshParams& mp, const qcMesh::XCMeshSharpness& s, bool allowBecke)
+qcMesh::MeshParams ResolveQuadratureMesh(const qcMesh::MeshParams& mp, const qcMesh::QuadratureMeshSharpness& s, bool allowBecke)
 {
     using qcMesh::UnitCellKind; using qcMesh::MeshParams;
     if (!allowBecke)   // checked before the Auto-recipe rule, as the library selector did: the veto sizes its own mesh
@@ -74,7 +74,7 @@ qcMesh::MeshParams ResolveXCMesh(const qcMesh::MeshParams& mp, const qcMesh::XCM
                    "Becke is usually the better trade, if it suits the system (the degenerate-density caveat)");
         return mp;
     }
-    if (mp.cellKind!=UnitCellKind::Becke) throw std::logic_error("policy::ResolveXCMesh: a stated XC mesh kind is Uniform or Becke");
+    if (mp.cellKind!=UnitCellKind::Becke) throw std::logic_error("policy::ResolveQuadratureMesh: a stated XC mesh kind is Uniform or Becke");
     if (uniformWins)
         Report("SolidXCMeshBeckeDenser", "the stated Becke XC mesh runs as stated", Verdict::Warn,
                "a uniform mesh would do here ("+counts+"): honoured, and never wrong, just denser than this smooth system needs");
