@@ -172,7 +172,7 @@ TEST(SiteMultipoles, ProjectionThenSynthesisReturnsTheField)
     {
         const auto sites=Sites(mesh,theMesh,l,{A,B});
         auto Q=sites->Moments(q);
-        const auto& W=sites->ShellWeights();
+        const auto& W=sites->RadialSphereWeights();
         for (auto& site : Q)
             for (size_t i=0; i<W.size(); i++)
                 for (size_t c=0; c<sites->NumLM(); c++) site[i*sites->NumLM()+c]/=W[i];
@@ -190,7 +190,7 @@ TEST(SiteMultipoles, ProjectionThenSynthesisReturnsTheField)
 
 // The multipole energy's second leg on two overlapping Gaussian charges, against the closed form.  This rung failed by a large margin when
 // the leg synthesized rho-tilde onto the mesh; on each site's own shells its charge is the mesh's, so it lands with the first-order one.
-TEST(SiteMultipoles, OwnShellSelfEnergyMatchesTheClosedForm)
+TEST(SiteMultipoles, OwnRadialSphereSelfEnergyMatchesTheClosedForm)
 {
     Molecule m;
     const double R=1.5, a=1.3, b=0.9;
@@ -298,10 +298,10 @@ TEST(SiteMultipoles, EachStageOfTheAdjointIsTheTransposeOfItsForwardStage)
     const auto solver=qcMesh::RadialPoissonSolver(sites);
     const double py=Dot(G,solver.Solve(V)), pa=Dot(solver.SolveAdjoint(G),V);
     EXPECT_NEAR(py, pa, 1e-12*std::fabs(py)) << "the radial solve";
-    // The multipole's own-shell leg (X-a-2): OwnShellOverlap(F, G) = F . OwnShellProjection(G) = OwnShellProjectionAdjoint(F) . G.
-    const double so=sites->OwnShellOverlap(V,G), sp=Dot(V,sites->OwnShellProjection(G)), sq=Dot(sites->OwnShellProjectionAdjoint(V),G);
-    EXPECT_NEAR(sp, so, 1e-12*std::fabs(so)) << "OwnShellProjection is d/dF of OwnShellOverlap";
-    EXPECT_NEAR(sq, so, 1e-12*std::fabs(so)) << "OwnShellProjectionAdjoint is d/dG of OwnShellOverlap (the shell grid's synthesis, transposed)";
+    // The multipole's own-shell leg (X-a-2): OwnRadialSphereOverlap(F, G) = F . OwnRadialSphereProjection(G) = OwnRadialSphereProjectionAdjoint(F) . G.
+    const double so=sites->OwnRadialSphereOverlap(V,G), sp=Dot(V,sites->OwnRadialSphereProjection(G)), sq=Dot(sites->OwnRadialSphereProjectionAdjoint(V),G);
+    EXPECT_NEAR(sp, so, 1e-12*std::fabs(so)) << "OwnRadialSphereProjection is d/dF of OwnRadialSphereOverlap";
+    EXPECT_NEAR(sq, so, 1e-12*std::fabs(so)) << "OwnRadialSphereProjectionAdjoint is d/dG of OwnRadialSphereOverlap (the shell grid's synthesis, transposed)";
 }
 
 // A multipole fit is the one combination refused on a periodic structure: a correctness limit, stated as one.  The direct sum runs

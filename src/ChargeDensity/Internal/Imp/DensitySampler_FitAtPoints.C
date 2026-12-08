@@ -271,7 +271,7 @@ MultipoleFitSpace::MultipoleFitSpace(std::shared_ptr<const qcMesh::SiteMultipole
     if (!itsSites) throw std::logic_error("MultipoleFitSpace: needs the site multipoles");
     if (!itsPoints.GetMesh() || itsPoints.GetMesh()->size()==0) throw std::logic_error("MultipoleFitSpace: a point set with no points");
     // Each channel's divisor, the shell weight r_i^2 dr_i (the layout of SiteMultipoles::Flatten: site, radial node, lm).
-    const auto& W=itsSites->ShellWeights();
+    const auto& W=itsSites->RadialSphereWeights();
     const size_t nLM=itsSites->NumLM();
     itsDiagonal=rvec_t(itsSites->NumChannels());
     size_t k=0;

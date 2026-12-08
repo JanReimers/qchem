@@ -19,13 +19,13 @@ constexpr double kHartree=1e2;   // the Hartree term's magnitude on these cells 
 TEST(BallClimb, TheTailModelRecoversAKnownRate)
 {
     const double A=7.0, b=2.5;
-    auto shell=[&](double c1, double c2){return BallReading{c1, c2, A*(std::exp(-b*c1)-std::exp(-b*c2))};};
-    const auto m=qchem::FitBallTail(shell(2,4), shell(4,8), kHartree);
+    auto annulus=[&](double c1, double c2){return BallReading{c1, c2, A*(std::exp(-b*c1)-std::exp(-b*c2))};};
+    const auto m=qchem::FitBallTail(annulus(2,4), annulus(4,8), kHartree);
     ASSERT_TRUE(m);
     EXPECT_NEAR(m->b, b, 1e-9*b);
     EXPECT_NEAR(m->A, A, 1e-8*A);
     // ... and from a non-doubling probe inside the last shell (B2's second reading)
-    const auto m2=qchem::FitBallTail(shell(4,8), shell(5.75,8), kHartree);
+    const auto m2=qchem::FitBallTail(annulus(4,8), annulus(5.75,8), kHartree);
     ASSERT_TRUE(m2);
     EXPECT_NEAR(m2->b, b, 1e-8*b);
 }
@@ -92,7 +92,7 @@ TEST(BallClimb, AReadingAtRoundoffFitsNoRate)
 }
 
 // The tail estimate from one shell and a rate: the geometric tail over the doubling rungs, in the model's form.
-TEST(BallClimb, TheTailEstimateCompletesTheShell)
+TEST(BallClimb, TheTailEstimateCompletesTheAnnulus)
 {
     const double A=3.0, b=1.0;
     const BallReading r{4, 8, A*(std::exp(-4*b)-std::exp(-8*b))};
