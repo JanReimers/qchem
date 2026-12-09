@@ -474,7 +474,7 @@ std::array<::qchem::BasisSet::PointImages,3> Orbital_IBS::MakePointGradientImage
     // per-function reach screen.  Against the per-function Enzyme gradient it is the same derivative summed in another order (roundoff).
     const std::vector<PointSet> sets=MakePointSets(radials, pols, ns, reach, SetTable());
     const size_t No=MaxOutputs(sets), Np=MaxPrims(sets);
-    std::vector<double> val(No), ox(No), oy(No), oz(No), dout(No), e(Np), de(Np);
+    std::vector<double> val(No), ox(No), oy(No), oz(No), dout(3*No), e(Np), de(3*Np);   // the width-3 tangents
     rvec_t gx(n), gy(n), gz(n);
     for (size_t q=0;q<npts;q++)
     {

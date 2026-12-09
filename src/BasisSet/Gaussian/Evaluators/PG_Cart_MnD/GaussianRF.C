@@ -562,8 +562,9 @@ public:
     //! order as \c PG_Cart::IrrepBasisSet::operator() per function (so the same bits), the exponentials once per point.  \a e: np scratch.
     static void SetPointValues   (const SetPointInput& s, const rvec3_t& r, double* out, double* e);
     //! \brief \a gx, \a gy, \a gz [0..N) = the gradient in r of every component value: Enzyme's FORWARD mode over the value kernel above,
-    //! one pass per Cartesian direction (GeometryOptimizationPlan, "DERIVATIVES ARE ENZYME'S"; gated against the central difference in
-    //! tests/M_GeometryDerivatives.C).  \a out receives the values too.  \a e, \a de: np scratch each; \a dout: N scratch.
+    //! ONE pass of vector width 3 (the three Cartesian seeds together; GeometryOptimizationPlan, "DERIVATIVES ARE ENZYME'S"; gated against
+    //! the central difference of the point-set values in GPW_UT).  \a out receives the values too.  \a e: np scratch; \a de: 3 np;
+    //! \a dout: 3 N.
     static void SetPointGradients(const SetPointInput& s, const rvec3_t& r, double* out, double* gx, double* gy, double* gz,
                                   double* e, double* de, double* dout);
 
