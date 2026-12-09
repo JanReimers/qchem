@@ -68,6 +68,9 @@ using qcMesh::BeckePointCost;   // the census (qcMesh::PeriodicBeckeWeight fills
 //! roundoff floor (every other factor is <= 1, so the noise is at most \f$2^{-54}\f$), and far below anything that integrates.
 inline constexpr double kNegligiblePartitionWeight=1e-15;
 
+// The drop is decided per STABILIZER ORBIT on a representative site (qchem::CloseKeepUnderStabilizer, qchem.SymmetrizeMesh): a threshold
+// alone splits an orbit whose images carry roundoff-different weights.
+
 //! \brief THE PERIODIC BECKE MESH's WEIGHT RESPONSE (qcMesh::MeshWeightResponse; lane B 2026-11-19, the XC term's grid response on the
 //! Becke mesh).  Installed by MakePeriodicBeckeMesh, which alone knows how the weights were made: each kept point g of site a carries
 //! w_g = w_q W_a(R_a + u_g), w_q its template weight, W_a the periodic partition (qcMesh::PeriodicBeckeWeight).  So for f held per point,
@@ -190,6 +193,8 @@ void RequireSiteBlocks(const qcMesh::Mesh& m, const char* who)
 //! invariant under that space-group op -- so member point q carries EXACTLY the representative's weight and keep decision
 //! (V1.22, anchor batch 2026-10-21).  Partitioned once per orbit: the mesh is orbit-consistent BY CONSTRUCTION (the eps-tail
 //! drops used to be bit-different per member, so the caller post-filtered orbit-incomplete points) and ~|orbit| x cheaper.
+//! \a stabOf (optional, with \a repOf): per atom, its stabilizer's Cartesian rotations about it (filled on representatives): the drop
+//! is then decided per stabilizer orbit too (CloseKeepUnderStabilizer), so the representative's own points stay invariant.
 // Minimum interplanar spacing d_i = 1/sqrt((M^-1)_ii): a point in cell n0 is at least s*dPlane from anything at Chebyshev cell distance > s
 // (s whole cell layers in between) -- the periodic partition's shell-tail floor (the mesh build and the site partition below).
 static double MinInterplanarSpacing(const UnitCell& cell)
@@ -201,7 +206,8 @@ static double MinInterplanarSpacing(const UnitCell& cell)
 
 qcMesh::Mesh MakePeriodicBeckeMesh(const UnitCell& cell, const qcMesh::MeshParams& mp,
                                    const std::vector<qcMesh::AngularMesh>* angPerAtom = nullptr,
-                                   const std::vector<size_t>* repOf = nullptr)
+                                   const std::vector<size_t>* repOf = nullptr,
+                                   const std::vector<std::vector<Matrix3D<double>>>* stabOf = nullptr)
 {
     qchem::report::Timed timed("setup: becke mesh build");
     using qcMesh::BeckeCutoff;
@@ -272,6 +278,7 @@ qcMesh::Mesh MakePeriodicBeckeMesh(const UnitCell& cell, const qcMesh::MeshParam
         // for every region, serial by default) sets the count -- purely resource control, never a numerics knob.
         const size_t nq=am.size();
         std::vector<char> keep(nq, 0);
+        rvec_t            pw(nq, 0.0);   // every point's partition weight: the keep is decided after the loop (CloseKeepUnderStabilizer)
         rvec3vec_t        kpt(nq);
         rvec_t            kwt(nq);
         std::vector<BeckePointCost> cost(census ? nq : 0);
@@ -300,13 +307,8 @@ qcMesh::Mesh MakePeriodicBeckeMesh(const UnitCell& cell, const qcMesh::MeshParam
             // THE ONE PARTITION (qcMesh::PeriodicBeckeWeight, lane B 2026-11-19): the build and its geometry derivative are one computation.
             const double w=qcMesh::PeriodicPartitionWeight(cell, R, dPlane, ia, r, *part, eps, im, target, pc, census);
             if (census) { pc.im=unsigned(im.size()); cost[q]=pc; }
-            if (w>=kNegligiblePartitionWeight)   // wrapped into the home cell; slot-indexed so the threaded build stays ordered
-            {
-                const rvec3_t f=cell.ToFractional(r);
-                keep[q]=1;
-                kpt[q]=r-cell.ToCartesian(rvec3_t(int(floor(f.x)),int(floor(f.y)),int(floor(f.z))));
-                kwt[q]=wts[q]*w;
-            }
+            pw[q]=w;                                 // slot-indexed, so the threaded build stays ordered
+            keep[q]= w>=kNegligiblePartitionWeight;
         };
 #ifdef QCHEM_OPENMP
         const int nthreads=qchem::InnerThreads();     // THE one thread count (qchem.Parallel; 1 inside an outer-loop item)
@@ -320,7 +322,15 @@ qcMesh::Mesh MakePeriodicBeckeMesh(const UnitCell& cell, const qcMesh::MeshParam
 #else
         for (size_t q=0; q<nq; q++) partition(q);
 #endif
-        for (size_t q=0; q<nq; q++) if (keep[q]) out.Append(kpt[q], kwt[q], u[q]);
+        if (stabOf) CloseKeepUnderStabilizer((angPerAtom ? (*angPerAtom)[ia] : ang).Dirs(), rad.size(), wts, (*stabOf)[ia], keep, kMeshMatchTol);   // one decision per stabilizer orbit (a representative)
+        for (size_t q=0; q<nq; q++)
+        {
+            if (!keep[q]) continue;
+            const rvec3_t f=cell.ToFractional(pts[q]);   // wrapped into the home cell
+            kpt[q]=pts[q]-cell.ToCartesian(rvec3_t(int(floor(f.x)),int(floor(f.y)),int(floor(f.z))));
+            kwt[q]=wts[q]*pw[q];
+            out.Append(kpt[q], kwt[q], u[q]);
+        }
         if (repOf) { keepOf[ia]=keep; kwtOf[ia]=kwt; }
         for (size_t q=0; q<cost.size(); q++)
         {
@@ -505,6 +515,7 @@ struct SiteAngularSets
     std::vector<qcMesh::AngularMesh> ang;
     std::vector<rvec3_t>             F;    // fractional atom sites
     Symmetry::Lattice_3D::Fold       af;   // atom orbits + the rep->partner edge ops
+    std::vector<std::vector<Matrix3D<double>>> stab;   // per REPRESENTATIVE, its site group's Cartesian rotations (CloseKeepUnderStabilizer)
 };
 static Outcome<SiteAngularSets, qcMesh::AngularRuleMissing> BuildSiteAngularSets(const UnitCell& cell, int L, const std::vector<Symmetry::SymOp>& ops,
                                                                                 std::optional<qcMesh::MeshInvariance> why)
@@ -551,11 +562,13 @@ static Outcome<SiteAngularSets, qcMesh::AngularRuleMissing> BuildSiteAngularSets
     };
 
     std::vector<qcMesh::AngularMesh> ang(F.size());
+    std::vector<std::vector<Matrix3D<double>>> stab(F.size());
     for (size_t o = 0; o < af.Reps(); ++o)
     {
         const rvec3_t& fr = F[af.repRaw[o]];
         std::vector<Matrix3D<double>> siteOps;
         for (const auto& op : ops) if (fixes(op, fr)) siteOps.push_back(cart(op.W));
+        stab[size_t(af.repRaw[o])] = siteOps;
         auto built=TryInvariantAngularMesh(siteOps, L, bondDirs(fr));
         if (!built)
             {
@@ -588,7 +601,7 @@ static Outcome<SiteAngularSets, qcMesh::AngularRuleMissing> BuildSiteAngularSets
             ang[mi] = qcMesh::AngularMesh(std::move(d), std::move(w));
         }
     }
-    return Outcome<SiteAngularSets, qcMesh::AngularRuleMissing>::Ok({std::move(ang), std::move(F), std::move(af)});
+    return Outcome<SiteAngularSets, qcMesh::AngularRuleMissing>::Ok({std::move(ang), std::move(F), std::move(af), std::move(stab)});
 }
 
 Outcome<int, qcMesh::AngularRuleMissing> SiteAdaptedAngularRule(const UnitCell& cell, int L, const std::vector<Symmetry::SymOp>& ops)
@@ -645,7 +658,7 @@ qcMesh::Mesh MakeMesh(const UnitCell& cell, const qcMesh::MeshParams& mp, const 
     std::vector<size_t> repOf(F.size());
     for (size_t o = 0; o < af.Reps(); ++o)
         for (auto [mi, oi] : af.members[o]) repOf[mi] = size_t(af.repRaw[o]);
-    qcMesh::Mesh mb = MakePeriodicBeckeMesh(cell, mp, &ang, &repOf);
+    qcMesh::Mesh mb = MakePeriodicBeckeMesh(cell, mp, &ang, &repOf, &sets.Value().stab);
     RequireSiteBlocks(mb, "MakeMesh(UnitCell, imposed, Becke)");
     ReportMeshPlaneWaveOrtho(cell, mb);   // the BECKE arm: built for cusps, asked about plane waves
     return mb;
@@ -815,6 +828,7 @@ struct MolecularOrbitBuild
     Matrix3D<double>              frame;
     std::vector<size_t>           repOf;
     std::vector<Matrix3D<double>> edge;
+    std::vector<std::vector<Matrix3D<double>>> stab;   //!< per REPRESENTATIVE, its stabilizer's Cartesian rotations about it (CloseKeepUnderStabilizer)
 };
 
 static qcMesh::Mesh AtomCentredMesh(const Structure& atoms, const qcMesh::MeshParams& mp, const MolecularOrbitBuild* sym=nullptr)
@@ -870,19 +884,25 @@ static qcMesh::Mesh AtomCentredMesh(const Structure& atoms, const qcMesh::MeshPa
         am.ShiftOrigin(R[ia]);
         const rvec3vec_t& pts=am.Points();
         const rvec_t&     wts=am.Weights();
-        for (size_t q=0; q<am.size(); q++)
+        const size_t      nq =am.size();
+        rvec_t            P(nq, 0.0);
+        std::vector<char> keep(nq, 0);
+        for (size_t q=0; q<nq; q++)
         {
-            const rvec3_t& r=pts[q];
             // The symmetric build drops ZERO-WEIGHT points: a radial node at r = 0 stacks one per direction on the nucleus, and coincident
             // points make the orbit fold ambiguous (one point would join two orbits).  They integrate nothing, so nothing else changes.
             if (sym && wts[q]==0.0) continue;
-            if (natom==1) { out.Append(r, wts[q], r-R[ia]); continue; }
-
             // ONE home for the partition weight: the force's grid response differentiates exactly this (qchem.Mesh.BeckePartition)
-            const double w=part->Weight(R, ia, r);
-            if (w<kNegligiblePartitionWeight) continue;
-            out.Append(r, wts[q]*w, r-R[ia]);   // the owner offset: the point rides its atom (the weight response)
-            if (sym) kept[ia].push_back({r-R[ia], wts[q]*w});
+            P[q]= natom==1 ? 1.0 : part->Weight(R, ia, pts[q]);
+            keep[q]= P[q]>=kNegligiblePartitionWeight;
+        }
+        if (sym) CloseKeepUnderStabilizer(ang.Dirs(), rad.size(), wts, sym->stab[ia], keep, kMeshMatchTol);   // one decision per stabilizer orbit
+        for (size_t q=0; q<nq; q++)
+        {
+            if (!keep[q]) continue;
+            const rvec3_t& r=pts[q];
+            out.Append(r, wts[q]*P[q], r-R[ia]);   // the owner offset: the point rides its atom (the weight response)
+            if (sym) kept[ia].push_back({r-R[ia], wts[q]*P[q]});
         }
     }
     qcMesh::Mesh mesh=out.take();
@@ -1310,6 +1330,12 @@ static qcMesh::Mesh InvariantMolecularMesh(const Molecule& mol, const qcMesh::Me
             sym.repOf[size_t(mi)]=size_t(af.repRaw[o]);
             sym.edge [size_t(mi)]=polished[size_t(oi)].W;
         }
+    sym.stab.assign(natom, {});
+    for (size_t o=0; o<af.Reps(); o++)   // each representative's stabilizer: the ops (about the centre) that fix it
+    {
+        const size_t i=size_t(af.repRaw[o]);
+        for (const auto& op : opsC) if (norm(op.W*R[i]+op.tau-R[i])<atomTol) sym.stab[i].push_back(op.W);
+    }
 
     qcMesh::Mesh m=AtomCentredMesh(mol, mp, &sym);
     RequireSiteBlocks(m, "MakeMesh(Molecule, ops)");
@@ -1330,9 +1356,25 @@ static qcMesh::Mesh InvariantMolecularMesh(const Molecule& mol, const qcMesh::Me
     for (size_t a=0; a<natom; a++)
         for (size_t b=a+1; b<natom; b++) rMin=std::min(rMin, norm(Rv[a]-Rv[b]));
     if (!std::isfinite(rMin)) rMin=1.0;
+    // THE IMAGE IS MATCHED RADIUS-RELATIVE, on a copy of the mesh radially COMPRESSED about the centre: x -> c + x^ g(|x|), g(r) = r up to
+    // R_min and R_min (1 + ln(r / R_min)) beyond.  An op about the centre preserves |x|, so it commutes with the compression: the compressed
+    // mesh is invariant exactly when the mesh is.  A computed point's roundoff grows like eps |x|, and an absolute match does not survive the
+    // outer shells: an MHL m 3, nR 300 map puts its last shell at 5.3e7 bohr, where a GaussLegendre direction's ~1e-16 is 1.05e-8 bohr, so
+    // TeF6's (300, GL77) mesh threw "no image" at a 1e-8 bohr match (lane B 2026-12-09).  The compression scales an error at radius r by at
+    // most g(r) / r (tangentially; radially by g'(r) = R_min / r <= g(r) / r), i.e. to ~eps R_min (1 + ln(r / R_min)) at any radius, while
+    // two DISTINCT points stay apart: by g(r) dTheta >= R_min dTheta in angle, and by R_min dr / r between shells (dr / r >= 4m / (nR + 1)
+    // for an MHL map: dr / r ~ m dx / (x (1 - x)), dx = 1 / (nR + 1)).  Inside R_min nothing changes.
+    const auto compress=[&](const rvec3_t& p)
+    {
+        const rvec3_t x=p-sites.c;
+        const double  r=norm(x);
+        return r<=rMin ? p : rvec3_t(sites.c+x*(rMin*(1.0+std::log(r/rMin))/r));
+    };
     double spread=0.0;
     {
-        EuclideanIndex index(m.Points(), kMeshMatchTol);
+        rvec3vec_t cpts(m.size());
+        for (size_t i=0; i<m.size(); i++) cpts[i]=compress(m.Points()[i]);
+        EuclideanIndex index(cpts, kMeshMatchTol);
         const rvec_t& w=m.Weights();
         if (images) images->assign(opsC.size()*m.size(), -1);
         std::vector<size_t> siteOf(m.size(), 0);
@@ -1344,7 +1386,7 @@ static qcMesh::Mesh InvariantMolecularMesh(const Molecule& mol, const qcMesh::Me
             const double reach=std::max(1.0, norm(m.Points()[i]-sites.c)/rMin);
             for (size_t k=0; k<opsC.size(); k++)
             {
-                const long j=index.Find(opsC[k].W*m.Points()[i]+opsC[k].tau);
+                const long j=index.Find(compress(opsC[k].W*m.Points()[i]+opsC[k].tau));
                 if (j<0)
                     throw std::logic_error("MakeMesh(Molecule, ops): the built mesh is not invariant under op "+std::to_string(k)
                                            +": point "+std::to_string(i)+" has no image point");
