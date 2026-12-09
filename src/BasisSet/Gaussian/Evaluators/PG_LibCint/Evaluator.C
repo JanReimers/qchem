@@ -3,19 +3,19 @@
 // A second engine for the polarized-Gaussian basis: instead of evaluating each integral natively with
 // McMurchie-Davidson (PG_Cart_MnD), this one hands the basis to the external block-oriented library libcint
 // and assembles whole matrices / ERIs.  It is therefore a MATRIX-DELIVERY evaluator (isM_1E / isM_DFT /
-// isM_HF), not a per-element one: libcint computes a shell block per call, so a scalar FourC(i,j,k,l) would
+// isM_HF), not a per-element one: libcint computes an LMultiplet block per call, so a scalar FourC(i,j,k,l) would
 // be absurd; the isM_ category lets such an "opaque assembler" hand the framework the finished matrices and
 // opt OUT of our Omega/RNLM cache (libcint owns its own assembly).
 //
 // Naming: PG_LibCint, NOT PG_Cart_LibCint -- unlike the M&D engines (one tree per angular kind: PG_Cart_MnD
 // / PG_Spherical_MnD), ONE libcint evaluator serves BOTH kinds, because libcint's _cart and _sph functions
-// integrate the same Cartesian shell definitions (same PGData) and differ only in which components they
+// integrate the same Cartesian LMultiplet definitions (same PGData) and differ only in which components they
 // return.  Init(cl, spherical) picks the mode; size()/the matrix builders adapt.
-//   - Cartesian (spherical=false): int*_cart, (l+1)(l+2)/2 components per shell, permuted into PG order and
+//   - Cartesian (spherical=false): int*_cart, (l+1)(l+2)/2 components per LMultiplet, permuted into PG order and
 //     renormalized to unit self-overlap -- so the matrices are element-for-element interchangeable with the
 //     M&D evaluator's (validated in tests/M_LibCint.C).  Conventions reconciled in Imp/Evaluator.C:
 //       * ORDER: libcint's CINTcart_comp order (lx desc, ly desc) differs from PG's MakePolarizations for
-//         l>=2, so each shell block is permuted into PG order.
+//         l>=2, so each LMultiplet block is permuted into PG order.
 //       * NORMALIZATION: libcint does NOT unit-normalize Cartesians (xx vs xy differ by (2l-1)!!), so every
 //         component is renormalized by 1/sqrt(self-overlap) -- PGData::ns's convention.
 //   - Spherical (spherical=true): int*_sph, 2l+1 components in libcint's OWN order/convention (no attempt to
@@ -46,7 +46,7 @@ public:
     NR_Evaluator();
     NR_Evaluator(const PG_Cart_MnD::PGData& data, const Structure* cl);
     ~NR_Evaluator();
-    // Build the libcint shell/atom tables from this (populated) PGData.  spherical=false delivers Cartesian
+    // Build the libcint LMultiplet/atom tables from this (populated) PGData.  spherical=false delivers Cartesian
     // components (int*_cart, permuted to PG order); spherical=true delivers libcint-native real-spherical
     // (2l+1) components via int*_sph -- an HF-only oracle, since the spherical order is libcint's own (the
     // HF energy is basis-ordering invariant, so it still cross-checks PG_Spherical without matching its
@@ -87,7 +87,7 @@ public:
     rsmat_t              RepulsionTwoC_Matrix    () const;   //!< the Coulomb metric (k|l) of this (fit) basis: int2c2e, the gradient's gate
 
     // --- the closed-form PP pieces of the force, CONTRACTED (lane B 2026-11-08; GeometryOptimizationPlan §13.2).  A species field's
-    // Gaussian g = Σ_t c_t x^a y^b z^c e^{-α|r-C|²} is homogeneous of one degree L about C, i.e. ONE libcint Cartesian shell (one
+    // Gaussian g = Σ_t c_t x^a y^b z^c e^{-α|r-C|²} is homogeneous of one degree L about C, i.e. ONE libcint Cartesian LMultiplet (one
     // primitive) whose components carry the c_t; C must be the position of atom \a gAtom.  Per atom A, the orbital centres AND g moving:
     //   OverlapWithGradient(g, gAtom, w)[A]       = Σ_i  w_i  ∂<i|g>/∂R_A                 (int1e_ipovlp; a KB projector's b_i)
     //   OperatorThreeCGradient(g, gAtom, D)[A]    = Σ_ij D_ij ∂<i|g|j>/∂R_A               (int3c1e_ip1; the local PP's short part)
@@ -105,14 +105,14 @@ public:
     // CLIENT: Gaussian Orbital_ERI4_IBS's HF pullbacks; tests gate them against a central difference of our engine's (MnD) J and K.
     std::vector<rvec3_t> ERI4Gradient(const NR_Evaluator& other, const rmat_t& Da, const rmat_t& Db, bool exchange) const;
 
-    // --- the LATTICE pieces (lane B 2026-11-10; GeometryOptimizationPlan §13.2, doc/Records/CellHalf_Design.md §5).  The shell table, and
-    // one ORDERED shell pair with the KET shell translated by the lattice vector R, p over shell si's components and q over sj's, both in
+    // --- the LATTICE pieces (lane B 2026-11-10; GeometryOptimizationPlan §13.2, doc/Records/CellHalf_Design.md §5).  The LMultiplet table, and
+    // one ORDERED LMultiplet pair with the KET LMultiplet translated by the lattice vector R, p over LMultiplet si's components and q over sj's, both in
     // LMultipletComponents order, in the delivered (unit self-overlap) normalization.  Cartesian mode only.  An ORACLE face: the GPW lattice
     // pullbacks are Enzyme over MnD (2026-11-13; the libcint ShellPairImageGradient they used until then is gone, the user's 2026-11-10
     // ruling that libcint and MnD are not entangled outside oracle tests).
     size_t                     NumLMultiplets() const;
-    const std::vector<size_t>& LMultipletComponents(size_t s) const [[clang::lifetimebound]];   //!< the shell's global (PG-order) component indices, in libcint order
-    size_t                     LMultipletAtom(size_t s) const;         //!< the site of the structure the shell sits on
+    const std::vector<size_t>& LMultipletComponents(size_t s) const [[clang::lifetimebound]];   //!< the LMultiplet's global (PG-order) component indices, in libcint order
+    size_t                     LMultipletAtom(size_t s) const;         //!< the site of the structure the LMultiplet sits on
     //! The VALUE beside it, <p|O|q(· − R)>: what the gradient differentiates.  CLIENT: the gate that libcint's lattice image integral is the
     //! energy engine's (MnD) one, image by image (tests/M_LatticePullback.C), so a force/energy mismatch is attributed to the right code.
     rmat_t                     LMultipletPairImageValue(int which, size_t si, size_t sj, const rvec3_t& R) const;
@@ -135,7 +135,7 @@ public:
 
 private:
     struct Imp;
-    std::unique_ptr<Imp> itsImp;   // libcint shell descriptors + atom table (atm/bas/env built per call)
+    std::unique_ptr<Imp> itsImp;   // libcint LMultiplet descriptors + atom table (atm/bas/env built per call)
 
     rsmat_t             Build1(int which) const;                          // 0=ovlp 1=kin 2=nuc
     GradientMatrices    BuildGradient(int which) const;                   // 0=ovlp 1=kin 2=nuc

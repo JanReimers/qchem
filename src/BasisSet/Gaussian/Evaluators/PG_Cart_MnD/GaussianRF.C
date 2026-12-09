@@ -388,6 +388,23 @@ class PrimitivePairTable
 //  primitive.  Contraction coefficients fold in each primitive's normalization (the overall
 //  function normalization is supplied separately via the self-overlap, as before).
 //
+//! \brief ONE EXPONENTSET AT A POINT (lane S 2026-12-09, L1 of the 3C census; OpenWork §4): the members of a set share one centre and one
+//! exponent list (any l), so the exponentials e_p = exp(-α_p |r-C|²) are computed ONCE per point and every member's radial
+//! g_m = Σ_p c_mp e_p (its normalization-folded coefficients) and every component value ns·P(r-C)·g_m are read from them.  The members are
+//! described by pointers into the evaluator's own flat tables; nothing is owned.  CLIENT: the lattice point-image tables
+//! (PG_Cart::Orbital_IBS::MakePointImages / MakePointGradientImages), which evaluated each function on its own.
+struct SetPointInput
+{
+    const double*  a=nullptr;  size_t np=0;   //!< the set's exponents (np of them)
+    rvec3_t        C;                         //!< the set's centre
+    size_t         M=0;                       //!< members
+    const double* const*       c =nullptr;    //!< c[m]: member m's np coefficients (GaussianRF::GetCoeffs)
+    const Polarization* const* p =nullptr;    //!< p[m]: member m's components
+    const double* const*       ns=nullptr;    //!< ns[m]: member m's component normalizations
+    const size_t*              n =nullptr;    //!< n[m]: member m's component count
+    size_t                     N=0;           //!< Σ n[m]: the outputs, members in order
+};
+
 class GaussianRF
     : public virtual ScalarFunction<double>
     , public virtual Streamable
@@ -540,6 +557,15 @@ public:
                                       const GaussianRF* const* rc, size_t mc,
                                       const Polarization* pa, size_t na, const Polarization* pb, size_t nb,
                                       const Polarization* pc, size_t nc, double* out);
+
+    //! \brief \a out[0..N) = every component value of the set \a s at \a r, members in order: ns·P(r-C)·g_m, the same products in the same
+    //! order as \c PG_Cart::IrrepBasisSet::operator() per function (so the same bits), the exponentials once per point.  \a e: np scratch.
+    static void SetPointValues   (const SetPointInput& s, const rvec3_t& r, double* out, double* e);
+    //! \brief \a gx, \a gy, \a gz [0..N) = the gradient in r of every component value: Enzyme's FORWARD mode over the value kernel above,
+    //! one pass per Cartesian direction (GeometryOptimizationPlan, "DERIVATIVES ARE ENZYME'S"; gated against the central difference in
+    //! tests/M_GeometryDerivatives.C).  \a out receives the values too.  \a e, \a de: np scratch each; \a dout: N scratch.
+    static void SetPointGradients(const SetPointInput& s, const rvec3_t& r, double* out, double* gx, double* gy, double* gz,
+                                  double* e, double* de, double* dout);
 
     virtual std::ostream& Write(std::ostream&  ) const;
 

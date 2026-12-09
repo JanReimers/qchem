@@ -960,3 +960,89 @@ TEST(M_PrimitiveLevels, CP2KTaskListCollocatesAndGathersAsExactAdjoints)
     EXPECT_NEAR(qC, qQ, 1e-5*std::abs(qQ)) << "the two task lists drop only terms below their tolerances: the grid charge must agree";
     EXPECT_LT(cubesC, cubesQ) << "CP2K's EPS_PGF_ORB pair screen must keep fewer cubes than qchem's 1e-10 product screen here";
 }
+
+// ---- THE EXPONENTSET POINT TABLES (lane S 2026-12-09, L1 of the 3C census) -----------------------------------------------------------
+// The Φ / ∇Φ image tables (BlochPointValues / BlochPointGradients, which the δ fit's tables are) are built per (point, image, ExponentSet):
+// the exponentials once per set, the gradient Enzyme's forward mode over the set's value kernel.  The gate is the PER-FUNCTION route they
+// replaced, written out here: per image, each function's screened value (IrrepBasisSet::operator()) and its Enzyme gradient
+// (IrrepBasisSet::Gradient) zeroed past the function's reach, Bloch-summed over a generous image list.  Values: the same products in the
+// same order per term, the image order aside, so 1e-14 of the largest entry.  Gradients: the same derivative through another Enzyme pass
+// (forward over the set kernel vs reverse per function) and another image order: 1e-14 too (a sum of a few hundred terms at ~1e-16 each).
+// On a MOLOPT water box (sets of s, p and d members together) and the Si SIPP cell, at a non-TRIM k.
+namespace {
+void SetPointTablesAreThePerFunctionOnes(const char* what, const UnitCell& cell, std::shared_ptr<const BasisSet::Real_BS> bs)
+{
+    using Evaluators::PG_Cart_MnD::NR_Evaluator;
+    const LatticeCollocation* lc=nullptr; const NR_Evaluator* ev=nullptr; const BasisSet::Real_OIBS* ibs=nullptr;
+    for (auto b : const_cast<BasisSet::Real_BS&>(*bs).Iterate<BasisSet::Real_OIBS>())
+    {   lc=dynamic_cast<const LatticeCollocation*>(b); ev=dynamic_cast<const NR_Evaluator*>(b); ibs=b; break; }   // a test may cheat
+    ASSERT_TRUE(lc && ev && ibs) << what;
+    const size_t n=ibs->GetNumFunctions();
+    const rvec3_t k(0.25,0.0,0.125);
+    const auto phase=PhaseOf(k);
+    rvec3vec_t pts(60);
+    unsigned long long s=0x2545F4914F6CDD1DULL;
+    for (auto& r : pts)
+    {
+        double f[3];
+        for (double& x : f) { s^=s<<13; s^=s>>7; s^=s<<17; x=double(s%100000)/100000.0; }
+        r=cell.ToCartesian(rvec3_t(f[0],f[1],f[2]));
+    }
+    mat_t<dcmplx> Phi; std::array<mat_t<dcmplx>,3> G;
+    lc->BlochPointValues(pts, phase, cell, Phi);
+    lc->BlochPointGradients(pts, phase, cell, G);
+    // The tables' own image enumeration (PG_Cart::Orbital_IBS::MakePointImages: offsets within Rcut, an image skipped when the cell's
+    // bounding sphere about it cannot reach the point), so the gate compares kernels, not image lists.
+    double amin=1e300;
+    for (size_t i=0;i<n;i++) for (double e : ev->radials[i]->GetExponents()) amin=std::min(amin,e);
+    const double maxReach=std::sqrt(-std::log(1e-10)/amin);
+    const rvec3_t ctr=cell.ToCartesian(rvec3_t(0.5,0.5,0.5));
+    double cellRad=0.0;
+    for (int cx=0;cx<=1;cx++) for (int cy=0;cy<=1;cy++) for (int cz=0;cz<=1;cz++)
+        cellRad=std::max(cellRad, norm(cell.ToCartesian(rvec3_t(double(cx),double(cy),double(cz)))-ctr));
+    const double R=std::max(2.0*maxReach+2.0*cell.GetMaximumCellEdge(), maxReach+2.0*cellRad), rr=cellRad+maxReach;
+    const rvec_t& reach=ev->Reaches();
+    double dv=0, sv=0, dg=0, sg=0;
+    for (size_t q=0;q<pts.size();q++)
+    {
+        cvec_t v(n, dcmplx(0.0)); std::array<cvec_t,3> g{cvec_t(n,dcmplx(0.0)), cvec_t(n,dcmplx(0.0)), cvec_t(n,dcmplx(0.0))};
+        for (const auto& m : LatticePointsInSphere(cell, R))
+        {
+            const rvec3_t Rk=cell.ToCartesian(rvec3_t(double(m.x),double(m.y),double(m.z)));
+            const rvec3_t d=pts[q]-Rk-ctr;
+            if (d*d > rr*rr) continue;
+            const rvec3_t r=pts[q]-Rk;
+            const dcmplx ph=phase(m);
+            const rvec_t vi=(*ibs)(r);
+            const rvec3vec_t gi=ibs->Gradient(r);
+            for (size_t i=0;i<n;i++)
+            {
+                v[i]+=ph*vi[i];
+                const rvec3_t dr=r-ev->radials[i]->GetCenter();
+                if (dr*dr > reach[i]*reach[i]) continue;   // the tables' per-function screen
+                g[0][i]+=ph*gi[i].x; g[1][i]+=ph*gi[i].y; g[2][i]+=ph*gi[i].z;
+            }
+        }
+        for (size_t i=0;i<n;i++)
+        {
+            dv=std::max(dv,std::abs(Phi(q,i)-v[i])); sv=std::max(sv,std::abs(v[i]));
+            for (size_t a=0;a<3;a++) { dg=std::max(dg,std::abs(G[a](q,i)-g[a][i])); sg=std::max(sg,std::abs(g[a][i])); }
+        }
+    }
+    std::printf("  [set point tables] %-24s %zu pts x %zu fns: Φ max|d| %.2e of %.2e, ∇Φ max|d| %.2e of %.2e\n", what, pts.size(), n, dv, sv, dg, sg);
+    ASSERT_GT(sv, 0.0); ASSERT_GT(sg, 0.0);
+    EXPECT_LE(dv, 1e-14*sv) << what << ": the set-kernel Φ is not the per-function one to roundoff";
+    EXPECT_LE(dg, 1e-14*sg) << what << ": the set-kernel ∇Φ is not the per-function Enzyme gradient to roundoff";
+}
+}
+TEST(LatticeSeries, TheExponentSetPointTablesAreThePerFunctionOnes)
+{
+    UnitCell box(Matrix3D<double>(14.0,0.0,0.0, 0.0,14.5,0.0, 0.0,0.0,15.0));
+    box.AddAtom(8, {0.50,0.50,0.50});
+    box.AddAtom(1, {0.565,0.555,0.50});
+    box.AddAtom(1, {0.45,0.56,0.50});
+    SetPointTablesAreThePerFunctionOnes("water dzvp_molopt_gth", box,
+        std::shared_ptr<const BasisSet::Real_BS>(FactoryFromFile("dzvp_molopt_gth.bsd", &box, Engine::MnD, Angular::Cartesian)));
+    const UnitCell si=SiCell();
+    SetPointTablesAreThePerFunctionOnes("Si SIPP_SR", si, std::shared_ptr<const BasisSet::Real_BS>(Factory(BasisSetData::SIPP_SR, &si, Engine::MnD, Angular::Cartesian)));
+}

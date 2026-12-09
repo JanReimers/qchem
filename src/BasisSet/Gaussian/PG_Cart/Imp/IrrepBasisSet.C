@@ -335,6 +335,54 @@ void Orbital_IBS::BlochPointValues(const rvec3vec_t& pts, const cellphase_t& pha
     Phi=im.Bloch(ph, 0, im.NumPoints());
 }
 
+// THE EXPONENTSET POINT TABLES (lane S 2026-12-09, L1 of the 3C census: on LiCoO₂ Γ the δ fit's Φ / ∇Φ image tables were 74 % of the run,
+// one Enzyme gradient per (point, image, FUNCTION)).  The basis's sets (PGData::SetTable: the contractions on one centre and one exponent
+// list, any l) each become one GaussianRF::SetPointInput over the flat tables, plus the function index of every output and the set's
+// widest reach.  Built per call from geometry-fixed data (cheap: one pass over the contractions).
+namespace
+{
+struct PointSet
+{
+    rvec_t                            a;          // the exponents (copied: GaussianRF::GetExponents returns by value)
+    std::vector<const double*>        c, ns;
+    std::vector<const Polarization*>  p;
+    std::vector<size_t>               n, fn;      // per member: component count; per output: its function index
+    double                            reach2=0.0; // the widest member reach, squared: a point beyond it skips the set
+    SetPointInput                     in;
+};
+std::vector<PointSet> MakePointSets(const std::vector<const GaussianRF*>& radials, const std::vector<Polarization>& pols, const rvec_t& ns,
+                                    const rvec_t& reach, const ExponentSetTable& table)
+{
+    std::vector<std::pair<size_t,size_t>> runs;   // the contractions: runs of consecutive functions on one radial (PGData::Init's rule)
+    for (size_t i=0;i<radials.size();i++)
+        if (runs.empty() || radials[i]!=radials[runs.back().first]) runs.push_back({i,i+1}); else runs.back().second=i+1;
+    if (runs.size()!=table.NumContractions())
+        throw std::logic_error("PG_Cart point sets: the ExponentSet table indexes "+std::to_string(table.NumContractions())
+                               +" contractions, the radials run "+std::to_string(runs.size()));
+    std::vector<PointSet> sets(table.NumSets());
+    for (size_t x=0;x<sets.size();x++)
+    {
+        PointSet& S=sets[x];
+        const std::vector<size_t>& mem=table.Members()[x];
+        const GaussianRF& r0=*radials[runs[mem.front()].first];
+        S.a=r0.GetExponents();
+        for (size_t m : mem)
+        {
+            const auto [b,e]=runs[m];
+            const GaussianRF& rf=*radials[b];
+            if (rf.GetCoeffs().size()!=S.a.size()) throw std::logic_error("PG_Cart point sets: a member's contraction length is not its set's");
+            S.c.push_back(&rf.GetCoeffs()[0]); S.p.push_back(&pols[b]); S.ns.push_back(&ns[b]); S.n.push_back(e-b);
+            for (size_t i=b;i<e;i++) { S.fn.push_back(i); S.reach2=std::max(S.reach2, reach[i]*reach[i]); }
+        }
+        S.in.a=&S.a[0]; S.in.np=S.a.size(); S.in.C=r0.GetCenter(); S.in.M=mem.size();
+        S.in.c=S.c.data(); S.in.p=S.p.data(); S.in.ns=S.ns.data(); S.in.n=S.n.data(); S.in.N=S.fn.size();
+    }
+    return sets;
+}
+size_t MaxOutputs(const std::vector<PointSet>& sets) {size_t m=0; for (const PointSet& S : sets) m=std::max(m,S.in.N); return m;}
+size_t MaxPrims  (const std::vector<PointSet>& sets) {size_t m=0; for (const PointSet& S : sets) m=std::max(m,S.in.np); return m;}
+}
+
 // The image terms with no phase.  A single orbital reaches sqrt(-ln eps/alpha_min) and its centre sits within a cell span of any
 // evaluation point, so reach + span covers every image the magnitude screen keeps (the per-function screen inside operator() then prunes
 // it sparse per point).  Point-outer/offset-inner order, so PointImages::Bloch at any k's phases is that table bit for bit.  Serial: the caller chunks the
@@ -355,13 +403,32 @@ void Orbital_IBS::BlochPointValues(const rvec3vec_t& pts, const cellphase_t& pha
     for (size_t k=0;k<offs.size();k++) Rc[k]=A.ToCartesian(rvec3_t(double(offs[k].x),double(offs[k].y),double(offs[k].z)));
 
     ::qchem::BasisSet::PointImages im(n, std::move(offs));
+    // Per (point, image) the EXPONENTSET kernel (the exponentials once per set, not once per contraction), the per-function reach screen
+    // of operator() after it: the same products in the same order, so each value is operator()'s bit for bit.
+    const rvec_t& reach=Reaches();
+    const std::vector<PointSet> sets=MakePointSets(radials, pols, ns, reach, SetTable());
+    std::vector<double> out(MaxOutputs(sets)), e(MaxPrims(sets));
+    rvec_t v(n);
     for (size_t q=0;q<npts;q++)
     {
         for (size_t k=0;k<Rc.size();k++)
         {
             const rvec3_t d=pts[q]-Rc[k]-ctr;
             if (d.x*d.x+d.y*d.y+d.z*d.z > rr*rr) continue;   // image cannot reach this point
-            im.AddImage(k, (*this)(pts[q]-Rc[k]));
+            const rvec3_t r=pts[q]-Rc[k];
+            for (size_t i=0;i<n;i++) v[i]=0.0;
+            for (const PointSet& S : sets)
+            {
+                const rvec3_t ds=r-S.in.C;
+                if (ds.x*ds.x+ds.y*ds.y+ds.z*ds.z > S.reach2) continue;   // every member beyond its reach
+                GaussianRF::SetPointValues(S.in, r, out.data(), e.data());
+                for (size_t o=0;o<S.in.N;o++)
+                {
+                    const size_t i=S.fn[o];
+                    if (ds.x*ds.x+ds.y*ds.y+ds.z*ds.z <= reach[i]*reach[i]) v[i]=out[o];   // operator()'s per-function screen
+                }
+            }
+            im.AddImage(k, v);
         }
         im.EndPoint();
     }
@@ -402,6 +469,12 @@ std::array<::qchem::BasisSet::PointImages,3> Orbital_IBS::MakePointGradientImage
     std::array<::qchem::BasisSet::PointImages,3> im{::qchem::BasisSet::PointImages(n, offs), ::qchem::BasisSet::PointImages(n, offs),
                                                     ::qchem::BasisSet::PointImages(n, offs)};
     const rvec_t& reach=Reaches();
+    // Per (point, image) the EXPONENTSET kernel's gradient (Enzyme forward mode over the set's value kernel, GaussianRF::SetPointGradients:
+    // the exponentials once per set and direction, where the per-function route ran one reverse pass per FUNCTION), then operator()'s
+    // per-function reach screen.  Against the per-function Enzyme gradient it is the same derivative summed in another order (roundoff).
+    const std::vector<PointSet> sets=MakePointSets(radials, pols, ns, reach, SetTable());
+    const size_t No=MaxOutputs(sets), Np=MaxPrims(sets);
+    std::vector<double> val(No), ox(No), oy(No), oz(No), dout(No), e(Np), de(Np);
     rvec_t gx(n), gy(n), gz(n);
     for (size_t q=0;q<npts;q++)
     {
@@ -410,13 +483,19 @@ std::array<::qchem::BasisSet::PointImages,3> Orbital_IBS::MakePointGradientImage
             const rvec3_t d=pts[q]-Rc[k]-ctr;
             if (d.x*d.x+d.y*d.y+d.z*d.z > rr*rr) continue;          // image cannot reach this point
             const rvec3_t r=pts[q]-Rc[k];
-            for (size_t i=0;i<n;i++)
+            for (size_t i=0;i<n;i++) gx[i]=gy[i]=gz[i]=0.0;
+            for (const PointSet& S : sets)
             {
-                const GaussianRF& rf=*radials[i];
-                const rvec3_t dr=r-rf.GetCenter();
-                if (dr.x*dr.x+dr.y*dr.y+dr.z*dr.z > reach[i]*reach[i]) {gx[i]=gy[i]=gz[i]=0.0; continue;}   // operator()'s screen
-                const rvec3_t g=ns[i]*rf.Gradient(pols[i], r);       // Enzyme's, as IrrepBasisSet::Gradient
-                gx[i]=g.x; gy[i]=g.y; gz[i]=g.z;
+                const rvec3_t ds=r-S.in.C;
+                const double  d2=ds.x*ds.x+ds.y*ds.y+ds.z*ds.z;
+                if (d2 > S.reach2) continue;                           // every member beyond its reach
+                GaussianRF::SetPointGradients(S.in, r, val.data(), ox.data(), oy.data(), oz.data(), e.data(), de.data(), dout.data());
+                for (size_t o=0;o<S.in.N;o++)
+                {
+                    const size_t i=S.fn[o];
+                    if (d2 > reach[i]*reach[i]) continue;              // operator()'s screen: 0 beyond it, as the value
+                    gx[i]=ox[o]; gy[i]=oy[o]; gz[i]=oz[o];
+                }
             }
             im[0].AddImage(k, gx); im[1].AddImage(k, gy); im[2].AddImage(k, gz);
         }
