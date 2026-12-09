@@ -9,6 +9,7 @@
 //   SymmetryImposition -> Calculation/Imp/SolidCalculation.C (ANDed with RunOptions::imposeSymmetry)
 //   BeckeXC     -> Calculation/Imp/SolidCalculation.C          (passed to policy::ResolveQuadratureMesh as allowBecke)
 //   DAwareScreen-> BasisSet/Lattice/Evaluators/GPW/Imp/Evaluator.C (WHICH LatticeScreener the evaluator builds)
+//   PrefactorTaskList -> Calculation/Imp/SolidSetup.C SolidOptions (GPWTolerances::cp2kTaskList, which the MnD evaluator's task list reads)
 // Two further CP2K deviations are TYPED OPTIONS rather than env flags and are therefore NOT here:
 // the raster demands (0 = the ball's own raster, which IS CP2K's bet, vindicated by doc/OpenWork.md N2) and
 // RunOptions::cutoffFactor (C=2).  They are chosen by the caller and reported by the run banner
@@ -47,6 +48,8 @@ RunPolicy::RunPolicy(const RunPolicySpec& spec)
                             /*cp2k*/false, /*qchem default*/true, spec.dAwareScreen, /*movesState*/true);
     itsUEigen     = Resolve("policy.hubbardEigen", "DFT+U on the Lowdin block's eigenvalues (Dudarev) instead of its diagonal populations",
                             /*cp2k*/false, /*qchem default*/true, spec.hubbardEigen, /*movesState*/true);
+    itsPrefactorTL= Resolve("policy.prefactorTaskList", "collocation task list screened on the product prefactor (qchem) instead of CP2K's per-primitive radii",
+                            /*cp2k*/false, /*qchem default*/true, spec.prefactorTaskList, /*movesState*/true);
 }
 
 // EXPLICIT BEATS THE UMBRELLA (see the interface): if the knob was named at all, that is the answer,

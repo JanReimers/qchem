@@ -36,7 +36,9 @@ TEST(RunPolicy, DefaultRunDeviatesAndNamesTheRoutes)
     EXPECT_TRUE (p.DAwareScreen());
     // DFT+U on the Löwdin block's eigenvalues (Dudarev) by default; CP2K's form is its diagonal populations.
     EXPECT_TRUE (p.HubbardEigen());
-    EXPECT_EQ(p.Deviations().size(), 8u) << "a new accelerator is not finished until it is in this list";
+    // The collocation task list: qchem's product-prefactor screen by default; CP2K's per-primitive radii under the umbrella.
+    EXPECT_TRUE (p.PrefactorTaskList());
+    EXPECT_EQ(p.Deviations().size(), 9u) << "a new accelerator is not finished until it is in this list";
     EXPECT_NE(p.Banner().find("DEVIATING"), std::string::npos);
 }
 
@@ -58,6 +60,8 @@ TEST(RunPolicy, CP2KCompatTurnsEveryRouteOff)
     EXPECT_FALSE(p.DAwareScreen());
     // CP2K's +U keeps only the diagonal of the Löwdin block (dft_plus_u.F) -- no eigen-decomposition.
     EXPECT_FALSE(p.HubbardEigen());
+    // CP2K's collocation task list (task_list_methods.F: per-primitive radii, geometry-only cubes), lane S 2026-12-08.
+    EXPECT_FALSE(p.PrefactorTaskList());
     for (const Deviation& dev : p.Deviations()) EXPECT_FALSE(dev.Deviates()) << dev.knob;
     EXPECT_NE(p.Banner().find("AT PARITY"), std::string::npos);
 }

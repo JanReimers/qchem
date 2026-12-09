@@ -897,3 +897,66 @@ TEST(M_PrimitiveLevels, MoloptWaterPairsCollocateOnTheirOwnLevelAndGatherIsTheAd
     // Roundoff: two sums of ~1e9 box-point products in different orders, each term bounded by scale; 1e-12 relative is ~1e4 ulps of room.
     EXPECT_LT(std::abs(lhs-rhs.real()), 1e-12*scale) << "collocate and gather are not exact adjoints on the MOLOPT box";
 }
+
+// CP2K's TASK LIST (GPWTolerances::CP2KTaskList; policy.prefactorTaskList off, which cp2kCompat implies; lane S 2026-12-08): the same MOLOPT
+// water box collocated and gathered on CP2K's list (kind / set / primitive radii at EPS_PGF_ORB, geometry-only cubes at EPS_RHO).  The two
+// directions stay EXACT adjoints, no cube sits finer than its own level, and the density is the qchem list's to the truncation.  CP2K's
+// primitive-pair screen is the coarser one: it drops a pair once each primitive is below EPS_PGF_ORB = 1e-5 of its coefficient at the
+// other's centre (r_a + r_b < d), so a dropped product is ~1e-10 at its peak, and with an O(1) random D over ~1e4 pairs the grid charge
+// moves ~1e-6 of itself (measured 2.3e-6): the gate is 1e-5 relative, one decade above it.  (qchem's list drops at 1e-10 of the product.)
+TEST(M_PrimitiveLevels, CP2KTaskListCollocatesAndGathersAsExactAdjoints)
+{
+    const double L=12.0, s=15.0/L;
+    UnitCell cell(Matrix3D<double>(L,0.0,0.0, 0.0,L,0.0, 0.0,0.0,L));
+    cell.AddAtom(8, {0.5, 0.5,                 0.5+(0.4508-0.5)*s});
+    cell.AddAtom(1, {0.5, 0.5+(0.5954-0.5)*s,  0.5+(0.5246-0.5)*s});
+    cell.AddAtom(1, {0.5, 0.5+(0.4046-0.5)*s,  0.5+(0.5246-0.5)*s});
+    auto collocated=[&](bool cp2k, long& cubes, double& adjointDiff, double& adjointScale)
+    {
+        std::shared_ptr<const BasisSet::Real_BS> bs(FactoryFromFile("dzvp_molopt_gth.bsd", &cell, Engine::MnD, Angular::Cartesian));
+        auto* bind=dynamic_cast<ToleranceBinding*>(const_cast<BasisSet::Real_BS*>(bs.get()));
+        EXPECT_NE(bind, nullptr);
+        GPWTolerances t; t.cp2kTaskList.on=cp2k;
+        bind->BindTolerances(t);
+        const LatticeCollocation* lc=nullptr; size_t n=0;
+        for (auto ibs : const_cast<BasisSet::Real_BS&>(*bs).Iterate<BasisSet::Real_OIBS>()) { lc=dynamic_cast<const LatticeCollocation*>(ibs); n=ibs->GetNumFunctions(); break; }
+        EXPECT_NE(lc, nullptr);
+        const Ladder lad{{ivec3_t(48,48,48), ivec3_t(24,24,24), ivec3_t(12,12,12)}, {25.0, 6.25, 1.5625}};
+        const GeometryOnlyScreener screen(1e-10);
+        const mat_t<dcmplx> dD=RandomMatrix(n, 0x6A09E667F3BCC909ULL, true);
+        chmat_t D(n); for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++) D(i,j)=dcmplx(dD(i,j).real(),0.0);
+        const auto ph=PhaseOf(rvec3_t(0,0,0));
+        Diagnostics::Scoped on("collocate_census");
+        report::Run run(cp2k ? "CP2K task list" : "qchem task list");
+        const std::vector<rvec_t> rho=lc->CollocateDensity(D, ph, cell, lad.N, lad.ecut, screen, kHartreeOnly);
+        const report::json& c=report::CurrentRunReport().at("collocateCensus");
+        cubes=c.at("walked").at("cubes").get<long>();
+        EXPECT_EQ(c.at("finerThanOwn").get<long>(), 0) << (cp2k ? "CP2K" : "qchem") << " list: a cube sits finer than its own level";
+        std::vector<rvec_t> V(rho.size());
+        unsigned long long x=0xBB67AE8584CAA73BULL;
+        for (size_t l=0;l<V.size();l++)
+        {
+            V[l]=rvec_t(rho[l].size());
+            for (size_t g=0;g<V[l].size();g++) { x^=x<<13; x^=x>>7; x^=x<<17; V[l][g]=double(x%2000)/1000.0-1.0; }
+        }
+        const chmat_t h=lc->IntegratePotential(V, ph, cell, lad.N, lad.ecut, screen, 0.0, nullptr, 0.0, kHartreeOnly);
+        double lhs=0.0, charge=0.0; adjointScale=0.0;
+        for (size_t l=0;l<V.size();l++)
+        {
+            const double w=cell.GetCellVolume()/double(V[l].size());
+            for (size_t g=0;g<V[l].size();g++) { lhs+=w*rho[l][g]*V[l][g]; adjointScale+=w*std::abs(rho[l][g]*V[l][g]); charge+=w*rho[l][g]; }
+        }
+        dcmplx rhs(0.0);
+        for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++) rhs+=dcmplx(D(i,j))*dcmplx(h(j,i));
+        adjointDiff=std::abs(lhs-rhs.real());
+        return charge;
+    };
+    long cubesQ=0, cubesC=0; double dQ=0, sQ=0, dC=0, sC=0;
+    const double qQ=collocated(false, cubesQ, dQ, sQ), qC=collocated(true, cubesC, dC, sC);
+    std::printf("  [CP2K task list] cubes %ld (qchem list %ld); charge %.12f vs %.12f; adjoint |diff| %.2e (scale %.2e)\n",
+                cubesC, cubesQ, qC, qQ, dC, sC);
+    EXPECT_GT(cubesC, 0);
+    EXPECT_LT(dC, 1e-12*sC) << "CP2K's list: collocate and gather are not exact adjoints";
+    EXPECT_NEAR(qC, qQ, 1e-5*std::abs(qQ)) << "the two task lists drop only terms below their tolerances: the grid charge must agree";
+    EXPECT_LT(cubesC, cubesQ) << "CP2K's EPS_PGF_ORB pair screen must keep fewer cubes than qchem's 1e-10 product screen here";
+}
