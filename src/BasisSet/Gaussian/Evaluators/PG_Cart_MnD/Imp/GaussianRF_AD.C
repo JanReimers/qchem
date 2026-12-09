@@ -14,6 +14,8 @@
 // filling a loop-local array through an inner loop with a data-dependent trip count, is absent here: both loops accumulate a scalar.
 module;
 #include <enzyme/enzyme>   // LAST: enzyme/tuple #undef's libc++'s _NOEXCEPT, which breaks any libc++ header included after it
+extern int enzyme_width;   // the vector-mode markers (the header declares enzyme_dup & co. but not these); global, as Enzyme reads them by name
+extern int enzyme_dupv;
 module qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.GaussianRF;
 import std.compat;
 import qchem.BasisSet.Gaussian.Evaluators.Internal.Boys.AuxillaryFJ;   // F_j (the nuclear twin)
@@ -89,20 +91,21 @@ void GaussianRF::SetPointValues(const SetPointInput& s, const rvec3_t& r, double
     SetPointValuesAt(x, out, e, &s);
 }
 
+// ONE forward pass of width 3 (Enzyme's vector mode): the three Cartesian tangents ride together, so the exponentials are evaluated once
+// per call, not once per direction.  enzyme_dupv's integer is the BYTE offset between consecutive shadow copies.
 void GaussianRF::SetPointGradients(const SetPointInput& s, const rvec3_t& r, double* out, double* gx, double* gy, double* gz,
                                    double* e, double* de, double* dout)
 {
     double x[3]={r.x,r.y,r.z};
-    double* g[3]={gx,gy,gz};
-    for (int a=0;a<3;a++)
-    {
-        double dx[3]={0.0,0.0,0.0}; dx[a]=1.0;
-        for (size_t q=0;q<s.np;q++) de[q]=0.0;
-        for (size_t k=0;k<s.N;k++) dout[k]=0.0;
-        __enzyme_fwddiff<void>(reinterpret_cast<void*>(SetPointValuesAt), enzyme_dup, x, dx, enzyme_dup, out, dout,
-                               enzyme_dup, e, de, enzyme_const, &s);
-        for (size_t k=0;k<s.N;k++) g[a][k]=dout[k];
-    }
+    double dx[9]={1.0,0.0,0.0, 0.0,1.0,0.0, 0.0,0.0,1.0};   // the three seeds, one 3-vector each
+    for (size_t q=0;q<3*s.np;q++) de[q]=0.0;
+    for (size_t k=0;k<3*s.N;k++)  dout[k]=0.0;
+    __enzyme_fwddiff<void>(reinterpret_cast<void*>(SetPointValuesAt), enzyme_width, size_t(3),
+                           enzyme_dupv, size_t(3*sizeof(double)),   x,   dx,
+                           enzyme_dupv, size_t(s.N*sizeof(double)), out, dout,
+                           enzyme_dupv, size_t(s.np*sizeof(double)), e, de,
+                           enzyme_const, &s);
+    for (size_t k=0;k<s.N;k++) { gx[k]=dout[k]; gy[k]=dout[s.N+k]; gz[k]=dout[2*s.N+k]; }
 }
 
 // THE 2-CENTRE KERNELS' KET-CENTRE DERIVATIVE (lane B 2026-11-13; it replaced the libcint seam LibcintPullbackWorkaround, the user's
