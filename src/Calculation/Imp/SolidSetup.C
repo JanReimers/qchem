@@ -477,7 +477,8 @@ RunOptions SolidOptions(const RunOptions& asked)
         o.solid.tolerances.cp2kTaskList.on=!rp.PrefactorTaskList();
         const std::string why=o.solid.policy.prefactorTaskList ? "stated (policy.prefactorTaskList)"
                              : rp.CP2KCompat()                  ? "cp2kCompat: CP2K's task_list_methods.F list (kind / set / primitive radii at EPS_PGF_ORB, "
-                                                                  "geometry-only boxes at EPS_RHO), so cube counts and kernel times compare with grid_collocate_task_list"
+                                                                  "geometry-only boxes at EPS_RHO), so cube counts and kernel times compare with grid_collocate_task_list; the gather "
+                                                                  "pullback / jets / virial and the static local-PP gathers still walk qchem's list (OpenWork §3I row)"
                              :                                    "the qchem default: images and boxes screened on the Gaussian product prefactor at the density tolerance";
         if (o.solid.tolerances.cp2kTaskList.on && rp.DAwareScreen())
             policy::Report("CollocationTaskList", "CP2K's task list; the D-aware screener (policy.dAwareScreen) is NOT consulted by it",
