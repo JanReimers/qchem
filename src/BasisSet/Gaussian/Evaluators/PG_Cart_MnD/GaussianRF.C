@@ -23,7 +23,7 @@ import qchem.Structure;
 //
 //  MODULE-INTERNAL implementation of the radial integrals -- none of this is exported, and only the
 //  PrimGaussian kernels (same module) touch it:
-//    GData -- the cache identity of one primitive (exponent, centre, max-L + its never-reused serial).
+//    GData -- one primitive's content (exponent, centre, max-L): what a store interns into its key (PrimitiveStore::KeyOf).
 //    Ω     -- the McMurchie-Davidson charge distribution of a PRIMITIVE PAIR (Hermite coeffs + the
 //             auxiliary RNLM); cached in the CALLER's PrimitiveStore (S5: the owner's, or a fill's scratch).
 //    findΩ/findRNLM/findH3 -- the store lookups (the store is always an explicit argument).
@@ -68,7 +68,6 @@ using ::qchem::BasisSet::Gaussian::Evaluators::Internal::MnD::RNLM;  // Ω's sel
 
 struct GData
 {
-    size_t   ID;      // the primitive's never-reused serial (PrimitiveStore::NextSerial): a store key, unique across owners
     double   α;   // exponent
     rvec3_t  R;       // centre
     int      L;       // actually a maximum L
@@ -82,11 +81,10 @@ public:
     PrimGaussian(double Exp, const rvec3_t& Center, int L);
     ~PrimGaussian();
 
-    size_t          GetID      () const {return itsIndex;}   // never-reused serial (a PrimitiveStore key)
     double          GetExponent() const {return itsExponent;}
     rvec3_t         GetCenter  () const {return itsCenter;}
     int             GetL       () const {return itsL;}
-    GData           GetGData   () const {return GData{itsIndex,itsExponent,itsCenter,itsL};}
+    GData           GetGData   () const {return GData{itsExponent,itsCenter,itsL};}
     const Hermite1& GetH1      () const [[clang::lifetimebound]];                              // Hermite1(exp,L), built at construction
     Hermite3*       GetH3      (const PrimGaussian&, const PrimGaussian&) const; // this is centre C
 
@@ -133,7 +131,6 @@ public:
                                  const RNLM& rnlm, double lambda);
 
 private:
-    size_t            itsIndex;     // registry index; set first (registry interns on exponent/centre/L)
     double            itsExponent;
     rvec3_t           itsCenter;
     int               itsL;
@@ -142,15 +139,18 @@ private:
     std::unique_ptr<const Hermite1> itsH1;
 };
 
-// Ω: the M&D charge distribution of a primitive pair (a,b).  Lives in the caller's PrimitiveStore (S5).
+// Ω: the M&D charge distribution of a primitive pair (a,b).  Lives in the PrimitiveStore that built it (findΩ), under that store's
+// key \a key (PrimitiveStore::NewKey): the RNLM lookups key on it, so they check \a owner is the store they are handed.
 struct Ω : public Cacheable2
 {
-    Ω(const GData&,const GData&);
+    Ω(const GData&,const GData&, size_t key, const PrimitiveStore& owner);
     //! Delegated-to by the above: the (a,b,ab,p,AB,P,Eij) block comes from the SHARED GaussProduct so
     //! that the Gaussian product theorem has one definition in the codebase, not two.
-    Ω(const GData&,const GData&,const GaussProduct&);
+    Ω(const GData&,const GData&,const GaussProduct&, size_t key, const PrimitiveStore& owner);
     ~Ω();
-    GData GetGData() const {return GData{itsIndex,αₚ,P,Ltotal};}
+    GData GetGData() const {return GData{αₚ,P,Ltotal};}   //!< the product Gaussian's content (an RNLM build's input)
+    //! This pair's key in \a s; THROWS when \a s is not the store that built it (a key means nothing in another store).
+    size_t KeyIn(const PrimitiveStore& s) const;
 
     virtual bool   isSupported(const Cache2_Client*) const {return false;} // never auto-evicted
     virtual size_t RAMsize() const;
@@ -159,7 +159,8 @@ struct Ω : public Cacheable2
     // member rather than a separate cache entry.  Used by the 2-centre Coulomb (Repulsion2C).
     const RNLM& SelfRNLM() const [[clang::lifetimebound]];
 
-    size_t   itsIndex;     // content-based registry id (the RNLM cache keys on it); set first
+    size_t   itsIndex;     // its key in its owner's store (the RNLM cache keys on it); set first
+    const PrimitiveStore* itsOwner;   // the store that built it: compared, never a key (KeyIn)
     int      Ltotal;       // total angular momentum
     double   a,b;          // exponents
     double   ab,αₚ;    // a*b, a+b
@@ -355,7 +356,8 @@ inline double PairRepulsion4C(const Hermite2& Hab, const Polarization& pa, const
 
 // The store lookups (the only way the kernels reach Ω / the auxiliaries); the store is the caller's (S5).
 const Ω&        findΩ   (const PrimitiveStore& s, const GData& a, const GData& b);                          // primitive pair
-const RNLM&     findRNLM(const PrimitiveStore& s, const GData& ab, const GData& c);                         // 3/4-centre RNLM
+const RNLM&     findRNLM(const PrimitiveStore& s, const Ω& ab, const GData& c);                             // 3-centre RNLM
+const RNLM&     findRNLM(const PrimitiveStore& s, const Ω& ab, const Ω& cd);                                // 4-centre RNLM
 const Hermite3& findH3  (const PrimitiveStore& s, const PrimGaussian* a, const PrimGaussian* b, const PrimGaussian* c); // <ab|c>
 
 // INLINE: a value leaf of the Enzyme-registered GaussianRF::Gradient (Imp/GaussianRF_AD.C differentiates its body).
