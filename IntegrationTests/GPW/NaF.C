@@ -689,3 +689,42 @@ TEST(GPW_NaF, Γ_Becke_PBE_ForcesAndStressAreCP2Ks_Long)
     EXPECT_EQ(ForceAndStressMisfit(*P, cp2k, 4e-5, 1.5e-6, "NaF PBE"), "");
     EXPECT_NEAR(P->energy, -24.452163010, 2e-5);
 }
+
+// THE RASTER GGA AGAINST CP2K (lane S 2026-12-09; OpenWork §3B "GGA on the uniform grid"): NaF Γ, VALENCE-LOWQ-SR, GTH-PBE q1/q7, cp2kCompat on
+// CP2K's own multigrid at CUTOFF 800 Ry (densityEcut 400 Ha, REL_CUTOFF 60 Ry, NGRIDS 4), XC on the uniform raster.  CP2K: XC_GRID stated
+// (XC_DERIV PW, XC_SMOOTH_RHO NONE) and tight eps (EPS_DEFAULT 1e-14, EPS_PGF_ORB 1e-12: this SR basis gives CP2K a wrong energy at its
+// defaults) -- `~/Code/cp2k-runs/NaF/naf_sr_{pbe,ldapbepp}_c800_xcpw_tight.inp`, doc/Records/CP2Kresults.md.
+// THE CLAIM IS THE GGA's OWN: PBE minus LDA on the SAME PPs, basis and grids, ours vs CP2K's.  Both codes' totals carry a common ~-74 uHa (the
+// LDA pair shows it too: basis, PP and grid treatment, not XC), which the difference cancels.  MEASURED 2026-12-09: 800 Ry ours -24.45332552 /
+// -24.33848447, CP2K -24.45325253 / -24.33840978, so E(PBE)-E(LDA) agrees to 1.7 uHa.  At 400 Ry it differed by 71 uHa: the two spectral
+// derivatives treat the unresolved band edge differently (ours zeroes the Nyquist bins), and that closes as the raster resolves rho.
+namespace
+{
+double NaFRasterEnergy(const std::string& model, const char* tag)
+{
+    namespace fs = std::filesystem;
+    const nlohmann::json deck={{"structure","NaF_rocksalt"},{"model",model},{"pp","gth-pbe-valence"},{"kmesh",{1,1,1}},
+        {"basis",{{"data","VALENCE_LOWQ_SR"}}},{"accuracy",0},
+        {"solid",{{"densityEcut",400.0},
+                  {"tolerances",{{"rasterX",0.0},{"vlocRasterX",0.0},{"xcRasterX",0.0},{"relCutoff",30.0},
+                                 {"mgridEcuts",{400.0/3,400.0/9,400.0/27}}}},
+                  {"policy",{{"cp2kCompat",true}}}}},
+        {"xc",{{"mesh",{{"cellKind","Uniform"}}}}}};
+    qchem::deck::RunSpec spec; qchem::deck::FromJson(deck, spec);
+    const fs::path dir=fs::temp_directory_path()/("qchem_it_naf_rastergga_"+std::string(tag)+"_"+std::to_string(::getpid()));
+    fs::remove_all(dir);
+    qchem::deck::Provenance pv; pv.codeVersion="it";
+    const auto out=qchem::deck::Run(spec, pv, dir);
+    fs::remove_all(dir);
+    EXPECT_TRUE(out.converged) << tag << ": " << out.summary;
+    return out.energy.value_or(0.0);
+}
+}
+TEST(GPW_NaF, Γ_Uni_PBE_CP2K)
+{
+    const double pbe=NaFRasterEnergy("PBE", "pbe"), lda=NaFRasterEnergy("LDA", "lda");
+    const double cp2kPBE=-24.453252529045617, cp2kLDA=-24.338409784387430;   // CP2K 2026.x, the inputs above
+    std::printf("[raster GGA vs CP2K] PBE %.8f (CP2K %.8f, %+.1e), LDA %.8f (CP2K %.8f, %+.1e); PBE-LDA %.8f vs %.8f: %+.1e\n",
+                pbe, cp2kPBE, pbe-cp2kPBE, lda, cp2kLDA, lda-cp2kLDA, pbe-lda, cp2kPBE-cp2kLDA, (pbe-lda)-(cp2kPBE-cp2kLDA));
+    EXPECT_NEAR(pbe-lda, cp2kPBE-cp2kLDA, 1e-5) << "the raster GGA's own energy (PBE - LDA on one model) is CP2K's XC_DERIV PW one";
+}
