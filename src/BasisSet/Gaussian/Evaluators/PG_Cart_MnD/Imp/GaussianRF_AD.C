@@ -63,6 +63,48 @@ rvec3_t GaussianRF::HessianTimes(const Polarization& p, const rvec3_t& r, const 
 }
 
 
+// THE EXPONENTSET POINT KERNEL (lane S 2026-12-09, L1): the value of every component of one set at a point, the exponentials once.  The
+// arithmetic per component is PG_Cart::IrrepBasisSet::operator()'s: g = 0; g += c_p e_p in primitive order (GaussianRF::operator(), whose
+// PrimGaussian leaf squares C - r), then ns·P(r-C)·g left to right.  The exponentials go to a CALLER buffer \a e (an active argument, so
+// Enzyme carries its tangent in \a de), never a loop-local array (the EnzymeAD/Enzyme#3747 trigger shape).
+void SetPointValuesAt(const double* x, double* out, double* e, const SetPointInput* s)
+{
+    const rvec3_t r(x[0],x[1],x[2]);
+    const rvec3_t dc=s->C-r;
+    const double  r2=dc*dc;
+    for (size_t q=0;q<s->np;q++) e[q]=std::exp(-s->a[q]*r2);
+    const rvec3_t dr=r-s->C;
+    size_t o=0;
+    for (size_t m=0;m<s->M;m++)
+    {
+        double g=0.0;
+        for (size_t q=0;q<s->np;q++) g += s->c[m][q]*e[q];
+        for (size_t k=0;k<s->n[m];k++,o++) out[o]= s->ns[m][k]*s->p[m][k](dr) * g;
+    }
+}
+
+void GaussianRF::SetPointValues(const SetPointInput& s, const rvec3_t& r, double* out, double* e)
+{
+    const double x[3]={r.x,r.y,r.z};
+    SetPointValuesAt(x, out, e, &s);
+}
+
+void GaussianRF::SetPointGradients(const SetPointInput& s, const rvec3_t& r, double* out, double* gx, double* gy, double* gz,
+                                   double* e, double* de, double* dout)
+{
+    double x[3]={r.x,r.y,r.z};
+    double* g[3]={gx,gy,gz};
+    for (int a=0;a<3;a++)
+    {
+        double dx[3]={0.0,0.0,0.0}; dx[a]=1.0;
+        for (size_t q=0;q<s.np;q++) de[q]=0.0;
+        for (size_t k=0;k<s.N;k++) dout[k]=0.0;
+        __enzyme_fwddiff<void>(reinterpret_cast<void*>(SetPointValuesAt), enzyme_dup, x, dx, enzyme_dup, out, dout,
+                               enzyme_dup, e, de, enzyme_const, &s);
+        for (size_t k=0;k<s.N;k++) g[a][k]=dout[k];
+    }
+}
+
 // THE 2-CENTRE KERNELS' KET-CENTRE DERIVATIVE (lane B 2026-11-13; it replaced the libcint seam LibcintPullbackWorkaround, the user's
 // 2026-11-10 ruling: "libCint and our own MnD code should not be entangled").  The value is the cache-free twin of GaussianRF::Overlap2C /
 // Grad2: per primitive pair the Gaussian product and the Hermite block are BUILT here, from the exponents and the two centres (the cached
