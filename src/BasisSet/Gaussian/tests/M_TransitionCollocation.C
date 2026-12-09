@@ -866,6 +866,13 @@ TEST(M_PrimitiveLevels, MoloptWaterPairsCollocateOnTheirOwnLevelAndGatherIsTheAd
     EXPECT_EQ(finer, 0) << "a primitive pair was collocated on a finer level than its own exponent needs";
     EXPECT_GT(coarse, 0) << "the diffuse primitive pairs must reach a coarse level (else this gate tests nothing)";
     EXPECT_LT(walked, 0.9*routed) << "the diffuse primitive pairs did not reach coarser levels";
+    // THE SET-PAIR WALK (ExponentSet note step S3, lane S 2026-12-08): one cube per (ExponentSet pair, image, primitive pair), every
+    // contraction and l of the two sets riding it -- CP2K's task.  DZVP-MOLOPT puts all of an atom's contractions on ONE set, so the cubes
+    // walked are exactly the census's distinct set-pair cubes (its key: the two centres and the two exponents); under a geometry-only
+    // screen every member presents one tolerance, so the boxes are the same ones too.  Before S3 it walked one cube per CONTRACTION pair.
+    const long cubes=c.at("walked").at("cubes").get<long>(), setCubes=c.at("setPairCubes").at("cubes").get<long>();
+    std::printf("  [set pairs] cubes walked %ld, distinct set-pair cubes %ld\n", cubes, setCubes);
+    EXPECT_EQ(cubes, setCubes) << "the collocation did not walk one cube per set-pair primitive pair";
     // The gather routes each primitive pair identically: sum_L w_L <rho_L, V_L> = Tr(D h[V]) to roundoff.
     std::vector<rvec_t> V(rho.size());
     unsigned long long x=0xBB67AE8584CAA73BULL;
@@ -875,6 +882,8 @@ TEST(M_PrimitiveLevels, MoloptWaterPairsCollocateOnTheirOwnLevelAndGatherIsTheAd
         for (size_t g=0;g<V[l].size();g++) { x^=x<<13; x^=x>>7; x^=x<<17; V[l][g]=double(x%2000)/1000.0-1.0; }
     }
     const chmat_t h=lc->IntegratePotential(V, ph, cell, lad.N, lad.ecut, screen, 0.0, nullptr, 0.0, kHartreeOnly);
+    ASSERT_TRUE(report::CurrentRunReport().contains("gatherCensus")) << "the gather census did not report";
+    EXPECT_EQ(report::CurrentRunReport().at("gatherCensus").at("cubes").get<long>(), cubes) << "the gather must walk the collocation's cubes";
     double lhs=0.0, scale=0.0;
     for (size_t l=0;l<V.size();l++)
     {

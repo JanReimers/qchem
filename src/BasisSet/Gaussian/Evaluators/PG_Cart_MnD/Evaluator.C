@@ -119,7 +119,7 @@ public:
             throw std::runtime_error("NR_Evaluator::BindTolerances: tolerances changed after this basis computed collocation work "
                                      "(old: "+itsPGTol.Describe()+" ; new: "+t.Describe()+") -- one molecular basis cannot serve two tolerance settings");
         itsPGTol=t;
-        itsBoxTasks.clear(); itsBoxTaskOrder.clear(); itsIntegrateMemos.clear(); itsFieldHistory.clear(); itsSeries.clear(); itsReach.clear();
+        itsBoxTasks.clear(); itsBoxTaskOrder.clear(); itsSetPairGroups={}; itsIntegrateMemos.clear(); itsFieldHistory.clear(); itsSeries.clear(); itsReach.clear();
     }
     //! \brief ⛔ THE TOLERANCE POLICY IS NOT DECIDED HERE ANY MORE (doc/OldPlans/ScreeningPlan.md, 2026-09-04).
     //!
@@ -1629,13 +1629,36 @@ public:
         q.P=gp.P;
         q.Eij=gi[ip]*gj[jp]*gp.Eij;
         q.PA=gp.PA; q.PB=gp.PB;
+        q.live=true;
+        if (w) AddMemberPoly(q,i0,nI,j0,nJ,w,1.0);            // else the Gaussian part only (the gather)
+        return q;
+    }
+    //! \brief The GAUSSIAN part of one primitive pair (\a ai at \a Ri, \a aj at \a Rj): p, P, the shifts and the BARE \f$E_{ij}\f$ (no
+    //! contraction coefficient), its polynomial zeroed to degree \a lp.  What a SET-PAIR cube (\c ContractSetPair, \c GatherSetPair) shares
+    //! between its members: they sit on the same two centres with the same exponents, so only their coefficients and weights differ.
+    static PairPoly PrimPairGaussian(double ai, const rvec3_t& Ri, double aj, const rvec3_t& Rj, int lp)
+    {
+        PairPoly q;
+        q.lp=lp;
+        for (int a=0;a<=lp;a++)
+            for (int b=0;a+b<=lp;b++)
+                for (int cc=0;a+b+cc<=lp;cc++) q.c[a][b][cc]=0.0;
+        const GaussProduct gp(ai, Ri, aj, Rj);
+        q.p=gp.p; q.P=gp.P; q.Eij=gp.Eij; q.PA=gp.PA; q.PB=gp.PB;
+        q.live=true;
+        return q;
+    }
+    //! \brief Add shell pair (\a i0 x \a j0)'s component weights \a w (row-major nI x nJ), times \a g, into the polynomial of \a q (whose
+    //! shifts PA, PB it reads): \f$c_s\mathrel{+}=g\sum_{ab}w_{ab}n_an_b\,\alpha^x\alpha^y\alpha^z\f$.  \a q.lp must cover the pair's degree.
+    //! \c MakePrimPairPoly is this at g = 1 on a fresh polynomial; a set-pair cube calls it once per member with g = its \f$g_{ip}g_{jp}\f$.
+    void AddMemberPoly(PairPoly& q, size_t i0, size_t nI, size_t j0, size_t nJ, const double* w, double g) const
+    {
         const rvec3_t PA=q.PA, PB=q.PB;
-        if (!w) { q.live=true; return q; }                    // Gaussian part only (the gather)
         double ax[kMaxPoly], ay[kMaxPoly], az[kMaxPoly];
         for (size_t a=0;a<nI;a++)
             for (size_t b=0;b<nJ;b++)
             {
-                const double wt=w[a*nJ+b]*ns[i0+a]*ns[j0+b];
+                const double wt=w[a*nJ+b]*ns[i0+a]*ns[j0+b]*g;
                 if (wt==0.0) continue;
                 const Polarization& pi=pols[i0+a];
                 const Polarization& pj=pols[j0+b];
@@ -1650,8 +1673,6 @@ public:
                         for (int sz=0;sz<=pi.m+pj.m;sz++) q.c[sx][sy][sz]+=axy*az[sz];
                     }
             }
-        q.live=true;
-        return q;
     }
 
     //! A polynomial in the three GRID-INDEX offsets, degree-bounded throughout (a full-extent zero/copy
@@ -2063,6 +2084,13 @@ public:
     {
         static thread_local MomentCube M;   // per-thread scratch, rebuilt per cube (CLAUDE.md, mutable statics)
         MomentTable(g,q,W,q.lp,M);
+        PairsFromMoments(M,q,i0,nI,j0,nJ,1.0,bOut);
+    }
+    //! The per-component-pair readout of \c MomentsToPairs from a built moment table \a M, each times \a scale (\a bOut row-major nI x nJ,
+    //! overwritten).  A set-pair gather builds \a M ONCE per primitive pair and reads every member out of it, \a scale its
+    //! \f$g_{ip}g_{jp}\f$ and level weight.  At \a scale = 1 it is \c MomentsToPairs' readout bit for bit.
+    void PairsFromMoments(const MomentCube& M, const PairPoly& q, size_t i0, size_t nI, size_t j0, size_t nJ, double scale, double* bOut) const
+    {
         const rvec3_t PA=q.PA, PB=q.PB;                       // carried on the PairPoly, image offset included
         double ax[kMaxPoly], ay[kMaxPoly], az[kMaxPoly];
         for (size_t a=0;a<nI;a++)
@@ -2081,7 +2109,7 @@ public:
                         if (axy==0.0) continue;
                         for (int sz=0;sz<=pi.m+pj.m;sz++) v+=axy*az[sz]*M[sx][sy][sz];
                     }
-                bOut[a*nJ+b]=ns[i0+a]*ns[j0+b]*v;
+                bOut[a*nJ+b]=ns[i0+a]*ns[j0+b]*v*scale;
             }
     }
 
@@ -2616,6 +2644,52 @@ public:
                          [&tl](size_t p, size_t q){return tl[p].tasks.size()>tl[q].tasks.size();});
         return itsBoxTaskOrder;
     }
+    //! \brief THE SET-PAIR TASK GROUPS (lane S 2026-12-08; the ExponentSet design note's step S3, CP2K's set-pair task list).  The shell
+    //! pairs of the (a<=b) enumeration (\c BoxTasks' index), grouped by their pair of \c ExponentSets.  Every member of a group has the same
+    //! exponents on the same two centres, hence the SAME box tasks (\c BoxTasks reads only the exponents and the centres; checked here, and
+    //! a mismatch THROWS), the same contraction-pair level and the same primitive pairs.  So the collocation and the gather walk ONE cube per
+    //! (group, offset, primitive pair) for every member at once, instead of one per member: on a MOLOPT basis every contraction and every l
+    //! of an atom shares its set, so a set pair carries up to (contractions x l's)² shell pairs.  \c members: shell-pair indices, ascending;
+    //! \c order: the groups longest first (the threaded loops, as \c BoxTaskOrder).  Geometry-fixed: built once.
+    struct SetPairGroups { std::vector<std::vector<size_t>> members; std::vector<size_t> order; };
+    const SetPairGroups& SetPairTaskGroups(const UnitCell& A) const
+    {
+        const std::vector<LMultipletPairTasks>& tl=BoxTasks(A);       // each lazy below takes its OWN lock: before ours
+        const std::vector<std::vector<size_t>>& X=ExponentSets();
+        const size_t nm=LMultiplets().size();
+        std::lock_guard<std::mutex> lock(itsSetPairLock.m);
+        SetPairGroups& G=itsSetPairGroups;
+        if (!G.members.empty() || tl.empty()) return G;
+        std::vector<size_t> setOf(nm, 0);
+        for (size_t s=0;s<X.size();s++) for (size_t m : X[s]) setOf[m]=s;
+        std::map<std::pair<size_t,size_t>,size_t> index;
+        size_t sp=0;
+        for (size_t a=0;a<nm;a++)
+            for (size_t b=a;b<nm;b++,sp++)
+            {
+                const auto [it,fresh]=index.try_emplace({setOf[a],setOf[b]}, G.members.size());
+                if (fresh) G.members.emplace_back();
+                G.members[it->second].push_back(sp);
+            }
+        if (sp!=tl.size()) throw std::logic_error("SetPairTaskGroups: the shell-pair enumeration disagrees with the box task list");
+        for (const std::vector<size_t>& g : G.members)
+        {
+            const std::vector<BoxTask>& t0=tl[g.front()].tasks;
+            for (size_t m : g)
+            {
+                const std::vector<BoxTask>& t=tl[m].tasks;
+                bool same=t.size()==t0.size();
+                for (size_t k=0;same && k<t.size();k++) same = t[k].n.x==t0[k].n.x && t[k].n.y==t0[k].n.y && t[k].n.z==t0[k].n.z;
+                if (!same) throw std::logic_error("SetPairTaskGroups: two shell pairs of one set pair have different box tasks "
+                                                  "(the tasks must read only the exponents and the centres)");
+            }
+        }
+        G.order.resize(G.members.size());
+        for (size_t g=0;g<G.order.size();g++) G.order[g]=g;
+        auto work=[&](size_t g){ return tl[G.members[g].front()].tasks.size()*G.members[g].size(); };
+        std::stable_sort(G.order.begin(), G.order.end(), [&](size_t p, size_t q){ return work(p)>work(q); });
+        return G;
+    }
     // --- T3 route (b) STREAM FOLD (doc/SymmetryUpgradePlan.md §6b) -----------------------------------------
     // Fold the (pair i<=j, offset n) collocation terms under the imposed crystal ops {W|tau}.  Pure
     // geometry-fixed bookkeeping, derived once like the box task list: per accepted op, the basis map
@@ -3103,139 +3177,178 @@ public:
         const bool census=CollocateCensusOn();
         LevelCensus cc(K);                                         // diagnostic only (collocate_census)
         const LevelRoute route{&ecut_L, 0.0, 0.0, relFieldSharp, nullptr}; // each primitive pair on its own level (PrimitivePairLevel)
-        auto scatterLMultiplet=[&](size_t sp, std::vector<rvec_t>& dst)
+        // THE SET-PAIR SCATTER (lane S 2026-12-08, ExponentSet note step S3; CP2K's set-pair task list).  The unit of work is a GROUP of
+        // shell pairs sharing one pair of ExponentSets (\c SetPairTaskGroups): the same box tasks, the same contraction-pair level, the
+        // same primitive pairs.  Per task each member is screened exactly as a lone shell pair was (its D weights, its plan, its kept
+        // component pairs); then ONE cube per primitive pair carries every member, its polynomial the members' weighted polynomials
+        // summed (\c AddMemberPoly, each times its g_ip g_jp) on the BARE product Gaussian.  Its box is sized at the TIGHTEST member
+        // tolerance: the union rule this loop already applied across one shell pair's component pairs, extended to the set (a member with
+        // a large |D| makes its set-siblings pay its box; that only ADDS sub-eps terms, never drops one).  A member the separable kernel
+        // cannot take (l_p >= kMaxPoly, or the reference-walk route) still walks alone at its own tolerance.
+        struct ScatterMember   // one shell pair of the group, as the per-shell-pair scatter prepared it
         {
-            const LMultiplet& si=lMultiplets[sprs[sp].first]; const LMultiplet& sj=lMultiplets[sprs[sp].second];
-            // The component pairs of this shell pair with a live D and (under a fold) a representative edge.
+            const LMultiplet* si=nullptr; const LMultiplet* sj=nullptr;
+            size_t sp=0, nIs=0, nJs=0;
             std::vector<size_t> want;                                   // encoded i*nn+j
-            for (size_t i=si.begin;i<si.end;i++)
-                for (size_t j=std::max(i,sj.begin);j<sj.end;j++)
-                {
-                    if (sf) { const PairEdge& pe=sf->pairs[i*nn+j];
-                              if (pe.dead || pe.rep!=int(i*nn+j)) continue; }
-                    bool live=false;                                    // a pair any term carries
-                    for (size_t t=0;t<nT && !live;t++) live=(sf ? Dsym[t][i*nn+j] : dcmplx((*terms[t].first)(i,j)))!=dcmplx(0.0);
-                    if (!live) continue;
-                    want.push_back(i*nn+j);
-                }
-            if (want.empty()) return;
-            // The level is a SHELL-pair property (PairLevel reads the shared radial's MaxExponent), asserted
-            // per component below in a debug build.
-            const size_t L=PairLevel(si.begin,sj.begin,ecut_L,0.0,0.0,relFieldSharp);
+            rmat_t cij, cw;                                             // the screening weight and its scatter-weight twin (see below)
+            std::vector<double> wd;                                     // this task's kept weights, row-major nIs x nJs (the cube's input)
+            int lp=0; bool cube=false, active=false;
+            rvec_t gi, gj;                                              // the two radials' (normalization-folded) contraction coefficients
+        };
+        const SetPairGroups& spg=SetPairTaskGroups(A);
+        auto scatterGroup=[&](size_t g, std::vector<rvec_t>& dst)
+        {
+            const std::vector<size_t>& mem=spg.members[g];
+            std::vector<ScatterMember> M(mem.size());
+            size_t L=0, m0=mem.size();
+            for (size_t k=0;k<mem.size();k++)
+            {
+                ScatterMember& m=M[k];
+                m.sp=mem[k];
+                m.si=&lMultiplets[sprs[m.sp].first]; m.sj=&lMultiplets[sprs[m.sp].second];
+                const LMultiplet& si=*m.si; const LMultiplet& sj=*m.sj;
+                // The component pairs of this shell pair with a live D and (under a fold) a representative edge.
+                for (size_t i=si.begin;i<si.end;i++)
+                    for (size_t j=std::max(i,sj.begin);j<sj.end;j++)
+                    {
+                        if (sf) { const PairEdge& pe=sf->pairs[i*nn+j];
+                                  if (pe.dead || pe.rep!=int(i*nn+j)) continue; }
+                        bool live=false;                                // a pair any term carries
+                        for (size_t t=0;t<nT && !live;t++) live=(sf ? Dsym[t][i*nn+j] : dcmplx((*terms[t].first)(i,j)))!=dcmplx(0.0);
+                        if (!live) continue;
+                        m.want.push_back(i*nn+j);
+                    }
+                if (m.want.empty()) continue;
+                // The level is a SHELL-pair property (PairLevel reads the shared radial's MaxExponent), and so a SET-pair property: the
+                // members share their exponents.
+                const size_t Lm=PairLevel(si.begin,sj.begin,ecut_L,0.0,0.0,relFieldSharp);
 #ifndef NDEBUG
-            for (size_t key : want)
-                assert(L==PairLevel(key/nn,key%nn,ecut_L,0.0,0.0,relFieldSharp)
-                       && "the pair->level assignment must be a shell-pair property");
+                for (size_t key : m.want)
+                    assert(Lm==PairLevel(key/nn,key%nn,ecut_L,0.0,0.0,relFieldSharp)
+                           && "the pair->level assignment must be a shell-pair property");
 #endif
-            rvec_t& r=dst[L];
-            const size_t nIs=si.end-si.begin, nJs=sj.end-sj.begin;
-            std::vector<size_t> here;                                   // this offset's live pairs
+                if (m0==mem.size()) { m0=k; L=Lm; }
+                else if (Lm!=L) throw std::logic_error("CollocateDensity: two shell pairs of one set pair route to different levels");
+                m.nIs=si.end-si.begin; m.nJs=sj.end-sj.begin;
+                m.cij=rmat_t(m.nIs,m.nJs,0.0); m.cw=rmat_t(m.nIs,m.nJs,0.0);
+                m.wd.assign(m.nIs*m.nJs,0.0);
+                int li=0, lj=0;
+                for (size_t a=0;a<m.nIs;a++) li=std::max(li, pols[si.begin+a].GetTotalL());
+                for (size_t b=0;b<m.nJs;b++) lj=std::max(lj, pols[sj.begin+b].GetTotalL());
+                m.lp=li+lj;
+                m.cube=UseContractCube() && m.lp<kMaxPoly;
+                m.gi=radials[si.begin]->GetCoeffs(); m.gj=radials[sj.begin]->GetCoeffs();
+            }
+            if (m0==mem.size()) return;
+            // The shared geometry: any member's radials stand for the set pair's (same centres, same exponents).
+            const size_t i0=M[m0].si->begin, j0=M[m0].sj->begin;
+            const rvec_t ei=radials[i0]->GetExponents(), ej=radials[j0]->GetExponents();
+            const rvec3_t Ri=radials[i0]->GetCenter(), Rj0=radials[j0]->GetCenter();
+            std::vector<size_t> here, iaHere, jbHere;                   // a walking member's kept pairs (see the walk below)
             std::vector<double> cwHere;
-            // The component-LOCAL slots of each live pair in the shell-pair factor arrays.  Decoding them
-            // from the packed key inside the point loop (key/nn, key%nn) put a HARDWARE INTEGER DIVIDE on
-            // the innermost path -- 13.9% of the uncached kernel, measured 2026-08-26.  They are properties
-            // of the (pair, offset) pre-filter, not of the point, so they are resolved once here.
-            std::vector<size_t> iaHere, jbHere;
-            // THE SCREENING-WEIGHT BLOCK and its scatter-weight twin: the screener rules on \c cij, the walk
-            // accumulates \c cw = c*wm.  Allocated ONCE per shell pair and reset per offset, so a task costs
-            // no allocation; the ScreenPlan's mask likewise reuses its buffer (see ScreenPlan).
-            rmat_t cij(nIs,nJs,0.0), cw(nIs,nJs,0.0);
             std::vector<dcmplx> phs(nT);                                // each term's offset phase at the task, filled per task
             ScreenPlan plan;
-            for (const BoxTask& task : tl[sp].tasks)                     // the hoisted geometry (see BoxTasks)
+            const std::vector<BoxTask>& tasks=tl[mem[m0]].tasks;       // every member's (SetPairTaskGroups checked it)
+            for (const BoxTask& task : tasks)                           // the hoisted geometry (see BoxTasks)
             {
                 const ivec3_t& n=task.n; const rvec3_t& Roff=task.Roff;
-                cij.reset(); cw.reset();
-                const double pf=task.pf;                                 // screen (1), shared by the shell pair
-                // ONE phase query per TASK, not per component pair: the offset phase is a property of n and
-                // every component of this shell pair asked for the same one.  Bit-identical (same value, same
-                // multiplication order), and it pays for the block fill below.
+                const double pf=task.pf;                                 // screen (1), shared by the set pair
+                // ONE phase query per TASK: the offset phase is a property of n (bit-identical to asking per component pair).
                 for (size_t t=0;t<nT;t++) phs[t]=phT[t](n);
-                for (size_t key : want)
+                double epsSet=0.0; int lpSet=0; bool anyCube=false;
+                for (ScatterMember& m : M)
                 {
-                    const size_t i=key/nn, j=key%nn;
-                    double wm=1.0;
-                    if (sf)
+                    m.active=false;
+                    if (m.want.empty()) continue;
+                    const LMultiplet& si=*m.si; const LMultiplet& sj=*m.sj;
+                    m.cij.reset(); m.cw.reset();
+                    for (size_t key : m.want)
                     {
-                        const auto& mm=sf->offMult[key];
-                        const auto it=mm.find(OffKey(n));
-                        assert(it!=mm.end());
-                        if (it==mm.end() || it->second==0) continue;    // member offset: its rep carries it
-                        wm=double(sf->pairs[key].pairMult)*double(it->second);
+                        const size_t i=key/nn, j=key%nn;
+                        double wm=1.0;
+                        if (sf)
+                        {
+                            const auto& mm=sf->offMult[key];
+                            const auto it=mm.find(OffKey(n));
+                            assert(it!=mm.end());
+                            if (it==mm.end() || it->second==0) continue;    // member offset: its rep carries it
+                            wm=double(sf->pairs[key].pairMult)*double(it->second);
+                        }
+                        double c=0.0;                                       // P_ij(R): the blocks' coefficients summed
+                        for (size_t t=0;t<nT;t++)
+                        {
+                            const dcmplx Dij = sf ? Dsym[t][key] : dcmplx((*terms[t].first)(i,j));   // T3.5: the orbit-projected D
+                            c+=((i==j)?1.0:2.0)*std::real(Dij*phs[t]);
+                        }
+                        // MEMBER rule: the SCREEN sees |c|, never |c*wm|, so the reduced box matches every orbit member's.  The scatter
+                        // still gets c*wm.  (c==0 leaves the slot at 0 = "absent", which is what every screener reads it as.)
+                        m.cij(i-si.begin, j-sj.begin)=c;
+                        m.cw (i-si.begin, j-sj.begin)=c*wm;
                     }
-                    double c=0.0;                                       // P_ij(R): the blocks' coefficients summed
-                    for (size_t t=0;t<nT;t++)
+                    // ⇦ THE SEAM (doc/OldPlans/ScreeningPlan.md).  Which tolerance sizes this box, and which terms ride it, is the
+                    // screener's business -- including the UNION rule.  The walk below does not know which rule answered.
+                    screener.Screen(n,pf,m.cij,plan);
+                    if (census) { std::lock_guard<std::mutex> lk(cc.m); cc.tasks++; if (plan.Dead()) cc.dead++; }
+                    if (plan.Dead()) continue;
+                    const double epsUnion=plan.Tolerance();
+                    if (census) CensusTask(cc,si.begin,sj.begin,Roff,A,N_L,route,L,epsUnion);
+                    if (m.cube)
                     {
-                        const dcmplx Dij = sf ? Dsym[t][key] : dcmplx((*terms[t].first)(i,j));   // T3.5: the orbit-projected D
-                        c+=((i==j)?1.0:2.0)*std::real(Dij*phs[t]);
+                        // THE SEPARABLE-CONTRACTION ROUTE (doc/CollocationRewritePlan.md step 5): the member's kept weights ride the
+                        // set-pair cube below.  No per-component |v|<eps_ij screen: the box is sized by the union, so that test never
+                        // shrank the walk, it only declined to accumulate a value already computed (plan step 3).
+                        std::fill(m.wd.begin(), m.wd.end(), 0.0);
+                        bool kept=false;
+                        for (size_t key : m.want)
+                        {
+                            const size_t a=key/nn-si.begin, b=key%nn-sj.begin;
+                            if (!plan.Keeps(a,b)) continue;
+                            m.wd[a*m.nJs+b]=m.cw(a,b); kept=true;
+                        }
+                        assert(kept && "a live plan must keep at least one term");
+                        if (!kept) continue;
+                        m.active=true;
+                        epsSet = anyCube ? std::min(epsSet,epsUnion) : epsUnion;
+                        lpSet=std::max(lpSet,m.lp); anyCube=true;
+                        continue;
                     }
-                    // MEMBER rule: the SCREEN sees |c|, never |c*wm|, so the reduced box matches every orbit
-                    // member's.  The scatter still gets c*wm.  (c==0 leaves the slot at 0 = "absent", which
-                    // is what every screener reads it as.)
-                    cij(i-si.begin, j-sj.begin)=c;
-                    cw (i-si.begin, j-sj.begin)=c*wm;
-                }
-                // ⇦ THE SEAM (doc/OldPlans/ScreeningPlan.md).  Which tolerance sizes this box, and which terms ride
-                // it, is the screener's business -- including the UNION rule that used to be open-coded here
-                // and again in the gather.  The walk below does not know which rule answered.
-                screener.Screen(n,pf,cij,plan);
-                if (census) { std::lock_guard<std::mutex> lk(cc.m); cc.tasks++; if (plan.Dead()) cc.dead++; }
-                if (plan.Dead()) continue;
-                const double epsUnion=plan.Tolerance();
-                if (census) CensusTask(cc,si.begin,sj.begin,Roff,A,N_L,route,L,epsUnion);
-                here.clear(); cwHere.clear(); iaHere.clear(); jbHere.clear();
-                for (size_t key : want)
-                {
-                    const size_t a=key/nn-si.begin, b=key%nn-sj.begin;
-                    if (!plan.Keeps(a,b)) continue;
-                    here.push_back(key); cwHere.push_back(cw(a,b));
-                    iaHere.push_back(a); jbHere.push_back(b);
-                }
-                assert(!here.empty() && "a live plan must keep at least one term");
-                // THE SEPARABLE-CONTRACTION ROUTE (GPW_CONTRACT_CUBE, doc/CollocationRewritePlan.md step 5).
-                // The whole shell pair collapses into ONE Gaussian x ONE polynomial with these weights
-                // summed in, so the per-component-pair loop below disappears entirely.  Note the old
-                // per-component |v|<eps_ij screen has NO analogue here and needs none: the box is already
-                // sized by epsUnion, so that test never shrank the walk -- it only declined to accumulate a
-                // value it had already computed (step 3).  Not accumulating is the only thing it bought,
-                // and the contracted cube is formed regardless, so dropping it costs nothing and removes a
-                // truncation.  A CONTRACTED shell pair takes one cube per primitive pair (ContractPrimitivePairs);
-                // only lp>=kMaxPoly falls through to the walk.
-                bool didContract=false;
-                if (UseContractCube())
-                {
-                    double wd[kMaxLMultiplet*kMaxLMultiplet];
-                    for (size_t t=0;t<nIs*nJs;t++) wd[t]=0.0;
-                    for (size_t k=0;k<here.size();k++) wd[iaHere[k]*nJs+jbHere[k]]=cwHere[k];
-                    const BoxGeom bg=MakeBoxGeom(si.begin,sj.begin,Roff,A,N_L[L],epsUnion);
-                    if (IsContracted(si.begin,sj.begin))
-                        didContract=ContractPrimitivePairs(si.begin,nIs,sj.begin,nJs,Roff,A,N_L,route,L,epsUnion,wd,dst,census ? &cc : nullptr);
-                    else if (bg.live)
+                    // THE REFERENCE WALK, this member alone at its own tolerance (l_p beyond the tensor extent, or the walk route).
+                    // ⛔ NO PER-COMPONENT |v| SCREEN (2026-08-27, plan step 7): dropping it is what makes the walk and the contracted cube
+                    // truncate IDENTICALLY, which keeps collocate/integrate an EXACT ADJOINT on either route; a component pair's own
+                    // tolerance survives ONLY inside the screener, as the input to the union (doc/OldPlans/ScreeningPlan.md).
+                    if (census) { std::lock_guard<std::mutex> lk(cc.m); cc.walks++; }
+                    here.clear(); cwHere.clear(); iaHere.clear(); jbHere.clear();
+                    for (size_t key : m.want)
                     {
-                        const PairPoly q=MakePairPoly(si.begin,nIs,sj.begin,nJs,Roff,wd);
-                        if (q.live) { ContractCube(bg,q,N_L[L],r); didContract=true; if (census) cc.Walked(L,false,BoxPoints(bg)); }
+                        const size_t a=key/nn-si.begin, b=key%nn-sj.begin;
+                        if (!plan.Keeps(a,b)) continue;
+                        here.push_back(key); cwHere.push_back(m.cw(a,b));
+                        iaHere.push_back(a); jbHere.push_back(b);
                     }
+                    assert(!here.empty() && "a live plan must keep at least one term");
+                    ForPrimitivePairBoxes<false>(si.begin,m.nIs,sj.begin,m.nJs,Roff,A,N_L,route,L,epsUnion,
+                                    [&](size_t Lp, size_t idx, const double* fI, const double* fJ)
+                    {
+                        rvec_t& rp=dst[Lp];
+                        for (size_t k=0;k<here.size();k++) rp[idx]+=cwHere[k]*fI[iaHere[k]]*fJ[jbHere[k]];
+                    }, census ? &cc : nullptr);
                 }
-                if (didContract) continue;
-                if (census) { std::lock_guard<std::mutex> lk(cc.m); cc.walks++; }
-                // ⛔ NO PER-COMPONENT |v| SCREEN HERE ANY MORE (2026-08-27, plan step 7).  It used to read
-                // `if (fabs(v)<epsHere[k]) continue;`, and dropping it is what makes the walk and the
-                // contracted cube truncate IDENTICALLY -- same box, same terms -- which is what keeps
-                // collocate/integrate an EXACT ADJOINT on either route.  Two facts settle it: the screen
-                // never shrank the walk (the box is already sized by epsUnion, so it only declined to
-                // accumulate a value it had ALREADY computed -- plan step 3), and while the value cache
-                // existed both directions replayed ONE frozen stream, so the asymmetry it creates was
-                // invisible.  Deleting the cache exposed it at once: GPW.AnalyticIntegrateBackAdjoint and
-                // the two XC finite-difference gates all sat ~1.2e-8 relative off on the walk, scaling
-                // linearly with GPW_DENSITY_EPS (green again at 1e-12).  A component pair's own tolerance
-                // now survives ONLY inside the screener, as the input to the union -- which is exactly where
-                // it belongs, and the seam is what put it there (doc/OldPlans/ScreeningPlan.md).
-                ForPrimitivePairBoxes<false>(si.begin,si.end-si.begin,sj.begin,sj.end-sj.begin,Roff,A,N_L,route,L,epsUnion,
-                                [&](size_t Lp, size_t idx, const double* fI, const double* fJ)
-                {
-                    rvec_t& rp=dst[Lp];
-                    for (size_t k=0;k<here.size();k++) rp[idx]+=cwHere[k]*fI[iaHere[k]]*fJ[jbHere[k]];
-                }, census ? &cc : nullptr);
+                if (!anyCube) continue;
+                // THE SET-PAIR CUBES: one per primitive pair, on its OWN level (PrimitivePairLevel), every active member summed in.
+                const rvec3_t Rj=Rj0+Roff;
+                for (size_t ip=0;ip<ei.size();ip++)
+                    for (size_t jp=0;jp<ej.size();jp++)
+                    {
+                        const size_t Lp=PrimitivePairLevel(route, L, ei[ip], ej[jp]);
+                        const BoxGeom bg=MakeBoxGeomFor(ei[ip], Ri, ej[jp], Rj, A, N_L[Lp], epsSet);
+                        if (!bg.live) continue;
+                        PairPoly q=PrimPairGaussian(ei[ip], Ri, ej[jp], Rj, lpSet);
+                        for (const ScatterMember& m : M)
+                            if (m.active) AddMemberPoly(q, m.si->begin, m.nIs, m.sj->begin, m.nJs, m.wd.data(), m.gi[ip]*m.gj[jp]);
+                        ContractCube(bg, q, N_L[Lp], dst[Lp]);
+                        if (census)   // the level its own exponent asks for, by the rule itself (not PrimitivePairLevel)
+                            cc.Walked(Lp, ecut_L[Lp]>ecut_L[RouteLevel(route, ei[ip]+ej[jp])], BoxPoints(bg));
+                    }
             }
         };
 #ifdef QCHEM_OPENMP
@@ -3249,7 +3362,7 @@ public:
             // bit-anchors always run serial (QCHEM_OPENMP_THREADS unset -> nthreads==1 -> the branch below).
             // LONGEST FIRST (plan 3c reason 2): the task list already knows each shell pair's size, so the
             // dynamic loop cannot end on its biggest chunk.  Serial keeps the natural order (see BoxTaskOrder).
-            const std::vector<size_t>& order=BoxTaskOrder(A);
+            const std::vector<size_t>& order=spg.order;   // set-pair groups, longest first (SetPairTaskGroups)
             // THROW CONTAINMENT: an exception escaping an OpenMP construct is an instant std::terminate
             // (the intermittent threaded-NaF abort: "terminate called recursively" -- several workers
             // throwing at once).  Capture the FIRST worker exception, finish the region, rethrow it
@@ -3271,7 +3384,7 @@ public:
                 for (size_t l=0;l<K;l++) mine[l]=rvec_t(rho[l].size(),0.0);
                 for (size_t q=c;q<order.size();q+=nacc)
                 {
-                    try { scatterLMultiplet(order[q],mine); }
+                    try { scatterGroup(order[q],mine); }
                     catch (...)
                     {
                         #pragma omp critical (gpw_pair_throw)
@@ -3287,7 +3400,7 @@ public:
             return rho;
         }
 #endif
-        for (size_t sp=0;sp<sprs.size();sp++) scatterLMultiplet(sp,rho);       // serial (byte-identical default)
+        for (size_t g=0;g<spg.members.size();g++) scatterGroup(g,rho);       // serial (fixed order: the groups in order of their first shell pair)
         if (census) ReportCollocationCensus(cc,N_L);
         return rho;
     }
@@ -3536,147 +3649,180 @@ public:
         const std::vector<size_t> sizes=LevelSizes(V_L);
         const bool census=CollocateCensusOn();
         LevelCensus cc(N_L.size());                                          // diagnostic only (collocate_census)
-        auto integrateLMultiplet=[&](size_t sp)
+        // THE SET-PAIR GATHER, the exact mirror of the set-pair scatter (\c SetPairTaskGroups; lane S 2026-12-08): per task each member is
+        // screened as a lone shell pair was, then ONE cube per primitive pair is gathered on the BARE product Gaussian (degree = the active
+        // members' highest l_p) and EVERY member reads its component pairs out of the one moment table (\c PairsFromMoments, times its
+        // g_ip g_jp and the level weight), at the tightest member tolerance -- the scatter's box, so the two stay exact adjoints.  On the
+        // KS path (no screenD) every member presents the same unit weight, so they share one tolerance and the box is each member's own:
+        // the gather pullback's per-shell-pair jet walk (\c IntegratePotentialPullbackFolded) stays the derivative of this sum.
+        struct GatherMember
         {
-            const LMultiplet& si=lMultiplets[sprs[sp].first]; const LMultiplet& sj=lMultiplets[sprs[sp].second];
-            std::vector<size_t> want;                                   // encoded i*nn+j
-            for (size_t i=si.begin;i<si.end;i++)
-                for (size_t j=std::max(i,sj.begin);j<sj.end;j++)
-                {
-                    if (sf) { const PairEdge& pe=sf->pairs[i*nn+j];
-                              if (pe.dead || pe.rep!=int(i*nn+j)) continue; }
-                    want.push_back(i*nn+j);
-                }
-            if (want.empty()) return;
-            // The contraction pair's level (its most compact primitives, the shared radial's MaxExponent) under either rule; each of its
-            // primitive pairs then takes its own (PrimitivePairLevel), and the weight below is this level's (LevelWeightRatio).
-            const size_t i0=want.front()/nn, j0=want.front()%nn;
-            const size_t l=ContractionPairLevel(route, i0, j0);
-            const rvec_t& V=V_L[l];
-            const double  w=A.GetCellVolume()/double(V.size());
-#ifndef NDEBUG
-            for (size_t key : want)                              // every component pair must agree on it
-                assert(l==ContractionPairLevel(route, key/nn, key%nn) && "the pair->level assignment must be a contraction-pair property");
-#endif
-            if (memo) for (size_t key : want) memo->B[key].level=l;
-            std::vector<dcmplx> s(want.size(), dcmplx(0.0));
-            std::vector<size_t> here;
+            const LMultiplet* si=nullptr; const LMultiplet* sj=nullptr;
+            size_t nIs=0, nJs=0;
+            std::vector<size_t> want, slotOf;                           // encoded i*nn+j; slot -> want index
+            std::vector<dcmplx> s;                                      // the phase-summed value per wanted pair
+            rmat_t cij, wmB;                                            // the screening MAGNITUDE and the fold multiplicities
+            std::vector<size_t> here, iaHere, jbHere;                   // this task's kept pairs (want index, component-local slots)
             std::vector<double> wmHere, bHere;
-            std::vector<size_t> iaHere, jbHere;      // the component-LOCAL slots -- see scatterShell
-            const size_t nIs=si.end-si.begin, nJs=sj.end-sj.begin;
-            // The screening-weight block (this direction's currency: a MAGNITUDE -- see below) and the fold
-            // multiplicities that ride alongside.  One allocation per shell pair; reset per offset.
-            rmat_t cij(nIs,nJs,0.0), wmB(nIs,nJs,0.0);
+            int lp=0; bool cube=false, active=false;
+            rvec_t gi, gj;
+        };
+        const SetPairGroups& spg=SetPairTaskGroups(A);
+        auto integrateGroup=[&](size_t g)
+        {
+            const std::vector<size_t>& mem=spg.members[g];
+            std::vector<GatherMember> M(mem.size());
+            size_t l=0, m0=mem.size();
+            for (size_t k=0;k<mem.size();k++)
+            {
+                GatherMember& m=M[k];
+                m.si=&lMultiplets[sprs[mem[k]].first]; m.sj=&lMultiplets[sprs[mem[k]].second];
+                const LMultiplet& si=*m.si; const LMultiplet& sj=*m.sj;
+                for (size_t i=si.begin;i<si.end;i++)
+                    for (size_t j=std::max(i,sj.begin);j<sj.end;j++)
+                    {
+                        if (sf) { const PairEdge& pe=sf->pairs[i*nn+j];
+                                  if (pe.dead || pe.rep!=int(i*nn+j)) continue; }
+                        m.want.push_back(i*nn+j);
+                    }
+                if (m.want.empty()) continue;
+                // The contraction pair's level (its most compact primitives) under either rule: a set-pair property (shared exponents);
+                // each primitive pair then takes its own (PrimitivePairLevel), weighted to this level (LevelWeightRatio).
+                const size_t i0=m.want.front()/nn, j0=m.want.front()%nn;
+                const size_t lm=ContractionPairLevel(route, i0, j0);
+#ifndef NDEBUG
+                for (size_t key : m.want)                            // every component pair must agree on it
+                    assert(lm==ContractionPairLevel(route, key/nn, key%nn) && "the pair->level assignment must be a contraction-pair property");
+#endif
+                if (m0==mem.size()) { m0=k; l=lm; }
+                else if (lm!=l) throw std::logic_error("IntegratePotential: two shell pairs of one set pair route to different levels");
+                if (memo) for (size_t key : m.want) memo->B[key].level=l;
+                m.nIs=si.end-si.begin; m.nJs=sj.end-sj.begin;
+                m.s.assign(m.want.size(), dcmplx(0.0));
+                m.cij=rmat_t(m.nIs,m.nJs,0.0); m.wmB=rmat_t(m.nIs,m.nJs,0.0);
+                m.slotOf.assign(m.nIs*m.nJs,0);
+                for (size_t q=0;q<m.want.size();q++)
+                    m.slotOf[(m.want[q]/nn-si.begin)*m.nJs + (m.want[q]%nn-sj.begin)]=q;
+                int li=0, lj=0;
+                for (size_t a=0;a<m.nIs;a++) li=std::max(li, pols[si.begin+a].GetTotalL());
+                for (size_t b=0;b<m.nJs;b++) lj=std::max(lj, pols[sj.begin+b].GetTotalL());
+                m.lp=li+lj;
+                m.cube=UseContractCube() && m.lp<kMaxPoly;
+                m.gi=radials[si.begin]->GetCoeffs(); m.gj=radials[sj.begin]->GetCoeffs();
+            }
+            if (m0==mem.size()) return;
+            const double w=A.GetCellVolume()/double(V_L[l].size());
+            const size_t i0=M[m0].si->begin, j0=M[m0].sj->begin;
+            const rvec_t ei=radials[i0]->GetExponents(), ej=radials[j0]->GetExponents();
+            const rvec3_t Ri=radials[i0]->GetCenter(), Rj0=radials[j0]->GetCenter();
             ScreenPlan plan;
-            // Slot -> the `want` index, so the survivors can be read back in the order `s`/`memo` expect.
-            std::vector<size_t> slotOf(nIs*nJs,0);
-            for (size_t k=0;k<want.size();k++)
-                slotOf[(want[k]/nn-si.begin)*nJs + (want[k]%nn-sj.begin)]=k;
-            for (const BoxTask& task : tl[sp].tasks)                     // the hoisted geometry (see BoxTasks)
+            MomentCube Mc;
+            double bAll[kMaxLMultiplet*kMaxLMultiplet];
+            // A member's task result: the memo row and its phase-weighted sum (each member writes only its own pairs).
+            auto finish=[&](GatherMember& m, const ivec3_t& n)
+            {
+                for (size_t q=0;q<m.here.size();q++)
+                {
+                    if (memo) memo->B[m.want[m.here[q]]].nb.emplace_back(n,m.bHere[q]);
+                    m.s[m.here[q]]+=phase(n)*(m.wmHere[q]*m.bHere[q]);
+                }
+            };
+            for (const BoxTask& task : tl[mem[m0]].tasks)               // every member's (SetPairTaskGroups checked it)
             {
                 const ivec3_t& n=task.n; const rvec3_t& Roff=task.Roff;
-                cij.reset(); wmB.reset();
-                const double pf=task.pf;                                 // screen (1), shared by the shell pair
-                for (size_t k=0;k<want.size();k++)
+                const double pf=task.pf;                                 // screen (1), shared by the set pair
+                double epsSet=0.0; int lpSet=0; bool anyCube=false;
+                for (GatherMember& m : M)
                 {
-                    const size_t key=want[k], i=key/nn, j=key%nn;
-                    double wm=1.0;
-                    if (sf)
+                    m.active=false;
+                    if (m.want.empty()) continue;
+                    const LMultiplet& si=*m.si; const LMultiplet& sj=*m.sj;
+                    m.cij.reset(); m.wmB.reset();
+                    for (size_t k=0;k<m.want.size();k++)
                     {
-                        const auto& mm=sf->offMult[key];
-                        const auto it=mm.find(OffKey(n));
-                        assert(it!=mm.end());
-                        if (it==mm.end() || it->second==0) continue;
-                        wm=double(it->second);
-                    }
-                    // ⛔ THE SCREEN IS THE MAGNITUDE |D_ij|, NEVER Re[D conj(phase)] -- the SAME defect
-                    // this direction's per-pair path was fixed for, and this copy of it survived because
-                    // until 2026-08-27 the value cache sent every in-budget pair down the other path
-                    // (doc/Benchmark.md footnote 1, the shifted-MP defect; deleting the cache in plan
-                    // step 7 routed all of them here and it fired at once: Si 2x2x2 shifted MP came out
-                    // 4.1 Ha high and NON-AUFBAU).  A real part is not a magnitude: this direction's
-                    // term is phase(n)*b, whose size is |b| however the phase is oriented, so a term
-                    // with Re[D conj(phase)] = 0 still adds a purely IMAGINARY, entirely non-negligible
-                    // amount to H.  At a QUARTER-INTEGER k that is systematic, not accidental --
-                    // e^{2 pi i k n} = i^n is purely imaginary for every ODD offset, and screenD is a
-                    // matrix of MAGNITUDES (real, positive), so the old test discarded EVERY odd-offset
-                    // term and H came out exactly real.  |D_ij| = |D_ij conj(phase)| is strictly MORE
-                    // conservative, so it can only keep terms the old test dropped.
-                    // ⚠ This is why the two directions hand the screener DIFFERENT weights, deliberately:
-                    // see LatticeSum1E::IntegratePotential's note on the asymmetry.
-                    // NO screenD = no weight information: a UNIT weight, which every rule answers at its
-                    // floor -- exactly what the STATIC sharp-field sweeps have always got here.
-                    const double Dmag = screenD ? ((i==j)?1.0:2.0)
-                                                * (Dscreen.empty() ? std::abs(dcmplx((*screenD)(i,j)))
-                                                                   : Dscreen[key])
-                                                : 1.0;
-                    cij(i-si.begin, j-sj.begin)=Dmag;
-                    wmB(i-si.begin, j-sj.begin)=wm;
-                }
-                // ⇦ THE SEAM, the gather's half (doc/OldPlans/ScreeningPlan.md).  Same policy object as the
-                // collocation's, so the two directions truncate on the same rule.
-                screener.Screen(n,pf,cij,plan);
-                if (plan.Dead()) continue;
-                const double epsUnion=plan.Tolerance();
-                here.clear(); wmHere.clear(); iaHere.clear(); jbHere.clear();
-                for (size_t a=0;a<nIs;a++)
-                    for (size_t b=0;b<nJs;b++)
-                    {
-                        if (!plan.Keeps(a,b)) continue;
-                        here.push_back(slotOf[a*nJs+b]); wmHere.push_back(wmB(a,b));
-                        iaHere.push_back(a); jbHere.push_back(b);
-                    }
-                assert(!here.empty() && "a live plan must keep at least one term");
-                bHere.assign(here.size(),0.0);
-                // THE GATHER, the exact transpose of the scatter (doc/CollocationRewritePlan.md step 6).
-                // Same tables, same chord, same coefficients -- so with GPW_CONTRACT_CUBE on BOTH directions
-                // the collocate/integrate pair stays an exact adjoint.  Switching only one breaks it (that
-                // is what moved Si's Etot by 2.4e-7 Ha in step 5a), so the two are deliberately wired to the
-                // SAME flag.
-                bool didContract=false;
-                if (UseContractCube())
-                {
-                    const BoxGeom bg=MakeBoxGeom(si.begin,sj.begin,Roff,A,N_L[l],epsUnion);
-                    if (IsContracted(si.begin,sj.begin))
-                    {
-                        double bAll[kMaxLMultiplet*kMaxLMultiplet];
-                        didContract=GatherPrimitivePairs(si.begin,nIs,sj.begin,nJs,Roff,A,N_L,route,l,epsUnion,V_L,sizes,bAll,census ? &cc : nullptr);
-                        if (didContract) for (size_t qq=0;qq<here.size();qq++) bHere[qq]=bAll[iaHere[qq]*nJs+jbHere[qq]];
-                    }
-                    else if (bg.live)
-                    {
-                        const PairPoly pq=MakePairPoly(si.begin,nIs,sj.begin,nJs,Roff,nullptr);
-                        if (pq.live)
+                        const size_t key=m.want[k], i=key/nn, j=key%nn;
+                        double wm=1.0;
+                        if (sf)
                         {
-                            GridPoly W;
-                            GatherCube(bg,pq,N_L[l],V,W);
-                            if (census) cc.Walked(l,false,BoxPoints(bg));
-                            double bAll[kMaxLMultiplet*kMaxLMultiplet];
-                            MomentsToPairs(bg,pq,W,si.begin,nIs,sj.begin,nJs,bAll);
-                            for (size_t qq=0;qq<here.size();qq++) bHere[qq]=bAll[iaHere[qq]*nJs+jbHere[qq]];
-                            didContract=true;
+                            const auto& mm=sf->offMult[key];
+                            const auto it=mm.find(OffKey(n));
+                            assert(it!=mm.end());
+                            if (it==mm.end() || it->second==0) continue;
+                            wm=double(it->second);
+                        }
+                        // ⛔ THE SCREEN IS THE MAGNITUDE |D_ij|, NEVER Re[D conj(phase)]: this direction's term is phase(n)*b, whose size
+                        // is |b| however the phase is oriented (the 2026-08-27 shifted-MP defect: Si 2x2x2 came out 4.1 Ha high).  See
+                        // LatticeSum1E::IntegratePotential's note on why the two directions hand the screener DIFFERENT weights.  NO
+                        // screenD = a UNIT weight, which every rule answers at its floor (the static sharp-field sweeps, the KS gather).
+                        const double Dmag = screenD ? ((i==j)?1.0:2.0)
+                                                    * (Dscreen.empty() ? std::abs(dcmplx((*screenD)(i,j)))
+                                                                       : Dscreen[key])
+                                                    : 1.0;
+                        m.cij(i-si.begin, j-sj.begin)=Dmag;
+                        m.wmB(i-si.begin, j-sj.begin)=wm;
+                    }
+                    // ⇦ THE SEAM, the gather's half (doc/OldPlans/ScreeningPlan.md): the collocation's policy object.
+                    screener.Screen(n,pf,m.cij,plan);
+                    if (plan.Dead()) continue;
+                    const double epsUnion=plan.Tolerance();
+                    m.here.clear(); m.wmHere.clear(); m.iaHere.clear(); m.jbHere.clear();
+                    for (size_t a=0;a<m.nIs;a++)
+                        for (size_t b=0;b<m.nJs;b++)
+                        {
+                            if (!plan.Keeps(a,b)) continue;
+                            m.here.push_back(m.slotOf[a*m.nJs+b]); m.wmHere.push_back(m.wmB(a,b));
+                            m.iaHere.push_back(a); m.jbHere.push_back(b);
+                        }
+                    assert(!m.here.empty() && "a live plan must keep at least one term");
+                    m.bHere.assign(m.here.size(),0.0);
+                    if (m.cube)
+                    {
+                        m.active=true;
+                        epsSet = anyCube ? std::min(epsSet,epsUnion) : epsUnion;
+                        lpSet=std::max(lpSet,m.lp); anyCube=true;
+                        continue;
+                    }
+                    // THE REFERENCE WALK, this member alone (no per-component |v| screen -- see the scatter).
+                    ForPrimitivePairBoxes<false>(si.begin,m.nIs,sj.begin,m.nJs,Roff,A,N_L,route,l,epsUnion,
+                                    [&](size_t Lp, size_t idx, const double* fI, const double* fJ)
+                    {
+                        const double Vv=V_L[Lp][idx]*LevelWeightRatio(sizes, Lp, l);   // the shell level's weight is applied below
+                        for (size_t q=0;q<m.here.size();q++) m.bHere[q]+=fI[m.iaHere[q]]*fJ[m.jbHere[q]]*Vv;
+                    }, census ? &cc : nullptr);
+                    finish(m,n);
+                }
+                if (!anyCube) continue;
+                // THE GATHER, the exact transpose of the scatter (doc/CollocationRewritePlan.md step 6): the same cubes, the same tables,
+                // the same chord -- both directions on the SAME kernel flag, or they stop being adjoints (Si's Etot moved 2.4e-7, step 5a).
+                const rvec3_t Rj=Rj0+Roff;
+                for (size_t ip=0;ip<ei.size();ip++)
+                    for (size_t jp=0;jp<ej.size();jp++)
+                    {
+                        const size_t Lp=PrimitivePairLevel(route, l, ei[ip], ej[jp]);
+                        const BoxGeom bg=MakeBoxGeomFor(ei[ip], Ri, ej[jp], Rj, A, N_L[Lp], epsSet);
+                        if (!bg.live) continue;
+                        const double wr=LevelWeightRatio(sizes, Lp, l);
+                        if (census) cc.Walked(Lp, (*route.ecut)[Lp]>(*route.ecut)[RouteLevel(route,ei[ip]+ej[jp])], BoxPoints(bg));
+                        const PairPoly q=PrimPairGaussian(ei[ip], Ri, ej[jp], Rj, lpSet);
+                        GridPoly W;
+                        GatherCube(bg,q,N_L[Lp],V_L[Lp],W);
+                        MomentTable(bg,q,W,lpSet,Mc);
+                        for (GatherMember& m : M)
+                        {
+                            if (!m.active) continue;
+                            PairsFromMoments(Mc,q,m.si->begin,m.nIs,m.sj->begin,m.nJs,wr*m.gi[ip]*m.gj[jp],bAll);
+                            for (size_t qq=0;qq<m.here.size();qq++) m.bHere[qq]+=bAll[m.iaHere[qq]*m.nJs+m.jbHere[qq]];
                         }
                     }
-                }
-                if (!didContract)                    // no per-component |v| screen -- see scatterShell
-                ForPrimitivePairBoxes<false>(si.begin,si.end-si.begin,sj.begin,sj.end-sj.begin,Roff,A,N_L,route,l,epsUnion,
-                                [&](size_t Lp, size_t idx, const double* fI, const double* fJ)
-                {
-                    const double Vv=V_L[Lp][idx]*LevelWeightRatio(sizes, Lp, l);   // the shell level's weight is applied below
-                    for (size_t q=0;q<here.size();q++) bHere[q]+=fI[iaHere[q]]*fJ[jbHere[q]]*Vv;
-                }, census ? &cc : nullptr);
-                for (size_t q=0;q<here.size();q++)
-                {
-                    if (memo) memo->B[want[here[q]]].nb.emplace_back(n,bHere[q]);
-                    s[here[q]]+=phase(n)*(wmHere[q]*bHere[q]);
-                }
+                for (GatherMember& m : M) if (m.active) finish(m,n);
             }
-            for (size_t k=0;k<want.size();k++)
-            {
-                const size_t i=want[k]/nn, j=want[k]%nn;
-                const dcmplx sk=s[k]*w;
-                h(i,j) = (i==j) ? dcmplx(std::real(sk),0.0) : sk;
-            }
+            for (GatherMember& m : M)
+                for (size_t k=0;k<m.want.size();k++)
+                {
+                    const size_t i=m.want[k]/nn, j=m.want[k]%nn;
+                    const dcmplx sk=m.s[k]*w;
+                    h(i,j) = (i==j) ? dcmplx(std::real(sk),0.0) : sk;
+                }
         };
         // Reduced mode: fill the image pairs from their reps by the representation transform (Hermitian
         // flip = conjugate; at Γ everything is real).  Dead pairs get the projected value 0.
@@ -3699,12 +3845,12 @@ public:
 #ifdef QCHEM_OPENMP
         if (const int nthreads=PairThreads(); nthreads>1)
         {
-            const std::vector<size_t>& order=BoxTaskOrder(A);   // longest first (see BoxTaskOrder)
+            const std::vector<size_t>& order=spg.order;   // set-pair groups, longest first (SetPairTaskGroups)
             std::exception_ptr firstEx;   // throw containment -- see CollocateDensity
             #pragma omp parallel for schedule(dynamic) num_threads(nthreads)
             for (size_t q=0;q<order.size();q++)
             {
-                try { integrateLMultiplet(order[q]); }
+                try { integrateGroup(order[q]); }
                 catch (...)
                 {
                     #pragma omp critical (gpw_pair_throw)
@@ -3718,7 +3864,7 @@ public:
             return h;
         }
 #endif
-        for (size_t sp=0;sp<sprs.size();sp++) integrateLMultiplet(sp);           // serial (byte-identical default)
+        for (size_t g=0;g<spg.members.size();g++) integrateGroup(g);           // serial (fixed order)
         fillImages();
         publish();
         if (census) ReportGatherCensus(cc, N_L, staticField ? "staticGatherCensus" : "gatherCensus");
@@ -4704,6 +4850,8 @@ private:
     mutable std::vector<std::pair<size_t,size_t>> itsFieldHistory;  //!< GPW_INTEGRATE_CENSUS (field, screen) hashes
     mutable std::vector<LMultipletPairTasks> itsBoxTasks;      //!< the (shell pair, offset) geometry, derived once
     mutable std::vector<size_t>        itsBoxTaskOrder;  //!< its longest-first permutation (threaded loops)
+    mutable SetPairGroups              itsSetPairGroups; //!< the set-pair task groups (lazy; geometry-fixed; under itsSetPairLock)
+    qchem::LazyLock                    itsSetPairLock;
     mutable bool                       itsFoldReported=false;  //!< the [fold] line is emitted once per basis (a diagnostic: the console order)
     mutable std::vector<std::shared_ptr<const IntegrateMemo>> itsIntegrateMemos;  //!< phase-independent B_ij(n) per exact field (LRU)
     qchem::LazyLock                    itsIntegrateMemosLock;   //!< the LRU is read and published from concurrent Fock blocks

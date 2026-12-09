@@ -6,9 +6,9 @@
 // user ruling 2026-12-07, "no code path leads to diffuse pairs being cached in the finest grid").  Only the long-tier H2O MOLOPT probe
 // exercised that, so a routing regression went unseen by the sweep (controller 2026-12-07).  This gate is the probe deck
 // (decks/probes/H2O_dzvp_molopt.json) cut down: unpolarized, a 12 bohr box, densityEcut 25 Ha, a coarse Becke mesh, the grids STATED.
-// COST (2026-12-07): ~600 s serial, 13 SCF iterations at ~35 s (collocate 15 s + gather 20 s).  That is the contraction-pair walk, not
-// the recipe: each collocation walks ~60k cubes (every contraction pair of a set pair separately) where CP2K's task list has ~7.2k set-pair
-// cubes.  The ExponentSet-blocked kernel (lane S, next) removes that factor.  So the routing claim's SHORT-tier gate is the fixed-D twin
+// COST: ~600 s serial on 2026-12-07 (13 SCF iterations at ~35 s: collocate 15 s + gather 20 s, ~60k cubes per collocation, one per
+// CONTRACTION pair); 64 s since the set-pair walk (ExponentSet note step S3, lane S 2026-12-08: ~7.2k cubes, one per ExponentSet-pair
+// primitive pair as CP2K's task list; collocate 1.75 s + gather 1.70 s per call).  The routing claim's SHORT-tier gate is the fixed-D twin
 // M_PrimitiveLevels.MoloptWaterPairsCollocateOnTheirOwnLevelAndGatherIsTheAdjoint (UTGaussian_BS: the same box and ladder, one collocation
 // and one gather, no SCF); this one carries what only an SCF can: the run's own collocations and the energy anchor (controller 2026-12-07).
 #include "gtest/gtest.h"
