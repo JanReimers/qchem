@@ -2,13 +2,13 @@
 //
 // libcint packing + matrix assembly for the Cartesian PG basis.  See Evaluator.C for the why; this file
 // is the how:
-//   1. Regroup PGData's flattened (radial x polarization) components back into SHELLS (a run of components
-//      sharing one radial and one total-L).  Each shell becomes one libcint contracted Cartesian basis
+//   1. Regroup PGData's flattened (radial x polarization) components back into LMULTIPLETS (a run of components
+//      sharing one radial and one total-L).  Each LMultiplet becomes one libcint contracted Cartesian basis
 //      function (NCTR=1) with the radial's exponents + (normalization-folded) contraction coeffs.
-//   2. Per shell, build the libcint-cart -> PG-order component permutation (lc2pg) by matching (lx,ly,lz).
+//   2. Per LMultiplet, build the libcint-cart -> PG-order component permutation (lc2pg) by matching (lx,ly,lz).
 //   3. Renormalize every component by 1/sqrt(native self-overlap) so the delivered matrices use PG's
 //      unit-self-overlap convention (== PGData::ns, but computed from libcint to stay convention-free).
-// Matrices are then assembled by looping libcint shell tuples (the library's natural grain), scattering
+// Matrices are then assembled by looping libcint LMultiplet tuples (the library's natural grain), scattering
 // each dense block into the PG-ordered result with the permutation + scales.
 module;
 #include <cassert>
@@ -60,11 +60,11 @@ struct NR_Evaluator::Imp
     std::vector<AtomRec>   atoms;
     std::vector<LMultipletDesc> multiplets;   // libcint's "shells": one Contraction of one l on one site, all m
     rvec_t                 scale;   // per global component: 1/sqrt(native self-overlap)
-    size_t                 N=0;     // number of delivered components ((l+1)(l+2)/2 cart, 2l+1 sph, per shell)
+    size_t                 N=0;     // number of delivered components ((l+1)(l+2)/2 cart, 2l+1 sph, per LMultiplet)
 
-    int dim(int l) const {return spherical ? 2*l+1 : (l+1)*(l+2)/2;}   // components per shell
+    int dim(int l) const {return spherical ? 2*l+1 : (l+1)*(l+2)/2;}   // components per LMultiplet
 
-    // Build atm/bas/env for the shared atom table + a concatenation of shell lists (slots).  Shell ids in
+    // Build atm/bas/env for the shared atom table + a concatenation of LMultiplet lists (slots).  LMultiplet ids in
     // the returned bas run in the order the LMultipletDesc pointers are given.
     static void BuildMol(const std::vector<AtomRec>& atoms, const std::vector<const LMultipletDesc*>& sh,
                          std::vector<int>& atm, std::vector<int>& bas, std::vector<double>& env)
@@ -110,7 +110,7 @@ NR_Evaluator::NR_Evaluator(const PGData& data, const Structure* cl)
     Init(cl);
 }
 
-// Build the libcint shell + atom tables from this evaluator's (already-populated) PGData and the structure.
+// Build the libcint LMultiplet + atom tables from this evaluator's (already-populated) PGData and the structure.
 void NR_Evaluator::Init(const Structure* cl, bool spherical)
 {
     itsImp.reset(new Imp);
@@ -118,19 +118,19 @@ void NR_Evaluator::Init(const Structure* cl, bool spherical)
     m.spherical = spherical;
     size_t Ncart = PGData::size();                  // # Cartesian components flattened in the PGData
 
-    // Atom table (shell centres + nuclear charges) from the structure.
+    // Atom table (LMultiplet centres + nuclear charges) from the structure.
     for (const Site& a : cl->Sites()) m.atoms.push_back(AtomRec{a.Z, a.R.x, a.R.y, a.R.z});
     auto findAtom = [&](const rvec3_t& R)->int
     {
         for (size_t i=0;i<m.atoms.size();++i)
             if (std::fabs(m.atoms[i].x-R.x)+std::fabs(m.atoms[i].y-R.y)+std::fabs(m.atoms[i].z-R.z) < 1e-8)
                 return (int)i;
-        assert(false && "shell centre does not match a nucleus"); return 0;
+        assert(false && "LMultiplet centre does not match a nucleus"); return 0;
     };
 
-    // Regroup the flattened Cartesian components into shells: a new shell begins when the radial pointer OR
+    // Regroup the flattened Cartesian components into LMultiplets: a new LMultiplet begins when the radial pointer OR
     // the total L changes (PGData lays out block-by-block, MakePolarizations groups by L, so runs are
-    // contiguous).  Packing into libcint is the SAME (Cartesian shell defs) for both modes; only the
+    // contiguous).  Packing into libcint is the SAME (Cartesian LMultiplet defs) for both modes; only the
     // delivered component count + order differ (Cartesian -> PG permutation; spherical -> 2l+1 sequential).
     size_t gout=0;
     for (size_t i=0;i<Ncart;)
@@ -140,7 +140,7 @@ void NR_Evaluator::Init(const Structure* cl, bool spherical)
         size_t j=i;
         std::vector<size_t> gidx;                   // global Cartesian component indices (PG order)
         while (j<Ncart && radials[j]==r && pols[j].GetTotalL()==L) gidx.push_back(j++);
-        assert((int)gidx.size()==ncart(L) && "shell is not a complete Cartesian set");
+        assert((int)gidx.size()==ncart(L) && "LMultiplet is not a complete Cartesian set");
 
         LMultipletDesc sh;
         sh.atom = findAtom(r->GetCenter());
@@ -277,7 +277,7 @@ std::ostream& NR_Evaluator::Write(std::ostream& os) const
     return os << "PG_LibCint::NR_Evaluator[" << size() << "]";
 }
 
-// --- 1E: loop shell pairs, scatter each block into the symmetric PG-ordered matrix ----------------
+// --- 1E: loop LMultiplet pairs, scatter each block into the symmetric PG-ordered matrix ----------------
 rsmat_t NR_Evaluator::Build1(int which) const
 {
     const Imp& m=*itsImp;
@@ -318,7 +318,7 @@ NR_Evaluator::GradientMatrices NR_Evaluator::BuildGradient(int which) const
     const double pre = which==1 ? 2.0 : 1.0;   // <-nabla^2> = 2 x libcint's T
     std::vector<int> compAtom(m.N, -1);
     for (const auto& sh : m.multiplets) for (size_t g : sh.lc2pg) compAtom[g]=sh.atom;
-    // X_c(i,j) = <d_c i| O |j> over every ordered shell pair (not symmetric), scaled into the delivered normalization
+    // X_c(i,j) = <d_c i| O |j> over every ordered LMultiplet pair (not symmetric), scaled into the delivered normalization
     auto ip=[&](IntFn fn)
     {
         std::array<rmat_t,3> X; for (auto& x : X) x=rmat_t(m.N, m.N, 0.0);
@@ -358,14 +358,14 @@ NR_Evaluator::GradientMatrices NR_Evaluator::BuildGradient(int which) const
         }
     return G;
 }
-// --- the lattice pieces: one ordered shell pair, the ket shell's atom translated by R (a two-atom, two-shell libcint table per call:
+// --- the lattice pieces: one ordered LMultiplet pair, the ket LMultiplet's atom translated by R (a two-atom, two-LMultiplet libcint table per call:
 // the image is a new centre, so it cannot reuse the home table).  The same ip convention and scaling as BuildGradient's X.
 size_t NR_Evaluator::NumLMultiplets() const {return itsImp->multiplets.size();}
 const std::vector<size_t>& NR_Evaluator::LMultipletComponents(size_t s) const {return itsImp->multiplets.at(s).lc2pg;}
 size_t NR_Evaluator::LMultipletAtom(size_t s) const {return size_t(itsImp->multiplets.at(s).atom);}
 namespace
 {
-//! The two-centre table of one ordered shell pair, the ket shell's atom translated by R, run through \a fn into \a buf (ncomp components).
+//! The two-centre table of one ordered LMultiplet pair, the ket LMultiplet's atom translated by R, run through \a fn into \a buf (ncomp components).
 template <class Imp, class Fn> void LMultipletPairImage(const Imp& m, size_t si, size_t sj, const rvec3_t& R, Fn fn, int ncomp, std::vector<double>& buf,
                                                   int& di, int& dj)
 {
@@ -385,7 +385,7 @@ rmat_t NR_Evaluator::LMultipletPairImageValue(int which, size_t si, size_t sj, c
     const Imp& m=*itsImp;
     if (m.spherical) throw std::logic_error("PG_LibCint::LMultipletPairImageValue: the lattice pieces are Cartesian-only");
     if (which!=0 && which!=1) throw std::invalid_argument("PG_LibCint::LMultipletPairImageValue: which is 0 (overlap) or 1 (kinetic), not "+std::to_string(which));
-    if (si>=m.multiplets.size() || sj>=m.multiplets.size()) throw std::out_of_range("PG_LibCint::LMultipletPairImageValue: a shell index is past the table");
+    if (si>=m.multiplets.size() || sj>=m.multiplets.size()) throw std::out_of_range("PG_LibCint::LMultipletPairImageValue: an LMultiplet index is past the table");
     std::vector<double> buf; int di=0, dj=0;
     LMultipletPairImage(m, si, sj, R, which==0 ? int1e_ovlp_cart : int1e_kin_cart, 1, buf, di, dj);
     const double pre = which==1 ? 2.0 : 1.0;
@@ -508,9 +508,9 @@ std::vector<rvec3_t> NR_Evaluator::RepulsionTwoC_Gradient(const rsmat_t& A) cons
 }
 
 // --- the closed-form PP gradients -----------------------------------------------------------------------
-// A species field's Gaussian as an AUXILIARY shell: one primitive (coefficient 1, i.e. the raw e^{-α r²}) of momentum L at atom gAtom,
+// A species field's Gaussian as an AUXILIARY LMultiplet: one primitive (coefficient 1, i.e. the raw e^{-α r²}) of momentum L at atom gAtom,
 // with the per-component weights the CartGaussian's terms carry, in libcint's Cartesian order.  libcint folds CINTcommon_fac_sp(L) into
-// every integral over an s or p shell, so the weights take it back out.
+// every integral over an s or p LMultiplet, so the weights take it back out.
 namespace
 {
 struct FieldLMultiplet { LMultipletDesc multiplet; std::vector<double> w; };
@@ -527,7 +527,7 @@ FieldLMultiplet MakeFieldLMultiplet(const Math::CartGaussian& g, size_t gAtom, c
     f.w.assign(ncart(L), 0.0);
     for (const auto& t : g.terms)
     {
-        if (t.p.n+t.p.l+t.p.m!=L) throw std::invalid_argument("PG_LibCint: a field Gaussian must be homogeneous in degree (one shell)");
+        if (t.p.n+t.p.l+t.p.m!=L) throw std::invalid_argument("PG_LibCint: a field Gaussian must be homogeneous in degree (one LMultiplet)");
         int k=0;   // libcint's Cartesian order: lx descending, then ly descending
         for (int lx=L; lx>=0; --lx) for (int ly=L-lx; ly>=0; --ly) { if (lx==t.p.n && ly==t.p.l) f.w[k]+=t.c; ++k; }
     }
@@ -653,7 +653,7 @@ std::vector<rvec3_t> NR_Evaluator::ERI4Gradient(const NR_Evaluator& other, const
     const int natm=(int)A.atoms.size(), nbas=(int)sh.size();
     std::vector<rvec3_t> g(A.atoms.size(), rvec3_t(0,0,0));
     std::vector<double> buf;
-    // One side: X's shells carry the differentiated function (offset oX), Y's the other density (offset oY).
+    // One side: X's LMultiplets carry the differentiated function (offset oX), Y's the other density (offset oY).
     auto side=[&](const Imp& X, size_t oX, const rmat_t& DX, const Imp& Y, size_t oY, const rmat_t& DY)
     {
         for (size_t si=0;si<X.multiplets.size();++si)
@@ -666,7 +666,7 @@ std::vector<rvec3_t> NR_Evaluator::ERI4Gradient(const NR_Evaluator& other, const
                     {
                         const int dj=X.dim(X.multiplets[sj].l), dk=Y.dim(Y.multiplets[sk].l), dl=Y.dim(Y.multiplets[sl].l);
                         buf.assign((size_t)di*dj*dk*dl*3, 0.0);
-                        // Coulomb (i j | k l); exchange (i k | j l): the buffer's index order follows the shell order.
+                        // Coulomb (i j | k l); exchange (i k | j l): the buffer's index order follows the LMultiplet order.
                         int shls[4];
                         if (!exchange) { shls[0]=int(oX+si); shls[1]=int(oX+sj); shls[2]=int(oY+sk); shls[3]=int(oY+sl); }
                         else           { shls[0]=int(oX+si); shls[1]=int(oY+sk); shls[2]=int(oX+sj); shls[3]=int(oY+sl); }
