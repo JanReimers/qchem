@@ -760,3 +760,107 @@ TEST(InvariantAngularMesh, SupercellBeckeGridIsThePrimitiveGridReplicated)
     EXPECT_EQ(meshS.size(), 8*meshP.size()) << "the supercell grid is not the primitive grid replicated";
     EXPECT_EQ(nOpsS, 8*nOpsP)               << "the supercell group is not the primitive group x 8";
 }
+
+//---------------------------------------------------------------------------------------
+// THE DROP, DECIDED PER STABILIZER ORBIT (CloseKeepUnderStabilizer; lane B 2026-12-08).  A representative site's points that its own stabilizer
+// maps onto each other carry independently computed partition weights, equal only to roundoff, so a threshold can keep one and drop its
+// image.  Shown here on a CONSTRUCTED template (never yet measured in a run): a product template (2 shells x 9 directions) under C4 about z,
+// with an orbit whose weights STRADDLE the threshold by one ULP.
+TEST(SymmetrizeMesh, TheDropIsDecidedPerStabilizerOrbitWhenImagesStraddleTheThreshold)
+{
+    const double t=1e-15;   // the mesh factory's kNegligiblePartitionWeight
+    const Matrix3D<double> E(1,0,0, 0,1,0, 0,0,1), C4(0,-1,0, 1,0,0, 0,0,1);
+    const std::vector<Matrix3D<double>> stab={E, C4, C4*C4, C4*C4*C4};
+    const double b=std::sqrt(5.25);
+    const std::vector<rvec3_t> d={ {1,0,0}, {0,1,0}, {-1,0,0}, {0,-1,0},                              // A: 0..3
+                                   {2/b,1/b,0.5/b}, {-1/b,2/b,0.5/b}, {-2/b,-1/b,0.5/b}, {1/b,-2/b,0.5/b},  // B: 4..7 (C4 images in order)
+                                   {0,0,1} };                                                         // the axis: 8
+    rvec3vec_t dirs(d.size()); for (size_t j=0; j<d.size(); j++) dirs[j]=d[j];
+    const size_t nA=d.size(), nR=2;   // shell 0 is the r = 0 node (zero template weight), shell 1 is r = 1
+    // On shell 1: orbit A straddles (one member one ULP above t, three one ULP below), B is wholly below, the axis wholly above.  On shell
+    // 0 the node is decided kept along two directions only: closure never ADDS a zero-weight point.
+    const double up=std::nextafter(t, 1.0), dn=std::nextafter(t, 0.0);
+    const std::vector<double> P1={up, dn, dn, dn,  dn, dn, dn, dn,  1.0};
+    rvec_t w(nR*nA); std::vector<char> keep(nR*nA, 0);
+    for (size_t j=0; j<nA; j++) { w[j]=0.0; keep[j]= j==0 || j==8; w[nA+j]=0.1; keep[nA+j]= P1[j]>=t; }
+
+    auto invariant=[&](const std::vector<char>& k)   // on shell 1: every op image of a kept direction is kept
+    {
+        for (size_t j=0; j<nA; j++)
+            if (k[nA+j])
+                for (const auto& W : stab)
+                {
+                    bool hit=false;
+                    for (size_t jj=0; jj<nA; jj++) if (k[nA+jj] && norm(d[jj]-W*d[j])<1e-12) hit=true;
+                    if (!hit) return false;
+                }
+        return true;
+    };
+    ASSERT_FALSE(invariant(keep)) << "the template does not reproduce the straddle it pins";
+
+    CloseKeepUnderStabilizer(dirs, nR, w, stab, keep, 1e-8);
+    EXPECT_TRUE(invariant(keep));
+    // Exactly the union of the orbits with a kept member on shell 1 (A whole, B none, the axis); shell 0 exactly as decided.
+    const std::vector<char> want={1,0,0,0, 0,0,0,0, 1,   1,1,1,1, 0,0,0,0, 1};
+    for (size_t q=0; q<nR*nA; q++) EXPECT_EQ(int(keep[q]), int(want[q])) << "template point " << q;
+
+    // The identity alone changes nothing; an angular set that is NOT invariant under the stabilizer is a broken invariant, and throws.
+    std::vector<char> k1(nR*nA, 0); k1[nA]=1;
+    CloseKeepUnderStabilizer(dirs, nR, w, {E}, k1, 1e-8);
+    EXPECT_EQ(std::count(k1.begin(), k1.end(), char(1)), 1);
+    rvec3vec_t bent=dirs; bent[1]=rvec3_t(0.1,1,0)/norm(rvec3_t(0.1,1,0));
+    std::vector<char> k2(nR*nA, 0); k2[nA]=1;
+    EXPECT_THROW(CloseKeepUnderStabilizer(bent, nR, w, stab, k2, 1e-8), std::logic_error);
+}
+
+// THE IMAGES ARE MATCHED ON THE UNIT SPHERE, so the closure holds at ANY radius (lane B 2026-12-09).  TeF6's (300, GL77, MHL m 3) mesh put
+// its last shell at 5.3e7 bohr, where a GaussLegendre direction's ~1e-16 roundoff is ~1e-8 bohr: a POINT match at an absolute 1e-8 bohr
+// threw "no image".  Here: the GL degree-77 set in an arbitrary frame Q under Q D2h Q^T, on shells out to 5.3e7 bohr.  The precondition shows
+// the absolute point match failing on the outer shell; the closure, matching directions, keeps every orbit whole there.
+TEST(SymmetrizeMesh, TheStabilizerClosureMatchesDirectionsSoItHoldsOnARadialSphereAt5e7Bohr)
+{
+    qcMesh::MeshParams mp; mp.angular=qcMesh::AngularKind::GaussLegendre; mp.angularDegree=77;
+    const qcMesh::AngularMesh ang=qcMesh::MakeAngular(mp);
+    const rvec3_t n=rvec3_t(0.3,-0.7,0.5)/norm(rvec3_t(0.3,-0.7,0.5));
+    const double c=std::cos(0.9), s=std::sin(0.9), t=1.0-c;
+    const Matrix3D<double> Q(t*n.x*n.x+c,     t*n.x*n.y-s*n.z, t*n.x*n.z+s*n.y,
+                             t*n.x*n.y+s*n.z, t*n.y*n.y+c,     t*n.y*n.z-s*n.x,
+                             t*n.x*n.z-s*n.y, t*n.y*n.z+s*n.x, t*n.z*n.z+c);
+    std::vector<Matrix3D<double>> stab;
+    for (double a : {1.0,-1.0}) for (double b : {1.0,-1.0}) for (double cz : {1.0,-1.0})
+        stab.push_back(Q*Matrix3D<double>(a,0,0, 0,b,0, 0,0,cz)*Transpose(Q));
+    const size_t nA=ang.size();
+    rvec3vec_t dirs(nA); for (size_t j=0; j<nA; j++) dirs[j]=Q*ang.Dirs()[j];
+    const std::vector<double> radii={1.0, 1e3, 5.3e7};
+    const size_t nR=radii.size();
+
+    // The precondition: matching the outer shell's POINTS at an absolute 1e-8 bohr misses some image.
+    double worst=0.0;
+    for (size_t j=0; j<nA; j++)
+        for (const auto& W : stab)
+        {
+            const rvec3_t im=W*(dirs[j]*radii.back());
+            double nearest=std::numeric_limits<double>::infinity();
+            for (size_t jj=0; jj<nA; jj++) nearest=std::min(nearest, norm(dirs[jj]*radii.back()-im));
+            worst=std::max(worst, nearest);
+        }
+    ASSERT_GT(worst, 1e-8) << "the outer shell no longer defeats an absolute point match: the gate tests nothing";
+
+    // One direction kept per shell; the closure keeps its whole orbit, on every shell alike.
+    rvec_t w(nR*nA, 1.0); std::vector<char> keep(nR*nA, 0);
+    const size_t j0=nA/3;
+    for (size_t i=0; i<nR; i++) keep[i*nA+j0]=1;
+    ASSERT_NO_THROW(CloseKeepUnderStabilizer(dirs, nR, w, stab, keep, 1e-8));
+    std::vector<size_t> orbit;
+    for (const auto& W : stab)
+        for (size_t jj=0; jj<nA; jj++) if (norm(dirs[jj]-W*dirs[j0])<1e-12) orbit.push_back(jj);
+    ASSERT_GE(orbit.size(), 2u);
+    for (size_t i=0; i<nR; i++)
+    {
+        size_t kept=0;
+        for (size_t jj=0; jj<nA; jj++) kept+=keep[i*nA+jj];
+        for (size_t jj : orbit) EXPECT_TRUE(keep[i*nA+jj]) << "shell " << i << " (r " << radii[i] << "), direction " << jj;
+        std::vector<size_t> u=orbit; std::sort(u.begin(), u.end()); u.erase(std::unique(u.begin(), u.end()), u.end());
+        EXPECT_EQ(kept, u.size()) << "shell " << i << ": exactly the orbit, nothing else";
+    }
+}
