@@ -7,14 +7,26 @@ a3e0bf80e, the radius-relative mesh match 2d0d6a2a2).  Asked by the user (2026-1
 > partition to be more efficient than the midpoint partition for a given structure.
 
 The user then added the hypothesis that the size-adjusted methods lower the error floor but cost efficiency, and asked whether the ×9-27
-periodic image count is real or an artefact of the loose bound.
+periodic image count is real or an artefact of the loose bound.  The covalent heteronuclear rows (H₂O, CH₄) were added on main e36d0c8af
+(user 2026-12-09: "Yes, add H₂O/CH₄").
 
-**VERDICT (scope: the ionic/polar molecules LiF, NaF, TeF₆, the homonuclear N₂, and the NaF and Si cells).**
-- Plain Becke reaches ε on the fewest points on every molecule.
-- Both size adjustments RAISE the Coulomb floor and the XC floor; they do not lower them.
+**VERDICT (scope: the ionic/polar molecules LiF, NaF, TeF₆; the homonuclear N₂; the covalent heteronuclear H₂O, CH₄; the NaF and Si cells).**
+- **What a size adjustment does depends on the BOND, not the method.**
+  - On the ionic bonds (LiF, NaF, TeF₆) both adjustments RAISE the Coulomb and XC floors. Only once do they settle (Treutler–Ahlrichs on NaF, 2.7× plain's points); every other climb ends unsettled at the ladder's top.
+  - On the covalent X–H bonds they help or tie:
+    - H₂O: both settle on 70k points against plain's 88k, in half the run time. They LOWER the Coulomb floor 20-75× and the XC floor 13-47×.
+    - CH₄: Treutler–Ahlrichs ties plain (113k).  Bragg–Slater needs 1.8× the points but lowers the Coulomb floor 17×.
+  - So the user's hypothesis (a lower floor at an efficiency cost) holds on CH₄ with Bragg–Slater only.
+    On H₂O both the floor and the cost are lower; on the ionic set both are higher.
+- **No single partition is cheapest on the whole set.**
+  - Plain Becke is cheapest or tied on five of the six molecules and on the NaF cell.  Its worst case is H₂O, at 1.26× the size-adjusted points.
+  - Treutler–Ahlrichs' worst case is the ionic set: 2.7× (NaF), or unsettled (LiF, TeF₆).
+  - Bragg–Slater never settles on an ionic molecule.
+  - SSF is cheapest only on the Si cell (43k points against 109k).  It is second on the NaF cell.
+    It settles only on the covalent molecules, at about 1.5× plain's points on CH₄ and H₂O, and is never the cheapest molecule variant.
 - On the NaF cell, the size-adjusted gather cost is real under the rigorous bound.
-- SSF is the one variant cheaper than plain anywhere: the Si cell (43k points against 109k), and second on the NaF cell.
-- The default stays plain Becke.  A default change, if any, is the user's call under pin 10.
+- The default stays plain Becke: it has the smallest worst case on this set.  A default change, if any, is the user's call under pin 10.
+  The data does show that a size adjustment's value tracks bond character.  A per-pair heuristic would need exactly that measured; none is proposed here.
 
 ## 1. Method
 - **Partitions.**  All 12 combinations of the three axes of `qcMesh::Partition<Cell, Normalisation, Shift>` (`src/Mesh/BeckePartition.C`):
@@ -22,17 +34,19 @@ periodic image count is real or an artefact of the loose bound.
   - normalisation: Plain, or Laqua (R_cut 5 bohr);
   - shift: None, Bragg–Slater (Becke 1988, χ = R_i/R_j), or Treutler–Ahlrichs (χ = √(R_i/R_j)).
   - Redundant cases are skipped where an axis cannot act: no shift on a homonuclear molecule or cell, and Laqua only where a bond exceeds R_cut.
+  - H₂O and CH₄ ran the six Plain-normalisation partitions.  Laqua equals Plain on them by construction: every interatomic distance,
+    H–H included (CH₄ 3.4 bohr), is under R_cut, as the identical LiF/NaF/N₂ Laqua rows show.
 - **Molecules** (LDA, dzvp, the molecular default δ Hartree):
   - The deck states only `mesh.partition`, at accuracy ε = 1e-5, so the pilot climbs the XC mesh AND the δ-Hartree mesh (`climbsHartree`) until both meet ε × atoms.
   - A postSCF `coulombAudit` gives dE_H, the δ Hartree's error against the exact J at the run's own D.
-  - **XC err = E − dE_H − E_ref.**  E_ref is the same molecule at (400, GL101) with the exact J.  The Becke and SSF references agree to 1e-9 (LiF), 3e-8 (NaF) and 1.5e-9 (N₂).
+  - **XC err = E − dE_H − E_ref.**  E_ref is the same molecule at (400, GL101) with the exact J.  The Becke and SSF references agree to 1e-9 (LiF), 3e-8 (NaF), 1.5e-9 (N₂), 1.5e-9 (H₂O) and 4e-11 (CH₄).
 - **Floors**: every partition at a fixed generous (140, 89), the top of the ladder.  This separates the partition's own error from the climb.
 - **Solids** (Γ, free, ε 1e-5 × atoms):
   - The deck states `mesh {"cellKind":"Becke","partition":...}` (kind alone), and the raster pilot climbs it.
   - The Hartree is G-space (no partition), so only XC is measured.
   - E_ref: plain Becke at (120, GL65).
 - **Times**: run s = setup + SCF from the run record.  The console's `[wall]` also counted the wait for a heavy slot, so it is not used.
-- **Decks**: `~/Code/qchem6-runs/{LiF,NaF,N2,TeF6,NaF_rocksalt,Si_diamond}/{part,floor}_*.json`.  Records `<structure>.rNNN.json` sit beside them.
+- **Decks**: `~/Code/qchem6-runs/{LiF,NaF,N2,TeF6,H2O,CH4,NaF_rocksalt,Si_diamond}/{part,floor}_*.json`.  Records `<structure>.rNNN.json` sit beside them.
 
 ## 2. Points to ε (molecules: the pilot's settled mesh, or the ladder's top when unsettled)
 ### LiF   E_ref (400, GL101): Becke -105.16753087269919  SSF -105.16753086343574  (|diff| 9.263445122087433e-09)
@@ -92,6 +106,26 @@ periodic image count is real or an artefact of the loose bound.
 | SSF_Plain_None | (140, 65) | 1092626 | false | -2.31e-05 | +1.12e-03 | 17, 45.3 | 416 |
 | SSF_Plain_TreutlerAhlrichs | (140, 65) | 1109942 | false | -3.15e-05 | +3.16e-03 | 16, 45.1 | 428 |
 
+### H2O   E_ref (400, GL101): Becke -75.87729929600422  SSF -75.87729929747114  (|diff| 1.4669154779767268e-09)
+| partition | mesh | points | settled | XC err vs ref | dE_H | mesh builds (n, s) | run s (setup + SCF) |
+|---|---|---|---|---|---|---|---|
+| Becke_Plain_BraggSlater | (80, 29) | 70182 | true | +5.03e-07 | -4.94e-06 | 5, 1.0 | 8 |
+| Becke_Plain_None | (100, 29) | 88410 | true | +1.75e-07 | -9.53e-06 | 11, 2.7 | 17 |
+| Becke_Plain_TreutlerAhlrichs | (80, 29) | 70394 | true | +2.43e-08 | +6.38e-06 | 5, 1.0 | 8 |
+| SSF_Plain_BraggSlater | (120, 35) | 133746 | true | -1.48e-06 | +1.52e-05 | 13, 3.5 | 21 |
+| SSF_Plain_None | (140, 35) | 157390 | false | +7.64e-07 | -3.22e-05 | 13, 4.4 | 25 |
+| SSF_Plain_TreutlerAhlrichs | (120, 41) | 275650 | true | +8.53e-07 | -7.93e-06 | 15, 6.4 | 36 |
+
+### CH4   E_ref (400, GL101): Becke -40.105288405764455  SSF -40.10528840572122  (|diff| 4.3236525471002096e-11)
+| partition | mesh | points | settled | XC err vs ref | dE_H | mesh builds (n, s) | run s (setup + SCF) |
+|---|---|---|---|---|---|---|---|
+| Becke_Plain_BraggSlater | (100, 35) | 201238 | true | +8.67e-07 | -2.01e-06 | 11, 5.5 | 41 |
+| Becke_Plain_None | (80, 29) | 113430 | true | -1.53e-06 | -1.57e-05 | 5, 1.7 | 15 |
+| Becke_Plain_TreutlerAhlrichs | (80, 29) | 112634 | true | +2.39e-06 | -2.51e-05 | 5, 2.3 | 18 |
+| SSF_Plain_BraggSlater | (120, 35) | 211450 | true | +1.08e-06 | -2.21e-06 | 13, 6.2 | 47 |
+| SSF_Plain_None | (100, 35) | 172966 | true | +1.52e-06 | -2.37e-05 | 12, 5.6 | 41 |
+| SSF_Plain_TreutlerAhlrichs | (120, 35) | 211766 | true | -2.38e-06 | +2.64e-05 | 13, 6.0 | 45 |
+
 ## 3. Floors: every partition at (140, 89)
 ### LiF   E_ref (400, GL101): Becke -105.16753087269919  SSF -105.16753086343574  (|diff| 9.263445122087433e-09)
 | partition | mesh | points | settled | XC err vs ref | dE_H | mesh builds (n, s) | run s (setup + SCF) |
@@ -150,6 +184,26 @@ periodic image count is real or an artefact of the loose bound.
 | SSF_Plain_None | (140, 89) | 3056708 | false | -2.33e-05 | +1.14e-03 | -, 0.0 | 3503 |
 | SSF_Plain_TreutlerAhlrichs | (140, 89) | 3099859 | false | -2.55e-05 | +2.87e-03 | -, 0.0 | 4455 |
 
+### H2O   E_ref (400, GL101): Becke -75.87729929600422  SSF -75.87729929747114  (|diff| 1.4669154779767268e-09)
+| partition | mesh | points | settled | XC err vs ref | dE_H | mesh builds (n, s) | run s (setup + SCF) |
+|---|---|---|---|---|---|---|---|
+| Becke_Plain_BraggSlater | (140, 89) | 1678524 | false | -1.89e-09 | +1.16e-07 | -, 0.0 | 100 |
+| Becke_Plain_None | (140, 89) | 1685640 | false | +8.86e-08 | +2.39e-06 | -, 0.0 | 100 |
+| Becke_Plain_TreutlerAhlrichs | (140, 89) | 1682974 | false | +6.87e-09 | -3.20e-08 | -, 0.0 | 105 |
+| SSF_Plain_BraggSlater | (140, 89) | 1466922 | false | +3.60e-07 | -3.44e-06 | -, 0.0 | 102 |
+| SSF_Plain_None | (140, 89) | 1495896 | false | +2.55e-07 | -2.74e-05 | -, 0.0 | 103 |
+| SSF_Plain_TreutlerAhlrichs | (140, 89) | 1488630 | false | -3.40e-07 | +5.77e-06 | -, 0.0 | 101 |
+
+### CH4   E_ref (400, GL101): Becke -40.105288405764455  SSF -40.10528840572122  (|diff| 4.3236525471002096e-11)
+| partition | mesh | points | settled | XC err vs ref | dE_H | mesh builds (n, s) | run s (setup + SCF) |
+|---|---|---|---|---|---|---|---|
+| Becke_Plain_BraggSlater | (140, 89) | 2669676 | false | +1.97e-08 | +1.14e-07 | -, 0.0 | 207 |
+| Becke_Plain_None | (140, 89) | 2716036 | false | +3.57e-08 | -1.98e-06 | -, 0.0 | 228 |
+| Becke_Plain_TreutlerAhlrichs | (140, 89) | 2701772 | false | +3.75e-09 | +3.29e-06 | -, 0.0 | 211 |
+| SSF_Plain_BraggSlater | (140, 89) | 2328560 | false | -1.82e-06 | +1.74e-05 | -, 0.0 | 187 |
+| SSF_Plain_None | (140, 89) | 2296032 | false | -7.06e-07 | +4.00e-06 | -, 0.0 | 178 |
+| SSF_Plain_TreutlerAhlrichs | (140, 89) | 2336044 | false | +3.45e-07 | +6.91e-07 | -, 0.0 | 187 |
+
 ## 4. Solids
 ### NaF_rocksalt (solid, Γ, eps 1e-5 x atoms)  E_ref plain Becke (120, GL65) = -24.4310510978
 | partition | settled mesh | points | settled | rounds | E - E_ref | pilot's last XC audit | mesh builds: n, first s, rest s/call | run s (setup + SCF) |
@@ -171,22 +225,36 @@ periodic image count is real or an artefact of the loose bound.
 
 ## 5. Findings
 1. **Points to ε, molecules.**
-   - Plain Becke settles cheapest everywhere: LiF (80, 47) 179k points; NaF (120, 29) 72k; N₂ (100, 29) 60k; TeF₆ (120, 47) 947k.
-   - Bragg–Slater never settles.
-   - Treutler–Ahlrichs settles only on NaF, at 2.7× plain's points.
-   - SSF settles on no molecule.
+   - Ionic, polar and homonuclear molecules:
+     - Plain Becke settles cheapest: LiF (80, 47) 179k points; NaF (120, 29) 72k; N₂ (100, 29) 60k; TeF₆ (120, 47) 947k.
+     - Bragg–Slater never settles on LiF, NaF or TeF₆.
+     - Treutler–Ahlrichs settles only on NaF, at 2.7× plain's points.
+     - SSF settles on none of the four.
+   - Covalent heteronuclear molecules:
+     - H₂O: Bragg–Slater and Treutler–Ahlrichs both settle at (80, 29) on 70k points, against plain's (100, 29) 88k.
+       The run is 8 s against 17 s (5 mesh builds against 11).
+     - CH₄: Treutler–Ahlrichs ties plain, (80, 29) on 113k.  Bragg–Slater needs (100, 35), 201k (1.8×).
+     - SSF settles on both, except plain-cell SSF on H₂O.  SSF never beats the cheapest Becke variant: CH₄ 173k at best, H₂O 134k.
    - The term that stops the climbs is dE_H, the partitioned δ Hartree's error.
-   - Laqua equals Plain on all four molecules: every bond is under R_cut.
-2. **Floors.**  Both size adjustments RAISE both floors on the three polar molecules:
-   - Coulomb: LiF 3.0e-5 → 1.7e-4 (Bragg–Slater) / 2.3e-4 (Treutler–Ahlrichs); NaF −2e-7 → −9.1e-4 / −2.3e-4; TeF₆ −1.8e-4 → −1.65e-3 / +2.6e-4.
-   - XC: LiF 6e-8 → 1.0e-5 / 1.7e-6; NaF −1.4e-7 → −4.3e-6 / −1.5e-6; TeF₆ +4.1e-5 / +7.1e-6 against plain's own floor.
-   - SSF's XC floor is comparable to plain's. Its Coulomb floor is lower on LiF (−1.1e-5) and higher on N₂ (−2.9e-5) and TeF₆ (1.14e-3).
-3. **The likely mechanism.**
-   - Bragg–Slater radii are NEUTRAL-atom radii: Li 1.45, Na 1.80, Te 1.40, F 0.50 Å.
-   - In a polar or ionic bond they move the cell boundary INTO the anion, the opposite of the ion sizes (Li⁺ and Na⁺ small, F⁻ large).
-   - At χ ≥ 2.9, Bragg–Slater clamps a = ±½, so dν/dμ = 1 + 2a = 0 at one end of the bond. The weight then has a flat corner, which the radial and angular grids resolve badly.
-   - Treutler–Ahlrichs (√χ) is milder, and so less bad.
-   - Not measured: a COVALENT heteronuclear molecule (e.g. CO, HF, SiC), where the neutral radii may be the right sizes.
+   - Laqua equals Plain on every molecule here: every interatomic distance is under R_cut.
+2. **Floors at (140, 89).**
+   - On the three ionic/polar molecules, both size adjustments RAISE both floors:
+     - Coulomb: LiF 3.0e-5 → 1.7e-4 (Bragg–Slater) / 2.3e-4 (Treutler–Ahlrichs); NaF −2e-7 → −9.1e-4 / −2.3e-4; TeF₆ −1.8e-4 → −1.65e-3 / +2.6e-4.
+     - XC: LiF 6e-8 → 1.0e-5 / 1.7e-6; NaF −1.4e-7 → −4.3e-6 / −1.5e-6; TeF₆ +4.1e-5 / +7.1e-6 against plain's own floor.
+   - On the covalent heteronuclear molecules they mostly LOWER the floors:
+     - Coulomb: H₂O 2.4e-6 → 1.2e-7 (Bragg–Slater, 20×) / −3.2e-8 (Treutler–Ahlrichs, 75×); CH₄ −2.0e-6 → 1.1e-7 (17×) / 3.3e-6 (1.7× higher).
+     - XC: H₂O 8.9e-8 → −1.9e-9 / 6.9e-9; CH₄ 3.6e-8 → 2.0e-8 / 3.8e-9.  Every CH₄ and H₂O XC floor is under 1e-7, far below ε.
+   - SSF's XC floor is comparable to plain's.  Its Coulomb floor is lower on LiF (−1.1e-5).
+     It is higher on N₂ (−2.9e-5), TeF₆ (1.14e-3), H₂O (−2.7e-5, 11× plain's) and CH₄ (4.0e-6, 2×).
+3. **The likely mechanism: the DIRECTION the neutral-atom radii move the boundary.**
+   - Bragg–Slater radii are NEUTRAL-atom radii: H 0.35, C 0.70, O 0.60, F 0.50, Li 1.45, Na 1.80, Te 1.40 Å.
+   - In an ionic bond the cation has the larger neutral radius, so the boundary moves INTO the anion: the opposite of the ion sizes (Li⁺ and Na⁺ small, F⁻ large).
+   - In an X–H bond the heavy atom has the larger radius, so the boundary moves toward H, where the bond's density minimum lies: the right direction.
+   - The steepness is a second, separate effect.  With a = ¼(1/χ − χ) clamped to ±½, dν/dμ = 1 − 2|a| at one end of the bond.
+     - At χ ≥ 2.9 (LiF, NaF, TeF₆ with Bragg–Slater), a is clamped and the slope is 0: the weight has a flat corner that the radial and angular grids resolve badly.
+     - CH₄ Bragg–Slater (χ 2.0, slope 0.25) pays in points (1.8×) yet gains the lower Coulomb floor of the right direction.
+   - Direction, not steepness, decides the sign.  LiF Treutler–Ahlrichs (χ 1.70, slope 0.44) never settles and raises both floors.
+     H₂O Bragg–Slater has the same χ and slope (1.71, 0.43), and it settles cheapest and lowers both floors.
 4. **Solids.**
    - NaF cell:
      - Plain settles at (40, 29) with 14k points (40 s).
@@ -197,7 +265,7 @@ periodic image count is real or an artefact of the loose bound.
 5. **The periodic image count is real, not the loose bound.**
    - The solids ran with the RIGOROUS tight P-set bound (a3e0bf80e: exact factors against the 4 nearest images, admitted by the excluded sum).
    - Mesh-build time per point on the NaF cell is still ×9 plain for Bragg–Slater (2.09 against 0.23 ms per point) and ×4 for Treutler–Ahlrichs.
-   - Same mechanism as finding 3: s decays slowly where dν/dμ ≈ 0, so more images keep a factor below 1.
+   - Same mechanism as finding 3 (the flat corner): s decays slowly where dν/dμ ≈ 0, so more images keep a factor below 1.
 
 ## 6. Caveats
 - **TeF₆ has no fine reference.**
@@ -205,15 +273,14 @@ periodic image count is real or an artefact of the loose bound.
   - That run was OOM-killed at 8.4 GB RSS beside other lanes' runs.
   - So TeF₆'s XC column is measured against the plain-Becke floor at (140, 89) minus that floor's dE_H.
   - Before 2d0d6a2a2, that mesh threw "point has no image": an absolute 1e-8 bohr match at an MHL m 3 outer shell at 5.3e7 bohr.
-- **Snapshots** (all 2026-12-08):
+- **Snapshots** (LiF, NaF, N₂, TeF₆ and the cells 2026-12-08; H₂O and CH₄ 2026-12-09 on main e36d0c8af, every fix in place):
   - the molecules ran before the 1e-15 drop threshold (e449d455e); molecules have no periodic gather;
   - the SSF reruns ran on land46;
   - the solids ran after the tight bound and the partition-survives fix (1bd2fbe40).
   - No completed run reached a mesh affected by the later fixes.
-- **One functional, one basis, Γ.**  LDA only, dzvp on the molecules, one ε (1e-5), Γ only on the solids.  The pilot's ladder tops out at
+- **One functional, one basis, Γ.**  Two covalent heteronuclear molecules, both X–H bonds: a covalent bond between two heavy atoms (CO, SiC) is not measured.  LDA only, dzvp on the molecules, one ε (1e-5), Γ only on the solids.  The pilot's ladder tops out at
   (140, 89), so "unsettled" means "needs more than the ladder offers", not a measured point count.
 
 ## 7. Open (OpenWork)
 - **The TeF₆ fine reference**: rerun `part_TeF6_REF_Becke.json` on land50 or later, on a cloud-box day (it needs more than 8.4 GB).
-- **A covalent heteronuclear case**: held until the user rules whether to add one.
 - **The `PartitionPeriodicCost` warning's text**: it still quotes the loose bound's ×27 images. The measured cost under the tight bound is ×9 (Bragg–Slater) and ×4 (Treutler–Ahlrichs) per point.
