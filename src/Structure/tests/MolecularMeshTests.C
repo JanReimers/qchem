@@ -1010,3 +1010,21 @@ TEST(MolecularPointGroupMesh, AnSSFPartitionBuildsTheInvariantN2MeshUnderD2h)
             ExpectAnOrbitConsistentFold(q);
         }
 }
+
+// THE OUTER SHELLS ARE MATCHED RADIUS-RELATIVE (lane B 2026-12-09).  TeF6's free-run reference (300, GL77, MHL m 3) threw "point has no
+// image": that map puts its last shell at 2 x 300^3 = 5.4e7 bohr, where a GaussLegendre direction's ~1e-16 roundoff is ~1e-8 bohr, the
+// absolute match tolerance.  The same recipe on N2 placed in an arbitrary frame (so no op is a bare sign flip) must build its invariant mesh:
+// the stabilizer closure matches directions, the final check matches on the radially compressed mesh.
+TEST(MolecularPointGroupMesh, AnInvariantMeshWhoseOuterRadialSphereIsAt5e7BohrBuilds)
+{
+    qcMesh::MeshParams mp=Params(); mp.nRadial=300; mp.mhl_m=3; mp.mhl_alpha=2.0;
+    mp.angular=qcMesh::AngularKind::GaussLegendre; mp.angularDegree=77;
+    const qcMesh::RadialMesh rad=qcMesh::MakeRadial(mp);
+    double rMax=0.0; for (size_t i=0; i<rad.size(); i++) rMax=std::max(rMax, rad.R()[i]);
+    ASSERT_GT(rMax, 1e7) << "the recipe no longer reaches the regime the gate is about";
+    auto mol=Placed({Site{7, rvec3_t(-1.035,0,0)}, Site{7, rvec3_t(1.035,0,0)}}, kQ, rvec3_t(1.0,2.0,3.0));
+    Ops s; s.ops=PlacedOps(D2h(), kQ);   // imposed: the fold is built from the matched images too
+    qcMesh::FoldedMesh q;
+    ASSERT_NO_THROW(q=StructureMeshMaker<Molecule>(mol).Make(mp, s));
+    ExpectAnOrbitConsistentFold(q);
+}
