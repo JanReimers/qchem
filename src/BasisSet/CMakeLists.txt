@@ -19,6 +19,7 @@ target_sources(qcBasisSet PRIVATE
   Internal/Imp/Cache4.C
   Internal/Imp/Cache2.C
   Internal/Imp/Cache3.C
+  Internal/Imp/PrimitiveStore.C
   Imp/PairProjection.C
   Imp/GSpaceDensityProjector.C
   Imp/RasterDensityProjector.C

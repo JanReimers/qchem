@@ -29,6 +29,8 @@ import qchem.Symmetry;                                        // SymmetryOrder: 
 import qchem.BasisSet.Internal.PrimitiveStore;                // S5: the parent's primitive store
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD;        // NR_Evaluator::Primitives (tests may cheat)
 import qchem.BasisSet.Orbital_1E_IBS;                         // Real_OIBS::Overlap
+import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.GaussianRF;   // GaussianRF (a test may cheat: the kernels and the store directly)
+import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Polarization;
 import qchem.Structure.MeshFactory;   // MakeMeshMaker: the quadrature a delta fit is built over (V-MESH-FACTORY step 4)
 using namespace qchem;
 using namespace qchem::BasisSet::Gaussian;
@@ -152,8 +154,8 @@ TEST(M_BasisCache, TwoBlocksOfEqualSymmetryAskedOfOneDeltaFitGetTheirOwnTables)
 }
 
 // S5 (controller ruling 2026-11-14): the Gaussian primitive caches belong to their owner.  Two basis sets built from IDENTICAL primitives
-// (one water, DZVP, built twice) get two stores, and the second one's integrals never hit the first one's entries: every primitive key is
-// a never-reused serial, so equal content in two owners is two keys.  (The old process-wide registry interned them to ONE key: the second
+// (one water, DZVP, built twice) get two stores, and the second one's integrals never hit the first one's entries: each store interns its
+// own content keys (PrimitiveStore::KeyOf, ExponentSet S2), so equal content in two owners is two keys.  (The old process-wide registry interned them to ONE key: the second
 // basis was served the first's Ω, and a dead geometry's entries were never freed.)  The blocks of ONE basis share their parent's store.
 TEST(M_BasisCache, TwoOwnersOfEqualPrimitivesNeverShareAPrimitiveKey)
 {
@@ -188,4 +190,33 @@ TEST(M_BasisCache, TwoOwnersOfEqualPrimitivesNeverShareAPrimitiveKey)
     EXPECT_EQ(s2.Omega().Inserts()-i2, d1) << "the second owner must build its own Ω for every primitive pair (none served from the first)";
     EXPECT_EQ(s1.Omega().Lookups(), l1) << "the second owner's integrals looked up in the first owner's store";
     EXPECT_EQ(S1, S2) << "the same primitives in two owners give the same numbers";
+}
+
+// ExponentSet S2 (lane S, 2026-12-09): a store keys a primitive by its CONTENT (exponent, centre, L, bit for bit), so equal primitives in
+// ONE store share every entry.  Before S2 each PrimGaussian took a process-wide serial, so a copy of a radial (what a symmetry block or an
+// irrep holds, what AtCenter makes for an image) built its own Ω for a pair the store already held.  The shared entry is the same number
+// (the same inputs), and a radial of another L on the same exponents gets its own keys (an RNLM is not L-independent: Boys F_j is built by
+// downward recursion from F_jmax, so its low entries move in the last bits with the bound).
+TEST(M_BasisCache, EqualPrimitivesInOneStoreShareTheirEntries)
+{
+    using PG_Cart_MnD=BasisSet::Gaussian::Evaluators::PG_Cart_MnD::GaussianRF;
+    using BasisSet::Gaussian::Evaluators::PG_Cart_MnD::Polarization;
+    const rvec_t c={0.4,0.6,0.3}, e={5.1,1.2,0.31};
+    const PG_Cart_MnD a(c,e,rvec3_t(0.0,0.0,0.0),1), b(c,e,rvec3_t(0.0,0.0,1.4),1);
+    const PG_Cart_MnD a2(a), b2=b.AtCenter(rvec3_t(0.0,0.0,1.4));   // a copy, and an image clone at the same place
+    const Polarization px(1,0,0), pz(0,0,1);
+    const BasisSet::PrimitiveStore s;
+    const double v=a.Overlap2C(s,b,px,px);
+    const size_t inserts=s.Omega().Inserts(), keys=s.NumPrimitiveKeys();
+    EXPECT_EQ(inserts, e.size()*e.size()) << "one Ω per primitive pair";
+    EXPECT_EQ(keys, 2*e.size()) << "one key per distinct primitive";
+    EXPECT_EQ(a2.Overlap2C(s,b2,px,px), v) << "the copies' value must be the original's bit for bit";
+    EXPECT_EQ(s.Omega().Inserts(), inserts) << "a copy of a radial built its own Ω for a primitive pair the store already held";
+    EXPECT_EQ(s.NumPrimitiveKeys(), keys) << "a copy of a primitive took a key of its own";
+    (void)a.Repulsion2C(s,b,pz,pz);
+    const size_t rk=s.NumPrimitiveKeys();
+    EXPECT_EQ(rk, keys) << "another kernel on the same primitives must reuse their keys";
+    const PG_Cart_MnD as(c,e,rvec3_t(0.0,0.0,0.0),0);   // the same exponents and centre at l = 0
+    (void)as.Overlap2C(s,b,Polarization(0,0,0),px);
+    EXPECT_EQ(s.NumPrimitiveKeys(), keys+e.size()) << "another l is another key (the RNLM bound)";
 }

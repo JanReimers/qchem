@@ -20,9 +20,10 @@ using Evaluators::Internal::MnD::Index3;   // plain (n,l,m) Hermite index for th
 
 //#######################################################################
 //
-//   Charge distribution Ω + the store lookups (S5).  Every entry lives in the CALLER's PrimitiveStore, keyed by never-reused serials:
-//     - Ω keyed by the primitive pair (primA.ID, primB.ID)
-//     - 3/4-centre RNLM keyed by the charge-distribution serial and the third primitive's (or the second Ω's) serial
+//   Charge distribution Ω + the store lookups (S5).  Every entry lives in the CALLER's PrimitiveStore, keyed by that store's CONTENT keys
+//   (PrimitiveStore::KeyOf: a primitive's exact exponent, centre and L; ExponentSet S2):
+//     - Ω keyed by the primitive pair (key a, key b); the Ω takes its own key from the store (NewKey) when it is built
+//     - 3/4-centre RNLM keyed by the Ω's key and the third primitive's (or the second Ω's) key
 //     - the 3-centre Hermite block keyed by the primitive triple
 //   (The 2-centre self-RNLM is a lazy member of each Ω, not cached here.)
 //
@@ -49,24 +50,39 @@ namespace
     };
 }
 
+namespace
+{
+    size_t KeyOf(const PrimitiveStore& store, const GData& g) {return store.KeyOf(g.α, g.R.x, g.R.y, g.R.z, g.L);}
+    // The RNLM of the product Gaussian ab against c (a primitive, or a second product): its key pair, built on a miss.
+    const RNLM& findRNLMKeyed(const PrimitiveStore& store, size_t kab, const GData& ab, size_t kc, const GData& c)
+    {
+        const PrimitiveStore::Use use(store);
+        const Cacheable2& w = store.RNLM().get(kab, kc,
+            [&ab,&c]() -> const Cacheable2*
+            {
+                double alpha = ab.α*c.α/(ab.α+c.α);
+                return new RNLM_C2(ab.L+c.L, alpha, ab.R-c.R);
+            });
+        return static_cast<const RNLM_C2&>(w).rnlm;
+    }
+}
+
 const Ω& findΩ(const PrimitiveStore& store, const GData& a,const GData& b)
 {
+    const size_t ka=KeyOf(store,a), kb=KeyOf(store,b);
     const PrimitiveStore::Use use(store);
-    const Cacheable2& cd = store.Omega().get(a.ID, b.ID,
-        [&a,&b]() -> const Cacheable2* { return new Ω(a,b); });
+    const Cacheable2& cd = store.Omega().get(ka, kb,
+        [&]() -> const Cacheable2* { return new Ω(a,b,store.NewKey(),store); });
     return static_cast<const Ω&>(cd);
 }
 
-const RNLM& findRNLM(const PrimitiveStore& store, const GData& ab,const GData& c)
+const RNLM& findRNLM(const PrimitiveStore& store, const Ω& ab, const GData& c)
 {
-    const PrimitiveStore::Use use(store);
-    const Cacheable2& w = store.RNLM().get(ab.ID, c.ID,
-        [&ab,&c]() -> const Cacheable2*
-        {
-            double alpha = ab.α*c.α/(ab.α+c.α);
-            return new RNLM_C2(ab.L+c.L, alpha, ab.R-c.R);
-        });
-    return static_cast<const RNLM_C2&>(w).rnlm;
+    return findRNLMKeyed(store, ab.KeyIn(store), ab.GetGData(), KeyOf(store,c), c);
+}
+const RNLM& findRNLM(const PrimitiveStore& store, const Ω& ab, const Ω& cd)
+{
+    return findRNLMKeyed(store, ab.KeyIn(store), ab.GetGData(), cd.KeyIn(store), cd.GetGData());
 }
 
 //! findRNLM's entry built into \a out instead of a store (the same arguments, so the same numbers bit for bit): for a kernel
@@ -82,7 +98,8 @@ void BuildRNLM(const GData& ab,const GData& c, RNLM& out)
 const Hermite3& findH3(const PrimitiveStore& store, const PrimGaussian* ga, const PrimGaussian* gb, const PrimGaussian* gc)
 {
     const PrimitiveStore::Use use(store);
-    const Cacheable3& w = store.H3().get(ga->GetID(), gb->GetID(), gc->GetID(),
+    const size_t ka=KeyOf(store,ga->GetGData()), kb=KeyOf(store,gb->GetGData()), kc=KeyOf(store,gc->GetGData());
+    const Cacheable3& w = store.H3().get(ka, kb, kc,
         [&]() -> const Cacheable3* { return new H3_C3(gc->GetH3(*ga,*gb)); });
     return *static_cast<const H3_C3&>(w).h3;
 }
@@ -127,12 +144,13 @@ const std::vector<Polarization>& Ω::GetNMLs(int LMax)
 // The (a,b,ab,p,AB,P,Eij) block is the GAUSSIAN PRODUCT THEOREM and now has exactly one definition --
 // GaussProduct, shared with the collocation contraction kernel (user, 2026-08-27).  Ω keeps its own
 // members and layout; it just stops re-deriving them.  Delegating ctor so the helper is built once.
-Ω::Ω(const GData& g1,const GData& g2)
-    : Ω(g1, g2, GaussProduct(g1.α, g1.R, g2.α, g2.R))
+Ω::Ω(const GData& g1,const GData& g2, size_t key, const PrimitiveStore& owner)
+    : Ω(g1, g2, GaussProduct(g1.α, g1.R, g2.α, g2.R), key, owner)
 {}
 
-Ω::Ω(const GData& g1,const GData& g2,const GaussProduct& gp)
-    : itsIndex(PrimitiveStore::NextSerial())   // a never-reused serial (the same counter as the primitives', so the two never collide)
+Ω::Ω(const GData& g1,const GData& g2,const GaussProduct& gp, size_t key, const PrimitiveStore& owner)
+    : itsIndex(key)      // from the owner's counter (the same one its primitive keys come from, so an RNLM key pair never collides)
+    , itsOwner(&owner)
     , Ltotal(g1.L + g2.L)
     , a     (gp.a)
     , b     (gp.b)
@@ -143,6 +161,13 @@ const std::vector<Polarization>& Ω::GetNMLs(int LMax)
     , Eij   (gp.Eij)
     , H2    (αₚ, gp.PA, gp.PB, g1.L+1, g2.L+1)
 {
+}
+
+size_t Ω::KeyIn(const PrimitiveStore& s) const
+{
+    if (!itsOwner->Is(s))
+        throw std::logic_error("Ω::KeyIn: this primitive pair was built in another PrimitiveStore; its key means nothing in this one");
+    return itsIndex;
 }
 
 // sizeof(Ω) + the Hermite2 block's heap vectors + the lazily-built 2-centre self-RNLM if present.
@@ -158,8 +183,7 @@ size_t Ω::RAMsize() const
 //
 
 PrimGaussian::PrimGaussian(double theExponent, const rvec3_t& theCenter, int theL)
-    : itsIndex   (PrimitiveStore::NextSerial())   // a never-reused serial: a store key, unique across owners (S5)
-    , itsExponent(theExponent)
+    : itsExponent(theExponent)
     , itsCenter  (theCenter)
     , itsL       (theL)
 {
@@ -237,7 +261,7 @@ double PrimGaussian::Repulsion3C(const PrimitiveStore& store, const PrimGaussian
                                  const Polarization& pa, const Polarization& pb, const Polarization& pc)
 {
     const Ω& ab(findΩ(store, ga->GetGData(), gb->GetGData()));
-    return Repulsion3C(ab, findRNLM(store, ab.GetGData(), gc->GetGData()), gc, pa, pb, pc);
+    return Repulsion3C(ab, findRNLM(store, ab, gc->GetGData()), gc, pa, pb, pc);
 }
 double PrimGaussian::Repulsion3C(const Ω& ab, const RNLM& R, const PrimGaussian* gc,
                                  const Polarization& pa, const Polarization& pb, const Polarization& pc)
@@ -256,7 +280,7 @@ double PrimGaussian::Repulsion4C(const PrimitiveStore& store, const Ω& ab, cons
                                  const Polarization& pa, const Polarization& pb,
                                  const Polarization& pc, const Polarization& pd)
 {
-    return Repulsion4C(ab, cd, findRNLM(store, ab.GetGData(), cd.GetGData()) /*M&D section 4A*/, Lambda4C(ab,cd), pa, pb, pc, pd);
+    return Repulsion4C(ab, cd, findRNLM(store, ab, cd) /*M&D section 4A*/, Lambda4C(ab,cd), pa, pb, pc, pd);
 }
 
 double PrimGaussian::Repulsion4C(const Ω& ab, const Ω& cd, const RNLM& rnlm, double lambda,
@@ -351,8 +375,8 @@ rvec_t GaussianRF::GetExponents() const
     return es;
 }
 
-// Deep-copy the primitives (rebuilt from exponent/centre/L, so an equal copy interns to the SAME
-// registry index -- and therefore shares cache entries, unlike the old per-object UniqueID).
+// Deep-copy the primitives (rebuilt from exponent/centre/L, so an equal copy has the SAME content key in any store, and shares its
+// entries there).
 GaussianRF::GaussianRF(const GaussianRF& o)
     : itsCenter(o.itsCenter)
     , itsL     (o.itsL)
@@ -598,8 +622,8 @@ bool GaussianRF::SharesPrimitivesWith(const GaussianRF& o) const
     if (itsL!=o.itsL || itsPrims.size()!=o.itsPrims.size()) return false;
     for (size_t i=0;i<itsPrims.size();++i)
     {
-        // EXACT content, as the old content-interned id compared it (S5: ids are now per-object serials, so they cannot say "equal"):
-        // the same exponent and centre bit for bit (the L is the radial's, compared above).
+        // EXACT content, as a store's key compares it (PrimitiveStore::KeyOf): the same exponent and centre bit for bit (the L is the
+        // radial's, compared above).
         const PrimGaussian &p=*itsPrims[i], &q=*o.itsPrims[i];
         if (p.GetExponent()!=q.GetExponent() || p.GetCenter().x!=q.GetCenter().x || p.GetCenter().y!=q.GetCenter().y
          || p.GetCenter().z!=q.GetCenter().z || p.GetL()!=q.GetL()) return false;
