@@ -37,6 +37,10 @@ public:
     // ---- building (one point at a time, in point order) ----
     //! Image \a img's values at the current point; only the nonzero entries are kept.
     void AddImage(size_t img, const rvec_t& chi);
+    //! The same from a SPARSE row: (inner function, value) pairs in ASCENDING function order (THROWS otherwise), zeros skipped exactly as
+    //! \c AddImage skips them.  CLIENT: a builder that knows which functions reach the point (the ExponentSet point kernel, lane S L1c),
+    //! so no dense row is formed and scanned per image.
+    void AddImageSparse(size_t img, const std::pair<uint32_t,double>* e, size_t n);
     //! Close the current point.
     void EndPoint();
     //! Append \a tail's points after mine (a chunked, threaded build merges its chunks in order).  Same functions and offsets.

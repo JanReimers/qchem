@@ -31,6 +31,26 @@ void PointImages::AddImage(size_t img, const rvec_t& chi)
     itsSegBegin.push_back(itsVal.size());
 }
 
+void PointImages::AddImageSparse(size_t img, const std::pair<uint32_t,double>* e, size_t n)
+{
+    if (img>=itsOffsets.size()) throw std::out_of_range("PointImages::AddImageSparse: image index past the offset list");
+    bool any=false;
+    for (size_t k=0; k<n; k++)
+    {
+        if (e[k].first>=itsNInner) throw std::out_of_range("PointImages::AddImageSparse: a function index past the inner functions");
+        if (k>0 && e[k].first<=e[k-1].first) throw std::invalid_argument("PointImages::AddImageSparse: the functions are not ascending");
+        if (e[k].second!=0.0)
+        {
+            itsCol.push_back(e[k].first);
+            itsVal.push_back(e[k].second);
+            any=true;
+        }
+    }
+    if (!any) return;                      // an all-zero image adds nothing, as AddImage
+    itsSegImg.push_back(uint32_t(img));
+    itsSegBegin.push_back(itsVal.size());
+}
+
 void PointImages::EndPoint() {itsRow.push_back(itsSegImg.size());}
 
 void PointImages::Append(const PointImages& t)

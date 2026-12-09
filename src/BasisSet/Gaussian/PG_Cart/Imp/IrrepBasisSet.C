@@ -408,7 +408,7 @@ size_t MaxPrims  (const std::vector<PointSet>& sets) {size_t m=0; for (const Poi
     const rvec_t& reach=Reaches();
     const std::vector<PointSet> sets=MakePointSets(radials, pols, ns, reach, SetTable());
     std::vector<double> out(MaxOutputs(sets)), e(MaxPrims(sets));
-    rvec_t v(n);
+    std::vector<std::pair<uint32_t,double>> row; row.reserve(n);   // the image's in-reach functions, sparse (L1c: no dense row to scan)
     for (size_t q=0;q<npts;q++)
     {
         for (size_t k=0;k<Rc.size();k++)
@@ -416,19 +416,21 @@ size_t MaxPrims  (const std::vector<PointSet>& sets) {size_t m=0; for (const Poi
             const rvec3_t d=pts[q]-Rc[k]-ctr;
             if (d.x*d.x+d.y*d.y+d.z*d.z > rr*rr) continue;   // image cannot reach this point
             const rvec3_t r=pts[q]-Rc[k];
-            for (size_t i=0;i<n;i++) v[i]=0.0;
+            row.clear();
             for (const PointSet& S : sets)
             {
                 const rvec3_t ds=r-S.in.C;
-                if (ds.x*ds.x+ds.y*ds.y+ds.z*ds.z > S.reach2) continue;   // every member beyond its reach
+                const double  d2=ds.x*ds.x+ds.y*ds.y+ds.z*ds.z;
+                if (d2 > S.reach2) continue;                           // every member beyond its reach
                 GaussianRF::SetPointValues(S.in, r, out.data(), e.data());
                 for (size_t o=0;o<S.in.N;o++)
                 {
                     const size_t i=S.fn[o];
-                    if (ds.x*ds.x+ds.y*ds.y+ds.z*ds.z <= reach[i]*reach[i]) v[i]=out[o];   // operator()'s per-function screen
+                    if (d2 <= reach[i]*reach[i]) row.push_back({uint32_t(i), out[o]});   // operator()'s per-function screen
                 }
             }
-            im.AddImage(k, v);
+            std::sort(row.begin(), row.end(), [](const auto& x, const auto& y){return x.first<y.first;});   // the record's ascending order
+            im.AddImageSparse(k, row.data(), row.size());
         }
         im.EndPoint();
     }
@@ -475,7 +477,8 @@ std::array<::qchem::BasisSet::PointImages,3> Orbital_IBS::MakePointGradientImage
     const std::vector<PointSet> sets=MakePointSets(radials, pols, ns, reach, SetTable());
     const size_t No=MaxOutputs(sets), Np=MaxPrims(sets);
     std::vector<double> val(No), ox(No), oy(No), oz(No), dout(3*No), e(Np), de(3*Np);   // the width-3 tangents
-    rvec_t gx(n), gy(n), gz(n);
+    std::array<std::vector<std::pair<uint32_t,double>>,3> row;   // the image's in-reach functions per direction, sparse (L1c)
+    for (auto& x : row) x.reserve(n);
     for (size_t q=0;q<npts;q++)
     {
         for (size_t k=0;k<Rc.size();k++)
@@ -483,7 +486,7 @@ std::array<::qchem::BasisSet::PointImages,3> Orbital_IBS::MakePointGradientImage
             const rvec3_t d=pts[q]-Rc[k]-ctr;
             if (d.x*d.x+d.y*d.y+d.z*d.z > rr*rr) continue;          // image cannot reach this point
             const rvec3_t r=pts[q]-Rc[k];
-            for (size_t i=0;i<n;i++) gx[i]=gy[i]=gz[i]=0.0;
+            for (auto& x : row) x.clear();
             for (const PointSet& S : sets)
             {
                 const rvec3_t ds=r-S.in.C;
@@ -494,10 +497,14 @@ std::array<::qchem::BasisSet::PointImages,3> Orbital_IBS::MakePointGradientImage
                 {
                     const size_t i=S.fn[o];
                     if (d2 > reach[i]*reach[i]) continue;              // operator()'s screen: 0 beyond it, as the value
-                    gx[i]=ox[o]; gy[i]=oy[o]; gz[i]=oz[o];
+                    row[0].push_back({uint32_t(i), ox[o]}); row[1].push_back({uint32_t(i), oy[o]}); row[2].push_back({uint32_t(i), oz[o]});
                 }
             }
-            im[0].AddImage(k, gx); im[1].AddImage(k, gy); im[2].AddImage(k, gz);
+            for (size_t a=0;a<3;a++)
+            {
+                std::sort(row[a].begin(), row[a].end(), [](const auto& x, const auto& y){return x.first<y.first;});
+                im[a].AddImageSparse(k, row[a].data(), row[a].size());
+            }
         }
         for (auto& r : im) r.EndPoint();
     }
