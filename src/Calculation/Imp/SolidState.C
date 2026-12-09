@@ -168,6 +168,10 @@ StateFingerprint MigrateSolidFingerprint(StateFingerprint s, const StateFingerpr
     auto isPolicy=[](const auto& e){ return e.first.rfind("policy.",0)==0; };
     if (std::none_of(s.warmStr.begin(), s.warmStr.end(), isPolicy))
         for (const auto& e : now.warmStr) if (isPolicy(e)) s.warmStr.insert(e);
+    // The collocation task list (policy.prefactorTaskList, lane S 2026-12-08): a state that records the route table but not this route was
+    // built on qchem's list, which is the route's value "on" -- it gets that, not the run's, so a cp2kCompat run on it still differs (warm).
+    if (std::any_of(s.warmStr.begin(), s.warmStr.end(), isPolicy) && !s.warmStr.count("policy.prefactorTaskList"))
+        s.warmStr["policy.prefactorTaskList"]="on";
     return s;
 }
 

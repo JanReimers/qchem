@@ -18,6 +18,8 @@ std::string GPWTolerances::Describe() const
     if (fieldSharp       != d.fieldSharp)       os << " fieldSharp="       << fieldSharp;
     if (relCutoff        != d.relCutoff)        os << " relCutoff="        << relCutoff << " Ha";
     if (densityEps       != d.densityEps)       os << " densityEps="       << densityEps;
+    if (cp2kTaskList     != d.cp2kTaskList)     os << " cp2kTaskList="     << (cp2kTaskList.on ? "on" : "off") << "(epsPgfOrb " << cp2kTaskList.epsPgfOrb
+                                                   << ", epsRho " << cp2kTaskList.epsRhoRspace << ")";
     if (rungGateC        != d.rungGateC)        os << " rungGateC="        << rungGateC;
     if (relCutoffSafety  != d.relCutoffSafety)  os << " relCutoffSafety="  << relCutoffSafety;
     if (pairRoutingEps   != d.pairRoutingEps)   os << " pairRoutingEps="   << pairRoutingEps;
@@ -35,7 +37,8 @@ std::string GPWTolerances::KeyFragment() const
                  +",gateC="+KeyString(rungGateC)+",rcSafety="+KeyString(relCutoffSafety)+",pairEps="+KeyString(pairRoutingEps)+",ppRel="+KeyString(localPPRelCutoff)
                  +",relSharp="+KeyString(relFieldSharp)+",screen="+KeyString(screenEps)+",sharp="+KeyString(fieldSharp)
                  +",relCut="+KeyString(relCutoff)+",dens="+KeyString(densityEps)+",rX="+KeyString(rasterX)
-                 +",vX="+KeyString(vlocRasterX)+",xX="+KeyString(xcRasterX)+",xcRung="+ShortName(xcRungFeed)+",mgrid=";
+                 +",vX="+KeyString(vlocRasterX)+",xX="+KeyString(xcRasterX)+",xcRung="+ShortName(xcRungFeed)
+                 +",cp2kTL="+(cp2kTaskList.on ? "1" : "0")+":"+KeyString(cp2kTaskList.epsPgfOrb)+":"+KeyString(cp2kTaskList.epsRhoRspace)+",mgrid=";
     for (double e : mgridEcuts) k+=KeyString(e)+";";
     return k;
 }
