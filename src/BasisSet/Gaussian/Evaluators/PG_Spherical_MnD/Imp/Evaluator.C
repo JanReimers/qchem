@@ -1,6 +1,7 @@
 // File: BasisSet/Gaussian/Evaluators/PG_Spherical_MnD/Imp/Evaluator.C
 module qchem.BasisSet.Gaussian.Evaluators.PG_Spherical_MnD;
 import std.compat;
+import qchem.Parallel;   // InnerThreads: the group-block fill's worker count
 
 namespace qchem::BasisSet::Gaussian::Evaluators::PG_Spherical_MnD
 {
@@ -20,6 +21,133 @@ void SphData::Init(std::shared_ptr<const PrimitiveStore> store)
                 raw += ta.c * tb.c * comps[i].radial->Overlap2C(Primitives(), *comps[i].radial, ta.p, tb.p);
         ns[i] = 1.0/sqrt(raw);
     }
+    BuildLMultiplets();
+}
+
+// The LMultiplets (runs of components on one radial), each with the degree-l monomial list in the Cartesian evaluator's order and the
+// solid-harmonic matrix from the components' own expansions; then the groups (consecutive LMultiplets of one l on the same primitives).
+void SphData::BuildLMultiplets()
+{
+    itsLMultiplets.clear(); itsGroups.clear();
+    // A new LMultiplet at every change of radial OR degree: one radial may carry several l (a contraction read with an Ls list, e.g. SP).
+    auto degree=[this](size_t i)
+    {
+        if (comps[i].terms.empty()) throw std::logic_error("SphData: a spherical component with no Cartesian terms");
+        const auto& p=comps[i].terms[0].p; return p.n+p.l+p.m;
+    };
+    for (size_t i=0;i<comps.size();i++)
+    {
+        if (itsLMultiplets.empty() || comps[i].radial!=itsLMultiplets.back().radial || degree(i)!=degree(itsLMultiplets.back().begin))
+            itsLMultiplets.push_back({i,i+1,comps[i].radial,{},{}});
+        else itsLMultiplets.back().end=i+1;
+    }
+    for (LMultipletData& L : itsLMultiplets)
+    {
+        const int l=degree(L.begin);
+        for (int n=l;n>=0;n--) for (int m1=l-n;m1>=0;m1--) L.cart.push_back(Cart::Polarization(qchem::Math::Monomial{n,m1,l-n-m1}));
+        const size_t nc=L.cart.size();
+        L.S.assign((L.end-L.begin)*nc, 0.0);
+        for (size_t x=L.begin;x<L.end;x++)
+            for (const auto& t : comps[x].terms)
+            {
+                if (t.p.n+t.p.l+t.p.m!=l) throw std::logic_error("SphData: an LMultiplet's components are not of one degree");
+                size_t a=0;
+                while (a<nc && !(L.cart[a]==Cart::Polarization(t.p))) a++;
+                if (a==nc) throw std::logic_error("SphData: a component's monomial is not in its LMultiplet's list");
+                L.S[(x-L.begin)*nc+a]+=t.c;
+            }
+    }
+    for (size_t s=0;s<itsLMultiplets.size();s++)
+    {
+        const LMultipletData& L=itsLMultiplets[s];
+        if (!itsGroups.empty())
+        {
+            const LMultipletData& F=itsLMultiplets[itsGroups.back().first];
+            if (itsGroups.back().second==s && F.cart.size()==L.cart.size() && F.end-F.begin==L.end-L.begin && F.radial->SharesPrimitivesWith(*L.radial))
+            { itsGroups.back().second=s+1; continue; }
+        }
+        itsGroups.push_back({s,s+1});
+    }
+}
+
+std::vector<std::pair<size_t,size_t>> NR_Evaluator::LMultipletRanges() const
+{
+    std::vector<std::pair<size_t,size_t>> r;
+    for (const LMultipletData& L : itsLMultiplets) r.push_back({L.begin,L.end});
+    return r;
+}
+
+int NR_Evaluator::GroupBlockThreads()
+{
+#ifdef QCHEM_OPENMP
+    return qchem::InnerThreads();
+#else
+    return 1;
+#endif
+}
+
+auto NR_Evaluator::MakeGroupPairΩ() const -> GroupPairΩ
+{
+    GroupPairΩ t(itsGroups.size()*(itsGroups.size()+1)/2);
+    for (size_t gb=0;gb<itsGroups.size();gb++) for (size_t ga=0;ga<=gb;ga++)
+        t[gb*(gb+1)/2+ga]=Cart::GaussianRF::PairTable(Primitives(), *itsLMultiplets[itsGroups[ga].first].radial, *itsLMultiplets[itsGroups[gb].first].radial);
+    return t;
+}
+
+// The Cartesian group triple over the members' full monomial lists, then per member triple the three solid-harmonic contractions (c, then b,
+// then a) and the three norms in ThreeCSum's order.
+template <class Raw> void NR_Evaluator::SphGroupTriple(size_t gA,const NR_Evaluator& eB,size_t gB,const NR_Evaluator& eC,size_t gC,double* out, Raw raw) const
+{
+    auto members=[](const NR_Evaluator& e, size_t g)
+    {
+        std::vector<const LMultipletData*> m;
+        for (size_t s=e.itsGroups.at(g).first;s<e.itsGroups.at(g).second;s++) m.push_back(&e.itsLMultiplets[s]);
+        return m;
+    };
+    const auto MA=members(*this,gA), MB=members(eB,gB), MC=members(eC,gC);
+    std::vector<const Cart::GaussianRF*> ra, rb, rc;
+    for (auto* x : MA) ra.push_back(x->radial);
+    for (auto* x : MB) rb.push_back(x->radial);
+    for (auto* x : MC) rc.push_back(x->radial);
+    const LMultipletData &A=*MA[0], &B=*MB[0], &C=*MC[0];
+    const size_t ca=A.cart.size(), cb=B.cart.size(), cc=C.cart.size(), nCart=ca*cb*cc;
+    const size_t ha=A.end-A.begin, hb=B.end-B.begin, hc=C.end-C.begin, n=ha*hb*hc;
+    const size_t ma=MA.size(), mb=MB.size(), mc=MC.size();
+    std::vector<double> T(ma*mb*mc*nCart);
+    raw(ra.data(),ma, rb.data(),mb, rc.data(),mc, A.cart.data(),ca, B.cart.data(),cb, C.cart.data(),cc, T.data());
+    std::vector<double> U1(ca*cb*hc), U2(ca*hb*hc);
+    for (size_t ia=0;ia<ma;ia++) for (size_t ib=0;ib<mb;ib++) for (size_t ic=0;ic<mc;ic++)
+    {
+        const size_t m=(ia*mb+ib)*mc+ic;
+        const double* t=&T[m*nCart];
+        std::fill(U1.begin(),U1.end(),0.0); std::fill(U2.begin(),U2.end(),0.0);
+        for (size_t a=0;a<ca;a++) for (size_t b=0;b<cb;b++) for (size_t z=0;z<hc;z++)
+        {   double s=0.0; for (size_t c=0;c<cc;c++) s+=C.S[z*cc+c]*t[(a*cb+b)*cc+c]; U1[(a*cb+b)*hc+z]=s; }
+        for (size_t a=0;a<ca;a++) for (size_t y=0;y<hb;y++) for (size_t z=0;z<hc;z++)
+        {   double s=0.0; for (size_t b=0;b<cb;b++) s+=B.S[y*cb+b]*U1[(a*cb+b)*hc+z]; U2[(a*hb+y)*hc+z]=s; }
+        double* o=&out[m*n];
+        for (size_t x=0;x<ha;x++) for (size_t y=0;y<hb;y++) for (size_t z=0;z<hc;z++)
+        {
+            double s=0.0; for (size_t a=0;a<ca;a++) s+=A.S[x*ca+a]*U2[(a*hb+y)*hc+z];
+            o[(x*hb+y)*hc+z]=s*ns[MA[ia]->begin+x]*eB.ns[MB[ib]->begin+y]*eC.ns[MC[ic]->begin+z];
+        }
+    }
+}
+
+void NR_Evaluator::RepulsionThreeCGroupBlock(size_t gA,const NR_Evaluator& eB,size_t gB,const NR_Evaluator& eC,size_t gC,double* out) const
+{
+    SphGroupTriple(gA,eB,gB,eC,gC,out,[this](auto... a){ Cart::GaussianRF::Repulsion3CGroupBlock(Primitives(), a...); });
+}
+void NR_Evaluator::RepulsionThreeCGroupBlock(const GroupPairΩ& t,size_t gA,size_t gB,const NR_Evaluator& eC,size_t gC,double* out) const
+{
+    if (gB<gA) throw std::invalid_argument("PG_Spherical_MnD::RepulsionThreeCGroupBlock(table): a group pair out of order");
+    const Cart::PrimitivePairTable& ab=t.at(gB*(gB+1)/2+gA);
+    SphGroupTriple(gA,*this,gB,eC,gC,out,[&ab](auto ra,auto ma,auto rb,auto mb,auto rc,auto mc,auto pa,auto na,auto pb,auto nb,auto pc,auto nc,double* T)
+                   { Cart::GaussianRF::Repulsion3CGroupBlock(ra,ma,rb,mb,rc,mc,pa,na,pb,nb,pc,nc,ab,T); });
+}
+void NR_Evaluator::OverlapThreeCGroupBlock(size_t gA,const NR_Evaluator& eB,size_t gB,const NR_Evaluator& eC,size_t gC,double* out) const
+{
+    SphGroupTriple(gA,eB,gB,eC,gC,out,[](auto... a){ Cart::GaussianRF::Overlap3CGroupBlock(a...); });
 }
 
 // Geometry-aware cache identity: radial @ centre : monomial expansion, per component -- two geometries

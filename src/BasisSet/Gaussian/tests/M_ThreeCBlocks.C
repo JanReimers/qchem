@@ -14,6 +14,8 @@
 
 import qchem.BasisSet.Gaussian.Point.Factory;                       // Factory / FactoryFromFile
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD;             // NR_Evaluator: the per-element kernels (the reference)
+import qchem.BasisSet.Gaussian.Evaluators.PG_Spherical_MnD;         // the spherical evaluator: its per-element kernels are L2's reference
+import qchem.Math.SolidHarmonics;                                   // CartGaussian (the species-field operator)
 import qchem.BasisSet;
 import qchem.BasisSet.Orbital_DFT_IBS;
 import qchem.Mesh;
@@ -126,3 +128,67 @@ TEST(M_ThreeCBlocks, TheThreadedFillIsTheSerialOne)
     ThreadedIsSerial("H2O2 molopt", "dzvp_molopt_gth.bsd", 4);
     ThreadedIsSerial("H2O2 dzvp", "", 4);
 }
+
+// ---- L2 (lane S 2026-12-09, the 3C census: TeF6 spent 89 % of its run in the per-element spherical 3C) ----------------------------------
+// The SPHERICAL evaluator now delivers the group blocks (the Cartesian group block over the members' full monomial lists, one
+// solid-harmonic transform per slot) and the species-field matrix by LMultiplet pair.  Every element against the per-element spherical
+// kernel it replaced (ThreeCSum / OperatorThreeC / RepulsionThreeC: the same integrals in another order), to 1e-14 of the largest entry.
+namespace {
+using Sph=Evaluators::PG_Spherical_MnD::NR_Evaluator;
+void SphericalBlocksAreElementwise(const char* what, const std::string& file)
+{
+    Molecule mol;
+    for (const Atom& a : theH2O2) mol.Insert(Site{.Z=a.Z, .R=a.R});
+    std::shared_ptr<const BasisSet::Real_BS> bs(FactoryFromFile(file, &mol, Engine::MnD, Angular::Spherical));
+    const qcMesh::MeshParams mesh{.radial=qcMesh::RadialKind::MHL, .nRadial=30, .mhl_m=2, .mhl_alpha=2.0,
+                                  .angular=qcMesh::AngularKind::Lebedev, .angularDegree=3, .beckeOrder=3};
+    const BasisSet::FitQuadrature quad=MakeMeshMaker(mol)->Make(mesh, qcMesh::NoSymmetry());
+    for (auto ibs : const_cast<BasisSet::Real_BS&>(*bs).Iterate<BasisSet::Real_DFT_OIBS>())
+    {
+        const auto* e=dynamic_cast<const Sph*>(ibs);
+        ASSERT_TRUE(e) << what << ": not the spherical MnD evaluator";
+        std::unique_ptr<BasisSet::FIT_CD_ABS<double>> cd(ibs->CreateCDFitBasisSet (&mol));
+        std::unique_ptr<BasisSet::FIT_SF_ABS<double>> sf(ibs->CreateVxcFitBasisSet(&mol, &quad, 1.0));
+        const auto* ecd=dynamic_cast<const Sph*>(cd.get());
+        const auto* esf=dynamic_cast<const Sph*>(sf.get());
+        ASSERT_TRUE(ecd && esf) << what;
+        const size_t N=e->size();
+        const auto t0=std::chrono::steady_clock::now();
+        const PairProjection<double>& R=ibs->Repulsion3C(*cd);
+        const PairProjection<double>& O=ibs->Overlap3C(*sf);
+        const double blocked=std::chrono::duration<double>(std::chrono::steady_clock::now()-t0).count();
+        const auto t1=std::chrono::steady_clock::now();
+        double dR=0, sR=0, dO=0, sO=0;
+        for (size_t ic=0;ic<ecd->size();ic++) for (size_t ia=0;ia<N;ia++) for (size_t ib=ia;ib<N;ib++)
+        {   const double ref=e->RepulsionThreeC(ia, *e, ib, *ecd, ic); dR=std::max(dR,std::fabs(R.dense[ic](ia,ib)-ref)); sR=std::max(sR,std::fabs(ref)); }
+        for (size_t ic=0;ic<esf->size();ic++) for (size_t ia=0;ia<N;ia++) for (size_t ib=ia;ib<N;ib++)
+        {   const double ref=e->OverlapThreeC(ia, *e, ib, *esf, ic); dO=std::max(dO,std::fabs(O.dense[ic](ia,ib)-ref)); sO=std::max(sO,std::fabs(ref)); }
+        const double elementwise=std::chrono::duration<double>(std::chrono::steady_clock::now()-t1).count();
+        // The species field: a GTH-like operator (polynomial x Gaussian) on each atom, and the Gaussian charge's Coulomb.
+        double dF=0, sF=0, dQ=0, sQ=0;
+        for (const Atom& a : theH2O2)
+        {
+            const qchem::Math::CartGaussian g{a.R, 1.7, {{{0,0,0},-0.8},{{2,0,0},0.3},{{0,2,0},0.3},{{0,0,2},0.3}}};
+            std::vector<double> F(N*N, 0.0), Q(N*N, 0.0);
+            e->ForOperatorThreeC(g, [&](size_t i, size_t j, double v){ F[i*N+j]+=v; });
+            e->ForRepulsionThreeC(a.R, 2.3, [&](size_t i, size_t j, double v){ Q[i*N+j]+=v; });
+            for (size_t i=0;i<N;i++) for (size_t j=i;j<N;j++)
+            {
+                const double f=e->OperatorThreeC(i,j,g), q=e->RepulsionThreeC(i,j,a.R,2.3);
+                dF=std::max(dF,std::fabs(F[i*N+j]-f)); sF=std::max(sF,std::fabs(f));
+                dQ=std::max(dQ,std::fabs(Q[i*N+j]-q)); sQ=std::max(sQ,std::fabs(q));
+            }
+        }
+        std::printf("  [3C spherical blocks] %-12s N %zu: Repulsion3C %.1e of %.1e, Overlap3C %.1e of %.1e, field %.1e of %.1e, charge %.1e of %.1e; "
+                    "blocked %.2f s, per-element %.2f s\n", what, N, dR, sR, dO, sO, dF, sF, dQ, sQ, blocked, elementwise);
+        ASSERT_GT(sR*sO*sF*sQ, 0.0);
+        EXPECT_LE(dR, 1e-14*sR) << what << ": the spherical Repulsion3C group blocks are not the per-element kernel to roundoff";
+        EXPECT_LE(dO, 1e-14*sO) << what << ": the spherical Overlap3C group blocks are not the per-element kernel to roundoff";
+        EXPECT_LE(dF, 1e-14*sF) << what << ": the species field by LMultiplet pair is not OperatorThreeC to roundoff";
+        EXPECT_LE(dQ, 1e-14*sQ) << what << ": the Gaussian-charge Coulomb by LMultiplet pair is not RepulsionThreeC to roundoff";
+        break;
+    }
+}
+}
+TEST(M_ThreeCBlocks, TheSphericalBlocksAreTheElementwiseOnes_GeneralContraction) {SphericalBlocksAreElementwise("H2O2 molopt", "dzvp_molopt_gth.bsd");}
+TEST(M_ThreeCBlocks, TheSphericalBlocksAreTheElementwiseOnes_Segmented)          {SphericalBlocksAreElementwise("H2O2 dzvp", "dzvp.bsd");}

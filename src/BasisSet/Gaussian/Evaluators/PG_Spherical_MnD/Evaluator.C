@@ -37,6 +37,24 @@ struct SphData
     const PrimitiveStore& Primitives() const [[clang::lifetimebound]] {return *itsStore;}
     std::shared_ptr<const PrimitiveStore> itsStore=std::make_shared<PrimitiveStore>();
     std::string BasisSetID() const;  // geometry-aware cache identity (the integral cache key)
+
+    //! \brief ONE SPHERICAL LMULTIPLET (lane S 2026-12-09, L2 of the 3C census): a run of consecutive components on one radial (its 2l+1
+    //! harmonics), the Cartesian monomials of degree l they expand on, and the solid-harmonic matrix S (rows: the harmonics, columns: the
+    //! monomials, row-major).  Built by \c Init (geometry-fixed, read from threaded fills).  CLIENT: the block routes below, which run the
+    //! Cartesian kernels once per monomial tuple of an LMultiplet tuple and transform once, instead of once per harmonic tuple.
+    struct LMultipletData
+    {
+        size_t begin=0, end=0;
+        const Cart::GaussianRF*         radial=nullptr;
+        std::vector<Cart::Polarization> cart;
+        std::vector<double>             S;
+    };
+    std::vector<LMultipletData>           itsLMultiplets;
+    //! Maximal runs of consecutive LMultiplets of one l on the same primitives (Cart::GaussianRF::SharesPrimitivesWith): the
+    //! Cartesian evaluator's LContractionGroups, so the Cartesian group blocks serve them.
+    std::vector<std::pair<size_t,size_t>> itsGroups;
+private:
+    void BuildLMultiplets();
 };
 
 class NR_Evaluator : public virtual Evaluator, public SphData
@@ -158,7 +176,83 @@ public:
         return s * ns[i];
     }
 
+    // --- THE BLOCK ROUTES (lane S 2026-12-09, L2 of the 3C census: TeF6 DZVP-MOLOPT-SR spent 89 % of its run in the per-element
+    // ThreeCSum / OperatorThreeC above, every Cartesian kernel re-run for every harmonic tuple).  Each block runs the Cartesian group / set
+    // kernel once per LMultiplet tuple over the full monomial lists, then transforms with the solid-harmonic matrices and the norms.  The
+    // same integrals summed in another order: every element is the per-element kernel's to roundoff (tests/M_Spherical.C).
+    std::vector<std::pair<size_t,size_t>>        LMultipletRanges  () const;
+    const std::vector<std::pair<size_t,size_t>>& LContractionGroups() const [[clang::lifetimebound]] {return itsGroups;}
+    using GroupPairΩ=std::vector<Cart::PrimitivePairTable>;
+    //! Every group pair (gA <= gB) of this block against itself, its primitive pairs' Ω through this block's store: SERIAL ONLY (the
+    //! store is single-thread), then read by the table overload of \c RepulsionThreeCGroupBlock on workers.
+    GroupPairΩ MakeGroupPairΩ() const;
+    //! A GROUP TRIPLE at once (this is the A slot, \a eC the fit): \a out[m*n+q], m=(ia*mb+ib)*mc+ic over member LMultiplets, q=(a*nb+b)*nc+c
+    //! over their harmonics, each value \c RepulsionThreeC / \c OverlapThreeC of those functions to roundoff.
+    void RepulsionThreeCGroupBlock(size_t gA,const NR_Evaluator& eB,size_t gB,const NR_Evaluator& eC,size_t gC,double* out) const;
+    void RepulsionThreeCGroupBlock(const GroupPairΩ& t,size_t gA,size_t gB,const NR_Evaluator& eC,size_t gC,double* out) const;
+    void OverlapThreeCGroupBlock  (size_t gA,const NR_Evaluator& eB,size_t gB,const NR_Evaluator& eC,size_t gC,double* out) const;
+    static int GroupBlockThreads();
+    //! \brief The species-field 3-centre matrix by LMultiplet pair: \a sink(i, j, v) for every j >= i with v = \c OperatorThreeC(i, j, g)
+    //! (to roundoff), one Cartesian set block (GaussianRF::Overlap3CSetBlock) per LMultiplet pair instead of one kernel per harmonic pair
+    //! and monomial tuple.  CLIENT: the PP IBS's species-field matrix (Point/IrrepBasisSet.C EOrbital_PP_IBS).
+    template <class Sink> void ForOperatorThreeC(const qchem::Math::CartGaussian& g, Sink&& sink) const
+    {
+        const Cart::GaussianRF gr(g.alpha,g.center,Degree(g));
+        std::vector<Cart::Polarization> pg; std::vector<double> wg;
+        for (const auto& t : g.terms) { pg.push_back(Cart::Polarization(t.p)); wg.push_back(t.c); }
+        std::vector<double> T;
+        ForLMultipletPairs(sink, T, [&](const LMultipletData& A, const LMultipletData& B, double* raw)
+        {
+            const Cart::GaussianRF* ra=A.radial; const Cart::GaussianRF* rb=B.radial;
+            const Cart::Polarization* pa=A.cart.data(); const Cart::Polarization* pb=B.cart.data();
+            const size_t na=A.cart.size(), nb=B.cart.size();
+            Cart::GaussianRF::Overlap3CSetBlock(&ra,&pa,&na,1, &rb,&pb,&nb,1, gr, pg.data(), wg.data(), pg.size(), raw);
+        });
+    }
+    //! The same for \c RepulsionThreeC(i, j, c, alpha), the point-charge-like Gaussian Coulomb of the field's long range: one Cartesian
+    //! group block per LMultiplet pair (one scratch store for the whole matrix: gr is this call's own).
+    template <class Sink> void ForRepulsionThreeC(const rvec3_t& c, double alpha, Sink&& sink) const
+    {
+        const Cart::GaussianRF gr(alpha,c,0);
+        const Cart::GaussianRF* rc=&gr;
+        const Cart::Polarization s0(qchem::Math::Monomial{0,0,0});
+        const PrimitiveStore scratch;
+        std::vector<double> T;
+        ForLMultipletPairs(sink, T, [&](const LMultipletData& A, const LMultipletData& B, double* raw)
+        {
+            const Cart::GaussianRF* ra=A.radial; const Cart::GaussianRF* rb=B.radial;
+            Cart::GaussianRF::Repulsion3CGroupBlock(scratch, &ra,1, &rb,1, &rc,1, A.cart.data(),A.cart.size(), B.cart.data(),B.cart.size(), &s0,1, raw);
+        });
+    }
+
 private:
+    //! Every LMultiplet pair sa <= sb: \a raw(A, B, T) fills the Cartesian (na x nb) block (zeroed first), transformed here with both
+    //! solid-harmonic matrices and the two norms, and \a sink(i, j, v) gets each harmonic pair j >= i.
+    template <class Sink, class Raw> void ForLMultipletPairs(Sink& sink, std::vector<double>& T, Raw raw) const
+    {
+        std::vector<double> U;
+        for (size_t sa=0;sa<itsLMultiplets.size();sa++)
+            for (size_t sb=sa;sb<itsLMultiplets.size();sb++)
+            {
+                const LMultipletData &A=itsLMultiplets[sa], &B=itsLMultiplets[sb];
+                const size_t na=A.cart.size(), nb=B.cart.size(), ha=A.end-A.begin, hb=B.end-B.begin;
+                T.assign(na*nb, 0.0);
+                raw(A, B, T.data());
+                U.assign(ha*nb, 0.0);                                   // U = S_A T
+                for (size_t x=0;x<ha;x++) for (size_t a=0;a<na;a++) { const double s=A.S[x*na+a]; if (s!=0.0) for (size_t b=0;b<nb;b++) U[x*nb+b]+=s*T[a*nb+b]; }
+                for (size_t x=0;x<ha;x++)
+                    for (size_t y=0;y<hb;y++)
+                    {
+                        const size_t i=A.begin+x, j=B.begin+y;
+                        if (j<i) continue;
+                        double v=0.0;
+                        for (size_t b=0;b<nb;b++) v+=U[x*nb+b]*B.S[y*nb+b];   // (S_A T S_B^T)(x, y)
+                        sink(i, j, v*ns[i]*ns[j]);
+                    }
+            }
+    }
+    //! The Cartesian group triple \a raw(ra,ma, rb,mb, rc,mc, pa,na, pb,nb, pc,nc, T) transformed to harmonics with the three norms.
+    template <class Raw> void SphGroupTriple(size_t gA,const NR_Evaluator& eB,size_t gB,const NR_Evaluator& eC,size_t gC,double* out, Raw raw) const;
     static int Degree(const qchem::Math::CartGaussian& g)
     {
         int L=0;
@@ -193,5 +287,6 @@ private:
 static_assert(is1E_Evaluator <NR_Evaluator>, "PG_Spherical_MnD::NR_Evaluator must satisfy is1E_Evaluator");
 static_assert(isDFT_Evaluator<NR_Evaluator>, "PG_Spherical_MnD::NR_Evaluator must satisfy isDFT_Evaluator");
 static_assert( isHF_Evaluator<NR_Evaluator>, "PG_Spherical_MnD::NR_Evaluator must satisfy isHF_Evaluator");
+static_assert(isLMultipletBlock_DFT_Evaluator<NR_Evaluator>, "PG_Spherical_MnD::NR_Evaluator must deliver the 3C group blocks (lane S L2)");
 
 } //namespace

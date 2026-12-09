@@ -151,6 +151,13 @@ template <class E> concept isPP_Evaluator = std::derived_from<E, Evaluators::Eva
 template <class E> requires isPP_Evaluator<E>
 class EOrbital_PP_IBS : public virtual Orbital_PP_IBS<double>
 {
+    //! Does the evaluator deliver the species-field matrix by LMultiplet pair (the spherical MnD evaluator, lane S L2 2026-12-09)?  Each
+    //! element is the per-element kernel's to roundoff, the Cartesian kernels run once per LMultiplet pair instead of once per element.
+    static constexpr bool kBlockField = requires (const E& e, const Math::CartGaussian& g, const rvec3_t& c)
+    {
+        e.ForOperatorThreeC(g, [](size_t, size_t, double){});
+        e.ForRepulsionThreeC(c, 1.0, [](size_t, size_t, double){});
+    };
 public:
     virtual bool CanAssembleField(const SpeciesRadialField& f) const override
     {
@@ -173,13 +180,15 @@ public:
                 for (const auto& t : gs.AsGaussians(a.Z,FieldRange::Short))
                 {
                     Math::CartGaussian g{a.R, t.alpha, Math::MultiplyR2({Math::CartTerm{Math::Monomial{0,0,0},t.c}}, t.n)};
-                    for (auto i:e.indices()) for (auto j:e.indices(i)) V(i,j)+=e.OperatorThreeC(i,j,g);
+                    if constexpr (kBlockField) e.ForOperatorThreeC(g, [&V](size_t i, size_t j, double v){ V(i,j)+=v; });   // by LMultiplet pair
+                    else for (auto i:e.indices()) for (auto j:e.indices(i)) V(i,j)+=e.OperatorThreeC(i,j,g);
                 }
             if (range!=FieldRange::Short)
             {
                 const GaussianCharge q=gc.AsGaussianCharge(a.Z);
                 const double scale=-q.q*std::pow(q.alpha/Pi,1.5);
-                for (auto i:e.indices()) for (auto j:e.indices(i)) V(i,j)+=scale*e.RepulsionThreeC(i,j,a.R,q.alpha);
+                if constexpr (kBlockField) e.ForRepulsionThreeC(a.R, q.alpha, [&V,scale](size_t i, size_t j, double v){ V(i,j)+=scale*v; });
+                else for (auto i:e.indices()) for (auto j:e.indices(i)) V(i,j)+=scale*e.RepulsionThreeC(i,j,a.R,q.alpha);
             }
         }
         return V;
