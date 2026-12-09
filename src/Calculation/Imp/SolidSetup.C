@@ -470,6 +470,23 @@ RunOptions SolidOptions(const RunOptions& asked)
     policy::ReportKindDefaults("solid", filled);
     o.coulomb.route=Hamiltonian::HartreeRoute::Fit;   // the density ball is a fit: resolved HERE, the library never sees HartreeRoute::Auto
     o.solid.grid.eps=o.accuracy.eps;
+    {   // POLICY CollocationTaskList (lane S 2026-12-08): the GPW collocation's task list is qchem's (the product-prefactor screen) or CP2K's
+        // (per-primitive radii: policy.prefactorTaskList off, which cp2kCompat implies).  Resolved HERE, onto the tolerances every basis build
+        // binds, so a regrid or a vet-stage rebuild carries the same list.
+        const RunPolicy rp(o.solid.policy);
+        o.solid.tolerances.cp2kTaskList.on=!rp.PrefactorTaskList();
+        const std::string why=o.solid.policy.prefactorTaskList ? "stated (policy.prefactorTaskList)"
+                             : rp.CP2KCompat()                  ? "cp2kCompat: CP2K's task_list_methods.F list (kind / set / primitive radii at EPS_PGF_ORB, "
+                                                                  "geometry-only boxes at EPS_RHO), so cube counts and kernel times compare with grid_collocate_task_list"
+                             :                                    "the qchem default: images and boxes screened on the Gaussian product prefactor at the density tolerance";
+        if (o.solid.tolerances.cp2kTaskList.on && rp.DAwareScreen())
+            policy::Report("CollocationTaskList", "CP2K's task list; the D-aware screener (policy.dAwareScreen) is NOT consulted by it",
+                           policy::Verdict::Warn, "the CP2K list sizes every cube from geometry alone; state policy.dAwareScreen false to say so");
+        policy::Report("CollocationTaskList", o.solid.tolerances.cp2kTaskList.on
+                           ? "CP2K's (epsPgfOrb "+std::to_string(o.solid.tolerances.cp2kTaskList.epsPgfOrb)+", epsRho "
+                             +std::to_string(o.solid.tolerances.cp2kTaskList.epsRhoRspace)+")"
+                           : "qchem's (product-prefactor screen)", policy::Verdict::Choose, why);
+    }
     return o;
 }
 

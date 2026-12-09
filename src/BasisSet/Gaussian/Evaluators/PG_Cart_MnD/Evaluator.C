@@ -112,14 +112,14 @@ public:
     {
         if (t.screenEps==itsPGTol.screenEps && t.fieldSharp==itsPGTol.fieldSharp
          && t.relCutoff==itsPGTol.relCutoff && t.densityEps==itsPGTol.densityEps && t.relCutoffSafety==itsPGTol.relCutoffSafety
-         && t.pairRoutingEps==itsPGTol.pairRoutingEps) return;
+         && t.pairRoutingEps==itsPGTol.pairRoutingEps && t.cp2kTaskList==itsPGTol.cp2kTaskList) return;
         // GUARD: two GPW_Evaluators sharing this basis with DIFFERENT tolerances would silently invalidate each other's caches.
         // A built task list / memo means integrals were already computed at the old values: that is a broken invariant, not an input.
         if (!itsBoxTasks.empty() || !itsIntegrateMemos.empty())
             throw std::runtime_error("NR_Evaluator::BindTolerances: tolerances changed after this basis computed collocation work "
                                      "(old: "+itsPGTol.Describe()+" ; new: "+t.Describe()+") -- one molecular basis cannot serve two tolerance settings");
         itsPGTol=t;
-        itsBoxTasks.clear(); itsBoxTaskOrder.clear(); itsSetPairGroups={}; itsIntegrateMemos.clear(); itsFieldHistory.clear(); itsSeries.clear(); itsReach.clear();
+        itsBoxTasks.clear(); itsBoxTaskOrder.clear(); itsSetPairGroups={}; itsCP2KRadii={}; itsIntegrateMemos.clear(); itsFieldHistory.clear(); itsSeries.clear(); itsReach.clear();
     }
     //! \brief ⛔ THE TOLERANCE POLICY IS NOT DECIDED HERE ANY MORE (doc/OldPlans/ScreeningPlan.md, 2026-09-04).
     //!
@@ -1548,6 +1548,182 @@ public:
         return g;
     }
 
+    // =========================== CP2K's COLLOCATION TASK LIST (GPWTolerances::CP2KTaskList) ===========================
+    // Ports of CP2K's radius rules (cp2k src/aobasis/ao_util.F, qs_interactions.F, task_list_methods.F), used ONLY when the run asked for
+    // CP2K's task list (policy.prefactorTaskList off; cp2kCompat).  Kept literal -- the single-precision exp, the doubling bracket, the
+    // (0.38, 0.62) interval contraction -- so the cubes kept and their radii are CP2K's, which is the point of the comparison.
+
+    //! CP2K \c exp_radius: the largest r with \f$|g|\,r^l e^{-\alpha r^2}\ge t\f$ (bracketed by doubling from max(sqrt(l/2alpha), rlow), then
+    //! contracted to \a epsabs).  0 when even the maximum is below \a t (or g = 0); never below \a rlow.
+    static double CP2K_ExpRadius(int l, double alpha, double t, double g, double epsabs=1e-12, double rlow=0.0)
+    {
+        const double a=std::fabs(alpha), d=std::fabs(g);
+        t=std::fabs(t);
+        double radius=rlow;
+        if (d==0.0) return radius;
+        auto val=[&](double r){ return d*double(std::exp(float(-a*r*r)))*std::pow(r,double(l)); };
+        double r=std::max(std::sqrt(0.5*double(l)/a), radius);
+        double g1=d;
+        if (l!=0) g1=val(r);
+        if (g1<t) return radius;                                   // early exit
+        radius=r*2.0+1.0;
+        int i=0;
+        for (; i<5000; i++)
+        {
+            if (val(radius)<t) break;
+            r=radius; radius=r*2.0+1.0;
+        }
+        double dr=0.0;
+        for (; i<5000; i++)
+        {
+            const double rd=radius-r;
+            if (rd<epsabs || rd==dr) return radius;
+            const double s[2]={r+rd*0.38, r+rd*0.62};
+            for (int j=0;j<2;j++)
+            {
+                if (val(s[j])<t) { radius=s[j]; break; }
+                r=s[j];
+            }
+            dr=rd;
+        }
+        throw std::runtime_error("CP2K_ExpRadius: the maximum number of iterations was reached");
+    }
+    //! CP2K \c exp_radius_very_extended without a density block (\c compute_pgf_properties: cutoff 1): the radius of a primitive PAIR's
+    //! product about \a P (centres \a A, \a B, product exponent \a p, prefactor \f$e^{-ab|AB|^2/p}\f$) at \a eps, its polynomial the
+    //! worst binomial expansion over the l bounds (\a laMax, \a lbMax).
+    static double CP2K_ExpRadiusVeryExtended(int laMax, int lbMax, const rvec3_t& A, const rvec3_t& B, const rvec3_t& P,
+                                             double p, double eps, double prefactor)
+    {
+        const double radA=norm(A-P), radB=norm(B-P);
+        double polycoef[2*kMaxPoly+2]={0.0};
+        for (int lxa=0; lxa<=laMax; lxa++)
+            for (int lxb=0; lxb<=lbMax; lxb++)
+            {
+                double coef[2*kMaxPoly+2]={0.0};
+                double bini=1.0, s1=1.0;
+                for (int i=0; i<=lxa; i++)
+                {
+                    double binj=1.0, s2=1.0;
+                    for (int j=0; j<=lxb; j++)
+                    {
+                        coef[lxa+lxb-i-j]+=bini*binj*s1*s2;
+                        binj=(binj*(lxb-j))/(j+1);
+                        s2*=radB;
+                    }
+                    bini=(bini*(lxa-i))/(i+1);
+                    s1*=radA;
+                }
+                for (int i=0; i<=lxa+lxb; i++) polycoef[i]=std::max(polycoef[i], coef[i]);
+            }
+        double radius=0.0;
+        for (int i=0; i<=laMax+lbMax; i++)
+            radius=std::max(radius, CP2K_ExpRadius(i, p, eps, polycoef[i]*prefactor, 1e-2, radius));
+        return radius;
+    }
+    //! A primitive pair's box of radius \a radius about its product centre (CP2K's sphere; the walk keeps the points within it).  live = radius > 0.
+    BoxGeom MakeBoxGeomRadius(double ai, const rvec3_t& Ri, double aj, const rvec3_t& Rj, const UnitCell& A, const ivec3_t& N, double radius) const
+    {
+        BoxGeom g;
+        if (!(radius>0.0)) return g;
+        g.pMin=ai+aj;
+        g.P=(ai*Ri+aj*Rj)/g.pMin;
+        const rvec3_t dij=Ri-Rj;
+        g.pfExp=(ai*aj/g.pMin)*(dij.x*dij.x+dij.y*dij.y+dij.z*dij.z);
+        g.reach=radius;
+        const rvec3_t fP=A.ToFractional(g.P);
+        const rvec3_t fex=A.ToFractional(rvec3_t(1,0,0)), fey=A.ToFractional(rvec3_t(0,1,0)), fez=A.ToFractional(rvec3_t(0,0,1));
+        const double rbx=std::sqrt(fex.x*fex.x+fey.x*fey.x+fez.x*fez.x);
+        const double rby=std::sqrt(fex.y*fex.y+fey.y*fey.y+fez.y*fez.y);
+        const double rbz=std::sqrt(fex.z*fex.z+fey.z*fey.z+fez.z*fez.z);
+        g.hw[0]=int(std::ceil(g.reach*rbx*N.x))+1;
+        g.hw[1]=int(std::ceil(g.reach*rby*N.y))+1;
+        g.hw[2]=int(std::ceil(g.reach*rbz*N.z))+1;
+        g.c0[0]=std::lround(fP.x*N.x); g.c0[1]=std::lround(fP.y*N.y); g.c0[2]=std::lround(fP.z*N.z);
+        g.fc[0]=fP.x*N.x;              g.fc[1]=fP.y*N.y;              g.fc[2]=fP.z*N.z;
+        g.lnCut=g.pMin*g.reach*g.reach+g.pfExp;                    // the chord bound below is then exactly |r-P| <= radius
+        g.sx=A.ToCartesian(rvec3_t(1.0/N.x,0,0));
+        g.sy=A.ToCartesian(rvec3_t(0,1.0/N.y,0));
+        g.sz=A.ToCartesian(rvec3_t(0,0,1.0/N.z));
+        g.r00=A.ToCartesian(rvec3_t(double(g.c0[0]-g.hw[0])/N.x, double(g.c0[1]-g.hw[1])/N.y, double(g.c0[2]-g.hw[2])/N.z));
+        g.Rq=((g.lnCut-g.pfExp)/g.pMin)*(1.0+1e-12)+1e-12;
+        g.Csz=g.sz.x*g.sz.x+g.sz.y*g.sz.y+g.sz.z*g.sz.z;
+        g.live=true;
+        return g;
+    }
+    //! \brief CP2K's radii of this basis (\c init_interaction_radii_orb_basis at \c epsPgfOrb), per ExponentSet: each primitive's radius over its
+    //! set's contractions and their l (\f$g\f$ = CP2K's normalised coefficient: the file's coefficient times \f$2^l(2/\pi)^{3/4}\zeta^{(2l+3)/4}\f$),
+    //! the set's radius (their max), its l bounds, and the KIND radius (the max over the sets on the same centre).  Geometry-fixed; built once.
+    struct CP2KRadii
+    {
+        std::vector<size_t> setOfLMultiplet;
+        std::vector<rvec_t> rpgf;
+        std::vector<double> setRadius, kindRadius;
+        std::vector<int>    lMin, lMax;
+    };
+    const CP2KRadii& CP2KTaskListRadii() const
+    {
+        const std::vector<std::vector<size_t>>& X=ExponentSets();   // each takes its own lock: before ours
+        const std::vector<LMultiplet>& sh=LMultiplets();
+        std::lock_guard<std::mutex> lock(itsCP2KRadiiLock.m);
+        CP2KRadii& R=itsCP2KRadii;
+        if (!R.rpgf.empty() || X.empty()) return R;
+        const double eps=itsPGTol.cp2kTaskList.epsPgfOrb;
+        const double c2p=std::pow(2.0/Pi,0.75);
+        R.setOfLMultiplet.assign(sh.size(),0);
+        for (size_t s=0;s<X.size();s++)
+        {
+            const rvec_t zeta=radials[sh[X[s].front()].begin]->GetExponents();
+            rvec_t r(zeta.size()); for (size_t k=0;k<r.size();k++) r[k]=0.0;
+            int lmin=100, lmax=0;
+            for (size_t m : X[s])
+            {
+                R.setOfLMultiplet[m]=s;
+                const GaussianRF& rf=*radials[sh[m].begin];
+                const rvec_t& c=rf.GetCoeffs();
+                const int L=rf.GetL();
+                double dfL=1.0; for (int k=2*L-1;k>1;k-=2) dfL*=k;   // (2L-1)!!
+                std::set<int> ls;
+                for (size_t f=sh[m].begin; f<sh[m].end; f++) ls.insert(pols[f].GetTotalL());
+                for (int l : ls)
+                {
+                    lmin=std::min(lmin,l); lmax=std::max(lmax,l);
+                    for (size_t k=0;k<zeta.size();k++)
+                    {
+                        const double Ncp2k=c2p*std::pow(2.0,l)*std::pow(zeta[k],0.25*(2*l+3));
+                        const double Nours=c2p*std::pow(2.0,L)*std::pow(zeta[k],0.25*(2*L+3))/std::sqrt(dfL);
+                        // the file's coefficient: our folded one over our primitive norm; a one-primitive radial is built unnormalised (coefficient 1)
+                        const double cFile = zeta.size()==1 ? c[k] : c[k]/Nours;
+                        r[k]=std::max(r[k], CP2K_ExpRadius(l, zeta[k], eps, cFile*Ncp2k, 1e-12, r[k]));
+                    }
+                }
+            }
+            double sr=0.0; for (size_t k=0;k<r.size();k++) sr=std::max(sr,r[k]);
+            R.rpgf.push_back(r); R.setRadius.push_back(sr); R.lMin.push_back(lmin); R.lMax.push_back(lmax);
+        }
+        R.kindRadius.assign(X.size(),0.0);
+        for (size_t s=0;s<X.size();s++)
+            for (size_t t=0;t<X.size();t++)
+            {
+                const rvec3_t a=radials[sh[X[s].front()].begin]->GetCenter(), b=radials[sh[X[t].front()].begin]->GetCenter();
+                if (a.x==b.x && a.y==b.y && a.z==b.z) R.kindRadius[s]=std::max(R.kindRadius[s], R.setRadius[t]);
+            }
+        return R;
+    }
+    bool CP2KTaskListOn() const {return itsPGTol.cp2kTaskList.on;}
+    //! What the set-pair loops carry of CP2K's task list: its radii and EPS_RHO.
+    struct CP2KList { const CP2KRadii& R; double epsRho; };
+    //! CP2K's cube of the primitive pair (ai at Ri of set sA, aj at Rj of set sB): radius \c CP2K_ExpRadiusVeryExtended at EPS_RHO over the
+    //! two SETS' l bounds (\c compute_pgf_properties, la_max(iset) and lb_max(jset)), the prefactor \f$e^{-a_ia_j|R_i-R_j|^2/p}\f$.
+    BoxGeom CP2KPairBox(const CP2KList& c, size_t sA, size_t sB, double ai, const rvec3_t& Ri, double aj, const rvec3_t& Rj,
+                        const UnitCell& A, const ivec3_t& N) const
+    {
+        const double p=ai+aj;
+        const rvec3_t P=(ai*Ri+aj*Rj)/p, dij=Ri-Rj;
+        const double pf=std::exp(-ai*aj/p*(dij.x*dij.x+dij.y*dij.y+dij.z*dij.z));
+        const double radius=CP2K_ExpRadiusVeryExtended(c.R.lMax[sA], c.R.lMax[sB], Ri, Rj, P, p, c.epsRho, pf);
+        return MakeBoxGeomRadius(ai, Ri, aj, Rj, A, N, radius);
+    }
+
     // =========================== THE SEPARABLE-CONTRACTION KERNEL ===========================
     // doc/CollocationRewritePlan.md step 5.  Replaces the per-point walk for one (shell pair, offset) with:
     //   1. COLLAPSE the whole shell pair into ONE Gaussian about the product centre times ONE polynomial
@@ -2596,12 +2772,28 @@ public:
         qchem::report::Timed timer("setup: box task list");
         const std::vector<LMultiplet>& lMultiplets=LMultiplets();
         const double lnE=-std::log(kDensityEps());
+        // CP2K's TASK LIST (GPWTolerances::CP2KTaskList): an image of an atom pair is kept when d_AB <= the two KIND radii
+        // (qs_neighbor_lists.F pair_radius_setup); the prefactor screen below is qchem's.  The radii take their own lock (not this one).
+        const CP2KRadii* cp2k = CP2KTaskListOn() ? &CP2KTaskListRadii() : nullptr;
         size_t nTasks=0;
         for (size_t a=0;a<lMultiplets.size();a++)
             for (size_t b=a;b<lMultiplets.size();b++)
             {
                 itsBoxTasks.emplace_back();
                 std::vector<BoxTask>& t=itsBoxTasks.back().tasks;
+                if (cp2k)
+                {
+                    const size_t i0=lMultiplets[a].begin, j0=lMultiplets[b].begin;
+                    const double rk=cp2k->kindRadius[cp2k->setOfLMultiplet[a]]+cp2k->kindRadius[cp2k->setOfLMultiplet[b]];
+                    const rvec3_t dij=radials[i0]->GetCenter()-radials[j0]->GetCenter();
+                    for (const auto& n : LatticePointsInSphere(A, rk+norm(dij)))
+                    {
+                        const rvec3_t Roff=A.ToCartesian(rvec3_t(double(n.x),double(n.y),double(n.z)));
+                        const rvec3_t d=dij-Roff;
+                        if (d.x*d.x+d.y*d.y+d.z*d.z <= rk*rk) t.push_back({n,Roff,PairPrefactorExp(i0,j0,Roff)});
+                    }
+                }
+                else
                 ForImageOffsets(lMultiplets[a].begin,lMultiplets[b].begin,A,[&](const ivec3_t& n, const rvec3_t& Roff)
                 {
                     const double pf=PairPrefactorExp(lMultiplets[a].begin,lMultiplets[b].begin,Roff);
@@ -3196,6 +3388,9 @@ public:
             rvec_t gi, gj;                                              // the two radials' (normalization-folded) contraction coefficients
         };
         const SetPairGroups& spg=SetPairTaskGroups(A);
+        const std::optional<CP2KList> cp2kList = CP2KTaskListOn() ? std::optional<CP2KList>(CP2KList{CP2KTaskListRadii(), itsPGTol.cp2kTaskList.epsRhoRspace})
+                                                                   : std::nullopt;
+        const CP2KList* cp2k = cp2kList ? &*cp2kList : nullptr;   // CP2K's task list (GPWTolerances::CP2KTaskList), else qchem's
         auto scatterGroup=[&](size_t g, std::vector<rvec_t>& dst)
         {
             const std::vector<size_t>& mem=spg.members[g];
@@ -3248,6 +3443,8 @@ public:
             std::vector<double> cwHere;
             std::vector<dcmplx> phs(nT);                                // each term's offset phase at the task, filled per task
             ScreenPlan plan;
+            const size_t sA = cp2k ? cp2k->R.setOfLMultiplet[sprs[mem[m0]].first]  : 0;   // CP2K's set radii (its task list only)
+            const size_t sB = cp2k ? cp2k->R.setOfLMultiplet[sprs[mem[m0]].second] : 0;
             const std::vector<BoxTask>& tasks=tl[mem[m0]].tasks;       // every member's (SetPairTaskGroups checked it)
             for (const BoxTask& task : tasks)                           // the hoisted geometry (see BoxTasks)
             {
@@ -3286,11 +3483,14 @@ public:
                         m.cw (i-si.begin, j-sj.begin)=c*wm;
                     }
                     // ⇦ THE SEAM (doc/OldPlans/ScreeningPlan.md).  Which tolerance sizes this box, and which terms ride it, is the
-                    // screener's business -- including the UNION rule.  The walk below does not know which rule answered.
-                    screener.Screen(n,pf,m.cij,plan);
-                    if (census) { std::lock_guard<std::mutex> lk(cc.m); cc.tasks++; if (plan.Dead()) cc.dead++; }
-                    if (plan.Dead()) continue;
-                    const double epsUnion=plan.Tolerance();
+                    // screener's business -- including the UNION rule.  The walk below does not know which rule answered.  CP2K's task list
+                    // consults no screener: every component rides, and the cubes below are sized from geometry alone.
+                    if (!cp2k) screener.Screen(n,pf,m.cij,plan);
+                    const bool dead = !cp2k && plan.Dead();
+                    if (census) { std::lock_guard<std::mutex> lk(cc.m); cc.tasks++; if (dead) cc.dead++; }
+                    if (dead) continue;
+                    const double epsUnion = cp2k ? cp2k->epsRho : plan.Tolerance();
+                    auto keeps=[&](size_t a, size_t b){ return cp2k ? true : plan.Keeps(a,b); };
                     if (census) CensusTask(cc,si.begin,sj.begin,Roff,A,N_L,route,L,epsUnion);
                     if (m.cube)
                     {
@@ -3302,7 +3502,7 @@ public:
                         for (size_t key : m.want)
                         {
                             const size_t a=key/nn-si.begin, b=key%nn-sj.begin;
-                            if (!plan.Keeps(a,b)) continue;
+                            if (!keeps(a,b)) continue;
                             m.wd[a*m.nJs+b]=m.cw(a,b); kept=true;
                         }
                         assert(kept && "a live plan must keep at least one term");
@@ -3321,7 +3521,7 @@ public:
                     for (size_t key : m.want)
                     {
                         const size_t a=key/nn-si.begin, b=key%nn-sj.begin;
-                        if (!plan.Keeps(a,b)) continue;
+                        if (!keeps(a,b)) continue;
                         here.push_back(key); cwHere.push_back(m.cw(a,b));
                         iaHere.push_back(a); jbHere.push_back(b);
                     }
@@ -3336,11 +3536,18 @@ public:
                 if (!anyCube) continue;
                 // THE SET-PAIR CUBES: one per primitive pair, on its OWN level (PrimitivePairLevel), every active member summed in.
                 const rvec3_t Rj=Rj0+Roff;
+                const double dAB=norm(Ri-Rj);
                 for (size_t ip=0;ip<ei.size();ip++)
                     for (size_t jp=0;jp<ej.size();jp++)
                     {
                         const size_t Lp=PrimitivePairLevel(route, L, ei[ip], ej[jp]);
-                        const BoxGeom bg=MakeBoxGeomFor(ei[ip], Ri, ej[jp], Rj, A, N_L[Lp], epsSet);
+                        BoxGeom bg;
+                        if (cp2k)   // CP2K: the pair if its primitives' radii reach (task_list_inner_loop), the cube at EPS_RHO (compute_pgf_properties)
+                        {
+                            if (cp2k->R.rpgf[sA][ip]+cp2k->R.rpgf[sB][jp]<dAB) continue;
+                            bg=CP2KPairBox(*cp2k, sA, sB, ei[ip], Ri, ej[jp], Rj, A, N_L[Lp]);
+                        }
+                        else bg=MakeBoxGeomFor(ei[ip], Ri, ej[jp], Rj, A, N_L[Lp], epsSet);
                         if (!bg.live) continue;
                         PairPoly q=PrimPairGaussian(ei[ip], Ri, ej[jp], Rj, lpSet);
                         for (const ScatterMember& m : M)
@@ -3668,6 +3875,11 @@ public:
             rvec_t gi, gj;
         };
         const SetPairGroups& spg=SetPairTaskGroups(A);
+        // CP2K's task list on the KS gather only (the scatter's twin, so the two stay adjoints); a static sharp-field sweep keeps qchem's
+        const bool cp2kHere = CP2KTaskListOn() && absRelCutoff==0.0 && !staticField;
+        const std::optional<CP2KList> cp2kList = cp2kHere ? std::optional<CP2KList>(CP2KList{CP2KTaskListRadii(), itsPGTol.cp2kTaskList.epsRhoRspace})
+                                                          : std::nullopt;
+        const CP2KList* cp2k = cp2kList ? &*cp2kList : nullptr;
         auto integrateGroup=[&](size_t g)
         {
             const std::vector<size_t>& mem=spg.members[g];
@@ -3713,6 +3925,8 @@ public:
             if (m0==mem.size()) return;
             const double w=A.GetCellVolume()/double(V_L[l].size());
             const size_t i0=M[m0].si->begin, j0=M[m0].sj->begin;
+            const size_t sA = cp2k ? cp2k->R.setOfLMultiplet[sprs[mem[m0]].first]  : 0;   // CP2K's set radii (its task list only)
+            const size_t sB = cp2k ? cp2k->R.setOfLMultiplet[sprs[mem[m0]].second] : 0;
             const rvec_t ei=radials[i0]->GetExponents(), ej=radials[j0]->GetExponents();
             const rvec3_t Ri=radials[i0]->GetCenter(), Rj0=radials[j0]->GetCenter();
             ScreenPlan plan;
@@ -3761,18 +3975,21 @@ public:
                         m.cij(i-si.begin, j-sj.begin)=Dmag;
                         m.wmB(i-si.begin, j-sj.begin)=wm;
                     }
-                    // ⇦ THE SEAM, the gather's half (doc/OldPlans/ScreeningPlan.md): the collocation's policy object.
-                    screener.Screen(n,pf,m.cij,plan);
-                    if (plan.Dead()) continue;
-                    const double epsUnion=plan.Tolerance();
+                    // ⇦ THE SEAM, the gather's half (doc/OldPlans/ScreeningPlan.md): the collocation's policy object.  CP2K's task list
+                    // consults none (the scatter's twin).
+                    if (!cp2k) screener.Screen(n,pf,m.cij,plan);
+                    if (!cp2k && plan.Dead()) continue;
+                    const double epsUnion = cp2k ? cp2k->epsRho : plan.Tolerance();
                     m.here.clear(); m.wmHere.clear(); m.iaHere.clear(); m.jbHere.clear();
                     for (size_t a=0;a<m.nIs;a++)
                         for (size_t b=0;b<m.nJs;b++)
                         {
-                            if (!plan.Keeps(a,b)) continue;
+                            if (!cp2k && !plan.Keeps(a,b)) continue;
+                            if (cp2k && m.wmB(a,b)==0.0) continue;   // a pair the fold gives to its representative (the screener's wm==0 rule)
                             m.here.push_back(m.slotOf[a*m.nJs+b]); m.wmHere.push_back(m.wmB(a,b));
                             m.iaHere.push_back(a); m.jbHere.push_back(b);
                         }
+                    if (cp2k && m.here.empty()) continue;                  // every pair of this member belongs to another's orbit (fold)
                     assert(!m.here.empty() && "a live plan must keep at least one term");
                     m.bHere.assign(m.here.size(),0.0);
                     if (m.cube)
@@ -3795,11 +4012,18 @@ public:
                 // THE GATHER, the exact transpose of the scatter (doc/CollocationRewritePlan.md step 6): the same cubes, the same tables,
                 // the same chord -- both directions on the SAME kernel flag, or they stop being adjoints (Si's Etot moved 2.4e-7, step 5a).
                 const rvec3_t Rj=Rj0+Roff;
+                const double dAB=norm(Ri-Rj);
                 for (size_t ip=0;ip<ei.size();ip++)
                     for (size_t jp=0;jp<ej.size();jp++)
                     {
                         const size_t Lp=PrimitivePairLevel(route, l, ei[ip], ej[jp]);
-                        const BoxGeom bg=MakeBoxGeomFor(ei[ip], Ri, ej[jp], Rj, A, N_L[Lp], epsSet);
+                        BoxGeom bg;
+                        if (cp2k)   // the scatter's CP2K cubes, exactly
+                        {
+                            if (cp2k->R.rpgf[sA][ip]+cp2k->R.rpgf[sB][jp]<dAB) continue;
+                            bg=CP2KPairBox(*cp2k, sA, sB, ei[ip], Ri, ej[jp], Rj, A, N_L[Lp]);
+                        }
+                        else bg=MakeBoxGeomFor(ei[ip], Ri, ej[jp], Rj, A, N_L[Lp], epsSet);
                         if (!bg.live) continue;
                         const double wr=LevelWeightRatio(sizes, Lp, l);
                         if (census) cc.Walked(Lp, (*route.ecut)[Lp]>(*route.ecut)[RouteLevel(route,ei[ip]+ej[jp])], BoxPoints(bg));
@@ -4819,6 +5043,8 @@ private:
     mutable std::vector<LMultipletPairTasks> itsBoxTasks;      //!< the (shell pair, offset) geometry, derived once
     mutable std::vector<size_t>        itsBoxTaskOrder;  //!< its longest-first permutation (threaded loops)
     mutable SetPairGroups              itsSetPairGroups; //!< the set-pair task groups (lazy; geometry-fixed; under itsSetPairLock)
+    mutable CP2KRadii                  itsCP2KRadii;     //!< CP2K's radii (lazy; geometry-fixed; under itsCP2KRadiiLock; CP2K task list only)
+    qchem::LazyLock                    itsCP2KRadiiLock;
     qchem::LazyLock                    itsSetPairLock;
     mutable bool                       itsFoldReported=false;  //!< the [fold] line is emitted once per basis (a diagnostic: the console order)
     mutable std::vector<std::shared_ptr<const IntegrateMemo>> itsIntegrateMemos;  //!< phase-independent B_ij(n) per exact field (LRU)

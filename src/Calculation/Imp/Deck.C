@@ -480,7 +480,7 @@ json ToJson(const RunPolicySpec& p)
     if (p.xcDMBoost!=1.0) j["xcDMBoost"]=p.xcDMBoost;
     auto put=[&](const char* k, const std::optional<bool>& v){ if (v) j[k]=*v; };
     put("dmLowRank",p.dmLowRank); put("streamFold",p.streamFold); put("mixRhoM",p.mixRhoM); put("xcFromDM",p.xcFromDM);
-    put("imposeSymmetry",p.imposeSymmetry); put("beckeXC",p.beckeXC); put("dAwareScreen",p.dAwareScreen); put("hubbardEigen",p.hubbardEigen);
+    put("imposeSymmetry",p.imposeSymmetry); put("beckeXC",p.beckeXC); put("dAwareScreen",p.dAwareScreen); put("hubbardEigen",p.hubbardEigen); put("prefactorTaskList",p.prefactorTaskList);
     return j;
 }
 void FromJson(const json& j, RunPolicySpec& p)
@@ -491,7 +491,7 @@ void FromJson(const json& j, RunPolicySpec& p)
     f.Get("xcDMBoost",p.xcDMBoost);
     auto get=[&](const char* k, std::optional<bool>& v){ if (j.contains(k)) { bool b=false; f.Get(k,b); v=b; } else f.At(k); };
     get("dmLowRank",p.dmLowRank); get("streamFold",p.streamFold); get("mixRhoM",p.mixRhoM); get("xcFromDM",p.xcFromDM);
-    get("imposeSymmetry",p.imposeSymmetry); get("beckeXC",p.beckeXC); get("dAwareScreen",p.dAwareScreen); get("hubbardEigen",p.hubbardEigen);
+    get("imposeSymmetry",p.imposeSymmetry); get("beckeXC",p.beckeXC); get("dAwareScreen",p.dAwareScreen); get("hubbardEigen",p.hubbardEigen); get("prefactorTaskList",p.prefactorTaskList);
     f.Done();
 }
 

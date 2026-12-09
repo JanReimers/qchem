@@ -142,6 +142,24 @@ struct GPWTolerances
     //! The COLLOCATION tolerance floor: sizes the (shell pair, offset) task list and is the lowest any screener may answer.
     //! DECOUPLED from \c screenEps -- a collocated density and an analytic lattice sum are not converged by one tolerance.
     double densityEps = 1.0e-10;
+    //! \brief CP2K's COLLOCATION TASK LIST (lane S 2026-12-08; policy.prefactorTaskList OFF, which \c cp2kCompat implies): the GPW collocation and
+    //! the KS gather build their (pair, image, primitive pair) cubes as CP2K's \c task_list_methods.F does, so a cube count and a box-point
+    //! count can be set beside CP2K's \c grid_collocate_task_list:
+    //!   - an image of an atom pair is kept when \f$d_{AB}\le\f$ the two KIND radii (\c qs_neighbor_lists.F \c pair_radius_setup);
+    //!   - a primitive pair is kept when \f$r_a+r_b\ge d_{AB}\f$, each r the primitive's radius at \c epsPgfOrb over its set's contractions
+    //!     and l (\c qs_interactions.F \c init_interaction_radii_orb_basis: \c exp_radius of \f$g\,r^l e^{-\zeta r^2}\f$, g CP2K's normalised
+    //!     contraction coefficient);
+    //!   - its cube's radius is \c exp_radius_very_extended at \c epsRhoRspace with the product prefactor and the set pair's l bounds, NO
+    //!     density weight (\c compute_pgf_properties: cutoff 1), and the D-aware screener is not consulted.
+    //! Defaults = CP2K's (EPS_PGF_ORB = sqrt(EPS_DEFAULT), EPS_RHO = EPS_DEFAULT at EPS_DEFAULT 1e-10).  \c on = false is qchem's list.
+    struct CP2KTaskList
+    {
+        bool   on           = false;
+        double epsPgfOrb    = 1.0e-5;
+        double epsRhoRspace = 1.0e-10;
+        bool operator==(const CP2KTaskList&) const = default;
+    };
+    CP2KTaskList cp2kTaskList = {};
     //! \brief The RASTER demands (doc/GridEpsilonPlan.md §1 rows 1-2, C2 step 3), each an alias exponent x = G_N^2/p: every level's
     //! raster reaches G_N^2 >= x p_cap, p_cap = the tightest effective pair exponent the pair->level rule can route to that level, so
     //! the routing and the raster are ONE condition (a pair the rule sends to a level is sampled at x or better).  0 = the ball's own

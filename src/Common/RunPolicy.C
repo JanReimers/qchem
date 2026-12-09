@@ -43,7 +43,7 @@ export namespace qchem
 struct RunPolicySpec
 {
     bool cp2kCompat = false;                      //!< the umbrella: every unstated route takes CP2K's value
-    std::optional<bool> dmLowRank, streamFold, mixRhoM, xcFromDM, imposeSymmetry, beckeXC, dAwareScreen, hubbardEigen;
+    std::optional<bool> dmLowRank, streamFold, mixRhoM, xcFromDM, imposeSymmetry, beckeXC, dAwareScreen, hubbardEigen, prefactorTaskList;
     //! CONTROLS of the xcFromDM route (D-ENV 6c; were QCHEM_XC_DM_MIX / _BOOST): \c xcDMMix overrides the XC-from-D mixing alpha (1 = the
     //! undamped route; unset = the mixer's own); \c xcDMBoost scales it (measured: alpha_eff ~0.20 NaF / ~0.35 MnO, MnO 53 -> 39 iterations at 2).
     //! Only consulted when the xcFromDM route is armed.
@@ -152,6 +152,14 @@ public:
     //! the populations are all fractional, the eigenvalues near-integer -- so a +U row compared against
     //! CP2K must run its form, and a physical run must not.  Consulted ONCE, by \c Hubbard_U's constructor.
     bool HubbardEigen() const {return itsUEigen.value;}
+    //! \brief QCHEM'S COLLOCATION TASK LIST: image offsets and cube boxes screened on the Gaussian PRODUCT PREFACTOR at the density
+    //! tolerance (and sized D-aware when \c DAwareScreen), instead of CP2K's (lane S 2026-12-08; the controller's cp2kCompat matching task).
+    //! DEFAULT ON; false builds CP2K's: kind radii for the images, per-primitive radii at EPS_PGF_ORB with the contraction coefficient and
+    //! l for the primitive pairs, \c exp_radius_very_extended at EPS_RHO for the boxes (\c GPWTolerances::CP2KTaskList carries the rule).
+    //! WHY IT IS ON THIS TABLE: a timing or cube-count row against CP2K's \c grid_collocate_task_list compares kernels only when the two
+    //! codes walk the same cubes; the two lists differ in which diffuse pairs they keep (LiCoO₂ Γ, 2026-12-07: 18,502 set-pair cubes against
+    //! CP2K's ≈ 13,050).  It changes the truncation of the collocated density (sub-eps terms), so it moves the converged state.
+    bool PrefactorTaskList() const {return itsPrefactorTL.value;}
     //!@}
 
     //! The xcFromDM route's mixing controls (see \c RunPolicySpec): override alpha (negative = none) and boost factor.
@@ -163,7 +171,7 @@ public:
     //! Every deviation, in one list, whatever its value -- the banner prints the WHOLE table, because a
     //! row that lists only what is ON cannot be read as evidence that the rest is OFF.
     std::vector<Deviation> Deviations() const
-    {return {itsDMLowRank, itsStreamFold, itsMixRhoM, itsXCFromDM, itsImpose, itsBeckeXC, itsDAware, itsUEigen};}
+    {return {itsDMLowRank, itsStreamFold, itsMixRhoM, itsXCFromDM, itsImpose, itsBeckeXC, itsDAware, itsUEigen, itsPrefactorTL};}
     //! Are we actually at parity?  (CP2K_COMPAT=1 plus an explicit knob that contradicts it is NOT.)
     bool AtParity() const;
     //! One line naming every deviation and its state, with `*` on the ones that differ from CP2K.
@@ -175,7 +183,7 @@ private:
     RunPolicySpec itsSpec;
     bool      itsCP2KCompat = false;
     Deviation itsDMLowRank{}, itsStreamFold{}, itsMixRhoM{}, itsXCFromDM{}, itsImpose{}, itsBeckeXC{},
-              itsDAware{}, itsUEigen{};
+              itsDAware{}, itsUEigen{}, itsPrefactorTL{};
 };
 
 } //export namespace qchem
