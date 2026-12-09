@@ -470,3 +470,90 @@ Outcome<rmat3d_t,AD::NoGradient> PairDensitySampler::MakeMatrixVirial(const robs
 }
 
 } //namespace
+
+namespace qchem::ChargeDensity
+{
+// ---- PairGradientSampler: the raster GGA (the derivation is at BasisSet::G_RasterSpectralDerivative) ---------------------------------
+
+PairGradientSampler::PairGradientSampler(fbs_t fb, std::shared_ptr<const qcMesh::SitePartition> sites)
+    : PairDensitySampler(fb, std::move(sites))
+    , itsSpectral(dynamic_cast<const BasisSet::G_RasterSpectralDerivative*>(fb.get()))   // abstract -> abstract
+{
+    if (!itsSpectral)
+        throw std::invalid_argument("PairGradientSampler: the raster fit basis "+fb->Name()+" cannot differentiate a field on its voxels "
+                                    "(G_RasterSpectralDerivative), so a GGA has no density gradient on this raster");
+}
+const BasisSet::G_RasterSpectralDerivative& PairGradientSampler::Spectral() const {return *itsSpectral;}
+
+namespace
+{
+rvec3vec_t Interleave(const std::array<rvec_t,3>& g)
+{
+    rvec3vec_t out(g[0].size());
+    for (size_t q=0;q<out.size();q++) out[q]=rvec3_t(g[0][q], g[1][q], g[2][q]);
+    return out;
+}
+}
+
+const rvec3vec_t& PairGradientSampler::GradRhoPol(const cChargeDensity* cd, const Spin& s) const
+{
+    if (!cd) throw std::invalid_argument("PairGradientSampler::GradRhoPol: no density");
+    std::lock_guard<std::mutex> lock(itsGradLock.m);
+    if (cd->Version()!=itsGradVersion)
+    {
+        qchem::report::Timed timed("scf: XC raster grad-rho (spectral, per channel)");
+        itsGradUp=Interleave(Spectral().SpectralGradient(RhoPol(cd, Spin::Up)));
+        itsGradDn=Interleave(Spectral().SpectralGradient(RhoPol(cd, Spin::Down)));
+        itsGradVersion=cd->Version();
+    }
+    return s==Spin::Down ? itsGradDn : itsGradUp;
+}
+
+rvec_t PairGradientSampler::EffectivePotential(const rvec_t& v, const rvec3vec_t& w) const
+{
+    if (w.size()!=v.size()) throw std::invalid_argument("PairGradientSampler: w and v are not on the same raster");
+    std::array<rvec_t,3> wc{rvec_t(w.size()), rvec_t(w.size()), rvec_t(w.size())};
+    for (size_t q=0;q<w.size();q++) { wc[0][q]=w[q].x; wc[1][q]=w[q].y; wc[2][q]=w[q].z; }
+    const rvec_t div=Spectral().SpectralDivergence(wc);
+    rvec_t veff(v.size());
+    for (size_t q=0;q<v.size();q++) veff[q]=v[q]-div[q];
+    return veff;
+}
+chmat_t PairGradientSampler::Matrix(const cobs_t* bs, const rvec_t& v, const rvec3vec_t& w) const
+{
+    return PairDensitySampler::Matrix(bs, EffectivePotential(v, w));
+}
+rsmat_t PairGradientSampler::Matrix(const robs_t* bs, const rvec_t& v, const rvec3vec_t& w) const
+{
+    return PairDensitySampler::Matrix(bs, EffectivePotential(v, w));
+}
+
+// THE NAMED REFUSALS (OpenWork §3B): the setup refuses these combinations first (policy GGARoute); reaching one here is a broken contract.
+std::array<cvec_t,3> PairGradientSampler::SampleGradient(const TransitionDensity<dcmplx>&, const Spin&) const
+{
+    throw std::logic_error("PairGradientSampler: the GGA response kernel on the uniform XC raster is not built (OpenWork §3B) -- the setup "
+                           "should have refused it (policy GGARoute); state the Becke XC mesh for GGA linear response");
+}
+mat_t<dcmplx> PairGradientSampler::Matrix(const cobs_t*, const cobs_t*, const cvec_t&, const std::array<cvec_t,3>&, const rvec3_t&) const
+{
+    throw std::logic_error("PairGradientSampler: the GGA response kernel on the uniform XC raster is not built (OpenWork §3B) -- the setup "
+                           "should have refused it (policy GGARoute); state the Becke XC mesh for GGA linear response");
+}
+namespace
+{
+const std::string kNoRasterGGAForce="the GGA force and stress on the uniform XC raster are not built yet (OpenWork §3B, lane S step R3) -- state the "
+                                    "Becke XC mesh for a GGA geometry run";
+}
+Outcome<rvec3vec_t,AD::NoGradient> PairGradientSampler::MakeMatrixPullbackGGA(const cobs_t*, const rvec_t&, const rvec3vec_t&, const chmat_t&, const Structure*) const
+{return Outcome<rvec3vec_t,AD::NoGradient>::Fail({kNoRasterGGAForce});}
+Outcome<rvec3vec_t,AD::NoGradient> PairGradientSampler::MakeMatrixPullbackGGA(const robs_t*, const rvec_t&, const rvec3vec_t&, const hmat_t<double>&, const Structure*) const
+{return Outcome<rvec3vec_t,AD::NoGradient>::Fail({kNoRasterGGAForce});}
+Outcome<rmat3d_t,AD::NoGradient> PairGradientSampler::MakeMatrixVirialGGA(const cobs_t*, const rvec_t&, const rvec3vec_t&, const chmat_t&, const Structure*) const
+{return Outcome<rmat3d_t,AD::NoGradient>::Fail({kNoRasterGGAForce});}
+Outcome<rmat3d_t,AD::NoGradient> PairGradientSampler::MakeMatrixVirialGGA(const robs_t*, const rvec_t&, const rvec3vec_t&, const hmat_t<double>&, const Structure*) const
+{return Outcome<rmat3d_t,AD::NoGradient>::Fail({kNoRasterGGAForce});}
+Outcome<rvec3vec_t,AD::NoGradient> PairGradientSampler::MakeMatrixPullbackBlocksGGA(const SampledBlocksGGA<dcmplx>&, const Structure*) const
+{return Outcome<rvec3vec_t,AD::NoGradient>::Fail({kNoRasterGGAForce});}
+Outcome<rmat3d_t,AD::NoGradient> PairGradientSampler::MakeMatrixVirialBlocksGGA(const SampledBlocksGGA<dcmplx>&, const Structure*) const
+{return Outcome<rmat3d_t,AD::NoGradient>::Fail({kNoRasterGGAForce});}
+} // namespace qchem::ChargeDensity

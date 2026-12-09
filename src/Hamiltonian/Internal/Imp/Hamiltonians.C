@@ -330,14 +330,18 @@ void Ham_PW_DFT::BuildTerms(const st_t& st, const cbs_t* bs, const CoulombFitSlo
         qchem::report::Timed timed("setup: XC term assembly (Phi tables are its child)");
         // The sampler is made HERE (not inside MakeVxcTerm) so the built objects answer the admission (pin 30, Group face step 3b).
         if (gga)
-        {   // GGA stage 3: the δ fit's density-gradient strategy and the GGA term on it (the Hamiltonian holds it as its nonlinear mesh).
-            if (resolved!=VxcFit::Delta)
-                throw std::invalid_argument("Ham_PW_DFT: a GGA samples the density gradient on the delta Vxc fit only (GGA stage 3) -- the "
-                                            "setup should have refused this fit (policy GGARoute)");
-            auto gsampler=ChargeDensity::MakeDensityGradientSampler(XFitBasis, std::move(quadrature), route.xcSource, folds);
+        {   // GGA stage 3: the δ fit's density-gradient strategy and the GGA term on it (the Hamiltonian holds it as its nonlinear mesh); the
+            // raster GGA (lane S 2026-12-09): the uniform XC raster's pair strategy with its spectral gradient.
+            if (resolved!=VxcFit::Delta && resolved!=VxcFit::PlaneWave)
+                throw std::invalid_argument("Ham_PW_DFT: a GGA samples the density gradient on the delta Vxc fit or the uniform XC raster only -- "
+                                            "the setup should have refused this fit (policy GGARoute)");
+            const bool rasterGGA = resolved==VxcFit::PlaneWave;
+            const auto sites = rasterGGA ? meshMaker.MakeSitePartition(xc) : nullptr;   // a raster's voxels carry no site blocks (as the LDA)
+            auto gsampler=ChargeDensity::MakeDensityGradientSampler(XFitBasis, std::move(quadrature), route.xcSource, folds, sites);
             RequireForcedWithinG(*gsampler, xcPoints.get(), *st);
             HoldNonlinearMesh(gsampler);
-            ReportMeshClients(false, "Vxc_DFT_GGA");
+            if (sites) ReportMeshClients(false, "Vxc_DFT_GGA", "sitePartition", sites->Describe());
+            else       ReportMeshClients(false, "Vxc_DFT_GGA");
             Add(new tVxc_DFT_GGA<dcmplx>(std::move(gga), std::move(gsampler), GetSpinGroup()));
         }
         else

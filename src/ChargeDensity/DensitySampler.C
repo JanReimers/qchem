@@ -495,10 +495,13 @@ MakeDensitySampler(const std::shared_ptr<const BasisSet::rFIT_SF_ABS>& fb, Basis
 std::shared_ptr<const tDensityGradientSampler<double>>
 MakeDensityGradientSampler(const std::shared_ptr<const BasisSet::rFIT_SF_ABS>& fb, BasisSet::FitQuadrature quad={}, BasisSet::FoldPlan folds={});
 
-//! \brief THE PERIODIC DENSITY-GRADIENT STRATEGY (GGA stage 3): Singles on the periodic δ basis, over its dense Φ tables.  THROWS
-//! \c invalid_argument as the molecular one does (not δ, no gradient face, a FOLDED quadrature).
+//! \brief THE PERIODIC DENSITY-GRADIENT STRATEGY: CAPABILITY decides, as \c MakeDensitySampler.  A raster-backed fit basis (GPW's uniform
+//! XC raster) takes the PAIR strategy with the raster's spectral gradient (the raster GGA, lane S 2026-12-09; \a sites as
+//! \c MakeDensitySampler's); a δ basis takes Singles over its dense Φ tables (GGA stage 3).  THROWS \c invalid_argument as the molecular one
+//! does (not δ, no gradient face, a FOLDED quadrature), and for a plane-wave orbital ball or a ball at a point set (no raster GGA there yet).
 std::shared_ptr<const DensityGradientSampler>
-MakeDensityGradientSampler(const fitbasis_t& fb, BasisSet::FitQuadrature quad={}, const XCSourceRoute& source={}, BasisSet::FoldPlan folds={});
+MakeDensityGradientSampler(const fitbasis_t& fb, BasisSet::FitQuadrature quad={}, const XCSourceRoute& source={}, BasisSet::FoldPlan folds={},
+                           std::shared_ptr<const qcMesh::SitePartition> sites={});
 
 //! \brief THE PERIODIC A1 VXC FIT's strategies (V-XC-ONE-TERM step 6, lane S 2026-11-15), over \a a1: the REAL Gamma block of the A1 set on
 //! the cell's sites, built by the Hamiltonian's caller and held by the strategy (a real fit cannot pass the complex lineage's fit-basis

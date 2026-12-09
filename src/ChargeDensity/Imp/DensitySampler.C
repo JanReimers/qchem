@@ -94,12 +94,25 @@ MakeDensityGradientSampler(const std::shared_ptr<const BasisSet::rFIT_SF_ABS>& f
 }
 
 std::shared_ptr<const DensityGradientSampler>
-MakeDensityGradientSampler(const fitbasis_t& fb, BasisSet::FitQuadrature quad, const XCSourceRoute& source, BasisSet::FoldPlan folds)
+MakeDensityGradientSampler(const fitbasis_t& fb, BasisSet::FitQuadrature quad, const XCSourceRoute& source, BasisSet::FoldPlan folds,
+                           std::shared_ptr<const qcMesh::SitePartition> sites)
 {
     if (source.fromDM)
         throw std::invalid_argument("MakeDensityGradientSampler: policy.xcFromDM is not wired on the density-gradient (GGA) route -- "
                                     "no field gives the gradient of its retained-D repair yet");
     if (!fb) throw std::logic_error("MakeDensityGradientSampler: no fit basis");
+    // THE RASTER GGA (lane S 2026-12-09): a raster-backed basis collocates rho[D] and differentiates it spectrally (PairGradientSampler).
+    if (dynamic_cast<const BasisSet::G_RasterTransform*>(fb.get()))
+    {
+        const auto* ball=dynamic_cast<const BasisSet::G_OrbitalPairBall*>(fb.get());   // abstract -> abstract
+        if (ball && ball->HoldsEveryOrbitalPair())
+            throw std::invalid_argument("MakeDensityGradientSampler: a GGA on a plane-wave orbital basis (the projected ball) is not built -- "
+                                        "the setup should have refused it (policy GGARoute)");
+        if (quad.GetMesh())
+            throw std::invalid_argument("MakeDensityGradientSampler: the plane-wave ball at a point set is not a GGA route -- the delta fit on "
+                                        "those points is (doc/Pins.md pin 28)");
+        return std::make_shared<const PairGradientSampler>(fb, std::move(sites));
+    }
     (void)BasisSet::RequireDiagonalMetric(fb, "MakeDensityGradientSampler (only the delta route samples the density gradient, GGA stage 3)");
     if (!quad.GetMesh()) throw std::invalid_argument("MakeDensityGradientSampler: the delta basis needs its quadrature (the XC points)");
     return std::make_shared<const SinglesGradientSampler>(fb, std::move(quad), std::move(folds));

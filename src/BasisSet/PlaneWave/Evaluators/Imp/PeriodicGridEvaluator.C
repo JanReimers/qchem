@@ -173,6 +173,50 @@ rvec_t PeriodicGridEvaluator::ApplySpectralFilter(const rvec_t& f, const std::fu
     return BackwardFFT(ft);
 }
 
+// THE SPECTRAL GRADIENT / DIVERGENCE (the derivation is at BasisSet::G_RasterSpectralDerivative): the multiplier i G_m on every bin, zero on
+// a bin with any axis at its Nyquist frequency (2|m_a| == N_a), so the multiplier is odd in m and the two are each other's negative adjoint.
+namespace
+{
+//! Visit every FFT bin in raster order with its signed frequency and whether it is a Nyquist bin.
+template <class F> void ForEachBin(const ivec3_t& N, F&& f)
+{
+    size_t q=0;
+    for (int i0=0;i0<N.x;i0++)
+        for (int i1=0;i1<N.y;i1++)
+            for (int i2=0;i2<N.z;i2++,q++)
+            {
+                const ivec3_t m(2*i0<N.x?i0:i0-N.x, 2*i1<N.y?i1:i1-N.y, 2*i2<N.z?i2:i2-N.z);
+                const bool nyquist = 2*i0==N.x || 2*i1==N.y || 2*i2==N.z;
+                f(q, m, nyquist);
+            }
+}
+}
+std::array<rvec_t,3> PeriodicGridEvaluator::SpectralGradient(const rvec_t& f) const
+{
+    const cvec_t ft=ForwardFFT(f);
+    std::array<cvec_t,3> g{cvec_t(ft.size(),dcmplx(0.0)), cvec_t(ft.size(),dcmplx(0.0)), cvec_t(ft.size(),dcmplx(0.0))};
+    ForEachBin(itsN, [&](size_t q, const ivec3_t& m, bool nyquist)
+    {
+        if (nyquist) return;
+        const rvec3_t G=GetGCartesian(m);
+        const dcmplx iF=dcmplx(0.0,1.0)*ft[q];
+        g[0][q]=G.x*iF; g[1][q]=G.y*iF; g[2][q]=G.z*iF;
+    });
+    return {BackwardFFT(g[0]), BackwardFFT(g[1]), BackwardFFT(g[2])};
+}
+rvec_t PeriodicGridEvaluator::SpectralDivergence(const std::array<rvec_t,3>& w) const
+{
+    const cvec_t wx=ForwardFFT(w[0]), wy=ForwardFFT(w[1]), wz=ForwardFFT(w[2]);
+    cvec_t d(wx.size(), dcmplx(0.0));
+    ForEachBin(itsN, [&](size_t q, const ivec3_t& m, bool nyquist)
+    {
+        if (nyquist) return;
+        const rvec3_t G=GetGCartesian(m);
+        d[q]=dcmplx(0.0,1.0)*(G.x*wx[q]+G.y*wy[q]+G.z*wz[q]);
+    });
+    return BackwardFFT(d);
+}
+
 // Vtilde(dm) from a ForwardFFT grid: wrap dm into [0,N) per axis (negative freq -> N-|.|) and index raster.
 dcmplx PeriodicGridEvaluator::GridCoeff(const cvec_t& Vt, const ivec3_t& dm) const
 {

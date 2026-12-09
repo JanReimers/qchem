@@ -75,6 +75,10 @@ public:
     //! Isotropic spectral multiplier over the FULL box: \f$f\mapsto\mathcal F^{-1}[k(|G|^2)\mathcal F f]\f$
     //! (a smooth \a k truncates nothing -- the raster Kerker preconditioner, doc/GPWPlan 0.5(f2)).
     rvec_t   ApplySpectralFilter(const rvec_t& f, const std::function<double(double g2)>& k) const;
+    //! \copydoc BasisSet::G_RasterSpectralDerivative::SpectralGradient
+    std::array<rvec_t,3> SpectralGradient  (const rvec_t& f) const;
+    //! \copydoc BasisSet::G_RasterSpectralDerivative::SpectralDivergence
+    rvec_t               SpectralDivergence(const std::array<rvec_t,3>& w) const;
     //! \f$\int f\,d^3r\f$ on the FFT grid: uniform quadrature, weight \f$\Omega/N_{pts}\f$.
     double   Integral   (const rvec_t& f) const;
     //! \f$f(\vec r)=\mathrm{Re}\sum_{\Delta m} c(\Delta m)\,e^{i(B\Delta m)\cdot\vec r}\f$ (a sparse point eval, no FFT).

@@ -51,6 +51,7 @@ target_sources(qcBasisSet PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
   ImplicitAngular_IBS.C
   G_FieldEvaluator.C
   G_RasterStarField.C                   # a raster field the density group star-averages (V-SYM-SEQUESTER-OPS; 2026-11-09)
+  G_RasterSpectralDerivative.C          # a raster differentiates a field on its voxels (GGA on the uniform XC grid; lane S 2026-12-09)
   Orbital_HF_IBS.C
   Orbital_DFT_IBS.C
   Transition_DFT_IBS.C                  # the (k+q, k) transition-density faces (LinearResponsePlan B2)

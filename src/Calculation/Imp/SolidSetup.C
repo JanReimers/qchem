@@ -144,8 +144,9 @@ static void RefuseUnrealizedRoutes(const RunOptions& o)
 // switches to the Becke mesh (SolidCalculation::CalibrateRasters, qchem.XCRoutePolicy, policy SolidXCRouteSwitched).  So:
 //   - a pilot will measure the run (the rasters unresolved: eps > 0 and no stated calibration) -- without one there is no measurement and no
 //     fallback, so the point-count selector stays;
-//   - the functional's route admits uniform: a gradient functional's Auto is the Becke delta route (ggaChoseBecke, a feasibility rule about
-//     grad rho, not the word "LDA": a GGA on the raster joins here the day GGA stage 4 admits it);
+//   - the functional's route admits uniform: a gradient functional's Auto is the Becke delta route (ggaChoseBecke).  The raster GGA exists
+//     since lane S 2026-12-09 (a stated uniform mesh, or the CP2K veto, takes it), but a GGA's AUTO stays on Becke until the GGA selector is
+//     measured (OpenWork §3B "XC route selector for GGA: unmeasured": uniform aliasing of |grad rho|^2 is expected to be worse);
 //   - the Becke mesh is admitted (policy.beckeXC), so the fallback exists (under the CP2K veto the route is uniform anyway);
 //   - the basis sharpness is known (the uniform cutoff is sized from it).
 // A GEOMETRY run's factory still switches an unstated mesh to Becke afterwards (the XC must follow the atoms) and clears the fallback.
@@ -271,8 +272,24 @@ void RouteSolidGradient(const RunOptions& o, const qcMesh::MeshParams& quadratur
         refuse("with plane-wave orbitals", "a GGA reads the density gradient, and the plane-wave route does not sample it yet (GGA stage 4) "
                "-- state the Gaussian (GPW) orbital basis");
     if (quadratureMesh.cellKind!=qcMesh::UnitCellKind::Becke)
-        refuse("on a uniform XC mesh", "the raster route does not sample the density gradient yet (GGA stage 4) -- state the Becke XC mesh "
-               "or leave mesh unstated (a GGA then takes the Becke delta route)");
+    {   // THE RASTER GGA (lane S 2026-12-09; OpenWork §3B): grad rho spectrally on the GPW raster, v - div w gathered back as one scalar field.
+        const VxcFit rasterFit= o.vxcFit==VxcFit::Auto ? VxcFit::PlaneWave : o.vxcFit;   // as Ham_PW_DFT resolves it off a Becke mesh
+        if (rasterFit!=VxcFit::PlaneWave)
+            refuse("on a uniform XC mesh with a non-raster Vxc fit", "a GGA on the uniform mesh samples the density gradient on the raster itself "
+                   "(the plane-wave Vxc fit, the default there) -- leave the Vxc fit unstated, or state the Becke XC mesh for the delta route");
+        if (imposed)
+            refuse("imposed on the uniform XC raster", "the raster route does not star-average rho or grad rho (it answers no group residual), "
+                   "so an imposed GGA there would feed XC an unprojected density (OpenWork §3B) -- state the Becke XC mesh for an imposed GGA");
+        if (!o.solid.responseQMeshes.empty())
+            refuse("with linear response on the uniform XC raster", "the GGA response kernel on the raster is not built (OpenWork §3B) -- state "
+                   "the Becke XC mesh for GGA linear response");
+        policy::Report("GGARoute", what+": the uniform XC raster samples grad rho spectrally"
+                       +std::string(choseBecke ? " (the GGA's Becke choice was vetoed by policy.beckeXC)" : ""), policy::Verdict::Choose,
+            "grad rho is FFT^-1[iG rho(G)] of the collocated rho on the raster and v_xc - div w is gathered back as ONE scalar field (CP2K's "
+            "xc_vxc_pw_create, XC_DERIV PW): the spectral gradient and divergence are exact adjoints on the raster (Nyquist bins zeroed), so "
+            "H = dE/dD there; the GGA force and stress on the raster are not built yet (refused by name at the force call, OpenWork §3B)");
+        return;
+    }
     const VxcFit fit= o.vxcFit==VxcFit::Auto ? VxcFit::Delta : o.vxcFit;
     if (fit!=VxcFit::Delta)
         refuse("with a non-delta Vxc fit", "only the delta Vxc fit samples the density gradient on a Becke mesh (GGA stage 3) -- state the delta "
@@ -290,8 +307,9 @@ void RouteSolidGradient(const RunOptions& o, const qcMesh::MeshParams& quadratur
         "the invariant mesh), and the run reports how far w sits from it as health";
     if (choseBecke)
         policy::Report("GGARoute", what+": chose "+route+" (the XC mesh was not stated)", policy::Verdict::Choose,
-            "a GGA needs grad rho at the XC points and the raster route samples none yet (GGA stage 4), so the run takes the Becke delta "
-            "route: grad rho through the delta basis's gradient 3-centre overlap, H = dE/dD by the {v, w} gather"+fold);
+            "a GGA needs grad rho at the XC points; with the mesh unstated the run takes the Becke delta route (sized from eps by the pilot): "
+            "grad rho through the delta basis's gradient 3-centre overlap, H = dE/dD by the {v, w} gather (the uniform raster route is the "
+            "stated alternative)"+fold);
     else
         policy::Report("GGARoute", what+": "+route+" samples grad rho (GGA stage 3)", policy::Verdict::Choose,
             "grad rho through the delta basis's gradient 3-centre overlap over its dense Phi tables, H = dE/dD by the {v, w} gather"+fold);
@@ -876,7 +894,7 @@ std::shared_ptr<SolidSetup> SolidSetup::Decide(const Lattice_3D& lat, std::share
         policy::RequirePartitionRadii(s->quadratureMesh, Z);
         policy::PeriodicPartitionCost(s->quadratureMesh);   // WARN AND RUN: a size adjustment widens the image gather
     }
-    RouteSolidGradient(opts, s->quadratureMesh, s->imposed, s->ggaChoseBecke);   // a GGA: the free Becke delta point route, or a named refusal (GGA stage 3)
+    RouteSolidGradient(opts, s->quadratureMesh, s->imposed, s->ggaChoseBecke);   // a GGA: the Becke delta point route, the uniform raster, or a named refusal
     {   // the rho axis, on the fit the Hamiltonian RESOLVES (Ham_PW_DFT: Auto -> Delta on a Becke mesh, else the plane-wave fit)
         using Hamiltonian::VxcFit;
         const bool becke=s->quadratureMesh.cellKind==qcMesh::UnitCellKind::Becke;
