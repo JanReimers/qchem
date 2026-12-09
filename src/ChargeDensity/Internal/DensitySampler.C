@@ -640,9 +640,8 @@ private:
 //! \c GGARaster.TheMatrixIsTheEnergysDerivative).  A raster-shadow (Kerker-mixed) density is a raster field, so its gradient is exact here
 //! too: nothing on this route needs the singles route's "mixed field" refusal.
 //!
-//! NOT YET, each a named refusal (OpenWork §3B rows): the GGA force and virial (step R3: the pullback is the LDA one at the fixed scalar
-//! \f$v_{\rm eff}\f$, and the virial adds the strained field's \f$-\frac\Omega N\sum_g\mathbf b_g\otimes\nabla\rho_g\f$ beside the dilation), and the
-//! GGA response kernel (the transition faces).
+//! The GGA force and virial are the LDA pair derivatives at the fixed scalar \f$v_{\rm eff}\f$ (step R3; the strained operator's own stress term is
+//! the GGA term's).  NOT YET, a named refusal (OpenWork §3B): the GGA response kernel (the transition faces).
 class PairGradientSampler
     : public PairDensitySampler
     , public virtual DensityGradientSampler
@@ -664,9 +663,15 @@ public:
     //! REFUSED (named): the GGA response kernel on the raster.
     std::array<cvec_t,3> SampleGradient(const TransitionDensity<dcmplx>& delta, const Spin& s) const override;
     mat_t<dcmplx> Matrix(const cobs_t* bra, const cobs_t* ket, const cvec_t& v, const std::array<cvec_t,3>& W, const rvec3_t& q) const override;
-    //! REFUSED (named) until step R3: the GGA force and virial on the raster.
-    bool CanPullbackMatrixGGA(const cobs_t*) const override {return false;}
-    bool CanPullbackMatrixGGA(const robs_t*) const override {return false;}
+    //! \brief THE GGA FORCE AND VIRIAL on the raster (step R3): the pair route's LDA derivatives at the FIXED scalar field
+    //! \f$v_{\rm eff}=v-\nabla\!\cdot\mathbf w\f$.  Exact, because the spectral \f$\nabla\f$ is a fixed linear map of the raster values: at fixed
+    //! fractional voxels, \f$\delta E=\frac\Omega N\sum_g[v_g\delta\rho_g+\mathbf w_g\cdot\nabla\delta\rho_g]=\frac\Omega N\sum_g v_{{\rm eff},g}\,\delta\rho_g\f$, and
+    //! \f$\delta\rho_g\f$ under a moving centre is exactly what the LDA pullback contracts.  The virial's orbital side is likewise the LDA's at
+    //! \f$v_{\rm eff}\f$ (with the weight dilation it carries); the STRAINED OPERATOR's own term \f$-\frac\Omega N\sum_g\partial_a\rho_g\,w_{g,b}\f$ (the
+    //! spectral \f$\nabla\f$ becomes \f$(1-\varepsilon^\top)\nabla\f$ under a strain of the cell) belongs to the GGA TERM, which holds \f$\mathbf w\f$ and
+    //! \f$\nabla\rho\f$ (\c tVxc_DFT_GGA::AddVirial).  No weight response: the raster's points stay fractional (\c HasDilationVirial).
+    bool CanPullbackMatrixGGA(const cobs_t* bs) const override {return CanPullbackMatrix(bs);}
+    bool CanPullbackMatrixGGA(const robs_t* bs) const override {return CanPullbackMatrix(bs);}
     Outcome<rvec3vec_t,AD::NoGradient> MakeMatrixPullbackGGA(const cobs_t* bs, const rvec_t&, const rvec3vec_t&, const chmat_t&, const Structure*) const override;
     Outcome<rvec3vec_t,AD::NoGradient> MakeMatrixPullbackGGA(const robs_t* bs, const rvec_t&, const rvec3vec_t&, const hmat_t<double>&, const Structure*) const override;
     Outcome<rmat3d_t,AD::NoGradient>   MakeMatrixVirialGGA  (const cobs_t* bs, const rvec_t&, const rvec3vec_t&, const chmat_t&, const Structure*) const override;

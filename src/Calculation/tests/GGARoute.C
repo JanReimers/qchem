@@ -211,7 +211,7 @@ TEST(GGARoute, TheUniformRasterRunsAGGAAndSaysSo)
             EXPECT_EQ(rows[0]["verdict"], "choose") << run;
             const std::string decided=rows[0]["decided"], reason=rows[0]["reason"];
             EXPECT_NE(decided.find("uniform XC raster"), std::string::npos) << run << ": the row names the route: " << decided;
-            EXPECT_NE(reason.find("not built yet"), std::string::npos) << run << ": and names what it does not do yet (forces): " << reason;
+            EXPECT_NE(reason.find("strained spectral operator"), std::string::npos) << run << ": and says how its stress is built: " << reason;
         }
 }
 

@@ -539,21 +539,37 @@ mat_t<dcmplx> PairGradientSampler::Matrix(const cobs_t*, const cobs_t*, const cv
     throw std::logic_error("PairGradientSampler: the GGA response kernel on the uniform XC raster is not built (OpenWork §3B) -- the setup "
                            "should have refused it (policy GGARoute); state the Becke XC mesh for GGA linear response");
 }
-namespace
+// THE GGA FORCE AND VIRIAL (step R3; the physics at the declaration): the LDA pair derivatives at the fixed scalar v - div w.
+Outcome<rvec3vec_t,AD::NoGradient> PairGradientSampler::MakeMatrixPullbackGGA(const cobs_t* bs, const rvec_t& v, const rvec3vec_t& w, const chmat_t& D, const Structure* st) const
+{return MakeMatrixPullback(bs, EffectivePotential(v, w), D, st);}
+Outcome<rvec3vec_t,AD::NoGradient> PairGradientSampler::MakeMatrixPullbackGGA(const robs_t* bs, const rvec_t& v, const rvec3vec_t& w, const hmat_t<double>& D, const Structure* st) const
+{return MakeMatrixPullback(bs, EffectivePotential(v, w), D, st);}
+Outcome<rmat3d_t,AD::NoGradient> PairGradientSampler::MakeMatrixVirialGGA(const cobs_t* bs, const rvec_t& v, const rvec3vec_t& w, const chmat_t& D, const Structure* st) const
+{return MakeMatrixVirial(bs, EffectivePotential(v, w), D, st);}
+Outcome<rmat3d_t,AD::NoGradient> PairGradientSampler::MakeMatrixVirialGGA(const robs_t* bs, const rvec_t& v, const rvec3vec_t& w, const hmat_t<double>& D, const Structure* st) const
+{return MakeMatrixVirial(bs, EffectivePotential(v, w), D, st);}
+// The k-fold: block by block (each block's own {v, w}), the first refusal the answer.
+Outcome<rvec3vec_t,AD::NoGradient> PairGradientSampler::MakeMatrixPullbackBlocksGGA(const SampledBlocksGGA<dcmplx>& b, const Structure* st) const
 {
-const std::string kNoRasterGGAForce="the GGA force and stress on the uniform XC raster are not built yet (OpenWork §3B, lane S step R3) -- state the "
-                                    "Becke XC mesh for a GGA geometry run";
+    using R=Outcome<rvec3vec_t,AD::NoGradient>;
+    rvec3vec_t F;
+    auto add=[&](const R& r) -> bool
+    {
+        if (!r) return false;
+        if (F.size()==0) F=*r;
+        else for (size_t a=0;a<F.size();a++) F[a]+=(*r)[a];
+        return true;
+    };
+    for (const auto& x : b.blocks) if (auto r=MakeMatrixPullbackGGA(x.bs, *x.v, *x.w, *x.D, st); !add(r)) return r;
+    for (const auto& x : b.real)   if (auto r=MakeMatrixPullbackGGA(x.bs, *x.v, *x.w, *x.D, st); !add(r)) return r;
+    return R::Ok(F);
 }
-Outcome<rvec3vec_t,AD::NoGradient> PairGradientSampler::MakeMatrixPullbackGGA(const cobs_t*, const rvec_t&, const rvec3vec_t&, const chmat_t&, const Structure*) const
-{return Outcome<rvec3vec_t,AD::NoGradient>::Fail({kNoRasterGGAForce});}
-Outcome<rvec3vec_t,AD::NoGradient> PairGradientSampler::MakeMatrixPullbackGGA(const robs_t*, const rvec_t&, const rvec3vec_t&, const hmat_t<double>&, const Structure*) const
-{return Outcome<rvec3vec_t,AD::NoGradient>::Fail({kNoRasterGGAForce});}
-Outcome<rmat3d_t,AD::NoGradient> PairGradientSampler::MakeMatrixVirialGGA(const cobs_t*, const rvec_t&, const rvec3vec_t&, const chmat_t&, const Structure*) const
-{return Outcome<rmat3d_t,AD::NoGradient>::Fail({kNoRasterGGAForce});}
-Outcome<rmat3d_t,AD::NoGradient> PairGradientSampler::MakeMatrixVirialGGA(const robs_t*, const rvec_t&, const rvec3vec_t&, const hmat_t<double>&, const Structure*) const
-{return Outcome<rmat3d_t,AD::NoGradient>::Fail({kNoRasterGGAForce});}
-Outcome<rvec3vec_t,AD::NoGradient> PairGradientSampler::MakeMatrixPullbackBlocksGGA(const SampledBlocksGGA<dcmplx>&, const Structure*) const
-{return Outcome<rvec3vec_t,AD::NoGradient>::Fail({kNoRasterGGAForce});}
-Outcome<rmat3d_t,AD::NoGradient> PairGradientSampler::MakeMatrixVirialBlocksGGA(const SampledBlocksGGA<dcmplx>&, const Structure*) const
-{return Outcome<rmat3d_t,AD::NoGradient>::Fail({kNoRasterGGAForce});}
+Outcome<rmat3d_t,AD::NoGradient> PairGradientSampler::MakeMatrixVirialBlocksGGA(const SampledBlocksGGA<dcmplx>& b, const Structure* st) const
+{
+    using R=Outcome<rmat3d_t,AD::NoGradient>;
+    rmat3d_t V(0,0,0, 0,0,0, 0,0,0);
+    for (const auto& x : b.blocks) { auto r=MakeMatrixVirialGGA(x.bs, *x.v, *x.w, *x.D, st); if (!r) return r; V+=*r; }
+    for (const auto& x : b.real)   { auto r=MakeMatrixVirialGGA(x.bs, *x.v, *x.w, *x.D, st); if (!r) return r; V+=*r; }
+    return R::Ok(V);
+}
 } // namespace qchem::ChargeDensity

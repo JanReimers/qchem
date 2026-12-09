@@ -287,7 +287,7 @@ void RouteSolidGradient(const RunOptions& o, const qcMesh::MeshParams& quadratur
                        +std::string(choseBecke ? " (the GGA's Becke choice was vetoed by policy.beckeXC)" : ""), policy::Verdict::Choose,
             "grad rho is FFT^-1[iG rho(G)] of the collocated rho on the raster and v_xc - div w is gathered back as ONE scalar field (CP2K's "
             "xc_vxc_pw_create, XC_DERIV PW): the spectral gradient and divergence are exact adjoints on the raster (Nyquist bins zeroed), so "
-            "H = dE/dD there; the GGA force and stress on the raster are not built yet (refused by name at the force call, OpenWork §3B)");
+            "H = dE/dD there; the force is the LDA pullback at v_xc - div w, the stress adds the strained spectral operator's term (lane S step R3)");
         return;
     }
     const VxcFit fit= o.vxcFit==VxcFit::Auto ? VxcFit::Delta : o.vxcFit;

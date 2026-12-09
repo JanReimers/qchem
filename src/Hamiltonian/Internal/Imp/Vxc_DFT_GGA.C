@@ -315,12 +315,13 @@ template <class T> void tVxc_DFT_GGA<T>::AddForces(rvec3vec_t& F, const tDM_CD<T
     }
 }
 
-// THE VIRIAL AT FIXED D (stage 5c; the physics at the declarations).  The GGA runs only on an atom-centred mesh (GGARoute), whose points
-// ride their owners: no dilation branch (the LDA term's raster one), so a quadrature without a weight response refuses.
+// THE VIRIAL AT FIXED D (stage 5c; the physics at the declarations).  Two quadratures: an ATOM-CENTRED mesh, whose points ride their owners
+// (its weights' strain response against e), and since lane S 2026-12-09 (step R3) the RASTER fixed in fractional coordinates (the LDA
+// term's dilation branch, plus the strained spectral operator's own term: see AddVirial).
 template <class T> std::string tVxc_DFT_GGA<T>::MissingVirial(const tbs_t<T>* bs, const Structure* st) const
 {
-    if (!itsSampler->HasQuadratureResponse())
-        return "Vxc_DFT_GGA: no virial (its XC quadrature's weights give no strain response: a GGA virial needs the atom-centred mesh)";
+    if (!itsSampler->HasQuadratureResponse() && !itsSampler->HasDilationVirial())
+        return "Vxc_DFT_GGA: no virial (its XC quadrature's points neither stay fractional under a strain nor give their weights' response)";
     const std::string g=MissingGradient(bs, st);
     return g.empty() ? g : "Vxc_DFT_GGA: no virial (its XC quadrature gives no GGA matrix virial on this run)";
 }
@@ -346,13 +347,43 @@ template <class T> void tVxc_DFT_GGA<T>::AddVirial(rmat3d_t& V, const tDM_CD<T>*
 {
     if (!(DensityID(D)==itsRefreshed.id))
         throw std::logic_error("tVxc_DFT_GGA::AddVirial: the refresh built {v, w} for another density (refresh with the basis for D first)");
-    if (!itsSampler->HasQuadratureResponse())
+    if (!itsSampler->HasQuadratureResponse() && !itsSampler->HasDilationVirial())
         throw std::logic_error("tVxc_DFT_GGA::AddVirial: "+MissingVirial(nullptr, st));
     const rmat3d_t orb=D->DM_Virial(this, st);   // the orbital side, block by block and spin by spin
     for (size_t a=1;a<=3;a++) for (size_t b=1;b<=3;b++) V(a,b)+=orb(a,b);
     const GGAInput in=InputAt(D);
     GGAOutput out(in);
     itsXc->Evaluate(in, out);
+    if (!itsSampler->HasQuadratureResponse())
+    {
+        // THE RASTER (step R3, lane S 2026-12-09), fixed in fractional coordinates with weights Ω/N.  Under a strain ε of the cell at fixed D:
+        //  - the orbital side above is the pair route's LDA virial at v_eff = v - ∇·w (the moment of the strained centres, and the weight
+        //    dilation δ_ab ∫ v_eff ρ that route carries);
+        //  - the weights scale by (1 + tr ε): with the orbital side's dilation this term adds δ_ab (E - Σ_σ ∫ v_eff,σ ρ_σ), and
+        //    ∫ v_eff,σ ρ_σ = ∫ v_σ ρ_σ + ∫ w_σ·∇ρ_σ exactly (the spectral ∇ and -∇· are adjoints), so no divergence is formed here;
+        //  - the spectral operator itself strains: ∇ = A^{-T}∇_x on a field fixed in fractional coordinates, and A -> (1+ε)A gives
+        //    ∇ -> (1 - εᵀ)∇, so δ(∂_aρ) = -Σ_b ε_ba ∂_bρ and ∂E/∂ε_ab = -Σ_σ ∫ ∂_aρ_σ w_σ,b  (with w ∥ ∇ρ in each channel's own term).
+        const rvec_t&     up=itsSampler->RhoPol(D, Spin::Up);
+        const rvec_t&     dn=itsSampler->RhoPol(D, Spin::Down);
+        const rvec3vec_t& gu=itsSampler->GradRhoPol(D, Spin::Up);
+        const rvec3vec_t& gd=itsSampler->GradRhoPol(D, Spin::Down);
+        const Refreshed&  R=itsRefreshed;
+        const size_t n=up.size();
+        rvec_t pair(n);
+        std::array<std::array<rvec_t,3>,3> strained;
+        for (auto& row : strained) for (auto& c : row) c=rvec_t(n);
+        for (size_t g=0; g<n; g++)
+        {
+            pair[g]=R.v[0][g]*up[g]+R.v[1][g]*dn[g]+R.w[0][g]*gu[g]+R.w[1][g]*gd[g];
+            const double ga[2][3]={{gu[g].x,gu[g].y,gu[g].z},{gd[g].x,gd[g].y,gd[g].z}};
+            const double wb[2][3]={{R.w[0][g].x,R.w[0][g].y,R.w[0][g].z},{R.w[1][g].x,R.w[1][g].y,R.w[1][g].z}};
+            for (int a=0;a<3;a++) for (int b=0;b<3;b++) strained[a][b][g]=ga[0][a]*wb[0][b]+ga[1][a]*wb[1][b];
+        }
+        const double dilation=itsSampler->Integrate(out.e)-itsSampler->Integrate(pair);
+        for (size_t a=1;a<=3;a++) V(a,a)+=dilation;
+        for (size_t a=1;a<=3;a++) for (size_t b=1;b<=3;b++) V(a,b)-=itsSampler->Integrate(strained[a-1][b-1]);
+        return;
+    }
     const auto q=itsSampler->MakeQuadraturePullback(out.e, st);   // the weights' strain response, against e
     if (!q) throw std::logic_error("tVxc_DFT_GGA::AddVirial: "+q.Error().why+" (MissingVirials() names it before a stress is asked)");
     for (size_t a=1;a<=3;a++) for (size_t b=1;b<=3;b++) V(a,b)+=q->virial(a,b);
