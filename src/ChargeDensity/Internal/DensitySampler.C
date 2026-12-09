@@ -18,6 +18,7 @@ import qchem.BasisSet.Fit_Types;
 import qchem.BasisSet.Orbital_DFT_IBS;      // the fit-basis faces + FitQuadrature
 import qchem.BasisSet.Orbital_1E_IBS;       // Orbital_1E_IBS<double>: the periodic A1 Gamma block (GaussianFitSpace)
 import qchem.BasisSet.G_FieldEvaluator;     // G_RasterTransform -- the pair route asks its raster for size/quadrature
+import qchem.BasisSet.G_RasterSpectralDerivative;   // the raster's spectral gradient / divergence (the raster GGA, lane S 2026-12-09)
 import qchem.Parallel;                       // LazyLock (lazy per-block caches filled from outer-loop workers)
 import qchem.Fitting.FunctionFitter;        // FunctionFitter_Scalar / ScalarProjector
 import qchem.ChargeDensity.Types;           // tobs_t/cobs_t/robs_t -- this library has its OWN, identical to the
@@ -626,6 +627,66 @@ private:
     qchem::LazyLock itsAdjLock;                         //!< itsAdj and itsAdjAxis are filled lazily, possibly by k-block workers
 };
 
+
+//! \brief THE RASTER GGA (lane S 2026-12-09; OpenWork §3B, "GGA on the uniform grid is a missing library feature"): the pair strategy plus
+//! the density-gradient face, so the existing GGA term (\c tVxc_DFT_GGA) runs on the uniform XC raster as CP2K's xc_vxc_pw_create does.
+//!
+//! \f$\nabla\rho_\sigma\f$ is the raster's SPECTRAL gradient of the collocated \f$\rho_\sigma\f$ (\c BasisSet::G_RasterSpectralDerivative,
+//! whose documentation carries the derivation), and the GGA gather is the pair route's ordinary scalar gather of
+//! \f[ v_{\rm eff}=v-\nabla\!\cdot\mathbf w , \f]
+//! the divergence spectral too.  Because the spectral \f$\nabla\f$ and \f$-\nabla\cdot\f$ are exact adjoints on the raster (the Nyquist bins
+//! zeroed), \f$\sum_{ij}\delta D_{ji}\,\mathrm{Matrix}(v,\mathbf w)_{ij}=\frac\Omega N\sum_g\big[v_g\delta\rho_g+\mathbf w_g\cdot(\nabla\delta\rho)_g\big]\f$
+//! exactly: \f$H=\partial E/\partial D\f$ for \f$E=\frac\Omega N\sum_ge(\rho_g,\sigma_g)\f$ (gate: Hamiltonian tests
+//! \c GGARaster.TheMatrixIsTheEnergysDerivative).  A raster-shadow (Kerker-mixed) density is a raster field, so its gradient is exact here
+//! too: nothing on this route needs the singles route's "mixed field" refusal.
+//!
+//! The GGA force and virial are the LDA pair derivatives at the fixed scalar \f$v_{\rm eff}\f$ (step R3; the strained operator's own stress term is
+//! the GGA term's).  NOT YET, a named refusal (OpenWork §3B): the GGA response kernel (the transition faces).
+class PairGradientSampler
+    : public PairDensitySampler
+    , public virtual DensityGradientSampler
+{
+public:
+    explicit PairGradientSampler(fbs_t fb, std::shared_ptr<const qcMesh::SitePartition> sites={});
+    using PairDensitySampler::Matrix;
+    using PairDensitySampler::CanPullbackMatrix;
+    using PairDensitySampler::MakeMatrixPullback;
+    using PairDensitySampler::CanVirialMatrix;
+    using PairDensitySampler::MakeMatrixVirial;
+    //! \f$\nabla\rho_\sigma\f$ on the raster: the spectral gradient of \c RhoPol (so the seed's \f$\rho/2\f$ collapse carries over), cached per serial.
+    const rvec3vec_t& GradRhoPol(const cChargeDensity* cd, const Spin& s) const [[clang::lifetimebound]] override;
+    //! The raster route does not star-average (\c GroupResidual answers nothing), so neither is the adjoint audited here.
+    std::optional<double> AdjointGroupResidual(const rvec3vec_t&, const rvec3vec_t&) const override {return std::nullopt;}
+    //! \copydoc tDensityGradientSampler::Matrix -- the pair gather of \f$v-\nabla\!\cdot\mathbf w\f$.
+    chmat_t Matrix(const cobs_t* bs, const rvec_t& v, const rvec3vec_t& w) const override;
+    rsmat_t Matrix(const robs_t* bs, const rvec_t& v, const rvec3vec_t& w) const override;
+    //! REFUSED (named): the GGA response kernel on the raster.
+    std::array<cvec_t,3> SampleGradient(const TransitionDensity<dcmplx>& delta, const Spin& s) const override;
+    mat_t<dcmplx> Matrix(const cobs_t* bra, const cobs_t* ket, const cvec_t& v, const std::array<cvec_t,3>& W, const rvec3_t& q) const override;
+    //! \brief THE GGA FORCE AND VIRIAL on the raster (step R3): the pair route's LDA derivatives at the FIXED scalar field
+    //! \f$v_{\rm eff}=v-\nabla\!\cdot\mathbf w\f$.  Exact, because the spectral \f$\nabla\f$ is a fixed linear map of the raster values: at fixed
+    //! fractional voxels, \f$\delta E=\frac\Omega N\sum_g[v_g\delta\rho_g+\mathbf w_g\cdot\nabla\delta\rho_g]=\frac\Omega N\sum_g v_{{\rm eff},g}\,\delta\rho_g\f$, and
+    //! \f$\delta\rho_g\f$ under a moving centre is exactly what the LDA pullback contracts.  The virial's orbital side is likewise the LDA's at
+    //! \f$v_{\rm eff}\f$ (with the weight dilation it carries); the STRAINED OPERATOR's own term \f$-\frac\Omega N\sum_g\partial_a\rho_g\,w_{g,b}\f$ (the
+    //! spectral \f$\nabla\f$ becomes \f$(1-\varepsilon^\top)\nabla\f$ under a strain of the cell) belongs to the GGA TERM, which holds \f$\mathbf w\f$ and
+    //! \f$\nabla\rho\f$ (\c tVxc_DFT_GGA::AddVirial).  No weight response: the raster's points stay fractional (\c HasDilationVirial).
+    bool CanPullbackMatrixGGA(const cobs_t* bs) const override {return CanPullbackMatrix(bs);}
+    bool CanPullbackMatrixGGA(const robs_t* bs) const override {return CanPullbackMatrix(bs);}
+    Outcome<rvec3vec_t,AD::NoGradient> MakeMatrixPullbackGGA(const cobs_t* bs, const rvec_t&, const rvec3vec_t&, const chmat_t&, const Structure*) const override;
+    Outcome<rvec3vec_t,AD::NoGradient> MakeMatrixPullbackGGA(const robs_t* bs, const rvec_t&, const rvec3vec_t&, const hmat_t<double>&, const Structure*) const override;
+    Outcome<rmat3d_t,AD::NoGradient>   MakeMatrixVirialGGA  (const cobs_t* bs, const rvec_t&, const rvec3vec_t&, const chmat_t&, const Structure*) const override;
+    Outcome<rmat3d_t,AD::NoGradient>   MakeMatrixVirialGGA  (const robs_t* bs, const rvec_t&, const rvec3vec_t&, const hmat_t<double>&, const Structure*) const override;
+    Outcome<rvec3vec_t,AD::NoGradient> MakeMatrixPullbackBlocksGGA(const SampledBlocksGGA<dcmplx>& b, const Structure* st) const override;
+    Outcome<rmat3d_t,AD::NoGradient>   MakeMatrixVirialBlocksGGA  (const SampledBlocksGGA<dcmplx>& b, const Structure* st) const override;
+    //! \f$v-\nabla\!\cdot\mathbf w\f$ on the raster: the scalar field the gather contracts (public for its gate).
+    rvec_t EffectivePotential(const rvec_t& v, const rvec3vec_t& w) const;
+private:
+    const BasisSet::G_RasterSpectralDerivative& Spectral() const;
+    const BasisSet::G_RasterSpectralDerivative* itsSpectral;   //!< the fit basis's own face (abstract -> abstract), checked at construction
+    mutable rvec3vec_t itsGradUp, itsGradDn;                   //!< \f$\nabla\rho_\uparrow,\nabla\rho_\downarrow\f$ for \c itsGradVersion
+    mutable size_t     itsGradVersion=size_t(-1);
+    qchem::LazyLock    itsGradLock;                            //!< k-block workers may ask for the same serial together
+};
 
 //! \brief THE PROJECTED STRATEGY: XC sees \f$P\rho\f$, the projection of \f$\rho[D]\f$ onto the fit space, and \f$H\f$ is its exact
 //! adjoint \f$\langle ij|P\,v(P\rho)\rangle\f$ (V-XC-ONE-TERM step 2, lane S 2026-11-09; design note `lane-s-v-xc-one-term-design.md` §2).

@@ -95,7 +95,11 @@ std::vector<RouteCase> RouteFamilies()
     }
     // (the free Becke delta route -- chosen for an unstated mesh, or stated -- samples the gradient since stage 3:
     //  TheBeckeDeltaRouteRunsAGGAAndSaysSo)
-    cs.push_back({"GPW raster (Uniform, plane-wave fit)", []{RunOptions o=SiPBE(); o.quadratureMesh=qcMesh::QuadratureMeshDefault(); o.quadratureMesh->cellKind=qcMesh::UnitCellKind::Uniform; o.vxcFit=Hamiltonian::VxcFit::PlaneWave; return AdmitSi(o);}});
+    // (the GPW raster samples the gradient spectrally since lane S 2026-12-09: TheUniformRasterRunsAGGAAndSaysSo; what it still refuses:)
+    auto raster=[]{RunOptions o=SiPBE(); o.quadratureMesh=qcMesh::QuadratureMeshDefault(); o.quadratureMesh->cellKind=qcMesh::UnitCellKind::Uniform; return o;};
+    cs.push_back({"GPW raster, delta fit stated", [raster]{RunOptions o=raster(); o.vxcFit=Hamiltonian::VxcFit::Delta; return AdmitSi(o);}});
+    cs.push_back({"GPW raster, imposed",          [raster]{RunOptions o=raster(); o.imposeSymmetry=true; return AdmitSi(o);}});
+    cs.push_back({"GPW raster, linear response",  [raster]{RunOptions o=raster(); o.solid.responseQMeshes={ivec3_t(1,1,1)}; return AdmitSi(o);}});
     // (an imposed run takes the Becke delta route too since lane S 2026-12-02: TheBeckeDeltaRouteRunsAGGAAndSaysSo, imposed arm)
     cs.push_back({"GPW Becke, Kerker mixing stated", []{RunOptions o=SiPBE(); o.scf.Mixer=SCFParams::Mixing::Kerker; o.scf.KerkerG0=1.0; return AdmitSi(o);}});
     // (stated image orbital tables run since the GGA gradient images, lane S 2026-12-01: OpenWork §4 "GGA XC-mesh cost" item 3)
@@ -184,6 +188,33 @@ TEST(GGARoute, TheBeckeDeltaRouteRunsAGGAAndSaysSo)
         }
 }
 
+// THE RASTER GGA (lane S 2026-12-09; OpenWork §3B): a stated uniform XC mesh (or the CP2K veto of the Becke mesh) samples grad rho
+// spectrally on the GPW raster, so a GGA there is ADMITTED with a "choose" row naming the route, the Vxc fit unstated or the plane-wave fit
+// stated.  (Imposed, response and a delta fit on the raster are still refused: RouteFamilies.)
+TEST(GGARoute, TheUniformRasterRunsAGGAAndSaysSo)
+{
+    using H=Hamiltonian::Model; using F=Hamiltonian::VxcFit;
+    for (H m : {H::PBE, H::PBEsol, H::BLYP})
+        for (F f : {F::Auto, F::PlaneWave})
+        {
+            const std::string run="ggaroute solid "+Hamiltonian::Name(m)+" uniform raster"+(f==F::Auto ? " fit unstated" : " plane-wave fit");
+            RunOptions o=SiPBE(); o.model=m; o.vxcFit=f;
+            o.quadratureMesh=qcMesh::QuadratureMeshDefault(); o.quadratureMesh->cellKind=qcMesh::UnitCellKind::Uniform;
+            std::string policy;
+            {
+                report::Run r(run);
+                policy=AdmitSi(o);
+            }
+            EXPECT_EQ(policy, "") << run << ": the raster samples grad rho spectrally, so it admits";
+            const auto rows=GGARouteRows(run);
+            ASSERT_EQ(rows.size(), 1u) << run << ": one GGARoute row";
+            EXPECT_EQ(rows[0]["verdict"], "choose") << run;
+            const std::string decided=rows[0]["decided"], reason=rows[0]["reason"];
+            EXPECT_NE(decided.find("uniform XC raster"), std::string::npos) << run << ": the row names the route: " << decided;
+            EXPECT_NE(reason.find("strained spectral operator"), std::string::npos) << run << ": and says how its stress is built: " << reason;
+        }
+}
+
 // QuadratureMeshInvariance (4), ITS FIRST GATE (controller 2026-12-02): with the mesh unstated, an imposed run and a free run with symmetric numerics
 // (quadratureMeshSymmetric, the default) build the SAME site-adapted invariant mesh, so they must enter the SAME rung.  Before, the entry asked
 // `imposed` alone: Li bcc PBE k222 entered L 47 imposed and L 53 free, a 3.6e-7 Ha split that was the mesh, not the gradient fold.  A free
@@ -210,16 +241,20 @@ TEST(GGARoute, AnUnstatedMeshEntersTheSameRungImposedAndFreeOnTheInvariantMesh)
 }
 
 // A DECK stating model PBE on a route with no gradient sampler is refused the same way: by deck::Vet (vet-decks, before anything is built)
-// and by deck::Prepare (what Run builds through), both naming the policy.  (On the stated Becke delta route a PBE deck vets clean.)
-TEST(GGARoute, ADeckStatingPBEOnTheRasterIsRefusedByName)
+// and by deck::Prepare (what Run builds through), both naming the policy.  (On the stated Becke delta route and, since lane S 2026-12-09, on
+// the uniform raster a PBE deck vets clean; the delta fit stated on the uniform mesh is a route with no gradient sampler.)
+TEST(GGARoute, ADeckStatingPBEOnARouteWithoutAGradientIsRefusedByName)
 {
-    deck::RunSpec ok;
-    deck::FromJson(report::json{{"structure","Si_diamond"},{"model","PBE"},{"basis",{{"data","SIPP_SR"}}},
-                                {"xc",{{"fit","Delta"},{"mesh",{{"cellKind","Becke"}}}}}}, ok);
-    EXPECT_NO_THROW((void)deck::Vet(ok, std::filesystem::temp_directory_path())) << "a PBE deck on the Becke delta route vets clean";
+    for (const auto& [fit, kind] : std::vector<std::pair<std::string,std::string>>{{"Delta","Becke"}, {"PlaneWave","Uniform"}})
+    {
+        deck::RunSpec ok;
+        deck::FromJson(report::json{{"structure","Si_diamond"},{"model","PBE"},{"basis",{{"data","SIPP_SR"}}},
+                                    {"xc",{{"fit",fit},{"mesh",{{"cellKind",kind}}}}}}, ok);
+        EXPECT_NO_THROW((void)deck::Vet(ok, std::filesystem::temp_directory_path())) << "a PBE deck on the "<<kind<<" "<<fit<<" route vets clean";
+    }
     deck::RunSpec spec;
     deck::FromJson(report::json{{"structure","Si_diamond"},{"model","PBE"},{"basis",{{"data","SIPP_SR"}}},
-                                {"xc",{{"fit","PlaneWave"},{"mesh",{{"cellKind","Uniform"}}}}}}, spec);
+                                {"xc",{{"fit","Delta"},{"mesh",{{"cellKind","Uniform"}}}}}}, spec);
     for (const auto& [door, call] : std::vector<std::pair<std::string,std::function<void()>>>{
              {"Vet",     [&]{(void)deck::Vet(spec, std::filesystem::temp_directory_path());}},
              {"Prepare", [&]{(void)deck::Prepare(spec);}}})
@@ -227,7 +262,7 @@ TEST(GGARoute, ADeckStatingPBEOnTheRasterIsRefusedByName)
         try
         {
             call();
-            ADD_FAILURE() << "deck::" << door << " ADMITTED a PBE deck on the raster: that route does not sample the gradient yet";
+            ADD_FAILURE() << "deck::" << door << " ADMITTED a PBE deck with the delta fit on the uniform mesh: that route samples no gradient";
         }
         catch (const std::exception& e)
         {

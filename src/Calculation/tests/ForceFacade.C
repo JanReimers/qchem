@@ -1123,11 +1123,13 @@ UnitCell MakeGateCell(const PBEGateCell& g, const Matrix3D<double>& A)
 }
 //! \a minF / \a minV: the floors the largest XC force / virial component must clear, so the 1e-6 gate is not trivially met (each cell's
 //! own: measured 2026-11-28, Si k311 0.045 / 0.36, NaF 9.6e-4 / 0.028).
+//! \a raster: the uniform XC raster (the raster GGA, lane S 2026-12-09, step R3) instead of the Becke delta mesh.
 void PBEForceAndVirialAtFixedDAreTheFiniteDifference(const char* what, const PBEGateCell& g, RunOptions o, GaussianBasisRecipe basis,
-                                                     ivec3_t kmesh, size_t atom, double minF, double minV)
+                                                     ivec3_t kmesh, size_t atom, double minF, double minV, bool raster=false)
 {
     o.model=Hamiltonian::Model::PBE; o.pp=std::string("gth-pbe-valence"); o.accuracy.eps=0.0;   // stated rasters and mesh: no pilot
-    o.quadratureMesh=qcMesh::BeckeXCParams(/*nRadial*/20, /*mhlAlpha: default*/-1.0, /*angularDegree*/11); o.quadratureMesh->beckeEps=1e-10;
+    if (raster) {o.quadratureMesh=qcMesh::QuadratureMeshDefault(); o.quadratureMesh->cellKind=qcMesh::UnitCellKind::Uniform;}
+    else {o.quadratureMesh=qcMesh::BeckeXCParams(/*nRadial*/20, /*mhlAlpha: default*/-1.0, /*angularDegree*/11); o.quadratureMesh->beckeEps=1e-10;}
     o.solid.quadratureMeshSymmetric=false; o.solid.cellStrainAllowance=kPWStressAllowance; o.solid.tolerances.screenEps=1e-12;
     o.scf=PWStressParams(); o.scf.MinΔρPerElectron=1e-6; o.scf.KerkerG0=0.0;   // D is frozen: its convergence is not the subject
     const auto setup=SolidSetup::Resolve(Lattice_3D(MakeGateCell(g, g.A), kmesh), basis, o);
@@ -1174,10 +1176,15 @@ void PBEForceAndVirialAtFixedDAreTheFiniteDifference(const char* what, const PBE
     for (const auto& [i,j] : comps)
     {
         const auto Ep=strained(i,j, h), Em=strained(i,j,-h);
+        // The raster arm takes the Richardson difference (4 D(h/2) - D(h))/3: a raster strains its own voxels, and the O(h^2) term of the plain
+        // central difference sits at ~1e-6 there (the pre-existing LDA raster Hartree read 7.5e-7 at h 1e-4, 2026-12-09).
+        std::vector<double> Ep2, Em2;
+        if (raster) { for (const auto& x : strained(i,j, h/2)) Ep2.push_back(x.E); for (const auto& x : strained(i,j,-h/2)) Em2.push_back(x.E); }
         for (size_t t=0;t<V.size();t++)
         {
             ASSERT_TRUE(V[t].missing.empty()) << V[t].label;
-            const double fd=(Ep[t].E-Em[t].E)/(2*h), an=V[t].V(i,j);
+            const double d1=(Ep[t].E-Em[t].E)/(2*h);
+            const double fd= raster ? (4.0*(Ep2[t]-Em2[t])/h - d1)/3.0 : d1, an=V[t].V(i,j);
             std::cout << "[stress] " << what << " " << V[t].label.substr(0,30) << " (" << i << "," << j << "): analytic " << an << "  FD " << fd << "  diff " << an-fd << std::endl;
             EXPECT_NEAR(an, fd, 1e-6) << what << " " << V[t].label << " (" << i << "," << j << ")";
             if (V[t].label.rfind("XC-mesh GGA",0)==0) bigV=std::max(bigV, std::fabs(fd));
@@ -1193,6 +1200,14 @@ TEST(HamiltonianForces, OnAGPWBasisThePBEForceAndVirialAtFixedDAreTheirEnergysFi
     RunOptions o; o.Nelec=8; o.species={{"Si",4}}; o.solid.densityEcut=20.0; o.label="gpw PBE Si k311";
     PBEForceAndVirialAtFixedDAreTheFiniteDifference("Si k311", {PWStressA(), {{14,rvec3_t(0,0,0)}, {14,rvec3_t(0.27,0.24,0.26)}}}, o,
                                                     {.data=BasisSet::Gaussian::BasisSetData::SIPP_SR}, ivec3_t(3,1,1), 1, 1e-2, 0.1);
+}
+// THE RASTER GGA'S FORCE AND STRESS (lane S 2026-12-09, step R3): the same cell and k on the uniform XC raster.  The force is the LDA pair
+// pullback at v - div w; the stress adds the strained spectral operator's -sum_sigma int d_a rho_sigma w_sigma,b to the raster's dilation.
+TEST(HamiltonianForces, OnAGPWBasisThePBEForceAndVirialAtFixedDAreTheirEnergysFiniteDifference_Si_k311_Raster_Long)
+{
+    RunOptions o; o.Nelec=8; o.species={{"Si",4}}; o.solid.densityEcut=20.0; o.label="gpw PBE Si k311 raster";
+    PBEForceAndVirialAtFixedDAreTheFiniteDifference("Si k311 raster", {PWStressA(), {{14,rvec3_t(0,0,0)}, {14,rvec3_t(0.27,0.24,0.26)}}}, o,
+                                                    {.data=BasisSet::Gaussian::BasisSetData::SIPP_SR}, ivec3_t(3,1,1), 1, 1e-2, 0.1, /*raster*/true);
 }
 TEST(HamiltonianForces, OnAGPWBasisThePBEForceAndVirialAtFixedDAreTheirEnergysFiniteDifference_NaF_Long)
 {

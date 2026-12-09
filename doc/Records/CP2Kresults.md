@@ -207,6 +207,31 @@ The pilot ends NOT SETTLED on the uniform XC mesh's "beside the ball" audit: AFM
 cancel in FM − AFM).
 On the Becke mesh: −61.3030150 / −61.3045022, −1.48723 mHa (OpenWork §3 "Becke vs uniform XC").
 
+### NaF Γ, the RASTER GGA against CP2K's XC_DERIV PW (2026-12-09, lane S) — the oracle of `GPW_NaF.Γ_Uni_PBE_CP2K`
+
+NaF_rocksalt (a 8.73), Γ, VALENCE-LOWQ-SR, CP2K's multigrid (REL_CUTOFF 60, NGRIDS 4), XC on the uniform grid, both codes serial.  CP2K inputs
+in `~/Code/cp2k-runs/NaF/` (`naf_sr_<model>_c<cutoff>_xcpw_tight.inp`): `&XC_GRID XC_DERIV PW, XC_SMOOTH_RHO NONE` STATED, and
+`EPS_DEFAULT 1e-14` + `EPS_PGF_ORB 1e-12`.  ⚠ At `EPS_DEFAULT 1e-12` with the default EPS_PGF_ORB this SR basis gave CP2K **−27.9205** for LDA,
+a 3.5 Ha wrong oracle (the same failure as the GPWPlan retraction): always the tight eps here.  Run command (copied):
+`cd ~/Code/cp2k-runs/NaF && ~/Code/qchem6-runs/heavy mpirun -np 1 cp2k.psmp -i naf_sr_pbe_c800_xcpw_tight.inp > naf_sr_pbe_c800_xcpw_tight.out`.
+qchem: `rundeck` decks in `~/Code/qchem6-runs/NaF/lane-s-rastergga/` (`policy.cp2kCompat`, `densityEcut` = CUTOFF/2, `relCutoff` 30,
+`mgridEcuts` CUTOFF/2 x 1/3, 1/9, 1/27, `xc.mesh.cellKind Uniform`).
+
+| cutoff | model (PPs) | CP2K | qchem | qchem − CP2K |
+|---|---|---|---|---|
+| 400 Ry | PBE (GTH-PBE) | −24.4536482479 | −24.4536943984 | −46 μHa |
+| 400 Ry | LDA (GTH-PBE) | −24.3384930743 | −24.3384678800 | +25 μHa |
+| 400 Ry | LDA (GTH-PADE) | −24.4322077558 | −24.4317404511 | +467 μHa |
+| 400 Ry | PADE (GTH-PADE) | −24.4284995666 | −24.4280306300 | +469 μHa |
+| 800 Ry | PBE (GTH-PBE) | −24.4532525290 | −24.4533255179 | −73 μHa |
+| 800 Ry | LDA (GTH-PBE) | −24.3384097844 | −24.3384844721 | −75 μHa |
+
+Reading: the GGA's OWN energy, PBE − LDA on one set of PPs, basis and grids, agrees to **1.7 μHa at 800 Ry** (the gate); at 400 Ry it differs
+by 71 μHa, the two spectral derivatives' treatment of an unresolved band edge (qchem zeroes the Nyquist bins), which closes as the raster
+resolves ρ.  The common −74 μHa at 800 Ry is shared with LDA (basis / PP / grid, not XC).  The +470 μHa on the GTH-PADE set follows the PPs,
+not the functional (LDA and PADE alike, GTH-PBE LDA at +25): an open row (OpenWork §3, "GTH-PADE NaF offset").  The task-list choice moves
+qchem by < 3 μHa (prefactorTaskList on: PBE −24.4536968, LDA −24.4317395).
+
 ## How to run
 See `UnitTests/CP2K/README.md`. In short: `source ~/Code/cp2k/tools/toolchain/install/setup`,
 `export LD_LIBRARY_PATH=~/Code/cp2k/install/lib:$LD_LIBRARY_PATH`, then

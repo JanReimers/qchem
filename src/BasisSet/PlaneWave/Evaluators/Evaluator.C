@@ -20,6 +20,7 @@ import std.compat;
 export import qchem.ReciprocalLattice;   // ReciprocalLattice / UnitCell (the B cell; source of G, |k+G|)
 export import qchem.BasisSet.PairProjection;   // ΔG_Map, PairProjection
 export import qchem.BasisSet.G_FieldEvaluator;  // the abstract grid-engine seam PW_Evaluator implements
+export import qchem.BasisSet.G_RasterSpectralDerivative;   // the raster's spectral gradient / divergence (GGA on the uniform XC grid)
 import qchem.BasisSet.PlaneWave.Evaluators.PeriodicGrid; // the shared FFT/Poisson grid engine (held, delegated to)
 import qchem.Types;                      // ivec3_t, rvec3_t, rvec_t, rvec3vec_t, cvec_t, cvec3vec_t, chmat_t, dcmplx
 import qchem.Structure;                  // Structure, Atom (MakeFourierDensity's structure-factor sum)
@@ -187,6 +188,7 @@ class PW_Grid_Evaluator
     , public virtual BasisSet::G_StructureFactor    // the SAD seed's analytic rho-tilde
     , public virtual BasisSet::G_SpectralFilter     // the mixer's raster Kerker step
     , public virtual BasisSet::G_PoissonKernel      // 4pi/|G|^2 for the matrix-free Hartree ENERGY
+    , public virtual BasisSet::G_RasterSpectralDerivative   // the spectral gradient / divergence on my raster (GGA on the uniform XC grid)
 {
 public:
     PW_Grid_Evaluator(const ReciprocalLattice& recip, const rvec3_t& k, double Ecut,
@@ -233,6 +235,8 @@ public:
     cvec_t   ComplexFieldOnGrid(const ΔG_Map& c) const          {return itsGrid->ComplexFieldOnGrid(c);}
     rvec_t   ApplySpectralFilter(const rvec_t& f, const std::function<double(double g2)>& k) const override
                                                                 {return itsGrid->ApplySpectralFilter(f,k);}
+    std::array<rvec_t,3> SpectralGradient  (const rvec_t& f) const override                {return itsGrid->SpectralGradient(f);}
+    rvec_t               SpectralDivergence(const std::array<rvec_t,3>& w) const override  {return itsGrid->SpectralDivergence(w);}
     dcmplx   GridCoeff  (const cvec_t& Vt, const ivec3_t& dm) const override {return itsGrid->GridCoeff(Vt,dm);}
     //! \f$\int f\,d^3r\f$ by the raster's own uniform rule, \f$(\sum_g f_g)\,\Omega/N_{pts}\f$ -- the
     //! \c G_RasterTransform face's quadrature.  Algebraically \c qcMesh::Integrate over \c Mesh(); kept as
