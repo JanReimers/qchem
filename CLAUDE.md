@@ -71,8 +71,6 @@ Brief notes about module/library conventions, naming, and includes.
       - the plugin and headers EXIST, else `Enzyme is REQUIRED (user ruling 2026-11-09) and was not found:` with the paths and the build recipe;
       - the headers' git checkout HOLDS the pin (an old checkout silently gave a wrong gradient once);
       - a smoke derivative through the plugin under THIS clang gives 6 (`cmake/EnzymeSmoke.cpp`), else `does not differentiate under this clang`.
-      The derivative TUs compile at `-O2 -mprefer-vector-width=128` (EnzymeAD/Enzyme#3748, an AVX2 segfault) until #3748 is fixed, and every
-      Enzyme derivative keeps its finite-difference gate while EnzymeAD/Enzyme#3747 (a silently wrong gradient) is open (both re-checked on 23: exact).
       Kernel lambdas capture constants BY VALUE: a by-reference capture of an index makes clang 23's Enzyme warn "Mismatched activity" (13ec4dc16).
 - **To attribute anchor moves, diff two sweeps test by test**: keep each sweep's `build/Release/Testing/Temporary/LastTest.log`
     and run `scripts/anchordiff BASE.log NEW.log --tol 1e-10` (per test: last printed `Etot` and summed SCF iterations).
