@@ -29,6 +29,17 @@ namespace qchem::BasisSet::Gaussian::Evaluators::PG_Cart_MnD
         ns[i]=radials[i]->Overlap2C(Primitives(), *radials[i],pols[i],pols[i]);
     ns=1.0/blazem::sqrt(ns);
     BuildReaches();          // eager: the pointwise screen must be ready before any threaded sweep
+    // The ExponentSet partition (eager, as the reaches): one contraction per run of consecutive functions on one radial.
+    std::vector<ContractionInput> in;
+    for (size_t i=0;i<N;i++)
+    {
+        if (i==0 || radials[i]!=radials[i-1])
+            in.push_back({radials[i]->GetCenter(), radials[i]->GetExponents(), i, i, {}});
+        ContractionInput& c=in.back();
+        c.end=i+1;
+        c.components.push_back(pols[i].n); c.components.push_back(pols[i].l); c.components.push_back(pols[i].m);
+    }
+    itsSets=ExponentSetTable(std::move(in));
 }
 
 // The per-function magnitude-screen radius (see the interface doc).  Scanned, not solved: a CONTRACTED

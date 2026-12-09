@@ -3,9 +3,37 @@ module qchem.BasisSet.Gaussian.Point.Reader;
 import std.compat;
 import qchem.PeriodicTable;   // the element symbol of a row
 import qchem.Reporting;       // basis.elements rows, only inside an open "basis" section
+import qchem.BasisSet.Gaussian.ExponentSets;   // the 0.1 % set rule (SameExponentSet)
+import qchem.Types;
 
 namespace qchem::BasisSet::Gaussian
 {
+
+namespace
+{
+//! \a rf rebuilt on the exponents \a to (same length, each within 0.1 % of rf's): the same raw file coefficients, so each primitive's
+//! normalization is re-folded at its new exponent.  A one-primitive radial is rebuilt uncontracted (its scale is the basis's ns).
+std::unique_ptr<GaussianRF> OnExponents(const GaussianRF& rf, const rvec_t& to)
+{
+    const rvec_t from=rf.GetExponents();
+    const rvec_t& c=rf.GetCoeffs();
+    const int L=rf.GetL();
+    if (from.size()==1) return std::make_unique<GaussianRF>(to[0], rf.GetCenter(), L);
+    rvec_t raw(from.size());
+    for (size_t k=0;k<from.size();k++)
+    {
+        rvec_t one(1), e(1); one[0]=1.0; e[0]=from[k];
+        raw[k]=c[k]/GaussianRF(one, e, rf.GetCenter(), L).GetCoeffs()[0];   // the folded coefficient over its primitive's norm
+    }
+    return std::make_unique<GaussianRF>(raw, to, rf.GetCenter(), L);
+}
+std::string ListString(const rvec_t& v)
+{
+    std::ostringstream os; os.precision(10);
+    for (size_t k=0;k<v.size();k++) os<<(k ? " " : "")<<v[k];
+    return os.str();
+}
+}
 
 std::vector<ReadContraction> ReadContractions(Reader& bsr, const Structure& cl, bool spherical)
 {
@@ -26,6 +54,30 @@ std::vector<ReadContraction> ReadContractions(Reader& bsr, const Structure& cl, 
         while (std::unique_ptr<GaussianRF> rf{bsr.ReadNext(site)})
         {
             const std::vector<int> newLs=bsr.GetLs();
+            // THE 0.1 % EXPONENT-SET MERGE (user ruling 2026-12-08, "Keep 0.1 % merge"; ExponentSet note step S1): a contraction whose
+            // exponents agree to 0.1 % with a set already read on this site joins that set, rebuilt on the set's (first-read) exponents,
+            // so every engine sees ONE list per set.  Never silent: a console line and, inside a basis section, an `exponentSetMerges` row.
+            for (size_t k=first; k<out.size(); ++k)
+            {
+                const rvec_t to=out[k].rf->GetExponents(), from=rf->GetExponents();
+                if (!SameExponentSet(to, from)) continue;
+                const double mis=ExponentSetMismatch(to, from);
+                if (mis==0.0) break;                                       // already the set's list
+                std::string ls; for (int l : newLs) ls+=(ls.empty() ? "" : ",")+std::to_string(l);
+                std::cout<<"[basis] ExponentSet merge: "<<thePeriodicTable().GetSymbol(site.Z)<<" l="<<ls<<" exponents {"<<ListString(from)
+                         <<"} take the set's {"<<ListString(to)<<"} (max relative difference "<<mis<<", the reader's 0.1 % rule)"<<std::endl;
+                if (report)
+                {
+                    rpt::Row row("exponentSetMerges");
+                    rpt::Set("element", thePeriodicTable().GetSymbol(site.Z));
+                    rpt::Set("ls", ls);
+                    rpt::Set("from", ListString(from));
+                    rpt::Set("to", ListString(to));
+                    rpt::Set("maxRelativeDifference", mis);
+                }
+                rf=OnExponents(*rf, to);
+                break;
+            }
             bool duplicate=false;
             for (auto& s : out)
                 if (*s.rf==*rf && s.Ls==newLs) { duplicate=true; break; }   // the same shell twice: drop the repeat

@@ -21,6 +21,7 @@
 
 import qchem.BasisSet.Gaussian.Point.Readers.Gaussian94;
 import qchem.BasisSet.Gaussian.Point.Reader;    // ReadContractions
+import qchem.BasisSet.Gaussian.ExponentSets;    // SameExponentSet / ExponentSetMismatch (the 0.1 % set rule)
 import qchem.BasisSet.Gaussian.Point.Factory;   // FactoryFromFile -- the orbital bases end to end
 import qchem.BasisSet.Gaussian.Point.BasisFiles; // BasisNames / BasisFileOfName / BasisFileChecksum (D-BASIS-REGISTRY)
 import qchem.BasisSet;
@@ -440,4 +441,113 @@ TEST(Gaussian94Reader, AnOrbitalBuildFilesItsContractionsPerElement)
         for (const Site& s : h2o.Sites()) EXPECT_TRUE(seen.count(s.Z)) << "no row for Z=" << s.Z;
         EXPECT_EQ(total, bs->GetNumFunctions()) << "the rows do not add up to the basis built";
     }
+}
+
+// THE 0.1 % EXPONENT-SET MERGE, over EVERY basis file in the repo (ExponentSet note step S1, lane S 2026-12-08; user ruling the same day,
+// "Keep 0.1 % merge").  Invariant, per file and element: two contractions on one site whose exponent lists agree to 0.1 % carry the SAME
+// list, bit for bit (the later one was rebuilt on the set's first-read list), so every engine's ExponentSetTable (bitwise) sees one set.
+// Example the census found (2026-12-08, the only one in BasisSetData): A1_exch Sr, SP 0.25 beside D 0.2502 -> the D takes 0.25.
+TEST(Gaussian94Reader, NearEqualExponentListsOnOneSiteBecomeOneSetInEveryBasisFile)
+{
+    const std::filesystem::path dir=std::filesystem::path(BasisFile("dzvp_molopt_gth.bsd")).parent_path();
+    size_t files=0, elements=0;
+    std::set<std::string> unreadable;                                // "file El": an entry the library refuses (a data defect)
+    for (const auto& entry : std::filesystem::directory_iterator(dir))
+    {
+        if (entry.path().extension()!=".bsd") continue;
+        ++files;
+        size_t here=0;
+        std::ifstream in(entry.path());
+        std::string line; bool body=false;
+        std::set<int> zs;                                            // the elements the file holds (its "Xx 0" headers)
+        for (; std::getline(in, line);)
+        {
+            std::istringstream is(line); std::string a, b, extra;
+            if (line.find("BASIS=")!=std::string::npos) { body=true; continue; }
+            if (!body || !(is >> a >> b) || (is >> extra) || b!="0") continue;
+            std::string sym=a; for (char& c : sym) c=(char)std::tolower((unsigned char)c);
+            sym[0]=(char)std::toupper((unsigned char)sym[0]);
+            if (const int Z=int(thePeriodicTable().GetZ(sym)); Z>0) zs.insert(Z);
+        }
+        for (const int Z : zs)
+        {
+            Molecule m; m.Insert(Site{Z, Vector3D(0,0,0)});
+            Gaussian94Reader reader(entry.path().string());
+            std::vector<ReadContraction> sh;
+            try { sh=ReadContractions(reader, m, false); }
+            catch (const std::exception&) { unreadable.insert(entry.path().filename().string()+" "+thePeriodicTable().GetSymbol(Z)); continue; }
+            ++here; ++elements;
+            for (size_t a=0;a<sh.size();a++)
+                for (size_t b=a+1;b<sh.size();b++)
+                {
+                    const rvec_t ea=sh[a].rf->GetExponents(), eb=sh[b].rf->GetExponents();
+                    if (!SameExponentSet(ea, eb)) continue;
+                    EXPECT_EQ(ExponentSetMismatch(ea, eb), 0.0) << entry.path().filename() << " Z=" << Z << ": contractions " << a << " and " << b
+                                                                << " agree to 0.1 % but carry different exponent lists";
+                }
+        }
+        EXPECT_GT(here, 0u) << entry.path().filename() << ": no element read (else this file tests nothing)";
+    }
+    EXPECT_GT(files, 0u);
+    std::printf("  [exponent sets] %zu basis files, %zu element entries checked\n", files, elements);
+    // THE KNOWN DATA DEFECT (OpenWork §3 "dzvp2.bsd sulfur", found by this census 2026-12-08): S's P shells carry exponents 0.0 and
+    // -0.2794 (misaligned columns), so the library refuses the element.  Asserted as ITS specific failure: a fix, or a second broken
+    // entry, turns this red.
+    EXPECT_EQ(unreadable, (std::set<std::string>{"dzvp2.bsd S"})) << "FIXED or a new defect: the basis entries the library refuses changed";
+    // The example: Sr's d at 0.2502 joins the SP set at 0.25 in the exchange fit basis, and the merge is reported.
+    Molecule sr; sr.Insert(Site{38, Vector3D(0,0,0)});
+    Gaussian94Reader reader(BasisFile("A1_exch.bsd"));
+    qchem::report::Run run("ExponentSet merge census");
+    std::vector<ReadContraction> sh;
+    {
+        qchem::report::Scope basis("basis");
+        sh=ReadContractions(reader, sr, false);
+    }
+    bool dOnSet=false, d2502=false;
+    for (const auto& c : sh)
+        if (c.Ls==std::vector<int>{2})
+            for (double e : c.rf->GetExponents()) { if (e==0.25) dOnSet=true; if (e==0.2502) d2502=true; }
+    EXPECT_TRUE(dOnSet) << "Sr's d at 0.2502 must take the SP set's 0.25";
+    EXPECT_FALSE(d2502) << "Sr's d kept its own 0.2502: the merge did not fire";
+    const auto& r=qchem::report::CurrentRunReport();
+    ASSERT_TRUE(r.contains("basis") && r.at("basis").contains("exponentSetMerges")) << "the merge must be reported in the basis section";
+    EXPECT_EQ(r.at("basis").at("exponentSetMerges").at(0).at("element").get<std::string>(), "Sr");
+}
+
+// THE EXPONENTSET TABLE's PARTITION (ExponentSet note step S1): sets by centre and exponent list (bit for bit, any l, anywhere in the
+// basis order), L-contraction groups = maximal CONSECUTIVE runs in one set with one component list.  Invariants over every entry.
+TEST(ExponentSetTable, SetsAreByCentreAndExponentsAndGroupsAreConsecutiveRunsOfOneComponentList)
+{
+    rvec_t e7(3), e1(1), e7b(3);
+    e7[0]=10.0; e7[1]=1.0; e7[2]=0.1; e1[0]=0.5; e7b=e7; e7b[2]=0.1000001;   // e7b: NOT the same set (bitwise rule; the reader merges)
+    const rvec3_t O(0,0,0), H(1.0,0,0);
+    const std::vector<int> s{0,0,0}, p{1,0,0, 0,1,0, 0,0,1};
+    // contractions, basis order: O s, O s, O p, H s, O p (non-consecutive with the first O p), O s on e1, O s on e7b, H s
+    std::vector<ContractionInput> in{{O,e7,0,1,s},{O,e7,1,2,s},{O,e7,2,5,p},{H,e7,5,6,s},{O,e7,6,9,p},{O,e1,9,10,s},{O,e7b,10,11,s},{H,e7,11,12,s}};
+    const ExponentSetTable t(in);
+    ASSERT_EQ(t.NumContractions(), in.size());
+    for (size_t a=0;a<in.size();a++)
+        for (size_t b=0;b<in.size();b++)
+        {
+            const bool same=in[a].centre.x==in[b].centre.x && in[a].exponents.size()==in[b].exponents.size()
+                         && ExponentSetMismatch(in[a].exponents,in[b].exponents)==0.0;
+            EXPECT_EQ(t.SetOf(a)==t.SetOf(b), same) << a << "," << b;
+        }
+    size_t next=0;
+    for (const auto& [g0,g1] : t.LContractionGroups())
+    {
+        EXPECT_EQ(g0, next) << "the groups must tile the contractions in order";
+        next=g1;
+        for (size_t c=g0;c<g1;c++)
+        {
+            EXPECT_EQ(t.SetOf(c), t.SetOf(g0));
+            EXPECT_EQ(in[c].components, in[g0].components);
+        }
+        if (g1<in.size()) EXPECT_FALSE(t.SetOf(g1)==t.SetOf(g1-1) && in[g1].components==in[g1-1].components) << "a group stopped short at " << g1;
+    }
+    EXPECT_EQ(next, in.size());
+    for (const auto& m : t.Members()) for (size_t c : m) EXPECT_EQ(t.Exponents(t.SetOf(c)).size(), in[c].exponents.size());
+    // a non-contiguous function range is a broken invariant of the flattened basis
+    std::vector<ContractionInput> gap{{O,e7,0,1,s},{O,e7,2,3,s}};
+    EXPECT_THROW(ExponentSetTable{gap}, std::logic_error);
 }
