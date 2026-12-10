@@ -69,6 +69,7 @@ template <class T> Reference MakeReference(const WaveFunction::tWaveFunction<T>&
         b.w=ir.sym->GetWeight();
         const size_t n=os.GetNumOrbitals();
         b.e.resize(n); b.f.resize(n);
+        b.mu=os.GetChemicalPotential();   // the last smeared fill's μ (NaN for an integer fill): MP / cold smearing's f' needs it
         size_t i=0;
         for (const auto* o : os.Iterate())
         {

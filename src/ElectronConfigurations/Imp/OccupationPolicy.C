@@ -157,7 +157,7 @@ std::optional<SigmaToZeroEstimate> SmearedOccupancy::SigmaToZero() const
 
 // ------------------------------------------------------------------ the response weights (LinearResponsePlan E1)
 
-double IntegerOccupancy::ResponseWeight(double en, double fn, double em, double fm) const
+double IntegerOccupancy::ResponseWeight(double en, double fn, double em, double fm, double) const
 {
     if (fn==fm) return 0.0;   // exact: integer fills are exact counts, and equal partial levels share one fraction
     if (en==em) throw std::logic_error("IntegerOccupancy::ResponseWeight: a degenerate pair with different "
@@ -165,16 +165,20 @@ double IntegerOccupancy::ResponseWeight(double en, double fn, double em, double 
     return (fn-fm)/(en-em);
 }
 
-double SmearedOccupancy::ResponseWeight(double en, double fn, double em, double fm) const
+double SmearedOccupancy::ResponseWeight(double en, double fn, double em, double fm, double mu) const
 {
     const double d=en-em;
     if (fabs(d)<1e-6*itsSmearing.width)
     {
-        if (itsSmearing.kind!=Smearing::Kind::FermiDirac)
-            throw std::logic_error("SmearedOccupancy::ResponseWeight: the degenerate limit f'(e) of "+itsSmearing.Name()+" needs e - mu, "
-                                   "which this face does not carry -- the response facade refuses this smearing before it gets here");
-        const double f=0.5*(fn+fm);
-        return -f*(1.0-f)/itsSmearing.width;
+        if (itsSmearing.kind==Smearing::Kind::FermiDirac)
+        {
+            const double f=0.5*(fn+fm);
+            return -f*(1.0-f)/itsSmearing.width;
+        }
+        if (std::isnan(mu))
+            throw std::logic_error("SmearedOccupancy::ResponseWeight: the degenerate limit f'(e) of "+itsSmearing.Name()+" needs the "
+                                   "chemical potential the levels were filled at, and the caller passed none (NaN)");
+        return -itsSmearing.Delta(0.5*(en+em), mu)/itsSmearing.width;
     }
     return (fn-fm)/d;
 }

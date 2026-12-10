@@ -355,7 +355,7 @@ SCFParams SiParams()
 std::unique_ptr<SolidCalculation> ConvergedSi(SpinGroup g, double alpha=0.0, double U=0.0, bool spectator=false,
                                               ivec3_t kmesh=ivec3_t(1,1,1), bool impose=false,
                                               double alphaUp=0.0, double alphaDown=0.0,
-                                              std::vector<double> alphaSlot={})
+                                              std::vector<double> alphaSlot={}, const Smearing& smearing={})
 {
     FCCUnitCell cell(10.26);
     cell.AddAtom(14, {0,0,0});
@@ -364,7 +364,8 @@ std::unique_ptr<SolidCalculation> ConvergedSi(SpinGroup g, double alpha=0.0, dou
     auto mol=std::shared_ptr<const BasisSet::Real_BS>(
         BasisSet::Gaussian::Factory(BasisSet::Gaussian::BasisSetData::SIPP_SR, &cell,
                                     BasisSet::Gaussian::Engine::MnD, BasisSet::Gaussian::Angular::Cartesian));
-    const SCFParams par=SiParams();
+    SCFParams par=SiParams();
+    par.SmearingKind=smearing.kind; par.SmearingkT=smearing.width; par.SmearingOrder=smearing.order;
     RunOptions o{.Nelec=8, .multiplicity = g==SpinGroup::Polarized ? 1 : 0, .spin=g, .species={{"Si",4}}, .solid={.densityEcut=20.0, .hubbard={{.site=0, .l=1, .U=U, .alpha=alpha, .alphaUp=alphaUp, .alphaDown=alphaDown, .alphaSlot=alphaSlot, .projector=qchem::Hamiltonian::HubbardProjectorKind::SiteLMultiplets}}, .responseQMeshes={ivec3_t(1,1,1)}}};
     if (spectator) o.solid.hubbard.push_back({.site=1, .l=1, .U=0.0, .projector=qchem::Hamiltonian::HubbardProjectorKind::SiteLMultiplets});
     o.imposeSymmetry=impose;
@@ -775,6 +776,33 @@ TEST(ResponsePolarizability, GPW_Si_Chi_eqFiniteDifferenceCDFT)
     std::cout << "[R2 cDFT] n(-a) " << nm << "  n(0) " << n0 << "  n(+a) " << np << "  chi FD " << chiFD
               << "  chi LR " << chiLR << "  rel " << (chiLR-chiFD)/chiFD << std::endl;
     EXPECT_NEAR(chiLR, chiFD, 1e-4*std::fabs(chiFD));
+}
+
+//! THE SAME cDFT GATE ON A SMEARED SI, EVERY FLAVOUR (2026-12-10, OpenWork §3E: linear response under MP / cold smearing).  sigma 0.03 Ha
+//! makes Si's Gamma frontier fractional, so the response carries the intraband weight f'(e) at the reference's chemical potential and
+//! the q = 0 Fermi shift -- for MP and cold smearing -delta((e - mu)/sigma)/sigma.  chi from the linear response against the finite
+//! difference of two re-converged +-alpha SCFs filled with the same flavour.  MEASURED 2026-12-10 (lane H): chi LR vs FD relative
+//! 2.3e-6 (FD, -TS -0.205 Ha), 6.2e-6 (cold), 1.1e-5 (MP1); the integer gate above reads 7.7e-6.  103 s: the long tier (ResponseRing's
+//! MetalChi0UnderEverySmearing carries the same weights and Fermi shift in the short tier, against an exact oracle).
+TEST(ResponsePolarizability, GPW_Si_Smear_Chi_eqFiniteDifferenceCDFT_EveryFlavour_Long)
+{
+    const double a=1e-3;
+    using K=Smearing::Kind;
+    for (const Smearing& sm : {Smearing{K::FermiDirac,0.03,1}, Smearing{K::MarzariVanderbilt,0.03,1}, Smearing{K::MethfesselPaxton,0.03,1}})
+    {
+        auto c0=ConvergedSi(SpinGroup::UnPolarized, 0.0, 0.0, false, ivec3_t(1,1,1), false, 0.0, 0.0, {}, sm);
+        const double mTS=c0->LastIterateTerms()["MinusTS"];
+        EXPECT_GT(std::fabs(mTS), 1e-5) << sm.Name() << ": the frontier must be fractional for the gate to test the smearing";
+        auto r=c0->HubbardLinearResponse();
+        ASSERT_TRUE(r.IsOk()) << sm.Name() << ": " << r.Error().detail;
+        const double chiLR=r->chi(0,0).real();
+        auto cp=ConvergedSi(SpinGroup::UnPolarized, +a, 0.0, false, ivec3_t(1,1,1), false, 0.0, 0.0, {}, sm);
+        auto cm=ConvergedSi(SpinGroup::UnPolarized, -a, 0.0, false, ivec3_t(1,1,1), false, 0.0, 0.0, {}, sm);
+        const double chiFD=(ManifoldOccupation(*cp)-ManifoldOccupation(*cm))/(2*a);
+        std::cout << "[smeared cDFT] " << sm.Name() << "  -TS " << mTS << "  chi FD " << chiFD << "  chi LR " << chiLR
+                  << "  rel " << (chiLR-chiFD)/chiFD << std::endl;
+        EXPECT_NEAR(chiLR, chiFD, 1e-4*std::fabs(chiFD)) << sm.Name();
+    }
 }
 
 //=====================================================================================================

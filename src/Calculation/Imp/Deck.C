@@ -1539,12 +1539,6 @@ Materials::Material Resolve(RunSpec& spec)
             // really reduced (D5).  Vet() says so in a note.
             // A smeared (metal) response at q != 0 needs ONE Fermi level across the k-mesh (Reference::Gap refuses it at run time --
             // after the SCF; SrVO3 2026-10-05 ran two hours to find that out).  The FINAL stage's kT is the response's occupancy rule.
-            // A response needs f'(e - mu) at every level (the intraband q = 0 term); the response face carries f, from which only
-            // Fermi-Dirac's f' follows.  MP / cold smearing would need e - mu on that face: refused until then (OpenWork §3).
-            if (const Smearing sm=spec.Stages().back().scf.SmearingFunction(); isResponse && sm.IsOn() && sm.kind!=Smearing::Kind::FermiDirac)
-                throw std::runtime_error(who+"a "+sm.Name()+" smeared final stage: the linear response is built for Fermi-Dirac smearing "
-                                         "only (its intraband weight f' needs e - mu for this flavour) -- To fix this, please state "
-                                         "scf.smearing {\"kind\": \"fd\"} (or smearingkT) for the response's reference stage");
             if (isResponse && spec.Stages().back().scf.SmearingkT>0.0 && spec.opts.solid.perKFermiLevels)
             {
                 const ivec3_t q = a.nq;

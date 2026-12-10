@@ -9,6 +9,7 @@
 //   (4) f saturates to 0 / 1 beyond Reach(), MP / cold go negative somewhere (so D is not PSD), Fermi-Dirac never does.
 #include "gtest/gtest.h"
 #include <cmath>
+#include <limits>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -117,11 +118,25 @@ TEST(Smearing, AnIntegerFillIsNotASmearing)
               Smearing::Kind::MarzariVanderbilt) << "the config value builds the flavour it states";
 }
 
-// The degenerate (intraband) response weight needs f'(e - mu): Fermi-Dirac has it from f, the other flavours do not on this face,
-// so it THROWS for them (the response facade refuses them first); the inter-level quotient is fine for every flavour.
-TEST(Smearing, OnlyFermiDiracHasADegenerateResponseWeightOnThisFace)
+// THE RESPONSE WEIGHT for every flavour (2026-12-10): the quotient (f_n - f_m)/(e_n - e_m) away from degeneracy, and within 1e-6 sigma
+// of it the derivative f'(e) at the pair's mean level -- Fermi-Dirac reads it off f, MP and cold smearing evaluate -delta(y)/sigma at
+// the chemical potential the caller passes.  The weight is CONTINUOUS through the branch switch (the quotient just outside agrees to
+// ~1e-6 relative), and a degenerate MP / cold weight with no chemical potential (NaN) is a broken invariant: it throws.
+TEST(Smearing, EveryFlavoursDegenerateResponseWeightIsItsDerivative)
 {
-    SmearedOccupancy mv(Smearing{Smearing::Kind::MarzariVanderbilt,0.01,1});
-    EXPECT_THROW(mv.ResponseWeight(0.1,0.4,0.1,0.4), std::logic_error);
-    EXPECT_DOUBLE_EQ(mv.ResponseWeight(0.1,0.4,0.2,0.1), (0.4-0.1)/(0.1-0.2));
+    const double sigma=0.01, mu=0.03, kNoMu=std::numeric_limits<double>::quiet_NaN();
+    for (const Smearing& s : AllFlavours(sigma))
+    {
+        SmearedOccupancy r(s);
+        for (double y : {-2.2, -0.7, 0.0, 0.4, 1.3})
+        {
+            const double e=mu+y*sigma, f=s.Occupation(e,mu), exact=-s.Delta(e,mu)/sigma;
+            EXPECT_NEAR(r.ResponseWeight(e,f,e,f,mu), exact, 1e-12*std::max(1.0,std::fabs(exact))) << s.Name() << " y=" << y;
+            // Just outside the switch the quotient is f' at the pair's MEAN level to O(d^2) (not at e: near a zero of MP's delta the
+            // half-step offset alone is 2e-5 relative, measured at MP1 y = 1.3).
+            const double d=3e-6*sigma, fd=s.Occupation(e+d,mu), mid=-s.Delta(e+0.5*d,mu)/sigma;
+            EXPECT_NEAR(r.ResponseWeight(e,f,e+d,fd,mu), mid, 1e-6*std::max(1.0,std::fabs(mid))) << s.Name() << " y=" << y << ": continuous";
+        }
+        if (s.kind!=Smearing::Kind::FermiDirac) EXPECT_THROW(r.ResponseWeight(mu,0.4,mu,0.4,kNoMu), std::logic_error) << s.Name();
+    }
 }

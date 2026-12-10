@@ -44,8 +44,11 @@ struct ReferenceBlock
     double w=0.0;          //!< BZ weight (\f$1/N_{\rm mesh}\f$ on a full mesh)
     double g=1.0;          //!< level capacity: the spin degeneracy (2 for a folded doublet, 1 per channel)
     rvec_t e;              //!< EVERY orbital's eigenvalue (Hartree), occupied and virtual, in stored order
-    rvec_t f;              //!< the matching FRACTIONAL occupations, occupation/g, in [0,1]
+    rvec_t f;              //!< the matching FRACTIONAL occupations, occupation/g (in [0,1] except under MP / cold smearing)
     int    reservoir=0;    //!< blocks sharing one chemical potential share an id -- the q=0 Fermi shift δμ
+    //! The chemical potential the block was filled at (Hartree; NaN for an integer fill).  The occupancy rule's degenerate weight
+    //! \f$f'(\varepsilon)\f$ reads it for MP and cold smearing, whose \f$f\f$ does not determine \f$\varepsilon-\mu\f$ (OccupancyRule::ResponseWeight).
+    double mu=std::numeric_limits<double>::quiet_NaN();
 };
 
 //! Matrices on the block pairs ONE selection rule couples, in the orbital basis: \c m[b] is
