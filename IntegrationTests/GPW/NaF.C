@@ -693,11 +693,13 @@ TEST(GPW_NaF, Γ_Becke_PBE_ForcesAndStressAreCP2Ks_Long)
 // THE RASTER GGA AGAINST CP2K (lane S 2026-12-09; OpenWork §3B "GGA on the uniform grid"): NaF Γ, VALENCE-LOWQ-SR, GTH-PBE q1/q7, cp2kCompat on
 // CP2K's own multigrid at CUTOFF 800 Ry (densityEcut 400 Ha, REL_CUTOFF 60 Ry, NGRIDS 4), XC on the uniform raster.  CP2K: XC_GRID stated
 // (XC_DERIV PW, XC_SMOOTH_RHO NONE) and tight eps (EPS_DEFAULT 1e-14, EPS_PGF_ORB 1e-12: this SR basis gives CP2K a wrong energy at its
-// defaults) -- `~/Code/cp2k-runs/NaF/naf_sr_{pbe,ldapbepp}_c800_xcpw_tight.inp`, doc/Records/CP2Kresults.md.
-// THE CLAIM IS THE GGA's OWN: PBE minus LDA on the SAME PPs, basis and grids, ours vs CP2K's.  Both codes' totals carry a common ~-74 uHa (the
-// LDA pair shows it too: basis, PP and grid treatment, not XC), which the difference cancels.  MEASURED 2026-12-09: 800 Ry ours -24.45332552 /
-// -24.33848447, CP2K -24.45325253 / -24.33840978, so E(PBE)-E(LDA) agrees to 1.7 uHa.  At 400 Ry it differed by 71 uHa: the two spectral
-// derivatives treat the unresolved band edge differently (ours zeroes the Nyquist bins), and that closes as the raster resolves rho.
+// defaults) -- `~/Code/cp2k-runs/NaF/naf_sr0731_{pbe,ldapbepp}_c800_xcpw_tight.inp`, doc/Records/CP2Kresults.md.  The CP2K basis is OUR
+// valence_lowq_sr.bsd (ctest CP2KBasisAudit): until 2026-12-09 these constants came from a stale Na SR transcription (the "GTH-PADE offset").
+// THE CLAIM IS THE GGA's OWN: PBE minus LDA on the SAME PPs, basis and grids, ours vs CP2K's.  Both codes' totals at 800 Ry carry a common
+// ~-100 uHa (the LDA pair shows it too, and at 400 Ry the LDA pair agrees to 0.8 uHa: a grid-parity question, not XC), which the difference
+// cancels.  MEASURED 2026-12-09: 800 Ry ours -24.45332552 / -24.33848447, CP2K -24.45323013 / -24.33838373, so E(PBE)-E(LDA) agrees to
+// 5.4 uHa.  At 400 Ry it differs by 67 uHa: the two spectral derivatives treat the unresolved band edge differently (ours zeroes the
+// Nyquist bins), and that closes as the raster resolves rho.
 namespace
 {
 double NaFRasterEnergy(const std::string& model, const char* tag)
@@ -723,7 +725,7 @@ double NaFRasterEnergy(const std::string& model, const char* tag)
 TEST(GPW_NaF, Γ_Uni_PBE_CP2K)
 {
     const double pbe=NaFRasterEnergy("PBE", "pbe"), lda=NaFRasterEnergy("LDA", "lda");
-    const double cp2kPBE=-24.453252529045617, cp2kLDA=-24.338409784387430;   // CP2K 2026.x, the inputs above
+    const double cp2kPBE=-24.453230133580114, cp2kLDA=-24.338383732450982;   // CP2K 2026.x, the inputs above
     std::printf("[raster GGA vs CP2K] PBE %.8f (CP2K %.8f, %+.1e), LDA %.8f (CP2K %.8f, %+.1e); PBE-LDA %.8f vs %.8f: %+.1e\n",
                 pbe, cp2kPBE, pbe-cp2kPBE, lda, cp2kLDA, lda-cp2kLDA, pbe-lda, cp2kPBE-cp2kLDA, (pbe-lda)-(cp2kPBE-cp2kLDA));
     EXPECT_NEAR(pbe-lda, cp2kPBE-cp2kLDA, 1e-5) << "the raster GGA's own energy (PBE - LDA on one model) is CP2K's XC_DERIV PW one";
