@@ -8,6 +8,16 @@ by the C++ test suite.
 
 Collected results (energies, breakdowns, runtimes) are tabulated in **`doc/CP2Kresults.md`**.
 
+## The basis files are OUR bases (ctest `CP2KBasisAudit`)
+Every `BASIS_SET` entry in the `*BASIS*` files here must equal the `BasisSetData/*.bsd` it is named after (`VALENCE-LOWQ-SR` →
+`valence_lowq_sr.bsd`); `scripts/audit-cp2k-bases` checks it on every sweep.  A changed `.bsd` changes its entry in the same commit
+(`scripts/bsd2cp2k FILE.bsd NAME ELEMENT` writes one).  The run dirs (`~/Code/cp2k-runs/<Material>/`) COPY these files: refresh the copy
+before a new oracle run.  An oracle banked on an older basis is reproduced from git, never by keeping a stale entry under the current name.
+Earned 2026-12-09 (lane S): the Na SR entry kept the pre-2026-07-31 diffuse exponents for four months, so every CP2K NaF SR run since was
+another model (a 467 μHa "GTH-PADE offset", `doc/Records/CP2Kresults.md`).  So: the `naf_gpw_sr_*.inp` numbers of 2026-07 and the
+`mno_*_gpw_sr*.inp` numbers of 2026-08 were on the SR windows of their day (this directory at b7fa18a65 holds them); the two VB decks name
+Mn `VALENCE-LOWQ-VB`, the pre-cure 7s+8d window they always ran.
+
 ## Files
 - `si_fcc_gpw.inp` — FCC-Si at Γ, GPW/LDA, matching our `GPW_SCF` setup: primitive cell
   a=10.26 bohr, 2 Si at `(0,0,0)+(¼,¼,¼)`, `GTH-PADE-q4` (== our GTH-LDA q4),
