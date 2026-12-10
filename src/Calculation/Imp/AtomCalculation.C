@@ -354,7 +354,7 @@ double                 AtomCalculation::TotalCharge() const
     return itsScf->GetWaveFunction()->GetChargeDensity()->GetTotalCharge();
 }
 
-const AtomCalculation::sf_t& AtomCalculation::Density() const {assert(itsDensity); return *itsDensity;}
+const AtomCalculation::df_t& AtomCalculation::Density() const {assert(itsDensity); return *itsDensity;}
 const AtomCalculation::sf_t& AtomCalculation::HOMO()    const {assert(!itsOccupied.empty()); return *itsOccupied.back().second;}
 const AtomCalculation::sf_t& AtomCalculation::Orbital(size_t i) const {assert(i<itsOccupied.size()); return *itsOccupied[i].second;}
 size_t                       AtomCalculation::NumOccupied() const {return itsOccupied.size();}

@@ -27,22 +27,6 @@ public:
         for (const auto* o : itsCplx) s+=std::norm((*o)(r));
         return s;
     }
-    //! \f$\nabla|\psi|^2 = 2\,\mathrm{Re}(\bar\psi\,\nabla\psi)\f$.
-    vec3_t<double> Gradient(const rvec3_t& r) const override
-    {
-        double gx=0.0, gy=0.0, gz=0.0;
-        for (const auto* o : itsReal)
-        {
-            const double v=(*o)(r); const vec3_t<double> g=o->Gradient(r);
-            gx+=2.0*v*g.x; gy+=2.0*v*g.y; gz+=2.0*v*g.z;
-        }
-        for (const auto* o : itsCplx)
-        {
-            const dcmplx v=std::conj((*o)(r)); const vec3_t<dcmplx> g=o->Gradient(r);
-            gx+=2.0*(v*g.x).real(); gy+=2.0*(v*g.y).real(); gz+=2.0*(v*g.z).real();
-        }
-        return {gx, gy, gz};
-    }
     vec_t<double> operator()(const rvec3vec_t& rs) const override
     {
         vec_t<double> s(rs.size(), 0.0);
@@ -61,7 +45,6 @@ class RealOrbitalField : public virtual ScalarFunction<double>
 public:
     explicit RealOrbitalField(const ScalarFunction<double>& psi) : itsPsi(psi) {}
     double         operator()(const rvec3_t& r)    const override {return itsPsi(r);}
-    vec3_t<double> Gradient  (const rvec3_t& r)    const override {return itsPsi.Gradient(r);}
     vec_t<double>  operator()(const rvec3vec_t& r) const override {return itsPsi(r);}
 private:
     const ScalarFunction<double>& itsPsi;
@@ -73,11 +56,6 @@ class UnphasedField : public virtual ScalarFunction<double>
 public:
     UnphasedField(const ScalarFunction<dcmplx>& psi, dcmplx unphase) : itsPsi(psi), itsUnphase(unphase) {}
     double operator()(const rvec3_t& r) const override {return (itsUnphase*itsPsi(r)).real();}
-    vec3_t<double> Gradient(const rvec3_t& r) const override
-    {
-        const vec3_t<dcmplx> g=itsPsi.Gradient(r);
-        return {(itsUnphase*g.x).real(), (itsUnphase*g.y).real(), (itsUnphase*g.z).real()};
-    }
     vec_t<double> operator()(const rvec3vec_t& rs) const override
     {
         const vec_t<dcmplx> v=itsPsi(rs);
@@ -101,12 +79,6 @@ public:
         double s=0.0;
         for (const auto& [f,a] : itsTerms) s+=a*(*f)(r);
         return s;
-    }
-    vec3_t<double> Gradient(const rvec3_t& r) const override
-    {
-        double gx=0.0, gy=0.0, gz=0.0;
-        for (const auto& [f,a] : itsTerms) {const vec3_t<double> g=f->Gradient(r); gx+=a*g.x; gy+=a*g.y; gz+=a*g.z;}
-        return {gx, gy, gz};
     }
     vec_t<double> operator()(const rvec3vec_t& rs) const override
     {

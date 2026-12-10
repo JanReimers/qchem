@@ -59,6 +59,7 @@ import qchem.BasisSet.Gaussian.Point.Readers.Gaussian94Import;   // a downloaded
 extern "C++" struct Driven
 {
     using sf_t     = qchem::ScalarFunction<double>;
+    using df_t     = qchem::DifferentiableFunction<double>;   //!< rho(r) differentiates: qcb_gradient draws its gradient
     using Observer = qchem::SCFIterator::SCFIterator::Observer;
     virtual ~Driven() = default;
     virtual qchem::tCalculation<double>&       Base()       = 0;
@@ -68,7 +69,7 @@ extern "C++" struct Driven
     virtual bool                    IsConverged()    const = 0;
     virtual size_t                  IterationCount() const = 0;
     virtual const qchem::Structure& GetStructure()   const = 0;
-    virtual const sf_t&             Density()        const = 0;
+    virtual const df_t&             Density()        const = 0;
     virtual const sf_t&             SpinDensity()    const = 0;   //!< m(r); the zero field for an unpolarized (or unconverged atom's) run
     //! The CURRENT ITERATE's rho (spin: m), built fresh; THROWS when the facade offers none.
     virtual std::unique_ptr<sf_t>   MakeIterateDensity(bool spin) const = 0;
@@ -87,7 +88,7 @@ extern "C++" struct DrivenMolecule final : Driven
     bool                    IsConverged()    const override {return calc->IsConverged();}
     size_t                  IterationCount() const override {return calc->IterationCount();}
     const qchem::Structure& GetStructure()   const override {return calc->GetStructure();}
-    const sf_t&             Density()        const override {return calc->Density();}
+    const df_t&             Density()        const override {return calc->Density();}
     const sf_t&             SpinDensity()    const override {return calc->GetSpinDensity();}
     std::unique_ptr<sf_t>   MakeIterateDensity(bool spin) const override
     { return spin ? calc->MakeIterateSpinDensity() : calc->MakeIterateDensity(); }
@@ -112,7 +113,7 @@ extern "C++" struct DrivenAtom final : Driven
     bool                    IsConverged()    const override {return calc->IsConverged();}
     size_t                  IterationCount() const override {return calc->IterationCount();}
     const qchem::Structure& GetStructure()   const override {return calc->GetStructure();}
-    const sf_t&             Density()        const override {return calc->Density();}
+    const df_t&             Density()        const override {return calc->Density();}
     const sf_t&             SpinDensity()    const override
     {
         static const qchem::ZeroField zero;

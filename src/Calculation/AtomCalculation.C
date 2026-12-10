@@ -45,6 +45,7 @@ class AtomCalculation : public virtual tCalculation<double>
 {
 public:
     using sf_t       = ScalarFunction<double>;
+    using df_t       = DifferentiableFunction<double>;   //!< a field with its gradient: rho(r), as the molecule's
     using orbitals_t = qchem::Orbitals::Orbitals;
     using orbital_t  = qchem::Orbitals::Orbital;
     using Observer   = qchem::SCFIterator::SCFIterator::Observer;
@@ -94,7 +95,7 @@ public:
     qchem::EnergyBreakdown EnergyTerms() const;
     double                 TotalCharge() const;
 
-    const sf_t&       Density()         const [[clang::lifetimebound]];
+    const df_t&       Density()         const [[clang::lifetimebound]];   //!< rho(r): sample directly, also has Gradient()
     const sf_t&       HOMO()            const [[clang::lifetimebound]];
     const sf_t&       Orbital(size_t i) const [[clang::lifetimebound]];
     size_t            NumOccupied()     const;

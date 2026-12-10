@@ -52,13 +52,6 @@ struct SavedComplexOrbital : public virtual ScalarFunction<dcmplx>
         for (size_t a=0;a<itsC.size();a++) psi+=itsC[a]*chi[a];
         return psi;
     }
-    vec3_t<dcmplx> Gradient(const rvec3_t& r) const override
-    {
-        const vec3vec_t<dcmplx> g=itsBS->Gradient(r);
-        vec3_t<dcmplx> out(dcmplx(0.0), dcmplx(0.0), dcmplx(0.0));
-        for (size_t a=0;a<itsC.size();a++) out+=itsC[a]*g[a];
-        return out;
-    }
     const BasisSet::Evaluatable_IBS<dcmplx>* itsBS;
     vec_t<dcmplx> itsC;
 };
