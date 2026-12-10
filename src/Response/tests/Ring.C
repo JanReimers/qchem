@@ -116,7 +116,7 @@ struct Ring
             const double mu=SolveMu(allE, N*nel, kT);
             for (auto& b : blocks) for (size_t n=0;n<2;n++) b.f[n]=Fermi(b.e[n],mu,kT);
         }
-        OccupationConfig cfg; cfg.kT=kT;
+        OccupationConfig cfg; cfg.smearing=qchem::Smearing::FermiDirac(kT);
         return {std::make_unique<Reference>(std::move(blocks), MakeOccupancyRule(cfg), 1e-12), std::move(amp)};
     }
 
