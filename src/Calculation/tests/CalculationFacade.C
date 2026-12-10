@@ -157,7 +157,7 @@ TEST(CalculationFacade, APolarizedSpinDensityInOneBatchIsItsPointwiseValues)
 {
     auto triplet=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(GetMolecule("O2"), {.multiplicity=3, .model=Model::HF, .molecule={.basis="dzvp"}})).TakeValue(); (void)triplet->Converge();
     ASSERT_TRUE(triplet->IsConverged());
-    const auto& m=triplet->GetSpinDensity();
+    const auto& m=triplet->Result()->SpinDensity();
     const size_t n=12;
     rvec3vec_t rs(n*n*n);
     size_t q=0;
@@ -179,12 +179,12 @@ TEST(CalculationFacade, AnUnpolarizedSpinDensityIsTheZeroFieldAndAPolarizedOneIs
 {
     auto closed=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(GetMolecule("H2O"), {.model=Model::HF, .molecule={.basis="dzvp"}})).TakeValue(); (void)closed->Converge();
     ASSERT_TRUE(closed->IsConverged());
-    EXPECT_EQ(closed->GetSpinDensity()(rvec3_t(0.0, 0.0, 0.3)), 0.0);
+    EXPECT_EQ(closed->Result()->SpinDensity()(rvec3_t(0.0, 0.0, 0.3)), 0.0);
 
     auto triplet=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(GetMolecule("O2"), {.multiplicity=3, .model=Model::HF, .molecule={.basis="dzvp"}})).TakeValue(); (void)triplet->Converge();
     ASSERT_TRUE(triplet->IsConverged());
     // The two unpaired π* electrons put the moment off the bond axis, around the atoms.
-    EXPECT_GT(triplet->GetSpinDensity()(rvec3_t(0.8, 0.0, 1.141)), 1e-3);
+    EXPECT_GT(triplet->Result()->SpinDensity()(rvec3_t(0.8, 0.0, 1.141)), 1e-3);
     size_t up=0, down=0; double nUp=0, nDown=0;
     for (const auto& L : triplet->GetLevels())
     {
@@ -204,16 +204,24 @@ TEST(CalculationFacade, ConvergeIsAnOutcomeTheAnswersLiveOnTheProof)
     ASSERT_TRUE(R) << R.Error().details;
     EXPECT_EQ(R->Energy(), calc->Energy());
     EXPECT_EQ(R->IterationCount(), calc->IterationCount());
-    EXPECT_EQ(&R->Density(), &calc->Density());
+    EXPECT_EQ(&R->Density(), &calc->LastAttemptDensity()) << "a converged run's last attempt IS its answer";
 
     auto again=calc->Converge([](SCFParams& p){ p.NMaxIter=60; });
     ASSERT_TRUE(again);
     EXPECT_NEAR(again->Energy(), R->Energy(), 1e-8) << "a re-converge from the converged state stays there";
 
     qchem::BoundedSCF bounded("the failure arm is the subject: one iteration cannot converge water");
-    auto cut=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(GetMolecule("H2O"), {.model=Model::HF, .scf={.NMaxIter=1},.molecule={.basis="dzvp"}})).TakeValue(); (void)cut->Converge();
+    auto cut=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(GetMolecule("H2O"), {.model=Model::HF, .scf={.NMaxIter=1},.molecule={.basis="dzvp"}})).TakeValue();
+    EXPECT_THROW((void)cut->LastAttemptDensity(),     std::logic_error) << "no attempt has run: nothing to draw";
+    EXPECT_THROW((void)cut->LastAttemptSpinDensity(), std::logic_error) << "no attempt has run: nothing to draw";
+    (void)cut->Converge();
     auto F=cut->Result();
     ASSERT_FALSE(F);
+    // A failed run has no answers, but it still has a PICTURE (user 2026-12-10: "Users will expect to see something").
+    EXPECT_GT(cut->LastAttemptDensity()(rvec3_t(0.0, 0.0, 0.0)), 0.0) << "the last attempt's rho is drawable at the oxygen";
+    const qchem::ChargeDensity::ρ& rho=cut->LastAttemptDensity();   // no T: rho, its gradient and its charge
+    EXPECT_NEAR(rho.GetTotalCharge(), 10.0, 1e-8) << "the picture still holds water's 10 electrons";
+    EXPECT_EQ(cut->LastAttemptSpinDensity()(rvec3_t(0.0, 0.0, 0.3)), 0.0) << "unpolarized: the zero field";
     EXPECT_EQ(F.Error().why, SCFFailure::Why::NotConverged);
     EXPECT_EQ(F.Error().iterations, 1u);
     EXPECT_TRUE(std::isfinite(F.Error().lastEnergy)) << "the last iterate is kept as a DIAGNOSTIC";
@@ -365,7 +373,7 @@ TEST(CalculationFacade, PrepareFilesTheWholeSetupInItsCallersBuildRunBeforeAnySC
 //! THE CURRENT ITERATE, SAMPLED MID-RUN (OpenWork §2 "grab 3D plot data", user GUI pass 2026-11-02): from the observer -- the
 //! compute thread between iterations, the binding's row callback -- \c MakeIterateDensity builds the density of the latest
 //! diagonalisation.  Before any iteration there is none (a refusal, not garbage); mid-run it is a density of N electrons that is
-//! not yet the answer; after the last iteration it IS the converged \c Density(), point for point.
+//! not yet the answer; after the last iteration it IS the converged \c Converged::Density(), point for point.
 TEST(CalculationFacade, TheCurrentIteratesDensityIsSampledFromTheObserverAndEndsAsTheConvergedOne)
 {
     const auto setup=MoleculeSetup::Resolve(GetMolecule("H2O"), {.model=Model::HF, .molecule={.basis="dzvp"}});
@@ -382,10 +390,10 @@ TEST(CalculationFacade, TheCurrentIteratesDensityIsSampledFromTheObserverAndEnds
     auto r=calc->Converge();
     ASSERT_TRUE(r) << r.Error().details;
     ASSERT_EQ(mid.size(), 2u) << "the observer sampled at iteration 2";
-    EXPECT_NE(mid[1], calc->Density()(off)) << "a mid-run iterate is not the answer";
+    EXPECT_NE(mid[1], r->Density()(off)) << "a mid-run iterate is not the answer";
     const auto last=calc->MakeIterateDensity();
-    EXPECT_DOUBLE_EQ((*last)(on),  calc->Density()(on));
-    EXPECT_DOUBLE_EQ((*last)(off), calc->Density()(off));
+    EXPECT_DOUBLE_EQ((*last)(on),  r->Density()(on));
+    EXPECT_DOUBLE_EQ((*last)(off), r->Density()(off));
 }
 
 //! EVERY DEFAULT BUILDS (controller ruling 2026-11-07, after the sto-3g default that had no file): a molecule stating ONLY its basis

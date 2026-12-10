@@ -511,6 +511,27 @@ Outcome<RestartSummary, RestartRefusal> Calculation::JudgeRestart(SavedState& sa
 }
 
 const RunOptions& Calculation::Options() const {return GetSetup().opts;}
+
+const ChargeDensity::ρ& Calculation::LastAttemptDensity() const
+{
+    if (!AttemptLeftDensity())
+        throw std::logic_error("Calculation::LastAttemptDensity: no SCF attempt has run yet, so there is no density to draw");
+    return ProofDensity();
+}
+
+const DifferentiableFunction<double>& Calculation::LastAttemptSpinDensity() const
+{
+    if (!AttemptLeftDensity())
+        throw std::logic_error("Calculation::LastAttemptSpinDensity: no SCF attempt has run yet, so there is no spin density to draw");
+    return ProofSpinDensity();
+}
+
+const DifferentiableFunction<double>& Calculation::AsDifferentiable(const ScalarFunction<double>& f, const char* who)
+{
+    const auto* df=dynamic_cast<const DifferentiableFunction<double>*>(&f);   // abstract -> abstract (CLAUDE.md cast rule)
+    if (!df) throw std::logic_error(std::string(who)+": a density without its gradient face (every density differentiates, H1 2026-12-09)");
+    return *df;
+}
 SpinGroup Calculation::StateSpin() const {return GetSetup().opts.spin;}
 
 //====================================================================================================
@@ -586,7 +607,7 @@ template <class T> Outcome<typename tCalculation<T>::Converged, SCFFailure> tCal
 {
     if (Stopped()) return Result();   // sticky: a stopped calculation runs no further SCF (its drivers' later stages end here)
     const report::Phase censusPhase("scf");   // the cost census's phase (report::Phase): a stage's calls read "scf/...", the build's "setup"
-    if (RunStage(params)) itsSaveFailure=Checkpoint(Options().saveStateTo, Tag());
+    if (RunStage(params)) { itsAttempted=true; itsSaveFailure=Checkpoint(Options().saveStateTo, Tag()); }
     return Result();
 }
 

@@ -458,7 +458,7 @@ static int Main(int argc, char** argv)
     {
         const string functional = (model=="Xalpha"?"Xalpha":"LDA");
         // A polarized run (--pol P) resolves its channels, and the entry carries the spin pair IonicSAD plants a moment with.
-        const auto* sr = dynamic_cast<const ChargeDensity::rSpinResolved_CD*>(&calc.Density());
+        const auto* sr = dynamic_cast<const ChargeDensity::rSpinResolved_CD*>(&calc.LastAttemptDensity());
         const ChargeDensity::rChargeDensity* chUp = sr ? sr->GetChannel(Spin::Up  ) : nullptr;
         const ChargeDensity::rChargeDensity* chDn = sr ? sr->GetChannel(Spin::Down) : nullptr;
         if (pp==SpinGroup::Polarized && !(chUp && chDn)) { cout<<"scfrun: a polarized atom yielded no spin-resolved density"<<endl; return 1; }
@@ -468,7 +468,7 @@ static int Main(int argc, char** argv)
         if (ppmodel)             // pseudo-VALENCE: the pseudo-atom's converged density IS the smooth valence density; q = the GTH Zion
         {
             nlohmann::json x=stamp(valence); x["kind"]="valence";
-            DumpRadialDensity(calc.Density(), Z, valence-q, functional, out, rmin, rmax, ngrid, x, chUp, chDn);
+            DumpRadialDensity(calc.LastAttemptDensity(), Z, valence-q, functional, out, rmin, rmax, ngrid, x, chUp, chDn);
         }
         else if (valence>0)      // all-electron pseudo-VALENCE proxy: the outermost `valence` orbitals only
         {
@@ -476,7 +476,7 @@ static int Main(int argc, char** argv)
             DumpRadialDensity(vd, Z, valence, functional, out, rmin, rmax, ngrid, {{"kind","valence"}});
         }
         else                     // full all-electron density (for the molecular SAD seed); a polarized run adds its spin pair
-            DumpRadialDensity(calc.Density(), Z, Z-q, functional, out, rmin, rmax, ngrid,
+            DumpRadialDensity(calc.LastAttemptDensity(), Z, Z-q, functional, out, rmin, rmax, ngrid,
                               stamp(Z), chUp, chDn);   // the all-electron "valence" charge is Z: an ion (Nelec<Z) is not a second neutral
     }
     return 0;

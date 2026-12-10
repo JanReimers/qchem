@@ -730,7 +730,7 @@ NB_MODULE(qchem_py, mod)
              nb::arg("iterate") = false,
              "The crystal's density (spin=True: m = rho_up - rho_down, zero when unpolarized) on the Cartesian box the caller states: "
              "n = (n0, n1, n2) points at origin + (i, j, k) * spacing (bohr; the cell's bounding box or a supercell's).  iterate=False: "
-             "the CONVERGED density (raises when the SCF did not converge); iterate=True: the current iterate's -- only from the "
+             "the LAST ATTEMPT's density, converged or not (raises before the first converge); iterate=True: the current iterate's -- only from the "
              "converge callback, or between converges.  {'values', 'origin', 'spacing'}.")
         .def("level_field", &SolidRun::LevelField, nb::arg("index"), nb::arg("n"), nb::arg("origin"), nb::arg("spacing"), nb::arg("signed") = false,
              "Level `index`'s field (levels() order) on the caller's box, once converged: |psi|^2 summed over its degenerate set at its k and "

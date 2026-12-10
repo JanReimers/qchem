@@ -316,12 +316,12 @@ EnergyBreakdown AtomCalculation::ProofEnergyTerms() const {return itsScf->GetEne
 double          AtomCalculation::ProofCharge()      const {assert(itsDensity); return itsDensity->GetTotalCharge();}
 size_t          AtomCalculation::ProofIterations()  const {return itsIterations;}
 const ChargeDensity::tDM_CD<double>& AtomCalculation::ProofDensity() const {assert(itsDensity); return *itsDensity;}
-const ScalarFunction<double>& AtomCalculation::ProofSpinDensity() const
+const DifferentiableFunction<double>& AtomCalculation::ProofSpinDensity() const
 {
     const auto* wf=itsScf->GetWaveFunction();
     if (wf->GetSpinGroup()!=SpinGroup::Polarized) return TheZeroField();
     if (!itsSpin) itsSpin=wf->GetSpinDensity();
-    return *itsSpin;
+    return AsDifferentiable(*itsSpin, "AtomCalculation::ProofSpinDensity");
 }
 
 void AtomCalculation::RebuildSampling()
@@ -354,7 +354,6 @@ double                 AtomCalculation::TotalCharge() const
     return itsScf->GetWaveFunction()->GetChargeDensity()->GetTotalCharge();
 }
 
-const AtomCalculation::df_t& AtomCalculation::Density() const {assert(itsDensity); return *itsDensity;}
 const AtomCalculation::sf_t& AtomCalculation::HOMO()    const {assert(!itsOccupied.empty()); return *itsOccupied.back().second;}
 const AtomCalculation::sf_t& AtomCalculation::Orbital(size_t i) const {assert(i<itsOccupied.size()); return *itsOccupied[i].second;}
 size_t                       AtomCalculation::NumOccupied() const {return itsOccupied.size();}

@@ -801,7 +801,8 @@ private:
     double                                ProofCharge()      const override;
     size_t                                ProofIterations()  const override;
     const ChargeDensity::tDM_CD<dcmplx>&  ProofDensity()     const [[clang::lifetimebound]] override;
-    const ScalarFunction<double>&         ProofSpinDensity() const override;
+    const DifferentiableFunction<double>& ProofSpinDensity() const override;
+    bool                                  HoldsDensity()     const override;
     //!@}
     //! Install the composed order probe + observer on the current iterator (see the .C for why the
     //! facade takes both hooks and hands the caller's back through them).

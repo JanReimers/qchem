@@ -25,6 +25,6 @@ TEST(DZVP_H2O, HF_ConvergesThroughTheUmbrellaImport)
     EXPECT_LT(std::fabs((E_ref - calc->Energy()) / E_ref), 1e-5);
 
     // ScalarFunction<double> sampling  (qchem.ScalarFunction, re-exported)
-    const ScalarFunction<double>& rho = calc->Density();
+    const ScalarFunction<double>& rho = calc->Result().Value().Density();   // rho(r) lives on the proof, the same for every kind
     EXPECT_GT(rho(Vector3D<double>(0, 0, 0)), 0.0);
 }

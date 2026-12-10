@@ -135,7 +135,8 @@ template <class T> using HF_PairBase   = std::conditional_t<std::is_same_v<T,dou
 //  hmat_t<double> IS rsmat_t and tobs_t<double> IS robs_t, so the aliases below leave all existing
 //  real code source- and binary-unchanged.
 //
-template <class T> class tChargeDensity;   // forward (the DFT face the framework consumes)
+class ρ;                                   // forward (the DFT face the framework consumes)
+template <class T> class tChargeDensity;   // forward (its T-tagged name, during the move)
 template <class T> class tDM_CD;           // forward (the density-matrix face)
 
 //! \brief THE IDENTITY of one density state (OOD V1.41, ruled 2026-10-27): it wraps \c Version() and is constructible
@@ -145,7 +146,7 @@ template <class T> class tDM_CD;           // forward (the density-matrix face)
 class DensityID
 {
 public:
-    template <class T> explicit DensityID(const tChargeDensity<T>* cd) : itsVersion(cd ? cd->Version() : kNone) {}
+    explicit DensityID(const ρ* cd);
     bool operator==(const DensityID&) const=default;
     bool IsNone() const {return itsVersion==kNone;}
 private:
@@ -302,10 +303,16 @@ using rDynamic_CC = tDynamic_CC<double>;  using cDynamic_CC = tDynamic_CC<dcmplx
 //
 //  Base charge-density interface: everything that does NOT need a density matrix -- evaluate ro(r)
 //  (ScalarFunction), the total charge, a transient freshness serial, and uniform scaling.  A
-//  fitted/analytic density (e.g. the SAD seed, NumericCD) IS-A tChargeDensity but NOT a tDM_CD.
+//  fitted/analytic density (e.g. the SAD seed, NumericCD) IS-A ρ but NOT a tDM_CD.
 //  The DFT Fock build consumes densities through THIS face; the HF terms cross-cast to tDM_CD.
 //
-template <class T> class tChargeDensity
+//! \brief A CHARGE DENSITY, whatever scalar type its orbitals carry: rho(r) and its gradient, the total charge, the projection,
+//! the freshness serial and the lineage.  NON-TEMPLATE (user 2026-12-10, "Historical artifact, got it": none of these members
+//! uses T, so the split by T carried no design reason), so a client that only draws or integrates rho -- the GUI, the binding,
+//! \c Calculation's \c ProofDensity -- holds a real and a Bloch density alike.  What DOES depend on T stays on the template
+//! faces below: \c tMixableDensity<T> (Axpy/Dot must never mix a real and a complex density) and \c tDM_CD<T>.
+//! Named \c ρ (the user, 2026-12-10: "How about ChargeDensity::ρ"): a class \c ChargeDensity would shadow its own namespace.
+class ρ
 : public virtual DifferentiableFunction<double>
 {
 public:
@@ -337,7 +344,8 @@ public:
     //! Monotonic logical-clock serial: distinct (or mutated) densities have distinct serials, so a cache
     //! can ask "is this a *different* density than the one I hold?".  TRANSIENT runtime identity (like a
     //! pointer) -- not part of the persisted value, never serialize it.  (Concrete densities stamp this
-    //! from a per-T counter in IrrepCD's impl; a composite forwards to a child.)
+    //! from the ONE program-wide counter, \c NextDensityVersion, so a real and a complex density never share a serial; a
+    //! composite forwards to a child.)
     virtual size_t Version() const=0;
 
     //! Layer-2 SCF-lineage check: am I the live head of my lineage, or a superseded density?  (See Lineage.)
@@ -356,6 +364,12 @@ public:
     //! Client: the XC term at its \f$V_{xc}\f$ build, so the SCF's \c RequirePin28 throws past the seed on a density that is not \f$\rho[D]\f$.
     virtual bool HasNoFitComponent() const {return false;}
 };
+
+//! \brief The T-tagged name of \c ρ, kept DURING THE MOVE (controller 2026-12-10): it adds nothing, but it keeps T deducible
+//! where a signature still carries it (\c ChannelOf, \c GetChannel, \c XCCorrection).  New code names \c ρ.
+template <class T> class tChargeDensity : public virtual ρ {};
+
+inline DensityID::DensityID(const ρ* cd) : itsVersion(cd ? cd->Version() : kNone) {}
 
 //! Mixin that makes a versioned density track its SCF lineage head (see Lineage).  Mixed into the top-level
 //! density the SCFIterator hands the Hamiltonian (tComposite_CD).  A tracked density starts

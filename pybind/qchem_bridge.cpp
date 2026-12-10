@@ -40,6 +40,7 @@ import qchem.BasisSet.Gaussian.Point.Factory;    // BasisSet::Gaussian::Angular 
 import qchem.Calculation;    // Calculation::MakeLevels (the structure-neutral levels, either door)
 import qchem.StateView;      // StateView: a saved state, drawn (qcb_view)
 import qchem.ScalarFunction; // the one field face every sampler reads
+import qchem.ChargeDensity;  // ChargeDensity::ρ: what Driven::Density() answers (Calculation::LastAttemptDensity)
 import qchem.MoleculeCalculation;    // MoleculeCalculation, MoleculeSetup, RunOptions, AcceleratorOptions
 import qchem.AtomCalculation;        // AtomCalculation, AtomSetup: the radial atom (qcb_start_atom, qcb_view_atom)
 import qchem.SolidCalculation;  // SolidCalculation (what deck::Build returns)
@@ -54,12 +55,14 @@ import qchem.BasisMenu;                           // OrbitalBasisOffers: which o
 import qchem.BasisSet.Gaussian.Point.Readers.Gaussian94Import;   // a downloaded basis -> the BasisSetData layout
 
 //! \brief WHAT THE qcb_calc CALLS ASK OF A FINITE SYSTEM'S FACADE, a molecule's or a radial atom's, so one handle drives either.
-//! The base's answers (Converge, Result, SaveState, JudgeState, RestartedFrom, MakeLevels) come through \c Base(); the rest are each
-//! facade's own members under one name here (the facades do not share them on a base: their spellings and their gaps differ).
+//! The base's answers (Converge, Result, SaveState, JudgeState, RestartedFrom, MakeLevels, the last attempt's rho and m) come through
+//! \c Base(); the rest are each facade's own members under one name here (the facades do not share them on a base: their spellings and
+//! their gaps differ).
 extern "C++" struct Driven
 {
     using sf_t     = qchem::ScalarFunction<double>;
-    using df_t     = qchem::DifferentiableFunction<double>;   //!< rho(r) differentiates: qcb_gradient draws its gradient
+    using df_t     = qchem::DifferentiableFunction<double>;
+    using rho_t    = qchem::ChargeDensity::ρ;                  //!< rho(r), its gradient (qcb_gradient) and its charge: no T
     using Observer = qchem::SCFIterator::SCFIterator::Observer;
     virtual ~Driven() = default;
     virtual qchem::tCalculation<double>&       Base()       = 0;
@@ -69,8 +72,10 @@ extern "C++" struct Driven
     virtual bool                    IsConverged()    const = 0;
     virtual size_t                  IterationCount() const = 0;
     virtual const qchem::Structure& GetStructure()   const = 0;
-    virtual const df_t&             Density()        const = 0;
-    virtual const sf_t&             SpinDensity()    const = 0;   //!< m(r); the zero field for an unpolarized (or unconverged atom's) run
+    //! rho(r) and m(r) of the LAST SCF attempt, converged or not: a failed or stopped run still draws (user 2026-12-10: "Users will
+    //! expect to see something").  m is the zero field for an unpolarized run.  THROW before the first attempt (nothing to draw).
+    const rho_t&                    Density()        const {return Base().LastAttemptDensity();}
+    const df_t&                     SpinDensity()    const {return Base().LastAttemptSpinDensity();}
     //! The CURRENT ITERATE's rho (spin: m), built fresh; THROWS when the facade offers none.
     virtual std::unique_ptr<sf_t>   MakeIterateDensity(bool spin) const = 0;
     //! Level \a i's orbital as a 3-D field, in \c MakeLevels' order; null when the facade draws none (out of range included).
@@ -88,8 +93,6 @@ extern "C++" struct DrivenMolecule final : Driven
     bool                    IsConverged()    const override {return calc->IsConverged();}
     size_t                  IterationCount() const override {return calc->IterationCount();}
     const qchem::Structure& GetStructure()   const override {return calc->GetStructure();}
-    const df_t&             Density()        const override {return calc->Density();}
-    const sf_t&             SpinDensity()    const override {return calc->GetSpinDensity();}
     std::unique_ptr<sf_t>   MakeIterateDensity(bool spin) const override
     { return spin ? calc->MakeIterateSpinDensity() : calc->MakeIterateDensity(); }
     const sf_t*             Orbital(size_t i) const override
@@ -102,7 +105,7 @@ extern "C++" struct DrivenMolecule final : Driven
 
 //! A radial atom.  Its gaps are the LIBRARY's, stated here rather than papered over: no current-iterate field (a live 3-D view of an
 //! atom in progress), and no orbital as a 3-D field (OpenWork "Atomic orbitals in the GUI's 3D view: an honest atomic op(r)" -- the
-//! facade's Orbital(i) is a radial function, not chi(r) Y_lm per (i, m)).  Its m(r) is the converged proof's.
+//! facade's Orbital(i) is a radial function, not chi(r) Y_lm per (i, m)).
 extern "C++" struct DrivenAtom final : Driven
 {
     explicit DrivenAtom(std::unique_ptr<qchem::AtomCalculation> c) : calc(std::move(c)) {}
@@ -113,13 +116,6 @@ extern "C++" struct DrivenAtom final : Driven
     bool                    IsConverged()    const override {return calc->IsConverged();}
     size_t                  IterationCount() const override {return calc->IterationCount();}
     const qchem::Structure& GetStructure()   const override {return calc->GetStructure();}
-    const df_t&             Density()        const override {return calc->Density();}
-    const sf_t&             SpinDensity()    const override
-    {
-        static const qchem::ZeroField zero;
-        const auto r = calc->Result();
-        return r ? r.Value().SpinDensity() : zero;
-    }
     std::unique_ptr<sf_t>   MakeIterateDensity(bool) const override
     {
         throw std::runtime_error("the radial atom offers no field of its SCF iterate (a live 3-D view of an atom in progress): "
@@ -823,19 +819,16 @@ int qcb_solid_field(const qcb_solid* h, int spin, int iterate, const int* n3, co
         const qchem::ScopedWorkerThreads threads(h->spec.threads);
         std::unique_ptr<SolidCalculation::sf_t> owned;
         const SolidCalculation::sf_t* f = nullptr;
-        std::optional<decltype(h->calc->Result())> proof;   // the Converged proof's lifetime spans the sampling
         if (iterate)
         {
             owned = spin ? h->calc->MakeIterateSpinDensity() : h->calc->MakeIterateDensity();
             f = owned.get();
         }
-        else
-        {
-            if (!h->attempted) throw std::runtime_error("no SCF has run: there is no converged density yet");
-            proof.emplace(h->calc->Result());
-            if (!*proof) throw std::runtime_error("the SCF did not converge, so there is no converged density (" + describe(proof->Error())
-                                                  + "); its last iterate can be sampled instead");
-            f = spin ? &proof->Value().SpinDensity() : &proof->Value().Density();
+        else   // the LAST ATTEMPT's rho / m, converged or not, as a molecule's and an atom's (user 2026-12-10: "there should be no good
+        {      // reason why solids are different from atoms and molecules when it comes to simply asking for the density"); it THROWS
+               // the library's reason before the first attempt
+            if (spin) f = &h->calc->LastAttemptSpinDensity();
+            else      f = &h->calc->LastAttemptDensity();
         }
         sample_box(f, n3, origin, spacing, out);
         return 1;
@@ -1300,7 +1293,8 @@ extern "C" int qcb_contractions_query(qcb_contractions* h, const char* req, char
                 const qchem::report::Run run(name);           // the driver's bracket; the analysis writes into it
                 h->contractions.Analyze(std::move(kept));
             }
-            // THE RECORD the library filed: the newest "basisTrimAnalysis@<stamp>" (a repeat within one second reuses the key).
+            // THE RECORD the library filed: the newest "basisTrimAnalysis@<stamp>#<seq>" key.  String order is filing order: the stamp
+            // first, then the run counter, zero-padded and never reset (OpenWork 3G, lane B's G5), so every run files its own key.
             const json* rec = nullptr;
             std::string key;
             for (const auto& [k, v] : qchem::report::GlobalReport().items())

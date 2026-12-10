@@ -344,7 +344,11 @@ EnergyBreakdown MoleculeCalculation::ProofEnergyTerms() const {return itsScf->Ge
 double          MoleculeCalculation::ProofCharge()      const {assert(itsDensity); return itsDensity->GetTotalCharge();}
 size_t          MoleculeCalculation::ProofIterations()  const {return itsIterations;}
 const ChargeDensity::tDM_CD<double>& MoleculeCalculation::ProofDensity() const {assert(itsDensity); return *itsDensity;}
-const ScalarFunction<double>&        MoleculeCalculation::ProofSpinDensity() const {return GetSpinDensity();}
+const DifferentiableFunction<double>& MoleculeCalculation::ProofSpinDensity() const
+{
+    assert(itsSpinDensity);
+    return AsDifferentiable(*itsSpinDensity, "MoleculeCalculation::ProofSpinDensity");
+}
 
 // The linear response of the converged state: Reference (R0, orbital basis) + frame (AO <-> MO) + the
 // Hamiltonian's kernel + the dipole probe, solved together by GMRES (qcResponse).  The facade is the one place
@@ -1385,12 +1389,6 @@ Outcome<PESPoint, PESFailure> MoleculeSession::ConvergeAt(const std::optional<rm
 double                 MoleculeCalculation::Energy()      const {return itsScf->GetEnergy().GetTotalEnergy();}
 qchem::EnergyBreakdown MoleculeCalculation::EnergyTerms() const {return itsScf->GetEnergy();}
 
-const MoleculeCalculation::df_t& MoleculeCalculation::Density() const
-{
-    assert(itsDensity);
-    return *itsDensity;
-}
-
 const MoleculeCalculation::df_t& MoleculeCalculation::HOMO() const
 {
     assert(!itsOccupied.empty());
@@ -1398,12 +1396,6 @@ const MoleculeCalculation::df_t& MoleculeCalculation::HOMO() const
 }
 
 const std::vector<MoleculeCalculation::Level>& MoleculeCalculation::GetLevels() const {return itsLevels;}
-
-const MoleculeCalculation::sf_t& MoleculeCalculation::GetSpinDensity() const
-{
-    assert(itsSpinDensity);
-    return *itsSpinDensity;
-}
 
 std::unique_ptr<MoleculeCalculation::sf_t> MoleculeCalculation::MakeIterateDensity() const
 {

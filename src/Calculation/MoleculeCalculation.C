@@ -3,8 +3,8 @@
 //
 // qchem::MoleculeCalculation -- the production front door for a molecular SCF.  It owns the whole object
 // graph (structure copy + EC + basis + Hamiltonian + accelerator + iterator), runs the canonical
-// assemble->converge recipe, and exposes only high-level questions: Energy(), Density(), HOMO(),
-// Orbital(i).  Density and every MO ARE ScalarFunction<double>s, so a caller samples rho(r) or any
+// assemble->converge recipe, and exposes only high-level questions: Energy(), HOMO(), Orbital(i); rho(r) is the
+// base's (Converged::Density(), or LastAttemptDensity() for a picture).  Density and every MO ARE fields, so a caller samples rho(r) or any
 // orbital through one interface (the standout-win that the API-ergonomics review called out).
 //
 // This is the single tested recipe that previously lived only in the QchemTester test scaffold and
@@ -46,7 +46,9 @@ public:
     using Observer   = qchem::SCFIterator::SCFIterator::Observer; //!< void(const IterationRow&): the console's own cells
 
     //! The proof type is the base's (\c tCalculation<double>::Converged, V-FACADE-PARITY P2): one for every kind.  The facade's own
-    //! \c Energy() / \c Density() ... still exist beside it (the pybind bridge and the GUI read them).
+    //! \c Energy() ... still exist beside it (the pybind bridge and the GUI read them).  rho(r) and m(r) are the base's ONLY
+    //! (user 2026-12-10: "no good reason why solids are different from atoms and molecules"): \c Converged::Density() /
+    //! \c SpinDensity(), or \c LastAttemptDensity() / \c LastAttemptSpinDensity() for a picture of a run that did not converge.
 
     //! NO CONVERGING CONSTRUCTOR (V-FACADE-PARITY R8, user 2026-11-17: "60-90% of the run time should not be in a constructor"): the
     //! one path is Setup (\c MoleculeSetup::Resolve / Admit) -> \c Prepare (the build, an Outcome) -> \c Converge (the Go button).
@@ -97,7 +99,7 @@ public:
     static Outcome<std::unique_ptr<StateView>, RestartRefusal> ViewState(const std::string& path, std::shared_ptr<const MoleculeSetup> setup);
 
     //! \c Converge(edit) is the base's template method (V-FACADE-PARITY P3): the setup's \c opts.scf, edited by a one-field override
-    //! (R10).  It invalidates references previously handed out by Density()/HOMO()/Orbital()/Orbitals() -- the wave function is
+    //! (R10).  It invalidates references previously handed out by HOMO()/Orbital()/Orbitals()/LastAttempt*() -- the wave function is
     //! rebuilt -- and any \c Converged from an earlier attempt.
     //! \c Result() (the base's): the outcome of the last attempt ("did not converge in 0 iterations" before the first Converge).
 
@@ -107,7 +109,6 @@ public:
     double                 Energy()      const;   //!< total energy E (hartree)
     qchem::EnergyBreakdown EnergyTerms() const;   //!< the per-term breakdown
 
-    const df_t&      Density()           const [[clang::lifetimebound]];   //!< rho(r): sample directly, also has Gradient()
     const df_t&      HOMO()              const [[clang::lifetimebound]];   //!< highest occupied MO
     const df_t&      Orbital(size_t i)   const [[clang::lifetimebound]];   //!< i-th occupied MO (0 = lowest energy)
     size_t           NumOccupied()       const;
@@ -122,9 +123,6 @@ public:
     //! \brief EVERY MO, virtuals included, in \c MakeLevels' order (ascending in energy, both spin channels interleaved for a polarized
     //! run), so index i here is index i there.  Cached by each Converge; the vector and every \c Level::phi are valid until the NEXT Converge.
     const std::vector<Level>& GetLevels() const [[clang::lifetimebound]];
-    //! \brief m(r) = ρ↑−ρ↓.  An unpolarized run's is the ZERO field (polarized is the general case, unpolarized its
-    //! special case), so a caller needs no null branch.  Cached by each Converge; valid until the next.
-    const sf_t& GetSpinDensity() const [[clang::lifetimebound]];
 
     //! \name THE CURRENT ITERATE, for a client sampling a run IN PROGRESS (the GUI's "grab 3D plot data", OpenWork §2)
     //! rho(r) / m(r) of the wave function's LATEST diagonalisation (this iteration's output density, before any mixing), BUILT
@@ -132,7 +130,7 @@ public:
     //! from the observer (the compute thread, between iterations: the iterator has updated the wave function before it
     //! reports the row) or between Converge calls -- never from another thread while an SCF runs.  THROWS before the first
     //! iteration (a \c Prepare'd run that has not iterated has no orbitals yet).  Public because the binding samples it from
-    //! its row callback, where the cached \c Density() (the CONVERGED state, set after Converge returns) does not exist yet.
+    //! its row callback, where the base's \c LastAttemptDensity() (set after Converge returns) does not exist yet.
     //!@{
     std::unique_ptr<sf_t> MakeIterateDensity()     const;
     std::unique_ptr<sf_t> MakeIterateSpinDensity() const;   //!< the zero field for an unpolarized run
@@ -327,7 +325,8 @@ private:
     double                                ProofCharge()      const override;
     size_t                                ProofIterations()  const override;
     const ChargeDensity::tDM_CD<double>&  ProofDensity()     const [[clang::lifetimebound]] override;
-    const ScalarFunction<double>&         ProofSpinDensity() const override;
+    const DifferentiableFunction<double>& ProofSpinDensity() const override;
+    bool                                  HoldsDensity()     const override {return itsDensity!=nullptr;}
     //!@}
     typedef std::pair<double, const df_t*> occ_t;   //!< (eigen-energy, orbital) for HOMO/Orbital(i)
     void RebuildSampling();   //!< after a Converge: own a fresh density + sort the occupied MOs

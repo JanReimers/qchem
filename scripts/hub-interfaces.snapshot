@@ -239,11 +239,12 @@ namespace qchem::ChargeDensity {
     struct NoHF_Pair {
     };
     template <class T> using HF_PairBase = std::conditional_t<std::is_same_v<T,double>, tHF_Pair_CD<double>, NoHF_Pair>;
+    class ρ;
     template <class T> class tChargeDensity;
     template <class T> class tDM_CD;
     class DensityID {
     public:
-        template <class T> explicit DensityID(const tChargeDensity<T>* cd);
+        explicit DensityID(const ρ* cd);
         bool operator==(const DensityID&) const=default;
         bool IsNone() const;
     private:
@@ -291,7 +292,7 @@ namespace qchem::ChargeDensity {
     using cStatic_CC = tStatic_CC<dcmplx>;
     using rDynamic_CC = tDynamic_CC<double>;
     using cDynamic_CC = tDynamic_CC<dcmplx>;
-    template <class T> class tChargeDensity : public virtual DifferentiableFunction<double> {
+    class ρ : public virtual DifferentiableFunction<double> {
     public:
         virtual double GetTotalCharge() const=0;
         virtual void ReScale(double factor) =0;
@@ -302,6 +303,9 @@ namespace qchem::ChargeDensity {
         virtual void JoinLineage(const LineagePtr&);
         virtual bool HasNoFitComponent() const;
     };
+    template <class T> class tChargeDensity : public virtual ρ {
+    };
+    inline DensityID::DensityID(const ρ* cd);
     template <class T> class tLineageTracked : public virtual tChargeDensity<T> {
         LineagePtr itsLineage;
     protected:
