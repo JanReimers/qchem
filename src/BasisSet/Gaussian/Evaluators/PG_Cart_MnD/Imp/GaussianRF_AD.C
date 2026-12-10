@@ -383,9 +383,9 @@ double ThreeCAt(const double* x, const ThreeCCtx* c)
                         if (w==0.0) continue;
                         for (size_t u=0;u<c->nt;u++)
                         {
-                            const Polarization& pu=c->pt[u];
+                            const Polarization pu=c->pt[u];
                             const double* h=c->hc+c->hcOff[k*c->nt+u];
-                            auto Hc=[h,&pu](const Polarization& q3){ return h[(size_t(q3.n)*(pu.l+1)+q3.l)*(pu.m+1)+q3.m]; };
+                            auto Hc=[h,pu](const Polarization& q3){ return h[(size_t(q3.n)*(pu.l+1)+q3.l)*(pu.m+1)+q3.m]; };
                             t += w*c->ct[u]*PairRepulsion3C(H2,gp.p,gp.Eij,c->ec[k],c->pa[p],c->pb[q],pu,*c->NLMs,Hc,Rof);
                         }
                     }
