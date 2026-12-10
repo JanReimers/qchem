@@ -309,10 +309,18 @@ template <class F> std::string RefusedBy(const std::string& what, const std::str
 template <class C> std::string AnswersAnOutcome(C& calc, double N)
 {
     std::ostringstream why;
+    // THE LAST ATTEMPT, through the T-free base (user 2026-12-10): every kind draws rho and m the same way, as a ChargeDensity::ρ.
+    const Calculation& base=calc;
+    try { (void)base.LastAttemptDensity(); why << "LastAttemptDensity answered before any attempt; "; } catch (const std::logic_error&) {}
+    try { (void)base.LastAttemptSpinDensity(); why << "LastAttemptSpinDensity answered before any attempt; "; } catch (const std::logic_error&) {}
     try
     {
         qchem::BoundedSCF bounded("the outcome cell's FAILING attempt: one iteration, so Converge must answer an SCFFailure");
         auto r=calc.Converge([](SCFParams& p){ p.NMaxIter=1; });
+        // A failed attempt has no answers but still a picture: its rho, with its charge, through the T-free face.
+        const ChargeDensity::ρ& rho=base.LastAttemptDensity();
+        if (std::fabs(rho.GetTotalCharge()-N)>1e-6) why << "the failed attempt's drawn rho holds " << rho.GetTotalCharge() << " electrons, the run has " << N << "; ";
+        if (base.LastAttemptSpinDensity()(rvec3_t(0.31,0.17,-0.12))!=0.0) why << "the failed attempt's m(r) is not zero on an UNPOLARIZED run; ";
         if (r) why << "a 1-iteration attempt answered a proof; ";
         else if (r.Error().iterations!=1) why << "the failure counts " << r.Error().iterations << " iterations, not 1; ";
         // V-FACADE-HOIST (a): every kind keeps its last iterate's row, so a run that misses its gates says by how much.
@@ -333,6 +341,7 @@ template <class C> std::string AnswersAnOutcome(C& calc, double N)
     for (const rvec3_t& p : {rvec3_t(0,0,0), rvec3_t(0.31,0.17,-0.12), rvec3_t(1.1,0.53,0.21)})
         if (r->SpinDensity()(p)!=0.0) why << "m(r) is " << r->SpinDensity()(p) << " on an UNPOLARIZED run; ";
     if (r->IterationCount()==0) why << "the proof counts 0 iterations; ";
+    if (&base.LastAttemptDensity()!=static_cast<const ChargeDensity::ρ*>(&r->Density())) why << "a converged run's last attempt is not its proof's density; ";
     return why.str();
 }
 

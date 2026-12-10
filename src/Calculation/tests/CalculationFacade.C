@@ -219,6 +219,8 @@ TEST(CalculationFacade, ConvergeIsAnOutcomeTheAnswersLiveOnTheProof)
     ASSERT_FALSE(F);
     // A failed run has no answers, but it still has a PICTURE (user 2026-12-10: "Users will expect to see something").
     EXPECT_GT(cut->LastAttemptDensity()(rvec3_t(0.0, 0.0, 0.0)), 0.0) << "the last attempt's rho is drawable at the oxygen";
+    const qchem::ChargeDensity::ρ& rho=cut->LastAttemptDensity();   // no T: rho, its gradient and its charge
+    EXPECT_NEAR(rho.GetTotalCharge(), 10.0, 1e-8) << "the picture still holds water's 10 electrons";
     EXPECT_EQ(cut->LastAttemptSpinDensity()(rvec3_t(0.0, 0.0, 0.3)), 0.0) << "unpolarized: the zero field";
     EXPECT_EQ(F.Error().why, SCFFailure::Why::NotConverged);
     EXPECT_EQ(F.Error().iterations, 1u);

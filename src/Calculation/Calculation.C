@@ -112,12 +112,13 @@ public:
 
     //! \name THE LAST ATTEMPT, AS A PICTURE (user 2026-12-10: "Users will expect to see something")
     //! \brief rho(r) / m(r) of the LAST SCF attempt, converged or not: what a GUI draws when a run failed or was stopped.  A PICTURE,
-    //! never a number: the answers (energy, charge, the density AS a density) live only on \c tCalculation<T>::Converged, which a
-    //! failed run never mints (OpenWork N1/T1).  The same face as the proof's (\c ProofDensity / \c ProofSpinDensity, so the compiler
+    //! never a number: the answers (energy, charge, the density AS a density matrix) live only on \c tCalculation<T>::Converged, which a
+    //! failed run never mints (OpenWork N1/T1).  rho is a \c ChargeDensity::ρ (its gradient, its charge: no T), m(r) a
+    //! \c DifferentiableFunction.  The same faces as the proof's (\c ProofDensity / \c ProofSpinDensity, so the compiler
     //! polices both), defined ONCE here for every kind; m(r) is the zero field for an unpolarized run.  THROWS before the first attempt
     //! (no SCF has run, so there is nothing to draw).  Valid until the next \c Converge.
     //!@{
-    const DifferentiableFunction<double>& LastAttemptDensity()     const [[clang::lifetimebound]];
+    const ChargeDensity::ρ&         LastAttemptDensity()     const [[clang::lifetimebound]];
     const DifferentiableFunction<double>& LastAttemptSpinDensity() const [[clang::lifetimebound]];
     //!@}
 
@@ -126,7 +127,7 @@ protected:
     //! will police this for us.")  Read only through \c tCalculation<T>::Converged (after a converged attempt) or \c LastAttempt* (after
     //! any), so a caller never reaches them without a state.  \c tCalculation<T> narrows \c ProofDensity to \c tDM_CD<T>.
     //!@{
-    virtual const DifferentiableFunction<double>& ProofDensity()     const = 0;
+    virtual const ChargeDensity::ρ&         ProofDensity()     const = 0;
     //! m(r): the kind's own when polarized, else the zero field.
     virtual const DifferentiableFunction<double>& ProofSpinDensity() const = 0;
     //! TRUE once an SCF attempt has left a density (\c LastAttempt*'s precondition).

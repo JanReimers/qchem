@@ -508,7 +508,7 @@ Outcome<RestartSummary, RestartRefusal> Calculation::JudgeRestart(SavedState& sa
 
 const RunOptions& Calculation::Options() const {return GetSetup().opts;}
 
-const DifferentiableFunction<double>& Calculation::LastAttemptDensity() const
+const ChargeDensity::ρ& Calculation::LastAttemptDensity() const
 {
     if (!AttemptLeftDensity())
         throw std::logic_error("Calculation::LastAttemptDensity: no SCF attempt has run yet, so there is no density to draw");
