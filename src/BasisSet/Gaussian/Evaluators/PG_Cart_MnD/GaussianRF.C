@@ -287,33 +287,60 @@ inline ThreeCentreProduct MakeThreeCentreProduct(double a, const rvec3_t& A, dou
     double Eabc = std::pow(Pi/alphaQ,1.5)*std::exp( -(a*b*AB*AB + a*c*AC*AC + b*c*BC*BC) / alphaQ );
     return {alphaQ, Q-A, Q-B, Q-C, Eabc};
 }
+//! \brief THE c-SIDE CONTRACTION of the 3-centre Coulomb (ab|c) at one Hermite index \a nlm of the pair:
+//! \f$V_c(nlm)=\sum_{n'l'm'\le p_c} H_c(n'l'm')\,R(nlm+n'l'm')\f$.  It depends on the primitive TRIPLE (through R), c's component
+//! \a pc and \a nlm -- never on the pair's components (pa, pb) -- so a block caller computes it ONCE per (triple, pc) and reuses it for
+//! every (pa, pb) (lane S L3, 2026-12-10: 36x fewer contractions on a d-d pair).  ONE definition, for \c PairRepulsion3C (lazily, per
+//! call) and the block kernels (hoisted).
+template <class Hc_t, class R_t>
+inline double Repulsion3CContractR(const Polarization& nlm, const Polarization& pc, Hc_t&& Hc, R_t&& R)
+{
+    double Rs = 0.0;
+    for (int n=0; n<=pc.n; n++)
+        for (int l=0; l<=pc.l; l++)
+            for (int m=0; m<=pc.m; m++)
+            {
+                const Polarization NLMp(n,l,m);
+                Rs += Hc(NLMp)*R(nlm+NLMp);
+            }
+    return Rs;
+}
+//! The (ab|c) prefactor's c-dependent part, \f$\pm1/(p\,c\sqrt{p+c})\f$ (the sign of c's total angular momentum).
+inline double Repulsion3CFactor(double p, double c, const Polarization& pc)
+{
+    double factor = 1.0/(p*c*std::sqrt(p+c));
+    return (pc.GetTotalL()%2) ? -factor : factor;
+}
+//! \brief THE PAIR SIDE of (ab|c): \f$\sum_{nlm\le p_a+p_b} H_2(nlm,p_a,p_b)\,V_c(nlm)\f$ times \f$2\pi^{5/2}E_{ij}\f$ and \a factor, with
+//! \a V(i) the c-side contraction at \a NLMs[i] (\c Repulsion3CContractR): called only for the nlm the index guard keeps, so a lazy \a V
+//! does exactly the work the unsplit kernel did.  The summands and their order are the unsplit kernel's, so a hoisted \a V gives the SAME
+//! bits.
+template <class V_t>
+inline double PairRepulsion3CDot(const Hermite2& H2, double Eij, double factor, const Polarization& pa, const Polarization& pb,
+                                 const std::vector<Polarization>& NLMs, V_t&& V)
+{
+    const Polarization Pab = pa+pb;
+    double s = 0.0;
+    for (size_t i=0; i<NLMs.size(); i++)
+    {
+        const Polarization& nlm=NLMs[i];
+        if (nlm > Pab) continue;   // an INDEX guard
+        const double hab = H2(nlm,pa,pb);
+        s += hab*V(i);
+    }
+    return s * 2*Pi52 * Eij*factor;
+}
 //! \brief THE 3-CENTRE COULOMB (ab|c) OF ONE PRIMITIVE TRIPLE, from the pair's Hermite block \a H2 (product exponent \a p, prefactor
 //! \a Eij), c's exponent \a c, its Hermite1 coefficients through \a Hc(NLM'), and the Hermite-Coulomb table through \a R(NLM): ONE
-//! definition, for the cached PrimGaussian::Repulsion3C and the cache-free twin Enzyme differentiates.  NO zero-value skips on \a H2
-//! or on the R sum (the cached kernel had them): a value zero by symmetry has a derivative that is not.
+//! definition, for the cached PrimGaussian::Repulsion3C and the cache-free twin Enzyme differentiates -- the composition of
+//! \c Repulsion3CContractR and \c PairRepulsion3CDot, allocation-free.  NO zero-value skips on \a H2 or on the R sum (the cached kernel
+//! had them): a value zero by symmetry has a derivative that is not.
 template <class Hc_t, class R_t>
 inline double PairRepulsion3C(const Hermite2& H2, double p, double Eij, double c, const Polarization& pa, const Polarization& pb,
                               const Polarization& pc, const std::vector<Polarization>& NLMs, Hc_t&& Hc, R_t&& R)
 {
-    const Polarization Pab = pa+pb;
-    double s = 0.0;
-    for (const Polarization& nlm : NLMs)
-    {
-        if (nlm > Pab) continue;   // an INDEX guard
-        const double hab = H2(nlm,pa,pb);
-        double Rs = 0.0;
-        for (int n=0; n<=pc.n; n++)
-            for (int l=0; l<=pc.l; l++)
-                for (int m=0; m<=pc.m; m++)
-                {
-                    const Polarization NLMp(n,l,m);
-                    Rs += Hc(NLMp)*R(nlm+NLMp);
-                }
-        s += hab*Rs;
-    }
-    double factor = 1.0/(p*c*std::sqrt(p+c));
-    factor = (pc.GetTotalL()%2) ? -factor : factor;
-    return s * 2*Pi52 * Eij*factor;
+    return PairRepulsion3CDot(H2, Eij, Repulsion3CFactor(p, c, pc), pa, pb, NLMs,
+                              [&](size_t i){ return Repulsion3CContractR(NLMs[i], pc, Hc, R); });
 }
 
 //! \brief \f$\lambda=2\pi^{5/2}E_{ab}E_{cd}/(p\,q\sqrt{p+q})\f$ of a primitive quartet (M&D 3.31, 2.25), from the two pairs' exponent sums

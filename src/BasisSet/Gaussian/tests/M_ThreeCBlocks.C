@@ -34,10 +34,18 @@ struct Atom { int Z; rvec3_t R; };
 const std::vector<Atom> theH2O2{{8,{-1.322808,0,0}}, {8,{1.322808,0,0}}, {1,{-0.949557,1.520749,0.878005}}, {1,{0.949557,-1.520749,0.878005}}};
 
 //! Every <ab|c> of both fit tensors against the per-element kernels, exactly.  \a file empty = the registered DZVP.
-void GroupedIsElementwise(const char* what, const std::string& file, bool expectGroups)
+//! The largest l among a block's shells (Cartesian: a shell of l holds (l+1)(l+2)/2 functions).
+int MaxL(const MnD& e)
+{
+    int L=0;
+    for (const auto& [b, x] : e.LMultipletRanges()) { int l=0; while ((l+1)*(l+2)/2 < int(x-b)) ++l; L=std::max(L,l); }
+    return L;
+}
+void GroupedIsElementwise(const char* what, const std::string& file, bool expectGroups, const std::vector<Atom>& atoms=theH2O2,
+                          int minFitL=0)
 {
     Molecule mol;
-    for (const Atom& a : theH2O2) mol.Insert(Site{.Z=a.Z, .R=a.R});
+    for (const Atom& a : atoms) mol.Insert(Site{.Z=a.Z, .R=a.R});
     std::shared_ptr<const BasisSet::Real_BS> bs(file.empty() ? Factory(BasisSetData::DZVP, &mol, Engine::MnD, Angular::Cartesian)
                                                              : FactoryFromFile(file, &mol, Engine::MnD, Angular::Cartesian));
     const qcMesh::MeshParams mesh{.radial=qcMesh::RadialKind::MHL, .nRadial=30, .mhl_m=2, .mhl_alpha=2.0,
@@ -53,6 +61,7 @@ void GroupedIsElementwise(const char* what, const std::string& file, bool expect
         const auto* ecd=dynamic_cast<const MnD*>(cd.get());
         const auto* esf=dynamic_cast<const MnD*>(sf.get());
         ASSERT_TRUE(ecd && esf) << what;
+        EXPECT_GE(MaxL(*ecd), minFitL) << what << ": the Coulomb fit must reach l " << minFitL << " for this case to cover it";
         const size_t N=e->size();
         const auto t0=std::chrono::steady_clock::now();
         const PairProjection<double>& R=ibs->Repulsion3C(*cd);
@@ -122,6 +131,50 @@ void ThreadedIsSerial(const char* what, const std::string& file, int workers)
 } // namespace
 
 TEST(M_ThreeCBlocks, TheGroupBlockedFitTensorsAreTheElementwiseOnes_GeneralContraction) {GroupedIsElementwise("H2O2 molopt", "dzvp_molopt_gth.bsd", true);}
+//! The TeF6 test's own basis (lane S L3, 2026-12-10, the c-side contraction hoisted per (triple, pc)): Te's DZVP-MOLOPT-SR d shells
+//! against its Coulomb fit (to d), F's p, on one Te-F bond.
+TEST(M_ThreeCBlocks, TheGroupBlockedFitTensorsAreTheElementwiseOnes_TeF)
+{
+    const double d=1.82/0.529177210903;
+    GroupedIsElementwise("TeF molopt-sr", "dzvp_molopt_sr_gth.bsd", true, {{52,{0,0,0}}, {9,{d,0,0}}}, 2);
+}
+//! s, p, d AND f IN EVERY SLOT (lane S L3): no fit set here carries f, so the orbital block serves as a, b AND c -- Be's f and O's d of
+//! dzvp_test -- and every group triple of NR_Evaluator::RepulsionThreeCGroupBlock is the per-element RepulsionThreeC, bit for bit.
+TEST(M_ThreeCBlocks, EveryGroupTripleThroughFIsTheElementwiseKernel)
+{
+    Molecule mol;
+    mol.Insert(Site{.Z=4, .R={0,0,0}});
+    mol.Insert(Site{.Z=8, .R={2.5,0.3,-0.2}});
+    std::shared_ptr<const BasisSet::Real_BS> bs(FactoryFromFile("dzvp_test.bsd", &mol, Engine::MnD, Angular::Cartesian));
+    for (auto ibs : const_cast<BasisSet::Real_BS&>(*bs).Iterate<BasisSet::Real_DFT_OIBS>())
+    {
+        const auto* e=dynamic_cast<const MnD*>(ibs);   // a test may cheat
+        ASSERT_TRUE(e);
+        ASSERT_GE(MaxL(*e), 3) << "the block must reach f for this gate to cover it";
+        const auto& G=e->LContractionGroups();
+        const auto  S=e->LMultipletRanges();
+        size_t checked=0, bad=0;
+        std::vector<double> out;
+        for (size_t ga=0;ga<G.size();ga++) for (size_t gb=0;gb<G.size();gb++) for (size_t gc=0;gc<G.size();gc++)
+        {
+            auto members=[&](size_t g){ return G[g].second-G[g].first; };
+            auto comps  =[&](size_t g){ return S[G[g].first].second-S[G[g].first].first; };
+            const size_t ma=members(ga), mb=members(gb), mc=members(gc), na=comps(ga), nb=comps(gb), nc=comps(gc);
+            out.assign(ma*mb*mc*na*nb*nc, 0.0);
+            e->RepulsionThreeCGroupBlock(ga, *e, gb, *e, gc, out.data());
+            for (size_t ia=0;ia<ma;ia++) for (size_t ib=0;ib<mb;ib++) for (size_t ic=0;ic<mc;ic++)
+                for (size_t a=0;a<na;a++) for (size_t b=0;b<nb;b++) for (size_t c=0;c<nc;c++, ++checked)
+                {
+                    const size_t m=(ia*mb+ib)*mc+ic, q=(a*nb+b)*nc+c;
+                    const size_t fa=S[G[ga].first+ia].first+a, fb=S[G[gb].first+ib].first+b, fc=S[G[gc].first+ic].first+c;
+                    if (out[m*na*nb*nc+q]!=e->RepulsionThreeC(fa, *e, fb, *e, fc)) ++bad;
+                }
+        }
+        std::printf("  [3C blocks spdf] Be-O dzvp_test, max l %d: %zu entries over %zu^3 group triples, %zu differ\n", MaxL(*e), checked, G.size(), bad);
+        EXPECT_EQ(bad, 0u) << "a group triple through f is not the per-element kernel bit for bit";
+        break;
+    }
+}
 TEST(M_ThreeCBlocks, TheGroupBlockedFitTensorsAreTheElementwiseOnes_Segmented)          {GroupedIsElementwise("H2O2 dzvp", "", false);}
 TEST(M_ThreeCBlocks, TheThreadedFillIsTheSerialOne)
 {

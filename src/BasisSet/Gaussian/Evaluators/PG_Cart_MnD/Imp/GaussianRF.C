@@ -747,18 +747,36 @@ void GaussianRF::Repulsion3CGroupBlock(const GaussianRF* const* ra, size_t ma, c
     const size_t n=na*nb*nc, M=ma*mb*mc;
     for (size_t q=0;q<M*n;q++) out[q]=0.0;
     std::vector<double> t(n);
+    std::vector<double> V;     // c's side, Repulsion3CContractR at every nlm of the pair, per c component: ONCE per (triple, pc), not per (pa, pb)
+    std::vector<double> fac(nc);
     RNLM R;   // scratch, rebuilt per primitive triple (each is met once here: a store would only insert)
     for (size_t i=0;i<ni;++i)
         for (size_t j=0;j<nj;++j)
         {
             const Ω& ab=*abT.itsΩ[i*nj+j];                                                   // ONCE per ab primitive pair
+            const std::vector<Polarization>& NLMs=Ω::GetNMLs(ab.Ltotal);
+            const size_t nN=NLMs.size();
+            V.resize(nN*nc);
             for (size_t k=0;k<nk;++k)
             {
                 const PrimGaussian* gc=C.itsPrims[k].get();
                 BuildRNLM(ab.GetGData(), gc->GetGData(), R);                                 // ONCE per primitive triple
+                const Hermite1& Hc=gc->GetH1();
+                // THE HOIST (lane S L3, 2026-12-10): c's contraction is the same for every (pa, pb); the pair side reads it back.  Every
+                // value is PrimGaussian::Repulsion3C's, bit for bit (PairRepulsion3CDot: the same summands in the same order).
+                for (size_t c=0;c<nc;c++)
+                {
+                    fac[c]=Repulsion3CFactor(ab.αₚ, gc->GetExponent(), pc[c]);
+                    for (size_t u=0;u<nN;u++)
+                        V[c*nN+u]=Repulsion3CContractR(NLMs[u], pc[c], [&](const Polarization& q){return Hc(q,pc[c]);},
+                                                       [&R](const Polarization& q){return R(q);});
+                }
                 size_t q=0;
                 for (size_t a=0;a<na;a++) for (size_t b=0;b<nb;b++) for (size_t c=0;c<nc;c++,q++)
-                    t[q]=PrimGaussian::Repulsion3C(ab, R, gc, pa[a], pb[b], pc[c]);
+                {
+                    const double* Vc=V.data()+c*nN;
+                    t[q]=PairRepulsion3CDot(ab.H2, ab.Eij, fac[c], pa[a], pb[b], NLMs, [Vc](size_t u){return Vc[u];});
+                }
                 double* o=out;
                 for (size_t ia=0;ia<ma;ia++) for (size_t ib=0;ib<mb;ib++) for (size_t ic=0;ic<mc;ic++, o+=n)
                 {
