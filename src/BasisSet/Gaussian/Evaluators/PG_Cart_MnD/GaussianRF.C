@@ -332,15 +332,26 @@ inline double PairRepulsion3CDot(const Hermite2& H2, double Eij, double factor, 
 }
 //! \brief THE 3-CENTRE COULOMB (ab|c) OF ONE PRIMITIVE TRIPLE, from the pair's Hermite block \a H2 (product exponent \a p, prefactor
 //! \a Eij), c's exponent \a c, its Hermite1 coefficients through \a Hc(NLM'), and the Hermite-Coulomb table through \a R(NLM): ONE
-//! definition, for the cached PrimGaussian::Repulsion3C and the cache-free twin Enzyme differentiates -- the composition of
-//! \c Repulsion3CContractR and \c PairRepulsion3CDot, allocation-free.  NO zero-value skips on \a H2 or on the R sum (the cached kernel
+//! definition, for the cached PrimGaussian::Repulsion3C and the cache-free twin Enzyme differentiates -- \c PairRepulsion3CDot over
+//! \c Repulsion3CContractR, allocation-free.  NO zero-value skips on \a H2 or on the R sum (the cached kernel
 //! had them): a value zero by symmetry has a derivative that is not.
 template <class Hc_t, class R_t>
 inline double PairRepulsion3C(const Hermite2& H2, double p, double Eij, double c, const Polarization& pa, const Polarization& pb,
                               const Polarization& pc, const std::vector<Polarization>& NLMs, Hc_t&& Hc, R_t&& R)
 {
-    return PairRepulsion3CDot(H2, Eij, Repulsion3CFactor(p, c, pc), pa, pb, NLMs,
-                              [&](size_t i){ return Repulsion3CContractR(NLMs[i], pc, Hc, R); });
+    // The pair sum of PairRepulsion3CDot written out, with the c-side contraction inline: NO closure over Hc and R.  A closure wrapping
+    // them (as the lazy V of PairRepulsion3CDot) stores their pointers, and clang 23's Enzyme warns "Mismatched activity" on the cache-free
+    // twin (land60, 2026-12-10; cf. 13ec4dc16).  The summands and their order are PairRepulsion3CDot's, so the two give the same bits:
+    // M_ThreeCBlocks gates the block kernels against this one bit for bit over s..f.
+    const Polarization Pab = pa+pb;
+    double s = 0.0;
+    for (size_t i=0; i<NLMs.size(); i++)
+    {
+        const Polarization& nlm=NLMs[i];
+        if (nlm > Pab) continue;   // an INDEX guard
+        s += H2(nlm,pa,pb)*Repulsion3CContractR(nlm, pc, Hc, R);
+    }
+    return s * 2*Pi52 * Eij*Repulsion3CFactor(p, c, pc);
 }
 
 //! \brief \f$\lambda=2\pi^{5/2}E_{ab}E_{cd}/(p\,q\sqrt{p+q})\f$ of a primitive quartet (M&D 3.31, 2.25), from the two pairs' exponent sums
