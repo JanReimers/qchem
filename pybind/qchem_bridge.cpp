@@ -819,19 +819,16 @@ int qcb_solid_field(const qcb_solid* h, int spin, int iterate, const int* n3, co
         const qchem::ScopedWorkerThreads threads(h->spec.threads);
         std::unique_ptr<SolidCalculation::sf_t> owned;
         const SolidCalculation::sf_t* f = nullptr;
-        std::optional<decltype(h->calc->Result())> proof;   // the Converged proof's lifetime spans the sampling
         if (iterate)
         {
             owned = spin ? h->calc->MakeIterateSpinDensity() : h->calc->MakeIterateDensity();
             f = owned.get();
         }
-        else
-        {
-            if (!h->attempted) throw std::runtime_error("no SCF has run: there is no converged density yet");
-            proof.emplace(h->calc->Result());
-            if (!*proof) throw std::runtime_error("the SCF did not converge, so there is no converged density (" + describe(proof->Error())
-                                                  + "); its last iterate can be sampled instead");
-            f = spin ? &proof->Value().SpinDensity() : &proof->Value().Density();
+        else   // the LAST ATTEMPT's rho / m, converged or not, as a molecule's and an atom's (user 2026-12-10: "there should be no good
+        {      // reason why solids are different from atoms and molecules when it comes to simply asking for the density"); it THROWS
+               // the library's reason before the first attempt
+            if (spin) f = &h->calc->LastAttemptSpinDensity();
+            else      f = &h->calc->LastAttemptDensity();
         }
         sample_box(f, n3, origin, spacing, out);
         return 1;
