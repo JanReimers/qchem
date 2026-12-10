@@ -406,7 +406,7 @@ struct SetPointInput
 };
 
 class GaussianRF
-    : public virtual ScalarFunction<double>
+    : public virtual DifferentiableFunction<double>
     , public virtual Streamable
 {
 public:

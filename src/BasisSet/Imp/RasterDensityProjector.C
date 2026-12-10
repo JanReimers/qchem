@@ -46,7 +46,7 @@ public:
     const qcMesh::MatrixForward<dcmplx>& Forward(const Orbital_DFT_IBS<dcmplx,dcmplx>& orb) const override {return Raw<dcmplx>(orb);}
     //! A density with no D: its field's own raster values (a mixer's shadow, or none for a seed).  A field without the face has no
     //! raster values to give, and sampling it here would quietly turn "raw" into "sampled" (pin 28): THROWS.
-    Projections ProjectField(const ScalarFunction<double>& f) const override
+    Projections ProjectField(const DifferentiableFunction<double>& f) const override
     {
         // A cross-cast between abstract faces, the one seam there is (as the ρ̃ projector's AnalyticFourier).
         if (auto* rv=dynamic_cast<const RasterValuedField*>(&f)) return Projections(rv->RasterValues(*itsSF));

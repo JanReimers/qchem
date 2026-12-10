@@ -94,15 +94,19 @@ rvec_t FourierMixCD::operator()(const rvec3vec_t& r) const
     return SampleWith(*s, itsRho, r.size(), itsScale);
 }
 
-// grad rho(r) = Sum_G i G rho-tilde(G) e^{iG.r} -- a two-line addition to the loop above, deliberately NOT
-// written: nothing on the periodic path is a GGA or a gradient plotter, so an implementation here would be
-// untested code.  Throwing keeps the FIRST such consumer honest; returning a silent zero (the shape this
-// replaced) would hand it a plausible-looking wrong field instead (R1.4).
-rvec3_t FourierMixCD::Gradient(const rvec3_t&) const
+// grad rho(r) = Sum_G i G rho-tilde(G) e^{iG.r}: the pointwise series above, differentiated term by term (V-SCALARFUNCTION-GRADIENT,
+// user 2026-12-09: "densities all differentiate"; FD-gated in UTChargeDensity).  Pointwise only, as the reference operator() is: a GUI /
+// diagnostic path (a GGA refuses a Kerker-mixed density, policy GGARoute).
+rvec3_t FourierMixCD::Gradient(const rvec3_t& r) const
 {
-    throw std::logic_error("FourierMixCD::Gradient: grad(rho) is not implemented for a G-space density "
-                           "(the periodic path is LDA-only).  Implement the i*G sum here, or ask the "
-                           "density through a gradient-capable face.");
+    dcmplx gx(0.0), gy(0.0), gz(0.0);
+    for (const auto& [dm, rt] : itsRho)
+    {
+        const rvec3_t G = itsRecip.GetCell().ToCartesian(rvec3_t(dm));
+        const dcmplx  t = dcmplx(0.0, 1.0) * dcmplx(rt) * std::exp(dcmplx(0.0, G*r));   // i rho-tilde(G) e^{iG.r}
+        gx += G.x*t; gy += G.y*t; gz += G.z*t;
+    }
+    return rvec3_t(itsScale*std::real(gx), itsScale*std::real(gy), itsScale*std::real(gz));
 }
 
 void FourierMixCD::ReScale(double factor)

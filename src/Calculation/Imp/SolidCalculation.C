@@ -3356,7 +3356,7 @@ Outcome<SolidCalculation::XCSamplerAudit, std::string> SolidCalculation::AuditXC
         }
     // THE WHOLE MATRIX: H_ref = sum_g w phi_i^* phi_j v(rho[D]) from each block's own values at L0's points, chunk by chunk (the points are
     // the raster's own voxels: its Sample of the coordinate functions), against the production gather of the production v.
-    struct Coordinate : public ScalarFunction<double>
+    struct Coordinate : public DifferentiableFunction<double>
     {
         int c=0;
         double         operator()(const rvec3_t& r) const override {return c==0 ? r.x : c==1 ? r.y : r.z;}

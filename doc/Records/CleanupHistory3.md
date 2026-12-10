@@ -1995,3 +1995,36 @@ commit message).  The solid golden is the unpolarized table, byte-identical.  Ga
 `EigenRows.PolarizedRowsPairLevelsOfTheSameDegeneracyAcrossAnExchangeReordering` (the O₂ case),
 `EigenRows.ADegenerateGroupTheOtherChannelSplitsPrintsAlone`.
 
+## V-SCALARFUNCTION-GRADIENT ✅ (lane A 2026-12-09, lane-a-floorlinear 37c9b8b59)
+
+The row, verbatim:
+
+> | **V-SCALARFUNCTION-GRADIENT** (user 2026-12-09, asked "what's wrong with ScalarFunction<T>?" when the raster GGA put ∇ρ behind the separate `tDensityGradientSampler` face; "Yes, log it") | `ScalarFunction<T>` (`src/Math/ScalarFunction.C`) makes `Gradient(r)` PURE VIRTUAL, so every value-only field must override it, and several do so by THROWING: `PeriodicIrrepCD` (IrrepCD.C:669), `FourierMixCD` (FourierMixCD.C:102), `SampledField`, `VlocField`, `BetaYlmField`.  An interface that some implementers cannot honour is an ISP/LSP defect: a client calling `Gradient` on a ScalarFunction cannot know whether it will throw, so gradient consumers route around it (the GGA uses `tDensityGradientSampler` instead).  Proposed: split a VALUE face from a GRADIENT face; only fields that can differentiate implement the second, and a consumer that needs ∇ asks for that face (an abstract→abstract cast or a constructor demand), so a missing gradient is a setup refusal, not a run-time throw. | Touches the ChargeDensity HUB (tier-1, needs a design discussion with the user first) and ~78 overrides.  Next: a lane surveys the overrides (implements / throws / never called), lists the gradient consumers, and brings the hub diff to the user. |
+
+**The ruling** (user 2026-12-09, on the survey `doc/Records/ScalarFunctionGradientSurvey.md`): (1) "H1: densities all differentiate";
+(2) the name "DifferentiableFunction<T>"; (3) "Change the hub signature (ii)"; (4) the never-called honest implementations: "Keep them".
+
+**Done.**
+- `qchem.ScalarFunction`: `ScalarFunction<T>` is the VALUE face (value, batch value, `SampleOn`); `DifferentiableFunction<T> : virtual
+  ScalarFunction<T>` adds `Gradient`.  A consumer that needs ∇f demands the second, so a field without a gradient is a compile error.
+- Hub (snapshot regenerated in 37c9b8b59): `tChargeDensity<T>` and `tSpinDensity<T>` derive `DifferentiableFunction<double>`.
+  `PairProjector<double|dcmplx>::ProjectField` takes `const DifferentiableFunction<double>&` (its only caller is
+  `tChargeDensity::Project`), so `DeltaGradientProjector` reads the field's gradient with no cast and no throw.
+- WRITTEN, both formerly throwing: `PeriodicIrrepCD::Gradient` = Re[∇φᵀ D φ* + φᵀ D ∇φ*] over the block basis's own gradient;
+  `FourierMixCD::Gradient` = Σ iG c e^{iG·r}.
+- DELETED: the throwing `Gradient` of `SampledField`, `VlocField`, both `BetaYlmField`s; `scfrun`'s silent-zero `ValenceDensity`
+  gradient; 25 never-called test zero stubs; `SizedField`'s forwarder.
+- KEPT on the gradient face (honest, some never called): `TOrbital`, `GaussianRF`, the ortho fitter's field, the seed sums,
+  `ZeroField`, the three coordinate fields, `StateView`'s two fields.  `MoleculeCalculation::Density` / `HOMO` / `Orbital` and
+  `Level::phi` return it (the GUI's `qcb_gradient`; lane G flagged by the controller).
+- NOT moved: the `WaveFunction` hub's `GetSpinDensity` (value face; no ruling), so `ForceFacade`'s hand-gradient audit casts it
+  (abstract → abstract, a test).  A row if a production consumer of ∇m appears.
+
+**Gates.**  UTChargeDensity `KerkerMix.AFourierDensitysGradientIsTheFiniteDifferenceOfItsValues` (triclinic cell, asymmetric ball,
+rescaled) and `KerkerMix.APeriodicBlockDensitysGradientIsTheFiniteDifferenceOfItsValues` (PW Bloch block, full Hermitian D): central
+difference h 1e-5, 1e-6 relative, the largest derivative probed ≥ 0.01.  The existing `HandGradient.*` and `SeedHandGradient.*` audits
+stay green.  RelChecked allTests rc 0.
+
+**Sweep.**  Short tier 2234/2234 (skips the 2 Hardening); `anchordiff --tol 1e-10` vs `LastTest.short.land55.log`: 0 moved of 2208.
+Log `~/Code/qchem6-runs/sweeps/LastTest.short.lane-a-sfgrad.log`.
+

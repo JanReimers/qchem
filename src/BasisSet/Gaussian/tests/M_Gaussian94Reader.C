@@ -150,7 +150,6 @@ TEST(Gaussian94Reader, TheCoulombFitIsAnalyticAndOwnsNoMesh)
     struct One : ScalarFunction<double>
     {
         double  operator()(const rvec3_t&) const override {return 1.0;}
-        rvec3_t Gradient  (const rvec3_t&) const override {return rvec3_t(0,0,0);}
     } one;
     Molecule n2;
     n2.Insert(Site{7, Vector3D(-1.03,0.0,0.0)});

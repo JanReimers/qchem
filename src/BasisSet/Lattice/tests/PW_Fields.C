@@ -59,7 +59,6 @@ struct FieldFn : public ScalarFunction<double>
     std::function<double(const rvec3_t&)> f;
     explicit FieldFn(std::function<double(const rvec3_t&)> g) : f(g) {}
     virtual double  operator()(const rvec3_t& r) const {return f(r);}
-    virtual rvec3_t Gradient  (const rvec3_t&  ) const {return rvec3_t(0,0,0);}
 };
 
 // A v_xc(r) real field presented as a ProjectedScalar_R, so a scalar fitter can fit it (item K probe).
@@ -68,7 +67,6 @@ struct FieldFnR : public ScalarFunction<double>, public qchem::Fitting::Projecte
     std::function<double(const rvec3_t&)> f;
     explicit FieldFnR(std::function<double(const rvec3_t&)> g) : f(g) {}
     virtual double  operator()(const rvec3_t& r) const override {return f(r);}
-    virtual rvec3_t Gradient  (const rvec3_t&  ) const override {return rvec3_t(0,0,0);}
     virtual const ScalarFunction<double>* GetScalarFunction() const override {return this;}
 };
 

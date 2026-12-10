@@ -85,7 +85,7 @@ public:
     //! A COULOMB FIT HAS NO INTEGRATION GRID (user 2026-11-11, doc/Pins.md): \f$S\f$ and \f$G\f$ are the basis's exact operations,
     //! and \f$\langle f_a|\rho\rangle\f$ is the FIELD's to give -- a field that is only a function on space owns its quadrature
     //! and integrates itself (\c BasisSet::SelfIntegratingField).  A field that cannot is refused, never sampled on borrowed points.
-    virtual Projections ProjectField(const ScalarFunction<double>&) const override;
+    virtual Projections ProjectField(const DifferentiableFunction<double>&) const override;
 
     // --- DunlapDensityFit
     virtual void      DoFit        (const Projections& rho, double charge) override;   //!< \f$c=G^{-1}p\f$, then the constraint if it is on

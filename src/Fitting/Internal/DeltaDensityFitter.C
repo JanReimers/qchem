@@ -85,7 +85,7 @@ public:
     const qcMesh::MatrixForward<double>& Forward(const BasisSet::Orbital_DFT_IBS<double,double>& orb) const override {return Integrator(orb);}
     size_t NumCoefficients() const override {return itsW->size();}
     //! A field's projection on the δ basis: its values at the points (\c OrthogonalFit), the axis \c Forward uses.
-    Projections ProjectField(const ScalarFunction<double>& f) const override {return Projections(OrthogonalFit(*itsFitBasis,f));}
+    Projections ProjectField(const DifferentiableFunction<double>& f) const override {return Projections(OrthogonalFit(*itsFitBasis,f));}
 
 private:
     //! Why this fit gives no fixed-D force, or "" when it does.

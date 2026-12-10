@@ -50,7 +50,7 @@ public:
 //
 template <class T> class TOrbital
     : public virtual Orbital
-    , public virtual ScalarFunction<T>
+    , public virtual DifferentiableFunction<T>
 {
 public:
     virtual void AddDensityMatrix(hmat_t<T> & D, hmat_t<T> & DPrime) const=0;  // DM is Hermitian (=symmetric for real T)

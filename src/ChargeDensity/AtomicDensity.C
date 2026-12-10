@@ -107,7 +107,7 @@ std::optional<double> GetAtomicEnergy(int Z, const std::string& functional="LDA"
                                       const std::string& dbfile="atomic_valence_densities.json", int Nval=-1, int q=-1);
 
 //! A RadialDensity recentred at a nucleus \a R: a 3-D ScalarFunction rho(|r-R|) for the function-fitter.
-class RecentredAtomicDensity : public virtual ScalarFunction<double>
+class RecentredAtomicDensity : public virtual DifferentiableFunction<double>
 {
 public:
     RecentredAtomicDensity(std::shared_ptr<const RadialDensity>, const rvec3_t& R);

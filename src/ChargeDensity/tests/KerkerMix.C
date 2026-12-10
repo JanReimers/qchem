@@ -11,6 +11,8 @@
 #include <complex>
 #include <stdexcept>
 #include <cstdlib>   // setenv/unsetenv (ScopedEnv)
+#include <string>
+#include <algorithm>
 
 import qchem.ChargeDensity.FourierMixCD;         // FourierMixCD, ΔG_Map
 import qchem.ChargeDensity.Internal.FieldMixer;  // KerkerStep (tests may import Internal)
@@ -83,6 +85,73 @@ TEST(KerkerMix, BatchedSamplerEqualsTheDirectSeries)
     const qcMesh::Mesh raster=MakeMesh(cell, {.nUniform=8, .cellKind=qcMesh::UnitCellKind::Uniform});
     const rvec_t onRaster=cd.SampleOn(raster);
     for (size_t p=0; p<raster.size(); p+=5) EXPECT_NEAR(onRaster[p], cd(raster.Points()[p]), 1.7e-14*l1) << "raster point " << p;
+}
+
+// THE PERIODIC DENSITIES DIFFERENTIATE (V-SCALARFUNCTION-GRADIENT, user ruling 2026-12-09: "H1: densities all differentiate"): each
+// density's Gradient(r) is the central difference of its own values.  Until this ruling FourierMixCD and PeriodicIrrepCD THREW.
+// Step h = 1e-5: truncation h^2/6 |d^3 rho| and roundoff eps |rho| / h both sit far below the 1e-6 relative gate; the largest derivative
+// probed must be 0.01 or more, so a dropped factor or sign would show.
+namespace
+{
+template <class F> double CheckGradientIsFD(const F& f, const rvec3vec_t& pts, const std::string& who)
+{
+    const double h=1e-5;
+    double largest=0.0;
+    for (const rvec3_t& r : pts)
+    {
+        const rvec3_t g=f.Gradient(r);
+        for (int k=0;k<3;k++)
+        {
+            rvec3_t p=r, m=r; (k==0 ? p.x : k==1 ? p.y : p.z)+=h; (k==0 ? m.x : k==1 ? m.y : m.z)-=h;
+            const double fd=(f(p)-f(m))/(2*h), an=(k==0 ? g.x : k==1 ? g.y : g.z);
+            EXPECT_NEAR(an, fd, 1e-6*std::max(1.0,std::fabs(fd))) << who << ": axis " << k << " at " << r;
+            largest=std::max(largest, std::fabs(fd));
+        }
+    }
+    return largest;
+}
+}
+
+// FourierMixCD: grad rho = Sum iG c e^{iG.r}, on the triclinic cell and the asymmetric ball of BatchedSamplerEqualsTheDirectSeries, rescaled.
+TEST(KerkerMix, AFourierDensitysGradientIsTheFiniteDifferenceOfItsValues)
+{
+    UnitCell cell(7.3, 8.1, 9.4, 81.0, 97.0, 112.0);
+    const ReciprocalLattice recip(cell.MakeReciprocal());
+    ΔG_Map rho;
+    for (int x=-4; x<=4; x++) for (int y=-4; y<=4; y++) for (int z=-4; z<=4; z++)
+        if (x*x+y*y+z*z<=16)
+            rho[ivec3_t(x,y,z)]=dcmplx((std::cos(1.3*x+0.7*y-0.4*z)+0.4*std::sin(0.9*x-1.1*y+0.3*z))/(1.0+x*x+y*y+z*z),
+                                       (std::sin(0.9*x-1.1*y+0.3*z)+0.2*std::cos(1.3*x+0.7*y-0.4*z))/(2.0+x*x+y*y+z*z));
+    FourierMixCD cd(rho, recip, 3.0);
+    cd.ReScale(1.7);
+    rvec3vec_t pts(12);
+    for (size_t p=0; p<pts.size(); p++) pts[p]=rvec3_t(-11.0+1.73*p, 4.0-0.91*p, 0.29*p*p/4.0-6.0);
+    EXPECT_GT(CheckGradientIsFD(cd, pts, "FourierMixCD"), 0.01) << "the derivatives probed are not trivially small";
+}
+
+// PeriodicIrrepCD: grad rho = Re[grad phi^T D conj(phi) + phi^T D conj(grad phi)], on a plane-wave Bloch block (genuinely complex
+// functions) with a full Hermitian D (complex off-diagonals, so a dropped conj would show), at points inside and outside the home cell.
+TEST(KerkerMix, APeriodicBlockDensitysGradientIsTheFiniteDifferenceOfItsValues)
+{
+    namespace L3 = ::qchem::BasisSet::Lattice;
+    UnitCell   cell(6.0);
+    cell.AddAtom(14, rvec3_t(0,0,0));
+    Lattice_3D lat(cell, ivec3_t(1,1,1));
+    std::unique_ptr<BasisSet::Complex_BS> bs(L3::Factory(L3::Type::PW, lat, 2.0));
+    const auto* ftbs = dynamic_cast<const BasisSet::Orbital_DFT_IBS<dcmplx>*>((*bs)[0]);
+    ASSERT_TRUE(ftbs);
+    const size_t n=ftbs->GetNumFunctions();
+    ASSERT_GT(n, 3u);
+    hmat_t<dcmplx> D(n);
+    for (size_t i=0; i<n; i++) for (size_t j=0; j<=i; j++)
+    {
+        const double v=std::sin(0.3+1.3*i+0.7*j)/(1.0+0.1*(i+j));
+        D(i,j)= i==j ? dcmplx(v) : dcmplx(v, std::cos(0.3+0.9*i-0.4*j)/(1.0+0.1*(i+j)));
+    }
+    const PeriodicIrrepCD<dcmplx> cd(std::move(D), ftbs, Irrep());
+    rvec3vec_t pts(10);
+    for (size_t p=0; p<pts.size(); p++) pts[p]=rvec3_t(-4.0+1.37*p, 2.5-0.83*p, 0.21*p*p-3.0);
+    EXPECT_GT(CheckGradientIsFD(cd, pts, "PeriodicIrrepCD<dcmplx> (PW block)"), 0.01) << "the derivatives probed are not trivially small";
 }
 
 // The interior factor: mix = in + alpha*f_K*(out-in), f_K=|G|^2/(|G|^2+G0^2).  Low-G damped, high-G ~full.

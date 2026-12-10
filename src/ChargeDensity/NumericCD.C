@@ -39,7 +39,7 @@ public:
     NumericCD(double totalCharge, std::shared_ptr<const qcMesh::Mesh> quadrature);
 
     //! Add one atom's (recentred) real-space density to the superposition.
-    void Insert(std::shared_ptr<const ScalarFunction<double>>);
+    void Insert(std::shared_ptr<const DifferentiableFunction<double>>);
 
     // ScalarFunction -- the superposed rho(r) (FittedVxc samples it; FittedVee overlap-fits it) and gradient.
     virtual double  operator()(const rvec3_t&) const override;
@@ -55,7 +55,7 @@ public:
     virtual void   ReScale(double factor) override;
 
 private:
-    std::vector<std::shared_ptr<const ScalarFunction<double>>> itsDensities;  //!< per-atom rho(r)
+    std::vector<std::shared_ptr<const DifferentiableFunction<double>>> itsDensities;  //!< per-atom rho(r)
     std::shared_ptr<const qcMesh::Mesh>                        itsQuadrature; //!< where OverlapWith integrates
     double itsCharge;        //!< total electron count N (fit constraint), pre-scale
     double itsScale=1.0;     //!< uniform scale applied by ReScale

@@ -291,7 +291,7 @@ namespace qchem::ChargeDensity {
     using cStatic_CC = tStatic_CC<dcmplx>;
     using rDynamic_CC = tDynamic_CC<double>;
     using cDynamic_CC = tDynamic_CC<dcmplx>;
-    template <class T> class tChargeDensity : public virtual ScalarFunction<double> {
+    template <class T> class tChargeDensity : public virtual DifferentiableFunction<double> {
     public:
         virtual double GetTotalCharge() const=0;
         virtual void ReScale(double factor) =0;
@@ -360,7 +360,7 @@ namespace qchem::ChargeDensity {
     };
     using rDM_SourceSink = tDM_SourceSink<double>;
     using cDM_SourceSink = tDM_SourceSink<dcmplx>;
-    template <class T> class tSpinDensity : public virtual ScalarFunction<double> {
+    template <class T> class tSpinDensity : public virtual DifferentiableFunction<double> {
     public:
         tSpinDensity(std::unique_ptr<tDM_CD<T>> up, std::unique_ptr<tDM_CD<T>> down);
         virtual double operator()(const rvec3_t&) const override;

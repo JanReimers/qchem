@@ -48,7 +48,6 @@ public:
     void Add(double occ, const ScalarFunction<double>* phi) { itsOrbs.push_back({occ,phi}); }
     virtual double  operator()(const rvec3_t& r) const
     { double rho=0; for (const auto& [occ,phi]:itsOrbs){ double v=(*phi)(r); rho+=occ*v*v; } return rho; }
-    virtual rvec3_t Gradient(const rvec3_t&) const { return rvec3_t(0,0,0); }   // unused by the radial sampler
 };
 
 // Take the converged atom's occupied orbitals, sort by energy (descending), and accumulate whole orbitals

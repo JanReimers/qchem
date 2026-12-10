@@ -663,13 +663,27 @@ template <class T> double PeriodicIrrepCD<T>::GetTotalCharge() const
         return IrrepCD_Core<T>::GetTotalCharge();
 }
 
-// NOT IMPLEMENTED (not "zero"): the periodic path is LDA-only; a silent rvec3_t(0,0,0) would hand a GGA
-// a plausible wrong field (R1.4).
-template <class T> rvec3_t PeriodicIrrepCD<T>::Gradient(const rvec3_t&) const
+// rho(r) = Re[phi^T D conj(phi)] (operator() above), so grad rho = Re[grad phi^T D conj(phi) + phi^T D conj(grad phi)], one Cartesian
+// component at a time, on the block's own functions and their gradient (the basis's VectorFunction face: GPW_Evaluator::EvalGradient
+// for a Bloch block, FD-gated in HandGradientUT).  Pointwise: a GUI / diagnostic path (the GGA contracts D through its projector).
+template <class T> rvec3_t PeriodicIrrepCD<T>::Gradient(const rvec3_t& r) const
 {
-    throw std::logic_error("PeriodicIrrepCD::Gradient: grad(rho) is not wired for the periodic "
-                           "density -- the periodic path is LDA-only.  Implement the gradient "
-                           "contraction here, or ask the density through a gradient-capable face.");
+    const vec_t<T>     phir =(*this->itsBasisSet)(r);
+    const vec3vec_t<T> gphir=this->itsBasisSet->Gradient(r);
+    const size_t n=phir.size();
+    if (gphir.size()!=n) throw std::logic_error("PeriodicIrrepCD::Gradient: the basis returned "+std::to_string(gphir.size())
+                                                +" gradients for "+std::to_string(n)+" functions");
+    const vec_t<T> Dphi=this->itsDensityMatrix*blazem::conj(phir);   // D conj(phi)
+    vec_t<T> gk(n);
+    double out[3];
+    for (int k=0;k<3;k++)
+    {
+        for (size_t i=0;i<n;i++) gk[i]= k==0 ? gphir[i].x : k==1 ? gphir[i].y : gphir[i].z;
+        const T a=blazem::trans(gk)*Dphi;                                          // grad_k phi^T D conj(phi)
+        const T b=blazem::trans(phir)*(this->itsDensityMatrix*blazem::conj(gk));   // phi^T D conj(grad_k phi)
+        out[k]=std::real(a+b);
+    }
+    return rvec3_t(out[0], out[1], out[2]);
 }
 
 // The run-typed energy contraction (Step 3c-2b): this REAL block's D against the complex run's dynamic

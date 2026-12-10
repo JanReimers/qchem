@@ -243,7 +243,7 @@ protected:
 //! \brief The ZERO FIELD, analytic: \f$m(r)=0\f$, the spin density of an unpolarized run (user ruling R2, 2026-11-17: "Return zero is
 //! better than throwing ... as long as we don't accidentally call it 10^6 times for nothing").  Free to sample, never a raster of zeros;
 //! a hot loop that only needs to know WHETHER there is spin asks the run's \c SpinGroup, not this field.
-struct ZeroField : public virtual ScalarFunction<double>
+struct ZeroField : public virtual DifferentiableFunction<double>
 {
     double         operator()(const rvec3_t&) const override {return 0.0;}
     vec3_t<double> Gradient  (const rvec3_t&) const override {return vec3_t<double>(0.0, 0.0, 0.0);}

@@ -387,8 +387,8 @@ void MoleculeCalculation::RebuildSampling()
         for (const auto* o : wf->GetOrbitals(irr)->Iterate())   // Iterate() yields const Orbital*
             if (o->IsOccupied())
             {
-                // An Orbital IS a ScalarFunction<double> (cast between abstract faces, per CLAUDE.md).
-                const auto* phi = dynamic_cast<const sf_t*>(o);
+                // An Orbital IS a DifferentiableFunction<double> (cast between abstract faces, per CLAUDE.md).
+                const auto* phi = dynamic_cast<const df_t*>(o);
                 assert(phi);
                 itsOccupied.push_back({o->GetEigenEnergy(), phi});
             }
@@ -398,7 +398,7 @@ void MoleculeCalculation::RebuildSampling()
     itsLevels.clear();
     for (const auto& lo : WalkLevels())   // the neutral walk: this list's index i is MakeLevels' index i
     {
-        const auto* phi = dynamic_cast<const sf_t*>(lo.orbital);   // abstract -> abstract, as above
+        const auto* phi = dynamic_cast<const df_t*>(lo.orbital);   // abstract -> abstract, as above
         if (!phi) throw std::logic_error("qchem::MoleculeCalculation: an orbital is not a scalar field");
         Level L; static_cast<Calculation::Level&>(L)=lo.level; L.phi=phi;
         itsLevels.push_back(std::move(L));
@@ -1385,13 +1385,13 @@ Outcome<PESPoint, PESFailure> MoleculeSession::ConvergeAt(const std::optional<rm
 double                 MoleculeCalculation::Energy()      const {return itsScf->GetEnergy().GetTotalEnergy();}
 qchem::EnergyBreakdown MoleculeCalculation::EnergyTerms() const {return itsScf->GetEnergy();}
 
-const MoleculeCalculation::sf_t& MoleculeCalculation::Density() const
+const MoleculeCalculation::df_t& MoleculeCalculation::Density() const
 {
     assert(itsDensity);
     return *itsDensity;
 }
 
-const MoleculeCalculation::sf_t& MoleculeCalculation::HOMO() const
+const MoleculeCalculation::df_t& MoleculeCalculation::HOMO() const
 {
     assert(!itsOccupied.empty());
     return *itsOccupied.back().second;
@@ -1422,7 +1422,7 @@ std::unique_ptr<MoleculeCalculation::sf_t> MoleculeCalculation::MakeIterateSpinD
     return std::make_unique<ZeroField>();
 }
 
-const MoleculeCalculation::sf_t& MoleculeCalculation::Orbital(size_t i) const
+const MoleculeCalculation::df_t& MoleculeCalculation::Orbital(size_t i) const
 {
     assert(i < itsOccupied.size());
     return *itsOccupied[i].second;

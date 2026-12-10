@@ -36,7 +36,7 @@ public:
     const qcMesh::MatrixForward<double>& Forward(const Orbital_DFT_IBS<double,dcmplx>& orb) const override {return Integrator<double>(orb);}
     const qcMesh::MatrixForward<dcmplx>& Forward(const Orbital_DFT_IBS<dcmplx,dcmplx>& orb) const override {return Integrator<dcmplx>(orb);}
     //! A density with no D: its own Fourier components when it knows them, else sampled on my raster and transformed.
-    Projections ProjectField(const ScalarFunction<double>& f) const override
+    Projections ProjectField(const DifferentiableFunction<double>& f) const override
     {
         // A cross-cast between abstract faces, and the one seam there is: a density with no D reaches me as a ScalarFunction
         // through tChargeDensity::Project's default, and a second Project entry per capability is what ruling (e) declined.

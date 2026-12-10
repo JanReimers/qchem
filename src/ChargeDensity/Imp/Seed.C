@@ -80,14 +80,14 @@ static std::vector<int> SiteFormalCharges(const Structure* st, const std::functi
 
 //! A neutral atom's density AMPLITUDE-SCALED to a charge state the library does not hold (the molecular IonicSAD fallback, the
 //! all-electron twin of \c SeedCD's scaled-neutral class).
-class ScaledAtomicDensity : public virtual ScalarFunction<double>
+class ScaledAtomicDensity : public virtual DifferentiableFunction<double>
 {
 public:
-    ScaledAtomicDensity(std::shared_ptr<const ScalarFunction<double>> f, double scale) : itsF(std::move(f)), itsScale(scale) {}
+    ScaledAtomicDensity(std::shared_ptr<const DifferentiableFunction<double>> f, double scale) : itsF(std::move(f)), itsScale(scale) {}
     virtual double  operator()(const rvec3_t& r) const override {return itsScale*(*itsF)(r);}
     virtual rvec3_t Gradient  (const rvec3_t& r) const override {return itsScale*itsF->Gradient(r);}
 private:
-    std::shared_ptr<const ScalarFunction<double>> itsF;
+    std::shared_ptr<const DifferentiableFunction<double>> itsF;
     double itsScale;
 };
 
@@ -152,7 +152,7 @@ struct SADSite
 };
 
 //! The site's total as the unpolarized seed has always inserted it: the recentred table, amplitude-scaled only when the scale is not 1.
-static std::shared_ptr<const ScalarFunction<double>> SiteTotal(const SADSite& site)
+static std::shared_ptr<const DifferentiableFunction<double>> SiteTotal(const SADSite& site)
 {
     auto rc=std::make_shared<const RecentredAtomicDensity>(site.rho, site.R);
     if (site.scale==1.0) return rc;
@@ -205,7 +205,7 @@ static tChargeDensity<double>* PolarizedSeed(const std::vector<SADSite>& sites, 
     const double M=(moment && std::abs(planted)>1e-8) ? *moment : planted;   // f*planted, exactly
     auto up=std::make_unique<NumericCD>(0.5*(N+M), mesh);
     auto dn=std::make_unique<NumericCD>(0.5*(N-M), mesh);
-    const auto scaled=[](std::shared_ptr<const RadialDensity> r, const rvec3_t& R, double c) -> std::shared_ptr<const ScalarFunction<double>>
+    const auto scaled=[](std::shared_ptr<const RadialDensity> r, const rvec3_t& R, double c) -> std::shared_ptr<const DifferentiableFunction<double>>
     {
         return std::make_shared<const ScaledAtomicDensity>(std::make_shared<const RecentredAtomicDensity>(std::move(r), R), c);
     };

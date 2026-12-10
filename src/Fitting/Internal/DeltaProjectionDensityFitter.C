@@ -78,7 +78,7 @@ public:
     const qcMesh::MatrixForward<double>& Forward(const BasisSet::Orbital_DFT_IBS<double,double>& orb) const override;
     size_t NumCoefficients() const override {return 2*itsW->size();}
     //! REFUSES: a field has no analytic \f$(\rho|\delta_g)\f$ (the Gaussian Coulomb fit refuses the same way).
-    Projections ProjectField(const ScalarFunction<double>&) const override;
+    Projections ProjectField(const DifferentiableFunction<double>&) const override;
     bool CanProjectField() const override {return false;}   //!< a field has no D: the SCF's seed bootstrap must give one
 
 private:

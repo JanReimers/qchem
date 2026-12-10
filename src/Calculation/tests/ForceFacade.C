@@ -2135,7 +2135,7 @@ TEST(HandGradient, TheConvergedStatesFieldsGradientsAreTheFiniteDifferenceOfThei
     const Molecule h2o=GetMolecule("H2O");
     std::vector<rvec3_t> pts; h2o.ForEachSite([&](int, const rvec3_t& r, bool){ pts.push_back(r+rvec3_t(0.23,-0.17,0.31)); });
     pts.push_back(rvec3_t(1.4,-0.9,2.2));
-    auto check=[&](const ScalarFunction<double>& f, const std::string& who, double floor)
+    auto check=[&](const DifferentiableFunction<double>& f, const std::string& who, double floor)
     {
         const double h=1e-5;
         double largest=0.0;
@@ -2159,7 +2159,12 @@ TEST(HandGradient, TheConvergedStatesFieldsGradientsAreTheFiniteDifferenceOfThei
             auto c=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(h2o, {.multiplicity=spin==SpinGroup::Polarized ? 3 : 0, .spin=spin, .model=Model::HF, .imposeSymmetry=sym, .scf=Tight(), .molecule={.basis="dzvp"}})).TakeValue(); (void)c->Converge();
             ASSERT_TRUE(c->IsConverged()) << what;
             check(c->Density(), what+" density", 0.1);
-            if (spin==SpinGroup::Polarized) check(c->GetSpinDensity(), what+" spin density", 0.01);
+            if (spin==SpinGroup::Polarized)
+            {   // m(r) comes through the WaveFunction hub's value face (its GetSpinDensity), so the test casts to the gradient face (abstract -> abstract)
+                const auto* m=dynamic_cast<const DifferentiableFunction<double>*>(&c->GetSpinDensity());
+                ASSERT_TRUE(m) << what << ": the spin density is a density's difference, so it differentiates";
+                check(*m, what+" spin density", 0.01);
+            }
             size_t n=0;
             for (const auto& L : c->GetLevels()) if (n++<8) check(*L.phi, what+" MO "+L.label, 0.1);
         }

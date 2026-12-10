@@ -95,10 +95,8 @@ public:
     //! sampler -- a type-2 NUFFT on any set (Becke), an exact inverse FFT on the uniform cell raster.  Neither side asks
     //! what kind the other is.
     virtual rvec_t  SampleOn(const PointSampling&) const override;
-    //! \brief NOT IMPLEMENTED -- \f$\nabla\rho\f$ of a G-space density is \f$\sum_m iG_m c_m e^{iG_m\cdot r}\f$,
-    //! never wired because the periodic path is LDA-only.  Throws rather than returning a silent zero: a GGA
-    //! or plotting consumer reaching this through the neutral \c ScalarFunction face would otherwise get a
-    //! wrong gradient with no diagnostic.  (Retire in favour of a \c DifferentiableField capability face.)
+    //! \f$\nabla\rho(r)=\sum_m iG_m c_m e^{iG_m\cdot r}\f$: the pointwise series, differentiated term by term (the
+    //! \c DifferentiableFunction face every density answers; FD-gated in UTChargeDensity).
     virtual rvec3_t Gradient  (const rvec3_t&) const override;
     virtual double  GetTotalCharge() const override {return itsScale*itsCharge;}
     virtual size_t  Version()        const override {return itsVersion;}
