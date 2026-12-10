@@ -55,6 +55,25 @@ struct RunContext
 std::vector<RunContext> g_stack;                 // the run-nesting stack (empty == no run)
 std::vector<PathSeg>    g_cursor;                // WHERE the next Set lands within the current run
 json                    g_global = json::object();
+
+// THE RUN SEQUENCE NUMBER: a MUTABLE STATIC, justified here (CLAUDE.md "a mutable static needs a careful justification").
+// What it holds: how many runs this process has begun; Begin takes the next value and puts it into the run's GlobalReport key.
+// Why: a key made of name and a one-second stamp alone collided, so two runs of the same name in the same second overwrote each
+// other in g_global (OpenWork §3G, lane G 2026-12-09: three GUI band-density queries filed ONE record).  Why per process is right:
+// g_global, the sink it keys, is itself per process, so the number only has to be unique among the keys of one process; it never
+// changes a number a run computes, and it is never reset (ClearGlobal empties the sink, the next run still gets a fresh value).
+// Thread safety: an atomic fetch_add, so even concurrent Begins (not done today: setup is serial) get distinct values.
+// The acceptable kind: an atomic monotonic ID counter.
+std::atomic<unsigned long long> g_runSeq{0};
+
+// The key's sequence field is ZERO-PADDED so keys sharing a stamp also sort in begin order as strings (a reader that takes the
+// "newest" key by string comparison stays right); six digits hold a million runs, and only runs in the SAME second compare on it.
+std::string RunKey(const std::string& name, const std::string& startTime, unsigned long long seq)
+{
+    std::ostringstream ss;
+    ss << name << "@" << startTime << "#" << std::setw(6) << std::setfill('0') << seq;
+    return ss.str();
+}
 std::ostream*           g_console = nullptr;      // set once at startup; null == silent
 Detail                  g_detail  = Detail::Normal;
 
@@ -138,7 +157,11 @@ void Begin(const std::string& name) { Begin(name, NowIso()); }
 void Begin(const std::string& name, const std::string& startTime)
 {
     RunContext ctx;
-    ctx.key         = name + "@" + startTime;
+    const unsigned long long seq = ++g_runSeq;    // unique in this process: the stamp alone collides within one second
+    ctx.key         = RunKey(name, startTime, seq);
+    // The run says what it is at its own root, so a copy of the document (the deck's saved record) keeps the readable stamp
+    // without its GlobalReport key.
+    ctx.doc["filed"] = json{{"name", name}, {"startTime", startTime}, {"seq", seq}};
     ctx.savedCursor = std::move(g_cursor);        // a nested run must not corrupt the outer cursor
     ctx.t0ns        = nowNs();                    // the run's own zero -- every item is stamped against it
     g_cursor.clear();                             // ...it starts at its own run root

@@ -30,7 +30,8 @@ enum class Detail { Terse, Normal, Verbose };
 // Providers write key-free into CurrentRunReport() at their current print site --
 // no new parameters, they never see a run key.  The orchestrator brackets a run
 // with Begin/End: Begin pushes a fresh current report, End files it into
-// GlobalReport() under "<name>@<startTime>".  Runs NEST (the HF/DHF SAD bootstrap):
+// GlobalReport() under "<name>@<startTime>#<seq>" (seq: the process's run counter, zero-padded, so two runs of one name
+// in one second keep separate keys).  Runs NEST (the HF/DHF SAD bootstrap):
 // each Begin/End pair is its own context and its own top-level GlobalReport key, so
 // nested + sequential runs coexist in the json; a depth counter keeps the CONSOLE
 // quiet below depth 1.  Setup is single-threaded (OMP only parallelises pair loops,
@@ -41,7 +42,9 @@ enum class Detail { Terse, Normal, Verbose };
 //! Undefined behaviour to call outside a Begin/End bracket (asserts in debug).
 json& CurrentRunReport();
 
-//! Every run ever begun, keyed "<name>@<startTime>" (the GUI/HDF5 record).
+//! Every run ever begun, keyed "<name>@<startTime>#<seq>" (the GUI/HDF5 record).  The key is UNIQUE in the process; a
+//! reader finds a run by the prefix "<name>@" and takes the LAST match as the newest (the object keeps End order).  Each
+//! run's root also says what it is: \c filed {name, startTime, seq}.
 const json& GlobalReport();
 
 //! Drop all accumulated runs from GlobalReport (a test/utility hook, like Cache::Clear;

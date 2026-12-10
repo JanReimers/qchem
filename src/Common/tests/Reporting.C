@@ -4,6 +4,8 @@
 #include <sstream>
 #include <iostream>
 #include <stdexcept>
+#include <string>
+#include <vector>
 #include <nlohmann/json.hpp>
 import qchem.Reporting;
 
@@ -22,6 +24,21 @@ static json SampleRun()
                         { { "irrep", "A1" }, { "nFunctions", 9 }, { "cond", 12.3 } },
                         { { "irrep", "B2" }, { "nFunctions", 5 }, { "cond", 4.5 } } }) } };
     return r;
+}
+
+//! The newest filed run that Begin(name, stamp) keyed: its key is "<name>@<stamp>#<seq>", and the object keeps End order.
+static const json& Filed(const std::string& nameAtStamp)
+{
+    const json* last=nullptr;
+    for (auto it=GlobalReport().begin(); it!=GlobalReport().end(); ++it)
+        if (it.key().rfind(nameAtStamp+"#",0)==0) last=&it.value();
+    if (!last) throw std::logic_error("no run filed as "+nameAtStamp);
+    return *last;
+}
+static bool IsFiled(const std::string& nameAtStamp)
+{
+    for (auto it=GlobalReport().begin(); it!=GlobalReport().end(); ++it) if (it.key().rfind(nameAtStamp+"#",0)==0) return true;
+    return false;
 }
 
 // -- schema shape -----------------------------------------------------------
@@ -98,8 +115,12 @@ TEST(Reporting, BeginEndKeysAndFilesTheRun)
     EXPECT_TRUE(CurrentRunReport().contains("meta"));
     End();
     EXPECT_EQ(Depth(), 0);
-    EXPECT_TRUE(GlobalReport().contains("H2O@2026-07-26T10:00:00"));
-    EXPECT_EQ(GlobalReport()["H2O@2026-07-26T10:00:00"]["meta"]["title"].get<std::string>(), "H2O");
+    EXPECT_TRUE(IsFiled("H2O@2026-07-26T10:00:00"));
+    EXPECT_EQ(Filed("H2O@2026-07-26T10:00:00")["meta"]["title"].get<std::string>(), "H2O");
+    const json& filed=Filed("H2O@2026-07-26T10:00:00").at("filed");   // the run says what it is, so a copy of it keeps the stamp
+    EXPECT_EQ(filed.at("name"), "H2O");
+    EXPECT_EQ(filed.at("startTime"), "2026-07-26T10:00:00");
+    EXPECT_GT(filed.at("seq").get<unsigned long long>(), 0u);
 }
 
 TEST(Reporting, BeginAutoStampsTimestamp)
@@ -114,6 +135,36 @@ TEST(Reporting, BeginAutoStampsTimestamp)
         if (it.key().rfind("Auto@", 0) == 0 && it.key().size() > std::string("Auto@").size())
             found = true;
     EXPECT_TRUE(found);
+}
+
+// -- two runs of ONE name in ONE second both survive (OpenWork §3G, lane G 2026-12-09) -----------------------------------------------------
+// The key was "<name>@<stamp>" at one-second resolution, so three GUI band-density queries in one second filed ONE record.  The key now
+// carries the process's run sequence number; the stamp stays readable in the key and in the run's own `filed` field.
+TEST(Reporting, TwoRunsOfOneNameInOneSecondBothSurvive)
+{
+    ClearConsole();
+    ClearGlobal();
+    for (int i=0; i<3; ++i)
+    {
+        const qchem::report::Run run("bandDensity");               // the production form: Begin stamps NowIso(), so these share a second (or two)
+        Set("query", i);
+    }
+    Begin("same", "t9"); Set("which", 0); End();     // and the explicit stamp, made identical on purpose
+    Begin("same", "t9"); Set("which", 1); End();
+    std::vector<int> queries; std::vector<int> which; std::vector<unsigned long long> seqs;
+    for (auto it=GlobalReport().begin(); it!=GlobalReport().end(); ++it)
+    {
+        seqs.push_back(it.value().at("filed").at("seq").get<unsigned long long>());
+        if (it.key().rfind("bandDensity@",0)==0) queries.push_back(it.value().at("query").get<int>());
+        if (it.key().rfind("same@t9#",0)==0)     which.push_back(it.value().at("which").get<int>());
+    }
+    EXPECT_EQ(queries, (std::vector<int>{0,1,2})) << "every query kept, in the order it ran";
+    EXPECT_EQ(which, (std::vector<int>{0,1})) << "the same name AND stamp, both kept";
+    for (std::size_t i=1; i<seqs.size(); ++i) EXPECT_LT(seqs[i-1], seqs[i]) << "the sequence number rises run by run";
+    std::string newest;   // a reader taking the newest key by string comparison (the binding's band query) finds the last one
+    for (auto it=GlobalReport().begin(); it!=GlobalReport().end(); ++it) if (it.key().rfind("same@t9#",0)==0 && it.key()>=newest) newest=it.key();
+    EXPECT_EQ(GlobalReport().at(newest).at("which"), 1);
+    ClearGlobal();
 }
 
 TEST(Reporting, NestedRunsDoNotClobber)
@@ -133,8 +184,8 @@ TEST(Reporting, NestedRunsDoNotClobber)
     EXPECT_EQ(CurrentRunReport()["meta"]["which"].get<std::string>(), "outer");
     End();
 
-    EXPECT_TRUE(GlobalReport().contains("outer@t1"));
-    EXPECT_TRUE(GlobalReport().contains("innerSAD@t2"));   // both runs kept
+    EXPECT_TRUE(IsFiled("outer@t1"));
+    EXPECT_TRUE(IsFiled("innerSAD@t2"));   // both runs kept
 }
 
 TEST(Reporting, ConsoleRendersOnlyAtDepth1)
@@ -151,7 +202,7 @@ TEST(Reporting, ConsoleRendersOnlyAtDepth1)
     EXPECT_NE(os.str().find("a"), std::string::npos);
     EXPECT_EQ(os.str().find('y'), std::string::npos);   // ...but 'b'/y never hit the console
     // both are still in the json record:
-    EXPECT_TRUE(GlobalReport()["inner@t2"].contains("b"));
+    EXPECT_TRUE(Filed("inner@t2").contains("b"));
 }
 
 // A block of ROWS (an array of objects) set inside a Scope is RECORDED but not rendered at the scope's close: rows belong to their
@@ -270,7 +321,7 @@ TEST(Reporting, NestedRunCursorIsolated)
     End();
     EXPECT_EQ(outer["basis"]["name"].get<std::string>(), "outerBasis");
     EXPECT_EQ(outer["basis"]["engine"].get<std::string>(), "mnd");
-    EXPECT_TRUE(GlobalReport()["inner@t2"]["grids"].contains("raster"));
+    EXPECT_TRUE(Filed("inner@t2")["grids"].contains("raster"));
 }
 
 // -- RenderJson is the model verbatim ---------------------------------------
@@ -377,8 +428,8 @@ TEST(Reporting, TimelineIsRunScoped)
     EmitSection("c", { { "z", 3 } });
     End();
     End();
-    EXPECT_EQ(GlobalReport()["outerTL@t1"]["timeline"].size(), 1u);
-    EXPECT_EQ(GlobalReport()["innerTL@t2"]["timeline"].size(), 2u);
+    EXPECT_EQ(Filed("outerTL@t1")["timeline"].size(), 1u);
+    EXPECT_EQ(Filed("innerTL@t2")["timeline"].size(), 2u);
 }
 
 TEST(Reporting, RenderJsonRoundTrips)
@@ -572,13 +623,13 @@ TEST(Reporting, ASubRunSaysWhoStartedItAndWhereOneLevelIn)
     const json* outer=nullptr; const json* sub=nullptr;
     for (auto it=GlobalReport().begin(); it!=GlobalReport().end(); ++it)
     {
-        if (it.key()=="outer@t0") outer=&it.value();
+        if (it.key().rfind("outer@t0#",0)==0) outer=&it.value();
         if (it.key().rfind("mesh pilot reference m@",0)==0) sub=&it.value();
     }
     ASSERT_TRUE(outer && sub);
     const json& ref=sub->at("reference");
     EXPECT_EQ(ref.at("by"), "gridPilot");
-    EXPECT_EQ(ref.at("parent"), "outer@t0");
+    EXPECT_EQ(ref.at("parent").get<std::string>().rfind("outer@t0#",0), 0u) << ref.at("parent");
     EXPECT_EQ(ref.at("at"), "gridPilot/rounds[0]");
     EXPECT_EQ(ref.at("mesh"), "m");
     EXPECT_EQ(sub->at("hamiltonian").at("points"), 42);
@@ -625,7 +676,7 @@ TEST(Reporting, AnOnCloseRowRendersWhereverItWasFiledAndOnlyOnce)
     EXPECT_EQ(count(out, "InASection"), 1u) << "the Section renders it, the row does not render it twice: " << out;
     EXPECT_EQ(count(out, "QuietRow"), 0u) << "a default row outside a Section stays in the json: " << out;
     EXPECT_EQ(count(out, "NestedRun"), 0u) << "a nested run stays quiet on the console: " << out;
-    const json& run=GlobalReport()["announce@t0"];
+    const json& run=Filed("announce@t0");
     EXPECT_EQ(run.at("policy")[0].at("name"), "AtTheRoot") << "the json record is unchanged";
     EXPECT_EQ(run.at("rounds")[0].at("name"), "QuietRow");
     ClearGlobal();
@@ -665,7 +716,7 @@ TEST(Reporting, AnAtRunEndTallyRendersOnceInItsFinalCount)
     EXPECT_EQ(count(out, "sectionTally"), 1u) << "the Section renders it; the run's end does not render it again: " << out;
     EXPECT_EQ(count(out, "quietTally"), 0u) << "a JsonOnly tally stays in the json: " << out;
     EXPECT_EQ(count(out, "nestedTally"), 0u) << "a nested run stays quiet on the console: " << out;
-    const json& run=GlobalReport()["tally@t0"];
+    const json& run=Filed("tally@t0");
     EXPECT_EQ(run.at("rootTally").at("events"), 3.0) << "the json record is unchanged";
     EXPECT_EQ(run.at("quietTally").at("events"), 1.0);
     ClearGlobal();
