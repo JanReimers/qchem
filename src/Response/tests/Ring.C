@@ -30,16 +30,16 @@ using namespace qchem::Response;
 
 namespace {
 
-double Fermi(double e, double mu, double kT) {return 1.0/(1.0+std::exp((e-mu)/kT));}
-
-//! The chemical potential that puts \a nel electrons in levels \a e (bisection; kT>0).
-double SolveMu(const std::vector<double>& e, double nel, double kT)
+//! The chemical potential that puts \a nel electrons in levels \a e under smearing \a s (bisection; width > 0).  For MP / cold
+//! smearing N(mu) is not monotone in principle; on this ring's spectrum the crossing is unique where the brute force and the Bloch
+//! reference both solve it, which is all the oracle needs.
+double SolveMu(const std::vector<double>& e, double nel, const Smearing& s)
 {
     double lo=-50, hi=50;
     for (int it=0;it<200;it++)
     {
         const double mu=0.5*(lo+hi);
-        double n=0; for (double x : e) n+=Fermi(x,mu,kT);
+        double n=0; for (double x : e) n+=s.Occupation(x,mu);
         (n>nel ? hi : lo)=mu;
     }
     return 0.5*(lo+hi);
@@ -49,7 +49,10 @@ struct Ring
 {
     int    N=6;
     double ea=-0.3, eb=0.4, t=0.5, tp=0.25;
-    double kT=0.0;          //!< 0 = integer (insulator: one electron per cell, per-block fill)
+    double kT=0.0;          //!< the smearing width; 0 = integer (insulator: one electron per cell, per-block fill)
+    Smearing::Kind kind=Smearing::Kind::FermiDirac;   //!< the smearing flavour (2026-12-10: MP and cold smearing too)
+    int    order=1;         //!< Methfessel-Paxton's order
+    Smearing Smear() const {return {kind,kT,order};}
     double nel=1.0;         //!< electrons per cell (a metal takes a fraction under Fermi smearing)
     bool   perKReservoir=false;   //!< label each k-block its own reservoir (the occupations stay one-μ: only the LABEL differs)
 
@@ -59,8 +62,8 @@ struct Ring
         std::vector<double> f(e.size(),0.0);
         if (kT==0.0) { for (int i=0;i<N*int(nel);i++) f[i]=1.0; return f; }
         std::vector<double> ev; for (size_t i=0;i<e.size();i++) ev.push_back(e[i]);   // no std range ctor on blaze iterators
-        const double mu=SolveMu(ev, N*nel, kT);
-        for (size_t i=0;i<e.size();i++) f[i]=Fermi(e[i],mu,kT);
+        const double mu=SolveMu(ev, N*nel, Smear());
+        for (size_t i=0;i<e.size();i++) f[i]=Smear().Occupation(e[i],mu);
         return f;
     }
 
@@ -113,10 +116,10 @@ struct Ring
         if (kT==0.0) for (auto& b : blocks) {b.f[0]=1.0; b.f[1]=0.0;}   // one electron per block (per-block fill)
         else
         {
-            const double mu=SolveMu(allE, N*nel, kT);
-            for (auto& b : blocks) for (size_t n=0;n<2;n++) b.f[n]=Fermi(b.e[n],mu,kT);
+            const double mu=SolveMu(allE, N*nel, Smear());
+            for (auto& b : blocks) { b.mu=mu; for (size_t n=0;n<2;n++) b.f[n]=Smear().Occupation(b.e[n],mu); }
         }
-        OccupationConfig cfg; cfg.smearing=qchem::Smearing::FermiDirac(kT);
+        OccupationConfig cfg; cfg.smearing=Smear();
         return {std::make_unique<Reference>(std::move(blocks), MakeOccupancyRule(cfg), 1e-12), std::move(amp)};
     }
 
@@ -153,6 +156,21 @@ TEST(ResponseRing, MetalChi0WithFermiShiftMatchesBruteForceRing)
     Ring m;
     m.ea=0.0; m.eb=0.1; m.t=0.4; m.tp=0.3; m.kT=0.05; m.nel=0.7; m.N=8;
     m.CheckAgainstBruteForce(1e-7);
+}
+
+//! THE SAME METAL UNDER METHFESSEL-PAXTON AND COLD SMEARING (2026-12-10): the response weight's intraband limit is -delta((e-mu)/sigma)/sigma,
+//! read at the reference's chemical potential, and the q = 0 Fermi shift keeps the count with that weight.  Against the brute-force
+//! ring filled with the same flavour, every real-space element.
+TEST(ResponseRing, MetalChi0UnderEverySmearingMatchesBruteForceRing)
+{
+    for (auto [kind,order] : {std::pair{Smearing::Kind::MethfesselPaxton,0}, std::pair{Smearing::Kind::MethfesselPaxton,1},
+                              std::pair{Smearing::Kind::MethfesselPaxton,2}, std::pair{Smearing::Kind::MarzariVanderbilt,1}})
+    {
+        Ring m;
+        m.ea=0.0; m.eb=0.1; m.t=0.4; m.tp=0.3; m.kT=0.05; m.nel=0.7; m.N=8; m.kind=kind; m.order=order;
+        SCOPED_TRACE(m.Smear().Name());
+        m.CheckAgainstBruteForce(1e-7);
+    }
 }
 
 //! A smeared metal whose k-blocks were filled to DIFFERENT chemical potentials (one reservoir per k): q != 0 refuses as a

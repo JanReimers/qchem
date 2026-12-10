@@ -139,13 +139,13 @@ BlockPairs Reference::ApplyR0(const SelectionRule& rule, const BlockPairs& dF) c
         X.resize(F.rows(), F.columns());
         for (size_t m=0;m<kq.e.size();m++)
             for (size_t n=0;n<k.e.size();n++)
-                X(m,n) = k.g*itsRule->ResponseWeight(k.e[n],k.f[n],kq.e[m],kq.f[m]) * F(m,n);
+                X(m,n) = k.g*itsRule->ResponseWeight(k.e[n],k.f[n],kq.e[m],kq.f[m],k.mu) * F(m,n);
         if (selfPaired)
         {
             grow(k.reservoir);
             for (size_t n=0;n<k.e.size();n++)
             {
-                const double D=k.g*itsRule->ResponseWeight(k.e[n],k.f[n],k.e[n],k.f[n]);   // g f'_n (0 for integer)
+                const double D=k.g*itsRule->ResponseWeight(k.e[n],k.f[n],k.e[n],k.f[n],k.mu);   // g f'_n (0 for integer)
                 num[k.reservoir]+=k.w*D*F(n,n);
                 den[k.reservoir]+=k.w*D;
             }
@@ -158,7 +158,7 @@ BlockPairs Reference::ApplyR0(const SelectionRule& rule, const BlockPairs& dF) c
             if (den[k.reservoir]==0.0) continue;   // an integer reservoir, or no level at the Fermi level
             const dcmplx dmu=num[k.reservoir]/den[k.reservoir];
             for (size_t n=0;n<k.e.size();n++)
-                dD.m[b](n,n) -= k.g*itsRule->ResponseWeight(k.e[n],k.f[n],k.e[n],k.f[n])*dmu;
+                dD.m[b](n,n) -= k.g*itsRule->ResponseWeight(k.e[n],k.f[n],k.e[n],k.f[n],k.mu)*dmu;
         }
     return dD;
 }

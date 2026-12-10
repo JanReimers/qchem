@@ -8,11 +8,14 @@
 // branch switch; (3) the factory builds the rule the policy uses from the same configuration value.
 #include "gtest/gtest.h"
 #include <cmath>
+#include <limits>
 #include <memory>
 #include <stdexcept>
 import qchem.ElectronConfiguration.OccupationPolicy;
 
 using namespace qchem;
+
+namespace { constexpr double kNoMu=std::numeric_limits<double>::quiet_NaN(); }   // an integer fill has no chemical potential
 
 namespace {
 double Fermi(double e, double mu, double kT) {return 1.0/(1.0+std::exp((e-mu)/kT));}
@@ -21,25 +24,25 @@ double Fermi(double e, double mu, double kT) {return 1.0/(1.0+std::exp((e-mu)/kT
 TEST(ResponseWeight, IntegerZeroBetweenEqualOccupations)
 {
     IntegerOccupancy r;
-    EXPECT_EQ(r.ResponseWeight(-0.5, 1.0, -0.3, 1.0), 0.0);   // two full levels
-    EXPECT_EQ(r.ResponseWeight( 0.2, 0.0,  0.4, 0.0), 0.0);   // two empty levels
-    EXPECT_EQ(r.ResponseWeight(-0.1, 1.0, -0.1, 1.0), 0.0);   // the n = m diagonal of a full level
-    EXPECT_EQ(r.ResponseWeight( 0.1, 0.5,  0.1, 0.5), 0.0);   // inside one partially-filled degenerate level
+    EXPECT_EQ(r.ResponseWeight(-0.5, 1.0, -0.3, 1.0, kNoMu), 0.0);   // two full levels
+    EXPECT_EQ(r.ResponseWeight( 0.2, 0.0,  0.4, 0.0, kNoMu), 0.0);   // two empty levels
+    EXPECT_EQ(r.ResponseWeight(-0.1, 1.0, -0.1, 1.0, kNoMu), 0.0);   // the n = m diagonal of a full level
+    EXPECT_EQ(r.ResponseWeight( 0.1, 0.5,  0.1, 0.5, kNoMu), 0.0);   // inside one partially-filled degenerate level
 }
 
 TEST(ResponseWeight, IntegerQuotientIsNegativeAcrossAGap)
 {
     IntegerOccupancy r;
     // occupied at -0.2, empty at +0.3: (1-0)/(-0.5) -- the static response is negative-definite.
-    EXPECT_DOUBLE_EQ(r.ResponseWeight(-0.2, 1.0, 0.3, 0.0), -2.0);
-    EXPECT_DOUBLE_EQ(r.ResponseWeight( 0.3, 0.0,-0.2, 1.0), -2.0);   // symmetric in the pair
+    EXPECT_DOUBLE_EQ(r.ResponseWeight(-0.2, 1.0, 0.3, 0.0, kNoMu), -2.0);
+    EXPECT_DOUBLE_EQ(r.ResponseWeight( 0.3, 0.0,-0.2, 1.0, kNoMu), -2.0);   // symmetric in the pair
     EXPECT_TRUE(r.RequiresResolvedGap());
 }
 
 TEST(ResponseWeight, IntegerThrowsOnAnUnresolvedDegeneratePair)
 {
     IntegerOccupancy r;
-    EXPECT_THROW(r.ResponseWeight(0.1, 1.0, 0.1, 0.0), std::logic_error);
+    EXPECT_THROW(r.ResponseWeight(0.1, 1.0, 0.1, 0.0, kNoMu), std::logic_error);
 }
 
 TEST(ResponseWeight, FermiIsTheQuotientAwayFromDegeneracy)
@@ -47,7 +50,7 @@ TEST(ResponseWeight, FermiIsTheQuotientAwayFromDegeneracy)
     const double kT=0.01, mu=0.0;
     SmearedOccupancy r(Smearing::FermiDirac(kT));
     const double en=-0.013, em=0.021;
-    EXPECT_DOUBLE_EQ(r.ResponseWeight(en,Fermi(en,mu,kT),em,Fermi(em,mu,kT)),
+    EXPECT_DOUBLE_EQ(r.ResponseWeight(en,Fermi(en,mu,kT),em,Fermi(em,mu,kT), mu),
                      (Fermi(en,mu,kT)-Fermi(em,mu,kT))/(en-em));
     EXPECT_FALSE(r.RequiresResolvedGap());
 }
@@ -60,11 +63,11 @@ TEST(ResponseWeight, FermiDegenerateBranchIsTheDerivativeAndContinuous)
     {
         const double f=Fermi(e,mu,kT);
         const double exact=-f*(1.0-f)/kT;                         // f'(ε)
-        EXPECT_NEAR(r.ResponseWeight(e,f,e,f), exact, 1e-14) << "e=" << e;
+        EXPECT_NEAR(r.ResponseWeight(e,f,e,f, mu), exact, 1e-14) << "e=" << e;
         // Just outside the 1e-6 kT branch switch the quotient must already agree to ~1e-6 relative.
         const double d=3e-6*kT, fd=Fermi(e+d,mu,kT);
-        EXPECT_NEAR(r.ResponseWeight(e,f,e+d,fd), exact, 1e-5*std::fabs(exact)+1e-12) << "e=" << e;
-        EXPECT_LE(std::fabs(r.ResponseWeight(e,f,e,f)), 0.25/kT+1e-12);   // bounded by 1/4kT
+        EXPECT_NEAR(r.ResponseWeight(e,f,e+d,fd, mu), exact, 1e-5*std::fabs(exact)+1e-12) << "e=" << e;
+        EXPECT_LE(std::fabs(r.ResponseWeight(e,f,e,f, mu)), 0.25/kT+1e-12);   // bounded by 1/4kT
     }
 }
 
@@ -102,7 +105,7 @@ TEST(DegenerateLevelRule, SharedDegenerateOccupancyStampsItsLevelWidth)
     EXPECT_EQ(f.rule, BlockFill::Rule::Integer);
     EXPECT_EQ(f.levelTol, 2e-4);
     EXPECT_EQ(r.LevelWidth(), 2e-4);
-    EXPECT_EQ(r.ResponseWeight(0.1, 4.0/6.0, 0.1, 4.0/6.0), 0.0);
+    EXPECT_EQ(r.ResponseWeight(0.1, 4.0/6.0, 0.1, 4.0/6.0, kNoMu), 0.0);
     EXPECT_TRUE(r.RequiresResolvedGap());
 }
 
