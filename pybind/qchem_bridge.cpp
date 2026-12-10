@@ -497,6 +497,44 @@ const qchem::ScalarFunction<double>& view_field(const qcb_view* h, int field, in
 
 } // anon namespace
 
+namespace
+{
+//! A crystal-orbital field (qchem.BandFields), made and sampled on the caller's box inside a report run of its own (the facade's
+//! policy rows land there).  0 with the reason in `err` on a refusal or a failure.
+template <class Make> int sample_made_field(const std::string& run, Make make, const int* n3, const double* origin, const double* spacing,
+                                            double* out, char* err, int errlen)
+{
+    const HostLocale host;
+    try
+    {
+        const qchem::report::Run r(run);
+        auto f=make();
+        if (!f) {write_error(f.Error().details.c_str(), err, errlen); return 0;}
+        sample_box(f->get(), n3, origin, spacing, out);
+        return 1;
+    }
+    catch (const std::exception& e) { write_error(e.what(), err, errlen); }
+    catch (...)                     { write_error("qchem_py: unknown failure", err, errlen); }
+    return 0;
+}
+//! The C API's band window and spin channel, checked: false with the reason in `err` for a code out of range.
+bool band_codes(int kind, double lo, double hi, int spin, qchem::BandFields::BandWindow& w, qchem::BandFields::SpinChannel& ch, char* err, int errlen)
+{
+    using BW=qchem::BandFields::BandWindow;
+    using SC=qchem::BandFields::SpinChannel;
+    if (kind<0 || kind>3 || spin<0 || spin>3)
+    {
+        write_error("band density: kind 0 bands, 1 energies, 2 VBM, 3 CBM; spin 0 total, 1 up, 2 down, 3 up - down", err, errlen);
+        return false;
+    }
+    constexpr BW::Kind kinds[]={BW::Kind::Bands, BW::Kind::Energies, BW::Kind::VBM, BW::Kind::CBM};
+    constexpr SC       spins[]={SC::Total, SC::Up, SC::Down, SC::Moment};
+    w=BW{.kind=kinds[kind], .lo=lo, .hi=hi};
+    ch=spins[spin];
+    return true;
+}
+} // namespace
+
 extern "C" {
 
 qcb_calc* qcb_make(const qcb_request* req, qcb_row_fn step, qcb_sink* sink, char* err, int errlen)
@@ -819,6 +857,34 @@ int qcb_solid_restarted_from(const qcb_solid* h, char* out, int outlen)
 
 int qcb_solid_levels(const qcb_solid* h, char* out, int outlen) { return write_json(levels_json(*h->calc), out, outlen); }
 
+
+int qcb_solid_level_field(const qcb_solid* h, int index, int field, const int* n3, const double* origin, const double* spacing,
+                          double* out, char* err, int errlen)
+{
+    using LF=qchem::BandFields::LevelField;
+    if (index<0 || field<0 || field>1) {write_error("qcb_solid_level_field: index >= 0 and field 0 (|psi|^2) or 1 (signed) only", err, errlen); return 0;}
+    const qchem::ScopedWorkerThreads threads(h->spec.threads);
+    return sample_made_field(h->spec.StructureName()+" crystal orbital", [&]
+    {
+        if (!h->attempted) throw std::runtime_error("no SCF has run: there are no crystal orbitals yet");
+        return h->calc->MakeLevelField(size_t(index), field==1 ? LF::Signed : LF::Modulus2);
+    }, n3, origin, spacing, out, err, errlen);
+}
+
+int qcb_solid_band_density(const qcb_solid* h, int kind, double lo, double hi, int spin, const int* n3, const double* origin,
+                           const double* spacing, double* out, char* err, int errlen)
+{
+    qchem::BandFields::BandWindow w;
+    qchem::BandFields::SpinChannel ch;
+    if (!band_codes(kind, lo, hi, spin, w, ch, err, errlen)) return 0;
+    const qchem::ScopedWorkerThreads threads(h->spec.threads);
+    return sample_made_field(h->spec.StructureName()+" band density", [&]
+    {
+        if (!h->attempted) throw std::runtime_error("no SCF has run: there is no band density yet");
+        return h->calc->MakeBandDensity(w, ch);
+    }, n3, origin, spacing, out, err, errlen);
+}
+
 // -- a saved state, DRAWN (qchem::StateView): the GUI's door for a reopened run -----------------------------------------------
 
 qcb_view* qcb_view_molecule(const qcb_request* req, const char* path, int* refused, char* err, int errlen)
@@ -938,6 +1004,26 @@ int qcb_view_field(const qcb_view* h, int field, int index, const int* n3, const
     catch (const std::exception& e) { write_error(e.what(), err, errlen); }
     catch (...)                     { write_error("qchem_py: unknown failure", err, errlen); }
     return 0;
+}
+
+int qcb_view_level_field(const qcb_view* h, int index, int field, const int* n3, const double* origin, const double* spacing,
+                         double* out, char* err, int errlen)
+{
+    using LF=qchem::BandFields::LevelField;
+    if (index<0 || field<0 || field>1) {write_error("qcb_view_level_field: index >= 0 and field 0 (|psi|^2) or 1 (signed) only", err, errlen); return 0;}
+    return sample_made_field(h->view->Summary().label+" view crystal orbital",
+                             [&]{ return h->view->MakeLevelField(size_t(index), field==1 ? LF::Signed : LF::Modulus2); },
+                             n3, origin, spacing, out, err, errlen);
+}
+
+int qcb_view_band_density(const qcb_view* h, int kind, double lo, double hi, int spin, const int* n3, const double* origin,
+                          const double* spacing, double* out, char* err, int errlen)
+{
+    qchem::BandFields::BandWindow w;
+    qchem::BandFields::SpinChannel ch;
+    if (!band_codes(kind, lo, hi, spin, w, ch, err, errlen)) return 0;
+    return sample_made_field(h->view->Summary().label+" view band density", [&]{ return h->view->MakeBandDensity(w, ch); },
+                             n3, origin, spacing, out, err, errlen);
 }
 
 // -- the run record ---------------------------------------------------------------------------------------------------

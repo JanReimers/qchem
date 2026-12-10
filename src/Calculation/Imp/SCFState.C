@@ -260,15 +260,17 @@ template <class U> const Orbitals::TOrbitals<U>* Typed(const StateBlock& r)
     return dynamic_cast<const Orbitals::TOrbitals<U>*>(r.orbitals);
 }
 
-// One block's physical D = Σ_i f_i c_i c_i^† exactly as TOrbital::AddDensityMatrix, held complex (a real block's promotes exactly);
-// with \a energyWeighted, W = Σ_i f_i ε_i c_i c_i^† (the force's and the stress's Pulay term).
-template <class U> mat_t<dcmplx> BlockD(const Orbitals::TOrbitals<U>& os, size_t n, bool energyWeighted)
+// One block's Σ_i w_i c_i c_i^†, held complex (a real block's promotes exactly), \a weight(i, orbital) giving w_i in the block's own
+// orbital order: the physical D (w = f, exactly as TOrbital::AddDensityMatrix), the energy-weighted W (w = f ε, the force's and the
+// stress's Pulay term), or a band-resolved D (w = the caller's).
+template <class U, class Weight> mat_t<dcmplx> BlockD(const Orbitals::TOrbitals<U>& os, size_t n, Weight weight)
 {
     mat_t<dcmplx> D(n,n);
     for (size_t a=0;a<n;a++) for (size_t b=0;b<n;b++) D(a,b)=dcmplx(0.0);
+    size_t i=0;
     for (const auto* o : os.template Iterate<Orbitals::TOrbital<U>>())
     {
-        const double f=o->GetOccupation()*(energyWeighted ? o->GetEigenEnergy() : 1.0);
+        const double f=weight(i++, *o);
         if (f==0.0) continue;
         const vec_t<U>& c=o->GetCoeff();
         if (c.size()!=n) throw std::logic_error("SCFState: an orbital's coefficient count differs from its block's size");
@@ -281,11 +283,15 @@ template <class U> mat_t<dcmplx> BlockD(const Orbitals::TOrbitals<U>& os, size_t
     }
     return D;
 }
+template <class Weight> mat_t<dcmplx> BlockD(const StateBlock& r, Weight weight)
+{
+    if (const auto* ro=Typed<double>(r); ro && r.real) return BlockD(*ro, r.n(), weight);
+    if (const auto* co=Typed<dcmplx>(r); co && r.cplx) return BlockD(*co, r.n(), weight);
+    throw std::logic_error("SCFState: a block's orbitals are not of its basis block's scalar");
+}
 mat_t<dcmplx> BlockD(const StateBlock& r, bool energyWeighted=false)
 {
-    if (const auto* ro=Typed<double>(r); ro && r.real) return BlockD(*ro, r.n(), energyWeighted);
-    if (const auto* co=Typed<dcmplx>(r); co && r.cplx) return BlockD(*co, r.n(), energyWeighted);
-    throw std::logic_error("SCFState: a block's orbitals are not of its basis block's scalar");
+    return BlockD(r, [energyWeighted](size_t, const Orbitals::Orbital& o){ return o.GetOccupation()*(energyWeighted ? o.GetEigenEnergy() : 1.0); });
 }
 
 //! \f$S^p\f$ of a Hermitian positive (semi)definite S, through its eigenpairs.  An eigenvalue below 1e-12 of the largest is a null
@@ -548,24 +554,48 @@ Outcome<SavedState, RestartRefusal> ReadState(const std::string& path)
 //---------------------------------------------------------------------------------------------------
 //  SNAPSHOT, CARRY, RESTORE CHECKS
 //---------------------------------------------------------------------------------------------------
-SavedState SnapshotState(const std::vector<StateBlock>& blocks, const std::string& kind, bool energyWeighted)
+namespace
+{
+//! The snapshot's shared walk: every block's record, its D slot from \a blockD(b, block).
+template <class BlockDOf> SavedState Snapshot(const std::vector<StateBlock>& blocks, const std::string& kind, BlockDOf blockD)
 {
     SavedState st;
     st.path="(in memory)";
     st.kind=kind;
-    for (const StateBlock& r : blocks)
+    for (size_t b=0;b<blocks.size();b++)
     {
+        const StateBlock& r=blocks[b];
         SavedBlock sb;
         sb.ms    =int(r.irrep.ms);
         sb.irrep =r.Label();
         sb.weight=r.weight;
         sb.real  =r.real!=nullptr;
         sb.extras=r.extras;
-        sb.D     =BlockD(r, energyWeighted);
+        sb.D     =blockD(b, r);
         sb.S     =BlockOverlap(r);
         st.blocks.push_back(std::move(sb));
     }
     return st;
+}
+} // anonymous namespace
+
+SavedState SnapshotState(const std::vector<StateBlock>& blocks, const std::string& kind, bool energyWeighted)
+{
+    return Snapshot(blocks, kind, [energyWeighted](size_t, const StateBlock& r){ return BlockD(r, energyWeighted); });
+}
+
+SavedState SnapshotState(const std::vector<StateBlock>& blocks, const std::string& kind, const std::vector<rvec_t>& weights)
+{
+    if (weights.size()!=blocks.size())
+        throw std::logic_error("SnapshotState: "+std::to_string(weights.size())+" weight lists for "+std::to_string(blocks.size())+" blocks");
+    return Snapshot(blocks, kind, [&weights](size_t b, const StateBlock& r)
+    {
+        const rvec_t& w=weights[b];
+        if (!r.orbitals || w.size()!=r.orbitals->GetNumOrbitals())
+            throw std::logic_error("SnapshotState: block "+std::to_string(b)+" has "+std::to_string(r.orbitals ? r.orbitals->GetNumOrbitals() : 0)
+                                   +" orbitals and "+std::to_string(w.size())+" weights");
+        return BlockD(r, [&w](size_t i, const Orbitals::Orbital&){ return w[i]; });
+    });
 }
 
 SavedState WithOverlaps(SavedState st, const std::vector<StateBlock>& blocks)

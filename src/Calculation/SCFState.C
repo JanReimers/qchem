@@ -169,6 +169,10 @@ Outcome<SavedState, RestartRefusal> ReadState(const std::string& path);
 //! \a energyWeighted: each block's D slot holds the ENERGY-WEIGHTED density W = Σ f ε c c^† instead (the Pulay term of a force or a
 //! stress), so the same restore path that rebuilds a density from a snapshot rebuilds W on any basis.
 SavedState SnapshotState(const std::vector<StateBlock>& blocks, const std::string& kind, bool energyWeighted=false);
+//! \brief A BAND-RESOLVED snapshot: block b's D slot holds \f$\sum_i w_{bi}\,c_i c_i^\dagger\f$ over the block's orbitals in their own
+//! order, \a weights[b][i] in place of the occupation (a crystal's band density, \c SolidCalculation::MakeBandDensity), so the restore
+//! path that builds ρ from a snapshot builds it too.  THROWS when \a weights does not match the blocks' orbital counts.
+SavedState SnapshotState(const std::vector<StateBlock>& blocks, const std::string& kind, const std::vector<rvec_t>& weights);
 //! \brief A RESTORED state's D with each block's overlap read off \a blocks' basis (a fixed-D probe of a saved state, which holds no
 //! wave function to snapshot): block b's S is \a blocks[b]'s, its D the state's.  A 1.x state recorded no S; a 2.x state's S is replaced
 //! by the basis's own (the same function for function, the fingerprint judged it).  THROWS when the block counts or sizes differ.

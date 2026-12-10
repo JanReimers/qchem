@@ -5,6 +5,7 @@ import qchem.Types;
 import qchem.Reporting;
 import qchem.Symmetry.Orbital;          // Orbital_QNs: a level's label, spelled as the live orbital spells it
 import qchem.BasisSet.Orbital_1E_IBS;   // a real block's functions at a point
+import qchem.BasisSet.IrrepBasisSet;    // Evaluatable_IBS<dcmplx>: a complex block's functions at a point
 
 namespace qchem
 {
@@ -40,6 +41,27 @@ struct SavedRealOrbital : public virtual DifferentiableFunction<double>
     const BasisSet::Orbital_1E_IBS<double>* itsBS;
     rvec_t itsC;
 };
+//! One saved orbital of a COMPLEX (Bloch) block: \f$\psi(r)=\sum_\mu c_\mu\chi^k_\mu(r)\f$ on the block's own functions.
+struct SavedComplexOrbital : public virtual ScalarFunction<dcmplx>
+{
+    SavedComplexOrbital(const BasisSet::Evaluatable_IBS<dcmplx>* bs, vec_t<dcmplx> c) : itsBS(bs), itsC(std::move(c)) {}
+    dcmplx operator()(const rvec3_t& r) const override
+    {
+        const vec_t<dcmplx> chi=(*itsBS)(r);
+        dcmplx psi(0.0);
+        for (size_t a=0;a<itsC.size();a++) psi+=itsC[a]*chi[a];
+        return psi;
+    }
+    vec3_t<dcmplx> Gradient(const rvec3_t& r) const override
+    {
+        const vec3vec_t<dcmplx> g=itsBS->Gradient(r);
+        vec3_t<dcmplx> out(dcmplx(0.0), dcmplx(0.0), dcmplx(0.0));
+        for (size_t a=0;a<itsC.size();a++) out+=itsC[a]*g[a];
+        return out;
+    }
+    const BasisSet::Evaluatable_IBS<dcmplx>* itsBS;
+    vec_t<dcmplx> itsC;
+};
 } //anonymous namespace
 
 struct StateView::Imp
@@ -54,10 +76,14 @@ struct StateView::Imp
     //! Level i's orbital, or null with the reason in \c whyNot[i] (a complex block).
     std::vector<std::unique_ptr<const ScalarFunction<double>>> orbitals;
     std::vector<std::string>                         whyNot;
+    //! Level i's COMPLEX orbital (a Bloch block's), else null; and where level i sits: its block and its column there.
+    std::vector<std::unique_ptr<const ScalarFunction<dcmplx>>> blochOrbitals;
+    std::vector<std::pair<size_t,size_t>>            at;
+    std::optional<CrystalParts>                      crystal;   //!< a solid's factory's; empty for a molecule or an atom
 };
 
 StateView::StateView(std::unique_ptr<const Calculation> owner, SavedState saved, RestartSummary judged, std::vector<StateBlock> blocks,
-                     std::unique_ptr<const sf_t> rho, const df_t* up, const df_t* down)
+                     std::unique_ptr<const sf_t> rho, const df_t* up, const df_t* down, std::optional<CrystalParts> crystal)
     : itsImp(std::make_unique<Imp>())
 {
     if (!owner || !rho) throw std::logic_error("StateView: a view needs the facade that owns its basis and the density it draws");
@@ -71,13 +97,21 @@ StateView::StateView(std::unique_ptr<const Calculation> owner, SavedState saved,
     I.judged=std::move(judged);
     I.blocks=std::move(blocks);
     I.rho   =std::move(rho);
+    I.crystal=std::move(crystal);
     if (up) I.m=std::make_unique<ChannelDifference>(up, down);
     else    I.m=std::make_unique<ZeroField>();   // m of an unpolarized state: a field, not an absence (qchem.Calculation's)
 
     // THE LEVELS, built exactly as Calculation::WalkLevels builds the live list: block by block in the saved (canonical) order, each
     // block's orbitals in their saved order (WriteOrbitals walked the live block's Iterate()), then ONE stable sort on e.  The label
     // is the live orbital's: Orbital_QNs(principal offset + its 1-based index, the block's irrep), streamed.
-    struct Entry { Calculation::Level level; std::unique_ptr<const ScalarFunction<double>> phi; std::string whyNot; };
+    struct Entry
+    {
+        Calculation::Level                             level;
+        std::unique_ptr<const ScalarFunction<double>>  phi;
+        std::string                                    whyNot;
+        std::unique_ptr<const ScalarFunction<dcmplx>>  bloch;
+        std::pair<size_t,size_t>                       at;
+    };
     std::vector<Entry> entries;
     bool any=false;
     for (size_t b=0;b<I.blocks.size();b++)
@@ -96,14 +130,24 @@ StateView::StateView(std::unique_ptr<const Calculation> owner, SavedState saved,
         {
             std::ostringstream label;
             label<<Orbital_QNs(offset+i+1, blk.irrep);
-            Entry e{.level={.e=sb.eps[i], .occupation=sb.f[i], .spin=blk.irrep.ms, .k=k, .weight=blk.weight, .label=label.str()}};
+            Entry e{.level={.e=sb.eps[i], .occupation=sb.f[i], .spin=blk.irrep.ms, .k=k, .weight=blk.weight, .label=label.str()}, .at={b, i}};
             if (blk.real)
             {
                 rvec_t c(sb.C.rows());
                 for (size_t a=0;a<c.size();a++) c[a]=sb.C(a,i).real();
                 e.phi=std::make_unique<SavedRealOrbital>(blk.real, std::move(c));
             }
-            else e.whyNot="level "+e.level.label+" is a complex Bloch orbital; drawing one needs a choice of part or modulus, not made yet";
+            else
+            {
+                e.whyNot="level "+e.level.label+" is a complex Bloch orbital: a crystal draws its |ψ|² or, at Γ and the TRIMs, its signed "
+                         "part (MakeLevelField)";
+                if (const auto* ev=dynamic_cast<const BasisSet::Evaluatable_IBS<dcmplx>*>(blk.cplx))   // abstract -> abstract: its functions at a point
+                {
+                    vec_t<dcmplx> c(sb.C.rows());
+                    for (size_t a=0;a<c.size();a++) c[a]=sb.C(a,i);
+                    e.bloch=std::make_unique<SavedComplexOrbital>(ev, std::move(c));
+                }
+            }
             entries.push_back(std::move(e));
         }
     }
@@ -113,6 +157,8 @@ StateView::StateView(std::unique_ptr<const Calculation> owner, SavedState saved,
         I.levels.push_back(std::move(e.level));
         I.orbitals.push_back(std::move(e.phi));
         I.whyNot.push_back(std::move(e.whyNot));
+        I.blochOrbitals.push_back(std::move(e.bloch));
+        I.at.push_back(e.at);
     }
 
     // THE VIEW REPORTS ITSELF one level in, under the scope its caller opened (report::Section "view").
@@ -148,6 +194,81 @@ Outcome<const StateView::sf_t*, RestartRefusal> StateView::Orbital(size_t i) con
         return O::Fail({RestartRefusal::Why::Mismatch, "level "+std::to_string(i)+" asked of a state with "+std::to_string(I.levels.size())+" levels"});
     if (!I.orbitals[i]) return O::Fail({RestartRefusal::Why::Realness, I.whyNot[i]});
     return O::Ok(I.orbitals[i].get());
+}
+
+//---------------------------------------------------------------------------------------------------
+//  A CRYSTAL'S LEVEL AND BAND FIELDS (qchem.BandFields' choices, from the saved C, eps, f)
+//---------------------------------------------------------------------------------------------------
+Outcome<std::unique_ptr<StateView::sf_t>, BandFields::FieldRefusal> StateView::MakeLevelField(size_t i, BandFields::LevelField what) const
+{
+    using O=Outcome<std::unique_ptr<sf_t>, BandFields::FieldRefusal>;
+    using R=BandFields::FieldRefusal;
+    const Imp& I=*itsImp;
+    if (I.levels.empty()) return O::Fail({R::Why::NoState, "'"+I.saved.path+"' saved no orbitals (a solid 1.x state): only the density draws"});
+    if (i>=I.levels.size())
+        return O::Fail({R::Why::OutOfRange, "level "+std::to_string(i)+" asked of a state with "+std::to_string(I.levels.size())+" levels"});
+    const Calculation::Level& me=I.levels[i];
+    if (!I.orbitals[i] && !I.blochOrbitals[i]) return O::Fail({R::Why::NoState, I.whyNot[i]});
+    if (what==BandFields::LevelField::Signed)
+    {
+        if (!BandFields::IsTimeReversalInvariant(me.k)) return O::Fail(BandFields::SignedNotTimeReversalInvariant(me.label, me.k));
+        if (I.orbitals[i]) return O::Ok(BandFields::MakeSigned(*I.orbitals[i]));
+        if (!I.crystal) return O::Fail({R::Why::NoState, "a complex orbital's phase is found on its cell, and this view has no cell"});
+        return BandFields::MakeSigned(*I.blochOrbitals[i], I.crystal->probe, me.label, me.k);
+    }
+    std::vector<BandFields::LevelRef> refs;
+    for (const auto& l : I.levels) refs.push_back({.e=l.e, .f=l.occupation, .g=0.0, .k=l.k, .s=l.spin});
+    std::vector<const ScalarFunction<double>*> rs;
+    std::vector<const ScalarFunction<dcmplx>*> cs;
+    for (size_t j : BandFields::DegenerateSet(refs, i, I.crystal ? I.crystal->mergeTol : 1e-4, me.label))
+    {
+        if      (I.orbitals[j])      rs.push_back(I.orbitals[j].get());
+        else if (I.blochOrbitals[j]) cs.push_back(I.blochOrbitals[j].get());
+        else return O::Fail({R::Why::NoState, I.whyNot[j]});
+    }
+    return O::Ok(BandFields::MakeModulus2(std::move(rs), std::move(cs)));
+}
+
+Outcome<std::unique_ptr<StateView::sf_t>, BandFields::FieldRefusal> StateView::MakeBandDensity(const BandFields::BandWindow& window,
+                                                                                               BandFields::SpinChannel channel) const
+{
+    using O=Outcome<std::unique_ptr<sf_t>, BandFields::FieldRefusal>;
+    using R=BandFields::FieldRefusal;
+    const Imp& I=*itsImp;
+    if (!I.crystal) return O::Fail({R::Why::NoState, "a band density is a crystal's; a molecule's or an atom's view draws its levels one by one"});
+    if (I.levels.empty()) return O::Fail({R::Why::NoState, "'"+I.saved.path+"' saved no orbitals (a solid 1.x state): only the density draws"});
+    // The saved levels block by block, in each block's own column order, with their capacity: 2 for an unpolarized block, 1 for a spin's.
+    std::vector<std::vector<BandFields::LevelRef>> levels(I.saved.blocks.size());
+    bool polarized=false;
+    for (size_t b=0;b<I.saved.blocks.size();b++)
+    {
+        const SavedBlock& sb=I.saved.blocks[b];
+        const Spin s=I.blocks[b].irrep.ms;
+        polarized = polarized || s!=Spin::None;
+        rvec3_t k(0,0,0);
+        if (auto it=sb.extras.find("k"); it!=sb.extras.end() && it->second.size()==3) k=rvec3_t(it->second[0], it->second[1], it->second[2]);
+        for (size_t i=0;i<sb.C.columns();i++) levels[b].push_back({.e=sb.eps[i], .f=sb.f[i], .g=(s==Spin::None ? 2.0 : 1.0), .k=k, .s=s});
+    }
+    auto weights=BandFields::WindowWeights(levels, window, channel, polarized, I.crystal->mergeTol);
+    if (!weights) return O::Fail(weights.Error());
+    // Each block's band D = Σ_i w_i c_i c_i^† in the D slot of a copy of the saved state, rebuilt as rho was (the factory's restore).
+    SavedState band=I.saved;
+    for (size_t b=0;b<band.blocks.size();b++)
+    {
+        SavedBlock& sb=band.blocks[b];
+        const size_t n=sb.C.rows();
+        mat_t<dcmplx> D(n,n);
+        for (size_t a=0;a<n;a++) for (size_t c=0;c<n;c++) D(a,c)=dcmplx(0.0);
+        for (size_t i=0;i<sb.C.columns();i++)
+        {
+            const double w=(*weights)[b][i];
+            if (w==0.0) continue;
+            for (size_t a=0;a<n;a++) for (size_t c=0;c<n;c++) D(a,c)+=w*sb.C(a,i)*std::conj(sb.C(c,i));
+        }
+        sb.D=std::move(D);
+    }
+    CrystalParts::Restored r=I.crystal->restore(band);
+    return O::Ok(BandFields::MakeChannelField(std::move(r.rho), r.up, r.down, channel));
 }
 
 } // namespace qchem
