@@ -242,12 +242,15 @@ at 800 Ry is 86 μHa BELOW our converged one (OpenWork §3 "cp2kCompat at 800 Ry
 
 **RESOLVED 2026-12-10 (lane S, lane-s-parityball f6229c4b8): the 800 Ry rows above are the SPHERE's.**  The stated CP2K levels dropped the
 completion rung, so F's α 40 pair sat on L0's cutoff sphere (|G| 28.3 against 33.2 needed); CP2K's grids keep the whole raster cube
-(`PW_GRID| spherical cutoff: NO`).  cp2kCompat now builds every level as its raster's cube (`PlaneWave::CubeRaster`):
+(`PW_GRID| spherical cutoff: NO`).  cp2kCompat now builds every level as its raster's cube (`PlaneWave::CubeRaster`); the GGA gate's
+PBE − LDA agrees to 2.6 μHa (was 5.4):
 
 | CUTOFF | model (PPs) | CP2K | qchem cp2kCompat, cube levels | qchem − CP2K |
 |---|---|---|---|---|
 | 400 Ry | LDA (GTH-PADE) | −24.4317373242 | −24.4317364897 | +0.8 μHa |
 | 800 Ry | LDA (GTH-PADE) | −24.4316530595 | −24.4316582553 | −5.2 μHa |
+| 800 Ry | PBE (GTH-PBE) | −24.4532301336 | −24.4532279 | +2.2 μHa |
+| 800 Ry | LDA (GTH-PBE) | −24.3383837325 | −24.3383841 | −0.4 μHa |
 
 The other levers measured on the way, none of them it: CP2K at our parity eps (EPS_PGF_ORB 1e-5, EPS_RHO 1e-10) −24.4316469 (+6 μHa);
 REL_CUTOFF 240 Ry −24.4316531 (unchanged); ours at relCutoff 30 / 60 / 120 / 400 Ha identical to 1e-9; the sphere at 1600 Ry (it holds
