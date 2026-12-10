@@ -712,6 +712,30 @@ TEST(MolecularPointGroupMesh, SF6OnARaisedMeshPassesItsOrbitWeightCheck)
     EXPECT_LT(q.NumOrbits(), q.size()/5) << "D2h's 8 ops fold it";
 }
 
+// THE FOLD FILES ITSELF ONE LEVEL IN (lane B 2026-12-10): the "[Becke grid] ... invariant mesh N points in M orbits" line was console-only, so
+// a saved record (a solid pilot's reference builds) lacked it.  The same facts land in the caller's scope: a molecule's point group, and a
+// cell's imposed space group.
+TEST(MolecularPointGroupMesh, TheFoldFilesItsOrbitsIntoTheCallersScope)
+{
+    namespace rpt=qchem::report;
+    rpt::Begin("FoldReport", "2026-12-10T00:00:00");
+    auto mol=Placed(kWater, kQ, rvec3_t(1.0,2.0,3.0));
+    Ops s; s.ops=PlacedOps(kC2v, kQ);
+    qcMesh::MeshParams mp=Params(); mp.angularDegree=11;   // a Lebedev rule that carries C2v (degrees 7 and 8 do not)
+    const qcMesh::FoldedMesh q=[&]{ rpt::Scope c("molecule"); return StructureMeshMaker<Molecule>(mol).Make(mp, s); }();
+    const auto cell=std::make_shared<UnitCell>(6.0); cell->AddAtom(1, rvec3_t(0,0,0)); cell->AddAtom(1, rvec3_t(0.5,0.5,0.5));
+    const CrystalImposition imp=ResolveImposition(Lattice_3D(*cell, ivec3_t(1,1,1)), {.imposeSymmetry=true});
+    qcMesh::MeshParams uni; uni.nUniform=6;
+    const qcMesh::FoldedMesh c=[&]{ rpt::Scope sc("cell"); return StructureMeshMaker<UnitCell>(cell).Make(uni, imp); }();
+    const auto doc=rpt::CurrentRunReport();       // COPY before End (End moves the doc out)
+    rpt::End();
+    EXPECT_EQ(doc.at("molecule").at("foldOps").get<long>(), long(s.ops.size())) << doc.dump();
+    EXPECT_EQ(doc.at("molecule").at("orbits").get<long>(), long(q.NumOrbits()));
+    EXPECT_EQ(doc.at("cell").at("foldOps").get<long>(), long(imp.MeshOps().size())) << doc.dump();
+    EXPECT_EQ(doc.at("cell").at("orbits").get<long>(), long(c.NumOrbits()));
+    EXPECT_FALSE(doc.contains("orbits")) << "the fold chose a key of its own, or wrote at the root";
+}
+
 // NH3 (C3v) under its D2h-type subgroup Cs, rotated; and the C3 it also carries is REFUSED by name (the full group is the follow-up).
 TEST(MolecularPointGroupMesh, NH3UnderCsAndItsC3Refused)
 {

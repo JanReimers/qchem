@@ -643,6 +643,9 @@ qcMesh::Mesh MakeMesh(const UnitCell& cell, const qcMesh::MeshParams& mp, const 
              <<": the requested "<<(mp.angular==qcMesh::AngularKind::Lebedev ? "Lebedev" : "GaussLegendre")<<" angular rule"
              <<(mp.angularDegree>0 ? "" : " (degree unset -> the Becke default)")
              <<" is REPLACED by the site-adapted invariant rule of degree "<<L<<std::endl;
+    // ...and the same fact one level into the caller's report scope (the console line alone left a saved record without it).
+    qchem::report::Set("angularRequested", mp.angular==qcMesh::AngularKind::Lebedev ? "Lebedev" : "GaussLegendre");
+    qchem::report::Set("angularReplacedBecause", why==qcMesh::MeshInvariance::ImposedSymmetry ? "imposed symmetry" : "free run, symmetric numerics");
 
     // Priced with the rest of the imposed build (1.1(b)); stopped explicitly just before the Becke build, which has its own bucket.
     auto angTimer = std::make_unique<qchem::report::Timed>("setup: site-adapted angular sets (W2b)");
@@ -946,6 +949,7 @@ static qcMesh::FoldedMesh FoldOrbits(const UnitCell& cell, qcMesh::Mesh mesh, co
     std::cout << "[Becke grid] imposed symmetry (" << ops.size() << " ops): invariant mesh "
               << mesh.size() << " points in " << fold.Reps()
               << " orbits; rho star-averaged each iteration (doc/SymmetryUpgradePlan.md 6a)" << std::endl;
+    qchem::report::Set("foldOps", (long)ops.size()); qchem::report::Set("orbits", (long)fold.Reps());   // the same, in the caller's scope
     // The ops' CARTESIAN rotations W_c = A W A^-1 (the ops act on fractional coordinates, r = A f): what the VECTOR star average of a
     // GGA's grad rho rotates with (FoldedMesh::SymmetrizeGradSpin; lane S 2026-12-02).  tau drops out of a gradient.
     const Matrix3D<double> Ainv = Invert(A);
@@ -970,6 +974,7 @@ static qcMesh::FoldedMesh FoldOrbits(const UnitCell& cell, qcMesh::Mesh mesh, co
     size_t nFixed=0; for (char c : flags) if (c) nFixed++;
     std::cout << "[Becke grid] Shubnikov: " << nFixed << " flip-fixed mesh points (m==0 there exactly)"
               << std::endl;
+    qchem::report::Set("flipFixedPoints", (long)nFixed);
     return {std::make_shared<const qcMesh::Mesh>(std::move(mesh)), std::move(fold),
             std::move(sigmas), std::move(flags), std::move(rotations)};
 }
@@ -1457,6 +1462,7 @@ qcMesh::FoldedMesh MakeFoldedMesh(const Molecule& mol, const qcMesh::MeshParams&
     }
     std::cout << "[Becke grid] molecular point group (" << ops.size() << " ops): invariant mesh " << mesh.size() << " points in "
               << fold.Reps() << " orbits; rho star-averaged each iteration" << std::endl;
+    qchem::report::Set("foldOps", (long)ops.size()); qchem::report::Set("orbits", (long)fold.Reps());   // the same, in the caller's scope
     return {std::make_shared<const qcMesh::Mesh>(std::move(mesh)), std::move(fold), std::move(act)};
 }
 

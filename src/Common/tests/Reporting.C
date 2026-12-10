@@ -167,6 +167,39 @@ TEST(Reporting, TwoRunsOfOneNameInOneSecondBothSurvive)
     ClearGlobal();
 }
 
+// -- a copy of a run carries the runs nested in it (lane B 2026-12-10): NestedRuns follows filed.parent -----------------------------------
+TEST(Reporting, NestedRunsAreTheEndedDescendantsOfTheCurrentRunInEndOrder)
+{
+    ClearConsole();
+    ClearGlobal();
+    Begin("before", "t0"); End();                     // not nested: began before the run
+    Begin("outer", "t0");
+    EXPECT_TRUE(NestedRuns().empty());
+    { const SubRun ref("pilot reference", "gridPilot"); { const SubRun deeper("its own reference", "coulombAudit"); } }
+    Begin("bootstrap", "t0"); End();                  // a plain nested run counts too
+    const json nested=NestedRuns();
+    std::vector<std::string> names;
+    for (auto it=nested.begin(); it!=nested.end(); ++it) names.push_back(it.value().at("filed").at("name").get<std::string>());
+    EXPECT_EQ(names, (std::vector<std::string>{"its own reference", "pilot reference", "bootstrap"})) << "End order, grandchildren included";
+    End();
+    EXPECT_FALSE(Filed("outer@t0").at("filed").contains("parent")) << "a top-level run has no parent";
+    EXPECT_FALSE(Filed("before@t0").at("filed").contains("parent"));
+    std::string outerKey, pilotKey; const json* deeper=nullptr;
+    for (auto it=GlobalReport().begin(); it!=GlobalReport().end(); ++it)
+    {
+        if (it.key().rfind("outer@t0#",0)==0) outerKey=it.key();
+        if (it.key().rfind("pilot reference@",0)==0) pilotKey=it.key();
+        if (it.key().rfind("its own reference@",0)==0) deeper=&it.value();
+    }
+    ASSERT_TRUE(deeper);
+    EXPECT_EQ(GlobalReport().at(pilotKey).at("filed").at("parent"), outerKey) << "a nested run names the run it began in";
+    EXPECT_EQ(deeper->at("filed").at("parent"), pilotKey);
+    Begin("after", "t0");
+    EXPECT_TRUE(NestedRuns().empty()) << "a new run starts with none";
+    End();
+    ClearGlobal();
+}
+
 TEST(Reporting, NestedRunsDoNotClobber)
 {
     ClearConsole();
