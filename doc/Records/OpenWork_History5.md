@@ -4984,3 +4984,22 @@ Row (as it stood):
 | **A raster-route run reports an XC mesh it never builds** (lane S 2026-12-10) | With the Becke mesh vetoed (policy.cp2kCompat / beckeXC false) `ResolveQuadratureMesh` sizes a uniform mesh from the basis and files `SolidQuadratureMeshVetoed: the uniform XC mesh (eCut 90.47 Ha)`, and the grids line repeats `mesh=Uniform (eCut=90.4705 Ha)`; on the plane-wave fit the XC runs on L0's raster (`buildsQuadrature` false in `Hamiltonians.C`), so that eCut names nothing the run used.  It sent the 3E hunt after a 90 Ha XC grid first | report the XC quadrature the route USES (L0's raster: its N and x) and say that no uniform mesh is built; the sized mesh belongs to the delta route that builds it · `src/Calculation/Imp/XCRoutePolicy.C`, `src/Hamiltonian/Internal/Imp/Hamiltonians.C` |
 
 Verdict: `policy::UniformXCRouteName` is the one wording (rows and banner); `SolidSetup::xcMeshBuilt` is false on a uniform route with the plane-wave fit, so the banner names the L0 raster and `SizeOnRasters` counts no mesh points (the raster is already in rasterPoints).  Gate: UTCalculation `QuadratureMeshSelector.TheVetoedRouteNamesTheMeshOnlyWhenItIsBuilt`.  The restart key (`RecordState`) keeps the eCut string, so saved states still match.  Remainder: OpenWork 3G "A stated uniform XC eCut on the plane-wave fit is honoured by nothing".
+
+### ✅ The molecular spherical 3-centre integrals per element (closed 2026-12-10, lane S `lane-s-3c-hoist`)
+Row (as it stood):
+
+· **The molecular SPHERICAL 3-centre integrals are evaluated per spherical ELEMENT (L2 of lane S's 3C census, 2026-12-09)**.  `M_DFT.TeF6_PP_Spherical_Converges_Long` (DZVP-MOLOPT-SR spherical, LDA; wall 57 s, setup 40 s): 58 % of the run is `PG_Spherical_MnD::RepulsionThreeC` building the run's OWN A1 Dunlap ⟨ab|c⟩ tensor (first built inside `MoleculeCalculation::CheckCoulombFit`, which refreshes the run's Hamiltonian; the check's own extra is only the δ reference -- not a wasted fit), and 31 % the per-element spherical local-PP `Overlap3C`.  The spherical evaluator sums every Cartesian monomial triple per spherical element per call, so each primitive triple is recomputed many times, and ~30 % of self time is store traffic (mutex 17 %, `PrimitiveStore::KeyOf` 5 %, Cache2 3.5 %); it never uses the Cartesian group / set blocks.  Next: route the spherical 3C through the Cartesian group / set blocks plus one c2s transform per block (lane S L2, after L1), TeF₆ setup before / after, elements to roundoff · `PG_Spherical_MnD/Evaluator.C` `ThreeCSum`, `MoleculeCalculation.C` `CheckCoulombFit`.
+
+Verdict.  The row was stale by 2026-12-10: L2 (ddf0431bf, 2026-12-09) had routed the spherical 3C through the Cartesian group / set
+blocks with one solid-harmonic transform.  TODAY'S PROFILE (serial, perf 499 Hz, `~/Code/qchem6-runs/TeF6/lane-s-3c/base.perf.data`):
+wall 23.1 s; the spherical local-PP Overlap3C 0.7 % (`Overlap3CSetBlock`, was 31 %); no mutex / store / KeyOf traffic.  What remained
+was the Dunlap tensor, built ONCE (one contiguous ~10 s block of samples; the pilot's later bursts ~2 s), all of it in the facade's
+unbucketed "molecule graph build (residue)" 10.3 s, as McMurchie-Davidson self time: PairRepulsion3C 21.4 %, Hermite1 9.0 %,
+Triangle3D 9.0 %, Hermite2 / RNLM / HermiteCoulomb ~4 %.  L3 (284fa0606): `Repulsion3CGroupBlock` redid the c-side contraction
+V_c(nlm) = sum Hc R for every (pa, pb); it now runs once per (primitive triple, pc) and the pair side reads it (`Repulsion3CContractR`,
+`Repulsion3CFactor`, `PairRepulsion3CDot`; `PairRepulsion3C` is their allocation-free composition, so the per-element kernel and the
+Enzyme twin are unchanged).  Same summands, same order: the same bits (UTGaussian_BS `M_ThreeCBlocks` TeF on its basis, and Be-O
+dzvp_test with f in a, b and c, 35937 entries, 0 differ).  Measured serially, no perf: 24.5 → 15.9 s; the tensor (bucket "setup:
+Dunlap <ab|c> Coulomb-fit tensor (group blocks)") 3.2 s; the residue 11.66 → 0.92 s; Etot -153.4149661057 and every printed term
+identical.  TeF6 is no longer 3C-bound: XC-mesh Phi tables 2.6 s, mesh builds 2.0 s, XC quadrature 1.9 s lead.  Remainder: §4 "A
+MOLECULE run spends 4.5 % of its samples in the lattice fold's hash lookup".
