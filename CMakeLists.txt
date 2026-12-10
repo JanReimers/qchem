@@ -248,6 +248,9 @@ add_test(NAME CrossProductAudit COMMAND ${PROJECT_SOURCE_DIR}/scripts/audit-cros
 # The BasisSet G-tag rule as a test (doc/Records/BasisSetTaxonomyPlan.md §1.6 rule 2, step 3): no qchem.BasisSet.Gaussian.Point.*
 # module imports a lattice; no qchem.BasisSet.Radial.* module imports a lattice or the molecular point-group symmetry.
 add_test(NAME BasisSetGTagAudit COMMAND ${PROJECT_SOURCE_DIR}/scripts/audit-basisset-gtags ${PROJECT_SOURCE_DIR}/src/BasisSet)
+# The CP2K oracle runs on OUR model: every BASIS_SET entry vendored under IntegrationTests/CP2K/ equals the BasisSetData/*.bsd it is named
+# after (lane S 2026-12-09: a stale Na SR transcription made every CP2K NaF SR run since 2026-07-31 another model, a 467 uHa "PP offset").
+add_test(NAME CP2KBasisAudit COMMAND ${PROJECT_SOURCE_DIR}/scripts/audit-cp2k-bases ${PROJECT_SOURCE_DIR})
 # V-NO-SHELL (user 2026-12-07): no identifier may contain "shell" (any case) -- name the concept (NLManifold, LMultiplet, Contraction,
 # ExponentSet, ...).  No exemptions; comments and string literals are prose and are not scanned.
 add_test(NAME NoShellAudit COMMAND ${PROJECT_SOURCE_DIR}/scripts/audit-no-shell ${PROJECT_SOURCE_DIR})

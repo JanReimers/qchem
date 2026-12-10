@@ -35,6 +35,17 @@ void Calculation::ReportResult(const std::string& label, bool converged, size_t 
         rpt::Set("charge",     charge);
         rpt::Set("Eelec",      E.GetElectronicEnergy());
         rpt::Set("Etot",       E.GetTotalEnergy());
+        // A SMEARED RUN'S THREE ENERGIES beside Etot (= A = E - TS, the quantity the SCF made stationary), read off the same breakdown: the
+        // entropy term and the internal energy E (until 2026-12-10 on the solid console line only), and the zero-width answer E(sigma->0),
+        // the rule's named combination of the two (OpenWork §3E: bcc Li's A at kT 0.01 Ha is 57 meV/atom below it).  A reaction energy (a
+        // voltage) reads Esigma0.
+        if (const auto e0=E.GetSigmaToZeroEnergy())
+        {
+            rpt::Set("minusTS",        E["MinusTS"]);
+            rpt::Set("Einternal",      E.GetTotalEnergy()-E["MinusTS"]);
+            rpt::Set("Esigma0",        *e0);
+            rpt::Set("Esigma0Formula", E.SigmaToZeroFormula());
+        }
         if (lastRow)
         {
             rpt::json gates=rpt::json::array();
@@ -76,6 +87,9 @@ void Calculation::ReportResult(const std::string& label, bool converged, size_t 
     for (const auto& [name,shown] : {std::pair{"Kinetic","Ekin"}, {"Een","Een"}, {"Eee","Eee"}, {"Exc","Exc"}, {"Enn","Enn"}, {"E_alphaZ","E_alphaZ"}})
         if (E.Has(name)) { std::cout<<sep<<shown<<"="<<E[name]; sep=" "; }
     std::cout<<")"<<std::endl;
+    if (const auto e0=E.GetSigmaToZeroEnergy())
+        std::cout<<std::setprecision(10)<<"["<<label<<"] smeared: Etot is A=E-TS;  -TS="<<E["MinusTS"]<<"  Esigma0="<<*e0
+                 <<"  ["<<E.SigmaToZeroFormula()<<"]"<<std::endl;
     if (meshCharge)
     {
         std::cout<<std::scientific<<std::setprecision(3)<<"["<<label<<"] Hartree mesh charge error="<<dq<<" energy="<<dE;

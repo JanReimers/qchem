@@ -607,6 +607,7 @@ void EmitStageSummary(const std::string& label, size_t s, size_t n, double kT,
               << std::setprecision(10)
               << " A=E-TS="<<E.GetTotalEnergy()<<" -TS="<<E["MinusTS"]
               << " E(internal)="<<(E.GetTotalEnergy()-E["MinusTS"])
+              << " Esigma0="<<E.GetSigmaToZeroEnergy().value_or(E.GetTotalEnergy())
               << std::setprecision(prec0) << std::endl;
 }
 
@@ -2077,6 +2078,18 @@ double SolidCalculation::AdoptSavedOrbitals(const SavedState& state, const SCFPa
     return qchem::Response::EigenpairResidual(*wf, *itsImp->ham, itsImp->bs.get());
 }
 
+namespace
+{
+//! The probe a signed orbital's phase is found on: a 6^3 grid of the cell, off its symmetry planes.
+rvec3vec_t PhaseProbe(const UnitCell& cell)
+{
+    rvec3vec_t pts(6*6*6);
+    size_t np=0;
+    for (int a=0;a<6;a++) for (int b=0;b<6;b++) for (int d=0;d<6;d++) pts[np++]=cell.ToCartesian(rvec3_t((a+0.37)/6, (b+0.21)/6, (d+0.13)/6));
+    return pts;
+}
+} // anonymous namespace
+
 Outcome<std::unique_ptr<StateView>, RestartRefusal>
 SolidCalculation::ViewState(const std::string& path, std::shared_ptr<const SolidSetup> setup)
 {
@@ -2095,12 +2108,32 @@ SolidCalculation::ViewState(const std::string& path, std::shared_ptr<const Solid
     if (!judged) return O::Fail(judged.Error());
     auto cd=RestoreDensity(*saved, *c->itsImp->bs, c->StateSpin(), c->itsImp->setup->densityMaker);
     if (!cd) return O::Fail(cd.Error());
-    std::unique_ptr<const qchem::ChargeDensity::cDM_CD> rho=cd.TakeValue();
-    const auto* up  =qchem::ChargeDensity::ChannelOf<dcmplx>(rho.get(), Spin::Up);
-    const auto* down=qchem::ChargeDensity::ChannelOf<dcmplx>(rho.get(), Spin::Down);
-    if (!up || !down) up=down=nullptr;   // an unpolarized state resolves no channel: m is the zero field
+    // THE CRYSTAL PARTS (the view's level and band fields, qchem.BandFields): a density of any weighted D on this basis is rebuilt as rho
+    // is, through the owner's density maker.  The owner lives as long as the view (it holds it), so the restorer may point at it.
+    using Restored=StateView::CrystalParts::Restored;
+    auto channels=[](std::unique_ptr<const qchem::ChargeDensity::cDM_CD> rho)
+    {
+        Restored r;
+        r.up  =qchem::ChargeDensity::ChannelOf<dcmplx>(rho.get(), Spin::Up);
+        r.down=qchem::ChargeDensity::ChannelOf<dcmplx>(rho.get(), Spin::Down);
+        if (!r.up || !r.down) r.up=r.down=nullptr;   // an unpolarized state resolves no channel: m is the zero field
+        r.rho=std::move(rho);
+        return r;
+    };
+    const SolidCalculation* owner=c.get();
+    StateView::CrystalParts crystal{
+        .restore=[owner, channels](const SavedState& st)
+        {
+            auto b=RestoreDensity(st, *owner->itsImp->bs, owner->StateSpin(), owner->itsImp->setup->densityMaker);
+            if (!b) throw std::logic_error("SolidCalculation::ViewState: a band D does not fit the view's own basis: "+b.Error().details);
+            return channels(b.TakeValue());
+        },
+        .probe=PhaseProbe(c->itsImp->lat->GetUnitCell()),
+        .mergeTol=c->itsImp->setup->opts.scf.MergeTol};
+    Restored rho=channels(cd.TakeValue());
     std::vector<StateBlock> blocks=c->StateBlocks(false);
-    return O::Ok(std::make_unique<StateView>(std::move(c), saved.TakeValue(), judged.TakeValue(), std::move(blocks), std::move(rho), up, down));
+    return O::Ok(std::make_unique<StateView>(std::move(c), saved.TakeValue(), judged.TakeValue(), std::move(blocks), std::move(rho.rho), rho.up, rho.down,
+                                             std::move(crystal)));
 }
 
 
@@ -4735,6 +4768,72 @@ Outcome<PESPoint, PESFailure> SolidSession::ConvergeAt(const std::optional<rmat3
     }
     if (want.stress) p.stress=itsPoint->calc->MakeStress(cellR);
     return O::Ok(std::move(p));
+}
+
+
+//====================================================================================================
+//  CRYSTAL ORBITALS IN THE 3D VIEW (OpenWork §2 "Crystal orbitals in the GUI's 3D view"; the choices are qchem.BandFields', shared with
+//  a saved state's view; this is the live facade's half: its levels, its orbitals, its density maker)
+//====================================================================================================
+
+Outcome<std::unique_ptr<SolidCalculation::sf_t>, SolidCalculation::FieldRefusal> SolidCalculation::MakeLevelField(size_t level, LevelField what) const
+{
+    using O=Outcome<std::unique_ptr<sf_t>, FieldRefusal>;
+    if (!itsImp->scf || !itsImp->scf->GetWaveFunction() || !itsImp->converged)
+        return O::Fail({FieldRefusal::Why::NoState, "the SCF has not converged, so there are no crystal orbitals to draw yet"});
+    const std::vector<LevelOrbital> L=WalkLevels();
+    if (level>=L.size())
+        return O::Fail({FieldRefusal::Why::OutOfRange, "level "+std::to_string(level)+" asked of a run with "+std::to_string(L.size())+" levels"});
+    const LevelOrbital& me=L[level];
+    // abstract -> abstract: a level's orbital is a field of its block's scalar
+    auto real=[](const Orbitals::Orbital* o){ return dynamic_cast<const Orbitals::TOrbital<double>*>(o); };
+    auto cplx=[](const Orbitals::Orbital* o){ return dynamic_cast<const Orbitals::TOrbital<dcmplx>*>(o); };
+    if (what==LevelField::Signed)
+    {
+        if (!BandFields::IsTimeReversalInvariant(me.level.k)) return O::Fail(BandFields::SignedNotTimeReversalInvariant(me.level.label, me.level.k));
+        if (const auto* r=real(me.orbital)) return O::Ok(BandFields::MakeSigned(*r));
+        const auto* c=cplx(me.orbital);
+        if (!c) throw std::logic_error("SolidCalculation::MakeLevelField: an orbital that is neither real nor complex valued");
+        return BandFields::MakeSigned(*c, PhaseProbe(itsImp->lat->GetUnitCell()), me.level.label, me.level.k);
+    }
+    std::vector<BandFields::LevelRef> refs;
+    for (const LevelOrbital& l : L) refs.push_back({.e=l.level.e, .f=l.level.occupation, .g=0.0, .k=l.level.k, .s=l.level.spin});
+    std::vector<const ScalarFunction<double>*> rs;
+    std::vector<const ScalarFunction<dcmplx>*> cs;
+    for (size_t j : BandFields::DegenerateSet(refs, level, itsImp->setup->opts.scf.MergeTol, me.level.label))
+    {
+        if      (const auto* r=real(L[j].orbital)) rs.push_back(r);
+        else if (const auto* c=cplx(L[j].orbital)) cs.push_back(c);
+        else throw std::logic_error("SolidCalculation::MakeLevelField: an orbital that is neither real nor complex valued");
+    }
+    return O::Ok(BandFields::MakeModulus2(std::move(rs), std::move(cs)));
+}
+
+Outcome<std::unique_ptr<SolidCalculation::sf_t>, SolidCalculation::FieldRefusal> SolidCalculation::MakeBandDensity(const BandWindow& window, SpinChannel channel) const
+{
+    using O=Outcome<std::unique_ptr<sf_t>, FieldRefusal>;
+    const auto* wf=itsImp->scf ? itsImp->scf->GetWaveFunction() : nullptr;
+    if (!wf || !itsImp->converged) return O::Fail({FieldRefusal::Why::NoState, "the SCF has not converged, so there is no band density to draw yet"});
+    const std::vector<StateBlock> blocks=StateBlocks(true);
+    std::vector<std::vector<BandFields::LevelRef>> levels(blocks.size());
+    for (size_t b=0;b<blocks.size();b++)
+    {
+        rvec3_t k(0,0,0);
+        if (auto it=blocks[b].extras.find("k"); it!=blocks[b].extras.end() && it->second.size()==3) k=rvec3_t(it->second[0], it->second[1], it->second[2]);
+        for (const Orbitals::Orbital* o : blocks[b].orbitals->Iterate())
+            levels[b].push_back({.e=o->GetEigenEnergy(), .f=o->GetOccupation(), .g=double(o->GetDegeneracy()), .k=k, .s=blocks[b].irrep.ms});
+    }
+    auto weights=BandFields::WindowWeights(levels, window, channel, StateSpin()==SpinGroup::Polarized, itsImp->setup->opts.scf.MergeTol);
+    if (!weights) return O::Fail(weights.Error());
+    // THE DENSITY: every block's weighted D through the run's own density maker -- the same k weights, symmetry average and spin-pair
+    // projection as rho, so the band density of every occupied band of an insulator IS rho.
+    auto cd=RestoreDensity(SnapshotState(blocks, "solid", *weights), *itsImp->bs, StateSpin(), itsImp->setup->densityMaker);
+    if (!cd) throw std::logic_error("SolidCalculation::MakeBandDensity: the band D does not fit this run's basis: "+cd.Error().details);
+    std::unique_ptr<const ChargeDensity::cDM_CD> owned=cd.TakeValue();
+    const ScalarFunction<double>* up  =ChargeDensity::ChannelOf<dcmplx>(owned.get(), Spin::Up);
+    const ScalarFunction<double>* down=ChargeDensity::ChannelOf<dcmplx>(owned.get(), Spin::Down);
+    if (!up || !down) up=down=nullptr;
+    return O::Ok(BandFields::MakeChannelField(std::move(owned), up, down, channel));
 }
 
 } //namespace qchem

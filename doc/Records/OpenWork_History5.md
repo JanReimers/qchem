@@ -4948,3 +4948,26 @@ The lever the row named (bound P_b by its product over the few nearest images) l
 | **A GGA on the UNIFORM XC raster is refused: a LIBRARY HOLE, not a policy** (lane S 2026-12-08, found by the cp2kCompat matching: cp2kCompat vetoes the Becke mesh, CP2K runs its GGA on the plane-wave grid, and `SolidSetup.C` refuses PBE on a uniform mesh, "GGA stage 4") | the raster XC route's `DensitySampler` gives ρ at the raster points but no ∇ρ, and the raster XC term has no ∂E/∂∇ρ back-transform, so every GGA × uniform-raster combination is a hole in the product space (CLAUDE.md framework-vs-efficiency: the library must work for any combination; which is slow is policy).  Today a cp2kCompat GGA run must STATE policy.beckeXC on, so its XC is not CP2K's | build the raster GGA: ∇ρ on L0 by iGρ(G) (exact on the raster, the plane-wave codes' route), v_xc = ∂f/∂ρ − ∇·(2 ∂f/∂σ ∇ρ) back in G-space (CP2K `xc_vxc_pw_create`); then lift the refusal.  GATES: the existing GGA FD gates on the raster route, and NaF Γ PBE cp2kCompat against CP2K's uniform-grid PBE to µHa · `src/Calculation/Imp/SolidSetup.C` (the GGARoute refusal), `src/ChargeDensity/DensitySampler.C`, `src/Hamiltonian` raster XC term **THEN (user 2026-12-09, "yes I think that will be useful.  Presumably we need 'GGA on the uniform grid is a missing library feature' first."):** a like-for-like LiCoO₂ PBE comparison against CP2K on a cloud-box day: the same deck (k222, CP2K's cutoffs/ladder, cp2kCompat, uniform-grid GGA), both codes serial, whole-run wall plus a setup / per-iteration split at the same iteration count; CP2K's banked run is `~/Code/cp2k-runs/LiCoO2/licoo2_U0_k222_prod` (14 steps, 865 s wall loaded / 397 s user, `init_scf_run` 28 s). Owner: lane S, after L1c. |
 
 CLOSED: R1+R2 (66df51493 on the rebase) and R3 (268279f05).  `BasisSet::G_RasterSpectralDerivative` (the spectral gradient / divergence, Nyquist bins zeroed, exact adjoints), `ChargeDensity::PairGradientSampler` (grad rho = spectral gradient of the collocated rho; the GGA gather = the pair gather of v − ∇·w; force = the LDA pullback at v − ∇·w; stress adds the strained operator −Σ_σ ∫ ∂_aρ_σ w_σ,b), `SolidSetup` GGARoute admits the stated uniform mesh.  Gates: UTHamiltonian `GGARaster.*`, UTCalculation `GGARoute.*`, `HamiltonianForces...Si_k311_Raster_Long` (forces 1e-8, stress 2e-7 vs a Richardson FD), ITMain `GPW_NaF.Γ_Uni_PBE_CP2K` (PBE − LDA vs CP2K 1.7 μHa at 800 Ry; the record in `CP2Kresults.md`).
+
+### ✅ GTH-PADE NaF offset (closed 2026-12-09, lane S `lane-s-padenaf`)
+
+| **GTH-PADE NaF offset: qchem sits ~470 μHa ABOVE CP2K on the GTH-PADE PPs, ~25 μHa on the GTH-PBE PPs** (lane S 2026-12-09, found by the raster-GGA LDA pair) | NaF Γ VALENCE-LOWQ-SR at 400 Ry, tight CP2K eps: LDA +467, PADE +469 μHa on GTH-PADE q1/q7; LDA on GTH-PBE q1/q7 +25 μHa.  The offset follows the PP set, not the functional or the XC route; the 2026-07-23 record had LDA on GTH-PADE at 0.10 mHa | compare our `gth-lda-valence` Na q1 / F q7 parameters with CP2K's `GTH-PADE-q1/q7` entries line by line (rloc, C_i, h_ij, the nonlocal projector count); then a fixed-D Een split between the two codes · `Records/CP2Kresults.md` "the RASTER GGA" |
+
+CLOSED: not a qchem defect, the ORACLE ran another model.  The CP2K transcription `Na VALENCE-LOWQ-SR` (`IntegrationTests/CP2K/VALENCE-LOWQ-BASIS`,
+copied into `~/Code/cp2k-runs/NaF/`) kept the diffuse exponents `valence_lowq_sr.bsd` had before the user's hand tune 7ae20fc88 (2026-07-31:
+s 0.0857 → 0.15, p 0.05 → 0.09).  The 2026-07-23 record row (0.10 mHa) predates the tune, which is why the gap looked new.
+- PP data checked first: our `gth-lda-valence` Na q1 / F q7 = CP2K's `GTH-PADE-q1/q7` digit for digit; our E_alphaZ = the analytic Σ α_I N/Ω
+  (−0.40918 PADE, −0.70702 PBE); the CP2K task list moves qchem by 1 μHa.
+- Localised by swaps at 400 Ry, LDA, in both codes (the record has the table): the gap followed Na's PP (Na PADE + F PBE +457, Na PBE + F PADE
+  +39 μHa), then Na's LOCAL part (+486 vs −63), but no single parameter (C1 = 0: +575 at PADE's r_loc, +564 at PBE's).  It grew with the
+  density on Na, i.e. with what the mismatched diffuse Na functions carry.
+- On the `.bsd`'s exponents (CP2K `naf_sr0731_*`): LDA/GTH-PADE −24.4317373 vs ours −24.4317405 (−3.1 μHa), PADE/GTH-PADE −3.1 μHa,
+  LDA/GTH-PBE −0.8 μHa.
+- THE GATE THAT NOW CATCHES IT: `scripts/audit-cp2k-bases` (ctest `CP2KBasisAudit`, short tier, 0.05 s) holds every vendored CP2K basis entry
+  to the `.bsd` it is named after (830906efd).  It found Mn SR and O SR on their pre-2026-08-06 windows too: all three now transcribe the
+  current `.bsd`, and the two VB decks name the new `Mn VALENCE-LOWQ-VB` (the 7s+8d window they always ran).
+- Consumer re-judged: `GPW_NaF.Γ_Uni_PBE_CP2K` takes CP2K's constants on the right basis (9dcc0cf56): PBE − LDA 1.7 → 5.4 μHa, inside 1e-5.
+  The Becke PBE gates run SR2, whose entry always matched (unaffected).
+- REMAINDER (§3E row "cp2kCompat at 800 Ry"): with the basis right, our cp2kCompat run at 800 Ry sits ~100 μHa below CP2K, and 86 μHa below
+  our own ε-converged energy, which agrees with CP2K's converged one to 22 μHa.
+

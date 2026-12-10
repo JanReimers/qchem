@@ -72,6 +72,34 @@ nb::dict grid_dict(const char* key, nb::ndarray<nb::numpy, double> arr, const do
 
 constexpr int errlen = 1024;
 
+//! A stated Cartesian box is three counts, a corner and three steps.
+void check_box(const std::vector<int>& n, const std::vector<double>& origin, const std::vector<double>& spacing)
+{
+    if (n.size() != 3 || origin.size() != 3 || spacing.size() != 3)
+        throw std::invalid_argument("n, origin and spacing are three numbers each (the box's points and its corner and steps, bohr)");
+}
+//! A field on a stated box through one C call `fill(out, err)` (run without the GIL): {'values', 'origin', 'spacing'}, or a
+//! RuntimeError with the library's reason.
+template <class Fill> nb::dict box_call(const std::vector<int>& n, const std::vector<double>& origin, const std::vector<double>& spacing, Fill fill)
+{
+    check_box(n, origin, spacing);
+    auto arr = make_array({size_t(n[0]), size_t(n[1]), size_t(n[2])});
+    char err[errlen] = {0};
+    int ok;
+    { nb::gil_scoped_release nogil; ok = fill(arr.data(), err); }
+    if (!ok) throw std::runtime_error(err);
+    return grid_dict("values", arr, origin.data(), spacing.data());
+}
+//! A band density's window and spin channel, by name, as the C API's codes.
+std::pair<int, int> band_codes(const std::string& window, const std::string& spin)
+{
+    const int kind = window == "bands" ? 0 : window == "energies" ? 1 : window == "vbm" ? 2 : window == "cbm" ? 3 : -1;
+    const int ch   = spin == "total" ? 0 : spin == "up" ? 1 : spin == "down" ? 2 : spin == "moment" ? 3 : -1;
+    if (kind < 0) throw std::invalid_argument("window is 'bands', 'energies', 'vbm' or 'cbm', not '" + window + "'");
+    if (ch < 0)   throw std::invalid_argument("spin is 'total', 'up', 'down' or 'moment', not '" + spin + "'");
+    return {kind, ch};
+}
+
 //! A saved state the facade REFUSED to restart from (kind, basis, electrons, blocks, or an unreadable file): a value the caller acts
 //! on (a fresh run, or another state), raised as qchem_py.RestartRefused (a RuntimeError).
 struct RestartRefused : std::runtime_error { using std::runtime_error::runtime_error; };
@@ -359,8 +387,7 @@ public:
     //! The crystal's density (spin: m(r)) on a stated Cartesian box; iterate: the current iterate's (from the row callback only).
     nb::dict Field(const std::vector<int>& n, const std::vector<double>& origin, const std::vector<double>& spacing, bool spin, bool iterate) const
     {
-        if (n.size() != 3 || origin.size() != 3 || spacing.size() != 3)
-            throw std::invalid_argument("n, origin and spacing are three numbers each (the box's points and its corner and steps, bohr)");
+        check_box(n, origin, spacing);
         auto arr = make_array({size_t(n[0]), size_t(n[1]), size_t(n[2])});
         char err[errlen] = {0};
         int ok;
@@ -368,7 +395,20 @@ public:
         if (!ok) throw std::runtime_error(err);
         return grid_dict("values", arr, origin.data(), spacing.data());
     }
-    std::string Resolved() const
+    //! A level's field on a stated box (qcb_solid_level_field): |psi|^2 over its degenerate set, or (signed) the real orbital at Γ / a TRIM.
+    nb::dict LevelField(int index, const std::vector<int>& n, const std::vector<double>& origin, const std::vector<double>& spacing, bool sign) const
+    {
+        return box_call(n, origin, spacing, [&](double* out, char* err){ return qcb_solid_level_field(h, index, sign ? 1 : 0, n.data(), origin.data(),
+                                                                                                          spacing.data(), out, err, errlen); });
+    }
+    //! A band density on a stated box (qcb_solid_band_density): window "bands" | "energies" | "vbm" | "cbm", spin "total" | "up" | "down" | "moment".
+    nb::dict BandDensity(const std::string& window, const std::vector<int>& n, const std::vector<double>& origin,
+                         const std::vector<double>& spacing, double lo, double hi, const std::string& spin) const
+    {
+        const auto [kind, ch] = band_codes(window, spin);
+        return box_call(n, origin, spacing, [&](double* out, char* err){ return qcb_solid_band_density(h, kind, lo, hi, ch, n.data(), origin.data(),
+                                                                                                           spacing.data(), out, err, errlen); });
+    }    std::string Resolved() const
     {
         std::string out(size_t(qcb_solid_resolved(h, nullptr, 0)) + 1, '\0');
         out.resize(size_t(qcb_solid_resolved(h, out.data(), int(out.size()))));
@@ -438,6 +478,20 @@ public:
         nb::dict d = grid_dict("values", arr, origin.data(), spacing.data());
         if (field == 2) d["signed"] = true;
         return d;
+    }
+    //! A reopened crystal's level field on the caller's box (qcb_view_level_field), as SolidRun.level_field.
+    nb::dict LevelField(int index, const std::vector<int>& n, const std::vector<double>& origin, const std::vector<double>& spacing, bool sign) const
+    {
+        return box_call(n, origin, spacing, [&](double* out, char* err){ return qcb_view_level_field(h, index, sign ? 1 : 0, n.data(), origin.data(),
+                                                                                                         spacing.data(), out, err, errlen); });
+    }
+    //! A reopened crystal's band density on the caller's box (qcb_view_band_density), as SolidRun.band_density.
+    nb::dict BandDensity(const std::string& window, const std::vector<int>& n, const std::vector<double>& origin,
+                         const std::vector<double>& spacing, double lo, double hi, const std::string& spin) const
+    {
+        const auto [kind, ch] = band_codes(window, spin);
+        return box_call(n, origin, spacing, [&](double* out, char* err){ return qcb_view_band_density(h, kind, lo, hi, ch, n.data(), origin.data(),
+                                                                                                          spacing.data(), out, err, errlen); });
     }
 
 private:
@@ -650,7 +704,13 @@ NB_MODULE(qchem_py, mod)
                          bool spin, int orbital)
              { return v.Field(orbital >= 0 ? 2 : spin ? 1 : 0, orbital, n, origin, spacing); },
              nb::arg("n"), nb::arg("origin"), nb::arg("spacing"), nb::arg("spin") = false, nb::arg("orbital") = -1,
-             "As SolidRun.field, on the caller's box: the density, its spin density (spin=True) or level `orbital`'s orbital.");
+             "As SolidRun.field, on the caller's box: the density, its spin density (spin=True) or level `orbital`'s orbital.")
+        .def("level_field", &StateView::LevelField, nb::arg("index"), nb::arg("n"), nb::arg("origin"), nb::arg("spacing"), nb::arg("signed") = false,
+             "As SolidRun.level_field, from a reopened crystal's saved orbitals: |psi|^2 over the level's degenerate set, or its signed "
+             "orbital at Γ / a time-reversal-invariant k.")
+        .def("band_density", &StateView::BandDensity, nb::arg("window"), nb::arg("n"), nb::arg("origin"), nb::arg("spacing"),
+             nb::arg("lo") = 0.0, nb::arg("hi") = 0.0, nb::arg("spin") = "total",
+             "As SolidRun.band_density, from a reopened crystal's saved orbitals (a molecule's view refuses it: its levels draw one by one).");
 
     nb::class_<SolidRun>(mod, "SolidRun")
         .def(nb::init<const std::string&>(), nb::arg("deck_json"),
@@ -672,6 +732,16 @@ NB_MODULE(qchem_py, mod)
              "n = (n0, n1, n2) points at origin + (i, j, k) * spacing (bohr; the cell's bounding box or a supercell's).  iterate=False: "
              "the CONVERGED density (raises when the SCF did not converge); iterate=True: the current iterate's -- only from the "
              "converge callback, or between converges.  {'values', 'origin', 'spacing'}.")
+        .def("level_field", &SolidRun::LevelField, nb::arg("index"), nb::arg("n"), nb::arg("origin"), nb::arg("spacing"), nb::arg("signed") = false,
+             "Level `index`'s field (levels() order) on the caller's box, once converged: |psi|^2 summed over its degenerate set at its k and "
+             "spin (each orbital integrates to 1 over the cell), or signed=True: the real orbital, only at Γ or a time-reversal-invariant k "
+             "(raises with the reason elsewhere).  {'values', 'origin', 'spacing'}.")
+        .def("band_density", &SolidRun::BandDensity, nb::arg("window"), nb::arg("n"), nb::arg("origin"), nb::arg("spacing"),
+             nb::arg("lo") = 0.0, nb::arg("hi") = 0.0, nb::arg("spin") = "total",
+             "The band density of a window on the caller's box, once converged, each level counted full (VASP PARCHG's convention): "
+             "window 'bands' (indices lo..hi from 0 at each k and spin), 'energies' (lo..hi hartree), 'vbm' or 'cbm' (the band-edge state "
+             "and its degenerate set: a crystal's HOMO / LUMO); spin 'total', 'up', 'down' or 'moment' (up - down).  The band density of "
+             "every occupied band of an insulator is rho.  {'values', 'origin', 'spacing'}.")
         .def("restarted_from", &SolidRun::RestartedFrom,
              "What the deck's state.restartFrom did (as Calculator.restarted_from); None for a fresh run.")
         .def("resolved",     &SolidRun::Resolved, "The resolved deck (JSON text): every default filled in, what rundeck records.");

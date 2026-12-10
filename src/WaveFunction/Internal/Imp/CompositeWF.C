@@ -727,7 +727,10 @@ template <class T> void tCompositeWF<T>::FillReservoirAtSharedMu(OccupationPolic
             double nk=0.0; for (auto o:OrbitalsOf(w)->Iterate()) nk+=o->GetOccupation();
             const double wk=itsPartition.spansSpatial ? IrrepOf(w).sym->GetWeight() : 1.0;
             wsum+=wk*nk;
-            std::cout<<"[metal]   block="<<IrrepOf(w)<<" w="<<wk<<" n="<<nk<<" (w·n="<<wk*nk<<")\n";
+            std::cout<<"[metal]   block="<<IrrepOf(w)<<" w="<<wk<<" n="<<nk<<" (w·n="<<wk*nk<<")";
+            size_t i=0;   // the block's lowest levels: μ measured from the band bottom is the code-vs-code comparison (absolute μ carries the G=0 convention)
+            for (auto o:OrbitalsOf(w)->Iterate()) { if (i++>=3) break; std::cout<<" e"<<i-1<<"="<<o->GetEigenEnergy(); }
+            std::cout<<"\n";
         }
         itsELevels.merge(els,mergeTol);
         itsSpin_ELevels[IrrepOf(w).ms].merge(els,mergeTol);

@@ -13,6 +13,7 @@ add_executable(UTCalculation ../../Common/tests/gtestmain.C
     GGARoute.C          # GGA stage 1: the GGA models, their libxc ids, and every route's refusal until it samples the gradient (2026-11-20)
     SetupDecisions.C    # the structure-neutral setup decisions, one rule for every structure (V-FACADE-SETUP)
     CalculationFacade.C # the front-end face: the ctor observer, levels, the spin density (lane G)
+    CrystalOrbitals.C   # a converged crystal draws a level and a band: every occupied band is rho, one level is |psi|^2 weighted (lane G 2026-12-09)
     MoleculeSession.C   # the molecular potential energy surface: reference == single point, carried step == fresh (step 8)
     MolecularRelaxation.C # REAL relaxations: the optimizer over a MoleculeSession, HF/DZVP, against PySCF minima (OpenWork §2)
     SolidRelaxation.C   # REAL relaxations: the optimizer over a SolidSession on plane waves, back to the symmetric site (OpenWork §2)

@@ -134,6 +134,7 @@ to set PRIORITIES: the features and the speed this needs are listed at the end, 
 **The quantity that matters.**  We need E_f(x) = E(Li_xCoO₂) − x·E(LiCoO₂) − (1−x)·E(CoO₂), per formula unit, to be
 NON-CONVEX between the dilute end and x ≈ 0.75.  The size of the effect is set by the hole binding times the vacancy fraction,
 so a few meV per formula unit.  This is a precision test on the hull at x > 0.93, carried out in BIG cells.
+Each E here, and every Li reference, is the run's `Esigma0`, never `Etot`, for any smeared cell (bcc Li, a metallic Li_xCoO₂) (controller 2026-12-10, OpenWork §3E): under smearing `Etot` is the free energy A, biased by −TS/2 (bcc Li at kT 0.01 Ha: 57 meV/atom, QE), the same size as the effect.
 
 ### Discipline (the defence against goal seeking and Murphy's demon)
 1. **The ladder below and the success criteria are fixed BEFORE the first rung runs.**  Adding a rung later is allowed only

@@ -79,7 +79,7 @@
     &END COORD
     &KIND Mn1
       ELEMENT Mn
-      BASIS_SET VALENCE-LOWQ-SR
+      BASIS_SET VALENCE-LOWQ-VB
       POTENTIAL GTH-PADE-q7
       # +m sublattice: 5 unpaired d alpha (Hund d^5)
       &BS
@@ -97,7 +97,7 @@
     &END KIND
     &KIND Mn2
       ELEMENT Mn
-      BASIS_SET VALENCE-LOWQ-SR
+      BASIS_SET VALENCE-LOWQ-VB
       POTENTIAL GTH-PADE-q7
       # -m sublattice: the flip
       &BS

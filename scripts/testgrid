@@ -28,7 +28,7 @@ Usage:
 import argparse, re, subprocess, sys, os
 
 # ---- the vocabulary (doc/Records/TestSuitePlan.md §1), in axis order.  A token appears under exactly one axis per kind. ----
-K      = ("k",        {"Γ":"Γ", "k211":"2x1x1", "k222":"2x2x2", "k222s":"2x2x2 shifted", "k311":"3x1x1"}, "Γ")
+K      = ("k",        {"Γ":"Γ", "k211":"2x1x1", "k222":"2x2x2", "k222s":"2x2x2 shifted", "k311":"3x1x1", "k444":"4x4x4", "k666":"6x6x6"}, "Γ")
 ENGINE = ("engine",   {"LibCint":"libcint integrals"},                                        "M&D")
 ANG    = ("angular",  {"Sph":"spherical"},                                                    "Cartesian")
 GRID   = ("grid",     {"Uni":"uniform", "Becke":"Becke"},                                     "Auto")

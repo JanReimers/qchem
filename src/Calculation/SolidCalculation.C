@@ -54,6 +54,7 @@ export import qchem.WyckoffMap;               // WyckoffMap, CoordinateMap: the 
 export import qchem.SCFFailure;               // SCFFailure: why an attempt has no answer (shared with the molecular facade)
 export import qchem.Calculation;              // the abstract base of the three facades
 export import qchem.StateView;                // ViewState's answer: a saved state, drawn
+export import qchem.BandFields;               // the crystal-orbital fields' vocabulary (LevelField, BandWindow, SpinChannel, FieldRefusal)
 
 export namespace qchem
 {
@@ -316,6 +317,32 @@ public:
     //!@{
     std::unique_ptr<sf_t> MakeIterateDensity()     const;
     std::unique_ptr<sf_t> MakeIterateSpinDensity() const;   //!< the zero field for an unpolarized run
+    //!@}
+
+    //! \name CRYSTAL ORBITALS IN THE 3D VIEW (OpenWork §2; lane G design note lane-g-crystal-orbitals-DESIGN.md, the user's picks
+    //! 2026-12-09: |ψ|² of a level, the band density of a window in total / up / down / up − down, the signed orbital at Γ and the
+    //! TRIMs only).  A converged crystal draws a level and a band, not only ρ and m.  Each answer is an OWNED field; a level's borrows
+    //! its orbitals from the wave function, so it is valid until the next Converge.  Every refusal is an Outcome with its reason, and
+    //! each choice the facade makes for the user (a degenerate set summed, a band edge, a refused signed orbital) files a \c policy row
+    //! where it fires.
+    //!@{
+    //! The choices' vocabulary, shared with a saved state's view (\c qchem.BandFields: what each one means is documented there).
+    using LevelField   = BandFields::LevelField;
+    using BandWindow   = BandFields::BandWindow;
+    using SpinChannel  = BandFields::SpinChannel;
+    using FieldRefusal = BandFields::FieldRefusal;
+    //! True when \f$k\equiv-k\f$ modulo the reciprocal lattice (2k integer, k fractional): Γ and the TRIMs, where a Bloch orbital can be real.
+    static bool IsTimeReversalInvariant(const rvec3_t& k) {return BandFields::IsTimeReversalInvariant(k);}
+    //! \brief Level \a level's field, in \c MakeLevels' order (the index \c qcb_solid_levels lists).  REFUSED before convergence, for an
+    //! index past the levels, and for \c Signed at a k that is not Γ or a TRIM or where no single phase makes ψ real (mixed degenerate
+    //! partners).  The phase is found basis-neutrally: \f$\theta=\tfrac12\arg\sum_p\psi(r_p)^2\f$ over a grid of the cell.
+    Outcome<std::unique_ptr<sf_t>, FieldRefusal> MakeLevelField(size_t level, LevelField) const;
+    //! \brief THE BAND DENSITY \f$\sum_k w_k\sum_{n\in W} g_n|\psi_{nk}|^2\f$ of the window's levels of BOTH spins, then the asked channel
+    //! read off it.  Each picked level counts FULL (its capacity g, VASP PARCHG's convention, so a conduction band draws), and the whole
+    //! goes through the run's own density maker (\c SnapshotState with weights, \c RestoreDensity): the same k weights, symmetry average
+    //! and spin-pair projection as ρ.  So the band density of every occupied band of an insulator IS ρ.  REFUSED before convergence and
+    //! when the window holds no level.
+    Outcome<std::unique_ptr<sf_t>, FieldRefusal> MakeBandDensity(const BandWindow&, SpinChannel) const;
     //!@}
 
     //! \brief THE CONVERGED RUN'S GRADIENT (the deck's `gradient` action; lane A 2026-12-01, the facade door the controller approved):
