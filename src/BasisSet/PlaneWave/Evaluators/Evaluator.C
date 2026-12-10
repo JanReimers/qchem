@@ -50,6 +50,14 @@ struct NyquistRaster { double G=0.0; };
 //! on an integer multiple of L0's raster (\c XCRungFeed::RungMultiple), whose points must CONTAIN L0's, so its N is the multiple and
 //! nothing else (lane A 2026-11-26).
 struct StatedRaster { ivec3_t N; };
+//! \brief A raster STATED by its FFT divisions \a N (as \c StatedRaster) whose \f$\{G\}\f$ is the raster's WHOLE CUBE, not the cutoff
+//! sphere: every index with \f$|m_i|\le\lfloor(N_i-1)/2\rfloor\f$, k = 0 only.  The set is closed under \f$m\to-m\f$ (a real field's
+//! coefficients pair), so an even \f$N\f$ leaves out its unpaired Nyquist plane \f$m_i=-N_i/2\f$.  The cutoff then only names the level
+//! (routing, reports); the G set keeps what the raster resolves along its diagonals too.  CLIENT: GPW's ladder under \c policy.cp2kCompat
+//! (\c GPWTolerances::levelCube): CP2K's grids carry NO spherical cutoff (its \c PW_GRID| "spherical cutoff: NO"), and a level that drops
+//! the cube's corners loses the sharpest pairs' density there -- 158 uHa of Hartree on NaF VALENCE-LOWQ-SR at 800 Ry (lane S 2026-12-10).
+//! Not closed under a non-orthogonal cell's point group: a cube level never serves an imposed run.
+struct CubeRaster { ivec3_t N; };
 
 //! \brief WHICH terms the density raster serves -- the field-sharpness ROUTING policy (doc/GPWPlan1.md
 //! "Becke XC grid").  \c HartreeXC (default): the raster feeds both Hartree and the pointwise XC, so the
@@ -80,6 +88,8 @@ public:
     PW_Evaluator(const ReciprocalLattice& recip, const rvec3_t& k, double Ecut, NyquistRaster raster);
     //! The same cutoff set on a raster stated by its divisions (\c StatedRaster).
     PW_Evaluator(const ReciprocalLattice& recip, const rvec3_t& k, double Ecut, StatedRaster raster);
+    //! The raster's whole cube as the \f$\{G\}\f$ (\c CubeRaster; \a k must be 0, else it THROWS).
+    PW_Evaluator(const ReciprocalLattice& recip, const rvec3_t& k, double Ecut, CubeRaster raster);
     virtual ~PW_Evaluator() = default;
 
     // --- grid data + accessors (the shared state; the IBS G-space methods read through these) ---
@@ -199,6 +209,9 @@ public:
         : PW_Evaluator(recip, k, Ecut, raster)
         , itsGrid(std::make_shared<const PeriodicGridEvaluator>(recip, Volume(), FFTGrid())) {}
     PW_Grid_Evaluator(const ReciprocalLattice& recip, const rvec3_t& k, double Ecut, StatedRaster raster)
+        : PW_Evaluator(recip, k, Ecut, raster)
+        , itsGrid(std::make_shared<const PeriodicGridEvaluator>(recip, Volume(), FFTGrid())) {}
+    PW_Grid_Evaluator(const ReciprocalLattice& recip, const rvec3_t& k, double Ecut, CubeRaster raster)
         : PW_Evaluator(recip, k, Ecut, raster)
         , itsGrid(std::make_shared<const PeriodicGridEvaluator>(recip, Volume(), FFTGrid())) {}
 

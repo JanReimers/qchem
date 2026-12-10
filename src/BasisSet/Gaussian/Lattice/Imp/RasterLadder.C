@@ -182,7 +182,7 @@ GpwRasterLadder::LevelPlan GpwRasterLadder::PlanL0() const
     const double ecut=itsL0Ecut;
     const double x=std::max(itsTol.rasterX, itsTol.xcRasterX), pCap=PairCap(ecut, ecut, !itsL0Rung);
     assert(x>=0.0 && pCap>0.0);
-    LevelPlan l{.ecut=ecut, .nyquistG=std::sqrt(x*pCap)};
+    LevelPlan l{.ecut=ecut, .nyquistG=std::sqrt(x*pCap), .cube=itsTol.levelCube};
     l.N=PlaneWave::PredictFFTGrid(ReciprocalLattice(itsCell.MakeReciprocal()), ecut, PlaneWave::NyquistRaster{l.nyquistG});
     return l;
 }
@@ -193,8 +193,8 @@ std::vector<GpwRasterLadder::LevelPlan> GpwRasterLadder::PlanLevels(const Recipr
     auto plan=[&](double e, double pCap, double x)
     {
         assert(x>=0.0 && pCap>0.0);
-        LevelPlan l{.ecut=e, .nyquistG=std::sqrt(x*pCap)};
-        l.N=PlaneWave::PredictFFTGrid(recip, e, PlaneWave::NyquistRaster{l.nyquistG});
+        LevelPlan l{.ecut=e, .nyquistG=std::sqrt(x*pCap), .cube=itsTol.levelCube};
+        l.N=PlaneWave::PredictFFTGrid(recip, e, PlaneWave::NyquistRaster{l.nyquistG});   // a cube level keeps the sphere's raster
         return l;
     };
     std::vector<LevelPlan> P;
@@ -232,7 +232,7 @@ std::vector<GpwRasterLadder::LevelPlan> GpwRasterLadder::PlanLevels(const Recipr
         const double e2=itsRelCutoffSafety*efine;
         if (itsTol.xcRungFeed==XCRungFeed::RungMultiple)   // C: the rung on an integer multiple of L0's raster (XCRungFeed)
         {
-            LevelPlan l{.ecut=e2, .statedN=RungShapeOf(recip, efine, Nfine).MultipleN()};
+            LevelPlan l{.ecut=e2, .statedN=RungShapeOf(recip, efine, Nfine).MultipleN(), .cube=itsTol.levelCube};
             l.N=PlaneWave::PredictFFTGrid(recip, e2, PlaneWave::StatedRaster{l.statedN});
             P.push_back(l);
         }
@@ -244,9 +244,10 @@ std::vector<GpwRasterLadder::LevelPlan> GpwRasterLadder::PlanLevels(const Recipr
 
 std::shared_ptr<const PlaneWave::PW_Grid_Evaluator> GpwRasterLadder::BuildLevel(const ReciprocalLattice& recip, const LevelPlan& l) const
 {
-    auto g = l.statedN.x>0
-           ? std::make_shared<const PlaneWave::PW_Grid_Evaluator>(recip, rvec3_t(0,0,0), l.ecut, PlaneWave::StatedRaster{l.statedN})
-           : std::make_shared<const PlaneWave::PW_Grid_Evaluator>(recip, rvec3_t(0,0,0), l.ecut, PlaneWave::NyquistRaster{l.nyquistG});
+    // A CUBE level (GPWTolerances::levelCube, cp2kCompat): the raster its sphere would have had, every index of it kept.
+    auto g = l.cube        ? std::make_shared<const PlaneWave::PW_Grid_Evaluator>(recip, rvec3_t(0,0,0), l.ecut, PlaneWave::CubeRaster{l.N})
+           : l.statedN.x>0 ? std::make_shared<const PlaneWave::PW_Grid_Evaluator>(recip, rvec3_t(0,0,0), l.ecut, PlaneWave::StatedRaster{l.statedN})
+           :                 std::make_shared<const PlaneWave::PW_Grid_Evaluator>(recip, rvec3_t(0,0,0), l.ecut, PlaneWave::NyquistRaster{l.nyquistG});
     const ivec3_t n=g->FFTGrid();
     if (!(n.x==l.N.x && n.y==l.N.y && n.z==l.N.z))
         throw std::logic_error("GpwRasterLadder: a level at Ecut "+std::to_string(l.ecut)+" built "+std::to_string(n.x)+"x"+std::to_string(n.y)+"x"
@@ -286,6 +287,29 @@ RungShape GpwRasterLadder::RungShapeOf(const ReciprocalLattice& recip, double ef
     auto mul=[](int Nr, int N0){ return int(qchem::FFT::Next5Smooth(size_t((Nr+N0-1)/N0))); };
     sh.m=ivec3_t(mul(sh.Nown.x,sh.N0.x), mul(sh.Nown.y,sh.N0.y), mul(sh.Nown.z,sh.N0.z));
     return sh;
+}
+
+GpwRasterLadder::SphereTail GpwRasterLadder::DensitySphereTail(double tol) const
+{
+    if (!(tol>0.0 && tol<1.0)) throw std::invalid_argument("GpwRasterLadder::DensitySphereTail: tol must lie in (0,1)");
+    const RasterLevels& L=Levels();
+    const size_t Lf=FinestLevel(L);
+    const double beta = itsRelFieldSharp>=0.0 ? itsRelFieldSharp : itsTol.fieldSharp*itsAlphaMax;   // DensityRow's field
+    SphereTail t;
+    t.pPair    =2.0*itsAlphaMax;
+    t.pHarmonic=beta>0.0 ? t.pPair*beta/(t.pPair+beta) : t.pPair;
+    t.ecut     =L.ecut[Lf];
+    t.gSphere  =std::sqrt(2.0*t.ecut);
+    t.sphereTail=std::exp(-t.gSphere*t.gSphere/(4.0*t.pHarmonic));
+    const ivec3_t N=L.N[Lf];
+    auto face=[&](int n, const rvec3_t& e){ return 2.0*Pi*double((n-1)/2)/norm(itsCell.ToCartesian(e)); };   // the plane m_i = h_i
+    t.gCube    =std::min({face(N.x, rvec3_t(1,0,0)), face(N.y, rvec3_t(0,1,0)), face(N.z, rvec3_t(0,0,1))});
+    t.cubeTail =std::exp(-t.gCube*t.gCube/(4.0*t.pHarmonic));
+    t.gNeed    =std::sqrt(4.0*t.pHarmonic*std::log(1.0/tol));
+    t.tol      =tol;
+    t.cube     =itsTol.levelCube;   // every planned level carries it (PlanL0, PlanLevels' plan), and BuildLevel builds a cube from it
+    t.rung     =Lf>=L.nBase;
+    return t;
 }
 
 RasterLevels GpwRasterLadder::MakeVlocLongLevels(double beta, double lnE) const

@@ -19,6 +19,10 @@ import qchem.Pseudopotential.GTH_Potentials;       // GetGTH (a local PP to size
 import qchem.Reporting;                            // the run the blocks file their grids into (a test may read it)
 import qchem.Types;
 import qchem.Structure.MeshFactory;   // MakeMeshMaker (the GPW block demands its cell's mesh maker, V-MESH-FACTORY §4.4)
+import qchem.BasisSet.PlaneWave.Evaluators;        // PW_Grid_Evaluator, CubeRaster, NyquistRaster (a unit test may reach the grid)
+import qchem.ReciprocalLattice;                    // the cell's reciprocal (the level G sets)
+import qchem.Math;                                 // Pi
+import qchem.Vector3D;                             // norm, * (the dot product)
 
 using namespace qchem;
 using BasisSet::Real_BS;
@@ -258,4 +262,152 @@ TEST(RasterLadder, AStrainedCellCarryingTheReferencesSizingBoxKeepsEverySet)
     EXPECT_EQ(pwr->GetNumFunctions(), pws->GetNumFunctions()) << "the plane-wave orbital set, frozen";
     // >=, not >: at Ecut 4 Ha Si's orbital ball has no G between r and 1.03 r (measured: 113 both); the density ball above shows growth.
     EXPECT_GE(pwr->GetNumFunctions(), pwp->GetNumFunctions()) << "and it contains the plain cell's";
+}
+
+namespace
+{
+FCCUnitCell NaFRocksalt()   // materials.json NaF_rocksalt
+{
+    FCCUnitCell cell(8.73);
+    cell.AddAtom(11, {0,0,0});
+    cell.AddAtom(9,  {0.5,0.5,0.5});
+    return cell;
+}
+
+//! The Hartree energy of ONE unit charge rho(r) = sum_R (p/pi)^{3/2} e^{-p|r-R|^2}, as GPW computes it on a level: sampled on the
+//! level's raster, forward-FFT'd, restricted to the level's {G}, then E = (Omega/2) sum_{G != 0} 4 pi |rho(G)|^2 / G^2.
+double HartreeOnLevel(const BasisSet::PlaneWave::PW_Grid_Evaluator& g, const UnitCell& cell, double p)
+{
+    const rvec3_t a[3]={cell.ToCartesian(rvec3_t(1,0,0)), cell.ToCartesian(rvec3_t(0,1,0)), cell.ToCartesian(rvec3_t(0,0,1))};
+    const ReciprocalLattice recip(cell.MakeReciprocal());
+    const rvec3_t b[3]={recip.GetCell().ToCartesian(rvec3_t(1,0,0)), recip.GetCell().ToCartesian(rvec3_t(0,1,0)), recip.GetCell().ToCartesian(rvec3_t(0,0,1))};
+    const double norm3=std::pow(p/Pi, 1.5);
+    const rvec3vec_t& r=g.GridPoints();
+    rvec_t rho(r.size());
+    for (size_t i=0;i<r.size();++i)
+    {
+        rvec3_t f(((b[0])*(r[i]))/(2*Pi), ((b[1])*(r[i]))/(2*Pi), ((b[2])*(r[i]))/(2*Pi));   // fractional (a_i . b_j = 2 pi delta_ij)
+        f=rvec3_t(f.x-std::round(f.x), f.y-std::round(f.y), f.z-std::round(f.z));         // the nearest image of the origin
+        double s=0.0;
+        for (int i1=-1;i1<=1;++i1) for (int i2=-1;i2<=1;++i2) for (int i3=-1;i3<=1;++i3)
+        {
+            const rvec3_t d=(f.x+i1)*a[0]+(f.y+i2)*a[1]+(f.z+i3)*a[2];
+            s+=std::exp(-p*((d)*(d)));
+        }
+        rho[i]=norm3*s;
+    }
+    const cvec_t rt=g.ForwardFFT(rho);
+    double e=0.0;
+    for (const ivec3_t& m : g.Gs())
+    {
+        if (m.x==0 && m.y==0 && m.z==0) continue;
+        const rvec3_t G=g.GetGCartesian(m);
+        e+=4*Pi*std::norm(g.GridCoeff(rt,m))/((G)*(G));
+    }
+    return 0.5*g.Volume()*e;
+}
+
+//! The same energy from the analytic coefficients rho(G) = e^{-G^2/4p}/Omega, summed over EVERY G until the terms underflow.
+double HartreeAnalytic(const UnitCell& cell, double p)
+{
+    const ReciprocalLattice recip(cell.MakeReciprocal());
+    const BasisSet::PlaneWave::PW_Grid_Evaluator probe(recip, rvec3_t(0,0,0), 1.0);   // Volume and G = B m
+    const double gmax=std::sqrt(2*p*45.0);                                           // e^{-G^2/2p} < 1e-19 beyond it
+    const rvec3_t a1=cell.ToCartesian(rvec3_t(1,0,0)), a2=cell.ToCartesian(rvec3_t(0,1,0)), a3=cell.ToCartesian(rvec3_t(0,0,1));
+    const int M1=int(std::ceil(gmax*norm(a1)/(2*Pi)))+1, M2=int(std::ceil(gmax*norm(a2)/(2*Pi)))+1, M3=int(std::ceil(gmax*norm(a3)/(2*Pi)))+1;
+    double e=0.0;
+    for (int i=-M1;i<=M1;++i) for (int j=-M2;j<=M2;++j) for (int k=-M3;k<=M3;++k)
+    {
+        if (i==0 && j==0 && k==0) continue;
+        const rvec3_t G=probe.GetGCartesian(ivec3_t(i,j,k));
+        const double g2=((G)*(G));
+        if (g2>gmax*gmax) continue;
+        e+=std::exp(-g2/(2*p))/g2;
+    }
+    return 2*Pi*e/probe.Volume();
+}
+}
+
+namespace
+{
+//! The level's energy PREDICTED analytically: the raster samples rho exactly, so the FFT returns every coefficient FOLDED from its
+//! raster images, rho_N(G) = (1/Omega) sum_n e^{-|G + B (N o n)|^2/4p}; the level then keeps its own {G}.  The grid route must equal this
+//! to roundoff (any other difference is an operator defect), and its distance from the analytic series is the level's discretization.
+double HartreePredicted(const BasisSet::PlaneWave::PW_Grid_Evaluator& g, double p)
+{
+    const ivec3_t N=g.FFTGrid();
+    double e=0.0;
+    for (const ivec3_t& m : g.Gs())
+    {
+        if (m.x==0 && m.y==0 && m.z==0) continue;
+        double c=0.0;
+        for (int i=-2;i<=2;++i) for (int j=-2;j<=2;++j) for (int k=-2;k<=2;++k)
+        {
+            const rvec3_t K=g.GetGCartesian(ivec3_t(m.x+i*N.x, m.y+j*N.y, m.z+k*N.z));
+            c+=std::exp(-(K*K)/(4*p));
+        }
+        const rvec3_t G=g.GetGCartesian(m);
+        e+=4*Pi*c*c/(G*G);
+    }
+    return 0.5*e/g.Volume();   // (Omega/2) sum 4 pi |c/Omega|^2 / G^2
+}
+}
+
+//! THE LEVEL'S G SET IS AN OPERATOR CHOICE (lane S 2026-12-10, OpenWork 3E): GPW's Hartree of a sharp pair density sampled on a level and
+//! restricted to the level's {G}, against the analytic series.  NaF's F alpha = 40 pair (p = 80) at L0 Ecut 400 Ha (CUTOFF 800 Ry): the
+//! cutoff SPHERE drops what the pair puts beyond |G| = 28.3 (its coefficient there is e^{-2.5} = 8% of rho(0)); the raster's whole CUBE,
+//! CP2K's arrangement, keeps the corners.  This is the operator the cp2kCompat 800 Ry run sat 158 uHa off CP2K on.
+TEST(RasterLadder, ACubeLevelKeepsTheSharpPairsHartreeThatTheSphereDrops)
+{
+    using namespace BasisSet::PlaneWave;
+    const auto cell=NaFRocksalt();
+    const ReciprocalLattice recip(cell.MakeReciprocal());
+    const double p=80.0, ecut=400.0;
+    const PW_Grid_Evaluator sphere(recip, rvec3_t(0,0,0), ecut, NyquistRaster{0.0});   // the ball's own raster: 60^3 here
+    const PW_Grid_Evaluator cube  (recip, rvec3_t(0,0,0), ecut, CubeRaster{sphere.FFTGrid()});
+    const ivec3_t N=sphere.FFTGrid();
+    ASSERT_EQ(cube.FFTGrid().x, N.x); ASSERT_EQ(cube.FFTGrid().y, N.y); ASSERT_EQ(cube.FFTGrid().z, N.z);
+    EXPECT_EQ(cube.size(), size_t(N.x-1+N.x%2)*size_t(N.y-1+N.y%2)*size_t(N.z-1+N.z%2)) << "every Hermitian-paired index of the raster";
+    EXPECT_LT(sphere.size(), cube.size());
+    const double exact=HartreeAnalytic(cell, p), eS=HartreeOnLevel(sphere, cell, p), eC=HartreeOnLevel(cube, cell, p);
+    std::cout << "[cube vs sphere] N " << N.x << " exact " << std::setprecision(12) << exact << "  sphere " << eS-exact << "  cube " << eC-exact << std::endl;
+    // THE OPERATOR, exactly: each level's grid Hartree is its analytic prediction (folded coefficients, its own {G}).  The gate is
+    // roundoff: ~|{G}| terms of size <= E summed, so 1e-12 relative to E (3.3 Ha) with a 100x margin.
+    const double roundoff=1e-10*exact;
+    EXPECT_NEAR(eS, HartreePredicted(sphere, p), roundoff) << "the sphere level's Hartree is its own prediction";
+    EXPECT_NEAR(eC, HartreePredicted(cube,   p), roundoff) << "the cube level's Hartree is its own prediction";
+    // THE CHOICE: the sphere's loss (measured -5.43 mHa) is the corners the cube keeps; what the cube still misses (measured -37 uHa) is
+    // its faces' tail and the raster's aliasing, both the raster's to fix.  The cube removes more than 99% of the sphere's error.
+    EXPECT_LT(std::abs(eC-exact), 0.01*std::abs(eS-exact)) << "the cube holds the corners the sphere drops (the failure this gate exists for)";
+}
+
+//! Under GPWTolerances::levelCube (cp2kCompat) EVERY ladder level is its raster's whole cube, CP2K's levels exactly (the stated mgridEcuts,
+//! no rung), the predicted sizes are still the built ones, and DensitySphereTail reports the sphere the cube replaced.
+TEST(RasterLadder, CP2KCompatLevelsAreTheirRastersWholeCubes)
+{
+    const auto cell=NaFRocksalt();
+    const Lattice_3D lat(cell, ivec3_t(1,1,1));
+    const auto mol=Mol(BasisSetData::VALENCE_LOWQ_SR, *lat.GetStructure());
+    BasisSet::Lattice::GPWParams mg{.densityEcut=400.0};
+    mg.tol.mgridEcuts={400.0/3, 400.0/9, 400.0/27};
+    mg.tol.levelCube=true;
+    ExpectSameLadder(lat, mol, mg, "NaF cube levels");
+    const auto ladder=BasisSet::Lattice::MakeRasterLadder(lat, mol, mg);
+    const auto& L=ladder->Levels();
+    ASSERT_EQ(L.levels.size(), 4u) << "CP2K's four grids, no completion rung";
+    for (size_t l=0;l<L.levels.size();++l)
+    {
+        const ivec3_t N=L.N[l];
+        EXPECT_EQ(L.levels[l]->size(), size_t(N.x-1+N.x%2)*size_t(N.y-1+N.y%2)*size_t(N.z-1+N.z%2)) << "L" << l << " is its raster's cube";
+    }
+    const auto t=ladder->DensitySphereTail();
+    EXPECT_TRUE(t.cube);
+    EXPECT_FALSE(t.rung);
+    EXPECT_GT(t.sphereTail, t.tol) << "the sphere at 400 Ha would not hold the F pair";
+    EXPECT_GT(t.gCube, t.gSphere) << "the cube's inscribed radius lies beyond the sphere it replaced";
+
+    mg.tol.levelCube=false;
+    const auto plain=BasisSet::Lattice::MakeRasterLadder(lat, mol, mg);
+    EXPECT_FALSE(plain->DensitySphereTail().cube);
+    EXPECT_LT(plain->Levels().levels.front()->size(), L.levels.front()->size()) << "the sphere is the default";
 }

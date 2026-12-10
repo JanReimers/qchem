@@ -160,6 +160,11 @@ struct GPWTolerances
         bool operator==(const CP2KTaskList&) const = default;
     };
     CP2KTaskList cp2kTaskList = {};
+    //! \brief Every ladder level's \f$\{G\}\f$ is its raster's WHOLE CUBE (\c PlaneWave::CubeRaster), not its cutoff sphere: CP2K's grids
+    //! carry no spherical cutoff, so \c policy.cp2kCompat sets it (lane S 2026-12-10, user: "When CP2K-compat==true then we have to be
+    //! compatible").  The sphere drops what a sharp pair puts in the cube's corners: on NaF VALENCE-LOWQ-SR at 800 Ry (L0 400 Ha, the F
+    //! alpha 40 pair) the run sat 158 uHa below CP2K's converged energy, and 4 uHa once the sphere held the density (1600 Ry).
+    bool levelCube = false;
     //! \brief The RASTER demands (doc/GridEpsilonPlan.md §1 rows 1-2, C2 step 3), each an alias exponent x = G_N^2/p: every level's
     //! raster reaches G_N^2 >= x p_cap, p_cap = the tightest effective pair exponent the pair->level rule can route to that level, so
     //! the routing and the raster are ONE condition (a pair the rule sends to a level is sampled at x or better).  0 = the ball's own

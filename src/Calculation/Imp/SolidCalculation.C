@@ -712,6 +712,26 @@ void ResolveGpwPoint(const Lattice_3D& lat, std::shared_ptr<const BasisSet::Real
     }
     if (admit) admit(sizes);
     p.ladder=L3::MakeRasterLadder(lat, std::move(mol), p, ppSharpness);
+    // POLICY LevelGSet (lane S 2026-12-10): the finest density level's G set against its tightest pair.  An eps run's raster pilot judges
+    // the sphere (Eee at fixed D against twice the ball); a run with stated levels and no target has only this row.  Under cp2kCompat
+    // the levels are cubes (CP2K's "spherical cutoff: NO"), so the row says what the cube keeps that the sphere would have dropped.
+    if (p.ladder && p.ladder->DensityGrid())
+    {
+        const auto t=p.ladder->DensitySphereTail();
+        auto num=[](double v){ std::ostringstream os; os<<std::setprecision(3)<<v; return os.str(); };
+        const std::string facts="the tightest pair (p "+num(t.pPair)+", harmonic "+num(t.pHarmonic)+" against the routing field) needs |G| <= "
+                               +num(t.gNeed)+" to hold its density to "+num(t.tol)+"; the finest level (Ecut "+num(t.ecut)+" Ha"
+                               +(t.rung ? ", a completion rung" : "")+") has a sphere of radius "+num(t.gSphere)+" (tail beyond it "
+                               +num(t.sphereTail)+") inside a raster cube of inscribed radius "+num(t.gCube)+" (tail "+num(t.cubeTail)+")";
+        if (t.cube)
+            policy::Report("LevelGSet", "every multigrid level keeps its FFT raster's whole cube", policy::Verdict::Choose,
+                           "cp2kCompat: CP2K's grids carry no spherical cutoff, so neither do these; "+facts);
+        else if (!p.tol.mgridEcuts.empty() && t.sphereTail>t.tol)
+            policy::Report("LevelGSet", "the stated levels run on their cutoff spheres", policy::Verdict::Warn,
+                           "the sphere drops density the run never judges (stated mgridEcuts: no completion rung, and no raster pilot without "
+                           "an accuracy target); "+facts+".  Raise densityEcut until the sphere's tail is under the tolerance, or state "
+                           "policy.cp2kCompat to keep the cube as CP2K does");
+    }
 }
 } //anon
 

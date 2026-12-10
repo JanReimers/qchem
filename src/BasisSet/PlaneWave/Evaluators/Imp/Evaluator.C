@@ -41,6 +41,22 @@ PW_Evaluator::PW_Evaluator(const ReciprocalLattice& recip, const rvec3_t& k, dou
     itsStatedN=raster.N;
 }
 
+PW_Evaluator::PW_Evaluator(const ReciprocalLattice& recip, const rvec3_t& k, double Ecut, CubeRaster raster)
+    : PW_Evaluator(recip, k, Ecut, StatedRaster{raster.N})
+{
+    if (k.x!=0.0 || k.y!=0.0 || k.z!=0.0) throw std::invalid_argument("PW_Evaluator: a cube raster's {G} is a density grid's, at k = 0 only");
+    // The cube REPLACES the sphere BuildGs kept: every |m_i| <= (N_i-1)/2 (closed under m -> -m; an even N drops its unpaired Nyquist
+    // plane).  It holds the sphere: the stated raster held the ball's own 2m+1 (checked by FFTGrid() below, as for StatedRaster).
+    const ivec3_t h((raster.N.x-1)/2, (raster.N.y-1)/2, (raster.N.z-1)/2);
+    itsG.clear();
+    itsG.reserve(size_t(2*h.x+1)*size_t(2*h.y+1)*size_t(2*h.z+1));
+    for (int a=-h.x; a<=h.x; ++a)
+        for (int b=-h.y; b<=h.y; ++b)
+            for (int c=-h.z; c<=h.z; ++c)
+                itsG.push_back(ivec3_t(a,b,c));
+    (void)FFTGrid();   // throws here, not at first use, when N does not hold the sphere's own raster or is not 5-smooth
+}
+
 rvec3_t PW_Evaluator::GetGCartesian(const ivec3_t& m) const
 {
     return itsRecip.GetCell().ToCartesian(rvec3_t(m)); // B m

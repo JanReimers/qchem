@@ -506,6 +506,19 @@ RunOptions SolidOptions(const RunOptions& asked)
                              +std::to_string(o.solid.tolerances.cp2kTaskList.epsRhoRspace)+")"
                            : "qchem's (product-prefactor screen)", policy::Verdict::Choose, why);
     }
+    {   // POLICY LevelGSet (lane S 2026-12-10): under cp2kCompat every ladder level keeps its raster's whole cube, as CP2K's grids do ("spherical
+        // cutoff: NO"); the user: "When CP2K-compat==true then we have to be compatible."  A cube in index space is not closed under a
+        // non-orthogonal cell's point group, so an imposed run is refused rather than handed a G set its star average would leave.
+        const RunPolicy rp(o.solid.policy);
+        o.solid.tolerances.levelCube=rp.CP2KCompat();
+        const bool imposedRun = o.imposeSymmetry && rp.SymmetryImposition();
+        if (o.solid.tolerances.levelCube && imposedRun)
+            policy::Refuse("LevelGSet", "cp2kCompat with imposed symmetry",
+                           "under cp2kCompat every multigrid level keeps its FFT raster's whole cube of G vectors, as CP2K's grids do, and a cube "
+                           "in index space is not mapped onto itself by the crystal's operations (a non-orthogonal cell's point group), so the "
+                           "imposed star average has no closed G set to act on.  CP2K imposes no symmetry: drop policy.imposeSymmetry, or drop "
+                           "policy.cp2kCompat");
+    }
     return o;
 }
 
