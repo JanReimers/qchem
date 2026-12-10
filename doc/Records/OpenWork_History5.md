@@ -4970,4 +4970,21 @@ s 0.0857 → 0.15, p 0.05 → 0.09).  The 2026-07-23 record row (0.10 mHa) preda
   The Becke PBE gates run SR2, whose entry always matched (unaffected).
 - REMAINDER (§3E row "cp2kCompat at 800 Ry"): with the basis right, our cp2kCompat run at 800 Ry sits ~100 μHa below CP2K, and 86 μHa below
   our own ε-converged energy, which agrees with CP2K's converged one to 22 μHa.
+### ✅ Two runs of the same name in the same second overwrote each other in the global report (closed 2026-12-10, lane B `lane-b-1e`)
+
+| [G5] **Two runs of the same name in the same second overwrite each other in the global report** (lane G 2026-12-09, found while building crystal orbitals) | `report::End` files `g_global[ctx.key]` (`src/Common/Imp/Reporting.C:187`) with a key of name@startTime at ONE-SECOND resolution, so a second run of the same name started in the same second replaces the first: three GUI band-density queries collapsed into one record.  A run report silently lost is a missing fact, not a cosmetic one | make the key unique (an atomic monotonic run counter, the one acceptable mutable static, or sub-second time plus a counter), keep the human-readable stamp as a field; gate: two same-name runs in one second both survive in `GlobalReport()` · `src/Common/Reporting.C` |
+
+CLOSED: `report::Begin` now keys a run `<name>@<startTime>#<seq>`, where `seq` comes from `g_runSeq`, an atomic monotonic counter per
+process (the one acceptable kind of mutable static; its justification is at its declaration in `src/Common/Imp/Reporting.C`).  `seq` is
+zero-padded to six digits, so keys that share a stamp also sort in begin order as strings.  The readable stamp stays in the key and is
+also filed at the run's own root as `filed` {name, startTime, seq}, so a copy of the document (rundeck's `results.report`) keeps it
+without the key.  The counter is never reset: `ClearGlobal` empties the sink, and keys stay unique across clears (the GUI merges
+`self._prior | report()` across `clear_report`, so a reused key there would also have replaced a prior record).
+
+Readers checked: every C++ reader of `GlobalReport()` keys matches the prefix `<name>@` and takes the last match (unchanged by the
+suffix), except `src/Common/tests/Reporting.C`, whose exact keys now go through a `Filed(name@stamp)` helper.  `pybind/qchem_bridge.cpp`
+(`qcb_contractions_query`) takes the newest key by string comparison: still right thanks to the padding, but its comment "a repeat
+within one second reuses the key" is now stale -- FLAGGED for the binding owner (pybind/ is not lib-side).  qchem-GUI
+`qviz/policyinfo.py` takes the run name with `key.rsplit("@", 1)[0]`: unchanged.  Gate: `Reporting.TwoRunsOfOneNameInOneSecondBothSurvive`
+(three `Run("bandDensity")` brackets in a row, plus two `Begin("same", "t9")` with an identical stamp: all five kept, in order).
 

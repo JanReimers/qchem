@@ -80,7 +80,8 @@ Only move off the default where a rule in section 2 covers the structure, and sa
 Read the report, never the console (CLAUDE.md: "A GUI/binding must READ the report").  Since 2026-12-09 the SAVED record carries the
 run's whole report: `rundeck` copies it, as the run ends, into `results.report` of `<name>.rNNN.json`, a verbatim copy of what the run
 wrote (key order kept), so every path below works on the saved file as on the live report (in process: `qchem::report::GlobalReport()`
-after `End()`, `CurrentRunReport()` during the run).  Paths are relative to `results.report`; the console renders the same tree.
+after `End()`, under the key `<name>@<startTime>#<seq>` (take the LAST key starting `<name>@`), `CurrentRunReport()` during the
+run).  Since 2026-12-10 the report's root also says what run it is: `filed` {name, startTime, seq}.  Paths are relative to `results.report`; the console renders the same tree.
 
 | fact | path under `results.report` | console |
 |---|---|---|
