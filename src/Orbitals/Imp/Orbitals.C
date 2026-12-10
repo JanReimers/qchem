@@ -11,13 +11,7 @@ import std.compat;
 namespace qchem::Orbitals
 {
 
-double FermiOccupancy(double e, double mu, double kT)
-{
-    const double x=(e-mu)/kT;
-    if (x> 40.0) return 0.0;   // overflow guard: exp(40)~2e17 already underflows f to ~0
-    if (x<-40.0) return 1.0;
-    return 1.0/(1.0+exp(x));
-}
+double FermiOccupancy(double e, double mu, double kT) { return Smearing::FermiDirac(kT).Occupation(e,mu); }
 
 rvec_t ShareDegenerateLevels(const rvec_t& e, const rvec_t& g, const rvec_t& rank, double ne, double levelTol)
 {
@@ -61,13 +55,13 @@ rvec_t ShareDegenerateLevels(const rvec_t& e, const rvec_t& g, const rvec_t& ran
     return occ;
 }
 
-double FermiLevel(const rvec_t& e, const rvec_t& g, double target, double kT)
+double FermiLevel(const rvec_t& e, const rvec_t& g, double target, const Smearing& s)
 {
-    assert(kT>0.0);
+    if (!s.IsOn()) throw std::logic_error("FermiLevel: an integer fill has no chemical potential to solve (smearing width "+std::to_string(s.width)+")");
     const size_t n=e.size();
     assert(n>0 && g.size()==n);
     // Total capacity Σ g_i must cover the target (else too few levels -- same contract as aufbau's assert),
-    // and the level range brackets μ once padded by ±50 kT.
+    // and the level range brackets μ once padded by ±Reach σ, where every f is exactly 0 or 1.
     [[maybe_unused]] double cap=0.0;   // read only by the capacity assert (NDEBUG)
     double emin=e[0], emax=e[0];
     for (size_t i=0;i<n;++i){ cap+=g[i]; emin=std::min(emin,e[i]); emax=std::max(emax,e[i]); }
@@ -75,11 +69,14 @@ double FermiLevel(const rvec_t& e, const rvec_t& g, double target, double kT)
     auto count=[&](double mu)->double
     {
         double N=0.0;
-        for (size_t i=0;i<n;++i) N += g[i]*FermiOccupancy(e[i],mu,kT);
+        for (size_t i=0;i<n;++i) N += g[i]*s.Occupation(e[i],mu);
         return N;
     };
-    // Bisect μ.  N(lo)≈0≤target and N(hi)≈cap≥target by the padding + the capacity assert above.
-    double lo=emin-50.0*kT, hi=emax+50.0*kT;
+    // Bisect μ on the bracket: N(lo)=0 <= target and N(hi)=Σg >= target.  For a monotone N (Fermi-Dirac) the root is unique; for MP /
+    // cold smearing the invariant N(lo) < target <= N(hi) still holds at every step, so bisection lands on a crossing (see the interface).
+    // Fermi-Dirac keeps its historical ±50 kT (beyond its 40 kT reach), so its bisection path, and with it every FD anchor, is unchanged.
+    const double pad=(s.kind==Smearing::Kind::FermiDirac ? 50.0 : s.Reach())*s.width;
+    double lo=emin-pad, hi=emax+pad;
     for (int it=0; it<100 && (hi-lo)>1e-14*(1.0+fabs(hi)); ++it)
     {
         const double mu=0.5*(lo+hi);

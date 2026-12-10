@@ -129,7 +129,7 @@ std::vector<Calculation::Level> Calculation::MakeLevels() const
 //====================================================================================================
 //  THE SAVED STATE (V-FACADE-STATE): the shared half of every facade's save and restart
 //====================================================================================================
-void Calculation::RecordState(StateRecord& r, double kT) const
+void Calculation::RecordState(StateRecord& r, std::optional<Smearing> smearing) const
 {
     const StateIdentity id=MakeStateIdentity();
     r.blocks=StateBlocks(r.withOrbitals);
@@ -137,14 +137,18 @@ void Calculation::RecordState(StateRecord& r, double kT) const
     AddStructure(r.fp, StateStructure());
     AddElectrons(r.fp, id.Nelec, id.spin, id.multiplicity, id.functional);
     AddBlocks(r.fp, r.blocks);
-    r.fp.warmNum["scf.kT"]={kT>=0.0 ? kT : id.kT};
+    // The smearing's WIDTH alone for Fermi-Dirac (or integer fills), as every state saved before 2026-12-10 recorded it; another flavour
+    // appends its kind and order, so a restore across flavours is a WARM start (the occupations are re-filled), never an exact one.
+    const Smearing s=smearing.value_or(id.smearing);
+    if (s.kind==Smearing::Kind::FermiDirac || !s.IsOn()) r.fp.warmNum["scf.kT"]={s.width};
+    else r.fp.warmNum["scf.kT"]={s.width, s.kind==Smearing::Kind::MethfesselPaxton ? 1.0 : 2.0, double(s.order)};
 }
 
 void Calculation::SaveState(const std::string& path) const
 {
     StateRecord r;
     r.withOrbitals=true;
-    RecordState(r, -1.0);
+    RecordState(r, std::nullopt);
     {
         qchem::report::Timed timed("state: save (HDF5)");
         WriteState(path, StateKind(), r.fp, r.summary, r.blocks);
@@ -197,7 +201,7 @@ Calculation::StateIdentity Calculation::MakeStateIdentity() const
     // An atom's multiplicity is 0 always (its setup refuses a stated one: the configuration decides its spin); a solid's opts.Nelec and
     // Setup::Ne are the one resolved count (SolidSetup's decision 2).
     const Setup& S=GetSetup();
-    return {.Nelec=S.Ne, .spin=StateSpin(), .multiplicity=S.opts.multiplicity, .functional=StateFunctional(), .kT=StateKT()};
+    return {.Nelec=S.Ne, .spin=StateSpin(), .multiplicity=S.opts.multiplicity, .functional=StateFunctional(), .smearing=StateSmearing()};
 }
 
 void Calculation::RefuseSetupEdit(const SetupEdit& edit, size_t index) const
@@ -222,7 +226,7 @@ Outcome<std::vector<std::string>, RestartRefusal> Calculation::JudgeState(const 
     if (saved->kind!=StateKind())
         return O::Fail({RestartRefusal::Why::Kind, "'"+path+"' holds a "+saved->kind+" state; this is a "+StateKind()+" run"});
     StateRecord now;
-    RecordState(now, -1.0);
+    RecordState(now, std::nullopt);
     return CompareFingerprints(saved->fingerprint, now.fp, StateMigration());
 }
 
@@ -242,7 +246,7 @@ Outcome<RestartSummary, RestartRefusal> Calculation::JudgeView(const SavedState&
     if (saved.kind!=StateKind())
         return O::Fail({RestartRefusal::Why::Kind, "'"+saved.path+"' holds a "+saved.kind+" state; this is a "+StateKind()+" spec"});
     StateRecord now;
-    RecordState(now, -1.0);
+    RecordState(now, std::nullopt);
     const FingerprintMigration migrate=StateMigration();
     auto warm=CompareFingerprints(saved.fingerprint, now.fp, migrate);
     if (!warm) return O::Fail(warm.Error());
@@ -437,7 +441,7 @@ Outcome<std::string, RestartRefusal> Calculation::WidenSavedSpin(SavedState& sav
     return O::Ok("spinGroup: an UNPOLARIZED state widened, seeded by the stated spins ["+sp.str()+"] (starting site moments ["+mo.str()+"])");
 }
 
-Outcome<RestartSummary, RestartRefusal> Calculation::JudgeRestart(SavedState& saved, double kT, const std::string& tag) const
+Outcome<RestartSummary, RestartRefusal> Calculation::JudgeRestart(SavedState& saved, const Smearing& smearing, const std::string& tag) const
 {
     using O=Outcome<RestartSummary, RestartRefusal>;
     auto refuse=[&](RestartRefusal r)
@@ -448,7 +452,7 @@ Outcome<RestartSummary, RestartRefusal> Calculation::JudgeRestart(SavedState& sa
     if (saved.kind!=StateKind())
         return refuse({RestartRefusal::Why::Kind, "the file holds a "+saved.kind+" state; this is a "+StateKind()+" run"});
     StateRecord now;
-    RecordState(now, kT);
+    RecordState(now, smearing);
     // THE SPIN GROUP is judged before the fingerprint: a change of it is the user's decision, never the restart's (ruling 2026-12-03).
     std::optional<std::string> widened;
     {

@@ -56,6 +56,48 @@ TEST(Deck, DefaultOptionsRoundTripExactlyAndAreComplete)
     SCFParams p; EXPECT_EQ(deck::ToJson([&]{SCFParams q; deck::FromJson(deck::ToJson(p),q); return q;}()), deck::ToJson(p));
 }
 
+// THE SMEARING (2026-12-10): `scf.smearing {kind, width[, order]}` names the flavour; `scf.smearingkT` is the width alone (a Fermi-Dirac
+// kT on its own, as every deck before).  A Fermi-Dirac record keeps writing `smearingkT` exactly as it did, another flavour writes
+// `smearing`; both round-trip.  Both keys in one object, an unknown kind, an order on a flavour without one: refused, naming the key.
+TEST(Deck, SmearingNamesItsFlavourAndSmearingkTStaysTheFermiDiracWidth)
+{
+    auto read=[](const json& j){ SCFParams q; deck::FromJson(j,q); return q; };
+    const SCFParams fd=read(json{{"smearingkT",0.01}});
+    EXPECT_EQ(fd.SmearingKind, Smearing::Kind::FermiDirac);
+    EXPECT_EQ(fd.SmearingkT, 0.01);
+    EXPECT_TRUE(deck::ToJson(fd).contains("smearingkT"));
+    EXPECT_FALSE(deck::ToJson(fd).contains("smearing")) << "a Fermi-Dirac record is unchanged";
+
+    const SCFParams mv=read(json{{"smearing",{{"kind","mv"},{"width",0.005}}}});
+    EXPECT_EQ(mv.SmearingKind, Smearing::Kind::MarzariVanderbilt);
+    EXPECT_EQ(mv.SmearingkT, 0.005);
+    const json jmv=deck::ToJson(mv);
+    EXPECT_FALSE(jmv.contains("smearingkT"));
+    EXPECT_EQ(jmv.at("smearing").at("kind"), "mv");
+    EXPECT_EQ(deck::ToJson(read(jmv)), jmv) << "round trip";
+
+    const SCFParams mp=read(json{{"smearing",{{"kind","mp"},{"width",0.01},{"order",2}}}});
+    EXPECT_EQ(mp.SmearingFunction(), (Smearing{Smearing::Kind::MethfesselPaxton,0.01,2}));
+    EXPECT_EQ(deck::ToJson(read(deck::ToJson(mp))), deck::ToJson(mp));
+    EXPECT_EQ(read(json{{"smearing",{{"kind","mp"},{"width",0.01}}}}).SmearingOrder, 1) << "MP's default order";
+    const SCFParams g=read(json{{"smearing",{{"kind","gaussian"},{"width",0.01}}}});
+    EXPECT_EQ(g.SmearingFunction(), (Smearing{Smearing::Kind::MethfesselPaxton,0.01,0}));
+    EXPECT_EQ(deck::ToJson(g).at("smearing").at("kind"), "gaussian");
+
+    // A stage's smearingkT on a base that named a flavour re-states only the width.
+    SCFParams staged=mv; deck::FromJson(json{{"smearingkT",0.002}}, staged);
+    EXPECT_EQ(staged.SmearingKind, Smearing::Kind::MarzariVanderbilt);
+    EXPECT_EQ(staged.SmearingkT, 0.002);
+
+    auto refused=[&](const json& j){ try { (void)read(j); return std::string("NO THROW"); } catch (const std::exception& e) { return std::string(e.what()); } };
+    EXPECT_NE(refused(json{{"smearingkT",0.01},{"smearing",{{"kind","mv"},{"width",0.01}}}}).find("both stated"), std::string::npos);
+    EXPECT_NE(refused(json{{"smearing",{{"kind","cold"},{"width",0.01}}}}).find("fd, gaussian, mp, mv"), std::string::npos);
+    EXPECT_NE(refused(json{{"smearing",{{"kind","mv"},{"width",0.01},{"order",1}}}}).find("order"), std::string::npos);
+    EXPECT_NE(refused(json{{"smearing",{{"kind","mv"}}}}).find("width"), std::string::npos);
+    EXPECT_NE(refused(json{{"smearing",{{"kind","mp"},{"width",0.01},{"order",6}}}}).find("order 6"), std::string::npos);
+    EXPECT_NE(refused(json{{"smearing",{{"kind","mv"},{"width",0.01},{"sigma",1}}}}).find("unknown key"), std::string::npos);
+}
+
 // THE XC CHOICES are the run's `xc` object (user ruling 2026-11-09, V-XC-ONE-TERM step 3): `xc.fit` (the Vxc fit basis) and `xc.rho`
 // ("exact" = rho[D], "fit" = the fit's projection P rho) round-trip, `--set xc.rho=fit` reads the same way, the record always states
 // both, and the old flat `solid.vxcFit` is refused BY NAME (never silently ignored), as `basis.vet` was.
@@ -1376,7 +1418,7 @@ TEST(Deck, EveryShippedDeckVets)
 class DeckTests
 {
 public:
-    static StateFingerprint Fingerprint(const SolidCalculation& c) { return c.Fingerprint(0.0); }
+    static StateFingerprint Fingerprint(const SolidCalculation& c) { return c.Fingerprint(qchem::Smearing{}); }
 };
 
 namespace {

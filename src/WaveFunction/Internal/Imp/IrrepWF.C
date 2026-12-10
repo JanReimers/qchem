@@ -227,7 +227,7 @@ template <class T> const EnergyLevels& tIrrepWF<T>::FillOrbitalsAtMu(OccupationP
 {
     assert(pol.SmearingkT()>0.0 && "FillOrbitalsAtMu is a smeared (metal) path -- SmearingkT must be > 0");
     for (auto o:itsOrbitals->Iterate()) o->Empty();
-    qchem::BlockFill f; f.rule=qchem::BlockFill::Rule::FermiAtMu; f.mu=mu; f.kT=pol.SmearingkT();
+    qchem::BlockFill f; f.rule=qchem::BlockFill::Rule::SmearedAtMu; f.mu=mu; f.smearing=pol.SmearingFunction();
     auto r=itsOrbitals->Fill(f);
     pol.AccumulateEntropy(itsIrrep.sym->GetWeight()*r.minusTS);
     itsDPrime=std::move(r.DPrime);

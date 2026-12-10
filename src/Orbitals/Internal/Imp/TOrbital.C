@@ -24,8 +24,10 @@ TOrbitalImp(const tobs_t<T>* bs,const vec_t<T>& _C,const vec_t<T>& _CPrime,doubl
 template <class T> void TOrbitalImp<T>::AddDensityMatrix(hmat_t<T>& D, hmat_t<T>& DPrime) const
 {
     // D += occ * |C><C|.  The outer product C_i conj(C_j) is HERMITIAN (= symmetric for real T), so it
-    // fills a HermitianMatrix; the diagonal occ*|C_i|^2 is real.
-    if (IsOccupied())
+    // fills a HermitianMatrix; the diagonal occ*|C_i|^2 is real.  EVERY nonzero occupation counts, NEGATIVE ones included: Methfessel-
+    // Paxton order >= 1 gives a level slightly below 0, and dropping it (the old occ > 0 test) changed
+    // the electron count and the functional the fill was solved for.
+    if (GetOccupation()!=0.0)
     {
         // DECLARED Hermitian/symmetric, so the rank-1 update lands in D directly: materialising each orbital's n×n outer
         // product first put two full-size temporaries at the peak of a plane-wave run (2026-10-25).

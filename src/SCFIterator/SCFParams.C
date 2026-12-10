@@ -1,6 +1,7 @@
 // File: SCFParams.C Parameters used for controling SCF iteration and convergence.
 export module qchem.SCFParams;
 import std.compat;
+export import qchem.Smearing;   // SCFParams::Smearing(): the occupation function a smeared stage fills with
 
 namespace qchem {
 
@@ -136,13 +137,18 @@ export struct SCFParams
                                      //  aufbau for this many fills so the SCF descends to the physical fixed point,
                                      //  THEN capture the occupied subspace ONCE and hold it fixed (the seed is
                                      //  mid-transient, so capturing at iteration 0 anchors garbage).
-    double SmearingkT      = 0.0;    //Fermi-Dirac smearing electronic temperature kT (Hartree).  0 (default) = OFF
+    Smearing::Kind SmearingKind = Smearing::Kind::FermiDirac;   //The smearing FLAVOUR (2026-12-10): Fermi-Dirac (default), Methfessel-Paxton
+                                     //  (order SmearingOrder; 0 = Gaussian) or Marzari-Vanderbilt cold smearing.  SmearingkT is its WIDTH.
+    int    SmearingOrder   = 1;      //Methfessel-Paxton order N (N >= 0); ignored by the other flavours
+    double SmearingkT      = 0.0;    //The smearing WIDTH sigma (Hartree): for Fermi-Dirac, the electronic temperature kT.  0 (default) = OFF
                                      //  -> integer aufbau (atoms/molecules/gapped solids unchanged).  >0 -> fractional
                                      //  occupations f_i=1/(1+exp((ε_i−μ)/kT)) with μ solved per block by bisection on
                                      //  Σg_i f_i=nₑ; the Mermin −TS enters ONLY the free energy (EnergyBreakdown::MinusTS
                                      //  -> GetTotalEnergy becomes A=E−TS), never H.  The cure for near-gapless occupation
                                      //  flapping (NaF Ecut=160; doc/GPWPlan1.md 4b).  Typical kT ~ 1e-3..1e-2 Ha.
                                      //  Composes with UseMOM via MOMSmearPenalty below (MOM-masked Fermi).
+    //! The stage's occupation smearing as one value (flavour, width, order); width 0 = integer fills.
+    qchem::Smearing SmearingFunction() const { return {SmearingKind, SmearingkT, SmearingOrder}; }
     double MOMSmearPenalty = 0.0;    //Advanced (only when UseMOM AND SmearingkT>0): the MOM-overlap penalty Λ that
                                      //  pushes LOW-overlap states (diffuse ghosts) up in EFFECTIVE energy
                                      //  ε_i+Λ(1−s_i)² for the Fermi fill, so they stay empty by CHARACTER while

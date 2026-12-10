@@ -127,7 +127,7 @@ struct OccupationConfig
 {
     bool   useMOM       = false;  //!< rank fills by overlap onto a captured reference
     int    momStartIter = 10;     //!< the delayed-IMOM settling window, in fills of the block
-    double kT           = 0.0;    //!< Fermi smearing temperature, Hartree; 0 = integer fills
+    Smearing smearing;            //!< the occupation smearing (flavour, width in Hartree); width 0 = integer fills
     double momPenalty   = 0.0;    //!< Λ: the MOM-masked-Fermi effective-energy shift (smeared runs only)
     //! kT = 0 only: HOW a partly filled DEGENERATE level that nothing stated is filled -- the choice between the two integer
     //! occupancy rules (D-DEGEN-FILL, user 2026-11-08).  The facade chooses it as a policy (reported as a `choose` row).
@@ -155,7 +155,8 @@ class OccupancyRule
 public:
     virtual ~OccupancyRule() = default;
     virtual void   Apply(BlockFill&) const = 0;   //!< stamp the rule (and its parameters) onto the spec
-    virtual double kT() const;                    //!< 0 for every integer rule
+    virtual double kT() const;                    //!< the smearing width; 0 for every integer rule
+    virtual Smearing SmearingFunction() const;    //!< the smearing; width 0 for every integer rule
     //! \brief THE RESPONSE WEIGHT of a level pair: \f$(f_n-f_m)/(\varepsilon_n-\varepsilon_m)\f$, with its
     //! degenerate limit where the rule has one (doc/LinearResponsePlan.md §3 row E1).
     //!
@@ -209,31 +210,32 @@ private:
     double itsLevelTol;
 };
 
-//! FERMI SMEARING (doc/GPWPlan1.md 4b): solve μ per block by bisection on Σg_i f_i=ne and fill
-//! fractionally.  It cures the near-gapless occupation FLAPPING (NaF Ecut=160) that MOM (an
-//! occupied-subspace pin) cannot -- the frontier there IS near-degenerate, so no integer configuration is
-//! stable; the fractional fill is.
-class FermiOccupancy final : public OccupancyRule
+//! SMEARING (doc/GPWPlan1.md 4b; Methfessel-Paxton and cold smearing 2026-12-10): solve μ per block by bisection on Σg_i f_i=ne and
+//! fill fractionally with the stated \c Smearing.  It cures the near-gapless occupation FLAPPING (NaF Ecut=160) that MOM (an
+//! occupied-subspace pin) cannot -- the frontier there IS near-degenerate, so no integer configuration is stable; the fractional fill
+//! is.  Fermi-Dirac is the default flavour; MP / cold smearing are what metals at a modest k mesh ask for (their free energy has no
+//! \f$\sigma^2\f$ bias), at the price of occupations outside [0, 1] (MP order >= 1 goes slightly negative, so D is not PSD: doc/Pins.md pin 7;
+//! cold smearing overshoots 1 and stays PSD).
+class SmearedOccupancy final : public OccupancyRule
 {
 public:
-    explicit FermiOccupancy(double kT);
+    explicit SmearedOccupancy(const Smearing& s);   //!< THROWS on width <= 0
     virtual void   Apply(BlockFill& f) const override;
-    virtual double kT() const override;
-    //! The quotient, and within \f$10^{-6}kT\f$ of degeneracy its limit
-    //! \f$f'(\varepsilon)=-\bar f(1-\bar f)/kT\f$ at the pair's mean occupation (the n = m intraband term
-    //! of a q = 0 response is this limit exactly).  Bounded by \f$1/4kT\f$ everywhere.
+    virtual double kT() const override;              //!< the width \f$\sigma\f$ (kT for Fermi-Dirac)
+    virtual Smearing SmearingFunction() const override;
+    //! The quotient, and within \f$10^{-6}\sigma\f$ of degeneracy its limit \f$f'(\varepsilon)\f$ (the n = m intraband term of a q = 0
+    //! response is this limit exactly).  FERMI-DIRAC ONLY there: \f$f'=-\bar f(1-\bar f)/kT\f$ is a function of \f$f\f$, but MP's and
+    //! cold smearing's \f$f'\f$ needs \f$\varepsilon-\mu\f$, which this face does not carry, so the degenerate limit THROWS for them
+    //! (the response facade refuses MP / cold smearing before it gets here: OpenWork §3).  Bounded by \f$1/4kT\f$ for Fermi-Dirac.
     virtual double ResponseWeight(double en, double fn, double em, double fm) const override;
-    virtual bool   RequiresResolvedGap() const override;   //!< false: bounded by 1/4kT
-    //! \brief \f$w=\tfrac12\f$, i.e. \f$E(\sigma\to0)\approx(E+A)/2=A+TS/2\f$.  DERIVATION (Sommerfeld; Gillan, J. Phys. Condens. Matter 1,
-    //! 689 (1989)): with \f$g\f$ the density of states at \f$\varepsilon_F\f$, a Fermi-Dirac fill gives
-    //! \f$E(T)=E_0+\tfrac{\pi^2}{6}g(kT)^2\f$ and \f$-TS=-\tfrac{\pi^2}{3}g(kT)^2\f$, so \f$A=E_0-\tfrac{\pi^2}{6}g(kT)^2\f$ and
-    //! \f$E_0=A-\tfrac12(-TS)+O(kT^4)\f$ (\f$A\f$ is variational in the density, so self-consistency does not move the \f$kT^2\f$ terms).
-    //! It needs \f$kT\f$ above the level spacing of the k mesh (a smooth DOS); on a gapped spectrum \f$-TS\to0\f$ and the estimate is \f$A\f$.
-    //! MEASURED (QE bcc Li PBE, kT 0.01 Ha, against \f$E(\sigma\to0,k\to\infty)\f$, `~/Code/qe-runs/Li/RECORD.md`): \f$A\f$ −55.7 / −57.1 meV
-    //! per atom at k8 / k12, this estimate +2.1 / −0.75.
+    virtual bool   RequiresResolvedGap() const override;   //!< false: the weight is bounded
+    //! \brief The flavour's weight \f$w_0\f$ (\c Smearing::SigmaToZeroWeight, where the derivation lives): \f$\tfrac12\f$ -- the Sommerfeld
+    //! \f$(E+A)/2\f$ -- for Fermi-Dirac and Gaussian, 0 (\f$A\f$ itself) for MP order \f$\ge1\f$ and cold smearing.
+    //! MEASURED (QE bcc Li PBE, FD kT 0.01 Ha, against \f$E(\sigma\to0,k\to\infty)\f$, `~/Code/qe-runs/Li/RECORD.md`): \f$A\f$ −55.7 / −57.1
+    //! meV per atom at k8 / k12, the FD estimate +2.1 / −0.75; mv 0.01 Ha +7.4 / +3.0 (the k error, not a σ bias).
     virtual std::optional<SigmaToZeroEstimate> SigmaToZero() const override;
 private:
-    double itsKT;
+    Smearing itsSmearing;
 };
 //!@}
 
@@ -321,7 +323,8 @@ public:
     //! HeldOccupationPolicy answers true; the run policy false.  (V1.11 inc 5 -- the ex-holdBlock bool.)
     virtual bool   HoldsStoredBlocks() const = 0;
     virtual bool   UseMOM()            const = 0;
-    virtual double SmearingkT()        const = 0;   //!< 0 = integer fills; >0 = Fermi (Hartree)
+    virtual double SmearingkT()        const = 0;   //!< the smearing width: 0 = integer fills; >0 = smeared (Hartree)
+    virtual Smearing SmearingFunction() const = 0;  //!< the occupation function a smeared fill uses (width 0 = integer fills)
     //! The occupancy rule's \f$\sigma\to0\f$ estimate (\c OccupancyRule::SigmaToZero), stamped into the energy beside \f$-TS\f$; nullopt = no smearing.
     virtual std::optional<SigmaToZeroEstimate> SigmaToZero() const = 0;
     //! The occupancy rule's degenerate-level width (\c OccupancyRule::LevelWidth): what a cross-block fill shares over.
@@ -375,6 +378,7 @@ public:
     virtual bool   HoldsStoredBlocks() const override {return false;}
     virtual bool   UseMOM()            const override {return itsRanking->UsesReferences();}
     virtual double SmearingkT()        const override {return itsOccupancy->kT();}
+    virtual Smearing SmearingFunction() const override {return itsOccupancy->SmearingFunction();}
     virtual std::optional<SigmaToZeroEstimate> SigmaToZero() const override {return itsOccupancy->SigmaToZero();}
     virtual double LevelWidth()        const override {return itsOccupancy->LevelWidth();}
     virtual void   OnBlockFilled(const Irrep& q, const OrbitalView<T>& own) override
@@ -411,6 +415,7 @@ public:
     virtual bool   HoldsStoredBlocks() const override {return true;}
     virtual bool   UseMOM()            const override {return false;}  // never rank a trial by overlap
     virtual double SmearingkT()        const override {return 0.0;}    // never re-smear a trial; −TS==0
+    virtual Smearing SmearingFunction() const override {return {};}     // width 0: an integer fill
     virtual std::optional<SigmaToZeroEstimate> SigmaToZero() const override {return std::nullopt;}   // −TS==0: A is E
     virtual double LevelWidth()        const override {return 0.0;}    // a held fill reproduces the stored block: shares nothing
     //! The clock still ticks; the capture never fires (never from a trial state).

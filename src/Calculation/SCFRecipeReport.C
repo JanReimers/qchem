@@ -32,7 +32,8 @@ void ReportSCFRecipe(const SCFParams& p, const std::string& accelerator, report:
     standard["mixer"]       = std::string(p.KerkerG0 > 0.0 ? "Ker" : "Lin") + (p.PulayDepth > 0 ? "+Pul" : "");
     standard["kerkerG0"]    = p.KerkerG0;
     standard["accelerator"] = accelerator;
-    standard["smearingkT"]  = p.SmearingkT;
+    standard["smearingkT"]  = p.SmearingkT;                                    // the smearing WIDTH (kT for Fermi-Dirac)
+    if (p.SmearingkT>0.0) standard["smearing"] = p.SmearingFunction().Name();  // which occupation function it is the width of
 
     rpt::json advanced;
     advanced["pulayDepth"]      = p.PulayDepth;

@@ -71,7 +71,7 @@ namespace {
 //! The occupation rule a stage's \a params state, as the iterator converts it: what the response's reference reads (lastOccupation).
 qchem::OccupationConfig OccupationOf(const SCFParams& params)
 {
-    return {.useMOM=params.UseMOM, .momStartIter=(int)params.MOMStartIter, .kT=params.SmearingkT, .momPenalty=params.MOMSmearPenalty,
+    return {.useMOM=params.UseMOM, .momStartIter=(int)params.MOMStartIter, .smearing=params.SmearingFunction(), .momPenalty=params.MOMSmearPenalty,
             .degenerate=params.DegenerateLevels==SCFParams::DegenerateLevelFill::Shared
                         ? qchem::OccupationConfig::DegenerateLevels::Shared : qchem::OccupationConfig::DegenerateLevels::OrbitalByOrbital,
             .levelTol=params.MergeTol};
@@ -327,7 +327,7 @@ struct SolidCalculation::Imp
     //! options' starting U.
     std::vector<qchem::Hamiltonian::HubbardManifold> hubbard;
     //! The last Converge's recipe (kT, and the banner facts, for the saved state's summary).
-    double      lastkT = 0.0;
+    Smearing    lastSmearing;
     std::string lastRecipe;
     //! THE LATTICE, HELD (2026-10-27, user: "SolidCalculation lacks the lattice -- this seems very strange").  It used to be
     //! taken by const& at construction and kept only in FRAGMENTS (the cell matrix for the fingerprint, then a group op list
@@ -836,7 +836,7 @@ void SolidCalculation::BuildPoint(std::shared_ptr<const SolidSetup> setup, const
     // §3 "PW states cannot be saved", 2026-10-26: a 52-minute converged run banked nothing).  The fingerprint is exactly what a
     // save writes first, and everything it reads is built by this point.
     if (!opts.saveStateTo.empty())
-        try { (void)Fingerprint(0.0); }
+        try { (void)Fingerprint(Smearing{}); }
         catch (const std::logic_error& e)
         {
             throw std::invalid_argument("RunOptions.saveStateTo: this run cannot save its state ("+std::string(e.what())+")");
@@ -1701,7 +1701,7 @@ Outcome<SolidCalculation::Converged, SCFFailure> SolidCalculation::IterateStage(
     ReportRecipe(Tag(), itsImp->stageRecipe, itsImp->stageKind, itsImp->stageAccelAsked, itsImp->stageAccel,
                  resolved, itsImp->stageDeviations, itsImp->stageAskedBy);   // the policy that chose them, and why (its `policy` row)   // the run report's "what recipe am I running" header, as every facade files it
     itsImp->lastOccupation = OccupationOf(params);
-    itsImp->lastkT     = params.SmearingkT;
+    itsImp->lastSmearing = params.SmearingFunction();
     itsImp->lastRecipe = std::string("accel=")+AccelName(itsImp->stageAccel)+" kT="+std::to_string(params.SmearingkT)
                        + " MOM="+(params.UseMOM?"on":"off")+" KerkerG0="+std::to_string(resolved.KerkerG0)
                        + " PulayDepth="+std::to_string(resolved.PulayDepth)+" NMaxIter="+std::to_string(params.NMaxIter);
@@ -1781,16 +1781,16 @@ Outcome<SolidCalculation::Converged, SCFFailure> SolidCalculation::IterateStage(
 //====================================================================================================
 //  SAVED STATES (CK-1; the layout, the fingerprint classes and the reasons are in qchem.SolidState)
 //====================================================================================================
-StateFingerprint SolidCalculation::Fingerprint(double kT) const
+StateFingerprint SolidCalculation::Fingerprint(const Smearing& smearing) const
 {
     StateRecord r;
-    RecordState(r, kT);
+    RecordState(r, smearing);
     return r.fp;
 }
 
-void SolidCalculation::RecordState(StateRecord& r, double kT) const
+void SolidCalculation::RecordState(StateRecord& r, std::optional<Smearing> smearing) const
 {
-    Calculation::RecordState(r, kT);   // the shared keys and the blocks (StateBlocks)
+    Calculation::RecordState(r, smearing);   // the shared keys and the blocks (StateBlocks)
     const auto& o=itsImp->setup->opts;
     std::ostringstream xc;
     xc<<MeshName(itsImp->setup->quadratureMesh.cellKind);
@@ -1832,7 +1832,7 @@ const Structure& SolidCalculation::StateStructure() const {return *itsImp->st;}
 
 const std::optional<RestartSummary>& SolidCalculation::RestartedFrom() const {return itsImp->restartedFrom;}
 std::string SolidCalculation::StateFunctional() const {return qchem::Hamiltonian::Name(*itsImp->setup->opts.model);}   // the model's name, LDA or PADE (it was the PP set's functional)
-double      SolidCalculation::StateKT()         const {return itsImp->lastkT;}
+Smearing    SolidCalculation::StateSmearing()   const {return itsImp->lastSmearing;}
 std::vector<StateBlock> SolidCalculation::StateBlocks(bool withOrbitals) const
 {
     const auto* wf=withOrbitals && itsImp->scf ? itsImp->scf->GetWaveFunction() : nullptr;
@@ -1978,7 +1978,7 @@ SolidCalculation::PrepareRestartAs(const std::string& path, std::shared_ptr<cons
     // Judged against the BUILT blocks (k, weight, size), not against a re-derivation of what they would be: the base's judgement
     // (Calculation::JudgeRestart -- the comparison, the Löwdin carry at moved atoms, the EXACT RESUME / WARM START lines).
     SavedState state=saved.TakeValue();
-    auto judged=c->JudgeRestart(state, params.SmearingkT, tag);
+    auto judged=c->JudgeRestart(state, params.SmearingFunction(), tag);
     if (!judged) return O::Fail(judged.Error());
     auto cd=RestoreDensity(state, *c->itsImp->bs, c->itsImp->setup->Polarized() ? SpinGroup::Polarized : SpinGroup::UnPolarized, c->itsImp->setup->densityMaker);
     if (!cd) return refuse(cd.Error());
@@ -3777,7 +3777,7 @@ ManifoldWalk WalkManifolds(const qchem::WaveFunction::cWaveFunction& wf, const q
         {
             if (o->GetOccupation()>0.5*cap) W.homo=std::max(W.homo, o->GetEigenEnergy());
             else                            W.lumo=std::min(W.lumo, o->GetEigenEnergy());
-            if (o->GetOccupation()>0.0) occ.push_back(o);
+            if (o->GetOccupation()!=0.0) occ.push_back(o);   // every level D holds: Methfessel-Paxton's small NEGATIVE occupations too
         }
         if (occ.empty()) return;
         mat_t<U> C(blk->GetNumFunctions(), occ.size());

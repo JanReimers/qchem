@@ -448,7 +448,7 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
     // clock and aggregate survives the reconfiguration.
     itsOccPolicy = qchem::MakeOccupationPolicy<T>(
         {.useMOM=ipar.UseMOM, .momStartIter=(int)ipar.MOMStartIter,
-         .kT=ipar.SmearingkT, .momPenalty=ipar.MOMSmearPenalty,
+         .smearing=ipar.SmearingFunction(), .momPenalty=ipar.MOMSmearPenalty,
          .degenerate=ipar.DegenerateLevels==SCFParams::DegenerateLevelFill::Shared ? qchem::OccupationConfig::DegenerateLevels::Shared
                                                                                    : qchem::OccupationConfig::DegenerateLevels::OrbitalByOrbital,
          .levelTol=ipar.MergeTol}, itsOccState);
@@ -1960,7 +1960,7 @@ template <class T> double tSCFIterator<T>::AdoptConvergedOrbitals(const std::vec
     }
     // THE FILL, under the run's own rule (as Iterate assembles it), at the saved energies: the SCF's last fill again.
     itsOccPolicy = qchem::MakeOccupationPolicy<T>(
-        {.useMOM=false, .momStartIter=(int)params.MOMStartIter, .kT=params.SmearingkT, .momPenalty=params.MOMSmearPenalty,
+        {.useMOM=false, .momStartIter=(int)params.MOMStartIter, .smearing=params.SmearingFunction(), .momPenalty=params.MOMSmearPenalty,
          .degenerate=params.DegenerateLevels==SCFParams::DegenerateLevelFill::Shared ? qchem::OccupationConfig::DegenerateLevels::Shared
                                                                                     : qchem::OccupationConfig::DegenerateLevels::OrbitalByOrbital,
          .levelTol=params.MergeTol}, itsOccState);

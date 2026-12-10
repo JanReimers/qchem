@@ -113,26 +113,26 @@ template <class T> typename TOrbitalsImp<T>::ds_t TOrbitalsImp<T>::Fill(const qc
     switch (f.rule)
     {
         case Rule::Integer:   return TakeElectrons(f.budget, f.ranking, f.levelTol);
-        case Rule::Fermi:     return TakeElectronsFermi(f.budget, f.kT, f.ranking);
-        case Rule::FermiAtMu: return SetFermiOccupationsAtMu(f.mu, f.kT, f.ranking);
+        case Rule::Smeared:     return TakeElectronsFermi(f.budget, f.smearing, f.ranking);
+        case Rule::SmearedAtMu: return SetFermiOccupationsAtMu(f.mu, f.smearing, f.ranking);
     }
     assert(false && "TOrbitalsImp::Fill: unknown BlockFill rule");
     return {};
 }
 
-// Fermi-Dirac fill (doc/GPWPlan1.md 4b): solve the chemical potential μ by bisection so Σ_i g_i f_i = ne,
-// set occ_i = g_i f_i, build D/D', and return the Mermin free-energy term −TS = kT Σ_i g_i[f ln f + (1−f)
-// ln(1−f)] ≤ 0 in FillResult::minusTS.  The entropy NEVER touches H: f enters only D (the
-// density build below is the SAME AddDensityMatrix path aufbau uses, which already scales |C⟩⟨C| by occ).
-// N(μ)=Σ g_i f_i is monotone increasing, so μ is found by plain bisection on an energy window padded by
-// many kT (f saturates to 0/1 there).  The cure for near-gapless occupation flapping (NaF Ecut=160).
+// A SMEARED fill (doc/GPWPlan1.md 4b; Methfessel-Paxton and cold smearing 2026-12-10): solve the chemical potential μ so
+// Σ_i g_i f_i = ne (FermiLevel: bisection on a bracket), set occ_i = g_i f_i, build D/D', and return the generalised free-energy
+// term −TS = Σ_i g_i σ w(y_i) in FillResult::minusTS (Smearing::MinusTS: the Mermin entropy for Fermi-Dirac).  The entropy NEVER
+// touches H: f enters only D (the density build below is the SAME AddDensityMatrix path aufbau uses, which scales |C⟩⟨C| by occ --
+// a NEGATIVE occ of Methfessel-Paxton included, so D need not be PSD; see doc/Pins.md pin 7 for who may factor it).
+// The cure for near-gapless occupation flapping (NaF Ecut=160).
 // TakeElectronsFermi = {solve THIS block's μ for its own nₑ} then {set the occupations at that μ}.  The split
 // keeps SetFermiOccupationsAtMu callable directly so the composite cross-k fill can instead solve ONE global μ
 // over the whole mesh and set every block at it (doc/GPWPlan1.md item 3).
 template <class T> typename TOrbitalsImp<T>::ds_t
-TOrbitalsImp<T>::TakeElectronsFermi(double ne, double kT, const rvec_t& eShift)
+TOrbitalsImp<T>::TakeElectronsFermi(double ne, const Smearing& s, const rvec_t& eShift)
 {
-    assert(kT>0.0);
+    assert(s.IsOn());
     assert(!itsOrbitals.empty());
     const size_t n=itsOrbitals.size();
     assert(eShift.size()==0 || eShift.size()==n);
@@ -144,29 +144,27 @@ TOrbitalsImp<T>::TakeElectronsFermi(double ne, double kT, const rvec_t& eShift)
         e[i]=itsOrbitals[i]->GetEigenEnergy() + (eShift.size()? eShift[i] : 0.0);
         g[i]=itsOrbitals[i]->GetDegeneracy();
     }
-    const double mu=FermiLevel(e,g,ne,kT);        // this block's own chemical potential (Σ g_i f_i = ne)
-    return SetFermiOccupationsAtMu(mu,kT,eShift);  // then fill at it
+    const double mu=FermiLevel(e,g,ne,s);         // this block's own chemical potential (Σ g_i f_i = ne)
+    return SetFermiOccupationsAtMu(mu,s,eShift);   // then fill at it
 }
 
 // Set g_i·f_i at a GIVEN μ (no solve), accumulate this block's −TS, and build D/D'.  The composite global-μ
 // fill calls this per block after solving one μ across the mesh (doc/GPWPlan1.md item 3).
 template <class T> typename TOrbitalsImp<T>::ds_t
-TOrbitalsImp<T>::SetFermiOccupationsAtMu(double mu, double kT, const rvec_t& eShift)
+TOrbitalsImp<T>::SetFermiOccupationsAtMu(double mu, const Smearing& s, const rvec_t& eShift)
 {
     itsMu=mu;              // the one funnel both fills pass through -- see GetChemicalPotential
-    assert(kT>0.0);
+    assert(s.IsOn());
     assert(!itsOrbitals.empty());
     const size_t n=itsOrbitals.size();
     assert(eShift.size()==0 || eShift.size()==n);
-    // Set occupations occ_i=g_i f_i and accumulate −TS = kT Σ g[f ln f + (1−f) ln(1−f)] (x ln x → 0 at 0,1).
     double minusTS=0.0;
     for (size_t i=0;i<n;++i)
     {
         const double ei=itsOrbitals[i]->GetEigenEnergy() + (eShift.size()? eShift[i] : 0.0);
         const double g =itsOrbitals[i]->GetDegeneracy();
-        const double f =FermiOccupancy(ei,mu,kT);
-        itsOrbitals[i]->SetOccupation(g*f);
-        if (f>1e-15 && f<1.0-1e-15) minusTS += kT*g*(f*log(f)+(1.0-f)*log(1.0-f));
+        itsOrbitals[i]->SetOccupation(g*s.Occupation(ei,mu));
+        minusTS += g*s.MinusTS(ei,mu);
     }
     ds_t r=BuildDensity(0.0);                          // build D/D' from the fractional occupations
     r.minusTS=minusTS;                                 // named field: −TS, and electronsLeft stays 0 (μ absorbed it)

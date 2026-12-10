@@ -713,7 +713,7 @@ template <class T> void tCompositeWF<T>::FillReservoirAtSharedMu(OccupationPolic
             ++idx;
         }
     }
-    const double mu=qchem::Orbitals::FermiLevel(e,g,Ntot,kT);   // ONE μ for this reservoir
+    const double mu=qchem::Orbitals::FermiLevel(e,g,Ntot,pol.SmearingFunction());   // ONE μ for this reservoir
 
     // Instrument GPW_METALTRACE (cf. GPW_GDMTRACE): μ and the per-block electron count, so the charge
     // sloshing is visible -- between k-points, and between SPIN CHANNELS.  Off by default.

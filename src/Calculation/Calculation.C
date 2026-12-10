@@ -144,7 +144,7 @@ protected:
         SpinGroup   spin  = SpinGroup::UnPolarized;
         int         multiplicity = 0;          //!< as stated (0 = the minimal spin)
         std::string functional;                //!< the model / XC functional, named (WARM: an LDA -> PBE restart is a continuation)
-        double      kT = 0.0;                  //!< the last stage's smearing (WARM: the occupations are re-filled)
+        Smearing    smearing;                  //!< the last stage's smearing, flavour and width (WARM: the occupations are re-filled)
     };
     //! The record a save writes and a restart compares.  \c withOrbitals: the blocks carry their orbitals and the summary is filled
     //! (a save); a restart's record needs neither (the fingerprint and the block walk only).
@@ -157,15 +157,15 @@ protected:
     };
     //! \brief THE BASE fills what every kind shares: the blocks (\c StateBlocks), the summary (a save), and the structure, electron
     //! and block keys of the fingerprint (\c AddStructure, \c AddElectrons, \c AddBlocks, scf.kT).  A facade OVERRIDES it, calls
-    //! it, and adds its own keys (its basis, its meshes, its model's knobs).  \a kT, when >= 0, replaces the identity's: the stage
-    //! a restart is about to run.
-    virtual void RecordState(StateRecord&, double kT) const;
+    //! it, and adds its own keys (its basis, its meshes, its model's knobs).  \a smearing, when stated, replaces the identity's: the
+    //! stage a restart is about to run.
+    virtual void RecordState(StateRecord&, std::optional<Smearing> smearing) const;
     virtual std::string             StateKind() const = 0;                         //!< "atom" | "molecule" | "solid"
     virtual const Structure&        StateStructure() const = 0;                    //!< the run's atoms (positions: the geometry)
     //! The identity, built ONCE here from the setup (\c Ne, \c StateSpin, \c opts.multiplicity) and the two answers only a kind has.
     StateIdentity                   MakeStateIdentity() const;
     virtual std::string             StateFunctional() const = 0;                   //!< the model / XC functional as the fingerprint names it
-    virtual double                  StateKT() const = 0;                           //!< the last stage's smearing
+    virtual Smearing                StateSmearing() const = 0;                     //!< the last stage's smearing
     //! The run's blocks in the canonical order (spin irreps outer, basis blocks inner), with their orbitals when \a withOrbitals.
     virtual std::vector<StateBlock> StateBlocks(bool withOrbitals) const = 0;
     virtual StateSummary            MakeStateSummary() const = 0;                  //!< THROWS before the first Converge
@@ -188,7 +188,7 @@ protected:
     //! (\c CarryToMovedAtoms: the measured best first iterate; Tr(D S') then N to first order, a diagnostic), and print the EXACT
     //! RESUME / WARM START lines under \a tag.  On success \a saved holds the densities to restore, and the summary says what the
     //! restart is (the facade keeps it for \c RestartedFrom).  A REFUSAL is printed too.
-    Outcome<RestartSummary, RestartRefusal> JudgeRestart(SavedState& saved, double kT, const std::string& tag) const;
+    Outcome<RestartSummary, RestartRefusal> JudgeRestart(SavedState& saved, const Smearing& smearing, const std::string& tag) const;
 
     //! \brief A VIEW'S JUDGEMENT (\c StateView, lane G 2026-11-13): may \a saved be DRAWN on this run's basis, as it stands?  The
     //! restart's refusals (another kind, a refuse-class difference) and ONE MORE: ANY moved atom (over \c kViewMoveTol), with no
