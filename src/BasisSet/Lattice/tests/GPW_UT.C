@@ -1653,7 +1653,6 @@ struct CellField : public ScalarFunction<double>
     std::function<double(const rvec3_t&)> f;
     explicit CellField(std::function<double(const rvec3_t&)> g) : f(std::move(g)) {}
     virtual double  operator()(const rvec3_t& r) const override {return f(r);}
-    virtual rvec3_t Gradient  (const rvec3_t&  ) const override {return rvec3_t(0,0,0);}
 };
 } //anon
 

@@ -11,16 +11,16 @@ namespace qchem
 namespace
 {
 //! m(r) = rho_up(r) - rho_down(r), over two channel VIEWS the view's density owns.
-struct ChannelDifference : public virtual ScalarFunction<double>
+struct ChannelDifference : public virtual DifferentiableFunction<double>
 {
-    ChannelDifference(const ScalarFunction<double>* up, const ScalarFunction<double>* down) : itsUp(up), itsDown(down) {}
+    ChannelDifference(const DifferentiableFunction<double>* up, const DifferentiableFunction<double>* down) : itsUp(up), itsDown(down) {}
     double  operator()(const rvec3_t& r) const override {return (*itsUp)(r)-(*itsDown)(r);}
     rvec3_t Gradient  (const rvec3_t& r) const override {return itsUp->Gradient(r)-itsDown->Gradient(r);}
-    const ScalarFunction<double>* itsUp;
-    const ScalarFunction<double>* itsDown;
+    const DifferentiableFunction<double>* itsUp;
+    const DifferentiableFunction<double>* itsDown;
 };
 //! One saved orbital of a REAL block: \f$\psi(r)=\sum_\mu c_\mu\chi_\mu(r)\f$ on the block's own functions.
-struct SavedRealOrbital : public virtual ScalarFunction<double>
+struct SavedRealOrbital : public virtual DifferentiableFunction<double>
 {
     SavedRealOrbital(const BasisSet::Orbital_1E_IBS<double>* bs, rvec_t c) : itsBS(bs), itsC(std::move(c)) {}
     double operator()(const rvec3_t& r) const override
@@ -57,7 +57,7 @@ struct StateView::Imp
 };
 
 StateView::StateView(std::unique_ptr<const Calculation> owner, SavedState saved, RestartSummary judged, std::vector<StateBlock> blocks,
-                     std::unique_ptr<const sf_t> rho, const sf_t* up, const sf_t* down)
+                     std::unique_ptr<const sf_t> rho, const df_t* up, const df_t* down)
     : itsImp(std::make_unique<Imp>())
 {
     if (!owner || !rho) throw std::logic_error("StateView: a view needs the facade that owns its basis and the density it draws");

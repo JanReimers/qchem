@@ -24,6 +24,7 @@ class StateView
 {
 public:
     using sf_t = ScalarFunction<double>;
+    using df_t = DifferentiableFunction<double>;   //!< a field that also differentiates (the density's channels)
     //! \brief THE FACTORIES' ASSEMBLY (\c MoleculeCalculation::ViewState, \c SolidCalculation::ViewState), never a client's.
     //! \a owner: the facade whose basis \a blocks point into (built to its basis, no Hamiltonian), kept alive by this view.
     //! \a saved: the state as read (its D already in \a rho; its C, ε, f become the levels and orbitals here).  \a judged: what
@@ -31,7 +32,7 @@ public:
     //! NON-OWNING views into it, both null for an unpolarized state (m is then the zero field).  \a blocks: \a owner's
     //! \c StateBlocks, in the saved order (the facade judged that they match).
     StateView(std::unique_ptr<const Calculation> owner, SavedState saved, RestartSummary judged, std::vector<StateBlock> blocks,
-              std::unique_ptr<const sf_t> rho, const sf_t* up, const sf_t* down);
+              std::unique_ptr<const sf_t> rho, const df_t* up, const df_t* down);
     ~StateView();
     StateView(const StateView&)            = delete;
     StateView& operator=(const StateView&) = delete;

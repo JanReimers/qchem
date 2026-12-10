@@ -215,7 +215,7 @@ TEST(IonicSADSeed, AMixedValenceSeedIsTheSumOfItsChargeStates)
 // atoms; SeedCD and PolarizedSeedCD on the mixed-valence MnO cell, at points near a site and across the cell boundary.
 TEST(SeedHandGradient, EachSeedDensitysGradientIsTheFiniteDifferenceOfItsValues)
 {
-    auto check=[](const ScalarFunction<double>& f, const std::vector<rvec3_t>& pts, const std::string& who)
+    auto check=[](const DifferentiableFunction<double>& f, const std::vector<rvec3_t>& pts, const std::string& who)
     {
         const double h=1e-5;
         double largest=0.0;
@@ -413,10 +413,10 @@ TEST(SADSeed, ItsGridIsItsOwnAndGoneOnceItHasProjected)
         double largest=0.0; for (size_t a=0; a<p.size(); a++) largest=std::max(largest, std::fabs(p[a]));
         EXPECT_GT(largest, 0.0) << "the seed's projections are not trivially zero";
     }
-    struct NoQuadrature : ScalarFunction<double>   // a field that is only a function on space and brings no points
+    struct NoQuadrature : DifferentiableFunction<double>   // a field that is only a function on space and brings no points
     {
         double  operator()(const rvec3_t&) const override {return 1.0;}
-        rvec3_t Gradient  (const rvec3_t&) const override {return rvec3_t(0,0,0);}
+        rvec3_t Gradient  (const rvec3_t&) const override {return rvec3_t(0,0,0);}   // the constant's own gradient
     } bare;
     EXPECT_THROW((void)dunlap->ProjectField(bare), std::logic_error) << "a Gaussian Coulomb fit has no grid to sample a field on";
 }

@@ -46,7 +46,7 @@ cmat_t ToComplex(const mat_t<double>& m) {cmat_t c(m.rows(),m.columns()); for (s
 cmat_t ToComplex(const mat_t<dcmplx>& m) {return m;}
 
 //! One Cartesian coordinate \f$r_i\f$ as a scalar field: the dipole operator's multiplicative kernel.
-class Coordinate : public ScalarFunction<double>
+class Coordinate : public DifferentiableFunction<double>
 {
 public:
     explicit Coordinate(int i) : itsI(i) {}

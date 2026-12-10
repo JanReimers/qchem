@@ -68,7 +68,7 @@ template <class T> hmat_t<T> ConstrainedFF<T>::Repulsion(const BasisSet::Orbital
     return J;
 }
 
-template <class T> Projections ConstrainedFF<T>::ProjectField(const ScalarFunction<double>& f) const
+template <class T> Projections ConstrainedFF<T>::ProjectField(const DifferentiableFunction<double>& f) const
 {
     // A Coulomb fit has no integration grid (user 2026-11-11): the field integrates itself against the fit functions, on its OWN points.
     const auto* field=dynamic_cast<const BasisSet::SelfIntegratingField*>(&f);

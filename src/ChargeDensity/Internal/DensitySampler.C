@@ -369,8 +369,8 @@ public:
     DeltaGradientProjector(std::shared_ptr<const BasisSet::FIT_SF_ABS<T>> fb, const qcMesh::Mesh& mesh);
     //! The block's forward + adjoint pair over its gradient tensor (\a U the block scalar), cached for the run (geometry-fixed).
     template <class U> const ScreenedMatrixIntegrator<U>& Integrator(const BasisSet::Orbital_DFT_IBS<U,T>& orb) const;
-    //! \f$\nabla f(r_g)\f$, component-major: the field's own gradient (\c ScalarFunction::Gradient) at each point.
-    Projections ProjectField(const ScalarFunction<double>& f) const override;
+    //! \f$\nabla f(r_g)\f$, component-major: the field's own gradient (\c DifferentiableFunction::Gradient: every density has one, so no cast) at each point.
+    Projections ProjectField(const DifferentiableFunction<double>& f) const override;
     size_t NumCoefficients() const override {return 3*itsPoints.size();}
 private:
     template <class U> const InstanceSlotMap<ScreenedMatrixIntegrator<U>>& Cache() const
@@ -1021,8 +1021,6 @@ public:
     // ortho fitter uses the bulk overload).  Make the grid-bound contract explicit rather than silently wrong.
     virtual double  operator()(const rvec3_t&) const override
         {throw std::logic_error("SampledField is grid-bound: sample it in bulk on the fit grid, not pointwise");}
-    virtual rvec3_t Gradient  (const rvec3_t&) const override   // a silent 0 until the hand-gradient audit (2026-11-09)
-        {throw std::logic_error("SampledField is grid-bound and has no gradient");}
 
     // Bulk: the precomputed values, which were computed AT the fit basis's own points -- so the only thing
     // that can go wrong is a different point COUNT, and that is what the assert pins.

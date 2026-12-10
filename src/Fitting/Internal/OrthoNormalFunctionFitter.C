@@ -33,7 +33,7 @@ export namespace qchem::Fitting
 //! Factory(cFIT_SF_ABS).
 class OrthoNormalScalarFitter
     : public virtual ScalarFit<dcmplx>               // a raster fit contracts COMPLEX blocks on a COMPLEX fit axis
-    , public virtual ScalarFunction<double>   // ...and its fit IS an evaluatable field (inverse transform)
+    , public virtual DifferentiableFunction<double>   // ...and its fit IS an evaluatable field (inverse transform)
 {
 public:
     typedef std::shared_ptr<const BasisSet::cFIT_SF_Ortho> fbs_t;   //!< a diagonal metric by type (R1.0); this class assumes it is ONES

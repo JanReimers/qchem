@@ -51,7 +51,7 @@ public:
     const qcMesh::MatrixForward<double>& Forward(const BasisSet::Orbital_DFT_IBS<double,double>& orb) const override
         {return Self_().template Integrator<double>(orb);}
     //! \copydoc BasisSet::PairProjector<double>::ProjectField -- a δ basis's projection of a field is its values at the points.
-    Projections ProjectField(const ScalarFunction<double>& f) const override {return Projections(Self_().Project(f));}
+    Projections ProjectField(const DifferentiableFunction<double>& f) const override {return Projections(Self_().Project(f));}
 private:
     const Self& Self_() const {return static_cast<const Self&>(*this);}
 };
@@ -70,7 +70,7 @@ public:
     const qcMesh::MatrixForward<dcmplx>& Forward(const BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>& orb) const override
         {return Self_().template Integrator<dcmplx>(orb);}
     //! \copydoc BasisSet::PairProjector<dcmplx>::ProjectField -- a δ basis's projection of a field is its values at the points.
-    Projections ProjectField(const ScalarFunction<double>& f) const override {return Projections(Self_().Project(f));}
+    Projections ProjectField(const DifferentiableFunction<double>& f) const override {return Projections(Self_().Project(f));}
 private:
     const Self& Self_() const {return static_cast<const Self&>(*this);}
 };

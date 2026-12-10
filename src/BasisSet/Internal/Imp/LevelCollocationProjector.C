@@ -33,7 +33,7 @@ public:
     const qcMesh::MatrixForward<double>& Forward(const Orbital_DFT_IBS<double,dcmplx>& orb) const override {return Levels<double>(orb);}
     const qcMesh::MatrixForward<dcmplx>& Forward(const Orbital_DFT_IBS<dcmplx,dcmplx>& orb) const override {return Levels<dcmplx>(orb);}
     //! A field is not collocated on a ladder: a density with no D has no level collocation.
-    Projections ProjectField(const ScalarFunction<double>&) const override
+    Projections ProjectField(const DifferentiableFunction<double>&) const override
     {
         throw std::logic_error("LevelCollocationProjector: a density with no density matrix has no collocation on the ladder of '"+itsSF->Name()+"'");
     }

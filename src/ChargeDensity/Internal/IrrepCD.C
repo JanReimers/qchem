@@ -193,8 +193,8 @@ public:
 
     //! Periodic overlap is uncached-complex or cached-real by scalar; one body, if-constexpr split.
     virtual double GetTotalCharge() const;
-    //! The periodic path is LDA-only: grad(rho) is not wired, and a silent zero would hand a GGA a
-    //! plausible wrong field (R1.4) -- THROW.
+    //! \f$\nabla\rho(r)=\mathrm{Re}[\nabla\phi^T D\,\phi^* + \phi^T D\,\nabla\phi^*]\f$ on the block's Bloch (or real TRIM) functions and their
+    //! own gradient (V-SCALARFUNCTION-GRADIENT, user 2026-12-09: "densities all differentiate"); FD-gated in UTChargeDensity.
     virtual rvec3_t Gradient(const rvec3_t&) const;
     // The run-typed energy contraction lives in PeriodicIrrepCD_RealEnergy (a base of the <double> leaf only).
 

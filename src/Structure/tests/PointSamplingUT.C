@@ -68,7 +68,6 @@ struct Plain : ScalarFunction<double>   //!< a field that is not a Fourier serie
 {
     using ScalarFunction<double>::operator();   // keep the batched overload visible
     double operator()(const rvec3_t& r) const override {return std::sin(r.x)*std::cos(0.3*r.y)+r.z*r.z;}
-    rvec3_t Gradient(const rvec3_t&) const override {return rvec3_t(0,0,0);}
 };
 }
 

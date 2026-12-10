@@ -26,7 +26,7 @@ rvec_t NumericCD::OverlapWith(const VectorFunction<double>& g) const
     return qcMesh::Overlap(*itsQuadrature, g, static_cast<const ScalarFunction<double>&>(*this));
 }
 
-void NumericCD::Insert(std::shared_ptr<const ScalarFunction<double>> d)
+void NumericCD::Insert(std::shared_ptr<const DifferentiableFunction<double>> d)
 {
     assert(d);
     itsDensities.push_back(std::move(d));

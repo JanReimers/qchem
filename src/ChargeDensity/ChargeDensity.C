@@ -306,7 +306,7 @@ using rDynamic_CC = tDynamic_CC<double>;  using cDynamic_CC = tDynamic_CC<dcmplx
 //  The DFT Fock build consumes densities through THIS face; the HF terms cross-cast to tDM_CD.
 //
 template <class T> class tChargeDensity
-: public virtual ScalarFunction<double>
+: public virtual DifferentiableFunction<double>
 {
 public:
     virtual double GetTotalCharge() const=0;       // <ro>
@@ -639,7 +639,7 @@ using rDM_SourceSink = tDM_SourceSink<double>;
 using cDM_SourceSink = tDM_SourceSink<dcmplx>;
 
 //! The magnetization ρ↑−ρ↓ as a real ScalarFunction (any T -- ρ_σ(r) is real for both lineages).
-template <class T> class tSpinDensity : public virtual ScalarFunction<double>
+template <class T> class tSpinDensity : public virtual DifferentiableFunction<double>
 {
 public:
     //! TAKES OWNERSHIP of both channels (V1.25).  The old form held raw pointers AND deleted them in a

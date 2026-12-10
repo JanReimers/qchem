@@ -299,7 +299,7 @@ namespace
 {
 //! One Cartesian coordinate of the point, as a field: sampling x, y, z on the raster hands back its voxel positions in raster order,
 //! through the raster's own face (\c G_RasterTransform::Sample), so no second notion of "where the voxels are" exists.
-class CoordinateField : public ScalarFunction<double>
+class CoordinateField : public DifferentiableFunction<double>
 {
 public:
     explicit CoordinateField(int axis) : itsAxis(axis) {}

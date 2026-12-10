@@ -35,7 +35,6 @@ class GaussAt : public ScalarFunction<double>
 public:
     explicit GaussAt(const rvec3_t& c) : itsC(c) {}
     double  operator()(const rvec3_t& r) const override {double m=norm(r-itsC); return std::exp(-m*m);}
-    rvec3_t Gradient  (const rvec3_t&)   const override {return rvec3_t(0,0,0);}
 };
 
 // Sum of two unit Gaussians centred at a and b; integral = 2 pi^{3/2}.
@@ -46,7 +45,6 @@ public:
     TwoGauss(const rvec3_t& a, const rvec3_t& b) : itsA(a), itsB(b) {}
     double  operator()(const rvec3_t& r) const override
     { double ma=norm(r-itsA), mb=norm(r-itsB); return std::exp(-ma*ma)+std::exp(-mb*mb); }
-    rvec3_t Gradient  (const rvec3_t&)   const override {return rvec3_t(0,0,0);}
 };
 
 qcMesh::MeshParams Params()
@@ -118,7 +116,6 @@ class One : public ScalarFunction<double>
 {
 public:
     double  operator()(const rvec3_t&) const override {return 1.0;}
-    rvec3_t Gradient  (const rvec3_t&) const override {return rvec3_t(0,0,0);}
 };
 
 // cos^2(2 pi x / a): a smooth cell-periodic field on a cubic cell of edge a.  Exact cell integral = Omega/2
@@ -131,7 +128,6 @@ class CosSqX : public ScalarFunction<double>
 public:
     explicit CosSqX(double a) : itsA(a) {}
     double  operator()(const rvec3_t& r) const override { double c=std::cos(2*Pi*r.x/itsA); return c*c; }
-    rvec3_t Gradient  (const rvec3_t&)   const override {return rvec3_t(0,0,0);}
 };
 } //anon
 
@@ -218,7 +214,6 @@ public:
         for (const auto& s : itsSites) {double d2=norm(r-s); f+=std::exp(-itsAlpha*d2*d2);}
         return f;
     }
-    rvec3_t Gradient  (const rvec3_t&) const override {return rvec3_t(0,0,0);}
 };
 
 // The periodic-Becke test resolution: MHL nr=40 radial, GaussLegendre L=29 angular -- PINNED to GL

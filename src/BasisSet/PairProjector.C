@@ -17,7 +17,7 @@ export module qchem.BasisSet.PairProjector;
 import std.compat;
 export import qchem.BasisSet.Orbital_DFT_IBS;   // Orbital_DFT_IBS<U,TFit> (the block faces)
 export import qchem.Mesh.Integrator;            // MatrixForward<U>
-export import qchem.ScalarFunction;             // ScalarFunction<double> (a matrix-free density's field)
+export import qchem.ScalarFunction;             // DifferentiableFunction<double> (a matrix-free density's field)
 export import qchem.Projections;                // what a density returns
 export import qchem.Symmetry.StarGroup;   // StarGroup (the k-composite's IBZ star-average)
 
@@ -46,9 +46,11 @@ public:
     virtual ~PairProjector() = default;
     //! The forward for one orbital block: the density contracts its D into it.
     virtual const qcMesh::MatrixForward<double>& Forward(const Orbital_DFT_IBS<double,double>&) const=0;
-    //! A density with no D projects its FIELD (it is a \c ScalarFunction).  The projector says how (quadrature, sampling, a
-    //! transform); the answer is on the SAME axis as \c Forward's.
-    virtual Projections ProjectField(const ScalarFunction<double>&) const=0;
+    //! A density with no D projects its FIELD (it is a \c DifferentiableFunction).  The projector says how (quadrature, sampling, a
+    //! transform); the answer is on the SAME axis as \c Forward's.  The field is the GRADIENT face (V-SCALARFUNCTION-GRADIENT, user
+    //! ruling 2026-12-09, "Change the hub signature (ii)"): every caller is a density's \c Project, and every density differentiates, so
+    //! a projector onto \f$\nabla\rho\f$ (\c DeltaGradientProjector) asks the field for its gradient with no cast and no throw.
+    virtual Projections ProjectField(const DifferentiableFunction<double>&) const=0;
     //! False exactly when \c ProjectField would throw for every field: the projector needs a D (the analytic (ij|δ) Hartree).  CLIENT:
     //! the Hartree term, which then \c RequiresDensityMatrix so the SCF's matrix-free-seed bootstrap gives it a D0 (SCFIterator).
     virtual bool CanProjectField() const {return true;}
@@ -87,7 +89,7 @@ public:
     virtual ~PairProjector() = default;
     virtual const qcMesh::MatrixForward<double>& Forward(const Orbital_DFT_IBS<double,dcmplx>&) const=0;   //!< a real TRIM block
     virtual const qcMesh::MatrixForward<dcmplx>& Forward(const Orbital_DFT_IBS<dcmplx,dcmplx>&) const=0;   //!< a Bloch block
-    virtual Projections ProjectField(const ScalarFunction<double>&) const=0;   //!< \copydoc PairProjector<double>::ProjectField
+    virtual Projections ProjectField(const DifferentiableFunction<double>&) const=0;   //!< \copydoc PairProjector<double>::ProjectField
     virtual bool CanProjectField() const {return true;}                        //!< \copydoc PairProjector<double>::CanProjectField
     virtual size_t NumCoefficients() const=0;
     //! \copydoc PairProjector<double>::Zero -- the default is the vector realization (δ points, occupations); a G-space projector

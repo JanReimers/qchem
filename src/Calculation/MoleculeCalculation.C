@@ -41,6 +41,7 @@ class MoleculeCalculation : public virtual tCalculation<double>
 {
 public:
     using sf_t       = ScalarFunction<double>;
+    using df_t       = DifferentiableFunction<double>;   //!< a field with its gradient: rho(r) and every MO
     using orbitals_t = qchem::Orbitals::Orbitals;
     using Observer   = qchem::SCFIterator::SCFIterator::Observer; //!< void(const IterationRow&): the console's own cells
 
@@ -106,9 +107,9 @@ public:
     double                 Energy()      const;   //!< total energy E (hartree)
     qchem::EnergyBreakdown EnergyTerms() const;   //!< the per-term breakdown
 
-    const sf_t&      Density()           const [[clang::lifetimebound]];   //!< rho(r): sample directly, also has Gradient()
-    const sf_t&      HOMO()              const [[clang::lifetimebound]];   //!< highest occupied MO
-    const sf_t&      Orbital(size_t i)   const [[clang::lifetimebound]];   //!< i-th occupied MO (0 = lowest energy)
+    const df_t&      Density()           const [[clang::lifetimebound]];   //!< rho(r): sample directly, also has Gradient()
+    const df_t&      HOMO()              const [[clang::lifetimebound]];   //!< highest occupied MO
+    const df_t&      Orbital(size_t i)   const [[clang::lifetimebound]];   //!< i-th occupied MO (0 = lowest energy)
     size_t           NumOccupied()       const;
     const orbitals_t* Orbitals(const Irrep&) const; //!< the orbital set for one point-group irrep
 
@@ -116,7 +117,7 @@ public:
     //! PLUS the orbital as a field, which a molecule's field view samples.  Deliberately the same name: a molecule's level IS a level.
     struct Level : Calculation::Level
     {
-        const sf_t* phi = nullptr;   //!< the orbital as a field.  NEVER null; BORROWED from this MoleculeCalculation
+        const df_t* phi = nullptr;   //!< the orbital as a field (with its gradient).  NEVER null; BORROWED from this MoleculeCalculation
     };
     //! \brief EVERY MO, virtuals included, in \c MakeLevels' order (ascending in energy, both spin channels interleaved for a polarized
     //! run), so index i here is index i there.  Cached by each Converge; the vector and every \c Level::phi are valid until the NEXT Converge.
@@ -328,7 +329,7 @@ private:
     const ChargeDensity::tDM_CD<double>&  ProofDensity()     const [[clang::lifetimebound]] override;
     const ScalarFunction<double>&         ProofSpinDensity() const override;
     //!@}
-    typedef std::pair<double, const sf_t*> occ_t;   //!< (eigen-energy, orbital) for HOMO/Orbital(i)
+    typedef std::pair<double, const df_t*> occ_t;   //!< (eigen-energy, orbital) for HOMO/Orbital(i)
     void RebuildSampling();   //!< after a Converge: own a fresh density + sort the occupied MOs
 
     //! THE RUN SETUP (step 7): the options and every decision resolved from them once.  Everything below is this GEOMETRY POINT

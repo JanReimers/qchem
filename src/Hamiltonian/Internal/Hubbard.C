@@ -292,7 +292,7 @@ public:
     virtual const qcMesh::MatrixForward<double>& Forward(const BasisSet::Orbital_DFT_IBS<double,dcmplx>&) const override;
     virtual const qcMesh::MatrixForward<dcmplx>& Forward(const BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>&) const override;
     //! A density with no D carries no occupations: zero on every manifold (the term never asks one; see DensityOccupations).
-    virtual Projections ProjectField(const ScalarFunction<double>&) const override {return Projections(rvec_t(NumCoefficients(),0.0));}
+    virtual Projections ProjectField(const DifferentiableFunction<double>&) const override {return Projections(rvec_t(NumCoefficients(),0.0));}
     virtual size_t NumCoefficients() const override {return itsNCoeff;}
     //!@}
 

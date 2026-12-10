@@ -94,7 +94,7 @@ const qcMesh::MatrixForward<double>& DeltaProjectionDensityFitter::Forward(const
     return BlockFor(orb);
 }
 
-Projections DeltaProjectionDensityFitter::ProjectField(const ScalarFunction<double>&) const
+Projections DeltaProjectionDensityFitter::ProjectField(const DifferentiableFunction<double>&) const
 {
     throw std::logic_error("DeltaProjectionDensityFitter: a density with no density matrix (a field) has no analytic (rho|delta_g); "
                            "the δ-projection Hartree needs D");

@@ -66,7 +66,7 @@ public:
     CountingProjector(const BasisSet::PairProjector<dcmplx>& inner, bool keyed) : itsInner(inner), itsKeyed(keyed) {}
     const qcMesh::MatrixForward<double>& Forward(const BasisSet::Orbital_DFT_IBS<double,dcmplx>& o) const override {++forwards; return itsInner.Forward(o);}
     const qcMesh::MatrixForward<dcmplx>& Forward(const BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>& o) const override {++forwards; return itsInner.Forward(o);}
-    Projections ProjectField(const ScalarFunction<double>& f) const override {return itsInner.ProjectField(f);}
+    Projections ProjectField(const DifferentiableFunction<double>& f) const override {return itsInner.ProjectField(f);}
     size_t NumCoefficients() const override {return itsInner.NumCoefficients();}
     Projections Zero() const override {return itsInner.Zero();}
     void StarAverage(Projections& p, const Symmetry::StarGroup& g) const override {itsInner.StarAverage(p, g);}
@@ -174,7 +174,7 @@ public:
     Counting(const BasisSet::PairProjector<dcmplx>& inner, const BasisSet::PairProjector<dcmplx>* stage) : itsInner(inner), itsStage(stage) {}
     const qcMesh::MatrixForward<double>& Forward(const BasisSet::Orbital_DFT_IBS<double,dcmplx>& o) const override {++forwards; return itsInner.Forward(o);}
     const qcMesh::MatrixForward<dcmplx>& Forward(const BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>& o) const override {++forwards; return itsInner.Forward(o);}
-    Projections ProjectField(const ScalarFunction<double>& f) const override {return itsInner.ProjectField(f);}
+    Projections ProjectField(const DifferentiableFunction<double>& f) const override {return itsInner.ProjectField(f);}
     bool CanProjectField() const override {return itsInner.CanProjectField();}
     size_t NumCoefficients() const override {return itsInner.NumCoefficients();}
     Projections Zero() const override {return itsInner.Zero();}

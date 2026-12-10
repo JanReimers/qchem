@@ -32,21 +32,18 @@ class ExpScalar : public ScalarFunction<double>     // exp(-2r)
 {
 public:
     double   operator()(const rvec3_t& r) const override {return std::exp(-2*norm(r));}
-    rvec3_t  Gradient  (const rvec3_t&  ) const override {return rvec3_t(0,0,0);}
 };
 
 class GaussScalar : public ScalarFunction<double>   // exp(-r^2)
 {
 public:
     double   operator()(const rvec3_t& r) const override {double m=norm(r); return std::exp(-m*m);}
-    rvec3_t  Gradient  (const rvec3_t&  ) const override {return rvec3_t(0,0,0);}
 };
 
 class OneOverR : public ScalarFunction<double>      // 1/r, finite (0) at the origin
 {
 public:
     double   operator()(const rvec3_t& r) const override {double m=norm(r); return m==0.0 ? 0.0 : 1.0/m;}
-    rvec3_t  Gradient  (const rvec3_t&  ) const override {return rvec3_t(0,0,0);}
 };
 
 static double Sum(const rvec_t& v) {double s=0; for (size_t i=0;i<v.size();i++) s+=v[i]; return s;}

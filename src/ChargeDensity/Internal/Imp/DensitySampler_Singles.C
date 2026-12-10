@@ -795,7 +795,7 @@ const ScreenedMatrixIntegrator<U>& DeltaGradientProjector<T>::Integrator(const B
     });
 }
 
-template <class T> Projections DeltaGradientProjector<T>::ProjectField(const ScalarFunction<double>& f) const
+template <class T> Projections DeltaGradientProjector<T>::ProjectField(const DifferentiableFunction<double>& f) const
 {
     const size_t n=itsPoints.size();
     rvec_t c(3*n);
