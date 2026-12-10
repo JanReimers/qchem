@@ -2158,13 +2158,9 @@ TEST(HandGradient, TheConvergedStatesFieldsGradientsAreTheFiniteDifferenceOfThei
             const std::string what=std::string(spin==SpinGroup::Polarized ? "UHF" : "RHF")+(sym ? " SALC" : " free");
             auto c=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(h2o, {.multiplicity=spin==SpinGroup::Polarized ? 3 : 0, .spin=spin, .model=Model::HF, .imposeSymmetry=sym, .scf=Tight(), .molecule={.basis="dzvp"}})).TakeValue(); (void)c->Converge();
             ASSERT_TRUE(c->IsConverged()) << what;
-            check(c->Density(), what+" density", 0.1);
-            if (spin==SpinGroup::Polarized)
-            {   // m(r) comes through the WaveFunction hub's value face (its GetSpinDensity), so the test casts to the gradient face (abstract -> abstract)
-                const auto* m=dynamic_cast<const DifferentiableFunction<double>*>(&c->GetSpinDensity());
-                ASSERT_TRUE(m) << what << ": the spin density is a density's difference, so it differentiates";
-                check(*m, what+" spin density", 0.01);
-            }
+            const auto R=c->Result();
+            check(R->Density(), what+" density", 0.1);
+            if (spin==SpinGroup::Polarized) check(R->SpinDensity(), what+" spin density", 0.01);   // the proof's m(r): already the gradient face
             size_t n=0;
             for (const auto& L : c->GetLevels()) if (n++<8) check(*L.phi, what+" MO "+L.label, 0.1);
         }

@@ -1170,13 +1170,15 @@ EnergyBreakdown SolidCalculation::ProofEnergyTerms() const {return itsImp->scf->
 double          SolidCalculation::ProofCharge()      const {return itsImp->charge;}
 size_t          SolidCalculation::ProofIterations()  const {return itsImp->scf->GetIterationCount();}
 
-const ScalarFunction<double>& SolidCalculation::ProofSpinDensity() const
+const DifferentiableFunction<double>& SolidCalculation::ProofSpinDensity() const
 {
     const auto* wf=itsImp->scf->GetWaveFunction();
     if (wf->GetSpinGroup()!=SpinGroup::Polarized) return TheZeroField();
     if (!itsImp->spin) itsImp->spin=wf->GetSpinDensity();
-    return *itsImp->spin;
+    return AsDifferentiable(*itsImp->spin, "SolidCalculation::ProofSpinDensity");
 }
+
+bool SolidCalculation::HoldsDensity() const {return itsImp->cd && itsImp->scf;}
 
 const ChargeDensity::tDM_CD<dcmplx>& SolidCalculation::ProofDensity() const
 {

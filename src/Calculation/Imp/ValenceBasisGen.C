@@ -150,9 +150,9 @@ GeneratedSeedDensity GenerateSeedDensity(const ValenceBasisRecipe& r, int Ngrid,
     if (r.nMaxIter>0) p.NMaxIter=size_t(r.nMaxIter);
     o.scf=p; auto atom=SolvedAtom(AtomSetup::Resolve(Z, charge, o));
 
-    // The per-channel faces (spinResolved only): the polarized run's Density() answers its Up/Down channels
+    // The per-channel faces (spinResolved only): the polarized run's LastAttemptDensity() (converged or not: the file records which) answers its Up/Down channels
     // through the spin-resolved face (V1.37) -- an honest capability ask, no container type named.
-    const auto* sr = r.spinResolved ? dynamic_cast<const ChargeDensity::rSpinResolved_CD*>(&atom->Density()) : nullptr;
+    const auto* sr = r.spinResolved ? dynamic_cast<const ChargeDensity::rSpinResolved_CD*>(&atom->LastAttemptDensity()) : nullptr;
     const ChargeDensity::rChargeDensity* chUp = sr ? sr->GetChannel(Spin::Up  ) : nullptr;
     const ChargeDensity::rChargeDensity* chDn = sr ? sr->GetChannel(Spin::Down) : nullptr;
     if (r.spinResolved && !(chUp && chDn))
@@ -166,7 +166,7 @@ GeneratedSeedDensity GenerateSeedDensity(const ValenceBasisRecipe& r, int Ngrid,
     for (int i = 0; i < Ngrid; i++)
     {
         rs[i]  = rr;
-        rho[i] = atom->Density()(rvec3_t(rr,0,0));
+        rho[i] = atom->LastAttemptDensity()(rvec3_t(rr,0,0));
         if (chUp)
         {
             up[i] = (*chUp)(rvec3_t(rr,0,0));

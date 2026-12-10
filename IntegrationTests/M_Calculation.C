@@ -303,7 +303,7 @@ TEST(DZVP_H2O, HF_SamplesItsDensityAndOrbitals)
     EXPECT_EQ(calc->NumOccupied(), 5u);
 
     const Vector3D<double> rO(0, 0, 0);                    // at the oxygen nucleus
-    EXPECT_GT(calc->Density()(rO), 0.0);                    // rho > 0 where the atoms are
+    EXPECT_GT(calc->Result().Value().Density()(rO), 0.0);                    // rho > 0 where the atoms are
     EXPECT_GT(std::fabs(calc->HOMO()(rO)) + std::fabs(calc->Orbital(0)(rO)), 0.0);
 }
 

@@ -3,7 +3,7 @@
 // qchem::AtomCalculation -- the production front door for a single-atom SCF (the atom/Dirac/PP analogue
 // of qchem::MoleculeCalculation, which is molecule-only by deliberate design).  It owns the whole object graph
 // (atom + atomic EC + atomic basis + Hamiltonian + accelerator + iterator), runs the assemble->converge
-// recipe, and exposes high-level questions: Energy(), EnergyTerms(), Density(), Orbital(i).
+// recipe, and exposes high-level questions: Energy(), EnergyTerms(), Orbital(i); rho(r) is the base's (Converged::Density(), LastAttemptDensity()).
 //
 // This is the single tested atom recipe that previously lived only in the QchemTester/TestAtom test
 // scaffold.  A SIBLING of qchem::MoleculeCalculation rather than an extension: the molecular facade is being
@@ -45,7 +45,6 @@ class AtomCalculation : public virtual tCalculation<double>
 {
 public:
     using sf_t       = ScalarFunction<double>;
-    using df_t       = DifferentiableFunction<double>;   //!< a field with its gradient: rho(r), as the molecule's
     using orbitals_t = qchem::Orbitals::Orbitals;
     using orbital_t  = qchem::Orbitals::Orbital;
     using Observer   = qchem::SCFIterator::SCFIterator::Observer;
@@ -95,7 +94,6 @@ public:
     qchem::EnergyBreakdown EnergyTerms() const;
     double                 TotalCharge() const;
 
-    const df_t&       Density()         const [[clang::lifetimebound]];   //!< rho(r): sample directly, also has Gradient()
     const sf_t&       HOMO()            const [[clang::lifetimebound]];
     const sf_t&       Orbital(size_t i) const [[clang::lifetimebound]];
     size_t            NumOccupied()     const;
@@ -142,7 +140,8 @@ private:
     double                                ProofCharge()      const override;
     size_t                                ProofIterations()  const override;
     const ChargeDensity::tDM_CD<double>&  ProofDensity()     const [[clang::lifetimebound]] override;
-    const ScalarFunction<double>&         ProofSpinDensity() const override;
+    const DifferentiableFunction<double>& ProofSpinDensity() const override;
+    bool                                  HoldsDensity()     const override {return itsDensity && itsScf;}
     //!@}
     mutable std::unique_ptr<const sf_t>   itsSpin;   //!< m(r) of a polarized attempt, built on first use (reset by \c RebuildSampling)
     //! \name THE STATE HOOKS (\c Calculation's template method, V-FACADE-STATE)

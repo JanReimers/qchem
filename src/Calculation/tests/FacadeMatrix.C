@@ -717,7 +717,7 @@ public:
         if (!v) why="the atom's own state was refused: "+v.Error().details+"; ";
         else
         {
-            why+=ViewMatches(**v, *calc, calc->Density(), ZeroField(), [](size_t){ return (const ScalarFunction<double>*)nullptr; });
+            why+=ViewMatches(**v, *calc, calc->Result()->Density(), ZeroField(), [](size_t){ return (const ScalarFunction<double>*)nullptr; });
             for (size_t i=0;i<(*v)->GetLevels().size();i++)
                 if (!(*v)->Orbital(i)) why+="level "+std::to_string(i)+"'s orbital was refused; ";
             why+=ViewFiled("O view");
@@ -847,7 +847,7 @@ public:
             else
             {
                 const auto& fields=calc->GetLevels();
-                why+=ViewMatches(**v, *calc, calc->Density(), calc->GetSpinDensity(),
+                why+=ViewMatches(**v, *calc, calc->Result()->Density(), calc->Result()->SpinDensity(),
                                  [&](size_t i){ return i<fields.size() ? fields[i].phi : nullptr; });
                 why+=ViewFiled("H2O view");
             }
@@ -863,7 +863,7 @@ public:
             else
             {
                 const auto& fields=calc->GetLevels();
-                why+=ViewMatches(**v, *calc, calc->Density(), calc->GetSpinDensity(),
+                why+=ViewMatches(**v, *calc, calc->Result()->Density(), calc->Result()->SpinDensity(),
                                  [&](size_t i){ return i<fields.size() ? fields[i].phi : nullptr; });
                 if (std::fabs((*v)->SpinDensity()(rvec3_t(0.3,0.2,0.1)))<1e-6) why+="O2's drawn m is ~0 near the bond: the channels did not arrive; ";
             }

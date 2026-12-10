@@ -110,7 +110,32 @@ public:
     std::vector<Level> MakeLevels() const;
     //!@}
 
+    //! \name THE LAST ATTEMPT, AS A PICTURE (user 2026-12-10: "Users will expect to see something")
+    //! \brief rho(r) / m(r) of the LAST SCF attempt, converged or not: what a GUI draws when a run failed or was stopped.  A PICTURE,
+    //! never a number: the answers (energy, charge, the density AS a density) live only on \c tCalculation<T>::Converged, which a
+    //! failed run never mints (OpenWork N1/T1).  The same face as the proof's (\c ProofDensity / \c ProofSpinDensity, so the compiler
+    //! polices both), defined ONCE here for every kind; m(r) is the zero field for an unpolarized run.  THROWS before the first attempt
+    //! (no SCF has run, so there is nothing to draw).  Valid until the next \c Converge.
+    //!@{
+    const DifferentiableFunction<double>& LastAttemptDensity()     const [[clang::lifetimebound]];
+    const DifferentiableFunction<double>& LastAttemptSpinDensity() const [[clang::lifetimebound]];
+    //!@}
+
 protected:
+    //! \name WHAT EACH KIND ANSWERS ABOUT ITS DENSITY (user 2026-12-10: "Calculation needs a pure virtual Density().  Then the compiler
+    //! will police this for us.")  Read only through \c tCalculation<T>::Converged (after a converged attempt) or \c LastAttempt* (after
+    //! any), so a caller never reaches them without a state.  \c tCalculation<T> narrows \c ProofDensity to \c tDM_CD<T>.
+    //!@{
+    virtual const DifferentiableFunction<double>& ProofDensity()     const = 0;
+    //! m(r): the kind's own when polarized, else the zero field.
+    virtual const DifferentiableFunction<double>& ProofSpinDensity() const = 0;
+    //! TRUE once an SCF attempt has left a density (\c LastAttempt*'s precondition).
+    virtual bool AttemptLeftDensity() const = 0;
+    //!@}
+    //! \a f on its gradient face, which every density has (the user's ruling H1, 2026-12-09); THROWS naming \a who when it is not.
+    //! WHY A CAST: \c WaveFunction::GetSpinDensity (a tier-1 hub, not ruled on) still answers the value face.
+    static const DifferentiableFunction<double>& AsDifferentiable(const ScalarFunction<double>& f, const char* who);
+
     //! A level and the orbital it is, in \c MakeLevels' order: what a facade that also SAMPLES orbitals builds its own list from, so
     //! its indices are the neutral list's (the molecule's \c GetLevels).  The orbital is BORROWED from the wave function.
     struct LevelOrbital
@@ -282,7 +307,7 @@ public:
         //! channels that BEHAVE differently: the Hartree restoring force acts on ρ alone, which is why Kerker preconditions the charge
         //! channel and has no business on the spin one.  Exposing (ρ, m) makes the physical split the obvious one, and it is what a
         //! magnetic diagnostic wants: \f$m(r)\f$ near a site, in one call.
-        const ScalarFunction<double>&   SpinDensity() const {return itsCalc->ProofSpinDensity();}
+        const DifferentiableFunction<double>& SpinDensity() const {return itsCalc->ProofSpinDensity();}
     private:
         friend class tCalculation;
         explicit Converged(const tCalculation* c) : itsCalc(c) {}
@@ -415,12 +440,16 @@ protected:
     virtual EnergyBreakdown                 ProofEnergyTerms() const = 0;
     virtual double                          ProofCharge()      const = 0;
     virtual size_t                          ProofIterations()  const = 0;
-    virtual const ChargeDensity::tDM_CD<T>& ProofDensity()     const = 0;
-    //! m(r): the kind's own (built once per attempt, on first use) when polarized, else \c TheZeroField.
-    virtual const ScalarFunction<double>&   ProofSpinDensity() const = 0;
+    //! The base's \c ProofDensity, narrowed (covariant) to the density the kind's scalar type makes.
+    const ChargeDensity::tDM_CD<T>& ProofDensity() const override = 0;
+    //! Whether the kind holds a density now (its last attempt's; it may move between stages).  \c AttemptLeftDensity adds "and an SCF ran".
+    virtual bool HoldsDensity() const = 0;
+    bool AttemptLeftDensity() const override {return itsAttempted && HoldsDensity();}
     //!@}
     //! The one zero field every unpolarized kind hands out (stateless, so one instance serves every run).
-    static const ScalarFunction<double>& TheZeroField() {static const ZeroField z; return z;}
+    static const DifferentiableFunction<double>& TheZeroField() {static const ZeroField z; return z;}
+private:
+    bool itsAttempted=false;   //!< an SCF stage has run (\c ConvergeStage, \c RunStage answered TRUE): \c LastAttempt* may draw
 };
 
 
