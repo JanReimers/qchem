@@ -34,6 +34,7 @@ import qchem.Structure;
 import qchem.Symmetry.Representation;               // DenseRepresentation (AoLMultipletRepresentation, S3)
 import qchem.Symmetry.Molecule.OperationRep;         // BuildOperationRep (the Cartesian SymOp overload)
 import qchem.Types;
+import qchem.Reporting;   // report::Timed: the fit-tensor builds are named buckets
 
 export namespace qchem::BasisSet::Gaussian
 {
@@ -324,8 +325,11 @@ protected:
         if constexpr (Evaluators::isM_DFT_Evaluator<E>)
             return dynamic_cast<const E&>(*this).OverlapThreeC_Matrix(dynamic_cast<const E&>(c));
         else if constexpr (Evaluators::isLMultipletBlock_DFT_Evaluator<E>)
+        {
+            qchem::report::Timed timed("setup: Dunlap <ab|c> Vxc-fit overlap tensor (group blocks)");   // a named bucket, not graph-build residue
             return Make3CGroups(c, false, [](const E& aE, const auto&, size_t ga, size_t gb, const E& cE, size_t gc, double* out)
                                    {aE.OverlapThreeCGroupBlock(ga, aE, gb, cE, gc, out);});
+        }
         else return Make3C(c, [](const auto& ps, const E& aE, size_t ia, size_t ib, const E& cE, size_t ic)
                                    {return aE.OverlapThreeC(ps, ia, aE, ib, cE, ic);});
     }
@@ -334,8 +338,13 @@ protected:
         if constexpr (Evaluators::isM_DFT_Evaluator<E>)
             return dynamic_cast<const E&>(*this).RepulsionThreeC_Matrix(dynamic_cast<const E&>(c));
         else if constexpr (Evaluators::isLMultipletBlock_DFT_Evaluator<E>)
+        {
+            // A NAMED BUCKET (lane S L3, 2026-12-10): on TeF6 spherical this build was ~10 s of a 23 s run, all of it in the facade's
+            // "molecule graph build (residue)".
+            qchem::report::Timed timed("setup: Dunlap <ab|c> Coulomb-fit tensor (group blocks)");
             return Make3CGroups(c, true, [](const E& aE, const auto& pairΩ, size_t ga, size_t gb, const E& cE, size_t gc, double* out)
                                    {aE.RepulsionThreeCGroupBlock(pairΩ, ga, gb, cE, gc, out);});
+        }
         else return Make3C(c, [](const auto& ps, const E& aE, size_t ia, size_t ib, const E& cE, size_t ic)
                                    {return aE.RepulsionThreeC(ps, ia, aE, ib, cE, ic);});
     }

@@ -486,7 +486,7 @@ static const char* SeedName(qchem::ChargeDensity::SeedStrategy s)
 
 static const char* AccelName(SCFAccelerators::Type t) {return qchem::NameOf(t);}   // qchem.SCFRecipe
 // WHAT THE RUN IS MADE OF: system, grids, symmetry, threads, deviations.  Emitted once, from the ctor.
-static void EmitRunBanner(const RunOptions& o, const RunPolicy& policy, const qcMesh::MeshParams& xc, size_t nAtoms,
+static void EmitRunBanner(const RunOptions& o, const RunPolicy& policy, const qcMesh::MeshParams& xc, bool xcMeshBuilt, size_t nAtoms,
                           bool imposed, const std::vector<qchem::Hamiltonian::HubbardManifold>& hubbard)
 {
     const char* omp=std::getenv("OMP_NUM_THREADS");
@@ -501,6 +501,7 @@ static void EmitRunBanner(const RunOptions& o, const RunPolicy& policy, const qc
     // The radial/angular pair describes an ATOM-CENTRED mesh; printing it beside "Uniform" would be
     // stating a number that had no effect on the run, which is the opposite of self-description.
     if (xc.cellKind==qcMesh::UnitCellKind::Becke) std::cout<<" (nR="<<xc.nRadial<<" L="<<xc.angularDegree<<")";
+    else if (!xcMeshBuilt)                        std::cout<<" (on the density's L0 raster: no XC mesh built)";   // the sized eCut names nothing built
     else                                          std::cout<<" (eCut="<<xc.eCut<<" Ha)";
     std::cout<<std::endl;
     // The ONE accuracy target and what it implies (doc/GridEpsilonPlan.md §1): the rigorous demand beside the knobs the sizing uses.
@@ -1154,7 +1155,7 @@ void SolidCalculation::BuildRun(std::unique_ptr<qchem::ChargeDensity::cChargeDen
     // (T2's gate -- itsImp->setup->imposed -- was resolved by SolidSetup::Resolve: an imposition is an ASSERTION about the answer,
     // and only then is losing the order a contradiction rather than physics.)
 
-    EmitRunBanner(opts, itsImp->setup->policy, itsImp->setup->quadratureMesh, itsImp->st->GetNumAtoms(), imposed, hubbard);
+    EmitRunBanner(opts, itsImp->setup->policy, itsImp->setup->quadratureMesh, itsImp->setup->xcMeshBuilt, itsImp->st->GetNumAtoms(), imposed, hubbard);
     itsImp->hubbard = hubbard;        // RESOLVED (groups, radials): what the Hamiltonian carries and a save records
 }
 
@@ -2371,6 +2372,9 @@ AuditReferenceSize SolidCalculation::SizeOnRasters(const std::string& name, doub
         sh.invariantMesh=S.InvariantQuadratureMesh();
         z.meshPoints=double(qcMesh::BeckeMeshCost(m, sh));
     }
+    else if (!quadratureMesh && !S.xcMeshBuilt)
+        z.meshPoints=0.0;   // the RUN's own plane-wave fit on a uniform route samples L0's raster (counted in rasterPoints): no mesh is built.
+                            // A STATED reference mesh (a meshAudit, a Becke climb) is one the caller builds, so it is counted below.
     else
     {
         const double n = m.eCut>0.0 ? double(qcMesh::UniformDivisions(cell.GetMaximumCellEdge(), m.eCut)) : double(m.nUniform);

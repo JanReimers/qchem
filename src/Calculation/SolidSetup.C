@@ -214,6 +214,9 @@ struct SolidSetup : Setup
     BasisSet::PlaneWave::RasterFields rasterFields = BasisSet::PlaneWave::RasterFields::HartreeXC;
     //! The XC is the plane-wave fit sampled on the GPW raster (the raw XC feed exists): the one case the XC rung feed policy decides.
     bool xcFitOnRaster = false;
+    //! \brief DOES THE RUN BUILD AN XC MESH?  False on a uniform route with the plane-wave fit: v_xc is sampled on the density's own L0 raster
+    //! and the sized uniform cutoff names nothing built (OpenWork 3G, lane S 2026-12-10), so the banner and the resource sizing skip it.
+    bool xcMeshBuilt = true;
     std::vector<int> decoration;   //!< \c spins, or all zeros: the per-site spins the run was built with (the +U site groups read it)
     //! \brief THE GROUP A GEOMETRY STEP MUST KEEP, read at \a at: the space group detected there (\c GetSpaceGroup's \f$\{W|\tau\}\f$, or
     //! the Shubnikov group under \c spins) when the setup is \c imposed, P1 (the identity alone) when it is free.  ONE rule for its two

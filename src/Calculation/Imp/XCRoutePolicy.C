@@ -24,7 +24,13 @@ void ReportRadialAdequacy(const qcMesh::MeshParams& mp, const qcMesh::Quadrature
 }
 } // namespace
 
-qcMesh::MeshParams ResolveQuadratureMesh(const qcMesh::MeshParams& mp, const qcMesh::QuadratureMeshSharpness& s, bool allowBecke)
+std::string UniformXCRouteName(bool planeWaveFit, double eCut)
+{
+    return planeWaveFit ? std::string("the uniform XC route: v_xc on the density's own L0 raster (no XC mesh is built)")
+                        : "the uniform XC mesh (eCut "+Num(eCut)+" Ha)";
+}
+
+qcMesh::MeshParams ResolveQuadratureMesh(const qcMesh::MeshParams& mp, const qcMesh::QuadratureMeshSharpness& s, bool allowBecke, bool planeWaveFit)
 {
     using qcMesh::UnitCellKind; using qcMesh::MeshParams;
     if (!allowBecke)   // checked before the Auto-recipe rule, as the library selector did: the veto sizes its own mesh
@@ -34,8 +40,10 @@ qcMesh::MeshParams ResolveQuadratureMesh(const qcMesh::MeshParams& mp, const qcM
         MeshParams u=mp;
         u.cellKind=UnitCellKind::Uniform;
         u.eCut    = s.Known() ? qcMesh::RequiredUniformCutoff(s) : mp.eCut;
-        Report("SolidQuadratureMeshVetoed", "the uniform XC mesh (eCut "+Num(u.eCut)+" Ha)", Verdict::Choose,
-               "the Becke mesh is vetoed by the run policy (policy.beckeXC / policy.cp2kCompat): the uniform mesh is sized from the basis");
+        Report("SolidQuadratureMeshVetoed", UniformXCRouteName(planeWaveFit, u.eCut), Verdict::Choose,
+               planeWaveFit ? "the Becke mesh is vetoed by the run policy (policy.beckeXC / policy.cp2kCompat): the plane-wave Vxc fit samples "
+                              "rho[D] at the density raster's own points, as CP2K's XC grid does"
+                            : "the Becke mesh is vetoed by the run policy (policy.beckeXC / policy.cp2kCompat): the uniform mesh is sized from the basis");
         return u;
     }
     qcMesh::RequireNoRecipeUnderAuto(mp);
