@@ -240,6 +240,21 @@ CP2K is converged in CUTOFF by 800 Ry (7 μHa to 1600), our own ε-sized run lan
 at 800 Ry is 86 μHa BELOW our converged one (OpenWork §3 "cp2kCompat at 800 Ry").  The task-list choice moves qchem by < 3 μHa
 (prefactorTaskList on: PBE −24.4536968, LDA −24.4317395).
 
+**RESOLVED 2026-12-10 (lane S, lane-s-parityball f6229c4b8): the 800 Ry rows above are the SPHERE's.**  The stated CP2K levels dropped the
+completion rung, so F's α 40 pair sat on L0's cutoff sphere (|G| 28.3 against 33.2 needed); CP2K's grids keep the whole raster cube
+(`PW_GRID| spherical cutoff: NO`).  cp2kCompat now builds every level as its raster's cube (`PlaneWave::CubeRaster`):
+
+| CUTOFF | model (PPs) | CP2K | qchem cp2kCompat, cube levels | qchem − CP2K |
+|---|---|---|---|---|
+| 400 Ry | LDA (GTH-PADE) | −24.4317373242 | −24.4317364897 | +0.8 μHa |
+| 800 Ry | LDA (GTH-PADE) | −24.4316530595 | −24.4316582553 | −5.2 μHa |
+
+The other levers measured on the way, none of them it: CP2K at our parity eps (EPS_PGF_ORB 1e-5, EPS_RHO 1e-10) −24.4316469 (+6 μHa);
+REL_CUTOFF 240 Ry −24.4316531 (unchanged); ours at relCutoff 30 / 60 / 120 / 400 Ha identical to 1e-9; the sphere at 1600 Ry (it holds
+the pair) −24.4316573 (−4 μHa).  The 400 Ry agreement of the sphere was a cancellation (our raster −86 μHa at fixed D, CP2K's 400 Ry
+value −84 below its converged one).  Inputs: `~/Code/qchem6-runs/NaF/lane-s-padenaf/cube_c{400,800}.json`,
+`~/Code/cp2k-runs/NaF/naf_sr0731_lda_c{400,800}_xcpw_{tight,cp2kdefeps}.inp`, `naf_sr0731_lda_c800_rc240_xcpw_tight.inp`.
+
 #### ⚠ SUPERSEDED 2026-12-09: the first version of this table, on a STALE CP2K basis (the "GTH-PADE NaF offset")
 The first table (raster-GGA READY, 723efb8bb) put qchem +467 / +469 μHa above CP2K on GTH-PADE and +25 μHa on GTH-PBE at 400 Ry, and filed the
 gap as a PP-set defect.  It was the ORACLE: `VALENCE-LOWQ-BASIS`'s `Na VALENCE-LOWQ-SR` kept the diffuse exponents `valence_lowq_sr.bsd` had
