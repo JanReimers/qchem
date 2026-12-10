@@ -221,7 +221,7 @@ nlohmann::json LiPBEDeck(double kT, const nlohmann::json& smearing=nullptr)
         {"solid",{{"tolerances",{{"rasterX",8.0},{"vlocRasterX",8.0},{"xcRasterX",8.0}}}}},
         {"accuracy",0},
         {"scf", smearing.is_null() ? nlohmann::json{{"NMaxIter",100},{"minDeltaRhoPerElectron",1e-7},{"smearingkT",kT}}
-                                   : nlohmann::json{{"NMaxIter",100},{"minDeltaRhoPerElectron",1e-7},{"smearing",smearing}}}}};
+                                   : nlohmann::json{{"NMaxIter",100},{"minDeltaRhoPerElectron",1e-7},{"smearing",smearing}}}};
 }
 struct Smeared { double A, E0; };
 Smeared RunLiPBE(double kT, const std::string& tag, const nlohmann::json& smearing=nullptr)
