@@ -20,6 +20,7 @@ std::string GPWTolerances::Describe() const
     if (densityEps       != d.densityEps)       os << " densityEps="       << densityEps;
     if (cp2kTaskList     != d.cp2kTaskList)     os << " cp2kTaskList="     << (cp2kTaskList.on ? "on" : "off") << "(epsPgfOrb " << cp2kTaskList.epsPgfOrb
                                                    << ", epsRho " << cp2kTaskList.epsRhoRspace << ")";
+    if (levelCube        != d.levelCube)        os << " levelCube="        << (levelCube ? "on" : "off");
     if (rungGateC        != d.rungGateC)        os << " rungGateC="        << rungGateC;
     if (relCutoffSafety  != d.relCutoffSafety)  os << " relCutoffSafety="  << relCutoffSafety;
     if (pairRoutingEps   != d.pairRoutingEps)   os << " pairRoutingEps="   << pairRoutingEps;
@@ -38,7 +39,7 @@ std::string GPWTolerances::KeyFragment() const
                  +",relSharp="+KeyString(relFieldSharp)+",screen="+KeyString(screenEps)+",sharp="+KeyString(fieldSharp)
                  +",relCut="+KeyString(relCutoff)+",dens="+KeyString(densityEps)+",rX="+KeyString(rasterX)
                  +",vX="+KeyString(vlocRasterX)+",xX="+KeyString(xcRasterX)+",xcRung="+ShortName(xcRungFeed)
-                 +",cp2kTL="+(cp2kTaskList.on ? "1" : "0")+":"+KeyString(cp2kTaskList.epsPgfOrb)+":"+KeyString(cp2kTaskList.epsRhoRspace)+",mgrid=";
+                 +",cp2kTL="+(cp2kTaskList.on ? "1" : "0")+":"+KeyString(cp2kTaskList.epsPgfOrb)+":"+KeyString(cp2kTaskList.epsRhoRspace)+",cube="+(levelCube ? "1" : "0")+",mgrid=";
     for (double e : mgridEcuts) k+=KeyString(e)+";";
     return k;
 }

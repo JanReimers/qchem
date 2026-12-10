@@ -147,6 +147,23 @@ public:
     //! The same facts as console lines, for a run with no report open (\a nFunctions: the basis size the header line names).
     void PrintGrids(std::ostream& os, size_t nFunctions, const Symmetry::StarGroup* group) const;
 
+    //! \brief THE FINEST DENSITY LEVEL'S G SET, judged against its tightest pair (lane S 2026-12-10).  The pair p = 2 alpha_max against the
+    //! routing field beta (the harmonic exponent p_h, as the grid audit's) has its density's transform at \f$e^{-G^2/4p_h}\f$; a cutoff
+    //! SPHERE of radius \f$G_s=\sqrt{2E_{cut}}\f$ drops the tail beyond it, and a CUBE level (\c GPWTolerances::levelCube) keeps every
+    //! index of its raster, so its loss starts at the cube's inscribed radius \f$G_c=\min_i 2\pi h_i/|a_i|\f$, \f$h_i=\lfloor(N_i-1)/2\rfloor\f$.
+    //! Pure: a function of the ladder.  The raster pilot judges the sphere on an eps run; a run with no target (cp2kCompat, stated
+    //! levels) has only this, so the policy layer reports it.  \pre the DFT tier is on.
+    struct SphereTail
+    {
+        double pPair=0.0, pHarmonic=0.0, ecut=0.0;   //!< the tightest pair, its harmonic exponent against the field, the finest level's cutoff
+        double gSphere=0.0, sphereTail=0.0;          //!< the cutoff sphere's radius and the relative tail beyond it
+        double gCube=0.0, cubeTail=0.0;              //!< the raster cube's inscribed radius and the tail beyond it
+        double gNeed=0.0, tol=0.0;                   //!< the radius that holds the pair to \a tol
+        bool   cube=false;                           //!< the level's G set IS the cube (else the sphere)
+        bool   rung=false;                           //!< the finest level is a completion rung above L0
+    };
+    SphereTail DensitySphereTail(double tol=1e-6) const;
+
     const RasterLadderInputs& Inputs() const [[clang::lifetimebound]] {return itsInputs;}   //!< what the ladder was built from (a handed-in ladder is checked)
     //! This ladder's identity: blocks that collocate through ONE ladder (and one lattice basis) may fold their densities before the grid.
     const InstanceToken& Instance() const [[clang::lifetimebound]] {return itsInstance;}
@@ -166,6 +183,7 @@ private:
         double  nyquistG = 0.0;
         ivec3_t statedN  = ivec3_t(0,0,0);
         ivec3_t N        = ivec3_t(0,0,0);
+        bool    cube     = false;   //!< the level's {G} is its raster's whole cube (GPWTolerances::levelCube), built on N
     };
     //! L0's plan (the density grid).  \pre the DFT tier is on.
     LevelPlan PlanL0() const;
