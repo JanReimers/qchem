@@ -210,27 +210,58 @@ On the Becke mesh: −61.3030150 / −61.3045022, −1.48723 mHa (OpenWork §3 "
 ### NaF Γ, the RASTER GGA against CP2K's XC_DERIV PW (2026-12-09, lane S) — the oracle of `GPW_NaF.Γ_Uni_PBE_CP2K`
 
 NaF_rocksalt (a 8.73), Γ, VALENCE-LOWQ-SR, CP2K's multigrid (REL_CUTOFF 60, NGRIDS 4), XC on the uniform grid, both codes serial.  CP2K inputs
-in `~/Code/cp2k-runs/NaF/` (`naf_sr_<model>_c<cutoff>_xcpw_tight.inp`): `&XC_GRID XC_DERIV PW, XC_SMOOTH_RHO NONE` STATED, and
+in `~/Code/cp2k-runs/NaF/` (`naf_sr0731_<model>_c<cutoff>_xcpw_tight.inp`, basis `./VALENCE-LOWQ-BASIS-0731`): `&XC_GRID XC_DERIV PW, XC_SMOOTH_RHO NONE` STATED, and
 `EPS_DEFAULT 1e-14` + `EPS_PGF_ORB 1e-12`.  ⚠ At `EPS_DEFAULT 1e-12` with the default EPS_PGF_ORB this SR basis gave CP2K **−27.9205** for LDA,
 a 3.5 Ha wrong oracle (the same failure as the GPWPlan retraction): always the tight eps here.  Run command (copied):
-`cd ~/Code/cp2k-runs/NaF && ~/Code/qchem6-runs/heavy mpirun -np 1 cp2k.psmp -i naf_sr_pbe_c800_xcpw_tight.inp > naf_sr_pbe_c800_xcpw_tight.out`.
+`cd ~/Code/cp2k-runs/NaF && ~/Code/qchem6-runs/heavy mpirun -np 1 cp2k.psmp -i naf_sr0731_pbe_c800_xcpw_tight.inp > naf_sr0731_pbe_c800_xcpw_tight.out`.
 qchem: `rundeck` decks in `~/Code/qchem6-runs/NaF/lane-s-rastergga/` (`policy.cp2kCompat`, `densityEcut` = CUTOFF/2, `relCutoff` 30,
 `mgridEcuts` CUTOFF/2 x 1/3, 1/9, 1/27, `xc.mesh.cellKind Uniform`).
 
 | cutoff | model (PPs) | CP2K | qchem | qchem − CP2K |
 |---|---|---|---|---|
-| 400 Ry | PBE (GTH-PBE) | −24.4536482479 | −24.4536943984 | −46 μHa |
-| 400 Ry | LDA (GTH-PBE) | −24.3384930743 | −24.3384678800 | +25 μHa |
-| 400 Ry | LDA (GTH-PADE) | −24.4322077558 | −24.4317404511 | +467 μHa |
-| 400 Ry | PADE (GTH-PADE) | −24.4284995666 | −24.4280306300 | +469 μHa |
-| 800 Ry | PBE (GTH-PBE) | −24.4532525290 | −24.4533255179 | −73 μHa |
-| 800 Ry | LDA (GTH-PBE) | −24.3384097844 | −24.3384844721 | −75 μHa |
+| 400 Ry | PBE (GTH-PBE) | −24.4536262975 | −24.4536943984 | −68 μHa |
+| 400 Ry | LDA (GTH-PBE) | −24.3384671227 | −24.3384678750 | −0.8 μHa |
+| 400 Ry | LDA (GTH-PADE) | −24.4317373242 | −24.4317404511 | −3.1 μHa |
+| 400 Ry | PADE (GTH-PADE) | −24.4280274955 | −24.4280306253 | −3.1 μHa |
+| 800 Ry | PBE (GTH-PBE) | −24.4532301336 | −24.4533255179 | −95 μHa |
+| 800 Ry | LDA (GTH-PBE) | −24.3383837325 | −24.3384844721 | −101 μHa |
+| 800 Ry | LDA (GTH-PADE) | −24.4316530595 | −24.4318112819 | −158 μHa |
+| 1600 Ry | LDA (GTH-PBE) | −24.3383769018¹ | — | — |
+| converged | LDA (GTH-PBE) | −24.3383769018 (1600 Ry) | −24.3383989401 (default deck, ε 1e-5, pilot settled at 2e-5) | −22 μHa |
 
-Reading: the GGA's OWN energy, PBE − LDA on one set of PPs, basis and grids, agrees to **1.7 μHa at 800 Ry** (the gate); at 400 Ry it differs
-by 71 μHa, the two spectral derivatives' treatment of an unresolved band edge (qchem zeroes the Nyquist bins), which closes as the raster
-resolves ρ.  The common −74 μHa at 800 Ry is shared with LDA (basis / PP / grid, not XC).  The +470 μHa on the GTH-PADE set follows the PPs,
-not the functional (LDA and PADE alike, GTH-PBE LDA at +25): an open row (OpenWork §3, "GTH-PADE NaF offset").  The task-list choice moves
-qchem by < 3 μHa (prefactorTaskList on: PBE −24.4536968, LDA −24.4317395).
+CP2K inputs `naf_sr0731_<model>_c<cutoff>_xcpw_tight.inp` (basis file `VALENCE-LOWQ-BASIS-0731` = `IntegrationTests/CP2K/VALENCE-LOWQ-BASIS` since
+830906efd).  ¹ the run converged its SCF in 28 steps and then died before its summary (the box was at 13 of 14 GB, other lanes' QE and LiCoO₂
+runs): the last SCF total.
+
+Reading: the GGA's OWN energy, PBE − LDA on one set of PPs, basis and grids, agrees to **5.4 μHa at 800 Ry** (the gate); at 400 Ry it differs
+by 67 μHa, the two spectral derivatives' treatment of an unresolved band edge (qchem zeroes the Nyquist bins), which closes as the raster
+resolves ρ.  At 400 Ry the LDA rows agree to 1-3 μHa; at 800 Ry both functionals and both PP sets sit ~100 μHa below CP2K, and that is OURS:
+CP2K is converged in CUTOFF by 800 Ry (7 μHa to 1600), our own ε-sized run lands 22 μHa from CP2K's converged value, and our cp2kCompat run
+at 800 Ry is 86 μHa BELOW our converged one (OpenWork §3 "cp2kCompat at 800 Ry").  The task-list choice moves qchem by < 3 μHa
+(prefactorTaskList on: PBE −24.4536968, LDA −24.4317395).
+
+#### ⚠ SUPERSEDED 2026-12-09: the first version of this table, on a STALE CP2K basis (the "GTH-PADE NaF offset")
+The first table (raster-GGA READY, 723efb8bb) put qchem +467 / +469 μHa above CP2K on GTH-PADE and +25 μHa on GTH-PBE at 400 Ry, and filed the
+gap as a PP-set defect.  It was the ORACLE: `VALENCE-LOWQ-BASIS`'s `Na VALENCE-LOWQ-SR` kept the diffuse exponents `valence_lowq_sr.bsd` had
+before the user's hand tune 7ae20fc88 (2026-07-31: s 0.0857 → 0.15, p 0.05 → 0.09), so every CP2K NaF SR run since was another model.
+Localised in both codes at 400 Ry, LDA, swapping one piece at a time (`~/Code/cp2k-runs/NaF/naf_sr_lda_Na*_c400.inp` +
+`NA_HYBRID_POTENTIALS`; ours `~/Code/qchem6-runs/NaF/lane-s-padenaf/`, a temporary local `gth_potentials.json`, restored byte-identical):
+
+| Na PP | F PP | qchem − CP2K (stale basis) |
+|---|---|---|
+| GTH-PADE | GTH-PBE | +457 μHa |
+| GTH-PBE | GTH-PADE | +39 μHa |
+| PADE local + PBE nonlocal | GTH-PBE | +486 μHa |
+| PBE local + PADE nonlocal | GTH-PBE | −63 μHa |
+| PADE r_loc, C1 = 0, PBE nonlocal | GTH-PBE | +575 μHa |
+| PBE r_loc, C1 = 0, PBE nonlocal | GTH-PBE | +564 μHa |
+
+The offset followed Na's local part but no single parameter: it grew with the density the Na site holds (C1 = 0 makes Na's well shallowest),
+i.e. with what the mismatched diffuse Na functions carry.  The PP parameters themselves match CP2K's `GTH_POTENTIALS` digit for digit, our
+E_alphaZ is the analytic Σ α_I N/Ω, and the CP2K task list moves nothing.  On the right basis the PADE rows agree to 3 μHa (table above).
+The stale transcription is now a test: `scripts/audit-cp2k-bases` (ctest `CP2KBasisAudit`) holds every vendored CP2K entry to its `.bsd`; it
+also found Mn and O SR on their pre-2026-08-06 windows (fixed in the same commit; the MnO SR oracles of 2026-08 ran on those, as their
+decks did then).  The 2026-07-23 SR row in the table near the top of this file predates the hand tune, so it was on one model.
 
 ## How to run
 See `UnitTests/CP2K/README.md`. In short: `source ~/Code/cp2k/tools/toolchain/install/setup`,
