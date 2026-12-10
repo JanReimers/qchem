@@ -4,6 +4,7 @@ add_executable(UTElConfig ../../Common/tests/gtestmain.C
    ElectronConfigurations.C
    ElectronConfigurations_Dirac.C
    OccupationState.C
+   Smearing.C          # the occupation smearing functions: FD, Gaussian, MP, cold
    ResponseWeight.C    # the occupancy rules' response weights (LinearResponsePlan E1)
 )
 

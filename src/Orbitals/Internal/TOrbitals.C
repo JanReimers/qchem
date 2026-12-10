@@ -59,8 +59,8 @@ private:
     //! The integer (kT = 0) fill: \c ShareDegenerateLevels over this block's orbitals (\a priority empty = energy
     //! order; \a levelTol <= 0 = orbital by orbital, the held fill).
     ds_t TakeElectrons      (double ne, const rvec_t& priority, double levelTol);
-    ds_t TakeElectronsFermi (double ne, double kT, const rvec_t& eShift);
-    ds_t SetFermiOccupationsAtMu (double mu, double kT, const rvec_t& eShift);
+    ds_t TakeElectronsFermi (double ne, const Smearing& s, const rvec_t& eShift);
+    ds_t SetFermiOccupationsAtMu (double mu, const Smearing& s, const rvec_t& eShift);
     TOrbitalsImp(const TOrbitalsImp&);
     ds_t BuildDensity(double ne);   //!< build D/D' from the occupied orbitals (shared by both TakeElectrons)
 

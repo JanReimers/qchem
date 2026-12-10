@@ -8,6 +8,7 @@ add_library(qcMath)
 target_sources(qcMath PRIVATE
     Imp/PointSampling.C
     Imp/GaussianSlater.C
+    Imp/Smearing.C
     )
 target_sources(qcMath PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
     Constants.cpp
@@ -36,6 +37,7 @@ target_sources(qcMath PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
     DIIS.C
     Projections.C
     PositionJet.C
+    Smearing.C                            # the occupation smearing functions (FD, MP, MV): f, delta, -TS share
 )
 
 set_property(TARGET qcMath PROPERTY CXX_STANDARD 23)

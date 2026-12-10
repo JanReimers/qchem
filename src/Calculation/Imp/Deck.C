@@ -253,12 +253,48 @@ static bool LooserThan(const Gate& g, double t) {return !g || *g>t;}
 static json GateJson(const Gate& g) {return g ? json(*g) : json("off");}   //!< a gate as a deck spells it: a number, or "off"
 json ToJson(const SCFParams& p)
 {
-    return {{"NMaxIter",p.NMaxIter},{"minDeltaRhoPerElectron",GateJson(p.MinΔρPerElectron)},{"deltaRhoMeasure",NameOf(p.Δρmeasure,kMeasure)},{"minDeltaFD",GateJson(p.MinΔFD)},
+    json j={{"NMaxIter",p.NMaxIter},{"minDeltaRhoPerElectron",GateJson(p.MinΔρPerElectron)},{"deltaRhoMeasure",NameOf(p.Δρmeasure,kMeasure)},{"minDeltaFD",GateJson(p.MinΔFD)},
             {"minDeltaE",GateJson(p.MinΔE)},{"minVirial",GateJson(p.MinVirial)},{"minFD",GateJson(p.MinFD)},{"mixer",NameOf(p.Mixer,kMixing)},{"startingRelaxRo",p.StartingRelaxRo},{"maxRelaxRo",p.MaxRelaxRo},{"minRelaxRo",p.MinRelaxRo},{"mergeTol",p.MergeTol},{"degenerateLevelFill",NameOf(p.DegenerateLevels,kDegenerateFill)},
             {"verbose",p.Verbose},{"xcCuspDeficit",p.XCCuspDeficit},{"kerkerG0",p.KerkerG0},{"useMOM",p.UseMOM},{"pulayDepth",p.PulayDepth},
             {"pulayStart",p.PulayStart},{"momStartIter",p.MOMStartIter},{"smearingkT",p.SmearingkT},{"momSmearPenalty",p.MOMSmearPenalty},
             {"stopOnAccelExhausted",p.StopOnAccelExhausted},
             {"momGuard",{{"holePersistence",p.Guard.HolePersistence},{"maxReleases",p.Guard.MaxReleases}}}};
+    // A Fermi-Dirac stage writes `smearingkT` alone, as every record before 2026-12-10 did; another flavour writes `smearing` instead.
+    if (p.SmearingKind!=Smearing::Kind::FermiDirac)
+    {
+        j.erase("smearingkT");
+        const Smearing s=p.SmearingFunction();
+        j["smearing"]={{"kind",s.DeckName()},{"width",s.width}};
+        if (s.kind==Smearing::Kind::MethfesselPaxton && s.order>0) j["smearing"]["order"]=s.order;
+    }
+    return j;
+}
+//! \brief `scf.smearing`: {"kind": "fd" | "gaussian" | "mp" | "mv", "width": sigma in Hartree, "order": N (mp only, default 1)}.
+//! `scf.smearingkT` is the WIDTH alone: with no `smearing` anywhere it is a Fermi-Dirac kT, as every deck before 2026-12-10 meant it;
+//! in a stage whose base deck stated a flavour it re-states only the width (an annealing schedule keeps its flavour).  Stating both in
+//! one `scf` object is refused, so an object says its smearing once.
+static void SmearingFromJson(Fields& f, SCFParams& p)
+{
+    const bool hasKT=!f.At("smearingkT").is_null();
+    f.Get("smearingkT",p.SmearingkT);
+    const json& sj=f.At("smearing");
+    if (sj.is_null()) return;
+    if (hasKT) throw std::runtime_error("deck: scf.smearing and scf.smearingkT both stated -- To fix this, please state one: smearingkT is "
+                                        "the width alone, scf.smearing the flavour and its width");
+    Fields g(sj,"scf.smearing");
+    std::string kind="fd"; double width=-1.0; int order=-1;
+    g.Get("kind",kind); g.Get("width",width); g.Get("order",order); g.Done();
+    if (!(width>=0.0)) throw std::runtime_error("deck: scf.smearing.width -- To fix this, please state the width sigma in Hartree (>= 0; 0 = integer fills)");
+    using K=Smearing::Kind;
+    if      (kind=="fd")       { p.SmearingKind=K::FermiDirac; }
+    else if (kind=="mv")       { p.SmearingKind=K::MarzariVanderbilt; }
+    else if (kind=="gaussian") { p.SmearingKind=K::MethfesselPaxton; if (order>0) throw std::runtime_error("deck: scf.smearing.order with kind \"gaussian\" (MP order 0) -- To fix this, please use kind \"mp\" for order >= 1"); order=0; }
+    else if (kind=="mp")       { p.SmearingKind=K::MethfesselPaxton; if (order<0) order=1; }
+    else throw std::runtime_error("deck: scf.smearing.kind = \""+kind+"\" is not one of: fd, gaussian, mp, mv");
+    if (order>=0 && kind!="mp" && kind!="gaussian")
+        throw std::runtime_error("deck: scf.smearing.order is Methfessel-Paxton's -- To fix this, please drop it for kind \""+kind+"\"");
+    p.SmearingkT=width;
+    p.SmearingOrder= order>=0 ? order : 1;
 }
 void FromJson(const json& j, SCFParams& p)
 {
@@ -271,7 +307,7 @@ void FromJson(const json& j, SCFParams& p)
     f.GetEnum("mixer",p.Mixer,kMixing); f.Get("startingRelaxRo",p.StartingRelaxRo); f.Get("maxRelaxRo",p.MaxRelaxRo); f.Get("minRelaxRo",p.MinRelaxRo); f.Get("mergeTol",p.MergeTol); f.GetEnum("degenerateLevelFill",p.DegenerateLevels,kDegenerateFill); f.Get("verbose",p.Verbose);
     f.Get("xcCuspDeficit",p.XCCuspDeficit); f.Get("kerkerG0",p.KerkerG0); f.Get("useMOM",p.UseMOM);
     f.Get("pulayDepth",p.PulayDepth); f.Get("pulayStart",p.PulayStart); f.Get("momStartIter",p.MOMStartIter);
-    f.Get("smearingkT",p.SmearingkT); f.Get("momSmearPenalty",p.MOMSmearPenalty); f.Get("stopOnAccelExhausted",p.StopOnAccelExhausted);
+    SmearingFromJson(f,p); f.Get("momSmearPenalty",p.MOMSmearPenalty); f.Get("stopOnAccelExhausted",p.StopOnAccelExhausted);
     if (j.contains("momGuard"))
     {
         Fields g(f.At("momGuard"),"scf.momGuard");
@@ -1497,6 +1533,12 @@ Materials::Material Resolve(RunSpec& spec)
             // really reduced (D5).  Vet() says so in a note.
             // A smeared (metal) response at q != 0 needs ONE Fermi level across the k-mesh (Reference::Gap refuses it at run time --
             // after the SCF; SrVO3 2026-10-05 ran two hours to find that out).  The FINAL stage's kT is the response's occupancy rule.
+            // A response needs f'(e - mu) at every level (the intraband q = 0 term); the response face carries f, from which only
+            // Fermi-Dirac's f' follows.  MP / cold smearing would need e - mu on that face: refused until then (OpenWork §3).
+            if (const Smearing sm=spec.Stages().back().scf.SmearingFunction(); isResponse && sm.IsOn() && sm.kind!=Smearing::Kind::FermiDirac)
+                throw std::runtime_error(who+"a "+sm.Name()+" smeared final stage: the linear response is built for Fermi-Dirac smearing "
+                                         "only (its intraband weight f' needs e - mu for this flavour) -- To fix this, please state "
+                                         "scf.smearing {\"kind\": \"fd\"} (or smearingkT) for the response's reference stage");
             if (isResponse && spec.Stages().back().scf.SmearingkT>0.0 && spec.opts.solid.perKFermiLevels)
             {
                 const ivec3_t q = a.nq;

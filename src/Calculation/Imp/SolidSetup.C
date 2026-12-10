@@ -705,10 +705,16 @@ std::shared_ptr<SolidSetup> SolidSetup::Decide(const Lattice_3D& lat, std::share
     s->dispersion=policy::ResolveSolidDispersion(opts.dispersion, *opts.model, lat, opts.accuracy.eps);   // REFUSES what cannot run
     {   // THE DENSITY ROUTE (group E): a stated policy.dmLowRank, else cp2kCompat's Direct (CP2K evaluates rho as the full quadratic form),
         // else the factored route, O(npts n r) where D has rank r.  The maker only carries it out; nothing switches it during the run.
-        const bool factored=s->policy.DMLowRank();
+        // A Methfessel-Paxton fill (order >= 1) puts small NEGATIVE occupations in D, so D is not PSD and a pivoted Cholesky cannot
+        // factor it (doc/Pins.md pin 7): the unstated route is then Direct, decided here once, not discovered by LowRankFactor's PSD
+        // guard on every block of every iteration.  A stated dmLowRank still wins (the guard keeps its numbers right, and says so).
+        const bool indefiniteD=opts.scf.SmearingFunction().NegativeOccupations();
+        const bool factored=s->policy.DMLowRank() && (opts.solid.policy.dmLowRank || !indefiniteD);
         s->densityMaker=ChargeDensity::DensityMaker(factored ? ChargeDensity::RhoRoute::PivotedCholesky : ChargeDensity::RhoRoute::Direct);
         const std::string why=opts.solid.policy.dmLowRank ? "stated (policy.dmLowRank)"
                              : s->policy.CP2KCompat()    ? "cp2kCompat: CP2K evaluates rho as the full quadratic form"
+                             : indefiniteD               ? opts.scf.SmearingFunction().Name()+" smearing gives negative occupations: D is not "
+                                                           "positive semi-definite, so it has no pivoted-Cholesky factor (doc/Pins.md pin 7)"
                              :                             "the qchem default: rho = ||L^dag Phi||^2 from the pivoted-Cholesky factor of D";
         policy::Report("DensityRoute", factored ? "rho from D: factored (pivoted Cholesky)" : "rho from D: direct (the full quadratic form)",
                        policy::Verdict::Choose, why);

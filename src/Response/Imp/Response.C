@@ -401,7 +401,7 @@ void FeedOccupiedOrbitals(Hamiltonian::ACBN0Estimator& est, const WaveFunction::
         const auto* blk=dynamic_cast<const BasisSet::Orbital_DFT_IBS<U,dcmplx>*>(os.GetBasisSet());
         if (!blk) throw std::logic_error("Response::FeedOccupiedOrbitals: an orbital block that is not an Orbital_DFT_IBS");
         std::vector<const Orbitals::TOrbital<U>*> occ;
-        for (const auto* o : os.template Iterate<Orbitals::TOrbital<U>>()) if (o->IsOccupied()) occ.push_back(o);
+        for (const auto* o : os.template Iterate<Orbitals::TOrbital<U>>()) if (o->GetOccupation()!=0.0) occ.push_back(o);   // negative (Methfessel-Paxton) included: they are in D
         mat_t<U> C(blk->GetNumFunctions(), occ.size());
         rvec_t f(occ.size());
         for (size_t i=0;i<occ.size();i++)

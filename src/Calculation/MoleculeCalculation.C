@@ -291,12 +291,12 @@ private:
     //!@}
     //! \name THE STATE HOOKS (\c Calculation's template method, V-FACADE-STATE)
     //!@{
-    void                    RecordState(StateRecord&, double kT) const override;   //!< the base's keys + the basis, PP, model, mesh
+    void                    RecordState(StateRecord&, std::optional<Smearing> smearing) const override;   //!< the base's keys + the basis, PP, model, mesh
     std::string             StateKind() const override {return "molecule";}
     const Structure&        StateStructure() const [[clang::lifetimebound]] override {return *itsStructure;}
     std::string             StateFunctional() const override;
     std::string             KindTag() const override {return "molecule";}
-    double                  StateKT() const override;
+    Smearing                StateSmearing() const override;
     std::vector<StateBlock> StateBlocks(bool withOrbitals) const override;
     StateSummary            MakeStateSummary() const override;
     //!@}
@@ -309,7 +309,7 @@ private:
     //! whose accelerator differs from the one \c Prepare built on can rebuild from the same start (a restored state, exact or not).
     std::unique_ptr<const Carry> itsGraphStart;
     bool                         itsGraphStartExact = false;
-    double itsLastkT     = 0.0;     //!< the last Converge's smearing (the saved state's scf.kT)
+    Smearing itsLastSmearing;       //!< the last Converge's smearing (the saved state's scf.kT)
     //! \name \c Converge's STEPS (\c tCalculation's hooks)
     //!@{
     const Setup& GetSetup() const [[clang::lifetimebound]] override;

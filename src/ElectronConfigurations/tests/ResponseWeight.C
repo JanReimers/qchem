@@ -45,7 +45,7 @@ TEST(ResponseWeight, IntegerThrowsOnAnUnresolvedDegeneratePair)
 TEST(ResponseWeight, FermiIsTheQuotientAwayFromDegeneracy)
 {
     const double kT=0.01, mu=0.0;
-    FermiOccupancy r(kT);
+    SmearedOccupancy r(Smearing::FermiDirac(kT));
     const double en=-0.013, em=0.021;
     EXPECT_DOUBLE_EQ(r.ResponseWeight(en,Fermi(en,mu,kT),em,Fermi(em,mu,kT)),
                      (Fermi(en,mu,kT)-Fermi(em,mu,kT))/(en-em));
@@ -55,7 +55,7 @@ TEST(ResponseWeight, FermiIsTheQuotientAwayFromDegeneracy)
 TEST(ResponseWeight, FermiDegenerateBranchIsTheDerivativeAndContinuous)
 {
     const double kT=0.01, mu=0.0;
-    FermiOccupancy r(kT);
+    SmearedOccupancy r(Smearing::FermiDirac(kT));
     for (double e : {-0.03, -0.005, 0.0, 0.008, 0.04})
     {
         const double f=Fermi(e,mu,kT);
@@ -71,7 +71,7 @@ TEST(ResponseWeight, FermiDegenerateBranchIsTheDerivativeAndContinuous)
 TEST(ResponseWeight, FactoryBuildsTheRuleThePolicyUses)
 {
     auto integer=MakeOccupancyRule(OccupationConfig{});
-    auto fermi  =MakeOccupancyRule(OccupationConfig{.kT=0.02});
+    auto fermi  =MakeOccupancyRule(OccupationConfig{.smearing=Smearing::FermiDirac(0.02)});
     EXPECT_TRUE (integer->RequiresResolvedGap());
     EXPECT_EQ   (integer->kT(), 0.0);
     EXPECT_FALSE(fermi->RequiresResolvedGap());
@@ -112,8 +112,8 @@ TEST(DegenerateLevelRule, TheConfigValueChoosesTheRule)
     using DL=OccupationConfig::DegenerateLevels;
     EXPECT_EQ(MakeOccupancyRule({.degenerate=DL::OrbitalByOrbital})->LevelWidth(), 0.0);
     EXPECT_EQ(MakeOccupancyRule({.degenerate=DL::Shared, .levelTol=1e-4})->LevelWidth(), 1e-4);
-    EXPECT_GT(MakeOccupancyRule({.kT=0.01, .degenerate=DL::Shared})->kT(), 0.0);
-    EXPECT_EQ(MakeOccupancyRule({.kT=0.01, .degenerate=DL::Shared})->LevelWidth(), 0.0) << "a smeared fill shares by construction";
+    EXPECT_GT(MakeOccupancyRule({.smearing=Smearing::FermiDirac(0.01), .degenerate=DL::Shared})->kT(), 0.0);
+    EXPECT_EQ(MakeOccupancyRule({.smearing=Smearing::FermiDirac(0.01), .degenerate=DL::Shared})->LevelWidth(), 0.0) << "a smeared fill shares by construction";
     OccupationState st;
     EXPECT_EQ(MakeOccupationPolicy<double>({.degenerate=DL::Shared, .levelTol=1e-4}, st)->LevelWidth(), 1e-4);
     EXPECT_EQ(MakeOccupationPolicy<double>({}, st)->LevelWidth(), 0.0) << "the default config is the plain integer rule";

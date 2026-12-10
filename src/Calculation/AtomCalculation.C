@@ -146,12 +146,12 @@ private:
     mutable std::unique_ptr<const sf_t>   itsSpin;   //!< m(r) of a polarized attempt, built on first use (reset by \c RebuildSampling)
     //! \name THE STATE HOOKS (\c Calculation's template method, V-FACADE-STATE)
     //!@{
-    void                    RecordState(StateRecord&, double kT) const override;   //!< the base's keys + the radial basis, model, mesh
+    void                    RecordState(StateRecord&, std::optional<Smearing> smearing) const override;   //!< the base's keys + the radial basis, model, mesh
     std::string             StateKind() const override {return "atom";}
     const Structure&        StateStructure() const override {return *itsSetup->structure;}
     std::string             StateFunctional() const override;
     std::string             KindTag() const override;
-    double                  StateKT() const override;
+    Smearing                StateSmearing() const override;
     std::vector<StateBlock> StateBlocks(bool withOrbitals) const override;
     StateSummary            MakeStateSummary() const override;
     //!@}
@@ -167,7 +167,7 @@ private:
     //! first stage whose accelerator differs from the one \c Prepare built on can rebuild from the same start.
     std::vector<hmat_t<double>>   itsGraphStart;
     bool                          itsGraphStartExact = false;
-    double                        itsLastkT        = 0.0;
+    Smearing                      itsLastSmearing;
     std::optional<RestartSummary> itsRestartedFrom;
 
     std::shared_ptr<const AtomSetup>     itsSetup;       //!< every decision resolved once: Z, Ne, the options, the accelerator, the seed (its structure the Hamiltonian shares)

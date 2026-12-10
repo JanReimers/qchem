@@ -305,7 +305,7 @@ bool MoleculeCalculation::RunStage(const SCFParams& asked)
     }
     if (itsPrepared) itsPrepared=false;                       // Prepare built the graph (in its caller's run): reuse it, once
     else             BuildGraph();
-    itsLastkT=params.SmearingkT;
+    itsLastSmearing=params.SmearingFunction();
     AttachObserver();
     (void)itsScf->Iterate(ExactResumeMixing(params, itsScf->ResolveMixing(params, AutoMixingRecipe())));   // the outcome is the iterator's Converged(), minted below
     itsGraphStart.reset();   // the graph has iterated: no stage rebuilds from its start
@@ -1060,7 +1060,7 @@ std::string MoleculeModelName(const MoleculeSetup& su)
 } //anonymous namespace
 
 std::string MoleculeCalculation::StateFunctional() const {return MoleculeModelName(*itsSetup);}
-double      MoleculeCalculation::StateKT()         const {return itsLastkT;}
+Smearing      MoleculeCalculation::StateSmearing()         const {return itsLastSmearing;}
 
 std::vector<StateBlock> MoleculeCalculation::StateBlocks(bool withOrbitals) const
 {
@@ -1090,9 +1090,9 @@ StateSummary MoleculeCalculation::MakeStateSummary() const
     return s;
 }
 
-void MoleculeCalculation::RecordState(StateRecord& r, double kT) const
+void MoleculeCalculation::RecordState(StateRecord& r, std::optional<Smearing> smearing) const
 {
-    Calculation::RecordState(r, kT);   // the structure, electron and block keys, and the blocks
+    Calculation::RecordState(r, smearing);   // the structure, electron and block keys, and the blocks
     const RunOptions& o=itsSetup->opts;
     StateFingerprint& fp=r.fp;
     // ---- REFUSE: the saved D is a matrix over THIS basis's functions ----
@@ -1217,7 +1217,7 @@ MoleculeCalculation::PrepareRestart(const std::string& path, std::shared_ptr<con
         c->itsBasis=BuildBasis(c->itsSetup->opts, c->itsSetup->imposed, c->itsStructure, c->itsAoBasis);   // BuildGraph reuses it
     }
     SavedState state=saved.TakeValue();
-    auto judged=c->JudgeRestart(state, scf.SmearingkT, tag);
+    auto judged=c->JudgeRestart(state, scf.SmearingFunction(), tag);
     if (!judged) return O::Fail(judged.Error());
     auto D=CheckedBlockDensities(state, c->StateBlocks(false));
     if (!D)

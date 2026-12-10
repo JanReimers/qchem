@@ -730,15 +730,15 @@ private:
     //! The rest of an annealed schedule after its stage 0 (\c AtGeometry's cold first point).
     void RunRestOf(const std::vector<SCFStage>& schedule);
     //! This run's saved-state fingerprint, with \a kT the recipe's temperature (the base's record: \c RecordState).
-    StateFingerprint Fingerprint(double kT) const;
+    StateFingerprint Fingerprint(const Smearing& smearing) const;
     //! \name THE STATE HOOKS (\c Calculation's template method, V-FACADE-STATE)
     //!@{
-    void                    RecordState(StateRecord&, double kT) const override;   //!< the base's keys + the solid's (\c AddSolidKeys)
+    void                    RecordState(StateRecord&, std::optional<Smearing> smearing) const override;   //!< the base's keys + the solid's (\c AddSolidKeys)
     std::string             StateKind() const override {return "solid";}
     const Structure&        StateStructure() const [[clang::lifetimebound]] override;
     std::string             StateFunctional() const override;
     std::string             KindTag() const override {return RunOptions{}.label;}   //!< the solid's default label ("gpw") is its name
-    double                  StateKT() const override;
+    Smearing                StateSmearing() const override;
     std::vector<StateBlock> StateBlocks(bool withOrbitals) const override;
     StateSummary            MakeStateSummary() const override;
     FingerprintMigration    StateMigration() const override {return MigrateSolidFingerprint;}

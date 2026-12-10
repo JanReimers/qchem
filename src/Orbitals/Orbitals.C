@@ -106,16 +106,20 @@ protected:
 //  Templated depending or whether it is a real or
 //  complex valued orbital.
 //
-//! Fermi–Dirac occupancy fraction \f$f=1/(1+e^{(e-\mu)/kT})\f$, overflow-guarded (\f$|x|>40\f$ saturates to
-//! 0/1).  \a kT>0.  The ONE shared occupancy kernel for both the per-block μ-solve (\c Fill, Rule::Fermi) and
-//! the composite cross-k global-μ fill (doc/GPWPlan1.md items 3 / 4b) -- keep them bit-identical here.
+//! Fermi–Dirac occupancy fraction \f$f=1/(1+e^{(e-\mu)/kT})\f$, overflow-guarded (\f$|x|>40\f$ saturates to 0/1).  \a kT>0.
+//! \c Smearing::FermiDirac(kT).Occupation: kept as the short spelling for the Fermi-Dirac callers.
 double FermiOccupancy(double e, double mu, double kT);
-//! Solve the chemical potential μ by bisection so \f$\sum_i g_i\,\mathrm{FermiOccupancy}(e_i,\mu,kT)=\text{target}\f$.
+//! \brief Solve the chemical potential μ so \f$\sum_i g_i\,f_\sigma(e_i-\mu)=\text{target}\f$, for any \a smearing.
+//! BISECTION ON A BRACKET: μ starts in \f$[e_{min}-R\sigma,\,e_{max}+R\sigma]\f$ (\f$R\f$ = \c Smearing::Reach, where every \f$f\f$ is
+//! exactly 0 or 1), so \f$N(lo)=0\le\text{target}\le N(hi)=\sum g\f$.  Fermi-Dirac's \f$N(\mu)\f$ is monotone, so the root is unique;
+//! Methfessel-Paxton's and cold smearing's \f$\tilde\delta\f$ dip below zero, so \f$N(\mu)\f$ can wiggle on a sparse spectrum and
+//! bisection then returns ONE crossing inside the bracket (QE's efermig does the same).  On a k mesh dense enough for those
+//! flavours to be the right choice the wiggles are below the count's roundoff.
 //! The energies \a e are EFFECTIVE (bare ε plus any MOM eShift, already folded in by the caller); \a g are the
 //! per-level capacities -- the degeneracy for a single block, or BZ-weight×degeneracy for the composite
 //! cross-k fill, so ONE unweighted solver serves both (the global weight rides in \a g).  Requires
 //! \a e.size()==g.size()>0 and \f$\sum g\ge\text{target}\f$ (capacity).  Returns μ (doc/GPWPlan1.md item 3).
-double FermiLevel(const rvec_t& e, const rvec_t& g, double target, double kT);
+double FermiLevel(const rvec_t& e, const rvec_t& g, double target, const Smearing& smearing);
 //! \brief THE kT = 0 FILL: distribute \a ne electrons over orbitals of energy \a e and capacity \a g; returns each
 //! orbital's occupation (sum = min(ne, sum g)).
 //!

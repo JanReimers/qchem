@@ -128,6 +128,7 @@ template class MOMRanking<dcmplx>;
 // ------------------------------------------------------------------ the occupancy rules (the axis's small bodies)
 
 double OccupancyRule::kT() const         {return 0.0;}
+Smearing OccupancyRule::SmearingFunction() const {return {};}
 double OccupancyRule::LevelWidth() const {return 0.0;}
 std::optional<SigmaToZeroEstimate> OccupancyRule::SigmaToZero() const {return std::nullopt;}
 
@@ -138,13 +139,20 @@ SharedDegenerateOccupancy::SharedDegenerateOccupancy(double levelTol) : itsLevel
 void   SharedDegenerateOccupancy::Apply(BlockFill& f) const {f.levelTol=itsLevelTol;}
 double SharedDegenerateOccupancy::LevelWidth() const        {return itsLevelTol;}
 
-FermiOccupancy::FermiOccupancy(double kT) : itsKT(kT) {}
-void   FermiOccupancy::Apply(BlockFill& f) const {f.rule=BlockFill::Rule::Fermi; f.kT=itsKT;}
-double FermiOccupancy::kT() const                {return itsKT;}
-bool   FermiOccupancy::RequiresResolvedGap() const {return false;}
-std::optional<SigmaToZeroEstimate> FermiOccupancy::SigmaToZero() const
+SmearedOccupancy::SmearedOccupancy(const Smearing& sm) : itsSmearing(sm)
 {
-    return SigmaToZeroEstimate{0.5, "(E+A)/2 = A+TS/2: Fermi-Dirac, Sommerfeld, error O(kT^4)"};
+    if (!sm.IsOn()) throw std::logic_error("SmearedOccupancy: width "+std::to_string(sm.width)+" -- an integer fill is IntegerOccupancy");
+}
+void     SmearedOccupancy::Apply(BlockFill& f) const       {f.rule=BlockFill::Rule::Smeared; f.smearing=itsSmearing;}
+double   SmearedOccupancy::kT() const                      {return itsSmearing.width;}
+Smearing SmearedOccupancy::SmearingFunction() const        {return itsSmearing;}
+bool     SmearedOccupancy::RequiresResolvedGap() const     {return false;}
+std::optional<SigmaToZeroEstimate> SmearedOccupancy::SigmaToZero() const
+{
+    const double w=itsSmearing.SigmaToZeroWeight();
+    return SigmaToZeroEstimate{w, w==0.5 ? "(E+A)/2 = A+TS/2: "+itsSmearing.Name()+", the sigma^2 bias removed"
+                                  : w==0.0 ? "A: "+itsSmearing.Name()+", no sigma^2 bias (the second moment of its delta is 0)"
+                                  : "A - "+std::to_string(w)+"(-TS): "+itsSmearing.Name()};
 }
 
 // ------------------------------------------------------------------ the response weights (LinearResponsePlan E1)
@@ -157,13 +165,16 @@ double IntegerOccupancy::ResponseWeight(double en, double fn, double em, double 
     return (fn-fm)/(en-em);
 }
 
-double FermiOccupancy::ResponseWeight(double en, double fn, double em, double fm) const
+double SmearedOccupancy::ResponseWeight(double en, double fn, double em, double fm) const
 {
     const double d=en-em;
-    if (fabs(d)<1e-6*itsKT)
+    if (fabs(d)<1e-6*itsSmearing.width)
     {
+        if (itsSmearing.kind!=Smearing::Kind::FermiDirac)
+            throw std::logic_error("SmearedOccupancy::ResponseWeight: the degenerate limit f'(e) of "+itsSmearing.Name()+" needs e - mu, "
+                                   "which this face does not carry -- the response facade refuses this smearing before it gets here");
         const double f=0.5*(fn+fm);
-        return -f*(1.0-f)/itsKT;
+        return -f*(1.0-f)/itsSmearing.width;
     }
     return (fn-fm)/d;
 }
@@ -173,7 +184,7 @@ double FermiOccupancy::ResponseWeight(double en, double fn, double em, double fm
 std::unique_ptr<OccupancyRule> MakeOccupancyRule(const OccupationConfig& cfg)
 {
     using DL=OccupationConfig::DegenerateLevels;
-    if (cfg.kT>0.0)                  return std::unique_ptr<OccupancyRule>(new FermiOccupancy(cfg.kT));
+    if (cfg.smearing.IsOn())         return std::unique_ptr<OccupancyRule>(new SmearedOccupancy(cfg.smearing));
     if (cfg.degenerate==DL::Shared)  return std::unique_ptr<OccupancyRule>(new SharedDegenerateOccupancy(cfg.levelTol));
     return std::unique_ptr<OccupancyRule>(new IntegerOccupancy());
 }

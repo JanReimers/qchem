@@ -276,7 +276,7 @@ bool AtomCalculation::RunStage(const SCFParams& params)
     else             BuildGraph();
     AttachObserver();
 
-    itsLastkT=params.SmearingkT;
+    itsLastSmearing=params.SmearingFunction();
     bool ok = itsScf->Iterate(ExactResumeMixing(params, itsScf->ResolveMixing(params, AutoMixingRecipe())));   // the exact-resume Pulay policy
     itsGraphStart.clear();   // the graph has iterated: no stage rebuilds from its start
     policy::ReportGDMEnergyFloor(itsScf->EnergyFloor());   // the line search's energy-floor switch, if this stage reached it
@@ -387,7 +387,7 @@ const AtomCalculation::orbital_t* AtomCalculation::GetOrbital(size_t index, cons
 //====================================================================================================
 std::string AtomCalculation::StateFunctional() const {return FunctionalName();}
 std::string AtomCalculation::KindTag()         const {return "atom "+thePeriodicTable().GetSymbol(itsSetup->Z);}
-double      AtomCalculation::StateKT()         const {return itsLastkT;}
+Smearing      AtomCalculation::StateSmearing()         const {return itsLastSmearing;}
 
 std::string AtomCalculation::FunctionalName() const
 {
@@ -424,9 +424,9 @@ StateSummary AtomCalculation::MakeStateSummary() const
     return s;
 }
 
-void AtomCalculation::RecordState(StateRecord& r, double kT) const
+void AtomCalculation::RecordState(StateRecord& r, std::optional<Smearing> smearing) const
 {
-    Calculation::RecordState(r, kT);   // the structure, electron and block keys, and the blocks
+    Calculation::RecordState(r, smearing);   // the structure, electron and block keys, and the blocks
     const RunOptions& o=itsSetup->opts;
     StateFingerprint& fp=r.fp;
     // ---- REFUSE: the saved D is a matrix over THIS radial basis's functions (the blocks' sizes are the shared keys) ----
@@ -573,7 +573,7 @@ AtomCalculation::PrepareRestart(const std::string& path, std::shared_ptr<const A
         c->itsBasis=BuildBasis(c->itsSetup->opts, c->itsSetup->Z, *c->itsEC);   // BuildGraph reuses it
     }
     SavedState state=saved.TakeValue();
-    auto judged=c->JudgeRestart(state, params.SmearingkT, tag);
+    auto judged=c->JudgeRestart(state, params.SmearingFunction(), tag);
     if (!judged) return O::Fail(judged.Error());
     auto D=CheckedBlockDensities(state, c->StateBlocks(false));
     if (!D)

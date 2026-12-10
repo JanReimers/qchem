@@ -9,6 +9,7 @@
 export module qchem.ElectronConfiguration.OrbitalView;
 import std.compat;
 import qchem.Types;   // vec_t<T> (the orthonormal-basis coefficient column)
+export import qchem.Smearing;   // BlockFill::smearing: which occupation function a smeared fill uses
 
 export namespace qchem {
 
@@ -35,12 +36,12 @@ public:
 //! of this product.  T-free: the ranking/shift is real whatever the orbital scalar type.
 struct BlockFill
 {
-    enum class Rule { Integer, Fermi, FermiAtMu };
-    Rule   rule=Rule::Integer;
-    double budget=0.0;   //!< the block's electron count (Integer/Fermi; the reservoir distribution's output)
-    double mu=0.0;       //!< the shared chemical potential (FermiAtMu only -- solved over the whole reservoir)
-    double kT=0.0;       //!< Fermi temperature, Hartree (Fermi/FermiAtMu; >0)
-    rvec_t ranking;      //!< Integer: priority (empty = stored order); Fermi*: eShift (empty = bare ε)
+    enum class Rule { Integer, Smeared, SmearedAtMu };   //!< integer count-down | smeared at this block's own μ | at a shared μ
+    Rule     rule=Rule::Integer;
+    double   budget=0.0;   //!< the block's electron count (Integer/Smeared; the reservoir distribution's output)
+    double   mu=0.0;       //!< the shared chemical potential (SmearedAtMu only -- solved over the whole reservoir)
+    Smearing smearing;     //!< the occupation function and its width (Smeared/SmearedAtMu; width > 0)
+    rvec_t   ranking;      //!< Integer: priority (empty = stored order); Smeared*: eShift (empty = bare ε)
     //! Integer only: the width of a DEGENERATE LEVEL.  Orbitals within \c levelTol of a level's lowest
     //! energy are ONE level, and a level the budget only partly fills gives each orbital the SAME share
     //! (occ_i = g_i x left / G): the kT -> 0 limit of the Fermi fill, so D is invariant to any rotation inside
