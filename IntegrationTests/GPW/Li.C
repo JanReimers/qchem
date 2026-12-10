@@ -7,6 +7,8 @@
 #include "gtest/gtest.h"
 #include <unistd.h>    // getpid: per-PROCESS temp names (ctest runs each case as its own process, in parallel)
 #include <cstdio>
+#include <iomanip>
+#include <iostream>
 #include <filesystem>
 #include <functional>
 #include <stdexcept>
@@ -187,4 +189,67 @@ TEST(GPW_Li, Γ_Becke_Imp_RefusesAFirstIterateBelowTheFreeAtoms)
     EXPECT_NE(out.summary.find("BELOW"), std::string::npos) << out.summary;
     EXPECT_NE(out.summary.find("free pseudo-atoms"), std::string::npos) << "the refusal names how its floor was derived: " << out.summary;
     EXPECT_NE(out.summary.find("To fix this"), std::string::npos) << out.summary;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------------
+// GPW_Li k666 PBE, Fermi-Dirac at kT 0.01 and 0.005 Ha: the ZERO-WIDTH ENERGY E(sigma->0) a smeared run reports (OpenWork §3E).
+//
+// Under smearing Etot is the free energy A = E - TS, which carries the width's bias: bcc Li at kT 0.01 Ha sits 57 meV/atom below
+// E(sigma->0, k->inf) at every k (QE).  The run reports E(sigma->0) = A + TS/2 (Fermi-Dirac, Sommerfeld) as `Esigma0` and the record's
+// `results.energySigma0`; a voltage reads that.  THE ORACLE is QE on the same PP, geometry, k mesh and widths (pw.x 400 Ry, Li.pbe-gth-q3,
+// a = 3.44 A, Gamma-centred 6x6x6, smearing 'fd' degauss 0.02 / 0.01 Ry; ~/Code/qe-runs/Li/smear/scf_400_k6_fd_*.out), per atom:
+//                         kT 0.01 Ha        kT 0.005 Ha
+//   QE  A (F)            -7.47512659 Ha    -7.47314763 Ha
+//   QE  -TS              -4.55954 mHa      -1.72454 mHa
+//   QE  E(sigma->0)      -7.47284682       -7.47228536
+// The basis (DZVP vs plane waves) and the stated grids move the ABSOLUTE energy by mHa, so the gate compares what the smearing owns:
+// -TS at each width, and how A and E(sigma->0) move between the widths.  MEASURED 2026-12-10 (lane H, serial, ~70 s per run):
+// -TS -4.41809 / -1.69120 mHa (-3.1 % / -1.9 % from QE: the basis's DOS at eps_F); dA -1.92973 mHa (QE -1.97896); dE(sigma->0) -0.56628
+// mHa (QE -0.56146, 4.8 uHa apart).  At k6 the width still moves E(sigma->0) (the k error grows as kT falls, in both codes), so the claim is
+// code-vs-code at a FIXED mesh, never "E(sigma->0) is width-independent" (that needs k16: QE's own k8 pair is 6 meV apart).
+namespace
+{
+nlohmann::json LiPBEDeck(double kT)
+{
+    const double h=3.2503289343563244;   // a = 3.44 A, as QE's celldm(1) 6.500658
+    return {
+        {"structure",{{"name","Li_bcc"},{"lattice",{{"vectors_bohr",{{-h,h,h},{h,-h,h},{h,h,-h}}}}},{"atoms",{{{"el","Li"},{"frac",{0.0,0.0,0.0}}}}}}},
+        {"model","PBE"},{"pp","gth-pbe-valence"},{"kmesh",{6,6,6}},
+        {"basis",{{"data","DZVP_MOLOPT_SR_PBE"},{"angular","spherical"}}},
+        {"imposeSymmetry",true},{"xc",{{"mesh",{{"cellKind","Becke"}}}}},
+        {"solid",{{"tolerances",{{"rasterX",8.0},{"vlocRasterX",8.0},{"xcRasterX",8.0}}}}},
+        {"accuracy",0},
+        {"scf",{{"NMaxIter",100},{"minDeltaRhoPerElectron",1e-7},{"smearingkT",kT}}}};
+}
+struct Smeared { double A, E0; };
+Smeared RunLiPBE(double kT, const std::string& tag)
+{
+    qchem::deck::RunSpec spec; qchem::deck::FromJson(LiPBEDeck(kT), spec);
+    const fs::path dir=fs::temp_directory_path()/("qchem_it_li_sigma0_"+tag+"_"+std::to_string(::getpid()));
+    fs::remove_all(dir);
+    qchem::deck::Provenance pv; pv.codeVersion="it";
+    const auto out=qchem::deck::Run(spec, pv, dir);
+    nlohmann::json rec;
+    { std::FILE* f=std::fopen(out.revision.c_str(), "r"); if (f) { rec=nlohmann::json::parse(f); std::fclose(f); } }
+    fs::remove_all(dir);
+    EXPECT_TRUE(out.converged) << out.summary;
+    EXPECT_TRUE(out.energySigma0) << "a smeared run reports its zero-width energy";
+    EXPECT_FALSE(out.energySigma0Formula.empty());
+    EXPECT_TRUE(rec["results"].contains("energySigma0")) << "the record carries it for the voltage scripts";
+    if (rec["results"].contains("energySigma0")) EXPECT_EQ(rec["results"]["energySigma0"].get<double>(), out.energySigma0.value_or(0.0));
+    return {out.energy.value_or(0.0), out.energySigma0.value_or(0.0)};
+}
+} // namespace
+
+TEST(GPW_Li, k666_Becke_PBE_Imp_Smear_TheZeroWidthEnergyMatchesQE_Long)
+{
+    const Smeared a=RunLiPBE(0.01, "010"), b=RunLiPBE(0.005, "005");
+    const double mTS_a=2.0*(a.A-a.E0), mTS_b=2.0*(b.A-b.E0);   // E(sigma->0) = A + TS/2  =>  -TS = 2(A - E(sigma->0))
+    std::cout<<std::setprecision(10)<<"[sigma->0] -TS "<<mTS_a<<" / "<<mTS_b<<"  dA "<<a.A-b.A<<"  dE0 "<<a.E0-b.E0<<std::endl;
+    // -TS: the DOS at eps_F, a basis property (DZVP vs PW): 6 % holds the measured 3.1 % with room and fails a missing or doubled entropy.
+    EXPECT_NEAR(mTS_a/-4.55954e-3, 1.0, 0.06);
+    EXPECT_NEAR(mTS_b/-1.72454e-3, 1.0, 0.06);
+    // A moves 3.5x more than E(sigma->0) between the widths, in both codes: the free energy's kT^2 bias, removed.
+    EXPECT_NEAR((a.A-b.A)/-1.97896e-3, 1.0, 0.06);
+    EXPECT_NEAR(a.E0-b.E0, -0.56146e-3, 3e-5) << "E(sigma->0) moves with the width as QE's does (the k6 k error), 1 meV";
 }
