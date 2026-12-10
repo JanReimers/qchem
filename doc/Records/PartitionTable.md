@@ -342,5 +342,7 @@ periodic image count is real or an artefact of the loose bound.  The covalent he
 
 ## 7. Open (OpenWork)
 - **The TeF₆ fine reference**: rerun `part_TeF6_REF_Becke.json` on land50 or later, on a cloud-box day (it needs more than 8.4 GB).
-- **The `PartitionPeriodicCost` warning's text**: it still quotes the loose bound's ×27 images. The measured cost under the tight bound is ×3-13 per point where a run finished (NaF, MgO, SiC), up to ×39 on MgO Bragg–Slater.
-- **The saved run record cannot check a partition choice**: `rundeck`'s `.rNNN.json` holds only the stated `run.mesh.partition` and the setup/SCF seconds; the built mesh's points, `gridPilot.settled`, the `timing` ledger and the policy rows are only in the in-process report.
+- ✅ 2026-12-09 (lane B): the `PartitionPeriodicCost` warning quotes the measured per-point build cost of §5 (Bragg–Slater ×9–13, MgO
+  unsettled up to ×39; Treutler–Ahlrichs ×2.8–6.7), a named measurement record (`GatherCostRecord`, `src/Calculation/Imp/PartitionPolicy.C`), not the loose bound's ×27 images.
+- ✅ 2026-12-09 (lane B): the saved `.rNNN.json` carries the run's whole report in `results.report` (the built mesh, `gridPilot`, the
+  `timing` ledger, every policy row), and a pilot-settled solid's handed-in mesh now reports its `points`; paths in `.claude/skills/grid-partition/SKILL.md` §4.

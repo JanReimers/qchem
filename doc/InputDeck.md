@@ -26,7 +26,7 @@ cd build/Release && ninja rundeck                                  # the one CLI
    inline copy of a named entry IS that material (`Deck.AnInlineDeckAndItsNamedTwinBuildTheSameFingerprint`; template `decks/Si_diamond_inline.json`).
    The magnetic decoration and charge order stay in `solid` (`siteSpins`, `siteCharges`).
 3. **The file you wrote is never the record of what ran.**  Every run writes `<outDir>/<structure>.rNNN.json` BEFORE the SCF (so a crash still leaves it): the deck + every `--set` + every default filled in + a header + `provenance`
-   (command line, input deck path + checksum, the `--set` strings, code version, the resolved CP2K-deviation table, ignored env vars, `restartedFrom`), and after the run `results` (converged, energy, the `postSCF` results).
+   (command line, input deck path + checksum, the `--set` strings, code version, the resolved CP2K-deviation table, ignored env vars, `restartedFrom`), and after the run `results` (converged, energy, the `postSCF` results, the `run` summary, and `report`: the run's whole run report, copied as it ends, at the live report's paths -- the built meshes, `gridPilot`, the `timing` ledger, every `policy` row; 2026-12-09).
    A host that must HOLD the calculation before its SCF (the GUI's worker thread) calls `qchem::deck::Build(spec, observer)` -- resolved and built, NO SCF, no
    revision -- then `calc->Converge(deck::ScheduleToRun(spec))`.  `Run` is exactly that plus the record and the console: one path.  `Build` takes
    `state.restartFrom` and `state.save` as PATHS (a revision stem and `"auto"` name files under `Run`'s outDir).  `rNNN` is the next free number,
