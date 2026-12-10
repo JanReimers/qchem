@@ -289,7 +289,13 @@ static void SmearingFromJson(Fields& f, SCFParams& p)
     if      (kind=="fd")       { p.SmearingKind=K::FermiDirac; }
     else if (kind=="mv")       { p.SmearingKind=K::MarzariVanderbilt; }
     else if (kind=="gaussian") { p.SmearingKind=K::MethfesselPaxton; if (order>0) throw std::runtime_error("deck: scf.smearing.order with kind \"gaussian\" (MP order 0) -- To fix this, please use kind \"mp\" for order >= 1"); order=0; }
-    else if (kind=="mp")       { p.SmearingKind=K::MethfesselPaxton; if (order<0) order=1; }
+    else if (kind=="mp")
+    {
+        p.SmearingKind=K::MethfesselPaxton; if (order<0) order=1;
+        if (order>5) throw std::runtime_error("deck: scf.smearing.order "+std::to_string(order)+" -- To fix this, please state an order "
+                                              "from 1 to 5: higher orders push the occupations further outside [0, 1] (MP5 reaches -0.07 / 1.07) "
+                                              "for no practical gain (1 or 2 is the usual choice)");
+    }
     else throw std::runtime_error("deck: scf.smearing.kind = \""+kind+"\" is not one of: fd, gaussian, mp, mv");
     if (order>=0 && kind!="mp" && kind!="gaussian")
         throw std::runtime_error("deck: scf.smearing.order is Methfessel-Paxton's -- To fix this, please drop it for kind \""+kind+"\"");

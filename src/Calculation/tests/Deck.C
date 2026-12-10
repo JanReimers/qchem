@@ -93,6 +93,7 @@ TEST(Deck, SmearingNamesItsFlavourAndSmearingkTStaysTheFermiDiracWidth)
     EXPECT_NE(refused(json{{"smearing",{{"kind","cold"},{"width",0.01}}}}).find("fd, gaussian, mp, mv"), std::string::npos);
     EXPECT_NE(refused(json{{"smearing",{{"kind","mv"},{"width",0.01},{"order",1}}}}).find("order"), std::string::npos);
     EXPECT_NE(refused(json{{"smearing",{{"kind","mv"}}}}).find("width"), std::string::npos);
+    EXPECT_NE(refused(json{{"smearing",{{"kind","mp"},{"width",0.01},{"order",6}}}}).find("order 6"), std::string::npos);
     EXPECT_NE(refused(json{{"smearing",{{"kind","mv"},{"width",0.01},{"sigma",1}}}}).find("unknown key"), std::string::npos);
 }
 

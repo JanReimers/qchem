@@ -66,8 +66,11 @@ double OrbitalImp::TakeElectrons(double n)
 
 void OrbitalImp::SetOccupation(double occ)
 {
-    assert(occ>=0);
-    assert(occ<=GetDegeneracy()+1e-12);   // the whole level, i.e. degeneracy*f with f in [0,1]
+    // The whole level, degeneracy*f.  f is in [0,1] for integer, Fermi-Dirac and Gaussian fills; Methfessel-Paxton and cold smearing leave
+    // that range (qchem.Smearing), MEASURED extremes on y in [-8,8]: MP order 1..5 [-0.035,1.035] .. [-0.070,1.070], cold [0,1.083].  The
+    // deck refuses MP order > 5 (scf.smearing.order), so [-0.1, 1.1] holds every fill a deck can state.
+    assert(occ>=-0.1*GetDegeneracy()-1e-12);
+    assert(occ<=1.1*GetDegeneracy()+1e-12);
     itsOccupation=occ;
 }
 
