@@ -68,7 +68,14 @@ inline constexpr double kUniformMargin = 2.0;
 //!   (\c SolidQuadratureMeshVetoed): CP2K evaluates V_xc on its uniform realspace grid, so a head-to-head row must too.
 //!
 //! THROWS \c std::invalid_argument for a grid field set beside Auto (\c qcMesh::RequireNoRecipeUnderAuto).
-qcMesh::MeshParams ResolveQuadratureMesh(const qcMesh::MeshParams& asked, const qcMesh::QuadratureMeshSharpness& s, bool allowBecke=true);
+//! \a planeWaveFit: the run's Vxc fit is (or resolves on a uniform mesh to) the plane-wave fit, so a uniform route samples v_xc on the density's
+//! own L0 raster and builds NO uniform cell mesh: the vetoed row then says so instead of naming a cutoff nothing uses (lane S 2026-12-10).
+qcMesh::MeshParams ResolveQuadratureMesh(const qcMesh::MeshParams& asked, const qcMesh::QuadratureMeshSharpness& s, bool allowBecke=true,
+                                         bool planeWaveFit=false);
+//! \brief WHAT A UNIFORM XC ROUTE IS, for a row or a banner: on the plane-wave fit, v_xc on the density's own L0 raster and no XC mesh (the
+//! sized \a eCut is never built: OpenWork 3G "A raster-route run reports an XC mesh it never builds"); on a delta fit, the uniform cell mesh at
+//! \a eCut.  ONE wording, so the setup's rows and the run banner cannot drift.
+std::string UniformXCRouteName(bool planeWaveFit, double eCut);
 
 //! \brief What the pilot does with the uniform XC route after a round (\c JudgeUniformXC).
 enum class UniformXCVerdict

@@ -227,8 +227,8 @@ static void ResolveXCRoute(SolidSetup& s, const qcMesh::MeshParams& asked, const
             s.quadratureMesh=u;
         }
         s.xcUniformFirst=true;
-        std::ostringstream e; e<<std::defaultfloat<<std::setprecision(6)<<s.quadratureMesh.eCut;
-        const std::string decided="the uniform XC route (eCut "+e.str()+" Ha), measured by the raster pilot";
+        const bool planeWaveFit = s.opts.vxcFit==Hamiltonian::VxcFit::Auto || s.opts.vxcFit==Hamiltonian::VxcFit::PlaneWave;
+        const std::string decided=policy::UniformXCRouteName(planeWaveFit, s.quadratureMesh.eCut)+", measured by the raster pilot";
         const std::string reason ="mesh is unstated and a pilot will measure this energy run: the uniform route is tried first, a FIXED rule "
                                   "and not yet a cost prediction (the XC rides the Hartree raster: measured faster on MnO 165 vs 893 s and the "
                                   "O2 box 65 vs 228 s, slower on NaF 123 vs 46 s, eps 1e-5, 2026-11-28; the point counts do not rank the routes: "
@@ -885,7 +885,8 @@ std::shared_ptr<SolidSetup> SolidSetup::Decide(const Lattice_3D& lat, std::share
         const bool gga=Hamiltonian::IsDFT(*opts.model) && Hamiltonian::ConsumesDensityGradient(Hamiltonian::ModelToXC(*opts.model));
         if (gga && !s->planeWave && asked.cellKind==qcMesh::UnitCellKind::Auto) {asked.cellKind=qcMesh::CellKind::RecipeStated(qcMesh::UnitCellKind::Becke); s->ggaChoseBecke=true;}   // the default IS the Becke recipe under Auto
         const qcMesh::QuadratureMeshSharpness sharp=GatherSharpness(lat, *s->mol, *s->pp, s->InvariantQuadratureMesh());
-        s->quadratureMesh = policy::ResolveQuadratureMesh(asked, sharp, s->policy.BeckeXC());
+        const bool planeWaveFit = opts.vxcFit==Hamiltonian::VxcFit::Auto || opts.vxcFit==Hamiltonian::VxcFit::PlaneWave;   // what a uniform route resolves to
+        s->quadratureMesh = policy::ResolveQuadratureMesh(asked, sharp, s->policy.BeckeXC(), planeWaveFit);
         if (xcInvarianceDecided) ReportQuadratureMeshInvariance(*s, sharp);   // its row, with both meshes' point counts on the resolved recipe
         ResolveXCRoute(*s, asked, sharp, beckeKindOnly, opts.solid.images==BasisSet::Gaussian::CellImages::HomeCellOnly);   // selector A: an energy run with a pilot tries the uniform route first (policy SolidXCRoute)
         // ...AND SIZED FROM EPS (controller ruling 2026-11-21, pin 31): a pilot to come climbs this mesh as a geometry run's does, so it ENTERS at
@@ -913,6 +914,7 @@ std::shared_ptr<SolidSetup> SolidSetup::Decide(const Lattice_3D& lat, std::share
         const bool becke=s->quadratureMesh.cellKind==qcMesh::UnitCellKind::Becke;
         const VxcFit fit= opts.vxcFit==VxcFit::Auto ? (becke ? VxcFit::Delta : VxcFit::PlaneWave) : opts.vxcFit;
         ReportSolidXCRho(fit, opts.xcRho, s->planeWave, becke);
+        s->xcMeshBuilt = becke || fit!=VxcFit::PlaneWave;   // the plane-wave fit on a uniform route samples L0's raster: no mesh
         // THE RASTER'S FIELDS (policy RasterRouting): which terms the GPW raster gathers decides the pair routing's field floor.
         if (!s->planeWave) ResolveRasterRouting(*s, opts.vxcFit);
     }

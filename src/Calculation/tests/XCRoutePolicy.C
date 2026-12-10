@@ -5,6 +5,8 @@
 #include <string>
 
 import qchem.XCRoutePolicy;
+import qchem.Reporting;   // the filed run whose policy rows the vetoed-route test reads
+import qchem.Policy;      // policy::Rows
 
 using qchem::policy::JudgeUniformXC;
 using qchem::policy::UniformXCVerdict;
@@ -45,6 +47,7 @@ namespace
 using namespace qchem::qcMesh;
 using qchem::policy::ResolveQuadratureMesh;
 using qchem::policy::kUniformMargin;
+using qchem::policy::UniformXCRouteName;
 
 // Explicit choices are HONOURED -- the user's ruling is that this is their decision, so no verdict of the cost model may override it.
 TEST(QuadratureMeshSelector, ExplicitChoiceIsAlwaysHonoured)
@@ -103,6 +106,34 @@ TEST(QuadratureMeshSelector, TheBeckeVetoTakesASizedUniformMesh)
         const MeshParams r=ResolveQuadratureMesh(asked, sharp, false);
         EXPECT_EQ(r.cellKind, UnitCellKind::Uniform);
         EXPECT_DOUBLE_EQ(r.eCut, RequiredUniformCutoff(sharp));
+    }
+}
+
+// THE VETOED ROUTE SAYS WHAT IT BUILDS (lane S 2026-12-10, OpenWork 3G): on the plane-wave Vxc fit a uniform route samples v_xc on the density's
+// own L0 raster and builds no XC mesh, so its row names no cutoff (the "eCut 90 Ha" it used to file sent the 3E hunt after a grid that never
+// existed); on a delta fit the uniform cell mesh IS built, and its sized cutoff is named.
+TEST(QuadratureMeshSelector, TheVetoedRouteNamesTheMeshOnlyWhenItIsBuilt)
+{
+    namespace report=qchem::report;
+    QuadratureMeshSharpness sharp{.cellEdge=8.7, .nAtoms=2, .alphaMax=40.0};
+    for (bool planeWaveFit : {true, false})
+    {
+        const std::string run=std::string("vetoed xc route ")+(planeWaveFit ? "plane-wave fit" : "delta fit");
+        {
+            report::Run r(run);
+            const MeshParams m=ResolveQuadratureMesh(BeckeXCParams(), sharp, false, planeWaveFit);
+            EXPECT_EQ(m.cellKind, UnitCellKind::Uniform) << run;
+        }
+        const auto& G=report::GlobalReport();
+        const report::json* last=nullptr;
+        for (auto it=G.begin(); it!=G.end(); ++it) if (it.key().rfind(run+"@",0)==0) last=&it.value();
+        ASSERT_NE(last, nullptr) << run;
+        const auto rows=qchem::policy::Rows(*last, "SolidQuadratureMeshVetoed");
+        ASSERT_EQ(rows.size(), 1u) << run;
+        const std::string decided=rows[0]["decided"];
+        EXPECT_EQ(decided.find("eCut")==std::string::npos, planeWaveFit) << run << ": " << decided;
+        EXPECT_EQ(decided.find("no XC mesh is built")!=std::string::npos, planeWaveFit) << run << ": " << decided;
+        EXPECT_EQ(decided, UniformXCRouteName(planeWaveFit, RequiredUniformCutoff(sharp))) << run << ": one wording for rows and banner";
     }
 }
 } // namespace
