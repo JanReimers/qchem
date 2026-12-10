@@ -966,6 +966,32 @@ TEST(CalculationFacade, EverySCFResultIsOneSchemaOneLevelIn)
     EXPECT_EQ(point["scf"]["result"]["iterations"].get<long>(), 3) << "the same key spelling on every path";
 }
 
+// A SMEARED RESULT FILES ITS ENERGIES beside Etot (OpenWork §3E): -TS, the internal energy E and the zero-width E(sigma->0) with its formula,
+// all off the one breakdown (E = A - (-TS), E(sigma->0) = A - w(-TS)); an integer fill files none of them (its Etot IS E).
+TEST(CalculationFacade, ASmearedResultFilesMinusTSTheInternalEnergyAndTheZeroWidthEnergy)
+{
+    {
+        qchem::report::Run run("result smeared");
+        qchem::EnergyBreakdown E;
+        E.Add("Kinetic", 3.0, qchem::EnergyRole::Kinetic, 3.0);
+        E.Add("Een",   -10.0, qchem::EnergyRole::Potential, -10.0);
+        ResultWriter::ReportResult("integer", true, 7, 3.0, E, nullptr);
+        qchem::report::Row row("stages");
+        E.AddEntropy(-0.004, 0.5, "(E+A)/2");
+        ResultWriter::ReportResult("smeared", true, 7, 3.0, E, nullptr);
+    }
+    const auto* filed=FiledRun("result smeared@");
+    ASSERT_TRUE(filed);
+    const auto& plain=(*filed)["scf"]["result"];
+    for (const char* k : {"minusTS","Einternal","Esigma0","Esigma0Formula"}) EXPECT_FALSE(plain.contains(k)) << k << ": an integer fill's Etot is E";
+    const auto& r=(*filed)["stages"][0]["scf"]["result"];
+    EXPECT_DOUBLE_EQ(r["Etot"].get<double>(),      -7.004) << "Etot stays A";
+    EXPECT_DOUBLE_EQ(r["minusTS"].get<double>(),   -0.004);
+    EXPECT_DOUBLE_EQ(r["Einternal"].get<double>(), -7.0);
+    EXPECT_DOUBLE_EQ(r["Esigma0"].get<double>(),   -7.002);
+    EXPECT_EQ(r["Esigma0Formula"].get<std::string>(), "(E+A)/2");
+}
+
 // A FOLD FILES UNDER ITS BUILDER (D-REPORT-TREE-REVIEW A2): a molecule builds two XC meshes -- the SCF's (under its Hamiltonian) and the
 // seed's δ fit -- and each announces "XC mesh".  At the run root the later (the seed's) overwrote the SCF's row; at the builder's cursor
 // both rows survive, in different scopes, with their own point counts.

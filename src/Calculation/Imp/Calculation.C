@@ -35,13 +35,16 @@ void Calculation::ReportResult(const std::string& label, bool converged, size_t 
         rpt::Set("charge",     charge);
         rpt::Set("Eelec",      E.GetElectronicEnergy());
         rpt::Set("Etot",       E.GetTotalEnergy());
-        // A SMEARED RUN'S ZERO-WIDTH ANSWER beside its free energy (OpenWork §3E: bcc Li's A at kT 0.01 Ha is 57 meV/atom below it): Etot
-        // stays A, the quantity the SCF made stationary; a reaction energy (a voltage) reads Esigma0.  The formula rides with it.
+        // A SMEARED RUN'S THREE ENERGIES beside Etot (= A = E - TS, the quantity the SCF made stationary), read off the same breakdown: the
+        // entropy term and the internal energy E (until 2026-12-10 on the solid console line only), and the zero-width answer E(sigma->0),
+        // the rule's named combination of the two (OpenWork §3E: bcc Li's A at kT 0.01 Ha is 57 meV/atom below it).  A reaction energy (a
+        // voltage) reads Esigma0.
         if (const auto e0=E.GetSigmaToZeroEnergy())
         {
+            rpt::Set("minusTS",        E["MinusTS"]);
+            rpt::Set("Einternal",      E.GetTotalEnergy()-E["MinusTS"]);
             rpt::Set("Esigma0",        *e0);
             rpt::Set("Esigma0Formula", E.SigmaToZeroFormula());
-            rpt::Set("minusTS",        E["MinusTS"]);
         }
         if (lastRow)
         {
