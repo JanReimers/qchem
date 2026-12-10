@@ -190,6 +190,17 @@ int        qcb_solid_field(const qcb_solid* h, int spin, int iterate, const int*
 int        qcb_solid_judge_state(const qcb_solid* h, const char* path, char* out, int outlen);
 int        qcb_solid_restarted_from(const qcb_solid* h, char* out, int outlen);
 int        qcb_solid_levels(const qcb_solid* h, char* out, int outlen);   //!< as qcb_levels
+//! CRYSTAL ORBITALS (SolidCalculation::MakeLevelField / MakeBandDensity; OpenWork §2, the user's picks 2026-12-09), sampled on the
+//! caller's box as qcb_solid_field, once converged.  qcb_solid_level_field: level `index` (qcb_solid_levels' order); field 0 = |psi|^2
+//! summed over its degenerate set, 1 = the signed orbital (Γ and the time-reversal-invariant k only).  qcb_solid_band_density: the band
+//! density of a window, each level counted full -- kind 0 = bands [lo, hi] (indices from 0 at each k and spin), 1 = energies [lo, hi]
+//! hartree, 2 = the VBM (a crystal's HOMO), 3 = the CBM (its LUMO), lo and hi unused for 2 and 3 -- in spin channel 0 total, 1 up, 2 down,
+//! 3 up - down.  Each runs in a report run "<structure> crystal orbital" / "<structure> band density", where the facade's policy rows land.
+//! 1 on success, 0 with the reason in `err` (not converged, an index out of range, a signed orbital at a general k, an empty window).
+int        qcb_solid_level_field (const qcb_solid* h, int index, int field, const int* n3, const double* origin, const double* spacing,
+                                  double* out, char* err, int errlen);
+int        qcb_solid_band_density(const qcb_solid* h, int kind, double lo, double hi, int spin, const int* n3, const double* origin,
+                                  const double* spacing, double* out, char* err, int errlen);
 
 // -- a SAVED STATE, DRAWN (qchem::StateView): a reopened run's 3D view and levels with no live calculation -- the run's basis and
 //    its saved D, C, eps, f; no Hamiltonian, no grids, no SCF.  A view whose state does not belong to the spec is REFUSED: another
@@ -217,6 +228,12 @@ int       qcb_view_padded(const qcb_view* h, int field, int index, int n, double
                           char* err, int errlen);
 int       qcb_view_field(const qcb_view* h, int field, int index, const int* n3, const double* origin, const double* spacing, double* out,
                          char* err, int errlen);
+//! A reopened crystal's level and band fields, as qcb_solid_level_field / qcb_solid_band_density (the same codes, the same choices) from
+//! the saved C, eps, f; a molecule's or an atom's view refuses the band density (its levels draw one by one: qcb_view_field field 2).
+int       qcb_view_level_field (const qcb_view* h, int index, int field, const int* n3, const double* origin, const double* spacing,
+                                double* out, char* err, int errlen);
+int       qcb_view_band_density(const qcb_view* h, int kind, double lo, double hi, int spin, const int* n3, const double* origin,
+                                const double* spacing, double* out, char* err, int errlen);
 
 // -- symmetry DETECTED from a structure (the lib's own detectors; nothing is imposed here) -------------------------------
 
