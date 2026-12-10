@@ -22,6 +22,24 @@ void EnergyBreakdown::AddXC(double E, std::optional<double> TrDV, const std::str
     if (charge.xcRho.empty()) charge.xcRho=rhoLabel;
 }
 
+void EnergyBreakdown::AddEntropy(double minusTS, double w, const std::string& formula)
+{
+    if (itsSigmaToZeroWeight && *itsSigmaToZeroWeight!=w)
+        throw std::logic_error("EnergyBreakdown::AddEntropy: a second sigma->0 weight "+std::to_string(w)+" beside "+
+                               std::to_string(*itsSigmaToZeroWeight)+" -- one run has one occupation rule");
+    AddTerm("MinusTS", minusTS, EnergyRole::Entropy, 0.0);   // Tr(D V) = 0: the entropy is in no eigenvalue
+    itsSigmaToZeroWeight=w;
+    itsSigmaToZeroFormula=formula;
+}
+
+// THE ONE PLACE the rule's weight meets the energy: E(sigma->0) = A - w (-TS).  The weight (and its derivation) is the
+// occupation rule's; this line only combines (CLAUDE.md: a rigorous formula and a flavour's choice kept apart).
+std::optional<double> EnergyBreakdown::GetSigmaToZeroEnergy() const
+{
+    if (!itsSigmaToZeroWeight) return std::nullopt;
+    return GetTotalEnergy()-*itsSigmaToZeroWeight*(*this)["MinusTS"];
+}
+
 void EnergyBreakdown::AddTerm(const std::string& name, double E, EnergyRole role, std::optional<double> TrDV)
 {
     for (auto& [n,t] : itsTerms)
@@ -93,6 +111,13 @@ EnergyBreakdown& EnergyBreakdown::operator+=(const EnergyBreakdown& e1)
 {
     for (const auto& [n,t] : e1.itsTerms)       AddTerm(n, t.E, t.role, t.TrDV);   // e1's XC entry came through its AddXC
     for (const auto& [n,d] : e1.itsDiagnostics) AddDiagnostic(n, d);
+    if (e1.itsSigmaToZeroWeight)   // the rule's weight: one run has one, so two sides that both carry it must agree
+    {
+        if (itsSigmaToZeroWeight && *itsSigmaToZeroWeight!=*e1.itsSigmaToZeroWeight)
+            throw std::logic_error("EnergyBreakdown::operator+=: two different sigma->0 weights -- one run has one occupation rule");
+        itsSigmaToZeroWeight=e1.itsSigmaToZeroWeight;
+        itsSigmaToZeroFormula=e1.itsSigmaToZeroFormula;
+    }
     charge.lost+=e1.charge.lost;
     // The moments are ONE term's observable, not a sum: take them from whichever side has them (a run has
     // exactly one atom-partitioned XC term).

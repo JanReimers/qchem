@@ -101,6 +101,19 @@ public:
     //! positive certificate, \c ChargeDensity::CertifiesRhoD; HF exchange, a functional of D itself, passes true).  \a rhoLabel = the trace label.
     void AddXC(double E, std::optional<double> TrDV, const std::string& rhoLabel, bool rhoIsRhoD);
 
+    //! \brief THE DOOR FOR A SMEARED FILL'S ENTROPY: the Mermin \f$-TS\f$ ("MinusTS", role Entropy) TOGETHER WITH the occupation rule's
+    //! \f$\sigma\to0\f$ weight \a w and its \a formula, so \c GetSigmaToZeroEnergy can say what the smeared run's answer is at zero width.
+    //! The weight is the RULE's (it follows from the shape of \f$f(\varepsilon)\f$: \c OccupancyRule::SigmaToZero), never chosen here.
+    //! Merges like \c Add; a second stamp with a DIFFERENT weight throws (one run has one occupation rule).
+    void AddEntropy(double minusTS, double w, const std::string& formula);
+    //! \brief The zero-width energy of a smeared run, \f$E(\sigma\to0)\approx A-w\,(-TS)\f$ with \f$A\f$ = \c GetTotalEnergy and \f$w\f$ the
+    //! occupation rule's weight (\c AddEntropy).  THIS is the number a reaction energy (a voltage) wants from a smeared metal: \f$A\f$
+    //! itself carries the width's bias (Fermi-Dirac at kT 0.01 Ha: \f$A\f$ of bcc Li is 57 meV/atom below \f$E(\sigma\to0)\f$, QE,
+    //! OpenWork §3E).  nullopt when no smeared fill stamped a weight (an integer fill: then \f$A=E\f$ and there is nothing to extrapolate).
+    std::optional<double> GetSigmaToZeroEnergy() const;
+    //! The formula the weight came with ("(E+A)/2 ..."), for the report beside the number; empty when \c GetSigmaToZeroEnergy is nullopt.
+    const std::string& SigmaToZeroFormula() const [[clang::lifetimebound]] { return itsSigmaToZeroFormula; }
+
     double operator[](std::string_view name) const;   //!< a contribution's E; 0 if absent
     double Diagnostic(std::string_view name) const;   //!< a diagnostic;       0 if absent
     bool   Has(std::string_view name) const;
@@ -144,6 +157,8 @@ private:
     double RoleSum(EnergyRole a, EnergyRole b) const;
     std::vector<std::pair<std::string,EnergyTerm>> itsTerms;         //!< insertion-ordered; names unique
     std::vector<std::pair<std::string,double>>     itsDiagnostics;   //!< insertion-ordered; names unique
+    std::optional<double> itsSigmaToZeroWeight;    //!< the occupation rule's w (\c AddEntropy); nullopt = no smeared fill stamped one
+    std::string           itsSigmaToZeroFormula;   //!< ...and the formula it came with
 };
 
 } //namespace

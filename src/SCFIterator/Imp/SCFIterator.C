@@ -38,6 +38,17 @@ using std::ios;
 namespace qchem::SCFIterator
 {
 
+namespace
+{
+//! Stamp the fill's Mermin -TS into \a eb, WITH the occupation rule's sigma->0 weight when the fill was smeared (an integer or held fill
+//! has none: then A is E).  One helper for the three places the iterator stamps an energy, so none can forget the weight.
+template <class P> void StampEntropy(EnergyBreakdown& eb, const P& pol)
+{
+    if (const auto est=pol.SigmaToZero()) eb.AddEntropy(pol.EntropyTerm(), est->weight, est->formula);
+    else                                  eb.Add("MinusTS", pol.EntropyTerm(), EnergyRole::Entropy, 0.0);
+}
+} // namespace
+
 //! THE ROUNDOFF OF A WITHIN-BLOCK UNITARY ON D, relative to ‖D‖_F (DirectMinStep's carried E(t=0)).  D = C_occ C_occ† after C_occ → C_occ R
 //! (R unitary, the pseudo-canonical rotation) is the same D in exact arithmetic; in floating point each element picks up O(n ε) from the
 //! two products, which over the matrix is a few ε‖D‖_F (MEASURED Si k222: ~1e-15 relative, ≈ 5 ε).  1e4 ε (2.2e-12) leaves a margin of
@@ -647,7 +658,7 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
         if (useTaylor)
         {
             eb=*taylor;
-            eb.Add("MinusTS", itsOccPolicy->EntropyTerm(), EnergyRole::Entropy, 0.0);   // as TotalEnergy: -TS of THIS fill
+            StampEntropy(eb, *itsOccPolicy);   // as TotalEnergy: -TS of THIS fill
             // THE SITE MOMENTS ARE THE ITERATE'S (D_out), on every driver.  E_T's breakdown is E[D_in]'s, so its moments were the
             // MIXED D_in's while a field mixer's row carried D_out's: the same NiO iteration 1 read m_site 2.48 under D-Pulay and
             // 0.076 under Kerker, with the identical D_out (0.0761) on both -- a reporting split misread as "Kerker erases the
@@ -1416,7 +1427,7 @@ template <class T> EnergyBreakdown tSCFIterator<T>::TotalEnergyRead(const tDM_CD
     // TotalEnergy at a density the Hamiltonian was JUST refreshed at (tHamiltonian::Read: no refresh; a stale density THROWS).
     qchem::report::Phase censusPhase("energy"); qchem::report::Timed timed("scf: total energy, read at the last refresh (all terms)");
     EnergyBreakdown eb=itsHamiltonian->Read(nullptr, cd).GetTotalEnergy();
-    eb.Add("MinusTS", itsOccPolicy->EntropyTerm(), EnergyRole::Entropy, 0.0);
+    StampEntropy(eb, *itsOccPolicy);
     return eb;
 }
 
@@ -1426,7 +1437,7 @@ template <class T> EnergyBreakdown tSCFIterator<T>::TotalEnergy(const tDM_CD<T>*
     // and the XC energies both live under here (doc/ParallelAndOraclePlan.md 1.1).
     qchem::report::Phase censusPhase("energy"); qchem::report::Timed timed("scf: total energy (all terms)");
     EnergyBreakdown eb=itsHamiltonian->RefreshFor(nullptr, cd).GetTotalEnergy();   // the Hamiltonian AT cd (OOD V1.41)
-    eb.Add("MinusTS", itsOccPolicy->EntropyTerm(), EnergyRole::Entropy, 0.0);   // the Mermin -TS: an energy, not in any eigenvalue
+    StampEntropy(eb, *itsOccPolicy);   // the Mermin -TS: an energy, not in any eigenvalue
     return eb;
 }
 
