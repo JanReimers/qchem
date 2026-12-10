@@ -129,6 +129,7 @@ template class MOMRanking<dcmplx>;
 
 double OccupancyRule::kT() const         {return 0.0;}
 double OccupancyRule::LevelWidth() const {return 0.0;}
+std::optional<SigmaToZeroEstimate> OccupancyRule::SigmaToZero() const {return std::nullopt;}
 
 void IntegerOccupancy::Apply(BlockFill&) const {}   // BlockFill::Rule::Integer, levelTol 0: the defaults
 bool IntegerOccupancy::RequiresResolvedGap() const {return true;}
@@ -141,6 +142,10 @@ FermiOccupancy::FermiOccupancy(double kT) : itsKT(kT) {}
 void   FermiOccupancy::Apply(BlockFill& f) const {f.rule=BlockFill::Rule::Fermi; f.kT=itsKT;}
 double FermiOccupancy::kT() const                {return itsKT;}
 bool   FermiOccupancy::RequiresResolvedGap() const {return false;}
+std::optional<SigmaToZeroEstimate> FermiOccupancy::SigmaToZero() const
+{
+    return SigmaToZeroEstimate{0.5, "(E+A)/2 = A+TS/2: Fermi-Dirac, Sommerfeld, error O(kT^4)"};
+}
 
 // ------------------------------------------------------------------ the response weights (LinearResponsePlan E1)
 

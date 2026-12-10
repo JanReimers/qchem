@@ -607,6 +607,7 @@ void EmitStageSummary(const std::string& label, size_t s, size_t n, double kT,
               << std::setprecision(10)
               << " A=E-TS="<<E.GetTotalEnergy()<<" -TS="<<E["MinusTS"]
               << " E(internal)="<<(E.GetTotalEnergy()-E["MinusTS"])
+              << " Esigma0="<<E.GetSigmaToZeroEnergy().value_or(E.GetTotalEnergy())
               << std::setprecision(prec0) << std::endl;
 }
 

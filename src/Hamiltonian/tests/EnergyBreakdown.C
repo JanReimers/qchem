@@ -85,3 +85,37 @@ TEST(EnergyBreakdown, TheXCCertificateFailsClosed)
     good.AddXC(-0.1, std::nullopt, "fitted", false);
     EXPECT_FALSE(good.charge.xcRhoCertified) << "a second XC term in one breakdown must certify too";
 }
+
+// THE ZERO-WIDTH ESTIMATE (OpenWork §3E): a smeared fill stamps -TS WITH its rule's weight w, and E(sigma->0) = A - w(-TS) is combined in
+// ONE place.  No stamped weight (an integer fill) = no estimate: A is E.  One run has one rule, so two different weights refuse to merge.
+TEST(EnergyBreakdown, TheZeroWidthEnergyIsTheFreeEnergyLessTheRulesShareOfMinusTS)
+{
+    EnergyBreakdown e;
+    e.Add("Kinetic", 10.0, EnergyRole::Kinetic, 10.0);
+    e.Add("Een",    -30.0, EnergyRole::Potential, -30.0);
+    EXPECT_FALSE(e.GetSigmaToZeroEnergy()) << "an integer fill has no sigma->0 estimate";
+    EXPECT_TRUE(e.SigmaToZeroFormula().empty());
+
+    e.AddEntropy(-0.4, 0.5, "(E+A)/2");
+    const double A=10.0-30.0-0.4, E=A+0.4;
+    EXPECT_DOUBLE_EQ(e.GetTotalEnergy(), A) << "Etot stays the free energy A=E-TS";
+    ASSERT_TRUE(e.GetSigmaToZeroEnergy());
+    EXPECT_DOUBLE_EQ(*e.GetSigmaToZeroEnergy(), 0.5*(E+A));
+    EXPECT_EQ(e.SigmaToZeroFormula(), "(E+A)/2");
+    EXPECT_DOUBLE_EQ(e.GetElectronicEnergy(), 10.0-30.0) << "the entropy is in no role sum but the total";
+
+    EnergyBreakdown k2;                       // a second block's share (op+= merges the entropy and carries the weight)
+    k2.AddEntropy(-0.2, 0.5, "(E+A)/2");
+    e+=k2;
+    EXPECT_DOUBLE_EQ(e["MinusTS"], -0.6);
+    EXPECT_DOUBLE_EQ(*e.GetSigmaToZeroEnergy(), e.GetTotalEnergy()+0.3);
+
+    EnergyBreakdown plain;                    // a side with no weight adopts the other's
+    plain+=k2;
+    ASSERT_TRUE(plain.GetSigmaToZeroEnergy());
+    EXPECT_DOUBLE_EQ(*plain.GetSigmaToZeroEnergy(), -0.1);
+
+    EnergyBreakdown cold; cold.AddEntropy(-0.1, 0.0, "A");
+    EXPECT_THROW(e+=cold, std::logic_error) << "two occupation rules in one run";
+    EXPECT_THROW(e.AddEntropy(-0.1, 0.0, "A"), std::logic_error);
+}

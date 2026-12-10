@@ -138,6 +138,15 @@ struct OccupationConfig
     double levelTol     = 1e-4;
 };
 
+//! \brief A smearing rule's ZERO-WIDTH ESTIMATE: \f$E(\sigma\to0)\approx A-w\,(-TS)\f$, \f$A=E-TS\f$ the free energy the smeared SCF
+//! makes stationary.  The weight \f$w\f$ follows from the SHAPE of the rule's \f$f(\varepsilon)\f$ (its low-width expansion), so the rule
+//! states it; \c EnergyBreakdown::GetSigmaToZeroEnergy is the one place it is combined with an energy.  \c formula names it in the report.
+struct SigmaToZeroEstimate
+{
+    double      weight=0.0;
+    std::string formula;
+};
+
 //! \name The OCCUPANCY axis -- HOW a block's electron budget is distributed.
 //! Scalar-FREE: distributing a budget over levels never touches an orbital coefficient.
 //!@{
@@ -165,6 +174,8 @@ public:
     //! Asked by a fill that distributes a budget across several blocks itself (the ranked molecular reservoir), so a level the
     //! point group splits over irreps is shared exactly as one block's would be.
     virtual double LevelWidth() const;
+    //! The rule's \f$\sigma\to0\f$ estimate (\c SigmaToZeroEstimate); nullopt for an integer rule, whose \f$A\f$ IS \f$E\f$.
+    virtual std::optional<SigmaToZeroEstimate> SigmaToZero() const;
 };
 
 //! Prescribed integer count-down -- the aufbau/seed occupancy, and \c BlockFill's own default, so this is
@@ -213,6 +224,14 @@ public:
     //! of a q = 0 response is this limit exactly).  Bounded by \f$1/4kT\f$ everywhere.
     virtual double ResponseWeight(double en, double fn, double em, double fm) const override;
     virtual bool   RequiresResolvedGap() const override;   //!< false: bounded by 1/4kT
+    //! \brief \f$w=\tfrac12\f$, i.e. \f$E(\sigma\to0)\approx(E+A)/2=A+TS/2\f$.  DERIVATION (Sommerfeld; Gillan, J. Phys. Condens. Matter 1,
+    //! 689 (1989)): with \f$g\f$ the density of states at \f$\varepsilon_F\f$, a Fermi-Dirac fill gives
+    //! \f$E(T)=E_0+\tfrac{\pi^2}{6}g(kT)^2\f$ and \f$-TS=-\tfrac{\pi^2}{3}g(kT)^2\f$, so \f$A=E_0-\tfrac{\pi^2}{6}g(kT)^2\f$ and
+    //! \f$E_0=A-\tfrac12(-TS)+O(kT^4)\f$ (\f$A\f$ is variational in the density, so self-consistency does not move the \f$kT^2\f$ terms).
+    //! It needs \f$kT\f$ above the level spacing of the k mesh (a smooth DOS); on a gapped spectrum \f$-TS\to0\f$ and the estimate is \f$A\f$.
+    //! MEASURED (QE bcc Li PBE, kT 0.01 Ha, against \f$E(\sigma\to0,k\to\infty)\f$, `~/Code/qe-runs/Li/RECORD.md`): \f$A\f$ −55.7 / −57.1 meV
+    //! per atom at k8 / k12, this estimate +2.1 / −0.75.
+    virtual std::optional<SigmaToZeroEstimate> SigmaToZero() const override;
 private:
     double itsKT;
 };
@@ -303,6 +322,8 @@ public:
     virtual bool   HoldsStoredBlocks() const = 0;
     virtual bool   UseMOM()            const = 0;
     virtual double SmearingkT()        const = 0;   //!< 0 = integer fills; >0 = Fermi (Hartree)
+    //! The occupancy rule's \f$\sigma\to0\f$ estimate (\c OccupancyRule::SigmaToZero), stamped into the energy beside \f$-TS\f$; nullopt = no smearing.
+    virtual std::optional<SigmaToZeroEstimate> SigmaToZero() const = 0;
     //! The occupancy rule's degenerate-level width (\c OccupancyRule::LevelWidth): what a cross-block fill shares over.
     virtual double LevelWidth()        const = 0;
 
@@ -354,6 +375,7 @@ public:
     virtual bool   HoldsStoredBlocks() const override {return false;}
     virtual bool   UseMOM()            const override {return itsRanking->UsesReferences();}
     virtual double SmearingkT()        const override {return itsOccupancy->kT();}
+    virtual std::optional<SigmaToZeroEstimate> SigmaToZero() const override {return itsOccupancy->SigmaToZero();}
     virtual double LevelWidth()        const override {return itsOccupancy->LevelWidth();}
     virtual void   OnBlockFilled(const Irrep& q, const OrbitalView<T>& own) override
     {
@@ -389,6 +411,7 @@ public:
     virtual bool   HoldsStoredBlocks() const override {return true;}
     virtual bool   UseMOM()            const override {return false;}  // never rank a trial by overlap
     virtual double SmearingkT()        const override {return 0.0;}    // never re-smear a trial; −TS==0
+    virtual std::optional<SigmaToZeroEstimate> SigmaToZero() const override {return std::nullopt;}   // −TS==0: A is E
     virtual double LevelWidth()        const override {return 0.0;}    // a held fill reproduces the stored block: shares nothing
     //! The clock still ticks; the capture never fires (never from a trial state).
     virtual void   OnBlockFilled(const Irrep& q, const OrbitalView<T>&) override {this->itsState.CountFill(q);}

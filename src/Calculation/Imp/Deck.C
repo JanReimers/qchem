@@ -2289,6 +2289,7 @@ static std::string RunSummaryLine(const RunOutcome& out)
 {
     std::ostringstream os; os<<std::setprecision(12)<<"RUN converged="<<out.converged;
     if (out.energy) os<<" E="<<*out.energy;
+    if (out.energySigma0) os<<" Esigma0="<<*out.energySigma0;   // a smeared run: E is A=E-TS
     const json& r=out.run;
     if (r.is_object())
     {
@@ -2373,6 +2374,13 @@ template <class Calc, class SetupT> static void ConvergeNonPeriodic(const std::f
     if (out.energy) rec["results"]["energy"]=*out.energy;
     if (out.stopped) rec["results"]["stopped"]=out.summary;
     std::ofstream os(out.revision,std::ios::trunc); os<<rec.dump(2)<<"\n";
+}
+//! The converged state's energies into the outcome: \c energy (A under smearing) and, for a smeared fill, the zero-width \c energySigma0.
+static void SetEnergies(RunOutcome& out, const EnergyBreakdown& E)
+{
+    out.energy=E.GetTotalEnergy();
+    out.energySigma0=E.GetSigmaToZeroEnergy();
+    out.energySigma0Formula=E.SigmaToZeroFormula();
 }
 static void RunNonPeriodic(const RunSpec& spec, RunKind kind, const std::vector<SCFStage>& stages, std::shared_ptr<RunControl> control,
                            RunOutcome& out)
@@ -2482,7 +2490,7 @@ RunOutcome Run(RunSpec spec, Provenance prov, const std::filesystem::path& outDi
                        std::chrono::duration<double>(std::chrono::steady_clock::now()-tSCF).count());   // before postSCF: the SCF's own
     if (auto R=calc->Result())
     {
-        out.converged=true; out.energy=calc->LastIterateTerms().GetTotalEnergy();
+        out.converged=true; SetEnergies(out, calc->LastIterateTerms());
         out.summary="CONVERGED  "+calc->Diagnostics().Summary();
     }
     else out.summary=FailureSummary(R.Error());
@@ -2569,7 +2577,7 @@ RunOutcome Run(RunSpec spec, Provenance prov, const std::filesystem::path& outDi
                                   <<", last SCF "<<(L.scfConverged?"converged":"NOT converged");
             if (!L.failure.empty()) os<<"; FAILED: "<<L.failure;
             pr.summary=os.str();
-            if (auto R=calc->Result()) { out.converged=true; out.energy=calc->LastIterateTerms().GetTotalEnergy(); }   // the final-U SCF is now the run's answer
+            if (auto R=calc->Result()) { out.converged=true; SetEnergies(out, calc->LastIterateTerms()); }   // the final-U SCF is now the run's answer
             break;
         }
         case K::IndependentResponse:
@@ -2786,6 +2794,11 @@ RunOutcome Run(RunSpec spec, Provenance prov, const std::filesystem::path& outDi
         rec["results"]={{"converged",out.converged},{"postSCF",results},{"run",out.run}};
         if (refused) rec["results"]["refusedOnResources"]=Describe(refused->footprint, refused->room);
         if (out.energy) rec["results"]["energy"]=*out.energy;
+        if (out.energySigma0)   // a smeared run: `energy` is A=E-TS; a voltage reads this one
+        {
+            rec["results"]["energySigma0"]=*out.energySigma0;
+            rec["results"]["energySigma0Formula"]=out.energySigma0Formula;
+        }
         if (out.stopped) rec["results"]["stopped"]=out.summary;   // run control: resumable, and where the state went
         std::ofstream os(out.revision,std::ios::trunc); os<<rec.dump(2)<<"\n";
     }

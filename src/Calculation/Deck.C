@@ -300,6 +300,10 @@ struct RunOutcome
     bool                   converged = false;
     bool                   stopped   = false;     //!< a run-control command stopped it (resumable: rundeck exits 75); see \c SCFFailure::StoppedByUser
     std::optional<double>  energy;                //!< total energy (Ha) of the converged state
+    //! A SMEARED run's zero-width energy (Ha), \c EnergyBreakdown::GetSigmaToZeroEnergy, and its formula: what a reaction energy (a voltage)
+    //! reads, never \c energy, which is then the free energy \f$A=E-TS\f$ (OpenWork §3E).  nullopt on an integer fill (\c energy is \f$E\f$).
+    std::optional<double>  energySigma0;
+    std::string            energySigma0Formula;
     std::filesystem::path  revision;              //!< the resolved deck this run wrote: the record
     std::string            summary;               //!< the one-line verdict (or the failure reason)
     struct PostResult { std::string action; bool ok=true; std::string summary; };
