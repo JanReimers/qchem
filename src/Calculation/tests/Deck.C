@@ -27,6 +27,7 @@ import qchem.SolidState;          // StateFingerprint, CompareSolidFingerprints
 import qchem.SCFCap;              // BoundedSCF: the vlocRouting test builds the evaluator with one iteration
 import qchem.BasisSet.Gaussian.Lattice.GPWTolerances;   // AccuracyCalibration: the vlocRouting test states eta (no pilot)
 import qchem.Reporting;           // the filed run: its grids.audit* rows (the write-only gate)
+import qchem.Policy;              // policy::Rows: the run report's policy rows, in the saved record
 import qchem.Parallel;            // ScopedWorkerThreads, WorkerThreads, BlasThreads: the run's threads key
 // Two runs of the same deck agree to roundoff, not to the bit: a threaded reduction may sum in a different order on each run
 // (7 ULP measured at 6 OpenMP threads on the 2026-12-08 cloud box).  User ruling 2026-12-08: fix the claim, not the summation order.
@@ -706,6 +707,13 @@ TEST(Deck, ASetupRefusalIsTheRunsOutcomeAndItsRecordNamesThePolicy)
     ASSERT_TRUE(rec.contains("results")) << "the refused run's record files its verdict";
     EXPECT_EQ(rec["results"]["refused"]["policy"], "ElectronCount");
     EXPECT_FALSE(rec["results"]["converged"].get<bool>());
+    {   // the refusal's own policy row rides in the record's run report (lane B 2026-12-09)
+        const report::json full=report::json::parse(std::ifstream(out.revision));
+        ASSERT_TRUE(full.at("results").contains("report"));
+        const auto rows=policy::Rows(full.at("results").at("report"), "ElectronCount");
+        ASSERT_FALSE(rows.empty()) << "the refused run's report files the refusing policy";
+        EXPECT_EQ(rows.back().value("verdict",""), "refuse") << rows.back().dump();
+    }
     try { (void)deck::Build(spec); FAIL() << "Build carries no refusal in its signature: it throws it"; }
     catch (const std::runtime_error& e) { EXPECT_NE(std::string(e.what()).find("policy ElectronCount"), std::string::npos) << e.what(); }
 }
@@ -1996,6 +2004,26 @@ TEST(Deck, AMoleculeDeckRunsWritesItsRecordAndEqualsTheSameRunBuiltByHand)
     EXPECT_EQ(rec.at("provenance").at("basisChecksum").get<std::string>().size(),16u);
     deck::RunSpec again; deck::FromJson(deck::LoadDeck(out.revision,"t"),again);
     EXPECT_EQ(deck::ToJson(again), deck::ToJson(spec)) << "the record reloads to the deck that ran";
+    // THE RUN REPORT IN THE RECORD (lane B 2026-12-09): the run's own report, copied as the run ends, so a reader of the saved file checks
+    // the mesh choice at the live report's paths: the built mesh, the pilot's verdict, the timing ledger, the policy rows.
+    {
+        const report::json full=report::json::parse(std::ifstream(out.revision));
+        ASSERT_TRUE(full.at("results").contains("report")) << "the record carries the run report";
+        const report::json& rep=full.at("results").at("report");
+        const report::json& mesh=rep.at("hamiltonian").at("nonlinearMesh");
+        EXPECT_GT(mesh.at("points").get<long>(), 0);
+        EXPECT_NE(mesh.at("partition").get<std::string>().find("Becke"), std::string::npos) << mesh.dump();
+        EXPECT_TRUE(rep.at("gridPilot").at("settled").is_boolean());
+        EXPECT_TRUE(rep.at("gridPilot").contains("mesh"));
+        EXPECT_GT(rep.at("timing").at("setup: molecular XC mesh build (invariant points + the image check)").at("calls").get<long>(), 0);
+        EXPECT_FALSE(policy::Rows(rep, "MolecularQuadratureMeshClimbs").empty()) << "the policy rows ride along";
+        // a COPY, not a rebuild: the same ledger the filed run holds
+        std::string key;
+        for (auto it=report::GlobalReport().begin(); it!=report::GlobalReport().end(); ++it)
+            if (it.key().rfind(out.revision.stem().string()+"@",0)==0) key=it.key();
+        ASSERT_FALSE(key.empty()) << "the run was filed under its revision stem";
+        EXPECT_EQ(rep.at("timing"), report::GlobalReport().at(key).at("timing"));
+    }
 
     // the SAME run through the facade: the deck path adds nothing
     auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(StructureData::GetMolecule("H2O"), spec.opts, spec.accel)).TakeValue();

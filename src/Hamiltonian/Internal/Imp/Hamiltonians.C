@@ -139,6 +139,7 @@ BasisSet::FitQuadrature HandedInQuadrature(const XCQuadrature& q, const qcMesh::
     {
         qchem::report::Scope here("nonlinearMesh");
         qchem::report::Set("xcQuadrature", "handed in, built by "+q.builtBy);
+        qchem::report::Set("points", (long)q.quadrature.size());   // the console line's count, in the report too: a pilot-settled solid's mesh size
     }
     std::cout<<"[XC quadrature] handed in, built by "<<q.builtBy<<" ("<<q.quadrature.size()<<" points): not rebuilt"<<std::endl;
     return q.quadrature;   // a FoldedMesh copy shares its shared_ptr<const Mesh>: no point is copied

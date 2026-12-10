@@ -18,9 +18,9 @@ export namespace qchem::policy
     //! the paper's exact min().  (The smoothed minimum is OpenWork's parked row: our own variant, its own name.)
     std::optional<std::string> PartitionForcesRefusal(const qcMesh::MeshParams& mp);
     //! \brief POLICY PartitionPeriodicCost: WARN AND RUN.  A size adjustment widens the periodic gather: its admission bound holds one
-    //! factor per image, and a shifted pair's factor reaches farther, so the gather keeps many more images per point.  MEASURED
-    //! 2026-12-08 (a Na/F cell of ~6 bohr edges, order 3, eps 1e-6): 732 images per point unshifted, 6,887 Treutler-Ahlrichs (×9.4),
-    //! 19,575 Becke's Bragg-Slater (×27); Laqua's normalisation alone changes nothing.  The answer is right; the partition's build and
-    //! every site share cost that much more.  Files the row on a solid only (a molecule has no image gather); silent for no shift.
+    //! factor per image, and a shifted pair's factor reaches farther, so the gather keeps more images per point.  The warning quotes the
+    //! MEASURED mesh-build time per point against the unshifted partition's (doc/Records/PartitionTable.md §5, 2026-12-09, under the tight
+    //! bound): Bragg-Slater ×9-13 (MgO unsettled in 2 h, up to ×39), Treutler-Ahlrichs ×3-7; Laqua's normalisation alone changes nothing.
+    //! The answer is right; the build costs that much more.  Files the row on a solid only (a molecule has no image gather); silent for no shift.
     void PeriodicPartitionCost(const qcMesh::MeshParams& mp);
 }

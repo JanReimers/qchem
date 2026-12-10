@@ -2256,6 +2256,19 @@ static std::string FailureSummary(const SCFFailure& f)
           : f.why==SCFFailure::Why::StoppedByUser   ? "STOPPED (resumable): " : "NOT converged: ")+f.details;
 }
 
+//! THE RUN REPORT IN THE RECORD (OpenWork partition row NEXT, lane B 2026-12-09): the run's own report document, as the run wrote it, is
+//! copied into the record's \c results.report, so a reader of the saved file checks a choice (the built mesh, the pilot's verdict, the
+//! timing ledger, every policy row) at the SAME paths the live report has -- no fact rebuilt by hand (CLAUDE.md run report rules).  Called
+//! once, as the run ends (after the deck's \c timing section): nested runs (a seed's bootstrap) keep their own reports, as in GlobalReport.
+static void FileRunReport(const std::filesystem::path& revision)
+{
+    if (qchem::report::Depth()==0) return;
+    using ordered=qchem::report::json;   // ordered: the report's sections stay in the order the run wrote them
+    std::ifstream in(revision); ordered rec=ordered::parse(in); in.close();
+    rec["results"]["report"]=qchem::report::CurrentRunReport();
+    std::ofstream os(revision,std::ios::trunc); os<<rec.dump(2)<<"\n";
+}
+
 //! A run REFUSED by its setup or its build: the outcome says so and the record (already claimed) files it -- no SCF ran.
 static void FileRefusal(RunOutcome& out, const std::string& policy, const std::string& reason)
 {
@@ -2460,6 +2473,7 @@ RunOutcome Run(RunSpec spec, Provenance prov, const std::filesystem::path& outDi
     {
         RunNonPeriodic(spec, kind, stages, control, out);
         deckTiming.Report();   // the run's `timing`, at its root, as the solid's
+        FileRunReport(out.revision);
         if (out.run.is_object()) std::cout<<"["<<stem<<"] "<<RunSummaryLine(out)<<std::endl;
         return out;
     }
@@ -2472,6 +2486,7 @@ RunOutcome Run(RunSpec spec, Provenance prov, const std::filesystem::path& outDi
     if (!prepared)
     {   // REFUSED by the setup: the outcome says so and the record (claimed above) files it -- no SCF ran, so no postSCF action did either
         FileRefusal(out, prepared.Error().policy, prepared.Error().reason);
+        FileRunReport(out.revision);   // its policy rows: why it refused
         return out;
     }
     std::unique_ptr<SolidCalculation> calc=prepared.TakeValue();   // not const: the split replaces run #1 by run #2
@@ -2789,6 +2804,7 @@ RunOutcome Run(RunSpec spec, Provenance prov, const std::filesystem::path& outDi
         if (out.stopped) rec["results"]["stopped"]=out.summary;   // run control: resumable, and where the state went
         std::ofstream os(out.revision,std::ios::trunc); os<<rec.dump(2)<<"\n";
     }
+    FileRunReport(out.revision);
     return out;
 }
 

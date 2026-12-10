@@ -750,8 +750,8 @@ TEST(SolidSetup, ARefusalNamesTheDeckKeysAndHowToFixIt)
     { RunOptions o=base; o.spin=SpinGroup::Polarized; o.imposeSymmetry=true; refused(o, "StatedMagneticOrdering", "spins"); }
 }
 
-// POLICY PartitionPeriodicCost (lane B 2026-12-08): a size-adjusted site partition on a solid RUNS, and files a Warn row with the measured
-// widening of the image gather; an unshifted one files nothing.
+// POLICY PartitionPeriodicCost (lane B 2026-12-08; text 2026-12-09): a size-adjusted site partition on a solid RUNS, and files a Warn row with
+// the measured per-point cost of the widened image gather; an unshifted one files nothing.
 TEST(SolidSetup, ASizeAdjustedPartitionOnASolidRunsAndWarnsOfItsGatherCost)
 {
     const auto si=Materials::Get("Si_diamond");
@@ -765,7 +765,8 @@ TEST(SolidSetup, ASizeAdjustedPartitionOnASolidRunsAndWarnsOfItsGatherCost)
         if (shift==qcMesh::PartitionShift::None) { EXPECT_TRUE(rows.empty()); continue; }
         ASSERT_EQ(rows.size(), 1u);
         EXPECT_EQ(rows[0].value("verdict",""), "warn") << rows[0].dump();
-        EXPECT_NE(rows[0].dump().find("x9.4"), std::string::npos) << rows[0].dump();
+        // it quotes the MEASURED per-point build cost (Records/PartitionTable.md §5), not the loose bound's image count
+        EXPECT_NE(rows[0].dump().find("Treutler-Ahlrichs mesh build measured x2.8-6.7"), std::string::npos) << rows[0].dump();
     }
 }
 

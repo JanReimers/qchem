@@ -77,26 +77,31 @@ Only move off the default where a rule in section 2 covers the structure, and sa
 
 ## 4. Check the choice in the run report
 
-Read the report, never the console, where a GUI or agent consumes the run (CLAUDE.md: "A GUI/binding must READ the report").  In
-process: `qchem::report::GlobalReport()` (the filed run, after `End()`), or `CurrentRunReport()` during it.  Paths (both kinds of
-run; the console renders the same tree, so the console line is given too):
+Read the report, never the console (CLAUDE.md: "A GUI/binding must READ the report").  Since 2026-12-09 the SAVED record carries the
+run's whole report: `rundeck` copies it, as the run ends, into `results.report` of `<name>.rNNN.json`, a verbatim copy of what the run
+wrote (key order kept), so every path below works on the saved file as on the live report (in process: `qchem::report::GlobalReport()`
+after `End()`, `CurrentRunReport()` during the run).  Paths are relative to `results.report`; the console renders the same tree.
 
-| fact | report path | console |
+| fact | path under `results.report` | console |
 |---|---|---|
-| the partition the mesh was built with | `hamiltonian.nonlinearMesh.partition` (a name, e.g. "Becke 1988 cell, order 3, Becke 1988 size adjustment (Bragg-Slater radii)"); after a pilot re-convergence, `gridPilot.reconvergences.<n>.hamiltonian.nonlinearMesh.partition` | `hamiltonian ▸ nonlinearMesh` ` partition ...` |
-| the mesh's points | `...nonlinearMesh.points` (and `nRadial`, `L`, `angular`, `dropped`) | ` points N`; `[Becke grid] ... points=N` per build |
+| the partition the mesh was built with | `hamiltonian.nonlinearMesh.partition` (a name, e.g. "Becke 1988 cell, order 3, Treutler-Ahlrichs 1995 size adjustment (Bragg-Slater radii)") | `hamiltonian ▸ nonlinearMesh` ` partition ...` |
+| the ENTRY mesh's points | `hamiltonian.nonlinearMesh.points` (and `nRadial`, `L`, `angular`, `dropped`): the mesh the run STARTED on, before any pilot climb | ` points N` |
+| the SETTLED mesh, molecule | `gridPilot.rounds[n].hamiltonian.nonlinearMesh` `{partition, points, nRadial, L}` (the last round's) | `[Becke grid] ... points=N` per build |
+| the SETTLED mesh, solid | `gridPilot.reconvergences[n].hamiltonian.nonlinearMesh.points` (with `xcQuadrature`: "handed in, built by the reference 'Becke climb: Becke (nR=..., L=...)'"); its partition is the stated one (a pilot climbs nRadial and L only; gate `SolidSetup.ACalibratedBeckeRecipeKeepsTheStatedPartition`) | `[XC quadrature] handed in ... (N points)` |
 | did the climb reach eps | `gridPilot.settled` (true/false), `gridPilot.mesh` (the settled mesh's name), `gridPilot.auditRounds` | `gridPilot` ` settled true` |
 | per-build cost | `timing["setup: becke mesh build"]` (solid) or `timing["setup: molecular XC mesh build (invariant points + the image check)"]` (molecule): `{seconds, calls, perCall, first, restPerCall, min, max, phases}` | `[timing]` ` setup: becke mesh build [xN, first F s, rest R s/call]` |
-| the size-adjusted periodic warning | a row `{name: "PartitionPeriodicCost", decided, verdict: "warn", reason}` in a `policy` array; find it with `qchem::policy::Rows(run, "PartitionPeriodicCost")` (it walks every `policy` scope) | `policy` ` name PartitionPeriodicCost` |
-| the stated recipe (also in the SAVED record) | `run.mesh.partition` `{cell, normalisation, shift, laquaRCut}` in `<name>.rNNN.json` | - |
+| the size-adjusted periodic warning | a row `{name: "PartitionPeriodicCost", decided, verdict: "warn", reason}` in a `policy` array (it quotes the measured per-point cost, section 2); every policy row the run met is in some `policy` array: `qchem::policy::Rows(report, "PartitionPeriodicCost")` walks them all | `policy` ` name PartitionPeriodicCost` |
+| the stated recipe | `run.mesh.partition` `{cell, normalisation, shift, laquaRCut}` (the record's `run` block, outside `results`) | - |
+| walls | `results.run.setupSeconds`, `results.run.scfSeconds` (outside `results.report`) | `RUN ... setup_s= scf_s=` |
 
 What to compare: per-build cost / points gives the per-point price (x1 plain; a shift on a cell costs x3-13).  A run that is
-`settled: false` reports the ladder's top, not a measured count.  On a cell compare `run.setupSeconds + run.scfSeconds` of the saved
-record (the console `[wall]` also counts a heavy-slot queue).
+`settled: false` reports the ladder's top, not a measured count.  On a cell compare `results.run.setupSeconds + scfSeconds` (the
+console `[wall]` also counts a heavy-slot queue).  Records written before 2026-12-09 have no `results.report`: only the stated
+partition and the walls.
 
-**Gap (2026-12-09):** `rundeck`'s saved record holds only the stated `run.mesh.partition` and the setup/SCF seconds.  The built
-mesh's points, `gridPilot.settled`, the timing ledger and the policy rows live only in the in-process report, so a reader of the saved
-record alone cannot check a partition choice.
+Not in the record: a nested run's own report (a molecule's pilot references and Coulomb-audit reference run as sub-runs, filed beside
+the run in `GlobalReport()`, not inside it), and the console-only `[Becke grid]` line's per-build details (`dropped`, `nDirs`) for
+the solid pilot's reference builds.
 
 ## 5. Where the evidence stops
 
