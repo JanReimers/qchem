@@ -2065,6 +2065,25 @@ TEST(Deck, AMoleculeDeckRunsWritesItsRecordAndEqualsTheSameRunBuiltByHand)
             if (it.key().rfind(out.revision.stem().string()+"@",0)==0) key=it.key();
         ASSERT_FALSE(key.empty()) << "the run was filed under its revision stem";
         EXPECT_EQ(rep.at("timing"), report::GlobalReport().at(key).at("timing"));
+        // THE NESTED RUNS beside it (lane B 2026-12-10): the pilot's reference runs filed their own reports; the record carries them under
+        // their GlobalReport keys, each naming the run it began in, so what a reference built (its mesh) is in the saved file too.
+        const report::json& subs=full.at("results").at("subRuns");
+        ASSERT_TRUE(subs.is_object());
+        size_t pilotReferences=0;
+        for (auto it=subs.begin(); it!=subs.end(); ++it)
+        {
+            ASSERT_TRUE(report::GlobalReport().contains(it.key())) << "a copy of a filed run, under its key: " << it.key();
+            EXPECT_EQ(it.value(), report::GlobalReport().at(it.key())) << "a COPY, not a rebuild: " << it.key();
+            ASSERT_TRUE(it.value().at("filed").contains("parent")) << it.key();
+            const std::string parent=it.value().at("filed").at("parent").get<std::string>();
+            EXPECT_TRUE(parent==key || subs.contains(parent)) << it.key() << " began in " << parent << ", neither this run nor a run beside it";
+            if (it.value().contains("reference") && it.value().at("reference").at("by")=="gridPilot")
+            {
+                ++pilotReferences;
+                EXPECT_GT(it.value().at("hamiltonian").at("nonlinearMesh").at("points").get<long>(), 0) << it.key();
+            }
+        }
+        EXPECT_GT(pilotReferences, 0u) << "the grid pilot's reference runs are in the record: " << subs.dump().substr(0, 400);
     }
 
     // the SAME run through the facade: the deck path adds nothing

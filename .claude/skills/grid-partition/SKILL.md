@@ -100,9 +100,14 @@ What to compare: per-build cost / points gives the per-point price (x1 plain; a 
 console `[wall]` also counts a heavy-slot queue).  Records written before 2026-12-09 have no `results.report`: only the stated
 partition and the walls.
 
-Not in the record: a nested run's own report (a molecule's pilot references and Coulomb-audit reference run as sub-runs, filed beside
-the run in `GlobalReport()`, not inside it), and the console-only `[Becke grid]` line's per-build details (`dropped`, `nDirs`) for
-the solid pilot's reference builds.
+The NESTED runs (since 2026-12-10): a pilot's reference runs, an audit's reference (the molecule's `coulombAudit`, the solid's
+`gridPilot` comparisons) and a seed's bootstrap file their own reports.  The record carries them in `results.subRuns`, keyed as in
+`GlobalReport()` (`<name>@<startTime>#<seq>`), each naming the run it began in at `filed.parent` and who started it at
+`reference` {by, parent, at, ...}.  What a reference BUILT is there: its `hamiltonian.nonlinearMesh` and, for a solid pilot's
+reference, every field of its console `[Becke grid]` line at its `hamiltonian.nonlinearMesh` (`nRadial`, `L`, `nDirs`, `points`,
+`dropped`, `partition`; a Si pilot's 15 builds all matched, 2026-12-10).  Under an imposed group the fold's line files `foldOps`,
+`orbits` (and `flipFixedPoints` for a magnetic group) in the same scope, and a replaced angular rule files `angularRequested` /
+`angularReplacedBecause`.  Records written before 2026-12-10 have no `subRuns`.
 
 ## 5. Where the evidence stops
 

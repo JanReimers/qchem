@@ -138,6 +138,26 @@ json& CurrentRunReport()
 
 const json& GlobalReport() { return g_global; }
 
+json NestedRuns()
+{
+    json out = json::object();
+    if (g_stack.empty()) return out;
+    // A nested run ends before its parent, so a child is filed BEFORE the run it began in: walk g_global from the newest entry back,
+    // adding each run whose parent is the current run or a run already added.  Then restore End order.
+    std::set<std::string> family{g_stack.back().key};
+    std::vector<std::pair<std::string, const json*>> found;
+    for (auto it = g_global.rbegin(); it != g_global.rend(); ++it)
+    {
+        const json& run = it.value();
+        if (!run.contains("filed") || !run.at("filed").contains("parent")) continue;
+        if (!family.contains(run.at("filed").at("parent").get<std::string>())) continue;
+        family.insert(it.key());
+        found.emplace_back(it.key(), &run);
+    }
+    for (auto it = found.rbegin(); it != found.rend(); ++it) out[it->first] = *it->second;
+    return out;
+}
+
 void ClearGlobal()
 {
     assert(g_stack.empty() && "ClearGlobal() while a run is open");
@@ -162,6 +182,7 @@ void Begin(const std::string& name, const std::string& startTime)
     // The run says what it is at its own root, so a copy of the document (the deck's saved record) keeps the readable stamp
     // without its GlobalReport key.
     ctx.doc["filed"] = json{{"name", name}, {"startTime", startTime}, {"seq", seq}};
+    if (!g_stack.empty()) ctx.doc["filed"]["parent"] = g_stack.back().key;   // a nested run: the run it began in (NestedRuns follows it)
     ctx.savedCursor = std::move(g_cursor);        // a nested run must not corrupt the outer cursor
     ctx.t0ns        = nowNs();                    // the run's own zero -- every item is stamped against it
     g_cursor.clear();                             // ...it starts at its own run root

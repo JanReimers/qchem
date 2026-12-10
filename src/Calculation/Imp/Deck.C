@@ -2301,13 +2301,16 @@ static std::string FailureSummary(const SCFFailure& f)
 //! THE RUN REPORT IN THE RECORD (OpenWork partition row NEXT, lane B 2026-12-09): the run's own report document, as the run wrote it, is
 //! copied into the record's \c results.report, so a reader of the saved file checks a choice (the built mesh, the pilot's verdict, the
 //! timing ledger, every policy row) at the SAME paths the live report has -- no fact rebuilt by hand (CLAUDE.md run report rules).  Called
-//! once, as the run ends (after the deck's \c timing section): nested runs (a seed's bootstrap) keep their own reports, as in GlobalReport.
+//! once, as the run ends (after the deck's \c timing section).  The runs NESTED in it (a pilot's reference runs, an audit's reference, a
+//! seed's bootstrap) file their own reports, as in GlobalReport; they are copied beside it, into \c results.subRuns under their
+//! GlobalReport keys (unique, each naming its parent in \c filed.parent), so the record holds what they built too (lane B 2026-12-10).
 static void FileRunReport(const std::filesystem::path& revision)
 {
     if (qchem::report::Depth()==0) return;
     using ordered=qchem::report::json;   // ordered: the report's sections stay in the order the run wrote them
     std::ifstream in(revision); ordered rec=ordered::parse(in); in.close();
     rec["results"]["report"]=qchem::report::CurrentRunReport();
+    rec["results"]["subRuns"]=qchem::report::NestedRuns();
     std::ofstream os(revision,std::ios::trunc); os<<rec.dump(2)<<"\n";
 }
 

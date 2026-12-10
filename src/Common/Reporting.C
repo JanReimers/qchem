@@ -44,8 +44,15 @@ json& CurrentRunReport();
 
 //! Every run ever begun, keyed "<name>@<startTime>#<seq>" (the GUI/HDF5 record).  The key is UNIQUE in the process; a
 //! reader finds a run by the prefix "<name>@" and takes the LAST match as the newest (the object keeps End order).  Each
-//! run's root also says what it is: \c filed {name, startTime, seq}.
+//! run's root also says what it is: \c filed {name, startTime, seq}, plus \c parent (the key of the run that was open when it
+//! began) for a NESTED run.
 const json& GlobalReport();
+
+//! The runs NESTED in the current run that have already ended: every filed run whose \c filed.parent chain reaches the current
+//! run, keyed as in GlobalReport, in the order they ended (a pilot's reference runs, an audit's reference, a seed's bootstrap).
+//! What a copy of the current run (a saved record) carries beside it, so the nested runs' facts are not left behind in the
+//! process.  An empty object when no run is open or none nested.
+json NestedRuns();
 
 //! Drop all accumulated runs from GlobalReport (a test/utility hook, like Cache::Clear;
 //! also the seam a long-lived process uses to bound retention).  No run may be open.
