@@ -209,7 +209,8 @@ TEST(GPW_Li, Γ_Becke_Imp_RefusesAFirstIterateBelowTheFreeAtoms)
 // code-vs-code at a FIXED mesh, never "E(sigma->0) is width-independent" (that needs k16: QE's own k8 pair is 6 meV apart).
 namespace
 {
-nlohmann::json LiPBEDeck(double kT)
+//! The deck at Fermi-Dirac \a kT, or with \a smearing (a `scf.smearing` object) when it is not null.
+nlohmann::json LiPBEDeck(double kT, const nlohmann::json& smearing=nullptr)
 {
     const double h=3.2503289343563244;   // a = 3.44 A, as QE's celldm(1) 6.500658
     return {
@@ -219,12 +220,13 @@ nlohmann::json LiPBEDeck(double kT)
         {"imposeSymmetry",true},{"xc",{{"mesh",{{"cellKind","Becke"}}}}},
         {"solid",{{"tolerances",{{"rasterX",8.0},{"vlocRasterX",8.0},{"xcRasterX",8.0}}}}},
         {"accuracy",0},
-        {"scf",{{"NMaxIter",100},{"minDeltaRhoPerElectron",1e-7},{"smearingkT",kT}}}};
+        {"scf", smearing.is_null() ? nlohmann::json{{"NMaxIter",100},{"minDeltaRhoPerElectron",1e-7},{"smearingkT",kT}}
+                                   : nlohmann::json{{"NMaxIter",100},{"minDeltaRhoPerElectron",1e-7},{"smearing",smearing}}}}};
 }
 struct Smeared { double A, E0; };
-Smeared RunLiPBE(double kT, const std::string& tag)
+Smeared RunLiPBE(double kT, const std::string& tag, const nlohmann::json& smearing=nullptr)
 {
-    qchem::deck::RunSpec spec; qchem::deck::FromJson(LiPBEDeck(kT), spec);
+    qchem::deck::RunSpec spec; qchem::deck::FromJson(LiPBEDeck(kT, smearing), spec);
     const fs::path dir=fs::temp_directory_path()/("qchem_it_li_sigma0_"+tag+"_"+std::to_string(::getpid()));
     fs::remove_all(dir);
     qchem::deck::Provenance pv; pv.codeVersion="it";
@@ -252,4 +254,21 @@ TEST(GPW_Li, k666_Becke_PBE_Imp_Smear_TheZeroWidthEnergyMatchesQE_Long)
     // A moves 3.5x more than E(sigma->0) between the widths, in both codes: the free energy's kT^2 bias, removed.
     EXPECT_NEAR((a.A-b.A)/-1.97896e-3, 1.0, 0.06);
     EXPECT_NEAR(a.E0-b.E0, -0.56146e-3, 3e-5) << "E(sigma->0) moves with the width as QE's does (the k6 k error), 1 meV";
+}
+
+// METHFESSEL-PAXTON (order 1) AND COLD SMEARING on the same deck, sigma 0.01 Ha, against QE's `mp` / `mv` at degauss 0.02 Ry, k6
+// (~/Code/qe-runs/Li/smear/scf_400_k6_{mp,mv}_0.02.out), per atom:  QE A(mv) -7.47230249, -TS -0.67753 mHa; A(mp) -7.47215591,
+// -TS -0.55745 mHa; A(fd, kT 0.01) -7.47512659.  The basis moves the absolute energies, so the gate compares each flavour's -TS and its
+// A minus the Fermi-Dirac A at the same mesh, both codes.  MEASURED 2026-12-10 (lane H, stated grids): -TS mv -0.66496 / mp -0.54743 mHa
+// (-1.9 / -1.8 %); A(mv) - A(fd) 2.7617 mHa (QE 2.8241), A(mp) - A(fd) 2.9007 (QE 2.9707).  Their E(sigma->0) IS A (weight 0).
+TEST(GPW_Li, k666_Becke_PBE_Imp_Smear_ColdAndMethfesselPaxtonMatchQE_Long)
+{
+    const Smeared fd=RunLiPBE(0.01, "fd");
+    const Smeared mv=RunLiPBE(0.01, "mv", {{"kind","mv"},{"width",0.01}});
+    const Smeared mp=RunLiPBE(0.01, "mp", {{"kind","mp"},{"width",0.01},{"order",1}});
+    EXPECT_EQ(mv.E0, mv.A) << "cold smearing's zero-width estimate is A itself";
+    EXPECT_EQ(mp.E0, mp.A) << "MP order 1's zero-width estimate is A itself";
+    std::cout<<std::setprecision(10)<<"[sigma->0] A(mv)-A(fd) "<<mv.A-fd.A<<"  A(mp)-A(fd) "<<mp.A-fd.A<<std::endl;
+    EXPECT_NEAR((mv.A-fd.A)/2.82410e-3, 1.0, 0.05) << "cold vs Fermi-Dirac at the same mesh, as QE";
+    EXPECT_NEAR((mp.A-fd.A)/2.97068e-3, 1.0, 0.05) << "MP1 vs Fermi-Dirac at the same mesh, as QE";
 }

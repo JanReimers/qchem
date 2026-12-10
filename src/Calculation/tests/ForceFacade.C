@@ -709,6 +709,67 @@ TEST(HamiltonianForces, OnPlaneWavesTheWholeForceIsTheFiniteDifferenceOfTheRecon
     }
 }
 
+// A SMEARED FREE ENERGY'S FORCE, EVERY FLAVOUR (2026-12-10, OpenWork §2 "Fermi smearing, finished"): A = E - TS is variational in the
+// orbitals AND the occupations for Fermi-Dirac, Methfessel-Paxton and cold smearing alike (qchem.Smearing: w' = y delta), so its force is
+// the same Hellmann-Feynman sum with the smeared D, and -dA/dR of the RE-CONVERGED A must match it.  The distorted two-atom Si cell of the
+// gate above, plane waves (no Pulay term, no egg box: the FD is exact to its h^2), sigma 0.03 Ha: Si's ~0.02 Ha frontier is fractional
+// there for every flavour, so -TS is genuinely nonzero (asserted).  MP order 1 puts NEGATIVE occupations into D.
+TEST(HamiltonianForces, ASmearedFreeEnergysForceIsItsFiniteDifferenceForEveryFlavour)
+{
+    const double a=10.26, hf=0.5*a;
+    Matrix3D<double> Amat(0.0,hf,hf,  hf,0.0,hf,  hf,hf,0.0);
+    UnitCell cell(Amat);
+    cell.AddAtom(14,rvec3_t(0.0,0.0,0.0));
+    cell.AddAtom(14,rvec3_t(0.27,0.24,0.26));
+    std::vector<rvec3_t> R; cell.ForEachSite([&](int, const rvec3_t& r, bool){ R.push_back(r); });
+    using K=Smearing::Kind;
+    for (const Smearing& sm : {Smearing{K::FermiDirac,0.03,1}, Smearing{K::MarzariVanderbilt,0.03,1}, Smearing{K::MethfesselPaxton,0.03,1}})
+    {
+        SCFParams p; p.NMaxIter=80; p.MinΔρPerElectron=1e-8; p.MinΔE=std::nullopt; p.MinΔFD=std::nullopt; p.MinVirial=std::nullopt; p.MinFD=std::nullopt;
+        p.SmearingKind=sm.kind; p.SmearingkT=sm.width; p.SmearingOrder=sm.order;
+        auto run=[&](const UnitCell& c)
+        {
+            RunOptions o; o.Nelec=8; o.species={{"Si",4}}; o.solid.densityEcut=20.0; o.label="pw smeared forces";
+            o.solid.orbitalBasis=RunOptions::Solid::OrbitalBasis::PlaneWave; o.solid.planeWaveEcut=4.0;
+            o.scf=p;
+            auto r=SolidCalculation::Prepare(SolidSetup::Resolve(Lattice_3D(c, ivec3_t(1,1,1)), {.data=BasisSet::Gaussian::BasisSetData::SIPP_SR}, o)).TakeValue();
+            (void)r->Converge();
+            return r;
+        };
+        const auto c0=run(cell);
+        ASSERT_TRUE(c0->Result()) << sm.Name();
+        const double mTS=c0->LastIterateTerms()["MinusTS"];
+        EXPECT_GT(std::fabs(mTS), 1e-5) << sm.Name() << ": the frontier must be fractional for the gate to test the smearing";
+        rvec3vec_t F(R.size(), rvec3_t(0,0,0));
+        for (const auto& t : ForceFacadeTests::TermForces(*c0))
+        {
+            ASSERT_TRUE(t.missing.empty()) << t.label << ": " << t.missing;
+            for (size_t A=0;A<R.size();A++) F[A]+=t.F[A];
+        }
+        const double h=1e-3;
+        const size_t A=1;
+        for (int k=0;k<3;k++)
+        {
+            auto E=[&](double s)
+            {
+                auto Rs=R; (k==0 ? Rs[A].x : k==1 ? Rs[A].y : Rs[A].z)+=s;
+                std::shared_ptr<Structure> m=cell.Clone(); m->MoveSites(Rs);
+                const auto c=run(dynamic_cast<const UnitCell&>(*m));
+                EXPECT_TRUE(c->Result());
+                return c->Result() ? c->Result()->Energy() : 0.0;   // A = E - TS: what the smeared SCF made stationary
+            };
+            // RICHARDSON: (4 FD(h/2) - FD(h))/3 cancels the FD's h^2 E'''/6.  MEASURED 2026-12-10: cold smearing's plain central difference
+            // missed by 9.2e-7 / 2.3e-7 / 5.6e-8 at h = 2e-3 / 1e-3 / 5e-4 (exactly h^2: the analytic force is right, E''' is ~200x
+            // Fermi-Dirac's at this sparse Gamma spectrum, whose levels the narrower MV / MP functions resolve); FD's own miss was 1.4e-9.
+            const double fdh=-(E(h)-E(-h))/(2*h), fdh2=-(E(0.5*h)-E(-0.5*h))/h, fd=(4.0*fdh2-fdh)/3.0;
+            const double an = k==0 ? F[A].x : k==1 ? F[A].y : F[A].z;
+            std::cout << "[forces] " << sm.Name() << " -TS " << mTS << " atom " << A << " axis " << k << ": analytic " << an << "  FD(h) " << fdh
+                      << "  Richardson " << fd << "  diff " << an-fd << std::endl;
+            EXPECT_NEAR(an, fd, 2e-8) << sm.Name() << " atom " << A << " axis " << k;
+        }
+    }
+}
+
 // ============================================================================================================================
 // THE PLANE-WAVE STRESS (doc/Records/CellHalf_Design.md §5; user ruling §6.2, 2026-11-10; lane H): every term's virial at fixed D against
 // the strain finite difference of its own energy, and the whole virial against the strain derivative of the RE-CONVERGED energy.  A
