@@ -695,10 +695,10 @@ TEST(GPW_NaF, Γ_Becke_PBE_ForcesAndStressAreCP2Ks_Long)
 // (XC_DERIV PW, XC_SMOOTH_RHO NONE) and tight eps (EPS_DEFAULT 1e-14, EPS_PGF_ORB 1e-12: this SR basis gives CP2K a wrong energy at its
 // defaults) -- `~/Code/cp2k-runs/NaF/naf_sr0731_{pbe,ldapbepp}_c800_xcpw_tight.inp`, doc/Records/CP2Kresults.md.  The CP2K basis is OUR
 // valence_lowq_sr.bsd (ctest CP2KBasisAudit): until 2026-12-09 these constants came from a stale Na SR transcription (the "GTH-PADE offset").
-// THE CLAIM IS THE GGA's OWN: PBE minus LDA on the SAME PPs, basis and grids, ours vs CP2K's.  Both codes' totals at 800 Ry carry a common
-// ~-100 uHa (the LDA pair shows it too, and at 400 Ry the LDA pair agrees to 0.8 uHa: a grid-parity question, not XC), which the difference
-// cancels.  MEASURED 2026-12-09: 800 Ry ours -24.45332552 / -24.33848447, CP2K -24.45323013 / -24.33838373, so E(PBE)-E(LDA) agrees to
-// 5.4 uHa.  At 400 Ry it differs by 67 uHa: the two spectral derivatives treat the unresolved band edge differently (ours zeroes the
+// THE CLAIM IS THE GGA's OWN: PBE minus LDA on the SAME PPs, basis and grids, ours vs CP2K's.  MEASURED 2026-12-10, on cube levels (cp2kCompat
+// keeps each raster's whole cube, as CP2K's grids do; OpenWork 3Z "cp2kCompat at 800 Ry"): 800 Ry ours -24.45322790 / -24.33838411, CP2K
+// -24.45323013 / -24.33838373 (+2.2 / -0.4 uHa), so E(PBE)-E(LDA) agrees to 2.6 uHa.  (On the cutoff sphere both totals sat ~-100 uHa off,
+// common to the pair, and the difference agreed to 5.4 uHa.)  At 400 Ry it differs by 67 uHa: the two spectral derivatives treat the unresolved band edge differently (ours zeroes the
 // Nyquist bins), and that closes as the raster resolves rho.
 namespace
 {
