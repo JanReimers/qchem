@@ -2370,8 +2370,9 @@ AuditReferenceSize SolidCalculation::SizeOnRasters(const std::string& name, doub
         sh.invariantMesh=S.InvariantQuadratureMesh();
         z.meshPoints=double(qcMesh::BeckeMeshCost(m, sh));
     }
-    else if (S.opts.vxcFit==Hamiltonian::VxcFit::Auto || S.opts.vxcFit==Hamiltonian::VxcFit::PlaneWave)
-        z.meshPoints=0.0;   // the plane-wave fit on a uniform route samples the density's L0 raster (counted in rasterPoints): no mesh is built
+    else if (!quadratureMesh && !S.xcMeshBuilt)
+        z.meshPoints=0.0;   // the RUN's own plane-wave fit on a uniform route samples L0's raster (counted in rasterPoints): no mesh is built.
+                            // A STATED reference mesh (a meshAudit, a Becke climb) is one the caller builds, so it is counted below.
     else
     {
         const double n = m.eCut>0.0 ? double(qcMesh::UniformDivisions(cell.GetMaximumCellEdge(), m.eCut)) : double(m.nUniform);
