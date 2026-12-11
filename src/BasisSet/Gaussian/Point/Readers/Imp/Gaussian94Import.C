@@ -61,8 +61,8 @@ Outcome<ImportedBasis, std::string> ImportGaussian94(const std::string& text, co
 
     ImportedBasis out;
     std::vector<std::string> comments;
-    std::ostringstream body;
-    std::set<std::string> seen;
+    std::vector<std::pair<std::string,std::string>> blocks;   // (SYM, its written block), file order
+    std::set<std::string> seen, ecp;
     bool hadD=false;
     int splitSP=0;
     size_t i=0;
@@ -75,9 +75,7 @@ Outcome<ImportedBasis, std::string> ImportGaussian94(const std::string& text, co
         if (blank(l)) { ++i; continue; }
         const auto t=Tokens(l);
         if (t[0][0]=='!') { comments.push_back(Preamble(l)); ++i; continue; }
-        if (l.find("-ECP")!=std::string::npos || t[0]=="ECP")
-            return O::Fail("an ECP block"+where(i)+": the library has no route for effective core potentials yet -- choose an "
-                           "all-electron set");
+        if (t[0]=="ECP") return O::Fail("a bare 'ECP' line"+where(i)+": expected '<symbol> 0' then '<SYMBOL>-ECP <lmax> <ncore>'");
         // An element block: "<symbol> 0".
         if (t.size()!=2 || t[1]!="0")
             return O::Fail("expected an element header '<symbol> 0'"+where(i)+", found '"+l+"'");
@@ -87,9 +85,38 @@ Outcome<ImportedBasis, std::string> ImportGaussian94(const std::string& text, co
         if (thePeriodicTable().GetZ(sym)==0) return O::Fail("'"+t[0]+"' is not an element"+where(i));
         std::string SYM=sym;
         for (char& c : SYM) c=(char)std::toupper((unsigned char)c);
-        if (!seen.insert(SYM).second) return O::Fail("element "+sym+" appears twice"+where(i));
-        out.elements.push_back(SYM);
         ++i;
+        while (i<lines.size() && blank(lines[i])) ++i;
+        // AN ECP SECTION: "<SYM>-ECP <lmax> <ncore>", then lmax+1 potentials, each a label line, a term count n and n lines of
+        // (r power, exponent, coefficient).  Read strictly (it is untrusted text), recorded, and not translated: the element is left out.
+        if (i<lines.size() && lines[i].find("-ECP")!=std::string::npos)
+        {
+            const auto e=Tokens(lines[i]);
+            char* end=nullptr;
+            const long lmax=e.size()==3 ? std::strtol(e[1].c_str(), &end, 10) : -1;
+            if (e.size()!=3 || *end || lmax<0 || lmax>7) return O::Fail("element "+sym+": an ECP header '<SYM>-ECP <lmax> <ncore>'"+where(i)+", found '"+lines[i]+"'");
+            ++i;
+            for (long k=0; k<=lmax; ++k)
+            {
+                if (i>=lines.size()) return O::Fail("element "+sym+": its ECP ends before potential "+std::to_string(k));
+                ++i;                                                           // the potential's label ("f-ul potential", "s-f potential")
+                if (i>=lines.size()) return O::Fail("element "+sym+": its ECP potential "+std::to_string(k)+" has no term count");
+                const long n=std::strtol(lines[i].c_str(), &end, 10);
+                if (Tokens(lines[i]).size()!=1 || n<=0) return O::Fail("element "+sym+": an ECP term count"+where(i)+", found '"+lines[i]+"'");
+                ++i;
+                for (long q=0; q<n; ++q, ++i)
+                {
+                    if (i>=lines.size()) return O::Fail("element "+sym+": its ECP potential "+std::to_string(k)+" ends early");
+                    const auto p=Tokens(lines[i]);
+                    std::string x;
+                    if (p.size()!=3 || !CNumber(p[0],x) || !CNumber(p[1],x) || !CNumber(p[2],x))
+                        return O::Fail("element "+sym+": an ECP term needs 3 numbers"+where(i)+", found '"+lines[i]+"'");
+                }
+            }
+            if (!ecp.insert(SYM).second) return O::Fail("element "+sym+" has two ECP sections");
+            continue;
+        }
+        if (!seen.insert(SYM).second) return O::Fail("element "+sym+" appears twice"+where(i));
 
         std::vector<ExponentSet> sets;
         for (;;)
@@ -99,7 +126,7 @@ Outcome<ImportedBasis, std::string> ImportGaussian94(const std::string& text, co
             const auto h=Tokens(lines[i]);
             if (h[0]=="****") { ++i; break; }
             if (lines[i].find("-ECP")!=std::string::npos)
-                return O::Fail("an ECP block in element "+sym+where(i)+": the library has no route for effective core potentials yet");
+                return O::Fail("an ECP header inside element "+sym+"'s shells"+where(i)+": an ECP section opens with its own '<symbol> 0'");
             if (h.size()!=3) return O::Fail("element "+sym+": expected a shell header '<L> <n> <scale>'"+where(i)+", found '"+lines[i]+"'");
             ExponentSet s;
             for (char c : h[0])
@@ -139,6 +166,7 @@ Outcome<ImportedBasis, std::string> ImportGaussian94(const std::string& text, co
         if (sets.empty()) return O::Fail("element "+sym+" has no shells");
 
         // Write the element: one contraction per label (an SP shell is its S and its P on the same exponents -- exact).
+        std::ostringstream body;
         body<<" "<<SYM<<"   0\n";
         for (const ExponentSet& s : sets)
         {
@@ -151,8 +179,29 @@ Outcome<ImportedBasis, std::string> ImportGaussian94(const std::string& text, co
             }
         }
         body<<" ****\n";
+        blocks.push_back({SYM, body.str()});
     }
-    if (out.elements.empty()) return O::Fail("no element block: the text holds no basis");
+    // THE PER-ELEMENT ADMISSION: an element its source pairs with an ECP is left out, whole.
+    std::ostringstream body;
+    for (const auto& [SYM, text] : blocks)
+    {
+        if (ecp.count(SYM)) {out.ecpOmitted.push_back(SYM); continue;}
+        out.elements.push_back(SYM);
+        body<<text;
+    }
+    for (const std::string& e : ecp)   // an ECP with no orbital block: nothing to leave out, but say it
+        if (!seen.count(e)) out.notes.push_back("an ECP for "+e+" with no orbital block in the set: ignored");
+    if (out.elements.empty())
+        return O::Fail(out.ecpOmitted.empty() ? std::string("no element block: the text holds no basis")
+                       : "every element of the set is paired with an effective core potential, which the library cannot apply yet -- "
+                         "choose an all-electron set");
+    if (!out.ecpOmitted.empty())
+    {
+        std::string list;
+        for (const std::string& e : out.ecpOmitted) list+=(list.empty() ? "" : " ")+e;
+        out.notes.push_back("left out (their source pairs them with an effective core potential, which the library cannot apply "
+                            "yet): "+list);
+    }
 
     if (splitSP) out.notes.push_back(std::to_string(splitSP)+" shared-exponent shell(s) (SP) written as separate S and P contractions");
     if (hadD)    out.notes.push_back("Fortran D exponents written as E");
@@ -160,10 +209,36 @@ Outcome<ImportedBasis, std::string> ImportGaussian94(const std::string& text, co
     std::ostringstream f;
     f<<Preamble(title)<<"\n";
     for (const std::string& p : provenance) f<<Preamble(p)<<"\n";
-    for (const std::string& c : comments) if (!c.empty() && c.find_first_not_of('-')!=std::string::npos) f<<c<<"\n";
+    for (const std::string& c : comments)   // the source's comments; a line that would read as one of OUR preamble keys is set off
+        if (!c.empty() && c.find_first_not_of('-')!=std::string::npos)
+        {
+            const auto w=Tokens(c);
+            f<<(w.empty() || (w[0]!="KIND" && w[0]!="ECP-OMITTED") ? "" : "# ")<<c<<"\n";
+        }
+    if (!out.ecpOmitted.empty())
+    {
+        f<<"ECP-OMITTED";
+        for (const std::string& e : out.ecpOmitted) f<<" "<<e;
+        f<<"\n";
+    }
     f<<"\n!\nBASIS=\""<<Preamble(title)<<"\"\n"<<body.str();
     out.bsd=f.str();
     return O::Ok(std::move(out));
+}
+
+std::vector<std::string> EcpOmittedElements(const std::string& bsd)
+{
+    std::vector<std::string> out;
+    std::istringstream is(bsd);
+    for (std::string l; std::getline(is, l);)
+    {
+        const auto t=Tokens(l);
+        if (t.empty()) continue;
+        if (t[0]=="!") break;                                   // the end of the preamble
+        if (t[0]!="ECP-OMITTED") continue;
+        for (size_t k=1;k<t.size();k++) { std::string e=t[k]; for (char& c : e) c=(char)std::toupper((unsigned char)c); out.push_back(e); }
+    }
+    return out;
 }
 
 Outcome<std::string, std::string> SubsetBasis(const std::string& bsd, const std::vector<std::string>& elements)

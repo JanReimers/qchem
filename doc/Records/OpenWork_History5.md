@@ -5125,3 +5125,107 @@ MnO2 r015 and dense-d, the Becke build 1.2-1.9x slower; not landed (patch kept t
 is the points the admission and the tail drop DROP, not the kept weights' denominators; its own row is OpenWork §3 "The periodic Becke
 partition's eps is an absolute cut on a PARTITION weight".  `~/Code/qchem6-runs/laneB-bisect/` was deleted 2026-12-10 (user: "Bisect
 only"); its judge decks are regenerated in `~/Code/qchem6-runs/laneB-reladmit/judge/` (eps -> 0 reproduced to <= 3e-10).
+## ✅ Atomic orbitals in the GUI's 3D view: an honest atomic op(r) (closed 2026-12-11, lane G `lane-g-bands`)
+
+The row as it stood:
+
+| **Atomic orbitals in the GUI's 3D view: an honest atomic `op(r)`** (user 2026-11-14: *"I was hoping we see something interesting for atoms like B homo lumo spin demsity in 3D gui panel. Homo lumo would be fed by op(r) as for mol. Solids. Is that still possible."* -- then *"Yes please relay."* on this plan) | an atom block stores one RADIAL χ_i(r) per l (the m count lives in the occupation), and its 3-D face `op(r)` returns χ_i(\|r\|) with the irrep's Y_lm omitted (the R1.0 fake, `src/BasisSet/Radial/IrrepBasisSet.C`).  Since V-XC-ONE-TERM step 5 (lane S, 2026-11-14) the atom SCF no longer asks that face: its δ fit reads the radial face (`Radial::BasisSet_HF::CreateVxcFitBasisSet`).  So the 3-D face is display-only and free to become honest | REPLACE the fake (do not drop it): `op(r)` returns 2l+1 values per radial function, χ_i(r)·Y_lm(r̂) with real Y_lm, plus an honest gradient; DISPLAY ONLY (GUI orbitals per (i, m)), it never feeds D.  Lane G's part: the binding call on the atom facade and the GUI entries.  ⚠ Physics: the spherical atom's 2p¹ spin density is spherical in 3-D too (its open shell is averaged by construction); LOBED spin densities come from the molecular route (one B atom through `MoleculeCalculation`), which the GUI already offers · `doc/OOD-SOLID-Cleanup.md` R1.0 (step 2), `src/BasisSet/Radial/IrrepBasisSet.C` |
+
+Verdict.  The orbital is built in the POLICY LAYER, not the basis.  The row's literal plan was to make the radial block's `op(r)`
+return 2l+1 values per function.  That would break the atom's own 3-D rho(r): `IrrepCD_Core::operator()` is phi(r)^T D phi(r) on exactly
+that face.  It would also break `Evaluatable_IBS`'s size == GetNumFunctions contract.  The controller agreed (2026-12-11, "the
+policy-layer route is the right call").
+
+`AtomCalculation::MakeOrbitalField(level, m)` returns a `DifferentiableFunction<double>` (display only):
+- The value is sqrt(4 pi) phi(|r|) Y_lm(r-hat), with the real `Math::RealYlm`.  phi is the level's own orbital, borrowed: an atom orbital
+  already evaluates its radial factor alone.  The sqrt(4 pi) is there because `Radial::Norm` normalises 4 pi int chi^2 r^2 dr = 1.
+- The analytic gradient is sqrt(4 pi)[grad phi Y + phi grad Y], via the solid harmonic `Math::YlmCartesian` (scaled to RealYlm at
+  construction and checked).  At the nucleus a p level's limit is phi'(0) grad S, Richardson-extrapolated.
+
+An open shell's blocks are split by m (O's 2p is 2p{-1}, 2p{0}, 2p{1}; complex-m in the HF's Wigner 3j).  So a level draws only its own
+partners (`LevelPartners`).  The display reads a block's m as the REAL harmonic's index (m = 1 x-like, -1 y-like, 0 z-like): the radial
+model's density is the sphere's average, so it cannot tell real from complex.
+
+Refusals, by name: NoState; OutOfRange (level, |m| > l, l > 3); NoPartner; Spinor (an RKB atom).
+
+Gates, `UTCalculation AtomOrbitals.*`:
+- partners are orthonormal (O, to 2e-5, integrated to 40 bohr: the diffuse p virtuals hold 0.4 % past 20);
+- THE DENSITY IDENTITY: rho(r) = sum_levels f <psi_m^2>_sphere(r), to 1e-10, for O unpolarized and B polarized;
+- B's 2p is lobed;
+- the gradient equals a Richardson central FD at three points and at the nucleus, to 1e-6;
+- each refusal.
+
+Binding: `qcb_atom_orbital` / `qcb_level_partners`, and `Calculator.atomic_orbital(index, m)` / `level_partners(index)`.  The GUI
+(qchem-GUI) draws an atom level's own partner.  Physics caveat, from the row: the spherical atom's spin density stays spherical; lobed
+spin densities come from the molecular route.
+
+The fake radial `op(r)` stays: rho still reads it.  Its removal is R1.0 step 1 (`doc/OOD-SOLID-Cleanup.md`).
+
+## ✅ GUI: browse and download a basis from the Basis Set Exchange -- its ECP remainder (closed 2026-12-11, lane G `lane-g-bands`)
+
+The row as it stood:
+
+| **GUI: browse and download a basis from the Basis Set Exchange** (user 2026-11-05) | BUILT by lane G 2026-11-10 (8ca925212: the Gaussian94 importer, `CalcOptions::basisFile`, the GUI picker); full row in `Records/OpenWork_History5.md` | REMAINDER: per-element ECP admission -- a set with ECPs only for elements the structure lacks (def2-SVP on water) is refused whole · `BasisSetData/`, qchem-GUI |
+
+Verdict.  Admission is now per element.  `ImportGaussian94` reads each ECP section of the Exchange's gaussian94 text strictly (it is
+untrusted): `<SYM> 0`, then `<SYM>-ECP <lmax> <ncore>`, then lmax + 1 potentials of (label, count, terms).  It LEAVES OUT the orbital block of
+every element that has an ECP: a valence basis without its ECP is a wrong model, since its core electrons have nowhere to go.  The import:
+- records those elements in `ImportedBasis::ecpOmitted` and a note;
+- writes them on an `ECP-OMITTED <SYM> ...` preamble line, which `EcpOmittedElements` reads;
+- fails, naming why, when every element has an ECP or a section is malformed.
+
+The source's own comment lines can no longer state one of our preamble keys (KIND, ECP-OMITTED): they are set off with "# ".  Before this,
+"! KIND ..." in a download became a KIND line.
+
+The BasisCoverage refusal reads the line, so a run on a left-out element says WHY it is missing: its source pairs it with an
+effective core potential, which the library cannot apply yet.
+
+Gates:
+- `Gaussian94Import.AnElementPairedWithAnECPIsLeftOutAndTheRestImports`, `ASetWhoseEveryElementHasAnECPImportsNothing` (malformed sections
+  refused by name), `ASourceCommentCannotStateAPreambleKey`;
+- `MoleculeSetup.ASetWithECPsForOtherElementsRunsWaterAndRefusesRbByItsECP`: water on a def2-SVP-shaped set is admitted and converges (HF);
+  RbH is refused as BasisCoverage, naming the ECP.
+
+GUI (qchem-GUI): the picker offers an ECP set, marked "ECP", instead of hiding it.  `bse.download` no longer refuses it; the sidecar carries
+`ecp_omitted`.  After a download the dialog warns when THIS structure lost an element (`bse.missing_after_import`).
+
+Remainder: an ECP route itself.
+
+## ✅ Band paths from the space group (closed 2026-12-11, lane G `lane-g-bands`)
+
+The row as it stood:
+
+| **Band paths from the space group** (lane G 2026-12-11, band dispersion's remainder; controller-approved) | `SolidCalculation::MakeBands` takes stated corners; the GUI offers presets for fcc / bcc / simple cubic / hexagonal (`qviz/bandpaths.py`, Setyawan–Curtarolo points converted with the cell's own vectors) and none for any other cell (MnO's rhombohedral AFM-II, a slab) | derive the path from the detected space group and its Bravais lattice (Setyawan–Curtarolo's full table, or seek-path's), so every cell gets one; the jumps of a standard path (U\|K) need `BandPath` to carry disconnected segments · `qviz/bandpaths.py`, `src/Calculation/SolidCalculation.C` |
+
+Verdict.  Every crystal gets the literature band path: Hinuma, Pizzi, Kumagai, Oba and Tanaka's HPKOT convention (Comp. Mat. Sci. 128, 140
+(2017)), under its published labels.  The user ruled on 2026-12-11 ("A: link spglib (Recommended)"), and the design shape is also the user's:
+- one abstract face, `CrystalIdentifier` (identify and standardize, plus `NiggliReduce`), returning our value types (`CrystalIdentity`: the
+  operations always, the standard setting optional, `whyNoStandard` filled exactly when it is empty);
+- spglib's adapter, `Imp/SpglibIdentifier.C`, the only file that includes spglib.h, freeing through unique_ptr;
+- ours (DetectWithin) behind the same face;
+- the HPKOT tables, seekpath's (MIT, attributed), ported verbatim and keyed on the identity alone.
+
+The map to the run's cell is exact and rational: k = (Q^-1 P)^T k_p.  spglib's rotation and idealization drop out.
+
+`SolidCalculation::MakeStandardBandPath` builds both identifiers with the run's symmetryTol.  Policy IdentifiersAgree: their operation SETS
+must agree, or the path is refused by name.  It turns HPKOT's segments into a `BandPath` whose jumps are `breaks`.  `MakeBands` now:
+- draws a jump as one tick "U|K" with no arc length across it;
+- snaps a corner that is no small fraction (an irrational HPKOT point) to a 2^19 grid, the snap reported;
+- labels blocks modulo G.
+
+The spglib build and pin are in `doc/Records/SpglibBuild.md` (QCHEM_SPGLIB_PIN 2.8.0; configure's smoke check: diamond Si is 227).
+
+Gates:
+- `BandPathHPKOT.*`:
+  - Si cF2 lands on the fcc preset's points;
+  - rutile tP1 and hcp Mg hP2, in PERMUTED, non-diagonal input cells;
+  - a triclinic cell gets a valid aP path;
+  - our identifier has no standard setting, the tables refuse it by name, and the invariant throws.
+- `SpglibCrossCheck`: the same operation SET from both identifiers on every shipped material.
+- `Bands.SiliconsStandardPathIsHPKOTsWithItsJump`, `Bands.AnOffFractionCornerSnapsAndAnImageIsTheSameBlock`.
+- The GUI end to end.
+
+GUI (qchem-GUI): the Bands tab picks the standard path first and keeps the family presets beside it.
+
+Remainder: OpenWork "Our own identifier: name the group and Niggli-reduce".
+

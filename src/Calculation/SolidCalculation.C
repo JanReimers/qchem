@@ -345,15 +345,21 @@ public:
     //! LASolver.  The run's basis, Hamiltonian and SCF state are never touched.
     //!@{
     //! A k-path: corners in FRACTIONAL reciprocal-lattice units, a label per corner, and the points per segment (shared corners once).
-    //! Each corner must be a rational with a denominator up to \c kMaxCornerDenominator (Γ, X, L, W, K, ... all are: 1/2, 1/4, 3/8, 1/3)
-    //! in [-1, 1]: the path is then labelled EXACTLY on one integer grid (distinct points, distinct Bloch irreps, an exact TRIM test).
+    //! When every corner is a fraction with a denominator up to \c kMaxCornerDenominator (Γ, X, L, W, K, ... all are: 1/2, 1/4, 3/8, 1/3)
+    //! the path is labelled EXACTLY on one integer grid (distinct points, distinct Bloch irreps, an exact TRIM test); a corner that is not
+    //! (an HPKOT point at an irrational eta) is SNAPPED to a fine grid of at least \c kFineGrid divisions, the snap reported in the
+    //! \c BandPath policy row.  \c breaks: the corners after which the path JUMPS (no points to the next corner, which starts a new run at
+    //! the same abscissa, its tick "A|B"), as a standard path's U|K.
     struct BandPath
     {
         std::vector<rvec3_t>     corners;
         std::vector<std::string> labels;                 //!< one per corner, or empty (unlabelled)
         size_t                   pointsPerSegment = 20;  //!< >= 1
+        std::vector<size_t>      breaks;                 //!< corner indices i with a jump from corner i to i + 1
+        std::string              source;                 //!< where the path came from ("HPKOT cF2, Fd-3m (227)"), for the plot's title; "" = stated
     };
-    static constexpr int kMaxCornerDenominator = 48;     //!< the largest denominator a corner's components are rationalised to
+    static constexpr int  kMaxCornerDenominator = 48;    //!< the largest denominator a corner's components are rationalised to
+    static constexpr long kFineGrid = 1L<<19;            //!< the fine grid an off-fraction corner snaps to: |snap| <= 1/(2 kFineGrid)
     //! One spin channel's reference energies, from the CONVERGED run's own levels (not the path's): what a plot draws as its zero.
     struct BandEdges
     {
@@ -384,6 +390,11 @@ public:
     //! plane-wave basis (its factory builds Γ only); and for a malformed path.  Files a \c BandPath row under \c policy (the point count,
     //! the path basis's k count, the predicted cost), WARNING above \c kBandPathPointsWarn points, never capping.  Uncached, by value.
     Outcome<Bands, BandRefusal> MakeBands(const BandPath& path, size_t numBands) const;
+    //! \brief THE STANDARD PATH of this crystal: Hinuma et al.'s HPKOT convention (Comp. Mat. Sci. 128, 140 (2017); spglib's standardization
+    //! and seekpath's tables, \c Symmetry::Lattice_3D::MakeHPKOTPath) for the run's cell and atoms (species only: the grey crystal), as a
+    //! \c BandPath in the run's reciprocal basis with \a pointsPerSegment, its jumps as \c breaks.  Files a \c BandPathConvention row (the
+    //! case, the space group, any edge-case note).  REFUSED (\c BadPath) when spglib detects no symmetry.  Needs no SCF.
+    Outcome<BandPath, BandRefusal> MakeStandardBandPath(size_t pointsPerSegment) const;
     //! A named threshold, not a cap: a path longer than this WARNS (with its predicted cost) and runs.
     static constexpr size_t kBandPathPointsWarn = 400;
     //!@}

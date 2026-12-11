@@ -5,6 +5,9 @@
 #include <string>
 #include <vector>
 #include <functional>
+#include <filesystem>
+#include <fstream>
+#include <unistd.h>   // getpid: a per-process scratch basis file
 #include <nlohmann/json.hpp>
 import qchem.MoleculeCalculation;
 import qchem.Structure;
@@ -15,6 +18,7 @@ import qchem.Vector3D;             // norm(rvec3_t)
 import qchem.Structure.MeshFactory; // MakeMesh: what a point's maker must build (V-MESH-FACTORY)
 import qchem.Reporting;             // report::Run / GlobalReport: the MeshSymmetry rows
 import qchem.Policy;                            // policy::Rows: a run's policy rows, wherever they fired
+import qchem.BasisSet.Gaussian.Point.Readers.Gaussian94Import;   // ImportGaussian94: a downloaded set with ECPs for other elements
 
 using namespace qchem;
 
@@ -459,4 +463,69 @@ TEST(MoleculeSetup, LaquasPartitionRefusesForcesAndASizeAdjustmentRefusesAnEleme
         EXPECT_EQ(e.Name(), "PartitionRadii");
         EXPECT_NE(std::string(e.what()).find("Ar"), std::string::npos) << e.what();
     }
+}
+
+// PER-ELEMENT ECP ADMISSION (OpenWork "GUI: browse and download a basis" remainder; lane G 2026-12-11): a downloaded set that pairs SOME
+// elements with an effective core potential (def2-SVP: Rb onward) imports the rest.  Water runs on it; a structure with a left-out element
+// meets the BasisCoverage refusal, which says WHY the element is missing (the import's ECP-OMITTED preamble line).
+TEST(MoleculeSetup, ASetWithECPsForOtherElementsRunsWaterAndRefusesRbByItsECP)
+{
+    // the Exchange's gaussian94 layout: small H and O blocks, an Rb block, then Rb's ECP section (shaped like def2-SVP's; values not def2's)
+    const std::string g94 = R"(! a def2-SVP-shaped set
+H     0
+S    2   1.00
+      0.5447178D+01          0.1562850D+00
+      0.8245472D+00          0.9046910D+00
+S    1   1.00
+      0.1831916D+00          1.0000000
+****
+O     0
+S    3   1.00
+      0.1307093D+03          0.1543290D+00
+      0.2380887D+02          0.5353280D+00
+      0.6443608D+01          0.4446350D+00
+S    1   1.00
+      0.5033151D+00          1.0000000
+P    3   1.00
+      0.5033151D+01          0.1559160D+00
+      0.1169596D+01          0.6076840D+00
+      0.3803890D+00          0.3919570D+00
+****
+RB     0
+S    1   1.00
+      0.4000000D-01          1.0000000
+****
+
+RB     0
+RB-ECP     1     28
+p-ul potential
+  1
+2      1.0000000              0.0000000
+s-ul potential
+  1
+2      4.4166000             89.5001980
+)";
+    const auto imp=BasisSet::Gaussian::ImportGaussian94(g94, "def2-SVP-shaped");
+    ASSERT_TRUE(imp) << imp.Error();
+    ASSERT_EQ(imp->ecpOmitted, (std::vector<std::string>{"RB"}));
+    const std::string path=(std::filesystem::path(testing::TempDir())/("ecp_admission_"+std::to_string(::getpid())+".bsd")).string();
+    std::ofstream(path) << imp->bsd;
+
+    Molecule water;
+    water.Insert(Site{8, Vector3D(0.0, 0.0, 0.0)});
+    water.Insert(Site{1, Vector3D(0.0, 1.431, 1.107)});
+    water.Insert(Site{1, Vector3D(0.0, -1.431, 1.107)});
+    const RunOptions o{.model=Model::HF, .molecule={.basis="def2-SVP-shaped", .basisFile=path}};
+    auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(water, o));
+    ASSERT_TRUE(calc) << "water is admitted on the set's other elements";
+    EXPECT_TRUE((*calc)->Converge()) << "and runs";
+
+    Molecule rbh;
+    rbh.Insert(Site{37, Vector3D(0.0, 0.0, 0.0)});
+    rbh.Insert(Site{1, Vector3D(0.0, 0.0, 4.5)});
+    const auto refused=MoleculeSetup::Admit(rbh, o);
+    ASSERT_FALSE(refused) << "Rb was left out: its valence basis without its ECP is a wrong model";
+    EXPECT_EQ(refused.Error().policy, "BasisCoverage");
+    EXPECT_NE(refused.Error().reason.find("effective core potential"), std::string::npos) << refused.Error().reason;
+    std::filesystem::remove(path);
 }

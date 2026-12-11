@@ -19,6 +19,7 @@ module;
 #include <cassert>
 #include <functional>
 #include <limits>
+#include <set>
 #include <memory>
 #include <optional>
 #include <stdexcept>
@@ -85,6 +86,11 @@ extern "C++" struct Driven
     }
     //! Level \a i's orbital as a 3-D field, in \c MakeLevels' order; null when the facade draws none (out of range included).
     virtual const sf_t*             Orbital(size_t i) const = 0;
+    //! A radial atom's level \a i as its \a m partner in 3-D (AtomCalculation::MakeOrbitalField), OWNED; null with \a why otherwise.
+    virtual std::unique_ptr<sf_t>   MakeAtomicOrbital(size_t, int, std::string& why) const
+        {why="only a radial atom draws a level per m partner (a molecule's orbital() is the level's own field)"; return nullptr;}
+    //! A radial atom's level \a i: its l and the m partners its block holds; l = -1 (no partners) for any other kind.
+    virtual std::vector<int>        LevelPartners(size_t, int& l) const {l=-1; return {};}
 };
 
 //! A molecule: every answer is the facade's own.
@@ -106,8 +112,8 @@ extern "C++" struct DrivenMolecule final : Driven
     std::unique_ptr<qchem::MoleculeCalculation> calc;
 };
 
-//! A radial atom.  Its gap is the LIBRARY's, stated here rather than papered over: no orbital as a 3-D field (OpenWork "Atomic orbitals in the GUI's 3D view: an honest atomic op(r)" -- the
-//! facade's Orbital(i) is a radial function, not chi(r) Y_lm per (i, m)).
+//! A radial atom.  Its Orbital(i) is a RADIAL function (the irrep carries the angle), so qcb_orbital draws none; its 3-D orbitals are
+//! per (level, m) partner, owned (AtomCalculation::MakeOrbitalField: phi(|r|) Y_lm, display only; OpenWork "an honest atomic op(r)").
 extern "C++" struct DrivenAtom final : Driven
 {
     explicit DrivenAtom(std::unique_ptr<qchem::AtomCalculation> c) : calc(std::move(c)) {}
@@ -119,6 +125,13 @@ extern "C++" struct DrivenAtom final : Driven
     size_t                  IterationCount() const override {return calc->IterationCount();}
     const qchem::Structure& GetStructure()   const override {return calc->GetStructure();}
     const sf_t*             Orbital(size_t) const override {return nullptr;}
+    std::unique_ptr<sf_t>   MakeAtomicOrbital(size_t i, int m, std::string& why) const override
+    {
+        auto f=calc->MakeOrbitalField(i, m);
+        if (!f) {why=f.Error().details; return nullptr;}
+        return f.TakeValue();
+    }
+    std::vector<int>        LevelPartners(size_t i, int& l) const override {l=calc->LevelL(i); return calc->LevelPartners(i);}
     std::unique_ptr<qchem::AtomCalculation> calc;
 };
 
@@ -722,6 +735,37 @@ int qcb_orbital(const qcb_calc* h, int index, int n, double pad, double* out, do
     return 1;
 }
 
+int qcb_atom_orbital(const qcb_calc* h, int index, int m, int n, double pad, double* out, double* origin, double* spacing, char* err, int errlen)
+{
+    const HostLocale host;
+    try
+    {
+        if (index<0) {write_error("qcb_atom_orbital: a level index is >= 0", err, errlen); return 0;}
+        std::string why;
+        const auto f=h->calc->MakeAtomicOrbital(size_t(index), m, why);
+        if (!f) {write_error(why.c_str(), err, errlen); return 0;}
+        sample(h->positions, *f, n, pad, out, origin, spacing);
+        return 1;
+    }
+    catch (const std::exception& e) { write_error(e.what(), err, errlen); }
+    catch (...)                     { write_error("qchem_py: unknown failure", err, errlen); }
+    return 0;
+}
+
+int qcb_level_partners(const qcb_calc* h, int index, int* l, int* ms, int maxms)
+{
+    try
+    {
+        if (index<0) return -1;
+        const std::vector<int> P=h->calc->LevelPartners(size_t(index), *l);
+        if (*l<0) return -1;
+        const int n=std::min(int(P.size()), maxms);
+        for (int i=0;i<n;i++) ms[i]=P[size_t(i)];
+        return n;
+    }
+    catch (...) { return -1; }
+}
+
 void qcb_gradient(const qcb_calc* h, int n, double pad, double* out, double* origin, double* spacing)
 {
     const auto& rho = h->calc->Density();
@@ -877,8 +921,8 @@ int qcb_solid_band_density(const qcb_solid* h, int kind, double lo, double hi, i
     }, n3, origin, spacing, out, err, errlen);
 }
 
-int qcb_solid_bands(const qcb_solid* h, int ncorners, const double* corners, int pointsPerSegment, int numBands,
-                    double* k, double* distance, double* up, double* down, double* edges, int* nBands, int* polarized,
+int qcb_solid_bands(const qcb_solid* h, int ncorners, const double* corners, int pointsPerSegment, int nbreaks, const int* breaks,
+                    int numBands, double* k, double* distance, double* up, double* down, double* edges, int* nBands, int* polarized,
                     char* err, int errlen)
 {
     const HostLocale host;
@@ -895,9 +939,11 @@ int qcb_solid_bands(const qcb_solid* h, int ncorners, const double* corners, int
         SolidCalculation::BandPath path;
         for (int c=0;c<ncorners;c++) path.corners.push_back(rvec3_t(corners[3*c], corners[3*c+1], corners[3*c+2]));
         path.pointsPerSegment=size_t(pointsPerSegment);
+        for (int i=0;i<nbreaks;i++) {if (breaks[i]<0) throw std::runtime_error("qcb_solid_bands: a negative break"); path.breaks.push_back(size_t(breaks[i]));}
         auto B=h->calc->MakeBands(path, size_t(numBands));
         if (!B) {write_error(B.Error().details.c_str(), err, errlen); return 0;}
-        const size_t np=size_t(ncorners-1)*size_t(pointsPerSegment)+1;
+        const std::set<size_t> distinct(path.breaks.begin(), path.breaks.end());
+        const size_t np=1+(size_t(ncorners-1)-distinct.size())*size_t(pointsPerSegment)+distinct.size();
         if (B->k.size()!=np) throw std::logic_error("qcb_solid_bands: the facade's path has "+std::to_string(B->k.size())+" points, not "+std::to_string(np));
         const size_t nb=B->up.columns();
         for (size_t p=0;p<np;p++)
@@ -926,6 +972,26 @@ int qcb_solid_bands(const qcb_solid* h, int ncorners, const double* corners, int
     catch (const std::exception& e) { write_error(e.what(), err, errlen); }
     catch (...)                     { write_error("qchem_py: unknown failure", err, errlen); }
     return 0;
+}
+
+int qcb_solid_standard_path(const qcb_solid* h, char* out, int outlen)
+{
+    const HostLocale host;
+    nlohmann::ordered_json answer;
+    try
+    {
+        const qchem::report::Run r(h->spec.StructureName()+" band path");
+        auto p=h->calc->MakeStandardBandPath(1);
+        if (!p) answer={{"error", p.Error().details}};
+        else
+        {
+            nlohmann::ordered_json c=nlohmann::ordered_json::array();
+            for (const auto& k : p->corners) c.push_back({k.x, k.y, k.z});
+            answer={{"corners", c}, {"labels", p->labels}, {"breaks", p->breaks}, {"source", p->source}};
+        }
+    }
+    catch (const std::exception& e) { answer={{"error", e.what()}}; }
+    return write_json(answer, out, outlen);
 }
 
 // -- a saved state, DRAWN (qchem::StateView): the GUI's door for a reopened run -----------------------------------------------
@@ -1298,7 +1364,7 @@ extern "C" int qcb_basis_import(const char* req, char* out, int outlen)
             const auto r=nlohmann::json::parse(req ? req : "");
             const auto got=qchem::BasisSet::Gaussian::ImportGaussian94(r.at("text").get<std::string>(), r.at("title").get<std::string>(),
                                                                      r.value("provenance", std::vector<std::string>{}));
-            answer=(got ? nlohmann::ordered_json{{"bsd", got->bsd}, {"elements", got->elements}, {"maxL", got->maxL}, {"notes", got->notes}}
+            answer=(got ? nlohmann::ordered_json{{"bsd", got->bsd}, {"elements", got->elements}, {"maxL", got->maxL}, {"notes", got->notes}, {"ecpOmitted", got->ecpOmitted}}
                         : nlohmann::ordered_json{{"error", got.Error()}}).dump(-1, ' ', false, nlohmann::ordered_json::error_handler_t::replace);
         }
         catch (const std::exception& e) { answer=nlohmann::ordered_json{{"error", e.what()}}.dump(); }

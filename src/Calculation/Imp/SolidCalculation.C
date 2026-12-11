@@ -23,6 +23,8 @@ import qchem.PeriodicTable;                    // thePeriodicTable().GetZ (eleme
 import qchem.ElectronConfiguration.Crystal;    // Crystal_EC
 import qchem.Symmetry.Irrep;                   // Irrep, Spin
 import qchem.Symmetry.Lattice_3D.BlochQN;       // Getk: a band block's crystal momentum
+import qchem.Symmetry.Lattice_3D.BandPathHPKOT; // MakeHPKOTPath: the standard band path (HPKOT), keyed on a CrystalIdentity
+import qchem.Symmetry.Lattice_3D.CrystalIdentifier;   // the identify-and-standardize face: spglib's and ours
 import qchem.Symmetry.Group;                   // TranslationGroup: what the periodic A1 set forces (Group face step 3a)
 import qchem.ChargeDensity.DensitySampler;     // LatticeSummedSet: the periodic A1 set + its translations
 import qchem.Blaze;                            // blazem::conjs (the u_bands weights)
@@ -4941,6 +4943,63 @@ std::vector<SolidCalculation::BandBlock> SolidCalculation::RunBasisBandsAtConver
     return DiagonaliseAtConvergedD(*itsImp->bs, *itsImp->ham, numBands);
 }
 
+Outcome<SolidCalculation::BandPath, SolidCalculation::BandRefusal> SolidCalculation::MakeStandardBandPath(size_t pointsPerSegment) const
+{
+    using O=Outcome<BandPath, BandRefusal>;
+    namespace SL=Symmetry::Lattice_3D;
+    const UnitCell& cell=itsImp->lat->GetUnitCell();
+    std::vector<SL::AtomSite> basis;
+    cell.ForEachSite([&](int Z, const rvec3_t& r, bool){ basis.push_back({Z, cell.ToFractional(r)}); });
+    const double tol=itsImp->setup->opts.symmetryTol;   // the run's own symmetry tolerance (bohr), as its imposition reads the cell
+    // THE IDENTIFIERS, chosen HERE (the factory's burden; the face is all the rest of the code sees): spglib's names the group and its
+    // standard setting, ours detects the operations the run imposes.  POLICY IdentifiersAgree: their operation SETS must agree, or the
+    // standard path is refused by name -- never one silently preferred.
+    const auto spg=SL::MakeSpglibIdentifier(), own=SL::MakeOwnIdentifier();
+    auto a=own->Identify(cell.GetCellMatrix(), basis, tol);
+    auto b=spg->Identify(cell.GetCellMatrix(), basis, tol);
+    auto refuse=[](const std::string& why){ return O::Fail({BandRefusal::Why::BadPath, "no standard band path: "+why
+                                                            +" -- To fix this, please state the path's corners"}); };
+    if (!a) return refuse(own->Name()+": "+a.Error().details);
+    if (!b) return refuse(spg->Name()+": "+b.Error().details);
+    const bool agree=SL::SameOperations(*a, *b, 1e-6);
+    policy::Report("IdentifiersAgree",
+                   agree ? "identifiers agree: "+spg->Name()+" vs "+own->Name()+", "+std::to_string(b->operations.size())+" ops"
+                         : "identifiers DISAGREE: "+spg->Name()+" finds "+std::to_string(b->operations.size())+" ops, "+own->Name()+" "
+                           +std::to_string(a->operations.size()),
+                   agree ? policy::Verdict::Choose : policy::Verdict::Refuse,
+                   "the standard path is keyed on the identifier that names the group; the operations it found must be the ones the run's own "
+                   "detection finds at its symmetryTol ("+std::to_string(tol)+" bohr)",
+                   std::nullopt, qchem::report::json{{"identifier", spg->Name()}, {"own", own->Name()}, {"ops", (long)b->operations.size()},
+                                                    {"ownOps", (long)a->operations.size()}, {"agree", agree}});
+    if (!agree) return refuse(spg->Name()+" and "+own->Name()+" disagree on the crystal's operations at symmetryTol "+std::to_string(tol)+" bohr");
+    auto h=SL::MakeHPKOTPath(*b, *spg, tol);
+    if (!h) return refuse(h.Error());
+    // HPKOT's segments as corners: a segment that does not start where the last one ended is a JUMP (a break before its start).
+    BandPath path;
+    path.pointsPerSegment=pointsPerSegment;
+    path.source="HPKOT "+h->extendedBravais+", "+h->international+" ("+std::to_string(h->spaceGroup)+")";
+    for (const auto& [from, to] : h->segments)
+    {
+        if (path.labels.empty() || path.labels.back()!=from)
+        {
+            if (!path.labels.empty()) path.breaks.push_back(path.labels.size()-1);
+            path.labels.push_back(from);
+            path.corners.push_back(h->Point(from));
+        }
+        path.labels.push_back(to);
+        path.corners.push_back(h->Point(to));
+    }
+    std::string notes;
+    for (const std::string& n : h->notes) notes+=(notes.empty() ? "" : "; ")+n;
+    policy::Report("BandPathConvention", "the standard band path: "+path.source+", "+std::to_string(path.corners.size())+" corners",
+                   policy::Verdict::Choose,
+                   "Hinuma et al.'s HPKOT convention (Comp. Mat. Sci. 128, 140 (2017)) on spglib's standardized cell: a literature path for "
+                   "every crystal (user ruling 2026-12-11)"+(notes.empty() ? std::string() : " -- edge case: "+notes),
+                   std::nullopt, qchem::report::json{{"case", h->extendedBravais}, {"spaceGroup", h->spaceGroup},
+                                                    {"international", h->international}, {"edgeCases", h->notes}});
+    return O::Ok(std::move(path));
+}
+
 Outcome<SolidCalculation::Bands, SolidCalculation::BandRefusal> SolidCalculation::MakeBands(const BandPath& path, size_t numBands) const
 {
     using O=Outcome<Bands, BandRefusal>;
@@ -4959,7 +5018,9 @@ Outcome<SolidCalculation::Bands, SolidCalculation::BandRefusal> SolidCalculation
                         "the crystal on a Gaussian (GPW) basis"});
     if (!itsImp->converged || !itsImp->cd)   // after the setup's refusals: those hold whatever the SCF does
         return O::Fail({Why::NotConverged, "the SCF has not converged, so there is no density to draw bands at -- To fix this, please converge the run first"});
-    // THE PATH, on one exact integer grid: every corner a rational in [-1, 1], N = (their common denominator) x (points per segment).
+    // THE PATH on ONE integer grid of N divisions per axis, so every path point is a Bloch label ik/N.  EXACT when every corner is a fraction
+    // with a denominator up to kMaxCornerDenominator (N = their common denominator x points per segment, the interior points land on it); else
+    // FINE (N >= kFineGrid): a corner off the grid -- an HPKOT point at an irrational eta -- is SNAPPED to it, and the largest snap is reported.
     auto bad=[](const std::string& why){ return O::Fail({Why::BadPath, why}); };
     if (path.corners.size()<2) return bad("a band path needs at least 2 corners -- To fix this, please state the path's corners");
     if (!path.labels.empty() && path.labels.size()!=path.corners.size())
@@ -4967,50 +5028,67 @@ Outcome<SolidCalculation::Bands, SolidCalculation::BandRefusal> SolidCalculation
                    +" labels -- To fix this, please state one label per corner, or none");
     if (path.pointsPerSegment<1) return bad("pointsPerSegment must be >= 1 -- To fix this, please state a positive count");
     if (numBands<1) return bad("numBands must be >= 1 -- To fix this, please ask for at least one band");
+    for (size_t b : path.breaks)
+        if (b+1>=path.corners.size())
+            return bad("a break after corner "+std::to_string(b)+" of a "+std::to_string(path.corners.size())+"-corner path -- To fix this, please "
+                       "break only between two corners");
+    const std::set<size_t> breaks(path.breaks.begin(), path.breaks.end());
     long den=1;
-    std::vector<std::array<std::pair<long,long>,3>> q(path.corners.size());
-    for (size_t c=0;c<path.corners.size();c++)
+    bool exact=true;
+    for (const rvec3_t& K : path.corners)
+        for (double x : {K.x, K.y, K.z})
+        {
+            const auto r=Rationalise(x, kMaxCornerDenominator);
+            if (r) den=std::lcm(den, r->second); else exact=false;
+        }
+    const long P=long(path.pointsPerSegment);
+    long N=den*P;
+    if (!exact) N*=(kFineGrid+N-1)/N;   // the fine grid: still a multiple of the exact corners' denominators and of P
+    if (N>(1L<<20)) return bad("the path's common grid is "+std::to_string(N)+" divisions per axis -- To fix this, please state fewer points per segment");
+    double maxSnap=0.0;   // the largest |k - ik/N| of a snapped corner (fractional)
+    auto label=[&](size_t c)
     {
         const rvec3_t& K=path.corners[c];
+        std::array<long,3> l{};
         const double comps[3]={K.x, K.y, K.z};
         for (int a=0;a<3;a++)
         {
-            auto r=Rationalise(comps[a], kMaxCornerDenominator);
-            if (!r || std::abs(comps[a])>1.0)
-            {
-                std::ostringstream os; os<<"corner "<<c<<" ("<<K<<") is not a fraction with a denominator up to "<<kMaxCornerDenominator
-                                         <<" in [-1, 1] -- To fix this, please state the corner as such a fraction (Γ, X, L, W, K are)";
-                return bad(os.str());
-            }
-            q[c][a]=*r;
-            den=std::lcm(den, r->second);
+            l[a]=std::lround(comps[a]*double(N));
+            maxSnap=std::max(maxSnap, std::abs(comps[a]-double(l[a])/double(N)));
         }
-    }
-    const long P=long(path.pointsPerSegment);
-    const long N=den*P;
-    if (N>(1L<<20)) return bad("the path's common grid is "+std::to_string(N)+" divisions per axis -- To fix this, please state fewer points per segment");
-    auto label=[&](size_t c){ std::array<long,3> l; for (int a=0;a<3;a++) l[a]=q[c][a].first*(N/q[c][a].second); return l; };
+        return l;
+    };
+    auto name=[&](size_t c){ return path.labels.empty() ? std::string() : path.labels[c]; };
     std::vector<std::array<long,3>> pathIk;
+    std::vector<bool> jumpBefore;   // a point that starts a new run after a break: no arc length from its predecessor
     Bands B;
-    for (size_t c=0;c+1<path.corners.size();c++)
+    pathIk.push_back(label(0)); jumpBefore.push_back(false);
+    B.ticks.push_back({0, name(0)});
+    for (size_t c=1;c<path.corners.size();c++)
     {
-        const auto a=label(c), b=label(c+1);
-        B.ticks.push_back({pathIk.size(), path.labels.empty() ? std::string() : path.labels[c]});
-        for (long i=0;i<P;i++)
+        const auto b=label(c);
+        if (breaks.count(c-1))   // a JUMP: the next run starts at corner c, at the same abscissa; the tick reads "A|B"
+        {
+            pathIk.push_back(b); jumpBefore.push_back(true);
+            B.ticks.back().second += "|"+name(c);
+            continue;
+        }
+        const auto a=pathIk.back();
+        for (long i=1;i<=P;i++)
         {
             std::array<long,3> ik;
-            for (int x=0;x<3;x++) ik[x]=a[x]+(b[x]-a[x])*i/P;   // exact: b - a is a multiple of P (it is den P (b_f - a_f))
-            pathIk.push_back(ik);
+            for (int x=0;x<3;x++) ik[x]= i==P ? b[x] : a[x]+std::lround(double(b[x]-a[x])*double(i)/double(P));   // exact on the exact grid
+            pathIk.push_back(ik); jumpBefore.push_back(false);
         }
+        B.ticks.push_back({pathIk.size()-1, name(c)});
     }
-    B.ticks.push_back({pathIk.size(), path.labels.empty() ? std::string() : path.labels.back()});
-    pathIk.push_back(label(path.corners.size()-1));
-    // The DISTINCT points become the path basis's blocks (a repeated corner is one block): one Bloch irrep per k.
+    // The DISTINCT points modulo G become the path basis's blocks (a Bloch block at k + G IS the block at k): one Bloch irrep per k.
+    auto modN=[&](long v){ return int(((v%N)+N)%N); };
     std::vector<ivec3_t> kList;
     std::vector<size_t> blockOf(pathIk.size());
     for (size_t p=0;p<pathIk.size();p++)
     {
-        const ivec3_t ik{int(pathIk[p][0]), int(pathIk[p][1]), int(pathIk[p][2])};
+        const ivec3_t ik{modN(pathIk[p][0]), modN(pathIk[p][1]), modN(pathIk[p][2])};
         size_t j=0;
         while (j<kList.size() && !(kList[j]==ik)) j++;
         if (j==kList.size()) kList.push_back(ik);
@@ -5021,8 +5099,7 @@ Outcome<SolidCalculation::Bands, SolidCalculation::BandRefusal> SolidCalculation
     for (size_t p=0;p<pathIk.size();p++)
     {
         B.k.push_back(rvec3_t(double(pathIk[p][0])/double(N), double(pathIk[p][1])/double(N), double(pathIk[p][2])/double(N)));
-        // the arc length: 0 across a jump between segments that do not share a corner is not a case (consecutive corners share)
-        B.distance[p] = p==0 ? 0.0 : B.distance[p-1]+norm(recip.ToCartesian(B.k[p]-B.k[p-1]));
+        B.distance[p] = p==0 ? 0.0 : B.distance[p-1]+(jumpBefore[p] ? 0.0 : norm(recip.ToCartesian(B.k[p]-B.k[p-1])));
     }
 
     // POLICY BandPath: what the pass will cost, from what the run already knows (its block size, its spin count), filed where it fires.
@@ -5034,13 +5111,15 @@ Outcome<SolidCalculation::Bands, SolidCalculation::BandRefusal> SolidCalculation
         std::ostringstream d;
         d<<pathIk.size()<<" path points on "<<kList.size()<<" k-blocks ("<<nSpin<<" spin channel"<<(nSpin>1?"s":"")<<", "<<size_t(nFun)
          <<" functions each): about "<<bytes/1e6<<" MB of H and S and "<<flops/1e9<<" GFLOP of diagonalisation, plus one Hamiltonian build on the path basis";
+        if (!exact) d<<"; corners off a small-fraction grid snapped to 1/"<<N<<" (largest snap "<<maxSnap<<" of a reciprocal vector)";
         const bool warn=pathIk.size()>kBandPathPointsWarn;
         policy::Report("BandPath", d.str(), warn ? policy::Verdict::Warn : policy::Verdict::Choose,
                        warn ? "a path longer than kBandPathPointsWarn ("+std::to_string(kBandPathPointsWarn)+" points) costs a k-block per point; it runs as asked"
                             : "the bands are the converged density's: a second Bloch basis over the path, one diagonalisation per k and spin, no SCF",
                        policy::Cost{.wallSeconds=std::nullopt, .memoryBytes=bytes},
                        rpt::json{{"points", (long)pathIk.size()}, {"kBlocks", (long)kList.size()}, {"functions", (long)nFun},
-                                 {"spins", (long)nSpin}, {"predictedBytes", bytes}, {"predictedFlops", flops}, {"commonGrid", N}});
+                                 {"spins", (long)nSpin}, {"predictedBytes", bytes}, {"predictedFlops", flops}, {"commonGrid", N},
+                                 {"exactGrid", exact}, {"maxSnap", maxSnap}});
     }
 
     // THE PATH BASIS: the run's resolved recipe over the path's k, and a Hamiltonian over it with the run's own settings and XC quadrature.

@@ -178,6 +178,39 @@ TEST(Bands, TicksDistanceAndOrder)
     for (size_t p=0;p<B->k.size();p++) for (size_t j=1;j<B->up.columns();j++) EXPECT_LE(B->up(p,j-1), B->up(p,j)+1e-14);
 }
 
+//! A corner off every small fraction (an HPKOT point at an irrational eta) is SNAPPED to the fine grid, within half a division; a corner
+//! past the first zone is the same Bloch block as its image (k and k + G), so (3/2, 0, 0) gives the bands of (1/2, 0, 0).
+TEST(Bands, AnOffFractionCornerSnapsAndAnImageIsTheSameBlock)
+{
+    SiRun& si=Si(false, 0.0);
+    auto B=si.calc->MakeBands({.corners={{0,0,0}, {0.123456789,0,0}}, .pointsPerSegment=1}, 6);
+    ASSERT_TRUE(B) << B.Error().details;
+    EXPECT_NEAR(B->k.back().x, 0.123456789, 0.5/double(SolidCalculation::kFineGrid));
+    auto img=si.calc->MakeBands({.corners={{0.5,0,0}, {1.5,0,0}}, .pointsPerSegment=1}, 6);
+    ASSERT_TRUE(img) << img.Error().details;
+    for (size_t j=0;j<img->up.columns();j++) EXPECT_NEAR(img->up(0,j), img->up(1,j), 1e-12) << "k and k + G are one block";
+}
+
+//! THE STANDARD PATH (HPKOT on spglib, user ruling 2026-12-11): Si is cF2, its path Γ-X-U|K-Γ-L-W-X has one JUMP, drawn as one tick
+//! "U|K" with no arc length across it; and the bands along it run.
+TEST(Bands, SiliconsStandardPathIsHPKOTsWithItsJump)
+{
+    SiRun& si=Si(false, 0.0);
+    auto path=si.calc->MakeStandardBandPath(3);
+    ASSERT_TRUE(path) << path.Error().details;
+    EXPECT_NE(path->source.find("cF2"), std::string::npos) << path->source;
+    EXPECT_EQ(path->labels, (std::vector<std::string>{"Γ","X","U","K","Γ","L","W","X"}));
+    EXPECT_EQ(path->breaks, (std::vector<size_t>{2})) << "the jump U|K";
+    auto B=si.calc->MakeBands(*path, 6);
+    ASSERT_TRUE(B) << B.Error().details;
+    std::vector<std::string> ticks;
+    for (const auto& [i, l] : B->ticks) ticks.push_back(l);
+    EXPECT_EQ(ticks, (std::vector<std::string>{"Γ","X","U|K","Γ","L","W","X"}));
+    const size_t u=B->ticks[2].first;   // U's point; K's follows it at the same abscissa
+    EXPECT_EQ(B->distance[u+1], B->distance[u]) << "no arc length across the jump";
+    EXPECT_EQ(B->k.size(), 1u+6u*3u+1u) << "Γ, then 6 segments of 3 points, and K's own point after the jump";
+}
+
 //! An insulator's edges: gapped, the VBM below the CBM, the Fermi level at the VBM; unpolarized, the two channels' edges are one.
 TEST(Bands, AnInsulatorsEdges)
 {
@@ -204,12 +237,9 @@ TEST(Bands, RefusalsNameTheirReason)
     auto labels=si.calc->MakeBands({.corners={{0,0,0}, {0.5,0,0}}, .labels={"Γ"}}, 4);
     ASSERT_FALSE(labels);
     EXPECT_EQ(labels.Error().why, Why::BadPath);
-    auto irrational=si.calc->MakeBands({.corners={{0,0,0}, {0.123456789,0,0}}}, 4);
-    ASSERT_FALSE(irrational);
-    EXPECT_EQ(irrational.Error().why, Why::BadPath);
-    auto outside=si.calc->MakeBands({.corners={{0,0,0}, {1.5,0,0}}}, 4);
-    ASSERT_FALSE(outside);
-    EXPECT_EQ(outside.Error().why, Why::BadPath);
+    auto pastTheEnd=si.calc->MakeBands({.corners={{0,0,0}, {0.5,0,0}}, .breaks={1}}, 4);
+    ASSERT_FALSE(pastTheEnd);
+    EXPECT_EQ(pastTheEnd.Error().why, Why::BadPath);
 
     // NOT CONVERGED: a prepared run that has not iterated.
     {

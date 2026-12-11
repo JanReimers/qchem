@@ -287,10 +287,34 @@ public:
         double o[3], s[3];
         if (!qcb_orbital(h, index, n, pad, arr.data(), o, s))
             throw std::out_of_range("orbital index " + std::to_string(index) + " is not a level, or this calculation draws no 3-D orbital "
-                                    "(a radial atom: OpenWork \"an honest atomic op(r)\")");
+                                    "of its own (a radial atom's orbital is radial: atomic_orbital(index, m) draws its partners)");
         nb::dict d = grid_dict("values", arr, o, s);
         d["signed"] = true;
         return d;
+    }
+
+    //! A radial atom's level `index` as its m partner in 3-D (qcb_atom_orbital).
+    nb::dict AtomicOrbital(int index, int m, int n, double pad) const
+    {
+        auto arr = make_array({size_t(n), size_t(n), size_t(n)});
+        double o[3], s[3];
+        char err[errlen] = {0};
+        int ok;
+        { nb::gil_scoped_release nogil; ok = qcb_atom_orbital(h, index, m, n, pad, arr.data(), o, s, err, errlen); }
+        if (!ok) throw std::runtime_error(err);
+        nb::dict d = grid_dict("values", arr, o, s);
+        d["signed"] = true;
+        return d;
+    }
+    //! A radial atom's level `index`: (l, [m partners]), or None for another kind or an index out of range.
+    nb::object LevelPartners(int index) const
+    {
+        int l = -1, ms[7];
+        const int n = qcb_level_partners(h, index, &l, ms, 7);
+        if (n < 0) return nb::none();
+        nb::list m;
+        for (int i = 0; i < n; i++) m.append(ms[i]);
+        return nb::make_tuple(l, m);
     }
 
     nb::dict Gradient(int n, double pad) const
@@ -411,7 +435,8 @@ public:
                                                                                                            spacing.data(), out, err, errlen); });
     }
     //! The bands along a path (qcb_solid_bands): a dict of NumPy arrays, the corner ticks and each channel's edges.
-    nb::dict Bands(const std::vector<std::vector<double>>& corners, const std::vector<std::string>& labels, int pointsPerSegment, int numBands) const
+    nb::dict Bands(const std::vector<std::vector<double>>& corners, const std::vector<std::string>& labels, int pointsPerSegment, int numBands,
+                   const std::vector<int>& breaks) const
     {
         if (corners.size()<2) throw std::invalid_argument("bands: at least 2 corners");
         if (!labels.empty() && labels.size()!=corners.size()) throw std::invalid_argument("bands: one label per corner, or none");
@@ -422,13 +447,19 @@ public:
             if (c.size()!=3) throw std::invalid_argument("bands: each corner is 3 fractional reciprocal coordinates");
             flat.insert(flat.end(), c.begin(), c.end());
         }
-        const size_t np=(corners.size()-1)*size_t(pointsPerSegment)+1, nb=size_t(numBands);
+        std::vector<int> brk;
+        for (int b : breaks)
+        {
+            if (b<0 || size_t(b)+1>=corners.size()) throw std::invalid_argument("bands: a break must lie between two corners");
+            if (std::find(brk.begin(), brk.end(), b)==brk.end()) brk.push_back(b);
+        }
+        const size_t np=1+(corners.size()-1-brk.size())*size_t(pointsPerSegment)+brk.size(), nb=size_t(numBands);
         std::vector<double> k(3*np), dist(np), up(np*nb), down(np*nb), edges(8);
         int nBands=0, polarized=0, ok=0;
         char err[errlen] = {0};
         { nb::gil_scoped_release nogil;
-          ok = qcb_solid_bands(h, int(corners.size()), flat.data(), pointsPerSegment, numBands, k.data(), dist.data(), up.data(), down.data(),
-                               edges.data(), &nBands, &polarized, err, errlen); }
+          ok = qcb_solid_bands(h, int(corners.size()), flat.data(), pointsPerSegment, int(brk.size()), brk.data(), numBands, k.data(), dist.data(),
+                               up.data(), down.data(), edges.data(), &nBands, &polarized, err, errlen); }
         if (!ok) throw std::runtime_error(err);
         auto K = make_array({np, 3});
         auto D = make_array({np});
@@ -449,8 +480,19 @@ public:
             e["e_fermi"]= edges[4*c+3];
             return e;
         };
+        // The ticks, by the facade's own rule (SolidCalculation::MakeBands): corner 0 at point 0; after a JUMP the next corner is the next
+        // point and joins the previous tick as "A|B"; else it is pointsPerSegment points on, a tick of its own.
+        std::vector<std::pair<size_t,std::string>> tk;
+        size_t at=0;
+        auto lab=[&](size_t c){ return labels.empty() ? std::string() : labels[c]; };
+        tk.push_back({0, lab(0)});
+        for (size_t c=1;c<corners.size();c++)
+        {
+            if (std::find(brk.begin(), brk.end(), int(c-1))!=brk.end()) {at+=1; tk.back().second+="|"+lab(c);}
+            else {at+=size_t(pointsPerSegment); tk.push_back({at, lab(c)});}
+        }
         nb::list ticks;
-        for (size_t c=0;c<corners.size();c++) ticks.append(nb::make_tuple(c*size_t(pointsPerSegment), labels.empty() ? std::string() : labels[c]));
+        for (const auto& [i0, l] : tk) ticks.append(nb::make_tuple(i0, l));
         nb::dict d;
         d["k"]        = K;
         d["distance"] = D;
@@ -459,6 +501,13 @@ public:
         d["ticks"]    = ticks;
         d["edges"]    = nb::make_tuple(edgeDict(0), edgeDict(1));
         return d;
+    }
+    //! The crystal's standard band path (qcb_solid_standard_path): {corners, labels, breaks, source}; RuntimeError when it has none.
+    nb::object StandardBandPath() const
+    {
+        nb::dict j = nb::cast<nb::dict>(json_call([&](char* out, int n){ nb::gil_scoped_release nogil; return qcb_solid_standard_path(h, out, n); }));
+        if (j.contains("error")) throw std::runtime_error(nb::cast<std::string>(j["error"]));
+        return j;
     }
     std::string Resolved() const
     {
@@ -606,7 +655,7 @@ NB_MODULE(qchem_py, mod)
                     "THE RADIAL ATOM (AtomSetup::Admit + AtomCalculation): the lone atom Z with net charge `charge`, its options as JSON in the "
                     "input deck's spelling (schema 2: top-level model, spin, scf, xc, accelerator, ... and the `atom` block; '' = every default). "
                     "restart_from / build_only / on_iteration as for a molecule.  The same Calculator: run_scf, levels, density, the report; "
-                    "iterate_density as a molecule's (from on_iteration); orbital raises (no 3-D atomic orbital yet).")
+                    "iterate_density as a molecule's (from on_iteration); orbital raises (its orbitals are radial): atomic_orbital(index, m) draws a level's m partner as phi(|r|) Y_lm (real Y_lm), level_partners(index) says which m a level draws.")
         .def("run_scf", &Calculator::RunSCF, nb::arg("on_iteration"), nb::arg("max_iter") = 100, nb::arg("save_to") = "",
              "Run the SCF (after build_only: on the built graph; else again from the seed), streaming each iteration; returns converged.  "
              "save_to: then save the run's state there (HDF5 'qchem-state 2.0', converged or not), filed inside the SCF's own report run "
@@ -626,6 +675,13 @@ NB_MODULE(qchem_py, mod)
         .def("density",      &Calculator::Density,     nb::arg("n") = 64, nb::arg("pad") = 5.0)
         .def("spin_density", &Calculator::SpinDensity, nb::arg("n") = 64, nb::arg("pad") = 5.0,
              "m(r) = rho_up - rho_down; the zero field for an unpolarized run.")
+        .def("atomic_orbital", &Calculator::AtomicOrbital, nb::arg("index"), nb::arg("m"), nb::arg("n") = 64, nb::arg("pad") = 5.0,
+             "A RADIAL ATOM's level `index` (levels() order) as its m partner in 3-D: sqrt(4 pi) phi(|r|) Y_lm(r-hat) with the REAL "
+             "harmonic (m = 0 is z-like), DISPLAY ONLY (the run's rho is the sphere's average of these).  {'values', 'origin', 'spacing', "
+             "'signed'}.  RuntimeError with the reason (another kind, an m the level does not hold, a relativistic atom).")
+        .def("level_partners", &Calculator::LevelPartners, nb::arg("index"),
+             "A radial atom's level `index`: (l, [m partners atomic_orbital draws]) -- an open shell's blocks hold one m each; None for "
+             "another kind.")
         .def("orbital",      &Calculator::Orbital,     nb::arg("index") = 0, nb::arg("n") = 64, nb::arg("pad") = 5.0,
              "MO `index` in levels() order (0 = lowest).")
         .def("iterate_density", &Calculator::IterateDensity, nb::arg("n") = 64, nb::arg("pad") = 5.0, nb::arg("spin") = false,
@@ -696,7 +752,8 @@ NB_MODULE(qchem_py, mod)
         return out;
     }, nb::arg("request"),
        "A Gaussian94 basis (the Basis Set Exchange's text) translated into the BasisSetData layout: JSON {text, title, provenance} "
-       "in, JSON {bsd, elements, maxL, notes} or {error} out.");
+       "in, JSON {bsd, elements, maxL, notes, ecpOmitted} or {error} out (ecpOmitted: the elements left out because the set pairs them "
+       "with an effective core potential).");
 
     mod.def("basis_offers", [](const std::string& req)
     {
@@ -794,10 +851,15 @@ NB_MODULE(qchem_py, mod)
              "window 'bands' (indices lo..hi from 0 at each k and spin), 'energies' (lo..hi hartree), 'vbm' or 'cbm' (the band-edge state "
              "and its degenerate set: a crystal's HOMO / LUMO); spin 'total', 'up', 'down' or 'moment' (up - down).  The band density of "
              "every occupied band of an insulator is rho.  {'values', 'origin', 'spacing'}.")
+        .def("standard_band_path", &SolidRun::StandardBandPath,
+             "The crystal's STANDARD band path: Hinuma et al.'s HPKOT convention (Comp. Mat. Sci. 128, 140 (2017)) on spglib's standardized "
+             "cell, as {'corners' (fractional, this cell's reciprocal basis), 'labels', 'breaks' (corner indices with a jump after them), "
+             "'source' ('HPKOT cF2, Fd-3m (227)')} -- bands()'s arguments.  Needs no SCF.  RuntimeError when spglib finds no symmetry.")
         .def("bands", &SolidRun::Bands, nb::arg("corners"), nb::arg("labels") = std::vector<std::string>{}, nb::arg("points_per_segment") = 20,
-             nb::arg("num_bands") = 16,
+             nb::arg("num_bands") = 16, nb::arg("breaks") = std::vector<int>{},
              "e_n(k) along a k-path at the converged density, no SCF (SolidCalculation::MakeBands): corners in FRACTIONAL reciprocal "
-             "coordinates (each a fraction with a denominator up to 48 in [-1, 1]: Γ, X, L, W, K are), one label per corner or none.  "
+             "coordinates (a corner off every fraction with a denominator up to 48 snaps to a 2^19 grid), one label per corner or none; breaks: "
+             "the corner indices with a JUMP after them (no points to the next corner; its tick reads 'A|B').  "
              "{'k' (np, 3), 'distance' (np,) 1/bohr, 'up' (np, nb) hartree, 'down' (np, nb) or None when unpolarized, 'ticks' "
              "[(index, label)], 'edges' (up, down) each {'gapped', 'vbm', 'cbm', 'e_fermi'} from the converged run's levels}.  "
              "RuntimeError with the facade's reason when refused.")
