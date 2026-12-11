@@ -5125,3 +5125,33 @@ spin densities come from the molecular route.
 
 The fake radial `op(r)` stays: rho still reads it.  Its removal is R1.0 step 1 (`doc/OOD-SOLID-Cleanup.md`).
 
+## ✅ GUI: browse and download a basis from the Basis Set Exchange -- its ECP remainder (closed 2026-12-11, lane G `lane-g-bands`)
+
+The row as it stood:
+
+| **GUI: browse and download a basis from the Basis Set Exchange** (user 2026-11-05) | BUILT by lane G 2026-11-10 (8ca925212: the Gaussian94 importer, `CalcOptions::basisFile`, the GUI picker); full row in `Records/OpenWork_History5.md` | REMAINDER: per-element ECP admission -- a set with ECPs only for elements the structure lacks (def2-SVP on water) is refused whole · `BasisSetData/`, qchem-GUI |
+
+Verdict.  Admission is now per element.  `ImportGaussian94` reads each ECP section of the Exchange's gaussian94 text strictly (it is
+untrusted): `<SYM> 0`, then `<SYM>-ECP <lmax> <ncore>`, then lmax + 1 potentials of (label, count, terms).  It LEAVES OUT the orbital block of
+every element that has an ECP: a valence basis without its ECP is a wrong model, since its core electrons have nowhere to go.  The import:
+- records those elements in `ImportedBasis::ecpOmitted` and a note;
+- writes them on an `ECP-OMITTED <SYM> ...` preamble line, which `EcpOmittedElements` reads;
+- fails, naming why, when every element has an ECP or a section is malformed.
+
+The source's own comment lines can no longer state one of our preamble keys (KIND, ECP-OMITTED): they are set off with "# ".  Before this,
+"! KIND ..." in a download became a KIND line.
+
+The BasisCoverage refusal reads the line, so a run on a left-out element says WHY it is missing: its source pairs it with an
+effective core potential, which the library cannot apply yet.
+
+Gates:
+- `Gaussian94Import.AnElementPairedWithAnECPIsLeftOutAndTheRestImports`, `ASetWhoseEveryElementHasAnECPImportsNothing` (malformed sections
+  refused by name), `ASourceCommentCannotStateAPreambleKey`;
+- `MoleculeSetup.ASetWithECPsForOtherElementsRunsWaterAndRefusesRbByItsECP`: water on a def2-SVP-shaped set is admitted and converges (HF);
+  RbH is refused as BasisCoverage, naming the ECP.
+
+GUI (qchem-GUI): the picker offers an ECP set, marked "ECP", instead of hiding it.  `bse.download` no longer refuses it; the sidecar carries
+`ecp_omitted`.  After a download the dialog warns when THIS structure lost an element (`bse.missing_after_import`).
+
+Remainder: an ECP route itself.
+

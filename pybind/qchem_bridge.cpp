@@ -1341,7 +1341,7 @@ extern "C" int qcb_basis_import(const char* req, char* out, int outlen)
             const auto r=nlohmann::json::parse(req ? req : "");
             const auto got=qchem::BasisSet::Gaussian::ImportGaussian94(r.at("text").get<std::string>(), r.at("title").get<std::string>(),
                                                                      r.value("provenance", std::vector<std::string>{}));
-            answer=(got ? nlohmann::ordered_json{{"bsd", got->bsd}, {"elements", got->elements}, {"maxL", got->maxL}, {"notes", got->notes}}
+            answer=(got ? nlohmann::ordered_json{{"bsd", got->bsd}, {"elements", got->elements}, {"maxL", got->maxL}, {"notes", got->notes}, {"ecpOmitted", got->ecpOmitted}}
                         : nlohmann::ordered_json{{"error", got.Error()}}).dump(-1, ' ', false, nlohmann::ordered_json::error_handler_t::replace);
         }
         catch (const std::exception& e) { answer=nlohmann::ordered_json{{"error", e.what()}}.dump(); }

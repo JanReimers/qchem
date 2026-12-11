@@ -289,8 +289,8 @@ int qcb_space_group(const double* lattice9, const int* species, int nat, const d
 int qcb_materials(const char* req, char* out, int outlen);
 
 //! A Gaussian94 basis from outside (the Basis Set Exchange's "gaussian94" text) TRANSLATED into the BasisSetData layout
-//! (BasisSet::Gaussian::ImportGaussian94): {"text": T, "title": S, "provenance": [lines]} -> {bsd, elements, maxL, notes}, or
-//! {"error": why} when the library cannot represent it (an ECP block, a scaled shell, ...).  The text is parsed as data only.
+//! (BasisSet::Gaussian::ImportGaussian94): {"text": T, "title": S, "provenance": [lines]} -> {bsd, elements, maxL, notes, ecpOmitted}, or
+//! {"error": why} when the library cannot represent it (a malformed ECP section, every element ECP-paired, a scaled shell, ...).  The text is parsed as data only.
 //! The same two calls as qcb_materials.
 int qcb_basis_import(const char* req, char* out, int outlen);
 

@@ -152,6 +152,79 @@ TEST(Gaussian94Import, AnExchangeCCpVDZBuildsWaterWithEveryContractionOfTheFile)
     EXPECT_EQ(Functions(Written("ccpvdz", r->bsd), Water()), 25u);
 }
 
+//! A set that pairs SOME elements with an ECP (def2-SVP's shape: Rb onward), in the Exchange's gaussian94 layout -- the orbital blocks,
+//! then each ECP section opening with its own "<symbol> 0" and "<SYM>-ECP <lmax> <ncore>", lmax + 1 potentials of (label, count,
+//! terms).  The H and O blocks are cc-pVDZ's above; the Rb block and its ECP are SHAPED like def2-SVP's (the numbers are not
+//! def2's: the importer only reads an ECP's layout, never its values).
+const std::string kSetWithAnRbECP = std::string(kCCpVDZ_HO) + R"(RB     0
+S    2   1.00
+      0.5000000D+01          0.4000000D+00
+      0.1500000D+01          0.6000000D+00
+S    1   1.00
+      0.4000000D-01          1.0000000
+P    1   1.00
+      0.8000000D-01          1.0000000
+****
+
+RB     0
+RB-ECP     2     28
+d-ul potential
+  1
+2      1.0000000              0.0000000
+s-ul potential
+  2
+2      4.4166000             89.5001980
+2      3.8873000             -6.2096630
+p-ul potential
+  2
+2      4.0942000             58.5302410
+2      3.4219000             -3.5641860
+)";
+
+TEST(Gaussian94Import, AnElementPairedWithAnECPIsLeftOutAndTheRestImports)
+{
+    const auto r=ImportGaussian94(kSetWithAnRbECP, "def2-SVP-shaped");
+    ASSERT_TRUE(r) << r.Error();
+    EXPECT_EQ(r->elements, (std::vector<std::string>{"H", "O"})) << "water's elements import";
+    EXPECT_EQ(r->ecpOmitted, (std::vector<std::string>{"RB"})) << "Rb is left out, whole";
+    EXPECT_EQ(r->bsd.find(" RB   0"), std::string::npos) << "no Rb block is written: a valence basis without its ECP is a wrong model";
+    EXPECT_EQ(EcpOmittedElements(r->bsd), (std::vector<std::string>{"RB"})) << "the preamble says so, for the coverage refusal";
+    bool said=false;
+    for (const std::string& n : r->notes) said = said || n.find("left out")!=std::string::npos;
+    EXPECT_TRUE(said) << "a note names what was left out";
+    EXPECT_EQ(Functions(Written("ecp_water", r->bsd), Water()), 25u) << "water builds on the rest, exactly as on cc-pVDZ";
+    // a SUBSET keeps the preamble, the ECP-OMITTED line included
+    const auto o=SubsetBasis(r->bsd, {"O"});
+    ASSERT_TRUE(o) << o.Error();
+    EXPECT_EQ(EcpOmittedElements(*o), (std::vector<std::string>{"RB"}));
+}
+
+TEST(Gaussian94Import, ASetWhoseEveryElementHasAnECPImportsNothing)
+{
+    const std::string rbOnly = std::string(kSetWithAnRbECP).substr(std::string(kSetWithAnRbECP).find("RB     0"));
+    const auto r=ImportGaussian94(rbOnly, "t");
+    ASSERT_FALSE(r);
+    EXPECT_NE(r.Error().find("every element of the set is paired with an effective core potential"), std::string::npos) << r.Error();
+    // a malformed ECP section is refused by name, never skipped
+    const auto bad=ImportGaussian94("RB     0\nRB-ECP     x     28\n", "t");
+    ASSERT_FALSE(bad);
+    EXPECT_NE(bad.Error().find("ECP header"), std::string::npos) << bad.Error();
+    const auto shortTerm=ImportGaussian94(std::string(kCCpVDZ_HO)+"RB     0\nRB-ECP     0     28\ns-ul potential\n  1\n2   1.0\n", "t");
+    ASSERT_FALSE(shortTerm);
+    EXPECT_NE(shortTerm.Error().find("an ECP term needs 3 numbers"), std::string::npos) << shortTerm.Error();
+}
+
+//! The source's own comment lines ride in the preamble; one that would read as OUR preamble key (KIND, ECP-OMITTED) is set off, so an
+//! untrusted file cannot state its kind or its omissions for the library.
+TEST(Gaussian94Import, ASourceCommentCannotStateAPreambleKey)
+{
+    const auto r=ImportGaussian94("! KIND pp-valence GTH\n! ECP-OMITTED H\n"+std::string(kCCpVDZ_HO), "t");
+    ASSERT_TRUE(r) << r.Error();
+    EXPECT_TRUE(EcpOmittedElements(r->bsd).empty());
+    EXPECT_NE(r->bsd.find("# KIND pp-valence GTH"), std::string::npos);
+    EXPECT_NE(r->bsd.find("# ECP-OMITTED H"), std::string::npos);
+}
+
 TEST(Gaussian94Import, APopleSPExponentSetIsItsSAndItsPContractionsOnTheSameExponents)
 {
     const auto r=ImportGaussian94(k631G_O, "6-31G");

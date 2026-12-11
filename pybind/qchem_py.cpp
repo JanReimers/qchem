@@ -727,7 +727,8 @@ NB_MODULE(qchem_py, mod)
         return out;
     }, nb::arg("request"),
        "A Gaussian94 basis (the Basis Set Exchange's text) translated into the BasisSetData layout: JSON {text, title, provenance} "
-       "in, JSON {bsd, elements, maxL, notes} or {error} out.");
+       "in, JSON {bsd, elements, maxL, notes, ecpOmitted} or {error} out (ecpOmitted: the elements left out because the set pairs them "
+       "with an effective core potential).");
 
     mod.def("basis_offers", [](const std::string& req)
     {
