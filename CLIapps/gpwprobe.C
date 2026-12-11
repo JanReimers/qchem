@@ -5,6 +5,11 @@
 //
 //   gpwprobe becke-ladder SYSTEM   SYSTEM = si | naf | mn | al          the V2.6 Becke (nR, degree) ladder: converge one system, freeze its density, and
 //                                                                       score a ladder of Becke rules -- an instrument that READS, not a run to reproduce
+//   gpwprobe routing-audit DECK REF... [--run-eps E] [--set k=v]...     the pair routing's DELIVERED error: at the deck's D (its restored state, else its
+//                                                                       converged SCF) the run (pairRoutingEps E, default 1e-300 = every pair on the
+//                                                                       finest level) against each reference REF = EPS (pairRoutingEps) | v:EPS (vlocEps)
+//                                                                       | pv:EPS (both): the energy and max|dH| it delivers, per term -- the
+//                                                                       pairRoutingEta measurement
 //
 // Every other probe that lived here (ladder, ksweep, naf-smear, gate1, mno, nio) is now an input DECK (rundeck <deck> [--set key=value]...) or a hard-coded
 // integration test; their environment knobs are gone.  The table below says where each went.  An instrument is something a human runs with knobs and
@@ -22,10 +27,15 @@
 #include <cmath>
 #include <complex>
 #include <stdexcept>
+#include <fstream>
+#include <filesystem>
+#include <chrono>
 
 import qchem.Tests.GPW_Harness;      // the recipe vocabulary + the instruments shared with the gates
 import qchem.ChargeDensity;          // SpinResolved_CD
 import qchem.SCFAccelerator.Factory;   // SCFAccelerators::Type
+import qchem.Deck;                   // routing-audit: the deck's build, restore and schedule
+import qchem.Json;
 
 using namespace qchem;
 using namespace qchem::tests::gpw;
@@ -125,9 +135,63 @@ int BeckeRecipeLadder(const std::string& system)
 // The probe's m(r) point sample and the |m~(q_AFM)| check were dropped with it (D-POINTPROBE: the integrated site moment replaces them).
 //========================================================================================================
 
+//========================================================================================================
+// THE PAIR ROUTING'S DELIVERED ERROR (lane A 2026-12-11, OpenWork "pair routing's eps from the accuracy target"): the routing bound
+// PairRoutingEcut is per pair and relative; what it DELIVERS on a cell energy and on H_ij is measured here, at a FIXED D, against the
+// independent route (every pair on the finest level, pairRoutingEps 1e-300).  The run itself is built at 1e-300 (so ToleranceAudit's
+// run - reference is (finest) - (routed at EPS) directly), restored from the deck's state when it names one, else converged cold.
+//========================================================================================================
+int RoutingAudit(const std::string& deckPath, const std::vector<std::string>& refs, const std::vector<std::string>& sets, double runEps)
+{
+    namespace fs=std::filesystem;
+    std::ifstream in(deckPath);
+    if (!in) throw std::runtime_error("routing-audit: cannot open "+deckPath);
+    nlohmann::json deck=nlohmann::json::parse(in);
+    const fs::path dir=fs::absolute(fs::path(deckPath)).parent_path();
+    deck::ResolveBasisFile(deck, dir);
+    bool restored=false;
+    if (deck.contains("state") && deck["state"].contains("restartFrom"))
+    {   // a relative .h5 names a vendored state (decks/states/, beside decks/panel/), as the panel's LoadDeck resolves it
+        const std::string r=deck["state"]["restartFrom"].get<std::string>();
+        if (r.size()>3 && r.substr(r.size()-3)==".h5" && fs::path(r).is_relative())
+            deck["state"]["restartFrom"]=(fs::exists(dir/r) ? dir/r : dir.parent_path()/"states"/r).string();
+        restored=true;
+    }
+    for (const auto& a : sets) deck::ApplySet(deck, a);
+    deck::RunSpec spec; deck::FromJson(deck, spec);
+    if (runEps>0.0) spec.opts.solid.tolerances.pairRoutingEps=runEps;   // default 1e-300: the run = the independent route
+    auto t0=std::chrono::steady_clock::now();
+    auto calc=deck::Build(spec);
+    std::printf("[routing-audit] setup %.1f s (%s)\n", std::chrono::duration<double>(std::chrono::steady_clock::now()-t0).count(),
+                restored ? "restored" : "cold: converging the deck's schedule");
+    if (!restored) Check(bool(calc->Converge(deck::ScheduleToRun(spec))), "converged");
+    const auto run=calc->SizedSetup()->opts.solid.tolerances;
+    std::printf("[routing-audit] %-10s %14s %12s %8s   per term (dE, max|dH|)\n", "eps", "dE (Ha)", "max|dH|", "s");
+    for (const std::string& tok : refs)
+    {   // EPS = pairRoutingEps EPS; v:EPS = vlocEps EPS; pv:EPS = both
+        auto ref=run;
+        const auto c=tok.find(':');
+        const std::string kind = c==std::string::npos ? "p" : tok.substr(0,c);
+        const double e=std::stod(c==std::string::npos ? tok : tok.substr(c+1));
+        if (kind.find('p')!=std::string::npos) ref.pairRoutingEps=e;
+        if (kind.find('v')!=std::string::npos) ref.vlocEps=e;
+        t0=std::chrono::steady_clock::now();
+        auto R=calc->ToleranceAudit(ref, "reference "+tok);
+        if (!R) { std::printf("[routing-audit] %-10s REFUSED on resources\n", tok.c_str()); continue; }
+        const auto& r=R.Value();
+        std::printf("[routing-audit] %-10s %14.6e %12.4e %8.1f  ", tok.c_str(), -r.ΔE, r.maxAbsΔH,
+                    std::chrono::duration<double>(std::chrono::steady_clock::now()-t0).count());
+        for (const auto& t : r.terms) if (t.ΔE!=0.0 || t.maxAbsΔH!=0.0) std::printf(" %s(%.2e,%.2e)", t.label.c_str(), -t.ΔE, t.maxAbsΔH);
+        std::printf("\n");
+        std::fflush(stdout);
+    }
+    return nFailed;
+}
+
 void Usage()
 {
-    std::cout << "gpwprobe becke-ladder {si|naf|mn|al}\n  (every other probe is retired: they are decks -- see the table at the top of CLIapps/gpwprobe.C)\n";
+    std::cout << "gpwprobe becke-ladder {si|naf|mn|al}\n"
+                 "gpwprobe routing-audit DECK REF... [--run-eps E] [--set path=value]...   REF = EPS (pairRoutingEps) | v:EPS (vlocEps) | pv:EPS (both)\n  (every other probe is retired: they are decks -- see the table at the top of CLIapps/gpwprobe.C)\n";
 }
 } // anonymous
 
@@ -138,6 +202,19 @@ int main(int argc, char** argv)
     try
     {
         if (cmd=="becke-ladder") { if (argc<3) { Usage(); return 2; } return BeckeRecipeLadder(argv[2]); }
+        if (cmd=="routing-audit")
+        {
+            if (argc<4) { Usage(); return 2; }
+            std::vector<std::string> e, sets; double runEps=1e-300;
+            for (int i=3; i<argc; ++i)
+            {
+                const std::string a=argv[i];
+                if (a=="--set" && i+1<argc) sets.push_back(argv[++i]);
+                else if (a=="--run-eps" && i+1<argc) runEps=std::stod(argv[++i]);
+                else e.push_back(a);
+            }
+            return RoutingAudit(argv[2], e, sets, runEps);
+        }
         if (cmd=="ladder" || cmd=="ksweep" || cmd=="naf-smear" || cmd=="gate1" || cmd=="mno" || cmd=="nio")
         { std::cerr << "gpwprobe " << cmd << " is RETIRED (D-ENV 6d): it is a DECK now -- see the table at the top of CLIapps/gpwprobe.C and doc/Records/EnvKnobInventory.md §10" << std::endl; return 2; }
     }
