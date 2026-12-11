@@ -532,6 +532,14 @@ const DifferentiableFunction<double>& Calculation::AsDifferentiable(const Scalar
     if (!df) throw std::logic_error(std::string(who)+": a density without its gradient face (every density differentiates, H1 2026-12-09)");
     return *df;
 }
+std::unique_ptr<DifferentiableFunction<double>> Calculation::OwnDifferentiable(std::unique_ptr<ScalarFunction<double>> f, const char* who)
+{
+    auto* df=dynamic_cast<DifferentiableFunction<double>*>(f.get());   // abstract -> abstract (CLAUDE.md cast rule)
+    if (!df) throw std::logic_error(std::string(who)+": a density without its gradient face (every density differentiates, H1 2026-12-09)");
+    (void)f.release();   // the same object, now owned through its gradient face
+    return std::unique_ptr<DifferentiableFunction<double>>(df);
+}
+
 SpinGroup Calculation::StateSpin() const {return GetSetup().opts.spin;}
 
 //====================================================================================================

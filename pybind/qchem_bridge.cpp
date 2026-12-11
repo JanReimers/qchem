@@ -76,8 +76,13 @@ extern "C++" struct Driven
     //! expect to see something").  m is the zero field for an unpolarized run.  THROW before the first attempt (nothing to draw).
     const rho_t&                    Density()        const {return Base().LastAttemptDensity();}
     const df_t&                     SpinDensity()    const {return Base().LastAttemptSpinDensity();}
-    //! The CURRENT ITERATE's rho (spin: m), built fresh; THROWS when the facade offers none.
-    virtual std::unique_ptr<sf_t>   MakeIterateDensity(bool spin) const = 0;
+    //! The CURRENT ITERATE's rho (spin: m): this iteration's output density, built fresh, from the row callback only; THROWS before
+    //! the first iteration.  One library definition per kind (\c Calculation::MakeIterateDensity, a pure virtual), so no kind lacks it.
+    std::unique_ptr<sf_t> MakeIterateDensity(bool spin) const
+    {
+        if (spin) return Base().MakeIterateSpinDensity();
+        return Base().MakeIterateDensity();
+    }
     //! Level \a i's orbital as a 3-D field, in \c MakeLevels' order; null when the facade draws none (out of range included).
     virtual const sf_t*             Orbital(size_t i) const = 0;
 };
@@ -93,8 +98,6 @@ extern "C++" struct DrivenMolecule final : Driven
     bool                    IsConverged()    const override {return calc->IsConverged();}
     size_t                  IterationCount() const override {return calc->IterationCount();}
     const qchem::Structure& GetStructure()   const override {return calc->GetStructure();}
-    std::unique_ptr<sf_t>   MakeIterateDensity(bool spin) const override
-    { return spin ? calc->MakeIterateSpinDensity() : calc->MakeIterateDensity(); }
     const sf_t*             Orbital(size_t i) const override
     {
         const auto& levels = calc->GetLevels();
@@ -103,8 +106,7 @@ extern "C++" struct DrivenMolecule final : Driven
     std::unique_ptr<qchem::MoleculeCalculation> calc;
 };
 
-//! A radial atom.  Its gaps are the LIBRARY's, stated here rather than papered over: no current-iterate field (a live 3-D view of an
-//! atom in progress), and no orbital as a 3-D field (OpenWork "Atomic orbitals in the GUI's 3D view: an honest atomic op(r)" -- the
+//! A radial atom.  Its gap is the LIBRARY's, stated here rather than papered over: no orbital as a 3-D field (OpenWork "Atomic orbitals in the GUI's 3D view: an honest atomic op(r)" -- the
 //! facade's Orbital(i) is a radial function, not chi(r) Y_lm per (i, m)).
 extern "C++" struct DrivenAtom final : Driven
 {
@@ -116,11 +118,6 @@ extern "C++" struct DrivenAtom final : Driven
     bool                    IsConverged()    const override {return calc->IsConverged();}
     size_t                  IterationCount() const override {return calc->IterationCount();}
     const qchem::Structure& GetStructure()   const override {return calc->GetStructure();}
-    std::unique_ptr<sf_t>   MakeIterateDensity(bool) const override
-    {
-        throw std::runtime_error("the radial atom offers no field of its SCF iterate (a live 3-D view of an atom in progress): "
-                                 "its density draws once the SCF ends");
-    }
     const sf_t*             Orbital(size_t) const override {return nullptr;}
     std::unique_ptr<qchem::AtomCalculation> calc;
 };
@@ -821,7 +818,8 @@ int qcb_solid_field(const qcb_solid* h, int spin, int iterate, const int* n3, co
         const SolidCalculation::sf_t* f = nullptr;
         if (iterate)
         {
-            owned = spin ? h->calc->MakeIterateSpinDensity() : h->calc->MakeIterateDensity();
+            if (spin) owned = h->calc->MakeIterateSpinDensity();
+            else      owned = h->calc->MakeIterateDensity();
             f = owned.get();
         }
         else   // the LAST ATTEMPT's rho / m, converged or not, as a molecule's and an atom's (user 2026-12-10: "there should be no good

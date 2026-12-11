@@ -1397,7 +1397,7 @@ const MoleculeCalculation::df_t& MoleculeCalculation::HOMO() const
 
 const std::vector<MoleculeCalculation::Level>& MoleculeCalculation::GetLevels() const {return itsLevels;}
 
-std::unique_ptr<MoleculeCalculation::sf_t> MoleculeCalculation::MakeIterateDensity() const
+std::unique_ptr<ChargeDensity::ρ> MoleculeCalculation::MakeIterateDensity() const
 {
     if (!itsScf || itsScf->GetIterationCount()==0)
         throw std::logic_error("MoleculeCalculation::MakeIterateDensity: no iteration has run yet (a prepared run samples from "
@@ -1405,12 +1405,12 @@ std::unique_ptr<MoleculeCalculation::sf_t> MoleculeCalculation::MakeIterateDensi
     return itsScf->GetWaveFunction()->GetChargeDensity();
 }
 
-std::unique_ptr<MoleculeCalculation::sf_t> MoleculeCalculation::MakeIterateSpinDensity() const
+std::unique_ptr<DifferentiableFunction<double>> MoleculeCalculation::MakeIterateSpinDensity() const
 {
     if (!itsScf || itsScf->GetIterationCount()==0)
         throw std::logic_error("MoleculeCalculation::MakeIterateSpinDensity: no iteration has run yet");
     const auto* wf=itsScf->GetWaveFunction();
-    if (wf->GetSpinGroup()==SpinGroup::Polarized) return wf->GetSpinDensity();
+    if (wf->GetSpinGroup()==SpinGroup::Polarized) return OwnDifferentiable(wf->GetSpinDensity(), "MoleculeCalculation::MakeIterateSpinDensity");
     return std::make_unique<ZeroField>();
 }
 

@@ -124,17 +124,9 @@ public:
     //! run), so index i here is index i there.  Cached by each Converge; the vector and every \c Level::phi are valid until the NEXT Converge.
     const std::vector<Level>& GetLevels() const [[clang::lifetimebound]];
 
-    //! \name THE CURRENT ITERATE, for a client sampling a run IN PROGRESS (the GUI's "grab 3D plot data", OpenWork §2)
-    //! rho(r) / m(r) of the wave function's LATEST diagonalisation (this iteration's output density, before any mixing), BUILT
-    //! fresh on each call (an owned copy: one density build, so a client asks only when a person wants a picture).  Call it
-    //! from the observer (the compute thread, between iterations: the iterator has updated the wave function before it
-    //! reports the row) or between Converge calls -- never from another thread while an SCF runs.  THROWS before the first
-    //! iteration (a \c Prepare'd run that has not iterated has no orbitals yet).  Public because the binding samples it from
-    //! its row callback, where the base's \c LastAttemptDensity() (set after Converge returns) does not exist yet.
-    //!@{
-    std::unique_ptr<sf_t> MakeIterateDensity()     const;
-    std::unique_ptr<sf_t> MakeIterateSpinDensity() const;   //!< the zero field for an unpolarized run
-    //!@}
+    //! THE CURRENT ITERATE (\c Calculation::MakeIterateDensity): this iteration's output density, an owned copy
+    std::unique_ptr<ChargeDensity::ρ>               MakeIterateDensity()     const override;   //!< see \c Calculation
+    std::unique_ptr<DifferentiableFunction<double>> MakeIterateSpinDensity() const override;
 
     size_t           IterationCount() const;
     bool             IsConverged()    const;

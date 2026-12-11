@@ -3933,19 +3933,19 @@ namespace
 //! m(r) of an unpolarized run: a field, not an absence (the molecular facade's ZeroField twin).
 }
 
-std::unique_ptr<SolidCalculation::sf_t> SolidCalculation::MakeIterateDensity() const
+std::unique_ptr<ChargeDensity::ρ> SolidCalculation::MakeIterateDensity() const
 {
     if (!itsImp->scf || itsImp->scf->GetIterationCount()==0)
         throw std::logic_error("SolidCalculation::MakeIterateDensity: no iteration has run yet (sample from the first observer row on)");
     return itsImp->scf->GetWaveFunction()->GetChargeDensity();
 }
 
-std::unique_ptr<SolidCalculation::sf_t> SolidCalculation::MakeIterateSpinDensity() const
+std::unique_ptr<DifferentiableFunction<double>> SolidCalculation::MakeIterateSpinDensity() const
 {
     if (!itsImp->scf || itsImp->scf->GetIterationCount()==0)
         throw std::logic_error("SolidCalculation::MakeIterateSpinDensity: no iteration has run yet");
     const auto* wf=itsImp->scf->GetWaveFunction();
-    if (wf->GetSpinGroup()==SpinGroup::Polarized) return wf->GetSpinDensity();
+    if (wf->GetSpinGroup()==SpinGroup::Polarized) return OwnDifferentiable(wf->GetSpinDensity(), "SolidCalculation::MakeIterateSpinDensity");
     return std::make_unique<ZeroField>();
 }
 
