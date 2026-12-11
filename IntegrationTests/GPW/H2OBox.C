@@ -82,11 +82,15 @@ TEST(GPW_H2OBox, Γ_Becke_PrimitivePairsTakeTheirOwnLevel_Long)
     // The anchor (pin 10: judged against an independent route before banking).  This recipe gave -17.1821786024 (lane-s-short3c, two runs
     // agree to 1e-14); the periodic partition gather's tight P-set bound (a3e0bf80e: admission by the excluded sum below the mesh's eps
     // 1e-6) moved it -1.42e-7 to -17.1821787440, re-judged: the gap to the independent route goes -3.364e-5 -> -3.379e-5, 0.4% of the
-    // recipe's own grid error and inside eps.  The independent route is the SAME cell and geometry at 100 Ha with a Becke (60, GL48) mesh: -17.1821449588.  The
+    // recipe's own grid error and inside eps.  RE-JUDGED 2026-12-10 (lane B, pin 10; the default beckeEps 1e-6 -> 1e-7, user 2026-12-10
+    // "Tight admission, beckeEps 1e-7"): the same deck with the Becke mesh's eps stated, 4 threads, against eps -> 0:
+    //      eps 1e-6 -17.1821787426 (-1.43e-7)   1e-7 -17.1821786030 (-3.2e-9)   1e-8 -17.1821785994 (+4e-10)   1e-9 -17.1821785998
+    // so the default 1e-7 sits 3.2e-9 from the exact partition (the old per-member admission at 1e-6 read -17.1821786024, 2.6e-9).
+    // ~/Code/qchem6-runs/laneB-eps/h2o/.  The independent route is the SAME cell and geometry at 100 Ha with a Becke (60, GL48) mesh: -17.1821449588.  The
     // gap, -3.36e-5 Ha, is the cheap recipe's grid error (25 Ha density ball, Becke (30, L17)); the pilot's own audit of these grids
     // delivers 2.8e-4 Ha (ball) and 1.5e-4 Ha (radial XC) per term against eps x 3 atoms, so the gap is inside what the grids promise.
     // The tolerance absorbs roundoff only: E is stationary at the converged D ([F,D] 2e-8, so its SCF error is ~1e-15), and a re-ordered
     // sum over the ~5e9 box points of a collocation moves E by ~1e-10 (NaF's Becke anchor moved 3e-10 on this lane's re-ordered local
     // Gaussian sum); 1e-8 leaves a decade of room for any thread count and nothing for a routing or screening change.
-    EXPECT_NEAR(*out.energy, -17.1821787440, 1e-8) << "the banked anchor of this recipe (independent route: -17.1821449588 at 100 Ha / Becke 60, GL48)";
+    EXPECT_NEAR(*out.energy, -17.1821786030, 1e-8) << "the banked anchor of this recipe (independent route: -17.1821449588 at 100 Ha / Becke 60, GL48)";
 }
