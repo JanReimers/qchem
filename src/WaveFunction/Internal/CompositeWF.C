@@ -15,7 +15,7 @@ export namespace qchem::WaveFunction
 using SCFAccelerators::SCFAccelerator;
 using qchem::Hamiltonian::tHamiltonian;
 using ChargeDensity::tDM_CD;
-using ChargeDensity::tChargeDensity;
+using ChargeDensity::ρ;
 
 //! R2.4 (doc/SCFRobustnessPlan.md P2): throw unless a reservoir's filled charge \a n (Σ w·n) is its count \a N to 1e-10·N
 //! (\a where names the reservoir).  A broken invariant no caller can act on -> throw.  Exported for the unit test.
@@ -61,9 +61,9 @@ public:
                  qchem::Ortho basisOrtho=qchem::Auto, double basisOrthoTol=0.0, size_t numBands=0);
     ~tCompositeWF();
 
-    virtual void            DoSCFIteration  (tHamiltonian<T>&,const tChargeDensity<T>*   )      ;
+    virtual void            DoSCFIteration  (tHamiltonian<T>&,const ρ*   )      ;
     //! Iteration-0 seed.  BUILDS and hands over the first real density (V1.25: owning return).
-    virtual std::unique_ptr<tDM_CD<T>> Init(tHamiltonian<T>&,const tChargeDensity<T>*,
+    virtual std::unique_ptr<tDM_CD<T>> Init(tHamiltonian<T>&,const ρ*,
                                             OccupationPolicy<T>&, double mergeTol);
     virtual bool            BuildFockAndComputeSteps(const qchem::Hamiltonian::tHamiltonianAt<T>&);
     virtual double          GradientNormAt(const qchem::Hamiltonian::tHamiltonianAt<T>&);

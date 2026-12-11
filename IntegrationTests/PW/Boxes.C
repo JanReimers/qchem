@@ -90,7 +90,7 @@ TEST(PW_Mn2Box, Γ_Pol_SeedStaggered)
 
     // The channel rho-tilde maps.  A channel is a matrix-free seed with its own Fourier components; the seed ignores the SF fit
     // basis argument (its support is its own CD fit basis's difference set), so every map shares one key set.
-    auto fd=[&](const qchem::ChargeDensity::cChargeDensity* cd)->ΔG_Map
+    auto fd=[&](const qchem::ChargeDensity::ρ* cd)->ΔG_Map
     {
         auto* f=dynamic_cast<const qchem::BasisSet::AnalyticFourier*>(cd);
         EXPECT_TRUE(f) << "a seed channel must carry its Fourier components";

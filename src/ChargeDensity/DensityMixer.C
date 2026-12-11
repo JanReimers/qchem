@@ -10,7 +10,7 @@
 export module qchem.ChargeDensity.DensityMixer;
 import std.compat;
 export import qchem.HandOff;                       // HandOffRequest (TakeHandOff, R1.3)
-export import qchem.ChargeDensity;                 // tChargeDensity<T>, tDM_CD<T>, tMixableDensity<T>
+export import qchem.ChargeDensity;                 // ρ, tDM_CD<T>, tMixableDensity<T>
 import qchem.BasisSet;                             // tBasisSet<T> (the periodic factory's fit-basis source)
 import qchem.UnitCell;                             // UnitCell (the periodic factories' cell)
 import qchem.Types;                                // dcmplx
@@ -45,13 +45,13 @@ public:
     //! The density that drives the NEXT Fock: the mixer's own mixed D_in for a D-mixer (the working density itself until it
     //! has mixed it), the running mixed field for a G-space mixer.  Either way NOT the working density the loop holds, which
     //! stays the idempotent D_out (2026-11-09).
-    virtual const tChargeDensity<T>* FockDensity(const cd_t& working) const = 0;
+    virtual const ρ* FockDensity(const cd_t& working) const = 0;
     //! \brief The convergence residual's PAIR (D-MINDRHO, 2026-10-22): rho_in and rho_out in ONE representation, asked
     //! BEFORE \c Mix.  EMPTY for a D-mixer: the caller compares \c FockDensity(old) with \a out directly (both density
     //! matrices).  A field mixer presents BOTH of its fields the same way (rho-tilde + raw raster shadow, NO N4 correction)
     //! -- comparing its Fock presentation with the raw rho[D] measured the G-ball truncation (2 % of the electrons on Si),
     //! not the distance to the fixed point.
-    struct ResidualPair { std::shared_ptr<const tChargeDensity<T>> in, out; };
+    struct ResidualPair { std::shared_ptr<const ρ> in, out; };
     virtual ResidualPair ResidualDensities(const cd_t& /*out*/) const {return {};}
     //! \brief THE DENSITY MOVED UNDER THE MIXER: make \a current the running density and forget the history.  Client: the
     //! direct-min loop's MIXED FALLBACK step (\c tSCFIterator::DirectMinStep) -- GDM moves D through geodesic steps that never
@@ -178,10 +178,10 @@ struct PulayParams : KerkerParams
 //! Can a G-space mixer be built for this run?  The factories' precondition beyond the cell they demand (a basis, a seed with a
 //! Fourier face).  Asked by \c SCFParams::Mixing::Auto, which must pick a mixer that EXISTS for the run; an explicit
 //! Kerker/Pulay throws.
-bool CanMixInGSpace(const BasisSet::tBasisSet<dcmplx>* basis, const tChargeDensity<dcmplx>* seed);
+bool CanMixInGSpace(const BasisSet::tBasisSet<dcmplx>* basis, const ρ* seed);
 std::unique_ptr<tDensityMixer<dcmplx>> KerkerMixerFactory(const KerkerParams&, const BasisSet::tBasisSet<dcmplx>* basis,
-                                                          const UnitCell& cell, const tChargeDensity<dcmplx>* seed);
+                                                          const UnitCell& cell, const ρ* seed);
 std::unique_ptr<tDensityMixer<dcmplx>> PulayMixerFactory (const PulayParams&,  const BasisSet::tBasisSet<dcmplx>* basis,
-                                                          const UnitCell& cell, const tChargeDensity<dcmplx>* seed);
+                                                          const UnitCell& cell, const ρ* seed);
 
 } //namespace

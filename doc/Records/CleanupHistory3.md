@@ -2028,3 +2028,30 @@ stay green.  RelChecked allTests rc 0.
 **Sweep.**  Short tier 2234/2234 (skips the 2 Hardening); `anchordiff --tol 1e-10` vs `LastTest.short.land55.log`: 0 moved of 2208.
 Log `~/Code/qchem6-runs/sweeps/LastTest.short.lane-a-sfgrad.log`.
 
+## V-RHO-UNTEMPLATE ✅ (lane A 2026-12-10, lane-a-rho-untemplate 3fa80affb)
+
+The row as it stood:
+
+> | **V-RHO-UNTEMPLATE** (user 2026-12-10, on the T-split of the charge-density base: *"Historical artifact, got it"*; the name: *"How about ChargeDensity::ρ"*) | Lane A 739218490 moved every member of `tChargeDensity<T>` (none used T) to the non-template `ChargeDensity::ρ : public virtual DifferentiableFunction<double>`, and left `template <class T> class tChargeDensity : public virtual ρ {}` EMPTY during the move: ~200 uses in ~50 files still name it, and a few signatures carry T only through it (`tSpinResolved_CD<T>::GetChannel`, `ChannelOf` / `SpinIrrepsOf` / `DM_ChannelOf`, `tDM_Sourced_CD<T>::XCCorrection`, `tLineageTracked<T>`, the `rChargeDensity` / `cChargeDensity` aliases and the Hamiltonian umbrella's re-exports).  An empty template that only tags T is the artifact the ruling retires | Retire it SITE BY SITE, mechanical, no number moves: a use that never needs T names `ρ`; a signature whose T is real stays on `tMixableDensity<T>` / `tDM_CD<T>` (Axpy/Dot never mix real and complex); `tLineageTracked` becomes non-template.  Delete `tChargeDensity<T>` and its aliases when the last use goes (ask the controller before the deletion).  Hub snapshot commits cite the ruling · `src/ChargeDensity/ChargeDensity.C`, `grep -rn "tChargeDensity<\|[rc]ChargeDensity\b"` |
+
+**What landed.**  Mechanical, site by site in 80 files; three tier-1 hubs (ChargeDensity, Hamiltonian, WaveFunction.SCF), the
+snapshot regenerated under the user's approval of the hub diff (2026-12-10, via the controller: "Approve, Ham_RealBlock (Recommended)").
+- `tChargeDensity<T>` and `rChargeDensity` / `cChargeDensity` deleted: a use that never needed T names `ρ`.
+- `tLineageTracked<T>` -> `LineageTracked : virtual ρ`; `tMixableDensity<T> : virtual ρ`.
+- `tSpinResolved_CD<T>` -> `SpinResolved_CD` (`GetChannel` returns `const ρ*`), aliases deleted.  Its only T was the channel's type, and
+  as a template `ChannelOf<double>` asked of a complex density returned a SILENT null.  `ChannelOf` / `SpinIrrepsOf` are plain functions;
+  `DM_ChannelOf<T>(const ρ*, s)` keeps T (the matrix face the caller will contract), now stated at each call.
+- `tDM_Sourced_CD<T>::XCCorrection` returns `shared_ptr<const ρ>`; `ExactSourceOf<T>` states T at its callers.
+- Every Hamiltonian / SCF wavefunction density parameter is `const ρ*`.
+- THE ONE NON-MECHANICAL CHANGE: the real-TRIM-block twin `MakeTermMatrices(const tobs_t<double>*, Spin, density<dcmplx>)` sat on
+  `tHamiltonian<T>`, told apart from the native overload only by the density's T; with ρ the two would share a signature for T = double,
+  where the twin only ever threw.  It moved to `Ham_RealBlock` beside its `MakeMatrix` twin (body verbatim in `HamiltonianImp_RealBlock`);
+  `SolidCalculation`'s GridAudit reaches it by an upcast (`RealBlockOf`).  The run-time throw is now a compile error.
+
+**Silent-change audit.**  No `dynamic_cast` to a `tChargeDensity<X>` existed; overload pairs on the r/c density became compile errors
+(only the twin above).  The one silent trap: `PW_Terms` / `RealComplexTerms`' `RefreshTerm` chose its scalar with
+`is_base_of<tChargeDensity<dcmplx>, CD>`, which mechanically becomes `is_base_of<ρ>` (always true).  It now asks `tMixableDensity<dcmplx>`
+with a `static_assert` that the density has a T-typed face.  pybind: no use of any renamed name.
+
+**Sweep.**  Short tier 2267/2267; `anchordiff --tol 1e-10` vs `LastTest.short.land60.log`: 0 moved of 2243.  RelChecked allTests rc 0.
+0 warnings.  Log `~/Code/qchem6-runs/sweeps/LastTest.short.lane-a-untemplate.log`.

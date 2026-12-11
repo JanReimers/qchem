@@ -662,7 +662,7 @@ TEST(GPW_Mn2Box, Γ_Becke_Shub_Pol_Smear_KeepsOrder)
     ASSERT_TRUE(h.cd) << "the run must produce a final density";
 
     // The final density through the spin-resolved face: the order must be ALIVE and EXACTLY mirrored.
-    const auto* pol=dynamic_cast<const qchem::ChargeDensity::cSpinResolved_CD*>(h.cd);
+    const auto* pol=dynamic_cast<const qchem::ChargeDensity::SpinResolved_CD*>(h.cd);
     ASSERT_NE(pol, nullptr);
     // The INTEGRATED site moments, in electrons, over the Becke basins this gate's mesh pins.
     const rvec_t mu=calc->LastIterateTerms().charge.siteMoments;

@@ -83,9 +83,9 @@ public:
     virtual rvec3vec_t DM_Pullback(const tStatic_PC<T>* v, const Structure* st) const override {return v->Pullback(itsBasisSet, itsSpin, itsDensityMatrix, st);}
     virtual rmat3d_t   DM_Virial  (const tStatic_VC<T>* v, const Structure* st) const override {return v->Virial  (itsBasisSet, itsSpin, itsDensityMatrix, st);}
     virtual double DM_ContractBlocks(const std::map<Irrep,hmat_t<T>>&) const override;
-    //! \copydoc tChargeDensity::Project -- the PERIODIC lineage: contract my D into the block's forward.
+    //! \copydoc ρ::Project -- the PERIODIC lineage: contract my D into the block's forward.
     virtual Projections Project(const BasisSet::PairProjector<dcmplx>&) const override;
-    using tChargeDensity<T>::Project;   // the molecular overload (FiniteIrrepCD overrides it)
+    using ρ::Project;   // the molecular overload (FiniteIrrepCD overrides it)
     //! \copydoc FoldableBlock::JoinFold -- a non-zero block joins with its orbital block and its D (its \c Project contracts exactly that).
     virtual bool JoinFold(const BasisSet::PairProjector<dcmplx>& p, std::vector<BasisSet::FoldBlockRef>& blocks,
                           std::vector<BasisSet::FoldBlockD>& Ds) const override;
@@ -146,7 +146,7 @@ public:
     //! density up to AO.
     virtual const BasisSet::WholeSystemFock_IBS<double>* WholeSystemFock() const override;
     virtual void AddAODensity(rsmat_t& Dao) const override;
-    //! \copydoc tChargeDensity::Project -- the MOLECULAR lineage: contract my D into the block's forward.
+    //! \copydoc ρ::Project -- the MOLECULAR lineage: contract my D into the block's forward.
     virtual Projections Project(const BasisSet::PairProjector<double>&) const override;
     using IrrepCD_Core<double>::Project;   // the periodic overload
     //! \f$\nabla\rho\f$ from the density matrix (the molecular contraction).

@@ -60,7 +60,7 @@ public:
         itsMixedRho = Present(itsIn, itsPC.Recip(), itsCharge, r.corr, r.alphaEff);
         return resid;
     }
-    const tChargeDensity<dcmplx>* FockDensity(const cd_t&) const override { return itsMixedRho.get(); }
+    const ρ* FockDensity(const cd_t&) const override { return itsMixedRho.get(); }
     double GetRelax() const override { return itsPC.Relax(); }
     const char* Tag() const override { return "Ker"; }
     bool HasGFilter() const override { return itsPC.HasGFilter(); }   // G0 = 0 is the plain linear G-space mixer

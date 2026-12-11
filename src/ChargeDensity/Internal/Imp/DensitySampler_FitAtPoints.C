@@ -97,13 +97,13 @@ void FitAtPointsDensitySampler::ReportHealth(const rvec_t& rhoP, double N) const
     }
 }
 
-const rvec_t& FitAtPointsDensitySampler::Rho(const cChargeDensity* cd) const
+const rvec_t& FitAtPointsDensitySampler::Rho(const ρ* cd) const
 {
     const rvec_t& r=itsRaster->Rho(cd);
     if (r.size()!=itsRhoFrom.size() || r!=itsRhoFrom) {itsRho=itsFit->AtPoints(r); itsRhoFrom=r; ReportHealth(itsRho, cd->GetTotalCharge());}
     return itsRho;
 }
-const rvec_t& FitAtPointsDensitySampler::RhoPol(const cChargeDensity* cd, const Spin& s) const
+const rvec_t& FitAtPointsDensitySampler::RhoPol(const ρ* cd, const Spin& s) const
 {
     const rvec_t& r=itsRaster->RhoPol(cd, s);
     rvec_t& out =s==Spin::Up ? itsRhoUp : itsRhoDn;

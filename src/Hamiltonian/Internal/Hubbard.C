@@ -219,7 +219,7 @@ public:
     //!@{
     using cDynamic_HT::RefreshForDensity;
     using cDynamic_HT::GetMatrix;   // the per-block GetMatrix stays visible beside the transition overload (D-WARNINGS)
-    virtual void   RefreshForDensity(const cbs_t* wholeBasis, const cChargeDensity* D0,
+    virtual void   RefreshForDensity(const cbs_t* wholeBasis, const ρ* D0,
                                      const TransitionDensity<dcmplx>& delta) const override;
     virtual mat_t<dcmplx> GetMatrix(const cobs_t* bra, const cobs_t* ket, const Spin& s,
                              const TransitionDensity<dcmplx>& delta) const override;
@@ -264,11 +264,11 @@ public:
     //! \copydoc HT_BlockOwner::BuildBlocks  (two caches: the Bloch one and the real TRIM one) -- AND the
     //! geometry phase of this term: every block's pair is built here, so \c NumCoefficients is known before
     //! the first density asks for its occupations (the composite sizes its sum by it BEFORE any block runs).
-    virtual void BuildBlocks(const cbs_t* bs, const cChargeDensity* cd) const override;
+    virtual void BuildBlocks(const cbs_t* bs, const ρ* cd) const override;
     //! The spins the Fock loop asks for: the imposed subgroup's (V1.41 stage 3).
     virtual std::vector<Spin> BlockSpins() const override {return SpinIrreps(itsGroup);}
     //! THE EAGER PHASE: the occupations are k-independent, so they are taken here, once per density.
-    virtual void          RefreshForDensity(const cChargeDensity* cd) const override;
+    virtual void          RefreshForDensity(const ρ* cd) const override;
     virtual void          GetEnergy(EnergyBreakdown&, const cDM_CD*) const override;
     virtual std::ostream& Write(std::ostream&) const override;
     virtual bool          IsVirialValid() const override {return false;}   //!< an occupation functional is not Coulombic
@@ -287,7 +287,7 @@ public:
     const SlotTable::Labelling& LastLabelling(size_t M, const Spin& s) const;
     //!@}
 
-    //! \name BasisSet::PairProjector<dcmplx> -- the forward vendor (what tChargeDensity::Project asks)
+    //! \name BasisSet::PairProjector<dcmplx> -- the forward vendor (what ρ::Project asks)
     //!@{
     virtual const qcMesh::MatrixForward<double>& Forward(const BasisSet::Orbital_DFT_IBS<double,dcmplx>&) const override;
     virtual const qcMesh::MatrixForward<dcmplx>& Forward(const BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>&) const override;
@@ -306,7 +306,7 @@ private:
     template <class U> InstanceSlotMap<LowdinProjector<U>>& Cache() const;
     bool NoBlockSeen() const {return itsProj.Filled()==0 && itsProjR.Filled()==0;}   //!< before the first projector (the seed)
     //! Bring the occupations up to \a cd (a no-op when frozen or already at this serial).
-    void EnsureOccupations(const cChargeDensity* cd) const;
+    void EnsureOccupations(const ρ* cd) const;
     void BuildGeometry(const cbs_t* bs) const;   //!< the Lowdin pairs and manifold symmetry of \a bs's blocks (geometry-fixed)
     //! Per channel: eigen-decompose \a n (flattened, all manifolds), fill the channel's occupations, slot
     //! sums, labelling and \f$W\f$, return its \f$E_U\f$.
@@ -345,7 +345,7 @@ private:
     //! the first refresh (there is no n to hold yet).  Unfrozen, the next refresh rebuilds W from the density.
     void ApplyWrite();
     //! Per spin channel, the manifold occupations of \a cd's D (EMPTY where the channel has no D behind it).
-    std::map<Spin,rvec_t> DensityOccupations(const cChargeDensity* cd) const;
+    std::map<Spin,rvec_t> DensityOccupations(const ρ* cd) const;
     bool                             itsFrozen = false;
 
     struct Channel
@@ -360,7 +360,7 @@ private:
     mutable std::vector<std::vector<std::string>> itsComponents;          //!< per manifold: its functions' names (BuildSymmetry)
     mutable std::map<Spin,Channel> itsChannels;   //!< one per spin irrep of the subgroup
     mutable size_t itsOccVersion = size_t(-1);
-    mutable DensityID itsRefreshedID=DensityID(static_cast<const cChargeDensity*>(nullptr));   //!< the density the last refresh saw: the block path's check (V1.41 stage 2)
+    mutable DensityID itsRefreshedID=DensityID(static_cast<const ρ*>(nullptr));   //!< the density the last refresh saw: the block path's check (V1.41 stage 2)
     mutable double itsEU = 0.0;
     mutable InstanceSlotMap<LowdinProjector<dcmplx>> itsProj;    //!< per Bloch block, by the block's instance (not its symmetry: lane H 2026-11-15)
     mutable InstanceSlotMap<LowdinProjector<double>> itsProjR;   //!< per real TRIM block

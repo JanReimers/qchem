@@ -43,8 +43,8 @@ public:
     mutable int slotPreps=0;
     virtual ReadOnly<rsmat_t> GetMatrix(const robs_t*, const Spin&, DensityID) const override
     { ++matrices; return ReadOnly<rsmat_t>(rsmat_t(itsM)); }
-    virtual void RefreshForDensity(const rChargeDensity*) const override {++refreshes;}
-    virtual void BuildBlocks(const rbs_t*, const rChargeDensity*) const override {++slotPreps;}
+    virtual void RefreshForDensity(const ρ*) const override {++refreshes;}
+    virtual void BuildBlocks(const rbs_t*, const ρ*) const override {++slotPreps;}
     virtual void GetEnergy(EnergyBreakdown&, const rDM_CD*) const override {}
     virtual std::ostream& Write(std::ostream& os) const override {return os;}
 private:
@@ -63,8 +63,8 @@ class SilentDynamic : public virtual rDynamic_HT
 public:
     virtual ReadOnly<rsmat_t> GetMatrix(const robs_t*, const Spin&, DensityID) const override
     { return ReadOnly<rsmat_t>(rsmat_t(itsM)); }
-    virtual void RefreshForDensity(const rChargeDensity*) const override {}   // no memo: nothing to warm
-    virtual void BuildBlocks(const rbs_t*, const rChargeDensity*) const override {}                 // no cache: no slots
+    virtual void RefreshForDensity(const ρ*) const override {}   // no memo: nothing to warm
+    virtual void BuildBlocks(const rbs_t*, const ρ*) const override {}                 // no cache: no slots
     virtual void GetEnergy(EnergyBreakdown&, const rDM_CD*) const override {}
     virtual std::ostream& Write(std::ostream& os) const override {return os;}
 private:
@@ -78,7 +78,7 @@ public:
     mutable int touched=0;
     mutable int slotPreps=0;
     virtual ReadOnly<rsmat_t> GetMatrix(const robs_t*, const Spin&) const override {++touched; return ReadOnly<rsmat_t>(rsmat_t(itsM));}
-    virtual void BuildBlocks(const rbs_t*, const rChargeDensity*) const override {++slotPreps;}
+    virtual void BuildBlocks(const rbs_t*, const ρ*) const override {++slotPreps;}
     virtual void GetEnergy(EnergyBreakdown&, const rDM_CD*) const override {}
     virtual std::ostream& Write(std::ostream& os) const override {return os;}
 private:
@@ -100,7 +100,7 @@ TEST(EagerRefresh, TheHamiltonianFoldsTheRefreshOverEveryDynamicTermExactlyOnce)
     EXPECT_EQ(a->refreshes, 0);
     EXPECT_EQ(b->refreshes, 0);
 
-    const rChargeDensity* cd=reinterpret_cast<const rChargeDensity*>(0x1);   // never dereferenced: the
+    const ρ* cd=reinterpret_cast<const ρ*>(0x1);   // never dereferenced: the
     H.RefreshForDensity(nullptr, cd);                                                 // spies ignore it
     EXPECT_EQ(a->refreshes, 1) << "the phase must reach every dynamic term";
     EXPECT_EQ(b->refreshes, 1) << "the phase must reach every dynamic term";
@@ -119,7 +119,7 @@ TEST(EagerRefresh, ATermThatDoesNotOverrideTheHookIsUndisturbed)
 {
     tHamiltonianImp<double> H(SpinGroup::UnPolarized);
     H.Add(new SilentDynamic);
-    EXPECT_NO_THROW(H.RefreshForDensity(nullptr, reinterpret_cast<const rChargeDensity*>(0x1)));
+    EXPECT_NO_THROW(H.RefreshForDensity(nullptr, reinterpret_cast<const ρ*>(0x1)));
 }
 
 //---------------------------------------------------------------------------------------------------
@@ -133,7 +133,7 @@ TEST(EagerRefresh, AssemblyWithoutAPriorRefreshIsLegal)
     tHamiltonianImp<double> H(SpinGroup::UnPolarized);
     auto* a=new SpyDynamic;
     H.Add(a);
-    EXPECT_NO_THROW(a->GetMatrix(nullptr, Spin::Up, DensityID(static_cast<const rChargeDensity*>(nullptr))));
+    EXPECT_NO_THROW(a->GetMatrix(nullptr, Spin::Up, DensityID(static_cast<const ρ*>(nullptr))));
     EXPECT_EQ(a->refreshes, 0) << "assembly must not require -- nor silently trigger -- the phase";
 }
 
@@ -160,7 +160,7 @@ TEST(EagerRefresh, ThePhasePreparesSlotsOnEveryTermIncludingStatics)
     EXPECT_EQ(d1->refreshes, 0) << "no density => nothing to warm";
     EXPECT_EQ(st->touched,   0) << "and a static term is still never asked to refresh FOR A DENSITY";
 
-    const rChargeDensity* cd=reinterpret_cast<const rChargeDensity*>(0x1);   // never dereferenced
+    const ρ* cd=reinterpret_cast<const ρ*>(0x1);   // never dereferenced
     H.RefreshForDensity(nullptr, cd);
     EXPECT_EQ(d1->slotPreps, 2) << "the slot duty runs EVERY iteration: last iteration's blocks are stale";
     EXPECT_EQ(d1->refreshes, 1);

@@ -139,14 +139,14 @@ public:
     //! exact derivative untouched).
     //! ONE overload, since 2026-08-22: the density asks ME for each of its own blocks' tables (typed per
     //! block -- 3c-3), so there is no first-pass gap and no "ensure this block first" hint to pass.
-    const rvec_t& Rho(const tChargeDensity<T>* cd) const [[clang::lifetimebound]] override;
+    const rvec_t& Rho(const ρ* cd) const [[clang::lifetimebound]] override;
     //! \brief Spin channel \f$\rho_\sigma(r_g)\f$ for \a cd's current serial -- the SPIN-NATIVE sibling of
     //! \c Rho (SymmetryUpgradePlan §4 tier 4b), cached as the {↑,↓} PAIR under ONE serial (a polarized
     //! density's \c Version() forwards to its Up child, so a single scalar cache would alias the channels).
     //! A polarized composite answers per channel (its views); a spin-agnostic density (the seed) collapses to
     //! \f$\rho_\uparrow=\rho_\downarrow=\rho/2\f$ (the HalfDensity rule -- \f$v^\sigma(\tfrac\rho2,\tfrac\rho2)
     //! =v^P(\rho)\f$).  Fold star-average applies per channel (collinear: the spatial ops act channel-wise).
-    const rvec_t& RhoPol(const tChargeDensity<T>* cd, const Spin& s) const override;
+    const rvec_t& RhoPol(const ρ* cd, const Spin& s) const override;
     XCRhoSource RhoSource() const override {return itsSource;}
     Symmetry::GroupPtr      Forces () const override {return itsFit->Forces ();}
     //! R2.1: measured at the two projector calls (\c Rho, \c RhoPol), on the density just sampled -- the cost is one copy of the
@@ -337,7 +337,7 @@ public:
     Outcome<rmat3d_t,AD::NoGradient> MakeMatrixVirial(const robs_t* bs, const rvec_t& v, const hmat_t<double>& D, const Structure* st) const override;
 };
 
-//! \brief THE GRADIENT PROJECTOR (GGA stages 2-3): the density's ONE operation (\c tChargeDensity::Project) onto the δ basis's GRADIENT
+//! \brief THE GRADIENT PROJECTOR (GGA stages 2-3): the density's ONE operation (\c ρ::Project) onto the δ basis's GRADIENT
 //! 3-centre overlap, so \f$\nabla\rho\f$ at the points comes off the density exactly as \f$\rho\f$ does -- the density contracts its own D, and
 //! no density face changes.  Its coefficient axis is 3N long, component-major (\c BasisSet::Integrals_GradOverlap3C).  Per block it vends the
 //! forward + adjoint PAIR (\c ScreenedMatrixIntegrator over the tensor), so the gradient half of H is the exact transpose of what sampled it.
@@ -400,8 +400,8 @@ public:
     tSinglesGradientSampler(typename tSinglesDensitySampler<T>::fit_t fit, BasisSet::FitQuadrature quad, BasisSet::FoldPlan folds={});
     using Base::Matrix;
     //! \f$\rho=\rho_\uparrow+\rho_\downarrow\f$ off the spin cache (never the base's scalar cache: see the class note).
-    const rvec_t& Rho(const tChargeDensity<T>* cd) const [[clang::lifetimebound]] override;
-    const rvec3vec_t& GradRhoPol(const tChargeDensity<T>* cd, const Spin& s) const override;
+    const rvec_t& Rho(const ρ* cd) const [[clang::lifetimebound]] override;
+    const rvec3vec_t& GradRhoPol(const ρ* cd, const Spin& s) const override;
     std::optional<double> AdjointGroupResidual(const rvec3vec_t& wUp, const rvec3vec_t& wDn) const override
         {return this->itsQuad.VectorGroupResidual(wUp, wDn);}
     hmat_t<T> Matrix(const tobs_t<T>* bs, const rvec_t& v, const rvec3vec_t& w) const override;
@@ -416,7 +416,7 @@ public:
     Outcome<rvec3vec_t,AD::NoGradient> MakeMatrixPullbackBlocksGGA(const SampledBlocksGGA<T>& b, const Structure* st) const override;
     Outcome<rmat3d_t,AD::NoGradient>   MakeMatrixVirialBlocksGGA  (const SampledBlocksGGA<T>& b, const Structure* st) const override;
     //! Warms ρ AND ∇ρ, spin-resolved, whatever \a polarized says (the run's shape is the term's collapse, not this cache's).
-    void WarmForDensity(const tChargeDensity<T>* cd, bool polarized) const override;
+    void WarmForDensity(const ρ* cd, bool polarized) const override;
 protected:
     //! The {v, w} gather on a block of scalar \a U (a Bloch block, or the periodic run's real TRIM block).
     template <class U> hmat_t<U> MatrixVW(const tobs_t<U>* bs, const rvec_t& v, const rvec3vec_t& w) const;
@@ -428,7 +428,7 @@ private:
     //! The fold engine's entries for \a b (THROWS on a block without its w).
     std::vector<typename Base::FoldEntry> GGAEntries(const SampledBlocksGGA<T>& b) const;
     rvec3vec_t ProjectGradDM(const tDM_CD<T>& dm) const;
-    rvec3vec_t ProjectGradField(const tChargeDensity<T>& cd) const;
+    rvec3vec_t ProjectGradField(const ρ& cd) const;
     rvec3vec_t Unpack(const rvec_t& c) const;   //!< component-major 3N -> one 3-vector per point
 
     DeltaGradientProjector<T> itsGrad;
@@ -516,7 +516,7 @@ public:
     ~PairDensitySampler();
     double Integrate(const rvec_t& f) const override;
     size_t NumPoints() const override;
-    const rvec_t& Rho(const cChargeDensity* cd) const [[clang::lifetimebound]] override;
+    const rvec_t& Rho(const ρ* cd) const [[clang::lifetimebound]] override;
     //! \brief \f$\rho_\sigma(r)\f$ on the raster — SPIN-NATIVE since 2026-08-28.
     //!
     //! ⚠ IT USED TO THROW, and the throw was the tail of a CONFLATION (user, 2026-08-28: *"polarization
@@ -532,7 +532,7 @@ public:
     //! one call with that channel's density, and the ADJOINT needs no change at all — \c Matrix already
     //! takes a bare field, which is exactly what \f$v_{xc,\sigma}\to H_{xc,\sigma}\f$ wants.  What was
     //! missing was the per-channel CACHE and the channel walk, both of which the singles route already had.
-    const rvec_t& RhoPol(const cChargeDensity* cd, const Spin& s) const override;
+    const rvec_t& RhoPol(const ρ* cd, const Spin& s) const override;
     XCRhoSource RhoSource() const override {return itsSource;}
     Symmetry::GroupPtr      Forces () const override {return itsFitBasis->Forces ();}
     //! R2.1: the raster route does not star-average \f$\rho\f$ at all, so it cannot say how far from the group its input sat --
@@ -574,15 +574,15 @@ private:
     template <class U> const PairProjection<dcmplx>* RawDerivativeTensor(const tobs_t<U>* bs) const;
     //! Ensure \c itsRho holds \f$\rho(r)\f$ on the raster for \a cd, recomputing only on a new density
     //! serial -- so the XC pair's two terms and their energies share ONE collocation per iteration.
-    void Refresh(const cChargeDensity* cd) const;
+    void Refresh(const ρ* cd) const;
     //! The spin-resolved sibling: fill \c itsRhoUp / \c itsRhoDn for \a cd, once per density serial.
-    void RefreshPol(const cChargeDensity* cd) const;
+    void RefreshPol(const ρ* cd) const;
     //! \brief Sample ONE density object onto the raster, RAW if it can collocate and BALL otherwise.
     //! The single place that decision is made, so the scalar and the two spin channels cannot diverge.
-    rvec_t SampleOne(const cChargeDensity* cd, bool& isRaw) const;
+    rvec_t SampleOne(const ρ* cd, bool& isRaw) const;
     //! Latch the RAW/BALL route on the first matrix-backed density and THROW if it ever changes (R2.16 --
     //! the two routes minimise DIFFERENT discrete functionals, so switching mid-SCF moves the target).
-    void LatchRoute(const cChargeDensity* cd, bool isRaw) const;
+    void LatchRoute(const ρ* cd, bool isRaw) const;
 
     fbs_t itsFitBasis;      //!< the raster fit basis: quadrature, collocation key, Overlap3C key
     RasterSiteIntegrals itsSiteIntegrals;   //!< the site partition at my voxels (no partition: SiteIntegrals answers empty)
@@ -654,7 +654,7 @@ public:
     using PairDensitySampler::CanVirialMatrix;
     using PairDensitySampler::MakeMatrixVirial;
     //! \f$\nabla\rho_\sigma\f$ on the raster: the spectral gradient of \c RhoPol (so the seed's \f$\rho/2\f$ collapse carries over), cached per serial.
-    const rvec3vec_t& GradRhoPol(const cChargeDensity* cd, const Spin& s) const [[clang::lifetimebound]] override;
+    const rvec3vec_t& GradRhoPol(const ρ* cd, const Spin& s) const [[clang::lifetimebound]] override;
     //! The raster route does not star-average (\c GroupResidual answers nothing), so neither is the adjoint audited here.
     std::optional<double> AdjointGroupResidual(const rvec3vec_t&, const rvec3vec_t&) const override {return std::nullopt;}
     //! \copydoc tDensityGradientSampler::Matrix -- the pair gather of \f$v-\nabla\!\cdot\mathbf w\f$.
@@ -717,8 +717,8 @@ public:
     ~ProjectedDensitySampler();
     double Integrate(const rvec_t& f) const override;
     size_t NumPoints() const override;
-    const rvec_t& Rho(const cChargeDensity* cd) const [[clang::lifetimebound]] override;
-    const rvec_t& RhoPol(const cChargeDensity* cd, const Spin& s) const override;
+    const rvec_t& Rho(const ρ* cd) const [[clang::lifetimebound]] override;
+    const rvec_t& RhoPol(const ρ* cd, const Spin& s) const override;
     //! \c ExactFit when \f$P\f$ is exact (the ball holds every orbital pair), \c Fitted otherwise (pin 28).
     XCRhoSource RhoSource() const override {return itsSource;}
     Symmetry::GroupPtr      Forces () const override {return itsFitBasis->Forces ();}
@@ -754,9 +754,9 @@ public:
 private:
     const BasisSet::G_RasterTransform& Raster() const;
     //! \f$P\rho\f$ of ONE density object on my raster: its own projection onto the ball, then the inverse FFT.
-    rvec_t SampleOne(const cChargeDensity* cd) const;
-    void Refresh   (const cChargeDensity* cd) const;
-    void RefreshPol(const cChargeDensity* cd) const;
+    rvec_t SampleOne(const ρ* cd) const;
+    void Refresh   (const ρ* cd) const;
+    void RefreshPol(const ρ* cd) const;
 
     fbs_t itsFitBasis;                                          //!< the ball: fit space, raster, Overlap3C key
     bool  itsExact;                                             //!< does P hold every orbital pair (P rho = rho[D])?
@@ -917,10 +917,10 @@ public:
     Symmetry::GroupPtr      Forces () const override {return itsFit->Forces ();}
     std::optional<double> GroupResidual() const override {return itsInnerT->GroupResidual();}
     rvec_t SiteIntegrals(const rvec_t& f) const override {return itsInnerT->SiteIntegrals(f);}
-    const rvec_t& Rho(const tChargeDensity<T>* cd) const override {return itsInnerT->Rho(cd);}
-    const rvec_t& RhoPol(const tChargeDensity<T>* cd, const Spin& s) const override {return itsInnerT->RhoPol(cd, s);}
+    const rvec_t& Rho(const ρ* cd) const override {return itsInnerT->Rho(cd);}
+    const rvec_t& RhoPol(const ρ* cd, const Spin& s) const override {return itsInnerT->RhoPol(cd, s);}
     hmat_t<T> Matrix(const tobs_t<T>* bs, const rvec_t& v) const override {return itsInnerT->Matrix(bs, itsFit->OnRaster(v));}
-    void WarmForDensity(const tChargeDensity<T>* cd, bool polarized) const override {itsInnerT->WarmForDensity(cd, polarized);}
+    void WarmForDensity(const ρ* cd, bool polarized) const override {itsInnerT->WarmForDensity(cd, polarized);}
 protected:
     std::shared_ptr<const FitSpace>             itsFit;
     std::shared_ptr<const tDensitySampler<T>>   itsInnerT;
@@ -966,14 +966,14 @@ public:
     XCRhoSource RhoSource() const override {return itsFit->SourceAtPoints(itsRaster->RhoSource());}
     Symmetry::GroupPtr      Forces () const override {return itsFit->Forces ();}
     std::optional<double> GroupResidual() const override {return std::nullopt;}
-    const rvec_t& Rho(const cChargeDensity* cd) const [[clang::lifetimebound]] override;
-    const rvec_t& RhoPol(const cChargeDensity* cd, const Spin& s) const override;
+    const rvec_t& Rho(const ρ* cd) const [[clang::lifetimebound]] override;
+    const rvec_t& RhoPol(const ρ* cd, const Spin& s) const override;
     //! \f$\langle i|v|j\rangle\f$ through the exact adjoint: \a v at my points carried by the fit space onto the raster, contracted by the
     //! raster strategy.
     chmat_t Matrix(const cobs_t* bs, const rvec_t& v) const override;
     rsmat_t Matrix(const robs_t* bs, const rvec_t& v) const override;
     //! The raster strategy's own warm-up (its tables), which this route samples through.
-    void WarmForDensity(const cChargeDensity* cd, bool polarized) const override {itsRaster->WarmForDensity(cd, polarized);}
+    void WarmForDensity(const ρ* cd, bool polarized) const override {itsRaster->WarmForDensity(cd, polarized);}
     //! ⛔ Not realized: a linear response on this route.  THROWS, naming the gap.
     cvec_t Sample(const TransitionDensity<dcmplx>& delta, const Spin& s) const override;
     mat_t<dcmplx> Matrix(const cobs_t* bra, const cobs_t* ket, const cvec_t& v, const rvec3_t& q) const override;

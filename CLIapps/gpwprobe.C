@@ -24,7 +24,7 @@
 #include <stdexcept>
 
 import qchem.Tests.GPW_Harness;      // the recipe vocabulary + the instruments shared with the gates
-import qchem.ChargeDensity;          // cSpinResolved_CD
+import qchem.ChargeDensity;          // SpinResolved_CD
 import qchem.SCFAccelerator.Factory;   // SCFAccelerators::Type
 
 using namespace qchem;

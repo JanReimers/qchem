@@ -531,8 +531,8 @@ AtomCalculation::ViewState(const std::string& path, std::shared_ptr<const AtomSe
         c->itsRestored.push_back(std::move(h));
     }
     std::unique_ptr<const qchem::ChargeDensity::rDM_CD> rho=c->RestoredDensity();
-    const auto* up  =qchem::ChargeDensity::ChannelOf<double>(rho.get(), Spin::Up);
-    const auto* down=qchem::ChargeDensity::ChannelOf<double>(rho.get(), Spin::Down);
+    const auto* up  =qchem::ChargeDensity::ChannelOf(rho.get(), Spin::Up);
+    const auto* down=qchem::ChargeDensity::ChannelOf(rho.get(), Spin::Down);
     if (!up || !down) up=down=nullptr;   // an unpolarized state resolves no channel: m is the zero field
     return O::Ok(std::make_unique<StateView>(std::move(c), saved.TakeValue(), judged.TakeValue(), std::move(blocks), std::move(rho), up, down));
 }

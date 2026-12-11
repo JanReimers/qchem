@@ -40,7 +40,7 @@ rsmat_t Vee_FitDunlap::MakeMatrix(const robs_t* bs,const Spin& s,DensityID id) c
 // THE EAGER PHASE (R1.0h): fit ONCE, before the block loop, instead of on whichever block asked first.
 // Same guard as MakeMatrix's -- newCD is the density-serial test, so driving it here simply moves WHEN the
 // one fit happens; a caller outside the phase still gets a correct (lazily fitted) answer.
-void Vee_FitDunlap::RefreshForDensity(const rChargeDensity* cd) const
+void Vee_FitDunlap::RefreshForDensity(const ρ* cd) const
 {
     if (cd && newCD(cd)) Fit(*cd);
 }
@@ -69,7 +69,7 @@ template <class T> Vee_Fit<T>::Vee_Fit(FitPtr fit, double numElectrons, std::sha
 template <class T> Vee_Fit<T>::~Vee_Fit() = default;
 
 // The density projects ITSELF onto the fitter (a matrix its forward, a seed its field); the fitter keeps what it fits.
-template <class T> void Vee_Fit<T>::Fit(const tChargeDensity<T>& cd) const
+template <class T> void Vee_Fit<T>::Fit(const ρ& cd) const
 {
     itsFit->DoFit(cd.Project(*itsFit));
 }
@@ -82,7 +82,7 @@ template <class T> template <class U> hmat_t<U> Vee_Fit<T>::MakeBlock(const tobs
     return itsFit->Repulsion(dynamic_cast<const BasisSet::Orbital_DFT_IBS<U,T>&>(*bs));
 }
 
-template <class T> void Vee_Fit<T>::RefreshForDensity(const tChargeDensity<T>* cd) const
+template <class T> void Vee_Fit<T>::RefreshForDensity(const ρ* cd) const
 {
     if (cd && this->newCD(cd)) Fit(*cd);
 }
@@ -117,7 +117,7 @@ template class Vee_Fit<double>;
 template class Vee_Fit<dcmplx>;
 
 // THE RESPONSE: the transition density's own G+q Poisson -- linear, so no D0 -- then each pair's exact adjoint.
-void Vee_Response::RefreshForDensity(const cbs_t*, const cChargeDensity*, const TransitionDensity<dcmplx>& delta) const
+void Vee_Response::RefreshForDensity(const cbs_t*, const ρ*, const TransitionDensity<dcmplx>& delta) const
 {
     if (delta.Version()==itsDeltaVersion) return;
     if (!itsFitBasis) throw std::logic_error("Vee_Response: this fitted Hartree term was built without a CD fit basis for the response");

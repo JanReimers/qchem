@@ -134,7 +134,7 @@ template <class T> size_t tSinglesDensitySampler<T>::NumPoints() const {return i
 template <class T> struct ExactSource
 {
     const tDM_CD<T>* cd=nullptr; double alpha=0.0;
-    std::shared_ptr<const tChargeDensity<T>> corr;   //!< N4: rho_mix - rho[D] as a field (null = wholesale route)
+    std::shared_ptr<const ρ> corr;   //!< N4: rho_mix - rho[D] as a field (null = wholesale route)
     explicit operator bool() const {return cd;}
 };
 // THE CUSP-DEFICIT ROUTE (doc/OpenWork.md N4):
@@ -148,7 +148,7 @@ template <class T> struct ExactSource
 // BUILT (SCFParams::XCCuspDeficit -> KerkerMixerFactory), so CP2K parity is a property of the constructed
 // object and the plain Kerker mixer stays bit-identical.  This code just uses what it was handed: a
 // non-null XCCorrection() means the run asked for the correction route.
-template <class T> ExactSource<T> ExactSourceOf(const qchem::ChargeDensity::tChargeDensity<T>* cd, bool fromDM)
+template <class T> ExactSource<T> ExactSourceOf(const qchem::ChargeDensity::ρ* cd, bool fromDM)
 {
     if (!cd) return {};
     auto* src=dynamic_cast<const qchem::ChargeDensity::tDM_Sourced_CD<T>*>(cd);
@@ -191,7 +191,7 @@ void DampXCChannel(rvec_t& running, const rvec_t& fresh, double alphaEff, const 
 // basis now answers only the per-function pieces it is built from.
 //! Does \a cd carry the N4 cusp-deficit route (a correction map)?  A bool-returning wrapper so a caller declared ABOVE ExactSource's
 //! definition can still ask.  It does not depend on policy.xcFromDM (the raster routes refuse that at construction).
-bool HasXCCorrection(const qchem::ChargeDensity::tChargeDensity<dcmplx>* cd) {return bool(ExactSourceOf(cd, /*fromDM*/false).corr);}
+bool HasXCCorrection(const qchem::ChargeDensity::ρ* cd) {return bool(ExactSourceOf<dcmplx>(cd, /*fromDM*/false).corr);}
 
 //! The engine notes which ρ source it served XC from (the free helper below reports the sign census).
 template <class T> void tSinglesDensitySampler<T>::NoteRoute(const char* /*route*/, XCRhoSource src) const
@@ -222,7 +222,7 @@ void ReportNegativeRho(const DensitySamplerBase& q, const rvec_t& rho, const cha
 // rho at the mesh points, once per density serial for the WHOLE pair: the density GEMMs the cached
 // tables against its private D (ProjectOnto; blocks not yet tabled self-evaluate pointwise -- first
 // pass only).  A non-DM density (no DM face) falls back to the pointwise ScalarFunction sweep.
-template <class T> const rvec_t& tSinglesDensitySampler<T>::Rho(const tChargeDensity<T>* cd) const
+template <class T> const rvec_t& tSinglesDensitySampler<T>::Rho(const ρ* cd) const
 {
     assert(cd);
     // R2.9(i): the scalar and spin-resolved caches do not cross-invalidate (see the \warning on the
@@ -239,7 +239,7 @@ template <class T> const rvec_t& tSinglesDensitySampler<T>::Rho(const tChargeDen
         NoteRoute("DM", XCRhoSource::DM);
         ReportNegativeRho(*this, itsRho, "DM");
     }
-    else if (auto ex=ExactSourceOf(cd, itsXCSource.fromDM))
+    else if (auto ex=ExactSourceOf<T>(cd, itsXCSource.fromDM))
     {   // THE REPAIR, unpolarized sibling of the RhoPol branch below: the field retains the D it was mixed
         // from, so XC samples that instead of inverse-transforming a truncated series.
         if (ex.cd->Version()==itsSrcVersion)
@@ -330,7 +330,7 @@ mat_t<dcmplx> SinglesDensitySampler::Matrix(const cobs_t* bra, const cobs_t* ket
 // Down channel).  A polarized composite answers per channel VIEW (each channel GEMMs its own D against the
 // SHARED Phi tables); a spin-agnostic density (the seed) collapses to rho/2 per channel, so the first
 // iterations run the exact unpolarized collapse (v^sigma(rho/2,rho/2)=v^P(rho)).
-template <class T> const rvec_t& tSinglesDensitySampler<T>::RhoPol(const tChargeDensity<T>* cd, const Spin& s) const
+template <class T> const rvec_t& tSinglesDensitySampler<T>::RhoPol(const ρ* cd, const Spin& s) const
 {
     assert(cd);
     assert(itsRhoVersion==size_t(-1) && "SinglesDensitySampler: this engine already served the scalar Rho -- the "
@@ -343,8 +343,8 @@ template <class T> const rvec_t& tSinglesDensitySampler<T>::RhoPol(const tCharge
         // THE CHANNELS THROUGH THE FACE (V1.37): a polarized composite answers its Up/Down VIEWS, each a
         // tDM_CD<T> that GEMMs its own D against the SHARED Phi tables; the matrix-free pair below answers its
         // channel objects; a spin-agnostic density answers null and collapses to rho/2 per channel.
-        const tChargeDensity<T>* up=ChannelOf(cd, Spin::Up  );
-        const tChargeDensity<T>* dn=ChannelOf(cd, Spin::Down);
+        const ρ* up=ChannelOf(cd, Spin::Up  );
+        const ρ* dn=ChannelOf(cd, Spin::Down);
         if (auto* dmUp=dynamic_cast<const tDM_CD<T>*>(up))
         {
             auto* dmDn=dynamic_cast<const tDM_CD<T>*>(dn);
@@ -360,7 +360,7 @@ template <class T> const rvec_t& tSinglesDensitySampler<T>::RhoPol(const tCharge
         {   // MATRIX-FREE spin-resolved density: the seed (PolarizedSeedCD, SCFSeedingPlan §10) at
             // iteration 0, and -- the expensive case -- the ρ̃-MIXED density (PolarizedMixCD over
             // FourierMixCD) on EVERY Kerker/Pulay iteration.  Neither carries a D, so both batch through
-            // the plain tChargeDensity face instead of the Phi GEMM: an image-summed atomic sum for the
+            // the plain ρ face instead of the Phi GEMM: an image-summed atomic sum for the
             // seed, a batched inverse FT over the whole {G} for the mixer.  Its OWN bucket because it is
             // a different algorithm at a different cadence -- lumping it into the GEMM hid the fact that
             // the mixed-density sampling, not the GEMM, was the iteration's largest XC cost.
@@ -368,8 +368,8 @@ template <class T> const rvec_t& tSinglesDensitySampler<T>::RhoPol(const tCharge
             // mixed from, so ask for the exact one FIRST and fall back per CHANNEL -- the seed has no source
             // on either while a mixed density has one on both, so a pair-level test would be right today and
             // wrong the first time they differ.
-            const ExactSource<T> exUp=ExactSourceOf(up, itsXCSource.fromDM);
-            const ExactSource<T> exDn=ExactSourceOf(dn, itsXCSource.fromDM);
+            const ExactSource<T> exUp=ExactSourceOf<T>(up, itsXCSource.fromDM);
+            const ExactSource<T> exDn=ExactSourceOf<T>(dn, itsXCSource.fromDM);
             if (exUp && exDn)
             {
                 // STALENESS GUARD (see itsSrcVersion): the field's serial just advanced, so the SOURCE's
@@ -829,23 +829,23 @@ template <class T, class Base> rvec3vec_t tSinglesGradientSampler<T,Base>::Proje
 {
     return Unpack(dm.Project(itsGrad).Vector());   // the density contracts its D into the gradient tensor
 }
-template <class T, class Base> rvec3vec_t tSinglesGradientSampler<T,Base>::ProjectGradField(const tChargeDensity<T>& cd) const
+template <class T, class Base> rvec3vec_t tSinglesGradientSampler<T,Base>::ProjectGradField(const ρ& cd) const
 {
     return Unpack(itsGrad.ProjectField(cd).Vector());
 }
 
-template <class T, class Base> const rvec3vec_t& tSinglesGradientSampler<T,Base>::GradRhoPol(const tChargeDensity<T>* cd, const Spin& s) const
+template <class T, class Base> const rvec3vec_t& tSinglesGradientSampler<T,Base>::GradRhoPol(const ρ* cd, const Spin& s) const
 {
     assert(cd);
     if (s==Spin::None) throw std::logic_error("tSinglesGradientSampler::GradRhoPol: ask for a channel, not the total");
     if (cd->Version()!=itsGradVersion)
     {
         qchem::report::Timed timed("scf: XC-mesh grad-rho sampling (all iterations)");
-        const tChargeDensity<T>* up=ChannelOf(cd, Spin::Up  );
-        const tChargeDensity<T>* dn=ChannelOf(cd, Spin::Down);
-        auto refuseMixed=[](const tChargeDensity<T>* c)
+        const ρ* up=ChannelOf(cd, Spin::Up  );
+        const ρ* dn=ChannelOf(cd, Spin::Down);
+        auto refuseMixed=[](const ρ* c)
         {
-            if (ExactSourceOf(c, /*fromDM*/false))
+            if (ExactSourceOf<T>(c, /*fromDM*/false))
                 throw std::logic_error("tSinglesGradientSampler: a density mixed as a field with its exact source retained (the cusp-deficit "
                                        "route) -- its correction is a G-series whose gradient no field gives yet, so a GGA on the point "
                                        "route needs rho[D] at the points (D-mixing); the policy layer should have chosen it");
@@ -878,7 +878,7 @@ template <class T, class Base> const rvec3vec_t& tSinglesGradientSampler<T,Base>
     return s==Spin::Up ? itsGradUp : itsGradDn;
 }
 
-template <class T, class Base> const rvec_t& tSinglesGradientSampler<T,Base>::Rho(const tChargeDensity<T>* cd) const
+template <class T, class Base> const rvec_t& tSinglesGradientSampler<T,Base>::Rho(const ρ* cd) const
 {
     assert(cd);
     if (cd->Version()!=itsRhoSumVersion)
@@ -889,7 +889,7 @@ template <class T, class Base> const rvec_t& tSinglesGradientSampler<T,Base>::Rh
     return itsRhoSum;
 }
 
-template <class T, class Base> void tSinglesGradientSampler<T,Base>::WarmForDensity(const tChargeDensity<T>* cd, bool) const
+template <class T, class Base> void tSinglesGradientSampler<T,Base>::WarmForDensity(const ρ* cd, bool) const
 {
     this->RhoPol(cd, Spin::Up); this->RhoPol(cd, Spin::Down);
     GradRhoPol(cd, Spin::Up);   GradRhoPol(cd, Spin::Down);

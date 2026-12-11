@@ -234,7 +234,7 @@ template <class T> void tCompositeWF<T>::AssembleFock(const qchem::Hamiltonian::
 // MnO run had ~59 s of its 128 s in no bucket at all -- more than every known NON-scaling bucket combined.
 // The term/box-walk buckets nest INSIDE the Fock one (report::Timed is exclusive), so "Fock assembly" reads
 // as the assembly overhead around them, and "next orbitals" is the eigensolve that nothing was measuring.
-template <class T> void tCompositeWF<T>::DoSCFIteration(tHamiltonian<T>& ham,const tChargeDensity<T>* cd)
+template <class T> void tCompositeWF<T>::DoSCFIteration(tHamiltonian<T>& ham,const ρ* cd)
 {
     std::optional<qchem::Hamiltonian::tHamiltonianAt<T>> H;
     {
@@ -273,7 +273,7 @@ template <class T> void tCompositeWF<T>::DoSCFIteration(tHamiltonian<T>& ham,con
 }
 
 // Iteration-0 seed: build the Fock from \a seed, diagonalize, fill, and hand back the first real density.
-template <class T> std::unique_ptr<tDM_CD<T>> tCompositeWF<T>::Init(tHamiltonian<T>& ham,const tChargeDensity<T>* seed,
+template <class T> std::unique_ptr<tDM_CD<T>> tCompositeWF<T>::Init(tHamiltonian<T>& ham,const ρ* seed,
                                                                     OccupationPolicy<T>& pol, double mergeTol)
 {
     DoSCFIteration(ham, seed);

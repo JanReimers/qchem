@@ -33,7 +33,7 @@ inline size_t NextDensityVersion()
 //! iteration k+1's.  Consecutive densities are UNRELATED objects (each iteration builds a fresh one from the
 //! new orbitals), so "which one is current?" cannot be answered by a density alone -- we track it explicitly.
 //! This shared object holds one number: the Version() of whichever density is the live head.  A density is
-//! active iff its Version() still equals that head (see tLineageTracked); an older, superseded density (a
+//! active iff its Version() still equals that head (see LineageTracked); an older, superseded density (a
 //! kept itsOldCD, or a stale copy) has Version() < head and reports isActive()==false, so handing it to the
 //! Hamiltonian trips an assert instead of silently building a Fock from the wrong density.  Head 0 = none yet.
 class Lineage
@@ -136,7 +136,6 @@ template <class T> using HF_PairBase   = std::conditional_t<std::is_same_v<T,dou
 //  real code source- and binary-unchanged.
 //
 class ρ;                                   // forward (the DFT face the framework consumes)
-template <class T> class tChargeDensity;   // forward (its T-tagged name, during the move)
 template <class T> class tDM_CD;           // forward (the density-matrix face)
 
 //! \brief THE IDENTITY of one density state (OOD V1.41, ruled 2026-10-27): it wraps \c Version() and is constructible
@@ -351,7 +350,7 @@ public:
     //! Layer-2 SCF-lineage check: am I the live head of my lineage, or a superseded density?  (See Lineage.)
     //! The default is "yes" -- a density that never joined a lineage (a seed, a one-off fit) is never a stale
     //! working density, so it is trivially active.  The top-level SCF working densities override this via
-    //! tLineageTracked.  Consumers (the Hamiltonian) assert this before building a Fock from the density.
+    //! LineageTracked.  Consumers (the Hamiltonian) assert this before building a Fock from the density.
     virtual bool isActive() const {return true;}
     //! Become the current head of \a l (called by the SCFIterator on each new working density).  No-op for
     //! untracked densities.
@@ -365,17 +364,14 @@ public:
     virtual bool HasNoFitComponent() const {return false;}
 };
 
-//! \brief The T-tagged name of \c ρ, kept DURING THE MOVE (controller 2026-12-10): it adds nothing, but it keeps T deducible
-//! where a signature still carries it (\c ChannelOf, \c GetChannel, \c XCCorrection).  New code names \c ρ.
-template <class T> class tChargeDensity : public virtual ρ {};
-
 inline DensityID::DensityID(const ρ* cd) : itsVersion(cd ? cd->Version() : kNone) {}
 
 //! Mixin that makes a versioned density track its SCF lineage head (see Lineage).  Mixed into the top-level
 //! density the SCFIterator hands the Hamiltonian (tComposite_CD).  A tracked density starts
 //! with NO lineage (isActive() still true); JoinLineage makes it the head; MixIn/ReScale call AdvanceHead so
 //! the mutated density stays the head (its Version() moved, so the head must move with it).
-template <class T> class tLineageTracked : public virtual tChargeDensity<T>
+//! Non-template (V-RHO-UNTEMPLATE): it tracks \c ρ's serial, which no T touches.
+class LineageTracked : public virtual ρ
 {
     LineagePtr itsLineage;   //!< null until this density joins an SCF lineage
 protected:
@@ -386,7 +382,7 @@ public:
 };
 
 // RETIRED 2026-11-08 (V-ONE-OF-N 3c): tProjectable_CD and its ProjectOnto(Fitting::ScalarProjector).  Every density answers the
-// one hub method, tChargeDensity::Project(BasisSet::PairProjector<T>), and a transition density keeps its own ProjectOnto
+// one hub method, ρ::Project(BasisSet::PairProjector<T>), and a transition density keeps its own ProjectOnto
 // (TransitionProjector) on its own face.
 
 //! \brief A charge density that can be MIXED IN PLACE -- the whole of what an SCF density mixer needs of
@@ -405,7 +401,7 @@ public:
 //! abstract-base is exactly the cast this project sanctions.  A double-dispatch seam would remove them;
 //! parked as not worth the second virtual hop today.
 template <class T> class tMixableDensity
-: public virtual tChargeDensity<T>
+: public virtual ρ
 {
 public:
     //! \brief this += c*that -- the ONE binary mutation (2026-10-26): with \c ReScale (this *= f) it spans every linear
@@ -442,7 +438,7 @@ public:
 //  A charge density represented BY A DENSITY MATRIX: adds the matrix-only capabilities -- operator
 //  contraction (DM_Contract) and the Hartree-Fock J/K accumulators.  Mixing is NOT here: it needs no
 //  matrix, so it lives one level up on tMixableDensity (ISP).  Densities with no matrix (fits) are
-//  tChargeDensity instead.
+//  a plain ρ instead.
 //
 template <class T> class tDM_CD
 : public virtual tMixableDensity<T>
@@ -486,7 +482,6 @@ public:
     { assert(false && "AddAODensity: only a leaf (irrep) density carries a block density matrix"); }
 };
 
-using rChargeDensity = tChargeDensity<double>;  using cChargeDensity = tChargeDensity<dcmplx>;
 using rDM_CD = tDM_CD<double>;
 using cDM_CD = tDM_CD<dcmplx>;
 
@@ -501,54 +496,55 @@ using cDM_CD = tDM_CD<dcmplx>;
 //  the ρ̃-mixed pair) answer the same face with their own channel objects.
 //
 //  Consumers ask for what they need of the channel through ITS faces: a spin-native XC engine reads it
-//  as a plain tChargeDensity (the batched op()), the molecular exchange/correlation terms cross-cast it
+//  as a plain ρ (the batched op()), the molecular exchange/correlation terms cross-cast it
 //  to tDM_CD for the energy contraction, the periodic mixer to FourierDensity -- abstract->abstract,
 //  the sanctioned kind, and capabilities live only on the objects that have them (a seed channel has
 //  no D, and cannot be asked for one).
 //
-template <class T> class tSpinResolved_CD
+//
+//  Non-template (V-RHO-UNTEMPLATE): a channel is a ρ, whatever T its blocks carry, so the face carries no T.
+//
+class SpinResolved_CD
 {
 public:
-    virtual ~tSpinResolved_CD() {}
+    virtual ~SpinResolved_CD() {}
     //! \brief The \a s channel (Up/Down only, never None).  A capability PROBE in the R2.4 sense: NULL
     //! when this density does not resolve that spin -- a composite built under imposed SU(2) (every block
     //! Spin::None) -- so a spin-native consumer can take its spin-agnostic branch (ρ↑=ρ↓=ρ/2, the exact
     //! collapse) without a container-type test.  Non-owning: the channel lives as long as this density.
-    virtual const tChargeDensity<T>* GetChannel(const Spin&) const=0;
+    virtual const ρ* GetChannel(const Spin&) const=0;
     //! \f$\langle\uparrow\rangle-\langle\downarrow\rangle\f$, the collinear net moment; 0 when spin is not resolved.
     virtual double GetTotalSpin() const
     {
-        const tChargeDensity<T>* u=GetChannel(Spin::Up);
-        const tChargeDensity<T>* d=GetChannel(Spin::Down);
+        const ρ* u=GetChannel(Spin::Up);
+        const ρ* d=GetChannel(Spin::Down);
         return (u && d) ? u->GetTotalCharge()-d->GetTotalCharge() : 0.0;
     }
 };
 
-using rSpinResolved_CD = tSpinResolved_CD<double>;
-using cSpinResolved_CD = tSpinResolved_CD<dcmplx>;
 
 //! \brief The \a s channel of \a cd, or null when \a cd is not spin-resolved / does not resolve \a s.
 //! The one spelling of "ask a density for a channel" -- no consumer names a container type to reach one.
 //! \c Spin::None names the FOLDED DOUBLET -- the whole density -- so it answers \a cd itself: a consumer
 //! walking \c SpinIrrepsOf(cd) reaches every block of any density through this one call.
-template <class T> const tChargeDensity<T>* ChannelOf(const tChargeDensity<T>* cd, const Spin& s)
+inline const ρ* ChannelOf(const ρ* cd, const Spin& s)
 {
     if (s==Spin::None) return cd;
-    const tSpinResolved_CD<T>* sr=dynamic_cast<const tSpinResolved_CD<T>*>(cd);
+    const SpinResolved_CD* sr=dynamic_cast<const SpinResolved_CD*>(cd);
     return sr ? sr->GetChannel(s) : nullptr;
 }
 //! \brief The spin irreps \a cd RESOLVES: {Up, Down} when it answers channels, else {None} -- the folded
 //! doublet, i.e. a density built under imposed SU(2) or a spin-agnostic seed.  A term that must touch every
 //! block of a density exactly once (an energy) walks this list and asks \c ChannelOf for each.
-template <class T> std::vector<Spin> SpinIrrepsOf(const tChargeDensity<T>* cd)
+inline std::vector<Spin> SpinIrrepsOf(const ρ* cd)
 {
     return (ChannelOf(cd,Spin::Up) && ChannelOf(cd,Spin::Down)) ? std::vector<Spin>{Spin::Up, Spin::Down}
                                                                 : std::vector<Spin>{Spin::None};
 }
 //! Same, for a consumer that needs the channel's MATRIX face (the molecular exchange/correlation terms'
 //! energy contraction, the mixer's DM-source split): null when there is no such channel, or it carries
-//! no D (a matrix-free seed channel).
-template <class T> const tDM_CD<T>* DM_ChannelOf(const tChargeDensity<T>* cd, const Spin& s)
+//! no D (a matrix-free seed channel).  \a T is the caller's: the matrix face it will contract (not deducible from \a cd).
+template <class T> const tDM_CD<T>* DM_ChannelOf(const ρ* cd, const Spin& s)
 {
     return dynamic_cast<const tDM_CD<T>*>(ChannelOf(cd,s));
 }
@@ -627,7 +623,7 @@ public:
     //! Forming the difference in G-space first is what collapses the two sweeps the naive form would need.
     //! And since \f$\tilde\rho_{mix}-\tilde\rho[D]=(\alpha f(G)-1)\,\tilde\delta\f$ is proportional to the SCF
     //! RESIDUAL, it vanishes at convergence: the fixed point is the EXACT-density one.
-    virtual std::shared_ptr<const tChargeDensity<T>> XCCorrection() const=0;
+    virtual std::shared_ptr<const ρ> XCCorrection() const=0;
 };
 
 using rDM_Sourced_CD = tDM_Sourced_CD<double>;

@@ -47,13 +47,13 @@ template <class T> tMixedChildren<T>::tMixedChildren(std::vector<tWeightedTerm<T
     }
 }
 
-template <class T> void tMixedChildren<T>::RefreshState(const tbs_t<T>* wholeBasis, const tChargeDensity<T>* cd) const
+template <class T> void tMixedChildren<T>::RefreshState(const tbs_t<T>* wholeBasis, const ρ* cd) const
 {
     if (!cd) return;
     for (const auto& c : itsDynamic) c.t->RefreshForDensity(cd);
     for (const auto& c : itsHF)      c.t->RefreshForDensity(wholeBasis, cd);
 }
-template <class T> void tMixedChildren<T>::BuildBlocks(const tbs_t<T>* bs, const tChargeDensity<T>* cd) const
+template <class T> void tMixedChildren<T>::BuildBlocks(const tbs_t<T>* bs, const ρ* cd) const
 {
     for (const auto& c : itsStatic)  c.t->BuildBlocks(bs, cd);
     for (const auto& c : itsDynamic) c.t->BuildBlocks(bs, cd);
@@ -201,7 +201,7 @@ template <class T> std::ostream& tMixedChildren<T>::Write(std::ostream& os) cons
 }
 
 // ---- the dynamic mixer: the children's blocks, then the two sums, stamped ------------------------------------------------------------
-template <class T> void tMixed_Dynamic_HT<T>::BuildBlocks(const tbs_t<T>* bs, const tChargeDensity<T>* cd) const
+template <class T> void tMixed_Dynamic_HT<T>::BuildBlocks(const tbs_t<T>* bs, const ρ* cd) const
 {
     itsChildren.BuildBlocks(bs, cd);                      // the children's BLOCKS (their state was refreshed by RefreshForDensity(cd))
     if (!cd || !bs) return;
@@ -231,7 +231,7 @@ template <class T> ReadOnly<hmat_t<T>> tMixed_Dynamic_HT<T>::GetEMatrix(const to
 }
 
 // ---- the HF mixer: latch the basis, refresh the children, sum every block of every spin irrep cd resolves --------------------------------
-template <class T> void tMixed_HF_HT<T>::RefreshForDensity(const tbs_t<T>* wholeBasis, const tChargeDensity<T>* cd) const
+template <class T> void tMixed_HF_HT<T>::RefreshForDensity(const tbs_t<T>* wholeBasis, const ρ* cd) const
 {
     itsChildren.RefreshState(wholeBasis, cd);             // each child latches the whole basis itself (a null one: keep the latched)
     itsChildren.BuildBlocks (wholeBasis, cd);

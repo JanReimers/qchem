@@ -44,7 +44,7 @@ public:
     //! which has no slots and no such method -- so the second call is compiled out rather than guarded at
     //! run time.  The ambiguity that forces this override on the complex instantiation is the shared
     //! \c HT_BlockOwner base doing its job (see it).
-    virtual void BuildBlocks(const tbs_t<T>* bs, const tChargeDensity<T>* cd) const override
+    virtual void BuildBlocks(const tbs_t<T>* bs, const ρ* cd) const override
     {
         tStatic_HT_Imp<T>::BuildBlocks(bs, cd);
         if constexpr (std::is_same_v<T,dcmplx>) StaticRealBlockBase<T,IonIon<T>>::BuildBlocks(bs, cd);

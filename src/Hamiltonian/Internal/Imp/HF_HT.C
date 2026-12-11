@@ -30,7 +30,7 @@ ReadOnly<rsmat_t> Dynamic_HF_HT_Imp::GetMatrix(const robs_t* bs,const Spin& s,De
 
 // THE GROUND-STATE REFRESH (V1.41 stage 2, ruling 2026-11-07): every block GetMatrix and GetEnergy will read, built here.  The spin
 // irreps cd resolves are the ones its Fock blocks and its energy ask for: {Up, Down}, or {None}, each folded through CacheSpin.
-void Dynamic_HF_HT_Imp::RefreshForDensity(const rbs_t* wholeBasis, const rChargeDensity* cd) const
+void Dynamic_HF_HT_Imp::RefreshForDensity(const rbs_t* wholeBasis, const ρ* cd) const
 {
     LatchWholeBasis(wholeBasis);
     if (!cd) return;
@@ -64,7 +64,7 @@ void Dynamic_HF_HT_Imp::LatchWholeBasis(const rbs_t* wholeBasis) const
 
 // THE RESPONSE PHASE: warm the response blocks of every spin irrep δ resolves, so the kernel's block loop
 // below only reads.  {Up, Down} when δ resolves spin, else {None} -- CacheSpin then folds it (Coulomb: None).
-void Dynamic_HF_HT_Imp::RefreshForDensity(const rbs_t* wholeBasis, const rChargeDensity*,
+void Dynamic_HF_HT_Imp::RefreshForDensity(const rbs_t* wholeBasis, const ρ*,
                                           const ChargeDensity::TransitionDensity<double>& delta) const
 {
     LatchWholeBasis(wholeBasis);
@@ -98,7 +98,7 @@ const std::map<Irrep,rsmat_t>& Dynamic_HF_HT_Imp::ContractResponse(const ChargeD
 // One (density, spin) contraction: the density's CacheSpin channel, presented through its HF sweep face.
 // \a s is a CacheSpin: None for a spin-blind operator (one set of blocks for the run), Up/Down for a
 // per-channel one -- so a polarized exchange keeps K_up and K_dn side by side under one density serial.
-const std::map<Irrep,rsmat_t>& Dynamic_HF_HT_Imp::ContractAll(const rChargeDensity* cd, const Spin& s) const
+const std::map<Irrep,rsmat_t>& Dynamic_HF_HT_Imp::ContractAll(const ρ* cd, const Spin& s) const
 {
     Blocks& b=itsJKs[s];
     if (cd->Version()==b.version && !b.jk.empty()) return b.jk;   // already current: skip the channel lookup too
@@ -141,9 +141,9 @@ const std::map<Irrep,rsmat_t>& Dynamic_HF_HT_Imp::Contract(Blocks& b, const Char
 // The spin rule of BOTH terms, from their one answer (CacheSpin): Coulomb (None) reads the whole density,
 // exchange (s) its own channel -- ChannelOf answers the whole density for None, so one line covers both.
 // A polarized block handed a density that does not resolve its spin is a composition error, not a case.
-const rDM_CD* Dynamic_HF_HT_Imp::DensityFor(const rChargeDensity* cd, const Spin& s) const
+const rDM_CD* Dynamic_HF_HT_Imp::DensityFor(const ρ* cd, const Spin& s) const
 {
-    const rDM_CD* dm=ChargeDensity::DM_ChannelOf(cd, CacheSpin(s));
+    const rDM_CD* dm=ChargeDensity::DM_ChannelOf<double>(cd, CacheSpin(s));
     if (!dm) throw std::runtime_error("HF term: a spin-polarized block asked for its channel of a density that "
                                       "does not resolve spin (or the density carries no density matrix).");
     return dm;

@@ -179,7 +179,7 @@ TEST(GPW_MnO, Γ_Pol_SeedMirror)
 
     // THE BATCH OVERLOAD vs THE SINGLE-POINT ONE.  Everything above used operator()(rvec3_t).  The XC mesh
     // samples a MATRIX-FREE seed through the BATCHED operator()(rvec3vec_t) instead -- SinglesDensitySampler::RhoPol
-    // takes its cSpinResolved_CD branch for exactly this density -- so the batch path is what the first Fock
+    // takes its SpinResolved_CD branch for exactly this density -- so the batch path is what the first Fock
     // build actually sees, and nothing has ever checked the two agree.  They must, pointwise.
     rvec3vec_t batch(2*probes.size());
     for (size_t i=0;i<probes.size();++i) { batch[i]=probes[i].r; batch[probes.size()+i]=probes[i].r+rvec3_t(a,a,a); }
@@ -236,7 +236,7 @@ TEST(GPW_MnO, Γ_Becke_Pol_SeedVxcMirror)
     const size_t N=P.size();
     ASSERT_GT(N, 0u);
 
-    // The channel rasters EXACTLY as the Fock build gets them (RhoPol's cSpinResolved_CD seed branch).
+    // The channel rasters EXACTLY as the Fock build gets them (RhoPol's SpinResolved_CD seed branch).
     auto engine=SinglesEngineOver({mesh, {}});
     const rvec_t ru=engine->RhoPol(&seedCD, Spin::Up);
     const rvec_t rd=engine->RhoPol(&seedCD, Spin::Down);
@@ -440,7 +440,7 @@ TEST(GPW_MnO, Γ_Shub_Pol_SeedReadsTheStatedOrdering)
     const std::vector<int> ionic{5,5,8,8};   // Mn2+ Mn2+ O2- O2- (O2- is closed: no moment either way)
     SeedKey key=kMnQ7; key.siteSpins=stated;
     auto engine=SinglesEngineOver(q);
-    auto maxM=[&](const tChargeDensity<dcmplx>& seed)
+    auto maxM=[&](const ρ& seed)
     {
         const rvec_t up=engine->RhoPol(&seed, Spin::Up), dn=engine->RhoPol(&seed, Spin::Down);
         double m=0; for (size_t g=0; g<up.size(); g++) m=std::max(m, std::abs(up[g]-dn[g]));

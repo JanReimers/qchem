@@ -18,8 +18,9 @@ export namespace qchem::Hamiltonian
 template <class Imp> class HamiltonianImp_RealBlock : public virtual tHamiltonian<dcmplx>
 {
 public:
-    virtual hmat_t<double> MakeMatrix(const tobs_t<double>*,const Spin& S,const tChargeDensity<dcmplx>*,
+    virtual hmat_t<double> MakeMatrix(const tobs_t<double>*,const Spin& S,const ρ*,
                                      const tbs_t<dcmplx>* wholeBasis) const override;
+    virtual std::vector<hmat_t<double>> MakeTermMatrices(const tobs_t<double>*, const Spin&, const ρ*) const override;
 private:
     const Imp& self() const {return static_cast<const Imp&>(*this);}
 };
@@ -58,12 +59,11 @@ public:
     virtual void Add(tDynamic_HF_HT<T>*) override;
 
     using tHamiltonian<T>::MakeMatrix;   // keep the base 3-arg (null-basis) convenience overload visible
-    virtual hmat_t<T>       MakeMatrix(const tobs_t<T>*,const Spin& S,const tChargeDensity<T>*,const tbs_t<T>* wholeBasis) const override;
+    virtual hmat_t<T>       MakeMatrix(const tobs_t<T>*,const Spin& S,const ρ*,const tbs_t<T>* wholeBasis) const override;
     //! The REAL-BLOCK assembly lives in \c HamiltonianImp_RealBlock (a base on the complex instantiation only).
     virtual EnergyBreakdown GetTotalEnergy  (const tDM_CD<T>* ) const override;
     virtual std::vector<TermEnergy>     MakeTermEnergies(const tDM_CD<T>*) const override;
-    virtual std::vector<hmat_t<T>>      MakeTermMatrices(const tobs_t<T>*, const Spin&, const tChargeDensity<T>*) const override;
-    virtual std::vector<hmat_t<double>> MakeTermMatrices(const tobs_t<double>*, const Spin&, const tChargeDensity<dcmplx>*) const override;
+    virtual std::vector<hmat_t<T>>      MakeTermMatrices(const tobs_t<T>*, const Spin&, const ρ*) const override;
     virtual std::vector<TermRangeAudit> MakeTermRangeAudit(const tbs_t<T>*, const std::vector<WeakDirections<T>>&) const override;
     virtual SpinGroup       GetSpinGroup() const override {return itsSpinGroup;}
     virtual bool            IsRelativistic() const override {return itsIsRelativistic;}
@@ -81,9 +81,9 @@ public:
     //! \copydoc tHamiltonian::SiteMoments
     //! Asked of the Hamiltonian's NONLINEAR INTEGRATION MESH (V-NONLINEAR-MESH): its atom-centred partition integrates
     //! \f$\rho_\uparrow-\rho_\downarrow\f$.  Empty with no mesh, on a mesh with no site blocks, or on a run that resolves no spin.
-    virtual rvec_t          SiteMoments(const tChargeDensity<T>* cd) const override;
+    virtual rvec_t          SiteMoments(const ρ* cd) const override;
     //! \copydoc tHamiltonian::DeltaRho
-    virtual double          DeltaRho(const tChargeDensity<T>* in, const tChargeDensity<T>* out) const override;
+    virtual double          DeltaRho(const ρ* in, const ρ* out) const override;
     //! \copydoc tHamiltonian::DeltaRhoLabel
     virtual std::string     DeltaRhoLabel() const override {return itsNonlinearMesh ? "Δρ" : "‖ΔD‖";}
     //! \copydoc tHamiltonian::MakeACBN0Estimator
@@ -94,7 +94,7 @@ public:
     //! \copydoc tHamiltonian::GetHubbardUTarget
     virtual HubbardUTarget* GetHubbardUTarget() override;
     virtual std::unique_ptr<ResponseKernel<T>> MakeResponseKernel(const tbs_t<T>* wholeBasis,
-                                                                  const tChargeDensity<T>* D0) const override;
+                                                                  const ρ* D0) const override;
     // The force fold (GeometryOptimizationPlan §13): Imp/HamiltonianForces.C.
     virtual std::vector<std::string> MissingGradients(const tbs_t<T>* wholeBasis, const Structure* st) const override;
     virtual rvec3vec_t MakeForces(const tbs_t<T>* wholeBasis, const tDM_CD<T>* D, const tDM_CD<T>* W, const Structure* st) const override;
@@ -114,7 +114,7 @@ public:
     //! term" rule: that rule is about refreshing FOR A DENSITY, which a static term has no business doing.
     //! Creating its slots is density-INDEPENDENT -- and a static term's cache is never cleared, so after the
     //! first iteration the calls are pure lookups.
-    virtual void            RefreshForDensity(const tbs_t<T>* bs, const tChargeDensity<T>* cd) const override
+    virtual void            RefreshForDensity(const tbs_t<T>* bs, const ρ* cd) const override
     {
         // ONE call per term, whatever caches it owns (R1.0h + V1.35, 2026-09-10).  This used to be four
         // calls with two cross-casts and an `if constexpr`, because the real-block cache sat behind a

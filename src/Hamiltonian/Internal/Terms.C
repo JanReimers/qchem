@@ -180,12 +180,12 @@ public:
     virtual ReadOnly<rsmat_t> GetMatrix(const robs_t*,const Spin&,DensityID,const rbs_t* wholeBasis) const override;
     //! The ground-state refresh: latch \a wholeBasis (null = keep the latched one) and build the blocks of every spin irrep
     //! \a cd resolves (\c SpinIrrepsOf, folded through \c CacheSpin).
-    virtual void RefreshForDensity(const rbs_t* wholeBasis, const rChargeDensity* cd) const override;
+    virtual void RefreshForDensity(const rbs_t* wholeBasis, const ρ* cd) const override;
     //! \name THE RESPONSE (doc/LinearResponsePlan.md H2): J[δD] / K[δD] through the SAME contraction body,
     //! into a SEPARATE cache slot keyed on δ's serial -- a response build never overwrites the ground-state
     //! blocks.  \a D0 is not needed: the operators are linear.  q = 0 only (bra == ket).
     //!@{
-    virtual void   RefreshForDensity(const rbs_t* wholeBasis, const rChargeDensity* D0,
+    virtual void   RefreshForDensity(const rbs_t* wholeBasis, const ρ* D0,
                                      const ChargeDensity::TransitionDensity<double>& delta) const override;
     virtual rmat_t GetMatrix(const robs_t* bra, const robs_t* ket, const Spin& s,
                              const ChargeDensity::TransitionDensity<double>& delta) const override;
@@ -209,7 +209,7 @@ protected:
     //!@}
     //! The density my spin-\a s blocks are built from: the \c CacheSpin(s) channel of \a cd (the whole of \a cd
     //! for \c Spin::None).  THROWS if \a cd does not resolve that channel or carries no density matrix.
-    const rDM_CD*  DensityFor(const rChargeDensity* cd, const Spin& s) const;
+    const rDM_CD*  DensityFor(const ρ* cd, const Spin& s) const;
     //! The blocks the refresh built for \a cd and spin \a s (a CacheSpin): a READ, for \c GetMatrix and \c GetEnergy.  THROWS if
     //! the refresh never saw \a cd (a caller that skipped \c RefreshForDensity).
     const std::map<Irrep,rsmat_t>& RefreshedBlocks(DensityID id, const Spin& s) const;
@@ -221,7 +221,7 @@ protected:
     struct Blocks
     {
         size_t version=size_t(-1);   //!< the operand's serial (a ground-state density, or a transition density for the response)
-        DensityID id=DensityID(static_cast<const rChargeDensity*>(nullptr));   //!< a ground-state density's identity (GetMatrix's check)
+        DensityID id=DensityID(static_cast<const ρ*>(nullptr));   //!< a ground-state density's identity (GetMatrix's check)
         std::map<Irrep,rsmat_t> jk;
     };
     mutable std::map<Spin,Blocks> itsJKs;          //!< one Blocks per CacheSpin this run asks for
@@ -229,7 +229,7 @@ private:
     //! Latch the composite basis on first use; THROW on a changed one, or on a null one before any latch.
     void LatchWholeBasis(const rbs_t* wholeBasis) const;
     //! Contract \a cd into the whole-system blocks for spin \a s (a CacheSpin) if stale for this density (the refresh's body).
-    const std::map<Irrep,rsmat_t>& ContractAll(const rChargeDensity* cd, const Spin& s) const;
+    const std::map<Irrep,rsmat_t>& ContractAll(const ρ* cd, const Spin& s) const;
     //! The response blocks of CacheSpin \a s for \a delta (its \a s channel through the HF sweep face).
     const std::map<Irrep,rsmat_t>& ContractResponse(const ChargeDensity::TransitionDensity<double>& delta,
                                                           const Spin& s) const;
@@ -316,7 +316,7 @@ public:
     //! \copydoc tDynamic_HT::RefreshForDensity
     //! The fitted charge density is k-INDEPENDENT and refit once per density serial, so it is exactly what
     //! this phase is for.  It used to be fit LAZILY inside \c MakeMatrix, i.e. from inside the block loop.
-    virtual void RefreshForDensity(const rChargeDensity* cd) const override;
+    virtual void RefreshForDensity(const ρ* cd) const override;
     //! \f$2E_{fit}-E_{fitfit}\f$, which needs \a cd's fit to be the Coulomb one.  A seed (\c NumericCD) is overlap-fitted, and the formula
     //! would be wrong for it: taking a density MATRIX here is the one thing keeping a seed out, so this argument type is load-bearing.
     virtual void          GetEnergy(EnergyBreakdown&,const rDM_CD* cd) const override;
@@ -330,7 +330,7 @@ public:
 private:
     virtual rsmat_t MakeMatrix(const robs_t*,const Spin&,DensityID) const override;
     //! The density projects ITSELF onto the fitter, and the fit is constrained to the fixed electron count N.
-    void Fit(const rChargeDensity& cd) const {itsFit->DoFit(cd.Project(*itsFit), itsNumElectrons);}
+    void Fit(const ρ& cd) const {itsFit->DoFit(cd.Project(*itsFit), itsNumElectrons);}
     FitPtr itsFit;   //!< owned
     double itsNumElectrons;   //!< the fixed N of the charge constraint
 };
@@ -348,7 +348,7 @@ class Vee_Response : public virtual tResponse_HT<dcmplx>
 {
 public:
     explicit Vee_Response(std::shared_ptr<const BasisSet::cFIT_CD_ABS> fb) : itsFitBasis(std::move(fb)) {}
-    virtual void RefreshForDensity(const cbs_t* wholeBasis, const cChargeDensity* D0, const TransitionDensity<dcmplx>& delta) const override;
+    virtual void RefreshForDensity(const cbs_t* wholeBasis, const ρ* D0, const TransitionDensity<dcmplx>& delta) const override;
     virtual mat_t<dcmplx> GetMatrix(const cobs_t* bra, const cobs_t* ket, const Spin& s, const TransitionDensity<dcmplx>& delta) const override;
 private:
     std::shared_ptr<const BasisSet::cFIT_CD_ABS> itsFitBasis;   //!< the CD fit basis the transition density projects on
@@ -382,7 +382,7 @@ private:
 // THE FIRST-ORDER FITTED HARTREE TERM, GENERIC OVER THE FIT BASIS (V-ONE-OF-N 3b; user rulings 2026-11-08 (c), (e), (f), (g),
 // doc/Records/VOneOfN_D2Design.md §1, §1a).  It was Vee_DFT (molecular δ mesh) and Vee_Hartree (plane wave / GPW), the same
 // formula written twice.  ONE code path, no basis-kind branch:
-//   - the density projects itself onto the fitter (\c tChargeDensity::Project), and the fitter keeps its coefficients;
+//   - the density projects itself onto the fitter (\c ρ::Project), and the fitter keeps its coefficients;
 //   - the matrix is the PHYSICS round: the fitter contracts them with its basis's COULOMB 3-centre integrals,
 //     \f$\sum_f c_f\langle ab|1/r|f\rangle\f$ -- a δ mesh through its Coulomb operator, a plane wave as \f$k(G)\langle ab|G\rangle\f$;
 //   - the energy is the fitter's first-order \f$E_H\f$; \f$\mathrm{Tr}(DV)\f$ is computed only for a fitter that reads it.
@@ -446,9 +446,9 @@ public:
     virtual bool RequiresDensityMatrix() const override {return !itsFit->CanProjectField();}
     using tDynamic_HT<T>::RefreshForDensity;
     //! \copydoc tDynamic_HT::RefreshForDensity
-    virtual void RefreshForDensity(const tChargeDensity<T>* cd) const override;
+    virtual void RefreshForDensity(const ρ* cd) const override;
     //! \copydoc HT_BlockOwner::BuildBlocks -- on the periodic instantiation I own two caches (Bloch, real TRIM) and prepare both.
-    virtual void BuildBlocks(const tbs_t<T>* bs, const tChargeDensity<T>* cd) const override
+    virtual void BuildBlocks(const tbs_t<T>* bs, const ρ* cd) const override
     {
         tDynamic_HT_Imp<T>::BuildBlocks(bs, cd);
         if constexpr (std::is_same_v<T,dcmplx>) Dynamic_HT_RealBlock_Imp::BuildBlocks(bs, cd);
@@ -465,7 +465,7 @@ public:
     template <class U> hmat_t<U> MakeBlock(const tobs_t<U>* bs, const Spin&, DensityID id) const;
 private:
     virtual hmat_t<T> MakeMatrix(const tobs_t<T>* bs,const Spin& s,DensityID id) const override {return MakeBlock<T>(bs,s,id);}
-    void Fit(const tChargeDensity<T>& cd) const;
+    void Fit(const ρ& cd) const;
     FitPtr itsFit;
     double itsNumElectrons;
 };

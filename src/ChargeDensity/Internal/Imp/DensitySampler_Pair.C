@@ -50,7 +50,7 @@ PairDensitySampler::~PairDensitySampler() = default;
 // Forward declarations: these two helpers are defined below, beside the singles route that shares them.
 // Declared rather than moved so the diff stays about the pair route (and so ONE definition still serves
 // both, which is the point).
-bool HasXCCorrection(const qchem::ChargeDensity::tChargeDensity<dcmplx>* cd);
+bool HasXCCorrection(const qchem::ChargeDensity::ρ* cd);
 void ReportNegativeRho(const DensitySamplerBase& q, const rvec_t& rho, const char* route);
 
 // ONE density object -> rho(r) on the raster.  RAW when it can collocate, BALL otherwise; extracted
@@ -64,7 +64,7 @@ bool BallHoldsPairs(const BasisSet::cFIT_SF_ABS& fit)
     auto* b=dynamic_cast<const BasisSet::G_OrbitalPairBall*>(&fit);   // abstract -> abstract
     return b && b->HoldsEveryOrbitalPair();
 }
-void RequireRawForCusp(const cChargeDensity* cd, bool isRaw, bool ballHoldsPairs)
+void RequireRawForCusp(const ρ* cd, bool isRaw, bool ballHoldsPairs)
 {
     // An EXACT-fit ball (G_OrbitalPairBall: plane waves at >= 4 Ecut) IS rho[D]: the cusp deficit is identically zero there, so the BALL
     // route is what the flag asks for (OpenWork §3 "The cusp-deficit guard refuses an EXACT-fit basis", fixed 2026-10-26).
@@ -78,14 +78,14 @@ void RequireRawForCusp(const cChargeDensity* cd, bool isRaw, bool ballHoldsPairs
 // a plane-wave orbital basis at >= 4 Ecut, Parseval), an inexact (pin-28-illegal) one otherwise.  On an exact ball a MIXED field
 // is exact too: a (Kerker-filtered) linear combination of exact rho[D_i] truncates nothing -- QE's density mixing, the plane-wave
 // counterpart of the GPW raster shadow.
-XCRhoSource PairSource(const cChargeDensity* cd, bool isRaw, bool ballHoldsPairs)
+XCRhoSource PairSource(const ρ* cd, bool isRaw, bool ballHoldsPairs)
 {
     const bool dm=dynamic_cast<const ChargeDensity::cDM_CD*>(cd)!=nullptr;
     if (!isRaw) return ballHoldsPairs ? XCRhoSource::ExactFit : XCRhoSource::Fitted;
     return dm ? XCRhoSource::DM : XCRhoSource::Shadow;
 }
 
-rvec_t PairDensitySampler::SampleOne(const cChargeDensity* cd, bool& isRaw) const
+rvec_t PairDensitySampler::SampleOne(const ρ* cd, bool& isRaw) const
 {
     assert(cd);
     // RAW: <δ_g|ρ> through the one projection face -- a D-backed density collocates its D (star-averaged once by a k-composite), a
@@ -146,7 +146,7 @@ mat_t<dcmplx> PairDensitySampler::Matrix(const cobs_t* bra, const cobs_t* ket, c
 }
 
 // ROUTE STABILITY (R2.16), in one place for both shapes -- see the declaration.
-void PairDensitySampler::LatchRoute(const cChargeDensity* cd, bool isRaw) const
+void PairDensitySampler::LatchRoute(const ρ* cd, bool isRaw) const
 {
     if (!dynamic_cast<const ChargeDensity::cDM_CD*>(cd)) return;   // the seed cannot answer RAW; exempt it
     if (!itsRouteLatched) { itsRouteLatched=true; itsLatchedRaw=isRaw; return; }
@@ -161,17 +161,17 @@ void PairDensitySampler::LatchRoute(const cChargeDensity* cd, bool isRaw) const
 
 // THE SPIN-NATIVE SIBLING (2026-08-28).  Structurally the mirror of Refresh, once per channel -- and it
 // walks the SAME two density shapes the singles route walks: a D-backed polarized composite (its channel
-// VIEWS), and a matrix-free cSpinResolved_CD (the polarized seed, and the rho-tilde-mixed density on every
+// VIEWS), and a matrix-free SpinResolved_CD (the polarized seed, and the rho-tilde-mixed density on every
 // Kerker/Pulay iteration) -- both through the one face (V1.37).
-void PairDensitySampler::RefreshPol(const cChargeDensity* cd) const
+void PairDensitySampler::RefreshPol(const ρ* cd) const
 {
     assert(cd);
     assert(itsRhoVersion==size_t(-1) && "PairDensitySampler: this engine already served the scalar Rho -- the "
            "two rho caches have no cross-invalidation, so one of them would go stale");
     if (cd->Version()==itsPolVersion) return;
     itsPolVersion=cd->Version();
-    const cChargeDensity* up=nullptr;
-    const cChargeDensity* dn=nullptr;
+    const ρ* up=nullptr;
+    const ρ* dn=nullptr;
     up=ChannelOf(cd, Spin::Up);   // through the face (V1.37): composite views or the seed's channel objects
     dn=ChannelOf(cd, Spin::Down);
 
@@ -214,7 +214,7 @@ void PairDensitySampler::RefreshPol(const cChargeDensity* cd) const
     ReportNegativeRho(*this, itsRhoDn, "raw(dn)");
 }
 
-void PairDensitySampler::Refresh(const cChargeDensity* cd) const
+void PairDensitySampler::Refresh(const ρ* cd) const
 {
     assert(cd);
     assert(itsPolVersion==size_t(-1) && "PairDensitySampler: this engine already served RhoPol -- the scalar "
@@ -331,9 +331,9 @@ rvec_t RasterSiteIntegrals::operator()(const BasisSet::G_RasterTransform& raster
 
 rvec_t PairDensitySampler::SiteIntegrals(const rvec_t& f) const {return itsSiteIntegrals(Raster(), f);}
 
-const rvec_t& PairDensitySampler::Rho(const cChargeDensity* cd) const {Refresh(cd); return itsRho;}
+const rvec_t& PairDensitySampler::Rho(const ρ* cd) const {Refresh(cd); return itsRho;}
 
-const rvec_t& PairDensitySampler::RhoPol(const cChargeDensity* cd, const Spin& s) const
+const rvec_t& PairDensitySampler::RhoPol(const ρ* cd, const Spin& s) const
 {
     assert(s!=Spin::None && "PairDensitySampler::RhoPol: ask for a channel, not the total");
     RefreshPol(cd);
@@ -495,7 +495,7 @@ rvec3vec_t Interleave(const std::array<rvec_t,3>& g)
 }
 }
 
-const rvec3vec_t& PairGradientSampler::GradRhoPol(const cChargeDensity* cd, const Spin& s) const
+const rvec3vec_t& PairGradientSampler::GradRhoPol(const ρ* cd, const Spin& s) const
 {
     if (!cd) throw std::invalid_argument("PairGradientSampler::GradRhoPol: no density");
     std::lock_guard<std::mutex> lock(itsGradLock.m);

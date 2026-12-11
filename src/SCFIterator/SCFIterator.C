@@ -21,7 +21,7 @@ import qchem.SCFIterator.LoopDriver;   // tLoopDriver<T> + Fixed/DirectMin concr
 
 export using qchem::EnergyBreakdown;
 using qchem::ChargeDensity::tDM_CD;
-using qchem::ChargeDensity::tChargeDensity;
+using qchem::ChargeDensity::ρ;
 
 export namespace qchem::SCFIterator
 {
@@ -278,13 +278,13 @@ public:
     //! \a role: \c SeedRole::WorkingDensity when \a seedDensity is a converged state of this graph (THROWS if it is not
     //! matrix-backed); the default \c Guess is the old behaviour.
     tSCFIterator(const tbs_t<T>*, const ElectronConfiguration*, ham_t*,acc_t*, std::unique_ptr<scfwf_t> wf,
-                 tChargeDensity<T>* seedDensity,
+                 ρ* seedDensity,
                  const Structure* st=nullptr,
                  SeedRole role=SeedRole::Guess);
 
 private:
     //! The shared construction body both public ctors delegate to; \a seedMesh is the SeedStrategy ctor's (empty from the other).
-    tSCFIterator(const tbs_t<T>*, const ElectronConfiguration*, ham_t*,acc_t*, std::unique_ptr<scfwf_t> wf, tChargeDensity<T>* seedDensity,
+    tSCFIterator(const tbs_t<T>*, const ElectronConfiguration*, ham_t*,acc_t*, std::unique_ptr<scfwf_t> wf, ρ* seedDensity,
                  const Structure* st, std::optional<qcMesh::MeshParams> seedMesh, std::shared_ptr<const qcMesh::MeshMaker> seedMeshMaker,
                  SeedRole role);
 public:
@@ -421,11 +421,11 @@ protected:
 
 private:
     typedef std::shared_ptr<tDM_CD<T>> cd_t;   //!< std-managed WORKING density (matrix-backed); no manual delete
-    //! Seed the SCF: build the iteration-0 Fock from \a seed (a DFT-face tChargeDensity -- may be a fit, e.g.
+    //! Seed the SCF: build the iteration-0 Fock from \a seed (a DFT-face ρ -- may be a fit, e.g.
     //! the SAD seed; or null for the core guess), diagonalize, and take the first real (matrix) density.
     //! \a bs / \a st are forwarded for the HF/DHF bootstrap (build a DFT sibling when the seed has no matrix
     //! but the Hamiltonian needs one -- see project_numericcd_refactor); null is fine for the core guess.
-    void Initialize(tChargeDensity<T>* seed, const tbs_t<T>* bs, const Structure* st, SeedRole role=SeedRole::Guess);
+    void Initialize(ρ* seed, const tbs_t<T>* bs, const Structure* st, SeedRole role=SeedRole::Guess);
     //! The Hamiltonian's total energy for \a cd, with the wavefunction's Mermin −TS stamped into
     //! EnergyBreakdown::MinusTS so GetTotalEnergy() reads the free energy A=E−TS under Fermi smearing
     //! (0 with no smearing => plain E).  The entropy is a WF-side scalar (the Hamiltonian terms never
@@ -447,7 +447,7 @@ private:
     //! collocated, a second collocation per iteration on a D-mixing run (+33 % per iteration on MnO PulD, measured 2026-11-09); E_T reuses
     //! the refresh the Fock already paid for.  Null when \a in is not a density matrix (a field mixer's ρ̃: E_KS[D_out] is free there).
     //! The entropy is added by the caller, as for \c TotalEnergy.
-    std::optional<EnergyBreakdown> TaylorEnergy(const tChargeDensity<T>& in, const tDM_CD<T>& out) const;
+    std::optional<EnergyBreakdown> TaylorEnergy(const ρ& in, const tDM_CD<T>& out) const;
     //! One direct-min step (returns the new density; used by DirectMinDriver).  \a energyNoise: \c SCFParams::GDMEnergyNoise, the
     //! calibrated half of the energy floor (0 = the line search judges every step on E).
     cd_t DirectMinStep(double Ecur, double mergeTol, double energyNoise);
@@ -514,7 +514,7 @@ private:
     bool            itsCDRefreshed=false;
     bool            itsCDRefreshedWithBasis=false;   //!< ...and that refresh was over the whole basis (an [F,D] trial): the next Fock may Read it
     //! THE [F,D] AT \a cd with a fresh refresh over the whole basis: the line-search trial's and the exact resume's measure.
-    double GradientNormRefreshedAt(const tChargeDensity<T>* cd);
+    double GradientNormRefreshedAt(const ρ* cd);
     double          itsLineT=std::numeric_limits<double>::quiet_NaN();   //!< that geodesic's t (NaN when none was committed)
     bool            itsLineFallback=false;    //!< ...and whether the line minimum's safeguard kept the halving t
     EnergyFloorRecord itsEnergyFloor;   //!< \c EnergyFloor: reset by every Iterate
@@ -596,7 +596,7 @@ public:
     //! A pre-built \a seedDensity (TAKES OWNERSHIP), as the base's explicit-seed ctor.
     SolidSCFIterator(const tbs_t<dcmplx>*, const ElectronConfiguration*, qchem::Hamiltonian::tHamiltonian<dcmplx>*,
                      qchem::SCFAccelerators::SCFAccelerator*, std::unique_ptr<qchem::WaveFunction::tSCFWaveFunction<dcmplx>> wf,
-                     const UnitCell& cell, bool mixRhoM, FirstIterateFloor floor, tChargeDensity<dcmplx>* seedDensity,
+                     const UnitCell& cell, bool mixRhoM, FirstIterateFloor floor, ρ* seedDensity,
                      SeedRole role=SeedRole::Guess);
 protected:
     //! A periodic cell has NO electrons-at-infinity limit (Ewald: E_el +1.59 Ha on a healthy Si Γ GTH run), and even its TOTAL can be

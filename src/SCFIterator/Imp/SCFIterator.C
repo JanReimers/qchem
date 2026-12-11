@@ -153,11 +153,11 @@ template <class T> tSCFIterator<T>::tSCFIterator(const tbs_t<T>* bs, const Elect
 
 // The explicit-seed ctor (grid-continuation): \a seedDensity is a pre-built density (owned; consumed in
 // Init) instead of a strategy enum.  It states no seed mesh: its seeds are matrix-backed (a carried D, a coarse-grid density).
-template <class T> tSCFIterator<T>::tSCFIterator(const tbs_t<T>* bs, const ElectronConfiguration* ec,ham_t* H,acc_t* acc,std::unique_ptr<scfwf_t> wf,tChargeDensity<T>* seedDensity,const Structure* st,SeedRole role)
+template <class T> tSCFIterator<T>::tSCFIterator(const tbs_t<T>* bs, const ElectronConfiguration* ec,ham_t* H,acc_t* acc,std::unique_ptr<scfwf_t> wf,ρ* seedDensity,const Structure* st,SeedRole role)
     : tSCFIterator(bs,ec,H,acc, std::move(wf), seedDensity, st, std::nullopt, nullptr, role)
 {}
 
-template <class T> tSCFIterator<T>::tSCFIterator(const tbs_t<T>* bs, const ElectronConfiguration* ec,ham_t* H,acc_t* acc,std::unique_ptr<scfwf_t> wf,tChargeDensity<T>* seedDensity,const Structure* st,std::optional<qcMesh::MeshParams> seedMesh,std::shared_ptr<const qcMesh::MeshMaker> seedMeshMaker,SeedRole role)
+template <class T> tSCFIterator<T>::tSCFIterator(const tbs_t<T>* bs, const ElectronConfiguration* ec,ham_t* H,acc_t* acc,std::unique_ptr<scfwf_t> wf,ρ* seedDensity,const Structure* st,std::optional<qcMesh::MeshParams> seedMesh,std::shared_ptr<const qcMesh::MeshMaker> seedMeshMaker,SeedRole role)
     : itsHamiltonian (H )
     , itsAccelerator (acc)
     , itsWaveFunction(std::move(wf))   // built by the caller with the run's density maker (group E)
@@ -175,11 +175,11 @@ template <class T> tSCFIterator<T>::tSCFIterator(const tbs_t<T>* bs, const Elect
 }
 
 
-template <class T> void tSCFIterator<T>::Initialize(tChargeDensity<T>* seed, const tbs_t<T>* bs, const Structure* st, SeedRole role)
+template <class T> void tSCFIterator<T>::Initialize(ρ* seed, const tbs_t<T>* bs, const Structure* st, SeedRole role)
 {
     // The seed is only needed to build the iteration-0 Fock; it is NOT a working density (it may be a fit
     // with no density matrix), so own it transiently here rather than storing it as itsOldCD.
-    std::unique_ptr<tChargeDensity<T>> seedOwner(seed);
+    std::unique_ptr<ρ> seedOwner(seed);
     itsOldCD=nullptr;    //set in the SCF loop; the seed is not a working density
     itsIterationCount=0;
     itsConverged=false;
@@ -283,8 +283,8 @@ template <class T> void tSCFIterator<T>::RecordFockInput(std::shared_ptr<const q
 }
 template <class T> void tSCFIterator<T>::RecordNextFockInput()
 {
-    const tChargeDensity<T>* fock=itsMixer->FockDensity(*itsCD);
-    if (fock==static_cast<const tChargeDensity<T>*>(itsCD.get())) return RecordFockInput(itsCD);
+    const ρ* fock=itsMixer->FockDensity(*itsCD);
+    if (fock==static_cast<const ρ*>(itsCD.get())) return RecordFockInput(itsCD);
     if (!itsAdaptive) return RecordFockInput(nullptr);   // a field mixer never takes an extrapolated step: no copy to pay for
     const auto* dm=dynamic_cast<const qchem::ChargeDensity::tMixableDensity<T>*>(fock);
     RecordFockInput(dm ? std::shared_ptr<const qchem::ChargeDensity::tMixableDensity<T>>(dm->MakeCopy()) : nullptr);
@@ -579,7 +579,7 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
         LoopContext<T> lc{ itsHamiltonian, itsWaveFunction.get(), itsOccPolicy.get(), itsMixer.get(), &itsCD, &itsOldCD, ipar.MergeTol, Eold,
                            [this](cd_t x){ itsOldCD=itsCD; SetWorkingCD(std::move(x)); },
                            [this, noise=ipar.GDMEnergyNoise](double e,double tol){ return DirectMinStep(e,tol,noise); },
-                           [this](const tChargeDensity<T>& a, const tChargeDensity<T>& b){ return itsHamiltonian->DeltaRho(&a,&b); },
+                           [this](const ρ& a, const ρ& b){ return itsHamiltonian->DeltaRho(&a,&b); },
                            &itsResidual };
         // THE FIRST-ORDER ENERGY'S INPUT (TaylorEnergy), formed while D_in and D_out are both live and active -- and only when the
         // mixer will NOT hand D_out straight to the next Fock (then E_KS[D_out] is that Fock's refresh, i.e. free).
@@ -590,7 +590,7 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
         // fought it (tAdaptiveMixer::ExtrapolatedStep has the measurement).  A field mixer (Kerker, Pulay) is not adaptive and mixes as before.  Asked after the diagonalisation, so
         // Extrapolated() is THIS step's.
         const auto extrapolated=[this]{ return itsAdaptive && itsAccelerator->Extrapolated(); };
-        lc.beforeMix=[&](const tChargeDensity<T>& in, const tDM_CD<T>& out)
+        lc.beforeMix=[&](const ρ& in, const tDM_CD<T>& out)
         { if (!itsMixer->PassesOutputThrough()) taylor=TaylorEnergy(in, out); };   // null for a field mixer's ρ̃
         lc.mix=[&](const tDM_CD<T>& working, const tDM_CD<T>& old)
         {
@@ -654,7 +654,7 @@ template <class T> bool tSCFIterator<T>::Iterate(const SCFParams& callerParams)
         // trends of a mixed D_in that follows the D_out's.  The site moment itself is D_out's on every route (see the E_T branch).  JUDGE (exact E_KS[D_out], refreshed where they judge): the iteration-1
         // refusal (below), the final E, the saved state's summary and the RelChecked assert (after the loop).  The GDM line search is
         // neither: it measures its own E(t=0).
-        const bool useTaylor = !lineSearch && taylor && itsMixer->FockDensity(*itsCD)!=static_cast<const tChargeDensity<T>*>(itsCD.get());
+        const bool useTaylor = !lineSearch && taylor && itsMixer->FockDensity(*itsCD)!=static_cast<const ρ*>(itsCD.get());
         if (useTaylor)
         {
             eb=*taylor;
@@ -1473,7 +1473,7 @@ private:
 
 // The [F,D] at cd with a fresh refresh over the whole basis (tSCFWaveFunction::GradientNormAt takes the Hamiltonian AT cd; the iterator
 // owns the refresh, user ruling 2026-12-07).
-template <class T> double tSCFIterator<T>::GradientNormRefreshedAt(const tChargeDensity<T>* cd)
+template <class T> double tSCFIterator<T>::GradientNormRefreshedAt(const ρ* cd)
 {
     std::optional<qchem::Hamiltonian::tHamiltonianAt<T>> H;
     {
@@ -1483,7 +1483,7 @@ template <class T> double tSCFIterator<T>::GradientNormRefreshedAt(const tCharge
     return itsWaveFunction->GradientNormAt(*H);
 }
 
-template <class T> std::optional<EnergyBreakdown> tSCFIterator<T>::TaylorEnergy(const tChargeDensity<T>& in, const tDM_CD<T>& out) const
+template <class T> std::optional<EnergyBreakdown> tSCFIterator<T>::TaylorEnergy(const ρ& in, const tDM_CD<T>& out) const
 {
     const auto* din=dynamic_cast<const tDM_CD<T>*>(&in);   // abstract -> abstract: a field mixer's ρ̃ has no D
     if (!din) return std::nullopt;
@@ -2011,7 +2011,7 @@ SolidSCFIterator::SolidSCFIterator(const tbs_t<dcmplx>* bs, const ElectronConfig
 
 SolidSCFIterator::SolidSCFIterator(const tbs_t<dcmplx>* bs, const ElectronConfiguration* ec, qchem::Hamiltonian::tHamiltonian<dcmplx>* H,
                                    qchem::SCFAccelerators::SCFAccelerator* acc, std::unique_ptr<qchem::WaveFunction::tSCFWaveFunction<dcmplx>> wf,
-                                   const UnitCell& cell, bool mixRhoM, FirstIterateFloor floor, tChargeDensity<dcmplx>* seedDensity,
+                                   const UnitCell& cell, bool mixRhoM, FirstIterateFloor floor, ρ* seedDensity,
                                    SeedRole role)
     : tSCFIterator<dcmplx>(bs,ec,H,acc,std::move(wf),seedDensity,&cell,role)
     , itsCell(cell)

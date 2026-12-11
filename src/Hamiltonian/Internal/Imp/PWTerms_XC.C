@@ -51,7 +51,7 @@ template <class T> tVxc_DFT<T>::tVxc_DFT(const xc_t& xc, std::shared_ptr<const C
 // the folded doublet's one raster, halved into `scratch` and handed over as BOTH channels -- the exact
 // zeta=0 collapse, so the functional's spin-native face reproduces the old scalar path bit for bit
 // (2*(rho/2)==rho; VWN routes exact zeta=0 through its scalar formula).
-template <class T> typename tVxc_DFT<T>::Rasters tVxc_DFT<T>::ChannelRasters(const tChargeDensity<T>* cd, rvec_t& scratch) const
+template <class T> typename tVxc_DFT<T>::Rasters tVxc_DFT<T>::ChannelRasters(const ρ* cd, rvec_t& scratch) const
 {
     if (itsGroup==SpinGroup::Polarized)
         return {itsSampler->RhoPol(cd,Spin::Up), itsSampler->RhoPol(cd,Spin::Down)};
@@ -198,7 +198,7 @@ template <class T> void tVxc_DFT<T>::GetEnergy(EnergyBreakdown& te, const tDM_CD
 }
 
 // THE RESPONSE (R2): the ALDA kernel at the linearisation density, times δρ_σ, gathered by the same adjoint.
-template <class T> void tVxc_DFT<T>::RefreshResponse(const cChargeDensity* D0, const TransitionDensity<dcmplx>& delta) const
+template <class T> void tVxc_DFT<T>::RefreshResponse(const ρ* D0, const TransitionDensity<dcmplx>& delta) const
     requires std::is_same_v<T,dcmplx>
 {
     BlochState& b=itsBloch;
@@ -262,13 +262,13 @@ template <class T> std::ostream& tVxc_DFT<T>::Write(std::ostream& os) const
 // Every refresh, the energy pass's included: warm the channel raster(s) GetEnergy integrates.  The potential is not built here:
 // only the blocks read it, so BuildPotential builds it in the Fock refresh's BuildBlocks (the energy pass, bs = null, never pays
 // for v^sigma on the whole mesh: +2.4 s of a 247 s MnO run when it did, lane S 2026-11-07).
-template <class T> void tVxc_DFT<T>::RefreshForDensity(const tChargeDensity<T>* cd) const
+template <class T> void tVxc_DFT<T>::RefreshForDensity(const ρ* cd) const
 {
     assert(cd);
     itsSampler->WarmForDensity(cd, itsGroup==SpinGroup::Polarized);
 }
 
-template <class T> void tVxc_DFT<T>::BuildBlocks(const tbs_t<T>* bs, const tChargeDensity<T>* cd) const
+template <class T> void tVxc_DFT<T>::BuildBlocks(const tbs_t<T>* bs, const ρ* cd) const
 {
     BuildPotential(bs, cd);
     tDynamic_HT_Imp<T>::BuildBlocks(bs, cd);
@@ -277,7 +277,7 @@ template <class T> void tVxc_DFT<T>::BuildBlocks(const tbs_t<T>* bs, const tChar
 
 // The block-only state for cd, built at the Fock refresh (RefreshForDensity(cd) has warmed the rasters just before, so
 // ChannelRasters reads the sampler's cache).  bs null: an energy evaluation, no blocks, nothing to build.
-template <class T> void tVxc_DFT<T>::BuildPotential(const tbs_t<T>* bs, const tChargeDensity<T>* cd) const
+template <class T> void tVxc_DFT<T>::BuildPotential(const tbs_t<T>* bs, const ρ* cd) const
 {
     if (!cd || !bs) return;
     const bool pol=itsGroup==SpinGroup::Polarized;
