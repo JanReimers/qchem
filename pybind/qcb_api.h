@@ -111,7 +111,7 @@ qcb_calc* qcb_start(const qcb_request* req, const char* path, int buildOnly, qcb
 //! with the `atom` block: type, basisPool / N / emin / emax / exponents, configuration, pseudopotential, valence, xc; and the deck's
 //! `acceleratorOptions`).  Null / "" = every default.  What an atom does not consume (a molecule or solid block, multiplicity, charge
 //! as an option) is the setup's refusal, *refused = 2.  The handle answers every qcb_calc call; qcb_iterate_density refuses (the atom
-//! has no iterate field) and qcb_orbital returns 0 (no 3-D atomic orbital yet: OpenWork "an honest atomic op(r)").
+//! has no iterate field) and qcb_orbital returns 0 (its orbital is radial: qcb_atom_orbital draws it per m partner).
 qcb_calc* qcb_start_atom(int Z, int charge, const char* optionsJson, const char* path, int buildOnly, qcb_row_fn step, qcb_sink* sink,
                          int* refused, char* err, int errlen);
 void      qcb_free(qcb_calc* h);
@@ -149,6 +149,12 @@ int    qcb_levels(const qcb_calc* h, char* out, int outlen);
 void qcb_density     (const qcb_calc* h, int n, double pad, double* out, double* origin, double* spacing);
 void qcb_spin_density(const qcb_calc* h, int n, double pad, double* out, double* origin, double* spacing);
 int  qcb_orbital     (const qcb_calc* h, int index, int n, double pad, double* out, double* origin, double* spacing);
+//! A RADIAL ATOM's level `index` as its m partner in 3-D (AtomCalculation::MakeOrbitalField: sqrt(4 pi) phi(|r|) Y_lm, real Y_lm,
+//! display only), sampled as qcb_orbital.  1, or 0 with the reason in `err` (another kind, an index or m out of range, an m the
+//! level's block does not hold, a relativistic atom, no SCF yet).  qcb_level_partners: the level's l and the m partners it draws
+//! (up to maxms, 7 covers l <= 3) -- returns their count, or -1 (not a radial atom, or the index out of range).
+int  qcb_atom_orbital  (const qcb_calc* h, int index, int m, int n, double pad, double* out, double* origin, double* spacing, char* err, int errlen);
+int  qcb_level_partners(const qcb_calc* h, int index, int* l, int* ms, int maxms);
 void qcb_gradient(const qcb_calc* h, int n, double pad, double* out, double* origin, double* spacing);
 //! The CURRENT ITERATE's density (spin != 0: its spin density, the zero field when unpolarized), sampled as qcb_density does:
 //! the wave function's latest diagonalisation, built fresh per call (MoleculeCalculation::MakeIterateDensity).  Call it ONLY

@@ -287,10 +287,34 @@ public:
         double o[3], s[3];
         if (!qcb_orbital(h, index, n, pad, arr.data(), o, s))
             throw std::out_of_range("orbital index " + std::to_string(index) + " is not a level, or this calculation draws no 3-D orbital "
-                                    "(a radial atom: OpenWork \"an honest atomic op(r)\")");
+                                    "of its own (a radial atom's orbital is radial: atomic_orbital(index, m) draws its partners)");
         nb::dict d = grid_dict("values", arr, o, s);
         d["signed"] = true;
         return d;
+    }
+
+    //! A radial atom's level `index` as its m partner in 3-D (qcb_atom_orbital).
+    nb::dict AtomicOrbital(int index, int m, int n, double pad) const
+    {
+        auto arr = make_array({size_t(n), size_t(n), size_t(n)});
+        double o[3], s[3];
+        char err[errlen] = {0};
+        int ok;
+        { nb::gil_scoped_release nogil; ok = qcb_atom_orbital(h, index, m, n, pad, arr.data(), o, s, err, errlen); }
+        if (!ok) throw std::runtime_error(err);
+        nb::dict d = grid_dict("values", arr, o, s);
+        d["signed"] = true;
+        return d;
+    }
+    //! A radial atom's level `index`: (l, [m partners]), or None for another kind or an index out of range.
+    nb::object LevelPartners(int index) const
+    {
+        int l = -1, ms[7];
+        const int n = qcb_level_partners(h, index, &l, ms, 7);
+        if (n < 0) return nb::none();
+        nb::list m;
+        for (int i = 0; i < n; i++) m.append(ms[i]);
+        return nb::make_tuple(l, m);
     }
 
     nb::dict Gradient(int n, double pad) const
@@ -606,7 +630,7 @@ NB_MODULE(qchem_py, mod)
                     "THE RADIAL ATOM (AtomSetup::Admit + AtomCalculation): the lone atom Z with net charge `charge`, its options as JSON in the "
                     "input deck's spelling (schema 2: top-level model, spin, scf, xc, accelerator, ... and the `atom` block; '' = every default). "
                     "restart_from / build_only / on_iteration as for a molecule.  The same Calculator: run_scf, levels, density, the report; "
-                    "iterate_density as a molecule's (from on_iteration); orbital raises (no 3-D atomic orbital yet).")
+                    "iterate_density as a molecule's (from on_iteration); orbital raises (its orbitals are radial): atomic_orbital(index, m) draws a level's m partner as phi(|r|) Y_lm (real Y_lm), level_partners(index) says which m a level draws.")
         .def("run_scf", &Calculator::RunSCF, nb::arg("on_iteration"), nb::arg("max_iter") = 100, nb::arg("save_to") = "",
              "Run the SCF (after build_only: on the built graph; else again from the seed), streaming each iteration; returns converged.  "
              "save_to: then save the run's state there (HDF5 'qchem-state 2.0', converged or not), filed inside the SCF's own report run "
@@ -626,6 +650,13 @@ NB_MODULE(qchem_py, mod)
         .def("density",      &Calculator::Density,     nb::arg("n") = 64, nb::arg("pad") = 5.0)
         .def("spin_density", &Calculator::SpinDensity, nb::arg("n") = 64, nb::arg("pad") = 5.0,
              "m(r) = rho_up - rho_down; the zero field for an unpolarized run.")
+        .def("atomic_orbital", &Calculator::AtomicOrbital, nb::arg("index"), nb::arg("m"), nb::arg("n") = 64, nb::arg("pad") = 5.0,
+             "A RADIAL ATOM's level `index` (levels() order) as its m partner in 3-D: sqrt(4 pi) phi(|r|) Y_lm(r-hat) with the REAL "
+             "harmonic (m = 0 is z-like), DISPLAY ONLY (the run's rho is the sphere's average of these).  {'values', 'origin', 'spacing', "
+             "'signed'}.  RuntimeError with the reason (another kind, an m the level does not hold, a relativistic atom).")
+        .def("level_partners", &Calculator::LevelPartners, nb::arg("index"),
+             "A radial atom's level `index`: (l, [m partners atomic_orbital draws]) -- an open shell's blocks hold one m each; None for "
+             "another kind.")
         .def("orbital",      &Calculator::Orbital,     nb::arg("index") = 0, nb::arg("n") = 64, nb::arg("pad") = 5.0,
              "MO `index` in levels() order (0 = lowest).")
         .def("iterate_density", &Calculator::IterateDensity, nb::arg("n") = 64, nb::arg("pad") = 5.0, nb::arg("spin") = false,

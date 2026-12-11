@@ -15,6 +15,7 @@ add_executable(UTCalculation ../../Common/tests/gtestmain.C
     CalculationFacade.C # the front-end face: the ctor observer, levels, the spin density (lane G)
     CrystalOrbitals.C   # a converged crystal draws a level and a band: every occupied band is rho, one level is |psi|^2 weighted (lane G 2026-12-09)
     Bands.C             # e_n(k) along a path at the converged density: the mesh's own k reproduce the run to roundoff, +U included (lane G 2026-12-11)
+    AtomOrbitals.C      # an atom's orbitals in 3-D: phi(|r|) Y_lm per (level, m), orthonormal, summing to the run's rho (lane G 2026-12-11)
     MoleculeSession.C   # the molecular potential energy surface: reference == single point, carried step == fresh (step 8)
     MolecularRelaxation.C # REAL relaxations: the optimizer over a MoleculeSession, HF/DZVP, against PySCF minima (OpenWork §2)
     SolidRelaxation.C   # REAL relaxations: the optimizer over a SolidSession on plane waves, back to the symmetric site (OpenWork §2)

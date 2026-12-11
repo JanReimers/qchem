@@ -85,6 +85,11 @@ extern "C++" struct Driven
     }
     //! Level \a i's orbital as a 3-D field, in \c MakeLevels' order; null when the facade draws none (out of range included).
     virtual const sf_t*             Orbital(size_t i) const = 0;
+    //! A radial atom's level \a i as its \a m partner in 3-D (AtomCalculation::MakeOrbitalField), OWNED; null with \a why otherwise.
+    virtual std::unique_ptr<sf_t>   MakeAtomicOrbital(size_t, int, std::string& why) const
+        {why="only a radial atom draws a level per m partner (a molecule's orbital() is the level's own field)"; return nullptr;}
+    //! A radial atom's level \a i: its l and the m partners its block holds; l = -1 (no partners) for any other kind.
+    virtual std::vector<int>        LevelPartners(size_t, int& l) const {l=-1; return {};}
 };
 
 //! A molecule: every answer is the facade's own.
@@ -106,8 +111,8 @@ extern "C++" struct DrivenMolecule final : Driven
     std::unique_ptr<qchem::MoleculeCalculation> calc;
 };
 
-//! A radial atom.  Its gap is the LIBRARY's, stated here rather than papered over: no orbital as a 3-D field (OpenWork "Atomic orbitals in the GUI's 3D view: an honest atomic op(r)" -- the
-//! facade's Orbital(i) is a radial function, not chi(r) Y_lm per (i, m)).
+//! A radial atom.  Its Orbital(i) is a RADIAL function (the irrep carries the angle), so qcb_orbital draws none; its 3-D orbitals are
+//! per (level, m) partner, owned (AtomCalculation::MakeOrbitalField: phi(|r|) Y_lm, display only; OpenWork "an honest atomic op(r)").
 extern "C++" struct DrivenAtom final : Driven
 {
     explicit DrivenAtom(std::unique_ptr<qchem::AtomCalculation> c) : calc(std::move(c)) {}
@@ -119,6 +124,13 @@ extern "C++" struct DrivenAtom final : Driven
     size_t                  IterationCount() const override {return calc->IterationCount();}
     const qchem::Structure& GetStructure()   const override {return calc->GetStructure();}
     const sf_t*             Orbital(size_t) const override {return nullptr;}
+    std::unique_ptr<sf_t>   MakeAtomicOrbital(size_t i, int m, std::string& why) const override
+    {
+        auto f=calc->MakeOrbitalField(i, m);
+        if (!f) {why=f.Error().details; return nullptr;}
+        return f.TakeValue();
+    }
+    std::vector<int>        LevelPartners(size_t i, int& l) const override {l=calc->LevelL(i); return calc->LevelPartners(i);}
     std::unique_ptr<qchem::AtomCalculation> calc;
 };
 
@@ -720,6 +732,37 @@ int qcb_orbital(const qcb_calc* h, int index, int n, double pad, double* out, do
     if (!phi) return 0;
     sample(h->positions, *phi, n, pad, out, origin, spacing);
     return 1;
+}
+
+int qcb_atom_orbital(const qcb_calc* h, int index, int m, int n, double pad, double* out, double* origin, double* spacing, char* err, int errlen)
+{
+    const HostLocale host;
+    try
+    {
+        if (index<0) {write_error("qcb_atom_orbital: a level index is >= 0", err, errlen); return 0;}
+        std::string why;
+        const auto f=h->calc->MakeAtomicOrbital(size_t(index), m, why);
+        if (!f) {write_error(why.c_str(), err, errlen); return 0;}
+        sample(h->positions, *f, n, pad, out, origin, spacing);
+        return 1;
+    }
+    catch (const std::exception& e) { write_error(e.what(), err, errlen); }
+    catch (...)                     { write_error("qchem_py: unknown failure", err, errlen); }
+    return 0;
+}
+
+int qcb_level_partners(const qcb_calc* h, int index, int* l, int* ms, int maxms)
+{
+    try
+    {
+        if (index<0) return -1;
+        const std::vector<int> P=h->calc->LevelPartners(size_t(index), *l);
+        if (*l<0) return -1;
+        const int n=std::min(int(P.size()), maxms);
+        for (int i=0;i<n;i++) ms[i]=P[size_t(i)];
+        return n;
+    }
+    catch (...) { return -1; }
 }
 
 void qcb_gradient(const qcb_calc* h, int n, double pad, double* out, double* origin, double* spacing)
