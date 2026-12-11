@@ -969,7 +969,12 @@ TEST(GPW_MnO, k222_Uni_Shub_Pol_Smear_Kerker_Pulay_Anchor_Long)   // ~3.5 min se
     EXPECT_NEAR(R->TotalCharge(), 26.0, 1e-6);
     // Banked 2026-11-29 (lane A, serial, max|dD| 1e-8): -61.3325920728.  A move is re-judged by pin 10 on the twin's own routes (every
     // pair on the finest level, the tighter collocation floor), never refreshed.
-    EXPECT_NEAR(R->Energy(), -61.3325920728, 1e-7) << "the cold k222 uniform anchor";
+    // RE-JUDGED 2026-12-11 (lane H, pin 10): the magnetic k-fold (4 of the 8 k blocks, under the Shubnikov group's sigma=None subgroup)
+    // moved it +2.94e-7 to -61.3325917785.  Not the SCF stop (both arms at max|dD| 1e-10 land on the same values).  The independent
+    // route, the D-aware screen two decades tighter (solid.tolerances.densityEps 1e-12): full mesh -61.3325914319, fold -61.3325914297,
+    // 2.2e-9 apart.  Each default sits its own screen error below that (full -6.41e-7, fold -3.49e-7; the fixed-D screening dE reads
+    // -6.409e-7 / -3.488e-7), so the screen rules on the k-summed |P(R)| differently on the folded blocks, and the fold is the CLOSER.
+    EXPECT_NEAR(R->Energy(), -61.3325917785, 1e-7) << "the cold k222 uniform anchor";
     qchem::panel::PrintRefresh(kMnOUniState, written);
     // THE ROUTES at the converged D (the twin's pins leave them here): measured 2026-11-29 routing dE -5.5e-9, screening dE -6.4e-7.
     // The screen is ungated: it has no stated energy bound, and per-block collocation reads 4.5e-8 against the same floor (OpenWork §3
@@ -986,10 +991,12 @@ TEST(GPW_MnO, k222_Uni_Shub_Pol_Smear_Saved_FixedDHoldsItsAnchor)
     // Hamiltonian (~30 s here), and the owner audits both at its converged D.  RED ON REVERT, measured 2026-11-29: the relative pair rule
     // (4cb017f0 reverted) moves E1 -170 uHa; the per-block collocation instead of the k-fold (3c973a2b8) +0.67 uHa.
     const auto p=qchem::fixedD::MeasureDeck(deck, {}, /*withRoutes*/false);
-    EXPECT_NEAR(p.E1, -61.3325920728, 1e-8) << "the first iterate's energy at the vendored D";
+    // RE-PINNED 2026-12-11 (lane H): the state was refreshed onto the magnetic k-fold (4 blocks; the owner's re-judge above, pin 10), and
+    // E1 is the owner's new E to 1e-10.  [F,D] at the folded state reads 5.6841e-8.
+    EXPECT_NEAR(p.E1, -61.3325917785, 1e-8) << "the first iterate's energy at the vendored D";
     // [F,D] 5.0161e-8 measured (the state's max|dD| 1e-8 convergence); a weak detector beside E1 (the routing revert moved it 0.07%).
     // Re-measured 2026-12-06 (lane A, exact resume row 1 measured at D_out, OpenWork [G7]): an exact resume's first row now reads
     // [F[D_out],D_out], one diagonalisation past the vendored D, where it read F[D_in] against the restored orbitals, 5.0224e-8.  The
     // MEASURE changed, not the state: E1 is unmoved.
-    EXPECT_NEAR(p.FD1, 5.016145e-8, 1e-3*5.016145e-8) << "the first iterate's [F,D] one diagonalisation past the vendored D";
+    EXPECT_NEAR(p.FD1, 5.684135e-8, 1e-3*5.684135e-8) << "the first iterate's [F,D] one diagonalisation past the vendored D";
 }
