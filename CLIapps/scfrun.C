@@ -28,7 +28,7 @@ import qchem.Math;                        // Pi
 import qchem.Types;                       // rvec3_t
 import qchem.ScalarFunction;              // ScalarFunction<double> (density / orbital evaluation)
 import qchem.Mesh.Quadrature;             // qcMesh::RadialMesh, MakeRadial, Integrate (radial quadrature)
-import qchem.ChargeDensity;               // rSpinResolved_CD, rChargeDensity: a polarized atom's Up/Down channels
+import qchem.ChargeDensity;               // SpinResolved_CD, ρ: a polarized atom's Up/Down channels
 import qchem.Mesh.Radial;   // MakeRadial (V-MESH-FACTORY step 5: qchem.Mesh.Quadrature no longer re-exports the radial factory)
 using namespace qchem;
 
@@ -458,9 +458,9 @@ static int Main(int argc, char** argv)
     {
         const string functional = (model=="Xalpha"?"Xalpha":"LDA");
         // A polarized run (--pol P) resolves its channels, and the entry carries the spin pair IonicSAD plants a moment with.
-        const auto* sr = dynamic_cast<const ChargeDensity::rSpinResolved_CD*>(&calc.LastAttemptDensity());
-        const ChargeDensity::rChargeDensity* chUp = sr ? sr->GetChannel(Spin::Up  ) : nullptr;
-        const ChargeDensity::rChargeDensity* chDn = sr ? sr->GetChannel(Spin::Down) : nullptr;
+        const auto* sr = dynamic_cast<const ChargeDensity::SpinResolved_CD*>(&calc.LastAttemptDensity());
+        const ChargeDensity::ρ* chUp = sr ? sr->GetChannel(Spin::Up  ) : nullptr;
+        const ChargeDensity::ρ* chDn = sr ? sr->GetChannel(Spin::Down) : nullptr;
         if (pp==SpinGroup::Polarized && !(chUp && chDn)) { cout<<"scfrun: a polarized atom yielded no spin-resolved density"<<endl; return 1; }
         // The provenance every generated entry carries: the caller's --entry tags, the run's energy and whether it converged, and the
         // VALENCE CHARGE q of the neutral it belongs to (the reader's neutral is Nelec == q, so an ion with Nelec < q sits beside it).

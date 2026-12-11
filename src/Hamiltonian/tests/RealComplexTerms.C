@@ -225,7 +225,9 @@ template <class Term, class CD, class B> void RefreshTerm(const Term& t, const C
 {
     t.RefreshForDensity(cd);
     using TRun=std::remove_cvref_t<decltype(*cd)>;
-    using S=std::conditional_t<std::is_base_of_v<qchem::ChargeDensity::tChargeDensity<dcmplx>,TRun>, dcmplx, double>;
+    // the scalar is the density's own: ρ carries none, so ask its T-typed (mixable) face
+    static_assert(std::is_base_of_v<qchem::ChargeDensity::tMixableDensity<dcmplx>,TRun> || std::is_base_of_v<qchem::ChargeDensity::tMixableDensity<double>,TRun>);
+    using S=std::conditional_t<std::is_base_of_v<qchem::ChargeDensity::tMixableDensity<dcmplx>,TRun>, dcmplx, double>;
     qchem::tests::pw::OneBlockBS<S> bs(b);
     t.BuildBlocks(&bs, cd);
 }

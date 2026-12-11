@@ -554,7 +554,7 @@ namespace
 // THE DM BEHIND A DENSITY: the density itself when it carries a D, else the DM-backed SOURCE a mixed field
 // retains (cDM_Sourced_CD, one cast away -- the XC cusp-deficit route's idiom); the returned shared_ptr keeps
 // a retained source alive across the call.  Null = matrix-free with no source (the seed).
-const cDM_CD* DMBehind(const cChargeDensity* cd, std::vector<std::shared_ptr<const cDM_CD>>& keep)
+const cDM_CD* DMBehind(const ρ* cd, std::vector<std::shared_ptr<const cDM_CD>>& keep)
 {
     if (!cd) return nullptr;
     if (const auto* dm=dynamic_cast<const cDM_CD*>(cd)) return dm;
@@ -570,13 +570,13 @@ const cDM_CD* DMBehind(const cChargeDensity* cd, std::vector<std::shared_ptr<con
 // because it asked the total (2026-09-20); the trace read n=0 on alternate refreshes.
 // An entry is EMPTY for a channel with NO source (the matrix-free seed): a density that cannot say its D says
 // nothing about n.
-std::map<Spin,rvec_t> Hubbard_U::DensityOccupations(const cChargeDensity* cd) const
+std::map<Spin,rvec_t> Hubbard_U::DensityOccupations(const ρ* cd) const
 {
     std::vector<std::shared_ptr<const cDM_CD>> keep;        // retained sources stay alive across the call
     std::map<Spin,rvec_t> out;
     for (const auto& [s,ch] : itsChannels)
     {
-        const cChargeDensity* chan = (s==Spin::None) ? cd : ChannelOf<dcmplx>(cd, s);
+        const ρ* chan = (s==Spin::None) ? cd : ChargeDensity::ChannelOf(cd, s);
         const cDM_CD* dm=DMBehind(chan, keep);
         if (!dm && s!=Spin::None) dm=DMBehind(cd, keep);    // a spin-agnostic total under a polarized term
         rvec_t n;
@@ -591,7 +591,7 @@ std::map<Spin,rvec_t> Hubbard_U::DensityOccupations(const cChargeDensity* cd) co
     return out;
 }
 
-void Hubbard_U::EnsureOccupations(const cChargeDensity* cd) const
+void Hubbard_U::EnsureOccupations(const ρ* cd) const
 {
     if (!cd || itsFrozen) return;
     if (cd->Version()==itsOccVersion) return;
@@ -653,7 +653,7 @@ void Hubbard_U::EnsureOccupations(const cChargeDensity* cd) const
 // The geometry-fixed pieces first (the Lowdin pairs, the manifold symmetry), then the occupations they let the first refresh
 // size, then every V_k block from W.  The term's RefreshForDensity(cd) ran before this; on the very first one there were no
 // pairs yet, so EnsureOccupations here is the call that does the work then, and a lookup ever after.
-void Hubbard_U::BuildBlocks(const cbs_t* bs, const cChargeDensity* cd) const
+void Hubbard_U::BuildBlocks(const cbs_t* bs, const ρ* cd) const
 {
     BuildGeometry(bs);
     if (cd)
@@ -689,7 +689,7 @@ void Hubbard_U::BuildGeometry(const cbs_t* bs) const
 
 // Before the first BuildBlocks the term has no Lowdin pairs, so it cannot size n: the occupations wait for BuildBlocks, which
 // builds the pairs first (the fold refreshes every term's state, THEN builds the blocks -- V1.41 stage 3).
-void Hubbard_U::RefreshForDensity(const cChargeDensity* cd) const
+void Hubbard_U::RefreshForDensity(const ρ* cd) const
 {
     if (NoBlockSeen()) return;
     EnsureOccupations(cd);
@@ -767,7 +767,7 @@ void Hubbard_U::FreezeOccupations(bool frozen)
     if (was && !frozen)
     {
         itsOccVersion=size_t(-1);
-        itsRefreshedID=DensityID(static_cast<const cChargeDensity*>(nullptr));   // the next refresh rebuilds n, W and the blocks
+        itsRefreshedID=DensityID(static_cast<const ρ*>(nullptr));   // the next refresh rebuilds n, W and the blocks
     }
 }
 // ⚠ FROZEN WAS A TRAP BEFORE 2026-09-29: EnsureOccupations returns at once when frozen, so a SetU on a frozen
@@ -776,7 +776,7 @@ void Hubbard_U::FreezeOccupations(bool frozen)
 void Hubbard_U::ApplyWrite()
 {
     itsOccVersion=size_t(-1);                               // W depends on U/alpha: the next refresh rebuilds it from n
-    itsRefreshedID=DensityID(static_cast<const cChargeDensity*>(nullptr));                         // ...and no block may read the old W before it does
+    itsRefreshedID=DensityID(static_cast<const ρ*>(nullptr));                         // ...and no block may read the old W before it does
     if (itsFrozen)
     {
         bool held=!itsChannels.empty();
@@ -901,7 +901,7 @@ std::ostream& Hubbard_U::Write(std::ostream& os) const
 }
 
 // THE RESPONSE (R2 / H4): zero when frozen or U = 0 -- the only two cases a linear response asks for today.
-void Hubbard_U::RefreshForDensity(const cbs_t*, const cChargeDensity*, const TransitionDensity<dcmplx>&) const
+void Hubbard_U::RefreshForDensity(const cbs_t*, const ρ*, const TransitionDensity<dcmplx>&) const
 {
     if (itsFrozen) return;
     for (const auto& M : itsManifolds)

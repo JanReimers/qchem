@@ -79,7 +79,7 @@ public:
         Install(std::move(mixed), working);
         return dcd;
     }
-    const tChargeDensity<T>* FockDensity(const cd_t& working) const override { return &InputFor(working); }
+    const ρ* FockDensity(const cd_t& working) const override { return &InputFor(working); }
     double GetRelax() const override { return itsRelax; }
     const char* Tag() const override { return "Lin"; }
     bool HasGFilter() const override { return false; }   // mixes D itself
@@ -187,7 +187,7 @@ public:
         Install(std::move(mixed), working);
         return dcd;
     }
-    const tChargeDensity<T>* FockDensity(const cd_t& working) const override { return &InputFor(working); }
+    const ρ* FockDensity(const cd_t& working) const override { return &InputFor(working); }
     double GetRelax() const override { return itsRelax; }
     const char* Tag() const override { return "PulD"; }
     bool HasGFilter() const override { return false; }   // mixes D itself

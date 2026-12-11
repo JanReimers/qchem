@@ -18,7 +18,7 @@ export namespace qchem::WaveFunction
 
 using ChargeDensity::rDM_CD;
 using ChargeDensity::tDM_CD;
-using ChargeDensity::tChargeDensity;
+using ChargeDensity::ρ;
 using qchem::Hamiltonian::tHamiltonian;
 // tbs_t (the whole composite basis = the cross-irrep view threaded to the dynamic Fock terms) comes from
 // qchem.WaveFunction.Types; it is the same BasisSet::tBasisSet<T> the Hamiltonian layer's GetMatrix expects.

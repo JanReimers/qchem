@@ -268,10 +268,10 @@ PolarizedSeedCD::PolarizedSeedCD(std::shared_ptr<const BasisSet::cFIT_CD_ABS> fi
     assert(GetTotalCharge()>0);
 }
 
-const cChargeDensity* PolarizedSeedCD::GetChannel(const Spin& s) const
+const ρ* PolarizedSeedCD::GetChannel(const Spin& s) const
 {
     assert(IsPolarized(s) && "PolarizedSeedCD::GetChannel: ask for Up or Down, not the total");
-    return s==Spin::Up ? static_cast<const cChargeDensity*>(&itsUp) : &itsDn;
+    return s==Spin::Up ? static_cast<const ρ*>(&itsUp) : &itsDn;
 }
 
 ΔG_Map PolarizedSeedCD::FourierComponents(const BasisSet::cFIT_SF_ABS& c) const

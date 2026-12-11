@@ -60,7 +60,7 @@ PolarizedNumericCD::PolarizedNumericCD(std::unique_ptr<NumericCD> up, std::uniqu
     if (!itsUp || !itsDn) throw std::logic_error("PolarizedNumericCD: both spin channels are required");
 }
 
-const tChargeDensity<double>* PolarizedNumericCD::GetChannel(const Spin& s) const
+const ρ* PolarizedNumericCD::GetChannel(const Spin& s) const
 {
     if (s==Spin::Up)   return itsUp.get();
     if (s==Spin::Down) return itsDn.get();

@@ -32,7 +32,7 @@ template <class T> tVxc_DFT_GGA<T>::tVxc_DFT_GGA(gga_t xc, std::shared_ptr<const
 }
 
 // sigma_{st} = grad rho_s . grad rho_t at every point, beside the channel densities: the functional's whole input, one record.
-template <class T> GGAInput tVxc_DFT_GGA<T>::InputAt(const tChargeDensity<T>* cd) const
+template <class T> GGAInput tVxc_DFT_GGA<T>::InputAt(const ρ* cd) const
 {
     const rvec_t&     up=itsSampler->RhoPol(cd, Spin::Up);
     const rvec_t&     dn=itsSampler->RhoPol(cd, Spin::Down);
@@ -51,14 +51,14 @@ template <class T> GGAInput tVxc_DFT_GGA<T>::InputAt(const tChargeDensity<T>* cd
     return GGAInput(std::move(u), std::move(d), std::move(uu), std::move(ud), std::move(dd));
 }
 
-template <class T> void tVxc_DFT_GGA<T>::RefreshForDensity(const tChargeDensity<T>* cd) const
+template <class T> void tVxc_DFT_GGA<T>::RefreshForDensity(const ρ* cd) const
 {
     assert(cd);
     itsSampler->WarmForDensity(cd, true);   // always spin-resolved: the sampler's collapse makes an unpolarized run its ζ = 0 case
     RequireGradientSampled(InputAt(cd), "the molecular delta route");   // the forgotten-gradient detector (user, 2026-11-20): live, per refresh
 }
 
-template <class T> void tVxc_DFT_GGA<T>::BuildBlocks(const tbs_t<T>* bs, const tChargeDensity<T>* cd) const
+template <class T> void tVxc_DFT_GGA<T>::BuildBlocks(const tbs_t<T>* bs, const ρ* cd) const
 {
     if (cd && bs)
     {
@@ -118,7 +118,7 @@ template <class T> rsmat_t tVxc_DFT_GGA<T>::RealBlock(const robs_t* bs, const Sp
 
 // THE RESPONSE (GGA stage 6): the kernel arrays at the linearisation density, then δv and δ𝐰 per δ (the file note of the interface has the
 // formulas).  An unpolarized run is the ζ = 0 collapse: δρ_σ = δρ/2 and δ∇ρ_σ = δ∇ρ/2 in each channel, as the ground state samples ρ/2.
-template <class T> void tVxc_DFT_GGA<T>::RefreshResponse(const cChargeDensity* D0, const TransitionDensity<dcmplx>& delta) const
+template <class T> void tVxc_DFT_GGA<T>::RefreshResponse(const ρ* D0, const TransitionDensity<dcmplx>& delta) const
     requires std::is_same_v<T,dcmplx>
 {
     ResponseState& r=itsResponse;

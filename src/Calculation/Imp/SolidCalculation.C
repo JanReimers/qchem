@@ -66,6 +66,9 @@ Hamiltonian::DispersionTerm PointDispersion(const SolidSetup& S, const Lattice_3
     if (t.model!=Hamiltonian::Dispersion::None) t.lattice=lat.GetUnitCell().GetCellMatrix();
     return t;
 }
+//! The REAL-BLOCK face of a complex-run Hamiltonian, where the real-TRIM twins of MakeMatrix / MakeTermMatrices live: an UPCAST
+//! (Ham_RealBlock is a base of tHamiltonian<dcmplx>), checked at compile time, never a cast across the hierarchy.
+const Hamiltonian::Ham_RealBlock& RealBlockOf(const Hamiltonian::tHamiltonian<dcmplx>& h) {return h;}
 } //anon
 namespace {
 //! The occupation rule a stage's \a params state, as the iterator converts it: what the response's reference reads (lastOccupation).
@@ -894,7 +897,7 @@ static void ReportPeriodicA1Cost(const BasisSet::Orbital_1E_IBS<double>& a1, con
 }
 
 // THE SECOND HALF: the Hamiltonian, the seed (the caller's when given -- a restored state), the iterator.
-void SolidCalculation::BuildRun(std::unique_ptr<qchem::ChargeDensity::cChargeDensity> seed, const SCFParams& params,
+void SolidCalculation::BuildRun(std::unique_ptr<qchem::ChargeDensity::ρ> seed, const SCFParams& params,
                                 SCFAccelerators::Type accel, SCFRecipe recipe, bool restored, bool exactResume, bool adopt)
 {
     ++itsImp->dGeneration;   // a new seed or a restored D
@@ -2117,8 +2120,8 @@ SolidCalculation::ViewState(const std::string& path, std::shared_ptr<const Solid
     auto channels=[](std::unique_ptr<const qchem::ChargeDensity::cDM_CD> rho)
     {
         Restored r;
-        r.up  =qchem::ChargeDensity::ChannelOf<dcmplx>(rho.get(), Spin::Up);
-        r.down=qchem::ChargeDensity::ChannelOf<dcmplx>(rho.get(), Spin::Down);
+        r.up  =qchem::ChargeDensity::ChannelOf(rho.get(), Spin::Up);
+        r.down=qchem::ChargeDensity::ChannelOf(rho.get(), Spin::Down);
         if (!r.up || !r.down) r.up=r.down=nullptr;   // an unpolarized state resolves no channel: m is the zero field
         r.rho=std::move(rho);
         return r;
@@ -3373,8 +3376,8 @@ Outcome<SolidCalculation::XCSamplerAudit, std::string> SolidCalculation::AuditXC
     if (pol)
     {
         upI=sampler->RhoPol(d, Spin::Up);  dnI=sampler->RhoPol(d, Spin::Down);
-        upD=raster->Sample(*qchem::ChargeDensity::ChannelOf<dcmplx>(d, Spin::Up));
-        dnD=raster->Sample(*qchem::ChargeDensity::ChannelOf<dcmplx>(d, Spin::Down));
+        upD=raster->Sample(*qchem::ChargeDensity::ChannelOf(d, Spin::Up));
+        dnD=raster->Sample(*qchem::ChargeDensity::ChannelOf(d, Spin::Down));
     }
     else
     {
@@ -3659,7 +3662,7 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const char* 
                         it->second.push_back(std::move(d));
                     }
             };
-            if (rb) fold(itsImp->ham->MakeTermMatrices(rb,s,dRun), hamRef->MakeTermMatrices(rr,s,dRef));
+            if (rb) fold(RealBlockOf(*itsImp->ham).MakeTermMatrices(rb,s,dRun), RealBlockOf(*hamRef).MakeTermMatrices(rr,s,dRef));
             else    fold(itsImp->ham->MakeTermMatrices((*itsImp->bs)[i],s,dRun), hamRef->MakeTermMatrices((*bsRef)[i],s,dRef));
         }
     {   // the largest element of each term, named: block 0's shells speak for every block (AoLMultipletSource's contract)
@@ -4836,8 +4839,8 @@ Outcome<std::unique_ptr<SolidCalculation::sf_t>, SolidCalculation::FieldRefusal>
     auto cd=RestoreDensity(SnapshotState(blocks, "solid", *weights), *itsImp->bs, StateSpin(), itsImp->setup->densityMaker);
     if (!cd) throw std::logic_error("SolidCalculation::MakeBandDensity: the band D does not fit this run's basis: "+cd.Error().details);
     std::unique_ptr<const ChargeDensity::cDM_CD> owned=cd.TakeValue();
-    const ScalarFunction<double>* up  =ChargeDensity::ChannelOf<dcmplx>(owned.get(), Spin::Up);
-    const ScalarFunction<double>* down=ChargeDensity::ChannelOf<dcmplx>(owned.get(), Spin::Down);
+    const ScalarFunction<double>* up  =ChargeDensity::ChannelOf(owned.get(), Spin::Up);
+    const ScalarFunction<double>* down=ChargeDensity::ChannelOf(owned.get(), Spin::Down);
     if (!up || !down) up=down=nullptr;
     return O::Ok(BandFields::MakeChannelField(std::move(owned), up, down, channel));
 }

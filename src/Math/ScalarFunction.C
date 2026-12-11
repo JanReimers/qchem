@@ -33,7 +33,7 @@ public:
 //! \brief THE GRADIENT FACE: a field that can differentiate itself (V-SCALARFUNCTION-GRADIENT, user ruling 2026-12-09: "H1: densities all
 //! differentiate", name "DifferentiableFunction<T>").  \c ScalarFunction is the VALUE face every field answers; a consumer that needs
 //! \f$\nabla f\f$ DEMANDS this type (an argument or a constructor), so a field without a gradient is a compile error, never a run-time throw.
-//! Every charge density is one (\c tChargeDensity), as is every orbital (\c TOrbital) and a Gaussian radial function (\c GaussianRF).
+//! Every charge density is one (\c ρ), as is every orbital (\c TOrbital) and a Gaussian radial function (\c GaussianRF).
 template <class T> class DifferentiableFunction
     : public virtual ScalarFunction<T>
 {

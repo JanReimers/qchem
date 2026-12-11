@@ -5,7 +5,7 @@
 // factor F (an atomic VALENCE density's 1-D Fourier transform).  It builds this through its OWN density-fit
 // basis (a cFIT_CD_ABS, which is a G_FieldEvaluator) -- NOT the orbital basis: the seed depends only on the
 // fit basis it is handed.  (Grid-sampling rho(r)+FFT would ALIAS the peaked atomic density; the analytic form
-// factor does not.)  It is a tChargeDensity<dcmplx> (NOT a tDM_CD: a sum of atomic densities has no density
+// factor does not.)  It is a ρ (NOT a tDM_CD: a sum of atomic densities has no density
 // matrix); the PW DFT terms (PW_Hartree, the XC quadrature) consume it through the FourierDensity face.
 //
 // SPIN (doc/SCFSeedingPlan.md §10): a SeedCD can also be ONE CHANNEL of the spin-polarized seed -- the
@@ -15,7 +15,7 @@
 // into the two-channel seed the polarized SCF consumes.
 export module qchem.ChargeDensity.SeedCD;
 import std.compat;
-export import qchem.ChargeDensity;                 // tChargeDensity<dcmplx>, cSpinResolved_CD, Spin
+export import qchem.ChargeDensity;                 // ρ, SpinResolved_CD, Spin
 export import qchem.BasisSet.RasterDensityProjector; // RasterValuedField: a seed carries no raw raster values (R1.0n/o)
 export import qchem.ChargeDensity.AtomicDensity;          // RadialDensity, RecentredAtomicDensity, GetAtomicDensity
 import qchem.BasisSet.Orbital_DFT_IBS;                      // cFIT_CD_ABS (the density-fit basis it builds rho-tilde through)
@@ -27,7 +27,7 @@ export namespace qchem::ChargeDensity
 {
 
 class SeedCD
-    : public virtual tChargeDensity<dcmplx>
+    : public virtual ρ
     , public virtual BasisSet::AnalyticFourier   //!< my Fourier components, the field capability a G-space projector asks (V-ONE-OF-N 3b)
     , public virtual BasisSet::RasterValuedField //!< ...and no raw raster values: the raster projector reads "none" (the ball route is the caller's)
 {
@@ -53,7 +53,7 @@ public:
                   const Spin& channel = Spin::None);
 
     // AnalyticFourier -- the native G-space representation a G-space projector asks for (V-ONE-OF-N 3c: through
-    // tChargeDensity::Project's field default).  The seed carries no D, so its rho-tilde IS the structure-factor
+    // ρ::Project's field default).  The seed carries no D, so its rho-tilde IS the structure-factor
     // density (fit basis ignored).  No raw raster (RasterValues answers none).
     virtual ΔG_Map FourierComponents(const BasisSet::cFIT_SF_ABS& c) const override;
     //! RasterValuedField: none (a seed has no density matrix, so no RAW ρ_DM; the XC sampler takes the ball route for it, pin 28).
@@ -70,7 +70,7 @@ public:
     //! independent and \c op() is pure, so the raster is bit-identical at any thread count.
     virtual rvec_t  operator()(const rvec3vec_t&) const override;
 
-    // tChargeDensity<dcmplx>
+    // ρ
     virtual double GetTotalCharge() const override {return itsScale*itsCharge;}
     virtual size_t Version       () const override {return itsVersion;}
     virtual void   ReScale(double factor) override;
@@ -104,22 +104,22 @@ private:
 //! The SPIN-POLARIZED plane-wave SAD seed (doc/SCFSeedingPlan.md §10): two channel SeedCDs (majority
 //! tables + per-atom flip bits = the collinear magnetic configuration, e.g. the MnO AFM-II staggering).
 //! The matrix-free polarized sibling of the polarized composite: the spin-native XC engine reads the channels
-//! through the cSpinResolved_CD face; the total-density consumers (PW_Hartree) see the ↑+↓ sum through
+//! through the SpinResolved_CD face; the total-density consumers (PW_Hartree) see the ↑+↓ sum through
 //! the same AnalyticFourier face every seed has.  The polarized twin of NumericCD/SeedCD -- no density
 //! matrix, so none of the tDM_CD contract appears anywhere.
 class PolarizedSeedCD
-    : public virtual tChargeDensity<dcmplx>
+    : public virtual ρ
     , public virtual BasisSet::AnalyticFourier   //!< my Fourier components, the field capability a G-space projector asks (V-ONE-OF-N 3b)
     , public virtual BasisSet::RasterValuedField //!< ...and no raw raster values: the raster projector reads "none" (the ball route is the caller's)
-    , public virtual cSpinResolved_CD
+    , public virtual SpinResolved_CD
 {
 public:
     //! Same arguments as SeedCD; builds the Up + Down channel pair (flip bits read from \a cell's atoms).
     PolarizedSeedCD(std::shared_ptr<const BasisSet::cFIT_CD_ABS> fitBasis, const UnitCell& cell,
                     const SeedKey& key=SeedKey{}, const std::vector<int>& ionicNvalBySite = {});
 
-    // cSpinResolved_CD -- the spin-native XC engine's channel access.
-    virtual const cChargeDensity* GetChannel(const Spin&) const override;
+    // SpinResolved_CD -- the spin-native XC engine's channel access.
+    virtual const ρ* GetChannel(const Spin&) const override;
 
     // AnalyticFourier -- the ↑+↓ TOTAL (what Hartree consumes; spin never enters V_H).
     virtual ΔG_Map FourierComponents(const BasisSet::cFIT_SF_ABS& c) const override;
@@ -130,7 +130,7 @@ public:
     virtual double  operator()(const rvec3_t&) const override;
     virtual rvec3_t Gradient  (const rvec3_t&) const override;
 
-    // tChargeDensity<dcmplx>
+    // ρ
     virtual double GetTotalCharge() const override;
     double         GetTotalSpin  () const override;   //!< <up>-<down>: ~0 for an AFM staggering, 2S for FM/Hund
     virtual size_t Version       () const override {return itsVersion;}

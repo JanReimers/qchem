@@ -73,7 +73,7 @@ template <class T> void tComposite_CD<T>::RebuildChannels()
     }
 }
 
-template <class T> const tChargeDensity<T>* tComposite_CD<T>::GetChannel(const Spin& s) const
+template <class T> const ρ* tComposite_CD<T>::GetChannel(const Spin& s) const
 {
     assert(IsPolarized(s) && "tComposite_CD::GetChannel: ask for Up or Down, not the total");
     const std::vector<Group> gs=Groups();

@@ -95,7 +95,7 @@ template <class T> void tVxc_DFT<T>::AddVirial(rmat3d_t& V, const tDM_CD<T>* D, 
     for (size_t a=1;a<=3;a++) V(a,a)+=dilation;
 }
 
-template <class T> rvec_t tVxc_DFT<T>::EnergyDensityAt(const tChargeDensity<T>* cd) const
+template <class T> rvec_t tVxc_DFT<T>::EnergyDensityAt(const ρ* cd) const
 {
     rvec_t half;
     const Rasters r=ChannelRasters(cd, half);
@@ -109,8 +109,8 @@ template std::string tVxc_DFT<dcmplx>::MissingVirial(const tbs_t<dcmplx>*, const
 template void tVxc_DFT<double>::AddVirial(rmat3d_t&, const tDM_CD<double>*, const Structure*) const;
 template rmat3d_t tVxc_DFT<double>::VirialBlocks(const ChargeDensity::DensityBlocks<double>&, const Structure*) const;
 template rmat3d_t tVxc_DFT<dcmplx>::VirialBlocks(const ChargeDensity::DensityBlocks<dcmplx>&, const Structure*) const;
-template rvec_t tVxc_DFT<double>::EnergyDensityAt(const tChargeDensity<double>*) const;
-template rvec_t tVxc_DFT<dcmplx>::EnergyDensityAt(const tChargeDensity<dcmplx>*) const;
+template rvec_t tVxc_DFT<double>::EnergyDensityAt(const ρ*) const;
+template rvec_t tVxc_DFT<dcmplx>::EnergyDensityAt(const ρ*) const;
 template void tVxc_DFT<dcmplx>::AddVirial(rmat3d_t&, const tDM_CD<dcmplx>*, const Structure*) const;
 template rmat3d_t tVxc_DFT<double>::VirialBlock<double>(const tobs_t<double>*, const Spin&, const hmat_t<double>&, const Structure*) const;
 template rmat3d_t tVxc_DFT<dcmplx>::VirialBlock<dcmplx>(const tobs_t<dcmplx>*, const Spin&, const hmat_t<dcmplx>&, const Structure*) const;

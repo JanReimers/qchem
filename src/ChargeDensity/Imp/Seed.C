@@ -108,7 +108,7 @@ static std::shared_ptr<const BasisSet::cFIT_CD_ABS> SeedFit(const BasisSet::tBas
 }
 
 //! rho(r) = N/V on the first block: the seed both lineages share.
-template <class T> static tChargeDensity<T>* UniformSeed(const BasisSet::tBasisSet<T>* bs, const ElectronConfiguration* ec, const DensityMaker& maker)
+template <class T> static ρ* UniformSeed(const BasisSet::tBasisSet<T>* bs, const ElectronConfiguration* ec, const DensityMaker& maker)
 {
     // rho(r) = N/V  =>  D = (N/n) I on the first block.  A single block suffices since rho is
     // constant: every block's first Hartree/XC build sees the same total density.  This is the
@@ -190,7 +190,7 @@ static std::optional<double> StatedMoment(const BasisSet::tBasisSet<double>* bs,
 //! m = maj - min (sign = its spin) is scaled by ONE factor f so the planted net moment is the run's \a moment (when stated and the plant
 //! is not zero); its channels are rho/2 +- f m/2 = a maj + b min with a = (1+f)/2, b = (1-f)/2, swapped on a flipped site.  A pairless
 //! site splits rho/2.  Returns the spin-agnostic seed when nothing is planted: no pair, or a ferromagnetic plant scaled to a stated 0.
-static tChargeDensity<double>* PolarizedSeed(const std::vector<SADSite>& sites, double N, std::optional<double> moment,
+static ρ* PolarizedSeed(const std::vector<SADSite>& sites, double N, std::optional<double> moment,
                                              std::shared_ptr<const qcMesh::Mesh> mesh)
 {
     double planted=0; bool anyPair=false;
@@ -265,7 +265,7 @@ static std::vector<int> IonicSADCharges(const Structure* st, const SeedKey& key,
         key.siteCharges, nval);
 }
 
-tChargeDensity<double>* MakeSeedDensity(SeedStrategy s, const BasisSet::tBasisSet<double>* bs,
+ρ* MakeSeedDensity(SeedStrategy s, const BasisSet::tBasisSet<double>* bs,
                                         const Structure* st, const ElectronConfiguration* ec, const qcMesh::MeshParams& quadrature,
                                         const qcMesh::MeshMaker& meshMaker, const SeedKey& key, const DensityMaker& maker, bool polarized)
 {
@@ -335,7 +335,7 @@ tChargeDensity<double>* MakeSeedDensity(SeedStrategy s, const BasisSet::tBasisSe
     return PolarizedSeed(sites, N, StatedMoment(bs, ec), std::move(mesh));
 }
 
-tChargeDensity<dcmplx>* MakeSeedDensity(SeedStrategy s, const BasisSet::tBasisSet<dcmplx>* bs,
+ρ* MakeSeedDensity(SeedStrategy s, const BasisSet::tBasisSet<dcmplx>* bs,
                                         const UnitCell& cell, const ElectronConfiguration* ec, const DensityMaker& maker,
                                         bool polarized, const SeedKey& key)
 {

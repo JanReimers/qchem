@@ -170,7 +170,7 @@ template <class Leaf> void IrrepCD_HFPair<Leaf>::CompleteExchangePair(rsmat_t& K
 //
 //  Required by fitting routines.
 //
-// AO density-fit projection <rho|c> = Sum_ab D_ab <ab|c>: the molecular lineage of tChargeDensity::Project.
+// AO density-fit projection <rho|c> = Sum_ab D_ab <ab|c>: the molecular lineage of ρ::Project.
 // The periodic density is NOT a ProjectedDensity_AO and does not inherit this leaf at all, so there is
 // nothing to guard: V1.32 removed the if-constexpr along with the template parameter it tested.
 Projections FiniteIrrepCD::Project(const BasisSet::PairProjector<double>& p) const

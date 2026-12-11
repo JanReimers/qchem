@@ -255,7 +255,7 @@ struct ModelGGA
     static double g (double r) {return -r*r/(1.0+r);}
     static double dg(double r) {return -(2.0*r+r*r)/((1.0+r)*(1.0+r));}
 };
-double ModelEnergy(const tDensityGradientSampler<double>& s, const tChargeDensity<double>* cd, const rvec_t& w8)
+double ModelEnergy(const tDensityGradientSampler<double>& s, const ρ* cd, const rvec_t& w8)
 {
     double E=0.0;
     for (Spin sp : {Spin::Up, Spin::Down})

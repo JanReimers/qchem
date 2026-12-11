@@ -152,9 +152,9 @@ GeneratedSeedDensity GenerateSeedDensity(const ValenceBasisRecipe& r, int Ngrid,
 
     // The per-channel faces (spinResolved only): the polarized run's LastAttemptDensity() (converged or not: the file records which) answers its Up/Down channels
     // through the spin-resolved face (V1.37) -- an honest capability ask, no container type named.
-    const auto* sr = r.spinResolved ? dynamic_cast<const ChargeDensity::rSpinResolved_CD*>(&atom->LastAttemptDensity()) : nullptr;
-    const ChargeDensity::rChargeDensity* chUp = sr ? sr->GetChannel(Spin::Up  ) : nullptr;
-    const ChargeDensity::rChargeDensity* chDn = sr ? sr->GetChannel(Spin::Down) : nullptr;
+    const auto* sr = r.spinResolved ? dynamic_cast<const ChargeDensity::SpinResolved_CD*>(&atom->LastAttemptDensity()) : nullptr;
+    const ChargeDensity::ρ* chUp = sr ? sr->GetChannel(Spin::Up  ) : nullptr;
+    const ChargeDensity::ρ* chDn = sr ? sr->GetChannel(Spin::Down) : nullptr;
     if (r.spinResolved && !(chUp && chDn))
         throw std::runtime_error("GenerateSeedDensity: polarized run did not yield a spin-resolved density for "+r.element);
 

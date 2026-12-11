@@ -24,7 +24,7 @@ export namespace qchem::Fitting
 //! \brief THE FIRST-ORDER FITTED HARTREE FACE, GENERIC OVER THE FIT BASIS (V-ONE-OF-N 3b; user rulings 2026-11-08 (b), (f),
 //! (g), doc/Records/VOneOfN_D2Design.md §1a): what \c Vee_Fit holds, whichever fit basis -- Gaussian, \f$\delta\f$ mesh,
 //! plane wave -- the fitter is over.
-//!   - The density's projections onto the fit basis arrive through \c DoFit, from \c tChargeDensity::Project(*this): the fitter
+//!   - The density's projections onto the fit basis arrive through \c DoFit, from \c ρ::Project(*this): the fitter
 //!     IS the projector.  It keeps its coefficients PRIVATE, in its own type, and does its own solve (identity on an
 //!     orthogonal basis).
 //!   - \c Repulsion is the PHYSICS round: the private coefficients contracted with the fit basis's COULOMB 3-centre integrals,
@@ -141,7 +141,7 @@ public:
 
 //! \brief THE DUNLAP FITTED HARTREE FACE, GENERIC OVER THE FIT BASIS (V-ONE-OF-N 3b, user ruling 2026-11-08 (g)): what
 //! \c Vee_FitDunlap holds.  The second-order formula \f$2E_{fit}-E_{fitfit}\f$ is the TERM's; the fitter supplies its pieces.
-//!   - \c DoFit takes the density's projections on the fitter's own axis (from \c tChargeDensity::Project(*this)) and the charge the
+//!   - \c DoFit takes the density's projections on the fitter's own axis (from \c ρ::Project(*this)) and the charge the
 //!     fit must carry, \a charge: Dunlap's fit is charge-CONSTRAINED, and the charge is the density's, not the projections'.
 //!   - \c Repulsion is the physics round, as on \c FirstOrderDensityFit; \c SelfRepulsion is
 //!     \f$\tfrac12\langle\tilde\rho|1/r_{12}|\tilde\rho\rangle\f$, the fit basis's Coulomb metric.

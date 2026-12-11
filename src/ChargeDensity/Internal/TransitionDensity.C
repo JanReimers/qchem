@@ -151,7 +151,7 @@ public:
             pairs_t sub;
             for (const auto* p : itsPairs) if (p->ket.ms==s) sub.push_back(p);
             if (sub.empty()) continue;
-            const tChargeDensity<T>* ch=nullptr;
+            const ρ* ch=nullptr;
             if constexpr (std::is_same_v<T,double>)
                 if (!(ch=itsOwned->GetChannel(s))) continue;
             itsChannels[s]=std::unique_ptr<AO_TransitionDensity>(new AO_TransitionDensity(ch, std::move(sub), itsRule, s, itsVersion, itsQ));
@@ -171,14 +171,14 @@ public:
         return s==itsSpin ? this : nullptr;      // a view IS its own channel
     }
     //! What the HF sweep face forwards to (real path; null on the periodic path).
-    const tChargeDensity<T>* Operand   () const {return itsCD;}
+    const ρ* Operand   () const {return itsCD;}
     //! The pairs of this density (a view: of its channel) and the one wave vector they share -- for the CRTP faces.
     const pairs_t&           Pairs     () const [[clang::lifetimebound]] {return itsPairs;}
     rvec3_t            WaveVector() const {return itsQ;}
 
 private:
     //! A channel VIEW: non-owning, over the parent's \a s pairs (and, on the real path, its composite's channel).
-    AO_TransitionDensity(const tChargeDensity<T>* channel, pairs_t pairs, rule_t rule, Spin s, size_t version, rvec3_t q)
+    AO_TransitionDensity(const ρ* channel, pairs_t pairs, rule_t rule, Spin s, size_t version, rvec3_t q)
         : itsCD(channel), itsRule(std::move(rule)), itsSpin(s), itsVersion(version), itsQ(q), itsPairs(std::move(pairs)) {}
     //! The real path's leaf: q = 0 needs bra == ket and a Hermitian δD (R0 maps Hermitian to Hermitian, so
     //! anything else is a defect upstream -- THROWN, not silently symmetrised).
@@ -204,7 +204,7 @@ private:
     friend class ::TransitionDensityTests;        //!< the FD oracle reads itsBlocks (src/forward.H, D6)
     std::vector<TransitionBlock<T>>   itsBlocks;  //!< THE representation: δD per pair (empty in a view)
     std::unique_ptr<tComposite_CD<T>> itsOwned;   //!< real path: the same δD as IrrepCD leaves (the HF sweep); null in a view
-    const tChargeDensity<T>*          itsCD;      //!< real path: the composite, or the channel view of it
+    const ρ*          itsCD;      //!< real path: the composite, or the channel view of it
     rule_t                            itsRule;
     Spin                              itsSpin;    //!< a view's channel (None for the whole density)
     size_t                            itsVersion; //!< one serial for the density and its views (NextDensityVersion)

@@ -91,7 +91,7 @@ public:
     //! \copydoc HT_BlockOwner::BuildBlocks
     //! A static term's blocks NEVER change (geometry-fixed), the one case where lazy caching is allowed (CLAUDE.md): nothing to do
     //! here, \c GetMatrix fills each block on its first read -- the same value whenever it is filled.
-    virtual void BuildBlocks(const tbs_t<T>*, const tChargeDensity<T>*) const override {}
+    virtual void BuildBlocks(const tbs_t<T>*, const ρ*) const override {}
 
 protected:
     // Unconditional calculation, does not use cache.
@@ -123,7 +123,7 @@ public:
     //! same density (DFT+U's U) is then visible as the next refresh, with nothing to invalidate.  The term's own
     //! RefreshForDensity(cd) has run first, so MakeMatrix reads state built for \a cd.  \a bs null (an energy evaluation):
     //! nothing to build, and the memo keeps the Fock density's blocks.
-    virtual void BuildBlocks(const tbs_t<T>* bs, const tChargeDensity<T>* cd) const override
+    virtual void BuildBlocks(const tbs_t<T>* bs, const ρ* cd) const override
     {
         if (!cd || !bs) return;
         const auto refresh=this->itsCache.BeginRefresh();   // clears the previous density's blocks
@@ -145,7 +145,7 @@ protected:
     // Refit trigger only (the OTHER half of the former itsCD double-duty): true exactly once per new
     // density serial, so a concrete term (FittedVee/FittedVxc) refits its fitted potential exactly once.
     // Cache-freshness is GetMatrix's job (itsCacheID) -- newCD no longer touches the cache.
-    bool newCD(const tChargeDensity<T>* cd) const
+    bool newCD(const ρ* cd) const
     {
         assert(cd);
         if (DensityID(cd)==itsFitID) return false;
@@ -162,7 +162,7 @@ protected:
             throw std::logic_error("Hamiltonian term: block asked for a density its refresh did not fit (RefreshForDensity first)");
     }
 
-    static DensityID NoDensity() {return DensityID(static_cast<const tChargeDensity<T>*>(nullptr));}
+    static DensityID NoDensity() {return DensityID(static_cast<const ρ*>(nullptr));}
 
     mutable DensityID itsCacheID=NoDensity();   //!< the identity of the density the Irrep cache was built for
     mutable DensityID itsFitID  =NoDensity();   //!< ...and of the one the concrete term last refit for
@@ -184,7 +184,7 @@ public:
     //! \copydoc HT_BlockOwner::BuildBlocks
     //! MY (real) cache is filled on first read (static: never changes), so nothing to do.  A term that also has a scalar cache
     //! overrides this once and calls BOTH mixins -- see HT_BlockOwner for why the ambiguity until it does is the point.
-    virtual void BuildBlocks(const tbs_t<dcmplx>*, const tChargeDensity<dcmplx>*) const override {}
+    virtual void BuildBlocks(const tbs_t<dcmplx>*, const ρ*) const override {}
 protected:
     virtual hmat_t<double> MakeMatrix(const tobs_t<double>*,const Spin&) const=0;
     mutable SlotMap<Irrep,std::shared_ptr<const hmat_t<double>>,SlotDiscipline::FillOnce> itsRealCache;   //!< shared: see tHT_Common
@@ -220,7 +220,7 @@ public:
     }
     //! \copydoc HT_BlockOwner::BuildBlocks
     //! The real TRIM blocks of \a bs, built like tDynamic_HT_Imp's (always rebuilt; \a bs null builds nothing).
-    virtual void BuildBlocks(const tbs_t<dcmplx>* bs, const tChargeDensity<dcmplx>* cd) const override
+    virtual void BuildBlocks(const tbs_t<dcmplx>* bs, const ρ* cd) const override
     {
         if (!cd || !bs) return;
         const auto refresh=itsRealCache.BeginRefresh();
@@ -237,7 +237,7 @@ public:
 protected:
     virtual hmat_t<double> MakeMatrix(const tobs_t<double>*,const Spin&,DensityID) const=0;
     mutable SlotMap<Irrep,std::shared_ptr<const hmat_t<double>>,SlotDiscipline::Refresh> itsRealCache;   //!< shared: see tHT_Common
-    mutable DensityID itsRealCacheID=DensityID(static_cast<const tChargeDensity<dcmplx>*>(nullptr));
+    mutable DensityID itsRealCacheID=DensityID(static_cast<const ρ*>(nullptr));
 };
 
 //! \brief THE QUOTIENT RANGE AUDIT's TERM FACE (user rulings 2026-11-25: the Hamiltonian answers \c MakeTermRangeAudit "by asking each

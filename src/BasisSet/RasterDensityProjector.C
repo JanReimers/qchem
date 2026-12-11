@@ -3,7 +3,7 @@
 // R1.0n/o (lane S 2026-11-19, controller-accepted design lane-s-V139-R10no-design.md).  The GPW XC feed and the ρ̃ mixers' raster
 // shadow want \f$\rho_{DM}(r_g)\f$ on a plane-wave fit basis's uniform raster, collocated RAW (out-of-ball content included: pin 28).
 // Those values are \f$\langle\delta_g|\rho\rangle\f$, the density's projections onto δ functions at the raster points -- so they are
-// asked the one way a density answers anything, \c tChargeDensity::Project, onto THIS projector, and come back as \c Projections
+// asked the one way a density answers anything, \c ρ::Project, onto THIS projector, and come back as \c Projections
 // holding an \c rvec_t.  Until 2026-11-19 they were a second entry beside it (\c RasterDensity::GetRhoOnGrid, empty meaning "none"),
 // which every client cross-cast to and tested for emptiness.
 //   - a density with a matrix contracts its D into the block's collocation-native RAW forward (\c PairProjection::applyRaw);

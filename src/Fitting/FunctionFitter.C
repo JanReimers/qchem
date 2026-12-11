@@ -207,7 +207,7 @@ public:
 
 // RETIRED 2026-11-08 (V-ONE-OF-N 3c, doc/Records/VOneOfN_D2Design.md §3): the density-fitter faces FunctionFitter_Density /
 // _NonOrtho, their ProjectedDensity<T> argument family (_AO, CoulombMetric_, OverlapMetric_, _G) and their two Factory overloads.
-// A density fit is now a PairProjector the density projects itself onto (tChargeDensity::Project), holding its coefficients
+// A density fit is now a PairProjector the density projects itself onto (ρ::Project), holding its coefficients
 // privately: Fitting::FirstOrderDensityFit (Vee_Fit) and Fitting::DunlapDensityFit (Vee_FitDunlap), qchem.Fitting.CoulombOperator.
 
 //! \name Fitter factory

@@ -31,7 +31,7 @@ template <class T> class Edisp_D3
 {
 public:
     //! \copydoc IonIon::BuildBlocks
-    virtual void BuildBlocks(const tbs_t<T>* bs, const tChargeDensity<T>* cd) const override
+    virtual void BuildBlocks(const tbs_t<T>* bs, const ρ* cd) const override
     {
         tStatic_HT_Imp<T>::BuildBlocks(bs, cd);
         if constexpr (std::is_same_v<T,dcmplx>) StaticRealBlockBase<T,Edisp_D3<T>>::BuildBlocks(bs, cd);

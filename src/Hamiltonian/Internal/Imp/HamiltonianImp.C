@@ -60,7 +60,7 @@ template <class T> class FoldedResponseKernel : public ResponseKernel<T>
 {
 public:
     FoldedResponseKernel(std::vector<const tResponse_HT<T>*> terms, const tbs_t<T>* wholeBasis,
-                         const tChargeDensity<T>* D0)
+                         const ρ* D0)
         : itsTerms(std::move(terms)), itsWholeBasis(wholeBasis), itsD0(D0)
     {
         if (!itsWholeBasis) throw std::invalid_argument("ResponseKernel: the whole (composite) basis is required");
@@ -97,7 +97,7 @@ public:
 private:
     std::vector<const tResponse_HT<T>*> itsTerms;
     const tbs_t<T>*                     itsWholeBasis;
-    const tChargeDensity<T>*            itsD0;
+    const ρ*            itsD0;
 };
 
 //! Collect \a t's response capability, or its description into \a missing.
@@ -114,7 +114,7 @@ template <class T, class Term> void CollectResponse(const Term& t, std::vector<c
 
 // Static terms are never asked: they do not depend on D.  Every DYNAMIC term must answer (ruling Q2).
 template <class T> std::unique_ptr<ResponseKernel<T>> tHamiltonianImp<T>::MakeResponseKernel(const tbs_t<T>* wholeBasis,
-                                                                                            const tChargeDensity<T>* D0) const
+                                                                                            const ρ* D0) const
 {
     std::vector<const tResponse_HT<T>*> terms;
     std::ostringstream missing;
@@ -149,7 +149,7 @@ template <class T> void tHamiltonianImp<T>::HoldNonlinearMesh(mesh_t m)
 // partition.  FREE -- both channel rasters are cached for this density serial.  Empty when the run resolves no spin (m == 0
 // identically), when the mesh has no site blocks, or when there is no mesh: the caller treats empty as "this run cannot answer",
 // never as "zero".  It moved here from the XC term (V-NONLINEAR-MESH): the partition is the mesh's, not the functional's.
-template <class T> rvec_t tHamiltonianImp<T>::SiteMoments(const tChargeDensity<T>* cd) const
+template <class T> rvec_t tHamiltonianImp<T>::SiteMoments(const ρ* cd) const
 {
     if (!itsNonlinearMesh || itsSpinGroup!=SpinGroup::Polarized) return rvec_t();
     const auto& m=*itsNonlinearMesh;
@@ -161,7 +161,7 @@ template <class T> rvec_t tHamiltonianImp<T>::SiteMoments(const tChargeDensity<T
 // iteration), per spin channel on a polarized run (a moment still moving keeps the SCF unconverged).  With no mesh, the S-metric
 // size of ΔD per electron over every block and spin, which needs no mesh at all.  The sampler caches ONE density serial (both
 // channels of it), so BOTH of a's channels are copied before b's replace them -- two rasters per call, not four.
-template <class T> double tHamiltonianImp<T>::DeltaRho(const tChargeDensity<T>* in, const tChargeDensity<T>* out) const
+template <class T> double tHamiltonianImp<T>::DeltaRho(const ρ* in, const ρ* out) const
 {
     double d=0.0;
     if (itsNonlinearMesh)
@@ -219,7 +219,7 @@ template <class T> void tHamiltonianImp<T>::Add(tTerm<T>&& t)
     if (t.hf)      Add(t.hf.release());
 }
 
-template <class T> hmat_t<T> tHamiltonianImp<T>::MakeMatrix(const tobs_t<T>* bs,const Spin& S,const tChargeDensity<T>* cd,const tbs_t<T>* wholeBasis) const
+template <class T> hmat_t<T> tHamiltonianImp<T>::MakeMatrix(const tobs_t<T>* bs,const Spin& S,const ρ* cd,const tbs_t<T>* wholeBasis) const
 {
     // Layer-2 lineage guard: never build a Fock from a SUPERSEDED density (a previous iteration's, or a stale
     // copy).  The active (live-head) density is trivially active; a superseded one trips here at the exact
@@ -261,7 +261,7 @@ template <class HT> const tDynamic_CC<double>& DynamicRealOf(const HT& t)
 } //anon
 
 template <class Imp> hmat_t<double> HamiltonianImp_RealBlock<Imp>::MakeMatrix(const tobs_t<double>* bs,const Spin& S,
-                                                                             const tChargeDensity<dcmplx>* cd,
+                                                                             const ρ* cd,
                                                                              const tbs_t<dcmplx>*) const
 {
     const auto& itsSHTs=self().itsSHTs; const auto& itsDHTs=self().itsDHTs; const auto& itsHF_HTs=self().itsHF_HTs;
@@ -279,6 +279,18 @@ template <class Imp> hmat_t<double> HamiltonianImp_RealBlock<Imp>::MakeMatrix(co
                                    "real TRIM block (no periodic exact exchange)");
     }
     return H;
+}
+
+template <class Imp> std::vector<hmat_t<double>> HamiltonianImp_RealBlock<Imp>::MakeTermMatrices(const tobs_t<double>* bs,const Spin& S,
+                                                                                            const ρ* cd) const
+{
+    const auto& itsSHTs=self().itsSHTs; const auto& itsDHTs=self().itsDHTs; const auto& itsHF_HTs=self().itsHF_HTs;
+    assert(cd && cd->isActive());
+    if (!itsHF_HTs.empty()) throw std::logic_error("Hamiltonian::MakeTermMatrices: whole-system HF terms cannot serve a real TRIM block");
+    std::vector<hmat_t<double>> out;
+    for (auto& t:itsSHTs) out.push_back(StaticRealOf(*t).GetMatrix(bs,S).Ref());
+    for (auto& t:itsDHTs) out.push_back(DynamicRealOf(*t).GetMatrix(bs,S,DensityID(cd)).Ref());
+    return out;
 }
 
 template <class T> EnergyBreakdown tHamiltonianImp<T>::GetTotalEnergy( const tDM_CD<T>* cd ) const
@@ -326,7 +338,7 @@ template <class T> std::vector<TermEnergy> tHamiltonianImp<T>::MakeTermEnergies(
     return out;
 }
 
-template <class T> std::vector<hmat_t<T>> tHamiltonianImp<T>::MakeTermMatrices(const tobs_t<T>* bs,const Spin& S,const tChargeDensity<T>* cd) const
+template <class T> std::vector<hmat_t<T>> tHamiltonianImp<T>::MakeTermMatrices(const tobs_t<T>* bs,const Spin& S,const ρ* cd) const
 {
     assert(cd && cd->isActive());
     std::vector<hmat_t<T>> out;   // the whole-system HF terms left out, as MakeTermEnergies does
@@ -335,20 +347,6 @@ template <class T> std::vector<hmat_t<T>> tHamiltonianImp<T>::MakeTermMatrices(c
     return out;
 }
 
-template <class T> std::vector<hmat_t<double>> tHamiltonianImp<T>::MakeTermMatrices(const tobs_t<double>* bs,const Spin& S,
-                                                                                   const tChargeDensity<dcmplx>* cd) const
-{
-    if constexpr (std::is_same_v<T,dcmplx>)
-    {
-        assert(cd && cd->isActive());
-        if (!itsHF_HTs.empty()) throw std::logic_error("Hamiltonian::MakeTermMatrices: whole-system HF terms cannot serve a real TRIM block");
-        std::vector<hmat_t<double>> out;
-        for (auto& t:itsSHTs) out.push_back(StaticRealOf(*t).GetMatrix(bs,S).Ref());
-        for (auto& t:itsDHTs) out.push_back(DynamicRealOf(*t).GetMatrix(bs,S,DensityID(cd)).Ref());
-        return out;
-    }
-    else throw std::logic_error("Hamiltonian::MakeTermMatrices: a real block of a REAL Hamiltonian is the native overload");
-}
 
 namespace
 {

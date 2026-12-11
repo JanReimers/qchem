@@ -55,7 +55,7 @@ void Banner(const char* tag, const std::string& label, double G0, double charge,
 //! (\c DensityGSpace), then either ONE leaf (unpolarized), or the polarized pair in the run's channel basis.
 std::unique_ptr<tDensityMixer<dcmplx>> ComposePeriodic(
     const KerkerParams& p, const char* tag, const BasisSet::tBasisSet<dcmplx>* basis, const UnitCell& cell,
-    const tChargeDensity<dcmplx>* seed, const LeafBuilder& leaf)
+    const ρ* seed, const LeafBuilder& leaf)
 {
     if (!CanMixInGSpace(basis, seed))
         throw std::runtime_error(std::string(tag)+"MixerFactory: a G-space mixer needs a periodic Orbital_DFT_IBS<dcmplx> "
@@ -74,7 +74,7 @@ std::unique_ptr<tDensityMixer<dcmplx>> ComposePeriodic(
                                           : nullptr,
         .filter=filter ? std::shared_ptr<const BasisSet::G_SpectralFilter>(sf, filter) : nullptr,   // co-owned through the fit
         .recip =ReciprocalLattice(cell.MakeReciprocal())};
-    auto field=[&](const tChargeDensity<dcmplx>& cd){return FieldOf(cd, *g.rho, g.raster.get());};
+    auto field=[&](const ρ& cd){return FieldOf(cd, *g.rho, g.raster.get());};
     // POLARIZED: one ρ̃ mixer PER CHANNEL, composed (PolarizedDensityMixer).  A single-map mixer would hand the
     // Fock a spin-blind total and collapse v_xc to the ζ=0 branch from iteration 1 -- the MnO AFM-II collapse,
     // 2026-08-07.  (KerkerParams::spinBlind takes the single-map path on a polarized density anyway: the negative
@@ -83,8 +83,8 @@ std::unique_ptr<tDensityMixer<dcmplx>> ComposePeriodic(
     // THE CHANNELS THROUGH THE FACE (V1.37): a polarized composite answers its Up/Down views, the spin-SAD
     // seed its channel seeds -- either way a FourierDensity per channel, which is all the leaves read.  A
     // spin-agnostic density answers null and takes the single-map path below.
-    const tChargeDensity<dcmplx>* up = spinBlind ? nullptr : ChannelOf(seed, Spin::Up  );
-    const tChargeDensity<dcmplx>* dn = spinBlind ? nullptr : ChannelOf(seed, Spin::Down);
+    const ρ* up = spinBlind ? nullptr : ChannelOf(seed, Spin::Up  );
+    const ρ* dn = spinBlind ? nullptr : ChannelOf(seed, Spin::Down);
     if (up && dn)
     {
         // CHANNEL BASIS.  Default (ρ↑,ρ↓) reproduces CP2K's Kerker exactly -- which is why the choice is one of
@@ -114,7 +114,7 @@ std::unique_ptr<tDensityMixer<dcmplx>> ComposePeriodic(
 
 } // anonymous
 
-bool CanMixInGSpace(const BasisSet::tBasisSet<dcmplx>* basis, const tChargeDensity<dcmplx>* seed)
+bool CanMixInGSpace(const BasisSet::tBasisSet<dcmplx>* basis, const ρ* seed)
 {
     // A PERIODIC basis -- every block carries the G-space DFT face (\c Orbital_DFT_IBS<.,dcmplx>), which is what the density-fit factory
     // builds the mixer's G-space from -- and a seed.  (Until R1.0n/o the seed's interim raw-raster face stood in for "periodic".)
@@ -144,7 +144,7 @@ template std::unique_ptr<tDensityMixer<double>> PulayDMixerFactory<double>(doubl
 template std::unique_ptr<tDensityMixer<dcmplx>> PulayDMixerFactory<dcmplx>(double,int,int);
 
 std::unique_ptr<tDensityMixer<dcmplx>> KerkerMixerFactory(const KerkerParams& p, const BasisSet::tBasisSet<dcmplx>* basis,
-                                                          const UnitCell& cell, const tChargeDensity<dcmplx>* seed)
+                                                          const UnitCell& cell, const ρ* seed)
 {
     LeafBuilder leaf=[&p](GField seed0, double charge, double G0, const std::string& label, const DensityGSpace& g, bool cusp)
     {
@@ -156,7 +156,7 @@ std::unique_ptr<tDensityMixer<dcmplx>> KerkerMixerFactory(const KerkerParams& p,
 }
 
 std::unique_ptr<tDensityMixer<dcmplx>> PulayMixerFactory(const PulayParams& p, const BasisSet::tBasisSet<dcmplx>* basis,
-                                                         const UnitCell& cell, const tChargeDensity<dcmplx>* seed)
+                                                         const UnitCell& cell, const ρ* seed)
 {
     if (p.depth<1)
         throw std::invalid_argument("PulayMixerFactory: a Pulay history needs depth >= 1 (got "+std::to_string(p.depth)+

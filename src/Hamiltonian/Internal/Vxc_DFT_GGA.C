@@ -50,7 +50,7 @@ template <class D> class GGA_BlochFaces
 public:
     //! \name THE RESPONSE (GGA stage 6): see the file note.  The kernel arrays are built once per \a D0 serial, δv and δ𝐰 once per δ.
     //!@{
-    virtual void RefreshForDensity(const cbs_t*, const cChargeDensity* D0, const TransitionDensity<dcmplx>& delta) const override
+    virtual void RefreshForDensity(const cbs_t*, const ρ* D0, const TransitionDensity<dcmplx>& delta) const override
     {static_cast<const D&>(*this).RefreshResponse(D0, delta);}
     virtual mat_t<dcmplx> GetMatrix(const cobs_t* bra, const cobs_t* ket, const Spin& s, const TransitionDensity<dcmplx>& delta) const override
     {return static_cast<const D&>(*this).ResponseMatrix(bra, ket, s, delta);}
@@ -58,7 +58,7 @@ public:
 protected:
     virtual rsmat_t MakeMatrix(const robs_t* bs, const Spin& s, DensityID id) const override
     {return static_cast<const D&>(*this).RealBlock(bs, s, id);}
-    void BuildRealBlocks(const cbs_t* bs, const cChargeDensity* cd) const {Dynamic_HT_RealBlock_Imp::BuildBlocks(bs, cd);}
+    void BuildRealBlocks(const cbs_t* bs, const ρ* cd) const {Dynamic_HT_RealBlock_Imp::BuildBlocks(bs, cd);}
 };
 //! The molecular instantiation's stand-in: one block cache.
 struct NoGGABlochFaces { template <class B, class C> void BuildRealBlocks(const B*, const C*) const {} };
@@ -84,9 +84,9 @@ public:
     tVxc_DFT_GGA(gga_t xc, std::shared_ptr<const ChargeDensity::DensityGradientSampler> sampler, SpinGroup g) requires std::is_same_v<T,dcmplx>;
 
     //! Warms ρ and ∇ρ for \a cd, and runs the forgotten-gradient detector on them (\c RequireGradientSampled): once per refresh, live.
-    virtual void          RefreshForDensity(const tChargeDensity<T>* cd) const override;
+    virtual void          RefreshForDensity(const ρ* cd) const override;
     //! Builds the field {v, w} per channel for \a cd, then the blocks (which only read it).
-    virtual void          BuildBlocks(const tbs_t<T>* bs, const tChargeDensity<T>* cd) const override;
+    virtual void          BuildBlocks(const tbs_t<T>* bs, const ρ* cd) const override;
     virtual void          GetEnergy(EnergyBreakdown&, const tDM_CD<T>*) const override;
     virtual std::vector<Spin> BlockSpins() const override {return SpinIrreps(itsGroup);}
     virtual std::ostream& Write(std::ostream&) const override;
@@ -126,13 +126,13 @@ protected:
     rsmat_t RealBlock(const robs_t* bs, const Spin& s, DensityID id) const requires std::is_same_v<T,dcmplx>;
     //! \name The response's bodies (\c GGA_BlochFaces routes to them; GGA stage 6)
     //!@{
-    void          RefreshResponse(const cChargeDensity* D0, const TransitionDensity<dcmplx>& delta) const requires std::is_same_v<T,dcmplx>;
+    void          RefreshResponse(const ρ* D0, const TransitionDensity<dcmplx>& delta) const requires std::is_same_v<T,dcmplx>;
     mat_t<dcmplx> ResponseMatrix(const cobs_t* bra, const cobs_t* ket, const Spin& s, const TransitionDensity<dcmplx>& delta) const
         requires std::is_same_v<T,dcmplx>;
     //!@}
 private:
     //! The functional's input at my points for \a cd: the sampler's channels and the σ triple built from their gradients.
-    GGAInput InputAt(const tChargeDensity<T>* cd) const;
+    GGAInput InputAt(const ρ* cd) const;
     //! The refreshed {v, w} channel a block of spin \a s reads (a folded doublet reads Up, as \c MakeMatrix); THROWS if the refresh built none.
     int  FieldChannel(const Spin& s, const char* who) const;
     //! Every block of \a b with the refreshed {v, w} its spin reads (\c FieldChannel): the k-fold's input.
@@ -147,7 +147,7 @@ private:
     //! What the Fock refresh built for one density, which every block then reads (V1.41 stage 2).
     struct Refreshed
     {
-        DensityID  id=DensityID(static_cast<const tChargeDensity<T>*>(nullptr));
+        DensityID  id=DensityID(static_cast<const ρ*>(nullptr));
         rvec_t     v[2];
         rvec3vec_t w[2];
         std::optional<ChargeDensity::XCRhoSource> source;

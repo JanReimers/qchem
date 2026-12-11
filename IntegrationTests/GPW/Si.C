@@ -507,7 +507,7 @@ TEST(GPW_Si, Γ_Imp_Pol_SpinSeed_eqUnpol)
 // The SPIN-SAD sibling of the ζ=0 collapse (SCFSeedingPlan §10 increment B): a polarized run with a SAD
 // seed now assembles the TWO-CHANNEL PolarizedSeedCD -- Si's library entry is spin-agnostic (closed shell),
 // so each channel is exactly rho/2 and the whole polarized-seed machinery (channel SeedCDs, the merged
-// FourierDensity total into Hartree, the cSpinResolved_CD branch in RhoPol) must land on the SAME anchor.
+// FourierDensity total into Hartree, the SpinResolved_CD branch in RhoPol) must land on the SAME anchor.
 // The proof the polarized seed cannot perturb non-magnetic physics.
 // ONE CHEMICAL POTENTIAL OVER BOTH SPIN CHANNELS (Crystal_EC spinsShareFermi; 2026-08-10).
 //
