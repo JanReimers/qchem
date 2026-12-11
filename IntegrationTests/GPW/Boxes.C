@@ -972,6 +972,7 @@ void Na2OrderLostGate(bool uniform)
         // FROM the carried density, so the diagnostics' seed would be the last stage's (the dead order, 1.4e-5 e, MEASURED 2026-11-28),
         // not the raw SAD seed's staggering (+-0.47 e on this raster, as on the Becke mesh) this gate asserts below.
         o.accuracy.eps=0.0;
+        o.solid.cutoffFactor=2.0;   // the ball stated (policy DensityBall): the start it always ran on
     }
     else
     {

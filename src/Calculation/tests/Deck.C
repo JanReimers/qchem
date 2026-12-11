@@ -304,7 +304,7 @@ TEST(Deck, AHubbardManifoldNamesItsProjectorKind)
 TEST(Deck, AMissingKeyKeepsTheDefaultAndAnUnknownKeyThrowsNamingTheLegalOnes)
 {
     RunOptions o; deck::FromJson(json{{"Nelec",8}}, o);
-    EXPECT_EQ(o.Nelec,8); EXPECT_EQ(o.solid.cutoffFactor,2.0);
+    EXPECT_EQ(o.Nelec,8); EXPECT_FALSE(o.solid.cutoffFactor.has_value()) << "an unstated ball factor stays unstated: the solid fills it (and refuses it at accuracy 0)";
     try { deck::FromJson(json{{"solid",json{{"tolerances",{{"screenEPS",1e-8}}}}}}, o); FAIL() << "a typo'd key must throw"; }
     catch (const std::runtime_error& e)
     {

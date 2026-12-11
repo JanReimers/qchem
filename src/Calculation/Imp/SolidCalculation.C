@@ -504,7 +504,7 @@ static void EmitRunBanner(const RunOptions& o, const RunPolicy& policy, const qc
              <<", seed="<<SeedName(o.seed)<<std::endl;
     std::cout<<"["<<o.label<<" run] grids: densityEcut="
              <<(o.solid.densityEcut<0 ? std::string("auto") : std::to_string(o.solid.densityEcut))
-             <<" C="<<o.solid.cutoffFactor<<" raster x(density, V_long, XC L0)=("<<o.solid.tolerances.rasterX<<", "<<o.solid.tolerances.vlocRasterX
+             <<" C="<<o.solid.cutoffFactor.value()<<" raster x(density, V_long, XC L0)=("<<o.solid.tolerances.rasterX<<", "<<o.solid.tolerances.vlocRasterX
              <<", "<<o.solid.tolerances.xcRasterX<<")"
              <<" mesh="<<MeshName(xc.cellKind);
     // The radial/angular pair describes an ATOM-CENTRED mesh; printing it beside "Uniform" would be
@@ -791,7 +791,7 @@ void SolidCalculation::BuildPoint(std::shared_ptr<const SolidSetup> setup, const
         if (!tol.Describe().empty())
             std::cout<<"["<<Tag()<<" run] GPW tolerances (non-default):"<<tol.Describe()<<std::endl;
         L3::GPWParams p{
-            .densityEcut = opts.solid.densityEcut, .cutoffFactor = opts.solid.cutoffFactor,
+            .densityEcut = opts.solid.densityEcut, .cutoffFactor = opts.solid.cutoffFactor.value(),
             .images = opts.solid.images, .kShift = opts.solid.kShift, .ladderFactor = opts.solid.ladderFactor,
             .imposeSymmetry = S.imposed, .rasterFields = S.rasterFields, .siteSpins = S.spins, .freeMeshInvariant = opts.solid.quadratureMeshSymmetric.value(), .tol = tol,
             .hamPreservesReal = S.realTRIMBlocks, .screener = BasisSet::Gaussian::MakeLatticeScreener(S.policy.DAwareScreen(), tol.densityEps), .streamFold = S.policy.StreamFold()};
@@ -1814,7 +1814,7 @@ void SolidCalculation::RecordState(StateRecord& r, std::optional<Smearing> smear
     // restart across the choice says the quadrature changed.  Only then -- every state written before the option keeps its string.
     if (!itsImp->setup->imposed && !itsImp->setup->planeWave && !o.solid.quadratureMeshSymmetric.value()) xc<<" plain";
     RunIdentity id{.species=itsImp->setup->pp->Species(*itsImp->st), .ppSet=itsImp->setup->pp->Name(),
-                         .hubbard=itsImp->hubbard, .densityEcut=o.solid.densityEcut, .cutoffFactor=o.solid.cutoffFactor,
+                         .hubbard=itsImp->hubbard, .densityEcut=o.solid.densityEcut, .cutoffFactor=o.solid.cutoffFactor.value(),
                          .quadratureMesh=xc.str(), .ortho=int(*o.ortho), .orthoTol=o.orthoTol,
                          .orbitalBasis=itsImp->setup->planeWave ? "planeWave" : "gaussian", .planeWaveEcut=o.solid.planeWaveEcut};
     // The numerics that move the ground state (OpenWork §3 "A restart's fingerprint is incomplete" gap 2).  The fit is the one the
@@ -2355,7 +2355,7 @@ AuditReferenceSize SolidCalculation::SizeReference(const std::string& name, cons
     // points.  No imposition is resolved and no basis block is built -- sizing must not cost what it is guarding.
     const bool autoBall = opts.solid.densityEcut<0.0;
     const L3::GPWParams p{
-        .densityEcut = autoBall ? opts.solid.densityEcut : ballScale*opts.solid.densityEcut, .cutoffFactor = autoBall ? ballScale*opts.solid.cutoffFactor : opts.solid.cutoffFactor,
+        .densityEcut = autoBall ? opts.solid.densityEcut : ballScale*opts.solid.densityEcut, .cutoffFactor = autoBall ? ballScale*opts.solid.cutoffFactor.value() : opts.solid.cutoffFactor.value(),
         .images = opts.solid.images, .kShift = opts.solid.kShift, .ladderFactor = opts.solid.ladderFactor,
         .imposeSymmetry = S.imposed, .rasterFields = S.rasterFields, .siteSpins = S.spins, .freeMeshInvariant = opts.solid.quadratureMeshSymmetric.value(), .tol = raster,
         .hamPreservesReal = S.realTRIMBlocks, .screener = BasisSet::Gaussian::MakeLatticeScreener(S.policy.DAwareScreen(), raster.densityEps), .streamFold = S.policy.StreamFold()};
@@ -2462,7 +2462,7 @@ std::optional<ResourceRefusal> SolidCalculation::AdmitRunRasters(const BasisSet:
     report::json levels=report::json::array();
     for (size_t i=0;i<sizes.N.size();++i) levels.push_back({{"N",{sizes.N[i].x,sizes.N[i].y,sizes.N[i].z}},{"ecut",sizes.ecut.at(i)}});
     const double eps=BasisSet::Gaussian::GpwRasterLadder::kResolutionEps;
-    report::json why{{"levels",levels},{"densityEcutStated",S.opts.solid.densityEcut},{"cutoffFactor",S.opts.solid.cutoffFactor},
+    report::json why{{"levels",levels},{"densityEcutStated",S.opts.solid.densityEcut},{"cutoffFactor",S.opts.solid.cutoffFactor.value()},
                      {"alphaMax",BasisSet::Gaussian::ExponentAtCutoff(itsImp->mol->MakeResolution(eps).cutoff, eps)},
                      {"blocksKnown",!beforeTheLadder}};
     std::string escape="state a smaller densityEcut, or use a basis matched to the pseudopotential (see policy PPBasisCoreMismatch)";
@@ -2923,7 +2923,7 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
             }
             const std::string worst="Eee";
             const bool   stated=o.solid.densityEcut>0.0;
-            const std::string ball = stated ? "densityEcut "+std::to_string(o.solid.densityEcut)+" Ha" : "cutoffFactor "+std::to_string(o.solid.cutoffFactor);
+            const std::string ball = stated ? "densityEcut "+std::to_string(o.solid.densityEcut)+" Ha" : "cutoffFactor "+std::to_string(o.solid.cutoffFactor.value());
             double est=d;   // the geometric tail over the doubling rungs, as for the Becke mesh (and, as there, only between two DIFFERENT balls)
             if (ballBefore && ballBefore->first!=ball && d<ballBefore->second) est=d/(1.0-d/ballBefore->second);
             ballBefore=std::pair{ball, d};
@@ -2933,7 +2933,7 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
             if (est<=target) std::cout<<"meets "<<target<<std::endl;
             else if (stated) { std::cout<<"OVER, and densityEcut is STATED: honoured (leave it auto to let the pilot size the ball)"<<std::endl; ballStatedOver=true; ballStatedMiss=est; }
             else if (!BallClimb::Climbs(est, target))
-            { std::cout<<"OVER: the ball doubles (cutoffFactor "<<2.0*o.solid.cutoffFactor<<")"<<std::endl; ballNext=2.0*o.solid.cutoffFactor; }
+            { std::cout<<"OVER: the ball doubles (cutoffFactor "<<2.0*o.solid.cutoffFactor.value()<<")"<<std::endl; ballNext=2.0*o.solid.cutoffFactor.value(); }
             else
             {
                 // THE BALL'S CLIMB AT THIS D (B1 + B2, qchem.RasterPilotBall says why; controller ruling 2026-12-04).  A miss one doubling
@@ -2941,7 +2941,7 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
                 // (H_run - H(a)), the Becke climb's rule), with no SCF between them; the run then re-converges ONCE, and the next round's x2
                 // reference confirms the ball at its D.  Each probe after the first is the ball the rate MEASURED here predicts.
                 std::cout<<"OVER by more than one doubling cures: the ball CLIMBS at this D"<<std::endl;
-                const double c0=o.solid.cutoffFactor;
+                const double c0=o.solid.cutoffFactor.value();
                 double eeeScale=0.0;   // the Hartree term's magnitude: the roundoff scale of a reading
                 for (const auto& T : Bl.terms) if (T.entries=="Eee") eeeScale=std::max(eeeScale, std::fabs(T.E));
                 auto eeeOf=[](const GridAuditResult& a){double e=0.0; for (const auto& T : a.terms) if (T.entries=="Eee") e+=T.ΔE; return e;};
@@ -3258,7 +3258,7 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
         std::cout<<tag<<"policy "<<name<<": "<<decided<<" -- "<<reason<<std::endl;   // the console's copy of the row (rundeck's record does not carry the report)
         policy::Report(name, decided, settled ? policy::Verdict::Choose : policy::Verdict::Warn, reason);
     }
-    const rpt::json restate=RestateKeys(itsImp->setup->opts.solid.tolerances, itsImp->setup->opts.solid.cutoffFactor, itsImp->setup->quadratureMesh);
+    const rpt::json restate=RestateKeys(itsImp->setup->opts.solid.tolerances, itsImp->setup->opts.solid.cutoffFactor.value(), itsImp->setup->quadratureMesh);
     // NOT SETTLED keeps the grids it reached, so the keys still restate THIS run -- but not a run that met the target: the line says so.
     std::cout<<tag<<"a deck restates these grids"<<(itsImp->pilotCost.settled ? "" : " (NOT SETTLED: these miss the target)")<<" as: "
              <<restate.dump()<<std::endl;   // json writes each double round-trip exact
@@ -3583,7 +3583,7 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const char* 
         // The density ball: the run's, or ballScale x it -- on the knob that sets it (an auto ball is cutoffFactor x alpha_max).
         const bool autoBall = opts.solid.densityEcut<0.0;
         L3::GPWParams p{
-            .densityEcut = autoBall ? opts.solid.densityEcut : ballScale*opts.solid.densityEcut, .cutoffFactor = autoBall ? ballScale*opts.solid.cutoffFactor : opts.solid.cutoffFactor,
+            .densityEcut = autoBall ? opts.solid.densityEcut : ballScale*opts.solid.densityEcut, .cutoffFactor = autoBall ? ballScale*opts.solid.cutoffFactor.value() : opts.solid.cutoffFactor.value(),
             .images = opts.solid.images, .kShift = opts.solid.kShift, .ladderFactor = opts.solid.ladderFactor,
             .imposeSymmetry = S.imposed, .rasterFields = S.rasterFields, .siteSpins = S.spins, .freeMeshInvariant = opts.solid.quadratureMeshSymmetric.value(), .tol = raster,
             .hamPreservesReal = S.realTRIMBlocks, .screener = BasisSet::Gaussian::MakeLatticeScreener(S.policy.DAwareScreen(), raster.densityEps), .streamFold = S.policy.StreamFold()};

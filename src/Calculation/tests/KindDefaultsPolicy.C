@@ -43,6 +43,8 @@ void ExpectNamesExactlyTheFilled(const report::json& row, const RunOptions& aske
     EXPECT_EQ(named("ortho"),  !asked.ortho  && got.ortho.has_value());
     EXPECT_EQ(named("pp"),     !asked.pp     && got.pp.has_value());
     EXPECT_EQ(named("seed"),   asked.seed==ChargeDensity::SeedStrategy::Default && got.seed!=asked.seed);
+    EXPECT_EQ(named("cutoffFactor"), !asked.solid.cutoffFactor && got.solid.cutoffFactor.has_value() && asked.solid.densityEcut<0.0)
+        << "the ball factor is named only where it sets the ball (an auto densityEcut)";
     if (named("model")) EXPECT_EQ(d.at("model").value("value",""), Hamiltonian::Name(*got.model));
 }
 } // namespace
@@ -70,6 +72,7 @@ TEST(KindDefaultsPolicy, EachKindNamesEveryDefaultItFills)
         EXPECT_EQ(*got.model, kSolidDefaultModel);
         EXPECT_EQ(*got.pp, std::string(kSolidDefaultPP));
         EXPECT_EQ(*got.ortho, kSolidDefaultOrtho);
+        EXPECT_EQ(*got.solid.cutoffFactor, kSolidDefaultCutoffFactor);
     }
 }
 
@@ -82,6 +85,7 @@ TEST(KindDefaultsPolicy, AStatedOptionIsNeverNamedAndAllStatedFilesNoRow)
         EXPECT_EQ(*got.model, Hamiltonian::Model::PBE);
     }
     RunOptions all=partly; all.pp=std::string("gth-pbe-valence"); all.quadratureMesh=SolidOptions(RunOptions{}).quadratureMesh; all.ortho=qchem::Cholesky;
+    all.solid.cutoffFactor=kSolidDefaultCutoffFactor;
     auto [row, got]=Fill(SolidOptions, all);
     EXPECT_TRUE(row.empty()) << "everything stated: no default was taken, so no row";
 }
