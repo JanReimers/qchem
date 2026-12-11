@@ -5025,3 +5025,20 @@ dzvp_test with f in a, b and c, 35937 entries, 0 differ).  Measured serially, no
 Dunlap <ab|c> Coulomb-fit tensor (group blocks)") 3.2 s; the residue 11.66 → 0.92 s; Etot -153.4149661057 and every printed term
 identical.  TeF6 is no longer 3C-bound: XC-mesh Phi tables 2.6 s, mesh builds 2.0 s, XC quadrature 1.9 s lead.  Remainder: §4 "A
 MOLECULE run spends 4.5 % of its samples in the lattice fold's hash lookup".
+
+## ✅ The current SCF iterate's density cannot be sampled mid-run (closed 2026-12-10, lane G)
+
+The row as it stood (user GUI pass, 2026-11-02): the user wants a 'grab 3D plot data' button during a run; the observer's IterationRow carries the energy breakdown but no density, and (restated 2026-11-19) since P5 (6169fbc03) every kind runs Setup → Prepare → Converge, so a handle exists mid-run; what is missing is the observer offering the iterate's density Next action then: the observer callback (compute thread, the same safe point as run control) offers the CURRENT iterate's density as a sampleable field; the binding samples it only on request (~2 s per grid); molecules and solids alike.  Design together with the §2 run-control row (same poll point) and the molecular Build row (Build→Run gives the handle) · lane G's note
+
+Verdict.  BUILT 2026-11-10 by lane G and never closed: `MoleculeCalculation::MakeIterateDensity` / `MakeIterateSpinDensity` and the
+`SolidCalculation` twins build the latest diagonalisation's rho / m (this iteration's OUTPUT density D_out = C f C†, before mixing), owned,
+called from the row observer on the compute thread (gates `CalculationFacade.TheCurrentIteratesDensityIsSampledFromTheObserverAndEndsAsTheConvergedOne`,
+`Deck.ACrystalsCurrentIterateIsSampledFromTheObserverAndEndsAsTheConvergedDensity`); the bridge's `qcb_iterate_density` /
+`qcb_solid_field(iterate=1)`; the GUI's "⧉ Snapshot ρ" (qchem-GUI 038195e, crystals a3cc696) asks at the next row callback.
+The REMAINDER, found 2026-12-10 when lane G began a second (run-control "Snapshot") route to the same thing and dropped it: the radial
+atom had no iterate density, so the GUI refused its snapshot.  Closed the same day: `Calculation::MakeIterateDensity` (a
+`ChargeDensity::ρ`) / `MakeIterateSpinDensity` (a `DifferentiableFunction<double>`) are PURE VIRTUALS on the base (controller, after the
+user's 2026-12-10 "Calculation needs a pure virtual Density().  Then the compiler will police this for us."), `AtomCalculation` gained
+its twin, the bridge's `Driven` reads the base face, and the GUI samples an atom live as a molecule.  Gate:
+`FacadeMatrix.Cell/<Kind>_IterateDensityIsSampleable` (all three kinds: throws before iteration 1; from the observer at iteration 2,
+N electrons and not yet the final rho; m = 0 unpolarized; after the run, the last attempt's density).
