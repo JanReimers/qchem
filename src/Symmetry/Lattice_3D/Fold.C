@@ -66,6 +66,12 @@ struct Fold
 //! MEASURED: SF₆ D2h, 0.73M points x 8 ops, 25 s per fold and as much again in the mesh's own invariance check, paid on every mesh-pilot
 //! round (14 folds, 354 s of a 20-minute run) -- the periodic \c FoldPointsPeriodic's index had the same defect fixed on 2026-09-06.
 //! Ties (coincident points: a radial rule's repeated r = 0 node) keep the lowest index.
+//!
+//! FLAT storage (lane S 2026-12-10): the buckets are runs of one sorted array (points copied in bucket order, so a scan reads contiguous
+//! memory) and an open-addressing slot table finds a bucket in one probe, usually.  It was an \c unordered_map of a \c std::vector per
+//! bucket: a node and a heap block per point on a mesh (each point its own bucket at a 1e-8 bohr tolerance), so a query was two cache
+//! misses deep.  MEASURED on \c M_DFT.TeF6_PP_Spherical_Converges_Long (serial): 8.6 % of the run's samples were this index under the
+//! molecular mesh's image check (5 builds, 241k points x 8 ops).
 class PointIndex
 {
 public:
@@ -75,12 +81,18 @@ public:
     long Find(const rvec3_t& r) const;
 private:
     struct Key { long long x, y, z; bool operator==(const Key&) const = default; };
-    struct KeyHash { size_t operator()(const Key& k) const; };
+    static size_t Hash(const Key& k);
     Key  KeyOf(const rvec3_t& r) const;
+    long Bucket(const Key& k) const;   //!< the bucket holding key \a k, or -1
     void Scan(const Key& k, const rvec3_t& r, long& best, double& bestD2) const;
     const std::vector<rvec3_t>& itsPts;
     double itsTol, itsEdge;
-    std::unordered_map<Key, std::vector<long>, KeyHash> itsBuckets;
+    std::vector<Key>     itsKeys;     //!< bucket -> its key
+    std::vector<long>    itsStart;    //!< bucket -> its first entry in itsIdx / itsSorted (one past the last bucket at the end)
+    std::vector<long>    itsIdx;      //!< the point indices, bucket by bucket, increasing within a bucket
+    std::vector<rvec3_t> itsSorted;   //!< the points in itsIdx's order
+    std::vector<int>     itsSlots;    //!< open addressing (linear probe) on Hash: bucket + 1, or 0 for an empty slot
+    size_t               itsMask=0;   //!< itsSlots.size() - 1 (a power of two)
 };
 
 //! \brief Fold arbitrary points under \f$r \to W r + \tau\f$, matching images against the
