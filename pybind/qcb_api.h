@@ -208,15 +208,20 @@ int        qcb_solid_level_field (const qcb_solid* h, int index, int field, cons
 int        qcb_solid_band_density(const qcb_solid* h, int kind, double lo, double hi, int spin, const int* n3, const double* origin,
                                   const double* spacing, double* out, char* err, int errlen);
 //! BAND DISPERSION (SolidCalculation::MakeBands; OpenWork item 3, lane G 2026-12-11): e_n(k) along a path at the converged density, no
-//! SCF.  `corners` holds 3 x ncorners FRACTIONAL reciprocal coordinates; the path has np = (ncorners - 1) x pointsPerSegment + 1 points
-//! (corner c at index c x pointsPerSegment), so every buffer is the caller's, sized from its own inputs: k 3 x np, distance np (1/bohr),
+//! SCF.  `corners` holds 3 x ncorners FRACTIONAL reciprocal coordinates and `breaks` the nbreaks corner indices with a JUMP after them
+//! (no points to the next corner); the path has np = 1 + (ncorners - 1 - nbreaks) x pointsPerSegment + nbreaks points, so every buffer is
+//! the caller's, sized from its own inputs: k 3 x np, distance np (1/bohr),
 //! up and down np x numBands each (row-major, hartree; down untouched when unpolarized), edges 2 x 4 = per channel (up, down) {gapped
 //! 0/1, vbm, cbm, eFermi}, NaN for an absent edge.  *nBands: the band count filled per point (<= numBands: a block may hold fewer);
 //! *polarized: 1 when down holds a channel.  Runs in a report run "<structure> bands", where its BandPath policy row lands.  1 on success,
 //! 0 with the reason in `err` (not converged, a malformed path, the plane-wave basis).
-int        qcb_solid_bands(const qcb_solid* h, int ncorners, const double* corners, int pointsPerSegment, int numBands,
-                           double* k, double* distance, double* up, double* down, double* edges, int* nBands, int* polarized,
+int        qcb_solid_bands(const qcb_solid* h, int ncorners, const double* corners, int pointsPerSegment, int nbreaks, const int* breaks,
+                           int numBands, double* k, double* distance, double* up, double* down, double* edges, int* nBands, int* polarized,
                            char* err, int errlen);
+//! THE STANDARD PATH (SolidCalculation::MakeStandardBandPath: Hinuma et al.'s HPKOT convention on spglib): JSON {"corners": [[k1,k2,k3],
+//! ...] fractional, "labels": [...], "breaks": [corner indices with a jump after them], "source": "HPKOT cF2, Fd-3m (227)"} or {"error":
+//! why}.  Needs no SCF.  Returns the JSON's length (call with outlen 0 to size it).
+int        qcb_solid_standard_path(const qcb_solid* h, char* out, int outlen);
 
 // -- a SAVED STATE, DRAWN (qchem::StateView): a reopened run's 3D view and levels with no live calculation -- the run's basis and
 //    its saved D, C, eps, f; no Hamiltonian, no grids, no SCF.  A view whose state does not belong to the spec is REFUSED: another

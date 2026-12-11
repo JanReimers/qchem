@@ -19,6 +19,7 @@ module;
 #include <cassert>
 #include <functional>
 #include <limits>
+#include <set>
 #include <memory>
 #include <optional>
 #include <stdexcept>
@@ -920,8 +921,8 @@ int qcb_solid_band_density(const qcb_solid* h, int kind, double lo, double hi, i
     }, n3, origin, spacing, out, err, errlen);
 }
 
-int qcb_solid_bands(const qcb_solid* h, int ncorners, const double* corners, int pointsPerSegment, int numBands,
-                    double* k, double* distance, double* up, double* down, double* edges, int* nBands, int* polarized,
+int qcb_solid_bands(const qcb_solid* h, int ncorners, const double* corners, int pointsPerSegment, int nbreaks, const int* breaks,
+                    int numBands, double* k, double* distance, double* up, double* down, double* edges, int* nBands, int* polarized,
                     char* err, int errlen)
 {
     const HostLocale host;
@@ -938,9 +939,11 @@ int qcb_solid_bands(const qcb_solid* h, int ncorners, const double* corners, int
         SolidCalculation::BandPath path;
         for (int c=0;c<ncorners;c++) path.corners.push_back(rvec3_t(corners[3*c], corners[3*c+1], corners[3*c+2]));
         path.pointsPerSegment=size_t(pointsPerSegment);
+        for (int i=0;i<nbreaks;i++) {if (breaks[i]<0) throw std::runtime_error("qcb_solid_bands: a negative break"); path.breaks.push_back(size_t(breaks[i]));}
         auto B=h->calc->MakeBands(path, size_t(numBands));
         if (!B) {write_error(B.Error().details.c_str(), err, errlen); return 0;}
-        const size_t np=size_t(ncorners-1)*size_t(pointsPerSegment)+1;
+        const std::set<size_t> distinct(path.breaks.begin(), path.breaks.end());
+        const size_t np=1+(size_t(ncorners-1)-distinct.size())*size_t(pointsPerSegment)+distinct.size();
         if (B->k.size()!=np) throw std::logic_error("qcb_solid_bands: the facade's path has "+std::to_string(B->k.size())+" points, not "+std::to_string(np));
         const size_t nb=B->up.columns();
         for (size_t p=0;p<np;p++)
@@ -969,6 +972,26 @@ int qcb_solid_bands(const qcb_solid* h, int ncorners, const double* corners, int
     catch (const std::exception& e) { write_error(e.what(), err, errlen); }
     catch (...)                     { write_error("qchem_py: unknown failure", err, errlen); }
     return 0;
+}
+
+int qcb_solid_standard_path(const qcb_solid* h, char* out, int outlen)
+{
+    const HostLocale host;
+    nlohmann::ordered_json answer;
+    try
+    {
+        const qchem::report::Run r(h->spec.StructureName()+" band path");
+        auto p=h->calc->MakeStandardBandPath(1);
+        if (!p) answer={{"error", p.Error().details}};
+        else
+        {
+            nlohmann::ordered_json c=nlohmann::ordered_json::array();
+            for (const auto& k : p->corners) c.push_back({k.x, k.y, k.z});
+            answer={{"corners", c}, {"labels", p->labels}, {"breaks", p->breaks}, {"source", p->source}};
+        }
+    }
+    catch (const std::exception& e) { answer={{"error", e.what()}}; }
+    return write_json(answer, out, outlen);
 }
 
 // -- a saved state, DRAWN (qchem::StateView): the GUI's door for a reopened run -----------------------------------------------

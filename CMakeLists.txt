@@ -513,6 +513,51 @@ function(qchem_enzyme_sources target)
         OBJECT_DEPENDS "${QCHEM_ENZYME_PLUGIN}")
 endfunction()
 
+# SPGLIB IS REQUIRED (user ruling 2026-12-11, "A: link spglib (Recommended)": the literature band path, Hinuma et al.'s HPKOT through a
+# port of seekpath, rests on spglib's standardized cell and space-group number; doc/Records/SpglibBuild.md).  Built from source, like the
+# oracles and Enzyme: ~/Code/spglib-<pin>/install, found by RPATH, never /usr/local or ldconfig (the box's /usr/lib libsymspg.so.2 is an
+# oracle's, another version).  Configure FINDS it there by default; another build is named with
+#   -DQCHEM_SPGLIB_ROOT=<prefix holding include/spglib.h and lib/libsymspg.so>
+# and checks the PIN (the library's own version) and a SMOKE call (diamond Si is space group 227) before anything builds.
+set(QCHEM_SPGLIB_PIN 2.8.0)
+set(QCHEM_SPGLIB_ROOT "$ENV{HOME}/Code/spglib-${QCHEM_SPGLIB_PIN}/install" CACHE PATH "spglib's install prefix (include/spglib.h, lib/libsymspg.so)")
+set(_qchemSpglibHow "Build spglib v${QCHEM_SPGLIB_PIN} from source (doc/Records/SpglibBuild.md):\n"
+    "  mkdir ~/Code/spglib-${QCHEM_SPGLIB_PIN} && cd ~/Code/spglib-${QCHEM_SPGLIB_PIN}\n"
+    "  curl -L -o v${QCHEM_SPGLIB_PIN}.tar.gz https://github.com/spglib/spglib/archive/refs/tags/v${QCHEM_SPGLIB_PIN}.tar.gz\n"
+    "  mkdir src && tar xzf v${QCHEM_SPGLIB_PIN}.tar.gz -C src --strip-components=1\n"
+    "  cmake -S src -B build -G Ninja -DCMAKE_C_COMPILER=${CMAKE_C_COMPILER} -DCMAKE_BUILD_TYPE=Release -DSPGLIB_WITH_TESTS=OFF \\\n"
+    "        -DSPGLIB_SHARED_LIBS=ON -DSPGLIB_INSTALL=ON -DCMAKE_INSTALL_PREFIX=$HOME/Code/spglib-${QCHEM_SPGLIB_PIN}/install\n"
+    "  cmake --build build && cmake --install build\n"
+    "then reconfigure (or name another prefix with -DQCHEM_SPGLIB_ROOT=...).\n")
+if(NOT EXISTS "${QCHEM_SPGLIB_ROOT}/include/spglib.h" OR NOT EXISTS "${QCHEM_SPGLIB_ROOT}/lib/libsymspg.so")
+    message(FATAL_ERROR "spglib is REQUIRED (user ruling 2026-12-11) and was not found under QCHEM_SPGLIB_ROOT = '${QCHEM_SPGLIB_ROOT}' "
+        "(want include/spglib.h and lib/libsymspg.so).\n" ${_qchemSpglibHow})
+endif()
+set(_qchemSpglibRpath "-Wl,-rpath,${QCHEM_SPGLIB_ROOT}/lib")
+foreach(_d IN LISTS CMAKE_BUILD_RPATH)
+    list(APPEND _qchemSpglibRpath "-Wl,-rpath,${_d}")
+endforeach()
+try_run(_qchemSpglibRun _qchemSpglibCompile
+        SOURCES "${PROJECT_SOURCE_DIR}/cmake/SpglibSmoke.cpp"
+        CMAKE_FLAGS "-DINCLUDE_DIRECTORIES=${QCHEM_SPGLIB_ROOT}/include"
+        LINK_LIBRARIES "${QCHEM_SPGLIB_ROOT}/lib/libsymspg.so"
+        LINK_OPTIONS ${_qchemSpglibRpath}
+        COMPILE_OUTPUT_VARIABLE _qchemSpglibCompileOut RUN_OUTPUT_VARIABLE _qchemSpglibRunOut)
+string(STRIP "${_qchemSpglibRunOut}" _qchemSpglibRunOut)
+if(NOT _qchemSpglibCompile OR NOT _qchemSpglibRun EQUAL 0)
+    message(FATAL_ERROR "spglib under ${QCHEM_SPGLIB_ROOT} does not work: diamond Si gave '${_qchemSpglibRunOut}' (want '<version> 227').\n"
+        "${_qchemSpglibCompileOut}\n" ${_qchemSpglibHow})
+endif()
+if(NOT _qchemSpglibRunOut MATCHES "^${QCHEM_SPGLIB_PIN} ")
+    message(FATAL_ERROR "spglib under ${QCHEM_SPGLIB_ROOT} is '${_qchemSpglibRunOut}', not the pinned ${QCHEM_SPGLIB_PIN} (a new version can move a "
+        "standardized cell, and with it every band path).\n" ${_qchemSpglibHow})
+endif()
+list(APPEND CMAKE_BUILD_RPATH "${QCHEM_SPGLIB_ROOT}/lib")
+add_library(qchem_spglib SHARED IMPORTED GLOBAL)
+set_target_properties(qchem_spglib PROPERTIES IMPORTED_LOCATION "${QCHEM_SPGLIB_ROOT}/lib/libsymspg.so"
+                                              INTERFACE_INCLUDE_DIRECTORIES "${QCHEM_SPGLIB_ROOT}/include")
+message(STATUS "spglib: ${_qchemSpglibRunOut} (pin ${QCHEM_SPGLIB_PIN}) under ${QCHEM_SPGLIB_ROOT}; smoke: diamond Si is 227")
+
 # QCHEM_ARCH_EXPERIMENT: the -O3 / -march=native A/B (doc/OpenWork.md Step 3), OPT-IN and OFF by default.
 # Release's -O2 is a DELIBERATE choice (below), not a flag-order accident, so the bar for changing it is a
 # measurement -- and -march=native is not free: it licenses FMA CONTRACTION, so floating-point results

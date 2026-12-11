@@ -5155,3 +5155,41 @@ GUI (qchem-GUI): the picker offers an ECP set, marked "ECP", instead of hiding i
 
 Remainder: an ECP route itself.
 
+## ✅ Band paths from the space group (closed 2026-12-11, lane G `lane-g-bands`)
+
+The row as it stood:
+
+| **Band paths from the space group** (lane G 2026-12-11, band dispersion's remainder; controller-approved) | `SolidCalculation::MakeBands` takes stated corners; the GUI offers presets for fcc / bcc / simple cubic / hexagonal (`qviz/bandpaths.py`, Setyawan–Curtarolo points converted with the cell's own vectors) and none for any other cell (MnO's rhombohedral AFM-II, a slab) | derive the path from the detected space group and its Bravais lattice (Setyawan–Curtarolo's full table, or seek-path's), so every cell gets one; the jumps of a standard path (U\|K) need `BandPath` to carry disconnected segments · `qviz/bandpaths.py`, `src/Calculation/SolidCalculation.C` |
+
+Verdict.  Every crystal gets the literature band path: Hinuma, Pizzi, Kumagai, Oba and Tanaka's HPKOT convention (Comp. Mat. Sci. 128, 140
+(2017)), under its published labels.  The user ruled on 2026-12-11 ("A: link spglib (Recommended)"), and the design shape is also the user's:
+- one abstract face, `CrystalIdentifier` (identify and standardize, plus `NiggliReduce`), returning our value types (`CrystalIdentity`: the
+  operations always, the standard setting optional, `whyNoStandard` filled exactly when it is empty);
+- spglib's adapter, `Imp/SpglibIdentifier.C`, the only file that includes spglib.h, freeing through unique_ptr;
+- ours (DetectWithin) behind the same face;
+- the HPKOT tables, seekpath's (MIT, attributed), ported verbatim and keyed on the identity alone.
+
+The map to the run's cell is exact and rational: k = (Q^-1 P)^T k_p.  spglib's rotation and idealization drop out.
+
+`SolidCalculation::MakeStandardBandPath` builds both identifiers with the run's symmetryTol.  Policy IdentifiersAgree: their operation SETS
+must agree, or the path is refused by name.  It turns HPKOT's segments into a `BandPath` whose jumps are `breaks`.  `MakeBands` now:
+- draws a jump as one tick "U|K" with no arc length across it;
+- snaps a corner that is no small fraction (an irrational HPKOT point) to a 2^19 grid, the snap reported;
+- labels blocks modulo G.
+
+The spglib build and pin are in `doc/Records/SpglibBuild.md` (QCHEM_SPGLIB_PIN 2.8.0; configure's smoke check: diamond Si is 227).
+
+Gates:
+- `BandPathHPKOT.*`:
+  - Si cF2 lands on the fcc preset's points;
+  - rutile tP1 and hcp Mg hP2, in PERMUTED, non-diagonal input cells;
+  - a triclinic cell gets a valid aP path;
+  - our identifier has no standard setting, the tables refuse it by name, and the invariant throws.
+- `SpglibCrossCheck`: the same operation SET from both identifiers on every shipped material.
+- `Bands.SiliconsStandardPathIsHPKOTsWithItsJump`, `Bands.AnOffFractionCornerSnapsAndAnImageIsTheSameBlock`.
+- The GUI end to end.
+
+GUI (qchem-GUI): the Bands tab picks the standard path first and keeps the family presets beside it.
+
+Remainder: OpenWork "Our own identifier: name the group and Niggli-reduce".
+
