@@ -88,6 +88,19 @@ static std::vector<KBlock> BuildKBlocks(const ::qchem::Lattice_3D& lat, const GP
     const rvec3_t kShift=p.kShift;
     const ivec3_t N=lat.GetLimits();
     std::vector<KBlock> blocks;
+    if (!p.kList.empty())   // an explicit list (a band path): as stated, star 1, never folded
+    {
+        const ivec3_t M=p.kListMesh;
+        if (M.x<1 || M.y<1 || M.z<1) throw std::invalid_argument("GPWParams::kListMesh: every division must be >= 1");
+        const double w=1.0/(double(M.x)*double(M.y)*double(M.z));
+        for (const ivec3_t& ik : p.kList)
+        {
+            if (std::abs(ik.x)>M.x || std::abs(ik.y)>M.y || std::abs(ik.z)>M.z)
+                throw std::invalid_argument("GPWParams::kList: a label outside [-N, N] of kListMesh");
+            blocks.push_back({ik, w});
+        }
+        return blocks;
+    }
     if (!cops.policy.Imposes())
     {
         for (const auto& kp : lat.MakeKMesh(kShift))
@@ -148,7 +161,7 @@ GPW_BasisSet::GPW_BasisSet(const ::qchem::Lattice_3D& lat, std::shared_ptr<const
     // auto-arm criterion.  policy.streamFold=false is the opt-OUT, resolved by the run's setup with the other
     // CP2K deviations (N5) and handed in as GPWParams::streamFold -- an A/B states it on each arm's options.
     std::shared_ptr<const Gaussian::StreamFold> streamFold;      // the Γ block's fold (null = free), handed to it: the basis is never armed
-    if (ops.policy.Imposes() && blocks.size()==1
+    if (ops.policy.Imposes() && p.kList.empty() && blocks.size()==1
         && blocks[0].ik.x==0 && blocks[0].ik.y==0 && blocks[0].ik.z==0
         && kShift.x==0.0 && kShift.y==0.0 && kShift.z==0.0)
     {
@@ -182,7 +195,8 @@ GPW_BasisSet::GPW_BasisSet(const ::qchem::Lattice_3D& lat, std::shared_ptr<const
     {
         // Build the Bloch irrep WITH its BZ weight (star weight under IBZ) and the primary sym_t ctor -- the
         // weight carries the Sum_k w_k so the BZ-summed charge/energy are per-cell, not xNk.
-        const sym_t irrep = Symmetry::BlochFactory(N, kb.ik, kb.weight, kShift);
+        const sym_t irrep = p.kList.empty() ? Symmetry::BlochFactory(N, kb.ik, kb.weight, kShift)
+                                            : Symmetry::BlochFactory(p.kListMesh, kb.ik, kb.weight);   // the list states k itself
         // THE FACTORY DECISION (doc/RealComplexPlan.md §1, Step 3c-3): a block is real ⇔ its irrep is
         // (TRIM, exact integer arithmetic) ∧ every Hamiltonian term preserves realness (the composition
         // root's fact, threaded in as GPWParams::hamPreservesReal).  One scalar-generic build serves

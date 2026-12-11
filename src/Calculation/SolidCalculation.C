@@ -338,6 +338,56 @@ public:
     Outcome<std::unique_ptr<sf_t>, FieldRefusal> MakeBandDensity(const BandWindow&, SpinChannel) const;
     //!@}
 
+    //! \name BAND DISPERSION (OpenWork item 3; lane G 2026-12-11, the signature the controller approved with its three changes:
+    //! laneG-band-dispersion-signature.md).  e_n(k) along a k-path at the CONVERGED density, with no SCF: a second Bloch basis over the
+    //! path's points (the run's own recipe: molecular basis, ladder, imposition, screener, realness), a Hamiltonian over it with the run's own
+    //! settings and XC quadrature, refreshed at the converged density, and one generalized diagonalisation per k and spin on the run's own
+    //! LASolver.  The run's basis, Hamiltonian and SCF state are never touched.
+    //!@{
+    //! A k-path: corners in FRACTIONAL reciprocal-lattice units, a label per corner, and the points per segment (shared corners once).
+    //! Each corner must be a rational with a denominator up to \c kMaxCornerDenominator (Γ, X, L, W, K, ... all are: 1/2, 1/4, 3/8, 1/3)
+    //! in [-1, 1]: the path is then labelled EXACTLY on one integer grid (distinct points, distinct Bloch irreps, an exact TRIM test).
+    struct BandPath
+    {
+        std::vector<rvec3_t>     corners;
+        std::vector<std::string> labels;                 //!< one per corner, or empty (unlabelled)
+        size_t                   pointsPerSegment = 20;  //!< >= 1
+    };
+    static constexpr int kMaxCornerDenominator = 48;     //!< the largest denominator a corner's components are rationalised to
+    //! One spin channel's reference energies, from the CONVERGED run's own levels (not the path's): what a plot draws as its zero.
+    struct BandEdges
+    {
+        bool                  gapped = false;   //!< every level of the channel full or empty, and the highest full below the lowest empty
+        std::optional<double> vbm, cbm;         //!< the highest occupied and the lowest not-full level (hartree); absent when the channel has none
+        double                eFermi = 0.0;     //!< a gapped channel: its VBM; else the partly filled level whose fill is nearest half
+    };
+    //! The bands: e_n(k) per spin channel, the path's arc length (the plot's x axis), the corner ticks, and each channel's edges.  An
+    //! unpolarized run fills \c up (its one channel) and \c edgesUp; \c down is empty and \c edgesDown equals \c edgesUp.  When the
+    //! spins share one Fermi level (solid.spinsShareFermi) both channels' edges are the joint ones.
+    struct Bands
+    {
+        std::vector<rvec3_t>                        k;          //!< fractional, in path order
+        rvec_t                                      distance;   //!< cumulative |Δk| in Cartesian 1/bohr
+        rmat_t                                      up, down;   //!< [k][band], hartree, ascending at each k
+        std::vector<std::pair<size_t,std::string>>  ticks;      //!< (index into k, the corner's label)
+        BandEdges                                   edgesUp, edgesDown;
+    };
+    //! Why no bands were made.
+    struct BandRefusal
+    {
+        enum class Why { NotConverged, ExactExchange, PlaneWaveBasis, BadPath };
+        Why         why = Why::NotConverged;
+        std::string details;   //!< one sentence, with "-- To fix this, please ..." where the user can act
+    };
+    //! \brief THE BANDS along \a path, the lowest \a numBands per k and spin (all of them when the block has fewer).  REFUSED before
+    //! convergence; for a model with exact exchange (K(k) needs the density matrix at k+q, which the converged state does not hold); on the
+    //! plane-wave basis (its factory builds Γ only); and for a malformed path.  Files a \c BandPath row under \c policy (the point count,
+    //! the path basis's k count, the predicted cost), WARNING above \c kBandPathPointsWarn points, never capping.  Uncached, by value.
+    Outcome<Bands, BandRefusal> MakeBands(const BandPath& path, size_t numBands) const;
+    //! A named threshold, not a cap: a path longer than this WARNS (with its predicted cost) and runs.
+    static constexpr size_t kBandPathPointsWarn = 400;
+    //!@}
+
     //! \brief THE CONVERGED RUN'S GRADIENT (the deck's `gradient` action; lane A 2026-12-01, the facade door the controller approved):
     //! E, the forces −dE/dR (Ha/bohr, atom order) and, when \a stress, σ (Ha/bohr³, tensile positive) at the converged D and its
     //! energy-weighted W -- exactly what a \c SolidSession point carries (the same private builders) -- with no SCF re-run.  A term
@@ -674,6 +724,16 @@ private:
     //! the Pulay sum included (MissingGradients).  Friend only: a client asks a SolidSession for forces, which refuses with that list.
     //! Retire ForceMissingGradients for lane H's public MissingGradients() when it lands (2a7f7cfa1).
     //!@{
+    friend class ::BandsTests;
+    //! \name THE BAND GATES' DOOR (src/Calculation/tests/Bands.C): the band engine run on the RUN'S OWN basis and Hamiltonian at the
+    //! converged density -- the reference the path pass must reproduce to roundoff at the mesh's own k.  Friend only.
+    //!@{
+    //! One block's eigenvalues: its k (fractional) and spin channel.
+    struct BandBlock { rvec3_t k; Spin s; rvec_t e; };
+    //! Every block of \a bs, diagonalised with \a ham refreshed at the converged density (the engine \c MakeBands runs on its path basis).
+    std::vector<BandBlock> DiagonaliseAtConvergedD(const BasisSet::Complex_BS& bs, const qchem::Hamiltonian::cHamiltonian& ham, size_t numBands) const;
+    std::vector<BandBlock> RunBasisBandsAtConvergedD(size_t numBands) const;   //!< the engine on the run's own basis and Hamiltonian
+    //!@}
     friend class ::ForceFacadeTests;
     std::vector<std::string>                ForceMissingGradients() const;
     std::vector<Hamiltonian::TermForce>     ForceTermForces      () const;

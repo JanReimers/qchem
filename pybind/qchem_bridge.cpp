@@ -877,6 +877,57 @@ int qcb_solid_band_density(const qcb_solid* h, int kind, double lo, double hi, i
     }, n3, origin, spacing, out, err, errlen);
 }
 
+int qcb_solid_bands(const qcb_solid* h, int ncorners, const double* corners, int pointsPerSegment, int numBands,
+                    double* k, double* distance, double* up, double* down, double* edges, int* nBands, int* polarized,
+                    char* err, int errlen)
+{
+    const HostLocale host;
+    if (ncorners<2 || pointsPerSegment<1 || numBands<1)
+    {
+        write_error("qcb_solid_bands: at least 2 corners, pointsPerSegment >= 1 and numBands >= 1", err, errlen);
+        return 0;
+    }
+    try
+    {
+        const qchem::ScopedWorkerThreads threads(h->spec.threads);
+        const qchem::report::Run r(h->spec.StructureName()+" bands");
+        if (!h->attempted) throw std::runtime_error("no SCF has run: there are no bands yet");
+        SolidCalculation::BandPath path;
+        for (int c=0;c<ncorners;c++) path.corners.push_back(rvec3_t(corners[3*c], corners[3*c+1], corners[3*c+2]));
+        path.pointsPerSegment=size_t(pointsPerSegment);
+        auto B=h->calc->MakeBands(path, size_t(numBands));
+        if (!B) {write_error(B.Error().details.c_str(), err, errlen); return 0;}
+        const size_t np=size_t(ncorners-1)*size_t(pointsPerSegment)+1;
+        if (B->k.size()!=np) throw std::logic_error("qcb_solid_bands: the facade's path has "+std::to_string(B->k.size())+" points, not "+std::to_string(np));
+        const size_t nb=B->up.columns();
+        for (size_t p=0;p<np;p++)
+        {
+            k[3*p]=B->k[p].x; k[3*p+1]=B->k[p].y; k[3*p+2]=B->k[p].z;
+            distance[p]=B->distance[p];
+            for (size_t j=0;j<nb;j++)
+            {
+                up[p*size_t(numBands)+j]=B->up(p,j);
+                if (B->down.rows()==np) down[p*size_t(numBands)+j]=B->down(p,j);
+            }
+        }
+        const double nan=std::numeric_limits<double>::quiet_NaN();
+        const SolidCalculation::BandEdges* E[2]={&B->edgesUp, &B->edgesDown};
+        for (int c=0;c<2;c++)
+        {
+            edges[4*c]  =E[c]->gapped ? 1.0 : 0.0;
+            edges[4*c+1]=E[c]->vbm ? *E[c]->vbm : nan;
+            edges[4*c+2]=E[c]->cbm ? *E[c]->cbm : nan;
+            edges[4*c+3]=E[c]->eFermi;
+        }
+        *nBands=int(nb);
+        *polarized=B->down.rows()==np ? 1 : 0;
+        return 1;
+    }
+    catch (const std::exception& e) { write_error(e.what(), err, errlen); }
+    catch (...)                     { write_error("qchem_py: unknown failure", err, errlen); }
+    return 0;
+}
+
 // -- a saved state, DRAWN (qchem::StateView): the GUI's door for a reopened run -----------------------------------------------
 
 qcb_view* qcb_view_molecule(const qcb_request* req, const char* path, int* refused, char* err, int errlen)

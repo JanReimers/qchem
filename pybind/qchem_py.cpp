@@ -11,6 +11,7 @@
 #include <nanobind/stl/vector.h>
 #include <nanobind/ndarray.h>
 #include <algorithm>
+#include <cmath>
 #include <memory>
 #include <optional>
 #include <stdexcept>
@@ -408,7 +409,58 @@ public:
         const auto [kind, ch] = band_codes(window, spin);
         return box_call(n, origin, spacing, [&](double* out, char* err){ return qcb_solid_band_density(h, kind, lo, hi, ch, n.data(), origin.data(),
                                                                                                            spacing.data(), out, err, errlen); });
-    }    std::string Resolved() const
+    }
+    //! The bands along a path (qcb_solid_bands): a dict of NumPy arrays, the corner ticks and each channel's edges.
+    nb::dict Bands(const std::vector<std::vector<double>>& corners, const std::vector<std::string>& labels, int pointsPerSegment, int numBands) const
+    {
+        if (corners.size()<2) throw std::invalid_argument("bands: at least 2 corners");
+        if (!labels.empty() && labels.size()!=corners.size()) throw std::invalid_argument("bands: one label per corner, or none");
+        if (pointsPerSegment<1 || numBands<1) throw std::invalid_argument("bands: points_per_segment >= 1 and num_bands >= 1");
+        std::vector<double> flat;
+        for (const auto& c : corners)
+        {
+            if (c.size()!=3) throw std::invalid_argument("bands: each corner is 3 fractional reciprocal coordinates");
+            flat.insert(flat.end(), c.begin(), c.end());
+        }
+        const size_t np=(corners.size()-1)*size_t(pointsPerSegment)+1, nb=size_t(numBands);
+        std::vector<double> k(3*np), dist(np), up(np*nb), down(np*nb), edges(8);
+        int nBands=0, polarized=0, ok=0;
+        char err[errlen] = {0};
+        { nb::gil_scoped_release nogil;
+          ok = qcb_solid_bands(h, int(corners.size()), flat.data(), pointsPerSegment, numBands, k.data(), dist.data(), up.data(), down.data(),
+                               edges.data(), &nBands, &polarized, err, errlen); }
+        if (!ok) throw std::runtime_error(err);
+        auto K = make_array({np, 3});
+        auto D = make_array({np});
+        for (size_t i=0;i<3*np;i++) K.data()[i]=k[i];
+        for (size_t i=0;i<np;i++)   D.data()[i]=dist[i];
+        auto channel=[&](const std::vector<double>& v)
+        {
+            auto A = make_array({np, size_t(nBands)});
+            for (size_t p=0;p<np;p++) for (size_t j=0;j<size_t(nBands);j++) A.data()[p*size_t(nBands)+j]=v[p*nb+j];
+            return A;
+        };
+        auto edgeDict=[&](int c)
+        {
+            nb::dict e;
+            e["gapped"] = edges[4*c]!=0.0;
+            e["vbm"]    = std::isnan(edges[4*c+1]) ? nb::none() : nb::cast(edges[4*c+1]);
+            e["cbm"]    = std::isnan(edges[4*c+2]) ? nb::none() : nb::cast(edges[4*c+2]);
+            e["e_fermi"]= edges[4*c+3];
+            return e;
+        };
+        nb::list ticks;
+        for (size_t c=0;c<corners.size();c++) ticks.append(nb::make_tuple(c*size_t(pointsPerSegment), labels.empty() ? std::string() : labels[c]));
+        nb::dict d;
+        d["k"]        = K;
+        d["distance"] = D;
+        d["up"]       = channel(up);
+        if (polarized) d["down"] = channel(down); else d["down"] = nb::none();
+        d["ticks"]    = ticks;
+        d["edges"]    = nb::make_tuple(edgeDict(0), edgeDict(1));
+        return d;
+    }
+    std::string Resolved() const
     {
         std::string out(size_t(qcb_solid_resolved(h, nullptr, 0)) + 1, '\0');
         out.resize(size_t(qcb_solid_resolved(h, out.data(), int(out.size()))));
@@ -742,6 +794,13 @@ NB_MODULE(qchem_py, mod)
              "window 'bands' (indices lo..hi from 0 at each k and spin), 'energies' (lo..hi hartree), 'vbm' or 'cbm' (the band-edge state "
              "and its degenerate set: a crystal's HOMO / LUMO); spin 'total', 'up', 'down' or 'moment' (up - down).  The band density of "
              "every occupied band of an insulator is rho.  {'values', 'origin', 'spacing'}.")
+        .def("bands", &SolidRun::Bands, nb::arg("corners"), nb::arg("labels") = std::vector<std::string>{}, nb::arg("points_per_segment") = 20,
+             nb::arg("num_bands") = 16,
+             "e_n(k) along a k-path at the converged density, no SCF (SolidCalculation::MakeBands): corners in FRACTIONAL reciprocal "
+             "coordinates (each a fraction with a denominator up to 48 in [-1, 1]: Γ, X, L, W, K are), one label per corner or none.  "
+             "{'k' (np, 3), 'distance' (np,) 1/bohr, 'up' (np, nb) hartree, 'down' (np, nb) or None when unpolarized, 'ticks' "
+             "[(index, label)], 'edges' (up, down) each {'gapped', 'vbm', 'cbm', 'e_fermi'} from the converged run's levels}.  "
+             "RuntimeError with the facade's reason when refused.")
         .def("restarted_from", &SolidRun::RestartedFrom,
              "What the deck's state.restartFrom did (as Calculator.restarted_from); None for a fresh run.")
         .def("resolved",     &SolidRun::Resolved, "The resolved deck (JSON text): every default filled in, what rundeck records.");

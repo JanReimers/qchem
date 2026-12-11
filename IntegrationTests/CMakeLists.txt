@@ -52,6 +52,7 @@ target_sources(ITMain PRIVATE FILE_SET panel_modules TYPE CXX_MODULES FILES GPW/
 set_property(TARGET ITMain PROPERTY CXX_STANDARD 23)
 
 target_include_directories(ITMain PRIVATE
+    ${PROJECT_SOURCE_DIR}/src   # forward.H: the unit-test friends (GPW/MnO.C's band gate reads the run's own basis at the converged D)
     ${QCHEM_BSPLINE_INCLUDE}
     ${QCHEM_JSON_INCLUDE}
     ${QCHEM_TABULATE_INCLUDE}

@@ -22,6 +22,7 @@ import qchem.Pseudopotential.GTH_Potentials;  // MakeMultiSpeciesLocal -- the lo
 import qchem.PeriodicTable;                    // thePeriodicTable().GetZ (element symbol -> Z)
 import qchem.ElectronConfiguration.Crystal;    // Crystal_EC
 import qchem.Symmetry.Irrep;                   // Irrep, Spin
+import qchem.Symmetry.Lattice_3D.BlochQN;       // Getk: a band block's crystal momentum
 import qchem.Symmetry.Group;                   // TranslationGroup: what the periodic A1 set forces (Group face step 3a)
 import qchem.ChargeDensity.DensitySampler;     // LatticeSummedSet: the periodic A1 set + its translations
 import qchem.Blaze;                            // blazem::conjs (the u_bands weights)
@@ -249,6 +250,11 @@ struct SolidCalculation::Imp
     //! (structure, basis, species, functional, quadratureMesh, vxcFit), and a stage changes NONE of those, so ONE
     //! serves the whole schedule.  Declared BEFORE `scf` so it outlives every iterator built over it.
     std::unique_ptr<qchem::Hamiltonian::cHamiltonian>     ham;
+    //! The GPW recipe \c bs was built from, RESOLVED (\c ResolveGpwPoint: imposition, ladder, screener, rung feed); empty on the plane-wave
+    //! route.  \c MakeBands builds its path basis from it with only the k-list changed, so the path's blocks are the run's at other k.
+    std::optional<BasisSet::Lattice::GPWParams> gpwParams;
+    //! The XC mesh recipe \c ham was built on (BuildRun's, its sampling settings included): \c MakeBands builds its Hamiltonian on it.
+    qcMesh::MeshParams                          xcMesh;
     //! The XC quadrature \c ham was built on (null on a route that builds none): built ONCE with it, and HANDED IN to every fixed-D reference
     //! at the run's geometry and XC mesh (\c CompareAtFixedD), which would otherwise rebuild the Becke mesh, its partition and its fold
     //! (hub option B stage 1).  KEPT across a pilot round's rebuild when the factory's rule says it is the one the round would build
@@ -799,6 +805,7 @@ void SolidCalculation::BuildPoint(std::shared_ptr<const SolidSetup> setup, const
         itsImp->meshMaker =MakeMeshMaker(lat.GetUnitCell());
         itsImp->symmetry  =p.imposition;
         itsImp->bs.reset(L3::GPWFactory(lat, mol, itsImp->meshMaker, p));
+        itsImp->gpwParams=p;   // the RESOLVED recipe (imposition, ladder, screener, rung feed): a band path's basis is this one over other k
     }
     itsImp->coulombFit={};   // a new basis: its Coulomb fit is built afresh by the first Hamiltonian on it
     // THE RUN REPORTS ITS OWN BASIS AND GRIDS (TE phase 2, 2026-09-15; the reporting rule: each class emits
@@ -991,6 +998,7 @@ void SolidCalculation::BuildRun(std::unique_ptr<qchem::ChargeDensity::ρ> seed, 
         }
         itsImp->xcQuadrature=pts.quadrature;
         itsImp->phiStore=pts.store;
+        itsImp->xcMesh=xc;   // the XC recipe AS BUILT (its sampling target and tau scale included): a band path's Hamiltonian is built on it
         route.phiTables.store=itsImp->phiStore;   // the tables on these points: built once, shared by every fit on them (stage 3 (2))
         itsImp->ham.reset(qchem::Hamiltonian::Factory(
             polarized ? qchem::SpinGroup::Polarized : qchem::SpinGroup::UnPolarized,
@@ -4843,6 +4851,252 @@ Outcome<std::unique_ptr<SolidCalculation::sf_t>, SolidCalculation::FieldRefusal>
     const ScalarFunction<double>* down=ChargeDensity::ChannelOf(owned.get(), Spin::Down);
     if (!up || !down) up=down=nullptr;
     return O::Ok(BandFields::MakeChannelField(std::move(owned), up, down, channel));
+}
+
+//====================================================================================================
+//  BAND DISPERSION (OpenWork item 3; lane G 2026-12-11, laneG-band-dispersion-signature.md): e_n(k) along a path at the converged density
+//====================================================================================================
+
+namespace
+{
+//! \a x as n/d with the smallest d <= \a maxDen (|x d - n| < 1e-9), or nothing.
+std::optional<std::pair<long,long>> Rationalise(double x, int maxDen)
+{
+    for (long d=1; d<=maxDen; d++)
+    {
+        const double n=std::round(x*double(d));
+        if (std::abs(x*double(d)-n)<1e-9) return std::make_pair(long(n), d);
+    }
+    return std::nullopt;
+}
+
+//! One channel's reference energies from the converged levels \a L (energy, occupation, capacity): see \c SolidCalculation::BandEdges.
+SolidCalculation::BandEdges EdgesOf(const std::vector<std::array<double,3>>& L)
+{
+    SolidCalculation::BandEdges E;
+    if (L.empty()) return E;
+    const double tol=1e-8;
+    bool partial=false;
+    double nearestHalf=std::numeric_limits<double>::infinity();
+    for (const auto& [e,f,g] : L)
+    {
+        const bool occupied=f>tol*std::max(g,1.0), full=f>=g-tol*std::max(g,1.0);
+        if (occupied && (!E.vbm || e>*E.vbm)) E.vbm=e;
+        if (!full    && (!E.cbm || e<*E.cbm)) E.cbm=e;
+        if (occupied && !full)
+        {
+            partial=true;
+            const double away=std::abs(f/g-0.5);
+            if (away<nearestHalf) {nearestHalf=away; E.eFermi=e;}
+        }
+    }
+    E.gapped = !partial && E.vbm && E.cbm && *E.vbm<*E.cbm;
+    if (!partial) E.eFermi = E.vbm ? *E.vbm : (E.cbm ? *E.cbm : 0.0);
+    return E;
+}
+} // namespace
+
+std::vector<SolidCalculation::BandBlock> SolidCalculation::DiagonaliseAtConvergedD(const BasisSet::Complex_BS& bs, const qchem::Hamiltonian::cHamiltonian& ham,
+                                                                                  size_t numBands) const
+{
+    const RunOptions& opts=itsImp->setup->opts;
+    const auto at=ham.RefreshFor(&bs, itsImp->cd.get());   // every term's density state from the CONVERGED density (the +U n included)
+    const std::vector<Spin> spins = itsImp->setup->Polarized() ? std::vector<Spin>{Spin::Up,Spin::Down} : std::vector<Spin>{Spin::None};
+    std::vector<BandBlock> out;
+    for (Spin s : spins)
+        for (size_t i=0;i<bs.GetNumIBS();i++)
+        {
+            BandBlock B{.k=rvec3_t(0,0,0), .s=s, .e={}};
+            auto take=[&](const rvec_t& e)
+            {
+                const size_t n=std::min(numBands, e.size());
+                B.e.resize(n);
+                for (size_t j=0;j<n;j++) B.e[j]=e[j];
+            };
+            if (const auto* r=bs.GetRealIBS(i))
+            {
+                B.k=Symmetry::Lattice_3D::Getk(r->GetSymmetry());
+                const std::unique_ptr<LASolver<double>> las(LASolver<double>::Factory(*opts.ortho, opts.SolverTruncation()));
+                las->SetBasisOverlap(r->Overlap().Ref());
+                auto [U,e]=las->Solve(at.MakeMatrix(r, s));
+                take(e);
+            }
+            else
+            {
+                const auto* c=bs[i];
+                B.k=Symmetry::Lattice_3D::Getk(c->GetSymmetry());
+                const std::unique_ptr<LASolver<dcmplx>> las(LASolver<dcmplx>::Factory(*opts.ortho, opts.SolverTruncation()));
+                las->SetBasisOverlap(c->Overlap().Ref());
+                auto [U,e]=las->Solve(at.MakeMatrix(c, s));
+                take(e);
+            }
+            out.push_back(std::move(B));
+        }
+    return out;
+}
+
+std::vector<SolidCalculation::BandBlock> SolidCalculation::RunBasisBandsAtConvergedD(size_t numBands) const
+{
+    if (!itsImp->converged || !itsImp->cd) throw std::logic_error("SolidCalculation::RunBasisBandsAtConvergedD: no converged density");
+    return DiagonaliseAtConvergedD(*itsImp->bs, *itsImp->ham, numBands);
+}
+
+Outcome<SolidCalculation::Bands, SolidCalculation::BandRefusal> SolidCalculation::MakeBands(const BandPath& path, size_t numBands) const
+{
+    using O=Outcome<Bands, BandRefusal>;
+    using Why=BandRefusal::Why;
+    namespace rpt=qchem::report;
+    const SolidSetup& S=*itsImp->setup;
+    const RunOptions& opts=S.opts;
+    const bool exactExchange = !qchem::Hamiltonian::IsDFT(*opts.model) || qchem::Hamiltonian::ModelToXC(*opts.model).exactExchange!=0.0;
+    // A GUARD for the day a periodic exact exchange lands: today SolidSetup refuses a hybrid (and xc.exactExchange) first, so no solid
+    // reaches this line (controller 2026-12-11: keep it, say so here).
+    if (exactExchange)
+        return O::Fail({Why::ExactExchange, "model "+qchem::Hamiltonian::Name(*opts.model)+" carries exact exchange: K(k) needs the density matrix "
+                        "at k+q for every path k, which the converged state does not hold"});
+    if (S.planeWave || !itsImp->gpwParams)
+        return O::Fail({Why::PlaneWaveBasis, "the plane-wave basis builds the Γ block only, so it has no path to build -- To fix this, please run "
+                        "the crystal on a Gaussian (GPW) basis"});
+    if (!itsImp->converged || !itsImp->cd)   // after the setup's refusals: those hold whatever the SCF does
+        return O::Fail({Why::NotConverged, "the SCF has not converged, so there is no density to draw bands at -- To fix this, please converge the run first"});
+    // THE PATH, on one exact integer grid: every corner a rational in [-1, 1], N = (their common denominator) x (points per segment).
+    auto bad=[](const std::string& why){ return O::Fail({Why::BadPath, why}); };
+    if (path.corners.size()<2) return bad("a band path needs at least 2 corners -- To fix this, please state the path's corners");
+    if (!path.labels.empty() && path.labels.size()!=path.corners.size())
+        return bad("the path has "+std::to_string(path.corners.size())+" corners and "+std::to_string(path.labels.size())
+                   +" labels -- To fix this, please state one label per corner, or none");
+    if (path.pointsPerSegment<1) return bad("pointsPerSegment must be >= 1 -- To fix this, please state a positive count");
+    if (numBands<1) return bad("numBands must be >= 1 -- To fix this, please ask for at least one band");
+    long den=1;
+    std::vector<std::array<std::pair<long,long>,3>> q(path.corners.size());
+    for (size_t c=0;c<path.corners.size();c++)
+    {
+        const rvec3_t& K=path.corners[c];
+        const double comps[3]={K.x, K.y, K.z};
+        for (int a=0;a<3;a++)
+        {
+            auto r=Rationalise(comps[a], kMaxCornerDenominator);
+            if (!r || std::abs(comps[a])>1.0)
+            {
+                std::ostringstream os; os<<"corner "<<c<<" ("<<K<<") is not a fraction with a denominator up to "<<kMaxCornerDenominator
+                                         <<" in [-1, 1] -- To fix this, please state the corner as such a fraction (Γ, X, L, W, K are)";
+                return bad(os.str());
+            }
+            q[c][a]=*r;
+            den=std::lcm(den, r->second);
+        }
+    }
+    const long P=long(path.pointsPerSegment);
+    const long N=den*P;
+    if (N>(1L<<20)) return bad("the path's common grid is "+std::to_string(N)+" divisions per axis -- To fix this, please state fewer points per segment");
+    auto label=[&](size_t c){ std::array<long,3> l; for (int a=0;a<3;a++) l[a]=q[c][a].first*(N/q[c][a].second); return l; };
+    std::vector<std::array<long,3>> pathIk;
+    Bands B;
+    for (size_t c=0;c+1<path.corners.size();c++)
+    {
+        const auto a=label(c), b=label(c+1);
+        B.ticks.push_back({pathIk.size(), path.labels.empty() ? std::string() : path.labels[c]});
+        for (long i=0;i<P;i++)
+        {
+            std::array<long,3> ik;
+            for (int x=0;x<3;x++) ik[x]=a[x]+(b[x]-a[x])*i/P;   // exact: b - a is a multiple of P (it is den P (b_f - a_f))
+            pathIk.push_back(ik);
+        }
+    }
+    B.ticks.push_back({pathIk.size(), path.labels.empty() ? std::string() : path.labels.back()});
+    pathIk.push_back(label(path.corners.size()-1));
+    // The DISTINCT points become the path basis's blocks (a repeated corner is one block): one Bloch irrep per k.
+    std::vector<ivec3_t> kList;
+    std::vector<size_t> blockOf(pathIk.size());
+    for (size_t p=0;p<pathIk.size();p++)
+    {
+        const ivec3_t ik{int(pathIk[p][0]), int(pathIk[p][1]), int(pathIk[p][2])};
+        size_t j=0;
+        while (j<kList.size() && !(kList[j]==ik)) j++;
+        if (j==kList.size()) kList.push_back(ik);
+        blockOf[p]=j;
+    }
+    const auto recip=itsImp->lat->Reciprocal().GetCell();
+    B.distance=rvec_t(pathIk.size());
+    for (size_t p=0;p<pathIk.size();p++)
+    {
+        B.k.push_back(rvec3_t(double(pathIk[p][0])/double(N), double(pathIk[p][1])/double(N), double(pathIk[p][2])/double(N)));
+        // the arc length: 0 across a jump between segments that do not share a corner is not a case (consecutive corners share)
+        B.distance[p] = p==0 ? 0.0 : B.distance[p-1]+norm(recip.ToCartesian(B.k[p]-B.k[p-1]));
+    }
+
+    // POLICY BandPath: what the pass will cost, from what the run already knows (its block size, its spin count), filed where it fires.
+    const size_t nSpin = S.Polarized() ? 2 : 1;
+    const double nFun  = double(itsImp->mol->GetNumFunctions());
+    const double bytes = double(kList.size())*nSpin*2.0*nFun*nFun*sizeof(dcmplx);   // H and S per block and spin, complex
+    const double flops = double(kList.size())*nSpin*10.0*nFun*nFun*nFun;           // one generalized Hermitian solve per block and spin
+    {
+        std::ostringstream d;
+        d<<pathIk.size()<<" path points on "<<kList.size()<<" k-blocks ("<<nSpin<<" spin channel"<<(nSpin>1?"s":"")<<", "<<size_t(nFun)
+         <<" functions each): about "<<bytes/1e6<<" MB of H and S and "<<flops/1e9<<" GFLOP of diagonalisation, plus one Hamiltonian build on the path basis";
+        const bool warn=pathIk.size()>kBandPathPointsWarn;
+        policy::Report("BandPath", d.str(), warn ? policy::Verdict::Warn : policy::Verdict::Choose,
+                       warn ? "a path longer than kBandPathPointsWarn ("+std::to_string(kBandPathPointsWarn)+" points) costs a k-block per point; it runs as asked"
+                            : "the bands are the converged density's: a second Bloch basis over the path, one diagonalisation per k and spin, no SCF",
+                       policy::Cost{.wallSeconds=std::nullopt, .memoryBytes=bytes},
+                       rpt::json{{"points", (long)pathIk.size()}, {"kBlocks", (long)kList.size()}, {"functions", (long)nFun},
+                                 {"spins", (long)nSpin}, {"predictedBytes", bytes}, {"predictedFlops", flops}, {"commonGrid", N}});
+    }
+
+    // THE PATH BASIS: the run's resolved recipe over the path's k, and a Hamiltonian over it with the run's own settings and XC quadrature.
+    namespace L3=BasisSet::Lattice;
+    L3::GPWParams p=*itsImp->gpwParams;
+    p.kList=kList;
+    p.kListMesh=ivec3_t(int(N), int(N), int(N));
+    std::unique_ptr<BasisSet::Complex_BS> bsPath;
+    std::unique_ptr<qchem::Hamiltonian::cHamiltonian> hamPath;
+    qchem::Hamiltonian::CoulombFitSlot<dcmplx> coulombFitPath;   // the path basis's own Coulomb fit (a different basis from the run's)
+    {
+        rpt::SubRun fence("band path", "MakeBands", rpt::json{{"points", (long)pathIk.size()}});
+        bsPath.reset(L3::GPWFactory(*itsImp->lat, itsImp->mol, itsImp->meshMaker, p));
+        rpt::Scope here("hamiltonian");
+        qchem::Hamiltonian::XCRoute route(opts.vxcFit, opts.xcRho);
+        route.xcSource=S.policy.XCSource();
+        const bool gga=qchem::Hamiltonian::IsDFT(*opts.model) && qchem::Hamiltonian::ConsumesDensityGradient(qchem::Hamiltonian::ModelToXC(*opts.model));
+        route.phiTables.choose= gga ? qchem::policy::MakeGGAOrbitalTablesChooser(opts.solid.xcOrbitalTables)
+                                    : qchem::policy::MakeXCOrbitalTablesChooser(opts.solid.xcOrbitalTables);
+        route.phiTables.store=itsImp->phiStore;   // the run's tables: the same molecular basis on the same points
+        hamPath.reset(qchem::Hamiltonian::Factory(
+            S.Polarized() ? qchem::SpinGroup::Polarized : qchem::SpinGroup::UnPolarized,
+            itsImp->st, bsPath.get(), coulombFitPath, double(opts.Nelec), *S.pp, itsImp->xcMesh, *itsImp->meshMaker, *itsImp->symmetry, route,
+            itsImp->hubbard, qchem::Hamiltonian::ModelToXC(*opts.model), PeriodicA1Set(opts, *itsImp->st),
+            {.xcQuadrature=itsImp->xcQuadrature}, PointDispersion(S, *itsImp->lat)));
+    }
+    const std::vector<BandBlock> blocks=DiagonaliseAtConvergedD(*bsPath, *hamPath, numBands);
+    const size_t nb=kList.size();
+    if (blocks.size()!=nb*nSpin) throw std::logic_error("SolidCalculation::MakeBands: the path basis has "+std::to_string(blocks.size()/nSpin)
+                                                        +" blocks per spin, the path "+std::to_string(nb));
+    size_t nBands=numBands;
+    for (const auto& b : blocks) nBands=std::min(nBands, b.e.size());
+    auto fill=[&](rmat_t& m, size_t spinOffset)
+    {
+        m=rmat_t(pathIk.size(), nBands);
+        for (size_t pt=0;pt<pathIk.size();pt++)
+        {
+            const BandBlock& b=blocks[spinOffset*nb+blockOf[pt]];
+            for (size_t j=0;j<nBands;j++) m(pt,j)=b.e[j];
+        }
+    };
+    fill(B.up, 0);
+    if (nSpin==2) fill(B.down, 1);
+
+    // THE EDGES, from the converged run's own levels (not the path's): per channel, or jointly when the spins share one Fermi level.
+    std::vector<std::array<double,3>> up, down, all;
+    for (const StateBlock& b : StateBlocks(true))
+        for (const Orbitals::Orbital* o : b.orbitals->Iterate())
+        {
+            const std::array<double,3> l{o->GetEigenEnergy(), o->GetOccupation(), double(o->GetDegeneracy())};
+            all.push_back(l);
+            (b.irrep.ms==Spin::Down ? down : up).push_back(l);
+        }
+    if (nSpin==1 || opts.solid.spinsShareFermi) B.edgesUp=B.edgesDown=EdgesOf(all);
+    else {B.edgesUp=EdgesOf(up); B.edgesDown=EdgesOf(down);}
+    return O::Ok(std::move(B));
 }
 
 } //namespace qchem

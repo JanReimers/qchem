@@ -5055,3 +5055,43 @@ Row (as it stood):
 · **A molecule's mesh pilot rebuilds the SAME XC mesh and its Phi tables** (lane S 2026-12-10, measuring the row above).  `M_DFT.TeF6_PP_Spherical_Converges_Long`: the (50, 17) mesh, 34730 points, is built 3 times of 5 (setup, pilot, scf), each with its Phi tables ("setup: XC-mesh Phi tables" x5, 1.5-4.5 s on a loaded box, 17-19 % of the run) and its image check.  Next: confirm the three are the same MeshParams on the same geometry, then hand the built mesh (and its Phi tables) from the pilot's rung to the run instead of rebuilding · `src/Calculation` molecular setup, the mesh pilot
 
 Verdict.  The three (50, 17) builds were not the pilot's: the run Hamiltonian built one, and `MoleculeCalculation::CheckCoulombFit` built the other two, at "seed" and at "converged".  Each check made a whole δ-route reference Hamiltonian on the run's own mesh, which rebuilt the mesh, its image check and every block's Phi table.  The pilot's two references, (50, 29) and (60, 17), are on other meshes and rightly build their own.  Fix (3d7e3ae5d): `Hamiltonian::MolecularXCShare`, the molecular twin of the solid's handed-in `XCQuadrature`.  It holds the quadrature and the δ fits on it.  A molecule's Phi tables live inside its δ fit (one per orbital block), so sharing the fit object shares them; the solid's `PhiTableStore` keys on lattice image sources, which a molecular block does not have.  `MolecularTermContext` stores its quadrature and δ fits in the share.  The first Hamiltonian handed the share fills it, and later ones read it.  The factory checks a filled share against its own geometry, recipe, ops and averaging (`RequireBuiltFrom`), and the context checks the orbital basis; any difference throws.  `MoleculeCalculation` makes a fresh share in every `BuildGraph` (so a raised pilot rung or a session step never reads the last mesh's) and hands it to the Coulomb-fit check and to `CoulombAudit`.  Measured, TeF6 serial at load 15 (so judged by build counts, not wall): the mesh x5 -> x3 (0.67 -> 0.33 s), the Phi tables x5 -> x3 (2.37 -> 1.10 s), the seed check 5.26 -> 2.87 s, the converged check 1.59 -> 0.80 s, wall 13.2 -> 8.1 s; J(A1 fit), J(delta) and Etot -153.4149661057 bit-identical.  Gates: `UTHamiltonian` XCQuadratureHandIn.AMolecularShareIsFilledOnceAndHandedIn (the same δ fit object on the second build) and ...AMolecularShareRefusesAnotherGeometryRecipeOrBasis.  What a check still costs is its own δ Hartree (the radial Poisson, ~0.5 s) and the refresh of the reference's other terms, which it does not read.  Runs: `~/Code/qchem6-runs/TeF6/lane-s-foldfind/` (`new_plain.out` before, `share_plain.out` after).
+## ✅ Band dispersion for a multi-k crystal (closed 2026-12-11, lane G `lane-g-bands`)
+
+The row as it stood:
+
+| **Band dispersion for a multi-k crystal** (user 2026-11-12: "For multi k will eventually have to band dispersion diagram") | the levels ARE structure-neutral now (lane G: `Calculation::MakeLevels`, one `Level` {e, f, spin, k fractional, weight, label} built by the base from `StateBlocks`, one binding call `levels()` on both doors, gated by `FacadeMatrix.Cell/<Kind>_LevelsAnswerTheState`); the GUI's Levels tab and MO diagram show a crystal's Γ block and say "Γ only, of N k-points" | a band-dispersion plot along a k-path: eigenvalues OFF the SCF mesh need a non-self-consistent band pass on the converged density (a library call), then the GUI plots e(k) per band · `src/Calculation/SolidCalculation.C`, `pybind/` |
+
+Verdict.  `SolidCalculation::MakeBands(BandPath, numBands)` gives e_n(k) along a path at the CONVERGED density, with no SCF (design note
+laneG-band-dispersion-signature.md, the controller's approval with three changes, 2026-12-11).
+- The route: a second Bloch basis over the path's points, from the run's own resolved GPW recipe (the new `GPWParams::kList` /
+  `kListMesh`: an explicit k-list labelled exactly on one integer grid, star 1, never folded).  Then a Hamiltonian over it with the run's
+  own settings, XC quadrature and current +U, refreshed at the converged density, and one generalized diagonalisation per k and spin on
+  the run's LASolver.  The run's basis, Hamiltonian and SCF state are untouched.
+- Edges per spin channel from the converged levels: gapped, VBM / CBM, and E_F (a gapped channel's VBM).  They are joint when
+  solid.spinsShareFermi.
+- A `BandPath` row under `policy`: points, k-blocks, predicted bytes and flops.  It WARNS past 400 points, never caps.
+- Refusals, each by name: not converged; the plane-wave basis (Γ only); a malformed path (fewer than 2 corners, labels not one per
+  corner, a corner that is not a fraction with a denominator up to 48 in [-1, 1]); exact exchange.  The exact-exchange refusal is a
+  guard: SolidSetup refuses hybrids first.
+
+The gates are identities at fixed D.  A path through the run's own k equals the run's own basis and Hamiltonian at the converged density
+(the friend door `RunBasisBandsAtConvergedD`):
+- `Bands.MeshPointsAreTheRunsBands_{UnPol,Pol,Pol_U}`: Si k222, 0.0 Ha, bit-identical (+U on site 0's p included);
+- `GPW_MnO.Γ_Becke_U_Shub_Pol_Smear_Saved_BandsKeepTheRunsOccupations_Long`: the vendored U = 4 eV AFM-II state, up and down, 6.8e-14 Ha.
+  The path Hamiltonian's +U projects the run's D, so its n is the run's converged one; no hub face was needed.
+
+Against the REPORTED levels (the last Fock's, at the D_in the mixer handed it) the gate is 1e-6; measured 3.3e-11 Ha.  Beside these:
+e(k) = e(-k) and a star partner, the ticks and arc length, an insulator's edges, and each refusal.
+
+Binding: `qcb_solid_bands` and `SolidRun.bands(corners, labels, points_per_segment, num_bands)`.  The GUI (qchem-GUI): a "Bands" Output
+tab, with presets for fcc / bcc / simple cubic / hexagonal (`qviz/bandpaths.py`, Setyawan–Curtarolo points converted with the cell's own
+vectors), computed on the serial pool when asked.
+
+Deviations from the approved signature, accepted by the controller 2026-12-11:
+- the exact-exchange refusal is unreachable today;
+- the roundoff gate is against the run's Hamiltonian at the converged D, not the reported levels;
+- the up ≠ down gate is dropped until a cheap FM k-mesh case exists;
+- ITMain has `src/` on its include path for `forward.H`.
+
+Remainders: OpenWork §2 "Band paths from the space group" and "Bands: up ≠ down is ungated".
+

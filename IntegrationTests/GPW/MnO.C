@@ -29,6 +29,7 @@
 #include <iomanip>      // setprecision (the order-parameter trajectory line)
 #include <filesystem>    // the deck run's scratch directory
 #include <nlohmann/json.hpp>  // the deck the AFM arm is run from
+#include "forward.H"          // BandsTests: the band gate's door to the run's own basis and Hamiltonian at the converged D
 
 import qchem.Structure;                          // Molecule, Atom
 import qchem.SCFCap;                             // IterationBudget: the convergence PANEL's budget (doc/SCFRobustnessPlan.md §4)
@@ -747,6 +748,44 @@ TEST(GPW_MnO, Γ_Becke_U_Shub_Pol_Smear_Saved_CP2K_Long)   // ~5.5 min serial: ~
     EXPECT_NEAR(dE,  CP2K_PlusU_dE, 0.05) << "the U-induced shift; the absolute offset between the codes is U-independent";
 }
 
+
+//! The band gate's door (forward.H): the band engine on the run's OWN basis and Hamiltonian at the converged density.
+class BandsTests
+{
+public:
+    static std::vector<qchem::SolidCalculation::BandBlock> RunBands(const qchem::SolidCalculation& c, size_t n) {return c.RunBasisBandsAtConvergedD(n);}
+};
+
+// CLAIM (OpenWork item 3, the controller's +U gate 2026-12-11): the band pass keeps the run's CONVERGED +U occupations.  Its Hamiltonian is
+// a second one over a path basis, and the Hubbard term builds n from D projected through ITS projectors; on blocks it does not own it must
+// project the run's D, never re-derive n.  So at the run's own k (Γ, the vendored U = 4 eV AFM-II state, resumed exactly) the path pass
+// equals the run's basis and Hamiltonian at the converged density, in BOTH spin channels, to roundoff.  Fixed D after the resume: the
+// resume's own iterations are the Saved_CP2K twin's claim.
+TEST(GPW_MnO, Γ_Becke_U_Shub_Pol_Smear_Saved_BandsKeepTheRunsOccupations_Long)   // ~3 min serial: one arm of the Saved twin + a path Hamiltonian
+{
+    const Material mno=qchem::Materials::Get("MnO_AFM2");
+    auto [o,par]=CP2KPlusURecipe(mno, 4.0, "MnO AFM-II VA sph Gamma (imposed, U=4 eV on Mn d, vendored): bands");
+    qchem::IterationBudget budget(3, "exact resume of a vendored converged +U state");
+    auto c=qchem::SolidCalculation::Restart(qchem::panel::VendoredState(CP2KPlusUState(4.0)), SolidSetup::Resolve(LatticeOf(mno), CP2KPlusUBasis(mno), o), par);
+    ASSERT_TRUE(c) << c.Error().details;
+    const auto& calc=**c;
+    ASSERT_TRUE(calc.Result());
+    const size_t nb=24;   // through the Mn d manifolds and the O p above the gap
+    const auto run=BandsTests::RunBands(calc, nb);
+    ASSERT_EQ(run.size(), 2u) << "one Γ block, two spin channels";
+    auto B=calc.MakeBands({.corners={{0,0,0}, {0,0,0}}, .labels={"Γ","Γ"}, .pointsPerSegment=1}, nb);
+    ASSERT_TRUE(B) << B.Error().details;
+    ASSERT_EQ(B->down.rows(), B->up.rows()) << "a polarized run has both channels";
+    double worst=0.0;
+    for (const auto& b : run)
+    {
+        const rmat_t& M = b.s==qchem::Spin::Down ? B->down : B->up;
+        ASSERT_EQ(M.columns(), b.e.size());
+        for (size_t p=0;p<M.rows();p++) for (size_t j=0;j<b.e.size();j++) worst=std::max(worst, std::abs(M(p,j)-b.e[j]));
+    }
+    std::printf("[MnO +U bands] max |e_path - e_run| = %.3e Ha (up and down, Γ)\n", worst);
+    EXPECT_LT(worst, 1e-10) << "the path Hamiltonian's +U must be the run's: the converged occupations, not ones re-derived on the path basis";
+}
 
 // ============================ THE FM - AFM-II ORACLE GATE (re-claimed 2026-11-24, lane B; was the ordering gate) ============================
 // CLAIM: on CP2K's own model our E_FM - E_AFM-II equals CP2K's, to the oracle's own uncertainty.  Code against oracle, same model.
