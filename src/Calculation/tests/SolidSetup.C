@@ -750,6 +750,33 @@ TEST(SolidSetup, ARefusalNamesTheDeckKeysAndHowToFixIt)
     { RunOptions o=base; o.spin=SpinGroup::Polarized; o.imposeSymmetry=true; refused(o, "StatedMagneticOrdering", "spins"); }
 }
 
+// POLICY DensityBall (user ruling 2026-12-10, "cutoffFactor counts (Recommended)"): accuracy 0 runs no pilot, so an AUTO density ball
+// (neither solid.densityEcut nor solid.cutoffFactor stated) would be the pilot's unjudged START (Si SIPP_SR: 4 Ha, 2.6 mHa off CP2K).  It is
+// refused at the Admit door, naming both keys (and a stated factor <= 0 is refused too); either key stated, a positive accuracy, or a plane-wave run (no ball) passes it.
+TEST(SolidSetup, AnUnstatedDensityBallAtAccuracyZeroIsRefusedNamingBothKeys)
+{
+    UnitCell cell(8.0);
+    cell.AddAtom(11,{0.0,0.0,0.0});
+    cell.AddAtom( 9,{0.5,0.5,0.5});
+    Lattice_3D lat(cell, ivec3_t(1,1,1));
+    RunOptions o{.pp="gth-lda-valence", .species={{"Na",9},{"F",7}}};
+    o.accuracy.eps=0.0;
+    const auto r=SolidSetup::Admit(lat, GaussianBasisRecipe{.file="valence_lowq_sr2_naq9.bsd"}, o);
+    ASSERT_FALSE(r) << "an unjudged ball at accuracy 0 was admitted";
+    EXPECT_EQ(r.Error().policy, "DensityBall");
+    const std::string& w=r.Error().reason;
+    EXPECT_NE(w.find("solid.densityEcut"), std::string::npos) << "names the first key: " << w;
+    EXPECT_NE(w.find("solid.cutoffFactor"), std::string::npos) << "names the second key: " << w;
+    EXPECT_NE(w.find("To fix this, please"), std::string::npos) << "the house form: " << w;
+    EXPECT_EQ(w.find("RunOptions"), std::string::npos) << "names no C++ type: " << w;
+    auto passes=[](const RunOptions& x, const char* why){ EXPECT_NO_THROW((void)SolidOptions(x)) << why; };
+    { RunOptions x=o; x.solid.cutoffFactor=2.0;  passes(x, "a stated factor states the ball"); }
+    { RunOptions x=o; x.solid.densityEcut=20.0;  passes(x, "a stated Ecut states the ball"); }
+    { RunOptions x=o; x.accuracy.eps=1e-5;       passes(x, "a target: the pilot judges the ball"); }
+    { RunOptions x=o; x.solid.orbitalBasis=RunOptions::Solid::OrbitalBasis::PlaneWave; passes(x, "a plane-wave run has no density ball"); }
+    { RunOptions x=o; x.solid.cutoffFactor=0.0;  EXPECT_THROW((void)SolidOptions(x), std::invalid_argument) << "a stated ball must be > 0"; }
+}
+
 // POLICY PartitionPeriodicCost (lane B 2026-12-08; text 2026-12-09): a size-adjusted site partition on a solid RUNS, and files a Warn row with
 // the measured per-point cost of the widened image gather; an unshifted one files nothing.
 TEST(SolidSetup, ASizeAdjustedPartitionOnASolidRunsAndWarnsOfItsGatherCost)

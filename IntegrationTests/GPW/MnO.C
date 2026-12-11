@@ -887,6 +887,7 @@ nlohmann::json MnOSitePartitionDeck(bool uniform)
         {"scf",{{"NMaxIter",200},{"minDeltaRhoPerElectron",1e-6},{"deltaRhoMeasure","MaxDeltaD"},{"minDeltaE","off"},{"minDeltaFD","off"},
                 {"minVirial","off"},{"minFD","off"},{"startingRelaxRo",0.45},{"mergeTol",1e-4},{"pulayDepth",8},{"pulayStart",5},
                 {"kerkerG0",1.0},{"useMOM",false},{"smearingkT",0.005}}},
+        {"solid",{{"cutoffFactor",2.0}}},   // the ball stated (policy DensityBall): the start it always ran on
         {"accuracy",0}};
     deck["mesh"]=uniform ? nlohmann::json{{"cellKind","Uniform"}} : nlohmann::json{{"cellKind","Becke"},{"nRadial",40},{"angularDegree",29}};
     return deck;

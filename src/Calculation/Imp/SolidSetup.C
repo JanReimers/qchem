@@ -485,6 +485,28 @@ RunOptions SolidOptions(const RunOptions& asked)
         o.ortho=kSolidDefaultOrtho;
         filled.push_back({"ortho", "Cholesky", "the basis's conditioning is vetted at setup, so the solver truncates nothing of its own"});
     }
+    {   // POLICY DensityBall (user ruling 2026-12-10, "cutoffFactor counts (Recommended)"; OpenWork G2 "`accuracy 0` with an AUTO
+        // density ball"): accuracy 0 means "my grids are stated, run no pilot", but an AUTO ball (neither key stated) is the pilot's START,
+        // cutoffFactor 2 x alpha_max, which only the pilot judges.  Nothing would judge it here: Si SIPP_SR's start is 4 Ha, 2.6 mHa off CP2K,
+        // and its cell relaxation stops 1.1e-2 bohr short.  A stated factor is a stated, transferable choice, so it counts as stating the ball.
+        const bool gpw = asked.solid.orbitalBasis==RunOptions::Solid::OrbitalBasis::GPW;   // a plane-wave run has no density ball
+        const bool ballIsUnstated = asked.solid.densityEcut<0.0 && !asked.solid.cutoffFactor;
+        if (gpw && asked.accuracy.eps==0.0 && ballIsUnstated)
+            policy::RefuseAs("DensityBall", "accuracy 0 (stated grids, no pilot) with an automatic density ball: the ball would be the "
+                             "pilot's unjudged START (cutoffFactor "+std::format("{}", kSolidDefaultCutoffFactor)+" x the basis's steepest "
+                             "exponent), and nothing judges it without a pilot -- To fix this, please state solid.densityEcut (Ha) or "
+                             "solid.cutoffFactor, or a positive accuracy so the pilot sizes the ball");
+        if (asked.solid.cutoffFactor && !(*asked.solid.cutoffFactor>0.0))
+            policy::RefuseAs("DensityBall", "solid.cutoffFactor must be > 0 (the ball is cutoffFactor x the basis's steepest exponent) "
+                             "-- To fix this, please state a positive factor");
+    }
+    if (!o.solid.cutoffFactor)
+    {
+        o.solid.cutoffFactor=kSolidDefaultCutoffFactor;
+        if (o.solid.densityEcut<0.0)   // a stated densityEcut sets the ball itself: the factor is then unused, so not named
+            filled.push_back({"cutoffFactor", std::format("{}", kSolidDefaultCutoffFactor), "the auto density ball's START (2 x alpha_max, the "
+                              "density's own product exponent); the raster pilot judges it"});
+    }
     policy::ReportKindDefaults("solid", filled);
     o.coulomb.route=Hamiltonian::HartreeRoute::Fit;   // the density ball is a fit: resolved HERE, the library never sees HartreeRoute::Auto
     o.solid.grid.eps=o.accuracy.eps;
@@ -984,7 +1006,7 @@ std::shared_ptr<SolidSetup> SolidSetup::Regridded(const GridEdit& edit) const
         if (opts.solid.densityEcut>0.0)
             throw std::logic_error("SolidSetup::Regridded: the density ball is STATED (densityEcut): an edit of cutoffFactor would override the user's ("+edit.why+")");
         if (!(*edit.cutoffFactor>0.0)) throw std::logic_error("SolidSetup::Regridded: a non-positive density ball ("+edit.why+")");
-        if (*edit.cutoffFactor!=opts.solid.cutoffFactor) {what<<sep<<"density ball cutoffFactor "<<opts.solid.cutoffFactor<<" -> "<<*edit.cutoffFactor; sep="; ";}
+        if (*edit.cutoffFactor!=opts.solid.cutoffFactor.value()) {what<<sep<<"density ball cutoffFactor "<<opts.solid.cutoffFactor.value()<<" -> "<<*edit.cutoffFactor; sep="; ";}
         s->opts.solid.cutoffFactor=*edit.cutoffFactor;
     }
     if (edit.rastersResolved)

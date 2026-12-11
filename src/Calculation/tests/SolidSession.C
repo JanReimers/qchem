@@ -184,8 +184,8 @@ TEST(SolidSession, SessionSizesItsRastersOnMatrixElements)
     EXPECT_TRUE(pes.Current()->PilotCost().statedOver);
     EXPECT_EQ(pes.Current()->PilotCost().rounds, 3) << "the rasters at the bound; the ball climbs cutoffFactor 2 -> 8";
     EXPECT_LE(pes.Current()->PilotCost().reconvergeIterations, 16u) << "9 serial / 13 at 4 threads, 0 stalls (2026-11-10, Δρ/N 1e-7)";
-    EXPECT_EQ(pes.Current()->SizedSetup()->opts.solid.cutoffFactor, 8.0);
-    EXPECT_EQ(single->SizedSetup()->opts.solid.cutoffFactor, 4.0) << "the energy run's ball: 1.2e-3 Ha at 2, 3.3e-6 at 4";
+    EXPECT_EQ(pes.Current()->SizedSetup()->opts.solid.cutoffFactor.value(), 8.0);
+    EXPECT_EQ(single->SizedSetup()->opts.solid.cutoffFactor.value(), 4.0) << "the energy run's ball: 1.2e-3 Ha at 2, 3.3e-6 at 4";
     const auto sizedH=pes.Current()->SizedSetup();
     const auto& tE=sizedE->opts.solid.tolerances; const auto& tH=sizedH->opts.solid.tolerances;
     EXPECT_GE(tH.rasterX, tE.rasterX);  EXPECT_GE(tH.vlocRasterX, tE.vlocRasterX);  EXPECT_GE(tH.xcRasterX, tE.xcRasterX);
