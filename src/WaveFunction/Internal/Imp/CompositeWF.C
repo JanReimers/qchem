@@ -753,7 +753,6 @@ template <class T> void tCompositeWF<T>::DisplayEigen() const
 template <class T> void tCompositeWF<T>::DisplayEigenPolarized() const
 {
     Table eigen_table;
-    eigen_table.format().multi_byte_characters(true).locale(kConsoleWidthLocale);   // qchem.Strings: display width, under a stated locale
     eigen_table.add_row({"Occ/Degen ↑","ϵ↑ (au)","n,Symmetry","Occ/Degen ↓","ϵ↓ (au)","ϵ↑-ϵ↓ (au)"});
     // The ROWS are built by a pure function (EigenRows.C, D10) so every past table bug is a unit test; this only draws.
     for (const auto& r : PolarizedEigenRows(this->GetEnergyLevels(Spin::Up), this->GetEnergyLevels(Spin::Down)))
@@ -776,13 +775,13 @@ template <class T> void tCompositeWF<T>::DisplayEigenPolarized() const
     for (size_t i=2;i<N;i++) eigen_table[i].format().hide_border_top();
     for (size_t i:{1,4,5}) eigen_table.column(i).format().font_align(FontAlign::right);
     for (size_t i:{0,2,3}) eigen_table.column(i).format().font_align(FontAlign::center);
+    MeasureDisplayWidth(eigen_table);   // qchem.Strings: display width under a stated locale, probed only on the UTF-8 cells
     std::cout << eigen_table << std::endl;
 }
 
 template <class T> void tCompositeWF<T>::DisplayEigenUnPolarized() const
 {
     Table eigen_table;
-    eigen_table.format().multi_byte_characters(true).locale(kConsoleWidthLocale);   // qchem.Strings: display width, under a stated locale
     eigen_table.add_row({"Occ/Degen","ϵ (au)","Symmetry"});
     for (const auto& r : UnpolarizedEigenRows(this->GetEnergyLevels()))
     {
@@ -799,6 +798,7 @@ template <class T> void tCompositeWF<T>::DisplayEigenUnPolarized() const
     for (size_t i=2;i<N;i++) eigen_table[i].format().hide_border_top();
     for (size_t i:{1}) eigen_table.column(i).format().font_align(FontAlign::right);
     for (size_t i:{0,2}) eigen_table.column(i).format().font_align(FontAlign::center);
+    MeasureDisplayWidth(eigen_table);   // qchem.Strings: display width under a stated locale, probed only on the UTF-8 cells
     std::cout << eigen_table << std::endl;
 }
 
