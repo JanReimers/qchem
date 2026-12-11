@@ -554,7 +554,7 @@ NB_MODULE(qchem_py, mod)
                     "THE RADIAL ATOM (AtomSetup::Admit + AtomCalculation): the lone atom Z with net charge `charge`, its options as JSON in the "
                     "input deck's spelling (schema 2: top-level model, spin, scf, xc, accelerator, ... and the `atom` block; '' = every default). "
                     "restart_from / build_only / on_iteration as for a molecule.  The same Calculator: run_scf, levels, density, the report; "
-                    "iterate_density raises (no iterate field) and orbital raises (no 3-D atomic orbital yet).")
+                    "iterate_density as a molecule's (from on_iteration); orbital raises (no 3-D atomic orbital yet).")
         .def("run_scf", &Calculator::RunSCF, nb::arg("on_iteration"), nb::arg("max_iter") = 100, nb::arg("save_to") = "",
              "Run the SCF (after build_only: on the built graph; else again from the seed), streaming each iteration; returns converged.  "
              "save_to: then save the run's state there (HDF5 'qchem-state 2.0', converged or not), filed inside the SCF's own report run "

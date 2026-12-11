@@ -75,9 +75,12 @@ enum class Capability
     StagesStateTheirAccelerator,        //!< each schedule stage builds on the accelerator IT states (DIIS, then GDM), a first stage's own
                                         //!< type replaces the one Prepare built on, both land where one stage does, and a type the setup's
                                         //!< own admission refuses is refused per stage, as a value (OOD "Per-stage accelerator", 2026-12-04)
-    RunControlStopsAndSaves             //!< a RUN CONTROL (qchem.RunControl) reaches every kind's SCF at each iteration's end: threads change,
+    RunControlStopsAndSaves,            //!< a RUN CONTROL (qchem.RunControl) reaches every kind's SCF at each iteration's end: threads change,
                                         //!< a checkpoint saves and the run goes on, save-and-stop saves and ends it as StoppedByUser (no cap
                                         //!< report), the stop is reported through the test main's hook, and it is sticky for that calculation
+    IterateDensityIsSampleable          //!< \c Calculation::MakeIterateDensity (the GUI's "⧉ Snapshot ρ") on every kind: it throws before the
+                                        //!< first iteration, and from the observer at iteration 2 it is that iterate's output density (N
+                                        //!< electrons, not yet the final rho); after the run it is the last attempt's density
 };
 
 //! THE EXPECTED FAILURES: the row whose work will make the cell hold; nullptr = the cell must hold now.
@@ -109,6 +112,7 @@ const char* ExpectedFailure(Kind k, Capability c)
         case Capability::ScheduleRunsOnEveryKind:   return nullptr;   // the schedule is the base's (V-FACADE-PARITY P4)
         case Capability::StagesStateTheirAccelerator: return nullptr;   // the molecule and the atom joined the solid (2026-12-04)
         case Capability::RunControlStopsAndSaves:   return nullptr;   // the poll is the base's (tCalculation::RunControlHook), every kind installs it
+        case Capability::IterateDensityIsSampleable: return nullptr;  // a pure virtual on Calculation since 2026-12-10 (the atom joined)
     }
     return nullptr;
 }
@@ -264,6 +268,7 @@ public:
     virtual std::string ScheduleRunsOnEveryKind()   = 0;
     virtual std::string StagesStateTheirAccelerator() = 0;
     virtual std::string RunControlStopsAndSaves()   = 0;
+    virtual std::string IterateDensityIsSampleable() = 0;
 
     std::string Check(Capability c)
     {
@@ -282,6 +287,7 @@ public:
             case Capability::ScheduleRunsOnEveryKind:   return ScheduleRunsOnEveryKind();
             case Capability::StagesStateTheirAccelerator: return StagesStateTheirAccelerator();
             case Capability::RunControlStopsAndSaves:   return RunControlStopsAndSaves();
+            case Capability::IterateDensityIsSampleable: return IterateDensityIsSampleable();
         }
         return "unknown capability";
     }
@@ -431,6 +437,44 @@ template <class C> std::string ControlledByRunControl(C& calc, C& fresh, const s
     auto f=fresh.Converge();
     if (!f) why << "a fresh calculation after another one's stop did not converge (a stop leaked past its calculation): " << f.Error().details << "; ";
     std::filesystem::remove(ckpt); std::filesystem::remove(stop);
+    return why.str();
+}
+
+//! THE CURRENT ITERATE'S CLAIM, for every kind (\c Calculation::MakeIterateDensity; the GUI's "⧉ Snapshot ρ").  On a Prepare'd \a calc
+//! with \a N electrons: both faces THROW before any iteration; sampled from the observer at iteration 2 (the compute thread, as the binding
+//! does) the density holds N electrons and at a point is not yet the final density; m(r) of an unpolarized run is 0 there; after the run
+//! the iterate is the last attempt's density (the stage's end files the same last diagonalisation).
+template <class C> std::string IterateSampled(C& calc, double N)
+{
+    std::ostringstream why;
+    const Calculation& base=calc;   // the face the binding reads
+    bool threw=false;
+    try { (void)base.MakeIterateDensity(); } catch (const std::logic_error&) { threw=true; }
+    if (!threw) why << "MakeIterateDensity answered before any iteration; ";
+    threw=false;
+    try { (void)base.MakeIterateSpinDensity(); } catch (const std::logic_error&) { threw=true; }
+    if (!threw) why << "MakeIterateSpinDensity answered before any iteration; ";
+    const rvec3_t probe(0.31,0.17,-0.12);
+    double charge=0, rhoAt=0, mAt=1; size_t seen=0;
+    calc.OnIteration([&](const SCFIterator::IterationRow& row)
+    {
+        if (row.iteration!=2) return;
+        ++seen;
+        const auto rho=base.MakeIterateDensity();
+        charge=rho->GetTotalCharge(); rhoAt=(*rho)(probe);
+        mAt=(*base.MakeIterateSpinDensity())(probe);
+    });
+    auto r=calc.Converge();
+    calc.OnIteration({});
+    if (!r) return why.str()+"the run did not converge: "+r.Error().details;
+    if (seen!=1) return why.str()+"the observer saw iteration 2 "+std::to_string(seen)+" times (the run converged in < 2 iterations?)";
+    if (std::fabs(charge-N)>1e-6*N) why << "iteration 2's density holds " << std::setprecision(12) << charge << " electrons, not " << N << "; ";
+    if (mAt!=0.0) why << "m(r) of an unpolarized iterate is " << mAt << "; ";
+    const double rhoFinal=base.LastAttemptDensity()(probe);
+    if (std::fabs(rhoAt-rhoFinal)<=1e-12*std::fabs(rhoFinal)) why << "iteration 2's rho at a point is already the final one (" << rhoAt << "); ";
+    const double rhoLast=(*base.MakeIterateDensity())(probe);
+    if (std::fabs(rhoLast-rhoFinal)>1e-12*std::fabs(rhoFinal))
+        why << "after the run the iterate's rho " << std::setprecision(16) << rhoLast << " is not the last attempt's " << rhoFinal << "; ";
     return why.str();
 }
 
@@ -754,6 +798,11 @@ public:
         auto fresh=AtomCalculation::Prepare(AtomSetup::Resolve(Z, 0, Options())).TakeValue();
         return ControlledByRunControl(*calc, *fresh, TempPath("facade_matrix_runctl_ckpt_atom.h5"), TempPath("facade_matrix_runctl_stop_atom.h5"));
     }
+    std::string IterateDensityIsSampleable() override
+    {
+        auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(Z, 0, Options())).TakeValue();
+        return IterateSampled(*calc, double(Z));
+    }
     std::string ScheduleRunsOnEveryKind() override
     {
         auto ramped=AtomCalculation::Prepare(AtomSetup::Resolve(Z, 0, Options())).TakeValue();
@@ -924,6 +973,11 @@ public:
         auto fresh=MoleculeCalculation::Prepare(Setup()).TakeValue();
         return ControlledByRunControl(*calc, *fresh, TempPath("facade_matrix_runctl_ckpt_h2o.h5"), TempPath("facade_matrix_runctl_stop_h2o.h5"));
     }
+    std::string IterateDensityIsSampleable() override
+    {
+        auto calc=MoleculeCalculation::Prepare(Setup()).TakeValue();
+        return IterateSampled(*calc, 8.0);
+    }
     std::string ScheduleRunsOnEveryKind() override
     {
         auto ramped=MoleculeCalculation::Prepare(Setup()).TakeValue();
@@ -1091,6 +1145,11 @@ public:
         auto fresh=SolidCalculation::Prepare(Setup()).TakeValue();
         return ControlledByRunControl(*calc, *fresh, TempPath("facade_matrix_runctl_ckpt_si.h5"), TempPath("facade_matrix_runctl_stop_si.h5"));
     }
+    std::string IterateDensityIsSampleable() override
+    {
+        auto calc=SolidCalculation::Prepare(Setup()).TakeValue();
+        return IterateSampled(*calc, 8.0);
+    }
     std::string ScheduleRunsOnEveryKind() override
     {
         auto ramped=SolidCalculation::Prepare(Setup()).TakeValue();
@@ -1173,6 +1232,7 @@ const char* Name(Capability c)
         case Capability::ScheduleRunsOnEveryKind:   return "ScheduleRunsOnEveryKind";
         case Capability::StagesStateTheirAccelerator: return "StagesStateTheirAccelerator";
         case Capability::RunControlStopsAndSaves:   return "RunControlStopsAndSaves";
+        case Capability::IterateDensityIsSampleable: return "IterateDensityIsSampleable";
     }
     return "?";
 }
@@ -1192,7 +1252,7 @@ std::vector<CellId> AllCells()
                              Capability::ViewMatchesTheLiveState, Capability::SetupRefusesAnUnrealisableRequest,
                              Capability::ConvergeAnswersAnOutcome, Capability::EveryConvergeCheckpoints,
                              Capability::ScheduleRunsOnEveryKind, Capability::StagesStateTheirAccelerator,
-                             Capability::RunControlStopsAndSaves})
+                             Capability::RunControlStopsAndSaves, Capability::IterateDensityIsSampleable})
             cells.push_back({k,c});
     return cells;
 }

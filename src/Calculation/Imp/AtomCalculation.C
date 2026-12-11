@@ -324,6 +324,23 @@ const DifferentiableFunction<double>& AtomCalculation::ProofSpinDensity() const
     return AsDifferentiable(*itsSpin, "AtomCalculation::ProofSpinDensity");
 }
 
+std::unique_ptr<ChargeDensity::ρ> AtomCalculation::MakeIterateDensity() const
+{
+    if (!itsScf || itsScf->GetIterationCount()==0)
+        throw std::logic_error("AtomCalculation::MakeIterateDensity: no iteration has run yet (a prepared run samples from its first "
+                               "observer row on)");
+    return itsScf->GetWaveFunction()->GetChargeDensity();
+}
+
+std::unique_ptr<DifferentiableFunction<double>> AtomCalculation::MakeIterateSpinDensity() const
+{
+    if (!itsScf || itsScf->GetIterationCount()==0)
+        throw std::logic_error("AtomCalculation::MakeIterateSpinDensity: no iteration has run yet");
+    const auto* wf=itsScf->GetWaveFunction();
+    if (wf->GetSpinGroup()==SpinGroup::Polarized) return OwnDifferentiable(wf->GetSpinDensity(), "AtomCalculation::MakeIterateSpinDensity");
+    return std::make_unique<ZeroField>();
+}
+
 void AtomCalculation::RebuildSampling()
 {
     const auto* wf = itsScf->GetWaveFunction();

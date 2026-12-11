@@ -89,6 +89,9 @@ public:
     //! \c Converge(edit) is the base's template method (V-FACADE-PARITY P3): the setup's \c opts.scf, edited by a one-field override
     //! (R10); the first call reuses a \c Prepare'd graph.  \c Result() (the base's) re-reads its outcome.
     void OnIteration(Observer obs);
+    //! THE CURRENT ITERATE (\c Calculation::MakeIterateDensity): this iteration's output density, an owned copy
+    std::unique_ptr<ChargeDensity::ρ>               MakeIterateDensity()     const override;   //!< see \c Calculation
+    std::unique_ptr<DifferentiableFunction<double>> MakeIterateSpinDensity() const override;
 
     double                 Energy()      const;
     qchem::EnergyBreakdown EnergyTerms() const;
