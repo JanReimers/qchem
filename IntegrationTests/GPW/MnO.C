@@ -986,10 +986,14 @@ TEST(GPW_MnO, k222_Uni_Shub_Pol_Smear_Saved_FixedDHoldsItsAnchor)
     // Hamiltonian (~30 s here), and the owner audits both at its converged D.  RED ON REVERT, measured 2026-11-29: the relative pair rule
     // (4cb017f0 reverted) moves E1 -170 uHa; the per-block collocation instead of the k-fold (3c973a2b8) +0.67 uHa.
     const auto p=qchem::fixedD::MeasureDeck(deck, {}, /*withRoutes*/false);
-    EXPECT_NEAR(p.E1, -61.3325920728, 1e-8) << "the first iterate's energy at the vendored D";
+    // RE-JUDGED 2026-12-11 (lane A, pin 10; the static V_long route's quadrature floor on the absolute pair bound): E1 -61.3325920728 ->
+    // -61.3326010434 (-8.97 uHa).  The independent route at the same D (gpwprobe routing-audit, vlocEps + pairRoutingEps 1e-12) reads the new
+    // value 3.97 uHa high and so the old one 12.9 uHa: a correction; the 4 uHa left is this deck's vlocEps (accuracy 0: the no-target 1e-5).
+    // The state is no longer the new Hamiltonian's fixed point, so [F,D] at it rose 5.0e-8 -> 3.9e-5; not refreshed (the claim is the pin).
+    EXPECT_NEAR(p.E1, -61.3326010434, 1e-8) << "the first iterate's energy at the vendored D";
     // [F,D] 5.0161e-8 measured (the state's max|dD| 1e-8 convergence); a weak detector beside E1 (the routing revert moved it 0.07%).
     // Re-measured 2026-12-06 (lane A, exact resume row 1 measured at D_out, OpenWork [G7]): an exact resume's first row now reads
     // [F[D_out],D_out], one diagonalisation past the vendored D, where it read F[D_in] against the restored orbitals, 5.0224e-8.  The
     // MEASURE changed, not the state: E1 is unmoved.
-    EXPECT_NEAR(p.FD1, 5.016145e-8, 1e-3*5.016145e-8) << "the first iterate's [F,D] one diagonalisation past the vendored D";
+    EXPECT_NEAR(p.FD1, 3.915149e-5, 1e-3*3.915149e-5) << "the first iterate's [F,D] one diagonalisation past the vendored D";
 }

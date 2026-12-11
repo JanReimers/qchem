@@ -173,8 +173,14 @@ TEST(GPW_MnO2, Γ_Becke_U_Shub_Pol_Smear_Saved_FixedDHoldsItsAnchor)
     // at beckeEps 1e-9: -93.4359562600 (both admissions agree to 1.9e-8), so -5.6e-7, inside the deck's eps x atoms = 6e-6.  At 1e-6 the
     // tight admission read -93.4359401976 (+1.6e-5, 3x outside it): the case that set the default.  A warm restore: F at the saved D is far
     // from its fixed point on these grids, so [F,D] is large and E1 is the sharp detector.  Gate 1e-3 relative on [F,D]: roundoff in F is ~1e-13.
-    EXPECT_NEAR(p.E1, -93.4359568206, 1e-8) << "the first iterate's energy at the vendored D";
-    EXPECT_NEAR(p.FD1, 2.160819e-3, 1e-3*2.160819e-3) << "the first iterate's [F,D] at the vendored D";
+    // RE-JUDGED 2026-12-11 (lane A, pin 10; the static V_long route's quadrature floor on the absolute pair bound): E1 -93.4359568206 ->
+    // -93.4359748826 (-18.1 uHa), [F,D] 2.160819e-3 -> 2.157351e-3.  The independent route (vlocEps + pairRoutingEps 1e-12, the same D, old
+    // and new code agree to 3e-10) reads -93.4359589966: the old value was 2.2 uHa off, the new one 15.9 uHa.  A LOSS, and this deck's: it
+    // states x-0 rasters (the ball's minimum raster) and vlocEps 1e-7, and the absolute floor lifts V_long pairs onto the 18 Ha level, whose
+    // x-0 raster aliases them -- vlocEps 1e-12 alone takes it to 0.68 uHa, pairRoutingEps 1e-12 alone leaves 18 uHa.  The deck's stated
+    // raster choice, accepted by the controller 2026-12-11.  ~/Code/qchem6-runs/anchors/lane-a-pairrouting/ba/mno2_dD.*.
+    EXPECT_NEAR(p.E1, -93.4359748826, 1e-8) << "the first iterate's energy at the vendored D";
+    EXPECT_NEAR(p.FD1, 2.157351e-3, 1e-3*2.157351e-3) << "the first iterate's [F,D] at the vendored D";
 }
 
 // The DENSE-d basis (lane H's p5f3_dD, Mn d midpoints 0.56 ... 24.66, vendored): S's smallest eigenvalue is 6.75e-7, and the orthonormal frame

@@ -357,7 +357,10 @@ constexpr double kO2PulayCutoffFactor=8.0;
 //! stated cutoffFactor 16 / x 20.56 grid still reads -29.9988768 under the new routing (the ball is converged to 1e-11 between 8 and 16);
 //! the 11 uHa is the density raster at the pilot's new x 19.20 (Hartree delivered 1.4e-5 against the 2e-5 target, inside eps).  Against
 //! CP2K's converged -29.998767: 0.121 mHa (was 0.110), the auto densityEcut row's residual, not this change.
-constexpr double kO2PulayE=-29.9988878897;
+//! RE-JUDGED 2026-12-11 (lane A, pin 10; the static V_long route's quadrature floor on the absolute pair bound): -29.9988878897 ->
+//! -29.9988901527 (-2.26 uHa).  The independent route on an O2_box16 deck (vlocEps + pairRoutingEps 1e-12, at its converged D) reads the new
+//! code 54 nHa off: the old relative floor left V_long lean by ~2.3 uHa.  ~/Code/qchem6-runs/anchors/lane-a-pairrouting/judge/o2box.log.
+constexpr double kO2PulayE=-29.9988901527;
 //! The V_loc long routing tolerance the pilot's target derives (GridAccuracy::VlocEps, eps/10): the panel case states it too.
 constexpr double kO2PulayVlocEps=1e-6;
 } // namespace
