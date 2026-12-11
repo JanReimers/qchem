@@ -1408,8 +1408,9 @@ public:
     //! STATIC-EXTERNAL-FIELD pair->level assignment (LatticeSum1E face; the physics doc there).  The
     //! requirement is the HARMONIC rule 2 lnEps p beta/(p+beta) -- the exact ball that bounds the
     //! truncation SUMMAND e^{-G^2(1/4p+1/4beta)} of a pair p against a static field beta by eps -- floored
-    //! by the pair's OWN quadrature requirement (the relative rule, no field floor: the field term already
-    //! covers sharp fields, and a static field needs no density-side low-G floor).  Selection = coarsest
+    //! by the pair's OWN quadrature requirement (the density route's absolute bound \c PairRoutingEcut at the run's
+    //! pairRoutingEps, since 2026-12-11 -- it was the relative s ecut_0 p/(2 alpha_max); no field floor: the field term
+    //! already covers sharp fields, and a static field needs no density-side low-G floor).  Selection = coarsest
     //! satisfying, else finest present (same convention as PairLevel).
     //! (\c StaticFieldRoute carries the physics doc.)  For a pair of product exponent \a p.
     size_t StaticLevelForExponent(double p, const std::vector<double>& ecut_L, const StaticFieldRoute& f) const
@@ -1417,7 +1418,7 @@ public:
         assert(f.beta>0.0 && f.lnEps>0.0);
         size_t Lf=0;                                                       // finest present (the fallback)
         for (size_t l=1; l<ecut_L.size(); l++) if (ecut_L[l]>ecut_L[Lf]) Lf=l;
-        const double req=std::max(kRelSafety()*ecut_L[0]*p/(2.0*MaxExponent()),   // the pair's own quadrature
+        const double req=std::max(PairRoutingEcut(p, itsPGTol.pairRoutingEps),      // the pair's own quadrature (the density route's bound)
                                   2.0*f.lnEps*p*f.beta/(p+f.beta));             // static-field truncation
         size_t L=Lf;
         bool sat=false;

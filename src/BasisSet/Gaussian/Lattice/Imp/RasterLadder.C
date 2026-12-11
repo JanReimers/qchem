@@ -162,9 +162,15 @@ double GpwRasterLadder::PairCap(double ecut, double ecutRef, bool finest) const
     const double beta=itsRelFieldSharp>=0.0 ? itsRelFieldSharp : itsTol.fieldSharp*amax;   // the relative rule's field floor
     const double pmax=std::max(2.0*amax, beta);                                              // the tightest p_eff of any pair
     if (finest) return pmax;
-    const double cap = itsTol.relCutoff>0.0 ? ecut/itsTol.relCutoff
-                                            : ecut*2.0*amax/(itsRelCutoffSafety*ecutRef);
-    return std::min(pmax, cap);
+    // The tightest pair the routing can seat on a level of this cutoff: the inverse of its bound.  The ABSOLUTE rule (PairRoutingEcut,
+    // the density route and, since 2026-12-11, the static field's quadrature floor) seats p on ecut >= 2 p ln(1/eps), so p <= ecut /
+    // (2 ln(1/eps)); a grid-matching kappa (relCutoff) seats p on ecut >= kappa p.
+    // THE REFERENCE LEVEL (ecut = ecutRef) keeps the relative cap 2 alpha_max / s: its raster is also the uniform XC feed's (rho[D] at
+    // L0's points, the rung's pairs collocated onto it, XCRungFeed B), and every stated raster x (decks, saved states, the pilot's
+    // calibration) is measured against that cap.  Only the COARSE levels below it serve their own pairs alone.
+    if (itsTol.relCutoff>0.0) return std::min(pmax, ecut/itsTol.relCutoff);
+    if (ecut>=ecutRef)        return std::min(pmax, ecut*2.0*amax/(itsRelCutoffSafety*ecutRef));
+    return std::min(pmax, ecut/PairRoutingEcut(1.0, itsTol.pairRoutingEps));
 }
 
 std::shared_ptr<const PlaneWave::PW_Grid_Evaluator>
@@ -215,7 +221,10 @@ std::vector<GpwRasterLadder::LevelPlan> GpwRasterLadder::PlanLevels(const Recipr
         return P;
     }
     const double amax=itsAlphaMax, amin=itsAlphaMin;
-    const double ecoarse=efine*amin/amax;               // resolves the most-diffuse pair product (exponent 2*amin)
+    // The coarsest level that can hold a pair: the most diffuse product (exponent 2 amin) under the routing's bound -- the absolute rule
+    // seats it at 2 (2 amin) ln(1/eps), so a level below that receives no pair (lane A 2026-12-11; was the relative rule's efine amin/amax).
+    // A grid-matching kappa (relCutoff) keeps the relative floor.
+    const double ecoarse=itsTol.relCutoff>0.0 ? efine*amin/amax : PairRoutingEcut(2.0*amin, itsTol.pairRoutingEps);
     const double f=itsLadderFactor>1.0 ? itsLadderFactor : 4.0;
     double e=efine;
     while (e/f>=ecoarse)                                // factor-f coarsening down to the diffuse floor
