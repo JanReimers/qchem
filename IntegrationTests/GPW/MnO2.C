@@ -103,8 +103,13 @@ TEST(GPW_MnO2, Γ_U_Shub_Pol_Smear_Kerker_Pulay_Saved_eqExactResume_Panel_Long)
 // beside it says whether the new number is the right one (pin 10's instrument, in the same test).
 TEST(GPW_MnO2, Γ_U_Shub_Pol_Smear_Saved_FixedDHoldsItsAnchor_Long)   // ~6 min serial: setup 90 s + three Becke-mesh builds (OpenWork §4)
 {
-    const auto p=qchem::fixedD::MeasureDeck(qchem::panel::LoadDeck("MnO2_U0_ExactResume.json"), {});
-    EXPECT_NEAR(p.E1, -93.383386039, 1e-8) << "the first iterate's energy at the vendored D";
+    // The state was produced at beckeEps 1e-6; the default is 1e-7 since 2026-12-10, so the one stated difference is the partition's.
+    const auto p=qchem::fixedD::MeasureDeck(qchem::panel::LoadDeck("MnO2_U0_ExactResume.json"), {"grids.beckeEps"});
+    // RE-JUDGED 2026-12-10 (lane B, pin 10; the default beckeEps 1e-6 -> 1e-7, user 2026-12-10 "Tight admission, beckeEps 1e-7", after
+    // land46's tight P-set bound a3e0bf80e): at the vendored D, beckeEps -> 0 (1e-9, old and new admission agree to 3.3e-10) gives
+    // -93.3833860042; the default 1e-7 reads -93.3833860431 (-3.9e-8).  Was -93.383386039 (the old admission at 1e-6); the tight admission
+    // at 1e-6 read -93.3833865327 (-5.28e-7).  ~/Code/qchem6-runs/laneB-bisect/judge/.
+    EXPECT_NEAR(p.E1, -93.3833860431, 1e-8) << "the first iterate's energy at the vendored D";
     // [F,D] measured 2.1257e-8 (2026-11-29, serial).  Gate 1e-3 relative = 2e-11 absolute: roundoff in F's elements is ~1e-13 (O(1) entries,
     // summation order over ~1e4 terms), while a rule change worth 1e-7 Ha moves F, and so [F,D], by ~1e-8 -- three decades apart.
     // Re-measured 2026-12-06 (lane A, an exact resume's row 1 measured at D_out, OpenWork [G7]): 6.7031e-4, where the accelerator's read of
@@ -115,7 +120,9 @@ TEST(GPW_MnO2, Γ_U_Shub_Pol_Smear_Saved_FixedDHoldsItsAnchor_Long)   // ~6 min 
     // saved E to 2e-9 Ha in 5 iterations.  So the old 2e-8 was the own-eigenbasis artifact (a smeared restore re-diagonalises F[D_in], so the
     // orbitals ARE its eigenvectors; it sat far below the producer's own 9.2e-6), and 6.7e-4 is the honest stationarity of the output.  At
     // this size the 1e-3 band is 6.7e-7: E1 above is the sharp detector.
-    EXPECT_NEAR(p.FD1, 6.703099e-4, 1e-3*6.703099e-4) << "the first iterate's [F,D] one diagonalisation past the vendored D";
+    // Re-judged with E1 above (2026-12-10): 6.703099e-4 -> 6.701074e-4 at the default beckeEps 1e-7 (both admissions read 6.70e-4 at 1e-9;
+    // the tight one at 1e-6 read 6.666e-4, -0.55%).
+    EXPECT_NEAR(p.FD1, 6.701074e-4, 1e-3*6.701074e-4) << "the first iterate's [F,D] one diagonalisation past the vendored D";
     ASSERT_TRUE(p.routes);
     EXPECT_LT(std::fabs(p.routes->routingΔE), qchem::fixedD::kRoutingDelivered) << "the pair routing against every pair on the finest level";
 }
@@ -148,6 +155,26 @@ TEST(GPW_MnO2, Γ_Becke_U_Shub_Pol_Smear_Saved_PilotSeesTheBallRasterMissAtFixed
         EXPECT_TRUE(v.unstationary) << t.label << ": the demand is the STATIONARITY condition's (the energy meets: dE " << t.ΔE << ")";
     }
     ASSERT_GT(judged, 0u) << "the audit listed no raster term (V_long, Hartree) to judge";
+}
+
+// THE SHORT TIER'S BECKE-PARTITION PIN (lane B 2026-12-10, doc/OpenWork.md §3 "Tier escapes": the land46 partition gather).  The tight
+// P-set bound (a3e0bf80e) moved every fixed-D anchor on a periodic BECKE mesh by 1e-7 .. 5e-7, and no short gate went red: the short twin of the
+// NiO / MnO2 fixed-D gates (GPW_MnO.k222_Uni_..._FixedDHoldsItsAnchor) is a UNIFORM mesh, and the short Becke anchors gate at 1e-2 or on an
+// identity between two routes on one mesh.  This is the gate above's deck (the vendored dense-d state on the default Becke mesh), restored
+// and NOT iterated: its first iterate's E and [F,D] are a pure function of the partition, the rasters and the operators at that D.  A move is
+// re-judged by pin 10 (beckeEps -> 0 at the same D is the partition's own independent route), never refreshed.  ~2 min: one setup.
+TEST(GPW_MnO2, Γ_Becke_U_Shub_Pol_Smear_Saved_FixedDHoldsItsAnchor)
+{
+    // The deck restores WARM by design (the gate above's claim): the state is one of the six eps-1e-6 routes (Becke nR 80 L41, its own
+    // rasters), restored onto the ball's rasters and the default mesh.  Each stated, so any OTHER difference refuses.
+    const auto p=qchem::fixedD::MeasureDeck(qchem::panel::LoadDeck("MnO2_dD_BallRasters_FixedD.json"),
+        {"gpw.rasterX", "gpw.vlocRasterX", "gpw.xcRasterX", "grids.beckeEps", "grids.mesh", "grids.raster"}, /*withRoutes*/false);
+    // Measured 2026-12-10 (lane B) at the default beckeEps 1e-7: E1 -93.4359568206, [F,D] 2.160819e-3.  Judged (pin 10) against the same D
+    // at beckeEps 1e-9: -93.4359562600 (both admissions agree to 1.9e-8), so -5.6e-7, inside the deck's eps x atoms = 6e-6.  At 1e-6 the
+    // tight admission read -93.4359401976 (+1.6e-5, 3x outside it): the case that set the default.  A warm restore: F at the saved D is far
+    // from its fixed point on these grids, so [F,D] is large and E1 is the sharp detector.  Gate 1e-3 relative on [F,D]: roundoff in F is ~1e-13.
+    EXPECT_NEAR(p.E1, -93.4359568206, 1e-8) << "the first iterate's energy at the vendored D";
+    EXPECT_NEAR(p.FD1, 2.160819e-3, 1e-3*2.160819e-3) << "the first iterate's [F,D] at the vendored D";
 }
 
 // The DENSE-d basis (lane H's p5f3_dD, Mn d midpoints 0.56 ... 24.66, vendored): S's smallest eigenvalue is 6.75e-7, and the orthonormal frame

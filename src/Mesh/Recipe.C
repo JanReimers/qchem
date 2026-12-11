@@ -149,7 +149,28 @@ struct MeshParams
     //! members 2-4 bohr away, decaying as s^-5), and the weights agree with a far-gathered run to ~1e-7 only because members of
     //! comparable weight sit at comparable distances (common-mode cancellation).  So no far-field correction is applied.
     //!
-    //! What eps does, MEASURED ONCE on Si and MnO (lane B 2026-11-29; scratch gtests and logs in ~/Code/qchem6-runs/anchors/epsruling/):
+    //! WHAT THE BOUND GUARANTEES (rigorous; the derivation is at \c GatherBeckeImages): the P-set is admitted largest bound first until the
+    //! bounds left out sum below eps, so the denominator Sum P drops < eps ABSOLUTELY at every point.  That bounds each weight's error by
+    //! eps / Sum P, and it is NOT an energy bound: where the admitted set switches (a member's bound crossing the admission between
+    //! neighbouring points) w jumps by up to ~eps / Sum P, and a coarse atom-centred mesh integrates a partition with jumps poorly.  The
+    //! energy error that leaves is measured, not bounded (next paragraph), and it is not monotone in how many members are admitted: admitting
+    //! more at the same series stop (a left-out sum < 1e-3 eps) made it WORSE (beta-MnO2 dense-d +2.4e-5), because members near the gather's
+    //! edge enter with their P over an incomplete gathered set.
+    //!
+    //! THE CHOSEN DEFAULT, 1e-7 (user 2026-12-10, "Tight admission, beckeEps 1e-7"; was 1e-6).  MEASURED (lane B 2026-12-10, pin 10;
+    //! ~/Code/qchem6-runs/laneB-bisect/judge/): the first iterate at a vendored D, 6 threads, against the same D at eps 1e-9 (old and new
+    //! admission agree there to <= 1.9e-8; NiO at 1e-11 moves 2.6e-10), with the Becke mesh build's wall at 6 threads:
+    //!        deck (its eps -> 0 E1)                     eps 1e-6             1e-7                1e-8
+    //!        NiO AFM-II k222, free (-106.3510376727)    -1.39e-7  2.2 s      +4.2e-9   3.2 s     +6.6e-9   7.0 s
+    //!        beta-MnO2 r015, imposed (-93.3833860042)   -5.28e-7  1.8 s      -3.9e-8   3.7 s     -1.8e-9   7.0 s
+    //!        beta-MnO2 dense-d, imposed (-93.4359562600)  +1.6e-5  2.3 s      -5.6e-7   3.3 s     -1.1e-8   6.5 s
+    //!    The dense-d set (tight Mn d, alpha 36) carries the largest integrand into the jumps: at 1e-6 it missed its own run's target
+    //!    (eps 1e-6 x 6 atoms = 6e-6) by 3x, at 1e-7 it sits 10x inside.  The old per-member admission (~70 members per point, now 3-4) read
+    //!    +2.2e-8 / -3.5e-8 / -1.6e-6 at 1e-6: it under-spent eps, so the tight one moved every periodic Becke anchor (land46; the cloud
+    //!    box's periodic tier, 2026-12-10).  A gate that needs E to ~1e-8 of the exact partition states eps 1e-8 or 1e-9 (1e-9: NiO's build
+    //!    19.7 s, 1e-11: 77 s).
+    //! What eps does to the WEIGHTS and FORCES, measured on Si and MnO under the OLD per-member admission (lane B 2026-11-29, before a3e0bf80e;
+    //! not re-measured; scratch gtests and logs in ~/Code/qchem6-runs/anchors/epsruling/):
     //!  - JUMPS.  The kept set changes where r crosses a cell face (the shells centre on r's own cell) or an image crosses a screen,
     //!    and w jumps there.  The cell-face scan: random points 0.3-3 bohr from each atom projected onto each nearest face, w > 1e-6,
     //!    the jump across the face (the smooth slope removed):
@@ -168,15 +189,16 @@ struct MeshParams
     //!      MnO AFM-II, free, the (20, L11) mesh (2576 points), Mn 0.05 bohr off its site: at eps 1e-6 the FD is flat to 3e-9 for
     //!        h <= 1e-3 and crosses a step of ~4e-9 Ha from h = 3e-3 (7e-7 Ha/bohr there); at eps 1e-10 there is no step out to
     //!        h = 3e-3 (h^2 only) and it is flat to 2e-9.
-    //!    So a finite-difference gate states eps 1e-10.  An optimizer sees forces consistent with E to the floor, and E to ~1e-8 Ha.
+    //!    So a finite-difference gate states eps 1e-10.  An optimizer sees forces consistent with E to the floor (the energy's own distance
+    //!    from the eps -> 0 partition is the table at the top).
     //!  - THE ANSWER MOVES WITH eps (it is a different partition): the XC force by 9e-9 (Si) and 2.9e-8 (MnO) Ha/bohr from 1e-6 to 1e-10,
     //!    and partition-defined site moments by ~1e-7.  The uniform and Becke routes read the same partition, so they agree at any eps.
     //!  - The Chebyshev shells are invariant only under signed permutations of the lattice axes, so a FREE run is equivariant to the
     //!    jump scale under other operations (FCC primitive, hexagonal); an imposed run copies weights from its orbit representatives.
-    //! Default 1e-6: it holds the equivalent-site-share gate (site shares equal to 1e-8 relative) with a decade of margin, and 1e-5
+    //! The old default 1e-6 held the equivalent-site-share gate (site shares equal to 1e-8 relative) with a decade of margin, and 1e-5
     //! breaks it (the cost table in qcStructure's MakePeriodicBeckeMesh, 2026-08-20).  Was the env override GPW_BECKE_EPS read inside
     //! the mesh build; typed here (D-ENV step 5).
-    double      beckeEps  = 1.0e-6;
+    double      beckeEps  = 1.0e-7;
     //! \brief THE SITE PARTITION (\c PartitionRecipe): which fuzzy cells an atom-centred mesh's weights, its weight response and its site
     //! shares are made of.  Default today's Becke partition.  Read only by the mesh factory.
     PartitionRecipe partition;
