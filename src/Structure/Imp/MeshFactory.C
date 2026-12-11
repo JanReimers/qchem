@@ -232,7 +232,7 @@ qcMesh::Mesh MakePeriodicBeckeMesh(const UnitCell& cell, const qcMesh::MeshParam
     // 1e-8 RELATIVE, a partition property and far sharper than any integration test); it holds at 1e-6 and
     // breaks at 1e-5, so the default keeps a full decade of margin against the gate that actually bites.
     // Unlike the Phi-table 4.6x this is a TOLERANCE trade, not a bit-identical restructuring -- the weights
-    // do move, at ~1e-6 relative.  The value is MeshParams::beckeEps (default 1e-6); the environment override QCHEM_BECKE_EPS
+    // do move, at ~1e-6 relative.  The value is MeshParams::beckeEps (default 1e-7 since 2026-12-10, its record says why); the environment override QCHEM_BECKE_EPS
     // (old name GPW_BECKE_EPS, deprecated) is applied where the facade builds the parameters (BeckeXCParams), not here.
     const double eps=mp.beckeEps;
     assert(k>=0);

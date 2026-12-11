@@ -57,9 +57,16 @@ TEST(GPW_NiO, k222_Pol_Smear_Kerker_Pulay_Null_Saved_RestoresOnItsOwnHistory_Pan
     ASSERT_FALSE(E.empty());
     std::printf("[Q-R] iterations %zu  first iterate %.12f  E %.12f\n", used, E.front(), calc->Result()->Energy());
     // The FIRST iterate (CLAUDE.md: pin a restart's first iterate): the restored D's energy on these grids, before any mixing.
-    EXPECT_NEAR(E.front(), -106.3510376504, 1e-8) << "the first iterate of the warm restore";
+    // The same D as the fixed-D twin below, the same re-judge:
+    // RE-JUDGED 2026-12-10 (lane B, pin 10; the default beckeEps 1e-6 -> 1e-7, user 2026-12-10 "Tight admission, beckeEps 1e-7", after
+    // land46's tight P-set bound a3e0bf80e): at the vendored D, beckeEps -> 0 (1e-9, old and new admission agree to 3.6e-10; 1e-11 to
+    // 2.6e-10) gives -106.3510376727; the default 1e-7 reads -106.3510376685 (+4.2e-9).  Was -106.3510376504 (the old admission at 1e-6);
+    // the tight admission at 1e-6 read -106.3510378118 (-1.39e-7).  ~/Code/qchem6-runs/laneB-bisect/judge/.
+    EXPECT_NEAR(E.front(), -106.3510376685, 1e-8) << "the first iterate of the warm restore";
     EXPECT_GE(used, 2u) << "a moved density cannot be certified at iteration 1 (row 4 stopped there, 147 nHa high)";
-    EXPECT_NEAR(calc->Result()->Energy(), -106.3510376538, 1e-8) << "the fixed point on these grids (pairRoutingEps 1e-12 route: -106.3510376568)";
+    // Re-judged with the first iterate above (2026-12-10, lane B, pin 10): -106.3510376538 -> -106.3510376720 at the default beckeEps 1e-7
+    // (the first iterate's +4.2e-9 from eps -> 0, carried to the fixed point; 8 iterations at 6 threads, as before).
+    EXPECT_NEAR(calc->Result()->Energy(), -106.3510376720, 1e-8) << "the fixed point on these grids";
     const auto mu=calc->LastIterateTerms().charge.siteMoments;
     ASSERT_EQ(mu.size(), 4u) << "one Becke basin per site (Ni, Ni, O, O)";
     EXPECT_NEAR(mu[0],  1.376, 0.01) << "AFM-II survives the restore";
@@ -76,11 +83,16 @@ TEST(GPW_NiO, k222_Pol_Smear_Saved_FixedDHoldsItsAnchor_Long)   // ~15 min seria
     const auto p=qchem::fixedD::MeasureDeck(qchem::panel::LoadDeck("NiO_k222_MagneticInsulator_WarmRestore.json"),
         // the deck restores WARM by design (its panel twin's claim): the producer ran the pilot (accuracy 1e-5, its sized rasters, ball
         // x4) before pairRoutingEps was recorded; the deck states its grids and no target.  Each stated, so any OTHER difference refuses.
-        {"grids.cutoffFactor", "grids.raster", "gpw.accuracyEps", "gpw.pairRoutingEps", "gpw.relFieldSharp", "gpw.vlocRasterX"});
-    EXPECT_NEAR(p.E1, -106.3510376504, 1e-8) << "the first iterate's energy at the vendored D";
+        {"grids.beckeEps", "grids.cutoffFactor", "grids.raster", "gpw.accuracyEps", "gpw.pairRoutingEps", "gpw.relFieldSharp", "gpw.vlocRasterX"});
+    // RE-JUDGED 2026-12-10 (lane B, pin 10; the default beckeEps 1e-6 -> 1e-7, user 2026-12-10 "Tight admission, beckeEps 1e-7", after
+    // land46's tight P-set bound a3e0bf80e): at the vendored D, beckeEps -> 0 (1e-9, old and new admission agree to 3.6e-10; 1e-11 to
+    // 2.6e-10) gives -106.3510376727; the default 1e-7 reads -106.3510376685 (+4.2e-9).  Was -106.3510376504 (the old admission at 1e-6);
+    // the tight admission at 1e-6 read -106.3510378118 (-1.39e-7).  ~/Code/qchem6-runs/laneB-bisect/judge/.
+    EXPECT_NEAR(p.E1, -106.3510376685, 1e-8) << "the first iterate's energy at the vendored D";
     // [F,D] measured 3.0553e-5 (2026-11-29, serial): a WARM restore onto other grids, so F at the saved D is off its fixed point by that.
     // Gate 1e-3 relative: roundoff in F is ~1e-13, a rule change worth 1e-7 Ha moves [F,D] by ~1e-8 -- inside 3e-8, so the E1 pin is the sharper one.
-    EXPECT_NEAR(p.FD1, 3.0553e-5, 1e-3*3.0553e-5) << "the first iterate's [F,D] at the vendored D";
+    // Re-judged with E1 above (2026-12-10): 3.0553e-5 -> 3.050199e-5 at the default beckeEps 1e-7 (6 threads).
+    EXPECT_NEAR(p.FD1, 3.050199e-5, 1e-3*3.050199e-5) << "the first iterate's [F,D] at the vendored D";
     ASSERT_TRUE(p.routes);
     EXPECT_LT(std::fabs(p.routes->routingΔE), qchem::fixedD::kRoutingDelivered) << "the pair routing against every pair on the finest level";
 }

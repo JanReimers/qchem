@@ -421,10 +421,11 @@ TEST(GPW_O2Box, Γ_Becke_Imp_M3_Pulay_PilotSizesTheRaster)
     std::cout<<"[table store] O2: rounds "<<cost.rounds<<"; ledger: quadratures "<<quadratures<<", Phi "<<phi<<"; stores: Phi "<<cost.phiBuilds<<std::endl;
     // FOUR distinct meshes since the angular look-ahead (lane S 2026-12-03, the NaF PBE tier escape): the run's (40, L29), its two rungs up
     // (L35, nR 60), and the angular rung PAST L35 (L41) that a first angular measurement now reads its ratio from -- each still built once.
-    // FIVE since the gather's tight P-set bound (lane B 2026-12-08; the weights moved at the eps level, E by 2.7e-9): round 0's angular tail
-    // estimate reads 5.4e-7 (was 1.9e-7), so round 1's look-ahead goes one rung further, L47.  The claim is unchanged: each distinct mesh once.
-    EXPECT_EQ(quadratures, 5u) << "the run's mesh, its two rungs and the angular look-ahead's two (L41, L47), each built once over the 2 rounds";
-    EXPECT_EQ(phi, 5u) << "one block on each of the five point sets, built once";
+    // FOUR again since the default beckeEps 1e-7 (lane B 2026-12-10): the gather's tight P-set bound at eps 1e-6 (2026-12-08) had raised round
+    // 0's angular tail estimate to 5.4e-7 (from 1.9e-7) and sent round 1's look-ahead one rung further (L47, five meshes); at 1e-7 the
+    // partition's jumps fall back under the climb's differences and the pilot builds the four it did before.  Each distinct mesh once.
+    EXPECT_EQ(quadratures, 4u) << "the run's mesh, its two rungs and the angular look-ahead's, each built once over the 2 rounds";
+    EXPECT_EQ(phi, 4u) << "one block on each of the four point sets, built once";
     EXPECT_EQ(cost.phiBuilds, phi) << "every table went through the run's stores";
     EXPECT_EQ(cost.retiredPhiStoresAlive, 0u) << "the pilot's end frees the rungs' tables";
     // 2026-11-02 (the density ball judged): the raster settles in round 1 as before, but the ball doubles in every round and the pilot's
@@ -496,10 +497,10 @@ TEST(GPW_O2Box, Γ_Becke_Imp_M3_Pulay_PilotRebuildsItsReferencesWhenRetentionSay
     const size_t quadratures=calls("setup: XC quadrature build (mesh + fold are its children)"), phi=calls("setup: XC-mesh Phi tables");
     std::cout<<"[table store] O2 rebuild: rounds "<<cost.rounds<<"; ledger: quadratures "<<quadratures<<", Phi "<<phi<<std::endl;
     ASSERT_EQ(cost.rounds, 2);
-    // Since the gather's tight P-set bound (lane B 2026-12-08) round 0's tail estimate (5.4e-7, was 1.9e-7) no longer lets the confirming
-    // round carry the look-ahead: round 1 rebuilds L41 and looks one rung further (L47).
-    EXPECT_EQ(quadratures, 1u+2u*2u+1u+2u) << "the run's points kept, each round's two rung meshes rebuilt, round 0's look-ahead, round 1's two";
-    EXPECT_EQ(phi, 1u+2u*2u+1u+2u);
+    // At the default beckeEps 1e-7 (lane B 2026-12-10) the confirming round carries the look-ahead again, as before the tight P-set bound
+    // (at eps 1e-6 that bound's partition sent round 1 one rung further, L47: eight builds).
+    EXPECT_EQ(quadratures, 1u+2u*2u+1u) << "the run's points kept, each round's two rung meshes rebuilt, round 0's look-ahead once (the confirming rounds carry it)";
+    EXPECT_EQ(phi, 1u+2u*2u+1u);
     EXPECT_EQ(cost.retiredPhiStoresAlive, 0u) << "a rebuilt reference's tables are freed with it";
     EXPECT_NEAR(R->Energy(), kO2PulayE, 1e-6) << "retention moves no number";
 }
