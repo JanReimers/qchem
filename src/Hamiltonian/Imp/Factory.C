@@ -395,12 +395,31 @@ namespace qchem::Hamiltonian
         return XCChoice{.parts=MakeXCParts(xc)};
     }
 
+    //! A handed-in molecular share, checked against this call's inputs (\c RequireBuiltFrom THROWS on any difference) and reported where the
+    //! build rows would be, when a Hamiltonian before this one filled it; passed through untouched when it is empty (this one fills it) or null.
+    static std::shared_ptr<MolecularXCShare> CheckedShare(std::shared_ptr<MolecularXCShare> share, const qcMesh::MeshParams& mp,
+                                                          const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry)
+    {
+        if (!share || !share->quadrature) return share;
+        const XCQuadrature& q=*share->quadrature;
+        RequireBuiltFrom(q, mp, meshMaker, symmetry);
+        const bool withFit=share->delta || share->repDelta;
+        {
+            qchem::report::Scope here("nonlinearMesh");
+            qchem::report::Set("xcQuadrature", "handed in, built by "+q.builtBy);
+            qchem::report::Set("deltaFit", withFit ? "handed in with its Phi tables" : "not built yet");
+        }
+        std::cout<<"[XC quadrature] handed in, built by "<<q.builtBy<<" ("<<q.quadrature.size()<<" points"
+                 <<(withFit ? ", with its δ fit and Phi tables" : "")<<"): not rebuilt"<<std::endl;
+        return share;
+    }
+
     rHamiltonian* Factory(SpinGroup p, const st_t& st, const XCFunctional& xc, const qcMesh::MeshParams& mp, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry, const rbs_t* bs,
-                          const CoulombFitSlot<double>& coulombFit, XCRoute fit, const CoulombRoute& coulomb)
+                          const CoulombFitSlot<double>& coulombFit, XCRoute fit, const CoulombRoute& coulomb, std::shared_ptr<MolecularXCShare> share)
     {
         RequireAdmitted(*st,fit.fit,mp);
         RequireAdmitted(*st,coulomb,mp,fit.fit);
-        MolecularTermContext ctx(st, bs, mp, meshMaker, symmetry);   // ONE per Hamiltonian: the XC quadrature + δ fit both terms share (P2)
+        MolecularTermContext ctx(st, bs, mp, meshMaker, symmetry, CheckedShare(std::move(share), mp, meshMaker, symmetry));   // ONE per Hamiltonian: the XC quadrature + δ fit both terms share (P2)
         return new Ham_DFT(ctx, MakeXCChoice(xc), fit, coulomb, coulombFit, p);
     }
 
@@ -428,11 +447,11 @@ namespace qchem::Hamiltonian
     // delegate to the single build site above -- so the Model token never leaks past here, and the DFT
     // build logic is NOT duplicated between this and the XCFunctional resolver.
     rHamiltonian* Factory(Model m,SpinGroup p,const st_t& st, const qcMesh::MeshParams& mp, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry, const rbs_t* bs,
-                          const CoulombFitSlot<double>& coulombFit, double xalpha, XCRoute fit, const CoulombRoute& coulomb)
+                          const CoulombFitSlot<double>& coulombFit, double xalpha, XCRoute fit, const CoulombRoute& coulomb, std::shared_ptr<MolecularXCShare> share)
     {
         if (m==Model::HF) return FactoryHF(p, st, mp, meshMaker, symmetry, bs, coulombFit, coulomb);   // exact J, or RI-J HF
         if (!IsDFT(m)) return Factory(m,p,st);                       // the other non-DFT models: mp/bs/xalpha unused
-        return Factory(p, st, ModelToXC(m,xalpha), mp, meshMaker, symmetry, bs, coulombFit, fit, coulomb);    // DFT: Model -> XCFunctional -> Hamiltonian
+        return Factory(p, st, ModelToXC(m,xalpha), mp, meshMaker, symmetry, bs, coulombFit, fit, coulomb, std::move(share));    // DFT: Model -> XCFunctional -> Hamiltonian
     }
 
     // Convenience: the Slater-Xalpha functional by alpha alone.
@@ -445,12 +464,12 @@ namespace qchem::Hamiltonian
     // Pseudopotential front door: the all-electron nuclear attraction -> GTH local + KB nonlocal PP, LDA XC.
     rHamiltonian* Factory(SpinGroup p, const st_t& st, const std::string& element, int valence,
                          const qcMesh::MeshParams& mp, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry, const rbs_t* bs, const CoulombFitSlot<double>& coulombFit, XCRoute fit,
-                         const CoulombRoute& coulomb, const XCFunctional& xc)
+                         const CoulombRoute& coulomb, const XCFunctional& xc, std::shared_ptr<MolecularXCShare> share)
     {
         RequireAdmitted(*st,fit.fit,mp);
         RequireAdmitted(*st,coulomb,mp,fit.fit);
         const Pseudopotential::GTH_PP gth=Pseudopotential::GetGTH(element,"LDA",valence);
-        MolecularTermContext ctx(st, bs, mp, meshMaker, symmetry);
+        MolecularTermContext ctx(st, bs, mp, meshMaker, symmetry, CheckedShare(std::move(share), mp, meshMaker, symmetry));
         return new Ham_PP(ctx, std::make_shared<const Pseudopotential::HGH_LocalPotential>(gth.local),
                           std::make_shared<const Pseudopotential::HGH_SeparablePotential>(gth.nonlocal), MakeXCChoice(xc), fit, coulomb, coulombFit, p);
     }
@@ -458,7 +477,7 @@ namespace qchem::Hamiltonian
     // Multi-species pseudopotential front door: per-Z router PP so each atom gets its own GTH pseudopotential.
     rHamiltonian* Factory(SpinGroup p, const st_t& st, const Pseudopotential::PseudopotentialSet& pp,
                          const qcMesh::MeshParams& mp, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry, const rbs_t* bs, const CoulombFitSlot<double>& coulombFit, XCRoute fit,
-                         const CoulombRoute& coulomb, const XCFunctional& xc)
+                         const CoulombRoute& coulomb, const XCFunctional& xc, std::shared_ptr<MolecularXCShare> share)
     {
         RequireAdmitted(*st,fit.fit,mp);
         RequireAdmitted(*st,coulomb,mp,fit.fit);
@@ -467,7 +486,7 @@ namespace qchem::Hamiltonian
         for (const auto& [element, q] : species)
             sep->Add(thePeriodicTable().GetZ(element),
                      std::make_shared<const Pseudopotential::HGH_SeparablePotential>(Pseudopotential::GetGTH(element,pp.Functional(),q).nonlocal));
-        MolecularTermContext ctx(st, bs, mp, meshMaker, symmetry);
+        MolecularTermContext ctx(st, bs, mp, meshMaker, symmetry, CheckedShare(std::move(share), mp, meshMaker, symmetry));
         return new Ham_PP(ctx, Pseudopotential::MakeMultiSpeciesLocal(species, pp.Functional()), std::move(sep), MakeXCChoice(xc), fit, coulomb,
                           coulombFit, p);
     }

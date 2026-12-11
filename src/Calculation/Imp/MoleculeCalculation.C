@@ -185,7 +185,10 @@ void MoleculeCalculation::BuildGraph()
     decltype(itsHam.get()) ham=nullptr;
     {
         rpt::Scope hamiltonian("hamiltonian");
-        ham = MakeHamiltonianOn(itsSetup->quadratureMesh);
+        // A FRESH share per build: this Hamiltonian fills it on this mesh and basis, and the same-mesh references read it.
+        itsXCShare=std::make_shared<qchem::Hamiltonian::MolecularXCShare>();
+        itsXCShare->owner="the run Hamiltonian";
+        ham = MakeHamiltonianOn(itsSetup->quadratureMesh, itsSetup->opts.coulomb, itsCoulombFit, nullptr, itsXCShare);
     }
     {
         rpt::Section basis("basis");
@@ -660,7 +663,7 @@ MoleculeCalculation::CoulombAuditResult MoleculeCalculation::CoulombAudit(const 
                 return std::shared_ptr<const BasisSet::rFIT_CD_ABS>(G::CoulombFitFromFile(reference.auxBasis+".bsd", reference.auxBasis, itsStructure.get(),
                     G::Engine::MnD, m.angular==Angular::Spherical ? G::Angular::Spherical : G::Angular::Cartesian));
             });
-        const std::unique_ptr<H::rHamiltonian> ref(MakeHamiltonianOn(itsSetup->quadratureMesh, reference, slot, itsMeshSymmetry.get()));
+        const std::unique_ptr<H::rHamiltonian> ref(MakeHamiltonianOn(itsSetup->quadratureMesh, reference, slot, itsMeshSymmetry.get(), itsXCShare));
         itsHam->RefreshForDensity(itsBasis, d);
         ref->RefreshForDensity(itsBasis, d);
         const EnergyBreakdown eRun=itsHam->GetTotalEnergy(d), eRef=ref->GetTotalEnergy(d);
@@ -697,7 +700,8 @@ qchem::Hamiltonian::rHamiltonian* MoleculeCalculation::MakeHamiltonianOn(const q
 }
 qchem::Hamiltonian::rHamiltonian* MoleculeCalculation::MakeHamiltonianOn(const qcMesh::MeshParams& mesh, const qchem::Hamiltonian::CoulombRoute& coulomb,
                                                                          const qchem::Hamiltonian::CoulombFitSlot<double>& fit,
-                                                                         const qcMesh::SymmetrySource* symmetry) const
+                                                                         const qcMesh::SymmetrySource* symmetry,
+                                                                         std::shared_ptr<qchem::Hamiltonian::MolecularXCShare> share) const
 {
     const RunOptions& opts=itsSetup->opts;
     const qcMesh::SymmetrySource& sym = symmetry ? *symmetry : *itsMeshSymmetry;
@@ -706,16 +710,17 @@ qchem::Hamiltonian::rHamiltonian* MoleculeCalculation::MakeHamiltonianOn(const q
         qchem::Hamiltonian::XCFunctional xc=qchem::Hamiltonian::ModelToXC(*opts.model, opts.xalpha);
         xc.exactExchange=opts.exactExchange.value_or(0.0);   // the hybrid (policy Hybrid admitted it)
         return qchem::Hamiltonian::Factory(opts.spin, itsStructure, *itsSetup->pp, mesh, *itsMeshMaker, sym, itsBasis, fit, {opts.vxcFit, opts.xcRho},
-                                           coulomb, xc);
+                                           coulomb, xc, std::move(share));
     }
     if (opts.exactExchange)   // a hybrid: the DFT model's functional with its exact-exchange fraction (policy Hybrid admitted only DFT models)
     {
         qchem::Hamiltonian::XCFunctional xc=qchem::Hamiltonian::ModelToXC(*opts.model, opts.xalpha);
         xc.exactExchange=*opts.exactExchange;
-        return qchem::Hamiltonian::Factory(opts.spin, itsStructure, xc, mesh, *itsMeshMaker, sym, itsBasis, fit, {opts.vxcFit, opts.xcRho}, coulomb);
+        return qchem::Hamiltonian::Factory(opts.spin, itsStructure, xc, mesh, *itsMeshMaker, sym, itsBasis, fit, {opts.vxcFit, opts.xcRho}, coulomb,
+                                           std::move(share));
     }
     return qchem::Hamiltonian::Factory(*opts.model, opts.spin, itsStructure, mesh, *itsMeshMaker, sym, itsBasis, fit, opts.xalpha,
-                                       {opts.vxcFit, opts.xcRho}, coulomb);
+                                       {opts.vxcFit, opts.xcRho}, coulomb, std::move(share));
 }
 
 // THE COULOMB-FIT CHECK (policy CoulombFitResidual; OpenWork "The Coulomb-fit default is a hidden policy", lane S 2026-11-21; the
@@ -783,7 +788,7 @@ void MoleculeCalculation::CheckCoulombFit(const qchem::ChargeDensity::rDM_CD* d,
         H::CoulombRoute deltaRoute=opts.coulomb; deltaRoute.fit=H::CoulombFit::Delta; deltaRoute.auxBasis.clear();
         deltaRoute.metric=H::CoulombMetric::Auto; deltaRoute.constraint=H::ChargeConstraint::Auto;   // the Gaussian fit's axes (V-FIT-AXES) are not the δ route's
         const H::CoulombFitSlot<double> none;   // the delta route reads no fit basis
-        const std::unique_ptr<H::rHamiltonian> ref(MakeHamiltonianOn(itsSetup->quadratureMesh, deltaRoute, none));
+        const std::unique_ptr<H::rHamiltonian> ref(MakeHamiltonianOn(itsSetup->quadratureMesh, deltaRoute, none, nullptr, itsXCShare));   // the run's mesh + Φ
         ref->RefreshForDensity(itsBasis, d);
         Jdelta=eee(*ref);
         itsHam->RefreshForDensity(itsBasis, d);   // a read of the run's own Hartree at d (every iteration refreshes it again)

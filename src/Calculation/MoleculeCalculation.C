@@ -243,10 +243,12 @@ private:
     //! The same with the mesh source \a symmetry in place of the point's (the fold audit's reference).
     qchem::Hamiltonian::rHamiltonian* MakeHamiltonianOn(const qcMesh::MeshParams& mesh, const qcMesh::SymmetrySource& symmetry) const;
     //! The same with the Hartree route \a coulomb and its fit slot \a fit in place of the setup's (the Coulomb-fit check's δ reference), and
-    //! the mesh source \a symmetry when given (null: the point's).
+    //! the mesh source \a symmetry when given (null: the point's).  \a share: the run's built XC quadrature and δ fit (\c itsXCShare), handed
+    //! only to a Hamiltonian on the run's own mesh, ops and basis (the factory throws otherwise); null = it builds its own.
     qchem::Hamiltonian::rHamiltonian* MakeHamiltonianOn(const qcMesh::MeshParams& mesh, const qchem::Hamiltonian::CoulombRoute& coulomb,
                                                         const qchem::Hamiltonian::CoulombFitSlot<double>& fit,
-                                                        const qcMesh::SymmetrySource* symmetry=nullptr) const;
+                                                        const qcMesh::SymmetrySource* symmetry=nullptr,
+                                                        std::shared_ptr<qchem::Hamiltonian::MolecularXCShare> share=nullptr) const;
     //! The audit body: the run against the Hamiltonian on \a reference built under \a symmetry, named \a referenceName, under \a title
     //! (the console's) in a reference run started \a by that audit (\c report::SubRun: "meshAudit" | "foldAudit").
     GridAuditResult AuditAgainst(const qcMesh::MeshParams& reference, const qcMesh::SymmetrySource& symmetry, const std::string& referenceName,
@@ -343,6 +345,11 @@ private:
     //! fills it and every later one (the pilot ladder's rungs, the final build, an audit reference) reads it, so they share its metric
     //! and inverse.  It owns no mesh, and this point's structure and basis never change, so it is a pure function of fixed inputs.
     qchem::Hamiltonian::CoulombFitSlot<double> itsCoulombFit;
+    //! THE RUN HAMILTONIAN'S XC QUADRATURE AND δ FIT (with its Φ tables), filled when \c BuildGraph builds the run's Hamiltonian and handed
+    //! to every reference on the SAME mesh, ops and basis (the Coulomb-fit check, the Coulomb audit) so they do not rebuild them (OpenWork §4,
+    //! lane S 2026-12-11: TeF6 built its (50, 17) mesh and tables 3 times).  Replaced at every \c BuildGraph, so a raised pilot rung or a
+    //! session step never reads the last mesh's; a pure function of fixed inputs, never density state.
+    std::shared_ptr<qchem::Hamiltonian::MolecularXCShare> itsXCShare;
     //! A SALC run's UNSYMMETRIZED basis (the adapted one keeps it alive too; null without symmetry): its shells identify a saved
     //! state (RecordState), which a SALC block, a combination of them, cannot report.
     std::shared_ptr<const BasisSet::Real_BS> itsAoBasis;
