@@ -166,7 +166,7 @@ TEST(IonicSADSeed, AMixedValenceSeedIsTheSumOfItsChargeStates)
     const std::vector<int> t=IonicSADTargets(box.st.get(), kMnQ7);
     for (bool polarized : {false,true})
     {
-        std::unique_ptr<tChargeDensity<dcmplx>> full;
+        std::unique_ptr<ρ> full;
         if (polarized) full=std::make_unique<PolarizedSeedCD>(box.fitCD, box.lat.GetUnitCell(), kMnQ7, t);
         else           full=std::make_unique<SeedCD>(box.fitCD, box.lat.GetUnitCell(), kMnQ7, t);
         // The library radials integrate to their charge state only to ~1e-2 (the diffuse O2- entry: measured 45.016
@@ -182,7 +182,7 @@ TEST(IonicSADSeed, AMixedValenceSeedIsTheSumOfItsChargeStates)
         for (int i=0;i<3;i++) if (inB[i]) tB.push_back(t[i]);
         ASSERT_FALSE(tB.empty());
         auto cA=Cell(inA,true), cB=Cell(inB,false);
-        auto seed=[&](const UnitCell* c, const std::vector<int>& tt)->std::unique_ptr<tChargeDensity<dcmplx>>
+        auto seed=[&](const UnitCell* c, const std::vector<int>& tt)->std::unique_ptr<ρ>
         {
             if (polarized) return std::make_unique<PolarizedSeedCD>(box.fitCD, *c, kMnQ7, tt);
             return std::make_unique<SeedCD>(box.fitCD, *c, kMnQ7, tt);
@@ -265,7 +265,7 @@ TEST(SADSeed, ItsChargeIsTheElectronCountTheDunlapFitIsConstrainedTo)
     const std::unique_ptr<BasisSet::Real_BS> bs(BasisSet::Gaussian::Factory(BasisSet::Gaussian::BasisSetData::DZVP, &oh,
                                                 BasisSet::Gaussian::Engine::MnD, BasisSet::Gaussian::Angular::Cartesian));
     const Molecule_EC ec(10);
-    const std::unique_ptr<tChargeDensity<double>> seed(MakeSeedDensity(SeedStrategy::SAD, bs.get(), &oh, &ec, kSeedMesh,
+    const std::unique_ptr<ρ> seed(MakeSeedDensity(SeedStrategy::SAD, bs.get(), &oh, &ec, kSeedMesh,
                                                                        StructureMeshMaker<Molecule>(std::make_shared<const Molecule>(oh)), SeedKey{},
                                                                        DensityMaker(RhoRoute::PivotedCholesky)));
     ASSERT_TRUE(seed);
@@ -292,7 +292,7 @@ TEST(SADSeed, APolarizedRunPlantsItsHundPairsAtItsStatedMoment)
         const std::unique_ptr<BasisSet::Real_BS> bs(BasisSet::Gaussian::Factory(BasisSet::Gaussian::BasisSetData::DZVP, &m,
                                                     BasisSet::Gaussian::Engine::MnD, BasisSet::Gaussian::Angular::Cartesian));
         const Molecule_EC ec(nUp, nDn);
-        return std::unique_ptr<tChargeDensity<double>>(MakeSeedDensity(SeedStrategy::SAD, bs.get(), &m, &ec, kSeedMesh,
+        return std::unique_ptr<ρ>(MakeSeedDensity(SeedStrategy::SAD, bs.get(), &m, &ec, kSeedMesh,
                                                                        StructureMeshMaker<Molecule>(std::make_shared<const Molecule>(m)), SeedKey{},
                                                                        DensityMaker(RhoRoute::PivotedCholesky), polarized));
     };
@@ -350,7 +350,7 @@ TEST(SADSeed, AOneElectronDoubletSeedsAnEmptyMinorityChannel)
     const auto seedOf=[&](bool polarized)
     {
         const Molecule_EC ec(1, 0);
-        return std::unique_ptr<tChargeDensity<double>>(MakeSeedDensity(SeedStrategy::SAD, bs.get(), &h, &ec, kSeedMesh,
+        return std::unique_ptr<ρ>(MakeSeedDensity(SeedStrategy::SAD, bs.get(), &h, &ec, kSeedMesh,
                                                                        StructureMeshMaker<Molecule>(std::make_shared<const Molecule>(h)), SeedKey{},
                                                                        DensityMaker(RhoRoute::PivotedCholesky), polarized));
     };

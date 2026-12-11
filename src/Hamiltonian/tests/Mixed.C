@@ -66,7 +66,7 @@ public:
         if (!whole) throw std::logic_error("StubHF: no whole basis");
         return ReadOnly<hmat_t<double>>(hmat_t<double>(itsM));
     }
-    virtual void RefreshForDensity(const rbs_t*, const rChargeDensity*) const override {++refreshes;}
+    virtual void RefreshForDensity(const rbs_t*, const ρ*) const override {++refreshes;}
     virtual void GetEnergy(EnergyBreakdown& e, const rDM_CD*) const override {e.Add("Eee", 1.25, EnergyRole::Potential, 2.5);}
     virtual std::ostream& Write(std::ostream& os) const override {return os << "StubHF";}
     mutable int refreshes=0;

@@ -17,7 +17,7 @@ module;
 // nature of that something changes depending on details of the basis set."*  ⇒ The right long-term answer
 // is a return type that varies with the basis without naming the representation -- the same question
 // `doc/CleanupCandidates.md` D2 asks from the other end ("why is a FourierCD different from a
-// tChargeDensity?"), governed by the PW-fitting-uniform-interface pin.  Until that lands, the visibility
+// ρ?"), governed by the PW-fitting-uniform-interface pin.  Until that lands, the visibility
 // is the deliverable: a module named for what it is, where anyone can see who depends on it.
 export module qchem.BasisSet.GMap;
 import std.compat;

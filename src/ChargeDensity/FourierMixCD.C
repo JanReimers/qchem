@@ -18,7 +18,7 @@
 // the aliasing that dropped integral rho_grid to 2.4 under linear mixing.
 export module qchem.ChargeDensity.FourierMixCD;
 import std.compat;
-export import qchem.ChargeDensity;                 // tChargeDensity<dcmplx>
+export import qchem.ChargeDensity;                 // ρ
 export import qchem.BasisSet.RasterDensityProjector; // RasterValuedField: the mix's raw-raster shadow, as the raster projector asks it (R1.0n/o)
 export import qchem.ReciprocalLattice;             // ReciprocalLattice (|G| for f_K, the Coulomb kernel for V_H)
 import qchem.BasisSet.Orbital_DFT_IBS;                      // cFIT_CD_ABS / cFIT_SF_ABS (the FourierDensity face args)
@@ -34,7 +34,7 @@ export namespace qchem::ChargeDensity
 //! not here: a G-space mixer owns its running field and builds one of these as the PRESENTATION of it each
 //! step (Internal/FieldMixer.C: KerkerStep).
 class FourierMixCD
-    : public virtual tChargeDensity<dcmplx>
+    : public virtual ρ
     , public virtual BasisSet::AnalyticFourier   //!< my Fourier components, the field capability a G-space projector asks (V-ONE-OF-N 3b)
     , public virtual BasisSet::RasterValuedField //!< my raw-raster shadow, the field capability the raster projector asks (R1.0n/o)
     , public virtual cDM_Sourced_CD   //!< the DM-backed density this field was mixed FROM (see the face)
@@ -81,12 +81,12 @@ public:
     //! \copydoc cDM_Sourced_CD::XCCorrection
     //! Built by \c KerkerMix in the same loop that forms the mix (it is one subtraction from terms already
     //! in hand); null on an unmixed (seed) field, where there is no correction to make.
-    virtual std::shared_ptr<const cChargeDensity> XCCorrection() const override {return itsXCCorrection;}
+    virtual std::shared_ptr<const ρ> XCCorrection() const override {return itsXCCorrection;}
     //! \copydoc cDM_Sourced_CD::EffectiveAlpha
     //! Set by \c KerkerMix from the very loop that applies the filter; 0 on an unmixed (seed) field.
     virtual double EffectiveAlpha() const override {return itsEffectiveAlpha;}
 
-    // --- tChargeDensity<dcmplx> ---
+    // --- ρ ---
     virtual double  operator()(const rvec3_t&) const override;   //!< rho(r) via inverse FT (single point)
     //! Batched \f$\rho(r_g)=\mathrm{Re}\sum_m c_m e^{iG_m\cdot r_g}\f$ on BARE points: the NUFFT sampler (qchem.PointSampling's
     //! default, the series to \c kNUFFTTolerance).  A caller holding the point SET goes through \c SampleOn instead.

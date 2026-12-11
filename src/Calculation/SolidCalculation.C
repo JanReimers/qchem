@@ -304,7 +304,7 @@ public:
     double                 LastIterateCharge() const;
     //! The last iterate's DENSITY OBJECT (null before the first Converge) -- for a symmetry or order probe
     //! that deliberately runs a BOUNDED number of iterations and asks the density what it can do
-    //! (\c cSpinResolved_CD for the channels), exactly as \c Converged::Density does for an answer.
+    //! (\c SpinResolved_CD for the channels), exactly as \c Converged::Density does for an answer.
     const qchem::ChargeDensity::cDM_CD* LastIterateDensity() const;
     //!@}
 
@@ -708,7 +708,7 @@ private:
     //! \a accel: the first stage's accelerator, as asked.  \a restored: \a seed is a SAVED state of this same Hamiltonian (Restart);
     //! false for a carried one (a geometry step: the Hamiltonian moved with the atoms) -- the Auto accelerator policy reads it.
     //! \a adopt: \a seed is a converged state whose orbitals \c Adopt installs (SeedRole::Adopted: the iterator builds nothing from it).
-    void BuildRun(std::unique_ptr<qchem::ChargeDensity::cChargeDensity> seed, const SCFParams& params,
+    void BuildRun(std::unique_ptr<qchem::ChargeDensity::ρ> seed, const SCFParams& params,
                   SCFAccelerators::Type accel, SCFRecipe recipe, bool restored, bool exactResume, bool adopt=false);
     //! \c PrepareRestart's body; \a adopt builds the iterator to ADOPT the restored state (\c Adopt) instead of iterating from it.
     static Outcome<std::unique_ptr<SolidCalculation>, RestartRefusal>

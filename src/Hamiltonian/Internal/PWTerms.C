@@ -83,7 +83,7 @@ public:
     //! compiler DEMANDS this override (ambiguous final overrider) rather than silently picking one of my
     //! mixins, which is exactly what the shared \c HT_BlockOwner base is for: two caches is a fact about
     //! this term, and the term is what states it.
-    virtual void BuildBlocks(const cbs_t* bs, const cChargeDensity* cd) const override
+    virtual void BuildBlocks(const cbs_t* bs, const ρ* cd) const override
     { cStatic_HT_Imp::BuildBlocks(bs, cd); Static_HT_RealBlock_Imp::BuildBlocks(bs, cd); }
     //! The virial theorem needs a Coulombic (degree -1 homogeneous) potential; a pseudopotential is not
     //! (erf-screened local part + KB projectors), so the SCF drops both the virial gate and column (V1.27).
@@ -149,7 +149,7 @@ public:
     //! compiler DEMANDS this override (ambiguous final overrider) rather than silently picking one of my
     //! mixins, which is exactly what the shared \c HT_BlockOwner base is for: two caches is a fact about
     //! this term, and the term is what states it.
-    virtual void BuildBlocks(const cbs_t* bs, const cChargeDensity* cd) const override
+    virtual void BuildBlocks(const cbs_t* bs, const ρ* cd) const override
     { cStatic_HT_Imp::BuildBlocks(bs, cd); Static_HT_RealBlock_Imp::BuildBlocks(bs, cd); }
     //! The virial theorem needs a Coulombic (degree -1 homogeneous) potential; a pseudopotential is not
     //! (erf-screened local part + KB projectors), so the SCF drops both the virial gate and column (V1.27).
@@ -224,7 +224,7 @@ public:
     //! compiler DEMANDS this override (ambiguous final overrider) rather than silently picking one of my
     //! mixins, which is exactly what the shared \c HT_BlockOwner base is for: two caches is a fact about
     //! this term, and the term is what states it.
-    virtual void BuildBlocks(const cbs_t* bs, const cChargeDensity* cd) const override
+    virtual void BuildBlocks(const cbs_t* bs, const ρ* cd) const override
     { cStatic_HT_Imp::BuildBlocks(bs, cd); Static_HT_RealBlock_Imp::BuildBlocks(bs, cd); }
     //! The virial theorem needs a Coulombic (degree -1 homogeneous) potential; a pseudopotential is not
     //! (erf-screened local part + KB projectors), so the SCF drops both the virial gate and column (V1.27).
@@ -277,7 +277,7 @@ public:
     //! function (\c DensitySampler::Sample), and f_xc is periodic, so the pointwise product is too; the pair
     //! adjoint \c DensitySampler::Matrix(bra, ket, ·, q) gathers it.  Complex blocks only.
     //!@{
-    virtual void RefreshForDensity(const cbs_t*, const cChargeDensity* D0, const TransitionDensity<dcmplx>& delta) const override
+    virtual void RefreshForDensity(const cbs_t*, const ρ* D0, const TransitionDensity<dcmplx>& delta) const override
     {static_cast<const D&>(*this).RefreshResponse(D0, delta);}
     virtual mat_t<dcmplx> GetMatrix(const cobs_t* bra, const cobs_t* ket, const Spin& s, const TransitionDensity<dcmplx>& delta) const override
     {return static_cast<const D&>(*this).ResponseMatrix(bra, ket, s, delta);}
@@ -287,7 +287,7 @@ protected:
     virtual rsmat_t MakeMatrix(const robs_t* bs, const Spin& s, DensityID id) const override
     {return static_cast<const D&>(*this).RealBlock(bs, s, id);}
     //! The second irrep-keyed cache's build, for the term's own \c BuildBlocks (which owns both caches).
-    void BuildRealBlocks(const cbs_t* bs, const cChargeDensity* cd) const {Dynamic_HT_RealBlock_Imp::BuildBlocks(bs, cd);}
+    void BuildRealBlocks(const cbs_t* bs, const ρ* cd) const {Dynamic_HT_RealBlock_Imp::BuildBlocks(bs, cd);}
 };
 //! The <double> instantiation's stand-in: a molecular run has one block cache and no response face.
 struct NoBlochFaces { template <class B, class C> void BuildRealBlocks(const B*, const C*) const {} };
@@ -397,12 +397,12 @@ public:
     //! A Bloch run DEMANDS the periodic sampler: the real TRIM block and the response are on its periodic face (ONE engine, two views).
     tVxc_DFT(const xc_t&, std::shared_ptr<const ChargeDensity::DensitySampler>, SpinGroup g) requires std::is_same_v<T,dcmplx>;
     //! Pre-warm the channel raster(s) on the quadrature's points for \a cd (the EAGER REFRESH PHASE): all the energy pass needs.
-    virtual void          RefreshForDensity(const tChargeDensity<T>* cd) const override;
+    virtual void          RefreshForDensity(const ρ* cd) const override;
     //! \copydoc HT_BlockOwner::BuildBlocks
     //! Builds v^sigma (\c BuildPotential) first: block-only state, so only a Fock refresh pays for it.  On <dcmplx> I OWN TWO
     //! IRREP-KEYED CACHES -- the Bloch one and the real TRIM one -- so I prepare both (the compiler DEMANDS this override: an
     //! ambiguous final overrider, rather than silently picking one mixin).
-    virtual void          BuildBlocks(const tbs_t<T>* bs, const tChargeDensity<T>* cd) const override;
+    virtual void          BuildBlocks(const tbs_t<T>* bs, const ρ* cd) const override;
     virtual void          GetEnergy(EnergyBreakdown&, const tDM_CD<T>*) const override;
     //! The spins the Fock loop asks for: the imposed subgroup's (V1.41 stage 3: BuildBlocks builds exactly these).
     virtual std::vector<Spin> BlockSpins() const override {return SpinIrreps(itsGroup);}
@@ -415,17 +415,17 @@ protected:
     //! \name The Bloch faces' bodies (\c Vxc_DFT_BlochFaces routes to them)
     //!@{
     rsmat_t       RealBlock(const robs_t* bs, const Spin& s, DensityID id) const requires std::is_same_v<T,dcmplx>;
-    void          RefreshResponse(const cChargeDensity* D0, const TransitionDensity<dcmplx>& delta) const requires std::is_same_v<T,dcmplx>;
+    void          RefreshResponse(const ρ* D0, const TransitionDensity<dcmplx>& delta) const requires std::is_same_v<T,dcmplx>;
     mat_t<dcmplx> ResponseMatrix(const cobs_t* bra, const cobs_t* ket, const Spin& s, const TransitionDensity<dcmplx>& delta) const
         requires std::is_same_v<T,dcmplx>;
     //!@}
     //! The two channel rasters of \a cd as the functional sees them: the sampler's Up/Down pair, or the
     //! folded doublet's one raster halved (borrowed reference + scratch, hence the pair of references).
     struct Rasters { const rvec_t& up; const rvec_t& dn; };
-    Rasters ChannelRasters(const tChargeDensity<T>* cd, rvec_t& scratch) const;
+    Rasters ChannelRasters(const ρ* cd, rvec_t& scratch) const;
     //! \f$e(\rho^\uparrow_g,\rho^\downarrow_g)\f$ at the sampler's points for \a cd (the energy density GetEnergy integrates): what the
     //! quadrature-side derivatives contract against -- the raster's dilation and an atom-centred mesh's weight response (Imp/Vxc_Virials.C).
-    rvec_t EnergyDensityAt(const tChargeDensity<T>* cd) const;
+    rvec_t EnergyDensityAt(const ρ* cd) const;
     //! \f$v^{fs}\f$ on the channel rasters \a r: what every \f$V_{xc}\f$ build (Bloch block or real TRIM block) contracts against.
     //! Called by the refresh only.
     rvec_t PotentialAt(const Spin& fs, const Rasters& r) const;
@@ -434,10 +434,10 @@ protected:
     //! the |f_xc| fields and the charge the tau sizing needs.  One current state, checked against the density's serial.
     struct Refreshed
     {
-        DensityID id=DensityID(static_cast<const tChargeDensity<T>*>(nullptr));
+        DensityID id=DensityID(static_cast<const ρ*>(nullptr));
         rvec_t v[2];
         std::optional<ChargeDensity::XCRhoSource> source;
-        bool densityIsRhoD=false;   //!< the density's own pin-28 answer (\c tChargeDensity::HasNoFitComponent), fail closed
+        bool densityIsRhoD=false;   //!< the density's own pin-28 answer (\c ρ::HasNoFitComponent), fail closed
         std::optional<double> groupResidual;
         rvec_t seedFxc[2];
         double seedN=0.0;
@@ -445,7 +445,7 @@ protected:
     //! The block path's read of \c itsRefreshed: throws if the refresh never saw \a cd; records the Fock pass's pin-28 source.
     const Refreshed& RefreshedFor(DensityID) const [[clang::lifetimebound]];
     //! Fill \c itsRefreshed for \a cd: what the blocks read and the energy does not.  Called by \c BuildBlocks only.
-    void BuildPotential(const tbs_t<T>* bs, const tChargeDensity<T>* cd) const;
+    void BuildPotential(const tbs_t<T>* bs, const ρ* cd) const;
     //! \brief THE rho-tilde SAMPLER'S ONE TOLERANCE tau (step 2, user rulings 2026-11-04), derived HERE because only this term has
     //! v_xc and f_xc in hand: on the SEED density (every Fock block of the first build, before the sampler's first sized use freezes
     //! it), from the accuracy the run stated on my quadrature.  \a matrixOf contracts a field into this block's matrix.

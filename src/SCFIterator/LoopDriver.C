@@ -43,12 +43,12 @@ template <class T> struct LoopContext
     std::function<cd_t(double,double)> directMinStep; //!< the iterator's geodesic line-search step (Eold, mergeTol)
     //! THE convergence measure (D-MINDRHO, 2026-10-22): \f$\int|\rho_{out}-\rho_{in}|/N\f$ on the run's real-space quadrature
     //! (in, out); the driver writes it to \c *residualOut, evaluated where both densities still exist.
-    std::function<double(const qchem::ChargeDensity::tChargeDensity<T>&, const qchem::ChargeDensity::tChargeDensity<T>&)> residual;
+    std::function<double(const qchem::ChargeDensity::ρ&, const qchem::ChargeDensity::ρ&)> residual;
     double* residualOut = nullptr;
     //! THE LAST MOMENT BOTH OF THIS STEP'S DENSITIES EXIST AND ARE ACTIVE (2026-11-09): (D_in that built this Fock, D_out of its
     //! diagonalisation), called before installNew supersedes D_in, before the residual, and before Mix replaces D_in.  The iterator forms the first-order energy E_T there (see
     //! tSCFIterator::TaylorEnergy).  Optional: a null callback is skipped.
-    std::function<void(const qchem::ChargeDensity::tChargeDensity<T>& in, const qchem::ChargeDensity::tDM_CD<T>& out)> beforeMix;
+    std::function<void(const qchem::ChargeDensity::ρ& in, const qchem::ChargeDensity::tDM_CD<T>& out)> beforeMix;
     //! THE MIX of a fixed-point step (working D_out, old): the iterator's, which owns both the mixer and the accelerator and so can
     //! pass D_out through while the Fock accelerator extrapolates (\c tAdaptiveMixer::PassThrough).  Null: \c mixer->Mix.
     std::function<double(const qchem::ChargeDensity::tDM_CD<T>& working, const qchem::ChargeDensity::tDM_CD<T>& old)> mix;

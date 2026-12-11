@@ -34,7 +34,7 @@ struct LDAOutput
 //! \varepsilon_{xc}\f$.  Data-free, like every other abstract interface in the project.
 //!
 //! It used to ALSO be a \c ScalarFunction<double> -- a FIELD face \f$r\mapsto v_{xc}(\rho(r))\f$ -- which
-//! forced it to carry a \c const rChargeDensity* and a \c bool isPolarized as protected data, and to have
+//! forced it to carry a \c const ρ* and a \c bool isPolarized as protected data, and to have
 //! that pointer injected AFTER construction by \c InsertChargeDensity (V1.13's hidden-init landmine: on the
 //! PW/GPW path it was simply never set, so \c op()(r) would have dereferenced null).  Every implementation
 //! of that face was literally \c GetVxc((*itsChargeDensity)(r)), i.e. the value face composed with a density

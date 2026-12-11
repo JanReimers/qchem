@@ -22,7 +22,7 @@ namespace qchem::ChargeDensity
 {
 
 // Shared with the other two strategies (defined in the Singles / Pair units of this module).
-bool HasXCCorrection(const qchem::ChargeDensity::tChargeDensity<dcmplx>* cd);
+bool HasXCCorrection(const qchem::ChargeDensity::ρ* cd);
 void ReportNegativeRho(const DensitySamplerBase& q, const rvec_t& rho, const char* route);
 bool BallHoldsPairs(const BasisSet::cFIT_SF_ABS& fit);
 
@@ -51,7 +51,7 @@ size_t ProjectedDensitySampler::NumPoints() const {return Raster().RasterSize();
 
 // P rho of one density object.  Pin 28: a run that asked for the cusp deficit (XC from rho[D]) is served this route only where P
 // is exact, since an exact P rho IS rho[D] and the deficit is identically zero (OpenWork §3, fixed 2026-10-26).
-rvec_t ProjectedDensitySampler::SampleOne(const cChargeDensity* cd) const
+rvec_t ProjectedDensitySampler::SampleOne(const ρ* cd) const
 {
     assert(cd);
     if (HasXCCorrection(cd) && !itsExact)
@@ -60,7 +60,7 @@ rvec_t ProjectedDensitySampler::SampleOne(const cChargeDensity* cd) const
     return Raster().RhoOnGrid(cd->Project(*itsRhoProjector).GMap());
 }
 
-void ProjectedDensitySampler::Refresh(const cChargeDensity* cd) const
+void ProjectedDensitySampler::Refresh(const ρ* cd) const
 {
     assert(cd);
     assert(itsPolVersion==size_t(-1) && "ProjectedDensitySampler: this engine already served RhoPol -- the scalar and "
@@ -88,15 +88,15 @@ void ProjectedDensitySampler::Refresh(const cChargeDensity* cd) const
     ReportNegativeRho(*this, itsRho, "projected");
 }
 
-void ProjectedDensitySampler::RefreshPol(const cChargeDensity* cd) const
+void ProjectedDensitySampler::RefreshPol(const ρ* cd) const
 {
     assert(cd);
     assert(itsRhoVersion==size_t(-1) && "ProjectedDensitySampler: this engine already served the scalar Rho -- the two rho "
            "caches have no cross-invalidation, so one of them would go stale");
     if (cd->Version()==itsPolVersion) return;
     itsPolVersion=cd->Version();
-    const cChargeDensity* up=ChannelOf(cd, Spin::Up);
-    const cChargeDensity* dn=ChannelOf(cd, Spin::Down);
+    const ρ* up=ChannelOf(cd, Spin::Up);
+    const ρ* dn=ChannelOf(cd, Spin::Down);
     qchem::report::Timed timed("scf: XC projected rho sampling (per channel)");
     if (!up || !dn)
     {
@@ -114,8 +114,8 @@ void ProjectedDensitySampler::RefreshPol(const cChargeDensity* cd) const
     ReportNegativeRho(*this, itsRhoDn, "projected(dn)");
 }
 
-const rvec_t& ProjectedDensitySampler::Rho(const cChargeDensity* cd) const {Refresh(cd); return itsRho;}
-const rvec_t& ProjectedDensitySampler::RhoPol(const cChargeDensity* cd, const Spin& s) const
+const rvec_t& ProjectedDensitySampler::Rho(const ρ* cd) const {Refresh(cd); return itsRho;}
+const rvec_t& ProjectedDensitySampler::RhoPol(const ρ* cd, const Spin& s) const
 {
     assert(s!=Spin::None && "ProjectedDensitySampler::RhoPol: ask for a channel, not the total");
     RefreshPol(cd);

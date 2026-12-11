@@ -61,7 +61,7 @@ enum class SeedStrategy { Default, CoreGuess, Uniform, SAD, IonicSAD };
 
 //! Build the initial SCF density for basis \a bs / configuration \a ec under strategy \a s.  Returns a
 //! heap density the caller owns (the SCFIterator wraps it in a \c shared_ptr), or \c nullptr for
-//! \c CoreGuess.  The seed is a \c tChargeDensity (the DFT Fock-build face): \c Uniform/\c CoreGuess give
+//! \c CoreGuess.  The seed is a \c ρ (the DFT Fock-build face): \c Uniform/\c CoreGuess give
 //! a matrix-backed \c tDM_CD, \c SAD a fit-backed \c NumericCD.  \a st is the molecular structure --
 //! unused for \c CoreGuess/\c Uniform, read by the SAD seed.  The periodic overload demands its \a cell.
 //!
@@ -85,10 +85,10 @@ enum class SeedStrategy { Default, CoreGuess, Uniform, SAD, IonicSAD };
 //! planted moment equals nUp - nDown -- the twin of the fit's charge constraint, which scales the total to N.  So an O2 triplet plants
 //! 2 (two O triplets would plant 4), and a closed-shell polarized run (moment 0) gets the plain spin-agnostic seed, as before; a pattern
 //! that plants 0 itself (flipped sites, a broken-symmetry singlet) is kept as planted.
-tChargeDensity<double>* MakeSeedDensity(SeedStrategy s, const BasisSet::tBasisSet<double>* bs,
+ρ* MakeSeedDensity(SeedStrategy s, const BasisSet::tBasisSet<double>* bs,
                                         const Structure* st, const ElectronConfiguration* ec, const qcMesh::MeshParams& quadrature,
                                         const qcMesh::MeshMaker& meshMaker, const SeedKey& key, const DensityMaker& maker, bool polarized=false);
-tChargeDensity<dcmplx>* MakeSeedDensity(SeedStrategy s, const BasisSet::tBasisSet<dcmplx>* bs,
+ρ* MakeSeedDensity(SeedStrategy s, const BasisSet::tBasisSet<dcmplx>* bs,
                                         const UnitCell& cell, const ElectronConfiguration* ec, const DensityMaker& maker,
                                         bool polarized=false, const SeedKey& key=SeedKey{});
 

@@ -6,7 +6,7 @@
 // totally symmetric perturbation).  The response kernel (tHamiltonian::MakeResponseKernel) consumes it and
 // answers the first-order Fock change δF = (∂F/∂D) δD.
 //
-// ★ IT IS NOT A tChargeDensity, AND NOT A tDM_CD (LSP; user question 2026-09-28).  δD is traceless and
+// ★ IT IS NOT A ρ, AND NOT A tDM_CD (LSP; user question 2026-09-28).  δD is traceless and
 // indefinite, is not normalisable and is not mixable along an SCF trajectory.  As a tDM_CD,
 // tHamiltonian::MakeMatrix(bs,s,δD) would COMPILE -- and for XC be silently wrong (the functionals skip
 // ρ <= 0, dropping the negative half of δρ).  At q != 0 δD lives on a block PAIR and is no single irrep
@@ -41,7 +41,7 @@ public:
     //! its response cache on it.  Distinct transition densities have distinct serials.
     virtual size_t Version() const = 0;
     //! The \a s channel as a VIEW (non-owning, alive as long as this); \c Spin::None answers this whole
-    //! density.  NULL when \a s is not resolved -- the \c tSpinResolved_CD probe idiom.
+    //! density.  NULL when \a s is not resolved -- the \c SpinResolved_CD probe idiom.
     virtual const TransitionDensity* Channel(const Spin& s) const = 0;
 };
 

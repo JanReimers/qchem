@@ -240,7 +240,6 @@ namespace qchem::ChargeDensity {
     };
     template <class T> using HF_PairBase = std::conditional_t<std::is_same_v<T,double>, tHF_Pair_CD<double>, NoHF_Pair>;
     class ρ;
-    template <class T> class tChargeDensity;
     template <class T> class tDM_CD;
     class DensityID {
     public:
@@ -303,10 +302,8 @@ namespace qchem::ChargeDensity {
         virtual void JoinLineage(const LineagePtr&);
         virtual bool HasNoFitComponent() const;
     };
-    template <class T> class tChargeDensity : public virtual ρ {
-    };
     inline DensityID::DensityID(const ρ* cd);
-    template <class T> class tLineageTracked : public virtual tChargeDensity<T> {
+    class LineageTracked : public virtual ρ {
         LineagePtr itsLineage;
     protected:
         void AdvanceHead();
@@ -314,7 +311,7 @@ namespace qchem::ChargeDensity {
         virtual bool isActive() const override;
         virtual void JoinLineage(const LineagePtr& l) override;
     };
-    template <class T> class tMixableDensity : public virtual tChargeDensity<T> {
+    template <class T> class tMixableDensity : public virtual ρ {
     public:
         virtual void Axpy (double c, const tMixableDensity<T>&) =0;
         virtual std::unique_ptr<tMixableDensity<T>> MakeCopy() const =0;
@@ -333,27 +330,23 @@ namespace qchem::ChargeDensity {
         virtual const BasisSet::WholeSystemFock_IBS<T>* WholeSystemFock() const;
         virtual void AddAODensity(hmat_t<T>& Dao) const;
     };
-    using rChargeDensity = tChargeDensity<double>;
-    using cChargeDensity = tChargeDensity<dcmplx>;
     using rDM_CD = tDM_CD<double>;
     using cDM_CD = tDM_CD<dcmplx>;
-    template <class T> class tSpinResolved_CD {
+    class SpinResolved_CD {
     public:
-        virtual ~tSpinResolved_CD();
-        virtual const tChargeDensity<T>* GetChannel(const Spin&) const=0;
+        virtual ~SpinResolved_CD();
+        virtual const ρ* GetChannel(const Spin&) const=0;
         virtual double GetTotalSpin() const;
     };
-    using rSpinResolved_CD = tSpinResolved_CD<double>;
-    using cSpinResolved_CD = tSpinResolved_CD<dcmplx>;
-    template <class T> const tChargeDensity<T>* ChannelOf(const tChargeDensity<T>* cd, const Spin& s);
-    template <class T> std::vector<Spin> SpinIrrepsOf(const tChargeDensity<T>* cd);
-    template <class T> const tDM_CD<T>* DM_ChannelOf(const tChargeDensity<T>* cd, const Spin& s);
+    inline const ρ* ChannelOf(const ρ* cd, const Spin& s);
+    inline std::vector<Spin> SpinIrrepsOf(const ρ* cd);
+    template <class T> const tDM_CD<T>* DM_ChannelOf(const ρ* cd, const Spin& s);
     template <class T> class tDM_Sourced_CD {
     public:
         virtual ~tDM_Sourced_CD();
         virtual std::shared_ptr<const tDM_CD<T>> DMSource() const=0;
         virtual double EffectiveAlpha() const=0;
-        virtual std::shared_ptr<const tChargeDensity<T>> XCCorrection() const=0;
+        virtual std::shared_ptr<const ρ> XCCorrection() const=0;
     };
     using rDM_Sourced_CD = tDM_Sourced_CD<double>;
     using cDM_Sourced_CD = tDM_Sourced_CD<dcmplx>;
@@ -413,9 +406,7 @@ export import qchem.Hamiltonian.TransitionFock;
 namespace qchem::Hamiltonian {
     using ChargeDensity::tStatic_CC;
     using ChargeDensity::tDynamic_CC;
-    using ChargeDensity::tChargeDensity;
-    using ChargeDensity::rChargeDensity;
-    using ChargeDensity::cChargeDensity;
+    using ChargeDensity::ρ;
     using ChargeDensity::tDM_CD;
     using ChargeDensity::rDM_CD;
     using ChargeDensity::cDM_CD;
@@ -425,7 +416,7 @@ namespace qchem::Hamiltonian {
     template <class TRun> class HT_BlockOwner {
     public:
         virtual ~HT_BlockOwner() = default;
-        virtual void BuildBlocks(const tbs_t<TRun>* bs, const tChargeDensity<TRun>* cd) const=0;
+        virtual void BuildBlocks(const tbs_t<TRun>* bs, const ρ* cd) const=0;
     };
     template <class T> class tStatic_HT : public virtual Streamable , public virtual tStatic_CC<T> , public virtual HT_BlockOwner<T> {
     public:
@@ -437,7 +428,7 @@ namespace qchem::Hamiltonian {
     };
     template <class T> class tDynamic_HT : public virtual Streamable , public virtual tDynamic_CC<T> , public virtual HT_BlockOwner<T> {
     public:
-        virtual void RefreshForDensity(const tChargeDensity<T>*) const=0;
+        virtual void RefreshForDensity(const ρ*) const=0;
         virtual ReadOnly<hmat_t<T>> GetEMatrix(const tobs_t<T>* bs,const Spin& s,DensityID id) const override;
         virtual void GetEnergy(EnergyBreakdown&, const tDM_CD<T>*) const=0;
         virtual bool IsRelativistic() const;
@@ -447,7 +438,7 @@ namespace qchem::Hamiltonian {
     template <class T> class tDynamic_HF_HT : public virtual Streamable {
     public:
         virtual ReadOnly<hmat_t<T>> GetMatrix(const tobs_t<T>*,const Spin&,DensityID, const tbs_t<T>* wholeBasis) const=0;
-        virtual void RefreshForDensity(const tbs_t<T>* wholeBasis, const tChargeDensity<T>* cd) const=0;
+        virtual void RefreshForDensity(const tbs_t<T>* wholeBasis, const ρ* cd) const=0;
         virtual void GetEnergy(EnergyBreakdown&, const tDM_CD<T>*) const=0;
         virtual bool IsRelativistic() const;
         virtual bool IsVirialValid () const;
@@ -456,7 +447,7 @@ namespace qchem::Hamiltonian {
     template <class T> class tResponse_HT {
     public:
         virtual ~tResponse_HT() = default;
-        virtual void RefreshForDensity(const tbs_t<T>* wholeBasis, const tChargeDensity<T>* D0, const TransitionDensity<T>& delta) const=0;
+        virtual void RefreshForDensity(const tbs_t<T>* wholeBasis, const ρ* D0, const TransitionDensity<T>& delta) const=0;
         virtual mat_t<T> GetMatrix(const tobs_t<T>* bra, const tobs_t<T>* ket, const Spin& s, const TransitionDensity<T>& delta) const=0;
     };
     template <class T> class ResponseKernel {
@@ -467,7 +458,8 @@ namespace qchem::Hamiltonian {
     class Ham_RealBlock {
     public:
         virtual ~Ham_RealBlock();
-        virtual hmat_t<double> MakeMatrix(const tobs_t<double>*,const Spin&,const tChargeDensity<dcmplx>*, const tbs_t<dcmplx>* wholeBasis) const=0;
+        virtual hmat_t<double> MakeMatrix(const tobs_t<double>*,const Spin&,const ρ*, const tbs_t<dcmplx>* wholeBasis) const=0;
+        virtual std::vector<hmat_t<double>> MakeTermMatrices(const tobs_t<double>*, const Spin&, const ρ*) const;
     };
     struct NoHam_RealBlock {
     };
@@ -515,10 +507,10 @@ namespace qchem::Hamiltonian {
         DensityID ID() const;
     private:
         friend class tHamiltonian<T>;
-        tHamiltonianAt(const tHamiltonian<T>& h, const tbs_t<T>* wholeBasis, const tChargeDensity<T>* cd);
+        tHamiltonianAt(const tHamiltonian<T>& h, const tbs_t<T>* wholeBasis, const ρ* cd);
         const tHamiltonian<T>* itsH;
         const tbs_t<T>* itsWholeBasis;
-        const tChargeDensity<T>* itsCD;
+        const ρ* itsCD;
         DensityID itsID;
     };
     template <class T> class tHamiltonian : public virtual Streamable , public HamRealBlockBase<T> {
@@ -526,34 +518,33 @@ namespace qchem::Hamiltonian {
         virtual void Add ( tStatic_HT<T>*)=0;
         virtual void Add ( tDynamic_HT<T>*)=0;
         virtual void Add (tDynamic_HF_HT<T>*)=0;
-        virtual hmat_t<T> MakeMatrix(const tobs_t<T>*,const Spin&,const tChargeDensity<T>*,const tbs_t<T>* wholeBasis) const=0;
-        virtual hmat_t<T> MakeMatrix(const tobs_t<T>* bs,const Spin& s,const tChargeDensity<T>* cd) const;
+        virtual hmat_t<T> MakeMatrix(const tobs_t<T>*,const Spin&,const ρ*,const tbs_t<T>* wholeBasis) const=0;
+        virtual hmat_t<T> MakeMatrix(const tobs_t<T>* bs,const Spin& s,const ρ* cd) const;
         virtual EnergyBreakdown GetTotalEnergy ( const tDM_CD<T>* ) const=0;
         virtual SpinGroup GetSpinGroup () const=0;
         virtual bool IsRelativistic() const=0;
         virtual bool IsVirialValid () const=0;
         virtual bool PreservesReal () const=0;
         virtual bool RequiresDensityMatrix() const;
-        virtual rvec_t SiteMoments(const tChargeDensity<T>*) const;
-        virtual double DeltaRho(const tChargeDensity<T>* in, const tChargeDensity<T>* out) const=0;
+        virtual rvec_t SiteMoments(const ρ*) const;
+        virtual double DeltaRho(const ρ* in, const ρ* out) const=0;
         virtual std::string DeltaRhoLabel() const=0;
         virtual std::unique_ptr<ACBN0Estimator> MakeACBN0Estimator() const;
         virtual const HubbardChannels* GetHubbardChannels() const;
         virtual HubbardUTarget* GetHubbardUTarget();
-        virtual std::unique_ptr<ResponseKernel<T>> MakeResponseKernel(const tbs_t<T>* wholeBasis, const tChargeDensity<T>* D0) const=0;
+        virtual std::unique_ptr<ResponseKernel<T>> MakeResponseKernel(const tbs_t<T>* wholeBasis, const ρ* D0) const=0;
         virtual std::vector<std::string> MissingGradients(const tbs_t<T>* wholeBasis, const Structure* st) const=0;
         virtual rvec3vec_t MakeForces(const tbs_t<T>* wholeBasis, const tDM_CD<T>* D, const tDM_CD<T>* W, const Structure* st) const=0;
         virtual std::vector<std::string> MissingVirials(const tbs_t<T>* wholeBasis, const Structure* st) const=0;
         virtual rmat3d_t MakeVirial(const tbs_t<T>* wholeBasis, const tDM_CD<T>* D, const tDM_CD<T>* W, const Structure* st) const=0;
-        virtual void RefreshForDensity(const tbs_t<T>*, const tChargeDensity<T>*) const;
-        tHamiltonianAt<T> RefreshFor(const tbs_t<T>* wholeBasis, const tChargeDensity<T>* cd) const;
-        tHamiltonianAt<T> Read(const tbs_t<T>* wholeBasis, const tChargeDensity<T>* cd) const;
+        virtual void RefreshForDensity(const tbs_t<T>*, const ρ*) const;
+        tHamiltonianAt<T> RefreshFor(const tbs_t<T>* wholeBasis, const ρ* cd) const;
+        tHamiltonianAt<T> Read(const tbs_t<T>* wholeBasis, const ρ* cd) const;
         virtual std::vector<TermEnergy> MakeTermEnergies(const tDM_CD<T>*) const;
         virtual std::vector<TermForce> MakeTermForces(const tbs_t<T>*, const tDM_CD<T>*, const Structure*) const;
         virtual std::vector<TermVirial> MakeTermVirials(const tbs_t<T>*, const tDM_CD<T>*, const Structure*) const;
-        virtual std::vector<hmat_t<T>> MakeTermMatrices(const tobs_t<T>*, const Spin&, const tChargeDensity<T>*) const;
+        virtual std::vector<hmat_t<T>> MakeTermMatrices(const tobs_t<T>*, const Spin&, const ρ*) const;
         virtual std::vector<TermRangeAudit> MakeTermRangeAudit(const tbs_t<T>* wholeBasis, const std::vector<WeakDirections<T>>& weak) const;
-        virtual std::vector<hmat_t<double>> MakeTermMatrices(const tobs_t<double>*, const Spin&, const tChargeDensity<dcmplx>*) const;
     };
     template <class T> hmat_t<T> tHamiltonianAt<T>::MakeMatrix(const tobs_t<T>* bs, const Spin& s) const;
     template <class T> hmat_t<double> tHamiltonianAt<T>::MakeMatrix(const tobs_t<double>* bs, const Spin& s) const requires std::is_same_v<T,dcmplx>;
@@ -623,8 +614,8 @@ namespace qchem::WaveFunction {
     template <class T> class tSCFWaveFunction : public virtual tWaveFunction<T> {
     public:
         using tWaveFunction<T>::GetOrbitals;
-        virtual void DoSCFIteration (tHamiltonian<T>&,const tChargeDensity<T>*) =0;
-        virtual std::unique_ptr<tDM_CD<T>> Init(tHamiltonian<T>&,const tChargeDensity<T>* seed, OccupationPolicy<T>& pol, double mergeTol)=0;
+        virtual void DoSCFIteration (tHamiltonian<T>&,const ρ*) =0;
+        virtual std::unique_ptr<tDM_CD<T>> Init(tHamiltonian<T>&,const ρ* seed, OccupationPolicy<T>& pol, double mergeTol)=0;
         virtual bool BuildFockAndComputeSteps(const Hamiltonian::tHamiltonianAt<T>& H) =0;
         virtual double GradientNormAt(const Hamiltonian::tHamiltonianAt<T>& H) =0;
         virtual void MoveOrbitals (OccupationPolicy<T>& pol, double t, bool commit, double mergeTol) =0;

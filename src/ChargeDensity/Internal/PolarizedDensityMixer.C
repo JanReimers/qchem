@@ -45,18 +45,18 @@ export namespace qchem::ChargeDensity
 
 //! The polarized ρ̃ Fock density: the two channel mixers' outputs presented as ONE density carrying BOTH
 //! faces the framework needs.  Hartree reads the ↑+↓ TOTAL through \c FourierDensity (spin never enters
-//! V_H); the spin-native XC engine reads the CHANNELS through \c cSpinResolved_CD -- which is precisely
+//! V_H); the spin-native XC engine reads the CHANNELS through \c SpinResolved_CD -- which is precisely
 //! what a single-map ρ̃ mixer could not provide.  A non-owning VIEW: the channel densities belong to the
 //! leaf mixers, which outlive every Fock build they feed; \c Seat re-points it after each mix.
 class PolarizedMixCD
-    : public virtual tChargeDensity<dcmplx>
+    : public virtual ρ
     , public virtual BasisSet::AnalyticFourier   //!< my Fourier components, the field capability a G-space projector asks (V-ONE-OF-N 3b)
     , public virtual BasisSet::RasterValuedField //!< the summed raw-raster shadow, as the raster projector asks it (R1.0n/o)
-    , public virtual cSpinResolved_CD
+    , public virtual SpinResolved_CD
     , public virtual cDM_SourceSink   //!< the driver seats the polarized D here; the view splits it per channel
 {
 public:
-    void Seat(const cChargeDensity* up, const cChargeDensity* dn) { itsUp=up; itsDn=dn; }
+    void Seat(const ρ* up, const ρ* dn) { itsUp=up; itsDn=dn; }
 
     //! cDM_SourceSink -- split the polarized D into its channels and seat each on the channel it belongs to.
     //! ALIASING shared_ptrs: each channel pointer keeps the PARENT density alive while pointing at the child,
@@ -66,15 +66,15 @@ public:
     //! rebuilt ones, closing a hole the mixer-side deposit had: it reached the leaves, never the rebuilt pair.
     virtual void SetDMSource(std::shared_ptr<const cDM_CD> dm) const override
     {
-        const cDM_CD* up=DM_ChannelOf(dm.get(), Spin::Up);     // the composite's channel VIEWS (V1.37)
-        const cDM_CD* dn=DM_ChannelOf(dm.get(), Spin::Down);
+        const cDM_CD* up=DM_ChannelOf<dcmplx>(dm.get(), Spin::Up);     // the composite's channel VIEWS (V1.37)
+        const cDM_CD* dn=DM_ChannelOf<dcmplx>(dm.get(), Spin::Down);
         if (!up || !dn) return;
         Sink(itsUp).SetDMSource(std::shared_ptr<const cDM_CD>(dm, up));
         Sink(itsDn).SetDMSource(std::shared_ptr<const cDM_CD>(dm, dn));
     }
 
-    //! cSpinResolved_CD -- the spin-native XC engine's channel access (the whole point of this class).
-    virtual const cChargeDensity* GetChannel(const Spin& s) const override
+    //! SpinResolved_CD -- the spin-native XC engine's channel access (the whole point of this class).
+    virtual const ρ* GetChannel(const Spin& s) const override
     {
         assert(s!=Spin::None && "PolarizedMixCD::GetChannel: ask for a channel, not the total");
         assert(itsUp && itsDn && "PolarizedMixCD: never seated");
@@ -91,7 +91,7 @@ public:
         u+=d;
         return u;
     }
-    // ScalarFunction<double> / tChargeDensity -- the total ρ(r), summed.
+    // ScalarFunction<double> / ρ -- the total ρ(r), summed.
     //! Batch evaluation DELEGATES to the channels' batch form.  The inherited default (a loop over the
     //! single-point \c operator() ) would re-walk each channel's ρ̃ map per point and throw away exactly the
     //! flattening + phase-factor hoisting \c FourierMixCD's batch override exists to provide -- and the XC
@@ -122,28 +122,28 @@ public:
     }
 private:
     //! The channel's Fourier components -- a ρ̃ mixer's output (a FourierMixCD) always has them.
-    static const BasisSet::AnalyticFourier& Fourier(const cChargeDensity* cd)
+    static const BasisSet::AnalyticFourier& Fourier(const ρ* cd)
     {
         auto* f=dynamic_cast<const BasisSet::AnalyticFourier*>(cd);
         if (!f) throw std::logic_error("PolarizedMixCD: a channel density must carry its Fourier components (AnalyticFourier)");
         return *f;
     }
     //! ...and its raw-raster shadow face (a ρ̃ mixer's output always has it: a FourierMixCD).
-    static const BasisSet::RasterValuedField& RasterField(const cChargeDensity* cd)
+    static const BasisSet::RasterValuedField& RasterField(const ρ* cd)
     {
         auto* f=dynamic_cast<const BasisSet::RasterValuedField*>(cd);
         if (!f) throw std::logic_error("PolarizedMixCD: a channel density must carry its raster values (RasterValuedField)");
         return *f;
     }
     //! The channel's sink face -- a ρ̃ mixer's output always has it (a FourierMixCD).
-    static const cDM_SourceSink& Sink(const cChargeDensity* cd)
+    static const cDM_SourceSink& Sink(const ρ* cd)
     {
         auto* k=dynamic_cast<const cDM_SourceSink*>(cd);
         assert(k && "PolarizedMixCD: a channel density must carry the DM-source sink face");
         return *k;
     }
-    const cChargeDensity* itsUp=nullptr;
-    const cChargeDensity* itsDn=nullptr;
+    const ρ* itsUp=nullptr;
+    const ρ* itsDn=nullptr;
     mutable size_t itsVersion=0, itsUpV=0, itsDnV=0;   // 0 = the reserved "no density yet" sentinel
 };
 
@@ -239,7 +239,7 @@ public:
     //! The leaves prime and engage their history TOGETHER (one joint step), so the up leaf speaks for both; the down leaf's copy
     //! is taken and dropped (R1.3: one line per hand-off).
     std::optional<HandOffRequest> TakeHandOff() override { auto h=itsUp->TakeHandOff(); itsDn->TakeHandOff(); return h; }
-    const tChargeDensity<dcmplx>* FockDensity(const cd_t& working) const override
+    const ρ* FockDensity(const cd_t& working) const override
     {
         if (itsBasis==ChannelBasis::SpinChannels)
             itsFock.Seat(&itsAF->Mixed(), &itsBF->Mixed());   // re-seat: each mix allocates a fresh mixed ρ̃
@@ -281,10 +281,10 @@ private:
     //! leaves mix their own G-space fields; nothing here edits the working density's channels.  A working
     //! density that does not resolve spin is the mixer's LINEAGE contract broken (one mixer, one density
     //! family), so it throws -- an assert is compiled out exactly where it would fire.
-    static std::pair<const cChargeDensity*,const cChargeDensity*> Channels(const cd_t& cd)
+    static std::pair<const ρ*,const ρ*> Channels(const cd_t& cd)
     {
-        const cChargeDensity* up=ChannelOf(&cd, Spin::Up);
-        const cChargeDensity* dn=ChannelOf(&cd, Spin::Down);
+        const ρ* up=ChannelOf(&cd, Spin::Up);
+        const ρ* dn=ChannelOf(&cd, Spin::Down);
         if (!up || !dn)
             throw std::runtime_error("PolarizedDensityMixer: the working density does not resolve spin -- a "
                                      "per-channel mixer can only be driven with a polarized (Up/Down) density.");
@@ -292,7 +292,7 @@ private:
     }
     //! The two leaves' fields of a polarized density -- (ρ↑, ρ↓) or (ρ, m), each with its raster shadow -- plus the channel maps.
     struct LeafFields { GField a, b; ΔG_Map up, dn; };
-    LeafFields LeafFieldsOf(const cChargeDensity* wu, const cChargeDensity* wd) const
+    LeafFields LeafFieldsOf(const ρ* wu, const ρ* wd) const
     {
         GField gu=FieldOf(*wu, *itsG.rho, itsG.raster.get()), gd=FieldOf(*wd, *itsG.rho, itsG.raster.get());
         LeafFields l;

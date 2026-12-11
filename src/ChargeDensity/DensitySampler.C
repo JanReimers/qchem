@@ -2,7 +2,7 @@
 // the ABSTRACT face and its factory.  Nothing else.
 //
 // ★★ WHY IT LIVES IN qcChargeDensity (R1.0e, settled 2026-09-10).  Its whole interface takes a
-// `const cChargeDensity*` -- Rho, RhoPol, WarmForDensity -- so the DAG decides the question
+// `const ρ*` -- Rho, RhoPol, WarmForDensity -- so the DAG decides the question
 // before taste gets a vote: qcChargeDensity sits ABOVE qcFitting, which means qcFitting could not host this
 // even if it wanted to (it cannot import qchem.ChargeDensity).  And it does not want to: every reference to
 // this engine in qcFitting is a COMMENT citing it as precedent.  qcChargeDensity, by contrast, already
@@ -50,9 +50,8 @@ export namespace qchem::ChargeDensity
 // qchem.Hamiltonian.  The engine must not import the term face -- that is the dependency the extraction
 // exists to break -- so it states for itself what it takes.  This list IS the engine's coupling to
 // qcChargeDensity, and it is what makes qcFitting an illegal home (see the header).
-using ChargeDensity::cChargeDensity;
+using ChargeDensity::ρ;
 using ChargeDensity::cDM_CD;
-using ChargeDensity::tChargeDensity;
 
 //! \brief WHICH \f$\rho\f$ a sampled raster came from -- the pin-28 audit (doc/Pins.md pin 28: XC sees \f$\rho[D]\f$,
 //! never a fitted \f$\rho\f$).  One value per sampling; the XC term records the one its \f$V_{xc}\f$ build saw.
@@ -86,7 +85,7 @@ inline const char* ShortName(XCRhoSource s)
 }
 
 //! \brief THE PIN-28 CERTIFICATE of one \f$V_{xc}\f$ build, FAIL CLOSED (user ruling 2026-11-15; doc/Pins.md pin 28): the DENSITY's own answer
-//! (\a densityIsRhoD = \c tChargeDensity::HasNoFitComponent, true only for \c IrrepCD_Core and composites of it) AND how the SAMPLER handed
+//! (\a densityIsRhoD = \c ρ::HasNoFitComponent, true only for \c IrrepCD_Core and composites of it) AND how the SAMPLER handed
 //! it to XC (\a s), or one of pin 28's NAMED exception routes.  Certified:
 //!   - pointwise \f$\rho[D]\f$: \c DM or \c ExactFit (a fit that holds every pair) on a density that is \f$\rho[D]\f$;
 //!   - exception 2, the Kerker step: \c CuspDeficit (\f$\tilde\rho_{mix}+(\rho[D]-\tilde\rho_{fit})\f$; the SCF also checks a G filter
@@ -219,11 +218,11 @@ public:
     //! \brief \f$\rho(r_g)\f$ for \a cd's current serial, cached across the XC pair.
     //! (No "ensure this block is tabled first" hint any more: the density now asks the QUADRATURE for each
     //! of its own blocks' tables, so there is no first-pass gap for a caller to plug -- 2026-08-22.)
-    virtual const rvec_t& Rho(const tChargeDensity<T>* cd) const=0;
+    virtual const rvec_t& Rho(const ρ* cd) const=0;
     //! Spin channel \f$\rho_\sigma(r_g)\f$ -- the SPIN-NATIVE sibling of \c Rho (§4 tier 4b).  Not every
     //! quadrature can answer it (the pair route has no per-spin collocation): those THROW, and the
     //! Hamiltonian's Auto rule keeps a polarized run off them.
-    virtual const rvec_t& RhoPol(const tChargeDensity<T>* cd, const Spin& s) const=0;
+    virtual const rvec_t& RhoPol(const ρ* cd, const Spin& s) const=0;
     //! \f$\langle i|v|j\rangle=\sum_g w_g\,\overline{\chi_i(r_g)}v_g\chi_j(r_g)\f$ -- the EXACT ADJOINT of
     //! whatever route \c Rho took, weights included (a caller passes the bare field \f$v\f$).
     virtual hmat_t<T> Matrix(const tobs_t<T>* bs, const rvec_t& v) const=0;
@@ -277,7 +276,7 @@ public:
     //! It is expressed as ONE call rather than "the term calls Rho/RhoPol itself" so that the WARMING and
     //! the SHAPE RULE stay in the engine that owns the caches; a term that reached in by name would have
     //! to know the exclusivity rule too.
-    virtual void WarmForDensity(const tChargeDensity<T>* cd, bool polarized) const
+    virtual void WarmForDensity(const ρ* cd, bool polarized) const
     {
         if (polarized) { RhoPol(cd, Spin::Up); RhoPol(cd, Spin::Down); }
         else           { Rho(cd); }
@@ -302,7 +301,7 @@ public:
     using tDensitySampler<T>::Matrix;
     //! \f$\nabla\rho_\sigma(r_g)\f$ for \a cd's current serial, cached beside \c RhoPol.  A spin-agnostic density answers \f$\nabla\rho/2\f$ per
     //! channel.  THROWS for a density whose gradient this strategy cannot give exactly (a mixed field: GGA stage 4).
-    virtual const rvec3vec_t& GradRhoPol(const tChargeDensity<T>* cd, const Spin& s) const=0;
+    virtual const rvec3vec_t& GradRhoPol(const ρ* cd, const Spin& s) const=0;
     //! \brief HEALTH beside \c GroupResidual (the imposed GGA, lane S 2026-12-02): how far the GGA adjoint \f$(\mathbf w_\uparrow,\mathbf w_\downarrow)\f$ the
     //! term built sits from its vector star average, \f$\max|Q\mathbf w-\mathbf w|/\max|\mathbf w|\f$.  The {v, w} gather never applies \f$Q\f$ (it is
     //! self-adjoint on an invariant mesh with orbit-uniform weights and \f$\mathbf w\f$ is covariant), so this audits that precondition.

@@ -138,7 +138,7 @@ public:
         if (itsCuspDeficit) corr = itsIn.tilde - p.out;
         itsMixedRho = Present(itsIn, itsPC.Recip(), itsCharge, corr, r.alphaEff);
     }
-    const tChargeDensity<dcmplx>* FockDensity(const cd_t&) const override { return itsMixedRho.get(); }
+    const ρ* FockDensity(const cd_t&) const override { return itsMixedRho.get(); }
     double GetRelax() const override { return itsPC.Relax(); }
     const char* Tag() const override { return itsPC.HasGFilter() ? "Pul+K" : "Pul"; }   // the preconditioner is half the recipe: say it
     bool HasGFilter() const override { return itsPC.HasGFilter(); }   // G0 = 0: an unpreconditioned history

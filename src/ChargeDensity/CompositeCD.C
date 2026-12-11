@@ -64,7 +64,7 @@ template <class T, class Comp> using CompositeHFBase =
 //! The two-level \c Polarized{Composite,Composite} tree this replaced hard-coded two collinear channels into
 //! a type; a flat set over double-group irreps (spin INSIDE G) needs no new container.
 //!
-//! THE SPIN STRUCTURE IS A VIEW.  \c GetChannel(s) answers the \c tSpinResolved_CD face with a composite over
+//! THE SPIN STRUCTURE IS A VIEW.  \c GetChannel(s) answers the \c SpinResolved_CD face with a composite over
 //! the blocks whose irrep carries \a s -- non-owning, cached, alive as long as this density -- and carries
 //! every face this one does (matrix, Fourier, HF sweep), so a spin-native consumer (XC, exchange, the
 //! per-channel mixer) reads a channel exactly as a spin-agnostic one (Hartree, 1E) reads the total.  A
@@ -79,8 +79,8 @@ template <class T, class Comp> using CompositeHFBase =
 template <class T> class tComposite_CD
     : public virtual tDM_CD<T>
     , public virtual tDensityMatrixDistance<T>
-    , public virtual tLineageTracked<T> // Layer-2: this top-level density tracks its SCF lineage head
-    , public virtual tSpinResolved_CD<T> // the channel VIEW face (V1.37)
+    , public virtual LineageTracked // Layer-2: this top-level density tracks its SCF lineage head
+    , public virtual SpinResolved_CD // the channel VIEW face (V1.37)
     , public CompositeHFBase<T,tComposite_CD<T>>        // whole-system exact exchange: real path only (V1.6)
 {
 public:
@@ -99,10 +99,10 @@ public:
     void Insert(std::unique_ptr<tDM_CD<double>> cd, const Irrep& qns);
     void Insert(std::unique_ptr<tDM_CD<dcmplx>> cd, const Irrep& qns);
 
-    //! tSpinResolved_CD: the \a s channel as a composite VIEW over this density's \a s blocks; null when no
+    //! SpinResolved_CD: the \a s channel as a composite VIEW over this density's \a s blocks; null when no
     //! block carries \a s.  A single-spin composite (a view, or an unpolarized run's density asked for
     //! \c None's own channel) IS its channel and answers itself.
-    virtual const tChargeDensity<T>* GetChannel(const Spin& s) const override;
+    virtual const ρ* GetChannel(const Spin& s) const override;
 
     // The whole-system J/K sweep is NOT declared here (V1.6 ISP): it lives in Composite_HFSystem, which
     // only the REAL instantiation inherits -- so tComposite_CD<dcmplx> declares nothing and defines nothing

@@ -1,6 +1,6 @@
 // File: src/ChargeDensity/tests/Version.C  Regression test for the density-freshness serial (Version()).
 //
-// Guards the bug fixed in Phase 2(b): the dynamic-term matrix cache keys on tChargeDensity::Version(), so a
+// Guards the bug fixed in Phase 2(b): the dynamic-term matrix cache keys on ρ::Version(), so a
 // serial that COLLIDES across density kinds makes a term reuse a stale cached matrix (the iter-0 seed Fock
 // for the iter-1 working density -> a false 1-iteration "convergence").  Every density kind must therefore
 // draw from the ONE shared NextDensityVersion clock.  Here we interleave the three kinds -- IrrepCD,

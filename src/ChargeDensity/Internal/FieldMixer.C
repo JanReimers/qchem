@@ -6,7 +6,7 @@ module;
 #include <cassert>
 export module qchem.ChargeDensity.Internal.FieldMixer;
 import std.compat;
-export import qchem.ChargeDensity;                        // tChargeDensity<dcmplx>::Project, ΔG_Map + its field algebra
+export import qchem.ChargeDensity;                        // ρ::Project, ΔG_Map + its field algebra
 export import qchem.ChargeDensity.FourierMixCD;           // FourierMixCD (the field's PRESENTATION as a density)
 export import qchem.ReciprocalLattice;                    // KerkerStep's |G|
 export import qchem.BasisSet.G_FieldEvaluator;     // G_SpectralFilter: the raster Kerker step (0.5(f2)), held by DensityGSpace
@@ -75,7 +75,7 @@ struct DensityGSpace
 //! and its raw-raster shadow, the density's projection onto \a raster (\c DensityGSpace::raster; R1.0n/o, 2026-11-19).
 //! \a raster is null when the run has no raw route (decided once at setup, from the orbital lineage): the shadow is then empty, the
 //! raw pipeline off.  A density with no D answers its own raster values, empty when it has none (a seed; the pipeline not yet on).
-inline GField FieldOf(const tChargeDensity<dcmplx>& d, const BasisSet::PairProjector<dcmplx>& p, const BasisSet::PairProjector<dcmplx>* raster)
+inline GField FieldOf(const ρ& d, const BasisSet::PairProjector<dcmplx>& p, const BasisSet::PairProjector<dcmplx>* raster)
 {
     return {d.Project(p).GMap(), raster ? d.Project(*raster).Vector() : rvec_t{}};
 }
@@ -134,7 +134,7 @@ public:
     KerkerPreconditioner(double relax, double G0, DensityGSpace g) : itsRelax(relax), itsG0(G0), itsG(std::move(g)) {}
     //! \a d's field on this mixer's G-space: ρ̃(G) and its raster shadow.  A preconditioner built with no ρ̃ projector (a unit test
     //! driving the algebra on hand-made fields) cannot answer.
-    GField FieldOf(const tChargeDensity<dcmplx>& d) const
+    GField FieldOf(const ρ& d) const
     {
         if (!itsG.rho) throw std::logic_error("KerkerPreconditioner::FieldOf: built with no ρ̃ projector, so it has no G-space to project onto");
         return ChargeDensity::FieldOf(d, *itsG.rho, itsG.raster.get());

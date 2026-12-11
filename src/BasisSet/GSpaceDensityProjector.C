@@ -3,7 +3,7 @@
 // V-ONE-OF-N 3c (doc/Records/VOneOfN_D2Design.md §2a row 10, §3): what every G-space client of a density asks for -- the Hartree
 // fitter (GSpaceDensityFitter), the ρ̃ mixers, the XC and local-PP terms -- is the density's overlap projections on an orthonormal
 // {G} basis, ρ̃(G).  Before 3c each asked the density through its own face (FourierDensity::GetFourierDensity), a second entry
-// beside tChargeDensity::Project.  Now the density projects itself onto THIS object and nobody names a Fourier face:
+// beside ρ::Project.  Now the density projects itself onto THIS object and nobody names a Fourier face:
 //   - a density with a matrix contracts its D into the per-block OVERLAP forward (GSpacePairProjectionIntegrator);
 //   - a density with no D is asked for its field: its own Fourier components when it knows them (AnalyticFourier), else sampled on
 //     the raster and transformed;

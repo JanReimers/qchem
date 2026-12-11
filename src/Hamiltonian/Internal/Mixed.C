@@ -55,9 +55,9 @@ public:
 
     //! The refresh in \c tHamiltonianImp::RefreshForDensity's two phases: the dynamic and HF children's own state for \a cd (\a wholeBasis
     //! for the HF ones; null keeps the basis each latched) ...
-    void      RefreshState(const tbs_t<T>* wholeBasis, const tChargeDensity<T>* cd) const;
+    void      RefreshState(const tbs_t<T>* wholeBasis, const ρ* cd) const;
     //! ... then every static and dynamic child's blocks on \a bs (\a bs or \a cd null: nothing to build, as for a top-level term).
-    void      BuildBlocks (const tbs_t<T>* bs, const tChargeDensity<T>* cd) const;
+    void      BuildBlocks (const tbs_t<T>* bs, const ρ* cd) const;
     //! \f$\sum_i w_i\f$ (child i's block of \a bs, spin \a s, density \a id); \a wholeBasis for the HF children (required when there is one).
     //! \a energy = the energy matrix (GetEMatrix) of a dynamic child instead of its potential block.
     hmat_t<T> Sum        (const tobs_t<T>* bs, const Spin& s, DensityID id, const tbs_t<T>* wholeBasis, bool energy) const;
@@ -71,7 +71,7 @@ public:
     bool      IsVirialValid () const;          //!< every child
     bool      PreservesReal () const;          //!< every child
     bool      IsRelativistic() const;          //!< any child
-    static DensityID NoDensity() {return DensityID(static_cast<const tChargeDensity<T>*>(nullptr));}
+    static DensityID NoDensity() {return DensityID(static_cast<const ρ*>(nullptr));}
     std::ostream& Write(std::ostream&) const;
 
 private:
@@ -118,8 +118,8 @@ template <class T> class tMixed_Dynamic_HT
 public:
     explicit tMixed_Dynamic_HT(tMixedChildren<T>&& c) : itsChildren(std::move(c)) {}
     using tDynamic_HT_Imp<T>::GetMatrix;
-    virtual void              RefreshForDensity(const tChargeDensity<T>* cd) const override {itsChildren.RefreshState(nullptr,cd);}
-    virtual void              BuildBlocks(const tbs_t<T>* bs, const tChargeDensity<T>* cd) const override;
+    virtual void              RefreshForDensity(const ρ* cd) const override {itsChildren.RefreshState(nullptr,cd);}
+    virtual void              BuildBlocks(const tbs_t<T>* bs, const ρ* cd) const override;
     virtual ReadOnly<hmat_t<T>> GetEMatrix(const tobs_t<T>* bs, const Spin& s, DensityID id) const override;
     virtual void              GetEnergy(EnergyBreakdown& e, const tDM_CD<T>* cd) const override {itsChildren.Energy(e,cd);}
     virtual bool              RequiresDensityMatrix() const override {return itsChildren.RequiresDensityMatrix();}
@@ -147,7 +147,7 @@ template <class T> class tMixed_HF_HT
 public:
     explicit tMixed_HF_HT(tMixedChildren<T>&& c) : itsChildren(std::move(c)) {}
     virtual ReadOnly<hmat_t<T>> GetMatrix(const tobs_t<T>* bs, const Spin& s, DensityID id, const tbs_t<T>* wholeBasis) const override;
-    virtual void              RefreshForDensity(const tbs_t<T>* wholeBasis, const tChargeDensity<T>* cd) const override;
+    virtual void              RefreshForDensity(const tbs_t<T>* wholeBasis, const ρ* cd) const override;
     virtual void              GetEnergy(EnergyBreakdown& e, const tDM_CD<T>* cd) const override {itsChildren.Energy(e,cd);}
     virtual bool              RequiresDensityMatrix() const override {return itsChildren.RequiresDensityMatrix();}
     virtual bool              IsRelativistic() const override {return itsChildren.IsRelativistic();}

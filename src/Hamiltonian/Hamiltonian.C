@@ -19,9 +19,7 @@ export namespace qchem::Hamiltonian
 
 using ChargeDensity::tStatic_CC;
 using ChargeDensity::tDynamic_CC;
-using ChargeDensity::tChargeDensity;
-using ChargeDensity::rChargeDensity;
-using ChargeDensity::cChargeDensity;
+using ChargeDensity::ρ;
 using ChargeDensity::tDM_CD;
 using ChargeDensity::rDM_CD;
 using ChargeDensity::cDM_CD;
@@ -86,7 +84,7 @@ public:
     //!
     //! ⛔ PURE, never defaulted: a defaulted no-op is how a term silently skips a phase it needs, which is
     //! exactly what happened while \c RefreshForDensity had one (see there).
-    virtual void BuildBlocks(const tbs_t<TRun>* bs, const tChargeDensity<TRun>* cd) const=0;
+    virtual void BuildBlocks(const tbs_t<TRun>* bs, const ρ* cd) const=0;
 };
 
 //! \brief A density-INDEPENDENT Hamiltonian term (kinetic, nuclear attraction, ...): built once and reused
@@ -166,7 +164,7 @@ public:
     //! three opt out of a phase they needed.
     //! ⇒ Every term ANSWERS, and a term with genuinely nothing to warm writes `{}` and says WHY -- which
     //! ISOLATES the one such term (\c FittedVcorrPol) instead of hiding it in a default.
-    virtual void RefreshForDensity(const tChargeDensity<T>*) const=0;
+    virtual void RefreshForDensity(const ρ*) const=0;
     // BuildBlocks comes from HT_BlockOwner<T> -- see it.  Hoisted there 2026-09-10 so that a term owning a
     // SECOND cache (the real-block one) overrides ONE function instead of two.
     //! \copybrief tDynamic_CC::GetEMatrix
@@ -220,7 +218,7 @@ public:
     //! \brief THE EAGER REFRESH PHASE for a whole-system term (V1.41 stage 2, user ruling 2026-11-07 "Approve (a)"): build the J/K
     //! blocks of every spin channel \a cd resolves, so \c GetMatrix and \c GetEnergy only READ them.  \a wholeBasis is the composite
     //! basis the blocks are keyed against; it is latched on the first non-null call and a null one (an energy evaluation) reuses it.
-    virtual void             RefreshForDensity(const tbs_t<T>* wholeBasis, const tChargeDensity<T>* cd) const=0;
+    virtual void             RefreshForDensity(const tbs_t<T>* wholeBasis, const ρ* cd) const=0;
     //! Add this term's energy (e.g. \f$E_{ee}=\tfrac12\,\mathrm{Tr}(D\,J)\f$) from \a cd into the breakdown.
     virtual void             GetEnergy(EnergyBreakdown&,  const tDM_CD<T>*) const=0;
     virtual bool             IsRelativistic() const {return false;}   //!< relativistic (Dirac) term? (default no)
@@ -257,7 +255,7 @@ public:
     //! δ-derived, block-independent state ONCE per \a delta, before the kernel's block loop.  \a D0 is the
     //! density the response linearises about -- a linear term (J, K) ignores it, the XC kernel
     //! \f$f_{xc}[\rho_0]\f$ needs it (R2), so the face never changes.
-    virtual void     RefreshForDensity(const tbs_t<T>* wholeBasis, const tChargeDensity<T>* D0,
+    virtual void     RefreshForDensity(const tbs_t<T>* wholeBasis, const ρ* D0,
                                        const TransitionDensity<T>& delta) const=0;
     //! This term's \f$\delta F=(\partial F_{\rm term}/\partial D)\,\delta D\f$ on ONE coupled block pair
     //! (\a bra <- \a ket) for spin \a s, AO basis: bra rows x ket columns.
@@ -301,8 +299,13 @@ class Ham_RealBlock
 {
 public:
     virtual ~Ham_RealBlock() {};
-    virtual hmat_t<double> MakeMatrix(const tobs_t<double>*,const Spin&,const tChargeDensity<dcmplx>*,
+    virtual hmat_t<double> MakeMatrix(const tobs_t<double>*,const Spin&,const ρ*,
                                      const tbs_t<dcmplx>* wholeBasis) const=0;
+    //! The REAL-TRIM-block twin of \c tHamiltonian::MakeTermMatrices (per term, the real-block \c MakeMatrix's terms).  It lives here,
+    //! on the complex-run face, beside its \c MakeMatrix twin: on \c tHamiltonian<T> the two overloads differed only by the density's
+    //! T, and once the density is the T-free \c ρ they would be the same signature for T = double (V-RHO-UNTEMPLATE).  A caller holding
+    //! a \c tHamiltonian<dcmplx> reaches it by an upcast to this face (a base of that class).  Empty for a Hamiltonian with no term list.
+    virtual std::vector<hmat_t<double>> MakeTermMatrices(const tobs_t<double>*, const Spin&, const ρ*) const {return {};}
 };
 struct NoHam_RealBlock {};
 template <class T> using HamRealBlockBase =
@@ -400,11 +403,11 @@ public:
     DensityID ID() const {return itsID;}   //!< by value: one serial, and RefreshFor() returns this view by value (user 2026-12-04, D-WARNINGS 2c)
 private:
     friend class tHamiltonian<T>;
-    tHamiltonianAt(const tHamiltonian<T>& h, const tbs_t<T>* wholeBasis, const tChargeDensity<T>* cd)
+    tHamiltonianAt(const tHamiltonian<T>& h, const tbs_t<T>* wholeBasis, const ρ* cd)
         : itsH(&h), itsWholeBasis(wholeBasis), itsCD(cd), itsID(cd) {}
     const tHamiltonian<T>*   itsH;
     const tbs_t<T>*          itsWholeBasis;   //!< the cross-irrep view the HF terms consume (may be null)
-    const tChargeDensity<T>* itsCD;           //!< ⚠ stage 1 only: the adapter forwards it; the ID is the contract
+    const ρ* itsCD;           //!< ⚠ stage 1 only: the adapter forwards it; the ID is the contract
     DensityID                itsID;
 };
 
@@ -422,10 +425,10 @@ public:
     //! Assemble the Fock/Hamiltonian for one irrep \a bs, given \a wholeBasis (the composite basis, threaded
     //! to the dynamic terms as the cross-irrep view).  This is the primary form the SCF (CompositeWF/IrrepWF)
     //! drives.
-    virtual hmat_t<T>       MakeMatrix(const tobs_t<T>*,const Spin&,const tChargeDensity<T>*,const tbs_t<T>* wholeBasis) const=0;
+    virtual hmat_t<T>       MakeMatrix(const tobs_t<T>*,const Spin&,const ρ*,const tbs_t<T>* wholeBasis) const=0;
     //! Convenience for callers with no cross-irrep view (e.g. stand-alone tests): null whole-basis, so every
     //! dynamic term takes its default (context-ignoring) path.
-    virtual hmat_t<T>       MakeMatrix(const tobs_t<T>* bs,const Spin& s,const tChargeDensity<T>* cd) const
+    virtual hmat_t<T>       MakeMatrix(const tobs_t<T>* bs,const Spin& s,const ρ* cd) const
     { return MakeMatrix(bs,s,cd,nullptr); }
     virtual EnergyBreakdown GetTotalEnergy  (  const tDM_CD<T>*    ) const=0;
     //! \brief THE IMPOSED SPIN SUBGROUP this Hamiltonian was built for (V1.37 step 3).  A property of the
@@ -462,14 +465,14 @@ public:
     //! (Shubnikov) group and then converges to zero moment has contradicted its own constraint.
     //! \note ONE caller since R1.0h: the facade's RAW-SEED probe.  Every SCF iterate's moments ride
     //! \c EnergyBreakdown::charge instead (the Hamiltonian's energy pass writes them there).
-    virtual rvec_t          SiteMoments(const tChargeDensity<T>*) const {return rvec_t();}
+    virtual rvec_t          SiteMoments(const ρ*) const {return rvec_t();}
     //! \brief The SCF's density convergence measure: how far \a out is from \a in, PER ELECTRON, 0 exactly at the fixed point.
     //!
     //! The Hamiltonian answers because only it knows how: holding a nonlinear integration mesh, this is the L1 distance
     //! on that mesh; without one (HF, 1-electron, an auxiliary Vxc fit) it is the S-metric size of \f$\Delta D\f$,
     //! \f$\sqrt{\mathrm{Tr}(\Delta D\,S\,\Delta D\,S)}/N\f$, and no mesh exists for the sake of this number (user 2026-11-04).
     //! The two are not comparable, so a client that prints one prints \c DeltaRhoLabel beside it.
-    virtual double          DeltaRho(const tChargeDensity<T>* in, const tChargeDensity<T>* out) const=0;
+    virtual double          DeltaRho(const ρ* in, const ρ* out) const=0;
     //! \brief What \c DeltaRho measures on this Hamiltonian, as a column title.
     virtual std::string     DeltaRhoLabel() const=0;
     //! \brief The ACBN0 estimator of this Hamiltonian's +U term (DFT+U increment 3): NULL when it carries no
@@ -496,7 +499,7 @@ public:
     //! capabilities, so the caller never sees the term list.  THROWS, naming every dynamic term that lacks the
     //! capability (ruling Q2, 2026-09-28): at construction, never mid-solve.  Built once per linearisation point.
     virtual std::unique_ptr<ResponseKernel<T>> MakeResponseKernel(const tbs_t<T>* wholeBasis,
-                                                                  const tChargeDensity<T>* D0) const=0;
+                                                                  const ρ* D0) const=0;
     //! \brief The terms that cannot give a geometry gradient on \a wholeBasis for \a st, each as "<term>: <what is missing>", and the Pulay
     //! sum's own need (the overlap pullback): EMPTY = Forces is available (GeometryOptimizationPlan §13, §13.2).  A session asks it BEFORE the
     //! first SCF of an optimization and refuses with NoGradient listing them.  Folded over the terms like IsVirialValid.
@@ -519,11 +522,11 @@ public:
     //! iteration's per-irrep cache slots -- needs the BLOCK LIST, and the driver has it in hand (it passes
     //! the same object to the Fock loop on the very next line).  Two duties, ONE phase, because they are
     //! one thing: everything that must happen before the block loop so the loop can be read-only.
-    virtual void            RefreshForDensity(const tbs_t<T>*, const tChargeDensity<T>*) const {}
+    virtual void            RefreshForDensity(const tbs_t<T>*, const ρ*) const {}
     //! \brief THE HAMILTONIAN AT \a cd (OOD V1.41): run the refresh over \a wholeBasis (null = no slots to pre-create,
     //! e.g. an energy evaluation) and hand back the value the SCF reads its Fock blocks and energy from.
     //! The preferred entry for every SCF caller; \c MakeMatrix / \c GetTotalEnergy above remain for the term-level tests.
-    tHamiltonianAt<T>       RefreshFor(const tbs_t<T>* wholeBasis, const tChargeDensity<T>* cd) const
+    tHamiltonianAt<T>       RefreshFor(const tbs_t<T>* wholeBasis, const ρ* cd) const
     {
         RefreshForDensity(wholeBasis, cd);
         return tHamiltonianAt<T>(*this, wholeBasis, cd);
@@ -535,7 +538,7 @@ public:
     //! block query only reads it).  \a wholeBasis is the composite basis the HF terms read against, the one the refresh latched.
     //! A read for a density the terms were NOT refreshed for THROWS (\c std::logic_error from the terms' \c DensityID stamp check),
     //! never a silent stale block.
-    tHamiltonianAt<T>       Read(const tbs_t<T>* wholeBasis, const tChargeDensity<T>* cd) const
+    tHamiltonianAt<T>       Read(const tbs_t<T>* wholeBasis, const ρ* cd) const
     {
         return tHamiltonianAt<T>(*this, wholeBasis, cd);
     }
@@ -552,7 +555,7 @@ public:
     //! THE PER-TERM VIRIAL at \a cd, MakeTermForces' strain twin (CellHalf_Design §5): in its term order, with no Pulay term.  For the gates
     //! that check each term's virial against the strain finite difference of its own energy at fixed D.
     virtual std::vector<TermVirial>     MakeTermVirials(const tbs_t<T>*, const tDM_CD<T>*, const Structure*) const {return {};}
-    virtual std::vector<hmat_t<T>>      MakeTermMatrices(const tobs_t<T>*, const Spin&, const tChargeDensity<T>*) const {return {};}
+    virtual std::vector<hmat_t<T>>      MakeTermMatrices(const tobs_t<T>*, const Spin&, const ρ*) const {return {};}
     //! \brief THE QUOTIENT RANGE AUDIT (user rulings 2026-11-25: "Hamiltonian answers it", sharpened "Hamiltonian answers it by asking
     //! each term"): ask EACH static term, block by block over \a wholeBasis (its real TRIM blocks included), for its Rayleigh quotients
     //! along that block's weakest directions \a weak[i] and its own rigorous operator range; one \c TermRangeAudit per static term, in
@@ -560,8 +563,6 @@ public:
     //! itself, or answers "no static range".  Static blocks only, so it needs no density and may run before the seed.  The caller (the
     //! policy layer) decides what an excursion means: refuse before iteration 1, or report.  Empty for a Hamiltonian with no term list.
     virtual std::vector<TermRangeAudit> MakeTermRangeAudit(const tbs_t<T>* wholeBasis, const std::vector<WeakDirections<T>>& weak) const {return {};}
-    //! The REAL-TRIM-block twin (a real block of a complex run; see the real-block \c MakeMatrix).
-    virtual std::vector<hmat_t<double>> MakeTermMatrices(const tobs_t<double>*, const Spin&, const tChargeDensity<dcmplx>*) const {return {};}
 };
 
 template <class T> hmat_t<T> tHamiltonianAt<T>::MakeMatrix(const tobs_t<T>* bs, const Spin& s) const

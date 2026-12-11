@@ -24,7 +24,7 @@ namespace qchem::WaveFunction
 using Hamiltonian::tHamiltonian;
 using ChargeDensity::rDM_CD;
 using ChargeDensity::tDM_CD;
-using ChargeDensity::tChargeDensity;
+using ChargeDensity::ρ;
 using Orbitals::Orbitals;
 
 //! \brief One block of a BASIS-USAGE record: the occupation-weighted Mulliken gross population per basis function,
@@ -52,7 +52,7 @@ export template <class T> class tSCFWaveFunction : public virtual tWaveFunction<
 public:
     using tWaveFunction<T>::GetOrbitals; //keep the const overload visible alongside the mutable one
 
-    virtual void       DoSCFIteration  (tHamiltonian<T>&,const tChargeDensity<T>*)      =0;
+    virtual void       DoSCFIteration  (tHamiltonian<T>&,const ρ*)      =0;
     //! Iteration-0 seed step: build the Fock from a \a seed density, diagonalize, fill, and return the FIRST
     //! real (matrix-backed) density.  Bundles the DoSCFIteration+FillOrbitals+GetChargeDensity the SCFIterator
     //! used to do by hand; the tDM_CD return makes explicit that a numeric/fit seed yields a genuine density
@@ -64,7 +64,7 @@ public:
     //! state -- prescribed integer fill, kT=0, no MOM -- which is what a seed fill SHOULD do (no
     //! self-consistent spectrum exists yet to redistribute over); the old implicit version of this fact
     //! lost charge on metals when anything assumed otherwise (the D11 lesson).
-    virtual std::unique_ptr<tDM_CD<T>> Init(tHamiltonian<T>&,const tChargeDensity<T>* seed,
+    virtual std::unique_ptr<tDM_CD<T>> Init(tHamiltonian<T>&,const ρ* seed,
                                             OccupationPolicy<T>& pol, double mergeTol)=0;
     //! \brief Direct-min hook: assemble every block's Fock from \a H, THE HAMILTONIAN AT the density the orbitals sit at, and ask each
     //! block's accelerator for its (un-taken) geodesic step; no orbital moves.  Returns false if any block wants to diagonalize (the
