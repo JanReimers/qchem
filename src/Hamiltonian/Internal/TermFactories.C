@@ -127,7 +127,10 @@ private:
 class MolecularTermContext
 {
 public:
-    MolecularTermContext(const st_t& st, const rbs_t* bs, const qcMesh::MeshParams& mp, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry);
+    //! \a share: the run point's built quadrature and δ fits (\c MolecularXCShare), read when filled and filled when not; null = this
+    //! context keeps its own.  The FACTORY checks a filled share against these inputs before it hands it here.
+    MolecularTermContext(const st_t& st, const rbs_t* bs, const qcMesh::MeshParams& mp, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry,
+                         std::shared_ptr<MolecularXCShare> share={});
     //! A run with NO nonlinear mesh (Hartree-Fock): only the mesh-free factories may ask it (the Auxiliary Coulomb fit); a mesh ask THROWS.
     MolecularTermContext(const st_t& st, const rbs_t* bs);
     const st_t&  St   () const [[clang::lifetimebound]] {return itsSt;}   //!< the structure every term is built for
@@ -175,10 +178,9 @@ private:
     const qcMesh::SymmetrySource*                itsSymmetry=nullptr;    //!< likewise
     std::shared_ptr<const qcMesh::Mesh>          itsPPMesh;
     bool                                         itsPPAsked=false;
-    BasisSet::FitQuadrature                      itsQuad;
-    std::shared_ptr<const BasisSet::rFIT_SF_ABS> itsDelta;
-    BasisSet::FitQuadrature                      itsRepQuad;    //!< the representatives (folded runs only; empty otherwise)
-    std::shared_ptr<const BasisSet::rFIT_SF_ABS> itsRepDelta;   //!< the δ fit on them
+    //! The quadrature, the δ fit on it, and a folded run's representatives with theirs (\c MolecularXCShare's members): never null on a
+    //! context with a mesh -- the caller's share when it handed one, else this context's own.
+    std::shared_ptr<MolecularXCShare>            itsShare;
 };
 
 

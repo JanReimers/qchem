@@ -26,8 +26,14 @@ InvariantOnly::InvariantOnly(const qcMesh::SymmetrySource& s) : itsS(s) {}
 std::vector<Symmetry::SymOp> InvariantOnly::MeshOps() const {return itsS.MeshOps();}
 bool InvariantOnly::AveragesDensityOverOrbits() const {return false;}
 
-MolecularTermContext::MolecularTermContext(const st_t& st, const rbs_t* bs, const qcMesh::MeshParams& mp, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry)
-    : itsSt(st), itsBs(bs), itsMp(mp), itsMeshMaker(&meshMaker), itsSymmetry(&symmetry) {}
+MolecularTermContext::MolecularTermContext(const st_t& st, const rbs_t* bs, const qcMesh::MeshParams& mp, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry,
+                                           std::shared_ptr<MolecularXCShare> share)
+    : itsSt(st), itsBs(bs), itsMp(mp), itsMeshMaker(&meshMaker), itsSymmetry(&symmetry), itsShare(share ? std::move(share) : std::make_shared<MolecularXCShare>())
+{
+    if (itsShare->basis && itsShare->basis!=bs)
+        throw std::logic_error("MolecularTermContext: the handed-in XC share's δ fits tabulate another orbital basis -- a share is handed only "
+                               "to Hamiltonians on the basis it was built for");
+}
 MolecularTermContext::MolecularTermContext(const st_t& st, const rbs_t* bs) : itsSt(st), itsBs(bs) {}
 
 void MolecularTermContext::RequireMesh(const char* what) const
@@ -42,8 +48,18 @@ const qcMesh::SymmetrySource& MolecularTermContext::Symmetry () const {RequireMe
 const BasisSet::FitQuadrature& MolecularTermContext::Quadrature()
 {
     RequireMesh("Quadrature");
-    if (!itsQuad.GetMesh()) itsQuad=BuildMeshQuadrature(*itsMeshMaker, *itsSymmetry, itsMp);
-    return itsQuad;
+    if (!itsShare->quadrature)
+    {
+        auto q=std::make_shared<qchem::Hamiltonian::XCQuadrature>();   // qualified: the member XCQuadrature() hides the struct here
+        q->quadrature=BuildMeshQuadrature(*itsMeshMaker, *itsSymmetry, itsMp);
+        q->params    =itsMp;
+        q->ops       =itsSymmetry->MeshOps();
+        q->averaged  =itsSymmetry->AveragesDensityOverOrbits();
+        q->geometry  =itsMeshMaker->Geometry();
+        q->builtBy   =itsShare->owner.empty() ? std::string("the first Hamiltonian on this share") : itsShare->owner;
+        itsShare->quadrature=std::move(q);
+    }
+    return itsShare->quadrature->quadrature;
 }
 
 // Does any block of \a bs fall back to the PP terms' quadrature?  The same questions PP_Local and PP_NonLocal ask.
@@ -101,30 +117,39 @@ rTerm MakePPNonLocalTerm(MolecularTermContext& ctx, const Pseudopotential::Local
 
 std::shared_ptr<const BasisSet::rFIT_SF_ABS> MolecularTermContext::Delta(bool& built)
 {
-    built=!itsDelta;
-    if (built) itsDelta.reset(itsBs->CreateVxcFitBasisSet(itsSt.get(), VxcFit::Delta, &Quadrature(), itsMp.relCutoff));
-    return itsDelta;
+    built=!itsShare->delta;
+    if (built)
+    {
+        itsShare->delta.reset(itsBs->CreateVxcFitBasisSet(itsSt.get(), VxcFit::Delta, &Quadrature(), itsMp.relCutoff));
+        itsShare->basis=itsBs;
+    }
+    return itsShare->delta;
 }
 
 const BasisSet::FitQuadrature& MolecularTermContext::XCQuadrature()
 {
     if (!Quadrature().HasFold()) return Quadrature();
-    if (!itsRepQuad.GetMesh())
+    if (!itsShare->representatives.GetMesh())
     {
         RequireInvariantPairProducts();
-        itsRepQuad=itsQuad.MakeRepresentatives();   // no fold left to average; the folded mesh rides along for the geometry derivative
-        qchem::report::Set("perOrbit", std::to_string(itsQuad.size())+" points in "+std::to_string(itsQuad.NumOrbits())
+        const BasisSet::FitQuadrature& q=Quadrature();
+        itsShare->representatives=q.MakeRepresentatives();   // no fold left to average; the folded mesh rides along for the geometry derivative
+        qchem::report::Set("perOrbit", std::to_string(q.size())+" points in "+std::to_string(q.NumOrbits())
                                        +" orbits: the δ routes (XC, δ-fit Hartree) sample one point per orbit");
     }
-    return itsRepQuad;
+    return itsShare->representatives;
 }
 
 std::shared_ptr<const BasisSet::rFIT_SF_ABS> MolecularTermContext::XCDelta(bool& built)
 {
     if (!Quadrature().HasFold()) return Delta(built);
-    built=!itsRepDelta;
-    if (built) itsRepDelta.reset(itsBs->CreateVxcFitBasisSet(itsSt.get(), VxcFit::Delta, &XCQuadrature(), itsMp.relCutoff));
-    return itsRepDelta;
+    built=!itsShare->repDelta;
+    if (built)
+    {
+        itsShare->repDelta.reset(itsBs->CreateVxcFitBasisSet(itsSt.get(), VxcFit::Delta, &XCQuadrature(), itsMp.relCutoff));
+        itsShare->basis=itsBs;
+    }
+    return itsShare->repDelta;
 }
 
 void MolecularTermContext::RequireInvariantPairProducts() const

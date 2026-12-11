@@ -1,6 +1,9 @@
 // File: Hamiltonian/tests/XCQuadratureHandIn.C  The solid factory's handed-in XC quadrature (hub option B stage 1, 2026-11-30): a
 // quadrature built ONCE by MakeXCQuadrature is accepted by a factory call at the same geometry, recipe and ops, and REFUSED (a throw, never a
 // silent rebuild) at any other: a moved atom (the egg-box's case), a strained cell, another mesh recipe.
+// The MOLECULAR twin (lane S 2026-12-11, OpenWork §4 "A molecule's Coulomb-fit check rebuilds the run's XC mesh and its Φ tables"): a
+// MolecularXCShare filled by the first molecular Hamiltonian hands its quadrature AND δ fit (its Φ tables) to the next, and the same three
+// refusals hold, plus another orbital basis.
 #include "gtest/gtest.h"
 #include <memory>
 #include <stdexcept>
@@ -95,4 +98,76 @@ TEST(XCQuadratureHandIn, ThePlaneWaveRasterBuildsNone)
     qcMesh::MeshParams uniform{.nRadial=20, .angularDegree=5};
     uniform.cellKind=qcMesh::CellKind::RecipeStated(UnitCellKind::Uniform);
     EXPECT_FALSE(Hamiltonian::MakeXCQuadrature(uniform, Hamiltonian::XCRoute(Hamiltonian::VxcFit::PlaneWave), {}, *MakeMeshMaker(Si()), qcMesh::NoSymmetry(), "t"));
+}
+
+namespace
+{
+std::shared_ptr<const Structure> N2(double x=1.04)
+{
+    auto n2=std::make_shared<Molecule>();
+    n2->Insert(Site{7, rvec3_t(-1.03,0,0)});
+    n2->Insert(Site{7, rvec3_t(x,0,0)});
+    return n2;
+}
+std::shared_ptr<const BasisSet::Real_BS> DZVP(const Structure& st)
+{
+    return std::shared_ptr<const BasisSet::Real_BS>(BasisSet::Gaussian::Factory(BasisSet::Gaussian::BasisSetData::DZVP, &st,
+                                                    BasisSet::Gaussian::Engine::MnD, BasisSet::Gaussian::Angular::Cartesian));
+}
+//! An LDA molecule with a δ Vxc fit AND a δ-fit Hartree (the Coulomb-fit check's reference), handed \a share.  Throws what the factory throws.
+void BuildMolecule(const std::shared_ptr<const Structure>& st, const BasisSet::Real_BS& bs, const qcMesh::MeshParams& mesh,
+                   std::shared_ptr<Hamiltonian::MolecularXCShare> share)
+{
+    Hamiltonian::CoulombFitSlot<double> coulombFit;
+    const auto maker=MakeMeshMaker(dynamic_cast<const Molecule&>(*st));
+    std::unique_ptr<Hamiltonian::rHamiltonian> ham(Hamiltonian::Factory(Hamiltonian::Model::LDA, SpinGroup::UnPolarized, st, mesh, *maker,
+        qcMesh::NoSymmetry(), &bs, coulombFit, 0.0, Hamiltonian::XCRoute(Hamiltonian::VxcFit::Delta),
+        Hamiltonian::CoulombRoute{.route=Hamiltonian::HartreeRoute::Fit, .fit=Hamiltonian::CoulombFit::Delta}, std::move(share)));
+}
+std::shared_ptr<Hamiltonian::MolecularXCShare> Filled(const std::shared_ptr<const Structure>& st, const BasisSet::Real_BS& bs, const qcMesh::MeshParams& mesh)
+{
+    auto share=std::make_shared<Hamiltonian::MolecularXCShare>();
+    share->owner="the test";
+    BuildMolecule(st, bs, mesh, share);
+    return share;
+}
+} // namespace
+
+// The first Hamiltonian fills the share (quadrature + δ fit), the second reads both: the SAME δ fit object, so the same Φ tables.
+TEST(XCQuadratureHandIn, AMolecularShareIsFilledOnceAndHandedIn)
+{
+    const auto st=N2();
+    const auto bs=DZVP(*st);
+    const auto share=Filled(st, *bs, Becke());
+    ASSERT_TRUE(share->quadrature) << "the first Hamiltonian fills the quadrature";
+    ASSERT_TRUE(share->delta)      << "and the δ fit its two terms share";
+    EXPECT_EQ(share->basis, bs.get());
+    EXPECT_EQ(share->quadrature->builtBy, "the test");
+    const auto* delta=share->delta.get();
+    const auto* mesh=share->quadrature->quadrature.GetMesh().get();
+    testing::internal::CaptureStdout();
+    EXPECT_NO_THROW(BuildMolecule(st, *bs, Becke(), share));
+    const std::string out=testing::internal::GetCapturedStdout();
+    EXPECT_NE(out.find("[XC quadrature] handed in, built by the test"), std::string::npos) << out;
+    EXPECT_EQ(share->delta.get(), delta) << "the δ fit (and its Φ tables) is reused, not rebuilt";
+    EXPECT_EQ(share->quadrature->quadrature.GetMesh().get(), mesh);
+}
+
+// A moved atom, another recipe or another orbital basis: the factory throws, never a silent reuse.
+TEST(XCQuadratureHandIn, AMolecularShareRefusesAnotherGeometryRecipeOrBasis)
+{
+    const auto st=N2();
+    const auto bs=DZVP(*st);
+    const auto share=Filled(st, *bs, Becke(20));
+    {
+        const auto moved=N2(1.04+1e-12);
+        const auto movedBs=DZVP(*moved);
+        try {BuildMolecule(moved, *movedBs, Becke(20), share); ADD_FAILURE() << "a moved atom was accepted";}
+        catch (const std::logic_error& e) {EXPECT_NE(std::string(e.what()).find("geometry"), std::string::npos) << e.what();}
+    }
+    try {BuildMolecule(st, *bs, Becke(21), share); ADD_FAILURE() << "another recipe was accepted";}
+    catch (const std::logic_error& e) {EXPECT_NE(std::string(e.what()).find("recipe"), std::string::npos) << e.what();}
+    const auto other=DZVP(*st);
+    try {BuildMolecule(st, *other, Becke(20), share); ADD_FAILURE() << "another orbital basis was accepted";}
+    catch (const std::logic_error& e) {EXPECT_NE(std::string(e.what()).find("basis"), std::string::npos) << e.what();}
 }
