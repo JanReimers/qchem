@@ -20,5 +20,7 @@ A TOOLCHAIN only: no qchem binaries or sources, no VASP, no CP2K / Quantum Espre
 /opt/qchem-deps/clang-23.1.4 libxc and libcint built from the sources above (same licences).
 /opt/qchem-deps/gfortran-15.2.0 simple-dftd3 (shared library + its s-dftd3 CLI) with mctc-lib and toml-f, built by gfortran 15.2 from the
                              sources above (same licences; added 2026-12-03).
+/opt/spglib-2.8.0/install    spglib v2.8.0 (space-group identification; shared library + header): BSD-3-Clause, licence in COPYING.
+                             Source: https://github.com/spglib/spglib/releases/tag/v2.8.0 (added 2026-12-11).
 Everything else            Ubuntu 26.04 packages (docker.io/library/ubuntu:26.04 + apt): each package's licence is in
                              /usr/share/doc/<package>/copyright.

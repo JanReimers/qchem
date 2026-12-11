@@ -5,13 +5,13 @@
 # The context is staged OUTSIDE the repo, in $QCHEM_CONTAINER_CTX (default ~/Code/qchem6-runs/container/ctx, the run-data home):
 # the Dockerfile and LICENSES.txt are copied there from this directory.
 # Lane G, 2026-11-27.  The pins: LLVM 23.1.4 (/opt), Enzyme cdd0d1c2 (~/Code/Enzyme-cdd0d1c2, build-llvm23), the shared deps
-# prefix (~/Code/deps: every pin's source, libxc/libcint built portable -O3 by clang-23.1.4).  Bump a pin: change it here and
+# prefix (~/Code/deps: every pin's source, libxc/libcint built portable -O3 by clang-23.1.4), spglib 2.8.0 (~/Code/spglib-2.8.0/install).  Bump a pin: change it here and
 # in the Dockerfile, restage, rebuild, rerun container/selftest.sh.
 set -euo pipefail
 C=$(cd "$(dirname "$0")" && pwd); X=${QCHEM_CONTAINER_CTX:-$HOME/Code/qchem6-runs/container/ctx}
 mkdir -p "$X"; cp "$C/Dockerfile" "$C/LICENSES.txt" "$X/"
 L=/opt/LLVM-23.1.4-Linux-X64; E=$HOME/Code/Enzyme-cdd0d1c2; ENZ_PIN=cdd0d1c207c2d438e00b9307f981b6594a3cfbdc
-chmod -R u+w "$X/deps" 2>/dev/null || true; rm -rf "$X/llvm" "$X/enzyme" "$X/deps"
+chmod -R u+w "$X/deps" 2>/dev/null || true; rm -rf "$X/llvm" "$X/enzyme" "$X/deps" "$X/spglib"
 # LLVM: only what a qchem build and run use (12 GB -> 1.5 GB): compilers, linker, scan-deps, binutils stand-ins, libc++/libomp/
 # compiler-rt, headers, libc++'s module sources (import std).
 mkdir -p "$X/llvm/bin" "$X/llvm/lib" "$X/llvm/share"
@@ -43,7 +43,12 @@ mkdir -p "$X/deps/$(basename "$(dirname "$(dirname "$D3")")")"; cp -a "$(dirname
 PINS=$(git -C "$HOME/Code/qchem6" show main:cmake/Dependencies.cmake | grep -oP '"\K[A-Za-z][A-Za-z0-9-]*\|[^|]+\|[0-9a-f]{40}' | awk -F'|' '{print $1"-"$3}')
 for p in $PINS; do cp -a "$HOME/Code/deps/src/$p" "$X/deps/src/"; done
 for p in s-dftd3 mctc-lib toml-f; do ls -d "$X/deps/src/$p"-* >/dev/null || { echo "stage.sh: the $p source was not staged"; exit 1; }; done
+# spglib (REQUIRED since 2026-12-11, doc/Records/SpglibBuild.md): the install prefix at the root CMakeLists' QCHEM_SPGLIB_PIN, plus its
+# licence.  The image names it with -DQCHEM_SPGLIB_ROOT (Dockerfile).
+SPG_PIN=$(grep -oP 'set\(QCHEM_SPGLIB_PIN "?\K[0-9.]+' "$C/../CMakeLists.txt"); SPG=$HOME/Code/spglib-$SPG_PIN
+[ "$SPG_PIN" = 2.8.0 ] || { echo "stage.sh: QCHEM_SPGLIB_PIN is $SPG_PIN: move the Dockerfile's /opt/spglib-<pin> with it"; exit 1; }
+mkdir -p "$X/spglib"; cp -a "$SPG/install/." "$X/spglib/"; cp "$SPG/src/COPYING" "$X/spglib/COPYING"
 podman build --format oci -t localhost/qchem-toolchain:llvm23.1.4-enzyme-cdd0d1c2 "$X"
-chmod -R u+w "$X/deps" 2>/dev/null || true; rm -rf "$X/llvm" "$X/enzyme" "$X/deps"
+chmod -R u+w "$X/deps" 2>/dev/null || true; rm -rf "$X/llvm" "$X/enzyme" "$X/deps" "$X/spglib"
 podman image prune -f
 podman images localhost/qchem-toolchain
