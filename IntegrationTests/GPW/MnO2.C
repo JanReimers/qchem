@@ -108,7 +108,7 @@ TEST(GPW_MnO2, Γ_U_Shub_Pol_Smear_Saved_FixedDHoldsItsAnchor_Long)   // ~6 min 
     // RE-JUDGED 2026-12-10 (lane B, pin 10; the default beckeEps 1e-6 -> 1e-7, user 2026-12-10 "Tight admission, beckeEps 1e-7", after
     // land46's tight P-set bound a3e0bf80e): at the vendored D, beckeEps -> 0 (1e-9, old and new admission agree to 3.3e-10) gives
     // -93.3833860042; the default 1e-7 reads -93.3833860431 (-3.9e-8).  Was -93.383386039 (the old admission at 1e-6); the tight admission
-    // at 1e-6 read -93.3833865327 (-5.28e-7).  ~/Code/qchem6-runs/laneB-bisect/judge/.
+    // at 1e-6 read -93.3833865327 (-5.28e-7).  ~/Code/qchem6-runs/laneB-reladmit/judge/ (regenerated).
     EXPECT_NEAR(p.E1, -93.3833860431, 1e-8) << "the first iterate's energy at the vendored D";
     // [F,D] measured 2.1257e-8 (2026-11-29, serial).  Gate 1e-3 relative = 2e-11 absolute: roundoff in F's elements is ~1e-13 (O(1) entries,
     // summation order over ~1e4 terms), while a rule change worth 1e-7 Ha moves F, and so [F,D], by ~1e-8 -- three decades apart.
