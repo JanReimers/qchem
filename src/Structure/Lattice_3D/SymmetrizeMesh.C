@@ -124,4 +124,16 @@ Outcome<qcMesh::Mesh, std::string> TryInvariantAngularMesh(const std::vector<Mat
 void CloseKeepUnderStabilizer(const rvec3vec_t& dirs, size_t nRadial, const rvec_t& templateW, const std::vector<Matrix3D<double>>& stab,
                               std::vector<char>& keep, double tol);
 
+//! \brief EACH DIRECTION'S STABILIZER-ORBIT REPRESENTATIVE: the lowest direction index its site group maps it onto (lane S 2026-12-11).
+//! The partition weight of an atom-centred point R_a + r d_j is invariant under the site's stabilizer (a symmetry of the structure fixing
+//! R_a), so a representative site's build computes it once per (shell, orbit) and copies it to the orbit's other directions: |orbit| x
+//! cheaper (NaF's O_h site: 15168 points in 446 orbits), and the weights and keep decisions are orbit-consistent BY CONSTRUCTION -- the
+//! closure \c CloseKeepUnderStabilizer applies to a build that computes every point.  The copied weight differs from the per-point one by
+//! roundoff only (BeckeMeshUT gates it on NaF's O_h Na and beta-MnO2's D_2h Mn).  The directions are matched on the unit sphere, as there.
+//! \param dirs the site's angular set (CARTESIAN unit vectors).
+//! \param stab the stabilizer's Cartesian orthogonal matrices about the site (a GROUP, the identity included); an empty one is the identity.
+//! \param tol  the match tolerance on the unit sphere: a direction with no image within it is a broken invariant, and throws.
+//! \return rep[j] <= j for every direction j, with rep[rep[j]] == rep[j].
+std::vector<size_t> StabilizerOrbitReps(const rvec3vec_t& dirs, const std::vector<Matrix3D<double>>& stab, double tol);
+
 } // export namespace

@@ -40,6 +40,7 @@ import qchem.Structure.MeshFactory;   // MakeMesh: the geometry's mesh, by overl
 import qchem.Mesh.BeckePartition;     // PeriodicBeckeWeight / BeckeCellFunction: the relative screen against the full products
 import qchem.StructureData;           // the real cells the screen is gated on (Si_diamond, NaF_rocksalt, MnO_AFM2)
 import qchem.Matrix3D;                // Invert / Transpose: the cell's interplanar floor, as the build computes it
+import qchem.SymmetrizeMesh;           // StabilizerOrbitReps + MakeInvariantAngularMesh: the per-orbit partition gate
 
 using namespace qchem;
 using qcMesh::Mesh;
@@ -479,5 +480,71 @@ TEST(BeckeMesh, TheWeightsRelativeScreenIsTheFullProductToRoundoffAtTheMeshsOwnP
         std::cout << "[relative screen] " << name << ": " << n << " mesh points, worst |w - w_full|/w " << worst << std::endl;
         EXPECT_GT(n, 500u) << name << ": enough live points to test the screen";
         EXPECT_LT(worst, 1e-12) << name << ": the screen is a bound, |P-set| x 1e-15 relative";
+    }
+}
+
+// ONE PARTITION PER STABILIZER ORBIT (lane S 2026-12-11): the imposed-symmetry Becke build computes a representative site's partition weight
+// once per (shell, orbit of directions under the site's stabilizer) and copies it to the orbit (qchem::StabilizerOrbitReps).  Here every point
+// of a site-invariant template is computed on its own and compared with its orbit representative's weight, on NaF's O_h Na and F and
+// beta-MnO2's D_2h Mn.  They are NOT equal to roundoff: the magnitude screen beckeEps, which DEFINES the partition (MeshParams::beckeEps),
+// gathers a point's competitor images by cell layers, and a layer is not invariant under the site group, so two symmetric points keep
+// slightly different image sets.  MEASURED (this gate, 2026-12-11): max|w - w_rep| = 7.6e-10 / 7.9e-9 / 2.8e-8 at eps 1e-7, 3.3e-11 /
+// 6.0e-11 / 1.4e-11 at 1e-9, 2.6e-12 / 1.2e-12 / 9.5e-13 at 1e-11 -- it follows eps, so the partition itself is invariant and the per-point
+// weights break the site symmetry by the screen's own tolerance.  The copy makes them exactly invariant and moves each weight by less than
+// that tolerance (it takes one of the orbit's own per-point values).  So the gate: |w - w_rep| <= eps at the default eps and at 1e-9, and
+// the larger one shrinks by 10x or more when eps drops 100x (a difference that did not follow eps would be a real symmetry defect).
+TEST(BeckeMesh, ThePartitionIsComputedOncePerStabilizerOrbitBecauseThePerPointWeightsDifferOnlyByTheScreen)
+{
+    struct Case { const char* cell; size_t site; size_t nStab; };
+    for (const Case& k : {Case{"NaF_rocksalt", 0, 48}, Case{"NaF_rocksalt", 1, 48}, Case{"MnO2_beta_A1AFM", 0, 8}})
+    {
+        const UnitCell c=StructureData::GetCell(k.cell);
+        const qcMesh::MeshParams mp=qcMesh::BeckeXCParams();
+        std::vector<rvec3_t> R; std::vector<int> Z;
+        for (const Site& a : c.Sites()) { R.push_back(a.R); Z.push_back(a.Z); }
+        const auto part=qcMesh::MakeCellPartition(mp.partition, mp.beckeOrder, Z);
+        const Matrix3D<double>& A=c.GetCellMatrix();
+        const Matrix3D<double> Minv=Invert(Transpose(A)*A);
+        const double dPlane=1.0/std::sqrt(std::max(Minv(1,1),std::max(Minv(2,2),Minv(3,3))));
+
+        const Lattice_3D lat(c, ivec3_t(1,1,1));
+        std::vector<Matrix3D<double>> stab;
+        for (const auto& W : lat.SiteRotations(k.site, {})) stab.push_back(W);
+        ASSERT_EQ(stab.size(), k.nStab) << k.cell << " site " << k.site << ": the stabilizer the gate is about";
+        const qcMesh::Mesh ang=MakeInvariantAngularMesh(stab, 17);
+        rvec3vec_t dirs(ang.size());
+        for (size_t j=0; j<ang.size(); j++) dirs[j]=ang.Points()[j]/norm(ang.Points()[j]);
+        const std::vector<size_t> rep=StabilizerOrbitReps(dirs, stab, 1e-8);
+        size_t nOrbits=0;
+        for (size_t j=0; j<rep.size(); j++) { ASSERT_LE(rep[j], j); ASSERT_EQ(rep[rep[j]], rep[j]); if (rep[j]==j) ++nOrbits; }
+        ASSERT_LT(4*nOrbits, dirs.size()) << k.cell << ": orbits this large are what the per-orbit build saves";
+
+        auto worstAt=[&](double eps, size_t& live)
+        {
+            auto weight=[&](const rvec3_t& r)
+            {
+                std::vector<qcMesh::BeckeImage> im; long t=-1; qcMesh::BeckePointCost pc;
+                return qcMesh::PeriodicPartitionWeight(c, R, dPlane, k.site, r, *part, eps, im, t, pc, false);
+            };
+            double worst=0.0; live=0;
+            for (double rad : {0.02, 0.3, 1.1, 2.4, 3.7})   // bohr: inside the core, the bond region, and out where the neighbours own the space
+                for (size_t j=0; j<dirs.size(); j++)
+                {
+                    if (rep[j]==j) continue;
+                    const double w0=weight(R[k.site]+rad*dirs[rep[j]]), w1=weight(R[k.site]+rad*dirs[j]);
+                    if (w0>1e-6 && w0<1.0-1e-6) ++live;
+                    worst=std::max(worst, std::abs(w1-w0));
+                }
+            return worst;
+        };
+        size_t live=0, liveT=0;
+        const double eps=mp.beckeEps, epsT=1e-2*mp.beckeEps;
+        const double d=worstAt(eps, live), dT=worstAt(epsT, liveT);
+        EXPECT_GT(live, 0u) << k.cell << ": a weight strictly between 0 and 1, so the copies are tested where the partition is live";
+        EXPECT_LE(d,  eps)  << k.cell << " site " << k.site << ": the copy moves a weight by more than the screen's own tolerance";
+        EXPECT_LE(dT, epsT) << k.cell << " site " << k.site << " at the tighter eps";
+        EXPECT_LE(dT, 0.1*d) << k.cell << " site " << k.site << ": the per-point asymmetry does not follow the screen (a real symmetry defect?)";
+        std::cout<<"[per-orbit partition] "<<k.cell<<" site "<<k.site<<": "<<dirs.size()<<" directions in "<<nOrbits<<" orbits, "<<live
+                 <<" live copies; max|w - w_rep| "<<d<<" at eps "<<eps<<", "<<dT<<" at eps "<<epsT<<std::endl;
     }
 }

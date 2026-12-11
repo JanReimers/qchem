@@ -173,7 +173,11 @@ TEST(GPW_MnO2, Γ_Becke_U_Shub_Pol_Smear_Saved_FixedDHoldsItsAnchor)
     // at beckeEps 1e-9: -93.4359562600 (both admissions agree to 1.9e-8), so -5.6e-7, inside the deck's eps x atoms = 6e-6.  At 1e-6 the
     // tight admission read -93.4359401976 (+1.6e-5, 3x outside it): the case that set the default.  A warm restore: F at the saved D is far
     // from its fixed point on these grids, so [F,D] is large and E1 is the sharp detector.  Gate 1e-3 relative on [F,D]: roundoff in F is ~1e-13.
-    EXPECT_NEAR(p.E1, -93.4359568206, 1e-8) << "the first iterate's energy at the vendored D";
+    // RE-JUDGED 2026-12-11 (lane S, one partition per stabilizer orbit): E1 -93.4359568206 -> -93.4359569486 (-1.28e-7).  The screen's
+    // per-point weights broke the site symmetry by ~0.3 beckeEps (BeckeMeshUT's per-orbit gate); copying the orbit representative's weight
+    // makes them exactly invariant and moves them by that much.  Pin 10: at beckeEps 1e-9 the same D now reads -93.4359562606 (lane B's
+    // -93.4359562600 above: 6e-10), so the limit did not move, and the default sits 6.9e-7 from it (was 5.6e-7), inside eps x atoms = 6e-6.
+    EXPECT_NEAR(p.E1, -93.4359569486, 1e-8) << "the first iterate's energy at the vendored D";
     EXPECT_NEAR(p.FD1, 2.160819e-3, 1e-3*2.160819e-3) << "the first iterate's [F,D] at the vendored D";
 }
 
