@@ -68,6 +68,11 @@ public:
     //! a client splits a channel into the subspaces the +U term can give their own U.  THROWS before the term has
     //! seen a basis (the slots are built with its blocks).
     virtual HubbardSlots SlotProjectors(size_t M) const = 0;
+    //! \brief The eigenvalues \f$\lambda_i\f$ of each occupation block the +U energy uses NOW (the last refresh), ascending: one entry per
+    //! spin channel x manifold, channels in \c SpinIrreps order, manifolds in the term's order.  A READ for a client that compares two runs'
+    //! n (the folded-mesh gate, lane H 2026-12-11): the spectrum is basis-orientation free, so two runs agree on it when their n agree up to
+    //! a rotation of the manifold's functions.  Empty entries before the first refresh.
+    virtual std::vector<rvec_t> OccupationSpectra() const = 0;
 };
 
 } // namespace

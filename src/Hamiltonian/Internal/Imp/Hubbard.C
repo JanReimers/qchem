@@ -212,6 +212,27 @@ Hubbard_U::Hubbard_U(const std::shared_ptr<const Structure>& st, std::vector<Hub
         if ((M.alphaUp!=0.0 || M.alphaDown!=0.0) && g!=SpinGroup::Polarized)
             throw std::invalid_argument("Hubbard_U: manifold site "+std::to_string(M.site)+" sets a spin-resolved alpha on an UNPOLARIZED run");
     }
+    // THE FOLDED k-SUM'S COMPLETION (CompleteKSum): every manifold carries one image per fold op, or none does; an image's source is an
+    // EQUIVALENT manifold (same species, same l), the only kind whose n a crystal op can carry onto another's.  The facade builds them so;
+    // a hand-built list that is not is a broken input.
+    {
+        const size_t nG=itsManifolds.front().kSumImages.size();
+        for (const HubbardManifold& M : itsManifolds)
+        {
+            if (M.kSumImages.size()!=nG)
+                throw std::invalid_argument("Hubbard_U: manifold site "+std::to_string(M.site)+" has "+std::to_string(M.kSumImages.size())
+                                            +" k-sum images, the first manifold "+std::to_string(nG)+": one per fold op on every manifold, or none");
+            for (const HubbardKSumImage& im : M.kSumImages)
+            {
+                if (im.source>=itsManifolds.size())
+                    throw std::out_of_range("Hubbard_U: a k-sum image names manifold "+std::to_string(im.source)+" of "+std::to_string(itsManifolds.size()));
+                const HubbardManifold& S=itsManifolds[im.source];
+                if (S.l!=M.l || itsSiteZ[S.site]!=itsSiteZ[M.site])
+                    throw std::invalid_argument("Hubbard_U: a k-sum image carries manifold (site "+std::to_string(S.site)+", l="+std::to_string(S.l)
+                                                +") onto (site "+std::to_string(M.site)+", l="+std::to_string(M.l)+"): not equivalent manifolds");
+            }
+        }
+    }
     // THE PSEUDO-ATOMIC ROUTE (HubbardProjectorPlan D6): one projector kind per run -- the two pairs are built
     // from different inputs (the block's own columns vs its overlaps with a set), so a mixed run would need a
     // joint ortho-atomic metric across both, which no physics asks for.
@@ -585,9 +606,61 @@ std::map<Spin,rvec_t> Hubbard_U::DensityOccupations(const ρ* cd) const
             n=dm->Project(*this).Vector();   // this term is the paired implementation: its axis is an rvec_t
             if (n.size()!=NumCoefficients()) n=rvec_t(NumCoefficients(),0.0);
             if (s==Spin::None) n*=0.5;                         // the zeta=0 collapse: n_sigma = n_tot/2
+            CompleteKSum(n);                                   // an imposed run summed only the irreducible blocks
         }
         out[s]=std::move(n);
     }
+    return out;
+}
+
+void Hubbard_U::CompleteKSum(rvec_t& n) const
+{
+    if (!Folded() || n.size()==0) return;
+    if (itsKSumRep.size()!=itsManifolds.size() || itsManifoldSizes.size()!=itsManifolds.size())
+        throw std::logic_error("Hubbard_U: a folded k-sum asked for its completion before the term saw a block (BuildBlocks first)");
+    std::vector<size_t> off(itsManifolds.size()+1, 0);
+    for (size_t M=0;M<itsManifolds.size();M++) off[M+1]=off[M]+itsManifoldSizes[M]*itsManifoldSizes[M];
+    if (off.back()!=n.size()) throw std::logic_error("Hubbard_U: the occupation vector does not match the manifold blocks");
+    auto block=[&](size_t M)
+    {
+        const size_t m=itsManifoldSizes[M];
+        rmat_t b(m,m);
+        for (size_t i=0;i<m;i++) for (size_t j=0;j<m;j++) b(i,j)=n[off[M]+i*m+j];
+        return b;
+    };
+    rvec_t out(n.size(), 0.0);
+    for (size_t M=0;M<itsManifolds.size();M++)
+    {
+        const size_t m=itsManifoldSizes[M];
+        const auto& images=itsManifolds[M].kSumImages;
+        rmat_t acc(m,m,0.0);
+        for (size_t g=0;g<images.size();g++)
+        {
+            const rmat_t& D=itsKSumRep[M][g];
+            if (itsManifoldSizes[images[g].source]!=m || D.rows()!=m || D.columns()!=m)
+                throw std::logic_error("Hubbard_U: a k-sum image's source block or its representation differs in size from the manifold's");
+            acc+=D*block(images[g].source)*blazem::trans(D);
+        }
+        acc*=1.0/double(images.size());
+        for (size_t i=0;i<m;i++) for (size_t j=0;j<m;j++) out[off[M]+i*m+j]=acc(i,j);
+    }
+    n=std::move(out);
+}
+
+std::vector<rvec_t> Hubbard_U::OccupationSpectra() const
+{
+    std::vector<rvec_t> out;
+    for (const Spin& s : SpinIrreps(itsGroup))
+        for (size_t M=0;M<itsManifolds.size();M++)
+        {
+            const auto c=itsChannels.find(s);
+            if (c==itsChannels.end() || M>=c->second.occ.size()) { out.push_back(rvec_t()); continue; }
+            std::vector<double> v(c->second.occ[M].begin(), c->second.occ[M].end());
+            std::sort(v.begin(), v.end());
+            rvec_t r(v.size());
+            for (size_t i=0;i<v.size();i++) r[i]=v[i];
+            out.push_back(std::move(r));
+        }
     return out;
 }
 
@@ -684,6 +757,25 @@ void Hubbard_U::BuildGeometry(const cbs_t* bs) const
             const Selection sel = bs->GetRealIBS(0) ? Select(*bs->GetRealIBS(0)) : Select(*(*bs)[0]);
             for (size_t M=0;M<itsManifolds.size();M++) BuildSymmetry(M, sel.lMultiplets[M]);
         }
+    }
+    // The fold ops on each manifold's functions, from the SAME representation code the site group uses (either +U form needs them).
+    if (bs->GetNumIBS()>0 && Folded() && itsKSumRep.empty())
+    {
+        std::vector<std::vector<Symmetry::Molecule::AoLMultiplet>> lm(itsManifolds.size());
+        if (PseudoAtomic()) for (size_t M=0;M<itsManifolds.size();M++) lm[M]=SetLMultiplets(M);
+        else
+        {
+            const Selection sel = bs->GetRealIBS(0) ? Select(*bs->GetRealIBS(0)) : Select(*(*bs)[0]);
+            for (size_t M=0;M<itsManifolds.size();M++) lm[M]=sel.lMultiplets[M];
+        }
+        std::vector<std::vector<rmat_t>> reps(itsManifolds.size());
+        for (size_t M=0;M<itsManifolds.size();M++)
+        {
+            std::vector<rmat3d_t> R;
+            for (const HubbardKSumImage& im : itsManifolds[M].kSumImages) R.push_back(im.R);
+            reps[M]=Symmetry::Molecule::BuildOnSiteRep(lm[M], R);
+        }
+        itsKSumRep=std::move(reps);
     }
 }
 

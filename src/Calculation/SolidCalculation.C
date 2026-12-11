@@ -367,6 +367,9 @@ public:
     //! Hamiltonian's.  Throws when the run carries no +U manifold.  A DIAGNOSTIC of the last iterate like its
     //! neighbours above: run it on a \c Converged run, and say which iterate it came from when you quote it.
     std::vector<qchem::Hamiltonian::ACBN0Estimate> EstimateHubbardU() const;
+    //! \brief The eigenvalues of every +U occupation block the energy uses NOW, ascending, one entry per spin channel x manifold
+    //! (\c HubbardChannels::OccupationSpectra).  A read for comparing two runs' n (the folded-mesh gate); empty when the run has no +U.
+    std::vector<rvec_t> HubbardOccupationSpectra() const;
 
     //! \brief THE ACBN0 OUTER LOOP (Agapito et al.'s practice; the true variational functional is their future
     //! work too): estimate \f$(\bar U,\bar J)\f$ from the current orbitals, set every manifold's \f$U\f$ to
