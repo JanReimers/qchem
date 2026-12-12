@@ -507,6 +507,20 @@ namespace qchem::Hamiltonian
         return {Pseudopotential::MakeMultiSpeciesLocal(species, pp.Functional()), std::move(sep)};
     }
 
+    //! HARTREE-FOCK ON A PSEUDIZED ONE-ELECTRON PART, both PP doors' (the molecule's per-species routers, the pseudo-atom's one element):
+    //! HF's own J, resolved as FactoryHF resolves it (route Fit with the fit unstated is the exact four-centre J; a δ / multipole J needs
+    //! the mesh), and exact exchange.  The context carries the mesh for a PP term a block cannot assemble in closed form (a radial basis).
+    static rHamiltonian* HartreeFockOnPP(SpinGroup p, const st_t& st, const MolecularPP& model, const qcMesh::MeshParams& mp,
+                                         const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry, const rbs_t* bs,
+                                         const CoulombFitSlot<double>& coulombFit, CoulombRoute coulomb)
+    {
+        RequireResolvedRoute(coulomb, "Hamiltonian::Factory (HF + pseudopotential)");
+        if (coulomb.route==HartreeRoute::Fit && coulomb.fit==CoulombFit::Auto) coulomb.route=HartreeRoute::Exact;
+        if (coulomb.route==HartreeRoute::Fit && !UsesCoulombFitBasis(coulomb)) RequireAdmitted(*st,coulomb,mp,VxcFit::Delta);
+        MolecularTermContext ctx(st, bs, mp, meshMaker, symmetry);
+        return new Ham_PP(ctx, model.local, model.projectors, coulomb, coulombFit, p);
+    }
+
     // Multi-species pseudopotential front door: per-Z router PP so each atom gets its own GTH pseudopotential.
     rHamiltonian* Factory(SpinGroup p, const st_t& st, const Pseudopotential::PseudopotentialSet& pp,
                          const qcMesh::MeshParams& mp, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry, const rbs_t* bs, const CoulombFitSlot<double>& coulombFit, XCRoute fit,
@@ -528,14 +542,23 @@ namespace qchem::Hamiltonian
         if (IsDFT(m)) return Factory(p, st, pp, mp, meshMaker, symmetry, bs, coulombFit, fit, coulomb, ModelToXC(m, xalpha), std::move(share));
         if (m!=Model::HF)
             throw std::invalid_argument("Hamiltonian::Factory: "+Name(m)+" has no pseudopotential route (HF and the DFT models have)");
-        // HF's own J, resolved as FactoryHF resolves it: route Fit with the fit unstated is the exact four-centre J.
-        CoulombRoute c=coulomb;
-        RequireResolvedRoute(c, "Hamiltonian::Factory (HF + pseudopotential)");
-        if (c.route==HartreeRoute::Fit && c.fit==CoulombFit::Auto) c.route=HartreeRoute::Exact;
-        if (c.route==HartreeRoute::Fit && !UsesCoulombFitBasis(c)) RequireAdmitted(*st,c,mp,VxcFit::Delta);   // a δ / multipole J needs the mesh
         const MolecularPP model=MolecularPPOf(pp, *st);
-        MolecularTermContext ctx(st, bs, mp, meshMaker, symmetry);   // the mesh only for a PP term a block cannot assemble in closed form
-        return new Ham_PP(ctx, model.local, model.projectors, c, coulombFit, p);
+        return HartreeFockOnPP(p, st, model, mp, meshMaker, symmetry, bs, coulombFit, coulomb);
+    }
+
+    // The single-element pseudopotential door for a MODEL (the radial pseudo-atom's): HF, or a DFT model through the single-element XC door.
+    rHamiltonian* Factory(Model m, SpinGroup p, const st_t& st, const std::string& element, int valence,
+                         const qcMesh::MeshParams& mp, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry, const rbs_t* bs,
+                         const CoulombFitSlot<double>& coulombFit, double xalpha, XCRoute fit, const CoulombRoute& coulomb,
+                         std::shared_ptr<MolecularXCShare> share)
+    {
+        if (IsDFT(m)) return Factory(p, st, element, valence, mp, meshMaker, symmetry, bs, coulombFit, fit, coulomb, ModelToXC(m, xalpha), std::move(share));
+        if (m!=Model::HF)
+            throw std::invalid_argument("Hamiltonian::Factory: "+Name(m)+" has no pseudopotential route (HF and the DFT models have)");
+        const Pseudopotential::GTH_PP gth=Pseudopotential::GetGTH(element,"LDA",valence);   // the XC door's entry
+        const MolecularPP model{std::make_shared<const Pseudopotential::HGH_LocalPotential>(gth.local),
+                                std::make_shared<const Pseudopotential::HGH_SeparablePotential>(gth.nonlocal)};
+        return HartreeFockOnPP(p, st, model, mp, meshMaker, symmetry, bs, coulombFit, coulomb);
     }
 
     // The SOLID front door (Step 4): the cHamiltonian twin of the PP factory above.

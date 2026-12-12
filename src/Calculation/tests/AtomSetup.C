@@ -82,10 +82,10 @@ TEST(AtomSetup, APseudoAtomTheRadialAtomCannotRealizeIsRefusedByName)
     refused({.pp="gth-lda-valence"}, 14, 4, "no electrons");              // Si4+ q4 carries none
 }
 
-// THE PSEUDO-ATOM'S MODEL (lane G 2026-12-12; OpenWork "A pseudo-atom ignores its model").  The radial pseudo-atom builds LDA (Dirac + VWN5)
-// or PADE whatever the model says, and the atom's default model is HF: a pseudo-atom stating only `pp` ran LDA under the name HF, and a
-// stated HF ran LDA silently.  Now an unstated model is LDA (the route's own, said in the KindDefaults row) and a stated model the route
-// cannot build is refused by name before anything is built.  The radial HF + PP route is the real fix, later.
+// THE PSEUDO-ATOM'S MODEL (lane G 2026-12-12; OpenWork "A pseudo-atom has no HF route").  The radial pseudo-atom built LDA (Dirac + VWN5)
+// or PADE whatever the model said, and the atom's default model is HF: a pseudo-atom stating only `pp` ran LDA under the name HF.  Now an
+// unstated model is LDA (said in the KindDefaults row), HF has its own route (ITMain SG_Ne / SG_Mg / SG_N .._PP_HF_MatchesPySCF), and any
+// other stated model is refused by name before anything is built.
 TEST(AtomSetup, APseudoAtomDefaultsToTheModelItBuildsAndRefusesOneItCannot)
 {
     using Hamiltonian::Model;
@@ -98,12 +98,12 @@ TEST(AtomSetup, APseudoAtomDefaultsToTheModelItBuildsAndRefusesOneItCannot)
     ASSERT_EQ(rows.size(), 1u);
     EXPECT_EQ(rows[0]["detail"]["model"]["value"], "LDA") << "the default says what it is";
     EXPECT_EQ(*AtomOptions({}).model, kAtomDefaultModel) << "an all-electron atom keeps its HF reference default";
-    for (Model ok : {Model::LDA, Model::PADE})
+    for (Model ok : {Model::LDA, Model::PADE, Model::HF})   // HF: the radial HF + PP route (lane G 2026-12-12)
         EXPECT_TRUE(AtomSetup::Admit(Atom(14, 0.0), {.model=ok, .pp="gth-lda-valence"})) << Hamiltonian::Name(ok);
-    for (Model no : {Model::HF, Model::Xalpha, Model::DHF})
+    for (Model no : {Model::Xalpha, Model::DHF})
     {
         const auto r=AtomSetup::Admit(Atom(14, 0.0), {.model=no, .pp="gth-lda-valence"});
-        ASSERT_FALSE(r) << Hamiltonian::Name(no) << " under a pseudopotential: the route would build LDA";
+        ASSERT_FALSE(r) << Hamiltonian::Name(no) << " under a pseudopotential: the route has no such model";
         EXPECT_EQ(r.Error().policy, "AtomPseudopotentialModel");
         EXPECT_NE(r.Error().reason.find(Hamiltonian::Name(no)), std::string::npos) << r.Error().reason;
         EXPECT_NE(r.Error().reason.find("To fix this, please state model LDA"), std::string::npos) << r.Error().reason;

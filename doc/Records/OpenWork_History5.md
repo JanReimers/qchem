@@ -5283,3 +5283,21 @@ ENDS CLEANLY in the code's own words ("stopped by run control (resumable) ... st
 old raise unwound the SCF and kept nothing.  GUI tests: `Solid2EndToEnd.test_stop_ends_the_scf_at_the_next_iteration` (updated) and
 `...test_save_and_stop_saves_the_state_and_a_rerun_continues_from_it` (the saved state continues to a converged run).
 
+## ✅ A pseudo-atom has no HF route (closed 2026-12-12, lane G `lane-g-atomhfpp`)
+
+The row as it stood: | **A pseudo-atom has no HF route** (lane G 2026-12-11; the silent substitution REFUSED 2026-12-12, controller: priority 1) | `AtomCalculation`'s `PseudoAtomXC` builds Dirac + VWN5 (or PADE, or an `atom.xc` override) whatever the model says, and the atom's default model was HF, so a pseudo-atom ran LDA under the name HF.  NOW (lane-g-hfpp): an unstated model on a pseudo-atom is LDA (KindDefaults says so), and a stated model the route cannot build (HF, Xalpha, GGA, Dirac) is refused, policy `AtomPseudopotentialModel` ("-- To fix this, please state model LDA (or PADE) ..."); gate `UTCalculation AtomSetup.APseudoAtomDefaultsToTheModelItBuildsAndRefusesOneItCannot` | the REAL fix: a radial HF + PP route (the single-element PP door with `Vxc_HF`, as the molecule's `Ham_PP` HF constructor), then admit HF and gate the Si pseudo-atom against PySCF · `src/Calculation/Imp/AtomCalculation.C` PseudoAtomXC, `Imp/AtomSetup.C` |
+
+**What was built.**  `Hamiltonian::Factory(Model, SpinGroup, st, element, valence, ...)`, the single-element twin of the molecular Model
+door: HF builds `Ham_PP`'s HF constructor on the GTH element's LDA entry (`HartreeFockOnPP`, now shared by both HF doors: HF's own J,
+exact exchange), a DFT model takes the single-element XC door.  The atom facade: `AtomSetup::DensityFock` is an atom.xc override or a DFT
+model (a pseudo-atom no longer counts as a density model by being one); `AtomCalculation::itsSizesAMesh` = a density model OR any
+pseudo-atom, so an HF pseudo-atom's radial mesh (where its PP terms are quadratured) is resolved and piloted to eps, while the Hartree
+route defaults stay a density model's (HF keeps its own exact J); the ERI4 RAM cap covers an HF pseudo-atom; `PPFittedFunctional` reads
+the model (HF warns against the LDA fit); the run's functional name says HF.  Policy `AtomPseudopotentialModel` admits LDA, PADE and HF;
+an unstated model on a pseudo-atom stays LDA (the KindDefaults row says so), so no banked number moves.
+
+**Gates.**  ITMain `SG_Ne.PseudoAtomHFMatchesPySCF` (q8, 1e-10), `SG_Mg.PseudoAtomHFMatchesPySCF` (q2, 9e-8), `SG_N.M4_PseudoAtomHFMatchesPySCF`
+(q5 quartet UHF, 3e-7), all at eps 1e-6, against PySCF 2.14 on the same GTH-PADE entry and the same uncontracted Gaussians
+(`scripts/pyscf_hf_pp_atom_oracle.py`; spherical states only, so PySCF's integer state is the radial atom's).  UTCalculation
+`AtomSetup.APseudoAtomDefaultsToTheModelItBuildsAndRefusesOneItCannot` admits HF now and still refuses Xalpha and DHF.
+
