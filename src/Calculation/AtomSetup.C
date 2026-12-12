@@ -11,7 +11,7 @@ import std.compat;
 export import qchem.Setup;   // Setup: what every run setup holds
 export import qchem.Mesh.Maker;   // qcMesh::MeshMaker (meshMaker)
 export import qchem.ElectronConfiguration;   // ElectronConfiguration (ec)
-import qchem.Hamiltonian.Factory;   // Hamiltonian::Model (the view's default)
+import qchem.Hamiltonian.Model;     // Hamiltonian::Model (the view's default)
 
 export namespace qchem
 {

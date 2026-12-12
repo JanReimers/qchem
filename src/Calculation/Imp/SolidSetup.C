@@ -3,6 +3,7 @@ module;
 #include <cassert>
 module qchem.SolidSetup;
 import std.compat;
+import qchem.Hamiltonian.Factory;   // the builder half (PPFunctionalChecks on a PP set, ConsumesDensityGradient): the interface imports only Model
 
 import qchem.BasisSet.Gaussian.Lattice.LatticeSum1E;   // ToleranceBinding (the recipe binds the run's pair-loop tolerances)
 import qchem.BasisSet.Gaussian.Lattice.RasterLadder;   // ExponentAtCutoff, kResolutionEps: alpha_max from the basis's Resolution

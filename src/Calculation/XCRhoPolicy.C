@@ -13,7 +13,7 @@
 export module qchem.XCRhoPolicy;
 import std.compat;
 import qchem.Hamiltonian.Types;   // VxcFit, XCρ
-import qchem.Hamiltonian.Factory; // XCFunctional, ConsumesDensityGradient, Describe (the GGA route refusal)
+import qchem.Hamiltonian.Factory; // XCFunctional, ConsumesDensityGradient, Describe (the GGA route refusal; its inline bodies call the builder side, blast 6)
 import qchem.Policy;
 
 export namespace qchem

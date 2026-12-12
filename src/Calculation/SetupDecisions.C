@@ -21,7 +21,7 @@ import qchem.Pseudopotential.Set;            // PseudopotentialSet: the run's ps
 export import qchem.SCFAccelerator.Factory;  // SCFAccelerators::Type, AcceleratorParams (the accelerator block resolves to it)
 export import qchem.SCFRecipe;               // SCFRecipe (AcceleratorOptions::recipe)
 export import qchem.RunOptions;              // AcceleratorOptions (the block ResolveAcceleratorParams reads)
-import qchem.Hamiltonian.Factory;            // AdmitVxc, VxcFit
+import qchem.Hamiltonian.Model;              // AdmitVxc, VxcFit
 export import qchem.Symmetry.Spin;           // SpinGroup: ResolveSpinGroup's answer
 
 export namespace qchem

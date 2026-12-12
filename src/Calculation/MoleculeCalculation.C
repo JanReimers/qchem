@@ -32,7 +32,8 @@ import qchem.ChargeDensity.Seed;   // SeedStrategy
 export import qchem.Response.Reference;   // ResponseFailure: StaticPolarizability's failure
 export import qchem.LASolver.Krylov;       // KrylovParams (StaticPolarizability)
 export import qchem.GridAudit;             // GridAuditResult (MeshAudit)
-import qchem.Hamiltonian.Factory;    // CoulombFitSlot (the run's one Coulomb fit, S2b)
+import qchem.Hamiltonian.Model;      // CoulombFitSlot (the run's one Coulomb fit, S2b)
+import qchem.Hamiltonian.XCQuadrature;   // MolecularXCShare (the run point's XC quadrature + delta fit, held between builds)
 
 export namespace qchem
 {

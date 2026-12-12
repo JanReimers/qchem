@@ -13,7 +13,7 @@ import qchem.Structure;                       // Structure
 import qchem.BasisSet;                        // Real_BS (the molecular orbital basis)
 import qchem.BasisSet.Lattice.BasisSet;       // CellImages, GPWTolerances, LMultipletTrim
 import qchem.BasisSet.Gaussian.Point.Factory; // BasisSetData (the registered basis files)
-import qchem.Hamiltonian.Factory;             // HubbardManifold, VxcFit
+import qchem.Hamiltonian.Model;               // HubbardManifold, VxcFit
 import qchem.SCFAccelerator.Factory;          // Type, AcceleratorParams
 import qchem.ChargeDensity.Seed;              // SeedStrategy
 import qchem.Mesh;                            // qcMesh::MeshParams / UnitCellKind
