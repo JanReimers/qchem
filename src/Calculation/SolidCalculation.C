@@ -903,6 +903,21 @@ private:
     FixedDPoint MakeFixedDPoint() const;
     //! The reference tolerances of a grid audit: every raster demand at what the run's raster DELIVERS plus \a margin.
     BasisSet::Gaussian::GPWTolerances ReferenceRasters(double margin) const;
+    //! \brief THE ONE RASTER OF A DENSITY-BALL COMPARISON (lane B 2026-12-11, controller ruling, item 2): the rasters BOTH references of a ball
+    //! pair are built on, for the balls \a lowScale and \a highScale x the run's -- \c ReferenceRasters(kReferenceMargin) with each demand raised
+    //! to the finest either ball's own ladder delivers (below the rung gate a ball's completion rung sits at twice it, so the LOWER ball can
+    //! deliver the finer raster) -- so the pair differs ONLY in the ball.  The record (measured, own rasters against one) is at the definition.
+    BasisSet::Gaussian::GPWTolerances BallPairRasters(double lowScale, double highScale) const;
+    //! \brief THE EFFECTIVE BALL of \a ballScale x the run's ball (controller ruling 2026-12-11, option A): the finest cutoff the density reaches
+    //! on that ball's ladder, in the run's cutoffFactor units (ball x finest level's Ecut / L0's Ecut).  Below the ladder's rung gate the
+    //! completion level puts it at relCutoffSafety x the ball; above, it is the ball.  From \c PredictRasterLadderSizes (no level built).
+    double EffectiveBall(double ballScale) const;
+    //! The smallest ball (a cutoffFactor, on a quarter) whose \c EffectiveBall reaches \a effective: the climb's proposal, made a ball to build.
+    //! Throws when no candidate the ladder's rule allows (the ball itself, or the ball / relCutoffSafety under the rung gate) reaches it.
+    double BallForEffective(double effective) const;
+    //! The round's reference ball, as a multiple of the run's: the smallest ball reaching TWICE the run's effective ball (2 below the rung gate
+    //! for a run whose ball x 2 is also under it; 4 when the run's ball is under the gate and twice it is not, e.g. cutoffFactor 8 -> 32).
+    double RoundBallScale() const;
     //! \brief What a \c CompareAtFixedD reference on (\a raster, \a ballScale, \a quadratureMesh) will build, in sizes known BEFORE building it:
     //! its ladder's points (the ladder alone is built: no basis block, no Hamiltonian), its XC mesh's points (\c qcMesh::BeckeMeshCost or
     //! n^3), and the run's blocks.  The input of the audit RSS policy (\c AdmitReference).

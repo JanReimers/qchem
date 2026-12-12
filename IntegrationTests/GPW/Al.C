@@ -190,6 +190,13 @@ TEST(GPW_Al, k222_Smear_GlobalMu_Anchor_Long)
     const Lattice_3D lat=LatticeOf(al, ivec3_t(2,2,2));       // 8-point Γ-centred Bloch mesh (weights sum to 1)
     RunOptions o=AlOptions(al, "Al FCC 2x2x2 global mu");
     o.imposeSymmetry=false;                    // the FULL mesh: the IBZ-folded sibling below must reproduce it
+    // THE BECKE KIND STATED (lane B 2026-12-11, the ball pair on one raster; pin 10): this case's subject below is the Becke climb's rung
+    // HANDED to the next round.  It used to reach Becke through selector A's switch, which fired on a "beside the ball" XC reading of
+    // 1.18e-5 Ha: the ball x 2 on ITS OWN raster against the run, i.e. an XC-raster change.  On one raster the ball moves no XC point
+    // (Bl and the x + 8 reference read the same Exc, 5.781e-6) and the uniform route meets the 1e-5 target: it settles there in one round,
+    // Etot -2.1169675067 against the Becke climb's -2.1169679586 (4.5e-7, the two routes judged against each other).  The switch itself
+    // is gated on Si (GPW_Si.k222_Imp_EnergyRunSwitchesToBeckeWhenUniformStalls_Long); this states Becke's kind alone, sized by eps.
+    o.quadratureMesh=qcMesh::BeckeXCParams(); o.quadratureMeshKindOnly=true;
     SCFParams par=AlGates(); par.SmearingkT=0.01;
     GpwReport report("Al "+o.label, false);
     o.scf=par; auto calc=qchem::SolidCalculation::Prepare(SolidSetup::Resolve(lat, MakeBasisLowQ(*al.cell, BasisSetData::VALENCE_LOWQ_SR), o)).TakeValue(); (void)calc->Converge();
