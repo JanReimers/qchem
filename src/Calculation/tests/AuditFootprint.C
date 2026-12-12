@@ -361,11 +361,14 @@ TEST(AuditFootprint, ASavedStateThatNoLongerFitsIsRefusedAtTheRestartAndViewDoor
         EXPECT_EQ(R.Error().why, RestartRefusal::Why::RunRefused);
         EXPECT_EQ(R.Error().policy, "RunRasterMemory");
         EXPECT_NE(R.Error().details.find("REFUSED ON RESOURCES"), std::string::npos) << R.Error().details;
+        EXPECT_NE(R.Error().details.find("restore on a machine with more memory, or state a smaller densityEcut"), std::string::npos)
+            << "a restored state names the larger machine first: " << R.Error().details;
         Outcome<std::unique_ptr<StateView>, RestartRefusal> V=Outcome<std::unique_ptr<StateView>, RestartRefusal>::Fail({});
         ASSERT_NO_THROW(V=SolidCalculation::ViewState(path, setup)) << "the view door too";
         ASSERT_FALSE(V);
         EXPECT_EQ(V.Error().why, RestartRefusal::Why::RunRefused);
         EXPECT_EQ(V.Error().policy, "RunRasterMemory");
+        EXPECT_NE(V.Error().details.find("restore on a machine with more memory"), std::string::npos) << V.Error().details;
     }
     std::filesystem::remove(path);
 }

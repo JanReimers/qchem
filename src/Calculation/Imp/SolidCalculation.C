@@ -362,6 +362,9 @@ struct SolidCalculation::Imp
     std::shared_ptr<const qcMesh::SymmetrySource>             symmetry;
     //! What the run's client consumes (\c SolidCalculation::Consumes): an energy, unless a SolidSession built this point.
     BasisSet::Gaussian::ClientConsumes consumes = BasisSet::Gaussian::ClientConsumes::Energy;
+    //! Built by a RESTART or VIEW door from a saved state: a RunRasterMemory refusal then names restoring on a larger machine first
+    //! (the state was saved where it fit; controller 2026-12-11, the RunRefused follow-up).  Set before BuildPoint, read by AdmitRunRasters.
+    bool restoringASavedState = false;
     //! The pilot audit has SETTLED this run's rasters (\c CalibrateRasters): \c setup->opts.solid.tolerances are the final demands.
     bool rastersSettled = false;
     SolidCalculation::RasterPilotCost pilotCost;   //!< what the pilot cost (\c PilotCost)
@@ -1996,6 +1999,7 @@ try
     }
     std::unique_ptr<SolidCalculation> c(new SolidCalculation(BuildOnly{}));
     c->itsImp->onIteration=std::move(onIteration);
+    c->itsImp->restoringASavedState=true;
     if (geometry) c->itsImp->consumes=BasisSet::Gaussian::ClientConsumes::MatrixElements;   // as PrepareGeometryPoint: its later pilot's target
     // A restored density is at (or next to) the answer: a Ladder starts on its GDM rung (user 2026-10-21, OpenWork
     // §3 "Ladder restart starts on the DIIS+Kerker rung").  For THIS stage only -- reset after Converge below.
@@ -2138,6 +2142,7 @@ try
         if (auto adopted=SizedBySavedState(setup, *saved, why)) { qchem::report::Set("adopted", why); setup=std::move(adopted); }   // warm: an exact view
     }
     std::unique_ptr<SolidCalculation> c(new SolidCalculation(BuildOnly{}));
+    c->itsImp->restoringASavedState=true;
     const Lattice_3D& reference=setup->lattice;
     auto mol=setup->mol;
     c->BuildPoint(std::move(setup), reference, std::move(mol));   // the basis the run used; BuildRun (the Hamiltonian) is never called
@@ -2572,7 +2577,8 @@ std::optional<ResourceRefusal> SolidCalculation::AdmitRunRasters(const BasisSet:
     report::json why{{"levels",levels},{"densityEcutStated",S.opts.solid.densityEcut},{"cutoffFactor",S.opts.solid.cutoffFactor.value()},
                      {"alphaMax",BasisSet::Gaussian::ExponentAtCutoff(itsImp->mol->MakeResolution(eps).cutoff, eps)},
                      {"blocksKnown",!beforeTheLadder}};
-    std::string escape="state a smaller densityEcut, or use a basis matched to the pseudopotential (see policy PPBasisCoreMismatch)";
+    std::string escape=std::string(itsImp->restoringASavedState ? "restore on a machine with more memory, or " : "")
+                      +"state a smaller densityEcut, or use a basis matched to the pseudopotential (see policy PPBasisCoreMismatch)";
     if (S.recipe && S.opts.solid.densityEcut<0.0)   // an AUTO ball's floor: the basis file names which species carries the steepest exponent
     {
         const std::string file=S.recipe->file.empty() ? BasisSet::Gaussian::BasisName(S.recipe->data)+".bsd" : S.recipe->file;
