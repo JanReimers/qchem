@@ -2236,7 +2236,8 @@ Landed on lane-b-blocked as 14f2728bc, with the hub snapshot in the same commit:
 - ✅ `ChargeDensity::DM_ContractBlocks(const tBlockedMatrix<T>&)` (was `std::map<Irrep,hmat_t<T>>`); implementers IrrepCD_Core and
   tComposite_CD; callers Vee_HF, Vxc_HF, Ven_PP_NonLocal's per-l diagnostic.
 - ✅ `tHF_System_CD::AccumulateDirectAll / AccumulateExchangeAll(tBlockedMatrixBuilder<T>&)` (was a position-ordered vector, "same order
-  as obs"): each density block scatters into its own SPATIAL irrep's block.  New `tBlockedMatrixBuilder<T>` (Insert, writable [], *=,
+  as obs"): each density block scatters into its own SPATIAL irrep's block.  The user confirmed this face is inside the ruling (2026-12-12:
+  "Yes, item 3 is inside the ruling."): the HF accumulate taking the builder IS Q2's "builder for assembly".  New `tBlockedMatrixBuilder<T>` (Insert, writable [], *=,
   Freeze() && into ReadOnly storage with no copy).
 - ✅ The HF term's J/K blocks are a frozen `tBlockedMatrix<double>`; `GetMatrix` returns a SHARE (was a copy).  That was
   V-CACHED-TABLE-RETURN's last remainder, so that row closes; `FIT_SF_NonOrtho::Norm()` stays `const rvec_t&` by design.
