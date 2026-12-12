@@ -2227,3 +2227,21 @@ Step A landed on lane-b-blocked as bbf3956d4 (on top of the position-restore fix
   class's Tr / norm / linear operators.
 - Checks: short sweep 2332/2332, anchordiff 0 of 2301 moved; RelChecked builds and the new gates pass there.
 - Left for step B: the hub face, the HF term's shares and its position-ordered `X` accumulate.
+
+## Lane B 2026-12-12: V-BLOCKED-MATRIX step B (the hub face; closes V-CACHED-TABLE-RETURN)
+
+Ruled by the user 2026-12-12 ("Approve the shape (Recommended)": Q1 the hub face takes the type, Q2 ReadOnly blocks assembled by a builder).
+Landed on lane-b-blocked as 14f2728bc, with the hub snapshot in the same commit:
+
+- ✅ `ChargeDensity::DM_ContractBlocks(const tBlockedMatrix<T>&)` (was `std::map<Irrep,hmat_t<T>>`); implementers IrrepCD_Core and
+  tComposite_CD; callers Vee_HF, Vxc_HF, Ven_PP_NonLocal's per-l diagnostic.
+- ✅ `tHF_System_CD::AccumulateDirectAll / AccumulateExchangeAll(tBlockedMatrixBuilder<T>&)` (was a position-ordered vector, "same order
+  as obs"): each density block scatters into its own SPATIAL irrep's block.  New `tBlockedMatrixBuilder<T>` (Insert, writable [], *=,
+  Freeze() && into ReadOnly storage with no copy).
+- ✅ The HF term's J/K blocks are a frozen `tBlockedMatrix<double>`; `GetMatrix` returns a SHARE (was a copy).  That was
+  V-CACHED-TABLE-RETURN's last remainder, so that row closes; `FIT_SF_NonOrtho::Norm()` stays `const rvec_t&` by design.
+- Movers: none.  Short sweep 2333/2333, anchordiff 0 of 2308 at 1e-10.
+
+The closed V-CACHED-TABLE-RETURN row, verbatim:
+
+| **V-CACHED-TABLE-RETURN** (user 2026-12-04: *"This has been an chronic problem for me since 1988!!  What we really need is either 1) return (by value) some sort of read only (full speed, no virtual op(i,j)) view of the matrix, or 2) return a \"const Matrix<T>\" using modern move semantics."*; rejected: `shared_ptr<Matrix>` in client code) | REMAINDER (batches 1-3 DONE 2026-12-07, verbatim in `doc/Records/CleanupHistory3.md` §"V-CACHED-TABLE-RETURN batches 1-3"): the HF term's `Dynamic_HF_HT_Imp::GetMatrix` (`src/Hamiltonian/Internal/Imp/HF_HT.C:18-27`) returns a COPY of its block, not a share.  Its J/K blocks sit BY VALUE in the `std::map<Irrep,rsmat_t>` the energy pass hands to the tier-1 face `ChargeDensity::DM_ContractBlocks(const std::map<Irrep,hmat_t<T>>&)` (`src/ChargeDensity/ChargeDensity.C:462`), so a share needs that face changed.  The copy is O(n²) beside the O(n⁴) build: a SHAPE defect, not a cost.  `FIT_SF_NonOrtho::Norm()` stays `const rvec_t&` by design (a small vector) | Joint with V-BLOCKED-MATRIX (its design note's Q1, lane B 2026-12-12): `DM_ContractBlocks` takes a `tBlockedMatrix<T>` of `ReadOnly` blocks, HF stores its blocks as shares and `GetMatrix` hands one out.  **Q1 RULED yes (user 2026-12-12, "Approve the shape")**: this closes with V-BLOCKED-MATRIX step B · `src/Hamiltonian/Internal/Imp/HF_HT.C`, `src/ChargeDensity/ChargeDensity.C` |
