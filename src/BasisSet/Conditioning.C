@@ -19,4 +19,28 @@ template <class T> size_t ReportConditioning(const tBasisSet<T>& bs);
 //! first iterate was refused reads it (\c SolidCalculation::Converge: the start raster's alias must not exceed it).
 template <class T> double MinOverlapEigenvalue(const tBasisSet<T>& bs);
 
+//! \brief The RIGOROUS roundoff floor of an overlap eigenvalue: \f$n\,\epsilon_{\rm mach}\,\lambda_{\max}\f$ for an \f$n\times n\f$ block.
+//! A backward-stable Hermitian eigensolver returns the exact eigenvalues of \f$S+E\f$ with \f$\|E\|_2 \lesssim n\,\epsilon\,\|S\|_2\f$
+//! (Weyl: each eigenvalue moves by at most \f$\|E\|_2\f$), and LAPACK's \c potrf meets a non-positive pivot once \f$\lambda_{\min}\f$ is
+//! below the same order (Demmel, Applied Numerical Linear Algebra §2.7.3).  So an eigenvalue at or under this floor cannot be told from
+//! zero, and a plain Cholesky of S may fail on it.  No calibration: the bound is used as derived.
+inline double RoundoffEigenvalueFloor(size_t n, double lambdaMax)
+{
+    return double(n)*std::numeric_limits<double>::epsilon()*lambdaMax;
+}
+
+//! One block whose S is NUMERICALLY SINGULAR: its smallest eigenvalue is at or under \c RoundoffEigenvalueFloor.
+struct SingularOverlap
+{
+    std::string at;          //!< the block's irrep label (a k-point on a solid)
+    size_t      n=0;         //!< its function count
+    double      lambdaMin=0; //!< its smallest eigenvalue (negative when roundoff made S indefinite)
+    double      lambdaMax=0; //!< its largest
+    double      floor=0;     //!< RoundoffEigenvalueFloor(n, lambdaMax)
+};
+
+//! \brief The block of \a bs furthest under its roundoff floor (smallest \f$\lambda_{\min}/\text{floor}\f$), or nothing when every S is
+//! numerically positive-definite.  What a client consumes: whether an ortho that never drops a direction can factor this basis at all.
+template <class T> std::optional<SingularOverlap> NumericallySingularOverlap(const tBasisSet<T>& bs);
+
 } // namespace qchem::BasisSet

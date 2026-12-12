@@ -665,6 +665,27 @@ void SolidCalculation::BuildFirstStage(std::shared_ptr<const SolidSetup> setup, 
 
 static std::shared_ptr<const SolidSetup> GeometryClientSetup(std::shared_ptr<const SolidSetup> setup);   // with AtGeometry, below
 
+//! POLICY BasisConditioning (REFUSE): an overlap block that is NUMERICALLY SINGULAR (its smallest eigenvalue at or under the roundoff floor
+//! \f$n\epsilon\lambda_{\max}\f$, \c BasisSet::RoundoffEigenvalueFloor) cannot be factored by an ortho that never drops a direction: a plain
+//! Cholesky meets a non-positive pivot (or a sliver of one), Eigen / SVD at orthoTol 0 divide by it.  The answer would be a raw LAPACK
+//! failure or a meaningless frame, so the run is refused before the seed, naming lambda_min and the two cures (OpenWork §3J, 2026-12-12:
+//! LiF rocksalt on VALENCE_LOWQ_VA at the default ortho, lambda_min -6.6e-11 at Gamma, ended in "Decomposition of non-positive-definite
+//! matrix failed").  Auto finds its own gap and a truncating ortho at orthoTol > 0 drops the direction, so neither is refused.
+static void RefuseASingularOverlapOnANonTruncatingOrtho(const BasisSet::tBasisSet<dcmplx>& bs, const RunOptions& opts)
+{
+    const bool orthoKeepsEveryDirection = opts.SolverTruncation()<=0.0 && opts.ortho!=qchem::Auto && opts.ortho!=qchem::Orthonormal;
+    if (!orthoKeepsEveryDirection) return;
+    const std::optional<BasisSet::SingularOverlap> s=BasisSet::NumericallySingularOverlap(bs);
+    if (!s) return;
+    std::ostringstream os;
+    os<<std::scientific<<std::setprecision(3)<<"the overlap S at "<<s->at<<" ("<<s->n<<" functions) is numerically singular: lambda_min "
+      <<s->lambdaMin<<" is under its roundoff floor n eps lambda_max = "<<s->floor<<" (lambda_max "<<s->lambdaMax
+      <<"), and the run's ortho keeps every direction";
+    policy::Refuse("BasisConditioning", "this basis on this cell",
+                   os.str()+" -- To fix this, please state basis.autoTrim true with an orthoTol > 0 (e.g. 1e-6: the vet trim drops the "
+                   "near-dependent shells), or ortho CholeskyPivoted with an orthoTol > 0 (the solver drops the directions)");
+}
+
 Outcome<std::unique_ptr<SolidCalculation>, BuildRefusal> SolidCalculation::PrepareGeometryPoint(std::shared_ptr<const SolidSetup> setup, Observer onIteration)
 {
     using O=Outcome<std::unique_ptr<SolidCalculation>, BuildRefusal>;
@@ -830,8 +851,8 @@ void SolidCalculation::BuildPoint(std::shared_ptr<const SolidSetup> setup, const
     // test driver around this same construction; the facade is the orchestrator now.  Order matters and is
     // the one the driver established: the conditioning pre-flight on the ANALYTIC overlap first (no grids
     // needed), then the grid ladder's report (the point's ladder, ASKED: V-BS-RASTER; only with a run report open).
-    // Never an abort: a dependent basis is the caller's to
-    // handle through a pivoted ortho, and an unhandled one fails loudly in the iterator.
+    // A dependent basis is the caller's to handle through a truncating ortho or the vet trim; one the run's ortho cannot factor at all is
+    // REFUSED here, before the seed, with the keys that cure it (OpenWork §3J, 2026-12-12: LiF on VALENCE_LOWQ_VA died in the seed's Cholesky).
     // (Plane waves are orthonormal and grid-free: neither section has anything to say about them.)
     if (!S.planeWave)
     {
@@ -847,6 +868,7 @@ void SolidCalculation::BuildPoint(std::shared_ptr<const SolidSetup> setup, const
         }
         if (nRedundant>0)
             qchem::report::Log("basis is rank-deficient ("+std::to_string(nRedundant)+" redundant functions, see basis.redundant)");
+        RefuseASingularOverlapOnANonTruncatingOrtho(*itsImp->bs, opts);
         if (qchem::report::Depth()>0)
         {
             qchem::report::Log("the grid ladder");
