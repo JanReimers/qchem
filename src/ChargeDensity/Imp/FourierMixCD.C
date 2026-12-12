@@ -19,7 +19,7 @@ FourierMixCD::FourierMixCD(ΔG_Map rhoTilde, ReciprocalLattice recip, double cha
     , itsRecip(std::move(recip)), itsCharge(charge), itsVersion(NextDensityVersion())
 {}
 
-ΔG_Map FourierMixCD::FourierComponents(const BasisSet::cFIT_SF_ABS&) const
+ΔG_Map FourierMixCD::FourierComponents() const
 {
     if (itsScale==1.0) return itsRho;
     ΔG_Map r=itsRho; for (auto& [dm,v] : r) v = itsScale*dcmplx(v); return r;   // apply ReScale on the way out

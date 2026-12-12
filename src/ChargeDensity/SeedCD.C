@@ -54,10 +54,10 @@ public:
 
     // AnalyticFourier -- the native G-space representation a G-space projector asks for (V-ONE-OF-N 3c: through
     // ρ::Project's field default).  The seed carries no D, so its rho-tilde IS the structure-factor
-    // density (fit basis ignored).  No raw raster (RasterValues answers none).
-    virtual ΔG_Map FourierComponents(const BasisSet::cFIT_SF_ABS& c) const override;
+    // density.  No raw raster (RasterValues answers none).
+    virtual ΔG_Map FourierComponents() const override;
     //! RasterValuedField: none (a seed has no density matrix, so no RAW ρ_DM; the XC sampler takes the ball route for it, pin 28).
-    virtual rvec_t RasterValues(const BasisSet::cFIT_SF_ABS&) const override {return rvec_t{};}
+    virtual rvec_t RasterValues() const override {return rvec_t{};}
 
     // ScalarFunction<double> -- real-space rho(r) = Sum_atoms rho_atom(|r-R|) (not used by the PW Fock build,
     // which goes through FourierComponents, but provided so the type is whole).
@@ -122,9 +122,9 @@ public:
     virtual const ρ* GetChannel(const Spin&) const override;
 
     // AnalyticFourier -- the ↑+↓ TOTAL (what Hartree consumes; spin never enters V_H).
-    virtual ΔG_Map FourierComponents(const BasisSet::cFIT_SF_ABS& c) const override;
+    virtual ΔG_Map FourierComponents() const override;
     //! RasterValuedField: none, as each channel seed.
-    virtual rvec_t RasterValues(const BasisSet::cFIT_SF_ABS&) const override {return rvec_t{};}
+    virtual rvec_t RasterValues() const override {return rvec_t{};}
 
     // ScalarFunction<double> -- the total rho(r).
     virtual double  operator()(const rvec3_t&) const override;

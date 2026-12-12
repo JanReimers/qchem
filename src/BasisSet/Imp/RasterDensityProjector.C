@@ -49,7 +49,14 @@ public:
     Projections ProjectField(const DifferentiableFunction<double>& f) const override
     {
         // A cross-cast between abstract faces, the one seam there is (as the ρ̃ projector's AnalyticFourier).
-        if (auto* rv=dynamic_cast<const RasterValuedField*>(&f)) return Projections(rv->RasterValues(*itsSF));
+        if (auto* rv=dynamic_cast<const RasterValuedField*>(&f))
+        {
+            rvec_t v=rv->RasterValues();
+            if (v.size()!=0 && v.size()!=itsRT->RasterSize())   // the field carries its values on ANOTHER raster: a broken invariant
+                throw std::logic_error("RasterDensityProjector: a field's raster values ("+std::to_string(v.size())+") are not on the raster of '"
+                                       +itsSF->Name()+"' ("+std::to_string(itsRT->RasterSize())+" points)");
+            return Projections(std::move(v));
+        }
         throw std::logic_error("RasterDensityProjector: a density with no density matrix and no raster values of its own (RasterValuedField) "
                                "has no RAW rho_DM on the raster of '"+itsSF->Name()+"'");
     }

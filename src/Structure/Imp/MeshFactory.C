@@ -69,7 +69,7 @@ using qcMesh::BeckePointCost;   // the census (qcMesh::PeriodicBeckeWeight fills
 inline constexpr double kNegligiblePartitionWeight=1e-15;
 
 // The partition, and so the drop, is decided ONCE PER STABILIZER ORBIT on a representative site and copied to the orbit (qchem::StabilizerOrbitReps,
-// lane S 2026-12-11; it replaced lane B's closure of the keep set, qchem::CloseKeepUnderStabilizer): a threshold applied to independently
+// lane S 2026-12-11; it replaced lane B's closure of the keep set, deleted 2026-12-12): a threshold applied to independently
 // computed weights splits an orbit whose images carry roundoff-different weights.
 
 //! \brief THE PERIODIC BECKE MESH's WEIGHT RESPONSE (qcMesh::MeshWeightResponse; lane B 2026-11-19, the XC term's grid response on the

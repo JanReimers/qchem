@@ -40,7 +40,7 @@ public:
     {
         // A cross-cast between abstract faces, and the one seam there is: a density with no D reaches me as a ScalarFunction
         // through ρ::Project's default, and a second Project entry per capability is what ruling (e) declined.
-        if (auto* af=dynamic_cast<const AnalyticFourier*>(&f)) return Projections(af->FourierComponents(*itsSF));
+        if (auto* af=dynamic_cast<const AnalyticFourier*>(&f)) return Projections(af->FourierComponents());
         return Projections(itsRT->FieldCoeffs(itsRT->ForwardFFT(itsRT->Sample(f))));
     }
     size_t NumCoefficients() const override {return itsSF->GetNumFunctions();}

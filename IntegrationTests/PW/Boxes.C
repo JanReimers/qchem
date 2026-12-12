@@ -75,7 +75,6 @@ TEST(PW_Mn2Box, Γ_Pol_SeedStaggered)
     Lattice_3D lat(*cellA, ivec3_t(1,1,1));
     PlaneWave_IBS pw(std::make_shared<::qchem::BasisSet::BasisCache>(), lat.Reciprocal(), ivec3_t(1,1,1), ivec3_t(0,0,0), 4.0);
     std::shared_ptr<const BasisSet::cFIT_CD_ABS>  fb (pw.CreateCDFitBasisSet (cellA.get()));
-    std::shared_ptr<const BasisSet::cFIT_SF_ABS>  fsf(pw.CreateVxcFitBasisSet(cellA.get(), nullptr, 1.0));
 
     const qchem::ChargeDensity::SeedKey key("LDA", {{25,7}});   // the library holds Mn q7 AND q15: name the variant
     PolarizedSeedCD A(fb, *cellA, key);
@@ -88,17 +87,17 @@ TEST(PW_Mn2Box, Γ_Pol_SeedStaggered)
     EXPECT_NEAR(A.GetTotalSpin(),    0.0, 1e-10);                 // AFM: <up>-<down> = 0 by symmetry
     EXPECT_NEAR(A.GetChannel(Spin::Up)->GetTotalCharge(), 7.0, 0.01);
 
-    // The channel rho-tilde maps.  A channel is a matrix-free seed with its own Fourier components; the seed ignores the SF fit
-    // basis argument (its support is its own CD fit basis's difference set), so every map shares one key set.
+    // The channel rho-tilde maps.  A channel is a matrix-free seed with its own Fourier components on its own support (its CD fit
+    // basis's difference set), so every map shares one key set.
     auto fd=[&](const qchem::ChargeDensity::ρ* cd)->ΔG_Map
     {
         auto* f=dynamic_cast<const qchem::BasisSet::AnalyticFourier*>(cd);
         EXPECT_TRUE(f) << "a seed channel must carry its Fourier components";
-        return f->FourierComponents(*fsf);
+        return f->FourierComponents();
     };
     ΔG_Map upA=fd(A.GetChannel(Spin::Up)), dnA=fd(A.GetChannel(Spin::Down));
     ΔG_Map dnB=fd(B.GetChannel(Spin::Down));
-    ΔG_Map tot=T.FourierComponents(*fsf);
+    ΔG_Map tot=T.FourierComponents();
 
     // (1) The staggered ORDER PARAMETER at the AFM wavevector G=(1,1,1): identical species on both sites
     // means the TOTAL suffers the CsCl extinction there (F_maj+F_min alike, phases +1/-1), while the spin

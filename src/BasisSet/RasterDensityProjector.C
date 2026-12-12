@@ -42,9 +42,10 @@ class RasterValuedField
 {
 public:
     virtual ~RasterValuedField() = default;
-    //! My values on \a raster's points, in raster order.  EMPTY when this field carries none: a seed has no raw values, and a mixer whose
-    //! raw pipeline is off (or not yet activated) carries no shadow -- the mixer's own state, which it reads back as "off".
-    virtual rvec_t RasterValues(const cFIT_SF_ABS& raster) const=0;
+    //! My values on the raster I carry them on, in raster order.  EMPTY when this field carries none: a seed has no raw values, and a mixer
+    //! whose raw pipeline is off (or not yet activated) carries no shadow -- the mixer's own state, which it reads back as "off".  The asking
+    //! projector checks the length against its own raster.  (Until 2026-12-12 this took the asking basis, which every implementer ignored.)
+    virtual rvec_t RasterValues() const=0;
 };
 
 //! \brief The raw ρ_DM projector on the plane-wave fit basis \a sf's raster.  Clients hold the FACE and only ever ask
