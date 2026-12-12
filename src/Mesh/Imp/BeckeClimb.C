@@ -137,7 +137,10 @@ BeckeClimbResult ClimbBeckeLadder(const MeshParams& start, double target, const 
                 // difference sums under the target, and there is no rung past the last look.  A raise could not certify either -- each rung
                 // above reads the same open chain to the same end -- so the axis ENDS here, unaudited (AxisEnd), and says its measured sum.
                 // LiCoO2 PBE k222 (target 4e-5): 1.84e-7 / 1.85e-7 / 2.28e-7 to L89, sum 6.0e-7; the old raise went L53 -> L77, ended
-                // unaudited there too, and the L77 run's GGA tables needed 9.8 GB.  A sum OVER the target still raises (NaF PBE).
+                // unaudited there too, and the L77 run's GGA tables needed 9.8 GB.  A sum OVER the target still raises (NaF PBE).  Lane A's
+                // review (2026-12-12): the raised rung's chain is a SUFFIX of this one, so no ratio in it can converge either.  The step is
+                // pushed with over = false (as the first look-past end above), and out.missingRule has one writer per rung (it is reset at
+                // the rung's top, and only the angular axis sets it), so the climb's end reports the rung it stopped at.
                 if (!std::isfinite(est))
                 {
                     const double sum=Sum(Chain(d, step));
@@ -148,8 +151,8 @@ BeckeClimbResult ClimbBeckeLadder(const MeshParams& start, double target, const 
                         std::ostringstream os;
                         os<<std::scientific<<std::setprecision(2)<<"the angular axis's chain of looks past "<<rungName(cur)<<" is open at "
                           <<rungName(last)<<(stoppedBy ? " (the next degree has no invariant rule on site "+std::to_string(stoppedBy->site)+")" : " (the ladder's end)")
-                          <<": no ratio converged, its measured sum "<<sum<<" is under the target "<<target
-                          <<", and a raise could not certify either, so "<<rungName(cur)<<" is unaudited";
+                          <<": no ratio converged (the tail is OPEN), so "<<rungName(cur)<<" is UNAUDITED -- its error is at least the measured sum "
+                          <<sum<<" (under the target "<<target<<"), and a raise could not certify either";
                         ended=os.str();
                         if (stoppedBy) out.missingRule=stoppedBy;
                         out.steps.push_back(step);
