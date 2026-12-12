@@ -5,13 +5,13 @@
 #   compiler-rt, headers, libc++ module sources), Enzyme at its pin cdd0d1c2 built against it (git checkout kept: configure
 #   checks the pin), the shared dependency prefix (pinned sources + portable -O3 libxc/libcint + simple-dftd3 built by gfortran 15.2, whose
 #   runtime libgfortran5 comes from apt; added 2026-12-03), spglib 2.8.0 (REQUIRED since 2026-12-11), and from Ubuntu 26.04: CMake 4.2,
-#   ninja, OpenBLAS + LAPACK, HDF5, Python 3.14, git, the GNU runtime (libstdc++, crt files, binutils).
+#   ninja, OpenBLAS + LAPACK, HDF5, Python 3.14, git, GNU time (the runq deck tier's `time -v`, 2026-12-12), the GNU runtime (libstdc++, crt files, binutils).
 # Build context: filled by container/stage.sh (a real ~2.2 GB copy OUTSIDE the repo, removed after the build).
 FROM docker.io/library/ubuntu:26.04
 
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
         build-essential git ca-certificates cmake ninja-build \
-        libopenblas-dev liblapack-dev libhdf5-dev zlib1g-dev libquadmath0 libgfortran5 \
+        libopenblas-dev liblapack-dev libhdf5-dev zlib1g-dev libquadmath0 libgfortran5 time \
         python3 python3-dev python3-venv \
     && rm -rf /var/lib/apt/lists/*
 
