@@ -2256,7 +2256,7 @@ TEST(HamiltonianForces, TheFoldedXCForceIsTheUnfoldedOne_O2Triplet_Long)
 
 // THE DENSITY BALL PAIR ON Li bcc (controller ruling 2026-12-11, A; lane B's ~/Code/qchem6-runs/laneB-ballladder/probe_li_*.log): under the
 // raster ladder's rung gate (L0 below relCutoffSafety x rungGateC x alpha_max, cutoffFactor < 16) a completion level at 2 x L0 carries the
-// density's top G shell, so cutoffFactor 8 reaches effective 16 -- exactly what cutoffFactor 16 (no completion level) reaches.  Measured at a
+// density's top |G| layer, so cutoffFactor 8 reaches effective 16 -- exactly what cutoffFactor 16 (no completion level) reaches.  Measured at a
 // converged D: 8 vs 16 read 3.7e-9 (one G set), 16 vs 32 with the level everywhere 3.6e-8, 8 vs 16 with it nowhere 4.7e-6.  So the pair
 // (8, 16) is REFUSED as a reading, and the round at cutoffFactor 8 reads against 32 (effective 16 vs 32).  No SCF: the ladder's sizes only.
 TEST(DensityBallPair, LiBccCutoffFactor8And16ReachOneGSetSoTheRoundReadsAgainst32)

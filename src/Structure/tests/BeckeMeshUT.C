@@ -495,7 +495,7 @@ TEST(BeckeMesh, TheWeightsRelativeScreenIsTheFullProductToRoundoffAtTheMeshsOwnP
 }
 
 // ONE PARTITION PER STABILIZER ORBIT (lane S 2026-12-11): the imposed-symmetry Becke build computes a representative site's partition weight
-// once per (shell, orbit of directions under the site's stabilizer) and copies it to the orbit (qchem::StabilizerOrbitReps).  Here every point
+// once per (RadialSphere, orbit of directions under the site's stabilizer) and copies it to the orbit (qchem::StabilizerOrbitReps).  Here every point
 // of a site-invariant template is computed on its own and compared with its orbit representative's weight, on NaF's O_h Na and F and
 // beta-MnO2's D_2h Mn.  They are NOT equal to roundoff: the magnitude screen beckeEps, which DEFINES the partition (MeshParams::beckeEps),
 // gathers a point's competitor images by cell layers, and a layer is not invariant under the site group, so two symmetric points keep

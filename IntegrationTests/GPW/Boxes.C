@@ -352,7 +352,7 @@ constexpr double kO2PulayRasterX=19.20214115779529;   // 20.5590805 under the re
 //! ball's own ecut_0, so doubling the ball re-routed the pairs and the audit read the routing change.  Under ecut >= 2 p ln(1/eps) the ball
 //! reads 0.42, 7.2e-3, 9.9e-12 Ha at cutoffFactor 2, 4, 8: it settles on 8 in 3 rounds.
 //! RE-JUDGED 2026-12-11 (lane B, controller ruling A; pin 10): that 9.9e-12 at "8 vs 16" was an EMPTY certificate.  Below the ladder's rung
-//! gate a completion level at 2 x L0 carries the density's top G shell, so cutoffFactor 8 reaches effective 16 -- exactly what 16 reaches.
+//! gate a completion level at 2 x L0 carries the density's top |G| layer, so cutoffFactor 8 reaches effective 16 -- exactly what 16 reaches.
 //! Against a truly larger ball (effective 16 vs 32, one raster) cutoffFactor 8 reads 1.67e-4 Ha, 8x over the 2e-5 target; the climb, on
 //! effective balls, settles on 12.75 (effective 25.5: 8.5e-7 against 32, round 1 5.2e-7 against x 4).
 constexpr double kO2PulayCutoffFactor=12.75;

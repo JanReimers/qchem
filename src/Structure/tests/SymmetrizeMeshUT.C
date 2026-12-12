@@ -526,7 +526,7 @@ TEST(InvariantAngularMesh, ProductionRulesMatchTheReformingSolver)
 // per axis.  With the mesh tolerance (1e-8) the shrink loop in its ctor never ran, so every mesh -- of
 // any size, of any shape -- was indexed on a 64^3 grid.  Average occupancy looked ideal (97256 points
 // in 262144 buckets = 0.37) and was meaningless: an ATOM-CENTRED RADIAL mesh is clustered, the inner
-// shells put thousands of points inside one bucket-edge of a nucleus, and every query near a nucleus
+// RadialSpheres put thousands of points inside one bucket-edge of a nucleus, and every query near a nucleus
 // scanned all of them.  Measured on MnO: 9.5 s per fold, two folds per Hamiltonian, 38 s of a 121 s run.
 // The grid is now as fine as the tolerance allows.
 //
@@ -764,7 +764,7 @@ TEST(InvariantAngularMesh, SupercellBeckeGridIsThePrimitiveGridReplicated)
 //---------------------------------------------------------------------------------------
 // THE DROP, DECIDED PER STABILIZER ORBIT (StabilizerOrbitReps; lane S 2026-12-11, replacing lane B's 2026-12-08 closure of the keep set).
 // A representative site's points that its own stabilizer maps onto each other carry independently computed partition weights, equal only
-// to roundoff, so a threshold could keep one and drop its image.  The builds now compute the weight ONCE per (shell, orbit) at the
+// to roundoff, so a threshold could keep one and drop its image.  The builds now compute the weight ONCE per (RadialSphere, orbit) at the
 // orbit's representative and copy it, so the drop is per orbit by construction; this gate pins the representatives that makes it so.
 // Shown on the template that pinned the straddle (9 directions under C4 about z): orbit A (0..3), orbit B (4..7), the axis (8).
 TEST(SymmetrizeMesh, EachDirectionsOrbitRepresentativeIsTheLowestIndexItsStabilizerMapsItOnto)
@@ -789,7 +789,7 @@ TEST(SymmetrizeMesh, EachDirectionsOrbitRepresentativeIsTheLowestIndexItsStabili
 }
 
 // THE IMAGES ARE MATCHED ON THE UNIT SPHERE, so the representatives hold at ANY radius (lane B 2026-12-09).  TeF6's (300, GL77, MHL m 3)
-// mesh put its last shell at 5.3e7 bohr, where a GaussLegendre direction's ~1e-16 roundoff is ~1e-8 bohr: a POINT match at an absolute 1e-8
+// mesh put its last RadialSphere at 5.3e7 bohr, where a GaussLegendre direction's ~1e-16 roundoff is ~1e-8 bohr: a POINT match at an absolute 1e-8
 // bohr threw "no image".  StabilizerOrbitReps takes the DIRECTIONS only, so no radius can reach it; here: the GL degree-77 set in an
 // arbitrary frame Q under Q D2h Q^T (roundoff in every direction), whose orbits must come out whole with one shared representative.
 TEST(SymmetrizeMesh, TheOrbitRepresentativesOfARotatedGL77SetUnderD2hAreWholeOrbits)

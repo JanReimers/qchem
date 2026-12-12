@@ -171,7 +171,7 @@ TEST(BallClimb, ARefusedFirstProbeDoubles)
 }
 
 // AN EMPTY CERTIFICATE IS NEVER A READING (controller ruling 2026-12-11, A): two balls reaching the SAME finest density cutoff (Li bcc's
-// cutoffFactor 8 and 16 both reach 16 under the ladder's completion level) have no G shell between them.  LiCoO2 r007 read 8.5 vs 17 as
+// cutoffFactor 8 and 16 both reach 16 under the ladder's completion level) have no |G| layer between them.  LiCoO2 r007 read 8.5 vs 17 as
 // exactly 0 and certified 8.5.  The climb refuses such a pair, from the round or from a probe.
 TEST(BallClimb, APairReachingOneGSetIsRefused)
 {

@@ -26,7 +26,7 @@ export namespace qchem
 //! One reading of the density ball at a fixed D: the Hartree term's distance between the balls \a c1 < \a c2, as the pilot measures it
 //! (max|dH| for a run that consumes H, |dE| otherwise).  Each ball is the EFFECTIVE one, in cutoffFactor units: the finest cutoff the
 //! density reaches over alpha_max (controller ruling 2026-12-11, lane B, option A).  Below the raster ladder's rung gate a completion level at
-//! relCutoffSafety x the ball (2x) carries the density's top G shell, so cutoffFactor 8 reaches 16 -- the same as cutoffFactor 16, which has
+//! relCutoffSafety x the ball (2x) carries the density's top |G| layer, so cutoffFactor 8 reaches 16 -- the same as cutoffFactor 16, which has
 //! no such level.  The climb reads, models and proposes in this coordinate; the policy layer maps a proposal back to a cutoffFactor.
 struct BallReading
 {

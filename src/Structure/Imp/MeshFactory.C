@@ -205,8 +205,8 @@ static std::vector<size_t> SiteDirectionReps(const rvec3vec_t& dirs, const std::
     return rep;
 }
 
-// The template points whose partition weight a site's build COMPUTES: one per (shell, orbit of directions), the orbit's representative.
-// The template is ProductMesh's, point q = i nA + j (shell i, direction j, radial-major).  Ascending, so a serial build keeps index order.
+// The template points whose partition weight a site's build COMPUTES: one per (RadialSphere, orbit of directions), the orbit's representative.
+// The template is ProductMesh's, point q = i nA + j (RadialSphere i, direction j, radial-major).  Ascending, so a serial build keeps index order.
 static std::vector<size_t> OrbitRepresentativePoints(const std::vector<size_t>& rep, size_t nRadial)
 {
     const size_t nA=rep.size();
@@ -341,7 +341,7 @@ qcMesh::Mesh MakePeriodicBeckeMesh(const UnitCell& cell, const qcMesh::MeshParam
             keep[q]= w>=kNegligiblePartitionWeight;
         };
         // ONE PARTITION PER STABILIZER ORBIT (lane S 2026-12-11): the representative site's points that its own stabilizer maps onto each
-        // other share one partition weight (qchem::StabilizerOrbitReps says why), so only each (shell, orbit)'s representative point is
+        // other share one partition weight (qchem::StabilizerOrbitReps says why), so only each (RadialSphere, orbit)'s representative point is
         // computed and the rest copy it -- the weights and the keep decisions are orbit-consistent by construction, and the build is
         // |orbit| x cheaper (NaF's O_h site: 15168 points in 446 orbits; the partition was 63% of GPW_NaF.Γ_Imp_Anchor, serial).
         const std::vector<size_t> rep =SiteDirectionReps((angPerAtom ? (*angPerAtom)[ia] : ang).Dirs(), stabOf ? &(*stabOf)[ia] : nullptr);
@@ -920,7 +920,7 @@ static qcMesh::Mesh AtomCentredMesh(const Structure& atoms, const qcMesh::MeshPa
         const size_t      nq =am.size();
         rvec_t            P(nq, 0.0);
         std::vector<char> keep(nq, 0);
-        // One partition per (shell, stabilizer orbit), copied to the orbit (the periodic build's twin; qchem::StabilizerOrbitReps).
+        // One partition per (RadialSphere, stabilizer orbit), copied to the orbit (the periodic build's twin; qchem::StabilizerOrbitReps).
         const std::vector<size_t> rep=SiteDirectionReps(ang.Dirs(), sym ? &sym->stab[ia] : nullptr);
         for (size_t q : OrbitRepresentativePoints(rep, rad.size()))
         {

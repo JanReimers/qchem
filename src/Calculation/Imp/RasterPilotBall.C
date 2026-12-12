@@ -9,7 +9,7 @@ void BallClimb::RequireDistinct(const BallReading& r)
 {
     if (!(r.c2>r.c1*(1.0+kCoincident)))
         throw std::logic_error("BallClimb: the density-ball pair "+std::to_string(r.c1)+" vs "+std::to_string(r.c2)+" (effective balls) reaches "
-                               "no new G shell -- an empty certificate is never a reading (controller ruling 2026-12-11)");
+                               "no new |G| layer -- an empty certificate is never a reading (controller ruling 2026-12-11)");
 }
 
 } // namespace qchem

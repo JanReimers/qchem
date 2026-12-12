@@ -725,7 +725,7 @@ static void RefuseASingularOverlapOnANonTruncatingOrtho(const BasisSet::tBasisSe
       <<"), and the run's ortho keeps every direction";
     policy::Refuse("BasisConditioning", "this basis on this cell",
                    os.str()+" -- To fix this, please state basis.autoTrim true with an orthoTol > 0 (e.g. 1e-6: the vet trim drops the "
-                   "near-dependent shells), or ortho CholeskyPivoted with an orthoTol > 0 (the solver drops the directions)");
+                   "near-dependent Contractions), or ortho CholeskyPivoted with an orthoTol > 0 (the solver drops the directions)");
 }
 
 Outcome<std::unique_ptr<SolidCalculation>, BuildRefusal> SolidCalculation::PrepareGeometryPoint(std::shared_ptr<const SolidSetup> setup, Observer onIteration)
