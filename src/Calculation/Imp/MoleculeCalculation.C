@@ -26,7 +26,7 @@ import qchem.Hamiltonian.Factory;
 import qchem.Response;          // MakeReference, MakeOrbitalFrame, MakeDipoleProbe
 import qchem.Response.Solver;   // LinearResponse
 import qchem.BasisSet.AoLMultipletSource;   // MeshAudit: the largest element named by atom, shell and l
-import qchem.Mesh.BeckeClimb;          // ClimbBeckeLadder: the mesh pilot's climb at a fixed D
+import qchem.BeckeMeshClimb;           // ClimbBeckeMesh: the mesh pilot's climb at a fixed D (qchem.Climb's Becke client)
 import qchem.Policy;                   // policy::Report: the pilot's decision files itself
 import qchem.ERI4MemoryPolicy;         // policy::ERI4Memory: the ERI4 RAM cap at setup (S6)
 import qchem.PartitionPolicy;          // PartitionForcesRefusal: Laqua's kink refuses forces
@@ -913,7 +913,7 @@ void MoleculeCalculation::PilotMesh(const SCFParams& params)
     }
     rpt::Set("climbsHartree", climbHartree);
     std::string endWhy;
-    std::vector<qcMesh::BeckeClimbStep> climbBefore;   // the previous round's climb steps, at its D: a confirming round carries their ratios
+    std::optional<BeckeMeshClimb> climbBefore;   // the previous round's climb, at its D: a confirming round carries its ratios
     for (int round=0; ; round++)
     {
         rpt::Row row("rounds");
@@ -951,12 +951,12 @@ void MoleculeCalculation::PilotMesh(const SCFParams& params)
             ++itsPilotCost.referencesBuilt;
             return probes.emplace(MeshName(m), sample(*h)).first->second;   // std::map: references stay valid across later inserts
         };
-        // The roundoff of a rung's sums (qcMesh::MeshSumRoundoff): its point count bounded ABOVE by atoms x radial x (L+1)^2 (a Lebedev or
+        // The roundoff of a rung's sums (SumRoundoff): its point count bounded ABOVE by atoms x radial x (L+1)^2 (a Lebedev or
         // Gauss-Legendre product rule of degree L has fewer than (L+1)^2 directions), the scale the largest element (or term energy) the mesh
         // MOVED: a mesh-free value (the kinetic, an analytic Een) is bit-equal on both rungs and is no mesh sum (Rb's Een, 7e3 Ha, would set it).
         const double nAtoms=itsStructure->GetNumAtoms();
         auto pointsAtMost=[&](const qcMesh::MeshParams& m){return nAtoms*m.nRadial*double(m.angularDegree+1)*double(m.angularDegree+1);};
-        const qcMesh::BeckeRungDistance distance=[&](const qcMesh::MeshParams& a, const qcMesh::MeshParams& b)
+        const BeckeMeshDistance distance=[&](const qcMesh::MeshParams& a, const qcMesh::MeshParams& b) -> Outcome<ClimbDifference, ClimbRefusal>
         {
             const Probe& pa=probe(a);
             const Probe& pb=probe(b);
@@ -981,26 +981,28 @@ void MoleculeCalculation::PilotMesh(const SCFParams& params)
                     }
                 }
             }
-            return qcMesh::BeckeRungDifference(worst, qcMesh::MeshSumRoundoff(pointsAtMost(a), scale)+qcMesh::MeshSumRoundoff(pointsAtMost(b), scale));
+            return Outcome<ClimbDifference, ClimbRefusal>::Ok(ClimbDifference(worst, SumRoundoff(pointsAtMost(a), scale)+SumRoundoff(pointsAtMost(b), scale)));
         };
-        const int cap = qcMesh::BeckePilotMaxRaises(qcMesh::BeckePilotRoleOf(stated), round);   // THE rule (qchem.Mesh.BeckeClimb), as the solid
-        const qcMesh::BeckeClimbResult climb=qcMesh::ClimbBeckeLadder(itsSetup->quadratureMesh, target, cal, distance, cap, {}, climbBefore);   // a confirming round carries the ratios
-        climbBefore=climb.steps;
+        const int cap = BeckePilotMaxRaises(BeckePilotRoleOf(stated), round);   // THE rule (qchem.BeckeMeshClimb), as the solid
+        climbBefore=ClimbBeckeMesh(itsSetup->quadratureMesh, target, cal, distance, cap, {}, climbBefore ? &*climbBefore : nullptr);   // a confirming round carries the ratios
+        const BeckeMeshClimb& climbed=*climbBefore;
+        const ClimbResult& climb=climbed.result;
+        auto M=[&](const ClimbPoint& p) -> const qcMesh::MeshParams& {return climbed.Mesh(p);};
         itsPilotCost.rounds=round+1;
         rpt::json steps=rpt::json::array();
         bool over=false;
-        for (const qcMesh::BeckeClimbStep& step : climb.steps)
+        for (const ClimbStep& step : climb.steps)
         {
             over = over || step.over;
-            std::cout<<tag<<"round "<<round<<"  "<<std::setw(8)<<std::left<<step.axis<<std::right<<" delivered "<<std::scientific<<std::setprecision(3)
-                     <<step.delivered<<" (tail estimate "<<step.tailEstimate<<") on "<<MeshName(step.rung)<<" against "<<MeshName(step.reference)
+            std::cout<<tag<<"round "<<round<<"  "<<std::setw(8)<<std::left<<step.axisName<<std::right<<" delivered "<<std::scientific<<std::setprecision(3)
+                     <<step.delivered<<" (tail estimate "<<step.tailEstimate<<") on "<<MeshName(M(step.rung))<<" against "<<MeshName(M(step.reference))
                      <<(step.carried ? " [carried from the previous round's D: " : step.beyond ? " [one rung past: d2 " : "");
             if (step.carried)
             {
                 if (step.beyond)
                 {
-                    std::cout<<"d2 "<<step.beyondDelivered<<" against "<<MeshName(*step.beyond);
-                    for (const auto& f : step.further) std::cout<<", further "<<f.delivered<<" against "<<MeshName(f.rung);
+                    std::cout<<"d2 "<<step.beyondDelivered<<" against "<<MeshName(M(*step.beyond));
+                    for (const auto& f : step.further) std::cout<<", further "<<f.delivered<<" against "<<MeshName(M(f.rung));
                 }
                 else             std::cout<<"the difference below "<<step.below;
                 if (step.beyondAtRoundoff) std::cout<<", at its roundoff: estimate d1 + d2]";
@@ -1008,45 +1010,45 @@ void MoleculeCalculation::PilotMesh(const SCFParams& params)
             }
             else if (step.beyond)
             {
-                std::cout<<step.beyondDelivered<<" against "<<MeshName(*step.beyond);
+                std::cout<<step.beyondDelivered<<" against "<<MeshName(M(*step.beyond));
                 if (step.beyondAtRoundoff) std::cout<<", at its roundoff: no change seen, estimate d1 + d2]";
                 else                       std::cout<<", r = d2/d1 "<<step.ratio;
-                for (const auto& f : step.further) std::cout<<"; r >= 1 under the target, so further: "<<f.delivered<<" against "<<MeshName(f.rung)<<(f.atRoundoff ? " (at its roundoff)" : "");
+                for (const auto& f : step.further) std::cout<<"; r >= 1 under the target, so further: "<<f.delivered<<" against "<<MeshName(M(f.rung))<<(f.atRoundoff ? " (at its roundoff)" : "");
                 if (!step.beyondAtRoundoff) std::cout<<"]";
             }
             if (step.openAtEnd) std::cout<<"  OPEN at the ladder's end: measured sum "<<step.measuredSum<<" (a lower bound), UNAUDITED, not raised;";
             std::cout<<"  "
                      <<(!step.over ? "meets " : stated ? "OVER, and the mesh is STATED: honoured, " : "OVER ")<<(onE ? "|ΔE| " : "max|ΔH| ")<<"target "
                      <<target<<std::endl<<std::defaultfloat<<std::setprecision(prec0);
-            steps.push_back({{"axis",step.axis},{"delivered",step.delivered},{"tailEstimate",step.tailEstimate},{"mesh",MeshName(step.rung)},
-                             {"reference",MeshName(step.reference)},{"over",step.over}});
-            if (step.beyond) {steps.back()["beyond"]=MeshName(*step.beyond); steps.back()["d1"]=step.delivered; steps.back()["d2"]=step.beyondDelivered; steps.back()["r"]=step.ratio; steps.back()["d2AtRoundoff"]=step.beyondAtRoundoff;
-                             for (const auto& f : step.further) steps.back()["further"].push_back({{"mesh",MeshName(f.rung)},{"delivered",f.delivered},{"atRoundoff",f.atRoundoff}});}
+            steps.push_back({{"axis",step.axisName},{"delivered",step.delivered},{"tailEstimate",step.tailEstimate},{"mesh",MeshName(M(step.rung))},
+                             {"reference",MeshName(M(step.reference))},{"over",step.over}});
+            if (step.beyond) {steps.back()["beyond"]=MeshName(M(*step.beyond)); steps.back()["d1"]=step.delivered; steps.back()["d2"]=step.beyondDelivered; steps.back()["r"]=step.ratio; steps.back()["d2AtRoundoff"]=step.beyondAtRoundoff;
+                             for (const auto& f : step.further) steps.back()["further"].push_back({{"mesh",MeshName(M(f.rung))},{"delivered",f.delivered},{"atRoundoff",f.atRoundoff}});}
             if (step.carried) {steps.back()["carried"]=true; steps.back()["r"]=step.ratio; if (!step.beyond) steps.back()["below"]=step.below;}
             if (step.openAtEnd) {steps.back()["openAtEnd"]=true; steps.back()["measuredSum"]=step.measuredSum;}
         }
-        const char* end = climb.end==qcMesh::BeckeClimbResult::End::Settled ? "settled"
-                        : climb.end==qcMesh::BeckeClimbResult::End::AxisEnd ? "axisEnd" : "raiseCap";
-        rpt::Set("round", round); rpt::Set("from", MeshName(itsSetup->quadratureMesh)); rpt::Set("to", MeshName(climb.mesh));
+        const char* end = climb.end==ClimbResult::End::Settled ? "settled"
+                        : climb.end==ClimbResult::End::AxisEnd ? "axisEnd" : "raiseCap";
+        rpt::Set("round", round); rpt::Set("from", MeshName(itsSetup->quadratureMesh)); rpt::Set("to", MeshName(climbed.Stop()));
         rpt::Set("raises", climb.raises); rpt::Set("end", end); rpt::Set("steps", steps);
-        if (climb.end==qcMesh::BeckeClimbResult::End::AxisEnd) endWhy=climb.why;
+        if (climb.end==ClimbResult::End::AxisEnd) endWhy=climb.why;
         if (stated)
         {
             itsPilotCost.statedOver=over;
-            itsPilotCost.settled=!over && climb.end==qcMesh::BeckeClimbResult::End::Settled;
+            itsPilotCost.settled=!over && climb.end==ClimbResult::End::Settled;
             break;
         }
         std::cout<<tag<<"round "<<round<<"  "<<(round==0 ? "climb" : "confirming audit")<<" at this D: "<<MeshName(itsSetup->quadratureMesh);
-        if (climb.raises>0) std::cout<<" -> "<<MeshName(climb.mesh)<<" in "<<climb.raises<<" raise(s)";
-        std::cout<<"; "<<(climb.end==qcMesh::BeckeClimbResult::End::Settled ? std::string("both axes meet the target")+FitCaveat(target)
-                       : climb.end==qcMesh::BeckeClimbResult::End::AxisEnd ? climb.why : std::string("one raise, audited at the next round's D"))<<std::endl;
-        if (climb.raises==0) { itsPilotCost.settled = climb.end==qcMesh::BeckeClimbResult::End::Settled; break; }
+        if (climb.raises>0) std::cout<<" -> "<<MeshName(climbed.Stop())<<" in "<<climb.raises<<" raise(s)";
+        std::cout<<"; "<<(climb.end==ClimbResult::End::Settled ? std::string("both axes meet the target")+FitCaveat(target)
+                       : climb.end==ClimbResult::End::AxisEnd ? climb.why : std::string("one raise, audited at the next round's D"))<<std::endl;
+        if (climb.raises==0) { itsPilotCost.settled = climb.end==ClimbResult::End::Settled; break; }
         if (round+1>=kPilotRounds) { itsPilotCost.settled=false; endWhy="the pilot's round cap ("+std::to_string(kPilotRounds)+")"; break; }
         // RAISED: rebuild the point on the settled rung and re-converge ONCE from this D (the carry: same basis, block for block).
         // An XC-mesh edit, not a GridEdit: lane S takes it with its QuadratureMeshInvariance policy (OOD-SOLID-Cleanup row "Setup edits by
         // copy-and-patch move onto SetupEdit", split 2026-12-02).
         auto next=std::make_shared<MoleculeSetup>(*itsSetup);
-        next->quadratureMesh=climb.mesh;
+        next->quadratureMesh=climbed.Stop();
         itsSetup=next;
         itsCarry=std::make_unique<const Carry>(MakeCarry());
         BuildGraph();

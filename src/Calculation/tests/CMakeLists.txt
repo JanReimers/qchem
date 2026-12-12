@@ -41,6 +41,7 @@ add_executable(UTCalculation ../../Common/tests/gtestmain.C
     GeometryCache.C     # a geometry iteration builds a new Calculation; no cache outlives its geometry (cache-ownership S2b)
     PPFittedFunctional.C # PADE as a stated functional; the PP / functional match policy (user ruling 2026-11-12)
     RasterPilotXC.C     # the raster pilot's uniform-XC demand: the L0 and rho arms, replayed on MnO's rounds (lane A 2026-11-25)
+    BeckeMeshClimb.C   # the Becke climb (qchem.BeckeMeshClimb) on a synthetic error model (ported from src/Mesh/tests/BeckeClimbTests.C)
     ClimbParity.C   # V-PILOT-CLIMB step 1: qchem.Climb against ClimbBeckeLadder and BallClimb::Climb, bit for bit (goes with the old loops)
     RasterPilotBall.C   # the raster pilot's density-ball climb rule, replayed on LiCoO2 / O2 / Mn2 / Li readings (lane B 2026-12-04)
     SCFRecipe.C         # the SCF recipe policy: Auto == the pre-B5 policy cell for cell, the named regimes, the deck key (B5)

@@ -22,7 +22,7 @@ import qchem.BasisSet.Orbital_1E_IBS;                // Real_OIBS -- the per-irr
 import qchem.CompositeCD;                            // tComposite_CD (a restored density's shape)
 import qchem.ChargeDensity.Factory;                  // IrrepCD_Factory
 import qchem.BasisSet.Radial.Factory;                // CoulombFitLadder: the Dunlap fit's rungs (the pilot's third axis)
-import qchem.Mesh.BeckeClimb;                        // BeckeTailEstimate: a rung's error from its difference to the rung above
+import qchem.Climb;                                  // ClimbTailEstimate: a rung's error from its difference to the rung above
 import qchem.Accuracy;                               // AccuracyTarget, ClientConsumes
 import qchem.ERI4MemoryPolicy;                       // policy::ERI4Memory: the ERI4 RAM cap at setup (S6)
 import qchem.Math;                                   // std::fabs, std::max (the pilot's distances)
@@ -787,7 +787,7 @@ SCFParams AtomCalculation::PilotWarmStart(const SCFParams& params) const
 
 // THE ATOM PILOT (pin 31; the molecule's mesh pilot, one-dimensional per axis).  The run has converged on its entry grids.  At THIS D,
 // each unstated axis climbs its ladder: the distance between a rung and the rung above is the worst change of any term energy (each axis
-// moves only its own term), and the rung's error is BeckeTailEstimate of it.  Up to three axes: the XC radial count, the Hartree route's
+// moves only its own term), and the rung's error is ClimbTailEstimate of it.  Up to three axes: the XC radial count, the Hartree route's
 // radial count (Multipole) or the Dunlap fit's rung (Auxiliary).  A stated axis is audited once and never raised.  If anything was raised,
 // rebuild on the raised grids, re-converge ONCE from the carried D, and confirm (each later round raises an axis at most once).
 size_t AtomCalculation::PilotGrids(const SCFParams& params)
@@ -872,7 +872,7 @@ size_t AtomCalculation::PilotGrids(const SCFParams& params)
                                    "no rung above it to measure against, so its error against eps "+std::to_string(target)+" is unknown");
                     break;
                 }
-                const double dd=distance(cur, *up), est=qcMesh::BeckeTailEstimate(dd, dBelow);
+                const double dd=distance(cur, *up), est=ClimbTailEstimate(dd, dBelow);
                 const bool over=est>target;
                 steps.push_back({{"axis",name(axis)}, {"rung",value(cur,axis)}, {"reference",value(*up,axis)}, {"delivered",dd},
                                  {"tailEstimate",est}, {"over",over}});
