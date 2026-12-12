@@ -5259,3 +5259,18 @@ Asked (controller 2026-12-11): give the periodic `TorusIndex` (Symmetry/Lattice_
 
 Gates: short sweep 2269/2269 (+1, the per-orbit gate), 0 movers from (B) + (C) on top of (A); Release 0 warnings; RelChecked allTests rc 0.
 
+
+
+## Closed 2026-12-12 (lane A)
+
+### restartFrom deck-relative
+
+| **A deck-relative `state.restartFrom` path reads "no saved state"** (lane A, 2026-12-12, the ε_route campaign; controller: file it) | `deck::Run` (`src/Calculation/Imp/Deck.C`, the restartFrom block before `WriteRevision`) takes anything with a '/' or an .h5 suffix as a path and tests `fs::exists(r)` as written, so a relative path resolves against the PROCESS cwd, not the deck's directory; `deck::Vet` (the `--check` note) does the same.  A campaign deck in `~/Code/qchem6-runs/anchors/lane-a-epsroute/` naming `../../../<Material>/states/<x>.h5` was refused when rundeck ran from elsewhere (an absolute in-repo path is refused by its own rule, correctly), so the NiO / MnO2 round-2 restart records were never made | decide the rule (resolve a relative path against the deck's directory, as `basis.file` should too, and say so in the refusal), apply it in Run and Vet alike, gate: a deck run from another cwd restores its deck-relative state · `doc/InputDeck.md` (restartFrom), side-session notes `lane-a-epsroute-campaign.md` |
+
+CLOSED by 79a36d153: `deck::LoadDeck` resolves a relative restartFrom PATH from the deck's directory (a bare name stays `<out>/states/<name>.h5`); rundeck's Run and --check both read the loaded payload.
+
+### singular S refusal
+
+| **LiF rocksalt on VALENCE_LOWQ_VA at the default orthoTol ends in a raw exception, not an Outcome** (lane A, 2026-12-12, the ε_route campaign; controller: file it) | a user-reachable deck (basis VALENCE_LOWQ_VA, no `solid.orthoTol`, no `basis.autoTrim`) dies with "Decomposition of non-positive-definite matrix failed": a throw from the Cholesky of S, where the run should REFUSE with a reason naming the conditioning (λ_min, `solid.orthoTol` > 0 with `basis.autoTrim:true`, or the pivoted-Cholesky route) -- priority 3, the burden on the code.  The campaign ran LiF on another basis instead | reproduce from the campaign deck, find where the plain Cholesky is reached without the `PivotedCholeskyDrops` detector's verdict, and turn it into a setup refusal (Outcome) carrying λ_min and the deck keys that cure it; gate: the same deck is refused with that reason · side-session notes `lane-a-epsroute-campaign.md` (LiF) |
+
+CLOSED by 79a36d153: policy BasisConditioning in `SolidCalculation::BuildPoint` (before the seed); the bound is `BasisSet::RoundoffEigenvalueFloor` (n eps lambda_max, rigorous, no calibration).  LiF/VA reads lambda_min -6.558e-11 at Gamma (27 functions) against a floor of 2.16e-13.
