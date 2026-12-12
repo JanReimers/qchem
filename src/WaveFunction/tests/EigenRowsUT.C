@@ -136,3 +136,37 @@ TEST(EigenRows, ADegenerateGroupTheOtherChannelSplitsPrintsAlone)
     EXPECT_EQ(rows[1].eUp, "--");          EXPECT_EQ(rows[1].eDn, "-0.46000000");
     EXPECT_EQ(rows[2].eUp, "--");          EXPECT_EQ(rows[2].eDn, "-0.44000000");
 }
+
+// A merge must leave the two views of the levels AGREEING (CleanCode row, lane G 2026-12-07): the energy multimap fused a
+// degenerate partner into its host, but the (n,sym) map kept the host's unmerged copy and never learned the partner, so a lookup
+// answered a 2-fold level as 1/1 and a partner's QNs as absent.  The invariant, over EVERY member: the level a member's QNs find is
+// the energy map's level holding it.
+TEST(EnergyLevels, AToleranceMergeLeavesEveryMembersLookupOnTheMergedLevel)
+{
+    const Orbital_QNs p1(1, Spin::Up, Sym(1)), p2(2, Spin::Up, Sym(1)), p3(3, Spin::Up, Sym(1)), s(1, Spin::Up, Sym(0));
+    EnergyLevels els;
+    els.insert(EnergyLevel(-0.50, 1.0, 1, p1));
+    els.insert(EnergyLevel(-0.90, 1.0, 1, s));                 // another irrep, far away: never merged
+    for (const EnergyLevel& partner : {EnergyLevel(-0.50+1e-9, 1.0, 1, p2), EnergyLevel(-0.50-1e-9, 0.0, 1, p3)})
+    {
+        EnergyLevels one; one.insert(partner);
+        els.merge(one, 1e-6);                                   // two partners, merged one at a time: every earlier member must follow
+    }
+    for (const auto& [e,level] : els)
+    {
+        const EnergyLevel* found=els.FindOrNull(level.qns);
+        ASSERT_NE(found, nullptr) << "a level's own QNs find it";
+        EXPECT_EQ(found->degen, level.degen) << level.qns;
+        EXPECT_EQ(found->occ,   level.occ)   << level.qns;
+    }
+    for (const Orbital_QNs& member : {p1, p2, p3})
+    {
+        const EnergyLevel* found=els.FindOrNull(member);
+        ASSERT_NE(found, nullptr) << "a merged partner's QNs find the level holding it: " << member;
+        EXPECT_EQ(found->degen, 3) << member;
+        EXPECT_EQ(found->occ,   2.0) << member;
+    }
+    const EnergyLevel* lone=els.FindOrNull(s);
+    ASSERT_NE(lone, nullptr);
+    EXPECT_EQ(lone->degen, 1) << "an unmerged level is untouched";
+}
