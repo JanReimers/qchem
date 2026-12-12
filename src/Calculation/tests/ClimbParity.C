@@ -1,5 +1,5 @@
-// File: Calculation/tests/ClimbParity.C  V-PILOT-CLIMB step 1: the ONE climb engine (qchem.Climb) against the two loops it replaces,
-// qcMesh::ClimbBeckeLadder and BallClimb::Climb, on the same distances.  Every reading, estimate and end must be EQUAL (bit for bit), on
+// File: Calculation/tests/ClimbParity.C  V-PILOT-CLIMB step 1: the ONE climb engine (qchem.Climb) against the loop it replaced,
+// qcMesh::ClimbBeckeLadder, on the same distances (the ball's half went with BallClimb::Climb in step 4, after it had matched bit for bit).  Every reading, estimate and end must be EQUAL (bit for bit), on
 // each scenario of the two loops' own unit tests and on a few thousand random ladders (plateaus, jumps, roundoff, missing rules, caps,
 // carried ratios, refusals).  These clients are the shape steps 2 and 4 build in the policy layer; this file goes when the old loops do.
 #include <gtest/gtest.h>
@@ -12,7 +12,6 @@
 import qchem.Climb;
 import qchem.Mesh.BeckeClimb;
 import qchem.Mesh.Recipe;
-import qchem.RasterPilotBall;
 
 using namespace qchem;
 using qcMesh::MeshParams;
@@ -152,100 +151,6 @@ qcMesh::BeckeAngularRuleQuery RuleUpTo(int top)
     };
 }
 
-//==================================================================================================================================
-//  THE BALL: a client over BallClimb's reader, the same reference rule the solid's pilot uses
-//==================================================================================================================================
-//! A synthetic ball: the Hartree tail T(e) at effective ball e, a reference refused past \c limit.  Both climbs read their OWN copy.
-struct BallWorld
-{
-    double A=1.0, b=3.0, wobble=0.0, limit=1e9;
-    std::set<double> built;
-    double T(double e) const {return A*std::exp(-b*e)*(1.0+wobble*std::sin(7.0*e));}
-    double AboveOf(double e) const
-    {
-        double eAbove=0.0;
-        for (double r : built) if (r>e*(1.0+BallClimb::kCoincident) && (eAbove==0.0 || r<eAbove)) eAbove=r;
-        return eAbove==0.0 ? 2.0*e : eAbove;
-    }
-    std::optional<double> Read(double e, double eAbove)
-    {
-        if (eAbove>limit) return std::nullopt;
-        built.insert(eAbove); built.insert(e);
-        return std::fabs(T(e)-T(eAbove));
-    }
-};
-
-class BallTestClient : public ClimbClient
-{
-public:
-    BallTestClient(BallWorld w, double scale) : itsWorld(std::move(w)), itsRoundoff(BallClimb::kRoundoff*std::max(scale, 1.0)) {}
-    const std::vector<ClimbAxis>& Axes() const override {return itsAxes;}
-    Outcome<ClimbPoint, ClimbRungMissing> Above(const ClimbPoint& at, size_t) override
-    {
-        return Outcome<ClimbPoint, ClimbRungMissing>::Ok({itsWorld.AboveOf(at[0])});
-    }
-    std::string Identity(const ClimbPoint& p) const override {std::ostringstream os; os<<std::setprecision(17)<<p[0]; return os.str();}
-    std::string Name(const ClimbPoint& p) const override {return Identity(p);}
-    Outcome<ClimbDifference, ClimbRefusal> Distance(const ClimbPoint& a, const ClimbPoint& b) override
-    {
-        const auto d=itsWorld.Read(a[0], b[0]);
-        if (!d) return Outcome<ClimbDifference, ClimbRefusal>::Fail({"past the limit"});
-        return Outcome<ClimbDifference, ClimbRefusal>::Ok(ClimbDifference(*d, itsRoundoff));
-    }
-private:
-    BallWorld itsWorld;
-    double    itsRoundoff;
-    std::vector<ClimbAxis> itsAxes{{"ball", ClimbTailModel::MeasuredRate, false}};
-};
-
-ClimbResult ExpectSameAsBall(const std::string& tag, const BallWorld& world, double c0, double firstEstimate, double target, double scale)
-{
-    SCOPED_TRACE(tag);
-    BallWorld w0=world;
-    w0.built={c0, 2.0*c0};
-    const BallReading first{c0, 2.0*c0, std::fabs(w0.T(c0)-w0.T(2.0*c0))};
-    BallWorld wOld=w0;
-    const BallClimb::Reader read=[&](double e) -> std::optional<BallReading>
-    {
-        const double eAbove=wOld.AboveOf(e);
-        const auto d=wOld.Read(e, eAbove);
-        if (!d) return std::nullopt;
-        return BallReading{e, eAbove, *d};
-    };
-    const BallClimb::Result o=BallClimb::Climb(first, firstEstimate, read, target, scale);
-    BallTestClient client(w0, scale);
-    const ClimbRules rules{.target=target, .maxRaises=BallClimb::kMaxProbes+1, .rateMargin=BallClimb::kMargin, .rateMinStep=BallClimb::kMinStep,
-                           .rateQuantum=0.25};
-    const ClimbResult n=Climb(client, {c0}, rules, {}, ClimbSeed{0, {2.0*c0}, ClimbDifference(first.d, BallClimb::kRoundoff*std::max(scale, 1.0)), firstEstimate});
-    EXPECT_EQ(o.next, n.point[0]);
-    EXPECT_EQ(o.settled, n.end==ClimbResult::End::Settled);
-    EXPECT_EQ(o.refused, n.end==ClimbResult::End::Refused);
-    if (!o.settled && !o.refused) EXPECT_EQ(n.end, ClimbResult::End::RaiseCap) << "out of probes";
-    EXPECT_EQ(o.model.has_value(), n.model.has_value());
-    if (o.model && n.model) { EXPECT_EQ(o.model->A, n.model->A); EXPECT_EQ(o.model->b, n.model->b); }
-    EXPECT_EQ(o.predictedTail, n.predictedTail);
-    EXPECT_EQ(o.lastOver, n.lastOver);
-    EXPECT_EQ(o.lastOverMiss, n.lastOverMiss);
-    EXPECT_EQ(o.why, n.why);
-    EXPECT_FALSE(n.steps.empty());
-    if (n.steps.empty()) return n;
-    EXPECT_TRUE(n.steps[0].seeded);
-    EXPECT_EQ(o.probes.size()+1, n.steps.size());
-    for (size_t k=0;k<std::min(o.probes.size(), n.steps.size()-1);++k)
-    {
-        const auto& p=o.probes[k]; const auto& s=n.steps[k+1];
-        SCOPED_TRACE("probe "+std::to_string(k));
-        EXPECT_EQ(p.reading.c1, s.rung[0]);
-        EXPECT_EQ(p.reading.c2, s.reference[0]);
-        EXPECT_EQ(p.reading.d, s.delivered);
-        EXPECT_EQ(p.tailEstimate, s.tailEstimate);
-        EXPECT_EQ(p.roundoff, s.atRoundoff);
-        EXPECT_EQ(p.rate, s.rate);
-        EXPECT_EQ(p.meets, !s.over);
-        EXPECT_EQ(p.why, s.why);
-    }
-    return n;
-}
 } // namespace
 
 //==================================================================================================================================
@@ -362,39 +267,3 @@ TEST(ClimbParity, RandomBeckeLaddersClimbTheSame)
         EXPECT_GT(seen[k], 0) << "the random Becke ladders never reached: " << k;
 }
 
-//==================================================================================================================================
-//  THE BALL: the scenarios of RasterPilotBall.C's climbs, then random tails
-//==================================================================================================================================
-
-TEST(ClimbParity, TheBallLoopsScenariosClimbTheSame)
-{
-    // LiCoO2-like (b 3.45), the O2 box (b 1.63), a refusal at the first probe and after a rate, a wobbling (non-monotone) tail
-    ExpectSameAsBall("LiCoO2", {.A=3.678e-1/(std::exp(-6.9)-std::exp(-13.8)), .b=3.45}, 2.0, 3.678e-1, 4e-5, 1e2);
-    ExpectSameAsBall("O2 box", {.A=40.0, .b=1.63}, 2.0, 4.2e-1, 1e-5, 1e2);
-    ExpectSameAsBall("refused at once", {.A=40.0, .b=1.63, .limit=5.0}, 2.0, 4.2e-1, 1e-5, 1e2);
-    ExpectSameAsBall("refused after a rate", {.A=40.0, .b=1.63, .limit=11.0}, 2.0, 4.2e-1, 1e-8, 1e2);
-    ExpectSameAsBall("wobbling", {.A=40.0, .b=1.63, .wobble=0.6}, 2.0, 4.2e-1, 1e-6, 1e2);
-    ExpectSameAsBall("roundoff", {.A=1e-9, .b=9.0}, 2.0, 1e-3, 1e-12, 1e2);
-}
-
-TEST(ClimbParity, RandomBallTailsClimbTheSame)
-{
-    std::mt19937_64 rng(1205);
-    std::uniform_real_distribution<double> u(0.0, 1.0);
-    std::map<std::string,int> seen;
-    for (int trial=0; trial<3000; ++trial)
-    {
-        const BallWorld w{.A=std::pow(10.0, -2.0+4.0*u(rng)), .b=0.5+4.0*u(rng), .wobble = u(rng)<0.4 ? 0.9*u(rng) : 0.0,
-                          .limit = u(rng)<0.3 ? 3.0+20.0*u(rng) : 1e9};
-        const double c0=1.0+3.0*u(rng);
-        const double target=std::pow(10.0, -10.0+7.0*u(rng));
-        const double first=std::fabs(w.T(c0)-w.T(2.0*c0));
-        const ClimbResult n=ExpectSameAsBall("trial "+std::to_string(trial), w, c0, std::max(first*(1.0+3.0*u(rng)), 26.0*target), target,
-                                             std::pow(10.0, 4.0*u(rng)));
-        ++seen["end "+std::to_string(int(n.end))];
-        if (n.model) ++seen["model"];
-        for (const auto& t : n.steps) if (t.atRoundoff && !t.seeded) ++seen["roundoff"];
-        if (::testing::Test::HasFailure()) break;
-    }
-    for (const char* k : {"end 0", "end 2", "end 4", "model", "roundoff"}) EXPECT_GT(seen[k], 0) << "the random ball tails never reached: " << k;
-}

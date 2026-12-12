@@ -84,6 +84,20 @@ std::optional<RateTail> LatestRateTail(const std::vector<RateReading>& readings)
 //! (b <= 0), the reading itself.
 double RateTailEstimate(const RateReading& r, double b);
 
+struct ClimbRules;
+//! A MeasuredRate axis's next probe, and why.
+struct RateProposal
+{
+    double c=0.0;                   //!< the coordinate to probe next (rounded UP to the rules' quantum)
+    std::optional<RateTail> model;  //!< the rate it came from (none: no rate yet, so the step doubles)
+    double need=0.0;                //!< the model's Need(target) (0 without a model)
+    std::string why;
+};
+//! \brief The next probe from \a readings above \a lastOver (the largest coordinate read OVER): with a rate from the two latest readings
+//! that give one, the rules' margin x the need, clamped to [minStep x lastOver, 2 x lastOver] and never past 2 x the need; without one,
+//! 2 x lastOver.  Rounded UP to the rules' quantum.
+RateProposal ProposeRate(const std::vector<RateReading>& readings, double lastOver, const ClimbRules& rules);
+
 //==================================================================================================================================
 //  THE CLIENT
 //==================================================================================================================================
@@ -271,7 +285,9 @@ struct ClimbResult
 //!  6. A STATED axis is measured, never raised: StatedOver.
 //! Each pair of points is measured at most once.  \a carried: the previous round's steps, at its D (a confirming round re-forms a
 //! ChainLookPast ratio with this round's d1 on the same rung pair).  \a seed: a reading the client already has for \a start.
+//! \a onStep sees each step as it is recorded (the console trace, in run order: a client's references print as they are built between
+//! the steps).
 ClimbResult Climb(ClimbClient& client, const ClimbPoint& start, const ClimbRules& rules, const std::vector<ClimbStep>& carried={},
-                  const std::optional<ClimbSeed>& seed=std::nullopt);
+                  const std::optional<ClimbSeed>& seed=std::nullopt, const std::function<void(const ClimbStep&)>& onStep={});
 
 } // namespace qchem
