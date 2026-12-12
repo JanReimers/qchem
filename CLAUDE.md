@@ -210,6 +210,7 @@ do not "fix" pybind/ yourself. (Built only under `-DQCHEM_PYBIND=ON`.)
     `src/Math/Blaze.C`) for `rvec_t` if you need to accumulate when the final length isn't known up front.
 - Prefer `rmat_t` over `rvec_t<rvec_t>`. Sometimes there can be a very good reason for `rvec_t<rvec_t>`
     (push_back) — if so, let us discuss.
+- **Prefer the standard range views in NEW code** (user 2026-12-12: "We should start using these more as we add code.  Retroactively upgrading old code is a separate project."): iterate two things together with `std::views::zip`, an element and its position with `std::views::enumerate`, a map's keys or values with `std::views::keys` / `values` -- never an iterator and an `int` index kept in step by hand.  All four work under our libc++ `import std` module build; the canary `StdViews.ZipEnumerateKeysValuesWorkUnderTheModuleBuild` (UTSymmetry) breaks if a toolchain bump loses one.  No retroactive sweep of old code.
 
 ## Memory & ownership
 
