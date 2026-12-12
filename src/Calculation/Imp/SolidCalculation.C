@@ -1065,7 +1065,8 @@ void SolidCalculation::BuildRun(std::unique_ptr<qchem::ChargeDensity::ρ> seed, 
                 fix<<"raise "<<key<<" (stated x "<<had<<"; the rigorous x = ln(1/lambda_min) is "<<xRig<<"), or state an accuracy "
                      "target and let the run choose the rasters";
             else if (onARaster)
-                fix<<(stalled ? "(the last rung did not halve the excess: the raster is no longer the term's error) " : "")<<"tighten the term's routing tolerance (for V_long solid.tolerances.vlocEps, here "<<opts.solid.tolerances.vlocEps
+                fix<<(stalled ? "(the last rung did not halve the excess: the raster is no longer the term's error) " : "")<<"tighten the term's routing tolerances (for V_long solid.tolerances.vlocEps, here "<<opts.solid.tolerances.vlocEps
+                   <<", and the quadrature floor's solid.tolerances.pairRoutingEps, here "<<opts.solid.tolerances.pairRoutingEps
                    <<"), or trim the basis (basis.autoTrim true with an orthoTol > 0): the term is still outside at the rigorous x = "
                      "ln(1/lambda_min) = "<<xRig<<", so a finer raster does not cure it";
             else
