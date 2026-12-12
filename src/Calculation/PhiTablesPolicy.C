@@ -98,7 +98,9 @@ struct PhiDecision
 
 //! \brief THE ONE PLACE the counts, the calibration and the judgement knobs combine.  Pure (no report, no throw): \c XCOrbitalTablesPolicy
 //! reports what it returns.  \a budgetBytes: the run's DETERMINISTIC memory budget (the choice and its warnings read it); \a availableBytes:
-//! the memory the run may still take right now (only the refusal reads it; negative = the budget).
+//! what the refusal reads (negative = the budget): the run's CEILING, RAM room + swap (\c ResourceRoom::Ceiling, user ruling 2026-12-12; until
+//! then the LIVE figure, which refused CoO2's arms on a box with 16 GB of swap: "8.02 GB available").  The choice stays on RAM: a
+//! realization that runs at swap speed is the wrong pick (controller, the memory-policy list).
 inline PhiDecision Decide(XCOrbitalTables stated, const BasisSet::PhiFootprint& f, double budgetBytes, double availableBytes=-1.0)
 {
     if (availableBytes<0.0) availableBytes=budgetBytes;
@@ -176,10 +178,10 @@ inline BasisSet::PhiFootprint WithGradientTables(BasisSet::PhiFootprint f)
     return f;
 }
 inline BasisSet::PhiRealization XCOrbitalTablesPolicy(XCOrbitalTables stated, const BasisSet::PhiFootprint& f0, const MemoryBudget& budget,
-                                                      const AvailableMemory& available, bool gradientTables=false)
+                                                      const ResourceRoom& room, bool gradientTables=false)
 {
     const BasisSet::PhiFootprint f = gradientTables ? WithGradientTables(f0) : f0;
-    const PhiDecision dec=Decide(stated, f, budget.bytes, available.bytes);
+    const PhiDecision dec=Decide(stated, f, budget.bytes, room.Ceiling());
     const PhiPrediction d=PredictDense(f), im=PredictImages(f);
     const double GB=1073741824.0;
     report::json detail={{"stated", NameOf(stated)}, {"autoPick", NameOf(dec.autoPick)},
@@ -188,7 +190,8 @@ inline BasisSet::PhiRealization XCOrbitalTablesPolicy(XCOrbitalTables stated, co
                          {"imagesBytesSampleStride", f.sampleStride}, {"imagesAvailable", f.imagesAvailable},
                          {"complexBlocks", f.complexBlocks}, {"realBlocks", f.realBlocks}, {"points", f.points},
                          {"budgetBytes", budget.bytes}, {"budgetSource", budget.source},
-                         {"availableBytes", available.bytes}, {"availableSource", available.source},
+                         {"ceilingBytes", room.Ceiling()}, {"fixedRoomBytes", room.Fixed()}, {"swapBytes", room.swap.bytes},
+                         {"swapSource", room.swap.source}, {"liveBytes", room.live.bytes}, {"liveSource", room.live.source},
                          {"speedGainThreshold", kPhiSpeedGainThreshold}, {"peakHeadroom", kPhiPeakHeadroom},
                          {"imagesWallRatio", kPhiImagesWallRatio}, {"imagesWallRatioMinComplexBlocks", kPhiImagesWallRatioMinComplexBlocks},
                          {"gradientTables", gradientTables}};
@@ -196,20 +199,24 @@ inline BasisSet::PhiRealization XCOrbitalTablesPolicy(XCOrbitalTables stated, co
     const double chosenPeak = dec.realization==BasisSet::PhiRealization::Images ? im.peakBytes : d.peakBytes;
     if (dec.refuse)
     {
-        const std::string what=std::format("{} need {:.2f} GB at their peak ({}) and {:.2f} GB is available [{}]",
-                                           tables, chosenPeak/GB, NameOf(dec.realization), available.bytes/GB, available.source);
-        Report("XCOrbitalTables", "refused: the XC orbital tables cannot be held in RAM", Verdict::Resource,
+        const std::string what=std::format("{} need {:.2f} GB at their peak ({}) and RAM + swap holds {:.2f} GB [{}]",
+                                           tables, chosenPeak/GB, NameOf(dec.realization), room.Ceiling()/GB, DescribeRoom(room));
+        Report("XCOrbitalTables", "refused: the XC orbital tables cannot be held in RAM + swap", Verdict::Resource,
                what+" -- use fewer k-points, a coarser XC mesh, or a machine with more memory", Cost{.memoryBytes=chosenPeak}, detail);
         throw std::runtime_error("REFUSED ON RESOURCES: "+what);
     }
-    Report("XCOrbitalTables", tables+" are held as "+NameOf(dec.realization),
-           dec.warn ? Verdict::Warn : Verdict::Choose, dec.why, Cost{.memoryBytes=chosenPeak}, detail);
+    const SwapExpectation swap=ExpectSwap(chosenPeak, room);
+    detail["expectedSwapBytes"]=swap.bytes; detail["swapShare"]=swap.share;
+    if (swap.Swaps()) std::cout<<"[XC orbital tables] WARNING (expected to swap): "<<tables<<" peak at "<<std::format("{:.2f}", chosenPeak/GB)<<" GB; "<<swap.line<<std::endl;
+    Report("XCOrbitalTables", tables+" are held as "+NameOf(dec.realization)+(swap.Swaps() ? ", partly on the swap" : ""),
+           dec.warn || swap.Swaps() ? Verdict::Warn : Verdict::Choose, dec.why+(swap.Swaps() ? "; "+swap.line : std::string()),
+           Cost{.memoryBytes=chosenPeak}, detail);
     return dec.realization;
 }
-//! The door as the δ fit's factory takes it, on this machine's memory budget (the choice) and its free memory (the refusal).
+//! The door as the δ fit's factory takes it, on this machine's memory budget (the choice) and its RAM + swap (the refusal).
 inline BasisSet::PhiRealizationChooser MakeXCOrbitalTablesChooser(XCOrbitalTables stated)
 {
-    return [stated](const BasisSet::PhiFootprint& f){return XCOrbitalTablesPolicy(stated, f, QueryMemoryBudget(), QueryAvailableMemory());};
+    return [stated](const BasisSet::PhiFootprint& f){return XCOrbitalTablesPolicy(stated, f, QueryMemoryBudget(), QueryResourceRoom());};
 }
 
 //! \brief WHETHER A REFERENCE'S XC POINTS (its quadrature and tables) ARE KEPT ACROSS PILOT ROUNDS (hub option B stage 3 (2); controller
@@ -249,7 +256,7 @@ inline bool XCPointsRetentionPolicy(XCPointsRetention stated, const std::string&
 //! The door for a GGA: the same judgement on the 4x footprint (\c WithGradientTables), a stated value honoured as for an LDA.
 inline BasisSet::PhiRealizationChooser MakeGGAOrbitalTablesChooser(XCOrbitalTables stated)
 {
-    return [stated](const BasisSet::PhiFootprint& f){return XCOrbitalTablesPolicy(stated, f, QueryMemoryBudget(), QueryAvailableMemory(), true);};
+    return [stated](const BasisSet::PhiFootprint& f){return XCOrbitalTablesPolicy(stated, f, QueryMemoryBudget(), QueryResourceRoom(), true);};
 }
 
 } // namespace qchem::policy

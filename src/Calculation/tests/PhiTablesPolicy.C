@@ -21,6 +21,13 @@ PhiFootprint Foot(double dense, double images, size_t nComplex=8, size_t nReal=0
     f.imagesAvailable=true; f.denseBytes=dense*GB; f.imagesBytes=images*GB; f.sampleStride=1;
     return f;
 }
+//! A room of \a ram bytes (none held by the run), with \a swap bytes of swap beyond it.
+ResourceRoom RoomOf(double ram, double swap=0.0)
+{
+    ResourceRoom r;
+    r.limit={ram, "test"}; r.live={ram, "test"}; r.swap={swap, "test"};
+    return r;
+}
 }
 
 TEST(PhiTablesPolicy, AutoTakesTheLowerPeak)
@@ -98,10 +105,23 @@ TEST(PhiTablesPolicy, WithoutImagesDenseIsTheOnlyRealization)
 TEST(PhiTablesPolicy, NothingFitsIsRefusedOnResources)
 {
     EXPECT_TRUE(policy::Decide(policy::XCOrbitalTables::Auto, Foot(20.0, 5.0), 4*GB).refuse);
-    EXPECT_THROW(policy::XCOrbitalTablesPolicy(policy::XCOrbitalTables::Auto, Foot(20.0, 5.0), MemoryBudget{4*GB, "test"}, AvailableMemory{4*GB, "test"}),
+    EXPECT_THROW(policy::XCOrbitalTablesPolicy(policy::XCOrbitalTables::Auto, Foot(20.0, 5.0), MemoryBudget{4*GB, "test"}, RoomOf(4*GB)),
                  std::runtime_error);
-    EXPECT_EQ(policy::XCOrbitalTablesPolicy(policy::XCOrbitalTables::Auto, Foot(2.7, 0.4), MemoryBudget{9*GB, "test"}, AvailableMemory{9*GB, "test"}),
+    EXPECT_EQ(policy::XCOrbitalTablesPolicy(policy::XCOrbitalTables::Auto, Foot(2.7, 0.4), MemoryBudget{9*GB, "test"}, RoomOf(9*GB)),
               PhiRealization::Images);
+}
+
+// THE SWAP CEILING (user ruling 2026-12-12; CoO2 on the 30 GB box with 16 GB of swap was refused at "8.02 GB available"): tables that do not
+// fit in RAM but fit in RAM + swap are BUILT, with a WARN naming the swap; only beyond RAM + swap is it refused.  The CHOICE stays on RAM.
+TEST(PhiTablesPolicy, TablesThatFitOnlyInSwapAreBuiltAndThoseBeyondItAreRefused)
+{
+    EXPECT_NO_THROW(policy::XCOrbitalTablesPolicy(policy::XCOrbitalTables::Dense, Foot(20.0, 5.0), MemoryBudget{16*GB, "test"}, RoomOf(16*GB, 16*GB)))
+        << "20 GB of tables on 16 GB of RAM + 16 GB of swap: built, on the swap";
+    EXPECT_THROW(policy::XCOrbitalTablesPolicy(policy::XCOrbitalTables::Dense, Foot(40.0, 5.0), MemoryBudget{16*GB, "test"}, RoomOf(16*GB, 16*GB)),
+                 std::runtime_error) << "beyond RAM + swap: refused";
+    EXPECT_FALSE(policy::Decide(policy::XCOrbitalTables::Auto, Foot(20.0, 5.0), 16*GB, 32*GB).refuse);
+    EXPECT_EQ(policy::Decide(policy::XCOrbitalTables::Auto, Foot(20.0, 5.0), 16*GB, 32*GB).realization, PhiRealization::Images)
+        << "the CHOICE reads RAM: the dense tables that would run on the swap are not picked";
 }
 
 // THE XC POINTS RETENTION RULE (hub option B stage 3 (2); controller 2026-12-01, the RAM condition): auto keeps a reference's points across

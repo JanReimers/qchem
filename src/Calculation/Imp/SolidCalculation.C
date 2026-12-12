@@ -2622,16 +2622,21 @@ std::optional<ResourceRefusal> SolidCalculation::AdmitReference(const AuditRefer
         a.ownSource+=std::format(" + {:.2f} GB reserved for the run's own XC orbital tables, not built yet", reserveBytes/1073741824.0);
     }
     const FootprintVerdict v=Judge(f, a);
-    if (v==FootprintVerdict::Fits || (v==FootprintVerdict::Warn && !warn)) return std::nullopt;
+    if (v==FootprintVerdict::Fits || (v==FootprintVerdict::Warn && !warn)) return std::nullopt;   // a use of the swap is always said
     const ResourceRefusal r{f, a, when, escape, noun.empty() ? "the "+size.name : std::string()};
     const bool refuse = v==FootprintVerdict::Refuse;
+    const SwapExpectation swap=ExpectSwap(f.estimate, a);
     std::ostringstream key; key<<size.name<<'|'<<size.rasterPoints<<'|'<<size.meshPoints<<'|'<<int(v);
     if (itsImp->footprintRowsFiled.insert(key.str()).second)
     {
-        std::cout<<"["<<Tag()<<" audit memory] "<<(refuse ? "REFUSED ON RESOURCES: " : "WARNING (it may not fit): ")<<r.Summary()<<std::endl;
+        std::cout<<"["<<Tag()<<" audit memory] "<<(refuse ? "REFUSED ON RESOURCES: " : swap.Swaps() ? "WARNING (expected to swap): " : "WARNING (it may not fit): ")
+                 <<r.Summary()<<(swap.Swaps() && !refuse ? "; "+swap.line : std::string())<<std::endl;
         const std::string reason = refuse
-            ? "even the low end of the calibrated band (x "+std::to_string(f.cal.bandLow)+") exceeds the fixed room (the memory limit less this run's "
-              "own), so it cannot fit; "+DescribeRoom(a)+"; "+escape
+            ? "even the low end of the calibrated band (x "+std::to_string(f.cal.bandLow)+") exceeds the ceiling (the memory limit less this run's "
+              "own, plus the swap), so it cannot finish on this machine; "+DescribeRoom(a)+"; "+escape
+            : swap.Swaps()
+            ? "its estimate exceeds the RAM room (the memory limit less this run's own) and the swap takes the rest: it is built and RUNS ON THE "
+              "SWAP (user ruling 2026-12-12: refuse only beyond RAM + swap); "+swap.line+"; "+DescribeRoom(a)
             : "the high end of the calibrated band (x "+std::to_string(f.cal.bandHigh)+") exceeds the memory the scope has now or the fixed room, the "
               "low end does not: it is built, and may swap or be throttled; "+DescribeRoom(a);
         report::json numbers=Describe(f, a);
@@ -3057,8 +3062,8 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
             const int cap = BeckePilotMaxRaises(BeckePilotRoleOf(stated), round-routeRound0);   // THE rule (qchem.Mesh.BeckeClimb), as the molecule; a switched route's first round climbs
             const BeckeAngularRuleQuery ruleOn=[this](int degree){return itsImp->meshMaker->AngularRuleOn(degree, *itsImp->symmetry);};
             // POLICY ClimbCertificateUnaffordable (controller ruling 2026-12-12, LiCoO2 cloud day 23): a climb reference only buys a
-            // CERTIFICATE, so it is judged on the footprint ESTIMATE against the fixed room, never the band's low end -- a certificate is not
-            // worth swapping or an OOM.  One that does not fit is a MISSING rung: the audit rung ends its axis unaudited, a look past ends the
+            // CERTIFICATE, so it is judged on the footprint ESTIMATE, never the band's low end, against RAM + swap (the user's swap ruling the
+            // same day superseded "against RAM": one that fits only in swap is built, and AdmitReference's row says what it will swap).  One that does not fit is a MISSING rung: the audit rung ends its axis unaudited, a look past ends the
             // chain OPEN (rule (A)), and the run goes on where it is (WARN AND RUN).  On the 30 GB box LiCoO2's L89 look past needed 26.2 GB
             // against 16.6 GB of room and refused the RUN 30 minutes in; the run itself fits at L53.  The run's own refusal (the raise below)
             // keeps the low end.  A reference already built costs nothing more.
@@ -3068,10 +3073,10 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
                 const AuditReferenceSize size=SizeReference("Becke climb: "+BeckeName(m), itsImp->setup->opts.solid.tolerances, 1.0, &m);
                 const AuditFootprint f=EstimateAuditFootprint(size, itsImp->setup->opts.solid.auditFootprint);
                 const ResourceRoom room=QueryResourceRoom(itsImp->setup->opts.solid.memorySources);
-                if (f.estimate<=room.Fixed()) return std::nullopt;
+                if (f.estimate<=room.Ceiling()) return std::nullopt;   // RAM + swap (user ruling 2026-12-12): a look past that fits only in swap is built, with its WARN
                 constexpr double GB=1073741824.0;
-                const std::string why=std::format("skipped: estimate {:.1f} GB > room {:.1f} GB; band {:.1f}-{:.1f} GB", f.estimate/GB, room.Fixed()/GB,
-                                                  f.Low()/GB, f.High()/GB);
+                const std::string why=std::format("skipped: estimate {:.1f} GB > RAM + swap {:.1f} GB (RAM room {:.1f} GB, swap {:.1f} GB); band {:.1f}-{:.1f} GB",
+                                                  f.estimate/GB, room.Ceiling()/GB, room.Fixed()/GB, room.swap.bytes/GB, f.Low()/GB, f.High()/GB);
                 report::json numbers=Describe(f, room);
                 numbers["mesh"]=BeckeName(m);
                 policy::Report("ClimbCertificateUnaffordable", "the "+size.name+" reference is NOT built (pilot round "+std::to_string(round)+")",
