@@ -58,12 +58,28 @@ Ham_PP::Ham_PP(MolecularTermContext& ctx, std::shared_ptr<const Pseudopotential:
                const CoulombFitSlot<double>& coulombFit, SpinGroup g)
     : rHamiltonianImp(g)
 {
+    AddPseudizedOneElectron(ctx, vloc, sep);
+    Add(MakeCoulombTerm(ctx, coulomb, coulombFit));
+    Add(MakeXCTerms(ctx, xc, fit, coulomb, g));
+}
+
+Ham_PP::Ham_PP(MolecularTermContext& ctx, std::shared_ptr<const Pseudopotential::LocalPotential> vloc,
+               std::shared_ptr<const BasisSet::SpeciesProjectorSet_R> sep, const CoulombRoute& coulomb, const CoulombFitSlot<double>& coulombFit,
+               SpinGroup g)
+    : rHamiltonianImp(g)
+{
+    AddPseudizedOneElectron(ctx, vloc, sep);
+    Add(MakeCoulombTerm(ctx, coulomb, coulombFit));   // the exact four-centre J, or a fitted one (RI-J HF), as Ham_HF's
+    Add(new Vxc_HF);                                  // same-spin exchange: -1/2 K on a folded doublet, -K per channel
+}
+
+void Ham_PP::AddPseudizedOneElectron(MolecularTermContext& ctx, const std::shared_ptr<const Pseudopotential::LocalPotential>& vloc,
+                                     const std::shared_ptr<const BasisSet::SpeciesProjectorSet_R>& sep)
+{
     Add(new Kinetic<double>);
     Add(new IonIon<double>(ctx.St(), vloc->ZionFn()));   // ion-ion of the Zion cores (0 for one atom)
     Add(MakePPLocalTerm(ctx, vloc, sep.get()));          // the pseudized replacement for Ven
     if (sep) Add(MakePPNonLocalTerm(ctx, *vloc, sep));   // KB separable projectors (a local-only PP has none)
-    Add(MakeCoulombTerm(ctx, coulomb, coulombFit));
-    Add(MakeXCTerms(ctx, xc, fit, coulomb, g));
 }
 
 namespace {

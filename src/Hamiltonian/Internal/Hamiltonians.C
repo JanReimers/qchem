@@ -72,9 +72,11 @@ public:
             SpinGroup g);
 };
 
-//! Spin-native LSDA PSEUDO-atom/molecule: kinetic + V_loc(r) (the pseudized replacement for the bare
-//! nuclear attraction, mesh-quadratured) + the KB-separable non-local projectors + Hartree + Dirac exchange
-//! + VWN5 correlation + ion-ion (Zion cores; a direct pair sum for a molecule, ZERO for a lone atom).  NO
+//! Spin-native PSEUDO-atom/molecule: kinetic + V_loc(r) (the pseudized replacement for the bare nuclear attraction,
+//! closed form on a Gaussian block, else mesh-quadratured) + the KB-separable non-local projectors + Hartree + the
+//! electrons' exchange(-correlation): a DFT functional, or Hartree-Fock's exact exchange (the second constructor;
+//! OpenWork "HF with a pseudopotential on molecules", lane G 2026-12-11) + ion-ion (Zion cores; a direct pair sum
+//! for a molecule, ZERO for a lone atom).  NO
 //! Ven.  The valence electron count comes from the structure (build the Atom(s) with charge = Z - valence)
 //! and the angular channels from the electron configuration.  The non-local model may be null (local-only,
 //! the over-bound stepping stone).  The SAME term list serves a single pseudo-atom and a pseudo-molecule --
@@ -88,6 +90,17 @@ public:
     Ham_PP(MolecularTermContext& ctx, std::shared_ptr<const Pseudopotential::LocalPotential> vloc,
            std::shared_ptr<const BasisSet::SpeciesProjectorSet_R> sep, const XCChoice& xc, XCRoute fit, const CoulombRoute& coulomb,
            const CoulombFitSlot<double>& coulombFit, SpinGroup g);
+    //! HARTREE-FOCK on the same pseudized one-electron part: \a coulomb is HF's (the exact four-centre J, or a stated Gaussian fit: RI-J
+    //! HF), and the exchange is exact (\c Vxc_HF) where the DFT constructor adds its functional.  No XC mesh: only the PP terms ask the
+    //! context for one, when a basis block cannot assemble them in closed form.
+    Ham_PP(MolecularTermContext& ctx, std::shared_ptr<const Pseudopotential::LocalPotential> vloc,
+           std::shared_ptr<const BasisSet::SpeciesProjectorSet_R> sep, const CoulombRoute& coulomb, const CoulombFitSlot<double>& coulombFit,
+           SpinGroup g);
+private:
+    //! The pseudized one-electron part both constructors share, in the order every PP Hamiltonian has always listed it: kinetic,
+    //! the Zion ion-ion, V_loc, the KB projectors.
+    void AddPseudizedOneElectron(MolecularTermContext& ctx, const std::shared_ptr<const Pseudopotential::LocalPotential>& vloc,
+                                 const std::shared_ptr<const BasisSet::SpeciesProjectorSet_R>& sep);
 };
 
 //

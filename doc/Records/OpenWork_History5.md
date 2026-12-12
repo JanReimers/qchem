@@ -5229,3 +5229,35 @@ GUI (qchem-GUI): the Bands tab picks the standard path first and keeps the famil
 
 Remainder: OpenWork "Our own identifier: name the group and Niggli-reduce".
 
+## ✅ HF with a pseudopotential on molecules (closed 2026-12-11, lane G `lane-g-hfpp`)
+
+The row as it stood: | **HF with a pseudopotential on molecules** (lane G 2026-11-07, controller ruling: a missing combination, not a policy) | the molecular PP path (`MoleculeCalculation.C` PP Factory) builds the LSDA valence Hamiltonian regardless of the model, so `HF + PP` ran LDA silently (identical energies to 1e-12).  Refused today as `PseudopotentialIsLDA` (lane-g 7b613e323).  Next action: a PP front door that takes the Model (HF exchange on the valence Hamiltonian), then the refusal goes.  Record: the commit message |
+
+**What was built.**  The molecular PP door takes the MODEL (`Hamiltonian::Factory(Model, SpinGroup, st, pp, ...)`, the twin of the
+all-electron `Factory(Model, ...)`): HF builds `Ham_PP`'s second constructor, the pseudized one-electron part (kinetic, the Zion ion-ion,
+V_loc, the KB projectors; one `AddPseudizedOneElectron` shared with the DFT constructor, in the same term order) with HF's own J (exact, or a
+stated Gaussian fit: RI-J HF) and `Vxc_HF`; a DFT model maps to its functional and takes the XC door as before.  `MolecularPPOf` is the one
+place both doors look up the per-species local and KB routers.  Policy `PseudopotentialIsLDA` is now `PseudopotentialModel`: it admits LDA,
+PADE and HF and refuses any other model by name.  `PPFunctionalChecks(pp, st, Model, xalpha)`: HF matches no GTH fit (no libxc ids), so
+`PPFittedFunctional` WARNS and runs (pin 31), its advice "state model PADE".
+
+**The seed (a pre-existing defect fixed on the way).**  Any Hamiltonian that `RequiresDensityMatrix()` (HF, DHF, a density model on the exact
+four-centre J) turns a matrix-free SAD seed into D0 through an LDA SIBLING.  The SCF iterator built that sibling itself, ALL-ELECTRON, so
+under a pseudopotential the valence electrons sat in the full nuclear field: F2's LDA+PP run (exact J, the route heuristic's pick) started
+at -32.7 Ha for a -48.2 answer.  The sibling is now the caller's (`tSCFIterator::seed_sibling_t`): each facade builds it over the run's own
+one-electron part (the PP door under a pseudopotential, the pseudo-atom's single-element door), and the iterator no longer imports the
+Hamiltonian factory.  Movers, same base (main 8863de172), energies unmoved to 1e-10: `M_DFT.F2_PP` 11 -> 8 iterations,
+`M_DFT.OxygenTripletPP_TheSpinResolvedSeedReachesTheCoreGuessState` (its SAD run) 15 -> 14.  And HF+PP's Auto seed is SAD (the seed rule's
+"any pseudopotential run"; D-UNNAMED-BOOL-COMBO had collapsed `dft || pp` to `dft` when PP implied DFT): its core guess took the O2 triplet
+into an excited UHF state 0.245 Ha high (PySCF's '1e' guess lands on the same state, 'minao' / 'atom' / 'huckel' on the ground state).
+
+**Gates.**  ITMain `LOWQVB_F2.HF_MatchesPySCF`, `LOWQVB_O2.HF_M3_MatchesPySCF`, `MOLOPT_Hydroxide.HF_MatchesPySCF`,
+`MOLOPT_H2O.HF_MatchesPySCF` (Cartesian) and `MOLOPT_H2O.Sph_HF_MatchesPySCF_Long` (spherical: the only d shells; long because its
+spherical ERI4 build takes ~10 minutes, OpenWork §4): PySCF 2.14 RHF/UHF on the same GTH-PADE entries and basis files, exact J and K
+(`scripts/pyscf_hf_pp_oracle.py`, whose LDA row reproduces `M_DFT.F2_PP` to 2.2 uHa), every one to 1e-10 (gate 1e-7).  UTCalculation
+`MoleculeSetup.HartreeFockUnderAPseudopotentialTakesItsExactJAndNamesThePPsFit`, `...APseudopotentialRunWithAModelThatHasNoPPRouteIsRefusedByName`,
+`PPFittedFunctional.TheModelDoorWarnsHartreeFockAgainstEveryFit`.  `scripts/testgrid` gains the molecular basis tokens MOLOPT
+(dzvp_molopt_gth) and LOWQVB (valence_lowq_vb).
+
+Remainder: OpenWork "A pseudo-atom ignores its model: HF + pp runs LDA"; the hybrid / HF-fitted-PP parts stay in "PP + exact exchange".
+

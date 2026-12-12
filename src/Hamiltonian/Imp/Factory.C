@@ -109,24 +109,40 @@ namespace qchem::Hamiltonian
         for (Model m : {Model::LDA, Model::PADE, Model::PBE, Model::PBEsol, Model::BLYP}) if (LibxcIDs(ModelToXC(m))==ids) return m;
         return std::nullopt;
     }
-    std::vector<PPFunctionalCheck> PPFunctionalChecks(const std::vector<std::pair<std::string,std::string>>& elementFitted, const XCFunctional& run)
+    //! The checks against a run described by its label and libxc ids (none for Hartree-Fock, which then matches no fit).
+    static std::vector<PPFunctionalCheck> PPFunctionalChecks(const std::vector<std::pair<std::string,std::string>>& elementFitted,
+                                                             const std::string& runLabel, const std::vector<int>& runIDs)
     {
-        const std::vector<int> runIDs=LibxcIDs(run);
         std::vector<PPFunctionalCheck> out;
         for (const auto& [el,fitted] : elementFitted)
         {
-            PPFunctionalCheck c{.element=el, .fittedLabel=fitted, .fittedIDs=LibxcIDsOfFitted(fitted), .runLabel=Describe(run), .runIDs=runIDs};
+            PPFunctionalCheck c{.element=el, .fittedLabel=fitted, .fittedIDs=LibxcIDsOfFitted(fitted), .runLabel=runLabel, .runIDs=runIDs};
             c.match = c.fittedIDs==c.runIDs;
             if (!c.match) if (const auto m=ModelForGTHFitted(fitted)) c.matchingModel=Name(*m);
             out.push_back(std::move(c));
         }
         return out;
     }
-    std::vector<PPFunctionalCheck> PPFunctionalChecks(const Pseudopotential::PseudopotentialSet& pp, const Structure& st, const XCFunctional& run)
+    std::vector<PPFunctionalCheck> PPFunctionalChecks(const std::vector<std::pair<std::string,std::string>>& elementFitted, const XCFunctional& run)
+    {
+        return PPFunctionalChecks(elementFitted, Describe(run), LibxcIDs(run));
+    }
+    static std::vector<std::pair<std::string,std::string>> FittedOf(const Pseudopotential::PseudopotentialSet& pp, const Structure& st)
     {
         std::vector<std::pair<std::string,std::string>> fitted;
         for (const auto& [el,q] : pp.Species(st)) fitted.emplace_back(el, pp.FittedFunctional(el));
-        return PPFunctionalChecks(fitted, run);
+        return fitted;
+    }
+    std::vector<PPFunctionalCheck> PPFunctionalChecks(const Pseudopotential::PseudopotentialSet& pp, const Structure& st, const XCFunctional& run)
+    {
+        return PPFunctionalChecks(FittedOf(pp, st), run);
+    }
+    std::vector<PPFunctionalCheck> PPFunctionalChecks(const Pseudopotential::PseudopotentialSet& pp, const Structure& st, Model run, double xalpha)
+    {
+        if (IsDFT(run)) return PPFunctionalChecks(pp, st, ModelToXC(run, xalpha));
+        if (run!=Model::HF)
+            throw std::invalid_argument("Hamiltonian::PPFunctionalChecks: "+Name(run)+" has no pseudopotential route (HF and the DFT models have)");
+        return PPFunctionalChecks(FittedOf(pp, st), "Hartree-Fock (exact exchange, no correlation)", {});
     }
 
     //! THE functional's parts, the ONE place an XCFunctional becomes ExFunctionals (every DFT build below takes them from here).
@@ -474,6 +490,23 @@ namespace qchem::Hamiltonian
                           std::make_shared<const Pseudopotential::HGH_SeparablePotential>(gth.nonlocal), MakeXCChoice(xc), fit, coulomb, coulombFit, p);
     }
 
+    //! The molecular PP model of the run's set over \a st's species: the per-Z local router and the per-Z KB router, each species at the
+    //! set's valence variant for the set's functional.  The ONE place both molecular PP doors (XC and HF) look it up.
+    struct MolecularPP
+    {
+        std::shared_ptr<const Pseudopotential::LocalPotential>          local;
+        std::shared_ptr<const BasisSet::SpeciesProjectorSet_R>          projectors;
+    };
+    static MolecularPP MolecularPPOf(const Pseudopotential::PseudopotentialSet& pp, const Structure& st)
+    {
+        const auto species=pp.Species(st);
+        auto sep=std::make_shared<Pseudopotential::MultiSpecies_SeparablePotential>();   // the per-Z KB router
+        for (const auto& [element, q] : species)
+            sep->Add(thePeriodicTable().GetZ(element),
+                     std::make_shared<const Pseudopotential::HGH_SeparablePotential>(Pseudopotential::GetGTH(element,pp.Functional(),q).nonlocal));
+        return {Pseudopotential::MakeMultiSpeciesLocal(species, pp.Functional()), std::move(sep)};
+    }
+
     // Multi-species pseudopotential front door: per-Z router PP so each atom gets its own GTH pseudopotential.
     rHamiltonian* Factory(SpinGroup p, const st_t& st, const Pseudopotential::PseudopotentialSet& pp,
                          const qcMesh::MeshParams& mp, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry, const rbs_t* bs, const CoulombFitSlot<double>& coulombFit, XCRoute fit,
@@ -481,14 +514,28 @@ namespace qchem::Hamiltonian
     {
         RequireAdmitted(*st,fit.fit,mp);
         RequireAdmitted(*st,coulomb,mp,fit.fit);
-        const auto species=pp.Species(*st);
-        auto sep=std::make_shared<Pseudopotential::MultiSpecies_SeparablePotential>();   // the per-Z KB router
-        for (const auto& [element, q] : species)
-            sep->Add(thePeriodicTable().GetZ(element),
-                     std::make_shared<const Pseudopotential::HGH_SeparablePotential>(Pseudopotential::GetGTH(element,pp.Functional(),q).nonlocal));
+        const MolecularPP model=MolecularPPOf(pp, *st);
         MolecularTermContext ctx(st, bs, mp, meshMaker, symmetry, CheckedShare(std::move(share), mp, meshMaker, symmetry));
-        return new Ham_PP(ctx, Pseudopotential::MakeMultiSpeciesLocal(species, pp.Functional()), std::move(sep), MakeXCChoice(xc), fit, coulomb,
-                          coulombFit, p);
+        return new Ham_PP(ctx, model.local, model.projectors, MakeXCChoice(xc), fit, coulomb, coulombFit, p);
+    }
+
+    // The pseudopotential door for a MODEL: HF on the pseudized one-electron part, or a DFT model through the XC door above.
+    rHamiltonian* Factory(Model m, SpinGroup p, const st_t& st, const Pseudopotential::PseudopotentialSet& pp,
+                         const qcMesh::MeshParams& mp, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry, const rbs_t* bs,
+                         const CoulombFitSlot<double>& coulombFit, double xalpha, XCRoute fit, const CoulombRoute& coulomb,
+                         std::shared_ptr<MolecularXCShare> share)
+    {
+        if (IsDFT(m)) return Factory(p, st, pp, mp, meshMaker, symmetry, bs, coulombFit, fit, coulomb, ModelToXC(m, xalpha), std::move(share));
+        if (m!=Model::HF)
+            throw std::invalid_argument("Hamiltonian::Factory: "+Name(m)+" has no pseudopotential route (HF and the DFT models have)");
+        // HF's own J, resolved as FactoryHF resolves it: route Fit with the fit unstated is the exact four-centre J.
+        CoulombRoute c=coulomb;
+        RequireResolvedRoute(c, "Hamiltonian::Factory (HF + pseudopotential)");
+        if (c.route==HartreeRoute::Fit && c.fit==CoulombFit::Auto) c.route=HartreeRoute::Exact;
+        if (c.route==HartreeRoute::Fit && !UsesCoulombFitBasis(c)) RequireAdmitted(*st,c,mp,VxcFit::Delta);   // a δ / multipole J needs the mesh
+        const MolecularPP model=MolecularPPOf(pp, *st);
+        MolecularTermContext ctx(st, bs, mp, meshMaker, symmetry);   // the mesh only for a PP term a block cannot assemble in closed form
+        return new Ham_PP(ctx, model.local, model.projectors, c, coulombFit, p);
     }
 
     // The SOLID front door (Step 4): the cHamiltonian twin of the PP factory above.

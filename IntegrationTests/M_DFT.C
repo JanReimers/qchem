@@ -589,3 +589,49 @@ TEST(M_DFT, Hydroxide_PP_KeepsItsChargeVsPySCF)
     EXPECT_NEAR(calc->Energy(), -16.5335495587, 1e-5) << "PySCF, same basis / PP / functional";
 }
 
+
+// HARTREE-FOCK UNDER A GTH PSEUDOPOTENTIAL (OpenWork "HF with a pseudopotential on molecules", lane G 2026-12-11).  Until then the
+// molecular PP route built the LSDA valence Hamiltonian whatever the model (HF + PP ran LDA, identical energies), then refused HF.  Now the
+// PP door takes the model: the pseudized one-electron part (kinetic, Zion ion-ion, V_loc, KB projectors) with HF's own exact J and K.
+// THE ORACLE: PySCF 2.14 RHF/UHF on the SAME GTH-PADE entries gth-lda-valence resolves (smallest q), the SAME basis file, exact J and K
+// (`scripts/pyscf_hf_pp_oracle.py`, conv_tol 1e-12).  No grid in either code (a Gaussian block assembles both PP terms in closed form), so
+// the two agree to the SCF's own convergence; its LDA row reproduces M_DFT.F2_PP to 2.2 uHa (grid), which checks the import.
+// Cartesian valence_lowq_vb (F2 q7, O2 q6 triplet) and DZVP-MOLOPT-GTH (OH- and water, O q6 / H q1): closed and open shells, a charged
+// molecule; water's spherical twin is in the long tier.  The O2 triplet needs the SAD seed: its core guess lands on an excited UHF state
+// 0.245 Ha high (PySCF's '1e' guess lands on it too).
+namespace
+{
+double HFUnderPP(const Molecule& m, RunOptions o, const char* what)
+{
+    o.model=Model::HF; o.pp="gth-lda-valence";
+    auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(m, o)).TakeValue(); (void)calc->Converge();
+    EXPECT_TRUE(calc->Result()) << what << ": HF under the PP must converge";
+    std::cout << "[HF+PP] " << what << " E = " << std::setprecision(12) << calc->Energy() << std::endl;
+    return calc->Energy();
+}
+constexpr double kHFPPvsPySCF=1e-7;   // Ha: both analytic; this is the two SCFs' convergence, not a model difference
+} //anon
+TEST(LOWQVB_F2, HF_MatchesPySCF)
+{
+    EXPECT_NEAR(HFUnderPP(MakeF2(), {.molecule={.basis="valence_lowq_vb"}}, "F2"), -47.7851419195, kHFPPvsPySCF);
+}
+TEST(LOWQVB_O2, HF_M3_MatchesPySCF)
+{
+    EXPECT_NEAR(HFUnderPP(MakeO2(), {.multiplicity=3, .molecule={.basis="valence_lowq_vb"}}, "O2 triplet"), -31.3099453627, kHFPPvsPySCF);
+}
+TEST(MOLOPT_Hydroxide, HF_MatchesPySCF)
+{
+    EXPECT_NEAR(HFUnderPP(MakeHydroxide(), {.molecule={.basis="dzvp_molopt_gth"}}, "OH-"), -16.3122690804, kHFPPvsPySCF);
+}
+TEST(MOLOPT_H2O, HF_MatchesPySCF)
+{
+    EXPECT_NEAR(HFUnderPP(qchem::StructureData::GetMolecule("H2O"), {.molecule={.basis="dzvp_molopt_gth"}}, "H2O"), -16.9711900825, kHFPPvsPySCF);
+}
+// SPHERICAL, the one angular form with d shells here (valence_lowq_vb has none).  LONG: its spherical ERI4 tensors take ~10 minutes on
+// DZVP-MOLOPT-GTH's 7-primitive contractions (OpenWork §4, "The spherical ERI4 build"), while the SCF takes under a second.
+TEST(MOLOPT_H2O, Sph_HF_MatchesPySCF_Long)
+{
+    RunOptions o{.molecule={.basis="dzvp_molopt_gth"}};
+    o.molecule.angular=Angular::Spherical;
+    EXPECT_NEAR(HFUnderPP(qchem::StructureData::GetMolecule("H2O"), o, "H2O spherical"), -16.9711752828, kHFPPvsPySCF);
+}

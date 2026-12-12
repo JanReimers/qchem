@@ -13,7 +13,7 @@ import qchem.ElectronConfiguration.OccupationPolicy;   // the iterator's occupat
 export import qchem.SCFParams;
 export import qchem.ChargeDensity.Seed;   // SeedStrategy / MakeSeedDensity
 export import qchem.UnitCell;   // UnitCell: what a SolidSCFIterator demands
-import qchem.Mesh.Maker; // qcMesh::MeshParams (the mesh the HF SAD bootstrap's LDA sibling is built on) + MeshMaker (the SAD seed's)
+import qchem.Mesh.Maker; // qcMesh::MeshParams + MeshMaker: the mesh a SAD seed integrates itself on
 import qchem.LASolver;   // qchem::Ortho (the basis-overlap orthogonalisation knob, forwarded to the WF)
 import qchem.BasisSet.Orbital_DFT_IBS;   // BasisSet::FIT_SF_ABS<T> (the G-space fit basis for Kerker rho-tilde extraction)
 export import qchem.ChargeDensity.DensityMixer;   // tDensityMixer<T> (the density-face of SCF convergence)
@@ -242,7 +242,16 @@ struct TraceColumns
 
 template <class T> class tSCFIterator
 {
+public:
     typedef qchem::Hamiltonian::tHamiltonian<T>  ham_t;
+    //! THE SAD BOOTSTRAP'S SIBLING, built by the CALLER (lane G 2026-12-11): a density model whose one iteration-0 Fock turns a
+    //! matrix-free seed into a real D0 (see Initialize), for the spin group it is handed.  The iterator calls it, once, when a matrix-free
+    //! seed meets a Hamiltonian that \c RequiresDensityMatrix() (HF, DHF, a density model on the exact four-centre J).  The facade knows
+    //! the run's concrete model -- all-electron, or under a pseudopotential, whose sibling must carry the SAME pseudized one-electron part
+    //! (the all-electron sibling the iterator used to build put the valence electrons in the full nuclear field) -- so it builds it.
+    //! Empty from the explicit-seed ctor (its seeds are matrix-backed).
+    using seed_sibling_t = std::function<std::unique_ptr<ham_t>(SpinGroup)>;
+private:
     typedef qchem::WaveFunction::tWaveFunction<T>    wf_t;
     typedef qchem::WaveFunction::tSCFWaveFunction<T> scfwf_t;
     typedef qchem::SCFAccelerators::SCFAccelerator acc_t;   // NON-template manager (RealComplexPlan §6)
@@ -254,18 +263,19 @@ public:
     // accelerator, with the run's density maker and its orthogonalisation / band choices) and OWNED here from now on.  The iterator never
     // holds the density maker (D-MUTABLE-STATICS-RUNPOLICY group E, controller 2026-11-23): only a strategy-seeded iterator is handed one,
     // \a seedMaker, to make the seed's block density.
-    // \a seedMesh: the XC mesh of the LDA sibling an HF/DHF run builds its iteration-0 Fock on from a matrix-free (SAD) seed (see
-    // Initialize) -- the RUN's resolved mesh, which the facade states (lane A 2026-11-10).  A hidden default here was the 12-direction
-    // Lebedev rule, an icosahedron with no C4 axis: on O2 it split pi_g by 13 mHa at the seed, and a stated Shared fill then
-    // converged to the broken state 0.25 Ha below the shared one.  Unused when the seed needs no sibling.
+    // \a seedMesh: the mesh a SAD seed integrates itself on (the RUN's resolved mesh, which the facade states, lane A 2026-11-10).
     // \a seedMeshMaker: builds the SAD seed's mesh (at \a seedMesh) over \a st's geometry point (V-MESH-FACTORY §4.3); demanded, never null.
+    // \a seedSibling: the SAD bootstrap's density-model sibling (\c seed_sibling_t), the caller's, on the run's mesh too: a hidden
+    // default mesh here was the 12-direction Lebedev rule, an icosahedron with no C4 axis, which split O2's pi_g by 13 mHa at the seed,
+    // and a stated Shared fill then converged to the broken state 0.25 Ha below the shared one.  Called only when the seed needs it.
     tSCFIterator(const tbs_t<T>*, const ElectronConfiguration*, ham_t*,acc_t*, std::unique_ptr<scfwf_t> wf,
                  const ChargeDensity::DensityMaker& seedMaker,
                  ChargeDensity::SeedStrategy seed,
                  const Structure* st,
                  const qcMesh::MeshParams& seedMesh,
                  std::shared_ptr<const qcMesh::MeshMaker> seedMeshMaker,
-                 const ChargeDensity::SeedKey& seedKey)   //!< the seed library's key: per Z, the pseudopotential q of the run's pseudo-atom (none all-electron)
+                 const ChargeDensity::SeedKey& seedKey,   //!< the seed library's key: per Z, the pseudopotential q of the run's pseudo-atom (none all-electron)
+                 seed_sibling_t seedSibling)
         requires std::is_same_v<T,double>;
     //! Grid-continuation / explicit-seed ctor (doc/GPWPlan §0e): seed the SCF from a PRE-BUILT density
     //! \a seedDensity (TAKES OWNERSHIP -- consumed building the iteration-0 Fock, then freed) instead of
@@ -283,10 +293,9 @@ public:
                  SeedRole role=SeedRole::Guess);
 
 private:
-    //! The shared construction body both public ctors delegate to; \a seedMesh is the SeedStrategy ctor's (empty from the other).
+    //! The shared construction body both public ctors delegate to; \a seedSibling is the SeedStrategy ctor's (empty from the other).
     tSCFIterator(const tbs_t<T>*, const ElectronConfiguration*, ham_t*,acc_t*, std::unique_ptr<scfwf_t> wf, ρ* seedDensity,
-                 const Structure* st, std::optional<qcMesh::MeshParams> seedMesh, std::shared_ptr<const qcMesh::MeshMaker> seedMeshMaker,
-                 SeedRole role);
+                 const Structure* st, seed_sibling_t seedSibling, SeedRole role);
 public:
     virtual ~tSCFIterator();
     //! Iterate resolves \c ipar.Mixer first (\c ResolveMixing), so \c Mixing::Auto becomes this run's mixer.
@@ -546,12 +555,9 @@ private:
 
     // Density-face state.  The mixer (Linear / Kerker; see qchem.ChargeDensity.DensityMixer) is built per-run
     // from SCFParams at the top of Iterate and owns the mixing policy + state (relax, the Kerker ρ̃, ...).
-    //! The HF/DHF SAD bootstrap's sibling mesh (the SeedStrategy ctor's \c seedMesh); empty from the explicit-seed ctor, whose
-    //! seed is matrix-backed, so a matrix-free seed arriving there with no mesh THROWS rather than picking one.
-    std::optional<qcMesh::MeshParams> itsSeedMesh;
-    //! The SeedStrategy ctor's maker over \c st's geometry point: the LDA sibling's XC quadrature is its plain mesh (null beside an empty
-    //! itsSeedMesh).
-    std::shared_ptr<const qcMesh::MeshMaker> itsSeedMeshMaker;
+    //! The HF/DHF SAD bootstrap's sibling (the SeedStrategy ctor's \c seedSibling); empty from the explicit-seed ctor, whose seed is
+    //! matrix-backed, so a matrix-free seed arriving there with no sibling THROWS rather than building one.
+    seed_sibling_t itsSeedSibling;
     const tbs_t<T>*  itsBS = nullptr;         //!< orbital basis (for the Kerker G-space fit basis) -- from the ctor
     double             itsResidual=0.0;   //!< this iteration's \c tHamiltonian::DeltaRho (the driver writes it)
     std::unique_ptr<qchem::ChargeDensity::tDensityMixer<T>> itsMixer;  //!< the density-face concrete for this run

@@ -465,6 +465,44 @@ TEST(MoleculeSetup, LaquasPartitionRefusesForcesAndASizeAdjustmentRefusesAnEleme
     }
 }
 
+// HARTREE-FOCK UNDER A PSEUDOPOTENTIAL (OpenWork "HF with a pseudopotential on molecules", lane G 2026-12-11): admitted, HF's own exact J
+// (no XC mesh, no route heuristic), the valence seed library, and the PP's fit named as a WARN (pin 31: GTH_POTENTIALS holds no HF-fitted
+// entries, so every element mismatches; the PySCF gates are ITMain LOWQVB_* / MOLOPT_*).  A model with no molecular PP route is still
+// refused, by name, before anything is built.
+TEST(MoleculeSetup, HartreeFockUnderAPseudopotentialTakesItsExactJAndNamesThePPsFit)
+{
+    Molecule f2;
+    f2.Insert(Site{9, rvec3_t(0,0,-1.3343)});
+    f2.Insert(Site{9, rvec3_t(0,0, 1.3343)});
+    const auto s=MoleculeSetup::Resolve(f2, {.model=Model::HF, .pp="gth-lda-valence", .molecule={.basis="valence_lowq_vb"}});
+    EXPECT_EQ(s->Ne, 14) << "two q7 fluorines";
+    EXPECT_EQ(s->opts.coulomb.route, Hamiltonian::HartreeRoute::Exact) << "HF's own J: no fit stated, no route heuristic";
+    EXPECT_EQ(s->opts.seed, ChargeDensity::SeedStrategy::SAD) << "a pseudopotential run seeds from the valence library";
+    const auto checks=s->PPFunctionalChecks();
+    ASSERT_EQ(checks.size(), 1u) << "one species";
+    EXPECT_FALSE(checks[0].match) << "no GTH entry is fitted for Hartree-Fock";
+    EXPECT_TRUE(checks[0].runIDs.empty()) << "HF has no libxc functional";
+    EXPECT_NE(checks[0].runLabel.find("Hartree-Fock"), std::string::npos) << checks[0].runLabel;
+    EXPECT_EQ(checks[0].fittedLabel, "PADE");
+    EXPECT_EQ(checks[0].matchingModel, "PADE") << "the advice names the model the fit matches";
+}
+
+TEST(MoleculeSetup, APseudopotentialRunWithAModelThatHasNoPPRouteIsRefusedByName)
+{
+    try
+    {
+        (void)MoleculeSetup::Resolve(OneAtom(8), {.model=Model::DHF, .pp="gth-lda-valence", .molecule={.basis="valence_lowq_vb"}});
+        FAIL() << "Dirac-Hartree-Fock has no pseudopotential route: refused, never another model's Hamiltonian";
+    }
+    catch (const policy::Refused& e)
+    {
+        EXPECT_EQ(e.Name(), "PseudopotentialModel");
+        const std::string what=e.what();
+        EXPECT_NE(what.find("DHF"), std::string::npos) << "it names the model asked for: " << what;
+        EXPECT_NE(what.find("To fix this"), std::string::npos) << what;
+    }
+}
+
 // PER-ELEMENT ECP ADMISSION (OpenWork "GUI: browse and download a basis" remainder; lane G 2026-12-11): a downloaded set that pairs SOME
 // elements with an effective core potential (def2-SVP: Rb onward) imports the rest.  Water runs on it; a structure with a left-out element
 // meets the BasisCoverage refusal, which says WHY the element is missing (the import's ECP-OMITTED preamble line).

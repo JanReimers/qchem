@@ -103,7 +103,7 @@ inline void RefuseUnroutedGradient(const Hamiltonian::XCFunctional& xc, const st
 }
 //! \brief THE MOLECULAR GGA ROUTE (GGA stage 2): the all-electron δ Vxc fit samples \f$\nabla\rho\f$ (the density-gradient strategy), so a GGA
 //! there RUNS and the policy says which route it took; a Gaussian (A1) or multipole Vxc fit has no gradient route and REFUSES, named.
-//! (A pseudopotential molecule refuses any non-LDA model on its own, \c PseudopotentialIsLDA.)  \a model is the run's; a non-GGA passes silently.
+//! (A pseudopotential molecule refuses any model but LDA, PADE and HF on its own, \c PseudopotentialModel.)  \a model is the run's; a non-GGA passes silently.
 inline void RouteMolecularGradient(Hamiltonian::Model model, Hamiltonian::VxcFit fit)
 {
     if (!Hamiltonian::IsDFT(model) || !Hamiltonian::ConsumesDensityGradient(Hamiltonian::ModelToXC(model))) return;

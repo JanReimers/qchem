@@ -51,7 +51,7 @@ KINDS = {
     "solid":    {"bases": {"GPW", "PW", "LAPW"}, "k": True, "modelDefault": "LDA", "seedDefault": "IonicSAD",
                  "axes": [K, GRID, FIT, MODEL("LDA", {"U":"DFT+U"}), SYM, SPIN, OCC, RES, MACH, ANSATZ,
                           ("seed", {"UniSeed":"uniform seed", "SpinSeed":"spin-SAD seed", "Saved":"a vendored converged state (decks/states/)"}, "IonicSAD")]},
-    "molecule": {"bases": {"DZVP", "DZVP2", "TZVP", "SIPP", "ORB"}, "k": False, "modelDefault": "PBE0",
+    "molecule": {"bases": {"DZVP", "DZVP2", "TZVP", "SIPP", "ORB", "MOLOPT", "LOWQVB"}, "k": False, "modelDefault": "PBE0",
                  "axes": [ENGINE, ANG, GRID, FIT, MODEL("PBE0"), SYM, SPIN, OCC, MACH,
                           ("seed", {"SAD":"SAD seed", "UniSeed":"uniform seed", "Saved":"a saved state"}, "core guess")]},
     "atom":     {"bases": {"SL", "SG", "BS", "BSR", "SLRKB", "SGRKB"}, "k": False, "modelDefault": "HF",

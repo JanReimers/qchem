@@ -14,8 +14,6 @@ import qchem.WaveFunction.Factory;
 import qchem.Orbitals;            // TOrbitals<U>: AdoptConvergedOrbitals installs a saved state's orbitals
 
 import qchem.Hamiltonian;
-import qchem.Hamiltonian.Factory;  // build a DFT sibling for the HF/DHF SAD bootstrap (molecular, double-only)
-import qchem.Mesh;                 // qcMesh::MeshParams (defaulted -- a seed-quality mesh for the sibling)
 import qchem.Reporting;             // report::Timed -- the SCF loop's own buckets (ParallelAndOraclePlan 1.1)
 import qchem.SCFCap;                // ReportSCFCapHit: an SCF that ends at its cap (the test mains fail on it)
 import qchem.Energy;
@@ -145,19 +143,19 @@ static const qcMesh::MeshMaker& DemandMaker(const std::shared_ptr<const qcMesh::
 
 // The SeedStrategy ctor resolves the strategy into a concrete (heap, owned) density -- nullptr for
 // CoreGuess -- then DELEGATES to the shared construction body below.  \a st (the structure) is consumed only by
-// the SAD seed, which integrates itself on \a seedMesh (a Coulomb fit has no grid, doc/Pins.md); bs/st and \a seedMesh are also
-// forwarded for the HF/DHF bootstrap (its LDA sibling's mesh).
-template <class T> tSCFIterator<T>::tSCFIterator(const tbs_t<T>* bs, const ElectronConfiguration* ec,ham_t* H,acc_t* acc,std::unique_ptr<scfwf_t> wf,const ChargeDensity::DensityMaker& seedMaker,ChargeDensity::SeedStrategy seed,const Structure* st,const qcMesh::MeshParams& seedMesh,std::shared_ptr<const qcMesh::MeshMaker> seedMeshMaker,const ChargeDensity::SeedKey& seedKey) requires std::is_same_v<T,double>
-    : tSCFIterator(bs,ec,H,acc, std::move(wf), [&]{ qchem::report::Scope here("seed"); return ChargeDensity::MakeSeedDensity(seed,bs,st,ec,seedMesh,DemandMaker(seedMeshMaker),seedKey, seedMaker, H&&H->GetSpinGroup()==SpinGroup::Polarized); }(), st, std::optional<qcMesh::MeshParams>(seedMesh), seedMeshMaker, SeedRole::Guess)
+// the SAD seed, which integrates itself on \a seedMesh (a Coulomb fit has no grid, doc/Pins.md); \a seedSibling is
+// forwarded for the HF/DHF bootstrap.
+template <class T> tSCFIterator<T>::tSCFIterator(const tbs_t<T>* bs, const ElectronConfiguration* ec,ham_t* H,acc_t* acc,std::unique_ptr<scfwf_t> wf,const ChargeDensity::DensityMaker& seedMaker,ChargeDensity::SeedStrategy seed,const Structure* st,const qcMesh::MeshParams& seedMesh,std::shared_ptr<const qcMesh::MeshMaker> seedMeshMaker,const ChargeDensity::SeedKey& seedKey,seed_sibling_t seedSibling) requires std::is_same_v<T,double>
+    : tSCFIterator(bs,ec,H,acc, std::move(wf), [&]{ qchem::report::Scope here("seed"); return ChargeDensity::MakeSeedDensity(seed,bs,st,ec,seedMesh,DemandMaker(seedMeshMaker),seedKey, seedMaker, H&&H->GetSpinGroup()==SpinGroup::Polarized); }(), st, std::move(seedSibling), SeedRole::Guess)
 {}
 
 // The explicit-seed ctor (grid-continuation): \a seedDensity is a pre-built density (owned; consumed in
-// Init) instead of a strategy enum.  It states no seed mesh: its seeds are matrix-backed (a carried D, a coarse-grid density).
+// Init) instead of a strategy enum.  It states no seed sibling: its seeds are matrix-backed (a carried D, a coarse-grid density).
 template <class T> tSCFIterator<T>::tSCFIterator(const tbs_t<T>* bs, const ElectronConfiguration* ec,ham_t* H,acc_t* acc,std::unique_ptr<scfwf_t> wf,ρ* seedDensity,const Structure* st,SeedRole role)
-    : tSCFIterator(bs,ec,H,acc, std::move(wf), seedDensity, st, std::nullopt, nullptr, role)
+    : tSCFIterator(bs,ec,H,acc, std::move(wf), seedDensity, st, seed_sibling_t{}, role)
 {}
 
-template <class T> tSCFIterator<T>::tSCFIterator(const tbs_t<T>* bs, const ElectronConfiguration* ec,ham_t* H,acc_t* acc,std::unique_ptr<scfwf_t> wf,ρ* seedDensity,const Structure* st,std::optional<qcMesh::MeshParams> seedMesh,std::shared_ptr<const qcMesh::MeshMaker> seedMeshMaker,SeedRole role)
+template <class T> tSCFIterator<T>::tSCFIterator(const tbs_t<T>* bs, const ElectronConfiguration* ec,ham_t* H,acc_t* acc,std::unique_ptr<scfwf_t> wf,ρ* seedDensity,const Structure* st,seed_sibling_t seedSibling,SeedRole role)
     : itsHamiltonian (H )
     , itsAccelerator (acc)
     , itsWaveFunction(std::move(wf))   // built by the caller with the run's density maker (group E)
@@ -169,8 +167,7 @@ template <class T> tSCFIterator<T>::tSCFIterator(const tbs_t<T>* bs, const Elect
     assert(itsHamiltonian);
     assert(itsWaveFunction);
     itsBS=bs;   // kept for the optional Kerker G-space fit basis (bs outlives the iterator; safe to hold raw)
-    itsSeedMesh=std::move(seedMesh);   // before Initialize: the HF/DHF SAD bootstrap builds its sibling on it
-    itsSeedMeshMaker=std::move(seedMeshMaker);
+    itsSeedSibling=std::move(seedSibling);   // before Initialize: the HF/DHF SAD bootstrap calls it
     Initialize(seedDensity, bs, st, role);   // Init owns the seed transiently (see Initialize)
 }
 
@@ -197,19 +194,16 @@ template <class T> void tSCFIterator<T>::Initialize(ρ* seed, const tbs_t<T>* bs
     }
 
     // HF/DHF can't build a Fock from a matrix-FREE seed: their exact-exchange K needs the density MATRIX
-    // (Vxc::MakeMatrix asserts the density is a rDM_CD).  So if the seed has no matrix (a SAD fit) and this
-    // Hamiltonian RequiresDensityMatrix(), bootstrap: run the seed through a default Dirac-Xalpha (LDA) DFT
-    // SIBLING -- built right here from bs + st (H is basis-agnostic and never held them) + the run's XC
-    // mesh (itsSeedMesh) -- for one iteration-0 step to manufacture a real D0, then let the SCF loop continue with the real
-    // HF/DHF Hamiltonian seeded by D0.  HF/DHF thus get a SAD-quality start (better than the core guess) for
-    // free.  Molecular (double) only: no dcmplx Hamiltonian requires a density matrix today.  Mirrors the
-    // core guess (whose seed step also builds the first orbitals from a non-Fock operator).
+    // (Vxc::MakeMatrix asserts the density is a rDM_CD), and so does a density model's exact four-centre J.  So if the seed has no matrix (a SAD fit) and this
+    // Hamiltonian RequiresDensityMatrix(), bootstrap: run the seed through the caller's density-model SIBLING (itsSeedSibling: a
+    // Dirac-exchange LDA on the run's mesh, all-electron or under the run's pseudopotential) for one iteration-0 step to manufacture
+    // a real D0, then let the SCF loop continue with the real HF/DHF Hamiltonian seeded by D0.  HF/DHF thus get a SAD-quality start
+    // (better than the core guess) for free.  Molecular (double) only: no dcmplx Hamiltonian requires a density matrix today.
+    // Mirrors the core guess (whose seed step also builds the first orbitals from a non-Fock operator).
     if constexpr (std::is_same_v<T,double>)
     {
-        namespace H = qchem::Hamiltonian;
         if (seed && itsHamiltonian->RequiresDensityMatrix() && !dynamic_cast<const tDM_CD<T>*>(seed))
         {
-            assert(bs && st && "HF/DHF SAD bootstrap needs the orbital basis + structure to build a DFT sibling");
             // The sibling is a NON-relativistic LDA Hamiltonian, so D0 is meaningful only for non-rel HF.  A
             // relativistic DHF basis (large+small components) has no such sibling -> a matrix-free seed is a
             // user error there (use CoreGuess).  This is exactly why Ham_DHF_* report RequiresDensityMatrix().
@@ -218,24 +212,11 @@ template <class T> void tSCFIterator<T>::Initialize(ρ* seed, const tbs_t<T>* bs
             if (itsHamiltonian->IsRelativistic())
                 throw std::logic_error("tSCFIterator: a DHF run cannot seed from a matrix-free (SAD) density: its bootstrap's LDA sibling is "
                                        "non-relativistic, and a setup refuses the pair (policy DiracSeed) -- use CoreGuess");
-            const SpinGroup pol = itsHamiltonian->GetSpinGroup();
-            // Non-owning: the sibling lives only for this Init call, and st outlives it (it is the ctor arg).
-            H::st_t stView(st, [](const Structure*){});
+            if (!itsSeedSibling)
+                throw std::logic_error("tSCFIterator: an HF/DHF run handed a matrix-free seed needs the caller's LDA seed sibling "
+                                       "(the SeedStrategy constructor's seedSibling); the explicit-seed constructor takes a matrix-backed seed");
             // Not the run's Hamiltonian, and its meshes and term scopes say so one level into this context.
-            // Its XC mesh is the RUN's (the facade states it): a coarse default broke the structure's symmetry at the seed (the
-            // 12-direction Lebedev icosahedron split O2's pi_g by 13 mHa, lane A 2026-11-10), and a seed that is not symmetric
-            // decides which state a degenerate open shell converges to.
-            if (!itsSeedMesh || !itsSeedMeshMaker)
-                throw std::logic_error("tSCFIterator: an HF/DHF run handed a matrix-free seed needs the mesh its LDA seed sibling is built on "
-                                       "(the SeedStrategy constructor's seedMesh); the explicit-seed constructor takes a matrix-backed seed");
-            H::CoulombFitSlot<double> seedFit;   // the sibling's own Coulomb fit: it lives as long as the sibling, and an HF run has no fit to share
-            std::unique_ptr<H::rHamiltonian> dftSibling=[&]{ qchem::report::Scope here("seedHamiltonian");
-                // Its XC quadrature is the plain mesh of the run's point (a molecule or an atom: no symmetry source), built by the seed's maker.
-                // Its Hartree is STATED, the delta route on that mesh (rho on the XC mesh): a seed is a cheap guess and never an N^4 tensor, and
-                // a library factory refuses an unresolved route (HartreeRoute::Auto is the policy layer's, policy CoulombRoute).
-                return std::unique_ptr<H::rHamiltonian>(H::Factory(pol, stView, H::XCFunctional{H::XC::SlaterXalpha, 2.0/3.0}, *itsSeedMesh,
-                                                                   *itsSeedMeshMaker, qcMesh::NoSymmetry(), bs, seedFit, H::XCRoute{},
-                                                                   H::CoulombRoute{.route=H::HartreeRoute::Fit})); }();   // Dirac exchange (alpha=2/3)
+            std::unique_ptr<ham_t> dftSibling=[&]{ qchem::report::Scope here("seedHamiltonian"); return itsSeedSibling(itsHamiltonian->GetSpinGroup()); }();
             SetWorkingCD(cd_t(itsWaveFunction->Init(*dftSibling, seed, *itsOccPolicy, 0.0001)));  // D0: a real (matrix-backed) density
             RecordFockInput(nullptr);   // the sibling's Fock: not this run's F, so no D_in of this run
             assert(itsCD);
