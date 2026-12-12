@@ -152,3 +152,15 @@ TEST(PhiTablesPolicy, AGGAWeighsPhiAndItsGradientAndTakesTheImagesAtADenseKMesh)
     const auto dense=policy::Decide(policy::XCOrbitalTables::Dense, g, 9*GB, 2*GB);
     EXPECT_TRUE(dense.refuse) << "stated dense at 5.07 GB with 2 GB free must be refused on resources";
 }
+
+// THE KEPT STORE (lane S 2026-12-12, CoO2 k444): tables the run's store already holds are reused, not built, so the refusal and the swap
+// warning read only the NEW bytes.  18.48 GB of tables already held on a box with 8 GB of room is admitted with nothing new; the choice
+// still compares the full peaks.
+TEST(PhiTablesPolicy, TablesTheStoreAlreadyHoldsAreNotJudgedAsNew)
+{
+    PhiFootprint f=Foot(18.48, 30.0);
+    EXPECT_TRUE(policy::Decide(policy::XCOrbitalTables::Dense, f, 16*GB, 8*GB).refuse) << "18.48 GB of new tables do not fit in 8 GB";
+    f.denseHeldBytes=f.denseBytes;
+    EXPECT_FALSE(policy::Decide(policy::XCOrbitalTables::Dense, f, 16*GB, 8*GB).refuse) << "held: nothing new to fit";
+    EXPECT_NO_THROW(policy::XCOrbitalTablesPolicy(policy::XCOrbitalTables::Dense, f, MemoryBudget{16*GB, "test"}, RoomOf(8*GB)));
+}
