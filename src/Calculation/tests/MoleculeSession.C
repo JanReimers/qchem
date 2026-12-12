@@ -3,6 +3,9 @@
 // fresh run at the new positions, in fewer iterations, each step's first iterate near its answer; and the refusals that are outcomes.
 #include <gtest/gtest.h>
 #include <cmath>
+#include <cstdio>
+#include <fstream>
+#include <string>
 #include <memory>
 #include <optional>
 #include <stdexcept>
@@ -20,6 +23,14 @@ using StructureData::GetMolecule;
 
 namespace
 {
+//! For its scope the cap/stop hook COUNTS the stop reports instead of failing the test (the main's ADD_FAILURE hook is put back on exit).
+class CaptureStops
+{
+public:
+    CaptureStops()  {qchem::SetSCFCapHook([this](const std::string& what){ itsReports.push_back(what); });}
+    ~CaptureStops() {qchem::SetSCFCapHook([](const std::string& what){ ADD_FAILURE() << what; });}
+    std::vector<std::string> itsReports;
+};
 SCFParams Tight()
 {
     SCFParams p; p.NMaxIter=100; p.MinΔρPerElectron=1e-9;
@@ -149,4 +160,29 @@ TEST(MoleculeSession, AnSCFFailureIsAnOutcomeCarryingTheSCFsOwnReason)
     EXPECT_EQ(F.Error().scf->why, SCFFailure::Why::NotConverged);
     EXPECT_EQ(F.Error().scf->iterations, 1u);
     EXPECT_EQ(F.Error().details, F.Error().scf->details);
+}
+
+// RUN CONTROL REACHES EVERY POINT (lane G 2026-12-12, OpenWork "Run control" remainder 2).  A front end's control handed to the SESSION is
+// handed to each point it builds, before that point's SCF polls it: a save-and-stop posted after the first point ends the second one
+// (StoppedByUser, a failed ConvergeAt) and saves its state where the command says.  Before, a session's points polled only the process's
+// default (null in production), so rundeck's runctl and the GUI's Stop never reached a relaxation's later points.
+TEST(MoleculeSession, ItsRunControlReachesEveryPointItBuilds)
+{
+    auto control=std::make_shared<QueuedRunControl>();
+    MoleculeSession pes(MoleculeSetup::Resolve(GetMolecule("H2O"), {.model=Model::HF, .molecule={.basis="dzvp"}}), Tight());
+    pes.Control(control);
+    std::vector<rvec3_t> R=pes.Reference().R;
+    auto P0=pes.ConvergeAt(std::nullopt, R);
+    ASSERT_TRUE(P0) << "nothing posted yet: " << P0.Error().details;
+    const std::string saved=testing::TempDir()+"/molsession_saveandstop.h5";
+    std::remove(saved.c_str());
+    control->Post({.kind=RunCommand::Kind::SaveAndStop, .path=saved});
+    R[1].x+=0.05;
+    CaptureStops stops;
+    auto P1=pes.ConvergeAt(std::nullopt, R);
+    ASSERT_FALSE(P1) << "the posted save-and-stop must end the second point";
+    ASSERT_TRUE(P1.Error().scf.has_value());
+    EXPECT_EQ(P1.Error().scf->why, SCFFailure::Why::StoppedByUser) << P1.Error().details;
+    EXPECT_TRUE(std::ifstream(saved).good()) << "the point saved its state where the command said: " << saved;
+    EXPECT_TRUE(control->Poll().empty()) << "the point drained the queue";
 }

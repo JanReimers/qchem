@@ -130,6 +130,12 @@ int       qcb_converge(qcb_calc* h, int maxIter, const char* saveTo, qcb_row_fn 
 //! Why the last SCF did not converge (SCFFailure: why, iterations, details) written to `out`; returns 0 and
 //! leaves `out` empty when it converged.
 int       qcb_failure(const qcb_calc* h, char* out, int outlen);
+//! RUN CONTROL FROM ANOTHER THREAD (lane G 2026-12-12; OpenWork "Run control" remainder 1, the GUI's Stop and Save-and-stop): post a
+//! command the RUNNING qcb_converge applies at its next SCF iteration's end (qchem.RunControl through the facade's Control, the same
+//! face rundeck's runctl reaches).  kind 0 = Stop, 1 = SaveAndStop, 2 = Checkpoint; `path` (null or "") = qcb_converge's saveTo.  A stop
+//! ends that converge with not-converged (0) and the reason "stopped by run control (resumable)"; the state is saved when asked.  Safe
+//! while qcb_converge runs on another thread (it touches only the handle's queue).  Returns 1, or -1 with the reason in `err`.
+int       qcb_post(qcb_calc* h, int kind, const char* path, char* err, int errlen);
 
 double qcb_energy    (const qcb_calc* h);
 int    qcb_converged (const qcb_calc* h);
@@ -175,6 +181,8 @@ void       qcb_solid_free(qcb_solid* h);
 //! Converge the deck's schedule (deck::ScheduleToRun), streaming each iteration to `step`.  Returns converged (1) / not
 //! (0, the SCFFailure's reason in `err`) / failed (-1, the exception's text in `err`).
 int        qcb_solid_converge(qcb_solid* h, qcb_row_fn step, qcb_sink* sink, char* err, int errlen);
+//! As qcb_post, for a crystal's running qcb_solid_converge (`path` null or "": the deck's state.save, else no state is saved).
+int        qcb_solid_post(qcb_solid* h, int kind, const char* path, char* err, int errlen);
 //! As qcb_failure, for the last qcb_solid_converge (before any: "not converged yet").
 int        qcb_solid_failure(const qcb_solid* h, char* out, int outlen);
 //! The converged total energy (hartree); NaN when the last SCF did not converge -- a failed run's last iterate is not an answer.

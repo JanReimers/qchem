@@ -793,10 +793,12 @@ private:
     //! \a needForces: a point whose Hamiltonian names a missing geometry gradient (\c MissingGradients) STOPS after its Hamiltonian is
     //! built and BEFORE its SCF -- unconverged, for the caller to refuse and discard: the term set alone decides it, so no SCF is spent.
     //! \a needStress: the same for \c MissingVirials.
+    //! \a control: the session's run control (\c Control), handed to the point BEFORE its SCF, so a front end's stop or save-and-stop
+    //! reaches every point of a relaxation, not only the first (null: the process's default, as any calculation with none).
     static std::unique_ptr<SolidCalculation> AtGeometry(std::shared_ptr<const SolidSetup>, const Lattice_3D& lat,
                                                         std::shared_ptr<const BasisSet::Real_BS> mol, const SavedState* carry,
                                                         const std::vector<SCFStage>& schedule, bool lowdin, Observer onIteration,
-                                                        bool needForces=false, bool needStress=false);
+                                                        std::shared_ptr<RunControl> control, bool needForces=false, bool needStress=false);
     SavedState Carry() const;   //!< the last iterate's per-block D, for the next point
     //! THE ENERGY-WEIGHTED DENSITY W = Σ f ε c c^† over the Bloch blocks, weighted and composed exactly as the converged density (the
     //! wave function's orbitals snapshot with f -> f ε, rebuilt by \c RestoreDensity): the Pulay term's input, Tr(W ∂S/∂R) in a force
@@ -993,8 +995,14 @@ public:
     //! The current point (the last \c ConvergeAt's), for a caller that wants its rich answers; null before the first.  Replaced
     //! by the next \c ConvergeAt.
     const SolidCalculation* Current() const;
+    //! THE RUN CONTROL every point of this session polls (qchem.RunControl; lane G 2026-12-12, OpenWork "Run control" remainder 2): handed
+    //! to each point before its SCF.  A session built from a converged calculation takes THAT calculation's control; a front end that
+    //! builds one from a setup hands its own here.  A stopped point fails its \c ConvergeAt (\c SCFFailure::StoppedByUser), which ends a
+    //! relaxation there.
+    void Control(std::shared_ptr<RunControl> control) {itsControl=std::move(control);}
 private:
     struct Point;
+    std::shared_ptr<RunControl>       itsControl;   //!< see \c Control (null = the process's default, as for any calculation)
     std::shared_ptr<const SolidSetup> itsSetup;
     std::vector<SCFStage>             itsSchedule;
     SolidCalculation::Observer        itsObserver;

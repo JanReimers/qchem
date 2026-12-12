@@ -5261,3 +5261,25 @@ spherical ERI4 build takes ~10 minutes, OpenWork §4): PySCF 2.14 RHF/UHF on the
 
 Remainder: OpenWork "A pseudo-atom ignores its model: HF + pp runs LDA"; the hybrid / HF-fitted-PP parts stay in "PP + exact exchange".
 
+## ✅ Run control: commands to a running calculation -- its two remainders (closed 2026-12-12, lane G `lane-g-runctl`)
+
+The row as it stood: | **Run control: commands to a running calculation (save-and-stop, stop, checkpoint now, change thread count)** (user, 2026-11-01; re-asked 2026-11-25) | BUILT by lane G (branch `lane-g-runcontrol`, design `laneG-runcontrol-design.md`): `qchem.RunControl` polled at each SCF iteration's end; `tCalculation` owns the meaning (SetThreads → OpenMP + BLAS, checkpoint, save-and-stop → `SCFFailure::StoppedByUser`, sticky); rundeck exits 75; `scripts/runctl` + `~/Code/qchem6-runs/control/<pid>.{control,progress}`; ITMain's write-once process default + SIGTERM at a ctest TIMEOUT (grace 59 s) | REMAINDER: (1) the GUI bridge's Stop button onto the same face (pybind, lane G); (2) an EXPLICIT control does not yet propagate into the factories that build their own calculations (`SolidCalculation::AtGeometry`/`Restart`, the Molecule/Solid sessions): they fall back to the process default, null in production · `src/Calculation/Imp/Calculation.C` (RunControlHook) |
+
+**(2) Factory-built calculations poll their front end's control.**  `SolidCalculation::AtGeometry` takes the session's control and hands it
+to the point BEFORE its SCF; `SolidSession` and `MoleculeSession` gain `Control()` (as a calculation's), and a `SolidSession` built from a
+converged run takes THAT run's control (`Calculation::GetControl`, protected), so the deck's relax (rundeck's `runctl`) reaches every point,
+not only the first.  The deck's displace session and the response split's run #2 are handed the run's control too.  A stopped point fails
+its `ConvergeAt` (`PESFailure::scf` = `StoppedByUser`), which ends the relaxation there.  `qchem.Calculation` now re-exports
+`qchem.RunControl` (it is `Control`'s parameter).  Gates: UTCalculation `MoleculeSession.ItsRunControlReachesEveryPointItBuilds` (a
+save-and-stop posted after point 1 ends point 2 and saves its state) and `SolidSession.TheAdoptedRunsControlReachesTheNextPoint`.
+
+**(1) The GUI's Stop and Save & stop go through the face.**  `qchem.RunControl` gains `QueuedRunControl` (a mutex-guarded queue another
+thread posts to, drained at the iteration boundary; UTCommon `QueuedRunControl.ItDrainsWhatAnotherThreadPostedInOrderAndOnce`, 2000 posts
+from a second thread, in order, once).  The bridge's handles each hold one, handed to the facade at every converge (a molecule's default
+save path = its `save_to`); `qcb_post` / `qcb_solid_post` and Python `Calculator.post` / `SolidRun.post` ('stop' | 'save_and_stop' |
+'checkpoint').  qchem-GUI: the back end puts the handle's `post` on `Job.control`; `Run.stop()` posts through it (the old `RunStopped`
+raise remains for a back end without it) and `Run.save_and_stop()` is new, with a "Save & stop" button beside Stop.  A stopped run now
+ENDS CLEANLY in the code's own words ("stopped by run control (resumable) ... state saved to ...") and keeps its last attempt, where the
+old raise unwound the SCF and kept nothing.  GUI tests: `Solid2EndToEnd.test_stop_ends_the_scf_at_the_next_iteration` (updated) and
+`...test_save_and_stop_saves_the_state_and_a_rerun_continues_from_it` (the saved state continues to a converged run).
+

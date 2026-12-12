@@ -16,6 +16,7 @@ add_executable(UTCommon gtestmain.C
     SpecialFunctions.C   # qchem.SpecialFunctions (qcMath): SphericalBessel against a hard-coded reference table
     GaussianSlater.C   # qchem.Math.GaussianSlater (qcMath): the Gaussian R^k kernel against a hard-coded reference table (D-RK-ONCE)
     ReadOnly.C   # qchem.Math.ReadOnly (qcMath): the owning read-only matrix a cached or a direct accessor returns (V-CACHED-TABLE-RETURN)
+    RunControl.C   # qchem.RunControl: the queued control a GUI thread posts to while the SCF polls (lane G 2026-12-12)
     Hardening.C   # RelChecked: an overrun of a C-array member or a std::array TRAPS (the hardening canary)
 )
 

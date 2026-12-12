@@ -33,6 +33,14 @@ using namespace qchem;
 
 namespace
 {
+//! For its scope the cap/stop hook COUNTS the stop reports instead of failing the test (the main's ADD_FAILURE hook is put back on exit).
+class CaptureStops
+{
+public:
+    CaptureStops()  {qchem::SetSCFCapHook([this](const std::string& what){ itsReports.push_back(what); });}
+    ~CaptureStops() {qchem::SetSCFCapHook([](const std::string& what){ ADD_FAILURE() << what; });}
+    std::vector<std::string> itsReports;
+};
 SCFParams Tight(double minΔρPerElectron=1e-8)
 {
     SCFParams p;
@@ -539,4 +547,25 @@ TEST(SolidSession, TheLatticeSumsAndAGridAuditFileAtTheirPathsFromTheCallersCurs
         << "one ROW per comparison under gridAudit.comparisons (D-REPORT-TREE-REVIEW C2): " << audit.dump().substr(0,400);
     for (const auto& c : audit["comparisons"])
         for (const char* k : {"run","reference","terms","maxAbsDH","dE"}) EXPECT_TRUE(c.contains(k)) << k << ": " << c.dump().substr(0,300);
+}
+
+// RUN CONTROL REACHES EVERY POINT (lane G 2026-12-12, OpenWork "Run control" remainder 2).  A session built from a converged run (the deck's
+// relax: rundeck hands that run its control) takes the run's control and hands it to every point AtGeometry builds: a stop posted after
+// the adoption ends the next point, StoppedByUser.  Before, AtGeometry's points polled only the process's default (null in production).
+TEST(SolidSession, TheAdoptedRunsControlReachesTheNextPoint)
+{
+    auto control=std::make_shared<QueuedRunControl>();
+    auto run=SolidCalculation::Prepare(SiSetup()).TakeValue();
+    run->Control(control);
+    (void)run->Converge();
+    ASSERT_TRUE(run->Result()) << "nothing posted yet";
+    SolidSession pes(std::move(run), {SCFStage{Tight(), SCFAccelerators::Type::Auto}});
+    std::vector<rvec3_t> R=pes.Reference().R;
+    R[1].x+=0.02;
+    control->Post({.kind=RunCommand::Kind::Stop});
+    CaptureStops stops;
+    auto P=pes.ConvergeAt(pes.Reference().cell, R);
+    ASSERT_FALSE(P) << "the posted stop must end the next point";
+    ASSERT_TRUE(P.Error().scf.has_value());
+    EXPECT_EQ(P.Error().scf->why, SCFFailure::Why::StoppedByUser) << P.Error().details;
 }

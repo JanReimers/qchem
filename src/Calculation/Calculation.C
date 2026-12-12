@@ -25,7 +25,7 @@ import qchem.ScalarFunction;    // ScalarFunction<double> (the spin density's fa
 import qchem.ChargeDensity;     // tDM_CD<T> (the converged density)
 import qchem.SCFIterator;       // IterationRow: the last iterate every kind keeps (KeepingLastRow)
 import qchem.BasisUsageHistory; // policy::BasisUsageHistory: the rows' basis usage, kept beside the last row
-import qchem.RunControl;        // RunControl: the commands a running calculation polls (Control, RunControlHook)
+export import qchem.RunControl; // RunControl: the commands a running calculation polls (Control, RunControlHook): Control's parameter, so re-exported
 import qchem.Reporting;         // report::TimingWindow: the run's own timing breakdown at the end of each Converge
 export import qchem.SCFParams;  // SCFParams (Converge's edit argument)
 export import qchem.Setup;      // Setup (a stage's optional setup) + RunOptions (Converge's settings, the checkpoint path) + SCFRecipe
@@ -362,6 +362,9 @@ public:
     bool Stopped() const {return itsStopped.has_value();}
 
 protected:
+    //! The control handed to \c Control (null when none was): a SESSION that adopts this calculation as its first point hands the same
+    //! control to every point it builds (lane G 2026-12-12, OpenWork "Run control" remainder 2), so the front end's stop reaches them all.
+    const std::shared_ptr<RunControl>& GetControl() const [[clang::lifetimebound]] {return itsControl;}
     //! \brief THE POLL each kind installs on its SCF iterator (\c SetBoundaryHook), beside its observer, wherever it builds one.  It
     //! applies the commands that arrived (threads, a checkpoint) and answers TRUE to end the SCF there (stop, save-and-stop; and at once
     //! once stopped).  The meaning of every command lives here, in the policy layer; the iterator only stops.
