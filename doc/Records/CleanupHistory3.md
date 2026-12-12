@@ -2356,3 +2356,31 @@ OpenWork row titles, the D-CONTRACTED-SHELL tag, and the data names in the remai
 
 **Sweep.**  Short tier 2319/2319; `anchordiff --tol 1e-10` vs the pwcompose short log: 0 moved of 2295.  RelChecked allTests rc 0.
 Log `~/Code/qchem6-runs/anchors/lane-g-noshell_short.log`.
+
+## D9 ✅ (lane G 2026-12-12, lane-g-pwcompose 2c21e2f26 + 96c6a89a0)
+
+The row as it stood:
+
+> | [G6] **D9** (`KerkerPreconditioner` is split out, B3 R1.4 `02de08b2`) | ρ̃ mixer still pairs preconditioner with extrapolator inside one class (`PulayMixer` holds a `KerkerPreconditioner` and the history; `PolarizedDensityMixer` is a `tDensityMixer`).  End state: residual → per-channel preconditioner → ONE joint extrapolator | Lands WITH N3 / +U; Broyden drop-in; re-measure run 11's (ρ,m) verdict · H2 D9 |
+
+**What landed.**  `ChargeDensity/Internal/GSpaceMixer` is THE ρ̃ mixer: one channel (unpolarized) or two (`ChannelBasis`
+(ρ↑,ρ↓) / (ρ,m)), each a `KerkerPreconditioner` and the running field it owns, and ONE `FieldExtrapolator` over all of them.
+- One step: per-channel residual → the extrapolator (one B summed over channels, one c) → each channel's filter on the pair it
+  was handed → the presentation (`FourierMixCD`, or `PolarizedMixCD` over the channels / the rebuilt (ρ±m)/2 pair).
+- Realizations: `NoExtrapolation` (= Kerker; G0 = 0 plain linear), `PulayExtrapolation(depth, start, nChannels)`.  A Broyden
+  is a third realization; PAW's compensation charge would be another channel with its own filter.
+- Gone: `KerkerMixer`, `PulayMixer`, `PolarizedDensityMixer`, `tFieldMixer`, `tFieldExtrapolator`, `StagedResidual`, `MixJointly`
+  and the leaf casts (`History()`).  The files moved by `git mv` (KerkerMixer.C → FieldExtrapolators.C, PulayMixer.C →
+  GSpaceMixer.C, PolarizedDensityMixer.C → PolarizedMixCD.C, which keeps the presentation and gains `ChannelBasis::Single`).
+- N4 (pin 28) is formed by the mixer for every recipe as ρ̃_mix − ρ̃_out(latest), which is exactly `KerkerStep`'s old per-G form,
+  so `KerkerStep` lost its cusp argument.
+No hub change (`tDensityMixer` untouched).
+
+**Gate.**  `MixerParity` (UTChargeDensity) keeps the pre-D9 mixers verbatim in a test-only namespace and drives both on one
+trajectory (G-set growth, priming, depth pruning, the raw shadow on/off/on via a fake spectral filter, a mid-run re-seat, the
+hand-off), comparing fields, raster, residual, presented density, N4 correction, α_eff, hand-off and tag EXACTLY, in all three
+bases × three recipes × N4 on/off.  Mutation check: forming N4 against the extrapolated out* fails it.  It may be retired with
+the controller's OK once D9 has soaked.
+
+**Sweep.**  Short tier 2319/2319; `anchordiff --tol 1e-10` vs the noshell short log: 0 moved of 2294.  RelChecked allTests rc 0;
+0 warnings.  Log `~/Code/qchem6-runs/anchors/lane-g-d9_short.log`.  The landing runs `-L "panel|periodic"` (it touches the mixers).
