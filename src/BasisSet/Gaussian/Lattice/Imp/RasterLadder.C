@@ -289,6 +289,88 @@ RungShape GpwRasterLadder::RungShapeOf(const ReciprocalLattice& recip, double ef
     return sh;
 }
 
+std::vector<GpwRasterLadder::Decision> GpwRasterLadder::Decisions() const
+{
+    const RasterLevels& L=Levels();
+    auto num=[](double v){ std::ostringstream os; os<<std::setprecision(4)<<v; return os.str(); };
+    const double amax=itsAlphaMax, s=itsRelCutoffSafety, C=itsTol.rungGateC, gate=RungGateEcut(s, C, amax);
+    const bool   stated=itsInputs.densityEcut>0.0;
+    const bool   listed=!itsTol.mgridEcuts.empty();
+    const size_t Lf=FinestLevel(L);
+    const double finest=L.ecut[Lf];
+    std::vector<Decision> out;
+    // 1. THE BALL: L0's cutoff.
+    out.push_back({"LadderDensityBall", "L0 at Ecut "+num(itsL0Ecut)+" Ha",
+                   stated ? "densityEcut as stated"
+                          : "cutoffFactor "+num(itsInputs.cutoffFactor)+" x alpha_max "+num(amax)+" (the basis's tightest exponent at its resolution eps)",
+                   {{"cutoffFactor",itsInputs.cutoffFactor},{"densityEcut",itsInputs.densityEcut},{"alphaMax",amax},{"ecutL0",itsL0Ecut}}});
+    // 2. THE COMPLETION LEVEL: where the density's top G shell is, beside the ball stated.
+    {
+        Decision d{"LadderCompletionLevel", "", "", {{"statedBall",stated ? itsInputs.densityEcut : itsInputs.cutoffFactor},{"ecutL0",itsL0Ecut},
+                   {"rungGateEcut",gate},{"relCutoffSafety",s},{"rungGateC",C},{"finestEcut",finest},{"effectiveCutoffFactor",finest/amax}}};
+        const std::string ball = stated ? "densityEcut "+num(itsInputs.densityEcut)+" Ha" : "cutoffFactor "+num(itsInputs.cutoffFactor);
+        if (listed)
+        {
+            d.decided="none: the levels are stated (mgridEcuts); the density's finest cutoff is L0's "+num(finest)+" Ha";
+            d.reason ="an explicit mgridEcuts list replaces the coarse progression and the completion level";
+        }
+        else if (itsL0Rung)
+        {
+            d.decided="a completion level at Ecut "+num(finest)+" Ha = "+num(s)+" x L0: the density reaches effective cutoffFactor "+num(finest/amax)
+                     +" on the stated "+ball;
+            d.reason ="L0's Ecut "+num(itsL0Ecut)+" < the rung gate "+num(gate)+" Ha = relCutoffSafety "+num(s)+" x rungGateC "+num(C)+" x alpha_max"
+                     +(stated ? "" : " (cutoffFactor "+num(itsInputs.cutoffFactor)+" < "+num(s*C)+")")
+                     +"; NOT MONOTONE in the ball: just under the gate the density reaches nearly "+num(s*gate)+" Ha, at the gate the level drops out and its finest cutoff falls"
+                     +" to "+num(gate)+" Ha (OpenWork §3, the monotone ladder)";
+        }
+        else
+        {
+            d.decided="none: the density's finest cutoff is L0's "+num(finest)+" Ha (effective cutoffFactor "+num(finest/amax)+", the stated "+ball+")";
+            d.reason ="L0's Ecut "+num(itsL0Ecut)+" >= the rung gate "+num(gate)+" Ha = relCutoffSafety "+num(s)+" x rungGateC "+num(C)+" x alpha_max";
+        }
+        out.push_back(d);
+    }
+    // 3. THE PAIR CAPS: which pairs each level serves, as PairCap (the routing's raster rule) answers for each built level -- printed, not
+    // restated, so the row stays true when the rule changes.
+    {
+        const double beta=itsRelFieldSharp>=0.0 ? itsRelFieldSharp : itsTol.fieldSharp*amax, pmax=std::max(2.0*amax, beta);
+        std::ostringstream caps;
+        for (size_t l=0;l<L.ecut.size();l++)
+            caps<<(l ? ", " : "")<<num(L.ecut[l])<<" Ha: p <= "<<num(PairCap(L.ecut[l], L.ecut[0], l==Lf));
+        Decision d{"LadderPairCap", "each level's sampled pairs (Ecut: tightest p) "+caps.str(),
+                   (itsTol.relCutoff>0.0 ? "a grid-matching kappa relCutoff "+num(itsTol.relCutoff)+" sizes the coarse levels; "
+                                         : std::string("the routing's own rule sizes them; "))
+                   +(itsL0Rung ? std::string("a completion level sits above L0, so L0 caps its pairs and the tightest go to the completion level")
+                               : std::string("L0 is the finest level, so it serves every pair"))
+                   +"; the tightest pair is p = max(2 alpha_max, field) = "+num(pmax),
+                   {{"pMax",pmax},{"capL0",PairCap(L.ecut[0], L.ecut[0], Lf==0)},{"relCutoff",itsTol.relCutoff},{"relCutoffSafety",s}}};
+        out.push_back(d);
+    }
+    // 4. THE RASTERS: each level's sampling (x = G_N^2 / p on its pair cap).
+    {
+        const double xL0=std::max(itsTol.rasterX, itsTol.xcRasterX);
+        std::ostringstream lv;
+        for (size_t l=0;l<L.ecut.size();l++) lv<<(l ? ", " : "")<<num(L.ecut[l])<<" Ha "<<L.N[l].x<<"x"<<L.N[l].y<<"x"<<L.N[l].z;
+        Decision d{"LadderRasterX", "L0 sampled at x "+num(xL0)+", coarser levels at x "+num(itsTol.rasterX)+"; levels: "+lv.str(),
+                   "L0's x is max(rasterX "+num(itsTol.rasterX)+", xcRasterX "+num(itsTol.xcRasterX)+") (the uniform XC samples on L0); x 0 is the ball's own raster"
+                   +(itsL0Rung ? (itsTol.xcRungFeed==XCRungFeed::RungMultiple ? "; the completion level on an integer multiple of L0's raster (XCRungFeed)"
+                                                                               : "; the completion level on its own raster at rasterX") : std::string()),
+                   {{"rasterX",itsTol.rasterX},{"xcRasterX",itsTol.xcRasterX},{"vlocRasterX",itsTol.vlocRasterX},{"levels",double(L.ecut.size())}}};
+        out.push_back(d);
+    }
+    // 5. THE COARSE LEVELS.
+    if (!listed)
+    {
+        const double f=itsLadderFactor>1.0 ? itsLadderFactor : 4.0;
+        out.push_back({"LadderCoarsening", std::to_string(L.nBase-1)+" level(s) below L0, each Ecut / "+num(f)+", the coarsest at "
+                       +num(L.ecut[L.nBase-1])+" Ha",
+                       "down to the coarsest level a pair can use (the most diffuse pair product, alpha_min "+num(itsAlphaMin)
+                       +"), or a level under 3 points a side",
+                       {{"ladderFactor",f},{"alphaMin",itsAlphaMin},{"ecutCoarsest",L.ecut[L.nBase-1]}}});
+    }
+    return out;
+}
+
 GpwRasterLadder::SphereTail GpwRasterLadder::DensitySphereTail(double tol) const
 {
     if (!(tol>0.0 && tol<1.0)) throw std::invalid_argument("GpwRasterLadder::DensitySphereTail: tol must lie in (0,1)");

@@ -185,7 +185,10 @@ TEST(SolidSession, SessionSizesItsRastersOnMatrixElements)
     EXPECT_EQ(pes.Current()->PilotCost().rounds, 3) << "the rasters at the bound; the ball climbs cutoffFactor 2 -> 8";
     EXPECT_LE(pes.Current()->PilotCost().reconvergeIterations, 16u) << "9 serial / 13 at 4 threads, 0 stalls (2026-11-10, Δρ/N 1e-7)";
     EXPECT_EQ(pes.Current()->SizedSetup()->opts.solid.cutoffFactor.value(), 8.0);
-    EXPECT_EQ(single->SizedSetup()->opts.solid.cutoffFactor.value(), 4.0) << "the energy run's ball: 1.2e-3 Ha at 2, 3.3e-6 at 4";
+    // RE-JUDGED 2026-12-11 (lane B, the ball pair on ONE raster, controller ruling): the energy run's "1.2e-3 Ha at 2" compared the ball x 2
+    // on ITS OWN raster against the run's raster, so it read the raster change (the raster audit's subject) as well as the ball.  On one
+    // raster the ball at cutoffFactor 2 reads 2.7e-6 against 4 and meets the 2e-5 target: it stays at 2.
+    EXPECT_EQ(single->SizedSetup()->opts.solid.cutoffFactor.value(), 2.0) << "the energy run's ball: 2.7e-6 Ha at 2 against 4, on one raster";
     const auto sizedH=pes.Current()->SizedSetup();
     const auto& tE=sizedE->opts.solid.tolerances; const auto& tH=sizedH->opts.solid.tolerances;
     EXPECT_GE(tH.rasterX, tE.rasterX);  EXPECT_GE(tH.vlocRasterX, tE.vlocRasterX);  EXPECT_GE(tH.xcRasterX, tE.xcRasterX);

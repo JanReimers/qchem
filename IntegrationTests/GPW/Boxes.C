@@ -351,13 +351,22 @@ constexpr double kO2PulayRasterX=19.20214115779529;   // 20.5590805 under the re
 //! RESOLVED 2026-11-24 (lane A, the absolute pair routing): that slow "O tail" was the RELATIVE pair rule, whose level choice scaled with the
 //! ball's own ecut_0, so doubling the ball re-routed the pairs and the audit read the routing change.  Under ecut >= 2 p ln(1/eps) the ball
 //! reads 0.42, 7.2e-3, 9.9e-12 Ha at cutoffFactor 2, 4, 8: it settles on 8 in 3 rounds.
-constexpr double kO2PulayCutoffFactor=8.0;
+//! RE-JUDGED 2026-12-11 (lane B, controller ruling A; pin 10): that 9.9e-12 at "8 vs 16" was an EMPTY certificate.  Below the ladder's rung
+//! gate a completion level at 2 x L0 carries the density's top G shell, so cutoffFactor 8 reaches effective 16 -- exactly what 16 reaches.
+//! Against a truly larger ball (effective 16 vs 32, one raster) cutoffFactor 8 reads 1.67e-4 Ha, 8x over the 2e-5 target; the climb, on
+//! effective balls, settles on 12.75 (effective 25.5: 8.5e-7 against 32, round 1 5.2e-7 against x 4).
+constexpr double kO2PulayCutoffFactor=12.75;
 //! The energy on them (the pilot's re-converged point, 2026-11-02).
 //! RE-BANKED 2026-11-24 (lane A, the absolute pair routing): -29.9988768296 -> -29.9988878897 (-11.1 uHa).  Not routing error: the
 //! stated cutoffFactor 16 / x 20.56 grid still reads -29.9988768 under the new routing (the ball is converged to 1e-11 between 8 and 16);
 //! the 11 uHa is the density raster at the pilot's new x 19.20 (Hartree delivered 1.4e-5 against the 2e-5 target, inside eps).  Against
 //! CP2K's converged -29.998767: 0.121 mHa (was 0.110), the auto densityEcut row's residual, not this change.
-constexpr double kO2PulayE=-29.9988878897;
+//! RE-JUDGED 2026-12-11 (lane B, controller ruling A; pin 10): -29.9988878897 -> -29.9987785737 (+109.3 uHa).  The old point sat on
+//! cutoffFactor 8, whose "converged to 1e-11 between 8 and 16" compared two balls that reach ONE G set (cf 8's completion level at 2 x L0
+//! IS cf 16's top level); against a truly larger ball cf 8 reads 1.67e-4 Ha.  On the climb's 12.75 (effective 25.5, 8.5e-7) the panel case
+//! and the pilot agree to 7e-13.  Against CP2K's converged -29.998767 (120/240 Ha): 11.6 uHa, was 0.121 mHa -- toward the oracle, so the
+//! 0.12 mHa "auto densityEcut residual" above was this coincident ball.
+constexpr double kO2PulayE=-29.9987785737;
 //! The V_loc long routing tolerance the pilot's target derives (GridAccuracy::VlocEps, eps/10): the panel case states it too.
 constexpr double kO2PulayVlocEps=1e-6;
 } // namespace
