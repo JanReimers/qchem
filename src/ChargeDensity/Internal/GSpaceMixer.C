@@ -79,6 +79,8 @@ public:
     //! history is dropped.
     void ReseatFields(const std::vector<GField>& current);
     const GField& Field(size_t ch) const [[clang::lifetimebound]] { return itsCh.at(ch).in; }
+    //! Channel \a ch's presentation (its field with the N4 correction and alpha_eff).  Client: MixerParity, D9's bit-level gate.
+    const FourierMixCD& Presented(size_t ch) const [[clang::lifetimebound]] { return *itsCh.at(ch).mixed; }
     size_t        NumChannels() const { return itsCh.size(); }
     ChannelBasis  Basis() const { return itsBasis; }
 
