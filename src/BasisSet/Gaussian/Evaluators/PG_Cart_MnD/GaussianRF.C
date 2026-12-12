@@ -171,7 +171,11 @@ struct Ω : public Cacheable2
     //! All (n,l,m) with n+l+m <= LMax, for LMax 0..10: a FIXED table, built once on first use (thread-safe) and const after.
     static const std::vector<Polarization>& GetNMLs(int LMax);
 private:
-    mutable RNLM* itsSelfRNLM=nullptr;  // lazily built by SelfRNLM()
+    //! The 2-centre self-auxiliary, built on first use and PUBLISHED ONCE (lane B 2026-12-12): a cache of a pure function of this Ω's fixed
+    //! inputs (CLAUDE.md lazy-caching rule), immutable once set.  Atomic because an Ω lives in a PrimitiveStore shared by the threads of one
+    //! fill (the per-irrep Fock assembly): two threads that both find it empty both build it, one compare-exchange publishes, and the loser
+    //! drops its copy -- the same numbers either way.  Until 2026-12-12 a plain pointer, written unsynchronized.
+    mutable std::atomic<const RNLM*> itsSelfRNLM{nullptr};
 };
 
 
@@ -551,8 +555,8 @@ public:
                                       const Polarization* pc, size_t nc, const Polarization* pd, size_t nd,
                                       const PrimitivePairTable& abΩ, const PrimitivePairTable& cdΩ, double* out);
     //! The charge distributions of every primitive pair of \a a and \a b, [i*nb+j] = Ω(a_i, b_j), through \a s (\c findΩ):
-    //! SERIAL ONLY (the store is single-thread).  The pointers stay valid while \a s lives: a store never evicts (S5), so a threaded
-    //! caller builds the table serially and hands it to its workers.
+    //! callable from any thread (the store is worker-safe since 2026-12-12).  The pointers stay valid while \a s lives: a store never
+    //! evicts (S5), so a threaded caller builds the table ONCE, before its region, and hands it to its workers (one lookup per pair).
     static PrimitivePairTable PairTable(const PrimitiveStore& s, const GaussianRF& a, const GaussianRF& b);
     //! The 3-centre <ab|c> twins of \c Repulsion4CGroupBlock (centre C is the third slot): \a out[m*n+q] with m=(ia*mb+ib)*mc+ic and
     //! q=(a*nb+b)*nc+c.  Each member's value is \c Repulsion3C / \c Overlap3C on its three radials BIT FOR BIT (per primitive triple

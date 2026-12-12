@@ -13,6 +13,7 @@
 #include <new>
 #include <string>
 #include <cmath>
+#include <bit>                  // std::bit_cast (the bit-for-bit compare)
 #include <blaze/math/expressions/DMatDMatEqualExpr.h>   // op== inside gtest (as DBCache.C)
 
 import qchem.BasisSet.Gaussian.Point.Factory;                 // Factory, BasisSetData, Engine, Angular
@@ -32,6 +33,7 @@ import qchem.BasisSet.Orbital_1E_IBS;                         // Real_OIBS::Over
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.GaussianRF;   // GaussianRF (a test may cheat: the kernels and the store directly)
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.Polarization;
 import qchem.Structure.MeshFactory;   // MakeMeshMaker: the quadrature a delta fit is built over (V-MESH-FACTORY step 4)
+import qchem.Parallel;                 // OuterFor + ScopedWorkerThreads (the serial-vs-threaded store gate)
 using namespace qchem;
 using namespace qchem::BasisSet::Gaussian;
 
@@ -219,4 +221,67 @@ TEST(M_BasisCache, EqualPrimitivesInOneStoreShareTheirEntries)
     const PG_Cart_MnD as(c,e,rvec3_t(0.0,0.0,0.0),0);   // the same exponents and centre at l = 0
     (void)as.Overlap2C(s,b,Polarization(0,0,0),px);
     EXPECT_EQ(s.NumPrimitiveKeys(), keys+e.size()) << "another l is another key (the RNLM bound)";
+}
+
+// ONE STORE, MANY THREADS: its lookups are the serial ones, bit for bit (lane B 2026-12-12, OOD row "The MnD geometry caches ... thread-safe
+// ONLY by the serial-phase rule").  Every worker of the per-block threaded Fock assembly shares ONE parent's store, and TSan caught it
+// building a static term through findΩ concurrently (2026-12-02); Cache2 was then locked (2026-12-07), but Cache3 (the 3-centre Hermite
+// blocks) and the lazy self-RNLM were not, and the store's own guard only asserted one thread.  Here every 2-, 3- and 4-centre kernel runs over radials that SHARE exponents and centres (so
+// the workers miss and hit the same keys at once), on a fresh store serially and then on a fresh store at 4 workers, three times: every value
+// must match bit for bit, and each cache must hold exactly the serial run's entries (a race to one key keeps one).
+TEST(M_BasisCache, TheStoresLookupsFromManyThreadsAreTheSerialOnes)
+{
+    using RF=BasisSet::Gaussian::Evaluators::PG_Cart_MnD::GaussianRF;
+    using BasisSet::Gaussian::Evaluators::PG_Cart_MnD::Polarization;
+    const rvec_t c={0.4,0.6,0.3}, e={5.1,1.2,0.31};
+    const std::vector<rvec3_t> R={{0.0,0.0,0.0}, {0.0,0.0,1.4}, {1.1,-0.3,0.5}};
+    std::vector<RF> rf;
+    for (const rvec3_t& at : R) for (int L=0;L<=2;L++) rf.emplace_back(c,e,at,L);   // 9 radials, 3 primitives each, 6 distinct (alpha, centre) keys per L
+    auto comps=[](int L){ std::vector<Polarization> p; for (int n=L;n>=0;n--) for (int l=L-n;l>=0;l--) p.push_back(Polarization(n,l,L-n-l)); return p; };
+    const size_t n=rf.size();
+    // One work item per (a, b): its 2-centre repulsion, every 3-centre <ab|c> overlap and repulsion, and the 4-centre (ab|cd) on the first
+    // component of each slot.
+    auto run=[&](const BasisSet::PrimitiveStore& s, std::vector<std::vector<double>>& out)
+    {
+        out.assign(n*n, {});
+        qchem::OuterFor(n*n, [&](size_t ij)
+        {
+            const RF& a=rf[ij/n]; const RF& b=rf[ij%n];
+            const auto pa=comps(a.GetL()), pb=comps(b.GetL());
+            std::vector<double>& v=out[ij];
+            for (const auto& x : pa) for (const auto& y : pb) v.push_back(a.Repulsion2C(s,b,x,y));
+            for (const RF& cc : rf)
+            {
+                const auto pc=comps(cc.GetL());
+                for (const auto& x : pa) for (const auto& y : pb) for (const auto& z : pc)
+                {
+                    v.push_back(cc.Overlap3C  (s,a,b,x,y,z));
+                    v.push_back(cc.Repulsion3C(s,a,b,x,y,z));
+                }
+                for (const RF& d : rf) v.push_back(d.Repulsion4C(s,a,b,cc,pa[0],pb[0],pc[0],comps(d.GetL())[0]));
+            }
+        });
+    };
+    const BasisSet::PrimitiveStore s1;
+    std::vector<std::vector<double>> serial;
+    { qchem::ScopedWorkerThreads one(1); run(s1, serial); }
+    for (int rep=0;rep<3;rep++)
+    {
+        const BasisSet::PrimitiveStore s4;
+        std::vector<std::vector<double>> threaded;
+        { qchem::ScopedWorkerThreads four(4); run(s4, threaded); }
+        size_t differ=0, values=0;
+        for (size_t k=0;k<serial.size();k++)
+        {
+            values+=serial[k].size();
+            ASSERT_EQ(threaded[k].size(), serial[k].size());
+            for (size_t q=0;q<serial[k].size();q++) if (std::bit_cast<std::uint64_t>(threaded[k][q])!=std::bit_cast<std::uint64_t>(serial[k][q])) ++differ;
+        }
+        EXPECT_EQ(differ, 0u) << "repeat " << rep << ": " << differ << " of " << values << " integrals at 4 workers on one store differ from the serial ones";
+        EXPECT_EQ(s4.Omega().Inserts(), s1.Omega().Inserts()) << "repeat " << rep << ": one Ω per primitive pair, however many threads missed it";
+        EXPECT_EQ(s4.RNLM ().Inserts(), s1.RNLM ().Inserts()) << "repeat " << rep;
+        EXPECT_EQ(s4.H3   ().Inserts(), s1.H3   ().Inserts()) << "repeat " << rep;
+        EXPECT_EQ(s4.NumPrimitiveKeys(), s1.NumPrimitiveKeys()) << "repeat " << rep;
+    }
+    EXPECT_GT(s1.H3().Inserts(), 0u) << "the 3-centre Hermite cache was never reached: the gate tests nothing there";
 }
