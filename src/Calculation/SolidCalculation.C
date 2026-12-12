@@ -934,7 +934,7 @@ private:
     //! \a policyName and \a noun name the row ("AuditReferenceMemory", "reference"); \a detail is merged into its numbers.
     std::optional<ResourceRefusal> AdmitReference(const AuditReferenceSize& size, const std::string& when, const std::string& escape,
                                                   const std::string& policyName="AuditReferenceMemory", const std::string& noun="reference",
-                                                  const report::json& detail=report::json(), bool warn=true) const;
+                                                  const report::json& detail=report::json(), bool warn=true, double reserveBytes=0.0) const;
     //! \brief THE RUN'S OWN RASTERS, admitted before its Hamiltonian is built (policy RunRasterMemory, lane B 2026-12-01): the same
     //! calibrated model a reference is sized by (\c SizeReference on the run's tolerances, ball factor 1, the run's XC mesh), judged by
     //! \c AdmitReference.  A 625^3 raster (Si DZVP all-electron under a GTH PP) was OOM-killed 8 minutes into its density fit instead.
@@ -944,8 +944,10 @@ private:
     //! cannot fit -- 8.7 GB on the Si DZVP case), and before the Hamiltonian (the built ladder and the run's blocks: refuse or warn).
     std::optional<ResourceRefusal> AdmitRunRasters(const BasisSet::Gaussian::RasterLadderSizes& sizes, bool beforeTheLadder) const;
     //! The pilot's round-0 references (x + 8 and the density ball x 2, each with its Becke rung on a geometry run), admitted BEFORE the
-    //! first SCF of a run that will pilot: a refusal then costs nothing.  None on a resolved setup or a plane-wave run.
-    std::optional<ResourceRefusal> PilotPreflight() const;
+    //! first SCF of a run that will pilot: a refusal then costs nothing.  None on a resolved setup or a plane-wave run.  \a runTablesHeld:
+    //! false before \c BuildRun (Prepare), when the run's own XC orbital tables are not built yet, so the room RESERVES them (\c AdmitReference's
+    //! \a reserveBytes); true at \c RunStage, which follows BuildRun, so the live figure already holds them.
+    std::optional<ResourceRefusal> PilotPreflight(bool runTablesHeld) const;
     //! \brief THE PILOT (C2 step 3, doc/GridEpsilonPlan.md §1): on a setup whose rasters are not resolved, after the FINAL stage converged
     //! with \a params, audit every raster term against references \c kReferenceMargin finer, fit each over-target term's measured tail
     //! (\c GridAccuracy::MeasuredDemand) at the target for what the client consumes (\c Consumes), and -- when any term demands more --
