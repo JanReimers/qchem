@@ -43,6 +43,23 @@ public:
     virtual std::string DefaultSavePath() const {return "";}
 };
 
+//! \brief A CONTROL ANOTHER THREAD POSTS TO (lane G 2026-12-12, OpenWork "Run control" remainder 1: the GUI's Stop and Save-and-stop).  The
+//! GUI thread calls \c Post while the SCF runs on its worker thread; the calculation drains the queue at its next iteration boundary
+//! (\c Poll), in posting order.  A mutex makes the two sides safe against each other; nothing else is shared.  \c SetDefaultSavePath names
+//! where a save-and-stop or checkpoint with no path goes when the run states no saveStateTo (the GUI: the run's own state file).
+class QueuedRunControl final : public RunControl
+{
+public:
+    void Post(RunCommand command);
+    std::vector<RunCommand> Poll() override;
+    void SetDefaultSavePath(std::string path);
+    std::string DefaultSavePath() const override;
+private:
+    mutable std::mutex      itsMutex;
+    std::vector<RunCommand> itsQueue;
+    std::string             itsDefaultSavePath;
+};
+
 //! \brief THE PROCESS'S DEFAULT control: what a calculation that was handed none polls.  WRITE-ONCE (user ruling 2026-11-25, "Allow,
 //! write-once"): a test binary's main sets it ONCE, before any test runs, so the hundreds of tests that build their own facades are
 //! controllable (runctl, the ctest TIMEOUT signal) without each passing a control.  A SECOND set throws; library code never sets it;

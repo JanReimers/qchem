@@ -156,6 +156,15 @@ static void CheckNetCharges(const std::vector<double>& q, size_t nat)
         throw std::invalid_argument("net_charges: one value per site ("+std::to_string(nat)+"), or none; got "+std::to_string(q.size()));
 }
 
+//! A run-control command's NAME as qcb_post's kind ("stop" | "save_and_stop" | "checkpoint"); ValueError on any other.
+static int post_kind(const std::string& kind)
+{
+    if (kind == "stop")          return 0;
+    if (kind == "save_and_stop") return 1;
+    if (kind == "checkpoint")    return 2;
+    throw nb::value_error(("unknown run-control command '" + kind + "' (stop | save_and_stop | checkpoint)").c_str());
+}
+
 class Calculator
 {
 public:
@@ -230,6 +239,12 @@ public:
     {
         char out[errlen] = {0};
         return qcb_failure(h, out, errlen) ? nb::object(nb::str(out)) : nb::none();
+    }
+    //! Post a run-control command to the RUNNING run_scf (qcb_post): safe from another thread while run_scf runs on its own.
+    void Post(const std::string& kind, const std::string& path)
+    {
+        char err[errlen] = {0};
+        if (qcb_post(h, post_kind(kind), path.c_str(), err, errlen) < 0) throw std::runtime_error(err);
     }
 
     nb::object JudgeState(const std::string& path) const
@@ -395,6 +410,12 @@ public:
     {
         char out[errlen] = {0};
         return qcb_solid_failure(h, out, errlen) ? nb::object(nb::str(out)) : nb::none();
+    }
+    //! As Calculator.post, for the running converge (qcb_solid_post).
+    void Post(const std::string& kind, const std::string& path)
+    {
+        char err[errlen] = {0};
+        if (qcb_solid_post(h, post_kind(kind), path.c_str(), err, errlen) < 0) throw std::runtime_error(err);
     }
     //! None unless the last SCF converged.
     nb::object TotalEnergy() const
@@ -669,6 +690,10 @@ NB_MODULE(qchem_py, mod)
         .def("converged",    &Calculator::Converged)
         .def("failure",      &Calculator::Failure, "Why the last SCF did not converge (SCFFailure: why, iterations, "
              "details); None when it converged.")
+        .def("post",         &Calculator::Post, nb::arg("kind"), nb::arg("path") = "",
+             "RUN CONTROL (qchem.RunControl, as rundeck's runctl): post 'stop' | 'save_and_stop' | 'checkpoint' to the RUNNING run_scf, "
+             "applied at its next SCF iteration's end; safe from another thread.  A stop ends run_scf not converged, failure 'stopped by "
+             "run control (resumable)'; path '' saves where run_scf's save_to does.")
         .def("iterations",   &Calculator::Iterations)
         .def("structure",    &Calculator::Structure)
         .def("levels",       &Calculator::Levels, "Every level, lowest first: [{'e','occ','spin','k','weight','label'}] (k fractional, Γ here).")
@@ -830,6 +855,8 @@ NB_MODULE(qchem_py, mod)
              "Converge the deck's schedule (deck::ScheduleToRun), on_iteration(iter, E, cells) live as for Calculator; "
              "returns converged.")
         .def("failure",      &SolidRun::Failure, "Why the last SCF did not converge; None when it converged.")
+        .def("post",         &SolidRun::Post, nb::arg("kind"), nb::arg("path") = "",
+             "As Calculator.post, for the running converge; path '' saves to the deck's state.save (none: no state is saved).")
         .def("total_energy", &SolidRun::TotalEnergy, "The converged total energy (hartree); None unless converged.")
         .def("iterations",   &SolidRun::Iterations)
         .def("judge_state",  &SolidRun::JudgeState, nb::arg("path"), "As Calculator.judge_state, for this crystal.")

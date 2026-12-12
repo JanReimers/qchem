@@ -4628,7 +4628,7 @@ static std::shared_ptr<const SolidSetup> GeometryClientSetup(std::shared_ptr<con
 std::unique_ptr<SolidCalculation> SolidCalculation::AtGeometry(std::shared_ptr<const SolidSetup> setup, const Lattice_3D& lat,
                                                                std::shared_ptr<const BasisSet::Real_BS> mol, const SavedState* carry,
                                                                const std::vector<SCFStage>& schedule, bool lowdin, Observer onIteration,
-                                                               bool needForces, bool needStress)
+                                                               std::shared_ptr<RunControl> control, bool needForces, bool needStress)
 {
     // A gradient request the point's Hamiltonian cannot meet stops the point after its Hamiltonian and BEFORE its SCF.
     auto refused=[&](const SolidCalculation& p){ return (needForces && !p.MissingGradients().empty()) || (needStress && !p.MissingVirials().empty()); };
@@ -4636,6 +4636,7 @@ std::unique_ptr<SolidCalculation> SolidCalculation::AtGeometry(std::shared_ptr<c
         throw std::runtime_error("SolidCalculation: an EMPTY schedule has no meaning -- pass at least one stage.");
     std::unique_ptr<SolidCalculation> c(new SolidCalculation(BuildOnly{}));
     c->itsImp->onIteration=std::move(onIteration);
+    c->Control(std::move(control));   // the session's run control, before any SCF of this point polls it
     // A SURFACE POINT: its client consumes matrix elements (a geometry -- forces, a path), so a pilot sizes on max|dH_ij|.
     c->itsImp->consumes=BasisSet::Gaussian::ClientConsumes::MatrixElements;
     setup=GeometryClientSetup(std::move(setup));   // the rigorous pilot start and the XC mesh that follows the atoms (PrepareGeometryPoint too)
@@ -4770,6 +4771,7 @@ SolidSession::SolidSession(std::unique_ptr<SolidCalculation> converged, std::vec
 {
     if (!converged->Result())
         throw std::invalid_argument("SolidSession: the run to adopt has not converged -- it would seed the next point with a density that is not one");
+    itsControl=converged->GetControl();   // the adopted run's control reaches every later point (the deck's relax: rundeck's runctl)
     auto point=std::make_unique<Point>();
     point->cell=itsSetup->lattice.GetStructure();
     point->mol=itsSetup->mol;
@@ -4997,7 +4999,7 @@ Outcome<PESPoint, PESFailure> SolidSession::ConvergeAt(const std::optional<rmat3
     if (itsPoint) carry=itsPoint->calc->Carry();
     itsPoint.reset();
     point->calc=SolidCalculation::AtGeometry(itsSetup, latR, point->mol, carry ? &*carry : nullptr, itsSchedule, itsCarry==Carry::Lowdin,
-                                         itsObserver, want.forces, want.stress);
+                                         itsObserver, itsControl, want.forces, want.stress);
     // unconverged when it names a gap: never held, so it never seeds the next point
     if (want.forces)
         if (auto missing=point->calc->MissingGradients(); !missing.empty()) return missingForces(missing);

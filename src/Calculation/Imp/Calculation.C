@@ -193,7 +193,7 @@ void Calculation::CheckPPFunctional(const Structure& run) const
 {
     const Setup& S=GetSetup();
     if (!S.pp) return;
-    policy::PPFittedFunctional(Hamiltonian::PPFunctionalChecks(*S.pp, run, Hamiltonian::ModelToXC(*S.opts.model, S.opts.xalpha)));
+    policy::PPFittedFunctional(Hamiltonian::PPFunctionalChecks(*S.pp, run, *S.opts.model, S.opts.xalpha));   // HF: no functional, every fit a mismatch
 }
 
 Calculation::StateIdentity Calculation::MakeStateIdentity() const

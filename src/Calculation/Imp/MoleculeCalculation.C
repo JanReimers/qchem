@@ -38,6 +38,28 @@ namespace qchem
 namespace PG = ::qchem::BasisSet::Gaussian::PG_Cart;
 using SCFIter = qchem::SCFIterator::tSCFIterator<double>;   // the plain trace layout (TraceColumns unstated, V1.27)
 
+//! THE SAD BOOTSTRAP'S SIBLING (\c SCFIterator::seed_sibling_t; lane G 2026-12-11): Dirac exchange (alpha 2/3) on the run's mesh, over the
+//! run's OWN one-electron part.  Any Hamiltonian that \c RequiresDensityMatrix() bootstraps a matrix-free seed through it: HF, and a
+//! density model whose Hartree is the exact four-centre J (the route heuristic's pick on small molecules).  Under a pseudopotential it
+//! takes the PP door: the all-electron sibling it had before put the valence electrons in the full nuclear field, and started F2's
+//! LDA+PP run at -32.7 Ha for a -48.2 answer (11 iterations; 8 now, the answer unmoved to 1e-10).  All-electron, the all-electron one.  Its
+//! Hartree is STATED, the delta route on that mesh: a seed is a cheap guess, never an N^4 tensor, and a library factory refuses an
+//! unresolved route (HartreeRoute::Auto is the policy layer's).  Its own Coulomb fit slot lives as long as the callable.
+static SCFIter::seed_sibling_t SeedSibling(std::shared_ptr<const Structure> st, std::optional<Pseudopotential::PseudopotentialSet> pp,
+                                           qcMesh::MeshParams mesh, std::shared_ptr<const qcMesh::MeshMaker> maker, const BasisSet::Real_BS* bs)
+{
+    namespace H=qchem::Hamiltonian;
+    auto slot=std::make_shared<H::CoulombFitSlot<double>>();
+    return [=](SpinGroup g)
+    {
+        const H::XCFunctional dirac{H::XC::SlaterXalpha, 2.0/3.0};
+        const H::CoulombRoute delta{.route=H::HartreeRoute::Fit};
+        return std::unique_ptr<H::rHamiltonian>(pp
+            ? H::Factory(g, st, *pp,  mesh, *maker, qcMesh::NoSymmetry(), bs, *slot, H::XCRoute{}, delta, dirac)
+            : H::Factory(g, st, dirac, mesh, *maker, qcMesh::NoSymmetry(), bs, *slot, H::XCRoute{}, delta));
+    };
+}
+
 
 // Build the molecular orbital basis, optionally SALC point-group-blocked.  When symmetry is off the
 // caller owns the raw basis directly; when on, the raw basis is handed to PG::SymmetryAdapt as a
@@ -152,8 +174,8 @@ void MoleculeCalculation::BuildGraph()
         if (!itsBasis) itsBasis = BuildBasis(opts, itsSetup->imposed, itsStructure, itsAoBasis);   // raw, or SALC-blocked if .symmetry
     }
     // The unified resolver turns the Model token into the concrete Hamiltonian; the DFT extras (mesh, orbital basis,
-    // xalpha) are ignored for HF/1-e/Dirac.  A pseudopotential run takes the PP front door instead (LSDA valence
-    // Hamiltonian: V_loc + KB projectors + Zion ion-ion in place of Ven).
+    // xalpha) are ignored for HF/1-e/Dirac.  A pseudopotential run takes the PP front door instead (the valence
+    // Hamiltonian, DFT or HF: V_loc + KB projectors + Zion ion-ion in place of Ven).
     // THE PP / FUNCTIONAL MATCH (user ruling 2026-11-12): warn and run, never switch.  Decided BEFORE the Hamiltonian is built, so its
     // row sits beside the run's other policies, not inside the "hamiltonian" scope (which holds meshes and terms only).
     CheckPPFunctional(*itsStructure);
@@ -219,7 +241,8 @@ void MoleculeCalculation::BuildGraph()
         if (!itsCarry)
         {
             itsScf = new SCFIter(itsBasis, itsEC, itsHam.get(), itsAccel.get(), std::unique_ptr<qchem::WaveFunction::tSCFWaveFunction<double>>(qchem::WaveFunction::Factory(itsHam.get(), itsBasis, itsEC, itsAccel.get(), itsSetup->densityMaker, qchem::Auto, 0.0, 0)), itsSetup->densityMaker,
-                                 seed, itsStructure.get(), itsSetup->quadratureMesh, itsMeshMaker, itsSetup->seedKey);   // an HF SAD seed's sibling: the run's mesh
+                                 seed, itsStructure.get(), itsSetup->quadratureMesh, itsMeshMaker, itsSetup->seedKey,
+                                 SeedSibling(itsStructure, itsSetup->pp, itsSetup->quadratureMesh, itsMeshMaker, itsBasis));   // an HF SAD seed's sibling: the run's mesh and model
             // The fit's error BEFORE the SCF (warn and run): on D0, the seed's first matrix density (the iteration-0 Fock's fill).
             const auto D0=itsScf->GetWaveFunction()->GetChargeDensity();
             CheckCoulombFit(D0.get(), "seed");
@@ -279,7 +302,7 @@ bool MoleculeCalculation::RunStage(const SCFParams& asked)
     //     (Boron UHF/dzvp: -24.525932 integer vs -24.40769 shared).  Which of the equivalent orbitals fills is arbitrary among them.
     using qchem::Hamiltonian::Model;
     const Model model=*itsSetup->opts.model;
-    const bool isDFT = qchem::Hamiltonian::IsDFT(model);   // a pseudopotential run is LDA or PADE (MoleculeSetup refuses any other)
+    const bool isDFT = qchem::Hamiltonian::IsDFT(model);   // HF under a pseudopotential is HF here: integer fill
     const SCFParams params=ResolveDegenerateLevelFill(asked,
         isDFT ? SCFParams::DegenerateLevelFill::Shared : SCFParams::DegenerateLevelFill::OrbitalByOrbital,
         isDFT ? "a DFT model: a partly filled degenerate level takes the kT -> 0 Fermi limit, so its density does not depend on the "
@@ -708,12 +731,17 @@ qchem::Hamiltonian::rHamiltonian* MoleculeCalculation::MakeHamiltonianOn(const q
 {
     const RunOptions& opts=itsSetup->opts;
     const qcMesh::SymmetrySource& sym = symmetry ? *symmetry : *itsMeshSymmetry;
-    if (itsSetup->pp)
+    if (itsSetup->pp)   // the pseudopotential doors, the same three cases as the all-electron ones below
     {
-        qchem::Hamiltonian::XCFunctional xc=qchem::Hamiltonian::ModelToXC(*opts.model, opts.xalpha);
-        xc.exactExchange=opts.exactExchange.value_or(0.0);   // the hybrid (policy Hybrid admitted it)
-        return qchem::Hamiltonian::Factory(opts.spin, itsStructure, *itsSetup->pp, mesh, *itsMeshMaker, sym, itsBasis, fit, {opts.vxcFit, opts.xcRho},
-                                           coulomb, xc, std::move(share));
+        if (opts.exactExchange)   // a hybrid (policy Hybrid admitted it)
+        {
+            qchem::Hamiltonian::XCFunctional xc=qchem::Hamiltonian::ModelToXC(*opts.model, opts.xalpha);
+            xc.exactExchange=*opts.exactExchange;
+            return qchem::Hamiltonian::Factory(opts.spin, itsStructure, *itsSetup->pp, mesh, *itsMeshMaker, sym, itsBasis, fit, {opts.vxcFit, opts.xcRho},
+                                               coulomb, xc, std::move(share));
+        }
+        return qchem::Hamiltonian::Factory(*opts.model, opts.spin, itsStructure, *itsSetup->pp, mesh, *itsMeshMaker, sym, itsBasis, fit, opts.xalpha,
+                                           {opts.vxcFit, opts.xcRho}, coulomb, std::move(share));   // HF, or a DFT model's functional
     }
     if (opts.exactExchange)   // a hybrid: the DFT model's functional with its exact-exchange fraction (policy Hybrid admitted only DFT models)
     {
@@ -817,7 +845,8 @@ void MoleculeCalculation::CheckCoulombFit(const qchem::ChargeDensity::rDM_CD* d,
                    policy::Cost{.wallSeconds=wall, .memoryBytes=bytes}, detail);
 }
 
-//! A pseudopotential run needs no term of its own here: MoleculeSetup refuses it with any model but LDA or PADE (PseudopotentialIsLDA).
+//! A pseudopotential run has a mesh exactly when its model does: an HF+PP run's PP terms are closed form on a Gaussian block (policy
+//! PseudopotentialModel admits HF, LDA and PADE).
 bool MoleculeCalculation::HasQuadratureMesh() const {return qchem::Hamiltonian::IsDFT(*itsSetup->opts.model);}
 
 ClientConsumes MoleculeCalculation::Consumes() const {return itsGeometryPoint ? ClientConsumes::MatrixElements : ClientConsumes::Energy;}
@@ -1067,7 +1096,7 @@ namespace
 {
 std::string MoleculeModelName(const MoleculeSetup& su)
 {
-    return qchem::Hamiltonian::Name(*su.opts.model);   // a PP run's model is LDA or PADE (Resolve refuses any other)
+    return qchem::Hamiltonian::Name(*su.opts.model);   // a PP run's model is LDA, PADE or HF (Resolve refuses any other)
 }
 } //anonymous namespace
 
@@ -1390,6 +1419,7 @@ Outcome<PESPoint, PESFailure> MoleculeSession::ConvergeAt(const std::optional<rm
     }
     itsPoint.reset();   // one point's memory at a time
     itsPoint.reset(new MoleculeCalculation(MoleculeCalculation::BuildOnly{}, itsSetup, at, std::move(carry), itsObserver, /*geometryPoint*/true));
+    itsPoint->Control(itsControl);           // the session's run control, before the point's SCF polls it
     (void)itsPoint->ConvergeStage(itsSCF);   // the point's SCF on the session's settings; Result() below is its outcome
     auto out=itsPoint->Result();
     if (!out) return O::Fail({Why::SCF, out.Error().details, out.Error()});

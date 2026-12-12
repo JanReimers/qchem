@@ -35,6 +35,27 @@ namespace qchem
 
 using SCFIter = qchem::SCFIterator::tSCFIterator<double>;   // the plain trace layout (TraceColumns unstated, V1.27)
 
+//! THE SAD BOOTSTRAP'S SIBLING (\c SCFIterator::seed_sibling_t; lane G 2026-12-11): Dirac exchange (alpha 2/3) on the run's mesh, over
+//! the run's OWN one-electron part.  Any Hamiltonian that \c RequiresDensityMatrix() bootstraps a matrix-free seed through it: HF, and a
+//! density model whose Hartree is the exact four-centre J -- a pseudo-atom among them, whose sibling must be pseudized too (\a element at
+//! \a valence; empty all-electron): an all-electron sibling puts the valence electrons in the full nuclear field (the molecular twin
+//! started F2's LDA+PP run at -32.7 Ha for a -48.2 answer).  Its Hartree is STATED, the delta route on that mesh: a seed is a cheap
+//! guess, never an N^4 tensor, and a library factory refuses an unresolved route.  Its own Coulomb fit slot lives as long as the callable.
+static SCFIter::seed_sibling_t SeedSibling(std::shared_ptr<const Structure> st, std::string element, int valence, qcMesh::MeshParams mesh,
+                                           std::shared_ptr<const qcMesh::MeshMaker> maker, const BasisSet::Real_BS* bs)
+{
+    namespace H=qchem::Hamiltonian;
+    auto slot=std::make_shared<H::CoulombFitSlot<double>>();
+    return [=](SpinGroup g)
+    {
+        const H::XCFunctional dirac{H::XC::SlaterXalpha, 2.0/3.0};
+        const H::CoulombRoute delta{.route=H::HartreeRoute::Fit};
+        return std::unique_ptr<H::rHamiltonian>(element.empty()
+            ? H::Factory(g, st, dirac, mesh, *maker, qcMesh::NoSymmetry(), bs, *slot, H::XCRoute{}, delta)
+            : H::Factory(g, st, element, valence, mesh, *maker, qcMesh::NoSymmetry(), bs, *slot, H::XCRoute{}, delta, dirac));
+    };
+}
+
 
 // Human-readable model tag for the run report's `scf` section (a PP run reports "PP" -- it bypasses the Model enum).
 static std::string ModelName(Model m) {return qchem::Hamiltonian::Name(m);}
@@ -223,8 +244,11 @@ void AtomCalculation::BuildGraph()
                                  itsCarried.release(), itsSetup->structure.get(), qchem::SCFIterator::SeedRole::WorkingDensity);
         else if (itsRestored.empty())
             itsScf = new SCFIter(itsBasis, itsEC, itsHam.get(), itsAccel.get(), std::unique_ptr<qchem::WaveFunction::tSCFWaveFunction<double>>(qchem::WaveFunction::Factory(itsHam.get(), itsBasis, itsEC, itsAccel.get(), itsSetup->densityMaker, ortho, 0.0, 0)), itsSetup->densityMaker,
-                                 seed, itsSetup->structure.get(), *itsSetup->opts.quadratureMesh,   // an HF SAD seed's sibling: the run's mesh
-                                 itsSetup->meshMaker, itsSetup->seedKey);   // a stated SAD seed reads the run's own atom (the setup's key)
+                                 seed, itsSetup->structure.get(), *itsSetup->opts.quadratureMesh,
+                                 itsSetup->meshMaker, itsSetup->seedKey,   // a stated SAD seed reads the run's own atom (the setup's key)
+                                 SeedSibling(itsSetup->structure, itsSetup->PseudoAtom() ? thePeriodicTable().GetSymbol(itsSetup->Z) : std::string(),
+                                             itsSetup->PseudoAtom() ? itsSetup->pp->Valence(thePeriodicTable().GetSymbol(itsSetup->Z)) : 0,
+                                             *itsSetup->opts.quadratureMesh, itsSetup->meshMaker, itsBasis));   // an HF SAD seed's sibling: the run's mesh
         else
         {
             // A RESTORED state (PrepareRestart), consumed here once: an exact resume drives the first Fock from the saved D.

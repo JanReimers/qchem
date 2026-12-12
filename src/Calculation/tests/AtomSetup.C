@@ -6,6 +6,9 @@
 import qchem.AtomCalculation;
 import qchem.Structure;
 import qchem.Types;
+import qchem.Hamiltonian.Factory;
+import qchem.Policy;
+import qchem.Reporting;
 import qchem.ChargeDensity.Seed;   // SeedStrategy
 
 using namespace qchem;
@@ -77,6 +80,34 @@ TEST(AtomSetup, APseudoAtomTheRadialAtomCannotRealizeIsRefusedByName)
     refused({.species={{"Si",4}}}, 14, 0, "state the `pp` set too");      // species without a set
     refused({.pp="gth-lda-valence", .species={{"O",6}}}, 14, 0, "name only Si");
     refused({.pp="gth-lda-valence"}, 14, 4, "no electrons");              // Si4+ q4 carries none
+}
+
+// THE PSEUDO-ATOM'S MODEL (lane G 2026-12-12; OpenWork "A pseudo-atom ignores its model").  The radial pseudo-atom builds LDA (Dirac + VWN5)
+// or PADE whatever the model says, and the atom's default model is HF: a pseudo-atom stating only `pp` ran LDA under the name HF, and a
+// stated HF ran LDA silently.  Now an unstated model is LDA (the route's own, said in the KindDefaults row) and a stated model the route
+// cannot build is refused by name before anything is built.  The radial HF + PP route is the real fix, later.
+TEST(AtomSetup, APseudoAtomDefaultsToTheModelItBuildsAndRefusesOneItCannot)
+{
+    using Hamiltonian::Model;
+    report::Begin("PseudoAtomModel");
+    const RunOptions filled=AtomOptions({.pp="gth-lda-valence"});
+    const report::json doc=report::CurrentRunReport();
+    report::End();
+    EXPECT_EQ(*filled.model, Model::LDA) << "a pseudo-atom's default is the model its route builds";
+    const auto rows=policy::Rows(doc, "KindDefaults");
+    ASSERT_EQ(rows.size(), 1u);
+    EXPECT_EQ(rows[0]["detail"]["model"]["value"], "LDA") << "the default says what it is";
+    EXPECT_EQ(*AtomOptions({}).model, kAtomDefaultModel) << "an all-electron atom keeps its HF reference default";
+    for (Model ok : {Model::LDA, Model::PADE})
+        EXPECT_TRUE(AtomSetup::Admit(Atom(14, 0.0), {.model=ok, .pp="gth-lda-valence"})) << Hamiltonian::Name(ok);
+    for (Model no : {Model::HF, Model::Xalpha, Model::DHF})
+    {
+        const auto r=AtomSetup::Admit(Atom(14, 0.0), {.model=no, .pp="gth-lda-valence"});
+        ASSERT_FALSE(r) << Hamiltonian::Name(no) << " under a pseudopotential: the route would build LDA";
+        EXPECT_EQ(r.Error().policy, "AtomPseudopotentialModel");
+        EXPECT_NE(r.Error().reason.find(Hamiltonian::Name(no)), std::string::npos) << r.Error().reason;
+        EXPECT_NE(r.Error().reason.find("To fix this, please state model LDA"), std::string::npos) << r.Error().reason;
+    }
 }
 
 //! A B-SPLINE RADIAL BASIS HAS NO DFT FACE (policy AtomBasisDFT, lane B 2026-12-06): a density-functional atom on it is refused by name before

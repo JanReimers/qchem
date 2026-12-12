@@ -47,4 +47,27 @@ std::string Name(RunCommand::Kind k)
     return "?";
 }
 
+void QueuedRunControl::Post(RunCommand command)
+{
+    const std::lock_guard<std::mutex> lock(itsMutex);
+    itsQueue.push_back(std::move(command));
+}
+std::vector<RunCommand> QueuedRunControl::Poll()
+{
+    const std::lock_guard<std::mutex> lock(itsMutex);
+    std::vector<RunCommand> out;
+    out.swap(itsQueue);
+    return out;
+}
+void QueuedRunControl::SetDefaultSavePath(std::string path)
+{
+    const std::lock_guard<std::mutex> lock(itsMutex);
+    itsDefaultSavePath=std::move(path);
+}
+std::string QueuedRunControl::DefaultSavePath() const
+{
+    const std::lock_guard<std::mutex> lock(itsMutex);
+    return itsDefaultSavePath;
+}
+
 } // namespace qchem

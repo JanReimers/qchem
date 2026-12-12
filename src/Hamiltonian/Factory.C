@@ -123,6 +123,10 @@ export namespace qchem::Hamiltonian
     //! THE PRE-RUN QUERY: every element's check, in the given order (matches included, \c match says which).  PURE (no report, no console):
     //! what a setup answers before a run, so a GUI reads it and never computes it.  THROWS on an unmapped fitted name (\c LibxcIDsOfFitted).
     std::vector<PPFunctionalCheck> PPFunctionalChecks(const std::vector<std::pair<std::string,std::string>>& elementFitted, const XCFunctional& run);
+    //! The same query for a MODEL: a DFT model as its \c XCFunctional (\a xalpha for Xalpha); Hartree-Fock has no functional, so every
+    //! element is a MISMATCH (no libxc ids, the run labelled as exact exchange with no correlation) and the setups warn and run (pin 31:
+    //! the pseudopotential is a model choice; GTH_POTENTIALS holds no HF-fitted entries).  Any other non-DFT model THROWS.
+    std::vector<PPFunctionalCheck> PPFunctionalChecks(const Pseudopotential::PseudopotentialSet& pp, const Structure& st, Model run, double xalpha);
     //! The same for every species of \a st under the PP set \a pp.
     std::vector<PPFunctionalCheck> PPFunctionalChecks(const Pseudopotential::PseudopotentialSet& pp, const Structure& st, const XCFunctional& run);
 
@@ -297,6 +301,16 @@ export namespace qchem::Hamiltonian
     rHamiltonian* Factory(SpinGroup, const st_t& st, const Pseudopotential::PseudopotentialSet& pp,
                          const qcMesh::MeshParams&, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry, const rbs_t*, const CoulombFitSlot<double>& coulombFit, XCRoute fit={},
                          const CoulombRoute& coulomb={}, const XCFunctional& xc={}, std::shared_ptr<MolecularXCShare> share={});
+
+    //! The pseudopotential front door for a MODEL, the twin of the all-electron \c Factory(Model, ...): HF builds the pseudized one-electron
+    //! part with Hartree-Fock's own J (exact, or a stated Gaussian fit: RI-J HF) and exact exchange (OpenWork "HF with a pseudopotential on
+    //! molecules", lane G 2026-12-11; before it the molecular PP route built an LSDA Hamiltonian for any model); a DFT model maps to its
+    //! \c XCFunctional (\a xalpha for Xalpha) and takes the door above.  Any other model THROWS std::invalid_argument (the setups refuse it
+    //! first, policy PseudopotentialModel).  The PP set's fitted functional is the setups' warn-and-run policy, never a substitution here.
+    rHamiltonian* Factory(Model, SpinGroup, const st_t& st, const Pseudopotential::PseudopotentialSet& pp,
+                         const qcMesh::MeshParams&, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry, const rbs_t*,
+                         const CoulombFitSlot<double>& coulombFit, double xalpha, XCRoute fit={}, const CoulombRoute& coulomb={},
+                         std::shared_ptr<MolecularXCShare> share={});
 
     //=== The XC quadrature, built ONCE and handed in (hub option B stage 1; OpenWork "A fixed-D reference rebuilds a whole Hamiltonian") =====
     //! \brief A built XC quadrature together with EVERYTHING it was built from, so a factory handed it can check it is the one it would build.

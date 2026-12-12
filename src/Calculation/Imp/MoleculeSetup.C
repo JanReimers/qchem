@@ -333,8 +333,8 @@ private:
 std::shared_ptr<const qcMesh::SymmetrySource> MoleculeSetup::MeshSymmetryAt(const Structure& point, bool report) const
 {
     auto none=std::make_shared<const qcMesh::NoSymmetry>();
-    const bool dft=Hamiltonian::IsDFT(*opts.model);   // a pseudopotential run is LDA or PADE (PseudopotentialIsLDA, Resolve)
-    if (!dft) return none;   // no XC mesh: HF all-electron (its SAD seed Fock's mesh stays plain)
+    const bool dft=Hamiltonian::IsDFT(*opts.model);   // a pseudopotential run is LDA, PADE or HF (PseudopotentialModel, Resolve)
+    if (!dft) return none;   // no XC mesh: HF, all-electron or under a PP (its SAD seed Fock's mesh stays plain)
     namespace SM=Symmetry::Molecule;
     std::vector<SM::SymPoint> pts;
     point.ForEachSite([&pts](int Z, const rvec3_t& r, bool){ pts.push_back({Z, r}); });
@@ -428,13 +428,15 @@ std::shared_ptr<const MoleculeSetup> MoleculeSetup::Decide(std::shared_ptr<Molec
     const RunOptions& opts=s->opts;   // from here on, the RESOLVED options
     // An open shell (2S>0) is unrestricted: it needs distinct up/down densities, so promote to polarized.
     s->opts.spin = ResolveSpinGroup(s->opts.spin, s->opts.multiplicity);   // THE rule, every structure (R6)
-    // The pseudopotential front door builds a valence LDA Hamiltonian with the run's functional, LDA (Dirac + VWN5) or PADE (the
-    // GTH-PADE PPs' own, 2026-11-12); any other model would be ignored, a SILENT substitution: refuse it, before anything is built.
+    // The pseudopotential front door builds the valence Hamiltonian of the run's model: LDA (Dirac + VWN5), PADE (the GTH-PADE PPs' own,
+    // 2026-11-12), or Hartree-Fock (exact exchange on the pseudized one-electron part, lane G 2026-12-11).  Any other model has no PP
+    // route here yet, and building one of the three in its place would be a SILENT substitution: refuse it, before anything is built.
     RouteMolecularGradient(*opts.model, opts.vxcFit);   // a GGA: the delta route samples grad rho (GGA stage 2); other fits refuse
-    if (!opts.pp->empty() && *opts.model != Model::LDA && *opts.model != Model::PADE)
-        policy::Refuse("PseudopotentialIsLDA", "a pseudopotential run with a model other than LDA or PADE",
-                       "the molecular pseudopotential route builds a valence LDA Hamiltonian, so the model asked for would be "
-                       "ignored -- state model LDA or PADE, or run all-electron (no pseudopotential)");
+    const bool ModelHasAMolecularPPRoute = *opts.model==Model::LDA || *opts.model==Model::PADE || *opts.model==Model::HF;
+    if (!opts.pp->empty() && !ModelHasAMolecularPPRoute)
+        policy::Refuse("PseudopotentialModel", "a pseudopotential run with a model other than LDA, PADE or HF",
+                       "the molecular pseudopotential route builds the valence Hamiltonian of LDA, PADE or Hartree-Fock only, so "+Hamiltonian::Name(*opts.model)
+                       +" would not be what ran -- To fix this, please state model LDA, PADE or HF, or run all-electron (no pseudopotential)");
     if (!opts.pp->empty()) s->pp=Pseudopotential::PseudopotentialSet::Get(*opts.pp).With(opts.species);
     s->imposed=opts.imposeSymmetry;   // a molecule's imposition has no policy veto: as asked
     // The reference point's STRUCTURE only (its mesh symmetry is decided below, once the mesh recipe is resolved).
@@ -478,11 +480,16 @@ std::shared_ptr<const MoleculeSetup> MoleculeSetup::Decide(std::shared_ptr<Molec
     // solid): a pseudopotential run reads the VALENCE densities at its q, an all-electron run the all-electron ones (before 2026-11-12 a
     // PP molecule read the all-electron densities, core included, and a species with no all-electron entry, Si, took the core guess).
     using qchem::ChargeDensity::SeedStrategy;
-    // A pseudopotential run IS a DFT run here: PseudopotentialIsLDA above refused every model but LDA and PADE (D-UNNAMED-BOOL-COMBO:
-    // the old `dft || !opts.pp->empty()` read as if HF+PP could reach this point, and misled a reader into "HF+PP fits J").
+    // HF+PP reaches this point (PseudopotentialModel admits it, lane G 2026-12-11) and is NOT a density model: its J is HF's own
+    // (ResolveCoulombFit below), it sizes no XC mesh, and its seed reads the PP set's valence densities like any pseudopotential run's.
     const bool dft = qchem::Hamiltonian::IsDFT(*opts.model);
     {
-        const RunSeed seed=ResolveRunSeed(opts.seed, *point, s->pp ? &*s->pp : nullptr, dft);   // no charge order stated
+        // The Auto rule's "density Fock" fact (SeedFacts::densityFock): DFT, or ANY pseudopotential run, HF+PP included -- its SAD seed
+        // reaches HF through the PP's own LDA sibling (MoleculeCalculation's SeedSibling).  The core guess of a pseudized Hamiltonian
+        // took HF+PP's O2 triplet into an excited UHF state 0.245 Ha above the SAD start's (lane G 2026-12-11; PySCF's '1e' guess lands
+        // on the same excited state, its 'minao' / 'atom' on the ground state).
+        const bool SeedsFromTheAtomLibraryByDefault = dft || s->pp.has_value();
+        const RunSeed seed=ResolveRunSeed(opts.seed, *point, s->pp ? &*s->pp : nullptr, SeedsFromTheAtomLibraryByDefault);   // no charge order stated
         s->opts.seed=seed.seed;
         s->seedKey=seed.key;
         RefuseMatrixFreeSeedUnderDirac(*opts.model, seed.seed);   // policy DiracSeed: DHF has no matrix-free bootstrap
@@ -576,15 +583,15 @@ std::shared_ptr<const MoleculeSetup> MoleculeSetup::Decide(std::shared_ptr<Molec
 SCFAccelerators::Type MoleculeSetup::AdmitAccelerator(SCFAccelerators::Type asked, const std::string& who) const
 {
     const SCFAccelerators::Type t=MolecularAcceleratorType(asked, who);   // Auto = DIIS; Null refused
-    const bool densityFock=Hamiltonian::IsDFT(*opts.model);   // a pseudopotential run is LDA or PADE (PseudopotentialIsLDA)
+    const bool densityFock=Hamiltonian::IsDFT(*opts.model);   // HF+PP is not (PseudopotentialModel admits LDA, PADE and HF)
     if (densityFock) RefuseGradientConsumers(opts.vxcFit, opts.xcRho, NameOf(t));   // GDM needs H = dE/dD (pin 32)
     return t;
 }
 
 std::vector<Hamiltonian::PPFunctionalCheck> MoleculeSetup::PPFunctionalChecks() const
 {
-    if (!pp || !Hamiltonian::IsDFT(*opts.model)) return {};
-    return Hamiltonian::PPFunctionalChecks(*pp, *structure, Hamiltonian::ModelToXC(*opts.model, opts.xalpha));
+    if (!pp) return {};
+    return Hamiltonian::PPFunctionalChecks(*pp, *structure, *opts.model, opts.xalpha);   // HF: a mismatch with every fit (warn and run)
 }
 
 

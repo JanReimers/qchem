@@ -22,6 +22,8 @@ import qchem.BasisSet.Gaussian.Point.Factory;   // BasisSetData::SIPP_SR
 import qchem.Types;
 import qchem.Hamiltonian.Factory;   // Model, ModelToXC, Name, ModelFromName, Describe, GTHFittedName
 import qchem.Policy;                // policy::PPFittedFunctional
+import qchem.Pseudopotential.Set;   // PseudopotentialSet::Get (the Model door's checks)
+import qchem.Structure;             // Molecule
 import qchem.Reporting;
 import qchem.SCFParams;
 using namespace qchem;
@@ -133,6 +135,39 @@ TEST(PPFittedFunctional, AFitNoModelMatchesWarnsAndPointsAtThePPs)
     const std::string reason=rows[0]["reason"];
     EXPECT_NE(reason.find("use pseudopotentials fitted for PADE"), std::string::npos) << reason;
     EXPECT_FALSE(rows[0]["detail"].contains("O")) << "a matching element is not in the warning";
+}
+
+// HARTREE-FOCK UNDER A PSEUDOPOTENTIAL (lane G 2026-12-11): the Model door gives a DFT model's checks exactly as its functional's, and HF
+// a mismatch with every fit (no libxc ids, labelled as exact exchange), so the policy warns and runs; a model with no PP route throws.
+TEST(PPFittedFunctional, TheModelDoorWarnsHartreeFockAgainstEveryFit)
+{
+    Molecule h2o=StructureData::GetMolecule("H2O");
+    const auto pp=Pseudopotential::PseudopotentialSet::Get("gth-lda-valence");
+    const auto byXC=Hamiltonian::PPFunctionalChecks(pp, h2o, Hamiltonian::ModelToXC(Model::LDA));
+    const auto byModel=Hamiltonian::PPFunctionalChecks(pp, h2o, Model::LDA, 0.0);
+    ASSERT_EQ(byXC.size(), byModel.size());
+    for (size_t i=0;i<byXC.size();i++)
+    {
+        EXPECT_EQ(byXC[i].runIDs, byModel[i].runIDs);
+        EXPECT_EQ(byXC[i].match, byModel[i].match);
+    }
+    const auto hf=Hamiltonian::PPFunctionalChecks(pp, h2o, Model::HF, 0.0);
+    ASSERT_EQ(hf.size(), 2u) << "O and H";
+    for (const auto& c : hf)
+    {
+        EXPECT_FALSE(c.match) << c.element << ": no GTH entry is fitted for Hartree-Fock";
+        EXPECT_TRUE(c.runIDs.empty());
+        EXPECT_EQ(c.matchingModel, "PADE");
+    }
+    {
+        report::Run run("ppfitted helper hf");
+        policy::PPFittedFunctional(hf);
+    }
+    const auto rows=policy::Rows(FiledRun("ppfitted helper hf@"), "PPFittedFunctional");
+    ASSERT_EQ(rows.size(), 1u);
+    EXPECT_EQ(rows[0]["verdict"], "warn") << "warn and run (pin 31): the PP is a model choice";
+    EXPECT_NE(std::string(rows[0]["decided"]).find("Hartree-Fock"), std::string::npos) << rows[0]["decided"];
+    EXPECT_THROW((void)Hamiltonian::PPFunctionalChecks(pp, h2o, Model::DHF, 0.0), std::invalid_argument) << "DHF has no PP route";
 }
 
 TEST(PPFittedFunctional, ThePolicyIsSilentWhenTheyMatch)

@@ -2014,7 +2014,7 @@ struct DisplaceResult
     std::vector<Point> points;
     bool ok=false;
 };
-static DisplaceResult Displace(const RunSpec& specIn, const std::vector<RunSpec::PostAction::Move>& moves)
+static DisplaceResult Displace(const RunSpec& specIn, const std::vector<RunSpec::PostAction::Move>& moves, std::shared_ptr<RunControl> control)
 {
     RunSpec spec=specIn;
     const Materials::Material mat=Resolve(spec);
@@ -2023,6 +2023,7 @@ static DisplaceResult Displace(const RunSpec& specIn, const std::vector<RunSpec:
     std::vector<SCFStage> stages;
     for (const auto& st : spec.Stages()) stages.push_back({st.scf,st.accelerator,st.recipe});   // the whole recipe: the session seeds, it never restarts
     SolidSession S(SetupOf(spec, mat, stages), stages);
+    S.Control(control);   // the front end's commands reach every displaced point (OpenWork "Run control" remainder 2)
     const PESGeometry ref=S.Reference();
     DisplaceResult out;
     std::cout<<"[displace] reference: the deck's positions ("<<ref.R.size()<<" atoms), one SolidSession for "<<moves.size()<<" point(s)"<<std::endl;
@@ -2609,6 +2610,7 @@ RunOutcome Run(RunSpec spec, Provenance prov, const std::filesystem::path& outDi
                 calc.reset();                 // run #1's objects die with it
                 qchem::report::Scope run2("responseRun");   // run #2's build and its adoption report one level in, under the hand-over
                 calc=AdoptOf(spec, path);     // run #2
+                calc->Control(control);       // the front end's commands, as run #1 had them
             }
         }
         switch (a.kind)
@@ -2785,7 +2787,7 @@ RunOutcome Run(RunSpec spec, Provenance prov, const std::filesystem::path& outDi
         case K::Displace:
         {
             json pj=json::array(); std::ostringstream os;
-            const auto D=Displace(spec, a.points);
+            const auto D=Displace(spec, a.points, control);
             pr.ok=D.ok;
             rj["reference"]={{"energy",D.E0 ? json(*D.E0) : json(nullptr)},{"iterations",D.it0}};
             if (!D.failure0.empty()) rj["reference"]["failure"]=D.failure0;

@@ -140,6 +140,8 @@ extern "C++" struct DrivenAtom final : Driven
 extern "C++" struct qcb_calc
 {
     std::unique_ptr<Driven>             calc;
+    //! The run control a GUI thread posts to (qcb_post) while qcb_converge runs: handed to the facade at every converge.
+    std::shared_ptr<qchem::QueuedRunControl> control = std::make_shared<qchem::QueuedRunControl>();
     std::vector<double>                 positions;   // flat 3N bohr, as asked
     std::string                         id;          // the structure's ID: the name of the report runs the bridge opens
 };
@@ -156,6 +158,8 @@ extern "C++" struct qcb_solid
     qchem::deck::RunSpec                       spec;
     std::unique_ptr<qchem::SolidCalculation>   calc;
     bool                                       attempted = false;   // Result() before any Converge has nothing to say
+    //! The run control a GUI thread posts to (qcb_solid_post) while qcb_solid_converge runs: handed to the facade at every converge.
+    std::shared_ptr<qchem::QueuedRunControl>   control = std::make_shared<qchem::QueuedRunControl>();
 };
 
 //! A saved state, DRAWN (qchem::StateView): no live calculation -- the run's basis and its saved D, C, eps, f.
@@ -665,6 +669,8 @@ int qcb_converge(qcb_calc* h, int maxIter, const char* saveTo, qcb_row_fn step, 
     try
     {
         h->calc->OnIteration(step ? forward_to(step, sink) : MoleculeCalculation::Observer{});
+        h->control->SetDefaultSavePath(saveTo ? saveTo : "");   // a save-and-stop with no path saves where this converge saves
+        h->calc->Base().Control(h->control);                    // qcb_post's commands, polled at each iteration's end
         const auto out = [&]{ const qchem::report::Run run(h->id);
                               auto r=h->calc->Base().Converge([&](qchem::SCFParams& q){ q.NMaxIter = size_t(maxIter); });
                               if (saveTo && *saveTo) h->calc->Base().SaveState(saveTo);   // inside the run, as rundeck's save files
@@ -677,6 +683,31 @@ int qcb_converge(qcb_calc* h, int maxIter, const char* saveTo, qcb_row_fn step, 
     catch (const StoppedByUser& e) { h->calc->OnIteration(MoleculeCalculation::Observer{}); write_error(e.what(), err, errlen); return 0; }
     catch (const std::exception& e) { write_error(e.what(), err, errlen); }
     catch (...)                     { write_error("qchem_py: unknown failure", err, errlen); }
+    return -1;
+}
+
+namespace {
+//! qcb_post's kind as a RunCommand (THROWS on an unknown kind: the caller passed a wrong integer).
+qchem::RunCommand posted(int kind, const char* path)
+{
+    using K = qchem::RunCommand::Kind;
+    const K k = kind == 0 ? K::Stop : kind == 1 ? K::SaveAndStop : kind == 2 ? K::Checkpoint
+              : throw std::invalid_argument("qchem_py: unknown run-control kind " + std::to_string(kind) + " (0 stop, 1 save-and-stop, 2 checkpoint)");
+    return qchem::RunCommand{.kind = k, .path = path ? path : ""};
+}
+} // namespace
+
+int qcb_post(qcb_calc* h, int kind, const char* path, char* err, int errlen)
+{
+    try { h->control->Post(posted(kind, path)); return 1; }
+    catch (const std::exception& e) { write_error(e.what(), err, errlen); }
+    return -1;
+}
+
+int qcb_solid_post(qcb_solid* h, int kind, const char* path, char* err, int errlen)
+{
+    try { h->control->Post(posted(kind, path)); return 1; }
+    catch (const std::exception& e) { write_error(e.what(), err, errlen); }
     return -1;
 }
 
@@ -809,6 +840,7 @@ int qcb_solid_converge(qcb_solid* h, qcb_row_fn step, qcb_sink* sink, char* err,
     try
     {
         h->calc->OnIteration(step ? forward_to(step, sink) : SolidCalculation::Observer{});
+        h->calc->Control(h->control);                           // qcb_solid_post's commands, polled at each iteration's end
         h->attempted = true;
         const qchem::report::Run run(h->spec.StructureName());
         const qchem::ScopedWorkerThreads threads(h->spec.threads);
