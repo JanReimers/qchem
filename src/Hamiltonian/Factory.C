@@ -312,6 +312,14 @@ export namespace qchem::Hamiltonian
                          const CoulombFitSlot<double>& coulombFit, double xalpha, XCRoute fit={}, const CoulombRoute& coulomb={},
                          std::shared_ptr<MolecularXCShare> share={});
 
+    //! The SINGLE-ELEMENT pseudopotential door for a MODEL (the radial pseudo-atom's; lane G 2026-12-12): HF on the GTH `element` at
+    //! `valence` (its LDA entry, as the XC door above), with HF's own J and exact exchange; a DFT model through the single-element XC
+    //! door.  Any other model THROWS std::invalid_argument (the atom setup refuses it first, policy AtomPseudopotentialModel).
+    rHamiltonian* Factory(Model, SpinGroup, const st_t& st, const std::string& element, int valence,
+                         const qcMesh::MeshParams&, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry, const rbs_t*,
+                         const CoulombFitSlot<double>& coulombFit, double xalpha, XCRoute fit={}, const CoulombRoute& coulomb={},
+                         std::shared_ptr<MolecularXCShare> share={});
+
     //=== The XC quadrature, built ONCE and handed in (hub option B stage 1; OpenWork "A fixed-D reference rebuilds a whole Hamiltonian") =====
     //! \brief A built XC quadrature together with EVERYTHING it was built from, so a factory handed it can check it is the one it would build.
     //! A pure value of (geometry, recipe, ops): it does not depend on the basis, the density, the rasters or the pair tolerances, so a fixed-D

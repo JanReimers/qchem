@@ -60,8 +60,8 @@ static SCFIter::seed_sibling_t SeedSibling(std::shared_ptr<const Structure> st, 
 // Human-readable model tag for the run report's `scf` section (a PP run reports "PP" -- it bypasses the Model enum).
 static std::string ModelName(Model m) {return qchem::Hamiltonian::Name(m);}
 
-//! A pseudo-atom's functional: an \c xc override when stated, PADE when the model says so (the GTH-PADE PPs' own, 2026-11-12), else the
-//! historical LDA (Dirac + VWN5) -- a PP atom has always ignored any other model, and still does (its tests leave model at HF).
+//! A DFT pseudo-atom's functional: an \c xc override when stated, PADE when the model says so (the GTH-PADE PPs' own, 2026-11-12), else
+//! LDA (Dirac + VWN5).  An HF pseudo-atom takes the HF door instead (MakeHamiltonianOn); the setup refuses any other model.
 static qchem::Hamiltonian::XCFunctional PseudoAtomXC(const RunOptions& o)
 {
     if (o.atom.xc) return *o.atom.xc;
@@ -146,6 +146,7 @@ AtomCalculation::AtomCalculation(BuildOnly, std::shared_ptr<const AtomSetup> set
     itsEC = itsSetup->ec.get();   // the configuration the setup resolved (policy AtomConfiguration, AtomSetup::Resolve)
     if (!itsEC) throw std::logic_error("AtomCalculation: the setup carries no electron configuration");
     itsDFT = itsSetup->DensityFock();
+    itsSizesAMesh = itsDFT || itsSetup->PseudoAtom();
     itsAccelType = itsSetup->accelerator;   // until a schedule stage admits its own
     ResolveGrids();
     // The basis is NOT built here: BuildGraph builds it INSIDE an open run report's "basis" scope, so the shells'
@@ -201,9 +202,10 @@ void AtomCalculation::BuildGraph()
         rpt::Scope basis("basis");
         if (!itsBasis) itsBasis = BuildBasis(itsSetup->opts, itsSetup->Z, *itsEC);
     }
-    // THE ERI4 RAM CAP (S6, user ruling 6): an all-electron HF / DHF atom builds the 4-centre tensors; judged once here from the block sizes.
-    // (A PP atom ignores the model and runs LDA, and an XC override is DFT: neither builds ERI4.)
-    if (!itsSetup->PseudoAtom() && !itsSetup->opts.atom.xc.has_value() && (*itsSetup->opts.model==Model::HF || *itsSetup->opts.model==Model::DHF))
+    // THE ERI4 RAM CAP (S6, user ruling 6): an HF / DHF atom builds the 4-centre tensors, all-electron or a pseudo-atom; judged once here
+    // from the block sizes.  (An XC override is DFT: it builds none.)
+    const bool ItBuildsTheERI4Tensors = !itsSetup->opts.atom.xc.has_value() && (*itsSetup->opts.model==Model::HF || *itsSetup->opts.model==Model::DHF);
+    if (ItBuildsTheERI4Tensors)
     {
         std::vector<size_t> blocks;
         for (auto b : itsBasis->Iterate<BasisSet::Real_IBS>()) blocks.push_back(b->GetNumFunctions());
@@ -214,11 +216,12 @@ void AtomCalculation::BuildGraph()
     decltype(itsHam.get()) ham=nullptr;
     {
         rpt::Scope hamiltonian("hamiltonian");
-        if (itsSetup->PseudoAtom() || itsSetup->opts.atom.xc.has_value() || H::IsDFT(*itsSetup->opts.model))
+        if (itsDFT)
             ReportXCRho(itsSetup->opts.vxcFit, itsSetup->opts.xcRho);   // the ρ axis (user ruling 2026-11-09): warns on the Gaussian x δ cell
         if (itsSetup->PseudoAtom())   // THE PP / FUNCTIONAL MATCH (user ruling 2026-11-12): warn and run, never switch
         {
-            policy::PPFittedFunctional(H::PPFunctionalChecks(*itsSetup->pp, *itsSetup->structure, PseudoAtomXC(itsSetup->opts)));
+            policy::PPFittedFunctional(itsSetup->opts.atom.xc ? H::PPFunctionalChecks(*itsSetup->pp, *itsSetup->structure, *itsSetup->opts.atom.xc)
+                                                              : H::PPFunctionalChecks(*itsSetup->pp, *itsSetup->structure, *itsSetup->opts.model, itsSetup->opts.xalpha));
         }
         ham = MakeHamiltonianOn(itsGrids, *itsCoulombFit);
     }
@@ -296,7 +299,7 @@ bool AtomCalculation::RunStage(const SCFParams& params)
     // The atomic SCF writes into the CALLER'S report run, as every facade does (user ruling D, 2026-11-02): scfrun, valgen, the
     // valence-basis generator and the tests that read the report open it.  With no run open every write is a no-op.
     namespace rpt = qchem::report;
-    { rpt::Section scf("scf"); ReportSCFRecipe(params, AcceleratorTag(), AtomRecipeKeys(itsSetup->opts, itsSetup->Ne, itsSetup->PseudoValence())); ReportAccuracy(itsSetup->opts.accuracy, itsDFT && itsSetup->opts.accuracy.eps>0.0
+    { rpt::Section scf("scf"); ReportSCFRecipe(params, AcceleratorTag(), AtomRecipeKeys(itsSetup->opts, itsSetup->Ne, itsSetup->PseudoValence())); ReportAccuracy(itsSetup->opts.accuracy, itsSizesAMesh && itsSetup->opts.accuracy.eps>0.0
             ? std::string("the XC radial mesh and the Hartree route's mesh or Coulomb fit (the atom pilot, at the converged density)")
             : std::string(kNoAccuracyConsumerYet)); }   // the "what recipe am I running" header
     if (itsPrepared) itsPrepared=false;                // Prepare built the graph (in its caller's run): reuse it, once
@@ -309,7 +312,7 @@ bool AtomCalculation::RunStage(const SCFParams& params)
     policy::ReportGDMEnergyFloor(itsScf->EnergyFloor());   // the line search's energy-floor switch, if this stage reached it
     itsIterations=itsScf->GetIterationCount();
     size_t pilotIterations=0;   // the pilot builds a fresh iterator per re-convergence, so its iterations are counted here (OpenWork row, 2026-11-14)
-    if (ok && itsDFT && !itsPiloted && itsSetup->opts.accuracy.eps>0.0) { RebuildSampling(); pilotIterations=PilotGrids(params); ok=itsScf->Converged(); }
+    if (ok && itsSizesAMesh && !itsPiloted && itsSetup->opts.accuracy.eps>0.0) { RebuildSampling(); pilotIterations=PilotGrids(params); ok=itsScf->Converged(); }
     itsIterations+=pilotIterations;
     // (No end-of-run cache snapshot since S6: each owner-held table reported its own bytes under `cache` where it was filled.)
     RebuildSampling();
@@ -434,8 +437,8 @@ Smearing      AtomCalculation::StateSmearing()         const {return itsLastSmea
 
 std::string AtomCalculation::FunctionalName() const
 {
-    if (itsSetup->PseudoAtom())   // the PP front door: LDA (Dirac + VWN5), or PADE when stated
-        return itsSetup->opts.atom.xc ? "LDA (xc override)" : *itsSetup->opts.model==Model::PADE ? "PADE" : "LDA";
+    if (itsSetup->PseudoAtom())   // the PP front door: LDA (Dirac + VWN5), PADE or HF, as stated (the setup refuses any other)
+        return itsSetup->opts.atom.xc ? "LDA (xc override)" : *itsSetup->opts.model==Model::PADE ? "PADE" : *itsSetup->opts.model==Model::HF ? "HF" : "LDA";
     return ModelName(*itsSetup->opts.model)+(itsSetup->opts.atom.xc ? " (xc override)" : "");
 }
 
@@ -487,16 +490,13 @@ void AtomCalculation::RecordState(StateRecord& r, std::optional<Smearing> smeari
     if (*o.model==Model::Xalpha) fp.warmNum["xc.xalpha"]={o.xalpha};
     // The grids the run CONVERGED ON (V-FACADE-HOIST (b)): a DFT atom's are \c itsGrids, as resolved and as its pilot raised them, so a
     // restart of this state at the same eps adopts them (SizedBySavedState) and compares equal; the entry mesh named only where it climbed FROM.
-    const int xcRadial=itsDFT ? itsGrids.xcRadial : o.quadratureMesh->nRadial;
+    const int xcRadial=itsSizesAMesh ? itsGrids.xcRadial : o.quadratureMesh->nRadial;
     const auto& route=itsDFT ? itsGrids.coulomb : o.coulomb;
     fp.warmNum["grids.mesh"]={double(xcRadial), double(o.quadratureMesh->angularDegree), double(int(o.quadratureMesh->radial)), double(int(o.quadratureMesh->angular))};
     fp.warmNum["xc.fit"]={double(int(o.vxcFit))};
     fp.warmNum["coulomb.route"]={double(int(route.fit)), double(int(route.solver)), double(route.lMax), double(route.nRadial)};
-    if (itsDFT)
-    {
-        fp.warmNum["grids.coulombFitRung"]={double(itsGrids.fitRung)};
-        fp.recordNum["accuracy.eps"]={o.accuracy.eps};   // RECORDED: the grids.* entries judge its effect; SizedBySavedState reads it
-    }
+    if (itsDFT) fp.warmNum["grids.coulombFitRung"]={double(itsGrids.fitRung)};
+    if (itsSizesAMesh) fp.recordNum["accuracy.eps"]={o.accuracy.eps};   // RECORDED: the grids.* entries judge its effect; SizedBySavedState reads it
     fp.warmNum["ortho.kind"]={double(int(*o.ortho))};
 }
 
@@ -681,11 +681,13 @@ void AtomCalculation::ResolveGrids()
     // The atom's Hartree routes are all fits (Multipole, Auxiliary; HF's unstated fit is its own exact J): an unstated route is the fit one,
     // resolved HERE (the policy layer) for every model, so the library never sees HartreeRoute::Auto (it throws on one).
     if (itsGrids.coulomb.route==H::HartreeRoute::Auto) itsGrids.coulomb.route=H::HartreeRoute::Fit;
-    if (!itsDFT) return;   // HF, Dirac, 1-electron: no mesh, no Hartree grid to size
+    if (!itsSizesAMesh) return;   // all-electron HF, Dirac, 1-electron: no mesh, no Hartree grid to size
     const bool sized=itsSetup->opts.accuracy.eps>0.0;
     itsGrids.xcStated=itsSetup->opts.quadratureMesh->nRadial>0;
     itsGrids.xcRadial=itsGrids.xcStated ? itsSetup->opts.quadratureMesh->nRadial : kAtomXCRadials[0];
     using CF=H::CoulombFit;
+    if (itsDFT)   // the Hartree route and its grid are a DENSITY model's to size; an HF pseudo-atom keeps HF's own exact J
+    {
     if (itsGrids.coulomb.fit==CF::Delta)
         policy::Refuse("AtomHartreeRoute", "the δ Hartree route on an atom",
                        "its radial-Poisson projection needs angular channels, and the atom's mesh is the radial-only set (one direction), so every channel "
@@ -704,6 +706,7 @@ void AtomCalculation::ResolveGrids()
             policy::Refuse("AdmitCoulomb", "the stated Hartree route on this atom", a.Error());
         itsGrids.hStated=itsGrids.coulomb.nRadial>0;
         if (!itsGrids.hStated) itsGrids.coulomb.nRadial=kAtomHartreeRadials[0];
+    }
     }
     itsGrids.fitRung=0;
     if (const auto& g=itsSetup->sizedGrids)   // a restart of a state sized for this eps: adopt its grids, no pilot (SizedBySavedState)
@@ -741,8 +744,13 @@ qchem::Hamiltonian::rHamiltonian* AtomCalculation::MakeHamiltonianOn(const Grids
         using fit_t=std::shared_ptr<const BasisSet::rFIT_CD_ABS>;
         slot.GetOrFill([&]{return fit_t(ladder->MakeCoulombFitRung(g.fitRung));});
     }
+    const std::string el=thePeriodicTable().GetSymbol(itsSetup->Z);
+    const bool AHartreeFockPseudoAtom = itsSetup->PseudoAtom() && !itsSetup->opts.atom.xc && *itsSetup->opts.model==Model::HF;
+    if (AHartreeFockPseudoAtom)   // HF on the pseudized one-electron part (lane G 2026-12-12)
+        return H::Factory(Model::HF, itsSetup->opts.spin, itsSetup->structure, el, itsSetup->pp->Valence(el), mesh, *itsSetup->meshMaker,
+                          qcMesh::NoSymmetry(), itsBasis, slot, itsSetup->opts.xalpha, H::XCRoute(itsSetup->opts.vxcFit, itsSetup->opts.xcRho), g.coulomb);
     return itsSetup->PseudoAtom()
-        ? H::Factory(itsSetup->opts.spin, itsSetup->structure, thePeriodicTable().GetSymbol(itsSetup->Z), itsSetup->pp->Valence(thePeriodicTable().GetSymbol(itsSetup->Z)), mesh, *itsSetup->meshMaker, qcMesh::NoSymmetry(), itsBasis,
+        ? H::Factory(itsSetup->opts.spin, itsSetup->structure, el, itsSetup->pp->Valence(el), mesh, *itsSetup->meshMaker, qcMesh::NoSymmetry(), itsBasis,
                      slot, H::XCRoute(itsSetup->opts.vxcFit, itsSetup->opts.xcRho), g.coulomb, PseudoAtomXC(itsSetup->opts))
         : itsSetup->opts.atom.xc.has_value()
             ? H::Factory(itsSetup->opts.spin, itsSetup->structure, *itsSetup->opts.atom.xc, mesh, *itsSetup->meshMaker, qcMesh::NoSymmetry(), itsBasis, slot, H::XCRoute(itsSetup->opts.vxcFit, itsSetup->opts.xcRho), g.coulomb)

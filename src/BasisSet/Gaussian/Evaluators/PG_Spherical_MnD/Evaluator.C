@@ -192,6 +192,29 @@ public:
     void RepulsionThreeCGroupBlock(const GroupPairΩ& t,size_t gA,size_t gB,const NR_Evaluator& eC,size_t gC,double* out) const;
     void OverlapThreeCGroupBlock  (size_t gA,const NR_Evaluator& eB,size_t gB,const NR_Evaluator& eC,size_t gC,double* out) const;
     static int GroupBlockThreads();
+
+    // --- THE 4-CENTRE BLOCK ROUTES (lane G 2026-12-12, OpenWork §4 "The spherical ERI4 build costs 10-600× the Cartesian one"): the
+    // per-element FourC above re-runs the Cartesian Repulsion4C for every monomial quartet of every harmonic quartet, so each primitive
+    // quartet is evaluated once per (harmonic quartet x monomial quartet); water HF on DZVP-MOLOPT-GTH spent 640 s there.  These run the
+    // Cartesian group kernel (GaussianRF::Repulsion4CGroupBlock) ONCE per LContractionGroup quartet over the members' full monomial lists,
+    // then transform each member quartet with the four solid-harmonic matrices and the four norms: the L2 shape of the 3-centre blocks.
+    // The same integrals summed in another order, so every element is FourC's to roundoff (tests/M_ERI4Blocks.C), not bit for bit.
+    //! A SHELL (LMultiplet) QUARTET: \a out[((a*nb+b)*nc+c)*nd+d] is FourC(a0+a, eB, b0+b, eC, c0+c, eD, d0+d) to roundoff.  Each of a0..
+    //! must start an LMultiplet of na.. harmonics; THROWS otherwise.
+    void FourCBlock(size_t a0,size_t na,const NR_Evaluator& eB,size_t b0,size_t nb,
+                    const NR_Evaluator& eC,size_t c0,size_t nc,const NR_Evaluator& eD,size_t d0,size_t nd,double* out) const;
+    //! A GROUP QUARTET: \a out[m*n+q], m=((ia*mb+ib)*mc+ic)*md+id over member LMultiplets, q=((a*nb+b)*nc+c)*nd+d over their harmonics.
+    void FourCGroupBlock(size_t gA,const NR_Evaluator& eB,size_t gB,const NR_Evaluator& eC,size_t gC,const NR_Evaluator& eD,size_t gD,double* out) const;
+    //! The same, this block against itself (gA <= gB, gC <= gD), the Ω read from \a t (\c MakeGroupPairΩ()): no store is touched, so a
+    //! worker may call it.
+    void FourCGroupBlock(const GroupPairΩ& t,size_t gA,size_t gB,size_t gC,size_t gD,double* out) const;
+    //! Every group pair (gA of \a eA, gB of \a eB), [gA*nGroups(eB)+gB], looked up through THIS evaluator's store: SERIAL ONLY; read by
+    //! the table overload below on workers (the cross-block J / K fills).
+    GroupPairΩ MakeGroupPairΩ(const NR_Evaluator& eA,const NR_Evaluator& eB) const;
+    //! The same with both pairs' Ω handed in (\a ab: slots A and B, \a cd: slots C and D, from \c MakeGroupPairΩ(eA,eB)): no store is
+    //! touched, so a worker may call it.
+    void FourCGroupBlock(const Cart::PrimitivePairTable& ab,size_t gA,const NR_Evaluator& eB,size_t gB,const NR_Evaluator& eC,size_t gC,
+                         const NR_Evaluator& eD,size_t gD,const Cart::PrimitivePairTable& cd,double* out) const;
     //! \brief The species-field 3-centre matrix by LMultiplet pair: \a sink(i, j, v) for every j >= i with v = \c OperatorThreeC(i, j, g)
     //! (to roundoff), one Cartesian set block (GaussianRF::Overlap3CSetBlock) per LMultiplet pair instead of one kernel per harmonic pair
     //! and monomial tuple.  CLIENT: the PP IBS's species-field matrix (Point/IrrepBasisSet.C EOrbital_PP_IBS).
@@ -253,6 +276,13 @@ private:
     }
     //! The Cartesian group triple \a raw(ra,ma, rb,mb, rc,mc, pa,na, pb,nb, pc,nc, T) transformed to harmonics with the three norms.
     template <class Raw> void SphGroupTriple(size_t gA,const NR_Evaluator& eB,size_t gB,const NR_Evaluator& eC,size_t gC,double* out, Raw raw) const;
+    //! The member LMultiplets of group \a g of \a e (THROWS on an out-of-range group).
+    static std::vector<const LMultipletData*> GroupMembers(const NR_Evaluator& e, size_t g);
+    //! The Cartesian quartet \a raw(ra,ma, rb,mb, rc,mc, rd,md, pa,na, pb,nb, pc,nc, pd,nd, T) over the member lists \a MA.., transformed
+    //! to harmonics with the four solid-harmonic matrices and the four norms (in FourC's order).
+    template <class Raw> void SphQuartet(const std::vector<const LMultipletData*>& MA,const NR_Evaluator& eB,const std::vector<const LMultipletData*>& MB,
+                                         const NR_Evaluator& eC,const std::vector<const LMultipletData*>& MC,
+                                         const NR_Evaluator& eD,const std::vector<const LMultipletData*>& MD,double* out, Raw raw) const;
     static int Degree(const qchem::Math::CartGaussian& g)
     {
         int L=0;
@@ -288,5 +318,6 @@ static_assert(is1E_Evaluator <NR_Evaluator>, "PG_Spherical_MnD::NR_Evaluator mus
 static_assert(isDFT_Evaluator<NR_Evaluator>, "PG_Spherical_MnD::NR_Evaluator must satisfy isDFT_Evaluator");
 static_assert( isHF_Evaluator<NR_Evaluator>, "PG_Spherical_MnD::NR_Evaluator must satisfy isHF_Evaluator");
 static_assert(isLMultipletBlock_DFT_Evaluator<NR_Evaluator>, "PG_Spherical_MnD::NR_Evaluator must deliver the 3C group blocks (lane S L2)");
+static_assert(isLMultipletBlock_HF_Evaluator <NR_Evaluator>, "PG_Spherical_MnD::NR_Evaluator must deliver the 4C group blocks (the ERI4 fills)");
 
 } //namespace

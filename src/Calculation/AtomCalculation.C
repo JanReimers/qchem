@@ -222,7 +222,10 @@ private:
         int  fitRung=0;
     };
     Grids itsGrids;
-    bool  itsDFT=false;       //!< the model reads a density on a mesh (DFT or the PP pseudo-atom): only these have grids to size
+    bool  itsDFT=false;       //!< a density model (DFT, or an atom.xc override): its Hartree route and fit are the atom's to size
+    //! The run has a mesh to SIZE from eps (the pilot): a density model's XC mesh, or a pseudo-atom's PP quadrature (an HF pseudo-atom
+    //! integrates its PP terms on the radial mesh too, lane G 2026-12-12).
+    bool  itsSizesAMesh=false;
     bool  itsPiloted=false;   //!< the atom pilot ran (once per calculation)
     size_t itsIterations=0;   //!< the last Converge's SCF iterations, the pilot's re-convergences included (the iterator counts only its own)
     std::unique_ptr<qchem::ChargeDensity::rDM_CD> itsCarried;   //!< the converged D the pilot carries into its re-convergence, consumed by \c BuildGraph

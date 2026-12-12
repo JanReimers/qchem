@@ -256,3 +256,29 @@ TEST(A_PP, PerLKleinmanBylanderOracle)
     }
 }
 
+
+// THE RADIAL PSEUDO-ATOM UNDER HARTREE-FOCK (OpenWork "A pseudo-atom has no HF route", lane G 2026-12-12): exact exchange on the pseudized
+// one-electron part, the PP terms quadratured on the radial mesh the pilot sizes from eps (an HF pseudo-atom sizes its mesh too).
+// THE ORACLE: PySCF 2.14 RHF/UHF on a one-atom molecule with the same GTH-PADE entry and the same uncontracted Gaussians, one per stated
+// exponent per occupied l (scripts/pyscf_hf_pp_atom_oracle.py).  Spherical states only, so PySCF's integer state is the radial atom's:
+// closed shells and the high-spin half-filled 2p3.  The gate is the run's eps: the PP quadrature is the only difference (PySCF's are
+// analytic).
+namespace
+{
+const std::vector<double> kHFPPExponents=[]{ std::vector<double> e; for (int k=0;k<12;k++) e.push_back(0.04*std::pow(2.2,k)); return e; }();
+constexpr double kHFPPEps=1e-6;   // Ha: the run's accuracy target, which sizes its radial mesh (the PP quadrature)
+double PseudoAtomHF(int Z, const char* el, int q, std::vector<int> ls, SpinGroup spin)
+{
+    RunOptions o{.spin=spin, .model=Model::HF, .pp="gth-lda-valence", .species={{el,q}}};
+    o.accuracy.eps=kHFPPEps;
+    for (int l : ls) o.atom.exponentsByL.push_back({l, kHFPPExponents});
+    o.atom.type=AtomType::Gaussian;
+    auto calc=AtomCalculation::Prepare(AtomSetup::Resolve(Z, 0, o)).TakeValue(); (void)calc->Converge();
+    EXPECT_TRUE(calc->IsConverged()) << el << " HF under the PP must converge";
+    std::cout << "[HF+PP atom] " << el << " q" << q << " E = " << std::setprecision(12) << calc->Energy() << std::endl;
+    return calc->Energy();
+}
+} //anon
+TEST(SG_Ne, PseudoAtomHFMatchesPySCF)    { EXPECT_NEAR(PseudoAtomHF(10, "Ne", 8, {0,1}, SpinGroup::UnPolarized), -34.6948619496, kHFPPEps); }
+TEST(SG_Mg, PseudoAtomHFMatchesPySCF)    { EXPECT_NEAR(PseudoAtomHF(12, "Mg", 2, {0},   SpinGroup::UnPolarized), -0.8058825798,  kHFPPEps); }
+TEST(SG_N,  M4_PseudoAtomHFMatchesPySCF) { EXPECT_NEAR(PseudoAtomHF(7,  "N",  5, {0,1}, SpinGroup::Polarized),   -9.6919050983,  kHFPPEps); }

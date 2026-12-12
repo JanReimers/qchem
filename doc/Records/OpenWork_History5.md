@@ -5316,3 +5316,49 @@ ENDS CLEANLY in the code's own words ("stopped by run control (resumable) ... st
 old raise unwound the SCF and kept nothing.  GUI tests: `Solid2EndToEnd.test_stop_ends_the_scf_at_the_next_iteration` (updated) and
 `...test_save_and_stop_saves_the_state_and_a_rerun_continues_from_it` (the saved state continues to a converged run).
 
+## ✅ A pseudo-atom has no HF route (closed 2026-12-12, lane G `lane-g-atomhfpp`)
+
+The row as it stood: | **A pseudo-atom has no HF route** (lane G 2026-12-11; the silent substitution REFUSED 2026-12-12, controller: priority 1) | `AtomCalculation`'s `PseudoAtomXC` builds Dirac + VWN5 (or PADE, or an `atom.xc` override) whatever the model says, and the atom's default model was HF, so a pseudo-atom ran LDA under the name HF.  NOW (lane-g-hfpp): an unstated model on a pseudo-atom is LDA (KindDefaults says so), and a stated model the route cannot build (HF, Xalpha, GGA, Dirac) is refused, policy `AtomPseudopotentialModel` ("-- To fix this, please state model LDA (or PADE) ..."); gate `UTCalculation AtomSetup.APseudoAtomDefaultsToTheModelItBuildsAndRefusesOneItCannot` | the REAL fix: a radial HF + PP route (the single-element PP door with `Vxc_HF`, as the molecule's `Ham_PP` HF constructor), then admit HF and gate the Si pseudo-atom against PySCF · `src/Calculation/Imp/AtomCalculation.C` PseudoAtomXC, `Imp/AtomSetup.C` |
+
+**What was built.**  `Hamiltonian::Factory(Model, SpinGroup, st, element, valence, ...)`, the single-element twin of the molecular Model
+door: HF builds `Ham_PP`'s HF constructor on the GTH element's LDA entry (`HartreeFockOnPP`, now shared by both HF doors: HF's own J,
+exact exchange), a DFT model takes the single-element XC door.  The atom facade: `AtomSetup::DensityFock` is an atom.xc override or a DFT
+model (a pseudo-atom no longer counts as a density model by being one); `AtomCalculation::itsSizesAMesh` = a density model OR any
+pseudo-atom, so an HF pseudo-atom's radial mesh (where its PP terms are quadratured) is resolved and piloted to eps, while the Hartree
+route defaults stay a density model's (HF keeps its own exact J); the ERI4 RAM cap covers an HF pseudo-atom; `PPFittedFunctional` reads
+the model (HF warns against the LDA fit); the run's functional name says HF.  Policy `AtomPseudopotentialModel` admits LDA, PADE and HF;
+an unstated model on a pseudo-atom stays LDA (the KindDefaults row says so), so no banked number moves.
+
+**Gates.**  ITMain `SG_Ne.PseudoAtomHFMatchesPySCF` (q8, 1e-10), `SG_Mg.PseudoAtomHFMatchesPySCF` (q2, 9e-8), `SG_N.M4_PseudoAtomHFMatchesPySCF`
+(q5 quartet UHF, 3e-7), all at eps 1e-6, against PySCF 2.14 on the same GTH-PADE entry and the same uncontracted Gaussians
+(`scripts/pyscf_hf_pp_atom_oracle.py`; spherical states only, so PySCF's integer state is the radial atom's).  UTCalculation
+`AtomSetup.APseudoAtomDefaultsToTheModelItBuildsAndRefusesOneItCannot` admits HF now and still refuses Xalpha and DHF.
+
+
+### ✅ The spherical ERI4 build cost 10-600× the Cartesian one (closed 2026-12-12, lane G `lane-g-eri4sph`)
+Row (as it stood):
+
+· **The spherical ERI4 build costs 10-600× the Cartesian one** (lane G 2026-12-11, found by the HF+PP gates).  Setup, serial, this box: water HF
+  dzvp 0.08 s Cartesian vs 1.67 s spherical (J + K tensors); water HF+PP on DZVP-MOLOPT-GTH (7-primitive contractions, each contraction its own
+  shell on the same primitives) 640 s spherical (K 406 s, J 234 s, 1.3 GB RSS) against an SCF of 0.76 s; OH- 390 s.  The Cartesian twin is fast.
+  So `MOLOPT_H2O.Sph_HF_MatchesPySCF_Long` sits in the long tier.  Next: profile the spherical ERI4 kernel (per spherical element, like the 3C
+  path before lane S's L2?) and whether the shared-primitive contractions are recomputed per shell · `MOLOPT_H2O.Sph_HF_MatchesPySCF_Long` [timing]
+
+**The profile** (perf, 90 s of `MOLOPT_H2O.Sph_HF_MatchesPySCF_Long`'s J build, serial): `PairRepulsion4C` 32 %, `findRNLMKeyed` 25 %,
+`Triangle3D` 22 %, `Repulsion4C` 3 %, mutex lock / unlock 6 %.  `PG_Spherical_MnD::NR_Evaluator::FourC` summed the Cartesian `Repulsion4C`
+over every monomial quartet of every harmonic quartet, so each primitive quartet's RNLM table was looked up and its Hermite sums run once
+per (harmonic quartet × monomial quartet), and the shared-primitive contractions (MOLOPT's two s / two p on one set) once per member.  It
+never used the Cartesian shell / group blocks: the evaluator was not an `isLMultipletBlock_HF_Evaluator`, so the IBS took its per-element
+loops (0.75 N⁴ FourC calls, no unique-quartet symmetry).  The same shape lane S's L2 fixed for the 3-centre integrals.
+
+**The fix.**  The spherical evaluator delivers the 4C blocks (`FourCBlock`, `FourCGroupBlock` in the store / pair-table / cross-block forms,
+`MakeGroupPairΩ(eA, eB)`): `GaussianRF::Repulsion4CGroupBlock` once per LContractionGroup quartet over the members' full monomial lists,
+then per member quartet the four solid-harmonic contractions (d, c, b, a) and the four norms (`SphQuartet`).  So the IBS takes its
+unique-quartet J + K fill (8-fold symmetry once, threaded) for spherical blocks too.
+
+**Results** (serial, this box).  `MOLOPT_H2O.Sph_HF_MatchesPySCF`: wall 640 → 9.1 s (J+K setup 7.7 s, the Cartesian twin's 7.8 s), E
+−16.9711752828 unchanged at 1e-10.  OH⁻ spherical 4.5 s, E −16.3122432115 (PySCF's).  Both gates moved to the short tier (`_Long` dropped;
+the OH⁻ spherical gate restored).  Not bit-identical to the per-element FourC: the same integrals summed in another order.  Gates
+(UTGaussian_BS): `M_ERI4Blocks.TheSphericalBlockedJAndKAreTheElementwiseOnes_{Segmented,GeneralContraction}` (H2O2 dzvp, TiH dzvp, OH
+MOLOPT: sampled J and K against the per-element FourC loops, max|Δ| ≤ 3.6e-15 of the largest integral, bound 1e-14) and
+`TheSphericalThreadedFillsAreTheSerialOnes` (self and cross-block, 4 workers, bit for bit).

@@ -53,7 +53,7 @@ RunOptions AtomOptions(const RunOptions& asked)
         o.model = APseudopotentialIsStated ? Hamiltonian::Model::LDA : kAtomDefaultModel;
         filled.push_back(APseudopotentialIsStated
             ? policy::KindDefault{"model", "LDA", "the radial pseudo-atom builds Dirac + VWN5 (or PADE, stated) on its GTH potentials, which are "
-                                                  "LDA-fitted; it has no HF route (OpenWork \"A pseudo-atom ignores its model\")"}
+                                                  "LDA-fitted (state model HF or PADE for those routes)"}
             : policy::KindDefault{"model", Hamiltonian::Name(kAtomDefaultModel), "the radial atom's reference model (Saito's HF tables are its oracle)"});
     }
     if (!o.quadratureMesh)
@@ -175,7 +175,8 @@ Outcome<std::shared_ptr<const AtomSetup>, SetupRefusal> AtomSetup::Admit(const S
     return AdmitBy([&]{ return Resolve(atom, opts, acc); });
 }
 
-bool AtomSetup::DensityFock() const {return PseudoAtom() || opts.atom.xc.has_value() || Hamiltonian::IsDFT(*opts.model);}
+//! A pseudo-atom is a density model exactly when its model is (an HF pseudo-atom is not, lane G 2026-12-12; the setup admits LDA, PADE, HF).
+bool AtomSetup::DensityFock() const {return opts.atom.xc.has_value() || Hamiltonian::IsDFT(*opts.model);}
 
 SCFAccelerators::Type AtomSetup::AdmitAccelerator(SCFAccelerators::Type asked, const std::string& who) const
 {
@@ -223,14 +224,15 @@ std::shared_ptr<const AtomSetup> AtomSetup::Resolve(const Structure& atom, const
                            "route is not built yet, GGA stage 1): state an "+kAtomPseudoAtomFunctional+" set; never substituted");
         if (!set.Covers(el))
             policy::Refuse("AtomPseudopotential", "pp \""+*o.pp+"\" for "+el, "the set holds no "+el+": state its q in `species`");
-        // THE PSEUDO-ATOM'S MODEL (lane G 2026-12-12; controller: a silent substitution is priority 1).  PseudoAtomXC builds Dirac + VWN5, or
-        // PADE when stated, or an atom.xc override, whatever the model says: a stated HF, Xalpha, GGA or Dirac model would not be what ran.
-        // Refused here, before anything is built; the radial HF + PP route is the real fix (OpenWork "A pseudo-atom ignores its model").
-        const bool ThePseudoAtomRouteBuildsThisModel = o.atom.xc.has_value() || *o.model==Hamiltonian::Model::LDA || *o.model==Hamiltonian::Model::PADE;
+        // THE PSEUDO-ATOM'S MODEL (lane G 2026-12-12).  The radial pseudo-atom builds LDA (Dirac + VWN5), PADE, HF (exact exchange on the
+        // pseudized one-electron part), or an atom.xc override: any other model (Xalpha, GGA, Dirac) would not be what ran, so it is refused
+        // here, before anything is built.
+        const bool ThePseudoAtomRouteBuildsThisModel = o.atom.xc.has_value() || *o.model==Hamiltonian::Model::LDA || *o.model==Hamiltonian::Model::PADE
+                                                    || *o.model==Hamiltonian::Model::HF;
         if (!ThePseudoAtomRouteBuildsThisModel)
             policy::Refuse("AtomPseudopotentialModel", "pp \""+*o.pp+"\" for an atom with model "+Hamiltonian::Name(*o.model),
-                           "the radial pseudo-atom builds LDA (Dirac + VWN5) or PADE only, so "+Hamiltonian::Name(*o.model)+" would not be what ran "
-                           "-- To fix this, please state model LDA (or PADE), or run the atom all-electron (no pp)");
+                           "the radial pseudo-atom builds LDA (Dirac + VWN5), PADE or HF only, so "+Hamiltonian::Name(*o.model)+" would not be what ran "
+                           "-- To fix this, please state model LDA, PADE or HF, or run the atom all-electron (no pp)");
         s->pp=std::move(set);
     }
     else if (!o.species.empty())
