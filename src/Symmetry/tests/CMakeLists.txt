@@ -14,6 +14,7 @@ add_executable(UTSymmetry ../../Common/tests/gtestmain.C
    IsotypicDecompositionUT.C   # a rep's irreps, projectors, branching, labelling (V1.40, moved from UTHamiltonian ManifoldSymmetry.*)
    RepresentationUT.C   # Representation<T> + the spin-pair projector on hand-built reps (V-BS-SYMMETRY S3)
    StarTableUT.C        # the cached star table against the per-op averages it replaces (lane B star-table landing)
+   BlockedMatrixUT.C    # tBlockedMatrix / BlockedMatrix: blocks by irrep, ReadOnly shares, whole-run sums (V-BLOCKED-MATRIX step A)
 )
 
 target_compile_definitions(UTSymmetry PRIVATE ${CXX_COMMON_COMPILE_DEFINITIONS})

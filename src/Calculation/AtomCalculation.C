@@ -26,6 +26,7 @@ import qchem.Mesh;                  // qcMesh::MeshParams
 import qchem.ElectronConfiguration; // ElectronConfiguration
 import qchem.SCFIterator;           // SCFIterator, SCFParams, IterationRow, EnergyBreakdown
 import qchem.Symmetry.Irrep;        // Irrep
+import qchem.Symmetry.BlockedMatrix;   // tBlockedMatrix: a restored density, keyed by irrep
 export import qchem.Calculation;    // the abstract base of the three facades
 export import qchem.StateView;      // ViewState's answer: a saved state, drawn
 export import qchem.Symmetry.Spin;  // Spin (per-spin irrep enumeration), SpinGroup (an RunOptions field)
@@ -191,7 +192,7 @@ private:
     StateSummary            MakeStateSummary() const override;
     //!@}
     //! A RESTORED density, per block in the canonical order, consumed by the next \c BuildGraph (\c PrepareRestart).
-    std::vector<hmat_t<double>>   itsRestored;
+    tBlockedMatrix<double>        itsRestored;   //!< keyed by irrep (never by position)
     std::unique_ptr<qchem::ChargeDensity::rDM_CD> RestoredDensity() const;   //!< \c itsRestored as a density on this basis
     std::string FunctionalName() const;                                        //!< the model as the fingerprint and summary name it
     bool                          itsRestoredExact = false;
@@ -200,7 +201,7 @@ private:
     SCFAccelerators::Type         itsAccelType = SCFAccelerators::Type::Auto;
     //! THE GRAPH'S START, kept until the graph has iterated: the restored density \c BuildGraph consumed (empty: the setup's seed), so a
     //! first stage whose accelerator differs from the one \c Prepare built on can rebuild from the same start.
-    std::vector<hmat_t<double>>   itsGraphStart;
+    tBlockedMatrix<double>        itsGraphStart;
     bool                          itsGraphStartExact = false;
     Smearing                      itsLastSmearing;
     std::optional<RestartSummary> itsRestartedFrom;

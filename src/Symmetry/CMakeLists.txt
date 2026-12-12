@@ -3,6 +3,7 @@ target_sources(qcSymmetry PRIVATE
     # --- root: shared sym_t spine ---
     Imp/Symmetry.C
     Imp/Irrep.C
+    Imp/BlockedMatrix.C   # BlockedMatrix's both-scalar questions (V-BLOCKED-MATRIX step A)
     Imp/Orbital_QNs.C
     Imp/Factory.C
     Imp/Unit.C
@@ -43,6 +44,7 @@ target_sources(qcSymmetry PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
     Symmetry.C
     SelectionRule.C
     Irrep.C
+    BlockedMatrix.C    # tBlockedMatrix<T> / BlockedMatrix: an Irrep-keyed block of ReadOnly shares (V-BLOCKED-MATRIX, ruled 2026-12-12)
     Orbital_QNs.C
     Factory.C
     Unit.C

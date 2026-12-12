@@ -1,0 +1,207 @@
+// File: BlockedMatrix.C  A symmetry-blocked Hermitian matrix: one block per Irrep (spin included), each a ReadOnly share.
+//
+// OOD-SOLID-Cleanup V-BLOCKED-MATRIX (user idea 2026-11-06; shape RULED 2026-12-12 on lane B's design note: "Approve the shape",
+// "Orthonormal frame").  Per-irrep matrices were a hand-rolled shape repeated across the tree -- std::map<Irrep,hmat_t<T>> in
+// the term caches, and POSITION-indexed block lists (the molecule carry's D[b], the atom restore, the solid restore's parallel
+// Dr/Dc vectors) that trusted block order: two same-size irreps swapped passed every size check.  This class keys every block
+// by its Irrep, so a block is found by what it IS, never by where it sits.
+//
+// THE SHAPE (the ruling):
+//   - tBlockedMatrix<T>: one scalar's blocks, Irrep -> ReadOnly<hmat_t<T>>.  Irrep = {Spin ms, sym}, so spin is in the key.
+//   - The blocks are ReadOnly SHARES (V-CACHED-TABLE-RETURN): a cache's block enters with no copy, a fresh one moves in.  A block
+//     is never written in place; Replace and the linear operators REBIND a block to new storage.
+//   - Whole-run questions are members or hidden friends (Tr(A,B), the Frobenius norm, the largest element): never a free
+//     operator* (a product of two Hermitian blocks is not Hermitian).
+//   - BlockedMatrix holds both scalars' maps, an irrep in EXACTLY ONE (a solid's TRIM k is real, a general k complex).  A
+//     templated client takes the base it needs (Of<T>()); whole-run questions sum both.
+//   - Irrep-keyed maps that hold no matrix (occupations, counts, MOM scores) are out of scope: this class is a MATRIX.
+module;
+#include <cassert>
+export module qchem.Symmetry.BlockedMatrix;
+import std.compat;
+export import qchem.Symmetry.Irrep;
+export import qchem.Math.ReadOnly;
+import qchem.Blaze;
+
+export namespace qchem
+{
+
+//! \brief One scalar's symmetry-blocked Hermitian matrix: each \c Irrep (spin included) holds one \c ReadOnly<hmat_t<T>> block.
+//!
+//! A block is found by its irrep, never by its position.  Every lookup of an irrep that is not held THROWS (no default insert),
+//! and every whole-run operation between two blocked matrices THROWS unless both hold the same irreps with the same block sizes.
+template <class T> class tBlockedMatrix
+{
+public:
+    using block_t = hmat_t<T>;
+
+    tBlockedMatrix() = default;
+    tBlockedMatrix(const tBlockedMatrix&) = default;              //!< one refcount increment per block, no element copied
+    tBlockedMatrix(tBlockedMatrix&&) noexcept = default;
+    tBlockedMatrix& operator=(const tBlockedMatrix&) = default;
+    tBlockedMatrix& operator=(tBlockedMatrix&&) noexcept = default;
+    virtual ~tBlockedMatrix() = default;
+
+    //! Add \a irr's block: a share of a cached table, or a fresh one moved in.  THROWS if \a irr is already held (here, or in the
+    //! other scalar's map of a \c BlockedMatrix).
+    void Insert(const Irrep& irr, ReadOnly<block_t> block)
+    {
+        if (block.rows()!=block.columns()) throw std::logic_error("tBlockedMatrix::Insert: block "+irr.Label()+" is not square");
+        if (Has(irr) || HeldInTheOtherScalar(irr)) throw std::logic_error("tBlockedMatrix::Insert: irrep "+irr.Label()+" is already held");
+        itsBlocks.emplace(irr, std::move(block));
+    }
+    void Insert(const Irrep& irr, block_t&& block) {Insert(irr, ReadOnly<block_t>(std::move(block)));}
+    //! Rebind \a irr's block to new storage (the blocks are immutable; anyone still holding the old share keeps it).  THROWS if \a irr
+    //! is not held, or the new block's size differs: a block's size is its basis block's, fixed.
+    void Replace(const Irrep& irr, ReadOnly<block_t> block)
+    {
+        auto i=Find(irr, "Replace");
+        if (block.rows()!=i->second.rows() || block.columns()!=i->second.columns())
+            throw std::logic_error("tBlockedMatrix::Replace: block "+irr.Label()+" changes size");
+        i->second=std::move(block);
+    }
+    void Replace(const Irrep& irr, block_t&& block) {Replace(irr, ReadOnly<block_t>(std::move(block)));}
+
+    bool   Has  (const Irrep& irr) const {return itsBlocks.contains(irr);}
+    size_t size ()                 const {return itsBlocks.size();}
+    bool   empty()                 const {return itsBlocks.empty();}
+    //! \a irr's block, a share (one refcount increment).  THROWS, naming the irrep, if it is not held.
+    ReadOnly<block_t> operator[](const Irrep& irr) const {return Find(irr, "operator[]")->second;}
+    //! The irreps held, in \c Irrep order.
+    std::vector<Irrep> Irreps() const
+    {
+        std::vector<Irrep> out;
+        out.reserve(itsBlocks.size());
+        for (const auto& [irr, block] : itsBlocks) out.push_back(irr);
+        return out;
+    }
+    //! The same irreps with the same block sizes: what every whole-run operation between two blocked matrices requires.
+    bool SameShape(const tBlockedMatrix& o) const
+    {
+        if (size()!=o.size()) return false;
+        for (auto i=itsBlocks.begin(), j=o.itsBlocks.begin(); i!=itsBlocks.end(); ++i, ++j)
+            if (i->first.SequenceIndex()!=j->first.SequenceIndex() || i->second.rows()!=j->second.rows()) return false;
+        return true;
+    }
+
+    //! \name Whole-run questions
+    //!@{
+    //! Σ over the irreps of Tr(A_Γ B_Γ).  Real: both blocks are Hermitian, so Tr(AB) = Σ_ij A_ij conj(B_ij).  THROWS on a shape mismatch.
+    friend double Tr(const tBlockedMatrix& a, const tBlockedMatrix& b)
+    {
+        a.RequireSameShape(b, "Tr");
+        double t=0.0;
+        for (auto i=a.itsBlocks.begin(), j=b.itsBlocks.begin(); i!=a.itsBlocks.end(); ++i, ++j)
+        {
+            const block_t& A=i->second.Ref();
+            const block_t& B=j->second.Ref();
+            for (size_t r=0;r<A.rows();r++) for (size_t c=0;c<A.columns();c++) t+=std::real(A(r,c)*B(c,r));
+        }
+        return t;
+    }
+    //! Σ over the irreps of Σ_ij |A_ij|², the square of the whole-run Frobenius norm.
+    double SquaredNorm() const
+    {
+        double s=0.0;
+        for (const auto& [irr, block] : itsBlocks)
+            for (size_t r=0;r<block.rows();r++) for (size_t c=0;c<block.columns();c++) s+=std::norm(block(r,c));
+        return s;
+    }
+    double FrobeniusNorm() const {return std::sqrt(SquaredNorm());}
+    //! The largest |A_ij| over every block (0 for an empty matrix).
+    double MaxAbs() const
+    {
+        double m=0.0;
+        for (const auto& [irr, block] : itsBlocks)
+            for (size_t r=0;r<block.rows();r++) for (size_t c=0;c<block.columns();c++) m=std::max(m, std::abs(block(r,c)));
+        return m;
+    }
+    //!@}
+
+    //! \name Linear operators: each result block is NEW storage (the operands' shares are never written).  THROW on a shape mismatch.
+    //!@{
+    tBlockedMatrix& operator+=(const tBlockedMatrix& o) {return Combine(o, +1.0, "operator+=");}
+    tBlockedMatrix& operator-=(const tBlockedMatrix& o) {return Combine(o, -1.0, "operator-=");}
+    tBlockedMatrix& operator*=(double s)
+    {
+        for (auto& [irr, block] : itsBlocks) block=ReadOnly<block_t>(block_t(s*block.Ref()));
+        return *this;
+    }
+    friend tBlockedMatrix operator+(tBlockedMatrix a, const tBlockedMatrix& b) {a+=b; return a;}
+    friend tBlockedMatrix operator-(tBlockedMatrix a, const tBlockedMatrix& b) {a-=b; return a;}
+    friend tBlockedMatrix operator*(double s, tBlockedMatrix a)                {a*=s; return a;}
+    friend tBlockedMatrix operator*(tBlockedMatrix a, double s)                {a*=s; return a;}
+    //!@}
+
+protected:
+    //! A \c BlockedMatrix answers whether its OTHER scalar's map holds \a irr (the one-map invariant); a lone tBlockedMatrix has none.
+    virtual bool HeldInTheOtherScalar(const Irrep&) const {return false;}
+
+private:
+    using map_t = std::map<Irrep, ReadOnly<block_t>>;
+    typename map_t::iterator Find(const Irrep& irr, const char* who)
+    {
+        auto i=itsBlocks.find(irr);
+        if (i==itsBlocks.end()) throw std::logic_error(std::string("tBlockedMatrix::")+who+": no block for irrep "+irr.Label());
+        return i;
+    }
+    typename map_t::const_iterator Find(const Irrep& irr, const char* who) const
+    {
+        auto i=itsBlocks.find(irr);
+        if (i==itsBlocks.end()) throw std::logic_error(std::string("tBlockedMatrix::")+who+": no block for irrep "+irr.Label());
+        return i;
+    }
+    void RequireSameShape(const tBlockedMatrix& o, const char* who) const
+    {
+        if (!SameShape(o))
+            throw std::logic_error(std::string("tBlockedMatrix::")+who+": the two blocked matrices hold different irreps or block sizes");
+    }
+    tBlockedMatrix& Combine(const tBlockedMatrix& o, double sign, const char* who)
+    {
+        RequireSameShape(o, who);
+        auto j=o.itsBlocks.begin();
+        for (auto i=itsBlocks.begin(); i!=itsBlocks.end(); ++i, ++j)
+            i->second=ReadOnly<block_t>(sign>0.0 ? block_t(i->second.Ref()+j->second.Ref()) : block_t(i->second.Ref()-j->second.Ref()));
+        return *this;
+    }
+
+    map_t itsBlocks;
+};
+
+//! \brief Both scalars' blocks of one run: real (\c hmat_t<double>) and complex (\c hmat_t<dcmplx>), an irrep in EXACTLY ONE map
+//! (a solid's TRIM k blocks are real, its general k complex; a molecule's or an atom's are all real).
+//!
+//! A templated client takes the base it needs, \c Of<T>(); \c Insert and \c Replace pick the map by the block's scalar and refuse an
+//! irrep the other map holds.  Whole-run questions (\c Has, \c size, \c Tr, the norms) span both maps.
+class BlockedMatrix
+    : public tBlockedMatrix<double>
+    , public tBlockedMatrix<dcmplx>
+{
+public:
+    BlockedMatrix() = default;
+    using tBlockedMatrix<double>::Insert;
+    using tBlockedMatrix<dcmplx>::Insert;
+    using tBlockedMatrix<double>::Replace;
+    using tBlockedMatrix<dcmplx>::Replace;
+
+    template <class T> const tBlockedMatrix<T>& Of() const {return *this;}
+    template <class T>       tBlockedMatrix<T>& Of()       {return *this;}
+
+    bool   Has  (const Irrep& irr) const;
+    size_t size () const;
+    bool   empty() const;
+    //! The real map of a run whose blocks are ALL real (a molecule's, an atom's): a copy shares every block.  THROWS if any is complex.
+    const tBlockedMatrix<double>& AllReal() const;
+    //! The irrep's block is real (THROWS if it is held in neither map).
+    bool   IsReal(const Irrep& irr) const;
+    //! Σ over both maps; THROWS on a shape mismatch in either.
+    friend double Tr(const BlockedMatrix& a, const BlockedMatrix& b);
+    double SquaredNorm  () const;
+    double FrobeniusNorm() const;
+    double MaxAbs       () const;
+
+protected:
+    bool HeldInTheOtherScalar(const Irrep& irr) const override;
+};
+
+} // namespace qchem

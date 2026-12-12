@@ -445,11 +445,11 @@ void MoleculeCalculation::RebuildSampling()
 
 void MoleculeCalculation::OnIteration(Observer obs) {itsObserver = std::move(obs);}
 
-std::vector<hmat_t<double>> MoleculeCalculation::BlockDensities(bool energyWeighted) const
+tBlockedMatrix<double> MoleculeCalculation::BlockDensities(bool energyWeighted) const
 {
     const auto* wf = itsScf ? itsScf->GetWaveFunction() : nullptr;
     if (!wf) throw std::logic_error("qchem::MoleculeCalculation: no wave function yet (a block density needs a Converge)");
-    std::vector<hmat_t<double>> out;
+    tBlockedMatrix<double> out;
     for (Spin s : SpinIrreps(StateSpin()))
         for (auto ibs : itsBasis->Iterate<BasisSet::Real_OIBS>())
         {
@@ -465,7 +465,7 @@ std::vector<hmat_t<double>> MoleculeCalculation::BlockDensities(bool energyWeigh
                 const auto& v=o->GetCoeff();
                 for (size_t a=0;a<n;a++) for (size_t b=a;b<n;b++) D(a,b)+=f*v[a]*v[b];
             }
-            out.push_back(std::move(D));
+            out.Insert(ibs->GetIrrep(s), std::move(D));
         }
     return out;
 }
@@ -482,17 +482,11 @@ MoleculeCalculation::Carry MoleculeCalculation::CarryOntoThisBasis(const Carry& 
     SavedState st=*carry.moved;
     const std::vector<StateBlock> now=StateBlocks(false);
     CarryToMovedAtoms(st, now);   // the AO coefficients follow their atoms (the shared carry; its declaration has the measurement)
-    auto D=CheckedBlockDensities(st, now);
+    auto D=CheckedBlockedDensity(st, now);
     // Both points come from ONE setup (same recipe, same blocks), so a refusal here is a broken invariant, not a caller's choice.
     if (!D) throw std::logic_error("qchem::MoleculeCalculation: a session step's carry does not fit the next point: "+D.Error().details);
     Carry out;
-    for (const mat_t<dcmplx>& M : *D)
-    {
-        const size_t n=M.rows();
-        hmat_t<double> h(n);
-        for (size_t a=0;a<n;a++) for (size_t b=a;b<n;b++) h(a,b)=M(a,b).real();
-        out.D.push_back(std::move(h));
-    }
+    out.D=D->AllReal();
     std::ostringstream moved;
     moved<<"structure.positions: the atoms moved by up to "<<std::setprecision(6)<<carry.displacement<<" bohr from the previous point";
     itsRestartedFrom=RestartSummary{.path="(previous geometry point)", .exact=false, .warm={moved.str()},
@@ -503,7 +497,7 @@ MoleculeCalculation::Carry MoleculeCalculation::CarryOntoThisBasis(const Carry& 
              <<" electrons on this basis"<<std::endl;
     return out;
 }
-std::vector<hmat_t<double>> MoleculeCalculation::MakeEnergyWeightedDensity() const {return BlockDensities(true);}
+tBlockedMatrix<double> MoleculeCalculation::MakeEnergyWeightedDensity() const {return BlockDensities(true);}
 
 std::vector<std::string> MoleculeCalculation::MissingGradients() const
 {
@@ -529,10 +523,11 @@ std::unique_ptr<qchem::ChargeDensity::rDM_CD> MoleculeCalculation::MakeCarriedDe
     for (Spin s : SpinIrreps(StateSpin()))
         for (auto ibs : itsBasis->Iterate<BasisSet::Real_OIBS>())
         {
-            if (b>=carry.D.size() || carry.D[b].rows()!=ibs->GetNumFunctions())
-                throw std::logic_error("qchem::MoleculeCalculation: the carried density's blocks do not match this point's basis");
             const Irrep irr=ibs->GetIrrep(s);
-            cd->Insert(itsSetup->densityMaker.Make<double>(carry.D[b++], ibs, irr), irr);
+            if (!carry.D.Has(irr) || carry.D[irr].rows()!=ibs->GetNumFunctions())
+                throw std::logic_error("qchem::MoleculeCalculation: the carried density has no block for irrep "+irr.Label()+" of this point's basis");
+            cd->Insert(itsSetup->densityMaker.Make<double>(carry.D[irr].Ref(), ibs, irr), irr);
+            ++b;
         }
     if (b!=carry.D.size())
         throw std::logic_error("qchem::MoleculeCalculation: the carried density has more blocks than this point's basis");
@@ -578,7 +573,7 @@ GridAuditResult MoleculeCalculation::AuditAgainst(const qcMesh::MeshParams& refe
     if (!wf || !itsDensity) throw std::logic_error(std::string("qchem::MoleculeCalculation: ")+title+" before a converged density (the audit runs at a fixed D)");
     const RunOptions& opts=itsSetup->opts;
     const qchem::ChargeDensity::rDM_CD* d=itsDensity.get();
-    const std::vector<hmat_t<double>> D=BlockDensities(false);
+    const tBlockedMatrix<double> D=BlockDensities(false);
     GridAuditResult R;
     std::vector<std::vector<Symmetry::Molecule::AoLMultiplet>> lMultipletsOf;   // per basis block: its AO shells, empty for a SALC block
     R.reference = referenceName;
@@ -602,7 +597,6 @@ GridAuditResult MoleculeCalculation::AuditAgainst(const qcMesh::MeshParams& refe
             R.terms.push_back({eRun[t].label, eRun[t].entries, 0.0, eRun[t].E-eRef[t].E, eRun[t].E});
             R.ΔE+=eRun[t].E-eRef[t].E;
         }
-        size_t channel=0;   // the carry's block order: spin irreps outer, basis blocks inner (BlockDensities')
         for (Spin s : SpinIrreps(StateSpin()))
         {
             size_t block=0;
@@ -611,13 +605,13 @@ GridAuditResult MoleculeCalculation::AuditAgainst(const qcMesh::MeshParams& refe
                 const std::unique_ptr<LASolver<double>> frame(LASolver<double>::Factory(qchem::Cholesky));
                 frame->SetBasisOverlap(ibs->Overlap().Ref());
                 const std::string spin = s==Spin::Up ? "up" : s==Spin::Down ? "down" : "none";
-                FoldΔH(itsHam->MakeTermMatrices(ibs,s,d), hamRef->MakeTermMatrices(ibs,s,d), D.at(channel), 1.0, *frame, spin, block, R.terms);
+                FoldΔH(itsHam->MakeTermMatrices(ibs,s,d), hamRef->MakeTermMatrices(ibs,s,d), D[ibs->GetIrrep(s)].Ref(), 1.0, *frame, spin, block, R.terms);
                 if (lMultipletsOf.size()<=block)   // a block's shells, once (the spin channels share the blocks); a SALC block is not an AO block
                 {
                     const auto* src=dynamic_cast<const BasisSet::AoLMultipletSource*>(ibs);
                     lMultipletsOf.push_back(src && !itsSetup->imposed ? src->GetAoLMultiplets() : std::vector<Symmetry::Molecule::AoLMultiplet>{});
                 }
-                ++block; ++channel;
+                ++block;
             }
         }
     }
@@ -1263,21 +1257,13 @@ try
     SavedState state=saved.TakeValue();
     auto judged=c->JudgeRestart(state, scf.SmearingFunction(), tag);
     if (!judged) return O::Fail(judged.Error());
-    auto D=CheckedBlockDensities(state, c->StateBlocks(false));
+    auto D=CheckedBlockedDensity(state, c->StateBlocks(false));
     if (!D)
     {
         std::cout<<tag<<"REFUSED ("<<path<<"): "<<D.Error().details<<std::endl;
         return O::Fail(D.Error());
     }
-    Carry carry;
-    for (const mat_t<dcmplx>& M : *D)
-    {
-        const size_t n=M.rows();
-        hmat_t<double> h(n);
-        for (size_t a=0;a<n;a++) for (size_t b=a;b<n;b++) h(a,b)=M(a,b).real();
-        carry.D.push_back(std::move(h));
-    }
-    c->itsCarry=std::make_unique<const Carry>(std::move(carry));
+    c->itsCarry=std::make_unique<const Carry>(Carry{.D=D->AllReal()});
     c->itsCarryExact=judged->exact;
     // At the answer: a Ladder starts on its GDM rung (kT = 0 only: a smeared stage restored from an integer state would let GDM
     // engage and never apply the smearing -- the solid's rule, SolidCalculation::PrepareRestart).
@@ -1313,17 +1299,10 @@ try
     auto judged=c->JudgeView(*saved);
     if (!judged) return O::Fail(judged.Error());
     std::vector<StateBlock> blocks=c->StateBlocks(false);
-    auto D=CheckedBlockDensities(*saved, blocks);
+    auto D=CheckedBlockedDensity(*saved, blocks);
     if (!D) return O::Fail(D.Error());
-    Carry carry;   // the saved D as the real blocks it is (CheckedBlockDensities refused a complex one with an imaginary part)
-    for (const mat_t<dcmplx>& M : *D)
-    {
-        const size_t n=M.rows();
-        hmat_t<double> h(n);
-        for (size_t a=0;a<n;a++) for (size_t b=a;b<n;b++) h(a,b)=M(a,b).real();
-        carry.D.push_back(std::move(h));
-    }
-    std::unique_ptr<const qchem::ChargeDensity::rDM_CD> rho=c->MakeCarriedDensity(carry);
+    // the saved D as the real blocks it is (CheckedBlockDensities refused a complex one with an imaginary part)
+    std::unique_ptr<const qchem::ChargeDensity::rDM_CD> rho=c->MakeCarriedDensity(Carry{.D=D->AllReal()});
     const auto* up  =qchem::ChargeDensity::ChannelOf(rho.get(), Spin::Up);
     const auto* down=qchem::ChargeDensity::ChannelOf(rho.get(), Spin::Down);
     if (!up || !down) up=down=nullptr;   // an unpolarized state resolves no channel: m is the zero field

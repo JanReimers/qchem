@@ -30,6 +30,7 @@ export import qchem.Outcome;
 import qchem.Types;
 import qchem.Structure;
 import qchem.Symmetry.Irrep;             // Irrep (a block's spin and symmetry)
+export import qchem.Symmetry.BlockedMatrix;   // BlockedMatrix: a restored density, keyed by irrep (CheckedBlockedDensity)
 import qchem.Symmetry.Spin;              // SpinGroup
 import qchem.BasisSet.Orbital_1E_IBS;    // the per-block bases (real and complex)
 import qchem.Orbitals;                   // Orbitals (a block's C, ε, f)
@@ -238,6 +239,11 @@ size_t SavedIndexFor(const SavedState& st, const std::vector<StateBlock>& blocks
 //! its size and spin (a disagreement here is a fingerprint missing an entry: a THROW), and the REALNESS of a block restarting real
 //! from a complex save (a REFUSAL: |Im D| > 1e-8).  Hands back each block's D, hermitised and promoted to complex.
 Outcome<std::vector<mat_t<dcmplx>>, RestartRefusal> CheckedBlockDensities(const SavedState&, const std::vector<StateBlock>& blocks);
+//! \brief THE RESTORED DENSITY THE RUN USES: \c CheckedBlockDensities' blocks, each times its run block's BZ weight, as the Hermitian
+//! block its run block works in (real on a real block, complex otherwise), keyed by the run block's \c Irrep -- so every client finds a
+//! block by WHAT it is, never by where it sits (V-BLOCKED-MATRIX step A; the position-indexed carries it replaces trusted block order).
+//! A molecule's or an atom's blocks are all real (\c Of<double>()); a solid's mix TRIM-real and complex.
+Outcome<BlockedMatrix, RestartRefusal> CheckedBlockedDensity(const SavedState&, const std::vector<StateBlock>& blocks);
 
 //  THE FILE LAYOUT (format "qchem-state 2.0"; the reader takes any 2.x, and the solid's 1.x):
 //    /                     attrs format, kind, created (UTC), label, converged, iterations, energy, charge, commutator, recipe,

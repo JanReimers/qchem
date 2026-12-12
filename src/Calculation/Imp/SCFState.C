@@ -735,4 +735,32 @@ Outcome<std::vector<mat_t<dcmplx>>, RestartRefusal> CheckedBlockDensities(const 
     return O::Ok(std::move(out));
 }
 
+Outcome<BlockedMatrix, RestartRefusal> CheckedBlockedDensity(const SavedState& st, const std::vector<StateBlock>& blocks)
+{
+    using O=Outcome<BlockedMatrix, RestartRefusal>;
+    auto D=CheckedBlockDensities(st, blocks);
+    if (!D) return O::Fail(D.Error());
+    BlockedMatrix out;
+    for (size_t b=0;b<blocks.size();b++)
+    {
+        const StateBlock& r=blocks[b];
+        const mat_t<dcmplx>& M=(*D)[b];   // run-block order: CheckedBlockDensities paired each run block with its saved one by key
+        const double w=r.weight;
+        const size_t n=r.n();
+        if (r.real)
+        {
+            hmat_t<double> h(n);
+            for (size_t a=0;a<n;a++) for (size_t c=a;c<n;c++) h(a,c)=w*M(a,c).real();
+            out.Insert(r.irrep, std::move(h));   // a repeated irrep THROWS: two run blocks never share one (the term caches key on it)
+        }
+        else
+        {
+            hmat_t<dcmplx> h(n);
+            for (size_t a=0;a<n;a++) for (size_t c=a;c<n;c++) h(a,c)=w*M(a,c);
+            out.Insert(r.irrep, std::move(h));
+        }
+    }
+    return O::Ok(std::move(out));
+}
+
 } //namespace qchem
