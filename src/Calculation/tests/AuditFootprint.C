@@ -448,3 +448,59 @@ TEST(AuditFootprint, AMatchedValenceBasisHasNoCoreMismatchAndItsRastersFit)
     EXPECT_TRUE(policy::Rows(*run, "RunRasterMemory").empty());
     EXPECT_TRUE(policy::Rows(*run, "PPBasisCoreMismatch").empty());
 }
+
+// THE SWAP CEILING (user ruling 2026-12-12: "We added swap to the vm image a while ago, for precisely this reason"; controller list,
+// lane-s-memory-policy-inventory.md): REFUSE only when even the low end is over RAM + swap; an estimate over the RAM room with swap to take
+// it WARNS AND RUNS (Swaps), naming the expected swap and its share of the working set.  With no swap the verdicts are the old three.
+TEST(AuditFootprint, TheSwapCeilingRefusesOnlyBeyondRAMPlusSwap)
+{
+    AuditFootprint f; f.estimate=100.0; f.cal={.eta=1.0, .kappa=0.0, .bandLow=0.8, .bandHigh=1.5};
+    auto withSwap=[](ResourceRoom r, double swap){r.swap={swap, "stated swap"}; return r;};
+    EXPECT_EQ(Judge(f, Room(79.0, 0.0, 79.0)), FootprintVerdict::Refuse) << "no swap: as before";
+    EXPECT_EQ(Judge(f, withSwap(Room(79.0, 0.0, 79.0), 50.0)), FootprintVerdict::Swaps) << "79 of RAM + 50 of swap holds the low end 80";
+    EXPECT_EQ(Judge(f, withSwap(Room(40.0, 0.0, 40.0), 30.0)), FootprintVerdict::Refuse) << "even the low end 80 is over RAM + swap (70)";
+    EXPECT_EQ(Judge(f, withSwap(Room(120.0, 0.0, 120.0), 50.0)), FootprintVerdict::Warn) << "the estimate fits in RAM: no swap expected";
+    EXPECT_EQ(Judge(f, withSwap(Room(200.0, 0.0, 200.0), 50.0)), FootprintVerdict::Fits);
+    const SwapExpectation e=ExpectSwap(100.0, withSwap(Room(80.0, 20.0, 80.0), 50.0));   // RAM room 60, estimate 100: 40 expected to swap
+    EXPECT_DOUBLE_EQ(e.bytes, 40.0);
+    EXPECT_DOUBLE_EQ(e.share, 40.0/120.0) << "of the working set: own 20 + estimate 100";
+    EXPECT_NE(e.line.find("on a metered box, size up or cut the peak"), std::string::npos) << e.line;
+    EXPECT_FALSE(ExpectSwap(100.0, Room(80.0, 20.0, 80.0)).Swaps()) << "no swap, nothing expected on it";
+}
+
+// LiCoO2 PBE k222's L89 look past on the day-23 box (16 GB swapfile): needs 20.46-39.34 GB (estimate 26.23 GB), RAM room 16.57 GB.  It was
+// REFUSED and stopped the run; on RAM + swap it is built and runs on the swap, with 9.66 GB expected there.
+TEST(AuditFootprint, LiCoO2sL89LookPastFitsInRAMPlusSwapAndWarns)
+{
+    constexpr double GB=1.0e9;
+    AuditFootprint f; f.cal={.eta=1.0, .kappa=0.0, .bandLow=0.78, .bandHigh=1.50}; f.estimate=26.23*GB;
+    ResourceRoom box=Room(29.63*GB, 13.05*GB, 16.20*GB);
+    EXPECT_EQ(Judge(f, box), FootprintVerdict::Refuse) << "on RAM alone, as the box refused it";
+    box.swap={16.0*1073741824.0, "SwapTotal (/proc/meminfo)"};
+    EXPECT_EQ(Judge(f, box), FootprintVerdict::Swaps);
+    EXPECT_NEAR(ExpectSwap(f.estimate, box).bytes, (26.23-16.58)*GB, 0.02*GB);
+}
+
+// THE SWAP FIGURE is deterministic: SwapTotal, capped by the nearest cgroup memory.swap.max ("max" = no cap).
+TEST(AuditFootprint, TheSwapAllowanceIsSwapTotalCappedByTheCgroup)
+{
+    EXPECT_DOUBLE_EQ(*ParseSwapTotal("MemTotal: 100 kB\nSwapTotal:       16777212 kB\nSwapFree: 5 kB\n"), 16777212.0*1024.0);
+    EXPECT_FALSE(ParseSwapTotal("MemTotal: 100 kB\n").has_value());
+    {
+        MockTree t("/job", 1000000.0, {{"/job/memory.high", "8000000000\n"}, {"/job/memory.swap.max", "max\n"}});
+        t.Put("proc/meminfo", "MemTotal:       14000000 kB\nMemAvailable:    6000000 kB\nSwapTotal:       16777212 kB\n");
+        const SwapAllowance s=QuerySwapAllowance(t.src);
+        EXPECT_DOUBLE_EQ(s.bytes, 16777212.0*1024.0) << s.source;
+        EXPECT_DOUBLE_EQ(QueryResourceRoom(t.src).Ceiling(), QueryResourceRoom(t.src).Fixed()+s.bytes);
+    }
+    {
+        MockTree t("/job", 1000000.0, {{"/job/memory.high", "8000000000\n"}, {"/memory.swap.max", "2000000000\n"}});
+        t.Put("proc/meminfo", "MemTotal:       14000000 kB\nMemAvailable:    6000000 kB\nSwapTotal:       16777212 kB\n");
+        const SwapAllowance s=QuerySwapAllowance(t.src);
+        EXPECT_DOUBLE_EQ(s.bytes, 2.0e9) << "the nearest cgroup cap up the tree binds: " << s.source;
+    }
+    {
+        MockTree t("/job", 1000000.0, {{"/job/memory.high", "8000000000\n"}});
+        EXPECT_DOUBLE_EQ(QuerySwapAllowance(t.src).bytes, 0.0) << "no SwapTotal: no swap";
+    }
+}

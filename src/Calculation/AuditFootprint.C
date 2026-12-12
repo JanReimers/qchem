@@ -154,6 +154,19 @@ struct MemoryBudget
     std::string source;   //!< "cgroup memory.high (<path>)" | "cgroup memory.max (<path>)" | "MemTotal (/proc/meminfo)"
 };
 MemoryBudget QueryMemoryBudget(const MemorySources& = {});
+//! \brief THE SWAP a run may grow into beyond RAM (user ruling 2026-12-12: "We added swap to the vm image a while ago, for precisely this
+//! reason").  DETERMINISTIC, as the fixed room is: /proc/meminfo's SwapTotal, capped by the nearest cgroup memory.swap.max when one is set
+//! (never what happens to be free: the same input on the same machine gets the same refusal).  Swap is a SAFETY NET, NOT A PLAN (user,
+//! 2026-12-12: "Running slowely with constant thrashing, is very inefficient for a vm that is charged by the hour"): a refusal reads RAM +
+//! swap (\c ResourceRoom::Ceiling), and anything expected to use the swap WARNS AND RUNS saying how much (\c ExpectSwap).
+struct SwapAllowance
+{
+    double      bytes  = 0.0;
+    std::string source;   //!< "SwapTotal (/proc/meminfo)" | "... capped by cgroup memory.swap.max (<path>)" | "no swap"
+};
+SwapAllowance QuerySwapAllowance(const MemorySources& = {});
+//! SwapTotal from /proc/meminfo text, in bytes; nothing if the line is absent.
+std::optional<double> ParseSwapTotal(const std::string& meminfo);
 //! MemTotal from /proc/meminfo text, in bytes; nothing if the line is absent.
 std::optional<double> ParseMemTotal(const std::string& meminfo);
 //! A cgroup v2 limit file's value: bytes, or nothing for "max" (no limit).  Throws on text that is neither.
@@ -182,7 +195,11 @@ struct ResourceRoom
     double          ownBytes = 0.0;     //!< this process's resident non-file memory when the room was read
     std::string     ownSource;          //!< "RssAnon + RssShmem (/proc/self/status)", or why it is 0
     AvailableMemory live;               //!< the live, cache-fixed figure: warn only
-    double Fixed() const {return limit.bytes>ownBytes ? limit.bytes-ownBytes : 0.0;}   //!< what a refusal reads
+    SwapAllowance   swap;               //!< the swap beyond RAM (deterministic): the refusal's ceiling counts it, a use of it warns
+    double Fixed() const {return limit.bytes>ownBytes ? limit.bytes-ownBytes : 0.0;}   //!< the RAM room
+    //! \brief What a REFUSAL reads: the RAM room plus the swap (user ruling 2026-12-12; controller list, lane-s-memory-policy-inventory.md).
+    //! REFUSE ON RESOURCES only when a thing cannot finish on this machine at all; between RAM and RAM + swap it WARNS AND RUNS.
+    double Ceiling() const {return Fixed()+swap.bytes;}
     //! The tighter of the two: what a warning reads (the live figure is the smaller unless the scope's neighbours are idle).
     double Warn() const {return live.bytes<Fixed() ? live.bytes : Fixed();}
 };
@@ -190,9 +207,24 @@ ResourceRoom QueryResourceRoom(const MemorySources& = {});
 //! One line naming both figures and their sources, for a policy row's reason and a refusal's summary.
 std::string DescribeRoom(const ResourceRoom&);
 
-//! The three outcomes on resources: it fits; it MAY not (only the band's high end is over: warn and run); it CANNOT (even the low end is).
-//! REFUSE when the band's low end exceeds the FIXED room; WARN when its high end exceeds the tighter of the two (\c ResourceRoom::Warn).
-enum class FootprintVerdict { Fits, Warn, Refuse };
+//! \brief What a footprint of \a estimateBytes is expected to SWAP in \a room: the estimate beyond the RAM room (0 when it fits in RAM or there
+//! is no swap), its share of the run's working set (this run's own + the estimate), and the plain line every WARN AND RUN row on swap carries
+//! (user 2026-12-12: swap is a safety net; a metered VM pays for the thrashing by the hour).  The SLOWDOWN is not predicted: no calibration
+//! of swap-bound wall time exists yet (a box run that swaps would give one), and the line says so rather than guess.
+struct SwapExpectation
+{
+    double      bytes = 0.0;   //!< expected swap
+    double      share = 0.0;   //!< bytes / (own + estimate)
+    std::string line;          //!< "this run is expected to swap ...; on a metered box, size up or cut the peak"
+    bool Swaps() const {return bytes>0.0;}
+};
+SwapExpectation ExpectSwap(double estimateBytes, const ResourceRoom& room);
+
+//! The outcomes on resources: it fits; it MAY not fit in RAM (only the band's high end is over: warn and run); it is EXPECTED TO SWAP (its
+//! estimate is over the RAM room and the machine has swap: warn and run, naming the swap); it CANNOT (even the low end is over RAM + swap).
+//! REFUSE when the band's low end exceeds the CEILING (RAM room + swap, user ruling 2026-12-12; until then the RAM room alone); SWAPS when
+//! the estimate exceeds the RAM room with swap there to take it; WARN when the high end exceeds the tighter of the two RAM figures.
+enum class FootprintVerdict { Fits, Warn, Swaps, Refuse };
 FootprintVerdict Judge(const AuditFootprint&, const ResourceRoom&);
 
 //! The numbers a policy row and a refusal carry: the reference's sizes, the byte count, the calibration, the band, the estimate, and the
