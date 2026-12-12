@@ -242,6 +242,17 @@ TEST(BeckeMesh, SiteBlockPointsDecomposeAboutTheirOwnAtomAndNoOther)
 }
 
 //---------------------------------------------------------------------------------------------------
+// The site-adapted builder reads the recipe's DEGREE and no scheme: replacing the scheme is the policy layer's call (policy
+// InvariantAngularRule, SolidSetup), which also resolves an unset degree.  So an unset degree reaching the builder is a caller that skipped
+// the policy -- a broken invariant, thrown -- where the builder used to pick the Becke default itself (lane B 2026-12-12).
+TEST(BeckeMesh, TheSiteAdaptedBuilderRefusesAnUnresolvedAngularDegree)
+{
+    const UnitCell cell=SiPrimitive();
+    qcMesh::MeshParams mp=Recipe(); mp.angularDegree=0;
+    EXPECT_THROW((void)MakeMesh(cell, mp, Ops(cell), qcMesh::MeshInvariance::ImposedSymmetry), std::logic_error);
+}
+
+//---------------------------------------------------------------------------------------------------
 // The same, on the IMPOSED (site-adapted, W2b) build.  Its angular sets are built per orbit inside
 // MakeMesh(cell, mp, ops) and are not reproducible from outside, so only the RADIAL axis is asserted --
 // which is enough: the radii are what the wrapped coordinate destroyed.

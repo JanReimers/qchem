@@ -3342,6 +3342,7 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
         {   // the route changed after the setup: the raster now serves V_H alone, as a setup that chose Becke routes it
             sized->xcUniformFirst=false;
             ResolveRasterRouting(*sized, sized->opts.vxcFit);
+            ResolveInvariantAngularRule(*sized);   // policy InvariantAngularRule: the switched-to Becke mesh, if invariant, says its angular rule
         }
         const Lattice_3D lat=*itsImp->lat;
         const auto mol=itsImp->mol;
@@ -4529,6 +4530,7 @@ static std::shared_ptr<const SolidSetup> GeometryClientSetup(std::shared_ptr<con
             // The raster then serves V_H alone, as a setup that chose Becke routes it (lane A's RasterRouting): until 2026-11-26 a mesh switched
             // here kept the uniform route's HartreeXC field floor.
             if (toBecke) ResolveRasterRouting(*becke, becke->opts.vxcFit);
+            if (toBecke) ResolveInvariantAngularRule(*becke);   // policy InvariantAngularRule: the switched-to Becke mesh, if invariant, says its angular rule
             const double target=setup->opts.accuracy.eps;   // per matrix element on this consumer (GridAccuracy::Target)
             if (!setup->rastersResolved) becke->quadratureMesh=qcMesh::BeckeEntryRung(becke->quadratureMesh, target, setup->opts.solid.beckeLadder);
             const auto& b=setup->opts.solid.beckeLadder;

@@ -722,6 +722,58 @@ TEST(SolidSetup, AFreeRunsUnstatedQuadratureMeshIsPlainUnlessALittleGroupRespons
     }
 }
 
+// POLICY InvariantAngularRule (lane B 2026-12-12; moved out of the mesh library, OOD row "A stated angular rule ... REPLACED in the library"): an
+// invariant Becke mesh cannot honour a Lebedev / GaussLegendre scheme, so the site-adapted rule of the same degree stands in.  The decision is
+// the setup's and files a row on EVERY run that meets it, naming the scheme replaced, the degree and which user choice caused it (an imposed
+// group, or a free run's symmetric numerics); a plain Becke mesh and a uniform route file none.  An unset degree is resolved in the same row.
+TEST(SolidSetup, AnInvariantBeckeMeshNamesTheAngularRuleItReplacesAndWhy)
+{
+    const auto si=Materials::Get("Si_diamond");
+    auto resolve=[&](const std::string& tag, qcMesh::MeshParams mesh, bool imposed, std::optional<bool> symmetric)
+    {
+        RunOptions o; o.solid.densityEcut=20.0; o.quadratureMesh=mesh; o.imposeSymmetry=imposed; o.solid.quadratureMeshSymmetric=symmetric;
+        std::shared_ptr<const SolidSetup> s;
+        { report::Run run(tag);
+          s=SolidSetup::Resolve(Lattice_3D(*si.cell, ivec3_t(1,1,1)), GaussianBasisRecipe{.data=BasisSetData::SIPP}, o); }
+        return std::make_pair(s, PolicyRows(tag, "InvariantAngularRule"));
+    };
+    const qcMesh::MeshParams becke=qcMesh::BeckeXCParams();   // degree 29: a Lebedev rule
+    ASSERT_EQ(becke.angular, qcMesh::AngularKind::Lebedev);
+    {
+        const auto [s, rows]=resolve("angrule imposed", becke, true, std::nullopt);
+        ASSERT_EQ(rows.size(), 1u) << "an imposed Becke mesh: one row";
+        const auto& d=rows[0]["detail"];
+        EXPECT_EQ(d.value("replaced",""), "Lebedev") << rows[0].dump();
+        EXPECT_EQ(d.value("degree",0), becke.angularDegree) << rows[0].dump();
+        EXPECT_EQ(d.value("because",""), "imposed symmetry") << rows[0].dump();
+        EXPECT_TRUE(d.value("recipeStated",false)) << "the deck stated the recipe, so the row is a warning" << rows[0].dump();
+        EXPECT_NE(rows[0].value("decided","").find("site-adapted invariant angular rule of degree "+std::to_string(becke.angularDegree)), std::string::npos) << rows[0].dump();
+    }
+    {
+        const auto [s, rows]=resolve("angrule free symmetric", becke, false, true);
+        ASSERT_EQ(rows.size(), 1u) << "a free run with symmetric numerics builds the invariant mesh too";
+        EXPECT_EQ(rows[0]["detail"].value("because",""), "symmetric numerics") << rows[0].dump();
+    }
+    {
+        qcMesh::MeshParams gl=becke; gl.angular=qcMesh::AngularKind::GaussLegendre; gl.angularDegree=0;
+        const auto [s, rows]=resolve("angrule imposed unset degree", gl, true, std::nullopt);
+        ASSERT_EQ(rows.size(), 1u);
+        EXPECT_EQ(rows[0]["detail"].value("replaced",""), "GaussLegendre") << rows[0].dump();
+        EXPECT_TRUE(rows[0]["detail"].value("degreeWasUnset",false)) << rows[0].dump();
+        EXPECT_GT(s->quadratureMesh.angularDegree, 0) << "the policy resolved the unset degree: the builder never sees one";
+        EXPECT_EQ(rows[0]["detail"].value("degree",0), s->quadratureMesh.angularDegree) << rows[0].dump();
+    }
+    {
+        const auto [s, rows]=resolve("angrule free plain", becke, false, false);
+        EXPECT_FALSE(s->InvariantQuadratureMesh());
+        EXPECT_TRUE(rows.empty()) << "a plain Becke mesh honours its scheme: no row";
+    }
+    {
+        const auto [s, rows]=resolve("angrule imposed uniform", qcMesh::MeshParams{.cellKind=qcMesh::UnitCellKind::Uniform}, true, std::nullopt);
+        EXPECT_TRUE(rows.empty()) << "a uniform route has no angular rule to replace";
+    }
+}
+
 // THE HOUSE FORM (OOD [G5] (d), lane A 2026-12-04): a solid's refusal names the DECK keys a user states, not C++ fields, and says how to
 // fix it.  Each case below is cheap (refused before a basis is built).
 TEST(SolidSetup, ARefusalNamesTheDeckKeysAndHowToFixIt)

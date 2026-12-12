@@ -244,6 +244,27 @@ static void ResolveXCRoute(SolidSetup& s, const qcMesh::MeshParams& asked, const
                    +": the point-count selector picks ("+counts+", uniform must win by "+std::to_string(policy::kUniformMargin)+"x)");
 }
 
+void ResolveInvariantAngularRule(SolidSetup& s)
+{
+    qcMesh::MeshParams& m=s.quadratureMesh;
+    if (s.planeWave || m.cellKind!=qcMesh::UnitCellKind::Becke || !s.InvariantQuadratureMesh()) return;
+    const bool degreeUnset = m.angularDegree<=0;
+    if (degreeUnset) m.angularDegree=qcMesh::BeckeXCParams().angularDegree;   // the calibrated Becke degree (qcMesh XCPolicy)
+    const std::string scheme = m.angular==qcMesh::AngularKind::Lebedev ? "Lebedev" : m.angular==qcMesh::AngularKind::GaussLegendre ? "GaussLegendre" : "radial-only";
+    const std::string L=std::to_string(m.angularDegree);
+    // A STATED recipe's scheme is the user's, so not honouring it is a warning; the calibrated recipe's scheme was the code's own pick.
+    const bool recipeStated = s.opts.quadratureMesh && s.opts.quadratureMesh->cellKind!=qcMesh::UnitCellKind::Auto && !s.opts.quadratureMeshKindOnly;
+    const std::string because = s.imposed ? "imposed symmetry (the density is averaged over the ops' orbits)"
+                                          : "symmetric numerics on a FREE run (solid.meshSymmetric; the density is not averaged)";
+    const std::string decided="the site-adapted invariant angular rule of degree "+L+", in place of the recipe's "+scheme+" rule";
+    const std::string reason = because+": each site's angular set must be invariant under the site's own group, which a "+scheme+" rule is "
+        "not in general, so the invariant rule of the same degree stands in (a pilot that climbs this mesh climbs that degree)"
+        +(degreeUnset ? "; the recipe's degree was unset, so it is the calibrated Becke degree "+L : std::string());
+    report::json detail={{"replaced", scheme}, {"degree", m.angularDegree}, {"because", s.imposed ? "imposed symmetry" : "symmetric numerics"},
+                         {"recipeStated", recipeStated}, {"degreeWasUnset", degreeUnset}};
+    policy::Report("InvariantAngularRule", decided, recipeStated ? policy::Verdict::Warn : policy::Verdict::Choose, reason, std::nullopt, detail);
+}
+
 void ResolveRasterRouting(SolidSetup& s, Hamiltonian::VxcFit asked)
 {
     using Hamiltonian::VxcFit; using BasisSet::PlaneWave::RasterFields;
@@ -946,6 +967,7 @@ std::shared_ptr<SolidSetup> SolidSetup::Decide(const Lattice_3D& lat, std::share
         // THE RASTER'S FIELDS (policy RasterRouting): which terms the GPW raster gathers decides the pair routing's field floor.
         if (!s->planeWave) ResolveRasterRouting(*s, opts.vxcFit);
     }
+    ResolveInvariantAngularRule(*s);   // policy InvariantAngularRule: an invariant Becke mesh's angular rule, said
 
     // DECISION 2 -- the spin bookkeeping.  multiplicity -> (nUp,nDown), with the parity check that catches
     // a singlet asked of an odd electron count BEFORE integer division silently empties a channel.

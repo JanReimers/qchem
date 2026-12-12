@@ -667,21 +667,15 @@ qcMesh::Mesh MakeMesh(const UnitCell& cell, const qcMesh::MeshParams& mp, const 
     }
 
     // BECKE kind: site-adapted, invariant by construction (W2b) -- the rest of this function.
-    // D5 (anchor batch, 2026-10-21): the ANGULAR request, resolved and said.  The site-adapted builder consumes only the
-    // DEGREE: a stated scheme (Lebedev / GaussLegendre) cannot be honoured under the site groups and is REPLACED by the
-    // invariant rule of the same degree -- said as a warning naming its CAUSE (an imposed symmetry, or a free run's symmetric
-    // numerics: two different user choices).  Said at every build: it is this build's fact, and the console is the run sequence
-    // (a process-wide warn-once flag was a mutable static, and it named "imposed symmetry" on free runs too; 2026-11-29).  An UNSET
-    // degree (<= 0) takes the calibrated Becke default.
-    const int L = mp.angularDegree>0 ? mp.angularDegree : 29;   // 29 = qcMesh::BeckeXCParams' calibrated default (qcMesh XCPolicy, not imported here)
-    std::cout<<"[Becke grid] ⚠ "<<(why==qcMesh::MeshInvariance::ImposedSymmetry ? "imposed symmetry"
-                                     : "FREE run, symmetric numerics (solid.meshSymmetric; the density is not averaged)")
-             <<": the requested "<<(mp.angular==qcMesh::AngularKind::Lebedev ? "Lebedev" : "GaussLegendre")<<" angular rule"
-             <<(mp.angularDegree>0 ? "" : " (degree unset -> the Becke default)")
-             <<" is REPLACED by the site-adapted invariant rule of degree "<<L<<std::endl;
-    // ...and the same fact one level into the caller's report scope (the console line alone left a saved record without it).
-    qchem::report::Set("angularRequested", mp.angular==qcMesh::AngularKind::Lebedev ? "Lebedev" : "GaussLegendre");
-    qchem::report::Set("angularReplacedBecause", why==qcMesh::MeshInvariance::ImposedSymmetry ? "imposed symmetry" : "free run, symmetric numerics");
+    // The ANGULAR part is the invariant rule each site's group admits at the recipe's DEGREE: a Lebedev / GaussLegendre scheme is not
+    // invariant under a general site group, so this builder reads the degree and no scheme.  That substitution is a POLICY, decided and
+    // said by the caller's policy layer (policy InvariantAngularRule, qchem::ResolveInvariantAngularRule in SolidSetup; it moved there
+    // 2026-12-12 from a warning printed here, OOD row "A stated angular rule ... REPLACED in the library").  An unset degree is resolved
+    // there too, so one reaching here is a caller that skipped the policy: a broken invariant.
+    const int L = mp.angularDegree;
+    if (L<=0)
+        throw std::logic_error("MakeMesh(cell, ops): the site-adapted Becke mesh needs a resolved angular degree, got "+std::to_string(L)+
+                               " (the policy layer resolves an unset one: policy InvariantAngularRule)");
 
     // Priced with the rest of the imposed build (1.1(b)); stopped explicitly just before the Becke build, which has its own bucket.
     auto angTimer = std::make_unique<qchem::report::Timed>("setup: site-adapted angular sets (W2b)");
