@@ -43,7 +43,7 @@ public:
     virtual std::ostream& Write    (std::ostream&) const=0;
     virtual std::string   RadialID () const=0; // For creating keys into cache database.
     virtual std::string   Name     () const=0;
-    // (No EmitRadialReport here -- V1.14: an exponent shell ANNOUNCES its exponents at its own construction;
+    // (No EmitRadialReport here -- V1.14: an ExponentSet ANNOUNCES its exponents at its own construction;
     //  nobody tells it to.  See ExponentialEvaluator::Announce.)
     // Helper functions for range based loops.
     iv_t indices(             ) const {return iv_t(size_t(0),size());} 

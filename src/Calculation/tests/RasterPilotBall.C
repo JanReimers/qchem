@@ -17,7 +17,7 @@ constexpr double kHartree=1e2;   // the Hartree term's magnitude on these cells 
 RateReading R(double c1, double c2, double d) {return {c1, c2, d, BallClimb::AtRoundoff(d, kHartree)};}
 }
 
-// The model recovers the rate it was built from: two doubling shells of T(C) = A e^{-bC}.
+// The model recovers the rate it was built from: two doubling annuli of T(C) = A e^{-bC}.
 TEST(BallClimb, TheTailModelRecoversAKnownRate)
 {
     const double A=7.0, b=2.5;
@@ -91,7 +91,7 @@ TEST(BallClimb, AReadingAtRoundoffFitsNoRate)
     EXPECT_FALSE(ProposeRate({R(4,8,9.11e-4), R(8,16,1.4e-14)}, 4.0, BallClimb::Rules(4e-5)).model);
 }
 
-// The tail estimate from one shell and a rate: the geometric tail over the doubling rungs, in the model's form.
+// The tail estimate from one annulus and a rate: the geometric tail over the doubling rungs, in the model's form.
 TEST(BallClimb, TheTailEstimateCompletesTheAnnulus)
 {
     const double A=3.0, b=1.0;

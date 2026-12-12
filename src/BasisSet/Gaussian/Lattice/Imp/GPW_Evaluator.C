@@ -3,7 +3,7 @@ module;
 #include <cassert>
 module qchem.BasisSet.Gaussian.Lattice.GPW_Evaluator;
 import std.compat;
-import qchem.BasisSet.AoLMultipletSource;  // the shell table: each centre's own most diffuse exponent (D12)
+import qchem.BasisSet.AoLMultipletSource;  // the LMultiplet table: each centre's own most diffuse exponent (D12)
 import qchem.Diagnostics;                     // the ONE diagnostics registry (D-ENV)
 import qchem.Blaze;       // rvec_t, rmat_t, rsmat_t, blazem::zeroH<dcmplx>
 import qchem.Vector3D;    // vec3_t + rvec3_t / rvec3vec_t arithmetic (r - R, componentwise add)
@@ -158,7 +158,7 @@ GPW_Evaluator::GPW_Evaluator(std::shared_ptr<const BasisSet::Real_BS> mol, const
     }
 
     // THERE IS NO CUT IN r SPACE -- Gibbs ringing is like a wrecking ball (user pin; doc/Pins.md pin 1): every lattice sum is an eps-CONVERGED SERIES enumerated
-    // INSIDE the molecular seam per shell pair (1E matrices, analytic KB, collocation) -- no radius
+    // INSIDE the molecular seam per LMultiplet pair (1E matrices, analytic KB, collocation) -- no radius
     // parameter exists.  The ONE remaining explicit image list is the INTERNAL Bloch-orbital set for
     // Eval/EvalGradient + the mesh-path KB quadrature, DERIVED from the same eps-screen: a single orbital
     // reaches sqrt(-ln eps/alpha_min) and its centre sits within a cell span of any evaluation point, so
@@ -198,7 +198,7 @@ GPW_Evaluator::GPW_Evaluator(std::shared_ptr<const BasisSet::Real_BS> mol, const
                 if (c==itsCentre.size()) { itsCentre.push_back(sh.center); itsCentreReach.push_back(reach); }
                 else itsCentreReach[c]=std::max(itsCentreReach[c], reach);
             }
-        else                                         // no shell table: every atom at the global reach (the old screen)
+        else                                         // no LMultiplet table: every atom at the global reach (the old screen)
             for (const Site& a : cell.Sites()) { itsCentre.push_back(a.R); itsCentreReach.push_back(itsMaxReach); }
     }
     double imageBound=0.0;
@@ -212,7 +212,7 @@ GPW_Evaluator::GPW_Evaluator(std::shared_ptr<const BasisSet::Real_BS> mol, const
 
 // Out of line (the class is polymorphic and the dtor is the key function).  It used to hand this block's
 // ladder-shaped collocation STREAMS back to a global point budget (doc/GPWPlan.md 0.5(b)); the value cache
-// is gone (doc/CollocationRewritePlan.md step 7) and its replacement -- the (shell pair, offset) task list --
+// is gone (doc/CollocationRewritePlan.md step 7) and its replacement -- the (LMultiplet pair, offset) task list --
 // is a few hundred kB of pure geometry with nothing to refund, so there is nothing left to release.
 GPW_Evaluator::~GPW_Evaluator() = default;
 
@@ -1066,7 +1066,7 @@ cvec3vec_t GPW_Evaluator::EvalGradient(const rvec3_t& r) const
     return v;
 }
 
-// The periodic 1E matrices: analytic lattice sums, eps-CONVERGED inside the molecular seam (per-shell-pair
+// The periodic 1E matrices: analytic lattice sums, eps-CONVERGED inside the molecular seam (per-LMultiplet-pair
 // internal enumeration -- the SAME screen the density collocation uses, so the two are ONE scheme by
 // construction: the screened-complete Bloch operator).  S is PSD to eps << lambda_min (the screen drops
 // only sub-eps terms of the exact PSD Gram).  KineticMatrix is <p^2> (no 1/2 -- the Hamiltonian applies

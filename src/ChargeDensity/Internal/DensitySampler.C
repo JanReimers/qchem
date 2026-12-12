@@ -175,7 +175,7 @@ public:
     //! \f$\int w_A f\f$ per site over the INJECTED quadrature's mesh; empty when none was injected (or it
     //! has no site blocks -- a uniform grid has no atomic basins).  Ask, do not assume.  The MnO campaign's
     //! point probe (\f$m(r)\f$ 0.7 bohr off the nucleus, a spin DENSITY along one direction of an anisotropic
-    //! d shell) is what the integrated moment built on this replaced -- doc/OpenWork.md Step 0a.
+    //! d NLManifold) is what the integrated moment built on this replaced -- doc/OpenWork.md Step 0a.
     //! PARTITION CAVEAT: Becke fuzzy basins are a CHOICE; the partition-free definition is R. F. W. Bader's
     //! QTAIM zero-flux basin, a wanted future feature.  The consumer reports which partition produced it.
     rvec_t SiteIntegrals(const rvec_t& f) const override;
@@ -890,7 +890,7 @@ private:
 };
 
 //! \brief THE MULTIPOLE CHANNELS as a fit space (FittedVxc's retirement, lane S 2026-11-15): the site multipole expansion on the atom-centred
-//! XC mesh it was built from (the transforms the retired \c MultipoleFit_IBS had, without the basis): coefficients c = moments(w x) / shell weight,
+//! XC mesh it was built from (the transforms the retired \c MultipoleFit_IBS had, without the basis): coefficients c = moments(w x) / RadialSphere weight,
 //! and back at the points by the radial splines, R x = Synthesize(c).  A dual pair, not an orthogonal projection, so R is NOT self-adjoint
 //! in w: it serves the fitted-potential cell (Matrix = inner.Matrix(R v), target W) and refuses the projected one (\c AtPoints throws:
 //! multipole x P rho is an open X cell of VxcProductSpace).
@@ -906,7 +906,7 @@ public:
 private:
     std::shared_ptr<const qcMesh::SiteMultipoles> itsSites;
     BasisSet::FitQuadrature itsPoints;
-    rvec_t itsDiagonal;   //!< each channel's shell weight
+    rvec_t itsDiagonal;   //!< each channel's RadialSphere weight
 };
 
 //! \brief THE FITTED-POTENTIAL CELL on a point set (target W; V-XC-ONE-TERM step 6, and FittedVxc's retirement): XC of rho[D] at the inner

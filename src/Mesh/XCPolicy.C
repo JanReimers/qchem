@@ -65,7 +65,7 @@ export namespace qchem::qcMesh
 //! Si (partition between IDENTICAL atoms) sits between.  The prediction that ionic would be the most
 //! forgiving, being made of near-spherical closed-shell ions, is REFUTED -- it is the least.  The codebase
 //! already recorded the mechanism (\c src/Structure/tests/MolecularMeshTests.C: "the fuzzy Voronoi switching
-//! shell is angular-quadrature limited"); the site-asphericity framing simply ignored it.
+//! layer is angular-quadrature limited"); the site-asphericity framing simply ignored it.
 //!
 //! \note A cheap a-priori RADIAL check does work, but not the obvious one.  Counting radial nodes inside the
 //! sharpest density feature rates \c nRadial=20 as comfortable where measurement puts it 4-50x out -- MHL
@@ -129,7 +129,7 @@ struct BeckeLadderCalibration
     double angularError53=6.0e-6;   //!< max|dH_xc| of the rotated Lebedev rule at degree 53 (the worst measured angle)
     double angularFactor =0.4;      //!< its fall per 6 degrees.  ROUGH: the measured sNormDH series reads 0.17, 0.39, 0.60, 0.50
     double radialError100=2.3e-7;   //!< max|dH_xc| of nR 100, on both materials
-    double radialFactor  =0.1;      //!< its fall per 20 radial shells: the smooth sNormDH series on both materials
+    double radialFactor  =0.1;      //!< its fall per 20 RadialSpheres: the smooth sNormDH series on both materials
     double radialShare   =0.1;      //!< the share of the target the radial error may take, so the entry rung's error stays angular
     //! \brief The rigid rotation of a default or ladder rule (\c MeshParams::angRot).  An octahedral rule on the cubic axes aliases a cubic
     //! site's own harmonics: 3-4x worse than GL at equal degree (MnO L 47 6.3e-5, LiF 1.0e-4), rotated 7-8e-6.  0.5 has NO theory behind it: at

@@ -101,7 +101,7 @@ static BasisSet::Real_BS* BuildBasis(const RunOptions& opts, int Z, const Electr
 {
     // Explicit pool: build from the EC (which fixes the angular irreps), NOT the nuclear Z -- the
     // Factory(Spec,Z) overload treats Z as an electron count, so for an ion that would over-populate the
-    // angular irreps (e.g. a 1-electron hydrogenic ion would gain p/d shells).
+    // angular irreps (e.g. a 1-electron hydrogenic ion would gain p/d LMultiplets).
     // Independent per-l exponent lists -- highest precedence (the generator's per-l validation path).
     if (!opts.atom.exponentsByL.empty())
     {
@@ -149,8 +149,8 @@ AtomCalculation::AtomCalculation(BuildOnly, std::shared_ptr<const AtomSetup> set
     itsSizesAMesh = itsDFT || itsSetup->PseudoAtom();
     itsAccelType = itsSetup->accelerator;   // until a schedule stage admits its own
     ResolveGrids();
-    // The basis is NOT built here: BuildGraph builds it INSIDE an open run report's "basis" scope, so the shells'
-    // exponents are announced by the shells themselves as they are constructed (V1.14).
+    // The basis is NOT built here: BuildGraph builds it INSIDE an open run report's "basis" scope, so the ExponentSets'
+    // exponents are announced by the ExponentSets themselves as they are constructed (V1.14).
 }
 
 AtomCalculation::~AtomCalculation()
@@ -194,7 +194,7 @@ void AtomCalculation::BuildGraph()
     namespace rpt = qchem::report;
 
     // The `basis` section is ASSEMBLED across layers, and since V1.14 it spans the basis's whole LIFE in this
-    // run: the FIRST Converge BUILDS the basis (each exponent shell announces its own basis.exponents row as it is
+    // run: the FIRST Converge BUILDS the basis (each ExponentSet announces its own basis.exponents row as it is
     // constructed -- nobody asks it to), the orchestrator stamps the scalars and asks for the conditioning
     // report (basis.perIrrep, removed, conditioning).  The HAMILTONIAN is built OUTSIDE
     // it, in its own context "hamiltonian" (user rulings 2026-11-02, 2026-11-04: the caller sets the context, the callee

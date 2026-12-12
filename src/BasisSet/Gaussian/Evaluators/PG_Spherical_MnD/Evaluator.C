@@ -22,7 +22,7 @@ export namespace qchem::BasisSet::Gaussian::Evaluators::PG_Spherical_MnD
 namespace Cart = ::qchem::BasisSet::Gaussian::Evaluators::PG_Cart_MnD;
 
 // Flattened spherical components.  Each is one real solid harmonic on one radial: the radial (shared
-// with the same shell's other m's) plus that harmonic's Cartesian-monomial expansion.
+// with the same LMultiplet's other m's) plus that harmonic's Cartesian-monomial expansion.
 struct SphData
 {
     struct Component { const Cart::GaussianRF* radial; std::vector<qchem::Math::CartTerm> terms; };
@@ -199,7 +199,7 @@ public:
     // Cartesian group kernel (GaussianRF::Repulsion4CGroupBlock) ONCE per LContractionGroup quartet over the members' full monomial lists,
     // then transform each member quartet with the four solid-harmonic matrices and the four norms: the L2 shape of the 3-centre blocks.
     // The same integrals summed in another order, so every element is FourC's to roundoff (tests/M_ERI4Blocks.C), not bit for bit.
-    //! A SHELL (LMultiplet) QUARTET: \a out[((a*nb+b)*nc+c)*nd+d] is FourC(a0+a, eB, b0+b, eC, c0+c, eD, d0+d) to roundoff.  Each of a0..
+    //! An LMultiplet QUARTET: \a out[((a*nb+b)*nc+c)*nd+d] is FourC(a0+a, eB, b0+b, eC, c0+c, eD, d0+d) to roundoff.  Each of a0..
     //! must start an LMultiplet of na.. harmonics; THROWS otherwise.
     void FourCBlock(size_t a0,size_t na,const NR_Evaluator& eB,size_t b0,size_t nb,
                     const NR_Evaluator& eC,size_t c0,size_t nc,const NR_Evaluator& eD,size_t d0,size_t nd,double* out) const;

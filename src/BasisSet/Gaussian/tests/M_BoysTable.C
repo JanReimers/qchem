@@ -3,7 +3,7 @@
 // The Boys F_j(T) lookup table (AuxillaryFJ::theLookUp[121][23]) serves jmax <= 16.  Its bound is checked ONCE, at
 // construction, and an over-range jmax THROWS (CLAUDE.md "Where to check, and with what"; OpenWork row "Fixed-size
 // tables indexed by a runtime L are guarded by ASSERT only", 2026-11-04).  Before, an assert (dead in Release, and
-// looser than the table: it let jmax reach 20) was the only guard, so four h shells would have read past the table.
+// looser than the table: it let jmax reach 20) was the only guard, so four h LMultiplets would have read past the table.
 #include "gtest/gtest.h"
 #include <cmath>
 #include <stdexcept>

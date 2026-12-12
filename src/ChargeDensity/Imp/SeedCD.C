@@ -170,7 +170,7 @@ SeedCD::SeedCD(std::shared_ptr<const BasisSet::cFIT_CD_ABS> fitBasis, const Unit
 // iteration-1 m_stag collapse -- doc/SymmetryUpgradePlan.md; gate GPW_SCF.MnOSeedVxcMirrorOnBeckeMesh).
 // Each radial table has compact support [0, Rmax] (RadialDensity clamps to 0 beyond its last node), so the
 // lattice-image sum is FINITE and EXACT: the per-axis image window is |f_j - n_j| <= Rmax*sqrt((A^T A)^-1_jj)
-// (the interplanar-spacing relation MakePeriodicBeckeMesh's shell floor uses), and the only truncation is
+// (the interplanar-spacing relation MakePeriodicBeckeMesh's image-layer floor uses), and the only truncation is
 // the table's own support -- no distance cut.
 //
 // The per-image visitor: every lattice image of atom \a i whose support ball reaches \a r.

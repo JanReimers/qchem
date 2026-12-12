@@ -18,7 +18,7 @@
 //   (3) DOES A 2x2x2 SUPERCELL CARRY THE 1x1x1 MESH, EIGHT TIMES?  The infinite crystal is identical in
 //       both settings, the recipe does not depend on the cell, and every point is wrapped -- so folded
 //       back into the PRIMITIVE cell the two meshes must coincide point-for-point and weight-for-weight.
-//       (The eps-converged image series is gathered in cell shells whose geometry differs between the
+//       (The eps-converged image series is gathered in cell layers whose geometry differs between the
 //       settings, so weights agree to the series' own eps, not bitwise.)
 //
 // The corner atom (Si at frac (0,0,0)) is the atom this file exists to clear: past bugs came from cell
@@ -210,12 +210,12 @@ TEST(BeckeMesh, FreeSiteBlockIsItsOwnAtomsProductGridWrappedIntoTheCell)
     }
 
     // THE CORNER ATOM IS NOT SPECIAL.  Si's two sites are symmetry-equivalent, so their blocks must be
-    // the same size and carry the same radial shells; the recorded 199-vs-49 asymmetry was the wrapping.
+    // the same size and carry the same RadialSpheres; the recorded 199-vs-49 asymmetry was the wrapping.
     const size_t n0=m.SiteEnd(0)-m.SiteBegin(0), n1=m.SiteEnd(1)-m.SiteBegin(1);
     EXPECT_EQ(n0, n1) << "the corner atom's block is a different size from the interior atom's";
     EXPECT_EQ(Decompose(L,m,0,R[0],nodes,nullptr).nRadii,
               Decompose(L,m,1,R[1],nodes,nullptr).nRadii)
-        << "the corner atom carries a different set of radial shells from the interior atom";
+        << "the corner atom carries a different set of RadialSpheres from the interior atom";
 }
 
 //---------------------------------------------------------------------------------------------------
@@ -287,7 +287,7 @@ TEST(BeckeMesh, ImposedSiteBlockDecomposesOntoTheRadialNodesOfItsOwnAtom)
 //
 // ⚠ THE WEIGHT METRIC IS ABSOLUTE, NOT RELATIVE, AND THAT IS THE WHOLE POINT.  The Becke partition
 // fraction \f$w_A\in[0,1]\f$ comes from an eps-CONVERGED image series (eps=1e-6), gathered in Chebyshev
-// CELL shells -- and a supercell's shell is 8 cells of the primitive one, with twice its interplanar
+// CELL layers -- and a supercell's layer is 8 cells of the primitive one, with twice its interplanar
 // floor.  So the two settings truncate the same convergent series at different places and agree to
 // ABSOLUTE eps, by construction.  A per-point RELATIVE comparison is therefore meaningless in the far
 // tail, and measurably so: the worst relative deviation here is 9.6% -- on a point whose weight is

@@ -79,12 +79,12 @@ void AddSolidKeys(StateFingerprint& fp, const rmat3d_t& M, const BasisSet::Compl
     }
     fp.refuseStr["basis.family"]=id.orbitalBasis;
     if (id.orbitalBasis=="planeWave")
-        // A PLANE-WAVE basis has no shells: its functions are the G-vectors with |k+G|^2/2 < Ecut, so the cutoff -- with the cell
+        // A PLANE-WAVE basis has no LMultiplets: its functions are the G-vectors with |k+G|^2/2 < Ecut, so the cutoff -- with the cell
         // and each block's k and size, all REFUSE -- names them.  (OpenWork §3 "PW states cannot be saved", 2026-10-30.)
         fp.refuseNum["basis.planeWaveEcut"]={id.planeWaveEcut};
     else
     {
-        // The ORBITAL basis, shell by shell: every Bloch block is the Bloch sum of these shells (AoLMultipletSource's own contract), so
+        // The ORBITAL basis, LMultiplet by LMultiplet: every Bloch block is the Bloch sum of these (AoLMultipletSource's own contract), so
         // block 0 speaks for all of them.
         bs.ForEachBlock([&]<class U>(size_t i, const BasisSet::Orbital_1E_IBS<U>* b)
         {
@@ -140,7 +140,7 @@ void AddSolidKeys(StateFingerprint& fp, const rmat3d_t& M, const BasisSet::Compl
     for (const auto& [knob,on] : id.policy)    fp.warmStr[knob]=on ? "on" : "off";
 }
 
-//! A state written before C4 step 5 filed the functional, the atom positions and the shell centres under REFUSE and had no
+//! A state written before C4 step 5 filed the functional, the atom positions and the LMultiplet centres under REFUSE and had no
 //! pp.set (nor, before 2026-10-30, basis.family): move them to the class they belong to now, and take the run's pp.set for a state that never recorded one (its
 //! species string, still REFUSE, carries the q per element).  Additive: an old file keeps loading.
 StateFingerprint MigrateSolidFingerprint(StateFingerprint s, const StateFingerprint& now)

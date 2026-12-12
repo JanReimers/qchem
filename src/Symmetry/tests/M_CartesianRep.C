@@ -1,4 +1,4 @@
-// File: UnitTests/M_CartesianRep.C  Cartesian-shell representation matrices (stage 2a).
+// File: UnitTests/M_CartesianRep.C  Cartesian-LMultiplet representation matrices (stage 2a).
 #include <gtest/gtest.h>
 #include <vector>
 #include <array>
@@ -14,7 +14,7 @@ using namespace qchem::Symmetry::Molecule;
 static std::vector<IVec3> PMultiplet() { return {{1,0,0},{0,1,0},{0,0,1}}; }
 static std::vector<IVec3> DMultiplet() { return {{2,0,0},{0,2,0},{0,0,2},{1,1,0},{1,0,1},{0,1,1}}; }
 
-// For a p-shell the representation matrix is the operation matrix R itself (p ~ x,y,z).
+// For a p LMultiplet the representation matrix is the operation matrix R itself (p ~ x,y,z).
 TEST(CartesianRep, p_multiplet_equals_R)
 {
     rvec3_t z(0,0,1), y(0,1,0);
@@ -33,7 +33,7 @@ TEST(CartesianRep, identity_is_I)
         EXPECT_NEAR(D(i,j), (i==j)?1.0:0.0, 1e-12);
 }
 
-// Faithful representation: D(R1) D(R2) = D(R1 R2), checked on the d-shell.
+// Faithful representation: D(R1) D(R2) = D(R1 R2), checked on the d LMultiplet.
 TEST(CartesianRep, homomorphism_d_multiplet)
 {
     rvec3_t z(0,0,1), x(1,0,0);
@@ -48,13 +48,13 @@ TEST(CartesianRep, homomorphism_d_multiplet)
 }
 
 // d_{z2}-like component: under C2(z), every d monomial has even parity in (x,y) and is even
-// in z, so the whole d-shell is invariant (D = I) for C2(z).
+// in z, so the whole d LMultiplet is invariant (D = I) for C2(z).
 TEST(CartesianRep, d_multiplet_C2z_is_identity)
 {
     rvec3_t z(0,0,1);
     rmat_t D = CartesianLMultipletRep(DMultiplet()).Rep(Op::Cn(z,2).W);
     // C2(z): x->-x, y->-y, z->z.  xx,yy,zz,xy unchanged; xz->-xz, yz->-yz.
-    std::vector<double> diag = {1,1,1,1,-1,-1};   // matches Dshell() order
+    std::vector<double> diag = {1,1,1,1,-1,-1};   // matches DMultiplet() order
     for (size_t i=0;i<6;i++) for (size_t j=0;j<6;j++)
         EXPECT_NEAR(D(i,j), (i==j)?diag[i]:0.0, 1e-12);
 }
@@ -129,9 +129,9 @@ static HarmonicC2S Dsph()
     };
 }
 
-// S2/DIP: BuildOperationRep uses each shell's LMultipletRep with no angular branch.  A single spherical d-shell
+// S2/DIP: BuildOperationRep uses each LMultiplet's LMultipletRep with no angular branch.  A single spherical d LMultiplet
 // (its rep a SphericalLMultipletRep) at the origin maps to itself, so the whole-basis rep is exactly that
-// per-shell rep -- confirming the spherical rep is carried and placed correctly (5 components, norm 1).
+// per-LMultiplet rep -- confirming the spherical rep is carried and placed correctly (5 components, norm 1).
 TEST(OperationRep, spherical_d_multiplet_dispatch)
 {
     rvec3_t z(0,0,1);

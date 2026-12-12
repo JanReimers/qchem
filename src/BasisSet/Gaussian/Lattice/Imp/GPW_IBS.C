@@ -50,7 +50,7 @@ template <class T> mat_t<T> tGPW_IBS<T>::MakeRepMatrix(const Symmetry::SymOp& g)
     const rvec3_t d =Symmetry::Lattice_3D::ImageOfK(g, k)-k;
     if (std::fabs(d.x-std::round(d.x))+std::fabs(d.y-std::round(d.y))+std::fabs(d.z-std::round(d.z))>1e-10)
         throw std::logic_error("tGPW_IBS::MakeRepMatrix: the op maps k onto another k -- it is not in this block's little group");
-    // M in the block's OWN functions: its shells and its Bloch phases in the form they were built with (exact ±1 at a TRIM k,
+    // M in the block's OWN functions: its LMultiplets and its Bloch phases in the form they were built with (exact ±1 at a TRIM k,
     // the irrep's exact fact) -- so a real TRIM block's M is real, and the project's ONE exact narrow takes it to T.
     try
     {

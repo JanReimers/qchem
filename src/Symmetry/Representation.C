@@ -13,7 +13,7 @@
 // unitary in the overlap metric, \f$M^\dagger SM=S\f$.
 //
 // Three realizations, chosen by what M looks like (the cost argument is why there are three, not one dense one):
-//  - Dense: M stored as a matrix (Gaussian AO sets: a shell permutation times small angular blocks, n_AO in the hundreds).
+//  - Dense: M stored as a matrix (Gaussian AO sets: an LMultiplet permutation times small angular blocks, n_AO in the hundreds).
 //  - Monomial: M a permutation times phases (plane waves: each wave goes to ONE wave), O(n^2) per op where dense is O(n^3).
 //  - Identity: the set's bilinear images are the objects themselves -- a 1-D irrep block (M = χ·1, |χ|^2 = 1), an atom's l
 //    block (D^l acts on the implicit m partners, 1 on the stored radial functions), or any set asked only about E.
@@ -131,7 +131,7 @@ protected:
 private:
     //! A REAL M IS APPLIED AS REAL (user ruling, 2026-11-03): an M whose every imaginary part is exactly 0.0 -- decided ONCE per op,
     //! when it is cached -- is applied with real arithmetic: exact, cheaper, and bit-identical to the pre-S3 real×complex path (a
-    //! forced-complex Γ block applied its real shell rep as real).  A general numeric rule about M, not TRIM logic.  A complex M
+    //! forced-complex Γ block applied its real LMultiplet rep as real).  A general numeric rule about M, not TRIM logic.  A complex M
     //! is kept as is.
     struct Rep { bool isReal=false; rmat_t R; mat_t<T> M; };
     const Rep& GetRep(const SymOp& g) const

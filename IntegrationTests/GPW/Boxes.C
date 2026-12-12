@@ -89,8 +89,8 @@ using namespace qchem::tests::gpw;   // the harness: Materials cells, gates, rec
 // (2) THE TIGHT CROSS-CHECK: the isolated Si pseudo-atom in a box vs the finite molecular DFT on the SAME
 // SIPP basis + GTH-LDA PP.  With the G-space local PP the GPW total is box-independent and reproduces the
 // finite SIPP energy (-3.74 vs -3.759) to grid tolerance -- the doc/GPWPlan sec 3.4 correctness gate.
-// NOTE: at Gamma the atom has NO point group, so its half-filled 3p shell is degenerate -- the ENERGY converges
-// (-3.736, grid-stable) but the density rotates freely within that degenerate shell, so |Delta rho| never
+// NOTE: at Gamma the atom has NO point group, so its half-filled 3p NLManifold is degenerate -- the ENERGY converges
+// (-3.736, grid-stable) but the density rotates freely within that degenerate NLManifold, so |Delta rho| never
 // reaches the tolerance (not a bug: integer occupation of a degenerate open shell).  A dcmplx GDM/Ladder
 // energy-minimiser would converge it (today GDM/Ladder are <double>-only); the crystal above sidesteps it with
 // a gap.  So this pins the CONVERGED ENERGY + charge as a did-E-move anchor, without a Converged() guard.
@@ -100,7 +100,7 @@ TEST(GPW_SiBox, Γ_Uni_Imp_eqFinite)
     // Hartree, Becke XC).  This is the tight cross-check: GPW-in-box == finite molecular DFT (doc/GPWPlan sec 3.4).
     Molecule si; si.Insert(Site{14, {0,0,0}});
     // The finite twin at kT 1e-2 (2026-10-31): its degenerate 3p^2 has no integer-aufbau fixed point either -- it "converged"
-    // unsmeared only while the fit bases lacked their D shells (a spherical Hartree).  Compared on its INTERNAL energy, which is
+    // unsmeared only while the fit bases lacked their d LMultiplets (a spherical Hartree).  Compared on its INTERNAL energy, which is
     // what an integer-occupation box approaches (PySCF, the same basis/PP/Coulomb fit: -3.743668).
     // Open row: doc/OpenWork.md §3 "Molecular SCF cannot converge a DEGENERATE open-shell density at small kT".
     auto cSipp=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(si, {.model=Model::LDA, .pp="gth-lda-valence", .scf=SCFParams{.SmearingkT = 1e-2}, .molecule={.basis="sipp"}})).TakeValue(); (void)cSipp->Converge();
@@ -143,7 +143,7 @@ TEST(GPW_SiBox, Γ_Uni_Imp_eqFinite)
 // (4b-iii) FERMI SMEARING CONVERGES A DEGENERATE OPEN SHELL (doc/GPWPlan1.md 4b, gate iii + the cure).  The
 // Si pseudo-atom in a box has 4 valence electrons in a 3s²3p² configuration; at Gamma the atom has NO point
 // group, so its three 3p orbitals are EXACTLY degenerate and half-filled.  Integer aufbau must pick 2 of the
-// 6 p-states arbitrarily -> the density rotates freely within the degenerate shell and |Δρ| never converges
+// 6 p-states arbitrarily -> the density rotates freely within the degenerate NLManifold and |Δρ| never converges
 // (the documented behaviour of GPW_SiBox.Γ_Uni_Imp_eqFinite, iters=40/Δρ=0.08/"DENSITY-DEGENERATE", which
 // pins only the energy).  Fermi smearing is the cure: μ lands in the degenerate manifold, each 3p orbital
 // takes the SAME fractional occupation, the density is symmetric and STATIONARY, and the SCF converges Δρ
@@ -175,7 +175,7 @@ TEST(GPW_SiBox, Γ_Imp_Smear_eqFinite)
     EXPECT_NEAR(R->TotalCharge(), 4.0, 1e-6);
     const qchem::EnergyBreakdown E=R->EnergyTerms();
     // did-E-move anchor: the converged free energy A=E−TS at kT=1e-2 (internal E≈-3.744; the ~38 mHa gap to A
-    // is the 3p-shell entropy −TS at this kT, which lowers A below E and below Esipp).  (Re-pinned when the
+    // is the 3p NLManifold's entropy −TS at this kT, which lowers A below E and below Esipp).  (Re-pinned when the
     // field-sharpness density rule landed -- doc/GPWPlan1.md 4b: the sharper XC grid moved it -3.779 -> -3.783.)
     EXPECT_NEAR(E.GetTotalEnergy(), -3.78260, 3e-3);
     EXPECT_LT(E["MinusTS"], 0.0);                               // −TS<0 => A=GetTotalEnergy() sits below internal E (gate iii)
@@ -287,7 +287,7 @@ TEST(GPW_O2Box, Γ_Imp_M3_eqFinite)
     o2mol.Insert(Site{8, {-d/2,0,0}});
     o2mol.Insert(Site{8, { d/2,0,0}});
     // The finite twin is the δ route (2026-10-31; the molecular default since, stated here anyway): no Vxc fit, like the GPW it is
-    // compared with.  With the fit bases' D shells back it is PySCF's A1_coul J-fit value (-29.999454) and within ~0.7 mHa of the
+    // compared with.  With the fit bases' d LMultiplets back it is PySCF's A1_coul J-fit value (-29.999454) and within ~0.7 mHa of the
     // box (CP2K -29.998761); the auxiliary (A1) route sits ~0.1 Ha above it on this soft basis.
     auto cRef=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(o2mol, {.multiplicity=3, .model=Model::LDA, .pp="gth-lda-valence", .vxcFit=Hamiltonian::VxcFit::Delta, .molecule={.basis="sipp"}})).TakeValue(); (void)cRef->Converge();
     const double Eref=cRef->Energy();
@@ -588,7 +588,7 @@ TEST(GPW_O2Box, Γ_Uni_Imp_M3_eqBecke_Long)
 // O, Ewald/alignment); if it does not, this is the l=2 crystal defect, isolated to ONE atom and one hour
 // instead of the 4-atom magnetic cell.
 // MEASURED 2026-08-06 -- THE ANSWER IS BASIS CONDITIONING, not the KB:
-//   * CARTESIAN d carries the s contaminant (x^2+y^2+z^2), so our Mn window (7 s + 8 d shells x 6
+//   * CARTESIAN d carries the s contaminant (x^2+y^2+z^2), so our Mn window (7 s + 8 d LMultiplets x 6
 //     Cartesian components = 55 functions) is RANK-DEFICIENT before any physics: lambdaMin 1.15e-07,
 //     cond 8.2e7, and the GPW vet ABORTS.  The molecular facade only survives it by dropping modes --
 //     its own log says "[ortho] dropped 5 near-null overlap mode(s) of 55".  A near-null direction that
@@ -603,7 +603,7 @@ TEST(GPW_O2Box, Γ_Uni_Imp_M3_eqBecke_Long)
 //      s (24) are needed -- 2s+8d gives lambdaMin 3.0e-03 / cond 2.1e3 (from 1.15e-07 / 8.2e7) at a cost
 //      of just 2 mHa (facade -14.6661 vs the rank-deficient 7s+8d's -14.6681).  Trimming the d count
 //      instead "fixes" conditioning but costs 0.55 Ha (7s+4d -> -14.11): the d set is the physics, the
-//      s window was the redundancy.  NB CP2K solves this same shell list SPHERICALLY (its log: 55
+//      s window was the redundancy.  NB CP2K solves this same LMultiplet list SPHERICALLY (its log: 55
 //      Cartesian vs 47 spherical functions) and never sees the contaminant -- apples-to-oranges when
 //      comparing its oracles.  GPW_MN_SPHERICAL=1 re-runs the (throwing) spherical arm.
 // THIS IS NOW A GATE: the first OCCUPIED-d species validated end to end through the crystal path.
@@ -615,7 +615,7 @@ TEST(GPW_MnBox, Γ_M6_Smear_eqFinite)
     const bool sphBasis =false;
     Molecule mnmol; mnmol.Insert(Site{25, {0,0,0}});
     // The finite twin is the δ route (2026-10-31; the molecular default since, stated here anyway): no Vxc fit, like the GPW.  With
-    // the fit bases' D shells back it lands 1.5 mHa from the box at its auto cutoff and 0.03 mHa from the box's converged-cutoff
+    // the fit bases' d LMultiplets back it lands 1.5 mHa from the box at its auto cutoff and 0.03 mHa from the box's converged-cutoff
     // value (-14.63650); the auxiliary (A1) route sits 35 mHa above (the A1 Vxc fit on this sextet).
     auto cRef=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(mnmol, {.multiplicity=6, .model=Model::LDA, .pp="gth-lda-valence", .vxcFit=Hamiltonian::VxcFit::Delta, .molecule={.basis=sphBasis?"valence_lowq_sph":"valence_lowq_sr", .angular=spherical ? Angular::Spherical : Angular::Cartesian}})).TakeValue(); (void)cRef->Converge();
     const double Eref=cRef->Energy();
@@ -627,7 +627,7 @@ TEST(GPW_MnBox, Γ_M6_Smear_eqFinite)
     const Lattice_3D lat=LatticeOf(box);
     RunOptions o=MnBoxOptions(box, "Mn atom-in-box sextet");   // S=5/2 Hund: nUp=6, nDown=1
     SCFParams par=Gates(40, 1e-5, std::nullopt); par.SmearingkT=5e-3;
-    // CARTESIAN d carries the s CONTAMINANT (x^2+y^2+z^2), so 8 d shells duplicate the 7-function s space
+    // CARTESIAN d carries the s CONTAMINANT (x^2+y^2+z^2), so 8 d LMultiplets duplicate the 7-function s space
     // -- measured lambdaMin 1.15e-07 / cond 8.2e7 on this one-atom box, i.e. the basis is rank-deficient
     // BEFORE any physics runs.  SPHERICAL d (5 pure components) removes the contaminant; GPW_MN_SPHERICAL=1
     // selects it for the A/B -- via the SPHERICAL LATTICE VIEW (doc/SphericalLatticePlan.md I1): the
@@ -870,13 +870,13 @@ TEST(GPW_Mn2Box, Γ_Becke_Pol_Smear_Saved_WidenedKeepsEachOrder_Long)   // ~3 mi
     std::filesystem::remove(path);
 }
 
-// THE SUPERCELL IDENTITY with d shells, two spin channels and k-phases (lane B, 2026-11-13; the instrument that cleared the NiO "k-step"
+// THE SUPERCELL IDENTITY with d LMultiplets, two spin channels and k-phases (lane B, 2026-11-13; the instrument that cleared the NiO "k-step"
 // suspicion -- OpenWork §3 NiO row): the primitive cell on a [2,1,1] k-mesh and its 2x1x1 supercell at Γ are the SAME infinite crystal
 // sampled the same way, so the supercell's energy is exactly twice the primitive's -- at EVERY iterate, not just the fixed point: the
 // supercell's seed is the primitive's replicated, its spectrum is the union of the primitive's k = 0 and k = 1/2 spectra (one μ over k
 // either way, the smeared default), and its extra G-vectors carry no density.  So the gate is BOUNDED (3 iterations; the free AFM dimer
 // does not converge on any recipe tried, measured: 150 iterations of Kerker+Pulay) and compares the last iterates.  Si's gates never put
-// d shells or a polarized density through this identity.  EXACT by construction: FREE (no imposition, so no group-dependent mesh), the
+// d LMultiplets or a polarized density through this identity.  EXACT by construction: FREE (no imposition, so no group-dependent mesh), the
 // PLAIN Becke mesh (quadratureMeshSymmetric=false: the supercell's atom-centred mesh is the primitive's replicated,
 // BeckeMesh.FreeSupercellMeshIsThePrimitiveMeshReplicated), the same stated recipe on both sides, and a CONVERGED density grid: the
 // supercell's raster is not the primitive's replicated (an isotropic N from the longest edge), and at the auto 72 Ha the two cells'

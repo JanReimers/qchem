@@ -2,7 +2,7 @@
 // op(r)"; lane G 2026-12-11, AtomCalculation::MakeOrbitalField).
 //
 // THE GATES.
-//  (1) Each level's partner is a unit-normalised 3-D function, and two levels of one shell with different m are orthogonal (the angle
+//  (1) Each level's partner is a unit-normalised 3-D function, and two levels of one NLManifold with different m are orthogonal (the angle
 //      alone separates them: an open shell's per-m blocks may carry different radial factors).  Quadrature: a radial trapezoid times a
 //      product angular rule (Gauss-Legendre in cos(theta) x uniform phi), exact for products of real harmonics up to l = 3.
 //  (2) THE DENSITY IDENTITY: the run's own rho(r) -- the spherical radial density the SCF converged -- is, at every radius, the sum over

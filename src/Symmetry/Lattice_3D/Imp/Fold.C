@@ -328,7 +328,7 @@ public:
         //
         // WHY THAT WAS SLOW, AND WHY "average occupancy" HID IT: on the MnO Becke mesh 64^3 = 262144
         // buckets hold 97256 points -- 0.37 per bucket ON AVERAGE, which looks ideal and is meaningless.
-        // An atom-centred radial mesh is CLUSTERED: the inner shells put thousands of points inside one
+        // An atom-centred radial mesh is CLUSTERED: the inner RadialSpheres put thousands of points inside one
         // bucket-edge of a nucleus, so every query near a nucleus scanned thousands of candidates, and
         // there are (points x ops) queries.  MEASURED: 9.5 s per fold on MnO, 19 s per Hamiltonian (two
         // folds), 38 s of a 121 s run.  The buckets are a SPARSE unordered_map, so a far finer grid costs
@@ -343,8 +343,8 @@ public:
     //! Index of the mesh point NEAREST \a f within tol (torus metric), or -1.
     //!
     //! ⛔ NEAREST, NOT FIRST (2026-11-01, the RelChecked O2Box abort at Fold.C's SymmetrizeValuesSigned).  tol is
-    //! an ABSOLUTE fractional tolerance, and an atom-centred mesh's innermost shells put DISTINCT points closer
-    //! than it: on the O2 box (16 bohr cell) the r~5e-4 bohr shell holds a mirror pair across y=z only 1.2e-7 bohr
+    //! an ABSOLUTE fractional tolerance, and an atom-centred mesh's innermost RadialSpheres put DISTINCT points closer
+    //! than it: on the O2 box (16 bohr cell) the r~5e-4 bohr RadialSphere holds a mirror pair across y=z only 1.2e-7 bohr
     //! (7.5e-9 fractional) apart.  First-hit matching sent the IDENTITY op of one onto its twin, so the fold
     //! built 9-member orbits under a 16-op group and left the rep with no mapping op -- wrong orbits that an
     //! NDEBUG sweep star-averaged through silently.  An invariant mesh's true image sits ~1e-15 away, so the

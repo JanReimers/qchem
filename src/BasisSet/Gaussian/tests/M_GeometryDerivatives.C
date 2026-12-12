@@ -167,7 +167,7 @@ namespace
 {
 std::unique_ptr<Molecule> Water() {return std::make_unique<Molecule>(StructureData::GetMolecule("H2O"));}
 std::vector<rvec3_t> Sites(const Structure& st) {std::vector<rvec3_t> R; st.ForEachSite([&](int, const rvec3_t& r, bool){ R.push_back(r); }); return R;}
-//! The contracted DZVP block of \a st (s, p, d shells, contracted Cartesian Gaussians).
+//! The contracted DZVP block of \a st (s, p, d LMultiplets, contracted Cartesian Gaussians).
 //! \a cache = the parent's: two blocks an ERI4 pairs must share one (the pair lives in the parent's cache, plan S3a).
 std::unique_ptr<Orbital_IBS> Dzvp(const Structure* st, std::shared_ptr<::qchem::BasisSet::BasisCache> cache=std::make_shared<::qchem::BasisSet::BasisCache>())
 {
@@ -214,7 +214,7 @@ TEST(GeometryDerivatives, PG_CartsPullbacksAreTheFiniteDifferenceOfItsOwnMatrice
 }
 
 // GATE 2, PG_Cart's Gradient(r) (Enzyme's since 2026-11-09, GaussianRF_AD.C), load-bearing for the jets: against the central difference
-// of operator()(r), every component of every shell, for s through g (uncontracted, two exponents) and the contracted DZVP, at points near
+// of operator()(r), every component of every LMultiplet, for s through g (uncontracted, two exponents) and the contracted DZVP, at points near
 // (0.3 bohr) and far (3 bohr) from the centres, and ON the z axis through each centre (x - C_x = 0 exactly: a branch on a zero coordinate,
 // as intpow has, would make AD read 0 there for a p_x function).  Step h = 1e-5: the error h²/6 |φ‴| is about 2e-11 |φ‴|, and |φ‴| ≲ (2α)^{3/2} for the exponents probed (≲ 1e3 for the DZVP
 // cores at 0.3 bohr), so 1e-7 absolute (relative above 1) is ≥ 5× the estimate.  The magnitude screen (|φ| < 1e-10 → 0) never fires here.
@@ -246,7 +246,7 @@ TEST(GeometryDerivatives, PG_CartsGradientIsTheFiniteDifferenceOfItsValuesForEve
 }
 
 // GATE 2b, PG_Cart's HessianTimes(r, v) (GGA stage 5a, lane S 2026-11-27; Enzyme forward over reverse, GaussianRF_AD.C): against the
-// central difference of Gradient(r) along v, at the same shells and points as GATE 2 and two directions (one off-axis, one along z, so a
+// central difference of Gradient(r) along v, at the same LMultiplets and points as GATE 2 and two directions (one off-axis, one along z, so a
 // p_x function on the z axis through its centre is probed).  Step h = 1e-5: the FD error is h²/6 |∂³(v·∇χ)|, one derivative above GATE 2's.
 // Gate 1e-6 (relative above 1); measured worst 9.1e-9 (2026-11-27), so the gate has two orders of headroom and still catches a wrong term.
 TEST(GeometryDerivatives, PG_CartsHessianTimesIsTheFiniteDifferenceOfItsGradientForEveryLMultipletType)
@@ -641,7 +641,7 @@ TEST(GeometryDerivatives, EachCoulombFitCanQueryAgreesWithWhetherItsMethodAnswer
 // GATE 6, the HF pieces (§13.2): PG_Cart's MakeDirectPullback / MakeExchangePullback(Da, Db, other) against the central difference of the
 // SAME block's own contractions, Σ Da (J or K)[Db] through AccumulateDirect / AccumulateExchange (our M&D ERI4), at displaced atoms, all
 // four centres rebuilt.  Two pairings: the DZVP block with itself, and the DZVP block against an even-tempered s+p block (the cross
-// pair: two different shell sets).  Step h = 1e-4: the truncation error h²/6 |f‴| is ~2e-9 |f‴|, and with random ±1 densities |f‴| stays
+// pair: two different sets of LMultiplets).  Step h = 1e-4: the truncation error h²/6 |f‴| is ~2e-9 |f‴|, and with random ±1 densities |f‴| stays
 // below ~1e2 relative to |f′|, so 2e-6 (relative above 1) is ~10× the estimate.  Translation invariance; the Can query agrees.
 TEST(GeometryDerivatives, PG_CartsERI4PullbacksAreTheFiniteDifferenceOfItsOwnContractionsAndTranslationInvariant)
 {

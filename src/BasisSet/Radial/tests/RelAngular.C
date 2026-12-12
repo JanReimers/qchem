@@ -93,8 +93,8 @@ TEST_F(RelAngularIntegralsTests, DirectSymmetry)
     }}
 }
 
-// Full-shell sum rule via CG completeness:
-// Summing RelDirect  over ALL (κa,κb) pairs in the l-shell (including cross terms)
+// Full-NLManifold sum rule via CG completeness:
+// Summing RelDirect  over ALL (κa,κb) pairs in the l NLManifold (including cross terms)
 // and over all mja,mjb gives exactly 4 × NR sum, because the independent CG sums
 // for a and c each collapse to 1 (completeness), and the two independent ms sums
 // each contribute a factor of 2.

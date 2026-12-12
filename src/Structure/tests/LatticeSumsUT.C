@@ -3,7 +3,7 @@
 // The oracle is POISSON SUMMATION, an identity independent of either loop:
 //   (1/Omega) Sum_{all G} e^{-G^2/(4 alpha)} = (alpha/pi)^{3/2} Sum_{all R} e^{-alpha R^2},
 // so the reciprocal sum (G != 0) must equal the image sum (R != 0, SumAroundSite on one atom) plus the two G = 0 / R = 0 terms.  A skewed,
-// non-commensurate cell, so a shell ordering that only works for a cube cannot pass.
+// non-commensurate cell, so a layer ordering that only works for a cube cannot pass.
 #include "gtest/gtest.h"
 #include <cmath>
 #include <optional>

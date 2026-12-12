@@ -88,7 +88,7 @@ TEST(ValenceBasisGen, Fluorine_q7_StandaloneGDMWaitsUnderTheRelaxCapAndReachesTh
 
 TEST(ValenceBasisGen, Sodium_q1)
 {
-    // Na neutral (3s^1): diffuse s window (validated) + one diffuse p polarization shell (bonding in NaF).
+    // Na neutral (3s^1): diffuse s window (validated) + one diffuse p polarization ExponentSet (bonding in NaF).
     ValenceBasisRecipe r;
     r.element        = "Na";
     r.Zion           = 1;
@@ -267,9 +267,9 @@ TEST(ValenceBasisGen, ValenceLowqFileLoads)
 // per l (scratch input `cp2katom/mn.inp`, 2026-09-21): E = -14.241357 Ha, eps(4s) = -0.194010 Ha,
 // eps(3d) = -0.257385 Ha.  In a LARGE pool ours reproduces that to 3 / 0.3 / 0.1 mHa (the next test: the
 // pseudopotential is right).  THIS test pins what the VA basis's OWN 7 s + 7 d exponents do to the FREE atom:
-// the span was trimmed of the diffuse 0.18 d shell for the SOLID, so it cannot hold the free 3d -- E 46 mHa
+// the span was trimmed of the diffuse 0.18 d LMultiplet for the SOLID, so it cannot hold the free 3d -- E 46 mHa
 // high, eps(4s) 34 mHa and eps(3d) 77 mHa too shallow (a too-compact 3d).  That is why the atomic +U radial
-// is the complete-pool 3d PROJECTED onto the site's shells, never the pseudo-atom run in the shells themselves.
+// is the complete-pool 3d PROJECTED onto the site's LMultiplets, never the pseudo-atom run in the LMultiplets themselves.
 TEST(ValenceBasisGen, MnQ7PseudoAtomInTheVAExponentsShowsTheDiffuseTrim)
 {
     RunOptions o;
@@ -293,7 +293,7 @@ TEST(ValenceBasisGen, MnQ7PseudoAtomInTheVAExponentsShowsTheDiffuseTrim)
     std::cout << "[Mn q7 pseudo-atom] E=" << atom->Energy() << " eps(4s)=" << eps[0] << " eps(3d)=" << eps[2]
               << "   (CP2K ATOM: -14.241357, -0.194010, -0.257385)" << std::endl;
     EXPECT_NEAR(eps[0], -0.1596, 0.005) << "4s: 34 mHa shallower than CP2K's -0.194";
-    EXPECT_NEAR(eps[2], -0.1802, 0.005) << "3d: 77 mHa shallower than CP2K's -0.257 -- the trimmed 0.18 d shell";
+    EXPECT_NEAR(eps[2], -0.1802, 0.005) << "3d: 77 mHa shallower than CP2K's -0.257 -- the trimmed 0.18 d LMultiplet";
 }
 
 // The same pseudo-atom in a LARGE even-tempered pool (16 s + 16 d, 0.05..200): separates basis

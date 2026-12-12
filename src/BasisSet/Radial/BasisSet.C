@@ -181,7 +181,7 @@ public:
             if (it==esByL.end())
                 throw std::runtime_error("Atom BasisSet_HF: the electron configuration occupies angular "
                     "momentum l=" + std::to_string(l) + " but the basis recipe supplied no exponents for it. "
-                    "Add a shell for l=" + std::to_string(l) + ".");
+                    "Add an ExponentSet for l=" + std::to_string(l) + ".");
             { auto* b=new EOrbital_HF_IBS(BlockCache(),it->second,ir,0); Insert(b); itsBlocks.push_back(b); } // ltrim=0: this l's full list
         }
     }
@@ -194,7 +194,7 @@ public:
         if (rung==0) return itsBlocks.front()->CreateCDFitBasisSet(nullptr);   // the hub's own fit, verbatim
         std::vector<rvec_t> perBlock;
         for (const auto* b : itsBlocks) perBlock.push_back(b->CoulombFitExponents());
-        // A family whose fit functions carry their own radial power (Slater) fits each l-shell with its own shape, r^{2l} e^{-2 zeta r};
+        // A family whose fit functions carry their own radial power (Slater) fits each l LMultiplet with its own shape, r^{2l} e^{-2 zeta r};
         // the others (Gaussian: its rung 0 already meets eps on Xe and U, 2026-11-14) merge every block's exponents into one s set.
         if constexpr (std::is_constructible_v<Evaluator, const rvec_t&, const std::vector<int>&, const sym_t&>)
         {

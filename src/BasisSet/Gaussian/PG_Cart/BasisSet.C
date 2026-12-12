@@ -26,10 +26,10 @@ export namespace qchem::BasisSet::Gaussian::PG_Cart
 {
 using namespace ::qchem::BasisSet::Gaussian::Evaluators::PG_Cart_MnD;  // Cartesian glue moved out to PG_Cart_MnD
 
-//! One contracted Cartesian shell built from code, not read from a basis file (CleanCode D-CONTRACTED-SHELL): its radial is
+//! One contracted Cartesian LMultiplet built from code, not read from a basis file (CleanCode D-CONTRACTED-SHELL): its radial is
 //! \f$R(r)=\sum_i c_i\, r^l e^{-\alpha_i r^2}\f$ about \a centre, with \a coefficients on the RAW primitives -- the convention of a
 //! `Math::Gaussian{c, 0, alpha}` radial (a pseudo-atomic +U projector), NOT a basis file's coefficients on unit-normalised primitives.
-//! The overall scale is free: each Cartesian component is renormalised to unit self-overlap (PGData::Init), as for a file's shell.
+//! The overall scale is free: each Cartesian component is renormalised to unit self-overlap (PGData::Init), as for a file's Contraction.
 struct ContractedLMultiplet
 {
     rvec3_t centre;
@@ -54,7 +54,7 @@ class IrrepBasisSet
         IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, Reader *, const Structure *);
         IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, const rvec_t &exponents, size_t L, const Structure *);
         IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, const rvec_t &exponents, size_t L);
-        //! One block per shell, its (l+1)(l+2)/2 Cartesian components (D-CONTRACTED-SHELL).  Throws on an empty shell, a negative l, a
+        //! One block per LMultiplet, its (l+1)(l+2)/2 Cartesian components (D-CONTRACTED-SHELL).  Throws on an empty Contraction, a negative l, a
         //! coefficient count that is not the exponent count, or a non-positive exponent.
         IrrepBasisSet(const std::shared_ptr<BasisCache>& cache, const std::vector<ContractedLMultiplet>& lMultiplets);
         virtual ~IrrepBasisSet(); //g++ 15.2 BUG Compiler generated, or inline destructor does instance std::vector templates destructor.
@@ -100,18 +100,18 @@ public:
     Orbital_IBS(const std::shared_ptr<BasisCache>& cache, Reader *, const Structure *);
     Orbital_IBS(const std::shared_ptr<BasisCache>& cache, const rvec_t& exponents, size_t L, const Structure *);
     Orbital_IBS(const std::shared_ptr<BasisCache>& cache, const rvec_t& exponents, size_t L);
-    //! CLIENT: a holder of a contracted radial (a +U projector) asking the engine for its integrals over the CONTRACTED shell -- 6
-    //! functions for a d, not one shell per primitive (D-CONTRACTED-SHELL).
+    //! CLIENT: a holder of a contracted radial (a +U projector) asking the engine for its integrals over the CONTRACTED LMultiplet -- 6
+    //! functions for a d, not one LMultiplet per Primitive (D-CONTRACTED-SHELL).
     Orbital_IBS(const std::shared_ptr<BasisCache>& cache, const std::vector<ContractedLMultiplet>& lMultiplets);
 
     virtual rFIT_CD_ABS* CreateCDFitBasisSet(const Structure *) const override;
     virtual rFIT_SF_ABS* CreateVxcFitBasisSet(const Structure *, const FitQuadrature* quad, double fitCutoffFactor) const override;
 
-    //! This basis's AO shells in Cartesian-monomial form (delegates to ExtractAoLMultiplets on its own PGData).
+    //! This basis's AO LMultiplets in Cartesian-monomial form (delegates to ExtractAoLMultiplets on its own PGData).
     virtual std::vector<Symmetry::Molecule::AoLMultiplet> GetAoLMultiplets() const override;   // Gaussian::Orbital_1E_IBS
 
     // Gaussian::LatticeSum1E -- forward to the NR_Evaluator base subobject's lattice-sum kernels (it owns the
-    // radials/pols/ns and ENUMERATES the offsets internally per shell pair: there is no cut in R).
+    // radials/pols/ns and ENUMERATES the offsets internally per LMultiplet pair: there is no cut in R).
     // (The (phase,A) overloads are distinct from the mixin's finite MakeOverlap()/MakeKinetic()/MakeNuclear(cl), which stay visible here:
     // D-WARNINGS, -Woverloaded-virtual's outliers.)
     using Gaussian::EOrbital_1E_IBS<Evaluators::PG_Cart_MnD::NR_Evaluator>::MakeOverlap;
@@ -255,7 +255,7 @@ public:
     EFit_IBS(const std::shared_ptr<BasisCache>& cache, Reader *, const Structure *, const std::string& name);                            //!< the Coulomb fit: no mesh
     EFit_IBS(const std::shared_ptr<BasisCache>& cache, Reader *, const Structure *, std::shared_ptr<const qcMesh::Mesh> projectionMesh, const std::string& name); //!< the Vxc fit: the run's quadrature mesh
 
-    //! The run report's name for this fit.  Not the cache identity: \c BasisSetID stays the shells' own.
+    //! The run report's name for this fit.  Not the cache identity: \c BasisSetID stays the LMultiplets' own.
     virtual std::string Name() const override {return itsName;}
     //! Atom-centred Gaussians of every l on the structure's sites: no group of their own ({e}, doc/Pins.md pin 30).
     virtual Symmetry::GroupPtr      Forces () const override {return BasisSet::Forces(VxcFit::Auxiliary, {}).Value();}   //!< the molecular A1 set: {e}

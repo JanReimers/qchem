@@ -147,7 +147,7 @@ public:
     //! eigen-decomposition) as part of the CP2K_COMPAT flag"*).  CP2K's LOWDIN/MULLIKEN +U
     //! (`src/dft_plus_u.F`, the `IF (isgf == jsgf)` copy) keeps ONLY the diagonal of the atom's
     //! \f$S^{1/2}PS^{1/2}\f$ block -- \f$E_U=\tfrac U2\sum_i q_{ii}(1-q_{ii})\f$, \f$V_{ii}=U(\tfrac12-q_{ii})\f$
-    //! over every l-shell function on the atom, no eigen-decomposition (it CPASSERTs the off-diagonals
+    //! over every function of the atom's l LMultiplets, no eigen-decomposition (it CPASSERTs the off-diagonals
     //! away).  On MnO's 8-zeta d span that is 0.61 Ha at U=4 eV where the eigenvalue form gives 0.08 --
     //! the populations are all fractional, the eigenvalues near-integer -- so a +U row compared against
     //! CP2K must run its form, and a physical run must not.  Consulted ONCE, by \c Hubbard_U's constructor.

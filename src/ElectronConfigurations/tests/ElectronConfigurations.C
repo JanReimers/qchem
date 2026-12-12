@@ -55,9 +55,9 @@ ml_Breakdown ElectronConfigurationTests::GetBreadown(const Atom_EC& ec,size_t l)
     ml_Breakdown mls;
     size_t g=2*l+1; //degenracy
     size_t Nunp=abs(ec.itsNs.Nu[l]); //These can be negative Z=58 Ce.
-    size_t Npairs= g-Nunp; // For full shell systems this ends up being zero.
+    size_t Npairs= g-Nunp; // For full NLManifold systems this ends up being zero.
     size_t Nempty=g-Npairs-Nunp;
-    if (Nempty==g) //Fix up for full shell systems.
+    if (Nempty==g) //Fix up for full NLManifold systems.
     {
         Npairs=g;
         Nempty=0;
@@ -312,7 +312,7 @@ TEST_F(ElectronConfigurationTests, Silicon)
 // Pseudo-atom (valence-only) config: Si keeps just its 3s^2 3p^2 valence over the s and p atomic irreps,
 // with NO core and NO folding of the filled 3s^2 into the core (contrast the all-electron Silicon test
 // above, where the s irrep carries 1s+2s+3s = 6 electrons).  Also exercises the Spin::None path for an
-// EMPTY (virtual) irrep -- the p{+1} sub-irrep of the open p^2 shell -- which must return 0, not garbage.
+// EMPTY (virtual) irrep -- the p{+1} sub-irrep of the open p^2 NLManifold -- which must return 0, not garbage.
 TEST_F(ElectronConfigurationTests, SiliconPseudoValence)
 {
     PseudoAtom_EC ec(14);
@@ -332,11 +332,11 @@ TEST_F(ElectronConfigurationTests, SiliconPseudoValence)
     EXPECT_EQ(ec.GetN(Irrep(Spin::None,p_emp)),0);   // empty-irrep lookup must be 0 (was UB)
 }
 // Pseudo-ion configs: the net charge adjusts the neutral pseudo-valence.  F- (charge -1) adds one electron
-// to close the p shell (2s^2 2p^5 -> 2s^2 2p^6); Na+ (charge +1) removes the lone 3s electron (empty valence).
+// to close the p NLManifold (2s^2 2p^5 -> 2s^2 2p^6); Na+ (charge +1) removes the lone 3s electron (empty valence).
 TEST_F(ElectronConfigurationTests, FluorideAnionPseudoValence)
 {
     PseudoAtom_EC ec(9, -1);          // F-
-    sym_t s=qn(0), p=qn(1);           // closed p shell -> single (un-split) p irrep
+    sym_t s=qn(0), p=qn(1);           // closed p NLManifold -> single (un-split) p irrep
     EXPECT_EQ(ec.GetN(Irrep(Spin::Up  ,s)), 1);
     EXPECT_EQ(ec.GetN(Irrep(Spin::Down,s)), 1);
     EXPECT_EQ(ec.GetN(Irrep(Spin::Up  ,p)), 3);   // p^6 closed: 3 up + 3 down
@@ -352,7 +352,7 @@ TEST_F(ElectronConfigurationTests, SodiumCationPseudoValence)
     EXPECT_EQ(ec.GetN(Irrep(Spin::Down,s)), 0);
     EXPECT_EQ(ec.GetN(Irrep(Spin::None,s)), 0);   // 0 valence electrons (closed Ne-like core in the PP)
 }
-// TRANSITION-METAL cation: the physical (aufbau-reverse) removal order empties the HIGHER-n 4s shell
+// TRANSITION-METAL cation: the physical (aufbau-reverse) removal order empties the HIGHER-n 4s NLManifold
 // before 3d, so Mn2+ (q7 valence 4s^2 3d^5 - 2) is 3d^5 S=5/2 -- the MnO/LiMn2O4 local moment the
 // spin-SAD seed stores (doc/SCFSeedingPlan.md sec 10).  NOT 4s^2 3d^3 (the old highest-l-first rule).
 TEST_F(ElectronConfigurationTests, ManganeseCationPseudoValence)
@@ -939,8 +939,8 @@ TEST(StatedConfiguration, APseudoAtomNamesItsNLManifoldsOverTheCoreItsPseudopote
 }
 
 // RULE B (controller ruling 2026-11-15, row 189): a pseudopotential whose q is SMALLER than the periodic table's valence holds that valence's
-// closed f^14, then d^10, subshells in its core.  Before it, every such q was refused ("keeps FEWER electrons"), so the default smallest-q
-// set had no pseudo-atom for I, Ga, Zn, Cu or any 5d metal.  A q no whole-shell fold reaches is refused, never guessed.
+// closed f^14, then d^10, NLManifolds in its core.  Before it, every such q was refused ("keeps FEWER electrons"), so the default smallest-q
+// set had no pseudo-atom for I, Ga, Zn, Cu or any 5d metal.  A q no whole-NLManifold fold reaches is refused, never guessed.
 TEST(StatedConfiguration, ASmallQPseudopotentialFoldsTheFullNLManifoldsItReplacesIntoItsCore)
 {
     EXPECT_EQ(ConfigurationText(PseudoAtom_EC(53, 0, 7).NLManifolds()),  "5s^2 5p^5")          << "I q7 over [Kr] 4d^10";
@@ -952,7 +952,7 @@ TEST(StatedConfiguration, ASmallQPseudopotentialFoldsTheFullNLManifoldsItReplace
     EXPECT_EQ(ConfigurationText(PseudoAtom_EC(79, 0, 1).NLManifolds()),  "6s^1")               << "Au q1 folds 4f^14 and 5d^10";
     EXPECT_EQ(ConfigurationText(PseudoAtom_EC(72, 0, 12).NLManifolds()), "5s^2 5p^6 5d^2 6s^2") << "Hf q12 folds 4f^14, keeps the 5s 5p semicore";
     EXPECT_EQ(ConfigurationText(PseudoAtom_EC(53, -1, 7).NLManifolds()), "5s^2 5p^6")          << "I- q7";
-    EXPECT_THROW(PseudoAtom_EC(26, 0, 4), std::invalid_argument) << "Fe q4: 3d^6 4s^2 has no closed subshell to fold";
+    EXPECT_THROW(PseudoAtom_EC(26, 0, 4), std::invalid_argument) << "Fe q4: 3d^6 4s^2 has no closed NLManifold to fold";
 }
 
 // AN UNSTATED ALL-ELECTRON CATION (row 196 step 3, controller ruling 2026-11-16).  NIST's 91 first cations (Z 2..92) are tabulated in the
@@ -1028,7 +1028,7 @@ TEST(CationConfiguration, PastTheValenceTheRemovalRuleStripsTheCoreInHydrogenicO
     EXPECT_FALSE(CationByRemoval(26, 26));
 }
 
-// THE TWO ROUTES AGREE: every neutral atom's derived EC, read back as subshells and stated again, occupies every irrep identically
+// THE TWO ROUTES AGREE: every neutral atom's derived EC, read back as NLManifolds and stated again, occupies every irrep identically
 // (the stated route is the derived one wherever the derived one is right).
 TEST_F(ElectronConfigurationTests, EveryNeutralStatedAgainOccupiesEveryIrrepAsTheDerivedOne)
 {

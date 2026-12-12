@@ -1,16 +1,16 @@
 // File: BasisSet/Gaussian/tests/M_LatticePullback.C  THE LATTICE-SUM 1E PULLBACKS AND VIRIALS (GeometryOptimizationPlan §13.2;
 // doc/Records/CellHalf_Design.md §5; lane B 2026-11-10): LatticeSum1E::MakeLatticeOverlapPullback / MakeLatticeKineticPullback, Enzyme's
-// reverse mode over the MnD kernel per shell pair and image (since 2026-11-13; libcint's ip integrals before) over the energy series' own
+// reverse mode over the MnD kernel per LMultiplet pair and image (since 2026-11-13; libcint's ip integrals before) over the energy series' own
 // image list, against the central finite difference of what they differentiate, E = Re Tr(Ā† M) with M = MakeOverlap(phase,A) or MakeKinetic(phase,A) at a FIXED adjoint Ā and fixed fractional k:
 //   - the GRADIENT: each atom moved along each axis, the basis rebuilt;
 //   - the VIRIAL: the homogeneous strain A -> (1+ε)A with the fractional positions held (so every atom AND image rides it), all nine
-//     components.  At fixed Ā the virial is NOT symmetric (a rotation turns the centres but not a p shell's axes), so all nine are gated;
+//     components.  At fixed Ā the virial is NOT symmetric (a rotation turns the centres but not a p LMultiplet's axes), so all nine are gated;
 //     a rotation costing nothing is a property of the converged total energy, gated where the stress is summed, not here.
 //   - ATTRIBUTION (controller condition, 2026-11-10): libcint's VALUE integral is gated against MnD's image by image (an indicator phase
 //     makes MakeOverlap return one image's matrix).  Since 2026-11-13 the force differentiates MnD's own kernel, so this is now an ORACLE
 //     check on the energy engine; the kernel's own derivative is gated in M_KetGradient.
 //   - TRANSLATION: Σ_A g_A = 0 to roundoff (the image list moves with the atoms, so nothing changes under a rigid shift).
-// The same three fixtures as M_CollocationPullback: uncontracted Cartesian (Si SIPP_SR), CONTRACTED shells (H3 dzvp), and d shells through
+// The same three fixtures as M_CollocationPullback: uncontracted Cartesian (Si SIPP_SR), CONTRACTED LMultiplets (H3 dzvp), and d LMultiplets through
 // the SPHERICAL lattice view (MnO), each at a NON-TRIM k (complex phases: a sign or conjugation slip cannot hide).
 #include "gtest/gtest.h"
 #include <algorithm>
@@ -130,7 +130,7 @@ void PullbacksAreTheFiniteDifference(const Fixture& x)
     ASSERT_EQ(PS.gradient.size(), x.atoms.size());
     ASSERT_EQ(PT.gradient.size(), x.atoms.size());
 
-    // RICHARDSON on the central difference (h, h/2), as M_CollocationPullback: the d shells and the contracted H core are narrow.
+    // RICHARDSON on the central difference (h, h/2), as M_CollocationPullback: the d LMultiplets and the contracted H core are narrow.
     auto rich=[](auto E, double h)
     {
         auto central=[&](double s){ const Pair p=E(s), m=E(-s); return Pair{(p.S-m.S)/(2*s), (p.T-m.T)/(2*s)}; };
@@ -176,10 +176,10 @@ void PullbacksAreTheFiniteDifference(const Fixture& x)
 Fixture Si()   // FCC primitive, a = 10.26, the atoms OFF the origin (no corner atom: the displaced cell must not re-wrap one)
 { return {"Si SIPP_SR cartesian", Matrix3D<double>(0.0,5.13,5.13, 5.13,0.0,5.13, 5.13,5.13,0.0), {{14,{0.1,0.05,0.12}},{14,{0.35,0.3,0.37}}},
           BasisSetData::SIPP_SR, false}; }
-Fixture H3()   // CONTRACTED dzvp shells (H 1s: 4 primitives) in an orthorhombic box
+Fixture H3()   // CONTRACTED dzvp LMultiplets (H 1s: 4 primitives) in an orthorhombic box
 { return {"H3 dzvp (contracted)", Matrix3D<double>(9.0,0.0,0.0, 0.0,9.5,0.0, 0.0,0.0,10.0),
           {{1,{0.50,0.50,0.50}},{1,{0.60,0.52,0.50}},{1,{0.47,0.59,0.53}}}, BasisSetData::DZVP, false}; }
-Fixture MnO()   // rocksalt, d shells through the spherical view's T
+Fixture MnO()   // rocksalt, d LMultiplets through the spherical view's T
 { return {"MnO VA spherical view", Matrix3D<double>(0.0,4.20,4.20, 4.20,0.0,4.20, 4.20,4.20,0.0), {{25,{0.1,0.1,0.1}},{8,{0.6,0.58,0.62}}},
           BasisSetData::VALENCE_LOWQ_VA, true}; }
 
@@ -265,7 +265,7 @@ rvec3_t SiteOf(const UnitCell& c, size_t a) {std::vector<rvec3_t> R; c.ForEachSi
 // THE SCREEN AT 1e-12 here (1e-16 above): a term crossing it between the ±h geometries is a ~1e-12 step, ~1e-9 of the slope at h = 1e-3,
 // far inside the 1e-7 gate (measured 2026-11-19: worst |analytic - FD| 5e-12), and the MnO local operator's images at 1e-16 cost 4 minutes.
 constexpr double kPPScreen=1e-14;
-//! \a full: every atom and all nine strains; otherwise atom 0's three axes and the strain xy (the spherical fixture, whose d-shell
+//! \a full: every atom and all nine strains; otherwise atom 0's three axes and the strain xy (the spherical fixture, whose d-LMultiplet
 //! local-operator series is the costly one: what it adds over the Cartesian two is the view's forwards and the d kernels, which those reach).
 void PPPullbacksAreTheFiniteDifference(const Fixture& x, bool full=true)
 {

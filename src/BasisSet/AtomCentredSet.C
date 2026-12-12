@@ -2,9 +2,9 @@
 // offers against one -- one module, because neither half means anything without the other (the
 // Orbital_PP_IBS pattern).  doc/HubbardProjectorPlan.md D1 + D2.
 //
-// WHY.  A +U projector used to be built from the site's OWN orbital shells (a contraction over them), so the
-// projector was whatever those shells could hold, and it changed with the basis (β-MnO₂: the O 2p projector
-// captured 0.976 of the pseudo-atom orbital; one diffuse shell moved the gap 0.128 -> 0.237 eV).  QE defines
+// WHY.  A +U projector used to be built from the site's OWN orbital LMultiplets (a contraction over them), so the
+// projector was whatever those LMultiplets could hold, and it changed with the basis (β-MnO₂: the O 2p projector
+// captured 0.976 of the pseudo-atom orbital; one diffuse Contraction moved the gap 0.128 -> 0.237 eV).  QE defines
 // it as an atomic function, independent of the basis.  The precedent is in this tree: a separable PP's
 // projectors β are NOT basis functions; a Gaussian basis forms b_i = <χ_i|β> analytically.  A +U projector
 // is the same kind of object, minus the weights: the 2l+1 functions R(r) Y_lm of one manifold on one site.

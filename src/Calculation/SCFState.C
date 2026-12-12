@@ -21,7 +21,7 @@
 //           geometry step: the density is carried through the Löwdin frame, so Tr(D S') = N on the moved basis).  No difference at
 //           all = an EXACT RESUME, which starts AT the saved answer.
 // and a third, RECORDED, that is written and read but NEVER compared: a fact a reader or a later run uses whose difference says
-// nothing about the saved D -- a label beside the content that IS compared (basis.name, basis.fileChecksum when the shells are
+// nothing about the saved D -- a label beside the content that IS compared (basis.name, basis.fileChecksum when the LMultiplets are
 // reported), or a target whose effect other entries judge (accuracy.eps: the grids.* entries; SizedBySavedState reads it).  (OOD row
 // "fingerprint entries that classify REPRESENTATION, not physics", ruled 2026-12-03 from the user's blocks.real ruling.)
 export module qchem.SCFState;
@@ -149,9 +149,9 @@ void AddElectrons(StateFingerprint&, int Nelec, SpinGroup, int multiplicity, con
 //! REFUSE blocks.ms, blocks.n, blocks.irrep (the spatial labels, joined).  No entry for a block's working type: representation, not
 //! physics (a real block widens exactly; a complex one narrows only when Im D is zero to round-off, judged on load).
 void AddBlocks(StateFingerprint&, const std::vector<StateBlock>&);
-//! The orbital SHELLS of an atom-centred Gaussian basis (\c AoLMultipletSource), in the order given: REFUSE basis.shellL / Components /
+//! The orbital LMULTIPLETS of an atom-centred Gaussian basis (\c AoLMultipletSource), in the order given: REFUSE basis.shellL / Components /
 //! Primitives / exponents / coefficients, WARM basis.shellCenters (they follow the atoms).  THROWS if \a blocks is empty or a
-//! block does not report its shells.
+//! block does not report its LMultiplets.
 void AddLMultiplets(StateFingerprint&, const std::vector<const BasisSet::Orbital_1E_IBS<double>*>& blocks);
 void AddLMultiplets(StateFingerprint&, const BasisSet::Orbital_1E_IBS<dcmplx>& block);
 //!@}

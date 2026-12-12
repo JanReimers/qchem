@@ -220,7 +220,7 @@ public:
 // deliberately, so these tests stay bit-stable across angular-scheme default changes (the GPW gate
 // recipe qcMesh::BeckeXCParams flipped its default to the Lebedev tables 2026-08-17, R2.15; the
 // canonical tables now reach degree 35, so the old "they stop at L=11" reason is history).
-// (EulerMaclaren, also degree-less, was retired 2026-08-07.)  The fuzzy Voronoi switching shell is
+// (EulerMaclaren, also degree-less, was retired 2026-08-07.)  The fuzzy Voronoi switching layer is
 // angular-quadrature limited (see Mesh_Angular audits).
 qcMesh::MeshParams BeckeParams()
 {
@@ -250,7 +250,7 @@ struct FCCBecke
 // Partition-of-unity sanity: the lattice translates of the weighted per-atom grids tile the crystal, so a
 // constant integrates to the cell volume Omega.  (This is quadrature-limited, not partition-limited: the
 // cell functions are smooth but not band-limited, so the tolerance is the mesh's, not machine's --
-// measured -2.9e-4 at nr=40/GL-29 on the sparse single-atom cell, the partition-shell worst case.)
+// measured -2.9e-4 at nr=40/GL-29 on the sparse single-atom cell, the partition-switching worst case.)
 TEST(LatticeMesh, BeckeCellIntegratesConstantToVolume)
 {
     const double a=6.0;
@@ -545,7 +545,7 @@ TEST(MeshFactory, TheSymmetricOverloadsHooksPerStructure)
     qcMesh::MeshParams radial=Params(); radial.angular=qcMesh::AngularKind::None; radial.angularDegree=0;
     const qcMesh::FoldedMesh a=StructureMeshMaker<Atom>(atom).Make(radial, oneOp);
     ExpectSameMesh(*a.GetMesh(), MakeMesh(*atom, radial));
-    EXPECT_FALSE(a.HasFold()) << "one direction per shell: the trivial fold";
+    EXPECT_FALSE(a.HasFold()) << "one direction per RadialSphere: the trivial fold";
     EXPECT_THROW(StructureMeshMaker<Atom>(atom).Make(Params(), oneOp), std::invalid_argument) << "an angular set on an atom claims a symmetry it lacks";
     const qcMesh::FoldedMesh e=StructureMeshMaker<Molecule>(mol).Make(Params(), oneOp);
     // The identity's frame is the lab frame: the plain mesh's points and weights, less the zero-weight points a radial node at r = 0 stacks
@@ -835,7 +835,7 @@ void ExpectTheRepresentativesServeAnInvariantIntegrand(const qcMesh::FoldedMesh&
         Fr+=rep.Weights()[i]*Field    (rep.Points()[i], mol, Q, shift);
         Wr+=rep.Weights()[i];
     }
-    EXPECT_NEAR(Wr, Wf, 1e-13*Wf) << "the orbit weights sum to the mesh's (summation order: 7e11 weights on the 1e6-bohr shell)";
+    EXPECT_NEAR(Wr, Wf, 1e-13*Wf) << "the orbit weights sum to the mesh's (summation order: 7e11 weights on the 1e6-bohr RadialSphere)";
     EXPECT_NEAR(Er, Ef, 1e-13*std::abs(Ef)) << "an invariant integrand: one point per orbit is exact";
     EXPECT_GT(std::abs(Fr-Ff), 1e-6*std::abs(Ff)) << "a NON-invariant integrand is wrong on the representatives -- why a consumer must know its "
                                                     "integrand is invariant (a single Gaussian fit function, a site multipole)";
@@ -891,9 +891,9 @@ TEST(MolecularPointGroupMesh, TheRepresentativesServeAnInvariantIntegrand)
     }
 }
 
-// A FINE radial rule on a site far off the origin: every point but the nuclear node finds its shell.  The point is stored as centre +
+// A FINE radial rule on a site far off the origin: every point but the nuclear node finds its RadialSphere.  The point is stored as centre +
 // r*dir, so its distance read back carries ~eps*|centre| of roundoff, and MHL m=3, N=600 puts the first node at 9e-9 bohr: a relative-only
-// shell match threw there (TeF6 AE, the δ Hartree at nRadial 600; lane B 2026-12-07, multipole plan step 4).
+// RadialSphere match threw there (TeF6 AE, the δ Hartree at nRadial 600; lane B 2026-12-07, multipole plan step 4).
 TEST(MolecularMesh, AFineRadialRuleFindsEveryRadialSphereOffTheOrigin)
 {
     qcMesh::MeshParams mp=Params(); mp.mhl_m=3; mp.nRadial=600;
@@ -1030,8 +1030,8 @@ TEST(MolecularPointGroupMesh, AnSSFPartitionBuildsTheInvariantN2MeshUnderD2h)
         }
 }
 
-// THE OUTER SHELLS ARE MATCHED RADIUS-RELATIVE (lane B 2026-12-09).  TeF6's free-run reference (300, GL77, MHL m 3) threw "point has no
-// image": that map puts its last shell at 2 x 300^3 = 5.4e7 bohr, where a GaussLegendre direction's ~1e-16 roundoff is ~1e-8 bohr, the
+// THE OUTER RADIALSPHERES ARE MATCHED RADIUS-RELATIVE (lane B 2026-12-09).  TeF6's free-run reference (300, GL77, MHL m 3) threw "point has no
+// image": that map puts its last RadialSphere at 2 x 300^3 = 5.4e7 bohr, where a GaussLegendre direction's ~1e-16 roundoff is ~1e-8 bohr, the
 // absolute match tolerance.  The same recipe on N2 placed in an arbitrary frame (so no op is a bare sign flip) must build its invariant mesh:
 // the stabilizer closure matches directions, the final check matches on the radially compressed mesh.
 TEST(MolecularPointGroupMesh, AnInvariantMeshWhoseOuterRadialSphereIsAt5e7BohrBuilds)

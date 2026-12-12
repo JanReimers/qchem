@@ -440,7 +440,7 @@ double GaussianRF::GetCharge(const Polarization& p) const
     return ret;
 }
 
-// Centre-independent identity (L + per-primitive exponent,coeff): symmetry-equivalent shells on
+// Centre-independent identity (L + per-primitive exponent,coeff): symmetry-equivalent LMultiplets on
 // different atoms share it, so the symmetry code can match them without exposing raw exponents.
 // EXACT (2026-11-12): std::to_string writes 6 fixed decimals, so an exponent below 5e-7 read "0.000000" and two radials agreeing to 6
 // decimals shared an identity.  This is the radial half of every PG cache key (PGData / SphData::BasisSetID) and the SALC grouping key.
@@ -710,7 +710,7 @@ void GaussianRF::Repulsion4CGroupBlock(const GaussianRF* const* ra, size_t ma, c
                             t[q] = PrimGaussian::Repulsion4CTab(&abH.h[abH.off[ab_]], abH.sum[ab_], &cdT.h[cdT.off[cd_]], cdT.sum[cd_], rnlm, lambda);
                         }
                     }
-                    // Contract into every member quartet: pref is the per-shell kernel's coefficient product, in its association order.
+                    // Contract into every member quartet: pref is the per-LMultiplet kernel's coefficient product, in its association order.
                     double* o=out;
                     for (size_t ia=0;ia<ma;ia++) for (size_t ib=0;ib<mb;ib++)
                     {

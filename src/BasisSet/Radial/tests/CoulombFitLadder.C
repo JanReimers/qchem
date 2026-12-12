@@ -45,7 +45,7 @@ TEST(CoulombFitLadder, RungZeroIsTheBasissOwnFitAndTheRungsAboveAreNested)
         }
 }
 
-// A Slater rung >= 1 fits each l-shell with its own shape, r^{2l} e^{-zeta r}: U's rung 1 adds the p, d and f blocks' functions to the s
+// A Slater rung >= 1 fits each l LMultiplet with its own shape, r^{2l} e^{-zeta r}: U's rung 1 adds the p, d and f blocks' functions to the s
 // block's, and every one is a normalized positive charge distribution (a power-m function with a wrong norm or power shows here first).
 TEST(CoulombFitLadder, ASlaterRungAboveZeroCarriesEachBlocksOwnPower)
 {

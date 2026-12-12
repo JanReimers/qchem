@@ -629,7 +629,7 @@ std::shared_ptr<const SolidSetup> SolidSetup::Resolve(const Lattice_3D& lat0, co
     ResolveImageTailScreen(opts, /*recipeBuilds=*/true);   // before the basis is built: the recipe binds it
     const Lattice_3D lat=SizedForStrain(SnappedToSymmetry(lat0, opts, /*basisBuilt=*/false), opts);   // snapped before anything is built   // the vet loop's Bloch blocks are sized as every later point's will be
     const auto pp=Pseudopotential::PseudopotentialSet::Get(*opts.pp).With(opts.species);
-    // POLICY PPBasisCoreMismatch (a WARN, pin 31): a basis with core shells the PP removed is computable, but its steepest exponent sets the
+    // POLICY PPBasisCoreMismatch (a WARN, pin 31): a basis with core Contractions the PP removed is computable, but its steepest exponent sets the
     // raster floor.  Once per setup, before the basis is built (the recipe's Make runs again at every geometry point and vet pass).
     {
         const std::string name=recipe.file.empty() ? BasisSet::Gaussian::BasisName(recipe.data) : recipe.file;
@@ -1116,7 +1116,7 @@ std::vector<Symmetry::SymOp> SolidSetup::DetectedOps(const Lattice_3D& at) const
 //! The recipe with its trim cleared: the basis every what-if question starts from.
 static GaussianBasisRecipe Untrimmed(const std::optional<GaussianBasisRecipe>& recipe, bool planeWave, const char* who)
 {
-    if (planeWave) throw std::invalid_argument(std::string(who)+": a plane-wave setup has no Gaussian shells to trim");
+    if (planeWave) throw std::invalid_argument(std::string(who)+": a plane-wave setup has no Gaussian LMultiplets to trim");
     if (!recipe)   throw std::invalid_argument(std::string(who)+": a setup from a pre-built basis has no recipe to clear the trim of");
     GaussianBasisRecipe bare=*recipe;
     bare.trim={};

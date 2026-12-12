@@ -50,7 +50,7 @@ TEST(SiteGroups, MnOAFM2_TheCellStabiliserIsD3dEitherWayAndTheEnvironmentIsOh)
     const auto env =lat.SiteEnvironmentRotations(0);
     EXPECT_EQ(site.size(), 12u) << "D_3d: the Shubnikov stabiliser of the ordered Mn";
     EXPECT_EQ(grey.size(), 12u) << "the SUPERCELL's grey stabiliser is D_3d too -- it cannot name t2g/e_g";
-    EXPECT_EQ(env.size(),  48u) << "the MnO6 octahedron + fcc Mn12 shell: O_h";
+    EXPECT_EQ(env.size(),  48u) << "the MnO6 octahedron + fcc Mn12 CoordinationSphere: O_h";
     for (const auto& R : env) EXPECT_TRUE(IsOrthogonal(R));
     // The site group is a subgroup of the environment group (the slot table needs Tr(P_site P_grey) integral).
     for (const auto& R : site) EXPECT_TRUE(Contains(env, R));
@@ -62,7 +62,7 @@ TEST(SiteGroups, MnOAFM2_TheCellStabiliserIsD3dEitherWayAndTheEnvironmentIsOh)
 }
 
 //! Rutile TiO2 (the QE hp.x oracle cell, materials.json "TiO2_rutile"): every O has its three Ti and its nearest
-//! O neighbour in one (1-10) mirror plane, so its first three shells are COPLANAR.  That planar environment once
+//! O neighbour in one (1-10) mirror plane, so its first three CoordinationSpheres are COPLANAR.  That planar environment once
 //! threw "no finite point group" (2026-10-21, the ortho-atomic O 2p spectators); its group is C_2v (mmm's O site, m.m2).
 TEST(SiteGroups, RutileTiO2_APlanarOEnvironmentIsC2v_AndTiIsD2h)
 {
@@ -102,6 +102,6 @@ TEST(SiteGroups, DiamondSi_TheEnvironmentIsTd_AndAgreesWithTheCellStabiliser)
     EXPECT_EQ(site.size(), 24u);
     EXPECT_EQ(env.size(),  24u) << "the primitive cell already carries the full site symmetry: T_d both ways";
     for (const auto& R : site) EXPECT_TRUE(Contains(env, R));
-    // Exactly one shell (the 4 nearest neighbours alone) is a regular tetrahedron: still T_d, and no more.
+    // Exactly one CoordinationSphere (the 4 nearest neighbours alone) is a regular tetrahedron: still T_d, and no more.
     EXPECT_EQ(lat.SiteEnvironmentRotations(0, 1).size(), 24u);
 }

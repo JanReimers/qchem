@@ -1,10 +1,10 @@
 // File: BasisSet/OrbitalImageSource.C  "Under this crystal op, my orbitals become these": the capability face the
 // little-group machinery needs from a Bloch block (doc/KAxisPlan.md P4 + §6 ruling: the basis ANSWERS, it does not
-// hand out its shells, centres or Cartesian powers for a caller to rotate).
+// hand out its LMultiplets, centres or Cartesian powers for a caller to rotate).
 //
 // Consumers: D5-a (the response's k on the little group of q: rotate a block's δD onto its star), D5-b / CK-3a (rebuild
 // an unstored block C_{gk} = M C_k from an IBZ state), and the P4 gates.  A block that is a Bloch sum over atom-centred
-// shells answers through Symmetry::Lattice_3D::BuildBlochOperationRep; a plane-wave block would answer with a G
+// LMultiplets answers through Symmetry::Lattice_3D::BuildBlochOperationRep; a plane-wave block would answer with a G
 // permutation and phase.
 module;
 export module qchem.BasisSet.OrbitalImageSource;

@@ -98,7 +98,7 @@ public:
     {
         double      e = 0.0;           //!< eigen-energy (hartree)
         double      occupation = 0.0;  //!< electrons in it, PHYSICAL (a solid's BZ weight is \c weight, never folded in), a degenerate
-                                       //!< level's partners included (an atom's p shell holds up to 6); 0 for a virtual
+                                       //!< level's partners included (an atom's p NLManifold holds up to 6); 0 for a virtual
         Spin        spin = Spin::None; //!< Up / Down for a polarized run, None for an unpolarized one
         rvec3_t     k{0,0,0};          //!< the Bloch vector it belongs to, FRACTIONAL (reciprocal-lattice units); Γ for a molecule or an atom
         double      weight = 1.0;      //!< its k-point's BZ weight (1 for a molecule or an atom): Σ weight·occupation = N

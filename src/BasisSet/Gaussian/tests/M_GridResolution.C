@@ -12,7 +12,7 @@
 #include <stdexcept>
 import qchem.BasisSet;
 import qchem.BasisSet.GridResolution;
-import qchem.BasisSet.AoLMultipletSource;                  // the shells (their l and exponents) the margin is checked over
+import qchem.BasisSet.AoLMultipletSource;                  // the LMultiplets (their l and exponents) the margin is checked over
 import qchem.BasisSet.Gaussian.Lattice.LatticeSum1E;   // GaussianSharpness: the exponent range the answer must agree with
 import qchem.BasisSet.Gaussian.Point.Factory;
 import qchem.Structure;
@@ -99,8 +99,8 @@ TEST(GridResolution, AnEpsOutsideTheUnitIntervalIsRefused)
     EXPECT_THROW((void)bs->MakeResolution(-1e-6), std::invalid_argument);
 }
 
-//! The s-formula answer and an l>0 shell (user note, 2026-11-02): r^l e^{-a r^2}, measured against ITS peak (r0^2 = l/2a), sits at
-//! eps (2eL/l)^{l/2} at the returned radius -- above eps, but within that stated margin, for every shell of every block.
+//! The s-formula answer and an l>0 Primitive (user note, 2026-11-02): r^l e^{-a r^2}, measured against ITS peak (r0^2 = l/2a), sits at
+//! eps (2eL/l)^{l/2} at the returned radius -- above eps, but within that stated margin, for every Primitive of every block.
 TEST(GridResolution, AnLMultipletsTailStaysWithinItsPrefactorMargin)
 {
     const Molecule m=MakeWater();
@@ -126,5 +126,5 @@ TEST(GridResolution, AnLMultipletsTailStaysWithinItsPrefactorMargin)
             }
         }
     }
-    EXPECT_GT(nl, 0u) << "DZVP water has p and d shells: the margin must have been exercised";
+    EXPECT_GT(nl, 0u) << "DZVP water has p and d LMultiplets: the margin must have been exercised";
 }

@@ -94,10 +94,10 @@ public:
     //! A crystal's k-blocks (\c Symmetry::MergeAcrossIrreps) are SUMMED per spin, each weighted by \f$w_k\f$ (an IBZ block's occupations already carry its star), to one
     //! array the size of the cell's basis: the per-cell population of each Bloch sum's atomic function.  On an IBZ wedge a
     //! representative stands for its whole star, so functions a point operation permutes (p_x and p_y, equivalent sites) are
-    //! not averaged; every (site, shell) total is exact.  Cost: one \f$(DS)_{ii}\f$ per block, nothing beside a Fock build.
+    //! not averaged; every (site, LMultiplet) total is exact.  Cost: one \f$(DS)_{ii}\f$ per block, nothing beside a Fock build.
     virtual BasisUsage MakeBasisUsage  () const =0;
     //! The labels of the blocks \c MakeBasisUsage reports, ONE per spatial block (the spin channels share their functions; a crystal's
-    //! k-blocks share the cell's, filed once as "Σk").  Cost: a pass over the shells, once per run (the facade files it beside the usage).
+    //! k-blocks share the cell's, filed once as "Σk").  Cost: a pass over the LMultiplets, once per run (the facade files it beside the usage).
     virtual BasisLabels MakeBasisLabels () const =0;
 
     // NB: the occupation face is GONE from the wave function (V1.11 increment 3; SCFStrategyPlan §5b).

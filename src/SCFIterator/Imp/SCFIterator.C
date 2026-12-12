@@ -58,7 +58,7 @@ constexpr double kSameDensityRoundoff = 1e4*std::numeric_limits<double>::epsilon
 // ALL unoccupied levels, NOT just those above ε_HOMO (doc/GPWPlan 0h: the old above-the-HOMO-index scan
 // printed gap=0.67 while a −0.36 Ha virtual sat BELOW the occupied set -- it MASKED the hole that is the
 // whole diagnostic).  A NON-AUFBAU configuration (ε_LUMO < ε_HOMO) is flagged as \c hole and the gap goes
-// honestly negative.  \c metallic flags a partially-occupied frontier level (occ not near a full shell) --
+// honestly negative.  \c metallic flags a partially-occupied frontier level (occ not near its full degeneracy) --
 // a genuine (near-)degenerate crossing where "the gap" is ill-defined; itself the finding for NaF at Γ.
 struct GapInfo { double eHomo=0, eLumo=0, gap=0; bool haveHomo=false, haveLumo=false, metallic=false, hole=false; };
 
@@ -72,7 +72,7 @@ template <class T> static GapInfo HomoLumo(const qchem::WaveFunction::tWaveFunct
     {
         const auto& lvl=it->second;
         if (lvl.occ>occTol) { g.eHomo=lvl.e; g.haveHomo=true;
-                              g.metallic = lvl.occ < (double)lvl.degen - occTol; }   // shell not full => crossing
+                              g.metallic = lvl.occ < (double)lvl.degen - occTol; }   // level not full => crossing
     }
     // Second pass: ε_LUMO = the FIRST empty level in energy order, wherever it sits.
     for (auto it=els.begin(); it!=els.end(); ++it)
@@ -99,7 +99,7 @@ template <class T> static std::string FrontierWindow(const qchem::WaveFunction::
 {
     const double occTol=1e-6;
     // {energy, occupation, DEGENERACY}.  The degeneracy is shown because it is half of the `metallic`
-    // predicate (occ < degen => the shell did not fill), so a frontier flagged 'm' is unreadable without
+    // predicate (occ < degen => the level did not fill), so a frontier flagged 'm' is unreadable without
     // it: "0.4794(2.0)" is a full doublet or a half-filled quartet depending on a number that was not
     // printed.  Cheap, and it is the first thing wanted whenever the 'm' flag fires.
     struct Lvl { double e, occ; double degen; };

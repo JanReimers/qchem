@@ -40,7 +40,7 @@ std::vector<double> EvenTemperedWindow(int N, double emin, double emax)
     return es;
 }
 
-// Append one uncontracted shell (one primitive per exponent) in Gaussian94 form.
+// Append one uncontracted ExponentSet (one primitive per exponent) in Gaussian94 form.
 static void WriteExponentSet(std::ostringstream& os, int l, const std::vector<double>& es)
 {
     const char L = "SPDFGH"[(l >= 0 && l < 6) ? l : 0];
@@ -76,7 +76,7 @@ GeneratedBasis GenerateValenceBasis(const ValenceBasisRecipe& r, bool showIterat
     const int nel  = ValenceElectrons(r, Zion);      // neutral pseudo-atom by default
     const int charge = Zion - nel;                              // the ion's REAL net charge (q - electrons)
 
-    // --- validate: run the spherical pseudo-atom SCF in EXACTLY these per-l shells (LDA XC, GTH q=Zion).
+    // --- validate: run the spherical pseudo-atom SCF in EXACTLY these per-l ExponentSets (LDA XC, GTH q=Zion).
     //     The atomic EC occupies only the l's the charge state fills; extra (polarization) l's ride along. ---
     RunOptions o;
     o.atom.type=AtomType::Gaussian;
@@ -93,7 +93,7 @@ GeneratedBasis GenerateValenceBasis(const ValenceBasisRecipe& r, bool showIterat
                                               //  default -- the all-electron A_* path still uses the virial gate).
     o.scf=p; auto atom=SolvedAtom(AtomSetup::Resolve(Z, charge, o));
 
-    // --- emit: the per-l shells as a Gaussian94 ELEMENT BLOCK (` EL 0 <shells> ****`) ---
+    // --- emit: the per-l ExponentSets as a Gaussian94 ELEMENT BLOCK (` EL 0 <Contractions> ****`) ---
     // The reader compares the file symbol against the UPPER-cased element (FindAtom), so upper-case it
     // (matching sipp.bsd's "SI"/"O").
     std::string sym = r.element;
@@ -135,7 +135,7 @@ GeneratedSeedDensity GenerateSeedDensity(const ValenceBasisRecipe& r, int Ngrid,
     const int nel  = ValenceElectrons(r, Zion);      // valence electrons of THIS charge state
     const int charge = Zion - nel;                              // the ion's REAL net charge (q - electrons)
 
-    // The SAME pseudo-atom SCF the basis generator runs (identical shells/PP/functional) -- one validated SCF.
+    // The SAME pseudo-atom SCF the basis generator runs (identical ExponentSets/PP/functional) -- one validated SCF.
     // spinResolved runs it POLARIZED: the atomic EC assigns the Hund unpaired electrons (e.g. Mn q7 -> S=5/2),
     // and the converged density resolves its channels, which we sample alongside the total.
     RunOptions o;

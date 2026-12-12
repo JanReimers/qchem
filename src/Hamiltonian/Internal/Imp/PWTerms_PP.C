@@ -201,7 +201,7 @@ OperatorRangeBound ProjectorRangeBound(const Structure& st, const Pseudopotentia
 //! \f$\bar vS\f$ shift enters, and by the triangle inequality on the Fourier series
 //! \f[ |v_{\rm long}(\mathbf r)|\le B=\frac1\Omega\sum_{\mathbf G\ne0}\big|\tilde V(\mathbf G)\big| \f]
 //! for every \f$\mathbf r\f$, so every Rayleigh quotient of the matrix lies in \f$[-B,B]\f$, whatever the basis.  The sum converges for a
-//! decaying form factor (GTH: \f$f_b=-4\pi Z_be^{-G^2r_b^2/2}/G^2\f$) and is taken shell by shell to eps, no cutoff
+//! decaying form factor (GTH: \f$f_b=-4\pi Z_be^{-G^2r_b^2/2}/G^2\f$) and is summed CoordinationSphere by CoordinationSphere to eps, no cutoff
 //! (\c Structure::SumOverReciprocalLattice, pin 1).  Keeping the structure factor INSIDE the modulus is what makes the lower side tight:
 //! it is exact for one atom per cell (every phase aligns at \f$\tau\f$), and on beta-MnO2 B = 26.0 Ha against a sampled
 //! \f$v_{\rm long}\in[-14.9,1.64]\f$ (the cruder \f$\sum_b|f_b|\f$ gives 80.9).  The upper side is loose by the well depth: fine for

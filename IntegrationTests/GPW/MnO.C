@@ -10,7 +10,7 @@
 //   GPW_MnO.Γ_Shub_Pol_SeedDecoration
 //   GPW_MnO.Γ_Shub_Pol_SeedReadsTheStatedOrdering
 //   GPW_MnO.Γ_Shub_Pol_Smear_Anchor_Long      (LONG: ~2.5 min; `ctest -L long` -- the converged AFM-II gate)
-//   GPW_MnO.Γ_Becke_U_Shub_Pol_Smear_CP2K_Long      (LONG: two ~6 min arms; the shell-averaged DFT+U oracle gate, VA span)
+//   GPW_MnO.Γ_Becke_U_Shub_Pol_Smear_CP2K_Long      (LONG: two ~6 min arms; the manifold-averaged DFT+U oracle gate, VA span)
 //   GPW_MnO.Γ_Uni_Shub_Pol_Smear_CP2K_Long    (LONG: two ~7 min arms; FM - AFM-II against CP2K on its own model: VA, uniform XC)
 
 #include "gtest/gtest.h"
@@ -127,7 +127,7 @@ TEST(GPW_MnO, Γ_Pol_SeedMirror)
     const auto* dn=seedCD.GetChannel(Spin::Down);
 
     // A bare seed has no Hamiltonian to ask for Becke site moments, so integrate m(r) over a sphere on each
-    // Mn, by a midpoint product rule.  2 bohr holds the d shell and stays well inside the Mn-O distance, and
+    // Mn, by a midpoint product rule.  2 bohr holds the d NLManifold and stays well inside the Mn-O distance, and
     // the same offsets on both sites keep the translation exact.
     const rvec3_t rMn1(0,0,0), rMn2(a,a,a);   // A*(1/2,1/2,1/2) = a(1,1,1)
     auto sphereMoment=[&](const rvec3_t& c)
@@ -213,7 +213,7 @@ TEST(GPW_MnO, Γ_Pol_SeedMirror)
 // where SeedCD's real-space rho(r) = Sum_atoms rho_atom(|r-R|) -- a sum with NO LATTICE IMAGES -- is
 // dominated by an atom it actually contains.  A WRAPPED mesh point near a cell face reads its density from
 // an IMAGE of an atom (for the CORNER Mn, 7 of the 8 octants of its density hump belong to images), which
-// an image-less sum simply does not have.  That is site-specific (the centre Mn2 has no near-shell wrapped
+// an image-less sum simply does not have.  That is site-specific (the centre Mn2 has no nearby wrapped
 // points), a rigid translation changes it (MNO_SHIFT), the uniform raster reproduces it (its corner-region
 // points read image density too), and under the AFM staggering the missing hump is the MAJORITY channel of
 // exactly one sublattice -- every recorded symptom.
@@ -587,13 +587,13 @@ TEST(GPW_MnO, Γ_Shub_Pol_Smear_IonicSAD_eqSAD_Long)
     EXPECT_GT(std::abs(trace.rows.back().order), 4.0) << "the AFM order survives the ionic seed (measured 4.459, = SAD's)";
 }
 
-// ============================ THE SHELL-AVERAGED DFT+U ORACLE GATE (programme step 5.1) ============================
+// ============================ THE MANIFOLD-AVERAGED DFT+U ORACLE GATE (programme step 5.1) ============================
 // CP2K's +U oracle (doc/Records/CP2Kresults.md, 2026-09-19): the banked VA deck + `&DFT_PLUS_U L 2,
 // U_MINUS_J [eV] 4.0` on both Mn kinds, PLUS_U_METHOD LOWDIN -> Etot -60.68597088 Ha (was -61.30332518 without
 // U: a +0.61735 Ha shift), DFT+U energy 0.60950923 Ha, Mulliken moments +-4.765.  What is compared is the
 // U-INDUCED SHIFT and E_U itself, not the absolute energy: the two codes already sit 100 mHa apart on this span
 // (doc/Benchmark.md section 5c, the XC-grid/fit deviations), and that offset is U-independent to first order.
-// The manifold is CP2K's definition, read off src/dft_plus_u.F: EVERY d shell on the Mn -- all 8 contractions,
+// The manifold is CP2K's definition, read off src/dft_plus_u.F: EVERY d LMultiplet on the Mn -- all 8 Contractions,
 // a 40x40 Loewdin block per Mn per spin -- which qchem's Hubbard_U reproduces (Columns).  AND THE FORM IS CP2K's
 // (found 2026-09-20 when the Dudarev form gave E_U=0.080 against the oracle's 0.610): dft_plus_u.F keeps ONLY
 // THE DIAGONAL of the block (`IF (isgf == jsgf)`), i.e. the 40 Loewdin POPULATIONS, no eigen-decomposition --
@@ -656,7 +656,7 @@ constexpr double CP2K_PlusU_dE=-60.685888159562445-(-61.30332518), CP2K_PlusU_EU
 //! The vendored states of the gate's two arms (decks/states/<name>.h5), written by the cold gate.
 const char* CP2KPlusUState(double U_eV) { return U_eV>0.0 ? "MnO_AFM2_VA_sph_Shub_U4" : "MnO_AFM2_VA_sph_Shub_U0"; }
 
-// THE FIRST k-MESH ORACLE FOR A MAGNETIC d-SHELL CELL (lane B, 2026-11-13; OpenWork §3 NiO row): the +U gate's U = 0 recipe and VA
+// THE FIRST k-MESH ORACLE FOR A MAGNETIC OPEN-d CELL (lane B, 2026-11-13; OpenWork §3 NiO row): the +U gate's U = 0 recipe and VA
 // span on a Γ-centred 2x2x2 mesh, against CP2K's own run of the same deck with &KPOINTS SCHEME GENERAL (the 8 points, B_VECTOR units;
 // ~/Code/cp2k-runs/MnO/laneB_mno_afm2_gpw_va_222g.inp, 79 SCF steps): CP2K -61.332954361, ours -61.3325317 DELIVERED (0.42 mHa; Γ:
 // -61.3033252 vs -61.3030146, 0.31).  Delivered = the raster pilot's round 1, whose doubled density ball raises E by 0.12 (k222) /
@@ -709,7 +709,7 @@ TEST(GPW_MnO, Γ_Becke_U_Shub_Pol_Smear_CP2K_Long)
     std::cout<<std::setprecision(10)<<"[MnO +U] E(0)="<<E0<<"  E(U)="<<EU<<"  dE="<<dE<<" (CP2K "<<CP2K_PlusU_dE
              <<")  E_U="<<E_U<<" (CP2K "<<CP2K_PlusU_EU<<")  dE-E_U="<<dE-E_U<<" (CP2K "<<CP2K_PlusU_dE-CP2K_PlusU_EU<<")"<<std::endl;
     EXPECT_GT(E_U, 0.0);
-    EXPECT_NEAR(E_U, CP2K_PlusU_EU, 0.05) << "the same population functional (all 8 d shells, diagonal) of two densities that agree to 0.1 Ha";
+    EXPECT_NEAR(E_U, CP2K_PlusU_EU, 0.05) << "the same population functional (all 8 d LMultiplets, diagonal) of two densities that agree to 0.1 Ha";
     EXPECT_NEAR(dE,  CP2K_PlusU_dE, 0.05) << "the U-induced shift; the absolute offset between the codes is U-independent";
 }
 
@@ -748,7 +748,7 @@ TEST(GPW_MnO, Γ_Becke_U_Shub_Pol_Smear_Saved_CP2K_Long)   // ~5.5 min serial: ~
     std::cout<<std::setprecision(10)<<"[MnO +U vendored] E(0)="<<*E0<<"  E(U)="<<*EU<<"  dE="<<dE<<" (CP2K "<<CP2K_PlusU_dE
              <<")  E_U="<<E_U<<" (CP2K "<<CP2K_PlusU_EU<<")"<<std::endl;
     EXPECT_GT(E_U, 0.0);
-    EXPECT_NEAR(E_U, CP2K_PlusU_EU, 0.05) << "the same population functional (all 8 d shells, diagonal) of two densities that agree to 0.1 Ha";
+    EXPECT_NEAR(E_U, CP2K_PlusU_EU, 0.05) << "the same population functional (all 8 d LMultiplets, diagonal) of two densities that agree to 0.1 Ha";
     EXPECT_NEAR(dE,  CP2K_PlusU_dE, 0.05) << "the U-induced shift; the absolute offset between the codes is U-independent";
 }
 
@@ -985,7 +985,7 @@ TEST(GPW_MnO, Γ_Uni_Shub_Pol_Smear_Kerker_Pulay_eqBecke_Long)
 // [F,D], and the pair routing agrees with every pair on the finest level to its calibration (IntegrationTests/GPW/FixedD.C says why).
 // Why this cell: the escapes of 2026-11 (the absolute pair routing 4cb017f0, the k-fold's D-aware screen 3c973a2b8) moved TMO anchors at
 // k222 and only the panel saw them, because their states sit on the Becke mesh, whose Phi tables make a SETUP cost minutes (NiO k222: 280 s,
-// OpenWork §4).  The same chemistry on the uniform mesh -- Mn 3d and semicore, the O 2p, a magnetic d shell, eight k-blocks -- costs seconds
+// OpenWork §4).  The same chemistry on the uniform mesh -- Mn 3d and semicore, the O 2p, a magnetic d NLManifold, eight k-blocks -- costs seconds
 // of setup.  THE MODEL: the site-partition deck's (above), LOWQ_SR, imposed Shubnikov, kT 5e-3, k222, grids stated (accuracy 0: no pilot).
 // THE OWNER, GPW_MnO.k222_Uni_Shub_Pol_Smear_Kerker_Pulay_Anchor_Long (periodic tier), writes the state; refresh it only by the cp it prints.
 namespace

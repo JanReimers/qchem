@@ -35,10 +35,10 @@ namespace qchem {
 // The image series is MAGNITUDE-SCREENED, never radius-truncated (GPWPlan durable pin: magnitude screening is
 // the only truncation mechanism), and eps DEFINES the partition it gathers (user ruling 2026-11-29: each bound
 // below is ONE unseen image's, not their sum; MeshParams::beckeEps records what eps does, measured).
-// Competitors are gathered in expanding Chebyshev cell shells around the point's own cell until BOTH
+// Competitors are gathered in expanding Chebyshev cell layers around the point's own cell until BOTH
 // per-image bounds are below eps:
 //   (i)  any unseen image's own cell function:  P  <=  s((D-dn)/(D+dn))            (opposite-side collinear
-//        bound; dn = distance to the nearest seen competitor, D = shell distance floor), and
+//        bound; dn = distance to the nearest seen competitor, D = layer distance floor), and
 //   (ii) any unseen image's FACTOR on a retained P_b:  P_b-bound * (1 - s((d_b-D)/(d_b+D)))  <  eps
 // -- both evaluated with the same s(mu) polynomial, so the screen is a magnitude bound with no radius
 // anywhere.  Far radial-tail points whose own cell function is below eps are dropped up front (some image
@@ -50,13 +50,13 @@ namespace {
 //! GPW_BECKE_COUNT=1: the per-point COST CENSUS of the partition (doc/OpenWork.md Step 3).  The
 //! partition is the single largest CPU consumer in the code (~50% of cycles), and it is threaded by
 //! default -- so it reads as a small WALL bucket and the ledger cannot say where inside it the time
-//! goes.  Two call sites compete for the blame: the shell-convergence RETEST (O(|im|) per shell, and
+//! goes.  Two call sites compete for the blame: the layer-convergence RETEST (O(|im|) per layer, and
 //! |im| grows as s^3) and the final P-set DOUBLE LOOP (|P-set| x |im|).  This census separates them
 //! by counting, which is exact and thread-independent, instead of by profiling a threaded loop.
 //! Slot-indexed per point and reduced after the loop -- the same discipline as keep/kpt/kwt above --
 //! so it needs no atomics and cannot perturb what it measures.
 //! Only the INNER-loop counter is gated on \a census: it fires ~2.3e5 times per point (97% of the work),
-//! where an ungated increment would be a real production cost.  The shell-retest and P-set counters fire
+//! where an ungated increment would be a real production cost.  The layer-retest and P-set counters fire
 //! ~6.4e3 and ~1e2 times per point, measured at ~0.03% of the build, and stay ungated for legibility.
 using qcMesh::BeckePointCost;   // the census (qcMesh::PeriodicBeckeWeight fills it)
 
@@ -226,7 +226,7 @@ static void CopyFromOrbitRepresentatives(const std::vector<size_t>& rep, size_t 
 }
 
 // Minimum interplanar spacing d_i = 1/sqrt((M^-1)_ii): a point in cell n0 is at least s*dPlane from anything at Chebyshev cell distance > s
-// (s whole cell layers in between) -- the periodic partition's shell-tail floor (the mesh build and the site partition below).
+// (s whole cell layers in between) -- the periodic partition's layer-tail floor (the mesh build and the site partition below).
 static double MinInterplanarSpacing(const UnitCell& cell)
 {
     const Matrix3D<double>& A=cell.GetCellMatrix();
@@ -244,7 +244,7 @@ qcMesh::Mesh MakePeriodicBeckeMesh(const UnitCell& cell, const qcMesh::MeshParam
     const int    k  =mp.beckeOrder;
     // Magnitude screen: eps DEFINES the partition (user ruling 2026-11-29; MeshParams::beckeEps holds the ruling
     // and its measured effects -- the face jumps, the force staircase, the answer's own eps dependence).  The
-    // weights are NOT eps-converged image by image: one image's P still moves by 1e-5..1e-2 from shells >= 5,
+    // weights are NOT eps-converged image by image: one image's P still moves by 1e-5..1e-2 from image layers >= 5,
     // and the kept-set weights sit within ~1e-7 of a far gather by cancellation.  The quadrature error itself
     // sits at ~1e-4, and eps is the one parameter that scales the dominant loop rather than shaving it: eps
     // fixes |im|, the competitor count, and the partition costs O(|P-set| x |im|) per point.
@@ -483,9 +483,9 @@ qcMesh::Mesh MakePeriodicBeckeMesh(const UnitCell& cell, const qcMesh::MeshParam
 //! mesh it becomes a genuine fit with an overlap to invert.  This measures how far from orthogonal.
 //!
 //! THE EXPECTATION, so the measurement can refute it: a Becke mesh is built for the OPPOSITE integrand --
-//! dense radial shells at the nuclei, sparse in the interstitial, tuned for sharp atom-centred cusps.  A
+//! dense RadialSpheres at the nuclei, sparse in the interstitial, tuned for sharp atom-centred cusps.  A
 //! plane wave has uniform amplitude everywhere and oscillates fastest exactly where the mesh is thinnest,
-//! and through a radial shell it is an ANGULAR oscillation -- so the error should be ~0 at small
+//! and through a RadialSphere it is an ANGULAR oscillation -- so the error should be ~0 at small
 //! \f$|\Delta G|\f$ (a near-constant integrand) and degrade once \f$|\Delta G|\f$ outruns the Lebedev
 //! order.  Reported binned in \f$|\Delta G|\f$ so the onset is visible rather than averaged away.
 void ReportMeshPlaneWaveOrtho(const UnitCell& cell, const qcMesh::Mesh& mesh)
@@ -573,7 +573,7 @@ static Outcome<SiteAngularSets, qcMesh::AngularRuleMissing> BuildSiteAngularSets
     };
 
     // The mixed rule's ATOM-SPECIFIC bad-direction list (§6a W2): the atom's actual bond directions
-    // -- unit vectors to its nearest-neighbour images (first shell, 5% width; the +-1 cell range
+    // -- unit vectors to its nearest-neighbour images (first CoordinationSphere, 5% width; the +-1 cell range
     // covers the nearest neighbour of any reasonable primitive cell).  Only these are poison for a
     // quadrature direction; special orbits pointing BETWEEN bonds stay admissible.
     auto bondDirs = [&](const rvec3_t& fr)
@@ -1025,7 +1025,7 @@ qcMesh::FoldedMesh MakeFoldedMesh(const UnitCell& cell, const qcMesh::MeshParams
 }
 qcMesh::FoldedMesh MakeFoldedMesh(const Atom& atom, const qcMesh::MeshParams& mp, const std::vector<Symmetry::SymOp>& ops)
 {
-    return {std::make_shared<const qcMesh::Mesh>(MakeMesh(atom, mp, ops, qcMesh::MeshInvariance::ImposedSymmetry)), {}};   // one direction per shell: every orbit is one point
+    return {std::make_shared<const qcMesh::Mesh>(MakeMesh(atom, mp, ops, qcMesh::MeshInvariance::ImposedSymmetry)), {}};   // one direction per RadialSphere: every orbit is one point
 }
 
 // ---- The molecular point-group hooks (OOD-SOLID V-FOLD-NEUTRAL step 1; user ruling 2026-11-23, D1-D3 of lane H's design note) ----------
@@ -1381,7 +1381,7 @@ static qcMesh::Mesh InvariantMolecularMesh(const Molecule& mol, const qcMesh::Me
     // checks is each representative's own stabilizer (an atom on a mirror, at the centre), whose image points carry INDEPENDENTLY computed
     // partition weights.  Those agree to ROUNDOFF, and roundoff here grows with the distance: the Becke cell variable is a difference of two
     // distances to the point over the atoms' separation, so at distance r from the nuclei it carries ~eps r / R_min, and the cell polynomial
-    // amplifies that.  Measured: ~3e-14 relative near the nuclei (MolecularPointGroupMesh tests), 9e-9 on water's outermost radial shell
+    // amplifies that.  Measured: ~3e-14 relative near the nuclei (MolecularPointGroupMesh tests), 9e-9 on water's outermost RadialSphere
     // at r = 1e6 bohr (M_Calculation.WaterLDA_eqRotated, 2026-11-23), i.e. ~1.7e-14 per unit of r / R_min.  So the spread is NORMALIZED
     // by max(1, r / R_min) before it is judged: a wrong frame or a mismatched edge op gives O(1) spreads at every r; past 1e-10 normalized
     // it is a broken invariant, not roundoff.  The normalized spread is reported.
@@ -1396,10 +1396,10 @@ static qcMesh::Mesh InvariantMolecularMesh(const Molecule& mol, const qcMesh::Me
     // THE IMAGE IS MATCHED RADIUS-RELATIVE, on a copy of the mesh radially COMPRESSED about the centre: x -> c + x^ g(|x|), g(r) = r up to
     // R_min and R_min (1 + ln(r / R_min)) beyond.  An op about the centre preserves |x|, so it commutes with the compression: the compressed
     // mesh is invariant exactly when the mesh is.  A computed point's roundoff grows like eps |x|, and an absolute match does not survive the
-    // outer shells: an MHL m 3, nR 300 map puts its last shell at 5.3e7 bohr, where a GaussLegendre direction's ~1e-16 is 1.05e-8 bohr, so
+    // outer RadialSpheres: an MHL m 3, nR 300 map puts its last RadialSphere at 5.3e7 bohr, where a GaussLegendre direction's ~1e-16 is 1.05e-8 bohr, so
     // TeF6's (300, GL77) mesh threw "no image" at a 1e-8 bohr match (lane B 2026-12-09).  The compression scales an error at radius r by at
     // most g(r) / r (tangentially; radially by g'(r) = R_min / r <= g(r) / r), i.e. to ~eps R_min (1 + ln(r / R_min)) at any radius, while
-    // two DISTINCT points stay apart: by g(r) dTheta >= R_min dTheta in angle, and by R_min dr / r between shells (dr / r >= 4m / (nR + 1)
+    // two DISTINCT points stay apart: by g(r) dTheta >= R_min dTheta in angle, and by R_min dr / r between RadialSpheres (dr / r >= 4m / (nR + 1)
     // for an MHL map: dr / r ~ m dx / (x (1 - x)), dx = 1 / (nR + 1)).  Inside R_min nothing changes.
     const auto compress=[&](const rvec3_t& p)
     {

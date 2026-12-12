@@ -82,9 +82,9 @@ std::vector<PPCoreRatio> ReportPPBasisCoreMismatch(const std::string& bsdFile, c
     for (const PPCoreRatio& r : over)
         why<<" "<<r.element<<" "<<std::setprecision(4)<<r.alphaMax<<" x "<<std::setprecision(3)<<r.rLoc<<"^2 = "<<std::setprecision(3)<<r.Ratio()<<";";
     why<<" a basis matched to the PP reads at most 10 and an all-electron one at least 285, judged against "<<kPPCoreExponentRatio
-       <<" (kPPCoreExponentRatio).  The run goes on (a model choice): the core shells sit high and empty; "<<consequence
+       <<" (kPPCoreExponentRatio).  The run goes on (a model choice): the core Contractions sit high and empty; "<<consequence
        <<".  A valence basis for this PP set (sipp*, valence_lowq*, *_molopt_*) is the matched choice";
-    Report("PPBasisCoreMismatch", "a basis ("+basisName+") with core shells for "+names.str()+" under a pseudopotential that removed them",
+    Report("PPBasisCoreMismatch", "a basis ("+basisName+") with core Contractions for "+names.str()+" under a pseudopotential that removed them",
            Verdict::Warn, why.str(), std::nullopt,
            {{"basisFile",bsdFile},{"functional",functional},{"threshold",kPPCoreExponentRatio},{"species",measured}});
     return over;

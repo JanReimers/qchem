@@ -189,7 +189,7 @@ TEST(SiteMultipoles, ProjectionThenSynthesisReturnsTheField)
 }
 
 // The multipole energy's second leg on two overlapping Gaussian charges, against the closed form.  This rung failed by a large margin when
-// the leg synthesized rho-tilde onto the mesh; on each site's own shells its charge is the mesh's, so it lands with the first-order one.
+// the leg synthesized rho-tilde onto the mesh; on each site's own RadialSpheres its charge is the mesh's, so it lands with the first-order one.
 TEST(SiteMultipoles, OwnRadialSphereSelfEnergyMatchesTheClosedForm)
 {
     Molecule m;
@@ -210,7 +210,7 @@ TEST(SiteMultipoles, OwnRadialSphereSelfEnergyMatchesTheClosedForm)
     const double p=a*b/(a+b);
     const double exact=std::sqrt(2*a/std::numbers::pi)+std::sqrt(2*b/std::numbers::pi)+2*std::erf(std::sqrt(p)*R)/R;
     EXPECT_NEAR(op->SelfRepulsion(q,v), exact, 2e-5);
-    // Two legs, from q alone (X-a-2): q.Kq, which the δ operator's ½(K+Kᵀ)q gives exactly, less half the own-shell second leg.
+    // Two legs, from q alone (X-a-2): q.Kq, which the δ operator's ½(K+Kᵀ)q gives exactly, less half the own-RadialSphere second leg.
     const rvec_t Kbar=qcMesh::MakeRadialPoissonCoulomb(sites)->Potential(q);
     double qKq=0.0;
     for (size_t g=0; g<q.size(); g++) qKq+=q[g]*Kbar[g];
@@ -298,10 +298,10 @@ TEST(SiteMultipoles, EachStageOfTheAdjointIsTheTransposeOfItsForwardStage)
     const auto solver=qcMesh::RadialPoissonSolver(sites);
     const double py=Dot(G,solver.Solve(V)), pa=Dot(solver.SolveAdjoint(G),V);
     EXPECT_NEAR(py, pa, 1e-12*std::fabs(py)) << "the radial solve";
-    // The multipole's own-shell leg (X-a-2): OwnRadialSphereOverlap(F, G) = F . OwnRadialSphereProjection(G) = OwnRadialSphereProjectionAdjoint(F) . G.
+    // The multipole's own-RadialSphere leg (X-a-2): OwnRadialSphereOverlap(F, G) = F . OwnRadialSphereProjection(G) = OwnRadialSphereProjectionAdjoint(F) . G.
     const double so=sites->OwnRadialSphereOverlap(V,G), sp=Dot(V,sites->OwnRadialSphereProjection(G)), sq=Dot(sites->OwnRadialSphereProjectionAdjoint(V),G);
     EXPECT_NEAR(sp, so, 1e-12*std::fabs(so)) << "OwnRadialSphereProjection is d/dF of OwnRadialSphereOverlap";
-    EXPECT_NEAR(sq, so, 1e-12*std::fabs(so)) << "OwnRadialSphereProjectionAdjoint is d/dG of OwnRadialSphereOverlap (the shell grid's synthesis, transposed)";
+    EXPECT_NEAR(sq, so, 1e-12*std::fabs(so)) << "OwnRadialSphereProjectionAdjoint is d/dG of OwnRadialSphereOverlap (the RadialSphere grid's synthesis, transposed)";
 }
 
 // A multipole fit is the one combination refused on a periodic structure: a correctness limit, stated as one.  The direct sum runs
@@ -330,7 +330,7 @@ TEST(CoulombRouteAdmission, MultipoleIsRefusedOnAPeriodicStructureOnTheDirectSum
 }
 
 // THE OPERATOR LEG OF THE δ HARTREE FORCE (lane S 2026-11-23): MakeSelfRepulsionPullback is d(qᵀK(R)q)/dR_A at FIXED q, the points riding
-// their owners and the mesh's sites (shells, directions) moving with them.  Against the central difference of the REBUILT mesh and sites at
+// their owners and the mesh's sites (RadialSpheres, directions) moving with them.  Against the central difference of the REBUILT mesh and sites at
 // R_A ± h, the same q handed to each.  A point is matched by its IDENTITY (its owner and its offset u from it), not its index: the builder
 // drops a point whose Becke weight underflows to zero, so a move can change the count by a few.  Such a point's charge is w q ≈ 0 in both
 // meshes, so a point present in only one carries zero.  An off-symmetric triatomic (unequal Z, no mirror) at the δ default lMax 16 on

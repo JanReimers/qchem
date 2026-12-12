@@ -52,9 +52,9 @@ public:
     //! Γ-centred grid; \a shift=½ is the classic MP offset (\f$k=\pm¼\f$ for \f$N=2\f$, i.e. CP2K's default).
     //! \a _weight = the block's BZ integration weight \f$w_k\f$ (the k-mesh layer's currency: \f$1/N\f$ on an
     //! unfolded mesh, star/\f$N\f$ for an IBZ wedge representative; \f$\sum_\mathrm{blocks} w_k=1\f$).
-    //! INTERNALLY the ATOM SHELL CONVENTION applies (user design, 2026-08-04): the star multiplicity
+    //! INTERNALLY the ATOM NLMANIFOLD CONVENTION applies (user design, 2026-08-04): the star multiplicity
     //! \f$w_k N_\mathrm{mesh}\f$ (asserted integer) is carried as the block's spatial DEGENERACY -- one stored
-    //! representative stands for its whole k-star, exactly like an atom's l-shell stores one radial with
+    //! representative stands for its whole k-star, exactly like an atom's NLManifold stores one radial with
     //! degeneracy \f$2l+1\f$ -- and \c GetWeight returns the UNIFORM per-point \f$1/N_\mathrm{mesh}\f$.  The
     //! physical invariant \f$w_k\times\f$(per-block quantity) is unchanged: occupations/densities/entropy pick
     //! up the star through the degeneracy-driven fill (\c Crystal_EC::GetN scales with it), the weight drops to
@@ -67,7 +67,7 @@ public:
     virtual size_t GetDegeneracy() const {return star;}
     virtual size_t GetPrincipleOffset() const  {return 1;}
     virtual double GetWeight() const; // the UNIFORM per-point sampling weight 1/N_mesh (star lives in GetDegeneracy)
-    //! A k-STAR of band levels is one symmetry-degenerate shell of the crystal group -- let the
+    //! A k-STAR of band levels is one symmetry-degenerate multiplet of the crystal group -- let the
     //! EnergyLevels reporting layer merge equal-eigenvalue levels across k-blocks (Symmetry doc).
     virtual bool   MergeAcrossIrreps() const {return true;}
     //! \brief TRIM test: real iff \f$2k\equiv 0\pmod{\mathrm{recip.\ lattice}}\f$, i.e.

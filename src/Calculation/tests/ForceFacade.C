@@ -38,7 +38,7 @@ import qchem.Hamiltonian;
 import qchem.Symmetry.Spin;
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.PGData;
 import qchem.BasisSet.Gaussian.Evaluators.PG_LibCint;
-import qchem.BasisSet.AoLMultipletSource;   // the AD kernel's shells
+import qchem.BasisSet.AoLMultipletSource;   // the AD kernel's LMultiplets
 import qchem.Mesh.Product;             // the AD kernel's one-centre mesh template
 import qchem.AD.XCKernel;              // the Enzyme AD spike's kernel
 import qchem.Deck;                     // the Li bcc ball-pair gate's inline deck
@@ -296,7 +296,7 @@ public:
         return out;
     }
     //! The AD kernel's data copied out of the converged point \a c: its positions' order, the (sized) mesh's one-centre template, the
-    //! Cartesian shells of its single block, and the carried total D.
+    //! Cartesian LMultiplets of its single block, and the carried total D.
     static AD::XCKernelData XCData(const MoleculeCalculation& c, const MoleculeCalculation::Carry& D)
     {
         AD::XCKernelData d;
@@ -318,10 +318,10 @@ public:
                 AD::XCLMultiplet x;
                 double best=1e300;
                 for (size_t A=0;A<R.size();A++) if (norm(R[A]-sh.center)<best) { best=norm(R[A]-sh.center); x.atom=A; }
-                EXPECT_LT(best, 1e-12) << "a shell sits on an atom";
+                EXPECT_LT(best, 1e-12) << "an LMultiplet sits on an atom";
                 x.offset=sh.offset;
                 const auto mono=sh.rep->Monomials();
-                EXPECT_EQ(mono.size(), sh.nComponents()) << "a Cartesian shell (the kernel's scope)";
+                EXPECT_EQ(mono.size(), sh.nComponents()) << "a Cartesian LMultiplet (the kernel's scope)";
                 for (const auto& m : mono) x.powers.push_back({m.n, m.l, m.m});
                 for (size_t k=0;k<sh.norm.size();k++) x.norms.push_back(sh.norm[k]);
                 for (size_t k=0;k<sh.exponents.size();k++) { x.exponents.push_back(sh.exponents[k]); x.coefficients.push_back(sh.coefficients[k]); }
@@ -1001,16 +1001,16 @@ TEST(HamiltonianForces, OnRealTRIMBlocksAtK222EachTermsForceAndVirialAtFixedDAre
 }
 
 // THE +U TERM AT FIXED D (lane A 2026-12-01; OpenWork 3I "+U has no force and no stress", lane H: every battery cathode is PBE+U).  The
-// pseudo-atomic projector (the default) on both Si 3p shells, U 4 eV, on the sheared, distorted Si cell and 2 % allowance of the raster
+// pseudo-atomic projector (the default) on both Si 3p NLManifolds, U 4 eV, on the sheared, distorted Si cell and 2 % allowance of the raster
 // gates, at k311: the Γ block is a real TRIM block and the k = ±1/3 blocks are complex Bloch blocks, so both pullback routes run.  The +U
 // term's force (one atom, three axes, h 1e-4) and virial (six components) against the finite difference of ITS OWN energy, D frozen on the
 // remade basis -- E_U moves only through the projector B = <chi|phi_U>, so the derivative is the basis's overlap pullback at G = 2 D B W.
 // Unpolarized: E = 2 E_sigma(n_tot/2).  Polarized: a spin-resolved alpha on site 0 splits D_up from D_dn (the run stays a singlet
 // insulator) and puts the alpha shift into W, so a spin or factor-2 slip shows.  Every other term is gated elsewhere; only E_U here.
-// The d shell (l = 2) is the NiO gate's (_Long); the pullback is generic in l (the KB walk's per-(l,m) Gaussian terms).
+// The d NLManifold (l = 2) is the NiO gate's (_Long); the pullback is generic in l (the KB walk's per-(l,m) Gaussian terms).
 namespace
 {
-//! \a dShell: site 1's manifold is l = 2 with a STATED two-Gaussian radial (the facade fills atomicFunction only when it is empty; Si's
+//! \a dMultiplet: site 1's manifold is l = 2 with a STATED two-Gaussian radial (the facade fills atomicFunction only when it is empty; Si's
 //! pseudo-atom has no d), so the d expansion's multi-term Gaussian Y_lm (x²-y², 3z²-r²) and mixed manifold sizes (3 + 5 columns) are gated
 //! on the same cheap cell.  The derivative never asks what the radial is.
 void ExpectTheUForceAndVirialAreItsEnergysFiniteDifference(bool polarized, bool dMultiplet=false)
@@ -1082,7 +1082,7 @@ void ExpectTheUForceAndVirialAreItsEnergysFiniteDifference(bool polarized, bool 
 } // namespace
 TEST(HamiltonianForces, OnAGPWBasisTheUForceAndVirialAtFixedDAreItsEnergysFiniteDifference)          {ExpectTheUForceAndVirialAreItsEnergysFiniteDifference(false);}
 TEST(HamiltonianForces, OnAGPWBasisTheUForceAndVirialAtFixedDAreItsEnergysFiniteDifference_Pol)      {ExpectTheUForceAndVirialAreItsEnergysFiniteDifference(true);}
-// The two +U projectors WITHOUT a derivative yet (a matrix square root: S^{1/2} for the site shells, O^{-1/2} for ortho-atomic) are NAMED by
+// The two +U projectors WITHOUT a derivative yet (a matrix square root: S^{1/2} for the site LMultiplets, O^{-1/2} for ortho-atomic) are NAMED by
 // MissingGradients / MissingVirials, never a silent zero force: a relax on them is refused before its first SCF.  Prepared, not converged.
 TEST(HamiltonianForces, TheUProjectorsWithNoDerivativeAreNamedNotZero)
 {
@@ -1095,7 +1095,7 @@ TEST(HamiltonianForces, TheUProjectorsWithNoDerivativeAreNamedNotZero)
         o.scf=PWStressParams(); o.scf.NMaxIter=1;
         const auto setup=SolidSetup::Resolve(Lattice_3D(PWStressCell(PWStressA()), ivec3_t(1,1,1)), {.data=BasisSet::Gaussian::BasisSetData::SIPP_SR}, o);
         auto c=SolidCalculation::Prepare(setup).TakeValue();
-        const std::string want = ortho ? "ORTHO-ATOMIC" : "site-shell";
+        const std::string want = ortho ? "ORTHO-ATOMIC" : "site-LMultiplet";
         for (const auto& list : {ForceFacadeTests::MissingGradients(*c), ForceFacadeTests::MissingVirials(*c)})
         {
             bool named=false;

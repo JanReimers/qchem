@@ -20,7 +20,7 @@ import qchem.Reporting;
 export namespace qchem
 {
 
-//! WHERE a term's max|ΔH_ij| sits: its (spin, block), its two functions as "atom, shell, l" (empty when the block is not an AO block,
+//! WHERE a term's max|ΔH_ij| sits: its (spin, block), its two functions as "atom, LMultiplet, l" (empty when the block is not an AO block,
 //! e.g. a SALC block), and |D_ij| there (does the density even see it?).
 struct GridAuditElement { std::string spin, functionI, functionJ; size_t block=0, i=0, j=0; double absD=0.0; };
 //! One term's row.  label/entries: \c TermEnergy's.  \c bound / \c eta: a raster term's RIGOROUS alias bound at the coarse side and the
@@ -79,8 +79,8 @@ void FoldΔH(const std::vector<M>& a, const std::vector<M>& b, const DM& D, doub
     }
 }
 
-//! One function of an AO block as a human reads it: its atom, its shell and l, and the shell's exponent range.  The shells' order is the
-//! block's function order (\c AoLMultipletSource).  THROWS when \a f is in no shell.
+//! One function of an AO block as a human reads it: its atom, its LMultiplet and l, and the LMultiplet's exponent range.  The LMultiplets' order is the
+//! block's function order (\c AoLMultipletSource).  THROWS when \a f is in no LMultiplet.
 std::string FunctionName(const std::vector<Symmetry::Molecule::AoLMultiplet>& lMultiplets, const Structure& st, size_t f);
 
 //! \brief THE WRITER: the audit as console rows (prefix \a tag, e.g. "[mesh audit]") and as report fields AT THE CURSOR (the caller opens
@@ -101,7 +101,7 @@ std::string FunctionName(const std::vector<Symmetry::Molecule::AoLMultiplet>& lM
         if (f<sh.offset || f>=sh.offset+sh.nComponents()) continue;
         size_t atom=0, a=0; int z=0; double best=std::numeric_limits<double>::max();
         for (const Site& site : st.Sites()) { const double d=norm(site.R-sh.center); if (d<best) {best=d; atom=a; z=site.Z;} a++; }
-        std::ostringstream os; os<<"atom "<<atom<<" Z="<<z<<" shell "<<s<<" l="<<sh.rep->L()<<" component "<<f-sh.offset;
+        std::ostringstream os; os<<"atom "<<atom<<" Z="<<z<<" LMultiplet "<<s<<" l="<<sh.rep->L()<<" component "<<f-sh.offset;
         if (sh.exponents.size()>0)
         {
             double lo=sh.exponents[0], hi=lo;
@@ -110,7 +110,7 @@ std::string FunctionName(const std::vector<Symmetry::Molecule::AoLMultiplet>& lM
         }
         return os.str();
     }
-    throw std::logic_error("GridAudit: function "+std::to_string(f)+" is in no shell");
+    throw std::logic_error("GridAudit: function "+std::to_string(f)+" is in no LMultiplet");
 }
 
 void ReportGridAudit(const GridAuditResult& R, const std::string& tag, const std::string& run, char measure, double target)

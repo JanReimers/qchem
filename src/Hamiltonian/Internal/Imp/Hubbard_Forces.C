@@ -37,7 +37,7 @@ std::vector<size_t> Hubbard_U::CentreAtoms() const
 std::string Hubbard_U::MissingDerivative(const tbs_t<dcmplx>* bs, const char* what) const
 {
     if (!PseudoAtomic())
-        return std::string("Hubbard_U: no ")+what+" on the site-shell (LOWDIN) projector: T = S^{1/2}[:,M] needs the derivative of S^{1/2}, "
+        return std::string("Hubbard_U: no ")+what+" on the site-LMultiplet (LOWDIN) projector: T = S^{1/2}[:,M] needs the derivative of S^{1/2}, "
                "not implemented (the pseudo-atomic projector, the default, has one)";
     for (const HubbardManifold& M : itsManifolds)
         if (M.orthoAtomic)
@@ -58,7 +58,7 @@ std::string Hubbard_U::MissingVirial  (const tbs_t<dcmplx>* bs, const Structure*
 
 template <class U> mat_t<U> Hubbard_U::DerivativeWeight(const tobs_t<U>* bs, const Spin& s, const hmat_t<U>& D) const
 {
-    if (!PseudoAtomic()) throw std::logic_error("Hubbard_U: a derivative on the site-shell projector (MissingGradients() names it first)");
+    if (!PseudoAtomic()) throw std::logic_error("Hubbard_U: a derivative on the site-LMultiplet projector (MissingGradients() names it first)");
     const Spin chan = (itsGroup==SpinGroup::UnPolarized) ? Spin::None : s;   // as MakeMatrix
     auto it=itsChannels.find(chan);
     if (it==itsChannels.end()) throw std::logic_error("Hubbard_U: a derivative asked for a spin block this term was not built for (SpinIrreps(g))");

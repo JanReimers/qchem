@@ -1,7 +1,7 @@
 //! \file
-//! \brief Representation of an orthogonal operation on a real-spherical shell -- the spherical counterpart
+//! \brief Representation of an orthogonal operation on a real-spherical LMultiplet -- the spherical counterpart
 //! of \c CartesianLMultipletRep.  A real solid harmonic \f$\chi_{l,m}\f$ is a fixed linear combination of the
-//! same-degree Cartesian monomials, so the \f$(2l+1)\times(2l+1)\f$ operation rep on the harmonic shell is
+//! same-degree Cartesian monomials, so the \f$(2l+1)\times(2l+1)\f$ operation rep on the harmonic LMultiplet is
 //! obtained from the Cartesian rep by projecting through that c2s map.  The harmonic subspace is
 //! rotation-invariant, so the projection is EXACT (not a fit):
 //! \f[ D_{sph} = (C C^{\mathsf T})^{-1} C\, D_{cart}\, C^{\mathsf T}, \qquad
@@ -24,7 +24,7 @@ export namespace qchem::Symmetry::Molecule
 using qchem::Math::CartTerm;
 using HarmonicC2S = qchem::Math::HarmonicC2S;
 
-//! \brief The operation rep of a real-spherical shell whose harmonics have the Cartesian expansion \a c2s.
+//! \brief The operation rep of a real-spherical LMultiplet whose harmonics have the Cartesian expansion \a c2s.
 //! Built from the Cartesian rep by projecting through the c2s map (the harmonic subspace is
 //! rotation-invariant, so the projection is EXACT):
 //! \f$\text{Rep}(R) = (C C^{\mathsf T})^{-1} C\, D_{cart}\, C^{\mathsf T}\f$, with \f$C\f$ the

@@ -21,13 +21,13 @@
 //      of the profile and returned 3% AFTER a full gated implementation; a cube-level number would have
 //      said so in an hour.
 //
-// THE ALGEBRA (doc/CollocationRewritePlan.md 2).  For uncontracted shells I (centre A, exponent a) and
+// THE ALGEBRA (doc/CollocationRewritePlan.md 2).  For uncontracted LMultiplets I (centre A, exponent a) and
 // J (centre B, exponent b), with p=a+b, P=(aA+bB)/p, u=r-P:
 //
 //   chi_i(r) chi_j(r) = n_i n_j Eij e^{-p u^2} PROD_axis [ (u+PA)^{n_i} (u+PB)^{n_j} ]
 //                     = n_i n_j Eij e^{-p u^2} PROD_axis [ SUM_s alpha^axis_s u_axis^s ]
 //
-// so the WHOLE shell pair collapses into ONE coefficient tensor c[sx][sy][sz] (the density-matrix weights
+// so the WHOLE LMultiplet pair collapses into ONE coefficient tensor c[sx][sy][sz] (the density-matrix weights
 // summed in) times ONE Gaussian.  On an orthorhombic grid u_x depends only on the x index, so
 // T[s][i] = u_x(i)^s e^{-p u_x(i)^2} is a 1-D table and the cube is a three-step tensor contraction whose
 // INNERMOST loop is lp+1 fused multiply-adds -- no exp, no monomial, no component-pair loop.
@@ -103,19 +103,19 @@ void Binom1D(int na, int nb, double pa, double pb, double* alpha)
 }
 
 //--------------------------------------------------------------------------------------------------------
-// The separable cube: build once per (shell pair, offset), then contract onto the grid.
+// The separable cube: build once per (LMultiplet pair, offset), then contract onto the grid.
 //--------------------------------------------------------------------------------------------------------
 struct SeparableCube
 {
-    static constexpr int kMaxS=9;         // s runs 0..la+lb; 8 covers any shell this evaluator sees
+    static constexpr int kMaxS=9;         // s runs 0..la+lb; 8 covers any LMultiplet this evaluator sees
 
     double p=0.0, Eij=0.0;                // product exponent and prefactor
     rvec3_t P{0,0,0};                     // product centre
     int     lp=0;                         // total polynomial degree la+lb
     double  c[kMaxS][kMaxS][kMaxS]{};     // the coefficient tensor, density-matrix weights summed in
 
-    //! Collapse one shell pair (weights `w[a*nJ+b]`) into (p, P, Eij, c).  Uncontracted shells only --
-    //! asserted, because a contracted shell needs one cube per PRIMITIVE pair (plan 5, open question 2).
+    //! Collapse one LMultiplet pair (weights `w[a*nJ+b]`) into (p, P, Eij, c).  Uncontracted LMultiplets only --
+    //! asserted, because a contracted LMultiplet needs one cube per PRIMITIVE pair (plan 5, open question 2).
     SeparableCube(const NR_Evaluator& ev, size_t i0, size_t nI, size_t j0, size_t nJ,
                   const rvec3_t& Roff, const std::vector<double>& w)
     {
@@ -275,7 +275,7 @@ struct SkewGrid
 //! A polynomial in the three grid-index offsets \c (e1,e2,e3), degree-bounded by \c SeparableCube::kMaxS.
 struct IndexPoly
 {
-    static constexpr int K=6;          // degree <= lp = La+Lb; 5 covers every shell pair in these bases
+    static constexpr int K=6;          // degree <= lp = La+Lb; 5 covers every LMultiplet pair in these bases
     double q[K][K][K];                 // NOT zero-initialised: Zero(deg) clears only what is used
     void Zero(int deg)
     {
@@ -436,8 +436,8 @@ CubeGeom MakeCubeGeom(const NR_Evaluator& ev, size_t i0, size_t j0, const rvec3_
     return g;
 }
 
-//! The REFERENCE contribution: the existing walk, assembling the whole shell pair per point exactly as
-//! CollocateDensity's scatterShell does.
+//! The REFERENCE contribution: the existing walk, assembling the whole LMultiplet pair per point exactly as
+//! CollocateDensity's LMultiplet-pair scatter does.
 void WalkInto(const NR_Evaluator& ev, size_t i0, size_t nI, size_t j0, size_t nJ,
               const rvec3_t& Roff, const UnitCell& cell, const ivec3_t& N,
               const std::vector<double>& w, double eps, rvec_t& rho)
@@ -453,7 +453,7 @@ void WalkInto(const NR_Evaluator& ev, size_t i0, size_t nI, size_t j0, size_t nJ
 }
 
 //! An Mn-d x O-p shaped fixture: two centres 2.1 A apart (the MnO contact), exponents from the
-//! VALENCE_LOWQ window.  LMax=2 gives s/p/d shells per exponent per atom.
+//! VALENCE_LOWQ window.  LMax=2 gives s/p/d LMultiplets per exponent per atom.
 struct Fixture
 {
     Molecule                     mol;
@@ -471,7 +471,7 @@ struct Fixture
     const NR_Evaluator& Ev() const {return *ibs;}
 };
 
-//! Find the first shell whose radial sits on centre `atom` with the given exponent and total L.
+//! Find the first LMultiplet whose radial sits on centre `atom` with the given exponent and total L.
 bool FindLMultiplet(const NR_Evaluator& ev, const rvec3_t& centre, double exponent, int L,
                size_t& begin, size_t& count)
 {
@@ -586,9 +586,9 @@ TEST(M_PG_BoxWalk, SeparableCollapseMatchesTheWalkPointwise)
                             visited++;
                         }, 1e-10);
                     ASSERT_GT(visited, 100u) << "the fixture must actually produce a cube";
-                    // ABSOLUTE, against the cube's own peak.  NOT a relative per-point error: a shell pair
+                    // ABSOLUTE, against the cube's own peak.  NOT a relative per-point error: an LMultiplet pair
                     // summed over components with mixed-sign weights passes through ZERO at points inside
-                    // the cube (a d shell's x^2-y^2-like combinations do it routinely), so a relative
+                    // the cube (a d LMultiplet's x^2-y^2-like combinations do it routinely), so a relative
                     // criterion divides by ~0 and reports 1e12 for an error of 1e-16.  The collocated
                     // value's own meaning is absolute anyway -- the walk screens it at absolute eps.
                     EXPECT_LT(worst, 1e-11*peak+1e-14) << "collapse mismatch, La="<<La<<" Lb="<<Lb
@@ -820,8 +820,8 @@ TEST(M_PG_BoxWalk, SkewSeparableContractionGate)
 // STEP 3 -- THE SCREEN.  The plan called this the real blocker; the measurement says it dissolves.
 //
 // Today's D-aware tolerance is PER COMPONENT PAIR: eps_ij = max(eps, eps/|c_ij|), applied to |val| at
-// every point (scatterShell).  A contracted cube has no per-component identity -- one cube serves the whole
-// shell pair -- so the question was whether that screen can survive.
+// every point (the LMultiplet-pair scatter).  A contracted cube has no per-component identity -- one cube serves the whole
+// LMultiplet pair -- so the question was whether that screen can survive.
 //
 // THE KEY OBSERVATION, from the walk's own code: the BOX is ALREADY sized by the UNION tolerance
 // (ForLMultipletPairBox is handed epsUnion).  So the per-component test does NOT shrink the walk -- it only
@@ -894,7 +894,7 @@ TEST(M_PG_BoxWalk, PerComponentScreenDropsSubEpsOnly)
 // ⛔ THAT CRITERION DOES NOT DISCRIMINATE, and this test is why.  Adjointness follows from using the SAME
 // coefficients in both directions with the contraction reversed -- which is available in ANY polynomial
 // basis.  What it really needs is that the contracted cube reproduce the pair INTEGRALS exactly, and that
-// is what is checked here: for every component pair of the shell pair,
+// is what is checked here: for every component pair of the LMultiplet pair,
 //
 //     SUM_g V(g) * [contracted cube built for that pair alone]   ==   SUM_g V(g) chi_i(g) chi_j(g)
 //
@@ -970,16 +970,16 @@ TEST(M_PG_BoxWalk, ContractedCubeReproducesThePairIntegrals)
 // cache, would it make sense to build a list of (i,j) pairs -- or (i,j,R) triples -- that pass the screen?"
 //
 // This is exactly CP2K's TASK LIST (cp2k/src/grid/grid_task_list.h): a task is
-// (level, iatom, jatom, iset, jset, ipgf, jpgf, border_mask, block_num, radius, rab) -- the (shell pair,
+// (level, iatom, jatom, iset, jset, ipgf, jpgf, border_mask, block_num, radius, rab) -- the (LMultiplet pair,
 // primitive pair, image) triple with the reach precomputed.  The question this test answers is WHICH of
 // the candidate benefits is real, because the obvious one turns out not to be.
 //
-// Measured here: the per-call cost of ENUMERATING and SCREENING the (shell pair, offset) set -- everything
+// Measured here: the per-call cost of ENUMERATING and SCREENING the (LMultiplet pair, offset) set -- everything
 // a task list would hoist out of the per-iteration path -- against the cost of actually walking it.
 //========================================================================================================
 TEST(M_PG_BoxWalk, OffsetEnumerationIsNotTheCost)
 {
-    // A 4-atom MnO-shaped cell with three exponents per atom: enough shell pairs for the enumeration
+    // A 4-atom MnO-shaped cell with three exponents per atom: enough LMultiplet pairs for the enumeration
     // cost to be visible if it is there at all.
     const UnitCell cell(Matrix3D<double>(8.40,4.20,4.20, 4.20,8.40,4.20, 4.20,4.20,8.40));
     const ivec3_t  N(32,32,32);
@@ -991,7 +991,7 @@ TEST(M_PG_BoxWalk, OffsetEnumerationIsNotTheCost)
     Orbital_IBS ibs(std::make_shared<::qchem::BasisSet::BasisCache>(), rvec_t{0.38,1.2,4.0}, 2, &mol);
     const NR_Evaluator& ev=ibs;
     const std::vector<NR_Evaluator::LMultiplet>& lMultiplets=ev.LMultiplets();
-    ASSERT_GT(lMultiplets.size(), 20u) << "the fixture must have a realistic shell count";
+    ASSERT_GT(lMultiplets.size(), 20u) << "the fixture must have a realistic LMultiplet count";
 
     // (a) enumeration + the pair prefactor screen ONLY -- what a task list hoists.
     size_t nOffsets=0;
@@ -1017,7 +1017,7 @@ TEST(M_PG_BoxWalk, OffsetEnumerationIsNotTheCost)
     const auto t2=std::chrono::steady_clock::now(); const double c2=ThreadCpuMs();
 
     const double enu=c1-c0, walk=c2-c1;   // thread CPU (the assertion's clock); wall printed beside it
-    std::printf("\n  [task list] %zu shells, %zu (shell pair, offset) tasks, %zu grid points\n"
+    std::printf("\n  [task list] %zu LMultiplets, %zu (LMultiplet pair, offset) tasks, %zu grid points\n"
                 "              enumerate+screen %.2f ms   walk %.2f ms (thread CPU; wall %.2f / %.2f)   -> enumeration is %.2f%% of the pass\n"
                 "              value cache would be %.1f MB; a task list is %.3f MB (%.0fx smaller)\n\n",
                 lMultiplets.size(), nOffsets, nPoints, enu, walk, WallMs(t0,t1), WallMs(t1,t2), 100.0*enu/(enu+walk),
@@ -1034,7 +1034,7 @@ TEST(M_PG_BoxWalk, OffsetEnumerationIsNotTheCost)
 //========================================================================================================
 // THE TASK LIST (doc/CollocationRewritePlan.md 3c, built at step 7 when the 4 GB value cache was deleted).
 // The list is a HOIST, so the property that matters is that it hoists NOTHING AWAY: it must hold exactly
-// the (shell pair, offset) terms the un-hoisted enumeration + prefactor screen produced, in the same order
+// the (LMultiplet pair, offset) terms the un-hoisted enumeration + prefactor screen produced, in the same order
 // (the collocation scatter accumulates into a shared grid, so order is part of the result), and it must be
 // a strict SUPERSET of whatever a per-iteration density weight then keeps.
 //========================================================================================================
@@ -1051,7 +1051,7 @@ TEST(M_PG_BoxWalk, TaskListIsExactlyTheEnumerationItReplaces)
     const std::vector<NR_Evaluator::LMultiplet>& lMultiplets=ev.LMultiplets();
     const std::vector<NR_Evaluator::LMultipletPairTasks>& tl=ev.BoxTasks(cell);
 
-    // The list is indexed exactly as the (a<=b) shell-pair loops enumerate the pairs.
+    // The list is indexed exactly as the (a<=b) LMultiplet-pair loops enumerate the pairs.
     size_t nSP=0;
     for (size_t a=0;a<lMultiplets.size();a++) for (size_t b=a;b<lMultiplets.size();b++) nSP++;
     ASSERT_EQ(tl.size(), nSP);
@@ -1068,7 +1068,7 @@ TEST(M_PG_BoxWalk, TaskListIsExactlyTheEnumerationItReplaces)
                 const double pf=ev.PairPrefactorExp(lMultiplets[a].begin, lMultiplets[b].begin, Roff);
                 if (pf<lnE) want.push_back({n,Roff,pf}); else nScreened++;
             });
-            ASSERT_EQ(tl[sp].tasks.size(), want.size()) << "shell pair " << sp;
+            ASSERT_EQ(tl[sp].tasks.size(), want.size()) << "LMultiplet pair " << sp;
             for (size_t t=0;t<want.size();t++)
             {
                 const NR_Evaluator::BoxTask& g=tl[sp].tasks[t];
@@ -1098,7 +1098,7 @@ TEST(M_PG_BoxWalk, TaskListIsExactlyTheEnumerationItReplaces)
         for (const auto& t : tl) for (const auto& g : t.tasks) if (g.pf < -std::log(e)) live++;
         EXPECT_LE(live, nTasks) << "a per-iteration weight must never ADD a task";
     }
-    std::printf("\n  [task list] %zu shell pairs, %zu tasks kept, %zu offsets screened out, %.3f MB\n\n",
+    std::printf("\n  [task list] %zu LMultiplet pairs, %zu tasks kept, %zu offsets screened out, %.3f MB\n\n",
                 tl.size(), nTasks, nScreened, double(nTasks*sizeof(NR_Evaluator::BoxTask))/1048576.0);
 }
 
@@ -1110,7 +1110,7 @@ TEST(M_PG_BoxWalk, TaskListIsExactlyTheEnumerationItReplaces)
 // half is worth templating, because the last two things this campaign templated-or-hoisted "obviously"
 // measured 0.10% (OffsetEnumerationIsNotTheCost) and 0.6% (the Omega symmetry fold).
 //
-// THE DECOMPOSITION.  Per (shell pair, offset) task the contraction does three things:
+// THE DECOMPOSITION.  Per (LMultiplet pair, offset) task the contraction does three things:
 //   (A) COEFFICIENTS -- MakePairPoly (collapse nI x nJ component pairs into one tensor) + ToGridPoly
 //       (re-expand it in grid-index powers).  O(nI nJ lp^3).  NO grid points.  This is the part that
 //       would want template<int LA,int LB>.

@@ -1,15 +1,15 @@
 // File: BasisSet/Gaussian/Point/LMultipletTrim.C  The VET-STAGE basis trim, as a VALUE, and the reader decorator that
 // applies it (doc/Pins.md pin 22; doc/OpenWork.md §2 "Diffuse-basis ACTUATOR").
 //
-// WHAT IT REPLACES.  A near-dependent diffuse shell used to be removed in one of two ways, both refuted: by
+// WHAT IT REPLACES.  A near-dependent diffuse LMultiplet used to be removed in one of two ways, both refuted: by
 // hand-editing (or script-rewriting) the committed .bsd file -- the run could not say which span it used --
 // or by the ORTHO-TIME pivoted Cholesky, which drops individual AOs PER k-BLOCK, greedily: on NiO AFM-II
 // (2026-09-27) it dropped Ni1's alpha=0.06 s in some k-blocks, Ni2's in others, both or neither elsewhere --
 // a basis that differs from k to k and treats symmetry-equivalent sites inequivalently.
 //
-// WHAT IT IS.  A trim names SHELLS the way a basis file does: (element, l, exponents).  It is applied WHILE
+// WHAT IT IS.  A trim names LMULTIPLETS the way a basis file does: (element, l, exponents).  It is applied WHILE
 // the basis is READ, so it is decided once, before anything downstream is built (pin 22 ruling a), holds for
-// every k-block alike (ruling b), and -- being per ELEMENT -- removes the shell from EVERY site of that
+// every k-block alike (ruling b), and -- being per ELEMENT -- removes the LMultiplet from EVERY site of that
 // species, a union of whole symmetry orbits under any group (ruling c).  This is exactly the hand practice
 // it automates ("copy the atom's block, remove the diffuse function"), minus the edited file.
 // ⚠ Per ELEMENT is coarser than per ORBIT: two crystallographically INEQUIVALENT sites of one species share
@@ -57,7 +57,7 @@ public:
 private:
     Reader&          itsInner;
     const LMultipletTrim& itsTrim;
-    std::vector<int> itsLs;   //!< the Ls of the last shell returned, minus the trimmed ones
+    std::vector<int> itsLs;   //!< the Ls of the last Contraction returned, minus the trimmed ones
 };
 
 } // namespace

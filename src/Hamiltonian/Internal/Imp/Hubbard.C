@@ -7,7 +7,7 @@ import qchem.Diagnostics;                     // the ONE diagnostics registry (D
 import qchem.Energy;
 import qchem.ChargeDensity;                     // cDM_CD, ChannelOf, tDM_Sourced_CD (the DM-backed source)
 import qchem.BasisSet.AoLMultipletSource;
-import qchem.BasisSet.BareCoulombSource;        // the bare integrals a manifold is built over (ACBN0)            // the shell layout a manifold is selected from
+import qchem.BasisSet.BareCoulombSource;        // the bare integrals a manifold is built over (ACBN0)            // the LMultiplet layout a manifold is selected from
 import qchem.Symmetry.Molecule.OperationRep;    // AoLMultiplet (+ LMultipletRep::L / Monomials)
 import qchem.Symmetry.Molecule.SphericalRep;    // SphericalLMultipletRep -- the site group on a pseudo-atomic manifold's harmonics
 import qchem.Math.Angular;                      // Math::SphericalLMultiplet (the set's m convention)
@@ -255,10 +255,10 @@ Hubbard_U::Hubbard_U(const std::shared_ptr<const Structure>& st, std::vector<Hub
     else
         for (const HubbardManifold& M : itsManifolds)
             if (M.orthoAtomic)
-                throw std::invalid_argument("Hubbard_U: orthoAtomic on a site-shell (LOWDIN) manifold (site "+std::to_string(M.site)
+                throw std::invalid_argument("Hubbard_U: orthoAtomic on a site-LMultiplet (LOWDIN) manifold (site "+std::to_string(M.site)
                                             +") -- LOWDIN is orthogonal over the whole block already; ortho-atomic is a pseudo-atomic option");
     for (Spin s : SpinIrreps(g)) itsChannels[s];   // one slot per spin irrep, from construction (R1.0h)
-    // itsNCoeff is fixed by the FIRST block seen (every block of one run has the same shell layout).
+    // itsNCoeff is fixed by the FIRST block seen (every block of one run has the same LMultiplet layout).
 }
 
 Hubbard_U::~Hubbard_U() = default;
@@ -270,9 +270,9 @@ template <class U> Hubbard_U::Selection
 SelectOn(const BasisSet::Orbital_1E_IBS<U>& orb, const std::vector<HubbardManifold>& manifolds,
          const std::vector<rvec3_t>& sites)
 {
-    // "I am built from atom-centred shells" -- an abstract face, so this is abstract->abstract.
+    // "I am built from atom-centred LMultiplets" -- an abstract face, so this is abstract->abstract.
     const auto* src=dynamic_cast<const BasisSet::AoLMultipletSource*>(&orb);
-    if (!src) throw std::runtime_error("Hubbard_U: the orbital block is not built from atom-centred shells "
+    if (!src) throw std::runtime_error("Hubbard_U: the orbital block is not built from atom-centred LMultiplets "
                                        "(no AoLMultipletSource face) -- a Hubbard manifold cannot be selected on it");
     const std::vector<Symmetry::Molecule::AoLMultiplet> lMultiplets=src->GetAoLMultiplets();
     Hubbard_U::Selection sel;
@@ -283,10 +283,10 @@ SelectOn(const BasisSet::Orbital_1E_IBS<U>& orb, const std::vector<HubbardManifo
         for (const auto& sh : lMultiplets)
         {
             if (norm(sh.center-sites[M.site])>1e-8 || sh.rep->L()!=M.l) continue;
-            // CP2K PARITY (dft_plus_u.F): the manifold is EVERY shell of angular momentum l on the site --
+            // CP2K PARITY (dft_plus_u.F): the manifold is EVERY LMultiplet of angular momentum l on the site --
             // all nsb contractions, an nsb(2l+1) x nsb(2l+1) occupation matrix -- not one "3d" picked out.
             if (M.l>=2 && !sh.rep->Monomials().empty())
-                throw std::runtime_error("Hubbard_U: the l="+std::to_string(M.l)+" shell at site "
+                throw std::runtime_error("Hubbard_U: the l="+std::to_string(M.l)+" LMultiplet at site "
                     +std::to_string(M.site)+" is CARTESIAN ("+std::to_string(sh.nComponents())
                     +" components, the s-contaminant among them) -- a Hubbard manifold needs the 2l+1 "
                      "real harmonics; run the spherical view (GPW_SPHERICAL=1)");
@@ -294,7 +294,7 @@ SelectOn(const BasisSet::Orbital_1E_IBS<U>& orb, const std::vector<HubbardManifo
             picked.push_back(sh);
         }
         if (c.empty())
-            throw std::runtime_error("Hubbard_U: no l="+std::to_string(M.l)+" shell on site "+std::to_string(M.site));
+            throw std::runtime_error("Hubbard_U: no l="+std::to_string(M.l)+" LMultiplet on site "+std::to_string(M.site));
         sel.cols.push_back(std::move(c));
         sel.lMultiplets.push_back(std::move(picked));
     }
@@ -345,10 +345,10 @@ double SphereMoment(int a, int b, int c)
 }
 }
 
-// ONE synthetic shell per manifold: the set's functions are SphericalLMultiplet(l)[l+m] x (positive unit-sphere scale)
+// ONE synthetic LMultiplet per manifold: the set's functions are SphericalLMultiplet(l)[l+m] x (positive unit-sphere scale)
 // x R(r) -- an AoLMultiplet over that raw harmonic with norm[m] = 1/|raw_m| describes exactly them (the radial is
 // common to all m and cancels in BuildOnSiteRep's N_a/N_b), so the site group and the slots are built by
-// the SAME code a basis shell uses.
+// the SAME code a basis LMultiplet uses.
 std::vector<Symmetry::Molecule::AoLMultiplet> Hubbard_U::SetLMultiplets(size_t M) const
 {
     const int l=itsSet->L(M);
@@ -368,7 +368,7 @@ std::vector<Symmetry::Molecule::AoLMultiplet> Hubbard_U::SetLMultiplets(size_t M
 
 // D4 + D6: B and O from the block (AtomCentredOverlapSource, abstract->abstract), the pair from them; the
 // captured norm B^dag S^-1 B / O is said once -- how much of each projector the orbital basis spans, the number
-// that made the site-shell route basis-dependent.
+// that made the site-LMultiplet route basis-dependent.
 template <class U> LowdinProjector<U> Hubbard_U::AtomicProjector(const BasisSet::Orbital_DFT_IBS<U,dcmplx>& orb) const
 {
     const auto* src=dynamic_cast<const BasisSet::AtomCentredOverlapSource<U>*>(&orb);
@@ -497,7 +497,7 @@ template <class U> const LowdinProjector<U>& Hubbard_U::Projector(const BasisSet
         const Selection sel=Select(orb);
         LowdinProjector<U> p(itsOverlap->template Of<U>()[SpatialIrrep(orb.GetSymt())].Ref(), sel.cols);
         if (!first(p) && itsNCoeff!=p.NumCoefficients())
-            throw std::logic_error("Hubbard_U: blocks disagree on the manifold size -- the shell layout is not uniform across k");
+            throw std::logic_error("Hubbard_U: blocks disagree on the manifold size -- the LMultiplet layout is not uniform across k");
         return p;
     });
 }
@@ -805,7 +805,7 @@ std::vector<size_t> Hubbard_U::EquivalentManifolds(size_t M) const
         if (itsManifolds[K].l==itsManifolds[M].l && itsSiteZ[itsManifolds[K].site]==itsSiteZ[itsManifolds[M].site]) eq.push_back(K);
     return eq;
 }
-// The bare integrals pair with ManifoldCoefficients: over the functions Q_M c is expressed on.  A SITE-SHELL manifold's are
+// The bare integrals pair with ManifoldCoefficients: over the functions Q_M c is expressed on.  A SITE-LMULTIPLET manifold's are
 // the block's columns carried through the on-site contraction; a PSEUDO-ATOMIC manifold's are the set's own functions (one
 // centre, orthonormal within the manifold, central cell -- HubbardProjectorPlan D6), which the set answers itself.
 template <class U> static std::vector<BasisSet::ERI4Block> IntegralsOf(const LowdinProjector<U>& P, const BasisSet::Orbital_DFT_IBS<U,dcmplx>& orb,
@@ -850,7 +850,7 @@ void Hubbard_U::SetU(size_t M, double U)
 {
     if (M>=itsManifolds.size()) throw std::out_of_range("Hubbard_U::SetU: no such manifold");
     itsManifolds[M].U=U;
-    for (double& u : itsManifolds[M].Uirrep) u=U;          // shell-averaged: every slot takes the new U
+    for (double& u : itsManifolds[M].Uirrep) u=U;          // manifold-averaged: every slot takes the new U
     ApplyWrite();
 }
 void Hubbard_U::SetPerturbation(size_t M, double alpha)
@@ -991,7 +991,7 @@ std::ostream& Hubbard_U::Write(std::ostream& os) const
     {
         const HubbardManifold& man=itsManifolds[M];
         os<<" site "<<man.site<<" l="<<man.l;
-        if (man.Uirrep.empty()) os<<" U="<<man.U*27.211386245988<<" eV (shell-averaged)";
+        if (man.Uirrep.empty()) os<<" U="<<man.U*27.211386245988<<" eV (manifold-averaged)";
         else { os<<" Uirrep="; for (size_t k=0;k<man.Uirrep.size();k++) os<<(k?",":"")<<man.Uirrep[k]*27.211386245988; os<<" eV"; }
         if (man.alpha!=0.0) os<<" alpha="<<man.alpha<<" Ha (static shift)";
         if (M<itsSym.size() && itsSym[M]) { os<<" slots:"; WriteSlots(os, *itsSym[M], man.U, man.Uirrep); }

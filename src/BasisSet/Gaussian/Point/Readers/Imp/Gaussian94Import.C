@@ -126,7 +126,7 @@ Outcome<ImportedBasis, std::string> ImportGaussian94(const std::string& text, co
             const auto h=Tokens(lines[i]);
             if (h[0]=="****") { ++i; break; }
             if (lines[i].find("-ECP")!=std::string::npos)
-                return O::Fail("an ECP header inside element "+sym+"'s shells"+where(i)+": an ECP section opens with its own '<symbol> 0'");
+                return O::Fail("an ECP header inside element "+sym+"'s ExponentSets"+where(i)+": an ECP section opens with its own '<symbol> 0'");
             if (h.size()!=3) return O::Fail("element "+sym+": expected a shell header '<L> <n> <scale>'"+where(i)+", found '"+lines[i]+"'");
             ExponentSet s;
             for (char c : h[0])
@@ -142,11 +142,11 @@ Outcome<ImportedBasis, std::string> ImportGaussian94(const std::string& text, co
             std::string scale;
             if (!CNumber(h[2], scale)) return O::Fail("element "+sym+": scale factor '"+h[2]+"'"+where(i));
             if (std::abs(std::strtod(scale.c_str(), nullptr)-1.0)>1e-12)
-                return O::Fail("element "+sym+": a shell scale factor of "+h[2]+where(i)+" (the library reads unscaled exponents only)");
+                return O::Fail("element "+sym+": an ExponentSet scale factor of "+h[2]+where(i)+" (the library reads unscaled exponents only)");
             ++i;
             for (long k=0; k<n; ++k, ++i)
             {
-                if (i>=lines.size()) return O::Fail("element "+sym+": the "+s.labels+" shell ends before its "+std::to_string(n)+" primitives");
+                if (i>=lines.size()) return O::Fail("element "+sym+": the "+s.labels+" ExponentSet ends before its "+std::to_string(n)+" primitives");
                 const auto p=Tokens(lines[i]);
                 if (p.size()!=1+s.labels.size())
                     return O::Fail("element "+sym+": a "+s.labels+" primitive needs "+std::to_string(1+s.labels.size())
@@ -163,9 +163,9 @@ Outcome<ImportedBasis, std::string> ImportGaussian94(const std::string& text, co
             }
             sets.push_back(std::move(s));
         }
-        if (sets.empty()) return O::Fail("element "+sym+" has no shells");
+        if (sets.empty()) return O::Fail("element "+sym+" has no ExponentSets");
 
-        // Write the element: one contraction per label (an SP shell is its S and its P on the same exponents -- exact).
+        // Write the element: one contraction per label (an SP ExponentSet is its S and its P on the same exponents -- exact).
         std::ostringstream body;
         body<<" "<<SYM<<"   0\n";
         for (const ExponentSet& s : sets)

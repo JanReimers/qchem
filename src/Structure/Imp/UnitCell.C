@@ -245,7 +245,7 @@ double UnitCell::G0Background(const std::function<double(int)>& f) const
     return s/GetCellVolume();
 }
 
-// The shell-by-shell reciprocal sum (Structure::SumOverReciprocalLattice's contract): shell n holds the G = n1 b1 + n2 b2 + n3 b3 with
+// The layer-by-layer reciprocal sum (Structure::SumOverReciprocalLattice's contract): layer n holds the G = n1 b1 + n2 b2 + n3 b3 with
 // max|n_i| == n, n >= 1 (G = 0 excluded).  The same stop and the same throw as SumAroundSite below.
 std::optional<double> UnitCell::SumOverReciprocalLattice(const std::function<double(const rvec3_t& G)>& g) const
 {
@@ -268,8 +268,8 @@ std::optional<double> UnitCell::SumOverReciprocalLattice(const std::function<dou
                              +" cell layers -- the summand does not decay");
 }
 
-// The shell-by-shell image sum (Structure::SumAroundSite's contract): shell n holds the translations with max|n_i| == n.  A Gaussian
-// envelope converges in a few shells; one that has not after kMaxLayers is not decaying, which is a defect in the caller's bound.
+// The layer-by-layer image sum (Structure::SumAroundSite's contract): layer n holds the translations with max|n_i| == n.  A Gaussian
+// envelope converges in a few layers; one that has not after kMaxLayers is not decaying, which is a defect in the caller's bound.
 double UnitCell::SumAroundSite(size_t a, const std::function<double(int Z, double d)>& g) const
 {
     if (a>=GetNumAtoms()) throw std::logic_error("UnitCell::SumAroundSite: no site "+std::to_string(a));

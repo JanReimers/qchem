@@ -51,7 +51,7 @@ public:
 };
 
 // Take the converged atom's occupied orbitals, sort by energy (descending), and accumulate whole orbitals
-// until \a Nval electrons -- i.e. the outermost (valence) shells.
+// until \a Nval electrons -- i.e. the outermost (valence) NLManifolds.
 static ValenceDensity BuildValenceDensity(const AtomCalculation& t, int Nval)
 {
     std::vector<std::tuple<double,double,const ScalarFunction<double>*>> occ;   // (energy, occupation, phi)

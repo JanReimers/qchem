@@ -114,7 +114,7 @@ SiteMultipoles::SiteMultipoles(const Mesh& mesh, const rvec3vec_t& centres, cons
     MakeYlmTables();
     itsDirY.resize(itsDirs.size()*itsNLM);
     for (size_t d=0; d<itsDirs.size(); d++) Ylm(itsDirs[d],&itsDirY[d*itsNLM]);
-    // Which shell of its own site each point is on, as lists per (site, shell).
+    // Which RadialSphere of its own site each point is on, as lists per (site, RadialSphere).
     itsRadialSpheres.assign(centres.size()*itsR.size(),{});
     for (size_t a=0; a<centres.size(); a++)
         for (size_t g=mesh.SiteBegin(a); g<mesh.SiteEnd(a); g++)
@@ -126,11 +126,11 @@ SiteMultipoles::SiteMultipoles(const Mesh& mesh, const rvec3vec_t& centres, cons
             // The point was stored as centre + r*dir, so r read back carries the position's roundoff, ~eps*(|centre|+r) ABSOLUTE.
             // A fine rule's first node is far below that relative test: MHL m=3, N=600 puts it at 9e-9 bohr, and on a site 3.5 bohr
             // out the roundoff is 5e-8 of it (TeF6, lane B 2026-12-07, multipole plan step 4).  64 eps covers the sum's few roundings
-            // with room; the nearest shells there are 6e-8 apart, five decades wider, so the floor cannot pick the wrong one.
+            // with room; the nearest RadialSpheres there are 6e-8 apart, five decades wider, so the floor cannot pick the wrong one.
             const double roundoff=64.0*std::numeric_limits<double>::epsilon()*(norm(centres[a])+r);
             if (std::fabs(r-itsR[i])>1e-8*itsR[i]+roundoff)
-                throw std::logic_error(std::format("SiteMultipoles: a mesh point at r={:.6e} from its centre is on no shell of the radial rule "
-                                                   "(nearest shell {:.6e}, off by {:.3e})",r,itsR[i],r-itsR[i]));
+                throw std::logic_error(std::format("SiteMultipoles: a mesh point at r={:.6e} from its centre is on no RadialSphere of the radial rule "
+                                                   "(nearest RadialSphere {:.6e}, off by {:.3e})",r,itsR[i],r-itsR[i]));
             itsRadialSpheres[a*itsR.size()+i].push_back(g);
         }
     itsItem.assign(itsPoints.size(),theNoRadialSphere);
@@ -160,7 +160,7 @@ SiteMultipoles::channels_t SiteMultipoles::MomentsAt(const std::vector<size_t>& 
 {
     if (q.size()!=idx.size()) throw std::logic_error("SiteMultipoles::MomentsAt: one charge per listed point");
     const size_t nA=NumSites(), nR=itsR.size();
-    // The listed points per (site, shell) item, in idx order: on the full list that is each shell's own (ascending) order.
+    // The listed points per (site, RadialSphere) item, in idx order: on the full list that is each RadialSphere's own (ascending) order.
     std::vector<std::vector<size_t>> onItem(nA*nR);
     for (size_t k=0; k<idx.size(); k++)
         if (itsItem[idx[k]]!=theNoRadialSphere) onItem[itsItem[idx[k]]].push_back(k);
@@ -205,7 +205,7 @@ rvec_t SiteMultipoles::MomentsAdjointAt(const channels_t& G, const std::vector<s
 {
     const size_t nR=itsR.size(), n=idx.size(), nBlock=(n+theBlock-1)/theBlock;
     rvec_t w(n);
-    OuterFor(nBlock, [&](size_t b)   // each listed point reads only its own shell's channels
+    OuterFor(nBlock, [&](size_t b)   // each listed point reads only its own RadialSphere's channels
     {
         std::vector<double> y(itsNLM);
         for (size_t k=b*theBlock; k<std::min(n,(b+1)*theBlock); k++)
@@ -471,7 +471,7 @@ SiteMultipoles::channels_t SiteMultipoles::OwnRadialSphereProjectionAdjoint(cons
 {
     const size_t nA=NumSites(), nR=itsR.size(), nD=itsDirs.size(), nCh=nR*itsNLM, nPts=nA*nR*nD;
     const ColumnSplines logR(itsLogR);
-    // The weight at each shell point (site a, shell i, direction d): W_i a_d f_a(r_i, Ω_d).
+    // The weight at each RadialSphere point (site a, RadialSphere i, direction d): W_i a_d f_a(r_i, Ω_d).
     std::vector<double> w(nPts);
     OuterFor(nA*nR, [&](size_t item)
     {
@@ -489,7 +489,7 @@ SiteMultipoles::channels_t SiteMultipoles::OwnRadialSphereProjectionAdjoint(cons
     std::vector<std::vector<double>> GV(nA*nChunk), GM(nA*nChunk);
     OuterFor(nA*nChunk, [&](size_t item)
     {
-        const size_t b=item/nChunk, c=item%nChunk;   // the SOURCE site b whose channels every shell point reads
+        const size_t b=item/nChunk, c=item%nChunk;   // the SOURCE site b whose channels every RadialSphere point reads
         std::vector<double>& gv=GV[item]; std::vector<double>& gm=GM[item];
         gv.assign(nCh,0.0); gm.assign(nCh,0.0);
         std::vector<double> y(itsNLM);

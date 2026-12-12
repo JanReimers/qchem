@@ -1,4 +1,4 @@
-// File: Symmetry/Imp/CartesianRep.C  Implementation of the Cartesian-shell representation.
+// File: Symmetry/Imp/CartesianRep.C  Implementation of the Cartesian-LMultiplet representation.
 module qchem.Symmetry.Molecule.CartesianRep;
 import std.compat;
 
@@ -37,7 +37,7 @@ rmat_t CartesianLMultipletRep::Rep(const rmat3d_t& R) const
         for (const auto& [e,coef] : poly)
         {
             auto it = index.find(e);
-            if (it!=index.end()) D(it->second, a) = coef;   // complete shell: all terms land
+            if (it!=index.end()) D(it->second, a) = coef;   // complete LMultiplet: all terms land
         }
     }
     return D;

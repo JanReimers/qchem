@@ -113,15 +113,15 @@ public:
     std::vector<rmat3d_t> SiteRotations(size_t atom, const std::vector<int>& spins, std::optional<double> tolLength={}) const;
 
     //! \brief THE SITE'S ENVIRONMENT ROTATIONS: the Cartesian orthogonal ops fixing atom \a atom that map
-    //! its LOCAL COORDINATION -- every periodic image of every atom within the first \a shells distinct
+    //! its LOCAL COORDINATION -- every periodic image of every atom within the first \a coordinationSpheres distinct
     //! neighbour distances, species-matched -- onto itself.  This is the point group of the coordination
     //! polyhedron, NOT of the cell: on the AFM-II MnO supercell (rhombohedral, R-3m) the space-group
     //! stabiliser at Mn is \f$D_{3d}\f$ with or without decoration, while the MnO\f$_6\f$ octahedron and
-    //! the fcc Mn\f$_{12}\f$ shell around it are exactly cubic -- the \f$O_h\f$ that names a d level
+    //! the fcc Mn\f$_{12}\f$ CoordinationSphere around it are exactly cubic -- the \f$O_h\f$ that names a d level
     //! \f$t_{2g}\f$ or \f$e_g\f$ is a property of the CHEMISTRY, and a supercell cannot see it (measured
     //! 2026-09-21: \c SiteRotations(atom, {}) gave 12 ops on that cell).  The client is the DFT+U term's
     //! PARENTAGE labels (\c HubbardManifold::greyOps): which chemical irrep a site-group level descends
-    //! from.  Enumeration: every op maps a fixed non-coplanar triple of first-shell neighbours onto some
+    //! from.  Enumeration: every op maps a fixed non-coplanar triple of first-CoordinationSphere neighbours onto some
     //! same-species triple, so the candidates are \f$R=BA^{-1}\f$ over those triples, kept when
     //! orthogonal and a symmetry of the whole environment.  Always contains the identity; every
     //! \c SiteRotations op is among them (a crystal symmetry fixing the site maps its environment onto itself).

@@ -28,7 +28,7 @@ struct HubbardEstimate
 {
     size_t manifold=0;      //!< index into the +U term's manifolds (what \c HubbardUTarget::SetU takes)
     size_t site=0;          //!< the manifold's site (cell atom order) -- for the report
-    int    l=2;             //!< its shell
+    int    l=2;             //!< its NLManifold's l
     double U=0;             //!< the U the +U term should take (Dudarev's U_eff)
 };
 
@@ -47,7 +47,7 @@ public:
 struct ACBN0Estimate
 {
     size_t site=0;          //!< the manifold's site (cell atom order)
-    int    l=2;             //!< its shell
+    int    l=2;             //!< its NLManifold's l
     double Ubar=0;          //!< \f$\bar U\f$, eq 12: the renormalised on-site Coulomb average
     double Jbar=0;          //!< \f$\bar J\f$, eq 13: the renormalised on-site exchange average
     double Ueff() const {return Ubar-Jbar;}   //!< Dudarev's \f$U_{\rm eff}=\bar U-\bar J\f$, what the +U term takes
@@ -55,7 +55,7 @@ struct ACBN0Estimate
     double chargeUp=0, chargeDn=0;   //!< their traces (the renormalised manifold charge per channel)
     double chargeUpBare=0, chargeDnBare=0;   //!< the unrenormalised manifold charge per channel (the pair-count populations)
     double UbarBare=0, JbarBare=0;   //!< the same averages with EVERY orbital weight 1 (the unrenormalised
-                                     //!< shell averages of the manifold's actual occupation matrix) -- the
+                                     //!< manifold averages of the manifold's actual occupation matrix) -- the
                                      //!< screening the renormalisation supplied is the ratio
 };
 

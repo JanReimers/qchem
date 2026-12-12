@@ -35,7 +35,7 @@ Atom_EC::Atom_EC(int Z, NsOnly_t)
 
     const size_t* vc=thePeriodicTable().GetValanceConfiguration(Z);  //Valance electron counts
 
-    // Step 1: Hunt for the nearest for full shell for Z.
+    // Step 1: Hunt for the nearest noble-gas fill for Z.
     int ns=0;
     for (;ns<NNobleGasFills;ns++)
         if (NobleGasFills[ns][0]>Z) break;
@@ -50,7 +50,7 @@ Atom_EC::Atom_EC(int Z, NsOnly_t)
         int g=2*(2*l+1); //degeneracy
         itsNs.Nf[l]=NobleGasFills[ns][l+1]*g;
         itsNs.Nv[l]=vc[l];
-        if (itsNs.Nv[l]>0 && itsNs.Nv[l]%g==0) //Check of valance shell is full.
+        if (itsNs.Nv[l]>0 && itsNs.Nv[l]%g==0) //Check of valance NLManifold is full.
         {
             itsNs.Nv[l]-=g;
             itsNs.Nf[l]+=g;
@@ -75,17 +75,17 @@ Atom_EC::Atom_EC(int Z, NsOnly_t)
 // unpaired electrons (5 are d, 1 is s), so a single leftover spills into the next-lower partially-filled l.
 void Atom_EC::AssignUnpaired(int Z, int nup)
 {
-    int gv=2*itsLValance+1; //Degeneracy of the valance shell.
+    int gv=2*itsLValance+1; //Degeneracy of the valance NLManifold.
     if (itsNs.Nv[itsLValance]<=gv)
     { // <= half filled
         if (nup<=itsNs.Nv[itsLValance])
         {
-            itsNs.Nu[itsLValance]=nup; //take all unapired in the valance shell.
+            itsNs.Nu[itsLValance]=nup; //take all unapired in the valance NLManifold.
             nup=0;
         }
         else
         {
-            itsNs.Nu[itsLValance]=itsNs.Nv[itsLValance];  //Take as many as we can in the valance shell.
+            itsNs.Nu[itsLValance]=itsNs.Nv[itsLValance];  //Take as many as we can in the valance NLManifold.
             nup-=itsNs.Nv[itsLValance]; //Keep track of how many unpaired electrons are left over.
         }
 
@@ -96,12 +96,12 @@ void Atom_EC::AssignUnpaired(int Z, int nup)
         assert(Nvu<=gv);
         if (nup<=Nvu)
         {
-            itsNs.Nu[itsLValance]=nup; //take all unapired in the valance shell.
+            itsNs.Nu[itsLValance]=nup; //take all unapired in the valance NLManifold.
             nup=0;
         }
         else
         {
-            itsNs.Nu[itsLValance]=Nvu;  //Take as many as we can in the valance shell.
+            itsNs.Nu[itsLValance]=Nvu;  //Take as many as we can in the valance NLManifold.
             nup-=Nvu; //Keep track of how many unpaired electrons are left over.
         }
 
@@ -151,11 +151,11 @@ void Atom_EC::BuildNROccupations()
         int NCore=Nf/2/g;
         int Npair=(Nv-Nu)/2;
         int gu=Nu, gp=g-gu; //unpaired and paired degeneracies
-        if (gu==0 || gp==0) //No ml splitting: shell is fully paired or half-filled
+        if (gu==0 || gp==0) //No ml splitting: NLManifold is fully paired or half-filled
         {
             // Npair is the partially-filled-but-PAIRED part (nonzero only for an un-demoted closed
-            // valence subshell, e.g. the pseudo-atom's Si 3s^2); for normal atoms it is 0 here because
-            // closed valence subshells fold into Nf (NCore).  Nu is nonzero only in the gp==0 half-filled case.
+            // valence NLManifold, e.g. the pseudo-atom's Si 3s^2); for normal atoms it is 0 here because
+            // closed valence NLManifolds fold into Nf (NCore).  Nu is nonzero only in the gp==0 half-filled case.
             sym_t s=Symmetry::YFactory(l);
             itsOccupations[Irrep(Spin::Up  ,s)]=NCore*g+Npair+Nu;
             itsOccupations[Irrep(Spin::Down,s)]=NCore*g+Npair;
@@ -246,12 +246,12 @@ Outcome<StatedConfiguration, std::string> ParseConfiguration(const std::string& 
         const int count=std::stoi(tok.substr(j));
         if (n<=l) return R::Fail("configuration \""+text+"\": "+tok+" -- n must exceed l");
         if (count<=0 || count>NLManifoldCapacity(l))
-            return R::Fail("configuration \""+text+"\": "+tok+" -- a "+std::string(1,kLetters[l])+" subshell holds 1 to "+std::to_string(NLManifoldCapacity(l)));
+            return R::Fail("configuration \""+text+"\": "+tok+" -- a "+std::string(1,kLetters[l])+" NLManifold holds 1 to "+std::to_string(NLManifoldCapacity(l)));
         for (const auto& o : c.All())
             if (o.n==n && o.l==l) return R::Fail("configuration \""+text+"\": "+std::to_string(n)+kLetters[l]+" is written twice (or is in the core)");
         c.named.push_back({n,l,count});
     }
-    if (c.All().empty()) return R::Fail("configuration \""+text+"\": no subshells");
+    if (c.All().empty()) return R::Fail("configuration \""+text+"\": no NLManifolds");
     return R::Ok(c);
 }
 
@@ -273,7 +273,7 @@ std::string WhyNotRepresentable(const NLManifoldOccupations& manifolds, bool fro
                        +" -- the radial atom fills each l block from its lowest level up";
             if (sl[i].count!=NLManifoldCapacity(l))
                 return std::to_string(sl[i].n)+L+"^"+std::to_string(sl[i].count)+" is open below the occupied "+std::to_string(sl[i+1].n)+L
-                       +" -- the radial atom fills each l block from its lowest level up, so only the highest "+L+" subshell may be open";
+                       +" -- the radial atom fills each l block from its lowest level up, so only the highest "+L+" NLManifold may be open";
         }
     }
     return {};
@@ -336,7 +336,7 @@ Atom_EC::Atom_EC(const NLManifoldOccupations& manifolds)
         if (o.l<0 || o.l>LMax) throw std::logic_error("Atom_EC: l="+std::to_string(o.l)+" is past LMax");
         if (lowestN[o.l]==0 || o.n<lowestN[o.l]) lowestN[o.l]=o.n;
         if (o.count==NLManifoldCapacity(o.l)) itsNs.Nf[o.l]+=o.count;   // closed: core
-        else { itsNs.Nv[o.l]=o.count; itsNs.Nu[o.l]=std::min(o.count, NLManifoldCapacity(o.l)-o.count); }   // the l's one open subshell: Hund
+        else { itsNs.Nv[o.l]=o.count; itsNs.Nu[o.l]=std::min(o.count, NLManifoldCapacity(o.l)-o.count); }   // the l's one open NLManifold: Hund
     }
     for (int l=0;l<=LMax;l++)
     {
@@ -359,13 +359,13 @@ NLManifoldOccupations Atom_EC::NLManifolds() const
     return out;
 }
 
-// Pseudo-atom: load ONLY the raw valence manifolds (no core, no full-subshell demotion), so a closed valence
-// subshell like Si 3s^2 stays a valence occupation instead of folding into the core.  netCharge != 0 makes
+// Pseudo-atom: load ONLY the raw valence manifolds (no core, no full-NLManifold demotion), so a closed valence
+// NLManifold like Si 3s^2 stays a valence occupation instead of folding into the core.  netCharge != 0 makes
 // an ion (see the header): adjust the neutral valence by -netCharge electrons, then recompute the unpaired
-// count by Hund's rule on the (adjusted) valence shell.
+// count by Hund's rule on the (adjusted) valence NLManifold.
 namespace {
 //! The SEMICORE closed manifolds a pseudopotential keeps beyond the neutral valence, as electron counts per l: \a extra electrons peeled off
-//! the OUTERMOST manifolds of \a core (the noble-gas core plus any closed valence subshells folded into it, as (n, l)), highest n first then
+//! the OUTERMOST manifolds of \a core (the noble-gas core plus any closed valence NLManifolds folded into it, as (n, l)), highest n first then
 //! highest l -- the energetic order of a core (Ag q19 keeps 4s^2 4p^6, not 3d; Hf q12 keeps 5s^2 5p^6 over its folded 4f^14).  THROWS when
 //! \a extra does not peel whole manifolds.
 std::vector<int> SemicoreNLManifolds(int Z, int zion, std::vector<std::pair<int,int>> core, int extra)
@@ -377,8 +377,8 @@ std::vector<int> SemicoreNLManifolds(int Z, int zion, std::vector<std::pair<int,
     {
         if (extra==0) break;
         const int g=2*(2*l+1);
-        if (g>extra) throw std::invalid_argument("PseudoAtom_EC: Z="+std::to_string(Z)+" q="+std::to_string(zion)+" is not a whole-shell "
-                                                 "semicore split (the next core shell n="+std::to_string(n)+" l="+std::to_string(l)+" holds "
+        if (g>extra) throw std::invalid_argument("PseudoAtom_EC: Z="+std::to_string(Z)+" q="+std::to_string(zion)+" is not a whole-NLManifold "
+                                                 "semicore split (the next core NLManifold n="+std::to_string(n)+" l="+std::to_string(l)+" holds "
                                                  +std::to_string(g)+", "+std::to_string(extra)+" left to place)");
         nf[l]+=g; extra-=g;
     }
@@ -398,7 +398,7 @@ Atom_EC::Atom_EC(int Z, int netCharge, int zion, ValenceOnly_t)
     int nTable=0;
     for (size_t l=0;l<=LMax;l++) { nv[l]=int(vc[l]); nTable+=nv[l]; }
 
-    // The noble-gas core below the periodic table's valence, as (n, l) subshells in aufbau order (always whole: the table's valence is
+    // The noble-gas core below the periodic table's valence, as (n, l) NLManifolds in aufbau order (always whole: the table's valence is
     // counted from its noble gas).
     static const int aufbau[][2]={{1,0},{2,0},{2,1},{3,0},{3,1},{4,0},{3,2},{4,1},{5,0},{4,2},{5,1},{6,0},{4,3},{5,2},{6,1},{7,0}};
     std::vector<std::pair<int,int>> core;   // (n,l)
@@ -407,11 +407,11 @@ Atom_EC::Atom_EC(int Z, int netCharge, int zion, ValenceOnly_t)
         for (const auto& sh : aufbau) { if (nCore>=Z-nTable) break; core.push_back({sh[0],sh[1]}); nCore+=NLManifoldCapacity(sh[1]); }
         if (nCore!=Z-nTable) throw std::logic_error("PseudoAtom_EC: the noble-gas core of Z="+std::to_string(Z)+" is not whole aufbau manifolds");
     }
-    // RULE B (controller ruling 2026-11-15, row 189): a q SMALLER than the table's valence puts that valence's CLOSED subshells in its
-    // core, f^14 first then d^10, whole subshells only, while the count still exceeds q -- I q7 folds 4d^10 (5s^2 5p^5), W q6 4f^14
+    // RULE B (controller ruling 2026-11-15, row 189): a q SMALLER than the table's valence puts that valence's CLOSED NLManifolds in its
+    // core, f^14 first then d^10, whole NLManifolds only, while the count still exceeds q -- I q7 folds 4d^10 (5s^2 5p^5), W q6 4f^14
     // (5d^4 6s^2), Au q1 4f^14 and 5d^10 (6s^1), Hf q12 4f^14 and then keeps the 5s 5p semicore below.  It keeps the ground state the
     // table names (the GTH entry's own n_elec is its FITTING configuration: Tc q7 4d^6 5s^1, Gd q18 4f^8 -- not used), and every q that
-    // ran before is its unchanged branch.  A q with no closed subshell left to fold is REFUSED by name, never guessed.
+    // ran before is its unchanged branch.  A q with no closed NLManifold left to fold is REFUSED by name, never guessed.
     const int q=zion<0 ? nTable : zion;
     int nNeutral=nTable;
     for (int l : {3,2})
@@ -423,14 +423,14 @@ Atom_EC::Atom_EC(int Z, int netCharge, int zion, ValenceOnly_t)
         }
     if (nNeutral>q)
         throw std::invalid_argument("PseudoAtom_EC: Z="+std::to_string(Z)+" q="+std::to_string(zion)+" keeps FEWER electrons than the neutral "
-                                    "valence ("+std::to_string(nNeutral)+" after folding every closed f^14 and d^10 subshell into the core), "
-                                    "and no closed subshell is left to fold");
+                                    "valence ("+std::to_string(nNeutral)+" after folding every closed f^14 and d^10 NLManifold into the core), "
+                                    "and no closed NLManifold is left to fold");
     int vNeutral[LMax+1];
     for (size_t l=0;l<=LMax;l++) vNeutral[l]=nv[l];
 
     // Make the ion: add (anion) / remove (cation) -netCharge electrons.  Anion fills the lowest l that has
     // room (capacity 2(2l+1)); cation removes from the highest l that still has electrons.  Main-group ions
-    // (the IonicSAD targets) close or empty a shell this way -- F- -> p^6, Na+ -> empty, O2- -> p^6.
+    // (the IonicSAD targets) close or empty an NLManifold this way -- F- -> p^6, Na+ -> empty, O2- -> p^6.
     for (int add = -netCharge; add>0; --add)         // anion: add electrons low-l first
     {
         int l=0; while (l<=int(LMax) && nv[l]>=2*(2*l+1)) ++l;
@@ -440,7 +440,7 @@ Atom_EC::Atom_EC(int Z, int netCharge, int zion, ValenceOnly_t)
     for (int rem = netCharge; rem>0; --rem)          // cation: physical (aufbau-reverse) removal order
     {
         // A transition-metal / rare-earth valence (occupied d/f) holds its s (and p) electrons in the
-        // HIGHER principal shell (4s vs 3d), and a cation empties that higher-n shell FIRST: Mn2+ is
+        // HIGHER principal number n (4s vs 3d), and a cation empties that higher-n NLManifold FIRST: Mn2+ is
         // 3d^5 4s^0 (the S=5/2 MnO/LiMn2O4 ion), NOT 4s^2 3d^3.  A main-group valence (s/p only, same n)
         // removes highest-l first as before (Al2+ -> 3s^1).
         int l = -1;
@@ -456,7 +456,7 @@ Atom_EC::Atom_EC(int Z, int netCharge, int zion, ValenceOnly_t)
     // cation empties 3s before the semicore 2p is touched (Na+ q9 = 2s^2 2p^6).
     const std::vector<int> nf=SemicoreNLManifolds(Z, zion, core, q-nNeutral);
     // The core the pseudopotential REPLACES, per l: the neutral all-electron atom's electrons of that l minus this pseudo-atom's NEUTRAL
-    // valence of that l (semicore included), as whole subshells below it.  Its own decomposition, not a Madelung prefix of Z - q electrons:
+    // valence of that l (semicore included), as whole NLManifolds below it.  Its own decomposition, not a Madelung prefix of Z - q electrons:
     // Kr q8 replaces [Ar] 3d^10 (28 e), Cs q9 [Kr] 4d^10 (46 e), Gd q18 [Kr] 4d^10 (46 e), none of which a filling in aufbau order reaches
     // (that assumption made NLManifolds() THROW for every such pseudo-atom, 2026-11-15).
     {
@@ -466,7 +466,7 @@ Atom_EC::Atom_EC(int Z, int netCharge, int zion, ValenceOnly_t)
             const int coreE=full.itsNs.N[l]-(vNeutral[l]+nf[l]);
             if (coreE<0 || coreE%NLManifoldCapacity(l)!=0)
                 throw std::logic_error("PseudoAtom_EC: Z="+std::to_string(Z)+" q="+std::to_string(zion)+": the core of l="+std::to_string(l)+" holds "
-                                       +std::to_string(coreE)+" electrons, not whole subshells");
+                                       +std::to_string(coreE)+" electrons, not whole NLManifolds");
             itsCoreNLManifolds[l]=coreE/NLManifoldCapacity(l);
         }
     }
@@ -478,8 +478,8 @@ Atom_EC::Atom_EC(int Z, int netCharge, int zion, ValenceOnly_t)
         if (itsNs.N[l]>0) itsLMax=l;
         if (nv[l]>0) itsLValance=l;
     }
-    // Neutral atom: keep the periodic table's exact unpaired count (handles half-filled-shell exceptions like
-    // Cr/Cu).  Ion: recompute by Hund's rule PER SHELL and sum -- n in 2g spin-orbitals gives n unpaired if
+    // Neutral atom: keep the periodic table's exact unpaired count (handles half-filled-NLManifold exceptions like
+    // Cr/Cu).  Ion: recompute by Hund's rule PER NLMANIFOLD and sum -- n in 2g spin-orbitals gives n unpaired if
     // n<=g else 2g-n -- so a closed-shell ion (F-/Na+/O2-) is 0, Mn2+ d^5 is 5, and a multi-open-shell ion
     // (Mn+ 4s^1 3d^5, the ^7S ground state) counts every open shell (1+5=6).
     int nup;
@@ -508,7 +508,7 @@ int Atom_EC::GetN(const Irrep& qns) const
     if (qns.ms==Spin::None)
     {
         // A basis irrep that has no occupation entry is a legitimately-EMPTY (virtual) irrep -- e.g. the
-        // m=+1 p sub-irrep of a pseudo-atom's open p^2 shell, which is occupied only in p{-1,0}.  Return 0.
+        // m=+1 p sub-irrep of a pseudo-atom's open p^2 NLManifold, which is occupied only in p{-1,0}.  Return 0.
         // (The end()-comparison was previously against the WRONG container, masking the miss with UB.)
         auto i=itsUnpolOccupations.find(qns);
         return i==itsUnpolOccupations.end() ? 0 : i->second;

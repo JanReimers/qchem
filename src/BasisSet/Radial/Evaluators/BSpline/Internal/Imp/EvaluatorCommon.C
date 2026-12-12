@@ -133,7 +133,7 @@ template <size_t K> Rk*  Cache4<K>::Create (size_t ia,size_t ic,size_t ib,size_t
 {
     const bspline::Grid<double>& g=grouper.unique_spv[ia].getSupport().getGrid(); //all four share a grid
     const GridData<K>& gd=gridFor(g);
-    if (!gd.rkcache) //lazy first build: itsMaxl is final now (all shells registered before any lookup)
+    if (!gd.rkcache) //lazy first build: itsMaxl is final now (all LMultiplets registered before any lookup)
         gd.rkcache=std::make_unique<::qchem::BSpline::RkCache<K>>(grouper.unique_spv,gd.gl1,itsMaxl,wp,wm,g);
     size_t lmax=grouper.LMax(ia,ib,ic,id);
     return new ::qchem::BSpline::RkEngine(grouper.unique_spv,ia,ib,ic,id,lmax,gd.gl1,gd.gl2,*gd.rkcache,wp,wm);

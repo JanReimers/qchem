@@ -92,7 +92,7 @@ UnitCell SiCell()
     c.AddAtom(14, {0.25,0.25,0.25});
     return c;
 }
-UnitCell MnOCell()   // rocksalt MnO, FCC primitive: Mn d shells, so the SPHERICAL view's T really drops contaminants
+UnitCell MnOCell()   // rocksalt MnO, FCC primitive: Mn d LMultiplets, so the SPHERICAL view's T really drops contaminants
 {
     UnitCell c(Matrix3D<double>(0.0,4.20,4.20, 4.20,0.0,4.20, 4.20,4.20,0.0));
     c.AddAtom(25, {0.0,0.0,0.0});
@@ -253,7 +253,7 @@ TEST(M_TransitionCollocation, PeriodicPart_EqualsExplicitBlochSums)
 //! the walk was only ever checked kernel-by-kernel in M_PG_BoxWalk; nothing exercised the production routing, so a
 //! regression in the walk arm (the oracle a future change is judged against) could sit unseen.  Both routes are eps-
 //! converged answers to one sum, so they agree at the screening tier, not bitwise (no per-component screen on the cube).
-// Run on an uncontracted basis (Si SIPP_SR: one cube per shell pair) and a CONTRACTED one (H2O dzvp: one cube per
+// Run on an uncontracted basis (Si SIPP_SR: one cube per LMultiplet pair) and a CONTRACTED one (H2O dzvp: one cube per
 // PRIMITIVE pair, each with its own box -- the walk sized one box from the most diffuse primitives; OpenWork §3, the
 // CH4 MOLOPT crawl, 2026-11-02).
 static void WalkAndContractionAgree(const UnitCell& cell, BasisSetData data, const char* what)
@@ -475,7 +475,7 @@ void SeriesEqualsPerK(BasisSetData data, const UnitCell& cell, const char* what,
 } // namespace
 
 TEST(LatticeSeries, TheRResolvedRouteEqualsThePerKRoute_Si)  { SeriesEqualsPerK(BasisSetData::SIPP_SR, SiCell(),  "Si SIPP_SR"); }
-TEST(LatticeSeries, TheRResolvedRouteEqualsThePerKRoute_MnO) { SeriesEqualsPerK(BasisSetData::VALENCE_LOWQ_VA, MnOCell(), "MnO valence (d shells)"); }
+TEST(LatticeSeries, TheRResolvedRouteEqualsThePerKRoute_MnO) { SeriesEqualsPerK(BasisSetData::VALENCE_LOWQ_VA, MnOCell(), "MnO valence (d LMultiplets)"); }
 //! MOLOPT: every contraction of an atom on one exponent vector, so an ExponentSet holds s, p and d members together (the case the
 //! set-blocked local Gaussian exists for; LiCoO2's local-PP SHORT).  The local Gaussian ONLY, at Gamma and one non-TRIM k, in a 14 bohr
 //! box: the per-function reference is the slow kernel this replaced (the four-k, four-operator SeriesEqualsPerK on the 9-10 bohr water box
@@ -514,7 +514,7 @@ TEST(LatticeSeries, TheSetBlockedLocalGaussianEqualsThePerFunctionKernel_WaterMo
 // The overlap and kinetic series used to screen on the pair prefactor exp(-mu d^2) alone, and so dropped kinetic terms up to 1.9e-6 Ha
 // on MnO at screenEps 1e-10.  Each is now screened on a rigorous bound of its own kernel.  Two gates:
 //   1. the bound HOLDS: |ns_i ns_j K_ij(n)| <= KernelBound(r = |d|) for every component pair and every image out to past the reach
-//      (Si sp, MnO with d shells, the contracted water dzvp), and the reach is where the bound falls below screenEps;
+//      (Si sp, MnO with d LMultiplets, the contracted water dzvp), and the reach is where the bound falls below screenEps;
 //   2. the screened series at the production screenEps CONVERGES to the eps -> 0 series: every element within 30 screenEps (the
 //      per-term contract's remainder; the measurement is at the gate).
 namespace {
@@ -590,7 +590,7 @@ void ScreenedSeriesConverges(BasisSetData data, const UnitCell& cell, const char
             double d=0;
             for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++) d=std::max(d,std::abs(dcmplx(o.a(i,j))-dcmplx(o.b(i,j))));
             // The screen is PER TERM (each dropped image is below eps), so an element's remainder is the sum of the first dropped
-            // shells' sub-eps terms, which add COHERENTLY at Gamma: measured 18.6 eps (MnO overlap, Gamma), 8.4 eps (MnO kinetic).
+            // image layers' sub-eps terms, which add COHERENTLY at Gamma: measured 18.6 eps (MnO overlap, Gamma), 8.4 eps (MnO kinetic).
             // The prefactor screen it replaced left 400 eps (overlap) and 19 000 eps (kinetic) on the same MnO cell.
             EXPECT_LT(d, 30.0*eps) << what << " " << o.name << " at k=(" << k.x << "," << k.y << "," << k.z << ")";
             std::printf("[KernelBound] %s %s k=(%g,%g,%g): max|M(eps %.0e) - M(1e-16)| = %.3g\n", what, o.name, k.x, k.y, k.z, eps, d);
@@ -600,18 +600,18 @@ void ScreenedSeriesConverges(BasisSetData data, const UnitCell& cell, const char
 } // namespace
 
 TEST(LatticeSeries, KernelBoundHolds_Si)    { KernelBoundHolds(BasisSetData::SIPP_SR, SiCell(), "Si SIPP_SR"); }
-TEST(LatticeSeries, KernelBoundHolds_MnO)   { KernelBoundHolds(BasisSetData::VALENCE_LOWQ_VA, MnOCell(), "MnO valence (d shells)"); }
+TEST(LatticeSeries, KernelBoundHolds_MnO)   { KernelBoundHolds(BasisSetData::VALENCE_LOWQ_VA, MnOCell(), "MnO valence (d LMultiplets)"); }
 TEST(LatticeSeries, KernelBoundHolds_Water) { KernelBoundHolds(BasisSetData::DZVP, WaterBox(), "water dzvp (contracted)"); }
 TEST(LatticeSeries, ScreenedSeriesConverges_Si)  { ScreenedSeriesConverges(BasisSetData::SIPP_SR, SiCell(), "Si SIPP_SR"); }
-TEST(LatticeSeries, ScreenedSeriesConverges_MnO) { ScreenedSeriesConverges(BasisSetData::VALENCE_LOWQ_VA, MnOCell(), "MnO valence (d shells)"); }
+TEST(LatticeSeries, ScreenedSeriesConverges_MnO) { ScreenedSeriesConverges(BasisSetData::VALENCE_LOWQ_VA, MnOCell(), "MnO valence (d LMultiplets)"); }
 
 // THE PRIMITIVE-PAIR LEVEL GATES (lane S 2026-12-07; user ruling that day: "I would think there should be no code path leads to diffuse
-// pairs being cached in the finest grid").  A CONTRACTED shell pair is a sum of primitive pairs; each is collocated and gathered on the
-// level ITS OWN exponent asks for, never on its shell pair's (the shell pair's level is set by its most compact primitives).  LiCoO2
+// pairs being cached in the finest grid").  A CONTRACTED LMultiplet pair is a sum of primitive pairs; each is collocated and gathered on the
+// level ITS OWN exponent asks for, never on its LMultiplet pair's (the LMultiplet pair's level is set by its most compact primitives).  LiCoO2
 // DZVP-MOLOPT-SR walked all 291k cubes on the 60^3 rung before this (OpenWork §4, the collocation row).  On the dzvp water box the O and H
-// contractions carry sharp primitives (every shell pair routes to the fine level) and diffuse ones (their primitive pairs belong on the
+// contractions carry sharp primitives (every LMultiplet pair routes to the fine level) and diffuse ones (their primitive pairs belong on the
 // coarse level), so the census (QCHEM_DIAGNOSTICS collocate_census, the kernel's own tally) must show: no cube finer than its own level, the
-// coarse level populated, and fewer box points than the shell-pair routing walked.  At Gamma and on a FOLDED two-block collocation.
+// coarse level populated, and fewer box points than the LMultiplet-pair routing walked.  At Gamma and on a FOLDED two-block collocation.
 import qchem.Reporting;
 import qchem.Diagnostics;
 namespace
@@ -639,13 +639,13 @@ CensusRead ReadCensus(const report::json& r)
 }
 void ExpectOwnLevels(const CensusRead& c, const char* what)
 {
-    std::printf("  [primitive levels] %-22s cubes %ld (coarse %ld), finer than own %ld; box points %.3e walked vs %.3e shell-routed\n",
+    std::printf("  [primitive levels] %-22s cubes %ld (coarse %ld), finer than own %ld; box points %.3e walked vs %.3e LMultiplet-pair-routed\n",
                 what, c.walkedCubes, c.coarseCubes, c.finer, c.walkedPts, c.contractionPts);
     ASSERT_GE(c.finer, 0) << what << ": the census did not report (collocate_census)";
     EXPECT_EQ(c.finer, 0) << what << ": a primitive pair was collocated on a finer level than its own exponent needs";
     EXPECT_EQ(c.walkedCubes, c.contractionCubes) << what << ": the same cubes, only their levels move";
     EXPECT_GT(c.coarseCubes, 0) << what << ": the diffuse primitive pairs must reach the coarse level (else this gate tests nothing)";
-    EXPECT_LT(c.walkedPts, c.contractionPts) << what << ": per-primitive routing must walk fewer box points than the shell-pair routing";
+    EXPECT_LT(c.walkedPts, c.contractionPts) << what << ": per-primitive routing must walk fewer box points than the LMultiplet-pair routing";
 }
 } // namespace
 TEST(M_PrimitiveLevels, ContractedPairsCollocateOnTheirOwnLevel_Gamma)
@@ -751,7 +751,7 @@ TEST(M_PrimitiveLevels, StaticFieldGatherRoutesEachPrimitivePair)
     }
 }
 //! THE REFERENCE WALK routes per primitive pair too (the user's "no code path"): forced onto the walk (a test's CollocationRoute), the
-//! collocation and a JET gather (the pullback, which takes the walk in production when a g shell puts lp past kMaxPoly) walk no box finer
+//! collocation and a JET gather (the pullback, which takes the walk in production when a g LMultiplet puts lp past kMaxPoly) walk no box finer
 //! than its own level, and agree with the separable kernel -- which routes the same way -- to roundoff.
 TEST(M_PrimitiveLevels, TheReferenceWalkRoutesEachPrimitivePair)
 {

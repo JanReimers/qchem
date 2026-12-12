@@ -157,7 +157,7 @@ inline chmat_t OverlapOnGrid(const PlaneWave_IBS& pw, const rvec_t& V, const PW_
 inline chmat_t OverlapOnGrid(const PlaneWave_IBS& pw, const rvec_t& V) { return OverlapOnGrid(pw, V, GridOf(pw)); }
 
 // The DENSITY grid of an orbital block: the ball of every pair difference, Ecut x 4 (|G_i-G_j| <= 2 G_max) -- the grid the XC
-// term samples rho[D] on since the 4x floor (pin 28, 2026-10-26: the orbital grid GridOf cuts rho[D]'s G_max..2G_max shell).
+// term samples rho[D] on since the 4x floor (pin 28, 2026-10-26: the orbital grid GridOf cuts rho[D]'s G_max..2G_max layer).
 inline qchem::BasisSet::PlaneWave::PW_Grid_Evaluator DensityGridOf(const PlaneWave_IBS& pw)
 {
     return qchem::BasisSet::PlaneWave::PW_Grid_Evaluator(pw.Recip(), pw.kFrac(), 4.0*pw.Ecut());

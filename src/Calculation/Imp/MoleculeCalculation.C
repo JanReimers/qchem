@@ -77,7 +77,7 @@ static SCFIter::seed_sibling_t SeedSibling(std::shared_ptr<const Structure> st, 
 // shared_ptr that the returned SymmetryAdaptedBasisSet keep-alives -- so the facade owns (and deletes)
 // only the adapted basis, and the raw lifetime rides along.  PG::SymmetryAdapt throws if the basis has
 // no Cartesian PGData IBS (the guard); the facade only ever builds that basis today, so it is safe.
-// \a ao receives the SALC run's raw basis (shared with the adapted one), whose shells identify a saved state; null without symmetry.
+// \a ao receives the SALC run's raw basis (shared with the adapted one), whose LMultiplets identify a saved state; null without symmetry.
 // \a imposed is the setup's RESOLVED decision (Setup::imposed), never opts.imposeSymmetry: nothing reads the option after Resolve.
 static BasisSet::Real_BS* BuildBasis(const RunOptions& opts, bool imposed, const std::shared_ptr<const Structure>& st,
                                      std::shared_ptr<const BasisSet::Real_BS>& ao)
@@ -586,7 +586,7 @@ GridAuditResult MoleculeCalculation::AuditAgainst(const qcMesh::MeshParams& refe
     const qchem::ChargeDensity::rDM_CD* d=itsDensity.get();
     const tBlockedMatrix<double> D=BlockDensities(false);
     GridAuditResult R;
-    std::vector<std::vector<Symmetry::Molecule::AoLMultiplet>> lMultipletsOf;   // per basis block: its AO shells, empty for a SALC block
+    std::vector<std::vector<Symmetry::Molecule::AoLMultiplet>> lMultipletsOf;   // per basis block: its AO LMultiplets, empty for a SALC block
     R.reference = referenceName;
     {
         // A REFERENCE RUN: the reference Hamiltonian files its meshes and fit bases as it builds and first evaluates; a nested run keeps
@@ -1158,15 +1158,15 @@ void MoleculeCalculation::RecordState(StateRecord& r, std::optional<Smearing> sm
     StateFingerprint& fp=r.fp;
     // ---- REFUSE: the saved D is a matrix over THIS basis's functions ----
     fp.refuseStr["basis.family"] ="gaussian";
-    // The name and a stated file's checksum LABEL the basis; its shells (below) ARE it.  RECORDED when the shells are reported -- a
-    // changed file that changes the basis is refused by the shell keys, one that does not (a comment, an alias) is no reason to refuse;
-    // REFUSE only when the shells are unreported, where they are the only identity left (ruled 2026-12-03, OOD row "fingerprint entries
+    // The name and a stated file's checksum LABEL the basis; its LMultiplets (below) ARE it.  RECORDED when they are reported -- a
+    // changed file that changes the basis is refused by the basis.shell* keys, one that does not (a comment, an alias) is no reason to refuse;
+    // REFUSE only when the LMultiplets are unreported, where they are the only identity left (ruled 2026-12-03, OOD row "fingerprint entries
     // that classify REPRESENTATION").
     fp.recordStr["basis.name"]=o.molecule.basis;
     if (!o.molecule.basisFile.empty()) fp.recordStr["basis.fileChecksum"]=BasisSet::Gaussian::BasisFileChecksum(o.molecule.basisFile);
     // What D is a matrix over is the functions' ORDER and convention, not the code evaluating them: libcint's Cartesian components are
     // permuted into PG's own order (PG_LibCint/Imp/Evaluator.C), so a Cartesian basis is the same under either engine; libcint's
-    // spherical shells keep libcint's own order and convention (ruled 2026-12-03; was basis.engine).
+    // spherical LMultiplets keep libcint's own order and convention (ruled 2026-12-03; was basis.engine).
     fp.refuseStr["basis.componentConvention"]=ComponentConvention(o.molecule.engine==Engine::LibCint, o.molecule.angular==Angular::Spherical);
     fp.refuseStr["basis.angular"]=o.molecule.angular==Angular::Spherical ? "spherical" : "cartesian";
     fp.refuseStr["basis.blocks"] =itsSetup->imposed ? "SALC" : "AO";
@@ -1176,9 +1176,9 @@ void MoleculeCalculation::RecordState(StateRecord& r, std::optional<Smearing> sm
         for (const auto& [el,q] : o.species) ov += (ov.empty() ? "" : ",") + el + ":" + std::to_string(q);
         fp.refuseStr["pp.override"]=ov;
     }
-    // The shells, from the AO basis the run built: an AO run's own blocks, a SALC run's unsymmetrized basis (a SALC block is a
-    // combination of its shells and cannot report them itself).  So a .bsd edited under the same name refuses, SALC or not (lane A,
-    // 2026-11-10).  A block that cannot report its shells is identified by name alone, and says so.
+    // The LMultiplets, from the AO basis the run built: an AO run's own blocks, a SALC run's unsymmetrized basis (a SALC block is a
+    // combination of its LMultiplets and cannot report them itself).  So a .bsd edited under the same name refuses, SALC or not (lane A,
+    // 2026-11-10).  A block that cannot report its LMultiplets is identified by name alone, and says so.
     {
         const BasisSet::Real_BS& ao = itsAoBasis ? *itsAoBasis : *itsBasis;
         if (itsSetup->imposed && !itsAoBasis) throw std::logic_error("MoleculeCalculation::RecordState: a SALC run without its AO basis");

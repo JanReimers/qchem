@@ -850,8 +850,8 @@ TEST(RealComplexTerms, ARealTRIMGPWBlockGivesTheOneElectronAndPPForcesAndVirials
     ASSERT_GT(bigV, 1e-3) << "a vanishing virial cannot show the walk is wired";
     EXPECT_LT(dF, 1e-12*bigF) << "the real TRIM block and the Bloch block give different kinetic + PP + Pulay forces";
     EXPECT_LT(dV, 1e-12*bigV) << "the real TRIM block and the Bloch block give different kinetic + PP + Pulay virials";
-    // THREAD-INVARIANT, bit for bit (OpenWork 3I, lane H 2026-12-08): the jet walks fill one slot per shell pair and sum the slots in
-    // shell-pair order, so 1 and 4 workers give the SAME bits.  The old arrival-order fold changed the 4-worker force from run to run, and
+    // THREAD-INVARIANT, bit for bit (OpenWork 3I, lane H 2026-12-08): the jet walks fill one slot per LMultiplet pair and sum the slots in
+    // LMultiplet-pair order, so 1 and 4 workers give the SAME bits.  The old arrival-order fold changed the 4-worker force from run to run, and
     // only the weekly TSan run (threaded) saw it; this gate runs in every (serial) sweep.
     {
         rvec3vec_t F1, F4; rmat3d_t V1, V4;

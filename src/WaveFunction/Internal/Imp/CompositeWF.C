@@ -649,7 +649,7 @@ template <class T> void tCompositeWF<T>::FillReservoirRanked(OccupationPolicy<T>
 
     // Every orbital across the channel, and who owns it.  The kT = 0 kernel then decides each one's occupation: whole
     // levels in turn and a partly filled DEGENERATE level shared equally (D-DEGEN-FILL 2026-11-08) -- across blocks too,
-    // since a level the point group splits over several irreps is still one level (a p shell over D2h's three).
+    // since a level the point group splits over several irreps is still one level (a p NLManifold over D2h's three).
     size_t ntot=0;
     for (auto w : wfs) ntot += OrbitalsOf(w)->GetNumOrbitals();
     std::vector<iwf_ref_t> owner; owner.reserve(ntot);

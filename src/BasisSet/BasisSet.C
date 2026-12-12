@@ -119,7 +119,7 @@ The **seed** (or *analytic seed*) of a basis is the elementary function type the
 to integrate, before any symmetry adaptation has been done to it: a Gaussian \f$x^ay^bz^c e^{-\alpha r^2}\f$
 on a centre, a Slater \f$r^{n-1}e^{-\zeta r}\f$, a B-spline segment, a plane wave \f$e^{i\mathbf q\cdot\mathbf r}\f$,
 a delta function on a grid point.  A **family** is a seed type together with what can be built from it
-(primitives, contractions, Cartesian or spherical shells...).  The family is the natural unit of an
+(primitives, contractions, Cartesian or spherical LMultiplets...).  The family is the natural unit of an
 integral **engine**: the McMurchie-Davidson recursions serve every Gaussian, the FFT serves every plane wave,
 the radial quadrature serves every function of \f$r\f$ times a \f$Y_{lm}\f$.
 
@@ -150,10 +150,10 @@ representation of \f$G\f$ too -- just not necessarily an *irreducible* one.  **S
 *restriction*), written \f$G_{\rm big}\downarrow G\f$, is decomposing that representation into irreps of the
 subgroup.  The recipe for doing so is a **branching rule**.
 
-- Crystal-field splitting is the everyday example: a \f$d\f$ shell carries \f$l=2\f$ of \f$O(3)\f$; in an
+- Crystal-field splitting is the everyday example: a \f$d\f$ LMultiplet carries \f$l=2\f$ of \f$O(3)\f$; in an
   octahedral site, \f$O(3)\downarrow O_h\f$ gives \f$l{=}2\;\to\;t_{2g}\oplus e_g\f$.  Nothing new was built;
   the five functions were re-sorted into two blocks.
-- In this code: a Gaussian shell on an atom carries \f$Y_{lm}\f$ (an \f$O(3)\f$ carrier); in a molecule it is
+- In this code: a Gaussian LMultiplet on an atom carries \f$Y_{lm}\f$ (an \f$O(3)\f$ carrier); in a molecule it is
   subduced to the atom's **site group** \f$S_a\subseteq P\f$ (the point-group operations that leave that atom
   in place).  That is `Symmetry::Molecule::{Cartesian,Spherical}LMultipletRep`.
 - Plane waves \f$e^{i\mathbf q\cdot\mathbf r}\f$ are carriers of the continuous translation group of all of
@@ -173,7 +173,7 @@ Frobenius reciprocity; the practical recipe is the projection operator every gro
 - The chemist's example: the two H 1s orbitals of water.  Each is local to its own H (site group
   \f$C_s\f$); \f$C_{2v}\f$ swaps them; inducing \f$C_s\uparrow C_{2v}\f$ over the orbit of the two H atoms
   gives \f$a_1\oplus b_2\f$ -- the symmetry-adapted linear combinations (SALCs) \f$1s_A\pm 1s_B\f$.
-- In this code, molecules: AO shells on equivalent atoms \f$\to\f$ SALCs (site group \f$\uparrow P\f$),
+- In this code, molecules: AO LMultiplets on equivalent atoms \f$\to\f$ SALCs (site group \f$\uparrow P\f$),
   built in `Gaussian/Point/SymmetryAdaptedBasisSet`.
 - Crystals: an AO on one cell atom \f$\to\f$ the **Bloch sum** \f$\sum_{\mathbf R}e^{i\mathbf k\cdot\mathbf R}
   \phi(\mathbf r-\mathbf R)\f$, which is \f$1\uparrow T\f$ evaluated with the projector of section 1.  This
@@ -189,7 +189,7 @@ Frobenius reciprocity; the practical recipe is the projection operator every gro
 Most real bases are built by more than one step, written as a **composition** \f$X\circ Y\f$: apply
 \f$Y\f$ first, then \f$X\f$ -- read right to left, as in \f$(f\circ g)(x)=f(g(x))\f$.
 
-- Molecular Gaussians are \f$B\circ A\f$: *first* subduce each shell from \f$O(3)\f$ to the site group,
+- Molecular Gaussians are \f$B\circ A\f$: *first* subduce each LMultiplet from \f$O(3)\f$ to the site group,
   *then* induce the site up to \f$P\f$.
 - GPW is \f$B_T\circ(B_P\circ A)\f$: take the molecular basis and Bloch-sum it over the lattice (a second
   induction, now up to \f$T\f$).  For a full space group \f$T\rtimes P\f$ one induces once more, over the

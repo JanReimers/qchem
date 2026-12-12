@@ -400,9 +400,9 @@ chmat_t PlaneWave_IBS::MakeSetOverlap(const AtomCentredSet& set) const
 {
     // ACCUMULATED, never stored: the pseudo-atomic radials carry sharp pool exponents, so 1e-12 needs ~1e7 G vectors,
     // and an N_G x N transform matrix (+ its adjoint for F^dag F) was 7.4 GB at 12 Ha (2026-10-25, scripts/bigalloc).
-    // The sphere grows in SHELLS (cutoff doubled); each pass adds only the G new to it, and stops when a whole shell
+    // The sphere grows in LAYERS (cutoff doubled); each pass adds only the G new to it, and stops when a whole layer
     // moves O by < 1e-12.
-    qchem::report::Timed timed("setup: +U set overlap (Parseval, accumulated by shell)");
+    qchem::report::Timed timed("setup: +U set overlap (Parseval, accumulated by G layer)");
     const auto f=Manifolds(set);
     const size_t N=NumFunctions(f);
     const CellGeometry& B=Recip().GetCell();
@@ -458,7 +458,7 @@ BasisSet::cFIT_SF_ABS* PlaneWave_IBS::CreateVxcFitBasisSet(const Structure*, con
     // whole-set tBasisSet factory's decision.
     // THE 4x FLOOR (pin 28, 2026-10-26): XC must see rho[D], and rho[D] of a plane-wave basis reaches |G_i - G_j| <= 2 G_max, i.e.
     // Ecut_fit = 4 Ecut -- the density ball, as the CD fit above and QE's density grid.  At relCutoff 1 (every LDA) this ball was
-    // the WAVEFUNCTION ball: XC saw rho[D] with its G_max..2 G_max shell cut off (the PW harness anchors; RequirePin28 caught it).
+    // the WAVEFUNCTION ball: XC saw rho[D] with its G_max..2 G_max layer cut off (the PW harness anchors; RequirePin28 caught it).
     PW_Grid_Evaluator gamma(Recip(), rvec3_t(0.0,0.0,0.0), Ecut()*std::max(4.0, fitCutoffFactor));
     return new PlaneWaveFit_IBS(std::make_shared<BasisSet::BasisCache>(), gamma, Symmetry::BlochFactory(ivec3_t(1,1,1), ivec3_t(0,0,0)), "vxcFitGrid", /*holdsOrbitalPairs*/true);
 }

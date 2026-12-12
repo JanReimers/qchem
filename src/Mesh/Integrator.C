@@ -41,7 +41,7 @@
 // multigrid, no boxes -- so its two halves are adjoint by construction and it needs no proof.  The
 // SCREENED realization (GPW's analytic collocation and its raw adjoint, box-truncated per multigrid level)
 // implements this same interface FROM ABOVE, in the library that owns the screening data; it cannot live
-// here, because qcMesh knows nothing of shells, offsets or REL_CUTOFF ladders.
+// here, because qcMesh knows nothing of LMultiplets, offsets or REL_CUTOFF ladders.
 module;
 #include <cassert>
 export module qchem.Mesh.Integrator;

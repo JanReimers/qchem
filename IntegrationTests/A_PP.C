@@ -51,7 +51,7 @@ TEST(Si_PP_U, Medium)
 // through the qchem::MoleculeCalculation facade {.pp="gth-lda-valence"} with the valence-only "sipp" Gaussian basis.
 // The FIRST molecular PP calc -- it exercises the multi-atom PP assembly (PP_Local/PP_NonLocal loop over
 // both atoms) + the Zion ion-ion term (Vnn with the PP's Zion, not the true Z).
-// RESTATED 2026-10-31 when the fit bases got their D shells back (OpenWork "The molecular FIT bases drop their D shells"):
+// RESTATED 2026-10-31 when the fit bases got their d LMultiplets back (OpenWork "The molecular FIT bases drop their D shells"):
 //   - the Si pseudo-atom 3s^2 3p^2 is an EXACTLY degenerate open shell: integer aufbau has no fixed point (PySCF agrees, with
 //     exact integrals) -- the old pins converged only because a d-less Coulomb fit kept the Hartree spherical.  It runs at kT 1e-2:
 //     NOT a fudge -- kT must exceed the splitting the anisotropic Hartree re-opens (kT 1e-4 and 1e-3 slosh under DIIS, GDM and
@@ -106,7 +106,7 @@ TEST(OSi_PP_U, MultiSpeciesRouting)
     // mesh, whose 12 directions SPLIT each atom's p triple.  On the converged mesh (2026-10-31) the O 2p down electron sits in an
     // exactly degenerate triple and integer aufbau flips it every iteration (cap at 100, Δρ/N 1e-2): a tiny smearing occupies
     // the triple evenly, as for the B atom (A_PG_DFT).  The routing claim does not care which p the electron is in.
-    // kT 1e-2 (2026-10-31): with the fit bases' D shells back the Hartree is anisotropic and kT 1e-4 / 1e-3 slosh under every
+    // kT 1e-2 (2026-10-31): with the fit bases' d LMultiplets back the Hartree is anisotropic and kT 1e-4 / 1e-3 slosh under every
     // accelerator; an exactly degenerate open shell needs kT above the splitting it re-opens (as GPW_SiBox and Si2_PP_U state).
     // open row: doc/OpenWork.md §3 "Molecular SCF cannot converge a DEGENERATE open-shell density at small kT"
     auto cOSi=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(osi, {.multiplicity=5, .model=Model::LDA, .pp="gth-lda-valence", .scf=SCFParams{.SmearingkT = 1e-2}, .molecule={.basis="sipp"}})).TakeValue(); (void)cOSi->Converge();

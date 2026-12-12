@@ -277,7 +277,7 @@ rmat_t RangeBasis(const rmat_t& P)
     return Y;
 }
 //! "z2:1.00 x2-y2:1.00": how much of each named projector function lies in the channel spanned by \a X's columns
-//! (\f$\sum_c X_{ac}^2\f$), names repeated across a multi-shell manifold averaged; weights below 0.005 left out.
+//! (\f$\sum_c X_{ac}^2\f$), names repeated across a multi-LMultiplet manifold averaged; weights below 0.005 left out.
 //! A ONE-dimensional channel over distinct names prints its SIGNED coefficients instead ("x:+0.71 y:-0.71"), the
 //! largest made positive (an eigenvector's overall sign is arbitrary): weights alone cannot tell (x+y)/sqrt2 from
 //! (x-y)/sqrt2 -- on rutile O that is the sigma bond vs the plane normal (beta-MnO2's "O pz", 2026-10-22).

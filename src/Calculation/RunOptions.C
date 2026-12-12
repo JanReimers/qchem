@@ -320,7 +320,7 @@ struct RunOptions
         std::string basisFile;
         //! Basis construction variants (threaded into BasisSet::Gaussian::Factory).  Defaults reproduce
         //! today's behaviour (in-house MnD, Cartesian).  angular==Spherical + symmetry works with the MnD engine (the SALC builder
-        //! handles spherical shells, doc/OldPlans/SphericalSALCPlan.md S3a/S4); only engine LibCint + Spherical + symmetry is
+        //! handles spherical LMultiplets, doc/OldPlans/SphericalSALCPlan.md S3a/S4); only engine LibCint + Spherical + symmetry is
         //! refused (S3b: libcint's real-harmonic layout is unwired).
         Engine      engine  = Engine::MnD;
         Angular     angular = Angular::Cartesian;
@@ -377,9 +377,9 @@ struct RunOptions
         //! it into its own \c RunPolicy (\c SolidSetup::policy); the resolved table is printed on the run banner.  No environment variable sets it.
         qchem::RunPolicySpec policy = {};
         //! \brief DFT+U manifolds (programme step 5; doc/Pins.md pin 23): one entry per (site, l, U) -- the
-        //! manifold is an INPUT, never the transition metal's d shell by assumption.  \c U in HARTREE here as
+        //! manifold is an INPUT, never the transition metal's d NLManifold by assumption.  \c U in HARTREE here as
         //! everywhere inside the library; \c HubbardU(site, l, eV) below converts from the eV the literature
-        //! quotes.  Empty (default) = no Hubbard term.  Increment 1: shell-averaged U, Löwdin projectors,
+        //! quotes.  Empty (default) = no Hubbard term.  Increment 1: manifold-averaged U, Löwdin projectors,
         //! occupations from \f$D_{out}\f$ (a declared CP2K deviation: they mix P).
         std::vector<Hamiltonian::HubbardManifold> hubbard;
         //! A SMEARED run fills each k-block to its OWN chemical potential -- the non-default (D-FERMI-DEFAULT, user 2026-10-05,

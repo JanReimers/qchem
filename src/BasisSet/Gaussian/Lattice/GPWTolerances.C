@@ -3,7 +3,7 @@
 //!
 //! These were environment variables read inside the evaluator (a different process-wide static each).  They are tier-2
 //! numerical-method policy: sensible defaults, almost never touched, but a CP2K-parity run or a convergence study sets them,
-//! so they must be reproducible from a run description and not from a shell.  The facade carries one of these in its options
+//! so they must be reproducible from a run description and not from the environment.  The facade carries one of these in its options
 //! and hands it to the evaluator at construction.  The environment is NOT a way to set them (D-ENV step 6a): the input deck is
 //! (`solid.tolerances.*`, or `--set`); the old GPW_* variables are retired, ignored and reported (qchem::WarnRetiredEnvironment).
 export module qchem.BasisSet.Gaussian.Lattice.GPWTolerances;
@@ -140,7 +140,7 @@ struct GPWTolerances
     //! Forces the ABSOLUTE pair->level rule at this kappa (Ha) when > 0 (CP2K REL_CUTOFF matching); 0 = the evaluator's own
     //! rule.
     double relCutoff = 0.0;
-    //! The COLLOCATION tolerance floor: sizes the (shell pair, offset) task list and is the lowest any screener may answer.
+    //! The COLLOCATION tolerance floor: sizes the (LMultiplet pair, offset) task list and is the lowest any screener may answer.
     //! DECOUPLED from \c screenEps -- a collocated density and an analytic lattice sum are not converged by one tolerance.
     double densityEps = 1.0e-10;
     //! \brief THE IMAGE-TAIL SCREEN (lane S 2026-12-14; user 2026-12-13: "I agree that image cutoff should be derived from ε. Again this
