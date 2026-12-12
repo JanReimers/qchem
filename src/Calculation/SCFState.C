@@ -226,6 +226,14 @@ struct RestartSummary
 //! \f$\sum_b w_b\,\mathrm{Re\,Tr}(D_b S_b)\f$ of \a st's densities over \a blocks' overlaps (the block weights are \a blocks').
 double Electrons(const SavedState& st, const std::vector<StateBlock>& blocks);
 
+//! \brief THE SAVED BLOCK THAT IS run block \a b of \a blocks: matched by its KEY -- the spin, the spatial irrep's label and a solid's
+//! k -- never by position, so a state whose blocks sit in another order restores each irrep's D onto THAT irrep (two same-size irreps
+//! swapped used to pass every size check and restore each onto the other; found by V-BLOCKED-MATRIX's census, lane B 2026-12-12).
+//! Every restore helper below pairs blocks through it.  Blocks that share a key (none in any banked state) pair in their order.  A solid
+//! 1.x state recorded no labels: it pairs by position, the order its fingerprint judged.  THROWS when no saved block has the key (the
+//! fingerprint, or the snapshot's own run, should have refused).
+size_t SavedIndexFor(const SavedState& st, const std::vector<StateBlock>& blocks, size_t b);
+
 //! \brief THE RESTORE CHECKS every kind shares, on a state whose fingerprint has been compared: one saved block per run block, with
 //! its size and spin (a disagreement here is a fingerprint missing an entry: a THROW), and the REALNESS of a block restarting real
 //! from a complex save (a REFUSAL: |Im D| > 1e-8).  Hands back each block's D, hermitised and promoted to complex.

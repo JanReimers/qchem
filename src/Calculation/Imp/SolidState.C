@@ -215,7 +215,7 @@ RestoreDensity(const SavedState& st, const BasisSet::Complex_BS& bs, SpinGroup g
     for (size_t b=0;b<refs.size();b++)
     {
         const StateBlock& r=refs[b];
-        const SavedBlock& sb=st.blocks[b];
+        const SavedBlock& sb=st.blocks[SavedIndexFor(st, refs, b)];
         const auto sk=sb.extras.find("k");
         if (sk==sb.extras.end() || !Same3(sk->second, r.extras.at("k")))
             throw std::logic_error("RestoreDensity: block "+std::to_string(b)+" is not at this run's k -- the fingerprint should have refused");
