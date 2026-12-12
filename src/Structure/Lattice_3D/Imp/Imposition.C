@@ -20,6 +20,38 @@ static std::shared_ptr<const Symmetry::StarGroup> DensityGroupOf(const std::vect
     return std::make_shared<const Symmetry::StarGroup>(std::move(ops));
 }
 
+// THE k FOLD AND ITS GROUP, from ONE list (lane H 2026-12-11): the τ=0 ops of the imposed, mesh-respecting group (W-only guard,
+// doc/GPWPlan1.md item 3), as DIRECT linear parts \c foldDirect, and their reciprocal partners U=(W^-1)^T plus time reversal as \c recipFold.
+// A k-summed quantity the density star-average does not reach (the +U occupation n, a sum of per-block projections) is completed over
+// foldDirect, so the fold and its completion are one group by construction.
+static void SetFold(CrystalImposition& ops, const std::vector<Matrix3D<double>>& W)
+{
+    auto same=[](const Matrix3D<double>& a, const Matrix3D<double>& b)
+    {
+        for (int i=1;i<=3;i++) for (int j=1;j<=3;j++) if (std::fabs(a(i,j)-b(i,j))>1e-9) return false;   // Matrix3D is 1-based
+        return true;
+    };
+    auto add=[&](std::vector<Matrix3D<double>>& v, const Matrix3D<double>& m){ for (const auto& e : v) if (same(e,m)) return; v.push_back(m); };
+    for (const auto& w : W)
+    {
+        add(ops.foldDirect, w);
+        const Matrix3D<double> u=Transpose(Invert(w));
+        add(ops.recipFold, u);
+        add(ops.recipFold, -1.0*u);   // time reversal k -> -k (each collinear spin channel is real in r)
+    }
+    // THE IMPOSITION GATE on the fold itself: a k-sum completed by averaging over foldDirect is exact only over a GROUP.
+    std::vector<Symmetry::Lattice_3D::SymOp> g;
+    for (const auto& w : ops.foldDirect) g.push_back({w, rvec3_t(0,0,0)});
+    Symmetry::Lattice_3D::RequireClosedGroup(g, "crystal imposition (the k fold's symmorphic subgroup)");
+}
+//! τ is a LATTICE translation (0 mod 1 in each fractional component): the op is {W|0} up to a translation, i.e. symmorphic about this origin.
+//! Modulo 1, not literally 0: a Shubnikov op's τ is not reduced (a literal test dropped {W|(1,0,0)} and left the fold set open).
+static bool Tau0(const rvec3_t& t)
+{
+    auto lat=[](double x){ return std::fabs(x-std::round(x))<1e-9; };
+    return lat(t.x) && lat(t.y) && lat(t.z);
+}
+
 CrystalImposition ResolveImposition(const Lattice_3D& lat, const ImpositionOptions& o)
 {
     namespace SL = qchem::Symmetry::Lattice_3D;
@@ -89,14 +121,20 @@ CrystalImposition ResolveImposition(const Lattice_3D& lat, const ImpositionOptio
         // The PAIR projection needs every op to map the one block onto itself with no Bloch phase: a single unshifted Γ block.
         // A multi-k magnetic run keeps the partial (σ=None) projection the density faces carry.
         if (lat.GetLimits()==ivec3_t(1,1,1) && o.kShift==rvec3_t(0,0,0)) ops.spinPairOps=ops.magneticDirect;
-        // k-fold: Γ-only for now -- the magnetic little-group bookkeeping at k≠Γ is the T3.4b-adjacent increment.  Leaving
-        // recipFold empty means a multi-k imposed magnetic run keeps its FULL mesh (folding is merely absent, never wrong).
+        // k-fold under the σ=None subgroup (lane H 2026-12-11; it was Γ-only, so a multi-k magnetic run kept its full mesh): every such op
+        // maps each spin channel onto ITSELF, so each channel's bands obey ε_σ(Uk)=ε_σ(k), and collinear channels are real in r, so
+        // ε_σ(-k)=ε_σ(k).  The fold is exact per channel, with the same subgroup that already star-averages each channel's density.
+        // A spin-flip op would map ↑ at k onto ↓ at Uk: it pairs channels and is not used to fold (folding merely reduced, never wrong).
+        {
+            std::vector<Matrix3D<double>> W;
+            for (const auto& op : ops.magneticDirect) if (op.sigma==SL::SpinAction::None && Tau0(op.tau)) W.push_back(op.W);
+            SetFold(ops, W);
+        }
         report::Set("imposed", "Shubnikov");
         report::Set("ops", ops.magneticDirect.size());
         report::Set("densityOps", ops.directDensity.size());
         return ops;
     }
-    ops.recipFold     = sg.ReciprocalPointOps(/*timeReversal*/true, /*symmorphicOnly*/true);  // fold: linear + TR
     ops.directDensity = sg.DirectOps();                                        // density: {W|τ}
     // The k-sum only respects the mesh-symmetry SUBGROUP (a shifted fcc MP mesh is not Oh-invariant), and the fold above
     // already uses just that subgroup.  Star-averaging rho over ops the mesh does not respect would sample a LARGER k-set
@@ -105,6 +143,14 @@ CrystalImposition ResolveImposition(const Lattice_3D& lat, const ImpositionOptio
         const size_t nDetected=ops.directDensity.size();
         const size_t nOff=std::erase_if(ops.directDensity, [&](const auto& op){ return offMesh(op.W); });
         reportDropped("spatial", nDetected, nOff);
+    }
+    // fold: the detected group's τ=0 ops, linear + TR -- exactly sg.ReciprocalPointOps(true,true), same order.  NOT intersected with
+    // the mesh (a shifted mesh's fold keeps ops the density faces dropped; ReduceToIBZ skips their off-mesh images): unchanged here.
+    // A consumer that completes a k-sum over foldDirect checks the ops map the mesh onto itself (the +U factory refuses otherwise).
+    {
+        std::vector<Matrix3D<double>> W;
+        for (const auto& op : sg.DirectOps()) if (Tau0(op.tau)) W.push_back(op.W);
+        SetFold(ops, W);
     }
     // ★ THE IMPOSITION GATE -- see the magnetic branch.  DirectOp carries no σ (a spatial group), so it lifts to SymOp with σ=None.
     {

@@ -158,6 +158,18 @@ export namespace qchem::Hamiltonian
     //! 2026-09-21 .. 10-25) is retired: the pseudo-atomic set is the same pseudo-atom orbital without the basis truncation.
     enum class HubbardProjectorKind { SiteLMultiplets, PseudoAtomic };
 
+    //! \brief ONE TERM OF A FOLDED k-SUM'S COMPLETION (lane H 2026-12-11): the fold op \a R (Cartesian) carries manifold \a source's site
+    //! onto this manifold's, so this manifold's n gains \f$D(R)\,n_{source}D(R)^\top\f$.  WHY: n is a k-sum of per-block projections and
+    //! an imposed run builds only the irreducible blocks; \f$\sum_{\rm star}n_{k'}=\tfrac{|{\rm star}|}{|G|}\sum_gD(g)n_kD(g)^\top\f$, so the
+    //! full-mesh n is the IBZ sum averaged over the fold group G -- the density's own star-average never reaches n.  The facade fills
+    //! one image per fold op, so a manifold's list has \f$|G|\f$ entries; EMPTY = the run is not folded (n is the plain k-sum).
+    struct HubbardKSumImage
+    {
+        size_t   source = 0;   //!< the manifold whose n this op carries here
+        rmat3d_t R;            //!< the fold op's Cartesian rotation, \f$AWA^{-1}\f$
+        bool operator==(const HubbardKSumImage&) const = default;
+    };
+
     struct HubbardManifold
     {
         size_t              site = 0;     //!< atom index in the cell (the order Structure::ForEachSite walks)
@@ -200,6 +212,7 @@ export namespace qchem::Hamiltonian
         std::vector<rmat3d_t> siteOps;    //!< the site group's Cartesian rotations; empty = C_1
         std::vector<rmat3d_t> greyOps;    //!< the PARENT group (the coordination's point group), for PARENTAGE
                                           //!< labels only (which parent irrep a site level descends from); empty = siteOps
+        std::vector<HubbardKSumImage> kSumImages;   //!< the folded k-sum's completion onto this manifold (see the struct); empty = not folded
         //! \brief THE FORM of \f$E_U\f$: the Löwdin block's EIGENVALUES (Dudarev, rotationally invariant) when true, CP2K's DIAGONAL
         //! populations when false.  One form per run, like \c projector: the term refuses a mixed list.  NOT a deck key: the solid facade
         //! fills it from its setup's policy (policy.hubbardEigen, a declared CP2K deviation; D-MUTABLE-STATICS-RUNPOLICY group D, it was

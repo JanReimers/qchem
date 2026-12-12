@@ -26,6 +26,7 @@ import qchem.Symmetry.Lattice_3D.BlochQN;       // Getk: a band block's crystal 
 import qchem.Symmetry.Lattice_3D.BandPathHPKOT; // MakeHPKOTPath: the standard band path (HPKOT), keyed on a CrystalIdentity
 import qchem.Symmetry.Lattice_3D.CrystalIdentifier;   // the identify-and-standardize face: spglib's and ours
 import qchem.Symmetry.Group;                   // TranslationGroup: what the periodic A1 set forces (Group face step 3a)
+import qchem.Symmetry.Lattice_3D.Fold;         // MapsMeshOntoItself: a +U k-sum completion needs a fold that respects the mesh
 import qchem.ChargeDensity.DensitySampler;     // LatticeSummedSet: the periodic A1 set + its translations
 import qchem.Blaze;                            // blazem::conjs (the u_bands weights)
 import qchem.PseudoAtomOrbital;                // the pseudo-atom l orbital: the +U projector (HubbardProjectorPlan D5)
@@ -919,6 +920,70 @@ static void ReportPeriodicA1Cost(const BasisSet::Orbital_1E_IBS<double>& a1, con
                    policy::Cost{.memoryBytes=high});
 }
 
+// POLICY HubbardKSumCompletion (lane H 2026-12-11): an imposed run on a k mesh builds only the irreducible blocks, and +U's n is a k-SUM
+// of per-block projections, which the density's star-average never reaches -- so Sum_IBZ w_k n_k is not the full-mesh n (each n_k carries
+// its own k's orientation).  The full sum is the IBZ sum averaged over the fold group G: Sum_star n_k' = (|star|/|G|) Sum_g D(g) n_k D(g)^T,
+// with an op that carries site s onto site s' feeding s's n into s'.  This fills, per manifold, one image (source manifold, Cartesian R) per
+// fold op.  REFUSED when the +U list is not closed under the fold (an equivalent site without its manifold: the model breaks the group the
+// run imposes), or when a fold op does not map the k mesh onto itself (then the fold's stars are not G-orbits and the average is not exact).
+static void FillHubbardKSumImages(std::vector<qchem::Hamiltonian::HubbardManifold>& hubbard, const Lattice_3D& lat,
+                                  const CrystalImposition* imposition, const rvec3_t& kShift)
+{
+    namespace SL = qchem::Symmetry::Lattice_3D;
+    const ivec3_t N=lat.GetLimits();
+    if (hubbard.empty() || !imposition || imposition->foldDirect.empty() || N==ivec3_t(1,1,1)) return;   // nothing folded: n is the plain sum
+    for (const auto& M : hubbard)
+        if (!M.kSumImages.empty()) return;                                                            // a caller who filled them keeps them
+    const auto& st=lat.GetUnitCell();   // the UnitCell (cell matrix + fractional coordinates)
+    const Matrix3D<double> A=st.GetCellMatrix();
+    const Matrix3D<double>  Ainv=Invert(A);
+    std::vector<rvec3_t> frac; std::vector<int> Z;
+    for (const Site& a : st.Sites()) { frac.push_back(st.ToFractional(a.R)); Z.push_back(a.Z); }
+    const double tol=1e-6;   // fractional: the imposition snapped the cell onto its group (machine-exact positions)
+    auto sameSite=[&](const rvec3_t& f, size_t j)
+    {
+        const rvec3_t d=f-frac[j];
+        return std::fabs(d.x-std::round(d.x))<tol && std::fabs(d.y-std::round(d.y))<tol && std::fabs(d.z-std::round(d.z))<tol;
+    };
+    for (const Matrix3D<double>& W : imposition->foldDirect)
+        if (!SL::MapsMeshOntoItself(Transpose(W), N, kShift))
+            policy::Refuse("HubbardKSumCompletion", "+U on this folded k mesh refused",
+                           "a fold op does not map the "+std::to_string(N.x)+"x"+std::to_string(N.y)+"x"+std::to_string(N.z)+" mesh onto itself, so the "
+                           "irreducible blocks' stars are not orbits of the fold group and the +U occupations cannot be completed exactly -- "
+                           "To fix this, please state a Gamma-centred mesh (no kShift), or run free (imposeSymmetry false)");
+    std::vector<std::vector<qchem::Hamiltonian::HubbardKSumImage>> images(hubbard.size());
+    for (const Matrix3D<double>& W : imposition->foldDirect)
+    {
+        const rmat3d_t R=A*W*Ainv;
+        for (size_t src=0;src<hubbard.size();src++)
+        {
+            const rvec3_t f=W*frac[hubbard[src].site];
+            size_t target=hubbard.size();
+            for (size_t t=0;t<hubbard.size();t++)
+                if (hubbard[t].l==hubbard[src].l && Z[hubbard[t].site]==Z[hubbard[src].site] && sameSite(f, hubbard[t].site)) { target=t; break; }
+            if (target==hubbard.size())
+                policy::Refuse("HubbardKSumCompletion", "+U on this imposed, folded run refused",
+                               "the imposed group carries manifold (site "+std::to_string(hubbard[src].site)+", l="+std::to_string(hubbard[src].l)
+                               +") onto a site that carries no such manifold: the +U list breaks the symmetry the run imposes -- To fix this, "
+                               "please give every symmetry-equivalent site the same manifold, or run free (imposeSymmetry false)");
+            images[target].push_back({src, R});
+        }
+    }
+    for (size_t t=0;t<hubbard.size();t++)
+        if (images[t].size()!=imposition->foldDirect.size())
+            policy::Refuse("HubbardKSumCompletion", "+U on this imposed, folded run refused",
+                           "manifold (site "+std::to_string(hubbard[t].site)+", l="+std::to_string(hubbard[t].l)+") is reached by "
+                           +std::to_string(images[t].size())+" of the "+std::to_string(imposition->foldDirect.size())+" fold ops: two equivalent "
+                           "manifolds on one site? -- To fix this, please state each (site, l) once");
+    for (size_t t=0;t<hubbard.size();t++) hubbard[t].kSumImages=std::move(images[t]);
+    policy::Report("HubbardKSumCompletion",
+                   "+U occupations completed over the "+std::to_string(imposition->foldDirect.size())+"-op fold group",
+                   policy::Verdict::Choose,
+                   "the run builds only the irreducible k blocks, and n is a k-sum of per-block projections the density's star-average does not "
+                   "reach; the full-mesh n is the irreducible sum averaged over the fold group, Sum_g D(g) n D(g)^T / |G|, each op carrying its "
+                   "source site's n onto its image's");
+}
+
 // THE SECOND HALF: the Hamiltonian, the seed (the caller's when given -- a restored state), the iterator.
 void SolidCalculation::BuildRun(std::unique_ptr<qchem::ChargeDensity::ρ> seed, const SCFParams& params,
                                 SCFAccelerators::Type accel, SCFRecipe recipe, bool restored, bool exactResume, bool adopt)
@@ -954,6 +1019,7 @@ void SolidCalculation::BuildRun(std::unique_ptr<qchem::ChargeDensity::ρ> seed, 
             if (M.greyOps.empty()) M.greyOps=lat.SiteEnvironmentRotations(M.site);
             M.eigenForm=itsImp->setup->policy.HubbardEigen();   // the FORM is the run's policy, never a manifold's own statement
         }
+        FillHubbardKSumImages(hubbard, lat, itsImp->imposition.get(), opts.solid.kShift);
     }
     {
         qchem::report::Timed timed("setup: hamiltonian ctor (fit bases + becke mesh)");
@@ -3905,11 +3971,22 @@ std::vector<qchem::Hamiltonian::ACBN0Estimate> SolidCalculation::EstimateHubbard
 {
     std::unique_ptr<qchem::Hamiltonian::ACBN0Estimator> est=itsImp->ham->MakeACBN0Estimator();
     if (!est) throw std::logic_error("SolidCalculation::EstimateHubbardU: this run carries no Hubbard manifold (RunOptions::hubbard)");
+    // ACBN0 walks the wave function's blocks, and an imposed k-mesh run holds only the irreducible ones: its occupations would be the
+    // uncompleted IBZ sum the +U term itself completes (FillHubbardKSumImages).  Refused until the estimator completes it (OpenWork §3).
+    if (itsImp->imposition && !itsImp->imposition->foldDirect.empty() && itsImp->lat->GetLimits()!=ivec3_t(1,1,1))
+        throw std::invalid_argument("SolidCalculation::EstimateHubbardU: ACBN0 on an imposed, folded k mesh is not completed over the fold "
+                                    "group yet (OpenWork §3) -- To fix this, please run free (imposeSymmetry false) or at Gamma");
     const auto* wf=itsImp->scf->GetWaveFunction();
     if (!wf) throw std::logic_error("SolidCalculation::EstimateHubbardU: no wave function yet");
     qchem::Response::FeedOccupiedOrbitals(*est, *wf);       // the orbital walk lives beside MakeReference (D4)
     est->Write(std::cout);                                   // the estimator reports at its own activity (pin 17)
     return est->Details();
+}
+
+std::vector<rvec_t> SolidCalculation::HubbardOccupationSpectra() const
+{
+    const qchem::Hamiltonian::HubbardChannels* ch=itsImp->ham ? itsImp->ham->GetHubbardChannels() : nullptr;
+    return ch ? ch->OccupationSpectra() : std::vector<rvec_t>{};
 }
 
 //---------------------------------------------------------------------------------------------------
