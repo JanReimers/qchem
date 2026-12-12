@@ -775,9 +775,72 @@ SCFParams AtomCalculation::PilotWarmStart(const SCFParams& params) const
     return warm;
 }
 
+namespace
+{
+//! \brief The atom pilot's grids as a qchem.Climb client (V-PILOT-CLIMB step 3): one coordinate per active axis (the XC radial count, the
+//! Hartree route's radial count, the Dunlap fit's rung -- the pilot's own lambdas name, read and raise each), the distance the pilot's own
+//! worst term |ΔE| at its fixed D.  A point is the axis values in the pilot's axis order.
+template <class Grids, class Axis>
+class AtomGridsClient : public ClimbClient
+{
+public:
+    using NameOf=std::function<std::string(Axis)>;
+    using ValueOf=std::function<int(const Grids&, Axis)>;
+    using AboveOf=std::function<std::optional<Grids>(const Grids&, Axis)>;
+    using DistanceOf=std::function<double(const Grids&, const Grids&)>;
+    AtomGridsClient(const Grids& base, const std::vector<std::pair<Axis,bool>>& axes, NameOf name, ValueOf value, AboveOf above, DistanceOf distance)
+        : itsBase(base), itsAxisList(axes), itsName(std::move(name)), itsValue(std::move(value)), itsAbove(std::move(above)), itsDistance(std::move(distance))
+    {
+        for (const auto& [a, stated] : axes) itsAxes.push_back({itsName(a), ClimbTailModel::SingleDifference, stated});
+    }
+    ClimbPoint PointOf(const Grids& g) const {ClimbPoint p; for (const auto& [a, s] : itsAxisList) p.push_back(itsValue(g, a)); return p;}
+    //! The grids a point names: the base grids with each axis's value set by walking that axis's ladder from the base (the pilot's own
+    //! raise rule, so a value off the ladder cannot be named).
+    Grids GridsOf(const ClimbPoint& p) const
+    {
+        Grids g=itsBase;
+        for (size_t i=0;i<itsAxisList.size();i++)
+        {
+            const Axis a=itsAxisList[i].first;
+            while (itsValue(g, a)<int(p[i]))
+            {
+                const auto up=itsAbove(g, a);
+                if (!up) throw std::logic_error("AtomGridsClient: a point off the "+itsName(a)+" ladder");
+                g=*up;
+            }
+            if (itsValue(g, a)!=int(p[i])) throw std::logic_error("AtomGridsClient: a point off the "+itsName(a)+" ladder");
+        }
+        return g;
+    }
+    const std::vector<ClimbAxis>& Axes() const override {return itsAxes;}
+    Outcome<ClimbPoint, ClimbRungMissing> Above(const ClimbPoint& at, size_t axis) override
+    {
+        const auto up=itsAbove(GridsOf(at), itsAxisList[axis].first);
+        if (!up) return Outcome<ClimbPoint, ClimbRungMissing>::Fail({});
+        return Outcome<ClimbPoint, ClimbRungMissing>::Ok(PointOf(*up));
+    }
+    std::string Identity(const ClimbPoint& p) const override {return Name(p);}
+    std::string Name(const ClimbPoint& p) const override
+    {
+        std::string s;
+        for (size_t i=0;i<p.size();i++) s+=(s.empty() ? "" : ", ")+itsName(itsAxisList[i].first)+" "+std::to_string(int(p[i]));
+        return s;
+    }
+    Outcome<ClimbDifference, ClimbRefusal> Distance(const ClimbPoint& a, const ClimbPoint& b) override
+    {
+        return Outcome<ClimbDifference, ClimbRefusal>::Ok(ClimbDifference(itsDistance(GridsOf(a), GridsOf(b))));
+    }
+private:
+    Grids                              itsBase;
+    std::vector<std::pair<Axis,bool>>  itsAxisList;
+    NameOf itsName; ValueOf itsValue; AboveOf itsAbove; DistanceOf itsDistance;
+    std::vector<ClimbAxis>             itsAxes;
+};
+} // namespace
+
 // THE ATOM PILOT (pin 31; the molecule's mesh pilot, one-dimensional per axis).  The run has converged on its entry grids.  At THIS D,
 // each unstated axis climbs its ladder: the distance between a rung and the rung above is the worst change of any term energy (each axis
-// moves only its own term), and the rung's error is ClimbTailEstimate of it.  Up to three axes: the XC radial count, the Hartree route's
+// moves only its own term), and the rung's error is the single-difference tail (qchem.Climb, PerAxis).  Up to three axes: the XC radial count, the Hartree route's
 // radial count (Multipole) or the Dunlap fit's rung (Auxiliary).  A stated axis is audited once and never raised.  If anything was raised,
 // rebuild on the raised grids, re-converge ONCE from the carried D, and confirm (each later round raises an axis at most once).
 size_t AtomCalculation::PilotGrids(const SCFParams& params)
@@ -844,43 +907,54 @@ size_t AtomCalculation::PilotGrids(const SCFParams& params)
             for (size_t t=0;t<ea.size();t++) worst=std::max(worst, std::fabs(ea[t]-eb[t]));
             return worst;
         };
-        Grids next=itsGrids;
-        bool raised=false;
+        // THE CLIMB (V-PILOT-CLIMB step 3, controller 2026-12-12): qchem.Climb with the PER-AXIS stop -- each axis climbs alone, the earlier
+        // axes' raises held (each axis moves only its own term) -- and the single-difference tail model (each ladder is one family).  The
+        // engine's shared rules apply as to every pilot: a ladder's top ends the axis unaudited, a stated axis is measured and never raised, a
+        // confirming round raises each axis at most once, and a refused reference (none today: the atom builds no reference it cannot hold)
+        // ends the round NOT SETTLED with a policy row.  The axes' order and rungs are this pilot's, unchanged.
+        AtomGridsClient<Grids, Axis> client(itsGrids, axes, name, value, above, distance);
+        const ClimbResult climb=Climb(client, client.PointOf(itsGrids),
+                                      ClimbRules{.target=target, .stop=ClimbRules::Stop::PerAxis, .maxRaises = round>0 ? 1 : 0});
         rpt::json steps=rpt::json::array();
-        for (const auto& [axis, stated] : axes)
+        for (const ClimbStep& st : climb.steps)
         {
-            Grids cur=next;
-            std::optional<double> dBelow;
-            int raises=0;
-            for (;;)
-            {
-                const auto up=above(cur, axis);
-                if (!up)
-                {
-                    std::cout<<tag<<"WARNING: "<<name(axis)<<" "<<value(cur,axis)<<" is the ladder's top: unaudited, not settled"<<std::endl;
-                    policy::Report("AtomGridLadderTop", name(axis)+" at its ladder's top "+std::to_string(value(cur,axis)), policy::Verdict::Warn,
-                                   "no rung above it to measure against, so its error against eps "+std::to_string(target)+" is unknown");
-                    break;
-                }
-                const double dd=distance(cur, *up), est=ClimbTailEstimate(dd, dBelow);
-                const bool over=est>target;
-                steps.push_back({{"axis",name(axis)}, {"rung",value(cur,axis)}, {"reference",value(*up,axis)}, {"delivered",dd},
-                                 {"tailEstimate",est}, {"over",over}});
-                std::cout<<tag<<"round "<<round<<"  "<<name(axis)<<" "<<value(cur,axis)<<" vs "<<value(*up,axis)<<": |ΔE| "
-                         <<std::scientific<<std::setprecision(2)<<dd<<", tail "<<est<<(over ? " > " : " <= ")<<target<<std::defaultfloat<<std::endl;
-                if (!over) break;
-                if (stated)
-                {
-                    policy::Report("AtomStatedGridOverTarget", "the stated "+name(axis)+" "+std::to_string(value(cur,axis))+" misses eps",
-                                   policy::Verdict::Warn, "a stated grid is audited, never raised (pin 31): tail estimate "+std::to_string(est)+
-                                   " > target "+std::to_string(target)+"; the rung above, "+std::to_string(value(*up,axis))+", would be the next try");
-                    break;
-                }
-                dBelow=dd; cur=*up; raises++; raised=true;
-                if (round>0 && raises>=1) break;   // a confirming round raises once and re-converges
-            }
-            next=cur;
+            const Axis axis=axes[st.axis].first;
+            const Grids cur=client.GridsOf(st.rung), up=client.GridsOf(st.reference);
+            steps.push_back({{"axis",name(axis)}, {"rung",value(cur,axis)}, {"reference",value(up,axis)}, {"delivered",st.delivered},
+                             {"tailEstimate",st.tailEstimate}, {"over",st.over}});
+            std::cout<<tag<<"round "<<round<<"  "<<name(axis)<<" "<<value(cur,axis)<<" vs "<<value(up,axis)<<": |ΔE| "
+                     <<std::scientific<<std::setprecision(2)<<st.delivered<<", tail "<<st.tailEstimate<<(st.over ? " > " : " <= ")<<target<<std::defaultfloat<<std::endl;
         }
+        const Grids next=client.GridsOf(climb.point);
+        for (size_t i=0;i<climb.axisEnd.size();i++)
+        {
+            const Axis axis=axes[i].first;
+            const ClimbResult::End e=climb.axisEnd[i];
+            if (e==ClimbResult::End::AxisEnd)
+            {
+                std::cout<<tag<<"WARNING: "<<name(axis)<<" "<<value(next,axis)<<" is the ladder's top: unaudited, not settled"<<std::endl;
+                policy::Report("AtomGridLadderTop", name(axis)+" at its ladder's top "+std::to_string(value(next,axis)), policy::Verdict::Warn,
+                               "no rung above it to measure against, so its error against eps "+std::to_string(target)+" is unknown");
+            }
+            else if (e==ClimbResult::End::StatedOver)
+            {
+                const ClimbStep* last=nullptr;
+                for (const ClimbStep& st : climb.steps) if (st.axis==i) last=&st;
+                policy::Report("AtomStatedGridOverTarget", "the stated "+name(axis)+" "+std::to_string(value(next,axis))+" misses eps",
+                               policy::Verdict::Warn, "a stated grid is audited, never raised (pin 31): tail estimate "+std::to_string(last ? last->tailEstimate : 0.0)+
+                               " > target "+std::to_string(target)+"; the rung above, "+std::to_string(last ? value(client.GridsOf(last->reference),axis) : 0)
+                               +", would be the next try");
+            }
+            else if (e==ClimbResult::End::Refused)
+            {
+                std::cout<<tag<<"WARNING: "<<name(axis)<<": a reference was refused ("<<(climb.refusal ? climb.refusal->reason : std::string("no reason"))
+                         <<"), so the grids are NOT SETTLED"<<std::endl;
+                policy::Report("AtomGridPilotNotSettled", "the atom pilot stops on "+name(axis)+" "+std::to_string(value(next,axis))+", NOT SETTLED",
+                               policy::Verdict::Warn, "a reference the climb needed was refused ("+(climb.refusal ? climb.refusal->reason : std::string("no reason"))
+                               +"), and a single-difference ladder has no model to predict past it, so its error against eps "+std::to_string(target)+" is unknown");
+            }
+        }
+        const bool raised=climb.raises>0;
         rpt::Set("round", round); rpt::Set("steps", steps);
         rpt::Set("grids", rpt::json{{"xcRadial",next.xcRadial}, {"hartreeRadial",next.coulomb.nRadial}, {"coulombFitRung",next.fitRung}});
         if (!raised) { std::cout<<tag<<"settled: every axis meets eps "<<target<<" at this D"<<std::endl; break; }
