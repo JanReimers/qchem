@@ -42,8 +42,9 @@ public:
     // hit takes the SHARED lock; a miss builds the entry with NO lock held, then takes the EXCLUSIVE lock and checks again, so two threads
     // that missed the same key keep ONE entry and the loser's is discarded.  An entry is a pure function of its key, so which thread's copy
     // is kept never changes a number.  std::map nodes never move on insert, so the returned reference stays valid until Clear / Register
-    // (which must not run beside a get).  Until 2026-12-12 this form took no lock: the per-irrep threaded Fock assembly reaches findH3 on
-    // one PrimitiveStore, and an insert raced a lookup on the same std::map.
+    // (which must not run beside a get).  Until 2026-12-12 this form took no lock.  The store is shared by every worker of the per-block
+    // threaded Fock assembly, which TSan caught building a static term (Ven -> findΩ, Cache2) concurrently (2026-12-02).  No suite path was
+    // seen reaching findH3 from two threads (TSan weekly 2026-12-09, 0 races at 4 threads), but nothing kept one from it.
     template <class Make>
     const Cacheable3& get(size_t i1, size_t i2, size_t i3, Make&& make) const
     {

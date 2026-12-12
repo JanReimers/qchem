@@ -224,9 +224,9 @@ TEST(M_BasisCache, EqualPrimitivesInOneStoreShareTheirEntries)
 }
 
 // ONE STORE, MANY THREADS: its lookups are the serial ones, bit for bit (lane B 2026-12-12, OOD row "The MnD geometry caches ... thread-safe
-// ONLY by the serial-phase rule").  The per-irrep threaded Fock assembly reaches findΩ / findRNLM / findH3 and Ω::SelfRNLM of ONE parent's
-// store from every worker; Cache2 was locked (2026-12-07) but Cache3 (the 3-centre Hermite blocks) and the lazy self-RNLM were not, and the
-// store's own guard only asserted one thread.  Here every 2-, 3- and 4-centre kernel runs over radials that SHARE exponents and centres (so
+// ONLY by the serial-phase rule").  Every worker of the per-block threaded Fock assembly shares ONE parent's store, and TSan caught it
+// building a static term through findΩ concurrently (2026-12-02); Cache2 was then locked (2026-12-07), but Cache3 (the 3-centre Hermite
+// blocks) and the lazy self-RNLM were not, and the store's own guard only asserted one thread.  Here every 2-, 3- and 4-centre kernel runs over radials that SHARE exponents and centres (so
 // the workers miss and hit the same keys at once), on a fresh store serially and then on a fresh store at 4 workers, three times: every value
 // must match bit for bit, and each cache must hold exactly the serial run's entries (a race to one key keeps one).
 TEST(M_BasisCache, TheStoresLookupsFromManyThreadsAreTheSerialOnes)

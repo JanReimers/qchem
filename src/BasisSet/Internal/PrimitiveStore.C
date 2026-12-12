@@ -20,8 +20,8 @@
 //   - It is reached EXPLICITLY: every M&D kernel that looks something up takes the store as a parameter (controller ruling (A)), so which
 //     owner a lookup lands in is visible at the call, never a hidden rule.
 //
-// THREADING (lane B 2026-12-12; it was "single-thread by contract", plan §3 option c, which production had already outgrown: the per-irrep
-// threaded Fock assembly reaches the lookups of ONE store from every worker).  WORKER-SAFE: the key intern (KeyOf) and the three caches take
+// THREADING (lane B 2026-12-12; it was "single-thread by contract", plan §3 option c, which production had already outgrown: TSan caught the
+// per-block threaded Fock assembly building a static term through findΩ on ONE store from several workers, 2026-12-02).  WORKER-SAFE: the key intern (KeyOf) and the three caches take
 // a shared lock on a hit and an exclusive one on an insert (Cache2 / Cache3 get), a miss builds its entry with no lock held and a race to the
 // same key keeps one entry, NewKey is atomic, and an Ω's lazy self-RNLM is published once (Ω::itsSelfRNLM).  Every entry is a pure function
 // of its key's CONTENT (the Ω key from NewKey is an identity only), so which thread built an entry never changes a number: a threaded fill is
