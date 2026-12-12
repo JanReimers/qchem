@@ -201,6 +201,22 @@ TEST(MeshPilot, AStatedMeshIsKeptAndAMissIsReported)
     EXPECT_EQ(c.SizedSetup()->quadratureMesh.angularDegree, MoleculeQuadratureMesh(o).angularDegree);
 }
 
+// Accuracy 0 (policy MolecularMeshAtAccuracy0): the stated mesh is taken as is and no pilot runs.  Before the fix the pilot ran after the
+// SCF converged and threw "ClimbBeckeLadder: the target must be > 0", losing the run (OpenWork, lane B 2026-12-08).
+TEST(MeshPilot, AtAccuracy0AStatedMeshRunsWithNoPilot)
+{
+    RunOptions o{.model=Model::LDA, .scf=Tight(), .molecule={.basis="dzvp"}};
+    o.accuracy.eps=0.0;
+    MoleculeQuadratureMesh(o).nRadial=kMolecularMeshEntryRadial; MoleculeQuadratureMesh(o).angularDegree=kMolecularMeshEntryDegree;
+    auto c=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(GetMolecule("H2O"), o)).TakeValue();
+    ASSERT_NO_THROW((void)c->Converge());
+    ASSERT_TRUE(c->Result());
+    EXPECT_EQ(c->PilotCost().rounds, 0) << "accuracy 0: no pilot";
+    EXPECT_FALSE(c->SizedSetup()->meshResolved);
+    EXPECT_EQ(c->SizedSetup()->quadratureMesh.nRadial,       kMolecularMeshEntryRadial);
+    EXPECT_EQ(c->SizedSetup()->quadratureMesh.angularDegree, kMolecularMeshEntryDegree);
+}
+
 TEST(MeshPilot, HartreeFockHasNoMeshToPilot)
 {
     auto c=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(GetMolecule("H2O"), {.model=Model::HF, .scf=Tight(), .molecule={.basis="dzvp"}})).TakeValue(); (void)c->Converge();

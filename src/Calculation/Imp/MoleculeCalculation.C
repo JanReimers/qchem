@@ -303,6 +303,7 @@ bool MoleculeCalculation::RunStage(const SCFParams& asked)
                      {}, "accelerator (Auto = DIIS)", "the molecular column: the accelerator + linear D-mixing");
         ReportAccuracy(itsSetup->opts.accuracy, !HasQuadratureMesh()           ? std::string(kNoAccuracyConsumerYet)
                                               : itsSetup->meshResolved ? std::string("the Becke XC mesh (sized by an earlier pilot)")
+                                              : !(itsSetup->opts.accuracy.eps>0.0) ? std::string("the Becke XC mesh (stated, accuracy 0: taken as is, no pilot)")
                                               : itsSetup->meshStated   ? std::string("the Becke XC mesh (stated: audited, never raised)")
                                               :                          std::string("the Becke XC mesh (climbed at the converged density)"));
     }
@@ -317,7 +318,9 @@ bool MoleculeCalculation::RunStage(const SCFParams& asked)
     RebuildSampling();
     // The pilot builds a fresh iterator per raised mesh, so its re-convergences are counted here (OpenWork row, the atom's twin 00dcde5b0).
     const size_t pilotBefore=itsPilotCost.reconvergeIterations;
-    if (!itsPiloted && HasQuadratureMesh() && !itsSetup->meshResolved && itsScf->Converged()) PilotMesh(params);
+    // Accuracy 0 runs no pilot (policy MolecularMeshAtAccuracy0, MoleculeSetup): the mesh is stated and there is no eps to audit against.
+    const bool aPilotSizesThisMesh = HasQuadratureMesh() && !itsSetup->meshResolved && itsSetup->opts.accuracy.eps>0.0;
+    if (!itsPiloted && aPilotSizesThisMesh && itsScf->Converged()) PilotMesh(params);
     const size_t pilotIterations=itsPilotCost.reconvergeIterations-pilotBefore;
     itsIterations+=pilotIterations;
     if (!itsFitConfirmed && itsScf->Converged()) { itsFitConfirmed=true; CheckCoulombFit(itsDensity.get(), "converged"); }   // the seed's estimate, confirmed

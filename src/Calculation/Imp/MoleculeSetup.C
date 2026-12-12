@@ -498,7 +498,23 @@ std::shared_ptr<const MoleculeSetup> MoleculeSetup::Decide(std::shared_ptr<Molec
     if (dft)
     {
         const std::string rung="("+std::to_string(s->quadratureMesh.nRadial)+", "+std::to_string(s->quadratureMesh.angularDegree)+")";
-        if (!s->meshStated)
+        // POLICY MolecularMeshAtAccuracy0 (OpenWork "A molecule deck with accuracy 0 and a STATED mesh dies in the mesh pilot", lane B
+        // 2026-12-11): accuracy 0 means "my grids are stated, run no pilot", as on a solid (SolidSetup's stated-grid convention).  The pilot
+        // judges a mesh against eps, so at eps 0 it has no target: before this row it ran anyway, AFTER the SCF converged, and threw
+        // ("ClimbBeckeLadder: the target must be > 0"), losing the run.  A stated mesh is taken as it is; an unstated one would be the
+        // pilot's entry rung, judged by nobody, so it is refused here, before any work (the solid's DensityBall refusal is the twin).
+        const bool noTargetToPilotAgainst = !(s->opts.accuracy.eps>0.0);
+        if (noTargetToPilotAgainst)
+        {
+            if (!s->meshStated)
+                policy::Refuse("MolecularMeshAtAccuracy0", "accuracy 0 with an unstated XC mesh",
+                               "accuracy 0 runs no pilot, and the pilot is what sizes an unstated mesh: the entry rung "+rung+" would be judged by "
+                               "nobody -- To fix this, please state the mesh (mesh.nRadial and mesh.angularDegree), or give an accuracy (eps > 0)");
+            policy::Report("MolecularMeshAtAccuracy0", "accuracy 0: the stated mesh "+rung+" is taken as is, no pilot", policy::Verdict::Choose,
+                           std::string("accuracy 0 states the grids and runs no pilot (no eps to audit against)")
+                           +(statedR && statedL ? "" : "; the unstated axis takes the entry rung's"));
+        }
+        else if (!s->meshStated)
             policy::Report("MolecularQuadratureMeshClimbs", "the Becke XC mesh climbs from "+rung+" to eps at the converged density", policy::Verdict::Choose,
                            "no XC mesh stated: the run sizes it from the accuracy target (pin 31), from the entry rung and only up");
         else if (!statedR || !statedL)
