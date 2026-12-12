@@ -2951,7 +2951,8 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
                     std::cout<<"]";
                 }
                 std::cout<<"  ";
-                if (!step.over)    std::cout<<"meets "<<xcTarget<<std::endl;
+                if (step.openAtEnd) std::cout<<"OPEN at the ladder's end: measured sum "<<step.measuredSum<<" (a lower bound) under "<<xcTarget<<", UNAUDITED, not raised"<<std::endl;
+                else if (!step.over) std::cout<<"meets "<<xcTarget<<std::endl;
                 else if (stated)
                 {
                     std::cout<<"OVER, and the mesh is STATED: honoured (state mesh Auto to let the pilot size it)"<<std::endl;
@@ -2964,6 +2965,7 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
                 if (step.beyond) {terms.back()["beyond"]=BeckeName(*step.beyond); terms.back()["d1"]=step.delivered; terms.back()["d2"]=step.beyondDelivered; terms.back()["r"]=step.ratio;
                                   for (const auto& f : step.further) terms.back()["further"].push_back({{"mesh",BeckeName(f.rung)},{"delivered",f.delivered},{"atRoundoff",f.atRoundoff}});}
                 if (step.carried) {terms.back()["carried"]=true; terms.back()["r"]=step.ratio; if (!step.beyond) terms.back()["below"]=step.below;}
+                if (step.openAtEnd) {terms.back()["openAtEnd"]=true; terms.back()["measuredSum"]=step.measuredSum;}
             }
             const char* end = climb.end==qcMesh::BeckeClimbResult::End::Settled ? "settled"
                             : climb.end==qcMesh::BeckeClimbResult::End::AxisEnd ? "axisEnd" : "raiseCap";

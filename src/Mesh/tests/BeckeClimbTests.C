@@ -164,9 +164,10 @@ TEST(BeckeClimb, ARatioAboveOneAcrossARuleFamilySwitchLooksFurtherWhileTheMeasur
     for (const auto& [k, n] : calls) EXPECT_EQ(n, 1) << "each pair is measured once";
 }
 
-//! The chain looks further only while the measured part meets the target, and only where a rung further exists: with no rung past the look
-//! (a site without the rule), an open chain raises the axis exactly as the single look-ahead did.
-TEST(BeckeClimb, AnOpenChainWithNoRungFurtherRaisesAsBefore)
+//! The chain looks further only while the measured part meets the target, and only where a rung further exists.  With no rung past the
+//! look (a site without the rule) and the measured sum still under the target, the chain is OPEN and the axis ENDS at its rung, unaudited:
+//! a raise could not certify either (controller ruling (A), 2026-12-11; until then it raised, and the raised rung ended unaudited too).
+TEST(BeckeClimb, AnOpenChainWithNoRungFurtherEndsUnauditedWithoutARaise)
 {
     const qcMesh::BeckeLadderCalibration cal;
     const double target=2e-5;
@@ -180,13 +181,50 @@ TEST(BeckeClimb, AnOpenChainWithNoRungFurtherRaisesAsBefore)
     };
     const auto R=qcMesh::ClimbBeckeLadder(Rung(40,29), target, cal, dist, 0, stopsAt41);
     ASSERT_FALSE(R.steps.empty());
-    EXPECT_TRUE(R.steps.front().further.empty()) << "L47 cannot be built: nothing further measured";
-    EXPECT_TRUE(R.steps.front().over) << "the open chain is +inf, so the axis is raised";
-    EXPECT_GT(R.raises, 0);
+    const auto& s=R.steps.front();
+    EXPECT_TRUE(s.further.empty()) << "L47 cannot be built: nothing further measured";
+    EXPECT_TRUE(s.openAtEnd);
+    EXPECT_FALSE(s.over);
+    EXPECT_NEAR(s.measuredSum, 1.5e-6+2.5e-6, 1e-15);
+    EXPECT_EQ(R.raises, 0) << "a raise to L35 would read the same open chain to the same missing rule";
+    EXPECT_EQ(R.end, qcMesh::BeckeClimbResult::End::AxisEnd) << "unaudited, never Settled";
+    ASSERT_TRUE(R.missingRule.has_value());
+    EXPECT_EQ(R.missingRule->degree, 47);
+    EXPECT_EQ(R.mesh.angularDegree, 29);
     // the same ladder with every rule: the chain closes and L29 settles
     const auto all=qcMesh::ClimbBeckeLadder(Rung(40,29), target, cal, dist, 0);
     EXPECT_EQ(all.end, qcMesh::BeckeClimbResult::End::Settled) << all.why;
     EXPECT_EQ(all.mesh.angularDegree, 29);
+}
+
+//! THE LADDER'S END (LiCoO2 PBE k222, lane S 2026-12-11): angular |dE_xc| 1.84e-7 (L53/L65), 1.85e-7 (L65/L77), 2.28e-7 (L77/L89) against
+//! a 4e-5 target -- no ratio converges, the sum is 6.0e-7, and there is no rung past L89.  The climb raised L53 -> L77 on it, the L77 run
+//! ended unaudited anyway, and its GGA tables needed 9.8 GB.  Now L53 ends unaudited with its measured sum, no raise.  A plateau whose sum
+//! is OVER the target still raises (NaF PBE, the test above).
+TEST(BeckeClimb, AnOpenChainAtTheLaddersEndUnderTheTargetStaysAtItsRung)
+{
+    const qcMesh::BeckeLadderCalibration cal;
+    const std::map<std::pair<int,int>,double> angular={{{53,65},1.84e-7},{{65,77},1.85e-7},{{77,89},2.28e-7}};
+    auto dist=[&](const MeshParams& a, const MeshParams& b)
+    {
+        if (a.angularDegree!=b.angularDegree) return angular.at({a.angularDegree,b.angularDegree});
+        return 1.7e-7*std::pow(0.5, RadIndex(a.nRadial)-3);   // the radial axis, as measured at nR 100: meets on its own
+    };
+    const auto R=qcMesh::ClimbBeckeLadder(Rung(100,53), 4e-5, cal, dist, 0);
+    EXPECT_EQ(R.raises, 0);
+    EXPECT_EQ(R.mesh.angularDegree, 53);
+    EXPECT_EQ(R.end, qcMesh::BeckeClimbResult::End::AxisEnd) << "unaudited, said so";
+    EXPECT_NE(R.why.find("the ladder's end"), std::string::npos) << R.why;
+    EXPECT_FALSE(R.missingRule.has_value());
+    ASSERT_FALSE(R.steps.empty());
+    const auto& s=R.steps.front();
+    ASSERT_EQ(s.axis, "angular");
+    EXPECT_TRUE(s.openAtEnd);
+    EXPECT_EQ(s.further.size(), 1u) << "L77 -> L89 measured, then nothing past L89";
+    EXPECT_NEAR(s.measuredSum, 1.84e-7+1.85e-7+2.28e-7, 1e-18);
+    // the same readings with a 1e-7 target: the sum is OVER it, so the axis is raised as before
+    const auto tight=qcMesh::ClimbBeckeLadder(Rung(100,53), 1e-7, cal, dist, 0);
+    EXPECT_GT(tight.raises, 0);
 }
 
 //! A SPHERICAL ATOM (lane S 2026-12-03): every angular difference is roundoff, and two noise numbers form any ratio (boron read r =
@@ -210,9 +248,11 @@ TEST(BeckeClimb, ALookPastAtRoundoffSeesNoChangeAndSettles)
     EXPECT_GT(R.steps[0].ratio, 1.0) << "the noise ratio the old rule read as a divergent tail";
     EXPECT_TRUE(R.steps[0].beyondAtRoundoff);
     EXPECT_DOUBLE_EQ(R.steps[0].tailEstimate, R.steps[0].delivered+R.steps[0].beyondDelivered);
-    // the same differences with no roundoff stated: the ratio is believed, the tail diverges, and the axis is raised
+    // the same differences with no roundoff stated: the ratio is believed and no tail converges.  The chain runs to the ladder's end with its
+    // sum far under the target, so the axis ends UNAUDITED there (ruling (A)): the roundoff is what lets it SETTLE instead
     const auto unstated=qcMesh::ClimbBeckeLadder(Rung(80,29), 1e-5, cal, [&](const MeshParams& a, const MeshParams& b){return dist(a,b).delivered;}, 0);
-    EXPECT_GT(unstated.raises, 0);
+    EXPECT_EQ(unstated.end, qcMesh::BeckeClimbResult::End::AxisEnd);
+    EXPECT_EQ(unstated.raises, 0);
 }
 
 //! The roundoff of a mesh sum grows as sqrt(N) u |scale| (statistical), and an upper bound on N only raises it.
