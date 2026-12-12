@@ -2307,3 +2307,25 @@ entry rung is a calibration (`XCPolicy.C`, `solid.beckeLadder`), and changing it
 The row (verbatim):
 
 | [G2] **The Lebedev table skips the rung LiF needs** (lane B 2026-11-07, radial-rule batch) | degrees 41 and 47 are built as 53 (974 directions), 59 as 65 (1454), so a ladder asking for them gets a repeat.  On LiF max\|ΔH\| is Lebedev 53 3.0e-5, 65 5.6e-6, and **GL 47 (1152 directions) 5.8e-6**, the H of Lebedev 65 with 21% fewer directions.  The GL ladder is not monotone (41: 1.8e-5, 47: 5.8e-6, 53: 1.05e-5) | add the missing Lebedev orders (41, 47, 59) and re-walk LiF's L ladder; then choose Lebedev or GL per rung from data · `src/Mesh/`, `doc/Records/RadialRuleReport.md` §4 |
+## V-HAM-COMPOSE ✅ (lane G 2026-12-12, lane-g-pwcompose 9780b4119)
+
+The row as it stood:
+
+> | [G3] **V-HAM-COMPOSE** (user 2026-11-25: *"Why not create new hybrid Hamiltonian types: Vee_HF/Vxc_DFT and Vee_DFT/Vxc_HF?"*; *"What we want to avoid  is lots of if statements inside those Hamiltonian constructors.  Ideally they are a succinct set of easily readable Add(new XXX) calls.   I see the import list for src/Hamiltonian/Internal/Imp/Hamiltonians.C is enormous!!  So maybe we have already migrated away from simple ham constructors."*; *"So for the mixed bybrid, you can make a generic linear mixer term that mixes *any* two H terms."*; *"some cases will need special handling."*) | `Hamiltonians.C` 829 lines, 26 imports, 45 ifs: `Ham_HF` is five Adds (the model); `Ham_DFT`'s Add arguments came from inline mini-factories (`MolecularHartreeTerm` ~100 lines of route branching / XCMeshShare / fold / report): the concrete wiring had drifted into the constructors | (1) term factories per axis (Coulomb route, XC route), XCMeshShare their shared context, a pure move, bit-identical; (2) constructors = Add lists; Ham_HF/Ham_DFT presets, the hybrid corners (exact-J DFT, RI-J HF) are route choices named by their literature names in the policy row; RequiresDensityMatrix from the terms; Ham_PP too; (3) a Composite term Σ w_i T_i (weights fixed at construction; E/Fock/forces weighted sums; any-child RequiresDensityMatrix, all-child IsVirialValid; children report in own scopes) -- DFT+DFT on one mesh stays `CompositeExFunctional` (one gather), range-separated hybrids need a new erfc term.  Molecular real first; PW/DHF later.  No hub change (lane S check).  STATUS 2026-11-27: (1)+(2) on lane-s-ijdelta at 76536bd2f (landing queued); (3) BUILT on the same branch as `Mix` (`Internal/Mixed.C`), with its first client the molecular LDA hybrid (`xc.exactExchange`, OpenWork §2 "Hybrid functionals: the remainder") · lane S |
+
+**What landed (the PW / DHF remainder).**  The molecular pieces (1)-(3) landed with lane S (76536bd2f and its landing).  The plane-wave
+constructor still resolved its XC route inline (~200 lines in `Ham_PW_DFT::BuildTerms`: fit resolution, quadrature build or hand-in,
+the A1 / plane-wave rho-axis refusals, LDA vs GGA sampler).  That wiring moved UNCHANGED to the new
+`qchem.Hamiltonian.Internal.PWTermFactories` (twin of the molecular `TermFactories`), with a `PWTermContext` (structure, basis, Nelec,
+mesh maker, symmetry, XC mesh recipe; references only, it builds nothing):
+- `MakePWPPTerms(ctx, loc, nl)`: `Ven_PP_Short` + `Ven_PP_Long` + (given nl) `Ven_PP_NonLocal` -- where PAW's on-site and D_ij terms join;
+- `MakePWCoulombTerm(ctx, slot)`: `Vee_Fit` on the run's one plane-wave Coulomb fit;
+- `MakePWXCTerm(ctx, XCChoice, route, ...)`: the XC term with its nonlinear mesh in the `cTerm` record (a hybrid throws: no periodic exact exchange);
+- `MakePWIonIonTerm(ctx, loc)`: the Zion Ewald sum.
+`BuildTerms` is now `Add(new Kinetic)`, the four factory Adds and the `Hubbard_U` Add, in the old term order.  `Ham_DHF` / `Ham_DHF_1E`
+were already pure Add lists: nothing to do there.  No hub change (all files under `Hamiltonian/Internal`); pybind untouched.
+One visible change: the report SEQUENCE.  The Hartree fit basis is now built after the PP term ctors, inside the
+"setup: hamiltonian term ctors" bucket (it used to be built before that bucket opened); the golden console traces are unchanged.
+
+**Sweep.**  Short tier 2319/2319; `anchordiff --tol 1e-10` vs lane G's eri4sph short log: 0 moved of 2295.  RelChecked allTests rc 0.
+Log `~/Code/qchem6-runs/anchors/lane-g-pwcompose_short.log`.
