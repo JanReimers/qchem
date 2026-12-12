@@ -597,7 +597,7 @@ TEST(M_DFT, Hydroxide_PP_KeepsItsChargeVsPySCF)
 // (`scripts/pyscf_hf_pp_oracle.py`, conv_tol 1e-12).  No grid in either code (a Gaussian block assembles both PP terms in closed form), so
 // the two agree to the SCF's own convergence; its LDA row reproduces M_DFT.F2_PP to 2.2 uHa (grid), which checks the import.
 // Cartesian valence_lowq_vb (F2 q7, O2 q6 triplet) and DZVP-MOLOPT-GTH (OH- and water, O q6 / H q1): closed and open shells, a charged
-// molecule; water's spherical twin is in the long tier.  The O2 triplet needs the SAD seed: its core guess lands on an excited UHF state
+// molecule; OH- and water also spherical.  The O2 triplet needs the SAD seed: its core guess lands on an excited UHF state
 // 0.245 Ha high (PySCF's '1e' guess lands on it too).
 namespace
 {
@@ -627,9 +627,15 @@ TEST(MOLOPT_H2O, HF_MatchesPySCF)
 {
     EXPECT_NEAR(HFUnderPP(qchem::StructureData::GetMolecule("H2O"), {.molecule={.basis="dzvp_molopt_gth"}}, "H2O"), -16.9711900825, kHFPPvsPySCF);
 }
-// SPHERICAL, the one angular form with d shells here (valence_lowq_vb has none).  LONG: its spherical ERI4 tensors take ~10 minutes on
-// DZVP-MOLOPT-GTH's 7-primitive contractions (OpenWork §4, "The spherical ERI4 build"), while the SCF takes under a second.
-TEST(MOLOPT_H2O, Sph_HF_MatchesPySCF_Long)
+// SPHERICAL, the one angular form with d shells here (valence_lowq_vb has none).  Short since the spherical ERI4 group blocks (lane G
+// 2026-12-12, OpenWork §4 "The spherical ERI4 build"): water's J + K went 640 s -> 7.7 s, the same tensors to roundoff.
+TEST(MOLOPT_Hydroxide, Sph_HF_MatchesPySCF)
+{
+    RunOptions o{.molecule={.basis="dzvp_molopt_gth"}};
+    o.molecule.angular=Angular::Spherical;
+    EXPECT_NEAR(HFUnderPP(MakeHydroxide(), o, "OH- spherical"), -16.3122432115, kHFPPvsPySCF);
+}
+TEST(MOLOPT_H2O, Sph_HF_MatchesPySCF)
 {
     RunOptions o{.molecule={.basis="dzvp_molopt_gth"}};
     o.molecule.angular=Angular::Spherical;

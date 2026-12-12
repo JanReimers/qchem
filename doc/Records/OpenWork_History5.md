@@ -5301,3 +5301,31 @@ an unstated model on a pseudo-atom stays LDA (the KindDefaults row says so), so 
 (`scripts/pyscf_hf_pp_atom_oracle.py`; spherical states only, so PySCF's integer state is the radial atom's).  UTCalculation
 `AtomSetup.APseudoAtomDefaultsToTheModelItBuildsAndRefusesOneItCannot` admits HF now and still refuses Xalpha and DHF.
 
+
+### ✅ The spherical ERI4 build cost 10-600× the Cartesian one (closed 2026-12-12, lane G `lane-g-eri4sph`)
+Row (as it stood):
+
+· **The spherical ERI4 build costs 10-600× the Cartesian one** (lane G 2026-12-11, found by the HF+PP gates).  Setup, serial, this box: water HF
+  dzvp 0.08 s Cartesian vs 1.67 s spherical (J + K tensors); water HF+PP on DZVP-MOLOPT-GTH (7-primitive contractions, each contraction its own
+  shell on the same primitives) 640 s spherical (K 406 s, J 234 s, 1.3 GB RSS) against an SCF of 0.76 s; OH- 390 s.  The Cartesian twin is fast.
+  So `MOLOPT_H2O.Sph_HF_MatchesPySCF_Long` sits in the long tier.  Next: profile the spherical ERI4 kernel (per spherical element, like the 3C
+  path before lane S's L2?) and whether the shared-primitive contractions are recomputed per shell · `MOLOPT_H2O.Sph_HF_MatchesPySCF_Long` [timing]
+
+**The profile** (perf, 90 s of `MOLOPT_H2O.Sph_HF_MatchesPySCF_Long`'s J build, serial): `PairRepulsion4C` 32 %, `findRNLMKeyed` 25 %,
+`Triangle3D` 22 %, `Repulsion4C` 3 %, mutex lock / unlock 6 %.  `PG_Spherical_MnD::NR_Evaluator::FourC` summed the Cartesian `Repulsion4C`
+over every monomial quartet of every harmonic quartet, so each primitive quartet's RNLM table was looked up and its Hermite sums run once
+per (harmonic quartet × monomial quartet), and the shared-primitive contractions (MOLOPT's two s / two p on one set) once per member.  It
+never used the Cartesian shell / group blocks: the evaluator was not an `isLMultipletBlock_HF_Evaluator`, so the IBS took its per-element
+loops (0.75 N⁴ FourC calls, no unique-quartet symmetry).  The same shape lane S's L2 fixed for the 3-centre integrals.
+
+**The fix.**  The spherical evaluator delivers the 4C blocks (`FourCBlock`, `FourCGroupBlock` in the store / pair-table / cross-block forms,
+`MakeGroupPairΩ(eA, eB)`): `GaussianRF::Repulsion4CGroupBlock` once per LContractionGroup quartet over the members' full monomial lists,
+then per member quartet the four solid-harmonic contractions (d, c, b, a) and the four norms (`SphQuartet`).  So the IBS takes its
+unique-quartet J + K fill (8-fold symmetry once, threaded) for spherical blocks too.
+
+**Results** (serial, this box).  `MOLOPT_H2O.Sph_HF_MatchesPySCF`: wall 640 → 9.1 s (J+K setup 7.7 s, the Cartesian twin's 7.8 s), E
+−16.9711752828 unchanged at 1e-10.  OH⁻ spherical 4.5 s, E −16.3122432115 (PySCF's).  Both gates moved to the short tier (`_Long` dropped;
+the OH⁻ spherical gate restored).  Not bit-identical to the per-element FourC: the same integrals summed in another order.  Gates
+(UTGaussian_BS): `M_ERI4Blocks.TheSphericalBlockedJAndKAreTheElementwiseOnes_{Segmented,GeneralContraction}` (H2O2 dzvp, TiH dzvp, OH
+MOLOPT: sampled J and K against the per-element FourC loops, max|Δ| ≤ 3.6e-15 of the largest integral, bound 1e-14) and
+`TheSphericalThreadedFillsAreTheSerialOnes` (self and cross-block, 4 workers, bit for bit).

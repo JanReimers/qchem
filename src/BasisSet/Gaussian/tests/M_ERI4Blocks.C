@@ -19,6 +19,7 @@
 
 import qchem.BasisSet.Gaussian.Point.Factory;                       // Factory(BasisSetData, structure, engine, angular)
 import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD;             // NR_Evaluator::FourC (the per-element reference)
+import qchem.BasisSet.Gaussian.Evaluators.PG_Spherical_MnD;        // the spherical evaluator's FourC (its per-element reference)
 import qchem.BasisSet;
 import qchem.BasisSet.Internal.Orbital_ERI4_IBS;                   // public Direct()/Exchange()
 import qchem.BasisSet.Internal.ERI4;
@@ -29,6 +30,7 @@ import qchem.Types;
 using namespace qchem;
 using namespace qchem::BasisSet::Gaussian;
 using MnD=Evaluators::PG_Cart_MnD::NR_Evaluator;
+using SphMnD=Evaluators::PG_Spherical_MnD::NR_Evaluator;
 
 namespace {
 
@@ -116,11 +118,12 @@ void BlockedIsElementwise(const std::vector<Atom>& atoms, const char* what, cons
 
 //! THE THREADED FILL (OpenWork §3): the unique-quartet fill at \a workers threads gives the serial J and K BIT FOR BIT (each group quartet
 //! writes its own blocks; the workers read Ω from a table built serially, never the global cache).
-void ThreadedIsSerial(const std::vector<Atom>& atoms, const char* what, const std::string& file, int workers)
+template <class Ev=MnD> void ThreadedIsSerial(const std::vector<Atom>& atoms, const char* what, const std::string& file, int workers,
+                                              Angular angular=Angular::Cartesian)
 {
     const Molecule mol=Make(atoms);
-    std::shared_ptr<const BasisSet::Real_BS> bs(file.empty() ? Factory(BasisSetData::DZVP, &mol, Engine::MnD, Angular::Cartesian)
-                                                             : FactoryFromFile(file, &mol, Engine::MnD, Angular::Cartesian));
+    std::shared_ptr<const BasisSet::Real_BS> bs(file.empty() ? Factory(BasisSetData::DZVP, &mol, Engine::MnD, angular)
+                                                             : FactoryFromFile(file, &mol, Engine::MnD, angular));
     for (auto ibs : const_cast<BasisSet::Real_BS&>(*bs).Iterate<BasisSet::Real_OIBS>())
     {
         const auto* hf=dynamic_cast<const BasisSet::Orbital_ERI4_IBS<double>*>(ibs);
@@ -128,7 +131,7 @@ void ThreadedIsSerial(const std::vector<Atom>& atoms, const char* what, const st
         auto run=[&](int n, double& sec)
         {
             qchem::ScopedWorkerThreads scope(n);
-            EXPECT_EQ(MnD::GroupBlockThreads(), n) << what << ": the fill would not run at " << n << " workers (a vacuous gate)";
+            EXPECT_EQ(Ev::GroupBlockThreads(), n) << what << ": the fill would not run at " << n << " workers (a vacuous gate)";
             const auto t0=std::chrono::steady_clock::now();
             std::pair<ERI4,ERI4> jk{hf->MakeDirect(*hf), hf->MakeExchange(*hf)};   // uncached: each pair rebuilds the unique quartets
             sec=std::chrono::duration<double>(std::chrono::steady_clock::now()-t0).count();
@@ -151,13 +154,14 @@ void ThreadedIsSerial(const std::vector<Atom>& atoms, const char* what, const st
 //! THE THREADED CROSS-BLOCK FILL (lane H 2026-11-16, OpenWork §3): Direct and Exchange of one block against ANOTHER (a symmetry-blocked
 //! run's irrep pairs) at \a workers threads give the serial J and K BIT FOR BIT.  The two blocks are the first blocks of \a atoms and of
 //! \a atoms with its last atom moved by 0.3 bohr (two different blocks of one shape, so neither is the "block against itself" path).
-void CrossThreadedIsSerial(std::vector<Atom> atoms, const char* what, const std::string& file, int workers)
+template <class Ev=MnD> void CrossThreadedIsSerial(std::vector<Atom> atoms, const char* what, const std::string& file, int workers,
+                                                   Angular angular=Angular::Cartesian)
 {
     const Molecule mol1=Make(atoms);
     atoms.back().R=atoms.back().R+rvec3_t(0.0,0.3,0.0);
     const Molecule mol2=Make(atoms);
     auto make=[&](const Molecule& m){return std::shared_ptr<const BasisSet::Real_BS>(
-        file.empty() ? Factory(BasisSetData::DZVP, &m, Engine::MnD, Angular::Cartesian) : FactoryFromFile(file, &m, Engine::MnD, Angular::Cartesian));};
+        file.empty() ? Factory(BasisSetData::DZVP, &m, Engine::MnD, angular) : FactoryFromFile(file, &m, Engine::MnD, angular));};
     const auto bs1=make(mol1), bs2=make(mol2);
     auto first=[](const BasisSet::Real_BS& bs){for (auto b : const_cast<BasisSet::Real_BS&>(bs).Iterate<BasisSet::Real_OIBS>()) return b; return (const BasisSet::Real_OIBS*)nullptr;};
     const auto* a=dynamic_cast<const BasisSet::Orbital_ERI4_IBS<double>*>(first(*bs1));
@@ -166,7 +170,7 @@ void CrossThreadedIsSerial(std::vector<Atom> atoms, const char* what, const std:
     auto run=[&](int n, double& sec)
     {
         qchem::ScopedWorkerThreads scope(n);
-        EXPECT_EQ(MnD::GroupBlockThreads(), n) << what << ": the fill would not run at " << n << " workers (a vacuous gate)";
+        EXPECT_EQ(Ev::GroupBlockThreads(), n) << what << ": the fill would not run at " << n << " workers (a vacuous gate)";
         const auto t0=std::chrono::steady_clock::now();
         std::pair<ERI4,ERI4> jk{a->MakeDirect(*c), a->MakeExchange(*c)};
         sec=std::chrono::duration<double>(std::chrono::steady_clock::now()-t0).count();
@@ -188,6 +192,50 @@ void CrossThreadedIsSerial(std::vector<Atom> atoms, const char* what, const std:
                 what, N, M, checked, differ, t1, workers, tn);
     EXPECT_GT(big, 0.1) << what << ": the tensor is not trivially small";
     EXPECT_EQ(differ, 0u) << what << ": the threaded cross-block fill is not the serial one bit for bit";
+}
+
+//! THE SPHERICAL BLOCKS (lane G 2026-12-12, OpenWork §4 "The spherical ERI4 build costs 10-600× the Cartesian one"): the spherical
+//! evaluator's group quartets (the Cartesian group kernel over the members' full monomial lists, one solid-harmonic transform per slot)
+//! feed the same unique-quartet J and K fills.  Every J and K entry is the per-element spherical FourC's (the loops and packing above) to
+//! 1e-14 of the largest integral: the same integrals summed in another order, so roundoff, not bit for bit.  The per-element reference is
+//! the slow path this replaced, so a deterministic sample of the entries (every \a stride-th by a mixed index) is checked.
+void SphericalBlockedIsElementwise(const std::vector<Atom>& atoms, const char* what, const std::string& file, size_t stride)
+{
+    const Molecule mol=Make(atoms);
+    std::shared_ptr<const BasisSet::Real_BS> bs(file.empty() ? Factory(BasisSetData::DZVP, &mol, Engine::MnD, Angular::Spherical)
+                                                             : FactoryFromFile(file, &mol, Engine::MnD, Angular::Spherical));
+    for (auto ibs : const_cast<BasisSet::Real_BS&>(*bs).Iterate<BasisSet::Real_OIBS>())
+    {
+        const auto* e =dynamic_cast<const SphMnD*>(ibs);   // a test may cheat: the block IS its evaluator
+        const auto* hf=dynamic_cast<const BasisSet::Orbital_ERI4_IBS<double>*>(ibs);
+        ASSERT_TRUE(e && hf) << what << ": not the spherical MnD evaluator";
+        const size_t N=e->size();
+        const auto t0=std::chrono::steady_clock::now();
+        auto J=hf->Direct(*hf); auto K=hf->Exchange(*hf);
+        const double blocked=std::chrono::duration<double>(std::chrono::steady_clock::now()-t0).count();
+        auto V=[&](size_t a, size_t b, size_t c, size_t d){return e->FourC(a, *e, b, *e, c, *e, d);};
+        const auto t1=std::chrono::steady_clock::now();
+        size_t checked=0; double big=0.0, worst=0.0;
+        for (size_t a=0;a<N;a++) for (size_t b=a;b<N;b++) for (size_t c=0;c<N;c++) for (size_t d=c;d<N;d++)
+        {
+            if ((a*7+b*5+c*3+d)%stride!=0) continue;
+            ++checked;
+            const double j=V(a,b,c,d);   // J(a,b)(c,d) = (ab|cd)
+            big=std::max(big, std::fabs(j));
+            worst=std::max(worst, std::fabs(J(a,b)(c,d)-j));
+            // K(a,b)(c,d) with a <= b, c <= d: the Exchange packing reads it as K(ia=a, ic=b)(ib=c, id=d) = (a c | b d), halved off the diagonal
+            const double k = (c==d) ? V(a,c,b,d) : 0.5*V(a,c,b,d)+0.5*V(a,d,b,c);
+            worst=std::max(worst, std::fabs(K(a,b)(c,d)-k));
+        }
+        const double elementwise=std::chrono::duration<double>(std::chrono::steady_clock::now()-t1).count();
+        std::printf("  [ERI4 spherical blocks] %-12s N %zu (%zu LMultiplets, %zu groups): %zu sampled J and K entries, max|Δ| %.2e of max %.3e; "
+                    "blocked J+K %.2f s, sampled per-element %.2f s\n", what, N, e->LMultipletRanges().size(), e->LContractionGroups().size(),
+                    checked, worst, big, blocked, elementwise);
+        EXPECT_GT(checked, 500u) << what << ": too few entries sampled to mean anything";
+        EXPECT_GT(big, 0.1) << what << ": the tensor is not trivially small";
+        EXPECT_LE(worst, 1e-14*big) << what << ": the spherical block J/K are not the per-element FourC's to roundoff";
+        break;   // one block (no symmetry)
+    }
 }
 
 } // namespace
@@ -213,4 +261,21 @@ TEST(M_ERI4Blocks, TheThreadedCrossBlockFillIsTheSerialOne)
 {
     CrossThreadedIsSerial({{8,{-1.322808,0,0}}, {8,{1.322808,0,0}}, {1,{-0.949557,1.520749,0.878005}}, {1,{0.949557,-1.520749,0.878005}}}, "H2O2 dzvp", "", 4);
     CrossThreadedIsSerial({{8,{0,0,0}}, {1,{0,0,1.832}}}, "OH molopt", "dzvp_molopt_gth.bsd", 4);
+}
+// ---- The spherical ERI4 blocks (lane G 2026-12-12, OpenWork §4: water HF+PP on spherical DZVP-MOLOPT-GTH spent 640 s in the per-element
+// spherical FourC; the group blocks + one solid-harmonic transform per slot) ------------------------------------------------------------------
+TEST(M_ERI4Blocks, TheSphericalBlockedJAndKAreTheElementwiseOnes_Segmented)
+{
+    SphericalBlockedIsElementwise({{8,{-1.322808,0,0}}, {8,{1.322808,0,0}}, {1,{-0.949557,1.520749,0.878005}}, {1,{0.949557,-1.520749,0.878005}}}, "H2O2 dzvp", "", 11);
+    SphericalBlockedIsElementwise({{22,{0,0,0}}, {1,{0,0,3.3}}}, "TiH dzvp", "", 11);
+}
+TEST(M_ERI4Blocks, TheSphericalBlockedJAndKAreTheElementwiseOnes_GeneralContraction)
+{
+    SphericalBlockedIsElementwise({{8,{0,0,0}}, {1,{0,0,1.832}}}, "OH molopt", "dzvp_molopt_gth.bsd", 41);
+}
+//! The threaded spherical fills ARE the serial ones, bit for bit, against itself and against another block (4 workers).
+TEST(M_ERI4Blocks, TheSphericalThreadedFillsAreTheSerialOnes)
+{
+    ThreadedIsSerial<SphMnD>({{8,{0,0,0}}, {1,{0,0,1.832}}}, "OH molopt sph", "dzvp_molopt_gth.bsd", 4, Angular::Spherical);
+    CrossThreadedIsSerial<SphMnD>({{8,{0,0,0}}, {1,{0,0,1.832}}}, "OH molopt sph", "dzvp_molopt_gth.bsd", 4, Angular::Spherical);
 }

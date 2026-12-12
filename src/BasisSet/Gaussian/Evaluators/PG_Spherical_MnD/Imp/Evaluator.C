@@ -150,6 +150,95 @@ void NR_Evaluator::OverlapThreeCGroupBlock(size_t gA,const NR_Evaluator& eB,size
     SphGroupTriple(gA,eB,gB,eC,gC,out,[](auto... a){ Cart::GaussianRF::Overlap3CGroupBlock(a...); });
 }
 
+auto NR_Evaluator::GroupMembers(const NR_Evaluator& e, size_t g) -> std::vector<const LMultipletData*>
+{
+    if (g>=e.itsGroups.size())
+        throw std::out_of_range("PG_Spherical_MnD group block: group "+std::to_string(g)+" of "+std::to_string(e.itsGroups.size()));
+    std::vector<const LMultipletData*> m;
+    for (size_t s=e.itsGroups[g].first;s<e.itsGroups[g].second;s++) m.push_back(&e.itsLMultiplets[s]);
+    return m;
+}
+
+// The Cartesian group quartet over the members' full monomial lists, then per member quartet the four solid-harmonic contractions (d, c,
+// b, then a) and the four norms in FourC's order.
+template <class Raw> void NR_Evaluator::SphQuartet(const std::vector<const LMultipletData*>& MA,const NR_Evaluator& eB,const std::vector<const LMultipletData*>& MB,
+                                                   const NR_Evaluator& eC,const std::vector<const LMultipletData*>& MC,
+                                                   const NR_Evaluator& eD,const std::vector<const LMultipletData*>& MD,double* out, Raw raw) const
+{
+    std::vector<const Cart::GaussianRF*> ra, rb, rc, rd;
+    for (auto* x : MA) ra.push_back(x->radial);
+    for (auto* x : MB) rb.push_back(x->radial);
+    for (auto* x : MC) rc.push_back(x->radial);
+    for (auto* x : MD) rd.push_back(x->radial);
+    const LMultipletData &A=*MA[0], &B=*MB[0], &C=*MC[0], &D=*MD[0];
+    const size_t ca=A.cart.size(), cb=B.cart.size(), cc=C.cart.size(), cd=D.cart.size(), nCart=ca*cb*cc*cd;
+    const size_t ha=A.end-A.begin, hb=B.end-B.begin, hc=C.end-C.begin, hd=D.end-D.begin, n=ha*hb*hc*hd;
+    const size_t ma=MA.size(), mb=MB.size(), mc=MC.size(), md=MD.size();
+    std::vector<double> T(ma*mb*mc*md*nCart);
+    raw(ra.data(),ma, rb.data(),mb, rc.data(),mc, rd.data(),md, A.cart.data(),ca, B.cart.data(),cb, C.cart.data(),cc, D.cart.data(),cd, T.data());
+    std::vector<double> U1(ca*cb*cc*hd), U2(ca*cb*hc*hd), U3(ca*hb*hc*hd);
+    for (size_t ia=0;ia<ma;ia++) for (size_t ib=0;ib<mb;ib++) for (size_t ic=0;ic<mc;ic++) for (size_t id=0;id<md;id++)
+    {
+        const size_t m=((ia*mb+ib)*mc+ic)*md+id;
+        const double* t=&T[m*nCart];
+        for (size_t abc=0;abc<ca*cb*cc;abc++) for (size_t w=0;w<hd;w++)
+        {   double s=0.0; for (size_t d=0;d<cd;d++) s+=D.S[w*cd+d]*t[abc*cd+d]; U1[abc*hd+w]=s; }
+        for (size_t ab=0;ab<ca*cb;ab++) for (size_t z=0;z<hc;z++) for (size_t w=0;w<hd;w++)
+        {   double s=0.0; for (size_t c=0;c<cc;c++) s+=C.S[z*cc+c]*U1[(ab*cc+c)*hd+w]; U2[(ab*hc+z)*hd+w]=s; }
+        for (size_t a=0;a<ca;a++) for (size_t y=0;y<hb;y++) for (size_t zw=0;zw<hc*hd;zw++)
+        {   double s=0.0; for (size_t b=0;b<cb;b++) s+=B.S[y*cb+b]*U2[(a*cb+b)*hc*hd+zw]; U3[(a*hb+y)*hc*hd+zw]=s; }
+        double* o=&out[m*n];
+        for (size_t x=0;x<ha;x++) for (size_t y=0;y<hb;y++) for (size_t z=0;z<hc;z++) for (size_t w=0;w<hd;w++)
+        {
+            double s=0.0; for (size_t a=0;a<ca;a++) s+=A.S[x*ca+a]*U3[((a*hb+y)*hc+z)*hd+w];
+            o[((x*hb+y)*hc+z)*hd+w]=s*(ns[MA[ia]->begin+x]*eB.ns[MB[ib]->begin+y]*eC.ns[MC[ic]->begin+z]*eD.ns[MD[id]->begin+w]);
+        }
+    }
+}
+
+void NR_Evaluator::FourCBlock(size_t a0,size_t na,const NR_Evaluator& eB,size_t b0,size_t nb,
+                              const NR_Evaluator& eC,size_t c0,size_t nc,const NR_Evaluator& eD,size_t d0,size_t nd,double* out) const
+{
+    auto one=[](const NR_Evaluator& e, size_t f0, size_t nf)
+    {
+        for (const LMultipletData& L : e.itsLMultiplets)
+            if (L.begin==f0)
+            {
+                if (L.end-L.begin!=nf) break;
+                return std::vector<const LMultipletData*>{&L};
+            }
+        throw std::invalid_argument("PG_Spherical_MnD::FourCBlock: functions ["+std::to_string(f0)+", "+std::to_string(f0+nf)+") are not one LMultiplet");
+    };
+    SphQuartet(one(*this,a0,na), eB,one(eB,b0,nb), eC,one(eC,c0,nc), eD,one(eD,d0,nd), out,
+               [this](auto... a){ Cart::GaussianRF::Repulsion4CGroupBlock(Primitives(), a...); });
+}
+void NR_Evaluator::FourCGroupBlock(size_t gA,const NR_Evaluator& eB,size_t gB,const NR_Evaluator& eC,size_t gC,const NR_Evaluator& eD,size_t gD,double* out) const
+{
+    SphQuartet(GroupMembers(*this,gA), eB,GroupMembers(eB,gB), eC,GroupMembers(eC,gC), eD,GroupMembers(eD,gD), out,
+               [this](auto... a){ Cart::GaussianRF::Repulsion4CGroupBlock(Primitives(), a...); });
+}
+void NR_Evaluator::FourCGroupBlock(const GroupPairΩ& t,size_t gA,size_t gB,size_t gC,size_t gD,double* out) const
+{
+    if (gB<gA || gD<gC) throw std::invalid_argument("PG_Spherical_MnD::FourCGroupBlock(table): a group pair out of order");
+    FourCGroupBlock(t.at(gB*(gB+1)/2+gA), gA,*this,gB, *this,gC, *this,gD, t.at(gD*(gD+1)/2+gC), out);
+}
+auto NR_Evaluator::MakeGroupPairΩ(const NR_Evaluator& eA,const NR_Evaluator& eB) const -> GroupPairΩ
+{
+    const size_t nA=eA.itsGroups.size(), nB=eB.itsGroups.size();
+    GroupPairΩ t(nA*nB);
+    for (size_t ga=0;ga<nA;ga++) for (size_t gb=0;gb<nB;gb++)
+        t[ga*nB+gb]=Cart::GaussianRF::PairTable(Primitives(), *eA.itsLMultiplets[eA.itsGroups[ga].first].radial,
+                                                              *eB.itsLMultiplets[eB.itsGroups[gb].first].radial);
+    return t;
+}
+void NR_Evaluator::FourCGroupBlock(const Cart::PrimitivePairTable& ab,size_t gA,const NR_Evaluator& eB,size_t gB,const NR_Evaluator& eC,size_t gC,
+                                   const NR_Evaluator& eD,size_t gD,const Cart::PrimitivePairTable& cd,double* out) const
+{
+    SphQuartet(GroupMembers(*this,gA), eB,GroupMembers(eB,gB), eC,GroupMembers(eC,gC), eD,GroupMembers(eD,gD), out,
+               [&ab,&cd](auto ra,auto ma,auto rb,auto mb,auto rc,auto mc,auto rd,auto md,auto pa,auto na,auto pb,auto nb,auto pc,auto nc,auto pd,auto nd,double* T)
+               { Cart::GaussianRF::Repulsion4CGroupBlock(ra,ma,rb,mb,rc,mc,rd,md,pa,na,pb,nb,pc,nc,pd,nd,ab,cd,T); });
+}
+
 // Geometry-aware cache identity: radial @ centre : monomial expansion, per component -- two geometries
 // with the same spherical basis must not collide (overlap/kinetic/ERIs are all orientation-dependent).
 // The "PGSph" tag keeps every key distinct from the Cartesian PG basis so the global matrix cache never

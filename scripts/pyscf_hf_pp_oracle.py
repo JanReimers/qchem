@@ -60,7 +60,7 @@ print('F2   RHF  GTH q7  valence_lowq_vb cart   %.10f' % run(scf.RHF(f2)))
 print('O2   UHF  GTH q6  valence_lowq_vb cart   %.10f   (triplet)' % run(scf.UHF(o2)))
 print('OH-  RHF  GTH q6/q1 dzvp_molopt_gth cart %.10f' % run(scf.RHF(oh)))
 print('H2O  RHF  GTH q6/q1 dzvp_molopt_gth cart %.10f' % run(scf.RHF(h2o)))
-# Spherical MOLOPT (the only d shells here; valence_lowq_vb has none): ours agrees to 1e-10 on both, but its spherical ERI4 build takes
-# 6-11 minutes (OpenWork §4), so only water's runs, in the long tier (MOLOPT_H2O.Sph_HF_MatchesPySCF_Long).
+# Spherical MOLOPT (the only d shells here; valence_lowq_vb has none): ours agrees to 1e-10 on both (MOLOPT_Hydroxide / MOLOPT_H2O
+# .Sph_HF_MatchesPySCF, short since the spherical ERI4 group blocks, lane G 2026-12-12).
 print('OH-  RHF  GTH q6/q1 dzvp_molopt_gth sph  %.10f' % run(scf.RHF(ohs)))
 print('H2O  RHF  GTH q6/q1 dzvp_molopt_gth sph  %.10f' % run(scf.RHF(h2os)))
