@@ -37,17 +37,27 @@ public:
 
     // Facade form: re-entrant find-or-make on (i1,i2,i3).  const because the storage is mutable.  make is a
     // TEMPLATE parameter (not std::function) so the hot, ~all-hits path builds no wrapper (see Cache2::get).
+    //
+    // THREAD-SAFE, as Cache2::get (lane B 2026-12-12, OOD row "The MnD geometry caches ... thread-safe ONLY by the serial-phase rule"): a
+    // hit takes the SHARED lock; a miss builds the entry with NO lock held, then takes the EXCLUSIVE lock and checks again, so two threads
+    // that missed the same key keep ONE entry and the loser's is discarded.  An entry is a pure function of its key, so which thread's copy
+    // is kept never changes a number.  std::map nodes never move on insert, so the returned reference stays valid until Clear / Register
+    // (which must not run beside a get).  Until 2026-12-12 this form took no lock: the per-irrep threaded Fock assembly reaches findH3 on
+    // one PrimitiveStore, and an insert raced a lookup on the same std::map.
     template <class Make>
     const Cacheable3& get(size_t i1, size_t i2, size_t i3, Make&& make) const
     {
         ++itsLookups;
-        cache_3& sub = cache[i1][i2];              // outer maps: find-or-create the (i1,i2) sub-map
-        auto it = sub.find(i3);
-        if (it==sub.end())
         {
-            ++itsInserts;
-            it = sub.emplace(i3, std::unique_ptr<const Cacheable3>(make())).first;
+            std::shared_lock read(itsMutex);
+            if (auto a=cache.find(i1); a!=cache.end())
+                if (auto b=a->second.find(i2); b!=a->second.end())
+                    if (auto it=b->second.find(i3); it!=b->second.end()) return *it->second;
         }
+        std::unique_ptr<const Cacheable3> made(make());
+        std::unique_lock write(itsMutex);
+        auto [it,inserted] = cache[i1][i2].try_emplace(i3, std::move(made));   // try_emplace leaves `made` alone when the key is already there
+        if (inserted) ++itsInserts;
         return *it->second;
     }
 
@@ -61,7 +71,7 @@ public:
     virtual const Cacheable3* Create(size_t i1,size_t i2,size_t i3) const; //default: unused by facade
 
     //! Drop every stored entry (stats stay cumulative) -- see Cache2::Clear (the lattice-scope bound).
-    void Clear() const {cache.clear(); i1_cache=nullptr; i2_cache=nullptr;}
+    void Clear() const {std::unique_lock write(itsMutex); cache.clear(); i1_cache=nullptr; i2_cache=nullptr;}
 
     // Hit/miss stats (see Cache2).  Report takes the cache's name (its RadialType key).
     size_t Lookups() const {return itsLookups;}
@@ -76,8 +86,11 @@ private:
     mutable cache_t  cache;
     mutable cache_2* i1_cache;
     mutable cache_3* i2_cache;
-    mutable size_t   i1,i2,i3; //Current indexes
-    mutable size_t   itsLookups=0, itsInserts=0; //hit/miss stats
+    mutable size_t   i1,i2,i3; //Current indexes (the loop_1/2/3 descent form: single-threaded, the lock does not cover it)
+    mutable std::atomic<size_t> itsLookups=0, itsInserts=0; //hit/miss stats
+    // The lock of the facade form get() and Clear() (as Cache2's): a plain per-cache member, never a static.  Its owner (a PrimitiveStore,
+    // one per basis-set owner) is shared by the threads of one fill, which is exactly what it serializes.
+    mutable std::shared_mutex itsMutex;
 };
 
 } // namespace qchem

@@ -20,9 +20,13 @@
 //   - It is reached EXPLICITLY: every M&D kernel that looks something up takes the store as a parameter (controller ruling (A)), so which
 //     owner a lookup lands in is visible at the call, never a hidden rule.
 //
-// THREADING (plan §3, option c): single-thread by contract.  Only a fill's serial prepass touches a store (the threaded group kernels
-// receive the Ω they need as a PrimitivePairTable built before the parallel region).  In an asserts-live build every access checks that
-// no other thread is inside the same store.
+// THREADING (lane B 2026-12-12; it was "single-thread by contract", plan §3 option c, which production had already outgrown: the per-irrep
+// threaded Fock assembly reaches the lookups of ONE store from every worker).  WORKER-SAFE: the key intern (KeyOf) and the three caches take
+// a shared lock on a hit and an exclusive one on an insert (Cache2 / Cache3 get), a miss builds its entry with no lock held and a race to the
+// same key keeps one entry, NewKey is atomic, and an Ω's lazy self-RNLM is published once (Ω::itsSelfRNLM).  Every entry is a pure function
+// of its key's CONTENT (the Ω key from NewKey is an identity only), so which thread built an entry never changes a number: a threaded fill is
+// the serial one bit for bit (M_BasisCache.TheStoresLookupsFromManyThreadsAreTheSerialOnes).  The threaded group kernels still take their Ω
+// from a PrimitivePairTable built before the region: that is for speed (one lookup per primitive pair), no longer for safety.
 module;
 #include <cassert>
 export module qchem.BasisSet.Internal.PrimitiveStore;
@@ -39,31 +43,6 @@ public:
     PrimitiveStore() = default;
     PrimitiveStore(const PrimitiveStore&)            = delete;   // owned by one owner; a copy would be a second owner of the same keys
     PrimitiveStore& operator=(const PrimitiveStore&) = delete;
-
-    //! RAII proof that the caller is the only thread inside this store (checked only where asserts are live).
-    class Use
-    {
-    public:
-        explicit Use(const PrimitiveStore& s) : itsStore(s)
-        {
-#ifndef NDEBUG
-            const std::thread::id me=std::this_thread::get_id();
-            std::thread::id none;
-            if (!itsStore.itsUser.compare_exchange_strong(none, me)) assert(none==me && "PrimitiveStore used by two threads at once");
-            else itsOwned=true;
-#endif
-        }
-        ~Use()
-        {
-#ifndef NDEBUG
-            if (itsOwned) itsStore.itsUser.store(std::thread::id());
-#endif
-        }
-        Use(const Use&)=delete; Use& operator=(const Use&)=delete;
-    private:
-        [[maybe_unused]] const PrimitiveStore& itsStore;   // read only by the owner-thread check (NDEBUG drops it)
-        [[maybe_unused]] bool itsOwned=false;
-    };
 
     const Cache2& Omega() const [[clang::lifetimebound]] {return itsΩ;}      //!< Ω of a primitive pair, keyed (serial a, serial b)
     const Cache2& RNLM () const [[clang::lifetimebound]] {return itsRNLM;}   //!< the 3/4-centre RNLM, keyed (Ω serial, primitive or Ω serial)
@@ -95,7 +74,6 @@ private:
     mutable std::unordered_map<Content,size_t,ContentHash> itsKeys;
     mutable std::shared_mutex  itsKeysMutex;
     mutable std::atomic<size_t> itsNextKey{0};
-    mutable std::atomic<std::thread::id> itsUser{};
 };
 
 } // namespace qchem::BasisSet

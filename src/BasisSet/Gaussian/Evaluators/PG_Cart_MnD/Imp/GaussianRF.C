@@ -56,7 +56,6 @@ namespace
     // The RNLM of the product Gaussian ab against c (a primitive, or a second product): its key pair, built on a miss.
     const RNLM& findRNLMKeyed(const PrimitiveStore& store, size_t kab, const GData& ab, size_t kc, const GData& c)
     {
-        const PrimitiveStore::Use use(store);
         const Cacheable2& w = store.RNLM().get(kab, kc,
             [&ab,&c]() -> const Cacheable2*
             {
@@ -70,7 +69,6 @@ namespace
 const Ω& findΩ(const PrimitiveStore& store, const GData& a,const GData& b)
 {
     const size_t ka=KeyOf(store,a), kb=KeyOf(store,b);
-    const PrimitiveStore::Use use(store);
     const Cacheable2& cd = store.Omega().get(ka, kb,
         [&]() -> const Cacheable2* { return new Ω(a,b,store.NewKey(),store); });
     return static_cast<const Ω&>(cd);
@@ -97,7 +95,6 @@ void BuildRNLM(const GData& ab,const GData& c, RNLM& out)
 // Ω<->radial module cycle, so the block is built inline here (gc is centre C) -- no make-lambda.
 const Hermite3& findH3(const PrimitiveStore& store, const PrimGaussian* ga, const PrimGaussian* gb, const PrimGaussian* gc)
 {
-    const PrimitiveStore::Use use(store);
     const size_t ka=KeyOf(store,ga->GetGData()), kb=KeyOf(store,gb->GetGData()), kc=KeyOf(store,gc->GetGData());
     const Cacheable3& w = store.H3().get(ka, kb, kc,
         [&]() -> const Cacheable3* { return new H3_C3(gc->GetH3(*ga,*gb)); });
@@ -107,13 +104,16 @@ const Hermite3& findH3(const PrimitiveStore& store, const PrimGaussian* ga, cons
 //--------------------------------------------------------------------------------------------------
 //  Ω (charge distribution for a primitive pair) methods.
 //--------------------------------------------------------------------------------------------------
-Ω::~Ω() { delete itsSelfRNLM; }
+Ω::~Ω() { delete itsSelfRNLM.load(); }
 
-// 2-centre self-auxiliary: RNLM(Ltotal, ab/αₚ, AB) -- built once, owned by this Ω.
+// 2-centre self-auxiliary: RNLM(Ltotal, ab/αₚ, AB) -- built once, owned by this Ω, published by one compare-exchange (see itsSelfRNLM).
 const RNLM& Ω::SelfRNLM() const
 {
-    if (!itsSelfRNLM) itsSelfRNLM = new RNLM(Ltotal, ab/αₚ, AB);
-    return *itsSelfRNLM;
+    if (const RNLM* r=itsSelfRNLM.load(std::memory_order_acquire)) return *r;
+    auto built=std::make_unique<const RNLM>(Ltotal, ab/αₚ, AB);
+    const RNLM* published=nullptr;
+    if (itsSelfRNLM.compare_exchange_strong(published, built.get(), std::memory_order_acq_rel, std::memory_order_acquire)) return *built.release();
+    return *published;   // another thread published first: its build is the same numbers, ours is dropped
 }
 
 static std::vector<Polarization> MakeAllPolarizations(int Lmax)
@@ -173,8 +173,8 @@ size_t Ω::KeyIn(const PrimitiveStore& s) const
 // sizeof(Ω) + the Hermite2 block's heap vectors + the lazily-built 2-centre self-RNLM if present.
 size_t Ω::RAMsize() const
 {
-    return sizeof(Ω) + H2.HeapBytes()
-         + (itsSelfRNLM ? sizeof(RNLM) + itsSelfRNLM->HeapBytes() : 0);
+    const RNLM* self=itsSelfRNLM.load(std::memory_order_acquire);
+    return sizeof(Ω) + H2.HeapBytes() + (self ? sizeof(RNLM) + self->HeapBytes() : 0);
 }
 
 //#######################################################################
