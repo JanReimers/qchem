@@ -110,6 +110,13 @@ struct PhiFootprint
     size_t sampleStride=0;         //!< the subsample stride behind \c imagesBytes
     double imagesBuildBytes=0.0;   //!< COUNT: the image build's transient on top (its chunks are merged into one record: ~ imagesBytes)
     double imagesWorkBytes=0.0;    //!< COUNT: the images route's per-contraction working set (row batches, adjoint partial sums)
+    //! \brief COUNT: what the run's \c PhiTableStore ALREADY HOLDS of these blocks' tables, per realization (the dense tables and, beside them,
+    //! any gradient tables; the image and gradient image records of these sources).  A fit on a kept store REUSES them and builds nothing:
+    //! CoO2 k444 re-converged after its ball rose 2 -> 10.5 on the kept quadrature, whose store held the same 18.48 GB, and the policy
+    //! judged all 18.48 GB as NEW against a live figure that already counted them -- refused for tables it would never build (lane S
+    //! 2026-12-12).  The policy admits only the bytes not held (\c qchem.PhiTablesPolicy).  Not scaled by a GGA's gradient factor: measured.
+    double denseHeldBytes=0.0;
+    double imagesHeldBytes=0.0;
 };
 //! The policy's realization door: it sees the footprint, reports its decision, and returns the realization.
 using PhiRealizationChooser = std::function<PhiRealization(const PhiFootprint&)>;
@@ -124,7 +131,10 @@ using PhiRealizationChooser = std::function<PhiRealization(const PhiFootprint&)>
 //! CACHE RULE (CLAUDE.md, "lazy caching only for what never changes"): every entry is a pure function of fixed inputs, so the store fills on
 //! first use and keeps it; it never holds anything density-dependent.  Thread-safe once-fills, per entry (two k-blocks build concurrently).
 //! LIFETIME = the quadrature's: \c SolidCalculation replaces the store exactly when it replaces the quadrature, so a pilot that climbs the
-//! mesh FREES the old tables (gated: the retired store expires).
+//! mesh FREES the old tables (gated: the retired store expires).  NO STALE BASIS: the key's source is the MOLECULAR basis, and a new one
+//! comes only with a new geometry, which the quadrature match (\c QuadratureDifferences: "the geometry differs") never keeps -- so a kept
+//! store holds only tables its next fit reuses, and needs no eviction (lane S 2026-12-12, checked on the CoO2 k444 refusal).  What a fit
+//! on a kept store reuses is in its footprint (\c PhiFootprint::denseHeldBytes), so the tables policy never judges it as new.
 class PhiTableStore
 {
 public:
@@ -233,6 +243,35 @@ public:
     size_t ImageBuilds() const {return itsImageBuilds;}
     size_t GradImageBuilds() const {return itsGradImageBuilds;}
     size_t NumPoints  () const {return itsPoints->size();}
+    //! \brief The bytes this store already holds for the blocks \a keys (their dense tables and gradient tables) and the sources \a sources
+    //! (their image and gradient image records): what a fit asking for them would REUSE, not build (\c PhiFootprint::denseHeldBytes).
+    double HeldDenseBytes(const std::vector<Key>& keys) const
+    {
+        std::lock_guard<std::mutex> lock(itsMutex);
+        double b=0.0;
+        auto mat=[](const auto& m){return double(m.rows())*double(m.columns())*sizeof(typename std::remove_cvref_t<decltype(m)>::ElementType);};
+        auto add=[&](const auto& map, const Key& k)
+        {
+            if (auto it=map.find(k); it!=map.end() && it->second)
+            {
+                if (it->second->phi) b+=mat(*it->second->phi);
+                if (it->second->grad) for (const auto& g : *it->second->grad) b+=mat(g);
+            }
+        };
+        for (const Key& k : keys) {if (k.real) add(itsReal, k); else add(itsComplex, k);}
+        return b;
+    }
+    double HeldImageBytes(const std::vector<uint64_t>& sources) const
+    {
+        std::lock_guard<std::mutex> lock(itsMutex);
+        double b=0.0;
+        for (uint64_t s : sources)
+        {
+            if (auto it=itsImages.find(s); it!=itsImages.end() && it->second && it->second->images) b+=it->second->images->Bytes();
+            if (auto it=itsGradImages.find(s); it!=itsGradImages.end() && it->second && it->second->images) for (const auto& r : *it->second->images) b+=r.Bytes();
+        }
+        return b;
+    }
     //! The bytes this store HOLDS now (a count): every built table and image record, plus the point set's coordinates and weights.  What
     //! the retention policy weighs (\c policy::XCPointsRetentionPolicy).
     double HeldBytes() const

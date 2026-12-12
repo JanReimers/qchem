@@ -325,6 +325,14 @@ template <class T> PhiRealization DeltaFit_IBS<T>::ChoosePhiRealization(const st
     };
     for (const auto* b : cblocks) visit(*b, b->GetNumFunctions(), sizeof(dcmplx));
     for (const auto* b : rblocks) visit(*b, b->GetNumFunctions(), sizeof(double));
+    if (itsStore)
+    {   // what the run's store already holds of these blocks: reused, not built (PhiFootprint::denseHeldBytes says why)
+        std::vector<PhiTableStore::Key> keys;
+        for (const auto* b : cblocks) if (auto k=StoreKey(*b)) keys.push_back(*k);
+        for (const auto* b : rblocks) if (auto k=StoreKey(*b)) keys.push_back(*k);
+        f.denseHeldBytes =itsStore->HeldDenseBytes(keys);
+        f.imagesHeldBytes=itsStore->HeldImageBytes(serials);
+    }
     f.imagesAvailable=all && !sources.empty();
     f.imageSources=sources.size();
     if (f.imagesAvailable)

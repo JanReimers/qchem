@@ -101,6 +101,14 @@ struct PhiDecision
 //! what the refusal reads (negative = the budget): the run's CEILING, RAM room + swap (\c ResourceRoom::Ceiling, user ruling 2026-12-12; until
 //! then the LIVE figure, which refused CoO2's arms on a box with 16 GB of swap: "8.02 GB available").  The choice stays on RAM: a
 //! realization that runs at swap speed is the wrong pick (controller, the memory-policy list).
+//! \brief The bytes realization \a r would ADD to what the run holds: its peak less what the run's store already holds of it (reused, not
+//! built; \c PhiFootprint::denseHeldBytes).  The refusal and the swap warning read it; the auto pick compares the full peaks (a realization's
+//! speed does not depend on what is already built).
+inline double NewPhiBytes(const BasisSet::PhiFootprint& f, BasisSet::PhiRealization r, double peakBytes)
+{
+    const double held = r==BasisSet::PhiRealization::Images ? f.imagesHeldBytes : f.denseHeldBytes;
+    return std::max(0.0, peakBytes-held);
+}
 inline PhiDecision Decide(XCOrbitalTables stated, const BasisSet::PhiFootprint& f, double budgetBytes, double availableBytes=-1.0)
 {
     if (availableBytes<0.0) availableBytes=budgetBytes;
@@ -112,7 +120,7 @@ inline PhiDecision Decide(XCOrbitalTables stated, const BasisSet::PhiFootprint& 
         r.realization=r.autoPick=PhiRealization::Dense;
         r.warn = stated==XCOrbitalTables::Images;
         r.why  = "a block has no lattice images (a home-cell-only block), so dense tables are the only realization";
-        r.refuse = d.peakBytes>availableBytes;
+        r.refuse = NewPhiBytes(f, PhiRealization::Dense, d.peakBytes)>availableBytes;
         return r;
     }
     // AUTO: the lower peak, unless the other is faster by more than the threshold AND fits within the headroom.
@@ -160,7 +168,7 @@ inline PhiDecision Decide(XCOrbitalTables stated, const BasisSet::PhiFootprint& 
             else r.why="stated images";
             break;
     }
-    r.refuse = (r.realization==PhiRealization::Images ? im.peakBytes : d.peakBytes)>availableBytes;
+    r.refuse = NewPhiBytes(f, r.realization, r.realization==PhiRealization::Images ? im.peakBytes : d.peakBytes)>availableBytes;
     return r;
 }
 
@@ -197,15 +205,18 @@ inline BasisSet::PhiRealization XCOrbitalTablesPolicy(XCOrbitalTables stated, co
                          {"gradientTables", gradientTables}};
     const std::string tables = gradientTables ? "the XC orbital tables (a GGA: Phi and its three gradient tables)" : "the XC orbital tables";
     const double chosenPeak = dec.realization==BasisSet::PhiRealization::Images ? im.peakBytes : d.peakBytes;
+    const double newBytes   = NewPhiBytes(f, dec.realization, chosenPeak);   // what is not already held in the run's store
+    detail["denseHeldBytes"]=f.denseHeldBytes; detail["imagesHeldBytes"]=f.imagesHeldBytes; detail["newBytes"]=newBytes;
     if (dec.refuse)
     {
-        const std::string what=std::format("{} need {:.2f} GB at their peak ({}) and RAM + swap holds {:.2f} GB [{}]",
-                                           tables, chosenPeak/GB, NameOf(dec.realization), room.Ceiling()/GB, DescribeRoom(room));
+        const std::string what=std::format("{} need {:.2f} GB more at their peak ({}; {:.2f} GB, of which the run's store already holds {:.2f}) "
+                                           "and RAM + swap holds {:.2f} GB [{}]", tables, newBytes/GB, NameOf(dec.realization), chosenPeak/GB,
+                                           (chosenPeak-newBytes)/GB, room.Ceiling()/GB, DescribeRoom(room));
         Report("XCOrbitalTables", "refused: the XC orbital tables cannot be held in RAM + swap", Verdict::Resource,
                what+" -- use fewer k-points, a coarser XC mesh, or a machine with more memory", Cost{.memoryBytes=chosenPeak}, detail);
         throw std::runtime_error("REFUSED ON RESOURCES: "+what);
     }
-    const SwapExpectation swap=ExpectSwap(chosenPeak, room);
+    const SwapExpectation swap=ExpectSwap(newBytes, room);
     detail["expectedSwapBytes"]=swap.bytes; detail["swapShare"]=swap.share;
     if (swap.Swaps()) std::cout<<"[XC orbital tables] WARNING (expected to swap): "<<tables<<" peak at "<<std::format("{:.2f}", chosenPeak/GB)<<" GB; "<<swap.line<<std::endl;
     Report("XCOrbitalTables", tables+" are held as "+NameOf(dec.realization)+(swap.Swaps() ? ", partly on the swap" : ""),
