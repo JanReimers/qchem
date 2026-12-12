@@ -92,5 +92,8 @@ TEST(GPW_H2OBox, Γ_Becke_PrimitivePairsTakeTheirOwnLevel_Long)
     // The tolerance absorbs roundoff only: E is stationary at the converged D ([F,D] 2e-8, so its SCF error is ~1e-15), and a re-ordered
     // sum over the ~5e9 box points of a collocation moves E by ~1e-10 (NaF's Becke anchor moved 3e-10 on this lane's re-ordered local
     // Gaussian sum); 1e-8 leaves a decade of room for any thread count and nothing for a routing or screening change.
-    EXPECT_NEAR(*out.energy, -17.1821786030, 1e-8) << "the banked anchor of this recipe (independent route: -17.1821449588 at 100 Ha / Becke 60, GL48)";
+    // RE-JUDGED 2026-12-11 (lane A, pin 10; the static V_long route's quadrature floor on the absolute pair bound): -17.1821786030 ->
+    // -17.1821776625 (+0.94 uHa).  The same deck with vlocEps + pairRoutingEps 1e-12: -17.18217723, 0.43 uHa from the new value (the deck's
+    // stated vlocEps 1e-6), 1.37 uHa from the old.  ~/Code/qchem6-runs/anchors/lane-a-pairrouting/judge2/h2o_tight.log.
+    EXPECT_NEAR(*out.energy, -17.1821776625, 1e-8) << "the banked anchor of this recipe (independent route: -17.1821449588 at 100 Ha / Becke 60, GL48)";
 }

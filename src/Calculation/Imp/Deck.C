@@ -1762,13 +1762,27 @@ void ResolveBasisFile(json& payload, const std::filesystem::path& deckDir)
     }
 }
 
+//! A relative \c state.restartFrom PATH (it has a '/' or an .h5 suffix: restartFrom's rule) resolves from the DECK's directory, so
+//! rundeck and --check find the same file from any working directory (OpenWork §3H, 2026-12-12: a campaign deck's "../../../<M>/states/x.h5"
+//! read "no saved state" when rundeck ran elsewhere, because Run and Vet tested the path against the process cwd).  A bare NAME stays a
+//! name: it means <out>/states/<name>.h5, which Run and Vet resolve against the run's output directory.
+static void ResolveRestartFrom(json& payload, const std::filesystem::path& deckDir)
+{
+    if (!payload.contains("state") || !payload["state"].is_object() || !payload["state"].contains("restartFrom")) return;
+    if (!payload["state"]["restartFrom"].is_string()) return;
+    const std::string r=payload["state"]["restartFrom"].get<std::string>();
+    const bool isPath = r.find('/')!=std::string::npos || (r.size()>3 && r.substr(r.size()-3)==".h5");
+    const std::filesystem::path f=r;
+    if (isPath && f.is_relative()) payload["state"]["restartFrom"]=(std::filesystem::absolute(deckDir)/f).lexically_normal().string();
+}
+
 json LoadDeck(const std::filesystem::path& path, const std::string& currentCodeVersion)
 {
     std::ifstream in(path);
     if (!in) throw std::runtime_error("deck: cannot read "+path.string());
     json j;
     try { j=json::parse(in); } catch (const json::exception& e) { throw std::runtime_error("deck: "+path.string()+": "+e.what()); }
-    if (!j.contains("run")) { RefuseAbsolutePathIntoTheRepo(j,path); ResolveBasisFile(j,path.parent_path()); return j; }   // a hand-written deck: the payload IS the file
+    if (!j.contains("run")) { RefuseAbsolutePathIntoTheRepo(j,path); ResolveBasisFile(j,path.parent_path()); ResolveRestartFrom(j,path.parent_path()); return j; }   // a hand-written deck: the payload IS the file
     const json& h=j.value("deck",json::object());
     if (h.value("schema",0) > kSchemaVersion)
         throw std::runtime_error("deck: "+path.string()+" has schema "+std::to_string(h.value("schema",0))+", newer than this code's "+std::to_string(kSchemaVersion));
@@ -1778,6 +1792,7 @@ json LoadDeck(const std::filesystem::path& path, const std::string& currentCodeV
     json payload=j.at("run");
     RefuseAbsolutePathIntoTheRepo(payload,path);
     ResolveBasisFile(payload,path.parent_path());
+    ResolveRestartFrom(payload,path.parent_path());
     return payload;
 }
 

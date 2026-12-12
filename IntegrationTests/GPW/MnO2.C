@@ -31,7 +31,7 @@ constexpr double kE_U1=-93.36595056;
 // (E UP 0.1 Ha, repeatedly; `uscan/prefix_restartbug/control_U1a.pulay8.log`).  Target: U = 0 / 4.62 eV converge in 16-24.
 // KNOWN RED (root CMakeLists QCHEM_NIGHTLY, user ruling 2026-11-29 "Yes, specific asserts and move to nightly"): the gate below is the
 // claim as stated, never loosened, and this case asserts that it still FAILS AS KNOWN: the SCF ends at its cap of 40 RUN AWAY, its
-// last iterate ~83 mHa above the basin with drho/N ~4.5e-2.  Measured on main 662b1164 / 7cc66bd3 / 9acca3c3 (panel, 4 threads),
+// last iterate ~137 mHa above the basin (~83 before 2026-12-11) with drho/N ~4.5e-2.  Measured on main 662b1164 / 7cc66bd3 / 9acca3c3 (panel, 4 threads),
 // identical: drho/N 4.51e-2, [F,D] 1.12e-3, E -93.283088641.  Converged, or failing any other way, is red.
 TEST(GPW_MnO2, Γ_U_Shub_Pol_Smear_Kerker_Pulay_Converges_Panel_Long)
 {
@@ -44,7 +44,11 @@ TEST(GPW_MnO2, Γ_U_Shub_Pol_Smear_Kerker_Pulay_Converges_Panel_Long)
     ASSERT_EQ(red.Hits().size(), 1u) << "known: the ONE SCF ends at its cap (" << o.run.summary << ")";
     const qchem::SCFCapHit& h=red.Hits()[0];
     EXPECT_EQ(h.nMaxIter, 40u)                     << "known: the cap is the budget, 40";
-    EXPECT_NEAR(h.energy-kE_U1, 0.083, 0.03)       << "known: run away, ~83 mHa ABOVE the basin";
+    // RE-BANDED 2026-12-11 (controller ruling, lane A): 0.083 -> 0.137 Ha.  The static V_long route's quadrature floor (fee5338df) moved
+    // this endpoint to E - basin 0.137427 (drho/N 5.93e-2, [F,D] 8.70e-3; serial; ~/Code/qchem6-runs/sweeps/LastTest.long.lane-a-
+    // pairrouting.log).  The endpoint is a RUNAWAY's last iterate, not physics: the band moves with any change to the field it sees,
+    // so a move of this band is re-measured, never judged against a route.
+    EXPECT_NEAR(h.energy-kE_U1, 0.137, 0.03)       << "known: run away, ~137 mHa ABOVE the basin";
     EXPECT_NEAR(h.dRhoPerElectron, 4.5e-2, 2e-2)   << "known: drho/N ~4.5e-2, ~1500x its gate 3e-5";
     std::cout << "[known red] GPW_MnO2.Γ_U_Shub_Pol_Smear_Kerker_Pulay_Converges_Panel_Long: cap " << h.nMaxIter << ", E - basin "
               << h.energy-kE_U1 << ", drho/N " << h.dRhoPerElectron << ", [F,D] " << h.fd << std::endl;
@@ -81,6 +85,28 @@ TEST(GPW_MnO2, Γ_U_Shub_Pol_Smear_Kerker_ConvergesAtU2eV_Panel_Long)
               << std::setprecision(10) << h.energy << std::setprecision(3) << ", drho/N " << h.dRhoPerElectron << ", [F,D] " << h.fd << std::endl;
 }
 
+// THE COLD OWNER of the vendored r015 state (controller ruling 2026-12-11, lane A: the static V_long floor moved the fixed point 28.7 uHa,
+// so the old state was no longer one and its exact resume opened off it).  The exact-resume deck below, run COLD (no restartFrom, the
+// IonicSAD seed) to max|dD| 1e-8, writes the state; refresh decks/states/MnO2_beta_A1AFM_r015_U0.h5 only by the cp it prints, after a
+// pin-10 re-judge of the anchor.  Periodic tier (QCHEM_PERIODIC), twins: the exact resume below and its fixed-D gate.
+namespace { const char* kMnO2R015State="MnO2_beta_A1AFM_r015_U0"; }
+TEST(GPW_MnO2, Γ_U_Shub_Pol_Smear_Kerker_Pulay_Anchor_Long)
+{
+    nlohmann::json deck=qchem::panel::LoadDeck("MnO2_U0_ExactResume.json");
+    const std::string written=qchem::panel::RefreshPath(kMnO2R015State);
+    deck["state"]={{"save",written}};
+    deck["schedule"][0]["scf"]["NMaxIter"]=100;
+    deck["schedule"][0]["scf"]["minDeltaRhoPerElectron"]=1e-8;   // the state is a fixed point to well inside its twins' gates
+    const auto o=qchem::panel::Run(deck, 36, "beta-MnO2 U = 0 control basis, the r015 state's cold owner (30 measured, 2026-12-11)");
+    ASSERT_TRUE(o.run.converged) << o.run.summary;
+    ASSERT_TRUE(o.run.energy);
+    // Banked 2026-12-11 (lane A, serial, 30 iterations): -93.3833577546, the exact resume's new fixed point to 2e-12.  Pin 10: the tight
+    // route (vlocEps + pairRoutingEps 1e-12) on the same deck reads -93.3833576, 0.15 uHa away; the old state's -93.3833863 was 28.7 uHa
+    // off it (the relative static floor's lean V_long).  ~/Code/qchem6-runs/anchors/lane-a-pairrouting/{ba/mno2_r015.*,judge2/r015_cold.log}.
+    EXPECT_NEAR(*o.run.energy, -93.3833577546, 1e-7) << "the cold r015 anchor";
+    qchem::panel::PrintRefresh(kMnO2R015State, written);
+}
+
 // PANEL case 19 (regime 4, EXACT RESUME): the control-basis U = 0 state r015, vendored (decks/states/), resumed on its own recipe.  Iteration 1 must
 // open AT the saved state and the resume must not wander: before D5 (2026-10-29, the carried D was not the working density) iteration 1 opened
 // 4 mHa off and the resume took 23 iterations; fixed: 4.
@@ -94,7 +120,10 @@ TEST(GPW_MnO2, Γ_U_Shub_Pol_Smear_Kerker_Pulay_Saved_eqExactResume_Panel_Long)
     // Routes: pairRoutingEps 1e-12 and every pair on the finest level (1e-300) both give -93.383386292, 3 nHa from -93.383386295.  The vendored
     // r015 state needs no refresh: iteration 1 opens at -93.383386039, 0.26 uHa from the new fixed point (the claim), 5 iterations.
     // ~/Code/qchem6-runs/MnO2/lanea_pin10_routing/u0_{def,e12,fin}.log.
-    EXPECT_NEAR(*o.run.energy, -93.3833863, 1e-6) << "an exact resume lands on the state it resumed";
+    // RE-BANKED 2026-12-11 (lane A, controller ruling: the vendored r015 REFRESHED from its new cold owner, Γ_U_..._Kerker_Pulay_Anchor_Long):
+    // the static V_long floor moved the fixed point -93.3833863 -> -93.3833577546 (+28.6 uHa; the tight route -93.3833576, 0.15 uHa), so the old
+    // state no longer was one -- resumed on the new code it opened 28.5 uHa off and took 6.  On the refreshed state: 1 iteration, the state's E.
+    EXPECT_NEAR(*o.run.energy, -93.3833577546, 1e-6) << "an exact resume lands on the state it resumed";
 }
 
 // THE FIXED-D TWIN of the exact resume above (lane A 2026-11-29, doc/OpenWork.md §3 "Tier escapes"): the vendored r015 state restored on the
@@ -103,13 +132,17 @@ TEST(GPW_MnO2, Γ_U_Shub_Pol_Smear_Kerker_Pulay_Saved_eqExactResume_Panel_Long)
 // beside it says whether the new number is the right one (pin 10's instrument, in the same test).
 TEST(GPW_MnO2, Γ_U_Shub_Pol_Smear_Saved_FixedDHoldsItsAnchor_Long)   // ~6 min serial: setup 90 s + three Becke-mesh builds (OpenWork §4)
 {
-    // The state was produced at beckeEps 1e-6; the default is 1e-7 since 2026-12-10, so the one stated difference is the partition's.
-    const auto p=qchem::fixedD::MeasureDeck(qchem::panel::LoadDeck("MnO2_U0_ExactResume.json"), {"grids.beckeEps"});
+    // The state is its cold owner's (refreshed 2026-12-11 at the default beckeEps 1e-7): an EXACT restore, no stated difference.
+    const auto p=qchem::fixedD::MeasureDeck(qchem::panel::LoadDeck("MnO2_U0_ExactResume.json"), {});
     // RE-JUDGED 2026-12-10 (lane B, pin 10; the default beckeEps 1e-6 -> 1e-7, user 2026-12-10 "Tight admission, beckeEps 1e-7", after
     // land46's tight P-set bound a3e0bf80e): at the vendored D, beckeEps -> 0 (1e-9, old and new admission agree to 3.3e-10) gives
     // -93.3833860042; the default 1e-7 reads -93.3833860431 (-3.9e-8).  Was -93.383386039 (the old admission at 1e-6); the tight admission
     // at 1e-6 read -93.3833865327 (-5.28e-7).  ~/Code/qchem6-runs/laneB-reladmit/judge/ (regenerated).
-    EXPECT_NEAR(p.E1, -93.3833860431, 1e-8) << "the first iterate's energy at the vendored D";
+    // RE-BANKED 2026-12-11 (lane A, the refreshed state; controller ruling): E1 -93.3833577546, the producer's own E.  Pin 10 at this D
+    // (gpwprobe routing-audit): pairRoutingEps 1e-12 alone 6.0e-11 away (max|dH| 5.1e-11); vlocEps + pairRoutingEps 1e-12 1.51e-7, the
+    // deck's no-target vlocEps (1e-5).  On the OLD state the new code read -93.3833572629 (+28.8 uHa against -93.3833860431), the tight
+    // route 0.15 uHa from it.  ~/Code/qchem6-runs/anchors/lane-a-pairrouting/judge2/r015{new_audit,_audit,new_twins}.log.
+    EXPECT_NEAR(p.E1, -93.3833577546, 1e-8) << "the first iterate's energy at the vendored D";
     // [F,D] measured 2.1257e-8 (2026-11-29, serial).  Gate 1e-3 relative = 2e-11 absolute: roundoff in F's elements is ~1e-13 (O(1) entries,
     // summation order over ~1e4 terms), while a rule change worth 1e-7 Ha moves F, and so [F,D], by ~1e-8 -- three decades apart.
     // Re-measured 2026-12-06 (lane A, an exact resume's row 1 measured at D_out, OpenWork [G7]): 6.7031e-4, where the accelerator's read of
@@ -122,9 +155,11 @@ TEST(GPW_MnO2, Γ_U_Shub_Pol_Smear_Saved_FixedDHoldsItsAnchor_Long)   // ~6 min 
     // this size the 1e-3 band is 6.7e-7: E1 above is the sharp detector.
     // Re-judged with E1 above (2026-12-10): 6.703099e-4 -> 6.701074e-4 at the default beckeEps 1e-7 (both admissions read 6.70e-4 at 1e-9;
     // the tight one at 1e-6 read 6.666e-4, -0.55%).
-    EXPECT_NEAR(p.FD1, 6.701074e-4, 1e-3*6.701074e-4) << "the first iterate's [F,D] one diagonalisation past the vendored D";
+    // Re-banked with E1 above (2026-12-11): 1.028517e-6 at the refreshed state, converged to max|dD| 1e-8 (the old, loosely converged one
+    // read 6.70e-4; at the new code 9.10e-4).  The 1e-3 band is 1e-9: roundoff in F (~1e-13) is four decades inside it.
+    EXPECT_NEAR(p.FD1, 1.028517e-6, 1e-3*1.028517e-6) << "the first iterate's [F,D] one diagonalisation past the vendored D";
     ASSERT_TRUE(p.routes);
-    EXPECT_LT(std::fabs(p.routes->routingΔE), qchem::fixedD::kRoutingDelivered) << "the pair routing against every pair on the finest level";
+    EXPECT_LT(std::fabs(p.routes->routingΔE), qchem::fixedD::RoutingDelivered(/*beta-MnO2: 2 Mn + 4 O*/6)) << "the pair routing against every pair on the finest level";
 }
 
 // THE BALL-RASTER FIXED-D GATE (lane B 2026-11-30, doc/OpenWork.md §3 "the Becke route's density-raster miss"; a TIER ESCAPE: only the panel's
@@ -177,8 +212,17 @@ TEST(GPW_MnO2, Γ_Becke_U_Shub_Pol_Smear_Saved_FixedDHoldsItsAnchor)
     // per-point weights broke the site symmetry by ~0.3 beckeEps (BeckeMeshUT's per-orbit gate); copying the orbit representative's weight
     // makes them exactly invariant and moves them by that much.  Pin 10: at beckeEps 1e-9 the same D now reads -93.4359562606 (lane B's
     // -93.4359562600 above: 6e-10), so the limit did not move, and the default sits 6.9e-7 from it (was 5.6e-7), inside eps x atoms = 6e-6.
-    EXPECT_NEAR(p.E1, -93.4359569486, 1e-8) << "the first iterate's energy at the vendored D";
-    EXPECT_NEAR(p.FD1, 2.160819e-3, 1e-3*2.160819e-3) << "the first iterate's [F,D] at the vendored D";
+    // RE-JUDGED 2026-12-11 (lane A, pin 10; the static V_long route's quadrature floor on the absolute pair bound): E1 -93.4359568206 ->
+    // -93.4359748826 (-18.1 uHa), [F,D] 2.160819e-3 -> 2.157351e-3.  The independent route (vlocEps + pairRoutingEps 1e-12, the same D, old
+    // and new code agree to 3e-10) reads -93.4359589966: the old value was 2.2 uHa off, the new one 15.9 uHa.  A LOSS, and this deck's: it
+    // states x-0 rasters (the ball's minimum raster) and vlocEps 1e-7, and the absolute floor lifts V_long pairs onto the 18 Ha level, whose
+    // x-0 raster aliases them -- vlocEps 1e-12 alone takes it to 0.68 uHa, pairRoutingEps 1e-12 alone leaves 18 uHa.  The deck's stated
+    // raster choice, accepted by the controller 2026-12-11.  ~/Code/qchem6-runs/anchors/lane-a-pairrouting/ba/mno2_dD.*.
+    // MERGED 2026-12-12 (land66 + lane A): the two moves ADD, -93.4359569486 - 18.06 uHa = -93.4359750103 ([F,D] 2.157327e-3);
+    // the tight route (vlocEps + pairRoutingEps 1e-12, the same D) now reads -93.4359591242 (lane S's -1.28e-7 on -93.4359589966), so the
+    // default sits 15.9 uHa from it as before: the deck's stated x-0 raster.  ~/Code/qchem6-runs/anchors/lane-a-pairrouting/merge67/dD.tight.log.
+    EXPECT_NEAR(p.E1, -93.4359750103, 1e-8) << "the first iterate's energy at the vendored D";
+    EXPECT_NEAR(p.FD1, 2.157327e-3, 1e-3*2.157327e-3) << "the first iterate's [F,D] at the vendored D";
 }
 
 // The DENSE-d basis (lane H's p5f3_dD, Mn d midpoints 0.56 ... 24.66, vendored): S's smallest eigenvalue is 6.75e-7, and the orthonormal frame
@@ -194,6 +238,9 @@ TEST(GPW_MnO2, Γ_U_Shub_Pol_Smear_Kerker_Pulay_RefusesAnAliasedVlongAtSetup_Lon
     // The quotient range audit v2 (lane H 2026-11-27): at a STATED x 4 the V_long matrix's Rayleigh quotient along the weakest S direction
     // is +167.7 Ha against its rigorous range [-26.0, 26.0] (excess 9.8e-7 > eta 1e-7), so the run is REFUSED before iteration 1, naming the
     // raster to raise -- it used to spend iteration 1 reaching +2080 Ha and be refused there by the +1 Ha/electron scale.
+    // RE-MEASURED 2026-12-11 (lane A): the static V_long route's quadrature floor on the absolute pair bound cures x 4 (and x 2, x 1) at
+    // the default routing (-1.2 Ha, inside), so the deck also states vlocEps 1e-3 and pairRoutingEps 1e-2: +131.5 Ha, excess 6.26e-7,
+    // refused at setup naming vlocRasterX.  ~/Code/qchem6-runs/MnO2/lanea_refusal/r_x4_v3_p2.log.
     const auto o=qchem::panel::Run(qchem::panel::LoadDeck("MnO2_dD_StatedX4.json"), 0,
                                    "beta-MnO2 dense-d at a stated x 4: refused at setup by the quotient range audit");
     EXPECT_FALSE(o.run.converged);
@@ -207,6 +254,9 @@ TEST(GPW_MnO2, Γ_U_Shub_Pol_Smear_Kerker_Pulay_RefusesAnAliasedVlongAtSetup_Lon
 // The SETUP LADDER (quotient range audit v2, user ruling 2026-11-27 "Yes, at setup"): at the default accuracy the run chose the rasters, so a
 // V_long outside its range is rebuilt one rung finer and audited again; when a rung stops halving the excess (here the loose vlocEps 1e-3 sets the
 // floor: 2.9e-5 -> 6.1e-7 -> 5.9e-7), the ladder stops and the run is refused before iteration 1 with the routing tolerance named.
+// RE-MEASURED 2026-12-11 (lane A, the static V_long route's quadrature floor on the absolute pair bound at pairRoutingEps): vlocEps 1e-3
+// alone is now inside its range at the ball start (-1.4 Ha in [-26.0, 26.0]), so the deck also states pairRoutingEps 1e-2: excess
+// 6.26e-7 at x 4.0, 6.33e-7 at the next rung x 6.0 -- stalled, refused.  ~/Code/qchem6-runs/MnO2/lanea_refusal/r_loose_p{2,3}.log.
 TEST(GPW_MnO2, Γ_U_Shub_Pol_Smear_Kerker_Pulay_LadderStopsWhenARungStopsHelping_Long)
 {
     const auto o=qchem::panel::Run(qchem::panel::LoadDeck("MnO2_dD_LooseVlocEps.json"), 0,
@@ -250,5 +300,9 @@ TEST(GPW_MnO2, Γ_U_Shub_Pol_Smear_Kerker_Pulay_ConvergesThroughARefusedFirstIte
                                    "beta-MnO2 dense-d, default accuracy: refused on the ball rasters, restarted on conditioned ones, one ball doubling (47 measured, 2026-11-03)");
     ASSERT_TRUE(o.run.converged) << o.run.summary;
     ASSERT_TRUE(o.run.energy);
-    EXPECT_NEAR(*o.run.energy, -93.4407550223, 1e-5) << "the dense-d A1AFM U = 0 state (re-judged 2026-11-30 with the pilot's stationarity condition, 5-7 uHa from six eps-1e-6 routes that agree to 1.6 uHa; 2026-11-29 -93.4407464331 on the ball's own density and V_long rasters, unstationary)";
+    // RE-JUDGED 2026-12-11 (lane A, pin 10; the static V_long route's quadrature floor on the absolute pair bound): -93.4407550223 ->
+    // -93.4407407263 (+14.3 uHa, 122 iterations as before).  The same deck with vlocEps + pairRoutingEps 1e-12 (its own pilot): -93.44074074,
+    // 14 nHa from the new value; the old one carried the relative static floor's lean V_long (the six eps-1e-6 routes above ran on it too).
+    // ~/Code/qchem6-runs/anchors/lane-a-pairrouting/judge2/dD_default_tight.log.
+    EXPECT_NEAR(*o.run.energy, -93.4407407263, 1e-5) << "the dense-d A1AFM U = 0 state (re-judged 2026-12-11 on the tight route; 2026-11-30 with the pilot's stationarity condition, 5-7 uHa from six eps-1e-6 routes that agree to 1.6 uHa; 2026-11-29 -93.4407464331 on the ball's own density and V_long rasters, unstationary)";
 }

@@ -526,7 +526,7 @@ void CopyAsFormat10(const H5::Group& from, H5::Group& to, bool root)
 // Löwdin carry cannot move it, and says so), and the fingerprint still lists one entry per block.
 TEST(SolidState, AVendoredFormat1StateReadsThroughTheSharedReader)
 {
-    const std::string path=std::string(DECKS_DIR)+"/states/MnO2_beta_A1AFM_r015_U0.h5";
+    const std::string path=std::string(DECKS_DIR)+"/states/MnO_AFM2_VA_sph_Shub_U0.h5";   // a 1.x file (r015 was, until its 2026-12-11 refresh)
     auto st=ReadState(path);
     ASSERT_TRUE(st) << st.Error().details;
     EXPECT_EQ(st->kind, "solid");

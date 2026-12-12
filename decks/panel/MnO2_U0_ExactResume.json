@@ -1,7 +1,8 @@
 {
  "_doc": [
-  "CONVERGENCE PANEL (doc/SCFRobustnessPlan.md §4) case 19, regime 4 (exact resume): beta-MnO2 A1AFM imposed, Gamma, control basis (decks/panel/MnO2_control.bsd), U = 0 on every channel, kT 1e-3, Null accelerator, Kerker+Pulay.  From ~/Code/qchem6-runs/MnO2/uscan/leak/resume_U0.json (2026-10-29).",
-  "Restarts from its OWN converged state r015 (24 iterations, E -93.3837082), VENDORED as decks/states/MnO2_beta_A1AFM_r015_U0.h5 (the test resolves the relative path).  Before D5 (2026-10-29) iteration 1 opened 4 mHa off the saved E and the resume took 23; fixed: 4.  NMaxIter is above the budget so a slow resume fails on the BUDGET, not the cap."
+  "CONVERGENCE PANEL (doc/SCFRobustnessPlan.md \u00a74) case 19, regime 4 (exact resume): beta-MnO2 A1AFM imposed, Gamma, control basis (decks/panel/MnO2_control.bsd), U = 0 on every channel, kT 1e-3, Null accelerator, Kerker+Pulay.  From ~/Code/qchem6-runs/MnO2/uscan/leak/resume_U0.json (2026-10-29).",
+  "Restarts from its OWN converged state r015 (24 iterations, E -93.3837082), VENDORED as decks/states/MnO2_beta_A1AFM_r015_U0.h5 (the test resolves the relative path).  Before D5 (2026-10-29) iteration 1 opened 4 mHa off the saved E and the resume took 23; fixed: 4.  NMaxIter is above the budget so a slow resume fails on the BUDGET, not the cap.",
+  "REFRESHED 2026-12-11 (lane A, controller ruling): the static V_long floor moved the fixed point to -93.3833577546; the vendored r015 is now written by its cold owner GPW_MnO2.\u0393_U_Shub_Pol_Smear_Kerker_Pulay_Anchor_Long (this deck run cold to max|dD| 1e-8, 30 iterations), refreshed only by the cp it prints.  The exact resume takes 1 iteration."
  ],
  "structure": "MnO2_beta_A1AFM",
  "schema": 2,
@@ -12,13 +13,13 @@
  "orthoTol": 1e-07,
  "imposeSymmetry": true,
  "spins": [
-   1,
-   -1,
-   0,
-   0,
-   0,
-   0
-  ],
+  1,
+  -1,
+  0,
+  0,
+  0,
+  0
+ ],
  "kmesh": [
   1,
   1,

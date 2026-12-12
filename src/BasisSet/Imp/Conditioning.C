@@ -87,6 +87,31 @@ template <class T> double MinOverlapEigenvalue(const tBasisSet<T>& bs)
     return lmin;
 }
 
+template <class T> std::optional<SingularOverlap> NumericallySingularOverlap(const tBasisSet<T>& bs)
+{
+    std::optional<SingularOverlap> worst;
+    double worstRatio=0.0;
+    ForEachBlock(bs, [&](const auto* b)
+    {
+        const auto Sh=b->Overlap();
+        const auto& S=Sh.Ref();
+        if (S.rows()==0) return;
+        using U=typename std::decay_t<decltype(S)>::ElementType;
+        const OverlapConditioning c=AnalyzeOverlap<U>(S);
+        const double floor=RoundoffEigenvalueFloor(S.rows(), c.lambdaMax);
+        if (c.lambdaMin>floor) return;
+        const double ratio=c.lambdaMin/floor;   // <= 1; the most negative is the worst
+        if (!worst || ratio<worstRatio)
+        {
+            worst=SingularOverlap{b->GetSymmetry().GetLabel(), S.rows(), c.lambdaMin, c.lambdaMax, floor};
+            worstRatio=ratio;
+        }
+    });
+    return worst;
+}
+
+template std::optional<SingularOverlap> NumericallySingularOverlap<double>(const tBasisSet<double>&);
+template std::optional<SingularOverlap> NumericallySingularOverlap<dcmplx>(const tBasisSet<dcmplx>&);
 template size_t ReportConditioning<double>(const tBasisSet<double>&);
 template size_t ReportConditioning<dcmplx>(const tBasisSet<dcmplx>&);
 template double MinOverlapEigenvalue<double>(const tBasisSet<double>&);

@@ -804,6 +804,73 @@ TEST(Deck, ASavedStateRestartsAndTheRevisionNamesItsParent)
     fs::remove_all(dir);
 }
 
+// OpenWork §3H (2026-12-12): a relative state.restartFrom PATH resolves from the DECK's directory, not the process cwd, so rundeck and
+// --check find the same state from any working directory.  The deck sits in <dir>/decks/, names "../out/states/<stem>.h5", and is
+// loaded (by a path relative to the cwd), vetted and run from an unrelated working directory.  A bare name stays a name (<out>/states/).
+TEST(Deck, ADeckRelativeRestartFromResolvesBesideTheDeckFromAnyWorkingDirectory)
+{
+    const fs::path dir=TmpDir("relrestart"), elsewhere=TmpDir("relrestart_cwd");
+    const json base={{"structure","Si_diamond"},{"basis",{{"data","SIPP_SR"}}},{"imposeSymmetry",true},{"solid",{{"densityEcut",20.0}}},
+        {"scf",{{"NMaxIter",60},{"minDeltaRhoPerElectron",1e-6},{"minDeltaE",1e-10},{"minDeltaFD","off"},{"minVirial","off"},{"minFD","off"},{"startingRelaxRo",0.3}}}};
+    json d1=base; d1["state"]={{"save","auto"}};
+    deck::RunSpec s1; deck::FromJson(d1,s1);
+    deck::Provenance pv; pv.codeVersion="t";
+    const auto r1=deck::Run(s1,pv,dir/"out");
+    ASSERT_TRUE(r1.converged) << r1.summary;
+    ASSERT_TRUE(fs::exists(dir/"out"/"states"/"Si_diamond.r001.h5"));
+
+    json d2=base; d2.erase("scf");
+    d2["schedule"]={{{"accelerator","GDM"},{"scf",base.at("scf")}}};          // a restart runs the FINAL stage; GDM starts at the answer
+    d2["state"]={{"restartFrom","../out/states/Si_diamond.r001.h5"}};
+    fs::create_directories(dir/"decks");
+    { std::ofstream(dir/"decks"/"d.json")<<d2.dump(); }
+    json bare=base; bare["state"]={{"restartFrom","Si_diamond.r001"}};
+    { std::ofstream(dir/"decks"/"bare.json")<<bare.dump(); }
+
+    struct Cwd { fs::path was=fs::current_path(); ~Cwd() { fs::current_path(was); } } restore;   // the test's cwd, restored on any exit
+    fs::current_path(elsewhere);
+    const fs::path deckFromHere=fs::relative(dir/"decks"/"d.json", elsewhere);
+    ASSERT_TRUE(deckFromHere.is_relative());
+    const json payload=deck::LoadDeck(deckFromHere,"t");
+    EXPECT_EQ(fs::path(payload["state"]["restartFrom"].get<std::string>()), (dir/"out"/"states"/"Si_diamond.r001.h5").lexically_normal())
+        << "resolved beside the deck";
+    EXPECT_EQ(deck::LoadDeck(dir/"decks"/"bare.json","t")["state"]["restartFrom"], "Si_diamond.r001") << "a bare name stays a name";
+
+    deck::RunSpec s2; deck::FromJson(payload,s2);
+    const deck::VetReport v=deck::Vet(s2, elsewhere/"out");
+    for (const std::string& n : v.notes) EXPECT_EQ(n.find("no saved state"), std::string::npos) << "--check found the state: " << n;
+    const auto r2=deck::Run(s2,pv,elsewhere/"out");
+    ASSERT_TRUE(r2.converged) << r2.summary;
+    EXPECT_NEAR(*r2.energy,*r1.energy,1e-8) << "the restart read the deck-relative state";
+    fs::current_path(restore.was);
+    fs::remove_all(dir); fs::remove_all(elsewhere);
+}
+
+// OpenWork §3J (2026-12-12, the eps_route campaign): LiF rocksalt on VALENCE_LOWQ_VA at the solid's default ortho (plain Cholesky) has a
+// NUMERICALLY SINGULAR S at Gamma (lambda_min -6.6e-11, under its roundoff floor n eps lambda_max ~2e-13) and died in the seed's Cholesky
+// with a raw "Decomposition of non-positive-definite matrix failed".  It is REFUSED at setup now (policy BasisConditioning), before the
+// seed, naming lambda_min and the deck keys that cure it; the record files the refusal.
+TEST(Deck, ANumericallySingularOverlapOnTheDefaultOrthoIsRefusedWithItsCure)
+{
+    const fs::path dir=TmpDir("singular_S");
+    const json d={{"structure",{{"name","LiF_rocksalt"},
+                                {"lattice",{{"vectors_bohr",{{0,3.80765,3.80765},{3.80765,0,3.80765},{3.80765,3.80765,0}}}}},
+                                {"atoms",{{{"el","Li"},{"frac",{0,0,0}}},{{"el","F"},{"frac",{0.5,0.5,0.5}}}}},
+                                {"pp","gth-lda-valence"}}},
+                  {"spin","UnPolarized"},{"imposeSymmetry",true},{"seed","IonicSAD"},{"kmesh",{2,2,2}},
+                  {"basis",{{"data","VALENCE_LOWQ_VA"},{"angular","spherical"}}},{"mesh",{{"cellKind","Uniform"}}},
+                  {"scf",{{"NMaxIter",100},{"minDeltaRhoPerElectron",1e-7}}},{"accelerator","Null"}};
+    deck::RunSpec spec; deck::FromJson(d,spec);
+    deck::Provenance pv; pv.codeVersion="t";
+    const auto r=deck::Run(spec,pv,dir);
+    EXPECT_FALSE(r.converged);
+    for (const char* want : {"REFUSED (policy BasisConditioning)", "numerically singular", "lambda_min -", "To fix this",
+                             "basis.autoTrim true with an orthoTol > 0", "ortho CholeskyPivoted"})
+        EXPECT_NE(r.summary.find(want), std::string::npos) << want << " in: " << r.summary;
+    EXPECT_EQ(json::parse(std::ifstream(r.revision)).at("results").at("refused").at("policy"), "BasisConditioning");
+    fs::remove_all(dir);
+}
+
 // ---- D-ENV 6d.2: postSCF actions: JSON, pre-flight validation, and a real run ----
 TEST(Deck, PostSCFRoundTripsAndIsStrict)
 {

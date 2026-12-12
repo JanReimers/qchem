@@ -366,7 +366,15 @@ constexpr double kO2PulayCutoffFactor=12.75;
 //! IS cf 16's top level); against a truly larger ball cf 8 reads 1.67e-4 Ha.  On the climb's 12.75 (effective 25.5, 8.5e-7) the panel case
 //! and the pilot agree to 7e-13.  Against CP2K's converged -29.998767 (120/240 Ha): 11.6 uHa, was 0.121 mHa -- toward the oracle, so the
 //! 0.12 mHa "auto densityEcut residual" above was this coincident ball.
-constexpr double kO2PulayE=-29.9987785737;
+//! RE-JUDGED 2026-12-11 (lane A, pin 10; the static V_long route's quadrature floor on the absolute pair bound): -29.9988878897 ->
+//! -29.9988901527 (-2.26 uHa).  The independent route on an O2_box16 deck (vlocEps + pairRoutingEps 1e-12, at its converged D) reads the new
+//! code 54 nHa off: the old relative floor left V_long lean by ~2.3 uHa.  ~/Code/qchem6-runs/anchors/lane-a-pairrouting/judge/o2box.log.
+//! MERGED 2026-12-12 (land66 + lane A, pin 10): the two moves do NOT add (-2.26 uHa on cf 8, +9.6 uHa on cf 12.75): the floor lifts other
+//! V_long pairs on the larger ball.  Merged -29.9987690097 (13 iterations).  At its converged D every pair on the finest level (pairRoutingEps
+//! 1e-300, which also floors the static route) reads -5.7 nHa, max|dH| 3.1e-9; a cold run at vlocEps 1e-12 reads -29.9987670708 (1.9 uHa,
+//! inside the stated vlocEps 1e-6).  Lane B's -29.9987785737 carried the lean static floor.  ~/Code/qchem6-runs/anchors/lane-a-pairrouting/
+//! merge67/o2judge{,3}.log.  Against CP2K's converged -29.998767: 2.0 uHa (was 11.6).
+constexpr double kO2PulayE=-29.9987690097;
 //! The V_loc long routing tolerance the pilot's target derives (GridAccuracy::VlocEps, eps/10): the panel case states it too.
 constexpr double kO2PulayVlocEps=1e-6;
 } // namespace

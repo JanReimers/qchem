@@ -578,7 +578,11 @@ TEST(GPW_MnO, Γ_Shub_Pol_Smear_IonicSAD_eqSAD_Long)
     // to 0.01 uHa, so neither interacts with the other.  The run itself shows it: it converges on (40,L29) to -61.3031168554, this
     // lane's routing anchor to the last digit (15 iterations), and the energy pilot's (80,L35) re-convergence lands here (5 iterations).
     // ~/Code/qchem6-runs/anchors/lane-a-pin10/v4_eqsad.log.
-    EXPECT_NEAR(R->Energy(), -61.3031871333, 1e-7) << "the SAD anchor's state (measured 2026-11-02, re-judged 2026-11-10, 2026-11-22, 2026-11-24, 2026-11-25)";
+    // RE-JUDGED 2026-12-11 (lane A, pin 10; the static V_long route's quadrature floor on the absolute pair bound): -61.3031871333 ->
+    // -61.3031837464 (+3.39 uHa); the free twin (decks/MnO_AFM2_free.json) lands on the same value.  Pin 10's independent route, that deck
+    // with vlocEps + pairRoutingEps 1e-12: -61.30318372, 0.03 uHa from the new value, 3.4 uHa from the old (the old static floor left V_long
+    // lean).  ~/Code/qchem6-runs/anchors/lane-a-pairrouting/judge2/mno_free_tight.log.
+    EXPECT_NEAR(R->Energy(), -61.3031837464, 1e-7) << "the SAD anchor's state (measured 2026-11-02, re-judged 2026-11-10, 2026-11-22, 2026-11-24, 2026-11-25, 2026-12-11)";
     ASSERT_FALSE(trace.rows.empty());
     EXPECT_GT(std::abs(trace.rows.back().order), 4.0) << "the AFM order survives the ionic seed (measured 4.459, = SAD's)";
 }
@@ -904,7 +908,9 @@ TEST(GPW_MnO, Γ_Pol_Smear_Kerker_Pulay_Converges_Panel_Long)
     const auto o=qchem::panel::Run(deck, 19, "MnO AFM-II FREE, the banked Kerker+Pulay recipe (regime 2; 15 measured, 2026-10-29 panel baseline)");
     ASSERT_TRUE(o.run.converged) << o.run.summary;
     ASSERT_TRUE(o.run.energy);
-    EXPECT_NEAR(*o.run.energy, -61.3031871331, 1e-5) << "the AFM-II fixed point of the imposed arm (re-banked 2026-11-25, re-judged 2026-11-26)";
+    // RE-JUDGED 2026-12-11 (lane A, pin 10): -61.3031871331 -> -61.3031837 on this lane's panel (+3.40 uHa), the imposed arm's move to the
+    // digit; judged there (the static V_long floor, the tight route 0.03 uHa away).
+    EXPECT_NEAR(*o.run.energy, -61.3031837464, 1e-5) << "the AFM-II fixed point of the imposed arm (re-banked 2026-11-25, re-judged 2026-11-26, 2026-12-11)";
 }
 
 
@@ -1014,13 +1020,18 @@ TEST(GPW_MnO, k222_Uni_Shub_Pol_Smear_Kerker_Pulay_Anchor_Long)   // ~3.5 min se
     // route, the D-aware screen two decades tighter (solid.tolerances.densityEps 1e-12): full mesh -61.3325914319, fold -61.3325914297,
     // 2.2e-9 apart.  Each default sits its own screen error below that (full -6.41e-7, fold -3.49e-7; the fixed-D screening dE reads
     // -6.409e-7 / -3.488e-7), so the screen rules on the k-summed |P(R)| differently on the folded blocks, and the fold is the CLOSER.
-    EXPECT_NEAR(R->Energy(), -61.3325917785, 1e-7) << "the cold k222 uniform anchor";
+    // RE-JUDGED 2026-12-11 (lane A, pin 10; the static V_long route's quadrature floor on the absolute pair bound): -61.3325920728 ->
+    // -61.3326010439 (-8.97 uHa, 17 iterations as before), 5e-10 from the fixed-D twin's E1 at the vendored D, so the twin's judgement is
+    // this anchor's: the independent route (vlocEps + pairRoutingEps 1e-12) reads the new value 3.97 uHa high, the old one 12.9 uHa.
+    // MERGED 2026-12-12 (land67 + lane A): the two moves ADD, -61.3325917785 - 8.96 uHa = -61.3326007364 (17 iterations), the fold's
+    // value under the static V_long floor; at the folded state the fixed-D twin's E1 agrees to 5e-10 (its judgement below).
+    EXPECT_NEAR(R->Energy(), -61.3326007364, 1e-7) << "the cold k222 uniform anchor";
     qchem::panel::PrintRefresh(kMnOUniState, written);
     // THE ROUTES at the converged D (the twin's pins leave them here): measured 2026-11-29 routing dE -5.5e-9, screening dE -6.4e-7.
     // The screen is ungated: it has no stated energy bound, and per-block collocation reads 4.5e-8 against the same floor (OpenWork §3
     // "Tier escapes"), so it is printed for the pin-10 re-judge.
     const auto routes=qchem::fixedD::AuditRoutes(*calc);
-    EXPECT_LT(std::fabs(routes.routingΔE), qchem::fixedD::kRoutingDelivered) << "the pair routing against every pair on the finest level";
+    EXPECT_LT(std::fabs(routes.routingΔE), qchem::fixedD::RoutingDelivered(/*MnO AFM-II: 2 Mn + 2 O*/4)) << "the pair routing against every pair on the finest level";
 }
 
 TEST(GPW_MnO, k222_Uni_Shub_Pol_Smear_Saved_FixedDHoldsItsAnchor)
@@ -1033,10 +1044,18 @@ TEST(GPW_MnO, k222_Uni_Shub_Pol_Smear_Saved_FixedDHoldsItsAnchor)
     const auto p=qchem::fixedD::MeasureDeck(deck, {}, /*withRoutes*/false);
     // RE-PINNED 2026-12-11 (lane H): the state was refreshed onto the magnetic k-fold (4 blocks; the owner's re-judge above, pin 10), and
     // E1 is the owner's new E to 1e-10.  [F,D] at the folded state reads 5.6841e-8.
-    EXPECT_NEAR(p.E1, -61.3325917785, 1e-8) << "the first iterate's energy at the vendored D";
+    // RE-JUDGED 2026-12-11 (lane A, pin 10; the static V_long route's quadrature floor on the absolute pair bound): E1 -61.3325920728 ->
+    // -61.3326010434 (-8.97 uHa).  The independent route at the same D (gpwprobe routing-audit, vlocEps + pairRoutingEps 1e-12) reads the new
+    // value 3.97 uHa high and so the old one 12.9 uHa: a correction; the 4 uHa left is this deck's vlocEps (accuracy 0: the no-target 1e-5).
+    // The state is no longer the new Hamiltonian's fixed point, so [F,D] at it rose 5.0e-8 -> 3.9e-5; not refreshed (the claim is the pin).
+    // MERGED 2026-12-12 (land67 + lane A): at lane H's folded state E1 -61.3325917785 -> -61.3326007359 (-8.96 uHa, the same floor move);
+    // at that D every pair on the finest level (pairRoutingEps 1e-300) reads -6.7 nHa, and vlocEps + pairRoutingEps 1e-12 3.97 uHa (as before
+    // the fold: the deck's no-target vlocEps 1e-5).  ~/Code/qchem6-runs/anchors/lane-a-pairrouting/merge67/mno_uni_k222.audit.log.
+    EXPECT_NEAR(p.E1, -61.3326007359, 1e-8) << "the first iterate's energy at the vendored D";
     // [F,D] 5.0161e-8 measured (the state's max|dD| 1e-8 convergence); a weak detector beside E1 (the routing revert moved it 0.07%).
     // Re-measured 2026-12-06 (lane A, exact resume row 1 measured at D_out, OpenWork [G7]): an exact resume's first row now reads
     // [F[D_out],D_out], one diagonalisation past the vendored D, where it read F[D_in] against the restored orbitals, 5.0224e-8.  The
     // MEASURE changed, not the state: E1 is unmoved.
-    EXPECT_NEAR(p.FD1, 5.684135e-8, 1e-3*5.684135e-8) << "the first iterate's [F,D] one diagonalisation past the vendored D";
+    // Merged (land67 + lane A): 1.175466e-4 at lane H's folded state, which is not the floor's fixed point (not refreshed, as above).
+    EXPECT_NEAR(p.FD1, 1.175466e-4, 1e-3*1.175466e-4) << "the first iterate's [F,D] one diagonalisation past the vendored D";
 }

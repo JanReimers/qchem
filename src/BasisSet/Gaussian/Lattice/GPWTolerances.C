@@ -112,8 +112,9 @@ struct GPWTolerances
     double relCutoffSafety = kRelCutoffSafety;
     //! The pair->level ROUTING tolerance: a pair of product exponent p goes to the coarsest level of cutoff >= \c PairRoutingEcut(p,
     //! pairRoutingEps) (the field floor aside).  Bound on the molecular basis with the other pair-loop tolerances (its \c PairLevel reads
-    //! it) and printed by the ladder's pairRule report row; the raster cap (PairCap) is still the relative rule, deliberately conservative.
-    //! Default: the calibration \c kPairRoutingEps.
+    //! it) and printed by the ladder's pairRule report row.  The same bound floors the static field's (V_long) route, sizes the coarse
+    //! levels' rasters (PairCap; the reference level keeps the relative cap, it carries the uniform XC feed) and ends the ladder at the
+    //! coarsest level a pair can use (2026-12-11).  Default: the calibration \c kPairRoutingEps.
     double pairRoutingEps = kPairRoutingEps;
     //! The ABSOLUTE pair->level rule kappa (Ha per unit pair exponent) of the local-PP sweeps: every pair's spectral tail is
     //! bounded by e^{-kappa/2} independent of the field's sharpness.  30 Ha (e^{-15}) is CP2K's REL_CUTOFF 60 Ry; 60 is the

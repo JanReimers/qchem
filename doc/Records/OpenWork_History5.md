@@ -5032,6 +5032,25 @@ Row (as it stood):
 · **A MOLECULE run spends 4.5 % of its samples in the lattice fold's hash lookup** (lane S 2026-12-10, the TeF6 3C profile; controller-filed).  `M_DFT.TeF6_PP_Spherical_Converges_Long` (serial, perf 499 Hz, 23.1 s before L3): `Symmetry::Lattice_3D::PointIndex::Find` 4.55 % self plus ~1 % in its `unordered_map` nodes -- in a molecule, where no lattice exists; probably the XC mesh's invariant-point fold (the octahedral TeF6 mesh is built 5 times: "setup: molecular XC mesh build" x5, 1.98 s).  After L3 (15.9 s) the share is ~6.5 %.  Next: attribute the calls (perf -g with the mesh-build bucket), then a sorted / spatial index or one fold per mesh build · profile `~/Code/qchem6-runs/TeF6/lane-s-3c/base.perf.data`
 
 Verdict.  Attributed with perf -g (TeF6 serial, 499 Hz, 8037 samples): 8.6 % of the run in `PointIndex` (Find 7.2 % self, hash nodes 1.4 %), 94 % of it under `MeshMaker::Make`, i.e. the molecular mesh's invariance check (`MeshFactory.C`, every point under every op: 5 builds, 241k points x 8 ops, ~1.9M queries at ~0.75 us).  Not a fold and not a lattice: the index is the fold's matcher, reused by the mesh.  The cost was the storage: an `unordered_map<Key, vector<long>>`, a node and a heap block per point (each point its own bucket at the mesh's match tolerance), two cache misses per query.  Fix (06eecba5b): the buckets are runs of one array sorted by key and then index (points copied in that order), found through an open-addressing slot table (load <= 1/2, linear probe); the same nearest-within-tol rule and the same lowest-index tie, so every caller gets the same answer.  Measured (box at load 16, so judged by share, not wall): the index 8.6 % -> 2.3 % of samples; the mesh-build bucket 3.33 s of 23.6 s (14 %) -> 0.44 s of 8.7 s (5 %); Etot -153.4149661057 bit-identical.  Gates: the 99 Fold / PointIndex / invariant-mesh tests.  Not done: the periodic `TorusIndex` (Imp/Fold.C) keeps the same `unordered_map` of vectors; it was not in this profile.  Found alongside: the pilot rebuilds the same mesh (new §4 row).  Runs: `~/Code/qchem6-runs/TeF6/lane-s-foldfind/` (base/new perf data and outputs).
+
+## ✅ The raster cap and V_long's static pair levels move onto the absolute pair bound (lane A, 2026-12-11, lane-a-pairrouting fee5338df + 9c4bc67dd)
+
+Row (as it stood):
+
+| **The raster cap and V_long's static pair levels still use the RELATIVE pair rule** (lane A, 2026-11-24; an efficiency lever) | `PairCap` (the ladder's raster sizing) and `StaticFieldPairLevels` keep s·ecut₀·p/2α_max: conservative (over-provisioned rasters, more coarse levels than the absolute routing fills), so no number is wrong.  Under the absolute bound the coarse levels below 2 p_min ln(1/ε) receive no pairs | measure what the absolute bound saves in the raster sizes and the level count (NaF k222, TiO2, MnO), then move both onto `PairRoutingEcut` with a pin-10 check · `RasterLadder.C`, `PG_Cart_MnD/Evaluator.C` |
+
+Verdict.  MEASURED FIRST (`~/Code/qchem6-runs/anchors/lane-a-pairrouting/`): the row's premise ("conservative, so no number is wrong") was half
+right.  The CAP and the level count are accuracy-neutral (with the static floor reverted, Si / NaF / beta-MnO2 read the old energies to the
+last digit); the STATIC FLOOR was not conservative but LEAN: against the tight independent route (vlocEps + pairRoutingEps 1e-12, on which
+old and new code agree to < 1e-9) the old floor left Si k222 738 nHa off, NaF k222 2.26 uHa, beta-MnO2 r015 28.7 uHa, Si Gamma on the
+deck defaults 13.8 uHa, MnO k222 uniform 12.9 uHa; the new code reads 17 nHa, 10 nHa, 0.15 uHa, 9 nHa, 3.97 uHa (the last is that deck's
+no-target vlocEps 1e-5).  One LOSS: beta-MnO2 dD on x-0 (minimum) rasters at a stated vlocEps 1e-7, 2.2 -> 15.9 uHa (vlocEps 1e-12 alone:
+0.68 uHa) -- the floor lifts V_long pairs onto a level whose x-0 raster aliases them; accepted as that deck's raster choice (controller).
+What landed: PairCap on the COARSE levels = ecut / (2 ln(1/eps)) (the reference level keeps the relative cap: it carries the uniform XC
+feed and every stated x is measured against it); the ladder ends at PairRoutingEcut(2 alpha_min); the static route floors each pair at
+PairRoutingEcut(p, pairRoutingEps).  Empty coarse levels go: Si 3 -> 2 levels, NaF 5 -> 3, r015 6 -> 3 (its 18 Ha raster N 32 -> 15);
+serial wall Si 12.5 -> 10.9 s, NaF 38.6 -> 35.8 s, r015 224 -> 172 s.  Short tier: 160 movers vs land62, each family judged against the
+route (Si +0.82, NaF +2.29, Al +1.94, O2 box -2.27 uHa, MnO uniform FixedD -8.97 uHa ... all toward it).  Instrument: `gpwprobe routing-audit`.
 ## ✅ The current SCF iterate's density cannot be sampled mid-run (closed 2026-12-10, lane G)
 
 The row as it stood (user GUI pass, 2026-11-02): the user wants a 'grab 3D plot data' button during a run; the observer's IterationRow carries the energy breakdown but no density, and (restated 2026-11-19) since P5 (6169fbc03) every kind runs Setup → Prepare → Converge, so a handle exists mid-run; what is missing is the observer offering the iterate's density Next action then: the observer callback (compute thread, the same safe point as run control) offers the CURRENT iterate's density as a sampleable field; the binding samples it only on request (~2 s per grid); molecules and solids alike.  Design together with the §2 run-control row (same poll point) and the molecular Build row (Build→Run gives the handle) · lane G's note
@@ -5362,3 +5381,18 @@ the OH⁻ spherical gate restored).  Not bit-identical to the per-element FourC:
 (UTGaussian_BS): `M_ERI4Blocks.TheSphericalBlockedJAndKAreTheElementwiseOnes_{Segmented,GeneralContraction}` (H2O2 dzvp, TiH dzvp, OH
 MOLOPT: sampled J and K against the per-element FourC loops, max|Δ| ≤ 3.6e-15 of the largest integral, bound 1e-14) and
 `TheSphericalThreadedFillsAreTheSerialOnes` (self and cross-block, 4 workers, bit for bit).
+
+
+## Closed 2026-12-12 (lane A)
+
+### restartFrom deck-relative
+
+| **A deck-relative `state.restartFrom` path reads "no saved state"** (lane A, 2026-12-12, the ε_route campaign; controller: file it) | `deck::Run` (`src/Calculation/Imp/Deck.C`, the restartFrom block before `WriteRevision`) takes anything with a '/' or an .h5 suffix as a path and tests `fs::exists(r)` as written, so a relative path resolves against the PROCESS cwd, not the deck's directory; `deck::Vet` (the `--check` note) does the same.  A campaign deck in `~/Code/qchem6-runs/anchors/lane-a-epsroute/` naming `../../../<Material>/states/<x>.h5` was refused when rundeck ran from elsewhere (an absolute in-repo path is refused by its own rule, correctly), so the NiO / MnO2 round-2 restart records were never made | decide the rule (resolve a relative path against the deck's directory, as `basis.file` should too, and say so in the refusal), apply it in Run and Vet alike, gate: a deck run from another cwd restores its deck-relative state · `doc/InputDeck.md` (restartFrom), side-session notes `lane-a-epsroute-campaign.md` |
+
+CLOSED by 79a36d153: `deck::LoadDeck` resolves a relative restartFrom PATH from the deck's directory (a bare name stays `<out>/states/<name>.h5`); rundeck's Run and --check both read the loaded payload.
+
+### singular S refusal
+
+| **LiF rocksalt on VALENCE_LOWQ_VA at the default orthoTol ends in a raw exception, not an Outcome** (lane A, 2026-12-12, the ε_route campaign; controller: file it) | a user-reachable deck (basis VALENCE_LOWQ_VA, no `solid.orthoTol`, no `basis.autoTrim`) dies with "Decomposition of non-positive-definite matrix failed": a throw from the Cholesky of S, where the run should REFUSE with a reason naming the conditioning (λ_min, `solid.orthoTol` > 0 with `basis.autoTrim:true`, or the pivoted-Cholesky route) -- priority 3, the burden on the code.  The campaign ran LiF on another basis instead | reproduce from the campaign deck, find where the plain Cholesky is reached without the `PivotedCholeskyDrops` detector's verdict, and turn it into a setup refusal (Outcome) carrying λ_min and the deck keys that cure it; gate: the same deck is refused with that reason · side-session notes `lane-a-epsroute-campaign.md` (LiF) |
+
+CLOSED by 79a36d153: policy BasisConditioning in `SolidCalculation::BuildPoint` (before the seed); the bound is `BasisSet::RoundoffEigenvalueFloor` (n eps lambda_max, rigorous, no calibration).  LiF/VA reads lambda_min -6.558e-11 at Gamma (27 functions) against a floor of 2.16e-13.
