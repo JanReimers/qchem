@@ -35,6 +35,9 @@ TEST(AuditFootprint, TheByteCountIsTheTablesAndFieldsPerBlock)
     s.spinChannels=2;
     EXPECT_DOUBLE_EQ(CountAuditBytes(s).rasterFields, 2.0*b.rasterFields) << "one raster field per block AND spin channel";
     EXPECT_DOUBLE_EQ(CountAuditBytes(s).phiTables, b.phiTables) << "the Phi tables are the basis's, not a spin channel's";
+    s.tablesPerFunction=4;   // a GGA: Phi and its three gradient tables (LiCoO2 PBE's L77 rung was admitted at a quarter of its tables)
+    EXPECT_DOUBLE_EQ(CountAuditBytes(s).phiTables, 4.0*b.phiTables);
+    EXPECT_DOUBLE_EQ(CountAuditBytes(s).rasterFields, 2.0*b.rasterFields) << "the raster fields are not tables";
 }
 
 TEST(AuditFootprint, TheEstimateCombinesTheCountAndTheCalibrationInOnePlace)

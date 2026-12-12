@@ -2490,6 +2490,10 @@ AuditReferenceSize SolidCalculation::SizeOnRasters(const std::string& name, doub
         }
     }
     z.spinChannels = S.Polarized() ? 2 : 1;
+    // A GGA collocates Phi and its three gradient tables on the mesh (the run's door, MakeGGAOrbitalTablesChooser, counts them alike)
+    const RunOptions& opts=S.opts;
+    const bool gga=qchem::Hamiltonian::IsDFT(*opts.model) && qchem::Hamiltonian::ConsumesDensityGradient(qchem::Hamiltonian::ModelToXC(*opts.model));
+    z.tablesPerFunction = gga ? 4 : 1;
     return z;
 }
 
@@ -2976,7 +2980,23 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
             }
             else
             {
-                if (climb.raises>0) quadratureMeshNext=climb.mesh;
+                // THE RAISE ADMITS THE RUN IT PICKS (controller ruling 2026-12-11: "a raise admits the run-side table footprint of the rung
+                // it picks, as REFUSE ON RESOURCES, at the point of raising, before building").  The re-convergence rebuilds the run's
+                // Hamiltonian on the raised mesh BESIDE the one it holds, as a reference is built, so the same door judges it: LiCoO2 PBE k222
+                // re-converged on L77 for an hour, then its GGA tables (9.8 GB) were refused against 2.2 GB.
+                if (climb.raises>0)
+                {
+                    if (auto r=AdmitReference(SizeReference("run on the raised XC mesh "+BeckeName(climb.mesh), itsImp->setup->opts.solid.tolerances, 1.0, &climb.mesh),
+                                              "Becke climb raise, pilot round "+std::to_string(round), kPilotEscape))
+                    {
+                        std::cout<<tag<<"round "<<round<<"  REFUSED ON RESOURCES at the Becke climb's raise to "<<BeckeName(climb.mesh)
+                                 <<": the pilot stops here, NOT SETTLED -- "<<r->Summary()<<std::endl;
+                        rounds.push_back({{"round",round},{"rasters",RasterName(t)},{"terms",terms},{"refused",Describe(r->footprint, r->room)}});
+                        itsImp->resourceRefusal=std::move(*r);
+                        break;
+                    }
+                    quadratureMeshNext=climb.mesh;
+                }
                 if (climb.end==qcMesh::BeckeClimbResult::End::AxisEnd) xcLadderEnd=climb.why;
                 // POLICY QuadratureMeshAngularUnaudited (lane S 2026-12-03): a climb whose angular axis ran out -- a site without the invariant rule at
                 // the next degree (MnO's 12-op site past 53), or the ladder's end -- keeps the mesh it has and says, by name, that the angular
