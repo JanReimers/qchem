@@ -15,7 +15,7 @@ import qchem.BasisSet.AoLMultipletSource;           // FunctionName: the audit's
 import qchem.BasisSet.Conditioning;            // ReportConditioning, MinOverlapEigenvalue
 import qchem.BasisSet.G_FieldEvaluator;           // G_RasterTransform: the XC sampler audit evaluates rho[D] at L0's own voxels
 import qchem.RasterPilotXC;                    // UniformXCDemand: the uniform XC term's two-arm demand (L0 / rho)
-import qchem.RasterPilotBall;                  // BallClimb: the density ball's climb at a fixed D (B1) and its measured step (B2)
+import qchem.RasterPilotBall;                  // BallClimb (the ball's calibrations) and BallClimbClient: the density ball's climb on qchem.Climb (B1 + B2)
 import qchem.BasisSet.Orbital_1E_IBS;          // Real_OIBS / Complex_OIBS (the per-irrep bases to iterate)
 import qchem.Pseudopotential.Set;             // PseudopotentialSet -- the run's chosen pseudopotential, resolved once by SolidSetup::Resolve
 import qchem.Pseudopotential.GTH_Potentials;  // MakeMultiSpeciesLocal -- the local the ladder is sized for (the Hamiltonian's own builder)
@@ -3285,31 +3285,51 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
                 };
                 // Effective ball e: the smallest ball reaching it, against the built ball reaching the nearest LARGER effective ball (else the
                 // one reaching twice it), both on the pair's rasters.
-                const BallClimb::Reader read=[&](double e) -> std::optional<BallReading>
+                // THE CLIMB IS qchem.Climb's (V-PILOT-CLIMB step 4): one MeasuredRate axis, the effective ball, under BallClimb's named
+                // calibrations (BallClimb::Rules).  The pilot's three doors on its references: a proposal REALIZED as the effective ball its
+                // smallest cutoffFactor reaches; a probe's REFERENCE, the built ball reaching the nearest LARGER effective ball (else the one
+                // reaching twice it); the READ, both built on the pair's rasters.
+                std::map<double, double> ballOfReference;   // the cutoffFactor behind each reference the climb chose, keyed by its effective ball (a value)
+                const BallClimbClient::Realize_ realize=[&](double e){return EffectiveBall(BallForEffective(e)/c0);};
+                const BallClimbClient::Reference_ reference=[&](double ec)
                 {
-                    const double c=BallForEffective(e), ec=EffectiveBall(c/c0);
                     double above=0.0, eAbove=0.0;
                     for (const BallRef& r : refs)
                         if (r.effective>ec*(1.0+BallClimb::kCoincident) && (eAbove==0.0 || r.effective<eAbove)) {above=r.ball; eAbove=r.effective;}
                     if (eAbove==0.0) {above=BallForEffective(2.0*ec); eAbove=EffectiveBall(above/c0);}
+                    ballOfReference[eAbove]=above;
+                    return eAbove;
+                };
+                const BallClimbClient::Read_ read=[&](double ec, double eAbove) -> std::optional<double>
+                {
+                    const double c=BallForEffective(ec), above=ballOfReference.at(eAbove);
                     const BallRef* B=build(above, c);
                     const BallRef* A=B ? build(c, above) : nullptr;
                     if (!A) return std::nullopt;
-                    return BallReading{ec, eAbove, distance(*A, *B)};
+                    return distance(*A, *B);
                 };
+                BallClimbClient client(realize, reference, read, eeeScale);
+                const BallReading first{refs[0].effective, refs[1].effective, distance(refs[0], refs[1])};
                 rpt::json probes=rpt::json::array();
-                const BallClimb::Result C=BallClimb::Climb({refs[0].effective, refs[1].effective, distance(refs[0], refs[1])}, est, read, target, eeeScale,
-                    [&](const BallClimb::Probe& p)
-                    {
-                        const BallReading& r=p.reading;
-                        std::cout<<tag<<"round "<<round<<"  "<<std::setw(24)<<std::left<<"  ball climb"<<std::right<<" delivered "<<std::scientific<<std::setprecision(3)
-                                 <<r.d<<" [Eee] (tail estimate "<<p.tailEstimate<<(p.roundoff ? ", at roundoff" : "")<<") on effective ball "<<std::defaultfloat<<r.c1
-                                 <<" (cutoffFactor "<<BallForEffective(r.c1)<<") against "<<r.c2<<" (cutoffFactor "<<BallForEffective(r.c2)<<")  "<<(p.meets ? "meets" : "OVER")<<"  -- "<<p.why<<std::endl;
-                        probes.push_back({{"ball",BallForEffective(r.c1)},{"effectiveBall",r.c1},{"against",BallForEffective(r.c2)},{"effectiveAgainst",r.c2},{"delivered",r.d},{"tailEstimate",p.tailEstimate},{"roundoff",p.roundoff},{"why",p.why},
-                                          {"rate",p.rate}});
-                    });
+                const ClimbResult R=Climb(client, ClimbPoint{first.c1}, BallClimb::Rules(target), {}, client.Seed(first, est), [&](const ClimbStep& p)
+                {
+                    if (p.seeded) return;   // the round's own pair, read above
+                    const double c1=p.rung[0], c2=p.reference[0];
+                    std::cout<<tag<<"round "<<round<<"  "<<std::setw(24)<<std::left<<"  ball climb"<<std::right<<" delivered "<<std::scientific<<std::setprecision(3)
+                             <<p.delivered<<" [Eee] (tail estimate "<<p.tailEstimate<<(p.atRoundoff ? ", at roundoff" : "")<<") on effective ball "<<std::defaultfloat<<c1
+                             <<" (cutoffFactor "<<BallForEffective(c1)<<") against "<<c2<<" (cutoffFactor "<<BallForEffective(c2)<<")  "<<(p.over ? "OVER" : "meets")<<"  -- "<<p.why<<std::endl;
+                    probes.push_back({{"ball",BallForEffective(c1)},{"effectiveBall",c1},{"against",BallForEffective(c2)},{"effectiveAgainst",c2},{"delivered",p.delivered},{"tailEstimate",p.tailEstimate},{"roundoff",p.atRoundoff},{"why",p.why},
+                                      {"rate",p.rate}});
+                });
+                const struct
+                {
+                    double next, lastOver, lastOverMiss, predictedTail;
+                    bool   settled, refused;
+                    std::optional<RateTail> model;
+                    std::string why;
+                } C{R.point[0], R.lastOver, R.lastOverMiss, R.predictedTail, R.end==ClimbResult::End::Settled, R.end==ClimbResult::End::Refused, R.model, R.why};
                 // Settled: re-converge at the ball that met.  Out of probes: at the next proposal, and go on next round.  REFUSED on resources
-                // (controller ruling 2026-12-05): at the proposal, UNCERTIFIED -- never left at the ball read over (BallClimb::Climb says why).
+                // (controller ruling 2026-12-05): at the proposal, UNCERTIFIED -- never left at the ball read over (qchem.Climb's rule 5).
                 const double cNext=BallForEffective(C.next), cLastOver=BallForEffective(C.lastOver);   // the climb's effective balls, as cutoffFactors
                 ballNext=cNext;
                 std::ostringstream decided, why;

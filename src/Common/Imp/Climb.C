@@ -91,25 +91,19 @@ std::vector<double> Chain(double d, const ClimbStep& s)
 bool LastAtRoundoff(const ClimbStep& s) {return s.further.empty() ? s.beyondAtRoundoff : s.further.back().atRoundoff;}
 double Sum(const std::vector<double>& c) {double t=0.0; for (double x : c) t+=x; return t;}
 
-//! A MeasuredRate axis's next probe, and why.
-struct Proposal
-{
-    double c=0.0;
-    std::optional<RateTail> model;
-    std::string why;
-};
+using Proposal=RateProposal;
+} // namespace
 
-//! The next probe from \a readings above \a lastOver: with a rate, margin x the need clamped to [minStep x lastOver, 2 x lastOver] and never
-//! past 2 x the need; without one, 2 x lastOver.  Rounded UP to the rules' quantum.
-Proposal Propose(const std::vector<RateReading>& readings, double lastOver, const ClimbRules& rules)
+RateProposal ProposeRate(const std::vector<RateReading>& readings, double lastOver, const ClimbRules& rules)
 {
-    Proposal p;
+    RateProposal p;
     const std::optional<RateTail> model=LatestRateTail(readings);
     const double lo=rules.rateMinStep*lastOver, hi=2.0*lastOver;
     if (model)
     {
         p.model=model;
         const double need=model->Need(rules.target);
+        p.need=need;
         const double want=rules.rateMargin*need;
         p.c=std::clamp(std::min(want, 2.0*need), lo, hi);
         std::ostringstream os;
@@ -125,6 +119,9 @@ Proposal Propose(const std::vector<RateReading>& readings, double lastOver, cons
     if (rules.rateQuantum>0.0) p.c=std::ceil(p.c/rules.rateQuantum-1e-9)*rules.rateQuantum;
     return p;
 }
+
+namespace
+{
 
 //! One climb: the engine's state over its axes, kept between the per-axis climbs of a PerAxis stop (each pair measured once).
 struct Engine
@@ -143,6 +140,8 @@ struct Engine
     std::optional<Proposal> lastProposal;              // the MeasuredRate axis's last proposal (the raise it led to)
 
     std::string Name(const ClimbPoint& p) const {return client.Name(p);}
+    const std::function<void(const ClimbStep&)>* onStep=nullptr;
+    void Record(const ClimbStep& step) {out.steps.push_back(step); if (onStep && *onStep) (*onStep)(out.steps.back());}
 
     //! The distance, each pair once; nothing when the client refused it (out.refusal says why).  THROWS on an empty certificate.
     std::optional<ClimbDifference> Dist(const ClimbPoint& a, const ClimbPoint& b)
@@ -301,7 +300,7 @@ struct Engine
                                     // missing rule, or a reference the machine cannot afford -- LiCoO2 on a 30 GB box, L77)
                                     const ClimbRungMissing& m=past.Error();
                                     ended=OpenAtEnd(step, axis, cur, *up[a], d, m.ladderEnd ? std::nullopt : std::optional<ClimbRungMissing>(m), a);
-                                    out.steps.push_back(step);
+                                    Record(step);
                                     continue;
                                 }
                                 const std::optional<ClimbDifference> d2=Dist(*up[a], *past);
@@ -338,7 +337,7 @@ struct Engine
                                     if (sum<=rules.target)
                                     {
                                         ended=OpenAtEnd(step, axis, cur, last, sum, stoppedBy, a);
-                                        out.steps.push_back(step);
+                                        Record(step);
                                         continue;
                                     }
                                 }
@@ -349,7 +348,7 @@ struct Engine
                 step.tailEstimate=est;
                 step.over=est>rules.target;
                 if (axis.model==ClimbTailModel::MeasuredRate && (step.over || step.seeded)) {out.lastOver=cur[a]; out.lastOverMiss=est;}
-                out.steps.push_back(step);
+                Record(step);
                 if (step.over && est>worst) { worst=est; worstAxis=int(a); }
             }
             if (worstAxis<0)
@@ -365,7 +364,7 @@ struct Engine
             }
             if (axes[w].model==ClimbTailModel::MeasuredRate)
             {
-                lastProposal=Propose(readings[w], out.lastOver, rules);
+                lastProposal=ProposeRate(readings[w], out.lastOver, rules);
                 cur[w]=lastProposal->c;
                 why=lastProposal->why;
                 realizeRate=true; rateAxis=w;
@@ -406,7 +405,7 @@ int Rank(End e)   // the PerAxis climb's end: the worst any axis met
 } // namespace
 
 ClimbResult Climb(ClimbClient& client, const ClimbPoint& start, const ClimbRules& rules, const std::vector<ClimbStep>& carried,
-                  const std::optional<ClimbSeed>& seed)
+                  const std::optional<ClimbSeed>& seed, const std::function<void(const ClimbStep&)>& onStep)
 {
     if (rules.maxRaises<0) throw std::invalid_argument("Climb: maxRaises must be >= 0 (0 = no cap)");
     if (!(rules.target>0.0)) throw std::invalid_argument("Climb: the target must be > 0");
@@ -421,6 +420,7 @@ ClimbResult Climb(ClimbClient& client, const ClimbPoint& start, const ClimbRules
 
     ClimbResult out;
     Engine E{client, rules, carried, seed, start, axes, out, {}, std::vector<std::vector<RateReading>>(axes.size()), {}};
+    E.onStep=&onStep;
     ClimbPoint cur=start;
     std::vector<size_t> all(axes.size());
     std::iota(all.begin(), all.end(), size_t(0));

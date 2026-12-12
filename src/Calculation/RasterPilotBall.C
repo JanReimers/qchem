@@ -13,8 +13,12 @@
 // B2: once two readings give a decay rate measured ON THIS RUN, the next probe is the ball that rate predicts (with a margin), not 2C.
 //
 // A policy of the pilot's, so it lives in the policy layer; SolidCalculation's pilot loop drives it and files the PilotBallClimb row.
+// V-PILOT-CLIMB step 4 (lane S 2026-12-12): the climb's LOOP, its exponential tail and its proposal are qchem.Climb's (the MeasuredRate
+// model, the one engine every pilot shares); what stays here is the ball's: its named calibrations (now handed to the engine as its
+// ClimbRules), its policy predicates, and its client.
 export module qchem.RasterPilotBall;
 import std.compat;
+export import qchem.Climb;   // ClimbRules, ClimbClient, RateTail, the MeasuredRate model
 
 export namespace qchem
 {
@@ -31,34 +35,14 @@ struct BallReading
     double d =0.0;   //!< |X(c1) - X(c2)|
 };
 
-//! \brief The ball's TAIL MODEL, T(C) = A e^{-b C}: what the Hartree term still lacks at ball C (an ESTIMATE, not a bound).
+//! \brief The ball's TAIL MODEL is qchem.Climb's \c RateTail, T(C) = A e^{-b C}: what the Hartree term still lacks at ball C (an ESTIMATE).
 //! DERIVATION.  The ball keeps G with G^2/2 <= C alpha_max.  A Gaussian pair density of exponent p has |rho(G)|^2 ~ e^{-G^2/(2p)}, so the
 //! Hartree energy beyond the ball (the 4 pi |rho(G)|^2 / G^2 sum) falls as e^{-C alpha_max / p}: exponential in C at a rate set by the pairs
 //! that still carry weight at the ball's edge.  The RIGOROUS rate is the tightest pair's (p = 2 alpha_max: b = 1/2), and it is 7x too slow to
 //! steer by: the tight pairs carry little weight (MEASURED b, per unit C, from two readings: LiCoO2 3.45, r004 3.05, Mn2 3.1, the Mn atom
-//! 3.4, the O2 box 1.63).  So b is MEASURED on the run, never assumed; a shell reading d(c1,c2) = T(c1) - T(c2) fixes A once b is known.
-struct BallTail
-{
-    double A=0.0;   //!< the amplitude
-    double b=0.0;   //!< the decay rate per unit cutoffFactor, MEASURED from two readings
-    double Tail(double c) const {return A*std::exp(-b*c);}
-    //! The ball whose tail meets \a target (no margin).
-    double Need(double target) const {return std::log(A/target)/b;}
-};
+//! 3.4, the O2 box 1.63).  So b is MEASURED on the run, never assumed.
 
-//! \brief The decay model through two readings \a lo, \a hi (\a hi further out), or nothing when they give no positive rate: \a hi not
-//! smaller than \a lo, either at roundoff (\c BallClimb::AtRoundoff), or not further out.  b solves d_lo/d_hi = shell(lo)/shell(hi)
-//! (bisection: the ratio is monotone in b for nested or disjoint shells).
-std::optional<BallTail> FitBallTail(const BallReading& lo, const BallReading& hi, double scale);
-
-//! The decay model through the two LATEST readings above roundoff that give one (the rate this run measured at this D), or nothing.
-std::optional<BallTail> LatestBallTail(const std::vector<BallReading>& readings, double scale);
-
-//! \brief The tail beyond \a r's ball from its shell reading: d / (1 - e^{-b (c2 - c1)}) with the measured \a b (the geometric tail the
-//! pilot used across doubling rounds, d / (1 - d/d_before), in the model's form); with no rate (b <= 0), the reading itself.
-double BallTailEstimate(const BallReading& r, double b);
-
-//! The climb's rules and their NAMED CALIBRATIONS (each with its record).  Pure: the pilot loop builds the references and asks.
+//! The climb's rules and their NAMED CALIBRATIONS (each with its record), handed to the engine as \c Rules.
 class BallClimb
 {
 public:
@@ -70,10 +54,12 @@ public:
     //! \brief The margin on the predicted ball (B2): probe kMargin x Need(target).  CALIBRATION, not derived: the model is log-linear in C
     //! and the measured rate ACCELERATES with C (r004: 3.05 over C 2 -> 4, steeper after), so the prediction errs toward a bigger ball; the
     //! margin covers a rate read across a coarser shell than the next.  The controller's cap bounds it: never more than ONE DOUBLING past the
-    //! measured need (kMargin <= 2, asserted below).
+    //! measured need (kMargin <= 2, asserted below; the engine throws outside (1, 2]).
     static constexpr double kMargin=1.25;
     //! The smallest step a probe takes past the last ball read OVER (a probe at the same ball would re-read it).
     static constexpr double kMinStep=1.2;
+    //! A probe is rounded UP to a quarter of a cutoffFactor: the ball a deck could state.
+    static constexpr double kQuantum=0.25;
     //! References one round's climb may build beyond the round's own two (the Becke climb's budget idea): then the run re-converges at the
     //! last proposal and the next round goes on.
     static constexpr int kMaxProbes=3;
@@ -92,57 +78,58 @@ public:
 
     //! True when a ball read \a est (its tail estimate) over \a target climbs at this D (B1), false when it doubles as before.
     static bool Climbs(double est, double target) {return est>kClimbOver*target;}
-    //! True when \a d is at roundoff on a Hartree term of magnitude \a scale.
-    static bool AtRoundoff(double d, double scale) {return d<=kRoundoff*std::max(scale, 1.0);}
+    //! The roundoff of a reading on a Hartree term of magnitude \a scale (a reading at or under it is noise).
+    static double Roundoff(double scale) {return kRoundoff*std::max(scale, 1.0);}
+    static bool AtRoundoff(double d, double scale) {return d<=Roundoff(scale);}
+    //! \brief The engine's rules for the ball's climb at one D: the MeasuredRate calibrations above, and a raise budget of kMaxProbes probes
+    //! (+1: out of probes, the climb stops on the next proposal, unread -- \c ClimbResult::End::RaiseCap).
+    static ClimbRules Rules(double target)
+    {
+        return ClimbRules{.target=target, .maxRaises=kMaxProbes+1, .rateMargin=kMargin, .rateMinStep=kMinStep, .rateQuantum=kQuantum};
+    }
+};
 
-    //! The next ball to probe, and why.
-    struct Proposal
+//! \brief THE BALL'S CLIMB CLIENT: one MeasuredRate axis, the effective ball.  The pilot hands it three doors on its own references:
+//! \a realize (the effective ball a proposal's cutoffFactor reaches), \a reference (the effective ball a probe is read against: the nearest
+//! built larger one, else twice it), and \a read (the distance between two effective balls, building both on one set of rasters; nothing
+//! when the audit RSS policy refused a reference, which the pilot keeps for its report).  The engine's refusal rule for a MeasuredRate axis
+//! is the ball's (controller ruling 2026-12-05): re-converge at the proposal, UNCERTIFIED.
+class BallClimbClient : public ClimbClient
+{
+public:
+    using Realize_=std::function<double(double e)>;
+    using Reference_=std::function<double(double e)>;
+    using Read_=std::function<std::optional<double>(double e1, double e2)>;
+    BallClimbClient(Realize_ realize, Reference_ reference, Read_ read, double scale)
+        : itsRealize(std::move(realize)), itsReference(std::move(reference)), itsRead(std::move(read)), itsRoundoff(BallClimb::Roundoff(scale)) {}
+    const std::vector<ClimbAxis>& Axes() const override {return itsAxes;}
+    Outcome<ClimbPoint, ClimbRungMissing> Above(const ClimbPoint& at, size_t) override
     {
-        double c=0.0;                   //!< the ball (cutoffFactor) to read next, rounded UP to a quarter
-        std::optional<BallTail> model;  //!< the decay model it came from (none: no rate yet, so the step doubles)
-        double need=0.0;                //!< the model's Need(target) (0 without a model)
-        std::string why;
-    };
-    //! \brief The next probe from \a readings taken at this D (in the order read), above \a lastOver (the largest ball read OVER), against
-    //! \a target; \a scale is the Hartree term's magnitude (roundoff).  With a rate from the two latest readings above roundoff: kMargin x
-    //! the predicted need, clamped to [kMinStep x lastOver, 2 x lastOver] and never past 2 x the need.  Without one: 2 x lastOver.
-    static Proposal Next(const std::vector<BallReading>& readings, double lastOver, double target, double scale);
-
-    //! One probe of the climb, as read.
-    struct Probe
+        return Outcome<ClimbPoint, ClimbRungMissing>::Ok(ClimbPoint{itsReference(at[0])});
+    }
+    ClimbPoint Realize(const ClimbPoint& proposal, size_t) override {return ClimbPoint{itsRealize(proposal[0])};}
+    //! Exact: two different effective balls are two points (the coincidence test is \c BallClimb::RequireDistinct's, in \c Distance).
+    std::string Identity(const ClimbPoint& p) const override {std::ostringstream os; os<<std::setprecision(17)<<p[0]; return os.str();}
+    std::string Name(const ClimbPoint& p) const override {std::ostringstream os; os<<"effective ball "<<p[0]; return os.str();}
+    Outcome<ClimbDifference, ClimbRefusal> Distance(const ClimbPoint& a, const ClimbPoint& b) override
     {
-        BallReading reading;
-        double tailEstimate=0.0;   //!< the tail beyond reading.c1 (the reading itself at roundoff or with no rate)
-        bool   roundoff=false;
-        double rate=0.0;           //!< the rate measured so far at this D (0: none)
-        bool   meets=false;
-        std::string why;           //!< why this ball was probed
-    };
-    //! \brief Reads ball \a c against the nearest reference ball above it, building what it needs, at the round's D; nothing when the
-    //! audit RSS policy REFUSED a reference it needed (the reader keeps the refusal for its report).
-    using Reader=std::function<std::optional<BallReading>(double c)>;
-    //! The climb's outcome: the ball the run re-converges at, and how it was chosen.
-    struct Result
+        BallClimb::RequireDistinct({a[0], b[0], 0.0});
+        const std::optional<double> d=itsRead(a[0], b[0]);
+        if (!d) return Outcome<ClimbDifference, ClimbRefusal>::Fail({"a density-ball reference was refused on resources"});
+        return Outcome<ClimbDifference, ClimbRefusal>::Ok(ClimbDifference(*d, itsRoundoff));
+    }
+    //! The seed a round's own pair gives: \a first read, estimated \a estimate by the round (THROWS on an empty pair).
+    ClimbSeed Seed(const BallReading& first, double estimate) const
     {
-        double next=0.0;                //!< the ball (cutoffFactor) the run re-converges at
-        bool   settled=false;           //!< a probe MET the target at this D (a reference read it)
-        bool   refused=false;           //!< a reference was refused on resources: \c next is the proposal, UNCERTIFIED
-        std::optional<BallTail> model;  //!< the rate \c next was predicted from (none: no rate yet, so \c next doubled)
-        double predictedTail=0.0;       //!< model->Tail(next) when \c refused with a model (an estimate, not a reading)
-        double lastOver=0.0;            //!< the largest ball read OVER at this D
-        double lastOverMiss=0.0;        //!< its tail estimate: the miss \c next replaces
-        std::vector<Probe> probes;
-        std::string why;                //!< why \c next
-    };
-    //! \brief THE CLIMB AT ONE D: from the round's \a first reading (tail estimate \a firstEstimate, over \a target by more than kClimbOver),
-    //! probe Next() through \a read up to kMaxProbes times; stop at the first probe that meets.  \a onProbe sees each probe as it is read (the
-    //! console trace, in run order).  Out of probes: \c next is the next proposal.
-    //! REFUSED (controller ruling 2026-12-05, LiCoO2 on the 14 GB box): a reference the climb needs does not fit, so the probe cannot be
-    //! read; the run does NOT stay at the last ball read over.  It re-converges at the PROPOSAL, chosen by the rate measured on this run and
-    //! reported UNCERTIFIED with its predicted tail beside the miss it replaced -- a predicted 1.9e-7 beats a measured 2.4x miss (priority 1);
-    //! a later round's confirming reference, when it fits, certifies the ball as usual.  With no rate yet the proposal is the doubling.
-    static Result Climb(const BallReading& first, double firstEstimate, const Reader& read, double target, double scale,
-                        const std::function<void(const Probe&)>& onProbe={});
+        BallClimb::RequireDistinct(first);
+        return ClimbSeed{0, {first.c2}, ClimbDifference(first.d, itsRoundoff), estimate};
+    }
+private:
+    Realize_   itsRealize;
+    Reference_ itsReference;
+    Read_      itsRead;
+    double     itsRoundoff;
+    std::vector<ClimbAxis> itsAxes{{"density ball", ClimbTailModel::MeasuredRate, false}};
 };
 
 } // namespace qchem
