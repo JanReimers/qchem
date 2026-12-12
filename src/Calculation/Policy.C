@@ -12,7 +12,7 @@ export module qchem.Policy;
 import std.compat;
 import qchem.Reporting;
 import qchem.SetupRefusal;         // SetupRefusal + Outcome: what a setup's Admit door returns (AdmitBy)
-import qchem.Hamiltonian.Factory;   // PPFunctionalCheck (PPFittedFunctional's input, the pre-run query's record)
+import qchem.Hamiltonian.Model;     // PPFunctionalCheck (PPFittedFunctional's input, the pre-run query's record)
 
 export namespace qchem::policy
 {

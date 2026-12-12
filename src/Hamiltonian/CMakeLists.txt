@@ -2,6 +2,7 @@ add_library(qcHamiltonian)
 target_sources(qcHamiltonian PRIVATE 
     Imp/Energy.C 
     Imp/Factory.C
+    Imp/Model.C                           # the model vocabulary's bodies (split from Factory, D-BUILD-BLAST)
     Imp/Dispersion.C                      # the D3 names and radius convergence (OpenWork §2 D3 row, lane A 2026-12-02)
     Internal/Imp/DiracKinetic.C
     Internal/Imp/RestMass.C 
@@ -54,6 +55,8 @@ target_sources(qcHamiltonian PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FIL
     HubbardUTarget.C                      # the writes a U estimator makes to the +U term (LinearResponsePlan §3d Q6)
     TransitionFock.C                      # δF, the response kernel's answer (LinearResponsePlan C2)
     Factory.C
+    Model.C                               # the model vocabulary + admission rules, light imports (D-BUILD-BLAST)
+    XCQuadrature.C                        # the built XC quadrature + molecular share records a caller hands in (D-BUILD-BLAST)
     Dispersion.C                          # the dispersion model and its D3 evaluation (simple-dftd3, OPTIONAL)
     Types.C
     Internal/HamiltonianImp.C 

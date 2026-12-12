@@ -44,7 +44,7 @@ import qchem.BasisSet;                   // Complex_BS (the Bloch blocks)
 import qchem.WaveFunction;               // cWaveFunction (the orbitals a save reads)
 import qchem.ChargeDensity;              // cDM_CD (the restored density)
 import qchem.ChargeDensity.Factory;      // DensityMaker (the run's rho route, group E)
-import qchem.Hamiltonian.Factory;        // HubbardManifold, SpinGroup
+import qchem.Hamiltonian.Model;          // HubbardManifold, SpinGroup
 
 export namespace qchem
 {

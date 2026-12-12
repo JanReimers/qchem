@@ -1,6 +1,7 @@
 // File: Calculation/Imp/MoleculeSetup.C  The molecular run setup: every decision made ONCE, before a geometry point is built.
 module qchem.MoleculeSetup;
 import std.compat;
+import qchem.Hamiltonian.Factory;   // the builder half (PPFunctionalChecks on a PP set, ConsumesDensityGradient): the interface imports only Model
 import qchem.Json;   // nlohmann::json, from its ONE owner (Common/Json.C)
 
 import qchem.PeriodicTable;   // thePeriodicTable (Z -> element symbol, for the PP lookup)

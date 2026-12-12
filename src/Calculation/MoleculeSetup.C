@@ -9,7 +9,7 @@ export module qchem.MoleculeSetup;
 import std.compat;
 
 import qchem.Structure;            // Structure
-import qchem.Hamiltonian.Factory;  // Hamiltonian::Model
+import qchem.Hamiltonian.Model;    // Hamiltonian::Model
 export import qchem.Symmetry.Spin; // SpinGroup -- the imposed spin subgroup, a RunOptions field
 import qchem.Mesh;                 // qcMesh::MeshParams (the DFT integration grid)
 export import qchem.Mesh.Maker;    // qcMesh::MeshMaker: a geometry point carries the maker over its own structure (V-MESH-FACTORY)

@@ -43,7 +43,7 @@ export module qchem.Hamiltonian.Internal.Hubbard;
 import std.compat;
 import qchem.Hamiltonian.Internal.Term;        // cDynamic_HT + the _Imp cache mixins (Bloch + real TRIM)
 import qchem.Hamiltonian.Internal.GeometryGradient;   // the force and virial faces (lane A 2026-12-01)
-export import qchem.Hamiltonian.Factory;        // HubbardManifold (the public input vocabulary)
+export import qchem.Hamiltonian.Model;          // HubbardManifold (the public input vocabulary)
 import qchem.Hamiltonian.Types;                 // cobs_t / robs_t / tobs_t<U>
 export import qchem.Hamiltonian.HubbardChannels; // the public projector face HubbardProjection extends (LinearResponsePlan R0)
 export import qchem.Hamiltonian.HubbardUTarget;  // the public write face HubbardProjection extends (LinearResponsePlan §3d Q6)

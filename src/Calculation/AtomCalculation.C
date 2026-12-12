@@ -21,7 +21,7 @@ import qchem.Types;                 // hmat_t (a restored block density)
 import qchem.ScalarFunction;        // ScalarFunction<double>
 import qchem.BasisSet;              // BasisSet::Real_BS
 import qchem.BasisSet.Radial.Factory; // BasisSet::Radial::Type, BasisSetAccuracy (the atomic exponent-pool basis)
-import qchem.Hamiltonian.Factory;   // Hamiltonian::Model, SpinGroup
+import qchem.Hamiltonian.Model;     // Hamiltonian::Model, SpinGroup
 import qchem.Mesh;                  // qcMesh::MeshParams
 import qchem.ElectronConfiguration; // ElectronConfiguration
 import qchem.SCFIterator;           // SCFIterator, SCFParams, IterationRow, EnergyBreakdown

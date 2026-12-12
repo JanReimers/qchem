@@ -6,7 +6,7 @@
 export module qchem.RunOptions;
 import std.compat;
 export import qchem.Symmetry.Spin;              // SpinGroup
-export import qchem.Hamiltonian.Factory;        // Model, VxcFit, XCρ, CoulombRoute, HubbardManifold
+export import qchem.Hamiltonian.Model;          // Model, VxcFit, XCρ, CoulombRoute, HubbardManifold
 export import qchem.Mesh;                       // qcMesh::MeshParams
 export import qchem.Mesh.XCPolicy;              // qcMesh::BeckeLadderCalibration, QuadratureMeshDefault
 export import qchem.BasisSet.Lattice.BasisSet;  // CellImages, GPWTolerances, GridAccuracy

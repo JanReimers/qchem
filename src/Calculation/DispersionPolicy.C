@@ -10,7 +10,7 @@
 // accuracy target, so a constant term never eats the run's budget.  One `policy` row per decision.
 export module qchem.DispersionPolicy;
 import std.compat;
-import qchem.Hamiltonian.Factory;   // Model, Name(Model), Dispersion, D3Params, DispersionTerm, EvaluateD3
+import qchem.Hamiltonian.Model;     // Model, Name(Model), Dispersion, D3Params, DispersionTerm, EvaluateD3
 import qchem.Lattice_3D;            // the cell and its sites
 import qchem.Structure;
 import qchem.Policy;
