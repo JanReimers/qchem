@@ -45,6 +45,7 @@ template <class T> struct tTerm
     static tTerm Of(tDynamic_HF_HT<T>* p) {tTerm t; t.hf.reset(p);      return t;}
 };
 using rTerm=tTerm<double>;
+using cTerm=tTerm<dcmplx>;   //!< the plane-wave (solid) factories' record (PWTermFactories)
 
 // Templated on T (rX/cX convention): the bare rHamiltonianImp is the <double> alias the existing concrete
 // Hamiltonians derive from; cHamiltonianImp is the dcmplx (plane-wave) instantiation.
