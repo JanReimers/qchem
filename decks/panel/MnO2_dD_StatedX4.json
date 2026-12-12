@@ -140,6 +140,7 @@
     "projector": "pseudoAtomic"
    }
   ],
+  "cutoffFactor": 2.0,
   "tolerances": {
    "rasterX": 4.0,
    "vlocRasterX": 4.0,

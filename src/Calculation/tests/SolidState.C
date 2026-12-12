@@ -277,8 +277,8 @@ TEST(SolidState, ASizedStateResumesOnItsOwnDensityBall)
     o.scf=Params(); auto calc=SolidCalculation::Prepare(SolidSetup::Resolve(*si.lat, si.mol, o)).TakeValue(); (void)calc->Converge();
     auto r0=calc->Result();
     ASSERT_TRUE(r0);
-    o.solid.cutoffFactor=RunOptions{}.solid.cutoffFactor; o.saveStateTo="";   // the resume's setup starts on the DEFAULT ball
-    ASSERT_NE(o.solid.cutoffFactor, 4.0);
+    o.solid.cutoffFactor.reset(); o.saveStateTo="";   // the resume's setup starts on the DEFAULT ball (kSolidDefaultCutoffFactor)
+    ASSERT_NE(kSolidDefaultCutoffFactor, 4.0);
     std::vector<double> E;
     auto c=SolidCalculation::Restart(path, SolidSetup::Resolve(*si.lat, si.mol, o), Params(),
                                      [&E](const SCFIterator::IterationRow& p){ E.push_back(p.eb.GetTotalEnergy()); });

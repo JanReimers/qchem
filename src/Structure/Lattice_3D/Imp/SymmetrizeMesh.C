@@ -498,14 +498,12 @@ Outcome<qcMesh::Mesh, std::string> TryInvariantAngularMesh(const std::vector<Mat
 }
 
 
-void CloseKeepUnderStabilizer(const rvec3vec_t& dirs, size_t nRadial, const rvec_t& templateW, const std::vector<Matrix3D<double>>& stab,
-                              std::vector<char>& keep, double tol)
+// Each stabilizer op's PERMUTATION of the directions, matched on the unit sphere (so tol is relative to the radius, whatever the shell).
+// Throws, naming the nearest miss, when the set is not invariant.
+static std::vector<std::vector<size_t>> StabilizerPermutations(const rvec3vec_t& dirs, const std::vector<Matrix3D<double>>& stab, double tol,
+                                                              const char* who)
 {
     const size_t nA=dirs.size();
-    if (keep.size()!=nRadial*nA || templateW.size()!=nRadial*nA)
-        throw std::invalid_argument("CloseKeepUnderStabilizer: the keep mask and the template weights must have one entry per (shell, direction)");
-    if (stab.size()<=1) return;   // the identity alone
-    // Each op's PERMUTATION of the directions, matched on the unit sphere (so tol is relative to the radius, whatever the shell).
     std::vector<rvec3_t> d(nA);
     for (size_t j=0; j<nA; j++) d[j]=dirs[j];
     const SL::PointIndex index(d, tol);   // holds d by reference: declared after it
@@ -520,12 +518,36 @@ void CloseKeepUnderStabilizer(const rvec3vec_t& dirs, size_t nRadial, const rvec
                 double nearest=std::numeric_limits<double>::infinity();
                 for (size_t i=0; i<nA; i++) nearest=std::min(nearest, norm(dirs[i]-im));
                 std::ostringstream os; os<<std::scientific<<std::setprecision(3)
-                    <<"CloseKeepUnderStabilizer: a site's angular set is not invariant under its stabilizer: direction "<<j<<" has no image within "
+                    <<who<<": a site's angular set is not invariant under its stabilizer: direction "<<j<<" has no image within "
                     <<tol<<" on the unit sphere (the nearest direction is "<<nearest<<" away)";
                 throw std::logic_error(os.str());
             }
             perm[k][j]=size_t(jj);
         }
+    return perm;
+}
+
+std::vector<size_t> StabilizerOrbitReps(const rvec3vec_t& dirs, const std::vector<Matrix3D<double>>& stab, double tol)
+{
+    const size_t nA=dirs.size();
+    std::vector<size_t> rep(nA);
+    for (size_t j=0; j<nA; j++) rep[j]=j;
+    if (stab.size()<=1) return rep;   // the identity alone
+    const auto perm=StabilizerPermutations(dirs, stab, tol, "StabilizerOrbitReps");
+    // The stabilizer is a group, so j's orbit is { perm[k][j] }: its representative is the lowest of them.
+    for (size_t j=0; j<nA; j++)
+        for (size_t k=0; k<stab.size(); k++) rep[j]=std::min(rep[j], perm[k][j]);
+    return rep;
+}
+
+void CloseKeepUnderStabilizer(const rvec3vec_t& dirs, size_t nRadial, const rvec_t& templateW, const std::vector<Matrix3D<double>>& stab,
+                              std::vector<char>& keep, double tol)
+{
+    const size_t nA=dirs.size();
+    if (keep.size()!=nRadial*nA || templateW.size()!=nRadial*nA)
+        throw std::invalid_argument("CloseKeepUnderStabilizer: the keep mask and the template weights must have one entry per (shell, direction)");
+    if (stab.size()<=1) return;   // the identity alone
+    const auto perm=StabilizerPermutations(dirs, stab, tol, "CloseKeepUnderStabilizer");
     const std::vector<char> decided=keep;
     for (size_t q=0; q<keep.size(); q++)
     {

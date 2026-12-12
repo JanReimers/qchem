@@ -89,6 +89,41 @@ public:
     //! \c Converge(edit) is the base's template method (V-FACADE-PARITY P3): the setup's \c opts.scf, edited by a one-field override
     //! (R10); the first call reuses a \c Prepare'd graph.  \c Result() (the base's) re-reads its outcome.
     void OnIteration(Observer obs);
+    //! THE CURRENT ITERATE (\c Calculation::MakeIterateDensity): this iteration's output density, an owned copy
+    std::unique_ptr<ChargeDensity::ρ>               MakeIterateDensity()     const override;   //!< see \c Calculation
+    std::unique_ptr<DifferentiableFunction<double>> MakeIterateSpinDensity() const override;
+
+    //! \name ATOMIC ORBITALS IN THE 3D VIEW (OpenWork §2 "an honest atomic op(r)"; lane G 2026-12-11, the user's 2026-11-14 "Homo lumo would be
+    //! fed by op(r) as for mol. Solids.")  An atom block stores one RADIAL function per l: the m partners are carried by the irrep, and its
+    //! orbitals evaluate the radial factor alone.  A level's 3-D orbital is that radial factor times a real Y_lm, built HERE, for DISPLAY
+    //! ONLY: it never feeds D, rho(r) or any integral (the atom's rho is the spherical m-sum, already exact).  So no basis face changes.
+    //!@{
+    //! Why an orbital field was not drawn.
+    struct OrbitalFieldRefusal
+    {
+        enum class Why { NoState, OutOfRange, NoPartner, Spinor };
+        Why         why = Why::NoState;
+        std::string details;   //!< one sentence, with "-- To fix this, please ..." where the user can act
+    };
+    //! \brief Level \a level's orbital (\c MakeLevels' order) as its \a m partner in 3-D, \f$\psi_{m}(\mathbf r)=\sqrt{4\pi}\,\phi(|\mathbf r|)\,
+    //! Y_{lm}(\hat r)\f$ with the real (tesseral) \f$Y_{lm}\f$ of \c Math::RealYlm.  WHY \f$\sqrt{4\pi}\f$: the radial functions are normalised as
+    //! spherical 3-D functions (\f$4\pi\int\phi^2r^2dr=1\f$, \c Radial::Norm), so \f$\int|\psi_m|^2d^3r=1\f$ and the sphere's average of
+    //! \f$\psi_m^2\f$ is \f$\phi^2\f$: a level holding f electrons is the run's own spherical density \f$f\phi^2\f$ on average.  THE m LABELS:
+    //! an open-shell atom splits a shell into blocks by m (O's 2p is three levels, 2p{-1}, 2p{0}, 2p{1}); the radial model never tells a
+    //! real harmonic from a complex one (its density is the sphere's average either way), so the display reads a block's m as the REAL
+    //! harmonic's index -- lobed p and d partners, which is what a chemist draws.  A level draws only its own block's partners
+    //! (\c LevelPartners).  An OWNED field that BORROWS the level's radial orbital: valid until the next \c Converge.  REFUSED with its
+    //! reason: before any SCF attempt; a level index past the levels, an m outside [-l, l], or l > 3 (\c RealYlm's reach); an m the
+    //! level's block does not hold; and a relativistic (RKB) atom, whose orbital is a two-component spinor, not \f$\phi Y_{lm}\f$.
+    //! Its gradient is analytic (controller 2026-12-11, "the row asked for it"): \f$\nabla\psi_m=\sqrt{4\pi}\,[\nabla\phi\,Y_{lm}+\phi\,\nabla Y_{lm}]\f$,
+    //! with \f$\nabla\phi=\phi'(r)\hat r\f$ the radial orbital's own gradient and \f$Y_{lm}=S_{lm}(\mathbf r)/r^l\f$ through the solid harmonic
+    //! \f$S_{lm}\f$ (\c Math::YlmCartesian), so \f$\nabla Y_{lm}=\nabla S_{lm}/r^l-l\,S_{lm}\,\mathbf r/r^{l+2}\f$.
+    Outcome<std::unique_ptr<DifferentiableFunction<double>>, OrbitalFieldRefusal> MakeOrbitalField(size_t level, int m) const;
+    //! Level \a level's angular momentum l and the m partners its block holds (every m in [-l, l] when the block is not split by m):
+    //! what \c MakeOrbitalField draws for it.  THROWS for an index past the levels or before any SCF attempt.
+    int              LevelL       (size_t level) const;
+    std::vector<int> LevelPartners(size_t level) const;
+    //!@}
 
     double                 Energy()      const;
     qchem::EnergyBreakdown EnergyTerms() const;

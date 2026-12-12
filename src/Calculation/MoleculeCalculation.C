@@ -124,17 +124,9 @@ public:
     //! run), so index i here is index i there.  Cached by each Converge; the vector and every \c Level::phi are valid until the NEXT Converge.
     const std::vector<Level>& GetLevels() const [[clang::lifetimebound]];
 
-    //! \name THE CURRENT ITERATE, for a client sampling a run IN PROGRESS (the GUI's "grab 3D plot data", OpenWork §2)
-    //! rho(r) / m(r) of the wave function's LATEST diagonalisation (this iteration's output density, before any mixing), BUILT
-    //! fresh on each call (an owned copy: one density build, so a client asks only when a person wants a picture).  Call it
-    //! from the observer (the compute thread, between iterations: the iterator has updated the wave function before it
-    //! reports the row) or between Converge calls -- never from another thread while an SCF runs.  THROWS before the first
-    //! iteration (a \c Prepare'd run that has not iterated has no orbitals yet).  Public because the binding samples it from
-    //! its row callback, where the base's \c LastAttemptDensity() (set after Converge returns) does not exist yet.
-    //!@{
-    std::unique_ptr<sf_t> MakeIterateDensity()     const;
-    std::unique_ptr<sf_t> MakeIterateSpinDensity() const;   //!< the zero field for an unpolarized run
-    //!@}
+    //! THE CURRENT ITERATE (\c Calculation::MakeIterateDensity): this iteration's output density, an owned copy
+    std::unique_ptr<ChargeDensity::ρ>               MakeIterateDensity()     const override;   //!< see \c Calculation
+    std::unique_ptr<DifferentiableFunction<double>> MakeIterateSpinDensity() const override;
 
     size_t           IterationCount() const;
     bool             IsConverged()    const;
@@ -243,10 +235,12 @@ private:
     //! The same with the mesh source \a symmetry in place of the point's (the fold audit's reference).
     qchem::Hamiltonian::rHamiltonian* MakeHamiltonianOn(const qcMesh::MeshParams& mesh, const qcMesh::SymmetrySource& symmetry) const;
     //! The same with the Hartree route \a coulomb and its fit slot \a fit in place of the setup's (the Coulomb-fit check's δ reference), and
-    //! the mesh source \a symmetry when given (null: the point's).
+    //! the mesh source \a symmetry when given (null: the point's).  \a share: the run's built XC quadrature and δ fit (\c itsXCShare), handed
+    //! only to a Hamiltonian on the run's own mesh, ops and basis (the factory throws otherwise); null = it builds its own.
     qchem::Hamiltonian::rHamiltonian* MakeHamiltonianOn(const qcMesh::MeshParams& mesh, const qchem::Hamiltonian::CoulombRoute& coulomb,
                                                         const qchem::Hamiltonian::CoulombFitSlot<double>& fit,
-                                                        const qcMesh::SymmetrySource* symmetry=nullptr) const;
+                                                        const qcMesh::SymmetrySource* symmetry=nullptr,
+                                                        std::shared_ptr<qchem::Hamiltonian::MolecularXCShare> share=nullptr) const;
     //! The audit body: the run against the Hamiltonian on \a reference built under \a symmetry, named \a referenceName, under \a title
     //! (the console's) in a reference run started \a by that audit (\c report::SubRun: "meshAudit" | "foldAudit").
     GridAuditResult AuditAgainst(const qcMesh::MeshParams& reference, const qcMesh::SymmetrySource& symmetry, const std::string& referenceName,
@@ -343,6 +337,11 @@ private:
     //! fills it and every later one (the pilot ladder's rungs, the final build, an audit reference) reads it, so they share its metric
     //! and inverse.  It owns no mesh, and this point's structure and basis never change, so it is a pure function of fixed inputs.
     qchem::Hamiltonian::CoulombFitSlot<double> itsCoulombFit;
+    //! THE RUN HAMILTONIAN'S XC QUADRATURE AND δ FIT (with its Φ tables), filled when \c BuildGraph builds the run's Hamiltonian and handed
+    //! to every reference on the SAME mesh, ops and basis (the Coulomb-fit check, the Coulomb audit) so they do not rebuild them (OpenWork §4,
+    //! lane S 2026-12-11: TeF6 built its (50, 17) mesh and tables 3 times).  Replaced at every \c BuildGraph, so a raised pilot rung or a
+    //! session step never reads the last mesh's; a pure function of fixed inputs, never density state.
+    std::shared_ptr<qchem::Hamiltonian::MolecularXCShare> itsXCShare;
     //! A SALC run's UNSYMMETRIZED basis (the adapted one keeps it alive too; null without symmetry): its shells identify a saved
     //! state (RecordState), which a SALC block, a combination of them, cannot report.
     std::shared_ptr<const BasisSet::Real_BS> itsAoBasis;

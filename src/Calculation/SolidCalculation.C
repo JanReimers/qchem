@@ -308,16 +308,9 @@ public:
     const qchem::ChargeDensity::cDM_CD* LastIterateDensity() const;
     //!@}
 
-    //! \name THE CURRENT ITERATE, for a client sampling a run IN PROGRESS (the GUI's live snapshot; the twin of
-    //! \c MoleculeCalculation::MakeIterateDensity, lane G 2026-11-10)
-    //! rho(r) / m(r) of the wave function's LATEST diagonalisation, built fresh per call (an owned field: one density build).  Call
-    //! it from the observer (the compute thread, between iterations) or between Converge calls -- never from another thread while
-    //! an SCF runs.  \c LastIterateDensity is the stage's END density (set when a stage finishes), so it cannot serve a run in
-    //! progress.  THROWS before the first iteration.  Public because the binding samples it from its row callback.
-    //!@{
-    std::unique_ptr<sf_t> MakeIterateDensity()     const;
-    std::unique_ptr<sf_t> MakeIterateSpinDensity() const;   //!< the zero field for an unpolarized run
-    //!@}
+    //! THE CURRENT ITERATE (\c Calculation::MakeIterateDensity): this iteration's output density, an owned copy
+    std::unique_ptr<ChargeDensity::ρ>               MakeIterateDensity()     const override;   //!< see \c Calculation
+    std::unique_ptr<DifferentiableFunction<double>> MakeIterateSpinDensity() const override;
 
     //! \name CRYSTAL ORBITALS IN THE 3D VIEW (OpenWork §2; lane G design note lane-g-crystal-orbitals-DESIGN.md, the user's picks
     //! 2026-12-09: |ψ|² of a level, the band density of a window in total / up / down / up − down, the signed orbital at Γ and the
@@ -345,6 +338,67 @@ public:
     Outcome<std::unique_ptr<sf_t>, FieldRefusal> MakeBandDensity(const BandWindow&, SpinChannel) const;
     //!@}
 
+    //! \name BAND DISPERSION (OpenWork item 3; lane G 2026-12-11, the signature the controller approved with its three changes:
+    //! laneG-band-dispersion-signature.md).  e_n(k) along a k-path at the CONVERGED density, with no SCF: a second Bloch basis over the
+    //! path's points (the run's own recipe: molecular basis, ladder, imposition, screener, realness), a Hamiltonian over it with the run's own
+    //! settings and XC quadrature, refreshed at the converged density, and one generalized diagonalisation per k and spin on the run's own
+    //! LASolver.  The run's basis, Hamiltonian and SCF state are never touched.
+    //!@{
+    //! A k-path: corners in FRACTIONAL reciprocal-lattice units, a label per corner, and the points per segment (shared corners once).
+    //! When every corner is a fraction with a denominator up to \c kMaxCornerDenominator (Γ, X, L, W, K, ... all are: 1/2, 1/4, 3/8, 1/3)
+    //! the path is labelled EXACTLY on one integer grid (distinct points, distinct Bloch irreps, an exact TRIM test); a corner that is not
+    //! (an HPKOT point at an irrational eta) is SNAPPED to a fine grid of at least \c kFineGrid divisions, the snap reported in the
+    //! \c BandPath policy row.  \c breaks: the corners after which the path JUMPS (no points to the next corner, which starts a new run at
+    //! the same abscissa, its tick "A|B"), as a standard path's U|K.
+    struct BandPath
+    {
+        std::vector<rvec3_t>     corners;
+        std::vector<std::string> labels;                 //!< one per corner, or empty (unlabelled)
+        size_t                   pointsPerSegment = 20;  //!< >= 1
+        std::vector<size_t>      breaks;                 //!< corner indices i with a jump from corner i to i + 1
+        std::string              source;                 //!< where the path came from ("HPKOT cF2, Fd-3m (227)"), for the plot's title; "" = stated
+    };
+    static constexpr int  kMaxCornerDenominator = 48;    //!< the largest denominator a corner's components are rationalised to
+    static constexpr long kFineGrid = 1L<<19;            //!< the fine grid an off-fraction corner snaps to: |snap| <= 1/(2 kFineGrid)
+    //! One spin channel's reference energies, from the CONVERGED run's own levels (not the path's): what a plot draws as its zero.
+    struct BandEdges
+    {
+        bool                  gapped = false;   //!< every level of the channel full or empty, and the highest full below the lowest empty
+        std::optional<double> vbm, cbm;         //!< the highest occupied and the lowest not-full level (hartree); absent when the channel has none
+        double                eFermi = 0.0;     //!< a gapped channel: its VBM; else the partly filled level whose fill is nearest half
+    };
+    //! The bands: e_n(k) per spin channel, the path's arc length (the plot's x axis), the corner ticks, and each channel's edges.  An
+    //! unpolarized run fills \c up (its one channel) and \c edgesUp; \c down is empty and \c edgesDown equals \c edgesUp.  When the
+    //! spins share one Fermi level (solid.spinsShareFermi) both channels' edges are the joint ones.
+    struct Bands
+    {
+        std::vector<rvec3_t>                        k;          //!< fractional, in path order
+        rvec_t                                      distance;   //!< cumulative |Δk| in Cartesian 1/bohr
+        rmat_t                                      up, down;   //!< [k][band], hartree, ascending at each k
+        std::vector<std::pair<size_t,std::string>>  ticks;      //!< (index into k, the corner's label)
+        BandEdges                                   edgesUp, edgesDown;
+    };
+    //! Why no bands were made.
+    struct BandRefusal
+    {
+        enum class Why { NotConverged, ExactExchange, PlaneWaveBasis, BadPath };
+        Why         why = Why::NotConverged;
+        std::string details;   //!< one sentence, with "-- To fix this, please ..." where the user can act
+    };
+    //! \brief THE BANDS along \a path, the lowest \a numBands per k and spin (all of them when the block has fewer).  REFUSED before
+    //! convergence; for a model with exact exchange (K(k) needs the density matrix at k+q, which the converged state does not hold); on the
+    //! plane-wave basis (its factory builds Γ only); and for a malformed path.  Files a \c BandPath row under \c policy (the point count,
+    //! the path basis's k count, the predicted cost), WARNING above \c kBandPathPointsWarn points, never capping.  Uncached, by value.
+    Outcome<Bands, BandRefusal> MakeBands(const BandPath& path, size_t numBands) const;
+    //! \brief THE STANDARD PATH of this crystal: Hinuma et al.'s HPKOT convention (Comp. Mat. Sci. 128, 140 (2017); spglib's standardization
+    //! and seekpath's tables, \c Symmetry::Lattice_3D::MakeHPKOTPath) for the run's cell and atoms (species only: the grey crystal), as a
+    //! \c BandPath in the run's reciprocal basis with \a pointsPerSegment, its jumps as \c breaks.  Files a \c BandPathConvention row (the
+    //! case, the space group, any edge-case note).  REFUSED (\c BadPath) when spglib detects no symmetry.  Needs no SCF.
+    Outcome<BandPath, BandRefusal> MakeStandardBandPath(size_t pointsPerSegment) const;
+    //! A named threshold, not a cap: a path longer than this WARNS (with its predicted cost) and runs.
+    static constexpr size_t kBandPathPointsWarn = 400;
+    //!@}
+
     //! \brief THE CONVERGED RUN'S GRADIENT (the deck's `gradient` action; lane A 2026-12-01, the facade door the controller approved):
     //! E, the forces −dE/dR (Ha/bohr, atom order) and, when \a stress, σ (Ha/bohr³, tensile positive) at the converged D and its
     //! energy-weighted W -- exactly what a \c SolidSession point carries (the same private builders) -- with no SCF re-run.  A term
@@ -367,6 +421,9 @@ public:
     //! Hamiltonian's.  Throws when the run carries no +U manifold.  A DIAGNOSTIC of the last iterate like its
     //! neighbours above: run it on a \c Converged run, and say which iterate it came from when you quote it.
     std::vector<qchem::Hamiltonian::ACBN0Estimate> EstimateHubbardU() const;
+    //! \brief The eigenvalues of every +U occupation block the energy uses NOW, ascending, one entry per spin channel x manifold
+    //! (\c HubbardChannels::OccupationSpectra).  A read for comparing two runs' n (the folded-mesh gate); empty when the run has no +U.
+    std::vector<rvec_t> HubbardOccupationSpectra() const;
 
     //! \brief THE ACBN0 OUTER LOOP (Agapito et al.'s practice; the true variational functional is their future
     //! work too): estimate \f$(\bar U,\bar J)\f$ from the current orbitals, set every manifold's \f$U\f$ to
@@ -681,6 +738,16 @@ private:
     //! the Pulay sum included (MissingGradients).  Friend only: a client asks a SolidSession for forces, which refuses with that list.
     //! Retire ForceMissingGradients for lane H's public MissingGradients() when it lands (2a7f7cfa1).
     //!@{
+    friend class ::BandsTests;
+    //! \name THE BAND GATES' DOOR (src/Calculation/tests/Bands.C): the band engine run on the RUN'S OWN basis and Hamiltonian at the
+    //! converged density -- the reference the path pass must reproduce to roundoff at the mesh's own k.  Friend only.
+    //!@{
+    //! One block's eigenvalues: its k (fractional) and spin channel.
+    struct BandBlock { rvec3_t k; Spin s; rvec_t e; };
+    //! Every block of \a bs, diagonalised with \a ham refreshed at the converged density (the engine \c MakeBands runs on its path basis).
+    std::vector<BandBlock> DiagonaliseAtConvergedD(const BasisSet::Complex_BS& bs, const qchem::Hamiltonian::cHamiltonian& ham, size_t numBands) const;
+    std::vector<BandBlock> RunBasisBandsAtConvergedD(size_t numBands) const;   //!< the engine on the run's own basis and Hamiltonian
+    //!@}
     friend class ::ForceFacadeTests;
     std::vector<std::string>                ForceMissingGradients() const;
     std::vector<Hamiltonian::TermForce>     ForceTermForces      () const;
@@ -839,6 +906,21 @@ private:
     FixedDPoint MakeFixedDPoint() const;
     //! The reference tolerances of a grid audit: every raster demand at what the run's raster DELIVERS plus \a margin.
     BasisSet::Gaussian::GPWTolerances ReferenceRasters(double margin) const;
+    //! \brief THE ONE RASTER OF A DENSITY-BALL COMPARISON (lane B 2026-12-11, controller ruling, item 2): the rasters BOTH references of a ball
+    //! pair are built on, for the balls \a lowScale and \a highScale x the run's -- \c ReferenceRasters(kReferenceMargin) with each demand raised
+    //! to the finest either ball's own ladder delivers (below the rung gate a ball's completion rung sits at twice it, so the LOWER ball can
+    //! deliver the finer raster) -- so the pair differs ONLY in the ball.  The record (measured, own rasters against one) is at the definition.
+    BasisSet::Gaussian::GPWTolerances BallPairRasters(double lowScale, double highScale) const;
+    //! \brief THE EFFECTIVE BALL of \a ballScale x the run's ball (controller ruling 2026-12-11, option A): the finest cutoff the density reaches
+    //! on that ball's ladder, in the run's cutoffFactor units (ball x finest level's Ecut / L0's Ecut).  Below the ladder's rung gate the
+    //! completion level puts it at relCutoffSafety x the ball; above, it is the ball.  From \c PredictRasterLadderSizes (no level built).
+    double EffectiveBall(double ballScale) const;
+    //! The smallest ball (a cutoffFactor, on a quarter) whose \c EffectiveBall reaches \a effective: the climb's proposal, made a ball to build.
+    //! Throws when no candidate the ladder's rule allows (the ball itself, or the ball / relCutoffSafety under the rung gate) reaches it.
+    double BallForEffective(double effective) const;
+    //! The round's reference ball, as a multiple of the run's: the smallest ball reaching TWICE the run's effective ball (2 below the rung gate
+    //! for a run whose ball x 2 is also under it; 4 when the run's ball is under the gate and twice it is not, e.g. cutoffFactor 8 -> 32).
+    double RoundBallScale() const;
     //! \brief What a \c CompareAtFixedD reference on (\a raster, \a ballScale, \a quadratureMesh) will build, in sizes known BEFORE building it:
     //! its ladder's points (the ladder alone is built: no basis block, no Hamiltonian), its XC mesh's points (\c qcMesh::BeckeMeshCost or
     //! n^3), and the run's blocks.  The input of the audit RSS policy (\c AdmitReference).

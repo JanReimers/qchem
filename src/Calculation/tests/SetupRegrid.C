@@ -30,11 +30,11 @@ TEST(SetupRegrid, AnEditLandsOnACopyAndChangesOnlyItsFields)
     ASSERT_FALSE(s->rastersResolved) << "an eps target with no calibration leaves the rasters to the pilot";
     BasisSet::Gaussian::GPWTolerances t=s->opts.solid.tolerances;
     t.rasterX=12.5; t.vlocRasterX=13.0; t.xcRasterX=11.0;
-    const auto r=s->Regridded({.tolerances=t, .cutoffFactor=2.0*s->opts.solid.cutoffFactor, .rastersResolved=true,
+    const auto r=s->Regridded({.tolerances=t, .cutoffFactor=2.0*s->opts.solid.cutoffFactor.value(), .rastersResolved=true,
                                .source=SolidSetup::RasterSource::Pilot, .why="test"});
     EXPECT_EQ(r->opts.solid.tolerances.rasterX, 12.5);
     EXPECT_EQ(r->opts.solid.tolerances.xcRasterX, 11.0);
-    EXPECT_EQ(r->opts.solid.cutoffFactor, 2.0*s->opts.solid.cutoffFactor);
+    EXPECT_EQ(r->opts.solid.cutoffFactor.value(), 2.0*s->opts.solid.cutoffFactor.value());
     EXPECT_TRUE(r->rastersResolved);
     EXPECT_TRUE(r->rasterSource==SolidSetup::RasterSource::Pilot);
     EXPECT_FALSE(s->rastersResolved) << "the original is untouched";

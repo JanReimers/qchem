@@ -65,10 +65,18 @@ BallClimb::Proposal BallClimb::Next(const std::vector<BallReading>& readings, do
     return p;
 }
 
+void BallClimb::RequireDistinct(const BallReading& r)
+{
+    if (!(r.c2>r.c1*(1.0+kCoincident)))
+        throw std::logic_error("BallClimb: the density-ball pair "+std::to_string(r.c1)+" vs "+std::to_string(r.c2)+" (effective balls) reaches "
+                               "no new G shell -- an empty certificate is never a reading (controller ruling 2026-12-11)");
+}
+
 BallClimb::Result BallClimb::Climb(const BallReading& first, double firstEstimate, const Reader& read, double target, double scale,
                                    const std::function<void(const Probe&)>& onProbe)
 {
     Result res;
+    RequireDistinct(first);
     std::vector<BallReading> readings{first};
     res.lastOver=first.c1;
     res.lastOverMiss=firstEstimate;
@@ -85,6 +93,7 @@ BallClimb::Result BallClimb::Climb(const BallReading& first, double firstEstimat
             res.predictedTail = P.model ? P.model->Tail(P.c) : 0.0;
             return res;
         }
+        RequireDistinct(*r);
         readings.push_back(*r);
         const std::optional<BallTail> m=LatestBallTail(readings, scale);
         Probe pr{.reading=*r, .roundoff=AtRoundoff(r->d, scale), .rate=m ? m->b : 0.0, .why=P.why};

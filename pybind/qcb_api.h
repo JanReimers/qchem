@@ -111,7 +111,7 @@ qcb_calc* qcb_start(const qcb_request* req, const char* path, int buildOnly, qcb
 //! with the `atom` block: type, basisPool / N / emin / emax / exponents, configuration, pseudopotential, valence, xc; and the deck's
 //! `acceleratorOptions`).  Null / "" = every default.  What an atom does not consume (a molecule or solid block, multiplicity, charge
 //! as an option) is the setup's refusal, *refused = 2.  The handle answers every qcb_calc call; qcb_iterate_density refuses (the atom
-//! has no iterate field) and qcb_orbital returns 0 (no 3-D atomic orbital yet: OpenWork "an honest atomic op(r)").
+//! has no iterate field) and qcb_orbital returns 0 (its orbital is radial: qcb_atom_orbital draws it per m partner).
 qcb_calc* qcb_start_atom(int Z, int charge, const char* optionsJson, const char* path, int buildOnly, qcb_row_fn step, qcb_sink* sink,
                          int* refused, char* err, int errlen);
 void      qcb_free(qcb_calc* h);
@@ -149,6 +149,12 @@ int    qcb_levels(const qcb_calc* h, char* out, int outlen);
 void qcb_density     (const qcb_calc* h, int n, double pad, double* out, double* origin, double* spacing);
 void qcb_spin_density(const qcb_calc* h, int n, double pad, double* out, double* origin, double* spacing);
 int  qcb_orbital     (const qcb_calc* h, int index, int n, double pad, double* out, double* origin, double* spacing);
+//! A RADIAL ATOM's level `index` as its m partner in 3-D (AtomCalculation::MakeOrbitalField: sqrt(4 pi) phi(|r|) Y_lm, real Y_lm,
+//! display only), sampled as qcb_orbital.  1, or 0 with the reason in `err` (another kind, an index or m out of range, an m the
+//! level's block does not hold, a relativistic atom, no SCF yet).  qcb_level_partners: the level's l and the m partners it draws
+//! (up to maxms, 7 covers l <= 3) -- returns their count, or -1 (not a radial atom, or the index out of range).
+int  qcb_atom_orbital  (const qcb_calc* h, int index, int m, int n, double pad, double* out, double* origin, double* spacing, char* err, int errlen);
+int  qcb_level_partners(const qcb_calc* h, int index, int* l, int* ms, int maxms);
 void qcb_gradient(const qcb_calc* h, int n, double pad, double* out, double* origin, double* spacing);
 //! The CURRENT ITERATE's density (spin != 0: its spin density, the zero field when unpolarized), sampled as qcb_density does:
 //! the wave function's latest diagonalisation, built fresh per call (MoleculeCalculation::MakeIterateDensity).  Call it ONLY
@@ -201,6 +207,21 @@ int        qcb_solid_level_field (const qcb_solid* h, int index, int field, cons
                                   double* out, char* err, int errlen);
 int        qcb_solid_band_density(const qcb_solid* h, int kind, double lo, double hi, int spin, const int* n3, const double* origin,
                                   const double* spacing, double* out, char* err, int errlen);
+//! BAND DISPERSION (SolidCalculation::MakeBands; OpenWork item 3, lane G 2026-12-11): e_n(k) along a path at the converged density, no
+//! SCF.  `corners` holds 3 x ncorners FRACTIONAL reciprocal coordinates and `breaks` the nbreaks corner indices with a JUMP after them
+//! (no points to the next corner); the path has np = 1 + (ncorners - 1 - nbreaks) x pointsPerSegment + nbreaks points, so every buffer is
+//! the caller's, sized from its own inputs: k 3 x np, distance np (1/bohr),
+//! up and down np x numBands each (row-major, hartree; down untouched when unpolarized), edges 2 x 4 = per channel (up, down) {gapped
+//! 0/1, vbm, cbm, eFermi}, NaN for an absent edge.  *nBands: the band count filled per point (<= numBands: a block may hold fewer);
+//! *polarized: 1 when down holds a channel.  Runs in a report run "<structure> bands", where its BandPath policy row lands.  1 on success,
+//! 0 with the reason in `err` (not converged, a malformed path, the plane-wave basis).
+int        qcb_solid_bands(const qcb_solid* h, int ncorners, const double* corners, int pointsPerSegment, int nbreaks, const int* breaks,
+                           int numBands, double* k, double* distance, double* up, double* down, double* edges, int* nBands, int* polarized,
+                           char* err, int errlen);
+//! THE STANDARD PATH (SolidCalculation::MakeStandardBandPath: Hinuma et al.'s HPKOT convention on spglib): JSON {"corners": [[k1,k2,k3],
+//! ...] fractional, "labels": [...], "breaks": [corner indices with a jump after them], "source": "HPKOT cF2, Fd-3m (227)"} or {"error":
+//! why}.  Needs no SCF.  Returns the JSON's length (call with outlen 0 to size it).
+int        qcb_solid_standard_path(const qcb_solid* h, char* out, int outlen);
 
 // -- a SAVED STATE, DRAWN (qchem::StateView): a reopened run's 3D view and levels with no live calculation -- the run's basis and
 //    its saved D, C, eps, f; no Hamiltonian, no grids, no SCF.  A view whose state does not belong to the spec is REFUSED: another
@@ -273,8 +294,8 @@ int qcb_space_group(const double* lattice9, const int* species, int nat, const d
 int qcb_materials(const char* req, char* out, int outlen);
 
 //! A Gaussian94 basis from outside (the Basis Set Exchange's "gaussian94" text) TRANSLATED into the BasisSetData layout
-//! (BasisSet::Gaussian::ImportGaussian94): {"text": T, "title": S, "provenance": [lines]} -> {bsd, elements, maxL, notes}, or
-//! {"error": why} when the library cannot represent it (an ECP block, a scaled shell, ...).  The text is parsed as data only.
+//! (BasisSet::Gaussian::ImportGaussian94): {"text": T, "title": S, "provenance": [lines]} -> {bsd, elements, maxL, notes, ecpOmitted}, or
+//! {"error": why} when the library cannot represent it (a malformed ECP section, every element ECP-paired, a scaled shell, ...).  The text is parsed as data only.
 //! The same two calls as qcb_materials.
 int qcb_basis_import(const char* req, char* out, int outlen);
 

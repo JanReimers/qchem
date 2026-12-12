@@ -122,6 +122,20 @@ public:
     const DifferentiableFunction<double>& LastAttemptSpinDensity() const [[clang::lifetimebound]];
     //!@}
 
+    //! \name THE CURRENT ITERATE, for a client sampling a run IN PROGRESS (the GUI's "⧉ Snapshot ρ"; OpenWork "The current SCF iterate's
+    //! density cannot be sampled mid-run", lane G 2026-11-10; pure virtuals since 2026-12-10, so the compiler polices every kind: the
+    //! radial atom had none)
+    //! \brief rho(r) / m(r) of the wave function's LATEST diagonalisation: this iteration's OUTPUT density D_out = C f C†, before any
+    //! mixing (not the D_in its Hamiltonian saw), BUILT fresh on each call (an owned copy: one density build, so a client asks only when
+    //! a person wants a picture).  Call it from the observer (the compute thread, between iterations: the iterator has updated the wave
+    //! function before it reports the row) or between Converge calls -- never from another thread while an SCF runs.  THROWS before the
+    //! first iteration (a \c Prepare'd run that has not iterated has no orbitals yet).  A PICTURE, as \c LastAttempt*: public because
+    //! the binding samples it from its row callback, where \c LastAttemptDensity (filed when a stage ends) is not yet this iteration's.
+    //!@{
+    virtual std::unique_ptr<ChargeDensity::ρ>               MakeIterateDensity()     const = 0;
+    virtual std::unique_ptr<DifferentiableFunction<double>> MakeIterateSpinDensity() const = 0;   //!< the zero field for an unpolarized run
+    //!@}
+
 protected:
     //! \name WHAT EACH KIND ANSWERS ABOUT ITS DENSITY (user 2026-12-10: "Calculation needs a pure virtual Density().  Then the compiler
     //! will police this for us.")  Read only through \c tCalculation<T>::Converged (after a converged attempt) or \c LastAttempt* (after
@@ -136,6 +150,8 @@ protected:
     //! \a f on its gradient face, which every density has (the user's ruling H1, 2026-12-09); THROWS naming \a who when it is not.
     //! WHY A CAST: \c WaveFunction::GetSpinDensity (a tier-1 hub, not ruled on) still answers the value face.
     static const DifferentiableFunction<double>& AsDifferentiable(const ScalarFunction<double>& f, const char* who);
+    //! The OWNED twin of \c AsDifferentiable (a \c MakeIterateSpinDensity's field): the same cast, the same throw.
+    static std::unique_ptr<DifferentiableFunction<double>> OwnDifferentiable(std::unique_ptr<ScalarFunction<double>> f, const char* who);
 
     //! A level and the orbital it is, in \c MakeLevels' order: what a facade that also SAMPLES orbitals builds its own list from, so
     //! its indices are the neutral list's (the molecule's \c GetLevels).  The orbital is BORROWED from the wave function.

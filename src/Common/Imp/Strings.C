@@ -1,0 +1,20 @@
+// File: Common/Imp/Strings.C  The console tables' width probe, cell by cell.
+module;
+#include "tabulate/table.hpp"
+module qchem.Strings;
+import std.compat;
+
+void MeasureDisplayWidth(tabulate::Table& t)
+{
+    t.format().multi_byte_characters(true).locale(kConsoleWidthLocale);
+    for (auto& row : t)
+        for (auto& cell : row)
+        {
+            const std::string& s=cell.get_text();
+            const bool ascii=std::all_of(s.begin(), s.end(), [](char c){ return (static_cast<unsigned char>(c) & 0x80u)==0; });
+            // Stated on EVERY cell: tabulate snapshots a row's format the first time it is touched (a font colour, a border), so a row
+            // styled before this call keeps the table's earlier multi_byte setting unless the cell states its own.
+            if (ascii) cell.format().multi_byte_characters(false);
+            else       cell.format().multi_byte_characters(true).locale(kConsoleWidthLocale);
+        }
+}

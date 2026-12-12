@@ -58,7 +58,9 @@ public:
 
     ImpositionOptions                                    options;        //!< what this was resolved from (a consumer handed both checks they agree)
     Symmetry::Lattice_3D::SymmetryPolicy                 policy;         //!< the ONE run-level imposition decision (§3)
-    std::vector<Matrix3D<double>>                        recipFold;      //!< linear reciprocal ops (+TR) for the k-fold ({} unless imposed, grey)
+    std::vector<Matrix3D<double>>                        recipFold;      //!< linear reciprocal ops (+TR) for the k-fold ({} unless imposed)
+    std::vector<Matrix3D<double>>                        foldDirect;     //!< the SAME fold's direct linear parts W (τ=0, no TR): what a k-summed
+                                                                         //!< quantity outside the density (the +U n) is completed over ({} unless imposed)
     std::shared_ptr<const Symmetry::StarGroup>           densityGroup;   //!< the density's star-average group (null = {E}: not imposed)
     std::vector<Symmetry::Lattice_3D::DirectOp>          directDensity;  //!< the same {W|τ} as a list, for the stream fold only ({} unless imposed)
     std::vector<Symmetry::Lattice_3D::SymOp>             magneticDirect; //!< the Shubnikov group of a magnetic imposition ({} = grey or free)

@@ -595,7 +595,7 @@ json ToJson(const RunOptions& o)
     for (const auto& s : o.species) species.push_back({s.first,s.second});
     json hub=json::array();
     for (const auto& h : o.solid.hubbard) hub.push_back(ToJson(h));
-    json solid={{"densityEcut",o.solid.densityEcut},{"cutoffFactor",o.solid.cutoffFactor},{"ladderFactor",o.solid.ladderFactor},
+    json solid={{"densityEcut",o.solid.densityEcut},{"ladderFactor",o.solid.ladderFactor},
             {"images",NameOf(o.solid.images,kImages)},{"kShift",{o.solid.kShift.x,o.solid.kShift.y,o.solid.kShift.z}},
             {"tolerances",ToJson(o.solid.tolerances)},{"policy",ToJson(o.solid.policy)},{"hubbard",hub},
             {"perKFermiLevels",o.solid.perKFermiLevels},
@@ -606,6 +606,7 @@ json ToJson(const RunOptions& o)
             {"numBands",o.solid.numBands},
             {"spinsShareFermi",o.solid.spinsShareFermi},{"greyImposition",o.solid.greyImposition},{"momFromSeed",o.solid.momFromSeed},
             {"siteCharges",o.solid.siteCharges}};
+    if (o.solid.cutoffFactor) solid["cutoffFactor"]=*o.solid.cutoffFactor;   // stated only: unstated is the solid's default, and at accuracy 0 a refusal
     if (o.solid.quadratureMeshSymmetric) solid["meshSymmetric"]=*o.solid.quadratureMeshSymmetric;   // stated only: unstated is policy QuadratureMeshInvariance
     if (o.solid.grid.eta) solid["accuracyCalibration"]={{"vlocLong",o.solid.grid.eta->vlocLong},{"density",o.solid.grid.eta->density}};   // stated only
     if (o.solid.grid.vlocRoutingEta!=BasisSet::Gaussian::GridAccuracy{}.vlocRoutingEta) solid["accuracyCalibration"]["vlocRouting"]=o.solid.grid.vlocRoutingEta;
@@ -640,7 +641,7 @@ json ToJson(const RunOptions& o)
 static void SolidBlockFromJson(const json& j, RunOptions& o)
 {
     Fields f(j,"solid");
-    f.Get("densityEcut",o.solid.densityEcut); f.Get("cutoffFactor",o.solid.cutoffFactor); f.Get("ladderFactor",o.solid.ladderFactor);
+    f.Get("densityEcut",o.solid.densityEcut); GetOpt(f,j,"cutoffFactor",o.solid.cutoffFactor); f.Get("ladderFactor",o.solid.ladderFactor);
     if (j.contains("raster"))
         throw std::runtime_error("deck: 'solid.raster' is retired (C2 step 3, doc/GridEpsilonPlan.md §1): the rasters are SIZED from "
                                  "'solid.accuracy' -- drop the key; to give them yourself state \"accuracy\": 0 and tolerances.rasterX "

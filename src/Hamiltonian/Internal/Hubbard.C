@@ -275,6 +275,7 @@ public:
 
     //! The current occupation eigenvalues of manifold \a M, channel \a s (empty before the first refresh).
     const rvec_t& Occupations(size_t M, const Spin& s) const;
+    virtual std::vector<rvec_t> OccupationSpectra() const override;   //!< HubbardChannels: \c Occupations, every channel x manifold
     double HubbardEnergy() const {return itsEU;}   //!< \f$E_U\f$ of the last refresh
     //! \name Orbital resolution (increment 2): the U slots and what each level holds
     //!@{
@@ -346,6 +347,13 @@ private:
     void ApplyWrite();
     //! Per spin channel, the manifold occupations of \a cd's D (EMPTY where the channel has no D behind it).
     std::map<Spin,rvec_t> DensityOccupations(const ρ* cd) const;
+    //! \brief THE FOLDED k-SUM'S COMPLETION (lane H 2026-12-11; \c HubbardKSumImage says why): \f$n_M\leftarrow\frac1{|G|}\sum_g
+    //! D(R_g)\,n_{src(g)}D(R_g)^\top\f$ over every manifold's images.  A no-op on an unfolded run.  This COMPLETES the k-sum the fold cut
+    //! short; it is not the symmetrisation the term never does (\c IsotypicDecomposition below): a full-mesh run has no images.
+    void CompleteKSum(rvec_t& n) const;
+    bool Folded() const {return !itsManifolds.front().kSumImages.empty();}   //!< the constructor checked all or none
+    //! Per manifold, per image: \f$D(R)\f$ on the manifold's functions (built with the symmetry, in BuildGeometry).
+    mutable std::vector<std::vector<rmat_t>> itsKSumRep;
     bool                             itsFrozen = false;
 
     struct Channel

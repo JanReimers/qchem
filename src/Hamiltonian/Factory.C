@@ -158,6 +158,18 @@ export namespace qchem::Hamiltonian
     //! 2026-09-21 .. 10-25) is retired: the pseudo-atomic set is the same pseudo-atom orbital without the basis truncation.
     enum class HubbardProjectorKind { SiteLMultiplets, PseudoAtomic };
 
+    //! \brief ONE TERM OF A FOLDED k-SUM'S COMPLETION (lane H 2026-12-11): the fold op \a R (Cartesian) carries manifold \a source's site
+    //! onto this manifold's, so this manifold's n gains \f$D(R)\,n_{source}D(R)^\top\f$.  WHY: n is a k-sum of per-block projections and
+    //! an imposed run builds only the irreducible blocks; \f$\sum_{\rm star}n_{k'}=\tfrac{|{\rm star}|}{|G|}\sum_gD(g)n_kD(g)^\top\f$, so the
+    //! full-mesh n is the IBZ sum averaged over the fold group G -- the density's own star-average never reaches n.  The facade fills
+    //! one image per fold op, so a manifold's list has \f$|G|\f$ entries; EMPTY = the run is not folded (n is the plain k-sum).
+    struct HubbardKSumImage
+    {
+        size_t   source = 0;   //!< the manifold whose n this op carries here
+        rmat3d_t R;            //!< the fold op's Cartesian rotation, \f$AWA^{-1}\f$
+        bool operator==(const HubbardKSumImage&) const = default;
+    };
+
     struct HubbardManifold
     {
         size_t              site = 0;     //!< atom index in the cell (the order Structure::ForEachSite walks)
@@ -200,6 +212,7 @@ export namespace qchem::Hamiltonian
         std::vector<rmat3d_t> siteOps;    //!< the site group's Cartesian rotations; empty = C_1
         std::vector<rmat3d_t> greyOps;    //!< the PARENT group (the coordination's point group), for PARENTAGE
                                           //!< labels only (which parent irrep a site level descends from); empty = siteOps
+        std::vector<HubbardKSumImage> kSumImages;   //!< the folded k-sum's completion onto this manifold (see the struct); empty = not folded
         //! \brief THE FORM of \f$E_U\f$: the Löwdin block's EIGENVALUES (Dudarev, rotationally invariant) when true, CP2K's DIAGONAL
         //! populations when false.  One form per run, like \c projector: the term refuses a mixed list.  NOT a deck key: the solid facade
         //! fills it from its setup's policy (policy.hubbardEigen, a declared CP2K deviation; D-MUTABLE-STATICS-RUNPOLICY group D, it was
@@ -235,7 +248,11 @@ export namespace qchem::Hamiltonian
     //! Does \a coulomb's Hartree route use a Coulomb fit basis?  (Not the δ-fit routes: a δ or multipole fit carries its own operator.)
     bool UsesCoulombFitBasis(const CoulombRoute& coulomb);
 
+    struct MolecularXCShare;   //!< the molecular XC quadrature + δ fit hand-in (below); null = the factory builds its own
+
     //=== The resolvers ===============================================================================
+    //! \a share (the molecular DFT and PP doors): the run point's built XC quadrature and δ fit, filled by the first Hamiltonian handed it
+    //! and reused by every later one at the same geometry, mesh, ops and basis (THROWS on another); null = this Hamiltonian builds its own.
     //! Non-DFT Hamiltonians (HF / 1-electron / Dirac).  DFT Models route through the DFT resolver below.
     rHamiltonian* Factory(Model,SpinGroup,const st_t& st);
 
@@ -248,13 +265,15 @@ export namespace qchem::Hamiltonian
     //! \a meshMaker + \a symmetry (every DFT door): build the XC quadrature at a recipe when a route asks for one -- the run point's maker,
     //! with \c qcMesh::NoSymmetry on a molecule or an atom and the point's \c CrystalImposition on a solid (V-MESH-FACTORY §4.1 as built).
     rHamiltonian* Factory(SpinGroup, const st_t& st, const XCFunctional&, const qcMesh::MeshParams&, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry, const rbs_t*,
-                          const CoulombFitSlot<double>& coulombFit, XCRoute fit={}, const CoulombRoute& coulomb={});
+                          const CoulombFitSlot<double>& coulombFit, XCRoute fit={}, const CoulombRoute& coulomb={},
+                          std::shared_ptr<MolecularXCShare> share={});
 
     //! Unified one-call resolver: turn a Model token into the concrete polymorphic Hamiltonian.  HF/1-e/
     //! Dirac ignore mesh/basis/xalpha; the DFT members map to an XCFunctional and delegate to the resolver
     //! above.  The compact "default Hamiltonian" entry the unit tests want -- no manual functional assembly.
     rHamiltonian* Factory(Model,SpinGroup,const st_t& st, const qcMesh::MeshParams&, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry, const rbs_t*,
-                          const CoulombFitSlot<double>& coulombFit, double xalpha, XCRoute fit={}, const CoulombRoute& coulomb={});
+                          const CoulombFitSlot<double>& coulombFit, double xalpha, XCRoute fit={}, const CoulombRoute& coulomb={},
+                          std::shared_ptr<MolecularXCShare> share={});
 
     //! Convenience for the most common DFT functional: Slater-Dirac exchange scaled by \a alpha (alpha=2/3
     //! is pure Dirac).  Equivalent to the XCFunctional resolver with XC::SlaterXalpha.
@@ -268,7 +287,7 @@ export namespace qchem::Hamiltonian
     //! (the run point's \c StructureMeshMaker, V-MESH-FACTORY §4.3), only when a basis block cannot assemble the PP in closed form.
     rHamiltonian* Factory(SpinGroup, const st_t& st, const std::string& element, int valence,
                          const qcMesh::MeshParams&, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry, const rbs_t*, const CoulombFitSlot<double>& coulombFit, XCRoute fit={},
-                         const CoulombRoute& coulomb={}, const XCFunctional& xc={});
+                         const CoulombRoute& coulomb={}, const XCFunctional& xc={}, std::shared_ptr<MolecularXCShare> share={});
 
     //! Pseudopotential Hamiltonian from the run's CHOSEN \a pp set (doc/CalcNetworkReview.md §4): a per-Z router PP is built over the
     //! distinct elements of \a st, each with the set's valence variant for the set's functional.  The set is handed in, never
@@ -277,7 +296,7 @@ export namespace qchem::Hamiltonian
     //! mismatch is the facade's warn-and-run policy, never a substitution here.
     rHamiltonian* Factory(SpinGroup, const st_t& st, const Pseudopotential::PseudopotentialSet& pp,
                          const qcMesh::MeshParams&, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry, const rbs_t*, const CoulombFitSlot<double>& coulombFit, XCRoute fit={},
-                         const CoulombRoute& coulomb={}, const XCFunctional& xc={});
+                         const CoulombRoute& coulomb={}, const XCFunctional& xc={}, std::shared_ptr<MolecularXCShare> share={});
 
     //=== The XC quadrature, built ONCE and handed in (hub option B stage 1; OpenWork "A fixed-D reference rebuilds a whole Hamiltonian") =====
     //! \brief A built XC quadrature together with EVERYTHING it was built from, so a factory handed it can check it is the one it would build.
@@ -299,6 +318,24 @@ export namespace qchem::Hamiltonian
     struct TermInputs
     {
         std::shared_ptr<const XCQuadrature> xcQuadrature;   //!< null = the factory builds its own
+    };
+    //! \brief THE MOLECULAR TWIN OF THE HAND-IN (OpenWork §4 "A molecule's Coulomb-fit check rebuilds the run's XC mesh and its Φ tables", lane S
+    //! 2026-12-11): the XC quadrature AND the δ fit bases on it, built by the FIRST molecular Hamiltonian handed this share and read by every
+    //! later one at the same geometry, mesh, ops and orbital basis.  A molecule's \f$\Phi_{gi}=\chi_i(r_g)\f$ tables live INSIDE its δ fit (one
+    //! per orbital block, filled on first use), so sharing the fit object shares the tables -- the solid's \c PhiTableStore keys on lattice
+    //! image sources a molecular block does not have.  CACHE RULE: every member is a pure function of fixed inputs (geometry, recipe, ops,
+    //! basis), filled in a Hamiltonian's BUILD phase, never density state; so two Hamiltonians on one share cannot write into each other
+    //! (each term owns its density state, as the two terms of ONE Hamiltonian always did on the context's shared δ fit).
+    //! LIFETIME = the run point's mesh: \c MoleculeCalculation makes a fresh share whenever it builds its run Hamiltonian (a pilot's raised
+    //! rung, a session step), so a reference on another mesh, basis or geometry is never handed a stale one (and a factory THROWS if it is).
+    struct MolecularXCShare
+    {
+        std::shared_ptr<const XCQuadrature>                 quadrature;        //!< the mesh + what it was built from (the factory's check)
+        const rbs_t*                                        basis=nullptr;     //!< the orbital basis the δ fits tabulate (identity only, never a key)
+        std::shared_ptr<const BasisSet::FIT_SF_ABS<double>> delta;             //!< the δ fit on \c quadrature (its Φ tables)
+        qcMesh::FoldedMesh                                  representatives;   //!< a folded run's one point per orbit (empty otherwise)
+        std::shared_ptr<const BasisSet::FIT_SF_ABS<double>> repDelta;          //!< the δ fit on \c representatives
+        std::string                                         owner;             //!< who made the share, for the report line of every later reader
     };
     //! \brief The XC quadrature the solid factory would build for (\a quadratureMesh, \a route, \a xc) over \a meshMaker's geometry under \a symmetry, or
     //! null when that route builds none (the plane-wave fit on its raster).  The same code path as the factory's own build, reporting under

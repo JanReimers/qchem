@@ -22,7 +22,11 @@ import qchem.Pseudopotential.GTH_Potentials;  // MakeMultiSpeciesLocal -- the lo
 import qchem.PeriodicTable;                    // thePeriodicTable().GetZ (element symbol -> Z)
 import qchem.ElectronConfiguration.Crystal;    // Crystal_EC
 import qchem.Symmetry.Irrep;                   // Irrep, Spin
+import qchem.Symmetry.Lattice_3D.BlochQN;       // Getk: a band block's crystal momentum
+import qchem.Symmetry.Lattice_3D.BandPathHPKOT; // MakeHPKOTPath: the standard band path (HPKOT), keyed on a CrystalIdentity
+import qchem.Symmetry.Lattice_3D.CrystalIdentifier;   // the identify-and-standardize face: spglib's and ours
 import qchem.Symmetry.Group;                   // TranslationGroup: what the periodic A1 set forces (Group face step 3a)
+import qchem.Symmetry.Lattice_3D.Fold;         // MapsMeshOntoItself: a +U k-sum completion needs a fold that respects the mesh
 import qchem.ChargeDensity.DensitySampler;     // LatticeSummedSet: the periodic A1 set + its translations
 import qchem.Blaze;                            // blazem::conjs (the u_bands weights)
 import qchem.PseudoAtomOrbital;                // the pseudo-atom l orbital: the +U projector (HubbardProjectorPlan D5)
@@ -249,6 +253,11 @@ struct SolidCalculation::Imp
     //! (structure, basis, species, functional, quadratureMesh, vxcFit), and a stage changes NONE of those, so ONE
     //! serves the whole schedule.  Declared BEFORE `scf` so it outlives every iterator built over it.
     std::unique_ptr<qchem::Hamiltonian::cHamiltonian>     ham;
+    //! The GPW recipe \c bs was built from, RESOLVED (\c ResolveGpwPoint: imposition, ladder, screener, rung feed); empty on the plane-wave
+    //! route.  \c MakeBands builds its path basis from it with only the k-list changed, so the path's blocks are the run's at other k.
+    std::optional<BasisSet::Lattice::GPWParams> gpwParams;
+    //! The XC mesh recipe \c ham was built on (BuildRun's, its sampling settings included): \c MakeBands builds its Hamiltonian on it.
+    qcMesh::MeshParams                          xcMesh;
     //! The XC quadrature \c ham was built on (null on a route that builds none): built ONCE with it, and HANDED IN to every fixed-D reference
     //! at the run's geometry and XC mesh (\c CompareAtFixedD), which would otherwise rebuild the Becke mesh, its partition and its fold
     //! (hub option B stage 1).  KEPT across a pilot round's rebuild when the factory's rule says it is the one the round would build
@@ -280,6 +289,10 @@ struct SolidCalculation::Imp
     //! on the bytes held and the run's memory budget; a stated \a stated wins).  The run's own entry is never asked (always kept).
     void DecideReferenceRetention(const qchem::Hamiltonian::XCQuadrature* q, const std::string& name, qchem::policy::XCPointsRetention stated);
     void Retire(XCPoints& e);   //!< count \a e's builds into the run's totals and remember it (weakly) as retired
+    //! \brief THE RASTERS A BALL'S OWN LADDER DELIVERS (lane B 2026-12-11, item 2): the run's ladder rebuilt at \a ballScale x its density
+    //! ball on the run's own resolved tolerances (the ladder alone: no basis block, no Hamiltonian), and the alias exponents it delivers.
+    //! What a ball comparison's ONE raster must reach (\c BallPairRasters).
+    BasisSet::Gaussian::RasterExponents DeliveredAtBall(double ballScale) const;
     //! The stores this run RETIRED (weak: they must die).  \c PilotCost counts the ones still alive -- a pile-up of dead meshes' tables.
     std::vector<std::weak_ptr<const qchem::BasisSet::PhiTableStore>> retiredPhiStores;
     size_t retiredPhiBuilds=0, retiredGradBuilds=0, retiredImageBuilds=0;   //!< the retired stores' builds, for the run's totals
@@ -498,7 +511,7 @@ static void EmitRunBanner(const RunOptions& o, const RunPolicy& policy, const qc
              <<", seed="<<SeedName(o.seed)<<std::endl;
     std::cout<<"["<<o.label<<" run] grids: densityEcut="
              <<(o.solid.densityEcut<0 ? std::string("auto") : std::to_string(o.solid.densityEcut))
-             <<" C="<<o.solid.cutoffFactor<<" raster x(density, V_long, XC L0)=("<<o.solid.tolerances.rasterX<<", "<<o.solid.tolerances.vlocRasterX
+             <<" C="<<o.solid.cutoffFactor.value()<<" raster x(density, V_long, XC L0)=("<<o.solid.tolerances.rasterX<<", "<<o.solid.tolerances.vlocRasterX
              <<", "<<o.solid.tolerances.xcRasterX<<")"
              <<" mesh="<<MeshName(xc.cellKind);
     // The radial/angular pair describes an ATOM-CENTRED mesh; printing it beside "Uniform" would be
@@ -785,7 +798,7 @@ void SolidCalculation::BuildPoint(std::shared_ptr<const SolidSetup> setup, const
         if (!tol.Describe().empty())
             std::cout<<"["<<Tag()<<" run] GPW tolerances (non-default):"<<tol.Describe()<<std::endl;
         L3::GPWParams p{
-            .densityEcut = opts.solid.densityEcut, .cutoffFactor = opts.solid.cutoffFactor,
+            .densityEcut = opts.solid.densityEcut, .cutoffFactor = opts.solid.cutoffFactor.value(),
             .images = opts.solid.images, .kShift = opts.solid.kShift, .ladderFactor = opts.solid.ladderFactor,
             .imposeSymmetry = S.imposed, .rasterFields = S.rasterFields, .siteSpins = S.spins, .freeMeshInvariant = opts.solid.quadratureMeshSymmetric.value(), .tol = tol,
             .hamPreservesReal = S.realTRIMBlocks, .screener = BasisSet::Gaussian::MakeLatticeScreener(S.policy.DAwareScreen(), tol.densityEps), .streamFold = S.policy.StreamFold()};
@@ -796,9 +809,20 @@ void SolidCalculation::BuildPoint(std::shared_ptr<const SolidSetup> setup, const
         });
         itsImp->imposition=p.imposition;
         itsImp->ladder    =p.ladder;
+        // THE LADDER'S DECISIONS on the cutoffFactor -> ladder path, one policy row each (lane B 2026-12-11; user: logged, "we could probably
+        // see the problem before SCF even started"): the ball, the completion level (the stated ball beside the finest cutoff the density
+        // reaches), the pair caps, the rasters, the coarse levels.  The run's own ladder only: a pilot reference's ladder files none.
+        if (itsImp->ladder && itsImp->ladder->DensityGrid())
+            for (const BasisSet::Gaussian::GpwRasterLadder::Decision& d : itsImp->ladder->Decisions())
+            {
+                qchem::report::json facts=qchem::report::json::object();
+                for (const auto& [k, v] : d.facts) facts[k]=v;
+                policy::Report(d.rule, d.decided, policy::Verdict::Choose, d.reason, std::nullopt, facts);
+            }
         itsImp->meshMaker =MakeMeshMaker(lat.GetUnitCell());
         itsImp->symmetry  =p.imposition;
         itsImp->bs.reset(L3::GPWFactory(lat, mol, itsImp->meshMaker, p));
+        itsImp->gpwParams=p;   // the RESOLVED recipe (imposition, ladder, screener, rung feed): a band path's basis is this one over other k
     }
     itsImp->coulombFit={};   // a new basis: its Coulomb fit is built afresh by the first Hamiltonian on it
     // THE RUN REPORTS ITS OWN BASIS AND GRIDS (TE phase 2, 2026-09-15; the reporting rule: each class emits
@@ -896,6 +920,70 @@ static void ReportPeriodicA1Cost(const BasisSet::Orbital_1E_IBS<double>& a1, con
                    policy::Cost{.memoryBytes=high});
 }
 
+// POLICY HubbardKSumCompletion (lane H 2026-12-11): an imposed run on a k mesh builds only the irreducible blocks, and +U's n is a k-SUM
+// of per-block projections, which the density's star-average never reaches -- so Sum_IBZ w_k n_k is not the full-mesh n (each n_k carries
+// its own k's orientation).  The full sum is the IBZ sum averaged over the fold group G: Sum_star n_k' = (|star|/|G|) Sum_g D(g) n_k D(g)^T,
+// with an op that carries site s onto site s' feeding s's n into s'.  This fills, per manifold, one image (source manifold, Cartesian R) per
+// fold op.  REFUSED when the +U list is not closed under the fold (an equivalent site without its manifold: the model breaks the group the
+// run imposes), or when a fold op does not map the k mesh onto itself (then the fold's stars are not G-orbits and the average is not exact).
+static void FillHubbardKSumImages(std::vector<qchem::Hamiltonian::HubbardManifold>& hubbard, const Lattice_3D& lat,
+                                  const CrystalImposition* imposition, const rvec3_t& kShift)
+{
+    namespace SL = qchem::Symmetry::Lattice_3D;
+    const ivec3_t N=lat.GetLimits();
+    if (hubbard.empty() || !imposition || imposition->foldDirect.empty() || N==ivec3_t(1,1,1)) return;   // nothing folded: n is the plain sum
+    for (const auto& M : hubbard)
+        if (!M.kSumImages.empty()) return;                                                            // a caller who filled them keeps them
+    const auto& st=lat.GetUnitCell();   // the UnitCell (cell matrix + fractional coordinates)
+    const Matrix3D<double> A=st.GetCellMatrix();
+    const Matrix3D<double>  Ainv=Invert(A);
+    std::vector<rvec3_t> frac; std::vector<int> Z;
+    for (const Site& a : st.Sites()) { frac.push_back(st.ToFractional(a.R)); Z.push_back(a.Z); }
+    const double tol=1e-6;   // fractional: the imposition snapped the cell onto its group (machine-exact positions)
+    auto sameSite=[&](const rvec3_t& f, size_t j)
+    {
+        const rvec3_t d=f-frac[j];
+        return std::fabs(d.x-std::round(d.x))<tol && std::fabs(d.y-std::round(d.y))<tol && std::fabs(d.z-std::round(d.z))<tol;
+    };
+    for (const Matrix3D<double>& W : imposition->foldDirect)
+        if (!SL::MapsMeshOntoItself(Transpose(W), N, kShift))
+            policy::Refuse("HubbardKSumCompletion", "+U on this folded k mesh refused",
+                           "a fold op does not map the "+std::to_string(N.x)+"x"+std::to_string(N.y)+"x"+std::to_string(N.z)+" mesh onto itself, so the "
+                           "irreducible blocks' stars are not orbits of the fold group and the +U occupations cannot be completed exactly -- "
+                           "To fix this, please state a Gamma-centred mesh (no kShift), or run free (imposeSymmetry false)");
+    std::vector<std::vector<qchem::Hamiltonian::HubbardKSumImage>> images(hubbard.size());
+    for (const Matrix3D<double>& W : imposition->foldDirect)
+    {
+        const rmat3d_t R=A*W*Ainv;
+        for (size_t src=0;src<hubbard.size();src++)
+        {
+            const rvec3_t f=W*frac[hubbard[src].site];
+            size_t target=hubbard.size();
+            for (size_t t=0;t<hubbard.size();t++)
+                if (hubbard[t].l==hubbard[src].l && Z[hubbard[t].site]==Z[hubbard[src].site] && sameSite(f, hubbard[t].site)) { target=t; break; }
+            if (target==hubbard.size())
+                policy::Refuse("HubbardKSumCompletion", "+U on this imposed, folded run refused",
+                               "the imposed group carries manifold (site "+std::to_string(hubbard[src].site)+", l="+std::to_string(hubbard[src].l)
+                               +") onto a site that carries no such manifold: the +U list breaks the symmetry the run imposes -- To fix this, "
+                               "please give every symmetry-equivalent site the same manifold, or run free (imposeSymmetry false)");
+            images[target].push_back({src, R});
+        }
+    }
+    for (size_t t=0;t<hubbard.size();t++)
+        if (images[t].size()!=imposition->foldDirect.size())
+            policy::Refuse("HubbardKSumCompletion", "+U on this imposed, folded run refused",
+                           "manifold (site "+std::to_string(hubbard[t].site)+", l="+std::to_string(hubbard[t].l)+") is reached by "
+                           +std::to_string(images[t].size())+" of the "+std::to_string(imposition->foldDirect.size())+" fold ops: two equivalent "
+                           "manifolds on one site? -- To fix this, please state each (site, l) once");
+    for (size_t t=0;t<hubbard.size();t++) hubbard[t].kSumImages=std::move(images[t]);
+    policy::Report("HubbardKSumCompletion",
+                   "+U occupations completed over the "+std::to_string(imposition->foldDirect.size())+"-op fold group",
+                   policy::Verdict::Choose,
+                   "the run builds only the irreducible k blocks, and n is a k-sum of per-block projections the density's star-average does not "
+                   "reach; the full-mesh n is the irreducible sum averaged over the fold group, Sum_g D(g) n D(g)^T / |G|, each op carrying its "
+                   "source site's n onto its image's");
+}
+
 // THE SECOND HALF: the Hamiltonian, the seed (the caller's when given -- a restored state), the iterator.
 void SolidCalculation::BuildRun(std::unique_ptr<qchem::ChargeDensity::ρ> seed, const SCFParams& params,
                                 SCFAccelerators::Type accel, SCFRecipe recipe, bool restored, bool exactResume, bool adopt)
@@ -931,6 +1019,7 @@ void SolidCalculation::BuildRun(std::unique_ptr<qchem::ChargeDensity::ρ> seed, 
             if (M.greyOps.empty()) M.greyOps=lat.SiteEnvironmentRotations(M.site);
             M.eigenForm=itsImp->setup->policy.HubbardEigen();   // the FORM is the run's policy, never a manifold's own statement
         }
+        FillHubbardKSumImages(hubbard, lat, itsImp->imposition.get(), opts.solid.kShift);
     }
     {
         qchem::report::Timed timed("setup: hamiltonian ctor (fit bases + becke mesh)");
@@ -991,6 +1080,7 @@ void SolidCalculation::BuildRun(std::unique_ptr<qchem::ChargeDensity::ρ> seed, 
         }
         itsImp->xcQuadrature=pts.quadrature;
         itsImp->phiStore=pts.store;
+        itsImp->xcMesh=xc;   // the XC recipe AS BUILT (its sampling target and tau scale included): a band path's Hamiltonian is built on it
         route.phiTables.store=itsImp->phiStore;   // the tables on these points: built once, shared by every fit on them (stage 3 (2))
         itsImp->ham.reset(qchem::Hamiltonian::Factory(
             polarized ? qchem::SpinGroup::Polarized : qchem::SpinGroup::UnPolarized,
@@ -1807,7 +1897,7 @@ void SolidCalculation::RecordState(StateRecord& r, std::optional<Smearing> smear
     // restart across the choice says the quadrature changed.  Only then -- every state written before the option keeps its string.
     if (!itsImp->setup->imposed && !itsImp->setup->planeWave && !o.solid.quadratureMeshSymmetric.value()) xc<<" plain";
     RunIdentity id{.species=itsImp->setup->pp->Species(*itsImp->st), .ppSet=itsImp->setup->pp->Name(),
-                         .hubbard=itsImp->hubbard, .densityEcut=o.solid.densityEcut, .cutoffFactor=o.solid.cutoffFactor,
+                         .hubbard=itsImp->hubbard, .densityEcut=o.solid.densityEcut, .cutoffFactor=o.solid.cutoffFactor.value(),
                          .quadratureMesh=xc.str(), .ortho=int(*o.ortho), .orthoTol=o.orthoTol,
                          .orbitalBasis=itsImp->setup->planeWave ? "planeWave" : "gaussian", .planeWaveEcut=o.solid.planeWaveEcut};
     // The numerics that move the ground state (OpenWork §3 "A restart's fingerprint is incomplete" gap 2).  The fit is the one the
@@ -2315,6 +2405,79 @@ hmat_t<dcmplx> FrameDensity(const SavedBlock& sb, const hmat_t<dcmplx>& S, const
 }
 } //anon
 
+BasisSet::Gaussian::RasterExponents SolidCalculation::Imp::DeliveredAtBall(double ballScale) const
+{
+    namespace G = BasisSet::Gaussian;
+    if (!ladder) throw std::logic_error("SolidCalculation: the basis has no GPW raster ladder to rebuild at another ball");
+    const RunOptions& opts=setup->opts;
+    G::RasterLadderInputs in=ladder->Inputs();   // the run's own, resolved (its XC rung feed included)
+    const bool autoBall = opts.solid.densityEcut<0.0;   // the ball on the knob that sets it, as CompareAtFixedD scales it
+    if (autoBall) in.cutoffFactor*=ballScale; else in.densityEcut*=ballScale;
+    const std::shared_ptr<const Structure> held=lat->GetStructure();
+    const double ppSharpness=G::LocalPPSharpness(*held, *Pseudopotential::MakeMultiSpeciesLocal(setup->pp->Species(*held), setup->pp->Functional()));
+    return G::MakeRasterLadder(lat->GetUnitCell(), *mol, in, ppSharpness)->DeliveredRasterExponents();
+}
+
+namespace {
+//! \brief THE ONE RASTER OF A BALL COMPARISON (\c SolidCalculation::BallPairRasters; controller ruling 2026-12-11, lane B item 2): every density-ball reference the pilot compares
+//! with another -- the round's ball x 2 against the run's ball, each rung of the ball's climb against the ball above it -- is built on ONE set
+//! of rasters, so the two differ ONLY in the ball.  It is \a reference (the round's x + margin rasters) with each raster demand raised to what
+//! \a delivered (the LARGER ball's own ladder, \c Imp::DeliveredAtBall) reaches.  MEASURED (beta-MnO2 dense-d, a fixed D, the Hartree H of
+//! each ball reference against the cutoffFactor-16 one): on each ball's OWN raster (x 0, as the climb built them before) 1.2e-1 at cf 4,
+//! 1.2e-2 at 5.5, 2.5e-7 at 8, 1.9e-4 at 10 -- the RASTER's change, non-monotone; on one raster, <= 1.6e-6 at every ball.  On LiCoO2 (r007)
+//! the own-raster climb read 4 vs 8 as 1.6e-4 and 5.5 vs 8 as 4.1e-4, and settled at 8.5 (~/Code/qchem6-runs/laneB-ballladder/).
+//! The round's reference-ball name: "density ball x 2" as always, the multiple stated when twice the EFFECTIVE ball needs another (x 4).
+std::string BallRefName(double scale)
+{
+    std::ostringstream os; os<<"density ball x "<<scale;
+    if (scale!=2.0) os<<" (twice the effective ball)";
+    return os.str();
+}
+
+BasisSet::Gaussian::GPWTolerances RaisedTo(BasisSet::Gaussian::GPWTolerances t, const BasisSet::Gaussian::RasterExponents& delivered)
+{
+    t.rasterX    =std::max(t.rasterX,     delivered.density);
+    t.vlocRasterX=std::max(t.vlocRasterX, delivered.vlocLong>0.0 ? delivered.vlocLong : delivered.density);
+    t.xcRasterX  =std::max(t.xcRasterX,   delivered.xcL0);
+    return t;
+}
+} //anon
+
+double SolidCalculation::EffectiveBall(double ballScale) const
+{
+    namespace G = BasisSet::Gaussian;
+    if (!itsImp->ladder) throw std::logic_error("SolidCalculation::EffectiveBall: the basis has no GPW raster ladder");
+    G::RasterLadderInputs in=itsImp->ladder->Inputs();
+    if (itsImp->setup->opts.solid.densityEcut<0.0) in.cutoffFactor*=ballScale; else in.densityEcut*=ballScale;
+    const G::RasterLadderSizes z=G::PredictRasterLadderSizes(itsImp->lat->GetUnitCell(), *itsImp->mol, in);
+    if (z.ecut.empty()) throw std::logic_error("SolidCalculation::EffectiveBall: the ladder has no density grid");
+    return ballScale*itsImp->setup->opts.solid.cutoffFactor.value()*(*std::max_element(z.ecut.begin(), z.ecut.end()))/z.ecut[0];
+}
+
+double SolidCalculation::BallForEffective(double effective) const
+{
+    const double c0=itsImp->setup->opts.solid.cutoffFactor.value();
+    const double safety=itsImp->ladder->Inputs().tol.relCutoffSafety;
+    auto quarter=[](double c){return std::ceil(4.0*c-1e-9)/4.0;};
+    for (const double c : {quarter(effective/safety), quarter(effective)})
+        if (EffectiveBall(c/c0)>=effective*(1.0-qchem::BallClimb::kCoincident)) return c;
+    throw std::logic_error("SolidCalculation::BallForEffective: no ball reaches the effective ball "+std::to_string(effective)
+                           +" (the ball itself, or the ball / relCutoffSafety under the rung gate) -- the ladder's level rule changed");
+}
+
+double SolidCalculation::RoundBallScale() const
+{
+    return BallForEffective(2.0*EffectiveBall(1.0))/itsImp->setup->opts.solid.cutoffFactor.value();
+}
+
+BasisSet::Gaussian::GPWTolerances SolidCalculation::BallPairRasters(double lowScale, double highScale) const
+{
+    // The run's own ball (scale 1) delivers what its held ladder does, which ReferenceRasters already exceeds: no ladder rebuilt for it.
+    BasisSet::Gaussian::GPWTolerances t=ReferenceRasters(kReferenceMargin);
+    for (double scale : {lowScale, highScale}) if (scale!=1.0) t=RaisedTo(t, itsImp->DeliveredAtBall(scale));
+    return t;
+}
+
 BasisSet::Gaussian::GPWTolerances SolidCalculation::ReferenceRasters(double margin) const
 {
     namespace L3 = BasisSet::Lattice;
@@ -2348,7 +2511,7 @@ AuditReferenceSize SolidCalculation::SizeReference(const std::string& name, cons
     // points.  No imposition is resolved and no basis block is built -- sizing must not cost what it is guarding.
     const bool autoBall = opts.solid.densityEcut<0.0;
     const L3::GPWParams p{
-        .densityEcut = autoBall ? opts.solid.densityEcut : ballScale*opts.solid.densityEcut, .cutoffFactor = autoBall ? ballScale*opts.solid.cutoffFactor : opts.solid.cutoffFactor,
+        .densityEcut = autoBall ? opts.solid.densityEcut : ballScale*opts.solid.densityEcut, .cutoffFactor = autoBall ? ballScale*opts.solid.cutoffFactor.value() : opts.solid.cutoffFactor.value(),
         .images = opts.solid.images, .kShift = opts.solid.kShift, .ladderFactor = opts.solid.ladderFactor,
         .imposeSymmetry = S.imposed, .rasterFields = S.rasterFields, .siteSpins = S.spins, .freeMeshInvariant = opts.solid.quadratureMeshSymmetric.value(), .tol = raster,
         .hamPreservesReal = S.realTRIMBlocks, .screener = BasisSet::Gaussian::MakeLatticeScreener(S.policy.DAwareScreen(), raster.densityEps), .streamFold = S.policy.StreamFold()};
@@ -2443,7 +2606,13 @@ std::optional<ResourceRefusal> SolidCalculation::PilotPreflight() const
     const std::string when="before the first SCF";
     if (auto r=AdmitReference(SizeReference(withRung("pilot reference (x + "+std::to_string(int(kReferenceMargin))+")", xcAngular),
                                             ReferenceRasters(kReferenceMargin), 1.0, xcAngular ? &*xcAngular : nullptr), when, kPilotEscape)) return r;
-    return AdmitReference(SizeReference(withRung("density ball x 2", xcRadial), S.opts.solid.tolerances, 2.0, xcRadial ? &*xcRadial : nullptr), when, kPilotEscape);
+    // The ball pair's ONE raster (BallPairRasters): the reference ball (twice the EFFECTIVE ball, RoundBallScale) on it, and the run's ball
+    // too when R's rasters are not already it.
+    const double up=RoundBallScale();
+    const BasisSet::Gaussian::GPWTolerances ballRasters=BallPairRasters(1.0, up);
+    if (!(ballRasters==ReferenceRasters(kReferenceMargin)))
+        if (auto r=AdmitReference(SizeReference("density ball pair: the run's ball on the reference ball's rasters", ballRasters, 1.0, nullptr), when, kPilotEscape)) return r;
+    return AdmitReference(SizeReference(withRung(BallRefName(up), xcRadial), ballRasters, up, xcRadial ? &*xcRadial : nullptr), when, kPilotEscape);
 }
 
 std::optional<ResourceRefusal> SolidCalculation::AdmitRunRasters(const BasisSet::Gaussian::RasterLadderSizes& sizes, bool beforeTheLadder) const
@@ -2455,7 +2624,7 @@ std::optional<ResourceRefusal> SolidCalculation::AdmitRunRasters(const BasisSet:
     report::json levels=report::json::array();
     for (size_t i=0;i<sizes.N.size();++i) levels.push_back({{"N",{sizes.N[i].x,sizes.N[i].y,sizes.N[i].z}},{"ecut",sizes.ecut.at(i)}});
     const double eps=BasisSet::Gaussian::GpwRasterLadder::kResolutionEps;
-    report::json why{{"levels",levels},{"densityEcutStated",S.opts.solid.densityEcut},{"cutoffFactor",S.opts.solid.cutoffFactor},
+    report::json why{{"levels",levels},{"densityEcutStated",S.opts.solid.densityEcut},{"cutoffFactor",S.opts.solid.cutoffFactor.value()},
                      {"alphaMax",BasisSet::Gaussian::ExponentAtCutoff(itsImp->mol->MakeResolution(eps).cutoff, eps)},
                      {"blocksKnown",!beforeTheLadder}};
     std::string escape="state a smaller densityEcut, or use a basis matched to the pseudopotential (see policy PPBasisCoreMismatch)";
@@ -2627,13 +2796,23 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
         if (xcAngular) ΔHangular["Exc"];
         if (xcRadial)  ΔHradial["Exc"];
         ΔHradial["Eee"];
+        // THE BALL PAIR'S ONE RASTER (BallPairRasters, controller ruling 2026-12-11): the x 2 ball is built on it, and so is the run's ball
+        // it is read against -- R itself when R's rasters already reach it (the usual case: a small ball's own raster is under x + 8), else one
+        // more reference.  The ball's reading is then the two references' difference, through the run (H(a) - H(b) = ΔH_b - ΔH_a).
+        const double ballUp=RoundBallScale();   // twice the EFFECTIVE ball (controller ruling 2026-12-11, A): never a pair reaching one G set
+        const G::GPWTolerances ballRasters=BallPairRasters(1.0, ballUp);
+        const bool ballPairOnR=ballRasters==ReferenceRasters(kReferenceMargin);
+        TermΔH ΔHballLow{{"Eee",{}}};
+        if (ballPairOnR) ΔHangular["Eee"];
         // THE AUDIT RSS POLICY, EVERY ROUND (OpenWork (e)): round 0 repeats the preflight's sizes at the run's real usage; a raised round's
         // references are knowable only now.  A refusal keeps the converged run and this record, and ends the pilot NOT SETTLED.
         {
             const std::string when="pilot round "+std::to_string(round);
             std::optional<ResourceRefusal> r=AdmitReference(SizeReference(withRung("pilot reference (x + "+std::to_string(int(kReferenceMargin))+")", xcAngular),
                                                                           ReferenceRasters(kReferenceMargin), 1.0, xcAngular ? &*xcAngular : nullptr), when, kPilotEscape);
-            if (!r) r=AdmitReference(SizeReference(withRung("density ball x 2", xcRadial), itsImp->setup->opts.solid.tolerances, 2.0, xcRadial ? &*xcRadial : nullptr),
+            if (!r && !ballPairOnR)
+                r=AdmitReference(SizeReference("density ball pair: the run's ball on the reference ball's rasters", ballRasters, 1.0, nullptr), when, kPilotEscape);
+            if (!r) r=AdmitReference(SizeReference(withRung(BallRefName(ballUp), xcRadial), ballRasters, ballUp, xcRadial ? &*xcRadial : nullptr),
                                      when, kPilotEscape);
             if (r)
             {
@@ -2658,8 +2837,13 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
         FixedDPoint fixedD=MakeFixedDPoint();
         const GridAuditResult R =CompareAtFixedD("gridPilot", fixedD, ReferenceRasters(kReferenceMargin), rvec3_t(0,0,0), withRung("pilot reference (x + "+std::to_string(int(kReferenceMargin))+")", xcAngular),
                                                  xcAngular ? &*xcAngular : nullptr, 1.0, &ΔHangular);
-        const GridAuditResult Bl=CompareAtFixedD("gridPilot", fixedD, itsImp->setup->opts.solid.tolerances, rvec3_t(0,0,0), withRung("density ball x 2", xcRadial), xcRadial ? &*xcRadial : nullptr, 2.0,
+        const GridAuditResult Bl=CompareAtFixedD("gridPilot", fixedD, ballRasters, rvec3_t(0,0,0), withRung(BallRefName(ballUp), xcRadial), xcRadial ? &*xcRadial : nullptr, ballUp,
                                                  &ΔHradial);
+        // The ball pair's lower member: R (same rasters, the run's ball), or its own reference on the pair's rasters.
+        std::optional<GridAuditResult> ballLowOwn;
+        if (ballPairOnR) ΔHballLow["Eee"]=std::move(ΔHangular["Eee"]);
+        else ballLowOwn=CompareAtFixedD("gridPilot", fixedD, ballRasters, rvec3_t(0,0,0), "density ball pair: the run's ball on the reference ball's rasters", nullptr, 1.0, &ΔHballLow);
+        const GridAuditResult& ballLow = ballLowOwn ? *ballLowOwn : R;
         // R is GridAudit(kReferenceMargin) at this D exactly when its reference carries no XC rung (a postSCF gridAudit keeps the run's mesh).
         if (xcAngular) itsImp->pilotLastAudit.reset();
         else
@@ -2898,12 +3082,35 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
             // too (controller ruling 2026-11-02, the honest gate): a bigger ball also re-routes the local-PP LONG sweep over the multigrid levels,
             // and that row does NOT fall as the ball doubles -- it alternates (MnO geometry: +5.7e-5, -6.3e-5, +6.1e-5 at cutoffFactor 2, 4, 8,
             // against MnO's 4e-5; Si Gamma ~1e-5) -- so it is reported OVER and blocks SETTLED instead of driving a doubling it cannot answer.
+            // THE BALL PAIR ON ONE RASTER (BallPairRasters): the ball x 2 (Bl) against the run's ball on the same rasters (ballLow), each
+            // term's reading their difference through the run -- in energy E_low - E_Bl, and for the Hartree term on matrix elements
+            // max|H_low - H_Bl| from the two cached ΔH.  A geometry run's OTHER terms are still read as Bl against the run (no ΔH is
+            // cached for them): that reading carries the pair raster's change too, the raster audit's subject, so it can only be larger.
+            auto maxDiff=[](const std::vector<hmat_t<dcmplx>>& A, const std::vector<hmat_t<dcmplx>>& B)
+            {
+                if (A.size()!=B.size()) throw std::logic_error("CalibrateRasters: two density-ball references hand back different Hartree block lists");
+                double worst=0.0;
+                for (size_t k=0;k<A.size();k++)
+                {
+                    if (A[k].rows()!=B[k].rows()) throw std::logic_error("CalibrateRasters: two density-ball references hand back blocks of different sizes");
+                    for (size_t r=0;r<A[k].rows();r++) for (size_t c=r;c<A[k].rows();c++) worst=std::max(worst, std::abs(B[k](r,c)-A[k](r,c)));
+                }
+                return worst;
+            };
+            if (ballLow.terms.size()!=Bl.terms.size())
+                throw std::logic_error("CalibrateRasters: the ball pair's two references hand back different term lists");
             double d=0.0, dOther=0.0;
             std::string otherTerm;
-            for (const auto& T : Bl.terms)
+            for (size_t i=0;i<Bl.terms.size();i++)
             {
-                const double v = onH ? T.maxAbsΔH : std::fabs(T.ΔE);
-                if (!xcOnBecke && T.entries=="Exc") xcUniformBeside=std::max(xcUniformBeside, v);   // read as well as judged below
+                const GridAuditTerm& T=Bl.terms[i];
+                if (ballLow.terms[i].entries!=T.entries)
+                    throw std::logic_error("CalibrateRasters: the ball pair's two references list their terms in different orders");
+                const double vRun = onH ? T.maxAbsΔH : std::fabs(T.ΔE);   // Bl against the run
+                const double v    = T.entries=="Eee" ? (onH ? maxDiff(ΔHballLow["Eee"], ΔHradial["Eee"]) : std::fabs(T.ΔE-ballLow.terms[i].ΔE))
+                                  : onH ? vRun : std::fabs(T.ΔE-ballLow.terms[i].ΔE);
+                // the uniform XC term's reading beside the ball stays Bl against the run (selector A's d_k: the XC raster moves with L0)
+                if (!xcOnBecke && T.entries=="Exc") xcUniformBeside=std::max(xcUniformBeside, vRun);   // read as well as judged below
                 if (T.entries=="Eee") d=std::max(d, v);
                 else if (xcOnBecke && T.entries=="Exc") continue;   // the radial rung's row, read above
                 else if (v>dOther)
@@ -2916,17 +3123,19 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
             }
             const std::string worst="Eee";
             const bool   stated=o.solid.densityEcut>0.0;
-            const std::string ball = stated ? "densityEcut "+std::to_string(o.solid.densityEcut)+" Ha" : "cutoffFactor "+std::to_string(o.solid.cutoffFactor);
+            const std::string ball = stated ? "densityEcut "+std::to_string(o.solid.densityEcut)+" Ha" : "cutoffFactor "+std::to_string(o.solid.cutoffFactor.value());
             double est=d;   // the geometric tail over the doubling rungs, as for the Becke mesh (and, as there, only between two DIFFERENT balls)
             if (ballBefore && ballBefore->first!=ball && d<ballBefore->second) est=d/(1.0-d/ballBefore->second);
             ballBefore=std::pair{ball, d};
             ballNow=ball; ballMiss=est;
             std::cout<<tag<<"round "<<round<<"  "<<std::setw(24)<<std::left<<"density ball"<<std::right<<" delivered "<<std::scientific
-                     <<std::setprecision(3)<<d<<" ["<<worst<<"] (tail estimate "<<est<<") on "<<ball<<" against twice it  ";
+                     <<std::setprecision(3)<<d<<" ["<<worst<<"] (tail estimate "<<est<<") on "<<ball<<" against "
+                     <<(ballUp==2.0 ? std::string("twice it") : "x "+std::format("{:g}", ballUp))<<" (effective balls "<<std::defaultfloat
+                     <<EffectiveBall(1.0)<<" vs "<<EffectiveBall(ballUp)<<std::scientific<<")  ";
             if (est<=target) std::cout<<"meets "<<target<<std::endl;
             else if (stated) { std::cout<<"OVER, and densityEcut is STATED: honoured (leave it auto to let the pilot size the ball)"<<std::endl; ballStatedOver=true; ballStatedMiss=est; }
             else if (!BallClimb::Climbs(est, target))
-            { std::cout<<"OVER: the ball doubles (cutoffFactor "<<2.0*o.solid.cutoffFactor<<")"<<std::endl; ballNext=2.0*o.solid.cutoffFactor; }
+            { std::cout<<"OVER: the ball doubles (cutoffFactor "<<2.0*o.solid.cutoffFactor.value()<<")"<<std::endl; ballNext=2.0*o.solid.cutoffFactor.value(); }
             else
             {
                 // THE BALL'S CLIMB AT THIS D (B1 + B2, qchem.RasterPilotBall says why; controller ruling 2026-12-04).  A miss one doubling
@@ -2934,74 +3143,81 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
                 // (H_run - H(a)), the Becke climb's rule), with no SCF between them; the run then re-converges ONCE, and the next round's x2
                 // reference confirms the ball at its D.  Each probe after the first is the ball the rate MEASURED here predicts.
                 std::cout<<"OVER by more than one doubling cures: the ball CLIMBS at this D"<<std::endl;
-                const double c0=o.solid.cutoffFactor;
+                const double c0=o.solid.cutoffFactor.value();
                 double eeeScale=0.0;   // the Hartree term's magnitude: the roundoff scale of a reading
                 for (const auto& T : Bl.terms) if (T.entries=="Eee") eeeScale=std::max(eeeScale, std::fabs(T.E));
                 auto eeeOf=[](const GridAuditResult& a){double e=0.0; for (const auto& T : a.terms) if (T.entries=="Eee") e+=T.ΔE; return e;};
-                struct BallRef { std::vector<hmat_t<dcmplx>> ΔH; double ΔE=0.0; };   // H_run - H_ref, E_run - E_ref (Hartree); the run's own: empty, 0
-                std::map<double, BallRef> refs;   // keyed by the ball's cutoffFactor (a value, never a pointer)
-                refs[c0]={};
-                refs[2.0*c0]={std::move(ΔHradial["Eee"]), eeeOf(Bl)};
-                auto distance=[&](double a, double b)
+                // Each reference is a ball ON a set of rasters: a pair is read on ONE set (BallPairRasters, the finest either ball's own ladder
+                // delivers), so a reference is reused only by a pair whose rasters EQUAL its own (a value comparison, never a pointer or a key).
+                // Below the rung gate the upper ball's rasters are the pair's, and the upper ball is built once for every ball read against it.
+                struct BallRef { double ball=0.0, effective=0.0; G::GPWTolerances rasters; std::vector<hmat_t<dcmplx>> ΔH; double ΔE=0.0; };   // H_run - H_ref, E_run - E_ref (Hartree)
+                std::deque<BallRef> refs;   // a deque: a reference handed out stays valid while later ones are built
+                // THE CLIMB WORKS ON EFFECTIVE BALLS (controller ruling 2026-12-11, A; qchem.RasterPilotBall's BallReading): each reference is a
+                // cutoffFactor, each reading names the effective balls it compared, BallClimb proposes an effective ball and BallForEffective
+                // makes it a cutoffFactor.  A pair reaching one G set (cutoffFactor 8 vs 16) is never read: BallClimb::RequireDistinct throws.
+                const G::GPWTolerances roundPair=ballRasters;
+                refs.push_back({c0,        EffectiveBall(1.0),    roundPair, std::move(ΔHballLow["Eee"]), eeeOf(ballLow)});
+                refs.push_back({ballUp*c0, EffectiveBall(ballUp), roundPair, std::move(ΔHradial["Eee"]),  eeeOf(Bl)});
+                auto find=[&](double c, const G::GPWTolerances& on) -> const BallRef*
                 {
-                    const BallRef& A=refs.at(a); const BallRef& B=refs.at(b);
-                    if (!onH) return std::fabs(B.ΔE-A.ΔE);
-                    if (!A.ΔH.empty() && !B.ΔH.empty() && A.ΔH.size()!=B.ΔH.size())
-                        throw std::logic_error("CalibrateRasters: two density-ball references hand back different Hartree block lists");
-                    double worst=0.0;
-                    for (size_t k=0;k<std::max(A.ΔH.size(), B.ΔH.size());k++)
-                    {
-                        const size_t n = A.ΔH.empty() ? B.ΔH[k].rows() : A.ΔH[k].rows();
-                        for (size_t r=0;r<n;r++) for (size_t c=r;c<n;c++)
-                            worst=std::max(worst, std::abs((B.ΔH.empty() ? dcmplx(0.0) : B.ΔH[k](r,c)) - (A.ΔH.empty() ? dcmplx(0.0) : A.ΔH[k](r,c))));
-                    }
-                    return worst;
+                    for (const BallRef& r : refs) if (r.ball==c && r.rasters==on) return &r;
+                    return nullptr;
                 };
                 int built=0;
                 std::optional<ResourceRefusal> climbRefusal;   // a reference the climb could not build: the fallback reports it, the run goes on
-                auto build=[&](double c)   // false: the audit RSS policy refused it (climbRefusal says why)
-                {
-                    if (refs.contains(c)) return true;
-                    std::ostringstream name; name<<"density ball climb: cutoffFactor "<<c;
-                    if (auto r=AdmitReference(SizeReference(name.str(), itsImp->setup->opts.solid.tolerances, c/c0, nullptr),
+                auto build=[&](double c, double partner) -> const BallRef*   // ball c on the pair (c, partner)'s rasters; null: the audit RSS
+                {                                                            // policy refused it (climbRefusal says why)
+                    const G::GPWTolerances rasters=BallPairRasters(std::min(c, partner)/c0, std::max(c, partner)/c0);
+                    if (const BallRef* r=find(c, rasters)) return r;
+                    std::ostringstream name; name<<"density ball climb: cutoffFactor "<<c<<" (pair with "<<partner<<")";
+                    if (auto r=AdmitReference(SizeReference(name.str(), rasters, c/c0, nullptr),
                                               "density ball climb, pilot round "+std::to_string(round), kPilotEscape))
                     {
                         climbRefusal=std::move(r);
-                        return false;
+                        return nullptr;
                     }
                     TermΔH dh{{"Eee",{}}};
-                    const GridAuditResult A=CompareAtFixedD("gridPilot", fixedD, itsImp->setup->opts.solid.tolerances, rvec3_t(0,0,0), name.str(), nullptr, c/c0, &dh);
-                    refs[c]={std::move(dh["Eee"]), eeeOf(A)};
+                    const GridAuditResult A=CompareAtFixedD("gridPilot", fixedD, rasters, rvec3_t(0,0,0), name.str(), nullptr, c/c0, &dh);
+                    refs.push_back({c, EffectiveBall(c/c0), rasters, std::move(dh["Eee"]), eeeOf(A)});
                     ++built;
-                    return true;
+                    return &refs.back();
                 };
-                const BallClimb::Reader read=[&](double c) -> std::optional<BallReading>   // ball c against the nearest ball built above it
+                auto distance=[&](const BallRef& A, const BallRef& B)   // two balls on ONE set of rasters
                 {
-                    if (!build(c)) return std::nullopt;
-                    auto above=refs.upper_bound(c);
-                    if (above==refs.end())
-                    {
-                        if (!build(2.0*c)) return std::nullopt;
-                        above=refs.upper_bound(c);
-                    }
-                    return BallReading{c, above->first, distance(c, above->first)};
+                    if (!(A.rasters==B.rasters)) throw std::logic_error("CalibrateRasters: a density-ball pair read across two sets of rasters");
+                    return onH ? maxDiff(A.ΔH, B.ΔH) : std::fabs(B.ΔE-A.ΔE);
+                };
+                // Effective ball e: the smallest ball reaching it, against the built ball reaching the nearest LARGER effective ball (else the
+                // one reaching twice it), both on the pair's rasters.
+                const BallClimb::Reader read=[&](double e) -> std::optional<BallReading>
+                {
+                    const double c=BallForEffective(e), ec=EffectiveBall(c/c0);
+                    double above=0.0, eAbove=0.0;
+                    for (const BallRef& r : refs)
+                        if (r.effective>ec*(1.0+BallClimb::kCoincident) && (eAbove==0.0 || r.effective<eAbove)) {above=r.ball; eAbove=r.effective;}
+                    if (eAbove==0.0) {above=BallForEffective(2.0*ec); eAbove=EffectiveBall(above/c0);}
+                    const BallRef* B=build(above, c);
+                    const BallRef* A=B ? build(c, above) : nullptr;
+                    if (!A) return std::nullopt;
+                    return BallReading{ec, eAbove, distance(*A, *B)};
                 };
                 rpt::json probes=rpt::json::array();
-                const BallClimb::Result C=BallClimb::Climb({c0, 2.0*c0, distance(c0, 2.0*c0)}, est, read, target, eeeScale,
+                const BallClimb::Result C=BallClimb::Climb({refs[0].effective, refs[1].effective, distance(refs[0], refs[1])}, est, read, target, eeeScale,
                     [&](const BallClimb::Probe& p)
                     {
                         const BallReading& r=p.reading;
                         std::cout<<tag<<"round "<<round<<"  "<<std::setw(24)<<std::left<<"  ball climb"<<std::right<<" delivered "<<std::scientific<<std::setprecision(3)
-                                 <<r.d<<" [Eee] (tail estimate "<<p.tailEstimate<<(p.roundoff ? ", at roundoff" : "")<<") on cutoffFactor "<<std::defaultfloat<<r.c1
-                                 <<" against "<<r.c2<<"  "<<(p.meets ? "meets" : "OVER")<<"  -- "<<p.why<<std::endl;
-                        probes.push_back({{"ball",r.c1},{"against",r.c2},{"delivered",r.d},{"tailEstimate",p.tailEstimate},{"roundoff",p.roundoff},{"why",p.why},
+                                 <<r.d<<" [Eee] (tail estimate "<<p.tailEstimate<<(p.roundoff ? ", at roundoff" : "")<<") on effective ball "<<std::defaultfloat<<r.c1
+                                 <<" (cutoffFactor "<<BallForEffective(r.c1)<<") against "<<r.c2<<" (cutoffFactor "<<BallForEffective(r.c2)<<")  "<<(p.meets ? "meets" : "OVER")<<"  -- "<<p.why<<std::endl;
+                        probes.push_back({{"ball",BallForEffective(r.c1)},{"effectiveBall",r.c1},{"against",BallForEffective(r.c2)},{"effectiveAgainst",r.c2},{"delivered",r.d},{"tailEstimate",p.tailEstimate},{"roundoff",p.roundoff},{"why",p.why},
                                           {"rate",p.rate}});
                     });
                 // Settled: re-converge at the ball that met.  Out of probes: at the next proposal, and go on next round.  REFUSED on resources
                 // (controller ruling 2026-12-05): at the proposal, UNCERTIFIED -- never left at the ball read over (BallClimb::Climb says why).
-                ballNext=C.next;
+                const double cNext=BallForEffective(C.next), cLastOver=BallForEffective(C.lastOver);   // the climb's effective balls, as cutoffFactors
+                ballNext=cNext;
                 std::ostringstream decided, why;
-                decided<<"the density ball rises from cutoffFactor "<<c0<<" to "<<C.next<<" at this D ("
+                decided<<"the density ball rises from cutoffFactor "<<c0<<" to "<<cNext<<" (effective ball "<<refs[0].effective<<" -> "<<C.next<<") at this D ("
                        <<(C.settled ? "it meets eps there"
                           : C.refused ? (C.model ? "UNCERTIFIED: chosen by the decay rate measured on this run; its reference was refused on resources"
                                                  : "UNCERTIFIED: no rate measured yet, so it doubles; the climb's reference was refused on resources")
@@ -3011,7 +3227,7 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
                    <<" reference(s) beyond the round's two) instead of re-converging once per doubling; "<<C.why;
                 if (C.refused)
                 {
-                    why<<"; REFUSED ON RESOURCES ("<<climbRefusal->Summary()<<"), so instead of staying at cutoffFactor "<<std::defaultfloat<<C.lastOver
+                    why<<"; REFUSED ON RESOURCES ("<<climbRefusal->Summary()<<"), so instead of staying at cutoffFactor "<<std::defaultfloat<<cLastOver
                        <<std::scientific<<", which misses by "<<C.lastOverMiss<<" Ha, the run re-converges at the proposal";
                     if (C.model) why<<", whose PREDICTED tail is "<<C.predictedTail<<" Ha (an estimate from the measured rate, not a reading)";
                     why<<"; a later round's confirming reference certifies the ball when it fits";
@@ -3022,15 +3238,15 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
                     std::cout<<tag<<"round "<<round<<"  "<<std::setw(24)<<std::left<<"  ball climb"<<std::right<<" REFUSED ON RESOURCES: "<<climbRefusal->Summary()
                              <<std::scientific<<std::setprecision(3)<<" -- the ball is UNCERTIFIED: ";
                     if (C.model) std::cout<<"predicted tail "<<C.predictedTail<<" Ha"; else std::cout<<"no rate measured";
-                    std::cout<<", replacing the miss "<<C.lastOverMiss<<" Ha at cutoffFactor "<<std::defaultfloat<<C.lastOver<<std::endl;
+                    std::cout<<", replacing the miss "<<C.lastOverMiss<<" Ha at cutoffFactor "<<std::defaultfloat<<cLastOver<<std::endl;
                 }
                 policy::Report("PilotBallClimb", decided.str(), C.refused ? policy::Verdict::Warn : policy::Verdict::Choose, why.str(), std::nullopt,
-                               {{"round",round},{"from",c0},{"to",C.next},{"settled",C.settled},{"certified",!C.refused},{"referencesBuilt",built},{"target",target},
-                                {"first",{{"delivered",distance(c0, 2.0*c0)},{"tailEstimate",est}}},{"probes",probes},
+                               {{"round",round},{"from",c0},{"to",cNext},{"effectiveFrom",refs[0].effective},{"effectiveTo",C.next},{"settled",C.settled},{"certified",!C.refused},{"referencesBuilt",built},{"target",target},
+                                {"first",{{"delivered",distance(refs[0], refs[1])},{"tailEstimate",est}}},{"probes",probes},
                                 {"refusedOnResources", climbRefusal ? rpt::json(climbRefusal->Summary()) : rpt::json(nullptr)},
                                 {"rate", C.model ? rpt::json(C.model->b) : rpt::json(nullptr)},
                                 {"predictedTail", C.refused && C.model ? rpt::json(C.predictedTail) : rpt::json(nullptr)},
-                                {"replacedMiss",{{"ball",C.lastOver},{"tailEstimate",C.lastOverMiss}}}});
+                                {"replacedMiss",{{"ball",cLastOver},{"effectiveBall",C.lastOver},{"tailEstimate",C.lastOverMiss}}}});
             }
             if (dOther>target)
             {
@@ -3251,7 +3467,7 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
         std::cout<<tag<<"policy "<<name<<": "<<decided<<" -- "<<reason<<std::endl;   // the console's copy of the row (rundeck's record does not carry the report)
         policy::Report(name, decided, settled ? policy::Verdict::Choose : policy::Verdict::Warn, reason);
     }
-    const rpt::json restate=RestateKeys(itsImp->setup->opts.solid.tolerances, itsImp->setup->opts.solid.cutoffFactor, itsImp->setup->quadratureMesh);
+    const rpt::json restate=RestateKeys(itsImp->setup->opts.solid.tolerances, itsImp->setup->opts.solid.cutoffFactor.value(), itsImp->setup->quadratureMesh);
     // NOT SETTLED keeps the grids it reached, so the keys still restate THIS run -- but not a run that met the target: the line says so.
     std::cout<<tag<<"a deck restates these grids"<<(itsImp->pilotCost.settled ? "" : " (NOT SETTLED: these miss the target)")<<" as: "
              <<restate.dump()<<std::endl;   // json writes each double round-trip exact
@@ -3576,7 +3792,7 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const char* 
         // The density ball: the run's, or ballScale x it -- on the knob that sets it (an auto ball is cutoffFactor x alpha_max).
         const bool autoBall = opts.solid.densityEcut<0.0;
         L3::GPWParams p{
-            .densityEcut = autoBall ? opts.solid.densityEcut : ballScale*opts.solid.densityEcut, .cutoffFactor = autoBall ? ballScale*opts.solid.cutoffFactor : opts.solid.cutoffFactor,
+            .densityEcut = autoBall ? opts.solid.densityEcut : ballScale*opts.solid.densityEcut, .cutoffFactor = autoBall ? ballScale*opts.solid.cutoffFactor.value() : opts.solid.cutoffFactor.value(),
             .images = opts.solid.images, .kShift = opts.solid.kShift, .ladderFactor = opts.solid.ladderFactor,
             .imposeSymmetry = S.imposed, .rasterFields = S.rasterFields, .siteSpins = S.spins, .freeMeshInvariant = opts.solid.quadratureMeshSymmetric.value(), .tol = raster,
             .hamPreservesReal = S.realTRIMBlocks, .screener = BasisSet::Gaussian::MakeLatticeScreener(S.policy.DAwareScreen(), raster.densityEps), .streamFold = S.policy.StreamFold()};
@@ -3756,11 +3972,22 @@ std::vector<qchem::Hamiltonian::ACBN0Estimate> SolidCalculation::EstimateHubbard
 {
     std::unique_ptr<qchem::Hamiltonian::ACBN0Estimator> est=itsImp->ham->MakeACBN0Estimator();
     if (!est) throw std::logic_error("SolidCalculation::EstimateHubbardU: this run carries no Hubbard manifold (RunOptions::hubbard)");
+    // ACBN0 walks the wave function's blocks, and an imposed k-mesh run holds only the irreducible ones: its occupations would be the
+    // uncompleted IBZ sum the +U term itself completes (FillHubbardKSumImages).  Refused until the estimator completes it (OpenWork §3).
+    if (itsImp->imposition && !itsImp->imposition->foldDirect.empty() && itsImp->lat->GetLimits()!=ivec3_t(1,1,1))
+        throw std::invalid_argument("SolidCalculation::EstimateHubbardU: ACBN0 on an imposed, folded k mesh is not completed over the fold "
+                                    "group yet (OpenWork §3) -- To fix this, please run free (imposeSymmetry false) or at Gamma");
     const auto* wf=itsImp->scf->GetWaveFunction();
     if (!wf) throw std::logic_error("SolidCalculation::EstimateHubbardU: no wave function yet");
     qchem::Response::FeedOccupiedOrbitals(*est, *wf);       // the orbital walk lives beside MakeReference (D4)
     est->Write(std::cout);                                   // the estimator reports at its own activity (pin 17)
     return est->Details();
+}
+
+std::vector<rvec_t> SolidCalculation::HubbardOccupationSpectra() const
+{
+    const qchem::Hamiltonian::HubbardChannels* ch=itsImp->ham ? itsImp->ham->GetHubbardChannels() : nullptr;
+    return ch ? ch->OccupationSpectra() : std::vector<rvec_t>{};
 }
 
 //---------------------------------------------------------------------------------------------------
@@ -3937,19 +4164,19 @@ namespace
 //! m(r) of an unpolarized run: a field, not an absence (the molecular facade's ZeroField twin).
 }
 
-std::unique_ptr<SolidCalculation::sf_t> SolidCalculation::MakeIterateDensity() const
+std::unique_ptr<ChargeDensity::ρ> SolidCalculation::MakeIterateDensity() const
 {
     if (!itsImp->scf || itsImp->scf->GetIterationCount()==0)
         throw std::logic_error("SolidCalculation::MakeIterateDensity: no iteration has run yet (sample from the first observer row on)");
     return itsImp->scf->GetWaveFunction()->GetChargeDensity();
 }
 
-std::unique_ptr<SolidCalculation::sf_t> SolidCalculation::MakeIterateSpinDensity() const
+std::unique_ptr<DifferentiableFunction<double>> SolidCalculation::MakeIterateSpinDensity() const
 {
     if (!itsImp->scf || itsImp->scf->GetIterationCount()==0)
         throw std::logic_error("SolidCalculation::MakeIterateSpinDensity: no iteration has run yet");
     const auto* wf=itsImp->scf->GetWaveFunction();
-    if (wf->GetSpinGroup()==SpinGroup::Polarized) return wf->GetSpinDensity();
+    if (wf->GetSpinGroup()==SpinGroup::Polarized) return OwnDifferentiable(wf->GetSpinDensity(), "SolidCalculation::MakeIterateSpinDensity");
     return std::make_unique<ZeroField>();
 }
 
@@ -4844,6 +5071,329 @@ Outcome<std::unique_ptr<SolidCalculation::sf_t>, SolidCalculation::FieldRefusal>
     const ScalarFunction<double>* down=ChargeDensity::ChannelOf(owned.get(), Spin::Down);
     if (!up || !down) up=down=nullptr;
     return O::Ok(BandFields::MakeChannelField(std::move(owned), up, down, channel));
+}
+
+//====================================================================================================
+//  BAND DISPERSION (OpenWork item 3; lane G 2026-12-11, laneG-band-dispersion-signature.md): e_n(k) along a path at the converged density
+//====================================================================================================
+
+namespace
+{
+//! \a x as n/d with the smallest d <= \a maxDen (|x d - n| < 1e-9), or nothing.
+std::optional<std::pair<long,long>> Rationalise(double x, int maxDen)
+{
+    for (long d=1; d<=maxDen; d++)
+    {
+        const double n=std::round(x*double(d));
+        if (std::abs(x*double(d)-n)<1e-9) return std::make_pair(long(n), d);
+    }
+    return std::nullopt;
+}
+
+//! One channel's reference energies from the converged levels \a L (energy, occupation, capacity): see \c SolidCalculation::BandEdges.
+SolidCalculation::BandEdges EdgesOf(const std::vector<std::array<double,3>>& L)
+{
+    SolidCalculation::BandEdges E;
+    if (L.empty()) return E;
+    const double tol=1e-8;
+    bool partial=false;
+    double nearestHalf=std::numeric_limits<double>::infinity();
+    for (const auto& [e,f,g] : L)
+    {
+        const bool occupied=f>tol*std::max(g,1.0), full=f>=g-tol*std::max(g,1.0);
+        if (occupied && (!E.vbm || e>*E.vbm)) E.vbm=e;
+        if (!full    && (!E.cbm || e<*E.cbm)) E.cbm=e;
+        if (occupied && !full)
+        {
+            partial=true;
+            const double away=std::abs(f/g-0.5);
+            if (away<nearestHalf) {nearestHalf=away; E.eFermi=e;}
+        }
+    }
+    E.gapped = !partial && E.vbm && E.cbm && *E.vbm<*E.cbm;
+    if (!partial) E.eFermi = E.vbm ? *E.vbm : (E.cbm ? *E.cbm : 0.0);
+    return E;
+}
+} // namespace
+
+std::vector<SolidCalculation::BandBlock> SolidCalculation::DiagonaliseAtConvergedD(const BasisSet::Complex_BS& bs, const qchem::Hamiltonian::cHamiltonian& ham,
+                                                                                  size_t numBands) const
+{
+    const RunOptions& opts=itsImp->setup->opts;
+    const auto at=ham.RefreshFor(&bs, itsImp->cd.get());   // every term's density state from the CONVERGED density (the +U n included)
+    const std::vector<Spin> spins = itsImp->setup->Polarized() ? std::vector<Spin>{Spin::Up,Spin::Down} : std::vector<Spin>{Spin::None};
+    std::vector<BandBlock> out;
+    for (Spin s : spins)
+        for (size_t i=0;i<bs.GetNumIBS();i++)
+        {
+            BandBlock B{.k=rvec3_t(0,0,0), .s=s, .e={}};
+            auto take=[&](const rvec_t& e)
+            {
+                const size_t n=std::min(numBands, e.size());
+                B.e.resize(n);
+                for (size_t j=0;j<n;j++) B.e[j]=e[j];
+            };
+            if (const auto* r=bs.GetRealIBS(i))
+            {
+                B.k=Symmetry::Lattice_3D::Getk(r->GetSymmetry());
+                const std::unique_ptr<LASolver<double>> las(LASolver<double>::Factory(*opts.ortho, opts.SolverTruncation()));
+                las->SetBasisOverlap(r->Overlap().Ref());
+                auto [U,e]=las->Solve(at.MakeMatrix(r, s));
+                take(e);
+            }
+            else
+            {
+                const auto* c=bs[i];
+                B.k=Symmetry::Lattice_3D::Getk(c->GetSymmetry());
+                const std::unique_ptr<LASolver<dcmplx>> las(LASolver<dcmplx>::Factory(*opts.ortho, opts.SolverTruncation()));
+                las->SetBasisOverlap(c->Overlap().Ref());
+                auto [U,e]=las->Solve(at.MakeMatrix(c, s));
+                take(e);
+            }
+            out.push_back(std::move(B));
+        }
+    return out;
+}
+
+std::vector<SolidCalculation::BandBlock> SolidCalculation::RunBasisBandsAtConvergedD(size_t numBands) const
+{
+    if (!itsImp->converged || !itsImp->cd) throw std::logic_error("SolidCalculation::RunBasisBandsAtConvergedD: no converged density");
+    return DiagonaliseAtConvergedD(*itsImp->bs, *itsImp->ham, numBands);
+}
+
+Outcome<SolidCalculation::BandPath, SolidCalculation::BandRefusal> SolidCalculation::MakeStandardBandPath(size_t pointsPerSegment) const
+{
+    using O=Outcome<BandPath, BandRefusal>;
+    namespace SL=Symmetry::Lattice_3D;
+    const UnitCell& cell=itsImp->lat->GetUnitCell();
+    std::vector<SL::AtomSite> basis;
+    cell.ForEachSite([&](int Z, const rvec3_t& r, bool){ basis.push_back({Z, cell.ToFractional(r)}); });
+    const double tol=itsImp->setup->opts.symmetryTol;   // the run's own symmetry tolerance (bohr), as its imposition reads the cell
+    // THE IDENTIFIERS, chosen HERE (the factory's burden; the face is all the rest of the code sees): spglib's names the group and its
+    // standard setting, ours detects the operations the run imposes.  POLICY IdentifiersAgree: their operation SETS must agree, or the
+    // standard path is refused by name -- never one silently preferred.
+    const auto spg=SL::MakeSpglibIdentifier(), own=SL::MakeOwnIdentifier();
+    auto a=own->Identify(cell.GetCellMatrix(), basis, tol);
+    auto b=spg->Identify(cell.GetCellMatrix(), basis, tol);
+    auto refuse=[](const std::string& why){ return O::Fail({BandRefusal::Why::BadPath, "no standard band path: "+why
+                                                            +" -- To fix this, please state the path's corners"}); };
+    if (!a) return refuse(own->Name()+": "+a.Error().details);
+    if (!b) return refuse(spg->Name()+": "+b.Error().details);
+    const bool agree=SL::SameOperations(*a, *b, 1e-6);
+    policy::Report("IdentifiersAgree",
+                   agree ? "identifiers agree: "+spg->Name()+" vs "+own->Name()+", "+std::to_string(b->operations.size())+" ops"
+                         : "identifiers DISAGREE: "+spg->Name()+" finds "+std::to_string(b->operations.size())+" ops, "+own->Name()+" "
+                           +std::to_string(a->operations.size()),
+                   agree ? policy::Verdict::Choose : policy::Verdict::Refuse,
+                   "the standard path is keyed on the identifier that names the group; the operations it found must be the ones the run's own "
+                   "detection finds at its symmetryTol ("+std::to_string(tol)+" bohr)",
+                   std::nullopt, qchem::report::json{{"identifier", spg->Name()}, {"own", own->Name()}, {"ops", (long)b->operations.size()},
+                                                    {"ownOps", (long)a->operations.size()}, {"agree", agree}});
+    if (!agree) return refuse(spg->Name()+" and "+own->Name()+" disagree on the crystal's operations at symmetryTol "+std::to_string(tol)+" bohr");
+    auto h=SL::MakeHPKOTPath(*b, *spg, tol);
+    if (!h) return refuse(h.Error());
+    // HPKOT's segments as corners: a segment that does not start where the last one ended is a JUMP (a break before its start).
+    BandPath path;
+    path.pointsPerSegment=pointsPerSegment;
+    path.source="HPKOT "+h->extendedBravais+", "+h->international+" ("+std::to_string(h->spaceGroup)+")";
+    for (const auto& [from, to] : h->segments)
+    {
+        if (path.labels.empty() || path.labels.back()!=from)
+        {
+            if (!path.labels.empty()) path.breaks.push_back(path.labels.size()-1);
+            path.labels.push_back(from);
+            path.corners.push_back(h->Point(from));
+        }
+        path.labels.push_back(to);
+        path.corners.push_back(h->Point(to));
+    }
+    std::string notes;
+    for (const std::string& n : h->notes) notes+=(notes.empty() ? "" : "; ")+n;
+    policy::Report("BandPathConvention", "the standard band path: "+path.source+", "+std::to_string(path.corners.size())+" corners",
+                   policy::Verdict::Choose,
+                   "Hinuma et al.'s HPKOT convention (Comp. Mat. Sci. 128, 140 (2017)) on spglib's standardized cell: a literature path for "
+                   "every crystal (user ruling 2026-12-11)"+(notes.empty() ? std::string() : " -- edge case: "+notes),
+                   std::nullopt, qchem::report::json{{"case", h->extendedBravais}, {"spaceGroup", h->spaceGroup},
+                                                    {"international", h->international}, {"edgeCases", h->notes}});
+    return O::Ok(std::move(path));
+}
+
+Outcome<SolidCalculation::Bands, SolidCalculation::BandRefusal> SolidCalculation::MakeBands(const BandPath& path, size_t numBands) const
+{
+    using O=Outcome<Bands, BandRefusal>;
+    using Why=BandRefusal::Why;
+    namespace rpt=qchem::report;
+    const SolidSetup& S=*itsImp->setup;
+    const RunOptions& opts=S.opts;
+    const bool exactExchange = !qchem::Hamiltonian::IsDFT(*opts.model) || qchem::Hamiltonian::ModelToXC(*opts.model).exactExchange!=0.0;
+    // A GUARD for the day a periodic exact exchange lands: today SolidSetup refuses a hybrid (and xc.exactExchange) first, so no solid
+    // reaches this line (controller 2026-12-11: keep it, say so here).
+    if (exactExchange)
+        return O::Fail({Why::ExactExchange, "model "+qchem::Hamiltonian::Name(*opts.model)+" carries exact exchange: K(k) needs the density matrix "
+                        "at k+q for every path k, which the converged state does not hold"});
+    if (S.planeWave || !itsImp->gpwParams)
+        return O::Fail({Why::PlaneWaveBasis, "the plane-wave basis builds the Γ block only, so it has no path to build -- To fix this, please run "
+                        "the crystal on a Gaussian (GPW) basis"});
+    if (!itsImp->converged || !itsImp->cd)   // after the setup's refusals: those hold whatever the SCF does
+        return O::Fail({Why::NotConverged, "the SCF has not converged, so there is no density to draw bands at -- To fix this, please converge the run first"});
+    // THE PATH on ONE integer grid of N divisions per axis, so every path point is a Bloch label ik/N.  EXACT when every corner is a fraction
+    // with a denominator up to kMaxCornerDenominator (N = their common denominator x points per segment, the interior points land on it); else
+    // FINE (N >= kFineGrid): a corner off the grid -- an HPKOT point at an irrational eta -- is SNAPPED to it, and the largest snap is reported.
+    auto bad=[](const std::string& why){ return O::Fail({Why::BadPath, why}); };
+    if (path.corners.size()<2) return bad("a band path needs at least 2 corners -- To fix this, please state the path's corners");
+    if (!path.labels.empty() && path.labels.size()!=path.corners.size())
+        return bad("the path has "+std::to_string(path.corners.size())+" corners and "+std::to_string(path.labels.size())
+                   +" labels -- To fix this, please state one label per corner, or none");
+    if (path.pointsPerSegment<1) return bad("pointsPerSegment must be >= 1 -- To fix this, please state a positive count");
+    if (numBands<1) return bad("numBands must be >= 1 -- To fix this, please ask for at least one band");
+    for (size_t b : path.breaks)
+        if (b+1>=path.corners.size())
+            return bad("a break after corner "+std::to_string(b)+" of a "+std::to_string(path.corners.size())+"-corner path -- To fix this, please "
+                       "break only between two corners");
+    const std::set<size_t> breaks(path.breaks.begin(), path.breaks.end());
+    long den=1;
+    bool exact=true;
+    for (const rvec3_t& K : path.corners)
+        for (double x : {K.x, K.y, K.z})
+        {
+            const auto r=Rationalise(x, kMaxCornerDenominator);
+            if (r) den=std::lcm(den, r->second); else exact=false;
+        }
+    const long P=long(path.pointsPerSegment);
+    long N=den*P;
+    if (!exact) N*=(kFineGrid+N-1)/N;   // the fine grid: still a multiple of the exact corners' denominators and of P
+    if (N>(1L<<20)) return bad("the path's common grid is "+std::to_string(N)+" divisions per axis -- To fix this, please state fewer points per segment");
+    double maxSnap=0.0;   // the largest |k - ik/N| of a snapped corner (fractional)
+    auto label=[&](size_t c)
+    {
+        const rvec3_t& K=path.corners[c];
+        std::array<long,3> l{};
+        const double comps[3]={K.x, K.y, K.z};
+        for (int a=0;a<3;a++)
+        {
+            l[a]=std::lround(comps[a]*double(N));
+            maxSnap=std::max(maxSnap, std::abs(comps[a]-double(l[a])/double(N)));
+        }
+        return l;
+    };
+    auto name=[&](size_t c){ return path.labels.empty() ? std::string() : path.labels[c]; };
+    std::vector<std::array<long,3>> pathIk;
+    std::vector<bool> jumpBefore;   // a point that starts a new run after a break: no arc length from its predecessor
+    Bands B;
+    pathIk.push_back(label(0)); jumpBefore.push_back(false);
+    B.ticks.push_back({0, name(0)});
+    for (size_t c=1;c<path.corners.size();c++)
+    {
+        const auto b=label(c);
+        if (breaks.count(c-1))   // a JUMP: the next run starts at corner c, at the same abscissa; the tick reads "A|B"
+        {
+            pathIk.push_back(b); jumpBefore.push_back(true);
+            B.ticks.back().second += "|"+name(c);
+            continue;
+        }
+        const auto a=pathIk.back();
+        for (long i=1;i<=P;i++)
+        {
+            std::array<long,3> ik;
+            for (int x=0;x<3;x++) ik[x]= i==P ? b[x] : a[x]+std::lround(double(b[x]-a[x])*double(i)/double(P));   // exact on the exact grid
+            pathIk.push_back(ik); jumpBefore.push_back(false);
+        }
+        B.ticks.push_back({pathIk.size()-1, name(c)});
+    }
+    // The DISTINCT points modulo G become the path basis's blocks (a Bloch block at k + G IS the block at k): one Bloch irrep per k.
+    auto modN=[&](long v){ return int(((v%N)+N)%N); };
+    std::vector<ivec3_t> kList;
+    std::vector<size_t> blockOf(pathIk.size());
+    for (size_t p=0;p<pathIk.size();p++)
+    {
+        const ivec3_t ik{modN(pathIk[p][0]), modN(pathIk[p][1]), modN(pathIk[p][2])};
+        size_t j=0;
+        while (j<kList.size() && !(kList[j]==ik)) j++;
+        if (j==kList.size()) kList.push_back(ik);
+        blockOf[p]=j;
+    }
+    const auto recip=itsImp->lat->Reciprocal().GetCell();
+    B.distance=rvec_t(pathIk.size());
+    for (size_t p=0;p<pathIk.size();p++)
+    {
+        B.k.push_back(rvec3_t(double(pathIk[p][0])/double(N), double(pathIk[p][1])/double(N), double(pathIk[p][2])/double(N)));
+        B.distance[p] = p==0 ? 0.0 : B.distance[p-1]+(jumpBefore[p] ? 0.0 : norm(recip.ToCartesian(B.k[p]-B.k[p-1])));
+    }
+
+    // POLICY BandPath: what the pass will cost, from what the run already knows (its block size, its spin count), filed where it fires.
+    const size_t nSpin = S.Polarized() ? 2 : 1;
+    const double nFun  = double(itsImp->mol->GetNumFunctions());
+    const double bytes = double(kList.size())*nSpin*2.0*nFun*nFun*sizeof(dcmplx);   // H and S per block and spin, complex
+    const double flops = double(kList.size())*nSpin*10.0*nFun*nFun*nFun;           // one generalized Hermitian solve per block and spin
+    {
+        std::ostringstream d;
+        d<<pathIk.size()<<" path points on "<<kList.size()<<" k-blocks ("<<nSpin<<" spin channel"<<(nSpin>1?"s":"")<<", "<<size_t(nFun)
+         <<" functions each): about "<<bytes/1e6<<" MB of H and S and "<<flops/1e9<<" GFLOP of diagonalisation, plus one Hamiltonian build on the path basis";
+        if (!exact) d<<"; corners off a small-fraction grid snapped to 1/"<<N<<" (largest snap "<<maxSnap<<" of a reciprocal vector)";
+        const bool warn=pathIk.size()>kBandPathPointsWarn;
+        policy::Report("BandPath", d.str(), warn ? policy::Verdict::Warn : policy::Verdict::Choose,
+                       warn ? "a path longer than kBandPathPointsWarn ("+std::to_string(kBandPathPointsWarn)+" points) costs a k-block per point; it runs as asked"
+                            : "the bands are the converged density's: a second Bloch basis over the path, one diagonalisation per k and spin, no SCF",
+                       policy::Cost{.wallSeconds=std::nullopt, .memoryBytes=bytes},
+                       rpt::json{{"points", (long)pathIk.size()}, {"kBlocks", (long)kList.size()}, {"functions", (long)nFun},
+                                 {"spins", (long)nSpin}, {"predictedBytes", bytes}, {"predictedFlops", flops}, {"commonGrid", N},
+                                 {"exactGrid", exact}, {"maxSnap", maxSnap}});
+    }
+
+    // THE PATH BASIS: the run's resolved recipe over the path's k, and a Hamiltonian over it with the run's own settings and XC quadrature.
+    namespace L3=BasisSet::Lattice;
+    L3::GPWParams p=*itsImp->gpwParams;
+    p.kList=kList;
+    p.kListMesh=ivec3_t(int(N), int(N), int(N));
+    std::unique_ptr<BasisSet::Complex_BS> bsPath;
+    std::unique_ptr<qchem::Hamiltonian::cHamiltonian> hamPath;
+    qchem::Hamiltonian::CoulombFitSlot<dcmplx> coulombFitPath;   // the path basis's own Coulomb fit (a different basis from the run's)
+    {
+        rpt::SubRun fence("band path", "MakeBands", rpt::json{{"points", (long)pathIk.size()}});
+        bsPath.reset(L3::GPWFactory(*itsImp->lat, itsImp->mol, itsImp->meshMaker, p));
+        rpt::Scope here("hamiltonian");
+        qchem::Hamiltonian::XCRoute route(opts.vxcFit, opts.xcRho);
+        route.xcSource=S.policy.XCSource();
+        const bool gga=qchem::Hamiltonian::IsDFT(*opts.model) && qchem::Hamiltonian::ConsumesDensityGradient(qchem::Hamiltonian::ModelToXC(*opts.model));
+        route.phiTables.choose= gga ? qchem::policy::MakeGGAOrbitalTablesChooser(opts.solid.xcOrbitalTables)
+                                    : qchem::policy::MakeXCOrbitalTablesChooser(opts.solid.xcOrbitalTables);
+        route.phiTables.store=itsImp->phiStore;   // the run's tables: the same molecular basis on the same points
+        hamPath.reset(qchem::Hamiltonian::Factory(
+            S.Polarized() ? qchem::SpinGroup::Polarized : qchem::SpinGroup::UnPolarized,
+            itsImp->st, bsPath.get(), coulombFitPath, double(opts.Nelec), *S.pp, itsImp->xcMesh, *itsImp->meshMaker, *itsImp->symmetry, route,
+            itsImp->hubbard, qchem::Hamiltonian::ModelToXC(*opts.model), PeriodicA1Set(opts, *itsImp->st),
+            {.xcQuadrature=itsImp->xcQuadrature}, PointDispersion(S, *itsImp->lat)));
+    }
+    const std::vector<BandBlock> blocks=DiagonaliseAtConvergedD(*bsPath, *hamPath, numBands);
+    const size_t nb=kList.size();
+    if (blocks.size()!=nb*nSpin) throw std::logic_error("SolidCalculation::MakeBands: the path basis has "+std::to_string(blocks.size()/nSpin)
+                                                        +" blocks per spin, the path "+std::to_string(nb));
+    size_t nBands=numBands;
+    for (const auto& b : blocks) nBands=std::min(nBands, b.e.size());
+    auto fill=[&](rmat_t& m, size_t spinOffset)
+    {
+        m=rmat_t(pathIk.size(), nBands);
+        for (size_t pt=0;pt<pathIk.size();pt++)
+        {
+            const BandBlock& b=blocks[spinOffset*nb+blockOf[pt]];
+            for (size_t j=0;j<nBands;j++) m(pt,j)=b.e[j];
+        }
+    };
+    fill(B.up, 0);
+    if (nSpin==2) fill(B.down, 1);
+
+    // THE EDGES, from the converged run's own levels (not the path's): per channel, or jointly when the spins share one Fermi level.
+    std::vector<std::array<double,3>> up, down, all;
+    for (const StateBlock& b : StateBlocks(true))
+        for (const Orbitals::Orbital* o : b.orbitals->Iterate())
+        {
+            const std::array<double,3> l{o->GetEigenEnergy(), o->GetOccupation(), double(o->GetDegeneracy())};
+            all.push_back(l);
+            (b.irrep.ms==Spin::Down ? down : up).push_back(l);
+        }
+    if (nSpin==1 || opts.solid.spinsShareFermi) B.edgesUp=B.edgesDown=EdgesOf(all);
+    else {B.edgesUp=EdgesOf(up); B.edgesDown=EdgesOf(down);}
+    return O::Ok(std::move(B));
 }
 
 } //namespace qchem

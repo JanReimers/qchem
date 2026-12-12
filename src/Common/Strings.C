@@ -16,6 +16,13 @@ import std.compat;
 //! another thread formats text can race it -- doc/CleanCode.md; avoiding it needs a patched tabulate.
 export constexpr const char* kConsoleWidthLocale="C.UTF-8";
 
+//! \brief MEASURE A TABLE'S CELLS IN DISPLAY WIDTH, AND ONLY WHERE A BYTE COUNT IS NOT ONE (lane S 2026-12-11).  Sets the table's
+//! multi-byte width probe under \c kConsoleWidthLocale, then turns it OFF cell by cell for every all-ASCII cell, whose byte count IS
+//! its display width.  Same widths, same bytes; but the probe's global locale swap (two std::locale constructions a call, several calls a
+//! cell) now runs only on the cells that hold a UTF-8 key (ΔE/E, Δρ).  It was 6.4% of GPW_NaF.Γ_Imp_Anchor's samples (serial perf).
+//! Call it after the last row is added: a cell added later inherits the table's probe.
+export void MeasureDisplayWidth(tabulate::Table& t);
+
 export Color l_colors[]={Color::none,Color::cyan,Color::magenta ,Color::red};
 export std::string SPDFG[]={"s","p","d","f","g"};
 export std::string spins[]={"↓"," ","↑"};

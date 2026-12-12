@@ -133,6 +133,13 @@ struct GPWParams
     //! \brief The run policy's stream fold, handed in by the facade from its setup's \c RunPolicy (D-MUTABLE-STATICS-RUNPOLICY group B):
     //! arm the T3.2 orbit fold of an imposed Γ-only run.  Default = the qchem default; a declared CP2K deviation.
     bool streamFold   = true;
+    //! \brief AN EXPLICIT k-LIST in place of the lattice's mesh (a band path; lane G 2026-12-11): every point is \f$k=ik/N\f$ on the ONE
+    //! integer grid \c kListMesh (the caller puts the list over a common denominator, so the Bloch labels stay exact integers: distinct
+    //! points, distinct irreps, an exact TRIM test), its block weight the uniform \f$1/N_\mathrm{mesh}\f$ (star 1), NEVER folded to a
+    //! wedge, and \c kShift NOT applied (the list states k itself).  Such a basis carries no BZ sum: it is for a fixed-density band
+    //! pass, never an SCF.  Empty (the default): the lattice's Monkhorst-Pack mesh, as before.  Each label must lie in [-N, N].
+    std::vector<ivec3_t> kList = {};
+    ivec3_t              kListMesh = ivec3_t(1,1,1);   //!< the grid \c kList is labelled on
 };
 //! The struct-parameter factory (preferred surface; the positional overload above forwards here).
 //! \a meshMaker: the maker over \a lat's cell (the point's \c StructureMeshMaker<UnitCell>, V-MESH-FACTORY §4.4), shared by every k-block

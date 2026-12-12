@@ -168,3 +168,18 @@ TEST(BallClimb, ARefusedFirstProbeDoubles)
     EXPECT_DOUBLE_EQ(C.lastOver, 2.0);
     EXPECT_TRUE(C.probes.empty());
 }
+
+// AN EMPTY CERTIFICATE IS NEVER A READING (controller ruling 2026-12-11, A): two balls reaching the SAME finest density cutoff (Li bcc's
+// cutoffFactor 8 and 16 both reach 16 under the ladder's completion level) have no G shell between them.  LiCoO2 r007 read 8.5 vs 17 as
+// exactly 0 and certified 8.5.  The climb now refuses such a pair, from the round or from a probe.
+TEST(BallClimb, APairReachingOneGSetIsRefused)
+{
+    EXPECT_THROW(BallClimb::RequireDistinct({16.0, 16.0, 0.0}), std::logic_error);
+    EXPECT_THROW(BallClimb::RequireDistinct({17.0, 17.0*(1.0+0.1*BallClimb::kCoincident), 0.0}), std::logic_error);
+    EXPECT_THROW(BallClimb::RequireDistinct({32.0, 16.0, 1e-3}), std::logic_error) << "out of order";
+    EXPECT_NO_THROW(BallClimb::RequireDistinct({16.0, 32.0, 3.6e-8}));
+    EXPECT_THROW((void)BallClimb::Climb({16.0, 16.0, 0.0}, 0.0, [](double){return std::optional<BallReading>();}, 1e-5, kHartree), std::logic_error)
+        << "the round's own pair";
+    const BallClimb::Reader coincident=[](double c){return std::optional<BallReading>(BallReading{c, c, 0.0});};
+    EXPECT_THROW((void)BallClimb::Climb({4.0, 8.0, 1e-1}, 1e-1, coincident, 1e-5, kHartree), std::logic_error) << "a probe's pair";
+}

@@ -10,6 +10,7 @@ import qchem.BasisSet.Gaussian.Point.BasisFiles;        // BasisFile, BasisNames
 import qchem.BasisSet.Gaussian.Point.Factory;           // RegisteredBasis: the orbital bases worth suggesting
 import qchem.BasisSet.Gaussian.Point.Readers.Gaussian94; // Gaussian94Reader::FindAtom: the build's own test
 import qchem.BasisSet.Gaussian.Point.Reader;            // GaussianRF: what ReadNext hands back (CountBasisFunctions owns it)
+import qchem.BasisSet.Gaussian.Point.Readers.Gaussian94Import;   // EcpOmittedElements: an imported set's elements left out for their ECP
 import qchem.PeriodicTable;
 import qchem.Policy;
 import qchem.Structure;
@@ -92,8 +93,28 @@ inline void RequireBasisCovers(const std::string& bsdFile, const std::string& ba
     if (missing.empty()) return;
     std::string what;
     for (int Z : missing) what += (what.empty() ? "" : ", ") + thePeriodicTable().GetSymbol(Z);
+    // An IMPORTED set says why an element is missing: its source paired it with an ECP, so the import left it out (ECP-OMITTED).
+    std::string ecp;
+    {
+        std::string text;
+        try
+        {
+            std::ifstream in(BasisSet::Gaussian::BasisFile(bsdFile));
+            text.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+        }
+        catch (const std::exception&) {}
+        const std::vector<std::string> omitted=BasisSet::Gaussian::EcpOmittedElements(text);
+        for (int Z : missing)
+        {
+            std::string S=thePeriodicTable().GetSymbol(Z);
+            for (char& c : S) c=(char)std::toupper((unsigned char)c);
+            if (std::find(omitted.begin(), omitted.end(), S)!=omitted.end()) ecp += (ecp.empty() ? "" : ", ") + thePeriodicTable().GetSymbol(Z);
+        }
+    }
+    const std::string why = ecp.empty() ? std::string()
+        : " ("+ecp+": its source pairs it with an effective core potential, which the library cannot apply yet, so the import left it out)";
     const std::string alternatives = BasesCovering(elements);
-    policy::Refuse("BasisCoverage", "basis "+basisName+" has no block for "+what,
+    policy::Refuse("BasisCoverage", "basis "+basisName+" has no block for "+what+why,
                    alternatives.empty() ? std::string("no registered basis covers every element of this structure -- state a basis "
                                                       "file (basis.file) that does")
                                         : "state a basis that covers every element: "+alternatives);

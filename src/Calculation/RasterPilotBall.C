@@ -19,12 +19,15 @@ import std.compat;
 export namespace qchem
 {
 
-//! One reading of the density ball at a fixed D: the Hartree term's distance between the balls \a c1 < \a c2 (cutoffFactor), as the pilot
-//! measures it (max|dH| for a run that consumes H, |dE| otherwise).
+//! One reading of the density ball at a fixed D: the Hartree term's distance between the balls \a c1 < \a c2, as the pilot measures it
+//! (max|dH| for a run that consumes H, |dE| otherwise).  Each ball is the EFFECTIVE one, in cutoffFactor units: the finest cutoff the
+//! density reaches over alpha_max (controller ruling 2026-12-11, lane B, option A).  Below the raster ladder's rung gate a completion level at
+//! relCutoffSafety x the ball (2x) carries the density's top G shell, so cutoffFactor 8 reaches 16 -- the same as cutoffFactor 16, which has
+//! no such level.  The climb reads, models and proposes in this coordinate; the policy layer maps a proposal back to a cutoffFactor.
 struct BallReading
 {
-    double c1=0.0;   //!< the ball being judged
-    double c2=0.0;   //!< the reference ball above it
+    double c1=0.0;   //!< the (effective) ball being judged
+    double c2=0.0;   //!< the (effective) reference ball above it
     double d =0.0;   //!< |X(c1) - X(c2)|
 };
 
@@ -79,6 +82,12 @@ public:
     //! r004's C 8 vs 16 read 1.4e-14 Ha (on |E_H| ~ 1e2): neither is explained yet (not a raster clip: L0's box grows with the ball), so
     //! neither may steer a rate.
     static constexpr double kRoundoff=1e-12;
+    //! \brief Two balls whose effective balls agree to this relative tolerance reach the SAME G set: their difference is EMPTY, not a
+    //! reading.  MEASURED (lane B 2026-12-11, ~/Code/qchem6-runs/laneB-ballladder/): LiCoO2 r007's cutoffFactor 8.5 vs 17 read exactly 0
+    //! and certified 8.5; Li bcc's 8 vs 16 read 3.7e-9 (both reach 16), with the rung everywhere 3.6e-8 (16 vs 32), with none 4.7e-6 (8 vs 16).
+    static constexpr double kCoincident=1e-9;
+    //! THROWS when \a r's two balls coincide (or are out of order): an empty certificate is never a reading (controller ruling 2026-12-11).
+    static void RequireDistinct(const BallReading& r);
     static_assert(kMargin>1.0 && kMargin<=2.0, "the controller's cap: a probe never more than one doubling past the measured need");
 
     //! True when a ball read \a est (its tail estimate) over \a target climbs at this D (B1), false when it doubles as before.

@@ -41,6 +41,8 @@ import qchem.BasisSet.Gaussian.Evaluators.PG_LibCint;
 import qchem.BasisSet.AoLMultipletSource;   // the AD kernel's shells
 import qchem.Mesh.Product;             // the AD kernel's one-centre mesh template
 import qchem.AD.XCKernel;              // the Enzyme AD spike's kernel
+import qchem.Deck;                     // the Li bcc ball-pair gate's inline deck
+import qchem.RasterPilotBall;          // BallClimb::RequireDistinct (the Li bcc ball-pair gate)
 
 using namespace qchem;
 using StructureData::GetMolecule;
@@ -54,6 +56,9 @@ static std::string WithoutPointCount(const std::string& label) {return std::rege
 class ForceFacadeTests
 {
 public:
+    //! The density ball pair's effective balls (lane B 2026-12-11, A): the private policy faces the Li bcc gate reads.
+    static double EffectiveBall(const SolidCalculation& c, double scale) {return c.EffectiveBall(scale);}
+    static double RoundBallScale(const SolidCalculation& c)              {return c.RoundBallScale();}
     //! Σ over the blocks of Tr(W S): the orthonormality identity W must satisfy, Σ_levels f ε.
     static double TraceWS(const MoleculeCalculation& c)
     {
@@ -2261,3 +2266,30 @@ TEST(HamiltonianForces, TheFoldedXCForceIsTheUnfoldedOne_O2Triplet_Long)
 }
 
 
+
+// THE DENSITY BALL PAIR ON Li bcc (controller ruling 2026-12-11, A; lane B's ~/Code/qchem6-runs/laneB-ballladder/probe_li_*.log): under the
+// raster ladder's rung gate (L0 below relCutoffSafety x rungGateC x alpha_max, cutoffFactor < 16) a completion level at 2 x L0 carries the
+// density's top G shell, so cutoffFactor 8 reaches effective 16 -- exactly what cutoffFactor 16 (no completion level) reaches.  Measured at a
+// converged D: 8 vs 16 read 3.7e-9 (one G set), 16 vs 32 with the level everywhere 3.6e-8, 8 vs 16 with it nowhere 4.7e-6.  So the pair
+// (8, 16) is REFUSED as a reading, and the round at cutoffFactor 8 reads against 32 (effective 16 vs 32).  No SCF: the ladder's sizes only.
+TEST(DensityBallPair, LiBccCutoffFactor8And16ReachOneGSetSoTheRoundReadsAgainst32)
+{
+    const double h=3.260725;
+    const qchem::deck::json j={
+        {"structure",{{"name","Li_bcc"},{"lattice",{{"vectors_bohr",{{-h,h,h},{h,-h,h},{h,h,-h}}}}},{"atoms",{{{"el","Li"},{"frac",{0.0,0.0,0.0}}}}}}},
+        {"kmesh",{1,1,1}},
+        {"basis",{{"data","VALENCE_LOWQ_VA"},{"autoTrim",false}}},
+        {"species",qchem::deck::json::array({qchem::deck::json::array({"Li",1})})},
+        {"solid",{{"tolerances",{{"rasterX",0.0},{"vlocRasterX",0.0},{"xcRasterX",0.0}}},{"cutoffFactor",8.0}}},
+        {"accuracy",0}};
+    qchem::deck::RunSpec spec; qchem::deck::FromJson(j, spec);
+    const auto c=qchem::deck::Build(spec);
+    const double e8 =ForceFacadeTests::EffectiveBall(*c, 1.0);   // cutoffFactor 8
+    const double e16=ForceFacadeTests::EffectiveBall(*c, 2.0);   // cutoffFactor 16
+    const double e32=ForceFacadeTests::EffectiveBall(*c, 4.0);   // cutoffFactor 32
+    EXPECT_NEAR(e8,  16.0, 1e-9) << "the completion level at 2 x L0: cutoffFactor 8 reaches 16";
+    EXPECT_NEAR(e16, 16.0, 1e-9) << "at the gate the level drops out: cutoffFactor 16 reaches 16";
+    EXPECT_NEAR(e32, 32.0, 1e-9);
+    EXPECT_THROW(BallClimb::RequireDistinct({e8, e16, 0.0}), std::logic_error) << "cutoffFactor 8 vs 16 is refused as a pair";
+    EXPECT_DOUBLE_EQ(ForceFacadeTests::RoundBallScale(*c), 4.0) << "the round reads cutoffFactor 8 against 32: effective 16 vs 32";
+}

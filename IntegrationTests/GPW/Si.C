@@ -26,6 +26,8 @@
 //   GPW_Si.k222_CP2K
 //   GPW_Si.k222_Imp_CP2K
 //   GPW_Si.k222_Becke_Imp_eqFree
+//   GPW_Si.k222_Uni_U_Imp_eqFree
+//   GPW_Si.k222_Uni_U_Imp_Pol_Smear_eqFree
 //   GPW_Si.k222s_Imp_CP2K
 //   GPW_Si.k222s_Becke_eqImages
 //   GPW_Si.k311_eqCplx
@@ -981,6 +983,76 @@ TEST(GPW_Si, k222_Becke_Imp_eqFree)
         << "Becke+IBZ must reproduce Becke+full-mesh (the W1 star-average makes the reduced density exact "
            "on the invariant Becke mesh; doc/SymmetryUpgradePlan.md 6a)";
 }
+
+
+// THE +U OCCUPATIONS ON A FOLDED k MESH (lane H 2026-12-11).  +U's n is a k-SUM of per-block projections, n = Sum_k w_k n_k.  An
+// imposed run builds only the irreducible blocks, and Sum_IBZ w_k n_k is NOT the full-mesh n: a block's n_k carries the orientation of
+// its own k, and only the whole star averages it.  The run completes the sum by averaging over the fold group,
+// Sum_star n_k' = (|star|/|G|) Sum_g D(g) n_k D(g)^T, with a site the op carries elsewhere feeding that site's manifold.  Claim: the
+// folded run reproduces the full mesh, energy, E_U and every manifold's occupation spectrum, on one stated grid (the Al twin's recipe).
+// Two origins: atom-centred, where the fold group is Td and fixes each site; and bond-centred, where it is D3d and SWAPS the two sites
+// (inversion and the C2s), so the site map and the rotation's orientation are both exercised.  NM here; the FM twin below is the
+// magnetic fold.
+//   THE FLOOR, measured (2026-12-11): on this stated grid an imposed run and a free one differ by ~6 μHa with NO +U at all (the free
+// run's raster density is not exactly symmetric; the imposed one is star-averaged).  So each origin also runs the U = 0 pair, and the
+// gate is the +U pair's gap MINUS that one: the fold's own error.  Before the completion that difference was 65 mHa (E_U +0.0655 free
+// against -0.0055 IBZ, the IBZ max lambda 1.377); with it, a few 1e-7.  The spectra carry the floor's density difference (~2e-6).
+struct FoldedHubbardArm { double E=0, EU=0; std::vector<rvec_t> lambda; };
+static FoldedHubbardArm SiFoldedHubbardArm(double origin, bool imposed, bool ferro, bool withU=true)
+{
+    const Material si=qchem::Materials::Get("Si_diamond");
+    FCCUnitCell cell(10.26);
+    cell.AddAtom(14, {origin, origin, origin});
+    cell.AddAtom(14, {0.25+origin, 0.25+origin, 0.25+origin});
+    const Lattice_3D lat(cell, ivec3_t(2,2,2));
+    RunOptions o=OptionsFor(si, std::string("Si k222 U=2 eV p, origin ")+(origin==0.0 ? "atom" : "bond")+(ferro ? ", FM m=2" : "")
+                                +(imposed ? ", IBZ" : ", full mesh"));
+    o.imposeSymmetry=imposed;
+    o.solid.densityEcut=20.0; o.accuracy.eps=0.0;                       // ONE stated raster, no pilot: the claim is the fold, not the grid
+    SolidQuadratureMesh(o).cellKind=qcMesh::UnitCellKind::Uniform;       // ... and one XC grid for both arms
+    if (withU) o.solid.hubbard={HubbardU(0,1,2.0), HubbardU(1,1,2.0)};
+    else       o.label+=", U=0 control";
+    SCFParams par=Gates(80, 1e-7, std::nullopt);
+    if (ferro) { o.spin=SpinGroup::Polarized; o.multiplicity=3; o.spins={1,1}; par.SmearingkT=0.01; }
+    o.scf=par;
+    auto calc=qchem::SolidCalculation::Prepare(SolidSetup::Resolve(lat, MakeBasisSR(cell), o)).TakeValue();
+    (void)calc->Converge();
+    auto R=calc->Result();
+    EXPECT_TRUE(R) << o.label << ": " << Why(R);
+    if (!R) return {};
+    EXPECT_NEAR(R->TotalCharge(), 8.0, 1e-6) << o.label;
+    FoldedHubbardArm a{R->Energy(), withU ? R->EnergyTerms()["E_U"] : 0.0, calc->HubbardOccupationSpectra()};
+    return a;
+}
+static void ExpectFoldedHubbardEqFull(bool ferro)
+{
+    for (double origin : {0.0, -0.125})
+    {
+        const FoldedHubbardArm F=SiFoldedHubbardArm(origin, false, ferro), I=SiFoldedHubbardArm(origin, true, ferro);
+        const FoldedHubbardArm F0=SiFoldedHubbardArm(origin, false, ferro, false), I0=SiFoldedHubbardArm(origin, true, ferro, false);
+        const double gapU=I.E-F.E, gap0=I0.E-F0.E;
+        std::cout << "[+U fold] origin " << origin << (ferro ? " FM" : " NM") << ": full " << std::setprecision(12) << F.E << " IBZ " << I.E
+                  << " gap " << gapU << "  (U=0 gap " << gap0 << ", the fold's own " << gapU-gap0 << ")  E_U " << F.EU << " / " << I.EU << std::endl;
+        EXPECT_LT(std::fabs(gap0), 2e-5) << "origin " << origin << ": the U=0 imposed-vs-free floor on this grid (measured ~6e-6)";
+        EXPECT_NEAR(gapU, gap0, 1e-6) << "origin " << origin << ": the folded +U run reproduces the full mesh, up to the U=0 floor";
+        EXPECT_NEAR(I.EU, F.EU, 1e-6) << "origin " << origin << ": E_U is a function of n, so a wrong n moves it first";
+        EXPECT_GT(F.EU, 0.0) << "Sum U/2 lambda(1-lambda) >= 0 on a physical n";
+        ASSERT_EQ(I.lambda.size(), F.lambda.size());
+        ASSERT_FALSE(F.lambda.empty()) << "the run carries +U";
+        for (size_t c=0;c<F.lambda.size();c++)
+        {
+            ASSERT_EQ(I.lambda[c].size(), F.lambda[c].size());
+            for (size_t i=0;i<F.lambda[c].size();i++)
+            {
+                EXPECT_NEAR(I.lambda[c][i], F.lambda[c][i], 1e-5) << "origin " << origin << ", channel x manifold " << c << ", eigenvalue " << i
+                                                                 << " (the floor's density difference moves it ~2e-6)";
+                EXPECT_LE(I.lambda[c][i], 1.0+1e-9) << "a spin-orbital holds at most one electron";
+            }
+        }
+    }
+}
+TEST(GPW_Si, k222_Uni_U_Imp_eqFree)               { ExpectFoldedHubbardEqFull(false); }
+TEST(GPW_Si, k222_Uni_U_Imp_Pol_Smear_eqFree)     { ExpectFoldedHubbardEqFull(true); }
 
 
 // THE IMPOSED GGA (lane S 2026-12-02; design side-session-notes lane-s-gradrho-fold-DESIGN.md): with imposed symmetry the run keeps the

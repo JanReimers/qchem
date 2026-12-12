@@ -137,7 +137,7 @@ TEST(GPW_MnO2, Γ_U_Shub_Pol_Smear_Saved_FixedDHoldsItsAnchor_Long)   // ~6 min 
     // RE-JUDGED 2026-12-10 (lane B, pin 10; the default beckeEps 1e-6 -> 1e-7, user 2026-12-10 "Tight admission, beckeEps 1e-7", after
     // land46's tight P-set bound a3e0bf80e): at the vendored D, beckeEps -> 0 (1e-9, old and new admission agree to 3.3e-10) gives
     // -93.3833860042; the default 1e-7 reads -93.3833860431 (-3.9e-8).  Was -93.383386039 (the old admission at 1e-6); the tight admission
-    // at 1e-6 read -93.3833865327 (-5.28e-7).  ~/Code/qchem6-runs/laneB-bisect/judge/.
+    // at 1e-6 read -93.3833865327 (-5.28e-7).  ~/Code/qchem6-runs/laneB-reladmit/judge/ (regenerated).
     // RE-BANKED 2026-12-11 (lane A, the refreshed state; controller ruling): E1 -93.3833577546, the producer's own E.  Pin 10 at this D
     // (gpwprobe routing-audit): pairRoutingEps 1e-12 alone 6.0e-11 away (max|dH| 5.1e-11); vlocEps + pairRoutingEps 1e-12 1.51e-7, the
     // deck's no-target vlocEps (1e-5).  On the OLD state the new code read -93.3833572629 (+28.8 uHa against -93.3833860431), the tight
@@ -208,14 +208,21 @@ TEST(GPW_MnO2, Γ_Becke_U_Shub_Pol_Smear_Saved_FixedDHoldsItsAnchor)
     // at beckeEps 1e-9: -93.4359562600 (both admissions agree to 1.9e-8), so -5.6e-7, inside the deck's eps x atoms = 6e-6.  At 1e-6 the
     // tight admission read -93.4359401976 (+1.6e-5, 3x outside it): the case that set the default.  A warm restore: F at the saved D is far
     // from its fixed point on these grids, so [F,D] is large and E1 is the sharp detector.  Gate 1e-3 relative on [F,D]: roundoff in F is ~1e-13.
+    // RE-JUDGED 2026-12-11 (lane S, one partition per stabilizer orbit): E1 -93.4359568206 -> -93.4359569486 (-1.28e-7).  The screen's
+    // per-point weights broke the site symmetry by ~0.3 beckeEps (BeckeMeshUT's per-orbit gate); copying the orbit representative's weight
+    // makes them exactly invariant and moves them by that much.  Pin 10: at beckeEps 1e-9 the same D now reads -93.4359562606 (lane B's
+    // -93.4359562600 above: 6e-10), so the limit did not move, and the default sits 6.9e-7 from it (was 5.6e-7), inside eps x atoms = 6e-6.
     // RE-JUDGED 2026-12-11 (lane A, pin 10; the static V_long route's quadrature floor on the absolute pair bound): E1 -93.4359568206 ->
     // -93.4359748826 (-18.1 uHa), [F,D] 2.160819e-3 -> 2.157351e-3.  The independent route (vlocEps + pairRoutingEps 1e-12, the same D, old
     // and new code agree to 3e-10) reads -93.4359589966: the old value was 2.2 uHa off, the new one 15.9 uHa.  A LOSS, and this deck's: it
     // states x-0 rasters (the ball's minimum raster) and vlocEps 1e-7, and the absolute floor lifts V_long pairs onto the 18 Ha level, whose
     // x-0 raster aliases them -- vlocEps 1e-12 alone takes it to 0.68 uHa, pairRoutingEps 1e-12 alone leaves 18 uHa.  The deck's stated
     // raster choice, accepted by the controller 2026-12-11.  ~/Code/qchem6-runs/anchors/lane-a-pairrouting/ba/mno2_dD.*.
-    EXPECT_NEAR(p.E1, -93.4359748826, 1e-8) << "the first iterate's energy at the vendored D";
-    EXPECT_NEAR(p.FD1, 2.157351e-3, 1e-3*2.157351e-3) << "the first iterate's [F,D] at the vendored D";
+    // MERGED 2026-12-12 (land66 + lane A): the two moves ADD, -93.4359569486 - 18.06 uHa = -93.4359750103 ([F,D] 2.157327e-3);
+    // the tight route (vlocEps + pairRoutingEps 1e-12, the same D) now reads -93.4359591242 (lane S's -1.28e-7 on -93.4359589966), so the
+    // default sits 15.9 uHa from it as before: the deck's stated x-0 raster.  ~/Code/qchem6-runs/anchors/lane-a-pairrouting/merge67/dD.tight.log.
+    EXPECT_NEAR(p.E1, -93.4359750103, 1e-8) << "the first iterate's energy at the vendored D";
+    EXPECT_NEAR(p.FD1, 2.157327e-3, 1e-3*2.157327e-3) << "the first iterate's [F,D] at the vendored D";
 }
 
 // The DENSE-d basis (lane H's p5f3_dD, Mn d midpoints 0.56 ... 24.66, vendored): S's smallest eigenvalue is 6.75e-7, and the orthonormal frame

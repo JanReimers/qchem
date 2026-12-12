@@ -61,7 +61,7 @@ TEST(GPW_NiO, k222_Pol_Smear_Kerker_Pulay_Null_Saved_RestoresOnItsOwnHistory_Pan
     // RE-JUDGED 2026-12-10 (lane B, pin 10; the default beckeEps 1e-6 -> 1e-7, user 2026-12-10 "Tight admission, beckeEps 1e-7", after
     // land46's tight P-set bound a3e0bf80e): at the vendored D, beckeEps -> 0 (1e-9, old and new admission agree to 3.6e-10; 1e-11 to
     // 2.6e-10) gives -106.3510376727; the default 1e-7 reads -106.3510376685 (+4.2e-9).  Was -106.3510376504 (the old admission at 1e-6);
-    // the tight admission at 1e-6 read -106.3510378118 (-1.39e-7).  ~/Code/qchem6-runs/laneB-bisect/judge/.
+    // the tight admission at 1e-6 read -106.3510378118 (-1.39e-7).  ~/Code/qchem6-runs/laneB-reladmit/judge/ (regenerated).
     // RE-JUDGED 2026-12-11 (lane A, pin 10; the static V_long route's quadrature floor on the absolute pair bound): -106.3510376685 ->
     // -106.3510381777 (-0.51 uHa).  At the vendored D, pairRoutingEps 1e-12 (which now also floors the static route) reads the new value
     // 0.27 nHa away (gpwprobe routing-audit).  A tight vlocEps is no judge on this deck: its stated V_long raster aliases the sharper
@@ -93,7 +93,7 @@ TEST(GPW_NiO, k222_Pol_Smear_Saved_FixedDHoldsItsAnchor_Long)   // ~15 min seria
     // RE-JUDGED 2026-12-10 (lane B, pin 10; the default beckeEps 1e-6 -> 1e-7, user 2026-12-10 "Tight admission, beckeEps 1e-7", after
     // land46's tight P-set bound a3e0bf80e): at the vendored D, beckeEps -> 0 (1e-9, old and new admission agree to 3.6e-10; 1e-11 to
     // 2.6e-10) gives -106.3510376727; the default 1e-7 reads -106.3510376685 (+4.2e-9).  Was -106.3510376504 (the old admission at 1e-6);
-    // the tight admission at 1e-6 read -106.3510378118 (-1.39e-7).  ~/Code/qchem6-runs/laneB-bisect/judge/.
+    // the tight admission at 1e-6 read -106.3510378118 (-1.39e-7).  ~/Code/qchem6-runs/laneB-reladmit/judge/ (regenerated).
     // RE-JUDGED 2026-12-11 (lane A, pin 10; the static V_long route's quadrature floor on the absolute pair bound): -106.3510376685 ->
     // -106.3510381777 (-0.51 uHa).  At the vendored D, pairRoutingEps 1e-12 (which now also floors the static route) reads the new value
     // 0.27 nHa away (gpwprobe routing-audit).  A tight vlocEps is no judge on this deck: its stated V_long raster aliases the sharper

@@ -5051,3 +5051,211 @@ feed and every stated x is measured against it); the ladder ends at PairRoutingE
 PairRoutingEcut(p, pairRoutingEps).  Empty coarse levels go: Si 3 -> 2 levels, NaF 5 -> 3, r015 6 -> 3 (its 18 Ha raster N 32 -> 15);
 serial wall Si 12.5 -> 10.9 s, NaF 38.6 -> 35.8 s, r015 224 -> 172 s.  Short tier: 160 movers vs land62, each family judged against the
 route (Si +0.82, NaF +2.29, Al +1.94, O2 box -2.27 uHa, MnO uniform FixedD -8.97 uHa ... all toward it).  Instrument: `gpwprobe routing-audit`.
+## ✅ The current SCF iterate's density cannot be sampled mid-run (closed 2026-12-10, lane G)
+
+The row as it stood (user GUI pass, 2026-11-02): the user wants a 'grab 3D plot data' button during a run; the observer's IterationRow carries the energy breakdown but no density, and (restated 2026-11-19) since P5 (6169fbc03) every kind runs Setup → Prepare → Converge, so a handle exists mid-run; what is missing is the observer offering the iterate's density Next action then: the observer callback (compute thread, the same safe point as run control) offers the CURRENT iterate's density as a sampleable field; the binding samples it only on request (~2 s per grid); molecules and solids alike.  Design together with the §2 run-control row (same poll point) and the molecular Build row (Build→Run gives the handle) · lane G's note
+
+Verdict.  BUILT 2026-11-10 by lane G and never closed: `MoleculeCalculation::MakeIterateDensity` / `MakeIterateSpinDensity` and the
+`SolidCalculation` twins build the latest diagonalisation's rho / m (this iteration's OUTPUT density D_out = C f C†, before mixing), owned,
+called from the row observer on the compute thread (gates `CalculationFacade.TheCurrentIteratesDensityIsSampledFromTheObserverAndEndsAsTheConvergedOne`,
+`Deck.ACrystalsCurrentIterateIsSampledFromTheObserverAndEndsAsTheConvergedDensity`); the bridge's `qcb_iterate_density` /
+`qcb_solid_field(iterate=1)`; the GUI's "⧉ Snapshot ρ" (qchem-GUI 038195e, crystals a3cc696) asks at the next row callback.
+The REMAINDER, found 2026-12-10 when lane G began a second (run-control "Snapshot") route to the same thing and dropped it: the radial
+atom had no iterate density, so the GUI refused its snapshot.  Closed the same day: `Calculation::MakeIterateDensity` (a
+`ChargeDensity::ρ`) / `MakeIterateSpinDensity` (a `DifferentiableFunction<double>`) are PURE VIRTUALS on the base (controller, after the
+user's 2026-12-10 "Calculation needs a pure virtual Density().  Then the compiler will police this for us."), `AtomCalculation` gained
+its twin, the bridge's `Driven` reads the base face, and the GUI samples an atom live as a molecule.  Gate:
+`FacadeMatrix.Cell/<Kind>_IterateDensityIsSampleable` (all three kinds: throws before iteration 1; from the observer at iteration 2,
+N electrons and not yet the final rho; m = 0 unpolarized; after the run, the last attempt's density).
+
+### ✅ A molecule's same-mesh references rebuilt the run's XC mesh and its Phi tables (closed 2026-12-11, lane S `lane-s-meshshare`)
+Row (as it stood):
+
+· **A molecule's mesh pilot rebuilds the SAME XC mesh and its Phi tables** (lane S 2026-12-10, measuring the row above).  `M_DFT.TeF6_PP_Spherical_Converges_Long`: the (50, 17) mesh, 34730 points, is built 3 times of 5 (setup, pilot, scf), each with its Phi tables ("setup: XC-mesh Phi tables" x5, 1.5-4.5 s on a loaded box, 17-19 % of the run) and its image check.  Next: confirm the three are the same MeshParams on the same geometry, then hand the built mesh (and its Phi tables) from the pilot's rung to the run instead of rebuilding · `src/Calculation` molecular setup, the mesh pilot
+
+Verdict.  The three (50, 17) builds were not the pilot's: the run Hamiltonian built one, and `MoleculeCalculation::CheckCoulombFit` built the other two, at "seed" and at "converged".  Each check made a whole δ-route reference Hamiltonian on the run's own mesh, which rebuilt the mesh, its image check and every block's Phi table.  The pilot's two references, (50, 29) and (60, 17), are on other meshes and rightly build their own.  Fix (3d7e3ae5d): `Hamiltonian::MolecularXCShare`, the molecular twin of the solid's handed-in `XCQuadrature`.  It holds the quadrature and the δ fits on it.  A molecule's Phi tables live inside its δ fit (one per orbital block), so sharing the fit object shares them; the solid's `PhiTableStore` keys on lattice image sources, which a molecular block does not have.  `MolecularTermContext` stores its quadrature and δ fits in the share.  The first Hamiltonian handed the share fills it, and later ones read it.  The factory checks a filled share against its own geometry, recipe, ops and averaging (`RequireBuiltFrom`), and the context checks the orbital basis; any difference throws.  `MoleculeCalculation` makes a fresh share in every `BuildGraph` (so a raised pilot rung or a session step never reads the last mesh's) and hands it to the Coulomb-fit check and to `CoulombAudit`.  Measured, TeF6 serial at load 15 (so judged by build counts, not wall): the mesh x5 -> x3 (0.67 -> 0.33 s), the Phi tables x5 -> x3 (2.37 -> 1.10 s), the seed check 5.26 -> 2.87 s, the converged check 1.59 -> 0.80 s, wall 13.2 -> 8.1 s; J(A1 fit), J(delta) and Etot -153.4149661057 bit-identical.  Gates: `UTHamiltonian` XCQuadratureHandIn.AMolecularShareIsFilledOnceAndHandedIn (the same δ fit object on the second build) and ...AMolecularShareRefusesAnotherGeometryRecipeOrBasis.  What a check still costs is its own δ Hartree (the radial Poisson, ~0.5 s) and the refresh of the reference's other terms, which it does not read.  Runs: `~/Code/qchem6-runs/TeF6/lane-s-foldfind/` (`new_plain.out` before, `share_plain.out` after).
+## ✅ Band dispersion for a multi-k crystal (closed 2026-12-11, lane G `lane-g-bands`)
+
+The row as it stood:
+
+| **Band dispersion for a multi-k crystal** (user 2026-11-12: "For multi k will eventually have to band dispersion diagram") | the levels ARE structure-neutral now (lane G: `Calculation::MakeLevels`, one `Level` {e, f, spin, k fractional, weight, label} built by the base from `StateBlocks`, one binding call `levels()` on both doors, gated by `FacadeMatrix.Cell/<Kind>_LevelsAnswerTheState`); the GUI's Levels tab and MO diagram show a crystal's Γ block and say "Γ only, of N k-points" | a band-dispersion plot along a k-path: eigenvalues OFF the SCF mesh need a non-self-consistent band pass on the converged density (a library call), then the GUI plots e(k) per band · `src/Calculation/SolidCalculation.C`, `pybind/` |
+
+Verdict.  `SolidCalculation::MakeBands(BandPath, numBands)` gives e_n(k) along a path at the CONVERGED density, with no SCF (design note
+laneG-band-dispersion-signature.md, the controller's approval with three changes, 2026-12-11).
+- The route: a second Bloch basis over the path's points, from the run's own resolved GPW recipe (the new `GPWParams::kList` /
+  `kListMesh`: an explicit k-list labelled exactly on one integer grid, star 1, never folded).  Then a Hamiltonian over it with the run's
+  own settings, XC quadrature and current +U, refreshed at the converged density, and one generalized diagonalisation per k and spin on
+  the run's LASolver.  The run's basis, Hamiltonian and SCF state are untouched.
+- Edges per spin channel from the converged levels: gapped, VBM / CBM, and E_F (a gapped channel's VBM).  They are joint when
+  solid.spinsShareFermi.
+- A `BandPath` row under `policy`: points, k-blocks, predicted bytes and flops.  It WARNS past 400 points, never caps.
+- Refusals, each by name: not converged; the plane-wave basis (Γ only); a malformed path (fewer than 2 corners, labels not one per
+  corner, a corner that is not a fraction with a denominator up to 48 in [-1, 1]); exact exchange.  The exact-exchange refusal is a
+  guard: SolidSetup refuses hybrids first.
+
+The gates are identities at fixed D.  A path through the run's own k equals the run's own basis and Hamiltonian at the converged density
+(the friend door `RunBasisBandsAtConvergedD`):
+- `Bands.MeshPointsAreTheRunsBands_{UnPol,Pol,Pol_U}`: Si k222, 0.0 Ha, bit-identical (+U on site 0's p included);
+- `GPW_MnO.Γ_Becke_U_Shub_Pol_Smear_Saved_BandsKeepTheRunsOccupations_Long`: the vendored U = 4 eV AFM-II state, up and down, 6.8e-14 Ha.
+  The path Hamiltonian's +U projects the run's D, so its n is the run's converged one; no hub face was needed.
+
+Against the REPORTED levels (the last Fock's, at the D_in the mixer handed it) the gate is 1e-6; measured 3.3e-11 Ha.  Beside these:
+e(k) = e(-k) and a star partner, the ticks and arc length, an insulator's edges, and each refusal.
+
+Binding: `qcb_solid_bands` and `SolidRun.bands(corners, labels, points_per_segment, num_bands)`.  The GUI (qchem-GUI): a "Bands" Output
+tab, with presets for fcc / bcc / simple cubic / hexagonal (`qviz/bandpaths.py`, Setyawan–Curtarolo points converted with the cell's own
+vectors), computed on the serial pool when asked.
+
+Deviations from the approved signature, accepted by the controller 2026-12-11:
+- the exact-exchange refusal is unreachable today;
+- the roundoff gate is against the run's Hamiltonian at the converged D, not the reported levels;
+- the up ≠ down gate is dropped until a cheap FM k-mesh case exists;
+- ITMain has `src/` on its include path for `forward.H`.
+
+Remainders: OpenWork §2 "Band paths from the space group" and "Bands: up ≠ down is ungated".
+
+
+### ✅ `accuracy 0` with an AUTO density ball (closed 2026-12-11, lane B `lane-b-densityball` b48696bca)
+Row (as it stood):
+
+| [G2] **`accuracy 0` with an AUTO density ball takes the pilot's unjudged START: on Si SIPP_SR that is 4 Ha (N = 8), 2.6 mHa off CP2K** (lane B 2026-11-20, the Si relaxation gate) | `accuracy.eps = 0` means "stated grids, no pilot", but `densityEcut` < 0 (AUTO) then resolves to the ball's START, `cutoffFactor` × α_max = 2 × 2 = 4 Ha, which the pilot is there to judge (`RunOptions` `cutoffFactor`: "the auto ball's START: the pilot judges it after").  Nothing judges it at accuracy 0, and nothing warns.  MEASURED on Si k333 PADE at CP2K's minimum a 10.242904: E -7.852052 on the 4 Ha start vs -7.849320 at 20 or 60 Ha (both Becke (40, 29)) vs CP2K -7.8494545; the cell relaxation on the start ball stops at a 10.2324 (CP2K 10.2429).  The default pilot doubles the ball to 32 Ha (round 0 delivered 8.4e-3 Ha in Eee) and lands 3e-4 bohr / 1.8 μHa from CP2K.  Rutile's start (72 Ha, α_max 36) happened to be adequate.  A user who writes `accuracy 0` to skip the pilot's cost gets a silently unconverged raster | policy: at accuracy 0 with an AUTO ball either REFUSE (name the key to state: `solid.densityEcut`), or WARN with the ball's Ecut and a delivered estimate from one cheap tail probe; decide which with the user (priority 3: the burden in the code) · `src/Calculation/SolidSetup.C`, `IntegrationTests/GPW/Si.C` (`k333_RelaxesToCP2KsCell_Long`) |
+
+Verdict.  User ruling 2026-12-10, on the option text "Refuse only when neither solid.densityEcut nor solid.cutoffFactor is stated.  A factor
+is a stated, transferable choice; the user is not asked to compute an Ecut in Ha per material": "cutoffFactor counts (Recommended)" (it
+replaced the same day's "Refuse, name the key (Recommended)" once seven panel decks were found at accuracy 0 on an auto ball).  Policy
+`DensityBall` (`SolidOptions`, src/Calculation/Imp/SolidSetup.C) REFUSES a GPW run at accuracy 0 stating neither key, naming both; a stated
+factor <= 0 is refused too.  `RunOptions::Solid::cutoffFactor` is now `std::optional` so "stated" is visible; `SolidOptions` fills
+`kSolidDefaultCutoffFactor` (2.0; a KindDefaults row when the ball is auto) and every reader takes the resolved value; the deck writes the
+key only when stated.  Every deck that ran on the auto start now states cutoffFactor 2.0, the value it resolved to (no number moves): five
+panel decks (MnO2_U0_ExactResume, U1_Kerker, U1_KerkerPulay, U2_Kerker, dD_StatedX4), Li x3, the Na2 uniform arm, the MnO site-partition
+deck.  The exact restore of MnO2_U0_ExactResume accepts the stated key (its fixed-D twin unchanged, E1 -93.3833860431).  Gate
+`SolidSetup.AnUnstatedDensityBallAtAccuracyZeroIsRefusedNamingBothKeys`.  Short 2269/2269, 0 movers vs land62.  Si's 2.6 mHa case stated
+neither key, so it is refused, as ruled.
+
+### ✅ The tight Becke P-set admission at eps 1e-6 made a rougher partition (closed 2026-12-11, lane B; landed as land61 eb3c5c154)
+Row (as it stood):
+
+| **The tight Becke P-set admission at eps 1e-6 made a rougher partition: fixed-D anchors on periodic Becke meshes moved 1e-7 .. 1.6e-5; the periodic tier went red, short and long stayed green** (lane B, 2026-12-10, found by the cloud box's first periodic run since day-20 at land58 6b516cabf; TIER ESCAPE) | WHAT: `GPW_NiO.k222_Pol_Smear_Saved_FixedDHoldsItsAnchor_Long` (E1 -1.61e-7), its panel twin (same), `GPW_MnO2.Γ_U_Shub_Pol_Smear_Saved_FixedDHoldsItsAnchor_Long` (E1 -4.94e-7, FD1 -0.55%).  BISECT (35 first-parent landings, the NiO gate at 6 threads, bit-identical to the cloud box): land46 a7425f366, its a3e0bf80e (the P-set admitted largest bound first until the bounds left out sum below eps).  CAUSE (isolated on three vendored decks at a fixed D against beckeEps 1e-9, where both admissions agree to <= 1.9e-8): not the tail drop (reverting it moved nothing), not the dropped weight (admitting the point's own centre moved nothing); the admission bounds the dropped denominator ABSOLUTELY, so the weights jump at member switches by up to ~eps / Sum P, and a coarse mesh integrates that rougher partition poorly.  At eps 1e-6: NiO -1.39e-7, beta-MnO2 r015 -5.28e-7, beta-MnO2 dense-d +1.6e-5 (3x outside its run's eps x atoms); the old per-member admission (~70 members per point) under-spent eps (+2.2e-8, -3.5e-8, -1.6e-6).  Admitting MORE at the same series stop made it worse (dense-d +2.4e-5).  FIX (user 2026-12-10, "Tight admission, beckeEps 1e-7"): default `MeshParams::beckeEps` 1e-7 (+4.2e-9, -3.9e-8, -5.6e-7 from eps -> 0; Becke build x1.4-2, +1-2 s at 6 threads); its record states the rigorous bound apart from the measured default; the gates re-pinned against eps -> 0 (pin 10); the O2Box pilot counts back to 4 / 6.  WHY SHORT MISSED IT: (1) the short twin of the NiO / MnO2 fixed-D gates, `GPW_MnO.k222_Uni_..._FixedDHoldsItsAnchor`, is a UNIFORM mesh, so a Becke partition change cannot reach it; (2) the short Becke anchors DID move (cloud anchordiff: NaF Γ_Imp -1.29e-7, Si k222s Becke +9.0e-7, Si Γ Becke -1.1e-7, ~20 more) but gate at 1e-2 (`GPW_NaF.Γ_Imp_Anchor`) or on an identity between two routes on one mesh; (3) the periodic tier had not run since day-20, and land46's own re-judges (H2OBox -1.42e-7, O2Box pilot counts) judged each mover alone, not the partition against eps -> 0 on a hard case.  SHORT GATE NOW: `GPW_MnO2.Γ_Becke_U_Shub_Pol_Smear_Saved_FixedDHoldsItsAnchor` (the vendored dense-d state on the default Becke mesh, E1 pinned 1e-8, FD1 1e-3 relative, ~50 s; +1.6e-5 red on land46's default).  THE FIX'S OWN ESCAPE (land61 held on it): `GPW_H2OBox.Γ_Becke_PrimitivePairsTakeTheirOwnLevel_Long` moved +1.40e-7 in the PLAIN long tier, which the lane's panel\|periodic run did not cover; re-judged against eps -> 0 (1e-9 -17.1821785998; the default 1e-7 -17.1821786030, -3.2e-9; 1e-6 -1.43e-7) and re-pinned.  No new SHORT gate: the default change was already visible in short (the dD gate above, the O2Box counts), so this was one more mover of a change short saw, and the miss is the lane's -- a grid-default change runs the plain long tier too, not only panel\|periodic.  The 1e-8 gate is sized to roundoff for what it is, a did-it-move anchor of a stated recipe (its routing claim rides the census asserts and the short fixed-D twin `M_PrimitiveLevels`); beckeEps is that recipe's one grid knob left to the default. | NEXT: land lane-b-eps (short + panel\|periodic + plain long).  OPEN: a RELATIVE admission (left-out sum < eps x Sum P) would bound each weight in the right currency at any eps; unmeasured.  Logs: `~/Code/qchem6-runs/laneB-bisect/` (steps.txt, judge/), `~/Code/qchem6-runs/laneB-eps/` |
+
+Verdict.  Landed as land61 (the default beckeEps 1e-6 -> 1e-7, user 2026-12-10 "Tight admission, beckeEps 1e-7"; the H2OBox long-tier
+re-pin 3f35821ac).  The row's OPEN item, a RELATIVE admission (left-out sum < eps x P_near, P_near the nearest gathered image's exact cell
+function), was MEASURED NULL (lane B 2026-12-10, `~/Code/qchem6-runs/laneB-reladmit/`): the same E1 errors to 1-5 % at every eps on NiO,
+MnO2 r015 and dense-d, the Becke build 1.2-1.9x slower; not landed (patch kept there).  The eps split (2026-12-11) then named why: the error
+is the points the admission and the tail drop DROP, not the kept weights' denominators; its own row is OpenWork §3 "The periodic Becke
+partition's eps is an absolute cut on a PARTITION weight".  `~/Code/qchem6-runs/laneB-bisect/` was deleted 2026-12-10 (user: "Bisect
+only"); its judge decks are regenerated in `~/Code/qchem6-runs/laneB-reladmit/judge/` (eps -> 0 reproduced to <= 3e-10).
+## ✅ Atomic orbitals in the GUI's 3D view: an honest atomic op(r) (closed 2026-12-11, lane G `lane-g-bands`)
+
+The row as it stood:
+
+| **Atomic orbitals in the GUI's 3D view: an honest atomic `op(r)`** (user 2026-11-14: *"I was hoping we see something interesting for atoms like B homo lumo spin demsity in 3D gui panel. Homo lumo would be fed by op(r) as for mol. Solids. Is that still possible."* -- then *"Yes please relay."* on this plan) | an atom block stores one RADIAL χ_i(r) per l (the m count lives in the occupation), and its 3-D face `op(r)` returns χ_i(\|r\|) with the irrep's Y_lm omitted (the R1.0 fake, `src/BasisSet/Radial/IrrepBasisSet.C`).  Since V-XC-ONE-TERM step 5 (lane S, 2026-11-14) the atom SCF no longer asks that face: its δ fit reads the radial face (`Radial::BasisSet_HF::CreateVxcFitBasisSet`).  So the 3-D face is display-only and free to become honest | REPLACE the fake (do not drop it): `op(r)` returns 2l+1 values per radial function, χ_i(r)·Y_lm(r̂) with real Y_lm, plus an honest gradient; DISPLAY ONLY (GUI orbitals per (i, m)), it never feeds D.  Lane G's part: the binding call on the atom facade and the GUI entries.  ⚠ Physics: the spherical atom's 2p¹ spin density is spherical in 3-D too (its open shell is averaged by construction); LOBED spin densities come from the molecular route (one B atom through `MoleculeCalculation`), which the GUI already offers · `doc/OOD-SOLID-Cleanup.md` R1.0 (step 2), `src/BasisSet/Radial/IrrepBasisSet.C` |
+
+Verdict.  The orbital is built in the POLICY LAYER, not the basis.  The row's literal plan was to make the radial block's `op(r)`
+return 2l+1 values per function.  That would break the atom's own 3-D rho(r): `IrrepCD_Core::operator()` is phi(r)^T D phi(r) on exactly
+that face.  It would also break `Evaluatable_IBS`'s size == GetNumFunctions contract.  The controller agreed (2026-12-11, "the
+policy-layer route is the right call").
+
+`AtomCalculation::MakeOrbitalField(level, m)` returns a `DifferentiableFunction<double>` (display only):
+- The value is sqrt(4 pi) phi(|r|) Y_lm(r-hat), with the real `Math::RealYlm`.  phi is the level's own orbital, borrowed: an atom orbital
+  already evaluates its radial factor alone.  The sqrt(4 pi) is there because `Radial::Norm` normalises 4 pi int chi^2 r^2 dr = 1.
+- The analytic gradient is sqrt(4 pi)[grad phi Y + phi grad Y], via the solid harmonic `Math::YlmCartesian` (scaled to RealYlm at
+  construction and checked).  At the nucleus a p level's limit is phi'(0) grad S, Richardson-extrapolated.
+
+An open shell's blocks are split by m (O's 2p is 2p{-1}, 2p{0}, 2p{1}; complex-m in the HF's Wigner 3j).  So a level draws only its own
+partners (`LevelPartners`).  The display reads a block's m as the REAL harmonic's index (m = 1 x-like, -1 y-like, 0 z-like): the radial
+model's density is the sphere's average, so it cannot tell real from complex.
+
+Refusals, by name: NoState; OutOfRange (level, |m| > l, l > 3); NoPartner; Spinor (an RKB atom).
+
+Gates, `UTCalculation AtomOrbitals.*`:
+- partners are orthonormal (O, to 2e-5, integrated to 40 bohr: the diffuse p virtuals hold 0.4 % past 20);
+- THE DENSITY IDENTITY: rho(r) = sum_levels f <psi_m^2>_sphere(r), to 1e-10, for O unpolarized and B polarized;
+- B's 2p is lobed;
+- the gradient equals a Richardson central FD at three points and at the nucleus, to 1e-6;
+- each refusal.
+
+Binding: `qcb_atom_orbital` / `qcb_level_partners`, and `Calculator.atomic_orbital(index, m)` / `level_partners(index)`.  The GUI
+(qchem-GUI) draws an atom level's own partner.  Physics caveat, from the row: the spherical atom's spin density stays spherical; lobed
+spin densities come from the molecular route.
+
+The fake radial `op(r)` stays: rho still reads it.  Its removal is R1.0 step 1 (`doc/OOD-SOLID-Cleanup.md`).
+
+## ✅ GUI: browse and download a basis from the Basis Set Exchange -- its ECP remainder (closed 2026-12-11, lane G `lane-g-bands`)
+
+The row as it stood:
+
+| **GUI: browse and download a basis from the Basis Set Exchange** (user 2026-11-05) | BUILT by lane G 2026-11-10 (8ca925212: the Gaussian94 importer, `CalcOptions::basisFile`, the GUI picker); full row in `Records/OpenWork_History5.md` | REMAINDER: per-element ECP admission -- a set with ECPs only for elements the structure lacks (def2-SVP on water) is refused whole · `BasisSetData/`, qchem-GUI |
+
+Verdict.  Admission is now per element.  `ImportGaussian94` reads each ECP section of the Exchange's gaussian94 text strictly (it is
+untrusted): `<SYM> 0`, then `<SYM>-ECP <lmax> <ncore>`, then lmax + 1 potentials of (label, count, terms).  It LEAVES OUT the orbital block of
+every element that has an ECP: a valence basis without its ECP is a wrong model, since its core electrons have nowhere to go.  The import:
+- records those elements in `ImportedBasis::ecpOmitted` and a note;
+- writes them on an `ECP-OMITTED <SYM> ...` preamble line, which `EcpOmittedElements` reads;
+- fails, naming why, when every element has an ECP or a section is malformed.
+
+The source's own comment lines can no longer state one of our preamble keys (KIND, ECP-OMITTED): they are set off with "# ".  Before this,
+"! KIND ..." in a download became a KIND line.
+
+The BasisCoverage refusal reads the line, so a run on a left-out element says WHY it is missing: its source pairs it with an
+effective core potential, which the library cannot apply yet.
+
+Gates:
+- `Gaussian94Import.AnElementPairedWithAnECPIsLeftOutAndTheRestImports`, `ASetWhoseEveryElementHasAnECPImportsNothing` (malformed sections
+  refused by name), `ASourceCommentCannotStateAPreambleKey`;
+- `MoleculeSetup.ASetWithECPsForOtherElementsRunsWaterAndRefusesRbByItsECP`: water on a def2-SVP-shaped set is admitted and converges (HF);
+  RbH is refused as BasisCoverage, naming the ECP.
+
+GUI (qchem-GUI): the picker offers an ECP set, marked "ECP", instead of hiding it.  `bse.download` no longer refuses it; the sidecar carries
+`ecp_omitted`.  After a download the dialog warns when THIS structure lost an element (`bse.missing_after_import`).
+
+Remainder: an ECP route itself.
+
+## ✅ Band paths from the space group (closed 2026-12-11, lane G `lane-g-bands`)
+
+The row as it stood:
+
+| **Band paths from the space group** (lane G 2026-12-11, band dispersion's remainder; controller-approved) | `SolidCalculation::MakeBands` takes stated corners; the GUI offers presets for fcc / bcc / simple cubic / hexagonal (`qviz/bandpaths.py`, Setyawan–Curtarolo points converted with the cell's own vectors) and none for any other cell (MnO's rhombohedral AFM-II, a slab) | derive the path from the detected space group and its Bravais lattice (Setyawan–Curtarolo's full table, or seek-path's), so every cell gets one; the jumps of a standard path (U\|K) need `BandPath` to carry disconnected segments · `qviz/bandpaths.py`, `src/Calculation/SolidCalculation.C` |
+
+Verdict.  Every crystal gets the literature band path: Hinuma, Pizzi, Kumagai, Oba and Tanaka's HPKOT convention (Comp. Mat. Sci. 128, 140
+(2017)), under its published labels.  The user ruled on 2026-12-11 ("A: link spglib (Recommended)"), and the design shape is also the user's:
+- one abstract face, `CrystalIdentifier` (identify and standardize, plus `NiggliReduce`), returning our value types (`CrystalIdentity`: the
+  operations always, the standard setting optional, `whyNoStandard` filled exactly when it is empty);
+- spglib's adapter, `Imp/SpglibIdentifier.C`, the only file that includes spglib.h, freeing through unique_ptr;
+- ours (DetectWithin) behind the same face;
+- the HPKOT tables, seekpath's (MIT, attributed), ported verbatim and keyed on the identity alone.
+
+The map to the run's cell is exact and rational: k = (Q^-1 P)^T k_p.  spglib's rotation and idealization drop out.
+
+`SolidCalculation::MakeStandardBandPath` builds both identifiers with the run's symmetryTol.  Policy IdentifiersAgree: their operation SETS
+must agree, or the path is refused by name.  It turns HPKOT's segments into a `BandPath` whose jumps are `breaks`.  `MakeBands` now:
+- draws a jump as one tick "U|K" with no arc length across it;
+- snaps a corner that is no small fraction (an irrational HPKOT point) to a 2^19 grid, the snap reported;
+- labels blocks modulo G.
+
+The spglib build and pin are in `doc/Records/SpglibBuild.md` (QCHEM_SPGLIB_PIN 2.8.0; configure's smoke check: diamond Si is 227).
+
+Gates:
+- `BandPathHPKOT.*`:
+  - Si cF2 lands on the fcc preset's points;
+  - rutile tP1 and hcp Mg hP2, in PERMUTED, non-diagonal input cells;
+  - a triclinic cell gets a valid aP path;
+  - our identifier has no standard setting, the tables refuse it by name, and the invariant throws.
+- `SpglibCrossCheck`: the same operation SET from both identifiers on every shipped material.
+- `Bands.SiliconsStandardPathIsHPKOTsWithItsJump`, `Bands.AnOffFractionCornerSnapsAndAnImageIsTheSameBlock`.
+- The GUI end to end.
+
+GUI (qchem-GUI): the Bands tab picks the standard path first and keeps the family presets beside it.
+
+Remainder: OpenWork "Our own identifier: name the group and Niggli-reduce".
+
+### ✅ The periodic profile's TorusIndex twin, and what the profile showed instead (closed 2026-12-11, lane S `lane-s-stabpart`)
+Asked (controller 2026-12-11): give the periodic `TorusIndex` (Symmetry/Lattice_3D/Imp/Fold.C) the flat `PointIndex`'s storage "if it shows in a periodic profile".  Measured first, serial perf at 499 Hz: `GPW_NaF.Γ_Imp_Anchor` (49 s) and `GPW_MnO2.Γ_Becke_U_Shub_Pol_Smear_Saved_FixedDHoldsItsAnchor` (134 s), profiles in `~/Code/qchem6-runs/MnO/lane-s-torus/`.  `TorusIndex` Find + Scan + `FoldPointsPeriodic` = 1.3 % (NaF) and 0.2 % (MnO2): NOT done.  The profile's three real costs, done in its place (controller: "do (A), then (B), then (C)"):
+
+(A) d6df6d94b.  The periodic Becke partition was computed at EVERY point of a representative site's site-adapted angular set: 63 % of the NaF run ("becke mesh build" x4, 29.5 s of 49 s; four distinct meshes, no rebuild).  V1.22 already partitioned once per ATOM orbit; now also once per STABILIZER orbit of directions (`qchem::StabilizerOrbitReps`, qchem.SymmetrizeMesh), the rest copying the representative's weight and keep decision; the molecular invariant build likewise.  NOT a roundoff refactor: beckeEps's image gather is not site-invariant, so per-point weights break the site symmetry by ~0.3 eps (gate `BeckeMesh.ThePartitionIsComputedOncePerStabilizerOrbitBecauseThePerPointWeightsDifferOnlyByTheScreen`: max|w - w_rep| 7.6e-10 / 7.9e-9 / 2.8e-8 on NaF Na / NaF F / beta-MnO2 Mn at eps 1e-7, 3.3e-11 / 6.0e-11 / 1.4e-11 at 1e-9 -- it follows eps); the copy makes them exactly invariant.  Movers (short sweep vs land62, 1e-10): 15, all imposed Becke runs, <= 3.1e-9 Ha, iterations unchanged; `GPW_MnO2...FixedDHoldsItsAnchor` E1 -1.28e-7 (gate 1e-8), re-judged by pin 10: at beckeEps 1e-9 the same D reads -93.4359562606 (lane B's -93.4359562600 before the change), so the limit did not move and the default sits 6.9e-7 from it (was 5.6e-7), inside eps x atoms = 6e-6; anchor restated with that record.  Serial: NaF 49 s -> 14 s, MnO2 gate 134 s -> 70 s.  `CloseKeepUnderStabilizer` (lane B 2026-12-08) has no production caller now (CleanCode row).
+
+(B) 6baef8c5a.  libm tgamma + pow were 13 % of the MnO2 samples: `AbsMoment` (PG_Cart_MnD Evaluator) inside the lattice overlap's reach bisection, under the Hubbard_U Lowdin projector's `MakeAtomCentredOverlap` / `MakeSetOverlap`.  The |u|^k moments now come from their exact recurrence, once per bound.  Serial: "atom-centred overlap (+U projectors)" 15.95 -> 5.26 s, "atom-centred set overlap" 14.9 -> 4.15 s; E1 bit-identical.
+
+(C) tabulate's width probe (a global locale swap, two `std::locale` constructions per call) ran on every console-table cell: 6.4 % of the NaF samples.  `MeasureDisplayWidth` (qchem.Strings) states the probe per cell, on for the UTF-8 cells only (an ASCII cell's byte count is its width): NaF's "report: console table render" 1.61 -> 0.35 s; golden traces (POSIX locale included) unchanged.  The race on the UTF-8 cells remains (CleanCode row).
+
+Gates: short sweep 2269/2269 (+1, the per-orbit gate), 0 movers from (B) + (C) on top of (A); Release 0 warnings; RelChecked allTests rc 0.
+

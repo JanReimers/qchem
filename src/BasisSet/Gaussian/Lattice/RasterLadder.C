@@ -164,6 +164,19 @@ public:
     };
     SphereTail DensitySphereTail(double tol=1e-6) const;
 
+    //! \brief One rule on the cutoffFactor -> ladder path as THIS ladder applied it: what it decided, why, and the numbers (lane B 2026-12-11;
+    //! user: "if all of these [the completion-level gate (cf < 16); the relative PairCap; the raster's x factor] decisions were logged on the
+    //! console output (CurrentReport), then we could probably see the problem before SCF even started").  The library STATES its decisions;
+    //! the policy layer files each as a \c policy row (\c SolidCalculation, where it builds a point's ladder), so no library writes a policy.
+    struct Decision
+    {
+        std::string rule, decided, reason;
+        std::vector<std::pair<std::string, double>> facts;   //!< the numbers the rule decided from (the row's detail)
+    };
+    //! The decisions, in the order the ladder makes them: L0's cutoff, the completion level, the pair caps, the rasters, the coarse levels.
+    //! \pre the DFT tier is on (a built ladder).
+    std::vector<Decision> Decisions() const;
+
     const RasterLadderInputs& Inputs() const [[clang::lifetimebound]] {return itsInputs;}   //!< what the ladder was built from (a handed-in ladder is checked)
     //! This ladder's identity: blocks that collocate through ONE ladder (and one lattice basis) may fold their densities before the grid.
     const InstanceToken& Instance() const [[clang::lifetimebound]] {return itsInstance;}

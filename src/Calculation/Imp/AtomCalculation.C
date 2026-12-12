@@ -26,6 +26,9 @@ import qchem.Mesh.BeckeClimb;                        // BeckeTailEstimate: a run
 import qchem.Accuracy;                               // AccuracyTarget, ClientConsumes
 import qchem.ERI4MemoryPolicy;                       // policy::ERI4Memory: the ERI4 RAM cap at setup (S6)
 import qchem.Math;                                   // std::fabs, std::max (the pilot's distances)
+import qchem.Math.SolidHarmonics;                    // RealYlm / YlmCartesian: a level's m partner in 3-D and its gradient (MakeOrbitalField)
+import qchem.Math.Angular;                           // CartTerm: the solid harmonic's monomials
+import qchem.Symmetry.Atom.Spherical;                // Getl / Getmls: a level's l and the m partners its block holds
 
 namespace qchem
 {
@@ -322,6 +325,23 @@ const DifferentiableFunction<double>& AtomCalculation::ProofSpinDensity() const
     if (wf->GetSpinGroup()!=SpinGroup::Polarized) return TheZeroField();
     if (!itsSpin) itsSpin=wf->GetSpinDensity();
     return AsDifferentiable(*itsSpin, "AtomCalculation::ProofSpinDensity");
+}
+
+std::unique_ptr<ChargeDensity::ρ> AtomCalculation::MakeIterateDensity() const
+{
+    if (!itsScf || itsScf->GetIterationCount()==0)
+        throw std::logic_error("AtomCalculation::MakeIterateDensity: no iteration has run yet (a prepared run samples from its first "
+                               "observer row on)");
+    return itsScf->GetWaveFunction()->GetChargeDensity();
+}
+
+std::unique_ptr<DifferentiableFunction<double>> AtomCalculation::MakeIterateSpinDensity() const
+{
+    if (!itsScf || itsScf->GetIterationCount()==0)
+        throw std::logic_error("AtomCalculation::MakeIterateSpinDensity: no iteration has run yet");
+    const auto* wf=itsScf->GetWaveFunction();
+    if (wf->GetSpinGroup()==SpinGroup::Polarized) return OwnDifferentiable(wf->GetSpinDensity(), "AtomCalculation::MakeIterateSpinDensity");
+    return std::make_unique<ZeroField>();
 }
 
 void AtomCalculation::RebuildSampling()
@@ -850,6 +870,125 @@ size_t AtomCalculation::PilotGrids(const SCFParams& params)
         if (round+1==kAtomPilotRounds) break;
     }
     return reconverged;
+}
+
+//====================================================================================================
+//  ATOMIC ORBITALS IN THE 3D VIEW (OpenWork §2 "an honest atomic op(r)"; lane G 2026-12-11): a level's radial orbital x a real Y_lm,
+//  display only
+//====================================================================================================
+
+namespace
+{
+//! \f$\psi_m(\mathbf r)=\sqrt{4\pi}\,\phi(|\mathbf r|)\,Y_{lm}(\hat r)\f$ over a BORROWED radial orbital \f$\phi\f$ (an atom orbital evaluates its radial
+//! factor alone: the irrep carries the angle), with its analytic gradient.  \f$Y_{lm}=s\,S(\mathbf r)/r^l\f$: \f$S\f$ is the solid harmonic
+//! (\c Math::YlmCartesian, a homogeneous degree-l polynomial) and \f$s\f$ its scale to \c Math::RealYlm, fixed at construction (YlmCartesian is
+//! RealYlm up to a sign per m) and checked at a second direction.  At the nucleus: l = 0 gives \f$\phi(0)\f$ and no gradient; l = 1 has
+//! \f$\psi\to\sqrt{4\pi}\,\phi'(0)\,sS\f$ (\f$\phi\sim r\f$), so its gradient is \f$\sqrt{4\pi}\,\phi'(0)\,s\nabla S\f$ with \f$\phi'(0)\f$ from
+//! \f$\phi(\epsilon\hat z)/\epsilon\f$ Richardson-extrapolated (error \f$O(\zeta^2\epsilon^2)\f$, \f$\epsilon=10^{-8}\f$ bohr); l >= 2 vanishes there with its gradient.
+class AtomicOrbitalField : public DifferentiableFunction<double>
+{
+public:
+    AtomicOrbitalField(const DifferentiableFunction<double>& radial, int l, int m) : itsRadial(radial), itsL(l), itsTerms(Math::YlmCartesian(l, m))
+    {
+        const rvec3_t u1=rvec3_t(0.3, 0.5, 0.81)/norm(rvec3_t(0.3, 0.5, 0.81)), u2=rvec3_t(-0.6, 0.2, 0.77)/norm(rvec3_t(-0.6, 0.2, 0.77));
+        itsScale=Math::RealYlm(l, m, u1.x, u1.y, u1.z)/S(u1);
+        const double check=Math::RealYlm(l, m, u2.x, u2.y, u2.z)/S(u2);
+        if (std::abs(check-itsScale)>1e-12*std::abs(itsScale))
+            throw std::logic_error("AtomicOrbitalField: YlmCartesian("+std::to_string(l)+","+std::to_string(m)+") is not RealYlm's harmonic");
+    }
+    double operator()(const rvec3_t& r) const override
+    {
+        const double n=norm(r);
+        if (n==0.0) return itsL==0 ? itsRadial(r) : 0.0;   // sqrt(4 pi) Y_00 = 1
+        return kRoot4Pi*itsScale*itsRadial(r)*S(r)/std::pow(n, itsL);
+    }
+    rvec3_t Gradient(const rvec3_t& r) const override
+    {
+        const double n=norm(r);
+        if (n==0.0)
+        {
+            if (itsL!=1) return rvec3_t(0,0,0);
+            // phi'(0) by Richardson: phi(r)/r = phi'(0) + O(r) (a Slater radial's e^{-zeta r} puts a LINEAR term there, ~zeta eps), so
+            // 2 phi(eps)/eps - phi(2 eps)/(2 eps) leaves O((zeta eps)^2).  eps is tiny because zeta reaches ~1e3 in an atom's core and
+            // nothing cancels: phi(eps)/eps is a ratio, not a difference (measured 2026-12-11, O: 1e-6 left 1.3e-5 relative).
+            const double eps=1e-8, dphi0=2.0*itsRadial(rvec3_t(0,0,eps))/eps-itsRadial(rvec3_t(0,0,2*eps))/(2*eps);
+            return kRoot4Pi*itsScale*dphi0*GradS(r);
+        }
+        const double rl=std::pow(n, itsL), Y=itsScale*S(r)/rl;
+        const rvec3_t gY=itsScale*(GradS(r)/rl-(double(itsL)*S(r)/(rl*n*n))*r);
+        return kRoot4Pi*(itsRadial.Gradient(r)*Y+itsRadial(r)*gY);
+    }
+private:
+    static inline const double kRoot4Pi=std::sqrt(FourPi);
+    double S(const rvec3_t& r) const
+    {
+        double s=0.0;
+        for (const auto& t : itsTerms) s+=t.c*std::pow(r.x, t.p.n)*std::pow(r.y, t.p.l)*std::pow(r.z, t.p.m);
+        return s;
+    }
+    rvec3_t GradS(const rvec3_t& r) const
+    {
+        rvec3_t g(0,0,0);
+        auto pw=[](double x, int k){ return k<=0 ? (k==0 ? 1.0 : 0.0) : std::pow(x, k); };
+        for (const auto& t : itsTerms)
+        {
+            g.x+=t.c*t.p.n*pw(r.x, t.p.n-1)*pw(r.y, t.p.l)*pw(r.z, t.p.m);
+            g.y+=t.c*t.p.l*pw(r.x, t.p.n)*pw(r.y, t.p.l-1)*pw(r.z, t.p.m);
+            g.z+=t.c*t.p.m*pw(r.x, t.p.n)*pw(r.y, t.p.l)*pw(r.z, t.p.m-1);
+        }
+        return g;
+    }
+    const DifferentiableFunction<double>& itsRadial;
+    int                                   itsL;
+    std::vector<Math::CartTerm>           itsTerms;
+    double                                itsScale=1.0;
+};
+} // namespace
+
+int AtomCalculation::LevelL(size_t level) const
+{
+    if (!AttemptLeftDensity()) throw std::logic_error("AtomCalculation::LevelL: no SCF has run, so there are no levels yet");
+    const std::vector<LevelOrbital> L=WalkLevels();
+    if (level>=L.size()) throw std::out_of_range("AtomCalculation::LevelL: level "+std::to_string(level)+" of "+std::to_string(L.size()));
+    return int(Symmetry::Atom::Getl(*L[level].orbital->GetQNs().sym));
+}
+
+std::vector<int> AtomCalculation::LevelPartners(size_t level) const
+{
+    const int l=LevelL(level);
+    const ivec_t mls=Symmetry::Atom::Getmls(*WalkLevels()[level].orbital->GetQNs().sym);
+    std::vector<int> out;
+    if (mls.size()==0) for (int m=-l; m<=l; m++) out.push_back(m);   // an unsplit block: every partner
+    else               for (size_t i=0;i<mls.size();i++) out.push_back(int(mls[i]));
+    return out;
+}
+
+Outcome<std::unique_ptr<DifferentiableFunction<double>>, AtomCalculation::OrbitalFieldRefusal> AtomCalculation::MakeOrbitalField(size_t level, int m) const
+{
+    using O=Outcome<std::unique_ptr<DifferentiableFunction<double>>, OrbitalFieldRefusal>;
+    using Why=OrbitalFieldRefusal::Why;
+    const auto type=itsSetup->opts.atom.type;
+    if (type==BasisSet::Radial::Type::Gaussian_RKB || type==BasisSet::Radial::Type::Slater_RKB)
+        return O::Fail({Why::Spinor, "a relativistic (RKB) atom's orbital is a two-component spinor, not a radial function times Y_lm"});
+    if (!AttemptLeftDensity()) return O::Fail({Why::NoState, "no SCF has run, so there are no orbitals to draw yet"});
+    const std::vector<LevelOrbital> L=WalkLevels();
+    if (level>=L.size())
+        return O::Fail({Why::OutOfRange, "level "+std::to_string(level)+" asked of an atom with "+std::to_string(L.size())+" levels"});
+    const Orbitals::Orbital* o=L[level].orbital;
+    const sym_t& sym=o->GetQNs().sym;
+    const int l=int(Symmetry::Atom::Getl(*sym));
+    if (std::abs(m)>l)
+        return O::Fail({Why::OutOfRange, "m = "+std::to_string(m)+" asked of "+L[level].level.label+" (l = "+std::to_string(l)+"): m runs over [-l, l]"});
+    if (l>3)
+        return O::Fail({Why::OutOfRange, L[level].level.label+" has l = "+std::to_string(l)+": the real harmonics drawn here reach l = 3"});
+    const ivec_t mls=Symmetry::Atom::Getmls(*sym);
+    bool holds=mls.size()==0;   // an empty list: every partner (the Y_l irrep)
+    for (size_t i=0;i<mls.size();i++) holds = holds || mls[i]==m;
+    if (!holds)
+        return O::Fail({Why::NoPartner, L[level].level.label+"'s block holds other m partners than m = "+std::to_string(m)});
+    const auto* radial=dynamic_cast<const DifferentiableFunction<double>*>(o);   // abstract -> abstract: a real orbital differentiates
+    if (!radial) throw std::logic_error("AtomCalculation::MakeOrbitalField: an atom orbital that is not a differentiable real field");
+    return O::Ok(std::make_unique<AtomicOrbitalField>(*radial, l, m));
 }
 
 } // namespace qchem

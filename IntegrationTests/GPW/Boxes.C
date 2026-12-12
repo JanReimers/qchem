@@ -351,16 +351,30 @@ constexpr double kO2PulayRasterX=19.20214115779529;   // 20.5590805 under the re
 //! RESOLVED 2026-11-24 (lane A, the absolute pair routing): that slow "O tail" was the RELATIVE pair rule, whose level choice scaled with the
 //! ball's own ecut_0, so doubling the ball re-routed the pairs and the audit read the routing change.  Under ecut >= 2 p ln(1/eps) the ball
 //! reads 0.42, 7.2e-3, 9.9e-12 Ha at cutoffFactor 2, 4, 8: it settles on 8 in 3 rounds.
-constexpr double kO2PulayCutoffFactor=8.0;
+//! RE-JUDGED 2026-12-11 (lane B, controller ruling A; pin 10): that 9.9e-12 at "8 vs 16" was an EMPTY certificate.  Below the ladder's rung
+//! gate a completion level at 2 x L0 carries the density's top G shell, so cutoffFactor 8 reaches effective 16 -- exactly what 16 reaches.
+//! Against a truly larger ball (effective 16 vs 32, one raster) cutoffFactor 8 reads 1.67e-4 Ha, 8x over the 2e-5 target; the climb, on
+//! effective balls, settles on 12.75 (effective 25.5: 8.5e-7 against 32, round 1 5.2e-7 against x 4).
+constexpr double kO2PulayCutoffFactor=12.75;
 //! The energy on them (the pilot's re-converged point, 2026-11-02).
 //! RE-BANKED 2026-11-24 (lane A, the absolute pair routing): -29.9988768296 -> -29.9988878897 (-11.1 uHa).  Not routing error: the
 //! stated cutoffFactor 16 / x 20.56 grid still reads -29.9988768 under the new routing (the ball is converged to 1e-11 between 8 and 16);
 //! the 11 uHa is the density raster at the pilot's new x 19.20 (Hartree delivered 1.4e-5 against the 2e-5 target, inside eps).  Against
 //! CP2K's converged -29.998767: 0.121 mHa (was 0.110), the auto densityEcut row's residual, not this change.
+//! RE-JUDGED 2026-12-11 (lane B, controller ruling A; pin 10): -29.9988878897 -> -29.9987785737 (+109.3 uHa).  The old point sat on
+//! cutoffFactor 8, whose "converged to 1e-11 between 8 and 16" compared two balls that reach ONE G set (cf 8's completion level at 2 x L0
+//! IS cf 16's top level); against a truly larger ball cf 8 reads 1.67e-4 Ha.  On the climb's 12.75 (effective 25.5, 8.5e-7) the panel case
+//! and the pilot agree to 7e-13.  Against CP2K's converged -29.998767 (120/240 Ha): 11.6 uHa, was 0.121 mHa -- toward the oracle, so the
+//! 0.12 mHa "auto densityEcut residual" above was this coincident ball.
 //! RE-JUDGED 2026-12-11 (lane A, pin 10; the static V_long route's quadrature floor on the absolute pair bound): -29.9988878897 ->
 //! -29.9988901527 (-2.26 uHa).  The independent route on an O2_box16 deck (vlocEps + pairRoutingEps 1e-12, at its converged D) reads the new
 //! code 54 nHa off: the old relative floor left V_long lean by ~2.3 uHa.  ~/Code/qchem6-runs/anchors/lane-a-pairrouting/judge/o2box.log.
-constexpr double kO2PulayE=-29.9988901527;
+//! MERGED 2026-12-12 (land66 + lane A, pin 10): the two moves do NOT add (-2.26 uHa on cf 8, +9.6 uHa on cf 12.75): the floor lifts other
+//! V_long pairs on the larger ball.  Merged -29.9987690097 (13 iterations).  At its converged D every pair on the finest level (pairRoutingEps
+//! 1e-300, which also floors the static route) reads -5.7 nHa, max|dH| 3.1e-9; a cold run at vlocEps 1e-12 reads -29.9987670708 (1.9 uHa,
+//! inside the stated vlocEps 1e-6).  Lane B's -29.9987785737 carried the lean static floor.  ~/Code/qchem6-runs/anchors/lane-a-pairrouting/
+//! merge67/o2judge{,3}.log.  Against CP2K's converged -29.998767: 2.0 uHa (was 11.6).
+constexpr double kO2PulayE=-29.9987690097;
 //! The V_loc long routing tolerance the pilot's target derives (GridAccuracy::VlocEps, eps/10): the panel case states it too.
 constexpr double kO2PulayVlocEps=1e-6;
 } // namespace
@@ -975,6 +989,7 @@ void Na2OrderLostGate(bool uniform)
         // FROM the carried density, so the diagnostics' seed would be the last stage's (the dead order, 1.4e-5 e, MEASURED 2026-11-28),
         // not the raw SAD seed's staggering (+-0.47 e on this raster, as on the Becke mesh) this gate asserts below.
         o.accuracy.eps=0.0;
+        o.solid.cutoffFactor=2.0;   // the ball stated (policy DensityBall): the start it always ran on
     }
     else
     {

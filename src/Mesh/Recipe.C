@@ -150,21 +150,35 @@ struct MeshParams
     //! comparable weight sit at comparable distances (common-mode cancellation).  So no far-field correction is applied.
     //!
     //! WHAT THE BOUND GUARANTEES (rigorous; the derivation is at \c GatherBeckeImages): the P-set is admitted largest bound first until the
-    //! bounds left out sum below eps, so the denominator Sum P drops < eps ABSOLUTELY at every point.  That bounds each weight's error by
-    //! eps / Sum P, and it is NOT an energy bound: where the admitted set switches (a member's bound crossing the admission between
-    //! neighbouring points) w jumps by up to ~eps / Sum P, and a coarse atom-centred mesh integrates a partition with jumps poorly.  The
-    //! energy error that leaves is measured, not bounded (next paragraph), and it is not monotone in how many members are admitted: admitting
-    //! more at the same series stop (a left-out sum < 1e-3 eps) made it WORSE (beta-MnO2 dense-d +2.4e-5), because members near the gather's
-    //! edge enter with their P over an incomplete gathered set.
+    //! bounds left out sum below eps, so the denominator Sum P drops < eps ABSOLUTELY at every point, and each kept weight is off by at
+    //! most ~eps / Sum P.  It is NOT an energy bound, and the kept weights are not where the energy error lives.  eps is used three times
+    //! (\c GatherBeckeImages, \c PeriodicPartitionWeight): the SERIES STOP (how far the image layers go), the P-set ADMISSION (which
+    //! images enter Sum P; a point whose own centre is left out is DROPPED) and the TAIL DROP (a point whose own centre's cell function,
+    //! bounded over the nearest images, is below eps is DROPPED).  THE ERROR IS THE DROPPED POINTS (lane B 2026-12-11, each use set alone,
+    //! the other two at 1e-9, E1 at a vendored D against eps -> 0; ~/Code/qchem6-runs/laneB-epssplit/):
+    //!        use at 1e-6             beta-MnO2 dense-d     beta-MnO2 r015     NiO AFM-II k222      points dropped (dense-d / NiO)
+    //!        series stop             +9.0e-7               +1.1e-7            +6.0e-8              0 / 0
+    //!        P-set admission         +1.58e-5              -6.5e-7            -1.7e-7              2548 of 132456 / 2640 of 87096
+    //!        tail drop               +2.30e-5              +4.8e-7            +7.5e-7              2708 / 2640
+    //!    (dense-d at 1e-7: stop +5.6e-8, admission -4.8e-7, tail drop -1.8e-7; the three together drop exactly the tail drop's points.)
+    //! The cut is ABSOLUTE on a PARTITION weight, while a dropped point costs (its partition weight) x (its quadrature weight) x (the
+    //! integrand there).  Inferred, not measured point by point: a far radial point of one atom (a large quadrature weight) can sit near
+    //! another's nucleus, and the dense tight Mn d set (alpha 36) puts a large XC integrand there, so dense-d pays ~2e-5 Ha at 1e-6 where
+    //! the others pay < 1e-6.  That is also why a RELATIVE admission (left-out sum < eps x P_near; lane B 2026-12-10, measured null: the
+    //! same errors to 1-5 %, the build 1.2-1.9x slower) changed nothing: the tail drop stayed absolute.  An eps in Ha for the drop decisions
+    //! (partition weight x quadrature weight x an integrand bound) is an open design row (doc/OpenWork.md §3).  The energy error is not
+    //! monotone in how many members are admitted either: admitting more at the same series stop (a left-out sum < 1e-3 eps) made it WORSE
+    //! (beta-MnO2 dense-d +2.4e-5).
     //!
     //! THE CHOSEN DEFAULT, 1e-7 (user 2026-12-10, "Tight admission, beckeEps 1e-7"; was 1e-6).  MEASURED (lane B 2026-12-10, pin 10;
-    //! ~/Code/qchem6-runs/laneB-bisect/judge/): the first iterate at a vendored D, 6 threads, against the same D at eps 1e-9 (old and new
+    //! ~/Code/qchem6-runs/laneB-reladmit/judge/, the judge decks regenerated after the bisect's dir was retired; they reproduce eps -> 0
+    //! to <= 3e-10): the first iterate at a vendored D, 6 threads, against the same D at eps 1e-9 (old and new
     //! admission agree there to <= 1.9e-8; NiO at 1e-11 moves 2.6e-10), with the Becke mesh build's wall at 6 threads:
     //!        deck (its eps -> 0 E1)                     eps 1e-6             1e-7                1e-8
     //!        NiO AFM-II k222, free (-106.3510376727)    -1.39e-7  2.2 s      +4.2e-9   3.2 s     +6.6e-9   7.0 s
     //!        beta-MnO2 r015, imposed (-93.3833860042)   -5.28e-7  1.8 s      -3.9e-8   3.7 s     -1.8e-9   7.0 s
     //!        beta-MnO2 dense-d, imposed (-93.4359562600)  +1.6e-5  2.3 s      -5.6e-7   3.3 s     -1.1e-8   6.5 s
-    //!    The dense-d set (tight Mn d, alpha 36) carries the largest integrand into the jumps: at 1e-6 it missed its own run's target
+    //!    The dense-d set (tight Mn d, alpha 36) carries the largest integrand onto the dropped points: at 1e-6 it missed its own run's target
     //!    (eps 1e-6 x 6 atoms = 6e-6) by 3x, at 1e-7 it sits 10x inside.  The old per-member admission (~70 members per point, now 3-4) read
     //!    +2.2e-8 / -3.5e-8 / -1.6e-6 at 1e-6: it under-spent eps, so the tight one moved every periodic Becke anchor (land46; the cloud
     //!    box's periodic tier, 2026-12-10).  A gate that needs E to ~1e-8 of the exact partition states eps 1e-8 or 1e-9 (1e-9: NiO's build

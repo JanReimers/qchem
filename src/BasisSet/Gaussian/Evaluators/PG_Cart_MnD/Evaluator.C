@@ -1184,7 +1184,22 @@ public:
     // the bound is below screenEps -- is bisected beyond the largest r*.  Held by UTGaussian_BS LatticeSeries.KernelBound* (bound >= |K|
     // image by image; screened series within a few eps of the eps -> 0 series).
 private:
-    static double AbsMoment(int k, double p) {return std::tgamma(0.5*(k+1))*std::pow(p,-0.5*(k+1));}
+    //! The moments M_k(p) = int |u|^k e^{-p u^2} du = Gamma((k+1)/2) p^{-(k+1)/2} for k = 0..K, by their exact recurrence
+    //! M_{k+2} = M_k (k+1)/(2p) from M_0 = sqrt(pi/p), M_1 = 1/p.  No tgamma and no pow: this bound runs inside the reach bisection, once
+    //! per (term pair, axis, step), and libm's tgamma + pow there were 13% of a beta-MnO2 +U run's samples (the Lowdin projector's
+    //! lattice overlaps; lane S 2026-12-11).  The values agree with the closed form to roundoff.
+    static constexpr int kMaxMoment=63;
+    static std::array<double,kMaxMoment+1> AbsMoments(int K, double p)
+    {
+        if (K>kMaxMoment)   // checked once per bound, never per moment
+            throw std::out_of_range("NR_Evaluator_Cart_MnD::AbsMoments: moment order "+std::to_string(K)+" past the table's "
+                                    +std::to_string(kMaxMoment));
+        std::array<double,kMaxMoment+1> M;
+        M[0]=std::sqrt(std::numbers::pi/p);
+        if (K>=1) M[1]=1.0/p;
+        for (int k=2;k<=K;k++) M[k]=M[k-2]*double(k-1)/(2.0*p);
+        return M;
+    }
     static double Binomial(int n, int k) {double r=1.0; for (int t=1;t<=k;t++) r=r*double(n-k+t)/double(t); return r;}
     static double IntPowD(double x, int n) {double r=1.0; for (int k=0;k<n;k++) r*=x; return r;}
     //! int (|u|+dA)^l (|u|+dB)^m (|u|+dC)^n e^{-p u^2} du: one axis of the bound on |int x_A^l x_B^m x_C^n e^{..}| when
@@ -1192,11 +1207,12 @@ private:
     static double AbsAxisIntegral(int l, int m, int n, double dA, double dB, double dC, double p)
     {
         if (l<0 || m<0 || n<0) return 0.0;
+        const std::array<double,kMaxMoment+1> M=AbsMoments(l+m+n, p);
         double s=0.0;
         for (int i=0;i<=l;i++)
             for (int j=0;j<=m;j++)
                 for (int k=0;k<=n;k++)
-                    s+=Binomial(l,i)*Binomial(m,j)*Binomial(n,k)*IntPowD(dA,l-i)*IntPowD(dB,m-j)*IntPowD(dC,n-k)*AbsMoment(i+j+k,p);
+                    s+=Binomial(l,i)*Binomial(m,j)*Binomial(n,k)*IntPowD(dA,l-i)*IntPowD(dB,m-j)*IntPowD(dC,n-k)*M[size_t(i+j+k)];
         return s;
     }
     static double AxisBound(int l, int m, double a, double b, double r)   //!< I_lm(r)

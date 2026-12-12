@@ -27,6 +27,9 @@ target_sources(qcSymmetry PRIVATE
     Lattice_3D/Imp/SpaceGroup.C
     Lattice_3D/Imp/BZReduction.C
     Lattice_3D/Imp/BlochOperationRep.C
+    Lattice_3D/Imp/CrystalIdentifier.C   # the identify-and-standardize face's own implementation and shared pieces
+    Lattice_3D/Imp/SpglibIdentifier.C    # spglib behind the face: the ONLY file that includes spglib.h (user's shape 2026-12-11)
+    Lattice_3D/Imp/BandPathHPKOT.C       # the HPKOT band path (Hinuma et al. 2017), seekpath's tables keyed on the face's identity
     )
 target_sources(qcSymmetry PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
     # --- root: shared sym_t spine ---
@@ -62,10 +65,13 @@ target_sources(qcSymmetry PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
     Lattice_3D/SpaceGroup.C
     Lattice_3D/BZReduction.C
     Lattice_3D/BlochOperationRep.C
+    Lattice_3D/CrystalIdentifier.C
+    Lattice_3D/BandPathHPKOT.C
     )
 
 target_compile_definitions(qcSymmetry PUBLIC ${CXX_COMMON_COMPILE_DEFINITIONS})
 target_include_directories(qcSymmetry PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_link_libraries(qcSymmetry PRIVATE qchem_spglib)   # spglib, behind the CrystalIdentifier face (root CMakeLists: QCHEM_SPGLIB_PIN); PRIVATE: its header stays in Imp/SpglibIdentifier.C
 target_include_directories(qcSymmetry SYSTEM PRIVATE ${QCHEM_BLAZE_DIR})   # third-party headers: Blaze's own warnings stay out of our log (D-BLAZE-NOT-SYSTEM)
 # This linker association is required in order for cmake/gcc to find .gcm binaru module  interfact (BMI) files!!!!!
 target_link_libraries(qcSymmetry PUBLIC qcMath qcCommon)

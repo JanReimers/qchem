@@ -71,9 +71,13 @@ inline constexpr const char* kSolidDefaultPP = "gth-lda-valence";
 //! The solid's DEFAULT ORTHOGONALISATION (unstated \c RunOptions::ortho): Cholesky -- a periodic basis's conditioning is vetted (and trimmed
 //! on request) at setup, so the solver takes no truncation of its own (\c orthoTol is the trim's, not the solver's).
 inline constexpr qchem::Ortho kSolidDefaultOrtho = qchem::Cholesky;
+//! The solid's DEFAULT DENSITY-BALL FACTOR (unstated \c RunOptions::Solid::cutoffFactor): the auto ball's START, \f$E_{cut}=2\alpha_{max}\f$
+//! (the density's own product exponent).  Only a START: the raster pilot judges it; at accuracy 0 (no pilot) an unstated ball is REFUSED.
+inline constexpr double kSolidDefaultCutoffFactor = 2.0;
 //! THE SOLID'S VIEW of the options tree: \a asked with the solid's defaults filled (\c kSolidDefaultModel, \c kSolidDefaultPP, \c QuadratureMeshDefault,
 //! \c kSolidDefaultOrtho; \c solid.grid.eps = \c accuracy.eps; policy KindDefaults names each one filled) and what a periodic run does not consume REFUSED (policy ForeignOption): the
-//! `molecule` block, xalpha, a Hartree route, symmetryTol, a stated \c solid.grid.eps.
+//! `molecule` block, xalpha, a Hartree route, symmetryTol, a stated \c solid.grid.eps; and (policy DensityBall) a GPW run at accuracy 0
+//! stating neither \c solid.densityEcut nor \c solid.cutoffFactor.  Fills \c solid.cutoffFactor (\c kSolidDefaultCutoffFactor).
 RunOptions SolidOptions(const RunOptions& asked);
 //! A caller that edits ONE field of a periodic run's XC mesh starts from the solid's default (\c qcMesh::QuadratureMeshDefault), filled on first use.
 inline qcMesh::MeshParams& SolidQuadratureMesh(RunOptions& o) { if (!o.quadratureMesh) o.quadratureMesh=qcMesh::QuadratureMeshDefault(); return *o.quadratureMesh; }

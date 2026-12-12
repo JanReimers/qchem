@@ -29,6 +29,7 @@
 #include <iomanip>      // setprecision (the order-parameter trajectory line)
 #include <filesystem>    // the deck run's scratch directory
 #include <nlohmann/json.hpp>  // the deck the AFM arm is run from
+#include "forward.H"          // BandsTests: the band gate's door to the run's own basis and Hamiltonian at the converged D
 
 import qchem.Structure;                          // Molecule, Atom
 import qchem.SCFCap;                             // IterationBudget: the convergence PANEL's budget (doc/SCFRobustnessPlan.md §4)
@@ -752,6 +753,44 @@ TEST(GPW_MnO, Γ_Becke_U_Shub_Pol_Smear_Saved_CP2K_Long)   // ~5.5 min serial: ~
 }
 
 
+//! The band gate's door (forward.H): the band engine on the run's OWN basis and Hamiltonian at the converged density.
+class BandsTests
+{
+public:
+    static std::vector<qchem::SolidCalculation::BandBlock> RunBands(const qchem::SolidCalculation& c, size_t n) {return c.RunBasisBandsAtConvergedD(n);}
+};
+
+// CLAIM (OpenWork item 3, the controller's +U gate 2026-12-11): the band pass keeps the run's CONVERGED +U occupations.  Its Hamiltonian is
+// a second one over a path basis, and the Hubbard term builds n from D projected through ITS projectors; on blocks it does not own it must
+// project the run's D, never re-derive n.  So at the run's own k (Γ, the vendored U = 4 eV AFM-II state, resumed exactly) the path pass
+// equals the run's basis and Hamiltonian at the converged density, in BOTH spin channels, to roundoff.  Fixed D after the resume: the
+// resume's own iterations are the Saved_CP2K twin's claim.
+TEST(GPW_MnO, Γ_Becke_U_Shub_Pol_Smear_Saved_BandsKeepTheRunsOccupations_Long)   // ~3 min serial: one arm of the Saved twin + a path Hamiltonian
+{
+    const Material mno=qchem::Materials::Get("MnO_AFM2");
+    auto [o,par]=CP2KPlusURecipe(mno, 4.0, "MnO AFM-II VA sph Gamma (imposed, U=4 eV on Mn d, vendored): bands");
+    qchem::IterationBudget budget(3, "exact resume of a vendored converged +U state");
+    auto c=qchem::SolidCalculation::Restart(qchem::panel::VendoredState(CP2KPlusUState(4.0)), SolidSetup::Resolve(LatticeOf(mno), CP2KPlusUBasis(mno), o), par);
+    ASSERT_TRUE(c) << c.Error().details;
+    const auto& calc=**c;
+    ASSERT_TRUE(calc.Result());
+    const size_t nb=24;   // through the Mn d manifolds and the O p above the gap
+    const auto run=BandsTests::RunBands(calc, nb);
+    ASSERT_EQ(run.size(), 2u) << "one Γ block, two spin channels";
+    auto B=calc.MakeBands({.corners={{0,0,0}, {0,0,0}}, .labels={"Γ","Γ"}, .pointsPerSegment=1}, nb);
+    ASSERT_TRUE(B) << B.Error().details;
+    ASSERT_EQ(B->down.rows(), B->up.rows()) << "a polarized run has both channels";
+    double worst=0.0;
+    for (const auto& b : run)
+    {
+        const rmat_t& M = b.s==qchem::Spin::Down ? B->down : B->up;
+        ASSERT_EQ(M.columns(), b.e.size());
+        for (size_t p=0;p<M.rows();p++) for (size_t j=0;j<b.e.size();j++) worst=std::max(worst, std::abs(M(p,j)-b.e[j]));
+    }
+    std::printf("[MnO +U bands] max |e_path - e_run| = %.3e Ha (up and down, Γ)\n", worst);
+    EXPECT_LT(worst, 1e-10) << "the path Hamiltonian's +U must be the run's: the converged occupations, not ones re-derived on the path basis";
+}
+
 // ============================ THE FM - AFM-II ORACLE GATE (re-claimed 2026-11-24, lane B; was the ordering gate) ============================
 // CLAIM: on CP2K's own model our E_FM - E_AFM-II equals CP2K's, to the oracle's own uncertainty.  Code against oracle, same model.
 //
@@ -893,6 +932,7 @@ nlohmann::json MnOSitePartitionDeck(bool uniform)
         {"scf",{{"NMaxIter",200},{"minDeltaRhoPerElectron",1e-6},{"deltaRhoMeasure","MaxDeltaD"},{"minDeltaE","off"},{"minDeltaFD","off"},
                 {"minVirial","off"},{"minFD","off"},{"startingRelaxRo",0.45},{"mergeTol",1e-4},{"pulayDepth",8},{"pulayStart",5},
                 {"kerkerG0",1.0},{"useMOM",false},{"smearingkT",0.005}}},
+        {"solid",{{"cutoffFactor",2.0}}},   // the ball stated (policy DensityBall): the start it always ran on
         {"accuracy",0}};
     deck["mesh"]=uniform ? nlohmann::json{{"cellKind","Uniform"}} : nlohmann::json{{"cellKind","Becke"},{"nRadial",40},{"angularDegree",29}};
     return deck;
@@ -975,10 +1015,17 @@ TEST(GPW_MnO, k222_Uni_Shub_Pol_Smear_Kerker_Pulay_Anchor_Long)   // ~3.5 min se
     EXPECT_NEAR(R->TotalCharge(), 26.0, 1e-6);
     // Banked 2026-11-29 (lane A, serial, max|dD| 1e-8): -61.3325920728.  A move is re-judged by pin 10 on the twin's own routes (every
     // pair on the finest level, the tighter collocation floor), never refreshed.
+    // RE-JUDGED 2026-12-11 (lane H, pin 10): the magnetic k-fold (4 of the 8 k blocks, under the Shubnikov group's sigma=None subgroup)
+    // moved it +2.94e-7 to -61.3325917785.  Not the SCF stop (both arms at max|dD| 1e-10 land on the same values).  The independent
+    // route, the D-aware screen two decades tighter (solid.tolerances.densityEps 1e-12): full mesh -61.3325914319, fold -61.3325914297,
+    // 2.2e-9 apart.  Each default sits its own screen error below that (full -6.41e-7, fold -3.49e-7; the fixed-D screening dE reads
+    // -6.409e-7 / -3.488e-7), so the screen rules on the k-summed |P(R)| differently on the folded blocks, and the fold is the CLOSER.
     // RE-JUDGED 2026-12-11 (lane A, pin 10; the static V_long route's quadrature floor on the absolute pair bound): -61.3325920728 ->
     // -61.3326010439 (-8.97 uHa, 17 iterations as before), 5e-10 from the fixed-D twin's E1 at the vendored D, so the twin's judgement is
     // this anchor's: the independent route (vlocEps + pairRoutingEps 1e-12) reads the new value 3.97 uHa high, the old one 12.9 uHa.
-    EXPECT_NEAR(R->Energy(), -61.3326010439, 1e-7) << "the cold k222 uniform anchor";
+    // MERGED 2026-12-12 (land67 + lane A): the two moves ADD, -61.3325917785 - 8.96 uHa = -61.3326007364 (17 iterations), the fold's
+    // value under the static V_long floor; at the folded state the fixed-D twin's E1 agrees to 5e-10 (its judgement below).
+    EXPECT_NEAR(R->Energy(), -61.3326007364, 1e-7) << "the cold k222 uniform anchor";
     qchem::panel::PrintRefresh(kMnOUniState, written);
     // THE ROUTES at the converged D (the twin's pins leave them here): measured 2026-11-29 routing dE -5.5e-9, screening dE -6.4e-7.
     // The screen is ungated: it has no stated energy bound, and per-block collocation reads 4.5e-8 against the same floor (OpenWork §3
@@ -995,14 +1042,20 @@ TEST(GPW_MnO, k222_Uni_Shub_Pol_Smear_Saved_FixedDHoldsItsAnchor)
     // Hamiltonian (~30 s here), and the owner audits both at its converged D.  RED ON REVERT, measured 2026-11-29: the relative pair rule
     // (4cb017f0 reverted) moves E1 -170 uHa; the per-block collocation instead of the k-fold (3c973a2b8) +0.67 uHa.
     const auto p=qchem::fixedD::MeasureDeck(deck, {}, /*withRoutes*/false);
+    // RE-PINNED 2026-12-11 (lane H): the state was refreshed onto the magnetic k-fold (4 blocks; the owner's re-judge above, pin 10), and
+    // E1 is the owner's new E to 1e-10.  [F,D] at the folded state reads 5.6841e-8.
     // RE-JUDGED 2026-12-11 (lane A, pin 10; the static V_long route's quadrature floor on the absolute pair bound): E1 -61.3325920728 ->
     // -61.3326010434 (-8.97 uHa).  The independent route at the same D (gpwprobe routing-audit, vlocEps + pairRoutingEps 1e-12) reads the new
     // value 3.97 uHa high and so the old one 12.9 uHa: a correction; the 4 uHa left is this deck's vlocEps (accuracy 0: the no-target 1e-5).
     // The state is no longer the new Hamiltonian's fixed point, so [F,D] at it rose 5.0e-8 -> 3.9e-5; not refreshed (the claim is the pin).
-    EXPECT_NEAR(p.E1, -61.3326010434, 1e-8) << "the first iterate's energy at the vendored D";
+    // MERGED 2026-12-12 (land67 + lane A): at lane H's folded state E1 -61.3325917785 -> -61.3326007359 (-8.96 uHa, the same floor move);
+    // at that D every pair on the finest level (pairRoutingEps 1e-300) reads -6.7 nHa, and vlocEps + pairRoutingEps 1e-12 3.97 uHa (as before
+    // the fold: the deck's no-target vlocEps 1e-5).  ~/Code/qchem6-runs/anchors/lane-a-pairrouting/merge67/mno_uni_k222.audit.log.
+    EXPECT_NEAR(p.E1, -61.3326007359, 1e-8) << "the first iterate's energy at the vendored D";
     // [F,D] 5.0161e-8 measured (the state's max|dD| 1e-8 convergence); a weak detector beside E1 (the routing revert moved it 0.07%).
     // Re-measured 2026-12-06 (lane A, exact resume row 1 measured at D_out, OpenWork [G7]): an exact resume's first row now reads
     // [F[D_out],D_out], one diagonalisation past the vendored D, where it read F[D_in] against the restored orbitals, 5.0224e-8.  The
     // MEASURE changed, not the state: E1 is unmoved.
-    EXPECT_NEAR(p.FD1, 3.915149e-5, 1e-3*3.915149e-5) << "the first iterate's [F,D] one diagonalisation past the vendored D";
+    // Merged (land67 + lane A): 1.175466e-4 at lane H's folded state, which is not the floor's fixed point (not refreshed, as above).
+    EXPECT_NEAR(p.FD1, 1.175466e-4, 1e-3*1.175466e-4) << "the first iterate's [F,D] one diagonalisation past the vendored D";
 }

@@ -68,8 +68,9 @@ using qcMesh::BeckePointCost;   // the census (qcMesh::PeriodicBeckeWeight fills
 //! roundoff floor (every other factor is <= 1, so the noise is at most \f$2^{-54}\f$), and far below anything that integrates.
 inline constexpr double kNegligiblePartitionWeight=1e-15;
 
-// The drop is decided per STABILIZER ORBIT on a representative site (qchem::CloseKeepUnderStabilizer, qchem.SymmetrizeMesh): a threshold
-// alone splits an orbit whose images carry roundoff-different weights.
+// The partition, and so the drop, is decided ONCE PER STABILIZER ORBIT on a representative site and copied to the orbit (qchem::StabilizerOrbitReps,
+// lane S 2026-12-11; it replaced lane B's closure of the keep set, qchem::CloseKeepUnderStabilizer): a threshold applied to independently
+// computed weights splits an orbit whose images carry roundoff-different weights.
 
 //! \brief THE PERIODIC BECKE MESH's WEIGHT RESPONSE (qcMesh::MeshWeightResponse; lane B 2026-11-19, the XC term's grid response on the
 //! Becke mesh).  Installed by MakePeriodicBeckeMesh, which alone knows how the weights were made: each kept point g of site a carries
@@ -194,7 +195,36 @@ void RequireSiteBlocks(const qcMesh::Mesh& m, const char* who)
 //! (V1.22, anchor batch 2026-10-21).  Partitioned once per orbit: the mesh is orbit-consistent BY CONSTRUCTION (the eps-tail
 //! drops used to be bit-different per member, so the caller post-filtered orbit-incomplete points) and ~|orbit| x cheaper.
 //! \a stabOf (optional, with \a repOf): per atom, its stabilizer's Cartesian rotations about it (filled on representatives): the drop
-//! is then decided per stabilizer orbit too (CloseKeepUnderStabilizer), so the representative's own points stay invariant.
+//! is then computed once per stabilizer orbit and copied (StabilizerOrbitReps), so the representative's own points stay invariant.
+// Each direction's stabilizer-orbit representative on a site (qchem::StabilizerOrbitReps), or itself when there is no stabilizer.
+static std::vector<size_t> SiteDirectionReps(const rvec3vec_t& dirs, const std::vector<Matrix3D<double>>* stab)
+{
+    if (stab && stab->size()>1) return StabilizerOrbitReps(dirs, *stab, kMeshMatchTol);
+    std::vector<size_t> rep(dirs.size());
+    for (size_t j=0; j<rep.size(); j++) rep[j]=j;
+    return rep;
+}
+
+// The template points whose partition weight a site's build COMPUTES: one per (shell, orbit of directions), the orbit's representative.
+// The template is ProductMesh's, point q = i nA + j (shell i, direction j, radial-major).  Ascending, so a serial build keeps index order.
+static std::vector<size_t> OrbitRepresentativePoints(const std::vector<size_t>& rep, size_t nRadial)
+{
+    const size_t nA=rep.size();
+    std::vector<size_t> todo;
+    for (size_t i=0; i<nRadial; i++)
+        for (size_t j=0; j<nA; j++) if (rep[j]==j) todo.push_back(i*nA+j);
+    return todo;
+}
+
+// The rest of each orbit: its representative's partition weight and keep decision, direction for direction.
+static void CopyFromOrbitRepresentatives(const std::vector<size_t>& rep, size_t nRadial, rvec_t& w, std::vector<char>& keep)
+{
+    const size_t nA=rep.size();
+    for (size_t i=0; i<nRadial; i++)
+        for (size_t j=0; j<nA; j++)
+            if (rep[j]!=j) { w[i*nA+j]=w[i*nA+rep[j]]; keep[i*nA+j]=keep[i*nA+rep[j]]; }
+}
+
 // Minimum interplanar spacing d_i = 1/sqrt((M^-1)_ii): a point in cell n0 is at least s*dPlane from anything at Chebyshev cell distance > s
 // (s whole cell layers in between) -- the periodic partition's shell-tail floor (the mesh build and the site partition below).
 static double MinInterplanarSpacing(const UnitCell& cell)
@@ -278,7 +308,7 @@ qcMesh::Mesh MakePeriodicBeckeMesh(const UnitCell& cell, const qcMesh::MeshParam
         // for every region, serial by default) sets the count -- purely resource control, never a numerics knob.
         const size_t nq=am.size();
         std::vector<char> keep(nq, 0);
-        rvec_t            pw(nq, 0.0);   // every point's partition weight: the keep is decided after the loop (CloseKeepUnderStabilizer)
+        rvec_t            pw(nq, 0.0);   // every point's partition weight: computed at the orbit representatives, then copied (CopyFromOrbitRepresentatives)
         rvec3vec_t        kpt(nq);
         rvec_t            kwt(nq);
         std::vector<BeckePointCost> cost(census ? nq : 0);
@@ -310,19 +340,25 @@ qcMesh::Mesh MakePeriodicBeckeMesh(const UnitCell& cell, const qcMesh::MeshParam
             pw[q]=w;                                 // slot-indexed, so the threaded build stays ordered
             keep[q]= w>=kNegligiblePartitionWeight;
         };
+        // ONE PARTITION PER STABILIZER ORBIT (lane S 2026-12-11): the representative site's points that its own stabilizer maps onto each
+        // other share one partition weight (qchem::StabilizerOrbitReps says why), so only each (shell, orbit)'s representative point is
+        // computed and the rest copy it -- the weights and the keep decisions are orbit-consistent by construction, and the build is
+        // |orbit| x cheaper (NaF's O_h site: 15168 points in 446 orbits; the partition was 63% of GPW_NaF.Γ_Imp_Anchor, serial).
+        const std::vector<size_t> rep =SiteDirectionReps((angPerAtom ? (*angPerAtom)[ia] : ang).Dirs(), stabOf ? &(*stabOf)[ia] : nullptr);
+        const std::vector<size_t> todo=OrbitRepresentativePoints(rep, rad.size());
 #ifdef QCHEM_OPENMP
         const int nthreads=qchem::InnerThreads();     // THE one thread count (qchem.Parallel; 1 inside an outer-loop item)
         if (nthreads>1)
         {
             #pragma omp parallel for schedule(dynamic, 8) num_threads(nthreads)
-            for (size_t q=0; q<nq; q++) partition(q);
+            for (size_t t=0; t<todo.size(); t++) partition(todo[t]);
         }
         else
-            for (size_t q=0; q<nq; q++) partition(q);
+            for (size_t q : todo) partition(q);
 #else
-        for (size_t q=0; q<nq; q++) partition(q);
+        for (size_t q : todo) partition(q);
 #endif
-        if (stabOf) CloseKeepUnderStabilizer((angPerAtom ? (*angPerAtom)[ia] : ang).Dirs(), rad.size(), wts, (*stabOf)[ia], keep, kMeshMatchTol);   // one decision per stabilizer orbit (a representative)
+        CopyFromOrbitRepresentatives(rep, rad.size(), pw, keep);
         for (size_t q=0; q<nq; q++)
         {
             if (!keep[q]) continue;
@@ -332,7 +368,7 @@ qcMesh::Mesh MakePeriodicBeckeMesh(const UnitCell& cell, const qcMesh::MeshParam
             out.Append(kpt[q], kwt[q], u[q]);
         }
         if (repOf) { keepOf[ia]=keep; kwtOf[ia]=kwt; }
-        for (size_t q=0; q<cost.size(); q++)
+        for (size_t q : census ? todo : std::vector<size_t>{})   // the points the partition was COMPUTED at (a copy costs nothing)
         {
             const BeckePointCost& c=cost[q];
             tot.pts++;
@@ -515,7 +551,7 @@ struct SiteAngularSets
     std::vector<qcMesh::AngularMesh> ang;
     std::vector<rvec3_t>             F;    // fractional atom sites
     Symmetry::Lattice_3D::Fold       af;   // atom orbits + the rep->partner edge ops
-    std::vector<std::vector<Matrix3D<double>>> stab;   // per REPRESENTATIVE, its site group's Cartesian rotations (CloseKeepUnderStabilizer)
+    std::vector<std::vector<Matrix3D<double>>> stab;   // per REPRESENTATIVE, its site group's Cartesian rotations (one partition per stabilizer orbit)
 };
 static Outcome<SiteAngularSets, qcMesh::AngularRuleMissing> BuildSiteAngularSets(const UnitCell& cell, int L, const std::vector<Symmetry::SymOp>& ops,
                                                                                 std::optional<qcMesh::MeshInvariance> why)
@@ -831,7 +867,7 @@ struct MolecularOrbitBuild
     Matrix3D<double>              frame;
     std::vector<size_t>           repOf;
     std::vector<Matrix3D<double>> edge;
-    std::vector<std::vector<Matrix3D<double>>> stab;   //!< per REPRESENTATIVE, its stabilizer's Cartesian rotations about it (CloseKeepUnderStabilizer)
+    std::vector<std::vector<Matrix3D<double>>> stab;   //!< per REPRESENTATIVE, its stabilizer's Cartesian rotations about it (one partition per stabilizer orbit)
 };
 
 static qcMesh::Mesh AtomCentredMesh(const Structure& atoms, const qcMesh::MeshParams& mp, const MolecularOrbitBuild* sym=nullptr)
@@ -890,7 +926,9 @@ static qcMesh::Mesh AtomCentredMesh(const Structure& atoms, const qcMesh::MeshPa
         const size_t      nq =am.size();
         rvec_t            P(nq, 0.0);
         std::vector<char> keep(nq, 0);
-        for (size_t q=0; q<nq; q++)
+        // One partition per (shell, stabilizer orbit), copied to the orbit (the periodic build's twin; qchem::StabilizerOrbitReps).
+        const std::vector<size_t> rep=SiteDirectionReps(ang.Dirs(), sym ? &sym->stab[ia] : nullptr);
+        for (size_t q : OrbitRepresentativePoints(rep, rad.size()))
         {
             // The symmetric build drops ZERO-WEIGHT points: a radial node at r = 0 stacks one per direction on the nucleus, and coincident
             // points make the orbit fold ambiguous (one point would join two orbits).  They integrate nothing, so nothing else changes.
@@ -899,7 +937,7 @@ static qcMesh::Mesh AtomCentredMesh(const Structure& atoms, const qcMesh::MeshPa
             P[q]= natom==1 ? 1.0 : part->Weight(R, ia, pts[q]);
             keep[q]= P[q]>=kNegligiblePartitionWeight;
         }
-        if (sym) CloseKeepUnderStabilizer(ang.Dirs(), rad.size(), wts, sym->stab[ia], keep, kMeshMatchTol);   // one decision per stabilizer orbit
+        CopyFromOrbitRepresentatives(rep, rad.size(), P, keep);
         for (size_t q=0; q<nq; q++)
         {
             if (!keep[q]) continue;
