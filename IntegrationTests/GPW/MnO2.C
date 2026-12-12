@@ -124,7 +124,7 @@ TEST(GPW_MnO2, Γ_U_Shub_Pol_Smear_Saved_FixedDHoldsItsAnchor_Long)   // ~6 min 
     // the tight one at 1e-6 read 6.666e-4, -0.55%).
     EXPECT_NEAR(p.FD1, 6.701074e-4, 1e-3*6.701074e-4) << "the first iterate's [F,D] one diagonalisation past the vendored D";
     ASSERT_TRUE(p.routes);
-    EXPECT_LT(std::fabs(p.routes->routingΔE), qchem::fixedD::kRoutingDelivered) << "the pair routing against every pair on the finest level";
+    EXPECT_LT(std::fabs(p.routes->routingΔE), qchem::fixedD::RoutingDelivered(/*beta-MnO2: 2 Mn + 4 O*/6)) << "the pair routing against every pair on the finest level";
 }
 
 // THE BALL-RASTER FIXED-D GATE (lane B 2026-11-30, doc/OpenWork.md §3 "the Becke route's density-raster miss"; a TIER ESCAPE: only the panel's
@@ -196,6 +196,9 @@ TEST(GPW_MnO2, Γ_U_Shub_Pol_Smear_Kerker_Pulay_RefusesAnAliasedVlongAtSetup_Lon
     // The quotient range audit v2 (lane H 2026-11-27): at a STATED x 4 the V_long matrix's Rayleigh quotient along the weakest S direction
     // is +167.7 Ha against its rigorous range [-26.0, 26.0] (excess 9.8e-7 > eta 1e-7), so the run is REFUSED before iteration 1, naming the
     // raster to raise -- it used to spend iteration 1 reaching +2080 Ha and be refused there by the +1 Ha/electron scale.
+    // RE-MEASURED 2026-12-11 (lane A): the static V_long route's quadrature floor on the absolute pair bound cures x 4 (and x 2, x 1) at
+    // the default routing (-1.2 Ha, inside), so the deck also states vlocEps 1e-3 and pairRoutingEps 1e-2: +131.5 Ha, excess 6.26e-7,
+    // refused at setup naming vlocRasterX.  ~/Code/qchem6-runs/MnO2/lanea_refusal/r_x4_v3_p2.log.
     const auto o=qchem::panel::Run(qchem::panel::LoadDeck("MnO2_dD_StatedX4.json"), 0,
                                    "beta-MnO2 dense-d at a stated x 4: refused at setup by the quotient range audit");
     EXPECT_FALSE(o.run.converged);
@@ -209,6 +212,9 @@ TEST(GPW_MnO2, Γ_U_Shub_Pol_Smear_Kerker_Pulay_RefusesAnAliasedVlongAtSetup_Lon
 // The SETUP LADDER (quotient range audit v2, user ruling 2026-11-27 "Yes, at setup"): at the default accuracy the run chose the rasters, so a
 // V_long outside its range is rebuilt one rung finer and audited again; when a rung stops halving the excess (here the loose vlocEps 1e-3 sets the
 // floor: 2.9e-5 -> 6.1e-7 -> 5.9e-7), the ladder stops and the run is refused before iteration 1 with the routing tolerance named.
+// RE-MEASURED 2026-12-11 (lane A, the static V_long route's quadrature floor on the absolute pair bound at pairRoutingEps): vlocEps 1e-3
+// alone is now inside its range at the ball start (-1.4 Ha in [-26.0, 26.0]), so the deck also states pairRoutingEps 1e-2: excess
+// 6.26e-7 at x 4.0, 6.33e-7 at the next rung x 6.0 -- stalled, refused.  ~/Code/qchem6-runs/MnO2/lanea_refusal/r_loose_p{2,3}.log.
 TEST(GPW_MnO2, Γ_U_Shub_Pol_Smear_Kerker_Pulay_LadderStopsWhenARungStopsHelping_Long)
 {
     const auto o=qchem::panel::Run(qchem::panel::LoadDeck("MnO2_dD_LooseVlocEps.json"), 0,
@@ -252,5 +258,9 @@ TEST(GPW_MnO2, Γ_U_Shub_Pol_Smear_Kerker_Pulay_ConvergesThroughARefusedFirstIte
                                    "beta-MnO2 dense-d, default accuracy: refused on the ball rasters, restarted on conditioned ones, one ball doubling (47 measured, 2026-11-03)");
     ASSERT_TRUE(o.run.converged) << o.run.summary;
     ASSERT_TRUE(o.run.energy);
-    EXPECT_NEAR(*o.run.energy, -93.4407550223, 1e-5) << "the dense-d A1AFM U = 0 state (re-judged 2026-11-30 with the pilot's stationarity condition, 5-7 uHa from six eps-1e-6 routes that agree to 1.6 uHa; 2026-11-29 -93.4407464331 on the ball's own density and V_long rasters, unstationary)";
+    // RE-JUDGED 2026-12-11 (lane A, pin 10; the static V_long route's quadrature floor on the absolute pair bound): -93.4407550223 ->
+    // -93.4407407263 (+14.3 uHa, 122 iterations as before).  The same deck with vlocEps + pairRoutingEps 1e-12 (its own pilot): -93.44074074,
+    // 14 nHa from the new value; the old one carried the relative static floor's lean V_long (the six eps-1e-6 routes above ran on it too).
+    // ~/Code/qchem6-runs/anchors/lane-a-pairrouting/judge2/dD_default_tight.log.
+    EXPECT_NEAR(*o.run.energy, -93.4407407263, 1e-5) << "the dense-d A1AFM U = 0 state (re-judged 2026-12-11 on the tight route; 2026-11-30 with the pilot's stationarity condition, 5-7 uHa from six eps-1e-6 routes that agree to 1.6 uHa; 2026-11-29 -93.4407464331 on the ball's own density and V_long rasters, unstationary)";
 }

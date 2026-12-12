@@ -42,7 +42,14 @@ export namespace qchem::fixedD
 //! eps"), so the gate reads the calibration's own measurement record (GPWTolerances.C \c kPairRoutingEps): TiO2 k222 converged to < 1e-8
 //! Ha at 1e-7; NaF q9 k222 3 nHa; Na / Li / MnO / Si <= 5 nHa; the 2026-11-28 pin-10 re-judges MnO2 3-4 nHa, NiO 0.6 nHa (SCF-level).
 //! The relative rule it replaced was 322 uHa lean on the beta-MnO2 control basis (4cb017f0).
-inline constexpr double kRoutingDelivered = 1.0e-8;
+//! PER ATOM since 2026-12-11 (lane A, the static V_long route's quadrature floor on the same absolute pair bound): the finest-level
+//! reference now lifts the static route too, so the gate measures both, and the routing error is a sum over pairs, so it grows with the
+//! cell (user 2026-12-11: the energy calibration per ATOM).  Measured at the vendored D's, 1e-7: NiO k222 2.57e-8 (4 atoms, 6.4e-9 per
+//! atom; was 3.9e-9 with the density routing alone), MnO k222 uniform 7.1e-9 (4), beta-MnO2 r015 1.5e-10 (6); the scan of
+//! ~/Code/qchem6-runs/anchors/lane-a-pairrouting/ read <= 2.6e-8 per cell on Si / NaF / MnO2 / NiO.  A calibration until OpenWork
+//! "pair routing from eps" derives the routing tolerance from the target.
+inline constexpr double kRoutingDeliveredPerAtom = 1.0e-8;
+inline constexpr double RoutingDelivered(std::size_t atoms) { return kRoutingDeliveredPerAtom*static_cast<double>(atoms); }
 
 //! The screening route's reference: the collocation floor \c densityEps this much tighter than the run's (lane S judged the k-fold's NiO
 //! move at 1e-12 against the default 1e-10, 2026-11-24).

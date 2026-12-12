@@ -2,7 +2,8 @@
  "_doc": [
   "beta-MnO2 A1AFM, U = 0, dense-d basis p5f3_dD, at a STATED raster x 4 (was lane H's 2026-10-31 'x 8 = AliasFree' deck)",
   "under the absolute pair routing (2026-11-24, ecut >= 2 p ln(1/eps)) the first iterate at x 8 no longer aliases (-80.75 Ha, converges in 25);",
-  "at x 4 (and x 2) it is Etot +2080.3 Ha, 54.74 Ha per electron: refused at iteration 1 with Why::UnphysicalEnergy; a STATED raster is never overridden."
+  "at x 4 (and x 2) it is Etot +2080.3 Ha, 54.74 Ha per electron: refused at iteration 1 with Why::UnphysicalEnergy; a STATED raster is never overridden.",
+  "RE-MEASURED 2026-12-11 (lane A): the static V_long route's quadrature floor is now the absolute pair bound at pairRoutingEps, and at x 4 / 2 / 1 alone V_long is inside its range (-1.2 Ha in [-26.0, 26.0]); the deck also states vlocEps 1e-3 and pairRoutingEps 1e-2, where V_long reads +131.5 Ha (excess 6.26e-7 > eta 1e-7) and the stated raster is refused at setup.  ~/Code/qchem6-runs/MnO2/lanea_refusal/."
  ],
  "structure": "MnO2_beta_A1AFM",
  "schema": 2,
@@ -13,13 +14,13 @@
  "orthoTol": 1e-07,
  "imposeSymmetry": true,
  "spins": [
-   1,
-   -1,
-   0,
-   0,
-   0,
-   0
-  ],
+  1,
+  -1,
+  0,
+  0,
+  0,
+  0
+ ],
  "kmesh": [
   1,
   1,
@@ -142,7 +143,9 @@
   "tolerances": {
    "rasterX": 4.0,
    "vlocRasterX": 4.0,
-   "xcRasterX": 4.0
+   "xcRasterX": 4.0,
+   "vlocEps": 0.001,
+   "pairRoutingEps": 0.01
   }
  },
  "postSCF": [],

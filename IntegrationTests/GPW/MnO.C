@@ -577,7 +577,11 @@ TEST(GPW_MnO, Γ_Shub_Pol_Smear_IonicSAD_eqSAD_Long)
     // to 0.01 uHa, so neither interacts with the other.  The run itself shows it: it converges on (40,L29) to -61.3031168554, this
     // lane's routing anchor to the last digit (15 iterations), and the energy pilot's (80,L35) re-convergence lands here (5 iterations).
     // ~/Code/qchem6-runs/anchors/lane-a-pin10/v4_eqsad.log.
-    EXPECT_NEAR(R->Energy(), -61.3031871333, 1e-7) << "the SAD anchor's state (measured 2026-11-02, re-judged 2026-11-10, 2026-11-22, 2026-11-24, 2026-11-25)";
+    // RE-JUDGED 2026-12-11 (lane A, pin 10; the static V_long route's quadrature floor on the absolute pair bound): -61.3031871333 ->
+    // -61.3031837464 (+3.39 uHa); the free twin (decks/MnO_AFM2_free.json) lands on the same value.  Pin 10's independent route, that deck
+    // with vlocEps + pairRoutingEps 1e-12: -61.30318372, 0.03 uHa from the new value, 3.4 uHa from the old (the old static floor left V_long
+    // lean).  ~/Code/qchem6-runs/anchors/lane-a-pairrouting/judge2/mno_free_tight.log.
+    EXPECT_NEAR(R->Energy(), -61.3031837464, 1e-7) << "the SAD anchor's state (measured 2026-11-02, re-judged 2026-11-10, 2026-11-22, 2026-11-24, 2026-11-25, 2026-12-11)";
     ASSERT_FALSE(trace.rows.empty());
     EXPECT_GT(std::abs(trace.rows.back().order), 4.0) << "the AFM order survives the ionic seed (measured 4.459, = SAD's)";
 }
@@ -865,7 +869,9 @@ TEST(GPW_MnO, Γ_Pol_Smear_Kerker_Pulay_Converges_Panel_Long)
     const auto o=qchem::panel::Run(deck, 19, "MnO AFM-II FREE, the banked Kerker+Pulay recipe (regime 2; 15 measured, 2026-10-29 panel baseline)");
     ASSERT_TRUE(o.run.converged) << o.run.summary;
     ASSERT_TRUE(o.run.energy);
-    EXPECT_NEAR(*o.run.energy, -61.3031871331, 1e-5) << "the AFM-II fixed point of the imposed arm (re-banked 2026-11-25, re-judged 2026-11-26)";
+    // RE-JUDGED 2026-12-11 (lane A, pin 10): -61.3031871331 -> -61.3031837 on this lane's panel (+3.40 uHa), the imposed arm's move to the
+    // digit; judged there (the static V_long floor, the tight route 0.03 uHa away).
+    EXPECT_NEAR(*o.run.energy, -61.3031837464, 1e-5) << "the AFM-II fixed point of the imposed arm (re-banked 2026-11-25, re-judged 2026-11-26, 2026-12-11)";
 }
 
 
@@ -969,13 +975,16 @@ TEST(GPW_MnO, k222_Uni_Shub_Pol_Smear_Kerker_Pulay_Anchor_Long)   // ~3.5 min se
     EXPECT_NEAR(R->TotalCharge(), 26.0, 1e-6);
     // Banked 2026-11-29 (lane A, serial, max|dD| 1e-8): -61.3325920728.  A move is re-judged by pin 10 on the twin's own routes (every
     // pair on the finest level, the tighter collocation floor), never refreshed.
-    EXPECT_NEAR(R->Energy(), -61.3325920728, 1e-7) << "the cold k222 uniform anchor";
+    // RE-JUDGED 2026-12-11 (lane A, pin 10; the static V_long route's quadrature floor on the absolute pair bound): -61.3325920728 ->
+    // -61.3326010439 (-8.97 uHa, 17 iterations as before), 5e-10 from the fixed-D twin's E1 at the vendored D, so the twin's judgement is
+    // this anchor's: the independent route (vlocEps + pairRoutingEps 1e-12) reads the new value 3.97 uHa high, the old one 12.9 uHa.
+    EXPECT_NEAR(R->Energy(), -61.3326010439, 1e-7) << "the cold k222 uniform anchor";
     qchem::panel::PrintRefresh(kMnOUniState, written);
     // THE ROUTES at the converged D (the twin's pins leave them here): measured 2026-11-29 routing dE -5.5e-9, screening dE -6.4e-7.
     // The screen is ungated: it has no stated energy bound, and per-block collocation reads 4.5e-8 against the same floor (OpenWork §3
     // "Tier escapes"), so it is printed for the pin-10 re-judge.
     const auto routes=qchem::fixedD::AuditRoutes(*calc);
-    EXPECT_LT(std::fabs(routes.routingΔE), qchem::fixedD::kRoutingDelivered) << "the pair routing against every pair on the finest level";
+    EXPECT_LT(std::fabs(routes.routingΔE), qchem::fixedD::RoutingDelivered(/*MnO AFM-II: 2 Mn + 2 O*/4)) << "the pair routing against every pair on the finest level";
 }
 
 TEST(GPW_MnO, k222_Uni_Shub_Pol_Smear_Saved_FixedDHoldsItsAnchor)

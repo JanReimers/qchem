@@ -63,7 +63,10 @@ TEST(GPW_Li, k444_Becke_Imp_Smear_ThreadedRunIsReproducibleAndMatchesSerial_Long
     // RE-JUDGED 2026-11-24 (lane A, the absolute pair routing): -0.2520403163 -> -0.2520400975 (+219 nHa; the thread figures above predate it).
     // Pin 10: eps 1e-12 gives -0.2520400975, every pair on the finest level -0.2520400974 -- the old value carried the relative rule's
     // routing error (~/Code/qchem6-runs/anchors/lane-a-pin10).
-    EXPECT_NEAR(e1, -0.2520400975, 1e-8) << "the serial bcc Li q1 k444 state, routing-converged";
+    // RE-JUDGED 2026-12-11 (lane A, pin 10; the static V_long route's quadrature floor on the absolute pair bound): -0.2520400975 ->
+    // -0.2520401195 (-22 nHa).  The same deck with vlocEps + pairRoutingEps 1e-12: -0.2520401205, 1 nHa from the new value, 23 nHa from the
+    // old (the static floor had left V_long lean).  ~/Code/qchem6-runs/anchors/lane-a-pairrouting/judge2/li_tight.log.
+    EXPECT_NEAR(e1, -0.2520401195, 1e-8) << "the serial bcc Li q1 k444 state, routing-converged";
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------------
