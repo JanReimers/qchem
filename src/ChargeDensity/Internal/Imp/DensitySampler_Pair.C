@@ -346,7 +346,7 @@ template <class U> hmat_t<U> PairDensitySampler::MatrixT(const tobs_t<U>* bs, co
     assert((itsRhoVersion!=size_t(-1) || itsPolVersion!=size_t(-1))
            && "PairDensitySampler::Matrix before Rho/RhoPol: the adjoint must follow the collocation that "
               "fixed the route");
-    const auto& orb=dynamic_cast<const BasisSet::Orbital_DFT_IBS<U,dcmplx>&>(*bs);   // genuine "is it?" cross-cast (throws)
+    const auto& orb=RequireFace<BasisSet::Orbital_DFT_IBS<U,dcmplx>>(*bs, "PairDensitySampler", "basis "+bs->GetID());   // genuine "is it?" cross-cast (throws)
     // ★ THE ADJOINT FOLLOWS THE LINEAGE'S CAPABILITY; rho follows the DENSITY's.  They differ on exactly
     // one iteration and the design already grants it: a matrix-free SEED has no D to collocate, so it can
     // only sample BALL, while the route latch exempts it and iteration 0's energy is discarded anyway.

@@ -14,6 +14,7 @@ import qchem.BasisSet.G_FieldEvaluator;
 import qchem.BasisSet.Orbital_1E_IBS;   // the periodic A1 Gamma block's overlap and point values
 import qchem.Reporting;
 import qchem.Blaze;
+import qchem.FaceMissing;   // RequireFace: a required face, or a FaceMissing naming what, which, who and where
 
 namespace qchem::ChargeDensity
 {
@@ -50,8 +51,8 @@ double FitAtPointsDensitySampler::Integrate(const rvec_t& f) const
 rvec_t BallFitSpace::AtPoints(const rvec_t& onRaster) const
 {
     qchem::report::Timed timed("scf: XC ball synthesis at the Becke points");
-    const auto& raster=dynamic_cast<const BasisSet::G_RasterTransform&>(*itsFitBasis);   // checked at construction
-    const auto& field =dynamic_cast<const BasisSet::G_FieldEvaluator&>(*itsFitBasis);
+    const auto& raster=RequireFace<BasisSet::G_RasterTransform>(*itsFitBasis, "FitAtPoints sampler", "the fit basis");   // checked at construction
+    const auto& field =RequireFace<BasisSet::G_FieldEvaluator>(*itsFitBasis, "FitAtPoints sampler", "the fit basis");
     const ΔG_Map rhoTilde=raster.FieldCoeffs(raster.ForwardFFT(onRaster));
     const rvec3vec_t& R=itsPoints.GetMesh()->Points();
     rvec_t rho(R.size());
@@ -67,8 +68,8 @@ rvec_t BallFitSpace::AtPoints(const rvec_t& onRaster) const
 rvec_t BallFitSpace::OnRaster(const rvec_t& atPoints) const
 {
     qchem::report::Timed timed("scf: XC ball projection from the Becke points");
-    const auto& raster=dynamic_cast<const BasisSet::G_RasterTransform&>(*itsFitBasis);
-    const auto& field =dynamic_cast<const BasisSet::G_FieldEvaluator&>(*itsFitBasis);
+    const auto& raster=RequireFace<BasisSet::G_RasterTransform>(*itsFitBasis, "FitAtPoints sampler", "the fit basis");
+    const auto& field =RequireFace<BasisSet::G_FieldEvaluator>(*itsFitBasis, "FitAtPoints sampler", "the fit basis");
     return raster.RhoOnGrid(field.ProjectField(itsPoints.GetMesh()->Points(), itsPoints.GetMesh()->Weights(), atPoints));
 }
 

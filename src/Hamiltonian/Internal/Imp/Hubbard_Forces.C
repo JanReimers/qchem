@@ -13,6 +13,7 @@ import std.compat;
 import qchem.ChargeDensity;   // cDM_CD
 import qchem.BasisSet.AtomCentredSet;
 import qchem.Blaze;           // the matrix products of G = 2 D B W
+import qchem.FaceMissing;   // RequireFace: a required face, or a FaceMissing naming what, which, who and where
 
 namespace qchem::Hamiltonian
 {
@@ -95,22 +96,22 @@ template <class T> T Value(const Outcome<T,AD::NoGradient>& r, const char* what)
 
 rvec3vec_t Hubbard_U::Pullback(const cobs_t* bs, const Spin& s, const chmat_t& D, const Structure* st) const
 {
-    const auto& src=dynamic_cast<const BasisSet::AtomCentredOverlapSource<dcmplx>&>(*bs);
+    const auto& src=RequireFace<BasisSet::AtomCentredOverlapSource<dcmplx>>(*bs, "Hubbard_U forces / virial", "basis "+bs->GetID());
     return Value(src.MakeAtomCentredOverlapPullback(st, *itsSet, CentreAtoms(), DerivativeWeight<dcmplx>(bs, s, D)), "Pullback");
 }
 rvec3vec_t Hubbard_U::Pullback(const robs_t* bs, const Spin& s, const hmat_t<double>& D, const Structure* st) const
 {
-    const auto& src=dynamic_cast<const BasisSet::AtomCentredOverlapSource<double>&>(*bs);
+    const auto& src=RequireFace<BasisSet::AtomCentredOverlapSource<double>>(*bs, "Hubbard_U forces / virial", "basis "+bs->GetID());
     return Value(src.MakeAtomCentredOverlapPullback(st, *itsSet, CentreAtoms(), DerivativeWeight<double>(bs, s, D)), "Pullback");
 }
 rmat3d_t Hubbard_U::Virial(const cobs_t* bs, const Spin& s, const chmat_t& D, const Structure* st) const
 {
-    const auto& src=dynamic_cast<const BasisSet::AtomCentredOverlapSource<dcmplx>&>(*bs);
+    const auto& src=RequireFace<BasisSet::AtomCentredOverlapSource<dcmplx>>(*bs, "Hubbard_U forces / virial", "basis "+bs->GetID());
     return Value(src.MakeAtomCentredOverlapVirial(st, *itsSet, CentreAtoms(), DerivativeWeight<dcmplx>(bs, s, D)), "Virial");
 }
 rmat3d_t Hubbard_U::Virial(const robs_t* bs, const Spin& s, const hmat_t<double>& D, const Structure* st) const
 {
-    const auto& src=dynamic_cast<const BasisSet::AtomCentredOverlapSource<double>&>(*bs);
+    const auto& src=RequireFace<BasisSet::AtomCentredOverlapSource<double>>(*bs, "Hubbard_U forces / virial", "basis "+bs->GetID());
     return Value(src.MakeAtomCentredOverlapVirial(st, *itsSet, CentreAtoms(), DerivativeWeight<double>(bs, s, D)), "Virial");
 }
 

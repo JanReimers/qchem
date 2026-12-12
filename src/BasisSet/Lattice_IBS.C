@@ -158,6 +158,8 @@ public:
             return this->VectorFunction<T>::Gradients(rs);
     }
 protected:
+    //! A SIDECAST to the sibling evaluator, not CRTP: the leaf derives from this mixin AND from E, so static_cast cannot reach E
+    //! (lane G 2026-12-12 tried); it cannot fail for a leaf of this family.
     const E& Cast() const {return dynamic_cast<const E&>(*this);}
 };
 
@@ -237,6 +239,8 @@ class Orbital_DFT_IBS
 protected:
     virtual PairProjection<dcmplx> MakeRepulsion3C(const cFIT_CD_ABS&) const override {return Cast().Repulsion3CTensor();}
     virtual PairProjection<dcmplx> MakeOverlap3C  (const cFIT_SF_ABS&) const override {return Cast().Overlap3CTensor();}
+    //! A SIDECAST to the sibling evaluator, not CRTP: the leaf derives from this mixin AND from E, so static_cast cannot reach E
+    //! (lane G 2026-12-12 tried); it cannot fail for a leaf of this family.
     const E& Cast() const {return dynamic_cast<const E&>(*this);}
 public:
     // d/dR (GeometryOptimizationPlan §13.2): the reciprocal-space Hartree has no 3-centre pullback (its force is the PW structure-factor

@@ -2,6 +2,7 @@
 // Hartree energy and its fixed-D force legs (the interface carries the design and the rulings).
 module qchem.Fitting.Internal.DeltaDensityFitter;
 import std.compat;
+import qchem.FaceMissing;   // RequireFace: a required face, or a FaceMissing naming what, which, who and where
 
 namespace qchem::Fitting
 {
@@ -185,7 +186,7 @@ const ScreenedMatrixIntegrator<double>& DeltaDensityFitter::Integrator(const Bas
     std::lock_guard<std::mutex> lock(itsCacheLock.m);
     return itsInt.GetOrFill(orb.Instance(), [&]   // by the block's INSTANCE, not its symmetry (lane H 2026-11-15)
     {
-        const auto& face=dynamic_cast<const BasisSet::Integrals_Overlap3C<double,double>&>(*itsFitBasis);
+        const auto& face=RequireFace<BasisSet::Integrals_Overlap3C<double,double>>(*itsFitBasis, "DeltaDensityFitter", "the fit basis");
         return ScreenedMatrixIntegrator<double>(face.Overlap3C(orb), itsW);   // the weights are shared, not copied per block
     });
 }

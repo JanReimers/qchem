@@ -24,6 +24,7 @@ import qchem.Blaze;
 import qchem.Reporting;   // a truncated Coulomb metric reports itself
 import qchem.Symmetry.Group;   // Forces: O(3) about the site, or {e} (Group face step 3)
 import qchem.BasisSet.Fit_Types;   // BasisSet::Forces(VxcFit, Frame): the one source of what a fit family forces
+import qchem.FaceMissing;   // RequireFace: a partner of another family is said, naming the method
 
 export namespace qchem::BasisSet
 {
@@ -86,6 +87,8 @@ public:
     virtual std::string AngularID() const override {return Cast().AngularID();}
     virtual std::string Name     () const override {return Cast().Name();}
 protected:
+    //! A SIDECAST to the sibling evaluator, not CRTP: the leaf derives from this mixin AND from E, so static_cast cannot reach E
+    //! (lane G 2026-12-12 tried); it cannot fail for a leaf of this family.
     auto& Cast() const {return dynamic_cast<const E&>(*this);}
 };
 
@@ -257,7 +260,7 @@ public:
     virtual  rmat_t MakeRepulsion(const rFIT_CD_ABS& f) const override
     {
         auto& ea=Cast();
-        auto& eb=dynamic_cast<const Evaluator&>(f);
+        auto& eb=RequireFace<Evaluator>(f, "Radial IrrepBasisSet::MakeRepulsion", "the partner fit (an evaluator of this family)");
         rmat_t S(ea.size(),eb.size());
         for (auto i:ea.indices())
             for (auto j:eb.indices())
@@ -305,7 +308,7 @@ protected:
     virtual PairProjection<double> MakeOverlap3C  (const rFIT_SF_ABS& _c) const override
     {
         auto& ab=dynamic_cast<const E&>(*this);
-        auto& c =dynamic_cast<const E&>(_c);
+        auto& c =RequireFace<E>(_c, "Radial IrrepBasisSet::MakeOverlap3C", "the partner block (an evaluator of this family)");
         PairProjection<double> S3;
         for (auto ic:c.indices())
         {
@@ -328,7 +331,7 @@ protected:
     virtual PairProjection<double> MakeRepulsion3C(const rFIT_CD_ABS& _c) const override
     {
         auto& ab=dynamic_cast<const E&>(*this);
-        auto& c =dynamic_cast<const E&>(_c);
+        auto& c =RequireFace<E>(_c, "Radial IrrepBasisSet::MakeRepulsion3C", "the partner block (an evaluator of this family)");
         PairProjection<double> S3;
         for (auto ic:c.indices()) 
         {
@@ -384,7 +387,7 @@ public:
     virtual rmat_t  MakeKinetic(const Orbital_RKBS_IBS<double>& rkbs) const
     {
         auto& ea=dynamic_cast<const E&>(*this);
-        auto& eb=dynamic_cast<const E&>(rkbs); //The RKBS evaluator should be derived from the RKBL evaluator.
+        auto& eb=RequireFace<E>(rkbs, "Radial IrrepBasisSet::MakeKinetic", "the RKB small component (an evaluator of this family)"); //The RKBS evaluator should be derived from the RKBL evaluator.
         assert(ea.Getl()==eb.Getl());
         assert(ea.size()==eb.size());
         return Integrals_Kinetic<E>::MakeKinetic()/(2*c_light);
@@ -427,7 +430,7 @@ public:
 template <isHF_Evaluator E> ERI4 Orbital_ERI4_IBS<E>::MakeDirect(const BasisSet::Orbital_ERI4_IBS<double>& _c) const 
 {
     auto& a=dynamic_cast<const E&>(*this);
-    auto& c=dynamic_cast<const E&>(_c);
+    auto& c=RequireFace<E>(_c, "Radial IrrepBasisSet::MakeDirect", "the partner block (an evaluator of this family)");
     int la=a.Getl(), lc=c.Getl();
     assert(a.RadialType()==c.RadialType());
     size_t spanab=a.maxSpan(),spancd=c.maxSpan();
@@ -472,7 +475,7 @@ template <isHF_Evaluator E> ERI4 Orbital_ERI4_IBS<E>::MakeDirect(const BasisSet:
 template <isHF_Evaluator E> ERI4 Orbital_ERI4_IBS<E>::MakeExchange(const BasisSet::Orbital_ERI4_IBS<double>& _c) const 
 {
     auto& a=dynamic_cast<const E&>(*this);
-    auto& c=dynamic_cast<const E&>(_c);
+    auto& c=RequireFace<E>(_c, "Radial IrrepBasisSet::MakeExchange", "the partner block (an evaluator of this family)");
     assert(a.RadialType()==c.RadialType());
     size_t spanab=a.maxSpan(),spancd=c.maxSpan();
     size_t Na=a.size(), Nc=c.size();

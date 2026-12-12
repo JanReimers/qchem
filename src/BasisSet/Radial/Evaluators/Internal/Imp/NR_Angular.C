@@ -3,13 +3,14 @@ module qchem.BasisSet.Radial.Evaluators.Internal.NR_Angular;
 import std.compat;
 import qchem.BasisSet.Radial.Evaluators.Internal.AngularIntegrals;
 import qchem.Blaze;
+import qchem.FaceMissing;   // RequireFace: a required face, or a FaceMissing naming what, which, who and where
 
 namespace qchem::BasisSet::Radial::Evaluators
 {
 
 rvec11_t NR_Angular::DirectAk(const Evaluator& other) const
 {
-    const NR_Angular& o = dynamic_cast<const NR_Angular&>(other);
+    const NR_Angular& o = RequireFace<NR_Angular>(other, "NR_Angular", "the partner angular part");
     int la=Getl(), lc=o.Getl();
     const ivec_t& amls=mls, cmls=o.mls;
     size_t nac=amls.size()*cmls.size();
@@ -31,7 +32,7 @@ rvec11_t NR_Angular::DirectAk(const Evaluator& other) const
 
 rvec11_t NR_Angular::ExchangeAk(const Evaluator& other) const
 {
-    const NR_Angular& o = dynamic_cast<const NR_Angular&>(other);
+    const NR_Angular& o = RequireFace<NR_Angular>(other, "NR_Angular", "the partner angular part");
     int la=Getl(), lb=o.Getl();
     const ivec_t& amls=mls, bmls=o.mls;
     size_t nab=amls.size()*bmls.size();

@@ -54,6 +54,7 @@ import qchem.DegenerateFillReport;                   // the `choose` row for a k
 import qchem.Hamiltonian.Factory;
 import qchem.RunPolicy;
 import qchem.Structure.MeshFactory;   // MakeMeshMaker (the GPW block demands its cell's mesh maker, V-MESH-FACTORY §4.4)
+import qchem.FaceMissing;   // RequireFace: a required face, or a FaceMissing naming what, which, who and where
 
 namespace qchem
 {
@@ -942,7 +943,7 @@ void SolidCalculation::BuildPoint(std::shared_ptr<const SolidSetup> setup, const
 static ChargeDensity::LatticeSummedSet PeriodicA1Set(const RunOptions& o, const Structure& st)
 {
     if (o.vxcFit!=Hamiltonian::VxcFit::Auxiliary) return {};
-    const auto& cell=dynamic_cast<const UnitCell&>(st);   // the facade's concrete wiring: a solid's structure IS its cell
+    const auto& cell=RequireFace<UnitCell>(st, "SolidCalculation PeriodicA1Set", "the solid's structure");   // the facade's concrete wiring: a solid's structure IS its cell
     std::shared_ptr<const BasisSet::Real_BS> a1mol;
     try { a1mol.reset(BasisSet::Gaussian::FactoryFromFile("A1_exch.bsd", &cell)); }
     catch (const std::exception& e)

@@ -16,6 +16,7 @@ import qchem.Reporting;                         // the term's own [+U] line (pin
 import qchem.Vector3D;                          // norm(rvec3_t) -- the site match
 import qchem.Symmetry.Irrep;                    // Spin, SpinIrreps
 import qchem.Blaze;
+import qchem.FaceMissing;   // RequireFace: a required face, or a FaceMissing naming what, which, who and where
 
 namespace qchem::Hamiltonian
 {
@@ -747,16 +748,16 @@ void Hubbard_U::BuildGeometry(const cbs_t* bs) const
     // The mixed-aware walk (RealComplexPlan step 3c-2): the basis hands each block at its own scalar (a real TRIM block inside the
     // complex-faced set, every other block a Bloch block).  The pairs are geometry-fixed, so build them all now.
     bs->ForEachBlock([&]<class U>(size_t, const BasisSet::Orbital_1E_IBS<U>* b)
-        {Projector<U>(dynamic_cast<const BasisSet::Orbital_DFT_IBS<U,dcmplx>&>(*b));});
-    // The first block's selection (the shell layout is uniform across blocks), at the block's own scalar.
+        {Projector<U>(RequireFace<BasisSet::Orbital_DFT_IBS<U,dcmplx>>(*b, "Hubbard_U", "the orbital block"));});
+    // The first block's selection (the LMultiplet layout is uniform across blocks), at the block's own scalar.
     auto firstBlockSelection=[&]
     {
         std::optional<Selection> sel;
         bs->ForEachBlock([&](size_t i, const auto* b) {if (i==0) sel.emplace(Select(*b));});
         return *sel;
     };
-    // The site groups on the manifolds (increment 2): the shell layout is uniform across blocks, so the first
-    // block's shells give every manifold's representation.
+    // The site groups on the manifolds (increment 2): the LMultiplet layout is uniform across blocks, so the first
+    // block's LMultiplets give every manifold's representation.
     if (bs->GetNumIBS()>0 && itsEigenForm)
     {
         if (PseudoAtomic())
@@ -946,7 +947,7 @@ template <class U> hmat_t<U> Hubbard_U::MakeMatrixT(const tobs_t<U>* bs, const S
     // or a U/alpha write since) is a caller that skipped the refresh, a broken contract no caller can act on.
     if (id.IsNone() || !(id==itsRefreshedID))
         throw std::logic_error("Hubbard_U: block asked for a density the refresh did not see (RefreshForDensity first)");
-    const auto& orb=dynamic_cast<const BasisSet::Orbital_DFT_IBS<U,dcmplx>&>(*bs);
+    const auto& orb=RequireFace<BasisSet::Orbital_DFT_IBS<U,dcmplx>>(*bs, "Hubbard_U", "basis "+bs->GetID());
     const Spin chan = (itsGroup==SpinGroup::UnPolarized) ? Spin::None : s;
     auto it=itsChannels.find(chan);
     if (it==itsChannels.end())

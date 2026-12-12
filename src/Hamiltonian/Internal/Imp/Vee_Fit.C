@@ -9,6 +9,7 @@ import qchem.Diagnostics;                      // eh_trace (the first-order ener
 import qchem.Reporting;                        // report::Timed
 import qchem.BasisSet.Orbital_DFT_IBS;          // the block's DFT face (what the fitter's physics round takes)
 import qchem.BasisSet.Transition_DFT_IBS;       // the (k+q, k) pair's adjoint gather (the response, R3)
+import qchem.FaceMissing;   // RequireFace: a required face, or a FaceMissing naming what, which, who and where
 
 namespace qchem::Hamiltonian
 {
@@ -34,7 +35,7 @@ Vee_FitDunlap::~Vee_FitDunlap() = default;
 rsmat_t Vee_FitDunlap::MakeMatrix(const robs_t* bs,const Spin& s,DensityID id) const
 {
     RequireFitFor(id);   // a READ (V1.41 stage 2): the refresh fitted this density
-    return itsFit->Repulsion(dynamic_cast<const BasisSet::Orbital_DFT_IBS<double,double>&>(*bs));
+    return itsFit->Repulsion(RequireFace<BasisSet::Orbital_DFT_IBS<double,double>>(*bs, "Vee_Fit", "basis "+bs->GetID()));
 }
 
 // THE EAGER PHASE (R1.0h): fit ONCE, before the block loop, instead of on whichever block asked first.
@@ -79,7 +80,7 @@ template <class T> void Vee_Fit<T>::Fit(const ρ& cd) const
 template <class T> template <class U> hmat_t<U> Vee_Fit<T>::MakeBlock(const tobs_t<U>* bs, const Spin&, DensityID id) const
 {
     this->RequireFitFor(id);   // a READ (V1.41 stage 2): the refresh fitted this density
-    return itsFit->Repulsion(dynamic_cast<const BasisSet::Orbital_DFT_IBS<U,T>&>(*bs));
+    return itsFit->Repulsion(RequireFace<BasisSet::Orbital_DFT_IBS<U,T>>(*bs, "Vee_Fit", "basis "+bs->GetID()));
 }
 
 template <class T> void Vee_Fit<T>::RefreshForDensity(const ρ* cd) const

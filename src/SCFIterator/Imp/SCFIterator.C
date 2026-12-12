@@ -25,6 +25,7 @@ import qchem.ChargeDensity.Seed;   // SeedStrategy / MakeSeedDensity
 // that factory (CleanupCandidates V1.10b retires even that, by building the mixer above the iterator).
 
 import qchem.ElectronConfiguration;
+import qchem.FaceMissing;   // RequireFace: a required face, or a FaceMissing naming what, which, who and where
 
 using std::cout;
 using std::endl;
@@ -1480,7 +1481,7 @@ template <class T> std::optional<EnergyBreakdown> tSCFIterator<T>::TaylorEnergy(
     auto dD=out.MakeCopy();
     dD->Axpy(-1.0, *din);
     const FockAtDensity<T> F(H);
-    const double first=dynamic_cast<const tDM_CD<T>&>(*dD).DM_Contract(static_cast<const qchem::ChargeDensity::tStatic_CC<T>*>(&F));
+    const double first=RequireFace<tDM_CD<T>>(*dD, "SCFIterator (the first-order energy)", "the density step").DM_Contract(static_cast<const qchem::ChargeDensity::tStatic_CC<T>*>(&F));
     eb.Add("FirstOrder", first, EnergyRole::Potential);   // NAMED: the Taylor step from E[D_in] to E_T, never a term of E_KS
     eb.AddDiagnostic("TaylorStep", std::sqrt(dD->Dot(*dD)));   // ‖D_out - D_in‖_F: the expansion step the remainder is second order in
     return eb;

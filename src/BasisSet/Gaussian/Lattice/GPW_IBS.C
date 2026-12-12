@@ -38,6 +38,7 @@ export import qchem.BasisSet.Gaussian.Lattice.RasterLadder;  // GpwRasterLadder 
 import qchem.Symmetry;                            // sym_t (the Bloch irrep)
 import qchem.Structure;                           // Structure (Create*FitBasisSet arg)
 import qchem.Types;
+import qchem.FaceMissing;   // RequireFace: a required face, or a FaceMissing naming what, which, who and where
 
 export namespace qchem::BasisSet::Gaussian
 {
@@ -101,7 +102,7 @@ public:
     //! A Bloch sum per AO keeps the AO's shell layout, so the molecular block's answer IS this block's.
     virtual std::vector<Symmetry::Molecule::AoLMultiplet> GetAoLMultiplets() const override
     {
-        const auto& src=dynamic_cast<const BasisSet::AoLMultipletSource&>(GPW_Evaluator::MolecularBlock());
+        const auto& src=RequireFace<BasisSet::AoLMultipletSource>(GPW_Evaluator::MolecularBlock(), "GPW_IBS", "its molecular block");
         return src.GetAoLMultiplets();
     }
     //! \copydoc BasisSet::OrbitalImageSource::OrbitalImage
@@ -120,7 +121,7 @@ public:
     //! is the molecular block's integral, so forward -- the Bloch phase and the image sum are deliberately absent.
     virtual BasisSet::ERI4Block BareCoulomb(const std::vector<size_t>& cols) const override
     {
-        const auto& src=dynamic_cast<const BasisSet::BareCoulombSource&>(GPW_Evaluator::MolecularBlock());
+        const auto& src=RequireFace<BasisSet::BareCoulombSource>(GPW_Evaluator::MolecularBlock(), "GPW_IBS", "its molecular block");
         return src.BareCoulomb(cols);
     }
     //! \copydoc BasisSet::AtomCentredOverlapSource::MakeAtomCentredOverlap

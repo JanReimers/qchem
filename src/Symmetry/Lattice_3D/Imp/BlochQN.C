@@ -3,6 +3,7 @@ module;
 #include <cassert>
 module qchem.Symmetry.Lattice_3D.BlochQN;
 import std.compat;
+import qchem.FaceMissing;   // RequireFace: a required face, or a FaceMissing naming what, which, who and where
 
 namespace qchem::Symmetry::Lattice_3D {
 
@@ -104,14 +105,14 @@ bool MeshShift::Couples(const qchem::Symmetry::Symmetry& bra, const qchem::Symme
 
 bool IsShiftOf(const qchem::Symmetry::Symmetry& kq, const qchem::Symmetry::Symmetry& k, const MeshShift& q)
 {
-    return dynamic_cast<const BlochQN&>(kq).IsShiftOf(dynamic_cast<const BlochQN&>(k), q);
+    return RequireFace<BlochQN>(kq, "BlochQN", "the k-point label").IsShiftOf(RequireFace<BlochQN>(k, "BlochQN", "the k-point label"), q);
 }
 Outcome<std::vector<MeshShift>,std::string> CommensurateShifts(const qchem::Symmetry::Symmetry& anyK, ivec3_t Nq)
 {
-    return dynamic_cast<const BlochQN&>(anyK).CommensurateShifts(Nq);
+    return RequireFace<BlochQN>(anyK, "BlochQN", "the k-point label").CommensurateShifts(Nq);
 }
 
 rvec3_t Getk(const sym_t& s)                     {return Getk(*s.get());}
-rvec3_t Getk(const qchem::Symmetry::Symmetry& s) {return dynamic_cast<const BlochQN&>(s).Getk();}
+rvec3_t Getk(const qchem::Symmetry::Symmetry& s) {return RequireFace<BlochQN>(s, "BlochQN", "the k-point label").Getk();}
 
 } // namespace qchem::Symmetry::Lattice_3D

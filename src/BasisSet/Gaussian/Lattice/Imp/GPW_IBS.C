@@ -260,12 +260,12 @@ template <class T> hmat_t<T> tGPW_IBS<T>::MakeSetOverlap(const BasisSet::AtomCen
 // the seam is what lets the fit grid diverge (the deferred GGA Vxc densification) without touching these.
 template <class T> PairProjection<dcmplx> tGPW_IBS<T>::MakeRepulsion3C(const cFIT_CD_ABS& c) const
 {
-    const auto& grid = dynamic_cast<const PlaneWave::PW_Grid_Evaluator&>(c);   // throws bad_cast on a non-grid fit basis (loud)
+    const auto& grid = RequireFace<PlaneWave::PW_Grid_Evaluator>(c, "GPW_IBS (an integral against a fit basis)", "the fit basis (a plane-wave grid)");   // throws bad_cast on a non-grid fit basis (loud)
     return GPW_Evaluator::Repulsion3CTensor(std::make_shared<const PlaneWave::PW_Grid_Evaluator>(grid));
 }
 template <class T> PairProjection<dcmplx> tGPW_IBS<T>::MakeOverlap3C(const cFIT_SF_ABS& c) const
 {
-    const auto& grid = dynamic_cast<const PlaneWave::PW_Grid_Evaluator&>(c);
+    const auto& grid = RequireFace<PlaneWave::PW_Grid_Evaluator>(c, "GPW_IBS (an integral against a fit basis)", "the fit basis (a plane-wave grid)");
     return GPW_Evaluator::Overlap3CTensor(std::make_shared<const PlaneWave::PW_Grid_Evaluator>(grid));
 }
 
@@ -285,28 +285,28 @@ template <class T> ΔGq_Map tGPW_IBS<T>::TransitionRepulsion(const cFIT_CD_ABS& 
                                                             const mat_t<dcmplx>& dD, const rvec3_t& q) const
 {
     CheckTransitionPair(bra, dD.rows(), dD.columns());
-    const auto& grid=dynamic_cast<const PlaneWave::PW_Grid_Evaluator&>(c);   // as MakeRepulsion3C (throws: loud)
+    const auto& grid=RequireFace<PlaneWave::PW_Grid_Evaluator>(c, "GPW_IBS (an integral against a fit basis)", "the fit basis (a plane-wave grid)");   // as MakeRepulsion3C (throws: loud)
     return GPW_Evaluator::TransitionRepulsionField("R|"+c.BasisSetID(), grid, dD, q);
 }
 template <class T> mat_t<dcmplx> tGPW_IBS<T>::TransitionPotential(const cFIT_CD_ABS& c, const BasisSet::Transition_DFT_IBS& bra,
                                                                   const ΔGq_Map& V) const
 {
     CheckTransitionPair(bra, this->GetNumFunctions(), this->GetNumFunctions());
-    const auto& grid=dynamic_cast<const PlaneWave::PW_Grid_Evaluator&>(c);
+    const auto& grid=RequireFace<PlaneWave::PW_Grid_Evaluator>(c, "GPW_IBS (an integral against a fit basis)", "the fit basis (a plane-wave grid)");
     return GPW_Evaluator::TransitionPotentialField("R|"+c.BasisSetID(), grid, V);
 }
 template <class T> cvec_t tGPW_IBS<T>::TransitionOnGrid(const cFIT_SF_ABS& c, const BasisSet::Transition_DFT_IBS& bra,
                                                         const mat_t<dcmplx>& dD, const rvec3_t& q) const
 {
     CheckTransitionPair(bra, dD.rows(), dD.columns());
-    const auto& grid=dynamic_cast<const PlaneWave::PW_Grid_Evaluator&>(c);
+    const auto& grid=RequireFace<PlaneWave::PW_Grid_Evaluator>(c, "GPW_IBS (an integral against a fit basis)", "the fit basis (a plane-wave grid)");
     return GPW_Evaluator::TransitionRawField("O|"+c.BasisSetID(), grid, dD, q);
 }
 template <class T> mat_t<dcmplx> tGPW_IBS<T>::TransitionGridAdjoint(const cFIT_SF_ABS& c, const BasisSet::Transition_DFT_IBS& bra,
                                                                     const cvec_t& v, const rvec3_t& q) const
 {
     CheckTransitionPair(bra, this->GetNumFunctions(), this->GetNumFunctions());
-    const auto& grid=dynamic_cast<const PlaneWave::PW_Grid_Evaluator&>(c);
+    const auto& grid=RequireFace<PlaneWave::PW_Grid_Evaluator>(c, "GPW_IBS (an integral against a fit basis)", "the fit basis (a plane-wave grid)");
     return GPW_Evaluator::TransitionRawAdjoint("O|"+c.BasisSetID(), grid, v, q);
 }
 

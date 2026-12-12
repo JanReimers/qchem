@@ -181,7 +181,7 @@ Projections FiniteIrrepCD::Project(const BasisSet::PairProjector<double>& p) con
     // <ab|c> tensor.  This method used to fetch that tensor itself (Repulsion3C(fbs).dense) and loop over
     // it here, while the fitter looped over the same borrowed array for the adjoint -- two callers on one
     // tensor, agreeing by convention; both now come off the one object the fitter built.
-    const auto& orb=dynamic_cast<const BasisSet::Orbital_DFT_IBS<double,double>&>(*this->itsBasisSet);
+    const auto& orb=RequireFace<BasisSet::Orbital_DFT_IBS<double,double>>(*this->itsBasisSet, "IrrepCD", "its orbital block");
     return p.Forward(orb).Forward(this->itsDensityMatrix);   // <rho|c> = Sum_ab D_ab <ab|c>, per block
 }
 
@@ -465,7 +465,7 @@ template <class T> bool IrrepCD_Core<T>::JoinFold(const BasisSet::PairProjector<
                                                     std::vector<BasisSet::FoldBlockD>& Ds) const
 {
     if (IsZero()) return false;   // my Project answers the projector's own zero; nothing to collocate
-    const auto& orb=dynamic_cast<const BasisSet::Orbital_DFT_IBS<T,dcmplx>&>(*itsBasisSet);   // as Project: an abstract face of my block
+    const auto& orb=RequireFace<BasisSet::Orbital_DFT_IBS<T,dcmplx>>(*itsBasisSet, "IrrepCD", "its orbital block");   // as Project: an abstract face of my block
     BasisSet::FoldBlockRef o; BasisSet::FoldBlockD d;
     if constexpr (std::is_same_v<T,double>) { o.real =&orb; d.real =&itsDensityMatrix; }
     else                                    { o.bloch=&orb; d.bloch=&itsDensityMatrix; }
@@ -504,7 +504,7 @@ template <class T> Projections IrrepCD_Core<T>::Project(const BasisSet::PairProj
     // the 3c-3 real TRIM block, which is exactly why the face carries both axes.  The SECOND cast that
     // used to stand here -- picking the fit basis's face for this scalar -- is gone: the FITTER holds the
     // handles now, so overload resolution on the block type does that job at compile time.
-    const auto& orb=dynamic_cast<const BasisSet::Orbital_DFT_IBS<T,dcmplx>&>(*itsBasisSet);
+    const auto& orb=RequireFace<BasisSet::Orbital_DFT_IBS<T,dcmplx>>(*itsBasisSet, "IrrepCD", "its orbital block");
     // TWO STEPS, AND THEY ARE DIFFERENT VERBS DESPITE THE SHARED NAME -- one SELECTS an operator, the
     // other APPLIES it:
     //
@@ -759,7 +759,7 @@ template <class Leaf> bool FactoredRho<Leaf>::JoinFold(const BasisSet::PairProje
                                                          std::vector<BasisSet::FoldBlockD>& Ds) const
 {
     if (this->IsZero()) return false;
-    const auto& o=dynamic_cast<const BasisSet::Orbital_DFT_IBS<T,dcmplx>&>(*this->itsBasisSet);
+    const auto& o=RequireFace<BasisSet::Orbital_DFT_IBS<T,dcmplx>>(*this->itsBasisSet, "IrrepCD", "its orbital block");
     if (p.Forward(o).FactorPays()) return false;   // my Project may take the factored path: it stays my own call
     return Leaf::JoinFold(p, blocks, Ds);
 }
@@ -768,7 +768,7 @@ template <class Leaf> Projections FactoredRho<Leaf>::Project(const BasisSet::Pai
 {
     if (this->IsZero()) return p.Zero();   // as IrrepCD_Core::Project
     {   // A forward with no native factored path wants D itself: no factorisation, no rebuilt L L^dagger (MatrixForward::FactorPays).
-        const auto& o=dynamic_cast<const BasisSet::Orbital_DFT_IBS<T,dcmplx>&>(*this->itsBasisSet);
+        const auto& o=RequireFace<BasisSet::Orbital_DFT_IBS<T,dcmplx>>(*this->itsBasisSet, "IrrepCD", "its orbital block");
         if (!p.Forward(o).FactorPays()) return Leaf::Project(p);
     }
 
@@ -812,7 +812,7 @@ template <class Leaf> Projections FactoredRho<Leaf>::Project(const BasisSet::Pai
     // ONE integral, TWO representations of D (2026-08-23).  Which form this density holds -- and whether
     // the rank pays -- is decided HERE, where the factor and its memo live; the contraction against
     // <delta_g|chi_i chi_j> is the BASIS's, exactly as the full quadratic form above is.
-    const auto& orb=dynamic_cast<const BasisSet::Orbital_DFT_IBS<T,dcmplx>&>(*this->itsBasisSet);
+    const auto& orb=RequireFace<BasisSet::Orbital_DFT_IBS<T,dcmplx>>(*this->itsBasisSet, "IrrepCD", "its orbital block");
     // The same two steps as ProjectOnto above, with D in FACTORED form \f$D=LL^\dagger\f$ (L thin,
     // \f$n\times r\f$):
     //     \f$ \rho_a \;=\; \sum_{ij}[LL^\dagger]_{ij}\,\langle f_a|\chi_i\chi_j\rangle

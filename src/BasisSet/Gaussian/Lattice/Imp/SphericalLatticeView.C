@@ -22,6 +22,7 @@ import qchem.Math.Angular;                    // Math::SphericalLMultiplet / Mon
 import qchem.Structure;
 import qchem.UnitCell;
 import qchem.Blaze;
+import qchem.FaceMissing;   // RequireFace: a required face, or a FaceMissing naming what, which, who and where
 
 namespace qchem::BasisSet::Gaussian::PG_Spherical
 {
@@ -169,7 +170,7 @@ public:
     //! columns touch, carried through \f$T\f$ on all four indices (exact -- no fit, no lattice sum).
     virtual BasisSet::ERI4Block BareCoulomb(const std::vector<size_t>& cols) const override
     {
-        const auto& src=dynamic_cast<const BasisSet::BareCoulombSource&>(*itsObs);
+        const auto& src=RequireFace<BasisSet::BareCoulombSource>(*itsObs, "SphericalLatticeView", "the viewed orbital block");
         std::vector<size_t> cart;                                   // the inner components these columns touch
         for (size_t s : cols) for (const auto& [c,t] : itsTnz[s]) if (std::find(cart.begin(),cart.end(),c)==cart.end()) cart.push_back(c);
         rmat_t Tsub(cart.size(), cols.size(), 0.0);
@@ -180,7 +181,7 @@ public:
     }
     virtual std::vector<AoLMultiplet> GetAoLMultiplets() const override
     {
-        const auto& src=dynamic_cast<const BasisSet::AoLMultipletSource&>(*itsObs);
+        const auto& src=RequireFace<BasisSet::AoLMultipletSource>(*itsObs, "SphericalLatticeView", "the viewed orbital block");
         const std::vector<AoLMultiplet> inner=src.GetAoLMultiplets();
         std::vector<AoLMultiplet> out; out.reserve(inner.size());
         size_t col=0;

@@ -167,11 +167,11 @@ bool SymmetryAdapted_IBS::CanAssembleProjectors(const SpeciesProjectorSet& ps) c
 }
 rsmat_t SymmetryAdapted_IBS::MakeSpeciesFieldMatrix(const Structure* st, const SpeciesRadialField& f, FieldRange r) const
 {
-    return Transform(dynamic_cast<const Orbital_PP_IBS<double>&>(*itsRaw).MakeSpeciesFieldMatrix(st,f,r));
+    return Transform(RequireFace<Orbital_PP_IBS<double>>(*itsRaw, "SymmetryAdapted_IBS", "the raw basis").MakeSpeciesFieldMatrix(st,f,r));
 }
 rsmat_t SymmetryAdapted_IBS::MakeProjectorMatrix(const Structure* st, const SpeciesProjectorSet& ps) const
 {
-    return Transform(dynamic_cast<const Orbital_PP_IBS<double>&>(*itsRaw).MakeProjectorMatrix(st,ps));
+    return Transform(RequireFace<Orbital_PP_IBS<double>>(*itsRaw, "SymmetryAdapted_IBS", "the raw basis").MakeProjectorMatrix(st,ps));
 }
 
 // --- d/dR (GeometryOptimizationPlan §13.2; lane B 2026-11-09) --------------------------------------------------
@@ -325,7 +325,7 @@ static Outcome<rvec3vec_t,AD::NoGradient> PairERI4(const SymmetryAdapted_IBS& se
         return NoGeometryDerivativeYet<rvec3vec_t>("a symmetry-adapted (SALC) block against a partner it cannot fold into its AO space, or "
                                                    "over a raw basis with no ERI pullback", what);
     rsmat_t Dao_b=blazem::zero<double>(self.AODimension());
-    dynamic_cast<const WholeSystemFock_IBS<double>&>(*other).AddAODensity(Dao_b, Db);   // the partner uses its OWN columns
+    RequireFace<WholeSystemFock_IBS<double>>(*other, "SymmetryAdapted_IBS", "the raw basis").AddAODensity(Dao_b, Db);   // the partner uses its OWN columns
     return exchange ? rawHF->MakeExchangePullback(Dao_a, Dao_b, rawHF, st) : rawHF->MakeDirectPullback(Dao_a, Dao_b, rawHF, st);
 }
 Outcome<rvec3vec_t,AD::NoGradient> SymmetryAdapted_IBS::MakeDirectPullback(const rsmat_t& Da, const rsmat_t& Db, const Orbital_HF_IBS<double>* other,

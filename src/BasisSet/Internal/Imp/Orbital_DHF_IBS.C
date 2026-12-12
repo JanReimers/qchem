@@ -96,7 +96,7 @@ template <class T> ERI4 Orbital_RKB_HF_IBS_Imp<T>::MakeDirect  (const Orbital_ER
 {
     // V1.10: ask the PARTNER to build against our large component, rather than casting it to the concrete
     // Imp and taking its itsRKBL.  Abstract->abstract, and nothing private leaves either object.
-    auto& c=dynamic_cast<const Orbital_RKB_Pair<T>&>(_c);
+    auto& c=RequireFace<Orbital_RKB_Pair<T>>(_c, "Orbital_DHF_IBS", "the partner Dirac block");
     auto aLhf=&RequireFace<Orbital_ERI4_IBS<T>>(itsRKBL, "Orbital_DHF_IBS::MakeDirect", "the RKB large component");
     ERI4 LLLL=c.MakeDirectAgainstL(*aLhf);
     // ERI4 LLSS=itsRKBL->MakeDirect(*c->itsRKBS); 
@@ -117,7 +117,7 @@ template <class T> ERI4 Orbital_RKB_HF_IBS_Imp<T>::MakeExchange(const Orbital_ER
 {
     // V1.10: ask the PARTNER to build against our large component, rather than casting it to the concrete
     // Imp and taking its itsRKBL.  Abstract->abstract, and nothing private leaves either object.
-    auto& c=dynamic_cast<const Orbital_RKB_Pair<T>&>(_c);
+    auto& c=RequireFace<Orbital_RKB_Pair<T>>(_c, "Orbital_DHF_IBS", "the partner Dirac block");
     auto aLhf=&RequireFace<Orbital_ERI4_IBS<T>>(itsRKBL, "Orbital_DHF_IBS::MakeExchange", "the RKB large component");
     ERI4 LLLL=c.MakeExchangeAgainstL(*aLhf);
     // ERI4 LLSS=itsRKBL->MakeDirect(*c->itsRKBS); 

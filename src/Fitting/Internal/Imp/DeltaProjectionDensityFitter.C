@@ -3,6 +3,7 @@
 module qchem.Fitting.Internal.DeltaProjectionDensityFitter;
 import std.compat;
 import qchem.Blaze;   // hmat_t operator+ (the adjoint sum); the interface needs only qchem.Types
+import qchem.FaceMissing;   // RequireFace: a required face, or a FaceMissing naming what, which, who and where
 
 namespace qchem::Fitting
 {
@@ -105,7 +106,7 @@ const DeltaProjectionDensityFitter::Block& DeltaProjectionDensityFitter::BlockFo
     std::lock_guard<std::mutex> lock(itsCacheLock.m);
     return *itsBlocks.GetOrFill(orb.Instance(), [&]   // by the block's INSTANCE, as DeltaDensityFitter
     {
-        const auto& ovlFace=dynamic_cast<const BasisSet::Integrals_Overlap3C<double,double>&>(*itsFitBasis);
+        const auto& ovlFace=RequireFace<BasisSet::Integrals_Overlap3C<double,double>>(*itsFitBasis, "DeltaProjectionDensityFitter", "the fit basis");
         const auto* pc=dynamic_cast<const BasisSet::PointCoulomb<double>*>(&orb);   // abstract -> abstract, as the XC sampler's
         if (!pc || !pc->CanPointCoulomb())
             throw std::logic_error("DeltaProjectionDensityFitter: the orbital block "+orb.Name()+" gives no point-charge Coulomb integrals "
