@@ -24,6 +24,7 @@ import qchem.Structure;
 import qchem.Mesh;                              // qcMesh::Mesh/MeshParams (the XC quadrature the terms integrate on)
 import qchem.Symmetry.Lattice_3D.Fold;          // Fold + SymmetrizeValues (the Becke rho star-average, §6a W1)
 import qchem.Symmetry.Irrep;                    // Irrep: the Phi-table key (spatial block identity)
+import qchem.Symmetry.BlockedMatrix;            // tBlockedMatrix: the NL per-l diagnostic blocks (DM_ContractBlocks)
 
 export namespace qchem::Hamiltonian
 {
@@ -177,7 +178,7 @@ private:
     //! GPW_NL_PER_L=1 diagnostic (doc/SphericalLatticePlan.md I0): the per-angular-channel KB blocks,
     //! l -> (block Irrep -> block), filled lazily by MakeMatrix and contracted per l in GetEnergy so the
     //! \f$E_{NL}^{(l)}\f$ decomposition prints beside the lumped \c EenNL.  Empty when the knob is off.
-    mutable std::map<int,std::map<Irrep,chmat_t>> itsByL;
+    mutable std::map<int,tBlockedMatrix<dcmplx>> itsByL;
     mutable std::set<Irrep>                             itsByLSeen;   //!< irrep blocks already decomposed
     qchem::LazyLock                                     itsByLLock;   //!< the bank is filled from concurrent Fock blocks
 };

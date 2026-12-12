@@ -187,10 +187,10 @@ public:
     virtual std::unique_ptr<const TermLinearisation<double>> Linearise(const rbs_t* wholeBasis, const ρ* D0) const override;
 protected:
     //! The one operation that distinguishes Coulomb from exchange: scatter the \a sweep operand across the
-    //! canonical irrep pairs into the zeroed per-irrep blocks \a X (one per irrep, in the operand's walk order).
+    //! canonical irrep pairs into the zeroed per-irrep blocks \a X (one per SPATIAL irrep, keyed by it: V-BLOCKED-MATRIX step B).
     //! It takes the narrow HF face -- the ONLY thing the scatter consumes -- so the SAME call serves a ground-
     //! state density and a transition density (doc/LinearResponsePlan.md §3c: the J/K chain is not duplicated).
-    virtual void   AccumulateAll(std::vector<rsmat_t>& X,const ChargeDensity::tHF_System_CD<double>& sweep) const=0;
+    virtual void   AccumulateAll(tBlockedMatrixBuilder<double>& X,const ChargeDensity::tHF_System_CD<double>& sweep) const=0;
     //! \name THE SPIN AXIS (V1.37 step 3) -- two questions, answered by the concrete term, that used to
     //! be answered by WHICH TYPE it was (Vee / Vxc(-1/2) / two Vxc(-1) inside a VxcPol).
     //!@{
@@ -207,31 +207,31 @@ protected:
     const rDM_CD*  DensityFor(const ρ* cd, const Spin& s) const;
     //! The blocks the refresh built for \a cd and spin \a s (a CacheSpin): a READ, for \c GetMatrix and \c GetEnergy.  THROWS if
     //! the refresh never saw \a cd (a caller that skipped \c RefreshForDensity).
-    const std::map<Irrep,rsmat_t>& RefreshedBlocks(DensityID id, const Spin& s) const;
+    const tBlockedMatrix<double>& RefreshedBlocks(DensityID id, const Spin& s) const;
 
     mutable const rbs_t* itsWholeBasis=nullptr;    //!< whole basis (latched by the first Fock refresh; stable across the run)
     //! The J (Coulomb) or K (exchange) per-irrep blocks of ONE spin: accumulated (over irreps) and contracted
     //! (over that spin's D) for the density ID'd by \c version.  Keyed by the block's spatial Irrep
-    //! (\c GetIrrep(Spin::None)), already scaled.
+    //! (\c GetIrrep(Spin::None)), already scaled, each a \c ReadOnly share (GetMatrix hands one out: V-CACHED-TABLE-RETURN closed).
     struct Blocks
     {
         size_t version=size_t(-1);   //!< the operand's serial (a ground-state density, or a transition density for the response)
         DensityID id=DensityID(static_cast<const ρ*>(nullptr));   //!< a ground-state density's identity (GetMatrix's check)
-        std::map<Irrep,rsmat_t> jk;
+        tBlockedMatrix<double> jk;
     };
     mutable std::map<Spin,Blocks> itsJKs;          //!< one Blocks per CacheSpin this run asks for
 private:
     //! Latch the composite basis on first use; THROW on a changed one, or on a null one before any latch.
     void LatchWholeBasis(const rbs_t* wholeBasis) const;
     //! Contract \a cd into the whole-system blocks for spin \a s (a CacheSpin) if stale for this density (the refresh's body).
-    const std::map<Irrep,rsmat_t>& ContractAll(const ρ* cd, const Spin& s) const;
+    const tBlockedMatrix<double>& ContractAll(const ρ* cd, const Spin& s) const;
     //! The response blocks of CacheSpin \a s for \a delta (its \a s channel through the HF sweep face), contracted into \a slot.
     void ContractResponse(Blocks& slot, const ChargeDensity::TransitionDensity<double>& delta, const Spin& s) const;
     class HF_Linearisation;   //!< the linearisation (stateless: J and K are linear); Imp/HF_HT.C
     class HF_Response;        //!< one δ's response J/K blocks, per CacheSpin; Imp/HF_HT.C
     //! THE ONE CONTRACTION BODY: scatter \a sweep (identified by \a version) into \a slot for spin \a s, unless
     //! \a slot already holds that version.  Every entry -- the Fock build, the energy, a response -- comes here.
-    const std::map<Irrep,rsmat_t>& Contract(Blocks& slot, const ChargeDensity::tHF_System_CD<double>& sweep,
+    const tBlockedMatrix<double>& Contract(Blocks& slot, const ChargeDensity::tHF_System_CD<double>& sweep,
                                                   size_t version, const Spin& s) const;
 };
 
@@ -245,7 +245,7 @@ public:
     virtual void          GetEnergy(EnergyBreakdown&,const rDM_CD* cd ) const override;
     virtual std::ostream& Write    (std::ostream&) const override;
 protected:
-    virtual void          AccumulateAll(std::vector<rsmat_t>& X,const ChargeDensity::tHF_System_CD<double>& sweep) const override;
+    virtual void          AccumulateAll(tBlockedMatrixBuilder<double>& X,const ChargeDensity::tHF_System_CD<double>& sweep) const override;
     // Coulomb sees the TOTAL density and ignores the channel: one set of blocks serves every spin.
     virtual Spin          CacheSpin (const Spin&) const override {return Spin::None;}
     virtual double        Scale(const Spin&) const override {return 1.0;}
@@ -272,7 +272,7 @@ public:
     virtual void           GetEnergy(EnergyBreakdown&,const rDM_CD* cd ) const override;
     virtual std::ostream&  Write    (std::ostream&) const override;
 protected:
-    virtual void          AccumulateAll(std::vector<rsmat_t>& X,const ChargeDensity::tHF_System_CD<double>& sweep) const override;
+    virtual void          AccumulateAll(tBlockedMatrixBuilder<double>& X,const ChargeDensity::tHF_System_CD<double>& sweep) const override;
     virtual Spin          CacheSpin (const Spin& s) const override {return s;}          // same-spin: per channel
     virtual double        Scale(const Spin& s) const override {return s==Spin::None ? -0.5 : -1.0;}
 };

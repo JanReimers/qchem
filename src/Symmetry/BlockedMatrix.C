@@ -168,6 +168,44 @@ private:
     map_t itsBlocks;
 };
 
+//! \brief THE ASSEMBLY SIDE: mutable blocks keyed by irrep, written in place (a Fock sum, an HF scatter), then frozen into a
+//! \c tBlockedMatrix<T> whose blocks are \c ReadOnly (the \c VecBuilder pattern; the ruling's "assembled by a builder").
+//!
+//! A missing irrep THROWS (no default insert), as does a repeated one: an accumulator writes only into blocks its owner created.
+template <class T> class tBlockedMatrixBuilder
+{
+public:
+    using block_t = hmat_t<T>;
+    //! Add \a irr's block and return it for in-place work.  THROWS if \a irr is already held.
+    block_t& Insert(const Irrep& irr, block_t&& block)
+    {
+        auto [i, fresh]=itsBlocks.emplace(irr, std::move(block));
+        if (!fresh) throw std::logic_error("tBlockedMatrixBuilder::Insert: irrep "+irr.Label()+" is already held");
+        return i->second;
+    }
+    //! \a irr's block, writable.  THROWS, naming the irrep, if it is not held.
+    block_t& operator[](const Irrep& irr)
+    {
+        auto i=itsBlocks.find(irr);
+        if (i==itsBlocks.end()) throw std::logic_error("tBlockedMatrixBuilder::operator[]: no block for irrep "+irr.Label());
+        return i->second;
+    }
+    bool   Has  (const Irrep& irr) const {return itsBlocks.contains(irr);}
+    size_t size ()                 const {return itsBlocks.size();}
+    //! Scale every block in place.
+    tBlockedMatrixBuilder& operator*=(double s) {for (auto& [irr, b] : itsBlocks) b*=s; return *this;}
+    //! The finished blocks, each moved into \c ReadOnly storage (no element copied); the builder is left empty.
+    tBlockedMatrix<T> Freeze() &&
+    {
+        tBlockedMatrix<T> out;
+        for (auto& [irr, b] : itsBlocks) out.Insert(irr, std::move(b));
+        itsBlocks.clear();
+        return out;
+    }
+private:
+    std::map<Irrep, block_t> itsBlocks;
+};
+
 //! \brief Both scalars' blocks of one run: real (\c hmat_t<double>) and complex (\c hmat_t<dcmplx>), an irrep in EXACTLY ONE map
 //! (a solid's TRIM k blocks are real, its general k complex; a molecule's or an atom's are all real).
 //!

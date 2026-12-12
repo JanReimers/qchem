@@ -22,10 +22,10 @@ ReadOnly<rsmat_t> Dynamic_HF_HT_Imp::GetMatrix(const robs_t* bs,const Spin& s,De
     if (!wholeBasis || wholeBasis!=itsWholeBasis)
         throw std::runtime_error("HF term: GetMatrix's composite basis is not the one the refresh latched (a null one, or "
                                  "RefreshForDensity(wholeBasis, cd) was skipped).");
-    // A COPY of the block (O(n^2), beside the O(n^4) build), not a share: the blocks sit by value in the map the energy pass hands to
-    // the hub's DM_ContractBlocks(const std::map<Irrep,hmat_t>&), so sharing them would change that face too (V-CACHED-TABLE-RETURN
-    // batch 3, listed for a ruling).
-    return ReadOnly<rsmat_t>(rsmat_t(RefreshedBlocks(id, CacheSpin(s)).at(bs->GetIrrep(Spin::None))));
+    // A SHARE of the refreshed block, no copy: the energy pass hands the same ReadOnly blocks to the hub's DM_ContractBlocks
+    // (V-BLOCKED-MATRIX step B, user 2026-12-12; closes V-CACHED-TABLE-RETURN).  The next refresh rebinds, never rewrites.  An absent
+    // irrep THROWS, as .at() did.
+    return RefreshedBlocks(id, CacheSpin(s))[bs->GetIrrep(Spin::None)];
 }
 
 // THE GROUND-STATE REFRESH (V1.41 stage 2, ruling 2026-11-07): every block GetMatrix and GetEnergy will read, built here.  The spin
@@ -37,7 +37,7 @@ void Dynamic_HF_HT_Imp::RefreshForDensity(const rbs_t* wholeBasis, const ρ* cd)
     for (const Spin& s : ChargeDensity::SpinIrrepsOf(cd)) ContractAll(cd, CacheSpin(s));
 }
 
-const std::map<Irrep,rsmat_t>& Dynamic_HF_HT_Imp::RefreshedBlocks(DensityID id, const Spin& s) const
+const tBlockedMatrix<double>& Dynamic_HF_HT_Imp::RefreshedBlocks(DensityID id, const Spin& s) const
 {
     auto it=itsJKs.find(s);
     if (id.IsNone() || it==itsJKs.end() || !(it->second.id==id) || it->second.jk.empty())
@@ -85,7 +85,7 @@ public:
         const auto it=itsBlocks.find(itsTerm.CacheSpin(s));
         if (it==itsBlocks.end())
             throw std::runtime_error("HF term: a spin-polarized block asked for its channel of a transition density that does not resolve spin.");
-        return rmat_t(it->second.jk.at(bra->GetIrrep(Spin::None)));
+        return rmat_t(it->second.jk[bra->GetIrrep(Spin::None)].Ref());   // the response face returns by value; an absent irrep THROWS
     }
 private:
     const Dynamic_HF_HT_Imp& itsTerm;
@@ -123,7 +123,7 @@ void Dynamic_HF_HT_Imp::ContractResponse(Blocks& slot, const ChargeDensity::Tran
 // One (density, spin) contraction: the density's CacheSpin channel, presented through its HF sweep face.
 // \a s is a CacheSpin: None for a spin-blind operator (one set of blocks for the run), Up/Down for a
 // per-channel one -- so a polarized exchange keeps K_up and K_dn side by side under one density serial.
-const std::map<Irrep,rsmat_t>& Dynamic_HF_HT_Imp::ContractAll(const ρ* cd, const Spin& s) const
+const tBlockedMatrix<double>& Dynamic_HF_HT_Imp::ContractAll(const ρ* cd, const Spin& s) const
 {
     Blocks& b=itsJKs[s];
     if (cd->Version()==b.version && !b.jk.empty()) return b.jk;   // already current: skip the channel lookup too
@@ -138,27 +138,17 @@ const std::map<Irrep,rsmat_t>& Dynamic_HF_HT_Imp::ContractAll(const ρ* cd, cons
     return jk;
 }
 
-const std::map<Irrep,rsmat_t>& Dynamic_HF_HT_Imp::Contract(Blocks& b, const ChargeDensity::tHF_System_CD<double>& sweep,
+const tBlockedMatrix<double>& Dynamic_HF_HT_Imp::Contract(Blocks& b, const ChargeDensity::tHF_System_CD<double>& sweep,
                                                                  size_t version, const Spin& s) const
 {
     assert(itsWholeBasis);
     if (version==b.version && !b.jk.empty()) return b.jk;   // already current for this operand
-    std::vector<const robs_t*> obs;                          // the whole basis's per-irrep blocks
-    std::vector<rsmat_t>      X;                            // one zeroed block per irrep (same order as obs)
+    tBlockedMatrixBuilder<double> X;                         // one zeroed block per SPATIAL irrep of the whole basis, keyed by it
     for (auto* ob:itsWholeBasis->Iterate<robs_t>())
-    {
-        obs.push_back(ob);
-        X.push_back(blazem::zero<double>(ob->GetNumFunctions()));
-    }
-    AccumulateAll(X,sweep);                                 // canonical-pair scatter (diagonal + off-diagonal)
-    const double w=Scale(s);
-    b.jk.clear();
-    for (size_t k=0;k<obs.size();++k)
-    {
-        if (w!=1.0) X[k]*=w;                                // no-op multiply skipped for Coulomb (w==1)
-        if (!b.jk.emplace(obs[k]->GetIrrep(Spin::None), std::move(X[k])).second)
-            throw std::logic_error("HF term: two blocks of the whole basis carry the same Irrep -- the per-irrep J/K map cannot key them");
-    }
+        X.Insert(ob->GetIrrep(Spin::None), blazem::zero<double>(ob->GetNumFunctions()));   // a repeated irrep THROWS
+    AccumulateAll(X,sweep);                                 // canonical-pair scatter (diagonal + off-diagonal), each block by its irrep
+    if (const double w=Scale(s); w!=1.0) X*=w;              // no-op multiply skipped for Coulomb (w==1)
+    b.jk=std::move(X).Freeze();                             // ReadOnly storage: a GetMatrix share taken earlier keeps its old block
     b.version=version;
     return b.jk;
 }

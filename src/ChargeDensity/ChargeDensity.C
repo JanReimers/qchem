@@ -11,6 +11,7 @@ export import qchem.BasisSet.PairProjector;   // the one projection face a densi
 export import qchem.Fitting.FunctionFitter;   // the scalar fitter faces this hub's consumers reach through it (no hub
                                               // declaration names it since V-ONE-OF-N 3c: trimming it is a follow-up)
 export import qchem.Math.ReadOnly;    // ReadOnly<M>: the cached blocks' owning read-only return (V-CACHED-TABLE-RETURN batch 3)
+export import qchem.Symmetry.BlockedMatrix;   // tBlockedMatrix / its builder: the irrep-keyed blocks DM_ContractBlocks and the HF sweeps take (V-BLOCKED-MATRIX step B, user 2026-12-12)
 import qchem.ChargeDensity.Types;
 
 export namespace qchem::ChargeDensity
@@ -68,10 +69,12 @@ public:
     virtual ~tHF_System_CD() = default;
     //! Whole-system HF Coulomb via the ERI4 bra-ket symmetry \f$J(i,j)=J(j,i)^\mathsf{T}\f$
     //! (doc/ERI4Rework.md \S4/\S5.4): one loop over canonical pairs \f$k\le l\f$ feeds BOTH Fock blocks,
-    //! so \f$J(j,i)\f$ is never built or stored.  \a Jall is one block per irrep, pre-zeroed by the caller.
-    virtual void AccumulateDirectAll  (std::vector<hmat_t<T>>& Jall) const=0;
+    //! so \f$J(j,i)\f$ is never built or stored.  \a Jall holds one block per irrep, keyed by its SPATIAL irrep
+    //! (\c GetIrrep(Spin::None)) and pre-zeroed by the caller: each density block scatters into ITS irrep's block, never a
+    //! position (V-BLOCKED-MATRIX step B, user 2026-12-12).  A missing key THROWS.
+    virtual void AccumulateDirectAll  (tBlockedMatrixBuilder<T>& Jall) const=0;
     //! Exchange analogue.  Exchange is SAME-SPIN, so the whole-system build runs per single-spin density.
-    virtual void AccumulateExchangeAll(std::vector<hmat_t<T>>& Kall) const=0;
+    virtual void AccumulateExchangeAll(tBlockedMatrixBuilder<T>& Kall) const=0;
     //! THE PULLBACKS of the two sweeps (GeometryOptimizationPlan §13.2), at this fixed density, over EVERY ordered pair of its blocks
     //! (a, b): F[A] = Σ_ab Σ D^a_ij D^b_kl ∂(ij|kl)/∂R_A = ∂Tr(D J[D])/∂R_A (Coulomb), and the same with the exchange tensor,
     //! ∂Tr(D K[D])/∂R_A.  Exchange is same-spin, so its caller hands it ONE spin channel's density (or the folded RHF total).  The basis
@@ -453,13 +456,14 @@ public:
     //! d/dε beside it (CellHalf_Design §5; user ruling §6.2): Σ over this density's blocks of the client's per-block virial.  For E = Tr(D M)
     //! at fixed D this IS ∂E/∂ε (channel A); for W and the overlap it is the Pulay term's.
     virtual rmat3d_t DM_Virial(const tStatic_VC<T>*, const Structure* st) const=0;
-    //! Energy contraction of THIS density against a per-irrep Fock-block map (keyed by each block's spatial
-    //! \c Irrep, i.e. \c GetIrrep(Spin::None); user ruling 2026-11-12):
+    //! Energy contraction of THIS density against per-irrep Fock blocks (keyed by each block's spatial
+    //! \c Irrep, i.e. \c GetIrrep(Spin::None); user ruling 2026-11-12; a \c tBlockedMatrix of \c ReadOnly shares since
+    //! V-BLOCKED-MATRIX step B, user 2026-12-12, so the HF term hands over its cached blocks with no copy):
     //! \f$\sum_i \mathrm{sum}(D_i \odot B_i^\mathsf{T}) = \mathrm{Tr}(D\,B)\f$.  The whole-system DUAL of
     //! AccumulateDirectAll -- lets a whole-system term (HF Coulomb/exchange) take its energy from its own
     //! cached blocks WITHOUT a per-irrep GetMatrix round-trip through DM_Contract.  Every density
     //! implements it, including the periodic path (PW_Hartree contracts its long-range blocks here).
-    virtual double DM_ContractBlocks(const std::map<Irrep,hmat_t<T>>&) const=0;
+    virtual double DM_ContractBlocks(const tBlockedMatrix<T>&) const=0;
 
     // The exact-exchange (HF) accumulators are NOT here any more -- see tHF_System_CD / tHF_Pair_CD
     // below (V1.6).  They were four asserting defaults on this general face, which every concrete family

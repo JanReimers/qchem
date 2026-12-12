@@ -205,6 +205,7 @@ export import qchem.BasisSet.PairProjection;
 export import qchem.BasisSet.PairProjector;
 export import qchem.Fitting.FunctionFitter;
 export import qchem.Math.ReadOnly;
+export import qchem.Symmetry.BlockedMatrix;
 namespace qchem::ChargeDensity {
     inline size_t NextDensityVersion();
     class Lineage {
@@ -217,8 +218,8 @@ namespace qchem::ChargeDensity {
     template <class T> class tHF_System_CD {
     public:
         virtual ~tHF_System_CD() = default;
-        virtual void AccumulateDirectAll (std::vector<hmat_t<T>>& Jall) const=0;
-        virtual void AccumulateExchangeAll(std::vector<hmat_t<T>>& Kall) const=0;
+        virtual void AccumulateDirectAll (tBlockedMatrixBuilder<T>& Jall) const=0;
+        virtual void AccumulateExchangeAll(tBlockedMatrixBuilder<T>& Kall) const=0;
         virtual rvec3vec_t DirectPullback (const Structure* st) const=0;
         virtual rvec3vec_t ExchangePullback(const Structure* st) const=0;
     };
@@ -326,7 +327,7 @@ namespace qchem::ChargeDensity {
         virtual double DM_Contract(const tDynamic_CC<T>*,const tDM_CD<T>*) const=0;
         virtual rvec3vec_t DM_Pullback(const tStatic_PC<T>*, const Structure* st) const=0;
         virtual rmat3d_t DM_Virial(const tStatic_VC<T>*, const Structure* st) const=0;
-        virtual double DM_ContractBlocks(const std::map<Irrep,hmat_t<T>>&) const=0;
+        virtual double DM_ContractBlocks(const tBlockedMatrix<T>&) const=0;
         virtual const BasisSet::WholeSystemFock_IBS<T>* WholeSystemFock() const;
         virtual void AddAODensity(hmat_t<T>& Dao) const;
     };

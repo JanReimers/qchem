@@ -170,3 +170,23 @@ TEST(BlockedMatrix, AnIrrepLivesInExactlyOneScalarsMap)
     EXPECT_NEAR(Tr(m, n), want, 1e-12*std::abs(want));
     EXPECT_NEAR(m.SquaredNorm(), m.Of<double>().SquaredNorm()+m.Of<dcmplx>().SquaredNorm(), 0.0);
 }
+
+// THE BUILDER: blocks written in place by irrep (an accumulator's scatter), scaled, then frozen into ReadOnly blocks with no copy.
+TEST(BlockedMatrix, ABuilderAccumulatesByIrrepAndFreezes)
+{
+    tBlockedMatrixBuilder<double> b;
+    b.Insert(p_up, blazem::zeroH<double>(2));
+    b.Insert(s_up, blazem::zeroH<double>(3));
+    b[s_up](0,1)+=1.5;   // the Hermitian partner follows
+    b[p_up](1,1)+=2.0;
+    b[s_up](0,1)+=0.5;
+    EXPECT_THROW(b[d_up], std::logic_error);
+    EXPECT_THROW(b.Insert(s_up, blazem::zeroH<double>(3)), std::logic_error);
+    b*=3.0;
+    const tBlockedMatrix<double> m=std::move(b).Freeze();
+    EXPECT_EQ(b.size(), 0u);
+    EXPECT_EQ(m.size(), 2u);
+    EXPECT_EQ(m[s_up](1,0), 6.0);
+    EXPECT_EQ(m[p_up](1,1), 6.0);
+    EXPECT_EQ(m[s_up](0,0), 0.0);
+}
