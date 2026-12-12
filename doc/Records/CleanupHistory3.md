@@ -2329,3 +2329,30 @@ One visible change: the report SEQUENCE.  The Hartree fit basis is now built aft
 
 **Sweep.**  Short tier 2319/2319; `anchordiff --tol 1e-10` vs lane G's eri4sph short log: 0 moved of 2295.  RelChecked allTests rc 0.
 Log `~/Code/qchem6-runs/anchors/lane-g-pwcompose_short.log`.
+
+## V-NO-SHELL ✅ (lane G 2026-12-12, lane-g-pwcompose 62b9ec633)
+
+The row as it stood:
+
+> | **V-NO-SHELL** (user 2026-12-07, after asking what "shell" means in "routing works per shell, not per primitive": *"Today the one word 'shell' covers both.' right that is why I had to ask for a definition.  SO the highest priority is to get two (or three?) clear and distinct names ... If 'shell' means 2 or more different things in other codes and the literature ... then maybe we refuse to use that term at all!"*; names RULED the same day: *"yes those are exactly what I was looking for.  They are very clear to me."*) | "Shell" means at least four things (libcint: one contraction of one l on one site, all m; Pople/Gaussian "SP shell" = CP2K "set": an exponent set shared across l; atomic physics: an n shell; "closed/open shell": a spin state), and our code uses it for several at once.  The cost: the GPW collocation routed by SHELL pair (its sharpest primitives) where the grid unit is the PRIMITIVE pair, so every contracted MOLOPT pair landed on the finest level (LiCoO₂: 291,132 cubes on 60³, 18× the points; lane S 2026-12-07, fixed separately). **THE FIVE NAMES (ruled):** `Primitive` (one Gaussian r^l e^{−αr²}: grids, screening); `PrimitivePair` (product of two, p = α+β: grid level routing and collocation); `ExponentSet` (one α_k list shared by several contractions on a site: grid batching, basis files); `Contraction` (one radial function Σ c_k e^{−α_k r²}: basis files, an integral evaluator's internal batching); `LMultiplet` (the 2l+1 / Cartesian functions of one l and one radial function on one site: symmetry, angular algebra).  **A SIXTH (user 2026-12-07, *"I like 'NLManifold' it is very specific."*):** `NLManifold` (the orbitals of one (n,l) on one site, an occupation manifold: atomic configurations, Hubbard sites, shell occupations / subshell capacities).  **SEVENTH and EIGHTH (user 2026-12-07, *"Yes those names are fine."*):** `RadialSphere` (the mesh points at one radius about a site: Mesh `OnShell`, RasterPilotBall `LnShell`) and `CoordinationSphere` (the neighbours of a site at one distance: Lattice `GetDistances(NumShells)`, `SiteEnvironmentRotations`).  "Shell" is REFUSED in identifiers; "closed-/open-shell" may stay in prose only (code says `Unpolarized` / `Polarized`). | Rename campaign, mechanical, ONE concept per commit (readers, libcint glue `ShellDesc`, `ShellTrim`, symmetry `AoShell`, the lattice basis, PG_Cart `ContractedShell`, tests; ~100 files, some on the BasisSet hub: snapshot commits cite this ruling); a lint (ctest) that fails on a new identifier containing "Shell"; new code uses the five names now.  Owner lane G after the ReadOnly batches · this row |
+
+**What landed.**  The identifiers went first (lane G 2026-12-07/08, V-NO-SHELL 5/n..15/n, `BasisShells` -> `BasisContractions`,
+`GeneralContractions` -> `LContractionGroups`, `RelL` -> `RelativisticLPair`), with `scripts/audit-no-shell` as ctest `NoShellAudit`
+(identifiers only, comments and strings exempt, no other exemption).  Lane S then did the PG_LibCint prose (97f859653).  62b9ec633 did
+the remaining PROSE, ~1100 lines in 226 files, each "shell" read in context and named for its concept:
+- LMultiplet: the AO layouts, LMultiplet pairs / quartets in the evaluators and the symmetry reps;
+- Contraction: basis-file entries, the conditioning what-if (`ContractionConditioning`), core "shells" of a .bsd;
+- ExponentSet: valgen's and the Gaussian94 importer's shared-exponent sets;
+- NLManifold: atomic configurations ("subshell" too), Hubbard physics ("shell-averaged U" -> "manifold-averaged U");
+- RadialSphere / CoordinationSphere / "image layer": the mesh radii, neighbour distances, the lattice-sum layers.
+"ATOM SHELL CONVENTION" (the BlochQN degeneracy rule) reads "ATOM NLMANIFOLD CONVENTION" in all five places.  Stale code names in prose
+were fixed on the way (`Shells()`, `scatterShell`, `Dshell()`, `MakeShellConditioning`, `AddShells`).  A token check confirmed no code
+changed outside comments and string literals; messages that a test matches moved with the test (ForceFacade's "site-LMultiplet").
+KEPT on purpose: closed-/open-shell states, the Unix shell, quoted libcint / Gaussian94 vocabulary ("SP shell", "shell header"), quoted
+OpenWork row titles, the D-CONTRACTED-SHELL tag, and the data names in the remainder.
+
+**Remainder (in the stub).**  Names that are DATA, so a rename needs an alias or a re-bank: the saved-state fingerprint keys `basis.shell*`
+(the vendored states in `decks/states/` carry them), the report keys `shellPairs` / `shells` and the `"shell what-if"` run id, `valgen --shell`.
+
+**Sweep.**  Short tier 2319/2319; `anchordiff --tol 1e-10` vs the pwcompose short log: 0 moved of 2295.  RelChecked allTests rc 0.
+Log `~/Code/qchem6-runs/anchors/lane-g-noshell_short.log`.
