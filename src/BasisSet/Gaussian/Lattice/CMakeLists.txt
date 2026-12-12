@@ -18,6 +18,7 @@ target_sources(qcGaussian_BS PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FIL
     SphericalLatticeView.C
     GPW_Evaluator.C
     GPW_IBS.C
+    CellImages.C         # the GPW lattice-image mode alone, so naming it does not import GPW_IBS (D-BUILD-BLAST)
     RasterLadder.C       # the GPW raster ladder as ONE object, shared by every block of a point (V-BS-RASTER)
 )
 target_include_directories(qcGaussian_BS SYSTEM PRIVATE ${QCHEM_BLAZE_DIR})   # third-party headers: Blaze's own warnings stay out of our log (D-BLAZE-NOT-SYSTEM)

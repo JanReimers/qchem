@@ -12,6 +12,7 @@
 // external pseudopotential are NOT mixed in yet -- they are later increments.
 export module qchem.BasisSet.Gaussian.Lattice.GPW_IBS;
 import std.compat;
+export import qchem.BasisSet.Gaussian.Lattice.CellImages;   // CellImages: the lattice-image mode the ctor takes (its own module, D-BUILD-BLAST)
 export import qchem.BasisSet.BasisCache;   // a block's constructor takes its parent's cache (IntegralCacheOwnershipPlan S3a)
 export import qchem.BasisSet.FunctionLabels;   // AoLMultipletLabels (the usage heat map's function labels)
 import qchem.BasisSet.Gaussian.Lattice.GPW_Evaluator;  // GPW_Evaluator (base subobject) -- NOT re-exported (internal)
@@ -45,14 +46,6 @@ export namespace qchem::BasisSet::Gaussian
 // that satisfies the LATTICE spec structurally, without inheriting from the plane-wave engine.
 static_assert(Lattice::isLattice_1E_Evaluator <GPW_Evaluator>, "GPW_Evaluator must satisfy isLattice_1E_Evaluator");
 static_assert(Lattice::isLattice_DFT_Evaluator<GPW_Evaluator>, "GPW_Evaluator must satisfy isLattice_DFT_Evaluator");
-
-//! \brief The lattice-image MODE.  \c Periodic (the default): every lattice sum is an
-//! \f$\varepsilon\f$-CONVERGED SERIES enumerated internally per shell pair -- THERE IS NO CUT in r SPACE
-//! direction and no radius parameter exists (user pin; doc/Pins.md pin 1).  \c HomeCellOnly: the
-//! FINITE-molecule configuration (no images anywhere; 1E == the finite matrices, KB bra = the raw home
-//! orbital) -- what the finite==lattice box gates compare against.  An \c enum \c class so a stray numeric
-//! argument can never silently select a mode.
-enum class CellImages { Periodic, HomeCellOnly };
 
 //! \brief GPW basis for a single k-point: periodic Gaussians on a lattice.  Built from a molecular
 //! Gaussian basis (over the cell's atoms) + the cell.
