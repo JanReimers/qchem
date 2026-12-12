@@ -47,10 +47,16 @@ struct RestartRefusal
         Format,       //!< a qchem state of a format version this build does not read
         Kind,         //!< a state of another KIND of calculation (a molecule's state offered to an atom run)
         Mismatch,     //!< a REFUSE-class fingerprint entry differs (details name every one)
-        Realness      //!< a COMPLEX saved block restarting into a REAL block whose D is not real
+        Realness,     //!< a COMPLEX saved block restarting into a REAL block whose D is not real
+        //! The STATE is usable, but a policy refused to BUILD this run from it (a resource refusal such as RunRasterMemory on a machine
+        //! smaller than the one that saved it, a term outside its rigorous range, ...): \c policy names the row.  A caller cannot fall
+        //! back to a fresh seed here, since the same build would be refused (OpenWork "The restart and view doors carry a
+        //! RunRasterMemory refusal as an EXCEPTION", lane B 2026-12-11).
+        RunRefused
     };
     Why         why = Why::Unreadable;
     std::string details;
+    std::string policy;   //!< \c RunRefused only: the refusing policy row's name (as \c BuildRefusal::policy), empty otherwise
 };
 
 //! \brief What identifies a run to a saved state, in the two classes the file header explains.  Plain named arrays: each entry is

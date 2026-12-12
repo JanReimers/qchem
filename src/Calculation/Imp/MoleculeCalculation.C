@@ -1202,6 +1202,7 @@ MoleculeCalculation::Restart(const std::string& path, std::shared_ptr<const Mole
 Outcome<std::unique_ptr<MoleculeCalculation>, RestartRefusal>
 MoleculeCalculation::PrepareRestart(const std::string& path, std::shared_ptr<const MoleculeSetup> setup, const SCFParams& scf,
                                     Observer onIteration)
+try
 {
     using O=Outcome<std::unique_ptr<MoleculeCalculation>, RestartRefusal>;
     namespace rpt = qchem::report;
@@ -1255,9 +1256,15 @@ MoleculeCalculation::PrepareRestart(const std::string& path, std::shared_ptr<con
     c->itsPrepared=true;
     return O::Ok(std::move(c));
 }
+catch (const policy::Refused& r)   // a policy refused to BUILD this run from a usable state (RestartRefusal::Why::RunRefused)
+{
+    std::cout<<"[molecule restart] REFUSED ("<<path<<"): "<<r.what()<<std::endl;
+    return Outcome<std::unique_ptr<MoleculeCalculation>, RestartRefusal>::Fail(RestartRefusal{RestartRefusal::Why::RunRefused, r.what(), r.Name()});
+}
 
 Outcome<std::unique_ptr<StateView>, RestartRefusal>
 MoleculeCalculation::ViewState(const std::string& path, std::shared_ptr<const MoleculeSetup> setup)
+try
 {
     using O=Outcome<std::unique_ptr<StateView>, RestartRefusal>;
     namespace rpt = qchem::report;
@@ -1290,6 +1297,11 @@ MoleculeCalculation::ViewState(const std::string& path, std::shared_ptr<const Mo
     const auto* down=qchem::ChargeDensity::ChannelOf(rho.get(), Spin::Down);
     if (!up || !down) up=down=nullptr;   // an unpolarized state resolves no channel: m is the zero field
     return O::Ok(std::make_unique<StateView>(std::move(c), saved.TakeValue(), judged.TakeValue(), std::move(blocks), std::move(rho), up, down));
+}
+catch (const policy::Refused& r)   // a policy refused to BUILD this run from a usable state (RestartRefusal::Why::RunRefused)
+{
+    std::cout<<"[molecule view] REFUSED ("<<path<<"): "<<r.what()<<std::endl;
+    return Outcome<std::unique_ptr<StateView>, RestartRefusal>::Fail(RestartRefusal{RestartRefusal::Why::RunRefused, r.what(), r.Name()});
 }
 
 //====================================================================================================

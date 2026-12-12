@@ -1972,6 +1972,7 @@ SolidCalculation::PrepareGeometryRestart(const std::string& path, std::shared_pt
 Outcome<std::unique_ptr<SolidCalculation>, RestartRefusal>
 SolidCalculation::PrepareRestartAs(const std::string& path, std::shared_ptr<const SolidSetup> setup, const SCFParams& params,
                                    Observer onIteration, bool adopt, bool geometry)
+try
 {
     // A GEOMETRY CLIENT's restart (a resumed relax, pin 31): the setup as PrepareGeometryPoint makes it (the rigorous pilot start, the Becke
     // mesh that follows the atoms), then the saved state's grids adopted onto it -- its rung too -- so the point resumes exactly as it ran.
@@ -2020,6 +2021,11 @@ SolidCalculation::PrepareRestartAs(const std::string& path, std::shared_ptr<cons
     c->itsImp->accOpts.ladderStartOnGDM=c->itsImp->setup->accParams.ladderStartOnGDM;
     if (exact && !adopt) c->itsImp->resumedFrom=state.summary.energy;   // the first Converge reports the resumed energy beside it
     return O::Ok(std::move(c));
+}
+catch (const policy::Refused& r)   // a policy refused to BUILD this run from a usable state (RestartRefusal::Why::RunRefused)
+{
+    std::cout<<"[solid restart] REFUSED ("<<path<<"): "<<r.what()<<std::endl;
+    return Outcome<std::unique_ptr<SolidCalculation>, RestartRefusal>::Fail(RestartRefusal{RestartRefusal::Why::RunRefused, r.what(), r.Name()});
 }
 
 Outcome<std::unique_ptr<SolidCalculation>, RestartRefusal>
@@ -2122,6 +2128,7 @@ rvec3vec_t PhaseProbe(const UnitCell& cell)
 
 Outcome<std::unique_ptr<StateView>, RestartRefusal>
 SolidCalculation::ViewState(const std::string& path, std::shared_ptr<const SolidSetup> setup)
+try
 {
     using O=Outcome<std::unique_ptr<StateView>, RestartRefusal>;
     auto saved=ReadSolidState(path);
@@ -2164,6 +2171,11 @@ SolidCalculation::ViewState(const std::string& path, std::shared_ptr<const Solid
     std::vector<StateBlock> blocks=c->StateBlocks(false);
     return O::Ok(std::make_unique<StateView>(std::move(c), saved.TakeValue(), judged.TakeValue(), std::move(blocks), std::move(rho.rho), rho.up, rho.down,
                                              std::move(crystal)));
+}
+catch (const policy::Refused& r)   // a policy refused to BUILD this run from a usable state (RestartRefusal::Why::RunRefused)
+{
+    std::cout<<"[solid view] REFUSED ("<<path<<"): "<<r.what()<<std::endl;
+    return Outcome<std::unique_ptr<StateView>, RestartRefusal>::Fail(RestartRefusal{RestartRefusal::Why::RunRefused, r.what(), r.Name()});
 }
 
 
