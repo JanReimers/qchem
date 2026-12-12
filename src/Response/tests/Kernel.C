@@ -29,6 +29,7 @@
 #include <string>
 #include "forward.H"
 import qchem.Hamiltonian.Factory;
+import qchem.Hamiltonian.Internal.Terms;   // Vee_HF / Vee_Response: the read-before-refresh gate asks a term directly (tests may cheat)
 import qchem.BasisSet.Gaussian.Point.Factory;
 import qchem.ChargeDensity.Factory;                   // IrrepCD_Factory, RhoRoute
 import qchem.CompositeCD;
@@ -217,6 +218,42 @@ void AnalyticHF_EqualsFD(SpinGroup g)
 
 TEST(ResponseKernel, HF_AnalyticEqualsFiniteDifference_UnPol) {AnalyticHF_EqualsFD(SpinGroup::UnPolarized);}
 TEST(ResponseKernel, HF_AnalyticEqualsFiniteDifference_Pol)   {AnalyticHF_EqualsFD(SpinGroup::Polarized);}
+
+//! THE RESPONSE READ IS A READ (V-RESPONSE-STATE stage 1, lane H 2026-12-12).  A term's response GetMatrix runs CONCURRENTLY over
+//! block pairs after the response phase (tResponse_HT::RefreshForDensity), so a δ that phase did not refresh must THROW -- it used to
+//! re-run the refresh in the read (Vee_Response) or re-contract into the slot (HF), a hidden write under the kernel's pair loop.
+TEST(ResponseKernel, AResponseReadBeforeItsRefreshThrows)
+{
+    auto st=Water();
+    std::unique_ptr<BasisSet::Real_BS> bs(BasisSet::Gaussian::Factory(BasisSet::Gaussian::BasisSetData::DZVP, st.get()));
+    std::mt19937 rng(20261212);
+    auto dD1=Blocks(*bs, SpinGroup::UnPolarized, [&](size_t n){return RandomSymmetric(n, rng, 1.0);});
+    auto dD2=Blocks(*bs, SpinGroup::UnPolarized, [&](size_t n){return RandomSymmetric(n, rng, 1.0);});
+    auto rule=std::make_shared<Symmetry::Invariant>();
+    auto d1=ChargeDensity::AO_TransitionDensity_Factory<double>(AsTransition(dD1), rule);
+    auto d2=ChargeDensity::AO_TransitionDensity_Factory<double>(AsTransition(dD2), rule);
+    const auto* ob=dD1.front().bs;
+
+    const Hamiltonian::Vee_HF J;
+    const Hamiltonian::tResponse_HT<double>& r=J;
+    EXPECT_THROW((void)r.GetMatrix(ob, ob, Spin::None, *d1), std::logic_error) << "a read with no response phase at all";
+    r.RefreshForDensity(bs.get(), nullptr, *d1);
+    EXPECT_NO_THROW((void)r.GetMatrix(ob, ob, Spin::None, *d1)) << "the refreshed δ reads";
+    EXPECT_THROW((void)r.GetMatrix(ob, ob, Spin::None, *d2), std::logic_error) << "a δ the phase did not refresh (a stale slot)";
+
+    // Vee_Response checks the δ's serial before it touches a block, so a stub δ (no G+q face, no blocks) is enough to ask it.
+    struct StubDelta : ChargeDensity::TransitionDensity<dcmplx>
+    {
+        std::shared_ptr<const Symmetry::SelectionRule> Coupling() const override {return std::make_shared<Symmetry::Invariant>();}
+        size_t Version() const override {return 7;}
+        const TransitionDensity* Channel(const Spin&) const override {return this;}
+    };
+    const Hamiltonian::Vee_Response vr(nullptr);
+    // The MESSAGE, not just the type: the old read re-ran the refresh, which also throws on this null fit basis -- for the wrong reason.
+    std::string why;
+    try {(void)vr.GetMatrix(nullptr, nullptr, Spin::None, StubDelta{});} catch (const std::logic_error& e) {why=e.what();}
+    EXPECT_NE(why.find("did not refresh"), std::string::npos) << "Vee_Response: a read with no response phase must refuse as such; got: " << why;
+}
 
 //! A dynamic term with no response capability makes MakeResponseKernel THROW, naming it (ruling Q2) -- the
 //! molecular LDA Hamiltonian until R2 gives its fitted Coulomb/XC terms the face.

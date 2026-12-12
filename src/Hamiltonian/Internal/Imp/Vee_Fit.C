@@ -130,7 +130,10 @@ void Vee_Response::RefreshForDensity(const cbs_t*, const ρ*, const TransitionDe
 
 mat_t<dcmplx> Vee_Response::GetMatrix(const cobs_t* bra, const cobs_t* ket, const Spin&, const TransitionDensity<dcmplx>& delta) const
 {
-    if (delta.Version()!=itsDeltaVersion) RefreshForDensity(nullptr, nullptr, delta);
+    // A READ (the concurrency contract on RefreshForDensity): a miss THROWS, as the XC response does -- refreshing here, under the kernel's
+    // concurrent pair loop, would be a hidden write (V-RESPONSE-STATE stage 1).
+    if (delta.Version()!=itsDeltaVersion)
+        throw std::logic_error("Vee_Response: GetMatrix for a transition density the response phase did not refresh");
     auto* k=dynamic_cast<const BasisSet::Transition_DFT_IBS*>(ket);   // abstract -> abstract
     auto* b=dynamic_cast<const BasisSet::Transition_DFT_IBS*>(bra);
     if (!k || !b) throw std::logic_error("Vee_Response: the response needs Transition_DFT_IBS (collocating) blocks");

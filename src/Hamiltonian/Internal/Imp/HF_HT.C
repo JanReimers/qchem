@@ -79,7 +79,12 @@ rmat_t Dynamic_HF_HT_Imp::GetMatrix(const robs_t* bra, const robs_t* ket, const 
     if (bra->BasisSetID()!=ket->BasisSetID())
         throw std::logic_error("HF term: a response on a (bra != ket) block pair -- q != 0 / symmetry-lowering "
                                "HF response is not implemented (doc/LinearResponsePlan.md: R1 is q = 0)");
-    return rmat_t(ContractResponse(delta, CacheSpin(s)).at(bra->GetIrrep(Spin::None)));
+    // A READ (the concurrency contract on RefreshForDensity): the response phase filled this spin's blocks for δ.  A miss THROWS -- it
+    // never contracts here, which under the kernel's concurrent pair loop would be a hidden write (V-RESPONSE-STATE stage 1).
+    const auto it=itsResponseJKs.find(CacheSpin(s));
+    if (it==itsResponseJKs.end() || it->second.version!=delta.Version() || it->second.jk.empty())
+        throw std::logic_error("HF term: GetMatrix for a transition density the response phase did not refresh");
+    return rmat_t(it->second.jk.at(bra->GetIrrep(Spin::None)));
 }
 
 const std::map<Irrep,rsmat_t>& Dynamic_HF_HT_Imp::ContractResponse(const ChargeDensity::TransitionDensity<double>& delta,
