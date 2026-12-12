@@ -22,6 +22,7 @@ import qchem.BasisSet.Transition_DFT_IBS;    // the (k+q, k) pair faces the tran
 import qchem.Mesh.Quadrature;                 // qcMesh::Mesh (the cVxc_DFT engine's quadrature mesh)
 import qchem.Reporting;                       // Timed (the setup/scf timing ledger)
 import qchem.Blaze;
+import qchem.FaceMissing;   // RequireFace: a required face, or a FaceMissing naming what, which, who and where
 
 
 namespace qchem::ChargeDensity
@@ -95,8 +96,7 @@ rvec_t PairDensitySampler::SampleOne(const ρ* cd, bool& isRaw) const
     RequireRawForCusp(cd, isRaw, BallHoldsPairs(*itsFitBasis));
     if (!isRaw)
     {
-        auto* ge=dynamic_cast<const BasisSet::G_RasterTransform*>(itsFitBasis.get());
-        assert(ge && "PairDensitySampler: the BALL route needs the fit basis's raster transforms");
+        auto* ge=&RequireFace<BasisSet::G_RasterTransform>(itsFitBasis.get(), "PairDensitySampler (the BALL route)", "the fit basis");
         rho=ge->RhoOnGrid(cd->Project(*itsRhoProjector).GMap());   // ρ̃ from the density's own projection
     }
     return rho;
@@ -283,9 +283,8 @@ void PairDensitySampler::Refresh(const ρ* cd) const
 // (sum f)*Omega/N summation order, which the periodic energies are pinned to at 10 digits.
 const BasisSet::G_RasterTransform& PairDensitySampler::Raster() const
 {
-    auto* ge=dynamic_cast<const BasisSet::G_RasterTransform*>(itsFitBasis.get());
-    assert(ge && "PairDensitySampler: the pair route's fit basis is raster-backed by construction "
-                 "(MakeDensitySampler selects this strategy on exactly that capability)");
+    // Raster-backed by construction (MakeDensitySampler selects this strategy on exactly that capability).
+    auto* ge=&RequireFace<BasisSet::G_RasterTransform>(itsFitBasis.get(), "PairDensitySampler (the pair route)", "the fit basis");
     return *ge;
 }
 double PairDensitySampler::Integrate(const rvec_t& f) const {return Raster().Integral(f);}

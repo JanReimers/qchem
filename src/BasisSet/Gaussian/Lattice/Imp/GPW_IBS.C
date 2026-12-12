@@ -13,6 +13,7 @@ import qchem.Symmetry.Lattice_3D.SpaceGroup; // DirectOp {W|τ} (the ctor's IBZ 
                                             // (qcMolecule_BS is BasisSet-family, so it may peek at qcBasisSet Internal)
 import qchem.BasisSet.PlaneWave.Evaluators;  // PlaneWave::PW_Grid_Evaluator (the fit basis IS-A one; cross-cast target)
 import qchem.BasisSet.PlaneWave.PlaneWaveFit_IBS;
+import qchem.FaceMissing;   // RequireFace: a required face, or a FaceMissing naming what, which, who and where
 
 namespace qchem::BasisSet::Gaussian
 {
@@ -224,8 +225,8 @@ template <class T> std::map<int,hmat_t<T>> tGPW_IBS<T>::MakeProjectorMatrixByL(c
 {
     // Diagnostic face (doc/SphericalLatticePlan.md I0): built on demand, uncached like its siblings -- its consumer
     // (the Ven_PP_NonLocal per-l energy print) caches the result term-side for the run's lifetime.
-    auto* sepR=dynamic_cast<const SpeciesProjectorSet_R*>(&nl);
-    assert(sepR && "GPW MakeProjectorMatrixByL: the projector set must provide the real-space radial face (SpeciesProjectorSet_R)");
+    auto* sepR=&RequireFace<SpeciesProjectorSet_R>(nl, "GPW MakeProjectorMatrixByL", "the projector set",
+                                                    "state a pseudopotential with a real-space projector form (HGH/GTH)");
     std::map<int,hmat_t<T>> out;
     for (auto& [l,m] : GPW_Evaluator::MakeSeparablePPByL(cl, *sepR)) out.emplace(l, Lattice::ToScalar<T>(m));
     return out;

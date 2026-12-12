@@ -4,6 +4,7 @@ module;
 module qchem.BasisSet.Internal.SymmetryAdapted_IBS;
 import std.compat;
 import qchem.Blaze;          // trans, submatrix, matrix/vector ops
+import qchem.FaceMissing;   // FaceMissing: the HF partner fold needs the raw basis's HF face
 
 namespace qchem::BasisSet
 {
@@ -107,7 +108,8 @@ rsmat_t SymmetryAdapted_IBS::PairAOFock(const rsmat_t& Dcd, const Orbital_HF_IBS
     auto* ws = dynamic_cast<const WholeSystemFock_IBS<double>*>(bs_cd);
     if (!ws) throw std::runtime_error("SymmetryAdapted_IBS: the HF partner basis has no whole-system Fock "
                                       "face, so its density block cannot be folded up to the AO space.");
-    assert(itsRawHF);
+    if (!itsRawHF) throw FaceMissing(DemangledName(typeid(*this)), "an HF raw basis (Orbital_HF_IBS<double>)",
+                                     "SymmetryAdapted_IBS::MakeFockFromPartner", itsLabel);
     rsmat_t Dao = blazem::zero<double>(AODimension());
     ws->AddAODensity(Dao, Dcd);              // Dao = O_cd D_cd O_cd^T -- the partner uses its OWN columns
     return MakeAOFock(Dao, exchange);

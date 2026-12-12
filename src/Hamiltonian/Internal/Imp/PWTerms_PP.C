@@ -17,12 +17,19 @@ import qchem.BasisSet.Orbital_DFT_IBS;         // cast bs UP to the reciprocal-s
 import qchem.BasisSet.Orbital_PP_IBS;             // cast bs ACROSS to the species-field integral service (Ven_PP_*)
 import qchem.Fitting.FunctionFitter;        // Fitting::Factory (both PW fitters) + ProjectedDensity_G / ProjectedScalar_R
 import qchem.Structure;                       // Structure::G0Background() -- the G=0 alignment (term-side)
+import qchem.FaceMissing;                     // RequireFace: a basis without the species-field service is said, with its ID
 import qchem.Constants;                       // FourPi (the KB range bound)
 import qchem.Mesh.Quadrature;                 // qcMesh::Mesh (the cVxc_DFT engine's quadrature mesh)
 
 
 namespace qchem::Hamiltonian
 {
+namespace
+{
+//! The remedy a user can state when a pseudopotential term meets a basis with no species-field integrals (refusal wording).
+constexpr const char* kNeedsPPBasis="state a plane-wave or GPW orbital basis for a pseudopotential model";
+}
+
 
 
 // The dropped-G=0 alignment, PER ELECTRON, evaluated ONCE at construction (R2.16).
@@ -253,8 +260,7 @@ TermRangeAudit Ven_PP_Short::AuditRange(const robs_t* bs, const Spin& s, const m
 // reciprocal-space PP assembly answers it.
 template <class U> hmat_t<U> Ven_PP_Short::MakeMatrixT(const tobs_t<U>* bs, const Spin&) const
 {
-    auto pw=dynamic_cast<const BasisSet::Orbital_PP_IBS<U>*>(bs);
-    assert(pw && "Ven_PP_Short requires a basis with the species-field integral service (Orbital_PP_IBS: plane-wave / GPW)");
+    auto pw=&RequireFace<BasisSet::Orbital_PP_IBS<U>>(bs, "Ven_PP_Short", "basis "+bs->GetID(), kNeedsPPBasis);
     // SHORT-range local only.  The LONG (softened-Coulomb) half is Ven_PP_Long and the KB projectors are
     // Ven_PP_NonLocal (the CP2K local-PP split, doc/GPWPlan.md 0e-PP).
     return pw->MakeSpeciesFieldMatrix(&*theStructure, *itsLocal, BasisSet::FieldRange::Short);
@@ -298,8 +304,7 @@ TermRangeAudit Ven_PP_NonLocal::AuditRange(const robs_t* bs, const Spin& s, cons
 
 template <class U> hmat_t<U> Ven_PP_NonLocal::MakeMatrixT(const tobs_t<U>* bs, const Spin&) const
 {
-    auto pw=dynamic_cast<const BasisSet::Orbital_PP_IBS<U>*>(bs);
-    assert(pw && "Ven_PP_NonLocal requires a basis with the species-field integral service (Orbital_PP_IBS: plane-wave / GPW)");
+    auto pw=&RequireFace<BasisSet::Orbital_PP_IBS<U>>(bs, "Ven_PP_NonLocal", "basis "+bs->GetID(), kNeedsPPBasis);
     return pw->MakeProjectorMatrix(&*theStructure, *itsSep);
 }
 chmat_t Ven_PP_NonLocal::MakeMatrix(const cobs_t* bs, const Spin& s) const
@@ -307,8 +312,7 @@ chmat_t Ven_PP_NonLocal::MakeMatrix(const cobs_t* bs, const Spin& s) const
     if (qchem::Diagnostics::Enabled("nl_per_l"))
     {   // I0 diagnostic (doc/SphericalLatticePlan.md): bank the per-l blocks once per irrep block.
         // Complex path only -- the itsByL bank is chmat_t; extend if the diagnostic ever needs real blocks.
-        auto pw=dynamic_cast<const BasisSet::Orbital_PP_IBS<dcmplx>*>(bs);
-        assert(pw);
+        auto pw=&RequireFace<BasisSet::Orbital_PP_IBS<dcmplx>>(bs, "Ven_PP_NonLocal (nl_per_l diagnostic)", "basis "+bs->GetID());
         const Irrep id=bs->GetIrrep(Spin::None);
         std::lock_guard<std::mutex> lock(itsByLLock.m);
         if (itsByLSeen.insert(id).second)
@@ -390,8 +394,7 @@ TermRangeAudit Ven_PP_Long::AuditRange(const robs_t* bs, const Spin& s, const ma
 
 template <class U> hmat_t<U> Ven_PP_Long::MakeMatrixT(const tobs_t<U>* bs, const Spin&) const
 {
-    auto pp=dynamic_cast<const BasisSet::Orbital_PP_IBS<U>*>(bs);
-    assert(pp && "Ven_PP_Long requires a basis with the species-field integral service (Orbital_PP_IBS: plane-wave / GPW)");
+    auto pp=&RequireFace<BasisSet::Orbital_PP_IBS<U>>(bs, "Ven_PP_Long", "basis "+bs->GetID(), kNeedsPPBasis);
     return pp->MakeSpeciesFieldMatrix(&*theStructure, *itsLocal, BasisSet::FieldRange::Long);
 }
 chmat_t Ven_PP_Long::MakeMatrix (const cobs_t* bs, const Spin& s) const {return MakeMatrixT<dcmplx>(bs,s);}

@@ -8,6 +8,7 @@ import std.compat;
 import qchem.BasisSet.Radial.Evaluators.BSpline.Internal.SplineGrouper;
 import qchem.Symmetry.Atom.Spherical;
 import qchem.Vector3D;   // KeyString: the exact key form of a double (RadialID)
+import qchem.FaceMissing;   // RequireFace: a required face, or a FaceMissing naming what, which, who and where
 
 namespace qchem::BasisSet::Radial::Evaluators::BSpline::Internal
 {
@@ -111,8 +112,7 @@ template <size_t K> const GridData<K>& Cache4<K>::gridFor(const bspline::Grid<do
 template <size_t K> void Cache4<K>::Register(Cache4_Client * eval)
 {
     assert(eval);
-    auto geval=dynamic_cast<Internal::EvaluatorCommon<K>*>(eval);
-    assert(geval);
+    auto geval=&RequireFace<Internal::EvaluatorCommon<K>>(eval, "BSpline Cache4 Register", "an evaluator of the cache's family");
     geval->Register(&grouper); //insert this eval's splines (lossless keying across grids)
     if (size_t(geval->Getl())>itsMaxl) itsMaxl=geval->Getl();
     GridData<K>& gd=ensureGrid(geval->GetGrid());

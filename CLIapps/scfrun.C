@@ -30,6 +30,7 @@ import qchem.ScalarFunction;              // ScalarFunction<double> (density / o
 import qchem.Mesh.Quadrature;             // qcMesh::RadialMesh, MakeRadial, Integrate (radial quadrature)
 import qchem.ChargeDensity;               // SpinResolved_CD, ρ: a polarized atom's Up/Down channels
 import qchem.Mesh.Radial;   // MakeRadial (V-MESH-FACTORY step 5: qchem.Mesh.Quadrature no longer re-exports the radial factory)
+import qchem.FaceMissing;   // RequireFace: a required face, or a FaceMissing naming what, which, who and where
 using namespace qchem;
 
 using std::cout;
@@ -59,8 +60,7 @@ static ValenceDensity BuildValenceDensity(const AtomCalculation& t, int Nval)
         for (const auto* o : t.Orbitals(irr)->template Iterate<qchem::Orbitals::Orbital>())
             if (o->IsOccupied())
             {
-                const auto* phi = dynamic_cast<const ScalarFunction<double>*>(o);
-                assert(phi && "ValenceDensity: orbital is not a ScalarFunction");
+                const auto* phi = &RequireFace<ScalarFunction<double>>(o, "scfrun ValenceDensity", "an orbital");
                 occ.push_back({o->GetEigenEnergy(), o->GetOccupation(), phi});
             }
     std::sort(occ.begin(), occ.end(), [](const auto& a, const auto& b){ return std::get<0>(a) > std::get<0>(b); });

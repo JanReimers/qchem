@@ -22,6 +22,7 @@ import qchem.BasisSet.Transition_DFT_IBS;    // the (k+q, k) pair faces the tran
 import qchem.Mesh.Quadrature;                 // qcMesh::Mesh (the cVxc_DFT engine's quadrature mesh)
 import qchem.Reporting;                       // Timed (the setup/scf timing ledger)
 import qchem.Blaze;
+import qchem.FaceMissing;   // RequireFace: a required face, or a FaceMissing naming what, which, who and where
 
 
 namespace qchem::ChargeDensity
@@ -347,8 +348,7 @@ template <class T> const rvec_t& tSinglesDensitySampler<T>::RhoPol(const ρ* cd,
         const ρ* dn=ChannelOf(cd, Spin::Down);
         if (auto* dmUp=dynamic_cast<const tDM_CD<T>*>(up))
         {
-            auto* dmDn=dynamic_cast<const tDM_CD<T>*>(dn);
-            assert(dmDn && "a D-backed Up channel beside a matrix-free Down channel");
+            auto* dmDn=&RequireFace<tDM_CD<T>>(dn, "SinglesDensitySampler", "the Down channel beside a D-backed Up channel");
             itsRhoUp=ProjectDM(*dmUp);
             itsRhoDn=ProjectDM(*dmDn);
             NoteRoute("DM(up)", XCRhoSource::DM);

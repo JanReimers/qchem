@@ -12,6 +12,7 @@ import qchem.BasisSet.Orbital_DFT_IBS;  // Integrals_Overlap3C<T,TFit> -- this b
 import qchem.Blaze;
 import qchem.Parallel;                         // InnerThreads(): the batch op() threads over its point chunks
 import qchem.BasisSet.Orbital_DFT_IBS;   // cast the basis UP to the G-space capability (dcmplx path)
+import qchem.FaceMissing;   // RequireFace: a required face, or a FaceMissing naming what, which, who and where
 
 namespace qchem::ChargeDensity
 {
@@ -61,15 +62,13 @@ template <class T> bool IrrepCD_Core<T>::IsZero() const
 //
 void FiniteIrrepCD::AccumulateDirect(rsmat_t& Jii) const
 {
-    const rohfbs_t* bs=dynamic_cast<const rohfbs_t*>(itsBasisSet);
-    assert(bs);
+    const rohfbs_t* bs=&RequireFace<rohfbs_t>(itsBasisSet, "IrrepCD::AccumulateDirect", "basis "+itsBasisSet->GetID());
     if (!IsZero()) bs->AccumulateDirect(Jii,itsDensityMatrix,bs);   // diagonal: this block's basis on both sides
 }
 
 void FiniteIrrepCD::AccumulateExchange(rsmat_t& Kii) const
 {
-    const rohfbs_t* bs=dynamic_cast<const rohfbs_t*>(itsBasisSet);
-    assert(bs);
+    const rohfbs_t* bs=&RequireFace<rohfbs_t>(itsBasisSet, "IrrepCD::AccumulateExchange", "basis "+itsBasisSet->GetID());
     if (!IsZero()) bs->AccumulateExchange(Kii,itsDensityMatrix,bs);
 }
 
@@ -87,8 +86,7 @@ template <class Leaf> void IrrepCD_HFPair<Leaf>::AccumulateDirectBoth(rsmat_t& J
     // the contraction belongs to the BASIS, and a partner's only job is to present its matrix to that
     // routine.  Asking "give me your density matrix" would have reintroduced the getter IrrepCD is
     // deliberately without (CLAUDE.md cites this very class).
-    const rohfbs_t* bs_i=dynamic_cast<const rohfbs_t*>(self().itsBasisSet);
-    assert(bs_i && "IrrepCD::AccumulateDirectBoth: this block's basis has no HF contraction face");
+    const rohfbs_t* bs_i=&RequireFace<rohfbs_t>(self().itsBasisSet, "IrrepCD::AccumulateDirectBoth", "basis "+self().itsBasisSet->GetID());
     other.CompleteDirectPair(Ji,Jj,self().itsDensityMatrix,bs_i);
 }
 
@@ -98,8 +96,7 @@ template <class Leaf> void IrrepCD_HFPair<Leaf>::CompleteDirectPair(rsmat_t& Ji,
                                                     const BasisSet::Orbital_HF_IBS<double>* bs_i) const
 {
     if (blazem::isZero(Di) && self().IsZero()) return;          // both empty: nothing to build
-    const rohfbs_t* bs_j=dynamic_cast<const rohfbs_t*>(self().itsBasisSet);
-    assert(bs_j && "IrrepCD::CompleteDirectPair: this block's basis has no HF contraction face");
+    const rohfbs_t* bs_j=&RequireFace<rohfbs_t>(self().itsBasisSet, "IrrepCD::CompleteDirectPair", "basis "+self().itsBasisSet->GetID());
     bs_i->AccumulateDirectBoth(Ji,Jj,Di,self().itsDensityMatrix,bs_j);
 }
 
@@ -156,8 +153,7 @@ void FiniteIrrepCD::AddAODensity(rsmat_t& Dao) const
 template <class Leaf> void IrrepCD_HFPair<Leaf>::AccumulateExchangeBoth(rsmat_t& Ki, rsmat_t& Kj, const tHF_Pair_CD<double>& other) const
 {
     if (&other==this) { self().AccumulateExchange(Ki); return; }  // diagonal self-pair: single-block contraction
-    const rohfbs_t* bs_i=dynamic_cast<const rohfbs_t*>(self().itsBasisSet);
-    assert(bs_i && "IrrepCD::AccumulateExchangeBoth: this block's basis has no HF contraction face");
+    const rohfbs_t* bs_i=&RequireFace<rohfbs_t>(self().itsBasisSet, "IrrepCD::AccumulateExchangeBoth", "basis "+self().itsBasisSet->GetID());
     other.CompleteExchangePair(Ki,Kj,self().itsDensityMatrix,bs_i);
 }
 
@@ -165,8 +161,7 @@ template <class Leaf> void IrrepCD_HFPair<Leaf>::CompleteExchangePair(rsmat_t& K
                                                       const BasisSet::Orbital_HF_IBS<double>* bs_i) const
 {
     if (blazem::isZero(Di) && self().IsZero()) return;
-    const rohfbs_t* bs_j=dynamic_cast<const rohfbs_t*>(self().itsBasisSet);
-    assert(bs_j && "IrrepCD::CompleteExchangePair: this block's basis has no HF contraction face");
+    const rohfbs_t* bs_j=&RequireFace<rohfbs_t>(self().itsBasisSet, "IrrepCD::CompleteExchangePair", "basis "+self().itsBasisSet->GetID());
     bs_i->AccumulateExchangeBoth(Ki,Kj,Di,self().itsDensityMatrix,bs_j);
 }
 
@@ -561,8 +556,9 @@ template <class T> void IrrepCD_Core<T>::Axpy(double c, const tMixableDensity<T>
     if (c==0.0) return;                // exact identity: no mutation, no version bump
     // Same-KIND cast to the CORE: both leaves (finite, periodic) mix identically -- D is D.  The
     // basis-ID assert below still pins that only matching blocks ever pair.
-    const IrrepCD_Core<T>* eicd = dynamic_cast<const IrrepCD_Core<T>*>(&cd);
-    assert(eicd);
+    // The partner of a binary operation is another block of the SAME lineage (one mixer, one density family): a different
+    // realization is a wiring defect, said with who asked.  (The basis-ID check stays an assert: the ID is a long string.)
+    const IrrepCD_Core<T>* eicd = &RequireFace<IrrepCD_Core<T>>(cd, "IrrepCD::Axpy", "the partner density block");
     assert(itsBasisSet->GetID() == eicd->itsBasisSet->GetID());
     if (eicd==this) itsDensityMatrix*=(1.0+c);             // this += c*this
     else            itsDensityMatrix+=eicd->itsDensityMatrix*c;
@@ -571,15 +567,17 @@ template <class T> void IrrepCD_Core<T>::Axpy(double c, const tMixableDensity<T>
 
 template <class T> double IrrepCD_Core<T>::GetChangeFrom(const tMixableDensity<T>& cd) const
 {
-    const IrrepCD_Core<T>* eicd = dynamic_cast<const IrrepCD_Core<T>*>(&cd);
-    assert(eicd);
+    // The partner of a binary operation is another block of the SAME lineage (one mixer, one density family): a different
+    // realization is a wiring defect, said with who asked.  (The basis-ID check stays an assert: the ID is a long string.)
+    const IrrepCD_Core<T>* eicd = &RequireFace<IrrepCD_Core<T>>(cd, "IrrepCD::GetChangeFrom", "the partner density block");
     assert(itsBasisSet->GetID() == eicd->itsBasisSet->GetID());
     return std::real(blazem::norm(itsDensityMatrix - eicd->itsDensityMatrix));
 }
 template <class T> double IrrepCD_Core<T>::Dot(const tMixableDensity<T>& cd) const
 {
-    const IrrepCD_Core<T>* eicd = dynamic_cast<const IrrepCD_Core<T>*>(&cd);
-    assert(eicd);
+    // The partner of a binary operation is another block of the SAME lineage (one mixer, one density family): a different
+    // realization is a wiring defect, said with who asked.  (The basis-ID check stays an assert: the ID is a long string.)
+    const IrrepCD_Core<T>* eicd = &RequireFace<IrrepCD_Core<T>>(cd, "IrrepCD::Dot", "the partner density block");
     assert(itsBasisSet->GetID() == eicd->itsBasisSet->GetID());
     double d=0.0;
     const size_t n=itsDensityMatrix.rows();
@@ -589,8 +587,9 @@ template <class T> double IrrepCD_Core<T>::Dot(const tMixableDensity<T>& cd) con
 }
 template <class T> double IrrepCD_Core<T>::GetMaxChangeFrom(const tMixableDensity<T>& cd) const
 {
-    const IrrepCD_Core<T>* eicd = dynamic_cast<const IrrepCD_Core<T>*>(&cd);
-    assert(eicd);
+    // The partner of a binary operation is another block of the SAME lineage (one mixer, one density family): a different
+    // realization is a wiring defect, said with who asked.  (The basis-ID check stays an assert: the ID is a long string.)
+    const IrrepCD_Core<T>* eicd = &RequireFace<IrrepCD_Core<T>>(cd, "IrrepCD::GetMaxChangeFrom", "the partner density block");
     assert(itsBasisSet->GetID() == eicd->itsBasisSet->GetID());
     double mx=0.0;
     const size_t n=itsDensityMatrix.rows();
@@ -602,8 +601,9 @@ template <class T> double IrrepCD_Core<T>::GetMaxChangeFrom(const tMixableDensit
 // Tr(ΔD S ΔD S) = Tr(X X) = sum(X % trans(X)) with X = ΔD S.  The trans is the same one GetTotalCharge needs for a complex block.
 template <class T> double IrrepCD_Core<T>::SquaredDistanceTo(const tMixableDensity<T>& cd) const
 {
-    const IrrepCD_Core<T>* eicd = dynamic_cast<const IrrepCD_Core<T>*>(&cd);
-    assert(eicd);
+    // The partner of a binary operation is another block of the SAME lineage (one mixer, one density family): a different
+    // realization is a wiring defect, said with who asked.  (The basis-ID check stays an assert: the ID is a long string.)
+    const IrrepCD_Core<T>* eicd = &RequireFace<IrrepCD_Core<T>>(cd, "IrrepCD::SquaredDistanceTo", "the partner density block");
     assert(itsBasisSet->GetID() == eicd->itsBasisSet->GetID());
     const mat_t<T> X=(itsDensityMatrix-eicd->itsDensityMatrix)*itsS.Ref();
     return std::max(0.0, std::real(blazem::sum(Schur(X, blazem::trans(X)))));   // >= 0 exactly; the max takes off roundoff at the fixed point

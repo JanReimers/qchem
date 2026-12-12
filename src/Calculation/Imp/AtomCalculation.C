@@ -29,6 +29,7 @@ import qchem.Math;                                   // std::fabs, std::max (the
 import qchem.Math.SolidHarmonics;                    // RealYlm / YlmCartesian: a level's m partner in 3-D and its gradient (MakeOrbitalField)
 import qchem.Math.Angular;                           // CartTerm: the solid harmonic's monomials
 import qchem.Symmetry.Atom.Spherical;                // Getl / Getmls: a level's l and the m partners its block holds
+import qchem.FaceMissing;   // RequireFace: a required face, or a FaceMissing naming what, which, who and where
 
 namespace qchem
 {
@@ -386,8 +387,7 @@ void AtomCalculation::RebuildSampling()
         for (const auto* o : wf->GetOrbitals(irr)->Iterate())
             if (o->IsOccupied())
             {
-                const auto* phi = dynamic_cast<const sf_t*>(o);
-                assert(phi);
+                const auto* phi = &RequireFace<sf_t>(o, "AtomCalculation occupied orbitals", "an orbital");
                 itsOccupied.push_back({o->GetEigenEnergy(), phi});
             }
     std::sort(itsOccupied.begin(), itsOccupied.end(),

@@ -7,6 +7,7 @@ import std.compat;
 export import qchem.ChargeDensity.Internal.FieldMixer;   // FourierMixCD, the field algebra
 import qchem.ReciprocalLattice;
 import qchem.Types;
+import qchem.FaceMissing;   // RequireFace: a required face, or a FaceMissing naming what, which, who and where
 
 export namespace qchem::ChargeDensity
 {
@@ -107,9 +108,7 @@ private:
     //! The channel's sink face -- a ρ̃ mixer's output always has it (a FourierMixCD).
     static const cDM_SourceSink& Sink(const ρ* cd)
     {
-        auto* k=dynamic_cast<const cDM_SourceSink*>(cd);
-        assert(k && "PolarizedMixCD: a channel density must carry the DM-source sink face");
-        return *k;
+        return RequireFace<cDM_SourceSink>(cd, "PolarizedMixCD", "a channel density (a G-space mixer's FourierMixCD)");
     }
     const ρ* itsUp=nullptr;
     const ρ* itsDn=nullptr;

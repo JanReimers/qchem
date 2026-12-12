@@ -10,6 +10,7 @@ import qchem.BasisSet.Gaussian.Evaluators.PG_Cart_MnD.GaussianRF;
 import qchem.BasisSet;
 import qchem.Structure;
 import qchem.BasisSet.Internal.PrimitiveStore;   // S5: the store the kernels take (an Internal module: imported directly, never re-exported)
+import qchem.FaceMissing;   // RequireFace: a required face, or a FaceMissing naming what, which, who and where
 
 namespace qchem::BasisSet::Gaussian::PG_Cart
 {
@@ -17,8 +18,7 @@ using namespace ::qchem::BasisSet::Gaussian::Evaluators::PG_Cart_MnD;  // Cartes
 
 rvec_t EFit_IBS::MakeCharge() const
 {
-    const PGData* a=dynamic_cast<const PGData*>(this);
-    assert(a);
+    const PGData* a=&RequireFace<PGData>(this, "PG_Cart EFit_IBS::MakeCharge");
     rvec_t c(a->size());
     int i=0;
     for (auto r:a->radials)
@@ -34,10 +34,9 @@ rvec_t EFit_IBS::MakeCharge() const
 
 rmat_t EFit_IBS::MakeRepulsion(const rFIT_CD_ABS& _b) const
 {   
-    const PGData* a=dynamic_cast<const PGData*>(this);
-    const PGData* b=dynamic_cast<const PGData*>(&_b);
-    assert(a);
-    assert(b); 
+    // A cross fit-fit repulsion needs the partner's Cartesian data: a fit of another family has none.
+    const PGData* a=&RequireFace<PGData>(this, "PG_Cart EFit_IBS::MakeRepulsion");
+    const PGData* b=&RequireFace<PGData>(_b, "PG_Cart EFit_IBS::MakeRepulsion", "the partner fit");
     const size_t Na=a->size(),Nb=b->size();
     const PrimitiveStore scratch;   // b may be another fit (another owner): this fill's lookups die with it (S5)
     rmat_t s(Na,Nb);

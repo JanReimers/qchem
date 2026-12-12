@@ -3,6 +3,7 @@ module;
 #include <cassert>
 export module qchem.Iterators;
 import std.compat;
+import qchem.FaceMissing;   // RequireFace: Iterate<D> over an element that is not a D says which element
 
 namespace qchem {
 
@@ -77,9 +78,7 @@ public:
 
     D* operator*() const
     {
-        D* d=dynamic_cast<D*>((*itsC)[itsI]);
-        assert(d);
-        return d;
+        return &RequireFace<D>((*itsC)[itsI], "Iterate<D>", "element "+std::to_string(itsI));
     }
     D_IndexIterator& operator++()    {++itsI; return *this;}
     D_IndexIterator  operator++(int) {D_IndexIterator t(*this); ++itsI; return t;}

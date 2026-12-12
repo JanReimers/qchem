@@ -16,6 +16,7 @@ import qchem.Reporting;         // the run report
 import qchem.Streamable;
 import qchem.WaveFunction.EigenRows;   // the pure row builders behind the level tables (D10)
 import qchem.Strings;           // l_colors -- the per-l row colouring of the level tables
+import qchem.FaceMissing;   // RequireFace: a required face, or a FaceMissing naming what, which, who and where
 
 namespace qchem::WaveFunction
 {
@@ -387,9 +388,10 @@ template <class T> void InsertDensities(qchem::ChargeDensity::tComposite_CD<T>& 
         std::visit([&]<class U>(tIrrepWF<U>* p)
         {
             auto* q = std::get<tIrrepWF<U>*>(j->second[b]);    // the twin has the block's scalar: realness is a property of the spatial irrep
-            const auto* op = dynamic_cast<const TOrbitals<U>*>(p->GetOrbitals());
-            const auto* oq = dynamic_cast<const TOrbitals<U>*>(q->GetOrbitals());
-            assert(op && oq && op->GetBasisSet()==oq->GetBasisSet());
+            const auto* op = &RequireFace<TOrbitals<U>>(p->GetOrbitals(), "CompositeWF spin-pair projection", "the Up block's orbitals");
+            const auto* oq = &RequireFace<TOrbitals<U>>(q->GetOrbitals(), "CompositeWF spin-pair projection", "the Down block's orbitals");
+            if (op->GetBasisSet()!=oq->GetBasisSet())
+                throw std::logic_error("CompositeWF spin-pair projection: the two spin blocks of one irrep sit on different bases");
             hmat_t<U> D=op->GetDensityMatrix(), Dq=oq->GetDensityMatrix();
             if (const auto* imp=bs.GetImposition()) Symmetry::ProjectSpinPair(*imp, *op->GetBasisSet(), D, Dq);
             cd.Insert(op->MakeChargeDensity(D), p->GetIrrep());
@@ -642,8 +644,7 @@ template <class T> void tCompositeWF<T>::FillReservoirRanked(OccupationPolicy<T>
     {
         // Cross-cast the base Orbitals to the policy's OrbitalView (abstract->abstract, the sanctioned
         // direction; TOrbitals implements the view).  T-typed (the policy carries the face's T) -> SameT.
-        auto* v=dynamic_cast<const qchem::OrbitalView<T>*>(SameT<T>(w).GetOrbitals());
-        assert(v && "ranked reservoir fill: the orbitals must implement OrbitalView");
+        auto* v=&RequireFace<qchem::OrbitalView<T>>(SameT<T>(w).GetOrbitals(), "ranked reservoir fill", "a block's orbitals");
         mom[IrrepOf(w)]=pol.Scores(IrrepOf(w),*v);
     }
 

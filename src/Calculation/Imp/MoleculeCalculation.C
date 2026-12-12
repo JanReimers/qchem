@@ -32,6 +32,7 @@ import qchem.Policy;                   // policy::Report: the pilot's decision f
 import qchem.ERI4MemoryPolicy;         // policy::ERI4Memory: the ERI4 RAM cap at setup (S6)
 import qchem.PartitionPolicy;          // PartitionForcesRefusal: Laqua's kink refuses forces
 import qchem.AuditFootprint;           // QueryAvailableMemory: the Coulomb-fit check's table budget
+import qchem.FaceMissing;   // RequireFace: a required face, or a FaceMissing naming what, which, who and where
 
 namespace qchem
 {
@@ -432,8 +433,7 @@ void MoleculeCalculation::RebuildSampling()
             if (o->IsOccupied())
             {
                 // An Orbital IS a DifferentiableFunction<double> (cast between abstract faces, per CLAUDE.md).
-                const auto* phi = dynamic_cast<const df_t*>(o);
-                assert(phi);
+                const auto* phi = &RequireFace<df_t>(o, "MoleculeCalculation occupied orbitals", "an orbital");
                 itsOccupied.push_back({o->GetEigenEnergy(), phi});
             }
     std::sort(itsOccupied.begin(), itsOccupied.end(),
