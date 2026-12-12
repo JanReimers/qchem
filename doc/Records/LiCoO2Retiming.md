@@ -41,8 +41,10 @@ Notes:
 3. The U3.32 settled-grid run paged 1.6 GB while a probe shared the box: an upper bound.
 4. **The pilot climbed the Becke angular axis L53 → L77 on a plateau.**  Readings 1.8e-7..2.3e-7, 200× under its 4e-5 target, against
    r ≥ 1 with no rung past L89.  The L77 run's GGA Φ/∇Φ tables then needed 9.82 GB, with 2.2 GB free in a 6 GB scope.
-   - The plateau is the partition screen (beckeEps 1e-7).
-   - lane-s-screenfloor makes the climb read it as a floor: OpenWork §3A.
+   - It is NOT the partition screen.  Measured at fixed D (`probe_e7.log` / `probe_e9.log`), L53 against L65 GL reads ΔE_xc 1.533e-7
+     at beckeEps 1e-7 and 1.591e-7 at 1e-9.  It is a real, slowly converging angular difference.
+   - The chain raised anyway at the ladder's end, with its measured sum of 6.0e-7 under the 4e-5 target.  OpenWork §3A has the
+     proposed rule.
    - The full piloted run is a cloud job: decks `decks/campaigns/LiCoO2/LiCoO2_k222_PBE{,U}_piloted.json`, ~10 GB, runq's deck tier
      (lane G).
    - The pilot's cost from the r007 record: 2 audit rounds and 21 re-convergence iterations on top of the settled run.
