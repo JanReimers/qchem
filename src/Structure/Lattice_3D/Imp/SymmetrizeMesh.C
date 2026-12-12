@@ -540,25 +540,4 @@ std::vector<size_t> StabilizerOrbitReps(const rvec3vec_t& dirs, const std::vecto
     return rep;
 }
 
-void CloseKeepUnderStabilizer(const rvec3vec_t& dirs, size_t nRadial, const rvec_t& templateW, const std::vector<Matrix3D<double>>& stab,
-                              std::vector<char>& keep, double tol)
-{
-    const size_t nA=dirs.size();
-    if (keep.size()!=nRadial*nA || templateW.size()!=nRadial*nA)
-        throw std::invalid_argument("CloseKeepUnderStabilizer: the keep mask and the template weights must have one entry per (shell, direction)");
-    if (stab.size()<=1) return;   // the identity alone
-    const auto perm=StabilizerPermutations(dirs, stab, tol, "CloseKeepUnderStabilizer");
-    const std::vector<char> decided=keep;
-    for (size_t q=0; q<keep.size(); q++)
-    {
-        if (!decided[q]) continue;
-        const size_t i=q/nA, j=q%nA;   // ProductMesh's order: radial-major
-        for (size_t k=0; k<stab.size(); k++)
-        {
-            const size_t qq=i*nA+perm[k][j];
-            if (templateW[qq]!=0.0) keep[qq]=1;
-        }
-    }
-}
-
 } // namespace

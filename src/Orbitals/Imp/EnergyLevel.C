@@ -79,8 +79,18 @@ void EnergyLevels::merge(const EnergyLevels& els, double tol)
                                 && i->second.qns.ms == el.second.qns.ms;
             if (symmatch || starmatch) { host=i; break; }
         }
-        if (host!=itsELevels.end()) host->second.merge(el.second);
-        else                        insert(el.second);
+        if (host==itsELevels.end()) {insert(el.second); continue;}
+        // Fuse the partner into its host in BOTH views.  The (n,sym) map holds one entry per MEMBER of a level (the host's and
+        // each earlier partner's), each a copy of the whole level stamped with the host's QNs: refresh every one of them, then
+        // file the new partner's QNs on the merged level too.  (Until 2026-12-12 only the energy view was updated, so a lookup
+        // answered a 2-fold level as 1/1 and a partner as absent.)
+        const Orbital_QNs hostQNs=host->second.qns;
+        host->second.merge(el.second);
+        // (Copy-constructed, not assigned: EnergyLevel's user-provided copy constructor makes its implicit assignment deprecated.)
+        std::vector<Orbital_QNs> members{el.second.qns};
+        for (const auto& [q,level] : itsQNLevels)
+            if (!(level.qns<hostQNs) && !(hostQNs<level.qns)) members.push_back(q);
+        for (const Orbital_QNs& q : members) {itsQNLevels.erase(q); itsQNLevels.emplace(q, host->second);}
     }
 }
 

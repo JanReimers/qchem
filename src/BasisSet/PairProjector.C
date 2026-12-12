@@ -141,8 +141,10 @@ class AnalyticFourier
 {
 public:
     virtual ~AnalyticFourier() = default;
-    //! \f$\tilde f(G)\f$ on \a onBasis's own \f$\{G\}\f$, in the projector's convention \f$f(r)=\sum_G\tilde f(G)e^{iG\cdot r}\f$.
-    virtual ΔG_Map FourierComponents(const cFIT_SF_ABS& onBasis) const=0;
+    //! \f$\tilde f(G)\f$ on the field's OWN \f$\{G\}\f$ (its keys), in the projector's convention \f$f(r)=\sum_G\tilde f(G)e^{iG\cdot r}\f$.
+    //! The asking projector reads the G its basis has; an absent G reads as 0.  (Until 2026-12-12 this took the asking basis, which every
+    //! implementer ignored: D-DEAD-FIELD-BASIS-ARG.)
+    virtual ΔG_Map FourierComponents() const=0;
 };
 
 //! \brief A field that INTEGRATES ITSELF against a basis's functions, on points it OWNS -- a generic \c ScalarFunction capability, the

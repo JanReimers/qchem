@@ -363,6 +363,9 @@ struct SolidCalculation::Imp
     std::shared_ptr<const qcMesh::SymmetrySource>             symmetry;
     //! What the run's client consumes (\c SolidCalculation::Consumes): an energy, unless a SolidSession built this point.
     BasisSet::Gaussian::ClientConsumes consumes = BasisSet::Gaussian::ClientConsumes::Energy;
+    //! Built by a RESTART or VIEW door from a saved state: a RunRasterMemory refusal then names restoring on a larger machine first
+    //! (the state was saved where it fit; controller 2026-12-11, the RunRefused follow-up).  Set before BuildPoint, read by AdmitRunRasters.
+    bool restoringASavedState = false;
     //! The pilot audit has SETTLED this run's rasters (\c CalibrateRasters): \c setup->opts.solid.tolerances are the final demands.
     bool rastersSettled = false;
     SolidCalculation::RasterPilotCost pilotCost;   //!< what the pilot cost (\c PilotCost)
@@ -2038,6 +2041,7 @@ SolidCalculation::PrepareGeometryRestart(const std::string& path, std::shared_pt
 Outcome<std::unique_ptr<SolidCalculation>, RestartRefusal>
 SolidCalculation::PrepareRestartAs(const std::string& path, std::shared_ptr<const SolidSetup> setup, const SCFParams& params,
                                    Observer onIteration, bool adopt, bool geometry)
+try
 {
     // A GEOMETRY CLIENT's restart (a resumed relax, pin 31): the setup as PrepareGeometryPoint makes it (the rigorous pilot start, the Becke
     // mesh that follows the atoms), then the saved state's grids adopted onto it -- its rung too -- so the point resumes exactly as it ran.
@@ -2061,6 +2065,7 @@ SolidCalculation::PrepareRestartAs(const std::string& path, std::shared_ptr<cons
     }
     std::unique_ptr<SolidCalculation> c(new SolidCalculation(BuildOnly{}));
     c->itsImp->onIteration=std::move(onIteration);
+    c->itsImp->restoringASavedState=true;
     if (geometry) c->itsImp->consumes=BasisSet::Gaussian::ClientConsumes::MatrixElements;   // as PrepareGeometryPoint: its later pilot's target
     // A restored density is at (or next to) the answer: a Ladder starts on its GDM rung (user 2026-10-21, OpenWork
     // §3 "Ladder restart starts on the DIIS+Kerker rung").  For THIS stage only -- reset after Converge below.
@@ -2086,6 +2091,11 @@ SolidCalculation::PrepareRestartAs(const std::string& path, std::shared_ptr<cons
     c->itsImp->accOpts.ladderStartOnGDM=c->itsImp->setup->accParams.ladderStartOnGDM;
     if (exact && !adopt) c->itsImp->resumedFrom=state.summary.energy;   // the first Converge reports the resumed energy beside it
     return O::Ok(std::move(c));
+}
+catch (const policy::Refused& r)   // a policy refused to BUILD this run from a usable state (RestartRefusal::Why::RunRefused)
+{
+    std::cout<<"[solid restart] REFUSED ("<<path<<"): "<<r.what()<<std::endl;
+    return Outcome<std::unique_ptr<SolidCalculation>, RestartRefusal>::Fail(RestartRefusal{RestartRefusal::Why::RunRefused, r.what(), r.Name()});
 }
 
 Outcome<std::unique_ptr<SolidCalculation>, RestartRefusal>
@@ -2188,6 +2198,7 @@ rvec3vec_t PhaseProbe(const UnitCell& cell)
 
 Outcome<std::unique_ptr<StateView>, RestartRefusal>
 SolidCalculation::ViewState(const std::string& path, std::shared_ptr<const SolidSetup> setup)
+try
 {
     using O=Outcome<std::unique_ptr<StateView>, RestartRefusal>;
     auto saved=ReadSolidState(path);
@@ -2197,6 +2208,7 @@ SolidCalculation::ViewState(const std::string& path, std::shared_ptr<const Solid
         if (auto adopted=SizedBySavedState(setup, *saved, why)) { qchem::report::Set("adopted", why); setup=std::move(adopted); }   // warm: an exact view
     }
     std::unique_ptr<SolidCalculation> c(new SolidCalculation(BuildOnly{}));
+    c->itsImp->restoringASavedState=true;
     const Lattice_3D& reference=setup->lattice;
     auto mol=setup->mol;
     c->BuildPoint(std::move(setup), reference, std::move(mol));   // the basis the run used; BuildRun (the Hamiltonian) is never called
@@ -2230,6 +2242,11 @@ SolidCalculation::ViewState(const std::string& path, std::shared_ptr<const Solid
     std::vector<StateBlock> blocks=c->StateBlocks(false);
     return O::Ok(std::make_unique<StateView>(std::move(c), saved.TakeValue(), judged.TakeValue(), std::move(blocks), std::move(rho.rho), rho.up, rho.down,
                                              std::move(crystal)));
+}
+catch (const policy::Refused& r)   // a policy refused to BUILD this run from a usable state (RestartRefusal::Why::RunRefused)
+{
+    std::cout<<"[solid view] REFUSED ("<<path<<"): "<<r.what()<<std::endl;
+    return Outcome<std::unique_ptr<StateView>, RestartRefusal>::Fail(RestartRefusal{RestartRefusal::Why::RunRefused, r.what(), r.Name()});
 }
 
 
@@ -2626,7 +2643,8 @@ std::optional<ResourceRefusal> SolidCalculation::AdmitRunRasters(const BasisSet:
     report::json why{{"levels",levels},{"densityEcutStated",S.opts.solid.densityEcut},{"cutoffFactor",S.opts.solid.cutoffFactor.value()},
                      {"alphaMax",BasisSet::Gaussian::ExponentAtCutoff(itsImp->mol->MakeResolution(eps).cutoff, eps)},
                      {"blocksKnown",!beforeTheLadder}};
-    std::string escape="state a smaller densityEcut, or use a basis matched to the pseudopotential (see policy PPBasisCoreMismatch)";
+    std::string escape=std::string(itsImp->restoringASavedState ? "restore on a machine with more memory, or " : "")
+                      +"state a smaller densityEcut, or use a basis matched to the pseudopotential (see policy PPBasisCoreMismatch)";
     if (S.recipe && S.opts.solid.densityEcut<0.0)   // an AUTO ball's floor: the basis file names which species carries the steepest exponent
     {
         const std::string file=S.recipe->file.empty() ? BasisSet::Gaussian::BasisName(S.recipe->data)+".bsd" : S.recipe->file;
@@ -3390,6 +3408,7 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
         {   // the route changed after the setup: the raster now serves V_H alone, as a setup that chose Becke routes it
             sized->xcUniformFirst=false;
             ResolveRasterRouting(*sized, sized->opts.vxcFit);
+            ResolveInvariantAngularRule(*sized);   // policy InvariantAngularRule: the switched-to Becke mesh, if invariant, says its angular rule
         }
         const Lattice_3D lat=*itsImp->lat;
         const auto mol=itsImp->mol;
@@ -4588,6 +4607,7 @@ static std::shared_ptr<const SolidSetup> GeometryClientSetup(std::shared_ptr<con
             // The raster then serves V_H alone, as a setup that chose Becke routes it (lane A's RasterRouting): until 2026-11-26 a mesh switched
             // here kept the uniform route's HartreeXC field floor.
             if (toBecke) ResolveRasterRouting(*becke, becke->opts.vxcFit);
+            if (toBecke) ResolveInvariantAngularRule(*becke);   // policy InvariantAngularRule: the switched-to Becke mesh, if invariant, says its angular rule
             const double target=setup->opts.accuracy.eps;   // per matrix element on this consumer (GridAccuracy::Target)
             if (!setup->rastersResolved) becke->quadratureMesh=qcMesh::BeckeEntryRung(becke->quadratureMesh, target, setup->opts.solid.beckeLadder);
             const auto& b=setup->opts.solid.beckeLadder;

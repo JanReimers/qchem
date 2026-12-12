@@ -128,11 +128,10 @@ TEST(SeedSpins, AStatedOrderingOnASpinlessCellSeedsWhatTheStructuresFlipsSeed)
     // Neutral O (2p4) carries a Hund pair too, so the structure's default seeds it +m: the stated twin says +1 there.
     SeedKey stated=kMnQ7; stated.siteSpins={+1,-1,+1,+1,+1,+1,+1};
     SeedKey none=kMnQ7;   none.siteSpins={0,0,0,0,0,0,0};
-    auto fitSF=flipped.bs->CreateVxcFitBasisSet(flipped.st.get(), BasisSet::VxcFit::Auto, nullptr);
     auto rhoOf=[&](const Box& b, const SeedKey& k, Spin ch)
     {
         SeedCD seed(b.fitCD, b.lat.GetUnitCell(), k, {}, ch);
-        return dynamic_cast<const BasisSet::AnalyticFourier&>(seed).FourierComponents(*fitSF);
+        return dynamic_cast<const BasisSet::AnalyticFourier&>(seed).FourierComponents();
     };
     auto maxDiff=[](const auto& a, const auto& b, double& scale)
     {
@@ -194,8 +193,7 @@ TEST(IonicSADSeed, AMixedValenceSeedIsTheSumOfItsChargeStates)
         auto* fA=dynamic_cast<const BasisSet::AnalyticFourier*>(sA.get());
         auto* fB=dynamic_cast<const BasisSet::AnalyticFourier*>(sB.get());
         ASSERT_TRUE(fF && fA && fB);
-        auto fitSF=box.bs->CreateVxcFitBasisSet(box.st.get(), BasisSet::VxcFit::Auto, nullptr);
-        auto rF=fF->FourierComponents(*fitSF), rA=fA->FourierComponents(*fitSF), rB=fB->FourierComponents(*fitSF);
+        auto rF=fF->FourierComponents(), rA=fA->FourierComponents(), rB=fB->FourierComponents();
         ASSERT_GT(rF.size(), 1u);
         double maxErr=0, maxRho=0;
         for (const auto& [dm,v] : rF)

@@ -157,7 +157,7 @@ SeedCD::SeedCD(std::shared_ptr<const BasisSet::cFIT_CD_ABS> fitBasis, const Unit
 
 // The seed's metric-free rho-tilde: no D to contract, so it IS the structure-factor density (the Vxc fit
 // basis argument is ignored -- the seed's support is the orbital difference set, like every rho-tilde).
-ΔG_Map SeedCD::FourierComponents(const BasisSet::cFIT_SF_ABS&) const
+ΔG_Map SeedCD::FourierComponents() const
 {
     return StructureFactorDensity();
 }
@@ -274,10 +274,10 @@ const ρ* PolarizedSeedCD::GetChannel(const Spin& s) const
     return s==Spin::Up ? static_cast<const ρ*>(&itsUp) : &itsDn;
 }
 
-ΔG_Map PolarizedSeedCD::FourierComponents(const BasisSet::cFIT_SF_ABS& c) const
+ΔG_Map PolarizedSeedCD::FourierComponents() const
 {
-    ΔG_Map ro = itsUp.FourierComponents(c);
-    for (const auto& [dm,rt] : itsDn.FourierComponents(c)) ro[dm]+=rt;
+    ΔG_Map ro = itsUp.FourierComponents();
+    for (const auto& [dm,rt] : itsDn.FourierComponents()) ro[dm]+=rt;
     return ro;
 }
 

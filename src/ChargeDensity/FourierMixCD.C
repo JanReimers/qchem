@@ -61,11 +61,11 @@ public:
     FourierMixCD(ΔG_Map rhoTilde, ReciprocalLattice recip, double charge, Extras extras);
 
     // --- AnalyticFourier: the map IS the density (metric-free), like SeedCD; a G-space projector asks for it ---
-    virtual ΔG_Map FourierComponents(const BasisSet::cFIT_SF_ABS&) const override;  //!< rho-tilde, with ReScale applied
+    virtual ΔG_Map FourierComponents() const override;  //!< rho-tilde, with ReScale applied
     //! RasterValuedField: the RAW-raster shadow of the mix (doc/GPWPlan 0.5(f2)), \c ReScale applied.  The MIXER maintains rho_raw(r) by
     //! the same Kerker/Pulay algebra it applies to rho-tilde (a smooth spectral multiplier -- no Gibbs) and deposits it here, so the XC
     //! feed stays raw THROUGH the SCF dynamics.  Empty when the raw pipeline is off (SAD-seeded, PW, disabled).
-    virtual rvec_t RasterValues(const BasisSet::cFIT_SF_ABS&) const override
+    virtual rvec_t RasterValues() const override
     {
         rvec_t r=itsRhoRaw;                       // empty when the raw pipeline is off
         if (itsScale!=1.0) for (size_t q=0;q<r.size();q++) r[q]*=itsScale;

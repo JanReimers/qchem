@@ -529,3 +529,30 @@ s-ul potential
     EXPECT_NE(refused.Error().reason.find("effective core potential"), std::string::npos) << refused.Error().reason;
     std::filesystem::remove(path);
 }
+
+// POLICY MolecularMeshAtAccuracy0 (OpenWork "A molecule deck with accuracy 0 and a STATED mesh dies in the mesh pilot", lane B 2026-12-11):
+// accuracy 0 states the grids and runs no pilot, as on a solid.  A stated mesh files ONE row saying it is taken as is; an unstated one has
+// nothing to size it and is refused at the setup door, before any work (it used to throw from the pilot after the SCF converged).
+TEST(MoleculeSetup, AtAccuracy0AStatedMeshIsTakenAsIsAndAnUnstatedOneIsRefused)
+{
+    RunOptions o{.model=Model::LDA, .molecule={.basis="dzvp"}};
+    o.accuracy.eps=0.0;
+    MoleculeQuadratureMesh(o).nRadial=kMolecularMeshEntryRadial; MoleculeQuadratureMesh(o).angularDegree=kMolecularMeshEntryDegree;
+    { report::Run run("Accuracy0 stated"); (void)MoleculeSetup::Resolve(Water(), o); }
+    const auto rows=PolicyRows("Accuracy0 stated", "MolecularMeshAtAccuracy0");
+    ASSERT_EQ(rows.size(), 1u);
+    const std::string d=rows[0]["decided"];
+    EXPECT_NE(d.find("taken as is, no pilot"), std::string::npos) << d;
+    EXPECT_TRUE(PolicyRows("Accuracy0 stated", "MolecularQuadratureMeshClimbs").empty()) << "nothing climbs at accuracy 0";
+
+    RunOptions u{.model=Model::LDA, .molecule={.basis="dzvp"}};
+    u.accuracy.eps=0.0;
+    const auto refused=MoleculeSetup::Admit(Water(), u);
+    ASSERT_FALSE(refused) << "an unstated mesh at accuracy 0 has nothing to size it";
+    EXPECT_EQ(refused.Error().policy, "MolecularMeshAtAccuracy0");
+    EXPECT_NE(refused.Error().reason.find("state the mesh"), std::string::npos) << refused.Error().reason;
+
+    RunOptions hf{.model=Model::HF, .molecule={.basis="dzvp"}};
+    hf.accuracy.eps=0.0;
+    EXPECT_TRUE(MoleculeSetup::Admit(Water(), hf)) << "HF has no XC mesh to size: accuracy 0 refuses nothing";
+}

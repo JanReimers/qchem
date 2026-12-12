@@ -103,33 +103,15 @@ qcMesh::Mesh MakeInvariantAngularMesh(const std::vector<Matrix3D<double>>& ops, 
 //! Outcome's error.  \c MakeInvariantAngularMesh is this for a caller that DEMANDS the rule, and throws the reason.
 Outcome<qcMesh::Mesh, std::string> TryInvariantAngularMesh(const std::vector<Matrix3D<double>>& ops, int L, const std::vector<rvec3_t>& avoid = {});
 
-//! \brief AN ATOM-CENTRED MESH'S DROP, DECIDED PER STABILIZER ORBIT (the keep set closed under the site's own group).  A threshold alone
-//! cannot GUARANTEE a symmetric atom-centred mesh stays symmetric: a representative site's points that its OWN stabilizer maps onto each
-//! other carry independently computed partition weights, equal only to roundoff (~1e-14 r / R_min, MakeMesh(Molecule, ops)'s
-//! verification), so any threshold -- w <= 0, or the mesh factory's 1e-15 -- can keep a point and drop its image.  Shown on a constructed
-//! template only (SymmetrizeMeshUT: an orbit one ULP either side of 1e-15); the one split MEASURED in a run is SSF's exact zero (P = 2^-54
-//! at a point, 0 at its image), which the 1e-15 threshold already cures.  So a point is KEPT WHEN ANY IMAGE OF IT under the stabilizer is
-//! kept: \a keep becomes the union of the stabilizer orbits of its kept points, invariant by construction for any threshold.  An added
-//! point carries its own (sub-threshold) weight, so nothing it integrates matters.
-//! The template is a PRODUCT (qcMesh::ProductMesh: point q = i nA + j, shell i, direction j, radial-major) and the stabilizer acts on the
-//! DIRECTIONS alone, so the images are matched as a permutation of the directions on the unit sphere: exact whatever the radius.  Matching
-//! the points themselves at an absolute tolerance failed at the outer shells: a GaussLegendre direction carries ~1e-16 roundoff, which is
-//! 1.05e-8 bohr on TeF6's (300, GL77, MHL m 3) outermost shell at 5.3e7 bohr, past a 1e-8 bohr match (lane B 2026-12-09).
-//! \param dirs      the site's angular set (CARTESIAN unit vectors, as the product mesh was built from them).
-//! \param nRadial   the template's shell count (keep and templateW have nRadial x dirs.size() entries).
-//! \param templateW the template weights: a zero one is never ADDED (the r = 0 node stacked once per direction; its own decision stands).
-//! \param stab      the stabilizer's Cartesian orthogonal matrices about the site: a GROUP, the identity included, so one pass over the
-//!                  decided points closes the set.  The angular set must be invariant under them (the site-invariant set): a direction
-//!                  with no image within \a tol (on the unit sphere) is a broken invariant, and throws.
-void CloseKeepUnderStabilizer(const rvec3vec_t& dirs, size_t nRadial, const rvec_t& templateW, const std::vector<Matrix3D<double>>& stab,
-                              std::vector<char>& keep, double tol);
-
 //! \brief EACH DIRECTION'S STABILIZER-ORBIT REPRESENTATIVE: the lowest direction index its site group maps it onto (lane S 2026-12-11).
 //! The partition weight of an atom-centred point R_a + r d_j is invariant under the site's stabilizer (a symmetry of the structure fixing
 //! R_a), so a representative site's build computes it once per (shell, orbit) and copies it to the orbit's other directions: |orbit| x
-//! cheaper (NaF's O_h site: 15168 points in 446 orbits), and the weights and keep decisions are orbit-consistent BY CONSTRUCTION -- the
-//! closure \c CloseKeepUnderStabilizer applies to a build that computes every point.  The copied weight differs from the per-point one by
-//! roundoff only (BeckeMeshUT gates it on NaF's O_h Na and beta-MnO2's D_2h Mn).  The directions are matched on the unit sphere, as there.
+//! cheaper (NaF's O_h site: 15168 points in 446 orbits), and the weights and keep decisions are orbit-consistent BY CONSTRUCTION.  (A
+//! build computing every point gets weights equal only to ROUNDOFF across an orbit, so a threshold can keep a point and drop its image;
+//! lane B's 2026-12-08 closure of the keep set cured that after the fact, and was deleted 2026-12-12 once no build needed it.)  The copied
+//! weight differs from the per-point one by roundoff only (BeckeMeshUT gates it on NaF's O_h Na and beta-MnO2's D_2h Mn).  The DIRECTIONS
+//! are matched, on the unit sphere, so no radius reaches the match: matching POINTS at an absolute tolerance failed at the outer shells
+//! (a GaussLegendre direction's ~1e-16 roundoff is 1.05e-8 bohr on TeF6's (300, GL77, MHL m 3) outermost shell at 5.3e7 bohr; lane B 2026-12-09).
 //! \param dirs the site's angular set (CARTESIAN unit vectors).
 //! \param stab the stabilizer's Cartesian orthogonal matrices about the site (a GROUP, the identity included); an empty one is the identity.
 //! \param tol  the match tolerance on the unit sphere: a direction with no image within it is a broken invariant, and throws.

@@ -331,6 +331,48 @@ TEST(AuditFootprint, APilotThatCannotFitIsRefusedAtPrepare)
         EXPECT_TRUE(r["detail"].contains(k)) << k << " missing from " << r.dump(1);
 }
 
+//! A SAVED STATE THAT NO LONGER FITS (OpenWork "The restart and view doors carry a RunRasterMemory refusal as an EXCEPTION", lane B
+//! 2026-12-11): a state saved on a machine with room, restored or viewed in a 1-byte room.  BuildPoint admits the run's rasters and
+//! refuses (RunRasterMemory); the restart and view doors return that as their Outcome, RestartRefusal::Why::RunRefused naming the policy,
+//! where before it escaped them as a throw.
+TEST(AuditFootprint, ASavedStateThatNoLongerFitsIsRefusedAtTheRestartAndViewDoors)
+{
+    const std::string path=(std::filesystem::temp_directory_path()/("qchem_restartroom_"+std::to_string(getpid())+".h5")).string();
+    const auto mat=Materials::Get("Si_diamond");
+    const Lattice_3D lat(*mat.cell, ivec3_t(1,1,1));
+    const GaussianBasisRecipe recipe{.data=BasisSet::Gaussian::BasisSetData::SIPP_SR};
+    auto options=[](const std::string& save, const MemorySources& room)
+    {
+        RunOptions o; o.Nelec=8; o.solid.densityEcut=20.0; o.label="restart room"; o.scf=Tight(); o.saveStateTo=save; o.solid.memorySources=room;
+        o.accuracy.eps=0.0; SolidQuadratureMesh(o).cellKind=qcMesh::UnitCellKind::Uniform;   // stated grids: no pilot (not the subject)
+        return o;
+    };
+    {
+        auto c=SolidCalculation::Prepare(SolidSetup::Resolve(lat, recipe, options(path, MemorySources{}))).TakeValue(); (void)c->Converge();
+        ASSERT_TRUE(c->Result()) << "the saving run converges in the machine's own room";
+    }
+    ASSERT_TRUE(std::filesystem::exists(path));
+    {
+        const MockTree t=ScopeWithRoom(1.0);
+        const auto setup=SolidSetup::Resolve(lat, recipe, options("", t.src));
+        Outcome<std::unique_ptr<SolidCalculation>, RestartRefusal> R=Outcome<std::unique_ptr<SolidCalculation>, RestartRefusal>::Fail({});
+        ASSERT_NO_THROW(R=SolidCalculation::PrepareRestart(path, setup, Tight())) << "a resource refusal is the door's Outcome, not a throw";
+        ASSERT_FALSE(R);
+        EXPECT_EQ(R.Error().why, RestartRefusal::Why::RunRefused);
+        EXPECT_EQ(R.Error().policy, "RunRasterMemory");
+        EXPECT_NE(R.Error().details.find("REFUSED ON RESOURCES"), std::string::npos) << R.Error().details;
+        EXPECT_NE(R.Error().details.find("restore on a machine with more memory, or state a smaller densityEcut"), std::string::npos)
+            << "a restored state names the larger machine first: " << R.Error().details;
+        Outcome<std::unique_ptr<StateView>, RestartRefusal> V=Outcome<std::unique_ptr<StateView>, RestartRefusal>::Fail({});
+        ASSERT_NO_THROW(V=SolidCalculation::ViewState(path, setup)) << "the view door too";
+        ASSERT_FALSE(V);
+        EXPECT_EQ(V.Error().why, RestartRefusal::Why::RunRefused);
+        EXPECT_EQ(V.Error().policy, "RunRasterMemory");
+        EXPECT_NE(V.Error().details.find("restore on a machine with more memory"), std::string::npos) << V.Error().details;
+    }
+    std::filesystem::remove(path);
+}
+
 //! A postSCF audit that cannot fit is refused at its door (the run's own answer untouched); a run with stated grids has no pilot to refuse.
 TEST(AuditFootprint, APostSCFAuditThatCannotFitIsRefusedAndTheRunStands)
 {

@@ -289,6 +289,15 @@ private:
 //! later routes the raster as one chosen at setup, and a run switched to Becke is never given the uniform feed's raised rung.
 void ResolveRasterRouting(SolidSetup& s, Hamiltonian::VxcFit asked);
 
+//! \brief THE ANGULAR RULE OF AN INVARIANT BECKE MESH (policy InvariantAngularRule, filed here; lane B 2026-12-12, moved out of the mesh library).
+//! A Becke XC mesh built invariant -- an imposed group, or a free run's symmetric numerics (\c SolidSetup::InvariantQuadratureMesh) -- is
+//! SITE-ADAPTED: each site's angular set must be invariant under that site's own group, which a Lebedev or GaussLegendre rule is not in
+//! general, so the builder (\c qchem::MakeMesh(cell, mp, ops, why)) takes the invariant rule of the recipe's DEGREE and reads no scheme.  This
+//! names the substitution on every run that meets it: the scheme the recipe carries, the degree, and which of the two user choices caused
+//! it.  A recipe whose degree is unset (<= 0) takes the calibrated Becke degree, said in the same row.  No-op on any other route.  CLIENTS:
+//! the setup (\c Resolve) and the two places that switch the route to Becke AFTER it (as \c ResolveRasterRouting's).
+void ResolveInvariantAngularRule(SolidSetup& s);
+
 //! The report's \c grids.rasterSource spelling: who set the raster demands the run samples on.
 const char* RasterSourceName(SolidSetup::RasterSource r);
 

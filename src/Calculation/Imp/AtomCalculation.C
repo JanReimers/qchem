@@ -525,6 +525,7 @@ std::shared_ptr<const AtomSetup> SizedBySavedState(const std::shared_ptr<const A
 
 Outcome<std::unique_ptr<StateView>, RestartRefusal>
 AtomCalculation::ViewState(const std::string& path, std::shared_ptr<const AtomSetup> setup)
+try
 {
     using O=Outcome<std::unique_ptr<StateView>, RestartRefusal>;
     auto saved=ReadState(path);
@@ -556,6 +557,11 @@ AtomCalculation::ViewState(const std::string& path, std::shared_ptr<const AtomSe
     if (!up || !down) up=down=nullptr;   // an unpolarized state resolves no channel: m is the zero field
     return O::Ok(std::make_unique<StateView>(std::move(c), saved.TakeValue(), judged.TakeValue(), std::move(blocks), std::move(rho), up, down));
 }
+catch (const policy::Refused& r)   // a policy refused to BUILD this run from a usable state (RestartRefusal::Why::RunRefused)
+{
+    std::cout<<"[atom view] REFUSED ("<<path<<"): "<<r.what()<<std::endl;
+    return Outcome<std::unique_ptr<StateView>, RestartRefusal>::Fail(RestartRefusal{RestartRefusal::Why::RunRefused, r.what(), r.Name()});
+}
 
 Outcome<std::unique_ptr<AtomCalculation>, RestartRefusal>
 AtomCalculation::Restart(const std::string& path, std::shared_ptr<const AtomSetup> setup, const SCFParams& params, Observer onIteration)
@@ -568,6 +574,7 @@ AtomCalculation::Restart(const std::string& path, std::shared_ptr<const AtomSetu
 Outcome<std::unique_ptr<AtomCalculation>, RestartRefusal>
 AtomCalculation::PrepareRestart(const std::string& path, std::shared_ptr<const AtomSetup> setup, const SCFParams& params,
                                 Observer onIteration)
+try
 {
     using O=Outcome<std::unique_ptr<AtomCalculation>, RestartRefusal>;
     const std::string tag="[atom restart] ";
@@ -613,6 +620,11 @@ AtomCalculation::PrepareRestart(const std::string& path, std::shared_ptr<const A
     c->BuildGraph();
     c->itsPrepared=true;
     return O::Ok(std::move(c));
+}
+catch (const policy::Refused& r)   // a policy refused to BUILD this run from a usable state (RestartRefusal::Why::RunRefused)
+{
+    std::cout<<"[atom restart] REFUSED ("<<path<<"): "<<r.what()<<std::endl;
+    return Outcome<std::unique_ptr<AtomCalculation>, RestartRefusal>::Fail(RestartRefusal{RestartRefusal::Why::RunRefused, r.what(), r.Name()});
 }
 
 } // namespace qchem

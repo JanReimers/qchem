@@ -5240,3 +5240,25 @@ Asked (controller 2026-12-11): give the periodic `TorusIndex` (Symmetry/Lattice_
 
 Gates: short sweep 2269/2269 (+1, the per-orbit gate), 0 movers from (B) + (C) on top of (A); Release 0 warnings; RelChecked allTests rc 0.
 
+### ✅ accuracy 0 molecule mesh: a STATED mesh died in the mesh pilot (closed 2026-12-11, lane B `lane-b-molacc0`, 78bbd0f49)
+The row, verbatim:
+| **A molecule deck with accuracy 0 and a STATED mesh dies in the mesh pilot: "ClimbBeckeLadder: the target must be > 0"** (lane B, 2026-12-08, the partition table's reference decks; pre-existing) | `MoleculeCalculation::Converge` runs `PilotMesh` whenever the mesh is not resolved; a stated mesh is "audited, never raised" (the console says so), but with eps = 0 the audit's target is 0 and `qcMesh::ClimbBeckeLadder` throws, after the SCF converged: the run is lost.  A solid at accuracy 0 runs no pilot (the stated-grid convention: "accuracy 0, so no pilot runs again", RestateKeys).  Fix: at eps = 0 the molecule's pilot does not run (a stated mesh at eps 0 is taken as it is), with a policy row saying so; gate: the H2O deck at accuracy 0 with a stated mesh converges.  Workaround today: a small accuracy (1e-7) | `src/Calculation/Imp/MoleculeCalculation.C` (Converge -> PilotMesh) · `src/Mesh/Imp/BeckeClimb.C` |
+
+Verdict: accuracy 0 means on a molecule what it means on a solid -- the grids are stated and no pilot runs.  `MoleculeSetup` files a
+`MolecularMeshAtAccuracy0` policy row ("accuracy 0: the stated mesh (nR, L) is taken as is, no pilot") and REFUSES an unstated mesh at
+accuracy 0 before any work (the pilot is what sizes an unstated mesh, so it would be judged by nobody; the solid's DensityBall refusal is
+the twin).  `MoleculeCalculation::Converge` pilots only when eps > 0; HF (no XC mesh) is untouched.  Gates
+`MoleculeSetup.AtAccuracy0AStatedMeshIsTakenAsIsAndAnUnstatedOneIsRefused`, `MeshPilot.AtAccuracy0AStatedMeshRunsWithNoPilot`.
+Short sweep 2305/2305 on 9bf511a0f; no molecule anchor moved.
+
+### ✅ restart doors RunRefused: the restart and view doors carried a RunRasterMemory refusal as an EXCEPTION (closed 2026-12-11, lane B `lane-b-molacc0`, 3bd7aa676)
+The row, verbatim:
+| **The restart and view doors carry a RunRasterMemory refusal as an EXCEPTION, not their Outcome** (lane B 2026-12-02, remainder of the OOM row above) | `BuildPoint` admits the run's rasters before its ladder is built and throws `policy::Refused`; `Prepare` turns it into a `BuildRefusal` and `AtGeometry` throws by contract, but `PrepareRestartAs` (Outcome<…, RestartRefusal>) and the View door let the throw escape, since `RestartRefusal::Why` has no resource case.  Reachable only when a saved run no longer fits the machine it is restored on. | Add `RestartRefusal::Why::Resources` (qchem.SCFState: the molecular and atom facades share it) and catch `policy::Refused` in both doors; a UTCalculation gate restores a saved Si state into a mocked 1-byte room (`RunOptions.solid.memorySources`) · this row |
+
+Verdict: generalised past the row's resource case.  Every `policy::Refused` a door's BUILD can raise escaped the same way (a solid's
+PeriodicA1Species and QuotientRange, the molecule and atom graphs' own policies), in all three facades.  `RestartRefusal` gains
+`Why::RunRefused` (the state is usable, but a policy refused to build this run from it) and a `policy` field naming the row, as
+`BuildRefusal` has; the six doors (Solid PrepareRestartAs + ViewState, Molecule and Atom PrepareRestart + ViewState) are
+function-try-blocks returning it.  A caller that falls back to a fresh seed on Unreadable / Mismatch must not on RunRefused (the same
+build would be refused).  Gate `AuditFootprint.ASavedStateThatNoLongerFitsIsRefusedAtTheRestartAndViewDoors` (Si Γ saved in the
+machine's room, restored and viewed in a 1-byte mocked room).  Short sweep 2306/2306, 0 movers.

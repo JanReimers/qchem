@@ -81,12 +81,12 @@ public:
         return s==Spin::Up ? itsUp : itsDn;
     }
     // AnalyticFourier -- the ↑+↓ TOTAL.  ρ̃ is linear, so summing the channels' components IS the total's.
-    virtual ΔG_Map FourierComponents(const BasisSet::cFIT_SF_ABS& c) const override
-    { return Fourier(itsUp).FourierComponents(c) + Fourier(itsDn).FourierComponents(c); }
+    virtual ΔG_Map FourierComponents() const override
+    { return Fourier(itsUp).FourierComponents() + Fourier(itsDn).FourierComponents(); }
     //! RasterValuedField: the channels' shadows summed -- empty (pipeline off) unless BOTH channels answer on the same raster.
-    virtual rvec_t RasterValues(const BasisSet::cFIT_SF_ABS& c) const override
+    virtual rvec_t RasterValues() const override
     {
-        rvec_t u=RasterField(itsUp).RasterValues(c), d=RasterField(itsDn).RasterValues(c);
+        rvec_t u=RasterField(itsUp).RasterValues(), d=RasterField(itsDn).RasterValues();
         if (u.size()==0 || u.size()!=d.size()) return rvec_t{};
         u+=d;
         return u;
