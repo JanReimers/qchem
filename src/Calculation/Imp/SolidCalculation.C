@@ -37,7 +37,7 @@ import qchem.Environment;                   // WarnRetiredEnvironment (D-ENV ste
 import qchem.SetupDecisions;                 // ResolveSpinGroup: the banner states the spin group the setup resolved (R6)
 import qchem.Mesh.XCPolicy;                     // BeckeXCParams / BeckeEntryRung and the rungs above (a geometry run's XC route and its nested ladder)
 import qchem.XCRoutePolicy;                     // JudgeUniformXC: selector A's switch uniform -> Becke
-import qchem.Mesh.BeckeClimb;                   // ClimbBeckeLadder: the pilot's one-round Becke climb at a fixed D
+import qchem.BeckeMeshClimb;                    // ClimbBeckeMesh: the pilot's one-round Becke climb at a fixed D (qchem.Climb's Becke client)
 import qchem.PPBasisCorePolicy;                 // SteepestExponents: which species sets the raster floor (policy RunRastersAndTablesMemory)
 import qchem.BasisSet.Gaussian.Lattice.RasterLadder;   // ExponentAtCutoff, kResolutionEps: alpha_max as the ladder reads it
 import qchem.Policy;                            // policy::Report: a stated grid that misses eps reports itself (StatedDensityEcutMissesEps)
@@ -2648,7 +2648,7 @@ std::optional<ResourceRefusal> SolidCalculation::PilotPreflight(bool runTablesHe
     if (S.planeWave || S.rastersResolved || itsImp->rastersSettled || !itsImp->ladder) return std::nullopt;
     // ROUND 0's two references, exactly as CalibrateRasters names and builds them (a geometry run on Becke carries the rungs).
     const qcMesh::MeshParams& xcCur=S.quadratureMesh;
-    // EVERY run on a Becke mesh judges it (qcMesh::BeckePilotRoleOf: unstated climbs, stated is audited), energy or geometry, LDA or GGA, as the
+    // EVERY run on a Becke mesh judges it (BeckePilotRoleOf: unstated climbs, stated is audited), energy or geometry, LDA or GGA, as the
     // molecule does (D-BECKE-ENERGY-AUDIT, controller 2026-11-24).  Until then an LDA energy run kept (40, 29) whatever eps said (OpenWork G2 (1)).
     const bool xcOnBecke = xcCur.cellKind==qcMesh::UnitCellKind::Becke;
     std::optional<qcMesh::MeshParams> xcAngular, xcRadial;
@@ -2826,7 +2826,7 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
     // mesh when its XC term is over eps with no uniform knob left.  The switch starts a NEW ladder: the Becke climb's round-0 rule (a full climb at this D) and the round
     // budget count from it, so a route is never starved by the rounds the other spent (2 x kPilotRounds in all, at most).
     int  routeRound0=0;                                 // the round at which the current XC route entered
-    std::vector<qcMesh::BeckeClimbStep> xcClimbBefore;  // the previous round's Becke climb steps, at its D: a confirming round carries their ratios
+    std::optional<BeckeMeshClimb> xcClimbBefore;      // the previous round's Becke climb, at its D: a confirming round carries its ratios
     bool switchedToBecke=false;                         // the pilot left the uniform route (the policy rows below say so)
     std::string rastersBefore;                          // the rasters of that round (the switch row names both)
     // The conditioning bound ln(1/lambda_min(S)) an unstationary raster term jumps to (JudgeRasterTerm): S's eigenvalues once a round at
@@ -3008,24 +3008,31 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
             if (xcAngular) ΔEof[key(*xcAngular)]=excOf(R);
             if (xcRadial)  ΔEof[key(*xcRadial)] =excOf(Bl);
             int built=0;   // references the climb built beyond the round's two
-            // A climb rung the audit RSS policy refuses: the distance callback has no failure channel (qcMesh::ClimbBeckeLadder asks it for a
-            // number), so the refusal leaves the climb as this local type and is caught right around it.
-            struct ClimbRefused { ResourceRefusal r; };
-            auto ΔHat=[&](const qcMesh::MeshParams& m) -> const std::vector<hmat_t<dcmplx>>&
+            // A climb rung the audit RSS policy refuses: the distance answers the refusal as a VALUE (qchem.Climb ends the climb Refused, NOT
+            // SETTLED, at the last rung measured) and the pilot keeps its full account here for the report.
+            std::optional<ResourceRefusal> climbRefusal;
+            auto ΔHat=[&](const qcMesh::MeshParams& m) -> const std::vector<hmat_t<dcmplx>>*
             {
-                if (auto it=ΔHof.find(key(m)); it!=ΔHof.end()) return it->second;
+                if (auto it=ΔHof.find(key(m)); it!=ΔHof.end()) return &it->second;
                 if (auto r=AdmitReference(SizeReference("Becke climb: "+BeckeName(m), itsImp->setup->opts.solid.tolerances, 1.0, &m),
                                           "Becke climb, pilot round "+std::to_string(round), kPilotEscape))
-                    throw ClimbRefused{std::move(*r)};
+                {
+                    climbRefusal=std::move(r);
+                    return nullptr;
+                }
                 TermΔH d{{"Exc",{}}};
                 ΔEof[key(m)]=excOf(CompareAtFixedD("gridPilot", fixedD, itsImp->setup->opts.solid.tolerances, rvec3_t(0,0,0), "Becke climb: "+BeckeName(m), &m, 1.0, &d));
                 ++built;
-                return ΔHof.emplace(key(m), std::move(d["Exc"])).first->second;   // std::map: references stay valid across later inserts
+                return &ΔHof.emplace(key(m), std::move(d["Exc"])).first->second;   // std::map: references stay valid across later inserts
             };
-            const qcMesh::BeckeRungDistance distanceH=[&](const qcMesh::MeshParams& a, const qcMesh::MeshParams& b)
+            using Distance=Outcome<ClimbDifference, ClimbRefusal>;
+            auto refused=[&]{return Distance::Fail({climbRefusal->Summary()});};
+            const BeckeMeshDistance distanceH=[&](const qcMesh::MeshParams& a, const qcMesh::MeshParams& b) -> Distance
             {
-                const auto& da=ΔHat(a);
-                const auto& db=ΔHat(b);
+                const auto* pa=ΔHat(a); if (!pa) return refused();
+                const auto* pb=ΔHat(b); if (!pb) return refused();
+                const auto& da=*pa;
+                const auto& db=*pb;
                 if (!da.empty() && !db.empty() && da.size()!=db.size())
                     throw std::logic_error("CalibrateRasters: two Becke references hand back different XC block lists");
                 double worst=0.0;
@@ -3038,41 +3045,68 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
                         worst=std::max(worst, std::abs(x));
                     }
                 }
-                return worst;
+                return Distance::Ok(worst);
             };
-            const qcMesh::BeckeRungDistance distanceE=[&](const qcMesh::MeshParams& a, const qcMesh::MeshParams& b)
+            const BeckeMeshDistance distanceE=[&](const qcMesh::MeshParams& a, const qcMesh::MeshParams& b) -> Distance
             {
-                (void)ΔHat(a); (void)ΔHat(b);   // builds (and caches) both, as the H distance would
-                return std::fabs(ΔEof.at(key(b))-ΔEof.at(key(a)));
+                if (!ΔHat(a) || !ΔHat(b)) return refused();   // builds (and caches) both, as the H distance would
+                return Distance::Ok(std::fabs(ΔEof.at(key(b))-ΔEof.at(key(a))));
             };
-            const qcMesh::BeckeRungDistance& distance = onH ? distanceH : distanceE;
+            const BeckeMeshDistance& distance = onH ? distanceH : distanceE;
             const char* measure = onH ? "max|dH_xc|" : "|dE_xc|";
-            const int cap = qcMesh::BeckePilotMaxRaises(qcMesh::BeckePilotRoleOf(stated), round-routeRound0);   // THE rule (qchem.Mesh.BeckeClimb), as the molecule; a switched route's first round climbs
-            qcMesh::BeckeClimbResult climb;
-            const qcMesh::BeckeAngularRuleQuery ruleOn=[this](int degree){return itsImp->meshMaker->AngularRuleOn(degree, *itsImp->symmetry);};
-            try { climb=qcMesh::ClimbBeckeLadder(xcCur, xcTarget, itsImp->setup->opts.solid.beckeLadder, distance, cap, ruleOn, xcClimbBefore); }
-            catch (ClimbRefused& c)
+            const int cap = BeckePilotMaxRaises(BeckePilotRoleOf(stated), round-routeRound0);   // THE rule (qchem.Mesh.BeckeClimb), as the molecule; a switched route's first round climbs
+            const BeckeAngularRuleQuery ruleOn=[this](int degree){return itsImp->meshMaker->AngularRuleOn(degree, *itsImp->symmetry);};
+            // POLICY ClimbCertificateUnaffordable (controller ruling 2026-12-12, LiCoO2 cloud day 23): a climb reference only buys a
+            // CERTIFICATE, so it is judged on the footprint ESTIMATE against the fixed room, never the band's low end -- a certificate is not
+            // worth swapping or an OOM.  One that does not fit is a MISSING rung: the audit rung ends its axis unaudited, a look past ends the
+            // chain OPEN (rule (A)), and the run goes on where it is (WARN AND RUN).  On the 30 GB box LiCoO2's L89 look past needed 26.2 GB
+            // against 16.6 GB of room and refused the RUN 30 minutes in; the run itself fits at L53.  The run's own refusal (the raise below)
+            // keeps the low end.  A reference already built costs nothing more.
+            const BeckeRungAffordable affordable=[&](const qcMesh::MeshParams& m) -> std::optional<std::string>
             {
-                std::cout<<tag<<"round "<<round<<"  REFUSED ON RESOURCES in the Becke climb: the pilot stops here, NOT SETTLED -- "<<c.r.Summary()<<std::endl;
-                rounds.push_back({{"round",round},{"rasters",RasterName(t)},{"terms",terms},{"refused",Describe(c.r.footprint, c.r.room)}});
-                itsImp->resourceRefusal=std::move(c.r);
+                if (ΔHof.contains(key(m))) return std::nullopt;
+                const AuditReferenceSize size=SizeReference("Becke climb: "+BeckeName(m), itsImp->setup->opts.solid.tolerances, 1.0, &m);
+                const AuditFootprint f=EstimateAuditFootprint(size, itsImp->setup->opts.solid.auditFootprint);
+                const ResourceRoom room=QueryResourceRoom(itsImp->setup->opts.solid.memorySources);
+                if (f.estimate<=room.Fixed()) return std::nullopt;
+                constexpr double GB=1073741824.0;
+                const std::string why=std::format("skipped: estimate {:.1f} GB > room {:.1f} GB; band {:.1f}-{:.1f} GB", f.estimate/GB, room.Fixed()/GB,
+                                                  f.Low()/GB, f.High()/GB);
+                report::json numbers=Describe(f, room);
+                numbers["mesh"]=BeckeName(m);
+                policy::Report("ClimbCertificateUnaffordable", "the "+size.name+" reference is NOT built (pilot round "+std::to_string(round)+")",
+                               policy::Verdict::Warn, why+": a climb reference only buys a certificate, so it is judged on the estimate, not the "
+                               "band's low end; the rung counts as missing (its axis ends unaudited, or its chain OPEN), and the run goes on; "
+                               +DescribeRoom(room), policy::Cost{.memoryBytes=f.estimate}, numbers);
+                std::cout<<tag<<"round "<<round<<"  Becke climb: "<<BeckeName(m)<<"'s reference is not built, "<<why<<std::endl;
+                return why;
+            };
+            BeckeMeshClimb climbed=ClimbBeckeMesh(xcCur, xcTarget, itsImp->setup->opts.solid.beckeLadder, distance, cap, ruleOn,
+                                                  xcClimbBefore ? &*xcClimbBefore : nullptr, affordable);
+            if (climbed.result.end==ClimbResult::End::Refused)
+            {
+                std::cout<<tag<<"round "<<round<<"  REFUSED ON RESOURCES in the Becke climb: the pilot stops here, NOT SETTLED -- "<<climbRefusal->Summary()<<std::endl;
+                rounds.push_back({{"round",round},{"rasters",RasterName(t)},{"terms",terms},{"refused",Describe(climbRefusal->footprint, climbRefusal->room)}});
+                itsImp->resourceRefusal=std::move(*climbRefusal);
+                break;
             }
-            if (itsImp->resourceRefusal) break;
-            xcClimbBefore=climb.steps;
-            for (const qcMesh::BeckeClimbStep& step : climb.steps)
+            xcClimbBefore=climbed;
+            const ClimbResult& climb=climbed.result;
+            auto M=[&](const ClimbPoint& p) -> const qcMesh::MeshParams& {return climbed.Mesh(p);};
+            for (const ClimbStep& step : climb.steps)
             {
-                std::cout<<tag<<"round "<<round<<"  "<<std::setw(24)<<std::left<<(std::string("XC mesh, ")+step.axis)<<std::right<<" delivered "<<std::scientific
+                std::cout<<tag<<"round "<<round<<"  "<<std::setw(24)<<std::left<<(std::string("XC mesh, ")+step.axisName)<<std::right<<" delivered "<<std::scientific
                          <<std::setprecision(3)<<measure<<" "<<step.delivered<<" (tail estimate "<<step.tailEstimate<<")";
-                const double hStep=onH ? step.delivered : distanceH(step.rung, step.reference).delivered;   // ruling part 1: always measured
+                const double hStep=onH ? step.delivered : distanceH(M(step.rung), M(step.reference)).Value().delivered;   // ruling part 1: always measured (both cached)
                 if (!onH) std::cout<<" [max|dH_xc| "<<hStep<<", reported]";
-                std::cout<<" on "<<BeckeName(step.rung)<<" against "<<BeckeName(step.reference);
+                std::cout<<" on "<<BeckeName(M(step.rung))<<" against "<<BeckeName(M(step.reference));
                 if (step.carried)
                 {
                     std::cout<<" [carried from the previous round's D: ";
                     if (step.beyond)
                 {
-                    std::cout<<"d2 "<<step.beyondDelivered<<" against "<<BeckeName(*step.beyond);
-                    for (const auto& f : step.further) std::cout<<", further "<<f.delivered<<" against "<<BeckeName(f.rung);
+                    std::cout<<"d2 "<<step.beyondDelivered<<" against "<<BeckeName(M(*step.beyond));
+                    for (const auto& f : step.further) std::cout<<", further "<<f.delivered<<" against "<<BeckeName(M(f.rung));
                 }
                     else             std::cout<<"the difference below "<<step.below;
                     if (step.beyondAtRoundoff) std::cout<<", at its roundoff: estimate d1 + d2]";
@@ -3080,8 +3114,8 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
                 }
                 else if (step.beyond)
                 {
-                    std::cout<<" [one rung past: d2 "<<step.beyondDelivered<<" against "<<BeckeName(*step.beyond)<<", r = d2/d1 "<<step.ratio;
-                    for (const auto& f : step.further) std::cout<<"; r >= 1 under the target, so further: "<<f.delivered<<" against "<<BeckeName(f.rung)<<(f.atRoundoff ? " (at its roundoff)" : "");
+                    std::cout<<" [one rung past: d2 "<<step.beyondDelivered<<" against "<<BeckeName(M(*step.beyond))<<", r = d2/d1 "<<step.ratio;
+                    for (const auto& f : step.further) std::cout<<"; r >= 1 under the target, so further: "<<f.delivered<<" against "<<BeckeName(M(f.rung))<<(f.atRoundoff ? " (at its roundoff)" : "");
                     std::cout<<"]";
                 }
                 std::cout<<"  ";
@@ -3094,18 +3128,18 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
                 }
                 else             std::cout<<"OVER"<<std::endl;
                 std::cout<<std::defaultfloat<<std::setprecision(prec0);
-                terms.push_back({{"term","XC Becke mesh"},{"axis",step.axis},{"measure",measure},{"delivered",step.delivered},{"maxAbsΔH",hStep},{"tailEstimate",step.tailEstimate},{"mesh",BeckeName(step.rung)},
-                                 {"reference",BeckeName(step.reference)},{"over",step.over}});
-                if (step.beyond) {terms.back()["beyond"]=BeckeName(*step.beyond); terms.back()["d1"]=step.delivered; terms.back()["d2"]=step.beyondDelivered; terms.back()["r"]=step.ratio;
-                                  for (const auto& f : step.further) terms.back()["further"].push_back({{"mesh",BeckeName(f.rung)},{"delivered",f.delivered},{"atRoundoff",f.atRoundoff}});}
+                terms.push_back({{"term","XC Becke mesh"},{"axis",step.axisName},{"measure",measure},{"delivered",step.delivered},{"maxAbsΔH",hStep},{"tailEstimate",step.tailEstimate},{"mesh",BeckeName(M(step.rung))},
+                                 {"reference",BeckeName(M(step.reference))},{"over",step.over}});
+                if (step.beyond) {terms.back()["beyond"]=BeckeName(M(*step.beyond)); terms.back()["d1"]=step.delivered; terms.back()["d2"]=step.beyondDelivered; terms.back()["r"]=step.ratio;
+                                  for (const auto& f : step.further) terms.back()["further"].push_back({{"mesh",BeckeName(M(f.rung))},{"delivered",f.delivered},{"atRoundoff",f.atRoundoff}});}
                 if (step.carried) {terms.back()["carried"]=true; terms.back()["r"]=step.ratio; if (!step.beyond) terms.back()["below"]=step.below;}
                 if (step.openAtEnd) {terms.back()["openAtEnd"]=true; terms.back()["measuredSum"]=step.measuredSum;}
             }
-            const char* end = climb.end==qcMesh::BeckeClimbResult::End::Settled ? "settled"
-                            : climb.end==qcMesh::BeckeClimbResult::End::AxisEnd ? "axisEnd" : "raiseCap";
+            const char* end = climb.end==ClimbResult::End::Settled ? "settled"
+                            : climb.end==ClimbResult::End::AxisEnd ? "axisEnd" : "raiseCap";
             if (stated)
             {
-                if (climb.end==qcMesh::BeckeClimbResult::End::AxisEnd)   // a stated mesh is honoured wherever it sits, and the run says what that left unchecked
+                if (climb.end==ClimbResult::End::AxisEnd)   // a stated mesh is honoured wherever it sits, and the run says what that left unchecked
                     std::cout<<tag<<climb.why<<": the mesh is STATED, honoured"<<std::endl;
             }
             else
@@ -3116,37 +3150,39 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
                 // re-converged on L77 for an hour, then its GGA tables (9.8 GB) were refused against 2.2 GB.
                 if (climb.raises>0)
                 {
-                    if (auto r=AdmitReference(SizeReference("run on the raised XC mesh "+BeckeName(climb.mesh), itsImp->setup->opts.solid.tolerances, 1.0, &climb.mesh),
+                    if (auto r=AdmitReference(SizeReference("run on the raised XC mesh "+BeckeName(climbed.Stop()), itsImp->setup->opts.solid.tolerances, 1.0, &climbed.Stop()),
                                               "Becke climb raise, pilot round "+std::to_string(round), kPilotEscape))
                     {
-                        std::cout<<tag<<"round "<<round<<"  REFUSED ON RESOURCES at the Becke climb's raise to "<<BeckeName(climb.mesh)
+                        std::cout<<tag<<"round "<<round<<"  REFUSED ON RESOURCES at the Becke climb's raise to "<<BeckeName(climbed.Stop())
                                  <<": the pilot stops here, NOT SETTLED -- "<<r->Summary()<<std::endl;
                         rounds.push_back({{"round",round},{"rasters",RasterName(t)},{"terms",terms},{"refused",Describe(r->footprint, r->room)}});
                         itsImp->resourceRefusal=std::move(*r);
                         break;
                     }
-                    quadratureMeshNext=climb.mesh;
+                    quadratureMeshNext=climbed.Stop();
                 }
-                if (climb.end==qcMesh::BeckeClimbResult::End::AxisEnd) xcLadderEnd=climb.why;
+                if (climb.end==ClimbResult::End::AxisEnd) xcLadderEnd=climb.why;
                 // POLICY QuadratureMeshAngularUnaudited (lane S 2026-12-03): a climb whose angular axis ran out -- a site without the invariant rule at
                 // the next degree (MnO's 12-op site past 53), or the ladder's end -- keeps the mesh it has and says, by name, that the angular
                 // error there is unmeasured.  The run is right to the measured part only: WARN AND RUN.
-                if (climb.end==qcMesh::BeckeClimbResult::End::AxisEnd)
+                if (climb.end==ClimbResult::End::AxisEnd)
                 {
-                    report::json detail={{"mesh",BeckeName(climb.mesh)}};
-                    if (climb.missingRule) {detail["site"]=climb.missingRule->site; detail["missingDegree"]=climb.missingRule->degree; detail["builder"]=climb.missingRule->why;}
-                    policy::Report("QuadratureMeshAngularUnaudited", "the XC mesh stays at "+BeckeName(climb.mesh)+", its angular error UNAUDITED there",
-                                   policy::Verdict::Warn, climb.why+(climb.missingRule ? " (an invariant mesh: state solid.meshSymmetric false on a free run for "
+                    report::json detail={{"mesh",BeckeName(climbed.Stop())}};
+                    if (climbed.missingRule) {detail["site"]=climbed.missingRule->site; detail["missingDegree"]=climbed.missingRule->degree; detail["builder"]=climbed.missingRule->why;}
+                    if (climbed.unaffordable) {detail["unaffordable"]=*climbed.unaffordable; detail["target"]=xcTarget;}
+                    for (const ClimbStep& s : climb.steps) if (s.openAtEnd) detail["measuredSum"]=s.measuredSum;
+                    policy::Report("QuadratureMeshAngularUnaudited", "the XC mesh stays at "+BeckeName(climbed.Stop())+", its angular error UNAUDITED there",
+                                   policy::Verdict::Warn, climb.why+(climbed.missingRule ? " (an invariant mesh: state solid.meshSymmetric false on a free run for "
                                    "the plain mesh's full ladder, or state mesh to take the mesh as it is)" : ""), std::nullopt, detail);
                 }
                 std::cout<<tag<<"round "<<round<<"  XC mesh "<<(round==routeRound0 ? "climb" : "confirming audit")<<" at this D: "<<BeckeName(xcCur);
-                if (climb.raises>0) std::cout<<" -> "<<BeckeName(climb.mesh)<<" in "<<climb.raises<<" raise(s)";
+                if (climb.raises>0) std::cout<<" -> "<<BeckeName(climbed.Stop())<<" in "<<climb.raises<<" raise(s)";
                 std::cout<<", "<<built<<" reference(s) built beyond the round's two; "
-                         <<(climb.end==qcMesh::BeckeClimbResult::End::Settled  ? std::string("both axes meet the target")
-                          : climb.end==qcMesh::BeckeClimbResult::End::AxisEnd  ? climb.why
+                         <<(climb.end==ClimbResult::End::Settled  ? std::string("both axes meet the target")
+                          : climb.end==ClimbResult::End::AxisEnd  ? climb.why
                           :                                                      std::string("one raise, audited at the next round's D"))<<std::endl;
             }
-            terms.push_back({{"term","XC Becke climb"},{"from",BeckeName(xcCur)},{"to",BeckeName(climb.mesh)},{"raises",climb.raises},
+            terms.push_back({{"term","XC Becke climb"},{"from",BeckeName(xcCur)},{"to",BeckeName(climbed.Stop())},{"raises",climb.raises},
                              {"referencesBuilt",built},{"end",end},{"stated",stated},{"confirming",round>routeRound0}});
         }
         // THE DENSITY BALL (2026-11-02, OpenWork F "density ball unjudged"): the G-ball the density is collocated into is NOT a raster --
@@ -3537,7 +3573,7 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
     // AN UNSTATED BECKE MESH REPORTS WHERE EPS PUT IT (the molecule's MolecularQuadratureMeshSettled / NotSettled, the same rule): the row a user reads
     // to see that eps moved the mesh, and why.
     const bool quadratureMeshStated=itsImp->setup->opts.quadratureMesh->cellKind!=qcMesh::UnitCellKind::Auto && !itsImp->setup->opts.quadratureMeshKindOnly;
-    const bool pilotSizedABeckeMesh=(xcEntry.cellKind==qcMesh::UnitCellKind::Becke || switchedToBecke) && qcMesh::BeckePilotRoleOf(quadratureMeshStated)==qcMesh::BeckePilotRole::Climb;
+    const bool pilotSizedABeckeMesh=(xcEntry.cellKind==qcMesh::UnitCellKind::Becke || switchedToBecke) && BeckePilotRoleOf(quadratureMeshStated)==BeckePilotRole::Climb;
     if (pilotSizedABeckeMesh)
     {
         std::ostringstream tg; tg<<std::defaultfloat<<std::setprecision(3)<<target;

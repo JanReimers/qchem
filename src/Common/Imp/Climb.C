@@ -32,6 +32,11 @@ double ClimbChainEstimate(const std::vector<double>& d)
     return std::numeric_limits<double>::infinity();
 }
 
+double SumRoundoff(double nTerms, double scale)
+{
+    return std::sqrt(std::max(nTerms, 1.0))*std::numeric_limits<double>::epsilon()*std::fabs(scale);
+}
+
 namespace
 {
 //! ln of a shell reading under the rate model, less ln A: ln(e^{-b c1} - e^{-b c2}) = -b c1 + ln(1 - e^{-b (c2 - c1)}).
@@ -177,6 +182,22 @@ struct Engine
         return nullptr;
     }
 
+    //! \brief RULE (A): \a step's chain of looks past \a cur is OPEN at \a last -- no ratio converged, the measured \a sum is under the target, and
+    //! no rung past \a last can be measured (\a stoppedBy: the client's account; none: the ladder's end).  Marks the step and returns the why.
+    std::string OpenAtEnd(ClimbStep& step, const ClimbAxis& axis, const ClimbPoint& cur, const ClimbPoint& last, double sum,
+                          const std::optional<ClimbRungMissing>& stoppedBy, size_t a)
+    {
+        step.openAtEnd=true;
+        step.measuredSum=sum;
+        if (stoppedBy && stoppedBy->at) out.missingAt={a, *stoppedBy->at};
+        std::ostringstream os;
+        os<<std::scientific<<std::setprecision(2)<<"the "<<axis.name<<" axis's chain of looks past "<<Name(cur)<<" is open at "<<Name(last)
+          <<(stoppedBy ? " ("+stoppedBy->account+")" : std::string(" (the ladder's end)"))<<": it cannot look past "<<Name(last)
+          <<", no ratio converged (the tail is OPEN), so "<<Name(cur)<<" is UNAUDITED -- its error is at least the measured sum "<<sum
+          <<" (under the target "<<rules.target<<"), and a raise could not certify either";
+        return os.str();
+    }
+
     //! \brief The climb over the axes in \a active from \a from, under at most \a cap raises (0: none): the Joint stop over \a active.
     //! Returns the end; \a from is moved to the point it stopped at, \a raises counts the raises made, \a why the end's reason.
     End ClimbAxes(const std::vector<size_t>& active, ClimbPoint& cur, int cap, int& raises, std::string& why)
@@ -276,14 +297,10 @@ struct Engine
                             {   // the axis would settle on a lower bound: measure one rung past
                                 const auto past=Above(*up[a], a, step.skips);
                                 if (!past)
-                                {
+                                {   // the chain is d1 alone, under the target, with no rung past: RULE (A) at its shortest (a ladder's end, a
+                                    // missing rule, or a reference the machine cannot afford -- LiCoO2 on a 30 GB box, L77)
                                     const ClimbRungMissing& m=past.Error();
-                                    if (m.ladderEnd) ended="the "+axis.name+" axis cannot look past "+Name(*up[a])+" (the ladder's end) to confirm "+Name(cur)+", so it is unaudited";
-                                    else
-                                    {
-                                        ended="the "+axis.name+" axis cannot look past "+Name(*up[a])+" to confirm "+Name(cur)+": "+m.account+", so it is unaudited";
-                                        if (m.at) out.missingAt={a, *m.at};
-                                    }
+                                    ended=OpenAtEnd(step, axis, cur, *up[a], d, m.ladderEnd ? std::nullopt : std::optional<ClimbRungMissing>(m), a);
                                     out.steps.push_back(step);
                                     continue;
                                 }
@@ -320,15 +337,7 @@ struct Engine
                                     const double sum=Sum(Chain(d, step));
                                     if (sum<=rules.target)
                                     {
-                                        step.openAtEnd=true;
-                                        step.measuredSum=sum;
-                                        std::ostringstream os;
-                                        os<<std::scientific<<std::setprecision(2)<<"the "<<axis.name<<" axis's chain of looks past "<<Name(cur)<<" is open at "
-                                          <<Name(last)<<(stoppedBy ? " ("+stoppedBy->account+")" : std::string(" (the ladder's end)"))
-                                          <<": no ratio converged (the tail is OPEN), so "<<Name(cur)<<" is UNAUDITED -- its error is at least the measured sum "
-                                          <<sum<<" (under the target "<<rules.target<<"), and a raise could not certify either";
-                                        ended=os.str();
-                                        if (stoppedBy && stoppedBy->at) out.missingAt={a, *stoppedBy->at};
+                                        ended=OpenAtEnd(step, axis, cur, last, sum, stoppedBy, a);
                                         out.steps.push_back(step);
                                         continue;
                                     }

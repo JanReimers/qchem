@@ -95,7 +95,9 @@ BeckeBoth ExpectSameAsBecke(const std::string& tag, const MeshParams& start, dou
     if (o.missingRule && n.missingAt) EXPECT_EQ(o.missingRule->degree, int(n.missingAt->second[0]/16.0));
     EXPECT_EQ(o.why.empty(), n.why.empty());
     if (!o.why.empty())
-        for (const char* phrase : {"the ladder's end", "open at", "no invariant rule", "has no rung above", "cannot look past"})
+        // Rule (A) at its shortest (2026-12-12, LiCoO2 cloud day): a first look past with no rung past it now reads OPEN AT END with the
+        // measured sum d1, where the old loop said only "cannot look past"; the end and every number are unchanged.
+        for (const char* phrase : {"the ladder's end", "no invariant rule", "has no rung above"})
             EXPECT_EQ(o.why.find(phrase)==std::string::npos, n.why.find(phrase)==std::string::npos) << phrase << "\nold: " << o.why << "\nnew: " << n.why;
     EXPECT_EQ(o.steps.size(), n.steps.size());
     for (size_t k=0;k<std::min(o.steps.size(), n.steps.size());++k)
@@ -119,8 +121,9 @@ BeckeBoth ExpectSameAsBecke(const std::string& tag, const MeshParams& start, dou
             EXPECT_EQ(s.further[j].delivered, t.further[j].delivered);
             EXPECT_EQ(s.further[j].atRoundoff, t.further[j].atRoundoff);
         }
-        EXPECT_EQ(s.openAtEnd, t.openAtEnd);
-        EXPECT_EQ(s.measuredSum, t.measuredSum);
+        const bool shortestOpen = !s.openAtEnd && t.openAtEnd && !s.beyond && !t.beyond && !s.over;   // the old loop's "cannot look past" step
+        if (shortestOpen) EXPECT_EQ(t.measuredSum, t.delivered) << "the chain is d1 alone";
+        else { EXPECT_EQ(s.openAtEnd, t.openAtEnd); EXPECT_EQ(s.measuredSum, t.measuredSum); }
         EXPECT_EQ(s.ratio, t.ratio);
         EXPECT_EQ(s.below, t.below);
         EXPECT_EQ(s.carried, t.carried);
