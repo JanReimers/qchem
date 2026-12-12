@@ -320,9 +320,9 @@ void renderKeyValue(const std::vector<std::pair<std::string, const json*>>& rows
     for (const auto& [k, v] : rows)
         t.add_row(Table::Row_t{ k, fmtScalar(k, *v, /*withUnit*/ true) });
     t.format().hide_border();                       // key/value reads better without a grid
-    t.format().multi_byte_characters(true).locale(kConsoleWidthLocale);   // DISPLAY width: a UTF-8 key (ΔE/E) is one column a character
-    // The molecular cost census (2026-12-05): tabulate measures each cell's width by swapping the GLOBAL locale (std::locale::global, twice a
-    // cell), ~40% of a sub-second H2O HF run.  Named so a run's console cost is visible beside its physics.
+    MeasureDisplayWidth(t);   // DISPLAY width where a cell holds UTF-8 (ΔE/E is one column a character); the byte count elsewhere
+    // The molecular cost census (2026-12-05): tabulate measures a multi-byte cell's width by swapping the GLOBAL locale (std::locale::global,
+    // twice a cell), ~40% of a sub-second H2O HF run when every cell was probed.  Named so a run's console cost is visible beside its physics.
     std::istringstream in([&]{ Timed timed("report: console table render (tabulate, a global locale swap per cell)"); return t.str(); }());
     for (std::string line; std::getline(in, line); ) os << pad(indent) << line << "\n";
 }
@@ -337,7 +337,6 @@ void renderTable(const json& arr, std::ostream& os, int indent)
             if (std::find(cols.begin(), cols.end(), it.key()) == cols.end()) cols.push_back(it.key());
 
     Table t;
-    t.format().multi_byte_characters(true).locale(kConsoleWidthLocale);   // DISPLAY width: a UTF-8 key (Δρ) is one column a character
     Table::Row_t header;
     for (const auto& c : cols)
     {
@@ -370,8 +369,9 @@ void renderTable(const json& arr, std::ostream& os, int indent)
         if (!groupBoundary) t.row(i).format().hide_border_top();           // rule only at a group boundary
     }
 
-    // The molecular cost census (2026-12-05): tabulate measures each cell's width by swapping the GLOBAL locale (std::locale::global, twice a
-    // cell), ~40% of a sub-second H2O HF run.  Named so a run's console cost is visible beside its physics.
+    MeasureDisplayWidth(t);   // DISPLAY width where a cell holds UTF-8 (Δρ is one column a character); the byte count elsewhere
+    // The molecular cost census (2026-12-05): tabulate measures a multi-byte cell's width by swapping the GLOBAL locale (std::locale::global,
+    // twice a cell), ~40% of a sub-second H2O HF run when every cell was probed.  Named so a run's console cost is visible beside its physics.
     std::istringstream in([&]{ Timed timed("report: console table render (tabulate, a global locale swap per cell)"); return t.str(); }());
     for (std::string line; std::getline(in, line); ) os << pad(indent) << line << "\n";
 }
