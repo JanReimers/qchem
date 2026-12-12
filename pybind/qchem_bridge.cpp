@@ -544,6 +544,14 @@ bool band_codes(int kind, double lo, double hi, int spin, qchem::BandFields::Ban
     ch=spins[spin];
     return true;
 }
+//! qcb_post's kind as a RunCommand (THROWS on an unknown kind: the caller passed a wrong integer).
+qchem::RunCommand posted(int kind, const char* path)
+{
+    using K = qchem::RunCommand::Kind;
+    const K k = kind == 0 ? K::Stop : kind == 1 ? K::SaveAndStop : kind == 2 ? K::Checkpoint
+              : throw std::invalid_argument("qchem_py: unknown run-control kind " + std::to_string(kind) + " (0 stop, 1 save-and-stop, 2 checkpoint)");
+    return qchem::RunCommand{.kind = k, .path = path ? path : ""};
+}
 } // namespace
 
 extern "C" {
@@ -685,17 +693,6 @@ int qcb_converge(qcb_calc* h, int maxIter, const char* saveTo, qcb_row_fn step, 
     catch (...)                     { write_error("qchem_py: unknown failure", err, errlen); }
     return -1;
 }
-
-namespace {
-//! qcb_post's kind as a RunCommand (THROWS on an unknown kind: the caller passed a wrong integer).
-qchem::RunCommand posted(int kind, const char* path)
-{
-    using K = qchem::RunCommand::Kind;
-    const K k = kind == 0 ? K::Stop : kind == 1 ? K::SaveAndStop : kind == 2 ? K::Checkpoint
-              : throw std::invalid_argument("qchem_py: unknown run-control kind " + std::to_string(kind) + " (0 stop, 1 save-and-stop, 2 checkpoint)");
-    return qchem::RunCommand{.kind = k, .path = path ? path : ""};
-}
-} // namespace
 
 int qcb_post(qcb_calc* h, int kind, const char* path, char* err, int errlen)
 {
