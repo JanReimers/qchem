@@ -12,6 +12,8 @@ target_sources(qcChargeDensity PRIVATE
     Imp/FourierMixCD.C
     Imp/DensityMixer.C                    # the mixer factories (the one unit that names the concretes)
     Internal/Imp/FieldMixer.C             # KerkerStep (the field algebra's one non-inline body)
+    Internal/Imp/FieldExtrapolators.C     # the Pulay extrapolation over every channel's history
+    Internal/Imp/GSpaceMixer.C            # the ρ̃ mixer's step (D9)
     Imp/DensitySampler.C                  # the factory (public module's own Imp unit)
     Internal/Imp/DensitySampler_Singles.C
     Internal/Imp/DensitySampler_Pair.C
@@ -30,11 +32,11 @@ target_sources(qcChargeDensity PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES F
     SeedCD.C
     FourierMixCD.C
     DensityMixer.C                        # abstract face + factories: the whole client surface
-    Internal/FieldMixer.C                 # the G-space mixing vocabulary (GField, faces, joint protocol)
+    Internal/FieldMixer.C                 # the G-space mixing vocabulary (GField, the filter, the ONE extrapolator face)
     Internal/LinearMixer.C
-    Internal/KerkerMixer.C
-    Internal/PulayMixer.C
-    Internal/PolarizedDensityMixer.C
+    Internal/FieldExtrapolators.C         # NoExtrapolation (Kerker), PulayExtrapolation
+    Internal/PolarizedMixCD.C             # the polarized presentation + the channel basis
+    Internal/GSpaceMixer.C                # the ρ̃ mixer (D9)
     Types.C
     DensitySampler.C                      # abstract face + factory: the whole client surface
     Internal/DensitySampler.C             # the three concrete strategies

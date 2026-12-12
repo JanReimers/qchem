@@ -129,9 +129,9 @@ public:
 //    * LinearMixer<T>          -- ρ_next = (1−α)ρ_in + α ρ_out on the density MATRIX (IrrepCD::MixIn), plus the
 //                                 [F,D]-keyed adaptive α.  α=1 is passthrough, so there is NO NullMixer: "no
 //                                 mixing" == the molecular default (StartingRelaxRo defaults to 1.0).
-//    * KerkerMixer             -- Kerker-preconditioned ρ̃(G) mixing on the G-space field (periodic / dcmplx).
-//    * PulayMixer              -- density-DIIS over a ρ̃ history, Kerker-preconditioned (periodic / dcmplx).
-//    * PolarizedDensityMixer   -- one G-space leaf per channel ((ρ↑,ρ↓) or (ρ,m)) with ONE joint history.
+//    * GSpaceMixer             -- ρ̃(G) mixing on the G-space field (periodic / dcmplx): one Kerker-filtered channel, or two
+//                                 ((ρ↑,ρ↓) or (ρ,m)), and ONE extrapolator over all of them -- none (Kerker) or a Pulay
+//                                 history (OOD D9: residual -> per-channel filter -> one joint extrapolation).
 //=========================================================================================================
 
 //! Linear D-mixing: any run, any scalar -- it asks nothing of the geometry.  \a relax0 = α (StartingRelaxRo;

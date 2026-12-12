@@ -1,7 +1,6 @@
-// File: ChargeDensity/Internal/FieldMixer.C  The G-SPACE mixing vocabulary shared by Kerker, Pulay and the
-// polarized composition: the mixable FIELD (GField), the field-mixer and history faces, the joint
-// extrapolation protocol, the raster-space Kerker step and the ΔG_Map arithmetic.  Internal: the only
-// consumers are the concrete mixers (and their unit tests).
+// File: ChargeDensity/Internal/FieldMixer.C  The G-SPACE mixing vocabulary of GSpaceMixer: the mixable FIELD (GField), the
+// density's G-space, the per-channel preconditioner (Kerker), the ONE extrapolator face, the raster-space Kerker step and the
+// ΔG_Map arithmetic.  Internal: the only consumers are the mixer, its extrapolators (and their unit tests).
 module;
 #include <cassert>
 export module qchem.ChargeDensity.Internal.FieldMixer;
@@ -9,9 +8,9 @@ import std.compat;
 export import qchem.ChargeDensity;                        // ρ::Project, ΔG_Map + its field algebra
 export import qchem.ChargeDensity.FourierMixCD;           // FourierMixCD (the field's PRESENTATION as a density)
 export import qchem.ReciprocalLattice;                    // KerkerStep's |G|
+export import qchem.HandOff;                              // HandOffRequest (FieldExtrapolator::TakeHandOff, R1.3)
 export import qchem.BasisSet.G_FieldEvaluator;     // G_SpectralFilter: the raster Kerker step (0.5(f2)), held by DensityGSpace
-import qchem.Math.DIIS;                             // the shared Pulay/DIIS bordered-solve engine
-import qchem.Blaze;                                 // rsmat_t/rvec_t/ivec3_t + blazem::zero
+import qchem.Blaze;                                 // rvec_t / ivec3_t
 import qchem.Types;
 
 export namespace qchem::ChargeDensity
@@ -80,13 +79,12 @@ inline GField FieldOf(const ρ& d, const BasisSet::PairProjector<dcmplx>& p, con
     return {d.Project(p).GMap(), raster ? d.Project(*raster).Vector() : rvec_t{}};
 }
 
-//! The result of ONE Kerker step on a field: the mixed map, plus the two pieces of PROVENANCE the mixed
-//! density's presentation carries for XC (see \c cDM_Sourced_CD): the N4 correction map (empty unless asked
-//! for) and the realized mixing fraction \f$\alpha_{\rm eff}\f$.
+//! The result of ONE Kerker step on a field: the mixed map, plus the realized mixing fraction \f$\alpha_{\rm eff}\f$ the
+//! mixed density's presentation carries for XC (see \c cDM_Sourced_CD).  (The N4 correction is the MIXER's: it is formed against
+//! the LATEST output, which an extrapolated step does not hand the filter -- \c GSpaceMixer.)
 struct KerkerStepResult
 {
     ΔG_Map mix;              //!< \f$\tilde\rho_{in}+\alpha f_K(\tilde\rho_{out}-\tilde\rho_{in})\f$ over the union of both index sets
-    ΔG_Map corr;             //!< N4: \f$\tilde\rho_{mix}-\tilde\rho_{out}\f$; empty when not formed
     double alphaEff=0.0;     //!< \f$\lVert\tilde\rho_{mix}-\tilde\rho_{in}\rVert_2/\lVert\tilde\rho_{out}-\tilde\rho_{in}\rVert_2\f$; 0 when converged
 };
 
@@ -94,10 +92,8 @@ struct KerkerStepResult
 //! \,(\tilde\rho_{out}(G)-\tilde\rho_{in}(G))\f$.  \a G0 the Kerker screening wavevector (a.u.\f$^{-1}\f$;
 //! \f$G_0\to0\f$ recovers plain linear mixing).  G=0 is mixed at full α (our ρ̃ is a fit-basis PROJECTION whose
 //! (0,0,0) coefficient is shape-dependent, not the fixed \f$N/\Omega\f$; freezing it strands the XC's mean
-//! density at the seed -- CP2K does the same).  \a withCuspCorrection (N4) also forms \c corr; FALSE leaves the
-//! step bit-identical to its pre-N4 self.  Carries the GPW_KERKER_SPECTRUM residual-spectrum instrument.
-KerkerStepResult KerkerStep(const ΔG_Map& in, const ΔG_Map& out, double alpha, double G0,
-                            const ReciprocalLattice& recip, bool withCuspCorrection=false);
+//! density at the seed -- CP2K does the same).  Carries the GPW_KERKER_SPECTRUM residual-spectrum instrument.
+KerkerStepResult KerkerStep(const ΔG_Map& in, const ΔG_Map& out, double alpha, double G0, const ReciprocalLattice& recip);
 
 //! Build the PRESENTATION of a mixed field: the FourierMixCD the Fock is driven from, constructed whole from
 //! the field the mixer owns and the step's provenance (never edited afterwards).  The N4 correction, when
@@ -124,9 +120,8 @@ inline std::shared_ptr<FourierMixCD> PresentFromD(const GField& f, const Recipro
 //! \brief THE PRECONDITIONER (doc/SCFRobustnessPlan.md R1.4, OOD D9): residual -> per-channel filter -> the step.
 //!
 //! The Kerker filter \f$\alpha\,G^2/(G^2+G_0^2)\f$ is NOT a history -- it is memoryless and channel-diagonal -- so it is
-//! a value the ONE extrapolator holds and applies to whatever pair it hands it (the plain pair while priming, the
-//! extrapolated pair after), never a second mixer.  \c KerkerMixer is (this, no history); \c PulayMixer is (this, a Pulay
-//! history); a Broyden is a drop-in sibling that holds one too.  G0 = 0 is the linear filter (the (ρ,m) basis's m leaf).
+//! a value each CHANNEL of \c GSpaceMixer holds and applies to whatever pair the ONE extrapolator hands it (the plain pair
+//! while priming, the extrapolated pair after), never a mixer of its own.  G0 = 0 is the linear filter (the (ρ,m) basis's m channel).
 //! It reads fields on the DENSITY's G-space (\c DensityGSpace, OOD V-MIXER-GBALL), handed in by the factory.
 class KerkerPreconditioner
 {
@@ -139,9 +134,8 @@ public:
         if (!itsG.rho) throw std::logic_error("KerkerPreconditioner::FieldOf: built with no ρ̃ projector, so it has no G-space to project onto");
         return ChargeDensity::FieldOf(d, *itsG.rho, itsG.raster.get());
     }
-    //! The filtered step on the (in, out) pair the extrapolator chose (\c KerkerStep; \a cusp forms the N4 correction).
-    KerkerStepResult Step(const ΔG_Map& in, const ΔG_Map& out, bool cusp=false) const
-    { return KerkerStep(in, out, itsRelax, itsG0, itsG.recip, cusp); }
+    //! The filtered step on the (in, out) pair the extrapolator chose (\c KerkerStep).
+    KerkerStepResult Step(const ΔG_Map& in, const ΔG_Map& out) const { return KerkerStep(in, out, itsRelax, itsG0, itsG.recip); }
     //! The raster shadow's evaluator, or nullptr when the G-space cannot raster (⇒ the raw pipeline is off).
     const BasisSet::G_SpectralFilter* RasterEvaluator() const { return itsG.filter.get(); }
     //! The same filtered step on the raster shadow (\c RasterKerker).  Only with a \c RasterEvaluator.
@@ -155,98 +149,40 @@ private:
     DensityGSpace itsG;   //!< shared projectors: a preconditioner is copyable
 };
 
-class tFieldExtrapolator;   // the HISTORY face, below
+//! \brief ONE CHANNEL'S STAGED STEP: the pair a channel hands the extrapolator, and the pair the extrapolator hands back for the
+//! channel's filter.  Staged: \a in = the channel's running field, \a out = the fresh output, \a res = out - in; the raster pair is
+//! the shadow's (\a raw = the channel's raw pipeline is on this step).  Handed back: the same fields, or their extrapolations.
+struct ChannelStep
+{
+    ΔG_Map in, out, res;
+    rvec_t rawIn, rawOut;
+    bool   raw=false;
+};
 
-//! A mixer whose subject is a \c GField -- i.e. one that works purely in G space (Kerker, Pulay; NOT the
-//! DM-based linear mixer, which genuinely needs the density matrix).  \c tDensityMixer::Mix is then just the
-//! adapter that extracts the field from a density and calls this.
-class tFieldMixer
+//! \brief THE EXTRAPOLATOR (OOD D9): the ONE object that turns a residual HISTORY into the pair each channel's filter steps on.
+//!
+//! It spans EVERY channel of the run at once, so there is one history and one coefficient vector by construction -- the
+//! property the MnO ejections taught (doc/SymmetryUpgradePlan.md §7 step 7: two per-channel fits give \f$c^\uparrow\neq
+//! c^\downarrow\f$ and synthesise a moment that never occurred on the trajectory).  The joint inner product is the sum over
+//! channels, \f$B_{ij}=\sum_c\langle r^{(c)}_i,r^{(c)}_j\rangle\f$: spin is just another irrep, exactly as the Fock-space DIIS
+//! sums its B over spatial irreps.  A memoryless filter needs none of this: it is the channel's \c KerkerPreconditioner.
+//! Realizations: \c NoExtrapolation (the plain pair: Kerker), \c PulayExtrapolation; a Broyden is a drop-in.
+class FieldExtrapolator
 {
 public:
-    virtual ~tFieldMixer() {}
-    //! Fold the freshly collocated \a out into the running mixed field; returns the residual ‖out−in‖_∞.
-    virtual double MixField(const GField& out) = 0;
-    //! The running mixed FIELD -- the mixer's own state (a caller recombining spin channels reads it here).
-    virtual const GField& Field() const = 0;
-    //! ...and its PRESENTATION as a density (what \c FockDensity returns).
-    virtual const FourierMixCD& Mixed() const = 0;
-    //! \a current becomes the running field (and its presentation, with no N4 correction: it IS ρ[D]'s field); any history is
-    //! dropped and priming restarts.  The field-level half of \c tDensityMixer::Reseat (a polarized caller re-seats each leaf).
-    virtual void ReseatField(const GField& current) = 0;
-    //! \brief DOES THIS MIXER CARRY HISTORY? -- the property that decides whether a multi-channel caller may
-    //! run one of these PER CHANNEL.  Returns the staging face (below), or \c nullptr for a memoryless filter.
-    //!
-    //! A memoryless FILTER (Kerker's \f$G^2/(G^2+G_0^2)\f$) is linear and channel-diagonal, so per-channel
-    //! application is IDENTICAL to joint application -- splitting it is free.  An EXTRAPOLATOR is not: its
-    //! coefficients come from a least-squares fit over a residual HISTORY, so independent fits per channel
-    //! synthesise a state \f$(\sum c^\uparrow_i\rho^\uparrow_i,\ \sum c^\downarrow_i\rho^\downarrow_i)\f$ that
-    //! never occurred on the trajectory -- each channel conserves its own charge, but the MOMENT becomes an
-    //! arbitrary combination of history moments.  That is the MnO ejection (doc/SymmetryUpgradePlan.md §7
-    //! step 7), and it is the same bug CLASS as the spin-blind ρ̃ mixer fixed at 041ddff3, one level up:
-    //! that one was spin-blind in the FILTER, this one in the HISTORY.
-    virtual tFieldExtrapolator* History() { return nullptr; }
+    virtual ~FieldExtrapolator() {}
+    //! Absorb this step's \a staged pairs (one per channel, in the mixer's channel order) into the history, and hand back the
+    //! pairs the filters step on: the staged ones unchanged (no history yet, priming), or every channel's extrapolation
+    //! with ONE coefficient vector.
+    virtual std::vector<ChannelStep> Extrapolate(std::vector<ChannelStep> staged) = 0;
+    //! The density moved under the mixer (\c tDensityMixer::Reseat): forget the history and restart any priming.  Its residuals
+    //! were measured about densities the run has LEFT; extrapolating through them would step toward a mixture of stale states.
+    virtual void Drop() = 0;
+    //! R1.3: a regime change inside the extrapolator (priming giving way to the history), until the owner takes it.
+    virtual std::optional<HandOffRequest> TakeHandOff() { return std::nullopt; }
+    //! Does it extrapolate at all?  Client: the mixer's trace tag ("Ker" vs "Pul+K"), so the column names the recipe.
+    virtual bool HasHistory() const = 0;
 };
-
-//! One channel's contribution to a JOINT extrapolation: its own convergence gate, plus its block of the
-//! shared error-overlap matrix.
-struct StagedResidual
-{
-    double  resid=0.0;   //!< ‖out−in‖_∞ for THIS channel (the caller's convergence gate)
-    rsmat_t B;           //!< \f$B^{(c)}_{ij}=\langle r^{(c)}_i,r^{(c)}_j\rangle\f$; EMPTY while priming / n<2
-};
-
-//! \brief The HISTORY face: a field mixer whose step is an EXTRAPOLATION over past iterations (Pulay/Broyden)
-//! rather than a memoryless filter -- and which therefore splits its step into STAGING and APPLICATION so that
-//! several channels can share ONE set of coefficients.
-//!
-//! The two-phase shape is forced by the physics: with two spin channels, ↑ cannot be mixed until ↓ has
-//! contributed its block of B.  \c MixJointly below is the whole protocol; the single-channel \c MixField is
-//! just its one-element case.
-class tFieldExtrapolator : public virtual tFieldMixer
-{
-public:
-    //! Phase 1: absorb \a out into this channel's history and return its block of the shared B (plus its
-    //! residual).  The mix itself is DEFERRED -- nothing is committed until \c ApplyJoint.
-    virtual StagedResidual StageResidual(const GField& out) = 0;
-    //! Phase 2: commit the step with the coefficients \a c solved from the SUMMED B.  An EMPTY \a c means
-    //! "no extrapolation this step" (priming, or history<2) -- the plain un-extrapolated step.
-    virtual void ApplyJoint(const rvec_t& c) = 0;
-    tFieldExtrapolator* History() override { return this; }
-};
-
-//! \brief ONE extrapolation over N channels: stage every channel, sum their blocks into a SINGLE bordered
-//! solve, and apply the ONE coefficient vector to all of them.  Returns the WORST channel's residual.
-//!
-//! The joint inner product is simply the sum over channels, \f$B_{ij}=\sum_c\langle r^{(c)}_i,r^{(c)}_j
-//! \rangle\f$ -- spin is just another irrep, exactly as the Fock-space DIIS already sums its B over spatial
-//! irreps (SCFAcceleratorDIIS: "one B summed over both spins, one coefficient vector").  \c qchem.Math.DIIS
-//! needs nothing new: it always documented that the CALLER owns the history and builds B with its own inner
-//! product.
-inline double MixJointly(const std::vector<tFieldExtrapolator*>& channels, const std::vector<GField>& fields)
-{
-    assert(channels.size()==fields.size() && !channels.empty());
-    std::vector<StagedResidual> staged;
-    double resid=0.0;
-    for (size_t i=0;i<channels.size();++i)
-    {
-        staged.push_back(channels[i]->StageResidual(fields[i]));
-        resid=std::max(resid,staged[i].resid);
-    }
-    const size_t n=staged[0].B.rows();
-    rvec_t c;                                            // empty = no extrapolation (priming / n<2)
-    if (n>=2)
-    {
-        rsmat_t B=blazem::zero<double>(n);
-        for (const auto& s : staged)
-        {
-            assert(s.B.rows()==n && "MixJointly: the channels' histories are out of step");
-            B+=s.B;
-        }
-        c=qchem::Math::DIIS::Coefficients(qchem::Math::DIIS::Bordered(B));
-    }
-    for (auto* ch : channels) ch->ApplyJoint(c);
-    return resid;
-}
 
 //! s*(a + sign*b) for the raster shadows, empty unless BOTH arms answer on the same raster.
 inline rvec_t RawCombine(const rvec_t& a, const rvec_t& b, double sign, double s)

@@ -99,7 +99,7 @@ public:
 
 private:
     // The B-matrix bordering / conditioning / coefficient solve live in the SHARED, paper-faithful engine
-    // qchem.Math.DIIS (which the density-face PulayMixer also uses -- doc/SCFStrategyPlan.md §4).  The B
+    // qchem.Math.DIIS (which the density-face Pulay extrapolation also uses -- doc/SCFStrategyPlan.md §4).  The B
     // matrix + coefficients c are REAL for both rX/cX paths.
     struct md_t{rsmat_t B;double sv;double scale;};   //scale = max_i Braw(i,i): the history's own error scale
 
