@@ -1,0 +1,73 @@
+{
+ "structure": {
+  "name": "LiCoO2_R3m",
+  "lattice": {
+   "vectors_bohr": [
+    [
+     2.65771281,
+     -1.53443121,
+     8.83585468
+    ],
+    [
+     0.0,
+     3.06886242,
+     8.83585468
+    ],
+    [
+     -2.65771281,
+     -1.53443121,
+     8.83585468
+    ]
+   ]
+  },
+  "atoms": [
+   {
+    "el": "Co",
+    "frac": [
+     0.5,
+     0.5,
+     0.5
+    ]
+   },
+   {
+    "el": "Li",
+    "frac": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   {
+    "el": "O",
+    "frac": [
+     0.2396,
+     0.2396,
+     0.2396
+    ]
+   },
+   {
+    "el": "O",
+    "frac": [
+     0.7604,
+     0.7604,
+     0.7604
+    ]
+   }
+  ]
+ },
+ "model": "PBE",
+ "pp": "gth-pbe-valence",
+ "kmesh": [
+  2,
+  2,
+  2
+ ],
+ "basis": {
+  "data": "DZVP_MOLOPT_SR_PBE",
+  "angular": "spherical"
+ },
+ "state": {
+  "save": "auto"
+ },
+ "label": "LiCoO2 R-3m PBE k222, eps-piloted (all defaults), r004 geometry = the oracles' (VASP speed_k222, CP2K licoo2_U0_k222{,_prod}). Re-timing job (lane S 2026-12-11): threads from QCHEM_OPENMP_THREADS; needs ~10 GB (the pilot's 709,806-point reference: GGA Phi tables 9.82 GB). Settled grids last time (r007): cutoffFactor 8.5, Becke nR 100 L53; E -185.0731818 Ha vs CP2K tight -185.0731819."
+}
