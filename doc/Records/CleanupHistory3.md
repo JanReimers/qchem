@@ -2209,3 +2209,21 @@ their full section above; a stub is the pointer), and the rows found STALE again
 - *027c41950: `ReadOnly`'s CustomMatrix `view()` deleted (never faster than `Ref()`); `Matrix()` renamed `Ref()` (user naming).*
 
 *REMAINDER, left in the live row: the HF term's block COPY (`DM_ContractBlocks` takes the map by value), joint with V-BLOCKED-MATRIX.*
+
+## Lane B 2026-12-12: V-BLOCKED-MATRIX step A (the class + the carries; shape ruled by the user 2026-12-12)
+
+The user's ruling on lane B's design note (`side-session-notes/.../lane-b-blocked-matrix-cached-table-DESIGN.md`): "Approve the shape"
+(Q1 hub face takes the type, Q2 ReadOnly blocks, Q3 carries first and not the accelerators, Q5 matrix only) and "Orthonormal frame" (Q4).
+Step A landed on lane-b-blocked as bbf3956d4 (on top of the position-restore fix c30d0755d):
+
+- ✅ `qchem.Symmetry.BlockedMatrix` (`src/Symmetry/BlockedMatrix.C`): `tBlockedMatrix<T>`, Irrep (spin included) -> `ReadOnly<hmat_t<T>>`;
+  a missing or repeated irrep throws; no operation writes a block (`Replace`, `+ - scalar*` rebind); `Tr(A,B)`, the norms, `MaxAbs`;
+  a shape mismatch throws.  `BlockedMatrix` = both scalars, an irrep in exactly one map (enforced through a base reference too, by a
+  protected virtual hook), `Of<T>()`, `AllReal()`.  UTSymmetry `BlockedMatrix.*` (7 tests).
+- ✅ `CheckedBlockedDensity` (SCFState): the checked saved D times the run block's weight, as the block's working type, keyed by irrep.
+  It replaced four hand copies of the real-part loop and the solid's parallel `Dr`/`Dc` vectors.
+- ✅ Molecule `Carry::D`, `BlockDensities`, `MakeEnergyWeightedDensity` (public); atom `itsRestored`/`itsGraphStart`; solid
+  `RestoreDensity` (its Shubnikov pair twin is found as the same sym at Spin::Down, was position b+N).  ForceFacade's FD gates use the
+  class's Tr / norm / linear operators.
+- Checks: short sweep 2332/2332, anchordiff 0 of 2301 moved; RelChecked builds and the new gates pass there.
+- Left for step B: the hub face, the HF term's shares and its position-ordered `X` accumulate.
