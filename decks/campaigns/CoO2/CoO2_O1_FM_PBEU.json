@@ -85,5 +85,6 @@
  "state": {
   "save": "auto"
  },
- "label": "CoO2 O1 PBE+U (U_Co3d 3.32 eV), FM held at m = 1 (multiplicity 2, per-spin Fermi levels = QE tot_magnetization 1), FD kT 0.0025 Ha (QE degauss 0.005 Ry); the cell is QE's FM vc-relax (~/Code/qe-runs/CoO2/relaxFM, k12x12x9). Battery voltage gate 1 vs QE at matched k444: ~/Code/qe-runs/CoO2/k444"
+ "label": "CoO2 O1 PBE+U (U_Co3d 3.32 eV), FM held at m = 1 (multiplicity 2, per-spin Fermi levels = QE tot_magnetization 1), FD kT 0.0025 Ha (QE degauss 0.005 Ry); the cell is QE's FM vc-relax (~/Code/qe-runs/CoO2/relaxFM, k12x12x9). Imposed (magnetic k-fold, land67). Battery voltage gate 1 vs QE at matched k444: ~/Code/qe-runs/CoO2/k444",
+ "imposeSymmetry": true
 }

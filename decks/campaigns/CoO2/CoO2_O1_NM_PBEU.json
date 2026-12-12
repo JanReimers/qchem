@@ -1,0 +1,84 @@
+{
+ "structure": {
+  "name": "CoO2_O1",
+  "lattice": {
+   "vectors_bohr": [
+    [
+     5.3952716,
+     0,
+     0
+    ],
+    [
+     -2.6976358,
+     4.672442265916714,
+     0
+    ],
+    [
+     0,
+     0,
+     9.976532244782593
+    ]
+   ]
+  },
+  "atoms": [
+   {
+    "el": "Co",
+    "frac": [
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "el": "O",
+    "frac": [
+     0.3333333333333333,
+     0.6666666666666666,
+     0.1777963796
+    ]
+   },
+   {
+    "el": "O",
+    "frac": [
+     0.6666666666666666,
+     0.3333333333333333,
+     -0.1777963796
+    ]
+   }
+  ]
+ },
+ "model": "PBE",
+ "pp": "gth-pbe-valence",
+ "kmesh": [
+  4,
+  4,
+  4
+ ],
+ "basis": {
+  "data": "DZVP_MOLOPT_SR_PBE",
+  "angular": "spherical"
+ },
+ "spin": "UnPolarized",
+ "scf": {
+  "smearing": {
+   "kind": "fd",
+   "width": 0.0025
+  },
+  "NMaxIter": 200
+ },
+ "solid": {
+  "hubbard": [
+   {
+    "site": 0,
+    "l": 2,
+    "U_eV": 3.32
+   }
+  ],
+  "meshSymmetric": false
+ },
+ "state": {
+  "save": "auto"
+ },
+ "label": "CoO2 O1 PBE+U (U_Co 3d 3.32 eV), NM (unpolarized, QE nspin=1), FD kT 0.0025 Ha (QE degauss 0.005 Ry); imposed; QE FM-NM at sigma->0 = -0.4227 eV: ~/Code/qe-runs/CoO2/k444",
+ "imposeSymmetry": true
+}
