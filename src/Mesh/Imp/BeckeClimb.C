@@ -119,17 +119,46 @@ BeckeClimbResult ClimbBeckeLadder(const MeshParams& start, double target, const 
                 step.beyondAtRoundoff=d2.AtRoundoff();
                 est = step.beyondAtRoundoff ? d+d2.delivered : BeckeLookAheadEstimate(d, d2.delivered);
                 // No converging ratio yet, but the measured part meets the target: across a rule-family switch r >= 1 is not a divergent
-                // tail, so look one more rung past (BeckeChainEstimate).  No rung further: the raise stands (est stays +inf).
-                for (MeshParams last=*past; !std::isfinite(est) && Sum(Chain(d, step))<=target;)
+                // tail, so look one more rung past (BeckeChainEstimate).
+                MeshParams last=*past;
+                std::optional<AngularRuleMissing> stoppedBy;   // the chain ran out at a site without the rule (else: the ladder's end)
+                while (!std::isfinite(est) && Sum(Chain(d, step))<=target)
                 {
                     const std::optional<MeshParams> next=BeckeAngularRungAbove(last, cal);
-                    if (!next || missing(next->angularDegree)) break;
+                    if (!next) break;
+                    if (const auto& m=missing(next->angularDegree)) { stoppedBy=m; break; }
                     const BeckeRungDifference dk=dist(last, *next);
                     step.further.push_back({*next, dk.delivered, dk.AtRoundoff()});
                     est = dk.AtRoundoff() ? Sum(Chain(d, step)) : BeckeChainEstimate(Chain(d, step));
                     last=*next;
                 }
                 step.tailEstimate=est;
+                // THE CHAIN OPEN WHERE NO RUNG FURTHER EXISTS (lane S 2026-12-11, controller ruling (A)): no ratio converged, yet every measured
+                // difference sums under the target, and there is no rung past the last look.  A raise could not certify either -- each rung
+                // above reads the same open chain to the same end -- so the axis ENDS here, unaudited (AxisEnd), and says its measured sum.
+                // LiCoO2 PBE k222 (target 4e-5): 1.84e-7 / 1.85e-7 / 2.28e-7 to L89, sum 6.0e-7; the old raise went L53 -> L77, ended
+                // unaudited there too, and the L77 run's GGA tables needed 9.8 GB.  A sum OVER the target still raises (NaF PBE).  Lane A's
+                // review (2026-12-12): the raised rung's chain is a SUFFIX of this one, so no ratio in it can converge either.  The step is
+                // pushed with over = false (as the first look-past end above), and out.missingRule has one writer per rung (it is reset at
+                // the rung's top, and only the angular axis sets it), so the climb's end reports the rung it stopped at.
+                if (!std::isfinite(est))
+                {
+                    const double sum=Sum(Chain(d, step));
+                    if (sum<=target)
+                    {
+                        step.openAtEnd=true;
+                        step.measuredSum=sum;
+                        std::ostringstream os;
+                        os<<std::scientific<<std::setprecision(2)<<"the angular axis's chain of looks past "<<rungName(cur)<<" is open at "
+                          <<rungName(last)<<(stoppedBy ? " (the next degree has no invariant rule on site "+std::to_string(stoppedBy->site)+")" : " (the ladder's end)")
+                          <<": no ratio converged (the tail is OPEN), so "<<rungName(cur)<<" is UNAUDITED -- its error is at least the measured sum "
+                          <<sum<<" (under the target "<<target<<"), and a raise could not certify either";
+                        ended=os.str();
+                        if (stoppedBy) out.missingRule=stoppedBy;
+                        out.steps.push_back(step);
+                        continue;
+                    }
+                }
             }
             step.over=est>target;
             out.steps.push_back(step);

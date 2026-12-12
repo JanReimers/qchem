@@ -33,10 +33,14 @@ struct AuditReferenceSize
     double                  meshPoints   = 0.0;   //!< N_xc: the reference's XC mesh (\c qcMesh::BeckeMeshCost, or n^3 for a uniform one)
     std::vector<AuditBlock> blocks;               //!< the run's IBZ blocks (the reference has the same k mesh and the same functions)
     std::size_t             spinChannels = 1;     //!< 2 on a polarized run
+    std::size_t             tablesPerFunction = 1;//!< 4 for a GGA: Phi and its three gradient tables, each N_xc x nf (qchem.PhiTablesPolicy's
+                                                  //!< WithGradientTables).  Until 2026-12-11 a GGA reference was counted at 1: LiCoO2 PBE's L77
+                                                  //!< Becke climb rung was admitted at 4.9 GB and its tables alone were 9.8 GB (lane S)
 };
 
 //! \brief THE RIGOROUS PART: the bytes of the two block-sized objects a reference builds.
-//!   - phiTables    = N_xc x Sum_b nf_b s_b: every block's functions collocated on the XC mesh (s = 8 real, 16 complex);
+//!   - phiTables    = N_xc x Sum_b nf_b s_b x t: every block's functions collocated on the XC mesh (s = 8 real, 16 complex), t tables per
+//!                    function (1, or 4 for a GGA's Phi and gradient, \c AuditReferenceSize::tablesPerFunction);
 //!   - rasterFields = P x Sum_b s_b x spinChannels: one raster-sized field per block (per spin channel), over every ladder level.
 //! What it leaves out (the reference's G-ball, its mesh's weights, the term matrices, allocator slack) is the calibration's to absorb.
 //! The spin factor on the raster fields is an ASSUMPTION: every calibration run was unpolarized (record below).

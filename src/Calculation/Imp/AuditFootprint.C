@@ -15,7 +15,7 @@ AuditBytes CountAuditBytes(const AuditReferenceSize& s)
         sumNS+=bytes*double(b.nFunctions);
     }
     AuditBytes a;
-    a.phiTables   =s.meshPoints*sumNS;
+    a.phiTables   =s.meshPoints*sumNS*double(s.tablesPerFunction);
     a.rasterFields=s.rasterPoints*sumS*double(s.spinChannels);
     return a;
 }

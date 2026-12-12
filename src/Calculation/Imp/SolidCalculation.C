@@ -661,7 +661,7 @@ void SolidCalculation::BuildFirstStage(std::shared_ptr<const SolidSetup> setup, 
     // references are sized from the ladder and the blocks BuildPoint made, so a pilot that cannot fit is a Prepare BuildRefusal, like the
     // run's own rasters, not an SCF that fails at iteration 0.  RunStage keeps the check for the doors that build without Prepare.
     itsImp->pilotPreflightDone=true;
-    if (auto r=PilotPreflight())
+    if (auto r=PilotPreflight(/*runTablesHeld*/false))
         throw policy::Refused("AuditReferenceMemory", "REFUSED ON RESOURCES: "+r->Summary());
     BuildRun(nullptr, params, accel, recipe, /*restored*/false, /*exactResume*/false);
 }
@@ -1716,7 +1716,7 @@ bool SolidCalculation::RunStage(const SCFParams& params)
     if (!itsImp->pilotPreflightDone)
     {
         itsImp->pilotPreflightDone=true;
-        if (auto r=PilotPreflight()) itsImp->resourceRefusal=std::move(r);
+        if (auto r=PilotPreflight(/*runTablesHeld*/true)) itsImp->resourceRefusal=std::move(r);
     }
     if (itsImp->resourceRefusal) return false;
     // THE RESTORED STAGE'S STEP (the Auto policy, MakeAccelerator): an Auto accelerator on a restored density pairs with a LINEAR
@@ -2573,15 +2573,24 @@ AuditReferenceSize SolidCalculation::SizeOnRasters(const std::string& name, doub
         }
     }
     z.spinChannels = S.Polarized() ? 2 : 1;
+    // A GGA collocates Phi and its three gradient tables on the mesh (the run's door, MakeGGAOrbitalTablesChooser, counts them alike)
+    const RunOptions& opts=S.opts;
+    const bool gga=qchem::Hamiltonian::IsDFT(*opts.model) && qchem::Hamiltonian::ConsumesDensityGradient(qchem::Hamiltonian::ModelToXC(*opts.model));
+    z.tablesPerFunction = gga ? 4 : 1;
     return z;
 }
 
 std::optional<ResourceRefusal> SolidCalculation::AdmitReference(const AuditReferenceSize& size, const std::string& when,
                                                                 const std::string& escape, const std::string& policyName,
-                                                                const std::string& noun, const report::json& detail, bool warn) const
+                                                                const std::string& noun, const report::json& detail, bool warn, double reserveBytes) const
 {
     const AuditFootprint  f=EstimateAuditFootprint(size, itsImp->setup->opts.solid.auditFootprint);
-    const ResourceRoom    a=QueryResourceRoom(itsImp->setup->opts.solid.memorySources);   // refuse on the FIXED room, warn on the live figure (user ruling 2026-11-27, option B)
+    ResourceRoom          a=QueryResourceRoom(itsImp->setup->opts.solid.memorySources);   // refuse on the FIXED room, warn on the live figure (user ruling 2026-11-27, option B)
+    if (reserveBytes>0.0)
+    {   // what the run WILL hold beside the reference and does not hold yet (its own XC tables, before BuildRun): counted as its own
+        a.ownBytes+=reserveBytes;
+        a.ownSource+=std::format(" + {:.2f} GB reserved for the run's own XC orbital tables, not built yet", reserveBytes/1073741824.0);
+    }
     const FootprintVerdict v=Judge(f, a);
     if (v==FootprintVerdict::Fits || (v==FootprintVerdict::Warn && !warn)) return std::nullopt;
     const ResourceRefusal r{f, a, when, escape, noun.empty() ? "the "+size.name : std::string()};
@@ -2603,7 +2612,7 @@ std::optional<ResourceRefusal> SolidCalculation::AdmitReference(const AuditRefer
     return refuse ? std::optional<ResourceRefusal>(r) : std::nullopt;
 }
 
-std::optional<ResourceRefusal> SolidCalculation::PilotPreflight() const
+std::optional<ResourceRefusal> SolidCalculation::PilotPreflight(bool runTablesHeld) const
 {
     const SolidSetup& S=*itsImp->setup;
     if (S.planeWave || S.rastersResolved || itsImp->rastersSettled || !itsImp->ladder) return std::nullopt;
@@ -2620,15 +2629,26 @@ std::optional<ResourceRefusal> SolidCalculation::PilotPreflight() const
     }
     auto withRung=[](std::string name, const std::optional<qcMesh::MeshParams>& rung) {return rung ? name+" + "+BeckeName(*rung) : name;};   // the round's names
     const std::string when="before the first SCF";
+    // THE RUN'S OWN TABLES, reserved (lane S 2026-12-12): before BuildRun the run holds none of its XC orbital tables, so the live "own"
+    // figure is ~0 and a reference that fits beside the bare run would not fit beside the run at round 0.  LiCoO2 PBE k222: the preflight
+    // read 10.71 GB of room and admitted the 9.45 GB x + 8 reference, the run then built its 3.8 GB of tables, and round 0 refused the same
+    // reference against 6.83 GB after the first SCF.  The reserve is the LOW end of the same calibrated model a reference is judged by
+    // (the refusal reads every footprint at its low end): the raw count over-reads a plain mesh whose tail screen drops points (LiCoO2 L53:
+    // BeckeMeshCost 389,600 points, 254,774 built, so the count 5.39 GB against ~3.6 GB held).
+    const double reserve = runTablesHeld ? 0.0
+                         : EstimateAuditFootprint(SizeOnRasters("run's own XC orbital tables", 0.0, nullptr), itsImp->setup->opts.solid.auditFootprint).Low();
     if (auto r=AdmitReference(SizeReference(withRung("pilot reference (x + "+std::to_string(int(kReferenceMargin))+")", xcAngular),
-                                            ReferenceRasters(kReferenceMargin), 1.0, xcAngular ? &*xcAngular : nullptr), when, kPilotEscape)) return r;
+                                            ReferenceRasters(kReferenceMargin), 1.0, xcAngular ? &*xcAngular : nullptr), when, kPilotEscape,
+                              "AuditReferenceMemory", "reference", report::json(), true, reserve)) return r;
     // The ball pair's ONE raster (BallPairRasters): the reference ball (twice the EFFECTIVE ball, RoundBallScale) on it, and the run's ball
     // too when R's rasters are not already it.
     const double up=RoundBallScale();
     const BasisSet::Gaussian::GPWTolerances ballRasters=BallPairRasters(1.0, up);
     if (!(ballRasters==ReferenceRasters(kReferenceMargin)))
-        if (auto r=AdmitReference(SizeReference("density ball pair: the run's ball on the reference ball's rasters", ballRasters, 1.0, nullptr), when, kPilotEscape)) return r;
-    return AdmitReference(SizeReference(withRung(BallRefName(up), xcRadial), ballRasters, up, xcRadial ? &*xcRadial : nullptr), when, kPilotEscape);
+        if (auto r=AdmitReference(SizeReference("density ball pair: the run's ball on the reference ball's rasters", ballRasters, 1.0, nullptr), when, kPilotEscape,
+                                  "AuditReferenceMemory", "reference", report::json(), true, reserve)) return r;
+    return AdmitReference(SizeReference(withRung(BallRefName(up), xcRadial), ballRasters, up, xcRadial ? &*xcRadial : nullptr), when, kPilotEscape,
+                          "AuditReferenceMemory", "reference", report::json(), true, reserve);
 }
 
 std::optional<ResourceRefusal> SolidCalculation::AdmitRunRasters(const BasisSet::Gaussian::RasterLadderSizes& sizes, bool beforeTheLadder) const
@@ -3035,7 +3055,8 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
                     std::cout<<"]";
                 }
                 std::cout<<"  ";
-                if (!step.over)    std::cout<<"meets "<<xcTarget<<std::endl;
+                if (step.openAtEnd) std::cout<<"OPEN at the ladder's end: measured sum "<<step.measuredSum<<" (a lower bound) under "<<xcTarget<<", UNAUDITED, not raised"<<std::endl;
+                else if (!step.over) std::cout<<"meets "<<xcTarget<<std::endl;
                 else if (stated)
                 {
                     std::cout<<"OVER, and the mesh is STATED: honoured (state mesh Auto to let the pilot size it)"<<std::endl;
@@ -3048,6 +3069,7 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
                 if (step.beyond) {terms.back()["beyond"]=BeckeName(*step.beyond); terms.back()["d1"]=step.delivered; terms.back()["d2"]=step.beyondDelivered; terms.back()["r"]=step.ratio;
                                   for (const auto& f : step.further) terms.back()["further"].push_back({{"mesh",BeckeName(f.rung)},{"delivered",f.delivered},{"atRoundoff",f.atRoundoff}});}
                 if (step.carried) {terms.back()["carried"]=true; terms.back()["r"]=step.ratio; if (!step.beyond) terms.back()["below"]=step.below;}
+                if (step.openAtEnd) {terms.back()["openAtEnd"]=true; terms.back()["measuredSum"]=step.measuredSum;}
             }
             const char* end = climb.end==qcMesh::BeckeClimbResult::End::Settled ? "settled"
                             : climb.end==qcMesh::BeckeClimbResult::End::AxisEnd ? "axisEnd" : "raiseCap";
@@ -3058,7 +3080,23 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
             }
             else
             {
-                if (climb.raises>0) quadratureMeshNext=climb.mesh;
+                // THE RAISE ADMITS THE RUN IT PICKS (controller ruling 2026-12-11: "a raise admits the run-side table footprint of the rung
+                // it picks, as REFUSE ON RESOURCES, at the point of raising, before building").  The re-convergence rebuilds the run's
+                // Hamiltonian on the raised mesh BESIDE the one it holds, as a reference is built, so the same door judges it: LiCoO2 PBE k222
+                // re-converged on L77 for an hour, then its GGA tables (9.8 GB) were refused against 2.2 GB.
+                if (climb.raises>0)
+                {
+                    if (auto r=AdmitReference(SizeReference("run on the raised XC mesh "+BeckeName(climb.mesh), itsImp->setup->opts.solid.tolerances, 1.0, &climb.mesh),
+                                              "Becke climb raise, pilot round "+std::to_string(round), kPilotEscape))
+                    {
+                        std::cout<<tag<<"round "<<round<<"  REFUSED ON RESOURCES at the Becke climb's raise to "<<BeckeName(climb.mesh)
+                                 <<": the pilot stops here, NOT SETTLED -- "<<r->Summary()<<std::endl;
+                        rounds.push_back({{"round",round},{"rasters",RasterName(t)},{"terms",terms},{"refused",Describe(r->footprint, r->room)}});
+                        itsImp->resourceRefusal=std::move(*r);
+                        break;
+                    }
+                    quadratureMeshNext=climb.mesh;
+                }
                 if (climb.end==qcMesh::BeckeClimbResult::End::AxisEnd) xcLadderEnd=climb.why;
                 // POLICY QuadratureMeshAngularUnaudited (lane S 2026-12-03): a climb whose angular axis ran out -- a site without the invariant rule at
                 // the next degree (MnO's 12-op site past 53), or the ladder's end -- keeps the mesh it has and says, by name, that the angular

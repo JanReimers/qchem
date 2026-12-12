@@ -1014,6 +1014,7 @@ void MoleculeCalculation::PilotMesh(const SCFParams& params)
                 for (const auto& f : step.further) std::cout<<"; r >= 1 under the target, so further: "<<f.delivered<<" against "<<MeshName(f.rung)<<(f.atRoundoff ? " (at its roundoff)" : "");
                 if (!step.beyondAtRoundoff) std::cout<<"]";
             }
+            if (step.openAtEnd) std::cout<<"  OPEN at the ladder's end: measured sum "<<step.measuredSum<<" (a lower bound), UNAUDITED, not raised;";
             std::cout<<"  "
                      <<(!step.over ? "meets " : stated ? "OVER, and the mesh is STATED: honoured, " : "OVER ")<<(onE ? "|ΔE| " : "max|ΔH| ")<<"target "
                      <<target<<std::endl<<std::defaultfloat<<std::setprecision(prec0);
@@ -1022,6 +1023,7 @@ void MoleculeCalculation::PilotMesh(const SCFParams& params)
             if (step.beyond) {steps.back()["beyond"]=MeshName(*step.beyond); steps.back()["d1"]=step.delivered; steps.back()["d2"]=step.beyondDelivered; steps.back()["r"]=step.ratio; steps.back()["d2AtRoundoff"]=step.beyondAtRoundoff;
                              for (const auto& f : step.further) steps.back()["further"].push_back({{"mesh",MeshName(f.rung)},{"delivered",f.delivered},{"atRoundoff",f.atRoundoff}});}
             if (step.carried) {steps.back()["carried"]=true; steps.back()["r"]=step.ratio; if (!step.beyond) steps.back()["below"]=step.below;}
+            if (step.openAtEnd) {steps.back()["openAtEnd"]=true; steps.back()["measuredSum"]=step.measuredSum;}
         }
         const char* end = climb.end==qcMesh::BeckeClimbResult::End::Settled ? "settled"
                         : climb.end==qcMesh::BeckeClimbResult::End::AxisEnd ? "axisEnd" : "raiseCap";

@@ -126,6 +126,10 @@ struct BeckeClimbStep
     //! target (\c BeckeChainEstimate; a rule-family switch, NaF L35 -> GL L41).  In order: \c further[0] is \c beyond against the rung past it.
     struct LookPast {MeshParams rung; double delivered=0.0; bool atRoundoff=false;};
     std::vector<LookPast> further;
+    //! The chain is OPEN where no rung further exists (the ladder's end, or a site without the rule) with its measured sum under the
+    //! target: the axis ends here unaudited (\c BeckeClimbResult::End::AxisEnd), not raised (controller ruling (A), 2026-12-11).
+    bool        openAtEnd=false;
+    double      measuredSum=0.0;        //!< \c openAtEnd: d1 + d2 + ... (a LOWER bound on the rung's error)
     double      ratio=0.0;              //!< r = d2/d1 when the axis looked one rung past (\c BeckeLookAheadEstimate), or the ratio a \c carried step
                                         //!< re-formed with this round's d1; else 0
     bool        beyondAtRoundoff=false; //!< d2 is at its roundoff: the look past saw no change, so the estimate is d1 + d2 (no ratio formed);
@@ -173,8 +177,9 @@ constexpr int BeckePilotMaxRaises(BeckePilotRole role, int round) {return (role=
 //! with \c missingRule saying which site.  Every rung pair is measured at most once (a look-ahead's pair is the next raise's audit). A
 //! look-past difference at its roundoff (\c BeckeRungDifference::AtRoundoff) saw no change, so no ratio is formed: the estimate is d1 + d2.
 //! A look past whose ratio does not converge (r >= 1) LOOKS FURTHER while the measured differences still meet the target
-//! (\c BeckeChainEstimate, \c BeckeClimbStep::further): across a rule-family switch r >= 1 is not a divergent tail.  Their sum over the target,
-//! or no rung further (the ladder's end, a site without the rule), raises the axis as before.
+//! (\c BeckeChainEstimate, \c BeckeClimbStep::further): across a rule-family switch r >= 1 is not a divergent tail.  Their sum over the target
+//! raises the axis as before.  No rung further (the ladder's end, a site without the rule) with the sum still under the target ENDS the axis
+//! there, unaudited (AxisEnd, \c BeckeClimbStep::openAtEnd): a raise could not certify either (controller ruling (A), 2026-12-11; LiCoO2).
 //! A CONFIRMING ROUND CARRIES THE RATIO (lane S 2026-12-04): \a carried is the previous round's steps, at that round's D.  When the angular
 //! axis has no converging ratio of its own and a carried step audited the SAME rung pair with one (its difference below, or its look past),
 //! that other difference is kept and the ratio re-formed with THIS round's d1: the D moved by one re-convergence, the tail above a rung is
