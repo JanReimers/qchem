@@ -62,42 +62,62 @@ void Dynamic_HF_HT_Imp::LatchWholeBasis(const rbs_t* wholeBasis) const
                                  "belongs to one wavefunction; do not share it across two.");
 }
 
-// THE RESPONSE PHASE: warm the response blocks of every spin irrep δ resolves, so the kernel's block loop
-// below only reads.  {Up, Down} when δ resolves spin, else {None} -- CacheSpin then folds it (Coulomb: None).
-void Dynamic_HF_HT_Imp::RefreshForDensity(const rbs_t* wholeBasis, const ρ*,
-                                          const ChargeDensity::TransitionDensity<double>& delta) const
+// THE RESPONSE (V-RESPONSE-STATE stage 2): the linearisation is stateless (J and K are linear in D); each δ's response contracts the
+// blocks of every spin irrep δ resolves -- {Up, Down}, or {None}, CacheSpin then folding it (Coulomb: None) -- into blocks it OWNS, so
+// its GetMatrix is a read and any number of δ may be in flight.
+class Dynamic_HF_HT_Imp::HF_Response : public TermResponse<double>
+{
+public:
+    HF_Response(const Dynamic_HF_HT_Imp& t, const ChargeDensity::TransitionDensity<double>& delta) : itsTerm(t)
+    {
+        const bool resolved=delta.Channel(Spin::Up) && delta.Channel(Spin::Down);
+        for (const Spin& s : resolved ? std::vector<Spin>{Spin::Up, Spin::Down} : std::vector<Spin>{Spin::None})
+        {
+            const Spin c=t.CacheSpin(s);
+            if (!itsBlocks.contains(c)) t.ContractResponse(itsBlocks[c], delta, c);
+        }
+    }
+    virtual rmat_t GetMatrix(const robs_t* bra, const robs_t* ket, const Spin& s) const override
+    {
+        if (bra->BasisSetID()!=ket->BasisSetID())
+            throw std::logic_error("HF term: a response on a (bra != ket) block pair -- q != 0 / symmetry-lowering "
+                                   "HF response is not implemented (doc/LinearResponsePlan.md: R1 is q = 0)");
+        const auto it=itsBlocks.find(itsTerm.CacheSpin(s));
+        if (it==itsBlocks.end())
+            throw std::runtime_error("HF term: a spin-polarized block asked for its channel of a transition density that does not resolve spin.");
+        return rmat_t(it->second.jk.at(bra->GetIrrep(Spin::None)));
+    }
+private:
+    const Dynamic_HF_HT_Imp& itsTerm;
+    std::map<Spin,Blocks>    itsBlocks;   //!< per CacheSpin, built in the constructor and never written again
+};
+
+class Dynamic_HF_HT_Imp::HF_Linearisation : public TermLinearisation<double>
+{
+public:
+    explicit HF_Linearisation(const Dynamic_HF_HT_Imp& t) : itsTerm(t) {}
+    virtual std::unique_ptr<const TermResponse<double>> ForDelta(const ChargeDensity::TransitionDensity<double>& delta) const override
+    {return std::make_unique<HF_Response>(itsTerm, delta);}
+private:
+    const Dynamic_HF_HT_Imp& itsTerm;
+};
+
+std::unique_ptr<const TermLinearisation<double>> Dynamic_HF_HT_Imp::Linearise(const rbs_t* wholeBasis, const ρ*) const
 {
     LatchWholeBasis(wholeBasis);
-    const bool resolved=delta.Channel(Spin::Up) && delta.Channel(Spin::Down);
-    for (const Spin& s : resolved ? std::vector<Spin>{Spin::Up, Spin::Down} : std::vector<Spin>{Spin::None})
-        ContractResponse(delta, CacheSpin(s));
+    return std::make_unique<HF_Linearisation>(*this);
 }
 
-rmat_t Dynamic_HF_HT_Imp::GetMatrix(const robs_t* bra, const robs_t* ket, const Spin& s,
-                                    const ChargeDensity::TransitionDensity<double>& delta) const
+void Dynamic_HF_HT_Imp::ContractResponse(Blocks& slot, const ChargeDensity::TransitionDensity<double>& delta, const Spin& s) const
 {
-    if (bra->BasisSetID()!=ket->BasisSetID())
-        throw std::logic_error("HF term: a response on a (bra != ket) block pair -- q != 0 / symmetry-lowering "
-                               "HF response is not implemented (doc/LinearResponsePlan.md: R1 is q = 0)");
-    // A READ (the concurrency contract on RefreshForDensity): the response phase filled this spin's blocks for δ.  A miss THROWS -- it
-    // never contracts here, which under the kernel's concurrent pair loop would be a hidden write (V-RESPONSE-STATE stage 1).
-    const auto it=itsResponseJKs.find(CacheSpin(s));
-    if (it==itsResponseJKs.end() || it->second.version!=delta.Version() || it->second.jk.empty())
-        throw std::logic_error("HF term: GetMatrix for a transition density the response phase did not refresh");
-    return rmat_t(it->second.jk.at(bra->GetIrrep(Spin::None)));
-}
-
-const std::map<Irrep,rsmat_t>& Dynamic_HF_HT_Imp::ContractResponse(const ChargeDensity::TransitionDensity<double>& delta,
-                                                                         const Spin& s) const
-{
-    assert(itsWholeBasis && "HF term: a response before RefreshForDensity latched the composite basis");
+    assert(itsWholeBasis && "HF term: a response before Linearise latched the composite basis");
     const auto* ch=delta.Channel(s);
     if (!ch) throw std::runtime_error("HF term: a spin-polarized block asked for its channel of a transition "
                                       "density that does not resolve spin.");
     auto* sys=dynamic_cast<const ChargeDensity::tHF_System_CD<double>*>(ch);
     if (!sys) throw std::runtime_error("HF term: this transition density cannot be scattered through the ERI "
                                        "(it has no tHF_System_CD face -- not an AO, q = 0 transition density).");
-    return Contract(itsResponseJKs[s], *sys, delta.Version(), s);
+    (void)Contract(slot, *sys, delta.Version(), s);
 }
 
 // One (density, spin) contraction: the density's CacheSpin channel, presented through its HF sweep face.

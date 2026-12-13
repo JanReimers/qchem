@@ -217,12 +217,7 @@ public:
     //! \f$\delta V=-U\,T\,\delta n\,T^\dagger\f$ (eigen form: plus the eigenvector rotation) is not built, and
     //! asking for it THROWS rather than returning a silently wrong zero.
     //!@{
-    using cDynamic_HT::RefreshForDensity;
-    using cDynamic_HT::GetMatrix;   // the per-block GetMatrix stays visible beside the transition overload (D-WARNINGS)
-    virtual void   RefreshForDensity(const cbs_t* wholeBasis, const ρ* D0,
-                                     const TransitionDensity<dcmplx>& delta) const override;
-    virtual mat_t<dcmplx> GetMatrix(const cobs_t* bra, const cobs_t* ket, const Spin& s,
-                             const TransitionDensity<dcmplx>& delta) const override;
+    virtual std::unique_ptr<const TermLinearisation<dcmplx>> Linearise(const cbs_t* wholeBasis, const ρ* D0) const override;
     //!@}
     //! What a manifold is on a block: its column indices (from the AoLMultipletSource face; throws on a Cartesian
     //! d) and the shells that carry its angular rep (ALL the selected shells: a LOWDIN manifold is every l-shell).

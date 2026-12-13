@@ -50,10 +50,8 @@ template <class D> class GGA_BlochFaces
 public:
     //! \name THE RESPONSE (GGA stage 6): see the file note.  The kernel arrays are built once per \a D0 serial, δv and δ𝐰 once per δ.
     //!@{
-    virtual void RefreshForDensity(const cbs_t*, const ρ* D0, const TransitionDensity<dcmplx>& delta) const override
-    {static_cast<const D&>(*this).RefreshResponse(D0, delta);}
-    virtual mat_t<dcmplx> GetMatrix(const cobs_t* bra, const cobs_t* ket, const Spin& s, const TransitionDensity<dcmplx>& delta) const override
-    {return static_cast<const D&>(*this).ResponseMatrix(bra, ket, s, delta);}
+    virtual std::unique_ptr<const TermLinearisation<dcmplx>> Linearise(const cbs_t*, const ρ* D0) const override
+    {return static_cast<const D&>(*this).LineariseResponse(D0);}
     //!@}
 protected:
     virtual rsmat_t MakeMatrix(const robs_t* bs, const Spin& s, DensityID id) const override
@@ -126,9 +124,9 @@ protected:
     rsmat_t RealBlock(const robs_t* bs, const Spin& s, DensityID id) const requires std::is_same_v<T,dcmplx>;
     //! \name The response's bodies (\c GGA_BlochFaces routes to them; GGA stage 6)
     //!@{
-    void          RefreshResponse(const ρ* D0, const TransitionDensity<dcmplx>& delta) const requires std::is_same_v<T,dcmplx>;
-    mat_t<dcmplx> ResponseMatrix(const cobs_t* bra, const cobs_t* ket, const Spin& s, const TransitionDensity<dcmplx>& delta) const
-        requires std::is_same_v<T,dcmplx>;
+    //! The kernel at \a D0 (∇ρ per channel, v_σ, the second derivatives), in a linearisation object that builds each δ's δv and δ𝐰
+    //! (V-RESPONSE-STATE stage 2).
+    std::unique_ptr<const TermLinearisation<dcmplx>> LineariseResponse(const ρ* D0) const requires std::is_same_v<T,dcmplx>;
     //!@}
 private:
     //! The functional's input at my points for \a cd: the sampler's channels and the σ triple built from their gradients.
@@ -161,21 +159,7 @@ private:
     qchem::LazyLock itsFockSourceLock;   //!< every Fock block writes the source (the same value): concurrent blocks take turns
     //! The block path's read of \c itsRefreshed: throws if the refresh never saw the density; records the Fock pass's pin-28 source.
     const Refreshed& RefreshedFor(DensityID id) const;
-    //! \brief The response state (GGA stage 6, <dcmplx> only): at the linearisation density, ∇ρ per channel, v_σ and the second derivatives;
-    //! for the last δ, δv and δ𝐰 per channel and the wave vector they were sampled at.
-    struct ResponseState
-    {
-        size_t                   kernelVersion=size_t(-1);
-        rvec3vec_t               grad[2];
-        rvec_t                   vs[3];          //!< v_σ: uu, ud, dd
-        std::optional<GGAKernel> f;
-        size_t                   deltaVersion=size_t(-1);
-        cvec_t                   dv[2];
-        std::array<cvec_t,3>     dW[2];
-        rvec3_t                  deltaQ{0,0,0};
-    };
-    struct NoResponseState {};
-    [[no_unique_address]] mutable std::conditional_t<std::is_same_v<T,dcmplx>, ResponseState, NoResponseState> itsResponse;
+    // The response state is NOT held here: it lives in the objects LineariseResponse returns (V-RESPONSE-STATE stage 2).
 };
 
 } //namespace

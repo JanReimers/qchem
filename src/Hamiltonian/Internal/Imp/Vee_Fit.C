@@ -116,28 +116,46 @@ template <class T> std::ostream& Vee_Fit<T>::Write(std::ostream& os) const
 template class Vee_Fit<double>;
 template class Vee_Fit<dcmplx>;
 
-// THE RESPONSE: the transition density's own G+q Poisson -- linear, so no D0 -- then each pair's exact adjoint.
-void Vee_Response::RefreshForDensity(const cbs_t*, const ρ*, const TransitionDensity<dcmplx>& delta) const
+// THE RESPONSE: the transition density's own G+q Poisson -- linear, so no D0 -- then each pair's exact adjoint.  The field is built ONCE
+// per δ, in the response object's constructor (the response phase), and only read by its GetMatrix (V-RESPONSE-STATE stage 2).
+namespace
 {
-    if (delta.Version()==itsDeltaVersion) return;
-    if (!itsFitBasis) throw std::logic_error("Vee_Response: this fitted Hartree term was built without a CD fit basis for the response");
-    auto* fd=dynamic_cast<const qchem::ChargeDensity::TransitionFourierDensity*>(&delta);   // abstract -> abstract
-    if (!fd) throw std::logic_error("Vee_Response: this transition density has no G+q (TransitionFourierDensity) face");
-    qchem::report::Timed miss("response: delta V_H field");
-    itsDeltaField  =fd->GetTransitionRepulsion(*itsFitBasis);
-    itsDeltaVersion=delta.Version();
-}
+class VeeResponse : public TermResponse<dcmplx>
+{
+public:
+    VeeResponse(std::shared_ptr<const BasisSet::cFIT_CD_ABS> fb, const TransitionDensity<dcmplx>& delta) : itsFitBasis(std::move(fb))
+    {
+        auto* fd=dynamic_cast<const qchem::ChargeDensity::TransitionFourierDensity*>(&delta);   // abstract -> abstract
+        if (!fd) throw std::logic_error("Vee_Response: this transition density has no G+q (TransitionFourierDensity) face");
+        qchem::report::Timed miss("response: delta V_H field");
+        itsDeltaField=fd->GetTransitionRepulsion(*itsFitBasis);
+    }
+    virtual mat_t<dcmplx> GetMatrix(const cobs_t* bra, const cobs_t* ket, const Spin&) const override
+    {
+        auto* k=dynamic_cast<const BasisSet::Transition_DFT_IBS*>(ket);   // abstract -> abstract
+        auto* b=dynamic_cast<const BasisSet::Transition_DFT_IBS*>(bra);
+        if (!k || !b) throw std::logic_error("Vee_Response: the response needs Transition_DFT_IBS (collocating) blocks");
+        return k->TransitionPotential(*itsFitBasis, *b, itsDeltaField);
+    }
+private:
+    std::shared_ptr<const BasisSet::cFIT_CD_ABS> itsFitBasis;
+    ΔGq_Map                                      itsDeltaField;   //!< \f$\delta V_H(G+q)\f$ of this response's δ
+};
+class VeeLinearisation : public TermLinearisation<dcmplx>
+{
+public:
+    explicit VeeLinearisation(std::shared_ptr<const BasisSet::cFIT_CD_ABS> fb) : itsFitBasis(std::move(fb)) {}
+    virtual std::unique_ptr<const TermResponse<dcmplx>> ForDelta(const TransitionDensity<dcmplx>& delta) const override
+    {return std::make_unique<VeeResponse>(itsFitBasis, delta);}
+private:
+    std::shared_ptr<const BasisSet::cFIT_CD_ABS> itsFitBasis;
+};
+} // namespace
 
-mat_t<dcmplx> Vee_Response::GetMatrix(const cobs_t* bra, const cobs_t* ket, const Spin&, const TransitionDensity<dcmplx>& delta) const
+std::unique_ptr<const TermLinearisation<dcmplx>> Vee_Response::Linearise(const cbs_t*, const ρ*) const
 {
-    // A READ (the concurrency contract on RefreshForDensity): a miss THROWS, as the XC response does -- refreshing here, under the kernel's
-    // concurrent pair loop, would be a hidden write (V-RESPONSE-STATE stage 1).
-    if (delta.Version()!=itsDeltaVersion)
-        throw std::logic_error("Vee_Response: GetMatrix for a transition density the response phase did not refresh");
-    auto* k=dynamic_cast<const BasisSet::Transition_DFT_IBS*>(ket);   // abstract -> abstract
-    auto* b=dynamic_cast<const BasisSet::Transition_DFT_IBS*>(bra);
-    if (!k || !b) throw std::logic_error("Vee_Response: the response needs Transition_DFT_IBS (collocating) blocks");
-    return k->TransitionPotential(*itsFitBasis, *b, itsDeltaField);
+    if (!itsFitBasis) throw std::logic_error("Vee_Response: this fitted Hartree term was built without a CD fit basis for the response");
+    return std::make_unique<VeeLinearisation>(itsFitBasis);
 }
 
 } //namespace

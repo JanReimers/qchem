@@ -59,23 +59,26 @@ namespace {
 template <class T> class FoldedResponseKernel : public ResponseKernel<T>
 {
 public:
-    FoldedResponseKernel(std::vector<const tResponse_HT<T>*> terms, const tbs_t<T>* wholeBasis,
-                         const ρ* D0)
-        : itsTerms(std::move(terms)), itsWholeBasis(wholeBasis), itsD0(D0)
+    //! Each term is linearised about \a D0 HERE, once: the per-D0 state lives exactly as long as this kernel (V-RESPONSE-STATE stage 2).
+    FoldedResponseKernel(const std::vector<const tResponse_HT<T>*>& terms, const tbs_t<T>* wholeBasis, const ρ* D0)
+        : itsWholeBasis(wholeBasis)
     {
         if (!itsWholeBasis) throw std::invalid_argument("ResponseKernel: the whole (composite) basis is required");
+        for (const auto* t : terms) itsTerms.push_back(t->Linearise(itsWholeBasis, D0));
     }
     virtual std::unique_ptr<TransitionFock<T>> InducedFock(const TransitionDensity<T>& delta) const override
     {
-        for (const auto* t : itsTerms) t->RefreshForDensity(itsWholeBasis, itsD0, delta);   // the response phase
+        // THE RESPONSE PHASE: each term's δ state, built once and owned HERE -- a local, so any number of δ may be in flight at once.
+        std::vector<std::unique_ptr<const TermResponse<T>>> responses;
+        for (const auto& t : itsTerms) responses.push_back(t->ForDelta(delta));
         // The spin irreps δ resolves: {Up, Down}, or {None} -- the folded doublet (SpinIrrepsOf's rule).
         const std::vector<Spin> spins = (delta.Channel(Spin::Up) && delta.Channel(Spin::Down))
                                       ? std::vector<Spin>{Spin::Up, Spin::Down} : std::vector<Spin>{Spin::None};
         auto rule=delta.Coupling();
         auto dF=std::make_unique<AO_TransitionFock<T>>(rule);
         const auto blocks=itsWholeBasis->template Iterate<tobs_t<T>>();
-        // THE COUPLED PAIRS RUN CONCURRENTLY (doc/KAxisPlan.md P1).  The refresh above filled every term's δ-derived state, so
-        // GetMatrix(bra, ket, s, δ) is a READ (the concurrency contract on RefreshForDensity); each pair's δF goes to its own
+        // THE COUPLED PAIRS RUN CONCURRENTLY (doc/KAxisPlan.md P1).  The phase above built every term's δ-derived state, so
+        // GetMatrix(bra, ket, s) is a READ of an immutable TermResponse; each pair's δF goes to its own
         // slot and is added IN THE SERIAL ORDER below, so the result is bit-identical at any thread count.
         struct Pair { Spin s; const tobs_t<T>* bra; const tobs_t<T>* ket; };
         std::vector<Pair> pairs;
@@ -88,16 +91,15 @@ public:
         {
             const Pair& p=pairs[i];
             mat_t<T> m(p.bra->GetNumFunctions(), p.ket->GetNumFunctions(), T(0));
-            for (const auto* t : itsTerms) m+=t->GetMatrix(p.bra, p.ket, p.s, delta);
+            for (const auto& r : responses) m+=r->GetMatrix(p.bra, p.ket, p.s);
             each[i]=std::move(m);
         });
         for (size_t i=0;i<pairs.size();i++) dF->Add(pairs[i].bra->GetIrrep(pairs[i].s), pairs[i].ket->GetIrrep(pairs[i].s), each[i]);
         return dF;
     }
 private:
-    std::vector<const tResponse_HT<T>*> itsTerms;
-    const tbs_t<T>*                     itsWholeBasis;
-    const ρ*            itsD0;
+    std::vector<std::unique_ptr<const TermLinearisation<T>>> itsTerms;   //!< one per dynamic term, at this kernel's D0
+    const tbs_t<T>*                                         itsWholeBasis;
 };
 
 //! Collect \a t's response capability, or its description into \a missing.
@@ -124,7 +126,7 @@ template <class T> std::unique_ptr<ResponseKernel<T>> tHamiltonianImp<T>::MakeRe
         throw std::logic_error("Hamiltonian::MakeResponseKernel: these density-dependent terms cannot be linearised "
                                "yet (no tResponse_HT capability), so this Hamiltonian has no response kernel:"
                                + missing.str());
-    return std::make_unique<FoldedResponseKernel<T>>(std::move(terms), wholeBasis, D0);
+    return std::make_unique<FoldedResponseKernel<T>>(terms, wholeBasis, D0);
 }
 
 template <class T> void tHamiltonianImp<T>::Add(tDynamic_HT<T>* p)

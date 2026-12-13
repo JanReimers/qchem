@@ -22,6 +22,7 @@
 #include <chrono>
 #include <stdexcept>
 #include <vector>
+#include <thread>     // two δ in flight (V-RESPONSE-STATE stage 2)
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
@@ -29,7 +30,7 @@
 #include <string>
 #include "forward.H"
 import qchem.Hamiltonian.Factory;
-import qchem.Hamiltonian.Internal.Terms;   // Vee_HF / Vee_Response: the read-before-refresh gate asks a term directly (tests may cheat)
+import qchem.Hamiltonian.Internal.Terms;   // Vee_HF: the two-δ gate asks one term directly (tests may cheat)
 import qchem.BasisSet.Gaussian.Point.Factory;
 import qchem.ChargeDensity.Factory;                   // IrrepCD_Factory, RhoRoute
 import qchem.CompositeCD;
@@ -219,40 +220,63 @@ void AnalyticHF_EqualsFD(SpinGroup g)
 TEST(ResponseKernel, HF_AnalyticEqualsFiniteDifference_UnPol) {AnalyticHF_EqualsFD(SpinGroup::UnPolarized);}
 TEST(ResponseKernel, HF_AnalyticEqualsFiniteDifference_Pol)   {AnalyticHF_EqualsFD(SpinGroup::Polarized);}
 
-//! THE RESPONSE READ IS A READ (V-RESPONSE-STATE stage 1, lane H 2026-12-12).  A term's response GetMatrix runs CONCURRENTLY over
-//! block pairs after the response phase (tResponse_HT::RefreshForDensity), so a δ that phase did not refresh must THROW -- it used to
-//! re-run the refresh in the read (Vee_Response) or re-contract into the slot (HF), a hidden write under the kernel's pair loop.
-TEST(ResponseKernel, AResponseReadBeforeItsRefreshThrows)
+//! TWO δ IN FLIGHT (V-RESPONSE-STATE stage 2; user ruling 2026-12-12).  A term holds no response state: its linearisation and each δ's
+//! response are objects the kernel owns.  So two δ answered AT ONCE -- two threads, each its own InducedFock on ONE kernel -- give exactly
+//! the δF a serial pair gives, bit for bit; and a term's response to one δ is not disturbed by building another's.  Under the old face
+//! both δ shared each term's one mutable slot: the second refresh overwrote the first's blocks mid-loop.
+TEST(ResponseKernel, TwoDeltasInFlightEqualTheSerialPair)
 {
-    auto st=Water();
-    std::unique_ptr<BasisSet::Real_BS> bs(BasisSet::Gaussian::Factory(BasisSet::Gaussian::BasisSetData::DZVP, st.get()));
-    std::mt19937 rng(20261212);
-    auto dD1=Blocks(*bs, SpinGroup::UnPolarized, [&](size_t n){return RandomSymmetric(n, rng, 1.0);});
-    auto dD2=Blocks(*bs, SpinGroup::UnPolarized, [&](size_t n){return RandomSymmetric(n, rng, 1.0);});
-    auto rule=std::make_shared<Symmetry::Invariant>();
-    auto d1=ChargeDensity::AO_TransitionDensity_Factory<double>(AsTransition(dD1), rule);
-    auto d2=ChargeDensity::AO_TransitionDensity_Factory<double>(AsTransition(dD2), rule);
-    const auto* ob=dD1.front().bs;
-
-    const Hamiltonian::Vee_HF J;
-    const Hamiltonian::tResponse_HT<double>& r=J;
-    EXPECT_THROW((void)r.GetMatrix(ob, ob, Spin::None, *d1), std::logic_error) << "a read with no response phase at all";
-    r.RefreshForDensity(bs.get(), nullptr, *d1);
-    EXPECT_NO_THROW((void)r.GetMatrix(ob, ob, Spin::None, *d1)) << "the refreshed δ reads";
-    EXPECT_THROW((void)r.GetMatrix(ob, ob, Spin::None, *d2), std::logic_error) << "a δ the phase did not refresh (a stale slot)";
-
-    // Vee_Response checks the δ's serial before it touches a block, so a stub δ (no G+q face, no blocks) is enough to ask it.
-    struct StubDelta : ChargeDensity::TransitionDensity<dcmplx>
+    for (const SpinGroup g : {SpinGroup::UnPolarized, SpinGroup::Polarized})
     {
-        std::shared_ptr<const Symmetry::SelectionRule> Coupling() const override {return std::make_shared<Symmetry::Invariant>();}
-        size_t Version() const override {return 7;}
-        const TransitionDensity* Channel(const Spin&) const override {return this;}
-    };
-    const Hamiltonian::Vee_Response vr(nullptr);
-    // The MESSAGE, not just the type: the old read re-ran the refresh, which also throws on this null fit basis -- for the wrong reason.
-    std::string why;
-    try {(void)vr.GetMatrix(nullptr, nullptr, Spin::None, StubDelta{});} catch (const std::logic_error& e) {why=e.what();}
-    EXPECT_NE(why.find("did not refresh"), std::string::npos) << "Vee_Response: a read with no response phase must refuse as such; got: " << why;
+        auto st=Water();
+        std::unique_ptr<BasisSet::Real_BS> bs(BasisSet::Gaussian::Factory(BasisSet::Gaussian::BasisSetData::DZVP, st.get()));
+        std::unique_ptr<Hamiltonian::rHamiltonian> H(Hamiltonian::Factory(Hamiltonian::Model::HF, g, st));
+        std::mt19937 rng(20261212);
+        auto D0=Blocks(*bs, g, [&](size_t n){return RandomSymmetric(n, rng, 0.3);});
+        auto dD1=Blocks(*bs, g, [&](size_t n){return RandomSymmetric(n, rng, 1.0);});
+        auto dD2=Blocks(*bs, g, [&](size_t n){return RandomSymmetric(n, rng, 1.0);});
+        auto D0cd=std::make_unique<ChargeDensity::rComposite_CD>();
+        for (const auto& b : D0)
+            D0cd->Insert(std::unique_ptr<ChargeDensity::rDM_CD>(
+                ChargeDensity::IrrepCD_Factory<double>(b.D, b.bs, b.irrep, ChargeDensity::RhoRoute::Direct)), b.irrep);
+        auto rule=std::make_shared<Symmetry::Invariant>();
+        auto d1=ChargeDensity::AO_TransitionDensity_Factory<double>(AsTransition(dD1), rule);
+        auto d2=ChargeDensity::AO_TransitionDensity_Factory<double>(AsTransition(dD2), rule);
+        auto K=H->MakeResponseKernel(bs.get(), D0cd.get());
+
+        const auto S1=K->InducedFock(*d1), S2=K->InducedFock(*d2);            // the serial pair
+        std::unique_ptr<Hamiltonian::TransitionFock<double>> C1, C2;          // the same two, at once
+        std::thread t1([&]{C1=K->InducedFock(*d1);}), t2([&]{C2=K->InducedFock(*d2);});
+        t1.join(); t2.join();
+        for (const auto& b : dD1)
+        {
+            const rmat_t s1=S1->Matrix(b.irrep, b.irrep), c1=C1->Matrix(b.irrep, b.irrep);
+            const rmat_t s2=S2->Matrix(b.irrep, b.irrep), c2=C2->Matrix(b.irrep, b.irrep);
+            double d1max=0, d2max=0, sep=0;
+            for (size_t i=0;i<s1.rows();i++)
+                for (size_t j=0;j<s1.columns();j++)
+                {
+                    d1max=std::max(d1max, std::fabs(c1(i,j)-s1(i,j)));
+                    d2max=std::max(d2max, std::fabs(c2(i,j)-s2(i,j)));
+                    sep  =std::max(sep,   std::fabs(s1(i,j)-s2(i,j)));
+                }
+            EXPECT_EQ(d1max, 0.0) << b.irrep << ": δ1 answered beside δ2 differs from δ1 alone";
+            EXPECT_EQ(d2max, 0.0) << b.irrep << ": δ2 answered beside δ1 differs from δ2 alone";
+            EXPECT_GT(sep, 1e-3) << b.irrep << ": the two δ must give different δF, or the comparison is vacuous";
+        }
+
+        // One TERM, one linearisation: δ1's response is unchanged by building δ2's after it (no shared slot).
+        const Hamiltonian::Vee_HF J;
+        const Hamiltonian::tResponse_HT<double>& r=J;
+        const auto lin=r.Linearise(bs.get(), D0cd.get());
+        const auto R1=lin->ForDelta(*d1);
+        const rmat_t before=R1->GetMatrix(dD1.front().bs, dD1.front().bs, dD1.front().irrep.ms);
+        const auto R2=lin->ForDelta(*d2);
+        const rmat_t after=R1->GetMatrix(dD1.front().bs, dD1.front().bs, dD1.front().irrep.ms);
+        double moved=0;
+        for (size_t i=0;i<before.rows();i++) for (size_t j=0;j<before.columns();j++) moved=std::max(moved, std::fabs(after(i,j)-before(i,j)));
+        EXPECT_EQ(moved, 0.0) << "building δ2's response moved δ1's";
+    }
 }
 
 //! A dynamic term with no response capability makes MakeResponseKernel THROW, naming it (ruling Q2) -- the

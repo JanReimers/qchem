@@ -197,53 +197,72 @@ template <class T> void tVxc_DFT<T>::GetEnergy(EnergyBreakdown& te, const tDM_CD
     }
 }
 
-// THE RESPONSE (R2): the ALDA kernel at the linearisation density, times δρ_σ, gathered by the same adjoint.
-template <class T> void tVxc_DFT<T>::RefreshResponse(const ρ* D0, const TransitionDensity<dcmplx>& delta) const
-    requires std::is_same_v<T,dcmplx>
+// THE RESPONSE (R2): the ALDA kernel at the linearisation density, times δρ_σ, gathered by the same adjoint.  The kernel arrays are
+// built ONCE per kernel (Linearise), δv once per δ (ForDelta); both live in objects the kernel owns (V-RESPONSE-STATE stage 2).
+namespace
 {
-    BlochState& b=itsBloch;
-    if (!D0) throw std::logic_error("tVxc_DFT: the XC response needs the density it linearises about (D0)");
-    if (D0->Version()!=b.kernelVersion)
+struct LDAKernelArrays { rvec_t fuu, fud, fdu, fdd; };
+
+class LDAResponse : public TermResponse<dcmplx>
+{
+public:
+    LDAResponse(std::shared_ptr<const ChargeDensity::DensitySampler> periodic, cvec_t up, cvec_t dn, rvec3_t q)
+        : itsPeriodic(std::move(periodic)), itsDvUp(std::move(up)), itsDvDn(std::move(dn)), itsQ(q) {}
+    // A folded-doublet block (Spin::None) sees the same δv either channel would: Up by convention, as MakeMatrixT.
+    virtual mat_t<dcmplx> GetMatrix(const cobs_t* bra, const cobs_t* ket, const Spin& s) const override
+    {return itsPeriodic->Matrix(bra, ket, s==Spin::Down ? itsDvDn : itsDvUp, itsQ);}
+private:
+    std::shared_ptr<const ChargeDensity::DensitySampler> itsPeriodic;
+    cvec_t  itsDvUp, itsDvDn;
+    rvec3_t itsQ;   //!< the wave vector δv was sampled at (the raster adjoint needs it)
+};
+
+class LDALinearisation : public TermLinearisation<dcmplx>
+{
+public:
+    LDALinearisation(std::shared_ptr<const ChargeDensity::DensitySampler> periodic, SpinGroup g, LDAKernelArrays f)
+        : itsPeriodic(std::move(periodic)), itsGroup(g), itsF(std::move(f)) {}
+    virtual std::unique_ptr<const TermResponse<dcmplx>> ForDelta(const TransitionDensity<dcmplx>& delta) const override
     {
-        qchem::report::Timed timed("response: f_xc at rho0");
-        rvec_t half;
-        const Rasters r=ChannelRasters(D0, half);
-        const size_t n=r.up.size();
-        b.fuu.resize(n); b.fud.resize(n); b.fdu.resize(n); b.fdd.resize(n);
+        cvec_t du, dd;
+        if (itsGroup==SpinGroup::Polarized) {du=itsPeriodic->Sample(delta, Spin::Up); dd=itsPeriodic->Sample(delta, Spin::Down);}
+        else                                {du=0.5*itsPeriodic->Sample(delta, Spin::None); dd=du;}
+        const rvec3_t q=qchem::ChargeDensity::WaveVectorOf(*delta.Coupling());
+        const size_t n=du.size();
+        if (n!=itsF.fuu.size()) throw std::logic_error("tVxc_DFT: δρ and the kernel live on different quadratures");
+        cvec_t up(n), dn(n);
         for (size_t g=0; g<n; g++)
         {
-            b.fuu[g]=itsXc->GetFxc(r.up[g], r.dn[g], Spin::Up,   Spin::Up  );
-            b.fud[g]=itsXc->GetFxc(r.up[g], r.dn[g], Spin::Up,   Spin::Down);
-            b.fdu[g]=itsXc->GetFxc(r.up[g], r.dn[g], Spin::Down, Spin::Up  );
-            b.fdd[g]=itsXc->GetFxc(r.up[g], r.dn[g], Spin::Down, Spin::Down);
+            up[g]=itsF.fuu[g]*du[g]+itsF.fud[g]*dd[g];
+            dn[g]=itsF.fdu[g]*du[g]+itsF.fdd[g]*dd[g];
         }
-        b.kernelVersion=D0->Version();
-        b.deltaVersion=size_t(-1);   // the kernel moved: every δv is stale
+        return std::make_unique<LDAResponse>(itsPeriodic, std::move(up), std::move(dn), q);
     }
-    if (delta.Version()==b.deltaVersion) return;
-    cvec_t du, dd;
-    if (itsGroup==SpinGroup::Polarized) {du=b.periodic->Sample(delta, Spin::Up); dd=b.periodic->Sample(delta, Spin::Down);}
-    else                                {du=0.5*b.periodic->Sample(delta, Spin::None); dd=du;}
-    b.deltaQ=qchem::ChargeDensity::WaveVectorOf(*delta.Coupling());
-    const size_t n=du.size();
-    if (n!=b.fuu.size()) throw std::logic_error("tVxc_DFT: δρ and the kernel live on different quadratures");
-    b.dvUp.resize(n); b.dvDn.resize(n);
-    for (size_t g=0; g<n; g++)
-    {
-        b.dvUp[g]=b.fuu[g]*du[g]+b.fud[g]*dd[g];
-        b.dvDn[g]=b.fdu[g]*du[g]+b.fdd[g]*dd[g];
-    }
-    b.deltaVersion=delta.Version();
-}
+private:
+    std::shared_ptr<const ChargeDensity::DensitySampler> itsPeriodic;
+    SpinGroup       itsGroup;
+    LDAKernelArrays itsF;   //!< f_xc^{σσ'} at the linearisation density, per point
+};
+} // namespace
 
-template <class T> mat_t<dcmplx> tVxc_DFT<T>::ResponseMatrix(const cobs_t* bra, const cobs_t* ket, const Spin& s, const TransitionDensity<dcmplx>& delta) const
+template <class T> std::unique_ptr<const TermLinearisation<dcmplx>> tVxc_DFT<T>::LineariseResponse(const ρ* D0) const
     requires std::is_same_v<T,dcmplx>
 {
-    const BlochState& b=itsBloch;
-    if (delta.Version()!=b.deltaVersion)
-        throw std::logic_error("tVxc_DFT: GetMatrix for a transition density the response phase did not refresh");
-    // A folded-doublet block (Spin::None) sees the same δv either channel would: Up by convention, as MakeMatrixT.
-    return b.periodic->Matrix(bra, ket, s==Spin::Down ? b.dvDn : b.dvUp, b.deltaQ);
+    if (!D0) throw std::logic_error("tVxc_DFT: the XC response needs the density it linearises about (D0)");
+    qchem::report::Timed timed("response: f_xc at rho0");
+    rvec_t half;
+    const Rasters r=ChannelRasters(D0, half);
+    const size_t n=r.up.size();
+    LDAKernelArrays f;
+    f.fuu.resize(n); f.fud.resize(n); f.fdu.resize(n); f.fdd.resize(n);
+    for (size_t g=0; g<n; g++)
+    {
+        f.fuu[g]=itsXc->GetFxc(r.up[g], r.dn[g], Spin::Up,   Spin::Up  );
+        f.fud[g]=itsXc->GetFxc(r.up[g], r.dn[g], Spin::Up,   Spin::Down);
+        f.fdu[g]=itsXc->GetFxc(r.up[g], r.dn[g], Spin::Down, Spin::Up  );
+        f.fdd[g]=itsXc->GetFxc(r.up[g], r.dn[g], Spin::Down, Spin::Down);
+    }
+    return std::make_unique<LDALinearisation>(itsBloch.periodic, itsGroup, std::move(f));
 }
 
 template <class T> std::ostream& tVxc_DFT<T>::Write(std::ostream& os) const

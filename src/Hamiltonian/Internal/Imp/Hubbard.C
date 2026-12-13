@@ -992,24 +992,36 @@ std::ostream& Hubbard_U::Write(std::ostream& os) const
     return os<<std::endl;
 }
 
-// THE RESPONSE (R2 / H4): zero when frozen or U = 0 -- the only two cases a linear response asks for today.
-void Hubbard_U::RefreshForDensity(const cbs_t*, const ρ*, const TransitionDensity<dcmplx>&) const
+// THE RESPONSE (R2 / H4): zero when frozen or U = 0 -- the only two cases a linear response asks for today.  Any other case REFUSES at
+// Linearise, i.e. when the kernel is built (V-RESPONSE-STATE stage 2): it used to refuse at the first δ.
+namespace
 {
-    if (itsFrozen) return;
-    for (const auto& M : itsManifolds)
-    {
-        bool zero = (M.U==0.0);
-        for (double u : M.Uirrep) zero = zero && (u==0.0);
-        if (!zero)
-            throw std::logic_error("Hubbard_U: the UNFROZEN +U response kernel is not built -- freeze the occupations "
-                                   "(Timrov eq 20: V_Hub held at its ground-state value) or run at U = 0 (the U_0 case)");
-    }
-}
+class ZeroResponse : public TermResponse<dcmplx>
+{
+public:
+    virtual mat_t<dcmplx> GetMatrix(const cobs_t* bra, const cobs_t* ket, const Spin&) const override
+    {return mat_t<dcmplx>(bra->GetNumFunctions(), ket->GetNumFunctions(), dcmplx(0.0));}
+};
+class ZeroLinearisation : public TermLinearisation<dcmplx>
+{
+public:
+    virtual std::unique_ptr<const TermResponse<dcmplx>> ForDelta(const TransitionDensity<dcmplx>&) const override
+    {return std::make_unique<ZeroResponse>();}
+};
+} // namespace
 
-mat_t<dcmplx> Hubbard_U::GetMatrix(const cobs_t* bra, const cobs_t* ket, const Spin&, const TransitionDensity<dcmplx>& delta) const
+std::unique_ptr<const TermLinearisation<dcmplx>> Hubbard_U::Linearise(const cbs_t*, const ρ*) const
 {
-    RefreshForDensity(nullptr, nullptr, delta);   // the same gate, so a direct caller cannot skip it
-    return mat_t<dcmplx>(bra->GetNumFunctions(), ket->GetNumFunctions(), dcmplx(0.0));
+    if (!itsFrozen)
+        for (const auto& M : itsManifolds)
+        {
+            bool zero = (M.U==0.0);
+            for (double u : M.Uirrep) zero = zero && (u==0.0);
+            if (!zero)
+                throw std::logic_error("Hubbard_U: the UNFROZEN +U response kernel is not built -- freeze the occupations "
+                                       "(Timrov eq 20: V_Hub held at its ground-state value) or run at U = 0 (the U_0 case)");
+        }
+    return std::make_unique<ZeroLinearisation>();
 }
 
 } // namespace
