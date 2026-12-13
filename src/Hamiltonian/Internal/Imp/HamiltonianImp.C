@@ -390,35 +390,21 @@ template <class T> std::vector<TermRangeAudit> tHamiltonianImp<T>::MakeTermRange
         TermRangeAudit worst; worst.label=LabelOf(*t);
         bool any=false;
         std::string why;
-        for (size_t i=0;i<bs->GetNumIBS() && why.empty();i++)
+        bs->ForEachBlock([&]<class U>(size_t i, const tobs_t<U>* b)   // each block at its own scalar (a real TRIM block: U=double)
         {
+            if (!why.empty()) return;    // the first block without a range decides the term
             const WeakDirections<T>& w=weak[i];
-            if (w.v.columns()==0) continue;
+            if (w.v.columns()==0) return;
+            auto* aud=dynamic_cast<const tHT_RangeAuditor<U>*>(t.get());   // abstract to abstract (internal term face)
+            if (!aud) { why=noFace; return; }
             TermRangeAudit a;
-            std::string blockLabel;
-            bool asked=false;
-            if constexpr (std::is_same_v<T,dcmplx>)
-                if (const tobs_t<double>* rb=bs->GetRealIBS(i))
-                {
-                    auto* aud=dynamic_cast<const tHT_RangeAuditor<double>*>(t.get());   // abstract to abstract (internal term face)
-                    if (!aud) { why=noFace; break; }
-                    a=aud->AuditRange(rb, Spin::None, RealDirections(w.v), w.lambda);
-                    blockLabel=rb->GetSymmetry().GetLabel();
-                    asked=true;
-                }
-            if (!asked)
-            {
-                const tobs_t<T>* b=(*bs)[i];
-                auto* aud=dynamic_cast<const tHT_RangeAuditor<T>*>(t.get());   // abstract to abstract (internal term face)
-                if (!aud) { why=noFace; break; }
-                a=aud->AuditRange(b, Spin::None, w.v, w.lambda);
-                blockLabel=b->GetSymmetry().GetLabel();
-            }
-            if (!a.hasRange) { why=a.why.empty() ? std::string("no range") : a.why; break; }
-            a.block=i; a.blockLabel=blockLabel; a.label=worst.label;
+            if constexpr (std::is_same_v<U,T>) a=aud->AuditRange(b, Spin::None, w.v, w.lambda);
+            else                               a=aud->AuditRange(b, Spin::None, RealDirections(w.v), w.lambda);
+            if (!a.hasRange) { why=a.why.empty() ? std::string("no range") : a.why; return; }
+            a.block=i; a.blockLabel=b->GetSymmetry().GetLabel(); a.label=worst.label;
             if (!any || a.Excess()>worst.Excess()) worst=a;
             any=true;
-        }
+        });
         if (!why.empty() || !any) { worst=TermRangeAudit{}; worst.label=LabelOf(*t); worst.why=why.empty() ? "no weak directions to probe" : why; }
         out.push_back(worst);
     };

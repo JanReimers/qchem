@@ -117,8 +117,11 @@ template <class T> static ρ* UniformSeed(const BasisSet::tBasisSet<T>* bs, cons
     // at index 0 (Γ-first), where the same-scalar [0] view throws -- its seed is the <double> leaf
     // inside the run-shaped composite (the same uniform rho either way).
     const Irrep irr = bs->GetIrreps(Spin::None)[0];
+    const tobs_t<double>* rb=nullptr;   // a REAL TRIM block at index 0 (a complex-faced set only)
     if constexpr (std::is_same_v<T,dcmplx>)
-        if (const auto* rb = bs->GetRealIBS(0))
+        bs->ForEachBlock([&]<class U>(size_t i, const tobs_t<U>* b) {if constexpr (std::is_same_v<U,double>) if (i==0) rb=b;});
+    if constexpr (std::is_same_v<T,dcmplx>)
+        if (rb)
         {
             const size_t n = rb->GetNumFunctions();
             const int    N = ec->GetN(irr);

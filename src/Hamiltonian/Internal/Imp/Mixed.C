@@ -209,16 +209,15 @@ template <class T> void tMixed_Dynamic_HT<T>::BuildBlocks(const tbs_t<T>* bs, co
     const auto refreshE=itsECache.BeginRefresh();         // ... and the energy sum
     this->itsCacheID=DensityID(cd);
     const DensityID id(cd);
-    for (size_t i=0;i<bs->GetNumIBS();++i)
+    bs->ForEachBlock([&]<class U>(size_t, const BasisSet::Orbital_1E_IBS<U>* b)
     {
-        if (bs->GetRealIBS(i)) continue;                  // the real cache's (a mixer has no real-block face: see the interface)
-        if (const tobs_t<T>* b=(*bs)[i])
+        if constexpr (std::is_same_v<U,T>)                // a real TRIM block is the real cache's (a mixer has no real-block face: see the interface)
             for (const Spin& s : ChargeDensity::SpinIrrepsOf(cd))
             {
                 refreshV.Fill(b->GetIrrep(s), [&]{return std::make_shared<const hmat_t<T>>(itsChildren.Sum(b,s,id,nullptr,false));});
                 refreshE.Fill(b->GetIrrep(s), [&]{return std::make_shared<const hmat_t<T>>(itsChildren.Sum(b,s,id,nullptr,true));});
             }
-    }
+    });
 }
 
 template <class T> ReadOnly<hmat_t<T>> tMixed_Dynamic_HT<T>::GetEMatrix(const tobs_t<T>* bs, const Spin& s, DensityID id) const
@@ -239,13 +238,12 @@ template <class T> void tMixed_HF_HT<T>::RefreshForDensity(const tbs_t<T>* whole
     const auto refresh=itsCache.BeginRefresh();
     itsCacheID=DensityID(cd);
     const DensityID id(cd);
-    for (size_t i=0;i<wholeBasis->GetNumIBS();++i)
+    wholeBasis->ForEachBlock([&]<class U>(size_t, const BasisSet::Orbital_1E_IBS<U>* b)
     {
-        if (wholeBasis->GetRealIBS(i)) continue;
-        if (const tobs_t<T>* b=(*wholeBasis)[i])
+        if constexpr (std::is_same_v<U,T>)                // a real TRIM block: none in an HF run (molecular, real-faced)
             for (const Spin& s : ChargeDensity::SpinIrrepsOf(cd))
                 refresh.Fill(b->GetIrrep(s), [&]{return std::make_shared<const hmat_t<T>>(itsChildren.Sum(b,s,id,wholeBasis,false));});
-    }
+    });
 }
 
 template <class T> ReadOnly<hmat_t<T>> tMixed_HF_HT<T>::GetMatrix(const tobs_t<T>* bs, const Spin& s, DensityID id, const tbs_t<T>*) const

@@ -17,13 +17,14 @@ namespace qchem::BasisSet
 // is already the run's complex G-space basis, so both alternatives serve the same complex factories.
 template <class F> static auto FirstPeriodicDFT(const tBasisSet<dcmplx>& bs, F&& serve)
 {
-    for (size_t i=0;i<bs.GetNumIBS();++i)
-        if (const auto* rb=bs.GetRealIBS(i))
-        {
-            if (const auto* dft=dynamic_cast<const Orbital_DFT_IBS<double,dcmplx>*>(rb)) return serve(dft);
-        }
-        else if (const auto* dft=dynamic_cast<const Orbital_DFT_IBS<dcmplx>*>(bs[i])) return serve(dft);
-    throw std::logic_error("tBasisSet<dcmplx>: no block carries the periodic DFT (fit-factory) face");
+    std::optional<decltype(serve(static_cast<const Orbital_DFT_IBS<dcmplx>*>(nullptr)))> out;
+    bs.ForEachBlock([&]<class U>(size_t, const Orbital_1E_IBS<U>* b)
+    {
+        if (out) return;
+        if (const auto* dft=dynamic_cast<const Orbital_DFT_IBS<U,dcmplx>*>(b)) out.emplace(serve(dft));
+    });
+    if (!out) throw std::logic_error("tBasisSet<dcmplx>: no block carries the periodic DFT (fit-factory) face");
+    return std::move(*out);
 }
 // THE REAL (MOLECULAR) PATH'S FIRST DFT-CAPABLE BLOCK -- the double sibling of FirstPeriodicDFT above.
 //

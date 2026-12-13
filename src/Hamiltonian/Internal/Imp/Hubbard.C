@@ -744,11 +744,17 @@ void Hubbard_U::BuildGeometry(const cbs_t* bs) const
 {
     if (!bs) return;   // a refresh with no block list (energy evaluation): nothing geometric to build
     itsOverlap=&bs->GetOverlap();   // the projectors' S: the basis's one cached copy (Q1)
-    // The mixed-aware walk (RealComplexPlan step 3c-2): a real TRIM block inside the complex-faced set
-    // answers GetRealIBS; every other block is a Bloch block.  The pairs are geometry-fixed, so build them all now.
-    for (size_t i=0;i<bs->GetNumIBS();i++)
-        if (const auto* r=bs->GetRealIBS(i)) Projector<double>(dynamic_cast<const BasisSet::Orbital_DFT_IBS<double,dcmplx>&>(*r));
-        else                                 Projector<dcmplx>(dynamic_cast<const BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>&>(*(*bs)[i]));
+    // The mixed-aware walk (RealComplexPlan step 3c-2): the basis hands each block at its own scalar (a real TRIM block inside the
+    // complex-faced set, every other block a Bloch block).  The pairs are geometry-fixed, so build them all now.
+    bs->ForEachBlock([&]<class U>(size_t, const BasisSet::Orbital_1E_IBS<U>* b)
+        {Projector<U>(dynamic_cast<const BasisSet::Orbital_DFT_IBS<U,dcmplx>&>(*b));});
+    // The first block's selection (the shell layout is uniform across blocks), at the block's own scalar.
+    auto firstBlockSelection=[&]
+    {
+        std::optional<Selection> sel;
+        bs->ForEachBlock([&](size_t i, const auto* b) {if (i==0) sel.emplace(Select(*b));});
+        return *sel;
+    };
     // The site groups on the manifolds (increment 2): the shell layout is uniform across blocks, so the first
     // block's shells give every manifold's representation.
     if (bs->GetNumIBS()>0 && itsEigenForm)
@@ -757,7 +763,7 @@ void Hubbard_U::BuildGeometry(const cbs_t* bs) const
             for (size_t M=0;M<itsManifolds.size();M++) BuildSymmetry(M, SetLMultiplets(M));
         else
         {
-            const Selection sel = bs->GetRealIBS(0) ? Select(*bs->GetRealIBS(0)) : Select(*(*bs)[0]);
+            const Selection sel=firstBlockSelection();
             for (size_t M=0;M<itsManifolds.size();M++) BuildSymmetry(M, sel.lMultiplets[M]);
         }
     }
@@ -768,7 +774,7 @@ void Hubbard_U::BuildGeometry(const cbs_t* bs) const
         if (PseudoAtomic()) for (size_t M=0;M<itsManifolds.size();M++) lm[M]=SetLMultiplets(M);
         else
         {
-            const Selection sel = bs->GetRealIBS(0) ? Select(*bs->GetRealIBS(0)) : Select(*(*bs)[0]);
+            const Selection sel=firstBlockSelection();
             for (size_t M=0;M<itsManifolds.size();M++) lm[M]=sel.lMultiplets[M];
         }
         std::vector<std::vector<rmat_t>> reps(itsManifolds.size());

@@ -32,9 +32,9 @@ namespace qchem::BasisSet {
         template <class D> auto Iterate() const;
         const obs_t* operator[](size_t i) const;
         virtual size_t GetNumIBS() const=0;
-        virtual const Orbital_1E_IBS<double>* GetRealIBS(size_t) const;
     protected:
         virtual const obs_t* GetIBS(size_t) const=0;
+        virtual const Orbital_1E_IBS<double>* GetRealIBS(size_t) const;
     };
     typedef tBasisSet<double> Real_BS;
     typedef tBasisSet<dcmplx> Complex_BS;
