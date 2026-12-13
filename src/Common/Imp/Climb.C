@@ -178,7 +178,7 @@ struct Engine
     const ClimbStep* CarriedFor(size_t a, const ClimbPoint& rung, const ClimbPoint& ref) const
     {
         for (const auto& p : carried)
-            if (p.axis==a && p.rung==rung && p.reference==ref && (p.beyond || p.below>0.0)) return &p;
+            if (p.axis==a && p.rung==rung && p.reference==ref && (p.beyond || p.below>0.0 || p.openAtEnd)) return &p;
         return nullptr;
     }
 
@@ -189,7 +189,10 @@ struct Engine
     {
         step.openAtEnd=true;
         step.measuredSum=sum;
-        if (stoppedBy && stoppedBy->at) out.missingAt={a, *stoppedBy->at};
+        step.openLast=last;
+        step.openAt = stoppedBy ? stoppedBy->account : std::string("the ladder's end");
+        step.openFrom=rules.round;
+        if (stoppedBy && stoppedBy->at) {out.missingAt={a, *stoppedBy->at}; step.openMissingAt=*stoppedBy->at;}
         std::ostringstream os;
         os<<std::scientific<<std::setprecision(2)<<"the "<<axis.name<<" axis's chain of looks past "<<Name(cur)<<" is open at "<<Name(last)
           <<(stoppedBy ? " ("+stoppedBy->account+")" : std::string(" (the ladder's end)"))<<": it cannot look past "<<Name(last)
@@ -218,7 +221,7 @@ struct Engine
             {
                 const ClimbAxis& axis=axes[a];
                 ClimbStep step;
-                step.rung=cur; step.axis=a; step.axisName=axis.name; step.model=axis.model;
+                step.rung=cur; step.axis=a; step.axisName=axis.name; step.model=axis.model; step.round=rules.round;
                 const bool seeded = seed && seed->axis==a && cur==start && readings[a].empty() && axis.model==ClimbTailModel::MeasuredRate;
                 double d=0.0, est=0.0;
                 if (seeded)
@@ -274,7 +277,33 @@ struct Engine
                             if (withoutAConvergingRatio && est<=rules.target)
                                 if (const ClimbStep* p=CarriedFor(a, cur, *up[a]))
                                 {   // the previous round's other difference on this pair, re-formed with this round's d1
-                                    if (p->beyond)
+                                    if (p->openAtEnd)
+                                    {   // AN OPEN CHAIN CARRIED (controller 2026-12-12, LiCoO2 U0 day 23: every confirming round rebuilt L77 and L89,
+                                        // ~320 s each, to re-find a chain open at the ladder's end).  The differences above the rung are the mesh's,
+                                        // as for a carried ratio; if this round's d1 with the carried d2..dk still sums under the target, the axis
+                                        // ends OPEN again (rule (A)) with no look-past reference built.  A sum over the target looks past as before.
+                                        double sum=d+(p->beyond ? p->beyondDelivered : 0.0);
+                                        for (const auto& f : p->further) sum+=f.delivered;
+                                        if (sum<=rules.target)
+                                        {
+                                            step.carried=true;
+                                            if (p->beyond) {step.beyond=p->beyond; step.beyondDelivered=p->beyondDelivered; step.beyondAtRoundoff=p->beyondAtRoundoff;
+                                                            step.ratio=p->beyondDelivered/d; step.further=p->further;}
+                                            step.openAtEnd=true; step.measuredSum=sum; step.openLast=p->openLast; step.openAt=p->openAt;
+                                            step.openMissingAt=p->openMissingAt; step.openFrom=p->openFrom;
+                                            step.tailEstimate=std::numeric_limits<double>::infinity();
+                                            if (p->openMissingAt) out.missingAt={a, *p->openMissingAt};
+                                            std::ostringstream os;
+                                            os<<std::scientific<<std::setprecision(2)<<"the "<<axis.name<<" axis's chain of looks past "<<Name(cur)<<" is open at "
+                                              <<Name(p->openLast)<<" ("<<p->openAt<<"): the open chain carried from round "<<p->openFrom<<" (no rung past it, "
+                                              <<"measured then), with this round's d1 "<<d<<", measured sum "<<sum<<" under the target "<<rules.target<<" -- "
+                                              <<Name(cur)<<" is UNAUDITED, and no look-past reference is built";
+                                            ended=os.str();
+                                            Record(step);
+                                            continue;
+                                        }
+                                    }
+                                    else if (p->beyond)
                                     {
                                         const std::vector<double> chain=Chain(d, *p);
                                         const double e = LastAtRoundoff(*p) ? Sum(chain) : ClimbChainEstimate(chain);

@@ -89,13 +89,14 @@ private:
 } // namespace
 
 BeckeMeshClimb ClimbBeckeMesh(const MeshParams& start, double target, const qcMesh::BeckeLadderCalibration& cal, const BeckeMeshDistance& distance,
-                              int maxRaises, const BeckeAngularRuleQuery& ruleOn, const BeckeMeshClimb* before, const BeckeRungAffordable& affordable)
+                              int maxRaises, const BeckeAngularRuleQuery& ruleOn, const BeckeMeshClimb* before, const BeckeRungAffordable& affordable,
+                              int round)
 {
     BeckeMeshClimb out;
     if (before) out.meshes=before->meshes;   // the carried steps' points keep naming their meshes
     BeckeMeshClient client(cal, distance, ruleOn, affordable, out.meshes);
     const ClimbPoint p0=client.Register(start, true);
-    out.result=Climb(client, p0, ClimbRules{.target=target, .maxRaises=maxRaises}, before ? before->result.steps : std::vector<ClimbStep>{});
+    out.result=Climb(client, p0, ClimbRules{.target=target, .maxRaises=maxRaises, .round=round}, before ? before->result.steps : std::vector<ClimbStep>{});
     if (out.result.missingAt)
     {
         const ClimbPoint& at=out.result.missingAt->second;

@@ -197,6 +197,8 @@ struct ClimbRules
     //! 0 = no cap.  Joint: raises per climb; PerAxis: raises per axis.  At the cap the climb stops on the raised point UNMEASURED (RaiseCap):
     //! a pilot's confirming round, at its re-converged D, raises once and stops.
     int maxRaises=0;
+    //! The client's round (the pilot's round index), recorded on every step: a carried open chain names the round that measured it.
+    int round=0;
     //! MeasuredRate axes (THROWS when such an axis has margin outside (1, 2]): a probe at margin x the model's need, clamped to
     //! [minStep x the last point read over, 2 x it] and never past 2 x the need, rounded UP to a multiple of quantum (0: not rounded).
     double rateMargin=0.0;
@@ -234,6 +236,11 @@ struct ClimbStep
     std::vector<LookPast> further;        //!< the chain continued past \c beyond, in order
     bool        openAtEnd=false;          //!< the chain is OPEN where no rung further exists, its measured sum under the target (rule (A))
     double      measuredSum=0.0;          //!< \c openAtEnd: d1 + d2 + ... (a LOWER bound on the rung's error)
+    ClimbPoint  openLast;                 //!< \c openAtEnd: the last rung the chain reached (no rung past it could be measured)
+    std::string openAt;                   //!< \c openAtEnd: why no rung past it ("the ladder's end", or the client's account)
+    std::optional<ClimbPoint> openMissingAt; //!< \c openAtEnd on a point that cannot be built: that point
+    int         openFrom=-1;              //!< \c openAtEnd: the round whose measurement found the chain open (a carried one keeps it)
+    int         round=0;                  //!< the round this step was read in (\c ClimbRules::round)
     double      ratio=0.0;                //!< r = d2/d1 (a look past), or the ratio a \c carried step re-formed with this d1; else 0
     double      below=0.0;                //!< the axis's previous difference the tail used (r = d/below), 0 = none
     bool        carried=false;            //!< the ratio's other difference is the PREVIOUS round's, on this same rung pair

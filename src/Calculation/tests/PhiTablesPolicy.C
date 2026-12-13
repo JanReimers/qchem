@@ -164,3 +164,19 @@ TEST(PhiTablesPolicy, TablesTheStoreAlreadyHoldsAreNotJudgedAsNew)
     EXPECT_FALSE(policy::Decide(policy::XCOrbitalTables::Dense, f, 16*GB, 8*GB).refuse) << "held: nothing new to fit";
     EXPECT_NO_THROW(policy::XCOrbitalTablesPolicy(policy::XCOrbitalTables::Dense, f, MemoryBudget{16*GB, "test"}, RoomOf(8*GB)));
 }
+
+// RELEASE ON DEMAND, replayed on LiCoO2 U0's day-23 box (controller 2026-12-12): RAM room 16.44 GB, 16 GiB of swap, 7.84 GB of retained
+// point sets.  L77 (estimate 19.70 GB) would swap 3.26 GB: release, and it fits in RAM (the run's own falls by the 7.84 GB freed).  L89
+// (26.23 GB) still swaps after the release, but less.  Nothing retained, or a reference that fits in RAM: nothing released.
+TEST(PhiTablesPolicy, RetainedPointSetsAreReleasedOnlyBeforeAClimbReferenceThatWouldSwap)
+{
+    constexpr double G=1.0e9;
+    ResourceRoom box; box.limit={29.63*G, "test"}; box.ownBytes=13.19*G; box.live={16.44*G, "test"}; box.swap={16.0*GB, "test"};
+    EXPECT_TRUE(policy::ReleaseRetainedForClimb(19.70*G, box, 7.84*G));
+    ResourceRoom released=box; released.ownBytes-=7.84*G;
+    EXPECT_FALSE(ExpectSwap(19.70*G, released).Swaps()) << "L77 fits in RAM once the retained sets are released";
+    EXPECT_TRUE(policy::ReleaseRetainedForClimb(26.23*G, box, 7.84*G));
+    EXPECT_LT(ExpectSwap(26.23*G, released).bytes, ExpectSwap(26.23*G, box).bytes) << "L89 still swaps, less";
+    EXPECT_FALSE(policy::ReleaseRetainedForClimb(19.70*G, box, 0.0)) << "nothing retained, nothing to release";
+    EXPECT_FALSE(policy::ReleaseRetainedForClimb(10.0*G, box, 7.84*G)) << "a reference that fits in RAM keeps the cache";
+}

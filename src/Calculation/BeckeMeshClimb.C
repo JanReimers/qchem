@@ -68,11 +68,11 @@ struct BeckeMeshClimb
 //! \brief THE BECKE CLIMB: from \a start, both axes against the rung above (\c BeckeAngularRungAbove, \c BeckeRadialRungAbove), to \a target,
 //! under at most \a maxRaises raises (0 = none; \c BeckePilotMaxRaises).  A degree \a ruleOn says the mesh cannot be built at ends the angular
 //! axis, unaudited (\c missingRule says which site); so does a rung \a affordable says the machine cannot hold a reference of
-//! (\c unaffordable says why).  \a before: the previous round's climb, at its D (a confirming round carries its
+//! (\c unaffordable says why).  \a round: the pilot's round (a carried open chain names the round that measured it).  \a before: the previous round's climb, at its D (a confirming round carries its
 //! ratios).  A refused reference ends the climb \c ClimbResult::End::Refused at the last rung measured, NOT SETTLED.  THROWS when \a target
 //! is not > 0 or \a maxRaises is negative.
 BeckeMeshClimb ClimbBeckeMesh(const qcMesh::MeshParams& start, double target, const qcMesh::BeckeLadderCalibration& cal,
                               const BeckeMeshDistance& distance, int maxRaises, const BeckeAngularRuleQuery& ruleOn={},
-                              const BeckeMeshClimb* before=nullptr, const BeckeRungAffordable& affordable={});
+                              const BeckeMeshClimb* before=nullptr, const BeckeRungAffordable& affordable={}, int round=0);
 
 } // namespace qchem
