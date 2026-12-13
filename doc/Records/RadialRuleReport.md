@@ -110,6 +110,10 @@ cheaper first; it is a cost question, not an accuracy one.
 
 ## 4. The angular rung on LiF
 
+> **Correction (lane B 2026-12-13):** this section measured UNROTATED rules (`solid_scan.patch` sets no `angRot`), aligned to LiF's cubic
+> axes, which alias.  Rotated as production builds them (`angRot` 0.5), Lebedev 53 reads 4.6e-6 on LiF and the ladder settles there: no rung
+> is missing (lane A's 2026-11-05 table, `OpenWork_History5.md`; the row is closed in `CleanupHistory3.md`).
+
 At nR 200 (m2 α2, order 3): Lebedev 35 gives 4.8e-4, 53 gives 3.0e-5, 65 gives 5.6e-6.  The C++ Lebedev table rounds
 **41 and 47 up to 53** (974 directions) and 59 up to 65 (1454): `ang_41` = `ang_47` = `ang_53` bit for bit, and
 `ang_59` = `ang_65`.  So the ladder skips the rung LiF needs.  Gauss-Legendre fills it: **GL 47 (1152 directions)
