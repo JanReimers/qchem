@@ -6,6 +6,24 @@ import qchem.Reporting;
 namespace qchem::policy
 {
 
+namespace
+{
+//! RENAMED POLICIES: {current name, former name}.  A row filed under either name answers a query for either, so a run record banked
+//! before the rename still reads (the GUI's qviz.policyinfo reads rows generically and names no policy; this is for the C++ readers and
+//! any script that asks by name).  An entry stays as long as banked records carry the old name.
+constexpr std::pair<std::string_view, std::string_view> kRenamed[]=
+{
+    {"RunRastersAndTablesMemory", "RunRasterMemory"},   // lane B 2026-12-13: it counts the run's XC orbital tables too (92% of CoO2's)
+};
+bool SameName(std::string_view rowName, std::string_view asked)
+{
+    if (rowName==asked) return true;
+    for (const auto& [now, was] : kRenamed)
+        if ((rowName==now || rowName==was) && (asked==now || asked==was)) return true;
+    return false;
+}
+} // namespace
+
 std::vector<qchem::report::json> Rows(const qchem::report::json& run, std::string_view name)
 {
     using json=qchem::report::json;
@@ -16,7 +34,7 @@ std::vector<qchem::report::json> Rows(const qchem::report::json& run, std::strin
             for (auto it=x.begin(); it!=x.end(); ++it)
             {
                 if (it.key()=="policy" && it.value().is_array())
-                    for (const auto& r : it.value()) if (name.empty() || r.value("name","")==name) out.push_back(r);
+                    for (const auto& r : it.value()) if (name.empty() || SameName(r.value("name",""), name)) out.push_back(r);
                 self(it.value());
             }
         else if (x.is_array()) for (const auto& y : x) self(y);

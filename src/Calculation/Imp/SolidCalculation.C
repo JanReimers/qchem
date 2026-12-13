@@ -38,7 +38,7 @@ import qchem.SetupDecisions;                 // ResolveSpinGroup: the banner sta
 import qchem.Mesh.XCPolicy;                     // BeckeXCParams / BeckeEntryRung and the rungs above (a geometry run's XC route and its nested ladder)
 import qchem.XCRoutePolicy;                     // JudgeUniformXC: selector A's switch uniform -> Becke
 import qchem.Mesh.BeckeClimb;                   // ClimbBeckeLadder: the pilot's one-round Becke climb at a fixed D
-import qchem.PPBasisCorePolicy;                 // SteepestExponents: which species sets the raster floor (policy RunRasterMemory)
+import qchem.PPBasisCorePolicy;                 // SteepestExponents: which species sets the raster floor (policy RunRastersAndTablesMemory)
 import qchem.BasisSet.Gaussian.Lattice.RasterLadder;   // ExponentAtCutoff, kResolutionEps: alpha_max as the ladder reads it
 import qchem.Policy;                            // policy::Report: a stated grid that misses eps reports itself (StatedDensityEcutMissesEps)
 import qchem.PhiTablesPolicy;                    // MakeXCOrbitalTablesChooser: the δ fit's orbital tables (dense | images | auto)
@@ -370,7 +370,7 @@ struct SolidCalculation::Imp
     std::shared_ptr<const qcMesh::SymmetrySource>             symmetry;
     //! What the run's client consumes (\c SolidCalculation::Consumes): an energy, unless a SolidSession built this point.
     BasisSet::Gaussian::ClientConsumes consumes = BasisSet::Gaussian::ClientConsumes::Energy;
-    //! Built by a RESTART or VIEW door from a saved state: a RunRasterMemory refusal then names restoring on a larger machine first
+    //! Built by a RESTART or VIEW door from a saved state: a RunRastersAndTablesMemory refusal then names restoring on a larger machine first
     //! (the state was saved where it fit; controller 2026-12-11, the RunRefused follow-up).  Set before BuildPoint, read by AdmitRunRasters.
     bool restoringASavedState = false;
     //! The pilot audit has SETTLED this run's rasters (\c CalibrateRasters): \c setup->opts.solid.tolerances are the final demands.
@@ -661,9 +661,9 @@ void SolidCalculation::BuildFirstStage(std::shared_ptr<const SolidSetup> setup, 
     const Lattice_3D& reference=setup->lattice;   // held by the setup, which the point keeps alive
     auto mol=setup->mol;
     BuildPoint(std::move(setup), reference, std::move(mol));
-    // POLICY RunRasterMemory: the run's own rasters, before the Hamiltonian is built (Prepare answers the throw with a BuildRefusal).
+    // POLICY RunRastersAndTablesMemory: the run's own rasters, before the Hamiltonian is built (Prepare answers the throw with a BuildRefusal).
     if (auto r=AdmitRunRasters(SizesOf(itsImp->ladder), /*beforeTheLadder*/false))
-        throw policy::Refused("RunRasterMemory", "REFUSED ON RESOURCES: "+r->Summary());
+        throw policy::Refused("RunRastersAndTablesMemory", "REFUSED ON RESOURCES: "+r->Summary());
     // POLICY AuditReferenceMemory, THE PILOT'S PREFLIGHT, before the Hamiltonian (controller ruling 2026-12-02, option A): the pilot's two
     // references are sized from the ladder and the blocks BuildPoint made, so a pilot that cannot fit is a Prepare BuildRefusal, like the
     // run's own rasters, not an SCF that fails at iteration 0.  RunStage keeps the check for the doors that build without Prepare.
@@ -833,10 +833,10 @@ void SolidCalculation::BuildPoint(std::shared_ptr<const SolidSetup> setup, const
             .images = opts.solid.images, .kShift = opts.solid.kShift, .ladderFactor = opts.solid.ladderFactor,
             .imposeSymmetry = S.imposed, .rasterFields = S.rasterFields, .siteSpins = S.spins, .freeMeshInvariant = opts.solid.quadratureMeshSymmetric.value(), .tol = tol,
             .hamPreservesReal = S.realTRIMBlocks, .screener = BasisSet::Gaussian::MakeLatticeScreener(S.policy.DAwareScreen(), tol.densityEps), .streamFold = S.policy.StreamFold()};
-        // POLICY RunRasterMemory before the ladder (a lower bound: no blocks yet), so its G spheres are never built for a run that cannot fit.
+        // POLICY RunRastersAndTablesMemory before the ladder (a lower bound: no blocks yet), so its G spheres are never built for a run that cannot fit.
         ResolveGpwPoint(lat, mol, *S.pp, p, opts.solid.xcRungFeed, S.xcFitOnRaster, [&](const BasisSet::Gaussian::RasterLadderSizes& z)
         {
-            if (auto r=AdmitRunRasters(z, /*beforeTheLadder*/true)) throw policy::Refused("RunRasterMemory", "REFUSED ON RESOURCES: "+r->Summary());
+            if (auto r=AdmitRunRasters(z, /*beforeTheLadder*/true)) throw policy::Refused("RunRastersAndTablesMemory", "REFUSED ON RESOURCES: "+r->Summary());
         });
         itsImp->imposition=p.imposition;
         itsImp->ladder    =p.ladder;
@@ -2709,9 +2709,9 @@ std::optional<ResourceRefusal> SolidCalculation::AdmitRunRasters(const BasisSet:
             escape=std::format("the auto densityEcut floor (cutoffFactor x alpha_max) is set by {}'s steepest exponent {:.6g} bohr^-2 in {}; ",
                                top.first, top.second, file)+escape;
     }
-    return AdmitReference(SizeOnRasters("run's own rasters", sizes.Points(), nullptr),
+    return AdmitReference(SizeOnRasters("run's own rasters and XC tables", sizes.Points(), nullptr),
                           beforeTheLadder ? "before its raster ladder is built" : "before the Hamiltonian is built",
-                          escape, "RunRasterMemory", "", why, /*warn*/!beforeTheLadder);
+                          escape, "RunRastersAndTablesMemory", "", why, /*warn*/!beforeTheLadder);
 }
 
 Outcome<SolidCalculation::GridAuditResult, ResourceRefusal> SolidCalculation::GridAudit(double referenceMargin) const
@@ -4714,9 +4714,9 @@ std::unique_ptr<SolidCalculation> SolidCalculation::AtGeometry(std::shared_ptr<c
     {
         qchem::report::Timed residue("setup: facade ctor (residue -- decisions between the named buckets)");
         c->BuildPoint(std::move(setup), lat, std::move(mol));
-        // POLICY RunRasterMemory, at every point (a strain resizes the rasters): thrown, as this door throws every refusal.
+        // POLICY RunRastersAndTablesMemory, at every point (a strain resizes the rasters): thrown, as this door throws every refusal.
         if (auto r=c->AdmitRunRasters(SizesOf(c->itsImp->ladder), /*beforeTheLadder*/false))
-            throw policy::Refused("RunRasterMemory", "REFUSED ON RESOURCES: "+r->Summary());
+            throw policy::Refused("RunRastersAndTablesMemory", "REFUSED ON RESOURCES: "+r->Summary());
         if (!carry)
         {
             c->BuildRun(nullptr, schedule.front().params, schedule.front().accelerator, schedule.front().recipe, /*restored*/false, /*exactResume*/false);
