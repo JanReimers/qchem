@@ -2270,3 +2270,13 @@ could this whole thing be a range?"*
     Ylm's index starts after every Yl index.
   - The matrix and the builder record the first block's space, and a write, read or `Has` of another space throws.
 - Short sweep 2336/2336; anchordiff vs step B: 0 of 2307 moved.  RelChecked allTests rc 0.  Hub audit: no diff.
+
+## Stale row closed 2026-12-13: RealComplexTerms virial nondeterminism (lane B)
+
+The row was ALREADY FIXED by 2c58f3f57 (2026-12-08, "GPW jet walks: sum the force and virial in shell-pair order, the same bits at any thread
+count"): `IntegratePotentialPullbackFolded` / `IntegratePotentialVirialFolded` folded per-thread partials under `omp critical` in ARRIVAL order;
+each shell pair now fills its own slot, summed in shell-pair order after the loop.  That commit also added a 1-vs-4-worker bit-for-bit gate
+to this same test.  Lane B re-checked on main dcf89be53's code: the test passes at 1, 2 and 4 threads, and 5 repeats at 2 and 3 threads give 0
+failures.  The row (verbatim):
+
+· **`RealComplexTerms.ARealTRIMGPWBlockGivesTheOneElectronAndPPForcesAndVirialsAndNamesTheRest` fails at any thread count ≥ 2** (lane B, site-partition landing (b), 2026-11-28; the same defect was filed twice before, lane B 2026-11-25 and 2026-11-27, merged here by the controller 2026-12-01; seen again by lane G's cdbatch short sweep 2026-12-01; also on main 6241269c7's binary, so not the landing).  Line 854 `EXPECT_DOUBLE_EQ(σ, Vc/Ω)` compares `Stress` (which calls `MakeVirial` AGAIN) with a first `MakeVirial`: at `QCHEM_OPENMP_THREADS=2..4` two identical calls differ by ~8 ULP (1.7e-17 on 1.6e-3), so the virial's threaded reduction is not order-fixed.  It is RUN-TO-RUN NONDETERMINISM at a FIXED thread count, not only a thread-count dependence: five runs at 2 threads printed five different sets of values (and the two calls inside one run already differ).  Serial runs are reproducible, which is why serial sweeps never see it.  Breaks the user's ruling "Our tests should tolerate changes in thread count".  Next: either make the virial reduction order-fixed (per-thread partials summed in thread order, as the site shares do) so the equality holds, or gate it at a relative 1e-14 with the reason; the first is better if other force/virial gates ever compare two calls.
