@@ -355,7 +355,7 @@ TEST(VxcProductSpace, TheProductionsBuildTheOneTerm)
         const qcMesh::NoSymmetry none;
         const auto* imposed=dynamic_cast<const qcMesh::SymmetrySource*>(bs->GetImposition());
         std::unique_ptr<Hamiltonian::cHamiltonian> ham(Hamiltonian::Factory(SpinGroup::UnPolarized, lat.GetStructure(), bs.get(), coulombFit, 4.0,
-            Pseudopotential::PseudopotentialSet::Get("gth-lda-valence"), mesh, *MakeMeshMaker(lat.GetUnitCell()), imposed ? *imposed : static_cast<const qcMesh::SymmetrySource&>(none), Hamiltonian::XCRoute(fit), {}, {}, {}));
+            Pseudopotential::PseudopotentialSet::Get("gth-lda-valence"), mesh, *MakeMeshMaker(lat.GetUnitCell()), imposed ? *imposed : static_cast<const qcMesh::SymmetrySource&>(none), Hamiltonian::XCRoute(fit), {}, {}, {}).hamiltonian);
         EXPECT_TRUE(HoldsTheOneTerm(*ham)) << name;
     }
 }

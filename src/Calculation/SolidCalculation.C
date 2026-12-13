@@ -37,6 +37,7 @@ import qchem.ScalarFunction;                  // ScalarFunction<double> (the rho
 import qchem.BasisSet;                        // Real_BS (orbital source), Complex_BS (the Bloch basis)
 import qchem.BasisSet.Lattice.BasisSet;    // GPWFactory, GPWParams, MakeRasterLadder, CellImages
 export import qchem.Hamiltonian.HubbardEstimator;   // ACBN0Estimate (EstimateHubbardU), HubbardEstimate (the loop)
+import qchem.Hamiltonian.HubbardHandle;             // the +U handle the friend door reads (ResponseHubbard)
 export import qchem.Response;                  // ChannelResponse / ResponseFailure (IndependentResponse, LinearResponsePlan R0)
 export import qchem.Response.Solver;           // SelfConsistentResponse / QMeshResponse + KrylovParams (HubbardLinearResponse)
 import qchem.SCFAccelerator.Factory;          // Type, AcceleratorParams, the typed solid door
@@ -732,6 +733,9 @@ private:
     friend class ::ResponseFacadeTests;
     qchem::Hamiltonian::cHamiltonian&       ResponseHamiltonian () const [[clang::lifetimebound]];
     const WaveFunction::cWaveFunction&      ResponseWaveFunction() const;
+    //! The handle on the run's +U term (user ruling 2026-12-12), or null when the run has none.  It is the CURRENT one: a pilot rebuild
+    //! replaces it with the Hamiltonian, which the friend checks (no handle onto an old term survives a rebuild).
+    const qchem::Hamiltonian::HubbardHandle* ResponseHubbard   () const [[clang::lifetimebound]];
     //!@}
     //! \name THE FORCE GATES' DOOR (src/Calculation/tests/ForceFacade.C; lane B 2026-11-09) -- what the converged run's Hamiltonian says
     //! of its geometry gradient over the Bloch basis: every term's force or its refusal (MakeTermForces), and the whole list of refusals

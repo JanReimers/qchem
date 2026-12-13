@@ -237,33 +237,46 @@ public:
     virtual bool             PreservesReal () const {return true; }   //!< real basis block ⇒ real matrix?
 };
 
+//! ONE δ's first-order Fock change from ONE term: built by \c TermLinearisation::ForDelta, immutable afterwards.
+template <class T> class TermResponse
+{
+public:
+    virtual ~TermResponse() = default;
+    //! This term's \f$\delta F=(\partial F_{\rm term}/\partial D)\,\delta D\f$ on ONE coupled block pair (\a bra <- \a ket) for spin \a s,
+    //! AO basis: bra rows x ket columns.  A READ: the kernel calls it for different pairs CONCURRENTLY (doc/KAxisPlan.md P1).  A term
+    //! whose answer needs per-block state built on first use guards that cache itself (\c qchem::LazyLock).
+    virtual mat_t<T> GetMatrix(const tobs_t<T>* bra, const tobs_t<T>* ket, const Spin& s) const=0;
+};
+
+//! ONE term linearised at ONE density \f$D_0\f$: built by \c tResponse_HT::Linearise, immutable afterwards.  Refers to its term, so
+//! keep the Hamiltonian alive while it is used (as \c ResponseKernel does).
+template <class T> class TermLinearisation
+{
+public:
+    virtual ~TermLinearisation() = default;
+    //! THE RESPONSE PHASE (pin 11): build \a delta's block-independent state ONCE, before the kernel's block loop.
+    virtual std::unique_ptr<const TermResponse<T>> ForDelta(const TransitionDensity<T>& delta) const=0;
+};
+
 //! \brief THE LINEARISED TERM: a dynamic term's first-order Fock change under a transition density
 //! (doc/LinearResponsePlan.md §3 row H2, §3c).  A cross-cast CAPABILITY on the dynamic terms of both families
 //! (the RealBlock idiom): the response kernel asks each dynamic term for it, and a dynamic term WITHOUT it
 //! makes \c tHamiltonian::MakeResponseKernel throw -- never a silent zero.  Static terms are never asked:
 //! they do not depend on D, so their first-order change is zero by definition.
 //!
-//! The verbs are the ground-state ones (user, 2026-09-28): the argument type already says "response".  ⚠ They
-//! OVERLOAD the ground-state \c RefreshForDensity / \c GetMatrix, so a class that overrides only one overload
-//! HIDES the other from calls through its own type; callers go through the faces, and a unit test calling a
-//! concrete directly adds a \c using.
+//! \par STATE OWNERSHIP (V-RESPONSE-STATE stage 2; user ruling 2026-12-12, "Approve stage 2 (Recommended)").  A term holds NO response
+//! state.  Its linearisation at \f$D_0\f$ (\c TermLinearisation: \f$f_{xc}[\rho_0]\f$, the GGA kernel) is RETURNED, and lives as long
+//! as the kernel that asked for it; each δ's response (\c TermResponse: \f$\delta V_H\f$, \f$\delta v\f$, the response J/K) is
+//! RETURNED by the linearisation, built once and immutable afterwards.  So a block query is a read of an object that cannot be
+//! asked before it exists, any number of δ may be in flight at once, and nothing is keyed on a serial.  It replaced
+//! \c RefreshForDensity(wholeBasis, D0, δ) + \c GetMatrix(bra, ket, s, δ), whose state sat in one mutable slot on the term.
 template <class T> class tResponse_HT
 {
 public:
     virtual ~tResponse_HT() = default;
-    //! THE RESPONSE PHASE (pin 11, the twin of \c tDynamic_HT::RefreshForDensity): fill this term's
-    //! δ-derived, block-independent state ONCE per \a delta, before the kernel's block loop.  \a D0 is the
-    //! density the response linearises about -- a linear term (J, K) ignores it, the XC kernel
-    //! \f$f_{xc}[\rho_0]\f$ needs it (R2), so the face never changes.
-    virtual void     RefreshForDensity(const tbs_t<T>* wholeBasis, const ρ* D0,
-                                       const TransitionDensity<T>& delta) const=0;
-    //! This term's \f$\delta F=(\partial F_{\rm term}/\partial D)\,\delta D\f$ on ONE coupled block pair
-    //! (\a bra <- \a ket) for spin \a s, AO basis: bra rows x ket columns.
-    //! \par THE CONCURRENCY CONTRACT (doc/KAxisPlan.md P1, 2026-10-27): after \c RefreshForDensity(…, \a delta) this is a READ --
-    //! the kernel calls it for different pairs CONCURRENTLY.  A term whose answer needs per-block state built on first use
-    //! guards that cache itself (\c qchem::LazyLock); it never mutates δ-derived state here.
-    virtual mat_t<T> GetMatrix(const tobs_t<T>* bra, const tobs_t<T>* ket, const Spin& s,
-                               const TransitionDensity<T>& delta) const=0;
+    //! Linearise this term about \a D0 over the composite \a wholeBasis.  A linear term (J, K, Hartree) ignores \a D0; the XC kernel
+    //! \f$f_{xc}[\rho_0]\f$ needs it (R2).  A term that cannot be linearised in its current state (an unfrozen +U) REFUSES here.
+    virtual std::unique_ptr<const TermLinearisation<T>> Linearise(const tbs_t<T>* wholeBasis, const ρ* D0) const=0;
 };
 
 //! \brief THE HAMILTONIAN'S LINEARISATION at one density \f$D_0\f$: \f$\delta F=(\partial F/\partial D)\,\delta D\f$
@@ -475,25 +488,8 @@ public:
     virtual double          DeltaRho(const ρ* in, const ρ* out) const=0;
     //! \brief What \c DeltaRho measures on this Hamiltonian, as a column title.
     virtual std::string     DeltaRhoLabel() const=0;
-    //! \brief The ACBN0 estimator of this Hamiltonian's +U term (DFT+U increment 3): NULL when it carries no
-    //! +U term.  Same reasoning as \c SiteMoments -- the term and the integrals live behind \c .Internal.
-    //! modules, so the Hamiltonian hands out the capability rather than the term.  The estimator refers to
-    //! this Hamiltonian's term: keep the Hamiltonian alive while it is used.  It ESTIMATES only (H5): the U
-    //! is written through \c GetHubbardUTarget, whichever strategy estimated it.
-    virtual std::unique_ptr<ACBN0Estimator> MakeACBN0Estimator() const {return nullptr;}
-    //! \brief The PROJECTORS of this Hamiltonian's +U term -- what a linear response perturbs and measures
-    //! (doc/LinearResponsePlan.md §2, stage R0): NULL when it carries no +U term.  Same reasoning as
-    //! \c MakeACBN0Estimator (the term lives behind \c .Internal.), but a cached accessor rather than a
-    //! Make: the face is the term's own, so nothing is computed or owned.  Keep the Hamiltonian alive while
-    //! the pointer is used.
-    virtual const HubbardChannels* GetHubbardChannels() const {return nullptr;}
-    //! \brief The WRITES a U estimator makes to this Hamiltonian's +U term (set U, the static alpha*P
-    //! perturbation, freeze): NULL when it carries no +U term.  A cached accessor like \c GetHubbardChannels.
-    //! ⚠ NON-const and PUBLIC, and why (CLAUDE.md: say why at the declaration): what it hands out MUTATES a
-    //! term, and its client -- the facade's linear response, which must freeze +U for the whole solve (Timrov
-    //! eq 20), the finite-difference LRT cross-check, and the outer U loop's write of EITHER estimator's U (H5) --
-    //! sits above the \c .Internal. term module.
-    virtual HubbardUTarget* GetHubbardUTarget() {return nullptr;}
+    // The +U capabilities (projectors, writes, ACBN0) are NOT here: the factory returns them beside the Hamiltonian, in a
+    // HubbardHandle (qchem.Hamiltonian.HubbardHandle; user ruling 2026-12-12).
     //! \brief The linearisation of this Hamiltonian about \a D0, over \a wholeBasis (the composite basis:
     //! the blocks δF is built on) -- doc/LinearResponsePlan.md H1.  Folded over the dynamic terms' \c tResponse_HT
     //! capabilities, so the caller never sees the term list.  THROWS, naming every dynamic term that lacks the

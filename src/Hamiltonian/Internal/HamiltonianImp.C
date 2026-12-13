@@ -3,6 +3,7 @@ export module qchem.Hamiltonian.Internal.Hamiltonian;
 import std.compat;
 export import qchem.Hamiltonian;
 import qchem.Hamiltonian.Types;
+export import qchem.Hamiltonian.HubbardHandle;   // MakeHubbardHandle's record (the factory's, beside the Hamiltonian)
 import qchem.ChargeDensity.DensitySampler;   // the nonlinear integration mesh the Hamiltonian holds (V-NONLINEAR-MESH)
 import qchem.Structure;
 
@@ -86,13 +87,10 @@ public:
     virtual double          DeltaRho(const ρ* in, const ρ* out) const override;
     //! \copydoc tHamiltonian::DeltaRhoLabel
     virtual std::string     DeltaRhoLabel() const override {return itsNonlinearMesh ? "Δρ" : "‖ΔD‖";}
-    //! \copydoc tHamiltonian::MakeACBN0Estimator
-    //! The FIRST dynamic term answering the \c HubbardProjection face (abstract->abstract); null when none does.
-    virtual std::unique_ptr<ACBN0Estimator> MakeACBN0Estimator() const override;
-    //! \copydoc tHamiltonian::GetHubbardChannels
-    virtual const HubbardChannels* GetHubbardChannels() const override;
-    //! \copydoc tHamiltonian::GetHubbardUTarget
-    virtual HubbardUTarget* GetHubbardUTarget() override;
+    //! \brief THE +U HANDLE the factory returns beside this Hamiltonian (user ruling 2026-12-12): aliasing shared_ptrs onto the FIRST
+    //! dynamic term answering \c HubbardChannels (abstract->abstract), so the handle co-owns it; empty when no term does.  Not a hub
+    //! face: only the factory, which knows this concrete class, asks.
+    std::optional<HubbardHandle> MakeHubbardHandle() const;
     virtual std::unique_ptr<ResponseKernel<T>> MakeResponseKernel(const tbs_t<T>* wholeBasis,
                                                                   const ρ* D0) const override;
     // The force fold (GeometryOptimizationPlan §13): Imp/HamiltonianForces.C.
@@ -134,7 +132,7 @@ public:
 protected:
     typedef std::shared_ptr<const Structure> st_t;
     typedef std::vector<std::unique_ptr<   tStatic_HT<T>>> shtv_t;
-    typedef std::vector<std::unique_ptr<  tDynamic_HT<T>>> dhtv_t;
+    typedef std::vector<std::shared_ptr<  tDynamic_HT<T>>> dhtv_t;   // shared: a HubbardHandle co-owns the +U term
     typedef std::vector<std::unique_ptr<tDynamic_HF_HT<T>>> hf_htv_t;
 
     //! \brief THE NONLINEAR INTEGRATION MESH (V-NONLINEAR-MESH, user ruling 2026-11-20 1(a)): the run's one real-space quadrature for

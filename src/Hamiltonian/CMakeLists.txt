@@ -53,6 +53,7 @@ target_sources(qcHamiltonian PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FIL
     HubbardEstimator.C
     HubbardChannels.C                     # the +U projectors, public (LinearResponsePlan R0)
     HubbardUTarget.C                      # the writes a U estimator makes to the +U term (LinearResponsePlan §3d Q6)
+    HubbardHandle.C                       # the run's handle on its +U term, beside the Hamiltonian (user ruling 2026-12-12)
     TransitionFock.C                      # δF, the response kernel's answer (LinearResponsePlan C2)
     Factory.C
     Model.C                               # the model vocabulary + admission rules, light imports (D-BUILD-BLAST)

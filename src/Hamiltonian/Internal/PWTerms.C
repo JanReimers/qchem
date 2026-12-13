@@ -277,10 +277,8 @@ public:
     //! function (\c DensitySampler::Sample), and f_xc is periodic, so the pointwise product is too; the pair
     //! adjoint \c DensitySampler::Matrix(bra, ket, ·, q) gathers it.  Complex blocks only.
     //!@{
-    virtual void RefreshForDensity(const cbs_t*, const ρ* D0, const TransitionDensity<dcmplx>& delta) const override
-    {static_cast<const D&>(*this).RefreshResponse(D0, delta);}
-    virtual mat_t<dcmplx> GetMatrix(const cobs_t* bra, const cobs_t* ket, const Spin& s, const TransitionDensity<dcmplx>& delta) const override
-    {return static_cast<const D&>(*this).ResponseMatrix(bra, ket, s, delta);}
+    virtual std::unique_ptr<const TermLinearisation<dcmplx>> Linearise(const cbs_t*, const ρ* D0) const override
+    {return static_cast<const D&>(*this).LineariseResponse(D0);}
     //!@}
 protected:
     //! The real TRIM block (Step 3c; V1.35), on the sampler's periodic face.
@@ -415,9 +413,8 @@ protected:
     //! \name The Bloch faces' bodies (\c Vxc_DFT_BlochFaces routes to them)
     //!@{
     rsmat_t       RealBlock(const robs_t* bs, const Spin& s, DensityID id) const requires std::is_same_v<T,dcmplx>;
-    void          RefreshResponse(const ρ* D0, const TransitionDensity<dcmplx>& delta) const requires std::is_same_v<T,dcmplx>;
-    mat_t<dcmplx> ResponseMatrix(const cobs_t* bra, const cobs_t* ket, const Spin& s, const TransitionDensity<dcmplx>& delta) const
-        requires std::is_same_v<T,dcmplx>;
+    //! The ALDA kernel f_xc^{σσ'} at \a D0, per point, in a linearisation object that builds each δ's δv^σ (V-RESPONSE-STATE stage 2).
+    std::unique_ptr<const TermLinearisation<dcmplx>> LineariseResponse(const ρ* D0) const requires std::is_same_v<T,dcmplx>;
     //!@}
     //! The two channel rasters of \a cd as the functional sees them: the sampler's Up/Down pair, or the
     //! folded doublet's one raster halved (borrowed reference + scratch, hence the pair of references).
@@ -472,16 +469,11 @@ protected:
     mutable size_t itsSamplingLastLoads=0;   //!< the slot's load count when the samp/τ column last read its window
     mutable double itsSamplingShown=0.0;     //!< ...and the value it read (repeated by an energy pass with no new samplings)
     qchem::LazyLock itsSamplingLock;
-    //! \brief A Bloch run's extra state: the same sampler through its periodic face, and the response state (R2):
-    //! \f$f_{xc}^{\sigma\sigma'}\f$ at the linearisation density, per point, and the last δ's \f$\delta v^\sigma\f$.
+    //! \brief A Bloch run's extra state: the same sampler through its periodic face.  (The response state is NOT here: it lives in the
+    //! linearisation and response objects \c LineariseResponse returns, V-RESPONSE-STATE stage 2.)
     struct BlochState
     {
         std::shared_ptr<const ChargeDensity::DensitySampler> periodic;   //!< == itsSampler, through its periodic face
-        size_t  kernelVersion=size_t(-1);
-        rvec_t  fuu, fud, fdu, fdd;
-        size_t  deltaVersion=size_t(-1);
-        cvec_t  dvUp, dvDn;
-        rvec3_t deltaQ{0,0,0};   //!< the wave vector δv was sampled at (the raster adjoint needs it)
     };
     struct NoBlochState {};
     [[no_unique_address]] mutable std::conditional_t<std::is_same_v<T,dcmplx>, BlochState, NoBlochState> itsBloch;

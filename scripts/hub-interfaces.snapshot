@@ -444,11 +444,20 @@ namespace qchem::Hamiltonian {
         virtual bool IsVirialValid () const;
         virtual bool PreservesReal () const;
     };
+    template <class T> class TermResponse {
+    public:
+        virtual ~TermResponse() = default;
+        virtual mat_t<T> GetMatrix(const tobs_t<T>* bra, const tobs_t<T>* ket, const Spin& s) const=0;
+    };
+    template <class T> class TermLinearisation {
+    public:
+        virtual ~TermLinearisation() = default;
+        virtual std::unique_ptr<const TermResponse<T>> ForDelta(const TransitionDensity<T>& delta) const=0;
+    };
     template <class T> class tResponse_HT {
     public:
         virtual ~tResponse_HT() = default;
-        virtual void RefreshForDensity(const tbs_t<T>* wholeBasis, const ρ* D0, const TransitionDensity<T>& delta) const=0;
-        virtual mat_t<T> GetMatrix(const tobs_t<T>* bra, const tobs_t<T>* ket, const Spin& s, const TransitionDensity<T>& delta) const=0;
+        virtual std::unique_ptr<const TermLinearisation<T>> Linearise(const tbs_t<T>* wholeBasis, const ρ* D0) const=0;
     };
     template <class T> class ResponseKernel {
     public:
@@ -529,9 +538,6 @@ namespace qchem::Hamiltonian {
         virtual rvec_t SiteMoments(const ρ*) const;
         virtual double DeltaRho(const ρ* in, const ρ* out) const=0;
         virtual std::string DeltaRhoLabel() const=0;
-        virtual std::unique_ptr<ACBN0Estimator> MakeACBN0Estimator() const;
-        virtual const HubbardChannels* GetHubbardChannels() const;
-        virtual HubbardUTarget* GetHubbardUTarget();
         virtual std::unique_ptr<ResponseKernel<T>> MakeResponseKernel(const tbs_t<T>* wholeBasis, const ρ* D0) const=0;
         virtual std::vector<std::string> MissingGradients(const tbs_t<T>* wholeBasis, const Structure* st) const=0;
         virtual rvec3vec_t MakeForces(const tbs_t<T>* wholeBasis, const tDM_CD<T>* D, const tDM_CD<T>* W, const Structure* st) const=0;

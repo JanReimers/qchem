@@ -121,6 +121,9 @@ private:
 class Ham_PW_DFT : public virtual cHamiltonian, private cHamiltonianImp
 {
 public:
+    //! The +U handle the solid factory returns beside this Hamiltonian (user ruling 2026-12-12): public HERE because only the factory,
+    //! which builds this concrete class, asks; the hub has no +U accessor.
+    using cHamiltonianImp::MakeHubbardHandle;
     //! \a bs (the composite plane-wave basis) is the density-fit-basis source: BuildTerms builds the Hartree
     //! fit basis from it ONCE, mirroring the molecular Ham DFT ctors that take \c bs for FittedVee.
     //! Every ctor takes an optional \a quadratureMesh: the XC real-space GRID choice (qcMesh::MeshParams).  The

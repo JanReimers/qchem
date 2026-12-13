@@ -4,6 +4,7 @@ import std.compat;
 export import qchem.Hamiltonian.Model;   // the model vocabulary and its admission rules (split out, D-BUILD-BLAST): every builder below takes it
 export import qchem.Hamiltonian.XCQuadrature;   // XCQuadrature + MolecularXCShare: the built XC quadrature a caller hands in (split out, D-BUILD-BLAST)
 export import qchem.Hamiltonian;
+export import qchem.Hamiltonian.HubbardHandle;   // the +U handle the solid door returns beside its Hamiltonian (user ruling 2026-12-12)
 import qchem.BasisSet.Orbital_1E_IBS;   // the periodic A1 Vxc fit's real Gamma set (the solid door's vxcAux)
 import qchem.ChargeDensity.DensitySampler;   // LatticeSummedSet: the periodic A1 set + the translations it forces (Group face step 3a)
 import qchem.Hamiltonian.Types;
@@ -152,7 +153,15 @@ export namespace qchem::Hamiltonian
     //! \a given: inputs built elsewhere (\c TermInputs).  A handed-in XC quadrature is CHECKED against this call's geometry, recipe and ops,
     //! and a mismatch THROWS std::logic_error (a wiring defect, never a silent rebuild); a route that builds no quadrature ignores it.
     //! \a dispersion: a D3 term (\c Edisp_D3) added beside the ion-ion term, at the point's own geometry (\c DispersionTerm).
-    cHamiltonian* Factory(SpinGroup, const st_t& st, const cbs_t* bs, const CoulombFitSlot<dcmplx>& coulombFit, double numElectrons,
+    //! \brief WHAT A FACTORY THAT CAN BUILD A +U TERM RETURNS (user ruling 2026-12-12): the Hamiltonian and, beside it, the handle on its
+    //! +U term (empty when the manifold list was empty).  The handle co-owns the term, so neither needs the other kept alive.  The solid
+    //! door returns it today; the molecular doors adopt it with molecular DFT+U.
+    template <class T> struct BuiltHamiltonian
+    {
+        std::unique_ptr<tHamiltonian<T>> hamiltonian;
+        std::optional<HubbardHandle>     hubbard;
+    };
+    BuiltHamiltonian<dcmplx> Factory(SpinGroup, const st_t& st, const cbs_t* bs, const CoulombFitSlot<dcmplx>& coulombFit, double numElectrons,
                           const Pseudopotential::PseudopotentialSet& pp, const qcMesh::MeshParams& quadratureMesh, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry,
                           XCRoute fit = {}, std::vector<HubbardManifold> hubbard = {}, const XCFunctional& xc = {},
                           ChargeDensity::LatticeSummedSet vxcAux = {}, const TermInputs& given = {}, const DispersionTerm& dispersion = {});

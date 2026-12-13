@@ -45,8 +45,8 @@ export namespace qchem::Hamiltonian
 class ACBN0 : public virtual ACBN0Estimator
 {
 public:
-    //! \a term outlives the estimator (the Hamiltonian owns it; the facade owns the Hamiltonian).
-    explicit ACBN0(HubbardProjection& term);
+    //! The estimator CO-OWNS \a term (a HubbardHandle's aliasing pointer, user ruling 2026-12-12), so it is safe on its own.
+    explicit ACBN0(std::shared_ptr<HubbardProjection> term);
     virtual void Accumulate(const BasisSet::Orbital_DFT_IBS<double,dcmplx>& block, const Spin& s, double w,
                             const mat_t<double>& C, const rvec_t& f) override;
     virtual void Accumulate(const BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>& block, const Spin& s, double w,
@@ -65,6 +65,7 @@ private:
     static void Averages(const rmat_t& Pa, const rmat_t& Pb, const rvec_t& Na, const rvec_t& Nb,
                          const BasisSet::ERI4Block& eri, double& Ubar, double& Jbar);
 
+    std::shared_ptr<HubbardProjection>     itsOwner;     //!< keeps the term alive (declared BEFORE itsTerm: it initialises it)
     HubbardProjection&                     itsTerm;
     std::vector<BasisSet::ERI4Block>       itsERI;       //!< per manifold (empty until the first block)
     //! Per manifold: the AO-basis density matrix on the manifold's functions (the numerator) and the Löwdin

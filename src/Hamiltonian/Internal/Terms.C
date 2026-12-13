@@ -181,15 +181,10 @@ public:
     //! The ground-state refresh: latch \a wholeBasis (null = keep the latched one) and build the blocks of every spin irrep
     //! \a cd resolves (\c SpinIrrepsOf, folded through \c CacheSpin).
     virtual void RefreshForDensity(const rbs_t* wholeBasis, const ρ* cd) const override;
-    //! \name THE RESPONSE (doc/LinearResponsePlan.md H2): J[δD] / K[δD] through the SAME contraction body,
-    //! into a SEPARATE cache slot keyed on δ's serial -- a response build never overwrites the ground-state
-    //! blocks.  \a D0 is not needed: the operators are linear.  q = 0 only (bra == ket).
-    //!@{
-    virtual void   RefreshForDensity(const rbs_t* wholeBasis, const ρ* D0,
-                                     const ChargeDensity::TransitionDensity<double>& delta) const override;
-    virtual rmat_t GetMatrix(const robs_t* bra, const robs_t* ket, const Spin& s,
-                             const ChargeDensity::TransitionDensity<double>& delta) const override;
-    //!@}
+    //! THE RESPONSE (doc/LinearResponsePlan.md H2): J[δD] / K[δD] through the SAME contraction body, into blocks OWNED by each δ's
+    //! response object (V-RESPONSE-STATE stage 2) -- a response build never touches the ground-state blocks.  \a D0 is not needed:
+    //! the operators are linear.  Latches \a wholeBasis, as the ground-state refresh does.  q = 0 only (bra == ket).
+    virtual std::unique_ptr<const TermLinearisation<double>> Linearise(const rbs_t* wholeBasis, const ρ* D0) const override;
 protected:
     //! The one operation that distinguishes Coulomb from exchange: scatter the \a sweep operand across the
     //! canonical irrep pairs into the zeroed per-irrep blocks \a X (one per irrep, in the operand's walk order).
@@ -230,10 +225,10 @@ private:
     void LatchWholeBasis(const rbs_t* wholeBasis) const;
     //! Contract \a cd into the whole-system blocks for spin \a s (a CacheSpin) if stale for this density (the refresh's body).
     const std::map<Irrep,rsmat_t>& ContractAll(const ρ* cd, const Spin& s) const;
-    //! The response blocks of CacheSpin \a s for \a delta (its \a s channel through the HF sweep face).
-    const std::map<Irrep,rsmat_t>& ContractResponse(const ChargeDensity::TransitionDensity<double>& delta,
-                                                          const Spin& s) const;
-    mutable std::map<Spin,Blocks> itsResponseJKs;   //!< the response twin of itsJKs, keyed on δ's serial
+    //! The response blocks of CacheSpin \a s for \a delta (its \a s channel through the HF sweep face), contracted into \a slot.
+    void ContractResponse(Blocks& slot, const ChargeDensity::TransitionDensity<double>& delta, const Spin& s) const;
+    class HF_Linearisation;   //!< the linearisation (stateless: J and K are linear); Imp/HF_HT.C
+    class HF_Response;        //!< one δ's response J/K blocks, per CacheSpin; Imp/HF_HT.C
     //! THE ONE CONTRACTION BODY: scatter \a sweep (identified by \a version) into \a slot for spin \a s, unless
     //! \a slot already holds that version.  Every entry -- the Fock build, the energy, a response -- comes here.
     const std::map<Irrep,rsmat_t>& Contract(Blocks& slot, const ChargeDensity::tHF_System_CD<double>& sweep,
@@ -348,12 +343,10 @@ class Vee_Response : public virtual tResponse_HT<dcmplx>
 {
 public:
     explicit Vee_Response(std::shared_ptr<const BasisSet::cFIT_CD_ABS> fb) : itsFitBasis(std::move(fb)) {}
-    virtual void RefreshForDensity(const cbs_t* wholeBasis, const ρ* D0, const TransitionDensity<dcmplx>& delta) const override;
-    virtual mat_t<dcmplx> GetMatrix(const cobs_t* bra, const cobs_t* ket, const Spin& s, const TransitionDensity<dcmplx>& delta) const override;
+    //! Linear, so stateless: the linearisation only carries the fit basis; each δ's response holds its own \f$\delta V_H(G+q)\f$.
+    virtual std::unique_ptr<const TermLinearisation<dcmplx>> Linearise(const cbs_t* wholeBasis, const ρ* D0) const override;
 private:
     std::shared_ptr<const BasisSet::cFIT_CD_ABS> itsFitBasis;   //!< the CD fit basis the transition density projects on
-    mutable size_t  itsDeltaVersion=size_t(-1);                 //!< the transition density's serial \c itsDeltaField holds
-    mutable ΔGq_Map itsDeltaField;                              //!< \f$\delta V_H(G+q)\f$ of that transition density
 };
 
 //! The per-run-scalar corners of \c Vee_Fit: nothing on the molecular instantiation; on the periodic one, the real TRIM block's

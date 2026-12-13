@@ -253,6 +253,13 @@ struct SolidCalculation::Imp
     //! (structure, basis, species, functional, quadratureMesh, vxcFit), and a stage changes NONE of those, so ONE
     //! serves the whole schedule.  Declared BEFORE `scf` so it outlives every iterator built over it.
     std::unique_ptr<qchem::Hamiltonian::cHamiltonian>     ham;
+    //! The handle on \c ham's +U term, returned BESIDE it by the factory (user ruling 2026-12-12); empty with no +U.  It co-owns the term,
+    //! so it is set and reset WITH \c ham, never apart: a rebuild must leave no handle onto the old term.
+    std::optional<qchem::Hamiltonian::HubbardHandle>      hubbardHandle;
+    //! The +U faces this run reads, or null when it has no +U term.
+    const qchem::Hamiltonian::HubbardChannels* HubbardChannelsOrNull() const {return hubbardHandle ? hubbardHandle->channels.get() : nullptr;}
+    qchem::Hamiltonian::HubbardUTarget*        HubbardTargetOrNull()   const {return hubbardHandle ? hubbardHandle->target.get()   : nullptr;}
+    std::unique_ptr<qchem::Hamiltonian::ACBN0Estimator> MakeACBN0OrNull() const {return hubbardHandle ? hubbardHandle->makeACBN0() : nullptr;}
     //! The GPW recipe \c bs was built from, RESOLVED (\c ResolveGpwPoint: imposition, ladder, screener, rung feed); empty on the plane-wave
     //! route.  \c MakeBands builds its path basis from it with only the k-list changed, so the path's blocks are the run's at other k.
     std::optional<BasisSet::Lattice::GPWParams> gpwParams;
@@ -1107,10 +1114,12 @@ void SolidCalculation::BuildRun(std::unique_ptr<qchem::ChargeDensity::ρ> seed, 
         itsImp->phiStore=pts.store;
         itsImp->xcMesh=xc;   // the XC recipe AS BUILT (its sampling target and tau scale included): a band path's Hamiltonian is built on it
         route.phiTables.store=itsImp->phiStore;   // the tables on these points: built once, shared by every fit on them (stage 3 (2))
-        itsImp->ham.reset(qchem::Hamiltonian::Factory(
+        auto builtHam=qchem::Hamiltonian::Factory(
             polarized ? qchem::SpinGroup::Polarized : qchem::SpinGroup::UnPolarized,
             itsImp->st, itsImp->bs.get(), itsImp->coulombFit, double(itsImp->setup->opts.Nelec), *itsImp->setup->pp, xc, *itsImp->meshMaker, *itsImp->symmetry, route, hubbard,
-            xcKind, a1, {.xcQuadrature=itsImp->xcQuadrature}, PointDispersion(S, *itsImp->lat)));
+            xcKind, a1, {.xcQuadrature=itsImp->xcQuadrature}, PointDispersion(S, *itsImp->lat));
+        itsImp->ham=std::move(builtHam.hamiltonian);
+        itsImp->hubbardHandle=std::move(builtHam.hubbard);   // WITH ham: the handle co-owns ham's +U term
         {
             qchem::report::Scope here("xcTables");   // what this run's δ fit has paid so far, its store's builds (hub option B stage 3 (2))
             qchem::report::Set("phiBuilds",   itsImp->phiStore ? itsImp->phiStore->PhiBuilds()   : 0);
@@ -1170,7 +1179,7 @@ void SolidCalculation::BuildRun(std::unique_ptr<qchem::ChargeDensity::ρ> seed, 
                 auto sized=S.Regridded({.tolerances=raised, .source=SolidSetup::RasterSource::Conditioning, .why=why.str()});
                 const Lattice_3D latCopy=*itsImp->lat;
                 const auto mol=itsImp->mol;
-                itsImp->spin.reset(); itsImp->scf.reset(); itsImp->accel.reset(); itsImp->cd.reset(); itsImp->ham.reset(); itsImp->ec.reset();
+                itsImp->spin.reset(); itsImp->scf.reset(); itsImp->accel.reset(); itsImp->cd.reset(); itsImp->ham.reset(); itsImp->hubbardHandle.reset(); itsImp->ec.reset();
                 itsImp->bs.reset();
                 BuildPoint(std::move(sized), latCopy, mol);
                 return BuildRun(std::move(seed), params, accel, recipe, restored, exactResume, adopt);
@@ -1776,7 +1785,7 @@ bool SolidCalculation::RunStage(const SCFParams& params)
         const Lattice_3D lat=*itsImp->lat;
         const auto mol=itsImp->mol;
         const SCFAccelerators::Type asked=itsImp->stageAccelAsked;
-        itsImp->spin.reset(); itsImp->scf.reset(); itsImp->accel.reset(); itsImp->cd.reset(); itsImp->ham.reset(); itsImp->ec.reset();
+        itsImp->spin.reset(); itsImp->scf.reset(); itsImp->accel.reset(); itsImp->cd.reset(); itsImp->ham.reset(); itsImp->hubbardHandle.reset(); itsImp->ec.reset();
         itsImp->bs.reset();
         itsImp->RetireXCPoints();   // the point sets no build used this round (a climbed-away mesh, its old rungs) are freed now
         BuildPoint(std::move(sized), lat, mol);
@@ -1891,7 +1900,7 @@ Outcome<SolidCalculation::Converged, SCFFailure> SolidCalculation::IterateStage(
         }
     }
     if (auto v=qchem::Diagnostics::Value("u_bands"))
-        if (const auto* hub=itsImp->ham->GetHubbardChannels())
+        if (const auto* hub=itsImp->HubbardChannelsOrNull())
         {
             const int n=std::atoi(v->c_str());
             ReportBandSlotWeights(Tag(), *itsImp->scf->GetWaveFunction(), *hub, *itsImp->st, n>1 ? n : 8);
@@ -3478,7 +3487,7 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
         SCFAccelerators::Type asked=itsImp->stageAccelAsked;
         if (asked==SCFAccelerators::Type::Auto && params.SmearingkT==0.0) asked=SCFAccelerators::Type::Ladder;
         fixedD.run.reset();   // a density on the basis about to be dropped
-        itsImp->spin.reset(); itsImp->scf.reset(); itsImp->accel.reset(); itsImp->cd.reset(); itsImp->ham.reset(); itsImp->ec.reset();
+        itsImp->spin.reset(); itsImp->scf.reset(); itsImp->accel.reset(); itsImp->cd.reset(); itsImp->ham.reset(); itsImp->hubbardHandle.reset(); itsImp->ec.reset();
         itsImp->bs.reset();
         BuildPoint(std::move(sized), lat, mol);
         const SpinGroup g=itsImp->setup->Polarized() ? SpinGroup::Polarized : SpinGroup::UnPolarized;
@@ -3899,11 +3908,11 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const char* 
                                        "the reference '"+referenceName+"'");
         if (sharesTables) routeRef.phiTables.store=ptsRef.store;
         retain.emplace(RetainAtEnd{*itsImp, ptsRef.quadrature.get(), "the reference '"+referenceName+"'", opts.solid.xcPointsRetention});
-        hamRef.reset(qchem::Hamiltonian::Factory(g, stRef, bsRef.get(), coulombFitRef, double(S.opts.Nelec), *S.pp, quadratureMesh ? *quadratureMesh : S.quadratureMesh, *makerRef, *p.imposition,
+        hamRef=qchem::Hamiltonian::Factory(g, stRef, bsRef.get(), coulombFitRef, double(S.opts.Nelec), *S.pp, quadratureMesh ? *quadratureMesh : S.quadratureMesh, *makerRef, *p.imposition,
                                                  routeRef,
                                                  itsImp->hubbard,
                                                  qchem::Hamiltonian::ModelToXC(*opts.model), PeriodicA1Set(opts, *stRef),
-                                                 {.xcQuadrature = ptsRef.quadrature}, PointDispersion(S, latRef)));
+                                                 {.xcQuadrature = ptsRef.quadrature}, PointDispersion(S, latRef)).hamiltonian;   // a fixed-D reference reads no +U handle
     }
     auto cdRef=RestoreDensity(st, *bsRef, g, itsImp->setup->densityMaker);
     if (!cdRef) throw std::logic_error("GridAudit: the converged D does not restore onto the reference basis: "+cdRef.Error().details);
@@ -4049,7 +4058,7 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const char* 
 
 std::vector<qchem::Hamiltonian::ACBN0Estimate> SolidCalculation::EstimateHubbardU() const
 {
-    std::unique_ptr<qchem::Hamiltonian::ACBN0Estimator> est=itsImp->ham->MakeACBN0Estimator();
+    std::unique_ptr<qchem::Hamiltonian::ACBN0Estimator> est=itsImp->MakeACBN0OrNull();
     if (!est) throw std::logic_error("SolidCalculation::EstimateHubbardU: this run carries no Hubbard manifold (RunOptions::hubbard)");
     // ACBN0 walks the wave function's blocks, and an imposed k-mesh run holds only the irreducible ones: its occupations would be the
     // uncompleted IBZ sum the +U term itself completes (FillHubbardKSumImages).  Refused until the estimator completes it (OpenWork §3).
@@ -4065,7 +4074,7 @@ std::vector<qchem::Hamiltonian::ACBN0Estimate> SolidCalculation::EstimateHubbard
 
 std::vector<rvec_t> SolidCalculation::HubbardOccupationSpectra() const
 {
-    const qchem::Hamiltonian::HubbardChannels* ch=itsImp->ham ? itsImp->ham->GetHubbardChannels() : nullptr;
+    const qchem::Hamiltonian::HubbardChannels* ch=itsImp->HubbardChannelsOrNull();
     return ch ? ch->OccupationSpectra() : std::vector<rvec_t>{};
 }
 
@@ -4123,7 +4132,7 @@ ManifoldWalk WalkManifolds(const qchem::WaveFunction::cWaveFunction& wf, const q
 
 std::vector<double> SolidCalculation::MakeHubbardMoments() const
 {
-    const auto* hub=itsImp->ham ? itsImp->ham->GetHubbardChannels() : nullptr;
+    const auto* hub=itsImp->HubbardChannelsOrNull();
     if (!hub) throw std::logic_error("SolidCalculation::MakeHubbardMoments: this run carries no Hubbard manifold (RunOptions::hubbard)");
     const auto* wf=itsImp->scf ? itsImp->scf->GetWaveFunction() : nullptr;
     if (!wf) throw std::logic_error("SolidCalculation::MakeHubbardMoments: no wave function yet");
@@ -4140,8 +4149,8 @@ SolidCalculation::HubbardLoopResult SolidCalculation::ConvergeHubbardU(const SCF
     const bool LR = loop.estimator==Est::LinearResponse;
     const char* who = LR ? "LR" : "ACBN0";
     HubbardLoopResult R;
-    const auto* hub=itsImp->ham->GetHubbardChannels();
-    auto* target=itsImp->ham->GetHubbardUTarget();
+    const auto* hub=itsImp->HubbardChannelsOrNull();
+    auto* target=itsImp->HubbardTargetOrNull();
     if (!hub || !target) throw std::logic_error("SolidCalculation::ConvergeHubbardU: this run carries no Hubbard manifold");
     const size_t nM=hub->Channels().size();
     // Which manifolds the loop SETS: ACBN0 estimates every manifold; linear response the perturbed set (hp.x's Hubbard sites),
@@ -4185,7 +4194,7 @@ SolidCalculation::HubbardLoopResult SolidCalculation::ConvergeHubbardU(const SCF
         }
         else
         {
-            auto a=itsImp->ham->MakeACBN0Estimator();
+            auto a=itsImp->MakeACBN0OrNull();
             qchem::Response::FeedOccupiedOrbitals(*a, *itsImp->scf->GetWaveFunction());
             est=std::move(a);
         }
@@ -4262,7 +4271,7 @@ std::unique_ptr<DifferentiableFunction<double>> SolidCalculation::MakeIterateSpi
 Outcome<qchem::Response::ChannelResponse,qchem::Response::ResponseFailure>
 SolidCalculation::IndependentResponse(ivec3_t Nq) const
 {
-    const auto* hub=itsImp->ham->GetHubbardChannels();
+    const auto* hub=itsImp->HubbardChannelsOrNull();
     if (!hub) throw std::logic_error("SolidCalculation::IndependentResponse: this run carries no Hubbard manifold -- the "
                                      "response channels ARE the +U manifolds (list them at U=0 to probe without +U)");
     const auto* wf=itsImp->scf->GetWaveFunction();
@@ -4289,7 +4298,7 @@ Outcome<qchem::Response::QMeshResponse,qchem::Response::ResponseFailure>
 SolidCalculation::HubbardLinearResponse(ivec3_t Nq, const KrylovParams& krylov, std::vector<size_t> perturbed,
                                         qchem::Response::HubbardResolution res, bool qStars, bool littleGroupK) const
 {
-    const auto* hub=itsImp->ham->GetHubbardChannels();
+    const auto* hub=itsImp->HubbardChannelsOrNull();
     if (!hub) throw std::logic_error("SolidCalculation::HubbardLinearResponse: this run carries no Hubbard manifold -- the "
                                      "response channels ARE the +U manifolds (list them at U=0 to probe without +U)");
     const auto* wf=itsImp->scf->GetWaveFunction();
@@ -4306,7 +4315,7 @@ SolidCalculation::HubbardLinearResponse(ivec3_t Nq, const KrylovParams& krylov, 
                 "the setup built REAL TRIM blocks (no response was planned), and the linear response is complex-only: state the "
                 "response at setup (RunOptions::Solid::responseQMeshes; a deck does it from its postSCF)"});
     if (perturbed.empty()) perturbed=DefaultPerturbed(*hub);
-    const FrozenHubbard frozen(itsImp->ham->GetHubbardUTarget());
+    const FrozenHubbard frozen(itsImp->HubbardTargetOrNull());
     const double noise=std::isfinite(itsImp->lastCommutator) ? std::fabs(itsImp->lastCommutator)
                                                              : std::numeric_limits<double>::quiet_NaN();
     // THE REFERENCE MUST BE EIGENPAIRS OF ITS OWN FOCK (OpenWork §3, 2026-10-27): R0 is a sum over states.  GDM once handed out
@@ -4410,7 +4419,7 @@ std::vector<SolidCalculation::InterSiteV> SolidCalculation::InterSiteHubbardV(co
     const size_t nJ=J.size();
     const ivec3_t Nq=r.Nq;
     const rmat_t W=r.Interaction();
-    const auto ch=itsImp->ham->GetHubbardChannels()->Channels();
+    const auto ch=itsImp->HubbardChannelsOrNull()->Channels();
     auto manifold=[&](size_t c){ return r.group.empty() ? c : r.group[c]; };   // a resolved response's channel -> its manifold
     std::vector<rvec3_t> tau;                                     // the cell's site positions (Cartesian, a.u.)
     itsImp->st->ForEachSite([&](int, const rvec3_t& x, bool){ tau.push_back(x); });
@@ -4453,8 +4462,8 @@ Outcome<SolidCalculation::FiniteDifferenceChi,SCFFailure>
 SolidCalculation::HubbardFiniteDifferenceChi(size_t J, double alpha, const SCFParams& params, bool reseed)
 {
     using O=Outcome<FiniteDifferenceChi,SCFFailure>;
-    const auto* hub=itsImp->ham->GetHubbardChannels();
-    auto* target=itsImp->ham->GetHubbardUTarget();
+    const auto* hub=itsImp->HubbardChannelsOrNull();
+    auto* target=itsImp->HubbardTargetOrNull();
     if (!hub || !target) throw std::logic_error("SolidCalculation::HubbardFiniteDifferenceChi: this run carries no Hubbard manifold");
     const auto channels=hub->Channels();
     if (J>=channels.size()) throw std::out_of_range("SolidCalculation::HubbardFiniteDifferenceChi: no such manifold");
@@ -4556,6 +4565,7 @@ SolidCalculation::HubbardFiniteDifferenceChi(size_t J, double alpha, const SCFPa
 
 // THE FD ORACLE'S DOOR (friend only, forward.H).
 qchem::Hamiltonian::cHamiltonian& SolidCalculation::ResponseHamiltonian() const {return *itsImp->ham;}
+const qchem::Hamiltonian::HubbardHandle* SolidCalculation::ResponseHubbard() const {return itsImp->hubbardHandle ? &*itsImp->hubbardHandle : nullptr;}
 std::vector<std::string> SolidCalculation::ForceMissingGradients() const
 {
     if (!itsImp->ham) throw std::logic_error("SolidCalculation::ForceMissingGradients: no Hamiltonian yet");
@@ -5440,11 +5450,11 @@ Outcome<SolidCalculation::Bands, SolidCalculation::BandRefusal> SolidCalculation
         route.phiTables.choose= gga ? qchem::policy::MakeGGAOrbitalTablesChooser(opts.solid.xcOrbitalTables)
                                     : qchem::policy::MakeXCOrbitalTablesChooser(opts.solid.xcOrbitalTables);
         route.phiTables.store=itsImp->phiStore;   // the run's tables: the same molecular basis on the same points
-        hamPath.reset(qchem::Hamiltonian::Factory(
+        hamPath=qchem::Hamiltonian::Factory(
             S.Polarized() ? qchem::SpinGroup::Polarized : qchem::SpinGroup::UnPolarized,
             itsImp->st, bsPath.get(), coulombFitPath, double(opts.Nelec), *S.pp, itsImp->xcMesh, *itsImp->meshMaker, *itsImp->symmetry, route,
             itsImp->hubbard, qchem::Hamiltonian::ModelToXC(*opts.model), PeriodicA1Set(opts, *itsImp->st),
-            {.xcQuadrature=itsImp->xcQuadrature}, PointDispersion(S, *itsImp->lat)));
+            {.xcQuadrature=itsImp->xcQuadrature}, PointDispersion(S, *itsImp->lat)).hamiltonian;   // a band path reads no +U handle
     }
     const std::vector<BandBlock> blocks=DiagonaliseAtConvergedD(*bsPath, *hamPath, numBands);
     const size_t nb=kList.size();
