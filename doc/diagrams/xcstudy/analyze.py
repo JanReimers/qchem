@@ -139,20 +139,26 @@ def main():
     cp=[]
     if cp2k:   # CP2K's prod/tight placed at the eps their fixed-density energy error equals (|dE| / 4 atoms) -- tight is the reference, so
         cp=[("CP2K prod (dE 2.8e-5)", 2.78e-5/4, 0.46, "#000"), ("CP2K tight (ref)", 1e-7, 1.2, "#555")]   # full-SCF RSS, GB; tight at ~0
-    notes=("uniform raster route: FAILED -- eps 1e-2 diverged (L0 20.8 Ha, E 1.8 Ha off), eps 1e-3 limit cycle; 1e-4/1e-5 dropped",
+    # THE UNIFORM ROUTE AT A STATED GRID (Run 2, controller/user 2026-12-13): the pilot bypassed, CP2K tight's grids (800 Ry / REL 80) under
+    # cp2kCompat, SERIAL -- ~/Code/qchem6-runs/LiCoO2/lane-s-retime/s_U0_tight.log: E -185.073169638, |dE| 1.23e-5 Ha vs CP2K tight
+    # (-185.0731819) = 3.1e-6 Ha/atom, so it meets eps 1e-5 (4e-5 Ha on 4 atoms); placed AT 1e-5.  Its L0 raster 90^3 + 4 coarse levels
+    # = 0.89 M points, 7.1 MB per real field: the grids are ~0.1 GB of its 1.75 GB peak.
+    ustated=("uniform, stated grid (serial)", 1e-5, 1.75, "#d62728")
+    ustated_t=("uniform, stated grid (serial)", 1e-5, 1140.8, "#d62728")
+    notes=("uniform via the pilot: eps 1e-2 too coarse (L0 20.8 Ha, E 1.8 Ha off); eps 1e-3 = the pilot's restart step 1.0, uncapped (OpenWork)",
            "CP2K prod placed at its fixed-D |dE| vs tight / 4 atoms; tight is the reference (its own error unmeasured)",
            "Becke 'peak RSS' includes the pilot's references; 'run's own' is the run's Phi + 3 grad-Phi tables (dense)")
     svg_plot(os.path.join(here, "ram_vs_eps.svg"), "LiCoO2 PBE k222: RAM vs eps", "GB",
              [("Becke stored, run's own", "#1f77b4", [(r["eps"], r["own_est_gb"]) for r in A]),
               ("Becke stored, peak RSS", "#aec7e8", [(r["eps"], r["peak_mb"]/1024) for r in A]),
               ("uniform raster, peak RSS", "#d62728", [(r["eps"], r["peak_mb"]/1024) for r in U]),
-              ("Becke Images (est., peak)", "#9467bd", [(r["eps"], r["images_peak_gb"]) for r in A])], cp, notes=notes)
+              ("Becke Images (est., peak)", "#9467bd", [(r["eps"], r["images_peak_gb"]) for r in A])], cp+[ustated], notes=notes)
     svg_plot(os.path.join(here, "time_vs_eps.svg"), "LiCoO2 PBE k222 (T8 wall): time vs eps", "s",
              [("Becke stored", "#1f77b4", [(r["eps"], r["wall"]) for r in A]), ("uniform raster", "#d62728", [(r["eps"], r["wall"]) for r in U]),
               ("Becke no tables (est.)", "#2ca02c", [(r["eps"], r["wall"]) for r in C])],
-             [("CP2K prod (serial)", 2.78e-5/4, 228.0, "#000"), ("CP2K tight (serial)", 1e-7, 1131.0, "#555")] if cp2k else (),
+             ([("CP2K prod (serial)", 2.78e-5/4, 228.0, "#000"), ("CP2K tight (serial)", 1e-7, 1131.0, "#555")] if cp2k else [])+[ustated_t],
              hollows=frozenset((r["eps"], r["wall"]) for r in runs if r.get("shared")),
-             notes=(notes[0], "hollow: two runs shared the box (memory bandwidth); T8 walls vs CP2K serial",
+             notes=(notes[0], "hollow: two runs shared the box (memory bandwidth); T8 walls vs CP2K serial; the stated-grid uniform point is SERIAL (threading-limited: one-group pair scatter, single-thread FFT)",
                     "no-tables (c): estimated from (a)'s census -- each read pass rebuilds the tables at the run mesh's first-build cost"))   # hollow: two runs shared the box's memory bandwidth
 
 if __name__=="__main__": main()
