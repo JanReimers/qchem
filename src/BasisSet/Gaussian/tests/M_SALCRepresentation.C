@@ -48,7 +48,7 @@ TEST(SALCRepresentation, WaterSALCBlocksAreIdentityExactlyWhereTheRawDenseRepSay
     auto g     =Symmetry::Molecule::BuildAbelianGroup(pts, 1e-4);
     auto salc  =Symmetry::Molecule::BuildSALCs(lMultiplets, g, Symmetry::Molecule::Centroid(pts), 1e-4);
     ASSERT_EQ(salc.ops.size(), g.ops.size());
-    ::qchem::BasisSet::Gaussian::SymmetryAdaptedBasisSet sab(&ibs, salc);
+    ::qchem::BasisSet::Gaussian::SymmetryAdaptedBasisSet sab(&ibs, ReadOnly<rsmat_t>(ibs.MakeOverlap()), ReadOnly<rsmat_t>(ibs.MakeKinetic()), salc);
 
     // The raw block: Dense, unitary in the overlap metric, the trace pairing with S ≠ 1.
     const Symmetry::Representation<double>& raw=ibs;          // every IBS IS a Representation (no cast)

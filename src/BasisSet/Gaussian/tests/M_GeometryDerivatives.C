@@ -770,7 +770,7 @@ TEST(GeometryDerivatives, SALCPullbacksAreTheFiniteDifferenceOfTheirOwnBlocksWit
         for (auto oi : sab.Iterate<BasisSet::Real_OIBS>()) b.push_back(dynamic_cast<const SALCBlock*>(oi));   // a test may cheat
         return b;
     };
-    const BasisSet::Gaussian::SymmetryAdaptedBasisSet sab(raw.get(), salc);
+    const BasisSet::Gaussian::SymmetryAdaptedBasisSet sab(raw.get(), ReadOnly<rsmat_t>(raw->MakeOverlap()), ReadOnly<rsmat_t>(raw->MakeKinetic()), salc);
     const auto B=blocks(sab);
     ASSERT_GE(B.size(), 2u);
     std::mt19937 rng(23); std::uniform_real_distribution<double> U(-1,1);
@@ -805,7 +805,7 @@ TEST(GeometryDerivatives, SALCPullbacksAreTheFiniteDifferenceOfTheirOwnBlocksWit
     auto contractions=[&](const Structure* st)
     {
         const auto r1=Dzvp(st);
-        const BasisSet::Gaussian::SymmetryAdaptedBasisSet s1(r1.get(), salc);   // the SAME columns
+        const BasisSet::Gaussian::SymmetryAdaptedBasisSet s1(r1.get(), ReadOnly<rsmat_t>(r1->MakeOverlap()), ReadOnly<rsmat_t>(r1->MakeKinetic()), salc);   // the SAME columns
         const auto B1=blocks(s1);
         std::array<double,5> t{0,0,0,0,0};
         for (size_t k=0;k<B1.size();k++)
@@ -862,7 +862,7 @@ TEST(GeometryDerivatives, SALCBlocksFoldTheirPointSetPullbackIntoOneRawPass)
     const auto sp=BasisSet::Gaussian::PG_Cart::StructureToSymPoints(*h2o);
     const auto grp=Symmetry::Molecule::BuildAbelianGroup(sp, 1e-4);
     const auto salc=Symmetry::Molecule::BuildSALCs(BasisSet::Gaussian::PG_Cart::ExtractAoLMultiplets(*raw), grp, Symmetry::Molecule::Centroid(sp), 1e-4);
-    const BasisSet::Gaussian::SymmetryAdaptedBasisSet sab(raw.get(), salc);
+    const BasisSet::Gaussian::SymmetryAdaptedBasisSet sab(raw.get(), ReadOnly<rsmat_t>(raw->MakeOverlap()), ReadOnly<rsmat_t>(raw->MakeKinetic()), salc);
     std::vector<const SALCBlock*> B;
     for (auto oi : sab.Iterate<BasisSet::Real_OIBS>()) B.push_back(dynamic_cast<const SALCBlock*>(oi));   // a test may cheat
     ASSERT_EQ(B.size(), 4u) << "C2v: four irreps";
@@ -943,7 +943,7 @@ TEST(GeometryDerivatives, EveryPointGaussianFamilysGradientIsTheFiniteDifference
     const auto pts=BasisSet::Gaussian::PG_Cart::StructureToSymPoints(*h2o);
     const auto grp=Symmetry::Molecule::BuildAbelianGroup(pts, 1e-4);
     const auto salc=Symmetry::Molecule::BuildSALCs(BasisSet::Gaussian::PG_Cart::ExtractAoLMultiplets(*raw), grp, Symmetry::Molecule::Centroid(pts), 1e-4);
-    const BasisSet::Gaussian::SymmetryAdaptedBasisSet sab(raw.get(), salc);
+    const BasisSet::Gaussian::SymmetryAdaptedBasisSet sab(raw.get(), ReadOnly<rsmat_t>(raw->MakeOverlap()), ReadOnly<rsmat_t>(raw->MakeKinetic()), salc);
     std::vector<std::pair<std::string, const BasisSet::Orbital_1E_IBS<double>*>> all;
     for (const auto& [n,b] : blocks) all.emplace_back(n, b.get());
     for (auto oi : sab.Iterate<BasisSet::Real_OIBS>()) all.emplace_back("SALC "+oi->Name(), dynamic_cast<const BasisSet::Orbital_1E_IBS<double>*>(oi));
@@ -990,7 +990,7 @@ TEST(GeometryDerivatives, SALCBlocksFillTheirPhiTablesFromOneRawPass)
         const auto sp=BasisSet::Gaussian::PG_Cart::StructureToSymPoints(*mol);
         const auto grp=Symmetry::Molecule::BuildAbelianGroup(sp, 1e-4);
         const auto salc=Symmetry::Molecule::BuildSALCs(BasisSet::Gaussian::PG_Cart::ExtractAoLMultiplets(*raw), grp, Symmetry::Molecule::Centroid(sp), 1e-4);
-        const BasisSet::Gaussian::SymmetryAdaptedBasisSet sab(raw.get(), salc);
+        const BasisSet::Gaussian::SymmetryAdaptedBasisSet sab(raw.get(), ReadOnly<rsmat_t>(raw->MakeOverlap()), ReadOnly<rsmat_t>(raw->MakeKinetic()), salc);
         std::vector<const SALCBlock*> B;
         for (auto oi : sab.Iterate<BasisSet::Real_OIBS>()) B.push_back(dynamic_cast<const SALCBlock*>(oi));   // a test may cheat
         ASSERT_GE(B.size(), 4u) << name << ": blocked";

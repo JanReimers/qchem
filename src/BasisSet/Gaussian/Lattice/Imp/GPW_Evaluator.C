@@ -1062,7 +1062,8 @@ cvec3vec_t GPW_Evaluator::EvalGradient(const rvec3_t& r) const
 // internal enumeration -- the SAME screen the density collocation uses, so the two are ONE scheme by
 // construction: the screened-complete Bloch operator).  S is PSD to eps << lambda_min (the screen drops
 // only sub-eps terms of the exact PSD Gram).  KineticMatrix is <p^2> (no 1/2 -- the Hamiltonian applies
-// it).  The home-only MODE returns the finite molecule's own (cached) matrices, widened to complex --
+// it).  The home-only MODE returns the finite molecule's own matrices -- its BASIS's one cached S / T (tBasisSet::GetOverlap /
+// GetKinetic, BasisSet stage 2), shared by every k block -- widened to complex --
 // the molecule-in-a-box configuration, by definition image-free.
 namespace
 {
@@ -1076,10 +1077,10 @@ template <class M> chmat_t Widen(const M& m)   // real symmetric -> complex Herm
 } //anon
 chmat_t GPW_Evaluator::OverlapMatrix()                 const
 {   qchem::report::Timed t("setup: analytic 1E lattice sums (S,T,V)");
-    return itsHomeOnly ? Widen(itsOrb->Overlap())    : itsLat->MakeOverlap(CellPhase(),itsCell); }
+    return itsHomeOnly ? Widen(itsMol->GetOverlap().Of<double>()[SpatialIrrep(itsOrb->GetSymt())].Ref()) : itsLat->MakeOverlap(CellPhase(),itsCell); }
 chmat_t GPW_Evaluator::KineticMatrix()                 const
 {   qchem::report::Timed t("setup: analytic 1E lattice sums (S,T,V)");
-    return itsHomeOnly ? Widen(itsOrb->Kinetic())    : itsLat->MakeKinetic(CellPhase(),itsCell); }
+    return itsHomeOnly ? Widen(itsMol->GetKinetic().Of<double>()[SpatialIrrep(itsOrb->GetSymt())].Ref()) : itsLat->MakeKinetic(CellPhase(),itsCell); }
 Outcome<Gaussian::LatticeSum1E::GeometryPullback,AD::NoGradient> GPW_Evaluator::OneElectronPullback(int which, const chmat_t& Abar,
                                                                                                    const Structure* st) const
 {

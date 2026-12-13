@@ -105,7 +105,7 @@ TEST(PGSymmetry, decorator_blocks_real_overlap)
         size_t start = salc.blockStart[r], dG = salc.blockStart[r+1]-start;
         if (dG==0) continue;
         rmat_t Or = blazem::submatrix(salc.O, 0, start, nAO, dG);
-        SymmetryAdapted_IBS sa(std::make_shared<::qchem::BasisSet::BasisCache>(), &ibs, Or, salc.irrep[start], ibs.GetSymt());
+        SymmetryAdapted_IBS sa(std::make_shared<::qchem::BasisSet::BasisCache>(), &ibs, ReadOnly<rsmat_t>(ibs.MakeOverlap()), ReadOnly<rsmat_t>(ibs.MakeKinetic()), Or, salc.irrep[start], ibs.GetSymt());
         EXPECT_EQ(sa.GetNumFunctions(), dG);
         rsmat_t Sblk = sa.MakeOverlap();
         for (size_t a=0;a<dG;a++) for (size_t b=0;b<dG;b++)
@@ -129,7 +129,7 @@ TEST(PGSymmetry, symmetry_adapted_basis_set)
     auto g      = BuildAbelianGroup(pts, 1e-4);
     auto salc   = BuildSALCs(lMultiplets, g, Centroid(pts), 1e-4);
 
-    SymmetryAdaptedBasisSet sab(&ibs, salc);
+    SymmetryAdaptedBasisSet sab(&ibs, ReadOnly<rsmat_t>(ibs.MakeOverlap()), ReadOnly<rsmat_t>(ibs.MakeKinetic()), salc);
 
     // Iterate the irrep IBSs: blocks sum to the full AO count, each carries a valid C2v label.
     size_t nIBS=0, nfunc=0;
@@ -173,7 +173,8 @@ TEST(PGSymmetry, decorator_coulomb_matches_AO_slice)
         if (dG==0) continue;
         rmat_t Or = blazem::submatrix(salc.O, 0, start, nAO, dG);
         Ob.push_back(Or);
-        sad.push_back(new SymmetryAdapted_IBS(std::make_shared<::qchem::BasisSet::BasisCache>(), &ibs, Or, salc.irrep[start], ibs.GetSymt()));
+        sad.push_back(new SymmetryAdapted_IBS(std::make_shared<::qchem::BasisSet::BasisCache>(), &ibs, ReadOnly<rsmat_t>(ibs.MakeOverlap()),
+                                              ReadOnly<rsmat_t>(ibs.MakeKinetic()), Or, salc.irrep[start], ibs.GetSymt()));
         rsmat_t D = blazem::zero<double>(dG);
         for (size_t a=0;a<dG;a++) D(a,a)=0.5;        // 0.5 * I  (symmetric, non-zero)
         Db.push_back(D);
@@ -226,7 +227,7 @@ TEST(PGSymmetry, eri4_basis_rejects_a_substrate_free_partner)
     size_t start=salc.blockStart[0], dG=salc.blockStart[1]-start;
     ASSERT_GT(dG,0u);
     rmat_t Or = blazem::submatrix(salc.O, 0, start, nAO, dG);
-    SymmetryAdapted_IBS sa(std::make_shared<::qchem::BasisSet::BasisCache>(), &ibs, Or, salc.irrep[start], ibs.GetSymt());
+    SymmetryAdapted_IBS sa(std::make_shared<::qchem::BasisSet::BasisCache>(), &ibs, ReadOnly<rsmat_t>(ibs.MakeOverlap()), ReadOnly<rsmat_t>(ibs.MakeKinetic()), Or, salc.irrep[start], ibs.GetSymt());
 
     rsmat_t D = blazem::zero<double>(dG);
     for (size_t a=0;a<dG;a++) D(a,a)=0.5;          // non-zero, so nothing short-circuits before the cast

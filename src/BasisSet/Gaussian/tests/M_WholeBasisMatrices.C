@@ -58,7 +58,7 @@ struct WaterSALC
         auto pts=StructureToSymPoints(mol);
         auto g  =Symmetry::Molecule::BuildAbelianGroup(pts, 1e-4);
         auto salc=Symmetry::Molecule::BuildSALCs(ExtractAoLMultiplets(raw), g, Symmetry::Molecule::Centroid(pts), 1e-4);
-        bs=std::make_unique<::qchem::BasisSet::Gaussian::SymmetryAdaptedBasisSet>(&raw, salc);
+        bs=std::make_unique<::qchem::BasisSet::Gaussian::SymmetryAdaptedBasisSet>(&raw, ReadOnly<rsmat_t>(raw.MakeOverlap()), ReadOnly<rsmat_t>(raw.MakeKinetic()), salc);
     }
 };
 } // anon
