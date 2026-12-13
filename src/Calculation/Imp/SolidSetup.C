@@ -605,7 +605,7 @@ std::shared_ptr<const SolidSetup> SolidSetup::Resolve(const Lattice_3D& lat0, co
         policy::JudgeBasisKind(recipe.file.empty() ? name+".bsd" : recipe.file, name, pp.Name(), pp.Species(*lat.GetStructure()));
         policy::ReportPPBasisCoreMismatch(recipe.file.empty() ? name+".bsd" : recipe.file, name, pp.Species(*lat.GetStructure()), pp.Functional(),
             "the GPW density raster's floor follows the steepest exponent (densityEcut ~ alpha_max), so the rasters and their memory grow "
-            "with it -- the run's own raster admission (RunRasterMemory) names the floor if it cannot fit");
+            "with it -- the run's own raster admission (RunRastersAndTablesMemory) names the floor if it cannot fit");
     }
     // THE BASIS, made over a structure the setup will hold (Decide's setup keeps its own copy of the same cell, and the basis is
     // built over THAT copy below so it cannot outlive its atoms).

@@ -271,7 +271,7 @@ MockTree ScopeWithRoom(double room)
                                      {kScope+"/memory.current", "0\n"},
                                      {kScope+"/memory.stat", "anon 0\nfile 0\ninactive_file 0\nslab_reclaimable 0\n"}});
 }
-//! The estimate of the RunRasterMemory refusal a run gets in a room of \a room bytes (the row's estimateBytes), and whether its blocks were known.
+//! The estimate of the RunRastersAndTablesMemory refusal a run gets in a room of \a room bytes (the row's estimateBytes), and whether its blocks were known.
 std::pair<double,bool> RefusedRunEstimate(bool pilot, double room, const std::string& label)
 {
     {
@@ -282,8 +282,8 @@ std::pair<double,bool> RefusedRunEstimate(bool pilot, double room, const std::st
     }
     const auto* run=FiledRun(label+"@");
     if (!run) { ADD_FAILURE() << "no filed run"; return {0.0, false}; }
-    const auto rows=policy::Rows(*run, "RunRasterMemory");
-    if (rows.size()!=1u) { ADD_FAILURE() << label << ": " << rows.size() << " RunRasterMemory rows"; return {0.0, false}; }
+    const auto rows=policy::Rows(*run, "RunRastersAndTablesMemory");
+    if (rows.size()!=1u) { ADD_FAILURE() << label << ": " << rows.size() << " RunRastersAndTablesMemory rows"; return {0.0, false}; }
     return {rows.front()["detail"]["estimateBytes"].get<double>(), rows.front()["detail"]["blocksKnown"].get<bool>()};
 }
 //! THE RUN'S OWN ESTIMATE, in full.  A 1-byte room refuses it before its ladder, on the LOWER bound (no blocks yet); a room just over
@@ -322,7 +322,7 @@ TEST(AuditFootprint, APilotThatCannotFitIsRefusedAtPrepare)
     }
     const auto* run=FiledRun("audit memory preflight@");
     ASSERT_NE(run, nullptr);
-    EXPECT_TRUE(policy::Rows(*run, "RunRasterMemory").empty() || policy::Rows(*run, "RunRasterMemory").front()["verdict"]=="warn")
+    EXPECT_TRUE(policy::Rows(*run, "RunRastersAndTablesMemory").empty() || policy::Rows(*run, "RunRastersAndTablesMemory").front()["verdict"]=="warn")
         << "the run's own rasters were admitted";
     const auto rows=policy::Rows(*run, "AuditReferenceMemory");
     ASSERT_EQ(rows.size(), 1u) << "the first reference refused; the second is never judged";
@@ -334,9 +334,9 @@ TEST(AuditFootprint, APilotThatCannotFitIsRefusedAtPrepare)
         EXPECT_TRUE(r["detail"].contains(k)) << k << " missing from " << r.dump(1);
 }
 
-//! A SAVED STATE THAT NO LONGER FITS (OpenWork "The restart and view doors carry a RunRasterMemory refusal as an EXCEPTION", lane B
+//! A SAVED STATE THAT NO LONGER FITS (OpenWork "The restart and view doors carry a RunRastersAndTablesMemory refusal as an EXCEPTION", lane B
 //! 2026-12-11): a state saved on a machine with room, restored or viewed in a 1-byte room.  BuildPoint admits the run's rasters and
-//! refuses (RunRasterMemory); the restart and view doors return that as their Outcome, RestartRefusal::Why::RunRefused naming the policy,
+//! refuses (RunRastersAndTablesMemory); the restart and view doors return that as their Outcome, RestartRefusal::Why::RunRefused naming the policy,
 //! where before it escaped them as a throw.
 TEST(AuditFootprint, ASavedStateThatNoLongerFitsIsRefusedAtTheRestartAndViewDoors)
 {
@@ -362,7 +362,7 @@ TEST(AuditFootprint, ASavedStateThatNoLongerFitsIsRefusedAtTheRestartAndViewDoor
         ASSERT_NO_THROW(R=SolidCalculation::PrepareRestart(path, setup, Tight())) << "a resource refusal is the door's Outcome, not a throw";
         ASSERT_FALSE(R);
         EXPECT_EQ(R.Error().why, RestartRefusal::Why::RunRefused);
-        EXPECT_EQ(R.Error().policy, "RunRasterMemory");
+        EXPECT_EQ(R.Error().policy, "RunRastersAndTablesMemory");
         EXPECT_NE(R.Error().details.find("REFUSED ON RESOURCES"), std::string::npos) << R.Error().details;
         EXPECT_NE(R.Error().details.find("restore on a machine with more memory, or state a smaller densityEcut"), std::string::npos)
             << "a restored state names the larger machine first: " << R.Error().details;
@@ -370,7 +370,7 @@ TEST(AuditFootprint, ASavedStateThatNoLongerFitsIsRefusedAtTheRestartAndViewDoor
         ASSERT_NO_THROW(V=SolidCalculation::ViewState(path, setup)) << "the view door too";
         ASSERT_FALSE(V);
         EXPECT_EQ(V.Error().why, RestartRefusal::Why::RunRefused);
-        EXPECT_EQ(V.Error().policy, "RunRasterMemory");
+        EXPECT_EQ(V.Error().policy, "RunRastersAndTablesMemory");
         EXPECT_NE(V.Error().details.find("restore on a machine with more memory"), std::string::npos) << V.Error().details;
     }
     std::filesystem::remove(path);
@@ -395,7 +395,7 @@ TEST(AuditFootprint, APostSCFAuditThatCannotFitIsRefusedAndTheRunStands)
     EXPECT_EQ(c->Result()->Energy(), E) << "a refused audit builds nothing and leaves the run's answer alone";
 }
 
-//! POLICY RunRasterMemory (lane B 2026-12-01; lane S's OOM): an ALL-ELECTRON basis under a GTH PP floors the auto density ball at its core
+//! POLICY RunRastersAndTablesMemory (lane B 2026-12-01; lane S's OOM): an ALL-ELECTRON basis under a GTH PP floors the auto density ball at its core
 //! exponent (Si DZVP alpha_max 17,269), and the run's own raster is a ~600^3 grid.  It is REFUSED ON RESOURCES at Prepare, before the
 //! raster LADDER is built (its G spheres alone were 33 s and 8.7 GB; the OOM run reached its density fit at 477 s): on the ladder's
 //! PREDICTED sizes, no blocks yet (a lower bound, refuse only).  The row says WHY: the levels, the steepest exponent and the species that
@@ -408,7 +408,7 @@ TEST(AuditFootprint, AnAllElectronBasisUnderAPPIsRefusedBeforeItsRasterLadderIsB
         report::Run run("run raster memory");
         const auto P=SolidCalculation::Prepare(SiGamma(/*pilot*/true, Tight(), t.src, BasisSet::Gaussian::BasisSetData::DZVP, /*auto ball*/-1.0));
         ASSERT_FALSE(P);
-        EXPECT_EQ(P.Error().policy, "RunRasterMemory");
+        EXPECT_EQ(P.Error().policy, "RunRastersAndTablesMemory");
         EXPECT_NE(P.Error().reason.find("REFUSED ON RESOURCES"), std::string::npos) << P.Error().reason;
         EXPECT_NE(P.Error().reason.find("Si"), std::string::npos) << "the escape names the species that sets the floor: " << P.Error().reason;
     }
@@ -417,7 +417,7 @@ TEST(AuditFootprint, AnAllElectronBasisUnderAPPIsRefusedBeforeItsRasterLadderIsB
                                "OOM run reached its density fit at 477 s";
     const auto* run=FiledRun("run raster memory@");
     ASSERT_NE(run, nullptr);
-    const auto rows=policy::Rows(*run, "RunRasterMemory");
+    const auto rows=policy::Rows(*run, "RunRastersAndTablesMemory");
     ASSERT_EQ(rows.size(), 1u);
     const auto& d=rows.front()["detail"];
     EXPECT_EQ(rows.front()["verdict"], "resource");
@@ -434,7 +434,7 @@ TEST(AuditFootprint, AnAllElectronBasisUnderAPPIsRefusedBeforeItsRasterLadderIsB
     EXPECT_EQ(core.front()["detail"]["species"][0]["element"], "Si");
 }
 
-//! The matched basis for the same PP: no core mismatch, and its rasters fit the same room (no RunRasterMemory row).
+//! The matched basis for the same PP: no core mismatch, and its rasters fit the same room (no RunRastersAndTablesMemory row).
 TEST(AuditFootprint, AMatchedValenceBasisHasNoCoreMismatchAndItsRastersFit)
 {
     const MockTree t=ScopeWithRoom(8.0e9);
@@ -445,6 +445,19 @@ TEST(AuditFootprint, AMatchedValenceBasisHasNoCoreMismatchAndItsRastersFit)
     }
     const auto* run=FiledRun("run raster memory matched@");
     ASSERT_NE(run, nullptr);
-    EXPECT_TRUE(policy::Rows(*run, "RunRasterMemory").empty());
+    EXPECT_TRUE(policy::Rows(*run, "RunRastersAndTablesMemory").empty());
     EXPECT_TRUE(policy::Rows(*run, "PPBasisCoreMismatch").empty());
+}
+
+//! THE RENAME KEEPS OLD RECORDS READABLE (lane B 2026-12-13): RunRasterMemory became RunRastersAndTablesMemory (it counts the run's XC
+//! orbital tables too: 92% of CoO2 k444's 23 GB).  A row filed under either name answers a query by either; an unrelated name does not.
+TEST(AuditFootprint, ARenamedPolicyAnswersToItsFormerName)
+{
+    const report::json run={{"policy", report::json::array({{{"name","RunRasterMemory"},{"verdict","resource"}},
+                                                            {{"name","RunRastersAndTablesMemory"},{"verdict","warn"}},
+                                                            {{"name","ERI4Memory"},{"verdict","warn"}}})}};
+    EXPECT_EQ(policy::Rows(run, "RunRastersAndTablesMemory").size(), 2u);   // a banked record's old row, and a new one
+    EXPECT_EQ(policy::Rows(run, "RunRasterMemory").size(), 2u);             // an old reader still finds both
+    EXPECT_EQ(policy::Rows(run, "ERI4Memory").size(), 1u);
+    EXPECT_EQ(policy::Rows(run).size(), 3u);
 }

@@ -2214,7 +2214,7 @@ their full section above; a stub is the pointer), and the rows found STALE again
 
 The user's ruling on lane B's design note (`side-session-notes/.../lane-b-blocked-matrix-cached-table-DESIGN.md`): "Approve the shape"
 (Q1 hub face takes the type, Q2 ReadOnly blocks, Q3 carries first and not the accelerators, Q5 matrix only) and "Orthonormal frame" (Q4).
-Step A landed on lane-b-blocked as bbf3956d4 (on top of the position-restore fix c30d0755d):
+Step A landed on lane-b-blocked as 27867d7c2 (on top of the position-restore fix 7759f9a29):
 
 - ✅ `qchem.Symmetry.BlockedMatrix` (`src/Symmetry/BlockedMatrix.C`): `tBlockedMatrix<T>`, Irrep (spin included) -> `ReadOnly<hmat_t<T>>`;
   a missing or repeated irrep throws; no operation writes a block (`Replace`, `+ - scalar*` rebind); `Tr(A,B)`, the norms, `MaxAbs`;
@@ -2231,7 +2231,7 @@ Step A landed on lane-b-blocked as bbf3956d4 (on top of the position-restore fix
 ## Lane B 2026-12-12: V-BLOCKED-MATRIX step B (the hub face; closes V-CACHED-TABLE-RETURN)
 
 Ruled by the user 2026-12-12 ("Approve the shape (Recommended)": Q1 the hub face takes the type, Q2 ReadOnly blocks assembled by a builder).
-Landed on lane-b-blocked as 14f2728bc, with the hub snapshot in the same commit:
+Landed on lane-b-blocked as e03e572a4, with the hub snapshot in the same commit:
 
 - ✅ `ChargeDensity::DM_ContractBlocks(const tBlockedMatrix<T>&)` (was `std::map<Irrep,hmat_t<T>>`); implementers IrrepCD_Core and
   tComposite_CD; callers Vee_HF, Vxc_HF, Ven_PP_NonLocal's per-l diagnostic.
@@ -2249,7 +2249,7 @@ The closed V-CACHED-TABLE-RETURN row, verbatim:
 
 ## Lane B 2026-12-12: V-BLOCKED-MATRIX step B2 (the user's operator[] / range refinement, and the family/mesh guard)
 
-Lane B 3500f82b5.  The user (2026-12-12, approved as step B2): *"replace Insert and Replace with ReadOnly<block_t>& operator[](const
+Lane B dee4afd11.  The user (2026-12-12, approved as step B2): *"replace Insert and Replace with ReadOnly<block_t>& operator[](const
 Irrep&) // const and non const versions.  Also would it help to have an iterator for looping over blocks?  What about c++ ranges,
 could this whole thing be a range?"*
 - The non-const `operator[]` answers a `BlockSlot` proxy, never a raw reference: assigning inserts an absent irrep (any square
@@ -2270,3 +2270,40 @@ could this whole thing be a range?"*
     Ylm's index starts after every Yl index.
   - The matrix and the builder record the first block's space, and a write, read or `Has` of another space throws.
 - Short sweep 2336/2336; anchordiff vs step B: 0 of 2307 moved.  RelChecked allTests rc 0.  Hub audit: no diff.
+
+## Stale row closed 2026-12-13: RealComplexTerms virial nondeterminism (lane B)
+
+The row was ALREADY FIXED by 2c58f3f57 (2026-12-08, "GPW jet walks: sum the force and virial in shell-pair order, the same bits at any thread
+count"): `IntegratePotentialPullbackFolded` / `IntegratePotentialVirialFolded` folded per-thread partials under `omp critical` in ARRIVAL order;
+each shell pair now fills its own slot, summed in shell-pair order after the loop.  That commit also added a 1-vs-4-worker bit-for-bit gate
+to this same test.  Lane B re-checked on main dcf89be53's code: the test passes at 1, 2 and 4 threads, and 5 repeats at 2 and 3 threads give 0
+failures.  The row (verbatim):
+
+· **`RealComplexTerms.ARealTRIMGPWBlockGivesTheOneElectronAndPPForcesAndVirialsAndNamesTheRest` fails at any thread count ≥ 2** (lane B, site-partition landing (b), 2026-11-28; the same defect was filed twice before, lane B 2026-11-25 and 2026-11-27, merged here by the controller 2026-12-01; seen again by lane G's cdbatch short sweep 2026-12-01; also on main 6241269c7's binary, so not the landing).  Line 854 `EXPECT_DOUBLE_EQ(σ, Vc/Ω)` compares `Stress` (which calls `MakeVirial` AGAIN) with a first `MakeVirial`: at `QCHEM_OPENMP_THREADS=2..4` two identical calls differ by ~8 ULP (1.7e-17 on 1.6e-3), so the virial's threaded reduction is not order-fixed.  It is RUN-TO-RUN NONDETERMINISM at a FIXED thread count, not only a thread-count dependence: five runs at 2 threads printed five different sets of values (and the two calls inside one run already differ).  Serial runs are reproducible, which is why serial sweeps never see it.  Breaks the user's ruling "Our tests should tolerate changes in thread count".  Next: either make the virial reduction order-fixed (per-thread partials summed in thread order, as the site shares do) so the equality holds, or gate it at a relative 1e-14 with the reason; the first is better if other force/virial gates ever compare two calls.
+
+## Lebedev rung row closed 2026-12-13 (lane B)
+
+**Already answered: the "gap" was an artifact of an UNROTATED grid.**  The row came from lane B's radial-rule report
+(`doc/Records/RadialRuleReport.md` §4, 2026-11-07).  That scan ran on a measurement patch (`~/Code/qchem6-runs/RadialRule/solid_scan.patch`)
+with no `angRot`, so every Lebedev rule sat ALIGNED to LiF's cubic axes.  An aligned octahedral rule aliases a cubic site's own harmonics: LiF L 47
+aligned reads 1.0e-4 and rotated 7.0e-6.  That is why aligned Lebedev 53 read 3.0e-5 and looked short of the target.
+
+Lane A had already measured the ROTATED rules on 2026-11-05 (`doc/Records/OpenWork_History5.md` §"The Becke mesh's error, axis by axis", runs
+`~/Code/qchem6-runs/{MnO,LiF}/lanea_*`).  Those are what production uses: `XCPolicy.C` calibration `angRot = 0.5`.  At nR 100, order 3, ε = 1e-5:
+
+| rotated Lebedev | MnO max\|ΔH\| (angRot 0.5 / 1.1) | LiF |
+|---|---|---|
+| L 41 | 1.7e-5 / -- | -- |
+| L 47 | 8.1e-6 / 1.3e-5 | 7.0e-6 |
+| L 53 | 6.0e-6 / 5.8e-6 | 4.6e-6 |
+| L 59 | 5.4e-6 / 4.1e-6 | 8.7e-6 |
+| L 65 | 2.4e-6 / 1.9e-6 | -- |
+
+The ladder's geometry gate settles LiF on 100 / Lebedev 53 rotated (angular, L 53 against L 65: 3.4e-6).  So LiF needs no rung between 53 and 65,
+and 59 buys nothing over 53.  The only rung below 53 that could matter is 47 rotated: 21% fewer points on LiF (100k against 127k).  But it misses
+the target on MnO at the other measured angle (1.3e-5), so with one fixed rotation it is not a safe entry rung.  It is not pursued: the ladder's
+entry rung is a calibration (`XCPolicy.C`, `solid.beckeLadder`), and changing it would need new data across structures, not this row.
+
+The row (verbatim):
+
+| [G2] **The Lebedev table skips the rung LiF needs** (lane B 2026-11-07, radial-rule batch) | degrees 41 and 47 are built as 53 (974 directions), 59 as 65 (1454), so a ladder asking for them gets a repeat.  On LiF max\|ΔH\| is Lebedev 53 3.0e-5, 65 5.6e-6, and **GL 47 (1152 directions) 5.8e-6**, the H of Lebedev 65 with 21% fewer directions.  The GL ladder is not monotone (41: 1.8e-5, 47: 5.8e-6, 53: 1.05e-5) | add the missing Lebedev orders (41, 47, 59) and re-walk LiF's L ladder; then choose Lebedev or GL per rung from data · `src/Mesh/`, `doc/Records/RadialRuleReport.md` §4 |
