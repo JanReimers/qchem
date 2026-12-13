@@ -152,7 +152,9 @@ TEST(DZVP_H2O, HF_ReportsItsCacheSchema)
     };
     walk(report::GlobalReport());
     ASSERT_GT(nCache, 0u) << "no table reported its bytes";
-    for (const char* kind : {"eri4Direct", "eri4Exchange", "overlap", "kinetic"})
+    // Not "kinetic" (BasisSet stage 2, group 2b): the kinetic term builds its block from MakeKinetic and holds the run's ONE copy of
+    // 1/2 T in its own static cache, so an HF run fills no IBS kinetic table.
+    for (const char* kind : {"eri4Direct", "eri4Exchange", "overlap"})
     {
         EXPECT_GT(total[std::string(kind)+"Bytes"],   0.0) << kind << ": no bytes reported (HF/dzvp builds it)";
         EXPECT_GE(total[std::string(kind)+"Entries"], 1.0) << kind << ": no fill counted";
