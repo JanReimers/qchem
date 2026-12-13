@@ -248,8 +248,8 @@ mat_t<dcmplx> BlockOverlap(const StateBlock& r)
 {
     const size_t n=r.n();
     mat_t<dcmplx> S(n, n);
-    if (r.real) { const auto& s=r.real->Overlap(); for (size_t a=0;a<n;a++) for (size_t b=0;b<n;b++) S(a,b)=dcmplx(s(a,b)); }
-    else        { const auto& s=r.cplx->Overlap(); for (size_t a=0;a<n;a++) for (size_t b=0;b<n;b++) S(a,b)=s(a,b); }
+    if (r.real) { const auto sh=r.Overlap<double>(); const auto& s=sh.Ref(); for (size_t a=0;a<n;a++) for (size_t b=0;b<n;b++) S(a,b)=dcmplx(s(a,b)); }
+    else        { const auto sh=r.Overlap<dcmplx>(); const auto& s=sh.Ref(); for (size_t a=0;a<n;a++) for (size_t b=0;b<n;b++) S(a,b)=s(a,b); }
     return S;
 }
 
@@ -362,14 +362,14 @@ void WriteOverlap(H5::Group& g, const StateBlock& r)
     const size_t n=r.n();
     if (r.real)
     {
-        const auto& s=r.real->Overlap();
+        const auto sh=r.Overlap<double>(); const auto& s=sh.Ref();
         std::vector<double> S(n*n);
         for (size_t a=0;a<n;a++) for (size_t b=0;b<n;b++) S[a*n+b]=s(a,b);
         g.Write("S", S, {n,n});
     }
     else
     {
-        const auto& s=r.cplx->Overlap();
+        const auto sh=r.Overlap<dcmplx>(); const auto& s=sh.Ref();
         std::vector<dcmplx> S(n*n);
         for (size_t a=0;a<n;a++) for (size_t b=0;b<n;b++) S[a*n+b]=s(a,b);
         g.Write("S", S, {n,n});

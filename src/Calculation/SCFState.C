@@ -90,10 +90,22 @@ struct StateBlock
     const BasisSet::Orbital_1E_IBS<double>*  real     = nullptr;   //!< set on a REAL block, else null
     const BasisSet::Orbital_1E_IBS<dcmplx>*  cplx     = nullptr;   //!< set on a complex block, else null
     const Orbitals::Orbitals*                orbitals = nullptr;   //!< null on a walk that needs no orbitals (a fingerprint, a restore)
+    //! The RUN's whole-basis overlap (\c tBasisSet::GetOverlap, user ruling Q1 2026-12-13): the producer hands it in, so every reader of
+    //! a block's S reads the basis's ONE cached copy.  Never null on a producer's block; \c Overlap reads this block's share of it.
+    const SpatialBlockedMatrix*              overlap  = nullptr;
     double                                   weight   = 1.0;       //!< the block's BZ weight (1 for a molecule or an atom)
     std::map<std::string, std::vector<double>> extras;             //!< written as datasets of the block, read back into \c SavedBlock
     size_t n() const;                                              //!< the block's function count
     std::string Label() const;                                     //!< the spatial irrep's label (the spin is \c irrep.ms)
+    //! This block's S, at the block's own scalar (\a U = double on a real block): a share of \c overlap.  THROWS when the producer
+    //! handed no overlap or \a U is not the block's scalar.
+    template <class U> ReadOnly<hmat_t<U>> Overlap() const
+    {
+        const auto* b=[&]{ if constexpr (std::is_same_v<U,double>) return real; else return cplx; }();
+        if (!overlap) throw std::logic_error("StateBlock::Overlap: the producer handed no overlap");
+        if (!b)       throw std::logic_error("StateBlock::Overlap: asked at the scalar the block does not run at");
+        return overlap->template Of<U>()[SpatialIrrep(b->GetSymt())];
+    }
 };
 
 //! One saved block, as read back.  D is always held complex here (a real block's D promotes exactly).

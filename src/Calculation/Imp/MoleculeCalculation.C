@@ -1111,6 +1111,7 @@ std::vector<StateBlock> MoleculeCalculation::StateBlocks(bool withOrbitals) cons
         {
             StateBlock b;
             b.real=ibs;
+            b.overlap=&itsBasis->GetOverlap();
             b.irrep=ibs->GetIrrep(s);
             if (wf) b.orbitals=wf->GetOrbitals(b.irrep);
             out.push_back(std::move(b));

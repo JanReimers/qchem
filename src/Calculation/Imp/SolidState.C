@@ -26,6 +26,7 @@ std::vector<StateBlock> SolidStateBlocks(const BasisSet::Complex_BS& bs, SpinGro
         for (size_t i=0;i<bs.GetNumIBS();++i)
         {
             StateBlock b;
+            b.overlap=&bs.GetOverlap();
             if (const auto* rb=bs.GetRealIBS(i)) { b.real=rb;    b.irrep=rb->GetIrrep(s); }
             else                                 { b.cplx=bs[i]; b.irrep=b.cplx->GetIrrep(s); }
             const rvec3_t k=Symmetry::Lattice_3D::Getk(*b.irrep.sym);

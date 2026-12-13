@@ -10,13 +10,12 @@ import qchem.Symmetry;
 namespace qchem::BasisSet
 {
 
-//! Every block of \a bs at its CONSTRUCTED scalar (doc/RealComplexPlan.md Step 3c-2): the cross-scalar real view first, else the
-//! same-scalar block, so no caller downcasts to the concrete container.
-template <class T, class F> static void ForEachBlock(const tBasisSet<T>& bs, F&& f)
+//! Every block of \a bs at its CONSTRUCTED scalar, with its share of the basis's ONE cached S (\c tBasisSet::GetOverlap, user ruling
+//! Q1 2026-12-13): \a f(b, S_b).  The walk is the basis's own \c ForEachBlock (the one real/complex branch).
+template <class T, class F> static void ForEachBlockWithS(const tBasisSet<T>& bs, F&& f)
 {
-    for (size_t i=0;i<bs.GetNumIBS();++i)
-        if (const auto* r=bs.GetRealIBS(i)) f(r);
-        else                                f(bs[i]);
+    const SpatialBlockedMatrix& S=bs.GetOverlap();
+    bs.ForEachBlock([&]<class U>(size_t, const Orbital_1E_IBS<U>* b) {f(b, S.template Of<U>()[SpatialIrrep(b->GetSymt())]);});
 }
 
 template <class T> size_t ReportConditioning(const tBasisSet<T>& bs)
@@ -25,9 +24,8 @@ template <class T> size_t ReportConditioning(const tBasisSet<T>& bs)
     size_t removed=0, wouldDrop=0, nBlocks=0;
     double lambdaMin=0.0, cond=0.0;
     std::string lambdaMinAt, condAt;
-    ForEachBlock(bs, [&](const auto* b)
+    ForEachBlockWithS(bs, [&](const auto* b, const auto& Sh)   // analytic: no grids needed
     {
-        const auto Sh=b->Overlap();   // analytic: no grids needed
         const auto& S=Sh.Ref();
         using U=typename std::decay_t<decltype(S)>::ElementType;
         const std::string label=b->GetSymmetry().GetLabel();
@@ -77,9 +75,8 @@ template <class T> size_t ReportConditioning(const tBasisSet<T>& bs)
 template <class T> double MinOverlapEigenvalue(const tBasisSet<T>& bs)
 {
     double lmin=1e300;
-    ForEachBlock(bs, [&](const auto* b)
+    ForEachBlockWithS(bs, [&](const auto* b, const auto& Sh)
     {
-        const auto Sh=b->Overlap();
         const auto& S=Sh.Ref();
         using U=typename std::decay_t<decltype(S)>::ElementType;
         lmin=std::min(lmin, AnalyzeOverlap<U>(S).lambdaMin);
@@ -91,9 +88,8 @@ template <class T> std::optional<SingularOverlap> NumericallySingularOverlap(con
 {
     std::optional<SingularOverlap> worst;
     double worstRatio=0.0;
-    ForEachBlock(bs, [&](const auto* b)
+    ForEachBlockWithS(bs, [&](const auto* b, const auto& Sh)
     {
-        const auto Sh=b->Overlap();
         const auto& S=Sh.Ref();
         if (S.rows()==0) return;
         using U=typename std::decay_t<decltype(S)>::ElementType;
