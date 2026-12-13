@@ -62,8 +62,8 @@ public:
 } // namespace qchem::Symmetry::Atom
 
 //---------------------------------------------------------------------------------
-// Free pry-out helpers that downcast an abstract sym_t to the atomic concretes above.  They throw
-// std::bad_cast on a type mismatch.  Because they now live in ::Atom (not the Symmetry root), the argument
+// Free pry-out helpers that downcast an abstract sym_t to the atomic concretes above (a family's quantum-number accessor may
+// cast to its concrete label, user 2026-12-12).  A mismatch throws qchem::FaceMissing naming the label found.  Because they now live in ::Atom (not the Symmetry root), the argument
 // type -- the base Symmetry -- does NOT bring them in by ADL, so callers qualify them: Symmetry::Atom::Getl.
 // (Qualification also disambiguates them from the like-named Evaluator::Getl() / SphericalSpinor::Getκ()
 // member functions.)

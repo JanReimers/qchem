@@ -99,12 +99,12 @@ private:
 };
 
 //! \brief Pry the Bloch wave vector \f$k\f$ (fractional) out of an abstract symmetry handle.
-//! Throws std::bad_cast if the symmetry is not a BlochQN.  Mirrors Symmetry::Atom::Getl / Getκ:
+//! Throws qchem::FaceMissing (naming the label found) if the symmetry is not a BlochQN.  Mirrors Symmetry::Atom::Getl / Getκ:
 //! an IBS constructor is handed an abstract \c sym_t and uses this helper to extract the one
 //! piece of concrete information it needs (here, the crystal momentum).
 export rvec3_t Getk(const sym_t&);
 export rvec3_t Getk(const qchem::Symmetry::Symmetry&);
-//! Pry the same way (throws std::bad_cast on a non-Bloch handle): is \a kq the point \f$k+q\f$ for \a k?
+//! Pry the same way (FaceMissing on a non-Bloch handle): is \a kq the point \f$k+q\f$ for \a k?
 export bool IsShiftOf(const qchem::Symmetry::Symmetry& kq, const qchem::Symmetry::Symmetry& k, const MeshShift& q);
 //! The q-mesh of \a Nq divisions on \a anyK's k-mesh (see \c BlochQN::CommensurateShifts).
 export Outcome<std::vector<MeshShift>,std::string> CommensurateShifts(const qchem::Symmetry::Symmetry& anyK, ivec3_t Nq);
