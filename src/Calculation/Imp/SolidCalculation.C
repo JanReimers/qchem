@@ -5229,7 +5229,7 @@ std::vector<SolidCalculation::BandBlock> SolidCalculation::DiagonaliseAtConverge
             {
                 B.k=Symmetry::Lattice_3D::Getk(r->GetSymmetry());
                 const std::unique_ptr<LASolver<double>> las(LASolver<double>::Factory(*opts.ortho, opts.SolverTruncation()));
-                las->SetBasisOverlap(r->Overlap().Ref());
+                las->SetBasisOverlap(bs.GetOverlap().Of<double>()[SpatialIrrep(r->GetSymt())].Ref());   // the basis's ONE cached S (Q1)
                 auto [U,e]=las->Solve(at.MakeMatrix(r, s));
                 take(e);
             }
@@ -5238,7 +5238,7 @@ std::vector<SolidCalculation::BandBlock> SolidCalculation::DiagonaliseAtConverge
                 const auto* c=bs[i];
                 B.k=Symmetry::Lattice_3D::Getk(c->GetSymmetry());
                 const std::unique_ptr<LASolver<dcmplx>> las(LASolver<dcmplx>::Factory(*opts.ortho, opts.SolverTruncation()));
-                las->SetBasisOverlap(c->Overlap().Ref());
+                las->SetBasisOverlap(bs.GetOverlap().Of<dcmplx>()[SpatialIrrep(c->GetSymt())].Ref());
                 auto [U,e]=las->Solve(at.MakeMatrix(c, s));
                 take(e);
             }

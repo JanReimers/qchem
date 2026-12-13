@@ -381,7 +381,7 @@ template <class U> LowdinProjector<U> Hubbard_U::AtomicProjector(const BasisSet:
     if (!itsCapturedSaid)
     {
         itsCapturedSaid=true;
-        const hmat_t<U> R=LowdinProjector<U>::Represented(B, orb.Overlap().Ref());
+        const hmat_t<U> R=LowdinProjector<U>::Represented(B, itsOverlap->template Of<U>()[SpatialIrrep(orb.GetSymt())].Ref());   // set: Projector checked
         std::ostringstream os;
         os<<"[+U projector] pseudo-atomic (independent of the orbital basis); captured by the block, min over m of B'S^-1B/O:";
         for (size_t M=0;M<itsManifolds.size();M++)
@@ -486,6 +486,8 @@ template <class U> const LowdinProjector<U>& Hubbard_U::Projector(const BasisSet
     };
     return Cache<U>().GetOrFill(orb.Instance(), [&]
     {
+        if (!itsOverlap)
+            throw std::logic_error("Hubbard_U: a block's projector asked for before the term saw the run's basis (BuildBlocks first)");
         if (PseudoAtomic())
         {
             LowdinProjector<U> p=AtomicProjector<U>(orb);
@@ -493,7 +495,7 @@ template <class U> const LowdinProjector<U>& Hubbard_U::Projector(const BasisSet
             return p;
         }
         const Selection sel=Select(orb);
-        LowdinProjector<U> p(orb.Overlap().Ref(), sel.cols);
+        LowdinProjector<U> p(itsOverlap->template Of<U>()[SpatialIrrep(orb.GetSymt())].Ref(), sel.cols);
         if (!first(p) && itsNCoeff!=p.NumCoefficients())
             throw std::logic_error("Hubbard_U: blocks disagree on the manifold size -- the shell layout is not uniform across k");
         return p;
@@ -741,6 +743,7 @@ void Hubbard_U::BuildBlocks(const cbs_t* bs, const ρ* cd) const
 void Hubbard_U::BuildGeometry(const cbs_t* bs) const
 {
     if (!bs) return;   // a refresh with no block list (energy evaluation): nothing geometric to build
+    itsOverlap=&bs->GetOverlap();   // the projectors' S: the basis's one cached copy (Q1)
     // The mixed-aware walk (RealComplexPlan step 3c-2): a real TRIM block inside the complex-faced set
     // answers GetRealIBS; every other block is a Bloch block.  The pairs are geometry-fixed, so build them all now.
     for (size_t i=0;i<bs->GetNumIBS();i++)

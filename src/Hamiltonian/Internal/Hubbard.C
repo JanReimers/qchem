@@ -369,6 +369,9 @@ private:
     mutable InstanceSlotMap<LowdinProjector<double>> itsProjR;   //!< per real TRIM block
     mutable std::vector<size_t> itsManifoldSizes;               //!< per manifold, its projector's size: fixed by the first block seen, as itsNCoeff
     qchem::LazyLock itsProjLock;                         //!< the two lazies above: the seed iteration's Fock blocks fill them concurrently
+    //! The run basis's whole-basis overlap (\c tBasisSet::GetOverlap, user ruling Q1 2026-12-13), taken at \c BuildGeometry -- the first
+    //! call that carries the whole basis -- so a block's projector reads its share of the ONE cached S.  Not a key; null before it.
+    mutable const SpatialBlockedMatrix* itsOverlap=nullptr;
 };
 
 } // namespace
