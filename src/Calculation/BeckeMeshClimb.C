@@ -37,6 +37,12 @@ constexpr BeckePilotRole BeckePilotRoleOf(bool meshStated) {return meshStated ? 
 //! at the re-converged D, raises at most once; an audit measures (1, and its raise is never applied).
 constexpr int BeckePilotMaxRaises(BeckePilotRole role, int round) {return (role==BeckePilotRole::Audit || round>0) ? 1 : 0;}
 
+//! \brief THE EARLY BOUND's verdict for the Becke angular axis (user ruling 2026-12-13, "Allow it (Recommended)": stop looking past
+//! when the measured sum + the rungs left x the largest measured difference stays under the target).  The verdict a satisfied bound
+//! gives: SETTLED (user ruling 2026-12-13, "Settled by the bound (Recommended)"): the bound is the audit, its assumption -- no unmeasured
+//! rung jumps by more than the largest measured difference -- named in the step and in the QuadratureMeshSettledByBound policy row.
+inline constexpr ClimbRules::EarlyBound kBeckeEarlyBound=ClimbRules::EarlyBound::Settles;
+
 //! \brief Can the mesh be built at this angular degree?  The site-adapted (invariant) builder's answer per site (\c MeshMaker::AngularRuleOn);
 //! an empty query means every degree can (a plain mesh).
 using BeckeAngularRuleQuery = std::function<Outcome<int, qcMesh::AngularRuleMissing>(int degree)>;
@@ -73,6 +79,7 @@ struct BeckeMeshClimb
 //! is not > 0 or \a maxRaises is negative.
 BeckeMeshClimb ClimbBeckeMesh(const qcMesh::MeshParams& start, double target, const qcMesh::BeckeLadderCalibration& cal,
                               const BeckeMeshDistance& distance, int maxRaises, const BeckeAngularRuleQuery& ruleOn={},
-                              const BeckeMeshClimb* before=nullptr, const BeckeRungAffordable& affordable={}, int round=0);
+                              const BeckeMeshClimb* before=nullptr, const BeckeRungAffordable& affordable={}, int round=0,
+                              ClimbRules::EarlyBound early=kBeckeEarlyBound);
 
 } // namespace qchem

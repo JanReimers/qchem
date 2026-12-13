@@ -11,6 +11,7 @@
 #include <stdexcept>
 #include <utility>
 import qchem.BeckeMeshClimb;
+import qchem.Reporting;   // report::json: the step record's audit key
 import qchem.Mesh.Recipe;   // MeshParams and the mesh kinds (V-MESH-FACTORY step 5: qchem.Mesh no longer re-exports it)
 
 using namespace qchem;
@@ -49,7 +50,9 @@ BeckeMeshClimb ClimbOn(const MeshParams& start, double target, const qcMesh::Bec
                        const BeckeAngularRuleQuery& ruleOn={}, const BeckeMeshClimb* before=nullptr)
 {
     const BeckeMeshDistance d=[&](const MeshParams& a, const MeshParams& b){return Outcome<ClimbDifference, ClimbRefusal>::Ok(ClimbDifference(f(a,b)));};
-    return ClimbBeckeMesh(start, target, cal, d, maxRaises, ruleOn, before);
+    // THE LOOK-PAST MACHINERY with the early bound OFF: these tests are about the chain, the roundoff, rule (A) and the carry, which still
+    // run whenever the bound fails; the bound's own gates (production setting) are the EarlyBound tests below.
+    return ClimbBeckeMesh(start, target, cal, d, maxRaises, ruleOn, before, {}, 0, ClimbRules::EarlyBound::Off);
 }
 using End=ClimbResult::End;
 }
@@ -498,7 +501,7 @@ TEST(BeckeMeshClimb, ALookPastWhoseReferenceTheMachineCannotAffordEndsTheChainOp
         return std::nullopt;
     };
     const BeckeMeshDistance d=[&](const MeshParams& a, const MeshParams& b){return Outcome<ClimbDifference, ClimbRefusal>::Ok(ClimbDifference(dist(a,b)));};
-    const BeckeMeshClimb R=ClimbBeckeMesh(Rung(100,53), 4e-5, cal, d, 0, {}, nullptr, affordable);
+    const BeckeMeshClimb R=ClimbBeckeMesh(Rung(100,53), 4e-5, cal, d, 0, {}, nullptr, affordable, 0, ClimbRules::EarlyBound::Off);
     EXPECT_EQ(R.result.end, End::AxisEnd) << "unaudited, said so: " << R.result.why;
     EXPECT_EQ(R.result.raises, 0);
     EXPECT_EQ(R.Stop().angularDegree, 53);
@@ -514,7 +517,7 @@ TEST(BeckeMeshClimb, ALookPastWhoseReferenceTheMachineCannotAffordEndsTheChainOp
     EXPECT_NE(R.result.why.find("does not fit"), std::string::npos) << R.result.why;
     EXPECT_FALSE(R.missingRule.has_value()) << "not a missing invariant rule";
     // d1 over a tight target: the axis is raised as before (the raise admits the run separately)
-    const BeckeMeshClimb tight=ClimbBeckeMesh(Rung(100,53), 1e-7, cal, d, 0, {}, nullptr, affordable);
+    const BeckeMeshClimb tight=ClimbBeckeMesh(Rung(100,53), 1e-7, cal, d, 0, {}, nullptr, affordable, 0, ClimbRules::EarlyBound::Off);
     EXPECT_GT(tight.result.raises, 0);
 }
 
@@ -535,11 +538,11 @@ TEST(BeckeMeshClimb, AConfirmingRoundCarriesAnOpenChainAndBuildsNoLookPastRefere
             return Outcome<ClimbDifference, ClimbRefusal>::Ok(ClimbDifference(d));
         });
     };
-    const BeckeMeshClimb R0=ClimbBeckeMesh(Rung(100,53), 4e-5, cal, distOf(1.84e-7, nullptr), 0, {}, nullptr, {}, 0);
+    const BeckeMeshClimb R0=ClimbBeckeMesh(Rung(100,53), 4e-5, cal, distOf(1.84e-7, nullptr), 0, {}, nullptr, {}, 0, ClimbRules::EarlyBound::Off);
     ASSERT_EQ(R0.result.end, End::AxisEnd);
     ASSERT_TRUE(R0.result.steps.front().openAtEnd);
     std::set<int> built;
-    const BeckeMeshClimb R1=ClimbBeckeMesh(Rung(100,53), 4e-5, cal, distOf(1.848e-7, &built), 1, {}, &R0, {}, 1);
+    const BeckeMeshClimb R1=ClimbBeckeMesh(Rung(100,53), 4e-5, cal, distOf(1.848e-7, &built), 1, {}, &R0, {}, 1, ClimbRules::EarlyBound::Off);
     EXPECT_EQ(R1.result.end, End::AxisEnd);
     EXPECT_EQ(R1.result.raises, 0);
     ASSERT_FALSE(R1.result.steps.empty());
@@ -552,7 +555,90 @@ TEST(BeckeMeshClimb, AConfirmingRoundCarriesAnOpenChainAndBuildsNoLookPastRefere
     EXPECT_EQ(built.count(89), 0u);
     EXPECT_NE(R1.result.why.find("open chain carried from round 0"), std::string::npos) << R1.result.why;
     // d1 over the target with the carried sum: not carried, the axis is judged as a first measurement (over: raised once at a cap of 1)
-    const BeckeMeshClimb over=ClimbBeckeMesh(Rung(100,53), 1e-7, cal, distOf(1.5e-7, nullptr), 1, {}, &R0, {}, 1);
+    const BeckeMeshClimb over=ClimbBeckeMesh(Rung(100,53), 1e-7, cal, distOf(1.5e-7, nullptr), 1, {}, &R0, {}, 1, ClimbRules::EarlyBound::Off);
     EXPECT_FALSE(over.result.steps.front().carried);
     EXPECT_EQ(over.result.end, End::RaiseCap);
+}
+
+
+//==================================================================================================================================
+//  THE EARLY BOUND (user ruling 2026-12-13, "Allow it (Recommended)"; the production setting, kBeckeEarlyBound)
+//==================================================================================================================================
+namespace
+{
+BeckeMeshDistance FromTable(const std::map<int,double>& ang, std::set<int>* built=nullptr)
+{
+    return [=](const MeshParams& a, const MeshParams& b)
+    {
+        if (built) {built->insert(a.angularDegree); built->insert(b.angularDegree);}
+        auto e=[&](const MeshParams& m){return ang.at(m.angularDegree)+1e-12*std::pow(0.1, RadIndex(m.nRadial));};
+        return Outcome<ClimbDifference, ClimbRefusal>::Ok(ClimbDifference(std::fabs(e(a)-e(b))));
+    };
+}
+}
+
+//! LiCoO2-SHAPED: d1 (L53 vs L65) 1.84e-7 against a 4e-5 target, 2 rungs left (L77, L89): the bound 3 x 1.84e-7 = 5.5e-7 stays 70x under,
+//! so the axis stops at L65 -- no L77, no L89 built -- and the bound is named on the step.
+TEST(BeckeMeshClimb, EarlyBoundALiCoO2ShapedChainStopsAtL65WithNoLookPastBuilt)
+{
+    const qcMesh::BeckeLadderCalibration cal;
+    const std::map<int,double> ang={{29,1e-3},{35,5e-4},{41,2e-4},{47,1e-4},{53,6.0e-7},{65,4.16e-7},{77,2.31e-7},{89,3e-9}};
+    std::set<int> built;
+    const BeckeMeshClimb R=ClimbBeckeMesh(Rung(100,53), 4e-5, cal, FromTable(ang, &built), 0);
+    EXPECT_EQ(R.result.raises, 0);
+    EXPECT_EQ(R.Stop().angularDegree, 53);
+    EXPECT_EQ(built.count(77), 0u) << "no L77 reference";
+    EXPECT_EQ(built.count(89), 0u) << "no L89 reference";
+    ASSERT_FALSE(R.result.steps.empty());
+    const auto& s=R.result.steps.front();
+    ASSERT_EQ(s.axisName, "angular");
+    EXPECT_EQ(s.rungsLeft, 2);
+    EXPECT_NEAR(s.earlyBound, 3.0*1.84e-7, 1e-12);
+    EXPECT_FALSE(s.beyond.has_value());
+    EXPECT_EQ(R.result.end, End::Settled) << "settled by the bound (user ruling 2026-12-13): " << R.result.why;
+    EXPECT_EQ(ClimbStepRecord(s, {})["audit"], "earlyBound") << "the report tells a bound's verdict apart";
+}
+
+//! A SETTLED-BY-BOUND step and a SETTLED-BY-RATIO step read differently in the report (controller 2026-12-13): "audit" names how the rung
+//! was judged.  The ratio case: the look past finds a converging ratio before the bound could hold (d1 too large for it).
+TEST(BeckeMeshClimb, EarlyBoundASettledByBoundStepReadsApartFromASettledByRatioOne)
+{
+    const qcMesh::BeckeLadderCalibration cal;
+    const std::map<int,double> bound={{29,1e-3},{35,5e-4},{41,2e-4},{47,1e-4},{53,6.0e-7},{65,4.16e-7},{77,2.31e-7},{89,3e-9}};
+    const std::map<int,double> ratio={{29,1e-3},{35,5e-4},{41,2e-4},{47,1e-4},{53,1.2e-5},{65,2e-6},{77,4e-7},{89,8e-8}};   // d1 1e-5, 2 left: 3e-5 > 2e-5
+    const BeckeMeshClimb B=ClimbBeckeMesh(Rung(100,53), 4e-5, cal, FromTable(bound), 0);
+    const BeckeMeshClimb Rr=ClimbBeckeMesh(Rung(100,53), 2e-5, cal, FromTable(ratio), 0);
+    ASSERT_EQ(B.result.end, End::Settled);
+    ASSERT_EQ(Rr.result.end, End::Settled) << Rr.result.why;
+    EXPECT_EQ(ClimbStepRecord(B.result.steps.front(), {})["audit"], "earlyBound");
+    EXPECT_EQ(ClimbStepRecord(Rr.result.steps.front(), {})["audit"], "lookPast") << "settled on a measured ratio";
+    EXPECT_FALSE(ClimbStepRecord(Rr.result.steps.front(), {}).contains("earlyBound"));
+}
+
+//! NaF PBE-SHAPED (the plateau then jump, lane S 2026-12-03): L47 vs L53 reads 1.45e-5 under the 2e-5 target, but 1.45e-5 + 3 rungs x
+//! 1.45e-5 is far over it, so the bound does NOT fire: the axis looks past as before and does not settle on the plateau.
+TEST(BeckeMeshClimb, EarlyBoundANaFPlateauStillLooksPast)
+{
+    const qcMesh::BeckeLadderCalibration cal;
+    const std::map<int,double> ang={{29,4e-4},{35,2e-4},{41,9e-5},{47,3.1e-5},{53,1.65e-5},{65,1.5e-6},{77,3e-7},{89,6e-8}};
+    std::set<int> built;
+    const BeckeMeshClimb R=ClimbBeckeMesh(Rung(100,47), 2e-5, cal, FromTable(ang, &built), 0);
+    ASSERT_FALSE(R.result.steps.empty());
+    EXPECT_DOUBLE_EQ(R.result.steps.front().earlyBound, 0.0) << "the bound does not hold";
+    EXPECT_TRUE(R.result.steps.front().beyond.has_value()) << "it looked past";
+    EXPECT_GT(R.Stop().angularDegree, 47) << "not settled on the plateau";
+    EXPECT_LE(ang.at(R.Stop().angularDegree), 2e-5) << "where it stops meets the target, measured against L65";
+    EXPECT_EQ(R.result.end, End::Settled) << R.result.why;
+}
+
+//! A GROWING difference fails the bound: d1 4.6e-6 (L41 vs L47) with 4 rungs left (L53..L89) reads 4.6e-6 + 4 x 4.6e-6 = 2.3e-5 over a
+//! 2e-5 target, so it looks past -- and the look past sees the growth (d2 1.0e-5).
+TEST(BeckeMeshClimb, EarlyBoundAGrowingDifferenceFailsTheBound)
+{
+    const qcMesh::BeckeLadderCalibration cal;
+    const std::map<int,double> ang={{29,1e-3},{35,5e-4},{41,3.06e-5},{47,2.6e-5},{53,1.6e-5},{65,2e-6},{77,2e-7},{89,2e-8}};
+    const BeckeMeshClimb R=ClimbBeckeMesh(Rung(100,41), 2e-5, cal, FromTable(ang), 0);
+    ASSERT_FALSE(R.result.steps.empty());
+    EXPECT_DOUBLE_EQ(R.result.steps.front().earlyBound, 0.0);
+    EXPECT_TRUE(R.result.steps.front().beyond.has_value()) << "the growth (d2 1.0e-5 > d1 4.6e-6) is measured, not assumed away";
 }

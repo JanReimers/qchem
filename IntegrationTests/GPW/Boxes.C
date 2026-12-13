@@ -433,8 +433,10 @@ TEST(GPW_O2Box, Γ_Becke_Imp_M3_Pulay_PilotSizesTheRaster)
     // FOUR again since the default beckeEps 1e-7 (lane B 2026-12-10): the gather's tight P-set bound at eps 1e-6 (2026-12-08) had raised round
     // 0's angular tail estimate to 5.4e-7 (from 1.9e-7) and sent round 1's look-ahead one rung further (L47, five meshes); at 1e-7 the
     // partition's jumps fall back under the climb's differences and the pilot builds the four it did before.  Each distinct mesh once.
-    EXPECT_EQ(quadratures, 4u) << "the run's mesh, its two rungs and the angular look-ahead's, each built once over the 2 rounds";
-    EXPECT_EQ(phi, 4u) << "one block on each of the four point sets, built once";
+    // THREE since the early bound (user ruling 2026-12-13, "Allow it" / "Settled by the bound"): round 0's angular d1 (L29 vs L35, 1.7e-7)
+    // + its rungs left x d1 stays under the target, so the angular axis settles by the bound and the look-ahead mesh (L41) is never built.
+    EXPECT_EQ(quadratures, 3u) << "the run's mesh and its two rungs, each built once over the 2 rounds (the early bound needs no look-ahead)";
+    EXPECT_EQ(phi, 3u) << "one block on each of the three point sets, built once";
     EXPECT_EQ(cost.phiBuilds, phi) << "every table went through the run's stores";
     EXPECT_EQ(cost.retiredPhiStoresAlive, 0u) << "the pilot's end frees the rungs' tables";
     // 2026-11-02 (the density ball judged): the raster settles in round 1 as before, but the ball doubles in every round and the pilot's
@@ -508,8 +510,9 @@ TEST(GPW_O2Box, Γ_Becke_Imp_M3_Pulay_PilotRebuildsItsReferencesWhenRetentionSay
     ASSERT_EQ(cost.rounds, 2);
     // At the default beckeEps 1e-7 (lane B 2026-12-10) the confirming round carries the look-ahead again, as before the tight P-set bound
     // (at eps 1e-6 that bound's partition sent round 1 one rung further, L47: eight builds).
-    EXPECT_EQ(quadratures, 1u+2u*2u+1u) << "the run's points kept, each round's two rung meshes rebuilt, round 0's look-ahead once (the confirming rounds carry it)";
-    EXPECT_EQ(phi, 1u+2u*2u+1u);
+    // ... and since the early bound (user ruling 2026-12-13) round 0 builds no look-ahead at all: its bound settles the angular axis.
+    EXPECT_EQ(quadratures, 1u+2u*2u) << "the run's points kept, each round's two rung meshes rebuilt; no look-ahead (the early bound settles the axis)";
+    EXPECT_EQ(phi, 1u+2u*2u);
     EXPECT_EQ(cost.retiredPhiStoresAlive, 0u) << "a rebuilt reference's tables are freed with it";
     EXPECT_NEAR(R->Energy(), kO2PulayE, 1e-6) << "retention moves no number";
 }
