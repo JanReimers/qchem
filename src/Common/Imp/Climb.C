@@ -1,6 +1,7 @@
 // File: src/Common/Imp/Climb.C  The bodies of qchem.Climb (the interface says why one engine, and what is where).
 module qchem.Climb;
 import std.compat;
+import qchem.Reporting;
 
 namespace qchem
 {
@@ -217,7 +218,7 @@ struct Engine
             {
                 const ClimbAxis& axis=axes[a];
                 ClimbStep step;
-                step.rung=cur; step.axis=a; step.axisName=axis.name;
+                step.rung=cur; step.axis=a; step.axisName=axis.name; step.model=axis.model;
                 const bool seeded = seed && seed->axis==a && cur==start && readings[a].empty() && axis.model==ClimbTailModel::MeasuredRate;
                 double d=0.0, est=0.0;
                 if (seeded)
@@ -403,6 +404,42 @@ int Rank(End e)   // the PerAxis climb's end: the worst any axis met
     return 0;
 }
 } // namespace
+
+std::string NameOf(ClimbTailModel m)
+{
+    switch (m)
+    {
+        case ClimbTailModel::SingleDifference: return "SingleDifference";
+        case ClimbTailModel::ChainLookPast:    return "ChainLookPast";
+        case ClimbTailModel::MeasuredRate:     return "MeasuredRate";
+    }
+    return "?";
+}
+
+std::string NameOf(ClimbResult::End e)
+{
+    switch (e)
+    {
+        case End::Settled:    return "Settled";
+        case End::AxisEnd:    return "AxisEnd";
+        case End::RaiseCap:   return "RaiseCap";
+        case End::StatedOver: return "StatedOver";
+        case End::Refused:    return "Refused";
+        case End::RefusedRun: return "RefusedRun";
+    }
+    return "?";
+}
+
+report::json ClimbStepRecord(const ClimbStep& s, const std::function<std::string(const ClimbPoint&)>& name)
+{
+    report::json r={{"model", NameOf(s.model)}, {"roundoff", s.roundoff}, {"openAtEnd", s.openAtEnd}, {"measuredSum", s.measuredSum},
+                    {"carried", s.carried}, {"ratio", s.ratio}, {"below", s.below}, {"seeded", s.seeded}};
+    if (s.model==ClimbTailModel::MeasuredRate) {r["rate"]=s.rate; r["atRoundoff"]=s.atRoundoff;}
+    report::json skips=report::json::array();
+    for (const auto& k : s.skips) skips.push_back({{"rung", name ? name(k.rung) : std::string()}, {"why", k.why}});
+    r["skips"]=skips;
+    return r;
+}
 
 ClimbResult Climb(ClimbClient& client, const ClimbPoint& start, const ClimbRules& rules, const std::vector<ClimbStep>& carried,
                   const std::optional<ClimbSeed>& seed, const std::function<void(const ClimbStep&)>& onStep)

@@ -1026,11 +1026,13 @@ void MoleculeCalculation::PilotMesh(const SCFParams& params)
                              for (const auto& f : step.further) steps.back()["further"].push_back({{"mesh",MeshName(M(f.rung))},{"delivered",f.delivered},{"atRoundoff",f.atRoundoff}});}
             if (step.carried) {steps.back()["carried"]=true; steps.back()["r"]=step.ratio; if (!step.beyond) steps.back()["below"]=step.below;}
             if (step.openAtEnd) {steps.back()["openAtEnd"]=true; steps.back()["measuredSum"]=step.measuredSum;}
+            steps.back()["climb"]=ClimbStepRecord(step, [&](const ClimbPoint& p){return MeshName(M(p));});   // the one step schema (V-PILOT-CLIMB step 5)
         }
         const char* end = climb.end==ClimbResult::End::Settled ? "settled"
                         : climb.end==ClimbResult::End::AxisEnd ? "axisEnd" : "raiseCap";
         rpt::Set("round", round); rpt::Set("from", MeshName(itsSetup->quadratureMesh)); rpt::Set("to", MeshName(climbed.Stop()));
         rpt::Set("raises", climb.raises); rpt::Set("end", end); rpt::Set("steps", steps);
+        rpt::Set("climbEnd", NameOf(climb.end)); rpt::Set("climbRaises", climb.raises);
         if (climb.end==ClimbResult::End::AxisEnd) endWhy=climb.why;
         if (stated)
         {

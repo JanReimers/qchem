@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 import qchem.Climb;
+import qchem.Reporting;   // report::json: the step record
 
 using namespace qchem;
 
@@ -207,4 +208,22 @@ TEST(Climb, ABadArgumentThrows)
     EXPECT_THROW(Climb(c, {0, 0}, {.target=1e-5}), std::invalid_argument) << "a point per axis";
     LadderClient r=OneAxis(ClimbTailModel::MeasuredRate, 4, [](double){return 0.0;});
     EXPECT_THROW(Climb(r, {1}, {.target=1e-5, .rateMargin=2.5, .rateMinStep=1.2}), std::invalid_argument) << "never past one doubling";
+}
+
+//! THE ONE STEP SCHEMA (V-PILOT-CLIMB step 5): every pilot adds ClimbStepRecord under "climb" -- the same keys whatever the model, the rate
+//! and its roundoff only on a MeasuredRate axis, the skipped rungs spelled by the client.
+TEST(Climb, EveryStepRecordCarriesTheSameKeys)
+{
+    LadderClient c=OneAxis(ClimbTailModel::SingleDifference, 4, [](double r){return 1e-4*std::pow(0.1, r>=2 ? r-1 : std::min(r, 1.0));});
+    c.identity=[](const ClimbPoint& p){return std::to_string(p[0]==2.0 ? 1 : int(p[0]));};
+    const ClimbResult R=Climb(c, {1}, {.target=1e-3});
+    ASSERT_FALSE(R.steps.empty());
+    const auto j=ClimbStepRecord(R.steps[0], [&](const ClimbPoint& p){return c.Name(p);});
+    for (const char* k : {"model", "roundoff", "openAtEnd", "measuredSum", "carried", "ratio", "below", "seeded", "skips"})
+        EXPECT_TRUE(j.contains(k)) << k;
+    EXPECT_EQ(j["model"], "SingleDifference");
+    EXPECT_FALSE(j.contains("rate")) << "the rate is a MeasuredRate axis's";
+    ASSERT_EQ(j["skips"].size(), 1u);
+    EXPECT_EQ(j["skips"][0]["rung"], "2");
+    EXPECT_EQ(NameOf(R.end), "Settled");
 }
