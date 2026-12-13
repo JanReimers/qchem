@@ -312,11 +312,32 @@ public:
     virtual const qchem::BasisSet::Orbital_1E_IBS<double>* GetRealIBS(size_t) const override
     {if constexpr (std::is_same_v<T,dcmplx>) return itsR; else return nullptr;}
     virtual std::ostream& Write(std::ostream& os) const override {return os;}
+    //! The whole-basis S, T and V of a one-block basis are its block's own (keyed by its spatial symmetry, in its scalar's map).  A
+    //! test fake: S and T cache unguarded (one test thread), and V is not counted.
+    virtual const SpatialBlockedMatrix& GetOverlap() const override
+    {
+        if (!itsS) itsS=One([](const auto& b){return b.Overlap();});
+        return *itsS;
+    }
+    virtual const SpatialBlockedMatrix& GetKinetic() const override
+    {
+        if (!itsT) itsT=One([](const auto& b){return b.Kinetic();});
+        return *itsT;
+    }
+    virtual SpatialBlockedMatrix MakeNuclear(const Structure& st) const override {return One([&](const auto& b){return b.MakeNuclear(&st);});}
 protected:
     virtual const qchem::BasisSet::Orbital_1E_IBS<T>* GetIBS(size_t) const override {return itsB;}
 private:
+    template <class F> SpatialBlockedMatrix One(F&& f) const
+    {
+        SpatialBlockedMatrix M;
+        if (itsB) M.template Of<T>()[SpatialIrrep(itsB->GetSymt())]=f(*itsB);
+        else      M.template Of<double>()[SpatialIrrep(itsR->GetSymt())]=f(*itsR);
+        return M;
+    }
     const qchem::BasisSet::Orbital_1E_IBS<T>*      itsB=nullptr;
     const qchem::BasisSet::Orbital_1E_IBS<double>* itsR=nullptr;
+    mutable std::optional<SpatialBlockedMatrix>    itsS, itsT;
 };
 
 } // namespace qchem::tests::pw

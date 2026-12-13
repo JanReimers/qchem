@@ -129,10 +129,13 @@ class MolecularTermContext
 public:
     //! \a share: the run point's built quadrature and δ fits (\c MolecularXCShare), read when filled and filled when not; null = this
     //! context keeps its own.  The FACTORY checks a filled share against these inputs before it hands it here.
+    //! \a nuclear: the run point's one nuclear matrix (\c NuclearShare), handed to the \c Ven term; null = the term keeps its own.
     MolecularTermContext(const st_t& st, const rbs_t* bs, const qcMesh::MeshParams& mp, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry,
-                         std::shared_ptr<MolecularXCShare> share={});
+                         std::shared_ptr<MolecularXCShare> share={}, std::shared_ptr<NuclearShare> nuclear={});
     //! A run with NO nonlinear mesh (Hartree-Fock): only the mesh-free factories may ask it (the Auxiliary Coulomb fit); a mesh ask THROWS.
-    MolecularTermContext(const st_t& st, const rbs_t* bs);
+    MolecularTermContext(const st_t& st, const rbs_t* bs, std::shared_ptr<NuclearShare> nuclear={});
+    //! The point's nuclear share for the \c Ven term (null when the factory was handed none).
+    std::shared_ptr<NuclearShare> Nuclear() const {return itsNuclear;}
     const st_t&  St   () const [[clang::lifetimebound]] {return itsSt;}   //!< the structure every term is built for
     const rbs_t* Basis() const {return itsBs;}   //!< the orbital basis (the fits' factory)
     bool HasMesh() const {return itsMeshMaker!=nullptr;}
@@ -181,6 +184,7 @@ private:
     //! The quadrature, the δ fit on it, and a folded run's representatives with theirs (\c MolecularXCShare's members): never null on a
     //! context with a mesh -- the caller's share when it handed one, else this context's own.
     std::shared_ptr<MolecularXCShare>            itsShare;
+    std::shared_ptr<NuclearShare>                itsNuclear;   //!< the point's one nuclear matrix, for the Ven term; null = the term's own
 };
 
 

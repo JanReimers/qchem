@@ -101,11 +101,41 @@ protected:
     //! The concrete basis's ctor records the imposition it built its blocks under (V-BS-SYMMETRY S3).
     void SetImposition(std::shared_ptr<const Symmetry::SymmetryImposition> imp) {itsImposition=std::move(imp);}
 
+public:
+    //! \name tBasisSet's whole-basis one-electron matrices (rulings Q1/Q2/Q5 2026-12-13).  Bodies in Internal/Imp/BasisSetImp.C.
+    //!@{
+    //! Built once (a pure function of the basis: the lazy-cache rule), thread-safe (\c std::call_once).  Until the IBS faces become
+    //! Make-only (stage 3), each block is a SHARE of its block's own cached table, so S and T exist once in memory.
+    virtual const SpatialBlockedMatrix& GetOverlap() const override;
+    virtual const SpatialBlockedMatrix& GetKinetic() const override;
+    //! Built per block, NOT cached (Q2), and COUNTED against \a st's value (\c NuclearBuilds).
+    virtual SpatialBlockedMatrix MakeNuclear(const Structure& st) const override;
+    //!@}
+    //! How many times \c MakeNuclear was called for a structure with \a st's VALUE (its sites' Z and positions, compared exactly; never
+    //! its address).  A run asks once per (basis, structure): its health gates read this (UTCalculation, UTBasisSet).
+    size_t NuclearBuilds(const Structure& st) const;
+
+protected:
+
     friend class ::SlaterRadialIntegralTests;
     friend class ::DiracIntegralTests;
 
     std::vector<ibs_child_t> itsBasisSets;
 private:
+    //! The cached whole-basis S and T (rulings Q1/Q5): a pure function of this basis, built on first use and kept for its life.
+    mutable std::once_flag        itsOverlapOnce, itsKineticOnce;
+    mutable SpatialBlockedMatrix  itsOverlap, itsKinetic;
+    //! THE NUCLEAR BUILD COUNT (user ruling Q2, 2026-12-13: "make sure that basisSet.MakeNuclear does not accidentally get called many
+    //! time because of the some glitch in the client code"): per structure VALUE, the calls this basis answered.  A MEMBER, never a
+    //! static: it is this basis's own record, it dies with it, and nothing leaks between runs or threads.  Guarded by its mutex (a call
+    //! builds a whole-basis integral set, so the lock costs nothing beside it).
+    struct NuclearCalls
+    {
+        std::vector<std::pair<int,rvec3_t>> sites;   //!< the structure's value: (Z, R) per site, in site order
+        size_t                              calls=0;
+    };
+    mutable std::mutex                itsNuclearMutex;
+    mutable std::vector<NuclearCalls> itsNuclearCalls;
     std::shared_ptr<BasisCache> itsBlockCache=std::make_shared<BasisCache>();
     std::shared_ptr<const Symmetry::SymmetryImposition> itsImposition;   //!< nullptr = none (molecules / atoms today)
 };

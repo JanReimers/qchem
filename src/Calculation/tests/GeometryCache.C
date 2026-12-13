@@ -28,6 +28,7 @@ import qchem.Types;
 import qchem.BasisSet;
 import qchem.BasisSet.Orbital_DFT_IBS;
 import qchem.BasisSet.PairProjection;          // DensePairProjectionIntegrator: one dispatching contraction of the 3-centre record
+import qchem.BasisSet.Internal.BasisSetImp;     // NuclearBuilds: the point's basis's count (tests may cheat)
 using namespace qchem;
 
 //! What one geometry point holds, read through the point (a friend: the facade hands none of it out).
@@ -42,6 +43,11 @@ public:
     };
     //! The point's run blocks, as its restores pair them (\c StateBlocks is private): the saved-state key gate below reads them.
     static std::vector<StateBlock> Blocks(const MoleculeCalculation& c) {return c.StateBlocks(false);}
+    //! How many times the point's basis built its nuclear matrix for the point's structure (user ruling Q2, 2026-12-13: once).
+    static size_t NuclearBuilds(const MoleculeCalculation& c)
+    {
+        return dynamic_cast<const BasisSet::BasisSetImp<double>&>(*c.itsBasis).NuclearBuilds(*c.itsStructure);   // a cheat: the count
+    }
     static Snapshot Take(const MoleculeCalculation& c)
     {
         Snapshot s;
@@ -111,8 +117,12 @@ TEST(GeometryCache, AGeometryIterationBuildsANewCalculationAndNoCacheOutlivesIts
         R2.back().y+=0.05;   // one H moves 0.05 bohr: a geometry step
         ASSERT_TRUE(bool(pes.ConvergeAt(std::nullopt, R1)));
         s1=GeometryCacheTests::Take(*pes.Current());
+        // ONE NUCLEAR BUILD PER POINT (user ruling Q2, 2026-12-13; lane B's guard): a converged point's basis built V once, for its own
+        // structure -- the SCF's every refresh reads the Ven term's one copy, and the next point is a NEW basis that builds its own.
+        EXPECT_EQ(GeometryCacheTests::NuclearBuilds(*pes.Current()), 1u) << "step 1's basis built its nuclear matrix more than once";
         ASSERT_TRUE(bool(pes.ConvergeAt(std::nullopt, R2)));   // the SECOND iteration of one surface
         s2=GeometryCacheTests::Take(*pes.Current());
+        EXPECT_EQ(GeometryCacheTests::NuclearBuilds(*pes.Current()), 1u) << "step 2's NEW basis built its nuclear matrix more than once";
     }   // the surface and its points are gone before the cache is cleared (its Get hands out references)
     {
         MoleculeSession fresh(setup, scf);

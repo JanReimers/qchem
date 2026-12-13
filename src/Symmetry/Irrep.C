@@ -38,6 +38,26 @@ export struct Irrep
     static const size_t ms_max;                 //!< spin radix used to combine spin into \c SequenceIndex
 };
 
+//! \brief THE KEY OF A SPIN-FREE BLOCKED MATRIX: a basis block's SPATIAL symmetry alone (user ruling Q5, 2026-12-13, on lane B's
+//! BasisSet design note: "I agree with your recommendations for Q{4,5,6}").
+//!
+//! The overlap, kinetic and nuclear matrices do not depend on spin (the user, Q3: "the basis functions don't change with spin, so why
+//! Overlap() spin dependent?"), so they hold ONE block per spatial symmetry.  Keying them by \c Irrep(Spin::None, sym) would give them
+//! the same keys as an UNPOLARIZED density, and then nothing could tell "spin-free, meets every spin" from "unpolarized, meets only
+//! None".  As a key TYPE, spin-freeness is part of the matrix's type: \c tBlockedMatrix<T,SpatialIrrep> cannot be indexed by an
+//! \c Irrep at all, and the mixed \c Tr(D, S) is the one place a density block {ms, Γ} meets its spatial block Γ.  A per-block client
+//! indexes with its basis block's OWN symmetry (\c SpatialIrrep(ibs->GetSymt())), never by taking the spin off a density's irrep.
+//!
+//! Ordered by \c Symmetry::SequenceIndex (the symmetry, never the pointer: CLAUDE.md), as \c SymmetryOrder does for \c SymMap.
+export struct SpatialIrrep
+{
+    explicit SpatialIrrep(sym_t s);
+    size_t      SequenceIndex() const {return sym->SequenceIndex();}
+    std::string Label() const;                  //!< the spatial label, as \c Irrep::Label() prints it with no spin
+    friend bool operator<(const SpatialIrrep& a, const SpatialIrrep& b) {return a.SequenceIndex()<b.SequenceIndex();}
+    sym_t sym;                                  //!< spatial symmetry (polymorphic \c Symmetry handle, never null)
+};
+
 
 
 } // namespace qchem

@@ -39,6 +39,7 @@ add_executable(UTCalculation ../../Common/tests/gtestmain.C
     MeshAudit.C         # the molecular XC-mesh audit at a fixed D (GeometryOptimizationPlan §14.3)
     CacheKeyExactness.C # two geometries 3e-6 bohr apart, either order, one process: each its fresh energy (2026-11-12)
     GeometryCache.C     # a geometry iteration builds a new Calculation; no cache outlives its geometry (cache-ownership S2b)
+    NuclearBuildHealth.C   # a run builds its nuclear matrix once per (basis, structure): molecule, atom, solid (user ruling Q2 2026-12-13)
     PPFittedFunctional.C # PADE as a stated functional; the PP / functional match policy (user ruling 2026-11-12)
     RasterPilotXC.C     # the raster pilot's uniform-XC demand: the L0 and rho arms, replayed on MnO's rounds (lane A 2026-11-25)
     RasterPilotBall.C   # the raster pilot's density-ball climb rule, replayed on LiCoO2 / O2 / Mn2 / Li readings (lane B 2026-12-04)

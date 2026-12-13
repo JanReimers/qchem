@@ -10,6 +10,7 @@ import qchem.Fitting.CoulombOperator;         // Fitting::FirstOrderDensityFit (
 import qchem.ChargeDensity;
 import qchem.ChargeDensity.TransitionDensity;   // δD: the response face (LinearResponsePlan C1/H2)
 import qchem.Hamiltonian.Types;
+import qchem.Hamiltonian.XCQuadrature;          // NuclearShare (the point's one nuclear matrix, which Ven reads)
 import qchem.BasisSet.Orbital_PP_IBS;          // SpeciesRadialField / SpeciesProjectorSet_R (the real-space views the molecular PP terms quadrature)
 import qchem.Mesh;                             // qcMesh::MeshParams (the quadrature mesh spec)
 import qchem.BasisSet.ImplicitAngular_IBS;      // the radial/implicit-Y_lm capability (atomic KB route)
@@ -58,16 +59,25 @@ class Ven : public virtual rStatic_HT, private rStatic_HT_Imp
 {
 public:
     typedef std::shared_ptr<const Structure> st_t;
-    Ven(const st_t& st);
+    //! \a nuclear: the run point's one nuclear matrix (\c NuclearShare), read when filled and filled when not; null = this term keeps its own.
+    Ven(const st_t& st, std::shared_ptr<NuclearShare> nuclear={});
     virtual void          GetEnergy(EnergyBreakdown&,const rDM_CD* cd) const override;
     virtual std::ostream& Write    (std::ostream&) const override;
     // The force (GeometryOptimizationPlan §13.2; lane B): Imp/Ven_Forces.C.
     virtual std::string MissingGradient(const tbs_t<double>* bs, const Structure* st) const override;
     virtual void        AddForces(rvec3vec_t& F, const rDM_CD* D, const Structure* st) const override;
     virtual rvec3vec_t  Pullback(const robs_t* bs, const Spin& s, const hmat_t<double>& D, const Structure* st) const override;
+    //! A PURE READ of the whole-basis matrix \c BuildBlocks built: the block of \a bs's spatial symmetry.  THROWS before the build.
+    virtual ReadOnly<hmat_t<double>> GetMatrix(const robs_t* bs, const Spin&) const override;
+    //! THE ONE BUILD (user ruling Q2, 2026-12-13: "'The Ven term caches it.' yes"): the first call with the run's basis asks it for
+    //! the WHOLE nuclear matrix, once per SHARE (\c tBasisSet::MakeNuclear, which counts the call); later calls (every SCF refresh, and
+    //! every other Hamiltonian of the point on the same share) build nothing.  THROWS when the share was filled for another basis or
+    //! structure.  Here, not at construction: the basis-free \c Factory(Model,SpinGroup,st) builds this term with no basis to hand it.
+    virtual void BuildBlocks(const rbs_t* bs, const ρ*) const override;
 private:
-    virtual rsmat_t MakeMatrix(const robs_t*,const Spin&) const override;
+    virtual rsmat_t MakeMatrix(const robs_t*,const Spin&) const override;   //!< a copy of the block \c GetMatrix reads
     st_t theStructure;
+    std::shared_ptr<NuclearShare> itsNuclear;   //!< the one copy of the nuclear matrix (ruling 5 of 2026-11-12): never null
 };
 
 //###############################################################################

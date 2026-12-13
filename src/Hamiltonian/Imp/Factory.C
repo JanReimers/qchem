@@ -211,11 +211,12 @@ namespace qchem::Hamiltonian
     }
 
     rHamiltonian* Factory(SpinGroup p, const st_t& st, const XCFunctional& xc, const qcMesh::MeshParams& mp, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry, const rbs_t* bs,
-                          const CoulombFitSlot<double>& coulombFit, XCRoute fit, const CoulombRoute& coulomb, std::shared_ptr<MolecularXCShare> share)
+                          const CoulombFitSlot<double>& coulombFit, XCRoute fit, const CoulombRoute& coulomb, std::shared_ptr<MolecularXCShare> share,
+                          std::shared_ptr<NuclearShare> nuclear)
     {
         RequireAdmitted(*st,fit.fit,mp);
         RequireAdmitted(*st,coulomb,mp,fit.fit);
-        MolecularTermContext ctx(st, bs, mp, meshMaker, symmetry, CheckedShare(std::move(share), mp, meshMaker, symmetry));   // ONE per Hamiltonian: the XC quadrature + δ fit both terms share (P2)
+        MolecularTermContext ctx(st, bs, mp, meshMaker, symmetry, CheckedShare(std::move(share), mp, meshMaker, symmetry), std::move(nuclear));   // ONE per Hamiltonian: the XC quadrature + δ fit both terms share (P2)
         return new Ham_DFT(ctx, MakeXCChoice(xc), fit, coulomb, coulombFit, p);
     }
 
@@ -224,7 +225,8 @@ namespace qchem::Hamiltonian
     //! fit unstated is the model's own J, exact (the pre-2026-11-27 spelling of "nothing stated").  A δ or multipole Hartree puts ρ on a mesh, so the context then carries the one \a mp names (the policy layer
     //! refuses that pairing for now: an HF run sizes no mesh; the library builds it).
     static rHamiltonian* FactoryHF(SpinGroup p, const st_t& st, const qcMesh::MeshParams& mp, const qcMesh::MeshMaker& meshMaker,
-                                   const qcMesh::SymmetrySource& symmetry, const rbs_t* bs, const CoulombFitSlot<double>& coulombFit, CoulombRoute coulomb)
+                                   const qcMesh::SymmetrySource& symmetry, const rbs_t* bs, const CoulombFitSlot<double>& coulombFit, CoulombRoute coulomb,
+                                   std::shared_ptr<NuclearShare> nuclear)
     {
         RequireResolvedRoute(coulomb, "Hamiltonian::Factory (HF)");
         if (coulomb.route==HartreeRoute::Fit && coulomb.fit==CoulombFit::Auto) coulomb.route=HartreeRoute::Exact;
@@ -232,10 +234,10 @@ namespace qchem::Hamiltonian
         if (onMesh)
         {
             RequireAdmitted(*st,coulomb,mp,VxcFit::Delta);
-            MolecularTermContext ctx(st, bs, mp, meshMaker, symmetry);
+            MolecularTermContext ctx(st, bs, mp, meshMaker, symmetry, {}, std::move(nuclear));
             return new Ham_HF(ctx, coulomb, coulombFit, p);
         }
-        MolecularTermContext ctx(st, bs);
+        MolecularTermContext ctx(st, bs, std::move(nuclear));
         return new Ham_HF(ctx, coulomb, coulombFit, p);
     }
 
@@ -243,11 +245,12 @@ namespace qchem::Hamiltonian
     // delegate to the single build site above -- so the Model token never leaks past here, and the DFT
     // build logic is NOT duplicated between this and the XCFunctional resolver.
     rHamiltonian* Factory(Model m,SpinGroup p,const st_t& st, const qcMesh::MeshParams& mp, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry, const rbs_t* bs,
-                          const CoulombFitSlot<double>& coulombFit, double xalpha, XCRoute fit, const CoulombRoute& coulomb, std::shared_ptr<MolecularXCShare> share)
+                          const CoulombFitSlot<double>& coulombFit, double xalpha, XCRoute fit, const CoulombRoute& coulomb, std::shared_ptr<MolecularXCShare> share,
+                          std::shared_ptr<NuclearShare> nuclear)
     {
-        if (m==Model::HF) return FactoryHF(p, st, mp, meshMaker, symmetry, bs, coulombFit, coulomb);   // exact J, or RI-J HF
+        if (m==Model::HF) return FactoryHF(p, st, mp, meshMaker, symmetry, bs, coulombFit, coulomb, std::move(nuclear));   // exact J, or RI-J HF
         if (!IsDFT(m)) return Factory(m,p,st);                       // the other non-DFT models: mp/bs/xalpha unused
-        return Factory(p, st, ModelToXC(m,xalpha), mp, meshMaker, symmetry, bs, coulombFit, fit, coulomb, std::move(share));    // DFT: Model -> XCFunctional -> Hamiltonian
+        return Factory(p, st, ModelToXC(m,xalpha), mp, meshMaker, symmetry, bs, coulombFit, fit, coulomb, std::move(share), std::move(nuclear));    // DFT: Model -> XCFunctional -> Hamiltonian
     }
 
     // Convenience: the Slater-Xalpha functional by alpha alone.

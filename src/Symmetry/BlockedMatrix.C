@@ -8,6 +8,8 @@
 //
 // THE SHAPE (the ruling):
 //   - tBlockedMatrix<T>: one scalar's blocks, Irrep -> ReadOnly<hmat_t<T>>.  Irrep = {Spin ms, sym}, so spin is in the key.
+//   - tBlockedMatrix<T,SpatialIrrep>: the same, for a SPIN-FREE matrix (S, T, V: user rulings Q3/Q5 2026-12-13), one block per
+//     spatial symmetry; the mixed Tr(D, S) is the one place a spin-carrying block meets it.
 //   - The blocks are ReadOnly SHARES (V-CACHED-TABLE-RETURN): a cache's block enters with no copy, a fresh one moves in.  A block
 //     is never written in place; assigning through operator[] and the linear operators REBIND a block to new storage.
 //   - Whole-run questions are members or hidden friends (Tr(A,B), the Frobenius norm, the largest element): never a free
@@ -44,11 +46,12 @@ export namespace qchem
 //! irreps of different symmetry families (or k-points of different meshes) can share a key.  The matrix records its first block's
 //! \c Symmetry::IndexSpace() (shared by both maps of a \c BlockedMatrix), and a write or a lookup of an irrep from another space
 //! THROWS, naming both.  A stopgap until \c Irrep's own comparison carries the space.
-template <class T> class tBlockedMatrix
+template <class T, class K=Irrep> class tBlockedMatrix
 {
-    using map_t = std::map<Irrep, ReadOnly<hmat_t<T>>>;
+    using map_t = std::map<K, ReadOnly<hmat_t<T>>>;
 public:
     using block_t        = hmat_t<T>;
+    using key_t          = K;                     //!< \c Irrep (spin in the key) or \c SpatialIrrep (a spin-free matrix: S, T, V)
     using const_iterator = typename map_t::const_iterator;
     using value_type     = typename map_t::value_type;
 
@@ -74,13 +77,13 @@ public:
         size_t columns() const {return ReadOnly<block_t>(*this).columns();}
     private:
         friend class tBlockedMatrix;
-        BlockSlot(tBlockedMatrix& m, const Irrep& irr) : itsM(m), itsIrr(irr) {}
+        BlockSlot(tBlockedMatrix& m, const K& irr) : itsM(m), itsIrr(irr) {}
         tBlockedMatrix& itsM;
-        Irrep           itsIrr;
+        K               itsIrr;
     };
 
     //! \a irr's block, a share (one refcount increment).  THROWS, naming the irrep, if it is not held (or is from another index space).
-    ReadOnly<block_t> operator[](const Irrep& irr) const
+    ReadOnly<block_t> operator[](const K& irr) const
     {
         RequireSpaceOf(irr);
         auto i=itsBlocks.find(irr);
@@ -88,10 +91,10 @@ public:
         return i->second;
     }
     //! The slot for \a irr's block: assign to insert (absent) or rebind (present, same size).
-    BlockSlot operator[](const Irrep& irr) {return BlockSlot(*this, irr);}
+    BlockSlot operator[](const K& irr) {return BlockSlot(*this, irr);}
 
     //! THROWS for an irrep from another index space (asking about it is a broken invariant, not a "no").
-    bool   Has  (const Irrep& irr) const {RequireSpaceOf(irr); return itsBlocks.contains(irr);}
+    bool   Has  (const K& irr) const {RequireSpaceOf(irr); return itsBlocks.contains(irr);}
     size_t size ()                 const {return itsBlocks.size();}
     bool   empty()                 const {return itsBlocks.empty();}
     //! The index space of the blocks held (empty until the first block; a \c BlockedMatrix's other map counts).
@@ -162,14 +165,14 @@ public:
 
 protected:
     //! A \c BlockedMatrix answers whether its OTHER scalar's map holds \a irr (the one-map invariant); a lone tBlockedMatrix has none.
-    virtual bool HeldInTheOtherScalar(const Irrep&) const {return false;}
+    virtual bool HeldInTheOtherScalar(const K&) const {return false;}
     //! A \c BlockedMatrix answers its OTHER scalar's index space (one space across both maps); a lone tBlockedMatrix has none.
     virtual std::string OtherScalarsIndexSpace() const {return {};}
     const std::string& OwnIndexSpace() const {return itsIndexSpace;}
 
 private:
     //! THE ONE WRITE: insert \a irr's block (absent: any square size) or rebind it (present: the same size).
-    void Assign(const Irrep& irr, ReadOnly<block_t> b)
+    void Assign(const K& irr, ReadOnly<block_t> b)
     {
         RequireSpaceOf(irr);   // BEFORE the lookup: a colliding key from another family would otherwise rebind someone else's block
         if (b.rows()!=b.columns()) throw std::logic_error("tBlockedMatrix: block "+irr.Label()+" is not square");
@@ -184,7 +187,7 @@ private:
         itsBlocks.emplace(irr, std::move(b));
     }
     //! THROWS, naming both spaces, when \a irr counts in another index space than the blocks held (nothing held: any space).
-    void RequireSpaceOf(const Irrep& irr) const
+    void RequireSpaceOf(const K& irr) const
     {
         if (!irr.sym) throw std::logic_error("tBlockedMatrix: an irrep with no spatial symmetry");
         const std::string held=IndexSpace();
@@ -214,12 +217,12 @@ private:
 //! \c tBlockedMatrix<T> whose blocks are \c ReadOnly (the \c VecBuilder pattern; the ruling's "assembled by a builder").
 //!
 //! A missing irrep THROWS (no default insert), as does a repeated one: an accumulator writes only into blocks its owner created.
-template <class T> class tBlockedMatrixBuilder
+template <class T, class K=Irrep> class tBlockedMatrixBuilder
 {
 public:
     using block_t = hmat_t<T>;
     //! Add \a irr's block and return it for in-place work.  THROWS if \a irr is already held.
-    block_t& Insert(const Irrep& irr, block_t&& block)
+    block_t& Insert(const K& irr, block_t&& block)
     {
         RequireSpaceOf(irr);
         if (itsIndexSpace.empty()) itsIndexSpace=irr.sym->IndexSpace();
@@ -228,14 +231,14 @@ public:
         return i->second;
     }
     //! \a irr's block, writable.  THROWS, naming the irrep, if it is not held.
-    block_t& operator[](const Irrep& irr)
+    block_t& operator[](const K& irr)
     {
         RequireSpaceOf(irr);
         auto i=itsBlocks.find(irr);
         if (i==itsBlocks.end()) throw std::logic_error("tBlockedMatrixBuilder::operator[]: no block for irrep "+irr.Label());
         return i->second;
     }
-    bool   Has  (const Irrep& irr) const {return itsBlocks.contains(irr);}
+    bool   Has  (const K& irr) const {return itsBlocks.contains(irr);}
     size_t size ()                 const {return itsBlocks.size();}
     //! (Irrep, block) pairs in \c Irrep order; the blocks are writable (the assembly side).
     auto begin()       {return itsBlocks.begin();}
@@ -245,16 +248,16 @@ public:
     //! Scale every block in place.
     tBlockedMatrixBuilder& operator*=(double s) {for (auto& [irr, b] : itsBlocks) b*=s; return *this;}
     //! The finished blocks, each moved into \c ReadOnly storage (no element copied); the builder is left empty.
-    tBlockedMatrix<T> Freeze() &&
+    tBlockedMatrix<T,K> Freeze() &&
     {
-        tBlockedMatrix<T> out;
+        tBlockedMatrix<T,K> out;
         for (auto& [irr, b] : itsBlocks) out[irr]=std::move(b);
         itsBlocks.clear();
         return out;
     }
 private:
     //! The matrix's guard (one index space per builder), the same message.
-    void RequireSpaceOf(const Irrep& irr) const
+    void RequireSpaceOf(const K& irr) const
     {
         if (!irr.sym) throw std::logic_error("tBlockedMatrixBuilder: an irrep with no spatial symmetry");
         if (itsIndexSpace.empty()) return;
@@ -262,42 +265,64 @@ private:
             throw std::logic_error("tBlockedMatrixBuilder: irrep "+irr.Label()+" is from index space '"+sp+"' but this builder holds '"
                                    +itsIndexSpace+"' (Irrep keys from different spaces collide: CleanCode D-IRREP-INDEX-COLLIDE)");
     }
-    std::map<Irrep, block_t> itsBlocks;
+    std::map<K, block_t> itsBlocks;
     std::string              itsIndexSpace;   //!< the first block's Symmetry::IndexSpace() (empty: none yet)
 };
 
-//! \brief Both scalars' blocks of one run: real (\c hmat_t<double>) and complex (\c hmat_t<dcmplx>), an irrep in EXACTLY ONE map
+//! \brief Both scalars' blocks of one run: real (\c hmat_t<double>) and complex (\c hmat_t<dcmplx>), a key in EXACTLY ONE map
 //! (a solid's TRIM k blocks are real, its general k complex; a molecule's or an atom's are all real).
 //!
-//! A client takes the scalar's map it needs, \c Of<T>(), and reads or writes there (\c Of<double>()[irr]=block); a write refuses an
-//! irrep the other map holds.  Whole-run questions (\c Has, \c size, \c Tr, the norms) span both maps.
-class BlockedMatrix
-    : public tBlockedMatrix<double>
-    , public tBlockedMatrix<dcmplx>
+//! A client takes the scalar's map it needs, \c Of<T>(), and reads or writes there (\c Of<double>()[irr]=block); a write refuses a
+//! key the other map holds.  Whole-run questions (\c Has, \c size, \c Tr, the norms) span both maps.  Keyed by \c Irrep (spin in the
+//! key: \c BlockedMatrix, a density or a Fock matrix) or by \c SpatialIrrep (spin-free: \c SpatialBlockedMatrix, the basis's S, T, V).
+//! The member bodies are in Imp/BlockedMatrix.C, instantiated for both keys.
+template <class K> class BlockedMatrixOf
+    : public tBlockedMatrix<double,K>
+    , public tBlockedMatrix<dcmplx,K>
 {
 public:
-    BlockedMatrix() = default;
+    BlockedMatrixOf() = default;
 
-    template <class T> const tBlockedMatrix<T>& Of() const {return *this;}
-    template <class T>       tBlockedMatrix<T>& Of()       {return *this;}
+    template <class T> const tBlockedMatrix<T,K>& Of() const {return *this;}
+    template <class T>       tBlockedMatrix<T,K>& Of()       {return *this;}
 
-    bool   Has  (const Irrep& irr) const;
+    bool   Has  (const K& irr) const;
     size_t size () const;
     bool   empty() const;
     //! The real map of a run whose blocks are ALL real (a molecule's, an atom's): a copy shares every block.  THROWS if any is complex.
-    const tBlockedMatrix<double>& AllReal() const;
-    //! The irrep's block is real (THROWS if it is held in neither map).
-    bool   IsReal(const Irrep& irr) const;
+    const tBlockedMatrix<double,K>& AllReal() const;
+    //! The key's block is real (THROWS if it is held in neither map).
+    bool   IsReal(const K& irr) const;
     //! Σ over both maps; THROWS on a shape mismatch in either.
-    friend double Tr(const BlockedMatrix& a, const BlockedMatrix& b);
+    friend double Tr(const BlockedMatrixOf& a, const BlockedMatrixOf& b)
+    {
+        return Tr(a.template Of<double>(), b.template Of<double>())+Tr(a.template Of<dcmplx>(), b.template Of<dcmplx>());
+    }
     double SquaredNorm  () const;
     double FrobeniusNorm() const;
     double MaxAbs       () const;
 
 protected:
-    bool HeldInTheOtherScalar(const Irrep& irr) const override;
+    bool HeldInTheOtherScalar(const K& irr) const override;
     //! Each map asks for the other's space: one index space across both (whichever map got the first block).
     std::string OtherScalarsIndexSpace() const override;
 };
+
+extern template class BlockedMatrixOf<Irrep>;
+extern template class BlockedMatrixOf<SpatialIrrep>;
+
+//! A density- or Fock-shaped blocked matrix: spin in the key.
+using BlockedMatrix        = BlockedMatrixOf<Irrep>;
+//! A spin-free blocked matrix (the basis's overlap, kinetic, nuclear): one block per SPATIAL symmetry (user ruling Q5, 2026-12-13).
+using SpatialBlockedMatrix = BlockedMatrixOf<SpatialIrrep>;
+
+//! \name THE MIXED TRACE: where a spin-carrying matrix meets a spin-free one (user rulings Q3 and Q5, 2026-12-13)
+//! Σ over \a d's blocks {ms, Γ} of Tr(D_{ms,Γ} S_Γ): every spin channel of a spatial symmetry meets the SAME spin-free block, and this is
+//! the ONE place that matching happens (no client strips spin by hand).  THROWS when a block of \a d has no spatial block of \a s, or a
+//! different size, or when a block of \a s is met by no block of \a d (\a d does not cover the basis).  Bodies in Imp/BlockedMatrix.C.
+//!@{
+template <class T> double Tr(const tBlockedMatrix<T,Irrep>& d, const tBlockedMatrix<T,SpatialIrrep>& s);
+double Tr(const BlockedMatrix& d, const SpatialBlockedMatrix& s);
+//!@}
 
 } // namespace qchem

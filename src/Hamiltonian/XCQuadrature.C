@@ -11,6 +11,8 @@ export import qchem.Mesh.Recipe;         // qcMesh::MeshParams (the recipe a qua
 export import qchem.Mesh.Folded;         // qcMesh::FoldedMesh (the quadrature and its representatives)
 export import qchem.Mesh.Maker;          // qcMesh::MeshGeometry (the geometry a quadrature was built over)
 export import qchem.Symmetry.SymOp;      // Symmetry::SymOp (the symmetry source's mesh ops)
+export import qchem.Symmetry.BlockedMatrix;   // SpatialBlockedMatrix (the nuclear share's whole-basis V)
+export import qchem.Structure;           // Structure (the nuclear share's identity check)
 
 export namespace qchem::Hamiltonian
 {
@@ -46,6 +48,23 @@ export namespace qchem::Hamiltonian
         qcMesh::FoldedMesh                                  representatives;   //!< a folded run's one point per orbit (empty otherwise)
         std::shared_ptr<const BasisSet::FIT_SF_ABS<double>> repDelta;          //!< the δ fit on \c representatives
         std::string                                         owner;             //!< who made the share, for the report line of every later reader
+    };
+
+    //! \brief THE RUN POINT'S ONE NUCLEAR MATRIX, shared by every Hamiltonian the point builds (lane B 2026-12-13, BasisSet note stage 1;
+    //! controller, after the MakeNuclear guard found the repeats: "One nuclear share per point in MoleculeCalculation, the MolecularXCShare
+    //! pattern, handed to the run, seed and reference Hamiltonians").  The user's ruling Q2: "'The Ven term caches it.' yes ... make sure
+    //! that basisSet.MakeNuclear does not accidentally get called many time".  It was called once per Hamiltonian: H2O LDA dzvp built it 5
+    //! times (2 at the run root, 3 in the mesh pilot's references), a GeometryCache point 6 and 2; once each now.  Each \c Ven term
+    //! reads this share: the FIRST one asked fills it, inside its \c BuildBlocks (the refresh), and every later one reads it.
+    //! CACHE RULE: \c V is a pure function of (basis, structure), which a point never changes, so the share lives as long as the point.
+    //! A \c Ven handed a share filled for another basis or structure THROWS (identity checks only, never a key).  A \c Ven handed none keeps
+    //! its own (a unit test, the basis-free 1E and Dirac doors).  Thread-safe: \c once guards the fill.
+    struct NuclearShare
+    {
+        std::once_flag       once;               //!< guards the one fill
+        const rbs_t*         basis=nullptr;      //!< the basis \c V was built on (identity only, never a key)
+        const Structure*     structure=nullptr;  //!< the structure \c V was built for (identity only, never a key)
+        SpatialBlockedMatrix V;                  //!< the whole-basis nuclear matrix; empty until the first fill
     };
 
 } // namespace
