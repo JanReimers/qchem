@@ -129,7 +129,7 @@ template <class T> static ρ* UniformSeed(const BasisSet::tBasisSet<T>* bs, cons
             // them) while its ρ̃ was not -- one density, two symmetries (V-SYM-SEQUESTER-OPS).
             const auto* imp=bs->GetImposition();
             auto* comp=new tComposite_CD<dcmplx>(imp ? imp->DensityGroup() : nullptr);
-            comp->Insert(maker.Make<double>(D0, rb, irr), irr);
+            comp->Insert(maker.Make<double>(D0, rb, bs->GetOverlap().template Of<double>()[SpatialIrrep(rb->GetSymt())], irr), irr);
             return comp;
         }
     const tobs_t<T>* block = (*bs)[0];
@@ -137,7 +137,7 @@ template <class T> static ρ* UniformSeed(const BasisSet::tBasisSet<T>* bs, cons
     const int        N     = ec->GetN(irr);
     hmat_t<T> D0=blazem::zeroH<T>(n);
     for (size_t i=0;i<n;i++) D0(i,i)=T(double(N)/double(n));
-    return maker.Make<T>(D0, block, irr).release();
+    return maker.Make<T>(D0, block, bs->GetOverlap().template Of<T>()[SpatialIrrep(block->GetSymt())], irr).release();
 }
 
 //! One site of the molecular SAD superposition: its centre, its total radial density at its electron count with the amplitude scale

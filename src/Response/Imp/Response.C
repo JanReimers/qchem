@@ -103,7 +103,7 @@ template <class T> Reference MakeReference(const WaveFunction::tWaveFunction<T>&
 template Reference MakeReference<double>(const WaveFunction::tWaveFunction<double>&, const OccupationConfig&, Reservoirs, double);
 template Reference MakeReference<dcmplx>(const WaveFunction::tWaveFunction<dcmplx>&, const OccupationConfig&, Reservoirs, double);
 
-OrbitalImages MakeOrbitalImages(const Reference& ref, const WaveFunction::cWaveFunction& wf,
+OrbitalImages MakeOrbitalImages(const Reference& ref, const WaveFunction::cWaveFunction& wf, const SpatialBlockedMatrix& S,
                                 const std::vector<Symmetry::SymOp>& ops, double tol)
 {
     struct Block { rvec3_t k; Spin s; const ChargeDensity::tobs_t<dcmplx>* bs; const BasisSet::OrbitalImageSource* img;
@@ -119,7 +119,7 @@ OrbitalImages MakeOrbitalImages(const Reference& ref, const WaveFunction::cWaveF
             const auto* img=dynamic_cast<const BasisSet::OrbitalImageSource*>(os.GetBasisSet());   // abstract -> abstract
             if (!bs || !img) throw std::logic_error("Response::MakeOrbitalImages: a block basis that cannot image its orbitals");
             Block b{Symmetry::Lattice_3D::Getk(ir.sym), ir.ms, bs, img, Coefficients(os, bs->GetNumFunctions()),
-                    cmat_t(bs->Overlap().Ref()), rvec_t(os.GetNumOrbitals()), rvec_t(os.GetNumOrbitals())};
+                    cmat_t(S.Of<dcmplx>()[SpatialIrrep(bs->GetSymt())].Ref()), rvec_t(os.GetNumOrbitals()), rvec_t(os.GetNumOrbitals())};
             size_t i=0;
             for (const auto* o : os.Iterate()) {b.e[i]=o->GetEigenEnergy(); b.f[i]=o->GetOccupation()/o->GetDegeneracy(); i++;}
             blocks.push_back(std::move(b));
@@ -200,7 +200,7 @@ double EigenpairResidual(const WaveFunction::cWaveFunction& wf, Hamiltonian::cHa
     return worst;
 }
 
-template <class T> OrbitalFrame<T> MakeOrbitalFrame(const Reference& ref, const WaveFunction::tWaveFunction<T>& wf)
+template <class T> OrbitalFrame<T> MakeOrbitalFrame(const Reference& ref, const WaveFunction::tWaveFunction<T>& wf, const SpatialBlockedMatrix& S)
 {
     std::vector<FrameBlock<T>> blocks;
     ForEachBlock(wf, [&]<class U>(const Irrep& ir, const Orbitals::TOrbitals<U>& os)
@@ -213,13 +213,13 @@ template <class T> OrbitalFrame<T> MakeOrbitalFrame(const Reference& ref, const 
         {
             const auto* bs=dynamic_cast<const ChargeDensity::tobs_t<T>*>(os.GetBasisSet());
             if (!bs) throw std::logic_error("Response::MakeOrbitalFrame: an orbital block that is not an Orbital_1E_IBS");
-            blocks.push_back({ir, bs, Coefficients(os, bs->GetNumFunctions())});
+            blocks.push_back({ir, bs, Coefficients(os, bs->GetNumFunctions()), S.template Of<T>()[SpatialIrrep(bs->GetSymt())]});
         }
     });
     return OrbitalFrame<T>(ref, std::move(blocks));
 }
-template OrbitalFrame<double> MakeOrbitalFrame<double>(const Reference&, const WaveFunction::tWaveFunction<double>&);
-template OrbitalFrame<dcmplx> MakeOrbitalFrame<dcmplx>(const Reference&, const WaveFunction::tWaveFunction<dcmplx>&);
+template OrbitalFrame<double> MakeOrbitalFrame<double>(const Reference&, const WaveFunction::tWaveFunction<double>&, const SpatialBlockedMatrix&);
+template OrbitalFrame<dcmplx> MakeOrbitalFrame<dcmplx>(const Reference&, const WaveFunction::tWaveFunction<dcmplx>&, const SpatialBlockedMatrix&);
 
 template <class T> OperatorProbe MakeDipoleProbe(const Reference& ref, const OrbitalFrame<T>& frame,
                                                  const WaveFunction::tWaveFunction<T>& wf, const qcMesh::Mesh& mesh)

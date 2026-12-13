@@ -148,7 +148,7 @@ TEST(KerkerMix, APeriodicBlockDensitysGradientIsTheFiniteDifferenceOfItsValues)
         const double v=std::sin(0.3+1.3*i+0.7*j)/(1.0+0.1*(i+j));
         D(i,j)= i==j ? dcmplx(v) : dcmplx(v, std::cos(0.3+0.9*i-0.4*j)/(1.0+0.1*(i+j)));
     }
-    const PeriodicIrrepCD<dcmplx> cd(std::move(D), ftbs, Irrep());
+    const PeriodicIrrepCD<dcmplx> cd(std::move(D), ftbs, ReadOnly<hmat_t<dcmplx>>(ftbs->MakeOverlap()), Irrep());
     rvec3vec_t pts(10);
     for (size_t p=0; p<pts.size(); p++) pts[p]=rvec3_t(-4.0+1.37*p, 2.5-0.83*p, 0.21*p*p-3.0);
     EXPECT_GT(CheckGradientIsFD(cd, pts, "PeriodicIrrepCD<dcmplx> (PW block)"), 0.01) << "the derivatives probed are not trivially small";
@@ -225,7 +225,7 @@ TEST(MixerLineage, CompositeRefusesALeafPartner)
     const auto* ftbs = dynamic_cast<const BasisSet::Orbital_DFT_IBS<dcmplx>*>((*bs)[0]);
     ASSERT_TRUE(ftbs);
     const size_t n=ftbs->GetNumFunctions();
-    auto block=[&](const Irrep& q) {return std::make_unique<PeriodicIrrepCD<dcmplx>>(hmat_t<dcmplx>(n), ftbs, q);};
+    auto block=[&](const Irrep& q) {return std::make_unique<PeriodicIrrepCD<dcmplx>>(hmat_t<dcmplx>(n), ftbs, ReadOnly<hmat_t<dcmplx>>(ftbs->MakeOverlap()), q);};
     tComposite_CD<dcmplx> polK, other;
     polK .Insert(block(up), up); polK .Insert(block(dn), dn);
     other.Insert(block(up), up); other.Insert(block(dn), dn);
@@ -562,7 +562,7 @@ TEST(LinearMixer, ARetractionNeverShrinksTheStepBelowTheFloor)
     const auto* ftbs = dynamic_cast<const BasisSet::Orbital_DFT_IBS<dcmplx>*>((*bs)[0]);
     ASSERT_TRUE(ftbs);
     const size_t n=ftbs->GetNumFunctions();
-    auto density=[&]{auto c=std::make_unique<tComposite_CD<dcmplx>>(); c->Insert(std::make_unique<PeriodicIrrepCD<dcmplx>>(hmat_t<dcmplx>(n), ftbs, Irrep()), Irrep()); return c;};
+    auto density=[&]{auto c=std::make_unique<tComposite_CD<dcmplx>>(); c->Insert(std::make_unique<PeriodicIrrepCD<dcmplx>>(hmat_t<dcmplx>(n), ftbs, ReadOnly<hmat_t<dcmplx>>(ftbs->MakeOverlap()), Irrep()), Irrep()); return c;};
     auto relaxAfterRetractions=[&](double floor, int k)
     {
         auto m=LinearMixerFactory<dcmplx>(0.5, 1.0, floor);

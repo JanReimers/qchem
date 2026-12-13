@@ -106,8 +106,8 @@ struct Rig
     {
         using namespace qchem::ChargeDensity;
         auto cd=std::make_unique<tComposite_CD<dcmplx>>();
-        cd->Insert(std::unique_ptr<tDM_CD<dcmplx>>(new PeriodicIrrepCD<dcmplx>(SomeD<dcmplx>(cx->GetNumFunctions()), cx.get(), cx->GetIrrep(Spin::None))), cx->GetIrrep(Spin::None));
-        cd->Insert(std::unique_ptr<tDM_CD<double>>(new PeriodicIrrepCD<double>(SomeD<double>(re->GetNumFunctions()), re.get(), re->GetIrrep(Spin::None))), re->GetIrrep(Spin::None));
+        cd->Insert(std::unique_ptr<tDM_CD<dcmplx>>(new PeriodicIrrepCD<dcmplx>(SomeD<dcmplx>(cx->GetNumFunctions()), cx.get(), ReadOnly<hmat_t<dcmplx>>(cx->MakeOverlap()), cx->GetIrrep(Spin::None))), cx->GetIrrep(Spin::None));
+        cd->Insert(std::unique_ptr<tDM_CD<double>>(new PeriodicIrrepCD<double>(SomeD<double>(re->GetNumFunctions()), re.get(), ReadOnly<hmat_t<double>>(re->MakeOverlap()), re->GetIrrep(Spin::None))), re->GetIrrep(Spin::None));
         return cd;
     }
 };
@@ -234,8 +234,8 @@ TEST(DensityProjectionMemo, RhoTildeAndTheRawRasterFinishOneLevelCollocation)
     auto density=[&]
     {
         auto cd=std::make_unique<tComposite_CD<dcmplx>>();
-        cd->Insert(std::unique_ptr<tDM_CD<dcmplx>>(new PeriodicIrrepCD<dcmplx>(Dc, rig.cx.get(), rig.cx->GetIrrep(Spin::None))), rig.cx->GetIrrep(Spin::None));
-        cd->Insert(std::unique_ptr<tDM_CD<double>>(new PeriodicIrrepCD<double>(Dr, rig.re.get(), rig.re->GetIrrep(Spin::None))), rig.re->GetIrrep(Spin::None));
+        cd->Insert(std::unique_ptr<tDM_CD<dcmplx>>(new PeriodicIrrepCD<dcmplx>(Dc, rig.cx.get(), ReadOnly<hmat_t<dcmplx>>(rig.cx->MakeOverlap()), rig.cx->GetIrrep(Spin::None))), rig.cx->GetIrrep(Spin::None));
+        cd->Insert(std::unique_ptr<tDM_CD<double>>(new PeriodicIrrepCD<double>(Dr, rig.re.get(), ReadOnly<hmat_t<double>>(rig.re->MakeOverlap()), rig.re->GetIrrep(Spin::None))), rig.re->GetIrrep(Spin::None));
         return cd;
     };
     const std::vector<BasisSet::FoldBlockRef> refs{{nullptr, rig.cx.get()}, {rig.re.get(), nullptr}};
@@ -273,7 +273,7 @@ TEST(DensityProjectionMemo, RhoTildeAndTheRawRasterFinishOneLevelCollocation)
 
     // ONE block (the k-fold's case: one collocation of the summed density): the finish of the kept levels IS the direct answer, bit for bit.
     tComposite_CD<dcmplx> one;
-    one.Insert(std::unique_ptr<tDM_CD<dcmplx>>(new PeriodicIrrepCD<dcmplx>(Dc, rig.cx.get(), rig.cx->GetIrrep(Spin::None))), rig.cx->GetIrrep(Spin::None));
+    one.Insert(std::unique_ptr<tDM_CD<dcmplx>>(new PeriodicIrrepCD<dcmplx>(Dc, rig.cx.get(), ReadOnly<hmat_t<dcmplx>>(rig.cx->MakeOverlap()), rig.cx->GetIrrep(Spin::None))), rig.cx->GetIrrep(Spin::None));
     const ΔG_Map oneRho=one.Project(*rhoP).GMap(), direct=gc.apply(Dc);
     ASSERT_EQ(oneRho.size(), direct.size());
     for (const auto& [dm,v] : direct) { auto it=oneRho.find(dm); ASSERT_NE(it, oneRho.end()); EXPECT_EQ(it->second, v); }

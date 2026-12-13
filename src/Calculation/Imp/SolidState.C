@@ -249,8 +249,8 @@ RestoreDensity(const SavedState& st, const BasisSet::Complex_BS& bs, SpinGroup g
     auto cd=std::make_unique<tComposite_CD<dcmplx>>(bs.GetImposition() ? bs.GetImposition()->DensityGroup() : nullptr);
     for (const StateBlock& r : refs)
     {
-        if (r.real) cd->Insert(maker.Make<double>(std::as_const(D).Of<double>()[r.irrep].Ref(), r.real, r.irrep), r.irrep);
-        else        cd->Insert(maker.Make<dcmplx>(std::as_const(D).Of<dcmplx>()[r.irrep].Ref(), r.cplx, r.irrep), r.irrep);
+        if (r.real) cd->Insert(maker.Make<double>(std::as_const(D).Of<double>()[r.irrep].Ref(), r.real, r.Overlap<double>(), r.irrep), r.irrep);
+        else        cd->Insert(maker.Make<dcmplx>(std::as_const(D).Of<dcmplx>()[r.irrep].Ref(), r.cplx, r.Overlap<dcmplx>(), r.irrep), r.irrep);
     }
     return O::Ok(std::unique_ptr<cDM_CD>(std::move(cd)));
 }

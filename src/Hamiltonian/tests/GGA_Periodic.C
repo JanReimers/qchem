@@ -79,9 +79,9 @@ struct Rig
         using namespace qchem::ChargeDensity;
         auto cd=std::make_unique<tComposite_CD<dcmplx>>();
         if constexpr (std::is_same_v<U,dcmplx>)
-            cd->Insert(std::unique_ptr<tDM_CD<dcmplx>>(new PeriodicIrrepCD<dcmplx>(D, cx.get(), cx->GetIrrep(Spin::None))), cx->GetIrrep(Spin::None));
+            cd->Insert(std::unique_ptr<tDM_CD<dcmplx>>(new PeriodicIrrepCD<dcmplx>(D, cx.get(), ReadOnly<hmat_t<dcmplx>>(cx->MakeOverlap()), cx->GetIrrep(Spin::None))), cx->GetIrrep(Spin::None));
         else
-            cd->Insert(std::unique_ptr<tDM_CD<double>>(new PeriodicIrrepCD<double>(D, re.get(), re->GetIrrep(Spin::None))), re->GetIrrep(Spin::None));
+            cd->Insert(std::unique_ptr<tDM_CD<double>>(new PeriodicIrrepCD<double>(D, re.get(), ReadOnly<hmat_t<double>>(re->MakeOverlap()), re->GetIrrep(Spin::None))), re->GetIrrep(Spin::None));
         return cd;
     }
 };

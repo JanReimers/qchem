@@ -28,6 +28,7 @@ template <class T> struct FrameBlock
     Irrep                            irrep;
     const ChargeDensity::tobs_t<T>*  bs=nullptr;
     mat_t<T>                         C;
+    ReadOnly<hmat_t<T>>              S;   //!< the block's overlap, a share of the run's one cached S (handed on to each pair's ketS)
 };
 
 template <class T> class OrbitalFrame

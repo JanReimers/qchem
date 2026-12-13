@@ -20,7 +20,7 @@ template <class T> class TOrbitalsImp
 {
     typedef typename TOrbitals<T>::FillResult ds_t; //named-field fill result (V1.11)
 public:
-    TOrbitalsImp(const tobs_t<T>*, Spin s, const ChargeDensity::DensityMaker& maker);
+    TOrbitalsImp(const tobs_t<T>*, ReadOnly<hmat_t<T>> S, Spin s, const ChargeDensity::DensityMaker& maker);
     virtual ~TOrbitalsImp();
 
 
@@ -68,6 +68,7 @@ private:
     //! solve and the shared-reservoir fill pass through.  NaN until a Fermi fill runs (a cold fill has no μ).
     double            itsMu=std::numeric_limits<double>::quiet_NaN();
     const tobs_t<T>*  itsBasisSet;
+    ReadOnly<hmat_t<T>> itsS;   //!< the block's overlap: a share of the basis's one cached S, handed to every density MakeChargeDensity makes
     ChargeDensity::DensityMaker itsMaker;   //!< the run's density maker: MakeChargeDensity's route (its setup's, group E)
     std::vector<std::unique_ptr<Orbital>> itsOrbitals;
     Irrep         itsQNs;

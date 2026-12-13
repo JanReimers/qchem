@@ -392,7 +392,7 @@ Outcome<rmat_t,Response::ResponseFailure> MoleculeCalculation::StaticPolarizabil
     // not measured by this facade yet: NaN says so, and E1 then gates on the gap's sign only.
     const Response::Reference ref=Response::MakeReference(*wf, OccupationConfig{}, {.acrossK=true, .acrossSpin=false},
                                                           std::numeric_limits<double>::quiet_NaN());
-    const Response::OrbitalFrame<double> frame=Response::MakeOrbitalFrame(ref, *wf);
+    const Response::OrbitalFrame<double> frame=Response::MakeOrbitalFrame(ref, *wf, itsBasis->GetOverlap());
     const auto kernel=itsHam->MakeResponseKernel(itsBasis, itsDensity.get());
     const qcMesh::Mesh probeMesh=[&]{ qchem::report::Scope here("dipoleProbe");   // the mesh builder reports one level in
                                       return itsMeshMaker->Make(dipoleMesh); }();
@@ -527,7 +527,7 @@ std::unique_ptr<qchem::ChargeDensity::rDM_CD> MoleculeCalculation::MakeCarriedDe
             const Irrep irr=ibs->GetIrrep(s);
             if (!carry.D.Has(irr) || carry.D[irr].rows()!=ibs->GetNumFunctions())
                 throw std::logic_error("qchem::MoleculeCalculation: the carried density has no block for irrep "+irr.Label()+" of this point's basis");
-            cd->Insert(itsSetup->densityMaker.Make<double>(carry.D[irr].Ref(), ibs, irr), irr);
+            cd->Insert(itsSetup->densityMaker.Make<double>(carry.D[irr].Ref(), ibs, itsBasis->GetOverlap().Of<double>()[SpatialIrrep(ibs->GetSymt())], irr), irr);
             ++b;
         }
     if (b!=carry.D.size())

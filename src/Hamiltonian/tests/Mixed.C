@@ -98,7 +98,7 @@ struct Rig
     rTerm GGA() const {return rTerm::Of(new tVxc_DFT_GGA<double>(pbe, sampler, SpinGroup::UnPolarized));}
     std::unique_ptr<ChargeDensity::tDM_CD<double>> Density(const hmat_t<double>& D) const
     {
-        return std::unique_ptr<ChargeDensity::tDM_CD<double>>(ChargeDensity::IrrepCD_Factory<double>(D, block, bs->GetIrreps(Spin::None)[0], qchem::ChargeDensity::RhoRoute::PivotedCholesky));
+        return std::unique_ptr<ChargeDensity::tDM_CD<double>>(ChargeDensity::IrrepCD_Factory<double>(D, block, bs->GetOverlap().Of<double>()[SpatialIrrep(block->GetSymt())], bs->GetIrreps(Spin::None)[0], qchem::ChargeDensity::RhoRoute::PivotedCholesky));
     }
     //! A dynamic term's energy and its potential + energy blocks at \a cd, through the faces the Hamiltonian reads.
     struct Out { EnergyBreakdown e; hmat_t<double> V, E; };

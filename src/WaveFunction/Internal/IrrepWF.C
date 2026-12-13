@@ -32,7 +32,8 @@ using SCFAccelerators::tSCFIrrepAccelerator;
 template <class T> class tIrrepWF
 {
 public:
-    tIrrepWF(const tobs_t<T>*, LASolver<T>*, const Irrep& ,tSCFIrrepAccelerator<T>*, const ChargeDensity::DensityMaker& maker);
+    //! \a S: the block's overlap, a share of the basis's one cached S (\c tBasisSet::GetOverlap, user ruling Q1 2026-12-13).
+    tIrrepWF(const tobs_t<T>*, ReadOnly<hmat_t<T>> S, LASolver<T>*, const Irrep& ,tSCFIrrepAccelerator<T>*, const ChargeDensity::DensityMaker& maker);
     ~tIrrepWF();
 
     //! Read this block's Fock from the Hamiltonian AT the iteration's density (OOD V1.41) and feed (F, D') to the
@@ -68,7 +69,7 @@ public:
     rvec_t      Get_BS_Diagonal () const;
     //! Occupation-weighted Mulliken gross population per basis function (the basis-usage heat map, doc/GPWPlan1
     //! §1): delegate to the orbitals (which own D) with THIS irrep's AO overlap.  Sum = the irrep's electrons.
-    rvec_t      GetBasisPopulations() const {return itsOrbitals->GetBasisPopulations(itsBasisSet->Overlap().Ref());}
+    rvec_t      GetBasisPopulations() const {return itsOrbitals->GetBasisPopulations(itsS.Ref());}
     //! My block's function labels, when it names them (an abstract-to-abstract cross-cast to the opt-in face); none otherwise.
     std::optional<std::vector<BasisSet::FunctionLabel>> MakeFunctionLabels() const
     {
@@ -81,6 +82,7 @@ public:
     tIrrepWF(const tIrrepWF&);
 
     const tobs_t<T>*         itsBasisSet;
+    ReadOnly<hmat_t<T>>      itsS;        //!< the block's overlap (a share of the basis's one cached S)
     LASolver<T>*             itsLASolver;
     TOrbitals<T>*            itsOrbitals; //Owned
     Irrep                    itsIrrep;

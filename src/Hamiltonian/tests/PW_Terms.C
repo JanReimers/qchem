@@ -192,7 +192,7 @@ TEST(PW_Terms, PWDynamicTermsMatchBasis)
     hmat_t<dcmplx> D=blazem::zeroH<dcmplx>(n);     // Hermitian density matrix
     D(0,0)=1.0; D(0,1)=1.0; D(1,1)=1.0;            // sets D(1,0)=conj(D(0,1)) -> a non-uniform density
     Irrep irr=F.pw.GetIrrep(Spin::None);
-    qchem::ChargeDensity::PeriodicIrrepCD<dcmplx> cd(D, &F.pw, irr);
+    qchem::ChargeDensity::PeriodicIrrepCD<dcmplx> cd(D, &F.pw, ReadOnly<hmat_t<dcmplx>>(F.pw.MakeOverlap()), irr);
 
     // Hartree term matrix == basis Repulsion of the same density.
     std::unique_ptr<qchem::Hamiltonian::Vee_Fit<dcmplx>> h(NewPWHartree(F.pw));
@@ -233,7 +233,7 @@ TEST(PW_Terms, ItemK_RelCutoffDensifiesAndConvergesVxc)
     hmat_t<dcmplx> D=blazem::zeroH<dcmplx>(n);
     D(0,0)=1.0; D(0,1)=1.0; D(1,1)=1.0;                       // non-uniform => nonlinear v_xc aliases on a coarse grid
     Irrep irr=F.pw.GetIrrep(Spin::None);
-    qchem::ChargeDensity::PeriodicIrrepCD<dcmplx> cd(D, &F.pw, irr);
+    qchem::ChargeDensity::PeriodicIrrepCD<dcmplx> cd(D, &F.pw, ReadOnly<hmat_t<dcmplx>>(F.pw.MakeOverlap()), irr);
     auto dirac=std::make_shared<qchem::Hamiltonian::SlaterExchange>(2.0/3.0);
 
     auto vxcAt=[&](double relCutoff, size_t& nGfit)
@@ -291,7 +291,7 @@ TEST(PW_Terms, DynamicTermCacheFreshAcrossDensity)
 
     hmat_t<dcmplx> D1=blazem::zeroH<dcmplx>(n);  D1(0,0)=2.0;                            // uniform density
     hmat_t<dcmplx> D2=blazem::zeroH<dcmplx>(n);  D2(0,0)=1.0; D2(0,1)=1.0; D2(1,1)=1.0;  // modulated density
-    qchem::ChargeDensity::PeriodicIrrepCD<dcmplx> cd1(D1,&F.pw,irr), cd2(D2,&F.pw,irr);
+    qchem::ChargeDensity::PeriodicIrrepCD<dcmplx> cd1(D1,&F.pw, ReadOnly<hmat_t<dcmplx>>(F.pw.MakeOverlap()),irr), cd2(D2,&F.pw, ReadOnly<hmat_t<dcmplx>>(F.pw.MakeOverlap()),irr);
 
     std::unique_ptr<qchem::Hamiltonian::Vee_Fit<dcmplx>> hart(NewPWHartree(F.pw));
     qchem::Hamiltonian::cDynamic_HT* ht=hart.get();
@@ -333,7 +333,7 @@ TEST(PW_Terms, HartreeFromFourierMatchesPointwise)
     D(0,1)=dcmplx(0.10,0.05);
     D(0,2)=dcmplx(-0.07,0.02);
     D(1,2)=dcmplx(0.04,-0.06);
-    qchem::ChargeDensity::PeriodicIrrepCD<dcmplx> cd(D, &pw, irr);   // IS-A ScalarFunction rho(r)=phi^H D phi
+    qchem::ChargeDensity::PeriodicIrrepCD<dcmplx> cd(D, &pw, ReadOnly<hmat_t<dcmplx>>(pw.MakeOverlap()), irr);   // IS-A ScalarFunction rho(r)=phi^H D phi
 
     chmat_t VA=RepulsionField(pw, cd);                             // real-space: sample + ForwardDFT
     chmat_t VB=HartreeFromRhoTilde(pw, RhoTilde(pw, D));     // G-space: direct from D
@@ -365,7 +365,7 @@ TEST(PW_Terms, ThePPAndIonIonForcesAtFixedDAreTheirEnergysFiniteDifference)
     for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++)
         D(i,j)= i==j ? dcmplx(0.3+0.01*((7*i)%11),0.0) : dcmplx(0.02*((3*i+5*j)%7)-0.06, 0.015*((i+3*j)%5)-0.03);
     const Irrep irr=pw.GetIrrep(Spin::None);
-    const qchem::ChargeDensity::PeriodicIrrepCD<dcmplx> cd(D, &pw, irr);
+    const qchem::ChargeDensity::PeriodicIrrepCD<dcmplx> cd(D, &pw, ReadOnly<hmat_t<dcmplx>>(pw.MakeOverlap()), irr);
     const GTH_PP siPP=GetGTH("Si","LDA",4);
     const qchem::tests::pw::OneBlockBS<dcmplx> whole(&pw);
 
@@ -443,12 +443,12 @@ TEST(PW_Terms, TheXCMatrixIsItsEnergysDerivative)
     auto energy=[&](double s)
     {
         const hmat_t<dcmplx> Ds=D+s*Delta;
-        const qchem::ChargeDensity::PeriodicIrrepCD<dcmplx> cd(Ds, &pw, irr);
+        const qchem::ChargeDensity::PeriodicIrrepCD<dcmplx> cd(Ds, &pw, ReadOnly<hmat_t<dcmplx>>(pw.MakeOverlap()), irr);
         t->RefreshForDensity(static_cast<const qchem::ChargeDensity::ρ*>(&cd));
         EnergyBreakdown eb; t->GetEnergy(eb, &cd);
         return eb[key];
     };
-    const qchem::ChargeDensity::PeriodicIrrepCD<dcmplx> cd0(D, &pw, irr);
+    const qchem::ChargeDensity::PeriodicIrrepCD<dcmplx> cd0(D, &pw, ReadOnly<hmat_t<dcmplx>>(pw.MakeOverlap()), irr);
     RefreshTerm(*t, &cd0, &pw);
     const chmat_t H=t->GetMatrix(&pw, Spin::None, ChargeDensity::DensityID(&cd0)).Ref();
     double an=0.0, anT=0.0;
@@ -491,12 +491,12 @@ TEST(PW_Terms, TheBallAtBeckePointsIsItsEnergysDerivative)
     const auto s=qchem::ChargeDensity::MakeDensitySampler(fb, quad);
     auto energy=[&](double t)
     {
-        const qchem::ChargeDensity::PeriodicIrrepCD<dcmplx> cd(hmat_t<dcmplx>(D+t*Delta), &pw, irr);
+        const qchem::ChargeDensity::PeriodicIrrepCD<dcmplx> cd(hmat_t<dcmplx>(D+t*Delta), &pw, ReadOnly<hmat_t<dcmplx>>(pw.MakeOverlap()), irr);
         rvec_t e=s->Rho(&cd);
         for (auto& x : e) x*=x;
         return s->Integrate(e);
     };
-    const qchem::ChargeDensity::PeriodicIrrepCD<dcmplx> cd0(D, &pw, irr);
+    const qchem::ChargeDensity::PeriodicIrrepCD<dcmplx> cd0(D, &pw, ReadOnly<hmat_t<dcmplx>>(pw.MakeOverlap()), irr);
     rvec_t v=s->Rho(&cd0);
     v*=2.0;
     const chmat_t H=s->Matrix(&pw, v);

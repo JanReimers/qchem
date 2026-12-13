@@ -514,7 +514,7 @@ std::unique_ptr<qchem::ChargeDensity::rDM_CD> AtomCalculation::RestoredDensity()
             const Irrep irr=ibs->GetIrrep(s);
             if (!itsRestored.Has(irr) || itsRestored[irr].rows()!=ibs->GetNumFunctions())
                 throw std::logic_error("AtomCalculation: the restored density has no block for irrep "+irr.Label()+" of this basis");
-            cd->Insert(itsSetup->densityMaker.Make<double>(itsRestored[irr].Ref(), ibs, irr), irr);
+            cd->Insert(itsSetup->densityMaker.Make<double>(itsRestored[irr].Ref(), ibs, itsBasis->GetOverlap().Of<double>()[SpatialIrrep(ibs->GetSymt())], irr), irr);
             ++b;
         }
     if (b!=itsRestored.size()) throw std::logic_error("AtomCalculation: the restored density has more blocks than this basis");

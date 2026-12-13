@@ -92,7 +92,7 @@ OrbitalFrame<T>::ToAO(const BlockPairs& dD, std::shared_ptr<const Symmetry::Sele
                                    "(doc/LinearResponsePlan.md §3d Q8)");
         else
             A=M;                                   // q != 0: bra x ket, NOT Hermitian (its partner is the (k, k+q) pair)
-        out.push_back({bra.irrep, ket.irrep, bra.bs, ket.bs, A});
+        out.push_back({bra.irrep, ket.irrep, bra.bs, ket.bs, A, ket.S});
     }
     return ChargeDensity::AO_TransitionDensity_Factory<T>(std::move(out), std::move(rule));
 }
