@@ -82,3 +82,39 @@ U0, serial.
 
 The pair gather and the second collocation per iteration are the levers at CP2K's grids.  The grad-Phi tables and the Becke mesh build
 are the levers at our own grids.
+
+## The piloted run, at last (cloud day 23, 2026-12-12)
+
+- **The run.** Deck job `licoo2-ret` on the cpx62 box: 16 vCPU AMD EPYC Genoa, 30 GB RAM plus a 16 GB swapfile.
+  - Run at 8 threads, one run at a time.
+  - Commit 771689446 = lane-s-climb 2e10bc1e9 plus these decks.
+  - Records: `~/Code/qchem6-runs/cloud/20261212-184558/licoo2-ret/`.
+- **Why it now finishes.** Rule (A) holds the open angular chain at L53.  Under the RAM + swap ceiling, the L77 and L89 look-past
+  references are BUILT, with a Swaps WARN, instead of refusing the run.
+- **Memory.** Peak RSS 28.2 GB; memory.swap.peak 6.7 GB.
+
+| run (T8, wall) | wall | CPU | rounds | grids settled | E (Ha) | vs CP2K tight |
+|---|---|---|---|---|---|---|
+| U = 0 | **1950 s** | 7891 s | 3 | cutoffFactor 7.75, Becke 100/53, angular UNAUDITED (chain open at L89) | −185.0732020 | −2.0e-5, inside the 4e-5 target |
+| U = 3.32 eV | **1462 s** | 4174 s | 3 | cutoffFactor 7.75, Becke 100/53, SETTLED (round 1 carried a converging ratio) | −185.0063897 | (no CP2K +U at k) |
+
+**Pilot overhead against the run itself.**  These come from the run's own cost census, which tags each bucket with the phase it ran in.
+
+| | U = 0 | U = 3.32 eV |
+|---|---|---|
+| setup + the first SCF, at the entry grids (cutoffFactor 2): every bucket NOT tagged `pilot` | 236 s | 247 s |
+| the pilot (rounds 0-2: references, the Becke climb, the ball climb, the re-convergences at the raised grids) | 1714 s (88%) | 1215 s (83%) |
+| of which: the Becke climb's L77 + L89 look-past references | ~960 s (~320 s per round × 3) | ~320 s (round 0 only) |
+| of which: the SCF at the settled grids (the round-0 re-convergence, from the carried D) | ~159 s | |
+
+- **What is fair to compare.** VASP (20.2 s) and CP2K production (228 s) each run ONE serial SCF on grids the user chose.
+  - The closest qchem analogues are our serial run on the ε-settled grids with no pilot: 955 s (the table above).
+  - Here, at 8 threads, the SCF at the settled grids is ~159 s and setup plus the first SCF is 236 s.
+  - What the oracles do not do at all is pick their own grids from ε: that is the pilot's 1714 s.
+- **The pilot's largest waste is fixed on lane-s-opencarry** (controller 2026-12-12).
+  - U0's angular chain is OPEN at the ladder's end.  The engine re-formed only a converging carried chain, so each confirming round
+    rebuilt L77 and L89, ~640 s of rounds 1-2 and two of the three swap episodes.
+  - An open chain is now CARRIED: same rung pair, this round's d1 plus the carried d2..dk under the target.
+  - Release-on-demand frees the 7.8 GB of retained point sets before a climb reference that would swap.  The retained sets themselves
+    earn their keep: they are reused unbuilt in rounds 1 and 2.
+  - Expected U0 wall after both: ~1300 s.  To be re-measured on the next box day: wall and swap episodes.
