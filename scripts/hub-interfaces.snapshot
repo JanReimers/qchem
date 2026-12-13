@@ -538,9 +538,6 @@ namespace qchem::Hamiltonian {
         virtual rvec_t SiteMoments(const ρ*) const;
         virtual double DeltaRho(const ρ* in, const ρ* out) const=0;
         virtual std::string DeltaRhoLabel() const=0;
-        virtual std::unique_ptr<ACBN0Estimator> MakeACBN0Estimator() const;
-        virtual const HubbardChannels* GetHubbardChannels() const;
-        virtual HubbardUTarget* GetHubbardUTarget();
         virtual std::unique_ptr<ResponseKernel<T>> MakeResponseKernel(const tbs_t<T>* wholeBasis, const ρ* D0) const=0;
         virtual std::vector<std::string> MissingGradients(const tbs_t<T>* wholeBasis, const Structure* st) const=0;
         virtual rvec3vec_t MakeForces(const tbs_t<T>* wholeBasis, const tDM_CD<T>* D, const tDM_CD<T>* W, const Structure* st) const=0;
