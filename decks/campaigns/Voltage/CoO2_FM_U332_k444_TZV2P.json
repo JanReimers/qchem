@@ -1,0 +1,90 @@
+{
+ "structure": {
+  "name": "CoO2_O1",
+  "lattice": {
+   "vectors_bohr": [
+    [
+     5.3952716,
+     0,
+     0
+    ],
+    [
+     -2.6976358,
+     4.672442265916714,
+     0
+    ],
+    [
+     0,
+     0,
+     9.976532244782593
+    ]
+   ]
+  },
+  "atoms": [
+   {
+    "el": "Co",
+    "frac": [
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "el": "O",
+    "frac": [
+     0.3333333333333333,
+     0.6666666666666666,
+     0.1777963796
+    ]
+   },
+   {
+    "el": "O",
+    "frac": [
+     0.6666666666666666,
+     0.3333333333333333,
+     -0.1777963796
+    ]
+   }
+  ]
+ },
+ "model": "PBE",
+ "pp": "gth-pbe-valence",
+ "kmesh": [
+  4,
+  4,
+  4
+ ],
+ "basis": {
+  "data": "TZV2P_MOLOPT_PBE",
+  "angular": "spherical"
+ },
+ "spin": "Polarized",
+ "multiplicity": 2,
+ "spins": [
+  1,
+  0,
+  0
+ ],
+ "scf": {
+  "smearing": {
+   "kind": "fd",
+   "width": 0.0025
+  },
+  "NMaxIter": 200
+ },
+ "solid": {
+  "hubbard": [
+   {
+    "site": 0,
+    "l": 2,
+    "U_eV": 3.32
+   }
+  ],
+  "meshSymmetric": false
+ },
+ "state": {
+  "save": "auto"
+ },
+ "label": "CoO2 O1 FM PBE+U 3.32, imposed, k444 at QE's FM relax cell; voltage step, rung TZV2P (UZH TZV2P-MOLOPT-PBE-GTH).  QE k444 E -354.86241906 Ry (sigma->0 -354.86241883)",
+ "imposeSymmetry": true
+}

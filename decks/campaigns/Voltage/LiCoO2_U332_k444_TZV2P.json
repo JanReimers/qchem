@@ -1,0 +1,85 @@
+{
+ "structure": {
+  "name": "LiCoO2_R3m_QErelaxU332",
+  "lattice": {
+   "vectors_bohr": [
+    [
+     2.689490025796554,
+     -1.5527777833352039,
+     8.887594031091414
+    ],
+    [
+     0.0,
+     3.1055555760240297,
+     8.887594031091414
+    ],
+    [
+     -2.689490025796554,
+     -1.5527777833352039,
+     8.887594031091414
+    ]
+   ]
+  },
+  "atoms": [
+   {
+    "el": "Co",
+    "frac": [
+     0.5,
+     0.5,
+     0.5
+    ]
+   },
+   {
+    "el": "Li",
+    "frac": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   {
+    "el": "O",
+    "frac": [
+     0.2394548792,
+     0.2394548792,
+     0.2394548792
+    ]
+   },
+   {
+    "el": "O",
+    "frac": [
+     0.7605451208,
+     0.7605451208,
+     0.7605451208
+    ]
+   }
+  ]
+ },
+ "model": "PBE",
+ "pp": "gth-pbe-valence",
+ "kmesh": [
+  4,
+  4,
+  4
+ ],
+ "basis": {
+  "data": "TZV2P_MOLOPT_PBE",
+  "angular": "spherical"
+ },
+ "solid": {
+  "hubbard": [
+   {
+    "site": 0,
+    "l": 2,
+    "U_eV": 3.32
+   }
+  ],
+  "meshSymmetric": false
+ },
+ "label": "LiCoO2 R-3m PBE+U (U_Co3d 3.32 eV), NM, fixed occupations, imposed, k444, at QE's U=3.32 k666 vc-relax cell (~/Code/qe-runs/LiCoO2/vconv/lco_k4.in: QE k444 E -370.08003588 Ry, k8 -370.08063771 Ry).  Voltage step, rung TZV2P (UZH TZV2P-MOLOPT-PBE-GTH)",
+ "spin": "UnPolarized",
+ "imposeSymmetry": true,
+ "state": {
+  "save": "auto"
+ }
+}

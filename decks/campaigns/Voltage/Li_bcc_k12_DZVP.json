@@ -1,0 +1,58 @@
+{
+ "structure": {
+  "name": "Li_bcc_QErelax",
+  "lattice": {
+   "vectors_bohr": [
+    [
+     3.245147234498988,
+     3.245147234498988,
+     3.245147234498988
+    ],
+    [
+     -3.245147234498988,
+     3.245147234498988,
+     3.245147234498988
+    ],
+    [
+     -3.245147234498988,
+     -3.245147234498988,
+     3.245147234498988
+    ]
+   ]
+  },
+  "atoms": [
+   {
+    "el": "Li",
+    "frac": [
+     0,
+     0,
+     0
+    ]
+   }
+  ]
+ },
+ "model": "PBE",
+ "pp": "gth-pbe-valence",
+ "kmesh": [
+  12,
+  12,
+  12
+ ],
+ "basis": {
+  "data": "DZVP_MOLOPT_SR_PBE",
+  "angular": "spherical"
+ },
+ "spin": "UnPolarized",
+ "imposeSymmetry": true,
+ "scf": {
+  "smearing": {
+   "kind": "fd",
+   "width": 0.0025
+  },
+  "NMaxIter": 200
+ },
+ "state": {
+  "save": "auto"
+ },
+ "label": "Li bcc PBE, FD kT 0.0025 Ha (QE degauss 0.005 Ry, read at sigma->0), imposed, k12, at QE's relaxed cell (~/Code/qe-runs/D3/li_mv0.01_k24_vcr.out).  Voltage step, rung DZVP"
+}
