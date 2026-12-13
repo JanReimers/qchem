@@ -423,13 +423,16 @@ const char* why_name(qchem::RestartRefusal::Why w)
         case W::Kind:       return "kind";
         case W::Mismatch:   return "mismatch";
         case W::Realness:   return "realness";
+        case W::RunRefused: return "runRefused";   // the state is usable; a policy refused to build the run (r.policy names the row)
     }
     return "unknown";
 }
 
 nlohmann::ordered_json refusal_json(const qchem::RestartRefusal& r)
 {
-    return {{"refused", {{"why", why_name(r.why)}, {"details", r.details}}}};
+    nlohmann::ordered_json refused={{"why", why_name(r.why)}, {"details", r.details}};
+    if (!r.policy.empty()) refused["policy"]=r.policy;   // RunRefused: the refusing policy row's name
+    return {{"refused", refused}};
 }
 
 //! A facade's RestartedFrom as JSON: null for a fresh run.

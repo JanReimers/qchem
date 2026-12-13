@@ -102,7 +102,7 @@ public:
     //! A Bloch sum per AO keeps the AO's LMultiplet layout, so the molecular block's answer IS this block's.
     virtual std::vector<Symmetry::Molecule::AoLMultiplet> GetAoLMultiplets() const override
     {
-        const auto& src=RequireFace<BasisSet::AoLMultipletSource>(GPW_Evaluator::MolecularBlock(), "GPW_IBS", "its molecular block");
+        const auto& src=RequireFace<BasisSet::AoLMultipletSource>(GPW_Evaluator::MolecularBlock(), "GPW_IBS::MolecularBlock", "its molecular block");
         return src.GetAoLMultiplets();
     }
     //! \copydoc BasisSet::OrbitalImageSource::OrbitalImage
@@ -121,7 +121,7 @@ public:
     //! is the molecular block's integral, so forward -- the Bloch phase and the image sum are deliberately absent.
     virtual BasisSet::ERI4Block BareCoulomb(const std::vector<size_t>& cols) const override
     {
-        const auto& src=RequireFace<BasisSet::BareCoulombSource>(GPW_Evaluator::MolecularBlock(), "GPW_IBS", "its molecular block");
+        const auto& src=RequireFace<BasisSet::BareCoulombSource>(GPW_Evaluator::MolecularBlock(), "GPW_IBS::MolecularBlock", "its molecular block");
         return src.BareCoulomb(cols);
     }
     //! \copydoc BasisSet::AtomCentredOverlapSource::MakeAtomCentredOverlap
