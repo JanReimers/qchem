@@ -984,7 +984,7 @@ void MoleculeCalculation::PilotMesh(const SCFParams& params)
             return Outcome<ClimbDifference, ClimbRefusal>::Ok(ClimbDifference(worst, SumRoundoff(pointsAtMost(a), scale)+SumRoundoff(pointsAtMost(b), scale)));
         };
         const int cap = BeckePilotMaxRaises(BeckePilotRoleOf(stated), round);   // THE rule (qchem.BeckeMeshClimb), as the solid
-        climbBefore=ClimbBeckeMesh(itsSetup->quadratureMesh, target, cal, distance, cap, {}, climbBefore ? &*climbBefore : nullptr);   // a confirming round carries the ratios
+        climbBefore=ClimbBeckeMesh(itsSetup->quadratureMesh, target, cal, distance, cap, {}, climbBefore ? &*climbBefore : nullptr, {}, round);   // a confirming round carries the ratios
         const BeckeMeshClimb& climbed=*climbBefore;
         const ClimbResult& climb=climbed.result;
         auto M=[&](const ClimbPoint& p) -> const qcMesh::MeshParams& {return climbed.Mesh(p);};

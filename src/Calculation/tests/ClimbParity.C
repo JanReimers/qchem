@@ -258,9 +258,17 @@ TEST(ClimbParity, RandomBeckeLaddersClimbTheSame)
         };
         const int cap = u(rng)<0.25 ? 1 : 0;
         const auto r0=ExpectSameAsBecke("trial "+std::to_string(trial)+" round 0", start, target, cal, distOf(1.0), cap, ruleOn);
-        const auto r1=ExpectSameAsBecke("trial "+std::to_string(trial)+" round 1", r0.old.mesh, target, cal, distOf(1.0+0.1*(u(rng)-0.5)), 1, ruleOn,
-                                        r0.old.steps, r0.now.steps);
-        tally(r0.now); tally(r1.now);
+        tally(r0.now);
+        // A round-0 chain OPEN at its end is CARRIED by the engine (controller 2026-12-12) where the old loop re-measured it: that
+        // confirming round differs by design (AConfirmingRoundCarriesAnOpenChainAndBuildsNoLookPastReference), so it is not compared.
+        bool open0=false;
+        for (const auto& st : r0.now.steps) open0 = open0 || st.openAtEnd;
+        if (!open0)
+        {
+            const auto r1=ExpectSameAsBecke("trial "+std::to_string(trial)+" round 1", r0.old.mesh, target, cal, distOf(1.0+0.1*(u(rng)-0.5)), 1, ruleOn,
+                                            r0.old.steps, r0.now.steps);
+            tally(r1.now);
+        }
         if (::testing::Test::HasFailure()) break;   // one diverging trial is enough to read
     }
     for (const char* k : {"end 0", "end 1", "end 2", "missing rule", "open at end", "carried", "further", "look past at roundoff"})

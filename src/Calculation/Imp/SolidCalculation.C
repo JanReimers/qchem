@@ -289,6 +289,9 @@ struct SolidCalculation::Imp
     //! on the bytes held and the run's memory budget; a stated \a stated wins).  The run's own entry is never asked (always kept).
     void DecideReferenceRetention(const qchem::Hamiltonian::XCQuadrature* q, const std::string& name, qchem::policy::XCPointsRetention stated);
     void Retire(XCPoints& e);   //!< count \a e's builds into the run's totals and remember it (weakly) as retired
+    //! Retire every point set the registry holds but the run's own (the retained references): their bytes, freed once nothing else holds them.
+    double ReleaseRetainedXCPoints();
+    double RetainedXCPointsBytes() const;
     //! \brief THE RASTERS A BALL'S OWN LADDER DELIVERS (lane B 2026-12-11, item 2): the run's ladder rebuilt at \a ballScale x its density
     //! ball on the run's own resolved tolerances (the ladder alone: no basis block, no Hamiltonian), and the alias exponents it delivers.
     //! What a ball comparison's ONE raster must reach (\c BallPairRasters).
@@ -423,6 +426,27 @@ void SolidCalculation::Imp::Retire(XCPoints& e)
     retiredGradBuilds +=e.store->GradBuilds();
     retiredImageBuilds+=e.store->ImageBuilds();
     retiredPhiStores.push_back(e.store);
+}
+
+double SolidCalculation::Imp::RetainedXCPointsBytes() const
+{
+    double b=0.0;
+    for (const auto& e : xcPoints) if (e.quadrature!=xcQuadrature) b+=e.store->HeldBytes();
+    return b;
+}
+
+double SolidCalculation::Imp::ReleaseRetainedXCPoints()
+{
+    double freed=0.0;
+    std::vector<XCPoints> kept;
+    for (auto& e : xcPoints)
+    {
+        if (e.quadrature==xcQuadrature) { kept.push_back(std::move(e)); continue; }   // the run's own: never released
+        freed+=e.store->HeldBytes();
+        Retire(e);
+    }
+    xcPoints=std::move(kept);
+    return freed;
 }
 
 void SolidCalculation::Imp::RetireXCPoints(const qchem::Hamiltonian::XCQuadrature* keep)
@@ -2989,6 +3013,27 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
             auto ΔHat=[&](const qcMesh::MeshParams& m) -> const std::vector<hmat_t<dcmplx>>*
             {
                 if (auto it=ΔHof.find(key(m)); it!=ΔHof.end()) return &it->second;
+                {   // POLICY XCPointsReleasedForClimb: a climb reference that would run on the swap first takes the retained point sets' room
+                    const AuditFootprint f=EstimateAuditFootprint(SizeReference("Becke climb: "+BeckeName(m), itsImp->setup->opts.solid.tolerances, 1.0, &m),
+                                                                  itsImp->setup->opts.solid.auditFootprint);
+                    const ResourceRoom room=QueryResourceRoom(itsImp->setup->opts.solid.memorySources);
+                    const double retained=itsImp->RetainedXCPointsBytes();
+                    if (qchem::policy::ReleaseRetainedForClimb(f.estimate, room, retained))
+                    {
+                        const double swapBefore=ExpectSwap(f.estimate, room).bytes;
+                        const double freed=itsImp->ReleaseRetainedXCPoints();
+                        ResourceRoom after=room; after.ownBytes=std::max(0.0, room.ownBytes-freed);
+                        const double swapAfter=ExpectSwap(f.estimate, after).bytes;
+                        constexpr double GB=1073741824.0;
+                        const std::string why=std::format("the Becke climb's {} reference would swap {:.2f} GB beside {:.2f} GB of retained point sets; released, "
+                                                          "it swaps {:.2f} GB (the retained sets are a cache: rebuilt next round if room allows)",
+                                                          BeckeName(m), swapBefore/GB, freed/GB, swapAfter/GB);
+                        std::cout<<tag<<"round "<<round<<"  "<<why<<std::endl;
+                        policy::Report("XCPointsReleasedForClimb", "the retained XC point sets are released before the "+BeckeName(m)+" climb reference",
+                                       policy::Verdict::Choose, why, policy::Cost{.memoryBytes=freed},
+                                       report::json{{"freedBytes",freed},{"swapBeforeBytes",swapBefore},{"swapAfterBytes",swapAfter},{"estimateBytes",f.estimate}});
+                    }
+                }
                 if (auto r=AdmitReference(SizeReference("Becke climb: "+BeckeName(m), itsImp->setup->opts.solid.tolerances, 1.0, &m),
                                           "Becke climb, pilot round "+std::to_string(round), kPilotEscape))
                 {
@@ -3057,7 +3102,7 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
                 return why;
             };
             BeckeMeshClimb climbed=ClimbBeckeMesh(xcCur, xcTarget, itsImp->setup->opts.solid.beckeLadder, distance, cap, ruleOn,
-                                                  xcClimbBefore ? &*xcClimbBefore : nullptr, affordable);
+                                                  xcClimbBefore ? &*xcClimbBefore : nullptr, affordable, round);
             if (climbed.result.end==ClimbResult::End::Refused)
             {
                 std::cout<<tag<<"round "<<round<<"  REFUSED ON RESOURCES in the Becke climb: the pilot stops here, NOT SETTLED -- "<<climbRefusal->Summary()<<std::endl;

@@ -264,6 +264,16 @@ inline bool XCPointsRetentionPolicy(XCPointsRetention stated, const std::string&
     return keep;
 }
 
+//! \brief RELEASE ON DEMAND (controller 2026-12-12, measured on LiCoO2's day-23 box): the point sets retention KEPT across rounds are
+//! reused there (x + 8 + L65 and the ball x 2 reference, handed in "not rebuilt" in every later round), so they stay -- until a climb
+//! reference would otherwise RUN ON THE SWAP.  Then they are released first (a cache gives way to a measurement) and rebuilt next round if
+//! room allows.  LiCoO2 U0: L77 (estimate 19.7 GB) beside 7.8 GB retained in a 16.4 GB RAM room swapped 3.3 GB; released, it fits.  True
+//! when \a estimateBytes swaps in \a room and \a retainedBytes are held; the swap it leaves is ExpectSwap on the room plus them.
+inline bool ReleaseRetainedForClimb(double estimateBytes, const ResourceRoom& room, double retainedBytes)
+{
+    return retainedBytes>0.0 && ExpectSwap(estimateBytes, room).Swaps();
+}
+
 //! The door for a GGA: the same judgement on the 4x footprint (\c WithGradientTables), a stated value honoured as for an LDA.
 inline BasisSet::PhiRealizationChooser MakeGGAOrbitalTablesChooser(XCOrbitalTables stated)
 {

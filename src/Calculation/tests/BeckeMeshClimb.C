@@ -517,3 +517,42 @@ TEST(BeckeMeshClimb, ALookPastWhoseReferenceTheMachineCannotAffordEndsTheChainOp
     const BeckeMeshClimb tight=ClimbBeckeMesh(Rung(100,53), 1e-7, cal, d, 0, {}, nullptr, affordable);
     EXPECT_GT(tight.result.raises, 0);
 }
+
+//! AN OPEN CHAIN IS CARRIED (controller 2026-12-12; LiCoO2 U0 on the day-23 box rebuilt L77 and L89 in every confirming round, ~320 s
+//! each, to re-find a chain open at the ladder's end).  Round 0 finds L53's chain open at L89; the confirming round, at a D one
+//! re-convergence away, measures only d1 (L53 vs L65), carries d2 and d3, and ends OPEN again with no look-past reference built -- the
+//! WARN names the round that measured the chain.  A d1 that pushes the carried sum OVER the target looks past as before.
+TEST(BeckeMeshClimb, AConfirmingRoundCarriesAnOpenChainAndBuildsNoLookPastReference)
+{
+    const qcMesh::BeckeLadderCalibration cal;
+    auto distOf=[](double d1, std::set<int>* built)
+    {
+        return BeckeMeshDistance([=](const MeshParams& a, const MeshParams& b)
+        {
+            const std::map<std::pair<int,int>,double> angular={{{53,65},d1},{{65,77},1.85e-7},{{77,89},2.28e-7}};
+            if (built) {built->insert(a.angularDegree); built->insert(b.angularDegree);}
+            const double d = a.angularDegree!=b.angularDegree ? angular.at({a.angularDegree,b.angularDegree}) : 1.7e-7*std::pow(0.5, RadIndex(a.nRadial)-3);
+            return Outcome<ClimbDifference, ClimbRefusal>::Ok(ClimbDifference(d));
+        });
+    };
+    const BeckeMeshClimb R0=ClimbBeckeMesh(Rung(100,53), 4e-5, cal, distOf(1.84e-7, nullptr), 0, {}, nullptr, {}, 0);
+    ASSERT_EQ(R0.result.end, End::AxisEnd);
+    ASSERT_TRUE(R0.result.steps.front().openAtEnd);
+    std::set<int> built;
+    const BeckeMeshClimb R1=ClimbBeckeMesh(Rung(100,53), 4e-5, cal, distOf(1.848e-7, &built), 1, {}, &R0, {}, 1);
+    EXPECT_EQ(R1.result.end, End::AxisEnd);
+    EXPECT_EQ(R1.result.raises, 0);
+    ASSERT_FALSE(R1.result.steps.empty());
+    const auto& s=R1.result.steps.front();
+    EXPECT_TRUE(s.carried);
+    EXPECT_TRUE(s.openAtEnd);
+    EXPECT_EQ(s.openFrom, 0);
+    EXPECT_DOUBLE_EQ(s.measuredSum, 1.848e-7+1.85e-7+2.28e-7);
+    EXPECT_EQ(built.count(77), 0u) << "no look-past reference is built in the confirming round";
+    EXPECT_EQ(built.count(89), 0u);
+    EXPECT_NE(R1.result.why.find("open chain carried from round 0"), std::string::npos) << R1.result.why;
+    // d1 over the target with the carried sum: not carried, the axis is judged as a first measurement (over: raised once at a cap of 1)
+    const BeckeMeshClimb over=ClimbBeckeMesh(Rung(100,53), 1e-7, cal, distOf(1.5e-7, nullptr), 1, {}, &R0, {}, 1);
+    EXPECT_FALSE(over.result.steps.front().carried);
+    EXPECT_EQ(over.result.end, End::RaiseCap);
+}
