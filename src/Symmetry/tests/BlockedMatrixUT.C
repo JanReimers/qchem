@@ -3,6 +3,8 @@
 #include "gtest/gtest.h"
 import qchem.Symmetry.BlockedMatrix;
 import qchem.Symmetry.Factory;
+import qchem.Symmetry.Unit;                 // UnitQN: another family whose index collides with l = 1
+import qchem.Symmetry.Lattice_3D.BlochQN;   // k-points of two meshes
 import qchem.Blaze;
 import std.compat;
 using namespace qchem;
@@ -43,8 +45,8 @@ const Irrep d_up(Spin::Up,   Symmetry::YFactory(2));
 TEST(BlockedMatrix, SameSizeBlocksAreFoundByIrrepInEitherInsertionOrder)
 {
     tBlockedMatrix<double> a, b;
-    a.Insert(s_up, Block(3, 100.0)); a.Insert(p_up, Block(3, 200.0));
-    b.Insert(p_up, Block(3, 200.0)); b.Insert(s_up, Block(3, 100.0));
+    a[s_up]=Block(3, 100.0); a[p_up]=Block(3, 200.0);
+    b[p_up]=Block(3, 200.0); b[s_up]=Block(3, 100.0);
     for (const auto* m : {&a, &b})
     {
         EXPECT_EQ((*m)[s_up](0,0), 100.0);
@@ -59,23 +61,29 @@ TEST(BlockedMatrix, SameSizeBlocksAreFoundByIrrepInEitherInsertionOrder)
 TEST(BlockedMatrix, SpinIsInTheKey)
 {
     tBlockedMatrix<double> m;
-    m.Insert(s_up, Block(2, 1.0));
-    m.Insert(s_dn, Block(2, 2.0));   // the same spatial irrep, the other spin: a different block
+    m[s_up]=Block(2, 1.0);
+    m[s_dn]=Block(2, 2.0);   // the same spatial irrep, the other spin: a different block
     EXPECT_EQ(m.size(), 2u);
     EXPECT_EQ(m[s_up](0,0), 1.0);
     EXPECT_EQ(m[s_dn](0,0), 2.0);
 }
 
-TEST(BlockedMatrix, MissingAndRepeatedIrrepsThrow)
+TEST(BlockedMatrix, AReadOfAMissingIrrepOrASizeChangeThrowsAnAssignmentInsertsOrRebinds)
 {
     tBlockedMatrix<double> m;
-    m.Insert(s_up, Block(2, 1.0));
-    EXPECT_THROW(m[p_up], std::logic_error);                    // no default insert
-    EXPECT_THROW(m.Insert(s_up, Block(2, 9.0)), std::logic_error);
-    EXPECT_THROW(m.Replace(p_up, Block(2, 9.0)), std::logic_error);
-    EXPECT_THROW(m.Replace(s_up, Block(3, 9.0)), std::logic_error);   // a block's size is its basis block's
+    m[s_up]=Block(2, 1.0);                                      // absent: an insert, any size
+    const tBlockedMatrix<double>& c=m;
+    EXPECT_THROW(c[p_up], std::logic_error);                    // a READ never default-inserts
+    EXPECT_THROW((void)ReadOnly<hmat_t<double>>(m[p_up]), std::logic_error);   // nor does a read through the slot
     EXPECT_FALSE(m.Has(p_up));
-    EXPECT_EQ(m[s_up](0,0), 1.0);                               // nothing above changed it
+    const ReadOnly<hmat_t<double>> before=c[s_up];
+    m[s_up]=Block(2, 9.0);                                      // present, the same size: a rebind
+    EXPECT_EQ(c[s_up](0,0), 9.0);
+    EXPECT_EQ(before(0,0), 1.0);                                // the share taken before keeps the old block
+    EXPECT_THROW(m[s_up]=Block(3, 9.0), std::logic_error);      // a block's size is its basis block's
+    EXPECT_EQ(c[s_up].rows(), 2u);
+    m[p_up]=m[s_up];                                            // slot to slot: the SHARE is copied
+    EXPECT_TRUE(c[p_up].SharesStorageWith(c[s_up]));
 }
 
 // A cache's block enters as a SHARE (no copy), and a lookup hands out a share of the same storage.
@@ -83,19 +91,19 @@ TEST(BlockedMatrix, ACachedBlockIsSharedNotCopied)
 {
     auto cache=std::make_shared<const hmat_t<double>>(Block(4, 7.0));
     tBlockedMatrix<double> m;
-    m.Insert(p_up, ReadOnly<hmat_t<double>>(cache));
+    m[p_up]=ReadOnly<hmat_t<double>>(cache);
     const ReadOnly<hmat_t<double>> mine(cache);
-    EXPECT_TRUE(m[p_up].SharesStorageWith(mine));
+    EXPECT_TRUE(std::as_const(m)[p_up].SharesStorageWith(mine));
     const tBlockedMatrix<double> copy=m;   // a copy shares every block
     EXPECT_TRUE(copy[p_up].SharesStorageWith(mine));
 }
 
-// No operation writes a block in place: a share taken before += / Replace / *= keeps its old values.
-TEST(BlockedMatrix, LinearOperatorsAndReplaceRebindNeverWrite)
+// No operation writes a block in place: a share taken before += / a rebind / *= keeps its old values.
+TEST(BlockedMatrix, LinearOperatorsAndRebindsNeverWrite)
 {
     tBlockedMatrix<double> a, b;
-    a.Insert(s_up, Block(3, 1.0)); a.Insert(p_up, Block(2, 2.0));
-    b.Insert(p_up, Block(2, 5.0)); b.Insert(s_up, Block(3, 3.0));
+    a[s_up]=Block(3, 1.0); a[p_up]=Block(2, 2.0);
+    b[p_up]=Block(2, 5.0); b[s_up]=Block(3, 3.0);
     const ReadOnly<hmat_t<double>> before=a[s_up];
     const tBlockedMatrix<double> sum=a+b, diff=a-b, scaled=2.5*a;
     a+=b;
@@ -108,15 +116,15 @@ TEST(BlockedMatrix, LinearOperatorsAndReplaceRebindNeverWrite)
         EXPECT_EQ(a[s_up](i,j), x+y);
         EXPECT_EQ(before(i,j), x);   // the share taken before += still reads the old block
     }
-    a.Replace(s_up, Block(3, 0.0));
+    a[s_up]=Block(3, 0.0);
     EXPECT_EQ(a[s_up](0,0), 0.0);
     EXPECT_EQ(before(0,0), 1.0);
 
     tBlockedMatrix<double> other;
-    other.Insert(s_up, Block(3, 1.0)); other.Insert(d_up, Block(2, 2.0));   // a different irrep set
+    other[s_up]=Block(3, 1.0); other[d_up]=Block(2, 2.0);   // a different irrep set
     EXPECT_THROW(a+=other, std::logic_error);
     tBlockedMatrix<double> resized;
-    resized.Insert(s_up, Block(3, 1.0)); resized.Insert(p_up, Block(3, 2.0));   // same irreps, a different size
+    resized[s_up]=Block(3, 1.0); resized[p_up]=Block(3, 2.0);   // same irreps, a different size
     EXPECT_THROW(a+=resized, std::logic_error);
     EXPECT_THROW((void)Tr(a, resized), std::logic_error);
 }
@@ -125,14 +133,14 @@ TEST(BlockedMatrix, LinearOperatorsAndReplaceRebindNeverWrite)
 TEST(BlockedMatrix, TraceAndNormsAreTheBlockSums)
 {
     tBlockedMatrix<double> a, b;
-    a.Insert(s_up, Block(3, 0.1)); a.Insert(p_up, Block(4, -0.2));
-    b.Insert(s_up, Block(3, 0.7)); b.Insert(p_up, Block(4, 0.3));
+    a[s_up]=Block(3, 0.1); a[p_up]=Block(4, -0.2);
+    b[s_up]=Block(3, 0.7); b[p_up]=Block(4, 0.3);
     const double want=DenseTr(Block(3, 0.1), Block(3, 0.7))+DenseTr(Block(4, -0.2), Block(4, 0.3));
     EXPECT_NEAR(Tr(a, b), want, 1e-12*std::abs(want));
 
     tBlockedMatrix<dcmplx> c, d;
-    c.Insert(s_up, CBlock(3, 0.1)); c.Insert(p_up, CBlock(4, -0.2));
-    d.Insert(s_up, CBlock(3, 0.7)); d.Insert(p_up, CBlock(4, 0.3));
+    c[s_up]=CBlock(3, 0.1); c[p_up]=CBlock(4, -0.2);
+    d[s_up]=CBlock(3, 0.7); d[p_up]=CBlock(4, 0.3);
     const double cwant=DenseTr(CBlock(3, 0.1), CBlock(3, 0.7))+DenseTr(CBlock(4, -0.2), CBlock(4, 0.3));
     EXPECT_NEAR(Tr(c, d), cwant, 1e-12*std::abs(cwant));
 
@@ -149,23 +157,23 @@ TEST(BlockedMatrix, TraceAndNormsAreTheBlockSums)
 TEST(BlockedMatrix, AnIrrepLivesInExactlyOneScalarsMap)
 {
     BlockedMatrix m;
-    m.Insert(s_up, Block(2, 1.0));
-    m.Insert(p_up, CBlock(3, 2.0));
+    m.Of<double>()[s_up]=Block(2, 1.0);
+    m.Of<dcmplx>()[p_up]=CBlock(3, 2.0);
     EXPECT_EQ(m.size(), 2u);
     EXPECT_TRUE(m.Has(s_up));
     EXPECT_TRUE(m.Has(p_up));
     EXPECT_TRUE(m.IsReal(s_up));
     EXPECT_FALSE(m.IsReal(p_up));
     EXPECT_THROW((void)m.IsReal(d_up), std::logic_error);
-    EXPECT_THROW(m.Insert(s_up, CBlock(2, 9.0)), std::logic_error);
-    EXPECT_THROW(m.Insert(p_up, Block(3, 9.0)), std::logic_error);
+    EXPECT_THROW(m.Of<dcmplx>()[s_up]=CBlock(2, 9.0), std::logic_error);   // held in the real map
+    EXPECT_THROW(m.Of<double>()[p_up]=Block(3, 9.0), std::logic_error);     // held in the complex map
     tBlockedMatrix<double>& real=m.Of<double>();   // a templated client's view: the invariant still holds
-    EXPECT_THROW(real.Insert(p_up, Block(3, 9.0)), std::logic_error);
+    EXPECT_THROW(real[p_up]=Block(3, 9.0), std::logic_error);
     EXPECT_EQ(m.Of<dcmplx>()[p_up](0,1), CBlock(3, 2.0)(0,1));
 
     BlockedMatrix n;
-    n.Insert(s_up, Block(2, 3.0));
-    n.Insert(p_up, CBlock(3, -1.0));
+    n.Of<double>()[s_up]=Block(2, 3.0);
+    n.Of<dcmplx>()[p_up]=CBlock(3, -1.0);
     const double want=DenseTr(Block(2, 1.0), Block(2, 3.0))+DenseTr(CBlock(3, 2.0), CBlock(3, -1.0));
     EXPECT_NEAR(Tr(m, n), want, 1e-12*std::abs(want));
     EXPECT_NEAR(m.SquaredNorm(), m.Of<double>().SquaredNorm()+m.Of<dcmplx>().SquaredNorm(), 0.0);
@@ -189,4 +197,83 @@ TEST(BlockedMatrix, ABuilderAccumulatesByIrrepAndFreezes)
     EXPECT_EQ(m[s_up](1,0), 6.0);
     EXPECT_EQ(m[p_up](1,1), 6.0);
     EXPECT_EQ(m[s_up](0,0), 0.0);
+}
+
+// A RANGE of (Irrep, ReadOnly block) pairs in Irrep order (step B2, the user 2026-12-12: "could this whole thing be a range?").
+static_assert(std::ranges::range<tBlockedMatrix<double>>);
+static_assert(std::ranges::range<const tBlockedMatrix<dcmplx>>);
+TEST(BlockedMatrix, ItIsARangeOfIrrepBlockPairsInIrrepOrder)
+{
+    tBlockedMatrix<double> m;
+    m[d_up]=Block(1, 3.0); m[s_up]=Block(3, 1.0); m[p_up]=Block(2, 2.0);   // inserted out of order
+    std::vector<size_t> sizes;
+    for (const auto& [irr, b] : m) { EXPECT_EQ(b(0,0), m[irr](0,0)); sizes.push_back(b.rows()); }
+    EXPECT_EQ(sizes, (std::vector<size_t>{3, 2, 1}));            // Irrep order: s, p, d
+    std::vector<size_t> keyed;
+    for (const Irrep& irr : std::views::keys(m)) keyed.push_back(irr.SequenceIndex());
+    std::vector<size_t> named;
+    for (const Irrep& irr : m.Irreps()) named.push_back(irr.SequenceIndex());
+    EXPECT_EQ(keyed, named);
+    EXPECT_TRUE(std::ranges::is_sorted(keyed));
+    double corner=0.0;
+    for (const auto& b : std::views::values(m)) corner+=b(0,0);
+    EXPECT_EQ(corner, 6.0);
+    tBlockedMatrixBuilder<double> w;                             // the builder's walk writes
+    w.Insert(s_up, blazem::zeroH<double>(2));
+    for (auto& [irr, b] : w) b(0,0)=7.0;
+    EXPECT_EQ(std::move(w).Freeze()[s_up](0,0), 7.0);
+}
+
+// ONE INDEX SPACE PER MATRIX (step B2 guard; CleanCode D-IRREP-INDEX-COLLIDE): Irrep compares SequenceIndex alone, so UnitQN's 1
+// and the atom's l = 1 are ONE key, and a k-point's index depends on its mesh.  Every write and read from another space throws.
+TEST(BlockedMatrix, AnIrrepFromAnotherFamilyOrMeshThrows)
+{
+    const Irrep unit(Spin::Up, std::make_shared<const UnitQN>());
+    ASSERT_FALSE(unit<p_up || p_up<unit);                         // the collision the guard exists for: one key, two families
+    tBlockedMatrix<double> m;
+    m[p_up]=Block(2, 1.0);
+    EXPECT_THROW(m[unit]=Block(2, 9.0), std::logic_error);        // would silently REBIND p's block
+    EXPECT_THROW(std::as_const(m)[unit], std::logic_error);       // would silently READ p's block
+    EXPECT_THROW((void)m.Has(unit), std::logic_error);
+    EXPECT_EQ(std::as_const(m)[p_up](0,0), 1.0);
+    const Irrep p_m1(Spin::Up, Symmetry::YFactory(1, {-1}));     // Ylm beside Yl: ONE space by design (an open-shell atom has both)
+    m[p_m1]=Block(1, 2.0);
+    EXPECT_EQ(m.size(), 2u);
+    BlockedMatrix both;                                           // one space across both scalars' maps
+    both.Of<dcmplx>()[p_up]=CBlock(2, 1.0);
+    EXPECT_THROW(both.Of<double>()[unit]=Block(2, 9.0), std::logic_error);
+    tBlockedMatrixBuilder<double> w;
+    w.Insert(p_up, blazem::zeroH<double>(2));
+    EXPECT_THROW(w.Insert(unit, blazem::zeroH<double>(2)), std::logic_error);
+    EXPECT_THROW(w[unit], std::logic_error);
+
+    const Irrep k222(Spin::Up, std::make_shared<const Symmetry::Lattice_3D::BlochQN>(ivec3_t(2,2,2), ivec3_t(0,0,0)));
+    const Irrep k444(Spin::Up, std::make_shared<const Symmetry::Lattice_3D::BlochQN>(ivec3_t(4,4,4), ivec3_t(1,0,0)));
+    const Irrep k222b(Spin::Up, std::make_shared<const Symmetry::Lattice_3D::BlochQN>(ivec3_t(2,2,2), ivec3_t(1,0,0)));
+    tBlockedMatrix<dcmplx> k;
+    k[k222]=CBlock(2, 1.0);
+    k[k222b]=CBlock(2, 2.0);                                      // the same mesh: fine
+    EXPECT_THROW(k[k444]=CBlock(2, 9.0), std::logic_error);       // another mesh
+    EXPECT_EQ(k.size(), 2u);
+}
+
+// TOOLCHAIN CANARY (user 2026-12-12: "Have lane B check enumerate under modules too.  We should start using these more as we add
+// code."): the C++23 standard views new code is to prefer -- zip, enumerate, keys/values -- compile and run under our libc++
+// `import std` module build.  A toolchain bump that breaks one goes red here, not in a library.
+TEST(StdViews, ZipEnumerateKeysValuesWorkUnderTheModuleBuild)
+{
+    const std::vector<int>    a{1, 2, 3};
+    const std::vector<double> b{0.5, 1.5, 2.5};
+    double dot=0.0;
+    for (const auto& [x, y] : std::views::zip(a, b)) dot+=x*y;
+    EXPECT_EQ(dot, 0.5+3.0+7.5);
+    std::vector<std::ptrdiff_t> where;
+    for (const auto& [i, x] : std::views::enumerate(b)) { EXPECT_EQ(x, b[size_t(i)]); where.push_back(i); }
+    EXPECT_EQ(where, (std::vector<std::ptrdiff_t>{0, 1, 2}));
+    std::vector<int> w{10, 20, 30};
+    for (auto&& [i, x] : std::views::enumerate(w)) x+=int(i);   // enumerate over a mutable range writes through
+    EXPECT_EQ(w, (std::vector<int>{10, 21, 32}));
+    const std::map<int, double> m{{2, 0.25}, {1, 0.5}};
+    EXPECT_TRUE(std::ranges::equal(std::views::keys(m), std::vector<int>{1, 2}));
+    EXPECT_TRUE(std::ranges::equal(std::views::values(m), std::vector<double>{0.5, 0.25}));
 }

@@ -465,7 +465,7 @@ tBlockedMatrix<double> MoleculeCalculation::BlockDensities(bool energyWeighted) 
                 const auto& v=o->GetCoeff();
                 for (size_t a=0;a<n;a++) for (size_t b=a;b<n;b++) D(a,b)+=f*v[a]*v[b];
             }
-            out.Insert(ibs->GetIrrep(s), std::move(D));
+            out[ibs->GetIrrep(s)]=std::move(D);
         }
     return out;
 }

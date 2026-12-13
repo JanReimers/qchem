@@ -61,6 +61,7 @@ public:
     //! \f$1/N\f$, and an unfolded mesh (star = 1) is bit-identical to the old convention.
     BlochQN(ivec3_t _N, ivec3_t _ik, double _weight=1.0, rvec3_t _shift={0,0,0});
     virtual size_t SequenceIndex() const;
+    virtual std::string IndexSpace() const;   //!< "Bloch N=(..) shift=(..)": the mesh and its offset
     //! Spatial degeneracy = the k-star multiplicity of this block (1 on an unfolded mesh; the star size on
     //! an IBZ wedge).  Spin rides on top via \c Irrep, so a wedge band level holds \f$2\cdot\f$star electrons.
     virtual size_t GetDegeneracy() const {return star;}

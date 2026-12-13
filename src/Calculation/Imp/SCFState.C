@@ -745,19 +745,21 @@ Outcome<BlockedMatrix, RestartRefusal> CheckedBlockedDensity(const SavedState& s
     {
         const StateBlock& r=blocks[b];
         const mat_t<dcmplx>& M=(*D)[b];   // run-block order: CheckedBlockDensities paired each run block with its saved one by key
+        if (out.Has(r.irrep))   // two run blocks never share an irrep (the term caches key on it): a repeat is a broken invariant
+            throw std::logic_error("CheckedBlockedDensity: two run blocks carry irrep "+r.irrep.Label());
         const double w=r.weight;
         const size_t n=r.n();
         if (r.real)
         {
             hmat_t<double> h(n);
             for (size_t a=0;a<n;a++) for (size_t c=a;c<n;c++) h(a,c)=w*M(a,c).real();
-            out.Insert(r.irrep, std::move(h));   // a repeated irrep THROWS: two run blocks never share one (the term caches key on it)
+            out.Of<double>()[r.irrep]=std::move(h);
         }
         else
         {
             hmat_t<dcmplx> h(n);
             for (size_t a=0;a<n;a++) for (size_t c=a;c<n;c++) h(a,c)=w*M(a,c);
-            out.Insert(r.irrep, std::move(h));
+            out.Of<dcmplx>()[r.irrep]=std::move(h);
         }
     }
     return O::Ok(std::move(out));

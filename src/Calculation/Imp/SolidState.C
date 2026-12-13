@@ -50,10 +50,10 @@ template <class Imp, class Rep, class T>
 void ProjectPair(const Imp& imp, const Rep& rep, tBlockedMatrix<T>& D, const Irrep& up, const Irrep& dn)
 {
     if (imp.SpinPairOps().empty()) return;
-    hmat_t<T> u=D[up].Ref(), d=D[dn].Ref();
+    hmat_t<T> u=std::as_const(D)[up].Ref(), d=std::as_const(D)[dn].Ref();
     Symmetry::ProjectSpinPair(imp, rep, u, d);
-    D.Replace(up, std::move(u));
-    D.Replace(dn, std::move(d));
+    D[up]=std::move(u);   // a rebind: the same size, new storage
+    D[dn]=std::move(d);
 }
 } //anonymous namespace
 
@@ -248,8 +248,8 @@ RestoreDensity(const SavedState& st, const BasisSet::Complex_BS& bs, SpinGroup g
     auto cd=std::make_unique<tComposite_CD<dcmplx>>(bs.GetImposition() ? bs.GetImposition()->DensityGroup() : nullptr);
     for (const StateBlock& r : refs)
     {
-        if (r.real) cd->Insert(maker.Make<double>(D.Of<double>()[r.irrep].Ref(), r.real, r.irrep), r.irrep);
-        else        cd->Insert(maker.Make<dcmplx>(D.Of<dcmplx>()[r.irrep].Ref(), r.cplx, r.irrep), r.irrep);
+        if (r.real) cd->Insert(maker.Make<double>(std::as_const(D).Of<double>()[r.irrep].Ref(), r.real, r.irrep), r.irrep);
+        else        cd->Insert(maker.Make<dcmplx>(std::as_const(D).Of<dcmplx>()[r.irrep].Ref(), r.cplx, r.irrep), r.irrep);
     }
     return O::Ok(std::unique_ptr<cDM_CD>(std::move(cd)));
 }

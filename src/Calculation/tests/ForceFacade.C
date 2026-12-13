@@ -62,7 +62,7 @@ static tBlockedMatrix<double> RandomLike(const tBlockedMatrix<double>& D, const 
         const size_t n=D[irr].rows();
         hmat_t<double> b(n);
         for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++) b(i,j)=draw();
-        out.Insert(irr, std::move(b));
+        out[irr]=std::move(b);
     }
     return out;
 }
@@ -80,7 +80,7 @@ public:
         const auto W=c.MakeEnergyWeightedDensity();
         tBlockedMatrix<double> S;   // the overlap, one block per irrep: Tr(W, S) then pairs each W block with ITS S
         for (Spin s : SpinIrreps(c.itsSetup->opts.spin))
-            for (auto ibs : c.itsBasis->Iterate<BasisSet::Real_OIBS>()) S.Insert(ibs->GetIrrep(s), ibs->Overlap());
+            for (auto ibs : c.itsBasis->Iterate<BasisSet::Real_OIBS>()) S[ibs->GetIrrep(s)]=ibs->Overlap();
         EXPECT_TRUE(W.SameShape(S));
         return Tr(W, S);
     }
@@ -275,7 +275,7 @@ public:
             const auto Hs=c.itsHam->MakeTermMatrices(ibs, s, cd.get());
             hmat_t<double> H(ibs->GetNumFunctions());
             for (size_t t=0;t<es.size();t++) if (entries=="*" || es[t].entries==entries) H+=Hs[t];
-            out.Insert(ibs->GetIrrep(s), std::move(H));
+            out[ibs->GetIrrep(s)]=std::move(H);
         }
         return out;
     }
@@ -294,7 +294,7 @@ public:
             const auto Hs=b.itsHam->MakeTermMatrices(ibs, s, cd.get());
             hmat_t<double> H(ibs->GetNumFunctions());
             for (size_t t=0;t<es.size();t++) if (entries=="*" || es[t].entries==entries) H+=Hs[t];
-            out.Insert(ibs->GetIrrep(s), std::move(H));
+            out[ibs->GetIrrep(s)]=std::move(H);
         }
         return out;
     }

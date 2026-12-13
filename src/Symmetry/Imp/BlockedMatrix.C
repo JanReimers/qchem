@@ -12,6 +12,14 @@ bool BlockedMatrix::Has(const Irrep& irr) const
 // Called by either base's Insert after it has checked its own map: so asking both is asking the other.
 bool BlockedMatrix::HeldInTheOtherScalar(const Irrep& irr) const {return Has(irr);}
 
+// Both bases ask this; each needs the OTHER map's own space (its own is checked first by IndexSpace()).  Whichever map holds blocks
+// recorded the space; the other's own is then empty, so returning the non-empty one of the two serves both callers.
+std::string BlockedMatrix::OtherScalarsIndexSpace() const
+{
+    const std::string& r=tBlockedMatrix<double>::OwnIndexSpace();
+    return !r.empty() ? r : tBlockedMatrix<dcmplx>::OwnIndexSpace();
+}
+
 size_t BlockedMatrix::size () const {return tBlockedMatrix<double>::size()+tBlockedMatrix<dcmplx>::size();}
 bool   BlockedMatrix::empty() const {return size()==0;}
 
