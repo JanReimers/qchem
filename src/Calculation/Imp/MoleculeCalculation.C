@@ -46,7 +46,8 @@ using SCFIter = qchem::SCFIterator::tSCFIterator<double>;   // the plain trace l
 //! Hartree is STATED, the delta route on that mesh: a seed is a cheap guess, never an N^4 tensor, and a library factory refuses an
 //! unresolved route (HartreeRoute::Auto is the policy layer's).  Its own Coulomb fit slot lives as long as the callable.
 static SCFIter::seed_sibling_t SeedSibling(std::shared_ptr<const Structure> st, std::optional<Pseudopotential::PseudopotentialSet> pp,
-                                           qcMesh::MeshParams mesh, std::shared_ptr<const qcMesh::MeshMaker> maker, const BasisSet::Real_BS* bs)
+                                           qcMesh::MeshParams mesh, std::shared_ptr<const qcMesh::MeshMaker> maker, const BasisSet::Real_BS* bs,
+                                           std::shared_ptr<qchem::Hamiltonian::NuclearShare> nuclear)   // the point's one V (all-electron)
 {
     namespace H=qchem::Hamiltonian;
     auto slot=std::make_shared<H::CoulombFitSlot<double>>();
@@ -56,7 +57,7 @@ static SCFIter::seed_sibling_t SeedSibling(std::shared_ptr<const Structure> st, 
         const H::CoulombRoute delta{.route=H::HartreeRoute::Fit};
         return std::unique_ptr<H::rHamiltonian>(pp
             ? H::Factory(g, st, *pp,  mesh, *maker, qcMesh::NoSymmetry(), bs, *slot, H::XCRoute{}, delta, dirac)
-            : H::Factory(g, st, dirac, mesh, *maker, qcMesh::NoSymmetry(), bs, *slot, H::XCRoute{}, delta));
+            : H::Factory(g, st, dirac, mesh, *maker, qcMesh::NoSymmetry(), bs, *slot, H::XCRoute{}, delta, {}, nuclear));
     };
 }
 
@@ -242,7 +243,7 @@ void MoleculeCalculation::BuildGraph()
         {
             itsScf = new SCFIter(itsBasis, itsEC, itsHam.get(), itsAccel.get(), std::unique_ptr<qchem::WaveFunction::tSCFWaveFunction<double>>(qchem::WaveFunction::Factory(itsHam.get(), itsBasis, itsEC, itsAccel.get(), itsSetup->densityMaker, qchem::Auto, 0.0, 0)), itsSetup->densityMaker,
                                  seed, itsStructure.get(), itsSetup->quadratureMesh, itsMeshMaker, itsSetup->seedKey,
-                                 SeedSibling(itsStructure, itsSetup->pp, itsSetup->quadratureMesh, itsMeshMaker, itsBasis));   // an HF SAD seed's sibling: the run's mesh and model
+                                 SeedSibling(itsStructure, itsSetup->pp, itsSetup->quadratureMesh, itsMeshMaker, itsBasis, itsNuclear));   // an HF SAD seed's sibling: the run's mesh and model
             // The fit's error BEFORE the SCF (warn and run): on D0, the seed's first matrix density (the iteration-0 Fock's fill).
             const auto D0=itsScf->GetWaveFunction()->GetChargeDensity();
             CheckCoulombFit(D0.get(), "seed");
@@ -742,10 +743,10 @@ qchem::Hamiltonian::rHamiltonian* MoleculeCalculation::MakeHamiltonianOn(const q
         qchem::Hamiltonian::XCFunctional xc=qchem::Hamiltonian::ModelToXC(*opts.model, opts.xalpha);
         xc.exactExchange=*opts.exactExchange;
         return qchem::Hamiltonian::Factory(opts.spin, itsStructure, xc, mesh, *itsMeshMaker, sym, itsBasis, fit, {opts.vxcFit, opts.xcRho}, coulomb,
-                                           std::move(share));
+                                           std::move(share), itsNuclear);
     }
     return qchem::Hamiltonian::Factory(*opts.model, opts.spin, itsStructure, mesh, *itsMeshMaker, sym, itsBasis, fit, opts.xalpha,
-                                       {opts.vxcFit, opts.xcRho}, coulomb, std::move(share));
+                                       {opts.vxcFit, opts.xcRho}, coulomb, std::move(share), itsNuclear);   // the point's one V (itsNuclear)
 }
 
 // THE COULOMB-FIT CHECK (policy CoulombFitResidual; OpenWork "The Coulomb-fit default is a hidden policy", lane S 2026-11-21; the

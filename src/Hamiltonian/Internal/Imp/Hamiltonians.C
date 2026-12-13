@@ -37,7 +37,7 @@ Ham_HF::Ham_HF(MolecularTermContext& ctx, const CoulombRoute& coulomb, const Cou
 {
     Add(new Kinetic<double>);
     Add(new IonIon<double>(ctx.St()));   // bare nuclei: the ion charge IS Z
-    Add(new Ven(ctx.St()));
+    Add(new Ven(ctx.St(), ctx.Nuclear()));   // the point's one nuclear matrix, when the factory was handed it
     Add(MakeCoulombTerm(ctx, coulomb, coulombFit));   // the exact four-centre J, or a fitted one (RI-J HF)
     Add(new Vxc_HF);                  // same-spin exchange: -1/2 K on a folded doublet, -K per channel
 }
@@ -48,7 +48,7 @@ Ham_DFT::Ham_DFT(MolecularTermContext& ctx, const XCChoice& xc, XCRoute fit, con
 {
     Add(new Kinetic<double>);
     Add(new IonIon<double>(ctx.St()));   // bare nuclei: the ion charge IS Z
-    Add(new Ven(ctx.St()));
+    Add(new Ven(ctx.St(), ctx.Nuclear()));   // the point's one nuclear matrix, when the factory was handed it
     Add(MakeCoulombTerm(ctx, coulomb, coulombFit));   // a fit (δ on the XC mesh, shared with the XC term: P2), or the exact J
     Add(MakeXCTerms(ctx, xc, fit, coulomb, g));       // the XC term with the nonlinear mesh it brings (+ a*K for a hybrid)
 }

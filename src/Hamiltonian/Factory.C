@@ -47,6 +47,9 @@ export namespace qchem::Hamiltonian
     //=== The resolvers ===============================================================================
     //! \a share (the molecular DFT and PP doors): the run point's built XC quadrature and δ fit, filled by the first Hamiltonian handed it
     //! and reused by every later one at the same geometry, mesh, ops and basis (THROWS on another); null = this Hamiltonian builds its own.
+    //! \a nuclear (the all-electron molecular doors): the run point's one nuclear matrix (\c NuclearShare), filled by the first Hamiltonian
+    //! refreshed on it and read by every later one on the same basis and structure (THROWS on another); null = this Hamiltonian's own.
+    //! The pseudopotential doors take none: a pseudized Hamiltonian has no Ven term.
     //! Non-DFT Hamiltonians (HF / 1-electron / Dirac).  DFT Models route through the DFT resolver below.
     rHamiltonian* Factory(Model,SpinGroup,const st_t& st);
 
@@ -60,14 +63,14 @@ export namespace qchem::Hamiltonian
     //! with \c qcMesh::NoSymmetry on a molecule or an atom and the point's \c CrystalImposition on a solid (V-MESH-FACTORY §4.1 as built).
     rHamiltonian* Factory(SpinGroup, const st_t& st, const XCFunctional&, const qcMesh::MeshParams&, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry, const rbs_t*,
                           const CoulombFitSlot<double>& coulombFit, XCRoute fit={}, const CoulombRoute& coulomb={},
-                          std::shared_ptr<MolecularXCShare> share={});
+                          std::shared_ptr<MolecularXCShare> share={}, std::shared_ptr<NuclearShare> nuclear={});
 
     //! Unified one-call resolver: turn a Model token into the concrete polymorphic Hamiltonian.  HF/1-e/
     //! Dirac ignore mesh/basis/xalpha; the DFT members map to an XCFunctional and delegate to the resolver
     //! above.  The compact "default Hamiltonian" entry the unit tests want -- no manual functional assembly.
     rHamiltonian* Factory(Model,SpinGroup,const st_t& st, const qcMesh::MeshParams&, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry, const rbs_t*,
                           const CoulombFitSlot<double>& coulombFit, double xalpha, XCRoute fit={}, const CoulombRoute& coulomb={},
-                          std::shared_ptr<MolecularXCShare> share={});
+                          std::shared_ptr<MolecularXCShare> share={}, std::shared_ptr<NuclearShare> nuclear={});
 
     //! Convenience for the most common DFT functional: Slater-Dirac exchange scaled by \a alpha (alpha=2/3
     //! is pure Dirac).  Equivalent to the XCFunctional resolver with XC::SlaterXalpha.

@@ -10,6 +10,7 @@ target_sources(qcBasisSet PRIVATE
   Imp/PointImages.C
   Imp/IrrepFold.C
   Internal/Imp/Fit_IBS.C
+  Internal/Imp/BasisSetImp.C            # the whole-basis S, T (cached) and V (counted) (rulings Q1/Q2/Q5 2026-12-13)
   Imp/DeltaFit_IBS.C
   Internal/Imp/SymmetryAdapted_IBS.C
   Internal/Imp/Orbital_DHF_IBS.C

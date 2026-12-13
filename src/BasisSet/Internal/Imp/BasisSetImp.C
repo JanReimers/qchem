@@ -1,0 +1,90 @@
+// File: src/BasisSet/Internal/Imp/BasisSetImp.C  The whole-basis one-electron matrices (user rulings Q1/Q2/Q5, 2026-12-13).
+module qchem.BasisSet.Internal.BasisSetImp;
+import std.compat;
+import qchem.Reporting;   // report::Accumulate: the nuclear build tally in the run's health record
+
+namespace qchem::BasisSet
+{
+
+namespace
+{
+template <class> struct BlockScalar;
+template <class U> struct BlockScalar<Orbital_1E_IBS<U>> {using type=U;};
+
+//! Assemble a spin-free blocked matrix from every block's own table: \a table(b) for each child, in the real or the complex map by the
+//! child's scalar, keyed by its spatial symmetry.  Two blocks of one basis with the same spatial symmetry are a broken invariant (each
+//! symmetry is ONE block of a basis): THROWS, never rebinds.
+template <class F> SpatialBlockedMatrix Assemble(const std::vector<ibs_child_t>& children, const char* what, F&& table)
+{
+    SpatialBlockedMatrix M;
+    for (const auto& c : children)
+        std::visit([&](const auto& b)
+        {
+            using U=typename BlockScalar<std::remove_cvref_t<decltype(*b)>>::type;
+            const SpatialIrrep g(b->GetSymt());
+            if (M.Has(g)) throw std::logic_error(std::string("BasisSet::")+what+": two blocks share the spatial symmetry "+g.Label());
+            M.template Of<U>()[g]=table(*b);
+        }, c);
+    return M;
+}
+
+//! A structure's VALUE, the key of the nuclear build count: (Z, R) per site, in site order.
+std::vector<std::pair<int,rvec3_t>> SitesOf(const Structure& st)
+{
+    std::vector<std::pair<int,rvec3_t>> v;
+    v.reserve(st.GetNumAtoms());
+    st.ForEachSite([&](int Z, const rvec3_t& R, bool) {v.emplace_back(Z, R);});
+    return v;
+}
+bool SameSites(const std::vector<std::pair<int,rvec3_t>>& a, const std::vector<std::pair<int,rvec3_t>>& b)
+{
+    return a.size()==b.size() && std::ranges::all_of(std::views::zip(a, b), [](const auto& ab)
+    {
+        const auto& [x, y]=ab;
+        return x.first==y.first && x.second.x==y.second.x && x.second.y==y.second.y && x.second.z==y.second.z;
+    });
+}
+} // namespace
+
+template <class T> const SpatialBlockedMatrix& BasisSetImp<T>::GetOverlap() const
+{
+    std::call_once(itsOverlapOnce, [&]{itsOverlap=Assemble(itsBasisSets, "GetOverlap", [](const auto& b){return b.Overlap();});});
+    return itsOverlap;
+}
+template <class T> const SpatialBlockedMatrix& BasisSetImp<T>::GetKinetic() const
+{
+    std::call_once(itsKineticOnce, [&]{itsKinetic=Assemble(itsBasisSets, "GetKinetic", [](const auto& b){return b.Kinetic();});});
+    return itsKinetic;
+}
+
+// THE GUARD (user ruling Q2): count the call against the structure's value, then build.  Every call adds to the JSON tally
+// basisHealth.makeNuclearCalls at the CALLER's cursor (so the trace shows where each build happened); a REPEAT -- a second call for the
+// same structure value on this basis -- also adds to basisHealth.makeNuclearRepeats, rendered at the end of the run wherever it fired,
+// so a glitch is seen and a healthy run prints nothing.  LIVE in production: a lock and a few-atom compare beside a whole-basis build.
+template <class T> SpatialBlockedMatrix BasisSetImp<T>::MakeNuclear(const Structure& st) const
+{
+    bool repeat=false;
+    {
+        auto sites=SitesOf(st);
+        std::lock_guard lock(itsNuclearMutex);
+        auto it=std::ranges::find_if(itsNuclearCalls, [&](const NuclearCalls& n){return SameSites(n.sites, sites);});
+        if (it==itsNuclearCalls.end()) itsNuclearCalls.push_back({std::move(sites), 1});
+        else                         { it->calls++; repeat=true; }
+    }
+    report::Accumulate("basisHealth", "makeNuclearCalls", 1.0);
+    if (repeat) report::Accumulate("basisHealth", "makeNuclearRepeats", 1.0, report::TallyConsole::AtRunEnd);
+    return Assemble(itsBasisSets, "MakeNuclear", [&](const auto& b){return b.MakeNuclear(&st);});
+}
+
+template <class T> size_t BasisSetImp<T>::NuclearBuilds(const Structure& st) const
+{
+    const auto sites=SitesOf(st);
+    std::lock_guard lock(itsNuclearMutex);
+    auto it=std::ranges::find_if(itsNuclearCalls, [&](const NuclearCalls& n){return SameSites(n.sites, sites);});
+    return it==itsNuclearCalls.end() ? 0 : it->calls;
+}
+
+template class BasisSetImp<double>;
+template class BasisSetImp<dcmplx>;
+
+} // namespace qchem::BasisSet

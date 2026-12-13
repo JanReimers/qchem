@@ -139,6 +139,7 @@ TEST_F(OrthogonalizeTests, BlazeHydrogen)
     Structure* cla=new Atom(1,0);
         qchem::Hamiltonian::rHamiltonian* Ham=qchem::Hamiltonian::Factory(Model::E1,SpinGroup::Polarized,st_t(cla));
     double beta=Set(21,1);
+    Ham->RefreshForDensity(bs, nullptr);   // the explicit phase: Ven builds its whole-basis nuclear matrix here, once (no density: E1 is static)
     cout << "Beta=" << beta << endl;
     for (auto ibs:bs->Iterate<Real_OIBS>())
     {

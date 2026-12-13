@@ -39,6 +39,16 @@ std::ostream& Irrep::Write(std::ostream& os) const
     return os  << (*sym) << spins[static_cast<int>(ms)];
 }
 
+SpatialIrrep::SpatialIrrep(sym_t s) : sym(std::move(s))
+{
+    if (!sym) throw std::logic_error("SpatialIrrep: a null spatial symmetry");
+}
+std::string SpatialIrrep::Label() const
+{
+    std::ostringstream os; os << (*sym);
+    return os.str();
+}
+
 std::string Irrep::Label() const
 {
     std::ostringstream os; os << (*sym);

@@ -27,14 +27,16 @@ std::vector<Symmetry::SymOp> InvariantOnly::MeshOps() const {return itsS.MeshOps
 bool InvariantOnly::AveragesDensityOverOrbits() const {return false;}
 
 MolecularTermContext::MolecularTermContext(const st_t& st, const rbs_t* bs, const qcMesh::MeshParams& mp, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry,
-                                           std::shared_ptr<MolecularXCShare> share)
+                                           std::shared_ptr<MolecularXCShare> share, std::shared_ptr<NuclearShare> nuclear)
     : itsSt(st), itsBs(bs), itsMp(mp), itsMeshMaker(&meshMaker), itsSymmetry(&symmetry), itsShare(share ? std::move(share) : std::make_shared<MolecularXCShare>())
+    , itsNuclear(std::move(nuclear))
 {
     if (itsShare->basis && itsShare->basis!=bs)
         throw std::logic_error("MolecularTermContext: the handed-in XC share's δ fits tabulate another orbital basis -- a share is handed only "
                                "to Hamiltonians on the basis it was built for");
 }
-MolecularTermContext::MolecularTermContext(const st_t& st, const rbs_t* bs) : itsSt(st), itsBs(bs) {}
+MolecularTermContext::MolecularTermContext(const st_t& st, const rbs_t* bs, std::shared_ptr<NuclearShare> nuclear)
+    : itsSt(st), itsBs(bs), itsNuclear(std::move(nuclear)) {}
 
 void MolecularTermContext::RequireMesh(const char* what) const
 {

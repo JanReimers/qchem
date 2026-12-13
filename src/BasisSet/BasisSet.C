@@ -350,6 +350,7 @@ export import qchem.BasisSet.GridResolution;   // Resolution -- what a grid buil
 export import qchem.Structure;
 export import qchem.Symmetry;
 export import qchem.Symmetry.Imposition;   // SymmetryImposition -- what the basis was built under (GetImposition, S3)
+export import qchem.Symmetry.BlockedMatrix;  // SpatialBlockedMatrix -- the whole-basis S, T, V (rulings Q1/Q2/Q5 2026-12-13)
 
 import qchem.Iterators;
 export import qchem.Streamable;
@@ -420,6 +421,35 @@ public:
     //! the finest \c cutoff and the widest \c radius over the blocks, the coarsest \c coarseCutoff.  Every block must answer --
     //! a grid sized past a block that cannot is a broken invariant, so a block without the \c GridResolution face THROWS.
     Resolution MakeResolution(double eps) const;
+
+    //! \name THE WHOLE-BASIS ONE-ELECTRON MATRICES (user rulings 2026-12-13 on lane B's BasisSet design note).
+    //! Q1: *"cache tBLockedMatrix once at BasisSet level, and only have un cached MakeXXX() calls at the IBS level"*.  Q3: *"the basis
+    //! functions don't change with spin"*, so no spin argument: one block per SPATIAL symmetry (Q5: the key is \c SpatialIrrep, a TYPE).
+    //! Q2: the nuclear matrix is NOT cached here (*"'The Ven term caches it.' yes"*); the basis COUNTS its builds per structure so a client
+    //! that asks twice shows in the run's health record.  Pure here (this hub holds no data); implemented once, in \c BasisSetImp.
+    //!@{
+    //! \f$S=\bigoplus_\Gamma S_\Gamma\f$, built once and cached (\c Get: a reference).  A real block sits in the real map.
+    virtual const SpatialBlockedMatrix& GetOverlap() const=0;
+    //! \f$\langle p^2\rangle=\langle-\nabla^2\rangle\f$ (NO ½, as the IBS face; the ½ is the Hamiltonian's), built once and cached.
+    virtual const SpatialBlockedMatrix& GetKinetic() const=0;
+    //! The nuclear attraction of the nuclei of \a st, BUILT per block and returned by value: never cached here (the Ven term holds the
+    //! one copy, ruling 5 of 2026-11-12).  Every call is counted against \a st's value; a repeat is reported (\c basisHealth).
+    virtual SpatialBlockedMatrix MakeNuclear(const Structure& st) const=0;
+    //!@}
+
+    //! \brief Visit every block at the scalar it was CONSTRUCTED with: \a f(i, block) gets a <tt>const Orbital_1E_IBS<double>*</tt> for a
+    //! real block (a TRIM k of a complex-faced set) and a <tt>const obs_t*</tt> otherwise.  THE ONE PLACE the real/complex branch lives
+    //! (user 2026-12-12, on GetRealIBS: "I think your ForEachBlock idea is better"), so \a f is a generic lambda.  For \c T=double there
+    //! is one branch.
+    template <class F> void ForEachBlock(F&& f) const
+    {
+        for (size_t i=0;i<GetNumIBS();++i)
+        {
+            if constexpr (std::is_same_v<T,dcmplx>)
+                if (const auto* r=GetRealIBS(i)) { f(i, r); continue; }
+            f(i, GetIBS(i));
+        }
+    }
 
     // Iterate() with no type argument yields the base obs_t* directly (no cast);
     // Iterate<D>() dynamic_cast's each IBS to the requested derived type D.

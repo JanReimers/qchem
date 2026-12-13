@@ -344,6 +344,11 @@ private:
     //! lane S 2026-12-11: TeF6 built its (50, 17) mesh and tables 3 times).  Replaced at every \c BuildGraph, so a raised pilot rung or a
     //! session step never reads the last mesh's; a pure function of fixed inputs, never density state.
     std::shared_ptr<qchem::Hamiltonian::MolecularXCShare> itsXCShare;
+    //! The point's ONE nuclear matrix (lane B 2026-12-13; user ruling Q2, "make sure that basisSet.MakeNuclear does not accidentally get
+    //! called many time"): every all-electron Hamiltonian this point builds -- the run's, the seed's sibling, and the mesh
+    //! pilot's, the audits' and the Coulomb-fit check's references -- hands its Ven term this share, so V is built once per point (H2O LDA
+    //! dzvp built it 5 times before).  Made with the point: \c itsBasis and \c itsStructure never change after construction.
+    std::shared_ptr<qchem::Hamiltonian::NuclearShare> itsNuclear=std::make_shared<qchem::Hamiltonian::NuclearShare>();
     //! A SALC run's UNSYMMETRIZED basis (the adapted one keeps it alive too; null without symmetry): its shells identify a saved
     //! state (RecordState), which a SALC block, a combination of them, cannot report.
     std::shared_ptr<const BasisSet::Real_BS> itsAoBasis;
