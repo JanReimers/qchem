@@ -21,6 +21,13 @@ class Symmetry
 public:
     virtual ~Symmetry() {};
     virtual size_t SequenceIndex() const=0;         //!< monotone ordering key (defines \c operator< on irreps)
+    //! \brief THE INDEX SPACE \c SequenceIndex counts in: two symmetries' indices may be COMPARED only when their index spaces are
+    //! equal.  Indices from different families collide (a point-group irrep 1, \c UnitQN's 1, an atom's l = 1), and a \c BlochQN's
+    //! index depends on its mesh N (and ignores its shift).  The family's name plus every parameter the index depends on; a family may
+    //! span several concretes that share one index scheme (\c Yl and \c Ylm are one space, "Spherical").  Its client:
+    //! \c tBlockedMatrix's guard against one map merging two families' irreps (V-BLOCKED-MATRIX step B2; controller OK 2026-12-12); the
+    //! natural key for \c Irrep's own comparison later (CleanCode D-IRREP-INDEX-COLLIDE).  Pure virtual: a new concrete must answer.
+    virtual std::string IndexSpace() const=0;
     //! Spatial degeneracy of the block.  Does NOT include spin degeneracy -- that is handled by \c Irrep/\c Spin.
     virtual size_t GetDegeneracy     () const=0;
     virtual size_t GetPrincipleOffset() const=0;    //!< offset added to the principal QN (for atoms this is \a l)

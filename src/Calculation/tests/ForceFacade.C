@@ -52,6 +52,21 @@ using PGData      = BasisSet::Gaussian::Evaluators::PG_Cart_MnD::PGData;
 //! samples one per orbit (OpenWork §3, the per-orbit consumer), so two runs' terms are matched by what they are, not by that count.
 static std::string WithoutPointCount(const std::string& label) {return std::regex_replace(label, std::regex(R"(\(\d+ points\))"), "(N points)");}
 
+//! A random SYMMETRIC direction with \a D's irreps and block sizes, each element drawn from \a draw (the finite-difference gates'
+//! dD).  Drawn block by block in irrep order.
+static tBlockedMatrix<double> RandomLike(const tBlockedMatrix<double>& D, const std::function<double()>& draw)
+{
+    tBlockedMatrix<double> out;
+    for (const Irrep& irr : D.Irreps())
+    {
+        const size_t n=D[irr].rows();
+        hmat_t<double> b(n);
+        for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++) b(i,j)=draw();
+        out[irr]=std::move(b);
+    }
+    return out;
+}
+
 //! The friend (forward.H): reaches the facade's basis, Hamiltonian and carry -- what a TEST of one term needs, never a client.
 class ForceFacadeTests
 {
@@ -63,16 +78,11 @@ public:
     static double TraceWS(const MoleculeCalculation& c)
     {
         const auto W=c.MakeEnergyWeightedDensity();
-        size_t b=0; double t=0.0;
-        for (Spin s : SpinIrreps(c.itsSetup->opts.spin)) { (void)s;
-            for (auto ibs : c.itsBasis->Iterate<BasisSet::Real_OIBS>())
-            {
-                const auto& S=ibs->Overlap();
-                for (size_t i=0;i<S.rows();++i) for (size_t j=0;j<S.rows();++j) t+=W[b](i,j)*S(i,j);
-                ++b;
-            } }
-        EXPECT_EQ(b, W.size());
-        return t;
+        tBlockedMatrix<double> S;   // the overlap, one block per irrep: Tr(W, S) then pairs each W block with ITS S
+        for (Spin s : SpinIrreps(c.itsSetup->opts.spin))
+            for (auto ibs : c.itsBasis->Iterate<BasisSet::Real_OIBS>()) S[ibs->GetIrrep(s)]=ibs->Overlap();
+        EXPECT_TRUE(W.SameShape(S));
+        return Tr(W, S);
     }
     static MoleculeCalculation::Carry Carry(const MoleculeCalculation& c) {return c.MakeCarry();}
     static rvec3vec_t Forces(const MoleculeCalculation& c) {return c.MakeForces();}
@@ -115,21 +125,22 @@ public:
     //! Σ_ij D_ij dM_ij/dR_A by libcint on the converged point's (single, Cartesian) block: \a which 0 = kinetic, 1 = nuclear.
     static std::vector<rvec3_t> Contracted(const MoleculeCalculation& c, const MoleculeCalculation::Carry& D, int which)
     {
-        size_t b=0; std::vector<rvec3_t> g;
+        std::vector<rvec3_t> g;
+        const Spin s=SpinIrreps(c.itsSetup->opts.spin).front();
         for (auto ibs : c.itsBasis->Iterate<BasisSet::Real_OIBS>())
         {
             const auto* pg=dynamic_cast<const PGData*>(ibs);   // a test may cheat: the Cartesian block IS its PGData
             EXPECT_NE(pg, nullptr);
             LibCintEval lc(*pg, c.itsStructure.get());
             const auto dM = which==0 ? lc.KineticGradient() : lc.NuclearGradient();
+            const ReadOnly<hmat_t<double>> Db=D.D[ibs->GetIrrep(s)];
             if (g.empty()) g.assign(dM.size(), rvec3_t(0,0,0));
             for (size_t A=0;A<dM.size();++A)
             {
                 double x[3]={0,0,0};
-                for (int k=0;k<3;++k) for (size_t i=0;i<dM[A][k].rows();++i) for (size_t j=0;j<dM[A][k].columns();++j) x[k]+=D.D[b](i,j)*dM[A][k](i,j);
+                for (int k=0;k<3;++k) for (size_t i=0;i<dM[A][k].rows();++i) for (size_t j=0;j<dM[A][k].columns();++j) x[k]+=Db(i,j)*dM[A][k](i,j);
                 g[A]+=rvec3_t(x[0],x[1],x[2]);
             }
-            ++b;
         }
         return g;
     }
@@ -182,21 +193,20 @@ public:
     {
         rvec3vec_t F(c.itsStructure->GetNumAtoms(), rvec3_t(0,0,0));
         size_t b=0;
-        for (Spin s : SpinIrreps(c.itsSetup->opts.spin)) { (void)s;
+        for (Spin s : SpinIrreps(c.itsSetup->opts.spin))
             for (auto ibs : c.itsBasis->Iterate<BasisSet::Real_OIBS>())
             {
-                const auto g=ibs->MakeOverlapPullback(W.D[b++], c.itsStructure.get());
+                ++b;
+                const auto g=ibs->MakeOverlapPullback(W.D[ibs->GetIrrep(s)].Ref(), c.itsStructure.get());
                 EXPECT_TRUE(bool(g));
                 if (g) for (size_t A=0;A<F.size();A++) F[A]+=(*g)[A];
-            } }
+            }
         EXPECT_EQ(b, W.D.size());
         return F;
     }
     static MoleculeCalculation::Carry Zero(const MoleculeCalculation::Carry& like)
     {
-        MoleculeCalculation::Carry z{like.D};
-        for (auto& b : z.D) b=hmat_t<double>(b.rows());   // Blaze zero-initialises
-        return z;
+        return MoleculeCalculation::Carry{0.0*like.D};
     }
     //! The term's H at the point \a c with the carried \a D frozen: the sum of the blocks whose terms report \a entries (one block: the
     //! unblocked molecular basis).
@@ -234,22 +244,15 @@ public:
         }
         return E;
     }
-    //! AN ATOM'S converged per-block D (real), in its canonical block order (the order \c RestoredDensity reads).
-    static std::vector<hmat_t<double>> AtomD(const AtomCalculation& c)
+    //! AN ATOM'S converged per-block D (real), keyed by irrep (what \c RestoredDensity reads).
+    static tBlockedMatrix<double> AtomD(const AtomCalculation& c)
     {
-        const auto D=CheckedBlockDensities(SnapshotState(c.StateBlocks(true), c.StateKind()), c.StateBlocks(false));
+        const auto D=CheckedBlockedDensity(SnapshotState(c.StateBlocks(true), c.StateKind()), c.StateBlocks(false));
         EXPECT_TRUE(bool(D));
-        std::vector<hmat_t<double>> out;
-        for (const auto& d : *D)
-        {
-            hmat_t<double> r(d.rows());
-            for (size_t i=0;i<d.rows();i++) for (size_t j=i;j<d.rows();j++) r(i,j)=std::real(d(i,j));
-            out.push_back(r);
-        }
-        return out;
+        return D->AllReal();
     }
     //! An atom's term \a entries' energy (\c "*": every term's) at the per-block \a D, on the converged atom's own basis and Hamiltonian.
-    static double AtomTermEnergyAt(AtomCalculation& c, const std::vector<hmat_t<double>>& D, const std::string& entries)
+    static double AtomTermEnergyAt(AtomCalculation& c, const tBlockedMatrix<double>& D, const std::string& entries)
     {
         c.itsRestored=D;
         const auto cd=c.RestoredDensity();
@@ -259,25 +262,25 @@ public:
         return e;
     }
     //! An atom's term \a entries' matrix on every block (the first spin: an unpolarized atom), at \a D.
-    static std::vector<hmat_t<double>> AtomTermMatrices(AtomCalculation& c, const std::vector<hmat_t<double>>& D, const std::string& entries)
+    static tBlockedMatrix<double> AtomTermMatrices(AtomCalculation& c, const tBlockedMatrix<double>& D, const std::string& entries)
     {
         c.itsRestored=D;
         const auto cd=c.RestoredDensity();
         c.itsHam->RefreshForDensity(c.itsBasis, cd.get());
         const auto es=c.itsHam->MakeTermEnergies(cd.get());
         const Spin s=SpinIrreps(c.StateSpin()).front();
-        std::vector<hmat_t<double>> out;
+        tBlockedMatrix<double> out;
         for (auto ibs : c.itsBasis->Iterate<BasisSet::Real_OIBS>())
         {
             const auto Hs=c.itsHam->MakeTermMatrices(ibs, s, cd.get());
             hmat_t<double> H(ibs->GetNumFunctions());
             for (size_t t=0;t<es.size();t++) if (entries=="*" || es[t].entries==entries) H+=Hs[t];
-            out.push_back(H);
+            out[ibs->GetIrrep(s)]=std::move(H);
         }
         return out;
     }
-    //! TermMatrix on EVERY block of the first spin (a symmetry-blocked run has several), in the carry's block order; \c "*" sums every term.
-    static std::vector<hmat_t<double>> TermMatrices(const MoleculeCalculation& c, const MoleculeCalculation::Carry& D, const std::string& entries)
+    //! TermMatrix on EVERY block of the first spin (a symmetry-blocked run has several), keyed by irrep; \c "*" sums every term.
+    static tBlockedMatrix<double> TermMatrices(const MoleculeCalculation& c, const MoleculeCalculation::Carry& D, const std::string& entries)
     {
         MoleculeCalculation b(MoleculeCalculation::BuildOnly{}, c.itsSetup, PointAt(*c.itsSetup, *c.itsStructure), nullptr, nullptr);
         b.BuildGraph();
@@ -285,13 +288,13 @@ public:
         b.itsHam->RefreshForDensity(b.itsBasis, cd.get());
         const auto es=b.itsHam->MakeTermEnergies(cd.get());
         const Spin s=SpinIrreps(b.itsSetup->opts.spin).front();
-        std::vector<hmat_t<double>> out;
+        tBlockedMatrix<double> out;
         for (auto ibs : b.itsBasis->Iterate<BasisSet::Real_OIBS>())
         {
             const auto Hs=b.itsHam->MakeTermMatrices(ibs, s, cd.get());
             hmat_t<double> H(ibs->GetNumFunctions());
             for (size_t t=0;t<es.size();t++) if (entries=="*" || es[t].entries==entries) H+=Hs[t];
-            out.push_back(H);
+            out[ibs->GetIrrep(s)]=std::move(H);
         }
         return out;
     }
@@ -330,7 +333,8 @@ public:
         }
         EXPECT_EQ(nblock, 1u) << "the kernel's scope: one unblocked block";
         EXPECT_EQ(D.D.size(), 1u);
-        for (size_t i=0;i<d.nbf;i++) for (size_t j=0;j<d.nbf;j++) d.D.push_back(D.D[0](i,j));
+        const ReadOnly<hmat_t<double>> D0=D.D[D.D.Irreps().front()];
+        for (size_t i=0;i<d.nbf;i++) for (size_t j=0;j<d.nbf;j++) d.D.push_back(D0(i,j));
         return d;
     }
     static std::vector<double> AOValues(const MoleculeCalculation& c, const rvec3_t& r)
@@ -1331,17 +1335,19 @@ TEST(ForceFacade, TheSharedEnergyWeightedSnapshotIsTheFacadesW)
         ASSERT_TRUE(c->IsConverged());
         const auto W=ForceFacadeTests::EnergyWeighted(*c);
         const SavedState snap=SnapshotState(ForceFacadeTests::Blocks(*c), "molecule", /*energyWeighted*/true);
+        const std::vector<StateBlock> blocks=ForceFacadeTests::Blocks(*c);
         ASSERT_EQ(snap.blocks.size(), W.D.size());
         double largest=0.0;
-        for (size_t b=0;b<W.D.size();b++)
+        for (size_t b=0;b<blocks.size();b++)
         {
-            const size_t n=W.D[b].rows();
+            const ReadOnly<hmat_t<double>> Wb=W.D[blocks[b].irrep];   // the snapshot is in the run's block order, W keyed by irrep
+            const size_t n=Wb.rows();
             ASSERT_EQ(snap.blocks[b].D.rows(), n);
             for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++)
             {
-                EXPECT_NEAR(snap.blocks[b].D(i,j).real(), W.D[b](i,j), 1e-13) << "block " << b;
+                EXPECT_NEAR(snap.blocks[b].D(i,j).real(), Wb(i,j), 1e-13) << "block " << b;
                 EXPECT_EQ(snap.blocks[b].D(i,j).imag(), 0.0);
-                largest=std::max(largest, std::fabs(W.D[b](i,j)));
+                largest=std::max(largest, std::fabs(Wb(i,j)));
             }
         }
         EXPECT_GT(largest, 1.0) << "W is not trivially small";
@@ -1846,28 +1852,25 @@ TEST(HamiltonianForces, EachTermsHAgainstItsEnergysDGradient_DeltaAndMultipole)
         EXPECT_TRUE(c->IsConverged());
         return c;
     };
-    auto frob=[](const auto& M){ double s=0.0; for (const auto& b : M) for (size_t i=0;i<b.rows();i++) for (size_t j=0;j<b.rows();j++) s+=b(i,j)*b(i,j); return std::sqrt(s); };
-    auto trace=[](const auto& H, const auto& X){ double t=0.0; for (size_t b=0;b<H.size();b++) for (size_t i=0;i<H[b].rows();i++) for (size_t j=0;j<H[b].rows();j++) t+=H[b](i,j)*X[b](i,j); return t; };
     std::mt19937 rng(20261206);
     std::uniform_real_distribution<double> u(-1.0,1.0);
     const int nDir=3;
     const double h=1e-3;
     //! The worst scaled error of \a H against \a c's term \a entries over nDir random directions, and the same for an alternative \a H2.
-    auto worst=[&](const MoleculeCalculation& c, const std::vector<hmat_t<double>>& H, const std::string& entries, bool quadratic,
-                   const std::vector<hmat_t<double>>* H2, double& worst2)
+    auto worst=[&](const MoleculeCalculation& c, const tBlockedMatrix<double>& H, const std::string& entries, bool quadratic,
+                   const tBlockedMatrix<double>* H2, double& worst2)
     {
         const auto D=ForceFacadeTests::Carry(c);
         std::vector<std::remove_cvref_t<decltype(D)>> at;
-        std::vector<std::vector<hmat_t<double>>> dirs;
+        std::vector<tBlockedMatrix<double>> dirs;
         const std::vector<double> steps= quadratic ? std::vector<double>{h,-h} : std::vector<double>{h,-h,h/2,-h/2};
         for (int n=0;n<nDir;n++)
         {
-            auto dir=D.D;
-            for (auto& b : dir) for (size_t i=0;i<b.rows();i++) for (size_t j=i;j<b.rows();j++) b(i,j)=u(rng);
+            const tBlockedMatrix<double> dir=RandomLike(D.D, [&]{return u(rng);});
             for (double s : steps)
             {
                 auto x=D;
-                for (size_t b=0;b<x.D.size();b++) for (size_t i=0;i<x.D[b].rows();i++) for (size_t j=i;j<x.D[b].rows();j++) x.D[b](i,j)+=s*dir[b](i,j);
+                x.D=D.D+s*dir;
                 at.push_back(x);
             }
             dirs.push_back(dir);
@@ -1878,9 +1881,9 @@ TEST(HamiltonianForces, EachTermsHAgainstItsEnergysDGradient_DeltaAndMultipole)
         {
             const double* e=&E[n*steps.size()];
             const double fd= quadratic ? (e[0]-e[1])/(2*h) : (4*(e[2]-e[3])/h-(e[0]-e[1])/(2*h))/3;
-            const double scale=frob(H)*frob(dirs[n]);
-            w=std::max(w, std::fabs(trace(H,dirs[n])-fd)/scale);
-            if (H2) worst2=std::max(worst2, std::fabs(trace(*H2,dirs[n])-fd)/scale);
+            const double scale=H.FrobeniusNorm()*dirs[n].FrobeniusNorm();
+            w=std::max(w, std::fabs(Tr(H,dirs[n])-fd)/scale);
+            if (H2) worst2=std::max(worst2, std::fabs(Tr(*H2,dirs[n])-fd)/scale);
         }
         return w;
     };
@@ -1911,16 +1914,15 @@ TEST(HamiltonianForces, EachTermsHAgainstItsEnergysDGradient_DeltaAndMultipole)
     {
         auto c=prepare(CoulombFit::Multipole, VxcFit::Multipole);
         const auto D=ForceFacadeTests::Carry(*c);
-        std::vector<std::vector<hmat_t<double>>> dirs;
+        std::vector<tBlockedMatrix<double>> dirs;
         std::vector<std::remove_cvref_t<decltype(D)>> at;
         for (int n=0;n<nDir;n++)
         {
-            auto dir=D.D;
-            for (auto& b : dir) for (size_t i=0;i<b.rows();i++) for (size_t j=i;j<b.rows();j++) b(i,j)=u(rng);
+            const tBlockedMatrix<double> dir=RandomLike(D.D, [&]{return u(rng);});
             for (double s : {h,-h,h/2,-h/2})
             {
                 auto x=D;
-                for (size_t b=0;b<x.D.size();b++) for (size_t i=0;i<x.D[b].rows();i++) for (size_t j=i;j<x.D[b].rows();j++) x.D[b](i,j)+=s*dir[b](i,j);
+                x.D=D.D+s*dir;
                 at.push_back(x);
             }
             dirs.push_back(dir);
@@ -1930,7 +1932,7 @@ TEST(HamiltonianForces, EachTermsHAgainstItsEnergysDGradient_DeltaAndMultipole)
             const auto H=ForceFacadeTests::TermMatrices(*c, D, entries);
             const auto E=ForceFacadeTests::TermEnergyAtEach(*c, at, entries);
             std::vector<double> m;
-            for (int n=0;n<nDir;n++) { const double* e=&E[4*n]; m.push_back(trace(H,dirs[n])-(4*(e[2]-e[3])/h-(e[0]-e[1])/(2*h))/3); }
+            for (int n=0;n<nDir;n++) { const double* e=&E[4*n]; m.push_back(Tr(H,dirs[n])-(4*(e[2]-e[3])/h-(e[0]-e[1])/(2*h))/3); }
             return m;
         };
         const auto mH=miss("Eee"), mX=miss("Exc"), mAll=miss("*");
@@ -1954,20 +1956,8 @@ TEST(HamiltonianForces, OneSitesMultipoleHartreeHIsItsEnergysDGradient)
     std::mt19937 rng(20261206);
     std::uniform_real_distribution<double> u(-1.0,1.0);
     const double h=1e-3;
-    auto frob=[](const auto& M){ double s=0.0; for (const auto& b : M) for (size_t i=0;i<b.rows();i++) for (size_t j=0;j<b.rows();j++) s+=b(i,j)*b(i,j); return std::sqrt(s); };
-    auto trace=[](const auto& H, const auto& X){ double t=0.0; for (size_t b=0;b<H.size();b++) for (size_t i=0;i<H[b].rows();i++) for (size_t j=0;j<H[b].rows();j++) t+=H[b](i,j)*X[b](i,j); return t; };
-    auto randomDir=[&](const std::vector<hmat_t<double>>& D)
-    {
-        auto dir=D;
-        for (auto& b : dir) for (size_t i=0;i<b.rows();i++) for (size_t j=i;j<b.rows();j++) b(i,j)=u(rng);
-        return dir;
-    };
-    auto shifted=[](const std::vector<hmat_t<double>>& D, const std::vector<hmat_t<double>>& dir, double s)
-    {
-        auto x=D;
-        for (size_t b=0;b<x.size();b++) for (size_t i=0;i<x[b].rows();i++) for (size_t j=i;j<x[b].rows();j++) x[b](i,j)+=s*dir[b](i,j);
-        return x;
-    };
+    auto randomDir=[&](const tBlockedMatrix<double>& D) {return RandomLike(D, [&]{return u(rng);});};
+    auto shifted=[](const tBlockedMatrix<double>& D, const tBlockedMatrix<double>& dir, double s) {return D+s*dir;};
     // (a) a one-site molecule on the molecular mesh, the multipole Hartree stated (angular channels to its lMax)
     {
         Molecule ne;
@@ -1982,7 +1972,7 @@ TEST(HamiltonianForces, OneSitesMultipoleHartreeHIsItsEnergysDGradient)
             const auto dir=randomDir(D.D);
             auto xp=D, xm=D; xp.D=shifted(D.D,dir,h); xm.D=shifted(D.D,dir,-h);
             const auto E=ForceFacadeTests::TermEnergyAtEach(*c, {xp, xm}, "Eee");
-            worst=std::max(worst, std::fabs(trace(H,dir)-(E[0]-E[1])/(2*h))/(frob(H)*frob(dir)));
+            worst=std::max(worst, std::fabs(Tr(H,dir)-(E[0]-E[1])/(2*h))/(H.FrobeniusNorm()*dir.FrobeniusNorm()));
         }
         std::printf("  [one site] Ne molecule, multipole Hartree: %.3e (worst of 3, scaled)\n", worst);
         EXPECT_LT(worst, 1e-10) << "one site, channels to lMax: the exact gradient (X-a-2; Kq missed by the solve's asymmetry, 7.0e-8)";
@@ -2001,7 +1991,7 @@ TEST(HamiltonianForces, OneSitesMultipoleHartreeHIsItsEnergysDGradient)
         {
             const auto dir=randomDir(D);
             const double fd=(ForceFacadeTests::AtomTermEnergyAt(*c, shifted(D,dir,h), "Eee")-ForceFacadeTests::AtomTermEnergyAt(*c, shifted(D,dir,-h), "Eee"))/(2*h);
-            worst=std::max(worst, std::fabs(trace(H,dir)-fd)/(frob(H)*frob(dir)));
+            worst=std::max(worst, std::fabs(Tr(H,dir)-fd)/(H.FrobeniusNorm()*dir.FrobeniusNorm()));
         }
         std::printf("  [one site] Z=%d atom facade, Hartree unstated (multipole l = 0): %.3e (worst of 3, scaled, %zu blocks)\n", Z, worst, H.size());
         EXPECT_LT(worst, 1e-10) << "Z=" << Z << ": the atom facade's l = 0 multipole Hartree is the exact gradient (X-a-2; Ar's Kq missed by 4.5e-10)";

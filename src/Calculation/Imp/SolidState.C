@@ -44,6 +44,17 @@ bool Same3(const std::vector<double>& a, const std::vector<double>& b)
     if (a.size()!=3 || b.size()!=3) return false;
     return std::fabs(a[0]-b[0])+std::fabs(a[1]-b[1])+std::fabs(a[2]-b[2]) <= 1e-10;
 }
+//! The Shubnikov pair projection of the (\a up, \a dn) blocks of \a D, rebound in place (the blocks are immutable shares: the pair is
+//! copied out, projected, and replaced).  A no-op when the imposition has no spin-pair group.
+template <class Imp, class Rep, class T>
+void ProjectPair(const Imp& imp, const Rep& rep, tBlockedMatrix<T>& D, const Irrep& up, const Irrep& dn)
+{
+    if (imp.SpinPairOps().empty()) return;
+    hmat_t<T> u=std::as_const(D)[up].Ref(), d=std::as_const(D)[dn].Ref();
+    Symmetry::ProjectSpinPair(imp, rep, u, d);
+    D[up]=std::move(u);   // a rebind: the same size, new storage
+    D[dn]=std::move(d);
+}
 } //anonymous namespace
 
 //---------------------------------------------------------------------------------------------------
@@ -207,57 +218,38 @@ RestoreDensity(const SavedState& st, const BasisSet::Complex_BS& bs, SpinGroup g
     using O=Outcome<std::unique_ptr<ChargeDensity::cDM_CD>, RestartRefusal>;
     using namespace ChargeDensity;
     const std::vector<StateBlock> refs=SolidStateBlocks(bs, g);
-    // Pass 1: every block's weighted D, as saved -- the shared checks (counts, sizes, spins, realness), then the solid's k.
-    auto checked=CheckedBlockDensities(st, refs);
+    // Pass 1: every block's weighted D, as saved -- the shared checks (counts, sizes, spins, realness), keyed by irrep; then the solid's k.
+    auto checked=CheckedBlockedDensity(st, refs);
     if (!checked) return O::Fail(checked.Error());
-    std::vector<hmat_t<double>> Dr(refs.size());
-    std::vector<hmat_t<dcmplx>> Dc(refs.size());
+    BlockedMatrix D=checked.TakeValue();
     for (size_t b=0;b<refs.size();b++)
     {
         const StateBlock& r=refs[b];
-        const SavedBlock& sb=st.blocks[b];
+        const SavedBlock& sb=st.blocks[SavedIndexFor(st, refs, b)];
         const auto sk=sb.extras.find("k");
         if (sk==sb.extras.end() || !Same3(sk->second, r.extras.at("k")))
             throw std::logic_error("RestoreDensity: block "+std::to_string(b)+" is not at this run's k -- the fingerprint should have refused");
-        const double w=r.weight;
-        const size_t n=r.n();
-        const mat_t<dcmplx>& D=(*checked)[b];
-        if (r.real)
-        {
-            hmat_t<double> Dw(n);
-            for (size_t a=0;a<n;a++) for (size_t c=a;c<n;c++) Dw(a,c)=w*D(a,c).real();
-            Dr[b]=std::move(Dw);
-        }
-        else
-        {
-            hmat_t<dcmplx> Dw(n);
-            for (size_t a=0;a<n;a++) for (size_t c=a;c<n;c++) Dw(a,c)=w*D(a,c);
-            Dc[b]=std::move(Dw);
-        }
     }
     // Pass 2: THE DENSITY THE RUN USED.  A polarized run's density is the Shubnikov PAIR projection of each block's
     // (D_up, D_dn) (tCompositeWF::GetChargeDensity, 3b2a163a), but the file holds the ORBITALS' D (Sigma f c c^dag).  At a
     // converged imposed state the two agree (beta-MnO2 A1AFM r015: E[D_saved] reproduced the saved E(internal) to 1e-10 with
     // and without this), so this is the contract, not a measured repair: the restored density is the projected one, as every
-    // later density is.  Blocks are spin-major (Blocks), so block i's twin is i + N.  A no-op without a magnetic group.
+    // later density is.  A block's twin is the SAME spatial irrep at the other spin (found by key, not at b + N).  A no-op without
+    // a magnetic group.
     if (g==SpinGroup::Polarized)
-    {
-        const size_t N=refs.size()/2;
-        assert(2*N==refs.size());
-        for (size_t b=0;b<N;b++)
-        {
-            const auto* imp=bs.GetImposition();
-            if (!imp) break;
-            if (refs[b].real) Symmetry::ProjectSpinPair(*imp, *refs[b].real, Dr[b], Dr[b+N]);
-            else              Symmetry::ProjectSpinPair(*imp, *refs[b].cplx, Dc[b], Dc[b+N]);
-        }
-    }
+        if (const auto* imp=bs.GetImposition())
+            for (const StateBlock& r : refs)
+            {
+                if (r.irrep.ms!=Spin::Up) continue;
+                const Irrep dn(Spin::Down, r.irrep.sym);
+                if (r.real) ProjectPair(*imp, *r.real, D.Of<double>(), r.irrep, dn);
+                else        ProjectPair(*imp, *r.cplx, D.Of<dcmplx>(), r.irrep, dn);
+            }
     auto cd=std::make_unique<tComposite_CD<dcmplx>>(bs.GetImposition() ? bs.GetImposition()->DensityGroup() : nullptr);
-    for (size_t b=0;b<refs.size();b++)
+    for (const StateBlock& r : refs)
     {
-        const StateBlock& r=refs[b];
-        if (r.real) cd->Insert(maker.Make<double>(Dr[b], r.real, r.irrep), r.irrep);
-        else        cd->Insert(maker.Make<dcmplx>(Dc[b], r.cplx, r.irrep), r.irrep);
+        if (r.real) cd->Insert(maker.Make<double>(std::as_const(D).Of<double>()[r.irrep].Ref(), r.real, r.irrep), r.irrep);
+        else        cd->Insert(maker.Make<dcmplx>(std::as_const(D).Of<dcmplx>()[r.irrep].Ref(), r.cplx, r.irrep), r.irrep);
     }
     return O::Ok(std::unique_ptr<cDM_CD>(std::move(cd)));
 }

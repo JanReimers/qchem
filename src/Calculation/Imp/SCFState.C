@@ -598,16 +598,53 @@ SavedState SnapshotState(const std::vector<StateBlock>& blocks, const std::strin
     });
 }
 
+//---------------------------------------------------------------------------------------------------
+//  WHICH SAVED BLOCK IS WHICH RUN BLOCK: by key, never by position
+//---------------------------------------------------------------------------------------------------
+namespace
+{
+bool SameK(const std::map<std::string, std::vector<double>>& a, const std::map<std::string, std::vector<double>>& b)
+{
+    const auto ia=a.find("k"), ib=b.find("k");
+    if ((ia==a.end())!=(ib==b.end())) return false;
+    if (ia==a.end()) return true;
+    if (ia->second.size()!=ib->second.size()) return false;
+    for (size_t i=0;i<ia->second.size();i++) if (std::fabs(ia->second[i]-ib->second[i])>1e-10) return false;   // SolidState's Same3 tolerance
+    return true;
+}
+bool SameKey(const SavedBlock& sb, const StateBlock& r) {return sb.ms==int(r.irrep.ms) && sb.irrep==r.Label() && SameK(sb.extras, r.extras);}
+bool SameKey(const StateBlock& a, const StateBlock& b) {return a.irrep.ms==b.irrep.ms && a.Label()==b.Label() && SameK(a.extras, b.extras);}
+} // anonymous namespace
+
+size_t SavedIndexFor(const SavedState& st, const std::vector<StateBlock>& blocks, size_t b)
+{
+    if (b>=blocks.size()) throw std::logic_error("SCFState: run block "+std::to_string(b)+" of "+std::to_string(blocks.size()));
+    const bool labelled=std::all_of(st.blocks.begin(), st.blocks.end(), [](const SavedBlock& sb){return !sb.irrep.empty();});
+    if (!labelled)   // a solid 1.x state: no labels to match, so its order is the one its fingerprint judged
+    {
+        if (b>=st.blocks.size()) throw std::logic_error("SCFState: a 1.x state has "+std::to_string(st.blocks.size())+" blocks, the run more");
+        return b;
+    }
+    // Blocks that share a key pair in their order: run block b is the r-th of its key, so it takes the r-th saved block of that key.
+    size_t rank=0;
+    for (size_t a=0;a<b;a++) if (SameKey(blocks[a], blocks[b])) rank++;
+    for (size_t s=0;s<st.blocks.size();s++)
+        if (SameKey(st.blocks[s], blocks[b]) && rank--==0) return s;
+    throw std::logic_error("SCFState: no saved block is run block "+std::to_string(b)+" (spin "+std::to_string(int(blocks[b].irrep.ms))
+                           +", irrep '"+blocks[b].Label()+"') -- the fingerprint should have refused");
+}
+
 SavedState WithOverlaps(SavedState st, const std::vector<StateBlock>& blocks)
 {
     if (st.blocks.size()!=blocks.size())
         throw std::logic_error("WithOverlaps: "+std::to_string(st.blocks.size())+" saved blocks for "+std::to_string(blocks.size())+" basis blocks");
     for (size_t b=0;b<blocks.size();b++)
     {
-        if (st.blocks[b].D.rows()!=blocks[b].n())
-            throw std::logic_error("WithOverlaps: saved block "+std::to_string(b)+" is "+std::to_string(st.blocks[b].D.rows())
+        SavedBlock& sb=st.blocks[SavedIndexFor(st, blocks, b)];
+        if (sb.D.rows()!=blocks[b].n())
+            throw std::logic_error("WithOverlaps: saved block "+std::to_string(b)+" is "+std::to_string(sb.D.rows())
                                    +" functions, the basis block "+std::to_string(blocks[b].n()));
-        st.blocks[b].S=BlockOverlap(blocks[b]);
+        sb.S=BlockOverlap(blocks[b]);
     }
     return st;
 }
@@ -618,7 +655,7 @@ void CarryToMovedAtoms(SavedState& carry, const std::vector<StateBlock>& blocks)
         throw std::logic_error("CarryToMovedAtoms: the carry has "+std::to_string(carry.blocks.size())+" blocks, the basis "+std::to_string(blocks.size()));
     for (size_t b=0;b<blocks.size();b++)
     {
-        SavedBlock& sb=carry.blocks[b];
+        SavedBlock& sb=carry.blocks[SavedIndexFor(carry, blocks, b)];
         if (sb.D.rows()!=blocks[b].n())
             throw std::logic_error("CarryToMovedAtoms: block "+std::to_string(b)+" has "+std::to_string(sb.D.rows())+" functions, the basis "
                                    +std::to_string(blocks[b].n()));
@@ -632,7 +669,7 @@ void LowdinCarry(SavedState& carry, const std::vector<StateBlock>& blocks)
         throw std::logic_error("LowdinCarry: the carry has "+std::to_string(carry.blocks.size())+" blocks, the basis "+std::to_string(blocks.size()));
     for (size_t b=0;b<blocks.size();b++)
     {
-        SavedBlock& sb=carry.blocks[b];
+        SavedBlock& sb=carry.blocks[SavedIndexFor(carry, blocks, b)];
         const size_t n=blocks[b].n();
         if (sb.S.rows()!=n || sb.D.rows()!=n)
             throw std::logic_error("LowdinCarry: block "+std::to_string(b)+" has no saved overlap of its size (a solid 1.x file has none)");
@@ -650,7 +687,7 @@ double Electrons(const SavedState& st, const std::vector<StateBlock>& blocks)
     for (size_t b=0;b<blocks.size();b++)
     {
         const mat_t<dcmplx> S=BlockOverlap(blocks[b]);
-        const mat_t<dcmplx>& D=st.blocks[b].D;
+        const mat_t<dcmplx>& D=st.blocks[SavedIndexFor(st, blocks, b)].D;
         if (D.rows()!=S.rows()) throw std::logic_error("SCFState::Electrons: block "+std::to_string(b)+"'s sizes differ");
         double tr=0.0;
         for (size_t a=0;a<D.rows();a++) for (size_t c=0;c<D.rows();c++) tr+=(D(a,c)*S(c,a)).real();
@@ -671,7 +708,7 @@ Outcome<std::vector<mat_t<dcmplx>>, RestartRefusal> CheckedBlockDensities(const 
     for (size_t b=0;b<blocks.size();b++)
     {
         const StateBlock& r=blocks[b];
-        const SavedBlock& sb=st.blocks[b];
+        const SavedBlock& sb=st.blocks[SavedIndexFor(st, blocks, b)];
         const size_t n=r.n();
         if (sb.D.rows()!=n || sb.ms!=int(r.irrep.ms))
             throw std::logic_error("SCFState restore: block "+std::to_string(b)+" does not match this run's -- the fingerprint should have refused");
@@ -694,6 +731,36 @@ Outcome<std::vector<mat_t<dcmplx>>, RestartRefusal> CheckedBlockDensities(const 
         }
         if (r.real) for (size_t a=0;a<n;a++) for (size_t c=0;c<n;c++) D(a,c)=dcmplx(D(a,c).real(), 0.0);
         out.push_back(std::move(D));
+    }
+    return O::Ok(std::move(out));
+}
+
+Outcome<BlockedMatrix, RestartRefusal> CheckedBlockedDensity(const SavedState& st, const std::vector<StateBlock>& blocks)
+{
+    using O=Outcome<BlockedMatrix, RestartRefusal>;
+    auto D=CheckedBlockDensities(st, blocks);
+    if (!D) return O::Fail(D.Error());
+    BlockedMatrix out;
+    for (size_t b=0;b<blocks.size();b++)
+    {
+        const StateBlock& r=blocks[b];
+        const mat_t<dcmplx>& M=(*D)[b];   // run-block order: CheckedBlockDensities paired each run block with its saved one by key
+        if (out.Has(r.irrep))   // two run blocks never share an irrep (the term caches key on it): a repeat is a broken invariant
+            throw std::logic_error("CheckedBlockedDensity: two run blocks carry irrep "+r.irrep.Label());
+        const double w=r.weight;
+        const size_t n=r.n();
+        if (r.real)
+        {
+            hmat_t<double> h(n);
+            for (size_t a=0;a<n;a++) for (size_t c=a;c<n;c++) h(a,c)=w*M(a,c).real();
+            out.Of<double>()[r.irrep]=std::move(h);
+        }
+        else
+        {
+            hmat_t<dcmplx> h(n);
+            for (size_t a=0;a<n;a++) for (size_t c=a;c<n;c++) h(a,c)=w*M(a,c);
+            out.Of<dcmplx>()[r.irrep]=std::move(h);
+        }
     }
     return O::Ok(std::move(out));
 }

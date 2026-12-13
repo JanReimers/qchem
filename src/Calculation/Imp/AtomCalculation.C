@@ -260,7 +260,7 @@ void AtomCalculation::BuildGraph()
                                  itsRestoredExact ? qchem::SCFIterator::SeedRole::ExactResume : qchem::SCFIterator::SeedRole::WorkingDensity);
             itsGraphStart=std::move(itsRestored);   // kept until the graph iterates (EnterStage's rebuild from the same start)
             itsGraphStartExact=itsRestoredExact;
-            itsRestored.clear();
+            itsRestored={};
             itsRestoredExact=false;
         }
     }
@@ -286,7 +286,7 @@ void AtomCalculation::EnterStage(const SCFStage& stage, size_t index)
         // Prepare built on another accelerator: rebuild on t from the SAME start (the seed, or the restored state, still unconsumed).
         itsRestored=std::move(itsGraphStart);
         itsRestoredExact=itsGraphStartExact;
-        itsGraphStart.clear();
+        itsGraphStart={};
         itsStartOnGDM=itsRestoredExact && stage.params.SmearingkT==0.0 && t==SCFAccelerators::Type::Ladder;
         itsPrepared=false;
         return;
@@ -308,7 +308,7 @@ bool AtomCalculation::RunStage(const SCFParams& params)
 
     itsLastSmearing=params.SmearingFunction();
     bool ok = itsScf->Iterate(ExactResumeMixing(params, itsScf->ResolveMixing(params, AutoMixingRecipe())));   // the exact-resume Pulay policy
-    itsGraphStart.clear();   // the graph has iterated: no stage rebuilds from its start
+    itsGraphStart={};   // the graph has iterated: no stage rebuilds from its start
     policy::ReportGDMEnergyFloor(itsScf->EnergyFloor());   // the line search's energy-floor switch, if this stage reached it
     itsIterations=itsScf->GetIterationCount();
     size_t pilotIterations=0;   // the pilot builds a fresh iterator per re-convergence, so its iterations are counted here (OpenWork row, 2026-11-14)
@@ -510,10 +510,11 @@ std::unique_ptr<qchem::ChargeDensity::rDM_CD> AtomCalculation::RestoredDensity()
     for (Spin s : SpinIrreps(StateSpin()))
         for (auto ibs : itsBasis->Iterate<BasisSet::Real_OIBS>())
         {
-            if (b>=itsRestored.size() || itsRestored[b].rows()!=ibs->GetNumFunctions())
-                throw std::logic_error("AtomCalculation: the restored density's blocks do not match this basis");
             const Irrep irr=ibs->GetIrrep(s);
-            cd->Insert(itsSetup->densityMaker.Make<double>(itsRestored[b++], ibs, irr), irr);
+            if (!itsRestored.Has(irr) || itsRestored[irr].rows()!=ibs->GetNumFunctions())
+                throw std::logic_error("AtomCalculation: the restored density has no block for irrep "+irr.Label()+" of this basis");
+            cd->Insert(itsSetup->densityMaker.Make<double>(itsRestored[irr].Ref(), ibs, irr), irr);
+            ++b;
         }
     if (b!=itsRestored.size()) throw std::logic_error("AtomCalculation: the restored density has more blocks than this basis");
     return cd;
@@ -566,15 +567,9 @@ try
     auto judged=c->JudgeView(*saved);
     if (!judged) return O::Fail(judged.Error());
     std::vector<StateBlock> blocks=c->StateBlocks(false);
-    auto D=CheckedBlockDensities(*saved, blocks);
+    auto D=CheckedBlockedDensity(*saved, blocks);
     if (!D) return O::Fail(D.Error());
-    for (const mat_t<dcmplx>& M : *D)
-    {
-        const size_t n=M.rows();
-        hmat_t<double> h(n);
-        for (size_t a=0;a<n;a++) for (size_t b=a;b<n;b++) h(a,b)=M(a,b).real();
-        c->itsRestored.push_back(std::move(h));
-    }
+    c->itsRestored=D->AllReal();
     std::unique_ptr<const qchem::ChargeDensity::rDM_CD> rho=c->RestoredDensity();
     const auto* up  =qchem::ChargeDensity::ChannelOf(rho.get(), Spin::Up);
     const auto* down=qchem::ChargeDensity::ChannelOf(rho.get(), Spin::Down);
@@ -625,19 +620,13 @@ try
     SavedState state=saved.TakeValue();
     auto judged=c->JudgeRestart(state, params.SmearingFunction(), tag);
     if (!judged) return O::Fail(judged.Error());
-    auto D=CheckedBlockDensities(state, c->StateBlocks(false));
+    auto D=CheckedBlockedDensity(state, c->StateBlocks(false));
     if (!D)
     {
         std::cout<<tag<<"REFUSED ("<<path<<"): "<<D.Error().details<<std::endl;
         return O::Fail(D.Error());
     }
-    for (const mat_t<dcmplx>& M : *D)
-    {
-        const size_t n=M.rows();
-        hmat_t<double> h(n);
-        for (size_t a=0;a<n;a++) for (size_t b=a;b<n;b++) h(a,b)=M(a,b).real();
-        c->itsRestored.push_back(std::move(h));
-    }
+    c->itsRestored=D->AllReal();
     c->itsRestoredExact=judged->exact;
     c->itsStartOnGDM=judged->exact && params.SmearingkT==0.0 && c->AcceleratorTag()=="Ladder";
     c->itsRestartedFrom=*judged;

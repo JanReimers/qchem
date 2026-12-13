@@ -313,7 +313,7 @@ chmat_t Ven_PP_NonLocal::MakeMatrix(const cobs_t* bs, const Spin& s) const
         std::lock_guard<std::mutex> lock(itsByLLock.m);
         if (itsByLSeen.insert(id).second)
             for (auto& lH : pw->MakeProjectorMatrixByL(&*theStructure, *itsSep))
-                itsByL[lH.first].emplace(id, std::move(lH.second));
+                itsByL[lH.first][id]=std::move(lH.second);   // once per irrep (itsByLSeen)
     }
     return MakeMatrixT<dcmplx>(bs,s);
 }

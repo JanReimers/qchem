@@ -45,6 +45,13 @@ size_t BlochQN::SequenceIndex() const
     return (kp.x*(2*N.y+1)+kp.y)*(2*N.z+1)+kp.z;
 }
 
+std::string BlochQN::IndexSpace() const
+{
+    std::ostringstream os;
+    os<<std::setprecision(17)<<"Bloch N=("<<N.x<<","<<N.y<<","<<N.z<<") shift=("<<shift.x<<","<<shift.y<<","<<shift.z<<")";
+    return os.str();
+}
+
 std::ostream& BlochQN::Write(std::ostream& os) const
 {
     return os << k;

@@ -2194,3 +2194,79 @@ their full section above; a stub is the pointer), and the rows found STALE again
 - **What the gate saw.**  9 threaded repeats on the old code: 0 values wrong, 1-6 inserts lost per repeat.  A thread whose node fell out of the map still returned its own correct build, and the lost node leaked.  A concurrent insert into an unlocked `std::map` is undefined behaviour, though: a racing rebalance can also corrupt the tree.  That means a crash, a hang (as bcc Li's corrupted map did in `DeltaScalarFitter`, 2026-11-02), or a lookup answering with another key's node: a wrong value.  The gate never caught that, but it cannot rule it out.
 - **What production saw.**  Every landing sweep and nightly runs serial (`QCHEM_OPENMP_THREADS` unset), so no anchor was exposed.  The weekly TSan run (4 threads, Archer) found the Cache2 race on 2026-12-02: the per-block `AssembleFock` loop built a static term (`Ven` -> `findΩ`) concurrently.  On 2026-12-09, with Cache2 locked and Cache3 still unlocked, it found 0 races in 2234 tests.  So no suite path reaches `findH3` or `Ω::SelfRNLM` from two threads.
 - **The class that could have been exposed.**  A THREADED molecular MnD run (`QCHEM_OPENMP_THREADS` > 1) whose 3-centre overlap tensor (`Overlap3C` -> `findH3`) or fit metric (`Repulsion2C` -> `SelfRNLM`) is first built inside the threaded block loop.  Such a build would be a geometry lazy born after the wave function's serial cold pass, the way `Ven` was.  The suite has no such case.*
+
+## Lane B 2026-12-12: V-CACHED-TABLE-RETURN batches 1-3 (lane G, landed 2026-12-07; moved here by the controller's call)
+
+| row | design | DONE |
+|---|---|---|
+| **V-CACHED-TABLE-RETURN** (user 2026-12-04: *"This has been an chronic problem for me since 1988!!  What we really need is either 1) return (by value) some sort of read only (full speed, no virtual op(i,j)) view of the matrix, or 2) return a \"const Matrix<T>\" using modern move semantics."*; rejected: `shared_ptr<Matrix>` in client code) | Cached accessors (`Fit_IBS::Repulsion()`, `Orbital_1E_IBS::Kinetic()`, the Hamiltonian terms' `GetMatrix`, ...) return `const rmat_t&` into the provider's cache, so a caller holding the reference past the provider's life dangles; `[[clang::lifetimebound]]` (D-WARNINGS 2, landed off-hub; hubs case by case) only catches the temporary case.  **Options, controller's notes:** (1) **A read-only VIEW returned by value.**  Full-speed inline `op(i,j)`, no virtual.  Blaze offers non-owning views (`CustomMatrix<const T,…>` over existing storage, `submatrix`), C++23 `std::mdspan` too, all usable in Blaze expressions via CustomMatrix.  BUT a non-owning view has exactly today's lifetime problem (it dangles if the cache dies), so alone it only moves the trap.  The variant that solves it: an **OWNING read-only view** -- a small value type that holds the storage alive (a private `shared_ptr<const Storage>`, never seen by clients) and exposes a `CustomMatrix`-style dense view: `v(i,j)` at full speed, usable in Blaze expressions, copy = one refcount increment, lifetime safe by construction, immutable so no copy-on-write check ever.  Cost: one atomic increment per Get; a Blaze adaptor type (or a `view()` member returning the CustomMatrix for expression use); hub return types change (a hub ruling).  (2) **`const Matrix<T>` by value with move semantics.**  Move only helps a PRVALUE (a freshly built result: that is `MakeXxx`, and it already works); returning a CACHED member by value must COPY (moving out empties the cache), so for a hot integral table this is a full deep copy per call.  Also `const T` as a return type blocks the caller's move (a known anti-pattern), so it would be plain `T`.  Fits small tables and Make; not a fix for the cache.  (3) Blaze itself has no shared/COW storage (DynamicMatrix copies deep; only moves are cheap), so no 'trust the library' route exists today.  **THE REAL REQUIREMENT (user 2026-12-04):** *"Where we ran into a problem the other day is making a direct methods version of DB_Cache which does not cache ... so what does it return for the Getter? ... We need one return type for caching and non caching implementations of DB_Cache."*  So the return type belongs to the INTERFACE and must serve both realizations: `const T&` works only for a caching one (a non-caching one would have to park its result in a hidden mutable member: a hidden write, not thread-safe, the lazy-state rule broken); plain `T` works for both but makes the caching one deep-copy per call; the OWNING read-only view works for both at full cost-appropriateness -- the caching realization hands out a view that SHARES its stored table (one refcount), the non-caching one builds a fresh table and hands out a view that is its SOLE owner (no copy at all, the storage moves in).  It is the same one-of-N idea as V-ONE-OF-N: one result type, the producer chooses how it is backed.  **Lean: (1) owning read-only view** -- it is the one option that is full speed, value-semantic and lifetime-safe at once; prototype it on ONE hub accessor (e.g. `Fit_IBS::Repulsion()`) with a micro-benchmark of the hot loop vs `const&`, and Blaze-expression interop, before any hub-wide change | **PROTOTYPE BUILT (lane G 2026-12-07, e7a5aee5a; no hub change):** `qchem.Math.ReadOnly` (`ReadOnly<M>`: private `shared_ptr<const M>`, inline `r(i,j)`, `view()` = a Blaze Submatrix of a const ALIGNED CustomMatrix, `Matrix()` for the typed adaptor), UTCommon `ReadOnly.*` (6), `readonlybench`.  Serial i7-10700 on the real `Fit_IBS::Repulsion()` (1/4/12 DZVP waters, n 42/168/504, wrapped once) + synthetic n 800/2000: element loop parity (0.99–1.02), gemv/gemm parity from n 168 (0.91–1.03), one Get 28 → 43 ns vs 0.75 µs–3.2 ms for a deep copy, a Get per ELEMENT 3.3–4.1×.  Blaze traps found: `CustomMatrix<const T>` unusable (padded writes its padding; unpadded fails x^T·A), `reset()` zeroes elements.  **NEXT: the user's design ruling on the hub return type**, with the proposed `Fit_IBS::Repulsion()` diff (5 files, not applied) the controller holds; until then Get keeps returning `const&` + lifetimebound  **Remainder (controller 2026-12-07):** `HF_HT::GetMatrix` copies its block into the `ReadOnly` -- `DM_ContractBlocks` takes `hmat_t` by map, so sharing needs that hub face; no ruling now (one block copy per HF iteration is cheap) · this row |
+
+*DONE lane G 2026-12-07, under the user's hub ruling of that day ("I will let you and and lane G decide how to roll this out. I would think something in between a and b might make sense."), one hub family per batch, each with its own snapshot update:*
+- *8a322e957, batch 1, the fit tables: `FIT_CD_NonOrtho::Repulsion()`, `Repulsion(b)`, `InvRepulsion()` and `FIT_SF_NonOrtho::InvOverlap()` return `ReadOnly<M>`; Fit_IBS keeps each table as `shared_ptr<const M>` and hands out a share.*
+- *79b8af26b, batch 2, the 1E tables: `IrrepBasisSet::Overlap()` and `Orbital_1E_IBS::Kinetic()` return `ReadOnly<hmat_t<T>>`; BasisCache stores `shared_ptr<const hmat_t<T>>`.*
+- *9fbfe0747, batch 3, the Hamiltonian terms' cached `GetMatrix` / `GetEMatrix` return `ReadOnly<hmat_t<T>>`; the term caches are `SlotMap<Irrep, shared_ptr<const hmat_t>>`; the fitted Vee terms' mutable `itsEMat` members are gone.*
+- *c74eccf16 / c35964a4d (the user's MakeMatrix ruling): the uncached Fock assembly is `MakeMatrix`, by value.*
+- *027c41950: `ReadOnly`'s CustomMatrix `view()` deleted (never faster than `Ref()`); `Matrix()` renamed `Ref()` (user naming).*
+
+*REMAINDER, left in the live row: the HF term's block COPY (`DM_ContractBlocks` takes the map by value), joint with V-BLOCKED-MATRIX.*
+
+## Lane B 2026-12-12: V-BLOCKED-MATRIX step A (the class + the carries; shape ruled by the user 2026-12-12)
+
+The user's ruling on lane B's design note (`side-session-notes/.../lane-b-blocked-matrix-cached-table-DESIGN.md`): "Approve the shape"
+(Q1 hub face takes the type, Q2 ReadOnly blocks, Q3 carries first and not the accelerators, Q5 matrix only) and "Orthonormal frame" (Q4).
+Step A landed on lane-b-blocked as bbf3956d4 (on top of the position-restore fix c30d0755d):
+
+- ✅ `qchem.Symmetry.BlockedMatrix` (`src/Symmetry/BlockedMatrix.C`): `tBlockedMatrix<T>`, Irrep (spin included) -> `ReadOnly<hmat_t<T>>`;
+  a missing or repeated irrep throws; no operation writes a block (`Replace`, `+ - scalar*` rebind); `Tr(A,B)`, the norms, `MaxAbs`;
+  a shape mismatch throws.  `BlockedMatrix` = both scalars, an irrep in exactly one map (enforced through a base reference too, by a
+  protected virtual hook), `Of<T>()`, `AllReal()`.  UTSymmetry `BlockedMatrix.*` (7 tests).
+- ✅ `CheckedBlockedDensity` (SCFState): the checked saved D times the run block's weight, as the block's working type, keyed by irrep.
+  It replaced four hand copies of the real-part loop and the solid's parallel `Dr`/`Dc` vectors.
+- ✅ Molecule `Carry::D`, `BlockDensities`, `MakeEnergyWeightedDensity` (public); atom `itsRestored`/`itsGraphStart`; solid
+  `RestoreDensity` (its Shubnikov pair twin is found as the same sym at Spin::Down, was position b+N).  ForceFacade's FD gates use the
+  class's Tr / norm / linear operators.
+- Checks: short sweep 2332/2332, anchordiff 0 of 2301 moved; RelChecked builds and the new gates pass there.
+- Left for step B: the hub face, the HF term's shares and its position-ordered `X` accumulate.
+
+## Lane B 2026-12-12: V-BLOCKED-MATRIX step B (the hub face; closes V-CACHED-TABLE-RETURN)
+
+Ruled by the user 2026-12-12 ("Approve the shape (Recommended)": Q1 the hub face takes the type, Q2 ReadOnly blocks assembled by a builder).
+Landed on lane-b-blocked as 14f2728bc, with the hub snapshot in the same commit:
+
+- ✅ `ChargeDensity::DM_ContractBlocks(const tBlockedMatrix<T>&)` (was `std::map<Irrep,hmat_t<T>>`); implementers IrrepCD_Core and
+  tComposite_CD; callers Vee_HF, Vxc_HF, Ven_PP_NonLocal's per-l diagnostic.
+- ✅ `tHF_System_CD::AccumulateDirectAll / AccumulateExchangeAll(tBlockedMatrixBuilder<T>&)` (was a position-ordered vector, "same order
+  as obs"): each density block scatters into its own SPATIAL irrep's block.  The user confirmed this face is inside the ruling (2026-12-12:
+  "Yes, item 3 is inside the ruling."): the HF accumulate taking the builder IS Q2's "builder for assembly".  New `tBlockedMatrixBuilder<T>` (Insert, writable [], *=,
+  Freeze() && into ReadOnly storage with no copy).
+- ✅ The HF term's J/K blocks are a frozen `tBlockedMatrix<double>`; `GetMatrix` returns a SHARE (was a copy).  That was
+  V-CACHED-TABLE-RETURN's last remainder, so that row closes; `FIT_SF_NonOrtho::Norm()` stays `const rvec_t&` by design.
+- Movers: none.  Short sweep 2333/2333, anchordiff 0 of 2308 at 1e-10.
+
+The closed V-CACHED-TABLE-RETURN row, verbatim:
+
+| **V-CACHED-TABLE-RETURN** (user 2026-12-04: *"This has been an chronic problem for me since 1988!!  What we really need is either 1) return (by value) some sort of read only (full speed, no virtual op(i,j)) view of the matrix, or 2) return a \"const Matrix<T>\" using modern move semantics."*; rejected: `shared_ptr<Matrix>` in client code) | REMAINDER (batches 1-3 DONE 2026-12-07, verbatim in `doc/Records/CleanupHistory3.md` §"V-CACHED-TABLE-RETURN batches 1-3"): the HF term's `Dynamic_HF_HT_Imp::GetMatrix` (`src/Hamiltonian/Internal/Imp/HF_HT.C:18-27`) returns a COPY of its block, not a share.  Its J/K blocks sit BY VALUE in the `std::map<Irrep,rsmat_t>` the energy pass hands to the tier-1 face `ChargeDensity::DM_ContractBlocks(const std::map<Irrep,hmat_t<T>>&)` (`src/ChargeDensity/ChargeDensity.C:462`), so a share needs that face changed.  The copy is O(n²) beside the O(n⁴) build: a SHAPE defect, not a cost.  `FIT_SF_NonOrtho::Norm()` stays `const rvec_t&` by design (a small vector) | Joint with V-BLOCKED-MATRIX (its design note's Q1, lane B 2026-12-12): `DM_ContractBlocks` takes a `tBlockedMatrix<T>` of `ReadOnly` blocks, HF stores its blocks as shares and `GetMatrix` hands one out.  **Q1 RULED yes (user 2026-12-12, "Approve the shape")**: this closes with V-BLOCKED-MATRIX step B · `src/Hamiltonian/Internal/Imp/HF_HT.C`, `src/ChargeDensity/ChargeDensity.C` |
+
+## Lane B 2026-12-12: V-BLOCKED-MATRIX step B2 (the user's operator[] / range refinement, and the family/mesh guard)
+
+Lane B 3500f82b5.  The user (2026-12-12, approved as step B2): *"replace Insert and Replace with ReadOnly<block_t>& operator[](const
+Irrep&) // const and non const versions.  Also would it help to have an iterator for looping over blocks?  What about c++ ranges,
+could this whole thing be a range?"*
+- The non-const `operator[]` answers a `BlockSlot` proxy, never a raw reference: assigning inserts an absent irrep (any square
+  size) or rebinds a present one (same size only).  Non-square, a size change, or an irrep held in the other scalar's map THROWS.
+  The const `operator[]` stays a share that throws if absent.  `Insert` and `Replace` are gone; the callers are migrated.
+- The size check stays in the blocked matrix, not in `ReadOnly<T>` (controller's answer, agreed): `ReadOnly` has ~87 general uses
+  that legitimately rebind to new sizes, and "square" and "one map" are blocked-matrix invariants.
+- It is a `std::ranges::range` of (Irrep, ReadOnly block) pairs.  `views::keys` is `Irreps()`, `views::values` backs the norms
+  and `*=`, and `views::zip` replaces the hand-written parallel loops in `SameShape`, `Tr` and `+=`/`-=`.  libc++'s `zip` and
+  `enumerate` work under our `import std` module build; the canary is `StdViews.ZipEnumerateKeysValuesWorkUnderTheModuleBuild`.
+  The user asked for the check (2026-12-12): *"Have lane B check enumerate under modules too.  We should start using these more as
+  we add code."*
+- THE FAMILY/MESH GUARD (user 2026-12-12: *"Add the family/mesh guard to lane B's B2"*; CleanCode D-IRREP-INDEX-COLLIDE):
+  - It adds a new pure virtual `Symmetry::IndexSpace()`, with the controller's OK (`qchem.Symmetry` is not tier-1).
+  - The spaces are per index SCHEME: "PointGroup", "Unit", "Spherical" (Yl + Ylm), "SphericalSpinor" (Ωκ + Ωκmj), and
+    "Bloch N=(..) shift=(..)".
+  - The first sweep caught a per-concrete split, which made 23 atom tests red: an open-shell atom mixes Yl and Ylm by design, and
+    Ylm's index starts after every Yl index.
+  - The matrix and the builder record the first block's space, and a write, read or `Has` of another space throws.
+- Short sweep 2336/2336; anchordiff vs step B: 0 of 2307 moved.  RelChecked allTests rc 0.  Hub audit: no diff.

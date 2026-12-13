@@ -17,6 +17,8 @@ public:
     Irrep(const std::string& label, size_t index) : itsLabel(label), itsIndex(index) {}
 
     virtual size_t SequenceIndex    () const {return itsIndex;}
+    //! The point group is NOT known here, so two groups' irreps share this space (CleanCode D-IRREP-INDEX-COLLIDE).
+    virtual std::string IndexSpace  () const {return "PointGroup";}
     virtual size_t GetDegeneracy    () const {return 1;}      // abelian: 1-D irreps
     virtual size_t GetPrincipleOffset() const {return 0;}
     virtual std::ostream& Write(std::ostream&) const;         // prints the Mulliken label

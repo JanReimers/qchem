@@ -40,6 +40,8 @@ public:
         std::vector<rsmat_t>   overlap;           //!< per orbital block
         std::vector<rsmat_t>   repulsion3C;       //!< per orbital block: Σ_f a_f ⟨ij|f⟩ at a fixed a (the dense 3-centre tensor, contracted)
     };
+    //! The point's run blocks, as its restores pair them (\c StateBlocks is private): the saved-state key gate below reads them.
+    static std::vector<StateBlock> Blocks(const MoleculeCalculation& c) {return c.StateBlocks(false);}
     static Snapshot Take(const MoleculeCalculation& c)
     {
         Snapshot s;
@@ -122,4 +124,60 @@ TEST(GeometryCache, AGeometryIterationBuildsANewCalculationAndNoCacheOutlivesIts
                 moved.diff, stale.diff, stale.scale);
     EXPECT_GT(moved.diff, 1e-6) << "step 2's fit metric, overlap and 3-centre tensor must move with the atom: a cache outlived its geometry";
     EXPECT_LE(stale.diff, 1e-13*stale.scale) << "step 2 must equal a cold run at its geometry: something carried step 1's integrals";
+}
+
+// A SAVED BLOCK RESTORES ONTO ITS OWN IRREP, NOT ITS POSITION (lane B 2026-12-12, controller's call; found by V-BLOCKED-MATRIX's census).
+// Every restore -- a file restart, a session step's carry onto the next point -- pairs saved blocks with the run's.  It paired them by
+// POSITION, checking only size and spin, so two same-spin, same-size irreps written in the other order passed every check and each
+// restored onto the other (a file restart is also shielded by its fingerprint's joined irrep labels; a session step's carry is not).  N2 in
+// D2h on dzvp has same-size irreps (the first pair found: Ag and B1u, 8 functions each): swap them in a state and each block must still
+// come back with its own D and its own overlap, and the electron count must not change.  RED on the positional pairing (2026-12-12):
+// Ag and B1u each restored the other's D, and the count read 99.9995 for 76.5591.
+// The friend above is the one that can read a point's blocks; the gate needs no SCF (StateBlocks(false) walks the basis alone).
+TEST(SavedStateKeys, TwoSameSizeIrrepsSwappedInAStateRestoreOntoTheirOwnIrreps)
+{
+    auto c=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(StructureData::GetMolecule("N2"), {.model=Hamiltonian::Model::HF, .imposeSymmetry=true,
+                                                                                  .molecule={.basis="dzvp"}})).TakeValue();
+    const std::vector<StateBlock> blocks=GeometryCacheTests::Blocks(*c);
+    // A state in the run's order whose block b holds D = (b+1) x a fixed symmetric pattern: each block's D names the block it belongs to.
+    SavedState ordered;
+    ordered.kind="molecule";
+    for (size_t b=0;b<blocks.size();b++)
+    {
+        const size_t n=blocks[b].n();
+        SavedBlock sb;
+        sb.ms=int(blocks[b].irrep.ms);
+        sb.irrep=blocks[b].Label();
+        sb.real=true;
+        sb.D=mat_t<dcmplx>(n, n, dcmplx(0.0));
+        for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++) sb.D(i,j)=dcmplx(double(b+1)/(1.0+i+j), 0.0);
+        ordered.blocks.push_back(std::move(sb));
+    }
+    // The first pair of same-spin, same-size blocks with different irreps.
+    size_t p=blocks.size(), q=blocks.size();
+    for (size_t i=0;i<blocks.size() && p==blocks.size();i++)
+        for (size_t j=i+1;j<blocks.size();j++)
+            if (blocks[i].irrep.ms==blocks[j].irrep.ms && blocks[i].n()==blocks[j].n() && blocks[i].Label()!=blocks[j].Label()) {p=i; q=j; break;}
+    ASSERT_LT(q, blocks.size()) << "N2 in D2h on dzvp should have two same-size irreps: the gate needs a pair to swap";
+    std::printf("  [saved-state keys] %zu blocks; swapping '%s' and '%s' (%zu functions each)\n", blocks.size(), blocks[p].Label().c_str(),
+                blocks[q].Label().c_str(), blocks[p].n());
+    SavedState swapped=ordered;
+    std::swap(swapped.blocks[p], swapped.blocks[q]);
+
+    // The D each run block gets back is the one saved under its irrep.
+    const auto D=CheckedBlockDensities(swapped, blocks);
+    ASSERT_TRUE(bool(D));
+    for (size_t b=0;b<blocks.size();b++)
+        EXPECT_EQ((*D)[b](0,0).real(), double(b+1)) << "run block " << b << " ('" << blocks[b].Label() << "') restored another irrep's D";
+    // The carry onto the run's basis attaches each overlap to the block of its own irrep, and the electron count reads each D against it.
+    SavedState movedOrdered=ordered, movedSwapped=swapped;
+    CarryToMovedAtoms(movedOrdered, blocks);
+    CarryToMovedAtoms(movedSwapped, blocks);
+    for (size_t b=0;b<blocks.size();b++)
+    {
+        const size_t s=SavedIndexFor(movedSwapped, blocks, b);
+        EXPECT_EQ(movedSwapped.blocks[s].irrep, blocks[b].Label());
+        EXPECT_EQ(movedSwapped.blocks[s].S, movedOrdered.blocks[b].S) << "run block " << b << "'s overlap went onto another irrep's D";
+    }
+    EXPECT_EQ(Electrons(swapped, blocks), Electrons(ordered, blocks));
 }

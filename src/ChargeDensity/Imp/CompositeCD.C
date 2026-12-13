@@ -119,6 +119,10 @@ template <class T> static const tHF_Pair_CD<T>& PairOf(const tDM_CD<T>& cd)
     return *p;
 }
 
+// A density block's key in the HF Fock blocks: its SPATIAL irrep (the spin dropped), what the HF term keys its blocks by
+// (\c GetIrrep(Spin::None)).  The two spin groups of a polarized total therefore sum into the same block, as RHF exchange wants.
+static Irrep SpatialIrrep(const Irrep& qns) {return Irrep(Spin::None, qns.sym);}
+
 // V1.31: the WHOLE-SYSTEM route.  A basis with no per-irrep-pair ERI4 blocks (the SALC decorator -- R1.7)
 // builds one whole-AO Fock and slices it, so driving it with the canonical-PAIR loop below made it rebuild
 // the SAME matrix once per irrep.  J and K are LINEAR in D, so summing the blocks' AO densities FIRST and
@@ -126,9 +130,9 @@ template <class T> static const tHF_Pair_CD<T>& PairOf(const tDM_CD<T>& cd)
 // whole-AO builds into one.  Returns false when no leaf has the route (every ERI4 basis), leaving the pair
 // loop untouched.  The probe is answered by the BASIS, once, at the top of the sweep: nothing per-pair, and
 // nothing to memoize (this is what retired SymFockCache and its elementwise density compare).
-// \a cds is ONE spin group's blocks (begin..end of the walk).
+// \a cds is ONE spin group's blocks (begin..end of the walk); block k slices into ITS spatial irrep's Fock block.
 template <class T, class Blocks> static bool WholeSystemAll(const Blocks& cds, size_t begin, size_t end,
-                                                            std::vector<hmat_t<T>>& Fall, bool exchange)
+                                                            tBlockedMatrixBuilder<T>& Fall, bool exchange)
 {
     if (begin==end) return false;
     const BasisSet::WholeSystemFock_IBS<T>* ws0=SameT<T>(cds[begin].cd).WholeSystemFock();
@@ -141,29 +145,31 @@ template <class T, class Blocks> static bool WholeSystemAll(const Blocks& cds, s
     }
     const hmat_t<T> Fao=ws0->MakeAOFock(Dao,exchange);      // the ONE build
     for (size_t k=begin;k<end;++k)
-        SameT<T>(cds[k].cd).WholeSystemFock()->SliceAOFock(Fall[k-begin],Fao);
+        SameT<T>(cds[k].cd).WholeSystemFock()->SliceAOFock(Fall[SpatialIrrep(cds[k].qns)],Fao);
     return true;
 }
 
 // One spin group's sweep (Coulomb or exchange): the whole-system route if the basis has it, else the
-// canonical-pair loop.  Fock block k of the group <-> Fall[k].
+// canonical-pair loop.  Density block k of the group scatters into Fall[its SPATIAL irrep] -- by key, never by position
+// (V-BLOCKED-MATRIX step B): the caller's block order need not match this walk's, and a missing block THROWS.
 template <class Comp> void Composite_HFSystem<Comp>::SweepGroup(size_t begin, size_t end,
-                                                                std::vector<hmat_t<double>>& Fall, bool exchange) const
+                                                                tBlockedMatrixBuilder<double>& Fall, bool exchange) const
 {
     const auto& cds=self().itsBlocks;
-    assert(Fall.size()==end-begin && "Fock blocks must be 1:1 with the spin group's irrep densities");
     if (WholeSystemAll<double>(cds,begin,end,Fall,exchange)) return;   // V1.31: one AO build + N slices, no pair loop
     for (size_t k=begin;k<end;++k)
         for (size_t l=k;l<end;++l)                                      // l>=k : diagonal + off-diagonal
         {
             const tHF_Pair_CD<double>& pk=PairOf(SameT<double>(cds[k].cd));
             const tHF_Pair_CD<double>& pl=PairOf(SameT<double>(cds[l].cd));
-            if (exchange) pk.AccumulateExchangeBoth(Fall[k-begin],Fall[l-begin],pl);
-            else          pk.AccumulateDirectBoth  (Fall[k-begin],Fall[l-begin],pl);
+            hmat_t<double>& Fk=Fall[SpatialIrrep(cds[k].qns)];
+            hmat_t<double>& Fl=Fall[SpatialIrrep(cds[l].qns)];
+            if (exchange) pk.AccumulateExchangeBoth(Fk,Fl,pl);
+            else          pk.AccumulateDirectBoth  (Fk,Fl,pl);
         }
 }
 
-template <class Comp> void Composite_HFSystem<Comp>::AccumulateDirectAll(std::vector<hmat_t<double>>& Jall) const
+template <class Comp> void Composite_HFSystem<Comp>::AccumulateDirectAll(tBlockedMatrixBuilder<double>& Jall) const
 {
     for (const auto& g:self().Groups()) SweepGroup(g.begin, g.end, Jall, false);
 }
@@ -171,7 +177,7 @@ template <class Comp> void Composite_HFSystem<Comp>::AccumulateDirectAll(std::ve
 // Exchange counterpart of AccumulateDirectAll (same canonical-pair structure; K(i,j)=K(j,i)^T).  Driven on
 // ONE spin's channel by the polarized exchange term (exchange is same-spin), on the total by the RHF one --
 // where the two groups of a polarized total sum into the same blocks (= K[D_total], then the term's -1/2).
-template <class Comp> void Composite_HFSystem<Comp>::AccumulateExchangeAll(std::vector<hmat_t<double>>& Kall) const
+template <class Comp> void Composite_HFSystem<Comp>::AccumulateExchangeAll(tBlockedMatrixBuilder<double>& Kall) const
 {
     for (const auto& g:self().Groups()) SweepGroup(g.begin, g.end, Kall, true);
 }
@@ -221,7 +227,7 @@ template <class Comp> rvec3vec_t Composite_HFSystem<Comp>::PairPullback(const St
 template <class Comp> rvec3vec_t Composite_HFSystem<Comp>::DirectPullback  (const Structure* st) const {return PairPullback(st, false);}
 template <class Comp> rvec3vec_t Composite_HFSystem<Comp>::ExchangePullback(const Structure* st) const {return PairPullback(st, true);}
 
-template <class T> double tComposite_CD<T>::DM_ContractBlocks(const std::map<Irrep,hmat_t<T>>& blocks) const
+template <class T> double tComposite_CD<T>::DM_ContractBlocks(const tBlockedMatrix<T>& blocks) const
 {
     double ret=0.0;
     for (const Block& b:itsBlocks) ret+=SameT<T>(b.cd).DM_ContractBlocks(blocks);

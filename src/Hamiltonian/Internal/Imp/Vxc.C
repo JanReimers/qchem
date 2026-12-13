@@ -15,9 +15,9 @@ namespace qchem::Hamiltonian
 
 // Whole-system exchange (doc/ERI4Rework.md §5.4): the density scatters itself across canonical irrep pairs
 // (AccumulateExchangeAll -> ScatterBoth on Exchange blocks), so K(j,i) is never built.  The shared
-// ContractAll scales every block by Scale() (== itsScale, the Fock K coefficient), so GetMatrix can hand
-// back a reference to the already-scaled block.
-void Vxc_HF::AccumulateAll(std::vector<rsmat_t>& X,const ChargeDensity::tHF_System_CD<double>& sweep) const
+// ContractAll scales every block by Scale() (== itsScale, the Fock K coefficient), so GetMatrix hands
+// back a share of the already-scaled block.
+void Vxc_HF::AccumulateAll(tBlockedMatrixBuilder<double>& X,const ChargeDensity::tHF_System_CD<double>& sweep) const
 {
     sweep.AccumulateExchangeAll(X);
 }

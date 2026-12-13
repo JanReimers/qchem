@@ -27,6 +27,7 @@ import qchem.Mesh;                 // qcMesh::MeshParams (the DFT integration gr
 import qchem.ElectronConfiguration;// ElectronConfiguration
 import qchem.SCFIterator;          // SCFIterator, SCFParams, IterationRow, EnergyBreakdown
 import qchem.Symmetry.Irrep;       // Irrep
+export import qchem.Symmetry.BlockedMatrix;   // tBlockedMatrix: the carry's and W's blocks, keyed by irrep (MakeEnergyWeightedDensity)
 import qchem.ChargeDensity;        // rDM_CD
 import qchem.ChargeDensity.Seed;   // SeedStrategy
 export import qchem.Response.Reference;   // ResponseFailure: StaticPolarizability's failure
@@ -144,12 +145,12 @@ public:
                                                 .angular=qcMesh::AngularKind::Lebedev, .angularDegree=35, .beckeOrder=3},
         const KrylovParams& krylov = {.tol=1e-10}) const;
     const Structure& GetStructure()   const [[clang::lifetimebound]] {return *itsStructure;}
-    //! \brief THE ENERGY-WEIGHTED DENSITY W = Σ f ε c cᵀ of the converged point, per basis block, in the carry's order (spin irreps outer,
-    //! basis blocks inner), so Σ_blocks Tr(W S) = Σ_levels f ε.  PUBLIC, and why (CLAUDE.md: say why at the declaration): its client is the
+    //! \brief THE ENERGY-WEIGHTED DENSITY W = Σ f ε c cᵀ of the converged point, one block per basis block, keyed by its irrep (spin
+    //! included), so Σ_blocks Tr(W S) = Σ_levels f ε.  PUBLIC, and why (CLAUDE.md: say why at the declaration): its client is the
     //! analytic force's orthonormality (Pulay) term +Tr(W ∂S/∂R), which the force assembly needs above the wave function
     //! (doc/GeometryOptimizationPlan.md §13: W is the facade's, WaveFunction gains nothing); a cached Get would hold matrices no other
     //! client wants.  THROWS before a Converge (no wave function).
-    std::vector<hmat_t<double>> MakeEnergyWeightedDensity() const;
+    tBlockedMatrix<double> MakeEnergyWeightedDensity() const;
     //! \brief THE XC-MESH AUDIT (doc/GeometryOptimizationPlan.md §14.3; pin 31): the run against a Hamiltonian rebuilt on the SAME basis
     //! with every mesh-borne term on \a reference (the XC mesh, and a δ-ρ Hartree rung that rides it), at the converged D, term by term.
     //! A molecule's basis does not depend on its mesh, so nothing is restored: the one density serves both sides.  Terms the mesh does not
@@ -217,7 +218,7 @@ private:
     //! probes of a finite difference, which DEFINE the frozen D as an AO matrix.
     struct Carry
     {
-        std::vector<hmat_t<double>> D;
+        tBlockedMatrix<double>      D;                  //!< one block per basis block, keyed by irrep (never by position)
         std::optional<SavedState>   moved;              //!< a session step: D and S of the previous point (\c MakeMovedCarry)
         double                      displacement = 0.0; //!< the step's largest atom move (bohr), for \c RestartedFrom
     };
@@ -269,8 +270,8 @@ private:
     //! \a carry's \c moved state taken onto THIS point's basis (\c CarryToMovedAtoms), as an AO carry; files what it did in
     //! \c itsRestartedFrom (a warm start from the previous point, with the electrons it holds here).
     Carry CarryOntoThisBasis(const Carry& carry);
-    //! Σ f c cᵀ (or Σ f ε c cᵀ, \a energyWeighted) per block, in the carry's order: one loop for the carry and for W.
-    std::vector<hmat_t<double>> BlockDensities(bool energyWeighted) const;
+    //! Σ f c cᵀ (or Σ f ε c cᵀ, \a energyWeighted) per block, keyed by the block's irrep: one loop for the carry and for W.
+    tBlockedMatrix<double> BlockDensities(bool energyWeighted) const;
     //! \a carry's blocks as a density on THIS point's basis (throws when the blocks do not match): the carry's WorkingDensity, and the
     //! frozen D of a fixed-D finite difference.
     std::unique_ptr<qchem::ChargeDensity::rDM_CD> MakeCarriedDensity(const Carry& carry) const;
