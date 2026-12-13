@@ -2246,3 +2246,27 @@ Landed on lane-b-blocked as 14f2728bc, with the hub snapshot in the same commit:
 The closed V-CACHED-TABLE-RETURN row, verbatim:
 
 | **V-CACHED-TABLE-RETURN** (user 2026-12-04: *"This has been an chronic problem for me since 1988!!  What we really need is either 1) return (by value) some sort of read only (full speed, no virtual op(i,j)) view of the matrix, or 2) return a \"const Matrix<T>\" using modern move semantics."*; rejected: `shared_ptr<Matrix>` in client code) | REMAINDER (batches 1-3 DONE 2026-12-07, verbatim in `doc/Records/CleanupHistory3.md` §"V-CACHED-TABLE-RETURN batches 1-3"): the HF term's `Dynamic_HF_HT_Imp::GetMatrix` (`src/Hamiltonian/Internal/Imp/HF_HT.C:18-27`) returns a COPY of its block, not a share.  Its J/K blocks sit BY VALUE in the `std::map<Irrep,rsmat_t>` the energy pass hands to the tier-1 face `ChargeDensity::DM_ContractBlocks(const std::map<Irrep,hmat_t<T>>&)` (`src/ChargeDensity/ChargeDensity.C:462`), so a share needs that face changed.  The copy is O(n²) beside the O(n⁴) build: a SHAPE defect, not a cost.  `FIT_SF_NonOrtho::Norm()` stays `const rvec_t&` by design (a small vector) | Joint with V-BLOCKED-MATRIX (its design note's Q1, lane B 2026-12-12): `DM_ContractBlocks` takes a `tBlockedMatrix<T>` of `ReadOnly` blocks, HF stores its blocks as shares and `GetMatrix` hands one out.  **Q1 RULED yes (user 2026-12-12, "Approve the shape")**: this closes with V-BLOCKED-MATRIX step B · `src/Hamiltonian/Internal/Imp/HF_HT.C`, `src/ChargeDensity/ChargeDensity.C` |
+
+## Lane B 2026-12-12: V-BLOCKED-MATRIX step B2 (the user's operator[] / range refinement, and the family/mesh guard)
+
+Lane B 3500f82b5.  The user (2026-12-12, approved as step B2): *"replace Insert and Replace with ReadOnly<block_t>& operator[](const
+Irrep&) // const and non const versions.  Also would it help to have an iterator for looping over blocks?  What about c++ ranges,
+could this whole thing be a range?"*
+- The non-const `operator[]` answers a `BlockSlot` proxy, never a raw reference: assigning inserts an absent irrep (any square
+  size) or rebinds a present one (same size only).  Non-square, a size change, or an irrep held in the other scalar's map THROWS.
+  The const `operator[]` stays a share that throws if absent.  `Insert` and `Replace` are gone; the callers are migrated.
+- The size check stays in the blocked matrix, not in `ReadOnly<T>` (controller's answer, agreed): `ReadOnly` has ~87 general uses
+  that legitimately rebind to new sizes, and "square" and "one map" are blocked-matrix invariants.
+- It is a `std::ranges::range` of (Irrep, ReadOnly block) pairs.  `views::keys` is `Irreps()`, `views::values` backs the norms
+  and `*=`, and `views::zip` replaces the hand-written parallel loops in `SameShape`, `Tr` and `+=`/`-=`.  libc++'s `zip` and
+  `enumerate` work under our `import std` module build; the canary is `StdViews.ZipEnumerateKeysValuesWorkUnderTheModuleBuild`.
+  The user asked for the check (2026-12-12): *"Have lane B check enumerate under modules too.  We should start using these more as
+  we add code."*
+- THE FAMILY/MESH GUARD (user 2026-12-12: *"Add the family/mesh guard to lane B's B2"*; CleanCode D-IRREP-INDEX-COLLIDE):
+  - It adds a new pure virtual `Symmetry::IndexSpace()`, with the controller's OK (`qchem.Symmetry` is not tier-1).
+  - The spaces are per index SCHEME: "PointGroup", "Unit", "Spherical" (Yl + Ylm), "SphericalSpinor" (Ωκ + Ωκmj), and
+    "Bloch N=(..) shift=(..)".
+  - The first sweep caught a per-concrete split, which made 23 atom tests red: an open-shell atom mixes Yl and Ylm by design, and
+    Ylm's index starts after every Yl index.
+  - The matrix and the builder record the first block's space, and a write, read or `Has` of another space throws.
+- Short sweep 2336/2336; anchordiff vs step B: 0 of 2307 moved.  RelChecked allTests rc 0.  Hub audit: no diff.
