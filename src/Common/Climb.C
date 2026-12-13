@@ -177,6 +177,9 @@ public:
     virtual ClimbPoint Realize(const ClimbPoint& proposal, size_t axis) {(void)axis; return proposal;}
     //! Before the climb hands back a point it raised to: does the RUN fit there?  A refusal ends the climb RefusedRun.  Default: it fits.
     virtual std::optional<ClimbRefusal> AdmitRun(const ClimbPoint& to) {(void)to; return std::nullopt;}
+    //! \brief How many rungs the ladder has above \a at on \a axis, counted WITHOUT building or judging them (no rule, no resource
+    //! query): what the early bound multiplies.  None: unknown, so the bound never fires (the default).  An over-count only widens the bound.
+    virtual std::optional<int> RungsAbove(const ClimbPoint& at, size_t axis) const {(void)at; (void)axis; return std::nullopt;}
 };
 
 //==================================================================================================================================
@@ -204,6 +207,13 @@ struct ClimbRules
     double rateMargin=0.0;
     double rateMinStep=0.0;
     double rateQuantum=0.0;
+    //! \brief THE EARLY BOUND on a ChainLookPast axis (user ruling 2026-12-13, "Allow it (Recommended)"; LiCoO2 U0 built L77 and L89 to
+    //! prove a chain whose measured part sat 70x under the target): before each look past, if the measured differences plus the rungs left
+    //! (\c ClimbClient::RungsAbove) times the LARGEST measured difference stay under the target, the axis stops looking.  Its assumption,
+    //! stated in the row: no unmeasured rung jumps by more than the largest measured difference (the caveat rule (A) already accepts beyond
+    //! the ladder's top).  Off: never; Unaudited: the axis ends OPEN (AxisEnd), the bound in the why; Settles: the bound IS the rung's tail
+    //! estimate, so the axis meets the target, the bound named in the step.
+    enum class EarlyBound { Off, Unaudited, Settles } earlyBound=EarlyBound::Off;
 };
 
 //! \brief A reading the client already HAS for the start point (the ball's round reference): measured and estimated by the pilot's own
@@ -241,6 +251,8 @@ struct ClimbStep
     std::optional<ClimbPoint> openMissingAt; //!< \c openAtEnd on a point that cannot be built: that point
     int         openFrom=-1;              //!< \c openAtEnd: the round whose measurement found the chain open (a carried one keeps it)
     int         round=0;                  //!< the round this step was read in (\c ClimbRules::round)
+    double      earlyBound=0.0;           //!< the early bound when it stopped the look past (measured sum + rungs left x largest d), else 0
+    int         rungsLeft=0;              //!< the rungs it multiplied
     double      ratio=0.0;                //!< r = d2/d1 (a look past), or the ratio a \c carried step re-formed with this d1; else 0
     double      below=0.0;                //!< the axis's previous difference the tail used (r = d/below), 0 = none
     bool        carried=false;            //!< the ratio's other difference is the PREVIOUS round's, on this same rung pair
@@ -288,7 +300,8 @@ std::string NameOf(ClimbTailModel m);
 std::string NameOf(ClimbResult::End e);
 //! \brief THE STEP RECORD every pilot adds to its own step row, under the key "climb" (V-PILOT-CLIMB step 5; lane G told first): the
 //! engine's fields, one schema for every pilot -- model, roundoff, openAtEnd and measuredSum, carried, ratio, below, the rate and its
-//! roundoff on a MeasuredRate axis, seeded, and the skipped rungs (\a name spells a point).  A pilot's own keys stay as they were.
+//! roundoff on a MeasuredRate axis, seeded, the skipped rungs (\a name spells a point), the early bound and its rungs left when it fired,
+//! and "audit": how the rung was judged (earlyBound | openAtEnd | lookPast | carriedLookPast | ratioBelow | carriedRatio | singleDifference).  A pilot's own keys stay as they were.
 report::json ClimbStepRecord(const ClimbStep& s, const std::function<std::string(const ClimbPoint&)>& name);
 
 //! \brief THE CLIMB at one fixed D: from \a start, measure each axis against the point above, estimate each rung's error with the axis's

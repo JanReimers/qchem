@@ -75,6 +75,14 @@ public:
         return std::to_string(m.nRadial)+"/"+std::to_string(m.angularDegree);
     }
     Outcome<ClimbDifference, ClimbRefusal> Distance(const ClimbPoint& a, const ClimbPoint& b) override {return itsDistance(Mesh(a), Mesh(b));}
+    //! The rungs of the plain ladder above \a at (no rule query, no resource query: nothing is built or reported).
+    std::optional<int> RungsAbove(const ClimbPoint& at, size_t axis) const override
+    {
+        int n=0;
+        std::optional<MeshParams> m=Mesh(at);
+        while ((m = axis==0 ? qcMesh::BeckeAngularRungAbove(*m, itsCal) : qcMesh::BeckeRadialRungAbove(*m))) ++n;
+        return n;
+    }
 
 private:
     const qcMesh::BeckeLadderCalibration& itsCal;
@@ -90,13 +98,14 @@ private:
 
 BeckeMeshClimb ClimbBeckeMesh(const MeshParams& start, double target, const qcMesh::BeckeLadderCalibration& cal, const BeckeMeshDistance& distance,
                               int maxRaises, const BeckeAngularRuleQuery& ruleOn, const BeckeMeshClimb* before, const BeckeRungAffordable& affordable,
-                              int round)
+                              int round, ClimbRules::EarlyBound early)
 {
     BeckeMeshClimb out;
     if (before) out.meshes=before->meshes;   // the carried steps' points keep naming their meshes
     BeckeMeshClient client(cal, distance, ruleOn, affordable, out.meshes);
     const ClimbPoint p0=client.Register(start, true);
-    out.result=Climb(client, p0, ClimbRules{.target=target, .maxRaises=maxRaises, .round=round}, before ? before->result.steps : std::vector<ClimbStep>{});
+    out.result=Climb(client, p0, ClimbRules{.target=target, .maxRaises=maxRaises, .round=round, .earlyBound=early},
+                     before ? before->result.steps : std::vector<ClimbStep>{});
     if (out.result.missingAt)
     {
         const ClimbPoint& at=out.result.missingAt->second;

@@ -1023,6 +1023,13 @@ void MoleculeCalculation::PilotMesh(const SCFParams& params)
             if (step.openAtEnd) {steps.back()["openAtEnd"]=true; steps.back()["measuredSum"]=step.measuredSum;}
             steps.back()["climb"]=ClimbStepRecord(step, [&](const ClimbPoint& p){return MeshName(M(p));});   // the one step schema (V-PILOT-CLIMB step 5)
         }
+        for (const ClimbStep& step : climb.steps)   // POLICY QuadratureMeshSettledByBound (user ruling 2026-12-13): the bound is the audit, its assumption named
+            if (step.earlyBound>0.0 && !step.over)
+                policy::Report("QuadratureMeshSettledByBound", "the "+step.axisName+" axis settles "+MeshName(M(step.rung))+" by the early bound",
+                               policy::Verdict::Choose, std::format("assumed: later differences <= the largest measured one; bound {:.3e} (the measured sum + {} "
+                               "rung(s) left x the largest measured difference) under the target {:.3e}, so no look-past reference is built (user ruling "
+                               "2026-12-13)", step.earlyBound, step.rungsLeft, target), std::nullopt,
+                               report::json{{"bound",step.earlyBound},{"rungsLeft",step.rungsLeft},{"target",target},{"mesh",MeshName(M(step.rung))}});
         const char* end = climb.end==ClimbResult::End::Settled ? "settled"
                         : climb.end==ClimbResult::End::AxisEnd ? "axisEnd" : "raiseCap";
         rpt::Set("round", round); rpt::Set("from", MeshName(itsSetup->quadratureMesh)); rpt::Set("to", MeshName(climbed.Stop()));

@@ -201,6 +201,35 @@ struct Engine
         return os.str();
     }
 
+    //! \brief THE EARLY BOUND (\c ClimbRules::EarlyBound, user ruling 2026-12-13): before looking past \a last, with the differences \a chain
+    //! measured so far, does sum + (rungs above \a last) x max stay under the target?  Nothing: look past.  True: the axis ended OPEN
+    //! (Unaudited; \a ended says why).  False: the bound is the tail estimate (Settles; \a step carries it).
+    std::optional<bool> EarlyStop(ClimbStep& step, const ClimbAxis& axis, const ClimbPoint& cur, const ClimbPoint& last,
+                                  const std::vector<double>& chain, size_t a, std::string& ended)
+    {
+        if (rules.earlyBound==ClimbRules::EarlyBound::Off) return std::nullopt;
+        const std::optional<int> left=client.RungsAbove(last, a);
+        if (!left) return std::nullopt;
+        const double maxd=*std::max_element(chain.begin(), chain.end());
+        const double bound=Sum(chain)+double(*left)*maxd;
+        if (!(bound<=rules.target)) return std::nullopt;
+        step.earlyBound=bound;
+        step.rungsLeft=*left;
+        std::ostringstream os;
+        os<<std::scientific<<std::setprecision(2)<<"the measured sum "<<Sum(chain)<<" + "<<*left<<" rung(s) left x the largest measured difference "
+          <<maxd<<" = "<<bound<<" stays under the target "<<rules.target<<" (assumed: no unmeasured rung jumps by more than that; user ruling 2026-12-13)";
+        if (rules.earlyBound==ClimbRules::EarlyBound::Unaudited)
+        {
+            step.openAtEnd=true; step.measuredSum=Sum(chain); step.openLast=last; step.openFrom=rules.round;
+            step.openAt="the early bound: "+os.str();
+            step.tailEstimate=std::numeric_limits<double>::infinity();
+            ended="the "+axis.name+" axis stops looking past "+Name(last)+": "+os.str()+" -- "+Name(cur)+" is UNAUDITED";
+            return true;
+        }
+        step.tailEstimate=bound;
+        return false;
+    }
+
     //! \brief The climb over the axes in \a active from \a from, under at most \a cap raises (0: none): the Joint stop over \a active.
     //! Returns the end; \a from is moved to the point it stopped at, \a raises counts the raises made, \a why the end's reason.
     End ClimbAxes(const std::vector<size_t>& active, ClimbPoint& cur, int cap, int& raises, std::string& why)
@@ -322,8 +351,13 @@ struct Engine
                                         step.tailEstimate=est;
                                     }
                                 }
-                            if (withoutAConvergingRatio && !step.carried && est<=rules.target)
-                            {   // the axis would settle on a lower bound: measure one rung past
+                            // the axis would settle on a lower bound: it measures one rung past -- unless the early bound already holds
+                            std::optional<bool> early;
+                            if (withoutAConvergingRatio && !step.carried && est<=rules.target) early=EarlyStop(step, axis, cur, *up[a], {d}, a, ended);
+                            if (early && *early) { Record(step); continue; }   // Unaudited: the axis ends OPEN
+                            if (early) est=step.tailEstimate;                  // Settles: the bound is the tail estimate
+                            if (withoutAConvergingRatio && !step.carried && est<=rules.target && !early)
+                            {
                                 const auto past=Above(*up[a], a, step.skips);
                                 if (!past)
                                 {   // the chain is d1 alone, under the target, with no rung past: RULE (A) at its shortest (a ladder's end, a
@@ -346,6 +380,12 @@ struct Engine
                                 std::optional<ClimbRungMissing> stoppedBy;   // the chain ran out on a point that cannot be built
                                 while (!std::isfinite(est) && Sum(Chain(d, step))<=rules.target)
                                 {
+                                    if (const auto stop=EarlyStop(step, axis, cur, last, Chain(d, step), a, ended); stop)
+                                    {
+                                        if (*stop) break;                    // Unaudited: OPEN (recorded below)
+                                        est=step.tailEstimate;              // Settles
+                                        break;
+                                    }
                                     const auto next=Above(last, a, step.skips);
                                     if (!next) { if (!next.Error().ladderEnd) stoppedBy=next.Error(); break; }
                                     const std::optional<ClimbDifference> dk=Dist(last, *next);
@@ -354,6 +394,7 @@ struct Engine
                                     est = dk->AtRoundoff() ? Sum(Chain(d, step)) : ClimbChainEstimate(Chain(d, step));
                                     last=*next;
                                 }
+                                if (step.openAtEnd) { Record(step); continue; }   // the early bound ended it OPEN (Unaudited)
                                 step.tailEstimate=est;
                                 // RULE (A), THE CHAIN OPEN WHERE NO RUNG FURTHER EXISTS (controller ruling 2026-12-11): no ratio converged, yet
                                 // every measured difference sums under the target, and there is no rung past the last look.  A raise could not
@@ -464,6 +505,10 @@ report::json ClimbStepRecord(const ClimbStep& s, const std::function<std::string
     report::json r={{"model", NameOf(s.model)}, {"roundoff", s.roundoff}, {"openAtEnd", s.openAtEnd}, {"measuredSum", s.measuredSum},
                     {"carried", s.carried}, {"ratio", s.ratio}, {"below", s.below}, {"seeded", s.seeded}};
     if (s.model==ClimbTailModel::MeasuredRate) {r["rate"]=s.rate; r["atRoundoff"]=s.atRoundoff;}
+    if (s.earlyBound>0.0) {r["earlyBound"]=s.earlyBound; r["rungsLeft"]=s.rungsLeft;}
+    // HOW the step judged its rung, so a report tells a bound's verdict from a measured ratio's (controller 2026-12-13)
+    r["audit"] = s.earlyBound>0.0 ? "earlyBound" : s.openAtEnd ? "openAtEnd" : s.beyond ? (s.carried ? "carriedLookPast" : "lookPast")
+               : s.below>0.0 ? (s.carried ? "carriedRatio" : "ratioBelow") : "singleDifference";
     report::json skips=report::json::array();
     for (const auto& k : s.skips) skips.push_back({{"rung", name ? name(k.rung) : std::string()}, {"why", k.why}});
     r["skips"]=skips;

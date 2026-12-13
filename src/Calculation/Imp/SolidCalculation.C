@@ -3168,6 +3168,8 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
                     for (const auto& f : step.further) std::cout<<"; r >= 1 under the target, so further: "<<f.delivered<<" against "<<BeckeName(M(f.rung))<<(f.atRoundoff ? " (at its roundoff)" : "");
                     std::cout<<"]";
                 }
+                if (step.earlyBound>0.0) std::cout<<" [early bound: the measured sum + "<<step.rungsLeft<<" rung(s) left x the largest measured difference = "
+                                                   <<step.earlyBound<<", assumed no unmeasured rung jumps by more (user ruling 2026-12-13)]";
                 std::cout<<"  ";
                 if (step.openAtEnd) std::cout<<"OPEN at the ladder's end: measured sum "<<step.measuredSum<<" (a lower bound) under "<<xcTarget<<", UNAUDITED, not raised"<<std::endl;
                 else if (!step.over) std::cout<<"meets "<<xcTarget<<std::endl;
@@ -3186,6 +3188,13 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
                 if (step.openAtEnd) {terms.back()["openAtEnd"]=true; terms.back()["measuredSum"]=step.measuredSum;}
                 terms.back()["climb"]=ClimbStepRecord(step, [&](const ClimbPoint& p){return BeckeName(M(p));});   // the one step schema (V-PILOT-CLIMB step 5)
             }
+            for (const ClimbStep& step : climb.steps)   // POLICY QuadratureMeshSettledByBound (user ruling 2026-12-13): the bound is the audit, its assumption named
+                if (step.earlyBound>0.0 && !step.over)
+                    policy::Report("QuadratureMeshSettledByBound", "the "+step.axisName+" axis settles "+BeckeName(M(step.rung))+" by the early bound",
+                                   policy::Verdict::Choose, std::format("assumed: later differences <= the largest measured one; bound {:.3e} (the measured sum + {} "
+                                   "rung(s) left x the largest measured difference) under the target {:.3e}, so no look-past reference is built (user ruling "
+                                   "2026-12-13)", step.earlyBound, step.rungsLeft, xcTarget), std::nullopt,
+                                   report::json{{"bound",step.earlyBound},{"rungsLeft",step.rungsLeft},{"target",xcTarget},{"mesh",BeckeName(M(step.rung))}});
             const char* end = climb.end==ClimbResult::End::Settled ? "settled"
                             : climb.end==ClimbResult::End::AxisEnd ? "axisEnd" : "raiseCap";
             if (stated)
