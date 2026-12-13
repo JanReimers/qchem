@@ -68,6 +68,13 @@ public:
     virtual void        AddForces(rvec3vec_t& F, const rDM_CD* D, const Structure* st) const override;
     virtual rvec3vec_t  Pullback(const robs_t* bs, const Spin& s, const hmat_t<double>& D, const Structure* st) const override;
     //! A PURE READ of the whole-basis matrix \c BuildBlocks built: the block of \a bs's spatial symmetry.  THROWS before the build.
+    //! WHY NOT BUILD ON FIRST USE HERE (V depends on no density, so the lazy rule would allow it): this block query is handed ONE
+    //! block, and the build is a WHOLE-BASIS call (\c tBasisSet::MakeNuclear, user ruling Q1/Q2) that a block cannot reach.  A per-block
+    //! fallback (the old \c Orbital_1E_IBS::MakeNuclear route) would be a second, uncounted build path -- the repeat Q2 asks the guard to
+    //! catch.  So the refresh is not a density phase for Ven: it is simply the first call that carries the run's whole basis (and where
+    //! the point's \c NuclearShare is filled).  Every production caller refreshes with the basis before the first block read
+    //! (Molecule/AtomCalculation's run, seed and reference Hamiltonians; the SCF iterator's null-basis energy refreshes come after its
+    //! first Fock refresh); a bare term-level test must call \c RefreshForDensity(bs, nullptr) itself.
     virtual ReadOnly<hmat_t<double>> GetMatrix(const robs_t* bs, const Spin&) const override;
     //! THE ONE BUILD (user ruling Q2, 2026-12-13: "'The Ven term caches it.' yes"): the first call with the run's basis asks it for
     //! the WHOLE nuclear matrix, once per SHARE (\c tBasisSet::MakeNuclear, which counts the call); later calls (every SCF refresh, and
