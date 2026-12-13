@@ -23,6 +23,7 @@
 export module qchem.Climb;
 import std.compat;
 export import qchem.Outcome;   // ClimbClient::Above / Distance: a missing rung and a refused reference are legitimate answers
+import qchem.Reporting;        // report::json: ClimbStepRecord, the step rows every pilot writes
 
 export namespace qchem
 {
@@ -219,6 +220,7 @@ struct ClimbStep
     ClimbPoint  rung;
     size_t      axis=0;
     std::string axisName;
+    ClimbTailModel model=ClimbTailModel::SingleDifference;   //!< the axis's model, as the step was read
     ClimbPoint  reference;
     double      delivered=0.0;      //!< the measured difference
     double      roundoff=0.0;       //!< its roundoff (0: not stated)
@@ -272,6 +274,15 @@ struct ClimbResult
     double                 lastOver=0.0;     //!< the largest coordinate read OVER
     double                 lastOverMiss=0.0; //!< its tail estimate: the miss \c point replaces
 };
+
+//! The model's name, as the step rows spell it.
+std::string NameOf(ClimbTailModel m);
+//! The end's name, as the round rows spell it ("Settled", "AxisEnd", "RaiseCap", "StatedOver", "Refused", "RefusedRun").
+std::string NameOf(ClimbResult::End e);
+//! \brief THE STEP RECORD every pilot adds to its own step row, under the key "climb" (V-PILOT-CLIMB step 5; lane G told first): the
+//! engine's fields, one schema for every pilot -- model, roundoff, openAtEnd and measuredSum, carried, ratio, below, the rate and its
+//! roundoff on a MeasuredRate axis, seeded, and the skipped rungs (\a name spells a point).  A pilot's own keys stay as they were.
+report::json ClimbStepRecord(const ClimbStep& s, const std::function<std::string(const ClimbPoint&)>& name);
 
 //! \brief THE CLIMB at one fixed D: from \a start, measure each axis against the point above, estimate each rung's error with the axis's
 //! model, and raise until the rules' stop is met.  The rules every axis shares (V-PILOT-CLIMB, controller 2026-12-12):

@@ -922,6 +922,7 @@ size_t AtomCalculation::PilotGrids(const SCFParams& params)
             const Grids cur=client.GridsOf(st.rung), up=client.GridsOf(st.reference);
             steps.push_back({{"axis",name(axis)}, {"rung",value(cur,axis)}, {"reference",value(up,axis)}, {"delivered",st.delivered},
                              {"tailEstimate",st.tailEstimate}, {"over",st.over}});
+            steps.back()["climb"]=ClimbStepRecord(st, [&](const ClimbPoint& p){return client.Name(p);});   // the one step schema (V-PILOT-CLIMB step 5)
             std::cout<<tag<<"round "<<round<<"  "<<name(axis)<<" "<<value(cur,axis)<<" vs "<<value(up,axis)<<": |ΔE| "
                      <<std::scientific<<std::setprecision(2)<<st.delivered<<", tail "<<st.tailEstimate<<(st.over ? " > " : " <= ")<<target<<std::defaultfloat<<std::endl;
         }
@@ -956,6 +957,7 @@ size_t AtomCalculation::PilotGrids(const SCFParams& params)
         }
         const bool raised=climb.raises>0;
         rpt::Set("round", round); rpt::Set("steps", steps);
+        rpt::Set("climbEnd", NameOf(climb.end)); rpt::Set("climbRaises", climb.raises);
         rpt::Set("grids", rpt::json{{"xcRadial",next.xcRadial}, {"hartreeRadial",next.coulomb.nRadial}, {"coulombFitRung",next.fitRung}});
         if (!raised) { std::cout<<tag<<"settled: every axis meets eps "<<target<<" at this D"<<std::endl; break; }
         if (round+1==kAtomPilotRounds)

@@ -3139,6 +3139,7 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
                                   for (const auto& f : step.further) terms.back()["further"].push_back({{"mesh",BeckeName(M(f.rung))},{"delivered",f.delivered},{"atRoundoff",f.atRoundoff}});}
                 if (step.carried) {terms.back()["carried"]=true; terms.back()["r"]=step.ratio; if (!step.beyond) terms.back()["below"]=step.below;}
                 if (step.openAtEnd) {terms.back()["openAtEnd"]=true; terms.back()["measuredSum"]=step.measuredSum;}
+                terms.back()["climb"]=ClimbStepRecord(step, [&](const ClimbPoint& p){return BeckeName(M(p));});   // the one step schema (V-PILOT-CLIMB step 5)
             }
             const char* end = climb.end==ClimbResult::End::Settled ? "settled"
                             : climb.end==ClimbResult::End::AxisEnd ? "axisEnd" : "raiseCap";
@@ -3188,7 +3189,8 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
                           :                                                      std::string("one raise, audited at the next round's D"))<<std::endl;
             }
             terms.push_back({{"term","XC Becke climb"},{"from",BeckeName(xcCur)},{"to",BeckeName(climbed.Stop())},{"raises",climb.raises},
-                             {"referencesBuilt",built},{"end",end},{"stated",stated},{"confirming",round>routeRound0}});
+                             {"referencesBuilt",built},{"end",end},{"stated",stated},{"confirming",round>routeRound0},
+                             {"climbEnd",NameOf(climb.end)},{"climbRaises",climb.raises}});
         }
         // THE DENSITY BALL (2026-11-02, OpenWork F "density ball unjudged"): the G-ball the density is collocated into is NOT a raster --
         // the x + 8 reference above keeps the run's ball, so its truncation sat on BOTH sides and cancelled (lane B: H2O MOLOPT O, auto
@@ -3350,6 +3352,7 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
                              <<" (cutoffFactor "<<BallForEffective(c1)<<") against "<<c2<<" (cutoffFactor "<<BallForEffective(c2)<<")  "<<(p.over ? "OVER" : "meets")<<"  -- "<<p.why<<std::endl;
                     probes.push_back({{"ball",BallForEffective(c1)},{"effectiveBall",c1},{"against",BallForEffective(c2)},{"effectiveAgainst",c2},{"delivered",p.delivered},{"tailEstimate",p.tailEstimate},{"roundoff",p.atRoundoff},{"why",p.why},
                                       {"rate",p.rate}});
+                    probes.back()["climb"]=ClimbStepRecord(p, [](const ClimbPoint& q){return std::to_string(q[0]);});
                 });
                 const struct
                 {
@@ -3392,7 +3395,8 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
                                 {"refusedOnResources", climbRefusal ? rpt::json(climbRefusal->Summary()) : rpt::json(nullptr)},
                                 {"rate", C.model ? rpt::json(C.model->b) : rpt::json(nullptr)},
                                 {"predictedTail", C.refused && C.model ? rpt::json(C.predictedTail) : rpt::json(nullptr)},
-                                {"replacedMiss",{{"ball",cLastOver},{"effectiveBall",C.lastOver},{"tailEstimate",C.lastOverMiss}}}});
+                                {"replacedMiss",{{"ball",cLastOver},{"effectiveBall",C.lastOver},{"tailEstimate",C.lastOverMiss}}},
+                                {"climbEnd",NameOf(R.end)},{"climbRaises",R.raises}});
             }
             if (dOther>target)
             {
