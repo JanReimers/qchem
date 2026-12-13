@@ -343,25 +343,26 @@ namespace qchem::Hamiltonian
 
     // The SOLID front door (Step 4): the cHamiltonian twin of the PP factory above.
     // The solid door's term stack without the dispersion term (the body below Factory); Factory adds Edisp_D3 when asked.
-    cHamiltonian* SolidHamiltonian(SpinGroup p, const st_t& st, const cbs_t* bs, const CoulombFitSlot<dcmplx>& coulombFit, double numElectrons,
+    Ham_PW_DFT* SolidHamiltonian(SpinGroup p, const st_t& st, const cbs_t* bs, const CoulombFitSlot<dcmplx>& coulombFit, double numElectrons,
                           const Pseudopotential::PseudopotentialSet& pp, const qcMesh::MeshParams& quadratureMesh, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry, XCRoute fit,
                           std::vector<HubbardManifold> hubbard, const XCFunctional& xc,
                           ChargeDensity::LatticeSummedSet vxcAux, const TermInputs& given);
-    cHamiltonian* Factory(SpinGroup p, const st_t& st, const cbs_t* bs, const CoulombFitSlot<dcmplx>& coulombFit, double numElectrons,
+    BuiltHamiltonian<dcmplx> Factory(SpinGroup p, const st_t& st, const cbs_t* bs, const CoulombFitSlot<dcmplx>& coulombFit, double numElectrons,
                           const Pseudopotential::PseudopotentialSet& pp, const qcMesh::MeshParams& quadratureMesh, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry, XCRoute fit,
                           std::vector<HubbardManifold> hubbard, const XCFunctional& xc,
                           ChargeDensity::LatticeSummedSet vxcAux, const TermInputs& given, const DispersionTerm& dispersion)
     {
-        cHamiltonian* h=SolidHamiltonian(p, st, bs, coulombFit, numElectrons, pp, quadratureMesh, meshMaker, symmetry, std::move(fit), std::move(hubbard), xc,
-                                         std::move(vxcAux), given);
+        Ham_PW_DFT* concrete=SolidHamiltonian(p, st, bs, coulombFit, numElectrons, pp, quadratureMesh, meshMaker, symmetry, std::move(fit), std::move(hubbard), xc,
+                                              std::move(vxcAux), given);
+        BuiltHamiltonian<dcmplx> out{std::unique_ptr<cHamiltonian>(concrete), concrete->MakeHubbardHandle()};
         if (dispersion.model!=Dispersion::None)
         {
             qchem::report::Timed timed("setup: D3 dispersion");
-            h->Add(new Edisp_D3<dcmplx>(st, dispersion.lattice, dispersion.params, dispersion.epsPerAtom));
+            out.hamiltonian->Add(new Edisp_D3<dcmplx>(st, dispersion.lattice, dispersion.params, dispersion.epsPerAtom));
         }
-        return h;
+        return out;
     }
-    cHamiltonian* SolidHamiltonian(SpinGroup p, const st_t& st, const cbs_t* bs, const CoulombFitSlot<dcmplx>& coulombFit, double numElectrons,
+    Ham_PW_DFT* SolidHamiltonian(SpinGroup p, const st_t& st, const cbs_t* bs, const CoulombFitSlot<dcmplx>& coulombFit, double numElectrons,
                           const Pseudopotential::PseudopotentialSet& pp, const qcMesh::MeshParams& quadratureMesh, const qcMesh::MeshMaker& meshMaker, const qcMesh::SymmetrySource& symmetry, XCRoute fit,
                           std::vector<HubbardManifold> hubbard, const XCFunctional& xc,
                           ChargeDensity::LatticeSummedSet vxcAux, const TermInputs& given)

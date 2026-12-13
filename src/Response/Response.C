@@ -58,7 +58,7 @@ template <class T> OperatorProbe MakeDipoleProbe(const Reference& ref, const Orb
                                                  const WaveFunction::tWaveFunction<T>& wf, const qcMesh::Mesh& mesh);
 
 //! \brief The run's Hubbard manifolds as probe channels: each block's orbitals' amplitudes on each channel's
-//! projector functions, from the +U term's OWN projectors (\a hub, \c tHamiltonian::GetHubbardChannels) --
+//! projector functions, from the +U term's OWN projectors (\a hub, \c HubbardHandle::channels) --
 //! the same projector the ground state's occupations were made with.  \a ref must be \a wf's reference;
 //! the probe keeps a reference to it.
 AmplitudeProbe MakeHubbardProbe(const Reference& ref, const WaveFunction::cWaveFunction& wf,

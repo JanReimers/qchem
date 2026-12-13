@@ -46,7 +46,7 @@ void BuildOn(const UnitCell& cell, const qcMesh::MeshParams& mesh, const Hamilto
     Hamiltonian::CoulombFitSlot<dcmplx> coulombFit;
     const qcMesh::NoSymmetry none;
     std::unique_ptr<Hamiltonian::cHamiltonian> ham(Hamiltonian::Factory(SpinGroup::UnPolarized, lat.GetStructure(), bs.get(), coulombFit, 4.0,
-        Pseudopotential::PseudopotentialSet::Get("gth-lda-valence"), mesh, *maker, none, Hamiltonian::XCRoute(Hamiltonian::VxcFit::Delta), {}, {}, {}, given));
+        Pseudopotential::PseudopotentialSet::Get("gth-lda-valence"), mesh, *maker, none, Hamiltonian::XCRoute(Hamiltonian::VxcFit::Delta), {}, {}, {}, given).hamiltonian);
 }
 
 std::shared_ptr<const Hamiltonian::XCQuadrature> Built(const UnitCell& cell, const qcMesh::MeshParams& mesh)

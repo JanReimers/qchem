@@ -9,7 +9,7 @@ import qchem.Blaze;
 namespace qchem::Hamiltonian
 {
 
-ACBN0::ACBN0(HubbardProjection& term) : itsTerm(term)
+ACBN0::ACBN0(std::shared_ptr<HubbardProjection> term) : itsOwner(std::move(term)), itsTerm(*itsOwner)
 {
     // Both channels always exist here: an unpolarized run's folded doublet is split into them, and the
     // paper's eqs 12/13 are written per channel.

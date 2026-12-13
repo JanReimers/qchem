@@ -4,7 +4,7 @@ module;
 module qchem.Hamiltonian.Internal.Hamiltonian;
 import std.compat;
 import qchem.Hamiltonian.Internal.Term;     // DensityMatrixRequirement (folded at Add)
-import qchem.Hamiltonian.Internal.ACBN0;    // ACBN0 + HubbardProjection (MakeACBN0Estimator)
+import qchem.Hamiltonian.Internal.ACBN0;    // ACBN0 + HubbardProjection (MakeHubbardHandle)
 import qchem.Energy;
 import qchem.ChargeDensity;
 import qchem.ChargeDensity.DensityMatrixDistance;   // DeltaRho without a quadrature
@@ -30,26 +30,26 @@ template <class T> void tHamiltonianImp<T>::Add(tStatic_HT<T>* p)
     itsIsRelativistic = itsIsRelativistic || p->IsRelativistic();
     itsPreservesReal  = itsPreservesReal  && p->PreservesReal();   // AND: one SOC/A-field term flips all blocks complex
 }
-template <class T> std::unique_ptr<ACBN0Estimator> tHamiltonianImp<T>::MakeACBN0Estimator() const
+// THE +U HANDLE (user ruling 2026-12-12): abstract -> abstract cross-casts onto the one +U term, wrapped as ALIASING shared_ptrs of its
+// owning pointer, so every face -- and every ACBN0 estimator the handle makes -- co-owns the term.  Nothing here names Hubbard_U.
+template <class T> std::optional<HubbardHandle> tHamiltonianImp<T>::MakeHubbardHandle() const
 {
     for (const auto& t : itsDHTs)
-        if (auto* h=dynamic_cast<HubbardProjection*>(t.get())) return std::make_unique<ACBN0>(*h);
-    return nullptr;
-}
-
-// Abstract -> abstract cross-cast: the +U term realises HubbardChannels; nothing here names Hubbard_U.
-template <class T> const HubbardChannels* tHamiltonianImp<T>::GetHubbardChannels() const
-{
-    for (const auto& t : itsDHTs)
-        if (auto* h=dynamic_cast<const HubbardChannels*>(t.get())) return h;
-    return nullptr;
-}
-// The same cross-cast for the WRITE face (LinearResponsePlan §3d Q6).
-template <class T> HubbardUTarget* tHamiltonianImp<T>::GetHubbardUTarget()
-{
-    for (const auto& t : itsDHTs)
-        if (auto* h=dynamic_cast<HubbardUTarget*>(t.get())) return h;
-    return nullptr;
+        if (auto* ch=dynamic_cast<const HubbardChannels*>(t.get()))
+        {
+            auto* target=dynamic_cast<HubbardUTarget*>(t.get());
+            auto* proj  =dynamic_cast<HubbardProjection*>(t.get());
+            if (!target || !proj)
+                throw std::logic_error("Hamiltonian::MakeHubbardHandle: the term answering HubbardChannels lacks the HubbardUTarget or "
+                                       "HubbardProjection face");
+            HubbardHandle h;
+            h.channels=std::shared_ptr<const HubbardChannels>(t, ch);
+            h.target  =std::shared_ptr<HubbardUTarget>(t, target);
+            std::shared_ptr<HubbardProjection> p(t, proj);
+            h.makeACBN0=[p]{return std::unique_ptr<ACBN0Estimator>(std::make_unique<ACBN0>(p));};
+            return h;
+        }
+    return std::nullopt;
 }
 
 namespace {
@@ -131,7 +131,7 @@ template <class T> std::unique_ptr<ResponseKernel<T>> tHamiltonianImp<T>::MakeRe
 
 template <class T> void tHamiltonianImp<T>::Add(tDynamic_HT<T>* p)
 {
-    itsDHTs.push_back(std::unique_ptr<tDynamic_HT<T>>(p));
+    itsDHTs.push_back(std::shared_ptr<tDynamic_HT<T>>(p));
     // AND, not OR: the virial holds only if EVERY term is Coulombic (V1.27).  One PP term kills it.
     itsIsVirialValid  = itsIsVirialValid  && p->IsVirialValid();
     itsIsRelativistic = itsIsRelativistic || p->IsRelativistic();
@@ -434,7 +434,7 @@ template <class T> std::ostream& tHamiltonianImp<T>::Write(std::ostream& os) con
     os << "Hamiltonian with " << itsSHTs.size() << " static terms:" << std::endl;
     os << itsSHTs;
     os << "and " << itsDHTs.size() << " dynamic terms:" << std::endl;
-    os << itsDHTs;
+    for (const auto& t : itsDHTs) os << *t << " ";   // shared_ptr terms (a HubbardHandle co-owns +U): stl_io dereferences only unique_ptr
     os << "and " << itsHF_HTs.size() << " Hartree-Fock terms:" << std::endl;
     os << itsHF_HTs;
     return os;

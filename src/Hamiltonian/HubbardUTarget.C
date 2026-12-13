@@ -13,8 +13,8 @@ import std.compat;
 
 export namespace qchem::Hamiltonian
 {
-//! \brief The WRITES a U estimator makes to the run's +U term.  Handed out by \c tHamiltonian::GetHubbardUTarget
-//! (null when the run has no +U term); keep the Hamiltonian alive while it is used.  Every write takes effect at
+//! \brief The WRITES a U estimator makes to the run's +U term.  Handed out by \c HubbardHandle::target
+//! (no handle when the run has no +U term), which co-owns the term.  Every write takes effect at
 //! the NEXT Fock build, frozen or not.
 class HubbardUTarget
 {

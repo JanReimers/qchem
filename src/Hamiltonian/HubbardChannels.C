@@ -7,7 +7,7 @@
 // disagree about what "the Ni 3d occupation" is (insight 4 of doc/HubbardUPlan.md: "if A7 ever disagrees
 // with hp.x, the FIRST suspect must be a different projector").  The projector lives behind the .Internal.
 // Hubbard module, and the response library sits ABOVE qcHamiltonian, so the Hamiltonian hands out this
-// capability (tHamiltonian::GetHubbardChannels) and the term implements it: projector consistency by
+// capability (HubbardHandle::channels, beside the Hamiltonian) and the term implements it: projector consistency by
 // CONSTRUCTION, not by discipline.  The same shape as HubbardUEstimator: the data crosses the library
 // boundary, the mechanism does not.
 export module qchem.Hamiltonian.HubbardChannels;

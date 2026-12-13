@@ -11,7 +11,7 @@
 // WHY A FACE HERE.  The estimator needs the +U term's Löwdin projectors and the basis's bare on-site
 // two-electron integrals, both of which live behind .Internal. modules a facade may not import; and it needs
 // the ORBITALS (coefficients + occupations, per k and spin), which live ABOVE qcHamiltonian.  So the
-// Hamiltonian hands out ACBN0's estimator (tHamiltonian::MakeACBN0Estimator, null when it carries no +U
+// Hamiltonian hands out ACBN0's estimator (HubbardHandle::makeACBN0; no handle when it carries no +U
 // term), the driver FEEDS it the orbitals block by block, and asks for the estimate -- the same shape as the
 // forward/adjoint pair: the data crosses the library boundary, the mechanism does not.
 export module qchem.Hamiltonian.HubbardEstimator;

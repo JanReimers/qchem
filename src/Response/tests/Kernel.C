@@ -73,6 +73,13 @@ public:
     // The periodic facade (R2): its Hamiltonian and wave function, through its private door.
     static Hamiltonian::cHamiltonian&                   Ham  (const SolidCalculation& c) {return c.ResponseHamiltonian();}
     static const WaveFunction::cWaveFunction&           WF   (const SolidCalculation& c) {return c.ResponseWaveFunction();}
+    //! The run's +U handle (user ruling 2026-12-12): its channels and its writes; THROWS when the run has no +U term.
+    static const Hamiltonian::HubbardHandle&            Hub  (const SolidCalculation& c)
+    {
+        const auto* h=c.ResponseHubbard();
+        if (!h) throw std::logic_error("ResponseFacadeTests::Hub: this run has no +U term");
+        return *h;
+    }
 };
 
 //! THE FRIEND (src/forward.H): the one door to a transition density's AO blocks.
@@ -436,6 +443,45 @@ std::unique_ptr<SolidCalculation> ConvergedSi(SpinGroup g, double alpha=0.0, dou
     return calc;
 }
 
+//! THE +U HANDLE FOLLOWS ITS HAMILTONIAN (user ruling 2026-12-12; the controller's check).  The handle co-owns the +U term, so the
+//! calculation must replace it WITH the Hamiltonian at every rebuild; a handle left behind would keep the old term alive and answer
+//! for it.  Si Γ +U with the grids left to the pilot: every iteration records the handle the calculation holds, and after the run every
+//! handle but the current one must be EXPIRED (nothing reachable still owns an old term).  The run must rebuild at least once, or
+//! the check is vacuous.
+TEST(ResponseKernel, GPW_Si_U_APilotRebuildLeavesNoHandleOnTheOldTerm)
+{
+    FCCUnitCell cell(10.26);
+    cell.AddAtom(14, {0,0,0});
+    cell.AddAtom(14, {0.25,0.25,0.25});
+    Lattice_3D lat(cell, ivec3_t(1,1,1));
+    auto mol=std::shared_ptr<const BasisSet::Real_BS>(
+        BasisSet::Gaussian::Factory(BasisSet::Gaussian::BasisSetData::SIPP_SR, &cell,
+                                    BasisSet::Gaussian::Engine::MnD, BasisSet::Gaussian::Angular::Cartesian));
+    RunOptions o{.Nelec=8, .multiplicity=0, .spin=SpinGroup::UnPolarized, .species={{"Si",4}},
+                 .solid={.hubbard={{.site=0, .l=1, .U=2.0/27.211386245988, .projector=qchem::Hamiltonian::HubbardProjectorKind::SiteLMultiplets}}}};
+    o.scf=SiParams();
+    auto calc=SolidCalculation::Prepare(SolidSetup::Resolve(lat, mol, o)).TakeValue();
+    std::vector<std::weak_ptr<const Hamiltonian::HubbardChannels>> seen;   // one per distinct handle (owner identity, not address)
+    auto record=[&]
+    {
+        const auto& ch=ResponseFacadeTests::Hub(*calc).channels;
+        for (const auto& w : seen) if (!w.owner_before(ch) && !ch.owner_before(w)) return;
+        seen.push_back(ch);
+    };
+    record();
+    calc->OnIteration([&](const auto&){record();});
+    (void)calc->Converge();
+    ASSERT_TRUE(calc->DidConverge());
+    record();
+    ASSERT_GE(seen.size(), 2u) << "the run never rebuilt its Hamiltonian, so this check proves nothing";
+    const auto& now=ResponseFacadeTests::Hub(*calc).channels;
+    for (const auto& w : seen)
+    {
+        const bool current=!w.owner_before(now) && !now.owner_before(w);
+        if (!current) EXPECT_TRUE(w.expired()) << "an old +U term is still owned after the rebuild";
+    }
+}
+
 //! The converged density matrix of every (complex) block, in the wave function's order.
 std::vector<GroundBlock<dcmplx>> GroundDensity(const WaveFunction::cWaveFunction& wf)
 {
@@ -598,7 +644,7 @@ TEST(ResponseKernel, GPW_Si_k211_KernelIsLinear_AtEveryScale)
     auto calc=ConvergedSi(SpinGroup::UnPolarized, 0.0, 2.0/27.211386245988, false, ivec3_t(2,1,1));
     const auto& wf=ResponseFacadeTests::WF(*calc);
     auto& H=ResponseFacadeTests::Ham(*calc);
-    H.GetHubbardUTarget()->FreezeOccupations(true);
+    ResponseFacadeTests::Hub(*calc).target->FreezeOccupations(true);
     const auto D0=GroundDensity(wf);
     const auto D0cd=wf.GetChargeDensity();
     auto K=H.MakeResponseKernel(&calc->Basis(), D0cd.get());
@@ -776,7 +822,7 @@ TEST(ResponsePolarizability, GPW_Si_dManifold_SlotChannelsSpanTheManifold)
     for (size_t c=0;c<2;c++) EXPECT_GT(std::abs(sl.chi0(c,c)), 1e-3*scale0) << sl.labels[c] << ": a channel with no response tests nothing";
     // (1) what the slots ARE: e_g = {z2, x2-y2}, t2g = {xy, yz, xz} on the cubic axes, each fully inside its channel.
     const auto& wf=ResponseFacadeTests::WF(*calc);
-    const auto* hub=ResponseFacadeTests::Ham(*calc).GetHubbardChannels();
+    const auto* hub=ResponseFacadeTests::Hub(*calc).channels.get();
     const Response::Reference ref=Response::MakeReference(wf, OccupationConfig{}, {}, std::numeric_limits<double>::quiet_NaN());
     const auto hp=Response::MakeHubbardProbe(ref, wf, *hub, Response::HubbardResolution::Slot);
     ASSERT_EQ(hp.composition.size(), 2u);
@@ -807,7 +853,7 @@ namespace {
 double ManifoldOccupation(const SolidCalculation& calc)
 {
     const auto& wf=ResponseFacadeTests::WF(calc);
-    const auto* hub=ResponseFacadeTests::Ham(calc).GetHubbardChannels();
+    const auto* hub=ResponseFacadeTests::Hub(calc).channels.get();
     const Response::Reference ref=Response::MakeReference(wf, OccupationConfig{}, {}, std::numeric_limits<double>::quiet_NaN());
     const auto probe=Response::MakeHubbardProbe(ref, wf, *hub);
     Response::BlockPairs D;                                    // the ground state in its own MO basis: diag(occupation)
@@ -965,7 +1011,7 @@ void FrozenChiEqFiniteDifference(ivec3_t kmesh, bool densityMixing, double tol, 
     ASSERT_EQ(r->labels.size(), 2u);
     EXPECT_EQ(r->perturbed, std::vector<size_t>{0}) << "Q10: only the manifold that carries U is perturbed by default";
     EXPECT_EQ(r->chi.columns(), 1u);
-    EXPECT_FALSE(ResponseFacadeTests::Ham(*c).GetHubbardUTarget()->OccupationsFrozen()) << "the freeze was not restored";
+    EXPECT_FALSE(ResponseFacadeTests::Hub(*c).target->OccupationsFrozen()) << "the freeze was not restored";
 
     // RELAX 0.2 for the +-alpha SCFs (user's diagnosis, 2026-09-29): SiParams mixes at relax 1.0, which DIIS hides
     // from the seed but not on a restart, where the error vectors are ONE mode and DIIS keeps 2 of them -- the
@@ -981,7 +1027,7 @@ void FrozenChiEqFiniteDifference(ivec3_t kmesh, bool densityMixing, double tol, 
     ASSERT_TRUE(fd.IsOk()) << fd.Error().details;
     if (requireRestore) EXPECT_TRUE(fd->restored);
     else std::cout << "[step1 LRT] restore " << (fd->restored ? "converged" : "NOT converged (criterion floor; not asserted)") << std::endl;
-    EXPECT_FALSE(ResponseFacadeTests::Ham(*c).GetHubbardUTarget()->OccupationsFrozen()) << "the FD run left +U frozen";
+    EXPECT_FALSE(ResponseFacadeTests::Hub(*c).target->OccupationsFrozen()) << "the FD run left +U frozen";
     for (size_t I=0;I<2;I++)
     {
         const double lr=r->chi(I,0).real();
