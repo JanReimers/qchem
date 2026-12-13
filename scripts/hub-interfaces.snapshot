@@ -444,11 +444,20 @@ namespace qchem::Hamiltonian {
         virtual bool IsVirialValid () const;
         virtual bool PreservesReal () const;
     };
+    template <class T> class TermResponse {
+    public:
+        virtual ~TermResponse() = default;
+        virtual mat_t<T> GetMatrix(const tobs_t<T>* bra, const tobs_t<T>* ket, const Spin& s) const=0;
+    };
+    template <class T> class TermLinearisation {
+    public:
+        virtual ~TermLinearisation() = default;
+        virtual std::unique_ptr<const TermResponse<T>> ForDelta(const TransitionDensity<T>& delta) const=0;
+    };
     template <class T> class tResponse_HT {
     public:
         virtual ~tResponse_HT() = default;
-        virtual void RefreshForDensity(const tbs_t<T>* wholeBasis, const ρ* D0, const TransitionDensity<T>& delta) const=0;
-        virtual mat_t<T> GetMatrix(const tobs_t<T>* bra, const tobs_t<T>* ket, const Spin& s, const TransitionDensity<T>& delta) const=0;
+        virtual std::unique_ptr<const TermLinearisation<T>> Linearise(const tbs_t<T>* wholeBasis, const ρ* D0) const=0;
     };
     template <class T> class ResponseKernel {
     public:
