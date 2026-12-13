@@ -76,7 +76,10 @@ public:
     using scalar_t = T;        //!< the block scalar (the Fourier mixin's basis cast is keyed on it)
 
     IrrepCD_Core();
-    IrrepCD_Core(DenSMat,const tobs_t<T>*, Irrep);   //!< D BY VALUE: an rvalue is moved in (a density is n×n)
+    //! D BY VALUE: an rvalue is moved in (a density is n×n).  \a S: the block's overlap, a SHARE of the basis's one cached copy
+    //! (\c tBasisSet::GetOverlap, user ruling Q1 2026-12-13), handed in by the factory's caller (CLAUDE.md: constructors take concrete
+    //! objects) -- the charge and the density distance read it, never the block.
+    IrrepCD_Core(DenSMat,const tobs_t<T>*, ReadOnly<hmat_t<T>> S, Irrep);
 
     virtual double DM_Contract(const tStatic_CC<T>*) const override;
     virtual double DM_Contract(const tDynamic_CC<T>*,const tDM_CD<T>*) const override;
@@ -118,6 +121,7 @@ protected:
 
     DenSMat          itsDensityMatrix;
     const tobs_t<T>* itsBasisSet;
+    ReadOnly<hmat_t<T>> itsS;      //!< the block's overlap: a share of the basis's one cached S (no copy)
     Spin             itsSpin;
     Irrep            itsIrrep;
     size_t           itsVersion;   //!< TRANSIENT freshness serial (NextDensityVersion); never serialize.
@@ -140,7 +144,7 @@ class FiniteIrrepCD
 public:
     using IrrepCD_Core<double>::IrrepCD_Core;   // the core's ctors are the leaf's
     virtual std::unique_ptr<tMixableDensity<double>> MakeCopy() const override
-        {return std::make_unique<FiniteIrrepCD>(this->itsDensityMatrix, this->itsBasisSet, this->itsIrrep);}
+        {return std::make_unique<FiniteIrrepCD>(this->itsDensityMatrix, this->itsBasisSet, this->itsS, this->itsIrrep);}
 
     //! V1.31 whole-system route: this block's basis answers the capability, and the block folds its own
     //! density up to AO.
@@ -189,10 +193,8 @@ public:
     using IrrepCD_Core<T>::IrrepCD_Core;
     //! A plain periodic leaf, also for a \c FactoredRho one: a history copy is only ever Axpy'd / Dot'd, never sampled.
     virtual std::unique_ptr<tMixableDensity<T>> MakeCopy() const
-        {return std::make_unique<PeriodicIrrepCD<T>>(this->itsDensityMatrix, this->itsBasisSet, this->itsIrrep);}
+        {return std::make_unique<PeriodicIrrepCD<T>>(this->itsDensityMatrix, this->itsBasisSet, this->itsS, this->itsIrrep);}
 
-    //! Periodic overlap is uncached-complex or cached-real by scalar; one body, if-constexpr split.
-    virtual double GetTotalCharge() const;
     //! \f$\nabla\rho(r)=\mathrm{Re}[\nabla\phi^T D\,\phi^* + \phi^T D\,\nabla\phi^*]\f$ on the block's Bloch (or real TRIM) functions and their
     //! own gradient (V-SCALARFUNCTION-GRADIENT, user 2026-12-09: "densities all differentiate"); FD-gated in UTChargeDensity.
     virtual rvec3_t Gradient(const rvec3_t&) const;

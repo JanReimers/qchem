@@ -457,7 +457,7 @@ SamplerPair SampleBoth(double densityEcut, double rasterX)
     chmat_t D(cx.GetNumFunctions());
     D(0,0)=1.0; D(1,1)=1.0; D(0,1)=D(1,0)=0.25;
     auto cd=std::make_unique<tComposite_CD<dcmplx>>();
-    cd->Insert(std::unique_ptr<tDM_CD<dcmplx>>(new PeriodicIrrepCD<dcmplx>(D, &cx, cx.GetIrrep(Spin::None))), cx.GetIrrep(Spin::None));
+    cd->Insert(std::unique_ptr<tDM_CD<dcmplx>>(new PeriodicIrrepCD<dcmplx>(D, &cx, ReadOnly<hmat_t<dcmplx>>(cx.MakeOverlap()), cx.GetIrrep(Spin::None))), cx.GetIrrep(Spin::None));
 
     // PAIR: the plane-wave fit's raster, through the production factory
     std::shared_ptr<const BasisSet::cFIT_SF_ABS> pw(cx.CreateVxcFitBasisSet(st.get(), nullptr, 1.0));
@@ -582,7 +582,7 @@ TEST(VxcProductSpace, EverySamplersPin28CertificateMatchesItsMeasuredDistanceFro
         const size_t n=orb->GetNumFunctions();
         hmat_t<double> D(n);
         for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++) D(i,j)= i==j ? 14.0/double(n) : 0.004*((3*i+5*j)%7)-0.012;
-        const ChargeDensity::FiniteIrrepCD cd(D, orb, orb->GetIrrep(Spin::None));
+        const ChargeDensity::FiniteIrrepCD cd(D, orb, ReadOnly<hmat_t<double>>(orb->MakeOverlap()), orb->GetIrrep(Spin::None));
         const rvec_t ref=RhoDAt(cd, quad);
         add("molecule: delta singles",           *MakeDensitySampler(delta, quad), &cd, ref);
         EXPECT_THROW((void)MakeDensitySampler(a1, quad), std::logic_error) << "the A1 projection never reaches XC (pin 28): RequireDiagonalMetric refuses it (R1.0)";
@@ -603,7 +603,7 @@ TEST(VxcProductSpace, EverySamplersPin28CertificateMatchesItsMeasuredDistanceFro
         for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++) D(i,j)= i==j ? dcmplx(4.0/double(n),0.0) : dcmplx(0.004*((3*i+5*j)%7)-0.012, 0.0);
         const Irrep irr=cx.GetIrrep(Spin::None);
         auto cd=std::make_unique<tComposite_CD<dcmplx>>();
-        cd->Insert(std::unique_ptr<tDM_CD<dcmplx>>(new PeriodicIrrepCD<dcmplx>(D, &cx, irr)), irr);
+        cd->Insert(std::unique_ptr<tDM_CD<dcmplx>>(new PeriodicIrrepCD<dcmplx>(D, &cx, ReadOnly<hmat_t<dcmplx>>(cx.MakeOverlap()), irr)), irr);
 
         {   // THE PAIR RASTER at a raster that resolves every pair: measured 2026-11-15, its rho sits 3.9e-3 / 3.2e-3 (relative, at the nucleus)
             // from pointwise rho[D] at densityEcut 12 / 24 and 4.4e-10 at 48 -- grid convergence of the raster, not a fit (doc/OpenWork.md row
@@ -611,7 +611,7 @@ TEST(VxcProductSpace, EverySamplersPin28CertificateMatchesItsMeasuredDistanceFro
             BasisSet::Gaussian::tGPW_IBS<dcmplx> fine(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(1,1,1), ivec3_t(0,0,0), mol, 48.0,
                                                       BasisSet::Gaussian::CellImages::Periodic, 2.0, 4.0, BasisSet::PlaneWave::RasterFields::HartreeXC, {});
             auto cdFine=std::make_unique<tComposite_CD<dcmplx>>();
-            cdFine->Insert(std::unique_ptr<tDM_CD<dcmplx>>(new PeriodicIrrepCD<dcmplx>(D, &fine, fine.GetIrrep(Spin::None))), fine.GetIrrep(Spin::None));
+            cdFine->Insert(std::unique_ptr<tDM_CD<dcmplx>>(new PeriodicIrrepCD<dcmplx>(D, &fine, ReadOnly<hmat_t<dcmplx>>(fine.MakeOverlap()), fine.GetIrrep(Spin::None))), fine.GetIrrep(Spin::None));
             std::shared_ptr<const BasisSet::cFIT_SF_ABS> pwRaster(fine.CreateVxcFitBasisSet(st.get(), nullptr, 1.0));
             add("GPW: pair raster (densityEcut 48)", *MakeDensitySampler(pwRaster, {}), cdFine.get(),
                 dynamic_cast<const BasisSet::G_RasterTransform&>(*pwRaster).Sample(*cdFine));
@@ -637,7 +637,7 @@ TEST(VxcProductSpace, EverySamplersPin28CertificateMatchesItsMeasuredDistanceFro
         D(0,0)=1.0; D(1,1)=1.0; D(0,1)=D(1,0)=0.25;
         const Irrep irr=pw.GetIrrep(Spin::None);
         auto cd=std::make_unique<tComposite_CD<dcmplx>>();
-        cd->Insert(std::unique_ptr<tDM_CD<dcmplx>>(new PeriodicIrrepCD<dcmplx>(D, &pw, irr)), irr);
+        cd->Insert(std::unique_ptr<tDM_CD<dcmplx>>(new PeriodicIrrepCD<dcmplx>(D, &pw, ReadOnly<hmat_t<dcmplx>>(pw.MakeOverlap()), irr)), irr);
         std::shared_ptr<const BasisSet::cFIT_SF_ABS> ball(pw.CreateVxcFitBasisSet(st.get(), nullptr, 1.0));
         add("PW orbitals: ball raster", *MakeDensitySampler(ball, {}), cd.get(),
             dynamic_cast<const BasisSet::G_RasterTransform&>(*ball).Sample(*cd));
@@ -695,7 +695,7 @@ TEST(VxcProductSpace, ThePairRastersInterpolationPumpedThroughVxcIsBoundedAndCon
         for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++) D(i,j)= i==j ? dcmplx(4.0/double(n),0.0) : dcmplx(0.004*((3*i+5*j)%7)-0.012, 0.0);
         const Irrep irr=bs.GetIrrep(Spin::None);
         auto cd=std::make_unique<tComposite_CD<dcmplx>>();
-        cd->Insert(std::unique_ptr<tDM_CD<dcmplx>>(new PeriodicIrrepCD<dcmplx>(D, &bs, irr)), irr);
+        cd->Insert(std::unique_ptr<tDM_CD<dcmplx>>(new PeriodicIrrepCD<dcmplx>(D, &bs, ReadOnly<hmat_t<dcmplx>>(bs.MakeOverlap()), irr)), irr);
         std::shared_ptr<const BasisSet::cFIT_SF_ABS> pw(bs.CreateVxcFitBasisSet(st.get(), nullptr, 1.0));
         const auto& raster=dynamic_cast<const BasisSet::G_RasterTransform&>(*pw);
         const rvec_t rhoI=MakeDensitySampler(pw, {})->Rho(cd.get());
@@ -788,7 +788,7 @@ TEST(VxcProductSpace, DeltaSinglesAreTheirEnergysDerivativeOnEveryGridKind)
         ASSERT_TRUE(orb);
         const auto [D, Delta]=TestDAndDelta<double>(orb->GetNumFunctions(), 14.0);
         ExpectHIsDEdD("molecule, delta singles at Becke", *MakeDensitySampler(delta, quad), orb, D, Delta,
-                      [&](const hmat_t<double>& d) {return FiniteIrrepCD(d, orb, orb->GetIrrep(Spin::None));});
+                      [&](const hmat_t<double>& d) {return FiniteIrrepCD(d, orb, ReadOnly<hmat_t<double>>(orb->MakeOverlap()), orb->GetIrrep(Spin::None));});
     }
     {   // SOLID, uniform cell mesh: one Si in an 8-bohr cube at Γ, GPW orbitals
         UnitCell cell(8.0); cell.AddAtom(14, {0.5,0.5,0.5});
@@ -802,7 +802,7 @@ TEST(VxcProductSpace, DeltaSinglesAreTheirEnergysDerivativeOnEveryGridKind)
         const auto [D, Delta]=TestDAndDelta<dcmplx>(cx.GetNumFunctions(), 4.0);
         const Irrep irr=cx.GetIrrep(Spin::None);
         ExpectHIsDEdD("solid, delta singles on a uniform cell mesh", *MakeDensitySampler(delta, quad), &cx, D, Delta,
-                      [&](const hmat_t<dcmplx>& d) {return PeriodicIrrepCD<dcmplx>(d, &cx, irr);});
+                      [&](const hmat_t<dcmplx>& d) {return PeriodicIrrepCD<dcmplx>(d, &cx, ReadOnly<hmat_t<dcmplx>>(cx.MakeOverlap()), irr);});
     }
     {   // ATOM, the radial-only set: N, its s block
         const auto st=TheAtom();
@@ -814,6 +814,6 @@ TEST(VxcProductSpace, DeltaSinglesAreTheirEnergysDerivativeOnEveryGridKind)
         ASSERT_TRUE(orb);
         const auto [D, Delta]=TestDAndDelta<double>(orb->GetNumFunctions(), 4.0);
         ExpectHIsDEdD("atom, delta singles on the radial-only set", *MakeDensitySampler(delta, quad), orb, D, Delta,
-                      [&](const hmat_t<double>& d) {return FiniteIrrepCD(d, orb, orb->GetIrrep(Spin::None));});
+                      [&](const hmat_t<double>& d) {return FiniteIrrepCD(d, orb, ReadOnly<hmat_t<double>>(orb->MakeOverlap()), orb->GetIrrep(Spin::None));});
     }
 }

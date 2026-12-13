@@ -51,7 +51,8 @@ void SymmetryAdapted_IBS::SliceAOFock(rsmat_t& Fab, const rsmat_t& Fao) const
     AddSlice(Fab, itsO, Fao);
 }
 
-SymmetryAdapted_IBS::SymmetryAdapted_IBS(const std::shared_ptr<BasisCache>& cache, const Orbital_1E_IBS<double>* raw, const rmat_t& Oblock,
+SymmetryAdapted_IBS::SymmetryAdapted_IBS(const std::shared_ptr<BasisCache>& cache, const Orbital_1E_IBS<double>* raw,
+                                         ReadOnly<rsmat_t> rawS, ReadOnly<rsmat_t> rawT, const rmat_t& Oblock,
                                          const std::string& label, const sym_t& sym,
                                          std::shared_ptr<const std::vector<Symmetry::SymOp>> group)
     : IrrepBasisSetImp<double>(sym, cache)
@@ -59,8 +60,12 @@ SymmetryAdapted_IBS::SymmetryAdapted_IBS(const std::shared_ptr<BasisCache>& cach
     , itsRaw(raw)
     , itsRawHF (dynamic_cast<const Orbital_HF_IBS <double>*>(raw))  // same object, HF  face
     , itsRawDFT(dynamic_cast<const Orbital_DFT_IBS<double>*>(raw))  // same object, DFT face
+    , itsRawS(std::move(rawS)), itsRawT(std::move(rawT))
     , itsO(Oblock), itsLabel(label)
-{}
+{
+    if (itsRawS.Ref().rows()!=raw->GetNumFunctions() || itsRawT.Ref().rows()!=raw->GetNumFunctions())
+        throw std::logic_error("SymmetryAdapted_IBS: the raw S/T handed in are not the raw block's");
+}
 
 // O^T Mraw O, explicitly symmetrized (the product is symmetric only up to roundoff).
 rsmat_t SymmetryAdapted_IBS::Transform(const rsmat_t& Mraw) const
@@ -139,13 +144,13 @@ void SymmetryAdapted_IBS::AccumulateExchangeBoth(rsmat_t& Ki, rsmat_t& Kj, const
     if (blazem::max(blazem::abs(Di))>0.0) cd->AccumulateExchange(Kj, Di, this); // Kj += K(j,i)·Di
 }
 
-// Transform the raw basis's *cached* 1-e matrix (Overlap/Kinetic/Nuclear): the raw matrix is
-// computed once and shared by every irrep.  The nested cached access is safe now that the integral
-// cache is re-entrant (these MakeXxx run as the cache-miss hook of this irrep's own cached block).
-rsmat_t SymmetryAdapted_IBS::MakeOverlap()                 const {return Transform(itsRaw->Overlap().Ref());}
+// Transform the raw basis's 1-e matrix: S and <p^2> are the raw basis's ONE cached copy (the shares the factory handed in, BasisSet
+// stage 2), so the raw matrix is computed once and shared by every irrep.  The nuclear matrix is uncached (ruling Q2): each irrep
+// builds the raw one.
+rsmat_t SymmetryAdapted_IBS::MakeOverlap()                 const {return Transform(itsRawS.Ref());}
 // Kinetic() here is the \f$\langle p^2\rangle=\langle-\nabla^2\rangle\f$ block (no 1/2), just transformed
 // into the SALC basis -- the 1/2 / energy meaning is applied later (see BasisSet/Orbital_1E_IBS.C).
-rsmat_t SymmetryAdapted_IBS::MakeKinetic()                 const {return Transform(itsRaw->Kinetic().Ref());}
+rsmat_t SymmetryAdapted_IBS::MakeKinetic()                 const {return Transform(itsRawT.Ref());}
 rsmat_t SymmetryAdapted_IBS::MakeNuclear(const Structure* cl) const {return Transform(itsRaw->MakeNuclear(cl));}
 
 bool SymmetryAdapted_IBS::CanAssembleField(const SpeciesRadialField& f) const

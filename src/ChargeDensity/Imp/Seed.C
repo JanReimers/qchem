@@ -117,8 +117,11 @@ template <class T> static ρ* UniformSeed(const BasisSet::tBasisSet<T>* bs, cons
     // at index 0 (Γ-first), where the same-scalar [0] view throws -- its seed is the <double> leaf
     // inside the run-shaped composite (the same uniform rho either way).
     const Irrep irr = bs->GetIrreps(Spin::None)[0];
+    const tobs_t<double>* rb=nullptr;   // a REAL TRIM block at index 0 (a complex-faced set only)
     if constexpr (std::is_same_v<T,dcmplx>)
-        if (const auto* rb = bs->GetRealIBS(0))
+        bs->ForEachBlock([&]<class U>(size_t i, const tobs_t<U>* b) {if constexpr (std::is_same_v<U,double>) if (i==0) rb=b;});
+    if constexpr (std::is_same_v<T,dcmplx>)
+        if (rb)
         {
             const size_t n = rb->GetNumFunctions();
             const int    N = ec->GetN(irr);
@@ -129,7 +132,7 @@ template <class T> static ρ* UniformSeed(const BasisSet::tBasisSet<T>* bs, cons
             // them) while its ρ̃ was not -- one density, two symmetries (V-SYM-SEQUESTER-OPS).
             const auto* imp=bs->GetImposition();
             auto* comp=new tComposite_CD<dcmplx>(imp ? imp->DensityGroup() : nullptr);
-            comp->Insert(maker.Make<double>(D0, rb, irr), irr);
+            comp->Insert(maker.Make<double>(D0, rb, bs->GetOverlap().template Of<double>()[SpatialIrrep(rb->GetSymt())], irr), irr);
             return comp;
         }
     const tobs_t<T>* block = (*bs)[0];
@@ -137,7 +140,7 @@ template <class T> static ρ* UniformSeed(const BasisSet::tBasisSet<T>* bs, cons
     const int        N     = ec->GetN(irr);
     hmat_t<T> D0=blazem::zeroH<T>(n);
     for (size_t i=0;i<n;i++) D0(i,i)=T(double(N)/double(n));
-    return maker.Make<T>(D0, block, irr).release();
+    return maker.Make<T>(D0, block, bs->GetOverlap().template Of<T>()[SpatialIrrep(block->GetSymt())], irr).release();
 }
 
 //! One site of the molecular SAD superposition: its centre, its total radial density at its electron count with the amplitude scale

@@ -185,7 +185,7 @@ TEST(PW_Si, Γ_eqPrototype)
     // Seed a UNIFORM density (Hartree+XC present from iteration 0, as real PW codes do): D = (N/n) I.
     hmat_t<dcmplx> Dprev=blazem::zeroH<dcmplx>(n);
     for (size_t i=0;i<n;i++) Dprev(i,i)=double(Nelec)/double(n);
-    auto cd=std::make_unique<qchem::ChargeDensity::PeriodicIrrepCD<dcmplx>>(Dprev, &pw, irr);
+    auto cd=std::make_unique<qchem::ChargeDensity::PeriodicIrrepCD<dcmplx>>(Dprev, &pw, ReadOnly<hmat_t<dcmplx>>(pw.MakeOverlap()), irr);
 
     bool converged=false; double Eprev=1e30;
     qchem::EnergyBreakdown E;
@@ -213,7 +213,7 @@ TEST(PW_Si, Γ_eqPrototype)
                     D(i,j) += 2.0*dcmplx(U(i,c))*std::conj(dcmplx(U(j,c)));
         }
         Dprev = hmat_t<dcmplx>(0.6*Dprev + 0.4*D);               // linear mixing
-        cd=std::make_unique<qchem::ChargeDensity::PeriodicIrrepCD<dcmplx>>(Dprev, &pw, irr);
+        cd=std::make_unique<qchem::ChargeDensity::PeriodicIrrepCD<dcmplx>>(Dprev, &pw, ReadOnly<hmat_t<dcmplx>>(pw.MakeOverlap()), irr);
 
         // GetTotalEnergy(new cd) computes the energy AND invalidates the dynamic terms' Irrep-keyed cache
         // (their GetEnergy calls newCD) so the NEXT GetMatrix rebuilds the Hartree/XC matrices fresh.

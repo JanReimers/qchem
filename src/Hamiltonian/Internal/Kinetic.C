@@ -123,7 +123,10 @@ private:
     //! ONE body for both block scalars (V1.35): the native block, and on <dcmplx> the real TRIM block (Static_HT_RealBlock_Of).
     template <class U> hmat_t<U> MakeBlock(const tobs_t<U>* bs, const Spin&) const
     {
-        return 0.5*bs->Kinetic().Ref();   // T = 1/2 <p^2>; Kinetic() is the cached <p^2> accessor
+        // T = 1/2 <p^2>, built ONCE per block: this static term's own FillOnce cache is the one copy of ½T (BasisSet stage 2).  Not the
+        // basis's GetKinetic: the block query holds only its block, and the quotient-range audit reads this term BEFORE the first refresh
+        // (SolidCalculation: "Static blocks only, so it runs before the seed"), so a whole-basis capture at BuildBlocks would come too late.
+        return 0.5*bs->MakeKinetic();
     }
     //! ONE pullback body for both block scalars: the native block, and on <dcmplx> the real TRIM block (tStatic_PC_RealBlock_Of).
     template <class U> rvec3vec_t PullbackBlock(const tobs_t<U>* bs, const Spin&, const hmat_t<U>& D, const Structure* st) const

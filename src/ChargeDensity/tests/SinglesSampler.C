@@ -70,7 +70,7 @@ struct Rig
                                     .angular=qcMesh::AngularKind::Lebedev, .angularDegree=17, .beckeOrder=2};
         quad=MakeMeshMaker(mol)->Make(mp, qcMesh::NoSymmetry());
         fb.reset(bs->CreateVxcFitBasisSet(&mol, BasisSet::VxcFit::Delta, &quad));
-        cd.reset(IrrepCD_Factory<double>(SomePSD_D(block->GetNumFunctions()), block, bs->GetIrreps(Spin::None)[0], qchem::ChargeDensity::RhoRoute::PivotedCholesky));
+        cd.reset(IrrepCD_Factory<double>(SomePSD_D(block->GetNumFunctions()), block, bs->GetOverlap().Of<double>()[SpatialIrrep(block->GetSymt())], bs->GetIrreps(Spin::None)[0], qchem::ChargeDensity::RhoRoute::PivotedCholesky));
     }
     //! The route the sampler used before: the fitter's FIELD projection of the density, point by point.
     rvec_t PointwiseRho() const
@@ -282,7 +282,7 @@ TEST(SinglesGradientSampler, OnAFoldedMeshTheGatherIsTheEnergysDerivativeWithout
     const size_t n=rig.block->GetNumFunctions();
     const hmat_t<double> D=SomePSD_D(n);   // not C2v-symmetric: the fold has work to do
     auto CD=[&](const hmat_t<double>& M)
-        {return std::unique_ptr<tDM_CD<double>>(IrrepCD_Factory<double>(M, rig.block, rig.bs->GetIrreps(Spin::None)[0],
+        {return std::unique_ptr<tDM_CD<double>>(IrrepCD_Factory<double>(M, rig.block, rig.bs->GetOverlap().Of<double>()[SpatialIrrep(rig.block->GetSymt())], rig.bs->GetIrreps(Spin::None)[0],
                                                                         qchem::ChargeDensity::RhoRoute::PivotedCholesky));};
     const auto cd=CD(D);
 

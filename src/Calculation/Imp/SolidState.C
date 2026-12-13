@@ -23,17 +23,18 @@ std::vector<StateBlock> SolidStateBlocks(const BasisSet::Complex_BS& bs, SpinGro
 {
     std::vector<StateBlock> out;
     for (Spin s : SpinIrreps(g))
-        for (size_t i=0;i<bs.GetNumIBS();++i)
+        bs.ForEachBlock([&]<class U>(size_t, const BasisSet::Orbital_1E_IBS<U>* blk)
         {
             StateBlock b;
-            if (const auto* rb=bs.GetRealIBS(i)) { b.real=rb;    b.irrep=rb->GetIrrep(s); }
-            else                                 { b.cplx=bs[i]; b.irrep=b.cplx->GetIrrep(s); }
+            b.overlap=&bs.GetOverlap();
+            if constexpr (std::is_same_v<U,double>) b.real=blk; else b.cplx=blk;
+            b.irrep=blk->GetIrrep(s);
             const rvec3_t k=Symmetry::Lattice_3D::Getk(*b.irrep.sym);
             b.extras["k"]={k.x, k.y, k.z};
             b.weight=b.irrep.sym->GetWeight();
             if (wf) b.orbitals=wf->GetOrbitals(b.irrep);
             out.push_back(std::move(b));
-        }
+        });
     return out;
 }
 
@@ -85,8 +86,12 @@ void AddSolidKeys(StateFingerprint& fp, const rmat3d_t& M, const BasisSet::Compl
     {
         // The ORBITAL basis, shell by shell: every Bloch block is the Bloch sum of these shells (AoLMultipletSource's own contract), so
         // block 0 speaks for all of them.
-        if (const auto* rb=bs.GetRealIBS(0)) AddLMultiplets(fp, std::vector<const BasisSet::Orbital_1E_IBS<double>*>{rb});
-        else                                 AddLMultiplets(fp, *bs[0]);
+        bs.ForEachBlock([&]<class U>(size_t i, const BasisSet::Orbital_1E_IBS<U>* b)
+        {
+            if (i!=0) return;
+            if constexpr (std::is_same_v<U,double>) AddLMultiplets(fp, std::vector<const BasisSet::Orbital_1E_IBS<double>*>{b});
+            else                                    AddLMultiplets(fp, *b);
+        });
     }
     {   // the solid's own block identity: each block's k and BZ weight (ms, n and the labels are the shared keys)
         std::vector<double> k, w;
@@ -248,8 +253,8 @@ RestoreDensity(const SavedState& st, const BasisSet::Complex_BS& bs, SpinGroup g
     auto cd=std::make_unique<tComposite_CD<dcmplx>>(bs.GetImposition() ? bs.GetImposition()->DensityGroup() : nullptr);
     for (const StateBlock& r : refs)
     {
-        if (r.real) cd->Insert(maker.Make<double>(std::as_const(D).Of<double>()[r.irrep].Ref(), r.real, r.irrep), r.irrep);
-        else        cd->Insert(maker.Make<dcmplx>(std::as_const(D).Of<dcmplx>()[r.irrep].Ref(), r.cplx, r.irrep), r.irrep);
+        if (r.real) cd->Insert(maker.Make<double>(std::as_const(D).Of<double>()[r.irrep].Ref(), r.real, r.Overlap<double>(), r.irrep), r.irrep);
+        else        cd->Insert(maker.Make<dcmplx>(std::as_const(D).Of<dcmplx>()[r.irrep].Ref(), r.cplx, r.Overlap<dcmplx>(), r.irrep), r.irrep);
     }
     return O::Ok(std::unique_ptr<cDM_CD>(std::move(cd)));
 }

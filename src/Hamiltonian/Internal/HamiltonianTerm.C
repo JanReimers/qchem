@@ -129,13 +129,12 @@ public:
         const auto refresh=this->itsCache.BeginRefresh();   // clears the previous density's blocks
         itsCacheID=DensityID(cd);
         const DensityID id(cd);
-        for (size_t i=0;i<bs->GetNumIBS();++i)
+        bs->ForEachBlock([&]<class U>(size_t, const BasisSet::Orbital_1E_IBS<U>* b)
         {
-            if (bs->GetRealIBS(i)) continue;   // the real cache's (Dynamic_HT_RealBlock_Imp)
-            if (const tobs_t<T>* b=(*bs)[i])
+            if constexpr (std::is_same_v<U,T>)   // a real TRIM block of a complex set is the real cache's (Dynamic_HT_RealBlock_Imp)
                 for (const Spin& s : this->BlockSpins())   // a spin-blind term folds the spins onto one block: built once
                     refresh.Fill(b->GetIrrep(this->CacheSpin(s)), [&]{return std::make_shared<const hmat_t<T>>(MakeMatrix(b,s,id));});
-        }
+        });
     }
 
 protected:
@@ -226,10 +225,12 @@ public:
         const auto refresh=itsRealCache.BeginRefresh();
         itsRealCacheID=DensityID(cd);
         const DensityID id(cd);
-        for (size_t i=0;i<bs->GetNumIBS();++i)
-            if (const tobs_t<double>* b=bs->GetRealIBS(i))
+        bs->ForEachBlock([&]<class U>(size_t, const BasisSet::Orbital_1E_IBS<U>* b)
+        {
+            if constexpr (std::is_same_v<U,double>)
                 for (const Spin& s : this->BlockSpins())
                     refresh.Fill(b->GetIrrep(this->CacheSpin(s)), [&]{return std::make_shared<const hmat_t<double>>(MakeMatrix(b,s,id));});
+        });
     }
     //! E = D.V for the real block too (the periodic xc terms never take the DM_Contract route, so no eps override is needed).
     virtual ReadOnly<hmat_t<double>> GetEMatrix(const tobs_t<double>* bs,const Spin& s,DensityID id) const override

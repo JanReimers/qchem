@@ -55,6 +55,9 @@ template <class T> struct TransitionBlock
     const tobs_t<T>* braBs=nullptr;
     const tobs_t<T>* ketBs=nullptr;
     mat_t<T>         dD;
+    //! The ket block's overlap, a share of the basis's one cached S (\c tBasisSet::GetOverlap, user ruling Q1 2026-12-13): a q = 0 pair's
+    //! block density holds it (IrrepCD_Factory).  Unused by a q != 0 pair.
+    ReadOnly<hmat_t<T>> ketS;
 };
 
 //! \brief THE HARTREE FACE of a PERIODIC transition density (doc/LinearResponsePlan.md §3d, C1): \f$\delta V_H(G+q)\f$

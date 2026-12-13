@@ -405,13 +405,14 @@ Outcome<std::string, RestartRefusal> Calculation::WidenSavedSpin(SavedState& sav
                 u.D(a,c)=0.5*(1.0+sz)*sb.D(a,c);
                 d.D(a,c)=0.5*(1.0-sz)*sb.D(a,c);
             }
+        const mat_t<dcmplx> Sb = r.real ? mat_t<dcmplx>(r.Overlap<double>().Ref()) : mat_t<dcmplx>(r.Overlap<dcmplx>().Ref());   // read once per block
         for (size_t a=0;a<n;a++)
         {
             if (o.spins[site[a]]==0) continue;
             dcmplx t=0.0;
             for (size_t c=0;c<n;c++)
             {
-                const dcmplx S = r.real ? dcmplx(r.real->Overlap()(c,a)) : r.cplx->Overlap()(c,a);
+                const dcmplx S = Sb(c,a);
                 t+=(u.D(a,c)-d.D(a,c))*S;
             }
             m[site[a]]+=r.weight*t.real();

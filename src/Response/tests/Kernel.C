@@ -105,10 +105,11 @@ template <class T> struct GroundBlock
     const ChargeDensity::tobs_t<T>* bs=nullptr;
     hmat_t<T>                       D;
 };
-template <class T> std::vector<TransitionBlock<T>> AsTransition(const std::vector<GroundBlock<T>>& g)
+//! \a S: the run's whole-basis overlap (each q = 0 pair's ketS share: its block density holds it).
+template <class T> std::vector<TransitionBlock<T>> AsTransition(const std::vector<GroundBlock<T>>& g, const SpatialBlockedMatrix& S)
 {
     std::vector<TransitionBlock<T>> out;
-    for (const auto& b : g) out.push_back({b.irrep, b.irrep, b.bs, b.bs, mat_t<T>(b.D)});
+    for (const auto& b : g) out.push_back({b.irrep, b.irrep, b.bs, b.bs, mat_t<T>(b.D), S.template Of<T>()[SpatialIrrep(b.bs->GetSymt())]});
     return out;
 }
 
@@ -151,7 +152,8 @@ private:
             hmat_t<T> D=itsD0[b].D;
             for (size_t i=0;i<D.rows();i++) for (size_t j=i;j<D.columns();j++) D(i,j)+=T(h)*dD[b].dD(i,j);
             cd->Insert(std::unique_ptr<ChargeDensity::tDM_CD<T>>(
-                ChargeDensity::IrrepCD_Factory<T>(D, itsD0[b].bs, itsD0[b].irrep, ChargeDensity::RhoRoute::Direct)), itsD0[b].irrep);
+                ChargeDensity::IrrepCD_Factory<T>(D, itsD0[b].bs, itsWB->GetOverlap().template Of<T>()[SpatialIrrep(itsD0[b].bs->GetSymt())],
+                                                  itsD0[b].irrep, ChargeDensity::RhoRoute::Direct)), itsD0[b].irrep);
         }
         return cd;
     }
@@ -202,10 +204,10 @@ void AnalyticHF_EqualsFD(SpinGroup g)
     auto D0cd=std::make_unique<ChargeDensity::rComposite_CD>();
     for (const auto& b : D0)
         D0cd->Insert(std::unique_ptr<ChargeDensity::rDM_CD>(
-            ChargeDensity::IrrepCD_Factory<double>(b.D, b.bs, b.irrep, ChargeDensity::RhoRoute::Direct)), b.irrep);
+            ChargeDensity::IrrepCD_Factory<double>(b.D, b.bs, bs->GetOverlap().Of<double>()[SpatialIrrep(b.bs->GetSymt())], b.irrep, ChargeDensity::RhoRoute::Direct)), b.irrep);
 
     auto rule=std::make_shared<Symmetry::Invariant>();
-    auto delta=ChargeDensity::AO_TransitionDensity_Factory<double>(AsTransition(dD), rule);
+    auto delta=ChargeDensity::AO_TransitionDensity_Factory<double>(AsTransition(dD, bs->GetOverlap()), rule);
     auto analytic=H->MakeResponseKernel(bs.get(), D0cd.get());
     FD_ResponseKernel<double> fd(*H, bs.get(), D0, 1e-3);
     auto A=analytic->InducedFock(*delta);
@@ -245,10 +247,10 @@ TEST(ResponseKernel, TwoDeltasInFlightEqualTheSerialPair)
         auto D0cd=std::make_unique<ChargeDensity::rComposite_CD>();
         for (const auto& b : D0)
             D0cd->Insert(std::unique_ptr<ChargeDensity::rDM_CD>(
-                ChargeDensity::IrrepCD_Factory<double>(b.D, b.bs, b.irrep, ChargeDensity::RhoRoute::Direct)), b.irrep);
+                ChargeDensity::IrrepCD_Factory<double>(b.D, b.bs, bs->GetOverlap().Of<double>()[SpatialIrrep(b.bs->GetSymt())], b.irrep, ChargeDensity::RhoRoute::Direct)), b.irrep);
         auto rule=std::make_shared<Symmetry::Invariant>();
-        auto d1=ChargeDensity::AO_TransitionDensity_Factory<double>(AsTransition(dD1), rule);
-        auto d2=ChargeDensity::AO_TransitionDensity_Factory<double>(AsTransition(dD2), rule);
+        auto d1=ChargeDensity::AO_TransitionDensity_Factory<double>(AsTransition(dD1, bs->GetOverlap()), rule);
+        auto d2=ChargeDensity::AO_TransitionDensity_Factory<double>(AsTransition(dD2, bs->GetOverlap()), rule);
         auto K=H->MakeResponseKernel(bs.get(), D0cd.get());
 
         const auto S1=K->InducedFock(*d1), S2=K->InducedFock(*d2);            // the serial pair
@@ -351,7 +353,7 @@ rmat_t FD_Polarizability(MoleculeCalculation& calc, double h)
     const auto& wf=ResponseFacadeTests::WF(calc);
     const Response::Reference ref=Response::MakeReference(wf, OccupationConfig{}, {.acrossK=true, .acrossSpin=false},
                                                           std::numeric_limits<double>::quiet_NaN());
-    const auto frame=Response::MakeOrbitalFrame(ref, wf);
+    const auto frame=Response::MakeOrbitalFrame(ref, wf, ResponseFacadeTests::Basis(calc)->GetOverlap());
     const auto probe=Response::MakeDipoleProbe(ref, frame, wf, MakeMesh(dynamic_cast<const Molecule&>(ResponseFacadeTests::St(calc)), dipoleMesh));
     FD_ResponseKernel<double> fd(ResponseFacadeTests::Ham(calc), ResponseFacadeTests::Basis(calc), GroundDensity(wf), h);
     // tol 1e-8 (2026-10-31): the FD kernel's noise floor at h = 1e-4 sits just above 1e-9 once the fit bases carry their D shells
@@ -530,7 +532,7 @@ void PeriodicAnalyticEqualsFD(SpinGroup g)
     const auto D0cd=wf.GetChargeDensity();
     auto analytic=H.MakeResponseKernel(&calc->Basis(), D0cd.get());
     FD_ResponseKernel<dcmplx> fd(H, &calc->Basis(), D0, h);      // 4-point stencil (h: see above)
-    auto delta=ChargeDensity::AO_TransitionDensity_Factory<dcmplx>(AsTransition(dD), std::make_shared<Symmetry::Invariant>());
+    auto delta=ChargeDensity::AO_TransitionDensity_Factory<dcmplx>(AsTransition(dD, calc->Basis().GetOverlap()), std::make_shared<Symmetry::Invariant>());
     auto A=analytic->InducedFock(*delta);
     auto F=fd.InducedFock(*delta);
     for (const auto& b : dD)
@@ -604,7 +606,7 @@ void PBEAnalyticEqualsFD(SpinGroup g)
     const auto dD=OccupiedRotation(wf, rng, 0.05);
     const auto D0cd=wf.GetChargeDensity();
     auto analytic=H.MakeResponseKernel(&calc->Basis(), D0cd.get());
-    auto delta=ChargeDensity::AO_TransitionDensity_Factory<dcmplx>(AsTransition(dD), std::make_shared<Symmetry::Invariant>());
+    auto delta=ChargeDensity::AO_TransitionDensity_Factory<dcmplx>(AsTransition(dD, calc->Basis().GetOverlap()), std::make_shared<Symmetry::Invariant>());
     auto A=analytic->InducedFock(*delta);
     // The FD step: the oracle's Fock build carries small FIXED jumps (its D-aware screens switch as D moves), so its error goes as
     // jump/h and a SMALL step is the bad one.  Measured on this state (2026-11-30), max|analytic-FD|/max|FD| at h = 4e-3, 1.6e-2,
@@ -665,7 +667,7 @@ TEST(ResponseKernel, GPW_Si_k211_KernelIsLinear_AtEveryScale)
     auto apply=[&](std::vector<GroundBlock<dcmplx>> dD, double scale)
     {
         for (auto& b : dD) b.D*=scale;
-        auto delta=ChargeDensity::AO_TransitionDensity_Factory<dcmplx>(AsTransition(dD), std::make_shared<Symmetry::Invariant>());
+        auto delta=ChargeDensity::AO_TransitionDensity_Factory<dcmplx>(AsTransition(dD, calc->Basis().GetOverlap()), std::make_shared<Symmetry::Invariant>());
         auto F=K->InducedFock(*delta);
         std::vector<mat_t<dcmplx>> out;
         for (const auto& b : dD) out.push_back(mat_t<dcmplx>(F->Matrix(b.irrep, b.irrep)/scale));
@@ -704,7 +706,7 @@ TEST(ResponseKernel, GPW_Si_k211_KernelIsLinear_AtEveryScale)
     // homogeneous by construction, at every scale a Krylov vector can have.
     const Response::Reference ref=Response::MakeReference(wf, OccupationConfig{}, {.acrossK=true, .acrossSpin=false},
                                                           std::numeric_limits<double>::quiet_NaN());
-    const auto frame=Response::MakeOrbitalFrame(ref, wf);
+    const auto frame=Response::MakeOrbitalFrame(ref, wf, calc->Basis().GetOverlap());
     const auto rule=std::make_shared<Symmetry::Invariant>();
     Response::BlockPairs x;
     for (size_t b=0;b<ref.NumBlocks();b++)

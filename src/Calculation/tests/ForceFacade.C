@@ -77,12 +77,9 @@ public:
     //! Σ over the blocks of Tr(W S): the orthonormality identity W must satisfy, Σ_levels f ε.
     static double TraceWS(const MoleculeCalculation& c)
     {
-        const auto W=c.MakeEnergyWeightedDensity();
-        tBlockedMatrix<double> S;   // the overlap, one block per irrep: Tr(W, S) then pairs each W block with ITS S
-        for (Spin s : SpinIrreps(c.itsSetup->opts.spin))
-            for (auto ibs : c.itsBasis->Iterate<BasisSet::Real_OIBS>()) S[ibs->GetIrrep(s)]=ibs->Overlap();
-        EXPECT_TRUE(W.SameShape(S));
-        return Tr(W, S);
+        // The basis's ONE spin-free S (user ruling Q5): the mixed Tr pairs every spin block of W with its spatial symmetry's S block,
+        // and THROWS on a W block with no S block or a size mismatch -- the shape check the old per-spin copy made by hand.
+        return Tr(c.MakeEnergyWeightedDensity(), c.itsBasis->GetOverlap().Of<double>());
     }
     static MoleculeCalculation::Carry Carry(const MoleculeCalculation& c) {return c.MakeCarry();}
     static rvec3vec_t Forces(const MoleculeCalculation& c) {return c.MakeForces();}

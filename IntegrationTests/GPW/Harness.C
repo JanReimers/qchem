@@ -368,17 +368,22 @@ hmat_t<dcmplx> ProbeBlockMatrix(Hamiltonian::cDynamic_HT& t, const BasisSet::Com
 {
     t.RefreshForDensity(cd);   // THE CONTRACT (doc/KAxisPlan.md P2): the term's state for cd, then its blocks from it (V1.41 stage 3)
     t.BuildBlocks(&bs, cd);
-    if (const auto* rb=bs.GetRealIBS(i))
+    hmat_t<dcmplx> M;
+    bs.ForEachBlock([&]<class U>(size_t j, const BasisSet::Orbital_1E_IBS<U>* b)
     {
-        const auto* face=dynamic_cast<const ChargeDensity::tDynamic_CC<double>*>(&t);
-        if (!face) throw std::runtime_error("ProbeBlockMatrix: a real block needs the term's real-block face (3c-1)");
-        const rsmat_t R=face->GetMatrix(rb,Spin::None,ChargeDensity::DensityID(cd)).Ref();
-        hmat_t<dcmplx> M(R.rows());
-        for (size_t r=0;r<R.rows();r++)
-            for (size_t s=r;s<R.columns();s++) M(r,s)=R(r,s);
-        return M;
-    }
-    return t.GetMatrix(bs[i],Spin::None,ChargeDensity::DensityID(cd)).Ref();
+        if (j!=i) return;
+        if constexpr (std::is_same_v<U,double>)
+        {
+            const auto* face=dynamic_cast<const ChargeDensity::tDynamic_CC<double>*>(&t);
+            if (!face) throw std::runtime_error("ProbeBlockMatrix: a real block needs the term's real-block face (3c-1)");
+            const rsmat_t R=face->GetMatrix(b,Spin::None,ChargeDensity::DensityID(cd)).Ref();
+            M.resize(R.rows());
+            for (size_t r=0;r<R.rows();r++)
+                for (size_t s=r;s<R.columns();s++) M(r,s)=R(r,s);
+        }
+        else M=t.GetMatrix(b,Spin::None,ChargeDensity::DensityID(cd)).Ref();
+    });
+    return M;
 }
 
 XCProbe ProbeXC(const std::string& label, const GpwHandles& h,

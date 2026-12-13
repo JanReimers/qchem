@@ -24,7 +24,8 @@ export namespace qchem::ChargeDensity
     };
     //! A block density from \a DM (Hermitian; BY VALUE: pass an rvalue and it is moved in, not copied) on \a route: \c PivotedCholesky is
     //! the factored \f$\rho\f$, \c Direct the plain leaf.  Every caller STATES its route; a run's blocks are made by its \c DensityMaker.
-    template <class T> tDM_CD<T>* IrrepCD_Factory(hmat_t<T> DM,const tobs_t<T>* bs, Irrep,
+    //! \a S: the block's overlap, a share of the basis's one cached copy (\c tBasisSet::GetOverlap, user ruling Q1 2026-12-13).
+    template <class T> tDM_CD<T>* IrrepCD_Factory(hmat_t<T> DM,const tobs_t<T>* bs, ReadOnly<hmat_t<T>> S, Irrep,
                                                   RhoRoute route);
 
     //! \brief THE RUN'S DENSITY MAKER (D-MUTABLE-STATICS-RUNPOLICY group E, the user's ruling 2026-11-23, E2'): every block density a run
@@ -40,10 +41,10 @@ export namespace qchem::ChargeDensity
     {
     public:
         explicit DensityMaker(RhoRoute route) : itsRoute(route) {}
-        //! The block density of \a DM on \a bs, irrep \a qns, on this run's route.
-        template <class T> std::unique_ptr<tDM_CD<T>> Make(hmat_t<T> DM, const tobs_t<T>* bs, Irrep qns) const
+        //! The block density of \a DM on \a bs (overlap share \a S), irrep \a qns, on this run's route.
+        template <class T> std::unique_ptr<tDM_CD<T>> Make(hmat_t<T> DM, const tobs_t<T>* bs, ReadOnly<hmat_t<T>> S, Irrep qns) const
         {
-            return std::unique_ptr<tDM_CD<T>>(IrrepCD_Factory<T>(std::move(DM), bs, std::move(qns), itsRoute));
+            return std::unique_ptr<tDM_CD<T>>(IrrepCD_Factory<T>(std::move(DM), bs, std::move(S), std::move(qns), itsRoute));
         }
         bool operator==(const DensityMaker&) const = default;
     private:

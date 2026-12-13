@@ -15,11 +15,12 @@ namespace qchem::WaveFunction
 using std::cout;
 using std::endl;
 
-template <class T> tIrrepWF<T>::tIrrepWF(const tobs_t<T>* bs, LASolver<T>* lasb,const Irrep& qns,tSCFIrrepAccelerator<T>* acc,
+template <class T> tIrrepWF<T>::tIrrepWF(const tobs_t<T>* bs, ReadOnly<hmat_t<T>> S, LASolver<T>* lasb,const Irrep& qns,tSCFIrrepAccelerator<T>* acc,
                                          const ChargeDensity::DensityMaker& maker)
     : itsBasisSet   (bs)
+    , itsS          (S)
     , itsLASolver   (lasb)
-    , itsOrbitals   (qchem::Orbitals::Factory(bs,qns.ms,maker))
+    , itsOrbitals   (qchem::Orbitals::Factory(bs,std::move(S),qns.ms,maker))
     , itsIrrep      (qns)
     , itsAccelerator(acc)
     , itsDPrime     (blazem::zeroH<T>(lasb->GetOrthoDim()))   // ORTHONORMAL D': m=n-k after truncation, not n

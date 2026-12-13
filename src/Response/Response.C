@@ -45,8 +45,9 @@ double EigenpairResidual(const WaveFunction::cWaveFunction& wf, Hamiltonian::cHa
                          const BasisSet::tBasisSet<dcmplx>* wholeBasis);
 //! \brief The AO <-> MO bridge of \a wf, block-aligned with \a ref (which must be \a wf's reference, and outlive
 //! the frame).  THROWS on a block whose scalar or basis is not the run's T (a real TRIM block inside a complex run
-//! is R2's business).
-template <class T> OrbitalFrame<T> MakeOrbitalFrame(const Reference& ref, const WaveFunction::tWaveFunction<T>& wf);
+//! is R2's business).  \a S: the run's whole-basis overlap (\c tBasisSet::GetOverlap, user ruling Q1 2026-12-13); each frame block holds
+//! its share.
+template <class T> OrbitalFrame<T> MakeOrbitalFrame(const Reference& ref, const WaveFunction::tWaveFunction<T>& wf, const SpatialBlockedMatrix& S);
 
 //! \brief The three DIPOLE channels x, y, z: \f$\hat O_i=r_i\f$ (origin at 0; a neutral system's polarisability
 //! does not depend on it), as a totally symmetric (\c Invariant) perturbation -- the CPHF/CPKS probe of stage R1.
@@ -92,7 +93,8 @@ HubbardProbe MakeHubbardProbe(const Reference& ref, const WaveFunction::cWaveFun
 //! \c OrbitalImage -- and KEPT only if U maps orbitals onto orbitals of the same eigenvalue and occupation and is unitary, each
 //! to \a tol.  Measurement, not imposition: a state that broke an op loses it here.  \a ref must be \a wf's reference.
 //! THROWS on a real (TRIM) block (the response serves complex blocks only) or a block basis without the \c OrbitalImage face.
-OrbitalImages MakeOrbitalImages(const Reference& ref, const WaveFunction::cWaveFunction& wf,
+//! \a S: the run's whole-basis overlap (\c tBasisSet::GetOverlap), read per block.
+OrbitalImages MakeOrbitalImages(const Reference& ref, const WaveFunction::cWaveFunction& wf, const SpatialBlockedMatrix& S,
                                 const std::vector<Symmetry::SymOp>& ops, double tol=1e-6);
 
 //! \brief FEED \a est the occupied orbitals of every block of \a wf (coefficients, physical occupations, BZ weight, spin) -- ACBN0's

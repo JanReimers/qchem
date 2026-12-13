@@ -2602,7 +2602,7 @@ RunOutcome Run(RunSpec spec, Provenance prov, const std::filesystem::path& outDi
         {
             handedOver=true;
             bool real=false;
-            for (size_t i=0;i<calc->Basis().GetNumIBS();i++) real = real || calc->Basis().GetRealIBS(i)!=nullptr;
+            calc->Basis().ForEachBlock([&]<class U>(size_t, const BasisSet::Orbital_1E_IBS<U>*) {real = real || std::is_same_v<U,double>;});
             if (!real)
             {
                 const std::string decided="ONE run serves the responses: the ground state has no real TRIM block to hand over";

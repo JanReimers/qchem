@@ -392,7 +392,7 @@ Outcome<rmat_t,Response::ResponseFailure> MoleculeCalculation::StaticPolarizabil
     // not measured by this facade yet: NaN says so, and E1 then gates on the gap's sign only.
     const Response::Reference ref=Response::MakeReference(*wf, OccupationConfig{}, {.acrossK=true, .acrossSpin=false},
                                                           std::numeric_limits<double>::quiet_NaN());
-    const Response::OrbitalFrame<double> frame=Response::MakeOrbitalFrame(ref, *wf);
+    const Response::OrbitalFrame<double> frame=Response::MakeOrbitalFrame(ref, *wf, itsBasis->GetOverlap());
     const auto kernel=itsHam->MakeResponseKernel(itsBasis, itsDensity.get());
     const qcMesh::Mesh probeMesh=[&]{ qchem::report::Scope here("dipoleProbe");   // the mesh builder reports one level in
                                       return itsMeshMaker->Make(dipoleMesh); }();
@@ -527,7 +527,7 @@ std::unique_ptr<qchem::ChargeDensity::rDM_CD> MoleculeCalculation::MakeCarriedDe
             const Irrep irr=ibs->GetIrrep(s);
             if (!carry.D.Has(irr) || carry.D[irr].rows()!=ibs->GetNumFunctions())
                 throw std::logic_error("qchem::MoleculeCalculation: the carried density has no block for irrep "+irr.Label()+" of this point's basis");
-            cd->Insert(itsSetup->densityMaker.Make<double>(carry.D[irr].Ref(), ibs, irr), irr);
+            cd->Insert(itsSetup->densityMaker.Make<double>(carry.D[irr].Ref(), ibs, itsBasis->GetOverlap().Of<double>()[SpatialIrrep(ibs->GetSymt())], irr), irr);
             ++b;
         }
     if (b!=carry.D.size())
@@ -604,7 +604,7 @@ GridAuditResult MoleculeCalculation::AuditAgainst(const qcMesh::MeshParams& refe
             for (auto ibs : itsBasis->Iterate<BasisSet::Real_OIBS>())
             {
                 const std::unique_ptr<LASolver<double>> frame(LASolver<double>::Factory(qchem::Cholesky));
-                frame->SetBasisOverlap(ibs->Overlap().Ref());
+                frame->SetBasisOverlap(itsBasis->GetOverlap().Of<double>()[SpatialIrrep(ibs->GetSymt())].Ref());   // the basis's ONE cached S (Q1)
                 const std::string spin = s==Spin::Up ? "up" : s==Spin::Down ? "down" : "none";
                 FoldΔH(itsHam->MakeTermMatrices(ibs,s,d), hamRef->MakeTermMatrices(ibs,s,d), D[ibs->GetIrrep(s)].Ref(), 1.0, *frame, spin, block, R.terms);
                 if (lMultipletsOf.size()<=block)   // a block's shells, once (the spin channels share the blocks); a SALC block is not an AO block
@@ -1111,6 +1111,7 @@ std::vector<StateBlock> MoleculeCalculation::StateBlocks(bool withOrbitals) cons
         {
             StateBlock b;
             b.real=ibs;
+            b.overlap=&itsBasis->GetOverlap();
             b.irrep=ibs->GetIrrep(s);
             if (wf) b.orbitals=wf->GetOrbitals(b.irrep);
             out.push_back(std::move(b));

@@ -150,18 +150,19 @@ template <class T> static EnergyLevels FillChildAtMu(const iwf_ref_t& w, Occupat
 // set takes the second branch for every block, bit-identical to the pre-3c behaviour.
 template <class T> void tCompositeWF<T>::MakeIrrepWFs(Spin s)
 {
-    for (size_t i=0;i<itsBS->GetNumIBS();++i)
+    itsBS->ForEachBlock([&]<class U>(size_t i, const BasisSet::Orbital_1E_IBS<U>* b)
     {
-        if (const auto* rb=itsBS->GetRealIBS(i)) MakeOneIrrepWF<double>(rb,s);
-        else                                     MakeOneIrrepWF<T>((*itsBS)[i],s);
+        this->template MakeOneIrrepWF<U>(b,s);
         itsBlockOf.push_back(i);   // MakeOneIrrepWF appends exactly one child
-    }
+    });
 }
 
 template <class T> template <class U> void tCompositeWF<T>::MakeOneIrrepWF(const tobs_t<U>* b, Spin s)
 {
     {
-        const ReadOnly<hmat_t<U>> Sh = b->Overlap();
+        // The block's share of the basis's ONE cached S (tBasisSet::GetOverlap, user ruling Q1 2026-12-13): the LASolver, the block's
+        // wave function and every density its orbitals make read the same storage.
+        const ReadOnly<hmat_t<U>> Sh = itsBS->GetOverlap().template Of<U>()[SpatialIrrep(b->GetSymt())];
         const hmat_t<U>& S = Sh.Ref();
         LASolver<U>* lasb=LASolver<U>::Factory(itsBasisOrtho, itsBasisOrthoTol, itsNumBands);
         Irrep qns(b->GetIrrep(s));
@@ -170,7 +171,7 @@ template <class T> template <class U> void tCompositeWF<T>::MakeOneIrrepWF(const
 
         tSCFIrrepAccelerator<U>* acc=itsAccelerator->Create(lasb,qns,itsEC->PrescribedBlockN(qns));   // §6 typed Create (the block's own count)
 
-        std::unique_ptr<tIrrepWF<U>> wf(new tIrrepWF<U>(b,lasb,qns,acc,itsMaker));
+        std::unique_ptr<tIrrepWF<U>> wf(new tIrrepWF<U>(b,Sh,lasb,qns,acc,itsMaker));
         itsQNWFs[qns]=iwf_ref_t(wf.get());
         itsSpinWFs[s].push_back(iwf_ref_t(wf.get()));
         itsIWFs.push_back(iwf_child_t(std::move(wf))); //Do the move last. wf is invalid after the move.

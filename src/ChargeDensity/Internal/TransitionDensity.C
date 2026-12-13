@@ -142,7 +142,7 @@ public:
             // The HF sweep path: q = 0 leaves over a composite, exactly the ground-state sweep.
             itsOwned=std::make_unique<tComposite_CD<T>>();
             for (const auto& b : itsBlocks)
-                itsOwned->Insert(std::unique_ptr<tDM_CD<T>>(IrrepCD_Factory<T>(HermitianBlock(b), b.ketBs, b.ket, RhoRoute::Direct)), b.ket);
+                itsOwned->Insert(std::unique_ptr<tDM_CD<T>>(IrrepCD_Factory<T>(HermitianBlock(b), b.ketBs, b.ketS, b.ket, RhoRoute::Direct)), b.ket);
             itsCD=itsOwned.get();
         }
         // Eager, so a const reader never races on a lazy build (the CompositeCD channel-view rule).

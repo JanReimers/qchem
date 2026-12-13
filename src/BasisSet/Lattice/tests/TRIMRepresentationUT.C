@@ -58,10 +58,11 @@ TEST(TRIMRepresentation, ARealXBlockIsARepresentationAutomaticallyAndAgreesWithT
     ASSERT_EQ(rs.GetNumIBS(), cplx->GetNumIBS());
 
     size_t nX=0, nAnswered=0;
-    for (size_t b=0;b<rs.GetNumIBS();b++)
+    std::vector<std::pair<size_t,const BasisSet::Orbital_1E_IBS<double>*>> realBlocks;   // the real TRIM children, by index
+    rs.ForEachBlock([&]<class U>(size_t i, const BasisSet::Orbital_1E_IBS<U>* blk)
+        {if constexpr (std::is_same_v<U,double>) realBlocks.emplace_back(i, blk);});
+    for (const auto& [b,rb] : realBlocks)
     {
-        const auto* rb=rs.GetRealIBS(b);
-        if (!rb) continue;                                       // a complex (non-TRIM) child
         const rvec3_t k=Symmetry::Lattice_3D::Getk(rb->GetSymmetry());
         if (!IsTRIMNotGamma(k)) continue;
         const BasisSet::Orbital_1E_IBS<dcmplx>* cb=nullptr;

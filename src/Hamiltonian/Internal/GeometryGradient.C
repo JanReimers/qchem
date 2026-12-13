@@ -49,12 +49,7 @@ public:
 //! block's missing pullback rather than throw on it: the typed \c Iterate view throws on a cross-scalar child.
 template <class T, class F> void ForEachBlock(const tbs_t<T>* bs, F&& f)
 {
-    for (size_t i=0;i<bs->GetNumIBS();++i)
-    {
-        if constexpr (std::is_same_v<T,dcmplx>)
-            if (const tobs_t<double>* r=bs->GetRealIBS(i)) { f(r); continue; }
-        f((*bs)[i]);
-    }
+    bs->ForEachBlock([&](size_t, const auto* b) {f(b);});   // the basis's own walk (user 2026-12-12), without the index
 }
 
 //! \brief THE REAL-BLOCK PULLBACK of a T-templated static term's complex instantiation (the force twin of \c Static_HT_RealBlock_Of): a

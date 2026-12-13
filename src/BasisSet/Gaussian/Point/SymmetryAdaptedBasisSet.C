@@ -23,7 +23,10 @@ class SymmetryAdaptedBasisSet
 public:
     //! \param raw the whole-molecule AO basis -- REFERENCED by the per-irrep decorators (not owned here), so
     //! it must outlive this object.  \param salc the SALC transform \f$O\f$ + irrep labels from \c BuildSALCs.
-    SymmetryAdaptedBasisSet(const ::qchem::BasisSet::Orbital_1E_IBS<double>* raw, const Symmetry::Molecule::SALCs& salc);
+    //! \param rawS, rawT the raw block's S and <p^2>: shares of the raw basis's one cached copy (\c tBasisSet::GetOverlap / \c GetKinetic),
+    //! handed to every irrep block.
+    SymmetryAdaptedBasisSet(const ::qchem::BasisSet::Orbital_1E_IBS<double>* raw, ReadOnly<rsmat_t> rawS, ReadOnly<rsmat_t> rawT,
+                            const Symmetry::Molecule::SALCs& salc);
 
     //! Optionally hold the raw basis alive (used by \c SymmetryAdapt so the returned object is self-contained
     //! and the caller need not manage the raw basis lifetime separately).

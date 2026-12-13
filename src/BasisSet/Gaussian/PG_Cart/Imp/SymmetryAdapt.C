@@ -30,7 +30,10 @@ SymmetryAdapt(std::shared_ptr<const ::qchem::BasisSet::tBasisSet<double>> rawBas
     auto grp    = Symmetry::Molecule::BuildAbelianGroup(pts, tol);
     auto salc   = Symmetry::Molecule::BuildSALCs(lMultiplets, grp, Symmetry::Molecule::Centroid(pts), tol);
 
-    auto* sab = new ::qchem::BasisSet::Gaussian::SymmetryAdaptedBasisSet(rawIBS, salc);
+    // The raw S and <p^2> read ONCE, from the raw basis's one cached copy (user ruling Q1 2026-12-13), and handed to every irrep block.
+    const SpatialIrrep rawSym(rawIBS->GetSymt());
+    auto* sab = new ::qchem::BasisSet::Gaussian::SymmetryAdaptedBasisSet(rawIBS, rawBasis->GetOverlap().Of<double>()[rawSym],
+                                                                         rawBasis->GetKinetic().Of<double>()[rawSym], salc);
     sab->KeepAlive(rawBasis);                    // self-contained: holds the raw basis alive
     return sab;
 }

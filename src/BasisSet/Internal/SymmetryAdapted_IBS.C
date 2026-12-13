@@ -63,7 +63,10 @@ public:
     // raw: the whole-molecule AO basis (not owned).  Oblock: this irrep's SALC columns
     // (nAO x dGamma).  label: Mulliken irrep label (used for the cache key + display).
     // group: the ops the SALCs were adapted under (SALCs::ops), SHARED by every block of the basis; {} = {E}.
-    SymmetryAdapted_IBS(const std::shared_ptr<BasisCache>& cache, const Orbital_1E_IBS<double>* raw, const rmat_t& Oblock,
+    // rawS, rawT: the raw basis's S and <p^2>, SHARES of its one cached copy (tBasisSet::GetOverlap / GetKinetic, user ruling Q1
+    // 2026-12-13), read ONCE by the factory and handed to every irrep block, so the raw matrices are built once, not once per irrep.
+    SymmetryAdapted_IBS(const std::shared_ptr<BasisCache>& cache, const Orbital_1E_IBS<double>* raw, ReadOnly<rsmat_t> rawS, ReadOnly<rsmat_t> rawT,
+                        const rmat_t& Oblock,
                         const std::string& label, const sym_t& sym,
                         std::shared_ptr<const std::vector<Symmetry::SymOp>> group={});
 
@@ -208,6 +211,7 @@ private:
     const Orbital_1E_IBS<double>*  itsRaw;            // raw whole-molecule AO basis (not owned)
     const Orbital_HF_IBS<double>*  itsRawHF;          // same object, HF interface (for the AO J/K build)
     const Orbital_DFT_IBS<double>* itsRawDFT;         // same object, DFT interface (raw 3C + fit bases)
+    ReadOnly<rsmat_t>             itsRawS, itsRawT;   // the raw basis's S and <p^2>: shares of its one cached copy
     rmat_t                        itsO;               // this irrep's SALC columns (nAO x dGamma)
     std::string                   itsLabel;           // Mulliken irrep label
 };

@@ -230,9 +230,9 @@ public:
         return out;
     }
 
-    // ---- finite 1E (the home-only mode + the vet): congruence over the inner CACHED accessors ----
-    virtual hmat_t<double> MakeOverlap() const override {return CongruenceR(itsObs->Overlap().Ref());}
-    virtual hmat_t<double> MakeKinetic() const override {return CongruenceR(itsObs->Kinetic().Ref());}
+    // ---- finite 1E (the home-only mode + the vet): congruence over the WRAPPED basis's one cached S / T (BasisSet stage 2) ----
+    virtual hmat_t<double> MakeOverlap() const override {return CongruenceR(itsHolder->GetOverlap().Of<double>()[SpatialIrrep(itsObs->GetSymt())].Ref());}
+    virtual hmat_t<double> MakeKinetic() const override {return CongruenceR(itsHolder->GetKinetic().Of<double>()[SpatialIrrep(itsObs->GetSymt())].Ref());}
     virtual hmat_t<double> MakeNuclear(const Structure* cl) const override {return CongruenceR(itsObs->MakeNuclear(cl));}
     // d/dR (GeometryOptimizationPlan §13.2): no geometry derivative in this family yet.
     virtual bool CanPullbackOverlap() const override {return false;}
@@ -541,7 +541,7 @@ std::shared_ptr<const Real_BS> MakeSphericalLatticeView(std::shared_ptr<const Re
     const auto* lat=dynamic_cast<const Gaussian::Periodic_Gaussian_IBS*>(obs);
     if (!lat) throw std::runtime_error("MakeSphericalLatticeView: the wrapped orbital block has no Periodic_Gaussian_IBS capability");
     rvec_t colNorm;
-    const rmat_t T=BuildCartToSphere(obs->GetAoLMultiplets(), obs->Overlap().Ref(), obs->GetNumFunctions(), colNorm);
+    const rmat_t T=BuildCartToSphere(obs->GetAoLMultiplets(), cart->GetOverlap().Of<double>()[SpatialIrrep(obs->GetSymt())].Ref(), obs->GetNumFunctions(), colNorm);
     auto* bs=new ViewBS;
     bs->Insert(new SphericalView_IBS(bs->BlockCache(), cart, obs, lat, T, colNorm));
     return std::shared_ptr<const Real_BS>(bs);

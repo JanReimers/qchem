@@ -130,9 +130,9 @@ std::optional<Hamiltonian::TermRangeAudit> AuditTermRanges(const BasisSet::Compl
 {
     namespace rpt = qchem::report;
     std::vector<Hamiltonian::WeakDirections<dcmplx>> weak;
-    for (size_t i=0;i<bs.GetNumIBS();i++)
-        if (const auto* r=bs.GetRealIBS(i)) weak.push_back(WeakDirectionsOf<double>(r->Overlap().Ref(), floor));
-        else                                weak.push_back(WeakDirectionsOf<dcmplx>(bs[i]->Overlap().Ref(), floor));
+    const SpatialBlockedMatrix& S=bs.GetOverlap();   // the basis's ONE cached S (user ruling Q1 2026-12-13)
+    bs.ForEachBlock([&]<class U>(size_t, const BasisSet::Orbital_1E_IBS<U>* b)
+        {weak.push_back(WeakDirectionsOf<U>(S.Of<U>()[SpatialIrrep(b->GetSymt())].Ref(), floor));});
     const std::vector<Hamiltonian::TermRangeAudit> audit=ham.MakeTermRangeAudit(&bs, weak);
     const Hamiltonian::TermRangeAudit* worst=nullptr;
     {
@@ -2598,11 +2598,8 @@ AuditReferenceSize SolidCalculation::SizeOnRasters(const std::string& name, doub
     if (itsImp->bs)   // before the basis is built (the run's own rasters before its ladder): no blocks, a lower bound
     {
         const BasisSet::Complex_BS& bs=*itsImp->bs;
-        for (size_t i=0;i<bs.GetNumIBS();++i)
-        {
-            const auto* r=bs.GetRealIBS(i);
-            z.blocks.push_back({r ? r->GetNumFunctions() : bs[i]->GetNumFunctions(), r!=nullptr});
-        }
+        bs.ForEachBlock([&]<class U>(size_t, const BasisSet::Orbital_1E_IBS<U>* b)
+            {z.blocks.push_back({b->GetNumFunctions(), std::is_same_v<U,double>});});
     }
     z.spinChannels = S.Polarized() ? 2 : 1;
     // A GGA collocates Phi and its three gradient tables on the mesh (the run's door, MakeGGAOrbitalTablesChooser, counts them alike)
@@ -3714,13 +3711,9 @@ Outcome<SolidCalculation::XCSamplerAudit, std::string> SolidCalculation::AuditXC
     // δH per block: the pair sampler's adjoint of the first-order δv (unpolarized: the doublet's channel, δv_up = δv_dn).
     const std::vector<std::pair<Spin,const rvec_t*>> chans = pol ? std::vector<std::pair<Spin,const rvec_t*>>{{Spin::Up,&δvUp},{Spin::Down,&δvDn}}
                                                                  : std::vector<std::pair<Spin,const rvec_t*>>{{Spin::None,&δvUp}};
+    auto maxAbs=[&](const auto& H) {for (size_t r=0;r<H.rows();r++) for (size_t c=r;c<H.columns();c++) A.maxAbsδH=std::max(A.maxAbsδH, double(std::abs(H(r,c))));};
     for (const auto& [s,δv] : chans)
-        for (size_t i=0;i<itsImp->bs->GetNumIBS();++i)
-        {
-            auto maxAbs=[&](const auto& H) {for (size_t r=0;r<H.rows();r++) for (size_t c=r;c<H.columns();c++) A.maxAbsδH=std::max(A.maxAbsδH, double(std::abs(H(r,c))));};
-            if (const auto* rb=itsImp->bs->GetRealIBS(i)) maxAbs(sampler->Matrix(rb, *δv));
-            else                                          maxAbs(sampler->Matrix((*itsImp->bs)[i], *δv));
-        }
+        itsImp->bs->ForEachBlock([&](size_t, const auto* b) {maxAbs(sampler->Matrix(b, *δv));});
     // THE WHOLE MATRIX: H_ref = sum_g w phi_i^* phi_j v(rho[D]) from each block's own values at L0's points, chunk by chunk (the points are
     // the raster's own voxels: its Sample of the coordinate functions), against the production gather of the production v.
     struct Coordinate : public DifferentiableFunction<double>
@@ -3765,7 +3758,7 @@ Outcome<SolidCalculation::XCSamplerAudit, std::string> SolidCalculation::AuditXC
         return H;
     };
     for (size_t sIdx=0; sIdx<chans.size(); sIdx++)
-        for (size_t i=0;i<itsImp->bs->GetNumIBS();++i)
+        itsImp->bs->ForEachBlock([&]<class U>(size_t, const BasisSet::Orbital_1E_IBS<U>* b)
         {
             const rvec_t& vI=*vs[sIdx].first; const rvec_t& vD=*vs[sIdx].second;
             auto compare=[&](const auto& Hp, const auto& Hr)
@@ -3776,19 +3769,11 @@ Outcome<SolidCalculation::XCSamplerAudit, std::string> SolidCalculation::AuditXC
                     A.maxAbsΔH =std::max(A.maxAbsΔH,  double(std::abs(Hp(r,c)-Hr(r,c))));
                 }
             };
-            if (const auto* rb=itsImp->bs->GetRealIBS(i))
-            {
-                const auto* ev=dynamic_cast<const BasisSet::Evaluatable_IBS<double>*>(rb);   // abstract -> abstract
-                if (!ev) throw std::logic_error("SolidCalculation::AuditXCSampler: a real orbital block that cannot be evaluated at a point");
-                compare(sampler->Matrix(rb, vI), reference(*ev, vD));
-            }
-            else
-            {
-                const auto* ev=dynamic_cast<const BasisSet::Evaluatable_IBS<dcmplx>*>((*itsImp->bs)[i]);
-                if (!ev) throw std::logic_error("SolidCalculation::AuditXCSampler: a Bloch orbital block that cannot be evaluated at a point");
-                compare(sampler->Matrix((*itsImp->bs)[i], vI), reference(*ev, vD));
-            }
-        }
+            const auto* ev=dynamic_cast<const BasisSet::Evaluatable_IBS<U>*>(b);   // abstract -> abstract
+            if (!ev) throw std::logic_error(std::string("SolidCalculation::AuditXCSampler: a ")+(std::is_same_v<U,double> ? "real" : "Bloch")
+                                            +" orbital block that cannot be evaluated at a point");
+            compare(sampler->Matrix(b, vI), reference(*ev, vD));
+        });
     rpt::Set("xcSamplerAudit", { {"points",(long)A.points}, {"rhoMax",A.rhoMax}, {"maxAbsDeltaRho",A.maxAbsδρ}, {"l1",A.l1}, {"vMax",A.vMax},
                                  {"bound",A.bound}, {"dE1",A.δE1}, {"dE2",A.δE2}, {"dE",A.δE}, {"maxAbsDeltaH",A.maxAbsδH},
                                  {"maxAbsDeltaHWhole",A.maxAbsΔH}, {"maxAbsHref",A.maxAbsHref},
@@ -3941,12 +3926,16 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const char* 
     }
     const std::vector<Spin> spins = g==SpinGroup::Polarized ? std::vector<Spin>{Spin::Up,Spin::Down} : std::vector<Spin>{Spin::None};
     size_t channel=0;   // the snapshot's canonical block order: spin irreps outer, basis blocks inner
+    // The reference basis's blocks at their own scalars, by index: block i of the run is paired with block i of the reference.
+    std::vector<std::variant<const BasisSet::Orbital_1E_IBS<double>*,const BasisSet::Orbital_1E_IBS<dcmplx>*>> refBlocks;
+    bsRef->ForEachBlock([&](size_t, const auto* b) {refBlocks.emplace_back(b);});
+    if (refBlocks.size()!=itsImp->bs->GetNumIBS()) throw std::logic_error("GridAudit: the reference basis has another block count");
     for (Spin s : spins)
-        for (size_t i=0;i<itsImp->bs->GetNumIBS();++i,++channel)
+        itsImp->bs->ForEachBlock([&]<class U>(size_t i, const BasisSet::Orbital_1E_IBS<U>* run)
         {
-            const auto* rb=itsImp->bs->GetRealIBS(i);
-            const auto* rr=bsRef->GetRealIBS(i);
-            if (bool(rb)!=bool(rr)) throw std::logic_error("GridAudit: block "+std::to_string(i)+" is real on one basis and complex on the other");
+            const auto* const* refp=std::get_if<const BasisSet::Orbital_1E_IBS<U>*>(&refBlocks[i]);
+            if (!refp) throw std::logic_error("GridAudit: block "+std::to_string(i)+" is real on one basis and complex on the other");
+            const BasisSet::Orbital_1E_IBS<U>* ref=*refp;
             if (channel>=st.blocks.size() || st.blocks[channel].ms!=int(s)) throw std::logic_error("GridAudit: the snapshot's block order is not the audit's");
             const SavedBlock& sb=st.blocks[channel];
             hmat_t<dcmplx> S(sb.S.rows());
@@ -3967,12 +3956,13 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const char* 
                         it->second.push_back(std::move(d));
                     }
             };
-            if (rb) fold(RealBlockOf(*itsImp->ham).MakeTermMatrices(rb,s,dRun), RealBlockOf(*hamRef).MakeTermMatrices(rr,s,dRef));
-            else    fold(itsImp->ham->MakeTermMatrices((*itsImp->bs)[i],s,dRun), hamRef->MakeTermMatrices((*bsRef)[i],s,dRef));
-        }
+            if constexpr (std::is_same_v<U,double>) fold(RealBlockOf(*itsImp->ham).MakeTermMatrices(run,s,dRun), RealBlockOf(*hamRef).MakeTermMatrices(ref,s,dRef));
+            else                                    fold(itsImp->ham->MakeTermMatrices(run,s,dRun), hamRef->MakeTermMatrices(ref,s,dRef));
+            ++channel;
+        });
     {   // the largest element of each term, named: block 0's shells speak for every block (AoLMultipletSource's contract)
-        const auto* src = itsImp->bs->GetRealIBS(0) ? dynamic_cast<const BasisSet::AoLMultipletSource*>(itsImp->bs->GetRealIBS(0))
-                                                    : dynamic_cast<const BasisSet::AoLMultipletSource*>((*itsImp->bs)[0]);
+        const BasisSet::AoLMultipletSource* src=nullptr;
+        itsImp->bs->ForEachBlock([&](size_t i, const auto* b) {if (i==0) src=dynamic_cast<const BasisSet::AoLMultipletSource*>(b);});
         if (src)
         {
             const auto lMultiplets=src->GetAoLMultiplets();
@@ -4309,8 +4299,9 @@ SolidCalculation::HubbardLinearResponse(ivec3_t Nq, const KrylovParams& krylov, 
     //  R2 composite route it guarded; gate GPW_Si_ImposedGamma_Raster_eqFreeChi.  §3d finding 5.)
     // THE ANSATZ WAS DECIDED AT SETUP, from k and q (SolidSetup::realTRIMBlocks, user ruling 2026-11-18): a run that did not plan this
     // response built its TRIM blocks real, and the response face is complex-only.  Refused by name, never re-typed here.
-    for (size_t i=0;i<itsImp->bs->GetNumIBS();i++)
-        if (itsImp->bs->GetRealIBS(i))
+    bool anyReal=false;
+    itsImp->bs->ForEachBlock([&]<class U>(size_t, const BasisSet::Orbital_1E_IBS<U>*) {anyReal = anyReal || std::is_same_v<U,double>;});
+    if (anyReal)
             return Outcome<qchem::Response::QMeshResponse,qchem::Response::ResponseFailure>::Fail({qchem::Response::ResponseFailure::Why::Configuration,
                 "the setup built REAL TRIM blocks (no response was planned), and the linear response is complex-only: state the "
                 "response at setup (RunOptions::Solid::responseQMeshes; a deck does it from its postSCF)"});
@@ -4341,7 +4332,7 @@ SolidCalculation::HubbardLinearResponse(ivec3_t Nq, const KrylovParams& krylov, 
     }
     const qchem::Response::Reference ref=qchem::Response::MakeReference(*wf, itsImp->lastOccupation,
         {.acrossK=!itsImp->setup->opts.solid.perKFermiLevels, .acrossSpin=itsImp->setup->opts.solid.spinsShareFermi}, noise);
-    const auto frame=qchem::Response::MakeOrbitalFrame(ref, *wf);
+    const auto frame=qchem::Response::MakeOrbitalFrame(ref, *wf, itsImp->bs->GetOverlap());
     const auto hp=qchem::Response::MakeHubbardProbe(ref, *wf, *hub, res);
     const bool resolved = res!=qchem::Response::HubbardResolution::Manifold;
     std::vector<size_t> channels;                                 // every channel of a perturbed manifold
@@ -4393,7 +4384,7 @@ SolidCalculation::HubbardLinearResponse(ivec3_t Nq, const KrylovParams& krylov, 
                            "measurement rejects the ops its numerics break and every (q, J) solves on the full k mesh; the answer is unchanged.  "
                            "State solid.meshSymmetric true (or, through a deck, hubbardLinearResponse.littleGroupK) when the ground state is built",
                            std::nullopt, report::json{{"kBlocks", itsImp->bs->GetNumIBS()}});
-        images=qchem::Response::MakeOrbitalImages(ref, *wf, itsImp->lat->ShubnikovOps(itsImp->setup->decoration));
+        images=qchem::Response::MakeOrbitalImages(ref, *wf, itsImp->bs->GetOverlap(), itsImp->lat->ShubnikovOps(itsImp->setup->decoration));
         images->Write(std::cout);
     }
     auto solved=qchem::Response::LinearResponse(ref, frame, *kernel, hp.probe, Nq, krylov, resolved ? channels : perturbed,
@@ -5216,7 +5207,7 @@ std::vector<SolidCalculation::BandBlock> SolidCalculation::DiagonaliseAtConverge
     const std::vector<Spin> spins = itsImp->setup->Polarized() ? std::vector<Spin>{Spin::Up,Spin::Down} : std::vector<Spin>{Spin::None};
     std::vector<BandBlock> out;
     for (Spin s : spins)
-        for (size_t i=0;i<bs.GetNumIBS();i++)
+        bs.ForEachBlock([&]<class U>(size_t, const BasisSet::Orbital_1E_IBS<U>* b)
         {
             BandBlock B{.k=rvec3_t(0,0,0), .s=s, .e={}};
             auto take=[&](const rvec_t& e)
@@ -5225,25 +5216,13 @@ std::vector<SolidCalculation::BandBlock> SolidCalculation::DiagonaliseAtConverge
                 B.e.resize(n);
                 for (size_t j=0;j<n;j++) B.e[j]=e[j];
             };
-            if (const auto* r=bs.GetRealIBS(i))
-            {
-                B.k=Symmetry::Lattice_3D::Getk(r->GetSymmetry());
-                const std::unique_ptr<LASolver<double>> las(LASolver<double>::Factory(*opts.ortho, opts.SolverTruncation()));
-                las->SetBasisOverlap(r->Overlap().Ref());
-                auto [U,e]=las->Solve(at.MakeMatrix(r, s));
-                take(e);
-            }
-            else
-            {
-                const auto* c=bs[i];
-                B.k=Symmetry::Lattice_3D::Getk(c->GetSymmetry());
-                const std::unique_ptr<LASolver<dcmplx>> las(LASolver<dcmplx>::Factory(*opts.ortho, opts.SolverTruncation()));
-                las->SetBasisOverlap(c->Overlap().Ref());
-                auto [U,e]=las->Solve(at.MakeMatrix(c, s));
-                take(e);
-            }
+            B.k=Symmetry::Lattice_3D::Getk(b->GetSymmetry());
+            const std::unique_ptr<LASolver<U>> las(LASolver<U>::Factory(*opts.ortho, opts.SolverTruncation()));
+            las->SetBasisOverlap(bs.GetOverlap().template Of<U>()[SpatialIrrep(b->GetSymt())].Ref());   // the basis's ONE cached S (Q1)
+            auto [C,e]=las->Solve(at.MakeMatrix(b, s));
+            take(e);
             out.push_back(std::move(B));
-        }
+        });
     return out;
 }
 

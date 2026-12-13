@@ -34,13 +34,13 @@ using LeafBuilder = std::function<std::unique_ptr<tDensityMixer<dcmplx>>(
 bool HasRawRasterRoute(const BasisSet::tBasisSet<dcmplx>& bs)
 {
     if (bs.GetNumIBS()==0) return false;
-    for (size_t i=0;i<bs.GetNumIBS();++i)
+    bool all=true;
+    bs.ForEachBlock([&](size_t, const auto* b)
     {
-        const auto* raw = bs.GetRealIBS(i) ? dynamic_cast<const BasisSet::RasterPairCollocation*>(bs.GetRealIBS(i))
-                                           : dynamic_cast<const BasisSet::RasterPairCollocation*>(bs[i]);   // abstract -> abstract
-        if (!raw || !raw->XCReadsRawRaster()) return false;
-    }
-    return true;
+        const auto* raw=dynamic_cast<const BasisSet::RasterPairCollocation*>(b);   // abstract -> abstract
+        all = all && raw && raw->XCReadsRawRaster();
+    });
+    return all;
 }
 
 void Banner(const char* tag, const std::string& label, double G0, double charge, const GField& seed0)
@@ -119,14 +119,10 @@ bool CanMixInGSpace(const BasisSet::tBasisSet<dcmplx>* basis, const ρ* seed)
     // A PERIODIC basis -- every block carries the G-space DFT face (\c Orbital_DFT_IBS<.,dcmplx>), which is what the density-fit factory
     // builds the mixer's G-space from -- and a seed.  (Until R1.0n/o the seed's interim raw-raster face stood in for "periodic".)
     if (!basis || !seed || basis->GetNumIBS()==0) return false;
-    for (size_t i=0;i<basis->GetNumIBS();++i)
-    {
-        const bool periodic = basis->GetRealIBS(i)
-            ? dynamic_cast<const BasisSet::Orbital_DFT_IBS<double,dcmplx>*>(basis->GetRealIBS(i))!=nullptr    // abstract -> abstract
-            : dynamic_cast<const BasisSet::Orbital_DFT_IBS<dcmplx,dcmplx>*>((*basis)[i])!=nullptr;
-        if (!periodic) return false;
-    }
-    return true;
+    bool all=true;
+    basis->ForEachBlock([&]<class U>(size_t, const BasisSet::Orbital_1E_IBS<U>* b)
+        {all = all && dynamic_cast<const BasisSet::Orbital_DFT_IBS<U,dcmplx>*>(b)!=nullptr;});   // abstract -> abstract
+    return all;
 }
 
 template <class T> std::unique_ptr<tDensityMixer<T>> LinearMixerFactory(double relax0, double relaxMax, double relaxMin)

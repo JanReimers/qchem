@@ -290,9 +290,9 @@ VetTrimResult VetStageTrim(const ::qchem::Lattice_3D& lat, std::shared_ptr<const
         for (size_t i=0;i<cbs.GetNumIBS();++i)
             std::visit([&](const auto& b)
             {
-                const auto Sh=b->Overlap();                                  // ANALYTIC, grid-free
+                using U=typename decltype(b->MakeOverlap())::ElementType;   // the block scalar (unevaluated)
+                const auto Sh=cbs.GetOverlap().template Of<U>()[SpatialIrrep(b->GetSymt())];   // ANALYTIC, grid-free: the basis's one cached S
                 const auto& S=Sh.Ref();
-                using U=typename std::decay_t<decltype(S)>::ElementType;
                 {
                     rvec_t w; mat_t<U> Uw; blazem::eigen(S, w, Uw);          // ascending
                     if (w[0]<lmin.value) {lmin.value=w[0]; std::ostringstream os; os << b->GetSymmetry(); lmin.k=os.str();}
@@ -410,7 +410,8 @@ ContractionConditioning::ContractionConditioning(const ::qchem::Lattice_3D& lat,
         {
             std::ostringstream os; os << b->GetSymmetry();
             itsK.push_back(os.str());
-            itsS.push_back(b->Overlap().Ref());                                    // the block's own scalar, as the vet stage factorizes it
+            using U=typename decltype(b->MakeOverlap())::ElementType;   // the block scalar (unevaluated)
+            itsS.push_back(cbs.GetOverlap().template Of<U>()[SpatialIrrep(b->GetSymt())].Ref());   // the block's own scalar, as the vet stage factorizes it
             const auto* src=dynamic_cast<const BasisSet::AoLMultipletSource*>(b.get());   // abstract -> abstract
             if (!src) throw std::logic_error("ContractionConditioning: a Bloch block that cannot name its shells (no AoLMultipletSource)");
             std::vector<std::vector<size_t>> aos(itsContractions.size());

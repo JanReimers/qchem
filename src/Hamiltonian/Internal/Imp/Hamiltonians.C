@@ -167,16 +167,10 @@ BasisSet::FitQuadrature HandedInQuadrature(const XCQuadrature& q, const qcMesh::
 BasisSet::FoldPlan FoldPlanOf(const cbs_t& bs)
 {
     BasisSet::FoldPlan plan;
-    for (size_t i=0;i<bs.GetNumIBS();++i)
+    bs.ForEachBlock([&]<class U>(size_t, const BasisSet::Orbital_1E_IBS<U>* b)
     {
-        if (const tobs_t<double>* r=bs.GetRealIBS(i))
-        {
-            if (const auto* f=dynamic_cast<const BasisSet::IrrepFoldAdjoint<double>*>(r)) plan.Add(*r, *f);
-            continue;
-        }
-        const tobs_t<dcmplx>* c=bs[i];
-        if (const auto* f=dynamic_cast<const BasisSet::IrrepFoldAdjoint<dcmplx>*>(c)) plan.Add(*c, *f);
-    }
+        if (const auto* f=dynamic_cast<const BasisSet::IrrepFoldAdjoint<U>*>(b)) plan.Add(*b, *f);
+    });
     return plan;
 }
 } //anon

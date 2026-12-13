@@ -11,6 +11,7 @@ namespace qchem::BasisSet::Gaussian
 {
 
 SymmetryAdaptedBasisSet::SymmetryAdaptedBasisSet(const ::qchem::BasisSet::Orbital_1E_IBS<double>* raw,
+                                                 ReadOnly<rsmat_t> rawS, ReadOnly<rsmat_t> rawT,
                                                  const Symmetry::Molecule::SALCs& salc)
 {
     size_t nAO = salc.O.rows();
@@ -22,7 +23,7 @@ SymmetryAdaptedBasisSet::SymmetryAdaptedBasisSet(const ::qchem::BasisSet::Orbita
         rmat_t            Or    = blazem::submatrix(salc.O, 0, start, nAO, dG);
         const std::string label = salc.irrep[start];         // all columns of the block share it
         sym_t             sym(new Symmetry::Molecule::Irrep(label, r));
-        this->Insert(new ::qchem::BasisSet::SymmetryAdapted_IBS(this->BlockCache(), raw, Or, label, sym, group));
+        this->Insert(new ::qchem::BasisSet::SymmetryAdapted_IBS(this->BlockCache(), raw, rawS, rawT, Or, label, sym, group));
     }
 }
 

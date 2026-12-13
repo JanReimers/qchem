@@ -84,7 +84,7 @@ TEST(PointCoulomb, SALCBlocksChargesAtPointsAreTheirNuclearMatrixAndTheForwardIs
     const auto sym=BasisSet::Gaussian::PG_Cart::StructureToSymPoints(*h2o);
     const auto grp=Symmetry::Molecule::BuildAbelianGroup(sym, 1e-4);
     const auto salc=Symmetry::Molecule::BuildSALCs(BasisSet::Gaussian::PG_Cart::ExtractAoLMultiplets(*raw), grp, Symmetry::Molecule::Centroid(sym), 1e-4);
-    const BasisSet::Gaussian::SymmetryAdaptedBasisSet sab(raw.get(), salc);
+    const BasisSet::Gaussian::SymmetryAdaptedBasisSet sab(raw.get(), ReadOnly<rsmat_t>(raw->MakeOverlap()), ReadOnly<rsmat_t>(raw->MakeKinetic()), salc);
     const auto pts=Points(Sites(*h2o));
     std::shared_ptr<Structure> moved=h2o->Clone(); moved->MoveSites(pts);
     size_t nblocks=0;
