@@ -1,0 +1,77 @@
+{
+ "structure": {
+  "name": "LiCoO2_R3m",
+  "lattice": {
+   "vectors_bohr": [
+    [
+     2.65771281,
+     -1.53443121,
+     8.83585468
+    ],
+    [
+     0.0,
+     3.06886242,
+     8.83585468
+    ],
+    [
+     -2.65771281,
+     -1.53443121,
+     8.83585468
+    ]
+   ]
+  },
+  "atoms": [
+   {
+    "el": "Co",
+    "frac": [
+     0.5,
+     0.5,
+     0.5
+    ]
+   },
+   {
+    "el": "Li",
+    "frac": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   {
+    "el": "O",
+    "frac": [
+     0.2396,
+     0.2396,
+     0.2396
+    ]
+   },
+   {
+    "el": "O",
+    "frac": [
+     0.7604,
+     0.7604,
+     0.7604
+    ]
+   }
+  ]
+ },
+ "model": "PBE",
+ "pp": "gth-pbe-valence",
+ "kmesh": [
+  2,
+  2,
+  2
+ ],
+ "basis": {
+  "data": "DZVP_MOLOPT_SR_PBE",
+  "angular": "spherical"
+ },
+ "state": {
+  "save": "auto"
+ },
+ "label": "XC methodology study (lane S 2026-12-13, controller/user: RAM and time vs eps): LiCoO2 R-3m PBE k222, r004 geometry, eps 1e-3, XC route uniform raster GGA (CP2K-like), mesh kind stated, grids sized by the pilot.  Compare CP2K prod/tight at fixed D (~/Code/cp2k-runs/LiCoO2/accuracy_1213).",
+ "accuracy": 0.001,
+ "mesh": {
+  "cellKind": "Uniform"
+ }
+}
