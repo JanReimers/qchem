@@ -2214,7 +2214,7 @@ their full section above; a stub is the pointer), and the rows found STALE again
 
 The user's ruling on lane B's design note (`side-session-notes/.../lane-b-blocked-matrix-cached-table-DESIGN.md`): "Approve the shape"
 (Q1 hub face takes the type, Q2 ReadOnly blocks, Q3 carries first and not the accelerators, Q5 matrix only) and "Orthonormal frame" (Q4).
-Step A landed on lane-b-blocked as bbf3956d4 (on top of the position-restore fix c30d0755d):
+Step A landed on lane-b-blocked as 27867d7c2 (on top of the position-restore fix 7759f9a29):
 
 - ✅ `qchem.Symmetry.BlockedMatrix` (`src/Symmetry/BlockedMatrix.C`): `tBlockedMatrix<T>`, Irrep (spin included) -> `ReadOnly<hmat_t<T>>`;
   a missing or repeated irrep throws; no operation writes a block (`Replace`, `+ - scalar*` rebind); `Tr(A,B)`, the norms, `MaxAbs`;
@@ -2231,7 +2231,7 @@ Step A landed on lane-b-blocked as bbf3956d4 (on top of the position-restore fix
 ## Lane B 2026-12-12: V-BLOCKED-MATRIX step B (the hub face; closes V-CACHED-TABLE-RETURN)
 
 Ruled by the user 2026-12-12 ("Approve the shape (Recommended)": Q1 the hub face takes the type, Q2 ReadOnly blocks assembled by a builder).
-Landed on lane-b-blocked as 14f2728bc, with the hub snapshot in the same commit:
+Landed on lane-b-blocked as e03e572a4, with the hub snapshot in the same commit:
 
 - ✅ `ChargeDensity::DM_ContractBlocks(const tBlockedMatrix<T>&)` (was `std::map<Irrep,hmat_t<T>>`); implementers IrrepCD_Core and
   tComposite_CD; callers Vee_HF, Vxc_HF, Ven_PP_NonLocal's per-l diagnostic.
@@ -2249,7 +2249,7 @@ The closed V-CACHED-TABLE-RETURN row, verbatim:
 
 ## Lane B 2026-12-12: V-BLOCKED-MATRIX step B2 (the user's operator[] / range refinement, and the family/mesh guard)
 
-Lane B 3500f82b5.  The user (2026-12-12, approved as step B2): *"replace Insert and Replace with ReadOnly<block_t>& operator[](const
+Lane B dee4afd11.  The user (2026-12-12, approved as step B2): *"replace Insert and Replace with ReadOnly<block_t>& operator[](const
 Irrep&) // const and non const versions.  Also would it help to have an iterator for looping over blocks?  What about c++ ranges,
 could this whole thing be a range?"*
 - The non-const `operator[]` answers a `BlockSlot` proxy, never a raw reference: assigning inserts an absent irrep (any square
