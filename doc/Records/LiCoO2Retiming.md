@@ -118,3 +118,18 @@ are the levers at our own grids.
   - Release-on-demand frees the 7.8 GB of retained point sets before a climb reference that would swap.  The retained sets themselves
     earn their keep: they are reused unbuilt in rounds 1 and 2.
   - Expected U0 wall after both: ~1300 s.  To be re-measured on the next box day: wall and swap episodes.
+
+**Re-measured with both fixes** (licoo2-ret2, commit 5011377cf = lane-s-opencarry e9f022acb + these decks, U0, T8, same box, 2026-12-13):
+
+| U = 0, T8 | before (771689446) | after (5011377cf) |
+|---|---|---|
+| wall | 1950 s | **1233 s** (−37%) |
+| CPU | 7891 s | 4430 s (−44%) |
+| peak RSS | 28.2 GB | 22.6 GB |
+| memory.swap.peak | 6.7 GB | **0** |
+| E (Ha) | −185.073202031 | −185.073202031 (identical) |
+
+- **The open chain is carried in both confirming rounds**, so L77 and L89 are built in round 0 only.
+- **Release on demand fired before both look-past references.**
+  - For L77 it reported "would swap 3.00 GB beside 8.47 GB retained; released, it swaps 0".
+  - For L89 it printed a 10.60 GB estimate before the release.  The run never swapped: the freed tables returned to the OS.
