@@ -19,7 +19,7 @@ std::string GPWTolerances::Describe() const
     if (relCutoff        != d.relCutoff)        os << " relCutoff="        << relCutoff << " Ha";
     if (densityEps       != d.densityEps)       os << " densityEps="       << densityEps;
     if (imageTailEps     != d.imageTailEps)     os << " imageTailEps="     << imageTailEps;
-    if (ImageTailEpsDerived())                  os << " (derived: rigorous " << imageTailEpsRigorous << " / eta_imageTail " << imageTailEta << ")";
+    if (ImageTailEpsDerived())                  os << " (derived: rigorous " << imageTailEpsRigorous << " / eta " << imageTailEta << ")";
     if (cp2kTaskList     != d.cp2kTaskList)     os << " cp2kTaskList="     << (cp2kTaskList.on ? "on" : "off") << "(epsPgfOrb " << cp2kTaskList.epsPgfOrb
                                                    << ", epsRho " << cp2kTaskList.epsRhoRspace << ")";
     if (levelCube        != d.levelCube)        os << " levelCube="        << (levelCube ? "on" : "off");
@@ -128,7 +128,7 @@ std::string GridAccuracy::Describe(const GPWTolerances& used) const
     os
       <<", kappa="<<used.localPPRelCutoff<<" Ha (L "<<used.localPPRelCutoff/2<<"), screenEps="<<used.screenEps<<", densityEps="<<used.densityEps;
     os<<", imageTailEps="<<used.imageTailEps;
-    if (used.ImageTailEpsDerived()) os<<" (derived: rigorous "<<used.imageTailEpsRigorous<<" / calibration eta_imageTail "<<used.imageTailEta<<")";
+    if (used.ImageTailEpsDerived()) os<<" (derived: rigorous "<<used.imageTailEpsRigorous<<" / calibration eta "<<used.imageTailEta<<" (eta_tail,E for an energy, eta_tail,H for matrix elements))";
     else                            os<<(used.imageTailEps>0.0 ? " (STATED)" : " (pointwise 1e-10 floor)");
     return os.str();
 }

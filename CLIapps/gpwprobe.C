@@ -168,13 +168,14 @@ int RoutingAudit(const std::string& deckPath, const std::vector<std::string>& re
     const auto run=calc->SizedSetup()->opts.solid.tolerances;
     std::printf("[routing-audit] %-10s %14s %12s %8s   per term (dE, max|dH|)\n", "eps", "dE (Ha)", "max|dH|", "s");
     for (const std::string& tok : refs)
-    {   // EPS = pairRoutingEps EPS; v:EPS = vlocEps EPS; pv:EPS = both
+    {   // EPS = pairRoutingEps EPS; v:EPS = vlocEps EPS; pv:EPS = both; i:EPS = imageTailEps EPS (the XC tables' image-tail screen)
         auto ref=run;
         const auto c=tok.find(':');
         const std::string kind = c==std::string::npos ? "p" : tok.substr(0,c);
         const double e=std::stod(c==std::string::npos ? tok : tok.substr(c+1));
         if (kind.find('p')!=std::string::npos) ref.pairRoutingEps=e;
         if (kind.find('v')!=std::string::npos) ref.vlocEps=e;
+        if (kind.find('i')!=std::string::npos) ref.imageTailEps=e;
         t0=std::chrono::steady_clock::now();
         auto R=calc->ToleranceAudit(ref, "reference "+tok);
         if (!R) { std::printf("[routing-audit] %-10s REFUSED on resources\n", tok.c_str()); continue; }
@@ -191,7 +192,7 @@ int RoutingAudit(const std::string& deckPath, const std::vector<std::string>& re
 void Usage()
 {
     std::cout << "gpwprobe becke-ladder {si|naf|mn|al}\n"
-                 "gpwprobe routing-audit DECK REF... [--run-eps E] [--set path=value]...   REF = EPS (pairRoutingEps) | v:EPS (vlocEps) | pv:EPS (both)\n  (every other probe is retired: they are decks -- see the table at the top of CLIapps/gpwprobe.C)\n";
+                 "gpwprobe routing-audit DECK REF... [--run-eps E] [--set path=value]...   REF = EPS (pairRoutingEps) | v:EPS (vlocEps) | pv:EPS (both) | i:EPS (imageTailEps)\n  (every other probe is retired: they are decks -- see the table at the top of CLIapps/gpwprobe.C)\n";
 }
 } // anonymous
 
