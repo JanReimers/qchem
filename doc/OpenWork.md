@@ -478,6 +478,7 @@ valgen `--seed-into`, the Δρ quadrature floor, the 136-function span, Na₂, v
 ### 3Z. Closed stubs (the full text is in the history files)
 
 | row | what is open | next action · record |
+| ✅ **`XCOrbitalTables` refused CoO₂ k444 at its pilot rebuild (a double count of the kept store's tables, and swap ignored)** -- CLOSED 2026-12-14 (lane H, re-judged against land80): fixed by ef457ffc9 (judge only the bytes a fit adds) and 302174435 (refuse only beyond RAM + swap) | full row + verdict in `Records/OpenWork_History5.md` "XCOrbitalTables refusal of CoO₂"; the k444 rerun rides the voltage step |
 | ✅ **The Becke angular look-ahead raised an entry rung 10× under target on a rule-family switch (NaF LDA ε 1e-5 L29 -> L35)** -- CLOSED 2026-12-08 (lane A, 92a7d7450): `BeckeChainEstimate`, a ratio >= 1 looks one rung further while the measured part meets the target; tier escape answered by UTMesh `BeckeClimb.ARatioAboveOneAcrossARuleFamilySwitch…` | full row + verdict in `Records/OpenWork_History5.md` "rule-family switch" | — |
 |---|---|---|
 | ✅ **The Lebedev table skips the rung LiF needs** -- CLOSED 2026-12-13 (lane B): already answered by lane A's ROTATED measurement (2026-11-05); the gap was an artifact of an unrotated grid, and rotated Lebedev 53 meets ε on LiF (4.6e-6) | full row + verdict in `Records/CleanupHistory3.md` "Lebedev rung row closed 2026-12-13" | — |
