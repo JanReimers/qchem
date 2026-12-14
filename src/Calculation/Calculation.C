@@ -28,6 +28,7 @@ import qchem.BasisUsageHistory; // policy::BasisUsageHistory: the rows' basis us
 export import qchem.RunControl; // RunControl: the commands a running calculation polls (Control, RunControlHook): Control's parameter, so re-exported
 import qchem.Reporting;         // report::TimingWindow: the run's own timing breakdown at the end of each Converge
 export import qchem.SCFParams;  // SCFParams (Converge's edit argument)
+export import qchem.LASolver.Blocked;  // Blocked_LASolver, OrthoChoice: CalculationImp's frames and the hook every kind answers
 export import qchem.Setup;      // Setup (a stage's optional setup) + RunOptions (Converge's settings, the checkpoint path) + SCFRecipe
 
 export namespace qchem
@@ -303,7 +304,40 @@ struct ZeroField : public virtual DifferentiableFunction<double>
 //!
 //! Each kind answers the protected \c Proof* hooks and \c MakeFailure; \c Converged and \c Result are written ONCE, here.
 //! Its member bodies live in Imp/Calculation.C, instantiated there for the two scalar types every kind runs on (\c double, \c dcmplx).
-template <class T> class tCalculation : public virtual Calculation
+//! \brief THE COMMON DATA LAYER of every kind (user 2026-12-14, on lane B's stage c1: "As usual I think this should be structure neutral.
+//! The Blocked_LASolver should live (maybe protected instead of private) at base class Calculation level.  If Calculation is pure abstract
+//! (no data) then we simply need a CalculationImp layer where the common data lives").  \c Calculation stays data-free; this layer is
+//! NON-template, because structure and the scalar {double, dcmplx} are orthogonal (user 2026-12-14): what every kind holds alike lives
+//! here once, built through one path, and each kind answers only what is its own.
+//!
+//! Its first tenant is the run's frames.  Later tenants (the basis handle, the Hamiltonian, the iterator, the saved-state paths) are
+//! sequenced by the user from lane B's survey.
+class CalculationImp : public virtual Calculation
+{
+protected:
+    //! \brief THE RUN'S SOLVERS on its basis, one per spatial block, both spins on each (user ruling Q4 2026-12-14: "calculation builds it
+    //! and owns it"), lent to every wave function the run builds.  Built on the first ask from the kind's \c FramesSpectrum and
+    //! \c FramesOrtho, and its conditioning reported ONCE then, under an \c ortho scope at the caller's cursor, only when a frame drops
+    //! near-null overlap modes.  A pure function of the basis and the choice, so cached until \c ForgetFrames.
+    const Blocked_LASolver& Frames() const;
+    //! The kind REPLACED its basis: the next \c Frames() builds on the new one.  Call it wherever the basis handle is reset.
+    void ForgetFrames() {itsFrames.reset();}
+    //! \name WHAT EACH KIND ANSWERS for its frames
+    //!@{
+    //! The overlap spectrum of the kind's CURRENT basis (\c tBasisSet::GetOverlapSpectrum).
+    virtual const SpatialBlockedSpectrum& FramesSpectrum() const=0;
+    //! The kind's ortho choice: the atom Cholesky for Dirac, else its stated ortho; the molecule Auto; the solid its deck's ortho with
+    //! \c numBands (the partial eigensolve).
+    virtual OrthoChoice FramesOrtho() const=0;
+    //!@}
+private:
+    //! The lazily built frames: \c mutable because \c Frames() is a cached \c Get on a const calculation (a pure function of the basis
+    //! and the choice, CLAUDE.md "lazy caching only for what never changes"; \c ForgetFrames is the one invalidation, at a basis reset).
+    //! Holds its own shares of the spectrum, so it may outlive the basis it was built on.
+    mutable std::unique_ptr<const Blocked_LASolver> itsFrames;
+};
+
+template <class T> class tCalculation : public virtual CalculationImp
 {
 public:
     //! \brief PROOF that the SCF converged, and the only place the answers live.

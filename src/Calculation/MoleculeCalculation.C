@@ -27,7 +27,6 @@ import qchem.Mesh;                 // qcMesh::MeshParams (the DFT integration gr
 import qchem.ElectronConfiguration;// ElectronConfiguration
 import qchem.SCFIterator;          // SCFIterator, SCFParams, IterationRow, EnergyBreakdown
 import qchem.Symmetry.Irrep;       // Irrep
-import qchem.LASolver.Blocked;     // Blocked_LASolver: the run's solvers (itsFrames)
 export import qchem.Symmetry.BlockedMatrix;   // tBlockedMatrix: the carry's and W's blocks, keyed by irrep (MakeEnergyWeightedDensity)
 import qchem.ChargeDensity;        // rDM_CD
 import qchem.ChargeDensity.Seed;   // SeedStrategy
@@ -321,6 +320,9 @@ private:
     EnergyBreakdown                       ProofEnergyTerms() const override;
     double                                ProofCharge()      const override;
     size_t                                ProofIterations()  const override;
+    //! The frames' hooks (\c CalculationImp): \c itsBasis's overlap spectrum and this kind's ortho choice.
+    const SpatialBlockedSpectrum&         FramesSpectrum()   const override;
+    OrthoChoice                           FramesOrtho()      const override;
     const ChargeDensity::tDM_CD<double>&  ProofDensity()     const [[clang::lifetimebound]] override;
     const DifferentiableFunction<double>& ProofSpinDensity() const override;
     bool                                  HoldsDensity()     const override {return itsDensity!=nullptr;}
@@ -336,11 +338,6 @@ private:
     std::shared_ptr<const qcMesh::SymmetrySource> itsMeshSymmetry;  //!< what \c itsStructure's meshes respect (the point's, policy MeshSymmetry)
     ElectronConfiguration*               itsEC    = nullptr;  //!< owned
     BasisSet::Real_BS*                   itsBasis = nullptr;  //!< owned
-    //! THE RUN'S SOLVERS on \c itsBasis, one per spatial block, both spins on each (user ruling Q4 2026-12-14: "calculation builds it
-    //! and owns it"; lane B stage c1).  Built ONCE, with the first iterator, and lent to every wave function this point builds (and, on the
-    //! molecule, to the mesh audit's frames).  The destructor deletes \c itsScf, whose wave function borrows them, in its body, before any
-    //! member dies.
-    std::unique_ptr<const Blocked_LASolver> itsFrames;
     //! The run's ONE Coulomb (Dunlap) fit on \c itsBasis (doc/IntegralCacheOwnershipPlan.md S2b): the Hartree term of the first Hamiltonian
     //! fills it and every later one (the pilot ladder's rungs, the final build, an audit reference) reads it, so they share its metric
     //! and inverse.  It owns no mesh, and this point's structure and basis never change, so it is a pure function of fixed inputs.

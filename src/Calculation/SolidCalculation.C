@@ -873,6 +873,11 @@ private:
     EnergyBreakdown                       ProofEnergyTerms() const override;
     double                                ProofCharge()      const override;
     size_t                                ProofIterations()  const override;
+    //! The frames' hooks (\c CalculationImp): the current basis's overlap spectrum and the deck's ortho with \c numBands.
+    const SpatialBlockedSpectrum&         FramesSpectrum()   const override;
+    OrthoChoice                           FramesOrtho()      const override;
+    //! Replace the run's basis (null: drop it), forgetting the frames built on the old one: every basis reset goes through here.
+    void                                  ResetBasis(BasisSet::Complex_BS* b);
     const ChargeDensity::tDM_CD<dcmplx>&  ProofDensity()     const [[clang::lifetimebound]] override;
     const DifferentiableFunction<double>& ProofSpinDensity() const override;
     bool                                  HoldsDensity()     const override;
