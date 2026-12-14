@@ -35,6 +35,7 @@ add_executable(UTLattice_BS ../../Radial/tests/gtestmain.C
     ShubnikovPairUT.C   # the Shubnikov pair projection on the Γ block (2026-10-29)
     PlaneWave_FieldsUT.C  # the PW basis / FFT / Poisson unit tests (idem)
     SharedPhiUT.C       # the shared δ-fit Φ: one image record per lattice basis, phased per block (lane S 2026-11-19)
+    ImageTailUT.C       # the image-tail screen: its bound, a bound basis meets tau at every k (lane S 2026-12-14)
     HandGradientUT.C    # the hand-gradient audit: every lattice family's Gradient(r) vs the FD of its values (2026-11-09)
 )
 

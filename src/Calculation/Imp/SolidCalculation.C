@@ -1976,6 +1976,7 @@ void SolidCalculation::RecordState(StateRecord& r, std::optional<Smearing> smear
                           {"screenEps",{t.screenEps}}, {"fieldSharp",{t.fieldSharp}}, {"relCutoff",{t.relCutoff}},
                           {"densityEps",{t.densityEps}}, {"mgridEcuts",t.mgridEcuts}, {"rungGateC",{t.rungGateC}}, {"relCutoffSafety",{t.relCutoffSafety}}, {"pairRoutingEps",{t.pairRoutingEps}},
                           {"rasterX",{t.rasterX}}, {"vlocRasterX",{t.vlocRasterX}}, {"xcRasterX",{t.xcRasterX}}};
+        if (t.imageTailEps>0.0) id.gpwTolerances["imageTailEps"]={t.imageTailEps};   // only when set: a pointwise-floor state stays EXACT
     }
     // The run's OWN policy table, resolved from its stated spec (not the process's installed one, which a later run may have replaced).
     for (const Deviation& d : RunPolicy(o.solid.policy).Deviations())
@@ -3978,7 +3979,7 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const char* 
     {
         GaussianBasisRecipe recipeRef=*S.recipe;
         recipeRef.tolerances=raster;
-        molRef=recipeRef.Make(*stRef, *S.pp);
+        molRef=recipeRef.Make(*stRef, latRef.GetUnitCell(), *S.pp);
     }
     {
         namespace L3 = BasisSet::Lattice;
@@ -4718,7 +4719,7 @@ std::vector<Hamiltonian::TermEnergy> SolidCalculation::FrozenTermEnergiesAt(cons
     if (!S.planeWave)
     {
         if (!S.recipe) throw std::logic_error("SolidCalculation::FrozenTermEnergiesAt: a Gaussian setup resolved from a pre-built basis cannot follow a strain");
-        mol=S.recipe->Make(*lat.GetStructure(), *S.pp);
+        mol=S.recipe->Make(*lat.GetStructure(), lat.GetUnitCell(), *S.pp);
     }
     std::unique_ptr<SolidCalculation> c(new SolidCalculation(BuildOnly{}));
     c->BuildPoint(itsImp->setup, lat, mol);
@@ -5157,7 +5158,7 @@ Outcome<PESPoint, PESFailure> SolidSession::ConvergeAt(const std::optional<rmat3
             {
                 GaussianBasisRecipe r=recipe;
                 r.trim.removed.insert(r.trim.removed.end(), t.removed.begin(), t.removed.end());
-                return r.Make(*point->cell, *S.pp);
+                return r.Make(*point->cell, latR.GetUnitCell(), *S.pp);
             };
             BasisSet::Lattice::VetTrimResult vet;
             {
@@ -5173,7 +5174,7 @@ Outcome<PESPoint, PESFailure> SolidSession::ConvergeAt(const std::optional<rmat3
             }
             point->mol=std::move(vet.mol);
         }
-        else point->mol=recipe.Make(*point->cell, *S.pp);
+        else point->mol=recipe.Make(*point->cell, latR.GetUnitCell(), *S.pp);
     }
 
     // THE CARRY, then release the previous point before building the next (one point's memory at a time).

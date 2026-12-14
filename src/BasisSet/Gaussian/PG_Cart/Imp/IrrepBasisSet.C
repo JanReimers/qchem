@@ -390,7 +390,7 @@ size_t MaxPrims  (const std::vector<PointSet>& sets) {size_t m=0; for (const Poi
 ::qchem::BasisSet::PointImages Orbital_IBS::MakePointImages(const rvec3vec_t& pts, const UnitCell& A) const
 {
     const size_t n=GetNumFunctions(), npts=pts.size();
-    const double maxReach=sqrt(-log(1e-10)/MinExponent());
+    const double maxReach=EnumerationReach();
     const rvec3_t ctr=A.ToCartesian(rvec3_t(0.5,0.5,0.5));
     double cellRad=0.0;
     for (int cx=0;cx<=1;cx++) for (int cy=0;cy<=1;cy++) for (int cz=0;cz<=1;cz++)
@@ -458,7 +458,7 @@ void Orbital_IBS::BlochPointGradients(const rvec3vec_t& pts, const cellphase_t& 
 std::array<::qchem::BasisSet::PointImages,3> Orbital_IBS::MakePointGradientImages(const rvec3vec_t& pts, const UnitCell& A) const
 {
     const size_t n=GetNumFunctions(), npts=pts.size();
-    const double maxReach=sqrt(-log(1e-10)/MinExponent());          // MakePointImages' enumeration, verbatim
+    const double maxReach=EnumerationReach();          // MakePointImages' enumeration, verbatim
     const rvec3_t ctr=A.ToCartesian(rvec3_t(0.5,0.5,0.5));
     double cellRad=0.0;
     for (int cx=0;cx<=1;cx++) for (int cy=0;cy<=1;cy++) for (int cz=0;cz<=1;cz++)
@@ -565,7 +565,7 @@ Gaussian::LatticeCollocation::PointPullback Orbital_IBS::BlochPointPullbackOn(co
     if (npts==0) return out;
     qchem::report::Timed timer("force: point-set quadrature pullback (Bloch jets)");
     // The images and screens of BlochPointValues, verbatim.
-    const double maxReach=sqrt(-log(1e-10)/MinExponent());
+    const double maxReach=EnumerationReach();
     const rvec3_t ctr=A.ToCartesian(rvec3_t(0.5,0.5,0.5));
     double cellRad=0.0;
     for (int cx=0;cx<=1;cx++) for (int cy=0;cy<=1;cy++) for (int cz=0;cz<=1;cz++)
@@ -943,6 +943,29 @@ double  Orbital_IBS::MaxExponent() const {return NR_Evaluator::MaxExponent();}
 double  Orbital_IBS::MinExponent() const {return NR_Evaluator::MinExponent();}
 const GPWTolerances& Orbital_IBS::Tolerances() const {return NR_Evaluator::Tolerances();}
 void    Orbital_IBS::BindTolerances(const GPWTolerances& t) {NR_Evaluator::BindTolerances(t);}
+double Orbital_IBS::ImageScreenReach() const {return PGData::ScreenTau()>0.0 ? PGData::MaxReach() : 0.0;}
+double Orbital_IBS::EnumerationReach() const
+{
+    const double floorReach=sqrt(-log(1e-10)/MinExponent());   // the pointwise floor's enumeration, as it always was
+    return PGData::ScreenTau()>0.0 ? std::max(floorReach, PGData::MaxReach()) : floorReach;
+}
+// THE LATTICE SCREEN (ToleranceBinding::BindImageScreen; the bound at PG_Cart_MnD::ImageTailBound).  delta is the circumradius of the
+// CENTRED cell, the radius every point's r - C reduces into (the enumerations below measure the same cellRad); the lattice runs out to
+// the envelope table's end plus delta, so every image the bound can count is listed.
+void Orbital_IBS::BindImageScreen(const CellGeometry& A, double tau)
+{
+    if (!(tau>0.0)) {PGData::BindLatticeScreen({}, 0.0, 0.0); return;}
+    const rvec3_t ctr=A.ToCartesian(rvec3_t(0.5,0.5,0.5));
+    double delta=0.0;
+    for (int cx=0;cx<=1;cx++) for (int cy=0;cy<=1;cy++) for (int cz=0;cz<=1;cz++)
+        delta=std::max(delta, norm(A.ToCartesian(rvec3_t(double(cx),double(cy),double(cz)))-ctr));
+    const double R=PGData::TailTableRadius()+delta;
+    std::vector<double> norms;
+    for (const ivec3_t& o : LatticePointsInSphere(A, R)) norms.push_back(norm(A.ToCartesian(rvec3_t(double(o.x),double(o.y),double(o.z)))));
+    std::sort(norms.begin(), norms.end());
+    if (norms.empty() || norms.back()<R-1e-9) norms.push_back(R);   // LatticePointsInSphere stops inside R: a sentinel past the table reads 0
+    PGData::BindLatticeScreen(norms, delta, tau);
+}
 std::vector<rvec_t> Orbital_IBS::CollocateDensity(const chmat_t& D, const cellphase_t& phase, const UnitCell& A,
                                                   const std::vector<ivec3_t>& N_L,
                                                   const std::vector<double>& ecut_L,

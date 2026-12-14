@@ -18,6 +18,8 @@ std::string GPWTolerances::Describe() const
     if (fieldSharp       != d.fieldSharp)       os << " fieldSharp="       << fieldSharp;
     if (relCutoff        != d.relCutoff)        os << " relCutoff="        << relCutoff << " Ha";
     if (densityEps       != d.densityEps)       os << " densityEps="       << densityEps;
+    if (imageTailEps     != d.imageTailEps)     os << " imageTailEps="     << imageTailEps;
+    if (ImageTailEpsDerived())                  os << " (derived: rigorous " << imageTailEpsRigorous << " / eta_imageTail " << imageTailEta << ")";
     if (cp2kTaskList     != d.cp2kTaskList)     os << " cp2kTaskList="     << (cp2kTaskList.on ? "on" : "off") << "(epsPgfOrb " << cp2kTaskList.epsPgfOrb
                                                    << ", epsRho " << cp2kTaskList.epsRhoRspace << ")";
     if (levelCube        != d.levelCube)        os << " levelCube="        << (levelCube ? "on" : "off");
@@ -37,7 +39,7 @@ std::string GPWTolerances::KeyFragment() const
     std::string k="vlocEps="+KeyString(vlocEps)+",rig="+KeyString(vlocEpsRigorous)+",etaR="+KeyString(vlocRoutingEta)
                  +",gateC="+KeyString(rungGateC)+",rcSafety="+KeyString(relCutoffSafety)+",pairEps="+KeyString(pairRoutingEps)+",ppRel="+KeyString(localPPRelCutoff)
                  +",relSharp="+KeyString(relFieldSharp)+",screen="+KeyString(screenEps)+",sharp="+KeyString(fieldSharp)
-                 +",relCut="+KeyString(relCutoff)+",dens="+KeyString(densityEps)+",rX="+KeyString(rasterX)
+                 +",relCut="+KeyString(relCutoff)+",dens="+KeyString(densityEps)+",imgTail="+KeyString(imageTailEps)+":"+KeyString(imageTailEpsRigorous)+":"+KeyString(imageTailEta)+",rX="+KeyString(rasterX)
                  +",vX="+KeyString(vlocRasterX)+",xX="+KeyString(xcRasterX)+",xcRung="+ShortName(xcRungFeed)
                  +",cp2kTL="+(cp2kTaskList.on ? "1" : "0")+":"+KeyString(cp2kTaskList.epsPgfOrb)+":"+KeyString(cp2kTaskList.epsRhoRspace)+",cube="+(levelCube ? "1" : "0")+",mgrid=";
     for (double e : mgridEcuts) k+=KeyString(e)+";";
@@ -125,6 +127,9 @@ std::string GridAccuracy::Describe(const GPWTolerances& used) const
     else                     os<<(used.vlocEps>0.0 ? " (STATED)" : " (no-target fallback)");
     os
       <<", kappa="<<used.localPPRelCutoff<<" Ha (L "<<used.localPPRelCutoff/2<<"), screenEps="<<used.screenEps<<", densityEps="<<used.densityEps;
+    os<<", imageTailEps="<<used.imageTailEps;
+    if (used.ImageTailEpsDerived()) os<<" (derived: rigorous "<<used.imageTailEpsRigorous<<" / calibration eta_imageTail "<<used.imageTailEta<<")";
+    else                            os<<(used.imageTailEps>0.0 ? " (STATED)" : " (pointwise 1e-10 floor)");
     return os.str();
 }
 

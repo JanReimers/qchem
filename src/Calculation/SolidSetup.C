@@ -123,8 +123,9 @@ struct GaussianBasisRecipe
 
     //! The basis over \a cell's atoms, its pair-loop \c tolerances bound before anything can compute from it.  CHECKS the file's
     //! declared pseudopotential provenance against \a pp first (D-BASIS-PP): THROWS naming the file, the element and both q on a
-    //! mismatch.  \a cell must outlive the basis.
-    std::shared_ptr<const BasisSet::Real_BS> Make(const Structure& cell, const Pseudopotential::PseudopotentialSet& pp) const;
+    //! mismatch.  \a cell must outlive the basis.  \a box: the cell's lattice, which the image-tail screen
+    //! (\c GPWTolerances::imageTailEps) is bound at (ToleranceBinding::BindImageScreen); read during the call only.
+    std::shared_ptr<const BasisSet::Real_BS> Make(const Structure& cell, const CellGeometry& box, const Pseudopotential::PseudopotentialSet& pp) const;
 };
 
 //! \brief THE RUN SETUP of a periodic calculation: \c RunOptions as asked, plus every decision resolved from them ONCE.

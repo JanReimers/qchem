@@ -299,6 +299,7 @@ public:
     }
     //! The inner CARTESIAN images with my sparse transform on top, applied after the phase sum exactly as \c BlochPointValues
     //! above applies it -- so the record's Bloch rows equal that table bit for bit.
+    virtual double ImageScreenReach() const override {return itsLat->ImageScreenReach();}   // its images are the inner basis's
     virtual BasisSet::PointImages MakePointImages(const rvec3vec_t& pts, const UnitCell& A) const override
     {
         BasisSet::PointImages im=itsLat->MakePointImages(pts,A);

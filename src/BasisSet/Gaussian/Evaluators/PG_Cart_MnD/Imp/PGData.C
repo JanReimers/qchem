@@ -68,6 +68,100 @@ void PGData::BuildReaches()
     }
 }
 
+// THE LATTICE SCREEN (lane S 2026-12-14; the bound is at ImageTailBound's declaration).  Per (radial, L) the UNIT envelope
+// d^L |R(d)| is tabulated once, on the same h = 0.05 bohr ray as BuildReaches and with the same caveat: the table's running maximum from
+// the right is the envelope at the samples, and a contracted radial could rise between two samples by a sliver the step cannot see (the
+// pointwise floor's scan has carried that since 2026-08-20).  A function's T is |ns| x its unit T, so it asks the unit table at
+// tau/|ns|.
+namespace
+{
+constexpr double kScreenStep=0.05;    // bohr: BuildReaches' ray step
+constexpr double kTailFloor =1e-45;   // e^{-amin t^2} at the table's end: times d^L <= 1e6 and the radial's coefficients, still far below any tau
+
+double At(const std::vector<double>& bHat, double h, double x)
+{
+    if (x<=0.0) return bHat.empty() ? 0.0 : bHat[0];
+    const size_t k=size_t(x/h);
+    return k<bHat.size() ? bHat[k] : 0.0;
+}
+}
+
+double ImageTailBound(const std::vector<double>& bHat, double h, const std::vector<double>& latticeNorms, double delta, double rho)
+{
+    double T=0.0;
+    for (auto it=std::upper_bound(latticeNorms.begin(), latticeNorms.end(), rho-delta); it!=latticeNorms.end(); ++it)
+    {
+        const double b=At(bHat, h, std::max(rho, *it-delta));
+        if (b==0.0 && *it-delta>=rho) break;   // sorted norms: every farther image reads past the table too
+        T+=b;
+    }
+    return T;
+}
+
+double ImageTailReach(const std::vector<double>& bHat, double h, const std::vector<double>& latticeNorms, double delta, double tau)
+{
+    if (!(tau>0.0)) throw std::invalid_argument("ImageTailReach: tau must be > 0");
+    size_t lo=0, hi=bHat.size();   // T(hi h) = 0 <= tau: every image past the table reads 0
+    while (lo<hi)
+    {
+        const size_t mid=(lo+hi)/2;
+        if (ImageTailBound(bHat, h, latticeNorms, delta, double(mid)*h)<=tau) hi=mid; else lo=mid+1;
+    }
+    return double(lo)*h;
+}
+
+double PGData::TailTableRadius() const
+{
+    double amin=1e300;
+    for (const GaussianRF* rf : radials) for (double a : rf->GetExponents()) amin=std::min(amin,a);
+    return radials.empty() ? 0.0 : std::sqrt(-std::log(kTailFloor)/amin);   // e^{-amin t^2} = 1e-45: x d^L and the coefficients stays far below any tau
+}
+
+double PGData::MaxReach() const
+{
+    double r=0.0;
+    for (double x : itsReach) r=std::max(r,x);
+    return r;
+}
+
+void PGData::BindLatticeScreen(const std::vector<double>& latticeNorms, double delta, double tau)
+{
+    if (!std::is_sorted(latticeNorms.begin(), latticeNorms.end())) throw std::invalid_argument("PGData::BindLatticeScreen: the lattice norms must be sorted");
+    if (!(delta>=0.0)) throw std::invalid_argument("PGData::BindLatticeScreen: delta (the cell's circumradius) must be >= 0");
+    itsScreenTau = tau>0.0 ? tau : 0.0;
+    if (itsScreenTau==0.0) {BuildReaches(); return;}
+    const double rmax=TailTableRadius();
+    if (!latticeNorms.empty() && latticeNorms.back()<rmax+delta-1e-9)
+        throw std::invalid_argument("PGData::BindLatticeScreen: the lattice norms stop at "+std::to_string(latticeNorms.back())
+                                    +" bohr, short of the table radius + delta "+std::to_string(rmax+delta));
+    // One unit table per RUN of consecutive functions on one radial (Init flattens a shell's components consecutively over the same
+    // GaussianRF, one L per shell): the hoist operator() uses, so no lookup by pointer.
+    std::vector<double> b;
+    const GaussianRF* last=nullptr;
+    itsReach.resize(size());
+    for (size_t i=0;i<size();i++)
+    {
+        const GaussianRF& rf=*radials[i];
+        const int L=pols[i].GetTotalL();
+        if (&rf!=last)
+        {
+            last=&rf;
+            const rvec3_t c=rf.GetCenter();
+            const size_t K=size_t(rmax/kScreenStep)+1;
+            b.assign(K, 0.0);
+            for (size_t k=0;k<K;k++)
+            {
+                const double d=double(k)*kScreenStep;
+                b[k]=std::pow(d,double(L))*std::fabs(rf(c+rvec3_t(d,0,0)));
+            }
+            for (size_t k=K-1;k-->0;) b[k]=std::max(b[k],b[k+1]);   // the running maximum from the right: non-increasing
+        }
+        else if (L!=pols[i-1].GetTotalL()) throw std::logic_error("PGData::BindLatticeScreen: two L on one radial run (Init's layout changed)");
+        const double n=std::fabs(ns[i]);
+        itsReach[i] = n==0.0 ? 0.0 : ImageTailReach(b, kScreenStep, latticeNorms, delta, itsScreenTau/n);
+    }
+}
+
 // Geometry-aware cache identity of the whole molecular basis.  An atom's radial x angular is a
 // complete key (centre pinned at the nucleus), but a molecule also needs the centres: overlap,
 // kinetic and the 2-electron ERIs are all orientation-dependent, so two geometries with the same

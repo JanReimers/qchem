@@ -150,6 +150,11 @@ GPW_Evaluator::GPW_Evaluator(std::shared_ptr<const BasisSet::Real_BS> mol, const
          || b.relCutoffSafety!=itsTol.relCutoffSafety || b.pairRoutingEps!=itsTol.pairRoutingEps)
             throw std::invalid_argument("GPW_Evaluator: the molecular basis was built with pair-loop tolerances "+b.Describe()+" but the run asks "
                                         +itsTol.Describe()+" -- build the basis through a GaussianBasisRecipe (it binds the run's), not pre-built");
+        // The image-tail screen likewise (lane S 2026-12-14): a run that asks for one needs a basis bound to it, or its XC tables would
+        // silently keep the pointwise floor while the run reports the screen.
+        if (itsTol.imageTailEps>0.0 && !(itsLat->ImageScreenReach()>0.0))
+            throw std::invalid_argument("GPW_Evaluator: the run asks for the image-tail screen imageTailEps "+std::to_string(itsTol.imageTailEps)
+                                        +" but the molecular basis was not bound to one -- build it through a GaussianBasisRecipe (it binds the run's), not pre-built");
     }
 
     // THERE IS NO CUT IN r SPACE -- Gibbs ringing is like a wrecking ball (user pin; doc/Pins.md pin 1): every lattice sum is an eps-CONVERGED SERIES enumerated
@@ -166,7 +171,10 @@ GPW_Evaluator::GPW_Evaluator(std::shared_ptr<const BasisSet::Real_BS> mol, const
     // HartreeOnly routing beta: the LADDER's (it sizes the levels by it); GPWTolerances::relFieldSharp, 0 by default since the absolute
     // pair bound (PairRoutingEcut) explained the July 2026 beta = 0 divergence -- the record is at relFieldSharp.
     itsRelFieldSharp=itsLadder->RelFieldSharp();
-    itsMaxReach=std::sqrt(-std::log(1e-10)/itsLat->MinExponent());
+    // The image list covers the basis's own screen (lane S 2026-12-14): the pointwise floor's sqrt(-ln 1e-10/alpha) radii, widened to
+    // the image-tail screen's reach when the builder bound one (ImageScreenReach, 0 otherwise -- so the floor's list is unchanged).
+    const double screenReach=itsLat->ImageScreenReach();
+    itsMaxReach=std::max(std::sqrt(-std::log(1e-10)/itsLat->MinExponent()), screenReach);
     itsCellCtr =cell.ToCartesian(rvec3_t(0.5,0.5,0.5));
     itsCellRad =0.0;
     for (int cx=0;cx<=1;cx++) for (int cy=0;cy<=1;cy++) for (int cz=0;cz<=1;cz++)
@@ -185,7 +193,7 @@ GPW_Evaluator::GPW_Evaluator(std::shared_ptr<const BasisSet::Real_BS> mol, const
             for (const auto& sh : src->GetAoLMultiplets())
             {
                 double amin=1e300; for (double a : sh.exponents) amin=std::min(amin,a);
-                const double reach=std::sqrt(-std::log(1e-10)/amin);
+                const double reach=std::max(std::sqrt(-std::log(1e-10)/amin), screenReach);
                 size_t c=0; while (c<itsCentre.size() && norm(itsCentre[c]-sh.center)>1e-10) c++;
                 if (c==itsCentre.size()) { itsCentre.push_back(sh.center); itsCentreReach.push_back(reach); }
                 else itsCentreReach[c]=std::max(itsCentreReach[c], reach);
