@@ -300,6 +300,11 @@ do not "fix" pybind/ yourself. (Built only under `-DQCHEM_PYBIND=ON`.)
       `std::visit` in every client (spreads the dispatch to every client); one `GetDenseX` / `GetDiagonalX` per realization on a hub face;
       a flag handed to clients.
     - Name the record for what it IS, not its first realization (`Projector3` is a 3-, 2- or 1-index object: a misnomer to fix).
+- **Structure and scalar type are ORTHOGONAL** (user, 2026-12-14): "solids are *mostly* dcmplx for H,D,W etc. and molecules and atoms are *mostly* real but I think we should not
+    be relying on this in the code design.  Sometimes solids can be real, and sometimes molecules and atoms can be dcmplx. So we should code as if structure and {double,dcmplx} are
+    orthogonal concepts."  A solid has real blocks at Γ and the TRIM points; a molecule needs complex orbitals under a B field or spin-orbit, and can have a complex lowest fixed point
+    under a real H (a real→complex instability).  So no library path assumes solid ⇒ `dcmplx` or molecule/atom ⇒ `double`; the scalar is chosen per block by the POLICY layer and reported
+    (OpenWork §2, the scalar-type row).
 - **Name a capability query for what the CLIENT consumes, not for the CAUSE**: `IsVirialValid()`, not
     `IsPseudopotential()`.  Write down what the caller will DO with the answer; if the name does not match
     that sentence it is naming the implementation.  (Bit three times: "Becke", "SiteAdaptedBecke", the ERI4
