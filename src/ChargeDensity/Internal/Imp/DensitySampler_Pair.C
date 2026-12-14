@@ -166,8 +166,6 @@ void PairDensitySampler::LatchRoute(const ρ* cd, bool isRaw) const
 void PairDensitySampler::RefreshPol(const ρ* cd) const
 {
     assert(cd);
-    assert(itsRhoVersion==size_t(-1) && "PairDensitySampler: this engine already served the scalar Rho -- the "
-           "two rho caches have no cross-invalidation, so one of them would go stale");
     if (cd->Version()==itsPolVersion) return;
     itsPolVersion=cd->Version();
     const ρ* up=nullptr;
@@ -217,8 +215,6 @@ void PairDensitySampler::RefreshPol(const ρ* cd) const
 void PairDensitySampler::Refresh(const ρ* cd) const
 {
     assert(cd);
-    assert(itsPolVersion==size_t(-1) && "PairDensitySampler: this engine already served RhoPol -- the scalar "
-           "and spin-resolved rho caches have no cross-invalidation, so one of them would go stale");
     if (cd->Version()==itsRhoVersion) return;
     itsRhoVersion=cd->Version();
     // RAW-FIRST (doc/GPWPlan 0.5(f2)): a collocation-backed density answers with rho_DM(r) directly --
@@ -507,6 +503,18 @@ const rvec3vec_t& PairGradientSampler::GradRhoPol(const ρ* cd, const Spin& s) c
         itsGradVersion=cd->Version();
     }
     return s==Spin::Down ? itsGradDn : itsGradUp;
+}
+
+const rvec_t& PairGradientSampler::Rho(const ρ* cd) const
+{
+    if (!cd) throw std::invalid_argument("PairGradientSampler::Rho: no density");
+    std::lock_guard<std::mutex> lock(itsGradLock.m);
+    if (cd->Version()!=itsRhoSumVersion)
+    {
+        itsRhoSum=RhoPol(cd, Spin::Up)+RhoPol(cd, Spin::Down);
+        itsRhoSumVersion=cd->Version();
+    }
+    return itsRhoSum;
 }
 
 rvec_t PairGradientSampler::EffectivePotential(const rvec_t& v, const rvec3vec_t& w) const

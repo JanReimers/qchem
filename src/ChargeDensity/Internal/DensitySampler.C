@@ -599,8 +599,13 @@ private:
     mutable XCRhoSource itsSource=XCRhoSource::Fitted;   //!< the source of the cached rasters (\c RhoSource)
     mutable bool   itsRouteLatched=false;         //!< has a matrix-backed density fixed the route yet?
     mutable bool   itsLatchedRaw=false;           //!< ... and to which one
-    //! \warning The scalar cache (\c itsRho) and the spin pair have NO cross-invalidation -- the same
-    //! warning the singles route carries, and the same asserts enforce it: ONE engine answers one shape.
+    //! The scalar cache (\c itsRho) and the spin pair each key on their OWN density serial, and serials are globally unique
+    //! (\c NextDensityVersion), so either face is right for the density it is asked about whatever the other face last served: a
+    //! client driving both never reads a stale raster.  What the two share is the route bookkeeping (\c itsSource, \c itsRhoIsRaw,
+    //! the latch), which describes the LAST sampling; it sets the "XC ρ" row label, never a number.  Driving both shapes for the
+    //! same density costs a second collocation, so a strategy whose term samples one shape answers the other from it
+    //! (\c PairGradientSampler::Rho).  Lane S 2026-12-13: this replaces a pair of asserts that called the mix a stale-cache defect
+    //! (gate: GGARaster.EitherFaceIsRightWhateverTheOtherServed).
     mutable rvec_t itsRhoUp, itsRhoDn;            //!< per-channel rasters (the polarized pair, one serial)
     mutable size_t itsPolVersion=size_t(-1);      //!< density serial the {↑,↓} pair was built for
     //! The fit basis's RASTER face -- where the voxel count and the uniform quadrature rule live.  Not on
@@ -653,6 +658,11 @@ public:
     using PairDensitySampler::MakeMatrixPullback;
     using PairDensitySampler::CanVirialMatrix;
     using PairDensitySampler::MakeMatrixVirial;
+    //! \f$\rho=\rho_\uparrow+\rho_\downarrow\f$ off the spin cache, never the pair route's scalar cache: the GGA term samples only \c RhoPol, so
+    //! the total (the SCF's \f$\Delta\rho\f$ column) is the sum of what it already sampled -- one collocation per serial answers every face, as on
+    //! the singles route (\c tSinglesGradientSampler::Rho).  Lane S 2026-12-13: without it the \f$\Delta\rho\f$ column re-collocated the scalar
+    //! \f$\rho\f$ on the same engine (no number moved; RelChecked tripped the one-shape assert, nightly 2026-12-10..13).
+    const rvec_t& Rho(const ρ* cd) const [[clang::lifetimebound]] override;
     //! \f$\nabla\rho_\sigma\f$ on the raster: the spectral gradient of \c RhoPol (so the seed's \f$\rho/2\f$ collapse carries over), cached per serial.
     const rvec3vec_t& GradRhoPol(const ρ* cd, const Spin& s) const [[clang::lifetimebound]] override;
     //! The raster route does not star-average (\c GroupResidual answers nothing), so neither is the adjoint audited here.
@@ -685,7 +695,9 @@ private:
     const BasisSet::G_RasterSpectralDerivative* itsSpectral;   //!< the fit basis's own face (abstract -> abstract), checked at construction
     mutable rvec3vec_t itsGradUp, itsGradDn;                   //!< \f$\nabla\rho_\uparrow,\nabla\rho_\downarrow\f$ for \c itsGradVersion
     mutable size_t     itsGradVersion=size_t(-1);
-    qchem::LazyLock    itsGradLock;                            //!< k-block workers may ask for the same serial together
+    mutable rvec_t     itsRhoSum;                              //!< \f$\rho_\uparrow+\rho_\downarrow\f$ for \c itsRhoSumVersion
+    mutable size_t     itsRhoSumVersion=size_t(-1);
+    qchem::LazyLock    itsGradLock;                            //!< k-block workers may ask for the same serial together (guards both caches)
 };
 
 //! \brief THE PROJECTED STRATEGY: XC sees \f$P\rho\f$, the projection of \f$\rho[D]\f$ onto the fit space, and \f$H\f$ is its exact
