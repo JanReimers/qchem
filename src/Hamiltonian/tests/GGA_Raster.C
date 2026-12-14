@@ -13,6 +13,8 @@
 #include <complex>
 #include <cstdio>
 #include <memory>
+#include <functional>
+#include <utility>
 
 import qchem.Hamiltonian.Internal.Vxc_DFT_GGA;      // the term under test (tests may cheat-import internals)
 import qchem.Hamiltonian.Internal.GGAFunctional;
@@ -263,4 +265,40 @@ TEST(GGARaster, TheMatrixIsTheEnergysDerivative)
     // MEASURED 7.6e-9 relative: the pair route's collocation and gather pair to ~5e-10 (gate 3 prints it) and the Richardson difference of
     // E (0.26 Ha) at e = 1e-4 carries ~1e-12 / 1e-4 of roundoff per evaluation; the bound allows a thread-order reshuffle of both.
     EXPECT_NEAR(std::real(tr), fd, 2e-8*std::fabs(fd)) << "H = dE/dD: the raster GGA's {v, w} gather is the derivative of its energy";
+}
+
+//! The SCF asks one engine for BOTH faces: the GGA term samples \c RhoPol, the loop's Δρ column asks \c Rho (lane S 2026-12-13; RelChecked
+//! tripped a one-shape assert here, nightly 2026-12-10..13).  Each face keys on its own globally unique density serial, so either face must be
+//! what a FRESH engine gives for that density, whatever the other face served last -- on the raster GGA engine (whose \c Rho is the sum of
+//! its spin cache) and on the plain pair engine (two independent caches).  Bitwise: the same collocation, at the same thread count.
+TEST(GGARaster, EitherFaceIsRightWhateverTheOtherServed)
+{
+    Rig rig;
+    const size_t n=rig.cx->GetNumFunctions();
+    const auto A=rig.Density<dcmplx>(SomeD<dcmplx>(n, 1.0)), B=rig.Density<dcmplx>(SomeD<dcmplx>(n, 2.3));
+    using Sampler=std::shared_ptr<const ChargeDensity::DensitySampler>;
+    const std::pair<const char*, std::function<Sampler()>> kinds[]={
+        {"raster GGA", [&]{return Sampler(ChargeDensity::MakeDensityGradientSampler(rig.fb));}},
+        {"plain pair", [&]{return Sampler(ChargeDensity::MakeDensitySampler(rig.fb));}}};
+    auto diff=[](const rvec_t& a, const rvec_t& b){double d=0.0; for (size_t g=0; g<a.size(); g++) d=std::max(d, std::fabs(a[g]-b[g])); return d;};
+    for (const auto& [what, make] : kinds)
+    {
+        auto freshRho=[&](const ChargeDensity::ρ* cd){return rvec_t(make()->Rho(cd));};
+        auto freshPol=[&](const ChargeDensity::ρ* cd, Spin s){return rvec_t(make()->RhoPol(cd, s));};
+        const Sampler q=make();
+        const rvec_t a1=q->RhoPol(A.get(), Spin::Up);     // the term's face ...
+        const rvec_t b1=q->Rho(B.get());                  // ... the Δρ column on another density ...
+        const rvec_t b2=q->RhoPol(B.get(), Spin::Down);
+        const rvec_t a2=q->Rho(A.get());
+        const rvec_t a3=q->RhoPol(A.get(), Spin::Up);     // ... and back
+        ASSERT_EQ(a1.size(), q->NumPoints()) << what;
+        ASSERT_GT(blaze::max(a2), 1e-6) << what << ": a vacuous density would pass anything";
+        EXPECT_EQ(diff(a1, freshPol(A.get(), Spin::Up)),   0.0) << what;
+        EXPECT_EQ(diff(b1, freshRho(B.get())),             0.0) << what;
+        EXPECT_EQ(diff(b2, freshPol(B.get(), Spin::Down)), 0.0) << what;
+        EXPECT_EQ(diff(a2, freshRho(A.get())),             0.0) << what;
+        EXPECT_EQ(diff(a3, a1),                            0.0) << what;
+        const rvec_t sum=freshPol(A.get(), Spin::Up)+freshPol(A.get(), Spin::Down);
+        EXPECT_LE(diff(a2, sum), 1e-14*blaze::max(sum)) << what << ": rho is the sum of its channels";
+    }
 }
