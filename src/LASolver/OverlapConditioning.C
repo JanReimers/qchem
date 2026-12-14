@@ -28,17 +28,24 @@ struct OverlapConditioning
     size_t wouldDrop=0;     //!< AOs a pivoted Cholesky at \a floor would drop.
 };
 
-//! Analyse the Hermitian overlap \a S at pivot floor \a floor.  An empty S answers all zeros.
-template <class T> OverlapConditioning AnalyzeOverlap(const hmat_t<T>& S, double floor=ConditioningFloor)
+//! Analyse the Hermitian overlap \a spectrum.S() at pivot floor \a floor, reading its eigenvalues off the spectrum, built once
+//! (BasisSet stage 3b, user ruling Q6 2026-12-13: the basis's conditioning walks read the basis's cached spectrum).  An empty S
+//! answers all zeros.
+template <class T> OverlapConditioning AnalyzeOverlap(const OverlapSpectrum<T>& spectrum, double floor=ConditioningFloor)
 {
+    const hmat_t<T>& S=spectrum.S();
     if (S.rows()==0) return {};
-    rvec_t d; mat_t<T> U;
-    blazem::eigen(S, d, U);   // ascending
+    const rvec_t& d=spectrum.Eigenvalues();   // ascending
     double minAbs=std::fabs(d[0]);
     for (double v : d) minAbs=std::min(minAbs, std::fabs(v));
     const double lmax=d[d.size()-1];
     return {.lambdaMin=d[0], .lambdaMax=lmax, .cond=minAbs>0.0 ? lmax/minAbs : std::numeric_limits<double>::max(),
             .wouldDrop=PivotedCholeskyDrops<T>(S, floor).size()};
+}
+//! The same, for an overlap no basis caches (a spectrum of its own).
+template <class T> OverlapConditioning AnalyzeOverlap(const hmat_t<T>& S, double floor=ConditioningFloor)
+{
+    return AnalyzeOverlap(OverlapSpectrum<T>(ReadOnly<hmat_t<T>>(hmat_t<T>(S))), floor);
 }
 
 } // namespace qchem

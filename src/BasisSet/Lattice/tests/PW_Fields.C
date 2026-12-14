@@ -314,15 +314,27 @@ public:
     //! test fake: S and T cache unguarded (one test thread), and V is not counted.
     virtual const SpatialBlockedMatrix& GetOverlap() const override
     {
-        if (!itsS) itsS=One([](const auto& b){return b.Overlap();});
+        if (!itsS) itsS=One([](const auto& b){return b.MakeOverlap();});
         return *itsS;
     }
     virtual const SpatialBlockedMatrix& GetKinetic() const override
     {
-        if (!itsT) itsT=One([](const auto& b){return b.Kinetic();});
+        if (!itsT) itsT=One([](const auto& b){return b.MakeKinetic();});
         return *itsT;
     }
     virtual SpatialBlockedMatrix MakeNuclear(const Structure& st) const override {return One([&](const auto& b){return b.MakeNuclear(&st);});}
+    //! The one block's spectrum, on a share of the cached S (unguarded, as S is).
+    virtual const qchem::BasisSet::SpatialBlockedSpectrum& GetOverlapSpectrum() const override
+    {
+        if (!itsSpectrum)
+        {
+            itsSpectrum.emplace();
+            const SpatialBlockedMatrix& S=GetOverlap();
+            if (itsB) itsSpectrum->template Add<T>     (SpatialIrrep(itsB->GetSymt()), S.template Of<T>()     [SpatialIrrep(itsB->GetSymt())]);
+            else      itsSpectrum->template Add<double>(SpatialIrrep(itsR->GetSymt()), S.template Of<double>()[SpatialIrrep(itsR->GetSymt())]);
+        }
+        return *itsSpectrum;
+    }
 protected:
     virtual const qchem::BasisSet::Orbital_1E_IBS<T>* GetIBS(size_t) const override {return itsB;}
     virtual const qchem::BasisSet::Orbital_1E_IBS<double>* GetRealIBS(size_t) const override
@@ -338,6 +350,7 @@ private:
     const qchem::BasisSet::Orbital_1E_IBS<T>*      itsB=nullptr;
     const qchem::BasisSet::Orbital_1E_IBS<double>* itsR=nullptr;
     mutable std::optional<SpatialBlockedMatrix>    itsS, itsT;
+    mutable std::optional<qchem::BasisSet::SpatialBlockedSpectrum> itsSpectrum;
 };
 
 } // namespace qchem::tests::pw

@@ -2,6 +2,7 @@
 export module qchem.LASolver;
 import std.compat;
 export import qchem.Types;
+export import qchem.LASolver.OverlapSpectrum;   // OverlapSpectrum: S and its eigendecomposition, built once (user ruling Q6 2026-12-13)
 
 export namespace qchem
 {
@@ -40,6 +41,9 @@ export namespace qchem
     //! VET-STAGE trim (doc/Pins.md pin 22) iterates on, so that after it the ortho step has nothing left to
     //! drop -- the ortho path's "shut up and work" half.
     template <class T> std::vector<size_t> PivotedCholeskyDrops(const hmat_t<T>& S, double tol);
+    //! The gap-detecting detector above, reading S's spectrum from \a S instead of diagonalising it again (BasisSet stage 3b, user ruling
+    //! Q6 2026-12-13).  Same answer: the one-argument form is this one on a spectrum of its own.
+    template <class T> std::vector<size_t> PivotedCholeskyDrops(const OverlapSpectrum<T>& S);
 }
 
 //#################################################################################
@@ -74,8 +78,15 @@ public:
     //! \c Ortho::Orthonormal implements it today, any other ortho THROWS on it.  0 = every eigenpair.
     static  LASolver* Factory(qchem::Ortho ortho, double TruncationTolerance=0.0, size_t numBands=0);
 
-    //! Factor S=U*Ud then invert U, V=U^-1  and store V and Vd.
-    virtual void       SetBasisOverlap(const hmat_t<T>& S)=0;
+    //! Factor S=U*Ud then invert U, V=U^-1  and store V and Vd.  \a S carries the overlap AND its eigendecomposition, built once on
+    //! the first ask: a solver that needs the spectrum (Eigen, Auto, the auto-tolerance pivoted Cholesky) reads it instead of
+    //! diagonalising S again; one that does not (Cholesky, Orthonormal) never builds it.  The basis caches one per block
+    //! (\c tBasisSet::GetOverlapSpectrum), the PURE part only; the orthoTol-trimmed transform stays here, with its tolerance (user
+    //! ruling Q6 2026-12-13, "I agree with your recommendations for Q{4,5,6}", on the BasisSet design note §2b).
+    virtual void       SetBasisOverlap(const qchem::OverlapSpectrum<T>& S)=0;
+    //! An overlap with no cached spectrum: a copy of \a S in a spectrum of its own.  CLIENTS: the frames rebuilt from a SAVED state's S
+    //! (SolidCalculation::Adopt, the grid audit), the band-structure demo and the unit tests -- an S no basis caches.
+    void               SetBasisOverlap(const hmat_t<T>& S) {SetBasisOverlap(qchem::OverlapSpectrum<T>(qchem::ReadOnly<hmat_t<T>>(hmat_t<T>(S))));}
     //! The ORTHONORMAL-basis dimension m = columns of V.  m = n for Cholesky and for an untruncated
     //! Eigen/SVD; m = n-k after a canonical-ortho truncation drops k near-null overlap modes.  Callers
     //! that allocate the orthonormal-basis density D' (n rows in the AO basis, m in the ortho basis)

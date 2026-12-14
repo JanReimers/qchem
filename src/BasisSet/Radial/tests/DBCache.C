@@ -60,22 +60,21 @@ public:
     void TestOverlap() const
     {
         using OIBS=BasisSet::Real_OIBS;
-        auto ibs2=bs2->Iterate<OIBS>().begin();
+        // The BASIS caches S (user ruling Q1 2026-12-13): the same claims, at the owner that holds it.
         for (auto ibs1:bs1->Iterate<OIBS>())
         {
-            SameOwnerSharesOtherOwnerRecomputes(ibs1->Overlap(), ibs1->Overlap(), (*ibs2)->Overlap());
-            ++ibs2;
+            const SpatialIrrep g(ibs1->GetSymt());
+            SameOwnerSharesOtherOwnerRecomputes(bs1->GetOverlap().Of<double>()[g], bs1->GetOverlap().Of<double>()[g], bs2->GetOverlap().Of<double>()[g]);
         }
     }
     void TestKinetic() const
     {
         using OIBS=BasisSet::Real_OIBS;
-        auto ibs2=bs2->Iterate<OIBS>().begin();
+        // The <p^2> block is just a representative cached 1e matrix; its physics is incidental.  The BASIS caches it (Q1).
         for (auto ibs1:bs1->Iterate<OIBS>())
         {
-            // Kinetic() here is just a representative cached 1e matrix (the <p^2> block); its physics is incidental.
-            SameOwnerSharesOtherOwnerRecomputes(ibs1->Kinetic(), ibs1->Kinetic(), (*ibs2)->Kinetic());
-            ++ibs2;
+            const SpatialIrrep g(ibs1->GetSymt());
+            SameOwnerSharesOtherOwnerRecomputes(bs1->GetKinetic().Of<double>()[g], bs1->GetKinetic().Of<double>()[g], bs2->GetKinetic().Of<double>()[g]);
         }
     }
     // V is not cached on the basis (S4: the Ven term holds the one copy); equal structures give equal numbers.

@@ -14,7 +14,10 @@ template <class U> struct BlockScalar<Orbital_1E_IBS<U>> {using type=U;};
 //! Assemble a spin-free blocked matrix from every block's own table: \a table(b) for each child, in the real or the complex map by the
 //! child's scalar, keyed by its spatial symmetry.  Two blocks of one basis with the same spatial symmetry are a broken invariant (each
 //! symmetry is ONE block of a basis): THROWS, never rebinds.
-template <class F> SpatialBlockedMatrix Assemble(const std::vector<ibs_child_t>& children, const char* what, F&& table)
+//! A CACHED table reports itself as it fills, through the blocks' cache \a cache (\c cache.<kind>Bytes / Entries and the primitive store's
+//! growth, as \c BasisCache's own tables do): \a kind names it; null for an uncached build (the nuclear matrix, which Ven holds).
+template <class F> SpatialBlockedMatrix Assemble(const std::vector<ibs_child_t>& children, const char* what, const BasisCache& cache,
+                                                 const char* kind, F&& table)
 {
     SpatialBlockedMatrix M;
     for (const auto& c : children)
@@ -23,7 +26,7 @@ template <class F> SpatialBlockedMatrix Assemble(const std::vector<ibs_child_t>&
             using U=typename BlockScalar<std::remove_cvref_t<decltype(*b)>>::type;
             const SpatialIrrep g(b->GetSymt());
             if (M.Has(g)) throw std::logic_error(std::string("BasisSet::")+what+": two blocks share the spatial symmetry "+g.Label());
-            M.template Of<U>()[g]=table(*b);
+            M.template Of<U>()[g]=ReadOnly<hmat_t<U>>(kind ? cache.ReportedFill(kind, [&]{return hmat_t<U>(table(*b));}) : hmat_t<U>(table(*b)));
         }, c);
     return M;
 }
@@ -48,12 +51,27 @@ bool SameSites(const std::vector<std::pair<int,rvec3_t>>& a, const std::vector<s
 
 template <class T> const SpatialBlockedMatrix& BasisSetImp<T>::GetOverlap() const
 {
-    std::call_once(itsOverlapOnce, [&]{itsOverlap=Assemble(itsBasisSets, "GetOverlap", [](const auto& b){return b.Overlap();});});
+    std::call_once(itsOverlapOnce, [&]{itsOverlap=Assemble(itsBasisSets, "GetOverlap", *itsBlockCache, "overlap", [](const auto& b){return b.MakeOverlap();});});
     return itsOverlap;
+}
+template <class T> const SpatialBlockedSpectrum& BasisSetImp<T>::GetOverlapSpectrum() const
+{
+    std::call_once(itsSpectrumOnce, [&]
+    {
+        const SpatialBlockedMatrix& S=GetOverlap();
+        for (const auto& c : itsBasisSets)
+            std::visit([&](const auto& b)
+            {
+                using U=typename BlockScalar<std::remove_cvref_t<decltype(*b)>>::type;
+                const SpatialIrrep g(b->GetSymt());
+                itsSpectrum.template Add<U>(g, S.template Of<U>()[g]);   // a share: the spectrum's S is the cached S
+            }, c);
+    });
+    return itsSpectrum;
 }
 template <class T> const SpatialBlockedMatrix& BasisSetImp<T>::GetKinetic() const
 {
-    std::call_once(itsKineticOnce, [&]{itsKinetic=Assemble(itsBasisSets, "GetKinetic", [](const auto& b){return b.Kinetic();});});
+    std::call_once(itsKineticOnce, [&]{itsKinetic=Assemble(itsBasisSets, "GetKinetic", *itsBlockCache, "kinetic", [](const auto& b){return b.MakeKinetic();});});
     return itsKinetic;
 }
 
@@ -73,7 +91,7 @@ template <class T> SpatialBlockedMatrix BasisSetImp<T>::MakeNuclear(const Struct
     }
     report::Accumulate("basisHealth", "makeNuclearCalls", 1.0);
     if (repeat) report::Accumulate("basisHealth", "makeNuclearRepeats", 1.0, report::TallyConsole::AtRunEnd);
-    return Assemble(itsBasisSets, "MakeNuclear", [&](const auto& b){return b.MakeNuclear(&st);});
+    return Assemble(itsBasisSets, "MakeNuclear", *itsBlockCache, nullptr, [&](const auto& b){return b.MakeNuclear(&st);});
 }
 
 template <class T> size_t BasisSetImp<T>::NuclearBuilds(const Structure& st) const

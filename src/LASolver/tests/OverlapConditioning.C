@@ -3,7 +3,11 @@
 #include <cmath>
 #include <complex>
 #include <limits>
+#include <functional>
+#include <memory>
 import qchem.LASolver.OverlapConditioning;
+import qchem.LASolver;
+import qchem.Reporting;
 import qchem.Types;
 
 using namespace qchem;
@@ -66,4 +70,72 @@ TEST(OverlapConditioning, AnEmptyOverlapAnswersZeros)
     const auto c=AnalyzeOverlap<double>(hmat_t<double>(0));
     EXPECT_EQ(c.lambdaMin, 0.0);
     EXPECT_EQ(c.wouldDrop, 0u);
+}
+
+// BASISSET STAGE 3b (user ruling Q6 2026-12-13): one block's S eigendecomposition, built once, on the first ask, and read by the
+// LASolver frames and the conditioning analysis instead of each diagonalising S again.
+namespace
+{
+//! The number of spectra built inside one run (every OverlapSpectrum reports its one build under the caller's `cache` scope).
+template <class F> double SpectraBuiltDuring(F&& f)
+{
+    report::ClearGlobal();
+    { report::Run run("spectrum"); f(); }
+    double n=0.0;
+    std::function<void(const report::json&)> walk=[&](const report::json& j)
+    {
+        if (j.is_object())
+            for (auto it=j.begin(); it!=j.end(); ++it)
+                if (it.key()=="cache" && it.value().is_object() && it.value().contains("overlapSpectrumEntries"))
+                    n+=it.value()["overlapSpectrumEntries"].get<double>();
+                else walk(it.value());
+        else if (j.is_array()) for (const auto& e : j) walk(e);
+    };
+    walk(report::GlobalReport());
+    return n;
+}
+//! A 3x3 overlap with one near-null mode, so Auto falls to its Eigen fallback (the path that diagonalised S twice before 3b).
+hmat_t<double> NearlyDependent()
+{
+    hmat_t<double> S(3);
+    S(0,0)=S(1,1)=S(2,2)=1.0; S(0,1)=0.3; S(0,2)=0.999999999; S(1,2)=0.3;
+    return S;
+}
+}
+
+TEST(OverlapSpectrum, HoldsTheSameStorageAsTheShareItWasHanded)
+{
+    const ReadOnly<hmat_t<double>> S(Pair<double>(0.5));
+    const OverlapSpectrum<double> sp(S);
+    EXPECT_EQ(&sp.S(), &S.Ref());
+}
+
+TEST(OverlapSpectrum, IsBuiltOnlyWhenASolverAsksAndThenOnlyOnce)
+{
+    const OverlapSpectrum<double> sp{ReadOnly<hmat_t<double>>(NearlyDependent())};
+    EXPECT_EQ(SpectraBuiltDuring([&]{ std::unique_ptr<LASolver<double>>(LASolver<double>::Factory(qchem::Cholesky))->SetBasisOverlap(sp); }), 0.0)
+        << "plain Cholesky never reads the spectrum, so it must never build it";
+    EXPECT_EQ(SpectraBuiltDuring([&]
+    {
+        std::unique_ptr<LASolver<double>>(LASolver<double>::Factory(qchem::Auto))->SetBasisOverlap(sp);    // gap analysis + Eigen fallback
+        std::unique_ptr<LASolver<double>>(LASolver<double>::Factory(qchem::Eigen, -1.0))->SetBasisOverlap(sp);
+        (void)AnalyzeOverlap(sp); (void)PivotedCholeskyDrops(sp);
+    }), 1.0) << "Auto, its Eigen fallback, a second Eigen frame and the conditioning analysis share ONE diagonalisation";
+}
+
+TEST(OverlapSpectrum, ASolverOnTheSpectrumAnswersBitForBitAsOnTheMatrix)
+{
+    const hmat_t<double> S=NearlyDependent();
+    const OverlapSpectrum<double> sp{ReadOnly<hmat_t<double>>(hmat_t<double>(S))};
+    hmat_t<double> H(3); H(0,0)=-1.0; H(1,1)=-0.5; H(2,2)=0.2; H(0,1)=0.1; H(1,2)=-0.05; H(0,2)=0.03;
+    for (qchem::Ortho o : {qchem::Auto, qchem::Eigen, qchem::CholeskyPivoted})
+    {
+        const std::unique_ptr<LASolver<double>> a(LASolver<double>::Factory(o, -1.0)), b(LASolver<double>::Factory(o, -1.0));
+        a->SetBasisOverlap(S); b->SetBasisOverlap(sp);
+        const auto [Ca, ea]=a->Solve(H);
+        const auto [Cb, eb]=b->Solve(H);
+        ASSERT_EQ(ea.size(), eb.size()) << "ortho " << int(o);
+        for (size_t i=0;i<ea.size();i++) EXPECT_EQ(ea[i], eb[i]) << "ortho " << int(o) << " eigenvalue " << i;   // the same eigen call: no roundoff
+    }
+    EXPECT_EQ(PivotedCholeskyDrops<double>(S), PivotedCholeskyDrops(sp));
 }

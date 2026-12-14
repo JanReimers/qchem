@@ -88,15 +88,16 @@ qchem::OccupationConfig OccupationOf(const SCFParams& params)
 //! every one below \f$10^{-4}\lambda_{\max}\f$, up to 8.  \a floor is the run's own eigenvalue drop floor (an Eigen / SVD ortho at
 //! orthoTol), else 0: a PIVOTED Cholesky keeps directions far below its pivot tolerance (Li bcc q3, tol 1e-7: the defect sat at
 //! \f$\lambda\sim10^{-9}\f$), so its floor is no eigenvalue floor.  Every \f$\lambda_j\f$ handed on is \f$v_j^\dagger Sv_j\f$ itself (the
-//! quotient's own denominator), and a direction below \f$10^{-14}\lambda_{\max}\f$ is roundoff, not a direction.  Full \c eigen(S), the
-//! same work the conditioning report already does per block.
-template <class U> Hamiltonian::WeakDirections<dcmplx> WeakDirectionsOf(const hmat_t<U>& S, double floor)
+//! quotient's own denominator), and a direction below \f$10^{-14}\lambda_{\max}\f$ is roundoff, not a direction.  It reads the block's
+//! spectrum, the one diagonalisation the conditioning report and the LASolver frames share (user ruling Q6 2026-12-13, stage 3b).
+template <class U> Hamiltonian::WeakDirections<dcmplx> WeakDirectionsOf(const OverlapSpectrum<U>& spectrum, double floor)
 {
     Hamiltonian::WeakDirections<dcmplx> w;
+    const hmat_t<U>& S=spectrum.S();
     const size_t n=S.rows();
     if (n==0) return w;
-    rvec_t lam; mat_t<U> V;
-    blazem::eigen(S, lam, V);   // ascending; eigenvectors are the COLUMNS, unit norm
+    const rvec_t& lam=spectrum.Eigenvalues();    // ascending
+    const mat_t<U>& V=spectrum.Eigenvectors();   // the COLUMNS, unit norm
     const double lmax=lam[n-1];
     std::vector<size_t> keep;
     for (size_t j=0;j<n && keep.size()<8;j++)
@@ -130,9 +131,9 @@ std::optional<Hamiltonian::TermRangeAudit> AuditTermRanges(const BasisSet::Compl
 {
     namespace rpt = qchem::report;
     std::vector<Hamiltonian::WeakDirections<dcmplx>> weak;
-    const SpatialBlockedMatrix& S=bs.GetOverlap();   // the basis's ONE cached S (user ruling Q1 2026-12-13)
+    const BasisSet::SpatialBlockedSpectrum& sp=bs.GetOverlapSpectrum();   // the basis's ONE cached S and its spectrum (rulings Q1, Q6)
     bs.ForEachBlock([&]<class U>(size_t, const BasisSet::Orbital_1E_IBS<U>* b)
-        {weak.push_back(WeakDirectionsOf<U>(S.Of<U>()[SpatialIrrep(b->GetSymt())].Ref(), floor));});
+        {weak.push_back(WeakDirectionsOf<U>(sp.Of<U>(SpatialIrrep(b->GetSymt())), floor));});
     const std::vector<Hamiltonian::TermRangeAudit> audit=ham.MakeTermRangeAudit(&bs, weak);
     const Hamiltonian::TermRangeAudit* worst=nullptr;
     {
@@ -5218,7 +5219,7 @@ std::vector<SolidCalculation::BandBlock> SolidCalculation::DiagonaliseAtConverge
             };
             B.k=Symmetry::Lattice_3D::Getk(b->GetSymmetry());
             const std::unique_ptr<LASolver<U>> las(LASolver<U>::Factory(*opts.ortho, opts.SolverTruncation()));
-            las->SetBasisOverlap(bs.GetOverlap().template Of<U>()[SpatialIrrep(b->GetSymt())].Ref());   // the basis's ONE cached S (Q1)
+            las->SetBasisOverlap(bs.GetOverlapSpectrum().template Of<U>(SpatialIrrep(b->GetSymt())));   // the basis's ONE cached S and spectrum (Q1, Q6)
             auto [C,e]=las->Solve(at.MakeMatrix(b, s));
             take(e);
             out.push_back(std::move(B));

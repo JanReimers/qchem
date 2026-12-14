@@ -351,6 +351,7 @@ export import qchem.Structure;
 export import qchem.Symmetry;
 export import qchem.Symmetry.Imposition;   // SymmetryImposition -- what the basis was built under (GetImposition, S3)
 export import qchem.Symmetry.BlockedMatrix;  // SpatialBlockedMatrix -- the whole-basis S, T, V (rulings Q1/Q2/Q5 2026-12-13)
+export import qchem.BasisSet.BlockedSpectrum;   // SpatialBlockedSpectrum -- each block's S eigendecomposition (ruling Q6 2026-12-13)
 
 import qchem.Iterators;
 export import qchem.Streamable;
@@ -430,7 +431,16 @@ public:
     //!@{
     //! \f$S=\bigoplus_\Gamma S_\Gamma\f$, built once and cached (\c Get: a reference).  A real block sits in the real map.
     virtual const SpatialBlockedMatrix& GetOverlap() const=0;
+    //! Each block's S_Γ with its eigendecomposition, the PURE part only (Q6: *"I agree with your recommendations for Q{4,5,6}"*, on the
+    //! design note §2b): the container is built once and cached, each block's eigendecomposition on that block's first ask, so the
+    //! readers share one diagonalisation per block.  CLIENTS: every LASolver frame on this basis (the orthoTol-trimmed transform stays
+    //! in the solver, with its tolerance), the conditioning walks (\c BasisSet::Conditioning) and the solid's weak-direction census.
+    virtual const SpatialBlockedSpectrum& GetOverlapSpectrum() const=0;
     //! \f$\langle p^2\rangle=\langle-\nabla^2\rangle\f$ (NO ½, as the IBS face; the ½ is the Hamiltonian's), built once and cached.
+    //! CLIENTS: the wrappers that transform a WRAPPED basis's T -- the SALC factory (PG_Cart::SymmetryAdapt), the GPW home-only (molecule-in-
+    //! a-box) block and the spherical lattice view.  The run's kinetic TERM does not read it: it builds ½T per block from MakeKinetic into
+    //! its own static cache, the run's ONE copy, because the quotient range audit reads it before the first refresh.  So a raw basis's T
+    //! here and the term's ½T of the wrapping basis are different matrices, never two copies of one.
     virtual const SpatialBlockedMatrix& GetKinetic() const=0;
     //! The nuclear attraction of the nuclei of \a st, BUILT per block and returned by value: never cached here (the Ven term holds the
     //! one copy, ruling 5 of 2026-11-12).  Every call is counted against \a st's value; a repeat is reported (\c basisHealth).

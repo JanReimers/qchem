@@ -160,14 +160,15 @@ template <class T> void tCompositeWF<T>::MakeIrrepWFs(Spin s)
 template <class T> template <class U> void tCompositeWF<T>::MakeOneIrrepWF(const tobs_t<U>* b, Spin s)
 {
     {
-        // The block's share of the basis's ONE cached S (tBasisSet::GetOverlap, user ruling Q1 2026-12-13): the LASolver, the block's
-        // wave function and every density its orbitals make read the same storage.
+        // The block's spectrum: a share of the basis's ONE cached S (tBasisSet::GetOverlap, user ruling Q1 2026-12-13) and its
+        // eigendecomposition, built once (GetOverlapSpectrum, Q6): the LASolver, the block's wave function and every density its orbitals
+        // make read the same S storage, and the solver reads the spectrum the conditioning report already built.
         const ReadOnly<hmat_t<U>> Sh = itsBS->GetOverlap().template Of<U>()[SpatialIrrep(b->GetSymt())];
-        const hmat_t<U>& S = Sh.Ref();
+        const OverlapSpectrum<U>& spectrum = itsBS->GetOverlapSpectrum().template Of<U>(SpatialIrrep(b->GetSymt()));
         LASolver<U>* lasb=LASolver<U>::Factory(itsBasisOrtho, itsBasisOrthoTol, itsNumBands);
         Irrep qns(b->GetIrrep(s));
 
-        lasb->SetBasisOverlap(S);
+        lasb->SetBasisOverlap(spectrum);
 
         tSCFIrrepAccelerator<U>* acc=itsAccelerator->Create(lasb,qns,itsEC->PrescribedBlockN(qns));   // §6 typed Create (the block's own count)
 

@@ -160,11 +160,11 @@ TEST(GPW, HomeCellMatchesFiniteExactly)
     const Complex_OIBS& g = gpw;
 
     ASSERT_EQ(g.GetNumFunctions(), fin.orb->GetNumFunctions());
-    EXPECT_LT(MaxImag(g.Overlap()),        1e-14);
-    EXPECT_LT(MaxImag(g.Kinetic()),        1e-14);
+    EXPECT_LT(MaxImag(g.MakeOverlap()),        1e-14);
+    EXPECT_LT(MaxImag(g.MakeKinetic()),        1e-14);
     EXPECT_LT(MaxImag(g.MakeNuclear(&cell)),   1e-13);
-    EXPECT_LT(RelDiff(g.Overlap(),      fin.orb->Overlap()),        1e-12);
-    EXPECT_LT(RelDiff(g.Kinetic(),      fin.orb->Kinetic()),        1e-12);
+    EXPECT_LT(RelDiff(g.MakeOverlap(),      fin.orb->MakeOverlap()),        1e-12);
+    EXPECT_LT(RelDiff(g.MakeKinetic(),      fin.orb->MakeKinetic()),        1e-12);
     EXPECT_LT(RelDiff(g.MakeNuclear(&cell), fin.orb->MakeNuclear(fin.mol.get())), 1e-12);
 }
 
@@ -181,8 +181,8 @@ TEST(GPW, LatticeSumConvergesToFiniteAsCellGrows)
         std::shared_ptr<const Real_BS> molCell = MakeBasis(cell);
         GPW_IBS gpw(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(1,1,1), ivec3_t(0,0,0), molCell, /*densityEcut=*/0.0); // periodic (images internal)
         const Complex_OIBS& g = gpw;
-        EXPECT_LT(MaxImag(g.Overlap()), 1e-13);          // still real at Gamma
-        return RelDiff(g.Overlap(), fin.orb->Overlap());
+        EXPECT_LT(MaxImag(g.MakeOverlap()), 1e-13);          // still real at Gamma
+        return RelDiff(g.MakeOverlap(), fin.orb->MakeOverlap());
     };
 
     // Clean exponential large-cell convergence (measured: ~two orders of magnitude per +4 a.u.):
@@ -235,7 +235,7 @@ TEST(GPW, CollocationOverlapMatchesAnalytic)
     ASSERT_GE(G0Column(ov), 0);
     ASSERT_TRUE(bool(ov.apply)) << "the GPW tensor must carry the matrix-free analytic-collocation map";
 
-    const auto& S = static_cast<const Complex_OIBS&>(gpwRef).Overlap();   // Bloch overlap S^Bloch (real at Gamma)
+    const auto S = static_cast<const Complex_OIBS&>(gpwRef).MakeOverlap();   // Bloch overlap S^Bloch (real at Gamma)
     const size_t n = S.rows();
     chmat_t D(n);                    // D = identity -> Integral rho = Tr(S^Bloch)
     for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++) D(i,j)=(i==j)?dcmplx(1.0):dcmplx(0.0);
@@ -266,7 +266,7 @@ TEST(GPW, SharpestPairChargeConservation)
     const Complex_OIBS&  g  = gpw;
     const size_t n=g.GetNumFunctions();
 
-    const auto& T=g.Kinetic();                 // <p^2>_ii ~ alpha_i: the max diagonal marks the sharpest function
+    const auto T=g.MakeKinetic();                 // <p^2>_ii ~ alpha_i: the max diagonal marks the sharpest function
     size_t is=0;
     for (size_t i=1;i<n;i++) if (std::real(dcmplx(T(i,i)))>std::real(dcmplx(T(is,is)))) is=i;
 
@@ -278,7 +278,7 @@ TEST(GPW, SharpestPairChargeConservation)
     ASSERT_TRUE(bool(ov.apply));
     ΔG_Map rho=Contract(ov, D);
     const double integral=std::real(rho[ivec3_t(0,0,0)])*ov.volume;
-    const auto& S=g.Overlap();
+    const auto S=g.MakeOverlap();
     const double ref=std::real(dcmplx(S(is,is)));   // = 1 (normalized; the tight function's images are ~e^{-alpha a^2})
     std::cout << "[sharpest pair] i*=" << is << "  <p^2>_ii=" << std::real(dcmplx(T(is,is)))
               << "  Integral rho=" << integral << "  S_ii=" << ref
@@ -322,7 +322,7 @@ TEST(GPW, IllConditionedChargeProbe)   // RE-ENABLED 2026-09-15 (TE phase 5): se
     const size_t n=g.GetNumFunctions();
 
     // D = S^-1 (real at Gamma): PSD with ~1/lambda_min entries; Tr(D S) = n exactly.
-    const auto& S=g.Overlap();
+    const auto S=g.MakeOverlap();
     rmat_t Sr(n,n);
     for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++) Sr(i,j)=std::real(dcmplx(S(i,j)));
     rmat_t Si=blazem::inv(Sr);
@@ -358,7 +358,7 @@ TEST(GPW, OverlapWithConstantFieldEqualsV0Overlap)
     const chmat_t M = ev.OverlapMatrix([V0](const ivec3_t& dm)->dcmplx
         { return (dm.x==0 && dm.y==0 && dm.z==0) ? dcmplx(V0) : dcmplx(0.0); });
 
-    const auto& S = static_cast<const Complex_OIBS&>(gpwRef).Overlap();
+    const auto S = static_cast<const Complex_OIBS&>(gpwRef).MakeOverlap();
     const size_t n = S.rows();
     double num=0.0, den=0.0;
     for (size_t i=0;i<n;i++)
@@ -400,7 +400,7 @@ TEST(GPW, AnalyticCollocationConservesCharge)
         auto gamma=[](const ivec3_t&)->dcmplx { return dcmplx(1.0); };           // Gamma: every offset phase 1
         rvec_t rho=lat->CollocateDensity(D, gamma, cell, {N}, {ev.DensityGrid().Ecut()}, TheScreener())[0];   // K=1
         double integral=blazem::sum(rho)*cell.GetCellVolume()/double(rho.size());
-        const auto& S=static_cast<const Complex_OIBS&>(gpwRef).Overlap();        // Bloch overlap S^Bloch
+        const auto S=static_cast<const Complex_OIBS&>(gpwRef).MakeOverlap();        // Bloch overlap S^Bloch
         double trDS=0.0; for (size_t i=0;i<n;i++) trDS+=std::real(dcmplx(S(i,i)));
         std::cout << "[collocate " << where << "] Integral rho=" << integral << "  Tr(D S^Bloch)=" << trDS
                   << "  rel=" << std::fabs(integral-trDS)/std::fabs(trDS) << std::endl;
@@ -444,7 +444,7 @@ TEST(GPW, AnalyticCollocationCrystalChargeConservation)
     ASSERT_TRUE(bool(ov.apply));
     ΔG_Map rho=Contract(ov, D);                                  // the SCF's own contraction (multi-grid)
     const double integral=std::real(rho[ivec3_t(0,0,0)])*ov.volume;
-    const auto& S=g.Overlap();                                         // Bloch overlap (screened images) = S^G
+    const auto S=g.MakeOverlap();                                         // Bloch overlap (screened images) = S^G
     double trDS=0.0; for (size_t i=0;i<n;i++) trDS+=std::real(dcmplx(S(i,i)));
     std::cout << "[collocate crystal] Integral rho=" << integral << "  Tr(D S^G)=" << trDS
               << "  rel=" << std::fabs(integral-trDS)/std::fabs(trDS) << std::endl;
@@ -769,10 +769,10 @@ TEST(GPW, GeneralK_HomeCellIsKInvariantAndReal)
     GPW_IBS gpw(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(4,4,4), ivec3_t(1,0,0), molCell, /*densityEcut=*/0.0,
                 BasisSet::Gaussian::CellImages::HomeCellOnly); // k=(1/4,0,0), finite mode
     const Complex_OIBS& g = gpw;
-    EXPECT_LT(MaxImag(g.Overlap()), 1e-14);                        // phase inert at R=0 -> real
-    EXPECT_LT(MaxImag(g.Kinetic()), 1e-14);
-    EXPECT_LT(RelDiff(g.Overlap(), fin.orb->Overlap()), 1e-12);    // == finite (k-independent at Rcut=0)
-    EXPECT_LT(RelDiff(g.Kinetic(), fin.orb->Kinetic()), 1e-12);
+    EXPECT_LT(MaxImag(g.MakeOverlap()), 1e-14);                        // phase inert at R=0 -> real
+    EXPECT_LT(MaxImag(g.MakeKinetic()), 1e-14);
+    EXPECT_LT(RelDiff(g.MakeOverlap(), fin.orb->MakeOverlap()), 1e-12);    // == finite (k-independent at Rcut=0)
+    EXPECT_LT(RelDiff(g.MakeKinetic(), fin.orb->MakeKinetic()), 1e-12);
 }
 
 // (b) With images summed in (Rcut>0), the phase is LIVE at k!=0: the Bloch matrices acquire a genuine
@@ -786,9 +786,9 @@ TEST(GPW, GeneralK_PhaseIsLiveWithImages)
 
     GPW_IBS gpw(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(4,4,4), ivec3_t(1,0,0), molCell, /*densityEcut=*/0.0);
     const Complex_OIBS& g = gpw;
-    const auto& S = g.Overlap();
+    const auto& S = g.MakeOverlap();
     EXPECT_GT(MaxImag(S),           1e-4) << "k!=0 with images must give a genuinely complex overlap";
-    EXPECT_GT(MaxImag(g.Kinetic()), 1e-4);
+    EXPECT_GT(MaxImag(g.MakeKinetic()), 1e-4);
     for (size_t i=0;i<S.rows();i++)
     {
         EXPECT_LT(std::fabs(std::imag(S(i,i))), 1e-13);   // Hermitian diagonal real
@@ -845,9 +845,9 @@ TEST(GPW, TRIM_BlochMatricesAreExactlyReal)
     {
         GPW_IBS gpw(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), ivec3_t(2,2,2), ik, molCell, /*densityEcut=*/0.0);
         const Complex_OIBS& g = gpw;
-        EXPECT_EQ(MaxImag(g.Overlap()), 0.0) << "TRIM k=" << ik << ": S must be EXACTLY real";
-        EXPECT_EQ(MaxImag(g.Kinetic()), 0.0) << "TRIM k=" << ik << ": T must be EXACTLY real";
-        EXPECT_GT(std::real(g.Overlap()(0,0)), 0.0);               // and still a sane overlap
+        EXPECT_EQ(MaxImag(g.MakeOverlap()), 0.0) << "TRIM k=" << ik << ": S must be EXACTLY real";
+        EXPECT_EQ(MaxImag(g.MakeKinetic()), 0.0) << "TRIM k=" << ik << ": T must be EXACTLY real";
+        EXPECT_GT(std::real(dcmplx(g.MakeOverlap()(0,0))), 0.0);               // and still a sane overlap
         // The orbitals themselves, not just their integrals: the XC-mesh Phi table is built from these.
         const GPW_Evaluator& ev = gpw;
         const cvec_t f = ev.Eval(cell.ToCartesian(rvec3_t(0.3,0.4,0.7)));
@@ -880,8 +880,8 @@ TEST(GPW, TRIM_RealBlockMatchesComplexBitwise)
         const Complex_OIBS& gc = cx;
         ASSERT_EQ(gr.GetNumFunctions(), gc.GetNumFunctions());
 
-        const auto& Sr=gr.Overlap();        const auto& Sc=gc.Overlap();
-        const auto& Tr=gr.Kinetic();        const auto& Tc=gc.Kinetic();
+        const auto& Sr=gr.MakeOverlap();        const auto& Sc=gc.MakeOverlap();
+        const auto& Tr=gr.MakeKinetic();        const auto& Tc=gc.MakeKinetic();
         const auto& Nr=gr.MakeNuclear(&cell);   const auto& Nc=gc.MakeNuclear(&cell);
         const hmat_t<double> Kr=re.MakeProjectorMatrix(&cell, gth.nonlocal);
         const chmat_t        Kc=cx.MakeProjectorMatrix(&cell, gth.nonlocal);
@@ -982,14 +982,14 @@ TEST(GPW, AtomCentredOverlapOfBasisFunctionsIsOverlapColumns)
         ASSERT_EQ(B.rows(), g.GetNumFunctions());
         ASSERT_EQ(B.columns(), set.NumFunctions());
         std::vector<std::pair<size_t,double>> match;
-        const double w=WorstColumnMatch(B, g.Overlap().Ref(), set, lMultiplets, picked, &match);
+        const double w=WorstColumnMatch(B, g.MakeOverlap(), set, lMultiplets, picked, &match);
         std::cout << "[atom-centred overlap] k index " << ik << ": worst |B[:,c] -+ S[:,j]|/|S[:,j]| = " << w << std::endl;
         EXPECT_LT(w, 1e-12);
         if (ik.x==1) EXPECT_GT(MaxImag(B), 1e-4) << "k!=0 with images: B must be genuinely complex";
         // D3: the set's OWN overlap, from the engine's pair kernel (the orbitals do not enter), is the matched
         // S sub-block with the matched signs: O(c,c') = s_c s_c' S(j_c, j_c').
         const hmat_t<dcmplx> O=cx.MakeSetOverlap(set);
-        const auto& S=g.Overlap();
+        const auto& S=g.MakeOverlap();
         double oworst=0.0;
         for (size_t c=0;c<O.rows();c++)
             for (size_t d=0;d<O.columns();d++)
@@ -1033,11 +1033,11 @@ TEST(GPW, AtomCentredOverlapDChannelOnSphericalView)
         ASSERT_GT(nd, 0u) << "the view must expose 5-component d shells";
         const Complex_OIBS& g=gpw;
         std::vector<std::pair<size_t,double>> match;
-        const double w=WorstColumnMatch(gpw.MakeAtomCentredOverlap(set), g.Overlap().Ref(), set, lMultiplets, picked, &match);
+        const double w=WorstColumnMatch(gpw.MakeAtomCentredOverlap(set), g.MakeOverlap(), set, lMultiplets, picked, &match);
         std::cout << "[atom-centred overlap d] k index " << ik << ": worst = " << w << std::endl;
         EXPECT_LT(w, 1e-11);
         const hmat_t<dcmplx> O=gpw.MakeSetOverlap(set);
-        const auto& S=g.Overlap();
+        const auto& S=g.MakeOverlap();
         double oworst=0.0;
         for (size_t c=0;c<O.rows();c++)
             for (size_t d=0;d<O.columns();d++)
@@ -1061,8 +1061,8 @@ TEST(GPW, GeneralK_ConjugateUnderKtoMinusK)
     GPW_IBS gmk(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), N, ivec3_t(3,0,0), molCell, 0.0);   // -k = (3/4,0,0) == -(1/4,0,0) mod 1
     const Complex_OIBS& Sk  = gk;
     const Complex_OIBS& Smk = gmk;
-    const auto& A = Sk.Overlap();
-    const auto& B = Smk.Overlap();
+    const auto& A = Sk.MakeOverlap();
+    const auto& B = Smk.MakeOverlap();
     const size_t n=A.rows();
     double m=0.0;
     for (size_t i=0;i<n;i++)
@@ -1101,7 +1101,7 @@ TEST(GPW, GeneralK_OneElectronMatricesAreContinuousAtQuarterK)
         auto fro=[](const auto& M){ double t=0.0;
             for (size_t i=0;i<M.rows();i++) for (size_t j=0;j<M.columns();j++) t+=std::norm(M(i,j));
             return std::sqrt(t); };
-        nS=fro(g.Overlap()); nT=fro(g.Kinetic()); nV=fro(g.MakeNuclear(&cell));
+        nS=fro(g.MakeOverlap()); nT=fro(g.MakeKinetic()); nV=fro(g.MakeNuclear(&cell));
     };
 
     const auto gth0 = Pseudopotential::GetGTH("Si","LDA",4);
@@ -1117,7 +1117,7 @@ TEST(GPW, GeneralK_OneElectronMatricesAreContinuousAtQuarterK)
         const GPW_Evaluator& ev = gpw;
         const Complex_OIBS& g = gpw;
         std::vector<chmat_t> m;
-        m.push_back(g.Overlap().Ref()); m.push_back(g.Kinetic().Ref());
+        m.push_back(g.MakeOverlap()); m.push_back(g.MakeKinetic());
         m.push_back(ev.MakeLocalPPLong(&cell, gth0.local));
         m.push_back(ev.MakeLocalPPShort(&cell, gth0.local));
         m.push_back(ev.MakeSeparablePP(&cell, gth0.nonlocal));
@@ -1228,7 +1228,7 @@ TEST(GPW, GeneralK_ConstantFieldEqualsV0OverlapAtQuarterK)
         const GPW_Evaluator& ev = gpw;
         const chmat_t M = ev.OverlapMatrix([V0](const ivec3_t& dm)->dcmplx
             { return (dm.x==0 && dm.y==0 && dm.z==0) ? dcmplx(V0) : dcmplx(0.0); });
-        const auto& S = static_cast<const Complex_OIBS&>(gpwRef).Overlap();
+        const auto& S = static_cast<const Complex_OIBS&>(gpwRef).MakeOverlap();
         double num=0.0, den=0.0;
         for (size_t i=0;i<S.rows();i++)
             for (size_t j=0;j<S.columns();j++)
@@ -1270,15 +1270,15 @@ TEST(GPW, GeneralK_OneElectronSpectrumIsContinuousAtQuarterK)
                     mol, /*densityEcut=*/20.0);
         const GPW_Evaluator& ev = gpw;
         const Complex_OIBS& g = gpw;
-        hmat_t<dcmplx> H(g.Kinetic().rows());
-        const auto T=g.Kinetic();
+        hmat_t<dcmplx> H(g.MakeKinetic().rows());
+        const auto T=g.MakeKinetic();
         const auto L=ev.MakeLocalPPLong(&cell, gth.local), Sh=ev.MakeLocalPPShort(&cell, gth.local),
                    K=ev.MakeSeparablePP(&cell, gth.nonlocal);
         for (size_t i=0;i<H.rows();i++)
             for (size_t j=i;j<H.columns();j++)
                 H(i,j)=0.5*T(i,j)+L(i,j)+Sh(i,j)+K(i,j);        // Grad2 = -nabla^2, the 1/2 lives here
         std::unique_ptr<LASolver<dcmplx>> la(LASolver<dcmplx>::Factory(qchem::Cholesky));
-        la->SetBasisOverlap(g.Overlap().Ref());
+        la->SetBasisOverlap(g.MakeOverlap());
         return std::get<rvec_t>(la->Solve(H));
     };
 
@@ -1813,9 +1813,10 @@ TEST(GPW, DiffuseDPairVlongOracle)   // RE-ENABLED 2026-09-15 (TE phase 5): seco
     const auto* lat1e=dynamic_cast<const BasisSet::Gaussian::LatticeSum1E*>(obs);
     ASSERT_TRUE(lat1e);
     const chmat_t Sb=lat1e->MakeOverlap([](const ivec3_t&){return dcmplx(1.0);}, cell);
+    const auto Sobs=obs->MakeOverlap(), Tobs=obs->MakeKinetic();   // built once (the block's Make is uncached, Q1)
     for (size_t p=0;p<n;p++)
     {
-        const double a2l3=std::real(obs->Kinetic()(p,p))/std::real(obs->Overlap()(p,p));
+        const double a2l3=std::real(dcmplx(Tobs(p,p)))/std::real(dcmplx(Sobs(p,p)));
         if (a2l3>5.0) continue;                                       // tight fns: below this raster, skip
         EXPECT_NEAR(sdiag[p]/std::real(Sb(p,p)), 1.0, 1e-6)
             << "oracle quadrature broken for fn "<<p<<" (alpha(2l+3)="<<a2l3
@@ -1825,7 +1826,7 @@ TEST(GPW, DiffuseDPairVlongOracle)   // RE-ENABLED 2026-09-15 (TE phase 5): seco
 
     // ---- compare, worst offender per exponent class --------------------------------------------------
     // Classify functions by the kinetic/overlap diagonal ratio ~ alpha (2l+3) (no exponent crosses the face).
-    const auto& S=obs->Overlap(); const auto& T=obs->Kinetic();
+    const auto& S=obs->MakeOverlap(); const auto& T=obs->MakeKinetic();
     double worstAll=0.0; size_t wi=0, wj=0;
     for (size_t p=0;p<n;p++)
         for (size_t q=p;q<n;q++)
@@ -1944,7 +1945,7 @@ TEST(GPW, DiffuseDVlongSharpFieldOracle)   // RE-ENABLED 2026-09-15 (TE phase 5)
         for (size_t p=0;p<n;p++)
             for (size_t q=p;q<n;q++) h(p,q)+=w*chi[p]*chi[q]*V;
     }
-    const auto& S=obs->Overlap(); const auto& T=obs->Kinetic();
+    const auto& S=obs->MakeOverlap(); const auto& T=obs->MakeKinetic();
     double worst=0.0; size_t wi=0, wj=0;
     for (size_t p=0;p<n;p++)
         for (size_t q=p;q<n;q++)
@@ -2287,7 +2288,7 @@ TEST(GPW, DiffuseDKBOracle)   // RE-ENABLED 2026-09-15 (TE phase 5): seconds, no
         }
     }
     // Assemble the oracle per-channel matrices and compare.
-    const auto& S=obs->Overlap(); const auto& T=obs->Kinetic();
+    const auto& S=obs->MakeOverlap(); const auto& T=obs->MakeKinetic();
     for (const auto& [l, Vprod] : VbyL)
     {
         rmat_t Vo(n,n,0.0);
@@ -2713,7 +2714,7 @@ TEST(GPW, TightPrimitiveVlongOracle)
             const Real_OIBS* obs=nullptr;
             for (auto b : const_cast<Real_BS&>(*mol).Iterate<Real_OIBS>()) { obs=b; break; }
             ASSERT_TRUE(obs);
-            const auto& S=obs->Overlap();
+            const auto& S=obs->MakeOverlap();
             for (size_t p=0;p<obs->GetNumFunctions();p++)
             {
                 const ivec3_t n=MonomialOf(*obs, p, C, alpha, l);
@@ -2857,7 +2858,7 @@ TEST(GPW, RasterAliasCalibration)
             const Real_OIBS* obs=nullptr;
             for (auto b : const_cast<Real_BS&>(*mol).Iterate<Real_OIBS>()) { obs=b; break; }
             ASSERT_TRUE(obs);
-            const auto& S=obs->Overlap();
+            const auto& S=obs->MakeOverlap();
             const size_t nf=gc.GetNumFunctions();
             const PairProjection<dcmplx> ov=ev.Overlap3CTensor();
             double er=0.0, evl=0.0;
@@ -2939,7 +2940,7 @@ void OrbitalImageGate(const UnitCell& cell, const std::vector<SL3::AtomSite>& si
         if (!b) b=std::make_unique<GPW_IBS>(std::make_shared<::qchem::BasisSet::BasisCache>(), cell, MakeMeshMaker(cell), N, ivec3_t(m[0],m[1],m[2]), mol, /*densityEcut=*/0.0);
         return *b;
     };
-    auto S=[](const GPW_IBS& b){ return mat_t<dcmplx>(static_cast<const Complex_OIBS&>(b).Overlap().Ref()); };
+    auto S=[](const GPW_IBS& b){ return mat_t<dcmplx>(static_cast<const Complex_OIBS&>(b).MakeOverlap()); };
 
     const GPW_IBS& bk=block(rvec3_t(double(kIndex.x)/N.x, double(kIndex.y)/N.y, double(kIndex.z)/N.z));
     const rvec3_t k=SL3::Getk(bk.GetSymmetry());

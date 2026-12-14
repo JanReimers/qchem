@@ -59,10 +59,9 @@ template <class V> Outcome<V,AD::NoGradient> NoGeometryDerivativeYet(const std::
 template <class T> class Integrals_Overlap : public virtual IrrepBasisSet_IDs
 {
 public:
-    virtual hmat_t<T>  MakeOverlap() const=0; //Only called once for a given {radial,angular} ID pair.
-    //! MakeOverlap(), cached.  Pure here: a family implements it by listing the Internal CachedOverlap<T> (the parent's cache).  An
-    //! OWNING read-only value (V-CACHED-TABLE-RETURN): it shares the cached table and cannot dangle; \c .Ref() is the \c const hmat_t<T>&.
-    virtual ReadOnly<hmat_t<T>> Overlap() const=0;
+    //! BUILT on every call (user ruling Q1 2026-12-13: *"only have un cached MakeXXX() calls at the IBS level"*).  The cached copy of an
+    //! ORBITAL block's S is its basis's (\c tBasisSet::GetOverlap); a fit set's metric is cached on \c FIT_SF_NonOrtho::Overlap.
+    virtual hmat_t<T>  MakeOverlap() const=0;
 
     //! \name d/dR (the user's ruling 2026-11-08: a derivative version beside a hub face's method; GeometryOptimizationPlan §13.2)
     //!@{

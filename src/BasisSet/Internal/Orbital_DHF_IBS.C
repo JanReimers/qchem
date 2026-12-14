@@ -58,9 +58,7 @@ public:
 
 // Implement Orbital_RKB_IBS using pointers to Orbital_RKBL_IBS and Orbital_RKBS_IBS.
 template <class T> class Orbital_RKB_IBS_Imp
-    : public virtual CachedOverlap<T>    // the merged L/S Make* below, cached in the parent's cache (D-BASISCACHE-FANIN)
-    , public virtual CachedKinetic<T>
-    , public virtual CachedRestMass<T>
+    : public virtual CachedRestMass<T>   // the merged L/S Make* below, cached in the parent's cache (D-BASISCACHE-FANIN)
     , public virtual Orbital_RKB_IBS<T>
 {
 public:

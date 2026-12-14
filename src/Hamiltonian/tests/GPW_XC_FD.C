@@ -272,7 +272,7 @@ TEST(GPW_XC, RawConsistencyFD)
     chmat_t D1(n);
     for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++) D1(i,j)=(i==j)?dcmplx(1.0):dcmplx(0.3);
     rvec_t rhoRaw=ov.applyRaw(D1);
-    const auto& S=static_cast<const Complex_OIBS&>(gpw).Overlap();
+    const auto S=static_cast<const Complex_OIBS&>(gpw).MakeOverlap();
     dcmplx trDSc(0.0);
     for (size_t i=0;i<n;i++) for (size_t j=0;j<n;j++) trDSc+=dcmplx(D1(i,j))*dcmplx(S(j,i));
     const double trDS=std::real(trDSc);

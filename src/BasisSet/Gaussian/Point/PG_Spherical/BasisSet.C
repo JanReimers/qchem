@@ -81,7 +81,7 @@ public:
 // The spherical fit (auxiliary) basis: same IBS tree, exposing the Coulomb-fit metric + charges.  E prefix
 // to avoid the clash with the interface class Fit_IBS (as in PG_Cart).
 class EFit_IBS
-    : public virtual CachedOverlap<double>   // Overlap(): the MakeOverlap below, cached in the parent's cache (D-BASISCACHE-FANIN)
+    : public virtual CachedOverlap           // the fit metric Overlap(): the MakeOverlap below, cached in the parent's cache (D-BASISCACHE-FANIN)
     , public virtual Fit_IBS
     , public Symmetry::IdentityRepresentation<double>
     , public IrrepBasisSet

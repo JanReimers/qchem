@@ -14,7 +14,8 @@ export template <class T> class LASolverEigen : public virtual LASolver<T>
 public:
     LASolverEigen(double tol) : itsTruncationTolerance(tol) {}
 
-    void       SetBasisOverlap(const hmat_t<T>& S)          override;
+    using LASolver<T>::SetBasisOverlap;   // the uncached-S convenience
+    void       SetBasisOverlap(const OverlapSpectrum<T>& S)  override;
     size_t     GetOrthoDim()                           const override { return itsV.columns(); }
     rvec_t     Get_BS_Diagonal()                       const override { return itsD; }
     Ud_t       Solve      (const hmat_t<T>& H)         const override;
@@ -37,7 +38,8 @@ export template <class T> class LASolverSVD : public virtual LASolver<T>
 public:
     LASolverSVD(double tol) : itsTruncationTolerance(tol) {}
 
-    void       SetBasisOverlap(const hmat_t<T>& S)          override;
+    using LASolver<T>::SetBasisOverlap;   // the uncached-S convenience
+    void       SetBasisOverlap(const OverlapSpectrum<T>& S)  override;
     size_t     GetOrthoDim()                           const override { return itsV.columns(); }
     rvec_t     Get_BS_Diagonal()                       const override { return itsD; }
     Ud_t       Solve      (const hmat_t<T>& H)         const override;
@@ -65,7 +67,8 @@ export template <class T> class LASolverCholesky : public virtual LASolver<T>
 public:
     LASolverCholesky() {}
 
-    void       SetBasisOverlap(const hmat_t<T>& S)          override;
+    using LASolver<T>::SetBasisOverlap;   // the uncached-S convenience
+    void       SetBasisOverlap(const OverlapSpectrum<T>& S)  override;
     size_t     GetOrthoDim()                           const override { return itsV.columns(); }
     rvec_t     Get_BS_Diagonal()                       const override { return itsD; }
     Ud_t       Solve      (const hmat_t<T>& H)         const override;
@@ -88,7 +91,8 @@ export template <class T> class LASolverOrthonormal : public virtual LASolver<T>
 public:
     //! \a numBands > 0: return only the lowest \a numBands eigenpairs (heevx/syevx); 0 = all of them.
     explicit LASolverOrthonormal(size_t numBands=0) : itsNumBands(numBands) {}
-    void       SetBasisOverlap(const hmat_t<T>& S)          override;
+    using LASolver<T>::SetBasisOverlap;   // the uncached-S convenience
+    void       SetBasisOverlap(const OverlapSpectrum<T>& S)  override;
     size_t     GetOrthoDim()                           const override { return itsN; }
     rvec_t     Get_BS_Diagonal()                       const override { return rvec_t(itsN, 1.0); }
     Ud_t       Solve      (const hmat_t<T>& H)         const override;
@@ -129,7 +133,8 @@ export template <class T> class LASolverCholeskyPivoted : public virtual LASolve
 public:
     LASolverCholeskyPivoted(double tol) : itsTruncationTolerance(tol) {}
 
-    void       SetBasisOverlap(const hmat_t<T>& S)          override;
+    using LASolver<T>::SetBasisOverlap;   // the uncached-S convenience
+    void       SetBasisOverlap(const OverlapSpectrum<T>& S)  override;
     size_t     GetOrthoDim()                           const override { return itsV.columns(); }
     rvec_t     Get_BS_Diagonal()                       const override { return itsD; }
     Ud_t       Solve      (const hmat_t<T>& H)         const override;
@@ -152,7 +157,8 @@ export template <class T> class LASolverAuto : public virtual LASolver<T>
 public:
     LASolverAuto() {}
 
-    void       SetBasisOverlap(const hmat_t<T>& S)          override;
+    using LASolver<T>::SetBasisOverlap;   // the uncached-S convenience
+    void       SetBasisOverlap(const OverlapSpectrum<T>& S)  override;
     size_t     GetOrthoDim()                           const override { return itsImpl->GetOrthoDim(); }
     rvec_t     Get_BS_Diagonal()                       const override { return itsImpl->Get_BS_Diagonal(); }
     Ud_t       Solve      (const hmat_t<T>& H)         const override { return itsImpl->Solve(H); }

@@ -56,6 +56,11 @@ public:
     //! A new block's index in this cache (its residual key).  Called once, by the block's constructor.
     size_t Enrol() {return itsBlocks++;}
 
+    //! A table cached ELSEWHERE but built from this cache's blocks: \a make runs once, here, reporting itself as every fill of this cache
+    //! does (\c cache.<kind>Bytes / Entries, and the primitive store's and Rk tables' growth during it).  CLIENT: the basis's whole-basis
+    //! S and T (\c BasisSetImp::GetOverlap / GetKinetic, user ruling Q1 2026-12-13), whose blocks fill this cache's primitives.
+    template <class F> auto ReportedFill(const char* kind, F&& make) const {return Reported(kind, std::forward<F>(make))();}
+
     //! A block's own table, held as the storage a \c ReadOnly shares (V-CACHED-TABLE-RETURN): \a make's value is moved in, never copied.
     template <class T, class F> const std::shared_ptr<const hmat_t<T>>& Get(Own op, size_t block, F&& make) const
     {

@@ -238,7 +238,7 @@ public:
 };
 // Use E prefix to avoid name clash with the interface class Fit_IBS
 class EFit_IBS
-    : public virtual CachedOverlap<double>   // Overlap(): the MakeOverlap below, cached in the parent's cache (D-BASISCACHE-FANIN)
+    : public virtual CachedOverlap           // the fit metric Overlap(): the MakeOverlap below, cached in the parent's cache (D-BASISCACHE-FANIN)
     , public virtual Fit_IBS
     , public Symmetry::IdentityRepresentation<double> 
     , public IrrepBasisSet

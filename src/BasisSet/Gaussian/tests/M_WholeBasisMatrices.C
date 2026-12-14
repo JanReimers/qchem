@@ -63,9 +63,9 @@ struct WaterSALC
 };
 } // anon
 
-// S AND T: one block per spatial symmetry, each the block's own table (a SHARE during stage 1: no copy), all in the real map; asked
-// twice, the same cached object.
-TEST(WholeBasisMatrices, OverlapAndKineticHoldEachBlocksOwnTableKeyedByItsSpatialSymmetry)
+// S AND T: one block per spatial symmetry, each equal to the block's own Make (user ruling Q1: the block builds, the basis caches), all
+// in the real map; asked twice, the same cached object.
+TEST(WholeBasisMatrices, OverlapAndKineticHoldEachBlocksMatrixKeyedByItsSpatialSymmetry)
 {
     WaterSALC w;
     const ::qchem::BasisSet::Real_BS& bs=*w.bs;
@@ -81,8 +81,8 @@ TEST(WholeBasisMatrices, OverlapAndKineticHoldEachBlocksOwnTableKeyedByItsSpatia
     {
         const SpatialIrrep g(ibs->GetSymt());
         ASSERT_TRUE(S.Has(g)) << g.Label();
-        EXPECT_TRUE(S.Of<double>()[g].SharesStorageWith(ibs->Overlap())) << g.Label() << ": S shares the block's own table";
-        EXPECT_TRUE(T.Of<double>()[g].SharesStorageWith(ibs->Kinetic())) << g.Label() << ": T shares the block's own table";
+        EXPECT_EQ(S.Of<double>()[g].Ref(), ibs->MakeOverlap()) << g.Label() << ": S is the block's MakeOverlap";
+        EXPECT_EQ(T.Of<double>()[g].Ref(), ibs->MakeKinetic()) << g.Label() << ": T is the block's MakeKinetic";
     }
 }
 
@@ -130,7 +130,7 @@ TEST(WholeBasisMatrices, APolarizedDensityMeetsOneSpinFreeOverlapBlockPerSpatial
     for (auto ibs : w.bs->Iterate())
     {
         const size_t n=ibs->GetNumFunctions();
-        const rmat_t Sb=ibs->Overlap().Ref();
+        const rmat_t Sb=ibs->MakeOverlap();
         for (Spin s : {Spin::Up, Spin::Down})
         {
             const rsmat_t X=RandomSymmetric(n, seed++);

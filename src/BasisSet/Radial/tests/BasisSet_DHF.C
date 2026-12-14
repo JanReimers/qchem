@@ -40,30 +40,31 @@ public:
     using OIBS=BasisSet::Real_ORKB;
     void TestOverlap() const
     {
-        auto ibs2=bs2->Iterate<OIBS>().begin();
+        // The BASIS caches S (user ruling Q1 2026-12-13); a block only builds it.
         for (auto ibs1:bs1->Iterate<OIBS>())
         {
-            const auto S1=ibs1->Overlap();
-            const auto S2=(*ibs2)->Overlap();
+            const SpatialIrrep g(ibs1->GetSymt());
+            const auto S1=bs1->GetOverlap().Of<double>()[g];
+            const auto S2=bs2->GetOverlap().Of<double>()[g];
             EXPECT_EQ(S1.Ref(),S2.Ref());
-            EXPECT_TRUE(S1.SharesStorageWith(ibs1->Overlap())) << "the same owner asked twice is a HIT";
+            EXPECT_EQ(S1.Ref(),ibs1->MakeOverlap()) << "the cached table is the block's MakeOverlap";
+            EXPECT_TRUE(S1.SharesStorageWith(bs1->GetOverlap().Of<double>()[g])) << "the same owner asked twice is a HIT";
             EXPECT_FALSE(S1.SharesStorageWith(S2)) << "each basis set owns its blocks' integrals (doc/IntegralCacheOwnershipPlan.md S3a)";
-            ++ibs2;
         }
     }
     void TestKinetic() const
     {
-        auto ibs2=bs2->Iterate<OIBS>().begin();
+        // The <p^2> block here (a Dirac/RKB basis -> relativistic kinetic block) is just a representative cached matrix for the
+        // cache-identity check; its physics is incidental.  The BASIS caches it (user ruling Q1 2026-12-13).
         for (auto ibs1:bs1->Iterate<OIBS>())
         {
-            // Kinetic() here (a Dirac/RKB basis -> relativistic kinetic block) is just a representative
-            // cached matrix for the cache-identity check; its physics is incidental here.
-            const auto S1=ibs1->Kinetic();
-            const auto S2=(*ibs2)->Kinetic();
+            const SpatialIrrep g(ibs1->GetSymt());
+            const auto S1=bs1->GetKinetic().Of<double>()[g];
+            const auto S2=bs2->GetKinetic().Of<double>()[g];
             EXPECT_EQ(S1.Ref(),S2.Ref());
-            EXPECT_TRUE(S1.SharesStorageWith(ibs1->Kinetic())) << "the same owner asked twice is a HIT";
+            EXPECT_EQ(S1.Ref(),ibs1->MakeKinetic()) << "the cached table is the block's MakeKinetic";
+            EXPECT_TRUE(S1.SharesStorageWith(bs1->GetKinetic().Of<double>()[g])) << "the same owner asked twice is a HIT";
             EXPECT_FALSE(S1.SharesStorageWith(S2)) << "each basis set owns its blocks' integrals (doc/IntegralCacheOwnershipPlan.md S3a)";
-            ++ibs2;
         }
     }
     void TestNuclear() const

@@ -126,11 +126,12 @@ TEST(M_MEvaluator, matrix_1E_matches_scalar)
 
     const BasisSet::Orbital_1E_IBS<double>& bs1e = ibs;
     rsmat_t So=mev.OverlapMatrix(), Ko=mev.KineticMatrix(), Vo=mev.NuclearMatrix(h2o);
+    const rsmat_t S1e=bs1e.MakeOverlap(), K1e=bs1e.MakeKinetic();   // built once (the block's Make is uncached, Q1)
     for (size_t i=0;i<mev.size();++i)
         for (size_t j=i;j<mev.size();++j)
         {
-            EXPECT_NEAR(So(i,j), bs1e.Overlap()(i,j),    1e-12) << "overlap ("<<i<<","<<j<<")";
-            EXPECT_NEAR(Ko(i,j), bs1e.Kinetic()(i,j),    1e-12) << "kinetic ("<<i<<","<<j<<")";
+            EXPECT_NEAR(So(i,j), S1e(i,j),    1e-12) << "overlap ("<<i<<","<<j<<")";
+            EXPECT_NEAR(Ko(i,j), K1e(i,j),    1e-12) << "kinetic ("<<i<<","<<j<<")";
             EXPECT_NEAR(Vo(i,j), bs1e.MakeNuclear(h2o)(i,j), 1e-12) << "nuclear ("<<i<<","<<j<<")";
         }
 }

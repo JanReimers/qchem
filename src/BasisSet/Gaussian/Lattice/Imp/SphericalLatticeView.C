@@ -113,9 +113,7 @@ static rmat_t BuildCartToSphere(const std::vector<AoLMultiplet>& lMultiplets, co
 // congruence/forward over the inner faces.  Hermitian/symmetric packing is explicit (upper triangle,
 // real diagonal), mirroring the GPW evaluator's own convention.
 class SphericalView_IBS
-    : public virtual BasisSet::CachedOverlap<double>   // Overlap() / Kinetic(): the congruences below, cached in the view set's cache
-    , public virtual BasisSet::CachedKinetic<double>   //   (D-BASISCACHE-FANIN)
-    , public virtual Gaussian::Orbital_1E_IBS
+    : public virtual Gaussian::Orbital_1E_IBS
     , public virtual Gaussian::Periodic_Gaussian_IBS   // all four faces (ISP split 2026-09-08): this view FORWARDS every one
     , public virtual Gaussian::TransitionCollocation   // forwarded through T like the ground-state pair (LinearResponsePlan B1)
     , public virtual BasisSet::BareCoulombSource       // the inner block's bare (ab|cd) through T (ACBN0, 2026-09-21)
