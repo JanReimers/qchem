@@ -130,7 +130,7 @@ TEST(GPW_MnO2, Γ_U_Shub_Pol_Smear_Kerker_Pulay_Saved_eqExactResume_Panel_Long)
 // same deck and NOT iterated, so its claim costs one setup in the SHORT tier.  The routing change 4cb017f0 moved this deck's panel anchor
 // +321.9 uHa and only the panel saw it; at this D it moves the energy by the same amount, so the pin goes red here, and the routing route
 // beside it says whether the new number is the right one (pin 10's instrument, in the same test).
-TEST(GPW_MnO2, Γ_U_Shub_Pol_Smear_Saved_FixedDHoldsItsAnchor_Long)   // ~6 min serial: setup 90 s + three Becke-mesh builds (OpenWork §4)
+TEST(GPW_MnO2, Γ_U_Shub_Pol_Smear_Saved_FixedDHoldsItsAnchor_Long)   // ~5 min serial: setup 90 s + three Becke-mesh builds (OpenWork §4)
 {
     // The state is its cold owner's (refreshed 2026-12-11 at the default beckeEps 1e-7): an EXACT restore, no stated difference.
     const auto p=qchem::fixedD::MeasureDeck(qchem::panel::LoadDeck("MnO2_U0_ExactResume.json"), {});
@@ -157,9 +157,33 @@ TEST(GPW_MnO2, Γ_U_Shub_Pol_Smear_Saved_FixedDHoldsItsAnchor_Long)   // ~6 min 
     // the tight one at 1e-6 read 6.666e-4, -0.55%).
     // Re-banked with E1 above (2026-12-11): 1.028517e-6 at the refreshed state, converged to max|dD| 1e-8 (the old, loosely converged one
     // read 6.70e-4; at the new code 9.10e-4).  The 1e-3 band is 1e-9: roundoff in F (~1e-13) is four decades inside it.
-    EXPECT_NEAR(p.FD1, 1.028517e-6, 1e-3*1.028517e-6) << "the first iterate's [F,D] one diagonalisation past the vendored D";
+    // MOVED 2026-12-12 (lane A; controller, land70's periodic tier escape): main read 1.003143e-6 here (-2.5%, outside the band).  The pin was
+    // measured on a branch binary that predated 88fcd5e87 (the Becke partition once per stabilizer orbit, weights moved by ~0.3 beckeEps,
+    // merged with land67 after the pin).  At this D, FD1 on the default partition is that partition's screen, not the operator: stated
+    // beckeEps (warm restore, same D) 1e-7 -> 3.527e-7, 1e-9 -> 4.831e-7, 1e-11 -> 4.867e-7, so the default sits 27% from its limit while E1
+    // moves 4e-8.  A 1e-3 band at the default pinned the screen's noise; FD1 is gated at the limit in the short twin below instead.
+    // ~/Code/qchem6-runs/anchors/lane-a-fd1/judge{2,3}.log.
     ASSERT_TRUE(p.routes);
     EXPECT_LT(std::fabs(p.routes->routingΔE), qchem::fixedD::RoutingDelivered(/*beta-MnO2: 2 Mn + 4 O*/6)) << "the pair routing against every pair on the finest level";
+}
+
+// THE SHORT TWIN AT THE PARTITION'S LIMIT (lane A 2026-12-12, doc/OpenWork.md §3A "r015 FD1": land70's periodic tier escape).  The gate above
+// restores EXACT on the default Becke partition, where the first iterate's [F,D] (~1e-6 for a state converged to max|dD| 1e-8) is 27% the
+// partition screen's: a screen change (88fcd5e87) moved it 2.5% and only the periodic tier saw it.  Here the deck STATES beckeEps 1e-9 (the
+// same mesh recipe the default picks, Becke nR 40 L 29), a WARM restore of the same D, so E1 and FD1 measure the operators at that D: the
+// partition sits 3.6e-9 (FD1 0.7%) from 1e-11, so a screen change no longer moves the pin and an operator change does.  No routes (the gate
+// above carries them), so one setup: ~90 s serial.  A move is re-judged by pin 10 (beckeEps 1e-11 at the same D), never refreshed.
+TEST(GPW_MnO2, Γ_U_Shub_Pol_Smear_Saved_FixedDHoldsItsAnchorAtTheBeckeLimit)
+{
+    auto deck=qchem::panel::LoadDeck("MnO2_U0_ExactResume.json");
+    deck["mesh"]={{"cellKind","Becke"},{"nRadial",40},{"angularDegree",29},{"beckeEps",1e-9}};
+    const auto p=qchem::fixedD::MeasureDeck(deck, {"grids.beckeEps","grids.mesh"}, /*withRoutes*/false);
+    // Measured 2026-12-12 (lane A, serial): E1 -93.3833577154, FD1 4.831113e-7.  Pin 10, the same D at beckeEps 1e-11: E1 -93.3833577159
+    // (5e-10), FD1 4.866810e-7 (+0.7%).  E1 against the exact default restore above (-93.3833577590): +4.4e-8, the default screen's.
+    // ~/Code/qchem6-runs/anchors/lane-a-fd1/judge2.log.
+    EXPECT_NEAR(p.E1, -93.3833577154, 1e-8) << "the first iterate's energy at the vendored D, partition at its limit";
+    // Band 1e-3 relative = 4.8e-10: roundoff in F (~1e-13) is three decades inside it, the beckeEps 1e-9 -> 1e-11 step (3.6e-9) outside it.
+    EXPECT_NEAR(p.FD1, 4.831113e-7, 1e-3*4.831113e-7) << "the first iterate's [F,D] at the vendored D, partition at its limit";
 }
 
 // THE BALL-RASTER FIXED-D GATE (lane B 2026-11-30, doc/OpenWork.md §3 "the Becke route's density-raster miss"; a TIER ESCAPE: only the panel's
