@@ -3961,7 +3961,8 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const char* 
     const BasisSet::Gaussian::GPWTolerances& runTol=opts.solid.tolerances;
     const bool referencePairLoopDiffers = raster.screenEps!=runTol.screenEps || raster.fieldSharp!=runTol.fieldSharp
                                        || raster.relCutoff!=runTol.relCutoff || raster.densityEps!=runTol.densityEps
-                                       || raster.relCutoffSafety!=runTol.relCutoffSafety || raster.pairRoutingEps!=runTol.pairRoutingEps;
+                                       || raster.relCutoffSafety!=runTol.relCutoffSafety || raster.pairRoutingEps!=runTol.pairRoutingEps
+                                       || raster.imageTailEps!=runTol.imageTailEps;   // the image-tail screen is bound at the build too (lane S 2026-12-14)
     if ((eggBox || referencePairLoopDiffers) && !S.recipe)
         throw std::invalid_argument("SolidCalculation: the reference '"+referenceName+"' needs its molecular basis remade (moved atoms or other "
                                     "pair-loop tolerances), and this run's basis was pre-built, not made from a GaussianBasisRecipe");
