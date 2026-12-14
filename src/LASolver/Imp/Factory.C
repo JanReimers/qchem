@@ -21,10 +21,14 @@ using qchem::LASolverAuto;
 // hands it the right S (full overlap, or the LARGE sector only for a kinetic-balance RKB basis).
 template <class T> std::vector<size_t> qchem::PivotedCholeskyDrops(const hmat_t<T>& S)
 {
+    return PivotedCholeskyDrops(OverlapSpectrum<T>(ReadOnly<hmat_t<T>>(hmat_t<T>(S))));   // a spectrum of its own: S is no basis's
+}
+template <class T> std::vector<size_t> qchem::PivotedCholeskyDrops(const OverlapSpectrum<T>& spectrum)
+{
+    const hmat_t<T>& S = spectrum.S();
     const size_t n = S.rows();
     if (n==0) return {};
-    rvec_t w; mat_t<T> Uw;
-    blazem::eigen(S, w, Uw);                              // ascending eigenvalues
+    const rvec_t& w = spectrum.Eigenvalues();             // ascending; built once, on the first ask (BasisSet stage 3b, Q6)
     // --- gap-count: the redundant subspace dimension nDrop ---
     static constexpr double kGapRatio=30.0, kLowFrac=1e-3, kEpsFloor=1e-8;
     const double wmax=w[n-1];
@@ -63,6 +67,8 @@ template <class T> std::vector<size_t> qchem::PivotedCholeskyDrops(const hmat_t<
 template std::vector<size_t> qchem::PivotedCholeskyDrops<double>(const hmat_t<double>&, double);
 template std::vector<size_t> qchem::PivotedCholeskyDrops<dcmplx>(const hmat_t<dcmplx>&, double);
 template std::vector<size_t> qchem::PivotedCholeskyDrops<dcmplx>(const hmat_t<dcmplx>&);
+template std::vector<size_t> qchem::PivotedCholeskyDrops<double>(const OverlapSpectrum<double>&);
+template std::vector<size_t> qchem::PivotedCholeskyDrops<dcmplx>(const OverlapSpectrum<dcmplx>&);
 
 template <class T> LASolver<T>* LASolver<T>::
     Factory(qchem::Ortho ortho, double TruncationTolerance, size_t numBands)

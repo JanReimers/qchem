@@ -11,6 +11,7 @@ export import qchem.Structure;
 export import qchem.Symmetry;
 export import qchem.Symmetry.Imposition;
 export import qchem.Symmetry.BlockedMatrix;
+export import qchem.BasisSet.BlockedSpectrum;
 export import qchem.Streamable;
 namespace qchem::BasisSet {
     typedef std::vector<Irrep> irrepv_t;
@@ -25,6 +26,7 @@ namespace qchem::BasisSet {
         virtual const Symmetry::SymmetryImposition* GetImposition() const=0;
         Resolution MakeResolution(double eps) const;
         virtual const SpatialBlockedMatrix& GetOverlap() const=0;
+        virtual const SpatialBlockedSpectrum& GetOverlapSpectrum() const=0;
         virtual const SpatialBlockedMatrix& GetKinetic() const=0;
         virtual SpatialBlockedMatrix MakeNuclear(const Structure& st) const=0;
         template <class F> void ForEachBlock(F&& f) const;
@@ -377,12 +379,14 @@ namespace qchem::ChargeDensity {
 
 ### qchem.LASolver   (src/LASolver/LASolver.C)
 export import qchem.Types;
+export import qchem.LASolver.OverlapSpectrum;
 namespace qchem {
     enum Ortho {
         Cholesky, Eigen, SVD, Auto, CholeskyPivoted, Orthonormal
     };
     template <class T> std::vector<size_t> PivotedCholeskyDrops(const hmat_t<T>& S);
     template <class T> std::vector<size_t> PivotedCholeskyDrops(const hmat_t<T>& S, double tol);
+    template <class T> std::vector<size_t> PivotedCholeskyDrops(const OverlapSpectrum<T>& S);
 }
 template <class T> class LASolver {
 public:
@@ -390,7 +394,8 @@ public:
     typedef std::tuple<mat_t<T> ,rvec_t> Ud_t;
     typedef std::tuple<mat_t<T>,mat_t<T>,rvec_t> UUd_t;
     static LASolver* Factory(qchem::Ortho ortho, double TruncationTolerance=0.0, size_t numBands=0);
-    virtual void SetBasisOverlap(const hmat_t<T>& S)=0;
+    virtual void SetBasisOverlap(const qchem::OverlapSpectrum<T>& S)=0;
+    void SetBasisOverlap(const hmat_t<T>& S);
     virtual size_t GetOrthoDim() const=0;
     virtual rvec_t Get_BS_Diagonal() const=0;
     virtual Ud_t Solve(const hmat_t<T>& H) const=0;

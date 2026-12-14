@@ -54,6 +54,21 @@ template <class T> const SpatialBlockedMatrix& BasisSetImp<T>::GetOverlap() cons
     std::call_once(itsOverlapOnce, [&]{itsOverlap=Assemble(itsBasisSets, "GetOverlap", *itsBlockCache, "overlap", [](const auto& b){return b.MakeOverlap();});});
     return itsOverlap;
 }
+template <class T> const SpatialBlockedSpectrum& BasisSetImp<T>::GetOverlapSpectrum() const
+{
+    std::call_once(itsSpectrumOnce, [&]
+    {
+        const SpatialBlockedMatrix& S=GetOverlap();
+        for (const auto& c : itsBasisSets)
+            std::visit([&](const auto& b)
+            {
+                using U=typename BlockScalar<std::remove_cvref_t<decltype(*b)>>::type;
+                const SpatialIrrep g(b->GetSymt());
+                itsSpectrum.template Add<U>(g, S.template Of<U>()[g]);   // a share: the spectrum's S is the cached S
+            }, c);
+    });
+    return itsSpectrum;
+}
 template <class T> const SpatialBlockedMatrix& BasisSetImp<T>::GetKinetic() const
 {
     std::call_once(itsKineticOnce, [&]{itsKinetic=Assemble(itsBasisSets, "GetKinetic", *itsBlockCache, "kinetic", [](const auto& b){return b.MakeKinetic();});});

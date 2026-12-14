@@ -94,10 +94,12 @@ protected:
 public:
     //! \name tBasisSet's whole-basis one-electron matrices (rulings Q1/Q2/Q5 2026-12-13).  Bodies in Internal/Imp/BasisSetImp.C.
     //!@{
-    //! Built once (a pure function of the basis: the lazy-cache rule), thread-safe (\c std::call_once).  Until the IBS faces become
-    //! Make-only (stage 3), each block is a SHARE of its block's own cached table, so S and T exist once in memory.
+    //! Built once (a pure function of the basis: the lazy-cache rule), thread-safe (\c std::call_once), from each block's uncached
+    //! \c MakeOverlap / \c MakeKinetic (Q1, stage 3): the ONE copy of S and of T.
     virtual const SpatialBlockedMatrix& GetOverlap() const override;
     virtual const SpatialBlockedMatrix& GetKinetic() const override;
+    //! Each block's spectrum on a SHARE of the cached S (Q6, stage 3b): the container once, each eigendecomposition on its block's first ask.
+    virtual const SpatialBlockedSpectrum& GetOverlapSpectrum() const override;
     //! Built per block, NOT cached (Q2), and COUNTED against \a st's value (\c NuclearBuilds).
     virtual SpatialBlockedMatrix MakeNuclear(const Structure& st) const override;
     //!@}
@@ -123,8 +125,9 @@ protected:
     std::vector<ibs_child_t> itsBasisSets;
 private:
     //! The cached whole-basis S and T (rulings Q1/Q5): a pure function of this basis, built on first use and kept for its life.
-    mutable std::once_flag        itsOverlapOnce, itsKineticOnce;
+    mutable std::once_flag        itsOverlapOnce, itsKineticOnce, itsSpectrumOnce;
     mutable SpatialBlockedMatrix  itsOverlap, itsKinetic;
+    mutable SpatialBlockedSpectrum itsSpectrum;   //!< Q6: each block's S eigendecomposition, beside S (stage 3b)
     //! THE NUCLEAR BUILD COUNT (user ruling Q2, 2026-12-13: "make sure that basisSet.MakeNuclear does not accidentally get called many
     //! time because of the some glitch in the client code"): per structure VALUE, the calls this basis answered.  A MEMBER, never a
     //! static: it is this basis's own record, it dies with it, and nothing leaks between runs or threads.  Guarded by its mutex (a call

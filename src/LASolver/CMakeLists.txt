@@ -2,9 +2,11 @@ add_library(qcLASolver)
 target_sources(qcLASolver PRIVATE
     Internal/Imp/LASolverLapack.C
     Imp/Factory.C
+    Imp/OverlapSpectrum.C
     )
 target_sources(qcLASolver PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
     LASolver.C
+    OverlapSpectrum.C
     OverlapConditioning.C
     Krylov.C
     Internal/LASolverLapack.C

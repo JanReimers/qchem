@@ -89,10 +89,9 @@ transform_impl(const hmat_t<T>& M, const Vd_t& Vd, const V_t& V)
 //  LASolverEigen
 //=============================================================================
 
-template <class T> void LASolverEigen<T>::SetBasisOverlap(const hmat_t<T>& S)
+template <class T> void LASolverEigen<T>::SetBasisOverlap(const OverlapSpectrum<T>& S)
 {
-    rvec_t d; mat_t<T> U;
-    blazem::eigen(S, d, U);
+    rvec_t d=S.Eigenvalues(); mat_t<T> U=S.Eigenvectors();   // copies: Truncate and Rescale edit them (the spectrum is built once, Q6)
     Truncate(U, d, itsTruncationTolerance);
     Rescale(U, d);
     itsVd = blazem::ctrans(U);  // U^H: correct for both real and complex
@@ -166,8 +165,9 @@ template <class T> void LASolverEigen<T>::Truncate(mat_t<T>& U, rvec_t& w, doubl
 //  LASolverSVD
 //=============================================================================
 
-template <class T> void LASolverSVD<T>::SetBasisOverlap(const hmat_t<T>& S)
+template <class T> void LASolverSVD<T>::SetBasisOverlap(const OverlapSpectrum<T>& spectrum)
 {
+    const hmat_t<T>& S=spectrum.S();   // this solver never reads the spectrum, so it is never built here
     rvec_t s; mat_t<T> U, Vt;
     blazem::svd(S, U, s, Vt);
     Truncate(U, s, Vt, itsTruncationTolerance);
@@ -237,8 +237,9 @@ template <class T> void LASolverSVD<T>::Truncate(mat_t<T>& U, rvec_t& s, mat_t<T
 //  LASolverOrthonormal
 //=============================================================================
 
-template <class T> void LASolverOrthonormal<T>::SetBasisOverlap(const hmat_t<T>& S)
+template <class T> void LASolverOrthonormal<T>::SetBasisOverlap(const OverlapSpectrum<T>& spectrum)
 {
+    const hmat_t<T>& S=spectrum.S();   // this solver never reads the spectrum, so it is never built here
     // A broken invariant no caller can act on: the family that chose this solver said S = I.
     const size_t n=S.rows();
     double worst=0.0;
@@ -314,8 +315,9 @@ LASolverOrthonormal<T>::SolveOrtho(const hmat_t<T>& Hprime) const
 //  LASolverCholesky
 //=============================================================================
 
-template <class T> void LASolverCholesky<T>::SetBasisOverlap(const hmat_t<T>& S)
+template <class T> void LASolverCholesky<T>::SetBasisOverlap(const OverlapSpectrum<T>& spectrum)
 {
+    const hmat_t<T>& S=spectrum.S();   // this solver never reads the spectrum, so it is never built here
     mat_t<T> Sm(S);
     blazem::potrf(Sm, 'U');
     // Cholesky diagonal is always real; extract accordingly.
@@ -403,8 +405,9 @@ template <class T> size_t PivotedCholeskyTieStable(mat_t<T>& A, std::vector<size
 template size_t PivotedCholeskyTieStable<double>(mat_t<double>&, std::vector<size_t>&, double);
 template size_t PivotedCholeskyTieStable<dcmplx>(mat_t<dcmplx>&, std::vector<size_t>&, double);
 
-template <class T> void LASolverCholeskyPivoted<T>::SetBasisOverlap(const hmat_t<T>& S)
+template <class T> void LASolverCholeskyPivoted<T>::SetBasisOverlap(const OverlapSpectrum<T>& spectrum)
 {
+    const hmat_t<T>& S=spectrum.S();
     const size_t n = S.rows();
     mat_t<T> Sm(S);                                       // plain copy: the factor is written in place
     std::vector<size_t> piv(n);
@@ -415,8 +418,7 @@ template <class T> void LASolverCholeskyPivoted<T>::SetBasisOverlap(const hmat_t
         // near-null/physical spectral gap the detector finds (user 2026-07-25) -- so the tol adapts to the
         // system's own spectrum instead of a fixed floor.  A pivot is a residual self-overlap ~ eigenvalue
         // scale, so the gap-middle cleanly separates the redundant cluster from the physical modes.
-        rvec_t w; mat_t<T> Uw;
-        blazem::eigen(S, w, Uw);                         // ascending eigenvalues
+        const rvec_t& w=spectrum.Eigenvalues();          // ascending; built once, on the first ask (Q6)
         const NullGap g = detect_null_gap(w);
         if (g.nDrop == 0) tol = 0.0;                     // nothing near-null -> keep all (pstrf full rank)
         else
@@ -481,10 +483,9 @@ LASolverCholeskyPivoted<T>::BackTransform(const mat_t<T>& Uprime) const { return
 //  LASolverAuto -- eigen-analyse S, then pick Cholesky (well-conditioned) or Eigen(auto tol) (near-null).
 //=============================================================================
 
-template <class T> void LASolverAuto<T>::SetBasisOverlap(const hmat_t<T>& S)
+template <class T> void LASolverAuto<T>::SetBasisOverlap(const OverlapSpectrum<T>& S)
 {
-    rvec_t w; mat_t<T> U;
-    blazem::eigen(S, w, U);                        // ascending eigenvalues -- the "eigen analysis"
+    const rvec_t& w=S.Eigenvalues();               // ascending -- the "eigen analysis", built once and shared with the Eigen fallback (Q6)
     const NullGap g = detect_null_gap(w);          // 0 droppable modes <=> S is safe for Cholesky
     if (g.nDrop == 0)
         itsImpl = std::make_unique<LASolverCholesky<T>>();

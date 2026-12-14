@@ -604,7 +604,7 @@ GridAuditResult MoleculeCalculation::AuditAgainst(const qcMesh::MeshParams& refe
             for (auto ibs : itsBasis->Iterate<BasisSet::Real_OIBS>())
             {
                 const std::unique_ptr<LASolver<double>> frame(LASolver<double>::Factory(qchem::Cholesky));
-                frame->SetBasisOverlap(itsBasis->GetOverlap().Of<double>()[SpatialIrrep(ibs->GetSymt())].Ref());   // the basis's ONE cached S (Q1)
+                frame->SetBasisOverlap(itsBasis->GetOverlapSpectrum().Of<double>(SpatialIrrep(ibs->GetSymt())));   // the basis's ONE cached S and spectrum (Q1, Q6)
                 const std::string spin = s==Spin::Up ? "up" : s==Spin::Down ? "down" : "none";
                 FoldΔH(itsHam->MakeTermMatrices(ibs,s,d), hamRef->MakeTermMatrices(ibs,s,d), D[ibs->GetIrrep(s)].Ref(), 1.0, *frame, spin, block, R.terms);
                 if (lMultipletsOf.size()<=block)   // a block's shells, once (the spin channels share the blocks); a SALC block is not an AO block
