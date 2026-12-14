@@ -68,7 +68,7 @@ TEST(SolidSetup, ARecipeFreezesTheTrimTheVetLoopDecides)
         EXPECT_TRUE(frozen.Removes(s.Z, s.l, s.exponents)) << "Z=" << s.Z << " l=" << s.l;
     EXPECT_EQ(setup->mol->GetNumFunctions(), twin.mol->GetNumFunctions());
     // Rebuilt from the frozen recipe -- what a geometry step does -- the basis is the trimmed one, with no second vet.
-    EXPECT_EQ(setup->recipe->Make(*setup->structure, *setup->pp)->GetNumFunctions(), twin.mol->GetNumFunctions());
+    EXPECT_EQ(setup->recipe->Make(*setup->structure, setup->lattice.GetUnitCell(), *setup->pp)->GetNumFunctions(), twin.mol->GetNumFunctions());
 }
 
 // THE SHELL WHAT-IF measures as the vet stage does (one metric): the trim autoTrim froze, asked of the UNTRIMMED basis's shell table,
@@ -181,6 +181,40 @@ TEST(SolidSetup, APreBuiltBasisHasNoRecipe)
     EXPECT_EQ(setup->mol, mol);
 }
 
+// THE IMAGE-TAIL SCREEN reaches the basis (lane S 2026-12-14).  Its first cut derived tau in Decide, AFTER the recipe had built the basis
+// with the options' undervived 0: every recipe run reported "image tail <= 2e-05" and kept the pointwise floor, and the short sweep read
+// 0 movers.  So: a recipe setup with a target binds eps/eta (every block's screen reach > 0, the frozen recipe carries it for every later
+// geometry), a pre-built basis keeps its floor and says so, and a run that STATES a screen on a pre-built basis is refused.
+TEST(SolidSetup, ARecipeBindsTheEpsDerivedImageTailScreenAndAPreBuiltBasisKeepsItsFloor)
+{
+    UnitCell cell=TwoNa(20.0);
+    Lattice_3D lat(cell, ivec3_t(1,1,1));
+    RunOptions o=kNa2; o.solid.grid.eps=1e-5;
+    const double tau=o.solid.grid.ImageTailEps();
+    ASSERT_GT(tau, 0.0);
+    auto screenReach=[](const BasisSet::Real_BS& bs)
+    {
+        double r=-1.0;
+        for (auto ibs : bs.Iterate<BasisSet::Real_OIBS>())
+            if (auto* c=dynamic_cast<const BasisSet::Gaussian::LatticeCollocation*>(ibs)) r=std::max(r, c->ImageScreenReach());
+        return r;
+    };
+    const auto setup=SolidSetup::Resolve(lat, GaussianBasisRecipe{.data=BasisSetData::VALENCE_LOWQ_VA}, o);
+    ASSERT_TRUE(setup->recipe);
+    EXPECT_EQ(setup->opts.solid.tolerances.imageTailEps, tau) << "eps / eta_imageTail";
+    EXPECT_EQ(setup->recipe->tolerances.imageTailEps, tau) << "frozen with the recipe, so every geometry's basis binds it";
+    EXPECT_GT(screenReach(*setup->mol), 0.0) << "the run's basis was built and NOT bound to the screen it reports";
+    EXPECT_GT(screenReach(*setup->recipe->Make(*setup->structure, setup->lattice.GetUnitCell(), *setup->pp)), 0.0);
+
+    std::shared_ptr<const BasisSet::Real_BS> mol(BasisSet::Gaussian::Factory(BasisSetData::VALENCE_LOWQ_VA, &cell));
+    const auto pre=SolidSetup::Resolve(lat, mol, o);
+    EXPECT_EQ(pre->opts.solid.tolerances.imageTailEps, 0.0) << "a pre-built basis cannot be bound: the run keeps the floor it was built with";
+    EXPECT_EQ(screenReach(*pre->mol), 0.0);
+    RunOptions stated=o; stated.solid.tolerances.imageTailEps=1e-6;
+    EXPECT_THROW((void)SolidCalculation::Prepare(SolidSetup::Resolve(lat, mol, stated)), std::invalid_argument)
+        << "a screen stated on a pre-built basis would be reported and not applied";
+}
+
 // D-ENV-TOL option A (2026-10-31): the recipe BINDS the run's pair-loop tolerances on the basis it builds -- at the reference and
 // on every rebuild from the frozen recipe -- and the GPW evaluator only checks them, so a pre-built (default) basis under a run
 // that asks for others is REFUSED rather than silently re-tuned.
@@ -200,7 +234,7 @@ TEST(SolidSetup, ARecipeBindsTheRunsGPWTolerancesAndAPreBuiltBasisCannotTakeOthe
     EXPECT_EQ(setup->recipe->tolerances.screenEps, 1e-8) << "frozen with the trim";
     EXPECT_EQ(bound(*setup->mol).screenEps, 1e-8);
     EXPECT_EQ(bound(*setup->mol).densityEps, 1e-11);
-    EXPECT_EQ(bound(*setup->recipe->Make(*setup->structure, *setup->pp)).screenEps, 1e-8) << "a geometry step's basis computes at the same setting";
+    EXPECT_EQ(bound(*setup->recipe->Make(*setup->structure, setup->lattice.GetUnitCell(), *setup->pp)).screenEps, 1e-8) << "a geometry step's basis computes at the same setting";
 
     std::shared_ptr<const BasisSet::Real_BS> mol(BasisSet::Gaussian::Factory(BasisSetData::VALENCE_LOWQ_VA, &cell));
     EXPECT_EQ(bound(*mol).screenEps, BasisSet::Gaussian::GPWTolerances{}.screenEps) << "a pre-built basis carries the defaults";

@@ -47,6 +47,21 @@ struct PGData
     //! once and race on the resize.  Construction is single-threaded, which settles it with no flag --
     //! and a \c std::once_flag would also make \c PGData non-assignable (PG_LibCint assigns one).
     const rvec_t& Reaches() const [[clang::lifetimebound]] {return itsReach;}
+    //! \brief THE LATTICE SCREEN (lane S 2026-12-14; user 2026-12-13: "image cutoff should be derived from ε ... this keeps things
+    //! 'balanced'"): rebuild every reach from the IMAGE-TAIL bound (\c ImageTailReach) instead of the pointwise 1e-10 floor, so that
+    //! the images a lattice sum DROPS add to at most \a tau per function, at every point and every k.  \a latticeNorms: the sorted
+    //! |R| of the cell's lattice points out to \c TailTableRadius() + \a delta; \a delta: the cell's centred circumradius.  Called by
+    //! the builder (through \c ToleranceBinding), single-threaded, before any sweep -- the reaches stay eagerly built.  From then on
+    //! EVERY screen of this basis (operator(), the Bloch tables, the image records, their gradients and pullbacks) reads the new
+    //! reaches, so the dense and image realizations stay bit-identical.  \a tau <= 0 restores the pointwise floor.
+    void BindLatticeScreen(const std::vector<double>& latticeNorms, double delta, double tau);
+    //! The radius out to which \c BindLatticeScreen tabulates each envelope (and so needs the lattice): where the most diffuse
+    //! function's unit envelope is below 1e-45, a level no tau can see.
+    double TailTableRadius() const;
+    //! The largest reach: an image enumeration must cover it (it covers \c sqrt(-ln 1e-10/alpha_min) too, the old fixed radius).
+    double MaxReach() const;
+    //! The lattice screen's tau (0 = the pointwise floor).
+    double ScreenTau() const {return itsScreenTau;}
     //! \brief The basis's EXPONENTSET partition (ExponentSet note step S1, lane S 2026-12-08), built by \c Init from the radials: one
     //! contraction per run of consecutive functions on one radial (the MnD evaluator's \c LMultiplets), grouped by centre and exponents.
     //! Built EAGERLY (geometry-fixed, read from threaded fills).  CLIENT: every set-blocked kernel, through the evaluator.
@@ -55,9 +70,28 @@ struct PGData
 private:
     void   BuildReaches();
     rvec_t itsReach;
+    double itsScreenTau=0.0;
     ExponentSetTable itsSets;
     std::shared_ptr<const PrimitiveStore> itsStore=std::make_shared<PrimitiveStore>();   //!< the host's parent's, once Init binds it
 
 };
+
+//! \brief THE IMAGE-TAIL BOUND (lane S 2026-12-14).  For one function \f$\chi\f$ with monotone radial envelope
+//! \f$\hat b(t)=\sup_{s\ge t}|n|\,s^L|R(s)|\f$ (so \f$|\chi(x)|\le\hat b(|x|)\f$), a lattice \f$\Lambda\f$ and a point r, the images a
+//! sum DROPS are \f$\{R\in\Lambda : |r-C-R|>\rho\}\f$, and
+//! \f[ \Big|\sum_{\rm dropped} e^{ik\cdot R}\chi(r-C-R)\Big| \;\le\; \sum_{\rm dropped}|\chi(r-C-R)| \;\le\;
+//!     T(\rho)=\sum_{R\in\Lambda,\ |R|>\rho-\delta}\hat b\big(\max(\rho,\,|R|-\delta)\big) \f]
+//! for EVERY k (all phases equal, the Gamma case, is the worst) and every r.  Proof: reduce \f$s=r-C\f$ into the centred cell, so
+//! \f$|s|\le\delta\f$ (its circumradius) and the image set is \f$\{s-R\}\f$ up to relabelling R.  A dropped R has \f$|s-R|>\rho\f$
+//! and \f$|s-R|\ge|R|-\delta\f$, so \f$|R|>\rho-\delta\f$ and \f$|\chi|\le\hat b(\max(\rho,|R|-\delta))\f$ since \f$\hat b\f$ does not
+//! increase.  (An integral form \f$\frac{4\pi}{V}\int_{\rho-2\delta}^\infty\hat b(t)(t+\delta)^2dt\f$ was rejected: its 2 delta shift is
+//! ~26 bohr on LiCoO2's primitive cell, longer than most reaches.)
+//! \a bHat: \f$\hat b\f$ sampled at \f$t_k=kh\f$ (non-increasing; a point past the table reads 0, so the table must run out to where
+//! \f$\hat b\f$ is negligible), read at the sample at or left of its argument.  \a latticeNorms: sorted |R|, R = 0 included.
+double ImageTailBound(const std::vector<double>& bHat, double h, const std::vector<double>& latticeNorms, double delta, double rho);
+//! The smallest \f$\rho=kh\f$ with \f$T(\rho)\le\tau\f$ (\c ImageTailBound; T does not increase with rho): the reach whose dropped
+//! images sum to at most \a tau.
+double ImageTailReach(const std::vector<double>& bHat, double h, const std::vector<double>& latticeNorms, double delta, double tau);
+
 
 }

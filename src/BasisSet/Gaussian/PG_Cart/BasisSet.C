@@ -139,6 +139,7 @@ public:
                                         std::array<mat_t<dcmplx>,3>& G) const override;
     //! The same image terms, k-independent and sparse (\c LatticeCollocation::MakePointImages).
     virtual ::qchem::BasisSet::PointImages MakePointImages(const rvec3vec_t& pts, const UnitCell& A) const override;
+    virtual double ImageScreenReach() const override;
     //! Their gradient's image terms, one record per direction (\c LatticeCollocation::MakePointGradientImages).
     virtual std::array<::qchem::BasisSet::PointImages,3> MakePointGradientImages(const rvec3vec_t& pts, const UnitCell& A) const override;
     //! Its derivative (LatticeCollocation's doc): the same images and reach screens, the jets from the radials' Enzyme gradient.
@@ -189,6 +190,11 @@ public:
     virtual double  MinExponent() const override;   // coarsest exponent -> the multi-grid coarsest level
     virtual const GPWTolerances& Tolerances() const override;
     virtual void    BindTolerances(const GPWTolerances& t) override;   // ToleranceBinding (the builder's door)
+    virtual void    BindImageScreen(const CellGeometry& cell, double tau) override;   // ToleranceBinding: the image-tail screen
+    //! The radius the image enumerations (MakePointImages, the gradient images, the Bloch pullback) list lattice points out to, beside
+    //! the cell: the old \c sqrt(-ln 1e-10/alpha_min) under the pointwise floor (unchanged, bit for bit), and at least the largest reach
+    //! under the image-tail screen (whose reaches can pass it at a small tau).
+    double EnumerationReach() const;
     // CP2K analytic multi-grid collocation + its exact adjoint (the GPW density/KS bridge).
     virtual std::vector<rvec_t> CollocateDensity(const chmat_t& D, const cellphase_t& phase, const UnitCell& A,
                                                  const std::vector<ivec3_t>& N_L,
@@ -277,6 +283,7 @@ public:
     BasisSet( Reader*, const Structure*);
     virtual void Insert(obs_t* bs);
     virtual void BindTolerances(const GPWTolerances& t) override;   //!< each block that can take them
+    virtual void BindImageScreen(const CellGeometry& cell, double tau) override;   //!< each block that can take it
 
 };
 

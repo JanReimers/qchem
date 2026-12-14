@@ -579,12 +579,43 @@ Outcome<std::shared_ptr<const SolidSetup>, SetupRefusal> SolidSetup::Admit(const
     return AdmitBy([&]{ return Resolve(lat, recipe, opts, acc); });
 }
 
+//! \brief POLICY ImageTailScreen (lane S 2026-12-14; user 2026-12-13: "I agree that image cutoff should be derived from ε. Again this
+//! keeps things 'balanced'"): the bound each orbital's dropped lattice images are held to in the XC tables (\c GPWTolerances::imageTailEps;
+//! the bound at \c PG_Cart_MnD::ImageTailBound).  Resolved BEFORE the basis is built, since the recipe binds it (GaussianBasisRecipe::Make):
+//! a stated value wins; with an accuracy target it is eps / eta_imageTail; otherwise, or on a PRE-BUILT basis (which carries the screen it
+//! was built with and cannot be re-bound), the pointwise 1e-10 floor.  Files its row once per setup.
+static void ResolveImageTailScreen(RunOptions& opts, bool recipeBuilds)
+{
+    if (opts.solid.orbitalBasis==RunOptions::Solid::OrbitalBasis::PlaneWave) return;
+    BasisSet::Gaussian::GPWTolerances& t=opts.solid.tolerances;
+    const auto& a=opts.solid.grid;
+    std::string why;
+    if (t.imageTailEps>0.0) why="stated solid.tolerances.imageTailEps";
+    else if (!(a.eps>0.0))  why="no accuracy target: each image is kept where its own bound exceeds 1e-10 (the pointwise floor)";
+    else if (!recipeBuilds) why="a PRE-BUILT basis keeps the screen it was built with (the pointwise floor): only a basis the setup builds from "
+                                "a GaussianBasisRecipe can be bound to the eps-derived screen";
+    else
+    {
+        if (!(a.imageTailEta>0.0)) policy::RefuseAs("AccuracyTarget", "solid.accuracyCalibration.imageTail (delivered / bound) must be > 0 -- To fix this, please state a positive calibration");
+        t.imageTailEps=a.ImageTailEps();
+        t.imageTailEpsRigorous=a.RigorousImageTailEps();   // the two pieces, report-only
+        t.imageTailEta=a.imageTailEta;
+        why=std::format("derived: rigorous {:.3g} (= eps) / calibration eta_imageTail {:.3g}; the images each orbital drops from the XC tables "
+                        "add to at most that, every point and every k (all phases equal, the Gamma case, is the worst)",
+                        t.imageTailEpsRigorous, t.imageTailEta);
+    }
+    policy::Report("ImageTailScreen", t.imageTailEps>0.0 ? std::format("image tail <= {:.3g} per orbital", t.imageTailEps)
+                                                         : std::string("pointwise 1e-10 floor"),
+                   policy::Verdict::Choose, why);
+}
+
 std::shared_ptr<const SolidSetup> SolidSetup::Resolve(const Lattice_3D& lat0, std::shared_ptr<const BasisSet::Real_BS> mol,
                                                       const RunOptions& asked,
                                                       const AcceleratorOptions& acc)
 {
     RunOptions opts=SolidOptions(asked);   // the kind's defaults filled, what a solid does not consume refused (P0b-2)
     RefuseUnrealizedRoutes(opts);
+    ResolveImageTailScreen(opts, /*recipeBuilds=*/false);
     const Lattice_3D lat1=SnappedToSymmetry(lat0, opts, /*basisBuilt=*/true);
     return Decide(SizedForStrain(lat1, opts), std::move(mol), opts, acc);
 }
@@ -595,6 +626,7 @@ std::shared_ptr<const SolidSetup> SolidSetup::Resolve(const Lattice_3D& lat0, co
 {
     RunOptions opts=SolidOptions(asked);   // the kind's defaults filled, what a solid does not consume refused (P0b-2)
     RefuseUnrealizedRoutes(opts);      // before the basis is built: nothing is spent on a run that cannot go
+    ResolveImageTailScreen(opts, /*recipeBuilds=*/true);   // before the basis is built: the recipe binds it
     const Lattice_3D lat=SizedForStrain(SnappedToSymmetry(lat0, opts, /*basisBuilt=*/false), opts);   // snapped before anything is built   // the vet loop's Bloch blocks are sized as every later point's will be
     const auto pp=Pseudopotential::PseudopotentialSet::Get(*opts.pp).With(opts.species);
     // POLICY PPBasisCoreMismatch (a WARN, pin 31): a basis with core shells the PP removed is computable, but its steepest exponent sets the
@@ -622,7 +654,7 @@ std::shared_ptr<const SolidSetup> SolidSetup::Resolve(const Lattice_3D& lat0, co
         if (opts.orthoTol<=0.0)
             policy::RefuseAs("BasisTrim", "basis.autoTrim with orthoTol 0: at 0 it would drop nothing -- To fix this, please state orthoTol > 0 to trim at");
         // THE VET-STAGE TRIM, ONCE, at the reference geometry (pin 22); frozen below so a geometry step rebuilds the SAME shells.
-        auto make=[&](const BasisSet::Gaussian::LMultipletTrim& t){ GaussianBasisRecipe r=rec; r.trim=t; return r.Make(*cell, pp); };
+        auto make=[&](const BasisSet::Gaussian::LMultipletTrim& t){ GaussianBasisRecipe r=rec; r.trim=t; return r.Make(*cell, lat.GetUnitCell(), pp); };
         BasisSet::Lattice::VetTrimResult r;
         {
             qchem::report::Scope here("basisTrim");   // the vet stage files its passes and its verdict one level in
@@ -635,13 +667,13 @@ std::shared_ptr<const SolidSetup> SolidSetup::Resolve(const Lattice_3D& lat0, co
         // this same recipe, so the rebuild is the basis every later geometry point builds (OpenWork G5 "shells per element", the
         // autoTrim half of the solid remainder).
         qchem::report::Scope basis("basis");
-        mol=frozen.Make(*cell, pp);
+        mol=frozen.Make(*cell, lat.GetUnitCell(), pp);
     }
     else
     {
         if (!recipe.trim.empty()) { std::cout<<"[basis trim] STATED (no vet loop): "; recipe.trim.Write(std::cout); std::cout<<std::endl; }
         qchem::report::Scope basis("basis");   // the build files its rows (basis.elements) one level in, as the molecule's does
-        mol=rec.Make(*cell, pp);
+        mol=rec.Make(*cell, lat.GetUnitCell(), pp);
     }
     std::shared_ptr<SolidSetup> s=Decide(lat, std::move(mol), opts, acc);
     s->structure=cell;   // the structure the basis was built over: the setup holds it as long as it holds the basis
@@ -1042,7 +1074,7 @@ std::shared_ptr<SolidSetup> SolidSetup::Regridded(const GridEdit& edit) const
     return s;
 }
 
-std::shared_ptr<const BasisSet::Real_BS> GaussianBasisRecipe::Make(const Structure& cell,
+std::shared_ptr<const BasisSet::Real_BS> GaussianBasisRecipe::Make(const Structure& cell, const CellGeometry& box,
                                                                   const Pseudopotential::PseudopotentialSet& pp) const
 {
     using namespace BasisSet::Gaussian;
@@ -1060,6 +1092,8 @@ std::shared_ptr<const BasisSet::Real_BS> GaussianBasisRecipe::Make(const Structu
     auto* bind=dynamic_cast<ToleranceBinding*>(built.get());
     if (!bind) throw std::logic_error("GaussianBasisRecipe::Make: the built basis cannot bind GPW tolerances (not a MnD Cartesian set)");
     bind->BindTolerances(tolerances);
+    // The image-tail screen at this cell (policy ImageTailScreen, decided and reported by the setup; 0 = the pointwise floor).
+    bind->BindImageScreen(box, tolerances.imageTailEps);
     std::shared_ptr<const BasisSet::Real_BS> b(std::move(built));
     if (angular==Angular::Spherical) b=PG_Spherical::MakeSphericalLatticeView(std::move(b));
     return b;
@@ -1093,7 +1127,7 @@ static GaussianBasisRecipe Untrimmed(const std::optional<GaussianBasisRecipe>& r
 std::unique_ptr<BasisSet::Lattice::ContractionConditioning> SolidSetup::MakeContractionConditioning() const
 {
     const GaussianBasisRecipe bare=Untrimmed(recipe, planeWave, "SolidSetup::MakeShellConditioning");
-    return std::make_unique<BasisSet::Lattice::ContractionConditioning>(lattice, MakeMeshMaker(lattice.GetUnitCell()), bare.Make(*structure, *pp),
+    return std::make_unique<BasisSet::Lattice::ContractionConditioning>(lattice, MakeMeshMaker(lattice.GetUnitCell()), bare.Make(*structure, lattice.GetUnitCell(), *pp),
                                                                   BasisSet::Lattice::GPWParams{.images=opts.solid.images, .kShift=opts.solid.kShift, .rasterFields=rasterFields,
                                                                                               .tol=bare.tolerances,
                                                                                               .screener=BasisSet::Gaussian::MakeLatticeScreener(policy.DAwareScreen(), bare.tolerances.densityEps),
@@ -1104,7 +1138,7 @@ BasisSet::Gaussian::LMultipletTrim SolidSetup::MakeVetTrim(double orthoTol) cons
 {
     const GaussianBasisRecipe bare=Untrimmed(recipe, planeWave, "SolidSetup::MakeVetTrim");
     if (!(orthoTol>0.0)) throw std::invalid_argument("SolidSetup::MakeVetTrim: an orthoTol > 0 to trim at -- at 0 it would drop nothing");
-    auto make=[&](const BasisSet::Gaussian::LMultipletTrim& t){ GaussianBasisRecipe r=bare; r.trim=t; return r.Make(*structure, *pp); };
+    auto make=[&](const BasisSet::Gaussian::LMultipletTrim& t){ GaussianBasisRecipe r=bare; r.trim=t; return r.Make(*structure, lattice.GetUnitCell(), *pp); };
     return BasisSet::Lattice::VetStageTrim(lattice, MakeMeshMaker(lattice.GetUnitCell()), make, {.images=opts.solid.images, .kShift=opts.solid.kShift, .tol=bare.tolerances}, orthoTol).trim;
 }
 

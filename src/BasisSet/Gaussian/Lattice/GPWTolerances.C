@@ -143,6 +143,21 @@ struct GPWTolerances
     //! The COLLOCATION tolerance floor: sizes the (shell pair, offset) task list and is the lowest any screener may answer.
     //! DECOUPLED from \c screenEps -- a collocated density and an analytic lattice sum are not converged by one tolerance.
     double densityEps = 1.0e-10;
+    //! \brief THE IMAGE-TAIL SCREEN (lane S 2026-12-14; user 2026-12-13: "I agree that image cutoff should be derived from ε. Again this
+    //! keeps things 'balanced'").  The bound on what the images a lattice sum of ONE function drops can add up to, at every point and
+    //! every k (\c PG_Cart_MnD::ImageTailBound: all phases equal, the Gamma case, is the worst), in the function's own units
+    //! (bohr^-3/2, normalised Cartesian Gaussians; a spherical view's functions are fixed combinations of those, so theirs is tau times
+    //! the transform's column 1-norm).  It sets each function's image reach in the XC orbital tables -- dense and images
+    //! alike, their gradients and pullbacks -- so it sets the image record's size.  0 = the old POINTWISE floor (each image kept where
+    //! its own bound exceeds 1e-10), every run without an accuracy target.  DERIVED by the facade (\c GridAccuracy::ImageTailEps) when
+    //! the run has a target; a value > 0 STATED by the deck wins.  Bound on the molecular basis with the cell by its builder
+    //! (\c ToleranceBinding::BindImageScreen).
+    double imageTailEps = 0.0;
+    //! REPORT-ONLY, written with a DERIVED \c imageTailEps: its rigorous piece (\c GridAccuracy::RigorousImageTailEps) and the calibration
+    //! it was divided by (\c GridAccuracy::imageTailEta).  No number depends on them.
+    double imageTailEpsRigorous = 0.0;
+    double imageTailEta         = 0.0;
+    bool ImageTailEpsDerived() const {return imageTailEta>0.0;}
     //! \brief CP2K's COLLOCATION TASK LIST (lane S 2026-12-08; policy.prefactorTaskList OFF, which \c cp2kCompat implies): the GPW collocation and
     //! the KS gather build their (pair, image, primitive pair) cubes as CP2K's \c task_list_methods.F does, so a cube count and a box-point
     //! count can be set beside CP2K's \c grid_collocate_task_list:
@@ -274,6 +289,25 @@ struct GridAccuracy : AccuracyTarget
     //! The routing tolerance the facade derives: the rigorous per-pair relative bound corrected by the measured calibration -- the ONE
     //! place the two pieces meet.
     double VlocEps() const {return RigorousVlocEps()/vlocRoutingEta;}
+    //! \brief RIGOROUS: the image-tail screen's per-function bound (\c GPWTolerances::imageTailEps).  It bounds a POINTWISE error of every
+    //! Bloch orbital, every k; turning that into Ha needs what the bound does not see -- the field it is integrated against (v_xc), the
+    //! density matrix that weights the pair products, and the point weights -- so, as for \c RigorousVlocEps, the rigorous map is the
+    //! identity and \c imageTailEta carries the rest, MEASURED.
+    double RigorousImageTailEps() const {return eps;}
+    //! \brief EMPIRICAL: the image-tail calibration eta = delivered / bound (expert `solid.accuracyCalibration.imageTail`), the energy error
+    //! per atom the screen delivers per unit of its per-orbital tail tau.  The default decomposes, like \c vlocRoutingEta, as
+    //! (measured max delivered/bound) x (margin):
+    //!   - measured 2026-12-14 (lane S, ~/Code/qchem6-runs/{NaF,Si,LiCoO2}/lane-s-imagecut), |E(tau) - E(1e-12)| per atom over tau:
+    //!       NaF rocksalt LDA k222, converged SCF: 0.024 (tau 1e-6), 0.023 (1e-5), 0.008 (1e-3);
+    //!       Si diamond LDA k222, converged SCF:   0.032 (1e-6), 0.025 (1e-5), 0.018 (1e-4), 0.009 (1e-3);
+    //!       LiCoO2 R-3m PBE Gamma, AT THE SEED D (one iteration; Gamma's equal phases are the bound's worst case, Li's alpha 0.0326 the
+    //!       most diffuse shell): 0.29 (1e-5), 0.31 (1e-4), 0.35 (1e-3) -- ten times the small cells, and it sets the default;
+    //!   - times a 1.5 x margin: 0.52, rounded to 1/2.
+    //! So tau = 2 eps.  Calibrate on runs like LiCoO2's (diffuse shells, Gamma), never on the small cells alone.  1 = rigorous map.  A
+    //! STATED \c GPWTolerances::imageTailEps wins over both pieces.
+    double imageTailEta = 0.5;
+    //! The image-tail bound the facade derives: the rigorous piece over the calibration -- the ONE place the two meet.
+    double ImageTailEps() const {return RigorousImageTailEps()/imageTailEta;}
     double rungGateC = kRungGateC;   //!< EMPIRICAL: see \c kRungGateC
     double relCutoffSafety = kRelCutoffSafety;   //!< EMPIRICAL: see \c kRelCutoffSafety
     //! \brief EMPIRICAL: the rho-tilde sampler's NUFFT calibration eta = delivered / bound (expert `solid.accuracyCalibration.samplerEta`),

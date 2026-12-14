@@ -235,7 +235,8 @@ json ToJson(const BasisSet::Gaussian::GPWTolerances& t)
 {
     return {{"vlocEps",t.vlocEps},{"localPPRelCutoff",t.localPPRelCutoff},{"relFieldSharp",t.relFieldSharp},{"mgridEcuts",t.mgridEcuts},
             {"screenEps",t.screenEps},{"fieldSharp",t.fieldSharp},{"relCutoff",t.relCutoff},{"densityEps",t.densityEps},
-            {"pairRoutingEps",t.pairRoutingEps},{"rasterX",t.rasterX},{"vlocRasterX",t.vlocRasterX},{"xcRasterX",t.xcRasterX}};
+            {"pairRoutingEps",t.pairRoutingEps},{"rasterX",t.rasterX},{"vlocRasterX",t.vlocRasterX},{"xcRasterX",t.xcRasterX},
+            {"imageTailEps",t.imageTailEps}};
 }
 void FromJson(const json& j, BasisSet::Gaussian::GPWTolerances& t)
 {
@@ -244,6 +245,7 @@ void FromJson(const json& j, BasisSet::Gaussian::GPWTolerances& t)
     f.Get("mgridEcuts",t.mgridEcuts); f.Get("screenEps",t.screenEps); f.Get("fieldSharp",t.fieldSharp);
     f.Get("relCutoff",t.relCutoff); f.Get("densityEps",t.densityEps); f.Get("pairRoutingEps",t.pairRoutingEps);
     f.Get("rasterX",t.rasterX); f.Get("vlocRasterX",t.vlocRasterX); f.Get("xcRasterX",t.xcRasterX);
+    f.Get("imageTailEps",t.imageTailEps);   // the image-tail screen (> 0 STATED; 0 = derived from the target, or the pointwise floor)
     f.Done();
 }
 
@@ -610,6 +612,7 @@ json ToJson(const RunOptions& o)
     if (o.solid.quadratureMeshSymmetric) solid["meshSymmetric"]=*o.solid.quadratureMeshSymmetric;   // stated only: unstated is policy QuadratureMeshInvariance
     if (o.solid.grid.eta) solid["accuracyCalibration"]={{"vlocLong",o.solid.grid.eta->vlocLong},{"density",o.solid.grid.eta->density}};   // stated only
     if (o.solid.grid.vlocRoutingEta!=BasisSet::Gaussian::GridAccuracy{}.vlocRoutingEta) solid["accuracyCalibration"]["vlocRouting"]=o.solid.grid.vlocRoutingEta;
+    if (o.solid.grid.imageTailEta!=BasisSet::Gaussian::GridAccuracy{}.imageTailEta) solid["accuracyCalibration"]["imageTail"]=o.solid.grid.imageTailEta;
     if (o.solid.grid.rungGateC!=BasisSet::Gaussian::GridAccuracy{}.rungGateC) solid["accuracyCalibration"]["rungGateC"]=o.solid.grid.rungGateC;
     if (o.solid.grid.relCutoffSafety!=BasisSet::Gaussian::GridAccuracy{}.relCutoffSafety) solid["accuracyCalibration"]["relCutoffSafety"]=o.solid.grid.relCutoffSafety;
     if (o.solid.grid.samplerEta!=BasisSet::Gaussian::GridAccuracy{}.samplerEta) solid["accuracyCalibration"]["samplerEta"]=o.solid.grid.samplerEta;
@@ -688,16 +691,17 @@ static void SolidBlockFromJson(const json& j, RunOptions& o)
     if (j.contains("accuracyCalibration"))   // STATED (expert); absent = self-calibrated by the run's pilot audit
     {
         // the raster eta is stated by the block (an empty one = rigorous, eta 1); a block holding ONLY the non-raster calibrations
-        // (vlocRouting: V_loc long's routing; rungGateC: the ladder's rung gate; relCutoffSafety: the pair rule's stiffness; samplerEta / samplerResidualMargin: the rho-tilde sampler's) leaves the rasters self-calibrated
+        // (imageTail: the image-tail screen's; vlocRouting: V_loc long's routing; rungGateC: the ladder's rung gate; relCutoffSafety: the pair rule's stiffness; samplerEta / samplerResidualMargin: the rho-tilde sampler's) leaves the rasters self-calibrated
         const json& cj=j.at("accuracyCalibration");
         bool onlyNonRaster=cj.is_object() && !cj.empty();
         if (cj.is_object()) for (auto it=cj.begin(); it!=cj.end(); ++it)
-            if (it.key()!="vlocRouting" && it.key()!="rungGateC" && it.key()!="relCutoffSafety" && it.key()!="samplerEta" && it.key()!="samplerResidualMargin") onlyNonRaster=false;
+            if (it.key()!="vlocRouting" && it.key()!="imageTail" && it.key()!="rungGateC" && it.key()!="relCutoffSafety" && it.key()!="samplerEta" && it.key()!="samplerResidualMargin") onlyNonRaster=false;
         const bool etaStated=!onlyNonRaster;
         BasisSet::Gaussian::AccuracyCalibration eta;
         Fields c(f.At("accuracyCalibration"),"solid.accuracyCalibration");
         c.Get("vlocLong",eta.vlocLong); c.Get("density",eta.density);
         c.Get("vlocRouting",o.solid.grid.vlocRoutingEta);
+        c.Get("imageTail",o.solid.grid.imageTailEta);
         c.Get("rungGateC",o.solid.grid.rungGateC);
         c.Get("relCutoffSafety",o.solid.grid.relCutoffSafety);
         c.Get("samplerEta",o.solid.grid.samplerEta);
@@ -716,6 +720,9 @@ static void SolidBlockFromJson(const json& j, RunOptions& o)
         if (!(o.solid.grid.vlocRoutingEta>0.0))
             throw std::runtime_error("deck: 'solid.accuracyCalibration.vlocRouting' is V_loc long's routing calibration eta = delivered/bound, > 0 "
                                      "(a stated 'solid.tolerances.vlocEps' wins over it)");
+        if (!(o.solid.grid.imageTailEta>0.0))
+            throw std::runtime_error("deck: 'solid.accuracyCalibration.imageTail' is the image-tail screen's calibration eta = delivered/bound, > 0 "
+                                     "(a stated 'solid.tolerances.imageTailEps' wins over it)");
         if (etaStated) o.solid.grid.eta=eta;
     }
     if (j.contains("policy"))     FromJson(f.At("policy"),o.solid.policy);         else f.At("policy");
@@ -1885,7 +1892,7 @@ VetReport Vet(RunSpec spec, const std::filesystem::path& outDir)
     }
     Lattice_3D lat(*mat.cell, spec.kmesh);
     GaussianBasisRecipe recipe=RecipeOf(spec.basis); recipe.autoTrim=false;   // --check builds the stated basis; the vet loop is a run's
-    std::shared_ptr<const BasisSet::Real_BS> b=recipe.Make(*mat.cell, Pseudopotential::PseudopotentialSet::Get(spec.opts.pp.value_or(kSolidDefaultPP)).With(spec.opts.species));
+    std::shared_ptr<const BasisSet::Real_BS> b=recipe.Make(*mat.cell, lat.GetUnitCell(), Pseudopotential::PseudopotentialSet::Get(spec.opts.pp.value_or(kSolidDefaultPP)).With(spec.opts.species));
     size_t nf=0;
     for (auto ibs : const_cast<BasisSet::Real_BS&>(*b).Iterate<BasisSet::Real_OIBS>()) nf+=ibs->GetNumFunctions();
     {

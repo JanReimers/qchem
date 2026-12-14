@@ -524,10 +524,20 @@ TEST(Deck, TheDeckAndTheByHandRouteResolveTheSameInputsBitForBit_Si_Gamma)
     // ...and a pre-built basis is a DIFFERENT input: the stated (unsnapped) geometry, and nothing else
     std::shared_ptr<const BasisSet::Real_BS> mol(BasisSet::Gaussian::Factory(BasisSet::Gaussian::BasisSetData::SIPP_SR, mat.cell.get()));
     const json prebuilt=deck::ToJson(*SolidSetup::Resolve(lat, mol, o));
-    std::set<std::string> differ;
-    for (const auto& op : json::diff(viaDeck, prebuilt)) { const std::string path=op.at("path"); differ.insert(path.substr(0, path.find('/',1))); }
-    EXPECT_EQ(differ, (std::set<std::string>{"/basis","/lattice","/recipe","/structure"}))
-        << "a pre-built basis keeps the stated atoms (no snap) and carries no recipe; any other difference is a route defect";
+    // ... and keeps the pointwise image screen it was built with: only a recipe's basis is bound to the eps-derived one (policy
+    // ImageTailScreen, lane S 2026-12-14), so the options differ in that one tolerance and nowhere else.
+    std::set<std::string> differ, options;
+    for (const auto& op : json::diff(viaDeck, prebuilt))
+    {
+        const std::string path=op.at("path");
+        differ.insert(path.substr(0, path.find('/',1)));
+        if (path.starts_with("/options")) options.insert(path);
+    }
+    EXPECT_EQ(differ, (std::set<std::string>{"/basis","/lattice","/options","/recipe","/structure"}))
+        << "a pre-built basis keeps the stated atoms (no snap), carries no recipe and keeps its image screen; any other difference is a route defect";
+    for (const std::string& path : options)
+        EXPECT_TRUE(path.ends_with("/imageTailEps")) << path << ": a pre-built basis's options differ from the recipe's only in its image screen";
+    EXPECT_FALSE(options.empty()) << "the recipe route derives the image screen from eps; the pre-built route cannot bind it";
 }
 
 TEST(Deck, ScfAndScheduleTogetherAreAmbiguousAndAScheduleRoundTrips)

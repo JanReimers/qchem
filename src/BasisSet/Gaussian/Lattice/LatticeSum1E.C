@@ -167,6 +167,10 @@ public:
     //! Drops every tolerance-dependent cache.  THROWS if the values change after collocation work was built (a basis computes
     //! at ONE setting).
     virtual void BindTolerances(const GPWTolerances& t) = 0;
+    //! \brief THE LATTICE SCREEN (lane S 2026-12-14): screen this basis's images by the image-tail bound of \a cell at \a tau (the
+    //! per-function bound on the images a lattice sum drops, every point and every k; \c PG_Cart_MnD::ImageTailBound), instead of
+    //! the pointwise 1e-10 floor.  \a tau <= 0 keeps the floor.  The builder's, beside \c BindTolerances, before anything computes.
+    virtual void BindImageScreen(const CellGeometry& cell, double tau) = 0;
 };
 
 
@@ -325,6 +329,10 @@ public:
     //! order, so \c PointImages::Bloch at the phases of any k reproduces \c BlochPointValues at that k BIT FOR BIT.  k-independent:
     //! one record serves every k-block over this basis (the shared δ-fit \f$\Phi\f$, lane S 2026-11-19).
     virtual BasisSet::PointImages MakePointImages(const rvec3vec_t& pts, const UnitCell& A) const = 0;
+    //! \brief How far from its centre this basis's IMAGE-TAIL screen keeps an image (the largest per-function reach), or 0 under the
+    //! pointwise 1e-10 floor, whose \c sqrt(-ln 1e-10/alpha) enumerations already cover it.  CLIENT: an evaluator that lists its own
+    //! images (\c GPW_Evaluator) widens its list to this, so the screen -- not the list -- decides what is summed (lane S 2026-12-14).
+    virtual double ImageScreenReach() const = 0;
     //! \brief The SAME sum before the phases for \c BlochPointGradients: one k-independent record per Cartesian direction, so
     //! \c PointImages::Bloch of each at any k's phases is that direction's table BIT FOR BIT (the GGA \f$\nabla\Phi\f$ shared across k, lane S
     //! 2026-12-01).

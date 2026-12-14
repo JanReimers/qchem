@@ -23,6 +23,12 @@ void BasisSet::BindTolerances(const GPWTolerances& t)
         std::visit([&](auto& b){ if (auto* tb=dynamic_cast<Gaussian::ToleranceBinding*>(b.get())) tb->BindTolerances(t); }, c);
 }
 
+void BasisSet::BindImageScreen(const CellGeometry& cell, double tau)
+{
+    for (auto& c : itsBasisSets)
+        std::visit([&](auto& b){ if (auto* tb=dynamic_cast<Gaussian::ToleranceBinding*>(b.get())) tb->BindImageScreen(cell, tau); }, c);
+}
+
 void BasisSet::Insert(obs_t* bs)
 {
     ::qchem::BasisSet::BasisSetImp<double>::Insert(bs);
