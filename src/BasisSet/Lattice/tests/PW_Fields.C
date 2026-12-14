@@ -324,7 +324,7 @@ public:
     }
     virtual SpatialBlockedMatrix MakeNuclear(const Structure& st) const override {return One([&](const auto& b){return b.MakeNuclear(&st);});}
     //! The one block's spectrum, on a share of the cached S (unguarded, as S is).
-    virtual const qchem::BasisSet::SpatialBlockedSpectrum& GetOverlapSpectrum() const override
+    virtual const qchem::SpatialBlockedSpectrum& GetOverlapSpectrum() const override
     {
         if (!itsSpectrum)
         {
@@ -350,7 +350,7 @@ private:
     const qchem::BasisSet::Orbital_1E_IBS<T>*      itsB=nullptr;
     const qchem::BasisSet::Orbital_1E_IBS<double>* itsR=nullptr;
     mutable std::optional<SpatialBlockedMatrix>    itsS, itsT;
-    mutable std::optional<qchem::BasisSet::SpatialBlockedSpectrum> itsSpectrum;
+    mutable std::optional<qchem::SpatialBlockedSpectrum> itsSpectrum;
 };
 
 } // namespace qchem::tests::pw

@@ -159,6 +159,15 @@ AtomCalculation::~AtomCalculation()
     delete itsBasis;
 }
 
+// RELATIVISTIC (Dirac) bases are even-tempered / kinetic-balanced: their overlap is near-singular BY CONSTRUCTION, and canonical-ortho
+// mode-dropping breaks kinetic balance -> variational collapse.  So a Dirac SCF ALWAYS uses PLAIN Cholesky (never truncate); a
+// non-relativistic atom uses *opts.ortho (Auto by default, but Cholesky when a caller deliberately wants an over-complete basis kept whole).
+OrthoChoice AtomCalculation::FramesOrtho() const
+{
+    return {.ortho=IsDirac(*itsSetup->opts.model) ? qchem::Cholesky : *itsSetup->opts.ortho};
+}
+const SpatialBlockedSpectrum& AtomCalculation::FramesSpectrum() const {return itsBasis->GetOverlapSpectrum();}
+
 // The accelerator TYPE the setup resolved, as the scf header names it.
 std::string AtomCalculation::AcceleratorTag() const
 {
@@ -181,11 +190,6 @@ void AtomCalculation::BuildGraph()
     qchem::SCFAccelerators::SCFAccelerator* accel=nullptr;
     { qchem::report::Row built("accelerators"); accel = qchem::SCFAccelerators::Factory(atype, params); }
     const auto seed = itsSetup->opts.seed;   // resolved by the setup: the core guess unless stated
-    // RELATIVISTIC (Dirac) bases are even-tempered / kinetic-balanced: their overlap is near-singular BY
-    // CONSTRUCTION, and canonical-ortho mode-dropping breaks kinetic balance -> variational collapse.  So a
-    // Dirac SCF ALWAYS uses PLAIN Cholesky (never truncate); a non-relativistic atom uses *opts.ortho (Auto by
-    // default, but Cholesky when a caller deliberately wants an over-complete basis kept whole).
-    const qchem::Ortho ortho = IsDirac(*itsSetup->opts.model) ? qchem::Cholesky : *itsSetup->opts.ortho;
 
     namespace rpt = qchem::report;
 
@@ -243,10 +247,10 @@ void AtomCalculation::BuildGraph()
         FileSeed(itsCarried ? "WorkingDensity" : itsRestored.empty() ? "Guess" : itsRestoredExact ? "ExactResume" : "WorkingDensity",
                  !itsCarried && !itsRestored.empty());   // a pilot's carry is not a restore
         if (itsCarried)   // the atom pilot's re-convergence on raised grids: the converged D drives the first Fock
-            itsScf = new SCFIter(itsBasis, itsEC, itsHam.get(), itsAccel.get(), std::unique_ptr<qchem::WaveFunction::tSCFWaveFunction<double>>(qchem::WaveFunction::Factory(itsHam.get(), itsBasis, itsEC, itsAccel.get(), itsSetup->densityMaker, ortho, 0.0, 0)),
+            itsScf = new SCFIter(itsBasis, itsEC, itsHam.get(), itsAccel.get(), std::unique_ptr<qchem::WaveFunction::tSCFWaveFunction<double>>(qchem::WaveFunction::Factory(itsHam.get(), itsBasis, itsEC, itsAccel.get(), itsSetup->densityMaker, Frames())),
                                  itsCarried.release(), itsSetup->structure.get(), qchem::SCFIterator::SeedRole::WorkingDensity);
         else if (itsRestored.empty())
-            itsScf = new SCFIter(itsBasis, itsEC, itsHam.get(), itsAccel.get(), std::unique_ptr<qchem::WaveFunction::tSCFWaveFunction<double>>(qchem::WaveFunction::Factory(itsHam.get(), itsBasis, itsEC, itsAccel.get(), itsSetup->densityMaker, ortho, 0.0, 0)), itsSetup->densityMaker,
+            itsScf = new SCFIter(itsBasis, itsEC, itsHam.get(), itsAccel.get(), std::unique_ptr<qchem::WaveFunction::tSCFWaveFunction<double>>(qchem::WaveFunction::Factory(itsHam.get(), itsBasis, itsEC, itsAccel.get(), itsSetup->densityMaker, Frames())), itsSetup->densityMaker,
                                  seed, itsSetup->structure.get(), *itsSetup->opts.quadratureMesh,
                                  itsSetup->meshMaker, itsSetup->seedKey,   // a stated SAD seed reads the run's own atom (the setup's key)
                                  SeedSibling(itsSetup->structure, itsSetup->PseudoAtom() ? thePeriodicTable().GetSymbol(itsSetup->Z) : std::string(),
@@ -255,7 +259,7 @@ void AtomCalculation::BuildGraph()
         else
         {
             // A RESTORED state (PrepareRestart), consumed here once: an exact resume drives the first Fock from the saved D.
-            itsScf = new SCFIter(itsBasis, itsEC, itsHam.get(), itsAccel.get(), std::unique_ptr<qchem::WaveFunction::tSCFWaveFunction<double>>(qchem::WaveFunction::Factory(itsHam.get(), itsBasis, itsEC, itsAccel.get(), itsSetup->densityMaker, ortho, 0.0, 0)),
+            itsScf = new SCFIter(itsBasis, itsEC, itsHam.get(), itsAccel.get(), std::unique_ptr<qchem::WaveFunction::tSCFWaveFunction<double>>(qchem::WaveFunction::Factory(itsHam.get(), itsBasis, itsEC, itsAccel.get(), itsSetup->densityMaker, Frames())),
                                  RestoredDensity().release(), itsSetup->structure.get(),
                                  itsRestoredExact ? qchem::SCFIterator::SeedRole::ExactResume : qchem::SCFIterator::SeedRole::WorkingDensity);
             itsGraphStart=std::move(itsRestored);   // kept until the graph iterates (EnterStage's rebuild from the same start)

@@ -786,6 +786,16 @@ template <class T> void tCalculation<T>::RecordResidual(StateSummary& s, const s
     s.densityChange=itsLastRow->ValueOf(densityLabel);
 }
 
+const Blocked_LASolver& CalculationImp::Frames() const
+{
+    if (!itsFrames)
+    {
+        itsFrames=std::make_unique<const Blocked_LASolver>(FramesSpectrum(), FramesOrtho());
+        if (itsFrames->DroppedModes()>0) { report::Scope ortho("ortho"); itsFrames->ReportConditioning(); }   // conditioning, ONCE
+    }
+    return *itsFrames;
+}
+
 template class tCalculation<double>;   // the atom and the molecule
 template class tCalculation<dcmplx>;   // the solid's Bloch blocks
 

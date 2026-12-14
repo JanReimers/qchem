@@ -35,14 +35,12 @@ using SCFAccelerators::tSCFIrrepAccelerator;
 
 template <class T> tCompositeWF<T>::tCompositeWF(const tbs_t<T>* bs,const ElectronConfiguration* ec,SpinGroup g,
                                                  SCFAccelerator* acc, const ChargeDensity::DensityMaker& maker,
-                                                 qchem::Ortho basisOrtho, double basisOrthoTol, size_t numBands )
+                                                 const Blocked_LASolver& frames)
     : itsBS(bs)
     , itsMaker(maker)
     , itsEC(ec)
     , itsSpinGroup(g)
-    , itsBasisOrtho(basisOrtho)
-    , itsBasisOrthoTol(basisOrthoTol)
-    , itsNumBands(numBands)
+    , itsFrames(frames)
     , itsPartition(ec->GetPartition())
     , itsAccelerator(acc)
 {
@@ -160,19 +158,19 @@ template <class T> void tCompositeWF<T>::MakeIrrepWFs(Spin s)
 template <class T> template <class U> void tCompositeWF<T>::MakeOneIrrepWF(const tobs_t<U>* b, Spin s)
 {
     {
-        // The block's spectrum: a share of the basis's ONE cached S (tBasisSet::GetOverlap, user ruling Q1 2026-12-13) and its
-        // eigendecomposition, built once (GetOverlapSpectrum, Q6): the LASolver, the block's wave function and every density its orbitals
-        // make read the same S storage, and the solver reads the spectrum the conditioning report already built.
-        const ReadOnly<hmat_t<U>> Sh = itsBS->GetOverlap().template Of<U>()[SpatialIrrep(b->GetSymt())];
-        const OverlapSpectrum<U>& spectrum = itsBS->GetOverlapSpectrum().template Of<U>(SpatialIrrep(b->GetSymt()));
-        LASolver<U>* lasb=LASolver<U>::Factory(itsBasisOrtho, itsBasisOrthoTol, itsNumBands);
+        // The block's S: a share of the basis's ONE cached S (tBasisSet::GetOverlap, user ruling Q1 2026-12-13), which the block's wave
+        // function and every density its orbitals make read.  Its solver is the RUN's, one per spatial block, both spins on it (stage c1).
+        const SpatialIrrep g(b->GetSymt());
+        const ReadOnly<hmat_t<U>> Sh = itsBS->GetOverlap().template Of<U>()[g];
+        const LASolver<U>& las = itsFrames.template Of<U>(g);   // THROWS if the frames hold no such block (another basis's frames)
+        if (itsFrames.Spectrum().template Of<U>(g).size()!=b->GetNumFunctions())
+            throw std::logic_error("tCompositeWF: the run's frames for block "+g.Label()+" are "+std::to_string(itsFrames.Spectrum().template Of<U>(g).size())
+                                   +" square, the block has "+std::to_string(b->GetNumFunctions())+" functions: frames built on another basis");
         Irrep qns(b->GetIrrep(s));
 
-        lasb->SetBasisOverlap(spectrum);
+        tSCFIrrepAccelerator<U>* acc=itsAccelerator->Create(&las,qns,itsEC->PrescribedBlockN(qns));   // §6 typed Create (the block's own count)
 
-        tSCFIrrepAccelerator<U>* acc=itsAccelerator->Create(lasb,qns,itsEC->PrescribedBlockN(qns));   // §6 typed Create (the block's own count)
-
-        std::unique_ptr<tIrrepWF<U>> wf(new tIrrepWF<U>(b,Sh,lasb,qns,acc,itsMaker));
+        std::unique_ptr<tIrrepWF<U>> wf(new tIrrepWF<U>(b,Sh,las,qns,acc,itsMaker));
         itsQNWFs[qns]=iwf_ref_t(wf.get());
         itsSpinWFs[s].push_back(iwf_ref_t(wf.get()));
         itsIWFs.push_back(iwf_child_t(std::move(wf))); //Do the move last. wf is invalid after the move.
@@ -271,7 +269,27 @@ template <class T> void tCompositeWF<T>::DoSCFIteration(tHamiltonian<T>& ham,con
         itsAccelerator->CalculateProjections();
     }
     qchem::report::Phase censusPhase("orbitals"); qchem::report::Timed timed("scf: next orbitals (extrapolate + DIAGONALIZE)");
-    for (auto& w:itsIWFs) std::visit([](const auto& p){p->DoSCFIteration();}, w);
+    // THE BLOCKED STEP (lane B stage c2; user rulings Q1-Q5 2026-12-14): every block's accelerator hands over the F' it wants diagonalised
+    // (DIIS its extrapolation, Null its F', GDM a seed or forced step), ONE SolveOrtho on the run's frames diagonalises them all --
+    // threaded over blocks, each into its own slot, so bit-identical at any thread count -- and each block adopts its own solution.  A
+    // block that steps itself (GDM's geodesic) does so after.  Block by block this is exactly NextOrbitals: the children are independent.
+    BlockedMatrix Fp;
+    std::vector<bool> selfStep(itsIWFs.size(), false);
+    for (size_t c=0;c<itsIWFs.size();c++)
+        std::visit([&](const auto& p)
+        {
+            using U=typename std::decay_t<decltype(*p)>::scalar_t;
+            if (auto F=p->DiagonalisingFock()) Fp.template Of<U>()[p->GetIrrep()]=std::move(*F);
+            else selfStep[c]=true;
+        }, itsIWFs[c]);
+    const BlockedEigen E=itsFrames.SolveOrtho(Fp);
+    for (size_t c=0;c<itsIWFs.size();c++)
+        std::visit([&](const auto& p)
+        {
+            using U=typename std::decay_t<decltype(*p)>::scalar_t;
+            if (selfStep[c]) p->SelfStep();
+            else             p->TakeDiagonalised(E.template Of<U>(p->GetIrrep()));
+        }, itsIWFs[c]);
 }
 
 // Iteration-0 seed: build the Fock from \a seed, diagonalize, fill, and hand back the first real density.

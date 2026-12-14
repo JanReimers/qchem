@@ -53,6 +53,11 @@ public:
 
     virtual void UseFD(const hmat_t<T>& F, const hmat_t<T>& DPrime);
     virtual typename LASolver<T>::UUd_t NextOrbitals();
+    //! The blocked step (see the base): \c NextOrbitals split at its diagonalisation.  F' when no geodesic is computed (the seed, a
+    //! forced or declined step); nothing when \c ComputeStep built one, which \c SelfStep then takes at full length.
+    virtual std::optional<hmat_t<T>> DiagonalisingFock();
+    virtual void AdoptDiagonalised(const typename LASolver<T>::UUd_t&);
+    virtual typename LASolver<T>::UUd_t SelfStep() {return OrbitalsAt(1.0,true);}
     // Direct-minimization line-search hooks (see the base interface):
     //   ComputeStep() does gradient -> CG direction -> geodesic SVD (no orbital change), and
     //     returns false in the seed/diagonalize case (the caller should diagonalize);

@@ -320,6 +320,9 @@ private:
     EnergyBreakdown                       ProofEnergyTerms() const override;
     double                                ProofCharge()      const override;
     size_t                                ProofIterations()  const override;
+    //! The frames' hooks (\c CalculationImp): \c itsBasis's overlap spectrum and this kind's ortho choice.
+    const SpatialBlockedSpectrum&         FramesSpectrum()   const override;
+    OrthoChoice                           FramesOrtho()      const override;
     const ChargeDensity::tDM_CD<double>&  ProofDensity()     const [[clang::lifetimebound]] override;
     const DifferentiableFunction<double>& ProofSpinDensity() const override;
     bool                                  HoldsDensity()     const override {return itsDensity!=nullptr;}

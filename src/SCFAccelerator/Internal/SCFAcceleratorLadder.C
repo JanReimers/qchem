@@ -70,6 +70,10 @@ public:
     virtual bool ComputeStep() { return Active()->ComputeStep(); }
     virtual typename LASolver<T>::UUd_t OrbitalsAt(double t, bool commit) { return Active()->OrbitalsAt(t,commit); }
     virtual bool RejectStep() { return Active()->RejectStep(); }   // bail-out: the ACTIVE rung owns the step
+    // The blocked step (stage c2): the ACTIVE rung's, as NextOrbitals is (a hand-off happens between steps, never inside one).
+    virtual std::optional<hmat_t<T>> DiagonalisingFock() { return Active()->DiagonalisingFock(); }
+    virtual void AdoptDiagonalised(const typename LASolver<T>::UUd_t& t) { Active()->AdoptDiagonalised(t); }
+    virtual typename LASolver<T>::UUd_t SelfStep() { return Active()->SelfStep(); }
 private:
     // itsActiveIdx is a non-owning pointer to the top-level ladder's index member, so every
     // per-irrep ladder follows the parent's hand-offs without its own copy.  Active() reads

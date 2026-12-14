@@ -6,6 +6,7 @@ import qchem.SCFAccelerator;
 export import qchem.EnergyLevel;
 export import qchem.Orbitals;
 export import qchem.LASolver;
+import qchem.LASolver.Blocked;   // EigenBlock: this block's share of the run's blocked solve (stage c2)
 export import qchem.Hamiltonian;
 export import qchem.ChargeDensity;
 import qchem.ChargeDensity.Factory;   // DensityMaker (handed to the orbitals)
@@ -32,8 +33,10 @@ using SCFAccelerators::tSCFIrrepAccelerator;
 template <class T> class tIrrepWF
 {
 public:
+    using scalar_t=T;   //!< the block's scalar (the composite's blocked step keys the block's F' and solution by it)
     //! \a S: the block's overlap, a share of the basis's one cached S (\c tBasisSet::GetOverlap, user ruling Q1 2026-12-13).
-    tIrrepWF(const tobs_t<T>*, ReadOnly<hmat_t<T>> S, LASolver<T>*, const Irrep& ,tSCFIrrepAccelerator<T>*, const ChargeDensity::DensityMaker& maker);
+    //! \a las: the block's solver, BORROWED from the run's Blocked_LASolver (stage c1: the spin children of one spatial block share it).
+    tIrrepWF(const tobs_t<T>*, ReadOnly<hmat_t<T>> S, const LASolver<T>& las, const Irrep& ,tSCFIrrepAccelerator<T>*, const ChargeDensity::DensityMaker& maker);
     ~tIrrepWF();
 
     //! Read this block's Fock from the Hamiltonian AT the iteration's density (OOD V1.41) and feed (F, D') to the
@@ -44,7 +47,14 @@ public:
     //! This block's [F',D'] at \a H, measured as the accelerators measure it (\c GradientNorm of \c OrbitalGradient) against the
     //! block's CURRENT D', with no side effect: neither itsF nor the accelerator is touched (a line-search trial's gradient).
     template <class TRun> double GradientNormAt(const qchem::Hamiltonian::tHamiltonianAt<TRun>&) const;
-    void                DoSCFIteration  ()      ;
+    //! \name THE BLOCKED STEP (stage c2): the next-orbitals step split at its diagonalisation, so the composite solves every block's F'
+    //! in ONE \c Blocked_LASolver::SolveOrtho.  \c DiagonalisingFock() first; then \c TakeDiagonalised with that F''s solution, or
+    //! \c SelfStep when it gave nothing (a geodesic).
+    //!@{
+    std::optional<hmat_t<T>> DiagonalisingFock();
+    void                     TakeDiagonalised(const EigenBlock<T>&);
+    void                     SelfStep();
+    //!@}
     bool                ComputeStep     ()      ; //direct-min: accelerator computes its step
     void                MoveOrbitals    (double t, bool commit)      ; //move to geodesic fraction t
     std::unique_ptr<tDM_CD<T>> GetChargeDensity() const;   //!< BUILDS it (V1.25: owning return)
@@ -83,7 +93,7 @@ public:
 
     const tobs_t<T>*         itsBasisSet;
     ReadOnly<hmat_t<T>>      itsS;        //!< the block's overlap (a share of the basis's one cached S)
-    LASolver<T>*             itsLASolver;
+    const LASolver<T>&       itsLASolver; //!< borrowed: the run's solver for this spatial block
     TOrbitals<T>*            itsOrbitals; //Owned
     Irrep                    itsIrrep;
     EnergyLevels             itsELevels;

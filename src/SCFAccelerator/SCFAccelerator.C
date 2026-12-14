@@ -33,6 +33,21 @@ public:
     // (GDM) rotates the current orbitals along the Grassmann manifold instead.
     virtual typename LASolver<T>::UUd_t NextOrbitals()=0;
 
+    //! \name THE BLOCKED STEP (lane B stage c2, user rulings Q1-Q5 2026-12-14): \c NextOrbitals split at its diagonalisation, so the
+    //! wave function diagonalises every block's F' in ONE \c Blocked_LASolver::SolveOrtho (threaded over blocks, bit-identical at any
+    //! thread count).  For every child,
+    //! \code NextOrbitals() == F=DiagonalisingFock() ? (AdoptDiagonalised(t=SolveOrtho(*F)), t) : SelfStep() \endcode
+    //! The defaults keep a child that overrides none of the three on its own \c NextOrbitals (it steps itself).
+    //!@{
+    //! The F' (orthonormal frame) this block wants diagonalised this step -- DIIS its extrapolation, Null its F', GDM its seed or forced
+    //! diagonalisation -- or nothing when the block takes its own step (a geodesic).  Called once per step, before either of the next two.
+    virtual std::optional<hmat_t<T>> DiagonalisingFock() {return std::nullopt;}
+    //! The SolveOrtho of the F' \c DiagonalisingFock gave: the child records what it keeps of it (GDM: the orbitals, a CG restart).
+    virtual void AdoptDiagonalised(const typename LASolver<T>::UUd_t&) {}
+    //! The block's own step, when \c DiagonalisingFock gave nothing.
+    virtual typename LASolver<T>::UUd_t SelfStep() {return NextOrbitals();}
+    //!@}
+
     // Direct-minimization line-search hooks (only GDM-style minimizers implement these).
     //   ComputeStep(): compute the search direction/geodesic for the current Fock without
     //     moving the orbitals.  Returns false if the accelerator does not support a line

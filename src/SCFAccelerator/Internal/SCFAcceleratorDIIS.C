@@ -44,6 +44,7 @@ public:
 
     virtual void UseFD(const hmat_t<T>& F, const hmat_t<T>& DPrime);
     virtual typename LASolver<T>::UUd_t NextOrbitals();
+    virtual std::optional<hmat_t<T>> DiagonalisingFock() {return Project();}   //!< the extrapolated F' (the blocked step)
 private:
     hmat_t<T> Project(); //DIIS-extrapolated (orthonormal-basis) Fock matrix.
     // The DIIS_Block scalar face (private overrides are fine: the manager calls through DIIS_Block*).

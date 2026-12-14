@@ -24,10 +24,9 @@ inline rvec_t SolveBands(const BasisSet::Orbital_1E_IBS<dcmplx>& ibs, const chma
 {
     chmat_t O=ibs.MakeOverlap();
     chmat_t H=0.5*ibs.MakeKinetic() + Vext;
-    LASolver<dcmplx>* las=LASolver<dcmplx>::Factory(qchem::Eigen);
+    const std::unique_ptr<LASolver<dcmplx>> las(LASolver<dcmplx>::Factory(qchem::Eigen));
     las->SetBasisOverlap(O);
     auto [U,e]=las->Solve(H);
-    delete las;
     return e;
 }
 

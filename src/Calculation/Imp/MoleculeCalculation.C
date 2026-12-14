@@ -27,6 +27,7 @@ import qchem.Response;          // MakeReference, MakeOrbitalFrame, MakeDipolePr
 import qchem.Response.Solver;   // LinearResponse
 import qchem.BasisSet.AoLMultipletSource;   // MeshAudit: the largest element named by atom, shell and l
 import qchem.BeckeMeshClimb;           // ClimbBeckeMesh: the mesh pilot's climb at a fixed D (qchem.Climb's Becke client)
+import qchem.LASolver.Blocked;         // Blocked_LASolver, OrthoChoice: the run's frames on its basis, from one choice
 import qchem.Policy;                   // policy::Report: the pilot's decision files itself
 import qchem.ERI4MemoryPolicy;         // policy::ERI4Memory: the ERI4 RAM cap at setup (S6)
 import qchem.PartitionPolicy;          // PartitionForcesRefusal: Laqua's kink refuses forces
@@ -37,6 +38,15 @@ namespace qchem
 
 namespace PG = ::qchem::BasisSet::Gaussian::PG_Cart;
 using SCFIter = qchem::SCFIterator::tSCFIterator<double>;   // the plain trace layout (TraceColumns unstated, V1.27)
+
+namespace {
+} //anon
+
+//! THE MOLECULAR RUN'S ORTHO CHOICE (Auto: no molecular deck key states one): the run's frames (\c CalculationImp::Frames) are built on
+//! it, and every wave function and the mesh audit solve on them (user ruling Q4 2026-12-14: the calculation builds the run's solver and
+//! owns it).  The mesh audit used plain Cholesky until 2026-12-14, another frame than the SCF's wherever Auto drops a near-null mode.
+OrthoChoice MoleculeCalculation::FramesOrtho() const {return {.ortho=Auto};}
+const SpatialBlockedSpectrum& MoleculeCalculation::FramesSpectrum() const {return itsBasis->GetOverlapSpectrum();}
 
 //! THE SAD BOOTSTRAP'S SIBLING (\c SCFIterator::seed_sibling_t; lane G 2026-12-11): Dirac exchange (alpha 2/3) on the run's mesh, over the
 //! run's OWN one-electron part.  Any Hamiltonian that \c RequiresDensityMatrix() bootstraps a matrix-free seed through it: HF, and a
@@ -241,7 +251,7 @@ void MoleculeCalculation::BuildGraph()
         FileSeed(!itsCarry ? "Guess" : itsCarryExact ? "ExactResume" : "WorkingDensity", itsCarry && itsRestartedFrom.has_value());
         if (!itsCarry)
         {
-            itsScf = new SCFIter(itsBasis, itsEC, itsHam.get(), itsAccel.get(), std::unique_ptr<qchem::WaveFunction::tSCFWaveFunction<double>>(qchem::WaveFunction::Factory(itsHam.get(), itsBasis, itsEC, itsAccel.get(), itsSetup->densityMaker, qchem::Auto, 0.0, 0)), itsSetup->densityMaker,
+            itsScf = new SCFIter(itsBasis, itsEC, itsHam.get(), itsAccel.get(), std::unique_ptr<qchem::WaveFunction::tSCFWaveFunction<double>>(qchem::WaveFunction::Factory(itsHam.get(), itsBasis, itsEC, itsAccel.get(), itsSetup->densityMaker, Frames())), itsSetup->densityMaker,
                                  seed, itsStructure.get(), itsSetup->quadratureMesh, itsMeshMaker, itsSetup->seedKey,
                                  SeedSibling(itsStructure, itsSetup->pp, itsSetup->quadratureMesh, itsMeshMaker, itsBasis, itsNuclear));   // an HF SAD seed's sibling: the run's mesh and model
             // The fit's error BEFORE the SCF (warn and run): on D0, the seed's first matrix density (the iteration-0 Fock's fill).
@@ -252,7 +262,7 @@ void MoleculeCalculation::BuildGraph()
         {
             // THE CARRY (a MoleculeSession step, or a restored state): the D, block for block, onto THIS point's basis -- a
             // WorkingDensity of the moved Hamiltonian, or an EXACT RESUME of a state saved by this very run, consumed here once.
-            itsScf = new SCFIter(itsBasis, itsEC, itsHam.get(), itsAccel.get(), std::unique_ptr<qchem::WaveFunction::tSCFWaveFunction<double>>(qchem::WaveFunction::Factory(itsHam.get(), itsBasis, itsEC, itsAccel.get(), itsSetup->densityMaker, qchem::Auto, 0.0, 0)),
+            itsScf = new SCFIter(itsBasis, itsEC, itsHam.get(), itsAccel.get(), std::unique_ptr<qchem::WaveFunction::tSCFWaveFunction<double>>(qchem::WaveFunction::Factory(itsHam.get(), itsBasis, itsEC, itsAccel.get(), itsSetup->densityMaker, Frames())),
                                  MakeCarriedDensity(*itsCarry).release(), itsStructure.get(),
                                  itsCarryExact ? qchem::SCFIterator::SeedRole::ExactResume
                                                                  : qchem::SCFIterator::SeedRole::WorkingDensity);
@@ -598,15 +608,16 @@ GridAuditResult MoleculeCalculation::AuditAgainst(const qcMesh::MeshParams& refe
             R.terms.push_back({eRun[t].label, eRun[t].entries, 0.0, eRun[t].E-eRef[t].E, eRun[t].E});
             R.ΔE+=eRun[t].E-eRef[t].E;
         }
+        // The run's frames, one per spatial block, both spins on it: the solvers the SCF's wave function solved on (ruling Q4; stage c1).
+        const Blocked_LASolver& frames=Frames();
         for (Spin s : SpinIrreps(StateSpin()))
         {
             size_t block=0;
             for (auto ibs : itsBasis->Iterate<BasisSet::Real_OIBS>())
             {
-                const std::unique_ptr<LASolver<double>> frame(LASolver<double>::Factory(qchem::Cholesky));
-                frame->SetBasisOverlap(itsBasis->GetOverlapSpectrum().Of<double>(SpatialIrrep(ibs->GetSymt())));   // the basis's ONE cached S and spectrum (Q1, Q6)
+                const LASolver<double>& frame=frames.Of<double>(SpatialIrrep(ibs->GetSymt()));
                 const std::string spin = s==Spin::Up ? "up" : s==Spin::Down ? "down" : "none";
-                FoldΔH(itsHam->MakeTermMatrices(ibs,s,d), hamRef->MakeTermMatrices(ibs,s,d), D[ibs->GetIrrep(s)].Ref(), 1.0, *frame, spin, block, R.terms);
+                FoldΔH(itsHam->MakeTermMatrices(ibs,s,d), hamRef->MakeTermMatrices(ibs,s,d), D[ibs->GetIrrep(s)].Ref(), 1.0, frame, spin, block, R.terms);
                 if (lMultipletsOf.size()<=block)   // a block's shells, once (the spin channels share the blocks); a SALC block is not an AO block
                 {
                     const auto* src=dynamic_cast<const BasisSet::AoLMultipletSource*>(ibs);

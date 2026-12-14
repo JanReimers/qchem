@@ -353,7 +353,8 @@ FwResult RunFrameworkGamma(const Lattice_3D& lat, double Ecut, int Nelec,
     // Built here rather than by the enum ctor, which reads the seed library UNKEYED: that throws for Na since the q9 seeds landed.
     const bool polarized=ham->GetSpinGroup()==SpinGroup::Polarized;
     auto* seedCD=qchem::ChargeDensity::MakeSeedDensity(seed, bs.get(), lat.GetUnitCell(), &ec, qchem::ChargeDensity::DensityMaker(qchem::ChargeDensity::RhoRoute::PivotedCholesky), polarized, seedKey);
-    qchem::SCFIterator::SolidSCFIterator scf(bs.get(), &ec, ham, acc, std::unique_ptr<qchem::WaveFunction::tSCFWaveFunction<dcmplx>>(qchem::WaveFunction::Factory(ham, bs.get(), &ec, acc, qchem::ChargeDensity::DensityMaker(qchem::ChargeDensity::RhoRoute::PivotedCholesky))),
+    const qchem::Blocked_LASolver frames(bs->GetOverlapSpectrum(), {});   // the run's solvers (Auto), lent to the wave function
+    qchem::SCFIterator::SolidSCFIterator scf(bs.get(), &ec, ham, acc, std::unique_ptr<qchem::WaveFunction::tSCFWaveFunction<dcmplx>>(qchem::WaveFunction::Factory(ham, bs.get(), &ec, acc, qchem::ChargeDensity::DensityMaker(qchem::ChargeDensity::RhoRoute::PivotedCholesky), frames)),
                                          lat.GetUnitCell(), /*mixRhoM*/true, qchem::FirstIterateFloor{}, seedCD);   // a raw iterator: no setup, no floor
     SCFParams par;
     par.NMaxIter=120; par.MinΔρPerElectron=1e-6; par.MinΔFD=std::nullopt; par.MinVirial=std::nullopt; par.MinFD=std::nullopt;

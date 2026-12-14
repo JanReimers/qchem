@@ -15,7 +15,7 @@ namespace qchem::WaveFunction
 using std::cout;
 using std::endl;
 
-template <class T> tIrrepWF<T>::tIrrepWF(const tobs_t<T>* bs, ReadOnly<hmat_t<T>> S, LASolver<T>* lasb,const Irrep& qns,tSCFIrrepAccelerator<T>* acc,
+template <class T> tIrrepWF<T>::tIrrepWF(const tobs_t<T>* bs, ReadOnly<hmat_t<T>> S, const LASolver<T>& lasb,const Irrep& qns,tSCFIrrepAccelerator<T>* acc,
                                          const ChargeDensity::DensityMaker& maker)
     : itsBasisSet   (bs)
     , itsS          (S)
@@ -23,7 +23,7 @@ template <class T> tIrrepWF<T>::tIrrepWF(const tobs_t<T>* bs, ReadOnly<hmat_t<T>
     , itsOrbitals   (qchem::Orbitals::Factory(bs,std::move(S),qns.ms,maker))
     , itsIrrep      (qns)
     , itsAccelerator(acc)
-    , itsDPrime     (blazem::zeroH<T>(lasb->GetOrthoDim()))   // ORTHONORMAL D': m=n-k after truncation, not n
+    , itsDPrime     (blazem::zeroH<T>(lasb.GetOrthoDim()))   // ORTHONORMAL D': m=n-k after truncation, not n
 {
     assert(itsOrbitals);
     assert(itsAccelerator);
@@ -32,7 +32,6 @@ template <class T> tIrrepWF<T>::tIrrepWF(const tobs_t<T>* bs, ReadOnly<hmat_t<T>
 template <class T> tIrrepWF<T>::~tIrrepWF()
 {
     delete itsOrbitals;
-    delete itsLASolver;
     delete itsAccelerator;
 }
 
@@ -106,7 +105,7 @@ template <class T> template <class TRun> double tIrrepWF<T>::GradientNormAt(cons
     // The same read as CalculateH (a real child inside a complex run takes the value's real-block query), then the accelerators'
     // own measure: F' = V^dag F V, the Frobenius norm of [F',D'].
     const auto F=H.MakeMatrix(itsBasisSet,itsIrrep.ms);
-    return SCFAccelerators::GradientNorm<T>(SCFAccelerators::OrbitalGradient<T>(itsLASolver->Transform(F), itsDPrime));
+    return SCFAccelerators::GradientNorm<T>(SCFAccelerators::OrbitalGradient<T>(itsLASolver.Transform(F), itsDPrime));
 }
 template double tIrrepWF<double>::GradientNormAt<double>(const qchem::Hamiltonian::tHamiltonianAt<double>&) const;
 template double tIrrepWF<dcmplx>::GradientNormAt<dcmplx>(const qchem::Hamiltonian::tHamiltonianAt<dcmplx>&) const;
@@ -119,12 +118,23 @@ template void tIrrepWF<double>::CalculateH<dcmplx>(const qchem::Hamiltonian::tHa
 //
 //  This function will create unoccupied orbtials.
 //
-template <class T> void tIrrepWF<T>::DoSCFIteration()
+// THE BLOCKED STEP (stage c2): the accelerator's NextOrbitals, with the diagonalisation done by the composite for every block at once:
+// DIIS extrapolates F' and the composite diagonalizes it; a direct minimizer (GDM) rotates the current orbitals along the Grassmann manifold.
+template <class T> std::optional<hmat_t<T>> tIrrepWF<T>::DiagonalisingFock()
+{
+    return itsAccelerator->DiagonalisingFock();
+}
+template <class T> void tIrrepWF<T>::TakeDiagonalised(const EigenBlock<T>& b)
 {
     assert(itsOrbitals);
-    // The accelerator returns the next orbitals: DIIS extrapolates F' and diagonalizes;
-    // a direct minimizer (GDM) rotates the current orbitals along the Grassmann manifold.
-    auto [U,Up,e]=itsAccelerator->NextOrbitals();
+    const typename LASolver<T>::UUd_t t{b.C, b.Cprime, b.e};
+    itsAccelerator->AdoptDiagonalised(t);
+    itsOrbitals->UpdateOrbitals(std::get<0>(t), std::get<1>(t), std::get<2>(t));
+}
+template <class T> void tIrrepWF<T>::SelfStep()
+{
+    assert(itsOrbitals);
+    auto [U,Up,e]=itsAccelerator->SelfStep();
     itsOrbitals->UpdateOrbitals(U,Up,e);
 }
 
@@ -261,8 +271,7 @@ template <class T> Orbitals* tIrrepWF<T>::GetOrbitals()
 
 template <class T> rvec_t tIrrepWF<T>::Get_BS_Diagonal() const
 {
-    assert(itsLASolver);
-    return itsLASolver->Get_BS_Diagonal();
+    return itsLASolver.Get_BS_Diagonal();
 }
 
 template <class T> void tIrrepWF<T>::DisplayEigen() const
