@@ -51,8 +51,8 @@ static double TimeIntegrals(const char* tag, IBS& ibs, const qchem::Structure* c
     const qchem::BasisSet::Orbital_ERI4_IBS<double>& hf = ibs;
     auto t0=clk::now();
     volatile double sink=0;
-    sink += e1.Overlap()(0,0);   auto t1=clk::now();
-    sink += e1.Kinetic()(0,0);   auto t2=clk::now();
+    sink += e1.MakeOverlap()(0,0);   auto t1=clk::now();
+    sink += e1.MakeKinetic()(0,0);   auto t2=clk::now();
     sink += e1.MakeNuclear(cl)(0,0); auto t3=clk::now();
     sink += hf.Direct(ibs)(0,0)(0,0);   auto t4=clk::now();
     sink += hf.Exchange(ibs)(0,0)(0,0); auto t5=clk::now();

@@ -431,6 +431,10 @@ public:
     //! \f$S=\bigoplus_\Gamma S_\Gamma\f$, built once and cached (\c Get: a reference).  A real block sits in the real map.
     virtual const SpatialBlockedMatrix& GetOverlap() const=0;
     //! \f$\langle p^2\rangle=\langle-\nabla^2\rangle\f$ (NO ½, as the IBS face; the ½ is the Hamiltonian's), built once and cached.
+    //! CLIENTS: the wrappers that transform a WRAPPED basis's T -- the SALC factory (PG_Cart::SymmetryAdapt), the GPW home-only (molecule-in-
+    //! a-box) block and the spherical lattice view.  The run's kinetic TERM does not read it: it builds ½T per block from MakeKinetic into
+    //! its own static cache, the run's ONE copy, because the quotient range audit reads it before the first refresh.  So a raw basis's T
+    //! here and the term's ½T of the wrapping basis are different matrices, never two copies of one.
     virtual const SpatialBlockedMatrix& GetKinetic() const=0;
     //! The nuclear attraction of the nuclei of \a st, BUILT per block and returned by value: never cached here (the Ven term holds the
     //! one copy, ruling 5 of 2026-11-12).  Every call is counted against \a st's value; a repeat is reported (\c basisHealth).

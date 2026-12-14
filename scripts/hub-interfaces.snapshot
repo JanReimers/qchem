@@ -125,7 +125,7 @@ namespace qchem::BasisSet {
     class FIT_SF_NonOrtho : public virtual rFIT_SF_ABS , public virtual Integrals_Overlap<double> {
     public:
         void AcceptMetric(FitMetricVisitor<double>& v) const final;
-        using Integrals_Overlap<double>::Overlap;
+        virtual ReadOnly<rsmat_t> Overlap() const=0;
         using Integrals_Overlap<double>::MakeOverlap;
         using rFIT_SF_ABS::Overlap;
         typedef ScalarFunction<double> Sf;
@@ -141,7 +141,6 @@ namespace qchem::BasisSet {
     template <class T> class Integrals_Kinetic : public virtual IrrepBasisSet_IDs {
     public:
         virtual hmat_t<T> MakeKinetic() const=0;
-        virtual ReadOnly<hmat_t<T>> Kinetic() const=0;
         virtual bool CanPullbackKinetic() const=0;
         virtual Outcome<rvec3vec_t,AD::NoGradient> MakeKineticPullback(const hmat_t<T>& D, const Structure* st) const=0;
         virtual bool CanVirialKinetic() const;

@@ -19,14 +19,14 @@ export namespace qchem::BasisSet
 
 //! \brief Interface for the kinetic-energy BUILDING BLOCK -- which is NOT the kinetic energy.
 //!
-//! MEANING OF "Kinetic" here:  MakeKinetic()/Kinetic() return the matrix of \f$-\nabla^2\f$, i.e.
+//! MEANING OF "Kinetic" here:  MakeKinetic() returns the matrix of \f$-\nabla^2\f$, i.e.
 //! \f[ \langle p^2\rangle \;=\; \langle a|-\nabla^2|b\rangle \;=\; \int d^3\vec r\,\nabla g_a\cdot\nabla g_b \f]
 //! the positive-definite "Grad2" / momentum-squared block.  It does \b NOT include the \f$\tfrac12\f$.
 //! (The previous doc here claimed \f$\langle a|-\tfrac12\nabla^2|b\rangle\f$ -- that was wrong and is
 //! the likely origin of much confusion: the \f$\tfrac12\f$ lives at the energy boundary, not here.)
 //!
 //!  - Non-relativistic kinetic ENERGY \f$T=-\tfrac12\nabla^2\f$: the \f$\tfrac12\f$ is applied in
-//!    Hamiltonian/Internal/Imp/Kinetic.C as \f$0.5\cdot\f$Kinetic().
+//!    Hamiltonian/Internal/Imp/Kinetic.C as \f$0.5\cdot\f$MakeKinetic().
 //!  - Dirac: DiracKinetic.C / the RKB chain consume this \f$\langle p^2\rangle\f$ block with their
 //!    own \f$c_{light}\f$ factors (no \f$\tfrac12\f$) -- those factors are unverified (see DHF below).
 //!
@@ -34,12 +34,9 @@ export namespace qchem::BasisSet
 template <class T> class Integrals_Kinetic : public virtual IrrepBasisSet_IDs
 {
 public:
-    //! \return \f$\langle p^2\rangle=\langle -\nabla^2\rangle\f$ (NO 1/2). Built once per {radial,angular} ID pair.
+    //! \return \f$\langle p^2\rangle=\langle -\nabla^2\rangle\f$ (NO 1/2), BUILT on every call (user ruling Q1 2026-12-13: *"only have un
+    //! cached MakeXXX() calls at the IBS level"*).  The cached whole-basis copy is \c tBasisSet::GetKinetic.
     virtual hmat_t<T>  MakeKinetic() const=0;
-    //! Cached accessor for the \f$\langle p^2\rangle\f$ block (see MakeKinetic()).  Pure here: a family implements it by listing the
-    //! Internal CachedKinetic<T> (the parent's cache).  An OWNING read-only value (V-CACHED-TABLE-RETURN): it shares the cached table
-    //! and cannot dangle; \c .Ref() is the \c const hmat_t<T>& for a Blaze expression.
-    virtual ReadOnly<hmat_t<T>> Kinetic() const=0;
 
     //! \name d/dR (the user's ruling 2026-11-08: a derivative version beside a hub face's method; GeometryOptimizationPlan §13.2)
     //!@{

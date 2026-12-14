@@ -32,9 +32,7 @@ export namespace qchem::BasisSet::Lattice
 
 //! \brief Linearized Augmented Plane Wave basis for one k-point (single origin muffin-tin sphere).
 class LAPW_IBS
-    : public virtual BasisSet::CachedOverlap<dcmplx>   // Overlap() / Kinetic(): the Make* below, cached in the parent's cache
-    , public virtual BasisSet::CachedKinetic<dcmplx>   //   (D-BASISCACHE-FANIN)
-    , public virtual BasisSet::Orbital_1E_IBS<dcmplx>
+    : public virtual BasisSet::Orbital_1E_IBS<dcmplx>
     , public         BasisSet::IrrepBasisSetImp<dcmplx>
     , public         Symmetry::IdentityRepresentation<dcmplx>   // identity at E only: no imposition client (S3)
 {

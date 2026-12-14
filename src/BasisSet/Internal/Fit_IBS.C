@@ -42,7 +42,7 @@ class Fit_IBS
     , public virtual Evaluatable_IBS<double> //Support op(r)
 {
 public:
-    using Integrals_Overlap<double>::Overlap;       // un-hide the metric Overlap() past the Overlap(Sf) override
+    using FIT_SF_NonOrtho::Overlap;                 // un-hide the metric Overlap() past the Overlap(Sf) override
     using Integrals_Overlap<double>::MakeOverlap;
     ReadOnly<rsmat_t> Repulsion() const override;                   //!< shares itsRepulsion (one refcount)
     ReadOnly< rmat_t> Repulsion(const rFIT_CD_ABS& b) const override;

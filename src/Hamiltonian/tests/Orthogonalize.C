@@ -74,7 +74,7 @@ TEST_F(OrthogonalizeTests, BlazeDemo)
     for (auto ibs:bs->Iterate<Real_OIBS>())
     {
         size_t N=ibs->GetNumFunctions();
-        rmat_t  bM=ibs->Overlap().Ref();
+        rmat_t  bM=ibs->MakeOverlap();
         
         blazem::potrf( bM, 'U' );
         blazem::trtri( bM, 'U', 'N' );
@@ -84,7 +84,7 @@ TEST_F(OrthogonalizeTests, BlazeDemo)
       
         bU U(bM);
         bL L(blazem::trans(U));
-        rsmat_t bS=ibs->Overlap().Ref();
+        rsmat_t bS=ibs->MakeOverlap();
         double err=blazem::norm(L*bS*U-bUnit(N));
         cout << "N=" << N << ", error=" << err << endl;
         cout << "------------------------------------" << endl;
@@ -107,7 +107,7 @@ TEST_F(OrthogonalizeTests, Blaze)
         {
             for (auto ortho:orthos)
             {
-                rsmat_t S=ibs->Overlap().Ref();
+                rsmat_t S=ibs->MakeOverlap();
                 LASolver<double>* las=LASolver<double>::Factory(ortho,tol_for(ortho,1e-12));
                 las->SetBasisOverlap(S);
                 auto I=las->Transform(S);
@@ -146,7 +146,7 @@ TEST_F(OrthogonalizeTests, BlazeHydrogen)
         for (auto ortho:orthos)
         {
             LASolver<double>* las=LASolver<double>::Factory(ortho,tol_for(ortho,trunc_tol/10));
-            las->SetBasisOverlap(ibs->Overlap().Ref());
+            las->SetBasisOverlap(ibs->MakeOverlap());
             auto [U,e]=las->Solve(Ham->MakeMatrix(ibs,Spin::Down,0));
             cout << "s=" << las->Get_BS_Diagonal() << endl;
             cout << OrthStrs[ortho] << " " << ibs->GetSymmetry() << " " << e[0]+0.5 << " " << e[1]+0.125 << endl;

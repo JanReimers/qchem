@@ -43,9 +43,7 @@ export namespace qchem::BasisSet
 // irrep slices that -- so there is nothing left to memoize.  See doc/CleanupCandidates.md V1.31.
 
 class SymmetryAdapted_IBS
-    : public virtual CachedOverlap<double>   // Overlap / Kinetic / the 3-centre pair: the SALC Make* below, cached in the parent's cache
-    , public virtual CachedKinetic<double>   //   (D-BASISCACHE-FANIN)
-    , public virtual CachedFit3C<double>
+    : public virtual CachedFit3C<double>     // the 3-centre pair: the SALC Make* below, cached in the parent's cache (D-BASISCACHE-FANIN)
     , public virtual Orbital_1E_IBS<double>
     , public virtual Orbital_HF_IBS<double>  // HF Coulomb/exchange CONTRACTION only -- no ERI4 substrate
     , public virtual WholeSystemFock_IBS<double>  // ...and it builds the AO Fock ONCE, then slices (V1.31)

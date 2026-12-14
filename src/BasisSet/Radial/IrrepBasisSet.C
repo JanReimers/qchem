@@ -94,8 +94,7 @@ protected:
 //  Fit_IBS also uses Overlap.
 //
 template <is1E_Evaluator E> class Integrals_Overlap
-: public virtual BasisSet::CachedOverlap<double>   // Overlap(): MakeOverlap() cached in the parent's cache (D-BASISCACHE-FANIN)
-, public virtual BasisSet::Integrals_Overlap<double>
+: public virtual BasisSet::Integrals_Overlap<double>   // the Make half only, shared by the orbital and fit sets (Q1: EFit_IBS caches it)
 {
 public:
     // d/dR (GeometryOptimizationPlan §13.2): no geometry derivative in this family yet.
@@ -115,8 +114,7 @@ protected:
     }
 };
 template <is1E_Evaluator E> class Integrals_Kinetic
-: public virtual BasisSet::CachedKinetic<double>   // Kinetic(): MakeKinetic() cached in the parent's cache (D-BASISCACHE-FANIN)
-, public virtual BasisSet::Integrals_Kinetic<double>
+: public virtual BasisSet::Integrals_Kinetic<double>
 {
 public:
     // d/dR (GeometryOptimizationPlan §13.2): no geometry derivative in this family yet.
@@ -165,7 +163,8 @@ protected:
 
 // Use E prefix to avoid name clash with the interface class Fit_IBS
 template <isFit_Evaluator Evaluator> class EFit_IBS
-    : public virtual Fit_IBS 
+    : public virtual BasisSet::CachedOverlap   // the fit metric Overlap(): MakeOverlap cached in the parent's cache (Q1: fit sets only)
+    , public virtual Fit_IBS 
     , public Integrals_Overlap<Evaluator>
     , public IrrepBasisSetImp<Evaluator>
     , public Evaluator
@@ -397,8 +396,7 @@ public:
 };
 
 template <is1E_Evaluator E> class Orbital_RKBS_IBS
-    : public virtual BasisSet::CachedOverlap<double>   // its MakeOverlap (the small-component metric) cached (D-BASISCACHE-FANIN)
-    , public virtual BasisSet::Orbital_RKBS_IBS<double> 
+    : public virtual BasisSet::Orbital_RKBS_IBS<double> 
     , public Integrals_Kinetic<E>
     , public Integrals_Nuclear<E> //RKBS Evaluator overrides Inv_r1 definition
 {

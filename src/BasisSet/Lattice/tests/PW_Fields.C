@@ -314,12 +314,12 @@ public:
     //! test fake: S and T cache unguarded (one test thread), and V is not counted.
     virtual const SpatialBlockedMatrix& GetOverlap() const override
     {
-        if (!itsS) itsS=One([](const auto& b){return b.Overlap();});
+        if (!itsS) itsS=One([](const auto& b){return b.MakeOverlap();});
         return *itsS;
     }
     virtual const SpatialBlockedMatrix& GetKinetic() const override
     {
-        if (!itsT) itsT=One([](const auto& b){return b.Kinetic();});
+        if (!itsT) itsT=One([](const auto& b){return b.MakeKinetic();});
         return *itsT;
     }
     virtual SpatialBlockedMatrix MakeNuclear(const Structure& st) const override {return One([&](const auto& b){return b.MakeNuclear(&st);});}

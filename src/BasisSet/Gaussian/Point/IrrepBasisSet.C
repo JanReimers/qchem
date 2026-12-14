@@ -76,9 +76,7 @@ protected:
 // practice -- a kernel evaluator wants the loop + shared cache, an assembler hands us the matrix.)
 template <class E> requires (Evaluators::is1E_Evaluator<E> || Evaluators::isM_1E_Evaluator<E>)
 class EOrbital_1E_IBS
-    : public virtual ::qchem::BasisSet::CachedOverlap<double>   // Overlap() / Kinetic(): the Make* below, cached in the parent's cache
-    , public virtual ::qchem::BasisSet::CachedKinetic<double>   //   (D-BASISCACHE-FANIN)
-    , public virtual Orbital_1E_IBS         // the molecule 1E interface (IS-A Real_OIBS + GetAoLMultiplets)
+    : public virtual Orbital_1E_IBS         // the molecule 1E interface (IS-A Real_OIBS + GetAoLMultiplets)
     , public virtual AoLMultipletRepresentation  // every molecular Gaussian AO block states its representation (S3)
     , public virtual ::qchem::BasisSet::AoLMultipletLabels   // ... and names its functions from the same shells (the usage heat map's labels)
 {

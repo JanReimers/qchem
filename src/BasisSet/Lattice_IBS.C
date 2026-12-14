@@ -165,9 +165,7 @@ protected:
 // Used by the ORBITAL bases (PlaneWave_IBS, GPW_IBS); an auxiliary fit basis does not carry these.
 template <class E, class T=dcmplx> requires isLattice_1E_Evaluator<E>
 class Orbital_1E_IBS
-    : public virtual BasisSet::CachedOverlap<T>   // Overlap() / Kinetic(): the Make* below, cached in the parent's cache (D-BASISCACHE-FANIN)
-    , public virtual BasisSet::CachedKinetic<T>
-    , public Irrep_IBS<E,T>
+    : public Irrep_IBS<E,T>   // no cached S/T here: the basis caches them (user ruling Q1 2026-12-13)
     , public virtual BasisSet::Orbital_1E_IBS<T>
 {
     using Irrep_IBS<E,T>::Cast;

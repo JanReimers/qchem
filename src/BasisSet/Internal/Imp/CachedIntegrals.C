@@ -1,16 +1,14 @@
-// File: BasisSet/Internal/Imp/CachedIntegrals.C  The cached kinetic and 3-centre accessors.
+// File: BasisSet/Internal/Imp/CachedIntegrals.C  The cached fit metric and 3-centre accessors.
 module;
 module qchem.BasisSet.Internal.CachedIntegrals;
 
 namespace qchem::BasisSet
 {
 
-template <class T> ReadOnly<hmat_t<T>> CachedKinetic<T>::Kinetic() const
+ReadOnly<rsmat_t> CachedOverlap::Overlap() const
 {
-    return ReadOnly<hmat_t<T>>(this->Cache().template Get<T>(BasisCache::Own::Kinetic, this->CacheIndex(), [this]{ return this->MakeKinetic(); }));
+    return ReadOnly<rsmat_t>(this->Cache().template Get<double>(BasisCache::Own::Overlap, this->CacheIndex(), [this]{ return this->MakeOverlap(); }));
 }
-template class CachedKinetic<double>;
-template class CachedKinetic<dcmplx>;   // the periodic 1E bases (plane waves, GPW)
 
 template <class T, class TFit> const PairProjection<TFit>& CachedFit3C<T,TFit>::Overlap3C(const FIT_SF_ABS<TFit>& c) const
 {

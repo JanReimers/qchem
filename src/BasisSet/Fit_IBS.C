@@ -176,9 +176,12 @@ class FIT_SF_NonOrtho
 {
 public:
     void AcceptMetric(FitMetricVisitor<double>& v) const final;   //!< \a v.Solve(*this) (Imp/Fit_IBS.C)
-    using Integrals_Overlap<double>::Overlap;       // the metric <f_a|f_b> (un-hidden past Overlap(Sf))
+    //! The metric \f$\langle f_a|f_b\rangle\f$: \c MakeOverlap, CACHED.  It lives on the fit face, not on the shared \c Integrals_Overlap
+    //! (user ruling Q1 2026-12-13: an orbital block has only the uncached Make; its basis caches S).  Pure here: a family implements it by
+    //! listing the Internal \c CachedOverlap (the parent's cache).  An OWNING read-only value (V-CACHED-TABLE-RETURN).
+    virtual ReadOnly<rsmat_t> Overlap() const=0;
     using Integrals_Overlap<double>::MakeOverlap;
-    using rFIT_SF_ABS::Overlap;                     // ...and the projection <f_a|f>, now inherited
+    using rFIT_SF_ABS::Overlap;                     // ...and the projection <f_a|f>, inherited
     typedef ScalarFunction<double> Sf;
     virtual const  rvec_t& Norm   ()            const [[clang::lifetimebound]]=0; //!< 1/sqrt(<f_a|f_a>), cached
     virtual ReadOnly<rsmat_t> InvOverlap()      const=0; //!< inverse of the overlap metric, cached (an owning read-only value, as Repulsion())

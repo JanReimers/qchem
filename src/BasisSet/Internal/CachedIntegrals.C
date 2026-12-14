@@ -1,4 +1,4 @@
-// File: BasisSet/Internal/CachedIntegrals.C  The cached kinetic and 3-centre accessors, read through a block's CacheSlot.
+// File: BasisSet/Internal/CachedIntegrals.C  The cached fit metric and 3-centre accessors, read through a block's CacheSlot.
 //
 // D-BASISCACHE-FANIN (the user's ruling 2026-11-18, option (a)): the faces declare these Gets pure virtual and never see the cache; a
 // family lists the mixin beside the family mixin that supplies the matching Make* (see Internal/CacheSlot.C).
@@ -11,14 +11,16 @@ export import qchem.BasisSet.Orbital_DFT_IBS;
 export namespace qchem::BasisSet
 {
 
-//! The cached \f$\langle p^2\rangle=\langle-\nabla^2\rangle\f$ block (NOT the kinetic energy: no 1/2; see BasisSet/Orbital_1E_IBS.C):
-//! MakeKinetic() built once, in the parent's cache under this block's index.
-template <class T> class CachedKinetic
+//! A FIT set's cached metric: MakeOverlap() built once, in the parent's cache under this block's index.  Fit sets only (user ruling Q1
+//! 2026-12-13): an orbital block's S is cached by its basis (\c tBasisSet::GetOverlap), and the orbital T likewise.  No string key, so no
+//! collision class (the NaF 113x113 overlap once served to a later CsI basis at the same address cannot recur: the cache dies with its
+//! basis).
+class CachedOverlap
     : protected virtual CacheSlot
-    , public    virtual Integrals_Kinetic<T>
+    , public    virtual FIT_SF_NonOrtho
 {
 public:
-    ReadOnly<hmat_t<T>> Kinetic() const override;   //!< shares the parent cache's table (one refcount)
+    ReadOnly<rsmat_t> Overlap() const override;   //!< shares the parent cache's table (one refcount)
 };
 
 //! The cached 3-centre tensors \f$\langle ab|c\rangle\f$ (overlap and repulsion metric), keyed by (this block's index, the fit's INSTANCE
