@@ -1,0 +1,113 @@
+// File: LASolver/Imp/Blocked.C  The bodies of Blocked_LASolver (user rulings Q1-Q4 2026-12-14; the interface comment has them).
+module qchem.LASolver.Blocked;
+import std.compat;
+import qchem.Parallel;   // OuterFor: every block writes only its own slot, so the answer is bit-identical for any thread count
+import qchem.Blaze;
+
+namespace qchem
+{
+
+Blocked_LASolver::Blocked_LASolver(const SpatialBlockedSpectrum& spectrum, const OrthoChoice& choice)
+    : itsSpectrum(spectrum), itsChoice(choice)
+{
+    auto build=[&]<class U>(map_t<U>& out)
+    {
+        for (const SpatialIrrep& g : itsSpectrum.Irreps<U>())
+        {
+            std::unique_ptr<LASolver<U>> s=itsChoice.MakeSolver<U>();
+            s->SetBasisOverlap(itsSpectrum.Of<U>(g));
+            out.emplace(g, std::move(s));
+        }
+    };
+    build(itsReal);
+    build(itsComplex);
+}
+
+template <class U> const LASolver<U>& Blocked_LASolver::Of(const SpatialIrrep& g) const
+{
+    const map_t<U>& m=Solvers<U>();
+    const auto i=m.find(g);
+    if (i==m.end())
+        throw std::out_of_range("Blocked_LASolver: no "+std::string(std::is_same_v<U,double> ? "real" : "complex")+" solver for spatial block "
+                                +g.Label()+(Has(g) ? " (it is held at the other scalar)" : ""));
+    return *i->second;
+}
+template const LASolver<double>& Blocked_LASolver::Of<double>(const SpatialIrrep&) const;
+template const LASolver<dcmplx>& Blocked_LASolver::Of<dcmplx>(const SpatialIrrep&) const;
+
+template <class U> const LASolver<U>& Blocked_LASolver::SolverFor(const Irrep& irr, size_t n, const char* who) const
+{
+    const SpatialIrrep g(irr.sym);
+    const LASolver<U>& s=Of<U>(g);
+    const size_t ns=itsSpectrum.Of<U>(g).size();
+    if (n!=ns)
+        throw std::logic_error(std::string("Blocked_LASolver::")+who+": block "+irr.Label()+" is "+std::to_string(n)+" square, its spatial "
+                               "block's overlap is "+std::to_string(ns));
+    return s;
+}
+
+namespace
+{
+//! Run \a f on every block of both scalars' maps of \a M through OuterFor, each into its own slot, then hand the slots to \a take in
+//! the matrix's block order (real blocks first, each map in Irrep order): serial, so the answer is the same for any thread count.
+template <class R, class F, class Take> void ForEachBlock(const BlockedMatrix& M, F&& f, Take&& take)
+{
+    std::vector<std::pair<Irrep, const hmat_t<double>*>> real;
+    std::vector<std::pair<Irrep, const hmat_t<dcmplx>*>>  cplx;
+    for (const auto& [irr, b] : M.Of<double>()) real.emplace_back(irr, &b.Ref());
+    for (const auto& [irr, b] : M.Of<dcmplx>()) cplx.emplace_back(irr, &b.Ref());
+    std::vector<typename R::template slot_t<double>> rOut(real.size());
+    std::vector<typename R::template slot_t<dcmplx>> cOut(cplx.size());
+    const size_t nr=real.size();
+    OuterFor(nr+cplx.size(), [&](size_t i)
+    {
+        if (i<nr) rOut[i]   =f.template operator()<double>(real[i].first, *real[i].second);
+        else      cOut[i-nr]=f.template operator()<dcmplx>(cplx[i-nr].first, *cplx[i-nr].second);
+    });
+    for (size_t i=0;i<nr;i++)          take.template operator()<double>(real[i].first, std::move(rOut[i]));
+    for (size_t i=0;i<cplx.size();i++) take.template operator()<dcmplx>(cplx[i].first, std::move(cOut[i]));
+}
+struct EigenSlots    { template <class U> using slot_t = EigenBlock<U>; };
+struct TransformSlots{ template <class U> using slot_t = hmat_t<U>; };
+} // namespace
+
+BlockedEigen Blocked_LASolver::Solve(const BlockedMatrix& H) const
+{
+    BlockedEigen out;
+    ForEachBlock<EigenSlots>(H, [&]<class U>(const Irrep& irr, const hmat_t<U>& h)
+        {
+            auto [C,e]=SolverFor<U>(irr, h.rows(), "Solve").Solve(h);
+            return EigenBlock<U>{.C=std::move(C), .Cprime={}, .e=std::move(e)};
+        },
+        [&]<class U>(const Irrep& irr, EigenBlock<U>&& b){ out.Insert(irr, std::move(b)); });
+    return out;
+}
+
+BlockedEigen Blocked_LASolver::SolveOrtho(const BlockedMatrix& Hprime) const
+{
+    BlockedEigen out;
+    ForEachBlock<EigenSlots>(Hprime, [&]<class U>(const Irrep& irr, const hmat_t<U>& h)
+        {
+            const LASolver<U>& s=Of<U>(SpatialIrrep(irr.sym));
+            if (h.rows()!=s.GetOrthoDim())
+                throw std::logic_error("Blocked_LASolver::SolveOrtho: block "+irr.Label()+" is "+std::to_string(h.rows())+" square, its "
+                                       "spatial block's orthonormal frame is "+std::to_string(s.GetOrthoDim()));
+            auto [C,Cp,e]=s.SolveOrtho(h);
+            return EigenBlock<U>{.C=std::move(C), .Cprime=std::move(Cp), .e=std::move(e)};
+        },
+        [&]<class U>(const Irrep& irr, EigenBlock<U>&& b){ out.Insert(irr, std::move(b)); });
+    return out;
+}
+
+BlockedMatrix Blocked_LASolver::Transform(const BlockedMatrix& M) const
+{
+    BlockedMatrix out;
+    ForEachBlock<TransformSlots>(M, [&]<class U>(const Irrep& irr, const hmat_t<U>& m)
+        {
+            return SolverFor<U>(irr, m.rows(), "Transform").Transform(m);
+        },
+        [&]<class U>(const Irrep& irr, hmat_t<U>&& b){ out.template Of<U>()[irr]=std::move(b); });
+    return out;
+}
+
+} // namespace qchem

@@ -27,6 +27,7 @@ import qchem.Response;          // MakeReference, MakeOrbitalFrame, MakeDipolePr
 import qchem.Response.Solver;   // LinearResponse
 import qchem.BasisSet.AoLMultipletSource;   // MeshAudit: the largest element named by atom, shell and l
 import qchem.BeckeMeshClimb;           // ClimbBeckeMesh: the mesh pilot's climb at a fixed D (qchem.Climb's Becke client)
+import qchem.LASolver.Blocked;         // Blocked_LASolver, OrthoChoice: the run's frames on its basis, from one choice
 import qchem.Policy;                   // policy::Report: the pilot's decision files itself
 import qchem.ERI4MemoryPolicy;         // policy::ERI4Memory: the ERI4 RAM cap at setup (S6)
 import qchem.PartitionPolicy;          // PartitionForcesRefusal: Laqua's kink refuses forces
@@ -37,6 +38,14 @@ namespace qchem
 
 namespace PG = ::qchem::BasisSet::Gaussian::PG_Cart;
 using SCFIter = qchem::SCFIterator::tSCFIterator<double>;   // the plain trace layout (TraceColumns unstated, V1.27)
+
+namespace {
+//! THE MOLECULAR RUN'S ORTHO CHOICE (Auto: no molecular deck key states one).  The mesh audit's frames read it here; they used plain
+//! Cholesky until 2026-12-14, another frame than the SCF's wherever Auto drops a near-null overlap mode.  The wave function's factory
+//! (still stating Auto by hand) joins them when it takes the run's Blocked_LASolver (stage c1 of lane B's blocked LASolver note; user
+//! ruling Q4 2026-12-14: the calculation builds the run's solver and owns it).
+OrthoChoice MoleculeOrtho() {return {.ortho=Auto};}
+} //anon
 
 //! THE SAD BOOTSTRAP'S SIBLING (\c SCFIterator::seed_sibling_t; lane G 2026-12-11): Dirac exchange (alpha 2/3) on the run's mesh, over the
 //! run's OWN one-electron part.  Any Hamiltonian that \c RequiresDensityMatrix() bootstraps a matrix-free seed through it: HF, and a
@@ -598,15 +607,16 @@ GridAuditResult MoleculeCalculation::AuditAgainst(const qcMesh::MeshParams& refe
             R.terms.push_back({eRun[t].label, eRun[t].entries, 0.0, eRun[t].E-eRef[t].E, eRun[t].E});
             R.ΔE+=eRun[t].E-eRef[t].E;
         }
+        // The run's frames, one per spatial block, both spins on it: the basis's ONE cached S and spectrum (Q1, Q6) under the run's ortho.
+        const Blocked_LASolver frames(itsBasis->GetOverlapSpectrum(), MoleculeOrtho());
         for (Spin s : SpinIrreps(StateSpin()))
         {
             size_t block=0;
             for (auto ibs : itsBasis->Iterate<BasisSet::Real_OIBS>())
             {
-                const std::unique_ptr<LASolver<double>> frame(LASolver<double>::Factory(qchem::Cholesky));
-                frame->SetBasisOverlap(itsBasis->GetOverlapSpectrum().Of<double>(SpatialIrrep(ibs->GetSymt())));   // the basis's ONE cached S and spectrum (Q1, Q6)
+                const LASolver<double>& frame=frames.Of<double>(SpatialIrrep(ibs->GetSymt()));
                 const std::string spin = s==Spin::Up ? "up" : s==Spin::Down ? "down" : "none";
-                FoldΔH(itsHam->MakeTermMatrices(ibs,s,d), hamRef->MakeTermMatrices(ibs,s,d), D[ibs->GetIrrep(s)].Ref(), 1.0, *frame, spin, block, R.terms);
+                FoldΔH(itsHam->MakeTermMatrices(ibs,s,d), hamRef->MakeTermMatrices(ibs,s,d), D[ibs->GetIrrep(s)].Ref(), 1.0, frame, spin, block, R.terms);
                 if (lMultipletsOf.size()<=block)   // a block's shells, once (the spin channels share the blocks); a SALC block is not an AO block
                 {
                     const auto* src=dynamic_cast<const BasisSet::AoLMultipletSource*>(ibs);

@@ -45,6 +45,7 @@ import qchem.PhiTablesPolicy;                    // MakeXCOrbitalTablesChooser: 
 import qchem.XCRhoPolicy;                        // RefuseGradientConsumers: the fitted-potential cell refuses GDM / the Ladder
 import qchem.PartitionPolicy;                    // PartitionForcesRefusal: Laqua's kink refuses forces and stress
 import qchem.Parallel;                         // WorkerThreads() -- half of the thread state a row must state
+import qchem.LASolver.Blocked;                 // Blocked_LASolver, OrthoChoice: the run's frames on its basis, from one choice
 import qchem.SCFCap;                           // SetupSCF / AuditSCF -- the seed's atomic solves and the pilot's re-convergence are not the run's iterations
 import qchem.Reporting;                       // report::Timed -- the facade's own setup buckets (1.1, 2026-09-06)
 import qchem.SCFRecipeReport;                        // ReportSCFRecipe: the `scf` header every facade files (V-FACADE-PARITY)
@@ -73,6 +74,11 @@ Hamiltonian::DispersionTerm PointDispersion(const SolidSetup& S, const Lattice_3
 //! The REAL-BLOCK face of a complex-run Hamiltonian, where the real-TRIM twins of MakeMatrix / MakeTermMatrices live: an UPCAST
 //! (Ham_RealBlock is a base of tHamiltonian<dcmplx>), checked at compile time, never a cast across the hierarchy.
 const Hamiltonian::Ham_RealBlock& RealBlockOf(const Hamiltonian::tHamiltonian<dcmplx>& h) {return h;}
+//! THE SOLID RUN'S ORTHO CHOICE, stated once: the deck's ortho and its truncation.  The frames on the run's basis read it here (the bands
+//! at the converged D, the adopted and audited saved blocks), never re-derived at the site; the wave function's factory joins them when it
+//! takes the run's Blocked_LASolver (stage c1 of lane B's blocked LASolver note).  \a numBands is the SCF solve's partial eigensolve (QE's
+//! nbnd), the wave function's alone: a frame that needs every eigenpair leaves it 0.
+OrthoChoice RunOrtho(const RunOptions& opts, size_t numBands=0) {return {.ortho=*opts.ortho, .tol=opts.SolverTruncation(), .numBands=numBands};}
 } //anon
 namespace {
 //! The occupation rule a stage's \a params state, as the iterator converts it: what the response's reference reads (lastOccupation).
@@ -131,7 +137,7 @@ std::optional<Hamiltonian::TermRangeAudit> AuditTermRanges(const BasisSet::Compl
 {
     namespace rpt = qchem::report;
     std::vector<Hamiltonian::WeakDirections<dcmplx>> weak;
-    const BasisSet::SpatialBlockedSpectrum& sp=bs.GetOverlapSpectrum();   // the basis's ONE cached S and its spectrum (rulings Q1, Q6)
+    const SpatialBlockedSpectrum& sp=bs.GetOverlapSpectrum();   // the basis's ONE cached S and its spectrum (rulings Q1, Q6)
     bs.ForEachBlock([&]<class U>(size_t, const BasisSet::Orbital_1E_IBS<U>* b)
         {weak.push_back(WeakDirectionsOf<U>(sp.Of<U>(SpatialIrrep(b->GetSymt())), floor));});
     const std::vector<Hamiltonian::TermRangeAudit> audit=ham.MakeTermRangeAudit(&bs, weak);
@@ -2220,7 +2226,7 @@ double SolidCalculation::AdoptSavedOrbitals(const SavedState& state, const SCFPa
         // handed the orbitals with C.  V is read off the solver as its back-transform of the identity.
         hmat_t<dcmplx> S(n);
         for (size_t i=0;i<n;i++) for (size_t j=i;j<n;j++) S(i,j)=sb.S(i,j);
-        const std::unique_ptr<LASolver<dcmplx>> frame(LASolver<dcmplx>::Factory(*opts.ortho, opts.SolverTruncation()));
+        const std::unique_ptr<LASolver<dcmplx>> frame=RunOrtho(opts).MakeSolver<dcmplx>();   // a saved block's S: no basis caches it
         frame->SetBasisOverlap(S);
         if (frame->GetOrthoDim()!=m)
             throw std::logic_error("SolidCalculation::Adopt: saved block "+std::to_string(b)+" holds "+std::to_string(m)+" orbitals on an orthonormal "
@@ -4061,7 +4067,7 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const char* 
             const SavedBlock& sb=st.blocks[channel];
             hmat_t<dcmplx> S(sb.S.rows());
             for (size_t a=0;a<S.rows();a++) for (size_t b=a;b<S.rows();b++) S(a,b)=sb.S(a,b);
-            const std::unique_ptr<LASolver<dcmplx>> frame(LASolver<dcmplx>::Factory(*opts.ortho, opts.SolverTruncation()));
+            const std::unique_ptr<LASolver<dcmplx>> frame=RunOrtho(opts).MakeSolver<dcmplx>();   // a saved block's S: no basis caches it
             frame->SetBasisOverlap(S);
             const std::string spin = s==Spin::Up ? "up" : s==Spin::Down ? "down" : "none";
             const hmat_t<dcmplx> Dp=FrameDensity(sb, S, *frame);
@@ -5326,24 +5332,30 @@ std::vector<SolidCalculation::BandBlock> SolidCalculation::DiagonaliseAtConverge
     const RunOptions& opts=itsImp->setup->opts;
     const auto at=ham.RefreshFor(&bs, itsImp->cd.get());   // every term's density state from the CONVERGED density (the +U n included)
     const std::vector<Spin> spins = itsImp->setup->Polarized() ? std::vector<Spin>{Spin::Up,Spin::Down} : std::vector<Spin>{Spin::None};
-    std::vector<BandBlock> out;
+    // ONE blocked solve: every (spin, block) H on its spatial block's solver (the basis's ONE cached S and spectrum, Q1 and Q6, under the
+    // run's ortho), the blocks threaded and bit-identical for any thread count.  Every eigenpair is solved; the caller's numBands cuts the list.
+    const Blocked_LASolver frames(bs.GetOverlapSpectrum(), RunOrtho(opts));
+    BlockedMatrix H;
+    struct Slot {Irrep irr; rvec3_t k; bool real;};
+    std::vector<Slot> order;   // the blocks in the band list's order: spins outer, basis blocks inner
     for (Spin s : spins)
         bs.ForEachBlock([&]<class U>(size_t, const BasisSet::Orbital_1E_IBS<U>* b)
         {
-            BandBlock B{.k=rvec3_t(0,0,0), .s=s, .e={}};
-            auto take=[&](const rvec_t& e)
-            {
-                const size_t n=std::min(numBands, e.size());
-                B.e.resize(n);
-                for (size_t j=0;j<n;j++) B.e[j]=e[j];
-            };
-            B.k=Symmetry::Lattice_3D::Getk(b->GetSymmetry());
-            const std::unique_ptr<LASolver<U>> las(LASolver<U>::Factory(*opts.ortho, opts.SolverTruncation()));
-            las->SetBasisOverlap(bs.GetOverlapSpectrum().template Of<U>(SpatialIrrep(b->GetSymt())));   // the basis's ONE cached S and spectrum (Q1, Q6)
-            auto [C,e]=las->Solve(at.MakeMatrix(b, s));
-            take(e);
-            out.push_back(std::move(B));
+            const Irrep irr=b->GetIrrep(s);
+            H.Of<U>()[irr]=at.MakeMatrix(b, s);
+            order.push_back({irr, Symmetry::Lattice_3D::Getk(b->GetSymmetry()), std::is_same_v<U,double>});
         });
+    const BlockedEigen E=frames.Solve(H);
+    std::vector<BandBlock> out;
+    for (const auto& [irr, k, real] : order)
+    {
+        const rvec_t& e=real ? E.Of<double>(irr).e : E.Of<dcmplx>(irr).e;
+        BandBlock B{.k=k, .s=irr.ms, .e={}};
+        const size_t n=std::min(numBands, e.size());
+        B.e.resize(n);
+        for (size_t j=0;j<n;j++) B.e[j]=e[j];
+        out.push_back(std::move(B));
+    }
     return out;
 }
 

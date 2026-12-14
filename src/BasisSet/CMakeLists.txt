@@ -38,7 +38,6 @@ target_sources(qcBasisSet PUBLIC FILE_SET all_my_modules TYPE CXX_MODULES FILES
     IrrepFold.C                           # irrep blocks of one parent folding into one real-space pass, + the FoldPlan (D-KFOLDABLE-CAST, lane B 2026-12-04)
     PointCoulomb.C                        # a block's point-charge Coulomb integrals (ij|δ_g) (the δ-projection Hartree; lane S 2026-11-25)
   BasisSet.C
-  BlockedSpectrum.C                     # each block's overlap spectrum beside S (BasisSet stage 3b, user ruling Q6 2026-12-13)
   Conditioning.C                        # the basis conditioning report, one phase on every facade (pin 7)
   GridResolution.C                      # 'how fine and how far must a grid over me reach' -- the grid builders' query (V-BS-RASTER; 2026-11-02)
   AoLMultipletSource.C                  # 'I am built from atom-centred shells' (+U manifolds, SALC induction; 2026-09-19)

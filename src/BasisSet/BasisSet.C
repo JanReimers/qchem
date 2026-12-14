@@ -351,7 +351,7 @@ export import qchem.Structure;
 export import qchem.Symmetry;
 export import qchem.Symmetry.Imposition;   // SymmetryImposition -- what the basis was built under (GetImposition, S3)
 export import qchem.Symmetry.BlockedMatrix;  // SpatialBlockedMatrix -- the whole-basis S, T, V (rulings Q1/Q2/Q5 2026-12-13)
-export import qchem.BasisSet.BlockedSpectrum;   // SpatialBlockedSpectrum -- each block's S eigendecomposition (ruling Q6 2026-12-13)
+export import qchem.LASolver.BlockedSpectrum;   // SpatialBlockedSpectrum -- each block's S eigendecomposition (ruling Q6 2026-12-13); in qcLASolver beside Blocked_LASolver (ruling Q3 2026-12-14)
 
 import qchem.Iterators;
 export import qchem.Streamable;
