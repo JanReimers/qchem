@@ -34,6 +34,7 @@ import qchem.BasisUsageHistory;   // policy::BasisUsageHistory: the basis-usage 
 import qchem.Lattice_3D;
 import qchem.UnitCell;
 import qchem.BasisSet.Gaussian.Point.Factory;   // BasisSetData::SIPP_SR
+import qchem.Parallel;            // ScopedWorkerThreads (the blocked step's thread-count gate)
 
 using namespace qchem;
 using StructureData::GetMolecule;
@@ -1256,4 +1257,34 @@ TEST(CalculationFacade, TheBasisUsageHistoryKeepsEveryNthRowPlusTheLastPastItsCa
     ASSERT_TRUE(doc.contains("policy"));
     bool reported=false; for (const auto& p : doc["policy"]) reported|=p["name"]=="BasisUsageHistory";
     EXPECT_TRUE(reported) << "the policy reports itself when it fires";
+}
+
+// THE BLOCKED STEP IS BIT-IDENTICAL AT ANY THREAD COUNT (lane B stage c2).  The next-orbitals step diagonalises every block's F' in ONE
+// Blocked_LASolver::SolveOrtho, threaded over blocks with each block in its own slot.  Water C2v, polarized HF, imposed symmetry: 4 irreps
+// x 2 spins = 8 blocks, so at 4 workers the blocked solve (and the Fock loop before it) really does run threaded.  Every iterate's energy
+// and [F,D], and the iteration count, must be the serial run's to the BIT: a reduction whose order followed the threads would show here.
+TEST(BlockedSCFStep, ASymmetryBlockedPolarizedRunIsBitIdenticalAtOneAndFourThreads)
+{
+    struct Trace {std::vector<double> E, FD; double Etot=0;};
+    auto runAt=[](int threads)
+    {
+        const ScopedWorkerThreads scope(threads);
+        Trace t;
+        auto calc=MoleculeCalculation::Prepare(MoleculeSetup::Resolve(GetMolecule("H2O"),
+                      {.spin=SpinGroup::Polarized, .model=Model::HF, .imposeSymmetry=true, .molecule={.basis="dzvp"}}),
+                      [&t](const SCFIterator::IterationRow& r){ t.E.push_back(r.ValueOf("Etotal")); t.FD.push_back(r.ValueOf("[F,D]")); }).TakeValue();
+        (void)calc->Converge();
+        EXPECT_TRUE(calc->IsConverged()) << threads << " threads";
+        t.Etot=calc->Energy();
+        return t;
+    };
+    const Trace serial=runAt(1), threaded=runAt(4);
+    ASSERT_GT(serial.E.size(), 2u) << "an SCF of several steps";
+    ASSERT_EQ(threaded.E.size(), serial.E.size()) << "the iteration count";
+    for (size_t i=0;i<serial.E.size();i++)
+    {
+        EXPECT_EQ(std::bit_cast<std::uint64_t>(threaded.E [i]), std::bit_cast<std::uint64_t>(serial.E [i])) << "iterate " << i << " E";
+        EXPECT_EQ(std::bit_cast<std::uint64_t>(threaded.FD[i]), std::bit_cast<std::uint64_t>(serial.FD[i])) << "iterate " << i << " [F,D]";
+    }
+    EXPECT_EQ(std::bit_cast<std::uint64_t>(threaded.Etot), std::bit_cast<std::uint64_t>(serial.Etot));
 }

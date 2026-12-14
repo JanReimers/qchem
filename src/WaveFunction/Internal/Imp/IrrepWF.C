@@ -118,12 +118,23 @@ template void tIrrepWF<double>::CalculateH<dcmplx>(const qchem::Hamiltonian::tHa
 //
 //  This function will create unoccupied orbtials.
 //
-template <class T> void tIrrepWF<T>::DoSCFIteration()
+// THE BLOCKED STEP (stage c2): the accelerator's NextOrbitals, with the diagonalisation done by the composite for every block at once:
+// DIIS extrapolates F' and the composite diagonalizes it; a direct minimizer (GDM) rotates the current orbitals along the Grassmann manifold.
+template <class T> std::optional<hmat_t<T>> tIrrepWF<T>::DiagonalisingFock()
+{
+    return itsAccelerator->DiagonalisingFock();
+}
+template <class T> void tIrrepWF<T>::TakeDiagonalised(const EigenBlock<T>& b)
 {
     assert(itsOrbitals);
-    // The accelerator returns the next orbitals: DIIS extrapolates F' and diagonalizes;
-    // a direct minimizer (GDM) rotates the current orbitals along the Grassmann manifold.
-    auto [U,Up,e]=itsAccelerator->NextOrbitals();
+    const typename LASolver<T>::UUd_t t{b.C, b.Cprime, b.e};
+    itsAccelerator->AdoptDiagonalised(t);
+    itsOrbitals->UpdateOrbitals(std::get<0>(t), std::get<1>(t), std::get<2>(t));
+}
+template <class T> void tIrrepWF<T>::SelfStep()
+{
+    assert(itsOrbitals);
+    auto [U,Up,e]=itsAccelerator->SelfStep();
     itsOrbitals->UpdateOrbitals(U,Up,e);
 }
 

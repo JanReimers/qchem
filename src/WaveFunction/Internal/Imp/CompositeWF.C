@@ -269,7 +269,27 @@ template <class T> void tCompositeWF<T>::DoSCFIteration(tHamiltonian<T>& ham,con
         itsAccelerator->CalculateProjections();
     }
     qchem::report::Phase censusPhase("orbitals"); qchem::report::Timed timed("scf: next orbitals (extrapolate + DIAGONALIZE)");
-    for (auto& w:itsIWFs) std::visit([](const auto& p){p->DoSCFIteration();}, w);
+    // THE BLOCKED STEP (lane B stage c2; user rulings Q1-Q5 2026-12-14): every block's accelerator hands over the F' it wants diagonalised
+    // (DIIS its extrapolation, Null its F', GDM a seed or forced step), ONE SolveOrtho on the run's frames diagonalises them all --
+    // threaded over blocks, each into its own slot, so bit-identical at any thread count -- and each block adopts its own solution.  A
+    // block that steps itself (GDM's geodesic) does so after.  Block by block this is exactly NextOrbitals: the children are independent.
+    BlockedMatrix Fp;
+    std::vector<bool> selfStep(itsIWFs.size(), false);
+    for (size_t c=0;c<itsIWFs.size();c++)
+        std::visit([&](const auto& p)
+        {
+            using U=typename std::decay_t<decltype(*p)>::scalar_t;
+            if (auto F=p->DiagonalisingFock()) Fp.template Of<U>()[p->GetIrrep()]=std::move(*F);
+            else selfStep[c]=true;
+        }, itsIWFs[c]);
+    const BlockedEigen E=itsFrames.SolveOrtho(Fp);
+    for (size_t c=0;c<itsIWFs.size();c++)
+        std::visit([&](const auto& p)
+        {
+            using U=typename std::decay_t<decltype(*p)>::scalar_t;
+            if (selfStep[c]) p->SelfStep();
+            else             p->TakeDiagonalised(E.template Of<U>(p->GetIrrep()));
+        }, itsIWFs[c]);
 }
 
 // Iteration-0 seed: build the Fock from \a seed, diagonalize, fill, and hand back the first real density.

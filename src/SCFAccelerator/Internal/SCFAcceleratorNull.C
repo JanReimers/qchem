@@ -27,6 +27,7 @@ public:
     //! 2-cycle could never be damped).
     virtual void UseFD(const hmat_t<T>& F, const hmat_t<T>& DPrime) override;
     virtual typename LASolver<T>::UUd_t NextOrbitals() override;
+    virtual std::optional<hmat_t<T>> DiagonalisingFock() override {return itsFPrime;}   //!< the plain F' (the blocked step)
     virtual double GetError() const override {return itsEn;}
 private:
     const LASolver<T>*   itsLASolver; //Knows the ortho transform

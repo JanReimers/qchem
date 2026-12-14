@@ -147,17 +147,26 @@ template <class T> void tSCFIrrepAcceleratorGDM<T>::UseFD(const hmat_t<T>& F, co
 
 template <class T> typename LASolver<T>::UUd_t tSCFIrrepAcceleratorGDM<T>::NextOrbitals()
 {
-    if (!ComputeStep())   // seed / diagonalize case
+    if (const auto F=DiagonalisingFock())        // seed / diagonalize case
     {
-        auto t   = itsLASolver->SolveOrtho(itsFp);
-        itsCp    = std::get<1>(t);               // orthonormal-basis orbitals (n x n)
-        itsHaveC = true;
-        itsHavePrev = false;                     // restart CG after any diagonalizing step
-        itsForceDiag = false;                    // the forced diagonalize has now HAPPENED: re-arm the geodesic
-        itsTrust = itsParams.Trust;              // and give the fresh direction the full trust radius back
+        auto t = itsLASolver->SolveOrtho(*F);
+        AdoptDiagonalised(t);
         return t;
     }
-    return OrbitalsAt(1.0,true);                 // take the full (diagonal-model) step and commit
+    return SelfStep();                           // take the full (diagonal-model) step and commit
+}
+template <class T> std::optional<hmat_t<T>> tSCFIrrepAcceleratorGDM<T>::DiagonalisingFock()
+{
+    if (ComputeStep()) return std::nullopt;      // a geodesic (or a passive block's own step): SelfStep takes it
+    return itsFp;
+}
+template <class T> void tSCFIrrepAcceleratorGDM<T>::AdoptDiagonalised(const typename LASolver<T>::UUd_t& t)
+{
+    itsCp    = std::get<1>(t);                   // orthonormal-basis orbitals (n x n)
+    itsHaveC = true;
+    itsHavePrev = false;                         // restart CG after any diagonalizing step
+    itsForceDiag = false;                        // the forced diagonalize has now HAPPENED: re-arm the geodesic
+    itsTrust = itsParams.Trust;                  // and give the fresh direction the full trust radius back
 }
 
 // Compute the search direction and geodesic for the current Fock, WITHOUT moving the

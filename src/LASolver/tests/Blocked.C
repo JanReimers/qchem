@@ -137,3 +137,21 @@ TEST(Blocked_LASolver, SolveIsBitIdenticalAtAnyThreadCount)
         EXPECT_TRUE(SameBits(serial.Of<dcmplx>(irr).e, threaded.Of<dcmplx>(irr).e)) << irr.Label();
     }
 }
+// ...and so is SolveOrtho, the call the SCF's next-orbitals step makes (stage c2): U, U' and e, every block.
+TEST(Blocked_LASolver, SolveOrthoIsBitIdenticalAtAnyThreadCount)
+{
+    const std::vector<std::pair<int,size_t>> blocks{{0,6},{1,5},{2,6},{3,4}};
+    const Blocked_LASolver bls(Spectrum<dcmplx>(blocks), OrthoChoice{.ortho=Eigen});
+    BlockedMatrix Fp;
+    for (const auto& [l,n] : blocks) for (Spin s : {Spin::Up, Spin::Down})
+        Fp.Of<dcmplx>()[Irrep(s, Y(l))]=Hamiltonian<dcmplx>(n, double(l)+(s==Spin::Up ? 0.0 : 0.25));
+    auto solveAt=[&](int threads){ ScopedWorkerThreads scope(threads); return bls.SolveOrtho(Fp); };
+    const BlockedEigen serial=solveAt(1), threaded=solveAt(4);
+    ASSERT_EQ(serial.size(), 2*blocks.size());
+    for (const Irrep& irr : serial.Irreps<dcmplx>())
+    {
+        EXPECT_TRUE(SameBits(serial.Of<dcmplx>(irr).C,      threaded.Of<dcmplx>(irr).C))      << irr.Label();
+        EXPECT_TRUE(SameBits(serial.Of<dcmplx>(irr).Cprime, threaded.Of<dcmplx>(irr).Cprime)) << irr.Label();
+        EXPECT_TRUE(SameBits(serial.Of<dcmplx>(irr).e,      threaded.Of<dcmplx>(irr).e))      << irr.Label();
+    }
+}
