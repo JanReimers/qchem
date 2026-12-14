@@ -40,10 +40,9 @@ namespace PG = ::qchem::BasisSet::Gaussian::PG_Cart;
 using SCFIter = qchem::SCFIterator::tSCFIterator<double>;   // the plain trace layout (TraceColumns unstated, V1.27)
 
 namespace {
-//! THE MOLECULAR RUN'S ORTHO CHOICE (Auto: no molecular deck key states one).  The mesh audit's frames read it here; they used plain
-//! Cholesky until 2026-12-14, another frame than the SCF's wherever Auto drops a near-null overlap mode.  The wave function's factory
-//! (still stating Auto by hand) joins them when it takes the run's Blocked_LASolver (stage c1 of lane B's blocked LASolver note; user
-//! ruling Q4 2026-12-14: the calculation builds the run's solver and owns it).
+//! THE MOLECULAR RUN'S ORTHO CHOICE (Auto: no molecular deck key states one), stated once: the run's frames (\c itsFrames) are built on
+//! it, and every wave function and the mesh audit solve on them (user ruling Q4 2026-12-14: the calculation builds the run's solver and
+//! owns it).  The mesh audit used plain Cholesky until 2026-12-14, another frame than the SCF's wherever Auto drops a near-null mode.
 OrthoChoice MoleculeOrtho() {return {.ortho=Auto};}
 } //anon
 
@@ -242,6 +241,11 @@ void MoleculeCalculation::BuildGraph()
         // at are freed by these resets, which is exactly when `delete itsScf` used to free them.
         delete itsScf; itsScf = nullptr;
         itsHam.reset(ham);
+        if (!itsFrames)   // once per point: the run's solvers on its basis, lent to every wave function (ruling Q4; stage c1)
+        {
+            itsFrames=std::make_unique<const Blocked_LASolver>(itsBasis->GetOverlapSpectrum(), MoleculeOrtho());
+            if (itsFrames->DroppedModes()>0) { qchem::report::Scope ortho("ortho"); itsFrames->ReportConditioning(); }   // conditioning, ONCE
+        }
         itsAccel.reset(accel);
         if (itsCarry && itsCarry->moved) itsCarry=std::make_unique<const Carry>(CarryOntoThisBasis(*itsCarry));   // a session step
         SeededIterator(itsCarry && itsCarryExact);   // the exact-resume Pulay policy's first-stage bit
@@ -250,7 +254,7 @@ void MoleculeCalculation::BuildGraph()
         FileSeed(!itsCarry ? "Guess" : itsCarryExact ? "ExactResume" : "WorkingDensity", itsCarry && itsRestartedFrom.has_value());
         if (!itsCarry)
         {
-            itsScf = new SCFIter(itsBasis, itsEC, itsHam.get(), itsAccel.get(), std::unique_ptr<qchem::WaveFunction::tSCFWaveFunction<double>>(qchem::WaveFunction::Factory(itsHam.get(), itsBasis, itsEC, itsAccel.get(), itsSetup->densityMaker, qchem::Auto, 0.0, 0)), itsSetup->densityMaker,
+            itsScf = new SCFIter(itsBasis, itsEC, itsHam.get(), itsAccel.get(), std::unique_ptr<qchem::WaveFunction::tSCFWaveFunction<double>>(qchem::WaveFunction::Factory(itsHam.get(), itsBasis, itsEC, itsAccel.get(), itsSetup->densityMaker, *itsFrames)), itsSetup->densityMaker,
                                  seed, itsStructure.get(), itsSetup->quadratureMesh, itsMeshMaker, itsSetup->seedKey,
                                  SeedSibling(itsStructure, itsSetup->pp, itsSetup->quadratureMesh, itsMeshMaker, itsBasis, itsNuclear));   // an HF SAD seed's sibling: the run's mesh and model
             // The fit's error BEFORE the SCF (warn and run): on D0, the seed's first matrix density (the iteration-0 Fock's fill).
@@ -261,7 +265,7 @@ void MoleculeCalculation::BuildGraph()
         {
             // THE CARRY (a MoleculeSession step, or a restored state): the D, block for block, onto THIS point's basis -- a
             // WorkingDensity of the moved Hamiltonian, or an EXACT RESUME of a state saved by this very run, consumed here once.
-            itsScf = new SCFIter(itsBasis, itsEC, itsHam.get(), itsAccel.get(), std::unique_ptr<qchem::WaveFunction::tSCFWaveFunction<double>>(qchem::WaveFunction::Factory(itsHam.get(), itsBasis, itsEC, itsAccel.get(), itsSetup->densityMaker, qchem::Auto, 0.0, 0)),
+            itsScf = new SCFIter(itsBasis, itsEC, itsHam.get(), itsAccel.get(), std::unique_ptr<qchem::WaveFunction::tSCFWaveFunction<double>>(qchem::WaveFunction::Factory(itsHam.get(), itsBasis, itsEC, itsAccel.get(), itsSetup->densityMaker, *itsFrames)),
                                  MakeCarriedDensity(*itsCarry).release(), itsStructure.get(),
                                  itsCarryExact ? qchem::SCFIterator::SeedRole::ExactResume
                                                                  : qchem::SCFIterator::SeedRole::WorkingDensity);
@@ -607,8 +611,9 @@ GridAuditResult MoleculeCalculation::AuditAgainst(const qcMesh::MeshParams& refe
             R.terms.push_back({eRun[t].label, eRun[t].entries, 0.0, eRun[t].E-eRef[t].E, eRun[t].E});
             R.ΔE+=eRun[t].E-eRef[t].E;
         }
-        // The run's frames, one per spatial block, both spins on it: the basis's ONE cached S and spectrum (Q1, Q6) under the run's ortho.
-        const Blocked_LASolver frames(itsBasis->GetOverlapSpectrum(), MoleculeOrtho());
+        // The run's frames, one per spatial block, both spins on it: the solvers the SCF's wave function solved on (ruling Q4; stage c1).
+        if (!itsFrames) throw std::logic_error("MeshAudit: no run frames (the audit runs after a Converge)");
+        const Blocked_LASolver& frames=*itsFrames;
         for (Spin s : SpinIrreps(StateSpin()))
         {
             size_t block=0;

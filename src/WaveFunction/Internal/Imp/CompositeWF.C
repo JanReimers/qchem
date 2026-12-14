@@ -35,14 +35,12 @@ using SCFAccelerators::tSCFIrrepAccelerator;
 
 template <class T> tCompositeWF<T>::tCompositeWF(const tbs_t<T>* bs,const ElectronConfiguration* ec,SpinGroup g,
                                                  SCFAccelerator* acc, const ChargeDensity::DensityMaker& maker,
-                                                 qchem::Ortho basisOrtho, double basisOrthoTol, size_t numBands )
+                                                 const Blocked_LASolver& frames)
     : itsBS(bs)
     , itsMaker(maker)
     , itsEC(ec)
     , itsSpinGroup(g)
-    , itsBasisOrtho(basisOrtho)
-    , itsBasisOrthoTol(basisOrthoTol)
-    , itsNumBands(numBands)
+    , itsFrames(frames)
     , itsPartition(ec->GetPartition())
     , itsAccelerator(acc)
 {
@@ -160,19 +158,19 @@ template <class T> void tCompositeWF<T>::MakeIrrepWFs(Spin s)
 template <class T> template <class U> void tCompositeWF<T>::MakeOneIrrepWF(const tobs_t<U>* b, Spin s)
 {
     {
-        // The block's spectrum: a share of the basis's ONE cached S (tBasisSet::GetOverlap, user ruling Q1 2026-12-13) and its
-        // eigendecomposition, built once (GetOverlapSpectrum, Q6): the LASolver, the block's wave function and every density its orbitals
-        // make read the same S storage, and the solver reads the spectrum the conditioning report already built.
-        const ReadOnly<hmat_t<U>> Sh = itsBS->GetOverlap().template Of<U>()[SpatialIrrep(b->GetSymt())];
-        const OverlapSpectrum<U>& spectrum = itsBS->GetOverlapSpectrum().template Of<U>(SpatialIrrep(b->GetSymt()));
-        LASolver<U>* lasb=LASolver<U>::Factory(itsBasisOrtho, itsBasisOrthoTol, itsNumBands);
+        // The block's S: a share of the basis's ONE cached S (tBasisSet::GetOverlap, user ruling Q1 2026-12-13), which the block's wave
+        // function and every density its orbitals make read.  Its solver is the RUN's, one per spatial block, both spins on it (stage c1).
+        const SpatialIrrep g(b->GetSymt());
+        const ReadOnly<hmat_t<U>> Sh = itsBS->GetOverlap().template Of<U>()[g];
+        const LASolver<U>& las = itsFrames.template Of<U>(g);   // THROWS if the frames hold no such block (another basis's frames)
+        if (itsFrames.Spectrum().template Of<U>(g).size()!=b->GetNumFunctions())
+            throw std::logic_error("tCompositeWF: the run's frames for block "+g.Label()+" are "+std::to_string(itsFrames.Spectrum().template Of<U>(g).size())
+                                   +" square, the block has "+std::to_string(b->GetNumFunctions())+" functions: frames built on another basis");
         Irrep qns(b->GetIrrep(s));
 
-        lasb->SetBasisOverlap(spectrum);
+        tSCFIrrepAccelerator<U>* acc=itsAccelerator->Create(&las,qns,itsEC->PrescribedBlockN(qns));   // §6 typed Create (the block's own count)
 
-        tSCFIrrepAccelerator<U>* acc=itsAccelerator->Create(lasb,qns,itsEC->PrescribedBlockN(qns));   // §6 typed Create (the block's own count)
-
-        std::unique_ptr<tIrrepWF<U>> wf(new tIrrepWF<U>(b,Sh,lasb,qns,acc,itsMaker));
+        std::unique_ptr<tIrrepWF<U>> wf(new tIrrepWF<U>(b,Sh,las,qns,acc,itsMaker));
         itsQNWFs[qns]=iwf_ref_t(wf.get());
         itsSpinWFs[s].push_back(iwf_ref_t(wf.get()));
         itsIWFs.push_back(iwf_child_t(std::move(wf))); //Do the move last. wf is invalid after the move.

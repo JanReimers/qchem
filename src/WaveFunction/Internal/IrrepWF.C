@@ -33,7 +33,8 @@ template <class T> class tIrrepWF
 {
 public:
     //! \a S: the block's overlap, a share of the basis's one cached S (\c tBasisSet::GetOverlap, user ruling Q1 2026-12-13).
-    tIrrepWF(const tobs_t<T>*, ReadOnly<hmat_t<T>> S, LASolver<T>*, const Irrep& ,tSCFIrrepAccelerator<T>*, const ChargeDensity::DensityMaker& maker);
+    //! \a las: the block's solver, BORROWED from the run's Blocked_LASolver (stage c1: the spin children of one spatial block share it).
+    tIrrepWF(const tobs_t<T>*, ReadOnly<hmat_t<T>> S, const LASolver<T>& las, const Irrep& ,tSCFIrrepAccelerator<T>*, const ChargeDensity::DensityMaker& maker);
     ~tIrrepWF();
 
     //! Read this block's Fock from the Hamiltonian AT the iteration's density (OOD V1.41) and feed (F, D') to the
@@ -83,7 +84,7 @@ public:
 
     const tobs_t<T>*         itsBasisSet;
     ReadOnly<hmat_t<T>>      itsS;        //!< the block's overlap (a share of the basis's one cached S)
-    LASolver<T>*             itsLASolver;
+    const LASolver<T>&       itsLASolver; //!< borrowed: the run's solver for this spatial block
     TOrbitals<T>*            itsOrbitals; //Owned
     Irrep                    itsIrrep;
     EnergyLevels             itsELevels;

@@ -74,10 +74,10 @@ Hamiltonian::DispersionTerm PointDispersion(const SolidSetup& S, const Lattice_3
 //! The REAL-BLOCK face of a complex-run Hamiltonian, where the real-TRIM twins of MakeMatrix / MakeTermMatrices live: an UPCAST
 //! (Ham_RealBlock is a base of tHamiltonian<dcmplx>), checked at compile time, never a cast across the hierarchy.
 const Hamiltonian::Ham_RealBlock& RealBlockOf(const Hamiltonian::tHamiltonian<dcmplx>& h) {return h;}
-//! THE SOLID RUN'S ORTHO CHOICE, stated once: the deck's ortho and its truncation.  The frames on the run's basis read it here (the bands
-//! at the converged D, the adopted and audited saved blocks), never re-derived at the site; the wave function's factory joins them when it
-//! takes the run's Blocked_LASolver (stage c1 of lane B's blocked LASolver note).  \a numBands is the SCF solve's partial eigensolve (QE's
-//! nbnd), the wave function's alone: a frame that needs every eigenpair leaves it 0.
+//! THE SOLID RUN'S ORTHO CHOICE, stated once: the deck's ortho and its truncation.  Every frame on the run's basis reads it here, never
+//! re-derived at the site: the run's solvers (\c Imp::Frames, lent to every wave function), the bands at the converged D, the adopted and
+//! audited saved blocks.  \a numBands is the SCF solve's partial eigensolve (QE's nbnd), the wave function's alone: a frame that needs
+//! every eigenpair leaves it 0.
 OrthoChoice RunOrtho(const RunOptions& opts, size_t numBands=0) {return {.ortho=*opts.ortho, .tol=opts.SolverTruncation(), .numBands=numBands};}
 } //anon
 namespace {
@@ -250,6 +250,22 @@ struct SolidCalculation::Imp
     Observer                                    onIteration;
     std::shared_ptr<const Structure>            st;
     std::unique_ptr<BasisSet::Complex_BS>       bs;
+    //! THE RUN'S SOLVERS on \c bs, one per spatial block, both spins on each (user ruling Q4 2026-12-14: "calculation builds it and owns
+    //! it"; lane B stage c1), under the run's ortho choice (\c RunOrtho with the SCF's partial eigensolve).  Built once per basis, by
+    //! \c Frames(), and lent to every wave function the schedule builds (each anneal stage's included).  Declared AFTER \c bs and BEFORE
+    //! \c scf: it outlives every iterator (whose wave function borrows it) and dies before the basis; reset with the basis.
+    std::unique_ptr<const Blocked_LASolver>     frames;
+    //! The run's solvers, built on the first ask from \c bs and the setup's ortho (a pure function of the basis and the options, which a
+    //! basis change resets): the conditioning is reported once, here, when a frame drops near-null modes.
+    const Blocked_LASolver& Frames()
+    {
+        if (!frames)
+        {
+            frames=std::make_unique<const Blocked_LASolver>(bs->GetOverlapSpectrum(), RunOrtho(setup->opts, setup->opts.solid.numBands));
+            if (frames->DroppedModes()>0) { qchem::report::Scope ortho("ortho"); frames->ReportConditioning(); }
+        }
+        return *frames;
+    }
     //! The run's ONE Coulomb fit on \c bs (doc/IntegralCacheOwnershipPlan.md S2b, the molecular facade's twin): the Hartree term of the
     //! first Hamiltonian on this basis fills it, any later BuildRun on the same basis reads it (today a schedule keeps ONE Hamiltonian,
     //! so that is rare).  Reset with the basis (BuildPoint).
@@ -844,7 +860,7 @@ void SolidCalculation::BuildPoint(std::shared_ptr<const SolidSetup> setup, const
     if (S.planeWave)
     {
         qchem::report::Timed timed("setup: PW basis build");
-        itsImp->bs.reset(L3::Factory(L3::Type::PW, lat, opts.solid.planeWaveEcut, S.spins));   // {} unless a magnetic imposition
+        itsImp->frames.reset(); itsImp->bs.reset(L3::Factory(L3::Type::PW, lat, opts.solid.planeWaveEcut, S.spins));   // {} unless a magnetic imposition
         itsImp->meshMaker=MakeMeshMaker(lat.GetUnitCell());
         itsImp->symmetry =std::make_shared<const qcMesh::NoSymmetry>();
         std::cout<<"["<<Tag()<<" run] plane-wave orbital basis: Ecut "<<opts.solid.planeWaveEcut<<" Ha, "
@@ -883,7 +899,7 @@ void SolidCalculation::BuildPoint(std::shared_ptr<const SolidSetup> setup, const
             }
         itsImp->meshMaker =MakeMeshMaker(lat.GetUnitCell());
         itsImp->symmetry  =p.imposition;
-        itsImp->bs.reset(L3::GPWFactory(lat, mol, itsImp->meshMaker, p));
+        itsImp->frames.reset(); itsImp->bs.reset(L3::GPWFactory(lat, mol, itsImp->meshMaker, p));
         itsImp->gpwParams=p;   // the RESOLVED recipe (imposition, ladder, screener, rung feed): a band path's basis is this one over other k
     }
     itsImp->coulombFit={};   // a new basis: its Coulomb fit is built afresh by the first Hamiltonian on it
@@ -1211,7 +1227,7 @@ void SolidCalculation::BuildRun(std::unique_ptr<qchem::ChargeDensity::ρ> seed, 
                 const Lattice_3D latCopy=*itsImp->lat;
                 const auto mol=itsImp->mol;
                 itsImp->spin.reset(); itsImp->scf.reset(); itsImp->accel.reset(); itsImp->cd.reset(); itsImp->ham.reset(); itsImp->hubbardHandle.reset(); itsImp->ec.reset();
-                itsImp->bs.reset();
+                itsImp->frames.reset(); itsImp->bs.reset();
                 BuildPoint(std::move(sized), latCopy, mol);
                 return BuildRun(std::move(seed), params, accel, recipe, restored, exactResume, adopt);
             }
@@ -1276,7 +1292,7 @@ void SolidCalculation::BuildRun(std::unique_ptr<qchem::ChargeDensity::ρ> seed, 
         qchem::report::Timed timed("setup: seed + ortho (iterator ctor)");
         itsImp->scf = std::make_unique<qchem::SCFIterator::SolidSCFIterator>(
             itsImp->bs.get(), itsImp->ec.get(), itsImp->ham.get(), itsImp->accel.get(),
-            std::unique_ptr<qchem::WaveFunction::tSCFWaveFunction<dcmplx>>(qchem::WaveFunction::Factory(itsImp->ham.get(), itsImp->bs.get(), itsImp->ec.get(), itsImp->accel.get(), itsImp->setup->densityMaker, *opts.ortho, opts.SolverTruncation(), opts.solid.numBands)),   // the WF on the setup's density maker (group E)
+            std::unique_ptr<qchem::WaveFunction::tSCFWaveFunction<dcmplx>>(qchem::WaveFunction::Factory(itsImp->ham.get(), itsImp->bs.get(), itsImp->ec.get(), itsImp->accel.get(), itsImp->setup->densityMaker, itsImp->Frames())),   // the WF on the setup's density maker (group E)
             itsImp->lat->GetUnitCell(), itsImp->setup->policy.MixRhoM(), itsImp->setup->firstIterateFloor, seed.release(), seedRole);   // the iterator consumes the seed in Init
         itsImp->scf->SetTraceColumns(SolidTraceColumns());
     }
@@ -1606,11 +1622,11 @@ void SolidCalculation::BuildStage(const std::string& why, SCFAccelerators::Type 
     itsImp->scf = carried
         ? std::make_unique<qchem::SCFIterator::SolidSCFIterator>(
               itsImp->bs.get(), itsImp->ec.get(), itsImp->ham.get(), itsImp->accel.get(),
-              std::unique_ptr<qchem::WaveFunction::tSCFWaveFunction<dcmplx>>(qchem::WaveFunction::Factory(itsImp->ham.get(), itsImp->bs.get(), itsImp->ec.get(), itsImp->accel.get(), itsImp->setup->densityMaker, *itsImp->setup->opts.ortho, itsImp->setup->opts.SolverTruncation(), itsImp->setup->opts.solid.numBands)),
+              std::unique_ptr<qchem::WaveFunction::tSCFWaveFunction<dcmplx>>(qchem::WaveFunction::Factory(itsImp->ham.get(), itsImp->bs.get(), itsImp->ec.get(), itsImp->accel.get(), itsImp->setup->densityMaker, itsImp->Frames())),
               itsImp->lat->GetUnitCell(), itsImp->setup->policy.MixRhoM(), itsImp->setup->firstIterateFloor, carried.release(), qchem::SCFIterator::SeedRole::WorkingDensity)
         : std::make_unique<qchem::SCFIterator::SolidSCFIterator>(
               itsImp->bs.get(), itsImp->ec.get(), itsImp->ham.get(), itsImp->accel.get(),
-              std::unique_ptr<qchem::WaveFunction::tSCFWaveFunction<dcmplx>>(qchem::WaveFunction::Factory(itsImp->ham.get(), itsImp->bs.get(), itsImp->ec.get(), itsImp->accel.get(), itsImp->setup->densityMaker, *itsImp->setup->opts.ortho, itsImp->setup->opts.SolverTruncation(), itsImp->setup->opts.solid.numBands)), itsImp->setup->densityMaker,
+              std::unique_ptr<qchem::WaveFunction::tSCFWaveFunction<dcmplx>>(qchem::WaveFunction::Factory(itsImp->ham.get(), itsImp->bs.get(), itsImp->ec.get(), itsImp->accel.get(), itsImp->setup->densityMaker, itsImp->Frames())), itsImp->setup->densityMaker,
               itsImp->lat->GetUnitCell(), itsImp->setup->policy.MixRhoM(), itsImp->setup->firstIterateFloor, itsImp->setup->opts.seed);
     itsImp->scf->SetTraceColumns(SolidTraceColumns());
     SeededIterator(false);   // a fresh stage is never an exact resume
@@ -1817,7 +1833,7 @@ bool SolidCalculation::RunStage(const SCFParams& params)
         const auto mol=itsImp->mol;
         const SCFAccelerators::Type asked=itsImp->stageAccelAsked;
         itsImp->spin.reset(); itsImp->scf.reset(); itsImp->accel.reset(); itsImp->cd.reset(); itsImp->ham.reset(); itsImp->hubbardHandle.reset(); itsImp->ec.reset();
-        itsImp->bs.reset();
+        itsImp->frames.reset(); itsImp->bs.reset();
         itsImp->RetireXCPoints();   // the point sets no build used this round (a climbed-away mesh, its old rungs) are freed now
         BuildPoint(std::move(sized), lat, mol);
         BuildRun(nullptr, own, asked, itsImp->stageRecipe, /*restored*/false, /*exactResume*/false);
@@ -3612,7 +3628,7 @@ void SolidCalculation::CalibrateRasters(const SCFParams& params)
         if (asked==SCFAccelerators::Type::Auto && params.SmearingkT==0.0) asked=SCFAccelerators::Type::Ladder;
         fixedD.run.reset();   // a density on the basis about to be dropped
         itsImp->spin.reset(); itsImp->scf.reset(); itsImp->accel.reset(); itsImp->cd.reset(); itsImp->ham.reset(); itsImp->hubbardHandle.reset(); itsImp->ec.reset();
-        itsImp->bs.reset();
+        itsImp->frames.reset(); itsImp->bs.reset();
         BuildPoint(std::move(sized), lat, mol);
         const SpinGroup g=itsImp->setup->Polarized() ? SpinGroup::Polarized : SpinGroup::UnPolarized;
         auto cd=RestoreDensity(st, *itsImp->bs, g, itsImp->setup->densityMaker);

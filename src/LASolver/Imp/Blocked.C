@@ -3,6 +3,7 @@ module qchem.LASolver.Blocked;
 import std.compat;
 import qchem.Parallel;   // OuterFor: every block writes only its own slot, so the answer is bit-identical for any thread count
 import qchem.Blaze;
+import qchem.Reporting;   // ReportConditioning: cursor-relative fields, the caller's scope
 
 namespace qchem
 {
@@ -108,6 +109,63 @@ BlockedMatrix Blocked_LASolver::Transform(const BlockedMatrix& M) const
         },
         [&]<class U>(const Irrep& irr, hmat_t<U>&& b){ out.template Of<U>()[irr]=std::move(b); });
     return out;
+}
+
+namespace
+{
+std::string OrthoName(Ortho o)
+{
+    switch (o)
+    {
+        case Cholesky:        return "Cholesky";
+        case Eigen:           return "Eigen";
+        case SVD:             return "SVD";
+        case Auto:            return "Auto";
+        case CholeskyPivoted: return "CholeskyPivoted";
+        case Orthonormal:     return "Orthonormal";
+    }
+    throw std::logic_error("Blocked_LASolver: an Ortho value with no name");
+}
+} // namespace
+
+size_t Blocked_LASolver::DroppedModes() const
+{
+    size_t total=0;
+    auto walk=[&]<class U>(const map_t<U>& m) {for (const auto& [g, s] : m) total+=itsSpectrum.Of<U>(g).size()-s->GetOrthoDim();};
+    walk(itsReal);
+    walk(itsComplex);
+    return total;
+}
+
+size_t Blocked_LASolver::ReportConditioning() const
+{
+    struct Drop {std::string block; size_t n, m;};
+    std::vector<Drop> drops;
+    auto walk=[&]<class U>(const map_t<U>& m)
+    {
+        for (const auto& [g, s] : m)
+        {
+            const size_t n=itsSpectrum.Of<U>(g).size(), k=s->GetOrthoDim();
+            if (k<n) drops.push_back({g.Label(), n, k});
+        }
+    };
+    walk(itsReal);
+    walk(itsComplex);
+    size_t total=0;
+    for (const Drop& d : drops) total+=d.n-d.m;
+    if (drops.empty()) return 0;
+    namespace rpt = qchem::report;
+    rpt::Set("ortho", OrthoName(itsChoice.ortho));
+    rpt::Set("tol", itsChoice.tol);
+    rpt::Set("droppedModes", (long)total);
+    for (const Drop& d : drops)
+    {
+        rpt::Row row("droppingBlocks");
+        rpt::Set("block", d.block);
+        rpt::Set("n", (long)d.n);
+        rpt::Set("m", (long)d.m);
+    }
+    return total;
 }
 
 } // namespace qchem

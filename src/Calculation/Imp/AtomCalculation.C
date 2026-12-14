@@ -238,15 +238,20 @@ void AtomCalculation::BuildGraph()
         // at are freed by these resets, which is exactly when `delete itsScf` used to free them.
         delete itsScf; itsScf = nullptr;
         itsHam.reset(ham);
+        if (!itsFrames)   // once per point: the run's solvers on its basis, lent to every wave function (ruling Q4; stage c1)
+        {
+            itsFrames=std::make_unique<const Blocked_LASolver>(itsBasis->GetOverlapSpectrum(), OrthoChoice{.ortho=ortho});
+            if (itsFrames->DroppedModes()>0) { qchem::report::Scope ortho("ortho"); itsFrames->ReportConditioning(); }   // conditioning, ONCE
+        }
         itsAccel.reset(accel);
         SeededIterator(!itsCarried && !itsRestored.empty() && itsRestoredExact);   // the exact-resume Pulay policy's first-stage bit
         FileSeed(itsCarried ? "WorkingDensity" : itsRestored.empty() ? "Guess" : itsRestoredExact ? "ExactResume" : "WorkingDensity",
                  !itsCarried && !itsRestored.empty());   // a pilot's carry is not a restore
         if (itsCarried)   // the atom pilot's re-convergence on raised grids: the converged D drives the first Fock
-            itsScf = new SCFIter(itsBasis, itsEC, itsHam.get(), itsAccel.get(), std::unique_ptr<qchem::WaveFunction::tSCFWaveFunction<double>>(qchem::WaveFunction::Factory(itsHam.get(), itsBasis, itsEC, itsAccel.get(), itsSetup->densityMaker, ortho, 0.0, 0)),
+            itsScf = new SCFIter(itsBasis, itsEC, itsHam.get(), itsAccel.get(), std::unique_ptr<qchem::WaveFunction::tSCFWaveFunction<double>>(qchem::WaveFunction::Factory(itsHam.get(), itsBasis, itsEC, itsAccel.get(), itsSetup->densityMaker, *itsFrames)),
                                  itsCarried.release(), itsSetup->structure.get(), qchem::SCFIterator::SeedRole::WorkingDensity);
         else if (itsRestored.empty())
-            itsScf = new SCFIter(itsBasis, itsEC, itsHam.get(), itsAccel.get(), std::unique_ptr<qchem::WaveFunction::tSCFWaveFunction<double>>(qchem::WaveFunction::Factory(itsHam.get(), itsBasis, itsEC, itsAccel.get(), itsSetup->densityMaker, ortho, 0.0, 0)), itsSetup->densityMaker,
+            itsScf = new SCFIter(itsBasis, itsEC, itsHam.get(), itsAccel.get(), std::unique_ptr<qchem::WaveFunction::tSCFWaveFunction<double>>(qchem::WaveFunction::Factory(itsHam.get(), itsBasis, itsEC, itsAccel.get(), itsSetup->densityMaker, *itsFrames)), itsSetup->densityMaker,
                                  seed, itsSetup->structure.get(), *itsSetup->opts.quadratureMesh,
                                  itsSetup->meshMaker, itsSetup->seedKey,   // a stated SAD seed reads the run's own atom (the setup's key)
                                  SeedSibling(itsSetup->structure, itsSetup->PseudoAtom() ? thePeriodicTable().GetSymbol(itsSetup->Z) : std::string(),
@@ -255,7 +260,7 @@ void AtomCalculation::BuildGraph()
         else
         {
             // A RESTORED state (PrepareRestart), consumed here once: an exact resume drives the first Fock from the saved D.
-            itsScf = new SCFIter(itsBasis, itsEC, itsHam.get(), itsAccel.get(), std::unique_ptr<qchem::WaveFunction::tSCFWaveFunction<double>>(qchem::WaveFunction::Factory(itsHam.get(), itsBasis, itsEC, itsAccel.get(), itsSetup->densityMaker, ortho, 0.0, 0)),
+            itsScf = new SCFIter(itsBasis, itsEC, itsHam.get(), itsAccel.get(), std::unique_ptr<qchem::WaveFunction::tSCFWaveFunction<double>>(qchem::WaveFunction::Factory(itsHam.get(), itsBasis, itsEC, itsAccel.get(), itsSetup->densityMaker, *itsFrames)),
                                  RestoredDensity().release(), itsSetup->structure.get(),
                                  itsRestoredExact ? qchem::SCFIterator::SeedRole::ExactResume : qchem::SCFIterator::SeedRole::WorkingDensity);
             itsGraphStart=std::move(itsRestored);   // kept until the graph iterates (EnterStage's rebuild from the same start)

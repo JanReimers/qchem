@@ -93,7 +93,9 @@ public:
     Blocked_LASolver(Blocked_LASolver&&) noexcept = default;
     Blocked_LASolver& operator=(Blocked_LASolver&&) noexcept = default;
 
-    const OrthoChoice& Choice() const {return itsChoice;}
+    const OrthoChoice&            Choice  () const {return itsChoice;}
+    //! The spectra the solvers were built on: a client that holds a basis block checks it against its block's size (the wave function).
+    const SpatialBlockedSpectrum& Spectrum() const {return itsSpectrum;}
     //! Spatial block \a g's solver, at its constructed scalar \a U.  THROWS if absent or held at the other scalar.
     template <class U> const LASolver<U>& Of(const SpatialIrrep& g) const;
     bool Has(const SpatialIrrep& g) const {return itsReal.contains(g) || itsComplex.contains(g);}
@@ -104,6 +106,16 @@ public:
     BlockedEigen  SolveOrtho(const BlockedMatrix& Hprime) const;
     //! Every block of \a M: M' = V† M V (\c LASolver::Transform).
     BlockedMatrix Transform (const BlockedMatrix& M) const;
+
+    //! THE RUN'S CONDITIONING, ONCE (user rulings Q1-Q4 2026-12-14; stage c1): cursor-relative report fields (the caller opens the
+    //! scope) when any block's orthonormal frame is SMALLER than the block, i.e. the run's ortho dropped near-null overlap modes: the
+    //! choice, the total dropped, and a row per dropping block {block, n, m}.  Silent when every frame keeps every direction (a
+    //! well-conditioned basis, the common case).  The solver's own per-block evidence line on cerr ("[ortho] ...") is unchanged; a
+    //! polarized run now prints it once per spatial block, not once per spin.  Returns the total number of dropped modes.
+    size_t ReportConditioning() const;
+    //! The near-null overlap modes the run's frames drop, over every block (0: every frame keeps every direction).  A caller opens its
+    //! report scope for \c ReportConditioning only when this is nonzero.
+    size_t DroppedModes() const;
 
 private:
     template <class U> const map_t<U>& Solvers() const

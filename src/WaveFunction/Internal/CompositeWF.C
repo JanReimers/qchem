@@ -7,7 +7,7 @@ import qchem.ElectronConfiguration;
 import qchem.WaveFunction.Internal.IrrepWF;
 import qchem.ChargeDensity.Factory;   // DensityMaker
 import qchem.WaveFunction.Types;
-import qchem.LASolver;   // qchem::Ortho (the basis-overlap orthogonalisation: Cholesky | Eigen | SVD + tol)
+import qchem.LASolver.Blocked;   // Blocked_LASolver: the RUN's solvers, one per spatial block, borrowed (user ruling Q4 2026-12-14)
 
 export namespace qchem::WaveFunction
 {
@@ -51,14 +51,15 @@ public:
     typedef typename tWaveFunction<T>::iqns_t iqns_t;
     typedef typename tWaveFunction<T>::sf_t   sf_t;
 
-    //! \a g is the imposed spin subgroup (see the class note).  \a basisOrtho selects how the (per-irrep)
-    //! orbital-overlap S is orthogonalised for the generalised eigenproblem: \c Cholesky (default; requires S
-    //! positive-definite) or \c Eigen / \c SVD with a \a basisOrthoTol cutoff that DROPS near-null
-    //! eigen/singular values -- canonical orthogonalisation for a linearly-dependent basis (e.g. diffuse
-    //! Gaussians on a dense lattice).  \a basisOrthoTol\f$\le0\f$ = keep all.
+    //! \a g is the imposed spin subgroup (see the class note).
     //! \a maker: the run's density maker (its setup's resolved rho route), handed to every block's orbitals.
+    //! \a frames: the RUN's solvers on THIS basis, one per spatial block, BORROWED (user ruling Q4 2026-12-14: "calculation builds it and
+    //! owns it"), so it must outlive this wave function.  Every spin child of a spatial block solves on that block's ONE solver (a polarized
+    //! run built two identical ones per block until stage c1), and the run's ortho choice (Cholesky / Eigen / SVD / Auto, its truncation,
+    //! a partial eigensolve) is the frames', stated once by the facade.  A block of \a bs the frames do not hold, or hold at another size,
+    //! THROWS.
     tCompositeWF(const tbs_t<T>*,const ElectronConfiguration*,SpinGroup g,SCFAccelerator*, const ChargeDensity::DensityMaker& maker,
-                 qchem::Ortho basisOrtho=qchem::Auto, double basisOrthoTol=0.0, size_t numBands=0);
+                 const Blocked_LASolver& frames);
     ~tCompositeWF();
 
     virtual void            DoSCFIteration  (tHamiltonian<T>&,const ρ*   )      ;
@@ -117,9 +118,7 @@ private:
     ChargeDensity::DensityMaker  itsMaker;         //the run's density maker, handed to every block's orbitals (group E)
     const ElectronConfiguration* itsEC;
     SpinGroup                    itsSpinGroup;     //the imposed spin subgroup (V1.37)
-    qchem::Ortho                 itsBasisOrtho;    //S-orthogonalisation mode for the generalised eigenproblem
-    double                       itsBasisOrthoTol; //near-null eigen/singular-value cutoff (Eigen/SVD; 0 = keep all)
-    size_t                       itsNumBands;      //lowest eigenpairs kept per block (0 = all; LASolver::Factory)
+    const Blocked_LASolver&      itsFrames;        //the run's solvers, one per spatial block: BORROWED from the facade (ruling Q4)
     ReservoirPartition           itsPartition;     //how the EC pools its electrons (V1.11 increment 2)
     SCFAccelerator*              itsAccelerator;   // NON-template manager (RealComplexPlan §6)
     EnergyLevels                 itsELevels;

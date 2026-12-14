@@ -26,6 +26,7 @@ import qchem.Mesh;                  // qcMesh::MeshParams
 import qchem.ElectronConfiguration; // ElectronConfiguration
 import qchem.SCFIterator;           // SCFIterator, SCFParams, IterationRow, EnergyBreakdown
 import qchem.Symmetry.Irrep;        // Irrep
+import qchem.LASolver.Blocked;      // Blocked_LASolver: the run's solvers (itsFrames)
 import qchem.Symmetry.BlockedMatrix;   // tBlockedMatrix: a restored density, keyed by irrep
 export import qchem.Calculation;    // the abstract base of the three facades
 export import qchem.StateView;      // ViewState's answer: a saved state, drawn
@@ -209,6 +210,11 @@ private:
     std::shared_ptr<const AtomSetup>     itsSetup;       //!< every decision resolved once: Z, Ne, the options, the accelerator, the seed (its structure the Hamiltonian shares)
     const ElectronConfiguration*         itsEC    = nullptr;  //!< the setup's (\c AtomSetup::ec), not owned: the setup outlives the calculation
     BasisSet::Real_BS*                   itsBasis = nullptr;  //!< owned
+    //! THE RUN'S SOLVERS on \c itsBasis, one per spatial block, both spins on each (user ruling Q4 2026-12-14: "calculation builds it
+    //! and owns it"; lane B stage c1).  Built ONCE, with the first iterator, and lent to every wave function this point builds (and, on the
+    //! molecule, to the mesh audit's frames).  The destructor deletes \c itsScf, whose wave function borrows them, in its body, before any
+    //! member dies.
+    std::unique_ptr<const Blocked_LASolver> itsFrames;
     //! The run's Coulomb-fit slot (doc/IntegralCacheOwnershipPlan.md S2b): every Hamiltonian builder demands one.  A slot fills ONCE, so the
     //! atom pilot replaces it when it raises the Dunlap fit's rung (a unique_ptr for that reason, never for sharing).
     std::unique_ptr<Hamiltonian::CoulombFitSlot<double>> itsCoulombFit=std::make_unique<Hamiltonian::CoulombFitSlot<double>>();
