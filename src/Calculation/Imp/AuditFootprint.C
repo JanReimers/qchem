@@ -183,11 +183,69 @@ MemoryBudget QueryMemoryBudget(const MemorySources& src)
     throw std::runtime_error("QueryMemoryBudget: neither a cgroup v2 limit nor /proc/meminfo's MemTotal could be read");
 }
 
+std::optional<double> ParseSwapTotal(const std::string& meminfo)
+{
+    std::istringstream is(meminfo);
+    std::string line;
+    while (std::getline(is, line))
+        if (line.rfind("SwapTotal:", 0)==0)
+        {
+            std::istringstream ls(line.substr(10));
+            double kB=0.0; ls>>kB;
+            if (!ls) throw std::runtime_error("ParseSwapTotal: unreadable line '"+line+"'");
+            return kB*1024.0;
+        }
+    return std::nullopt;
+}
+
+SwapAllowance QuerySwapAllowance(const MemorySources& src)
+{
+    SwapAllowance s{0.0, "no swap (/proc/meminfo has no SwapTotal)"};
+    if (const auto mi=ReadFile(src.proc+"/meminfo"))
+        if (const auto t=ParseSwapTotal(*mi)) s={*t, "SwapTotal (/proc/meminfo)"};
+    // The nearest cgroup memory.swap.max up the tree caps it (a container or a scope may be given less swap than the host has).
+    if (const auto cg=ReadFile(src.proc+"/self/cgroup"))
+    {
+        std::istringstream is(*cg);
+        std::string line, path;
+        while (std::getline(is, line)) if (line.rfind("0::", 0)==0) path=line.substr(3);
+        while (!path.empty())
+        {
+            const std::string dir=src.cgroup+(path=="/" ? std::string() : path);
+            if (const auto t=ReadFile(dir+"/memory.swap.max"))
+                if (const auto cap=ParseCgroupLimit(*t))
+                {
+                    if (*cap<s.bytes) s={*cap, s.source+", capped by cgroup memory.swap.max ("+path+")"};
+                    break;
+                }
+            if (path=="/") break;
+            const auto slash=path.find_last_of('/');
+            path = slash==0 ? "/" : path.substr(0, slash);
+        }
+    }
+    return s;
+}
+
+SwapExpectation ExpectSwap(double estimateBytes, const ResourceRoom& room)
+{
+    SwapExpectation e;
+    if (room.swap.bytes<=0.0 || estimateBytes<=room.Fixed()) return e;
+    e.bytes=std::min(estimateBytes-room.Fixed(), room.swap.bytes);
+    e.share=e.bytes/std::max(room.ownBytes+estimateBytes, 1.0);
+    std::ostringstream os;
+    os<<"this run is expected to swap "<<GB(e.bytes)<<" ("<<std::fixed<<std::setprecision(0)<<100.0*e.share<<"% of its working set: "
+      <<GB(room.ownBytes)<<" held + "<<GB(estimateBytes)<<" estimated, against a RAM room of "<<GB(room.Fixed())<<"); its slowdown is not "
+      "predicted (uncalibrated) -- on a metered box, size up or cut the peak";
+    e.line=os.str();
+    return e;
+}
+
 ResourceRoom QueryResourceRoom(const MemorySources& src)
 {
     ResourceRoom r;
     r.limit=QueryMemoryBudget(src);
     r.live =QueryAvailableMemory(src);
+    r.swap =QuerySwapAllowance(src);
     const auto st=ReadFile(src.proc+"/self/status");
     const auto own=st ? ParseOwnResidentNonFile(*st) : std::nullopt;
     r.ownBytes =own ? *own : 0.0;
@@ -198,13 +256,14 @@ ResourceRoom QueryResourceRoom(const MemorySources& src)
 std::string DescribeRoom(const ResourceRoom& r)
 {
     return "fixed room "+GB(r.Fixed())+" ["+r.limit.source+" "+GB(r.limit.bytes)+" less this run's own "+GB(r.ownBytes)+", "+r.ownSource
-           +"]; live "+GB(r.live.bytes)+" ["+r.live.source+"]";
+           +"]; swap "+GB(r.swap.bytes)+" ["+r.swap.source+"], ceiling "+GB(r.Ceiling())+"; live "+GB(r.live.bytes)+" ["+r.live.source+"]";
 }
 
 FootprintVerdict Judge(const AuditFootprint& f, const ResourceRoom& r)
 {
-    if (f.Low ()>r.Fixed()) return FootprintVerdict::Refuse;   // even the smallest it was ever measured at will not fit in the fixed room
-    if (f.High()>r.Warn ()) return FootprintVerdict::Warn;     // it may not, in the fixed room or beside what the scope holds now
+    if (f.Low ()>r.Ceiling()) return FootprintVerdict::Refuse;   // even the smallest it was ever measured at will not fit in RAM + swap
+    if (ExpectSwap(f.estimate, r).Swaps()) return FootprintVerdict::Swaps;   // its estimate is over the RAM room: it runs on the swap
+    if (f.High()>r.Warn ()) return FootprintVerdict::Warn;       // it may not, in the fixed room or beside what the scope holds now
     return FootprintVerdict::Fits;
 }
 
@@ -222,7 +281,9 @@ report::json Describe(const AuditFootprint& f, const ResourceRoom& r)
         {"estimateBytes", f.estimate}, {"lowBytes", f.Low()}, {"highBytes", f.High()},
         {"fixedRoomBytes", r.Fixed()}, {"limitBytes", r.limit.bytes}, {"limitSource", r.limit.source},
         {"ownBytes", r.ownBytes}, {"ownSource", r.ownSource},
-        {"liveBytes", r.live.bytes}, {"liveSource", r.live.source}};
+        {"liveBytes", r.live.bytes}, {"liveSource", r.live.source},
+        {"swapBytes", r.swap.bytes}, {"swapSource", r.swap.source}, {"ceilingBytes", r.Ceiling()},
+        {"expectedSwapBytes", ExpectSwap(f.estimate, r).bytes}, {"swapShare", ExpectSwap(f.estimate, r).share}};
 }
 
 std::string ResourceRefusal::Summary() const

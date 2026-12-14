@@ -21,6 +21,13 @@ PhiFootprint Foot(double dense, double images, size_t nComplex=8, size_t nReal=0
     f.imagesAvailable=true; f.denseBytes=dense*GB; f.imagesBytes=images*GB; f.sampleStride=1;
     return f;
 }
+//! A room of \a ram bytes (none held by the run), with \a swap bytes of swap beyond it.
+ResourceRoom RoomOf(double ram, double swap=0.0)
+{
+    ResourceRoom r;
+    r.limit={ram, "test"}; r.live={ram, "test"}; r.swap={swap, "test"};
+    return r;
+}
 }
 
 TEST(PhiTablesPolicy, AutoTakesTheLowerPeak)
@@ -98,10 +105,23 @@ TEST(PhiTablesPolicy, WithoutImagesDenseIsTheOnlyRealization)
 TEST(PhiTablesPolicy, NothingFitsIsRefusedOnResources)
 {
     EXPECT_TRUE(policy::Decide(policy::XCOrbitalTables::Auto, Foot(20.0, 5.0), 4*GB).refuse);
-    EXPECT_THROW(policy::XCOrbitalTablesPolicy(policy::XCOrbitalTables::Auto, Foot(20.0, 5.0), MemoryBudget{4*GB, "test"}, AvailableMemory{4*GB, "test"}),
+    EXPECT_THROW(policy::XCOrbitalTablesPolicy(policy::XCOrbitalTables::Auto, Foot(20.0, 5.0), MemoryBudget{4*GB, "test"}, RoomOf(4*GB)),
                  std::runtime_error);
-    EXPECT_EQ(policy::XCOrbitalTablesPolicy(policy::XCOrbitalTables::Auto, Foot(2.7, 0.4), MemoryBudget{9*GB, "test"}, AvailableMemory{9*GB, "test"}),
+    EXPECT_EQ(policy::XCOrbitalTablesPolicy(policy::XCOrbitalTables::Auto, Foot(2.7, 0.4), MemoryBudget{9*GB, "test"}, RoomOf(9*GB)),
               PhiRealization::Images);
+}
+
+// THE SWAP CEILING (user ruling 2026-12-12; CoO2 on the 30 GB box with 16 GB of swap was refused at "8.02 GB available"): tables that do not
+// fit in RAM but fit in RAM + swap are BUILT, with a WARN naming the swap; only beyond RAM + swap is it refused.  The CHOICE stays on RAM.
+TEST(PhiTablesPolicy, TablesThatFitOnlyInSwapAreBuiltAndThoseBeyondItAreRefused)
+{
+    EXPECT_NO_THROW(policy::XCOrbitalTablesPolicy(policy::XCOrbitalTables::Dense, Foot(20.0, 5.0), MemoryBudget{16*GB, "test"}, RoomOf(16*GB, 16*GB)))
+        << "20 GB of tables on 16 GB of RAM + 16 GB of swap: built, on the swap";
+    EXPECT_THROW(policy::XCOrbitalTablesPolicy(policy::XCOrbitalTables::Dense, Foot(40.0, 5.0), MemoryBudget{16*GB, "test"}, RoomOf(16*GB, 16*GB)),
+                 std::runtime_error) << "beyond RAM + swap: refused";
+    EXPECT_FALSE(policy::Decide(policy::XCOrbitalTables::Auto, Foot(20.0, 5.0), 16*GB, 32*GB).refuse);
+    EXPECT_EQ(policy::Decide(policy::XCOrbitalTables::Auto, Foot(20.0, 5.0), 16*GB, 32*GB).realization, PhiRealization::Images)
+        << "the CHOICE reads RAM: the dense tables that would run on the swap are not picked";
 }
 
 // THE XC POINTS RETENTION RULE (hub option B stage 3 (2); controller 2026-12-01, the RAM condition): auto keeps a reference's points across
@@ -131,4 +151,32 @@ TEST(PhiTablesPolicy, AGGAWeighsPhiAndItsGradientAndTakesTheImagesAtADenseKMesh)
     EXPECT_FALSE(dec.refuse) << dec.why;
     const auto dense=policy::Decide(policy::XCOrbitalTables::Dense, g, 9*GB, 2*GB);
     EXPECT_TRUE(dense.refuse) << "stated dense at 5.07 GB with 2 GB free must be refused on resources";
+}
+
+// THE KEPT STORE (lane S 2026-12-12, CoO2 k444): tables the run's store already holds are reused, not built, so the refusal and the swap
+// warning read only the NEW bytes.  18.48 GB of tables already held on a box with 8 GB of room is admitted with nothing new; the choice
+// still compares the full peaks.
+TEST(PhiTablesPolicy, TablesTheStoreAlreadyHoldsAreNotJudgedAsNew)
+{
+    PhiFootprint f=Foot(18.48, 30.0);
+    EXPECT_TRUE(policy::Decide(policy::XCOrbitalTables::Dense, f, 16*GB, 8*GB).refuse) << "18.48 GB of new tables do not fit in 8 GB";
+    f.denseHeldBytes=f.denseBytes;
+    EXPECT_FALSE(policy::Decide(policy::XCOrbitalTables::Dense, f, 16*GB, 8*GB).refuse) << "held: nothing new to fit";
+    EXPECT_NO_THROW(policy::XCOrbitalTablesPolicy(policy::XCOrbitalTables::Dense, f, MemoryBudget{16*GB, "test"}, RoomOf(8*GB)));
+}
+
+// RELEASE ON DEMAND, replayed on LiCoO2 U0's day-23 box (controller 2026-12-12): RAM room 16.44 GB, 16 GiB of swap, 7.84 GB of retained
+// point sets.  L77 (estimate 19.70 GB) would swap 3.26 GB: release, and it fits in RAM (the run's own falls by the 7.84 GB freed).  L89
+// (26.23 GB) still swaps after the release, but less.  Nothing retained, or a reference that fits in RAM: nothing released.
+TEST(PhiTablesPolicy, RetainedPointSetsAreReleasedOnlyBeforeAClimbReferenceThatWouldSwap)
+{
+    constexpr double G=1.0e9;
+    ResourceRoom box; box.limit={29.63*G, "test"}; box.ownBytes=13.19*G; box.live={16.44*G, "test"}; box.swap={16.0*GB, "test"};
+    EXPECT_TRUE(policy::ReleaseRetainedForClimb(19.70*G, box, 7.84*G));
+    ResourceRoom released=box; released.ownBytes-=7.84*G;
+    EXPECT_FALSE(ExpectSwap(19.70*G, released).Swaps()) << "L77 fits in RAM once the retained sets are released";
+    EXPECT_TRUE(policy::ReleaseRetainedForClimb(26.23*G, box, 7.84*G));
+    EXPECT_LT(ExpectSwap(26.23*G, released).bytes, ExpectSwap(26.23*G, box).bytes) << "L89 still swaps, less";
+    EXPECT_FALSE(policy::ReleaseRetainedForClimb(19.70*G, box, 0.0)) << "nothing retained, nothing to release";
+    EXPECT_FALSE(policy::ReleaseRetainedForClimb(10.0*G, box, 7.84*G)) << "a reference that fits in RAM keeps the cache";
 }

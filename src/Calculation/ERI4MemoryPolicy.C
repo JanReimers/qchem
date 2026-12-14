@@ -63,12 +63,14 @@ inline ERI4Bytes PredictERI4Bytes(const std::vector<size_t>& blockSizes, ERI4Ten
 //! controller set 50 % on 2026-11-14).  Revisit with a measured ratio of ERI4 to whole-run RSS if a warn fires on a run that fit.
 inline constexpr double kERI4WarnFraction=0.5;
 
-enum class ERI4Verdict { Fits, Warn, Refuse };
-//! Refuse when even the LOW end cannot fit in the FIXED room; warn when the HIGH end takes more than kERI4WarnFraction of the tighter of
-//! the fixed room and the live figure (\c ResourceRoom::Warn).
+enum class ERI4Verdict { Fits, Warn, Swaps, Refuse };
+//! Refuse when even the LOW end cannot fit in RAM + swap (\c ResourceRoom::Ceiling, user ruling 2026-12-12); SWAPS (warn and run, naming the
+//! swap) when the estimate is over the RAM room with swap to take it; warn when the HIGH end takes more than kERI4WarnFraction of the
+//! tighter of the fixed room and the live figure (\c ResourceRoom::Warn).
 inline ERI4Verdict JudgeERI4(const ERI4Bytes& b, const ResourceRoom& room)
 {
-    if (b.low  > room.Fixed())                    return ERI4Verdict::Refuse;
+    if (b.low  > room.Ceiling())                  return ERI4Verdict::Refuse;
+    if (ExpectSwap(b.estimate, room).Swaps())     return ERI4Verdict::Swaps;
     if (b.high > kERI4WarnFraction*room.Warn())   return ERI4Verdict::Warn;
     return ERI4Verdict::Fits;
 }
@@ -85,9 +87,20 @@ inline void ERI4Memory(const std::vector<size_t>& blockSizes, const std::string&
     report::json detail={{"lowBytes", b.low}, {"estimateBytes", b.estimate}, {"highBytes", b.high}, {"fixedRoomBytes", room.Fixed()},
                          {"limitBytes", room.limit.bytes}, {"limitSource", room.limit.source}, {"ownBytes", room.ownBytes},
                          {"ownSource", room.ownSource}, {"liveBytes", room.live.bytes}, {"liveSource", room.live.source},
+                         {"swapBytes", room.swap.bytes}, {"ceilingBytes", room.Ceiling()}, {"expectedSwapBytes", ExpectSwap(b.estimate, room).bytes},
+                         {"swapShare", ExpectSwap(b.estimate, room).share},
                          {"blocks", blockSizes.size()}, {"warnFraction", kERI4WarnFraction}, {"overheadFactor", kERI4OverheadFactor}};
     const std::string what=std::format("the ERI4 (Coulomb + exchange) tensors of basis '{}' need {:.2f} GB to {:.2f} GB (estimate {:.2f} GB); {}",
                                        basisName, b.low/GB, b.high/GB, b.estimate/GB, DescribeRoom(room));
+    if (v==ERI4Verdict::Swaps)
+    {
+        const std::string line=ExpectSwap(b.estimate, room).line;
+        std::cout << "[ERI4 memory] WARNING (expected to swap): " << what << "; " << line << std::endl;
+        Report("ERI4Memory", "the run proceeds, its ERI4 tensors partly on the swap", Verdict::Warn,
+               what+": the estimate is over the RAM room, so it runs on the swap (refused only beyond RAM + swap, user ruling 2026-12-12); "+line,
+               Cost{.memoryBytes=b.estimate}, detail);
+        return;
+    }
     if (v==ERI4Verdict::Warn)
     {
         std::cout << "[ERI4 memory] WARNING (it may not leave the run room): " << what << std::endl;
@@ -97,7 +110,7 @@ inline void ERI4Memory(const std::vector<size_t>& blockSizes, const std::string&
     }
     std::cout << "[ERI4 memory] REFUSED ON RESOURCES: " << what << std::endl;
     Report("ERI4Memory", "refused: the ERI4 tensors cannot be held in RAM", Verdict::Resource,
-           what+" -- even the low end exceeds the fixed room; use a smaller basis, impose more symmetry (smaller blocks), or run on a machine "
+           what+" -- even the low end exceeds RAM + swap; use a smaller basis, impose more symmetry (smaller blocks), or run on a machine "
            "with more memory", Cost{.memoryBytes=b.low}, detail);
     throw std::runtime_error("REFUSED ON RESOURCES: "+what);
 }
@@ -120,6 +133,7 @@ inline void ExactCoulomb(const std::vector<size_t>& blockSizes, const std::strin
     report::json detail={{"lowBytes", b.low}, {"estimateBytes", b.estimate}, {"highBytes", b.high}, {"fixedRoomBytes", room.Fixed()},
                          {"limitBytes", room.limit.bytes}, {"limitSource", room.limit.source}, {"ownBytes", room.ownBytes},
                          {"ownSource", room.ownSource}, {"liveBytes", room.live.bytes}, {"liveSource", room.live.source},
+                         {"swapBytes", room.swap.bytes}, {"ceilingBytes", room.Ceiling()}, {"expectedSwapBytes", ExpectSwap(b.estimate, room).bytes},
                          {"blocks", blockSizes.size()}, {"integrals", integrals}};
     const std::string what=std::format("exact four-centre J on basis '{}': its Direct ERI4 tensor holds {:.3g} integrals, {:.3f} GB to {:.3f} GB "
                                        "(estimate {:.3f} GB), built before the first iteration; {}",
@@ -128,14 +142,15 @@ inline void ExactCoulomb(const std::vector<size_t>& blockSizes, const std::strin
     {
         std::cout << "[exact J] REFUSED ON RESOURCES: " << what << std::endl;
         Report("ExactCoulomb", "refused: the exact-J ERI4 tensor cannot be held in RAM", Verdict::Resource,
-               what+" -- even the low end exceeds the fixed room; state coulomb.route Fit (the delta route is the default), a smaller basis, "
+               what+" -- even the low end exceeds RAM + swap; state coulomb.route Fit (the delta route is the default), a smaller basis, "
                "or impose symmetry", Cost{.memoryBytes=b.low}, detail);
         throw std::runtime_error("REFUSED ON RESOURCES: "+what);
     }
-    std::cout << "[exact J] WARNING (an oracle, not a production route): " << what << std::endl;
+    const SwapExpectation swap=ExpectSwap(b.estimate, room);
+    std::cout << "[exact J] WARNING (an oracle, not a production route): " << what << (swap.Swaps() ? "; "+swap.line : std::string()) << std::endl;
     Report("ExactCoulomb", "the run holds the exact-J ERI4 tensor in RAM, as stated", Verdict::Warn,
            what+"; no fitted Hartree route needs it, and the time to build it is not predicted (uncalibrated) -- coulomb.route Exact is the "
-           "fitted routes' accuracy oracle, never a default", Cost{.memoryBytes=b.estimate}, detail);
+           "fitted routes' accuracy oracle, never a default"+(swap.Swaps() ? "; "+swap.line : std::string()), Cost{.memoryBytes=b.estimate}, detail);
 }
 inline void ExactCoulomb(const std::vector<size_t>& blockSizes, const std::string& basisName)
 {

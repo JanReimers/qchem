@@ -362,3 +362,38 @@ void ChunkPhasedFillIsThePerKBuild(bool spherical)
 
 TEST(SharedPhi, ChunkPhasedDenseFillIsThePerKBuildBitForBit_Cartesian) {ChunkPhasedFillIsThePerKBuild(false);}
 TEST(SharedPhi, ChunkPhasedDenseFillIsThePerKBuildBitForBit_Spherical) {ChunkPhasedFillIsThePerKBuild(true);}
+
+//! A KEPT STORE IS REUSED, AND THE FOOTPRINT SAYS SO (lane S 2026-12-12, the CoO2 k444 cloud refusal: its re-convergence after the ball rose
+//! 2 -> 10.5 kept the quadrature and its store, which held the very 18.48 GB the new fit would use, and the tables policy judged them as
+//! NEW).  A second fit over the same blocks on that store sees them as HELD (denseHeldBytes = the bytes stored), so a chooser that admits
+//! only new bytes takes them with no room at all, and nothing is built again: the store holds exactly one table set.
+TEST(SharedPhi, ASecondFitOnAKeptStoreSeesItsTablesAsHeldAndBuildsNothing)
+{
+    const UnitCell cell=MnOCell();
+    const auto mol=Mol(cell, false);
+    auto cache=std::make_shared<BasisCache>();
+    const tGPW_IBS<dcmplx> k1(cache, cell, MakeMeshMaker(cell), ivec3_t(4,4,4), ivec3_t(1,0,0), mol, 0.0);
+    const tGPW_IBS<double> kr(cache, cell, MakeMeshMaker(cell), ivec3_t(4,4,4), ivec3_t(2,0,0), mol, 0.0);
+    const FitQuadrature q=MakeMeshMaker(cell)->Make(qcMesh::MeshParams{.nUniform=10, .cellKind=qcMesh::UnitCellKind::Uniform}, qcMesh::NoSymmetry());
+    const auto sym=Symmetry::BlochFactory(ivec3_t(1,1,1), ivec3_t(0,0,0));
+    auto sourceOf=[](const IrrepBasisSet_IDs& b){return dynamic_cast<const BlochImageSource*>(&b);};
+    auto store=std::make_shared<PhiTableStore>(q.GetMesh());
+    const std::vector<const Orbital_1E_IBS<dcmplx>*> cb{&k1};
+    const std::vector<const Orbital_1E_IBS<double>*> rb{&kr};
+    PhiFootprint first, second;
+    {
+        DeltaFit_IBS<dcmplx> fit(std::make_shared<BasisCache>(), q, sym, {}, sourceOf);
+        fit.UseStore(store);
+        ASSERT_EQ(fit.ChoosePhiRealization(cb, rb, [&](const PhiFootprint& f){first=f; return PhiRealization::Dense;}), PhiRealization::Dense);
+        (void)fit.Overlap3C(k1);   // builds both blocks' tables into the store
+    }
+    EXPECT_DOUBLE_EQ(first.denseHeldBytes, 0.0) << "an empty store holds nothing";
+    const size_t built=store->PhiBuilds();
+    ASSERT_GT(built, 0u);
+    DeltaFit_IBS<dcmplx> again(std::make_shared<BasisCache>(), q, sym, {}, sourceOf);
+    again.UseStore(store);
+    ASSERT_EQ(again.ChoosePhiRealization(cb, rb, [&](const PhiFootprint& f){second=f; return PhiRealization::Dense;}), PhiRealization::Dense);
+    EXPECT_DOUBLE_EQ(second.denseHeldBytes, second.denseBytes) << "every dense table this fit needs is already held";
+    (void)again.Overlap3C(k1);
+    EXPECT_EQ(store->PhiBuilds(), built) << "the second fit builds nothing: one table set in the store";
+}
