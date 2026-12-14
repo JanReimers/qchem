@@ -154,7 +154,7 @@ struct GPWTolerances
     //! (\c ToleranceBinding::BindImageScreen).
     double imageTailEps = 0.0;
     //! REPORT-ONLY, written with a DERIVED \c imageTailEps: its rigorous piece (\c GridAccuracy::RigorousImageTailEps) and the calibration
-    //! it was divided by (\c GridAccuracy::imageTailEta).  No number depends on them.
+    //! it was divided by (\c GridAccuracy::ImageTailEta: η_tail,E or η_tail,H, by the client).  No number depends on them.
     double imageTailEpsRigorous = 0.0;
     double imageTailEta         = 0.0;
     bool ImageTailEpsDerived() const {return imageTailEta>0.0;}
@@ -292,11 +292,12 @@ struct GridAccuracy : AccuracyTarget
     //! \brief RIGOROUS: the image-tail screen's per-function bound (\c GPWTolerances::imageTailEps).  It bounds a POINTWISE error of every
     //! Bloch orbital, every k; turning that into Ha needs what the bound does not see -- the field it is integrated against (v_xc), the
     //! density matrix that weights the pair products, and the point weights -- so, as for \c RigorousVlocEps, the rigorous map is the
-    //! identity and \c imageTailEta carries the rest, MEASURED.
+    //! identity and the calibrations \c etaTailEnergy / \c etaTailMatrix carry the rest, MEASURED -- one per client measure, as the grid
+    //! pilot's target is (user 2026-12-14: "I thought η_E < η_H in order to account for the much tougher max|ΔH_ij| ≤ ε. condition.").
     double RigorousImageTailEps() const {return eps;}
-    //! \brief EMPIRICAL: the image-tail calibration eta = delivered / bound (expert `solid.accuracyCalibration.imageTail`), the energy error
-    //! per atom the screen delivers per unit of its per-orbital tail tau.  The default decomposes, like \c vlocRoutingEta, as
-    //! (measured max delivered/bound) x (margin):
+    //! \brief EMPIRICAL η_tail,E: the image-tail calibration eta = delivered / bound for an ENERGY run (expert `solid.accuracyCalibration.imageTailEnergy`;
+    //! `imageTail` reads as its alias), the energy error per atom the screen delivers per unit of its per-orbital tail tau.  The default
+    //! decomposes, like \c vlocRoutingEta, as (measured max delivered/bound) x (margin):
     //!   - measured 2026-12-14 (lane S, ~/Code/qchem6-runs/{NaF,Si,LiCoO2}/lane-s-imagecut), |E(tau) - E(1e-12)| per atom over tau:
     //!       NaF rocksalt LDA k222, converged SCF: 0.024 (tau 1e-6), 0.023 (1e-5), 0.008 (1e-3);
     //!       Si diamond LDA k222, converged SCF:   0.032 (1e-6), 0.025 (1e-5), 0.018 (1e-4), 0.009 (1e-3);
@@ -305,9 +306,28 @@ struct GridAccuracy : AccuracyTarget
     //!   - times a 1.5 x margin: 0.52, rounded to 1/2.
     //! So tau = 2 eps.  Calibrate on runs like LiCoO2's (diffuse shells, Gamma), never on the small cells alone.  1 = rigorous map.  A
     //! STATED \c GPWTolerances::imageTailEps wins over both pieces.
-    double imageTailEta = 0.5;
-    //! The image-tail bound the facade derives: the rigorous piece over the calibration -- the ONE place the two meet.
-    double ImageTailEps() const {return RigorousImageTailEps()/imageTailEta;}
+    double etaTailEnergy = 0.5;
+    //! \brief EMPIRICAL η_tail,H: the image-tail calibration eta = delivered / bound for a client that consumes MATRIX ELEMENTS (a geometry run,
+    //! whose pilot holds max|ΔH_ij| <= eps per element, with no atom count; expert `solid.accuracyCalibration.imageTailMatrix`).  The default
+    //! decomposes as (measured max delivered/bound) x (margin):
+    //!   - measured 2026-12-14 (lane S, `gpwprobe routing-audit DECK i:TAU`, ~/Code/qchem6-runs/{NaF,Si}/lane-s-imagecut/*_k222_dhaudit.log,
+    //!     LiCoO2/lane-s-imagecut/licoo2_G_dhaudit.log): max|ΔH_xc,ij| over tau at a FIXED D, the run at tau 1e-12, each reference's
+    //!     molecular basis rebuilt at tau:
+    //!       NaF rocksalt LDA k222, converged SCF: 0.14 (tau 1e-6), 0.15 (1e-5), 0.15 (2e-5), 0.14 (1e-4), 0.19 (1e-3);
+    //!       Si diamond LDA k222, converged SCF:   0.08, 0.09, 0.10, 0.12, 0.12;
+    //!       LiCoO2 R-3m PBE Gamma, AT THE SEED D:  0.85, 0.91, 0.89, 0.91, 0.94 -- it sets the default (as for η_tail,E: Gamma, Li's diffuse s);
+    //!   - times a 1.5 x margin: 1.41, rounded to 1.5.
+    //! So tau = eps / 1.5: η_tail,E's tau = 2 eps delivered max|ΔH| 1.8 eps on LiCoO2 Gamma.  A STATED \c GPWTolerances::imageTailEps wins.
+    //! ⚠ PROVISIONAL (controller, relaying the user 2026-12-14: "we were doing some regeession (1D or 2D) in order to empirically decide the
+    //! η across a wide range of materials"): a conservative cover of THREE points, one of them at a seed D.  Both image-tail calibrations get
+    //! the designed-experiment treatment lane A's routing calibration had (OpenWork 3A, the image-tail η study): a fixed-D survey on lane A's
+    //! material set, dE/atom/tau and max|ΔH_xc|/tau fitted against alpha_min, LDA/GGA, Gamma/general k, d elements and converged/seed D, then a
+    //! 2^k factorial on the factors the fit flags.  If the fit explains the scatter, η_tail becomes a formula in them, still apart from the bound.
+    double etaTailMatrix = 1.5;
+    //! The calibration for what the run's client consumes: η_tail,H for matrix elements, η_tail,E for an energy.
+    double ImageTailEta(ClientConsumes c) const {return c==ClientConsumes::MatrixElements ? etaTailMatrix : etaTailEnergy;}
+    //! The image-tail bound the facade derives for client \a c: the rigorous piece over that client's calibration -- the ONE place they meet.
+    double ImageTailEps(ClientConsumes c) const {return RigorousImageTailEps()/ImageTailEta(c);}
     double rungGateC = kRungGateC;   //!< EMPIRICAL: see \c kRungGateC
     double relCutoffSafety = kRelCutoffSafety;   //!< EMPIRICAL: see \c kRelCutoffSafety
     //! \brief EMPIRICAL: the rho-tilde sampler's NUFFT calibration eta = delivered / bound (expert `solid.accuracyCalibration.samplerEta`),

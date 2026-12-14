@@ -4759,6 +4759,10 @@ const BasisSet::Complex_BS& SolidCalculation::Basis() const { return *itsImp->bs
 //! pilot's rigorous start and the XC mesh that follows the atoms.  Shared so the two build the SAME point.
 static std::shared_ptr<const SolidSetup> GeometryClientSetup(std::shared_ptr<const SolidSetup> setup)
 {
+    // ITS IMAGE-TAIL SCREEN IS THE MATRIX-ELEMENT CLIENT'S (policy ImageTailScreen, user 2026-12-14): eps / η_tail,H, tighter than the energy
+    // run's eps / η_tail,E the setup resolved, since this client holds max|ΔH_ij| <= eps per element.  It re-binds the frozen recipe and remakes the
+    // reference basis, so it comes before anything reads setup->mol.  A no-op on a stated or floor screen, and on a setup already re-bound.
+    if (auto h=setup->ImageTailScreenFor(BasisSet::Gaussian::ClientConsumes::MatrixElements)) setup=std::move(h);
     // ITS PILOT STARTS AT THE BOUND (the controller's condition 2): a geometry run settles near the rigorous L(eps) (eta = 1) anyway --
     // NaF's path settled at x 17.1 / 16.7 against 19.4 / 21.6 -- so starting there replaces a ball-raster SCF plus a re-convergence by one
     // SCF the audit usually just confirms (it can still raise; it never lowers).  An energy run keeps the ball start: it settles at x 0-7,
@@ -4943,6 +4947,10 @@ SolidSession::SolidSession(std::shared_ptr<const SolidSetup> setup, std::vector<
     : itsSetup(std::move(setup)), itsSchedule(std::move(schedule)), itsObserver(std::move(onIteration)), itsCarry(carry)
 {
     if (itsSchedule.empty()) throw std::invalid_argument("SolidSession: an EMPTY schedule has no meaning -- pass at least one stage.");
+    // A SESSION'S POINTS ARE GEOMETRY CLIENTS (they consume H): their image-tail screen is eps / η_tail,H (policy ImageTailScreen), bound HERE
+    // so every point's basis, made from this setup's frozen recipe (or the reference basis itself), carries it.  AtGeometry's
+    // GeometryClientSetup then finds it already re-bound.
+    if (auto h=itsSetup->ImageTailScreenFor(BasisSet::Gaussian::ClientConsumes::MatrixElements)) itsSetup=std::move(h);
     if (!itsSetup->imposed && !itsSetup->planeWave && itsSetup->opts.solid.quadratureMeshSymmetric.value())
         throw std::invalid_argument("SolidSession: a FREE setup with meshSymmetric=true builds its XC mesh invariant under the group "
                                     "detected at EACH geometry, so the mesh switches as the atoms move and the surface jumps -- resolve "
@@ -4958,7 +4966,7 @@ SolidSession::SolidSession(std::unique_ptr<SolidCalculation> converged, std::vec
     itsControl=converged->GetControl();   // the adopted run's control reaches every later point (the deck's relax: rundeck's runctl)
     auto point=std::make_unique<Point>();
     point->cell=itsSetup->lattice.GetStructure();
-    point->mol=itsSetup->mol;
+    point->mol=converged->SizedSetup()->mol;   // the ADOPTED run's own basis (an energy run binds eps / η_tail,E; the session's later points, eps / η_tail,H)
     point->A=itsSetup->lattice.GetUnitCell().GetCellMatrix();
     point->unitCell=itsSetup->lattice.GetUnitCell();
     itsSetup->structure->ForEachSite([&](int, const rvec3_t& r, bool){ point->R.push_back(r); });
