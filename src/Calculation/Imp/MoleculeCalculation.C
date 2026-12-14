@@ -25,7 +25,7 @@ import qchem.Symmetry.Molecule.PointGroup;           // DetectPointGroup (a sess
 import qchem.Hamiltonian.Factory;
 import qchem.Response;          // MakeReference, MakeOrbitalFrame, MakeDipoleProbe
 import qchem.Response.Solver;   // LinearResponse
-import qchem.BasisSet.AoLMultipletSource;   // MeshAudit: the largest element named by atom, shell and l
+import qchem.BasisSet.AoLMultipletSource;   // MeshAudit: the largest element named by atom, LMultiplet and l
 import qchem.BeckeMeshClimb;           // ClimbBeckeMesh: the mesh pilot's climb at a fixed D (qchem.Climb's Becke client)
 import qchem.LASolver.Blocked;         // Blocked_LASolver, OrthoChoice: the run's frames on its basis, from one choice
 import qchem.Policy;                   // policy::Report: the pilot's decision files itself
@@ -618,7 +618,7 @@ GridAuditResult MoleculeCalculation::AuditAgainst(const qcMesh::MeshParams& refe
                 const LASolver<double>& frame=frames.Of<double>(SpatialIrrep(ibs->GetSymt()));
                 const std::string spin = s==Spin::Up ? "up" : s==Spin::Down ? "down" : "none";
                 FoldΔH(itsHam->MakeTermMatrices(ibs,s,d), hamRef->MakeTermMatrices(ibs,s,d), D[ibs->GetIrrep(s)].Ref(), 1.0, frame, spin, block, R.terms);
-                if (lMultipletsOf.size()<=block)   // a block's shells, once (the spin channels share the blocks); a SALC block is not an AO block
+                if (lMultipletsOf.size()<=block)   // a block's LMultiplets, once (the spin channels share the blocks); a SALC block is not an AO block
                 {
                     const auto* src=dynamic_cast<const BasisSet::AoLMultipletSource*>(ibs);
                     lMultipletsOf.push_back(src && !itsSetup->imposed ? src->GetAoLMultiplets() : std::vector<Symmetry::Molecule::AoLMultiplet>{});

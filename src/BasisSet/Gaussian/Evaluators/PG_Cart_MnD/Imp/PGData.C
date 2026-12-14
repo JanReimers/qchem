@@ -134,8 +134,8 @@ void PGData::BindLatticeScreen(const std::vector<double>& latticeNorms, double d
     if (!latticeNorms.empty() && latticeNorms.back()<rmax+delta-1e-9)
         throw std::invalid_argument("PGData::BindLatticeScreen: the lattice norms stop at "+std::to_string(latticeNorms.back())
                                     +" bohr, short of the table radius + delta "+std::to_string(rmax+delta));
-    // One unit table per RUN of consecutive functions on one radial (Init flattens a shell's components consecutively over the same
-    // GaussianRF, one L per shell): the hoist operator() uses, so no lookup by pointer.
+    // One unit table per RUN of consecutive functions on one radial (Init flattens an LMultiplet's components consecutively over the same
+    // GaussianRF, one L per LMultiplet): the hoist operator() uses, so no lookup by pointer.
     std::vector<double> b;
     const GaussianRF* last=nullptr;
     itsReach.resize(size());

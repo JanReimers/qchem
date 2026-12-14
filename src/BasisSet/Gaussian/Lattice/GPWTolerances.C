@@ -301,9 +301,9 @@ struct GridAccuracy : AccuracyTarget
     //!       NaF rocksalt LDA k222, converged SCF: 0.024 (tau 1e-6), 0.023 (1e-5), 0.008 (1e-3);
     //!       Si diamond LDA k222, converged SCF:   0.032 (1e-6), 0.025 (1e-5), 0.018 (1e-4), 0.009 (1e-3);
     //!       LiCoO2 R-3m PBE Gamma, AT THE SEED D (one iteration; Gamma's equal phases are the bound's worst case, Li's alpha 0.0326 the
-    //!       most diffuse shell): 0.29 (1e-5), 0.31 (1e-4), 0.35 (1e-3) -- ten times the small cells, and it sets the default;
+    //!       most diffuse Contraction): 0.29 (1e-5), 0.31 (1e-4), 0.35 (1e-3) -- ten times the small cells, and it sets the default;
     //!   - times a 1.5 x margin: 0.52, rounded to 1/2.
-    //! So tau = 2 eps.  Calibrate on runs like LiCoO2's (diffuse shells, Gamma), never on the small cells alone.  1 = rigorous map.  A
+    //! So tau = 2 eps.  Calibrate on runs like LiCoO2's (diffuse Contractions, Gamma), never on the small cells alone.  1 = rigorous map.  A
     //! STATED \c GPWTolerances::imageTailEps wins over both pieces.
     double imageTailEta = 0.5;
     //! The image-tail bound the facade derives: the rigorous piece over the calibration -- the ONE place the two meet.

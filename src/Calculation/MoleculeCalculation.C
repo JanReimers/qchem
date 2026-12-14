@@ -352,7 +352,7 @@ private:
     //! pilot's, the audits' and the Coulomb-fit check's references -- hands its Ven term this share, so V is built once per point (H2O LDA
     //! dzvp built it 5 times before).  Made with the point: \c itsBasis and \c itsStructure never change after construction.
     std::shared_ptr<qchem::Hamiltonian::NuclearShare> itsNuclear=std::make_shared<qchem::Hamiltonian::NuclearShare>();
-    //! A SALC run's UNSYMMETRIZED basis (the adapted one keeps it alive too; null without symmetry): its shells identify a saved
+    //! A SALC run's UNSYMMETRIZED basis (the adapted one keeps it alive too; null without symmetry): its LMultiplets identify a saved
     //! state (RecordState), which a SALC block, a combination of them, cannot report.
     std::shared_ptr<const BasisSet::Real_BS> itsAoBasis;
     //! R2.22: the iterator no longer deletes what it is handed, so this facade owns the Hamiltonian and

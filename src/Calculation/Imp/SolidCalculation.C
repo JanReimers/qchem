@@ -4103,7 +4103,7 @@ SolidCalculation::GridAuditResult SolidCalculation::CompareAtFixedD(const char* 
             else                                    fold(itsImp->ham->MakeTermMatrices(run,s,dRun), hamRef->MakeTermMatrices(ref,s,dRef));
             ++channel;
         });
-    {   // the largest element of each term, named: block 0's shells speak for every block (AoLMultipletSource's contract)
+    {   // the largest element of each term, named: block 0's LMultiplets speak for every block (AoLMultipletSource's contract)
         const BasisSet::AoLMultipletSource* src=nullptr;
         itsImp->bs->ForEachBlock([&](size_t i, const auto* b) {if (i==0) src=dynamic_cast<const BasisSet::AoLMultipletSource*>(b);});
         if (src)

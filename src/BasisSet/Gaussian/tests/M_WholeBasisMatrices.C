@@ -51,7 +51,7 @@ rsmat_t RandomSymmetric(size_t n, unsigned seed)
 struct WaterSALC
 {
     Molecule mol=Water();
-    Orbital_IBS raw{std::make_shared<::qchem::BasisSet::BasisCache>(), rvec_t{1.0, 0.25}, 1, &mol};   // s + p shells
+    Orbital_IBS raw{std::make_shared<::qchem::BasisSet::BasisCache>(), rvec_t{1.0, 0.25}, 1, &mol};   // s + p LMultiplets
     std::unique_ptr<::qchem::BasisSet::Gaussian::SymmetryAdaptedBasisSet> bs;
     WaterSALC()
     {

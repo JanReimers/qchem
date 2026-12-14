@@ -26,7 +26,7 @@ TEST(BallClimb, TheTailModelRecoversAKnownRate)
     ASSERT_TRUE(m);
     EXPECT_NEAR(m->b, b, 1e-9*b);
     EXPECT_NEAR(m->A, A, 1e-8*A);
-    // ... and from a non-doubling probe inside the last shell (B2's second reading)
+    // ... and from a non-doubling probe inside the last annulus (B2's second reading)
     const auto m2=FitRateTail(annulus(4,8), annulus(5.75,8));
     ASSERT_TRUE(m2);
     EXPECT_NEAR(m2->b, b, 1e-8*b);
@@ -102,8 +102,8 @@ TEST(BallClimb, TheTailEstimateCompletesTheAnnulus)
 
 namespace
 {
-//! A fake reference builder over T(C) = A e^{-bC}: LiCoO2 U = 0's round-0 shell (C 2 -> 4: 4.056e-1, ~/Code/qchem6-runs/LiCoO2/
-//! pbe_U0_k222_mainb6feda59.log line 738) and its C 4 -> 8 shell (9.681e-5, line 1377), rate 4.17.  It REFUSES (as the audit RSS policy
+//! A fake reference builder over T(C) = A e^{-bC}: LiCoO2 U = 0's round-0 annulus (C 2 -> 4: 4.056e-1, ~/Code/qchem6-runs/LiCoO2/
+//! pbe_U0_k222_mainb6feda59.log line 738) and its C 4 -> 8 annulus (9.681e-5, line 1377), rate 4.17.  It REFUSES (as the audit RSS policy
 //! does when a reference does not fit) from the \a refuseFrom'th read on.  Each probe reads against twice itself; a proposal is its own ball.
 struct FakeBallReferences
 {
