@@ -2460,3 +2460,23 @@ The row, verbatim:
 iteration row carries each iterate's `xcRho` label and the facade files the last one.  `CalculationFacade` asserts the sequence is gone
 (`EXPECT_FALSE(FindKey(*filed, "xcRhoRoutes"))`), and `DensitySampler::NoteRoute`'s comment records the change.  The row's remainder
 (an unbounded json sequence) no longer exists.  No code change.
+
+
+## Row closed 2026-12-15: ninja and the umbrella module's importer (lane G, the CleanCode burn-down)
+
+The row, verbatim:
+
+· [G9] **ninja does not rebuild an importer of the umbrella module `qchem` when a module it re-exports changes** (lane B 2026-11-08).  `MoleculeCalculation` grew members; `allTests` rebuilt `qchem.pcm` (src/Umbrella) but not `IntegrationTests/M_Umbrella.C.o`, its only importer (object 00:05, umbrella BMI 00:24), so `M_Umbrella.FrontDoorViaUmbrella` built the facade on the stack at the OLD size and SEGFAULTED in the sweep.  Touching the file fixed it.  A layout change through the umbrella is a silent stale object: the test then reads as a code crash.  Next action: check the dyndep / `.ddi` entries of an umbrella importer against `qcUmbrella`'s BMI (`reference_ninja_dyndep_recovery` memory has the ladder); until fixed, touch `IntegrationTests/M_Umbrella.C` after an exported class's layout changes.
+
+**Not reproducible on today's toolchain, and the mechanism is verified.**  Probe (lane-g-ninja tree, reverted): an exported constant
+added to `qchem.PeriodicTable` (re-exported by the umbrella `qchem`), then `ninja -d explain IntegrationTests/.../M_Umbrella.C.o`.  ninja
+rebuilt PeriodicTable's BMI, its importers up the chain, the umbrella (`qchem.pcm` "is dirty") and then `M_Umbrella.C.o`; the umbrella BMI's
+md5 CHANGED (afa140a7… -> 93c68c93…).  With FULL BMIs (`-fno-modules-reduced-bmi`, the clang 23 switch of 2026-11-24, after this row's
+2026-11-08 sighting) a module's BMI records its dependencies' signatures, so an umbrella of only `export import` lines is rewritten when a
+re-exported module changes, and its importer's dyndep input (the umbrella BMI; CMake lists only DIRECT imports there, `restat = 1`) is newer.
+The row's precondition, a byte-identical umbrella BMI, does not arise now.
+
+**A narrower hazard found on the way (kept here; a CLAUDE.md line proposed to the controller):** after an interface unit FAILS to compile,
+clang deletes its BMI, and a later `ninja <one object>` downstream of it (here `M_Umbrella.C.o`, or the umbrella's `qchem.pcm`) answers
+"no work to do" while the BMI is missing and the source still broken.  An EXECUTABLE target sees it (`ninja -n IntegrationTests/ITMain`,
+`UTCommon`, `allTests` all re-run the failed compile).  So after a failed build, rebuild an executable or `allTests`, never a single object.
