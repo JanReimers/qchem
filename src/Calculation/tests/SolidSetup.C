@@ -203,7 +203,7 @@ TEST(SolidSetup, ARecipeBindsTheEpsDerivedImageTailScreenAndAPreBuiltBasisKeepsI
     // η_tail,E(alpha_min, Γ): an untrimmed recipe's run basis is the file as written, the basis the setup reads alpha_min off; a 1x1x1 mesh is Γ only.
     const double resEps=BasisSet::Gaussian::GpwRasterLadder::kResolutionEps;
     const double alphaMin=BasisSet::Gaussian::ExponentAtCutoff(setup->mol->MakeResolution(resEps).coarseCutoff, resEps);
-    const double tau=o.solid.grid.ImageTailEps(ClientConsumes::Energy, alphaMin, /*gammaOnly=*/true);
+    const double tau=o.solid.grid.ImageTailEps(ClientConsumes::Energy, {.alphaMin=alphaMin, .gammaOnly=true});
     ASSERT_GT(tau, 0.0);
     EXPECT_EQ(setup->opts.solid.tolerances.imageTailEps, tau) << "eps / eta_tail,E: a setup resolves for an energy client";
     EXPECT_EQ(setup->recipe->tolerances.imageTailEps, tau) << "frozen with the recipe, so every geometry's basis binds it";
@@ -224,7 +224,7 @@ TEST(SolidSetup, ARecipeBindsTheEpsDerivedImageTailScreenAndAPreBuiltBasisKeepsI
 // recipe and its basis, with a longer reach; a stated screen is the user's and neither client moves it.
 TEST(SolidSetup, AMatrixElementClientBindsEpsOverEtaHAndAnEnergyRunKeepsEpsOverEtaE)
 {
-    UnitCell cell=TwoNa(20.0);
+    UnitCell cell=TwoNa(10.0);   // small enough that the x_delta law sits above the Γ-only energy cover: the client re-binds
     Lattice_3D lat(cell, ivec3_t(1,1,1));
     RunOptions o=kNa2; o.solid.grid.eps=1e-5;
     const auto& g=o.solid.grid;
@@ -233,13 +233,22 @@ TEST(SolidSetup, AMatrixElementClientBindsEpsOverEtaHAndAnEnergyRunKeepsEpsOverE
     const double resEps=BasisSet::Gaussian::GpwRasterLadder::kResolutionEps;
     const double alphaMin=BasisSet::Gaussian::ExponentAtCutoff(setup0->mol->MakeResolution(resEps).coarseCutoff, resEps);
     ASSERT_GT(alphaMin, 0.0);
-    const double etaH=g.EtaTailMatrix(alphaMin), etaE=g.EtaTailEnergy(alphaMin, /*gammaOnly=*/true);
-    EXPECT_DOUBLE_EQ(etaH, g.etaTailMatrixCoef*std::pow(alphaMin, -g.etaTailMatrixPower));
+    // The cell is a bcc Na lattice at a = 10 bohr (void / nearest neighbour 0.65): FILLED; its centred-cell circumradius is a sqrt(3)/2.
+    // (delta as the corners give it, so the comparisons below are equal to roundoff: EXPECT_DOUBLE_EQ)
+    const BasisSet::Gaussian::ImageTailInputs in{.alphaMin=alphaMin, .cellRadius=5.0*std::sqrt(3.0), .gammaOnly=true,
+                                                 .regime=BasisSet::Gaussian::ImageTailRegime::FilledCell};
+    const double etaH=g.EtaTailMatrix(in), etaE=g.EtaTailEnergy(alphaMin, /*gammaOnly=*/true);
+    EXPECT_DOUBLE_EQ(etaH, g.etaTailMatrixCoef*std::pow(std::max(in.XDelta(), g.etaTailMatrixXMin), -g.etaTailMatrixPower));
     EXPECT_DOUBLE_EQ(etaE, g.etaTailEnergyCoef*std::pow(alphaMin, -g.etaTailEnergyPower)*g.etaTailEnergyGammaFactor);
-    ASSERT_LT(etaE, etaH) << "the per-element measure is the tougher one";
-    const double tauE=g.ImageTailEps(ClientConsumes::Energy, alphaMin, true), tauH=g.ImageTailEps(ClientConsumes::MatrixElements, alphaMin, true);
+    ASSERT_LT(etaE, etaH) << "at this cell the per-element measure is the tougher one, so the geometry client re-binds";
+    // A geometry client must still meet the energy gate, so it takes the larger (tau = eps / max): never screened looser than an energy run.
+    const double etaGeometry=std::max(etaH, etaE);
+    EXPECT_GE(g.ImageTailEta(ClientConsumes::MatrixElements, {.alphaMin=alphaMin, .cellRadius=50.0, .gammaOnly=true}), etaE)
+        << "a cell so large that the x_delta law falls under the energy cover keeps the energy screen";
+    const double tauE=g.ImageTailEps(ClientConsumes::Energy, in), tauH=g.ImageTailEps(ClientConsumes::MatrixElements, in);
     EXPECT_DOUBLE_EQ(tauE, g.eps/etaE);
-    EXPECT_DOUBLE_EQ(tauH, g.eps/etaH);
+    EXPECT_DOUBLE_EQ(tauH, g.eps/etaGeometry);
+    EXPECT_LE(tauH, tauE) << "a client that consumes matrix elements is never screened looser than an energy run";
     auto screenReach=[](const BasisSet::Real_BS& bs)
     {
         double r=-1.0;
@@ -252,9 +261,9 @@ TEST(SolidSetup, AMatrixElementClientBindsEpsOverEtaHAndAnEnergyRunKeepsEpsOverE
     EXPECT_FALSE(setup->ImageTailScreenFor(ClientConsumes::Energy)) << "already the energy client's screen: nothing to re-bind";
     const auto h=setup->ImageTailScreenFor(ClientConsumes::MatrixElements);
     ASSERT_TRUE(h);
-    EXPECT_EQ(h->opts.solid.tolerances.imageTailEps, tauH);
-    EXPECT_EQ(h->opts.solid.tolerances.imageTailEta, etaH) << "the report names the calibration it used";
-    EXPECT_EQ(h->recipe->tolerances.imageTailEps, tauH) << "frozen with the recipe: every later geometry's basis binds it";
+    EXPECT_DOUBLE_EQ(h->opts.solid.tolerances.imageTailEps, tauH);
+    EXPECT_DOUBLE_EQ(h->opts.solid.tolerances.imageTailEta, etaGeometry) << "the report names the calibration it used";
+    EXPECT_DOUBLE_EQ(h->recipe->tolerances.imageTailEps, tauH) << "frozen with the recipe: every later geometry's basis binds it";
     EXPECT_GT(screenReach(*h->mol), screenReach(*setup->mol)) << "a tighter screen keeps more images";
     EXPECT_FALSE(h->ImageTailScreenFor(ClientConsumes::MatrixElements)) << "a re-bound setup is a fixed point";
     // THROUGH THE FACADE'S TWO DOORS: Prepare is an energy run, PrepareGeometryPoint a matrix-element client.  The rasters are stated
@@ -267,7 +276,7 @@ TEST(SolidSetup, AMatrixElementClientBindsEpsOverEtaHAndAnEnergyRunKeepsEpsOverE
     EXPECT_EQ(energy->Consumes(), ClientConsumes::Energy);
     EXPECT_EQ(geometry->Consumes(), ClientConsumes::MatrixElements);
     EXPECT_EQ(energy->SizedSetup()->opts.solid.tolerances.imageTailEps, tauE) << "an energy run keeps 2 eps";
-    EXPECT_EQ(geometry->SizedSetup()->opts.solid.tolerances.imageTailEps, tauH) << "a geometry run takes eps / eta_tail,H";
+    EXPECT_DOUBLE_EQ(geometry->SizedSetup()->opts.solid.tolerances.imageTailEps, tauH) << "a geometry run takes eps / eta_tail,H";
     EXPECT_GT(screenReach(*geometry->SizedSetup()->mol), screenReach(*setup->mol)) << "the geometry run built its basis at that screen";
     // A STATED screen is the user's: no client re-binds it.
     RunOptions stated=oR; stated.solid.tolerances.imageTailEps=3e-6;
@@ -276,23 +285,62 @@ TEST(SolidSetup, AMatrixElementClientBindsEpsOverEtaHAndAnEnergyRunKeepsEpsOverE
     EXPECT_EQ(SolidCalculation::PrepareGeometryPoint(s).TakeValue()->SizedSetup()->opts.solid.tolerances.imageTailEps, 3e-6);
 }
 
-// η_tail,H(alpha_min) = 0.21 alpha_min^-0.76 (user ruling 2026-12-15 on doc/Records/ImageTailEtaStudy.md §6): the formula COVERS every point
-// of the study's survey (η_H = max over tau of max|ΔH_xc,ij|/tau at a fixed D; the record's §3 table, alpha_min and η_H as measured), a stated
-// constant replaces it, and asking it without an alpha_min is a broken invariant.
-TEST(SolidSetup, EtaTailHFormulaCoversTheMeasuredSurveyAndAStatedConstantReplacesIt)
+// THE REGIME SELECTOR (policy ImageTailScreen, kVacuumCellVoidRatio): the same two Na atoms in a 12-bohr box, as a bcc lattice (void / nearest
+// neighbour 0.65) and as a 2.4-bohr dimer (ratio ~4), read the FILLED and the VACUUM η_tail,H curves -- off the structure alone.
+TEST(SolidSetup, AMoleculeInABoxReadsTheVacuumEtaTailHCurveAndACrystalTheFilledOne)
 {
+    using BasisSet::Gaussian::ImageTailRegime;
+    RunOptions o=kNa2; o.solid.grid.eps=1e-5;
+    const double resEps=BasisSet::Gaussian::GpwRasterLadder::kResolutionEps;
+    auto etaH=[&](const UnitCell& cell)
+    {
+        Lattice_3D lat(cell, ivec3_t(1,1,1));
+        const auto setup=SolidSetup::Resolve(lat, GaussianBasisRecipe{.data=BasisSetData::VALENCE_LOWQ_VA}, o);
+        const double alphaMin=BasisSet::Gaussian::ExponentAtCutoff(setup->mol->MakeResolution(resEps).coarseCutoff, resEps);
+        const auto h=setup->ImageTailScreenFor(ClientConsumes::MatrixElements);
+        return std::pair{(h ? h : setup)->opts.solid.tolerances.imageTailEta, alphaMin};
+    };
+    UnitCell dimer(12.0); dimer.AddAtom(11,{0.4,0.5,0.5}); dimer.AddAtom(11,{0.6,0.5,0.5});
+    const auto [crystal, aC]=etaH(TwoNa(12.0));
+    const auto [molecule, aM]=etaH(dimer);
+    const BasisSet::Gaussian::GridAccuracy& g=o.solid.grid;
+    const double delta=6.0*std::sqrt(3.0);
+    EXPECT_DOUBLE_EQ(crystal, g.ImageTailEta(ClientConsumes::MatrixElements, {.alphaMin=aC, .cellRadius=delta, .gammaOnly=true, .regime=ImageTailRegime::FilledCell}));
+    EXPECT_DOUBLE_EQ(molecule, g.ImageTailEta(ClientConsumes::MatrixElements, {.alphaMin=aM, .cellRadius=delta, .gammaOnly=true, .regime=ImageTailRegime::VacuumCell}));
+    EXPECT_NE(crystal, molecule) << "the two regimes read different curves here (both above the Γ-only energy cover)";
+}
+
+// η_tail,H(x_delta, regime) (user ruling 2026-12-15 on doc/Records/ImageTailEtaStudy.md §9.7: "I am thinking for now we should treat molecules in
+// big boxes separately"): each regime's curve COVERS every point of its own survey (η_H = max over tau of max|ΔH_xc,ij|/tau at a fixed D; the
+// record's §9.8 table, x_delta = delta sqrt(alpha_min) and η_H as measured), a more diffuse basis or a smaller cell gets the tighter screen, a
+// stated constant replaces both, and asking without alpha_min or delta is a broken invariant.
+TEST(SolidSetup, EtaTailHFormulaCoversEachRegimesMeasuredSurveyAndAStatedConstantReplacesIt)
+{
+    using BasisSet::Gaussian::ImageTailRegime;
     const BasisSet::Gaussian::GridAccuracy g;
-    const std::vector<std::pair<double,double>> survey{   // {alpha_min, measured η_H}
-        {0.022,0.76}, {0.030,0.61}, {0.030,1.84}, {0.033,0.89}, {0.033,0.94}, {0.060,0.50}, {0.100,0.21}, {0.100,0.83},
-        {0.100,0.69}, {0.100,0.49}, {0.160,0.12}, {0.160,0.061}, {0.245,0.17}, {0.391,0.24}};
-    for (const auto& [alphaMin, measured] : survey)
-        EXPECT_GE(g.EtaTailMatrix(alphaMin), measured) << "alpha_min " << alphaMin << ": the calibration must cover what was delivered";
-    EXPECT_GT(g.EtaTailMatrix(0.03), g.EtaTailMatrix(0.245)) << "a more diffuse basis gets the tighter screen";
-    EXPECT_THROW((void)g.EtaTailMatrix(0.0), std::invalid_argument);
+    auto eta=[&](double xDelta, ImageTailRegime r)   // x_delta enters only as delta sqrt(alpha_min): take alpha_min = 1
+    {return g.EtaTailMatrix({.alphaMin=1.0, .cellRadius=xDelta, .regime=r});};
+    const std::vector<std::pair<double,double>> filled{   // {x_delta, measured η_H}: 16 crystals, supercells included
+        {0.94,1.84}, {1.58,0.47}, {1.93,0.61}, {2.05,0.83}, {2.10,0.49}, {2.13,0.69}, {2.39,0.89}, {3.34,0.50}, {3.55,0.12}, {3.74,0.17},
+        {4.20,0.27}, {4.60,0.21}, {4.81,0.072}, {5.98,0.079}, {7.11,0.061}, {7.48,0.079}};
+    const std::vector<std::pair<double,double>> vacuum{   // molecules in boxes: H2O 12 / 16 bohr, F2, N2, O2 triplet and unpolarised
+        {1.53,0.76}, {2.04,0.60}, {7.27,0.23}, {7.59,0.15}, {8.66,0.24}, {8.66,0.23}};
+    for (const auto& [x, measured] : filled)
+        EXPECT_GE(eta(x, ImageTailRegime::FilledCell), measured) << "FILLED x_delta " << x << ": the calibration must cover what was delivered";
+    for (const auto& [x, measured] : vacuum)
+        EXPECT_GE(eta(x, ImageTailRegime::VacuumCell), measured) << "VACUUM x_delta " << x << ": the calibration must cover what was delivered";
+    EXPECT_GT(eta(1.0, ImageTailRegime::FilledCell), eta(5.0, ImageTailRegime::FilledCell)) << "a larger slack gets the tighter screen";
+    EXPECT_EQ(eta(0.3, ImageTailRegime::FilledCell), eta(g.etaTailMatrixXMin, ImageTailRegime::FilledCell))
+        << "held flat below the measured range: never looser than anything measured";
+    EXPECT_GT(eta(8.0, ImageTailRegime::VacuumCell), eta(8.0, ImageTailRegime::FilledCell))
+        << "a molecule in a box delivered more per tau than a crystal at the same slack: read as FILLED it gets the tighter (safe) curve";
+    EXPECT_THROW((void)g.EtaTailMatrix({.alphaMin=0.1}), std::invalid_argument) << "no delta";
+    EXPECT_THROW((void)g.EtaTailMatrix({.cellRadius=5.0}), std::invalid_argument) << "no alpha_min";
     BasisSet::Gaussian::GridAccuracy stated; stated.etaTailMatrix=1.5;
-    EXPECT_EQ(stated.EtaTailMatrix(0.03), 1.5);
-    EXPECT_EQ(stated.EtaTailMatrix(0.0), 1.5) << "a stated constant needs no alpha_min";
-    EXPECT_EQ(g.ImageTailEta(ClientConsumes::MatrixElements, 0.1, true), g.ImageTailEta(ClientConsumes::MatrixElements, 0.1, false))
+    EXPECT_EQ(stated.EtaTailMatrix({.alphaMin=0.03, .cellRadius=5.0}), 1.5);
+    EXPECT_EQ(stated.EtaTailMatrix({}), 1.5) << "a stated constant needs neither";
+    EXPECT_EQ(g.ImageTailEta(ClientConsumes::MatrixElements, {.alphaMin=0.1, .cellRadius=5.0, .gammaOnly=true}),
+              g.ImageTailEta(ClientConsumes::MatrixElements, {.alphaMin=0.1, .cellRadius=5.0, .gammaOnly=false}))
         << "η_tail,H (a max over blocks) does not read the sampling";
 }
 
@@ -306,7 +354,9 @@ TEST(SolidSetup, EtaTailEFormulaCoversTheMeasuredSurveyAndAStatedConstantReplace
     const std::vector<Point> survey{
         {0.022,true,0.41}, {0.030,false,0.015}, {0.030,false,0.061}, {0.033,false,0.050}, {0.033,true,0.153}, {0.060,false,0.022},
         {0.100,false,0.015}, {0.100,true,0.118}, {0.100,true,0.106}, {0.100,false,0.035}, {0.100,false,0.074}, {0.160,false,0.031},
-        {0.160,true,0.069}, {0.245,false,0.005}, {0.391,true,0.031}};
+        {0.160,true,0.069}, {0.245,false,0.005}, {0.391,true,0.031},
+        // §9.7-9.8, molecules in boxes (one η_E serves both regimes): H2O 16 bohr, F2, N2, O2 unpolarised
+        {0.022,true,0.32}, {0.275,true,0.16}, {0.300,true,0.010}, {0.391,true,0.031}};
     for (const auto& p : survey)
         EXPECT_GE(g.EtaTailEnergy(p.alphaMin, p.gammaOnly), p.measured)
             << "alpha_min " << p.alphaMin << (p.gammaOnly ? " Gamma" : " k mesh") << ": the calibration must cover what was delivered";
@@ -316,7 +366,7 @@ TEST(SolidSetup, EtaTailEFormulaCoversTheMeasuredSurveyAndAStatedConstantReplace
     BasisSet::Gaussian::GridAccuracy stated; stated.etaTailEnergy=0.5;
     EXPECT_EQ(stated.EtaTailEnergy(0.03, true), 0.5);
     EXPECT_EQ(stated.EtaTailEnergy(0.0, false), 0.5) << "a stated constant needs no alpha_min";
-    EXPECT_EQ(stated.ImageTailEta(ClientConsumes::Energy, 0.0, false), 0.5);
+    EXPECT_EQ(stated.ImageTailEta(ClientConsumes::Energy, {}), 0.5);
 }
 
 // D-ENV-TOL option A (2026-10-31): the recipe BINDS the run's pair-loop tolerances on the basis it builds -- at the reference and

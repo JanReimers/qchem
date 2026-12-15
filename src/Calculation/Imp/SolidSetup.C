@@ -597,6 +597,72 @@ static bool IsGammaOnly(const Lattice_3D& lat, const RunOptions& o)
     return o.solid.kShift==rvec3_t(0,0,0) && lat.MakeKMesh(o.solid.kShift).size()==1;
 }
 
+//! The image-tail bound's slack: the circumradius of the CENTRED cell, the delta \c Orbital_IBS::BindImageScreen binds (the same corners).
+static double ImageTailCellRadius(const CellGeometry& A)
+{
+    const rvec3_t ctr=A.ToCartesian(rvec3_t(0.5,0.5,0.5));
+    double delta=0.0;
+    for (int cx=0;cx<=1;cx++) for (int cy=0;cy<=1;cy++) for (int cz=0;cz<=1;cz++)
+        delta=std::max(delta, norm(A.ToCartesian(rvec3_t(double(cx),double(cy),double(cz)))-ctr));
+    return delta;
+}
+
+//! \brief THE CALIBRATED VOID RATIO (empirical, a named calibration): a cell whose largest empty sphere is wider than this many nearest-
+//! neighbour distances reads the VACUUM η_tail,H curve (\c ImageTailRegime; user ruling 2026-12-15: "treat molecules in big boxes separately").
+//! MEASURED 2026-12-15 (lane S, the image-tail survey's 31 cells; doc/Records/ImageTailEtaStudy.md §9.8): void radius / nearest-neighbour
+//! distance, every crystal 0.64 (Li bcc) .. 1.00 (Si 2x2x2), every molecule in a box 4.8 (F2, 16 bohr) .. 6.8 (H2O, 16 bohr).  2.5 sits in the
+//! gap.  A misread is one-sided: a vacuum cell read as FILLED gets the tighter curve (its x_delta is large, where the filled curve is the
+//! lower), which costs time, not accuracy -- so a lone atom in a box (its nearest neighbour is its own image, ratio 0.87) is FILLED, safely.
+//! A slab with a vacuum gap wider than ~2.5 bonds reads VACUUM: unmeasured, re-calibrate when one is.
+constexpr double kVacuumCellVoidRatio=2.5;
+
+//! What \c ImageTailRegimeOf measured, for the policy row.
+struct CellVoid { double voidRadius=0.0, nearestNeighbour=0.0; double Ratio() const {return voidRadius/nearestNeighbour;} };
+
+//! The cell's largest empty sphere (the farthest any point is from its nearest atom, sampled on a 24^3 fractional grid -- a heuristic's
+//! measure, coarse by design) and its nearest-neighbour distance (two sites, or a site and its own image: a one-site cell's shortest lattice
+//! vector).
+static CellVoid MeasureCellVoid(const Structure& st, const CellGeometry& A)
+{
+    std::vector<rvec3_t> images, sites;
+    for (const Site& a : st.Sites()) sites.push_back(a.R);
+    for (int i=-2;i<=2;i++) for (int j=-2;j<=2;j++) for (int k=-2;k<=2;k++)
+    {
+        const rvec3_t R=A.ToCartesian(rvec3_t(double(i),double(j),double(k)));
+        for (const rvec3_t& r : sites) images.push_back(r+R);
+    }
+    CellVoid v;
+    v.nearestNeighbour=std::numeric_limits<double>::max();
+    for (const rvec3_t& r : sites) for (const rvec3_t& q : images)
+        if (const double d=norm(q-r); d>1e-8) v.nearestNeighbour=std::min(v.nearestNeighbour, d);
+    constexpr int n=24;
+    for (int i=0;i<n;i++) for (int j=0;j<n;j++) for (int k=0;k<n;k++)
+    {
+        const rvec3_t p=A.ToCartesian(rvec3_t((i+0.5)/n,(j+0.5)/n,(k+0.5)/n));
+        double d2=std::numeric_limits<double>::max();
+        for (const rvec3_t& q : images) d2=std::min(d2, (p-q)*(p-q));
+        v.voidRadius=std::max(v.voidRadius, std::sqrt(d2));
+    }
+    return v;
+}
+
+//! THE SELECTOR (policy ImageTailScreen): which η_tail,H curve the cell reads -- named for what the calibration consumes (is the bound's
+//! slack delta filled by atoms or by empty space), measured off the structure the setup already holds.
+static BasisSet::Gaussian::ImageTailRegime ImageTailRegimeOf(const CellVoid& v)
+{
+    return v.Ratio()>kVacuumCellVoidRatio ? BasisSet::Gaussian::ImageTailRegime::VacuumCell : BasisSet::Gaussian::ImageTailRegime::FilledCell;
+}
+
+//! What the image-tail calibrations read off this run (\c BasisSet::Gaussian::ImageTailInputs): alpha_min off a probe build (\c
+//! ImageTailAlphaMin), delta and the regime off the cell, the sampling off the lattice.  \a v receives the void measure for the report.
+static BasisSet::Gaussian::ImageTailInputs ReadImageTailInputs(const GaussianBasisRecipe& r, const Structure& st, const Lattice_3D& lat,
+                                                             const Pseudopotential::PseudopotentialSet& pp, const RunOptions& o, CellVoid& v)
+{
+    v=MeasureCellVoid(st, lat.GetUnitCell());
+    return {.alphaMin=ImageTailAlphaMin(r, st, lat.GetUnitCell(), pp), .cellRadius=ImageTailCellRadius(lat.GetUnitCell()),
+            .gammaOnly=IsGammaOnly(lat, o), .regime=ImageTailRegimeOf(v)};
+}
+
 //! \brief POLICY ImageTailScreen (lane S 2026-12-14; user 2026-12-13: "I agree that image cutoff should be derived from ε. Again this
 //! keeps things 'balanced'"): the bound each orbital's dropped lattice images are held to in the XC tables (\c GPWTolerances::imageTailEps;
 //! the bound at \c PG_Cart_MnD::ImageTailBound).  Resolved BEFORE the basis is built, since the recipe binds it (GaussianBasisRecipe::Make):
@@ -604,10 +670,11 @@ static bool IsGammaOnly(const Lattice_3D& lat, const RunOptions& o)
 //! 2026-12-14, "I thought η_E < η_H in order to account for the much tougher max|ΔH_ij| ≤ ε. condition."); otherwise, or on a PRE-BUILT
 //! basis (which carries the screen it was built with and cannot be re-bound), the pointwise 1e-10 floor.  \a derivedOnly: a re-bind for
 //! another client (\c SolidSetup::ImageTailScreenFor) touches only a DERIVED screen.  Returns whether it changed the tolerances; files
-//! its row when it decides.  \a alphaMin: the basis's most diffuse exponent, and \a gammaOnly: a Γ-only k sampling, which the calibrations are
-//! formulas in (η_tail,H(alpha_min), η_tail,E(alpha_min, Γ): user rulings 2026-12-15, doc/Records/ImageTailEtaStudy.md §6-7).  Read only when
-//! the screen is derived, which needs a recipe, so the caller reads them off a basis built from it.
-static bool ResolveImageTailScreen(RunOptions& opts, bool recipeBuilds, ClientConsumes c, bool derivedOnly, double alphaMin, bool gammaOnly)
+//! its row when it decides.  \a in: what the calibrations are formulas in (η_tail,H(x_delta, regime), η_tail,E(alpha_min, Γ): user rulings
+//! 2026-12-15, doc/Records/ImageTailEtaStudy.md §7, §9.7-9.8), and \a v the void measure that chose the regime.  Read only when the screen is
+//! derived, which needs a recipe, so the caller reads them off a basis built from it.
+static bool ResolveImageTailScreen(RunOptions& opts, bool recipeBuilds, ClientConsumes c, bool derivedOnly,
+                                   const BasisSet::Gaussian::ImageTailInputs& in, const CellVoid& v)
 {
     if (opts.solid.orbitalBasis==RunOptions::Solid::OrbitalBasis::PlaneWave) return false;
     BasisSet::Gaussian::GPWTolerances& t=opts.solid.tolerances;
@@ -623,26 +690,31 @@ static bool ResolveImageTailScreen(RunOptions& opts, bool recipeBuilds, ClientCo
                                 "a GaussianBasisRecipe can be bound to the eps-derived screen";
     else
     {
-        if (!(a.ImageTailEta(c, alphaMin, gammaOnly)>0.0))
+        if (!(a.ImageTailEta(c, in)>0.0))
             policy::RefuseAs("AccuracyTarget", std::string("solid.accuracyCalibration.")+(onH ? "imageTailMatrix" : "imageTailEnergy")
                                                +" (delivered / bound) must be > 0 -- To fix this, please state a positive calibration");
-        const double tau=a.ImageTailEps(c, alphaMin, gammaOnly);
+        const double tau=a.ImageTailEps(c, in);
         if (derivedOnly && tau==t.imageTailEps) return false;
         t.imageTailEps=tau;
         t.imageTailEpsRigorous=a.RigorousImageTailEps();   // the two pieces, report-only
-        t.imageTailEta=a.ImageTailEta(c, alphaMin, gammaOnly);
+        t.imageTailEta=a.ImageTailEta(c, in);
         const bool stated = onH ? a.etaTailMatrix>0.0 : a.etaTailEnergy>0.0;
+        const bool vac = in.regime==BasisSet::Gaussian::ImageTailRegime::VacuumCell;
+        const std::string regime = std::format("a {} cell (void radius {:.3g} bohr = {:.3g} nearest-neighbour distances, {} {:.3g}: {})",
+            vac ? "VACUUM" : "FILLED", v.voidRadius, v.Ratio(), vac ? "above" : "within", kVacuumCellVoidRatio,
+            vac ? "a molecule in a box, its own measured curve" : "the crystals' measured curve");
         const std::string calibration = stated ? std::format("{:.3g} (stated)", t.imageTailEta)
-            : onH ? std::format("{:.3g} = {:.3g} alpha_min^-{:.3g} at the basis's most diffuse exponent alpha_min {:.4g} (a provisional cover)",
-                                t.imageTailEta, a.etaTailMatrixCoef, a.etaTailMatrixPower, alphaMin)
-            : std::format("{:.3g} = {:.3g} alpha_min^-{:.3g}{} at the basis's most diffuse exponent alpha_min {:.4g}, {} (provisional{})",
+            : onH ? std::format("{:.3g} = {:.3g} max(x_delta, {:.3g})^-{:.3g} at x_delta = delta sqrt(alpha_min) = {:.4g} x sqrt({:.4g}) = {:.3g}, for {}",
+                                t.imageTailEta, vac ? a.etaTailMatrixVacuumCoef : a.etaTailMatrixCoef, vac ? a.etaTailMatrixVacuumXMin : a.etaTailMatrixXMin,
+                                vac ? a.etaTailMatrixVacuumPower : a.etaTailMatrixPower, in.cellRadius, in.alphaMin, in.XDelta(), regime)
+            : std::format("{:.3g} = {:.3g} alpha_min^-{:.3g}{} at the basis's most diffuse exponent alpha_min {:.4g}, {} (provisional{}; the same in either regime)",
                           t.imageTailEta, a.etaTailEnergyCoef, a.etaTailEnergyPower,
-                          gammaOnly ? std::format(" x {:.3g}", a.etaTailEnergyGammaFactor) : std::string(),
-                          alphaMin, gammaOnly ? "a Gamma-only sampling" : "a k mesh",
-                          gammaOnly ? "" : ": the k-mesh branch is a cover over unexplained scatter");
-        why=std::format("derived for {}: rigorous {:.3g} (= eps) / calibration {}; the images each orbital drops from the XC tables "
+                          in.gammaOnly ? std::format(" x {:.3g}", a.etaTailEnergyGammaFactor) : std::string(),
+                          in.alphaMin, in.gammaOnly ? "a Gamma-only sampling" : "a k mesh",
+                          in.gammaOnly ? "" : ": the k-mesh branch is a cover over unexplained scatter");
+        why=std::format("derived for {}: rigorous {:.3g} (= eps) / calibration {} = {:.3g}; the images each orbital drops from the XC tables "
                         "add to at most that, every point and every k (all phases equal, the Gamma case, is the worst)",
-                        client, t.imageTailEpsRigorous, calibration);
+                        client, t.imageTailEpsRigorous, calibration, tau);
     }
     policy::Report("ImageTailScreen", t.imageTailEps>0.0 ? std::format("image tail <= {:.3g} per orbital", t.imageTailEps)
                                                          : std::string("pointwise 1e-10 floor"),
@@ -654,9 +726,9 @@ std::shared_ptr<SolidSetup> SolidSetup::ImageTailScreenFor(ClientConsumes c) con
 {
     if (planeWave || !recipe) return nullptr;
     RunOptions o=opts;
-    const double alphaMin=ImageTailAlphaMin(*recipe, *structure, lattice.GetUnitCell(), *pp);
-    const bool gammaOnly=IsGammaOnly(lattice, opts);
-    if (!ResolveImageTailScreen(o, /*recipeBuilds=*/true, c, /*derivedOnly=*/true, alphaMin, gammaOnly)) return nullptr;
+    CellVoid v;
+    const auto in=ReadImageTailInputs(*recipe, *structure, lattice, *pp, opts, v);
+    if (!ResolveImageTailScreen(o, /*recipeBuilds=*/true, c, /*derivedOnly=*/true, in, v)) return nullptr;
     auto s=std::make_shared<SolidSetup>(*this);
     s->opts.solid.tolerances=o.solid.tolerances;
     s->recipe->tolerances.imageTailEps        =o.solid.tolerances.imageTailEps;   // frozen with the recipe: every later geometry binds it
@@ -672,7 +744,7 @@ std::shared_ptr<const SolidSetup> SolidSetup::Resolve(const Lattice_3D& lat0, st
 {
     RunOptions opts=SolidOptions(asked);   // the kind's defaults filled, what a solid does not consume refused (P0b-2)
     RefuseUnrealizedRoutes(opts);
-    ResolveImageTailScreen(opts, /*recipeBuilds=*/false, ClientConsumes::Energy, /*derivedOnly=*/false, /*alphaMin=*/0.0, /*gammaOnly=*/false);   // pre-built: never derived
+    ResolveImageTailScreen(opts, /*recipeBuilds=*/false, ClientConsumes::Energy, /*derivedOnly=*/false, {}, {});   // pre-built: never derived
     const Lattice_3D lat1=SnappedToSymmetry(lat0, opts, /*basisBuilt=*/true);
     return Decide(SizedForStrain(lat1, opts), std::move(mol), opts, acc);
 }
@@ -701,8 +773,9 @@ std::shared_ptr<const SolidSetup> SolidSetup::Resolve(const Lattice_3D& lat0, co
     {
         const bool derives = opts.solid.tolerances.imageTailEps<=0.0 && opts.solid.grid.eps>0.0;
         GaussianBasisRecipe probe=recipe; probe.tolerances=opts.solid.tolerances;
-        const double alphaMin = derives ? ImageTailAlphaMin(probe, *cell, lat.GetUnitCell(), pp) : 0.0;
-        ResolveImageTailScreen(opts, /*recipeBuilds=*/true, ClientConsumes::Energy, /*derivedOnly=*/false, alphaMin, IsGammaOnly(lat, opts));
+        CellVoid v;
+        const auto in = derives ? ReadImageTailInputs(probe, *cell, lat, pp, opts, v) : BasisSet::Gaussian::ImageTailInputs{};
+        ResolveImageTailScreen(opts, /*recipeBuilds=*/true, ClientConsumes::Energy, /*derivedOnly=*/false, in, v);
     }
     // THE BASIS, made over a structure the setup will hold (Decide's setup keeps its own copy of the same cell, and the basis is
     // built over THAT copy below so it cannot outlive its atoms).
