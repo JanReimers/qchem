@@ -190,7 +190,7 @@ TEST(SolidSetup, ARecipeBindsTheEpsDerivedImageTailScreenAndAPreBuiltBasisKeepsI
     UnitCell cell=TwoNa(20.0);
     Lattice_3D lat(cell, ivec3_t(1,1,1));
     RunOptions o=kNa2; o.solid.grid.eps=1e-5;
-    const double tau=o.solid.grid.ImageTailEps();
+    const double tau=o.solid.grid.ImageTailEps(ClientConsumes::Energy);
     ASSERT_GT(tau, 0.0);
     auto screenReach=[](const BasisSet::Real_BS& bs)
     {
@@ -201,7 +201,7 @@ TEST(SolidSetup, ARecipeBindsTheEpsDerivedImageTailScreenAndAPreBuiltBasisKeepsI
     };
     const auto setup=SolidSetup::Resolve(lat, GaussianBasisRecipe{.data=BasisSetData::VALENCE_LOWQ_VA}, o);
     ASSERT_TRUE(setup->recipe);
-    EXPECT_EQ(setup->opts.solid.tolerances.imageTailEps, tau) << "eps / eta_imageTail";
+    EXPECT_EQ(setup->opts.solid.tolerances.imageTailEps, tau) << "eps / eta_tail,E: a setup resolves for an energy client";
     EXPECT_EQ(setup->recipe->tolerances.imageTailEps, tau) << "frozen with the recipe, so every geometry's basis binds it";
     EXPECT_GT(screenReach(*setup->mol), 0.0) << "the run's basis was built and NOT bound to the screen it reports";
     EXPECT_GT(screenReach(*setup->recipe->Make(*setup->structure, setup->lattice.GetUnitCell(), *setup->pp)), 0.0);
@@ -213,6 +213,55 @@ TEST(SolidSetup, ARecipeBindsTheEpsDerivedImageTailScreenAndAPreBuiltBasisKeepsI
     RunOptions stated=o; stated.solid.tolerances.imageTailEps=1e-6;
     EXPECT_THROW((void)SolidCalculation::Prepare(SolidSetup::Resolve(lat, mol, stated)), std::invalid_argument)
         << "a screen stated on a pre-built basis would be reported and not applied";
+}
+
+// η_tail,E < η_tail,H (user 2026-12-14: "I thought η_E < η_H in order to account for the much tougher max|ΔH_ij| ≤ ε. condition."): an ENERGY run
+// keeps the setup's eps / η_tail,E (2 eps), a run whose client consumes MATRIX ELEMENTS (a geometry point) re-binds eps / η_tail,H (eps / 1.5) on its
+// recipe and its basis, with a longer reach; a stated screen is the user's and neither client moves it.
+TEST(SolidSetup, AMatrixElementClientBindsEpsOverEtaHAndAnEnergyRunKeepsEpsOverEtaE)
+{
+    UnitCell cell=TwoNa(20.0);
+    Lattice_3D lat(cell, ivec3_t(1,1,1));
+    RunOptions o=kNa2; o.solid.grid.eps=1e-5;
+    const auto& g=o.solid.grid;
+    ASSERT_LT(g.etaTailEnergy, g.etaTailMatrix) << "the per-element measure is the tougher one";
+    const double tauE=g.ImageTailEps(ClientConsumes::Energy), tauH=g.ImageTailEps(ClientConsumes::MatrixElements);
+    EXPECT_DOUBLE_EQ(tauE, g.eps/g.etaTailEnergy);
+    EXPECT_DOUBLE_EQ(tauH, g.eps/g.etaTailMatrix);
+    auto screenReach=[](const BasisSet::Real_BS& bs)
+    {
+        double r=-1.0;
+        for (auto ibs : bs.Iterate<BasisSet::Real_OIBS>())
+            if (auto* c=dynamic_cast<const BasisSet::Gaussian::LatticeCollocation*>(ibs)) r=std::max(r, c->ImageScreenReach());
+        return r;
+    };
+    const auto setup=SolidSetup::Resolve(lat, GaussianBasisRecipe{.data=BasisSetData::VALENCE_LOWQ_VA}, o);
+    EXPECT_EQ(setup->opts.solid.tolerances.imageTailEps, tauE);
+    EXPECT_FALSE(setup->ImageTailScreenFor(ClientConsumes::Energy)) << "already the energy client's screen: nothing to re-bind";
+    const auto h=setup->ImageTailScreenFor(ClientConsumes::MatrixElements);
+    ASSERT_TRUE(h);
+    EXPECT_EQ(h->opts.solid.tolerances.imageTailEps, tauH);
+    EXPECT_EQ(h->opts.solid.tolerances.imageTailEta, g.etaTailMatrix) << "the report names the calibration it used";
+    EXPECT_EQ(h->recipe->tolerances.imageTailEps, tauH) << "frozen with the recipe: every later geometry's basis binds it";
+    EXPECT_GT(screenReach(*h->mol), screenReach(*setup->mol)) << "a tighter screen keeps more images";
+    EXPECT_FALSE(h->ImageTailScreenFor(ClientConsumes::MatrixElements)) << "a re-bound setup is a fixed point";
+    // THROUGH THE FACADE'S TWO DOORS: Prepare is an energy run, PrepareGeometryPoint a matrix-element client.  The rasters are stated
+    // (a rigorous calibration) so each run's setup is final before any SCF (SizedSetup answers; an unconverged pilot's would not).
+    RunOptions oR=o; oR.solid.grid.eta=BasisSet::Gaussian::AccuracyCalibration{};
+    const auto setupR=SolidSetup::Resolve(lat, GaussianBasisRecipe{.data=BasisSetData::VALENCE_LOWQ_VA}, oR);
+    ASSERT_TRUE(setupR->rastersResolved);
+    const auto energy=SolidCalculation::Prepare(setupR).TakeValue();
+    const auto geometry=SolidCalculation::PrepareGeometryPoint(setupR).TakeValue();
+    EXPECT_EQ(energy->Consumes(), ClientConsumes::Energy);
+    EXPECT_EQ(geometry->Consumes(), ClientConsumes::MatrixElements);
+    EXPECT_EQ(energy->SizedSetup()->opts.solid.tolerances.imageTailEps, tauE) << "an energy run keeps 2 eps";
+    EXPECT_EQ(geometry->SizedSetup()->opts.solid.tolerances.imageTailEps, tauH) << "a geometry run takes eps / eta_tail,H";
+    EXPECT_GT(screenReach(*geometry->SizedSetup()->mol), screenReach(*setup->mol)) << "the geometry run built its basis at that screen";
+    // A STATED screen is the user's: no client re-binds it.
+    RunOptions stated=oR; stated.solid.tolerances.imageTailEps=3e-6;
+    const auto s=SolidSetup::Resolve(lat, GaussianBasisRecipe{.data=BasisSetData::VALENCE_LOWQ_VA}, stated);
+    EXPECT_FALSE(s->ImageTailScreenFor(ClientConsumes::MatrixElements));
+    EXPECT_EQ(SolidCalculation::PrepareGeometryPoint(s).TakeValue()->SizedSetup()->opts.solid.tolerances.imageTailEps, 3e-6);
 }
 
 // D-ENV-TOL option A (2026-10-31): the recipe BINDS the run's pair-loop tolerances on the basis it builds -- at the reference and

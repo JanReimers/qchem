@@ -612,7 +612,8 @@ json ToJson(const RunOptions& o)
     if (o.solid.quadratureMeshSymmetric) solid["meshSymmetric"]=*o.solid.quadratureMeshSymmetric;   // stated only: unstated is policy QuadratureMeshInvariance
     if (o.solid.grid.eta) solid["accuracyCalibration"]={{"vlocLong",o.solid.grid.eta->vlocLong},{"density",o.solid.grid.eta->density}};   // stated only
     if (o.solid.grid.vlocRoutingEta!=BasisSet::Gaussian::GridAccuracy{}.vlocRoutingEta) solid["accuracyCalibration"]["vlocRouting"]=o.solid.grid.vlocRoutingEta;
-    if (o.solid.grid.imageTailEta!=BasisSet::Gaussian::GridAccuracy{}.imageTailEta) solid["accuracyCalibration"]["imageTail"]=o.solid.grid.imageTailEta;
+    if (o.solid.grid.etaTailEnergy!=BasisSet::Gaussian::GridAccuracy{}.etaTailEnergy) solid["accuracyCalibration"]["imageTailEnergy"]=o.solid.grid.etaTailEnergy;
+    if (o.solid.grid.etaTailMatrix!=BasisSet::Gaussian::GridAccuracy{}.etaTailMatrix) solid["accuracyCalibration"]["imageTailMatrix"]=o.solid.grid.etaTailMatrix;
     if (o.solid.grid.rungGateC!=BasisSet::Gaussian::GridAccuracy{}.rungGateC) solid["accuracyCalibration"]["rungGateC"]=o.solid.grid.rungGateC;
     if (o.solid.grid.relCutoffSafety!=BasisSet::Gaussian::GridAccuracy{}.relCutoffSafety) solid["accuracyCalibration"]["relCutoffSafety"]=o.solid.grid.relCutoffSafety;
     if (o.solid.grid.samplerEta!=BasisSet::Gaussian::GridAccuracy{}.samplerEta) solid["accuracyCalibration"]["samplerEta"]=o.solid.grid.samplerEta;
@@ -691,17 +692,22 @@ static void SolidBlockFromJson(const json& j, RunOptions& o)
     if (j.contains("accuracyCalibration"))   // STATED (expert); absent = self-calibrated by the run's pilot audit
     {
         // the raster eta is stated by the block (an empty one = rigorous, eta 1); a block holding ONLY the non-raster calibrations
-        // (imageTail: the image-tail screen's; vlocRouting: V_loc long's routing; rungGateC: the ladder's rung gate; relCutoffSafety: the pair rule's stiffness; samplerEta / samplerResidualMargin: the rho-tilde sampler's) leaves the rasters self-calibrated
+        // (imageTailEnergy / imageTailMatrix, imageTail = imageTailEnergy's alias: the image-tail screen's η_tail,E / η_tail,H; vlocRouting: V_loc long's routing; rungGateC: the ladder's rung gate; relCutoffSafety: the pair rule's stiffness; samplerEta / samplerResidualMargin: the rho-tilde sampler's) leaves the rasters self-calibrated
         const json& cj=j.at("accuracyCalibration");
         bool onlyNonRaster=cj.is_object() && !cj.empty();
         if (cj.is_object()) for (auto it=cj.begin(); it!=cj.end(); ++it)
-            if (it.key()!="vlocRouting" && it.key()!="imageTail" && it.key()!="rungGateC" && it.key()!="relCutoffSafety" && it.key()!="samplerEta" && it.key()!="samplerResidualMargin") onlyNonRaster=false;
+            if (it.key()!="vlocRouting" && it.key()!="imageTail" && it.key()!="imageTailEnergy" && it.key()!="imageTailMatrix" && it.key()!="rungGateC" && it.key()!="relCutoffSafety" && it.key()!="samplerEta" && it.key()!="samplerResidualMargin") onlyNonRaster=false;
         const bool etaStated=!onlyNonRaster;
         BasisSet::Gaussian::AccuracyCalibration eta;
         Fields c(f.At("accuracyCalibration"),"solid.accuracyCalibration");
         c.Get("vlocLong",eta.vlocLong); c.Get("density",eta.density);
         c.Get("vlocRouting",o.solid.grid.vlocRoutingEta);
-        c.Get("imageTail",o.solid.grid.imageTailEta);
+        if (cj.is_object() && cj.contains("imageTail") && cj.contains("imageTailEnergy"))
+            throw std::runtime_error("deck: 'solid.accuracyCalibration.imageTail' is the alias of 'imageTailEnergy' (η_tail,E, an energy run's image-tail "
+                                     "calibration): state one, not both");
+        c.Get("imageTail",o.solid.grid.etaTailEnergy);   // the alias (the η_tail,E / η_tail,H split, user 2026-12-14)
+        c.Get("imageTailEnergy",o.solid.grid.etaTailEnergy);
+        c.Get("imageTailMatrix",o.solid.grid.etaTailMatrix);
         c.Get("rungGateC",o.solid.grid.rungGateC);
         c.Get("relCutoffSafety",o.solid.grid.relCutoffSafety);
         c.Get("samplerEta",o.solid.grid.samplerEta);
@@ -720,9 +726,9 @@ static void SolidBlockFromJson(const json& j, RunOptions& o)
         if (!(o.solid.grid.vlocRoutingEta>0.0))
             throw std::runtime_error("deck: 'solid.accuracyCalibration.vlocRouting' is V_loc long's routing calibration eta = delivered/bound, > 0 "
                                      "(a stated 'solid.tolerances.vlocEps' wins over it)");
-        if (!(o.solid.grid.imageTailEta>0.0))
-            throw std::runtime_error("deck: 'solid.accuracyCalibration.imageTail' is the image-tail screen's calibration eta = delivered/bound, > 0 "
-                                     "(a stated 'solid.tolerances.imageTailEps' wins over it)");
+        if (!(o.solid.grid.etaTailEnergy>0.0 && o.solid.grid.etaTailMatrix>0.0))
+            throw std::runtime_error("deck: 'solid.accuracyCalibration.imageTailEnergy' / 'imageTailMatrix' are the image-tail screen's calibrations "
+                                     "eta = delivered/bound (η_tail,E for an energy run, η_tail,H for a geometry run), > 0 (a stated 'solid.tolerances.imageTailEps' wins over them)");
         if (etaStated) o.solid.grid.eta=eta;
     }
     if (j.contains("policy"))     FromJson(f.At("policy"),o.solid.policy);         else f.At("policy");

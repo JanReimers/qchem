@@ -582,31 +582,57 @@ Outcome<std::shared_ptr<const SolidSetup>, SetupRefusal> SolidSetup::Admit(const
 //! \brief POLICY ImageTailScreen (lane S 2026-12-14; user 2026-12-13: "I agree that image cutoff should be derived from ε. Again this
 //! keeps things 'balanced'"): the bound each orbital's dropped lattice images are held to in the XC tables (\c GPWTolerances::imageTailEps;
 //! the bound at \c PG_Cart_MnD::ImageTailBound).  Resolved BEFORE the basis is built, since the recipe binds it (GaussianBasisRecipe::Make):
-//! a stated value wins; with an accuracy target it is eps / eta_imageTail; otherwise, or on a PRE-BUILT basis (which carries the screen it
-//! was built with and cannot be re-bound), the pointwise 1e-10 floor.  Files its row once per setup.
-static void ResolveImageTailScreen(RunOptions& opts, bool recipeBuilds)
+//! a stated value wins; with an accuracy target it is eps / eta for the client \a c (η_tail,E for an energy, η_tail,H for matrix elements: user
+//! 2026-12-14, "I thought η_E < η_H in order to account for the much tougher max|ΔH_ij| ≤ ε. condition."); otherwise, or on a PRE-BUILT
+//! basis (which carries the screen it was built with and cannot be re-bound), the pointwise 1e-10 floor.  \a derivedOnly: a re-bind for
+//! another client (\c SolidSetup::ImageTailScreenFor) touches only a DERIVED screen.  Returns whether it changed the tolerances; files
+//! its row when it decides.
+static bool ResolveImageTailScreen(RunOptions& opts, bool recipeBuilds, ClientConsumes c, bool derivedOnly=false)
 {
-    if (opts.solid.orbitalBasis==RunOptions::Solid::OrbitalBasis::PlaneWave) return;
+    if (opts.solid.orbitalBasis==RunOptions::Solid::OrbitalBasis::PlaneWave) return false;
     BasisSet::Gaussian::GPWTolerances& t=opts.solid.tolerances;
     const auto& a=opts.solid.grid;
+    const bool onH = c==ClientConsumes::MatrixElements;
+    const char* client = onH ? "a client that consumes matrix elements (a geometry run: max|ΔH_ij| <= eps per element), so eta_tail,H"
+                             : "an energy run (|ΔE| <= eps per atom), so eta_tail,E";
+    if (derivedOnly && !(t.ImageTailEpsDerived() && recipeBuilds && a.eps>0.0)) return false;
     std::string why;
-    if (t.imageTailEps>0.0) why="stated solid.tolerances.imageTailEps";
+    if (t.imageTailEps>0.0 && !derivedOnly) why="stated solid.tolerances.imageTailEps";
     else if (!(a.eps>0.0))  why="no accuracy target: each image is kept where its own bound exceeds 1e-10 (the pointwise floor)";
     else if (!recipeBuilds) why="a PRE-BUILT basis keeps the screen it was built with (the pointwise floor): only a basis the setup builds from "
                                 "a GaussianBasisRecipe can be bound to the eps-derived screen";
     else
     {
-        if (!(a.imageTailEta>0.0)) policy::RefuseAs("AccuracyTarget", "solid.accuracyCalibration.imageTail (delivered / bound) must be > 0 -- To fix this, please state a positive calibration");
-        t.imageTailEps=a.ImageTailEps();
+        if (!(a.ImageTailEta(c)>0.0))
+            policy::RefuseAs("AccuracyTarget", std::string("solid.accuracyCalibration.")+(onH ? "imageTailMatrix" : "imageTailEnergy")
+                                               +" (delivered / bound) must be > 0 -- To fix this, please state a positive calibration");
+        const double tau=a.ImageTailEps(c);
+        if (derivedOnly && tau==t.imageTailEps) return false;
+        t.imageTailEps=tau;
         t.imageTailEpsRigorous=a.RigorousImageTailEps();   // the two pieces, report-only
-        t.imageTailEta=a.imageTailEta;
-        why=std::format("derived: rigorous {:.3g} (= eps) / calibration eta_imageTail {:.3g}; the images each orbital drops from the XC tables "
+        t.imageTailEta=a.ImageTailEta(c);
+        why=std::format("derived for {}: rigorous {:.3g} (= eps) / calibration {:.3g}; the images each orbital drops from the XC tables "
                         "add to at most that, every point and every k (all phases equal, the Gamma case, is the worst)",
-                        t.imageTailEpsRigorous, t.imageTailEta);
+                        client, t.imageTailEpsRigorous, t.imageTailEta);
     }
     policy::Report("ImageTailScreen", t.imageTailEps>0.0 ? std::format("image tail <= {:.3g} per orbital", t.imageTailEps)
                                                          : std::string("pointwise 1e-10 floor"),
                    policy::Verdict::Choose, why);
+    return true;
+}
+
+std::shared_ptr<SolidSetup> SolidSetup::ImageTailScreenFor(ClientConsumes c) const
+{
+    if (planeWave || !recipe) return nullptr;
+    RunOptions o=opts;
+    if (!ResolveImageTailScreen(o, /*recipeBuilds=*/true, c, /*derivedOnly=*/true)) return nullptr;
+    auto s=std::make_shared<SolidSetup>(*this);
+    s->opts.solid.tolerances=o.solid.tolerances;
+    s->recipe->tolerances.imageTailEps        =o.solid.tolerances.imageTailEps;   // frozen with the recipe: every later geometry binds it
+    s->recipe->tolerances.imageTailEpsRigorous=o.solid.tolerances.imageTailEpsRigorous;
+    s->recipe->tolerances.imageTailEta        =o.solid.tolerances.imageTailEta;
+    s->mol=s->recipe->Make(*structure, lattice.GetUnitCell(), *pp);   // the reference basis, its trim frozen, bound to the client's screen
+    return s;
 }
 
 std::shared_ptr<const SolidSetup> SolidSetup::Resolve(const Lattice_3D& lat0, std::shared_ptr<const BasisSet::Real_BS> mol,
@@ -615,7 +641,7 @@ std::shared_ptr<const SolidSetup> SolidSetup::Resolve(const Lattice_3D& lat0, st
 {
     RunOptions opts=SolidOptions(asked);   // the kind's defaults filled, what a solid does not consume refused (P0b-2)
     RefuseUnrealizedRoutes(opts);
-    ResolveImageTailScreen(opts, /*recipeBuilds=*/false);
+    ResolveImageTailScreen(opts, /*recipeBuilds=*/false, ClientConsumes::Energy);
     const Lattice_3D lat1=SnappedToSymmetry(lat0, opts, /*basisBuilt=*/true);
     return Decide(SizedForStrain(lat1, opts), std::move(mol), opts, acc);
 }
@@ -626,7 +652,7 @@ std::shared_ptr<const SolidSetup> SolidSetup::Resolve(const Lattice_3D& lat0, co
 {
     RunOptions opts=SolidOptions(asked);   // the kind's defaults filled, what a solid does not consume refused (P0b-2)
     RefuseUnrealizedRoutes(opts);      // before the basis is built: nothing is spent on a run that cannot go
-    ResolveImageTailScreen(opts, /*recipeBuilds=*/true);   // before the basis is built: the recipe binds it
+    ResolveImageTailScreen(opts, /*recipeBuilds=*/true, ClientConsumes::Energy);   // before the basis is built: the recipe binds it; a geometry client re-binds (ImageTailScreenFor)
     const Lattice_3D lat=SizedForStrain(SnappedToSymmetry(lat0, opts, /*basisBuilt=*/false), opts);   // snapped before anything is built   // the vet loop's Bloch blocks are sized as every later point's will be
     const auto pp=Pseudopotential::PseudopotentialSet::Get(*opts.pp).With(opts.species);
     // POLICY PPBasisCoreMismatch (a WARN, pin 31): a basis with core shells the PP removed is computable, but its steepest exponent sets the
