@@ -272,12 +272,13 @@ struct SolidSetup : Setup
     //! a negative raster demand or a non-positive ball THROWS.  It never re-runs the basis trim, the vet or the symmetry snap: a grid
     //! cannot move them.  Returns a fresh setup; the caller may still patch the XC-mesh half (lane S's) on it.
     std::shared_ptr<SolidSetup> Regridded(const GridEdit& edit) const;
-    //! \brief THIS SETUP FOR A CLIENT that consumes \a c (policy ImageTailScreen, filed here): a setup resolves its image-tail screen for an
-    //! ENERGY client (tau = eps / η_tail,E), before it knows who will consume it; a geometry client (\c ClientConsumes::MatrixElements) holds
-    //! max|ΔH_ij| <= eps per element, a tougher measure, so it takes eps / η_tail,H (user 2026-12-14).  Returns a copy with the tolerances, the
-    //! frozen recipe and the reference basis re-bound to that screen, or NULL when nothing changes: a stated or floor screen, a plane-wave
-    //! or pre-built basis, or a screen already this client's.
-    std::shared_ptr<SolidSetup> ImageTailScreenFor(ClientConsumes c) const;
+    //! \brief THIS SETUP FOR A CLIENT that consumes \a c (policies ImageTailScreen and PairRoutingEps, filed here): a setup derives its
+    //! eps-derived tolerances for an ENERGY client (|dE| <= eps per atom), before it knows who will consume it; a geometry client
+    //! (\c ClientConsumes::MatrixElements) holds max|dH_ij| <= eps per element, a tougher measure, so it takes each tolerance's matrix-element
+    //! calibration: the image-tail screen eps / eta_tail,H (user 2026-12-14) and the pair routing eps / eta_H(alpha_max) (user 2026-12-12).
+    //! Returns a copy with the tolerances, the frozen recipe and the reference basis re-bound to them (ONE rebuild), or NULL when nothing
+    //! changes: stated or target-free tolerances, a plane-wave or pre-built basis, or tolerances already this client's.
+    std::shared_ptr<SolidSetup> ForClient(ClientConsumes c) const;
 
 private:
     SolidSetup(Pseudopotential::PseudopotentialSet p, const Lattice_3D& lat) : lattice(lat)

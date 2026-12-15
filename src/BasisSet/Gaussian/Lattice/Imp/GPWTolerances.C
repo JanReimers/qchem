@@ -26,6 +26,8 @@ std::string GPWTolerances::Describe() const
     if (rungGateC        != d.rungGateC)        os << " rungGateC="        << rungGateC;
     if (relCutoffSafety  != d.relCutoffSafety)  os << " relCutoffSafety="  << relCutoffSafety;
     if (pairRoutingEps   != d.pairRoutingEps)   os << " pairRoutingEps="   << pairRoutingEps;
+    if (PairRoutingEpsDerived())                os << " (derived: rigorous " << pairRoutingEpsRigorous << " / eta " << pairRoutingEta
+                                                   << " at alpha_max " << pairRoutingAlphaMax << ")";
     if (rasterX          != d.rasterX)          os << " rasterX="          << rasterX;
     if (vlocRasterX      != d.vlocRasterX)      os << " vlocRasterX="      << vlocRasterX;
     if (xcRasterX        != d.xcRasterX)        os << " xcRasterX="        << xcRasterX;
@@ -37,7 +39,7 @@ std::string GPWTolerances::Describe() const
 std::string GPWTolerances::KeyFragment() const
 {
     std::string k="vlocEps="+KeyString(vlocEps)+",rig="+KeyString(vlocEpsRigorous)+",etaR="+KeyString(vlocRoutingEta)
-                 +",gateC="+KeyString(rungGateC)+",rcSafety="+KeyString(relCutoffSafety)+",pairEps="+KeyString(pairRoutingEps)+",ppRel="+KeyString(localPPRelCutoff)
+                 +",gateC="+KeyString(rungGateC)+",rcSafety="+KeyString(relCutoffSafety)+",pairEps="+KeyString(pairRoutingEps)+",pairRig="+KeyString(pairRoutingEpsRigorous)+",pairEta="+KeyString(pairRoutingEta)+",pairAmax="+KeyString(pairRoutingAlphaMax)+",ppRel="+KeyString(localPPRelCutoff)
                  +",relSharp="+KeyString(relFieldSharp)+",screen="+KeyString(screenEps)+",sharp="+KeyString(fieldSharp)
                  +",relCut="+KeyString(relCutoff)+",dens="+KeyString(densityEps)+",imgTail="+KeyString(imageTailEps)+":"+KeyString(imageTailEpsRigorous)+":"+KeyString(imageTailEta)+",rX="+KeyString(rasterX)
                  +",vX="+KeyString(vlocRasterX)+",xX="+KeyString(xcRasterX)+",xcRung="+ShortName(xcRungFeed)
@@ -125,6 +127,10 @@ std::string GridAccuracy::Describe(const GPWTolerances& used) const
       <<", vlocEps="<<std::setprecision(3)<<used.vlocEps;
     if (used.VlocEpsDerived()) os<<" (derived: rigorous per-pair "<<used.vlocEpsRigorous<<" / calibration eta_routing "<<used.vlocRoutingEta<<")";
     else                     os<<(used.vlocEps>0.0 ? " (STATED)" : " (no-target fallback)");
+    os<<", pairRoutingEps="<<::qchem::BasisSet::Gaussian::PairRoutingEps(used);
+    if (used.PairRoutingEpsDerived()) os<<" (derived: rigorous per-pair "<<used.pairRoutingEpsRigorous<<" / calibration eta "<<used.pairRoutingEta
+                                        <<" at alpha_max "<<used.pairRoutingAlphaMax<<")";
+    else                              os<<(used.pairRoutingEps>0.0 ? " (STATED)" : " (no-target fallback)");
     os
       <<", kappa="<<used.localPPRelCutoff<<" Ha (L "<<used.localPPRelCutoff/2<<"), screenEps="<<used.screenEps<<", densityEps="<<used.densityEps;
     os<<", imageTailEps="<<used.imageTailEps;

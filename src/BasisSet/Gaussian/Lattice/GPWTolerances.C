@@ -41,8 +41,30 @@ double PairRoutingEcut(double p, double eps);
 //! MEASURED 2026-11-24 (lane A, ~/Code/qchem6-runs/TiO2/lanea_routing, `GPW_TiO2.k222_CP2KsCellIsStationary_Long`, every level but the
 //! routing held): E at ln(1/eps) = 9.21 / 16.12 / 23.03 / 32.24 is -71.33796766 / -71.33795527 / -71.33795527 / -71.33795527 -- 12 uHa
 //! at eps 1e-4, converged to < 1e-8 Ha at 1e-7; NaF q9 k222 at 1e-7 reads the all-on-the-reference energy to 3 nHa.  1e-7 is CP2K's
-//! REL_CUTOFF 60 Ry class (32 p against its 30 p).  Not yet derived from the accuracy target (doc/OpenWork.md: pair routing from eps).
+//! REL_CUTOFF 60 Ry class (32 p against its 30 p).  Since 2026-12-12 it is the value a run WITHOUT an accuracy target uses (accuracy 0,
+//! \c GPWTolerances::pairRoutingEps 0); a run with one derives its own (\c GridAccuracy::PairRoutingEps).
 inline constexpr double kPairRoutingEps = 1.0e-7;
+
+//! \brief EMPIRICAL: one routing calibration law eta(alpha_max) = coefficient x alpha_max^exponent, eta = delivered / bound (see
+//! \c GridAccuracy::PairRoutingEta for what each law carries).
+struct PairRoutingEtaLaw
+{
+    double coefficient=0.0;
+    double exponent   =0.0;
+    double At(double alphaMax) const {return coefficient*std::pow(alphaMax, exponent);}
+    bool operator==(const PairRoutingEtaLaw&) const = default;
+};
+//! \brief CALIBRATION: the pair routing's eta = delivered / bound against the sharpest orbital exponent alpha_max (bohr^-2), for a client
+//! that consumes the ENERGY (eta per atom: max|dE| / (eps_route N_atoms)) and one that consumes MATRIX ELEMENTS (max|dH_ij| / eps_route).
+//! MEASURED 2026-12-11/12 (lane A's eps_route campaign, rounds 1 and 2; user ruling 2026-12-12 "Yes, have lane A code the alpha_max rule"):
+//! at a FIXED converged D, eps_route 1e-3 .. 1e-9 against every pair on the finest level (pairRoutingEps 1e-300), 13 cases (Si, Si16, Li,
+//! Al, H2O and O2 boxes, NaF, LiF, TiO2, MnO k222, NiO, MnO2 r015 and dD).  alpha_max is the best predictor (r 0.84 / 0.83; ionicity
+//! r 0.66-0.72, the gap none, shell pairs per atom not intensive); Si16 against Si confirms the per-atom normalisation (0.038 both).  Least
+//! squares: eta_E/atom ~ alpha_max^0.83 (rms 0.29 dex), eta_H ~ alpha_max^1.06 (rms 0.38 dex).  The law is the ENVELOPE: the fit's exponent,
+//! its coefficient the max over the 13 cases (0.0710 at LiF, 0.4419 at MnO2 dD) rounded UP so every measured case is bounded.
+//! Plots, data and script: doc/diagrams/pair_routing_eta_round{1,2}.png, pair_routing_eta.py.
+inline constexpr PairRoutingEtaLaw kPairRoutingEtaEnergy{.coefficient=0.072, .exponent=0.83};
+inline constexpr PairRoutingEtaLaw kPairRoutingEtaMatrix{.coefficient=0.45,  .exponent=1.06};
 
 //! \brief EMPIRICAL: the STIFFNESS of the relative pair->level rule (expert `solid.accuracyCalibration.relCutoffSafety`; CP2K's REL_CUTOFF
 //! safety).  The RIGOROUS part is the rule's form: a pair of product exponent \f$p\f$ is resolved on a level whose cutoff reaches its own
@@ -114,8 +136,17 @@ struct GPWTolerances
     //! pairRoutingEps) (the field floor aside).  Bound on the molecular basis with the other pair-loop tolerances (its \c PairLevel reads
     //! it) and printed by the ladder's pairRule report row.  The same bound floors the static field's (V_long) route, sizes the coarse
     //! levels' rasters (PairCap; the reference level keeps the relative cap, it carries the uniform XC feed) and ends the ladder at the
-    //! coarsest level a pair can use (2026-12-11).  Default: the calibration \c kPairRoutingEps.
-    double pairRoutingEps = kPairRoutingEps;
+    //! coarsest level a pair can use (2026-12-11).  0 = DERIVED (2026-12-12), as \c vlocEps: the facade writes
+    //! \c GridAccuracy::PairRoutingEps (the rigorous per-pair bound over the measured alpha_max law) when the run has an accuracy target,
+    //! and \c PairRoutingEps(t) falls back to \c kPairRoutingEps without one.  A value > 0 is STATED and wins.  Read it through
+    //! \c PairRoutingEps(t), never directly.
+    double pairRoutingEps = 0.0;
+    //! REPORT-ONLY, written with a DERIVED \c pairRoutingEps: the rigorous per-pair bound, the calibration eta it was divided by, and the
+    //! alpha_max eta was read at.  No number depends on them.
+    double pairRoutingEpsRigorous = 0.0;
+    double pairRoutingEta         = 0.0;
+    double pairRoutingAlphaMax    = 0.0;
+    bool PairRoutingEpsDerived() const {return pairRoutingEta>0.0;}
     //! The ABSOLUTE pair->level rule kappa (Ha per unit pair exponent) of the local-PP sweeps: every pair's spectral tail is
     //! bounded by e^{-kappa/2} independent of the field's sharpness.  30 Ha (e^{-15}) is CP2K's REL_CUTOFF 60 Ry; 60 is the
     //! self-convergence check.
@@ -199,6 +230,10 @@ struct GPWTolerances
     std::string KeyFragment() const;
     bool operator==(const GPWTolerances&) const = default;
 };
+
+//! The pair->level routing tolerance a run USES: the stated or derived \c GPWTolerances::pairRoutingEps, else (accuracy 0, nothing
+//! stated) the calibration \c kPairRoutingEps.  Every reader goes through here.
+inline double PairRoutingEps(const GPWTolerances& t) {return t.pairRoutingEps>0.0 ? t.pairRoutingEps : kPairRoutingEps;}
 
 //! \brief The alias exponent x = G_N^2/p each raster DELIVERS at the tightest pair it serves (C2 step 3) -- what the facade's pilot
 //! audit consumes to fit a term's measured tail at the run's TRUE raster (the demand is a floor; the ball and the 5-smooth menu can
@@ -296,9 +331,10 @@ struct GridAccuracy : AccuracyTarget
     //! \brief EMPIRICAL: the V_loc long routing calibration eta = delivered / bound (expert `solid.accuracyCalibration.vlocRouting`); it
     //! carries the term scale and the pair sum the rigorous piece cannot.  The default 10 is NOT itself measured; it decomposes as
     //! (measured max delivered/bound) x (margin), rounded up:
-    //!   - measured 2026-11-02 against a reference that re-routes every pair (the pilot's ball audit), at vlocEps 1e-5 and 1e-7 alike:
-    //!     max 6 per cell energy (MnO, 4 atoms; Si 2 atoms 1.4) and max 1.7 per matrix element (Si Gamma, geometry; low 1.0);
-    //!   - times a >= 1.5 x margin (6 x 1.5 = 9), rounded to 10.
+    //!   - measured 2026-12-14 at a fixed D with the V_long raster STATED (13 cases, Li..NiO, two molecules in a box; record
+    //!     doc/Records/VLongEtaStudy.md): max 4.46 per matrix element (NaF; eta_H tracks Z_ion of the hardest species) and max 0.93 per
+    //!     cell energy (H2O box).  The 2026-11-02 figure (6 per cell, MnO; scan 2 puts MnO at 0.009) was likely the raster confound;
+    //!   - times a >= 1.5 x margin (4.46 x 1.5 = 6.7), rounded to 10 (kept by user ruling 2026-12-15).
     //! A re-measurement updates the first factor; the margin is the policy.  The pilot's honest gate (every audited term against the
     //! target) catches a cell where the pair sum is worse.  Without it (fixed vlocEps 1e-5) MnO's V_loc long delivered 6e-5 against a
     //! 4e-5 target, alternating in sign as the ball doubled (the multigrid levels re-place the pairs).  A STATED absolute
@@ -412,6 +448,25 @@ struct GridAccuracy : AccuracyTarget
     }
     //! The image-tail bound the facade derives for client \a c: the rigorous piece over that client's calibration -- the ONE place they meet.
     double ImageTailEps(ClientConsumes c, const ImageTailInputs& in) const {return RigorousImageTailEps()/ImageTailEta(c, in);}
+    //! \brief RIGOROUS: the pair->level routing's per-pair bound.  \c PairRoutingEcut bounds each pair's dropped spectral tail RELATIVE to the
+    //! pair's own G = 0 term by eps_route; as for V_loc long, the term scale and the pair count that turn it into Ha are not provable, so the
+    //! rigorous map is the identity and the measured eta carries both.  Per atom for an energy client (the target is eps N_atoms), per
+    //! element for a matrix-element client.
+    double RigorousPairRoutingEps() const {return eps;}
+    //! \brief EMPIRICAL: the pair routing's calibration laws (expert `solid.accuracyCalibration.pairRoutingE` / `pairRoutingH`, the
+    //! coefficients; the exponents are the fit's): \c kPairRoutingEtaEnergy, \c kPairRoutingEtaMatrix, their measurement record there.
+    PairRoutingEtaLaw pairRoutingEtaE = kPairRoutingEtaEnergy;
+    PairRoutingEtaLaw pairRoutingEtaH = kPairRoutingEtaMatrix;
+    //! eta = delivered / bound for what the client consumes, at the basis's sharpest exponent \a alphaMax (bohr^-2): eta_E for an energy; for
+    //! MATRIX ELEMENTS the larger of eta_H and eta_E, because a geometry run consumes its energy too and must meet both gates (the user's rule
+    //! for every client-split calibration, 2026-12-14; as \c ImageTailEta).  On the measured laws eta_H is the larger for alpha_max > 4e-4.
+    double PairRoutingEta(ClientConsumes c, double alphaMax) const
+    {
+        const double etaE=pairRoutingEtaE.At(alphaMax);
+        return c==ClientConsumes::MatrixElements ? std::max(pairRoutingEtaH.At(alphaMax), etaE) : etaE;
+    }
+    //! The routing tolerance the facade derives: the rigorous per-pair bound over the measured eta -- the ONE place the two pieces meet.
+    double PairRoutingEps(ClientConsumes c, double alphaMax) const {return RigorousPairRoutingEps()/PairRoutingEta(c, alphaMax);}
     double rungGateC = kRungGateC;   //!< EMPIRICAL: see \c kRungGateC
     double relCutoffSafety = kRelCutoffSafety;   //!< EMPIRICAL: see \c kRelCutoffSafety
     //! \brief EMPIRICAL: the rho-tilde sampler's NUFFT calibration eta = delivered / bound (expert `solid.accuracyCalibration.samplerEta`),

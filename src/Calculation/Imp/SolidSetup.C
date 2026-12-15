@@ -582,7 +582,7 @@ Outcome<std::shared_ptr<const SolidSetup>, SetupRefusal> SolidSetup::Admit(const
 //! The image-tail calibrations' alpha_min: the most diffuse exponent of the basis FILE AS WRITTEN (\a r with its trim cleared), read off its
 //! grid-resolution answer as GatherSharpness reads alpha_max.  Untrimmed because a trim drops LMultiplets, so the file's alpha_min is the
 //! smaller (the tighter screen), and because it is then the SAME number before the vet decides the trim (\c Resolve) and after
-//! (\c ImageTailScreenFor).  The build is a probe, unscreened: binding is cheap (the lattice-point norms).
+//! (\c ForClient).  The build is a probe, unscreened: binding is cheap (the lattice-point norms).
 static double ImageTailAlphaMin(GaussianBasisRecipe r, const Structure& cell, const CellGeometry& box,
                                 const Pseudopotential::PseudopotentialSet& pp)
 {
@@ -669,7 +669,7 @@ static BasisSet::Gaussian::ImageTailInputs ReadImageTailInputs(const GaussianBas
 //! a stated value wins; with an accuracy target it is eps / eta for the client \a c (η_tail,E for an energy, η_tail,H for matrix elements: user
 //! 2026-12-14, "I thought η_E < η_H in order to account for the much tougher max|ΔH_ij| ≤ ε. condition."); otherwise, or on a PRE-BUILT
 //! basis (which carries the screen it was built with and cannot be re-bound), the pointwise 1e-10 floor.  \a derivedOnly: a re-bind for
-//! another client (\c SolidSetup::ImageTailScreenFor) touches only a DERIVED screen.  Returns whether it changed the tolerances; files
+//! another client (\c SolidSetup::ForClient) touches only a DERIVED screen.  Returns whether it changed the tolerances; files
 //! its row when it decides.  \a in: what the calibrations are formulas in (η_tail,H(x_delta, regime), η_tail,E(alpha_min, Γ): user rulings
 //! 2026-12-15, doc/Records/ImageTailEtaStudy.md §7, §9.7-9.8), and \a v the void measure that chose the regime.  Read only when the screen is
 //! derived, which needs a recipe, so the caller reads them off a basis built from it.
@@ -727,22 +727,6 @@ static bool ResolveImageTailScreen(RunOptions& opts, bool recipeBuilds, ClientCo
     return true;
 }
 
-std::shared_ptr<SolidSetup> SolidSetup::ImageTailScreenFor(ClientConsumes c) const
-{
-    if (planeWave || !recipe) return nullptr;
-    RunOptions o=opts;
-    CellVoid v;
-    const auto in=ReadImageTailInputs(*recipe, *structure, lattice, *pp, opts, v);
-    if (!ResolveImageTailScreen(o, /*recipeBuilds=*/true, c, /*derivedOnly=*/true, in, v)) return nullptr;
-    auto s=std::make_shared<SolidSetup>(*this);
-    s->opts.solid.tolerances=o.solid.tolerances;
-    s->recipe->tolerances.imageTailEps        =o.solid.tolerances.imageTailEps;   // frozen with the recipe: every later geometry binds it
-    s->recipe->tolerances.imageTailEpsRigorous=o.solid.tolerances.imageTailEpsRigorous;
-    s->recipe->tolerances.imageTailEta        =o.solid.tolerances.imageTailEta;
-    s->mol=s->recipe->Make(*structure, lattice.GetUnitCell(), *pp);   // the reference basis, its trim frozen, bound to the client's screen
-    return s;
-}
-
 std::shared_ptr<const SolidSetup> SolidSetup::Resolve(const Lattice_3D& lat0, std::shared_ptr<const BasisSet::Real_BS> mol,
                                                       const RunOptions& asked,
                                                       const AcceleratorOptions& acc)
@@ -752,6 +736,77 @@ std::shared_ptr<const SolidSetup> SolidSetup::Resolve(const Lattice_3D& lat0, st
     ResolveImageTailScreen(opts, /*recipeBuilds=*/false, ClientConsumes::Energy, /*derivedOnly=*/false, {}, {});   // pre-built: never derived
     const Lattice_3D lat1=SnappedToSymmetry(lat0, opts, /*basisBuilt=*/true);
     return Decide(SizedForStrain(lat1, opts), std::move(mol), opts, acc);
+}
+
+//! \brief POLICY PairRoutingEps (user ruling 2026-12-12, "Yes, have lane A code the alpha_max rule"): the pair->level routing tolerance
+//! (\c GPWTolerances::pairRoutingEps; the bound at \c PairRoutingEcut).  Resolved BEFORE the basis is built, since the recipe binds it: a
+//! stated value wins; with an accuracy target it is eps / eta(alpha_max) for the client \a c (\c GridAccuracy::PairRoutingEps, the
+//! rigorous per-pair bound over the measured envelope law, one law per client measure); otherwise the calibration \c kPairRoutingEps.
+//! \a alphaMax: the basis file's steepest primitive over the run's species.  \a derivedOnly: a re-derivation for another client
+//! (\c SolidSetup::ForClient) touches only a DERIVED value.  Returns whether it changed the tolerances; files its row when it decides.
+static bool ResolvePairRouting(RunOptions& opts, double alphaMax, ClientConsumes c, bool derivedOnly)
+{
+    namespace G=BasisSet::Gaussian;
+    if (opts.solid.orbitalBasis==RunOptions::Solid::OrbitalBasis::PlaneWave) return false;
+    G::GPWTolerances& t=opts.solid.tolerances;
+    const G::GridAccuracy& a=opts.solid.grid;
+    const bool onE = c==ClientConsumes::Energy;
+    if (derivedOnly && !(t.PairRoutingEpsDerived() && a.eps>0.0)) return false;
+    std::string why;
+    if (t.pairRoutingEps>0.0 && !derivedOnly) why="stated solid.tolerances.pairRoutingEps";
+    else if (!(a.eps>0.0)) why=std::format("no accuracy target: the calibration kPairRoutingEps {:.3g} (CP2K's REL_CUTOFF 60 Ry class)", G::kPairRoutingEps);
+    else if (!(alphaMax>0.0)) why=std::format("the basis file names no steepest primitive for the run's species, so eta(alpha_max) cannot be read: "
+                                             "the calibration kPairRoutingEps {:.3g}", G::kPairRoutingEps);
+    else
+    {
+        const double eta=a.PairRoutingEta(c, alphaMax), eps=a.PairRoutingEps(c, alphaMax);
+        if (!(eta>0.0) || !(eps>0.0 && eps<1.0))
+            policy::RefuseAs("PairRoutingEps", std::format("solid.accuracyCalibration.pairRouting{} gives eta {:.3g} and eps_route {:.3g} at alpha_max {:.4g}: "
+                             "the route needs eta > 0 and eps_route in (0, 1) -- To fix this, please state a positive calibration coefficient, or "
+                             "solid.tolerances.pairRoutingEps", onE ? "E" : "H", eta, eps, alphaMax));
+        if (derivedOnly && eps==t.pairRoutingEps) return false;
+        t.pairRoutingEps=eps;
+        t.pairRoutingEpsRigorous=a.RigorousPairRoutingEps();   // the pieces, report-only
+        t.pairRoutingEta=eta;
+        t.pairRoutingAlphaMax=alphaMax;
+        const G::PairRoutingEtaLaw& law=onE ? a.pairRoutingEtaE : a.pairRoutingEtaH;
+        why=std::format("derived for {}: rigorous {:.3g} (= eps; a pair's dropped spectral tail relative to its own G = 0 term, ecut >= 2 p ln(1/eps_route)) "
+                        "/ calibration eta = {:.3g} alpha_max^{:.3g} = {:.3g} at the basis's steepest primitive alpha_max {:.4g} bohr^-2 "
+                        "(the envelope of lane A's 13-case eps_route campaign, 2026-12-12) = {:.3g}",
+                        onE ? "an energy run (|dE| <= eps per atom), so eta_E" : "a client that consumes matrix elements (a geometry run: max|dH_ij| <= eps per element), so eta_H",
+                        t.pairRoutingEpsRigorous, law.coefficient, law.exponent, eta, alphaMax, eps);
+    }
+    policy::Report("PairRoutingEps", std::format("pairRoutingEps {:.3g}", G::PairRoutingEps(t)), policy::Verdict::Choose, why);
+    return true;
+}
+
+//! The pair-routing calibration's alpha_max: the basis FILE's steepest primitive over the run's species (a trim never adds a sharper one).
+static double PairRoutingAlphaMax(const GaussianBasisRecipe& recipe, const Pseudopotential::PseudopotentialSet& pp, const Structure& cell)
+{
+    const std::string file=recipe.file.empty() ? BasisSet::Gaussian::BasisName(recipe.data)+".bsd" : recipe.file;
+    double alphaMax=0.0;
+    for (const auto& [element, a] : policy::SteepestExponents(file, pp.Species(cell))) alphaMax=std::max(alphaMax, a);
+    return alphaMax;
+}
+
+std::shared_ptr<SolidSetup> SolidSetup::ForClient(ClientConsumes c) const
+{
+    if (planeWave || !recipe) return nullptr;
+    RunOptions o=opts;
+    CellVoid v;
+    const auto in=ReadImageTailInputs(*recipe, *structure, lattice, *pp, opts, v);
+    const bool tail =ResolveImageTailScreen(o, /*recipeBuilds=*/true, c, /*derivedOnly=*/true, in, v);
+    const bool route=ResolvePairRouting(o, o.solid.tolerances.pairRoutingAlphaMax, c, /*derivedOnly=*/true);
+    if (!tail && !route) return nullptr;
+    auto s=std::make_shared<SolidSetup>(*this);
+    s->opts.solid.tolerances=o.solid.tolerances;
+    auto& r=s->recipe->tolerances;   // frozen with the recipe: every later geometry binds them
+    const auto& t=o.solid.tolerances;
+    r.imageTailEps=t.imageTailEps; r.imageTailEpsRigorous=t.imageTailEpsRigorous; r.imageTailEta=t.imageTailEta;
+    r.pairRoutingEps=t.pairRoutingEps; r.pairRoutingEpsRigorous=t.pairRoutingEpsRigorous; r.pairRoutingEta=t.pairRoutingEta;
+    r.pairRoutingAlphaMax=t.pairRoutingAlphaMax;
+    s->mol=s->recipe->Make(*structure, lattice.GetUnitCell(), *pp);   // the reference basis, its trim frozen, bound to the client's tolerances
+    return s;
 }
 
 std::shared_ptr<const SolidSetup> SolidSetup::Resolve(const Lattice_3D& lat0, const GaussianBasisRecipe& recipe,
@@ -773,7 +828,7 @@ std::shared_ptr<const SolidSetup> SolidSetup::Resolve(const Lattice_3D& lat0, co
             "with it -- the run's own raster admission (RunRastersAndTablesMemory) names the floor if it cannot fit");
     }
     const std::shared_ptr<const Structure> cell=lat.GetStructure();
-    // POLICY ImageTailScreen, before the basis is built (the recipe binds it; a geometry client re-binds, ImageTailScreenFor).  Its calibration
+    // POLICY ImageTailScreen, before the basis is built (the recipe binds it; a geometry client re-binds, ForClient).  Its calibration
     // reads alpha_min off a probe build of the file as written (ImageTailAlphaMin), only when the screen will be derived.
     {
         const bool derives = opts.solid.tolerances.imageTailEps<=0.0 && opts.solid.grid.eps>0.0;
@@ -784,6 +839,8 @@ std::shared_ptr<const SolidSetup> SolidSetup::Resolve(const Lattice_3D& lat0, co
     }
     // THE BASIS, made over a structure the setup will hold (Decide's setup keeps its own copy of the same cell, and the basis is
     // built over THAT copy below so it cannot outlive its atoms).
+    // POLICY PairRoutingEps, before the basis is built (the recipe binds it; a geometry client re-derives it, ForClient).
+    ResolvePairRouting(opts, PairRoutingAlphaMax(recipe, pp, *cell), ClientConsumes::Energy, /*derivedOnly=*/false);
     GaussianBasisRecipe rec=recipe;
     rec.tolerances=opts.solid.tolerances;   // the options are the one source of the run's tolerances; the recipe binds them on every build
     rec.tolerances.relCutoffSafety=opts.solid.grid.relCutoffSafety;   // the pair rule's stiffness is a calibration: Decide writes the same value
@@ -1171,6 +1228,7 @@ const char* RasterSourceName(SolidSetup::RasterSource r)
     return "?";
 }
 
+
 std::shared_ptr<SolidSetup> SolidSetup::Regridded(const GridEdit& edit) const
 {
     // Every check here guards a CALLER (the pilot, a restart, a factory), never a user's deck: a failure is a defect, so it throws.
@@ -1185,6 +1243,9 @@ std::shared_ptr<SolidSetup> SolidSetup::Regridded(const GridEdit& edit) const
         if (t.rasterX<0.0 || t.vlocRasterX<0.0 || t.xcRasterX<0.0)
             throw std::logic_error("SolidSetup::Regridded: a negative raster demand ("+edit.why+")");
         const auto& h=opts.solid.tolerances;
+        if (t.pairRoutingEps!=h.pairRoutingEps || t.imageTailEps!=h.imageTailEps)
+            throw std::logic_error("SolidSetup::Regridded: the pair routing and the image-tail screen are BOUND on the basis, so a grid edit cannot "
+                                   "move them -- re-derive them for a client with ForClient ("+edit.why+")");
         if (t.rasterX!=h.rasterX || t.vlocRasterX!=h.vlocRasterX || t.xcRasterX!=h.xcRasterX)
         {
             what<<sep<<"rasters x(density, V_long, XC L0) ("<<h.rasterX<<", "<<h.vlocRasterX<<", "<<h.xcRasterX<<") -> ("

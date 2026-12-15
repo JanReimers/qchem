@@ -615,6 +615,10 @@ json ToJson(const RunOptions& o)
     if (o.solid.grid.etaTailEnergy!=BasisSet::Gaussian::GridAccuracy{}.etaTailEnergy) solid["accuracyCalibration"]["imageTailEnergy"]=o.solid.grid.etaTailEnergy;
     if (o.solid.grid.etaTailMatrix!=BasisSet::Gaussian::GridAccuracy{}.etaTailMatrix) solid["accuracyCalibration"]["imageTailMatrix"]=o.solid.grid.etaTailMatrix;
     if (o.solid.grid.rungGateC!=BasisSet::Gaussian::GridAccuracy{}.rungGateC) solid["accuracyCalibration"]["rungGateC"]=o.solid.grid.rungGateC;
+    if (o.solid.grid.pairRoutingEtaE.coefficient!=BasisSet::Gaussian::kPairRoutingEtaEnergy.coefficient)
+        solid["accuracyCalibration"]["pairRoutingE"]=o.solid.grid.pairRoutingEtaE.coefficient;
+    if (o.solid.grid.pairRoutingEtaH.coefficient!=BasisSet::Gaussian::kPairRoutingEtaMatrix.coefficient)
+        solid["accuracyCalibration"]["pairRoutingH"]=o.solid.grid.pairRoutingEtaH.coefficient;
     if (o.solid.grid.relCutoffSafety!=BasisSet::Gaussian::GridAccuracy{}.relCutoffSafety) solid["accuracyCalibration"]["relCutoffSafety"]=o.solid.grid.relCutoffSafety;
     if (o.solid.grid.samplerEta!=BasisSet::Gaussian::GridAccuracy{}.samplerEta) solid["accuracyCalibration"]["samplerEta"]=o.solid.grid.samplerEta;
     if (o.solid.grid.samplerResidualMargin!=BasisSet::Gaussian::GridAccuracy{}.samplerResidualMargin)
@@ -696,7 +700,8 @@ static void SolidBlockFromJson(const json& j, RunOptions& o)
         const json& cj=j.at("accuracyCalibration");
         bool onlyNonRaster=cj.is_object() && !cj.empty();
         if (cj.is_object()) for (auto it=cj.begin(); it!=cj.end(); ++it)
-            if (it.key()!="vlocRouting" && it.key()!="imageTail" && it.key()!="imageTailEnergy" && it.key()!="imageTailMatrix" && it.key()!="rungGateC" && it.key()!="relCutoffSafety" && it.key()!="samplerEta" && it.key()!="samplerResidualMargin") onlyNonRaster=false;
+            if (it.key()!="vlocRouting" && it.key()!="imageTail" && it.key()!="imageTailEnergy" && it.key()!="imageTailMatrix" && it.key()!="rungGateC" && it.key()!="relCutoffSafety" && it.key()!="samplerEta" && it.key()!="samplerResidualMargin"
+                && it.key()!="pairRoutingE" && it.key()!="pairRoutingH") onlyNonRaster=false;
         const bool etaStated=!onlyNonRaster;
         BasisSet::Gaussian::AccuracyCalibration eta;
         Fields c(f.At("accuracyCalibration"),"solid.accuracyCalibration");
@@ -712,7 +717,12 @@ static void SolidBlockFromJson(const json& j, RunOptions& o)
         c.Get("relCutoffSafety",o.solid.grid.relCutoffSafety);
         c.Get("samplerEta",o.solid.grid.samplerEta);
         c.Get("samplerResidualMargin",o.solid.grid.samplerResidualMargin);
+        c.Get("pairRoutingE",o.solid.grid.pairRoutingEtaE.coefficient);   // the eta(alpha_max) laws' coefficients; the exponents are the fit's
+        c.Get("pairRoutingH",o.solid.grid.pairRoutingEtaH.coefficient);
         c.Done();
+        if (!(o.solid.grid.pairRoutingEtaE.coefficient>0.0 && o.solid.grid.pairRoutingEtaH.coefficient>0.0))
+            throw std::runtime_error("deck: 'solid.accuracyCalibration.pairRoutingE' / 'pairRoutingH' are the pair routing's eta = coefficient x alpha_max^b "
+                                     "coefficients (delivered / bound), > 0 (a stated 'solid.tolerances.pairRoutingEps' wins over them)");
         if (!(o.solid.grid.rungGateC>=0.0))
             throw std::runtime_error("deck: 'solid.accuracyCalibration.rungGateC' is the C of the ladder's rung gate, >= 0 (0 = no completion rung)");
         if (!(o.solid.grid.relCutoffSafety>0.0))
