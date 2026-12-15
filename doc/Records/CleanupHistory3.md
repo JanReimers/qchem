@@ -2448,3 +2448,15 @@ header-only pins (system headers) and `pybind/` (nanobind's sources, added later
 (UTCommon, rundeck, ITMain carry it; gtest-all and qchem_py's TUs do not).  A warning we disagree with is turned off BY NAME in THE
 WARNING SET (the one place, with its reason), never a source pragma.  `-DQCHEM_WERROR=OFF` is the escape for a user on a compiler
 whose new warnings we have not seen.  Proof: a full Release and RelChecked rebuild under it (READY 6).
+
+
+## Stale row closed 2026-12-15: D-XCROUTES-GROWTH (lane G, the CleanCode burn-down)
+
+The row, verbatim:
+
+| [G1] **D-XCROUTES-GROWTH** (found 2026-10-05; console half DONE 2026-10-23/24) | `scf ▸ xcRhoRoutes` re-rendered its whole growing route list on every Fock build.  DONE: the console shows it only at `Detail::Verbose` (`d3a87097`), and the per-iteration answer is now the trace column **`XC ρ`** (pin 28 audit, 2026-10-24: DM / cusp / DMsrc / shadow / fitted, `fitted!` after iteration 1 = a violation; `ChargeBreakdown::xcRho` from the XC term's latest V_xc build via `DensitySampler::RhoSource()`).  REMAINDER: the json still appends the sequence on every route CHANGE (unbounded on a long Kerker run) | record the routes as a SET with run-length counts (the two `GPW_Si.Γ_Becke_Imp_Kerker{,_FitXC}_CP2K`-family gates only need "which routes were exercised"); or retire it for the per-iteration `xcRho` in the json trace · `src/ChargeDensity/Internal/Imp/DensitySampler_Singles.C` |
+
+**Already done by 92a4e71f4** (D-EMITAT-LOOP (b), lane B): the run-long `scf.xcRhoRoutes` sequence was deleted with EmitAt; the
+iteration row carries each iterate's `xcRho` label and the facade files the last one.  `CalculationFacade` asserts the sequence is gone
+(`EXPECT_FALSE(FindKey(*filed, "xcRhoRoutes"))`), and `DensitySampler::NoteRoute`'s comment records the change.  The row's remainder
+(an unbounded json sequence) no longer exists.  No code change.
