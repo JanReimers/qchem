@@ -70,6 +70,8 @@ inline constexpr Hamiltonian::Model kSolidDefaultModel = Hamiltonian::Model::LDA
 inline constexpr const char* kSolidDefaultPP = "gth-lda-valence";
 //! The solid's DEFAULT ORTHOGONALISATION (unstated \c RunOptions::ortho): Cholesky -- a periodic basis's conditioning is vetted (and trimmed
 //! on request) at setup, so the solver takes no truncation of its own (\c orthoTol is the trim's, not the solver's).
+//! WHY NOT THE ATOM'S AND THE MOLECULE'S Auto (OOD G4 "Per-kind defaults", 2026-12-15): Auto would drop near-null modes silently in the
+//! solver, where the solid REFUSES a numerically singular S at setup and trims only on request (79a36d153): a silent drop would hide it.
 inline constexpr qchem::Ortho kSolidDefaultOrtho = qchem::Cholesky;
 //! The solid's DEFAULT DENSITY-BALL FACTOR (unstated \c RunOptions::Solid::cutoffFactor): the auto ball's START, \f$E_{cut}=2\alpha_{max}\f$
 //! (the density's own product exponent).  Only a START: the raster pilot judges it; at accuracy 0 (no pilot) an unstated ball is REFUSED.

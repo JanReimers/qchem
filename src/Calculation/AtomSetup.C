@@ -20,9 +20,15 @@ export namespace qchem
 //! because the atom's density is spherical by construction; \c nRadial 0 = unstated: the run enters at 50 MHL points and climbs to eps.
 inline const qcMesh::MeshParams kAtomMeshDefault = {.radial = qcMesh::RadialKind::MHL, .nRadial = 0, .mhl_m = 3, .mhl_alpha = 2.0,
                                                     .angular = qcMesh::AngularKind::None, .angularDegree = 0, .beckeOrder = 2};
-//! The atom's DEFAULT MODEL (unstated \c RunOptions::model).  The deck writer reads it too, so a record reloads to the same run.
+//! The atom's DEFAULT MODEL (unstated \c RunOptions::model): HF, the radial atom's reference model (Saito's HF tables are its oracle; user
+//! ruling 2026-11, "atoms keep HF", beside the molecule's PBE0 and the solid's LDA).  A PSEUDO-atom takes LDA instead, the functional its
+//! GTH potentials were fitted for (\c AtomOptions).  The deck writer reads it too, so a record reloads to the same run.
 inline constexpr Hamiltonian::Model kAtomDefaultModel = Hamiltonian::Model::HF;
 //! The atom's DEFAULT ORTHOGONALISATION (unstated \c RunOptions::ortho): Auto, the solver finds its own gap in the exponent pool's overlap.
+//! WHY NOT THE SOLID'S Cholesky (OOD G4 "Per-kind defaults", measured 2026-12-15, short tier with the atom and the molecule on Cholesky): an
+//! atom's basis is not vetted at setup, and its even-tempered pools reach near-null overlap modes that Auto drops and Cholesky keeps --
+//! Slater ET24 Ne / Ar (A_DFT_precise): 5 + 2 + 3 modes below 1e-8, min eigenvalue 8.3e-12, so Cholesky factors an S of condition ~1e12
+//! (0.1-0.6 uHa lower, the one mover of 2407).  The solid can take Cholesky because its setup vets and trims the basis (\c kSolidDefaultOrtho).
 inline constexpr qchem::Ortho kAtomDefaultOrtho = qchem::Auto;
 //! The atom's DEFAULT SEED (unstated \c RunOptions::seed): the core-Hamiltonian guess.  A per-kind default, unlike the molecule's and the
 //! solid's seed, which is no default at all but the structure-neutral Auto rule (\c qchem.SeedPolicy, policy AutoSeed) reading the run's
