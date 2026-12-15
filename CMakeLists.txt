@@ -656,8 +656,9 @@ set(CMAKE_CXX_FLAGS_DEBUG   "-g -O0")
 add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-Werror=inconsistent-missing-override>)
 
 # THE WARNING SET (D-WARNINGS; user rulings 2026-12-03: "(a) the proposed set (recommended)" and, for -Woverloaded-virtual, "(i) silence
-# it with a comment and fix the 6 outliers").  -Wall -Wextra on every qchem target (third-party headers arrive as system headers), NOT
-# -Werror: warnings are visible, not fatal.  The four -Wno- are measured choices, not noise-hiding:
+# it with a comment and fix the 6 outliers").  -Wall -Wextra on every qchem target (third-party headers arrive as system headers), and
+# -Werror on our own sources since 2026-12-15 (below, at add_subdirectory(src)).  THIS is the one place a warning is turned off, by name,
+# with its reason.  The four -Wno- are measured choices, not noise-hiding:
 #   missing-designated-field-initializers / missing-field-initializers: they fight the house idiom `{.why="..."}` (designated init that
 #     relies on member defaults) -- 113 of the ~180 sites the first count found;
 #   unused-parameter: an override that ignores an argument is normal under the abstract faces;
@@ -683,9 +684,24 @@ endif()
 
 target_compile_definitions(qchem PUBLIC ${CXX_COMMON_COMPILE_DEFINITIONS})
 target_link_libraries(qchem qcOptimize qcResponse qcWaveFunction qcSCFAccelerator qcOrbitals qcHamiltonian qcChargeDensity qcFitting qcFactory qcGaussian_BS qcRadial_BS qcLattice_BS qcPlaneWave_BS qcBasisSet qcLASolver qcStructure qcMesh qcSymmetry lapack blas)
+# WARNINGS ARE ERRORS IN OUR OWN CODE (D-WARNINGS step 3; user 2026-12-15: "yes that is fine.  I suspect that if we simply disagree
+# with a certain warning, we can just disable it.").  -Werror rides the directory property for exactly src/, IntegrationTests/ and
+# CLIapps/ (a subdirectory copies its parent's options when it is added), then leaves it, so no third-party code gets it: the pinned
+# libraries (googletest, libxc, libcint) are added before this point, the header-only ones arrive as system headers, and pybind/
+# (nanobind's own sources) after it.  A warning we DISAGREE with is turned off BY NAME in THE WARNING SET above, with its reason
+# there -- never a pragma in the source.  -DQCHEM_WERROR=OFF is for a user on another compiler whose new warnings we have not seen.
+option(QCHEM_WERROR "Treat warnings in qchem's own sources (src/, IntegrationTests/, CLIapps/) as errors" ON)
+if(QCHEM_WERROR)
+    add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-Werror>)
+endif()
 add_subdirectory(src)
 add_subdirectory(./IntegrationTests)
 add_subdirectory(./CLIapps)
+if(QCHEM_WERROR)
+    get_property(_qchemDirOpts DIRECTORY PROPERTY COMPILE_OPTIONS)
+    list(REMOVE_ITEM _qchemDirOpts "$<$<COMPILE_LANGUAGE:CXX>:-Werror>")
+    set_property(DIRECTORY PROPERTY COMPILE_OPTIONS "${_qchemDirOpts}")
+endif()
 
 # The CLI apps ride every sweep build: a stale rundeck/valgen against a rebuilt libqchem segfaulted (lane G) or silently dropped
 # its report (lane H, 2026-11-11), because no sweep or nightly relinked them.  A new app in CLIapps/ joins this list.

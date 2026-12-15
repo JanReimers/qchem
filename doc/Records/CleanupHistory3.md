@@ -2440,3 +2440,11 @@ same file; it is not needed while the override is one header.
 **Gates.**  UTCommon `ConsoleWidth.DisplayWidthCountsColumnsNotBytes` (Greek, sub/superscripts, arrows, a combining accent, CJK,
 invalid and truncated UTF-8, a control character) and `ConsoleWidth.ATableIsAlignedUnderThePOSIXLocaleAndLeavesTheLocaleAlone`;
 `SCFTrace.GoldenTracesUnderThePOSIXLocale` and the golden traces still pin the console bytes.  Release and RelChecked: 0 warnings.
+
+**D-WARNINGS step 3 (-Werror) done (lane G 2026-12-15, lane-g-werror; user 2026-12-15: "yes that is fine.  I suspect that if we
+simply disagree with a certain warning, we can just disable it.").**  The root CMakeLists adds `-Werror` (C++ only) to the directory
+options for exactly `src/`, `IntegrationTests/` and `CLIapps/`, then removes it: googletest / libxc / libcint (added earlier), the
+header-only pins (system headers) and `pybind/` (nanobind's sources, added later) never see it -- checked in the generated commands
+(UTCommon, rundeck, ITMain carry it; gtest-all and qchem_py's TUs do not).  A warning we disagree with is turned off BY NAME in THE
+WARNING SET (the one place, with its reason), never a source pragma.  `-DQCHEM_WERROR=OFF` is the escape for a user on a compiler
+whose new warnings we have not seen.  Proof: a full Release and RelChecked rebuild under it (READY 6).
