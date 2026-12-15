@@ -43,7 +43,12 @@ double GSpaceMixer::MixFields(const std::vector<GField>& out)
         s.out=out[ch].tilde;
         s.res=s.out-s.in;                                    // the residual ρ̃_out − ρ̃_in
         resid=std::max(resid, MaxAbs(s.res));
-        s.raw=out[ch].raster.size() && c.pc.RasterEvaluator();
+        // A raw answer with no raster filter is a WIRING defect (R7b): the factory pairs every raw route with its filter, so the shadow
+        // is never silently dropped.
+        if (out[ch].raster.size() && !c.pc.RasterEvaluator())
+            throw std::logic_error("GSpaceMixer::MixFields: channel "+std::to_string(ch)+" was handed a raw raster ("
+                                   +std::to_string(out[ch].raster.size())+" points) but its G-space has no raster filter to step it");
+        s.raw=out[ch].raster.size()>0;
         if (s.raw && c.in.raster.size()!=out[ch].raster.size()) c.in.raster=out[ch].raster;   // bootstrap / late-activate
         if (!s.raw) c.in.raster=rvec_t{};
         s.rawIn=c.in.raster; s.rawOut=out[ch].raster;
