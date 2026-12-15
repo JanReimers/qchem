@@ -2480,3 +2480,23 @@ The row's precondition, a byte-identical umbrella BMI, does not arise now.
 clang deletes its BMI, and a later `ninja <one object>` downstream of it (here `M_Umbrella.C.o`, or the umbrella's `qchem.pcm`) answers
 "no work to do" while the BMI is missing and the source still broken.  An EXECUTABLE target sees it (`ninja -n IntegrationTests/ITMain`,
 `UTCommon`, `allTests` all re-run the failed compile).  So after a failed build, rebuild an executable or `allTests`, never a single object.
+
+
+## D-MUTABLE-STATICS ✅ (lane G 2026-12-15, the CleanCode burn-down; closed on a re-scan)
+
+The row, verbatim:
+
+| D-MUTABLE-STATICS (user 2026-11-22: *"a static bool use of static variables requires careful justification"*; CLAUDE.md Memory & ownership) | REMAINDER after lane B 78e621788 (the audit's 34 sites: constexpr / removed / justified / four caches guarded, H3 §"D-MUTABLE-STATICS"): (a) `Structure/Imp/MeshFactory.C` `static bool warned` (warn-once, lane H's file); (b) ✅ IrrepCD `prevU` / `nWarned` (lane B f800a7093, H3); (c) ✅ `Diagnostics::Scoped` KEPT by the user's ruling 2026-11-23 (diagnostics never change a number), justified at `Overrides()`; (d) RunPolicy: its own row below | (a) after lane H's step 4/5 lands: move it into its owner (a warn-once rides the run report's policy scope, or warns per owner object as IrrepCD's canary now does), 0 movers · H3 §"D-MUTABLE-STATICS" |
+
+**Every remainder had already closed.**  (a) MeshFactory's warn-once `static bool warned` was deleted by c85c12f51 (2026-11-29, the
+site-adapted NNLS work); (b) and (c) were ✅ on the row; (d) D-MUTABLE-STATICS-RUNPOLICY closed with the retire step (H3 above).
+
+**Re-scan of src/ and CLIapps/ (non-test TUs), every `static` / `static thread_local` object that is not const/constexpr:**
+- caches of pure functions of fixed inputs, each mutex-guarded and justified at the declaration: PointSampling's bound cache,
+  PseudoAtomOrbital's pseudo-atom cache, AtomicDensity's data-file cache, StructureData's two data-file caches (one keyed by mtime);
+- monotonic ID counters: `NextDensityVersion`'s `theClock`, `InstanceToken`'s `theSerial`;
+- `Environment`'s `std::once_flag`, Diagnostics' table (`Diagnostics::Scoped` kept by the user's 2026-11-23 ruling);
+- PG_Cart_MnD's `static thread_local` per-thread SCRATCH (wrap index tables, a MomentCube), each rewritten before every use and
+  commented as such: no state survives a call and no thread shares it, so none of the listed hazards (leak between runs, race,
+  routing around an interface) applies.  Not on CLAUDE.md's acceptable list by name; a candidate line for it if the controller wants one.
+No warn-once flags, knobs, test overrides or previous-iteration state remain.  No code change.
