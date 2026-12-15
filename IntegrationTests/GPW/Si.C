@@ -27,7 +27,7 @@
 //   GPW_Si.k222_Imp_CP2K
 //   GPW_Si.k222_Becke_Imp_eqFree
 //   GPW_Si.k222_Uni_U_Imp_eqFree
-//   GPW_Si.k222_Uni_U_Imp_Pol_Smear_eqFree
+//   GPW_Si.k222_Uni_U_Imp_Pol_Smear_eqFree_Long
 //   GPW_Si.k222s_Imp_CP2K
 //   GPW_Si.k222s_Becke_eqImages
 //   GPW_Si.k311_eqCplx
@@ -1052,7 +1052,8 @@ static void ExpectFoldedHubbardEqFull(bool ferro)
     }
 }
 TEST(GPW_Si, k222_Uni_U_Imp_eqFree)               { ExpectFoldedHubbardEqFull(false); }
-TEST(GPW_Si, k222_Uni_U_Imp_Pol_Smear_eqFree)     { ExpectFoldedHubbardEqFull(true); }
+TEST(GPW_Si, k222_Uni_U_Imp_Pol_Smear_eqFree_Long)   // 74 s solo (2026-12-15); the unpolarized twin above keeps the fold claim short
+{ ExpectFoldedHubbardEqFull(true); }
 
 
 // THE IMPOSED GGA (lane S 2026-12-02; design side-session-notes lane-s-gradrho-fold-DESIGN.md): with imposed symmetry the run keeps the
