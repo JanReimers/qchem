@@ -314,6 +314,15 @@ struct ZeroField : public virtual DifferentiableFunction<double>
 //! sequenced by the user from lane B's survey.
 class CalculationImp : public virtual Calculation
 {
+public:
+    //! \brief THE COMMANDS this calculation polls at each SCF iteration's end (qchem.RunControl: stop, save-and-stop, checkpoint, threads).
+    //! A front end (rundeck, the GUI) ALWAYS hands its own; with none, the calculation polls the process's write-once default (a test
+    //! binary's; null in production).  A STOP is sticky: every later stage, pilot and \c Converge of this calculation ends at once, and
+    //! \c Result answers \c SCFFailure::StoppedByUser.
+    void Control(std::shared_ptr<RunControl> control) {itsControl=std::move(control);}
+    //! Whether a run-control command stopped this calculation (\c Result then says where its state went).
+    bool Stopped() const {return itsStopped.has_value();}
+
 protected:
     //! \brief THE RUN'S SOLVERS on its basis, one per spatial block, both spins on each (user ruling Q4 2026-12-14: "calculation builds it
     //! and owns it"), lent to every wave function the run builds.  Built on the first ask from the kind's \c FramesSpectrum and
@@ -330,11 +339,102 @@ protected:
     //! \c numBands (the partial eigensolve).
     virtual OrthoChoice FramesOrtho() const=0;
     //!@}
+
+    //! The control handed to \c Control (null when none was): a SESSION that adopts this calculation as its first point hands the same
+    //! control to every point it builds (lane G 2026-12-12, OpenWork "Run control" remainder 2), so the front end's stop reaches them all.
+    const std::shared_ptr<RunControl>& GetControl() const [[clang::lifetimebound]] {return itsControl;}
+    //! \brief THE POLL each kind installs on its SCF iterator (\c SetBoundaryHook), beside its observer, wherever it builds one.  It
+    //! applies the commands that arrived (threads, a checkpoint) and answers TRUE to end the SCF there (stop, save-and-stop; and at once
+    //! once stopped).  The meaning of every command lives here, in the policy layer; the iterator only stops.
+    std::function<bool(size_t)> RunControlHook();
+
+    //! \name THE EXACT-RESUME PULAY POLICY (OpenWork §3, 2026-10-29; moved out of the SCF library into this layer 2026-11-19, R4.1)
+    //!@{
+    //! \brief The kind just built its iterator: \a exactResume = it was seeded \c SeedRole::ExactResume (a restored state with no
+    //! difference from this run).  Called at EVERY construction, so the bit always describes the iterator the kind holds (a stage 0
+    //! rebuilt from the seed, or a conditioning restart, is not a resume).
+    void SeededIterator(bool exactResume) {itsExactResumePending=exactResume;}
+    //! \brief THE RULE: the FIRST Iterate of an exactly resumed iterator starts its Pulay history at once (pulayStart -> 0) when the
+    //! mixer, as \a resolved by the iterator, keeps one (depth > 0, start > 0); a STATED start is overridden, and the policy row says so.
+    //! Answers the params to iterate: \a resolved with start 0 when the rule fires, else \a params untouched.  Consumes the bit.
+    //! WHY A CALL AT EACH KIND'S ITERATE SITE, NOT ONE IN \c ConvergeStage: the rule needs the params AS ITERATED and RESOLVED -- each
+    //! kind transforms them inside \c RunStage (the solid's recipe knobs and restored step, every kind's degenerate-level fill), and
+    //! only the kind's iterator can resolve \c Mixing::Auto (G space, a Fock extrapolator).  Applied earlier, Auto's resolution would
+    //! write start 5 back and the recipe would record a spurious deviation.
+    SCFParams ExactResumeMixing(const SCFParams& params, const SCFParams& resolved);
+    //!@}
+
+    //! \name THE LAST ITERATE (V-FACADE-HOIST (a), controller's facade survey 2026-11-25): every kind keeps its last iteration's row,
+    //! whether or not a caller observes, so a run that misses its gates says by how much (\c LastIterateGates, in \c MakeFailure) and a
+    //! saved state records the residual it was saved at (\c RecordResidual, in \c MakeStateSummary; without it every restart printed
+    //! "saved residual not recorded").  It lived in the molecule and the solid only; the atom kept none.
+    //!@{
+    using RowObserver = std::function<void(const SCFIterator::IterationRow&)>;
+    //! The observer a kind hands its iterator: it keeps the row here, then calls \a forward (the caller's own, may be empty).  A kind that
+    //! needs the row for its own detectors (the solid's) calls \c KeepLastRow from its own observer instead.
+    RowObserver KeepingLastRow(RowObserver forward);
+    void KeepLastRow(const SCFIterator::IterationRow& row) {itsLastRow=row; itsUsageHistory.Add(row);}
+    void ForgetLastRow() {itsLastRow.reset(); itsUsageHistory.Clear();}   //!< a new iterator: its rows, not the previous one's
+    //! THE BASIS USAGE (CleanCode D-EMITAT-LOOP): files \c scf.basisUsage.usage (the last iterate's, full precision) and
+    //! \c scf.basisUsage.usageHistory (the kept rows', policy \c BasisUsageHistory) from the rows this SCF delivered, at the caller's
+    //! cursor -- where its SCF ends, beside \c ReportResult, and like it ONE LEVEL IN under the \c scf that produced it
+    //! (D-REPORT-TREE-REVIEW, controller 2026-12-03).  The rows are then forgotten: a later stage files its own.
+    void ReportBasisUsage();
+    //! THE BASIS'S FUNCTIONS (CleanCode D-USAGE-LABELS): the wave function's block labels (\c tSCFIterator::MakeBasisLabels), filed ONCE
+    //! as \c basis.functions where the basis is built (the build run, right after the iterator exists), each centre mapped onto
+    //! \c StateStructure()'s sites (index, element).  They describe the BASIS, not an SCF (controller 2026-12-03): the usage blocks of
+    //! every later SCF key into them by block name and index.  A block that names no functions is filed \c "none".
+    void ReportBasisFunctions(const WaveFunction::BasisLabels& labels);
+    //! The last iterate's row for \c ReportResult's \c gates; null before any iteration.
+    const SCFIterator::IterationRow* LastRow() const {return itsLastRow ? &*itsLastRow : nullptr;}
+    //! "; the last iterate: <every gated cell, met or missed>" for a failure's details, or "" before any iteration.
+    std::string LastIterateGates() const;
+    //! The saved state's residual: the last row's [F,D] and the cell titled \a densityLabel (the Hamiltonian's \c DeltaRhoLabel).
+    //! Leaves the summary's NaNs (unmeasured) before any iteration.
+    void RecordResidual(StateSummary& s, const std::string& densityLabel) const;
+    //!@}
+
+    //! \brief THE RUN'S TIMING BREAKDOWN (user 2026-11-22: "we used to have exactly this breakdown at end of every run"): opened when the
+    //! calculation is constructed, reported at the end of each \c Converge (its share of the ledger since construction or the previous
+    //! \c Converge, and its SCF iterations), unless a driver window (a geometry point, a geometry run, a deck) is open around it.
+    void ReportTiming();
+
+    //! \name THE ATTEMPT'S BOOKKEEPING, for the scalar-typed \c Result / \c ConvergeStage (V-CALC-IMP step A): the state they read
+    //! and write stays private here, behind two steps.
+    //!@{
+    //! An SCF stage RAN (its \c RunStage answered TRUE): \c LastAttempt* may draw, and the state is checkpointed (CK-1: after every
+    //! stage, converged or not, when \c saveStateTo is set; a failed write is kept for \c AttemptFailure).
+    void StageRan();
+    //! Why the last attempt has no answer, in \c Result's order: a run-control stop FIRST (a stopped SCF is unconverged too, but WHY
+    //! is the stop, which is resumable, not the physics), then the kind's \c MakeFailure, then a checkpoint that failed to write.
+    //! EMPTY when the attempt converged and its state (if asked for) was saved.
+    std::optional<SCFFailure> AttemptFailure() const;
+    //!@}
+
+    //! \name WHAT EACH KIND ANSWERS for the attempt (the scalar-free part; \c tCalculation adds the typed answers)
+    //!@{
+    //! Why the last attempt has no answer, its detectors ranked by the kind; EMPTY when it converged.
+    virtual std::optional<SCFFailure> MakeFailure()     const = 0;
+    virtual size_t                    ProofIterations() const = 0;
+    //! Whether the kind holds a density now (its last attempt's; it may move between stages).  \c AttemptLeftDensity adds "and an SCF ran".
+    virtual bool HoldsDensity() const = 0;
+    bool AttemptLeftDensity() const override {return itsAttempted && HoldsDensity();}
+    //!@}
 private:
     //! The lazily built frames: \c mutable because \c Frames() is a cached \c Get on a const calculation (a pure function of the basis
     //! and the choice, CLAUDE.md "lazy caching only for what never changes"; \c ForgetFrames is the one invalidation, at a basis reset).
     //! Holds its own shares of the spectrum, so it may outlive the basis it was built on.
     mutable std::unique_ptr<const Blocked_LASolver> itsFrames;
+    std::optional<SCFIterator::IterationRow> itsLastRow;   //!< see \c KeepingLastRow
+    policy::BasisUsageHistory                itsUsageHistory;   //!< every row's basis usage, under its cap (\c ReportBasisUsage)
+    bool itsExactResumePending=false;   //!< see \c SeededIterator
+    std::string itsSaveFailure;          //!< the last \c Checkpoint's failure ("" after a save that succeeded); see \c Checkpoint
+    std::shared_ptr<RunControl> itsControl;   //!< see \c Control (null = the process's default, if any)
+    std::optional<std::string>  itsStopped;   //!< set by a run-control stop: what stopped it, at which iteration, where the state went
+    bool ApplyRunCommand(const RunCommand& c, size_t iteration);   //!< one command, at the end of SCF \a iteration; TRUE = stop
+    report::TimingWindow itsTiming{"calculation", /*driver*/false};
+    size_t               itsTimedIterations=0;   //!< ProofIterations() at the previous report
+    bool itsAttempted=false;   //!< an SCF stage has run (\c ConvergeStage, \c RunStage answered TRUE): \c LastAttempt* may draw
 };
 
 template <class T> class tCalculation : public virtual CalculationImp
@@ -387,22 +487,7 @@ public:
     //! answers, or the reason there are none.  \c [[nodiscard]] via \c Outcome.
     Outcome<Converged, SCFFailure> Result() const;
 
-    //! \brief THE COMMANDS this calculation polls at each SCF iteration's end (qchem.RunControl: stop, save-and-stop, checkpoint, threads).
-    //! A front end (rundeck, the GUI) ALWAYS hands its own; with none, the calculation polls the process's write-once default (a test
-    //! binary's; null in production).  A STOP is sticky: every later stage, pilot and \c Converge of this calculation ends at once, and
-    //! \c Result answers \c SCFFailure::StoppedByUser.
-    void Control(std::shared_ptr<RunControl> control) {itsControl=std::move(control);}
-    //! Whether a run-control command stopped this calculation (\c Result then says where its state went).
-    bool Stopped() const {return itsStopped.has_value();}
-
 protected:
-    //! The control handed to \c Control (null when none was): a SESSION that adopts this calculation as its first point hands the same
-    //! control to every point it builds (lane G 2026-12-12, OpenWork "Run control" remainder 2), so the front end's stop reaches them all.
-    const std::shared_ptr<RunControl>& GetControl() const [[clang::lifetimebound]] {return itsControl;}
-    //! \brief THE POLL each kind installs on its SCF iterator (\c SetBoundaryHook), beside its observer, wherever it builds one.  It
-    //! applies the commands that arrived (threads, a checkpoint) and answers TRUE to end the SCF there (stop, save-and-stop; and at once
-    //! once stopped).  The meaning of every command lives here, in the policy layer; the iterator only stops.
-    std::function<bool(size_t)> RunControlHook();
     //! \brief ONE STAGE, the same steps on every kind: the kind runs it (\c RunStage), the base checkpoints it (CK-1: after every
     //! stage, converged or not, when \c saveStateTo is set) and answers it.  \c Converge runs one; a kind's own multi-stage driver (the
     //! solid's annealed schedule, its +U loop, its raster pilot) runs one per stage, so each is checkpointed alike.
@@ -426,84 +511,16 @@ protected:
     virtual void FinishSchedule(const SCFParams& last) {(void)last;}
     //!@}
 
-    //! \name THE EXACT-RESUME PULAY POLICY (OpenWork §3, 2026-10-29; moved out of the SCF library into this layer 2026-11-19, R4.1)
+    //! \name WHAT EACH KIND ANSWERS (read only through a \c Converged, so only after a converged attempt; the scalar-free \c MakeFailure,
+    //! \c ProofIterations and \c HoldsDensity are \c CalculationImp's)
     //!@{
-    //! \brief The kind just built its iterator: \a exactResume = it was seeded \c SeedRole::ExactResume (a restored state with no
-    //! difference from this run).  Called at EVERY construction, so the bit always describes the iterator the kind holds (a stage 0
-    //! rebuilt from the seed, or a conditioning restart, is not a resume).
-    void SeededIterator(bool exactResume) {itsExactResumePending=exactResume;}
-    //! \brief THE RULE: the FIRST Iterate of an exactly resumed iterator starts its Pulay history at once (pulayStart -> 0) when the
-    //! mixer, as \a resolved by the iterator, keeps one (depth > 0, start > 0); a STATED start is overridden, and the policy row says so.
-    //! Answers the params to iterate: \a resolved with start 0 when the rule fires, else \a params untouched.  Consumes the bit.
-    //! WHY A CALL AT EACH KIND'S ITERATE SITE, NOT ONE IN \c ConvergeStage: the rule needs the params AS ITERATED and RESOLVED -- each
-    //! kind transforms them inside \c RunStage (the solid's recipe knobs and restored step, every kind's degenerate-level fill), and
-    //! only the kind's iterator can resolve \c Mixing::Auto (G space, a Fock extrapolator).  Applied earlier, Auto's resolution would
-    //! write start 5 back and the recipe would record a spurious deviation.
-    SCFParams ExactResumeMixing(const SCFParams& params, const SCFParams& resolved);
-    //!@}
-
-    //! \name THE LAST ITERATE (V-FACADE-HOIST (a), controller's facade survey 2026-11-25): every kind keeps its last iteration's row,
-    //! whether or not a caller observes, so a run that misses its gates says by how much (\c LastIterateGates, in \c MakeFailure) and a
-    //! saved state records the residual it was saved at (\c RecordResidual, in \c MakeStateSummary; without it every restart printed
-    //! "saved residual not recorded").  It lived in the molecule and the solid only; the atom kept none.
-    //!@{
-    using RowObserver = std::function<void(const SCFIterator::IterationRow&)>;
-    //! The observer a kind hands its iterator: it keeps the row here, then calls \a forward (the caller's own, may be empty).  A kind that
-    //! needs the row for its own detectors (the solid's) calls \c KeepLastRow from its own observer instead.
-    RowObserver KeepingLastRow(RowObserver forward);
-    void KeepLastRow(const SCFIterator::IterationRow& row) {itsLastRow=row; itsUsageHistory.Add(row);}
-    void ForgetLastRow() {itsLastRow.reset(); itsUsageHistory.Clear();}   //!< a new iterator: its rows, not the previous one's
-    //! THE BASIS USAGE (CleanCode D-EMITAT-LOOP): files \c scf.basisUsage.usage (the last iterate's, full precision) and
-    //! \c scf.basisUsage.usageHistory (the kept rows', policy \c BasisUsageHistory) from the rows this SCF delivered, at the caller's
-    //! cursor -- where its SCF ends, beside \c ReportResult, and like it ONE LEVEL IN under the \c scf that produced it
-    //! (D-REPORT-TREE-REVIEW, controller 2026-12-03).  The rows are then forgotten: a later stage files its own.
-    void ReportBasisUsage();
-    //! THE BASIS'S FUNCTIONS (CleanCode D-USAGE-LABELS): the wave function's block labels (\c tSCFIterator::MakeBasisLabels), filed ONCE
-    //! as \c basis.functions where the basis is built (the build run, right after the iterator exists), each centre mapped onto
-    //! \c StateStructure()'s sites (index, element).  They describe the BASIS, not an SCF (controller 2026-12-03): the usage blocks of
-    //! every later SCF key into them by block name and index.  A block that names no functions is filed \c "none".
-    void ReportBasisFunctions(const WaveFunction::BasisLabels& labels);
-    //! The last iterate's row for \c ReportResult's \c gates; null before any iteration.
-    const SCFIterator::IterationRow* LastRow() const {return itsLastRow ? &*itsLastRow : nullptr;}
-    //! "; the last iterate: <every gated cell, met or missed>" for a failure's details, or "" before any iteration.
-    std::string LastIterateGates() const;
-    //! The saved state's residual: the last row's [F,D] and the cell titled \a densityLabel (the Hamiltonian's \c DeltaRhoLabel).
-    //! Leaves the summary's NaNs (unmeasured) before any iteration.
-    void RecordResidual(StateSummary& s, const std::string& densityLabel) const;
-    //!@}
-private:
-    std::optional<SCFIterator::IterationRow> itsLastRow;   //!< see \c KeepingLastRow
-    policy::BasisUsageHistory                itsUsageHistory;   //!< every row's basis usage, under its cap (\c ReportBasisUsage)
-    bool itsExactResumePending=false;   //!< see \c SeededIterator
-    std::string itsSaveFailure;          //!< the last \c Checkpoint's failure ("" after a save that succeeded); see \c Checkpoint
-    std::shared_ptr<RunControl> itsControl;   //!< see \c Control (null = the process's default, if any)
-    std::optional<std::string>  itsStopped;   //!< set by a run-control stop: what stopped it, at which iteration, where the state went
-    bool ApplyRunCommand(const RunCommand& c, size_t iteration);   //!< one command, at the end of SCF \a iteration; TRUE = stop
-    //! \brief THE RUN'S TIMING BREAKDOWN (user 2026-11-22: "we used to have exactly this breakdown at end of every run"): opened when the
-    //! calculation is constructed, reported at the end of each \c Converge (its share of the ledger since construction or the previous
-    //! \c Converge, and its SCF iterations), unless a driver window (a geometry point, a geometry run, a deck) is open around it.
-    void ReportTiming();
-    report::TimingWindow itsTiming{"calculation", /*driver*/false};
-    size_t               itsTimedIterations=0;   //!< ProofIterations() at the previous report
-protected:
-
-    //! \name WHAT EACH KIND ANSWERS (read only through a \c Converged, so only after a converged attempt)
-    //!@{
-    //! Why the last attempt has no answer, its detectors ranked by the kind; EMPTY when it converged.
-    virtual std::optional<SCFFailure>       MakeFailure()      const = 0;
     virtual EnergyBreakdown                 ProofEnergyTerms() const = 0;
     virtual double                          ProofCharge()      const = 0;
-    virtual size_t                          ProofIterations()  const = 0;
     //! The base's \c ProofDensity, narrowed (covariant) to the density the kind's scalar type makes.
     const ChargeDensity::tDM_CD<T>& ProofDensity() const override = 0;
-    //! Whether the kind holds a density now (its last attempt's; it may move between stages).  \c AttemptLeftDensity adds "and an SCF ran".
-    virtual bool HoldsDensity() const = 0;
-    bool AttemptLeftDensity() const override {return itsAttempted && HoldsDensity();}
     //!@}
     //! The one zero field every unpolarized kind hands out (stateless, so one instance serves every run).
     static const DifferentiableFunction<double>& TheZeroField() {static const ZeroField z; return z;}
-private:
-    bool itsAttempted=false;   //!< an SCF stage has run (\c ConvergeStage, \c RunStage answered TRUE): \c LastAttempt* may draw
 };
 
 
